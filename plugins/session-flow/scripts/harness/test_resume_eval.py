@@ -4,6 +4,7 @@ import contextlib
 import json
 import os
 import shutil
+import signal
 import time
 from collections.abc import Callable
 from pathlib import Path
@@ -838,6 +839,29 @@ def test_a_call_that_ended_leaves_nothing_of_its_group_running(tmp_path: Path) -
     assert _gone(int(pid_file.read_text(encoding="utf-8")))
 
 
+def test_a_group_is_killed_before_its_leader_is_reaped(monkeypatch: Any) -> None:
+    import subprocess
+
+    import hop_chain
+
+    process = subprocess.Popen(  # noqa: S603 - fixed argv
+        ["sh", "-c", "exit 0"], start_new_session=True
+    )
+    sent: list[tuple[int, int | None]] = []
+    real_killpg = os.killpg
+
+    def recording(pgid: int, sig: int) -> None:
+        sent.append((sig, process.returncode))
+        real_killpg(pgid, sig)
+
+    monkeypatch.setattr(hop_chain.os, "killpg", recording)
+    hop_chain.kill_tree(process)
+    monkeypatch.undo()
+    assert [sig for sig, _ in sent] == [signal.SIGTERM, signal.SIGKILL]
+    assert sent[-1][1] is None, "the leader still held the group's id at SIGKILL"
+    assert process.returncode is not None, "the leader is reaped afterwards"
+
+
 def test_a_second_interrupt_still_kills_what_ignores_sigterm(
     tmp_path: Path, monkeypatch: Any
 ) -> None:
@@ -859,10 +883,10 @@ def test_a_second_interrupt_still_kills_what_ignores_sigterm(
         time.sleep(0.05)
     real_wait = process.wait
 
-    def interrupted(timeout: float | None = None) -> None:
+    def interrupted(*_args: Any) -> None:
         raise KeyboardInterrupt
 
-    monkeypatch.setattr(process, "wait", interrupted)
+    monkeypatch.setattr(hop_chain, "_await_exit", interrupted)
     try:
         hop_chain.kill_tree(process)
     except KeyboardInterrupt:
@@ -4032,12 +4056,16 @@ def _batch(
     enabled: dict[str, bool],
     *extra: str,
     jobs: Callable[..., int] = _no_jobs,
+    built: list[Path] | None = None,
 ) -> int:
-    """`run` with the base snapshot enabling `enabled`, its jobs run by `jobs`."""
+    """`run` with the base snapshot enabling `enabled`, its jobs run by `jobs`; each base
+    snapshot it builds is added to `built`."""
     _logins(tmp_path, monkeypatch, SUBSCRIBED, CHATGPT)
 
     def build_base(_repo: Path, _root: Path, cfg: Any) -> Path:
         cfg.enabled_plugins = enabled
+        if built is not None:
+            built.append(tmp_path / "base")
         return tmp_path / "base"
 
     monkeypatch.setattr(resume_eval, "build_base", build_base)
@@ -4143,6 +4171,44 @@ def test_the_allow_flag_accepts_the_named_plugin_and_records_it_once(
     assert f"accepted risk: plugin {SOURCE_CONTROL}'s WorktreeCreate hook" in out
 
 
+def _add_module(root: Path, module: str) -> None:
+    hooks_file = root / "hooks" / "hooks.json"
+    doc = json.loads(hooks_file.read_text(encoding="utf-8"))
+    hooks_file.write_text(json.dumps({**doc, "modules": [module]}), encoding="utf-8")
+
+
+def test_a_plugin_whose_hooks_file_lists_a_mod_needs_the_allow_flag(
+    tmp_path: Path, monkeypatch: Any, capsys: Any
+) -> None:
+    modded = _install(TOOLS, MOD_HOOKS)
+    assert _batch(tmp_path / "a", monkeypatch, {TOOLS: True}) == 2
+    err = _stderr(capsys)
+    assert f"refused: plugin {TOOLS}: it registers" in err
+    assert "mod: ./register.tsx" in err, "the themes plugin's hooks file lists this mod"
+    code = _batch(
+        tmp_path / "b", monkeypatch, {TOOLS: True}, "--allow-worktree-hook", TOOLS
+    )
+    assert code == 0, _stderr(capsys)
+    (row,) = [
+        json.loads(line)
+        for line in (tmp_path / "b" / "out" / "worktree-hooks-accepted.jsonl")
+        .read_text(encoding="utf-8")
+        .splitlines()
+    ]
+    assert row["hooks"] == ["mod: ./register.tsx"]
+    assert [pin["path"] for pin in row["pins"]] == [str(modded.resolve())]
+
+
+def test_a_mod_added_mid_batch_stops_the_next_call(tmp_path: Path) -> None:
+    root = _install(GUARDRAILS, OTHER_HOOKS)
+    guarded, started, _ = _rechecked({GUARDRAILS: True})
+    guarded(["claude", "-p", "no mod yet"], str(tmp_path), {})
+    _add_module(root, "./mods/panel.mjs")
+    with pytest.raises(resume_eval.PluginsChangedError, match=GUARDRAILS):
+        guarded(["claude", "-p", "mod added"], str(tmp_path), {})
+    assert started == [["claude", "-p", "no mod yet"]]
+
+
 def test_an_allow_flag_naming_another_plugin_still_refuses(
     tmp_path: Path, monkeypatch: Any, capsys: Any
 ) -> None:
@@ -4201,7 +4267,6 @@ def test_an_allow_flag_for_a_plugin_without_a_worktree_hook_is_an_error(
     tmp_path: Path, monkeypatch: Any, capsys: Any
 ) -> None:
     _install(GUARDRAILS, OTHER_HOOKS)
-    _install("themes@melodic-software", MOD_HOOKS)
     for index, (name, why) in enumerate(
         (
             ("nowhere@example", "this batch loads no plugin of that name"),
@@ -4211,7 +4276,7 @@ def test_an_allow_flag_for_a_plugin_without_a_worktree_hook_is_an_error(
         code = _batch(
             tmp_path / str(index),
             monkeypatch,
-            {GUARDRAILS: True, "themes@melodic-software": True},
+            {GUARDRAILS: True},
             "--allow-worktree-hook",
             name,
         )
@@ -4327,12 +4392,22 @@ def test_a_skills_folder_plugin_with_a_worktree_hook_refuses_the_batch(
     assert "quiet-tool" not in err
 
 
-def test_plugin_folders_named_in_the_environment_refuse_the_batch(
-    tmp_path: Path, monkeypatch: Any, capsys: Any
+@pytest.mark.parametrize(
+    "variable",
+    [
+        "CLAUDE_CODE_PLUGIN_DIRS",
+        "CLAUDE_CODE_PLUGIN_CACHE_DIR",
+        "CLAUDE_CODE_PLUGIN_SEED_DIR",
+    ],
+)
+def test_plugin_folders_named_in_the_environment_refuse_the_batch_first(
+    variable: str, tmp_path: Path, monkeypatch: Any, capsys: Any
 ) -> None:
-    monkeypatch.setenv("CLAUDE_CODE_PLUGIN_DIRS", str(tmp_path / "plugins"))
-    assert _batch(tmp_path, monkeypatch, {}) == 2
-    assert "refused: CLAUDE_CODE_PLUGIN_DIRS is set" in _stderr(capsys)
+    built: list[Path] = []
+    monkeypatch.setenv(variable, str(tmp_path / "plugins"))
+    assert _batch(tmp_path, monkeypatch, {}, built=built) == 2
+    assert f"refused: {variable} is set" in _stderr(capsys)
+    assert built == [], "refused before the base snapshot is built"
 
 
 def _tools_hooks() -> Path:

@@ -406,6 +406,11 @@ def child_env(
 # https://git-scm.com/docs/git#Documentation/git.txt-GITCEILINGDIRECTORIES
 GIT_CEILING = "GIT_CEILING_DIRECTORIES"
 PROGRAMS = ("claude", "codex", "git")
+PLUGIN_FOLDER_VARIABLES = (
+    "CLAUDE_CODE_PLUGIN_DIRS",
+    "CLAUDE_CODE_PLUGIN_CACHE_DIR",
+    "CLAUDE_CODE_PLUGIN_SEED_DIR",
+)
 # Codex's workspace-write sandbox also writes /tmp:
 # https://github.com/openai/codex/blob/5158940af5b2ca4289ee7b273f1b3daeb320aa8f/codex-rs/protocol/src/protocol.rs#L1445-L1463
 SANDBOX_WRITABLE = ("/tmp",)  # noqa: S108 - a path a sandbox writes, not a temp file
@@ -2492,6 +2497,11 @@ def cmd_run(args) -> int:
     )
     for arm in args.arm:
         cfg.copies.setdefault(arm, cfg.copies.get(arm_base(arm)))
+    problems = [
+        f"{name} is set, so a run would load plugins the harness does not read"
+        for name in PLUGIN_FOLDER_VARIABLES
+        if os.environ.get(name)
+    ] + problems
     if problems := problems + seed_problems(cfg.copies, args.arm):
         print("refused: " + "; ".join(problems), file=sys.stderr)
         return 2
@@ -2499,12 +2509,6 @@ def cmd_run(args) -> int:
         print("resource guard STOP: " + "; ".join(stops), file=sys.stderr)
         return 3
     base = build_base(Path(args.repo_root), cfg.root, cfg)
-    if os.environ.get("CLAUDE_CODE_PLUGIN_DIRS"):
-        print(
-            "refused: CLAUDE_CODE_PLUGIN_DIRS is set, so a run would load plugins the harness does not read",
-            file=sys.stderr,
-        )
-        return 2
 
     def loaded() -> tuple[PluginHooks, PluginPins]:
         return plugin_worktree_hooks(
@@ -3267,8 +3271,10 @@ def _hook_files(declared: list) -> list[str]:
 def _worktree_hooks(root: Path, declared: list) -> list[str]:
     """What the `WorktreeCreate` hooks of the plugin at `root` run: `hooks/hooks.json`
     merged with each declared `hooks` value, a `./` file path or an inline event map
-    (https://code.claude.com/docs/en/plugins-reference#hooks). Raises on one it cannot read,
-    on any other value, and on a hooks file, the default included, outside the folder."""
+    (https://code.claude.com/docs/en/plugins-reference#hooks), plus a `mod: <module>` entry
+    for each module a hooks file lists, since a mod runs code the harness does not read.
+    Raises on one it cannot read, on any other value, and on a hooks file, the default
+    included, outside the folder."""
     if not root.is_dir():
         raise ValueError(f"{root} is not a folder")
     for each in declared:
@@ -3281,14 +3287,16 @@ def _worktree_hooks(root: Path, declared: list) -> list[str]:
         if each not in declared and not (root / each).exists():
             continue
         files.append(root / each)
+    docs = [_json_at(path) for path in files]
     maps = [each for each in declared if isinstance(each, dict)]
-    maps += [_json_at(path).get("hooks") or {} for path in files]
+    maps += [doc.get("hooks") or {} for doc in docs]
     found = []
     for event_map in maps:
         for group in event_map.get("WorktreeCreate") or []:
             for hook in group.get("hooks") or [{}]:
                 ran = hook.get("command") or hook.get("url") or hook.get("type")
                 found.append(" ".join(str(p) for p in [ran, *hook.get("args", [])]))
+    found += [f"mod: {each}" for doc in docs for each in _listed(doc.get("modules"))]
     return found
 
 
@@ -3401,8 +3409,8 @@ def plugin_worktree_hooks(
     has a record; with none, or with install records it cannot read, it is not pinned. It
     reads, by settings precedence, the managed settings over `enabled` (the run's
     `--settings`) over the user's settings; each plugin one of them sets true, and each
-    installed at user scope that none sets unless its marketplace entry or manifest sets
-    `defaultEnabled` false
+    installed at user scope that none sets unless its marketplace entry sets
+    `defaultEnabled` false or, with the entry silent, every install's manifest does
     (https://code.claude.com/docs/en/plugins-reference#defaultenabled). A plugin's folders
     are its install records' paths or, with none, its marketplace entry's source, and the
     entry's own `hooks` count too. It adds each `--copy` and each plugin folder under the
@@ -3581,7 +3589,7 @@ def worktree_hook_problems(
         what = (
             f"its hooks cannot be read ({hooks}), so it may register a WorktreeCreate hook"
             if isinstance(hooks, str)
-            else f"it registers a WorktreeCreate hook ({'; '.join(hooks)})"
+            else f"it registers a WorktreeCreate hook or mod ({'; '.join(hooks)})"
         )
         problems.append(
             f"plugin {name}: {what}, which runs git outside the sandbox during a call "

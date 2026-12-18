@@ -247,22 +247,26 @@ run starts, `run` reads the hooks of the plugins it can find on disk:
   [skips hidden drop-ins](https://code.claude.com/docs/en/managed-settings#split-a-file-based-policy-across-teams));
 - each plugin that the run's `--settings` (the base snapshot's `enabledPlugins`) or, under it, the
   user's settings set true;
-- each plugin installed at user scope that none of them sets, unless its marketplace entry or
-  manifest sets `defaultEnabled` false;
+- each plugin installed at user scope that none of them sets, unless its marketplace entry sets
+  `defaultEnabled` false or, with the entry silent, every install's manifest does;
 - each `--copy`, as `<name>@inline`, which must hold a `.claude-plugin/plugin.json` (without one,
   Claude Code loads the folder as a folder of plugins), and each plugin folder under the user's or
   the repository's `.claude/skills`, as `<name>@skills-dir`.
 
 It reads `hooks/hooks.json`, the manifest's `hooks` and the marketplace entry's `hooks`, from the
 install records' paths or, with none, the marketplace entry's source. A plugin that registers
-`WorktreeCreate`, or whose hooks cannot be read (the refusal says why; this includes a `hooks` value
+`WorktreeCreate`, whose hooks file lists a mod in `modules` (a mod runs code the harness does not
+read, so `themes`, for one, needs the flag below), or whose hooks cannot be read (the refusal says why; this includes a `hooks` value
 that is neither a path nor a map, a declared hooks file that is missing, and a hooks file,
 `hooks/hooks.json` included, that resolves outside the plugin's folder, even through a link to a
 file not yet written), refuses the batch with exit
 2, unless `--allow-worktree-hook <name@marketplace>` names it. This repository's own settings enable
 `source-control`, whose hook places the worktree, so a batch here passes
 `--allow-worktree-hook source-control@melodic-software`. Naming a plugin the batch does not load, or
-one without the hook, is an error. `CLAUDE_CODE_PLUGIN_DIRS` refuses the batch too. Before each
+one without the hook, is an error. `CLAUDE_CODE_PLUGIN_DIRS`, `CLAUDE_CODE_PLUGIN_CACHE_DIR` or
+`CLAUDE_CODE_PLUGIN_SEED_DIR` in the environment refuses the batch before anything is built, since
+a run would load plugins from folders the harness does not read; a settings `env` block that sets
+one is not checked, and whether Claude Code applies it before loading plugins is unverified. Before each
 later `claude` call the harness reads the same plugins again and stops the batch with exit 2 if they
 differ from what it checked: a plugin added or removed, a hook command added, removed or changed,
 or, for a plugin with a `WorktreeCreate` hook or hooks it could not read, a changed pin. A pin is
@@ -280,22 +284,31 @@ found and whose marketplace has no record, or whose install records themselves c
 is not pinned, so nothing about it but its read error is compared; its accepted row shows `"pins": []`.
 `run` records each
 accepted plugin, its hook commands and its pins once in `<out-dir>/worktree-hooks-accepted.jsonl`,
-and `report` prints an `accepted risk:` line for each.
+and `report` prints an `accepted risk:` line for each; that file holds local paths and hook
+command strings, so share it as you would the machine's plugin list.
 The guard cannot see plugins synced from a claude.ai account, plugins that server-managed settings
 or OS policy (macOS managed preferences, the Windows registry) enable, or plugins that a
 `.claude/settings.local.json` the repository tracks enables, even one the user's settings disable,
 since it does not read them; check `/plugin` for them before a batch. A change to the installed
 plugins or settings outside the run's repository that a call makes is caught only before the next
-call (each run's settings already deny writes to the repository's `.claude` folder). Pins cover only
+call (each run's settings already deny writes to the repository's `.claude` folder), and with
+`--jobs` above 1 (the default is 4), calls in other jobs that already passed their check may run with a plugin one job
+changed. Pins cover only
 the files inside a plugin's folder and, apart from the hashes above, identify them by the folder,
 versions and commit, not by content, so these are not caught: an edit to a hook script in place
 that changes none of them, such as an installed plugin's cached files edited in place, or a
 marketplace-source, `--copy` or skills-folder plugin edited without a version bump; for a plugin
 whose hooks it could not read, an edit to a manifest or hooks file that resolves outside its folder,
 through a link or a `../` path, which is hashed as null, or a hooks file its marketplace entry
-declares when its marketplace record or catalog cannot be read; for a plugin whose install
+declares when its marketplace record or catalog cannot be read, or one its manifest declares when
+the manifest cannot be parsed; an edit in place to a mod's module file, since only its listing in
+`modules` is compared; an
+installed plugin or marketplace folder under `/tmp`, `--tmpdir` or `--root`, which a run's
+sandbox can write and the harness does not refuse as it refuses a `--copy` there; for a plugin whose install
 records cannot be read, any edit; on Python 3.10 to 3.12, a hooks path in a link loop stops `run`
-with a traceback, not a refusal, before the next call; a change to a
+with a traceback, not a refusal, before the next call, a hooks path holding a NUL byte refuses
+the batch whatever `--allow-worktree-hook` says, and a catalog or hooks file that is a pipe hangs
+it; a change to a
 program on `PATH` or a file outside the folder that a hook command runs; and a change to settings a
 hook reads, such as its plugin configuration. Any other hook, from a plugin, the user's settings or
 the repository's project settings, that runs git in the run's repository during a call sees what
