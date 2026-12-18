@@ -33,7 +33,7 @@ from collections.abc import Callable
 from dataclasses import dataclass
 from enum import Enum
 from pathlib import Path
-from typing import Any
+from typing import Any, NamedTuple
 
 HERE = Path(__file__).resolve().parent
 if str(HERE) not in sys.path:
@@ -2045,16 +2045,15 @@ def _turn_cap(turn: dict[str, Any]) -> tuple[str, ...]:
 
 @dataclass(frozen=True)
 class Reading:
-    """One reader's read of a writer run: the reader, its run workspace and what the writer
-    left."""
+    """One reader's read of a writer run: the reader, its workspace and what the writer left."""
 
     reader: str
-    run: dict
+    space: dict
     written: dict
 
 
 def read_stage(case: dict, arm: str, reading: Reading, cfg: RunConfig) -> dict:
-    reader, run, written = reading.reader, reading.run, reading.written
+    reader, space, written = reading.reader, reading.space, reading.written
     call = cfg.call or default_call
     delivery = case["reader"]["delivery"][arm_base(arm)]
     questions = [
@@ -2069,12 +2068,12 @@ def read_stage(case: dict, arm: str, reading: Reading, cfg: RunConfig) -> dict:
     else:
         prompt, resume = _lead_prompt(case, arm, written["delivery"]), None
     if reader == "codex":
-        workdir = run["repo"]
-        reply = run["repo"].parent / "codex-reply.txt"
+        workdir = space["repo"]
+        reply = space["repo"].parent / "codex-reply.txt"
         cmd = codex_command(
             prompt, model=cfg.codex_model, workdir=str(workdir), reply=str(reply)
         )
-        code, out, err = call(cmd, str(workdir), run["env"])
+        code, out, err = call(cmd, str(workdir), space["env"])
         events = stream_events(out)
         main = {
             "events": events,
@@ -2084,7 +2083,7 @@ def read_stage(case: dict, arm: str, reading: Reading, cfg: RunConfig) -> dict:
         if excluded := exclusion(Source.READER, code, out, err, events):
             return {"excluded": excluded}
         thread = session_of(events)
-        run.setdefault("codex_threads", []).append(thread)
+        space.setdefault("codex_threads", []).append(thread)
         follow_cmd = [
             "codex",
             "exec",
@@ -2097,13 +2096,13 @@ def read_stage(case: dict, arm: str, reading: Reading, cfg: RunConfig) -> dict:
             thread,
             followup,
         ]
-        code, out, err = call(follow_cmd, str(workdir), run["env"])
+        code, out, err = call(follow_cmd, str(workdir), space["env"])
         follow_events = stream_events(out)
     else:
         extra = _instruction_flags(case, arm)
         code, out, err, events = _claude(
             cfg,
-            run,
+            space,
             prompt,
             arm=arm,
             resume=resume,
@@ -2118,7 +2117,7 @@ def read_stage(case: dict, arm: str, reading: Reading, cfg: RunConfig) -> dict:
         }
         code, out, err, follow_events = _claude(
             cfg,
-            run,
+            space,
             followup,
             arm=arm,
             resume=session_of(events),
@@ -3016,12 +3015,17 @@ def _token_change(pairs: list[tuple[float, float]]) -> tuple[str, float | None]:
     return text + f" over {_count(len(deltas), 'case')}", upper
 
 
+class LabeledCells(NamedTuple):
+    label: str
+    cells: dict
+
+
 @dataclass(frozen=True)
 class Comparison:
-    """The baseline group and the group compared with it, each a label and its cells."""
+    """The baseline group and the group compared with it."""
 
-    base: tuple[str, dict]
-    other: tuple[str, dict]
+    base: LabeledCells
+    other: LabeledCells
 
 
 def _compare(lines: Lines, out: Path, compared: Comparison, specs, args):
@@ -3277,7 +3281,8 @@ def cmd_report(args) -> int:
                 lines,
                 out,
                 Comparison(
-                    base=(base.label, cells[base.label]), other=(label, cells[label])
+                    base=LabeledCells(base.label, cells[base.label]),
+                    other=LabeledCells(label, cells[label]),
                 ),
                 specs,
                 args,
