@@ -8,6 +8,8 @@ FAILED=0
 CASE_NUM=0
 # shellcheck source=test-helpers.sh
 source "$SCRIPT_DIR/test-helpers.sh"
+# shellcheck source=../lib/real-tool.sh
+source "$SCRIPT_DIR/../lib/real-tool.sh"
 
 command -v git >/dev/null 2>&1 || skip_suite "git not available"
 
@@ -634,7 +636,7 @@ if [[ "$(uname -s)" == Linux ]]; then
   NOJQ_BIN="$TEST_TMPDIR/nojq-bin"
   mkdir -p "$NOJQ_BIN"
   for tool in bash git find uname hostname cat sed awk grep date id tr cut sort head tail mkdir rm mktemp readlink realpath dirname basename env; do
-    tool_path="$(command -v "$tool")" && ln -s "$tool_path" "$NOJQ_BIN/$tool"
+    tool_path="$(real_tool::path "$tool")" && ln -s "$tool_path" "$NOJQ_BIN/$tool"
   done
   registry_entry "$MALFORMED_CFG" 1 1 s 1
   PATH_SAVED_NOJQ="$PATH"
