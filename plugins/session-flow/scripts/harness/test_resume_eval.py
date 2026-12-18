@@ -866,6 +866,7 @@ def test_a_group_is_killed_before_its_leader_is_reaped(monkeypatch: Any) -> None
     monkeypatch.undo()
     assert [sig for sig, _ in sent] == [signal.SIGTERM, signal.SIGKILL]
     assert sent[-1][1] != "reaped", "the leader was reaped before SIGKILL"
+    assert sent[-1][1] is not None, "SIGKILL waited for the leader to exit"
     assert process.returncode is not None, "the leader is reaped afterwards"
 
 
@@ -4325,6 +4326,31 @@ def test_a_hooked_plugin_whose_marketplace_is_where_a_sandbox_writes_refuses_the
         f"refused: plugin {SOURCE_CONTROL}'s folder {market.resolve()} is inside --root, --tmpdir or /tmp"
         in _stderr(capsys)
     )
+
+
+@pytest.mark.parametrize("place", ["t", "root"], ids=["tmpdir", "root"])
+def test_a_hooked_plugin_whose_marketplace_is_under_the_run_folders_refuses_the_batch(
+    place: str, tmp_path: Path, monkeypatch: Any, capsys: Any
+) -> None:
+    _install(SOURCE_CONTROL, WORKTREE_HOOKS)
+    market = _marketplace("melodic-software", [{"name": "source-control"}])
+    moved = shutil.copytree(market, tmp_path / place / "melodic-software")
+    known_file = _config() / "plugins" / "known_marketplaces.json"
+    known = json.loads(known_file.read_text(encoding="utf-8"))
+    known["melodic-software"]["installLocation"] = str(moved)
+    known_file.write_text(json.dumps(known), encoding="utf-8")
+    code = _batch(
+        tmp_path,
+        monkeypatch,
+        {SOURCE_CONTROL: True},
+        "--allow-worktree-hook",
+        SOURCE_CONTROL,
+    )
+    assert code == 2
+    assert (
+        f"refused: plugin {SOURCE_CONTROL}'s folder {moved.resolve()} is inside --root, --tmpdir or /tmp"
+        in _stderr(capsys)
+    ), "--root and --tmpdir are in a run's reach though /tmp is not listed"
 
 
 def test_a_hooked_plugin_whose_marketplace_moves_where_a_sandbox_writes_stops_the_next_call(
