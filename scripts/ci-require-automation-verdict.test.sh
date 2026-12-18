@@ -249,7 +249,7 @@ CAPTURED_ARTIFACTS_RUN="$(jq -c --slurpfile a "$FIXTURES/artifacts-review-run.js
 for event in pull_request merge_group; do
   CASE_ARTIFACT_PR=999 run_case "$event does not count a passing review of another pull request on the same head" 1 "$event" "$GOOD_RUN" "$OTHER_PR_RECORD"
   CASE_ARTIFACT_PR=999 CASE_CHECKS="$CAPTURED_REVIEW_VERDICT_PASS" run_case "$event does not count a review of another pull request that lists none" 1 "$event" "$EMPTY_PR_RUN" "$OTHER_PR_RECORD"
-  CASE_ARTIFACTS='{"artifacts":[]}' run_case "$event does not count a passing review without its record" 1 "$event" "$GOOD_RUN" "$NO_RECORD"
+  CASE_ARTIFACTS='{"artifacts":[]}' run_case "$event does not count a passing review without its record" 1 "$event" "$GOOD_RUN" "$NO_RECORD; re-run its Publish Pipeline Verdict job. If its record has aged out, a new review run replaces it."
   CASE_ARTIFACTS='{"artifacts":[{"name":"automation-otel-review-42-10-1","expired":false,"workflow_run":{"id":11}}]}' run_case "$event does not count a record from another run" 1 "$event" "$GOOD_RUN" "$NO_RECORD"
   CASE_ARTIFACTS='{"artifacts":[{"name":"automation-otel-review-42-10-2","expired":false,"workflow_run":{"id":10}}]}' run_case "$event does not count a record from another attempt" 1 "$event" "$GOOD_RUN" "$NO_RECORD"
   CASE_ARTIFACTS='{"artifacts":[{"name":"automation-otel-review-42-10-1","expired":true,"workflow_run":{"id":10}}]}' run_case "$event counts a review whose record has expired" 0 "$event" "$GOOD_RUN" \
@@ -257,17 +257,21 @@ for event in pull_request merge_group; do
   CASE_ARTIFACTS='{"artifacts":[{"name":"automation-otel-review-42-10-1","expired":false,"workflow_run":{"id":10}},{"name":"automation-otel-review-999-10-1","expired":false,"workflow_run":{"id":10}}]}' run_case "$event does not count a run that also holds another pull request's record" 1 "$event" "$GOOD_RUN" "$OTHER_PR_RECORD"
   CASE_FAIL=artifacts run_case "$event does not count a review when its record is unreadable" 1 "$event" "$GOOD_RUN" "could not read the review record"
   run_case "$event does not count a review without a run attempt" 1 "$event" "$(jq -c 'del(.workflow_runs[].run_attempt)' <<<"$GOOD_RUN")" "could not read the review record"
-  CASE_ARTIFACTS=' ' run_case "$event does not count a review when the artifacts response is blank" 1 "$event" "$GOOD_RUN" "$NO_RECORD"
+  CASE_ARTIFACTS=' ' run_case "$event does not count a review when the artifacts response is blank" 1 "$event" "$GOOD_RUN" "could not read the review record"
+  CASE_ARTIFACTS='not json' run_case "$event does not count a review when the artifacts response is not JSON" 1 "$event" "$GOOD_RUN" "could not read the review record"
+  CASE_ARTIFACTS='{"total_count":0}' run_case "$event does not count a review when the artifacts response has no artifacts list" 1 "$event" "$GOOD_RUN" "could not read the review record"
+  CASE_ARTIFACTS=$'{"artifacts":[]}\n{"total_count":0}' run_case "$event does not count a review when one artifacts page has no list" 1 "$event" "$GOOD_RUN" "could not read the review record"
   CASE_ARTIFACTS="$CAPTURED_ARTIFACTS" CASE_PR=22468 CASE_REF="refs/heads/gh-readonly-queue/main/pr-22468-$BASE" run_case "$event counts a captured review record of this pull request" 0 "$event" "$CAPTURED_ARTIFACTS_RUN" "Publish Pipeline Verdict passed"
   CASE_ARTIFACTS="$CAPTURED_ARTIFACTS" CASE_PR=22469 CASE_REF="refs/heads/gh-readonly-queue/main/pr-22469-$BASE" run_case "$event does not count a captured review record of another pull request" 1 "$event" "$(jq -c '.workflow_runs[].pull_requests = [{"number": 22469}]' <<<"$CAPTURED_ARTIFACTS_RUN")" "a review of #22469 alone passes"
 done
 EXEMPT_NO_RECORD="accepting On Pull Request Review run (https://github.com/o/r/actions/runs/10) without a review record"
 CASE_ARTIFACTS='{"artifacts":[]}' CASE_AUTHOR="dependabot[bot]" CASE_CHANGED=1 CASE_FILES='[{"filename":"package-lock.json"}]' run_case "dependabot auto-tier PR passes a review without its record" 0 pull_request "$GOOD_RUN" "$EXEMPT_NO_RECORD"
 CASE_ARTIFACTS='{"artifacts":[]}' CASE_AUTHOR="melodic-release[bot]" CASE_CHANGED=3 CASE_PR_DETAIL="$RELEASE_PR_VALID" CASE_COMMITS="$RELEASE_COMMITS_VALID" CASE_FILES="$RELEASE_FILES_VALID" run_case "melodic-release[bot] release PR passes a review without its record" 0 pull_request "$GOOD_RUN" "$EXEMPT_NO_RECORD"
-CASE_ARTIFACTS='{"artifacts":[]}' run_case "a PR that is not exempt is refused a review without its record" 1 pull_request "$GOOD_RUN" "$NO_RECORD"
 CASE_ARTIFACT_PR=999 CASE_AUTHOR="dependabot[bot]" CASE_CHANGED=1 CASE_FILES='[{"filename":"package-lock.json"}]' run_case "dependabot auto-tier PR is refused a review holding another pull request's record" 1 pull_request "$GOOD_RUN" "$OTHER_PR_RECORD"
 CASE_FAIL=artifacts CASE_AUTHOR="dependabot[bot]" CASE_CHANGED=1 CASE_FILES='[{"filename":"package-lock.json"}]' run_case "dependabot auto-tier PR is refused a review whose record is unreadable" 1 pull_request "$GOOD_RUN" "could not read the review record"
-CASE_ARTIFACTS='{"artifacts":[]}' run_case "the no-record error says a new review run replaces an aged-out record" 1 pull_request "$GOOD_RUN" "If its record has aged out, a new review run replaces it."
+CASE_ARTIFACTS=' ' CASE_AUTHOR="dependabot[bot]" CASE_CHANGED=1 CASE_FILES='[{"filename":"package-lock.json"}]' run_case "dependabot auto-tier PR is refused a review whose artifacts response is blank" 1 pull_request "$GOOD_RUN" "could not read the review record"
+CASE_ARTIFACTS='{"artifacts":[]}' CASE_AUTHOR="dependabot[bot]" CASE_CHANGED=1 CASE_FILES='[{"filename":"plugins/sql-server/package-lock.json"}]' CASE_PR_DETAIL="$DEP_PR_REVIEW_ONLY" CASE_COMMITS="$DEP_COMMITS_REVIEW_ONLY" run_case "dependabot reviewOnly package is refused a review without its record" 1 pull_request "$GOOD_RUN" "$NO_RECORD"
+CASE_ARTIFACTS='{"artifacts":[]}' CASE_PULL_AUTHOR="melodic-release[bot]" CASE_CHANGED=3 CASE_PR_DETAIL="$RELEASE_PR_VALID" CASE_COMMITS="$RELEASE_COMMITS_VALID" CASE_FILES="$RELEASE_FILES_VALID" run_case "melodic-release[bot] release PR passes in merge_group a review without its record" 0 merge_group "$GOOD_RUN" "$EXEMPT_NO_RECORD"
 CASE_AUTHOR="dependabot[bot]" CASE_CHANGED=1 CASE_FILES='[{"filename":"package-lock.json"}]' run_case "dependabot auto-tier PR passes when no pipeline run exists" 0 pull_request "$EMPTY_RUNS" \
   "verified auto-tier"
 CASE_FAIL=files CASE_LARGE_FILES=true CASE_AUTHOR="dependabot[bot]" CASE_CHANGED=1 CASE_FILES='[{"filename":"package-lock.json"}]' run_case "dependabot auto-tier PR with a large lockfile patch passes" 0 pull_request "$EMPTY_RUNS" \

@@ -208,10 +208,11 @@ check_review_pr() {
     return 0
   }
   jq -rs --arg name "automation-otel-review-$pr-$run_id-$run_attempt" --arg suffix "-$run_id-$run_attempt" --argjson run_id "$run_id" '
-    [.[] | .artifacts // [] | .[] | select((.workflow_run.id // 0) == $run_id) | .name // ""] as $names
+    if length == 0 or any(.[]; type != "object" or (.artifacts | type) != "array") then "unreadable"
+    else [.[] | .artifacts[] | select((.workflow_run.id // 0) == $run_id) | .name // ""] as $names
     | if any($names[]; startswith("automation-otel-review-") and endswith($suffix) and . != $name) then "other"
       elif any($names[]; . == $name) then "this"
-      else "missing" end
+      else "missing" end end
   ' <<<"$artifacts" 2>/dev/null || echo unreadable
 }
 runs_query="repos/$GITHUB_REPOSITORY/actions/workflows/on-pull-request-review.yml/runs?head_sha=$head_sha&per_page=20"
