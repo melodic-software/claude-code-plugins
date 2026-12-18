@@ -398,7 +398,24 @@ assert_contains "case-11: reason names resolved path" "$out" \
   "directory catalog not found at $project_dir/missing/.claude-plugin/marketplace.json"
 assert_exit "case-11: skip alone does not fail (exit 0)" 0 "$exit_code"
 
-for prefix in "/" ".//" "\\\\"; do
+for root in "/" "//" "/./"; do
+  CASE_NUM=$((CASE_NUM + 1))
+  case_dir=$(make_fixture_dir)
+  project_dir=$(make_project_dir "$case_dir")
+  write_settings "$project_dir/.claude/settings.json" "$(jq -n --arg p "$root" '{
+    enabledPlugins: {"gone@local-market": true},
+    extraKnownMarketplaces: {"local-market": {source: {source: "directory", path: $p}}}
+  }')"
+  write_directory_catalog "$project_dir" '{"name": "local-market", "plugins": [{"name": "alpha"}]}'
+  exit_code=0
+  out=$(OSTYPE=linux-gnu run_check_dir "$project_dir") || exit_code=$?
+  assert_not_contains "case-11a: a directory of $root does not read the project's catalog" "$out" "gone"
+  assert_not_contains "case-11a: nor builds a path from the project: $root" "$out" "$project_dir/.claude-plugin"
+  [[ "$root" != / ]] ||
+    assert_contains "case-11a: it looks for the catalog at the root" "$out" "directory catalog not found at /.claude-plugin/marketplace.json"
+done
+
+for prefix in "/" ".//" ".\\/" "\\\\"; do
   CASE_NUM=$((CASE_NUM + 1))
   case_dir=$(make_fixture_dir)
   project_dir=$(make_project_dir "$case_dir")
@@ -415,6 +432,52 @@ for prefix in "/" ".//" "\\\\"; do
   assert_jq "case-11b: the findings file says why: $prefix" "$OUTPUT_JSON_PATH" \
     '.[0].skip_reason == "network path, not checked"'
 done
+
+for os in "linux-gnu \\net\\host\\mkt" "darwin19 \\net\\host\\mkt" "darwin19 \\Network\\Servers\\host\\mkt"; do
+  CASE_NUM=$((CASE_NUM + 1))
+  case_dir=$(make_fixture_dir)
+  project_dir=$(make_project_dir "$case_dir")
+  write_settings "$project_dir/.claude/settings.json" "$(jq -n --arg p "${os#* }" '{
+    enabledPlugins: {"gone@local-market": true},
+    extraKnownMarketplaces: {"local-market": {source: {source: "directory", path: $p}}}
+  }')"
+  exit_code=0
+  out=$(OSTYPE="${os%% *}" run_check_dir "$project_dir") || exit_code=$?
+  assert_contains "case-11d: a backslashed automount path is skipped: $os" "$out" "the directory is a network path, so it was not checked"
+  assert_not_contains "case-11d: and its catalog is not looked up: $os" "$out" "directory catalog not found"
+done
+
+if [[ -d "/proc/self/root$TEST_TMPDIR" ]]; then
+  for os in "msys absolute" "msys relative" "msys local" "linux-gnu absolute" "linux-gnu relative" "darwin19 absolute"; do
+    CASE_NUM=$((CASE_NUM + 1))
+    case_dir=$(make_fixture_dir)
+    project_dir=$(make_project_dir "$case_dir")
+    here="$(cd "$project_dir" && pwd -P)"
+    up="${here//[!\/]/}"
+    far="/proc/self/root$project_dir"
+    case "$os" in
+      *relative) far="${up//\//../}${far#/}" ;;
+      *local)
+        far="./proc/mkt"
+        write_directory_catalog "$project_dir/proc/mkt" '{"name": "local-market", "plugins": [{"name": "alpha"}]}'
+        ;;
+      *) ;;
+    esac
+    write_settings "$project_dir/.claude/settings.json" "$(MSYS2_ARG_CONV_EXCL='*' jq -n --arg p "$far" '{
+      enabledPlugins: {"gone@local-market": true},
+      extraKnownMarketplaces: {"local-market": {source: {source: "directory", path: $p}}}
+    }')"
+    write_directory_catalog "$project_dir" '{"name": "local-market", "plugins": [{"name": "alpha"}]}'
+    exit_code=0
+    out=$(OSTYPE="${os% *}" run_check_dir "$project_dir") || exit_code=$?
+    if [[ "$os" != darwin* && "$os" != *local ]]; then
+      assert_contains "case-11c: a path through /proc/self/root is skipped: $os" "$out" "the directory is a network path, so it was not checked"
+      assert_exit "case-11c: and its catalog is not read: $os" 0 "$exit_code"
+    else
+      assert_exit "case-11c: the path is checked: $os" 1 "$exit_code"
+    fi
+  done
+fi
 
 CASE_NUM=$((CASE_NUM + 1))
 case_dir=$(make_fixture_dir)
@@ -893,6 +956,29 @@ assert_jq "case-30: the recorded clone supplied the new plugin" "$OUTPUT_JSON_PA
   '.[0].new_upstream == [{name: "from-install", marketplace: "ikm"}]'
 assert_not_contains "case-30: curl was not run" "$out" "curl-was-called"
 assert_eq "case-30: known_marketplaces.json is unchanged" "$known_before" "$known_after"
+
+NAME_LOG="$TEST_TMPDIR/converted-names"
+mkdir -p "$TEST_TMPDIR/name-shim"
+cat >"$TEST_TMPDIR/name-shim/jq" <<EOF
+#!/usr/bin/env bash
+for a in "\$@"; do
+  [[ "\$a" != *"/PROBE-"* || "\${MSYS2_ARG_CONV_EXCL:-}" == "*" ]] || printf '%s\n' "\$a" >>"$NAME_LOG"
+done
+exec "$(command -v jq)" "\$@"
+EOF
+chmod +x "$TEST_TMPDIR/name-shim/jq"
+CASE_NUM=$((CASE_NUM + 1))
+case_dir=$(make_fixture_dir)
+write_settings "$case_dir/settings.json" '{
+  "enabledPlugins": {"alpha@/PROBE-market": true},
+  "extraKnownMarketplaces": {"/PROBE-market": {"source": {"source": "github", "repo": "owner/ikm"}}}
+}'
+out=$(PATH="$TEST_TMPDIR/name-shim:$shim:$PATH" NO_COLOR=1 CLAUDE_SETTINGS_FILE="$case_dir/settings.json" bash "$SCRIPT" 2>&1) || true
+assert_contains "case-30b: a marketplace name with a slash is reported" "$out" "/PROBE-market"
+assert_eq "case-30b: no name is passed to jq as a path" "" "$(sort -u "$NAME_LOG" 2>/dev/null)"
+
+out=$(cd / && env -u CLAUDE_SETTINGS_FILE CLAUDE_PROJECT_DIR=/ NO_COLOR=1 bash "$SCRIPT" 2>&1) || true
+assert_contains "case-30c: the settings of a project at / are looked up with one slash" "$out" "settings file not found: /.claude/settings.json"
 
 CASE_NUM=$((CASE_NUM + 1))
 case_dir=$(make_fixture_dir)

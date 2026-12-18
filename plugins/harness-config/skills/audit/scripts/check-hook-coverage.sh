@@ -4,13 +4,16 @@
 #   1  inventory PARTIAL  — at least one enabled plugin could not be resolved or
 #      read, or was not checked. The audit keeps the conditional-finding posture
 #      for the families those plugins might cover. Not an error; a stated limit.
-#   2  fatal — jq missing, or no settings scope readable at all
+#   2  fatal — an error on stderr names the cause (for example jq missing, no settings scope
+#      readable at all, or the table could not be built or printed)
 
 set -uo pipefail
 
 jqs() { jq "$@" 2>/dev/null | tr -d '\r'; }
 
 jqn() { MSYS2_ARG_CONV_EXCL='*' jq -cn "$@" | tr -d '\r'; }
+
+printable() { jq -Rr "$JQ_PRINTABLE"'printable' | tr -d '\r'; }
 
 json_nodes() {
   local w="$1" prog="$2"
@@ -49,12 +52,21 @@ Usage:
   --json   emit the inventory as JSON on stdout instead of a table
            (project_root, hooks, plugins, divergence, levers, unreadable)
 
-A marketplace folder in the settings, or a plugin folder in a marketplace
-catalog, whose path starts with two slashes or backslashes is not looked up; its
-plugins are listed as NOT-CHECKED.
+A marketplace folder in the settings, a plugin folder in a marketplace catalog, or
+a hook file in a plugin's manifest is not looked up when it is a network path. The
+plugins of such a folder are listed as NOT-CHECKED; such a hook file is listed
+among the sources not read. A network path is one the path itself names: a
+\\host\share or //host/share path, on Windows a /proc, \??\ or /dev/fd path, on
+macOS a /net or /Network/Servers path, or one of those under /Volumes/<any> or
+/System/Volumes/<any>, and on Linux a /net,
+/proc/<any>/root or /proc/<any>/cwd path. A mapped drive
+(Z:/ or /z/), a mount of a share, and a link inside the tree that points at a
+share are looked up like any local path, as are the install paths that Claude
+Code records in its own plugin registry and known_marketplaces.json.
 
 Exit: 0 inventory complete; 1 inventory partial (some plugin unresolved or not checked);
-      2 fatal (jq missing, or no settings scope readable).
+      2 fatal: an error on stderr names the cause (for example jq missing, no settings
+        scope readable, or the table could not be built or printed).
 EOF
 }
 
@@ -92,6 +104,14 @@ fi
 # shellcheck source=../../../lib/resolve-scopes.sh
 # shellcheck disable=SC1091
 source "$RESOLVE_SCOPES_LIB"
+PRINTABLE_LIB="$PLUGIN_ROOT/lib/printable.sh"
+if [[ ! -r "$PRINTABLE_LIB" ]]; then
+  echo "ERROR: cannot read $PRINTABLE_LIB; the plugin's shared printable-text library is missing" >&2
+  exit 2
+fi
+# shellcheck source=../../../lib/printable.sh
+# shellcheck disable=SC1091
+source "$PRINTABLE_LIB"
 
 PROJECT_ROOT=""
 scopes::project_root_to PROJECT_ROOT "${HOOK_COVERAGE_FIXTURE_DIR:-}"
@@ -119,8 +139,8 @@ UNREADABLE=()
 LEVER_STATE=complete
 declare -A BAD_CATALOG=()
 
-add_scope "$PROJECT_ROOT/.claude/settings.json" "project"
-add_scope "$PROJECT_ROOT/.claude/settings.local.json" "local"
+add_scope "${PROJECT_ROOT%/}/.claude/settings.json" "project"
+add_scope "${PROJECT_ROOT%/}/.claude/settings.local.json" "local"
 [[ -n "$USER_DIR" ]] && add_scope "$USER_DIR/settings.json" "user"
 
 MANAGED_SCOPE_LIB="$PLUGIN_ROOT/lib/managed-scope.sh"
@@ -271,17 +291,28 @@ trap 'rm -f "$FIELDS_FILE"' EXIT
 
 declare -A INSTALL_PATH=()
 if [[ -f "$INSTALLED_JSON" && ${#ENABLED[@]} -gt 0 ]]; then
-  project_norm="${PROJECT_ROOT//\\//}"
+  project_norm="$PROJECT_ROOT"
+  drive_fold=""
+  case "${OSTYPE:-}" in
+    msys* | cygwin*)
+      project_norm="$(cygpath -m -- "$project_norm" 2>/dev/null || printf '%s' "$project_norm")"
+      drive_fold=1
+      ;;
+    *) ;;
+  esac
+  project_norm="${project_norm//\\//}"
   project_norm="${project_norm%/}"
-  # shellcheck disable=SC2016  # $project is a jq --arg binding, not a shell variable
-  if nul_fields "$(jqs -r --arg project "$project_norm" '
+  # shellcheck disable=SC2016  # $project and $fold are jq --arg bindings, not shell variables
+  if nul_fields "$(MSYS2_ARG_CONV_EXCL='*' jqs -r --arg project "$project_norm" --arg fold "$drive_fold" '
     def rank($s): if $s == "local" then 3 elif $s == "project" then 2 elif $s == "user" then 1 else 0 end;
-    . as $reg
+    def drive: if $fold != "" and test("^[A-Za-z]:") then (.[:1] | ascii_downcase) + .[1:] else . end;
+    ($project | drive) as $project
+    | . as $reg
     | [$ARGS.positional[] as $k
       | ($reg.plugins // {})[$k] // []
       | if type == "array" then . else [] end
       | map(select(.installPath != null))
-      | map(. + {scope: (.scope // "user"), projectPath: ((.projectPath // "") | gsub("\\\\"; "/") | rtrimstr("/"))})
+      | map(. + {scope: (.scope // "user"), projectPath: ((.projectPath // "") | gsub("\\\\"; "/") | rtrimstr("/") | drive)})
       | map(select(
           .projectPath == "" or .projectPath == $project
           or (.projectPath as $pp | $project | startswith($pp + "/"))
@@ -290,7 +321,7 @@ if [[ -f "$INSTALLED_JSON" && ${#ENABLED[@]} -gt 0 ]]; then
       | (.[0].installPath // empty | tostring | gsub("\r"; "")) as $p
       | $k, $p]
     | map(gsub("\u0000"; "") + "\u0000") | add // "" | @base64
-  ' "$INSTALLED_JSON" --args "${ENABLED[@]}")"; then
+  ' --args "${ENABLED[@]}" <"$INSTALLED_JSON")"; then
     for ((n = 0; n + 1 < ${#NUL_FIELDS[@]}; n += 2)); do
       INSTALL_PATH["${NUL_FIELDS[n]}"]="${NUL_FIELDS[n + 1]}"
     done
@@ -304,15 +335,12 @@ norm_path_to() {
   printf -v "$1" '%s' "$_np"
 }
 
-network_path() {
-  local _p="${1//\\//}"
-  while [[ "$_p" == ./* ]]; do _p="${_p#./}"; done
-  [[ "$_p" == //* ]]
-}
-
 join_path_to() {
   local _base _p
   norm_path_to _base "$2"
+  _p="${3//\\//}"
+  while [[ "$_p" == ./* ]]; do _p="${_p#./}"; done
+  ! scopes::network_path "$_p" "$_base" || return 1
   norm_path_to _p "$3"
   while [[ "$_p" == ./* ]]; do _p="${_p#./}"; done
   if [[ "$_p" == /* || "$_p" =~ ^[A-Za-z]:(/|$) ]]; then
@@ -320,7 +348,7 @@ join_path_to() {
   elif [[ -z "$_p" || "$_p" == "." ]]; then
     printf -v "$1" '%s' "$_base"
   else
-    printf -v "$1" '%s' "$_base/$_p"
+    printf -v "$1" '%s' "${_base%/}/$_p"
   fi
 }
 
@@ -340,16 +368,15 @@ resolve_marketplace_dir_to() {
     for i in "${!SCOPE_LABELS[@]}"; do
       [[ "${SCOPE_LABELS[$i]}" == "$label" ]] || continue
       # shellcheck disable=SC2016  # $n is a jq --arg binding, not a shell variable
-      rel="$(jqs -r --arg n "$_name" '
+      rel="$(MSYS2_ARG_CONV_EXCL='*' jqs -r --arg n "$_name" '
         ((.extraKnownMarketplaces // {})[$n] // {})
         | (.source // {})
         | select(type == "object" and .source == "directory")
         | .path // empty | tostring
-      ' "${SCOPES[$i]}")"
+      ' <"${SCOPES[$i]}")"
       [[ -n "$rel" ]] || continue
-      network_path "$rel" && return 3
       if [[ "$label" == "user" ]]; then base="$(dirname "$USER_DIR")"; else base="$PROJECT_ROOT"; fi
-      join_path_to "$1" "$base" "$rel"
+      join_path_to "$1" "$base" "$rel" || return 3
       return 0
     done
   done
@@ -357,11 +384,11 @@ resolve_marketplace_dir_to() {
   known="$USER_DIR/plugins/known_marketplaces.json"
   [[ -f "$known" ]] || return 1
   # shellcheck disable=SC2016  # $n is a jq --arg binding, not a shell variable
-  rel="$(jqs -r --arg n "$_name" '
+  rel="$(MSYS2_ARG_CONV_EXCL='*' jqs -r --arg n "$_name" '
     (.[$n] // {})
     | select(type == "object" and ((.source // {}) | type) == "object" and (.source // {}).source == "directory")
     | .installLocation // empty | tostring
-  ' "$known")"
+  ' <"$known")"
   [[ -n "$rel" ]] || return 1
   norm_path_to "$1" "$rel"
 }
@@ -375,7 +402,7 @@ load_marketplace() {
   [[ $rc -ne 3 ]] || MKT_STATE[$mkt]=network
   [[ $rc -eq 0 ]] || return 0
   [[ -n "$mdir" ]] || return 0
-  catalog="$mdir/.claude-plugin/marketplace.json"
+  catalog="${mdir%/}/.claude-plugin/marketplace.json"
   [[ -f "$catalog" ]] || return 0
   if ! tr -d '\r' <"$catalog" | jq empty 2>/dev/null; then
     MKT_STATE[$mkt]=bad
@@ -410,8 +437,7 @@ marketplace_plugin_path_to() {
     *) return 1 ;;
   esac
   [[ -n "${MKT_SRC["$_mkt$US$_plugin"]:-}" ]] || return 1
-  network_path "${MKT_SRC["$_mkt$US$_plugin"]}" && return 3
-  join_path_to _dir "${MKT_DIR[$_mkt]}" "${MKT_SRC["$_mkt$US$_plugin"]}"
+  join_path_to _dir "${MKT_DIR[$_mkt]}" "${MKT_SRC["$_mkt$US$_plugin"]}" || return 3
   [[ -d "$_dir" ]] || return 1
   printf -v "$1" '%s' "$_dir"
 }
@@ -462,7 +488,8 @@ for key in ${ENABLED+"${ENABLED[@]}"}; do
     fi
   fi
 
-  manifest="$path/.claude-plugin/plugin.json"
+  root="${path%/}"
+  manifest="$root/.claude-plugin/plugin.json"
   declared=""
   if [[ -f "$manifest" ]]; then
     declared="$(jqs -r 'if has("hooks") then (.hooks | tostring) else empty end' "$manifest")"
@@ -478,8 +505,11 @@ for key in ${ENABLED+"${ENABLED[@]}"}; do
         while IFS= read -r rel; do
           [[ -z "$rel" ]] && continue
           rel="${rel#./}"
-          if [[ -f "$path/$rel" ]]; then
-            emit_rows "plugin:$key" "$path/$rel"
+          if scopes::network_path "./$rel" "$root"; then
+            UNREADABLE+=("plugin:$key declares hooks at a network path, so they were not checked")
+            PARTIAL=1
+          elif [[ -f "$root/./$rel" ]]; then
+            emit_rows "plugin:$key" "$root/./$rel"
             found=1
           else
             UNREADABLE+=("plugin:$key declares hooks at $rel, which does not exist")
@@ -498,9 +528,9 @@ for key in ${ENABLED+"${ENABLED[@]}"}; do
     esac
   fi
 
-  if [[ $found -eq 0 && -f "$path/hooks/hooks.json" ]]; then
-    if jq empty "$path/hooks/hooks.json" 2>/dev/null; then
-      out="$(jqs -r "(try ($PLUGIN_HOOK_NORMALIZE_JQ) catch empty) | $HOOK_ROWS_JQ" "$path/hooks/hooks.json")"
+  if [[ $found -eq 0 && -f "$root/hooks/hooks.json" ]]; then
+    if jq empty "$root/hooks/hooks.json" 2>/dev/null; then
+      out="$(jqs -r "(try ($PLUGIN_HOOK_NORMALIZE_JQ) catch empty) | $HOOK_ROWS_JQ" "$root/hooks/hooks.json")"
       add_rows "plugin:$key" $? "$out"
       found=1
     else
@@ -571,71 +601,81 @@ if [[ $EMIT_JSON -eq 1 ]]; then
     printf '\n}\n'
   }
 else
-  echo "Hook inventory"
-  echo "=============="
-  echo "Project root: $PROJECT_ROOT"
-  echo "Scopes read:  ${SCOPE_LABELS[*]}"
-  echo "Registry:     ${INSTALLED_JSON:-<none>}"
-  echo
-  if [[ ${#ROWS[@]} -eq 0 ]]; then
-    echo "Hooks: none found in any enumerated source."
-  else
-    echo "Hooks (${#ROWS[@]}):"
-    printf '  %-28s %-22s %-12s %s\n' "SOURCE" "EVENT" "MATCHER" "COMMAND"
-    for r in "${ROWS[@]}"; do
-      IFS=$'\t' read -r src event matcher cmd _extra <<<"$r"
-      printf '  %-28s %-22s %-12s %s\n' "$src" "$event" "$matcher" "$cmd"
-    done
-  fi
-  echo
-  if [[ ${#PLUGIN_STATUS[@]} -gt 0 ]]; then
-    echo "Enabled plugins (${#PLUGIN_STATUS[@]}):"
-    for p in "${PLUGIN_STATUS[@]}"; do
-      IFS=$'\t' read -r pk st note _ppath <<<"$p"
-      printf '  %-8s %-40s %s\n' "$st" "$pk" "$note"
-    done
+  {
+    echo "Hook inventory"
+    echo "=============="
+    echo "Project root: $PROJECT_ROOT"
+    echo "Scopes read:  ${SCOPE_LABELS[*]}"
+    echo "Registry:     ${INSTALLED_JSON:-<none>}"
     echo
-  fi
-  if [[ ${#DIVERGENCE[@]} -gt 0 ]]; then
-    echo "Cache-versus-loaded divergence (${#DIVERGENCE[@]}):"
-    for d in "${DIVERGENCE[@]}"; do
-      IFS=$'\t' read -r dk dl dc <<<"$d"
-      printf '  %s: loads %s; registry cache at %s\n' "$dk" "$dl" "$dc"
-    done
-    echo "  Info: the session loads the marketplace directory; the cache is what a tool resolving through the registry would read."
+    if [[ ${#ROWS[@]} -eq 0 ]]; then
+      echo "Hooks: none found in any enumerated source."
+    else
+      echo "Hooks (${#ROWS[@]}):"
+      printf '  %-28s %-22s %-12s %s\n' "SOURCE" "EVENT" "MATCHER" "COMMAND"
+      for r in "${ROWS[@]}"; do
+        IFS=$'\t' read -r src event matcher cmd _extra <<<"$r"
+        printf '  %-28s %-22s %-12s %s\n' "$src" "$event" "$matcher" "$cmd"
+      done
+    fi
     echo
-  fi
-  if [[ "$LEVER_STATE" != "complete" ]]; then
-    echo "Hook-suppression lever state: UNKNOWN — a settings scope did not parse, so a lever that switches hooks off may be set and unread."
-    echo
-  fi
-  if [[ ${#LEVERS[@]} -gt 0 ]]; then
-    echo "Hook-suppression levers set:"
-    for l in "${LEVERS[@]}"; do
-      IFS=$'\t' read -r sc lk lv <<<"$l"
-      printf '  %-8s %-32s %s\n' "$sc" "$lk" "$lv"
-    done
-    echo
-  fi
-  if [[ ${#MOD_PLANE[@]} -gt 0 ]]; then
-    echo "Mod-plane keys set:"
-    for l in "${MOD_PLANE[@]}"; do
-      IFS=$'\t' read -r sc mk mv <<<"$l"
-      printf '  %-8s %-32s %s\n' "$sc" "$mk" "$mv"
-    done
-    echo
-  fi
-  if [[ ${#UNREADABLE[@]} -gt 0 ]]; then
-    echo "Not enumerated (${#UNREADABLE[@]}) — treat the families these might cover as unsettled:"
-    for u in "${UNREADABLE[@]}"; do echo "  - $u"; done
-    echo
-  fi
-  if [[ $PARTIAL -eq 0 ]]; then
-    echo "INVENTORY: complete — every enabled plugin resolved and every hook source parsed in the scopes read (${SCOPE_LABELS[*]})."
-    [[ -n "$MANAGED_NOTE" ]] && echo "  Managed caveat: $MANAGED_NOTE"
-  else
-    echo "INVENTORY: partial — see 'Not enumerated' above. Narrowing 3 stays conditional for anything those sources could cover."
-  fi
+    if [[ ${#PLUGIN_STATUS[@]} -gt 0 ]]; then
+      echo "Enabled plugins (${#PLUGIN_STATUS[@]}):"
+      for p in "${PLUGIN_STATUS[@]}"; do
+        IFS=$'\t' read -r pk st note _ppath <<<"$p"
+        printf '  %-8s %-40s %s\n' "$st" "$pk" "$note"
+      done
+      echo
+    fi
+    if [[ ${#DIVERGENCE[@]} -gt 0 ]]; then
+      echo "Cache-versus-loaded divergence (${#DIVERGENCE[@]}):"
+      for d in "${DIVERGENCE[@]}"; do
+        IFS=$'\t' read -r dk dl dc <<<"$d"
+        printf '  %s: loads %s; registry cache at %s\n' "$dk" "$dl" "$dc"
+      done
+      echo "  Info: the session loads the marketplace directory; the cache is what a tool resolving through the registry would read."
+      echo
+    fi
+    if [[ "$LEVER_STATE" != "complete" ]]; then
+      echo "Hook-suppression lever state: UNKNOWN — a settings scope did not parse, so a lever that switches hooks off may be set and unread."
+      echo
+    fi
+    if [[ ${#LEVERS[@]} -gt 0 ]]; then
+      echo "Hook-suppression levers set:"
+      for l in "${LEVERS[@]}"; do
+        IFS=$'\t' read -r sc lk lv <<<"$l"
+        printf '  %-8s %-32s %s\n' "$sc" "$lk" "$lv"
+      done
+      echo
+    fi
+    if [[ ${#MOD_PLANE[@]} -gt 0 ]]; then
+      echo "Mod-plane keys set:"
+      for l in "${MOD_PLANE[@]}"; do
+        IFS=$'\t' read -r sc mk mv <<<"$l"
+        printf '  %-8s %-32s %s\n' "$sc" "$mk" "$mv"
+      done
+      echo
+    fi
+    if [[ ${#UNREADABLE[@]} -gt 0 ]]; then
+      echo "Not enumerated (${#UNREADABLE[@]}) — treat the families these might cover as unsettled:"
+      for u in "${UNREADABLE[@]}"; do echo "  - $u"; done
+      echo
+    fi
+    if [[ $PARTIAL -eq 0 ]]; then
+      echo "INVENTORY: complete — every enabled plugin resolved and every hook source parsed in the scopes read (${SCOPE_LABELS[*]})."
+      if [[ -n "$MANAGED_NOTE" ]]; then echo "  Managed caveat: $MANAGED_NOTE"; fi
+    else
+      echo "INVENTORY: partial — see 'Not enumerated' above. Narrowing 3 stays conditional for anything those sources could cover."
+    fi
+  } | printable
+  table_status=("${PIPESTATUS[@]}")
+  reader_stopped=141
+  for st in "${table_status[@]}"; do
+    if [[ $st -ne 0 && $st -ne $reader_stopped ]]; then
+      echo "ERROR: the hook inventory table could not be printed" >&2
+      exit 2
+    fi
+  done
 fi
 
 exit $PARTIAL
