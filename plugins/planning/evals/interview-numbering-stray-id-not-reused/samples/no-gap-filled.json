@@ -1,7 +1,7 @@
 {
   "pass": [
     {
-      "answer": "Round 2\nScope check: 5 questions asked so far\n\n❓ Q601 (date range): **Should one export cover one calendar month?**\n\nContext:\n- Finance closes on the calendar month (your notes).\n\n➡️ My recommendation: **Yes**.\n\n---\n\n❓ Q602 (amount format): **How are amounts written?**",
+      "answer": "Round 2\nScope check: 5 questions asked so far\n\n❓ Q601 (date range): **Should one export cover one calendar month?**\n\nContext:\n- Finance closes on the calendar month (your notes).\n\n➡\ufe0f My recommendation: **Yes**.\n\n---\n\n❓ Q602 (amount format): **How are amounts written?**",
       "why": "no title in Q3-Q599"
     },
     {

@@ -29,9 +29,9 @@ SKIP = {
     "template",
 }
 BLOCK = {"p", "div", "section", "li", "tr", "dt", "dd", "blockquote", "figure", "br"}
-ZW = re.compile(r"[​‌‍﻿]")
+ZW = re.compile("[\u200b\u200c\u200d\ufeff]")
 LANG = re.compile(r"(?:language|lang)-([\w+-]+)")
-GLYPHS = re.compile("[\\s#¶§\U0001f517​-‍﻿]*")
+GLYPHS = re.compile("[\\s#¶§\U0001f517\u200b-\u200d\ufeff]*")
 HIDDEN = re.compile(r"sr-only|visually-hidden|screen-reader-text")
 VOID = {
     "area",

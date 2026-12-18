@@ -170,7 +170,7 @@ function refuseScript(rule, { batch, line, keyword } = {}) {
 export function splitScript(text, { maxBytes } = {}) {
   if (!Number.isSafeInteger(maxBytes) || maxBytes <= 0) throw new TypeError('splitScript needs maxBytes as a positive integer');
   if (typeof text !== 'string') throw new TypeError('splitScript needs the script text as a string');
-  if (text.startsWith('﻿')) return refuseScript('script-bom', { batch: 0 });
+  if (text.startsWith('\ufeff')) return refuseScript('script-bom', { batch: 0 });
   if (!text.isWellFormed()) return refuseScript('script-not-utf8', { batch: 0 });
   if (BIDI_CONTROL.test(text)) return refuseScript('script-bidi-control', { batch: 0 });
   if (new TextEncoder().encode(text).length > maxBytes) return refuseScript('script-too-large', { batch: 0 });
