@@ -34,9 +34,9 @@ describe("node-test.mjs", () => {
   const dir = tempDir("node-test-");
   const log = path.join(dir, "log");
   for (let i = 0; i < 8; i++) {
-    writeFileSync(path.join(dir, `t${i}.test.mjs`), `import { test } from "node:test";
+    writeFileSync(path.join(dir, `t${i}.test.mjs`), `import { test as fixtureTest } from "node:test";
 import { appendFileSync } from "node:fs";
-test("t", async () => {
+fixtureTest("t", async () => {
   appendFileSync(${JSON.stringify(log)}, "+\\n");
   await new Promise((r) => setTimeout(r, 300));
   appendFileSync(${JSON.stringify(log)}, "-\\n");

@@ -223,8 +223,10 @@ class SlashedBranchNamesAreOnePathSegment(unittest.TestCase):
 
     def test_a_plain_base_is_unchanged(self) -> None:
         with mock.patch.object(merge, "gh_json", return_value=[]) as gh:
-            merge.branch_rules("owner/repo", "main")
+            summary = merge.branch_rules("owner/repo", "main")
         gh.assert_called_once_with(["api", "repos/owner/repo/rules/branches/main"])
+        self.assertNotIn("error", summary)
+        self.assertEqual(summary["requiredContexts"], [])
 
 
 class OneRunSharesTheBaseReads(unittest.TestCase):

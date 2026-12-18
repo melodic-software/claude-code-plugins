@@ -535,11 +535,16 @@ class TestClient(BridgeCase):
         self.assertFalse(sb.port_free(self.port))
 
     def test_end_watcher_signals_nothing_for_a_foreign_pid(self):
-        with unittest.mock.patch.object(sb.os, "kill") as kill:
+        signals: list[tuple[int, int]] = []
+        with unittest.mock.patch.object(
+            sb.os, "kill", side_effect=lambda pid, sig: signals.append((pid, sig))
+        ) as kill:
             sb.end_watcher(self.dir, os.getpid())
             sb.end_watcher(self.dir, 1)
             sb.end_watcher(self.dir, None)
         kill.assert_not_called()
+        self.assertEqual(signals, [])
+        self.assertIsNotNone(sb.read_session(self.dir, "toy"))
 
     @unittest.skipUnless(
         os.name == "posix" and shutil.which("bash"), "needs POSIX bash"

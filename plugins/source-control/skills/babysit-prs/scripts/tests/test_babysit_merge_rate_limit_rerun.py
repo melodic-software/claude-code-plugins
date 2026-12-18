@@ -553,29 +553,35 @@ class RerunScope(unittest.TestCase):
         ],
     }
 
-    def _reruns(self, **overrides: Any) -> mock.Mock:
+    def _reruns(self, **overrides: Any) -> tuple[mock.Mock, list[dict[str, Any]]]:
         with mock.patch.object(
-            merge, "rerun_rate_limited_review", return_value={}
+            merge, "rerun_rate_limited_review", return_value={"rerun": True}
         ) as one:
-            merge.rerun_rate_limited_reviews(REPO, {**self.RESULT, **overrides})
-        return one
+            reruns = merge.rerun_rate_limited_reviews(
+                REPO, {**self.RESULT, **overrides}
+            )
+        return one, reruns
 
     def test_only_failed_checks_on_the_pinned_open_head_are_considered(self) -> None:
-        one = self._reruns()
+        one, reruns = self._reruns()
         one.assert_called_once_with(REPO, HEAD, CHECK, number=None)
+        self.assertEqual(reruns, [{"rerun": True}])
 
     def test_lost_checks_are_considered_with_the_pr_number(self) -> None:
         for state in ("CANCELLED", "TIMED_OUT", "STARTUP_FAILURE"):
             with self.subTest(state):
                 lost = {**CHECK, "effective_state": state}
-                one = self._reruns(pr=f"{REPO}#7", aiReviewChecks=[lost])
+                one, reruns = self._reruns(pr=f"{REPO}#7", aiReviewChecks=[lost])
                 one.assert_called_once_with(REPO, HEAD, lost, number=7)
+                self.assertEqual(reruns, [{"rerun": True}])
 
     def test_other_states_are_not_considered(self) -> None:
         for state in ("SUCCESS", "SKIPPED", "NEUTRAL", "PENDING", "ACTION_REQUIRED"):
             with self.subTest(state):
                 checks = [{**CHECK, "effective_state": state}]
-                self._reruns(aiReviewChecks=checks).assert_not_called()
+                one, reruns = self._reruns(aiReviewChecks=checks)
+                one.assert_not_called()
+                self.assertEqual(reruns, [])
 
     def test_unpinned_moved_draft_or_closed_heads_are_skipped(self) -> None:
         for overrides in (
@@ -584,7 +590,9 @@ class RerunScope(unittest.TestCase):
             {"isDraft": True},
             {"state": "MERGED"},
         ):
-            self._reruns(**overrides).assert_not_called()
+            one, reruns = self._reruns(**overrides)
+            one.assert_not_called()
+            self.assertEqual(reruns, [])
 
     def test_a_lower_stack_layer_failed_check_is_considered(self) -> None:
         layer_head = base.STALE

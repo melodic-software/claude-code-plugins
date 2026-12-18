@@ -9,10 +9,13 @@ Describe 'Test-ContainerDiskUsage -- baseline' -Tag 'check' {
     It 'emits a schema-valid CheckResult when docker and wsl are absent' {
         Mock Get-Command {
             param($Name)
-            if ($Name -eq 'docker' -or $Name -eq 'wsl') { return $null }
-            return (Microsoft.PowerShell.Core\Get-Command $Name -ErrorAction SilentlyContinue)
+            if ($Name -eq 'docker' -or $Name -eq 'wsl') {
+                $null
+            } else {
+                Microsoft.PowerShell.Core\Get-Command $Name -ErrorAction SilentlyContinue
+            }
         }
-        Mock Test-Path { return $false } -ParameterFilter {
+        Mock Test-Path { $false } -ParameterFilter {
             $LiteralPath -like '*Packages*'
         }
         $result = Invoke-ContainerDiskAsObject

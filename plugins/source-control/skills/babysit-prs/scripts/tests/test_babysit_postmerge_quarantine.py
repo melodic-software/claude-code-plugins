@@ -212,7 +212,11 @@ class AffectedSet(AffectedBase):
             dispatch_run(6, head_sha=FORK_SHA, created_at="2026-10-12T09:00:00Z"),
         )
         self.red_dispatch(bash_log((FLAKY, False), (TOUCHED, True)))
-        self.check()
+        verdict = self.check()
+        self.assertEqual(verdict.failures, ())
+        self.assertEqual(
+            verdict.quarantines, (pm.Quarantine(FLAKY, SIGHTING, LATER_SHA),)
+        )
         self.affected_calls.assert_called_once_with(OTHER_SHA, LATER_SHA)
 
     def test_an_unrelated_red_suite_files_a_quarantine_issue_and_does_not_demote(

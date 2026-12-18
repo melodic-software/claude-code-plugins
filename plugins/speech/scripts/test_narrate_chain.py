@@ -735,9 +735,16 @@ class OpenAIRequest(unittest.TestCase):
 
 class Verbatim(unittest.TestCase):
     def test_case_and_punctuation_do_not_count(self):
-        openai_voice.check_verbatim(
-            "Hello, world. It's twenty-one — done!", "hello world it’s twenty one done"
+        script = "Hello, world. It's twenty-one — done!"
+        said = "hello world it’s twenty one done"
+        self.assertEqual(
+            openai_voice.spoken_words(script),
+            ["hello", "world", "it's", "twenty", "one", "done"],
         )
+        self.assertEqual(
+            openai_voice.spoken_words(script), openai_voice.spoken_words(said)
+        )
+        self.assertIsNone(openai_voice.check_verbatim(script, said))
 
     def test_an_added_dropped_or_changed_word_fails(self):
         for said in (

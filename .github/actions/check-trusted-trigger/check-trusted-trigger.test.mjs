@@ -398,7 +398,8 @@ test("workflow_run: a GraphQL fallback with no open pull request stops with no-p
   );
 });
 
-test("workflow_run: a hung GraphQL fallback is aborted at the attempt timeout and stops with no-pr", { timeout: 5000 }, async () => {
+const TIMEOUT_5S = { timeout: 5000 };
+test("workflow_run: a hung GraphQL fallback is aborted at the attempt timeout and stops with no-pr", TIMEOUT_5S, async () => {
   const base = fakeGitHub({ [commitPulls]: new GitHubError(500, commitPulls) });
   const github = async (method, apiPath, body, headers, options) => {
     if (method !== "POST" || apiPath !== "/graphql") {
@@ -2504,7 +2505,7 @@ test("createGitHub never aborts a slow POST and sends it once", async () => {
   assert.deepEqual(sent, ["POST"]);
 });
 
-test("createGitHub aborts a GraphQL query that never answers and sends it again", { timeout: 5000 }, async () => {
+test("createGitHub aborts a GraphQL query that never answers and sends it again", TIMEOUT_5S, async () => {
   const sent = [];
   const slept = [];
   const github = createGitHub({

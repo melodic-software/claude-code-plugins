@@ -102,9 +102,10 @@ Describe 'Write-StateFile' -Tag 'lib' {
             $calls.Add($current)
             if ($calls.Count -eq 1) {
                 [System.IO.File]::WriteAllText($target, 'theirs')
-                return 'mine'
+                'mine'
+            } else {
+                "$current+mine"
             }
-            return "$current+mine"
         }
 
         $written = Write-StateFile -Path $script:path -Update $update
@@ -126,9 +127,10 @@ Describe 'Write-StateFile' -Tag 'lib' {
             if ($null -eq $current) {
                 [System.IO.File]::WriteAllText($target, 'theirs')
                 $holder.Add([System.IO.File]::Open($target, 'Open', 'Read', [System.IO.FileShare]::Read))
-                return 'mine'
+                'mine'
+            } else {
+                "$current+mine"
             }
-            return "$current+mine"
         }
         try {
             $thrown = $null

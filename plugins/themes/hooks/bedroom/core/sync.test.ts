@@ -4,7 +4,9 @@ import { QUIET, startRoom } from './testing.js'
 
 const bit = (code: number | undefined, unit: number): number => Math.floor((code ?? 0) / unit) % 2
 
-test('sync and reset show the room alone, then every name at its target', { timeoutMs: 20000, options: QUIET }, async ($, on) => {
+const OPTS = { timeoutMs: 20000, options: QUIET }
+
+test('sync and reset show the room alone, then every name at its target', OPTS, async ($, on) => {
   const room = await startRoom($, on)
   await room.run('tv off')
   await room.run('lamp on')

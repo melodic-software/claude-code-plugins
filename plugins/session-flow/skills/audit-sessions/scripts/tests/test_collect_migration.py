@@ -422,13 +422,11 @@ def test_an_old_store_without_sessions_is_quarantined_only_when_empty(
     if beside:
         (v1_dir(data_dir) / beside).write_text("x", encoding="utf-8")
     migration = envelope(collect(data_dir, root))["data"]["migration"]
+    assert migration["state"] == ("pending" if beside else "quarantined")
+    assert v1_dir(data_dir).exists() is bool(beside)
     if beside:
-        assert migration["state"] == "pending" and beside in migration["reason"], (
-            "the reason names the entry that keeps it"
-        )
+        assert beside in migration["reason"], "the reason names the entry that keeps it"
         assert (v1_dir(data_dir) / beside).is_file()
-    else:
-        assert migration["state"] == "quarantined" and not v1_dir(data_dir).exists()
 
 
 def linked_away(old_record: dict, tmp_path: Path, link: Path) -> Path:
@@ -507,13 +505,10 @@ def test_a_change_after_the_tally_keeps_the_old_store(
     ]
     tally = {"records": 1, "orphans": 1, "carried": 1, "entries": entries}
     report = settle_as_the_link_appears(data_dir, root, monkeypatch, appear, tally)
-    if change is None:
-        assert report["state"] == "quarantined" and not v1_dir(data_dir).exists()
-    else:
-        assert (
-            report["state"] == "pending"
-            and "changed since its reader's tally" in report["reason"]
-        )
+    assert report["state"] == ("quarantined" if change is None else "pending")
+    assert v1_dir(data_dir).exists() is (change is not None)
+    if change is not None:
+        assert "changed since its reader's tally" in report["reason"]
         assert v1_dir(data_dir).is_dir() and elsewhere.is_file()
 
 
@@ -616,15 +611,12 @@ def test_an_empty_directory_in_the_old_store_blocks_unless_it_is_a_project_dir(
     root, _ = multi
     (v1_dir(data_dir) / "sessions" / empty).mkdir(parents=True)
     migration = envelope(collect(data_dir, root))["data"]["migration"]
-    if empty == "p-0123456789ab":
-        assert migration["state"] == "quarantined", (
-            "an empty project directory holds nothing to lose"
-        )
-    else:
-        assert (
-            migration["state"] == "pending"
-            and "1 old files unrecognized" in migration["reason"]
-        )
+    is_project_dir = empty == "p-0123456789ab"
+    assert migration["state"] == ("quarantined" if is_project_dir else "pending"), (
+        "an empty project directory holds nothing to lose"
+    )
+    if not is_project_dir:
+        assert "1 old files unrecognized" in migration["reason"]
         assert (
             migration["tally"]["unrecognized"] == 1
             and (v1_dir(data_dir) / "sessions" / empty).is_dir()

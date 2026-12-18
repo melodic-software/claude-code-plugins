@@ -6,7 +6,9 @@ import { QUIET, startRoom } from './testing.js'
 
 const LIT = { tv: true, tape: false, console: false, pc: true, light: true, lamp: false, lava: false, underShader: true } as const
 
-test('with the shader on, the room sent is the lit one whatever the switches', { timeoutMs: 20000, options: QUIET }, async ($, on) => {
+const OPTS = { timeoutMs: 20000, options: QUIET }
+
+test('with the shader on, the room sent is the lit one whatever the switches', OPTS, async ($, on) => {
   const room = await startRoom($, on)
   const sent = await room.source()
   expect(sent).toBe(bedroomSvg({ ...DEFAULT_STATE, ...LIT, titles: {} }, 0))
