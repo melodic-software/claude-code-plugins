@@ -1133,7 +1133,7 @@ class RunConfig:
 
 CALL_TIMEOUT_SECONDS = 900
 TIMED_OUT = "timed out after "
-HARNESS_STOP = re.compile(rf"{TIMED_OUT}\d+(?:\.\d+)? s: ")
+HARNESS_STOP = re.compile(rf"{re.escape(TIMED_OUT)}\d+(?:\.\d+)? s: ")
 MAX_RERUNS = 3
 STOPPED = threading.Event()
 _running: dict[subprocess.Popen[str], str] = {}

@@ -710,11 +710,18 @@ def test_a_run_that_never_finished_is_excluded_for_infrastructure() -> None:
         assert resume_eval.exclusion_reason(0, "", "", _recorded(run)) is None
 
 
+LATE_MESSAGE = {
+    "type": "item.completed",
+    "item": {"type": "agent_message", "text": "printed after the turn ended"},
+}
+HARNESS_STOP_STDERR = "timed out after 900 s: "
+
+
 def test_a_codex_run_whose_last_turn_completed_before_its_time_limit_is_graded() -> (
     None
 ):
     completed = _recorded("codex-completed")
-    stopped = "timed out after 900 s: "
+    stopped = HARNESS_STOP_STDERR
     assert resume_eval.exclusion_reason(124, "", stopped, completed) is None, (
         "a finished turn kept past the time limit by a leftover process is graded"
     )
@@ -754,20 +761,13 @@ def test_a_codex_exit_124_the_harness_did_not_cause_is_excluded() -> None:
         )
 
 
-LATE_MESSAGE = {
-    "type": "item.completed",
-    "item": {"type": "agent_message", "text": "printed after the turn ended"},
-}
-HARNESS_STOP = "timed out after 900 s: "
-
-
 def test_graded_events_cut_only_a_run_the_harness_stopped() -> None:
     completed = _recorded("codex-completed")
     trailing = [*completed, LATE_MESSAGE]
     for code, stderr, graded in (
         (0, "", trailing),
         (124, "codex: interrupted", trailing),
-        (124, HARNESS_STOP, completed),
+        (124, HARNESS_STOP_STDERR, completed),
     ):
         assert resume_eval.graded_events(code, stderr, trailing) == graded, (
             "only the harness's own time-limit stop cuts the events",
@@ -788,7 +788,11 @@ def _codex_read(
     def stopped(
         cmd: list[str], cwd: str, env: dict[str, str], stdin_text: str | None = None
     ) -> tuple[int, str, str]:
-        return 124, "\n".join(json.dumps(event) for event in next(turns)), HARNESS_STOP
+        return (
+            124,
+            "\n".join(json.dumps(event) for event in next(turns)),
+            HARNESS_STOP_STDERR,
+        )
 
     cfg = resume_eval.RunConfig(
         root=tmp_path, tmpdir=str(tmp_path), copies={}, codex_model="m", call=stopped
@@ -906,6 +910,7 @@ def test_a_call_past_its_time_limit_is_stopped_with_its_children(
             _hanging_call(pid_file, on_term), str(tmp_path), dict(os.environ), timeout=3
         )
         assert code == 124 and json.loads(out) == {"type": "assistant"}
+        assert resume_eval.HARNESS_STOP.match(err), "the stop is read as the harness's"
         assert _gone(int(pid_file.read_text(encoding="utf-8"))), on_term
         for events in ([], resume_eval.stream_events(out)):
             got = resume_eval.exclusion(
@@ -928,6 +933,7 @@ def test_a_run_that_delivered_before_its_time_limit_is_graded(tmp_path: Path) ->
     )
     events = resume_eval.stream_events(out)
     assert code == 124 and events
+    assert resume_eval.HARNESS_STOP.match(err), "the stop is read as the harness's"
     err = err.replace("usage limit", "")
     assert resume_eval.exclusion_reason(code, out, err, events) is None
 
@@ -4221,6 +4227,42 @@ def test_only_a_judge_429_in_a_run_is_kept_as_a_usage_limit(
     )
     assert rows[0]["exclusion"]["kind"] == kind
     assert resume_eval._usage_limited(rows[0]) is limited
+
+
+def test_the_kept_reader_events_hold_the_whole_printed_stream(
+    tmp_path: Path, monkeypatch: Any
+) -> None:
+    completed = _recorded("codex-completed")
+    printed = [*completed, LATE_MESSAGE]
+
+    def read(*_args: Any, **_kwargs: Any) -> dict[str, Any]:
+        return {
+            "main": {
+                "events": completed,
+                "printed": printed,
+                "tokens": {"m1": 0},
+                "whole_m1": 0,
+            },
+            "followup_events": completed,
+            "followup_text": "done",
+        }
+
+    def grade(*_args: Any) -> dict[str, bool]:
+        return {}
+
+    def write(*_args: Any, **_kwargs: Any) -> dict[str, Any]:
+        return {"writer_tokens": {"m1": 0}}
+
+    cfg, case = _stub_run_once(tmp_path, monkeypatch, read)
+    monkeypatch.setattr(resume_eval, "grade_run", grade)
+    monkeypatch.setattr(resume_eval, "write_stage", write)
+    out = tmp_path / "out"
+    rows = resume_eval.run_once(case, "before", ["codex"], 0, tmp_path, cfg, out)
+    assert rows[0]["error"] is None, rows
+    kept = out / "re-a" / "before" / "0" / "codex" / "reader-events.jsonl"
+    assert resume_eval.stream_events(kept.read_text(encoding="utf-8")) == printed, (
+        "the kept reader events include what was printed after the graded turn"
+    )
 
 
 REPO = resume_eval.HERE.parents[3]
