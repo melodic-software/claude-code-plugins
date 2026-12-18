@@ -249,7 +249,7 @@ export function stageWin(env: NodeJS.ProcessEnv): number {
     "./b/validity.txt",
     "./edit.patch",
     "./win-test.txt",
-  ].sort();
+  ].sort((a, b) => a.localeCompare(b));
   const manifestLines = relFiles.map(
     (rel) => `${sha256File(path.join(outDir, rel))}  ${rel}`,
   );

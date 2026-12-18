@@ -410,11 +410,9 @@ jobs:
         uses: melodic-software/ci-workflows/.github/actions/pr-require-checks/report-ci-status@main
         with:
           results: ${{ steps.lanes.outputs.results }}
-          treat-skipped-as: ${{ github.event.pull_request.draft && 'pass' || 'fail' }}
-          exempt-authors: 'dependabot[bot],melodic-release[bot]'
           draft: allow
-          rerun-contract-only-siblings: ${{ github.event.pull_request.draft && 'false' || 'true' }}
           step-name: Aggregate lane results
+          options-json: ${{ format('{{"treat-skipped-as":{0},"exempt-authors":"dependabot[bot],melodic-release[bot]","rerun-contract-only-siblings":{1}}}', toJSON(github.event.pull_request.draft && 'pass' || 'fail'), toJSON(github.event.pull_request.draft != true)) }}
       - name: Fail on the contract or draft policy
         if: ${{ !cancelled() && (steps.report.outputs.contract != 'success' || steps.report.outputs.draft != 'success') }}
         run: 'echo "::error::ci-status: the pull-request contract or the draft policy failed; see the step above." && exit 1'

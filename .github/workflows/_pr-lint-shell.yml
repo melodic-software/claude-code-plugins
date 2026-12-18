@@ -87,9 +87,7 @@ jobs:
         continue-on-error: true
         uses: melodic-software/ci-workflows/.github/actions/shellcheck@main
         with:
-          files: ${{ steps.changed_shell.outputs.files }}
-          rcfile: .shellcheckrc
-          standards-ref: ${{ steps.standards.outputs.sha || env.STANDARDS_COMMIT || 'main' }}
+          options-json: ${{ format('{{"files":{0},"rcfile":".shellcheckrc","standards-ref":{1}}}', toJSON(steps.changed_shell.outputs.files), toJSON(steps.standards.outputs.sha || env.STANDARDS_COMMIT || 'main')) }}
       - name: Lint changed shell scripts over 2,000 lines with dataflow analysis
         id: lint_full
         continue-on-error: true

@@ -31,9 +31,7 @@ runs:
       if: steps.tools.outputs.typos == 'true'
       uses: melodic-software/ci-workflows/.github/actions/typos@main
       with:
-        config: .base/_typos.toml
-        paths: .base/_typos.toml
-        annotations: "false"
+        options-json: '{"config":".base/_typos.toml","paths":".base/_typos.toml","annotations":"false"}'
     - name: Put typos where eval runs can read it
       if: steps.tools.outputs.typos == 'true'
       shell: bash

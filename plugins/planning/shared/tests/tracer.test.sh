@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# test-scope: plugins/planning/surface/schema/questions.schema.json plugins/planning/surface/schema.py
+# test-scope: plugins/planning/surface/schema/questions.schema.json plugins/planning/surface/schema.py plugins/planning/surface/question_shape.py
 # test-scope: plugins/planning/.claude-plugin/plugin.json plugins/planning/shared/schema/*.schema.json plugins/planning/surface/schema/event.schema.json plugins/planning/surface/schema/ops.schema.json plugins/planning/surface/schema/responses.schema.json plugins/planning/surface/schema/visual.schema.json
 set -u
 here=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)

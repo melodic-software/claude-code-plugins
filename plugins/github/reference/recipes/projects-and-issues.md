@@ -110,10 +110,7 @@ Area-specific judgment when conventions are silent; resolve the exact mechanism 
 Constraints observed at research time (2026-11). Each is qualitative and must be re-verified live
 through the ladder before relying on it.
 
-- Native issue statuses (`planning-statuses`), Repository Boards, Issue Artifacts, symmetric
-  `"Relates to"` issue links, and label archiving (`archived_at` metadata) were newer or evolving
-  surfaces as of 2026-11, with uneven coverage across native `gh` subcommands, REST, GraphQL, and
-  web UI. Re-verify current CLI/API reachability and response fields live before relying on this.
+- Issue Artifacts (`gh issue artifact`) is GA and usable for repo/issue reports (e.g., mutation reports), while native issue statuses (`planning-statuses`), Repository Boards, symmetric `"Relates to"` issue links, and label archiving (`archived_at` metadata) remain newer or evolving surfaces with uneven coverage across native `gh` subcommands, REST, GraphQL, and web UI. Re-verify current CLI/API reachability and response fields live before relying on them.
 - Native issue status transitions were observed as of 2026-11 not to emit persisted actor-identity
   timeline events, making them unsuitable on their own for trusted-actor automation gates.
   Re-verify timeline and audit-log actor attribution live before treating native statuses as a

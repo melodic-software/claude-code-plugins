@@ -24,51 +24,14 @@ inputs:
   activity:
     description: The activity. Sent to the broker.
     required: true
-  release:
+  options-json:
     description: >-
-      The Claude Code release an upstream-apply-changelog.yml job works, one
-      MAJOR.MINOR.PATCH; sent as `release`, a string, which the broker needs
-      from that caller and refuses from any other. Any other value fails red.
+      JSON object carrying grant and mint options: required `effect`, `contents`,
+      `pull-requests`, `issues`, and optional `actions`, `actions-variables`,
+      `release` (MAJOR.MINOR.PATCH for upstream-apply-changelog), and
+      `kill-switch-ok` (`true` or `false`, default `false`).
     required: false
-    default: ""
-  effect:
-    description: The effect resolved for this activity, compared with the broker's answer. Required.
-    required: false
-    default: ""
-  contents:
-    description: The resolved grant's `contents`, `read` or `write`, compared with the broker's answer. Required.
-    required: false
-    default: ""
-  pull-requests:
-    description: The resolved grant's `pull-requests`, `read` or `write`, compared with the broker's answer. Required.
-    required: false
-    default: ""
-  issues:
-    description: The resolved grant's `issues`, `read` or `write`, compared with the broker's answer. Required.
-    required: false
-    default: ""
-  actions:
-    description: >-
-      The resolved grant's `actions`: `read` when the activity grant adds it,
-      else empty; empty expects no `actions` permission.
-    required: false
-    default: ""
-  actions-variables:
-    description: >-
-      The resolved grant's `actions-variables`: `write` when the activity grant
-      adds it, else empty.
-    required: false
-    default: ""
-  kill-switch-ok:
-    description: >-
-      `true` ends the step green, with a `lane-token-stopped` notice, no token and the
-      `skip-reason` output `kill-switch`, when the broker answers 403 with
-      reason `kill-switch`: a kill switch turned on after this run read its
-      variables, a designed stop. Every step that uses the token must run
-      only when the `token` output is set, and every job that depends on this
-      one must skip on `skip-reason`. Any other denial still fails red. Default `false`.
-    required: false
-    default: "false"
+    default: "{}"
 
 outputs:
   token:
@@ -101,12 +64,5 @@ runs:
         AUDIENCE: ${{ inputs.audience }}
         LANE: ${{ inputs.lane }}
         ACTIVITY: ${{ inputs.activity }}
-        RELEASE: ${{ inputs.release }}
-        EFFECT: ${{ inputs.effect }}
-        CONTENTS: ${{ inputs.contents }}
-        PULL_REQUESTS: ${{ inputs.pull-requests }}
-        ISSUES: ${{ inputs.issues }}
-        ACTIONS: ${{ inputs.actions }}
-        ACTIONS_VARIABLES: ${{ inputs.actions-variables }}
-        KILL_SWITCH_OK: ${{ inputs.kill-switch-ok }}
+        OPTIONS_JSON: ${{ inputs.options-json }}
       run: bash "$GITHUB_ACTION_PATH/request-lane-token.sh"

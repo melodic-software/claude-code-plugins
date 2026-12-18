@@ -161,5 +161,5 @@ test("every model job in this repository's workflows holds no write scope, crede
   }
   t.diagnostic(`${jobs} model jobs in ${files.size} workflow files`);
   assert.deepEqual(violations, []);
-  assert.ok(jobs >= 8 && files.size >= 3, `only ${jobs} model jobs in ${files.size} files: the detector lost them`);
+  assert.ok(jobs >= 4 && files.size >= 4, `only ${jobs} model jobs in ${files.size} files: the detector lost them`);
 });

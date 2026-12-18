@@ -56,7 +56,7 @@ TOOL_NAME="${HOOK_JQ_FIELDS[1]:-Bash}"
 _BGPC_CWD="${HOOK_JQ_FIELDS[2]:-$PWD}"
 [[ -n "$COMMAND" ]] || exit 0
 
-_bgpc_re_cli='(^|[^a-z0-9_.-])(gh|curl)(\.exe)?([^a-z0-9_-]|$)'
+_bgpc_re_cli='(^|[^a-z0-9_.-])(gh|curl|gh_pr_artifact_publish|gh_issue_artifact_publish)(\.exe)?([^a-z0-9_-]|$)'
 [[ "${COMMAND,,}" =~ $_bgpc_re_cli ]] || exit 0
 
 emit_tel() {

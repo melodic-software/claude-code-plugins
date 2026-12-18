@@ -166,9 +166,7 @@ jobs:
         if: inputs.run-tests == 'true'
         uses: melodic-software/ci-workflows/.github/actions/typos@main
         with:
-          config: _typos.toml
-          paths: lefthook-remote.yml
-          annotations: 'false'
+          options-json: '{"config":"_typos.toml","paths":"lefthook-remote.yml","annotations":"false"}'
       - name: Install pinned Go and goimports for the git hooks and their CI replay
         if: inputs.run-tests == 'true'
         run: bash .github/scripts/lib/install-pinned-goimports.sh "$RUNNER_TEMP/gobin" "$HOME/.cache/ci-tools"
@@ -199,14 +197,12 @@ jobs:
         if: inputs.run-tests == 'true'
         uses: melodic-software/ci-workflows/.github/actions/actionlint@main
         with:
-          paths: .github/workflows/on-pull-request-review.yml
-          color: 'false'
+          options-json: '{"paths":".github/workflows/on-pull-request-review.yml","color":"false"}'
       - name: Install and verify the pinned ShellCheck for the CI replay
         if: inputs.run-tests == 'true'
         uses: melodic-software/ci-workflows/.github/actions/shellcheck@main
         with:
-          files: scripts/check-excluded-hook-jobs.sh
-          standards-ref: ${{ steps.standards.outputs.sha || env.STANDARDS_COMMIT || 'main' }}
+          options-json: ${{ format('{{"files":"scripts/check-excluded-hook-jobs.sh","standards-ref":{0}}}', toJSON(steps.standards.outputs.sha || env.STANDARDS_COMMIT || 'main')) }}
       - name: Run the pre-commit jobs lefthook.yml leaves to CI
         if: inputs.run-tests == 'true'
         env:
