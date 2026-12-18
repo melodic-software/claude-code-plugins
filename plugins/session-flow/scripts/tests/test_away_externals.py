@@ -598,7 +598,7 @@ class ReportTests(unittest.TestCase):
 
     def test_a_start_shown_alone_hides_every_tools_flags(self) -> None:
         command = (
-            "mkdir -p ${D} && gh secret -b zqzq"
+            "gh secret -b zqzq && mkdir -p ${D}"
             + " " * 4200
             + "set NAME "
             + "y " * 2500
@@ -608,6 +608,7 @@ class ReportTests(unittest.TestCase):
         use = away_report.ToolUse("main", "t", "t", "Bash", {"command": command})
         lines, _ = away_report.external_lines([use], float("inf"))
         assert len(lines) == 1 and "zq" not in lines[0]
+        assert "gh secret <redacted:flag-credential>" in lines[0]
 
     def test_a_word_cut_at_the_end_of_the_read_start_is_not_shown(self) -> None:
         command = (
