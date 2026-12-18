@@ -182,6 +182,9 @@ HIDDEN = [
     "ssh host 'curl -u $( (printf alice:); printf {pw}) https://example.invalid'",
     "ssh host 'curl -u $(case x in x) printf alice:{pw};; esac) https://example.invalid'",
     "curl -u ${T:-$(printf %s {a,b} {pw})} https://example.invalid",
+    'ssh host \'curl -u "${T:-"alice:abc {pw}"}" https://example.invalid\'',
+    'curl -u ${T:-"}"$(printf %s {a,b} {pw})} https://example.invalid',
+    'ssh host "curl -u \\"$(printf %s \\"a b\\" {pw})\\" https://example.invalid"',
     "ssh host 'curl -u ${T:-\"alice:"
     + "a" * 210
     + "}b {pw}\"} https://example.invalid'",
@@ -580,6 +583,8 @@ class ReportTests(unittest.TestCase):
             "curl -u " + "`" * 9000,
             "curl -u " + "`a\\" * 3000,
             "curl -u " + '"a' * 4000,
+            "curl" + " -u ${" * 1300,
+            "curl" + " -u a$" * 1300,
             "curl -u " + "$(a" * 3000 + ")" * 3000,
             "curl -u \\ " * 1500,
         ):

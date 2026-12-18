@@ -383,10 +383,11 @@ _EXPANSION = (
 )
 _SHELL_WORD = (
     r"""(?:\$\$|\\"(?:[^\\\n]|\\[^"\n])*(?:\\")?|\\'(?:[^\\\n]|\\[^'\n])*(?:\\')?"""
-    r"""|\$'(?:[^'\\]|\\.)*'|'[^']*(?:'|$)|"(?:[^"\\]|\\.)*?(?:\$\(|`).*|"(?:[^"\\]|\\.)*(?:"|$)|"""
+    r"""|\$'(?:[^'\\]|\\.)*'|'[^']*(?:'|$)|"(?:[^"\\]|\\.)*?(?:\$[({]|`).*|"(?:[^"\\]|\\.)*(?:"|$)|"""
     + _EXPANSION
     + r"""|\\\\[;&|]|\\.|[^\s'"\\;&|])+"""
 )
+_EXPANDS = re.compile(r"[^\s;&|]*?(?:\$[({]|`)")
 _GAP = r"""(?:[\s=]|\\\n|(?(q)(?<=[\w-])(?P=q)(?=[\s=])|(?!)))"""
 _FLAG_START = r"""\s(?P<q>['"](?=-))?"""
 
@@ -483,7 +484,12 @@ def _hide_credentials(
     }
     kept = [at for at in range(len(command)) if at not in dropped]
     spans = sorted(
-        (places[match.start("v")], places[match.end("v") - 1] + 1)
+        (
+            places[match.start("v")],
+            len(command)
+            if _EXPANDS.match(text, match.start("v"))
+            else places[match.end("v") - 1] + 1,
+        )
         for places in ([range(len(command)), kept] if dropped else [kept])
         for text in ["".join(command[at] for at in places)]
         for tool, flags in _CREDENTIALS
