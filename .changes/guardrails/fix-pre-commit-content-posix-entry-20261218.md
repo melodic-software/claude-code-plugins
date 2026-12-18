@@ -4,4 +4,4 @@ bump: patch
 
 ### Fixed
 
-- The `pre-commit-content` git hook entry is valid POSIX shell again, so `shfmt` formats it instead of failing to parse it, and a commit that stages it (such as a merge of `main`) passes the shell formatting hook. The merge-parent list the content scan uses is now built in `content-scan.sh`; merge commits, including octopus merges, are judged the same as before.
+- The git hook scripts are formatted the way `shfmt` expects for bash, so a commit that stages one of them (such as a merge of `main`) passes the shell formatting hook. They start `#!/bin/sh` and then run under bash, so `shfmt` had parsed them as POSIX shell and failed. No hook behavior changes.

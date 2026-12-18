@@ -16,5 +16,8 @@ set -uo pipefail
 
 checks_init pre-commit "$@" || exit 0
 content_scan_init
+while read -r head; do
+  other_parents+=("$head")
+done < <(checks_merge_heads)
 content_scan "$CHECKS_TMP/blocking"
 content_report "$CHECKS_TMP/blocking" 'the change (use a placeholder, an environment variable or a portable path)'
