@@ -281,8 +281,11 @@ while [[ "$attempt" -lt "$max_attempts" ]]; do
         if [[ "$review_pr" == other ]]; then
           echo "::error::$head_sha: On Pull Request Review run ($url) holds the review record of another pull request; refusing merge until a review of #$pr alone passes."
           exit 1
+        elif [[ "$review_pr" == missing && "$ai_review_exempt" == true ]]; then
+          echo "$head_sha: #$pr is verified $exempt_label; accepting On Pull Request Review run ($url) without a review record."
+          exit 0
         elif [[ "$review_pr" == missing ]]; then
-          echo "::error::$head_sha: On Pull Request Review run ($url) left no review record; re-run its Publish Pipeline Verdict job."
+          echo "::error::$head_sha: On Pull Request Review run ($url) left no review record; re-run its Publish Pipeline Verdict job. If its record has aged out, a new review run replaces it."
           exit 1
         elif [[ "$review_pr" != this ]]; then
           echo "::error::$head_sha: could not read the review record of On Pull Request Review run ($url); re-run this run."

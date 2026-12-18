@@ -261,6 +261,13 @@ for event in pull_request merge_group; do
   CASE_ARTIFACTS="$CAPTURED_ARTIFACTS" CASE_PR=22468 CASE_REF="refs/heads/gh-readonly-queue/main/pr-22468-$BASE" run_case "$event counts a captured review record of this pull request" 0 "$event" "$CAPTURED_ARTIFACTS_RUN" "Publish Pipeline Verdict passed"
   CASE_ARTIFACTS="$CAPTURED_ARTIFACTS" CASE_PR=22469 CASE_REF="refs/heads/gh-readonly-queue/main/pr-22469-$BASE" run_case "$event does not count a captured review record of another pull request" 1 "$event" "$(jq -c '.workflow_runs[].pull_requests = [{"number": 22469}]' <<<"$CAPTURED_ARTIFACTS_RUN")" "a review of #22469 alone passes"
 done
+EXEMPT_NO_RECORD="accepting On Pull Request Review run (https://github.com/o/r/actions/runs/10) without a review record"
+CASE_ARTIFACTS='{"artifacts":[]}' CASE_AUTHOR="dependabot[bot]" CASE_CHANGED=1 CASE_FILES='[{"filename":"package-lock.json"}]' run_case "dependabot auto-tier PR passes a review without its record" 0 pull_request "$GOOD_RUN" "$EXEMPT_NO_RECORD"
+CASE_ARTIFACTS='{"artifacts":[]}' CASE_AUTHOR="melodic-release[bot]" CASE_CHANGED=3 CASE_PR_DETAIL="$RELEASE_PR_VALID" CASE_COMMITS="$RELEASE_COMMITS_VALID" CASE_FILES="$RELEASE_FILES_VALID" run_case "melodic-release[bot] release PR passes a review without its record" 0 pull_request "$GOOD_RUN" "$EXEMPT_NO_RECORD"
+CASE_ARTIFACTS='{"artifacts":[]}' run_case "a PR that is not exempt is refused a review without its record" 1 pull_request "$GOOD_RUN" "$NO_RECORD"
+CASE_ARTIFACT_PR=999 CASE_AUTHOR="dependabot[bot]" CASE_CHANGED=1 CASE_FILES='[{"filename":"package-lock.json"}]' run_case "dependabot auto-tier PR is refused a review holding another pull request's record" 1 pull_request "$GOOD_RUN" "$OTHER_PR_RECORD"
+CASE_FAIL=artifacts CASE_AUTHOR="dependabot[bot]" CASE_CHANGED=1 CASE_FILES='[{"filename":"package-lock.json"}]' run_case "dependabot auto-tier PR is refused a review whose record is unreadable" 1 pull_request "$GOOD_RUN" "could not read the review record"
+CASE_ARTIFACTS='{"artifacts":[]}' run_case "the no-record error says a new review run replaces an aged-out record" 1 pull_request "$GOOD_RUN" "If its record has aged out, a new review run replaces it."
 CASE_AUTHOR="dependabot[bot]" CASE_CHANGED=1 CASE_FILES='[{"filename":"package-lock.json"}]' run_case "dependabot auto-tier PR passes when no pipeline run exists" 0 pull_request "$EMPTY_RUNS" \
   "verified auto-tier"
 CASE_FAIL=files CASE_LARGE_FILES=true CASE_AUTHOR="dependabot[bot]" CASE_CHANGED=1 CASE_FILES='[{"filename":"package-lock.json"}]' run_case "dependabot auto-tier PR with a large lockfile patch passes" 0 pull_request "$EMPTY_RUNS" \
