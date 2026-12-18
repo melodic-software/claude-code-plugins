@@ -196,6 +196,24 @@ elif [[ "$pr_author" == "melodic-release[bot]" ]]; then
     echo "#$pr by melodic-release[bot] failed verified release-branch provenance or file allowlist check; requiring Review Pull Request verdict."
   fi
 fi
+# A review counts only when its run left the review record named for this pull request.
+check_review_pr() {
+  local run_id="$1" run_attempt="$2" artifacts
+  [[ "$run_id" =~ ^[1-9][0-9]*$ && "$run_attempt" =~ ^[1-9][0-9]*$ ]] || {
+    echo unreadable
+    return 0
+  }
+  artifacts=$(gh_read "repos/$GITHUB_REPOSITORY/actions/runs/$run_id/artifacts?per_page=100" --paginate) || {
+    echo unreadable
+    return 0
+  }
+  jq -rs --arg name "automation-otel-review-$pr-$run_id-$run_attempt" --arg suffix "-$run_id-$run_attempt" --argjson run_id "$run_id" '
+    [.[] | .artifacts // [] | .[] | select((.workflow_run.id // 0) == $run_id) | .name // ""] as $names
+    | if any($names[]; . == $name) then "this"
+      elif any($names[]; startswith("automation-otel-review-") and endswith($suffix)) then "other"
+      else "missing" end
+  ' <<<"$artifacts" 2>/dev/null || echo unreadable
+}
 runs_query="repos/$GITHUB_REPOSITORY/actions/workflows/on-pull-request-review.yml/runs?head_sha=$head_sha&per_page=20"
 max_attempts=1
 if [[ "$EVENT_NAME" == pull_request && "$ai_review_exempt" != true ]]; then
@@ -223,6 +241,7 @@ while [[ "$attempt" -lt "$max_attempts" ]]; do
     conclusion=$(jq -r '.conclusion // ""' <<<"$latest")
     suite_id=$(jq -r '.check_suite_id // ""' <<<"$latest")
     url=$(jq -r '.html_url // ""' <<<"$latest")
+    review_run="$latest"
     if [[ "$status" == completed && ("$conclusion" == success || "$conclusion" == failure) ]]; then
       if [[ ! $suite_id =~ ^[0-9]+$ ]]; then
         echo "::error::$head_sha: On Pull Request Review run ($url) has no valid check_suite_id; refusing merge."
@@ -250,6 +269,7 @@ while [[ "$attempt" -lt "$max_attempts" ]]; do
             if [[ -n "$twin_verdict" ]]; then
               verdict="$twin_verdict"
               url="$twin_url"
+              review_run="$twin"
             fi
           fi
         fi
@@ -257,6 +277,17 @@ while [[ "$attempt" -lt "$max_attempts" ]]; do
       verdict_status=$(jq -r '.status // ""' <<<"$verdict")
       verdict_conclusion=$(jq -r '.conclusion // ""' <<<"$verdict")
       if [[ "$verdict_status" == completed && "$verdict_conclusion" == success ]]; then
+        review_pr=$(check_review_pr "$(jq -r '.id // ""' <<<"$review_run")" "$(jq -r '.run_attempt // ""' <<<"$review_run")")
+        if [[ "$review_pr" == other ]]; then
+          echo "::error::$head_sha: On Pull Request Review run ($url) did not review #$pr; refusing merge until a review of #$pr passes."
+          exit 1
+        elif [[ "$review_pr" == missing ]]; then
+          echo "::error::$head_sha: On Pull Request Review run ($url) left no review record; re-run that run."
+          exit 1
+        elif [[ "$review_pr" != this ]]; then
+          echo "::error::$head_sha: could not read the review record of On Pull Request Review run ($url); re-run this run."
+          exit 1
+        fi
         echo "$head_sha: .github/workflows/on-pull-request-review.yml Publish Pipeline Verdict passed ($url)."
         exit 0
       fi
