@@ -4,8 +4,8 @@ set -uo pipefail
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 # shellcheck source=lib/test-helpers.sh
 source "$SCRIPT_DIR/lib/test-helpers.sh"
-# shellcheck source=../../../lib/real-tool.sh
-source "$SCRIPT_DIR/../../../lib/real-tool.sh"
+# shellcheck source=lib/real-tool.sh
+source "$SCRIPT_DIR/lib/real-tool.sh"
 
 BATCH="$SCRIPT_DIR/clean-batch.sh"
 PATH_TMPDIR="$(mktemp -d)"

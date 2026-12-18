@@ -1,22 +1,17 @@
 # shellcheck shell=bash
-# Sourced by test suites that link, copy or wrap tools into a folder they then run as the whole PATH.
 
-# Prints the path of the executable named $1 that the PATH search finds, skipping every PATH
-# entry inside a folder named rm-guard, else /bin/$1. Returns 1, printing nothing, when neither
-# exists. Claude Code puts an rm stand-in in such a folder first on an agent's PATH; it execs the
-# next rm on PATH, so a wrapper of it in a folder that is the whole PATH execs it again, forever.
-# Unlike command -v, it never prints a builtin, function or alias name.
+# Claude Code's rm stand-in lives in an rm-guard folder and execs the next rm on PATH, so a test
+# folder that wraps it and is the whole PATH would exec it forever.
 real_tool::path() {
-  local rest="$PATH:" entry kept="" found=""
+  local rest="$PATH:" entry path_without_rm_guard="" found=""
   while [[ -n "$rest" ]]; do
     entry="${rest%%:*}"
     rest="${rest#*:}"
-    [[ "/$entry/" == */rm-guard/* ]] || kept+="$entry:"
+    [[ "/$entry/" == */rm-guard/* ]] || path_without_rm_guard+="$entry:"
   done
-  # type -P reads the hash table first; hash -r empties it where a PATH assignment alone may not.
-  [[ -z "$kept" ]] || found="$(
+  [[ -z "$path_without_rm_guard" ]] || found="$(
     hash -r
-    PATH="${kept%:}" type -P -- "$1"
+    PATH="${path_without_rm_guard%:}" type -P -- "$1"
   )"
   if [[ -z "$found" && -f "/bin/$1" && -x "/bin/$1" ]]; then
     found="/bin/$1"

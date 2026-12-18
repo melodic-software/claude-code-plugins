@@ -4,8 +4,8 @@ set -uo pipefail
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 # shellcheck source=lib/test-helpers.sh
 source "$SCRIPT_DIR/lib/test-helpers.sh"
-# shellcheck source=../../../lib/real-tool.sh
-source "$SCRIPT_DIR/../../../lib/real-tool.sh"
+# shellcheck source=lib/real-tool.sh
+source "$SCRIPT_DIR/lib/real-tool.sh"
 
 AUDIT="$SCRIPT_DIR/git-branch-audit.sh"
 TEST_TMPDIR="$(cd "$(mktemp -d)" && pwd -P)"

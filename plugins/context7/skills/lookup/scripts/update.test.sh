@@ -3,8 +3,8 @@
 set -uo pipefail
 
 SCRIPT="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/update.sh"
-# shellcheck source=../../../lib/real-tool.sh
-source "$(dirname "${BASH_SOURCE[0]}")/../../../lib/real-tool.sh"
+# shellcheck source=lib/real-tool.sh
+source "$(dirname "${BASH_SOURCE[0]}")/lib/real-tool.sh"
 TMP="$(mktemp -d)"
 trap 'rm -rf "$TMP"' EXIT
 

@@ -15,8 +15,8 @@ trap 'rm -rf "$TEST_TMPDIR"' EXIT
 
 # shellcheck source=../../../lib/test-helpers.sh
 source "$SCRIPT_DIR/../../../lib/test-helpers.sh"
-# shellcheck source=../../../lib/real-tool.sh
-source "$PLUGIN_ROOT/lib/real-tool.sh"
+# shellcheck source=lib/real-tool.sh
+source "$SCRIPT_DIR/lib/real-tool.sh"
 SKIPPED=0
 
 skip() {

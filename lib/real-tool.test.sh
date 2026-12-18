@@ -19,8 +19,6 @@ assert_eq() {
   if [[ "$2" == "$3" ]]; then pass "$1"; else fail "$1" "expected: [$2], actual: [$3]"; fi
 }
 
-# A stand-in like Claude Code's rm guard: it execs the next rm on PATH after its own folder,
-# so a wrapper of it in a folder that is the whole PATH execs the stand-in again, forever.
 GUARD="$TEST_TMPDIR/home/.claude/rm-guard/0123abcd"
 mkdir -p "$GUARD"
 cat >"$GUARD/rm" <<'EOF'
