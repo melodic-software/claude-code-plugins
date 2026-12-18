@@ -234,25 +234,26 @@ while [[ "$attempt" -lt "$max_attempts" ]]; do
       }
       verdict=$(jq -c '[.check_runs // [] | .[] | select(.app.slug == "github-actions" and .name == "Review Pull Request / Publish Pipeline Verdict")] | sort_by(.id) | last // empty' <<<"$checks")
       if [[ -z "$verdict" && "$conclusion" == success ]]; then
-        latest_event=$(jq -r '.event // ""' <<<"$latest")
-        twin=$(jq -c --arg ev "$latest_event" '[.[] | select(.event != $ev and .conclusion != "skipped")] | sort_by(.id) | last // empty' <<<"$matched")
-        twin_status=$(jq -r '.status // ""' <<<"${twin:-null}")
-        twin_conclusion=$(jq -r '.conclusion // ""' <<<"${twin:-null}")
-        if [[ -n "$twin" && "$twin_status" == completed && ("$twin_conclusion" == success || "$twin_conclusion" == failure) ]]; then
-          twin_suite_id=$(jq -r '.check_suite_id // ""' <<<"$twin")
-          twin_url=$(jq -r '.html_url // ""' <<<"$twin")
-          if [[ $twin_suite_id =~ ^[0-9]+$ ]]; then
-            twin_checks=$(gh_read "repos/$GITHUB_REPOSITORY/check-suites/$twin_suite_id/check-runs?check_name=Review%20Pull%20Request%20%2F%20Publish%20Pipeline%20Verdict&per_page=20") || {
-              echo "::error::$head_sha: could not read Publish Pipeline Verdict check run for suite $twin_suite_id ($twin_url); re-run this run."
-              exit 1
-            }
-            twin_verdict=$(jq -c '[.check_runs // [] | .[] | select(.app.slug == "github-actions" and .name == "Review Pull Request / Publish Pipeline Verdict")] | sort_by(.id) | last // empty' <<<"$twin_checks")
-            if [[ -n "$twin_verdict" ]]; then
-              verdict="$twin_verdict"
-              url="$twin_url"
-            fi
+        latest_id=$(jq -r '.id' <<<"$latest")
+        while IFS= read -r older; do
+          older_status=$(jq -r '.status // ""' <<<"$older")
+          older_conclusion=$(jq -r '.conclusion // ""' <<<"$older")
+          [[ "$older_status" == completed && ("$older_conclusion" == success || "$older_conclusion" == failure) ]] || break
+          older_suite_id=$(jq -r '.check_suite_id // ""' <<<"$older")
+          [[ $older_suite_id =~ ^[0-9]+$ ]] || break
+          older_url=$(jq -r '.html_url // ""' <<<"$older")
+          older_checks=$(gh_read "repos/$GITHUB_REPOSITORY/check-suites/$older_suite_id/check-runs?check_name=Review%20Pull%20Request%20%2F%20Publish%20Pipeline%20Verdict&per_page=20") || {
+            echo "::error::$head_sha: could not read Publish Pipeline Verdict check run for suite $older_suite_id ($older_url); re-run this run."
+            exit 1
+          }
+          older_verdict=$(jq -c '[.check_runs // [] | .[] | select(.app.slug == "github-actions" and .name == "Review Pull Request / Publish Pipeline Verdict")] | sort_by(.id) | last // empty' <<<"$older_checks")
+          if [[ -n "$older_verdict" ]]; then
+            verdict="$older_verdict"
+            url="$older_url"
+            break
           fi
-        fi
+          [[ "$older_conclusion" == success ]] || break
+        done < <(jq -c --argjson id "$latest_id" '[.[] | select(.id < $id and .conclusion != "skipped")] | sort_by(.id) | reverse | .[]' <<<"$matched")
       fi
       verdict_status=$(jq -r '.status // ""' <<<"$verdict")
       verdict_conclusion=$(jq -r '.conclusion // ""' <<<"$verdict")
