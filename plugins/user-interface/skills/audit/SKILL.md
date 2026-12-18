@@ -104,6 +104,11 @@ In the second, "every item here" is the `touch` concern's symptoms and their fix
 
 ## Steps
 
+0. **Settle the arguments.** Before any other step writes or reads a file, test a `<target>` both
+   ways: as a revision with `git rev-parse --verify --quiet "<target>^{commit}"`, and as a path in
+   the working tree. When both resolve, or `launch` came with a `<concern>` or a sub-mode, ask the
+   question "Arguments" above gives and stop: run no later step, so the reply holds that one
+   question and no finding.
 1. **Detect.** Write the userConfig values to
    `${CLAUDE_PLUGIN_DATA}/audit-user-config-${CLAUDE_SESSION_ID}.json` with the Write tool,
    never through a shell command, as one JSON object: `css_browser_target` =
