@@ -3,8 +3,8 @@ import { spawnSync } from "node:child_process";
 import { chmodSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
-import { tempDir } from "../lib/test-tmp.mjs";
-import { REPO_ROOT } from "../lib/repo-root.mjs";
+import { tempDir } from "../lib/github-test-helpers.mjs";
+import { REPO_ROOT } from "../lib/github-repo-root.mjs";
 
 const root = REPO_ROOT;
 const NOW = 2000000000;

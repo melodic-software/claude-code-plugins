@@ -5,7 +5,7 @@ import { dirname, join } from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 
-import { tempDir } from "../lib/test-tmp.mjs";
+import { tempDir } from "../lib/github-test-helpers.mjs";
 import { lastMessage, toolCalls } from "./last-messages.mjs";
 
 const HERE = dirname(fileURLToPath(import.meta.url));

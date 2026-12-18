@@ -11,7 +11,7 @@ import { forgetMainTip, main as headRefs } from "./head-ref-map.mjs";
 import { main as laneRecords } from "./lane-records.mjs";
 import { mainCall } from "./on-main.fixture.mjs";
 import { ghDownload, ghDownloadArtifact, main, newestTrustedArtifact, newestTrustedRun, rotate, sharedReads, trustedRun } from "./rotation.mjs";
-import { tempDir } from "../lib/test-tmp.mjs";
+import { tempDir } from "../lib/github-test-helpers.mjs";
 
 const REPO = "melodic-software/claude-code-plugins";
 const TEST_WORKFLOW = ".github/workflows/example-merge.yml";

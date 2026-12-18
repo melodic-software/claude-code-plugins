@@ -3,8 +3,7 @@ import { readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
 import { apiLimits, FILE_ONLY_FIELDS } from "./rate-guard.mjs";
-import { tempDir } from "../../scripts/lib/test-tmp.mjs";
-import { repoUrl } from "../../scripts/lib/repo-root.mjs";
+import { tempDir, repoUrl } from "../../scripts/lib/github-test-helpers.mjs";
 
 const SCHEMA_PATH = repoUrl("docs/conventions/pr-pipeline/pr-pipeline.schema.json");
 

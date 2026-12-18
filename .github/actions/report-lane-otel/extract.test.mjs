@@ -8,7 +8,7 @@ import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 
 import { extractTelemetryMeta } from "./extract.mjs";
-import { REPO_ROOT_URL } from "../../scripts/lib/repo-root.mjs";
+import { REPO_ROOT_URL } from "../../scripts/lib/github-test-helpers.mjs";
 
 const SCRIPT = fileURLToPath(new URL("./extract.mjs", import.meta.url));
 const ACTION = readFileSync(new URL("./action.yml", import.meta.url), "utf8");

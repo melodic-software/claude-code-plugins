@@ -13,7 +13,8 @@ import { promisify } from "node:util";
 import { evaluate as evalIf } from "../lib/gate-expression.mjs";
 import { ifOf as ifOfIndented, workflowText } from "../lib/workflow-text.mjs";
 
-import { repoPath, repoUrl } from "../lib/repo-root.mjs";
+import { repoPath } from "../lib/github-repo-root.mjs";
+import { repoUrl } from "../lib/github-test-helpers.mjs";
 import {
   alreadyProcessed,
   batchIssue,

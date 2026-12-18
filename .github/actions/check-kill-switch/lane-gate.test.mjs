@@ -9,10 +9,10 @@ import { fileURLToPath } from "node:url";
 import { main } from "./check-kill-switch.mjs";
 import { readOutputs } from "./fixtures/read-outputs.mjs";
 import { laneGate, laneSettings, stopNotice } from "./lane-gate.mjs";
-import { tempDir } from "../../scripts/lib/test-tmp.mjs";
+import { ciDepsRequire, tempDir } from "../../scripts/lib/github-test-helpers.mjs";
 import { expandOptionsJson } from "../../scripts/lib/workflow-text.mjs";
 import { forge, run } from "./forge.fixtures.mjs";
-import { REPO_ROOT, ciDepsRequire } from "../../scripts/lib/repo-root.mjs";
+import { REPO_ROOT } from "../../scripts/lib/github-repo-root.mjs";
 
 const { parse } = ciDepsRequire()("yaml");
 const REPO = REPO_ROOT;

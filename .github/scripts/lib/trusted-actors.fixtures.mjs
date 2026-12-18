@@ -2,7 +2,7 @@ import { copyFileSync, cpSync, mkdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 
-import { tempDir } from "./test-tmp.mjs";
+import { tempDir } from "./github-test-helpers.mjs";
 
 const CAPTURED_LIST_COMMITS = new URL("./fixtures/standards-list-commits.json", import.meta.url);
 export function listCommits(date) {

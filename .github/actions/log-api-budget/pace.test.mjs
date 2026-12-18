@@ -6,8 +6,7 @@ import { test } from "node:test";
 
 import { main, paceDecision, paceShare, previousRun } from "./pace.mjs";
 import { apiLimits } from "./rate-guard.mjs";
-import { tempDir } from "../../scripts/lib/test-tmp.mjs";
-import { repoUrl } from "../../scripts/lib/repo-root.mjs";
+import { tempDir, repoUrl } from "../../scripts/lib/github-test-helpers.mjs";
 
 const NOW = 1_800_000_000;
 

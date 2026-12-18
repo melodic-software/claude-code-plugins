@@ -8,7 +8,7 @@ import assert from "node:assert/strict";
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { dirname, join } from "node:path/posix";
 import { test } from "node:test";
-import { REPO_ROOT_URL, ciDepsRequire } from "../../scripts/lib/repo-root.mjs";
+import { REPO_ROOT_URL, ciDepsRequire } from "../../scripts/lib/github-test-helpers.mjs";
 
 const { parse } = ciDepsRequire()("yaml");
 

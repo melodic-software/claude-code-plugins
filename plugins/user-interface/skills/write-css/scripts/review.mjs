@@ -12,8 +12,8 @@ function _findPluginRoot(fromUrl) {
   }
   return dir;
 }
-const _PLUGIN_ROOT = _findPluginRoot(import.meta.url);
-const _pluginPath = (rel) => _join(_PLUGIN_ROOT, rel);
+let _PLUGIN_ROOT;
+const _pluginPath = (rel) => _join((_PLUGIN_ROOT ??= _findPluginRoot(import.meta.url)), rel);
 const _pluginUrl = (rel) => _pathToFileURL(_pluginPath(rel));
 import { existsSync, readFileSync, statSync } from "node:fs";
 

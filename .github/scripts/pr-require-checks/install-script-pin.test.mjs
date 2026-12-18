@@ -7,7 +7,7 @@ import { test } from "node:test";
 
 import { allowScriptsRefusal, installScriptPinRefusal, packageJsonRefusal } from "../pr-unblock/dependency-classify.mjs";
 import { lockedVersion, main, movePin, unifiedDiff } from "./install-script-pin.mjs";
-import { tempDir } from "../lib/test-tmp.mjs";
+import { tempDir } from "../lib/github-test-helpers.mjs";
 process.env.GIT_CONFIG_GLOBAL ??= "/dev/null";
 process.env.GIT_CONFIG_NOSYSTEM = "1";
 

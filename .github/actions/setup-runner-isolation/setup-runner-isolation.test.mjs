@@ -5,7 +5,7 @@ import { chmodSync, existsSync, mkdirSync, readdirSync, readFileSync, symlinkSyn
 import path from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
-import { tempDir } from "../../scripts/lib/test-tmp.mjs";
+import { tempDir } from "../../scripts/lib/github-test-helpers.mjs";
 
 const ACTION = new URL("./action.yml", import.meta.url);
 const SCRIPT = new URL("./install-subprocess-isolation.sh", import.meta.url);

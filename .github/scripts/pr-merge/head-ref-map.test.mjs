@@ -8,8 +8,8 @@ import { after, test } from "node:test";
 import { forgetMainTip, main, nextMap, onMain } from "./head-ref-map.mjs";
 
 import { mainCall } from "./on-main.fixture.mjs";
-import { tempDir } from "../lib/test-tmp.mjs";
-import { repoPath } from "../lib/repo-root.mjs";
+import { tempDir } from "../lib/github-test-helpers.mjs";
+import { repoPath } from "../lib/github-repo-root.mjs";
 
 const REPO = "melodic-software/claude-code-plugins";
 const dir = tempDir("head-ref-map-");

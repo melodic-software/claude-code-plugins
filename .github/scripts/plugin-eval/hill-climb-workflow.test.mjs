@@ -8,7 +8,7 @@ import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 
 import { stepsOf, workflowText } from "../lib/workflow-text.mjs";
-import { repoPath } from "../lib/repo-root.mjs";
+import { repoPath } from "../lib/github-repo-root.mjs";
 
 const read = (name) => readFileSync(new URL(`../../workflows/${name}`, import.meta.url), "utf8");
 const prepareAction = readFileSync(new URL("../../actions/setup-maintenance-write/action.yml", import.meta.url), "utf8");

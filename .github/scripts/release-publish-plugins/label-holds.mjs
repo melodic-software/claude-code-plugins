@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 import process from "node:process";
 import { heldLabels, labelHolds, PR_VERIFY_FAILED_LABEL, TRACKER_BINDING_PATH, trackerBindingText } from "../pr-merge/merge-holds.mjs";
-import { repoPath } from "../lib/repo-root.mjs";
+import { repoPath } from "../lib/github-repo-root.mjs";
 
 const tracker = JSON.parse(trackerBindingText(repoPath(TRACKER_BINDING_PATH)));
 const { labels, number } = JSON.parse(readFileSync(0, "utf8"));

@@ -216,13 +216,16 @@ and [Comments](#comments) below.
   directory holds `<stem>.test.sh` selects that wrapper too, since CI runs such
   a suite only through its wrapper. Applied after every other rule, before
   `--shard`.
-- **R10 package scope.** Node reads a `package.json` for every bare import in
-  its package scope
+- **R10 package scope.** Node reads a `package.json` for every bare import and
+  `#` subpath import in its package scope
   ([resolution algorithm](https://nodejs.org/api/esm.html#resolution-algorithm-specification)),
   so a changed `<dir>/package.json` seeds the walk with each non-test `.js`,
   `.mjs` or `.cjs` file under `<dir>`, short of `node_modules/` and any nested
   `package.json`, that imports or requires a dependency the manifest declares at
-  the diff base or now; R2, R3 and R4 then apply to each. Needs `jq`.
+  the diff base or now, and with each `.js`, `.mjs` or `.cjs` file (suites
+  included) in that scope that imports, requires or `import.meta.resolve`s a
+  `#` subpath the manifest's `imports` map declares; R1, R2, R3 and R4 then
+  apply to each. Needs `jq`.
 
 #### Matching
 

@@ -7,7 +7,7 @@ import { test } from "node:test";
 import { pathToFileURL } from "node:url";
 
 import { evaluate as evaluateIn } from "./gate-expression.mjs";
-import { REPO_ROOT_URL } from "./repo-root.mjs";
+import { REPO_ROOT_URL } from "./github-test-helpers.mjs";
 
 const evaluate = (expression, context) =>
   evaluateIn(expression, (path) => {

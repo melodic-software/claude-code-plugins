@@ -8,7 +8,7 @@ import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 
 import { buildEvalSpanRecord, buildEvalTelemetryRecord, writeEvalTelemetry } from "./emit-eval-otel.mjs";
-import { REPO_ROOT_URL } from "../lib/repo-root.mjs";
+import { REPO_ROOT_URL } from "../lib/github-test-helpers.mjs";
 
 const SCRIPT = fileURLToPath(new URL("./emit-eval-otel.mjs", import.meta.url));
 const REPO_ROOT = REPO_ROOT_URL;

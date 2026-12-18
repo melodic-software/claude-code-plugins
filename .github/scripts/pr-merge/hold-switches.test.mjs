@@ -7,8 +7,8 @@ import { join } from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 
-import { REPO_ROOT } from "../lib/repo-root.mjs";
-import { tempDir } from "../lib/test-tmp.mjs";
+import { REPO_ROOT } from "../lib/github-repo-root.mjs";
+import { tempDir } from "../lib/github-test-helpers.mjs";
 import { HOLD_SWITCHES } from "./merge-holds.mjs";
 
 const ROOT = REPO_ROOT;

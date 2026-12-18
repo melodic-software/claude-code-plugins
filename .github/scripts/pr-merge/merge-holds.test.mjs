@@ -7,10 +7,10 @@ import { test } from "node:test";
 
 import * as holdsModule from "./merge-holds.mjs";
 import { CARRY_REFUSES, COMMENT_EDITED_QUERY, approvalCarry, ungatedSince, HOLD_PATH_CLASSES, HOLD_PATH_FLOOR, PULL_OPENED_QUERY, REVIEW_FLOOR, baseMergeCarry, baseMergesOnly, changeOf, mergedParents, costDecision, costHold, costNotices, decidedHead, decisionGaps, evidenceHold, fromRest, holds, laneChange, laneChangeIn, linkHold, main, passRefusalOf, pathHold, PIN_RE, pinHold, sameNetChange, unranHead, withPinEdit, diffFiles, needsDiff, DIFF, wholeCompare } from "./merge-holds.mjs";
-import { tempDir } from "../lib/test-tmp.mjs";
+import { tempDir } from "../lib/github-test-helpers.mjs";
 import { chain, DIFF_TEXT, LISTED, modifiedAs, PAGE_TWO } from "./capped-compare.fixture.mjs";
 import { runWithLateNonBlockingStdin } from "./race-stdin.fixture.mjs";
-import { repoPath } from "../lib/repo-root.mjs";
+import { repoPath } from "../lib/github-repo-root.mjs";
 
 const REPO = "owner/repo";
 const LINK = "https://github.com/owner/repo/issues/40#issuecomment-7";

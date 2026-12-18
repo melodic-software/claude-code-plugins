@@ -4,7 +4,7 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 
 import { readPostMerge } from "../lib/lane-config.mjs";
 import { DEMOTION, parseRecordMarker } from "./demotion-record.mjs";
-import { REPO_ROOT } from "../lib/repo-root.mjs";
+import { REPO_ROOT } from "../lib/github-repo-root.mjs";
 
 export const PATH_LABEL_PREFIX = "merge-path: ";
 export const REVERTED_LABEL = "post-merge: reverted";

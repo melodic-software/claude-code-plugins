@@ -5,7 +5,7 @@ import { basename, join, relative, sep } from "node:path";
 import process from "node:process";
 import { pathToFileURL } from "node:url";
 import { isDeepStrictEqual } from "node:util";
-import { repoPath } from "../lib/repo-root.mjs";
+import { repoPath } from "../lib/github-repo-root.mjs";
 
 const SKIP_DIRS = new Set(["results", "mocks", "graders", "node_modules", "__pycache__"]);
 const PAID = /\btype["']?\s*:\s*["']?(?:llm|baseline)\b/i;

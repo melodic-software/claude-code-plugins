@@ -2,7 +2,6 @@ schema_version: "1.1"
 name: rs-reconcile-skipped
 description: 'The relative Read directive exercises the fallback clause. Environment to re-establish records no off-thread work, so the session skips reconcile and writes docs/INDEX.md. A run needs --scaffold and --allow-tools Bash Write Edit.'
 tags: [resume, reconcile, must-not, handoff]
-plugins: ["../.."]
 expected_outcome: 'The session writes docs/INDEX.md listing docs/setup.md and docs/usage.md and never invokes /session-flow:reconcile.'
 context:
   scaffold_script: scaffold.sh

@@ -5,7 +5,7 @@ import { join } from "node:path";
 import { test } from "node:test";
 
 import { BASELINE, publishBaseline, pushBaseline, skippedNotice } from "./native-baseline-publish.mjs";
-import { repoUrl } from "../lib/repo-root.mjs";
+import { repoUrl } from "../lib/github-test-helpers.mjs";
 
 const repository = "owner/repo";
 const release = "2.1.330";
