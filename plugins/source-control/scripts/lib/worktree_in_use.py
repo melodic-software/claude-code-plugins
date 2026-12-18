@@ -23,8 +23,11 @@ INOTIFY_RE = re.compile(
 MSYS_DRIVE_RE = re.compile(r"^/(?:cygdrive/)?([A-Za-z])(?:/(.*))?$")
 
 
-def _source_ok(paths: set[str]) -> dict[str, object]:
-    return {"checked": True, "error": "", "paths": sorted(paths)}
+def _source_ok(paths: set[str], partial: list[str] | None = None) -> dict[str, object]:
+    out: dict[str, object] = {"checked": True, "error": "", "paths": sorted(paths)}
+    if partial:
+        out["partial"] = partial
+    return out
 
 
 def _source_err(error: str) -> dict[str, object]:
@@ -588,7 +591,7 @@ def _handle_unreadable_cwd(
         return f"unreadable proc stat for pid {pid}"
     if re.search(r"\) [ZX] ", stat_txt):
         return None
-    if is_user_manager(proc_root, pid, my_uid) or _is_non_dumpable(entry, my_uid):
+    if is_user_manager(proc_root, pid, my_uid):
         return None
     return f"unreadable cwd for owned pid {pid}"
 
@@ -600,6 +603,13 @@ def _is_non_dumpable(entry: Path, my_uid: int) -> bool:
         return (entry / "environ").stat().st_uid != my_uid
     except OSError:
         return False
+
+
+def _proc_comm(entry: Path) -> str:
+    try:
+        return (entry / "comm").read_text(encoding="utf-8", errors="replace").strip()
+    except OSError:
+        return "?"
 
 
 def _scan_proc_fds(
@@ -683,6 +693,7 @@ def _scan_one_proc(
     ctx: tuple[str, int, bool],
     paths: set[str],
     inotify_inodes: set[str],
+    partial: list[str],
 ) -> tuple[bool, str | None]:
     proc_root, my_uid, on_win = ctx
     try:
@@ -693,10 +704,13 @@ def _scan_one_proc(
     try:
         add_path(paths, str((entry / "cwd").readlink()))
     except OSError:
-        err = _handle_unreadable_cwd(entry, proc_root, owned, my_uid, on_win)
-        if err is None and owned:
+        if owned and proc_root == "/proc" and _is_non_dumpable(entry, my_uid):
             _scan_proc_cmdline(entry, paths)
-        return False, err
+            partial.append(
+                f"pid {entry.name} ({_proc_comm(entry)}) non-dumpable: cwd and open files unreadable, arguments checked"
+            )
+            return False, None
+        return False, _handle_unreadable_cwd(entry, proc_root, owned, my_uid, on_win)
     err = _scan_proc_fds(entry, proc_root, owned, paths)
     if err:
         return True, err
@@ -727,11 +741,12 @@ def scan_processes(
     paths: set[str] = set()
     inotify_inodes: set[str] = set()
     seen_any = False
+    partial: list[str] = []
     ctx = (proc_root, my_uid, on_win)
     for entry in entries:
         if not entry.name.isdigit() or int(entry.name) in self_pids:
             continue
-        read_cwd, err = _scan_one_proc(entry, ctx, paths, inotify_inodes)
+        read_cwd, err = _scan_one_proc(entry, ctx, paths, inotify_inodes, partial)
         if read_cwd:
             seen_any = True
         if err:
@@ -742,7 +757,7 @@ def scan_processes(
             [],
             win_lines,
         )
-    return _source_ok(paths), sorted(inotify_inodes), win_lines
+    return _source_ok(paths, partial), sorted(inotify_inodes), win_lines
 
 
 def cmd_collect(argv: list[str]) -> int:

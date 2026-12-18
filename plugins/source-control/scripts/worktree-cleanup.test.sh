@@ -772,6 +772,27 @@ printf '%s/.work/evil-wt/.git\n' "$REPO_EVIL" >"$REPO_EVIL/.work/evil/worktrees/
 clean_env "$NOW_BASE" --root "$ROOT_EVIL" --dry-run --no-log --no-pr-proof >/dev/null 2>&1
 assert_file_absent "security: committed bare-shaped evil repo under .work/ is rejected and sshCommand never runs" "$EVIL_MARKER"
 
+IFS=$'\t' read -r REPO_SSHCMD _ORG_SSHCMD <<<"$(mkrepo_with_origin)"
+ROOT_SSHCMD="$TEST_TMPDIR/root-sshcmd"
+mkdir -p "$ROOT_SSHCMD"
+git -C "$REPO_SSHCMD" worktree add -q -b feat/sshcmd "$ROOT_SSHCMD/wt" origin/main >/dev/null 2>&1
+git -C "$REPO_SSHCMD" remote set-url origin ssh://127.0.0.1:1/repo.git
+USER_SSH_MARKER="$TEST_TMPDIR/user-ssh-ran"
+LOCAL_SSH_MARKER="$TEST_TMPDIR/local-ssh-ran"
+for which in user local; do
+  printf '#!/bin/sh\n: >"%s"\nexit 1\n' "$TEST_TMPDIR/$which-ssh-ran" >"$TEST_TMPDIR/$which-ssh.sh"
+  chmod +x "$TEST_TMPDIR/$which-ssh.sh"
+done
+git -C "$REPO_SSHCMD" config core.sshCommand "$TEST_TMPDIR/local-ssh.sh"
+USER_GITCONFIG="$TEST_TMPDIR/user-gitconfig"
+printf '[core]\n\tsshCommand = %s\n' "$TEST_TMPDIR/user-ssh.sh" >"$USER_GITCONFIG"
+for mode in --dry-run ""; do
+  rm -f "$USER_SSH_MARKER" "$LOCAL_SSH_MARKER"
+  GIT_CONFIG_GLOBAL="$USER_GITCONFIG" clean_env "$NOW_BASE" --root "$ROOT_SSHCMD" ${mode:+"$mode"} --no-log --no-pr-proof >/dev/null 2>&1
+  assert_eq "ssh transport ${mode:-live}: the user's global core.sshCommand runs, a repository's own never does" "user:yes local:no" \
+    "user:$([[ -e $USER_SSH_MARKER ]] && echo yes || echo no) local:$([[ -e $LOCAL_SSH_MARKER ]] && echo yes || echo no)"
+done
+
 IFS=$'\t' read -r REPO_FRESH_BR _ORG_FRESH_BR <<<"$(mkrepo_with_origin)"
 ROOT_FRESH_BR="$TEST_TMPDIR/root-fresh-branch"
 mkdir -p "$ROOT_FRESH_BR"
@@ -1052,8 +1073,11 @@ if [[ $(uname -s) == Linux ]]; then
   WORKTREE_IN_USE_CLAUDE_DIR="$EMPTY_CODEX" WORKTREE_IN_USE_CODEX_DIR="$EMPTY_CODEX" WORKTREE_IN_USE_ANTIGRAVITY_DIR="$EMPTY_AGY" \
     in_use_collect_report "$ND_RPT" 120 "" /proc "$NOW_BASE" || nd_rc=$?
   nd_verify=0
-  in_use_verify_report "$ND_RPT" >/dev/null 2>&1 || nd_verify=$?
+  nd_notes="$(in_use_verify_report "$ND_RPT" 2>&1 >/dev/null)" || nd_verify=$?
   assert_eq "non-dumpable owned process: the in-use report stays complete" "0:0" "$nd_rc:$nd_verify"
+  nd_named=no
+  [[ "$nd_notes" == *"in-use: partly checked: processes: pid $ND_PID "*"non-dumpable"* ]] && nd_named=yes
+  assert_eq "non-dumpable owned process: the run names the process it could only partly check" yes "$nd_named"
   assert_eq "non-dumpable owned process: a path in its arguments is still in use" "processes" \
     "$(in_use_match_source "$ND_RPT" "$ND_ARG")"
   kill "$ND_PID" 2>/dev/null

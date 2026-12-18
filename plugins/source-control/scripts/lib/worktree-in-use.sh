@@ -104,6 +104,15 @@ print(", ".join(bad))
     printf 'error: refusing deletion — %s\n' "$IN_USE_VERIFY_ERR" >&2
     return 3
   fi
+  local note
+  while IFS= read -r note; do
+    [[ -n "$note" ]] && printf 'in-use: partly checked: %s\n' "${note%$'\r'}" >&2
+  done < <(python3 -I -c '
+import json, sys
+for s, e in json.load(open(sys.argv[1])).get("sources", {}).items():
+    for n in (e.get("partial") or []) if isinstance(e, dict) else []:
+        print(f"{s}: {n}")
+' "$report_file" 2>/dev/null)
   return 0
 }
 

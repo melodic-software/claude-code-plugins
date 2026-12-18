@@ -1,10 +1,11 @@
 #!/usr/bin/env bash
 set -uo pipefail
+USER_SSH_COMMAND="$(git config --global --includes --get core.sshCommand 2>/dev/null || git config --system --includes --get core.sshCommand 2>/dev/null || printf ssh)"
 export GIT_NO_LAZY_FETCH=1 GIT_OPTIONAL_LOCKS=0 GIT_TERMINAL_PROMPT=0 GCM_INTERACTIVE=never
 export GIT_CONFIG_COUNT=10 \
   GIT_CONFIG_KEY_0=core.fsmonitor GIT_CONFIG_VALUE_0=false \
   GIT_CONFIG_KEY_1=core.hooksPath GIT_CONFIG_VALUE_1=/dev/null \
-  GIT_CONFIG_KEY_2=core.sshCommand GIT_CONFIG_VALUE_2=ssh \
+  GIT_CONFIG_KEY_2=core.sshCommand GIT_CONFIG_VALUE_2="$USER_SSH_COMMAND" \
   GIT_CONFIG_KEY_3=protocol.allow GIT_CONFIG_VALUE_3=never \
   GIT_CONFIG_KEY_4=protocol.file.allow GIT_CONFIG_VALUE_4=always \
   GIT_CONFIG_KEY_5=protocol.https.allow GIT_CONFIG_VALUE_5=always \
@@ -427,7 +428,7 @@ mapfile -t repo_list < <(printf '%s\n' "${!repos[@]}" | sort)
 for repo in "${repo_list[@]}"; do
   [[ -n "$repo" ]] || continue
   printf '%s repo %s\n' "$(date -Is)" "$repo"
-  git_repo_cmd=(git -c safe.bareRepository=explicit -c core.sshCommand=ssh -c core.fsmonitor=false -c core.hooksPath=/dev/null)
+  git_repo_cmd=(git -c safe.bareRepository=explicit -c core.sshCommand="$USER_SSH_COMMAND" -c core.fsmonitor=false -c core.hooksPath=/dev/null)
   if [[ -d "$repo/.git" || -f "$repo/.git" ]]; then
     git_repo_cmd+=(-C "$repo")
   else
