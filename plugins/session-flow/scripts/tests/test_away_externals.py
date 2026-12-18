@@ -164,6 +164,15 @@ HIDDEN = [
     "tool --key {pw}",
     "tool --client-secret {pw}",
     "tool --passphrase {pw}",
+    "tool --apikey {pw}",
+    "tool --authtoken {pw}",
+    "tool --api_key {pw}",
+    "tool --apiKey {pw}",
+    "tool --clientSecret {pw}",
+    "az keyvault secret set --vault-name v --name n --value {pw}",
+    "aws secretsmanager create-secret --name n --secret-string {pw}",
+    "aws ssm put-parameter --name n --type SecureString --value {pw}",
+    "kubectl create secret generic s --from-literal=password={pw}",
     "aws configure set aws_secret_access_key {pw}",
     "aws configure set aws_session_token {pw}",
 ]
@@ -174,6 +183,9 @@ READABLE = [
     "docker run -p 8080:80 o/r:1",
     "docker login --password-stdin reg",
     "git push -u origin topic && curl -s https://example.invalid",
+    "aws configure set region us-east-1",
+    "gh secret list --repo o/r",
+    "tool --keyboard us",
 ]
 
 
@@ -435,11 +447,9 @@ class ReportTests(unittest.TestCase):
 
     def test_a_word_cut_at_the_end_of_the_read_start_is_not_shown(self) -> None:
         command = (
-            "echo " + "y " * 2045 + "zqzq" + " " * 4200 + "&& git push origin topic"
+            "echo " + "y " * 2044 + "zqzq" + " " * 4200 + "&& git push origin topic"
         )
-        assert (
-            command.index("zqzq") < away.COMMAND_READ_LIMIT < command.index("zqzq") + 4
-        )
+        assert command.index("zqzq") + 3 == away.COMMAND_READ_LIMIT
         use = away_report.ToolUse("main", "t", "t", "Bash", {"command": command})
         lines, _ = away_report.external_lines([use], float("inf"))
         assert len(lines) == 1 and "git push origin topic" in lines[0]
