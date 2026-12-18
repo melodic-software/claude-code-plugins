@@ -511,7 +511,7 @@ def describe_tail(command: str) -> str:
             else re.sub(r"""(?:\s*\S*['"].*)?\S*$""", "", head)
         )
         tail = (
-            tail.split("\n", 1)[1]
+            re.sub(r"""^(?:.*['"])?""", "", tail.split("\n", 1)[1], flags=re.S)
             if "\n" in tail
             else re.sub(r"""^\s*\S*(?:.*['"])?""", "", tail)
         )

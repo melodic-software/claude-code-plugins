@@ -452,6 +452,13 @@ class ReportTests(unittest.TestCase):
             + "zqzq && docker push x",
             "docker login -u b -p" + " " * 4200 + "zqzq && docker push x",
             "echo start\ndocker login -p" + " " * 4200 + "zqzq\ngit push origin topic",
+            "echo start\n"
+            + "x\n" * 2500
+            + "npm publish --token '"
+            + "a" * 1000
+            + "\nzqzq"
+            + " " * 4050
+            + "' && git push origin topic",
             "x" * 8200
             + ' curl -u "a: '
             + "w " * 20
