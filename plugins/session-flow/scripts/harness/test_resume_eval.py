@@ -4426,17 +4426,68 @@ def test_a_user_skill_agent_or_command_linked_where_a_sandbox_writes_refuses_the
 def test_a_configuration_tree_too_large_to_walk_refuses_the_batch(
     tmp_path: Path, monkeypatch: Any, capsys: Any
 ) -> None:
-    skills = _config() / "skills" / "many"
-    skills.mkdir(parents=True)
+    many = _config() / "skills" / "many"
+    (many / ".git").mkdir(parents=True)
+    for index in range(10):
+        (many / ".git" / f"object-{index}").write_text("", encoding="utf-8")
     for index in range(3):
-        (skills / f"{index}.md").write_text("", encoding="utf-8")
-    monkeypatch.setattr(resume_eval, "CONFIG_WALK_CAP", 4, raising=False)
-    assert _batch(tmp_path / "a", monkeypatch, {}) == 0, capsys.readouterr().err
-    (skills / "3.md").write_text("", encoding="utf-8")
-    assert _batch(tmp_path / "b", monkeypatch, {}) == 2
-    assert "more than 4 entries" in _stderr(capsys), (
-        "an unchecked remainder could hide a link into reach"
+        (many / f"{index}.md").write_text("", encoding="utf-8")
+    monkeypatch.setattr(resume_eval, "CONFIG_WALK_CAP", 4)
+    assert _batch(tmp_path / "a", monkeypatch, {}) == 0, (
+        "a .git folder is neither walked nor counted: " + capsys.readouterr().err
     )
+    (many / "3.md").write_text("", encoding="utf-8")
+    assert _batch(tmp_path / "b", monkeypatch, {}) == 2
+    err = _stderr(capsys)
+    assert "more than 4 entries" in err, "an unchecked remainder could hide a link"
+    assert "skills/many holds the most (5)" in err, "the refusal names what to prune"
+
+
+@pytest.mark.skipif(
+    os.name != "posix" or os.geteuid() == 0, reason="needs a non-root POSIX user"
+)
+def test_a_configuration_folder_the_walk_cannot_list_refuses_the_batch(
+    tmp_path: Path, monkeypatch: Any, capsys: Any
+) -> None:
+    locked = _config() / "skills" / "locked"
+    locked.mkdir(parents=True)
+    target = tmp_path / "t" / "target"
+    target.parent.mkdir(parents=True)
+    target.write_text("", encoding="utf-8")
+    (locked / "x.md").symlink_to(target)
+    locked.chmod(0o300)
+    try:
+        code = _batch(tmp_path, monkeypatch, {})
+    finally:
+        locked.chmod(0o700)
+    assert code == 2
+    assert (
+        f"{locked} in the Claude configuration folder cannot be listed, so what it holds is unchecked"
+        in _stderr(capsys)
+    ), "an unlisted folder could hide a link into reach"
+
+
+def test_a_linked_skill_folder_is_walked_through_its_link(
+    tmp_path: Path, monkeypatch: Any, capsys: Any
+) -> None:
+    outside = tmp_path / "outside" / "skill"
+    outside.mkdir(parents=True)
+    skills = _config() / "skills"
+    skills.mkdir(parents=True)
+    (skills / "linked").symlink_to(outside)
+    (skills / "loop").symlink_to(skills)
+    assert _batch(tmp_path / "a", monkeypatch, {}) == 0, (
+        "a link back to the tree is walked once and ends: " + capsys.readouterr().err
+    )
+    target = tmp_path / "b" / "t" / "target"
+    target.parent.mkdir(parents=True)
+    target.write_text("", encoding="utf-8")
+    (outside / "SKILL.md").symlink_to(target)
+    assert _batch(tmp_path / "b", monkeypatch, {}) == 2
+    assert (
+        f"{skills / 'linked' / 'SKILL.md'} in the Claude configuration folder resolves inside --root, --tmpdir or /tmp"
+        in _stderr(capsys)
+    ), "a folder link outside reach still leads to a file a run can write"
 
 
 def test_a_project_skills_plugin_in_the_base_snapshot_is_not_refused(

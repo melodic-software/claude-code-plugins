@@ -3583,30 +3583,60 @@ CONFIG_WALK_CAP = 10_000
 def config_tree_problems(config: Path, reach: list[Path]) -> list[str]:
     """Each entry of the configuration folder's `CONFIG_TREES`, at any depth, that resolves
     under `reach`: a skill, agent or command file a run could write command hooks into, or a
-    folder or link leading there. Links are checked, not followed, so each tree is walked
-    once; past `CONFIG_WALK_CAP` entries the rest is unchecked, which refuses too."""
-    problems = []
+    folder or link leading there. Folder links that resolve outside `reach` are followed, each
+    real folder walked once, so a link back into a tree ends; messages name the path inside
+    the configuration folder. `.git` folders are neither walked nor counted, since Claude Code
+    loads nothing from them. A folder the walk cannot list refuses, and so does passing
+    `CONFIG_WALK_CAP` entries, naming the top-level entry that holds the most."""
+    problems: list[str] = []
+    unlisted: list[OSError] = []
+    walked: set[str] = set()
+    counts: dict[str, int] = {}
     seen = 0
+
+    def unchecked() -> list[str]:
+        return [
+            f"{error.filename} in the Claude configuration folder cannot be listed, so what it holds is unchecked"
+            for error in unlisted
+        ]
+
+    def in_reach(path: str) -> bool:
+        return any(Path(path).is_relative_to(each) for each in reach)
+
     for tree in CONFIG_TREES:
         top = config / tree
         if not top.is_dir():
             continue
-        for folder, folders, files in os.walk(top, followlinks=False):
-            for name in [*folders, *files]:
+        walk = os.walk(top, followlinks=True, onerror=unlisted.append)
+        for folder, folders, files in walk:
+            real = os.path.realpath(folder)
+            if real in walked:
+                folders[:] = []
+                continue
+            walked.add(real)
+            folders[:] = sorted(name for name in folders if name != ".git")
+            descend = []
+            for name in [*folders, *sorted(files)]:
+                entry = Path(folder) / name
                 seen += 1
+                holder = "/".join(entry.relative_to(config).parts[:2])
+                counts[holder] = counts.get(holder, 0) + 1
                 if seen > CONFIG_WALK_CAP:
+                    most = max(counts, key=lambda each: counts[each])
                     return [
                         *problems,
-                        f"the Claude configuration folder's {', '.join(CONFIG_TREES)} hold more than {CONFIG_WALK_CAP} entries, too many to check",
+                        *unchecked(),
+                        f"the Claude configuration folder's {', '.join(CONFIG_TREES)} hold more than {CONFIG_WALK_CAP} entries, too many to check; {most} holds the most ({counts[most]})",
                     ]
-                entry = Path(folder) / name
-                if any(
-                    Path(os.path.realpath(entry)).is_relative_to(each) for each in reach
-                ):
+                resolved = os.path.realpath(entry)
+                if in_reach(resolved):
                     problems.append(
                         f"{entry} in the Claude configuration folder resolves inside --root, --tmpdir or /tmp"
                     )
-    return problems
+                elif name in folders and resolved not in walked:
+                    descend.append(name)
+            folders[:] = descend
+    return problems + unchecked()
 
 
 def checked_plugins(
