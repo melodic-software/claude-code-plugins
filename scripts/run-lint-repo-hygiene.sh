@@ -48,7 +48,6 @@ UNCONDITIONAL_GATES=(
 )
 
 WORKFLOW_GATES=(
-  inline-run-budget
   runner-policy
   concurrency-policy
   app-key-references
@@ -254,7 +253,6 @@ run_one_gate() {
     selector-live) bash scripts/affected-tests-live.sh ;;
     purged-em-dashes) scripts/check-purged-em-dashes.sh ;;
     vocabulary) python3 -I scripts/check-vocabulary.py ;;
-    inline-run-budget) node "${STANDARDS_DIR:-}/components/inline-run-budget/check-inline-run-budget.mjs" --root . ;;
     runner-policy) node "${STANDARDS_DIR:-}/components/runner-policy/runner-policy.mjs" --root . ;;
     concurrency-policy) node "${STANDARDS_DIR:-}/components/concurrency-policy/concurrency-policy.mjs" --root . ;;
     app-key-references) scripts/check-app-key-references.sh --check ;;

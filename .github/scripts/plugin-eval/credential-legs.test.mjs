@@ -45,7 +45,8 @@ function stopScript(stop) {
 
 function keyStates(legWf) {
   const opts = legWf.step("run-eval", "opts");
-  assert.equal(opts.env.CREDIT_NEXT_LEG, "${{ inputs.credit-next-leg }}");
+  assert.equal(opts.env.OPTIONS_JSON, "${{ inputs.options-json }}");
+  assert.equal(opts.env.LEG_OPTIONS_JSON, "${{ inputs.leg-options-json }}");
   const call = legWf.step("run-eval", "credential-key");
   const next = legWf.step("run-eval", "next");
   assert.equal(next.if, "${{ always() && inputs.leg == 'key' }}", "the next leg is named even after a timed-out key leg");
@@ -123,7 +124,7 @@ test("_measure-skill-edit-pass.yml: the subscription leg runs only on a present 
   const judge = legWf.step("run-eval", "judge");
   assert.equal(call.inputs.leg, "subscription");
   assert.equal(call.inputs.role, "evals");
-  assert.equal(legWf.step("run-eval", "opts").env.PREV_REASON, "${{ inputs.prev-reason }}");
+  assert.equal(legWf.step("run-eval", "opts").env.LEG_OPTIONS_JSON, "${{ inputs.leg-options-json }}");
   assert.equal(call.inputs.reason, "${{ steps.opts.outputs.prev-reason }}");
   assert.equal(call.inputs["fallback-set"], undefined, "no fallback token is read");
   assert.equal(judge.env.LEG, "${{ inputs.leg }}");
@@ -133,7 +134,7 @@ test("_measure-skill-edit-pass.yml: the subscription leg runs only on a present 
   for (const reason of ["limit-stop", "credit-stop", "auth"]) assert.ok(outcomes.some((o) => o.reason === reason), `a ${reason} is among the outcomes`);
   assert.deepEqual(wf.ids, ["check-key-credit", "run-eval", "run-eval-subscription"], "no fallback job follows the token");
   assert.doesNotMatch(HILL + LEG, /FALLBACK_CLAUDE_CODE_OAUTH_TOKEN/, "no fallback token");
-  assert.match(wf.job("run-eval-subscription"), /\n {6}prev-reason: \$\{\{ needs\.run-eval\.outputs\.next-reason \}\}\n/);
+  assert.equal(wf.jobInputs("run-eval-subscription")["prev-reason"], "${{ needs.run-eval.outputs.next-reason }}");
   assert.match(wf.job("run-eval-subscription"), /\n {6}credential: \$\{\{ secrets\.EVALS_CLAUDE_CODE_OAUTH_TOKEN \}\}\n/);
   let states = 0;
   for (const tokenSet of [true, false]) {
@@ -205,9 +206,8 @@ test("pr-run-plugin-evals.yml: the subscription leg refuses an off-default ref o
   }
   assert.equal(refuse.if, "inputs.mode == 'suite' && inputs.leg == 'subscription'");
   const opts = legWf.step("run-eval", "opts");
-  assert.equal(opts.env.CASE, "${{ inputs.case }}");
-  assert.equal(opts.env.CASES, "${{ inputs.cases }}");
-  assert.equal(opts.env.TAGS, "${{ inputs.tags }}");
+  assert.equal(opts.env.OPTIONS_JSON, "${{ inputs.options-json }}");
+  assert.equal(opts.env.LEG_OPTIONS_JSON, "${{ inputs.leg-options-json }}");
   assert.deepEqual(refuse.env, {
     REF: "${{ github.ref }}",
     DEFAULT_BRANCH: "${{ github.event.repository.default_branch }}",
@@ -236,7 +236,7 @@ test("pr-run-plugin-evals.yml: the subscription leg keeps the cost ceiling, --no
   const job = wf.job("run-eval-subscription");
   const run = legWf.step("run-eval", "eval");
   assert.equal(run.env.CLAUDE_CODE_OAUTH_TOKEN, "${{ inputs.leg == 'subscription' && secrets.credential || '' }}");
-  assert.equal(legWf.step("run-eval", "opts").env.MAX_COST_USD, "${{ inputs.max-cost-usd }}");
+  assert.equal(legWf.step("run-eval", "opts").env.OPTIONS_JSON, "${{ inputs.options-json }}");
   assert.equal(run.env.MAX_COST, "${{ steps.opts.outputs.max-cost-usd }}");
   assert.match(run.text, /\n {8}run: bash \.base\/\.github\/scripts\/plugin-eval\/run-plugin-eval\.sh\n/);
   const runEvalScript = readFileSync(new URL("./run-plugin-eval.sh", import.meta.url), "utf8");
@@ -250,7 +250,8 @@ test("pr-run-plugin-evals.yml: the subscription leg keeps the cost ceiling, --no
   assert.doesNotMatch(job, /secrets\.EVALS_CLAUDE_API_KEY|FALLBACK_CLAUDE_CODE_OAUTH_TOKEN/, "the token alone, with no leg after it");
   assert.doesNotMatch(BROWSER + LEG, /FALLBACK_CLAUDE_CODE_OAUTH_TOKEN|run-eval-fallback/);
   const call = legWf.step("run-eval", "credential-subscription");
-  assert.deepEqual(call.inputs, { leg: "subscription", role: "evals", "credential-set": "${{ secrets.credential != '' }}", reason: "${{ steps.opts.outputs.prev-reason }}" });
+  const { "options-json": _opts, ...callOptions } = call.inputs;
+  assert.deepEqual(callOptions, { leg: "subscription", role: "evals", "credential-set": "${{ secrets.credential != '' }}", reason: "${{ steps.opts.outputs.prev-reason }}" });
   const judge = legWf.step("run-eval", "judge");
   assert.equal(judge.env.LEG, "${{ inputs.leg }}");
   assert.equal(value(judge.env.FALLBACK_READY, { "inputs.leg": "subscription" }), "true", "the token's stops are judged as stops, so they end the run");

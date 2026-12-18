@@ -32,39 +32,51 @@ function parseIsoSeconds(value: string | null | undefined): number | null {
   return Number.isNaN(ms) ? null : Math.floor(ms / 1000);
 }
 
+function latestStepCompletionSeconds(steps: readonly JobStepRecord[]): number | null {
+  let lastStepAt: number | null = null;
+  for (const step of steps) {
+    const stepCompleted = parseIsoSeconds(step.completed_at);
+    if (stepCompleted !== null && (lastStepAt === null || stepCompleted > lastStepAt)) {
+      lastStepAt = stepCompleted;
+    }
+  }
+  return lastStepAt;
+}
+
+function buildTailRow(job: JobRecord): TailRow | null {
+  const name = job.name ?? "";
+  if (!name || name === "CI Status" || name === "ci-status") {
+    return null;
+  }
+  const started = parseIsoSeconds(job.started_at);
+  const completed = parseIsoSeconds(job.completed_at);
+  if (started === null || completed === null) {
+    return null;
+  }
+  const steps = job.steps ?? [];
+  const lastStepAt = latestStepCompletionSeconds(steps);
+  if (lastStepAt === null) {
+    return null;
+  }
+  const allStepsOk = steps.every(
+    (step) => step.conclusion === "success" || step.conclusion === "skipped",
+  );
+  const stuck = job.conclusion === "cancelled" && allStepsOk;
+  return {
+    name,
+    workSeconds: lastStepAt - started,
+    tailSeconds: completed - lastStepAt,
+    outcome: stuck ? "cancelled-after-success" : (job.conclusion ?? "unknown"),
+  };
+}
+
 export function buildTailRows(jobs: readonly JobRecord[]): readonly TailRow[] {
   const rows: TailRow[] = [];
   for (const job of jobs) {
-    const name = job.name ?? "";
-    if (!name || name === "CI Status" || name === "ci-status") {
-      continue;
+    const row = buildTailRow(job);
+    if (row !== null) {
+      rows.push(row);
     }
-    const started = parseIsoSeconds(job.started_at);
-    const completed = parseIsoSeconds(job.completed_at);
-    if (started === null || completed === null) {
-      continue;
-    }
-    const steps = job.steps ?? [];
-    let lastStepAt: number | null = null;
-    for (const step of steps) {
-      const stepCompleted = parseIsoSeconds(step.completed_at);
-      if (stepCompleted !== null && (lastStepAt === null || stepCompleted > lastStepAt)) {
-        lastStepAt = stepCompleted;
-      }
-    }
-    if (lastStepAt === null) {
-      continue;
-    }
-    const allStepsOk = steps.every(
-      (step) => step.conclusion === "success" || step.conclusion === "skipped",
-    );
-    const stuck = job.conclusion === "cancelled" && allStepsOk;
-    rows.push({
-      name,
-      workSeconds: lastStepAt - started,
-      tailSeconds: completed - lastStepAt,
-      outcome: stuck ? "cancelled-after-success" : (job.conclusion ?? "unknown"),
-    });
   }
   return rows;
 }
@@ -101,15 +113,19 @@ export function main(): number {
   });
 
   let rows: readonly TailRow[] = [];
-  if (res.status !== 0) {
-    console.error("::warning::Could not read this attempt's jobs; no runner tails recorded.");
-  } else {
+  if (res.status === 0) {
     try {
       const payload = JSON.parse(res.stdout) as { readonly jobs?: readonly JobRecord[] };
       rows = buildTailRows(payload.jobs ?? []);
     } catch {
-      console.error("::warning::Could not read this attempt's jobs; no runner tails recorded.");
+      process.stderr.write(
+        "::warning::Could not read this attempt's jobs; no runner tails recorded.\n",
+      );
     }
+  } else {
+    process.stderr.write(
+      "::warning::Could not read this attempt's jobs; no runner tails recorded.\n",
+    );
   }
 
   const table = formatTailTable(rows);
@@ -117,7 +133,7 @@ export function main(): number {
     appendFileSync(summaryPath, table);
   }
   for (const notice of formatStuckNotices(rows)) {
-    console.log(notice);
+    process.stdout.write(`${notice}\n`);
   }
   return 0;
 }

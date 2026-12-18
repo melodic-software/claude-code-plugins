@@ -33,7 +33,6 @@ jobs:
     uses: melodic-software/ci-workflows/.github/workflows/verify-trigger.yml@main
     with:
       runner: ubuntu-24.04
-      config-path: automation.json
 
   analyze-telemetry:
     name: Analyze Telemetry

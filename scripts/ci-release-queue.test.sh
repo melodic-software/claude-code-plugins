@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# test-scope: .github/workflows/release-publish-plugins.yml .github/capabilities/plugin-release/run-release-plugins.ts .github/scripts/release-publish-plugins/ci-status.sh .github/scripts/release-publish-plugins/note-skipped-plugins.sh .github/scripts/release-publish-plugins/queue-ahead.sh .github/scripts/release-publish-plugins/queue-checked-head.sh .github/scripts/release-publish-plugins/open-or-update-pr.sh .github/scripts/pr-merge/fixtures/status-api.json scripts/release-plugins.sh scripts/lib/changelog-fragments.sh scripts/lib/fixture-tree.sh scripts/test-git-helpers.sh
+# test-scope: .github/workflows/release-publish-plugins.yml .github/capabilities/plugin-release/run-release-plugins.ts .github/capabilities/plugin-release/run-circuit-breaker.ts .github/capabilities/plugin-release/run-release-blocker.ts .github/capabilities/plugin-release/circuit-breaker.ts .github/capabilities/merge-queue/config.ts .github/capabilities/merge-queue/blocker-issue-publisher.ts .github/capabilities/merge-queue/github-queue-reader.ts .github/scripts/lib/github-client.mjs .github/actions/log-api-budget/rate-guard.mjs lib/yaml-subset.mjs docs/conventions/pr-pipeline.yaml .github/scripts/release-publish-plugins/ci-status.sh .github/scripts/release-publish-plugins/note-skipped-plugins.sh .github/scripts/release-publish-plugins/queue-ahead.sh .github/scripts/release-publish-plugins/queue-checked-head.sh .github/scripts/release-publish-plugins/open-or-update-pr.sh .github/scripts/pr-merge/fixtures/status-api.json scripts/release-plugins.sh scripts/lib/changelog-fragments.sh scripts/lib/fixture-tree.sh scripts/test-git-helpers.sh
 set -uo pipefail
 unset GIT_DIR GIT_WORK_TREE GIT_CONFIG
 
@@ -36,6 +36,11 @@ if grep -qF 'run: bash .github/scripts/release-publish-plugins/note-skipped-plug
 else
   fail "the workflow does not invoke note-skipped-plugins.sh"
 fi
+if grep -qF 'run: node .github/capabilities/plugin-release/run-release-blocker.ts' "$WORKFLOW"; then
+  ok "the workflow invokes run-release-blocker.ts"
+else
+  fail "the workflow does not invoke run-release-blocker.ts"
+fi
 
 for line in '    workflows: [PR Require Checks]' '    branches: [release/plugins]' \
   "      && github.event.workflow_run.head_branch == 'release/plugins')" \
@@ -56,7 +61,13 @@ for a in "$@"; do
   prev=$a
 done
 case "$*" in
-*isInMergeQueue*) json='{"data":{"node":{"isInMergeQueue":false}}}' ;;
+*isInMergeQueue*)
+  if [[ -n "${FAKE_NODE_JSON:-}" ]]; then
+    json="$FAKE_NODE_JSON"
+  else
+    json='{"data":{"node":{"isInMergeQueue":false}}}'
+  fi
+  ;;
 *check-runs*) json='{"check_runs":[{"started_at":"2026-11-28T12:00:00Z","status":"completed","conclusion":"success"}]}' ;;
 */statuses\?*) json=$FAKE_STATUSES ;;
 *'mergeQueue(branch'*) json='{"data":{"repository":{"mergeQueue":{"id":"Q","entries":{"totalCount":0,"nodes":[]}}}}}' ;;
@@ -74,8 +85,10 @@ chmod +x "$BIN/gh" "$BIN/git"
 SHA=0123456789abcdef0123456789abcdef01234567
 run() {
   : >"$TMP_ROOT/gh.log"
+  local fake_statuses="$1"
+  shift
   LAST_OUTPUT="$(cd "$ROOT" && env -i PATH="$BIN:$PATH" HOME="$HOME" GH_LOG="$TMP_ROOT/gh.log" GITHUB_REPOSITORY=o/r GH_TOKEN=t \
-    PR_ID=PR_7 PR_NUMBER=7 HEAD_SHA="$SHA" FAKE_STATUSES="$1" bash --noprofile --norc "$QUEUE_SCRIPT" 2>&1)"
+    PR_ID=PR_7 PR_NUMBER=7 HEAD_SHA="$SHA" FAKE_STATUSES="$fake_statuses" "$@" bash --noprofile --norc "$QUEUE_SCRIPT" 2>&1)"
   LAST_STATUS=$?
   ENQUEUED="$(grep -c enqueuePullRequest "$TMP_ROOT/gh.log")"
 }
@@ -85,6 +98,37 @@ if [[ $LAST_STATUS -eq 0 && $ENQUEUED -eq 1 && "$(grep enqueuePullRequest "$TMP_
   ok "clean release pull request queues the checked head without pr-verify"
 else
   fail "release queue: status $LAST_STATUS, $ENQUEUED enqueues, output '$LAST_OUTPUT'"
+fi
+
+run "" CIRCUIT_TRIPPED=true CIRCUIT_ACTION=trip-blocker
+if [[ $LAST_STATUS -eq 0 && $ENQUEUED -eq 0 && "$LAST_OUTPUT" == *"circuit breaker blocked queuing"* ]]; then
+  ok "queue-checked-head.sh refuses to enqueue when CIRCUIT_TRIPPED=true"
+else
+  fail "tripped env guard: status $LAST_STATUS, $ENQUEUED enqueues, output '$LAST_OUTPUT'"
+fi
+
+TRIPPED_NODE="$(jq -cn '{data:{node:{isInMergeQueue:false,timelineItems:{nodes:[
+  {__typename:"RemovedFromMergeQueueEvent",reason:"failed_checks",createdAt:"2026-12-17T01:00:00Z",beforeCommit:{oid:"392afb0b5572a99f08994676857b7c978dc0cc30"}},
+  {__typename:"RemovedFromMergeQueueEvent",reason:"failed_checks",createdAt:"2026-12-17T02:00:00Z",beforeCommit:{oid:"4c46c12fcc0afde795976b7305b1f520a7ae2d23"}}
+]}}}}')"
+run "" FAKE_NODE_JSON="$TRIPPED_NODE"
+if [[ $LAST_STATUS -eq 0 && $ENQUEUED -eq 0 && "$LAST_OUTPUT" == *"refused re-enqueue"* ]]; then
+  ok "queue-checked-head.sh refuses to re-enqueue on synthesized merge-group beforeCommit.oid ejections"
+else
+  fail "tripped timeline guard: status $LAST_STATUS, $ENQUEUED enqueues, output '$LAST_OUTPUT'"
+fi
+
+FORCE_PUSHED_NODE="$(jq -cn '{data:{node:{isInMergeQueue:false,timelineItems:{nodes:[
+  {__typename:"RemovedFromMergeQueueEvent",reason:"failed_checks",createdAt:"2026-12-17T01:00:00Z",beforeCommit:{oid:"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"}},
+  {__typename:"RemovedFromMergeQueueEvent",reason:"failed_checks",createdAt:"2026-12-17T02:00:00Z",beforeCommit:{oid:"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"}},
+  {__typename:"HeadRefForcePushedEvent",createdAt:"2026-12-17T02:30:00Z"},
+  {__typename:"RemovedFromMergeQueueEvent",reason:"failed_checks",createdAt:"2026-12-17T03:00:00Z",beforeCommit:{oid:"cccccccccccccccccccccccccccccccccccccccc"}}
+]}}}}')"
+run "" FAKE_NODE_JSON="$FORCE_PUSHED_NODE"
+if [[ $LAST_STATUS -eq 0 && $ENQUEUED -eq 1 ]]; then
+  ok "queue-checked-head.sh excludes removals before latest HeadRefForcePushedEvent"
+else
+  fail "post-force-push timeline guard: status $LAST_STATUS, $ENQUEUED enqueues, output '$LAST_OUTPUT'"
 fi
 
 RELEASE_SCRIPT="$ROOT/.github/capabilities/plugin-release/run-release-plugins.ts"

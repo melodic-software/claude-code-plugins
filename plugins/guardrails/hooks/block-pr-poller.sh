@@ -19,11 +19,21 @@ source "$_HOOK_SELF/hook-output.sh" || exit 70
 
 hook::buffer_stdin_to INPUT || exit 0
 
-PRP_EVENTS="${SOURCE_CONTROL_PR_EVENT_TYPES:-com.github.pull_request.review.submitted.v1,com.github.pull_request.state.changed.v1,com.github.pull_request.head.changed.v1,com.github.pull_request.merge_conflict.v1,com.github.pull_request.check_suite.status.changed.v1}"
-PRP_EVENTS_HINT="wait with \`gh event listen --resource <pull request URL> --event $PRP_EVENTS\` and read the checks, labels and review threads after each event; pass the same \`--event\` list on every wait: each different event set opens another subscription, and each account has a limited number"
 PRP_MIN_INTERVAL=90
-PRP_NO_PREVIEW_HINT="If \`gh event listen\` fails with \"not enabled for this account\" (it needs the GitHub Event Streams preview), run \`gh run watch <run-id> -i $PRP_MIN_INTERVAL --exit-status\` in the background instead and read the checks, labels and review threads once when it ends."
-PRP_MONITOR_HINT="Watch a pull request with /source-control:pull-request monitor (it reports checks, review threads and the pr-verify verdict, and waits on one fixed event set). Without that skill, $PRP_EVENTS_HINT. $PRP_NO_PREVIEW_HINT"
+PRP_EVENTS=""
+PRP_EVENTS_HINT=""
+PRP_NO_PREVIEW_HINT=""
+PRP_MONITOR_HINT=""
+
+prp::init_events() {
+  [[ -n "$PRP_EVENTS" ]] && return 0
+  # shellcheck source=gh.sh
+  source "$_HOOK_SELF/gh.sh" || exit 70
+  PRP_EVENTS="$GH_PR_EVENT_TYPES"
+  PRP_EVENTS_HINT="wait with \`gh event listen --resource <pull request URL> --event $PRP_EVENTS\` and read the checks, labels and review threads after each event; pass the same \`--event\` list on every wait: each different event set opens another subscription, and each account has a limited number"
+  PRP_NO_PREVIEW_HINT="If \`gh event listen\` fails with \"not enabled for this account\" (it needs the GitHub Event Streams preview), run \`gh run watch <run-id> -i $PRP_MIN_INTERVAL --exit-status\` in the background instead and read the checks, labels and review threads once when it ends."
+  PRP_MONITOR_HINT="Watch a pull request with /source-control:pull-request monitor (it reports checks, review threads and the pr-verify verdict, and waits on one fixed event set). Without that skill, $PRP_EVENTS_HINT. $PRP_NO_PREVIEW_HINT"
+}
 
 prp::listen_rewrite_to() {
   local __prp_cmd="$PRP_LISTEN" __prp_head __prp_rest __prp_args __prp_value __prp_new __prp_got __prp_doc
@@ -59,6 +69,7 @@ prp::listen_rewrite_to() {
 }
 
 if [[ "$INPUT" == *"event listen"* && "$INPUT" == */pull/* ]]; then
+  prp::init_events
   hook::require jq "PreToolUse" guardrails "$INPUT"
   hook::jq_fields "$INPUT" '.tool_input.command' || exit 0
   PRP_LISTEN="${HOOK_JQ_FIELDS[0]}"
@@ -169,10 +180,12 @@ if [[ "$INPUT" == *gh* && "$INPUT" == *watch* ]]; then
     hook::bash_parse_segments "${HOOK_JQ_FIELDS[0]}" prp::segment
   fi
   if [[ "$PRP_WATCH_HIT" == checks ]]; then
+    prp::init_events
     echo "BLOCKED: \`gh pr checks --watch\` re-reads every check every 10 seconds (or every \`-i\` seconds) until they finish, which spends the GitHub API budget, in the foreground or the background. $PRP_MONITOR_HINT" >&2
     exit 2
   fi
   if [[ "$PRP_WATCH_HIT" == run ]]; then
+    prp::init_events
     echo "BLOCKED: \`gh run watch\` re-reads the run every 3 seconds unless \`-i\` (\`--interval\`) sets $PRP_MIN_INTERVAL or more, which spends the GitHub API budget. To wait on one run, pass \`-i $PRP_MIN_INTERVAL\` or longer and run it in the background. To wait on a pull request's checks, use /source-control:pull-request monitor, or $PRP_EVENTS_HINT." >&2
     exit 2
   fi
@@ -228,5 +241,6 @@ if [[ "$PRP_TOOL" == Bash ]]; then
   [[ "${HOOK_JQ_FIELDS[0]-}" == true ]] || exit 0
 fi
 
+prp::init_events
 echo "BLOCKED: This loop polls a pull request and sleeps between reads, which spends the GitHub API budget. $PRP_MONITOR_HINT" >&2
 exit 2

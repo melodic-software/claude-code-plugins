@@ -74,8 +74,27 @@ workflows:
         - 'actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0'
         - 'actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9'
         - 'melodic-software/ci-workflows@main'
+    '.github/workflows/_upstream-apply-changelog-leg.yml':
+        - 'actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1'
+        - 'actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9'
+        - 'melodic-software/ci-workflows@main'
+    '.github/workflows/_upstream-apply-changelog-native.yml':
+        - 'actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1'
+        - 'melodic-software/ci-workflows@main'
+    '.github/workflows/_upstream-apply-changelog-scan.yml':
+        - 'actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1'
+        - 'actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333'
+        - 'actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9'
+        - 'melodic-software/ci-workflows@main'
+    '.github/workflows/_upstream-apply-changelog-scrub.yml':
+        - 'actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1'
+        - 'melodic-software/ci-workflows@main'
+    '.github/workflows/_upstream-apply-changelog-select.yml':
+        - 'actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1'
+        - 'melodic-software/ci-workflows@main'
     '.github/workflows/file-demotion-issues.yml':
         - 'actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1'
+        - 'actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333'
         - 'melodic-software/ci-workflows@main'
     '.github/workflows/intake-label-outside-actor-activity.yml': []
     '.github/workflows/maintenance-audit-test-selection.yml':
@@ -94,13 +113,16 @@ workflows:
         - 'actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333'
         - 'actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9'
         - 'melodic-software/ci-workflows@main'
+    '.github/workflows/maintenance-monitor-signals.yml':
+        - 'actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1'
+        - 'melodic-software/ci-workflows@main'
     '.github/workflows/measure-skill-edit.yml':
         - 'actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1'
-        - 'actions/checkout@v7'
-        - 'actions/download-artifact@v8'
+        - 'actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333'
         - 'melodic-software/ci-workflows@main'
     '.github/workflows/on-command-label.yml': []
-    '.github/workflows/on-issue-triage.yml': []
+    '.github/workflows/on-issue-triage.yml':
+        - 'actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1'
     '.github/workflows/on-mutation-tests.yml': []
     '.github/workflows/on-pull-request-merge.yml':
         - 'actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1'
@@ -133,9 +155,9 @@ workflows:
         - 'actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9'
         - 'melodic-software/ci-workflows@main'
     '.github/workflows/pr-run-plugin-evals.yml':
-        - 'actions/checkout@v7'
-        - 'actions/download-artifact@v8'
-        - 'actions/upload-artifact@v7'
+        - 'actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1'
+        - 'actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333'
+        - 'actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9'
         - 'melodic-software/ci-workflows@main'
     '.github/workflows/pr-scan-dependencies.yml': []
     '.github/workflows/pr-test-platforms.yml':
@@ -148,11 +170,11 @@ workflows:
         - 'actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1'
         - 'actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc'
         - 'actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce'
+        - 'melodic-software/ci-workflows@main'
     '.github/workflows/upstream-apply-changelog.yml':
-        - 'actions/checkout@v7'
-        - 'actions/download-artifact@v7'
-        - 'actions/download-artifact@v8'
-        - 'actions/upload-artifact@v7'
+        - 'actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1'
+        - 'actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333'
+        - 'actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9'
         - 'melodic-software/ci-workflows@main'
 dependencies:
     'actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9':
@@ -165,11 +187,6 @@ dependencies:
         commit: 'sha1-3d3c42e5aac5ba805825da76410c181273ba90b1'
         owner_id: 44036562
         repo_id: 197814629
-    'actions/checkout@v7':
-        ref: 'v7'
-        commit: 'sha1-3d3c42e5aac5ba805825da76410c181273ba90b1'
-        owner_id: 44036562
-        repo_id: 197814629
     'actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc':
         ref: 'v3.4.0'
         commit: 'sha1-f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc'
@@ -177,16 +194,6 @@ dependencies:
         repo_id: 642580244
     'actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333':
         ref: 'v8.0.2'
-        commit: 'sha1-9000827ccba6bdab643e8b6fd33ac0654aef8333'
-        owner_id: 44036562
-        repo_id: 192626254
-    'actions/download-artifact@v7':
-        ref: 'v7'
-        commit: 'sha1-37930b1c2abaa49bbe596cd826c3c89aef350131'
-        owner_id: 44036562
-        repo_id: 192626254
-    'actions/download-artifact@v8':
-        ref: 'v8'
         commit: 'sha1-9000827ccba6bdab643e8b6fd33ac0654aef8333'
         owner_id: 44036562
         repo_id: 192626254
@@ -215,11 +222,6 @@ dependencies:
         commit: 'sha1-cf430e030ddbb5b0abf93d22962f4752f3646cd9'
         owner_id: 44036562
         repo_id: 192625955
-    'actions/upload-artifact@v7':
-        ref: 'v7'
-        commit: 'sha1-cf430e030ddbb5b0abf93d22962f4752f3646cd9'
-        owner_id: 44036562
-        repo_id: 192625955
     'astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951':
         ref: 'v10.4.2'
         commit: 'sha1-36300bab3f61b84e19f32b6bd26b7897f3c7e951'
@@ -227,7 +229,7 @@ dependencies:
         repo_id: 846733598
     'melodic-software/ci-workflows@main':
         ref: 'main'
-        commit: 'sha1-511c5a780d1264099ccfa1edc81292d57a9a3c1e'
+        commit: 'sha1-6d92fbc05ef384b0cb5e4e06ecb37559548178f2'
         owner_id: 58273638
         repo_id: 1277198087
         uses:

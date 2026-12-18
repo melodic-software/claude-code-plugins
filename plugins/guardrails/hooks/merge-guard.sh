@@ -311,6 +311,41 @@ _bupm_gh_pr_merge() {
   BUPM_UNRESOLVED="$why"
 }
 
+# gh stack merge [<stack-number> | <pr-number>] [flags]
+# shellcheck disable=SC2329
+_bupm_gh_stack_merge() {
+  local a sel="" repo="" flags=1
+  while (($#)); do
+    a="$1"
+    shift
+    if ((flags)); then
+      case "$a" in
+        --) flags=0 && continue ;;
+        --help | -h) return 1 ;;
+        -R | --repo)
+          repo="${1-}"
+          (($#)) && shift
+          continue
+          ;;
+        --repo=*) repo="${a#--repo=}" && continue ;;
+        -R?*) repo="${a#-R}" && repo="${repo#=}" && continue ;;
+        --merge-method)
+          (($#)) && shift
+          continue
+          ;;
+        --merge-method=* | -*) continue ;;
+        *) ;;
+      esac
+    fi
+    [[ -z "$sel" ]] && sel="$a"
+  done
+  BUPM_FORM=gh-stack-merge
+  BUPM_AUTO=0
+  BUPM_REPO="$repo"
+  BUPM_SEL="$sel"
+  BUPM_UNRESOLVED="gh stack merge merges an entire stack of pull requests (and interprets a bare number as a stack ID first), so the single-PR merge guard cannot verify holds, verdicts, and merge-queue rules on every member PR; merge each PR individually with gh pr merge <pr> --squash"
+}
+
 # gh api <args>
 # shellcheck disable=SC2329
 _bupm_gh_api() {
@@ -481,7 +516,7 @@ _bupm_gh_at() {
 _bupm_gh() {
   local g w v merges rc=1
   local -a groups kinds
-  _bupm_gh_at '|pr|issue|label|api|' "$@"
+  _bupm_gh_at '|pr|issue|label|api|stack|' "$@"
   groups=(${BUPM_AT[@]+"${BUPM_AT[@]}"})
   for g in ${groups[@]+"${groups[@]}"}; do
     w="${*:g+1:1}"
@@ -507,12 +542,12 @@ _bupm_gh_group() {
       _bupm_gh_api "$@"
       return
       ;;
-    pr | issue | label) ;;
+    pr | issue | label | stack) ;;
     *)
       _bupm_literal "$kind" && return 1
       [[ "$_bupm_joined" =~ $_bupm_cli_re|$_bupm_gql_re ]] && merges=1
       _bupm_gh_api "$@" && merges=1
-      _bupm_gh_at '|pr|issue|label|api|' "$@"
+      _bupm_gh_at '|pr|issue|label|api|stack|' "$@"
       subs=(${BUPM_AT[@]+"${BUPM_AT[@]}"}) hits=0
       for i in ${subs[@]+"${subs[@]}"}; do
         v="${*:i+1:1}"
@@ -556,6 +591,11 @@ _bupm_gh_group() {
           ((++hits))
           ((merges++)) && ((++BUPM_EXTRA_MERGES))
           { _bupm_gh_pr_merge ${args[@]+"${args[@]}"} || [[ "$w" != merge ]]; } && rc=0
+          ;;
+        'stack merge')
+          ((++hits))
+          ((merges++)) && ((++BUPM_EXTRA_MERGES))
+          { _bupm_gh_stack_merge ${args[@]+"${args[@]}"} || [[ "$w" != merge ]]; } && rc=0
           ;;
         'label edit' | 'label delete') _bupm_label_name ${args[@]+"${args[@]}"} ;;
         issue\ *) _bupm_label_edit issue "" ${args[@]+"${args[@]}"} ;;

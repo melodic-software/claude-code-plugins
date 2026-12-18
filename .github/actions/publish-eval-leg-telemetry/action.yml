@@ -70,28 +70,7 @@ runs:
       continue-on-error: true
       uses: melodic-software/ci-workflows/.github/actions/publish-stage-telemetry@main
       with:
-        core-engine: automation
-        pipeline-name: ${{ inputs.lane }}
-        task-name: ${{ inputs.lane }}
-        stage: ${{ inputs.lane }}
-        lane: ${{ inputs.lane }}
-        capability: ${{ inputs.lane }}
-        leg-id: ${{ inputs.leg }}
-        task-result: ${{ steps.meta.outputs.judge-outcome }}
-        failure-class: ${{ steps.meta.outputs.failure-class }}
-        handoff: ${{ steps.meta.outputs.handoff }}
-        handoff-reason: ${{ steps.meta.outputs.handoff-reason }}
-        fallback-reason: ${{ steps.meta.outputs.fallback-reason }}
-        entity-kind: repo
-        entity-id: ${{ github.repository }}
-        provider: anthropic
-        provider-system: anthropic
-        harness: claude-code
-        credential: ${{ steps.meta.outputs.credential }}
-        artifact-name: automation-otel-eval-leg-${{ github.run_id }}-${{ github.run_attempt }}-${{ steps.meta.outputs.artifact-tag }}-${{ inputs.leg }}
-        file-stem: eval-leg-${{ steps.meta.outputs.artifact-tag }}-${{ inputs.leg }}-${{ github.run_id }}-${{ github.run_attempt }}
-        write-summary: "false"
-        retention-days: "7"
+        options-json: ${{ format('{{"core-engine":"automation","pipeline-name":{0},"task-name":{0},"stage":{0},"lane":{0},"capability":{0},"leg-id":{1},"task-result":{2},"failure-class":{3},"handoff":{4},"handoff-reason":{5},"fallback-reason":{6},"entity-kind":"repo","entity-id":{7},"provider":"anthropic","provider-system":"anthropic","harness":"claude-code","credential":{8},"artifact-name":{9},"file-stem":{10},"write-summary":"false","retention-days":"7"}}', toJSON(inputs.lane), toJSON(inputs.leg), toJSON(steps.meta.outputs.judge-outcome), toJSON(steps.meta.outputs.failure-class), toJSON(steps.meta.outputs.handoff), toJSON(steps.meta.outputs.handoff-reason), toJSON(steps.meta.outputs.fallback-reason), toJSON(github.repository), toJSON(steps.meta.outputs.credential), toJSON(format('automation-otel-eval-leg-{0}-{1}-{2}-{3}', github.run_id, github.run_attempt, steps.meta.outputs.artifact-tag, inputs.leg)), toJSON(format('eval-leg-{0}-{1}-{2}-{3}', steps.meta.outputs.artifact-tag, inputs.leg, github.run_id, github.run_attempt))) }}
     - name: Emit eval telemetry
       id: eval-otel
       if: always() && !cancelled()

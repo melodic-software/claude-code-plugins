@@ -215,6 +215,16 @@ deny "joined attach operand IFS-splitting to a body" "gh pr comment 1 --attach=.
 deny "PowerShell attach array carrying a body" "gh pr comment 1 --attach './x.png','--body=$AWP\\log'" path PowerShell
 deny "token in attach alt text" "gh pr comment 1 --body ok --attach '$AHP/a.png#alt $TOK'" secret
 deny "token in the attached file's name" "gh pr comment 1 --body ok --attach '$AHP/$TOK.png'" secret
+deny "gh pr-artifact publish with secret in body" "gh pr-artifact publish 42 --name verdict --body 'leaked $TOK'" secret
+deny "gh issue artifact create with home path in body" "gh issue artifact create 42 --name report --body 'path $HOME_PATH'" path
+deny "gh discussion create with secret in body" "gh discussion create --title t --body 'leaked $TOK'" secret
+deny "gh_pr_artifact_publish helper with secret in body-file" "gh_pr_artifact_publish --pr 42 --name verdict --body-file secret.md" secret
+deny "gh_pr_artifact_publish helper with home path in body-file" "gh_pr_artifact_publish --pr 42 --name verdict --body-file path.md" path
+deny "gh_pr_artifact_publish helper with token in attach alt" "gh_pr_artifact_publish --pr 42 --name verdict --body-file clean.md --attach '$AHP/a.png#alt $TOK'" secret
+deny "gh_issue_artifact_publish helper with secret in body-file" "gh_issue_artifact_publish --issue 10 --name report --body-file secret.md" secret
+quiet "gh pr-artifact publish clean body" "gh pr-artifact publish 42 --name verdict --body 'all checks passed'"
+quiet "gh issue artifact create clean body" "gh issue artifact create 42 --name report --body 'mutation summary'"
+quiet "gh_pr_artifact_publish helper clean body-file" "gh_pr_artifact_publish --pr 42 --name verdict --body-file clean.md"
 
 rc=0
 CLAUDE_PLUGIN_OPTION_BLOCK_GITHUB_POST_CONTENT_ENABLED=false bash "$HOOK" <<<"$(payload Bash "gh pr comment 1 --body '$TOK'")" >/dev/null 2>&1 || rc=$?
