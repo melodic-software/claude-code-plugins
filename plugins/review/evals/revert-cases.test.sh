@@ -224,7 +224,7 @@ git -C "$WORK/blobless" fetch -q --filter=blob:none origin '+refs/heads/*:refs/r
 missing="$(git -C "$WORK/blobless" rev-list --objects --all --missing=print | grep -c '^?')"
 expect "$((missing == 0))" "the blobless checkout starts without historical blobs"
 expect "$(($(git -C "$WORK/blobless" config --get extensions.partialClone | grep -c .) != 0))" \
-  "the blobless checkout marks its remote a promisor the way actions/checkout leaves it, without extensions.partialClone"
+  "the blobless checkout, like one actions/checkout makes, leaves extensions.partialClone unset"
 mkdir -p "$WORK/blobless/plugins/x/evals/revert-2-add-x/fixtures" "$WORK/flaky"
 cp "$CASES" "$WORK/blobless/plugins/x/evals/"
 cp "$case_dir/fixtures/history.tsv" "$WORK/blobless/plugins/x/evals/revert-2-add-x/fixtures/"

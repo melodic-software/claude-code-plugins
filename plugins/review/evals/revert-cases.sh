@@ -352,7 +352,10 @@ prefetch() {
   for attempt in 1 2 3; do
     git -c fetch.negotiationAlgorithm=noop fetch -q --no-tags --no-write-fetch-head --filter=blob:none "$remote" "${blobs[@]}" &&
       return 0
-    if [[ "$attempt" -lt 3 ]]; then sleep $((attempt * 5)); fi
+    if [[ "$attempt" -lt 3 ]]; then
+      echo "revert-cases: fetching the cases' blobs from $remote failed; retrying in $((attempt * 5))s" >&2
+      sleep $((attempt * 5))
+    fi
   done
   die "could not fetch the cases' blobs from $remote after 3 attempts"
 }
