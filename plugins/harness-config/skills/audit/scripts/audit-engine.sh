@@ -257,6 +257,13 @@ if [[ ! -r "$RESOLVE_SCOPES_LIB" ]]; then
 fi
 # shellcheck source=../../../lib/resolve-scopes.sh
 source "$RESOLVE_SCOPES_LIB"
+PRINTABLE_LIB="$PLUGIN_ROOT/lib/printable.sh"
+if [[ ! -r "$PRINTABLE_LIB" ]]; then
+  echo "ERROR: cannot read $PRINTABLE_LIB; the plugin's shared printable-text library is missing" >&2
+  exit 2
+fi
+# shellcheck source=../../../lib/printable.sh
+source "$PRINTABLE_LIB"
 
 FETCH_DOCS="$PLUGIN_ROOT/scripts/fetch-docs.sh"
 if [[ ! -r "$FETCH_DOCS" ]]; then
@@ -2186,8 +2193,6 @@ if [[ -n "$OUT" ]]; then
       '. as [$f,$s] | {schemaVersion:1,producer:"harness-config/audit-engine/1",target:$root,lane:"harness-config/audit",findings:$f,suppressed:$s}' >"$OUT"
 fi
 
-JQ_PRINTABLE='def printable: . as $s | [range(0; length; 500) as $i | $s[$i:$i + 500] | gsub("[\\p{Cc}\\p{Cf}]"; "?")] | add // "";
-'
 if [[ "$MODE" == "json" ]]; then
   jq '.' <<<"$DOC"
 else
