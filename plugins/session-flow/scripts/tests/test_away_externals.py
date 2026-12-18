@@ -151,6 +151,21 @@ HIDDEN = [
     "curl --tlspassword {pw} https://example.invalid",
     "curl --proxy-tlspassword {pw} https://example.invalid",
     "sshpass -vvvvp {pw} ssh host",
+    "gh secret set NAME --body {pw}",
+    "gh secret set NAME -b {pw}",
+    "gh secret set NAME -b{pw}",
+    "az login -u bob -p {pw}",
+    "oc login -u bob -p {pw} https://example.invalid",
+    "cf login -u bob -p {pw}",
+    "tool --api-key {pw}",
+    "tool --access-key {pw}",
+    "tool --account-key {pw}",
+    "tool --secret-key {pw}",
+    "tool --key {pw}",
+    "tool --client-secret {pw}",
+    "tool --passphrase {pw}",
+    "aws configure set aws_secret_access_key {pw}",
+    "aws configure set aws_session_token {pw}",
 ]
 
 READABLE = [
@@ -417,6 +432,24 @@ class ReportTests(unittest.TestCase):
                 )
                 lines, _ = away_report.external_lines([use], float("inf"))
                 assert len(lines) == 1 and "zq" not in lines[0]
+
+    def test_a_word_cut_at_the_end_of_the_read_start_is_not_shown(self) -> None:
+        command = (
+            "echo " + "y " * 2045 + "zqzq" + " " * 4200 + "&& git push origin topic"
+        )
+        assert (
+            command.index("zqzq") < away.COMMAND_READ_LIMIT < command.index("zqzq") + 4
+        )
+        use = away_report.ToolUse("main", "t", "t", "Bash", {"command": command})
+        lines, _ = away_report.external_lines([use], float("inf"))
+        assert len(lines) == 1 and "git push origin topic" in lines[0]
+        assert "zq" not in lines[0]
+
+    def test_an_action_across_both_ends_of_a_command_both_hold_is_listed(self) -> None:
+        command = "curl https://example.invalid -H '" + "x" * 4500 + "' -X POST"
+        assert away.COMMAND_READ_LIMIT < len(command) <= 2 * away.COMMAND_READ_LIMIT
+        use = away_report.ToolUse("main", "t", "t", "Bash", {"command": command})
+        assert away_report.is_external(use)
 
     def test_a_command_longer_than_both_ends_is_flagged(self) -> None:
         middle = (

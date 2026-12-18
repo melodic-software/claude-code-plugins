@@ -388,7 +388,7 @@ _CREDENTIALS = (
     (
         re.compile(""),
         _credential_flags(
-            rf"--(?:(?:[\w-]{{1,30}}-)?(?:password|token|otp)|proxy-user){_GAP}+"
+            rf"--(?:(?:[\w-]{{1,30}}-)?(?:password|passwd|passphrase|token|otp|secret|key|credentials?)|proxy-user){_GAP}+"
         ),
     ),
     (
@@ -399,7 +399,17 @@ _CREDENTIALS = (
         ),
     ),
     (
-        re.compile(r"\bsshpass\b|\b(?:docker|podman|helm)\b.{0,2000}?\slogin\b", re.S),
+        re.compile(r"\bgh\b.{0,2000}?\ssecret\s+set\b", re.S),
+        _credential_flags(rf"-b{_GAP}*|--body{_GAP}+"),
+    ),
+    (
+        re.compile(r"\baws\b.{0,2000}?\sconfigure\s+set\b", re.S),
+        _credential_flags(rf"[\w.]{{0,40}}(?:secret|token)[\w.]{{0,40}}{_GAP}+"),
+    ),
+    (
+        re.compile(
+            r"\bsshpass\b|\b(?:docker|podman|helm|az|oc|cf)\b.{0,2000}?\slogin\b", re.S
+        ),
         _credential_flags(rf"-v*p{_GAP}*"),
     ),
 )
@@ -474,6 +484,11 @@ def describe_tail(command: str) -> str:
         hidden = _hide_credentials(head)
     elif cut:
         head, tail = hidden.split(_TAIL_MARK, 1)
+        head = (
+            head.rsplit("\n", 1)[0]
+            if "\n" in head
+            else re.sub(r"""(?:\s*\S*['"].*)?\S*$""", "", head)
+        )
         tail = (
             tail.split("\n", 1)[1]
             if "\n" in tail

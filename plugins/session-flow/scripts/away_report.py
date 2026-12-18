@@ -437,15 +437,19 @@ def scan_transcripts(
 
 def _external_part(use: ToolUse) -> str | None:
     """Where a call shows an external action: `whole` for an MCP tool, `head` or `tail` for the
-    first or last `COMMAND_READ_LIMIT` characters of a command, `long` for a command longer than
-    both whose ends show none, and None otherwise."""
+    first or last `COMMAND_READ_LIMIT` characters of a command, `head` too for a command no longer
+    than both that shows one only across them, `long` for a command longer than both whose ends
+    show none, and None otherwise."""
     if use.name.startswith("mcp__"):
         return "whole"
     command = use.input.get("command") if isinstance(use.input, dict) else None
     if not isinstance(command, str):
         return None
     limit = away.COMMAND_READ_LIMIT
-    for part, text in (("head", command[:limit]), ("tail", command[-limit:])):
+    parts = [("head", command[:limit]), ("tail", command[-limit:])]
+    if len(command) <= 2 * limit:
+        parts.append(("head", command))
+    for part, text in parts:
         forms = {text, away.join_continued(text), text.replace("\\\n", " ")}
         if any(pattern.search(form) for pattern in EXTERNAL_PATTERNS for form in forms):
             return part
