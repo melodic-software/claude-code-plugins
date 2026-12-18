@@ -331,7 +331,12 @@ or `--root` but points outside them, which passes the folder check since only th
 is compared, though a run can re-point the link during a call, and the same for a configuration
 folder reached that way; a skills plugin in the base snapshot's project skills folder, which is
 under `--root` and is not checked (runs load their own repository's `.claude`, which their
-settings deny writes to); for a plugin whose install
+settings deny writes to); a `CLAUDE_CONFIG_DIR`, `installPath` or `installLocation` that is
+relative or starts with `~`, which the harness resolves against its own working folder while each
+run resolves it against its own, so the check can guard the wrong folder, and an empty
+`CLAUDE_CONFIG_DIR`, which the harness reads as `~/.claude`; a plugin whose install records parse
+but are malformed, which is pinned by nothing, so with `--allow-worktree-hook` its install folder
+is not checked for being under `/tmp`, `--tmpdir` or `--root`; for a plugin whose install
 records cannot be read, any edit; on Python 3.10 to 3.12, a hooks path in a link loop stops `run`
 with a traceback, not a refusal, before the next call, a hooks path holding a NUL byte refuses
 the batch whatever `--allow-worktree-hook` says, and a catalog or hooks file that is a pipe hangs

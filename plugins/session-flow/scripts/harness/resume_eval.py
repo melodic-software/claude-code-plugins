@@ -3582,10 +3582,11 @@ def checked_plugins(
     project: Path | None = None,
 ) -> tuple[PluginHooks, PluginPins]:
     """`plugin_worktree_hooks`, raising `RefusedError` when a folder
-    `marketplace_plugin_folders` names is one a run's sandbox can write: a run could rewrite
-    there what a hook, mod or MCP server of that plugin runs outside the sandbox, and pins
-    name folders and versions, not content. `os.path.realpath`, unlike `Path.resolve` on
-    Python 3.10 to 3.12, returns on a link loop, so a loop is refused, not raised."""
+    `marketplace_plugin_folders` names, or a user skills plugin's folder, is one a run's
+    sandbox can write: a run could rewrite there what a hook, mod or MCP server of that
+    plugin runs outside the sandbox, and pins name folders and versions, not content.
+    `os.path.realpath`, unlike `Path.resolve` on Python 3.10 to 3.12, returns on a link loop
+    instead of raising, so a loop that ends in reach is refused and one elsewhere passes."""
     plugins, pins = plugin_worktree_hooks(enabled, copies, config, project)
     reach = sandbox_reach(root, tmpdir)
     snapshot = Path(os.path.realpath(project)) if project else None
