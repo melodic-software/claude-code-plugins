@@ -290,14 +290,14 @@ class SelectCasesMappingTest(unittest.TestCase):
         _write(
             self.repo,
             "plugins/beta/skills/check/SKILL.md",
-            """
+            f"""
             ---
             description: "Check beta rules."
             ---
 
             # Check
 
-            Follow [rules](../../../alpha/reference/rules.md).
+            Follow [rules]({"../" * 3}alpha/reference/rules.md).
             """,
         )
         _write(
@@ -793,6 +793,17 @@ class SelectCasesMappingTest(unittest.TestCase):
         self.assertEqual(0, res_trailing.returncode, res_trailing.stderr)
         blocks_trailing = _parse_blocks(res_trailing.stdout)
         self.assertEqual("one-basic", blocks_trailing["plugins/alpha"]["cases"])
+
+
+class NormPathTest(unittest.TestCase):
+    def test_norm_path_root_parent_dot_and_dot_segments(self):
+        import suite_refs
+
+        self.assertEqual(str(Path("/")), suite_refs.norm_path("/.."))
+        self.assertEqual(str(Path("../a")), suite_refs.norm_path("../a"))
+        self.assertEqual(str(Path("a/b")), suite_refs.norm_path("a/./b"))
+        self.assertEqual("b", suite_refs.norm_path("a/../b"))
+        self.assertEqual(".", suite_refs.norm_path("a/.."))
 
 
 if __name__ == "__main__":

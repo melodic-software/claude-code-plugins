@@ -199,6 +199,68 @@ function parseAppLabels(appLabel) {
  * from main (`.github/automation-lanes.json` `issueStatus` or `pr-pipeline.yaml`
  * `models.issue-status`), requiring no org-level API scope on GITHUB_TOKEN.
  */
+function resolveAppFieldFromJson(text, optionName) {
+  let doc;
+  try {
+    doc = JSON.parse(text);
+  } catch {
+    throw new Stop("list-unreadable");
+  }
+  const status = doc?.issueStatus;
+  const rawFieldId = String(status?.["field-id"] ?? "");
+  const fieldId = ENV_ID.test(rawFieldId) ? rawFieldId : null;
+  const options = isPlainObject(status?.options) ? status.options : null;
+  const match = options
+    ? Object.entries(options).find(([id, name]) => ENV_ID.test(id) && name === optionName)
+    : undefined;
+  const optionId = match?.[0] ?? null;
+  if (!fieldId || !optionId) {
+    throw new Stop("list-unreadable");
+  }
+  return { id: fieldId, option: optionId };
+}
+
+function stepYamlIssueStatusLine(state, line, optionName) {
+  if (!state.inIssueStatus) {
+    return /^ {2}issue-status:\s*$/.test(line) ? { ...state, inIssueStatus: true } : state;
+  }
+  if (/^\S|^ {2}\S/.test(line)) {
+    return { ...state, done: true };
+  }
+  const fid = /^ {4}field-id:\s*"?([1-9][0-9]{0,14})"?\s*$/.exec(line);
+  if (fid) {
+    return { ...state, fieldId: fid[1], inOptions: false };
+  }
+  if (/^ {4}options:\s*$/.test(line)) {
+    return { ...state, inOptions: true };
+  }
+  if (/^ {4}\S/.test(line)) {
+    return { ...state, inOptions: false };
+  }
+  if (state.inOptions) {
+    const opt = /^ {6}"?([1-9][0-9]{0,14})"?\s*:\s*([A-Za-z0-9_-]+)\s*$/.exec(line);
+    if (opt && opt[2] === optionName) {
+      return { ...state, optionId: opt[1] };
+    }
+  }
+  return state;
+}
+
+function resolveAppFieldFromYaml(text, optionName) {
+  let state = { inIssueStatus: false, inOptions: false, fieldId: null, optionId: null, done: false };
+  for (const raw of text.split(/\r?\n/)) {
+    const line = raw.replace(/#.*$/, "");
+    state = stepYamlIssueStatusLine(state, line, optionName);
+    if (state.done) {
+      break;
+    }
+  }
+  if (!state.fieldId || !state.optionId) {
+    throw new Stop("list-unreadable");
+  }
+  return { id: state.fieldId, option: state.optionId };
+}
+
 function resolveAppFieldFromConfig(configPath, appFieldName) {
   if (!configPath || appFieldName.name !== "Work status") {
     throw new Stop("list-unreadable");
@@ -209,62 +271,9 @@ function resolveAppFieldFromConfig(configPath, appFieldName) {
   } catch {
     throw new Stop("list-unreadable");
   }
-  if (configPath.endsWith(".json")) {
-    let doc;
-    try {
-      doc = JSON.parse(text);
-    } catch {
-      throw new Stop("list-unreadable");
-    }
-    const status = doc?.issueStatus;
-    const rawFieldId = String(status?.["field-id"] ?? "");
-    const fieldId = /^[1-9][0-9]{0,14}$/.test(rawFieldId) ? rawFieldId : null;
-    const options = status?.options && typeof status.options === "object" && !Array.isArray(status.options) ? status.options : null;
-    let optionId = null;
-    if (options) {
-      for (const [id, name] of Object.entries(options)) {
-        if (/^[1-9][0-9]{0,14}$/.test(id) && name === appFieldName.option) {
-          optionId = id;
-          break;
-        }
-      }
-    }
-    if (!fieldId || !optionId) throw new Stop("list-unreadable");
-    return { id: fieldId, option: optionId };
-  }
-  const lines = text.split(/\r?\n/);
-  let inIssueStatus = false;
-  let inOptions = false;
-  let fieldId = null;
-  let optionId = null;
-  for (const raw of lines) {
-    const line = raw.replace(/#.*$/, "");
-    if (!inIssueStatus) {
-      if (/^ {2}issue-status:\s*$/.test(line)) inIssueStatus = true;
-      continue;
-    }
-    if (/^\S|^ {2}\S/.test(line)) break;
-    const fid = /^ {4}field-id:\s*"?([1-9][0-9]{0,14})"?\s*$/.exec(line);
-    if (fid) {
-      fieldId = fid[1];
-      inOptions = false;
-      continue;
-    }
-    if (/^ {4}options:\s*$/.test(line)) {
-      inOptions = true;
-      continue;
-    }
-    if (/^ {4}\S/.test(line)) {
-      inOptions = false;
-      continue;
-    }
-    if (inOptions) {
-      const opt = /^ {6}"?([1-9][0-9]{0,14})"?\s*:\s*([A-Za-z0-9_-]+)\s*$/.exec(line);
-      if (opt && opt[2] === appFieldName.option) optionId = opt[1];
-    }
-  }
-  if (!fieldId || !optionId) throw new Stop("list-unreadable");
-  return { id: fieldId, option: optionId };
+  return configPath.endsWith(".json")
+    ? resolveAppFieldFromJson(text, appFieldName.option)
+    : resolveAppFieldFromYaml(text, appFieldName.option);
 }
 
 function appTrigger(event, appLabel, appField) {
@@ -304,6 +313,33 @@ async function checkAppLabel({ github, repository, event, list, deniedIds, lanes
   return { ...stopped("ok"), proceed: "true" };
 }
 
+function isInvalidIssueAuthor(eventName, issueAuthor, event) {
+  return (
+    eventName === "issues" &&
+    issueAuthor &&
+    (event.action !== "opened" || !Number.isInteger(event.sender?.id) || event.sender.id !== event.issue?.user?.id)
+  );
+}
+
+function isAppLabelActorEvent({ eventName, requireKind, appLabel, appField, appFieldName, lanesAppId, senderId }) {
+  return (
+    eventName === "issues" &&
+    requireKind === "human" &&
+    (parseAppLabels(appLabel).length > 0 || appField !== null || appFieldName !== null) &&
+    lanesAppId !== null &&
+    senderId === lanesAppId
+  );
+}
+
+function verifyActorSender(event, pool, deniedIds, botSenderIds) {
+  if (Number.isInteger(event.sender?.id) && deniedIds.has(event.sender.id)) {
+    throw new Stop("bot-actor");
+  }
+  if (!isListed(pool, event.sender) && !(event.sender?.type === "Bot" && isListed(botSenderIds, event.sender))) {
+    throw new Stop("untrusted-actor");
+  }
+}
+
 async function evaluateActors({ github, repository, eventName, event, list, deniedIds, requireKind, lanesAppId, appLabel, appField, appFieldName = null, appFieldConfig = "", botSenderIds = new Set(), trustedWorkflowRunPath = "", trustedWorkflowRunJob = "", issueAuthor = false, runId, runAttempt }) {
   if (eventName === "workflow_run" && trustedWorkflowRunPath !== "") {
     return checkTrustedWorkflowRun({ github, repository, event, list, deniedIds, requireKind, lanesAppId, trustedWorkflowRunPath, trustedWorkflowRunJob, runId, runAttempt, helpers: { readOrRefuse, requireOnDefaultBranch, readRerunner, Stop, stopped } });
@@ -311,31 +347,59 @@ async function evaluateActors({ github, repository, eventName, event, list, deni
   if (eventName !== "workflow_dispatch" && eventName !== "issues" && eventName !== "push") {
     throw new Stop("no-pr");
   }
-  if (eventName === "issues" && issueAuthor && (event.action !== "opened" || !Number.isInteger(event.sender?.id) || event.sender.id !== event.issue?.user?.id)) {
+  if (isInvalidIssueAuthor(eventName, issueAuthor, event)) {
     throw new Stop("untrusted-actor");
   }
-  if (
-    eventName === "issues" &&
-    requireKind === "human" &&
-    (parseAppLabels(appLabel).length > 0 || appField !== null || appFieldName !== null) &&
-    lanesAppId !== null &&
-    event.sender?.id === lanesAppId
-  ) {
+  if (isAppLabelActorEvent({ eventName, requireKind, appLabel, appField, appFieldName, lanesAppId, senderId: event.sender?.id })) {
     return checkAppLabel({ github, repository, event, list, deniedIds, lanesAppId, appLabel, appField, appFieldName, appFieldConfig, runId, runAttempt });
   }
   const pool = requireKind === "human" ? list.humans : list.ids;
   if (eventName !== "push") {
-    if (Number.isInteger(event.sender?.id) && deniedIds.has(event.sender.id)) {
-      throw new Stop("bot-actor");
-    }
-    if (!isListed(pool, event.sender) && !(event.sender?.type === "Bot" && isListed(botSenderIds, event.sender))) {
-      throw new Stop("untrusted-actor");
-    }
+    verifyActorSender(event, pool, deniedIds, botSenderIds);
   }
   const first = String(runAttempt) === "1" && eventName !== "push";
   const rerunPool = first && botSenderIds.has(event.sender?.id) ? new Set([...pool, event.sender.id]) : pool;
   await checkRerunner({ github, repository, runId, runAttempt, pool: rerunPool, deniedIds });
   return { ...stopped("ok"), proceed: "true" };
+}
+
+async function resolveEventPullAndActors({ eventName, event, repository, prNumber, github, sleep, attemptTimeoutMs }) {
+  if (eventName === "pull_request") {
+    if (!isPlainObject(event.pull_request)) {
+      throw new Stop("no-pr");
+    }
+    return { pull: event.pull_request, actors: [event.sender] };
+  }
+  if (eventName === "workflow_dispatch") {
+    if (!PR_NUMBER.test(prNumber ?? "")) {
+      throw new Stop("no-pr");
+    }
+    const pull = await fetchPull(github, repository, prNumber, sleep);
+    return { pull, actors: [event.sender] };
+  }
+  if (eventName === "workflow_run") {
+    const run = event.workflow_run;
+    if (run?.head_repository?.full_name !== repository) {
+      throw new Stop("fork");
+    }
+    const pull = await resolveRunPull(github, repository, run, attemptTimeoutMs);
+    return { pull, actors: [event.sender, run.actor, run.triggering_actor] };
+  }
+  throw new Stop("no-pr");
+}
+
+function verifyPullMetadata(pull, repository, defaultBranch) {
+  if (pull.head?.repo?.full_name !== repository) {
+    throw new Stop("fork");
+  }
+  if (!HEAD_REF.test(pull.head.ref ?? "") || !SHA.test(pull.head.sha ?? "") || !SHA.test(pull.base?.sha ?? "")) {
+    throw new Stop("no-pr");
+  }
+  const baseSha = trustedBaseSha(pull, defaultBranch);
+  if (baseSha === "") {
+    throw new Stop("untrusted-base");
+  }
+  return baseSha;
 }
 
 export async function evaluateTrigger({
@@ -372,42 +436,8 @@ export async function evaluateTrigger({
   if (requirePr !== "true") {
     throw new Stop("no-pr");
   }
-  let pull;
-  let actors = [event.sender];
-  if (eventName === "pull_request") {
-    pull = event.pull_request;
-    if (!isPlainObject(pull)) {
-      throw new Stop("no-pr");
-    }
-  } else if (eventName === "workflow_dispatch") {
-    if (!PR_NUMBER.test(prNumber ?? "")) {
-      throw new Stop("no-pr");
-    }
-    pull = await fetchPull(github, repository, prNumber, sleep);
-  } else if (eventName === "workflow_run") {
-    const run = event.workflow_run;
-    if (run?.head_repository?.full_name !== repository) {
-      throw new Stop("fork");
-    }
-    actors = [event.sender, run.actor, run.triggering_actor];
-    pull = await resolveRunPull(github, repository, run, attemptTimeoutMs);
-  } else {
-    throw new Stop("no-pr");
-  }
-  if (pull.head?.repo?.full_name !== repository) {
-    throw new Stop("fork");
-  }
-  if (
-    !HEAD_REF.test(pull.head.ref ?? "") ||
-    !SHA.test(pull.head.sha ?? "") ||
-    !SHA.test(pull.base?.sha ?? "")
-  ) {
-    throw new Stop("no-pr");
-  }
-  const baseSha = trustedBaseSha(pull, event.repository?.default_branch);
-  if (baseSha === "") {
-    throw new Stop("untrusted-base");
-  }
+  const { pull, actors } = await resolveEventPullAndActors({ eventName, event, repository, prNumber, github, sleep, attemptTimeoutMs });
+  const baseSha = verifyPullMetadata(pull, repository, event.repository?.default_branch);
   if (actors.some((actor) => Number.isInteger(actor?.id) && deniedIds.has(actor.id))) {
     throw new Stop("bot-actor");
   }
@@ -452,62 +482,104 @@ function stopped(reason) {
   };
 }
 
-export async function main({ env = process.env, github, sleep = defaultSleep, attemptTimeoutMs } = {}) {
+function parseAppField(env) {
+  if (ENV_ID.test(env.APP_FIELD_ID ?? "") && ENV_ID.test(env.APP_FIELD_OPTION ?? "")) {
+    return { id: env.APP_FIELD_ID, option: env.APP_FIELD_OPTION };
+  }
+  return null;
+}
+
+function parseAppFieldName(env) {
+  const name = (env.APP_FIELD_NAME ?? "").trim();
+  const option = (env.APP_FIELD_OPTION_NAME ?? "").trim();
+  return name !== "" && option !== "" ? { name, option } : null;
+}
+
+async function resolveTrustedEnvOrStop(rawEnv) {
+  try {
+    const { resolveTrustedTriggerEnv } = await import("./options.mjs");
+    return resolveTrustedTriggerEnv(rawEnv);
+  } catch (error) {
+    const message = error instanceof Error ? error.message : String(error);
+    process.stderr.write(`::warning::check-trusted-trigger: ${message.replaceAll(/[\r\n]/g, " ")}\n`);
+    throw new Stop("list-unreadable");
+  }
+}
+
+function loadListsOrStop(env) {
+  try {
+    return {
+      list: loadTrustedList(trustedListPath(env, env.TRUSTED_ACTORS_PATH)),
+      deniedIds: parseDeniedIds(env.DENIED_ACTOR_IDS),
+      botSenderIds: parseDeniedIds(env.BOT_SENDER_IDS ?? ""),
+    };
+  } catch {
+    throw new Stop("list-unreadable");
+  }
+}
+
+function readEventPayload(eventPath) {
+  try {
+    return JSON.parse(readFileSync(eventPath, "utf8"));
+  } catch {
+    throw new Stop("no-pr");
+  }
+}
+
+const envStr = (env, key, fallback = "") => env[key] ?? fallback;
+const envTrim = (env, key) => envStr(env, key).trim();
+
+function buildTriggerOptions(env, { event, list, deniedIds, botSenderIds, github, sleep, attemptTimeoutMs }) {
+  return {
+    eventName: env.EVENT_NAME,
+    event,
+    repository: env.REPOSITORY,
+    list,
+    deniedIds,
+    prNumber: env.PR_NUMBER,
+    lanesAppId: ENV_ID.test(envStr(env, "LANES_APP_ID")) ? Number(env.LANES_APP_ID) : null,
+    requirePr: envStr(env, "REQUIRE_PR", "true"),
+    requireKind: envStr(env, "REQUIRE_KIND"),
+    appLabel: envStr(env, "APP_LABEL"),
+    appField: parseAppField(env),
+    appFieldName: parseAppFieldName(env),
+    appFieldConfig: envTrim(env, "APP_FIELD_CONFIG"),
+    botSenderIds,
+    trustedWorkflowRunPath: envTrim(env, "TRUSTED_WORKFLOW_RUN_PATH"),
+    trustedWorkflowRunJob: envTrim(env, "TRUSTED_WORKFLOW_RUN_JOB"),
+    issueAuthor: env.ISSUE_AUTHOR === "true",
+    runId: envStr(env, "GITHUB_RUN_ID"),
+    runAttempt: envStr(env, "GITHUB_RUN_ATTEMPT"),
+    github: github ?? createGitHub({ token: env.GITHUB_TOKEN, apiUrl: env.GITHUB_API_URL }),
+    sleep,
+    attemptTimeoutMs,
+  };
+}
+
+function stopResultFromError(error, faultReason) {
+  const stop = error instanceof Stop;
+  if (!stop) {
+    console.log(`check-trusted-trigger: unexpected ${error?.name ?? "error"}; stopping`);
+  }
+  const fault = stop ? error.fault : isFault(error);
+  if (faultReason === "true" && fault) {
+    return stopped(FAULT_REASON);
+  }
+  return stopped(stop ? error.reason : "no-pr");
+}
+
+export async function main({ env: rawEnv = process.env, github, sleep = defaultSleep, attemptTimeoutMs } = {}) {
+  let env = rawEnv;
   let result;
   try {
-    let list;
-    let deniedIds;
-    let botSenderIds;
-    try {
-      list = loadTrustedList(trustedListPath(env, env.TRUSTED_ACTORS_PATH));
-      deniedIds = parseDeniedIds(env.DENIED_ACTOR_IDS);
-      botSenderIds = parseDeniedIds(env.BOT_SENDER_IDS ?? "");
-    } catch {
-      throw new Stop("list-unreadable");
-    }
-    let event;
-    try {
-      event = JSON.parse(readFileSync(env.EVENT_PATH, "utf8"));
-    } catch {
-      throw new Stop("no-pr");
-    }
-    result = await evaluateTrigger({
-      eventName: env.EVENT_NAME,
-      event,
-      repository: env.REPOSITORY,
-      list,
-      deniedIds,
-      prNumber: env.PR_NUMBER,
-      lanesAppId: ENV_ID.test(env.LANES_APP_ID ?? "") ? Number(env.LANES_APP_ID) : null,
-      requirePr: env.REQUIRE_PR ?? "true",
-      requireKind: env.REQUIRE_KIND ?? "",
-      appLabel: env.APP_LABEL ?? "",
-      appField:
-        ENV_ID.test(env.APP_FIELD_ID ?? "") && ENV_ID.test(env.APP_FIELD_OPTION ?? "")
-          ? { id: env.APP_FIELD_ID, option: env.APP_FIELD_OPTION }
-          : null,
-      appFieldName:
-        (env.APP_FIELD_NAME ?? "").trim() !== "" && (env.APP_FIELD_OPTION_NAME ?? "").trim() !== ""
-          ? { name: env.APP_FIELD_NAME.trim(), option: env.APP_FIELD_OPTION_NAME.trim() }
-          : null,
-      appFieldConfig: (env.APP_FIELD_CONFIG ?? "").trim(),
-      botSenderIds,
-      trustedWorkflowRunPath: (env.TRUSTED_WORKFLOW_RUN_PATH ?? "").trim(),
-      trustedWorkflowRunJob: (env.TRUSTED_WORKFLOW_RUN_JOB ?? "").trim(),
-      issueAuthor: env.ISSUE_AUTHOR === "true",
-      runId: env.GITHUB_RUN_ID ?? "",
-      runAttempt: env.GITHUB_RUN_ATTEMPT ?? "",
-      github: github ?? createGitHub({ token: env.GITHUB_TOKEN, apiUrl: env.GITHUB_API_URL }),
-      sleep,
-      attemptTimeoutMs,
-    });
+    env = await resolveTrustedEnvOrStop(rawEnv);
+    const { list, deniedIds, botSenderIds } = loadListsOrStop(env);
+    const event = readEventPayload(env.EVENT_PATH);
+    result = await evaluateTrigger(
+      buildTriggerOptions(env, { event, list, deniedIds, botSenderIds, github, sleep, attemptTimeoutMs }),
+    );
   } catch (error) {
-    const stop = error instanceof Stop;
-    if (!stop) {
-      console.log(`check-trusted-trigger: unexpected ${error?.name ?? "error"}; stopping`);
-    }
-    const fault = stop ? error.fault : isFault(error);
-    result = stopped(env.FAULT_REASON === "true" && fault ? FAULT_REASON : stop ? error.reason : "no-pr");
+    result = stopResultFromError(error, env.FAULT_REASON);
   }
   try {
     writeOutputs(result, env.GITHUB_OUTPUT);

@@ -54,7 +54,9 @@ class ScopeKeyingTests(unittest.TestCase):
 class SnapshotScopePairingTests(unittest.TestCase):
     def test_absent_lease_is_fine_without_a_token(self) -> None:
         with tempfile.TemporaryDirectory() as state_dir:
-            lease.validate_snapshot_scope(state_dir, ("owner/repo",))
+            path = lease.lease_path(state_dir, "queue", None, repos=("owner/repo",))
+            self.assertIsNone(lease.validate_snapshot_scope(state_dir, ("owner/repo",)))
+            self.assertFalse(path.exists())
 
     def test_absent_lease_with_token_fails_closed(self) -> None:
         with (
@@ -67,7 +69,12 @@ class SnapshotScopePairingTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as state_dir:
             path = lease.lease_path(state_dir, "queue", None, repos=("owner/repo",))
             lease.acquire(path, "queue", "tok", "run", 3600, repos=("owner/repo",))
-            lease.validate_snapshot_scope(state_dir, ("owner/repo",), token="tok")
+            self.assertIsNone(
+                lease.validate_snapshot_scope(state_dir, ("owner/repo",), token="tok")
+            )
+            loaded = lease.load_lease(path)
+            assert loaded is not None
+            self.assertEqual(loaded["repos"], ["owner/repo"])
 
     def test_scope_mismatch_is_rejected(self) -> None:
         with tempfile.TemporaryDirectory() as state_dir:

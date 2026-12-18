@@ -125,13 +125,20 @@ test('every fan-out (Review stage) agent pins a non-frontier model, or its call 
 test('named agents that pin effort pass neither model nor effort; an inheriting unpinned one passes the route', async () => {
   const roles = { retrieval: { single: { model: 'sonnet', effort: 'low' } } }
   const { calls } = await run({ ...BUNDLED, diffBase: 'origin/main', slices: ['a.md'], roles })
+  assert.ok(calls.length > 0, 'expected fanout calls')
+  let pinnedCount = 0
+  let routedCount = 0
   for (const c of calls) {
     if (/^effort:/m.test(frontmatter(c.opts.agentType))) {
+      pinnedCount += 1
       assert.ok(!('model' in c.opts) && !('effort' in c.opts), `${c.opts.label} keeps its pins`)
     } else {
+      routedCount += 1
       assert.equal(c.opts.effort, 'low', `${c.opts.label} passes the routed effort`)
     }
   }
+  assert.ok(pinnedCount > 0, 'expected at least one effort-pinned agent')
+  assert.ok(routedCount > 0, 'expected at least one unpinned routed agent')
 })
 
 test('roster, diff base in prompts, and the returned shape', async () => {

@@ -3,21 +3,20 @@ description: >
   Gate a CI lane on its trigger: the PR must come from this repository, and
   the event actor, the PR author and the re-runner must be on the
   trusted-actor list, matched by numeric user id. Handles pull_request,
-  workflow_dispatch (with a PR number) and workflow_run. A workflow_dispatch
-  sent by github-actions[bot] stops with untrusted-actor, as the bot is not
-  listed. With require-pr false it checks the actors only and reads no PR. Always
-  exits 0 with proceed and reason; any read, parse or API failure emits
-  proceed=false.
+  workflow_dispatch (with a PR number) and workflow_run. With require-pr
+  false it checks the actors only and reads no PR. Always exits 0 with
+  proceed and reason; any read, parse or API failure emits proceed=false.
 
 inputs:
-  event-name:
-    description: The triggering event name.
+  github-token:
+    description: >
+      Token that can read the PR and this run's own record. It reads the
+      re-runner's id from this run on every path and fetches the PR on
+      workflow_dispatch and workflow_run. A token that cannot read this run
+      stops the lane with untrusted-rerunner. On workflow_dispatch it also
+      reads the PR's branch ref.
     required: false
-    default: ${{ github.event_name }}
-  event-path:
-    description: Path to the event payload file.
-    required: false
-    default: ${{ github.event_path }}
+    default: ${{ github.token }}
   standards-path:
     description: >
       A melodic-software/standards checkout (download-standards' `path`
@@ -27,132 +26,24 @@ inputs:
       `components/trusted-actors/trusted-actors.json`.
     required: false
     default: ""
-  pr-number:
-    description: The PR number on workflow_dispatch; ignored for other events.
-    required: false
-    default: ""
-  github-token:
-    description: >
-      Token that can read the PR and this run's own record. It reads the
-      re-runner's id from this run on every path and fetches the PR on
-      workflow_dispatch and workflow_run. A token that cannot read this run
-      stops the lane with untrusted-rerunner. On workflow_dispatch it also
-      reads the PR's branch ref; with trusted-workflow-run-path it reads the
-      upstream run and compares commits.
-    required: false
-    default: ${{ github.token }}
-  denied-actor-ids:
-    description: >
-      Comma- or space-separated user ids that stop the lane with bot-actor
-      when any event actor has one, or with untrusted-rerunner when the
-      triggering actor has one, even if listed.
-    required: false
-    default: ""
   lanes-app-id:
     description: >
-      The lanes App bot's numeric user id, for app-label, app-field and
-      trusted-workflow-run-path.
+      The lanes App bot's numeric user id: an upstream review it started
+      vouches.
     required: false
     default: ""
-  require-kind:
-    description: >
-      Empty accepts any listed actor. `human` narrows the actor-only checks
-      (require-pr false) to actors listed with kind human, matched by id.
+  options-json:
+    description: >-
+      Optional JSON object carrying kebab-case trigger options. Secrets such as
+      github-token must be passed as dedicated inputs.
+    required: false
+    default: "{}"
+  payload-file:
+    description: >-
+      Optional path to a JSON file carrying kebab-case trigger options.
+      options-json overrides values in this file.
     required: false
     default: ""
-  app-label:
-    description: >
-      With require-kind human on an issues event, one or more comma- or
-      space-separated label names the lanes App (lanes-app-id) may apply to
-      start the lane, with that App or a listed human as re-runner. Any other
-      App event stops. Empty keeps every App event stopped.
-    required: false
-    default: ""
-  app-field-id:
-    description: >
-      With require-kind human on an issues event, the issue field the lanes
-      App (lanes-app-id) may set to app-field-option to start the lane
-      (field_added), with that App or a listed human as re-runner. Needs
-      app-field-option; either empty or not a positive integer keeps every
-      App field event stopped.
-    required: false
-    default: ""
-  app-field-option:
-    description: >
-      The single-select option id of app-field-id that starts the lane.
-    required: false
-    default: ""
-  app-field-name:
-    description: >
-      With require-kind human on an issues event, the org issue field name
-      (for example Work status) resolved from app-field-config alongside
-      app-field-option-name so callers do not hardcode numeric field or option
-      ids.
-    required: false
-    default: ""
-  app-field-option-name:
-    description: >
-      The single-select option name of app-field-name (for example
-      agent-ready) resolved from app-field-config alongside app-field-name.
-    required: false
-    default: ""
-  app-field-config:
-    description: >
-      Path to the trusted config (.github/automation-lanes.json issueStatus or
-      pr-pipeline.yaml models.issue-status) used to resolve app-field-name and
-      app-field-option-name without requiring organization-level API permissions
-      on GITHUB_TOKEN.
-    required: false
-    default: ""
-  bot-sender-ids:
-    description: >
-      With require-pr false, bot ids (comma- or space-separated positive
-      integers) whose sender, of type Bot, the actor check admits beside the
-      pool require-kind picks: the intake lane's github-actions[bot] and
-      lanes App. Such a sender is also its first attempt's triggering actor.
-      Re-runners are still held to that pool. Malformed stops the
-      run with list-unreadable.
-    required: false
-    default: ""
-  trusted-workflow-run-path:
-    description: >
-      With require-pr false on a workflow_run event, the exact workflow path
-      (for example .github/workflows/on-pull-request-merge.yml) whose
-      successful default-branch run in this repository may start the lane.
-      Empty keeps every require-pr false workflow_run stopped.
-    required: false
-    default: ""
-  trusted-workflow-run-job:
-    description: >
-      Optional job name (exact match or `<name> / ...` for a reusable workflow
-      job) that must have completed with conclusion `success` on the trusted
-      workflow_run attempt.
-    required: false
-    default: ""
-  issue-author:
-    description: >
-      `true`, with require-pr false: an issues event starts the lane only
-      when its action is `opened` and its sender is the issue's author. Any
-      other issues event stops with untrusted-actor.
-    required: false
-    default: ""
-  fault-reason:
-    description: >
-      `true` writes reason `read-fault` for a stop a read GitHub failed to
-      answer caused (a 5xx or 429, a rate-guard stop, or no answer), where
-      the reason is otherwise the one a refusal at that read gives. proceed
-      stays `false` either way, and a refusal on an answer GitHub gave keeps
-      its reason. Empty keeps every stop's own reason.
-    required: false
-    default: ""
-  require-pr:
-    description: >
-      `true` gates a PR as described above. `false` checks only the actors
-      of a push, workflow_dispatch or issues event: the sender on
-      workflow_dispatch and issues, and the triggering actor on all three;
-      any other event stops; no PR is read and the PR outputs stay empty.
-    required: false
-    default: "true"
 
 outputs:
   proceed:
@@ -187,25 +78,15 @@ runs:
       id: check
       shell: bash
       env:
-        EVENT_NAME: ${{ inputs.event-name }}
-        EVENT_PATH: ${{ inputs.event-path }}
+        CHECK_TRUSTED_TRIGGER_STRICT_OPTIONS: "true"
+        EVENT_NAME: ${{ github.event_name }}
+        OPT_DEFAULT_EVENT_NAME: ${{ github.event_name }}
+        EVENT_PATH: ${{ github.event_path }}
+        OPT_DEFAULT_EVENT_PATH: ${{ github.event_path }}
         STANDARDS_DIR: ${{ inputs.standards-path }}
-        PR_NUMBER: ${{ inputs.pr-number }}
         GITHUB_TOKEN: ${{ inputs.github-token }}
-        DENIED_ACTOR_IDS: ${{ inputs.denied-actor-ids }}
         LANES_APP_ID: ${{ inputs.lanes-app-id }}
-        REQUIRE_KIND: ${{ inputs.require-kind }}
-        APP_LABEL: ${{ inputs.app-label }}
-        APP_FIELD_ID: ${{ inputs.app-field-id }}
-        APP_FIELD_OPTION: ${{ inputs.app-field-option }}
-        APP_FIELD_NAME: ${{ inputs.app-field-name }}
-        APP_FIELD_OPTION_NAME: ${{ inputs.app-field-option-name }}
-        APP_FIELD_CONFIG: ${{ inputs.app-field-config }}
-        REQUIRE_PR: ${{ inputs.require-pr }}
-        BOT_SENDER_IDS: ${{ inputs.bot-sender-ids }}
-        TRUSTED_WORKFLOW_RUN_PATH: ${{ inputs.trusted-workflow-run-path }}
-        TRUSTED_WORKFLOW_RUN_JOB: ${{ inputs.trusted-workflow-run-job }}
-        ISSUE_AUTHOR: ${{ inputs.issue-author }}
-        FAULT_REASON: ${{ inputs.fault-reason }}
+        OPTIONS_JSON: ${{ inputs.options-json }}
+        OPTIONS_PAYLOAD_FILE: ${{ inputs.payload-file }}
         REPOSITORY: ${{ github.repository }}
       run: node "$GITHUB_ACTION_PATH/check-trusted-trigger.mjs"

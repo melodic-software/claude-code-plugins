@@ -66,8 +66,13 @@ test('a zone rise context-usage publishes during a measure is reported on that s
 })
 
 const SENDS = { options: { ...HARNESS.options, observer_auto_send: true, observer_turn_end_check: true } }
+const SENDS_COLLISION = { options: { ...SENDS.options, observer_collision_check: true } }
+const SENDS_CUSTOM_NOTE = { options: { ...SENDS.options, observer_auto_note: 'Stop now and fix it.' } }
+const SENDS_CTX_50 = { options: { ...SENDS.options, observer_context_percents: '50' } }
+const COLLISION_CUSTOM_LEAD = { options: { observer_collision_check: true, observer_step_check: false, observer_auto_send: true, observer_auto_note: 'Custom lead.' } }
+const HARNESS_ONLY = { options: { observer_harness_check: true } }
 
-test('an idle collision finding waits for the turn-end check in flight, then goes with its finding in one observer turn', { options: { ...SENDS.options, observer_collision_check: true } }, async ($, on) => {
+test('an idle collision finding waits for the turn-end check in flight, then goes with its finding in one observer turn', SENDS_COLLISION, async ($, on) => {
   const w = world(on)
   w.store[peerKey(PEER)] = addItems(peerInitial(PEER, PROJECT, '/wt-2', w.clock.now()), [{ kind: 'file', value: SHARED }], w.clock.now())
   let release = (_: ModelForkResult) => {}
@@ -108,7 +113,7 @@ test('band-only harness findings reach the ledger and band in plain words, start
   expect(w.appends).toEqual([])
 })
 
-test('a heavy-zone context reading appends CONTEXT_NOTE mid-turn, even with a custom observer_auto_note, and its row carries heavy: true', { options: { ...SENDS.options, observer_auto_note: 'Stop now and fix it.' } }, async ($, on) => {
+test('a heavy-zone context reading appends CONTEXT_NOTE mid-turn, even with a custom observer_auto_note, and its row carries heavy: true', SENDS_CUSTOM_NOTE, async ($, on) => {
   const w = world(on, { HOME })
   on('session.measure', (_, e) => ({ changed: e.changed }))
   await start($)
@@ -126,7 +131,7 @@ test('a heavy-zone context reading appends CONTEXT_NOTE mid-turn, even with a cu
   expect(w.appends).toHaveLength(1)
 })
 
-test('Dismiss on a sent heavy-edge receipt clears it without the not-relevant list, and only a new crossing of the edge shows it again', { options: { ...SENDS.options, observer_context_percents: '50' } }, async ($, on) => {
+test('Dismiss on a sent heavy-edge receipt clears it without the not-relevant list, and only a new crossing of the edge shows it again', SENDS_CTX_50, async ($, on) => {
   const w = world(on, { HOME })
   on('session.measure', (_, e) => ({ changed: e.changed }))
   const bands = { moderate_max_used_percentage: 75 }
@@ -203,7 +208,7 @@ test('an idle heavy-zone context reading queues and rides the next main turn sta
   expect(w.submits).toEqual([])
 })
 
-test('a collision finding still routes now with the configured lead', { options: { observer_collision_check: true, observer_step_check: false, observer_auto_send: true, observer_auto_note: 'Custom lead.' } }, async ($, on) => {
+test('a collision finding still routes now with the configured lead', COLLISION_CUSTOM_LEAD, async ($, on) => {
   const w = world(on)
   w.store[peerKey(PEER)] = addItems(peerInitial(PEER, PROJECT, '/wt-2', w.clock.now()), [{ kind: 'file', value: SHARED }], w.clock.now())
   await start($)
@@ -224,7 +229,7 @@ test('with harness checks off no harness hook reads the transcript or records a 
   expect(live(w).some(r => 'harness' in r)).toBe(false)
 })
 
-test('a rule found across sessions past the threshold suggests one codify session, at no model cost', { options: { observer_harness_check: true } }, async ($, on) => {
+test('a rule found across sessions past the threshold suggests one codify session, at no model cost', HARNESS_ONLY, async ($, on) => {
   const w = world(on)
   const rule = 'R6 merge only after the verdict (handoff Current rules)'
   w.files[`${DATA}/session-flow-observer/live-a.jsonl`] = `${JSON.stringify({ outcome: 'shown', rule })}\n`
@@ -247,7 +252,7 @@ test('a rule found across sessions past the threshold suggests one codify sessio
 const SOURCE = 'handoff > Current rules'
 const shownRow = (rule: string) => `${JSON.stringify({ outcome: 'shown', rule, ruleKey: ruleKey({ rule, source: SOURCE }) })}\n`
 
-test('codify counts findings by their rule source across wordings and sessions, names the source in its prompt, and stores the key', { options: { observer_harness_check: true } }, async ($, on) => {
+test('codify counts findings by their rule source across wordings and sessions, names the source in its prompt, and stores the key', HARNESS_ONLY, async ($, on) => {
   const w = world(on)
   w.files[`${DATA}/session-flow-observer/live-a.jsonl`] = shownRow('merge waits for the verdict') + shownRow('no merge before pr-verify says so')
   w.replies.push(answer(`${FINDING}\nsource: ${SOURCE}`))
@@ -260,7 +265,7 @@ test('codify counts findings by their rule source across wordings and sessions, 
   expect(w.store.codified).toEqual([ruleKey({ rule: 'any', source: SOURCE })])
 })
 
-test('a rule already in the codified list as text does not fire codify again under its new source key', { options: { observer_harness_check: true } }, async ($, on) => {
+test('a rule already in the codified list as text does not fire codify again under its new source key', HARNESS_ONLY, async ($, on) => {
   const w = world(on)
   const rule = 'R6 merge only after the verdict (handoff Current rules)'
   w.files[`${DATA}/session-flow-observer/live-a.jsonl`] = shownRow('merge waits for the verdict') + shownRow('no merge before pr-verify says so')
@@ -274,7 +279,7 @@ test('a rule already in the codified list as text does not fire codify again und
   expect(w.store.codified).toEqual([`${rule}.`])
 })
 
-test('after /clear the codify count reads the ended session as another session', { options: { observer_harness_check: true } }, async ($, on) => {
+test('after /clear the codify count reads the ended session as another session', HARNESS_ONLY, async ($, on) => {
   const w = world(on)
   const rule = 'R6 merge only after the verdict (handoff Current rules)'
   w.files[`${DATA}/session-flow-observer/live-a.jsonl`] = `${JSON.stringify({ outcome: 'shown', rule })}\n`

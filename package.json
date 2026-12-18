@@ -7,6 +7,12 @@
   "engines": {
     "node": ">=24"
   },
+  "imports": {
+    "#lib/*": "./lib/*",
+    "#plugins/*": "./plugins/*",
+    "#scripts/*": "./scripts/*",
+    "#github/*": "./.github/*"
+  },
   "devDependencies": {
     "@anthropic-ai/claude-code": "2.1.346",
     "@biomejs/biome": "2.6.10",

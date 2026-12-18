@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { afterEach, beforeEach, test } from "node:test";
 import { fileURLToPath } from "node:url";
@@ -87,6 +87,10 @@ function writeJson(name, value) {
   return file;
 }
 
+function optionalEnv(entries) {
+  return Object.fromEntries(Object.entries(entries).filter(([, value]) => value !== undefined));
+}
+
 async function gate({
   eventName,
   event,
@@ -137,20 +141,22 @@ async function gate({
       DENIED_ACTOR_IDS: deniedActorIds,
       REPOSITORY,
       GITHUB_OUTPUT: outputPath,
-      ...(lanesAppId === undefined ? {} : { LANES_APP_ID: lanesAppId }),
-      ...(requirePr === undefined ? {} : { REQUIRE_PR: requirePr }),
-      ...(runId === undefined ? {} : { GITHUB_RUN_ID: runId }),
-      ...(requireKind === undefined ? {} : { REQUIRE_KIND: requireKind }),
-      ...(appLabel === undefined ? {} : { APP_LABEL: appLabel }),
-      ...(appFieldId === undefined ? {} : { APP_FIELD_ID: appFieldId }),
-      ...(appFieldOption === undefined ? {} : { APP_FIELD_OPTION: appFieldOption }),
-      ...(appFieldName === undefined ? {} : { APP_FIELD_NAME: appFieldName }),
-      ...(appFieldOptionName === undefined ? {} : { APP_FIELD_OPTION_NAME: appFieldOptionName }),
-      ...(appFieldConfig === undefined ? {} : { APP_FIELD_CONFIG: appFieldConfig }),
-      ...(runAttempt === undefined ? {} : { GITHUB_RUN_ATTEMPT: runAttempt }),
-      ...(faultReason === undefined ? {} : { FAULT_REASON: faultReason }),
-      ...(botSenderIds === undefined ? {} : { BOT_SENDER_IDS: botSenderIds }),
-      ...(issueAuthor === undefined ? {} : { ISSUE_AUTHOR: issueAuthor }),
+      ...optionalEnv({
+        LANES_APP_ID: lanesAppId,
+        REQUIRE_PR: requirePr,
+        GITHUB_RUN_ID: runId,
+        REQUIRE_KIND: requireKind,
+        APP_LABEL: appLabel,
+        APP_FIELD_ID: appFieldId,
+        APP_FIELD_OPTION: appFieldOption,
+        APP_FIELD_NAME: appFieldName,
+        APP_FIELD_OPTION_NAME: appFieldOptionName,
+        APP_FIELD_CONFIG: appFieldConfig,
+        GITHUB_RUN_ATTEMPT: runAttempt,
+        FAULT_REASON: faultReason,
+        BOT_SENDER_IDS: botSenderIds,
+        ISSUE_AUTHOR: issueAuthor,
+      }),
     },
     github: withOwnRun,
     sleep,
@@ -370,7 +376,8 @@ test("workflow_run: a GraphQL fallback with no open pull request stops with no-p
   );
 });
 
-test("workflow_run: a hung GraphQL fallback is aborted at the attempt timeout and stops with no-pr", { timeout: 5000 }, async () => {
+const TIMEOUT_5S = { timeout: 5000 };
+test("workflow_run: a hung GraphQL fallback is aborted at the attempt timeout and stops with no-pr", TIMEOUT_5S, async () => {
   const base = fakeGitHub({ [commitPulls]: new GitHubError(500, commitPulls) });
   const github = async (method, apiPath, body, headers, options) => {
     if (method !== "POST" || apiPath !== "/graphql") {
@@ -541,8 +548,12 @@ test("workflow_run: a stack layer on another branch stops with untrusted-base", 
 });
 
 const pullRoute = `GET /repos/${REPOSITORY}/pulls/42`;
+const TIP_SHA = "5555555555555555555555555555555555555555";
+const tipRoute = `GET /repos/${REPOSITORY}/git/ref/heads/main`;
+const tagRoute = `GET /repos/${REPOSITORY}/git/ref/tags/main`;
 const ACTIONS_BOT = { login: "github-actions[bot]", id: 41898282, type: "Bot" };
 const KYLE = { login: "kyle-sexton", id: 153232337, type: "User" };
+const TIP_REF = { ref: "refs/heads/main", object: { sha: TIP_SHA, type: "commit" } };
 
 test("workflow_dispatch: a github-actions[bot] sender is refused by the sender check", async () => {
   const event = fixture("event-workflow-dispatch.json");
@@ -560,11 +571,6 @@ test("workflow_run: an upstream attempt 2 that github-actions[bot] started is re
   assert.deepEqual(await gate({ eventName: "workflow_run", event, github }), STOPPED("untrusted-actor"));
   assert.ok(!github.calls.includes(OWN_ROUTE), "refused before the re-runner read");
 });
-
-const TIP_SHA = "5555555555555555555555555555555555555555";
-const tipRoute = `GET /repos/${REPOSITORY}/git/ref/heads/main`;
-const tagRoute = `GET /repos/${REPOSITORY}/git/ref/tags/main`;
-const TIP_REF = { ref: "refs/heads/main", object: { sha: TIP_SHA, type: "commit" } };
 
 test("default-branch tip: refused when a tag shares the branch name, the tip ref is wrong or unreadable, or the head is not behind it", async () => {
   const tip = (routes) => readDefaultBranchTip(fakeGitHub({ [tipRoute]: TIP_REF, ...routes }), REPOSITORY, "main", "off-main");
@@ -1637,7 +1643,7 @@ test("createGitHub never aborts a slow POST and sends it once", async () => {
   assert.deepEqual(sent, ["POST"]);
 });
 
-test("createGitHub aborts a GraphQL query that never answers and sends it again", { timeout: 5000 }, async () => {
+test("createGitHub aborts a GraphQL query that never answers and sends it again", TIMEOUT_5S, async () => {
   const sent = [];
   const slept = [];
   const github = createGitHub({
@@ -1932,20 +1938,6 @@ const lagDispatch = (routes, sleep) =>
     sleep,
   });
 
-test("workflow_dispatch: a pulls read lagging the branch ref is re-read until it shows the branch head", async () => {
-  const sleep = fakeSleep();
-  const outputs = await lagDispatch({ [pullRoute]: inTurn(pullAt(GATED_SHA), pullAt(GATED_SHA), pullAt(HEAD_SHA)) }, sleep);
-  assert.equal(outputs["head-sha"], HEAD_SHA);
-  assert.deepEqual(outputs, PROCEED);
-  assert.deepEqual(sleep.waits, [5000, 10_000]);
-});
-
-test("workflow_dispatch: a pulls read that never reaches the branch ref stops with head-lag", async () => {
-  const sleep = fakeSleep();
-  assert.deepEqual(await lagDispatch({ [pullRoute]: pullAt(GATED_SHA) }, sleep), STOPPED("head-lag"));
-  assert.deepEqual(sleep.waits, [5000, 10_000, 20_000, 25_000]);
-});
-
 test("workflow_dispatch: a branch ref read failing other than 404 stops with no-pr and no wait", async () => {
   const sleep = fakeSleep();
   const outputs = await lagDispatch(
@@ -1974,6 +1966,20 @@ test("workflow_dispatch: a pulls re-read that fails stops with no-pr", async () 
   );
   assert.deepEqual(outputs, STOPPED("no-pr"));
   assert.deepEqual(sleep.waits, [5000]);
+});
+
+test("workflow_dispatch: a pulls read lagging the branch ref is re-read until it shows the branch head", async () => {
+  const sleep = fakeSleep();
+  const outputs = await lagDispatch({ [pullRoute]: inTurn(pullAt(GATED_SHA), pullAt(GATED_SHA), pullAt(HEAD_SHA)) }, sleep);
+  assert.equal(outputs["head-sha"], HEAD_SHA);
+  assert.deepEqual(outputs, PROCEED);
+  assert.deepEqual(sleep.waits, [5000, 10_000]);
+});
+
+test("workflow_dispatch: a pulls read that never reaches the branch ref stops with head-lag", async () => {
+  const sleep = fakeSleep();
+  assert.deepEqual(await lagDispatch({ [pullRoute]: pullAt(GATED_SHA) }, sleep), STOPPED("head-lag"));
+  assert.deepEqual(sleep.waits, [5000, 10_000, 20_000, 25_000]);
 });
 
 const prPaths = {
@@ -2314,8 +2320,147 @@ test("fault-reason: every refusal on an answer GitHub gave keeps its reason", as
   assert.deepEqual(await gate({ eventName: "pull_request", event: fixture("event-pull-request.json"), ...on }), PROCEED);
 });
 
-test("fault-reason: action.yml passes the input as FAULT_REASON, empty by default", () => {
+test("options-json: action.yml contracts to <= 7 inputs and forwards OPTIONS_JSON and OPTIONS_PAYLOAD_FILE", async () => {
   const action = readFileSync(path.join(HERE, "action.yml"), "utf8");
-  assert.match(action, /\n  fault-reason:\n(?: {4}.*\n)+? {4}default: ""\n/);
-  assert.match(action, /\n {8}FAULT_REASON: \$\{\{ inputs\.fault-reason \}\}\n/);
+  const inputsSection = /\ninputs:\n([\s\S]*?)\noutputs:\n/.exec(action)?.[1] ?? "";
+  const inputNames = [...inputsSection.matchAll(/^ {2}([a-z][a-z0-9-]*):$/gm)].map((m) => m[1]);
+  assert.ok(inputNames.length <= 7, `expected <= 7 inputs, got ${inputNames.length}: ${inputNames.join(", ")}`);
+  assert.ok(inputNames.includes("options-json"));
+  assert.ok(inputNames.includes("payload-file"));
+  assert.match(action, /\n {8}CHECK_TRUSTED_TRIGGER_STRICT_OPTIONS: "true"\n/);
+  assert.match(action, /\n {8}OPTIONS_JSON: \$\{\{ inputs\.options-json \}\}\n/);
+  assert.match(action, /\n {8}OPTIONS_PAYLOAD_FILE: \$\{\{ inputs\.payload-file \}\}\n/);
+
+  const outputPath = writeJson("options-json-out", "");
+  const eventPath = writeJson("options-json-event.json", fixture("event-pull-request.json"));
+  const own = { id: Number(OWN_RUN_ID), run_attempt: 1, triggering_actor: USERS["kyle-sexton"] };
+  await main({
+    env: {
+      EVENT_NAME: "pull_request",
+      OPT_DEFAULT_EVENT_NAME: "pull_request",
+      EVENT_PATH: eventPath,
+      OPT_DEFAULT_EVENT_PATH: eventPath,
+      TRIGGERING_ACTOR: "kyle-sexton",
+      OPT_DEFAULT_TRIGGERING_ACTOR: "kyle-sexton",
+      TRUSTED_ACTORS_PATH: LIST,
+      REPOSITORY,
+      GITHUB_OUTPUT: outputPath,
+      GITHUB_RUN_ID: OWN_RUN_ID,
+      GITHUB_RUN_ATTEMPT: "1",
+      OPTIONS_JSON: JSON.stringify({ "fault-reason": true }),
+    },
+    github: fakeGitHub({ [OWN_ROUTE]: new GitHubError(503, "down") }),
+    sleep: async () => {},
+  });
+  assert.deepEqual(readOutputs(readFileSync(outputPath, "utf8")), STOPPED("read-fault"));
+
+  const unknownPayload = writeJson("unknown-payload.json", { "bogus-key": "x" });
+  for (const [label, extraEnv] of [
+    ["invalid options-json", { OPTIONS_JSON: "{bad" }],
+    ["forbidden github-token", { OPTIONS_JSON: JSON.stringify({ "github-token": "ghp_x" }) }],
+    ["unknown option in options-json", { OPTIONS_JSON: JSON.stringify({ "unknown-flag": true }) }],
+    ["unknown option in payload-file", { OPTIONS_PAYLOAD_FILE: unknownPayload }],
+    ["unreadable payload-file", { OPTIONS_PAYLOAD_FILE: path.join(dir, "missing.json") }],
+  ]) {
+    const failOut = writeJson(`fail-${label.replaceAll(" ", "-")}`, "");
+    await main({
+      env: {
+        EVENT_NAME: "pull_request",
+        EVENT_PATH: eventPath,
+        TRUSTED_ACTORS_PATH: LIST,
+        REPOSITORY,
+        GITHUB_OUTPUT: failOut,
+        GITHUB_RUN_ID: OWN_RUN_ID,
+        GITHUB_RUN_ATTEMPT: "1",
+        ...extraEnv,
+      },
+      github: fakeGitHub({ [OWN_ROUTE]: own }),
+      sleep: async () => {},
+    });
+    assert.deepEqual(readOutputs(readFileSync(failOut, "utf8")), STOPPED("list-unreadable"), label);
+  }
+});
+
+test("options-json: strict mode ignores ambient legacy env vars and rejects unknown keys", async () => {
+  const standardsDir = path.join(dir, "standards");
+  mkdirSync(path.join(standardsDir, "components/trusted-actors"), { recursive: true });
+  writeFileSync(path.join(standardsDir, "components/trusted-actors/trusted-actors.json"), readFileSync(LIST, "utf8"));
+  const dispatchEventPath = writeJson("strict-dispatch.json", fixture("event-workflow-dispatch.json"));
+  const own = { id: Number(OWN_RUN_ID), run_attempt: 1, triggering_actor: USERS["kyle-sexton"] };
+  const baseStrictEnv = {
+    CHECK_TRUSTED_TRIGGER_STRICT_OPTIONS: "true",
+    EVENT_NAME: "workflow_dispatch",
+    OPT_DEFAULT_EVENT_NAME: "workflow_dispatch",
+    EVENT_PATH: dispatchEventPath,
+    OPT_DEFAULT_EVENT_PATH: dispatchEventPath,
+    TRIGGERING_ACTOR: "kyle-sexton",
+    OPT_DEFAULT_TRIGGERING_ACTOR: "kyle-sexton",
+    STANDARDS_DIR: standardsDir,
+    LANES_APP_ID: "",
+    REPOSITORY,
+    GITHUB_RUN_ID: OWN_RUN_ID,
+    GITHUB_RUN_ATTEMPT: "1",
+  };
+
+  const defaultOut = writeJson("strict-default-out", "");
+  const defaultGithub = fakeGitHub({
+    [`GET /repos/${REPOSITORY}/pulls/999`]: fixture("api-pull-42.json"),
+    [OWN_ROUTE]: own,
+  });
+  await main({
+    env: {
+      ...baseStrictEnv,
+      GITHUB_OUTPUT: defaultOut,
+      OPTIONS_JSON: "{}",
+      REQUIRE_PR: "false",
+      PR_NUMBER: "999",
+    },
+    github: defaultGithub,
+    sleep: async () => {},
+  });
+  assert.deepEqual(readOutputs(readFileSync(defaultOut, "utf8")), STOPPED("no-pr"));
+  assert.deepEqual(defaultGithub.calls, []);
+
+  const overrideOut = writeJson("strict-override-out", "");
+  const overrideGithub = fakeGitHub({
+    [`GET /repos/${REPOSITORY}/pulls/42`]: fixture("api-pull-42.json"),
+    [`GET /repos/${REPOSITORY}/pulls/999`]: { ...fixture("api-pull-42.json"), number: 999 },
+    [OWN_ROUTE]: own,
+  });
+  await main({
+    env: {
+      ...baseStrictEnv,
+      GITHUB_OUTPUT: overrideOut,
+      OPTIONS_JSON: JSON.stringify({ "pr-number": "42" }),
+      REQUIRE_PR: "false",
+      PR_NUMBER: "999",
+    },
+    github: overrideGithub,
+    sleep: async () => {},
+  });
+  assert.deepEqual(readOutputs(readFileSync(overrideOut, "utf8")), PROCEED);
+  assert.ok(!overrideGithub.calls.includes(`GET /repos/${REPOSITORY}/pulls/999`));
+
+  const unknownOut = writeJson("strict-unknown-out", "");
+  const warnings = [];
+  const origWrite = process.stderr.write.bind(process.stderr);
+  process.stderr.write = (chunk) => {
+    warnings.push(String(chunk));
+    return true;
+  };
+  try {
+    await main({
+      env: {
+        ...baseStrictEnv,
+        GITHUB_OUTPUT: unknownOut,
+        OPTIONS_JSON: JSON.stringify({ "not-a-real-option": "1" }),
+      },
+      github: fakeGitHub({ [OWN_ROUTE]: own }),
+      sleep: async () => {},
+    });
+  } finally {
+    process.stderr.write = origWrite;
+  }
+  assert.deepEqual(readOutputs(readFileSync(unknownOut, "utf8")), STOPPED("list-unreadable"));
+  assert.ok(warnings.some((line) => line.includes("::warning::check-trusted-trigger:") && line.includes("not-a-real-option")));
 });

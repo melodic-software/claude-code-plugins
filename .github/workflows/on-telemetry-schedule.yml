@@ -33,7 +33,6 @@ jobs:
     uses: melodic-software/ci-workflows/.github/workflows/verify-trigger.yml@main
     with:
       runner: ubuntu-24.04
-      config-path: automation.json
 
   analyze-telemetry:
     name: Analyze Telemetry
@@ -42,7 +41,7 @@ jobs:
       !cancelled() &&
       vars.AUTOMATION_LANES_ENABLED == 'true' &&
       vars.AUTOMATION_LANES_REPO_ENABLED == 'true' &&
-      ((github.event_name == 'schedule' && github.ref == 'refs/heads/main') ||
+      (github.event_name == 'schedule' ||
       needs.verify-trigger.outputs.proceed == 'true')
     cache-mode: none
     permissions:

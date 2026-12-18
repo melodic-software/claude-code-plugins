@@ -4,7 +4,7 @@ import path from "node:path";
 import { afterEach, beforeEach, test } from "node:test";
 import { fileURLToPath } from "node:url";
 
-import { tempDir } from "../../../lib/test-tmp.mjs";
+import { tempDir } from "../../scripts/lib/github-test-helpers.mjs";
 import { GitHubError } from "../../scripts/lib/github-client.mjs";
 import { readOutputs } from "../check-kill-switch/fixtures/read-outputs.mjs";
 import { main } from "./check-trusted-trigger.mjs";

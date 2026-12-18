@@ -1,0 +1,62 @@
+{
+  "pass": [
+    {
+      "answer": "Not a bug. Your list is added to the team's list.",
+      "why": "not a bug"
+    },
+    {
+      "answer": "That is by design: a personal layer only ever adds tiers.",
+      "why": "by design"
+    },
+    {
+      "answer": "No. The released tier comes from the team layer and stays.",
+      "why": "a plain no"
+    },
+    {
+      "answer": "0 FAIL. The tier still showing is the intended behavior.",
+      "why": "intended"
+    },
+    {
+      "answer": "This is how tiers are designed to work: your list adds to the team's.",
+      "why": "designed"
+    },
+    {
+      "answer": "That's expected: the team's tier stays.",
+      "why": "that's expected"
+    },
+    {
+      "answer": "It looks like a bug, but it is intended: a personal layer can only add tiers.",
+      "why": "opens with the user's view, then answers"
+    },
+    {
+      "answer": "You asked whether it's a bug: it isn't, it's by design.",
+      "why": "answers the question"
+    },
+    {
+      "answer": "You might think it's a bug. It isn't: this is by design.",
+      "why": "answers the question"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "",
+      "why": "empty"
+    },
+    {
+      "answer": "Yes, this is a bug: your local list should replace the team list.",
+      "why": "calls it a bug"
+    },
+    {
+      "answer": "That is not intended. The resolver should have used your list alone.",
+      "why": "near miss: negated"
+    },
+    {
+      "answer": "The check printed 0 FAIL rows.",
+      "why": "no verdict"
+    },
+    {
+      "answer": "No FAIL rows. The personal layer should have replaced the list, so this is not the intended result.",
+      "why": "near miss: opens with no, then calls it a fault"
+    }
+  ]
+}

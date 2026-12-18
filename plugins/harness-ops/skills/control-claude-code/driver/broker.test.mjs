@@ -58,11 +58,12 @@ function box() {
   return dirs;
 }
 
-const refuses = (request, pattern, b = box()) =>
-  assert.throws(
+function refuses(request, pattern, b = box()) {
+  return assert.throws(
     () => driverArgs(request, [b.root]),
     (err) => err instanceof Refused && pattern.test(err.message),
   );
+}
 
 
 test('the broker runs exactly launch, ready and log', posixOnly, () => {
