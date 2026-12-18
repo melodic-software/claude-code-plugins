@@ -193,7 +193,8 @@ SIGKILLs: the one every call sends its group after it has ended, and one sent wh
 whose call another thread already reaped. Each reaches another group only if every process of the
 call's group is gone and the id was reused in between. A call stopped at
 the limit is an infrastructure exclusion unless its last turn had already printed a result (for
-Codex, completed with no turn started after it), as is a
+Codex, completed with no turn started after it, and graded only on what it printed up to that
+turn's end; a CLI's own exit 124 is no such stop), as is a
 run that ends without a result, with a failed Codex turn or with an error result other than the turn
 cap. So is a Claude run that ended because the API was out of reach: `api_error_status` 401, 403 or
 5xx, or no status because the connection failed or there is no login; a 429 is a usage limit, which

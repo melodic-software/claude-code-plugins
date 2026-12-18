@@ -1132,6 +1132,7 @@ class RunConfig:
 
 
 CALL_TIMEOUT_SECONDS = 900
+TIMED_OUT = "timed out after "
 MAX_RERUNS = 3
 STOPPED = threading.Event()
 _running: dict[subprocess.Popen[str], str] = {}
@@ -1206,7 +1207,7 @@ def default_call(
         stdout = stderr = ""
         with contextlib.suppress(subprocess.TimeoutExpired):
             stdout, stderr = process.communicate(timeout=30)
-        return 124, stdout, f"timed out after {timeout} s: {stderr}"
+        return 124, stdout, f"{TIMED_OUT}{timeout} s: {stderr}"
     except BaseException:
         hop_chain.kill_tree(process)
         raise
@@ -1506,14 +1507,32 @@ def _turn_completed(events: list[dict[str, Any]]) -> bool:
     return any(event.get("type") == "turn.completed" for event in events)
 
 
-def _last_turn_completed(events: list[dict[str, Any]]) -> bool:
-    """Whether a Codex run's last turn completed: no turn started after its last
-    `turn.completed`."""
+def _last_turn_completed(events: list[dict[str, Any]]) -> int | None:
+    """Index of a Codex run's last `turn.completed` when no turn started after it, else None."""
     kinds = [event.get("type") for event in events]
     if "turn.completed" not in kinds:
-        return False
+        return None
     last = len(kinds) - 1 - kinds[::-1].index("turn.completed")
-    return "turn.started" not in kinds[last + 1 :]
+    return None if "turn.started" in kinds[last + 1 :] else last
+
+
+def _stopped_after_last_turn(
+    returncode: int, stderr: str, events: list[dict[str, Any]]
+) -> int | None:
+    """Index of the last completed turn of a run `default_call` stopped at its time limit, or
+    None. A bare exit 124 from the CLI is not the harness's stop."""
+    if returncode != 124 or not stderr.startswith(TIMED_OUT):
+        return None
+    return _last_turn_completed(events)
+
+
+def graded_events(
+    returncode: int, stderr: str, events: list[dict[str, Any]]
+) -> list[dict[str, Any]]:
+    """The events a run is graded on: of a Codex run stopped at the time limit after its last
+    turn completed, those up to that turn."""
+    last = _stopped_after_last_turn(returncode, stderr, events)
+    return events if last is None else events[: last + 1]
 
 
 def _clip(text: str) -> str:
@@ -1579,10 +1598,8 @@ def exclusion_reason(
     if result is None:
         if failures:
             return Kind.NO_RESULT, f"run failed: {failures[-1][:200]}"
-        timed_out_after_turn = returncode == 124 and _last_turn_completed(events)
-        if (returncode != 0 and not timed_out_after_turn) or not _turn_completed(
-            events
-        ):
+        stopped = _stopped_after_last_turn(returncode, stderr, events) is not None
+        if (returncode != 0 and not stopped) or not _turn_completed(events):
             return (
                 Kind.NO_RESULT,
                 f"CLI exited {returncode} with no result: {_clip(stderr)}",
@@ -2099,13 +2116,14 @@ def read_stage(case: dict, arm: str, reading: Reading, cfg: RunConfig) -> dict:
         )
         code, out, err = call(cmd, str(workdir), space["env"])
         events = stream_events(out)
+        if excluded := exclusion(Source.READER, code, out, err, events):
+            return {"excluded": excluded}
+        events = graded_events(code, err, events)
         main = {
             "events": events,
             "tokens": codex_tokens(events),
             "whole_m1": codex_tokens(events, whole=True)["m1"],
         }
-        if excluded := exclusion(Source.READER, code, out, err, events):
-            return {"excluded": excluded}
         thread = session_of(events)
         space.setdefault("codex_threads", []).append(thread)
         follow_cmd = [
@@ -2149,6 +2167,7 @@ def read_stage(case: dict, arm: str, reading: Reading, cfg: RunConfig) -> dict:
         )
     if excluded := exclusion(Source.FOLLOW_UP, code, out, err, follow_events):
         return {"excluded": excluded, "main": main, "followup_events": follow_events}
+    follow_events = graded_events(code, err, follow_events)
     return {
         "main": main,
         "followup_events": follow_events,

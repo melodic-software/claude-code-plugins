@@ -723,8 +723,62 @@ def test_a_codex_run_whose_last_turn_completed_before_its_time_limit_is_graded()
     assert found is not None and found[0] is resume_eval.Kind.NO_RESULT, (
         "a turn started after the completed one and cut off by the limit is not graded"
     )
-    assert resume_eval.exclusion_reason(1, "", "", completed) is not None, (
+    found = resume_eval.exclusion_reason(1, "", "", completed)
+    assert found is not None and found[0] is resume_eval.Kind.NO_RESULT, (
         "a nonzero exit other than the time limit still excludes the run"
+    )
+    failed = _recorded("codex-failed")
+    for tail in (failed[2:], failed[3:]):
+        found = resume_eval.exclusion_reason(124, "", stopped, [*completed, *tail])
+        assert found is not None and found[0] is resume_eval.Kind.NO_RESULT, (
+            "a failure recorded after the completed turn excludes the run",
+            tail,
+        )
+    retried = _recorded("codex-retried")
+    assert resume_eval.exclusion_reason(124, "", stopped, retried) is None, (
+        "a turn that completed after a retried error is graded"
+    )
+
+
+def test_a_codex_exit_124_the_harness_did_not_cause_is_excluded() -> None:
+    completed = _recorded("codex-completed")
+    for stderr in ("", "codex: timed out after 5 s"):
+        found = resume_eval.exclusion_reason(124, "", stderr, completed)
+        assert found is not None and found[0] is resume_eval.Kind.NO_RESULT, (
+            "exit 124 without the harness's own time-limit stop is not graded",
+            stderr,
+        )
+
+
+def test_codex_output_after_its_last_completed_turn_is_not_graded(
+    tmp_path: Path,
+) -> None:
+    here = Path(resume_eval.__file__).resolve().parent
+    case = resume_eval.load_cases(here.parents[1] / "evals", ["re-late-event"])[0]
+    completed = _recorded("codex-completed")
+    late = {
+        "type": "item.completed",
+        "item": {"type": "agent_message", "text": "printed after the turn ended"},
+    }
+    printed = "\n".join(json.dumps(event) for event in [*completed, late])
+
+    def stopped(
+        cmd: list[str], cwd: str, env: dict[str, str], stdin_text: str | None = None
+    ) -> tuple[int, str, str]:
+        return 124, printed, "timed out after 900 s: "
+
+    cfg = resume_eval.RunConfig(
+        root=tmp_path, tmpdir=str(tmp_path), copies={}, codex_model="m", call=stopped
+    )
+    reading = resume_eval.Reading(
+        "codex", {"repo": tmp_path / "repo", "env": {}}, {"delivery": "Read it."}
+    )
+    got = resume_eval.read_stage(case, "before", reading, cfg)
+    assert "excluded" not in got, got
+    assert got["main"]["events"] == completed, "the reader turn is graded up to its end"
+    assert got["followup_events"] == completed, "the follow-up is graded up to its end"
+    assert got["followup_text"] == resume_eval.final_text(completed), (
+        "a message printed after the last completed turn is not part of the answer"
     )
 
 
@@ -757,7 +811,7 @@ def _gone(pid: int) -> bool:
 
 
 def _on_path(name: str, env: dict[str, str]) -> str:
-    found = shutil.which(name, path=env.get("PATH"))
+    found = shutil.which(name, path=env["PATH"])
     assert found, f"{name} is on the run's PATH"
     return found
 
