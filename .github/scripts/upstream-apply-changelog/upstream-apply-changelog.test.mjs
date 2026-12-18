@@ -13,6 +13,8 @@ import { promisify } from "node:util";
 import { evaluate as evalIf } from "../lib/gate-expression.mjs";
 import { ifOf as ifOfIndented, workflowText } from "../lib/workflow-text.mjs";
 
+import { repoPath } from "../lib/github-repo-root.mjs";
+import { repoUrl } from "../lib/github-test-helpers.mjs";
 import {
   alreadyProcessed,
   batchIssue,
@@ -234,7 +236,7 @@ test("the scan job's error line names the failed key part and prints no model te
 });
 
 test("ci-mode.md states the key grammar the validator enforces, with a valid example", () => {
-  const doc = readFileSync(new URL("../../../plugins/harness-ops/skills/changelog/context/ci-mode.md", import.meta.url), "utf8").replace(/\s+/g, " ");
+  const doc = readFileSync(repoUrl("plugins/harness-ops/skills/changelog/context/ci-mode.md"), "utf8").replace(/\s+/g, " ");
   const stated = [...doc.matchAll(/`(\^changelog:[^`]*)`/g)].map((m) => m[1]);
   assert.deepEqual(stated, [KEY.source], "ci-mode.md states the key grammar once, equal to KEY");
   assert.match(doc, /both sides of `\.\.` are the release being applied/, "ci-mode.md says the release fills both sides of ..");
@@ -244,7 +246,7 @@ test("ci-mode.md states the key grammar the validator enforces, with a valid exa
 });
 
 test("ci-mode.md keys native drift per item: its example passes, and two items on one surface keep distinct keys", () => {
-  const doc = readFileSync(new URL("../../../plugins/harness-ops/skills/changelog/context/ci-mode.md", import.meta.url), "utf8").replace(/\s+/g, " ");
+  const doc = readFileSync(repoUrl("plugins/harness-ops/skills/changelog/context/ci-mode.md"), "utf8").replace(/\s+/g, " ");
   const [, drift, example] = /drift key `(native-drift:[^`]+)` gives `(changelog:[^`]+)`/.exec(doc) ?? [];
   assert.equal(drift, "native-drift:recheck:code-review:review:code-reviewer@agent", "ci-mode.md gives a native-drift example");
   assert.equal(example, "changelog:2.1.319..2.1.319:native-drift:recheck/code-review/review-code-reviewer-agent");
@@ -739,7 +741,7 @@ test("the subscription leg runs after a key handoff, an empty key or a credit-ga
 });
 
 test("the subscription and fallback legs of both chains are what scripts/sync-credential-legs.mjs renders from the key leg", () => {
-  const sync = fileURLToPath(new URL("../../../scripts/sync-credential-legs.mjs", import.meta.url));
+  const sync = repoPath("scripts/sync-credential-legs.mjs");
   const run = spawnSync(process.execPath, [sync, "--check"], { encoding: "utf8" });
   assert.equal(run.status, 0, run.stdout + run.stderr);
 });
@@ -1488,9 +1490,9 @@ test("a drift key outside the searchable shape is not searched, and its handoff 
 const CAPTURED_ARTIFACTS = JSON.parse(
   readFileSync(new URL("../../actions/check-trusted-trigger/fixtures/api-run-dispatcher-artifacts.json", import.meta.url), "utf8"),
 );
-const CHANGELOG_STATUS_SCRIPT = fileURLToPath(new URL("../../../plugins/harness-ops/skills/changelog/scripts/changelog-status.sh", import.meta.url));
-const CHANGELOG_FIXTURE = fileURLToPath(new URL("../../../plugins/harness-ops/skills/changelog/evals/fixtures/changelog-sample.md", import.meta.url));
-const LEDGER_FIXTURE = fileURLToPath(new URL("../../../plugins/harness-ops/skills/changelog/evals/fixtures/ledger-marker.md", import.meta.url));
+const CHANGELOG_STATUS_SCRIPT = repoPath("plugins/harness-ops/skills/changelog/scripts/changelog-status.sh");
+const CHANGELOG_FIXTURE = repoPath("plugins/harness-ops/skills/changelog/evals/fixtures/changelog-sample.md");
+const LEDGER_FIXTURE = repoPath("plugins/harness-ops/skills/changelog/evals/fixtures/ledger-marker.md");
 const artifactFromCapture = (name, overrides = {}) => ({
   ...structuredClone(CAPTURED_ARTIFACTS.artifacts[0]),
   name,

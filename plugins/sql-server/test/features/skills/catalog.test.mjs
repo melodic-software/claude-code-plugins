@@ -5,7 +5,7 @@ import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { describe, it } from 'node:test';
 import { fileURLToPath } from 'node:url';
-import { loadSkillCatalog } from '../../../src/features/skills/catalog.mjs';
+import { loadSkillCatalog } from '#src/features/skills/catalog.mjs';
 
 const SERVED = fileURLToPath(new URL('../../fixtures/skills/served/', import.meta.url));
 const fixtureBytes = (path) => readFileSync(join(SERVED, ...path.split('/')));

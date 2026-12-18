@@ -596,7 +596,8 @@ uninstalling the plugin from its last scope deletes them unless you pass `--keep
 observations live under `${CLAUDE_PLUGIN_DATA}/session-flow-observer/`; observations are deleted after each analysis run. Handoff
 save-points (`.work/handoffs/` by default) and running-retro ledgers (`.work/running-retros/` by
 default, shared by in-session checkpoints and the observer) are memory-tier working files
-in the consumer's project: machine-local, never committed.
+in the consumer's project: machine-local, never committed. Outside a Git repository both go to
+`${CLAUDE_PLUGIN_DATA}/artifacts/` instead.
 
 Network: `reanchor` queries live host state via `git`/`gh` to verify a session's referenced
 PRs/issues/branches and installed-vs-repo plugin versions, degrading to reporting what it could not

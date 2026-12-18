@@ -4,6 +4,8 @@ set -uo pipefail
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 # shellcheck source=lib/test-helpers.sh
 source "$SCRIPT_DIR/lib/test-helpers.sh"
+# shellcheck source=lib/real-tool.sh
+source "$SCRIPT_DIR/lib/real-tool.sh"
 
 AUDIT="$SCRIPT_DIR/git-branch-audit.sh"
 TEST_TMPDIR="$(cd "$(mktemp -d)" && pwd -P)"
@@ -1689,7 +1691,7 @@ GH
   NOGH_BIN="$TEST_TMPDIR/nogh-bin"
   mkdir -p "$NOGH_BIN"
   for t in git jq awk grep sed tr cat mktemp date dirname rm mv mkdir sort find basename head tail cut wc uname ls; do
-    src="$(command -v "$t" 2>/dev/null)" && ln -sf "$src" "$NOGH_BIN/$t"
+    src="$(real_tool::path "$t" 2>/dev/null)" && ln -sf "$src" "$NOGH_BIN/$t"
   done
   nogh_out="$(PATH="$NOGH_BIN" "$BASH" -c "cd '$RM/work' && \"$BASH\" '$AUDIT' --remote" 2>/dev/null)"
   assert_contains "remote without gh: says why" "$nogh_out" "merged-PR lookup unavailable (gh not on PATH)"

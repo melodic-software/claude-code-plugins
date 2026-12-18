@@ -322,7 +322,9 @@ test('masks the text of a user prompt, a command output, a question dialog and a
   expect(notice.props).toEqual({ text: `Signed in as ${M}`, command: '/status' })
 })
 
-test('masks an extra pattern from the options', { options: { mask_style: 'text', extra_patterns: ['ACME-\\d{4}'] } }, async ($, on) => {
+const EXTRA_TEXT_PATTERN = { options: { mask_style: 'text', extra_patterns: ['ACME-\\d{4}'] } }
+
+test('masks an extra pattern from the options', EXTRA_TEXT_PATTERN, async ($, on) => {
   const seen = capture(on, 'AssistantMessage')
   await $.ui.render({
     surface: 'terminal',
@@ -333,9 +335,9 @@ test('masks an extra pattern from the options', { options: { mask_style: 'text',
   expect(seen.props).toEqual({ text: `Ticket ${M} is open.`, isFirstOfReply: false })
 })
 
-test('logs the count of invalid extra patterns once, never the pattern text', {
-  options: { extra_patterns: ['(secret+)+', 'ACME-\\d{4}'] },
-}, async ($, on) => {
+const INVALID_EXTRA_PATTERNS = { options: { extra_patterns: ['(secret+)+', 'ACME-\\d{4}'] } }
+
+test('logs the count of invalid extra patterns once, never the pattern text', INVALID_EXTRA_PATTERNS, async ($, on) => {
   const lines: string[] = []
   on('ui.log', ($, e) => {
     lines.push(e.text)
@@ -567,9 +569,9 @@ test('block mode hides an encrypted private key whose headers end in a blank lin
   expect(visible).not.toContain('ENCRYPTED')
 })
 
-test('block mode hides an extra pattern that spans a blank line', {
-  options: { extra_patterns: ['TOP\\n\\nBOTTOM'] },
-}, async ($, on) => {
+const MULTILINE_EXTRA_PATTERN = { options: { extra_patterns: ['TOP\\n\\nBOTTOM'] } }
+
+test('block mode hides an extra pattern that spans a blank line', MULTILINE_EXTRA_PATTERN, async ($, on) => {
   mock.env(on, { COLORTERM: 'truecolor' })
   const ui = await $.ui.mount({
     plugin: 'display-redaction',
@@ -671,9 +673,9 @@ const stubRedactionLayers = (
   return world
 }
 
-test('enablement: user false turns masking off whatever docs/conventions/display-redaction.yaml says', {
-  options: { display_redaction_enabled: false, mask_style: 'text' },
-}, async ($, on) => {
+const REDACTION_DISABLED_TEXT = { options: { display_redaction_enabled: false, mask_style: 'text' } }
+
+test('enablement: user false turns masking off whatever docs/conventions/display-redaction.yaml says', REDACTION_DISABLED_TEXT, async ($, on) => {
   const seen = capture(on, 'AssistantMessage')
   const { registered } = stubRedactionLayers(on, {
     repoYaml: 'display_redaction_enabled: true\n',
@@ -719,9 +721,7 @@ test('enablement: user unset and repository true masks normally', TEXT_MODE, asy
   expect(seen.props).toEqual({ text: `Write to ${M} today.`, isFirstOfReply: true })
 })
 
-test('enablement (security floor): managed policy true overrides user false', {
-  options: { display_redaction_enabled: false, mask_style: 'text' },
-}, async ($, on) => {
+test('enablement (security floor): managed policy true overrides user false', REDACTION_DISABLED_TEXT, async ($, on) => {
   const seen = capture(on, 'AssistantMessage')
   const { registered } = stubRedactionLayers(on, {
     userConfig: { display_redaction_enabled: false },

@@ -7,6 +7,8 @@ ROOT="$(cd "$SELF_DIR/.." && pwd)"
 
 # shellcheck source=lib/test-harness.sh
 . "$SELF_DIR/lib/test-harness.sh"
+# shellcheck source=../lib/real-tool.sh
+. "$SELF_DIR/../lib/real-tool.sh"
 
 MATCHER='startup|resume|clear|fork'
 HOOKS="$ROOT/plugins/plugin-diagnostics/hooks/hooks.json"
@@ -108,7 +110,7 @@ node_absent_cases() {
   trap 'rm -rf "$WORK"' EXIT
   TOOLS="$WORK/tools"
   mkdir -p "$TOOLS" "$WORK/tmp"
-  for t in sed tr find mkdir cat rm sh; do ln -s "$(command -v "$t")" "$TOOLS/$t"; done
+  for t in sed tr find mkdir cat rm sh; do ln -s "$(real_tool::path "$t")" "$TOOLS/$t"; done
   printf '#!/bin/sh\n: >"%s/powershell-ran"\n' "$WORK" >"$TOOLS/powershell"
   chmod +x "$TOOLS/powershell"
 

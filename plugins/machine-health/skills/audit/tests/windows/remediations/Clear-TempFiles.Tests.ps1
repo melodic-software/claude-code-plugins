@@ -90,13 +90,16 @@ Describe 'Clear-TempFiles -- reparse-point safety' -Tag 'remediation' {
             -LastWriteTime (Get-Date).AddDays(-30) -Length 2000
         Mock Get-ChildItem { @($symlink, $normal) }.GetNewClosure()
 
-        Invoke-ClearTempFilesAsObject | Out-Null
+        $result = Invoke-ClearTempFilesAsObject
         Should -Invoke Remove-Item -Times 0 -ParameterFilter {
             $LiteralPath -eq 'C:\temp\evil-symlink.txt'
         }
         Should -Invoke Remove-Item -Times 1 -ParameterFilter {
             $LiteralPath -eq 'C:\temp\normal.log'
         }
+        $result.after.skipped_reparse | Should -BeGreaterThan 0
+        $result.after.deleted_count | Should -Be $result.after.skipped_reparse
+        $result.bytes_freed | Should -Be ($result.after.deleted_count * 2000)
     }
 }
 

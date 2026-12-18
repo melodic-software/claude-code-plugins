@@ -357,10 +357,12 @@ class RecordLift(unittest.TestCase):
             with self.subTest(name):
                 gh = self.fake(CANARY_BLOCK_BODY, lift_answer())
                 self.content(gh, FIX_MERGE, text)
+                result = read_demotion()
+                self.assertEqual(not result.active, lifts)
                 if lifts:
-                    self.lifted(read_demotion(), "2026-10-12T10:00:00Z")
+                    self.lifted(result, "2026-10-12T10:00:00Z")
                 else:
-                    self.assertEqual(read_demotion().reason, "#9 open")
+                    self.assertEqual(result.reason, "#9 open")
 
     def test_a_line_deleted_twice_must_be_back_twice(self) -> None:
         body = CANARY_BODY + "\n" + policy.lift_block([("f.py", b"x"), ("f.py", b"x")])
@@ -486,6 +488,7 @@ class RecordLift(unittest.TestCase):
                     "status": "ahead"
                 }
                 result = read_demotion()
+                self.assertEqual(not result.active, lifts)
                 if lifts:
                     self.lifted(result, "2026-10-12T10:00:00Z")
                 else:
@@ -596,6 +599,7 @@ class RecordLift(unittest.TestCase):
                 gh = self.fake(CANARY_BODY + line, lift_answer())
                 self.acknowledged(gh, at_tip, at_record)
                 result = read_demotion()
+                self.assertEqual(not result.active, lifts)
                 if lifts:
                     self.lifted(result, "2026-10-12T10:00:00Z")
                 else:

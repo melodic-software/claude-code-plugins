@@ -1,7 +1,7 @@
 import { readFileSync, statSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { isAbsolute, join, resolve } from 'node:path';
-import { mergeDefaults } from '../../../src/kernel/config/merge.mjs';
+import { mergeDefaults } from '#src/kernel/config/merge.mjs';
 
 /**
  * Where each settings scope lives (https://code.claude.com/docs/en/settings#settings-files): user

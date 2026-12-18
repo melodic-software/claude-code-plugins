@@ -55,9 +55,12 @@ Official contracts:
    and lists its tools with no token, so tool presence proves neither that a token was supplied nor
    that it has API access. Say the token state is unchecked, and that `verify-api` detects an unset
    token.
-5. Optional credential check, only when the invocation passed `verify-api` (the explicit opt-in;
-   never offer it as an in-flow question): call the read-only `miro_list_boards` tool with
-   `limit: 1`. Never create, update, or delete a board during setup.
+5. Optional credential check, only when the invocation's arguments contain the literal word
+   `verify-api` (the explicit opt-in; never offer it as an in-flow question). A request in prose,
+   such as "verify my token", is not the opt-in: report the step 4 state and name
+   `/miro:setup check verify-api` as the command that runs the check. With the opt-in, call the
+   read-only `miro_list_boards` tool with `limit: 1`. Never create, update, or delete a board
+   during setup.
    - Success verifies API access; report only the count returned, not board names, IDs, or URLs.
    - A tool error saying `miro_api_token` is not set means the token is unconfigured: report
      `token not set` and direct the user to `/plugin configure miro@<marketplace>`, then
@@ -154,4 +157,4 @@ reveal the contents of wherever it keeps them.
   marketplace repository).
 - Make a Miro API request only when the invocation passed `verify-api`, and only the read-only call in Task step 5.
 - Do not invoke a mutating Miro tool during setup.
-- When the user asked for API verification, report success only after the read-only call in Task step 5 succeeds; tool presence alone is not evidence.
+- When the invocation passed `verify-api`, report `API access verified` only after the read-only call in Task step 5 succeeds; tool presence alone is not evidence.

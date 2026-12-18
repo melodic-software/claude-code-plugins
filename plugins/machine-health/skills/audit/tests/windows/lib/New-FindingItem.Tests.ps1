@@ -63,8 +63,8 @@ Describe 'Get-FindingKey' -Tag 'lib' {
     }
 
     It 'accepts a non-string identity field as its text' {
-        Get-FindingKey -Kind 'listener' -Identity @('c:\program files\example\server.exe', 'tcp', 8080) |
-            Should -BeExactly 'listener:7dd0accad0ed96bf'
+        $key = Get-FindingKey -Kind 'listener' -Identity @('c:\program files\example\server.exe', 'tcp', 8080)
+        $key | Should -BeExactly 'listener:7dd0accad0ed96bf'
     }
 
     It 'rejects a kind outside the closed set' {
@@ -138,13 +138,13 @@ Describe 'Get-UnmutedSeverity' -Tag 'lib' {
     }
 
     It 'ignores a muted item: a muted WARN beside an unmuted INFO folds to INFO' {
-        Get-UnmutedSeverity -Items @((Get-TestItem 'WARN' $true), (Get-TestItem 'INFO' $false)) |
-            Should -BeExactly 'INFO'
+        $severity = Get-UnmutedSeverity -Items @((Get-TestItem 'WARN' $true), (Get-TestItem 'INFO' $false))
+        $severity | Should -BeExactly 'INFO'
     }
 
     It 'folds to the worst unmuted severity' {
-        Get-UnmutedSeverity -Items @((Get-TestItem 'INFO' $false), (Get-TestItem 'CRIT' $false), (Get-TestItem 'WARN' $false)) |
-            Should -BeExactly 'CRIT'
+        $severity = Get-UnmutedSeverity -Items @((Get-TestItem 'INFO' $false), (Get-TestItem 'CRIT' $false), (Get-TestItem 'WARN' $false))
+        $severity | Should -BeExactly 'CRIT'
     }
 
     It 'folds to OK when every item is muted' {
@@ -218,7 +218,8 @@ Describe 'Format-MachineText' -Tag 'lib' {
 
     It 'keeps ordinary text, including non-ASCII letters, unchanged' {
         $text = "$([char]0x03A9)mega $([char]0x00DC)ber 2.0 tab-free"
-        Format-MachineText $text | Should -Be $text
+        $actual = Format-MachineText $text
+        $actual | Should -Be $text
     }
 
     It 'caps text at 300 characters, ending it with an ellipsis' {

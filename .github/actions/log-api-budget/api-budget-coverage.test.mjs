@@ -6,13 +6,13 @@
 // test-scope: plugins/formal-verification/scripts/check.mjs
 import assert from "node:assert/strict";
 import { existsSync, readdirSync, readFileSync } from "node:fs";
-import { createRequire } from "node:module";
 import { dirname, join } from "node:path/posix";
 import { test } from "node:test";
+import { REPO_ROOT_URL, ciDepsRequire } from "../../scripts/lib/github-test-helpers.mjs";
 
-const { parse } = createRequire(new URL("../../../scripts/ci-deps/package.json", import.meta.url))("yaml");
+const { parse } = ciDepsRequire()("yaml");
 
-const ROOT = new URL("../../../", import.meta.url);
+const ROOT = REPO_ROOT_URL;
 const WORKFLOWS = new URL(".github/workflows/", ROOT);
 
 const NO_LOG = "no job-end log-api-budget step";

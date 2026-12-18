@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { spawnRunner } from './register.mjs';
 
-const enginesFloor = () => JSON.parse(readFileSync(new URL('../../../package.json', import.meta.url), 'utf8')).engines.node;
+const enginesFloor = () => JSON.parse(readFileSync(new URL(import.meta.resolve('#package')), 'utf8')).engines.node;
 
 const versionParts = (text) => /(\d+)(?:\.(\d+))?(?:\.(\d+))?/.exec(text).slice(1, 4).map((part) => Number(part ?? 0));
 
