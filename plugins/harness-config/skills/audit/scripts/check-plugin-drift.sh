@@ -234,7 +234,8 @@ audit_marketplace() {
   local upstream_json
   if [[ "$catalog_source" == "directory" ]]; then
     print_market_header "directory:${catalog_dir//[[:cntrl:]]/?}"
-    if scopes::network_path "${source_path#.[/\\]}" "$(dirname "$(dirname "$SETTINGS")")"; then
+    local read_path="${source_path//\\//}"
+    if scopes::network_path "${read_path#./}" "$(dirname "$(dirname "$SETTINGS")")"; then
       record_skip "$index" "$display_key" "network-path" \
         "the directory is a network path, so it was not checked" "network path, not checked" "directory"
       return 0

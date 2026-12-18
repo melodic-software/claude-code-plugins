@@ -433,6 +433,20 @@ for prefix in "/" ".//" ".\\/" "\\\\"; do
     '.[0].skip_reason == "network path, not checked"'
 done
 
+for os in "linux-gnu \\net\\host\\mkt" "darwin19 \\net\\host\\mkt" "darwin19 \\Network\\Servers\\host\\mkt"; do
+  CASE_NUM=$((CASE_NUM + 1))
+  case_dir=$(make_fixture_dir)
+  project_dir=$(make_project_dir "$case_dir")
+  write_settings "$project_dir/.claude/settings.json" "$(jq -n --arg p "${os#* }" '{
+    enabledPlugins: {"gone@local-market": true},
+    extraKnownMarketplaces: {"local-market": {source: {source: "directory", path: $p}}}
+  }')"
+  exit_code=0
+  out=$(OSTYPE="${os%% *}" run_check_dir "$project_dir") || exit_code=$?
+  assert_contains "case-11d: a backslashed automount path is skipped: $os" "$out" "the directory is a network path, so it was not checked"
+  assert_not_contains "case-11d: and its catalog is not looked up: $os" "$out" "directory catalog not found"
+done
+
 if [[ -d "/proc/self/root$TEST_TMPDIR" ]]; then
   for os in "msys absolute" "msys relative" "msys local" "linux-gnu absolute"; do
     CASE_NUM=$((CASE_NUM + 1))

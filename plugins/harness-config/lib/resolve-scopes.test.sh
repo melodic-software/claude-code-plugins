@@ -9,9 +9,10 @@ source "$SCRIPT_DIR/test-helpers.sh"
 source "$SCRIPT_DIR/resolve-scopes.sh"
 
 cd() {
-  if [[ "$*" == "-P -- /linked/to/a/share" || "$*" == "-P -- /c/junction" ]]; then
+  if [[ "$*" == "-P -- /linked/to/a/share" || "$*" == "-P -- /c/junction" || "$*" == "-P -- /deep/link/to/top" ]]; then
     PWD="$SHARE"
     [[ "$*" != *junction ]] || PWD=/c/deep/a/b/c
+    [[ "$*" != *top ]] || PWD=/top
     # shellcheck disable=SC2329
     pwd() { printf '%s' "$PWD"; }
   else
@@ -88,6 +89,9 @@ for OSTYPE in msys cygwin linux-gnu darwin24; do
   judge "$autofs" ../../net/x /c/junction
   judge local ../proc/x /c/junction
   judge local ../net/x /c/junction
+  judge "$autofs" ../net/x /deep/link/to/top
+  judge "$windows" ../proc/x /deep/link/to/top
+  judge local ./net/x /deep/link/to/top
 done
 
 report_and_exit
