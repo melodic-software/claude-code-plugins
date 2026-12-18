@@ -448,7 +448,7 @@ for os in "linux-gnu \\net\\host\\mkt" "darwin19 \\net\\host\\mkt" "darwin19 \\N
 done
 
 if [[ -d "/proc/self/root$TEST_TMPDIR" ]]; then
-  for os in "msys absolute" "msys relative" "msys local" "linux-gnu absolute"; do
+  for os in "msys absolute" "msys relative" "msys local" "linux-gnu absolute" "linux-gnu relative" "darwin19 absolute"; do
     CASE_NUM=$((CASE_NUM + 1))
     case_dir=$(make_fixture_dir)
     project_dir=$(make_project_dir "$case_dir")
@@ -470,8 +470,8 @@ if [[ -d "/proc/self/root$TEST_TMPDIR" ]]; then
     write_directory_catalog "$project_dir" '{"name": "local-market", "plugins": [{"name": "alpha"}]}'
     exit_code=0
     out=$(OSTYPE="${os% *}" run_check_dir "$project_dir") || exit_code=$?
-    if [[ "$os" == msys* && "$os" != *local ]]; then
-      assert_contains "case-11c: a Windows network path is skipped: $os" "$out" "the directory is a network path, so it was not checked"
+    if [[ "$os" != darwin* && "$os" != *local ]]; then
+      assert_contains "case-11c: a path through /proc/self/root is skipped: $os" "$out" "the directory is a network path, so it was not checked"
       assert_exit "case-11c: and its catalog is not read: $os" 0 "$exit_code"
     else
       assert_exit "case-11c: the path is checked: $os" 1 "$exit_code"

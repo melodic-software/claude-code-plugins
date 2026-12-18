@@ -371,14 +371,14 @@ if [[ -d "/proc/self/root$TEST_TMPDIR" ]]; then
     settings_mkt "$m" "mkt" "$mkt_path"
     mkt_catalog "$m/mkt" "mkt" "guard" "$source_dir"
     jq -n --arg h "$hooks_path" '{name: "guard", hooks: $h}' >"$m/mkt/plugins/guard/.claude-plugin/plugin.json"
-    for OS in msys linux-gnu; do
+    for OS in msys linux-gnu darwin24; do
       rc=0
       out=$(OSTYPE="$OS" run "$m" --json 2>&1) || rc=$?
       listed="$(json_field "$out" '[.hooks[].command] | join(" ")')"
-      if [[ "$OS" == msys ]]; then
-        assert_exit "case 15c: a Windows network $WHERE path leaves the inventory partial" 1 "$rc"
-        assert_eq "case 15c: and its hooks are not listed: $WHERE" "" "$listed"
-        assert_contains "case 15c: the unread list says why: $WHERE" "$(json_field "$out" '.unreadable[0]')" "not checked"
+      if [[ "$OS" != darwin* ]]; then
+        assert_exit "case 15c: a $WHERE path through /proc/self/root leaves the inventory partial: $OS" 1 "$rc"
+        assert_eq "case 15c: and its hooks are not listed: $WHERE: $OS" "" "$listed"
+        assert_contains "case 15c: the unread list says why: $WHERE: $OS" "$(json_field "$out" '.unreadable[0]')" "not checked"
       else
         assert_exit "case 15c: the same $WHERE path is checked elsewhere" 0 "$rc"
         assert_eq "case 15c: and its hook is listed: $WHERE" "own-hook.sh" "$listed"

@@ -57,7 +57,8 @@ a hook file in a plugin's manifest is not looked up when it is a network path. T
 plugins of such a folder are listed as NOT-CHECKED; such a hook file is listed
 among the sources not read. A network path is one the path itself names: a
 \\host\share or //host/share path, on Windows a /proc, \??\ or /dev/fd path, on
-macOS a /net or /Network/Servers path, and on Linux a /net path. A mapped drive
+macOS a /net, /Network/Servers or /Volumes/<any>/net path, and on Linux a /net,
+/proc/<any>/root or /proc/<any>/cwd path. A mapped drive
 (Z:/ or /z/), a mount of a share, and a link inside the tree that points at a
 share are looked up like any local path, as are the install paths that Claude
 Code records in its own plugin registry and known_marketplaces.json.

@@ -693,7 +693,8 @@ if [[ -x /proc/self/root/bin/sh ]]; then
   printf '{"mcpServers": {"far": {"command": "/proc/self/root/bin/sh"}}}\n' >"$m/project/.mcp.json"
   far_status() { jq -r '[.rows[] | select(.check | endswith("/server-command") or endswith("/hook-path")) | .status] | join(" ")' <<<"$1"; }
   assert_eq "case 7d: a Windows network path in a command is not looked up" "skip skip" "$(far_status "$(OSTYPE=msys run "$m" --json 2>&1)")"
-  assert_eq "case 7d: the same path is checked elsewhere" "ok ok" "$(far_status "$(OSTYPE=linux-gnu run "$m" --json 2>&1)")"
+  assert_eq "case 7d: on Linux a command through a /proc root link is not looked up" "skip skip" "$(far_status "$(OSTYPE=linux-gnu run "$m" --json 2>&1)")"
+  assert_eq "case 7d: the same path is checked elsewhere" "ok ok" "$(far_status "$(OSTYPE=darwin24 run "$m" --json 2>&1)")"
 
   mkdir -p "$m/project/a/b" "$m/project/proc"
   printf '#!/bin/sh\n' >"$m/project/proc/tool"

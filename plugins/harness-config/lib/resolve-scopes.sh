@@ -65,7 +65,11 @@ scopes::network_walk() {
             windows:1*/[Pp][Rr][Oo][Cc] | windows:1*/'??' | windows:1*/[Dd][Ee][Vv]/[Ff][Dd]) return 0 ;;
             darwin:/[Nn][Ee][Tt] | darwin:/[Nn][Ee][Tt][Ww][Oo][Rr][Kk]/[Ss][Ee][Rr][Vv][Ee][Rr][Ss]) return 0 ;;
             darwin:1*/[Nn][Ee][Tt] | darwin:1*/[Nn][Ee][Tt][Ww][Oo][Rr][Kk]/[Ss][Ee][Rr][Vv][Ee][Rr][Ss]) return 0 ;;
+            darwin:/[Vv][Oo][Ll][Uu][Mm][Ee][Ss]/*/[Nn][Ee][Tt] | darwin:1*/[Vv][Oo][Ll][Uu][Mm][Ee][Ss]/*/[Nn][Ee][Tt]) return 0 ;;
+            darwin:/[Vv][Oo][Ll][Uu][Mm][Ee][Ss]/*/[Nn][Ee][Tt][Ww][Oo][Rr][Kk]/[Ss][Ee][Rr][Vv][Ee][Rr][Ss]) return 0 ;;
+            darwin:1*/[Vv][Oo][Ll][Uu][Mm][Ee][Ss]/*/[Nn][Ee][Tt][Ww][Oo][Rr][Kk]/[Ss][Ee][Rr][Vv][Ee][Rr][Ss]) return 0 ;;
             linux:/net | linux:1*/net) return 0 ;;
+            linux:/proc/*/root | linux:/proc/*/cwd | linux:1*/proc/*/root | linux:1*/proc/*/cwd) return 0 ;;
             *) ;;
           esac
           ;;

@@ -40,9 +40,9 @@ up5=$up3$up$up
 for OSTYPE in msys cygwin linux-gnu darwin24; do
   FORM=0
   case "$OSTYPE" in
-    msys | cygwin) windows=network autofs=local darwin=local ;;
-    linux*) windows=local autofs=network darwin=local ;;
-    *) windows=local autofs=network darwin=network ;;
+    msys | cygwin) windows=network autofs=local darwin=local procroot=network ;;
+    linux*) windows=local autofs=network darwin=local procroot=network ;;
+    *) windows=local autofs=network darwin=network procroot=local ;;
   esac
   for path in "//host/files" "\\\\host\\files" "/\\host\\files" "///host/files" "\\\\?\\C:\\x"; do
     judge network "$path" "$BASE"
@@ -66,7 +66,7 @@ for OSTYPE in msys cygwin linux-gnu darwin24; do
   judge "$windows" proc/x /
   judge "$windows" proc/x ""
   judge local ./proc/x .
-  [[ ! -d /proc/self/root ]] || judge "$windows" ./x /proc/self/root
+  [[ ! -d /proc/self/root ]] || judge "$procroot" ./x /proc/self/root
   judge "$windows" "${up3}other/x" /linked/to/a/share
   for path in ./mkt ../mkt ""; do
     judge local "$path" "$SHARE"
@@ -92,6 +92,21 @@ for OSTYPE in msys cygwin linux-gnu darwin24; do
   judge "$autofs" ../net/x /deep/link/to/top
   judge "$windows" ../proc/x /deep/link/to/top
   judge local ./net/x /deep/link/to/top
+  for path in /proc/self/root /proc/self/root/net/host /proc/1/cwd/x /proc//self/root "${up3}proc/self/root/x" a/../../../../proc/1/root; do
+    judge "$procroot" "$path" "$BASE"
+  done
+  for path in /proc/self/status /proc/self/rootx /proc/root /proc/self/cwdir; do
+    judge "$windows" "$path" "$BASE"
+  done
+  for path in proc/self/root ./proc/1/cwd; do
+    judge local "$path" "$BASE"
+  done
+  for path in "/Volumes/Macintosh HD/net/host/x" /volumes/disk/NET /Volumes/disk/Network/Servers/host "${up3}Volumes/disk/net/host"; do
+    judge "$darwin" "$path" "$BASE"
+  done
+  for path in /Volumes/net /Volumes/disk/netx /Volumes/disk/Network Volumes/disk/net ./Volumes/disk/net; do
+    judge local "$path" "$BASE"
+  done
 done
 
 report_and_exit
