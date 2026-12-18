@@ -180,8 +180,6 @@ settings_file_is_managed() {
 
 resolve_directory_path() {
   local raw="$1"
-  raw="${raw//\\//}"
-  raw="${raw#./}"
   while [[ "$raw" == */ && ${#raw} -gt 1 && "$raw" != [A-Za-z]:/ ]]; do raw="${raw%/}"; done
 
   if [[ "$raw" == /* || "$raw" == [A-Za-z]:/* ]]; then
@@ -221,10 +219,12 @@ audit_marketplace() {
   source_type=$(mk_raw "$index" '(.value.source.source? | strings) // empty')
   source_path=$(mk_raw "$index" '(.value.source.path? | strings) // empty')
 
-  local catalog_source="repo" catalog_dir=""
+  local catalog_source="repo" catalog_dir="" read_path=""
   if [[ "$source_type" == "directory" && -n "$source_path" ]]; then
     catalog_source="directory"
-    catalog_dir=$(resolve_directory_path "$source_path")
+    read_path="${source_path//\\//}"
+    read_path="${read_path#./}"
+    catalog_dir=$(resolve_directory_path "$read_path")
   fi
 
   print_market_header() {
@@ -234,8 +234,7 @@ audit_marketplace() {
   local upstream_json
   if [[ "$catalog_source" == "directory" ]]; then
     print_market_header "directory:${catalog_dir//[[:cntrl:]]/?}"
-    local read_path="${source_path//\\//}"
-    if scopes::network_path "${read_path#./}" "$(dirname "$(dirname "$SETTINGS")")"; then
+    if scopes::network_path "$read_path" "$(dirname "$(dirname "$SETTINGS")")"; then
       record_skip "$index" "$display_key" "network-path" \
         "the directory is a network path, so it was not checked" "network path, not checked" "directory"
       return 0
