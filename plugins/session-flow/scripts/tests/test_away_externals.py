@@ -635,6 +635,14 @@ class ReportTests(unittest.TestCase):
                 labels = shown.count("<redacted:url-credential>")
                 assert labels == 1 + login.count(" ")
 
+    def test_a_cut_command_hides_every_tools_flags(self) -> None:
+        command = "ssh host 'gh secret -b zqzq" + " " * 4200 + "set NAME'"
+        assert away.COMMAND_READ_LIMIT < len(command) <= 2 * away.COMMAND_READ_LIMIT
+        assert "zq" not in away.describe_tool("Bash", {"command": command})
+        use = away_report.ToolUse("main", "t", "t", "Bash", {"command": command})
+        lines, _ = away_report.external_lines([use], float("inf"))
+        assert len(lines) == 1 and "zq" not in lines[0]
+
     def test_a_url_login_cut_after_a_continued_line_is_not_shown(self) -> None:
         start = "curl -X POST https://alice:"
         start += "zq" * ((away.COMMAND_READ_LIMIT - len(start) - 2) // 2)

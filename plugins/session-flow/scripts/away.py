@@ -476,9 +476,11 @@ def _hide_credentials(
     quotes, and a wrong guess prints a password where this only hides a harmless value. All are
     found before any is hidden, so one value never hides the start of the next. The command is
     also read with its lines joined, where a tool or flag name split over two lines is whole.
-    Only the first `limit` characters are read, and the rest is withheld. With `every_tool`, each
-    tool's flags are hidden from the start, for text whose tool name may have been cut out."""
+    Only the first `limit` characters are read, and the rest is withheld. With `every_tool`, or
+    when the read cuts the command, each tool's flags are hidden from the start, for text whose
+    tool name or verb may have been cut out."""
     withheld = len(command) - limit
+    every_tool = every_tool or withheld > 0
     command = command[:limit]
     dropped = {
         at
