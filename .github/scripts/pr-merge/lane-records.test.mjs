@@ -7,7 +7,7 @@ import { main, nextRecords } from "./lane-records.mjs";
 
 import { forgetMainTip } from "./head-ref-map.mjs";
 import { mainCall } from "./on-main.fixture.mjs";
-import { tempDir } from "../../../lib/test-tmp.mjs";
+import { tempDir } from "../lib/test-tmp.mjs";
 
 const REPO = "melodic-software/claude-code-plugins";
 const TEST_WORKFLOW = ".github/workflows/example-merge.yml";

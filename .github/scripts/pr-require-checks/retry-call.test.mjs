@@ -2,11 +2,11 @@ import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { chmodSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { fileURLToPath } from "node:url";
 import { test } from "node:test";
-import { tempDir } from "../../../lib/test-tmp.mjs";
+import { tempDir } from "../lib/test-tmp.mjs";
+import { REPO_ROOT } from "../lib/repo-root.mjs";
 
-const root = fileURLToPath(new URL("../../../", import.meta.url));
+const root = REPO_ROOT;
 const NOW = 2000000000;
 
 const run = ({ args, failures, failure = "HTTP 502: Bad Gateway", stop, unreadableStop, jumpAt }) => {

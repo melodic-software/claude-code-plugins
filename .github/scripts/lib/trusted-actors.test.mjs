@@ -3,7 +3,7 @@ import { writeFileSync } from "node:fs";
 import { join } from "node:path";
 import test from "node:test";
 
-import { tempDir } from "../../../lib/test-tmp.mjs";
+import { tempDir } from "./test-tmp.mjs";
 
 import { loadTrustedActors, loadTrustedList as triggerList } from "../../actions/check-trusted-trigger/check-trusted-trigger.mjs";
 import { LIST_FIXTURE, listCommits } from "./trusted-actors.fixtures.mjs";

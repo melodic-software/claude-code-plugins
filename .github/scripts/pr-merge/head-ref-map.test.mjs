@@ -4,12 +4,12 @@ import { spawnSync } from "node:child_process";
 import { existsSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { after, test } from "node:test";
-import { fileURLToPath } from "node:url";
 
 import { forgetMainTip, main, nextMap, onMain } from "./head-ref-map.mjs";
 
 import { mainCall } from "./on-main.fixture.mjs";
-import { tempDir } from "../../../lib/test-tmp.mjs";
+import { tempDir } from "../lib/test-tmp.mjs";
+import { repoPath } from "../lib/repo-root.mjs";
 
 const REPO = "melodic-software/claude-code-plugins";
 const dir = tempDir("head-ref-map-");
@@ -195,7 +195,7 @@ test("a bad previous map is dropped; no run cache prunes the previous map", asyn
 
 test("the gate reads the carried map", async () => {
   const { out } = await writeRun({ previous: mapOf({ 30: "a", 31: "" }) });
-  const scripts = fileURLToPath(new URL("../../../plugins/source-control/skills/babysit-prs/scripts", import.meta.url));
+  const scripts = repoPath("plugins/source-control/skills/babysit-prs/scripts");
   const load = "import json, sys; from babysit_verify_evidence import load_head_refs; print(json.dumps(load_head_refs(sys.argv[1], sys.argv[2])))";
   const run = spawnSync("python3", ["-c", load, out, REPO], { cwd: scripts, encoding: "utf8" });
   assert.equal(run.status, 0, run.stderr);

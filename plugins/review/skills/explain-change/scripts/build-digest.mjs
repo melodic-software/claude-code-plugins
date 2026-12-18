@@ -1,18 +1,34 @@
 #!/usr/bin/env node
+import { existsSync as _existsSync } from "node:fs";
+import { dirname as _dirname, join as _join } from "node:path";
+import { fileURLToPath as _fileURLToPath, pathToFileURL as _pathToFileURL } from "node:url";
+
+function _findPluginRoot(fromUrl) {
+  let dir = _dirname(_fileURLToPath(fromUrl));
+  while (!_existsSync(_join(dir, ".claude-plugin", "plugin.json"))) {
+    const parent = _dirname(dir);
+    if (parent === dir) throw new Error(`Could not locate plugin root from ${fromUrl}`);
+    dir = parent;
+  }
+  return dir;
+}
+const _PLUGIN_ROOT = _findPluginRoot(import.meta.url);
+const _pluginPath = (rel) => _join(_PLUGIN_ROOT, rel);
+const _pluginUrl = (rel) => _pathToFileURL(_pluginPath(rel));
 import { existsSync, lstatSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join, relative, resolve, isAbsolute } from "node:path";
 import { fileURLToPath } from "node:url";
 
-import { escapeHtml } from "../../../lib/html-escape.mjs";
-import { managedSettingsFiles, OptionsError, readOperatorOptions, resolveInstall } from "../../../lib/plugin-options.mjs";
-import { buildView, validateView } from "../../../lib/view-builder.mjs";
-import { findRoot, resolveBranding } from "../../../lib/view-settings.mjs";
+const { escapeHtml } = await import(_pluginUrl("lib/html-escape.mjs").href);
+const { managedSettingsFiles, OptionsError, readOperatorOptions, resolveInstall } = await import(_pluginUrl("lib/plugin-options.mjs").href);
+const { buildView, validateView } = await import(_pluginUrl("lib/view-builder.mjs").href);
+const { findRoot, resolveBranding } = await import(_pluginUrl("lib/view-settings.mjs").href);
 
 const selfDir = dirname(fileURLToPath(import.meta.url));
 const PLUGIN_ROOT = resolve(selfDir, "../../..");
 export const TEMPLATE_PATH = join(selfDir, "../templates/digest.html");
-const TOKENS_PATH = join(selfDir, "../../../reference/html-tokens.css");
+const TOKENS_PATH = _pluginPath("reference/html-tokens.css");
 const BRAND_CSS = [
   ".rv-brand { display: inline-flex; align-items: center; gap: 0.5rem; margin-right: auto; }",
   ".rv-brand svg { height: 1.5rem; width: auto; display: block; }",

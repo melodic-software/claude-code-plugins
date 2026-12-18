@@ -1,11 +1,11 @@
 // test-scope: .github/workflows/*.yml .github/actions/*/action.yml .github/scripts/**/*.sh scripts/ci-deps/package.json
 import assert from "node:assert/strict";
 import { existsSync, readFileSync, readdirSync } from "node:fs";
-import { createRequire } from "node:module";
 import { test } from "node:test";
+import { REPO_ROOT_URL, ciDepsRequire } from "./repo-root.mjs";
 
-const { parse } = createRequire(new URL("../../../scripts/ci-deps/package.json", import.meta.url))("yaml");
-const ROOT = new URL("../../../", import.meta.url);
+const { parse } = ciDepsRequire()("yaml");
+const ROOT = REPO_ROOT_URL;
 
 const LAUNCHER = /^(melodic-software\/ci-workflows\/\.github\/actions\/run-claude-cli|anthropics\/claude-code-action)@/;
 const runsModel = (step) => LAUNCHER.test(String(step.uses ?? "")) || /\bclaude\s+(-p|--print|plugin eval)\b/.test(String(step.run ?? ""));

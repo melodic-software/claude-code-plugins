@@ -1,11 +1,11 @@
 // test-scope: .github/workflows/*.yml scripts/ci-deps/package.json
 import assert from "node:assert/strict";
 import { readFileSync, readdirSync } from "node:fs";
-import { createRequire } from "node:module";
 import { test } from "node:test";
 import { expandOptionsJson } from "./workflow-text.mjs";
+import { ciDepsRequire } from "./repo-root.mjs";
 
-const { parse } = createRequire(new URL("../../../scripts/ci-deps/package.json", import.meta.url))("yaml");
+const { parse } = ciDepsRequire()("yaml");
 const dir = new URL("../../workflows/", import.meta.url);
 
 function checkStepPreambleMinutes(file, jobId, step) {

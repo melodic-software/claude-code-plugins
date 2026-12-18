@@ -4,6 +4,7 @@ import { execFileSync } from "node:child_process";
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { repoUrl } from "#lib/repo-root.mjs";
 import { test } from "node:test";
 
 import {
@@ -24,7 +25,7 @@ process.env.GIT_CONFIG_GLOBAL ??= "/dev/null";
 process.env.GIT_CONFIG_NOSYSTEM = "1";
 
 const VECTORS = JSON.parse(
-  readFileSync(new URL("../../../../../.github/scripts/post-merge-demotion-alert/demotion-record.vectors.json", import.meta.url), "utf8"),
+  readFileSync(repoUrl(".github/scripts/post-merge-demotion-alert/demotion-record.vectors.json"), "utf8"),
 );
 
 test("parseRecordMarker reads the shared record vectors as demotion-record.mjs does", () => {

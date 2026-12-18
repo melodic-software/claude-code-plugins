@@ -7,9 +7,10 @@ import { test } from "node:test";
 
 import * as holdsModule from "./merge-holds.mjs";
 import { CARRY_REFUSES, COMMENT_EDITED_QUERY, approvalCarry, ungatedSince, HOLD_PATH_CLASSES, HOLD_PATH_FLOOR, PULL_OPENED_QUERY, REVIEW_FLOOR, baseMergeCarry, baseMergesOnly, changeOf, mergedParents, costDecision, costHold, costNotices, decidedHead, decisionGaps, evidenceHold, fromRest, holds, laneChange, laneChangeIn, linkHold, main, passRefusalOf, pathHold, PIN_RE, pinHold, sameNetChange, unranHead, withPinEdit, diffFiles, needsDiff, DIFF, wholeCompare } from "./merge-holds.mjs";
-import { tempDir } from "../../../lib/test-tmp.mjs";
+import { tempDir } from "../lib/test-tmp.mjs";
 import { chain, DIFF_TEXT, LISTED, modifiedAs, PAGE_TWO } from "./capped-compare.fixture.mjs";
 import { runWithLateNonBlockingStdin } from "./race-stdin.fixture.mjs";
+import { repoPath } from "../lib/repo-root.mjs";
 
 const REPO = "owner/repo";
 const LINK = "https://github.com/owner/repo/issues/40#issuecomment-7";
@@ -2240,6 +2241,6 @@ test("labelHolds: a merge_hold_labels that is no list of labels holds every pull
 });
 
 test("this repository's tracker binding lists the built-in merge hold labels", () => {
-  const binding = JSON.parse(holdsModule.trackerBindingText(new URL("../../../docs/conventions/work-items.yaml", import.meta.url).pathname));
+  const binding = JSON.parse(holdsModule.trackerBindingText(repoPath("docs/conventions/work-items.yaml")));
   assert.deepEqual(binding.config.merge_hold_labels, [...holdsModule.MERGE_HOLD_LABELS]);
 });

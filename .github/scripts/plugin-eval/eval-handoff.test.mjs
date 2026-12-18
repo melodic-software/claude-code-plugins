@@ -3,7 +3,7 @@ import { spawnSync } from "node:child_process";
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
-import { tempDir } from "../../../lib/test-tmp.mjs";
+import { tempDir } from "../lib/test-tmp.mjs";
 import { contractAtPin } from "../lib/ci-workflows-at-pin.mjs";
 import { selectPin } from "../lib/model-credential.mjs";
 import {

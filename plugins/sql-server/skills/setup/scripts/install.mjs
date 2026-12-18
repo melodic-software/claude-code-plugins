@@ -6,7 +6,7 @@ import { createInterface } from 'node:readline';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { findOnPath } from './register.mjs';
 
-const PLUGIN_ROOT = fileURLToPath(new URL('../../../', import.meta.url));
+const PLUGIN_ROOT = fileURLToPath(new URL('./', import.meta.resolve('#package')));
 const NPM_CI = ['ci', '--omit=dev', '--ignore-scripts', '--no-audit', '--no-fund'];
 const URL_LITERAL = /new URL\(\s*(['"])([^'"]+)\1\s*,\s*import\.meta\.url\s*\)/g;
 const CMD_UNQUOTABLE = /["%\u0000-\u001F]/;

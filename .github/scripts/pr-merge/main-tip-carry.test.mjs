@@ -5,7 +5,7 @@ import { test } from "node:test";
 import { forgetMainTip, onMain } from "./head-ref-map.mjs";
 import { mainCall, TIP } from "./on-main.fixture.mjs";
 import { sharedReads } from "./rotation.mjs";
-import { tempDir } from "../../../lib/test-tmp.mjs";
+import { tempDir } from "../lib/test-tmp.mjs";
 
 const REPO = "melodic-software/claude-code-plugins";
 

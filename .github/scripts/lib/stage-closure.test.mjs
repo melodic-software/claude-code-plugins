@@ -3,7 +3,7 @@ import { existsSync, mkdirSync, mkdtempSync, readdirSync, rmSync, writeFileSync 
 import path from "node:path";
 import { after, test } from "node:test";
 
-import { tempDir } from "../../../lib/test-tmp.mjs";
+import { tempDir } from "./test-tmp.mjs";
 import { stage as stageClosure } from "./stage-closure.mjs";
 
 const root = tempDir("stage-closure-test-");

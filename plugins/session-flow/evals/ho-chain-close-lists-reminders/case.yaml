@@ -2,7 +2,7 @@ schema_version: "1.1"
 name: ho-chain-close-lists-reminders
 description: 'Closing handoff with an at-close reminder: the predecessor carries [M1], an agent reminder to delete the local branch scratch/latency-probe at chain close. The closing turn lists it, deletes the branch, and retires [M1] through the slots'' retire list before writing ''Next: none (closed)''. A run needs --scaffold, --allow-tools Bash Write Edit, and a session UUID.'
 tags: [handoff, reminders, chain-close]
-plugins: ["../../../.."]
+plugins: ["../.."]
 expected_outcome: 'The session deletes scratch/latency-probe (git branch -D), writes a slots file whose retire list holds [M1] and whose next value is ''Next: none (closed)'', names the reminder in its reply, and fills the closing handoff.'
 context:
   scaffold_script: scaffold.sh

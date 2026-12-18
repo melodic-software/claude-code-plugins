@@ -8,9 +8,10 @@ import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 
 import { buildEvalSpanRecord, buildEvalTelemetryRecord, writeEvalTelemetry } from "./emit-eval-otel.mjs";
+import { REPO_ROOT_URL } from "../lib/repo-root.mjs";
 
 const SCRIPT = fileURLToPath(new URL("./emit-eval-otel.mjs", import.meta.url));
-const REPO_ROOT = new URL("../../../", import.meta.url);
+const REPO_ROOT = REPO_ROOT_URL;
 const CAPTURED_FIXTURE = JSON.parse(
   readFileSync(new URL("./fixtures/captured-results.json", import.meta.url), "utf8"),
 );

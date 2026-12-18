@@ -4,6 +4,7 @@ import { spawnSync } from "node:child_process";
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
+import { REPO_ROOT } from "../../scripts/lib/repo-root.mjs";
 
 process.env.GIT_CONFIG_GLOBAL ??= "/dev/null";
 process.env.GIT_CONFIG_NOSYSTEM = "1";
@@ -68,7 +69,7 @@ const UNGUARDED = {
 };
 
 test("every lane script that reaches GitHub gets its fetch from the rate guard, or is listed with its reason and exactly its raw fetches", () => {
-  const root = new URL("../../../", import.meta.url).pathname;
+  const root = REPO_ROOT;
   const files = spawnSync("git", ["-C", root, "ls-files", ".github/*.mjs", ".github/*.js"], { encoding: "utf8" })
     .stdout.split("\n")
     .filter((file) => file && existsSync(join(root, file)) && !/\.test\.[cm]?js$/.test(file) && !file.includes("/node_modules/") && !file.includes("/fixtures/") && !file.includes("/probe/"));

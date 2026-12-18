@@ -135,8 +135,9 @@ test("a cut through a block scalar the parser reads keeps the case without the p
 });
 
 test("a paid grader named to leave the copy drops the case and deletes nothing outside it", () => {
+  const escapeName = `${"../".repeat(3)}outside`;
   const files = {
-    "evals/escape/case.yaml": MIXED_YAML.replace("  - name: kind", "  - name: ../../../outside").replace(
+    "evals/escape/case.yaml": MIXED_YAML.replace("  - name: kind", `  - name: ${escapeName}`).replace(
       "    criteria: >-\n      The reply is kind.",
       '    criteria: "The reply is kind."',
     ),
