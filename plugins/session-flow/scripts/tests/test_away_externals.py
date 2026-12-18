@@ -173,6 +173,7 @@ HIDDEN = [
     "gh secret set NAME -b{pw}",
     "gh secret -R o/r set NAME --body {pw}",
     "gh secret --repo o/r set NAME -b {pw}",
+    "ssh host 'curl -u $(printf %s $(printf alice:) {pw}) https://example.invalid'",
     'ssh host \'curl "--user" "alice:{pw}" https://example.invalid\'',
     "curl '-u' 'alice:{pw}' https://example.invalid",
     'npm publish "--token"={pw}',
@@ -562,6 +563,7 @@ class ReportTests(unittest.TestCase):
             "gh secret " * 900,
             "curl -u " + "${" * 5000,
             "curl -u " + "`" * 9000,
+            "curl -u " + "$(a" * 3000 + ")" * 3000,
             "curl -u \\ " * 1500,
         ):
             with self.subTest(command[:20]):
