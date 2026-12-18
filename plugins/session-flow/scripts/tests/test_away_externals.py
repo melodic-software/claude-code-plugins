@@ -554,10 +554,12 @@ class ReportTests(unittest.TestCase):
                 action = re.split(r"&& |\n", command)[-1]
                 assert action in lines[0] or "b" * 5000 in command
 
-    def test_a_cut_command_is_described_in_time(self) -> None:
+    def test_a_long_command_is_described_in_time(self) -> None:
         for command in (
             "kubectl create " * 540,
+            "kubectl create " * 600,
             "gh secret " * 810,
+            "gh secret " * 900,
             "curl -u " + "${" * 5000,
             "curl -u " + "`" * 9000,
             "curl -u \\ " * 1500,
