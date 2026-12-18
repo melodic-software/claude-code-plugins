@@ -70,7 +70,8 @@ and unless `--no-events` or `MONITOR_POLL_EVENTS=0` is set), the script attaches
 `gh event listen` stream per PR before the initial poll, wakes immediately on PR events (coalescing bursts
 into one conditional poll pass and running the review-thread read immediately on a submitted review),
 and runs a safety poll every `--safety-interval` seconds (default 600, clamped up to `--interval`
-when larger) for conversation-tab comments and commit statuses. The stream passes the event types
+when larger) for commit statuses and any missed events (conversation-tab comments wake directly via
+`com.github.pull_request.comment.created.v1`). The stream passes the event types
 `GH_PR_EVENT_TYPES` in [`lib/gh.sh`](../../../../lib/gh.sh) defines, the one set for every
 `gh event listen` on a pull request: `gh` reuses a subscription only for the same resource and
 event types (`gh event listen --help`), so a second set opens a second subscription on the PR and
