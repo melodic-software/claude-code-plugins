@@ -4,7 +4,7 @@ set -uo pipefail
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 RUNNER="$ROOT/scripts/run-plugin-tests.sh"
 unset PLUGIN_TEST_ADVISORY
-unset PLUGIN_TEST_SHARE_WARN_ONLY PLUGIN_TEST_DEADLINE PLUGIN_TEST_LEFT_FILE
+unset PLUGIN_TEST_SHARE_WARN_ONLY PLUGIN_TEST_DEADLINE PLUGIN_TEST_LEFT_FILE PLUGIN_TEST_PRINT_LOCK_WAIT
 export PLUGIN_TEST_SUITE_BUDGET=0
 # shellcheck source=lib/test-harness.sh
 . "$ROOT/scripts/lib/test-harness.sh"
@@ -676,6 +676,50 @@ killed_serial="$scratch/killed-serial.txt"
 printf '%s\n' plugins/a/a.test.sh >"$killed_serial"
 PLUGIN_TEST_SERIAL_LIST="$killed_serial" run_runner 1 "with no deadline a left marker does not excuse a missing result" --root "$deadline_killed"
 assert_output_has "the missing result is named" "no result recorded"
+
+run_runner_bounded() {
+  local bound="$1" want_rc="$2" label="$3" rc=0
+  shift 3
+  RUN_OUTPUT="$(timeout "$bound" bash "$RUNNER" "$@" 2>&1)" || rc=$?
+  if [[ "$rc" -eq "$want_rc" ]]; then
+    ok "$label (rc=$rc inside ${bound}s)"
+  else
+    fail "$label: expected rc=$want_rc inside ${bound}s, got rc=$rc (124 is a timeout); output: $RUN_OUTPUT"
+  fi
+}
+
+log_gone="$(make_root log-dir-gone)"
+# shellcheck disable=SC2016 # the fixture suite expands this, not this file.
+write_suite "$log_gone" plugins/a/a.test.sh 'rm -rf "$PLUGIN_TEST_LOG_DIR"; echo "ok: a"'
+log_gone_tmp="$scratch/tmp-log-dir-gone"
+mkdir -p "$log_gone_tmp"
+TMPDIR="$log_gone_tmp" PLUGIN_TEST_SERIAL_LIST="$empty_list" \
+  run_runner_bounded 20 1 "a log directory deleted mid-run fails the run instead of hanging" --root "$log_gone"
+assert_output_has "the worker names the missing log directory" "error: log directory $log_gone_tmp/tmp."
+assert_output_has "the suite whose result was lost is named" "FAIL: plugins/a/a.test.sh (no result recorded"
+
+stale_lock="$(make_root stale-print-lock)"
+# shellcheck disable=SC2016 # the fixture suite expands this, not this file.
+write_suite "$stale_lock" plugins/a/a.test.sh ': >"$PLUGIN_TEST_LOG_DIR/.print-lock"; echo "ok: a"'
+# shellcheck disable=SC2016 # the fixture suite expands this, not this file.
+write_suite "$stale_lock" plugins/b/b.test.sh 'until [[ -e "$PLUGIN_TEST_LOG_DIR/.print-lock" ]]; do sleep 0.05; done; echo "ok: b"'
+stale_lock_tmp="$scratch/tmp-stale-print-lock"
+mkdir -p "$stale_lock_tmp"
+TMPDIR="$stale_lock_tmp" PLUGIN_TEST_PRINT_LOCK_WAIT=1 PLUGIN_TEST_SERIAL_LIST="$empty_list" \
+  run_runner_bounded 20 1 "a print lock no worker releases fails the run instead of hanging" --root "$stale_lock" --jobs 2
+if grep -qE "^error: plugins/a/a\.test\.sh waited 1s for the print lock ${stale_lock_tmp}/tmp\.[^/]+/\.print-lock" <<<"$RUN_OUTPUT"; then
+  ok "the worker names the stale print lock in the run's log directory"
+else
+  fail "no error naming $stale_lock_tmp/tmp.*/.print-lock; output: $RUN_OUTPUT"
+fi
+assert_output_has "a suite that could not print is named as unreported" "FAIL: plugins/a/a.test.sh (no result recorded"
+assert_output_has "its sibling is named as unreported too" "FAIL: plugins/b/b.test.sh (no result recorded"
+
+for bad in 0 x ''; do
+  PLUGIN_TEST_PRINT_LOCK_WAIT="$bad" PLUGIN_TEST_SERIAL_LIST="$empty_list" \
+    run_runner 2 "a print-lock wait of '$bad' is rejected" --root "$deadline_inherit"
+done
+assert_output_has "the bad print-lock wait is named" "PLUGIN_TEST_PRINT_LOCK_WAIT must be a positive integer (got '')"
 
 for bad in x -1 ''; do
   PLUGIN_TEST_DEADLINE="$bad" PLUGIN_TEST_SERIAL_LIST="$empty_list" \
