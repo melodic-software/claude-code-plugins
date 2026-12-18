@@ -635,6 +635,26 @@ class ReportTests(unittest.TestCase):
                 labels = shown.count("<redacted:url-credential>")
                 assert labels == 1 + login.count(" ")
 
+    def test_a_url_login_cut_after_a_continued_line_is_not_shown(self) -> None:
+        start = "curl -X POST https://alice:"
+        start += "zq" * ((away.COMMAND_READ_LIMIT - len(start) - 2) // 2)
+        start += "z" * (away.COMMAND_READ_LIMIT - len(start) - 2) + "\\\n"
+        assert len(start) == away.COMMAND_READ_LIMIT
+        command = start + "x" * 3000 + "@x.invalid/"
+        assert "zq" not in away.describe_tool("Bash", {"command": command})
+
+    def test_an_escaped_quoted_value_over_lines_is_not_shown(self) -> None:
+        for command in (
+            'ssh host "curl -u \\"alice:abc\nzqzq\\" https://example.invalid"',
+            "ssh host 'curl -u \\'alice:abc\nzqzq\\' https://example.invalid'",
+        ):
+            with self.subTest(command=command[:20]):
+                use = away_report.ToolUse(
+                    "main", "t", "t", "Bash", {"command": command}
+                )
+                lines, _ = away_report.external_lines([use], float("inf"))
+                assert len(lines) == 1 and "zq" not in lines[0]
+
     def test_a_quoted_value_cut_by_the_read_is_not_shown(self) -> None:
         for start, close in (
             ("curl -X POST https://example.invalid -u $'abc\\' zqzq", "'"),
