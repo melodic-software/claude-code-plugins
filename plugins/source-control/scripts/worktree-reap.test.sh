@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# test-scope: plugins/source-control/scripts/lib/worktree-cleanup-ops.sh
 set -uo pipefail
 unset GIT_DIR GIT_WORK_TREE GIT_CONFIG
 
@@ -100,7 +101,7 @@ EOF
 WRAP_SCRIPTS="$TEST_TMPDIR/wrap-scripts"
 STALE_LOG="$TEST_TMPDIR/stale-calls.log"
 mkdir -p "$WRAP_SCRIPTS/lib" "$TEST_TMPDIR/lib"
-cp -p "$SCRIPT_DIR/lib/worktree-facts.sh" "$WRAP_SCRIPTS/lib/"
+cp -p "$SCRIPT_DIR/lib/worktree-facts.sh" "$SCRIPT_DIR/lib/landed-work-parallel.sh" "$WRAP_SCRIPTS/lib/"
 cp -p "$SCRIPT_DIR/../lib/gh.sh" "$TEST_TMPDIR/lib/"
 cp -p "$SCRIPT_DIR/landed-work.sh" "$SCRIPT_DIR/worktree-root-resolve.sh" \
   "$SCRIPT_DIR/worktree-root-legacy.sh" "$SCRIPT_DIR/worktree-include.sh" "$SCRIPT_DIR/worktree-held-files.sh" "$SCRIPT_DIR/reap-stale-plugin-records.sh" "$WRAP_SCRIPTS/"
@@ -253,13 +254,30 @@ assert_dir_exists "held worktree stays on disk" "$ROOT_PROC/wt-held"
 
 PROC_EMPTY="$TEST_TMPDIR/proc-empty"
 mkdir -p "$PROC_EMPTY"
+rc_empty=0
 OUT_EMPTY="$(
   CLAUDE_CONFIG_DIR="$CFG" HOSTNAME="$HOST_NAME" \
     WORKTREE_REAP_PROC_ROOT="$PROC_EMPTY" WORKTREE_REAP_NOW="$NOW_TS" \
     bash "$REAP" --root "$ROOT_PROC" --no-log --no-pr-proof 2>&1
-)"
-assert_contains "unreadable/empty /proc fails closed with process-scan skip" "$OUT_EMPTY" "process-scan=1"
+)" || rc_empty=$?
+if $is_windows; then
+  assert_contains "unreadable/empty /proc fails closed with process-scan skip" "$OUT_EMPTY" "process-scan=1"
+else
+  assert_exit "unreadable/empty /proc fails closed with exit 3" 3 "$rc_empty"
+  assert_contains "unreadable/empty /proc names processes source" "$OUT_EMPTY" "processes"
+fi
 assert_dir_exists "worktree survives unreadable /proc" "$ROOT_PROC/wt-held"
+
+BAD_REPORT="$TEST_TMPDIR/bad-in-use.json"
+printf '{not-json\n' >"$BAD_REPORT"
+OUT_BAD_RPT="$(
+  CLAUDE_CONFIG_DIR="$CFG" HOSTNAME="$HOST_NAME" \
+    WORKTREE_IN_USE_REPORT="$BAD_REPORT" WORKTREE_REAP_PROC_ROOT="$PROC_OK" WORKTREE_REAP_NOW="$NOW_TS" \
+    bash "$REAP" --root "$ROOT_PROC" --no-log --no-pr-proof 2>&1
+)"
+assert_exit "malformed in-use report refuses reap with exit 3" 3 "$?"
+assert_contains "malformed in-use report explains unreadable JSON" "$OUT_BAD_RPT" "unreadable"
+assert_dir_exists "worktree survives malformed in-use report" "$ROOT_PROC/wt-held"
 
 IFS=$'\t' read -r REPO_ROLL _ORIGIN_ROLL <<<"$(mkrepo_with_origin)"
 ROOT_ROLL="$TEST_TMPDIR/root-roll"
@@ -485,7 +503,7 @@ assert_eq "record: stranded work is review" "review stranded kept" "$(row "$RUN_
 
 WEIRD_SCRIPTS="$TEST_TMPDIR/weird-scripts"
 mkdir -p "$WEIRD_SCRIPTS/lib"
-cp -p "$SCRIPT_DIR/lib/worktree-facts.sh" "$WEIRD_SCRIPTS/lib/"
+cp -p "$SCRIPT_DIR/lib/worktree-facts.sh" "$SCRIPT_DIR/lib/worktree-claim-stale.sh" "$SCRIPT_DIR/lib/landed-work-parallel.sh" "$WEIRD_SCRIPTS/lib/"
 cp -p "$SCRIPT_DIR/worktree-root-resolve.sh" "$SCRIPT_DIR/worktree-root-legacy.sh" \
   "$SCRIPT_DIR/worktree-include.sh" "$SCRIPT_DIR/worktree-claim.sh" "$SCRIPT_DIR/worktree-held-files.sh" "$WEIRD_SCRIPTS/"
 cat >"$WEIRD_SCRIPTS/landed-work.sh" <<EOF
@@ -513,7 +531,7 @@ assert_eq "record: a [gone] worktree whose commits a remote holds (risk ok) is r
 
 ODD_SCRIPTS="$TEST_TMPDIR/odd-scripts"
 mkdir -p "$ODD_SCRIPTS/lib"
-cp -p "$SCRIPT_DIR/lib/worktree-facts.sh" "$ODD_SCRIPTS/lib/"
+cp -p "$SCRIPT_DIR/lib/worktree-facts.sh" "$SCRIPT_DIR/lib/worktree-claim-stale.sh" "$SCRIPT_DIR/lib/landed-work-parallel.sh" "$ODD_SCRIPTS/lib/"
 cp -p "$SCRIPT_DIR/worktree-root-resolve.sh" "$SCRIPT_DIR/worktree-root-legacy.sh" \
   "$SCRIPT_DIR/landed-work.sh" "$SCRIPT_DIR/worktree-claim.sh" "$SCRIPT_DIR/worktree-held-files.sh" "$ODD_SCRIPTS/"
 printf '#!/usr/bin/env bash\nprintf '"'"'ODDSTATUS\\tx\\ty\\n'"'"'\nexit 1\n' >"$ODD_SCRIPTS/worktree-include.sh"
@@ -832,27 +850,6 @@ assert_exit "a reap without lib/worktree-holders.sh beside it refuses with exit 
 assert_contains "the refusal names the missing holder library" "$LONE_ERR" "lib/worktree-holders.sh not found"
 assert_dir_exists "the reap refused for its holder library leaves the held worktree" "$ROOT_PROC/wt-held"
 
-path_without() {
-  local farm="$1" d f n
-  local -a dirs files
-  local -A skip=() have=()
-  shift
-  for n in "$@"; do skip[$n]=1; done
-  mkdir -p "$farm"
-  IFS=: read -ra dirs <<<"$PATH"
-  for d in "${dirs[@]}"; do
-    files=()
-    for f in "$d"/*; do
-      n="${f##*/}"
-      n="${n,,}"
-      n="${n%.exe}"
-      [[ -f "$f" && -x "$f" && -z "${skip[$n]+x}" && -z "${have[$n]+x}" ]] || continue
-      have[$n]=1
-      files+=("$f")
-    done
-    ((${#files[@]})) && ln -s "${files[@]}" "$farm/"
-  done
-}
 PS_PATH=""
 $is_windows && PS_PATH=":$(dirname "$(command -v powershell.exe)")"
 FARM="$TEST_TMPDIR/path-no-gnu"
@@ -986,7 +983,7 @@ fi
 CACHE_SCRIPTS="$TEST_TMPDIR/cache-scripts"
 LW_LOG="$TEST_TMPDIR/cache-landed-work.log"
 mkdir -p "$CACHE_SCRIPTS/lib"
-cp -p "$SCRIPT_DIR/lib/worktree-facts.sh" "$CACHE_SCRIPTS/lib/"
+cp -p "$SCRIPT_DIR/lib/worktree-facts.sh" "$SCRIPT_DIR/lib/worktree-claim-stale.sh" "$SCRIPT_DIR/lib/landed-work-parallel.sh" "$CACHE_SCRIPTS/lib/"
 cp -p "$SCRIPT_DIR/worktree-root-resolve.sh" "$SCRIPT_DIR/worktree-root-legacy.sh" "$SCRIPT_DIR/worktree-include.sh" \
   "$SCRIPT_DIR/worktree-claim.sh" "$SCRIPT_DIR/worktree-held-files.sh" "$SCRIPT_DIR/reap-stale-plugin-records.sh" "$CACHE_SCRIPTS/"
 cat >"$CACHE_SCRIPTS/landed-work.sh" <<EOF
