@@ -101,10 +101,11 @@ for OSTYPE in msys cygwin linux-gnu darwin24; do
   for path in proc/self/root ./proc/1/cwd; do
     judge local "$path" "$BASE"
   done
-  for path in "/Volumes/Macintosh HD/net/host/x" /volumes/disk/NET /Volumes/disk/Network/Servers/host "${up3}Volumes/disk/net/host"; do
+  for path in "/Volumes/Macintosh HD/net/host/x" /volumes/disk/NET /Volumes/disk/Network/Servers/host "${up3}Volumes/disk/net/host" \
+    /Volumes/disk/dir/net /System/Volumes/Data/net/host /system/volumes/data/Network/Servers/host "${up3}System/Volumes/Data/net"; do
     judge "$darwin" "$path" "$BASE"
   done
-  for path in /Volumes/net /Volumes/disk/netx /Volumes/disk/Network Volumes/disk/net ./Volumes/disk/net; do
+  for path in /Volumes/net /Volumes/disk/netx /Volumes/disk/Network Volumes/disk/net ./Volumes/disk/net /System/Volumes/net /System/Volumes/Data/netx System/Volumes/Data/net; do
     judge local "$path" "$BASE"
   done
 done
