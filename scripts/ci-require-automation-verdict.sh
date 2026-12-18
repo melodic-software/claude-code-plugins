@@ -239,7 +239,6 @@ while [[ "$attempt" -lt "$max_attempts" ]]; do
       read_suite_verdict "$suite_id" "$url"
       verdict="$suite_verdict"
       if [[ -z "$verdict" && "$conclusion" == success ]]; then
-        # A no-op run (a twin event, or a label change the trigger ignores) publishes no verdict; the newest older run that published one decides.
         latest_id=$(jq -r '.id' <<<"$latest")
         while IFS= read -r older; do
           older_status=$(jq -r '.status // ""' <<<"$older")
