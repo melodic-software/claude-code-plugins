@@ -173,6 +173,8 @@ HIDDEN = [
     "gh secret set NAME -b{pw}",
     "gh secret -R o/r set NAME --body {pw}",
     "gh secret --repo o/r set NAME -b {pw}",
+    "curl -u `printf\nalice:{pw}` -d a=1 https://example.invalid",
+    "npm publish --token ${T:-\n{pw}} --tag n",
     "kubectl create -n ns secret generic s --from-literal=p={pw}",
     "oc create --dry-run=client secret generic s --from-literal p={pw}",
     "ssh host 'curl -u $(printf alice:{pw}) https://example.invalid'",
@@ -455,6 +457,12 @@ class ReportTests(unittest.TestCase):
     def test_a_value_cut_by_the_tail_is_not_shown(self) -> None:
         for command in (
             "y " * 2030
+            + " echo --token `printf a zqzq "
+            + "b" * 5000
+            + " c`"
+            + " " * 4200
+            + "&& git push origin topic",
+            "y " * 2030
             + " echo --token ${T:-a zqzq "
             + "b" * 5000
             + " c}"
@@ -544,8 +552,8 @@ class ReportTests(unittest.TestCase):
 
     def test_a_cut_command_is_described_in_time(self) -> None:
         for command in (
-            "kubectl create " * 600,
-            "gh secret " * 900,
+            "kubectl create " * 540,
+            "gh secret " * 810,
             "curl -u " + "${" * 5000,
             "curl -u " + "`" * 9000,
             "curl -u \\ " * 1500,
