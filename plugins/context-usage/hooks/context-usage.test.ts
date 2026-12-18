@@ -191,9 +191,8 @@ const world = (stub: any, init: Partial<World> = {}, env: Record<string, string>
   })
   on('fs.rename', ($: unknown, e: { from?: string; to?: string; oldPath?: string; newPath?: string; path?: string; dest?: string }) => {
     const fromRaw = e.from ?? e.oldPath ?? e.path ?? ''
-    const toRaw = e.to ?? e.newPath ?? e.dest ?? ''
     const from = key(fromRaw)
-    const to = key(toRaw)
+    const to = key(e.to ?? e.newPath ?? e.dest ?? '')
     w.fsOps.push(`rename:${from}->${to}`)
     const outcome = w.renameOutcomes.shift() ?? 'ok'
     if (outcome === 'fail') throw new Error('EPERM: rename failed')
@@ -201,7 +200,7 @@ const world = (stub: any, init: Partial<World> = {}, env: Record<string, string>
     if (file === undefined) throw new Error(`ENOENT: ${fromRaw}`)
     delete w.files[from]
     w.files[to] = { ...file, mtimeMs: nowMs }
-    w.writes.push({ target: toRaw, from: fromRaw, text: file.text })
+    w.writes.push({ target: to, from, text: file.text })
     return { value: undefined }
   })
   on('fs.remove', ($: unknown, e: { path: string }) => {
