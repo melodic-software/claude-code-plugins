@@ -66,7 +66,6 @@ jobs:
       pr-number: ${{ inputs['pr-number'] || '' }}
       options-json: ${{ format('{{"scope":{0},"targets":{1},"role":"automations","config-path":"automation.json","broker-url":{2},"broker-audience":{3},"traceparent":{4}}}', toJSON(inputs.scope || ''), toJSON(inputs.targets || ''), toJSON(vars.LANES_BROKER_URL), toJSON(vars.LANES_BROKER_AUDIENCE), toJSON(needs.verify-trigger.outputs.traceparent)) }}
     secrets:
-      CLAUDE_API_KEY: ${{ secrets.AUTOMATIONS_CLAUDE_API_KEY }}
       CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.AUTOMATIONS_CLAUDE_CODE_OAUTH_TOKEN }}
       FALLBACK_CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.FALLBACK_CLAUDE_CODE_OAUTH_TOKEN }}
       CUSTOM_AGENT_TOKEN: ${{ secrets.CUSTOM_AGENT_TOKEN }}
