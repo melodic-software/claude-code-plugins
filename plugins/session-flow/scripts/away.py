@@ -388,7 +388,7 @@ _CREDENTIALS = (
     (
         re.compile(""),
         _credential_flags(
-            rf"--(?i:[\w-]{{0,30}}(?:password|passwd|passphrase|token|otp|secret|key|credentials?)|proxy-user){_GAP}+"
+            rf"--(?i:[\w-]{{0,31}}(?:password|passwd|passphrase|token|otp|secret|key|credential)s?|proxy-user){_GAP}+"
         ),
     ),
     (
@@ -408,10 +408,12 @@ _CREDENTIALS = (
     ),
     (
         re.compile(r"\baws\b.{0,2000}?\s(?:secretsmanager|ssm)\b", re.S),
-        _credential_flags(rf"--(?:secret-string|secret-binary|value){_GAP}+"),
+        _credential_flags(
+            rf"--(?:secret-string|secret-binary|value|cli-input-json|cli-input-yaml){_GAP}+"
+        ),
     ),
     (
-        re.compile(r"\bkubectl\b.{0,2000}?\screate\s+secret\b", re.S),
+        re.compile(r"\b(?:kubectl|oc)\b.{0,2000}?\screate\s+secret\b", re.S),
         _credential_flags(rf"--from-literal{_GAP}+"),
     ),
     (

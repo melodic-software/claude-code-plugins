@@ -172,7 +172,10 @@ HIDDEN = [
     "az keyvault secret set --vault-name v --name n --value {pw}",
     "aws secretsmanager create-secret --name n --secret-string {pw}",
     "aws ssm put-parameter --name n --type SecureString --value {pw}",
-    "kubectl create secret generic s --from-literal=password={pw}",
+    "kubectl create secret generic s --from-literal=dsn={pw}",
+    "oc create secret generic s --from-literal=a={pw}",
+    "az containerapp secret set -n app --secrets name={pw}",
+    'aws ssm put-parameter --cli-input-json \'{"Value": "{pw}"}\'',
     "aws configure set aws_secret_access_key {pw}",
     "aws configure set aws_session_token {pw}",
 ]
@@ -184,7 +187,10 @@ READABLE = [
     "docker login --password-stdin reg",
     "git push -u origin topic && curl -s https://example.invalid",
     "aws configure set region us-east-1",
-    "gh secret list --repo o/r",
+    "gh secret set NAME --app actions < f",
+    "az keyvault secret show --vault-name v --name n",
+    "aws ssm get-parameter --name n",
+    "kubectl create secret generic s --type Opaque",
     "tool --keyboard us",
 ]
 
