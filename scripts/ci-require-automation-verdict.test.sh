@@ -67,6 +67,7 @@ gh_read() {
       if [[ -n "${STUB_CHECKS_BY_SUITE:-}" ]]; then
         local suite_num="${endpoint#*check-suites/}"
         suite_num="${suite_num%%/check-runs*}"
+        [[ "${STUB_FAIL_SUITE:-}" != "$suite_num" ]] || return 1
         jq -c --arg sid "$suite_num" '.[$sid] // {"check_runs":[]}' <<<"$STUB_CHECKS_BY_SUITE"
       else
         printf '%s\n' "$STUB_CHECKS"
@@ -175,7 +176,7 @@ run_case() {
     STUB_PULL_AUTHOR="${CASE_PULL_AUTHOR-kyle-sexton}" STUB_PULL_CHANGED="${CASE_CHANGED-1}" STUB_FILES="${CASE_FILES-[]}" \
     STUB_PR_DETAIL="${CASE_PR_DETAIL-$DEP_PR_AUTO}" STUB_COMMITS="${CASE_COMMITS-$DEP_COMMITS_AUTO}" \
     STUB_FAIL="${CASE_FAIL:-}" STUB_RUNS="$runs_json" STUB_CHECKS="${CASE_CHECKS-$GOOD_CHECKS}" \
-    STUB_CHECKS_BY_SUITE="${CASE_CHECKS_BY_SUITE:-}" \
+    STUB_CHECKS_BY_SUITE="${CASE_CHECKS_BY_SUITE:-}" STUB_FAIL_SUITE="${CASE_FAIL_SUITE:-}" \
     bash -e "$TMP_ROOT/body.sh" 2>&1)" && rc=0 || rc=$?
   if [[ "$rc" -ne "$want_rc" ]]; then
     fail "$label: expected rc=$want_rc got rc=$rc out='$out'"
@@ -312,7 +313,15 @@ CASE_REPO="$CAPTURED_REVIEW_REPO" CASE_HEAD_REPO="$CAPTURED_REVIEW_REPO" CASE_HE
   "runs/20) did not execute a passing 'Review Pull Request / Publish Pipeline Verdict' job (status='completed', conclusion='failure')"
 CASE_REPO="$CAPTURED_REVIEW_REPO" CASE_HEAD_REPO="$CAPTURED_REVIEW_REPO" CASE_HEAD="$CAPTURED_REVIEW_HEAD" CASE_PR="$CAPTURED_REVIEW_PR" \
   CASE_CHECKS_BY_SUITE='{"505":'"$GOOD_CHECKS"',"520":'"$EMPTY_CHECKS"',"525":'"$EMPTY_CHECKS"'}' run_case "fallback stops at a newer failed run without a verdict" 1 pull_request "$NEWER_FAILED_RUN_NO_VERDICT_BETWEEN" \
-  "status='missing'"
+  "runs/20) did not execute a passing 'Review Pull Request / Publish Pipeline Verdict' job (status='missing', conclusion='missing')"
+CASE_REPO="$CAPTURED_REVIEW_REPO" CASE_HEAD_REPO="$CAPTURED_REVIEW_REPO" CASE_HEAD="$CAPTURED_REVIEW_HEAD" CASE_PR="$CAPTURED_REVIEW_PR" CASE_FAIL_SUITE=505 \
+  CASE_CHECKS_BY_SUITE='{"505":'"$GOOD_CHECKS"',"525":'"$EMPTY_CHECKS"'}' run_case "check-suite read failure during the fallback fails closed with a re-run hint" 1 pull_request "$SAME_EVENT_NOOP_SUCCESS_NEWER" \
+  "::error::$CAPTURED_REVIEW_HEAD: could not read Publish Pipeline Verdict check run for suite 505 ($CAPTURED_REVIEW_RUN_BASE_URL/15); re-run this run."
+if [[ "$(grep -c 'check-suites/' "$TMP_ROOT/log")" -eq 2 ]]; then
+  ok "fallback read failure stops after the failed suite read"
+else
+  fail "expected exactly two check-suite reads ending at suite 505, got: $(cat "$TMP_ROOT/log")"
+fi
 CASE_REPO="$CAPTURED_REVIEW_REPO" CASE_HEAD_REPO="$CAPTURED_REVIEW_REPO" CASE_HEAD="$CAPTURED_REVIEW_HEAD" CASE_PR="$CAPTURED_REVIEW_PR" \
   CASE_CHECKS_BY_SUITE='{"505":'"$EMPTY_CHECKS"',"525":'"$EMPTY_CHECKS"'}' run_case "no run at the head published a verdict fails closed" 1 pull_request "$ALL_NOOPS_BOTH_EVENTS" \
   "status='missing'"

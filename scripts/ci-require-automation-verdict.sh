@@ -247,16 +247,16 @@ while [[ "$attempt" -lt "$max_attempts" ]]; do
           older_suite_id=$(jq -r '.check_suite_id // ""' <<<"$older")
           older_url=$(jq -r '.html_url // ""' <<<"$older")
           if [[ "$older_status" != completed || ("$older_conclusion" != success && "$older_conclusion" != failure) || ! $older_suite_id =~ ^[0-9]+$ ]]; then
+            url="$older_url"
             break
           fi
           read_suite_verdict "$older_suite_id" "$older_url"
           older_verdict="$suite_verdict"
-          if [[ -n "$older_verdict" ]]; then
+          if [[ -n "$older_verdict" || "$older_conclusion" != success ]]; then
             verdict="$older_verdict"
             url="$older_url"
             break
           fi
-          [[ "$older_conclusion" == success ]] || break
         done < <(jq -c --argjson id "$latest_id" '[.[] | select(.conclusion != "skipped" and .id < $id)] | sort_by(.id) | reverse | .[]' <<<"$matched")
       fi
       verdict_status=$(jq -r '.status // ""' <<<"$verdict")
