@@ -182,6 +182,9 @@ HIDDEN = [
     "ssh host 'curl -u $( (printf alice:); printf {pw}) https://example.invalid'",
     "ssh host 'curl -u $(case x in x) printf alice:{pw};; esac) https://example.invalid'",
     "curl -u ${T:-$(printf %s {a,b} {pw})} https://example.invalid",
+    "curl -u 'a b'${T:-\"alice:" + "a" * 210 + '}b {pw}"} https://example.invalid',
+    'curl -u "a ${T:-"b c {pw}"}" https://example.invalid',
+    'curl \\\n-\\\nu ${T:-"}"$(printf %s {a,b} {pw})} https://example.invalid',
     'ssh host \'curl -u "${T:-"alice:abc {pw}"}" https://example.invalid\'',
     'curl -u ${T:-"}"$(printf %s {a,b} {pw})} https://example.invalid',
     'ssh host "curl -u \\"$(printf %s \\"a b\\" {pw})\\" https://example.invalid"',
@@ -592,6 +595,19 @@ class ReportTests(unittest.TestCase):
                 started = time.process_time()
                 away.describe_tail(command)
                 assert time.process_time() - started < 5
+
+    def test_a_start_shown_alone_hides_every_tools_flags(self) -> None:
+        command = (
+            "mkdir -p ${D} && gh secret -b zqzq"
+            + " " * 4200
+            + "set NAME "
+            + "y " * 2500
+            + "&& git push origin topic"
+        )
+        assert "set" not in command[: away.COMMAND_READ_LIMIT]
+        use = away_report.ToolUse("main", "t", "t", "Bash", {"command": command})
+        lines, _ = away_report.external_lines([use], float("inf"))
+        assert len(lines) == 1 and "zq" not in lines[0]
 
     def test_a_word_cut_at_the_end_of_the_read_start_is_not_shown(self) -> None:
         command = (

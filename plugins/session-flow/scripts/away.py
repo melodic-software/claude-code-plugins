@@ -537,7 +537,7 @@ def describe_tail(command: str) -> str:
         )
     hidden = _hide_credentials(command, len(command), every_tool=cut)
     if cut and _TAIL_MARK not in hidden:
-        hidden = _hide_credentials(head)
+        hidden = _hide_credentials(head, every_tool=True)
     elif cut:
         head, tail = hidden.split(_TAIL_MARK, 1)
         head = (
