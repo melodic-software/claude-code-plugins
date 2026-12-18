@@ -170,7 +170,6 @@ jobs:
           artifact-ids: ${{ steps.opts.outputs.edit-artifact-id }}
           path: ${{ runner.temp }}/edit
 
-      # Runs the default branch's hook before the edit applies, so no pull request text runs before the runner is isolated.
       - name: Run the suite's stage hook
         if: steps.credential.outputs.present == 'true' && inputs.mode == 'pass' && steps.opts.outputs.probes != 'true'
         env:
