@@ -109,7 +109,7 @@ print(", ".join(bad))
 
 in_use_match_source() {
   local report_file="$1" target="$2" out
-  out="$(printf '%s\0' "$target" | in_use_match_batch "$report_file")" || return $?
+  out="$(printf '%s\0' "$target" | in_use_match_batch "$report_file")" || return 2
   if [[ -n "$out" ]]; then
     printf '%s\n' "${out#*$'\t'}"
     return 0

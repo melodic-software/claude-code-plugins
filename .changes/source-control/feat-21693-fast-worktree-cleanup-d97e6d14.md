@@ -8,4 +8,8 @@ bump: minor
 
 ### Changed
 
+- `worktree-reap.sh` now holds a landed worktree with leftover files for `worktree_held_release_days`, which defaults to `worktree_stale_days` (14) instead of 30.
+- `worktree-reap.sh` now removes detached, dirty and unlanded worktrees untouched for `worktree_stale_days`, with `--force` when dirty, and deletes their branches after writing a `refs/reaped/` recovery ref and archive.
+- `worktree-reap.sh` now removes a landed, clean worktree whose remote branch still exists once it passes the age check, instead of keeping it as `remote-not-gone`.
+- `worktree-reap.sh` exits 3 and removes nothing when the in-use check cannot cover every source.
 - Parallelized `landed-work.sh` with stranded-only peer detection and `GIT_NO_LAZY_FETCH=1`, updated `worktree-claim.sh stale` to ignore the calling session transcript, added `--skip-dry-run` to `reap-orphaned-plugin-records.sh`, and refreshed `skills/worktree/context/cleanup.md`.

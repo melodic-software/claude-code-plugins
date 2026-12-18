@@ -1024,4 +1024,36 @@ CLAUDE_CONFIG_DIR="$TEST_TMPDIR/bad-claude-cfg" clean_env "$NOW_BASE" --root "$R
 assert_contains "corrupt installed_plugins.json: records plugin-records-unreadable reason" "$(cat "$BAD_PLG_MAN")" "plugin-records-unreadable"
 assert_dir_exists "corrupt installed_plugins.json: fails closed and preserves worktree" "$WT_CG"
 
+MATCH_STUB="$TEST_TMPDIR/match-stub"
+mkdir -p "$MATCH_STUB"
+printf '{}\n' >"$MATCH_STUB/report.json"
+printf 'raise RuntimeError("matcher crashed")\n' >"$MATCH_STUB/worktree_in_use.py"
+crash_rc=0
+IN_USE_LIB_DIR="$MATCH_STUB" in_use_match_source "$MATCH_STUB/report.json" "$WT_CG" >/dev/null 2>&1 || crash_rc=$?
+assert_eq "in-use matcher crash: reads as check failed (2), never as no match (1)" "2" "$crash_rc"
+printf 'raise SystemExit(0)\n' >"$MATCH_STUB/worktree_in_use.py"
+none_rc=0
+IN_USE_LIB_DIR="$MATCH_STUB" in_use_match_source "$MATCH_STUB/report.json" "$WT_CG" >/dev/null 2>&1 || none_rc=$?
+assert_eq "in-use matcher with no match: returns 1" "1" "$none_rc"
+
+decide_with() {
+  (
+    # shellcheck source=lib/worktree-reap-decide.sh
+    source "$SCRIPT_DIR/lib/worktree-reap-decide.sh"
+    declare -A FACT=()
+    local kv
+    for kv in "$@"; do FACT["wt|${kv%%=*}"]="${kv#*=}"; done
+    decide wt 1
+    printf '%s\n' "$DECISION"
+  )
+}
+AGED_UNKNOWN=(held=no open_pr=no stale_aged=yes detached=no upstream=gone age_ok=yes landed_work=row
+  risk=UNKNOWN inprogress=none branch_ok=yes locked=no)
+assert_eq "decide: an in-use fact never collected keeps the worktree" "keep in-use-check-failed" \
+  "$(decide_with "${AGED_UNKNOWN[@]}" changes=0100)"
+assert_eq "decide: an aged dirty unknown-work row with in_use=no is force-removed" "remove aged-force" \
+  "$(decide_with "${AGED_UNKNOWN[@]}" in_use=no changes=0100)"
+assert_eq "decide: an aged row whose change counts are unknown (worker result missing) is kept" "keep unknown" \
+  "$(decide_with "${AGED_UNKNOWN[@]}" in_use=no changes='????')"
+
 [[ $FAILED -eq 0 ]] || exit 1

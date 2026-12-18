@@ -37,8 +37,8 @@ decide() {
     DECISION="keep process-holds"
     return
   }
-  if [[ -n "${FACT["$p|in_use"]+x}" && "${FACT["$p|in_use"]}" != no ]]; then
-    if [[ "${FACT["$p|in_use"]}" == check-failed ]]; then
+  if [[ "${FACT["$p|in_use"]:-check-failed}" != no ]]; then
+    if [[ "${FACT["$p|in_use"]:-check-failed}" == check-failed ]]; then
       DECISION="keep in-use-check-failed"
     else
       DECISION="keep in-use"
@@ -177,6 +177,10 @@ decide() {
     fi
     if [[ "${FACT["$p|open_pr"]:-no}" == unknown ]]; then
       DECISION="keep open-pr-unknown"
+      return
+    fi
+    if [[ ! "${FACT["$p|changes"]:-}" =~ ^[0-9]+$ ]]; then
+      DECISION="keep unknown"
       return
     fi
     need branch_ok || return
