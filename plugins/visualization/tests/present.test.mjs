@@ -231,7 +231,9 @@ describe("check-deck", () => {
     });
   });
 
-  test("the CLI takes --argument hosted and never runs pages-publish", { skip: process.platform === "win32" && "the fake pages-publish is a sh script" }, () => {
+  const posixSh = { skip: process.platform === "win32" && "the fake pages-publish is a sh script" };
+
+  test("the CLI takes --argument hosted and never runs pages-publish", posixSh, () => {
     const bin = join(scratch, "fake-bin");
     const marker = join(scratch, "pages-publish-ran");
     mkdirSync(bin, { recursive: true });

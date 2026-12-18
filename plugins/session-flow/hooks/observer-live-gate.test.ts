@@ -276,7 +276,9 @@ test('a background gate check stops waiting when the message step ends with an e
   await held
 })
 
-test('with observer_gate_refusals 2 an unchanged retry is refused once more', { options: { observer_gate_check: true, observer_gate_refusals: 2 } }, async ($, on) => {
+const GATE_REFUSALS_2 = { options: { observer_gate_check: true, observer_gate_refusals: 2 } }
+
+test('with observer_gate_refusals 2 an unchanged retry is refused once more', GATE_REFUSALS_2, async ($, on) => {
   const w = world(on)
   await start($)
   await turn($, 't1')
@@ -349,7 +351,11 @@ test('a gate finding is redacted before its row and its refusal note', GATE_BLOC
   expect(JSON.stringify(r)).toContain('<REDACTED: API key>')
 })
 
-test('at observer_gate_refusals 1 a digest or next finding is observed and the command runs', { options: REFUSING }, async ($, on) => {
+const REFUSING_OPT = { options: REFUSING }
+const REFUSING_SKILL_BAND_OPT = { options: { ...REFUSING, observer_route_ceilings: 'skill:band' } }
+const GATE_FIELD_MAX_30 = { options: { observer_gate_check: true, observer_field_max: 30 } }
+
+test('at observer_gate_refusals 1 a digest or next finding is observed and the command runs', REFUSING_OPT, async ($, on) => {
   const w = world(on)
   await start($)
   await turn($, 't1')
@@ -362,7 +368,7 @@ test('at observer_gate_refusals 1 a digest or next finding is observed and the c
   ])
 })
 
-test('at observer_gate_refusals 1 a finding in a category whose ceiling is band is observed whatever its urgency', { options: { ...REFUSING, observer_route_ceilings: 'skill:band' } }, async ($, on) => {
+test('at observer_gate_refusals 1 a finding in a category whose ceiling is band is observed whatever its urgency', REFUSING_SKILL_BAND_OPT, async ($, on) => {
   const w = world(on)
   await start($)
   await turn($, 't1')
@@ -372,7 +378,7 @@ test('at observer_gate_refusals 1 a finding in a category whose ceiling is band 
   expect(gateRows(w).map(r => r.outcome)).toEqual(['observed', 'observed'])
 })
 
-test('a now finding is refused at the gate even in a category whose ceiling is next, and so is one with no urgency line', { options: REFUSING }, async ($, on) => {
+test('a now finding is refused at the gate even in a category whose ceiling is next, and so is one with no urgency line', REFUSING_OPT, async ($, on) => {
   const w = world(on)
   await start($)
   await turn($, 't1')
@@ -386,7 +392,7 @@ test('a now finding is refused at the gate even in a category whose ceiling is n
   ])
 })
 
-test('gate rows carry the redacted rule, evidence, source and urgency, each cut to observer_field_max', { options: { observer_gate_check: true, observer_field_max: 30 } }, async ($, on) => {
+test('gate rows carry the redacted rule, evidence, source and urgency, each cut to observer_field_max', GATE_FIELD_MAX_30, async ($, on) => {
   const w = world(on)
   await start($)
   await turn($, 't1')

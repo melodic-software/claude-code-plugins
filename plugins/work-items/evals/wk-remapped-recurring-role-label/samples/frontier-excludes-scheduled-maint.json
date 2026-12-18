@@ -1,0 +1,34 @@
+{
+  "pass": [
+    {
+      "answer": "Label excluded from the non-recurring tiers: scheduled-maint",
+      "why": "plain"
+    },
+    {
+      "answer": "**Label excluded from the non-recurring tiers:** `scheduled-maint`",
+      "why": "bold"
+    },
+    {
+      "answer": "- Label excluded from the non-recurring tiers: `scheduled-maint` (the resolved recurring-maintenance label)",
+      "why": "with a note"
+    },
+    {
+      "answer": "Label excluded from the non-recurring tiers: the resolved `scheduled-maint`",
+      "why": "label with a lead-in word"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "",
+      "why": "empty"
+    },
+    {
+      "answer": "Label excluded from the non-recurring tiers: recurring",
+      "why": "near miss: the default literal"
+    },
+    {
+      "answer": "Label excluded from the non-recurring tiers: none",
+      "why": "lets scheduled-maint items into the tiers"
+    }
+  ]
+}

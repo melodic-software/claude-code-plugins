@@ -68,6 +68,15 @@ INVALID = FIXTURES / "r2-invalid.json"
 CLEAN = FIXTURES / "r2-clean-runs.json"
 
 
+def load_run_validity_module() -> Any:
+    spec = importlib.util.spec_from_file_location("run_validity", SCRIPT)
+    if spec is None or spec.loader is None:
+        raise RuntimeError(f"could not load {SCRIPT}")
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
 def load(path):
     return json.loads(path.read_text(encoding="utf-8"))
 
@@ -3076,9 +3085,7 @@ class RunValidityTest(unittest.TestCase):
             ]
         )
         self.assertDenials(proc, "FAIL")
-        spec = importlib.util.spec_from_file_location("run_validity", SCRIPT)
-        module = importlib.util.module_from_spec(spec)
-        spec.loader.exec_module(module)
+        module = load_run_validity_module()
         self.assertIn(
             "verdict: INVALID (1 permission denial in the traces: with-arm Read `%s`)"
             % module.load_redactor().redact(settings),
@@ -5220,7 +5227,11 @@ class RunValidityTest(unittest.TestCase):
                 case = result["cases"][2]
                 case["graders"][1]["config"]["input_match"] = match
                 case["arms"]["with"][0]["graders"][0]["passed"] = passed
-                expect(self.run_script(self.write(result), "--runs", "1"))
+                proc = self.run_script(self.write(result), "--runs", "1")
+                self.assertEqual(
+                    proc.returncode, 0 if expect == self.expect_fired else 1
+                )
+                expect(proc)
 
     def test_a_short_name_listed_as_another_skill_is_not_the_plugins_skill(self):
         skills = ["methodology", "suite:methodology"]
@@ -5233,7 +5244,11 @@ class RunValidityTest(unittest.TestCase):
             with self.subTest(called=called):
                 self.setUp()
                 trace = self.skill_call(called)
-                expect(self.outside_run(passed=True, skills=skills, trace=trace))
+                proc = self.outside_run(passed=True, skills=skills, trace=trace)
+                self.assertEqual(
+                    proc.returncode, 0 if expect == self.expect_fired else 1
+                )
+                expect(proc)
 
     def test_a_run_missing_its_only_outside_result_is_unchecked(self):
         result = self.slash_dispatch(None, self.OUTSIDE)
@@ -5666,9 +5681,7 @@ class NamedCallsTest(unittest.TestCase):
 
     @classmethod
     def setUpClass(cls):
-        spec = importlib.util.spec_from_file_location("run_validity", SCRIPT)
-        cls.module = importlib.util.module_from_spec(spec)
-        spec.loader.exec_module(cls.module)
+        cls.module = load_run_validity_module()
 
     def denial(self, tool, target, arm="with"):
         return arm, (None, None, tool, "id", (tool, json.dumps(target)), None)
@@ -5719,9 +5732,7 @@ class WindowsPathTest(unittest.TestCase):
 
     @classmethod
     def setUpClass(cls):
-        spec = importlib.util.spec_from_file_location("run_validity", SCRIPT)
-        cls.module = importlib.util.module_from_spec(spec)
-        spec.loader.exec_module(cls.module)
+        cls.module = load_run_validity_module()
 
     def inside(self, path, root=ROOT):
         windows = SimpleNamespace(path=ntpath, sep="\\", altsep="/")
@@ -5744,6 +5755,40 @@ class WindowsPathTest(unittest.TestCase):
         for path in ("C:tmp\\x", "tmp/x"):
             self.assertTrue(self.inside(path, "C:\\eval\\plugins\\evals"), path)
 
+    def test_a_unc_double_slash_path_on_windows_is_outside(self):
+        self.assertFalse(self.inside("//server/share/x", self.ROOT))
+
+
+@unittest.skipIf(sys.platform == "win32", "POSIX leading double-slash rule")
+class PosixDoubleSlashPathTest(unittest.TestCase):
+    """inside() on POSIX handles leading double-slash rooted paths cleanly."""
+
+    ROOT = WindowsPathTest.ROOT
+
+    def test_a_double_slash_rooted_path_is_classified(self):
+        module = load_run_validity_module()
+        self.assertFalse(module.inside("//tmp/claude-eval-x", [self.ROOT]))
+        self.assertTrue(module.inside("//tmp/eval-r2", [self.ROOT]))
+
+
+class SymlinkLoopResolveTest(unittest.TestCase):
+    """_resolve_safe() falls back to normalized paths when Path.resolve() raises
+    RuntimeError (Python 3.10-3.12 behavior on symlink loops)."""
+
+    def test_under_and_in_tool_results_tolerate_resolve_runtime_error(self):
+        module = load_run_validity_module()
+        with mock.patch.object(
+            Path, "resolve", side_effect=RuntimeError("Symlink loop")
+        ):
+            self.assertTrue(module.under("/var/eval/dir/loop", "/var/eval/dir"))
+            self.assertFalse(module.under("/var/eval/other", "/var/eval/dir"))
+            self.assertTrue(
+                module.in_tool_results(
+                    "/var/sbx/config/projects/p1/s1/tool-results/r1.txt",
+                    "/var/sbx/config/projects",
+                )
+            )
+
 
 class BashPathsTest(unittest.TestCase):
     """bash_paths on same-command shell variables: a $NAME it resolves is judged
@@ -5753,9 +5798,7 @@ class BashPathsTest(unittest.TestCase):
 
     @classmethod
     def setUpClass(cls):
-        spec = importlib.util.spec_from_file_location("run_validity", SCRIPT)
-        cls.module = importlib.util.module_from_spec(spec)
-        spec.loader.exec_module(cls.module)
+        cls.module = load_run_validity_module()
 
     def paths(self, command):
         return self.module.bash_paths(command.replace("<d>", self.D))
@@ -5789,6 +5832,7 @@ class BashPathsTest(unittest.TestCase):
             self.assertEqual(self.paths(command), paths, command)
 
     def test_a_grep_pattern_is_no_path(self):
+        self.assertIn(None, self.paths("grep foo -e bar /s/x"), "grep foo -e bar /s/x")
         for command, paths in (
             ('grep -n -i -E "a|b-c|d" "/s/x.js" | head -40', ("/s/x.js",)),
             ("cat /s/x | grep foo", ("/s/x",)),
@@ -5797,7 +5841,6 @@ class BashPathsTest(unittest.TestCase):
             ("fgrep -e foo -e bar /s/x /s/y", ("/s/x", "/s/y")),
             ("grep -ne foo /s/x", ("/s/x",)),
             ("grep -nefoo /s/x", ("/s/x",)),
-            ("grep foo -e bar /s/x", None),
             ("grep --regexp=foo /s/x", ("/s/x",)),
             ("grep --regexp foo /s/x", ("/s/x",)),
             ("grep -n -- -foo /s/x", ("/s/x",)),
@@ -5806,10 +5849,7 @@ class BashPathsTest(unittest.TestCase):
             ("grep --file=/s/pats /s/x", ("/s/pats", "/s/x")),
             ("grep -A 3 foo /s/x", ("/s/x",)),
         ):
-            if paths is None:
-                self.assertIn(None, self.paths(command), command)
-            else:
-                self.assertEqual(self.paths(command), paths, command)
+            self.assertEqual(self.paths(command), paths, command)
 
     def test_a_grep_it_cannot_read_as_a_plain_read_still_adds_none(self):
         for command in (

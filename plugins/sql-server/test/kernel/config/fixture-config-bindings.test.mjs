@@ -5,9 +5,9 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { after, describe, it } from 'node:test';
 import { fileURLToPath } from 'node:url';
-import { loadConfig } from '../../../src/adapters/config/file.mjs';
-import { ConfigError } from '../../../src/kernel/config/model.mjs';
-import { bindRegistration } from '../../../src/kernel/config/registration.mjs';
+import { loadConfig } from '#src/adapters/config/file.mjs';
+import { ConfigError } from '#src/kernel/config/model.mjs';
+import { bindRegistration } from '#src/kernel/config/registration.mjs';
 
 const fixture = (name) => fileURLToPath(new URL(`../../fixtures/${name}`, import.meta.url));
 const snapshot = JSON.parse(readFileSync(fixture('fixture-config-bindings.json'), 'utf8'));

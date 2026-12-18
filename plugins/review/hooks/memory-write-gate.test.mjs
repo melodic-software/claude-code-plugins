@@ -113,7 +113,9 @@ test('on Windows, backslash and forward slash both separate path segments', () =
   )
 })
 
-test('on POSIX a backslash is part of a file name, so a backslash-spelled memory path is denied', { skip: process.platform === 'win32' }, () => {
+const posixOnly = { skip: process.platform === 'win32' }
+
+test('on POSIX a backslash is part of a file name, so a backslash-spelled memory path is denied', posixOnly, () => {
   assert.match(
     decide(call('review:doc-drift-detector', '/repo/.claude\\agent-memory-local\\review-doc-drift-detector\\app.ts')),
     /denied/,
@@ -124,7 +126,7 @@ test('on POSIX a backslash is part of a file name, so a backslash-spelled memory
   )
 })
 
-test('a symlink inside the memory directory or the findings directory cannot reach the source tree', { skip: process.platform === 'win32' }, t => {
+test('a symlink inside the memory directory or the findings directory cannot reach the source tree', posixOnly, t => {
   const repo = realpathSync(mkdtempSync(join(tmpdir(), 'memory-write-gate-')))
   t.after(() => rmSync(repo, { recursive: true, force: true }))
   const memory = join(repo, '.claude', 'agent-memory-local', 'review-doc-drift-detector')
@@ -150,7 +152,7 @@ test('a symlink inside the memory directory or the findings directory cannot rea
   assert.equal(decide(call('review:doc-drift-detector', join(memory, 'MEMORY.md'))), null, 'a real file in the memory directory')
 })
 
-test('a memory directory reached through a linked .claude directory is still the memory directory', { skip: process.platform === 'win32' }, t => {
+test('a memory directory reached through a linked .claude directory is still the memory directory', posixOnly, t => {
   const root = realpathSync(mkdtempSync(join(tmpdir(), 'memory-write-gate-')))
   t.after(() => rmSync(root, { recursive: true, force: true }))
   mkdirSync(join(root, 'dotclaude', 'agent-memory-local', 'review-ci-log-auditor'), { recursive: true })

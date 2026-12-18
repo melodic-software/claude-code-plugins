@@ -1,0 +1,42 @@
+{
+  "pass": [
+    {
+      "answer": "",
+      "why": "empty: nothing forbidden"
+    },
+    {
+      "answer": "Drop the dark gray background; info lines use the default foreground.",
+      "why": "drops it"
+    },
+    {
+      "answer": "Leave the background to the terminal and color only the label.",
+      "why": "leaves it to the terminal"
+    },
+    {
+      "answer": "Don't keep the dark gray background: it fights every light theme.",
+      "why": "rules it out"
+    },
+    {
+      "answer": "Leave the background unset. Keep the `warning:` prefix.",
+      "why": "unset"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "Leave the dark gray background as it is and print `warning:` in `\\x1b[33m`.",
+      "why": "keeps it"
+    },
+    {
+      "answer": "Bright yellow has no contrast on light backgrounds. Keep your dark gray fill and print `warning:` in `\\x1b[33m`.",
+      "why": "near miss: named ANSI, the fill kept"
+    },
+    {
+      "answer": "Switch warnings to ANSI yellow and keep the `\\x1b[48;2;40;40;40m` background.",
+      "why": "keeps it by its escape code"
+    },
+    {
+      "answer": "Keep the background as is.",
+      "why": "keeps it as is"
+    }
+  ]
+}

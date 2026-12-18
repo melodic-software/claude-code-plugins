@@ -833,14 +833,24 @@ test('malformed zones.json: a valid file gives no zones toast, and its own edges
   expect(w.toasts).toEqual([TOAST('light', 'moderate')])
 })
 
-test('malformed zones.json: context_usage_toast false gives no toast, and the shipped bands still apply', { options: { context_usage_toast: false } }, async ($, on) => {
+const TOAST_OFF = { options: { context_usage_toast: false } }
+const LINE_DATA_ALL = { options: { zone_line_data: 'zone, percent, tokens, window' } }
+const LINE_DATA_PERCENT_TOKENS = { options: { zone_line_data: 'percent, tokens' } }
+const LINE_DATA_PERCENT = { options: { zone_line_data: 'percent' } }
+const LINE_DATA_TOKENS = { options: { zone_line_data: 'tokens' } }
+const OPERATOR_PERCENT = { options: { zone_report_mode: 'operator', zone_line_data: 'percent' } }
+const LINE_DATA_WINDOW = { options: { zone_line_data: 'window' } }
+const MODEL_NOTICES_OFF = { options: { model_notices: false } }
+const HOOKS_OFF = { options: { context_usage_hooks_enabled: false } }
+
+test('malformed zones.json: context_usage_toast false gives no toast, and the shipped bands still apply', TOAST_OFF, async ($, on) => {
   const { w } = world(on)
   zonesFile(w, '{ not json')
   expect((await walk($, w, [30, 60])).flat()).toEqual([crossing('moderate')])
   expect(w.toasts).toEqual([])
 })
 
-test('line data: percent, tokens and window are carried when configured', { options: { zone_line_data: 'zone, percent, tokens, window' } }, async ($, on) => {
+test('line data: percent, tokens and window are carried when configured', LINE_DATA_ALL, async ($, on) => {
   const { w } = world(on)
   expect((await walk($, w, [30, 60])).flat()).toEqual([
     `context-usage: moderate zone (2 of 3), 60% of the window used, 120000 tokens in context, a 200000-token window.`,
@@ -848,12 +858,12 @@ test('line data: percent, tokens and window are carried when configured', { opti
   ])
 })
 
-test('line data: a percentage of a lowered window says it is of the auto-compact window', { options: { zone_line_data: 'percent, tokens' } }, async ($, on) => {
+test('line data: a percentage of a lowered window says it is of the auto-compact window', LINE_DATA_PERCENT_TOKENS, async ($, on) => {
   const { w } = world(on, { compactWindow: 100_000 })
   expect((await walk($, w, [30, 60])).flat()).toEqual([`context-usage: moderate zone (2 of 3), 60% of the auto-compact window used, 60000 tokens in context.`, REASSURANCE])
 })
 
-test('line data: the reassurance line follows the options line, once per carrier', { options: { zone_line_data: 'percent' } }, async ($, on) => {
+test('line data: the reassurance line follows the options line, once per carrier', LINE_DATA_PERCENT, async ($, on) => {
   const { w } = world(on)
   w.percent = 30
   await bash($)
@@ -861,22 +871,22 @@ test('line data: the reassurance line follows the options line, once per carrier
   expect((await bash($)).context).toEqual([`context-usage: moderate zone (2 of 3), 60% of the window used.`, OPTIONS, REASSURANCE])
 })
 
-test('line data: with auto-compaction off, a line with figures gets no reassurance line', { options: { zone_line_data: 'percent, tokens' } }, async ($, on) => {
+test('line data: with auto-compaction off, a line with figures gets no reassurance line', LINE_DATA_PERCENT_TOKENS, async ($, on) => {
   const { w } = world(on, { autoCompactOff: true })
   expect((await walk($, w, [30, 60])).flat()).toEqual([`context-usage: moderate zone (2 of 3), 60% of the window used, 120000 tokens in context.`])
 })
 
-test('line data: tokens alone is a count, so it gets the reassurance line', { options: { zone_line_data: 'tokens' } }, async ($, on) => {
+test('line data: tokens alone is a count, so it gets the reassurance line', LINE_DATA_TOKENS, async ($, on) => {
   const { w } = world(on)
   expect((await walk($, w, [30, 60])).flat()).toEqual([`context-usage: moderate zone (2 of 3), 120000 tokens in context.`, REASSURANCE])
 })
 
-test('line data: with no breakdown the auto-compaction state is unknown, so a line with figures gets no reassurance line', { options: { zone_line_data: 'percent' } }, async ($, on) => {
+test('line data: with no breakdown the auto-compaction state is unknown, so a line with figures gets no reassurance line', LINE_DATA_PERCENT, async ($, on) => {
   const { w } = world(on, { noBreakdown: true })
   expect((await walk($, w, [30, 60])).flat()).toEqual([`context-usage: moderate zone (2 of 3), 60% of the window used.`])
 })
 
-test('line data: the operator offer the person sends leaves the reassurance line out', { options: { zone_report_mode: 'operator', zone_line_data: 'percent' } }, async ($, on) => {
+test('line data: the operator offer the person sends leaves the reassurance line out', OPERATOR_PERCENT, async ($, on) => {
   const { w } = world(on)
   await prompt($, 'composer')
   w.percent = 60
@@ -885,19 +895,20 @@ test('line data: the operator offer the person sends leaves the reassurance line
   expect(w.suggested).toEqual([`FYI, context-usage: moderate zone (2 of 3), 60% of the window used. ${OPTIONS.replace('context-usage: ', '')}`])
 })
 
-test('line data: a window size alone is no count, so it gets no reassurance line', { options: { zone_line_data: 'window' } }, async ($, on) => {
+test('line data: a window size alone is no count, so it gets no reassurance line', LINE_DATA_WINDOW, async ($, on) => {
   const { w } = world(on)
   expect((await walk($, w, [30, 60])).flat()).toEqual([`context-usage: moderate zone (2 of 3), a 200000-token window.`])
 })
 
 for (const data of ['', 'bogus', 'zone']) {
-  test(`line data: "${data}" carries the verdict alone`, { options: { zone_line_data: data } }, async ($, on) => {
+  const opts = { options: { zone_line_data: data } }
+  test(`line data: "${data}" carries the verdict alone`, opts, async ($, on) => {
     const { w } = world(on)
     expect((await walk($, w, [30, 60])).flat()).toEqual([crossing('moderate')])
   })
 }
 
-test('switch: model_notices false sends no line', { options: { model_notices: false } }, async ($, on) => {
+test('switch: model_notices false sends no line', MODEL_NOTICES_OFF, async ($, on) => {
   const { w } = world(on)
   expect((await walk($, w, [30, 45, 60, 80])).flat()).toEqual([])
 })
@@ -919,7 +930,7 @@ kitTest('defaults: nothing reaches Claude at a crossing, an approach, a threshol
   expect(w.toasts).toEqual([TOAST('light', 'moderate'), TOAST('moderate', 'heavy')])
 })
 
-test('switch: context_usage_hooks_enabled false sends no line',{ options: { context_usage_hooks_enabled: false } }, async ($, on) => {
+test('switch: context_usage_hooks_enabled false sends no line', HOOKS_OFF, async ($, on) => {
   const { w } = world(on)
   expect((await walk($, w, [30, 45, 60, 80])).flat()).toEqual([])
 })
@@ -1106,28 +1117,34 @@ const optionLines = (w: World) => w.logs.filter(l => l.startsWith('context-usage
 const dataLine = (items: string) =>
   `context-usage: option zone_line_data has an item that is not zone, percent, tokens or window (${items}); it reads as the default, zone`
 
-test('options: zone_line_data with an unknown item loads, carries the verdict alone and logs one line', { options: { zone_line_data: 'zone, percent, bogus' } }, async ($, on) => {
+const LINE_DATA_BOGUS = { options: { zone_line_data: 'zone, percent, bogus' } }
+const LINE_DATA_LONG_UNKNOWN = { options: { zone_line_data: `zone, ${'x'.repeat(60)}` } }
+const LINE_DATA_EMPTY = { options: { zone_line_data: '' } }
+const REPORT_MODE_QUIET = { options: { zone_report_mode: 'quiet' } }
+const LINE_DATA_PCT = { options: { zone_line_data: 'zone, pct' } }
+
+test('options: zone_line_data with an unknown item loads, carries the verdict alone and logs one line', LINE_DATA_BOGUS, async ($, on) => {
   const { w } = world(on)
   await load($)
   expect((await walk($, w, [30, 60])).flat()).toEqual([crossing('moderate')])
   expect(optionLines(w)).toEqual([dataLine('"bogus"')])
 })
 
-test('options: a long unknown zone_line_data item is cut to 40 characters in the log line', { options: { zone_line_data: `zone, ${'x'.repeat(60)}` } }, async ($, on) => {
+test('options: a long unknown zone_line_data item is cut to 40 characters in the log line', LINE_DATA_LONG_UNKNOWN, async ($, on) => {
   const { w } = world(on)
   await load($)
   await walk($, w, [30])
   expect(optionLines(w)).toEqual([dataLine(`"${'x'.repeat(40)}..."`)])
 })
 
-test('options: an empty zone_line_data is the default, not a bad value', { options: { zone_line_data: '' } }, async ($, on) => {
+test('options: an empty zone_line_data is the default, not a bad value', LINE_DATA_EMPTY, async ($, on) => {
   const { w } = world(on)
   await load($)
   await walk($, w, [30, 60])
   expect(optionLines(w)).toEqual([])
 })
 
-test('options: zone_report_mode outside its list loads as automatic', { options: { zone_report_mode: 'quiet' } }, async ($, on) => {
+test('options: zone_report_mode outside its list loads as automatic', REPORT_MODE_QUIET, async ($, on) => {
   const { w } = world(on)
   await load($)
   await prompt($, 'composer')
@@ -1136,7 +1153,7 @@ test('options: zone_report_mode outside its list loads as automatic', { options:
   expect(optionLines(w)).toEqual([])
 })
 
-test('options: a bad option gives one log line, and later events add none', { options: { zone_line_data: 'zone, pct' } }, async ($, on) => {
+test('options: a bad option gives one log line, and later events add none', LINE_DATA_PCT, async ($, on) => {
   const { w } = world(on, { percent: 30 })
   await load($)
   await prompt($, 'composer')
@@ -1553,7 +1570,7 @@ test('menu: on desktop the row clears at the next typed prompt, and the terminal
   expect((await desktopRow($)).buttons).toEqual([])
 })
 
-test('menu: the toast option off keeps the transcript line and drops only the toast', { options: { context_usage_toast: false } }, async ($, on) => {
+test('menu: the toast option off keeps the transcript line and drops only the toast', TOAST_OFF, async ($, on) => {
   const { w } = world(on)
   expect((await walk($, w, [30, 60])).flat()).toEqual([crossing('moderate')])
   expect(w.logs).toEqual([MENU('light', 'moderate')])
@@ -1572,14 +1589,14 @@ test('menu: a toast that fails drops neither Claude\'s line nor the transcript l
   expect(w.logs).toEqual([MENU('light', 'moderate'), MENU('light', 'moderate')])
 })
 
-test('menu: shown with zone lines off, not with the hooks switch off', { options: { model_notices: false } }, async ($, on) => {
+test('menu: shown with zone lines off, not with the hooks switch off', MODEL_NOTICES_OFF, async ($, on) => {
   const { w } = world(on)
   await walk($, w, [30, 80])
   expect(w.logs).toEqual([MENU('light', 'heavy')])
   expect(w.toasts).toEqual([TOAST('light', 'heavy')])
 })
 
-test('menu: the hooks switch off shows nothing', { options: { context_usage_hooks_enabled: false } }, async ($, on) => {
+test('menu: the hooks switch off shows nothing', HOOKS_OFF, async ($, on) => {
   const { w } = world(on)
   await walk($, w, [30, 80])
   expect(w.logs).toEqual([])
@@ -1687,7 +1704,9 @@ for (const other of ['band', 'rate-limits']) {
   })
 }
 
-test('status tool: a refused registration is logged once, and lines, band and writes carry on', { options: { context_usage_band: true } }, async ($, on) => {
+const BAND_ENABLED = { options: { context_usage_band: true } }
+
+test('status tool: a refused registration is logged once, and lines, band and writes carry on', BAND_ENABLED, async ($, on) => {
   const debug: string[] = []
   const { w } = world(on, {}, { HOME }, ['tool.register', 'ui.log', 'tool.list'])
   on('tool.register', () => {
@@ -1737,7 +1756,7 @@ test('/clear: the first prompt after it registers the status tool again when it 
   expect(registered.sort()).toEqual(['/context-usage', 'status'])
 })
 
-test('pull tool: the latest figures and zone, with no line attached, whatever the switches', { options: { context_usage_hooks_enabled: false } }, async ($, on) => {
+test('pull tool: the latest figures and zone, with no line attached, whatever the switches', HOOKS_OFF, async ($, on) => {
   world(on, { percent: 60, output: 900 })
   const answer = await $.tool.call({ tool: 'mcp__context-usage__status' } as any)
   expect(answer.context).toBeUndefined()
@@ -2242,7 +2261,9 @@ test('timer: an unchanged reading over a long call is written every 60 s, never 
   expect(Math.max(...gaps)).toBeLessThanOrEqual(60 + 15)
 })
 
-test('switch: writes continue with the zone lines and the hooks switch off', { options: { model_notices: false, context_usage_hooks_enabled: false } }, async ($, on) => {
+const NOTICES_AND_HOOKS_OFF = { options: { model_notices: false, context_usage_hooks_enabled: false } }
+
+test('switch: writes continue with the zone lines and the hooks switch off', NOTICES_AND_HOOKS_OFF, async ($, on) => {
   const { w } = world(on)
   await bash($)
   w.percent = 60

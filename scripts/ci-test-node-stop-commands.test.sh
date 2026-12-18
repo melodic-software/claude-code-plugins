@@ -1,102 +1,120 @@
 #!/usr/bin/env bash
-# test-scope: .github/workflows/pr-require-checks.yml
+# test-scope: .github/workflows/pr-require-checks.yml .github/workflows/_pr-select-tests.yml .github/workflows/_pr-test-bash.yml .github/workflows/_pr-test-python.yml .github/workflows/_pr-test-node.yml .github/capabilities/pr-checks/run-outside-node-packages.ts .github/capabilities/pr-checks/resolve-leg-flags.ts .github/capabilities/pr-checks/install-leg-toolchains.ts
 set -uo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 WORKFLOW="$ROOT/.github/workflows/pr-require-checks.yml"
+SELECT_WF="$ROOT/.github/workflows/_pr-select-tests.yml"
+BASH_WF="$ROOT/.github/workflows/_pr-test-bash.yml"
+PYTHON_WF="$ROOT/.github/workflows/_pr-test-python.yml"
+NODE_WF="$ROOT/.github/workflows/_pr-test-node.yml"
+OUTSIDE_SCRIPT="$ROOT/.github/capabilities/pr-checks/run-outside-node-packages.ts"
+FLAGS_SCRIPT="$ROOT/.github/capabilities/pr-checks/resolve-leg-flags.ts"
+TOOLCHAINS_SCRIPT="$ROOT/.github/capabilities/pr-checks/install-leg-toolchains.ts"
 
 # shellcheck source=lib/test-harness.sh
 . "$ROOT/scripts/lib/test-harness.sh"
 
-reader=""
-for candidate in python3 python; do
-  if command -v "$candidate" >/dev/null 2>&1 && "$candidate" -c 'import yaml' >/dev/null 2>&1; then
-    reader=$candidate
-    break
-  fi
-done
-if [[ -z "$reader" ]]; then
-  bad 'this check needs python3 with PyYAML (.github/requirements-ci.txt)'
-  test_harness::report
-  exit
+if out=$(
+  node - "$NODE_WF" "$OUTSIDE_SCRIPT" 'Test the other Node packages' 'scripts/run-outside-node-suites.sh' <<'JS' 2>&1
+const fs = require("node:fs");
+const [nodeWf, scriptPath, stepName, command] = process.argv.slice(2);
+const wf = fs.readFileSync(nodeWf, "utf8");
+const m = new RegExp(`- name: ${stepName}\\n\\s+run:\\s*([^\\n]+)`).exec(wf); // portability-ok: JS RegExp inside node heredoc, not grep/sed
+if (!m) {
+  console.error(`no test-node step named ${stepName}`);
+  process.exit(1);
+}
+if (!m[1].includes("node .github/capabilities/pr-checks/run-outside-node-packages.ts")) {
+  console.error(`unexpected run command: ${m[1]}`);
+  process.exit(1);
+}
+const body = fs.readFileSync(scriptPath, "utf8");
+const token = body.indexOf('randomBytes(16).toString("hex")');
+const stop = body.indexOf("::stop-commands::${token}");
+const call = body.indexOf(command);
+const spawn = body.indexOf('spawnSync("bash", [runnerScript');
+const resume = body.indexOf("::${token}::");
+if (!(token >= 0 && stop >= 0 && call >= 0 && spawn >= 0 && resume >= 0 && stop < spawn && spawn < resume)) {
+  console.error(`missing stop-commands guard in ${scriptPath}: ${token} ${stop} ${call} ${spawn} ${resume}`);
+  process.exit(1);
+}
+if (body.slice(stop, resume).includes("::error")) {
+  console.error("an ::error line sits inside the stop-commands block");
+  process.exit(1);
+}
+JS
+); then
+  ok "Test the other Node packages runs its suite with workflow commands stopped"
+else
+  bad "Test the other Node packages runs its suite with workflow commands stopped" "$out"
 fi
 
-check_step() {
-  local out
-  if out=$(
-    "$reader" - "$WORKFLOW" "$1" "$2" <<'PY' 2>&1
-import sys
-
-import yaml
-
-wf, name, command = sys.argv[1:]
-steps = yaml.safe_load(open(wf))["jobs"]["test-node"]["steps"]
-runs = [s.get("run", "") for s in steps if s.get("name") == name]
-if len(runs) != 1:
-    sys.exit(f"{len(runs)} test-node steps named {name!r}")
-body = runs[0]
-token = body.find("token=$(openssl rand -hex 16)")
-stop = body.find('echo "::stop-commands::$token"')
-call = body.find(command)
-resume = body.find('echo "::$token::"')
-if not (0 <= token < stop < call < resume):
-    sys.exit(f"want a random token, then stop-commands, then {command!r}, then resume; got {token} {stop} {call} {resume}")
-if "::error" in body[stop:resume]:
-    sys.exit("an ::error line sits inside the stop-commands block")
-PY
-  ); then
-    ok "$1 runs its suite with workflow commands stopped"
-  else
-    bad "$1 runs its suite with workflow commands stopped" "$out"
-  fi
-}
-
-check_step 'Test the other Node packages' 'scripts/run-outside-node-suites.sh --paths'
-
 if out=$(
-  "$reader" - "$WORKFLOW" <<'PY' 2>&1
-import sys
+  node - "$WORKFLOW" "$SELECT_WF" "$BASH_WF" "$PYTHON_WF" "$FLAGS_SCRIPT" "$TOOLCHAINS_SCRIPT" <<'JS' 2>&1
+const fs = require("node:fs");
+const [mainWf, selectWf, bashWf, pythonWf, flagsScript, toolchainsScript] = process.argv.slice(2);
+const main = fs.readFileSync(mainWf, "utf8");
+const sel = fs.readFileSync(selectWf, "utf8");
+const bashText = fs.readFileSync(bashWf, "utf8");
+const pyText = fs.readFileSync(pythonWf, "utf8");
+const flagsText = fs.readFileSync(flagsScript, "utf8");
+const toolchainsText = fs.readFileSync(toolchainsScript, "utf8");
 
-import yaml
-
-jobs = yaml.safe_load(open(sys.argv[1]))["jobs"]
-errors = []
-shared = "${{ env.BROWSER_CACHE_KEY }}"
-entry = "${{ needs.select-tests.outputs.playwright_cache_key }}"
-if "playwright_cache_key" not in jobs["select-tests"].get("outputs", {}):
-    errors.append("select-tests has no playwright_cache_key output")
-
-
-def step(job, name):
-    found = [s for s in jobs[job]["steps"] if s.get("name") == name]
-    if len(found) != 1:
-        errors.append(f"{len(found)} {job} steps named {name!r}")
-        return {}
-    return found[0]
-
-
-for job in ("test-bash", "test-python"):
-    if jobs[job].get("env", {}).get("BROWSER_CACHE_KEY") != entry:
-        errors.append(f"{job}'s env does not set BROWSER_CACHE_KEY to {entry}")
-    restore = step(job, "Restore the Playwright browser")
-    install = step(job, "Install locked plugin test toolchains")
-    save = step(job, "Save the Playwright browser")
-    if restore.get("with", {}).get("key") != shared:
-        errors.append(f"{job} restores under {restore.get('with', {}).get('key')!r}, not {shared}")
-    if install.get("id") != "toolchains" or 'echo "browser_downloaded=true" >> "$GITHUB_OUTPUT"' not in install.get("run", ""):
-        errors.append(f"{job}'s install step is not id toolchains writing browser_downloaded")
-    cond = save.get("if", "")
-    if "github.ref == 'refs/heads/main'" not in cond or "steps.toolchains.outputs.browser_downloaded == 'true'" not in cond:
-        errors.append(f"{job}'s save does not run only on main after a download: {cond!r}")
-    if save.get("with", {}).get("key") != "${{ steps.playwright_cache.outputs.cache-primary-key }}":
-        errors.append(f"{job}'s save does not reuse the restore's key")
-
-cond = step("test-bash", "Restore the Playwright browser").get("if", "")
-for need in ("browser", "animation"):
-    if f"contains(fromJSON(env.LEG_PLAN)[env.LEG], '{need}')" not in cond:
-        errors.append(f"test-bash's restore does not run on a leg needing {need}: {cond!r}")
-sys.exit("\n".join(errors) or None)
-PY
+const errors = [];
+if (!sel.includes("playwright_cache_key:")) {
+  errors.push("select-tests has no playwright_cache_key output");
+}
+const callerEntry = "playwright-cache-key: ${{ needs.select-tests.outputs.playwright_cache_key }}";
+for (const job of ["test-bash", "test-python"]) {
+  const m = new RegExp(`\\n  ${job}:\\n([\\s\\S]*?)(?=\\n  [a-z0-9-]+:\\n|$)`).exec(main); // portability-ok: JS RegExp inside node heredoc, not grep/sed
+  if (!m || !m[1].includes(callerEntry)) {
+    errors.push(`${job} caller does not pass ${callerEntry}`);
+  }
+}
+for (const [label, text, lane] of [
+  ["test-bash", bashText, "bash"],
+  ["test-python", pyText, "python"],
+]) {
+  if (!text.includes("BROWSER_CACHE_KEY: ${{ inputs.playwright-cache-key }}")) {
+    errors.push(`${label} does not bind BROWSER_CACHE_KEY to inputs.playwright-cache-key`);
+  }
+  if (!text.includes("key: ${{ env.BROWSER_CACHE_KEY }}")) {
+    errors.push(`${label} does not restore Playwright under env.BROWSER_CACHE_KEY`);
+  }
+  if (
+    !text.includes("id: toolchains") ||
+    !text.includes(`node .github/capabilities/pr-checks/install-leg-toolchains.ts ${lane}`)
+  ) {
+    errors.push(`${label} install step does not run install-leg-toolchains.ts ${lane}`);
+  }
+  if (
+    !text.includes(
+      "if: github.ref == 'refs/heads/main' && steps.playwright_cache.outputs.cache-hit != 'true' && steps.toolchains.outputs.browser_downloaded == 'true'",
+    )
+  ) {
+    errors.push(`${label} save does not run only on main after a download`);
+  }
+  if (!text.includes("key: ${{ steps.playwright_cache.outputs.cache-primary-key }}")) {
+    errors.push(`${label} save does not reuse restore's primary key`);
+  }
+}
+if (!toolchainsText.includes('browser_downloaded=true')) {
+  errors.push("install-leg-toolchains.ts does not write browser_downloaded=true");
+}
+if (!bashText.includes("if: steps.leg_flags.outputs.needs_playwright == 'true'")) {
+  errors.push("test-bash restore does not gate on steps.leg_flags.outputs.needs_playwright == 'true'");
+}
+for (const need of ["browser", "animation"]) {
+  if (!flagsText.includes(`"${need}"`)) {
+    errors.push(`resolve-leg-flags.ts does not check ${need} for needs_playwright`);
+  }
+}
+if (errors.length > 0) {
+  console.error(errors.join("\n"));
+  process.exit(1);
+}
+JS
 ); then
   ok "test-bash and test-python cache Chromium under one key, saved only on main after a download"
 else

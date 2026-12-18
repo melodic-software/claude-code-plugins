@@ -5,8 +5,8 @@ import { tmpdir } from 'node:os';
 import { basename, join } from 'node:path';
 import { after, describe, it } from 'node:test';
 import { promisify } from 'node:util';
-import { createSecretCache } from '../../../src/adapters/secret/cache.mjs';
-import { NUMERIC_SIDS, checkSddl, createWindowsAcl, parseVerifyOutput } from '../../../src/adapters/secret/windows-acl.mjs';
+import { createSecretCache } from '#src/adapters/secret/cache.mjs';
+import { NUMERIC_SIDS, checkSddl, createWindowsAcl, parseVerifyOutput } from '#src/adapters/secret/windows-acl.mjs';
 
 const ENTRA_USER = 'S-1-12-1-1111111111-2222222222-3333333333-4444444444';
 const DOMAIN_USER = 'S-1-5-21-1000000001-1000000002-1000000003-1001';

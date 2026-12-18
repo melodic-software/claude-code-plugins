@@ -464,12 +464,17 @@ values, which stay consumed. It cannot undo anything outside the transaction.
 
 **How a run goes.** The server splits the script on `GO` lines and checks every batch before it
 connects (the static rules below). It then reads the definitions of every trigger in the database
-and every server-level trigger, disabled ones included, of every procedure the script calls by
+and every server-level trigger (with its subscribed events from `sys.server_trigger_events`),
+disabled ones included, of every procedure the script calls by
 name, and of every procedure those call, at any depth. It refuses the script if any holds its own
 `COMMIT`, `ROLLBACK`, `BEGIN TRAN` or `SAVE TRAN`, dynamic SQL (`EXEC (...)` or `EXEC @name`), or a
 call to a procedure named with a database part, and when a name it reaches is a synonym, a CLR or
 extended procedure, or no module in the database at all (a missing, system or temporary name)
-unless the script creates that procedure. A call the script itself makes to a procedure named with
+unless the script creates that procedure. For a server-level trigger whose definition cannot be read
+(such as an encrypted platform trigger on AWS RDS SQL Server), the check fails closed unless every
+subscribed event is an atomic event (no `event_group_type` and no broad group such as `DDL_EVENTS`,
+`DDL_DATABASE_LEVEL_EVENTS` or `LOGON`) in the closed set of modeled server, security, audit and
+extended-event DDL events and no submitted batch or reachable module body can fire any of them. A call the script itself makes to a procedure named with
 a database part is refused before connecting, since the check reads the target database only. It opens two
 transaction levels plus one for each `COMMIT` word in the script, so no `COMMIT` the script runs,
 whichever `BEGIN TRAN` an `IF`, an error or a `RETURN` skipped, can commit the runner's outermost
@@ -523,8 +528,9 @@ error message or in the row counts and log records a dry run returns. Grant it o
 login may see the other applications' queries on that server. The module check needs `VIEW
 DEFINITION` on the database and, except on Azure SQL Database, which has no server-level triggers,
 `VIEW ANY DEFINITION` on the server, which lets the write login read the definitions of modules in
-every database: without them, or when a trigger or called procedure is encrypted so its definition
-cannot be read, the script is refused before it runs.
+every database: without them, when a database trigger or called procedure is encrypted so its
+definition cannot be read, or when an unreadable server-level trigger has unmodeled events or could
+fire on the script or a reachable module, the script is refused before it runs.
 
 **Static rules.** Refused before anything is sent: a byte order mark or text with no UTF-8 form, a
 Unicode bidirectional control character anywhere (it can make the text an approver reads differ

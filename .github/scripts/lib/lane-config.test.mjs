@@ -6,7 +6,7 @@ import path from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 
-import { tempDir } from "../../../lib/test-tmp.mjs";
+import { tempDir } from "./github-test-helpers.mjs";
 import { CONFIG_PATH, readIssueStatus, readLaneBlock, readLaneConfig, readModelRoute, readPostMerge, readRedMain } from "./lane-config.mjs";
 
 const REPO = fileURLToPath(new URL("../../..", import.meta.url));

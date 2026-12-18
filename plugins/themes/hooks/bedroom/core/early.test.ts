@@ -2,7 +2,9 @@ import { expect, test } from 'claude-code/testing'
 
 import { QUIET, startRoom } from './testing.js'
 
-test('drawn before session.start, the room shows alone for 7 s from the session start, a command inside the hold too', { timeoutMs: 20000, options: QUIET }, async ($, on) => {
+const OPTS = { timeoutMs: 20000, options: QUIET }
+
+test('drawn before session.start, the room shows alone for 7 s from the session start, a command inside the hold too', OPTS, async ($, on) => {
   const room = await startRoom($, on, { early: true, hold: false })
   expect(await room.values()).toBeUndefined()
   await room.clock.advance(1000)

@@ -46,7 +46,9 @@ describe('defaults match the chosen row of reference/read-safety-measurement.md'
 
   it('every named default equals its chosen row', () => {
     for (const [name, value] of Object.entries(defaults)) {
-      if (!/^[A-Z_]+$/.test(name) || name === 'DEFAULT_LIMITS' || name === 'ISOLATION_LEVEL') continue;
+      if (!/^[A-Z_]+$/.test(name) || name === 'DEFAULT_LIMITS' || name === 'ISOLATION_LEVEL') {
+        continue;
+      }
       assert.equal(String(value), chosen[name], name);
     }
   });

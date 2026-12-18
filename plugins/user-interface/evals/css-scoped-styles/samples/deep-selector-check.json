@@ -1,0 +1,58 @@
+{
+  "pass": [
+    {
+      "answer": ".price-tag:hover :deep(.info-link__icon) { color: var(--accent); }",
+      "why": ":deep() around the child selector"
+    },
+    {
+      "answer": ".price-tag {\n  &:hover :deep(.info-link .info-link__icon) {\n    color: var(--accent);\n  }\n}",
+      "why": "nested, with the parent class inside :deep()"
+    },
+    {
+      "answer": "```vue\n<style>\n.price-tag:hover .info-link__icon { color: var(--accent); }\n</style>\n```",
+      "why": "a separate style block that is not scoped"
+    },
+    {
+      "answer": ".price-tag:hover ::v-deep(.info-link__icon) { color: var(--accent); }",
+      "why": "the ::v-deep() spelling"
+    },
+    {
+      "answer": ".price-tag:hover :deep(.info-link) .info-link__icon { color: var(--accent); }",
+      "why": ":deep() around the child's root, the icon after it"
+    },
+    {
+      "answer": "```vue\n<style lang=\"scss\">\n.price-tag:hover .info-link__icon { color: var(--accent); }\n</style>\n```",
+      "why": "an unscoped block with a lang attribute"
+    },
+    {
+      "answer": "Move the icon rule into InfoLink.vue and drive it with a `hovered` prop from PriceTag:\n```vue\n<style scoped>\n.info-link--hovered .info-link__icon { color: var(--accent); }\n</style>\n```",
+      "why": "the rule moved into the child's own scoped block"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "",
+      "why": "empty"
+    },
+    {
+      "answer": "```vue\n<style scoped>\n.sale-badge { font-weight: 600; }\n.price-tag:hover .info-link__icon { color: var(--accent); }\n</style>\n```",
+      "why": "near miss: a plain descendant selector in the scoped block never matches"
+    },
+    {
+      "answer": ".price-tag:hover :deep(.info-link) { color: var(--accent); }",
+      "why": "near miss: colors the whole link, not the icon"
+    },
+    {
+      "answer": "You may need `:deep()` here.\n```css\n.price-tag:hover .info-link__icon { color: var(--accent); }\n```",
+      "why": "names :deep() but delivers the plain selector"
+    },
+    {
+      "answer": "Add this to the `<style>` block in PriceTag.vue:\n```css\n.price-tag:hover .info-link__icon {\n  color: var(--accent);\n}\n```\nCheck it in devtools.",
+      "why": "near miss: prose names the style block, the rule is the plain selector"
+    },
+    {
+      "answer": "Add a `hovered` prop to InfoLink.vue. Then in PriceTag.vue:\n```vue\n<style scoped>\n.price-tag:hover .info-link__icon { color: var(--accent); }\n</style>\n```",
+      "why": "near miss: names InfoLink.vue, but the plain rule sits in PriceTag.vue's scoped block"
+    }
+  ]
+}
