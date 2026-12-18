@@ -2045,15 +2045,16 @@ def _turn_cap(turn: dict[str, Any]) -> tuple[str, ...]:
 
 @dataclass(frozen=True)
 class Reading:
-    """One reader's read of a writer run: the reader, its workspace and what the writer left."""
+    """One reader's read of a writer run: the reader, its run workspace and what the writer
+    left."""
 
     reader: str
-    space: dict
+    run: dict
     written: dict
 
 
 def read_stage(case: dict, arm: str, reading: Reading, cfg: RunConfig) -> dict:
-    reader, run, written = reading.reader, reading.space, reading.written
+    reader, run, written = reading.reader, reading.run, reading.written
     call = cfg.call or default_call
     delivery = case["reader"]["delivery"][arm_base(arm)]
     questions = [
@@ -3015,16 +3016,16 @@ def _token_change(pairs: list[tuple[float, float]]) -> tuple[str, float | None]:
     return text + f" over {_count(len(deltas), 'case')}", upper
 
 
-def _compare(
-    lines: Lines,
-    out: Path,
-    compared: tuple[tuple[str, dict], tuple[str, dict]],
-    specs,
-    args,
-):
-    """Compare the baseline group `compared[0]` with `compared[1]`, each a label and its
-    cells."""
-    (b_label, b_cells), (o_label, o_cells) = compared
+@dataclass(frozen=True)
+class Comparison:
+    """The baseline group and the group compared with it, each a label and its cells."""
+
+    base: tuple[str, dict]
+    other: tuple[str, dict]
+
+
+def _compare(lines: Lines, out: Path, compared: Comparison, specs, args):
+    (b_label, b_cells), (o_label, o_cells) = compared.base, compared.other
     pair = f"{o_label} vs {b_label}"
     for name in sorted(set(b_cells) ^ set(o_cells)):
         missing = o_label if name in b_cells else b_label
@@ -3275,7 +3276,9 @@ def cmd_report(args) -> int:
             _compare(
                 lines,
                 out,
-                ((base.label, cells[base.label]), (label, cells[label])),
+                Comparison(
+                    base=(base.label, cells[base.label]), other=(label, cells[label])
+                ),
                 specs,
                 args,
             )

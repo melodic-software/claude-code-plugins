@@ -738,7 +738,7 @@ def _gone(pid: int) -> bool:
     return False
 
 
-def _folders(root: Path, tmpdir: Path) -> Any:
+def _folders(root: Path, tmpdir: Path) -> resume_eval.BatchFolders:
     return resume_eval.BatchFolders(root, str(tmpdir))
 
 
