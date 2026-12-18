@@ -4,7 +4,8 @@
 #   1  inventory PARTIAL  — at least one enabled plugin could not be resolved or
 #      read, or was not checked. The audit keeps the conditional-finding posture
 #      for the families those plugins might cover. Not an error; a stated limit.
-#   2  fatal — jq missing, no settings scope readable at all, or the table could not be printed
+#   2  fatal — an error on stderr names the cause (for example jq missing, no settings scope
+#      readable at all, or the table could not be built or printed)
 
 set -uo pipefail
 
@@ -60,8 +61,8 @@ plugins of such a folder are listed as NOT-CHECKED; such a hook file is listed
 among the sources not read.
 
 Exit: 0 inventory complete; 1 inventory partial (some plugin unresolved or not checked);
-      2 fatal (jq missing, no settings scope readable, or the table could not be
-        built or printed).
+      2 fatal: an error on stderr names the cause (for example jq missing, no settings
+        scope readable, or the table could not be built or printed).
 EOF
 }
 
