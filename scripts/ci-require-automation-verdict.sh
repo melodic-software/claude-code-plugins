@@ -5,6 +5,8 @@ set -eo pipefail
 : "${RUNNER_TEMP:?RUNNER_TEMP is required}"
 # shellcheck source=/dev/null
 declare -F gh_read >/dev/null || . "$RUNNER_TEMP/gh-read.sh"
+# shellcheck source=../.github/scripts/pr-pipeline/lib-verdict.sh
+. "${BASH_SOURCE[0]%/*}/../.github/scripts/pr-pipeline/lib-verdict.sh"
 EVENT_NAME="${EVENT_NAME:-}"
 GITHUB_REF="${GITHUB_REF:-}"
 PR_NUMBER="${PR_NUMBER:-}"
@@ -12,6 +14,7 @@ PR_HEAD_SHA="${PR_HEAD_SHA:-}"
 PR_HEAD_REPO="${PR_HEAD_REPO:-}"
 PR_AUTHOR="${PR_AUTHOR:-}"
 PR_CHANGED_FILES="${PR_CHANGED_FILES:-}"
+PR_BASE_REF="${PR_BASE_REF:-}"
 
 if [[ "$EVENT_NAME" == merge_group ]]; then
   pr=$(sed -nE 's#^(refs/heads/)?gh-readonly-queue/.+/pr-([0-9]+)-[0-9a-f]{40}$#\2#p' <<<"$GITHUB_REF")
@@ -196,6 +199,32 @@ elif [[ "$pr_author" == "melodic-release[bot]" ]]; then
     echo "#$pr by melodic-release[bot] failed verified release-branch provenance or file allowlist check; requiring Review Pull Request verdict."
   fi
 fi
+expected_base="${PR_BASE_REF#refs/heads/}"
+require_review_base() {
+  local run_json="$1" run_url="$2" run_id run_attempt telemetry recorded problem dispatch
+  dispatch="gh workflow run on-pull-request-review.yml --repo $GITHUB_REPOSITORY --ref main -f pr-number=$pr -f head-sha=$head_sha"
+  run_id=$(jq -r '.id // ""' <<<"$run_json")
+  run_attempt=$(jq -r '.run_attempt // 1' <<<"$run_json")
+  telemetry=""
+  if [[ -n "$expected_base" ]]; then
+    telemetry=$(verdict_telemetry "$GITHUB_REPOSITORY" "$run_id" "$run_attempt" "$pr")
+  fi
+  if [[ -z "$expected_base" ]]; then
+    problem="could not be checked against #$pr's base branch, which this run could not read"
+  elif [[ -z "$telemetry" ]]; then
+    problem="has no readable telemetry naming the base branch it reviewed"
+  else
+    recorded=$(verdict_recorded_base "$telemetry" "$run_id" "$run_attempt" "$pr")
+    case "$recorded" in
+      "$expected_base") return 0 ;;
+      "") problem="does not record the base branch it reviewed" ;;
+      "~several") problem="records more than one base branch" ;;
+      *) problem="reviewed #$pr against '$recorded', and its base branch is now '$expected_base'" ;;
+    esac
+  fi
+  echo "::error::$head_sha: On Pull Request Review run ($run_url) $problem; refusing merge. Start a review of the current base on this head with '$dispatch' (re-running that run repeats the base it already reviewed), then re-run CI Status."
+  exit 1
+}
 runs_query="repos/$GITHUB_REPOSITORY/actions/workflows/on-pull-request-review.yml/runs?head_sha=$head_sha&per_page=20"
 max_attempts=1
 if [[ "$EVENT_NAME" == pull_request && "$ai_review_exempt" != true ]]; then
@@ -217,12 +246,17 @@ while [[ "$attempt" -lt "$max_attempts" ]]; do
       and (((.pull_requests // []) | length == 0) or any(.pull_requests // [] | .[]; .number == $pr))
       and any(.referenced_workflows // [] | .[]; .path == "melodic-software/ci-workflows/.github/workflows/review-pull-request.yml@main" and .ref == "refs/heads/main")
     )]' <<<"$runs")
-  latest=$(jq -c '([.[] | select(.conclusion != "skipped")] | sort_by(.id) | last) // (sort_by(.id) | last) // empty' <<<"$matched")
+  latest=$(jq -c --argjson exempt "$ai_review_exempt" '
+    sort_by(.id)
+    | map(select(.conclusion != "skipped")) as $reviews
+    | (if $exempt then $reviews | map(select(.status == "completed")) | last else null end)
+      // ($reviews | last) // last // empty' <<<"$matched")
   if [[ -n "$latest" ]]; then
     status=$(jq -r '.status // ""' <<<"$latest")
     conclusion=$(jq -r '.conclusion // ""' <<<"$latest")
     suite_id=$(jq -r '.check_suite_id // ""' <<<"$latest")
     url=$(jq -r '.html_url // ""' <<<"$latest")
+    verdict_run="$latest"
     if [[ "$status" == completed && ("$conclusion" == success || "$conclusion" == failure) ]]; then
       if [[ ! $suite_id =~ ^[0-9]+$ ]]; then
         echo "::error::$head_sha: On Pull Request Review run ($url) has no valid check_suite_id; refusing merge."
@@ -250,6 +284,7 @@ while [[ "$attempt" -lt "$max_attempts" ]]; do
             if [[ -n "$twin_verdict" ]]; then
               verdict="$twin_verdict"
               url="$twin_url"
+              verdict_run="$twin"
             fi
           fi
         fi
@@ -257,7 +292,8 @@ while [[ "$attempt" -lt "$max_attempts" ]]; do
       verdict_status=$(jq -r '.status // ""' <<<"$verdict")
       verdict_conclusion=$(jq -r '.conclusion // ""' <<<"$verdict")
       if [[ "$verdict_status" == completed && "$verdict_conclusion" == success ]]; then
-        echo "$head_sha: .github/workflows/on-pull-request-review.yml Publish Pipeline Verdict passed ($url)."
+        require_review_base "$verdict_run" "$url"
+        echo "$head_sha: .github/workflows/on-pull-request-review.yml Publish Pipeline Verdict passed ($url) for base branch '$expected_base'."
         exit 0
       fi
       echo "::error::$head_sha: On Pull Request Review run ($url) did not execute a passing 'Review Pull Request / Publish Pipeline Verdict' job (status='${verdict_status:-missing}', conclusion='${verdict_conclusion:-missing}'); refusing merge."
