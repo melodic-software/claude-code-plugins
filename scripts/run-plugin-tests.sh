@@ -17,7 +17,7 @@ SERIAL_LIST="${PLUGIN_TEST_SERIAL_LIST:-$script_dir/run-plugin-tests-serial.txt}
 SECONDS_LIST="${PLUGIN_TEST_SECONDS_LIST:-$script_dir/suite-seconds.txt}"
 ADVISORY_LIST="${PLUGIN_TEST_ADVISORY_LIST:-$script_dir/run-plugin-tests-advisory.txt}"
 # A worker holds the print lock only to print one finished suite's log, so a wait this long means its holder died.
-PRINT_LOCK_WAIT_SECONDS="${PLUGIN_TEST_PRINT_LOCK_WAIT-60}"
+PRINT_LOCK_WAIT_SECONDS="${PLUGIN_TEST_PRINT_LOCK_WAIT-120}"
 EXCEPTIONS_LIST="${PLUGIN_TEST_SUITE_EXCEPTIONS:-$script_dir/suite-budget-exceptions.txt}"
 
 usage() {
@@ -40,12 +40,22 @@ if [[ "${1:-}" == "--worker" ]]; then
       exit 0
     fi
   fi
+  lock="$log_dir/.print-lock"
+  lock_timed_out="$log_dir/.print-lock-timed-out"
   require_log_dir() {
     if [[ ! -d "$log_dir" ]]; then
       echo "error: log directory $log_dir is gone, so $suite cannot record its result" >&2
       exit 1
     fi
   }
+  require_live_lock() {
+    if [[ -e "$lock_timed_out" ]]; then
+      echo "error: $suite stopped: another worker timed out on the print lock $lock, so no later result can print" >&2
+      exit 1
+    fi
+  }
+  require_log_dir
+  require_live_lock
   rc=0
   test_git_env::isolate "$log.gitconfig" || exit 2
   # Concurrent pwsh starts sharing one MultiCoreJit profile can crash: https://github.com/dotnet/runtime/issues/121977
@@ -55,11 +65,12 @@ if [[ "${1:-}" == "--worker" ]]; then
   secs=$((SECONDS - start))
   require_log_dir
   printf '%s\n' "$secs" >"$log.secs"
-  lock="$log_dir/.print-lock"
   lock_wait_start=$SECONDS
   until (set -o noclobber && : >"$lock") 2>/dev/null; do
     require_log_dir
+    require_live_lock
     if ((SECONDS - lock_wait_start >= PRINT_LOCK_WAIT_SECONDS)); then
+      : >"$lock_timed_out"
       echo "error: $suite waited ${PRINT_LOCK_WAIT_SECONDS}s for the print lock $lock; the worker holding it likely died, so its result is not recorded" >&2
       exit 1
     fi
