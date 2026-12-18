@@ -274,10 +274,11 @@ file not yet written), refuses the batch with exit
 `--allow-worktree-hook source-control@melodic-software`. session-flow lists its own mod, so a
 `--copy` of it whose `hooks/hooks.json` lists `modules` also needs
 `--allow-worktree-hook session-flow@inline`; leave that flag out for a copy from before the mod.
-Naming a plugin the batch does not load, or one with neither a hook nor a mod, is an error. A
-marketplace plugin with a `WorktreeCreate` hook, a mod or hooks it cannot read whose install folder or marketplace
-folder is under `/tmp`, `--tmpdir` or `--root` refuses the batch with exit 2 whatever
-`--allow-worktree-hook` says, since a run's sandbox could rewrite there what that hook or mod runs;
+Naming a plugin the batch does not load, or one with neither a hook nor a mod, is an error. Any
+loaded marketplace plugin whose install folder or marketplace folder (links resolved) is under
+`/tmp`, `--tmpdir` or `--root`, and a Claude configuration folder there, refuse the batch with
+exit 2 whatever `--allow-worktree-hook` says, since a run's sandbox could rewrite there what a
+hook, mod or MCP server runs outside it, or the settings, install records and skills folder;
 the plugins are read once the base snapshot is built, since its project settings enable some, and
 again before each later `claude` call. `CLAUDE_CODE_PLUGIN_DIRS`, `CLAUDE_CODE_PLUGIN_CACHE_DIR` or
 `CLAUDE_CODE_PLUGIN_SEED_DIR` in the environment, even set empty, refuses the batch before anything
@@ -323,10 +324,9 @@ whose hooks it could not read, an edit to a manifest or hooks file that resolves
 through a link or a `../` path, which is hashed as null, or a hooks file its marketplace entry
 declares when its marketplace record or catalog cannot be read, or one its manifest declares when
 the manifest cannot be parsed; an edit in place to a mod's module file, since only its listing in
-`modules` is compared; a marketplace plugin with no `WorktreeCreate` hook, mod or unreadable
-hooks whose install or marketplace folder is under `/tmp`, `--tmpdir` or `--root`, which is not
-refused and whose other hook scripts, MCP servers or catalog entry a run can rewrite for the next
-call; for a plugin whose install
+`modules` is compared; a plugin folder reached through a link that sits under `/tmp`, `--tmpdir`
+or `--root` but points outside them, which passes the folder check since only the link's target
+is compared, though a run can re-point the link during a call; for a plugin whose install
 records cannot be read, any edit; on Python 3.10 to 3.12, a hooks path in a link loop stops `run`
 with a traceback, not a refusal, before the next call, a hooks path holding a NUL byte refuses
 the batch whatever `--allow-worktree-hook` says, and a catalog or hooks file that is a pipe hangs

@@ -514,11 +514,14 @@ def writable_root_problems(
     path: str,
     copies: list[str] | tuple[str, ...] = (),
     out: str | None = None,
+    config: Path | None = None,
 ) -> list[str]:
-    """`--root`, `--out`, a `--copy` plugin folder or a `PATH` entry a run's sandbox can
-    write, or a `--tmpdir` inside `--root`: a child could plant there what a later call loads
-    or runs outside the sandbox, or a link the harness writes through."""
+    """`--root`, `--out`, a `--copy` plugin folder, the Claude configuration folder `config`
+    (its settings hooks, install records and skills folder) or a `PATH` entry a run's sandbox
+    can write, or a `--tmpdir` inside `--root`: a child could plant there what a later call
+    loads or runs outside the sandbox, or a link the harness writes through."""
     writable = [Path(tmpdir).resolve(), *sandbox_writable()]
+    reach = sandbox_reach(root, tmpdir)
     problems = [
         f"--root {root} is inside {each}, which a run's sandbox can write"
         for each in writable
@@ -535,19 +538,18 @@ def writable_root_problems(
     problems += [
         f"{flag} {where} is inside --root, --tmpdir or /tmp"
         for flag, where in [*(("--copy", copy) for copy in copies), ("--out", out)]
-        if where
-        and any(
-            Path(where).resolve().is_relative_to(each)
-            for each in sandbox_reach(root, tmpdir)
-        )
+        if where and any(Path(where).resolve().is_relative_to(each) for each in reach)
     ]
+    if config is not None and any(
+        Path(os.path.realpath(config)).is_relative_to(each) for each in reach
+    ):
+        problems.append(
+            f"the Claude configuration folder {config} is inside --root, --tmpdir or /tmp"
+        )
     for entry in path.split(os.pathsep):
         if not entry or not os.path.isabs(entry):
             problems.append(f"PATH entry {entry!r} is not an absolute path")
-        elif any(
-            Path(entry).resolve().is_relative_to(each)
-            for each in sandbox_reach(root, tmpdir)
-        ):
+        elif any(Path(entry).resolve().is_relative_to(each) for each in reach):
             problems.append(f"PATH entry {entry} is inside --root, --tmpdir or /tmp")
     return problems
 
@@ -2489,6 +2491,7 @@ def cmd_run(args) -> int:
         os.environ.get("PATH", ""),
         [item.split("=", 1)[1] for item in args.copy],
         args.out,
+        claude_config_dir(),
     )
     cfg = RunConfig(
         root=Path(args.root),
@@ -3533,18 +3536,18 @@ def plugin_worktree_hooks(
     return result, pins
 
 
-def hooked_plugin_folders(
+def marketplace_plugin_folders(
     plugins: PluginHooks, pins: PluginPins, config: Path
 ) -> list[tuple[str, str]]:
-    """Each folder a marketplace plugin with a `WorktreeCreate` hook, a mod or hooks the
-    harness cannot read loads from or takes its marketplace entry from: its pinned folders
-    and its marketplace's clone. `--copy` and skills folders are left to the checks on
-    those."""
+    """Each folder a loaded marketplace plugin loads from or takes its marketplace entry
+    from: its pinned folders and its marketplace's clone. `writable_root_problems` checks
+    each `--copy` and the Claude configuration folder, which holds the user's skills folder;
+    the project's skills folder, in the base snapshot, is checked by neither."""
     known = _json_at(config / "plugins" / "known_marketplaces.json", {})
     folders = []
-    for name, hooks in plugins.items():
+    for name in plugins:
         market = name.partition("@")[2]
-        if hooks == [] or market in ("builtin", "skills-dir", "inline"):
+        if market in ("builtin", "skills-dir", "inline"):
             continue
         folders += [(name, pin["path"]) for pin in pins.get(name, []) if "path" in pin]
         record = known.get(market) if isinstance(known, dict) else None
@@ -3562,15 +3565,21 @@ def checked_plugins(
     config: Path,
     project: Path | None = None,
 ) -> tuple[PluginHooks, PluginPins]:
-    """`plugin_worktree_hooks`, raising `RefusedError` when a folder `hooked_plugin_folders`
-    names is one a run's sandbox can write: a run could rewrite there what that hook or mod
-    runs outside the sandbox, and pins name folders and versions, not content."""
+    """`plugin_worktree_hooks`, raising `RefusedError` when a folder
+    `marketplace_plugin_folders` names is one a run's sandbox can write: a run could rewrite
+    there what a hook, mod or MCP server of that plugin runs outside the sandbox, and pins
+    name folders and versions, not content. `os.path.realpath`, unlike `Path.resolve` on
+    Python 3.10 to 3.12, returns on a link loop, so a loop is refused, not raised."""
     plugins, pins = plugin_worktree_hooks(enabled, copies, config, project)
     reach = sandbox_reach(root, tmpdir)
+    folders = [
+        (name, Path(os.path.realpath(where)))
+        for name, where in marketplace_plugin_folders(plugins, pins, config)
+    ]
     problems = [
-        f"plugin {name}'s folder {Path(where).resolve()} is inside --root, --tmpdir or /tmp, which a run's sandbox can write"
-        for name, where in hooked_plugin_folders(plugins, pins, config)
-        if any(Path(where).resolve().is_relative_to(each) for each in reach)
+        f"plugin {name}'s folder {where} is inside --root, --tmpdir or /tmp, which a run's sandbox can write"
+        for name, where in folders
+        if any(where.is_relative_to(each) for each in reach)
     ]
     if problems:
         raise RefusedError("; ".join(dict.fromkeys(problems)))

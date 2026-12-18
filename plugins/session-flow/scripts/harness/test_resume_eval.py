@@ -1,6 +1,7 @@
 # test-scope: plugins/session-flow/evals/re-*/resume-eval.json .claude/settings.json plugins/source-control/hooks/hooks.json plugins/guardrails/hooks/hooks.json plugins/themes/hooks/hooks.json
 
 import contextlib
+import errno
 import json
 import os
 import shutil
@@ -3997,6 +3998,7 @@ FIXTURES = Path(__file__).parent / "fixtures"
 WORKTREE_HOOKS = REPO / "plugins" / "source-control" / "hooks" / "hooks.json"
 OTHER_HOOKS = REPO / "plugins" / "guardrails" / "hooks" / "hooks.json"
 MOD_HOOKS = REPO / "plugins" / "themes" / "hooks" / "hooks.json"
+SESSION_START_HOOKS = REPO / "plugins" / "fleet" / "hooks" / "hooks.json"
 SOURCE_CONTROL = "source-control@melodic-software"
 GUARDRAILS = "guardrails@melodic-software"
 TOOLS = "worktree-tools@example"
@@ -4285,7 +4287,7 @@ def test_the_messages_name_a_hook_and_a_mod_together_and_unreadable_hooks_as_eit
     )
 
 
-def test_a_hooked_plugin_installed_where_a_sandbox_writes_refuses_the_batch(
+def test_every_plugin_installed_where_a_sandbox_writes_refuses_the_batch(
     tmp_path: Path, monkeypatch: Any, capsys: Any
 ) -> None:
     hooked = _install(SOURCE_CONTROL, WORKTREE_HOOKS)
@@ -4298,14 +4300,88 @@ def test_a_hooked_plugin_installed_where_a_sandbox_writes_refuses_the_batch(
     assert _batch(tmp_path / "a", monkeypatch, enabled, *allow) == 2
     err = _stderr(capsys)
     assert (
-        f"refused: plugin {SOURCE_CONTROL}'s folder {hooked.resolve()} is inside --root, --tmpdir or /tmp"
+        f"plugin {SOURCE_CONTROL}'s folder {hooked.resolve()} is inside --root, --tmpdir or /tmp"
         in err
     ), "an accepted hook's script there could be rewritten by a run"
-    assert str(unhooked.resolve()) not in err, (
-        "a plugin with no hook or mod is not refused"
-    )
+    assert err.startswith("refused: "), err
+    assert (
+        f"plugin {GUARDRAILS}'s folder {unhooked.resolve()} is inside --root, --tmpdir or /tmp"
+        in err
+    ), "its other hooks run outside the sandbox too"
     assert not (tmp_path / "a" / "out").exists()
-    assert _batch(tmp_path / "b", monkeypatch, {GUARDRAILS: True}) == 0, _stderr(capsys)
+
+
+def test_a_plugin_with_only_a_session_start_hook_where_a_sandbox_writes_refuses_the_batch(
+    tmp_path: Path, monkeypatch: Any, capsys: Any
+) -> None:
+    started = _install(TOOLS, SESSION_START_HOOKS)
+    assert _batch(tmp_path / "a", monkeypatch, {TOOLS: True}) == 0, (
+        "outside a run's reach it loads with no flag"
+    )
+    capsys.readouterr()
+    monkeypatch.setattr(
+        resume_eval, "SANDBOX_WRITABLE", (str(_config() / "plugins" / "cache"),)
+    )
+    assert _batch(tmp_path / "b", monkeypatch, {TOOLS: True}) == 2
+    assert (
+        f"refused: plugin {TOOLS}'s folder {started.resolve()} is inside --root, --tmpdir or /tmp"
+        in _stderr(capsys)
+    ), "a run could rewrite the SessionStart script the next call runs"
+
+
+def test_a_claude_configuration_folder_a_sandbox_writes_refuses_the_batch(
+    tmp_path: Path, monkeypatch: Any, capsys: Any
+) -> None:
+    config = tmp_path / "t" / "claude"
+    config.mkdir(parents=True)
+    monkeypatch.setenv("CLAUDE_CONFIG_DIR", str(config))
+    assert _batch(tmp_path, monkeypatch, {}) == 2
+    assert (
+        f"the Claude configuration folder {config} is inside --root, --tmpdir or /tmp"
+        in _stderr(capsys)
+    ), "a run could edit its settings hooks, install records and skills"
+
+
+def _loop_resolve(real: Callable[..., Path]) -> Callable[..., Path]:
+    """`Path.resolve` as Python 3.10 to 3.12 run it, raising on a link loop."""
+
+    def resolve(self: Path, strict: bool = False) -> Path:
+        try:
+            os.stat(self)
+        except OSError as exc:
+            if exc.errno == errno.ELOOP:
+                raise RuntimeError(f"Symlink loop from {str(self)!r}") from exc
+        return real(self, strict=strict)
+
+    return resolve
+
+
+def test_a_marketplace_folder_in_a_link_loop_refuses_cleanly(
+    tmp_path: Path, monkeypatch: Any, capsys: Any
+) -> None:
+    _install(SOURCE_CONTROL, WORKTREE_HOOKS)
+    _marketplace("melodic-software", [{"name": "source-control"}])
+    loop = tmp_path / "t" / "loop"
+    loop.parent.mkdir()
+    loop.symlink_to(tmp_path / "t" / "back")
+    (tmp_path / "t" / "back").symlink_to(loop)
+    known_file = _config() / "plugins" / "known_marketplaces.json"
+    known = json.loads(known_file.read_text(encoding="utf-8"))
+    known["melodic-software"]["installLocation"] = str(loop)
+    known_file.write_text(json.dumps(known), encoding="utf-8")
+    monkeypatch.setattr(resume_eval.Path, "resolve", _loop_resolve(Path.resolve))
+    code = _batch(
+        tmp_path,
+        monkeypatch,
+        {SOURCE_CONTROL: True},
+        "--allow-worktree-hook",
+        SOURCE_CONTROL,
+    )
+    assert code == 2
+    assert (
+        f"refused: plugin {SOURCE_CONTROL}'s folder {os.path.realpath(loop)} is inside --root, --tmpdir or /tmp"
+        in _stderr(capsys)
+    )
 
 
 def test_a_hooked_plugin_whose_marketplace_is_where_a_sandbox_writes_refuses_the_batch(
