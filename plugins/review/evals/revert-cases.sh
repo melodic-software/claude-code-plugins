@@ -19,8 +19,9 @@
 #                                     repository's objects, checking each blob against its row.
 #                                     Sides: base and head, the file before and at the merge;
 #                                     criteria, the review criteria at the base. A missing object
-#                                     or a mismatch fails, naming the row. In a blobless clone git
-#                                     fetches each blob from the remote.
+#                                     or a mismatch fails, naming the row. In a blobless clone it
+#                                     first fetches the named cases' blobs from the promisor
+#                                     remote in one fetch, trying it up to 3 times.
 #   scaffold <case>                   A case's scaffold: rebuilds its files in the empty
 #                                     workspace, main at the base and the branch at the merge,
 #                                     the criteria on both, from the materialized files, and
@@ -336,14 +337,24 @@ materialize() {
   for name in "${names[@]}"; do materialize_case "$name"; done
 }
 
+promisor_remote() {
+  git config --get extensions.partialClone ||
+    git config --type=bool --get-regexp '^remote\..+\.promisor$' |
+    sed -nE 's/^remote\.(.+)\.promisor true$/\1/p' | head -n 1 | grep .
+}
+
 prefetch() {
-  local remote
+  local remote attempt
   local -a blobs
-  remote="$(git config --get extensions.partialClone)" || return 0
+  remote="$(promisor_remote)" || return 0
   mapfile -t blobs < <(for name in "$@"; do cut -f4 "$EVALS/$name/fixtures/history.tsv"; done | sort -u)
   [[ ${#blobs[@]} -gt 0 ]] || return 0
-  git -c fetch.negotiationAlgorithm=noop fetch -q --no-tags --no-write-fetch-head --filter=blob:none "$remote" "${blobs[@]}" ||
-    die "could not fetch the cases' blobs from $remote"
+  for attempt in 1 2 3; do
+    git -c fetch.negotiationAlgorithm=noop fetch -q --no-tags --no-write-fetch-head --filter=blob:none "$remote" "${blobs[@]}" &&
+      return 0
+    if [[ "$attempt" -lt 3 ]]; then sleep $((attempt * 5)); fi
+  done
+  die "could not fetch the cases' blobs from $remote after 3 attempts"
 }
 
 rule_applies() {
