@@ -6,7 +6,7 @@ import { test } from "node:test";
 import { carry, main, read, withCarried } from "./carry-run-cache.mjs";
 import { forgetMainTip } from "./head-ref-map.mjs";
 import { mainCall } from "./on-main.fixture.mjs";
-import { tempDir } from "../../../lib/test-tmp.mjs";
+import { tempDir } from "../lib/github-test-helpers.mjs";
 
 const REPO = "example-org/example-repo";
 const NOW = Date.parse("2026-10-19T12:00:00+00:00");

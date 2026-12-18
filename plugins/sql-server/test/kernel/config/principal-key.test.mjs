@@ -1,8 +1,8 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
-import { principalKey, samePrincipal } from '../../../src/kernel/config/merge.mjs';
-import { bindRegistration } from '../../../src/kernel/config/registration.mjs';
-import { validateSemantics } from '../../../src/kernel/config/semantics.mjs';
+import { principalKey, samePrincipal } from '#src/kernel/config/merge.mjs';
+import { bindRegistration } from '#src/kernel/config/registration.mjs';
+import { validateSemantics } from '#src/kernel/config/semantics.mjs';
 
 const env = (name) => ({ env: name });
 const command = (...argv) => ({ command: argv });

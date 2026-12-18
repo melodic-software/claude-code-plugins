@@ -75,8 +75,9 @@ test("every package.json test script under .github/ and scripts/ runs through no
   for (const file of files) {
     const script = JSON.parse(readFileSync(path.join(REPO, file), "utf8")).scripts?.test;
     if (script === undefined) continue;
-    const m = /^node (\S+)$/.exec(script);
-    const wrapped = m !== null && path.resolve(REPO, path.dirname(file), m[1]) === WRAPPER;
+    const m = /^node (?:"\$\(git rev-parse --show-toplevel\)\/(\S+)"|(\S+))$/.exec(script);
+    const target = m?.[1] ? path.resolve(REPO, m[1]) : m?.[2] ? path.resolve(REPO, path.dirname(file), m[2]) : null;
+    const wrapped = target === WRAPPER;
     if (!wrapped) wrong.push(`${file}: ${JSON.stringify(script)}`);
   }
   assert.ok(files.length >= 18, `found only ${files.length} package.json files`);

@@ -1,15 +1,31 @@
 #!/usr/bin/env node
+import { existsSync as _existsSync } from "node:fs";
+import { dirname as _dirname, join as _join } from "node:path";
+import { fileURLToPath as _fileURLToPath, pathToFileURL as _pathToFileURL } from "node:url";
+
+function _findPluginRoot(fromUrl) {
+  let dir = _dirname(_fileURLToPath(fromUrl));
+  while (!_existsSync(_join(dir, ".claude-plugin", "plugin.json"))) {
+    const parent = _dirname(dir);
+    if (parent === dir) throw new Error(`Could not locate plugin root from ${fromUrl}`);
+    dir = parent;
+  }
+  return dir;
+}
+const _PLUGIN_ROOT = _findPluginRoot(import.meta.url);
+const _pluginPath = (rel) => _join(_PLUGIN_ROOT, rel);
+const _pluginUrl = (rel) => _pathToFileURL(_pluginPath(rel));
 import { execFileSync } from "node:child_process";
 import { existsSync, readFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { resolve } from "node:path";
 import { fileURLToPath } from "node:url";
-import { readLayers } from "../../../lib/config-cascade.mjs";
-import { LEVELS, addSetting, baseReader, isSha, projectRootOf, resolveDigestConfig, triggers } from "../../../lib/review-digest.mjs";
-import { findRoot, personalOverrideApplies } from "../../../lib/view-settings.mjs";
+const { readLayers } = await import(_pluginUrl("lib/config-cascade.mjs").href);
+const { LEVELS, addSetting, baseReader, isSha, projectRootOf, resolveDigestConfig, triggers } = await import(_pluginUrl("lib/review-digest.mjs").href);
+const { findRoot, personalOverrideApplies } = await import(_pluginUrl("lib/view-settings.mjs").href);
 
 const PLUGIN = "reviewer-media";
-const SCHEMA = JSON.parse(readFileSync(fileURLToPath(new URL("../../../schemas/reviewer-media.schema.json", import.meta.url)), "utf8"));
+const SCHEMA = JSON.parse(readFileSync(fileURLToPath(_pluginUrl("schemas/reviewer-media.schema.json")), "utf8"));
 const TEAM_YAML = `docs/conventions/${PLUGIN}.yaml`;
 const LOCAL_YAML = `docs/conventions/${PLUGIN}.local.yaml`;
 const POLICIES = SCHEMA.properties.policy.enum;

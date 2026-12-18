@@ -4,7 +4,7 @@ import path from "node:path";
 import { test } from "node:test";
 
 import { budgetPolicy } from "./budget-policy.mjs";
-import { tempDir } from "../../../lib/test-tmp.mjs";
+import { tempDir } from "../../scripts/lib/github-test-helpers.mjs";
 
 const NOW = 1_800_000_000;
 const SHIPPED = JSON.parse(readFileSync(new URL("../log-api-budget/rate-limits.json", import.meta.url), "utf8"));

@@ -8,11 +8,12 @@ import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 
 import { extractTelemetryMeta } from "./extract.mjs";
+import { REPO_ROOT_URL } from "../../scripts/lib/github-test-helpers.mjs";
 
 const SCRIPT = fileURLToPath(new URL("./extract.mjs", import.meta.url));
 const ACTION = readFileSync(new URL("./action.yml", import.meta.url), "utf8");
 const WORKFLOWS_DIR = new URL("../../workflows/", import.meta.url);
-const REPO_ROOT = new URL("../../../", import.meta.url);
+const REPO_ROOT = REPO_ROOT_URL;
 const CAPTURED_CLAUDE_RESULT = JSON.parse(
   readFileSync(new URL("plugins/session-flow/skills/running-retro/scripts/fixtures/claude-p-result.json", REPO_ROOT), "utf8"),
 );

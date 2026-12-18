@@ -1,9 +1,9 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { describe, it } from 'node:test';
-import * as defaults from '../../../src/kernel/config/defaults.mjs';
+import * as defaults from '#src/kernel/config/defaults.mjs';
 
-const doc = readFileSync(new URL('../../../reference/read-safety-measurement.md', import.meta.url), 'utf8');
+const doc = readFileSync(new URL(import.meta.resolve('#reference/read-safety-measurement.md')), 'utf8');
 const start = doc.indexOf('## Chosen defaults');
 const section = doc.slice(start, doc.indexOf('\n## ', start + 1));
 const chosen = Object.fromEntries([...section.matchAll(/^\| `(\w+)` \| ([^|]+?) \|/gm)].map(([, name, value]) => [name, value.trim()]));

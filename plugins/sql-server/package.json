@@ -5,6 +5,13 @@
   "engines": {
     "node": ">=22.20"
   },
+  "imports": {
+    "#src/*": "./src/*",
+    "#test/*": "./test/*",
+    "#schemas/*": "./schemas/*",
+    "#reference/*": "./reference/*",
+    "#package": "./package.json"
+  },
   "scripts": {
     "test": "node --test"
   },

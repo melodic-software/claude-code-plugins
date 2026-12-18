@@ -2,8 +2,8 @@
 import assert from 'node:assert/strict';
 import { EventEmitter } from 'node:events';
 import { describe, it } from 'node:test';
-import { bindRegistration } from '../../../src/kernel/config/registration.mjs';
-import { createTediousExecutor } from '../../../src/main.mjs';
+import { bindRegistration } from '#src/kernel/config/registration.mjs';
+import { createTediousExecutor } from '#src/main.mjs';
 
 const tick = () => new Promise((resolve) => setImmediate(resolve));
 

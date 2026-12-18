@@ -6,9 +6,10 @@ import { createInterface } from 'node:readline';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { findOnPath } from './register.mjs';
 
-const PLUGIN_ROOT = fileURLToPath(new URL('../../../', import.meta.url));
+const PLUGIN_ROOT = fileURLToPath(new URL('./', import.meta.resolve('#package')));
 const NPM_CI = ['ci', '--omit=dev', '--ignore-scripts', '--no-audit', '--no-fund'];
 const URL_LITERAL = /new URL\(\s*(['"])([^'"]+)\1\s*,\s*import\.meta\.url\s*\)/g;
+const RESOLVE_LITERAL = /import\.meta\.resolve\(\s*(['"])(#[^'"]+)\1\s*\)/g;
 const CMD_UNQUOTABLE = /["%\u0000-\u001F]/;
 
 /**
@@ -36,22 +37,45 @@ const layout = (dataDir) => {
 /** The stable path every registration names; installs and rollbacks swap what sits behind it. */
 export const serverLaunchPath = (dataDir) => join(layout(dataDir).live, 'src', 'launch.mjs');
 
+const resolveSubpath = (specifier, imports) => {
+  if (typeof imports[specifier] === 'string') return imports[specifier];
+  for (const [pattern, mapped] of Object.entries(imports)) {
+    if (typeof mapped !== 'string' || !pattern.includes('*')) continue;
+    const [prefix, suffix] = pattern.split('*');
+    if (specifier.startsWith(prefix) && specifier.endsWith(suffix)) {
+      return mapped.replace('*', specifier.slice(prefix.length, specifier.length - suffix.length));
+    }
+  }
+  return undefined;
+};
+
 /**
  * What a server copy needs from the source tree: src, the package files, and the top-level path of
- * every `new URL('<literal>', import.meta.url)` in src that resolves outside src.
+ * every `new URL('<literal>', import.meta.url)` or `import.meta.resolve('#...')` in src that
+ * resolves outside src.
  *
  * @param {string} sourceRoot
  * @returns {string[]}
  */
 export function copySet(sourceRoot) {
   const src = join(sourceRoot, 'src');
+  const pkgPath = join(sourceRoot, 'package.json');
+  const imports = existsSync(pkgPath) ? (readJson(pkgPath).imports ?? {}) : {};
   const outside = new Set();
+  const recordTarget = (absPath) => {
+    const target = relative(sourceRoot, absPath);
+    const top = target.split(sep)[0];
+    if (top !== 'src' && top !== '..' && !isAbsolute(target)) outside.add(top);
+  };
   for (const file of readdirSync(src, { recursive: true }).map(String).filter((path) => path.endsWith('.mjs'))) {
     const full = join(src, file);
-    for (const [, , literal] of readFileSync(full, 'utf8').matchAll(URL_LITERAL)) {
-      const target = relative(sourceRoot, fileURLToPath(new URL(literal, pathToFileURL(full))));
-      const top = target.split(sep)[0];
-      if (top !== 'src' && top !== '..' && !isAbsolute(target)) outside.add(top);
+    const text = readFileSync(full, 'utf8');
+    for (const [, , literal] of text.matchAll(URL_LITERAL)) {
+      recordTarget(fileURLToPath(new URL(literal, pathToFileURL(full))));
+    }
+    for (const [, , specifier] of text.matchAll(RESOLVE_LITERAL)) {
+      const mapped = resolveSubpath(specifier, imports);
+      if (mapped !== undefined) recordTarget(resolve(sourceRoot, mapped));
     }
   }
   return ['src', 'package.json', 'package-lock.json', ...[...outside].sort()];

@@ -8,6 +8,7 @@ import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 
 import { stepsOf, workflowText } from "../lib/workflow-text.mjs";
+import { repoPath } from "../lib/github-repo-root.mjs";
 
 const read = (name) => readFileSync(new URL(`../../workflows/${name}`, import.meta.url), "utf8");
 const prepareAction = readFileSync(new URL("../../actions/setup-maintenance-write/action.yml", import.meta.url), "utf8");
@@ -186,7 +187,7 @@ test("check-inputs stops a suite whose case loads a sibling plugin before any mo
       writeFileSync(full, text);
     };
     spawnSync("mkdir", ["-p", join(work, ".base/.github/scripts/plugin-eval"), join(work, ".base/plugins")]);
-    symlinkSync(fileURLToPath(new URL("../../../plugins/evals", import.meta.url)), join(work, ".base/plugins/evals"));
+    symlinkSync(repoPath("plugins/evals"), join(work, ".base/plugins/evals"));
     write(".base/.github/scripts/plugin-eval/deterministic-suite.mjs", 'console.log(JSON.stringify({ kept: ["c1", "c2", "c3"] }));\n');
     for (const name of ["demo", "partner"]) write(`.base/plugins/${name}/.claude-plugin/plugin.json`, `{"name":"${name}"}\n`);
     for (const name of ["c1", "c2", "c3"]) {
@@ -208,7 +209,7 @@ test("check-inputs stops a suite whose case loads a sibling plugin before any mo
     };
     const own = run('["../.."]');
     assert.deepEqual([own.code, own.output], [0, "go=true\n"], own.log + own.summary);
-    const sibling = run('["../..", "../../../partner"]');
+    const sibling = run(`["../..", "${"../".repeat(3)}partner"]`);
     assert.equal(sibling.code, 1, sibling.log);
     assert.match(sibling.summary, /^gate: suite: a case loads the sibling plugin partner, and the scan job's select-plugins\.mjs refuses an edit to a plugin whose case loads another plugin\n$/);
     assert.equal(sibling.output, "");

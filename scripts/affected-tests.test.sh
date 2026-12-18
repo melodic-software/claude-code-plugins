@@ -1709,6 +1709,21 @@ if [[ "$RC" -eq 0 ]] && ! contains "$OUT" .test.; then
 else
   fail "R10: the root package.json should select nothing (rc=$RC): $OUT"
 fi
+
+printf '{"imports":{"#src/*":"./src/*","#pkg":"./package.json"}}\n' >"$repo/pkg/package.json"
+mkdir -p "$repo/pkg/src" "$repo/pkg/test"
+printf 'export const v = import.meta.resolve("#pkg");\n' >"$repo/pkg/src/mod.mjs"
+printf 'import { v } from "#src/mod.mjs";\n' >"$repo/pkg/test/direct.test.mjs"
+printf 'import { v } from "../src/mod.mjs";\n' >"$repo/pkg/test/indirect.test.mjs"
+git_test_config "$repo" add -f pkg/package.json pkg/src pkg/test >/dev/null
+git_test_config "$repo" commit -qm subpaths >/dev/null
+run_sel "$repo" pkg/package.json
+if [[ "$RC" -eq 0 ]] && has_line "$OUT" pkg/test/direct.test.mjs &&
+  has_line "$OUT" pkg/test/indirect.test.mjs && ! contains "$OUT" pkg/plain.test.mjs; then
+  ok "R10: a package.json with imports selects suites using or reaching its # subpaths"
+else
+  fail "R10: subpath imports selection wrong (rc=$RC): $OUT"
+fi
 rm -rf "$repo"
 
 help_out="$(bash scripts/affected-tests.sh --help)"
