@@ -28,9 +28,12 @@ PLUGIN_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 PROJECT="${CLAUDE_PROJECT_DIR:-$PWD}"
 COMMON="$(git -C "$PROJECT" rev-parse --path-format=absolute --git-common-dir 2>/dev/null)"
 [[ "$COMMON" == */.git ]] && PROJECT="${COMMON%/.git}"
-LEDGER_DIR="$PROJECT/.work/running-retros"
+DATA_DIR="${CLAUDE_PLUGIN_DATA:-${TEMP:-${TMPDIR:-/tmp}}}"
+MEMORY_DIR="$PROJECT/.work"
+[[ -z "$COMMON" ]] && command -v git >/dev/null 2>&1 && MEMORY_DIR="$DATA_DIR/artifacts"
+LEDGER_DIR="$MEMORY_DIR/running-retros"
 
-WORK_DIR="${CLAUDE_PLUGIN_DATA:-${TEMP:-${TMPDIR:-/tmp}}}/session-flow-observer"
+WORK_DIR="$DATA_DIR/session-flow-observer"
 
 # shellcheck source=../lib/python-probe.sh
 source "$PLUGIN_ROOT/lib/python-probe.sh"

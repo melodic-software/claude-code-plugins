@@ -134,7 +134,8 @@ of each, default 50, across sessions) are listed in the prompt and dropped again
 case-insensitively without a trailing period.
 
 **Delivery.** A finding is appended to this session's running-retro ledger
-(`<main checkout>/.work/running-retros/`, found by its `session_id:` frontmatter, created with
+(`<main checkout>/.work/running-retros/`, or `<plugin data>/artifacts/running-retros/` outside a Git
+repository, found by its `session_id:` frontmatter, created with
 `observer: live`) under `## Live check <time> (<trigger>, turn <id>, step <n>)`, after the same
 self-ignore guard the catch-up uses. The section ends with `Status: open`, which is never
 rewritten: Noted, Dispute, Dismiss (on a card or its receipt), Not relevant on a receipt, auto-clear and auto-send each append

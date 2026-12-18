@@ -585,6 +585,17 @@ test('the ledger goes to the main checkout when the session runs in a linked wor
   expect(ledgerFiles(w)).toEqual([])
 })
 
+test('the ledger goes to the plugin data folder when the session runs outside a git repository', async ($, on) => {
+  const w = world(on)
+  w.gitCommonDir = ''
+  w.replies.push(answer(FINDING))
+  await start($)
+  await turn($, 't1')
+  await steps($, 't1', 6)
+  expect(Object.keys(w.files).some(f => f.startsWith(`${DATA}/artifacts/running-retros/`) && f.endsWith('-running-retro-session.md'))).toBe(true)
+  expect(Object.keys(w.files).filter(f => f.startsWith(`${PROJECT}/.work/`))).toEqual([])
+})
+
 test('session start prunes every observer file not written for 30 days', async ($, on) => {
   const w = world(on)
   w.files[`${DATA}/session-flow-observer/live-old.jsonl`] = ''

@@ -64,7 +64,9 @@ const appendTo = async ($: EngineInterface, path: string, text: string) => {
 }
 const mainCheckout = async ($: EngineInterface, dir: string) => {
   const r = await $.process.run(['git', 'rev-parse', '--path-format=absolute', '--git-common-dir'], { cwd: dir, timeoutMs: 10_000 }).catch(() => undefined)
-  const common = r?.exitCode === 0 ? r.stdout.trim() : ''
+  if (r === undefined) return dir
+  if (r.exitCode !== 0) return undefined
+  const common = r.stdout.trim()
   return /[\\/]\.git$/.test(common) ? common.replace(/[\\/]\.git$/, '') : dir
 }
 const repoRoot = async ($: EngineInterface, dir: string) => {
@@ -467,8 +469,9 @@ export const register: Register = (on, options) => {
     if (opts.harnessCheck) st.platform = (await $.session.info().catch(() => undefined))?.platform ?? 'unknown'
     st.sid = ''
     await syncSession($)
-    st.mainDir = await mainCheckout($, env.CLAUDE_PROJECT_DIR || e.cwd)
-    st.ledgerDir = `${st.mainDir}/.work/running-retros`
+    const checkout = await mainCheckout($, st.projectDir)
+    st.mainDir = checkout ?? st.projectDir
+    st.ledgerDir = `${checkout === undefined ? `${env.CLAUDE_PLUGIN_DATA}/artifacts` : `${checkout}/.work`}/running-retros`
     if (opts.collisionCheck) {
       st.ghRepo = await originSlug($, st.mainDir)
       await join($)
