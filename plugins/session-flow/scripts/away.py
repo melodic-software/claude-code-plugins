@@ -385,11 +385,12 @@ _SHELL_WORD = (
     + _EXPANSION
     + r"""|\\\\[;&|]|\\.|[^\s'"\\;&|])+"""
 )
-_GAP = r"(?:[\s=]|\\\n)"
+_GAP = r"""(?:[\s=]|\\\n|['"](?=[\s=]))"""
+_FLAG_START = r"""\s(?:['"](?=-))?"""
 
 
 def _credential_flags(flags: str) -> re.Pattern[str]:
-    return re.compile(rf"(?=\s(?:{flags})({_SHELL_WORD}))", re.S)
+    return re.compile(rf"(?={_FLAG_START}(?:{flags})({_SHELL_WORD}))", re.S)
 
 
 _CREDENTIALS = (
@@ -417,7 +418,7 @@ _CREDENTIALS = (
     (
         re.compile(r"\baz\b.{0,2000}?\ssecret\s+set\b", re.S),
         re.compile(
-            rf"(?=\s--secrets{_GAP}+({_SHELL_WORD}(?:[ \t]+(?![-&|;]){_SHELL_WORD})*))",
+            rf"(?={_FLAG_START}--secrets{_GAP}+({_SHELL_WORD}(?:[ \t]+(?![-&|;]){_SHELL_WORD})*))",
             re.S,
         ),
     ),
