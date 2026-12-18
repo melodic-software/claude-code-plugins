@@ -2,8 +2,8 @@
 # POSIX sh until check-lib.sh, sourced first, has it running under bash.
 # shellcheck shell=bash
 case "$0" in
-*/*) here="${0%/*}" ;;
-*) here=. ;;
+  */*) here="${0%/*}" ;;
+  *) here=. ;;
 esac
 here="$(cd "$here" && pwd)" || exit 1
 lib="$here/check-lib.sh"

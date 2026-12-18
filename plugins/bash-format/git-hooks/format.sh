@@ -1,8 +1,8 @@
 #!/bin/sh
 # shellcheck shell=bash
 case "$0" in
-*/*) here="${0%/*}" ;;
-*) here=. ;;
+  */*) here="${0%/*}" ;;
+  *) here=. ;;
 esac
 lib="$here/check-lib.sh"
 # shellcheck disable=SC2292 # still POSIX sh: no [[ ]]
@@ -53,9 +53,9 @@ for ((i = 0; i < RT_GN; i++)); do
 done
 rt_require
 case $? in
-0) ;;
-2) exit 1 ;;
-*) exit 0 ;;
+  0) ;;
+  2) exit 1 ;;
+  *) exit 0 ;;
 esac
 (checks_require_tool jq "see https://jqlang.org/download/") || exit 1
 command -v jq >/dev/null 2>&1 || exit 0
