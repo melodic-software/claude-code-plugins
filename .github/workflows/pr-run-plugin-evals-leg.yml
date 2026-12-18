@@ -170,6 +170,18 @@ jobs:
           artifact-ids: ${{ steps.opts.outputs.edit-artifact-id }}
           path: ${{ runner.temp }}/edit
 
+      # Runs the default branch's hook before the edit applies, so no pull request text runs before the runner is isolated.
+      - name: Run the suite's stage hook
+        if: steps.credential.outputs.present == 'true' && inputs.mode == 'pass' && steps.opts.outputs.probes != 'true'
+        env:
+          DIR: .base/plugins/${{ steps.opts.outputs.plugin }}
+        run: |
+          eval_dir=$(jq -r '.experimental.evals // "evals"' "$DIR/.claude-plugin/plugin.json" 2>/dev/null || echo evals)
+          if [[ -f "$DIR/$eval_dir/stage.sh" ]] && ! bash "$DIR/$eval_dir/stage.sh"; then
+            echo "::error::$DIR/$eval_dir/stage.sh failed, so no eval runs"
+            exit 1
+          fi
+
       - name: Apply the edit
         if: steps.credential.outputs.present == 'true' && inputs.mode == 'pass' && steps.opts.outputs.edit-artifact-id != ''
         env:

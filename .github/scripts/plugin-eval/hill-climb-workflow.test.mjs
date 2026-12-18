@@ -373,6 +373,32 @@ test("every eval entry job runs only while CLAUDE_EVALS_DISABLED is exactly fals
   }
 });
 
+test("a pass runs the default branch's stage hook before the edit applies, and a failing hook stops it", () => {
+  const hook = step(leg, "Run the suite's stage hook");
+  assert.match(hook, /\n {8}if: steps\.credential\.outputs\.present == 'true' && inputs\.mode == 'pass' && steps\.opts\.outputs\.probes != 'true'\n/);
+  assert.match(hook, /\n {10}DIR: \.base\/plugins\/\$\{\{ steps\.opts\.outputs\.plugin \}\}\n/);
+  for (const later of ["Apply the edit", "Stage the suite", "Isolate the runner"]) {
+    assert.ok(leg.indexOf("- name: Run the suite's stage hook") < leg.indexOf(`- name: ${later}`), later);
+  }
+  const script = hook.slice(hook.indexOf("run: |\n") + "run: |\n".length).replace(/^ {10}/gm, "");
+  const work = mkdtempSync(join(tmpdir(), "stage-hook-"));
+  try {
+    const run = () => spawnSync("bash", ["-e", "-c", script], { cwd: work, encoding: "utf8", env: { PATH: process.env.PATH, DIR: "plugin" } });
+    spawnSync("mkdir", ["-p", join(work, "plugin/evals")]);
+    assert.equal(run().status, 0, "a suite with no stage.sh passes");
+    writeFileSync(join(work, "plugin/evals/stage.sh"), 'echo staged >"$(dirname "${BASH_SOURCE[0]}")/made.txt"\n');
+    const ran = run();
+    assert.equal(ran.status, 0, ran.stderr);
+    assert.ok(existsSync(join(work, "plugin/evals/made.txt")));
+    writeFileSync(join(work, "plugin/evals/stage.sh"), "exit 3\n");
+    const failed = run();
+    assert.equal(failed.status, 1);
+    assert.match(failed.stdout, /::error::plugin\/evals\/stage\.sh failed, so no eval runs/);
+  } finally {
+    rmSync(work, { recursive: true, force: true });
+  }
+});
+
 test("pass workflow accepts cases through env, passes --cases when set, and rejects case+cases", () => {
   const passWf = workflowText(pass);
   for (const id of ["run-eval", "run-eval-subscription"]) {
