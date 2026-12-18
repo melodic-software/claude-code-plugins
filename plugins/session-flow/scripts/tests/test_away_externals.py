@@ -78,6 +78,10 @@ EXTERNAL = [
 ]
 
 REPETITIVE = [
+    "curl -u " + "${" * 4000,
+    "curl" + "${ -u x}" * 600,
+    "curl" + " -u \\\\;" * 800,
+    "curl -u " + "${'" * 1360,
     "gh" + " -gh -a pr" * 400,
     "npm run x " * 1600,
     "docker " * 2000,
@@ -152,6 +156,8 @@ HIDDEN = [
     "curl --proxy-tlspassword {pw} https://example.invalid",
     "sshpass -vvvvp {pw} ssh host",
     "npm publish --token ${T:-a;{pw}}",
+    'npm publish --token ${T:-"a}b {pw}"}',
+    "npm publish --token ${T:-'a}b;{pw}'}",
     "npm publish --token a\\;{pw}",
     "npm publish --token 'a;{pw}'",
     'ssh h "curl -u u:ab\\\\;{pw}"',
