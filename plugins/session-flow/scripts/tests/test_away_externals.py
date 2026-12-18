@@ -180,6 +180,7 @@ HIDDEN = [
     'npm publish "--password" " my {pw}"',
     "ssh host 'curl -u $(printf %s $(printf alice:) {pw}) https://example.invalid'",
     "ssh host 'curl -u $( (printf alice:); printf {pw}) https://example.invalid'",
+    "ssh host 'curl -u $(case x in x) printf alice:{pw};; esac) https://example.invalid'",
     "ssh host 'curl -u `printf alice:\\`printf {pw}\\`` https://example.invalid'",
     'ssh host \'curl "--user" "alice:{pw}" https://example.invalid\'',
     "curl '-u' 'alice:{pw}' https://example.invalid",
