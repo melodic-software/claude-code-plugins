@@ -126,7 +126,8 @@ finding, so a batched or deferred finding can read `open` though it was sent.
 The ledger lives at `<memory_dir>/running-retros/` (default `.work/running-retros/`), resolved
 against the repository's main checkout (the parent of `git rev-parse --path-format=absolute
 --git-common-dir`) so a session in a linked worktree shares its ledger with the observer and keeps
-it when the worktree is removed.
+it when the worktree is removed. Outside a Git repository the default `<memory_dir>` is
+`${CLAUDE_PLUGIN_DATA}/artifacts`, where the observer writes too; never create `.work` there.
 
 **One ledger file per session, appended. Discover before creating.** Name it
 `<TS>-running-retro-<topic>.md` (`TS = date -u +%Y%m%dT%H%M%SZ`, topic = argument or inferred),
