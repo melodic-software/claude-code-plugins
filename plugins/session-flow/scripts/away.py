@@ -387,6 +387,9 @@ _SHELL_WORD = (
     + _EXPANSION
     + r"""|\\\\[;&|]|\\.|[^\s'"\\;&|])+"""
 )
+_CUT_URL_LOGIN = re.compile(
+    r"(?i)(?<![a-z0-9+.-])([a-z][a-z0-9+.-]{0,30}://)[^\s/?#@]*$"
+)
 _EXPANDS = re.compile(r"[^\s;&|]*?(?:\$[({]|`)")
 _GAP = r"""(?:[\s=]|\\\n|(?(q)(?<=[\w-])(?P=q)(?=[\s=])|(?!)))"""
 _FLAG_START = r"""\s(?P<q>['"](?=-))?"""
@@ -502,8 +505,10 @@ def _hide_credentials(
         if start >= at:
             shown += [command[at:start], "<redacted:flag-credential>"]
         at = max(at, end)
-    tail = [f" <withheld: {withheld} more characters>"] if withheld > 0 else []
-    return "".join([*shown, command[at:], *tail])
+    if withheld <= 0:
+        return "".join([*shown, command[at:]])
+    rest = _CUT_URL_LOGIN.sub(r"\1<redacted:url-credential>", command[at:])
+    return "".join([*shown, rest, f" <withheld: {withheld} more characters>"])
 
 
 def describe_tool(name: object, tool_input: object) -> str:

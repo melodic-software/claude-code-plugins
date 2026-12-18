@@ -620,6 +620,13 @@ class ReportTests(unittest.TestCase):
         assert len(lines) == 1 and "git push origin topic" in lines[0]
         assert "zq" not in lines[0]
 
+    def test_a_url_login_cut_by_the_read_is_not_shown(self) -> None:
+        for login in ("alice:", "", "alice:pw@ok.invalid/ https://bob:"):
+            with self.subTest(login=login):
+                command = f"curl -X POST https://{login}" + "zq" * 2200 + "@x.invalid/"
+                shown = away.describe_tool("Bash", {"command": command})
+                assert "zq" not in shown and "<redacted:url-credential>" in shown
+
     def test_a_quoted_value_cut_by_the_read_is_not_shown(self) -> None:
         for start, close in (
             ("curl -X POST https://example.invalid -u $'abc\\' zqzq", "'"),
