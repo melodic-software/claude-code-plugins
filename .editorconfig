@@ -32,10 +32,6 @@ switch_case_indent = true
 indent_size = 2
 switch_case_indent = true
 
-# Git hook entries start #!/bin/sh so any shell can launch them, then check-lib.sh re-executes them under bash.
-[{lib/git-hooks,plugins/*/git-hooks,plugins/*/lib/git-hooks}/*.sh]
-shell_variant = bash
-
 [*.{cmd,bat}]
 end_of_line = crlf
 
