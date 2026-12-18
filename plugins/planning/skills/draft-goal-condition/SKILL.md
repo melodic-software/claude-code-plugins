@@ -274,7 +274,7 @@ Type `/goal ` (with a trailing space), then paste everything between the dashed 
 
 When it is off, or under `--unattended`, nothing in the reply, its closing lines included, tells the person
 in any wording to use `/goal`, such as to type, run, paste after or arm it. When it is off, the reply also never mentions
-the setting or that anything was left out. Under
+the setting or that anything was left out, under `--unattended` too. With the setting on, under
 `--unattended` write `Withheld suggestion (unattended): /goal`.
 
 In the terminal the rails are literal `─` lines, as shown. On a markdown surface, detected as
@@ -333,7 +333,7 @@ propose it with `SetGoal`, leaving `ask_user` true, only when all of these hold:
 resolves in this session, the session is the main thread of an interactive local session (not a
 subagent), plan mode is not active, and the condition passes the counter at the tool's own cap.
 When the lever check routes away from `/goal`, make no offer. When the caller passes
-`--unattended`, the run omits that sentence, writes `Withheld suggestion (unattended): /goal` in its output, still emits the Step 4 condition, and does not ask; without that flag it asks.
+`--unattended`, the run omits that sentence, writes `Withheld suggestion (unattended): /goal` in its output when native suggestions are on, still emits the Step 4 condition, and does not ask; without that flag it asks.
 
 **Mutation gate.** Only the person's approval arms a goal: their `/goal` run or their keypress on
 a `SetGoal` dialog. This skill never sets `ask_user` false, and never sets, replaces, or
