@@ -509,11 +509,13 @@ def sandbox_reach(root: Path, tmpdir: str) -> list[Path]:
 
 
 # What a Claude configuration folder holds that a run could use to run code outside the
-# sandbox: settings hooks, the user's skills plugins and the plugin install records.
+# sandbox: settings hooks; skills, agents and commands, whose frontmatter can hold command
+# hooks; and the plugins folder with its install records.
 CONFIG_ENTRIES = (
     "settings.json",
     "skills",
     "agents",
+    "commands",
     "plugins",
     "plugins/installed_plugins.json",
     "plugins/known_marketplaces.json",
@@ -3574,6 +3576,39 @@ def marketplace_plugin_folders(
     return folders
 
 
+CONFIG_TREES = ("skills", "agents", "commands")
+CONFIG_WALK_CAP = 10_000
+
+
+def config_tree_problems(config: Path, reach: list[Path]) -> list[str]:
+    """Each entry of the configuration folder's `CONFIG_TREES`, at any depth, that resolves
+    under `reach`: a skill, agent or command file a run could write command hooks into, or a
+    folder or link leading there. Links are checked, not followed, so each tree is walked
+    once; past `CONFIG_WALK_CAP` entries the rest is unchecked, which refuses too."""
+    problems = []
+    seen = 0
+    for tree in CONFIG_TREES:
+        top = config / tree
+        if not top.is_dir():
+            continue
+        for folder, folders, files in os.walk(top, followlinks=False):
+            for name in [*folders, *files]:
+                seen += 1
+                if seen > CONFIG_WALK_CAP:
+                    return [
+                        *problems,
+                        f"the Claude configuration folder's {', '.join(CONFIG_TREES)} hold more than {CONFIG_WALK_CAP} entries, too many to check",
+                    ]
+                entry = Path(folder) / name
+                if any(
+                    Path(os.path.realpath(entry)).is_relative_to(each) for each in reach
+                ):
+                    problems.append(
+                        f"{entry} in the Claude configuration folder resolves inside --root, --tmpdir or /tmp"
+                    )
+    return problems
+
+
 def checked_plugins(
     root: Path,
     tmpdir: str,
@@ -3583,9 +3618,9 @@ def checked_plugins(
     project: Path | None = None,
 ) -> tuple[PluginHooks, PluginPins]:
     """`plugin_worktree_hooks`, raising `RefusedError` when a folder
-    `marketplace_plugin_folders` names, a skills plugin's folder outside the base snapshot
-    `project`, or an entry of the user's `skills` or `agents` folder, whose frontmatter can
-    hold command hooks, is one a run's sandbox can write: a run could rewrite there what a hook, mod or MCP server of that
+    `marketplace_plugin_folders` names or a skills plugin's folder outside the base snapshot
+    `project` is one a run's sandbox can write, or `config_tree_problems` finds a skill,
+    agent or command (plain files, not plugins) there: a run could rewrite there what a hook, mod or MCP server of that
     plugin runs outside the sandbox, and pins name folders and versions, not content.
     `os.path.realpath`, unlike `Path.resolve` on Python 3.10 to 3.12, returns on a link loop
     instead of raising, so a loop that ends in reach is refused and one elsewhere passes."""
@@ -3609,13 +3644,7 @@ def checked_plugins(
         for name, where in folders
         if any(where.is_relative_to(each) for each in reach)
     ]
-    problems += [
-        f"{entry} in the Claude configuration folder resolves inside --root, --tmpdir or /tmp"
-        for folder in ("skills", "agents")
-        if (config / folder).is_dir()
-        for entry in sorted((config / folder).iterdir())
-        if any(Path(os.path.realpath(entry)).is_relative_to(each) for each in reach)
-    ]
+    problems += config_tree_problems(config, reach)
     if problems:
         raise RefusedError("; ".join(dict.fromkeys(problems)))
     return plugins, pins

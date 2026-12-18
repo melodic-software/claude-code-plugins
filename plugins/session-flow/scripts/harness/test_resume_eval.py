@@ -4348,6 +4348,7 @@ def test_a_claude_configuration_folder_a_sandbox_writes_refuses_the_batch(
         "settings.json",
         "skills",
         "agents",
+        "commands",
         "plugins",
         "plugins/installed_plugins.json",
         "plugins/known_marketplaces.json",
@@ -4392,27 +4393,50 @@ def test_a_user_skills_plugin_linked_where_a_sandbox_writes_refuses_the_batch(
 
 
 @pytest.mark.parametrize(
-    ("folder", "entry"), [("skills", "plain"), ("agents", "helper.md")]
+    ("entry", "is_folder"),
+    [
+        ("skills/plain", True),
+        ("skills/plain/SKILL.md", False),
+        ("agents/helper.md", False),
+        ("agents/sub/x.md", False),
+        ("commands/c.md", False),
+    ],
 )
-def test_a_user_skill_or_agent_linked_where_a_sandbox_writes_refuses_the_batch(
-    folder: str, entry: str, tmp_path: Path, monkeypatch: Any, capsys: Any
+def test_a_user_skill_agent_or_command_linked_where_a_sandbox_writes_refuses_the_batch(
+    entry: str, is_folder: bool, tmp_path: Path, monkeypatch: Any, capsys: Any
 ) -> None:
-    holder = _config() / folder
-    holder.mkdir(parents=True)
-    kept = holder / "kept"
-    kept.mkdir()
+    linked = _config() / entry
+    linked.parent.mkdir(parents=True, exist_ok=True)
+    kept = linked.parent / "kept.md"
+    kept.write_text("", encoding="utf-8")
     assert _batch(tmp_path / "a", monkeypatch, {}) == 0, capsys.readouterr().err
-    target = tmp_path / "b" / "t" / entry
+    target = tmp_path / "b" / "t" / "target"
     target.parent.mkdir(parents=True)
-    target.mkdir() if folder == "skills" else target.write_text("", encoding="utf-8")
-    (holder / entry).symlink_to(target)
+    target.mkdir() if is_folder else target.write_text("", encoding="utf-8")
+    linked.symlink_to(target)
     assert _batch(tmp_path / "b", monkeypatch, {}) == 2
     err = _stderr(capsys)
     assert (
-        f"{holder / entry} in the Claude configuration folder resolves inside --root, --tmpdir or /tmp"
+        f"{linked} in the Claude configuration folder resolves inside --root, --tmpdir or /tmp"
         in err
-    ), "a run could write hooks into that skill's or agent's frontmatter"
+    ), "a run could write hooks into that skill's, agent's or command's frontmatter"
     assert str(kept) not in err, "an entry outside reach is not refused"
+
+
+def test_a_configuration_tree_too_large_to_walk_refuses_the_batch(
+    tmp_path: Path, monkeypatch: Any, capsys: Any
+) -> None:
+    skills = _config() / "skills" / "many"
+    skills.mkdir(parents=True)
+    for index in range(3):
+        (skills / f"{index}.md").write_text("", encoding="utf-8")
+    monkeypatch.setattr(resume_eval, "CONFIG_WALK_CAP", 4, raising=False)
+    assert _batch(tmp_path / "a", monkeypatch, {}) == 0, capsys.readouterr().err
+    (skills / "3.md").write_text("", encoding="utf-8")
+    assert _batch(tmp_path / "b", monkeypatch, {}) == 2
+    assert "more than 4 entries" in _stderr(capsys), (
+        "an unchecked remainder could hide a link into reach"
+    )
 
 
 def test_a_project_skills_plugin_in_the_base_snapshot_is_not_refused(
