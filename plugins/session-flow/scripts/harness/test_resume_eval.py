@@ -4347,6 +4347,7 @@ def test_a_claude_configuration_folder_a_sandbox_writes_refuses_the_batch(
     [
         "settings.json",
         "skills",
+        "agents",
         "plugins",
         "plugins/installed_plugins.json",
         "plugins/known_marketplaces.json",
@@ -4379,9 +4380,7 @@ def test_a_user_skills_plugin_linked_where_a_sandbox_writes_refuses_the_batch(
     skills = _config() / "skills"
     _plugin_folder(skills / "kept", "kept", SESSION_START_HOOKS)
     assert _batch(tmp_path / "a", monkeypatch, {}) == 0, capsys.readouterr().err
-    moved = _plugin_folder(
-        tmp_path / "b" / "t" / "moved", "moved", SESSION_START_HOOKS
-    )
+    moved = _plugin_folder(tmp_path / "b" / "t" / "moved", "moved", SESSION_START_HOOKS)
     (skills / "moved").symlink_to(moved)
     assert _batch(tmp_path / "b", monkeypatch, {}) == 2
     err = _stderr(capsys)
@@ -4390,6 +4389,49 @@ def test_a_user_skills_plugin_linked_where_a_sandbox_writes_refuses_the_batch(
         in err
     ), "a run could rewrite that skills plugin's SessionStart script"
     assert "kept@skills-dir" not in err, "a skills plugin outside reach is not refused"
+
+
+@pytest.mark.parametrize(
+    ("folder", "entry"), [("skills", "plain"), ("agents", "helper.md")]
+)
+def test_a_user_skill_or_agent_linked_where_a_sandbox_writes_refuses_the_batch(
+    folder: str, entry: str, tmp_path: Path, monkeypatch: Any, capsys: Any
+) -> None:
+    holder = _config() / folder
+    holder.mkdir(parents=True)
+    kept = holder / "kept"
+    kept.mkdir()
+    assert _batch(tmp_path / "a", monkeypatch, {}) == 0, capsys.readouterr().err
+    target = tmp_path / "b" / "t" / entry
+    target.parent.mkdir(parents=True)
+    target.mkdir() if folder == "skills" else target.write_text("", encoding="utf-8")
+    (holder / entry).symlink_to(target)
+    assert _batch(tmp_path / "b", monkeypatch, {}) == 2
+    err = _stderr(capsys)
+    assert (
+        f"{holder / entry} in the Claude configuration folder resolves inside --root, --tmpdir or /tmp"
+        in err
+    ), "a run could write hooks into that skill's or agent's frontmatter"
+    assert str(kept) not in err, "an entry outside reach is not refused"
+
+
+def test_a_project_skills_plugin_in_the_base_snapshot_is_not_refused(
+    tmp_path: Path,
+) -> None:
+    root = tmp_path / "root"
+    base = root / "base"
+    _plugin_folder(
+        base / ".claude" / "skills" / "repo-tool", "repo-tool", SESSION_START_HOOKS
+    )
+    plugins, _ = resume_eval.checked_plugins(
+        root, str(tmp_path / "t"), {}, [], _config(), base
+    )
+    assert "repo-tool@skills-dir" in plugins, "the snapshot sits under --root by design"
+    moved = _plugin_folder(root / "moved", "moved", SESSION_START_HOOKS)
+    (_config() / "skills").mkdir(parents=True)
+    (_config() / "skills" / "moved").symlink_to(moved)
+    with pytest.raises(resume_eval.RefusedError, match="moved@skills-dir"):
+        resume_eval.checked_plugins(root, str(tmp_path / "t"), {}, [], _config(), base)
 
 
 def _loop_resolve(real: Callable[..., Path]) -> Callable[..., Path]:

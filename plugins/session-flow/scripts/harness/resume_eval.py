@@ -513,6 +513,7 @@ def sandbox_reach(root: Path, tmpdir: str) -> list[Path]:
 CONFIG_ENTRIES = (
     "settings.json",
     "skills",
+    "agents",
     "plugins",
     "plugins/installed_plugins.json",
     "plugins/known_marketplaces.json",
@@ -3582,8 +3583,9 @@ def checked_plugins(
     project: Path | None = None,
 ) -> tuple[PluginHooks, PluginPins]:
     """`plugin_worktree_hooks`, raising `RefusedError` when a folder
-    `marketplace_plugin_folders` names, or a user skills plugin's folder, is one a run's
-    sandbox can write: a run could rewrite there what a hook, mod or MCP server of that
+    `marketplace_plugin_folders` names, a skills plugin's folder outside the base snapshot
+    `project`, or an entry of the user's `skills` or `agents` folder, whose frontmatter can
+    hold command hooks, is one a run's sandbox can write: a run could rewrite there what a hook, mod or MCP server of that
     plugin runs outside the sandbox, and pins name folders and versions, not content.
     `os.path.realpath`, unlike `Path.resolve` on Python 3.10 to 3.12, returns on a link loop
     instead of raising, so a loop that ends in reach is refused and one elsewhere passes."""
@@ -3606,6 +3608,13 @@ def checked_plugins(
         f"plugin {name}'s folder {where} is inside --root, --tmpdir or /tmp, which a run's sandbox can write"
         for name, where in folders
         if any(where.is_relative_to(each) for each in reach)
+    ]
+    problems += [
+        f"{entry} in the Claude configuration folder resolves inside --root, --tmpdir or /tmp"
+        for folder in ("skills", "agents")
+        if (config / folder).is_dir()
+        for entry in sorted((config / folder).iterdir())
+        if any(Path(os.path.realpath(entry)).is_relative_to(each) for each in reach)
     ]
     if problems:
         raise RefusedError("; ".join(dict.fromkeys(problems)))

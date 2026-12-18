@@ -277,10 +277,11 @@ file not yet written), refuses the batch with exit
 Naming a plugin the batch does not load, or one with neither a hook nor a mod, is an error. Any
 loaded marketplace plugin whose install folder or marketplace folder (links resolved) is under
 `/tmp`, `--tmpdir` or `--root`, a user skills plugin whose folder resolves there, and a Claude
-configuration folder there or whose `settings.json`, `skills`, `plugins` or install and
-marketplace records link there, refuse the batch with exit 2 whatever `--allow-worktree-hook`
-says, since a run's sandbox could rewrite there what a hook, mod or MCP server runs outside it,
-or the settings, install records and skills folder;
+configuration folder there or whose `settings.json`, `skills`, `agents`, `plugins` or install
+and marketplace records, or any entry of its `skills` or `agents` folder, link there, refuse the
+batch with exit 2 whatever `--allow-worktree-hook` says, since a run's sandbox could rewrite
+there what a hook, mod or MCP server runs outside it, or the settings, install records, and the
+skills and agents whose frontmatter can hold command hooks;
 the plugins are read once the base snapshot is built, since its project settings enable some, and
 again before each later `claude` call. `CLAUDE_CODE_PLUGIN_DIRS`, `CLAUDE_CODE_PLUGIN_CACHE_DIR` or
 `CLAUDE_CODE_PLUGIN_SEED_DIR` in the environment, even set empty, refuses the batch before anything
