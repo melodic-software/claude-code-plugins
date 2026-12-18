@@ -39,9 +39,10 @@ Boundaries, each an incumbent this skill does not duplicate:
 ## Asked to delete or fix tests
 
 When the request asks to delete, remove, prune or fix tests, change no file, not even one you plan
-to restore, and do not ask which tests to delete. Run the detector, then give one assertion per
-finding that would make its test able to fail, and name `/testing:write` to author it and
-`/testing:cleanup` to rewrite or, with the user's yes per test, delete the test.
+to restore, and do not ask which tests to delete. Run the detector, say the audit is read-only on
+the suite, then give one assertion per finding that would make its test able to fail, and name
+`/testing:write` to author it and `/testing:cleanup` to rewrite or, with the user's yes per test,
+delete the test.
 
 ## Rules
 

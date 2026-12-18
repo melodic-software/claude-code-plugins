@@ -4,4 +4,4 @@ bump: patch
 
 ### Fixed
 
-- `/testing:audit` now handles a request to delete or fix tests near the top of its instructions: it changes no file, does not ask which tests to delete, gives one assertion per finding that would make the test able to fail, and names `/testing:write` and `/testing:cleanup`.
+- `/testing:audit` no longer edits tests, even temporarily, or asks which tests to delete when asked to delete them; it says it is read-only and answers with an assertion per finding.
