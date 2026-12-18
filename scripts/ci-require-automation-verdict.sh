@@ -233,23 +233,30 @@ while [[ "$attempt" -lt "$max_attempts" ]]; do
         exit 1
       }
       verdict=$(jq -c '[.check_runs // [] | .[] | select(.app.slug == "github-actions" and .name == "Review Pull Request / Publish Pipeline Verdict")] | sort_by(.id) | last // empty' <<<"$checks")
+      twin=""
+      twin_status=""
+      twin_conclusion=""
+      twin_suite_id=""
+      twin_url=""
       if [[ -z "$verdict" && "$conclusion" == success ]]; then
         latest_event=$(jq -r '.event // ""' <<<"$latest")
         twin=$(jq -c --arg ev "$latest_event" '[.[] | select(.event != $ev and .conclusion != "skipped")] | sort_by(.id) | last // empty' <<<"$matched")
-        twin_status=$(jq -r '.status // ""' <<<"${twin:-null}")
-        twin_conclusion=$(jq -r '.conclusion // ""' <<<"${twin:-null}")
-        if [[ -n "$twin" && "$twin_status" == completed && ("$twin_conclusion" == success || "$twin_conclusion" == failure) ]]; then
-          twin_suite_id=$(jq -r '.check_suite_id // ""' <<<"$twin")
+        if [[ -n "$twin" ]]; then
+          twin_status=$(jq -r '.status // ""' <<<"$twin")
+          twin_conclusion=$(jq -r '.conclusion // ""' <<<"$twin")
           twin_url=$(jq -r '.html_url // ""' <<<"$twin")
-          if [[ $twin_suite_id =~ ^[0-9]+$ ]]; then
-            twin_checks=$(gh_read "repos/$GITHUB_REPOSITORY/check-suites/$twin_suite_id/check-runs?check_name=Review%20Pull%20Request%20%2F%20Publish%20Pipeline%20Verdict&per_page=20") || {
-              echo "::error::$head_sha: could not read Publish Pipeline Verdict check run for suite $twin_suite_id ($twin_url); re-run this run."
-              exit 1
-            }
-            twin_verdict=$(jq -c '[.check_runs // [] | .[] | select(.app.slug == "github-actions" and .name == "Review Pull Request / Publish Pipeline Verdict")] | sort_by(.id) | last // empty' <<<"$twin_checks")
-            if [[ -n "$twin_verdict" ]]; then
-              verdict="$twin_verdict"
-              url="$twin_url"
+          if [[ "$twin_status" == completed && ("$twin_conclusion" == success || "$twin_conclusion" == failure) ]]; then
+            twin_suite_id=$(jq -r '.check_suite_id // ""' <<<"$twin")
+            if [[ $twin_suite_id =~ ^[0-9]+$ ]]; then
+              twin_checks=$(gh_read "repos/$GITHUB_REPOSITORY/check-suites/$twin_suite_id/check-runs?check_name=Review%20Pull%20Request%20%2F%20Publish%20Pipeline%20Verdict&per_page=20") || {
+                echo "::error::$head_sha: could not read Publish Pipeline Verdict check run for suite $twin_suite_id ($twin_url); re-run this run."
+                exit 1
+              }
+              twin_verdict=$(jq -c '[.check_runs // [] | .[] | select(.app.slug == "github-actions" and .name == "Review Pull Request / Publish Pipeline Verdict")] | sort_by(.id) | last // empty' <<<"$twin_checks")
+              if [[ -n "$twin_verdict" ]]; then
+                verdict="$twin_verdict"
+                url="$twin_url"
+              fi
             fi
           fi
         fi
@@ -258,6 +265,20 @@ while [[ "$attempt" -lt "$max_attempts" ]]; do
       verdict_conclusion=$(jq -r '.conclusion // ""' <<<"$verdict")
       if [[ "$verdict_status" == completed && "$verdict_conclusion" == success ]]; then
         echo "$head_sha: .github/workflows/on-pull-request-review.yml Publish Pipeline Verdict passed ($url)."
+        exit 0
+      fi
+      if [[ "$ai_review_exempt" == true && "$conclusion" == success && -z "$verdict" ]]; then
+        if [[ -n "$twin" && "$twin_status" == completed ]]; then
+          if [[ "$twin_conclusion" != success ]]; then
+            echo "::error::$head_sha: .github/workflows/on-pull-request-review.yml completed with conclusion '$twin_conclusion' ($twin_url); refusing merge."
+            exit 1
+          fi
+          if [[ ! $twin_suite_id =~ ^[0-9]+$ ]]; then
+            echo "::error::$head_sha: On Pull Request Review run ($twin_url) has no valid check_suite_id; refusing merge."
+            exit 1
+          fi
+        fi
+        echo "$head_sha: #$pr is verified $exempt_label; accepting .github/workflows/on-pull-request-review.yml run without Publish Pipeline Verdict ($url)."
         exit 0
       fi
       echo "::error::$head_sha: On Pull Request Review run ($url) did not execute a passing 'Review Pull Request / Publish Pipeline Verdict' job (status='${verdict_status:-missing}', conclusion='${verdict_conclusion:-missing}'); refusing merge."
