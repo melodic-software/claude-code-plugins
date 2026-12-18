@@ -712,7 +712,6 @@ const SERVER_TRIGGER_EVENT_SET = new Set(SERVER_TRIGGER_EVENTS);
 const PERMISSION_TRIGGER_EVENTS = new Map([
   ['GRANT', ['GRANT_SERVER', 'GRANT_DATABASE']],
   ['REVOKE', ['REVOKE_SERVER', 'REVOKE_DATABASE']],
-  // DENY_DATABASE is outside the closed set (fails closed); map DENY to GRANT_DATABASE too so database-level DENY is also refused conservatively.
   ['DENY', ['DENY_SERVER', 'GRANT_DATABASE']],
 ]);
 
