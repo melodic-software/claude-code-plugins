@@ -227,6 +227,37 @@ git_test_config "$repo" commit -q -am typos-folded
 run STUB_TYPOS=1 -- --base base
 check "a folded typos exclude is read, as the composite splits it" \
   '[[ $ERR == *"typos ran: --config "*" --force-exclude --exclude folded/** -- "* ]]'
+typos_options_workflow() {
+  cat >"$workflow" <<YAML
+jobs:
+  lint-repo:
+    steps:
+      - name: Spell-check
+        id: typos
+        with:
+          options-json: $1
+      - name: Machine paths
+        id: machine_paths
+        with:
+          exclude: >-
+            :(exclude)vendor/**
+YAML
+  git_test_config "$repo" commit -q -am "$2"
+}
+typos_options_workflow "\${{ format('{{\"standards-ref\":{0},\"paths\":{1},\"exclude\":\"opt/** plugins/*/vendor/**\"}}', toJSON(steps.standards.outputs.sha || 'main'), toJSON(steps.typos_paths.outputs.paths)) }}" typos-options-format
+run STUB_TYPOS=1 -- --base base
+check "a typos exclude inside a format() options-json is read, as the composite reads it" \
+  '[[ $ERR == *"typos ran: --config "*"/_typos.toml --force-exclude --exclude opt/** --exclude plugins/*/vendor/** -- "* ]]'
+: >"$repo/alt-typos.toml"
+git_test_config "$repo" add alt-typos.toml
+typos_options_workflow "'{\"config\":\"alt-typos.toml\",\"exclude\":\"lit/**\"}'" typos-options-literal
+run STUB_TYPOS=1 -- --base base
+check "the typos config and exclude inside a literal options-json are read" \
+  '[[ $ERR == *"typos ran: --config "*"/alt-typos.toml --force-exclude --exclude lit/** -- "* ]]'
+typos_options_workflow "\${{ format('{{\"exclude\":{0}}}', toJSON(vars.TYPOS_EXCLUDE)) }}" typos-options-expression
+run -- --base base
+check "a typos exclude that only CI can evaluate fails typos closed" \
+  '[[ $RC == 1 && $ERR == *"FAIL typos"* && $ERR == *"no exclude globs"* && $ERR != *"typos ran"* ]]'
 git_test_config "$repo" rm -q .github/workflows/pr-require-checks.yml
 git_test_config "$repo" commit -q -m typos-no-workflow
 run -- --base base
