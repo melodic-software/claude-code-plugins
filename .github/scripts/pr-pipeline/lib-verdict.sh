@@ -104,7 +104,8 @@ resolve_verdict_from_run() {
           and ((.runRef.id // "") | tostring) == $run_id
           and ((.runRef.attempt // "") | tostring) == $attempt)
         | (.dispatchMetadata.baseRef // "") | tostring ]
-      | unique | if length == 1 then .[0] elif length > 1 then "~several" else "" end' <<<"$telemetry_jsonl" 2>/dev/null || printf '\n')"
+      | if length == 0 or any(.[]; . == "") then ""
+        else unique | if length == 1 then .[0] else "~several" end end' <<<"$telemetry_jsonl" 2>/dev/null || printf '\n')"
     if [[ "$recorded_base" == "~several" ]]; then
       printf '::notice::Review run %s records more than one base branch for #%s; run a fresh review.\n' "$run_id" "$pr_number" >&2
       printf 'hold\n'

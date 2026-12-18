@@ -6,6 +6,11 @@ set -euo pipefail
 # shellcheck source=./lib-verdict.sh
 . "${BASH_SOURCE[0]%/*}/lib-verdict.sh"
 
+# Every merge-side verdict read checks the review's base branch against the PR's live one.
+resolve_merge_verdict() {
+  resolve_verdict_from_run "$1" "$2" "$3" "$4" "$5" "$6" "$base_ref"
+}
+
 SCRIPT_DIR="${BASH_SOURCE[0]%/*}"
 DEPENDABOT_BOT_ID="49699333" # magic-id: allow GitHub platform dependabot[bot] user ID (https://github.com/melodic-software/standards/blob/main/components/no-magic-ids/check-no-magic-ids.mjs)
 
@@ -262,7 +267,7 @@ if [[ "$event" == "pull_request_target" ]]; then
       fp_conclusion="$(jq -r '.conclusion // empty' <<<"$run_json")"
       fp_outcome="missing"
       if [[ -n "$fp_run_id" ]]; then
-        fp_outcome="$(resolve_verdict_from_run "$repo" "$fp_run_id" "$fp_run_attempt" "$fp_suite_id" "$pr_number" "$fp_conclusion" "$base_ref")"
+        fp_outcome="$(resolve_merge_verdict "$repo" "$fp_run_id" "$fp_run_attempt" "$fp_suite_id" "$pr_number" "$fp_conclusion")"
       fi
       if [[ "$fp_outcome" != "pass" ]]; then
         skip "Dependabot PR #$pr_number is review-tier (${reasons:-policy}); awaiting Review Pull Request verdict"
@@ -306,7 +311,7 @@ if [[ "$event" == "workflow_run" && "$wr_run_path" == ".github/workflows/pr-requ
     fp_suite_id="$(jq -r '.check_suite_id // empty' <<<"$run_json")"
     fp_conclusion="$(jq -r '.conclusion // empty' <<<"$run_json")"
     if [[ -n "$fp_run_id" ]]; then
-      fp_outcome="$(resolve_verdict_from_run "$repo" "$fp_run_id" "$fp_run_attempt" "$fp_suite_id" "$pr_number" "$fp_conclusion" "$base_ref")"
+      fp_outcome="$(resolve_merge_verdict "$repo" "$fp_run_id" "$fp_run_attempt" "$fp_suite_id" "$pr_number" "$fp_conclusion")"
       if [[ "$fp_outcome" == "pass" ]]; then
         # shellcheck disable=SC2310 # a rerun that did not start never changes the merge decision
         maybe_rerun_ci_status "$repo" "$wr_run_id" "$prc_attempt" || true
@@ -345,7 +350,7 @@ if [[ "$event" == "workflow_run" && "$wr_run_path" == ".github/workflows/pr-requ
     fp_conclusion="$(jq -r '.conclusion // empty' <<<"$run_json")"
     fp_outcome="missing"
     if [[ -n "$fp_run_id" ]]; then
-      fp_outcome="$(resolve_verdict_from_run "$repo" "$fp_run_id" "$fp_run_attempt" "$fp_suite_id" "$pr_number" "$fp_conclusion" "$base_ref")"
+      fp_outcome="$(resolve_merge_verdict "$repo" "$fp_run_id" "$fp_run_attempt" "$fp_suite_id" "$pr_number" "$fp_conclusion")"
     fi
     if [[ "$fp_outcome" != "pass" ]]; then
       skip "Dependabot PR #$pr_number is review-tier (${reasons:-policy}); awaiting Review Pull Request verdict"
@@ -395,7 +400,7 @@ if [[ "$event" == "workflow_dispatch" && -z "$wr_run_id" && "$pr_author" == "dep
     pipeline_outcome="fail"
   fi
 else
-  pipeline_outcome="$(resolve_verdict_from_run "$repo" "$wr_run_id" "$wr_run_attempt" "$wr_suite_id" "$pr_number" "$wr_conclusion" "$base_ref")"
+  pipeline_outcome="$(resolve_merge_verdict "$repo" "$wr_run_id" "$wr_run_attempt" "$wr_suite_id" "$pr_number" "$wr_conclusion")"
   if [[ "$pipeline_outcome" == "pass" && "$pr_author" == "dependabot[bot]" && "$pr_author_id" == "$DEPENDABOT_BOT_ID" ]]; then
     tier_json="$(classify_dependabot_pr "$repo" "$pr_number" "$head_sha" "$pr_json")"
     tier="$(jq -r '.tier // "review"' <<<"$tier_json")"
