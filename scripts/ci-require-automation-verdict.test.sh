@@ -52,8 +52,9 @@ gh_read() {
       ;;
     repos/*/pulls/*)
       [[ "${STUB_FAIL:-}" != pull ]] || return 1
-      if [[ "$*" == *"--jq"* ]]; then
-        printf '{"sha":"%s","repo":"%s","author":"%s","changed_files":%s}\n' "${STUB_PULL_SHA:-}" "${STUB_PULL_REPO:-}" "${STUB_PULL_AUTHOR:-}" "${STUB_PULL_CHANGED:-1}"
+      if [[ "${2:-}" == --jq ]]; then
+        jq -c --arg sha "${STUB_PULL_SHA:-}" --arg repo "${STUB_PULL_REPO:-}" --arg author "${STUB_PULL_AUTHOR:-}" --argjson changed "${STUB_PULL_CHANGED:-1}" --arg base "${STUB_PULL_BASE#refs/heads/}" \
+          '.head.sha = $sha | .head.repo.full_name = $repo | .user.login = $author | .changed_files = $changed | if $base == "" then del(.base.ref) else .base.ref = $base end' "$STUB_PULL" | jq -rc "$3"
       else
         printf '%s\n' "$STUB_PR_DETAIL"
       fi
@@ -78,6 +79,46 @@ gh_read() {
 EOF
 
 mkdir -p "$TMP_ROOT/bin"
+cat >"$TMP_ROOT/bin/gh" <<'EOF'
+#!/usr/bin/env bash
+printf 'gh %s\n' "$*" >>"$STUB_LOG"
+[[ "$1" == api ]] || exit 1
+shift
+[[ "$1" != --paginate ]] || shift
+pr="$PR_NUMBER"
+if [[ "$EVENT_NAME" == merge_group && "$GITHUB_REF" =~ /pr-([0-9]+)-[0-9a-f]{40}$ ]]; then
+  pr="${BASH_REMATCH[1]}"
+fi
+case "$1" in
+  repos/*/actions/runs/*/artifacts*)
+    [[ "${STUB_FAIL:-}" != artifacts ]] || exit 1
+    run="${1#*actions/runs/}"
+    run="${run%%/*}"
+    jq -nc --argjson run "$run" --arg pr "$pr" '{artifacts: [range(1; 6) as $a | {id: ($run * 10 + $a), name: "automation-otel-review-\($pr)-\($run)-\($a)", expired: false, workflow_run: {id: $run}}]}'
+    ;;
+  repos/*/actions/artifacts/*/zip)
+    id="${1#*actions/artifacts/}"
+    id="${id%%/*}"
+    run=$((id / 10))
+    attempt=$((id % 10))
+    dir="$(mktemp -d)"
+    bases="${STUB_RECORDED_BASE-main}"
+    by_run="$(jq -r --arg run "$run" '.[$run] // empty' <<<"${STUB_BASE_BY_RUN:-{\}}")"
+    [[ -z "$by_run" ]] || bases="$by_run"
+    jq -c --arg run "$run" --argjson attempt "$attempt" --arg pr "$pr" --arg bases "$bases" '
+      if .eventType == "stage.completed" and .stage == "review" then
+        (.runRef.id, .dispatchMetadata.runId) = $run
+        | (.runRef.attempt, .dispatchMetadata.runAttempt) = $attempt
+        | (.workItemRef.id, .dispatchMetadata.entityId) = $pr
+        | if $bases == "~none" then del(.dispatchMetadata.baseRef) else ($bases | split(" ")[]) as $base | .dispatchMetadata.baseRef = $base end
+      else . end' "$STUB_TELEMETRY" >"$dir/telemetry.jsonl"
+    python3 -c 'import sys, zipfile; zipfile.ZipFile(sys.stdout.buffer, "w").write(sys.argv[1], "telemetry.jsonl")' "$dir/telemetry.jsonl"
+    rm -rf "$dir"
+    ;;
+  *) exit 1 ;;
+esac
+EOF
+chmod +x "$TMP_ROOT/bin/gh"
 cat >"$TMP_ROOT/bin/sleep" <<'EOF'
 #!/usr/bin/env bash
 printf '%s\n' "$*" >>"${SLEEP_LOG:-/dev/null}"
@@ -165,6 +206,8 @@ run_case() {
   out="$(PATH="$TMP_ROOT/bin:$PATH" RUNNER_TEMP="$TMP_ROOT" STUB_LOG="$TMP_ROOT/log" SLEEP_LOG="$TMP_ROOT/sleep.log" \
     STANDARDS_DIR="${CASE_STANDARDS-$TMP_ROOT/standards}" BASE_DIR="${CASE_BASE-$ROOT}" \
     GITHUB_REPOSITORY="${CASE_REPO-o/r}" EVENT_NAME="$event" PR_NUMBER="${CASE_PR-42}" \
+    EVENT_BASE_REF="${CASE_BASE_REF-refs/heads/main}" STUB_PULL="$ROOT/.github/scripts/pr-pipeline/fixtures/pr-21065.json" STUB_PULL_BASE="${CASE_LIVE_BASE-${CASE_BASE_REF-refs/heads/main}}" STUB_RECORDED_BASE="${CASE_RECORDED_BASE-main}" STUB_BASE_BY_RUN="${CASE_BASE_BY_RUN:-}" \
+    STUB_TELEMETRY="$ROOT/.github/scripts/pr-pipeline/fixtures/telemetry-49929971609.jsonl" \
     PR_HEAD_SHA="${CASE_HEAD-$HEAD}" PR_HEAD_REPO="${CASE_HEAD_REPO-o/r}" \
     PR_AUTHOR="${CASE_AUTHOR-kyle-sexton}" PR_CHANGED_FILES="${CASE_CHANGED-1}" GITHUB_REF="${CASE_REF-$REF}" \
     STUB_PULL_SHA="${CASE_PULL_SHA-$HEAD}" STUB_PULL_REPO="${CASE_PULL_REPO-o/r}" \
@@ -252,6 +295,7 @@ NO_CFG_BASE="$TMP_ROOT/no-cfg-base"
 mkdir -p "$NO_CFG_BASE/.github/scripts/pr-pipeline" "$NO_CFG_BASE/scripts"
 cp "$ROOT/.github/scripts/pr-pipeline/dependabot-policy.mjs" "$NO_CFG_BASE/.github/scripts/pr-pipeline/dependabot-policy.mjs"
 cp "$ROOT/scripts/ci-require-automation-verdict.sh" "$NO_CFG_BASE/scripts/ci-require-automation-verdict.sh"
+cp "$ROOT/.github/scripts/pr-pipeline/lib-verdict.sh" "$NO_CFG_BASE/.github/scripts/pr-pipeline/lib-verdict.sh"
 CASE_BASE="$NO_CFG_BASE" CASE_AUTHOR="dependabot[bot]" CASE_CHANGED=1 CASE_FILES='[{"filename":"package-lock.json"}]' run_case "dependabot PR fails closed with automation-config-missing when automation.json is absent" 1 pull_request "$EMPTY_RUNS" \
   "automation-config-missing"
 CASE_AUTHOR="melodic-release[bot]" CASE_CHANGED=3 CASE_PR_DETAIL="$RELEASE_PR_VALID" CASE_COMMITS="$RELEASE_COMMITS_VALID" CASE_FILES="$RELEASE_FILES_VALID" run_case "melodic-release[bot] release PR passes when no pipeline run exists" 0 pull_request "$EMPTY_RUNS" \
@@ -411,5 +455,77 @@ if [[ ! -s "$TMP_ROOT/sleep.log" ]]; then
 else
   fail "expected zero sleep calls for in-progress review run, got: $(cat "$TMP_ROOT/sleep.log")"
 fi
+
+if [[ "$step" == *"EVENT_BASE_REF: \${{ github.event.pull_request.base.ref || github.event.merge_group.base_ref }}"* ]] &&
+  grep -qxF '            /.github/scripts/pr-pipeline/lib-verdict.sh' "$WORKFLOW"; then
+  ok "the step passes the event's base and checks out lib-verdict.sh"
+else
+  fail "the step does not pass the base branch or check out lib-verdict.sh"
+fi
+CLEAR="If #42 has no 'do-not-merge' hold, start a review of the current base on this head by closing and reopening #42 or by adding and then removing that label; a held pull request is reviewed once its hold is lifted under the hold rules. Then re-run CI Status."
+for event in pull_request merge_group; do
+  run_case "a review of the current base passes on $event" 0 "$event" "$GOOD_RUN" \
+    "passed (https://github.com/o/r/actions/runs/10) for base branch 'main'"
+  CASE_RECORDED_BASE="release/next" run_case "a review of an earlier base fails closed on $event and says how to clear it" 1 "$event" "$GOOD_RUN" \
+    "reviewed #42 against 'release/next', and its base branch is now 'main'; refusing merge. $CLEAR"
+  CASE_RECORDED_BASE="~none" run_case "a review that records no base fails closed on $event" 1 "$event" "$GOOD_RUN" \
+    "does not record the base branch it reviewed; refusing merge. $CLEAR"
+  CASE_RECORDED_BASE="main release/next" run_case "a review that records two bases fails closed on $event" 1 "$event" "$GOOD_RUN" \
+    "records more than one base branch"
+  CASE_FAIL=artifacts run_case "a review with no readable telemetry fails closed on $event" 1 "$event" "$GOOD_RUN" \
+    "has no readable telemetry naming the base branch it reviewed; refusing merge. Re-run CI Status. If the telemetry stays unreadable: If #42 has no 'do-not-merge' hold"
+  CASE_BASE_REF="" run_case "an unreadable base branch fails closed on $event" 1 "$event" "$GOOD_RUN" \
+    "could not be checked against #42's base branch, which this run could not read; refusing merge. Re-run CI Status."
+done
+CASE_LIVE_BASE="release/next" run_case "a re-run whose event carries an earlier base fails closed" 1 pull_request "$GOOD_RUN" \
+  "this CI Status run is for base branch 'main', and #42's base branch is now 'release/next'; refusing merge. Re-run the newest CI Status run of #42."
+CASE_BASE_REF="refs/heads/release/next" CASE_LIVE_BASE="main" CASE_RECORDED_BASE="main" run_case "a run whose event carries a newer base than the API reports fails closed" 1 pull_request "$GOOD_RUN" \
+  "this CI Status run is for base branch 'release/next', and #42's base branch is now 'main'"
+CASE_FAIL=pull run_case "a pull request run that cannot read the current base fails closed" 1 pull_request "$GOOD_RUN" \
+  "could not be checked against #42's base branch, which this run could not read; refusing merge. Re-run CI Status."
+CASE_LIVE_BASE="release/next" run_case "a merge group checks the merge group's base" 0 merge_group "$GOOD_RUN" \
+  "for base branch 'main'"
+CASE_BASE_REF="refs/heads/release/next" CASE_RECORDED_BASE="release/next" run_case "a merge group on another base passes for a review of that base" 0 merge_group "$GOOD_RUN" \
+  "for base branch 'release/next'"
+TWIN_RUNS="$(captured_review_variants 15:505:pull_request:completed:success 25:525:pull_request_target:completed:success | jq -c --arg sha "$HEAD" '.workflow_runs[] |= (.head_sha = $sha | .head_repository.full_name = "o/r" | .pull_requests = [{"number": 42}] | .referenced_workflows = [{"path":"melodic-software/ci-workflows/.github/workflows/review-pull-request.yml@main","ref":"refs/heads/main"}])')"
+CASE_BASE_BY_RUN='{"15":"release/next","25":"main"}' CASE_CHECKS_BY_SUITE='{"505":'"$GOOD_CHECKS"',"525":{"check_runs":[]}}' run_case "a twin review of an earlier base fails closed when the latest run reviewed the current one" 1 merge_group "$TWIN_RUNS" \
+  "runs/15) reviewed #42 against 'release/next'"
+CASE_BASE_BY_RUN='{"15":"main","25":"release/next"}' CASE_CHECKS_BY_SUITE='{"505":'"$GOOD_CHECKS"',"525":{"check_runs":[]}}' run_case "a twin review of the current base passes when the latest run reviewed an earlier one" 0 merge_group "$TWIN_RUNS" \
+  "Publish Pipeline Verdict passed"
+NO_LIB_BASE="$TMP_ROOT/no-lib-base"
+mkdir -p "$NO_LIB_BASE/scripts"
+cp "$ROOT/scripts/ci-require-automation-verdict.sh" "$NO_LIB_BASE/scripts/ci-require-automation-verdict.sh"
+CASE_BASE="$NO_LIB_BASE" run_case "a checkout without lib-verdict.sh fails closed and asks for a new run" 1 pull_request "$GOOD_RUN" \
+  "is not in this run's checkout, which predates CI Status's base check; start a new CI Status run"
+
+newer_run() {
+  jq -c --arg status "$2" --argjson conclusion "$3" '.workflow_runs += [.workflow_runs[0] | .id = 99999999999999 | .status = $status | .conclusion = $conclusion]' <<<"$1"
+}
+exempt_case() {
+  case "$1" in
+    dependabot)
+      CASE_AUTHOR="dependabot[bot]" CASE_PULL_AUTHOR="dependabot[bot]" CASE_CHANGED=1 CASE_FILES='[{"filename":"package-lock.json"}]' run_case "$1: $2" "${@:3}"
+      ;;
+    *)
+      CASE_AUTHOR="melodic-release[bot]" CASE_PULL_AUTHOR="melodic-release[bot]" CASE_CHANGED=3 CASE_FILES="$RELEASE_FILES_VALID" CASE_PR_DETAIL="$RELEASE_PR_VALID" CASE_COMMITS="$RELEASE_COMMITS_VALID" run_case "$1: $2" "${@:3}"
+      ;;
+  esac
+}
+for author in dependabot release; do
+  for event in pull_request merge_group; do
+    for status in queued in_progress; do
+      CASE_CHECKS="$FAILED_CHECKS" exempt_case "$author" "a failed review still counts on $event while a newer run is $status" 1 "$event" "$(newer_run "$FAILED_RUN" "$status" null)" \
+        "conclusion='failure'"
+      exempt_case "$author" "a cancelled review still counts on $event while a newer run is $status" 1 "$event" "$(newer_run "$CANCELLED_RUN" "$status" null)" \
+        "completed with conclusion 'cancelled'"
+      exempt_case "$author" "a passing review still counts on $event while a newer run is $status" 0 "$event" "$(newer_run "$GOOD_RUN" "$status" null)" \
+        "Publish Pipeline Verdict passed"
+      CASE_RECORDED_BASE="release/next" exempt_case "$author" "a passing review of an earlier base fails closed on $event while a newer run is $status" 1 "$event" "$(newer_run "$GOOD_RUN" "$status" null)" \
+        "reviewed #42 against 'release/next'"
+      exempt_case "$author" "a first review that is $status does not block on $event" 0 "$event" "$(jq -c --arg status "$status" '.workflow_runs[].status = $status' <<<"$PENDING_RUN")" \
+        "not blocking on in-progress"
+    done
+  done
+done
 
 test_harness::report

@@ -1,7 +1,8 @@
-# test-scope: plugins/source-control/skills/babysit-prs/scripts/tests/fixtures/review_evidence/probe_rerun_after_success.json plugins/source-control/skills/babysit-prs/scripts/tests/fixtures/review_evidence/main_review_runs.json plugins/source-control/skills/babysit-prs/scripts/tests/fixtures/review_evidence/require_checks_runs.json
+# test-scope: plugins/source-control/skills/babysit-prs/scripts/tests/fixtures/review_evidence/probe_rerun_after_success.json plugins/source-control/skills/babysit-prs/scripts/tests/fixtures/review_evidence/main_review_runs.json plugins/source-control/skills/babysit-prs/scripts/tests/fixtures/review_evidence/require_checks_runs.json plugins/source-control/skills/babysit-prs/scripts/tests/fixtures/timeline/pr-22249.json
 
 from __future__ import annotations
 
+import json
 import pathlib
 import sys
 import unittest
@@ -273,6 +274,26 @@ class RetargetedAtTests(unittest.TestCase):
             self.event("2026-01-02T00:00:00Z"),
         ]
         self.assertEqual(merge._retargeted_at(timeline), "2026-01-03T00:00:00Z")
+
+    def test_github_retargets_when_the_base_branch_is_deleted(self) -> None:
+        captured = json.loads(
+            (
+                pathlib.Path(__file__).parent
+                / "fixtures"
+                / "timeline"
+                / "pr-22249.json"
+            ).read_text(encoding="utf-8")
+        )
+        retarget = captured[0]
+        self.assertEqual(merge._retargeted_at(captured), retarget["created_at"])
+        failed = {
+            **retarget,
+            "event": "automatic_base_change_failed",
+            "created_at": "2026-12-15T18:40:00Z",
+        }
+        self.assertEqual(
+            merge._retargeted_at([*captured, failed]), retarget["created_at"]
+        )
 
     def test_an_unreadable_time_unbinds(self) -> None:
         for at in (None, "soon"):
