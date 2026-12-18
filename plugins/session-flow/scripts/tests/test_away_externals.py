@@ -180,6 +180,7 @@ HIDDEN = [
     'npm publish "--password" " my {pw}"',
     "ssh host 'curl -u $(printf %s $(printf alice:) {pw}) https://example.invalid'",
     "ssh host 'curl -u $( (printf alice:); printf {pw}) https://example.invalid'",
+    "ssh host 'curl -u `printf alice:\\`printf {pw}\\`` https://example.invalid'",
     'ssh host \'curl "--user" "alice:{pw}" https://example.invalid\'',
     "curl '-u' 'alice:{pw}' https://example.invalid",
     'npm publish "--token"={pw}',
@@ -569,6 +570,7 @@ class ReportTests(unittest.TestCase):
             "gh secret " * 900,
             "curl -u " + "${" * 5000,
             "curl -u " + "`" * 9000,
+            "curl -u " + "`a\\" * 3000,
             "curl -u " + "$(a" * 3000 + ")" * 3000,
             "curl -u \\ " * 1500,
         ):
