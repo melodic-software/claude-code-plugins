@@ -734,6 +734,10 @@ def test_a_codex_run_whose_last_turn_completed_before_its_time_limit_is_graded()
             "a failure recorded after the completed turn excludes the run",
             tail,
         )
+        assert found[1].startswith("run failed:"), (
+            "the exclusion names the failure, not the exit code",
+            found,
+        )
     retried = _recorded("codex-retried")
     assert resume_eval.exclusion_reason(124, "", stopped, retried) is None, (
         "a turn that completed after a retried error is graded"
@@ -742,7 +746,7 @@ def test_a_codex_run_whose_last_turn_completed_before_its_time_limit_is_graded()
 
 def test_a_codex_exit_124_the_harness_did_not_cause_is_excluded() -> None:
     completed = _recorded("codex-completed")
-    for stderr in ("", "codex: timed out after 5 s"):
+    for stderr in ("", "codex: timed out after 5 s", "timed out after x"):
         found = resume_eval.exclusion_reason(124, "", stderr, completed)
         assert found is not None and found[0] is resume_eval.Kind.NO_RESULT, (
             "exit 124 without the harness's own time-limit stop is not graded",
@@ -750,22 +754,41 @@ def test_a_codex_exit_124_the_harness_did_not_cause_is_excluded() -> None:
         )
 
 
-def test_codex_output_after_its_last_completed_turn_is_not_graded(
-    tmp_path: Path,
-) -> None:
+LATE_MESSAGE = {
+    "type": "item.completed",
+    "item": {"type": "agent_message", "text": "printed after the turn ended"},
+}
+HARNESS_STOP = "timed out after 900 s: "
+
+
+def test_graded_events_cut_only_a_run_the_harness_stopped() -> None:
+    completed = _recorded("codex-completed")
+    trailing = [*completed, LATE_MESSAGE]
+    for code, stderr, graded in (
+        (0, "", trailing),
+        (124, "codex: interrupted", trailing),
+        (124, HARNESS_STOP, completed),
+    ):
+        assert resume_eval.graded_events(code, stderr, trailing) == graded, (
+            "only the harness's own time-limit stop cuts the events",
+            code,
+            stderr,
+        )
+
+
+def _codex_read(
+    tmp_path: Path, reader_turn: list[dict[str, Any]], followup: list[dict[str, Any]]
+) -> dict[str, Any]:
+    """`read_stage` for a Codex reader whose reader turn and follow-up print the given events
+    and are stopped at the time limit."""
     here = Path(resume_eval.__file__).resolve().parent
     case = resume_eval.load_cases(here.parents[1] / "evals", ["re-late-event"])[0]
-    completed = _recorded("codex-completed")
-    late = {
-        "type": "item.completed",
-        "item": {"type": "agent_message", "text": "printed after the turn ended"},
-    }
-    printed = "\n".join(json.dumps(event) for event in [*completed, late])
+    turns = iter((reader_turn, followup))
 
     def stopped(
         cmd: list[str], cwd: str, env: dict[str, str], stdin_text: str | None = None
     ) -> tuple[int, str, str]:
-        return 124, printed, "timed out after 900 s: "
+        return 124, "\n".join(json.dumps(event) for event in next(turns)), HARNESS_STOP
 
     cfg = resume_eval.RunConfig(
         root=tmp_path, tmpdir=str(tmp_path), copies={}, codex_model="m", call=stopped
@@ -773,13 +796,37 @@ def test_codex_output_after_its_last_completed_turn_is_not_graded(
     reading = resume_eval.Reading(
         "codex", {"repo": tmp_path / "repo", "env": {}}, {"delivery": "Read it."}
     )
-    got = resume_eval.read_stage(case, "before", reading, cfg)
+    return resume_eval.read_stage(case, "before", reading, cfg)
+
+
+def test_codex_output_after_its_last_completed_turn_is_not_graded(
+    tmp_path: Path,
+) -> None:
+    completed = _recorded("codex-completed")
+    trailing = [*completed, LATE_MESSAGE]
+    got = _codex_read(tmp_path, trailing, trailing)
     assert "excluded" not in got, got
     assert got["main"]["events"] == completed, "the reader turn is graded up to its end"
+    assert got["main"]["printed"] == trailing, "the whole reader stream is kept"
     assert got["followup_events"] == completed, "the follow-up is graded up to its end"
-    assert got["followup_text"] == resume_eval.final_text(completed), (
-        "a message printed after the last completed turn is not part of the answer"
-    )
+    assert got["followup_text"] == "done", "the answer is the completed turn's message"
+    assert "printed after the turn ended" not in got["followup_text"]
+
+
+def test_a_codex_failure_after_its_last_completed_turn_excludes_the_read(
+    tmp_path: Path,
+) -> None:
+    completed = _recorded("codex-completed")
+    failing = [*completed, *_recorded("codex-failed")[3:]]
+    for reader_turn, followup, source in (
+        (failing, completed, resume_eval.Source.READER),
+        (completed, failing, resume_eval.Source.FOLLOW_UP),
+    ):
+        got = _codex_read(tmp_path, reader_turn, followup)
+        excluded = got.get("excluded")
+        assert excluded is not None, ("the failure is read before the cut", source)
+        assert excluded.kind is resume_eval.Kind.NO_RESULT
+        assert excluded.source is source
 
 
 def _errored(subtype: str, *errors: str) -> list[dict[str, Any]]:

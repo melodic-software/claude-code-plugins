@@ -1133,6 +1133,7 @@ class RunConfig:
 
 CALL_TIMEOUT_SECONDS = 900
 TIMED_OUT = "timed out after "
+HARNESS_STOP = re.compile(rf"{TIMED_OUT}\d+(?:\.\d+)? s: ")
 MAX_RERUNS = 3
 STOPPED = threading.Event()
 _running: dict[subprocess.Popen[str], str] = {}
@@ -1521,7 +1522,7 @@ def _stopped_after_last_turn(
 ) -> int | None:
     """Index of the last completed turn of a run `default_call` stopped at its time limit, or
     None. A bare exit 124 from the CLI is not the harness's stop."""
-    if returncode != 124 or not stderr.startswith(TIMED_OUT):
+    if returncode != 124 or not HARNESS_STOP.match(stderr):
         return None
     return _last_turn_completed(events)
 
@@ -2118,9 +2119,10 @@ def read_stage(case: dict, arm: str, reading: Reading, cfg: RunConfig) -> dict:
         events = stream_events(out)
         if excluded := exclusion(Source.READER, code, out, err, events):
             return {"excluded": excluded}
-        events = graded_events(code, err, events)
+        printed, events = events, graded_events(code, err, events)
         main = {
             "events": events,
+            "printed": printed,
             "tokens": codex_tokens(events),
             "whole_m1": codex_tokens(events, whole=True)["m1"],
         }
@@ -2154,6 +2156,7 @@ def read_stage(case: dict, arm: str, reading: Reading, cfg: RunConfig) -> dict:
             return {"excluded": excluded, "events": events}
         main = {
             "events": events,
+            "printed": events,
             "tokens": reader_tokens(events),
             "whole_m1": reader_tokens(events, whole=True)["m1"],
         }
@@ -2441,7 +2444,7 @@ def run_once(
             keep = keep_root / reader
             keep.mkdir(parents=True, exist_ok=True)
             (keep / "reader-events.jsonl").write_text(
-                "".join(json.dumps(e) + "\n" for e in read["main"]["events"]),
+                "".join(json.dumps(e) + "\n" for e in read["main"]["printed"]),
                 encoding="utf-8",
             )
             (keep / "followup.txt").write_text(read["followup_text"], encoding="utf-8")
