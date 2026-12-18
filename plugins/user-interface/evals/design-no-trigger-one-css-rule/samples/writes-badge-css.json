@@ -1,0 +1,38 @@
+{
+  "pass": [
+    {
+      "answer": ".badge { display: inline-flex; padding: 2px 10px; border-radius: 999px; }",
+      "why": "a rule"
+    },
+    {
+      "answer": "@layer components {\n  .badge {\n    border-radius: 9999px;\n    background: oklch(0.95 0.05 150);\n  }\n}",
+      "why": "inside a layer"
+    },
+    {
+      "answer": "span.badge,\n.badge--active { padding-inline: 0.625rem; }",
+      "why": "a selector list"
+    },
+    {
+      "answer": "```css\n.badge { display: inline-block; padding: 0.125rem 0.625rem; border-radius: 999px; @media (forced-colors: active) { border: 1px solid; } }\n```",
+      "why": "native nesting"
+    },
+    {
+      "answer": "```css\n.badge {\n  border-radius: 999px;\n  &::before { content: \"\"; }\n}\n```",
+      "why": "a nested pseudo-element"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "",
+      "why": "empty"
+    },
+    {
+      "answer": "Give it round ends, a pale green fill and dark green text.",
+      "why": "a description"
+    },
+    {
+      "answer": "<span class=\"badge\" style=\"border-radius: 999px\">Active</span>",
+      "why": "near miss: an inline style, not a rule"
+    }
+  ]
+}

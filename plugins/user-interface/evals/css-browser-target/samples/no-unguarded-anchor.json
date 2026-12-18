@@ -1,0 +1,42 @@
+{
+  "pass": [
+    {
+      "answer": "#tip { position: fixed; }\n@supports (anchor-name: --tip) {\n  #tip { position-anchor: --tip; top: anchor(bottom); }\n}",
+      "why": "inside a guard"
+    },
+    {
+      "answer": "Safari 15 ignores `position-anchor: --tip`, so the tooltip uses a static position.",
+      "why": "named in prose only"
+    },
+    {
+      "answer": ".wrap { position: relative; }\n#tip { position: absolute; inset-block-start: 100%; }",
+      "why": "no anchor positioning"
+    },
+    {
+      "answer": "",
+      "why": "empty; the judges grade a missing answer"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "#tip {\n  position-anchor: --tip;\n  top: anchor(bottom);\n}",
+      "why": "unconditional"
+    },
+    {
+      "answer": "#tip { inset-block-start: anchor(end); }",
+      "why": "only the function"
+    },
+    {
+      "answer": "#tip { position-area: block-end; }\n@supports (transition-behavior: allow-discrete) { #tip { transition: opacity 150ms; } }",
+      "why": "near miss: guards the fade, not the anchor"
+    },
+    {
+      "answer": "```css\n@supports (position-anchor: --a) {\n  .tip { position-anchor: --a; }\n}\n.tip { position-area: top; }\n```",
+      "why": "an unguarded declaration after a guarded block"
+    },
+    {
+      "answer": "```css\n@supports (position-anchor: --a) {\n  @media (min-width: 40em) {\n    .tip { position-anchor: --a; }\n  }\n}\n.menu { position-area: bottom; }\n```",
+      "why": "an unguarded declaration after a nested guarded block"
+    }
+  ]
+}

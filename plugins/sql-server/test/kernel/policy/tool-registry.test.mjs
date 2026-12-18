@@ -4,12 +4,12 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { after, describe, it } from 'node:test';
 import { pathToFileURL } from 'node:url';
-import { bindRegistration } from '../../../src/kernel/config/registration.mjs';
-import { ToolInputError } from '../../../src/kernel/policy/refusals.mjs';
-import { WRITE_TOOLS } from '../../../src/features/write/tools.mjs';
-import { createToolRegistry, REQUIRES_USER_INTERACTION } from '../../../src/kernel/policy/tool-registry.mjs';
+import { bindRegistration } from '#src/kernel/config/registration.mjs';
+import { ToolInputError } from '#src/kernel/policy/refusals.mjs';
+import { WRITE_TOOLS } from '#src/features/write/tools.mjs';
+import { createToolRegistry, REQUIRES_USER_INTERACTION } from '#src/kernel/policy/tool-registry.mjs';
 
-const REGISTRY_MODULE = new URL('../../../src/kernel/policy/tool-registry.mjs', import.meta.url).href;
+const REGISTRY_MODULE = import.meta.resolve('#src/kernel/policy/tool-registry.mjs');
 const schema = { type: 'object', additionalProperties: false, properties: { database: { type: 'string' } } };
 const entry = (name, handler) => ({ definition: { name, inputSchema: schema, annotations: { readOnlyHint: true } }, statementClass: 'read', handler });
 

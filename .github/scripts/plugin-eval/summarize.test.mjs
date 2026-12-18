@@ -111,14 +111,20 @@ const LOADS = [
   ["a user line that quotes the text with no command stderr", false, 2, [INIT, { type: "user", message: { content: REFUSED } }]],
 ];
 
-test("loadFailed reads each trace as run-validity.py's load_failure does", () => {
-  const { pattern, failed } = python("run-validity.py", `
+const LOAD_FAILURE_SCRIPT = `
 def failed(turns, trace):
     run = module.Run({}, "with", 1, {"turns": turns}, "")
     run.trace = trace
     return module.load_failure(run) is not None
 print(json.dumps({"pattern": module.PRE_COMMAND_FAILURE.pattern, "failed": [failed(*item) for item in data]}))
-`, LOADS.map(([, , turns, trace]) => [turns, trace]));
+`;
+
+test("loadFailed reads each trace as run-validity.py's load_failure does", () => {
+  const { pattern, failed } = python(
+    "run-validity.py",
+    LOAD_FAILURE_SCRIPT,
+    LOADS.map(([, , turns, trace]) => [turns, trace]),
+  );
   assert.equal(LOAD_COMMAND_FAILED.source, pattern, "both scripts search for one failure text");
   LOADS.forEach(([what, want, turns, trace], index) => {
     assert.equal(loadFailed(trace, turns), want, what);

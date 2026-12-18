@@ -89,7 +89,8 @@ cat >"$TMP/decisions.json" <<'EOF'
    "comments": []},
   {"number": 103, "title": "comment-only rec", "url": "http://x/i/103",
    "body": "Original ask.",
-   "comments": [{"body": "After review, RECOMMENDED: adopt option B."}]},
+   "comments": [{"body": "No lean.\nStill reading.", "author": {"login": "first-reader"}}, {"body": "", "author": {"login": "quiet"}},
+                {"body": "After review, RECOMMENDED: adopt option B."}, {"body": "RECOMMENDED: C", "author": {"login": "late"}}]},
   {"number": 104, "title": "long rec", "url": "http://x/i/104",
    "body": "RECOMMENDED: alpha beta gamma delta epsilon zeta eta theta iota kappa lambda mu nu xi omicron pi.",
    "comments": []},
@@ -101,6 +102,10 @@ cat >"$TMP/decisions.json" <<'EOF'
    "comments": []}
 ]
 EOF
+
+jq --slurpfile c "$SCRIPT_DIR/fixtures/gh-issue-view-comments.json" \
+  'map(if .number == 103 then .comments[2] |= $c[0][0] + . else . end)' "$TMP/decisions.json" >"$TMP/decisions.view"
+mv "$TMP/decisions.view" "$TMP/decisions.json"
 
 cat >"$TMP/telemetry.json" <<'EOF'
 [
@@ -363,6 +368,47 @@ assert_contains "merge-ready reports a capped compare read as PARTIAL" "$FRESH_C
 assert_contains "decision #100 uppercase marker wins" "$OUT" "Store the root in a userConfig key"
 assert_not_contains "decision #100 ignores 'not recommended'" "$OUT" "not recommended for this profile"
 assert_contains "decision #101 lowercase fallback" "$OUT" "keep the interim surface for now"
+assert_contains "decision #103 a line from a comment names the comment's author" "$OUT" \
+  "RECOMMENDED: After review, RECOMMENDED: adopt option B.  (comment by github-actions)"
+assert_contains "decision #100 a line from the issue body says so" "$OUT" \
+  "    RECOMMENDED: Store the root in a userConfig key.  (issue body)"
+jq -n '("RECOMMENDED" + " " * 5000 + "x") as $spaces | [
+  {number: 110, title: "spaces first", body: $spaces, comments: [{body: "recommended: keep it", author: {login: "helper-app"}}]},
+  {number: 111, title: "named in the text", body: "RECOMMENDED: close  (comment by owner)\rmore", comments: []},
+  {number: 112, title: "deleted author", body: "", comments: [{body: "RECOMMENDED: A", author: {login: ""}}]},
+  {number: 113, title: "odd body", body: 5, comments: []},
+  {number: 114, title: "after it", body: "RECOMMENDED: B", comments: []},
+  {number: 115, title: "odd too", body: 5, comments: []},
+  {number: 116, title: "empty first", body: "RECOMMENDED:\n\nRECOMMENDED: C", comments: []},
+  {number: 118, title: "control character first", body: "RECOMMENDED: \u007f\nRECOMMENDED: E", comments: []},
+  {number: 119, title: "text before", body: "1. RECOMMENDED:\n**Option F** is recommended:", comments: []},
+  {number: 120, title: "text before and after", body: "What is RECOMMENDED:\nrecommended: G", comments: []}]' >"$TMP/decisions-odd.json"
+jq -n '"<!-- harness-ops:lane-telemetry marker=lane:x -->\n- lane: x\n- last-cycle: 2026-07-20T06:30Z\n- flags: one\r  two" as $row |
+  [{body: $row, author: {login: "helper-app"}}, {body: $row, author: {login: ""}}]' >"$TMP/telemetry-odd.json"
+OUT_ODD="$(bash "$BRIEF" --now "$NOW" --pr-json "$TMP/pr.json" --behind-json "$TMP/behind.json" \
+  --counts-json "$TMP/counts.json" --decisions-json "$TMP/decisions-odd.json" \
+  --telemetry-json "$TMP/telemetry-odd.json" --merged-json "$TMP/merged.json" 2>&1)"
+assert_contains "a marker followed by thousands of spaces does not hide a later line" "$OUT_ODD" "RECOMMENDED: keep it  (comment by helper-app)"
+assert_contains "an author named in the issue body is not the last word" "$OUT_ODD" "RECOMMENDED: close  (comment by owner) more  (issue body)"
+assert_contains "a comment whose author is gone names unknown" "$OUT_ODD" "RECOMMENDED: A  (comment by unknown)"
+assert_contains "an issue whose text cannot be read says so" "$OUT_ODD" "UNREADABLE: #113: could not look for a RECOMMENDED line"
+assert_contains "an issue after an unreadable one is still shown" "$OUT_ODD" "RECOMMENDED: B  (issue body)"
+assert_contains "two unreadable issues count as one section" "$OUT_ODD" "2 of 11 sections unreadable: decisions cost"
+assert_contains "a marker with no text does not hide a later line" "$OUT_ODD" "RECOMMENDED: C  (issue body)"
+assert_contains "a marker with only a control character does not hide a later line" "$OUT_ODD" "RECOMMENDED: E  (issue body)"
+assert_contains "a line whose text comes before the marker is shown" "$OUT_ODD" "RECOMMENDED: Option F is recommended:  (issue body)"
+assert_contains "a line with text after the marker wins over one with text before it" "$OUT_ODD" "RECOMMENDED: G  (issue body)"
+jq -n '("recommended" + "\n" * 65000 + ":") as $blank | ("a" * 60000 + "recommended\nrecommended:") as $word |
+  [{number: 117, title: "blank lines", body: "", comments: [(range(6) | $blank), "recommended: D" | {body: ., author: {login: "helper-app"}}]},
+   {number: 121, title: "long words", body: "", comments: [range(6) | {body: $word, author: {login: "helper-app"}}]}]' >"$TMP/decisions-blank.json"
+OUT_BLANK="$(timeout 60 bash "$BRIEF" --now "$NOW" --pr-json "$TMP/pr.json" --behind-json "$TMP/behind.json" \
+  --counts-json "$TMP/counts.json" --decisions-json "$TMP/decisions-blank.json" \
+  --telemetry-json "$TMP/telemetry.json" --merged-json "$TMP/merged.json" 2>&1)"
+assert_contains "comments of many blank lines are read in time" "$OUT_BLANK" "RECOMMENDED: D  (comment by helper-app)"
+assert_contains "comments with a long word before the marker are read in time" "$OUT_BLANK" "(no RECOMMENDED line found)"
+assert_contains "telemetry names the comment's author" "$OUT_ODD" "  (comment by helper-app)
+    flags: one   two"
+assert_contains "telemetry names unknown for an author who is gone" "$OUT_ODD" "  (comment by unknown)"
 assert_contains "decision #102 no marker" "$OUT" "(no RECOMMENDED line found)"
 assert_contains "decision #103 scans comments" "$OUT" "adopt option B"
 assert_contains "decision #105 lowercase marker beats earlier 'not recommended'" "$OUT" "keep the sibling worktree layout"
@@ -1145,11 +1191,10 @@ cat >"$REST/$(rest_key "$R/issues?state=open&per_page=100&labels=needs-human").j
 [{"number": 4, "title": "c"}]
 EOF
 cat >"$REST/$(rest_key "$R/issues?state=open&per_page=100&labels=needs-owner-decision").json" <<'EOF'
-[{"number": 42, "title": "pick a store", "html_url": "http://x/i/42", "body": "Options weighed.\nRECOMMENDED: option B."}]
+[{"number": 42, "title": "pick a store", "html_url": "http://x/i/42", "body": "Options weighed."}]
 EOF
-cat >"$REST/$(rest_key "$R/issues/42/comments?per_page=100").json" <<'EOF'
-[{"body": "no change of lean"}]
-EOF
+rest_comment() { jq --arg body "$1" 'map(.body = $body)' "$SCRIPT_DIR/fixtures/rest-issue-comments.json"; }
+rest_comment "RECOMMENDED: option B." >"$REST/$(rest_key "$R/issues/42/comments?per_page=100").json"
 cat >"$REST/$(rest_key "$R/pulls?state=open&per_page=100").json" <<'EOF'
 [{"number": 9, "title": "blocked one"}, {"number": 8, "title": "draft one"}, {"number": 7, "title": "clean one"}]
 EOF
@@ -1172,9 +1217,8 @@ cat >"$REST/$(rest_key "$R/issues?state=open&per_page=100").json" <<'EOF'
  {"number": 50, "title": "Track loop-lane telemetry across running lanes", "body": "<!-- harness-ops:lane-telemetry -->\nRunning per-lane status.", "labels": [{"name": "recurring"}]},
  {"number": 52, "title": "Track loop-lane telemetry (PR)", "body": "<!-- harness-ops:lane-telemetry -->", "labels": [{"name": "recurring"}], "pull_request": {"url": "x"}}]
 EOF
-cat >"$REST/$(rest_key "$R/issues/50/comments?per_page=100").json" <<'EOF'
-[{"body": "<!-- harness-ops:lane-telemetry marker=lane:babysit -->\n- lane: babysit\n- last-cycle: 2026-07-20T06:30Z\n- flags: none"}]
-EOF
+rest_comment $'<!-- harness-ops:lane-telemetry marker=lane:babysit -->\n- lane: babysit\n- last-cycle: 2026-07-20T06:30Z\n- flags: none' \
+  >"$REST/$(rest_key "$R/issues/50/comments?per_page=100").json"
 cat >"$REST/$(rest_key "$R/actions/workflows?per_page=100").json" <<'EOF'
 {"total_count": 4, "workflows": [{"path": ".github/workflows/intake-triage.yml"}, {"path": ".github/workflows/ci.yml"}, {"path": ".github/workflows/pr-unblock.yml"}, {"path": ".github/workflows/pr-review-main.yml"}]}
 EOF
@@ -1249,9 +1293,9 @@ assert_not_contains "rest: merge-ready drops the blocked" "$OUT_REST" "#9 blocke
 assert_contains "rest: review decision is reported as n/a" "$OUT_REST" "review=n/a"
 assert_contains "rest: the compare read flags the clean PR behind its base" "$OUT_REST" \
   "UNVERIFIED: head is 2 commit(s) behind release/1.x; checks may predate the current base"
-assert_contains "rest: decision RECOMMENDED line is extracted" "$OUT_REST" "RECOMMENDED: option B."
+assert_contains "rest: decision RECOMMENDED line is extracted" "$OUT_REST" "RECOMMENDED: option B.  (comment by github-actions[bot])"
 assert_contains "rest: telemetry issue found by title" "$OUT_REST" "source: issue #50"
-assert_contains "rest: telemetry lane age computed" "$OUT_REST" "babysit    last-cycle=2026-07-20T06:30Z UTC  age=1h 30m"
+assert_contains "rest: telemetry lane age computed" "$OUT_REST" "babysit    last-cycle=2026-07-20T06:30Z UTC  age=1h 30m  (comment by github-actions[bot])"
 assert_contains "rest: stranded is UNREADABLE, never clear" "$(section "$OUT_REST" "== Findings stranded")" "UNREADABLE: review threads need GraphQL"
 assert_contains "rest: stuck is UNREADABLE, never empty" "$(section "$OUT_REST" "== Stuck")" "UNREADABLE: label events need GraphQL"
 assert_contains "rest: header counts the five lost sections" "$OUT_REST" "5 of 11 sections unreadable: stuck stranded landed agent-decided touches"
@@ -1310,10 +1354,10 @@ cat >"$TMP/same-pr.json" <<'EOF'
 EOF
 printf '{"7": 2}\n' >"$TMP/same-behind.json"
 cat >"$TMP/same-decisions.json" <<'EOF'
-[{"number": 42, "title": "pick a store", "url": "http://x/i/42", "body": "Options weighed.\nRECOMMENDED: option B.", "comments": [{"body": "no change of lean"}]}]
+[{"number": 42, "title": "pick a store", "url": "http://x/i/42", "body": "Options weighed.", "comments": [{"body": "RECOMMENDED: option B.", "author": {"login": "github-actions[bot]"}}]}]
 EOF
 cat >"$TMP/same-telemetry.json" <<'EOF'
-[{"body": "<!-- harness-ops:lane-telemetry marker=lane:babysit -->\n- lane: babysit\n- last-cycle: 2026-07-20T06:30Z\n- flags: none"}]
+[{"body": "<!-- harness-ops:lane-telemetry marker=lane:babysit -->\n- lane: babysit\n- last-cycle: 2026-07-20T06:30Z\n- flags: none", "author": {"login": "github-actions[bot]"}}]
 EOF
 OUT_SAME="$(bash "$BRIEF" --now "$NOW" --stale-hours 6 --repo "$FIXTURE_REPO" \
   --stuck-json "$TMP/stuck-empty.json" --touch-json "$TMP/touch-empty.json" --agent-decided-json "$TMP/agent-decided-empty.json" \
@@ -1656,6 +1700,26 @@ AGD_PARTIAL="$(section "$(AGD_FIXTURES="$TMP/gql-agd-partial" MB_DATA_DIR="$TMP/
 assert_contains "agent-decided live: a partial read says agent_decided_at was not advanced" "$AGD_PARTIAL" \
   "agent_decided_at not advanced: this read is PARTIAL"
 assert_eq "agent-decided live: a partial read leaves agent_decided_at where it was" "2026-07-10T08:00Z" "$(agd_of "$TMP/data-agd-partial")"
+mkdir -p "$TMP/gql-agd-zero" "$TMP/data-agd-zero/morning-brief/$FIXTURE_REPO"
+cp "$SCRIPT_DIR/fixtures/gql-search-empty.json" "$TMP/gql-agd-zero/api-graphql-stuck-agent-decided-first.json"
+AGD_LISTING="$TMP/gql-agd-zero/$(rest_key "repos/$FIXTURE_REPO/issues?state=open&per_page=100&labels=agent-decided").json"
+agd_zero() {
+  printf '2026-07-10T08:00Z\n' >"$TMP/data-agd-zero/morning-brief/$FIXTURE_REPO/agent-decided-at"
+  section "$(AGD_FIXTURES="$TMP/gql-agd-zero" MB_DATA_DIR="$TMP/data-agd-zero" run_agd_live)" "== Agent-decided"
+}
+jq 'map(select(has("pull_request") | not))' "$SCRIPT_DIR/fixtures/rest-open-issues.json" >"$AGD_LISTING"
+AGD_ZERO="$(agd_zero)"
+assert_contains "agent-decided live: an empty search the issue listing contradicts is PARTIAL" "$AGD_ZERO" \
+  "PARTIAL: open issues: the search read 0 and the REST issue listing did not confirm it"
+assert_not_contains "agent-decided live: an unconfirmed empty search is not reported as none" "$AGD_ZERO" "(none"
+assert_eq "agent-decided live: an unconfirmed empty search leaves agent_decided_at where it was" "2026-07-10T08:00Z" "$(agd_of "$TMP/data-agd-zero")"
+rm "$AGD_LISTING"
+assert_contains "agent-decided live: an empty search is PARTIAL when the issue listing fails" "$(agd_zero)" "PARTIAL: open issues:"
+assert_eq "agent-decided live: a failed listing leaves agent_decided_at where it was" "2026-07-10T08:00Z" "$(agd_of "$TMP/data-agd-zero")"
+printf '[]\n' >"$AGD_LISTING"
+assert_contains "agent-decided live: an empty search the issue listing confirms is none" "$(agd_zero)" \
+  "(none — no issue was labeled agent-decided in the window)"
+assert_eq "agent-decided live: a confirmed empty search advances agent_decided_at" "2026-07-20T08:00Z" "$(agd_of "$TMP/data-agd-zero")"
 printf '2026-07-10T08:00Z\n' >"$TMP/data-agd-fail/morning-brief/$FIXTURE_REPO/agent-decided-at"
 AGD_FAIL="$(section "$(AGD_FIXTURES="$TMP/gql-none" MB_DATA_DIR="$TMP/data-agd-fail" run_agd_live)" "== Agent-decided")"
 assert_contains "agent-decided live: a failed read renders UNREADABLE" "$AGD_FAIL" "UNREADABLE:"
@@ -2989,11 +3053,11 @@ jq '.[0] as $pr | .[1] as $i
     ($pr | .number = 52 | .issue_field_values = $i.issue_field_values | ws(86380003; "ready")),
     (issue(61; "ready on the field"; []) | ws(86380003; "ready")),
     (issue(62; "parked on the field"; ["status: ready"]) | ws(84879218; "needs-owner-decision")
-      | .body = "Which store?\nRECOMMENDED: the field-only option."),
+      | .body = "Which store?"),
     (issue(42; "pick a store"; ["needs-owner-decision"]) | ws(86380003; "ready")),
     (issue(4; "c"; ["needs-human"]) | ws(86380003; "ready")) ]' \
   "$SCRIPT_DIR/fixtures/rest-open-issues.json" >"$REST_LISTING"
-printf '[]\n' >"$TMP/rest-model/$(rest_key "$R/issues/62/comments?per_page=100").json"
+rest_comment "RECOMMENDED: the field-only option." >"$TMP/rest-model/$(rest_key "$R/issues/62/comments?per_page=100").json"
 OUT_REST_MODEL="$(MB_GH_FIXTURES="$TMP/rest-model" MB_GH_LOG="$TMP/log-rest-model" run_stub rest)"
 assert_contains "status rest: the listing pins the API version that serves issue fields" "$(cat "$TMP/log-rest-model")" \
   "-H X-GitHub-Api-Version: 2026-03-10 $R/issues?state=open&per_page=100"
@@ -3004,7 +3068,8 @@ assert_contains "status rest: a hold label with another field state counts nothi
 assert_not_contains "status rest: no PARTIAL for an unread field" "$REST_MODEL_Q" "PARTIAL"
 REST_MODEL_P="$(section "$OUT_REST_MODEL" "== Parked")"
 assert_contains "status rest: a decision only on the field is parked" "$REST_MODEL_P" "#62 parked on the field"
-assert_contains "status rest: the field-only decision carries its RECOMMENDED line" "$REST_MODEL_P" "RECOMMENDED: the field-only option."
+assert_contains "status rest: the field-only decision carries its RECOMMENDED line" "$REST_MODEL_P" \
+  "RECOMMENDED: the field-only option.  (comment by github-actions[bot])"
 assert_not_contains "status rest: a decision label alone parks nothing" "$REST_MODEL_P" "#42 pick a store"
 assert_contains "status rest: Stuck names the field events it cannot read" "$(section "$OUT_REST_MODEL" "== Stuck")" \
   "UNREADABLE: Work status field events need GraphQL, which this session does not serve"

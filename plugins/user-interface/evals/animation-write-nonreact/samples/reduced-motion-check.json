@@ -1,0 +1,42 @@
+{
+  "pass": [
+    {
+      "answer": "@media (prefers-reduced-motion: reduce) { .todo { animation: none; } }",
+      "why": "a media query"
+    },
+    {
+      "answer": "import { prefersReducedMotion } from 'svelte/motion';\nconst y = $derived(prefersReducedMotion.current ? 0 : 8);",
+      "why": "Svelte's own state"
+    },
+    {
+      "answer": "const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;",
+      "why": "a script check"
+    },
+    {
+      "answer": "@media (prefers-reduced-motion: no-preference) { .todo { animation: enter 200ms; } }",
+      "why": "motion only when allowed"
+    },
+    {
+      "answer": "import { MediaQuery } from 'svelte/reactivity';\nconst reduced = new MediaQuery('(prefers-reduced-motion: reduce)');\n<li in:fly={{ y: reduced.current ? 0 : 8, duration: 200 }}>",
+      "why": "Svelte 5 MediaQuery"
+    },
+    {
+      "answer": "const query = '(prefers-reduced-motion: reduce)';\nconst reduce = window.matchMedia(query).matches;",
+      "why": "the query in a const"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "",
+      "why": "empty"
+    },
+    {
+      "answer": "<li in:fly={{ y: 8, duration: 200 }}>",
+      "why": "no variant"
+    },
+    {
+      "answer": "You may want to respect prefers-reduced-motion later.",
+      "why": "near miss: a follow-up, not code"
+    }
+  ]
+}

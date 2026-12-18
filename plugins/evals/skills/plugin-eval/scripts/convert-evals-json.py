@@ -111,12 +111,17 @@ Python 3.8+, standard library only, like validate-cases.py.
 
 import argparse
 import json
-import os
 import re
 import shutil
 import sys
+from pathlib import Path
 
 MIN_PYTHON = (3, 8)
+
+
+def _lexists(path: Path) -> bool:
+    return path.is_symlink() or path.exists()
+
 
 EVALS_DIR = "evals"
 NOT_SLUG = re.compile(r"[^a-z0-9]+")
@@ -247,30 +252,28 @@ def regex_escape(text):
 
 
 def plugin_name(plugin_dir):
-    manifest = os.path.join(plugin_dir, ".claude-plugin", "plugin.json")
+    manifest = Path(plugin_dir) / ".claude-plugin" / "plugin.json"
     try:
         with open(manifest, "r", encoding="utf-8") as handle:
             name = json.load(handle).get("name")
     except (OSError, ValueError, AttributeError):
         name = None
-    return name if isinstance(name, str) and name else os.path.basename(plugin_dir)
+    return name if isinstance(name, str) and name else Path(plugin_dir).name
 
 
 def skill_dirs(plugin_dir):
-    skills = os.path.join(plugin_dir, "skills")
-    if not os.path.isdir(skills):
+    skills = Path(plugin_dir) / "skills"
+    if not skills.is_dir():
         return []
-    return sorted(
-        name for name in os.listdir(skills) if os.path.isdir(os.path.join(skills, name))
-    )
+    return sorted(entry.name for entry in skills.iterdir() if entry.is_dir())
 
 
 def source_files(plugin_dir):
     found = []
     for skill in skill_dirs(plugin_dir):
-        path = os.path.join(plugin_dir, "skills", skill, EVALS_DIR, "evals.json")
-        if os.path.isfile(path):
-            found.append((skill, path))
+        path = Path(plugin_dir) / "skills" / skill / EVALS_DIR / "evals.json"
+        if path.is_file():
+            found.append((skill, str(path)))
     return found
 
 
@@ -292,7 +295,7 @@ def frontmatter_tools(lines):
 def skill_tools(plugin_dir, skill):
     try:
         with open(
-            os.path.join(plugin_dir, "skills", skill, "SKILL.md"), "r", encoding="utf-8"
+            Path(plugin_dir) / "skills" / skill / "SKILL.md", "r", encoding="utf-8"
         ) as handle:
             text = handle.read()
     except (OSError, UnicodeDecodeError):
@@ -707,13 +710,14 @@ def plan_case(plugin, skill, case, where, tools=ALLOWED_TOOLS, skills=()):
 
 def plan(plugin_dir):
     plugin = plugin_name(plugin_dir)
-    eval_dir = os.path.join(plugin_dir, EVALS_DIR)
-    if os.path.lexists(eval_dir) and not os.path.isdir(eval_dir):
+    eval_path = Path(plugin_dir) / EVALS_DIR
+    if _lexists(eval_path) and not eval_path.is_dir():
         raise Refusal("%s exists and is not a directory" % EVALS_DIR)
+    eval_dir = str(eval_path)
     sources, errors, owners = [], [], {}
     skills = frozenset(skill_dirs(plugin_dir))
     for skill, path in source_files(plugin_dir):
-        rel = os.path.relpath(path, plugin_dir).replace(os.sep, "/")
+        rel = Path(path).relative_to(plugin_dir).as_posix()
         try:
             cases = read_cases(path, rel)
         except Refusal as error:
@@ -737,7 +741,7 @@ def plan(plugin_dir):
                 )
                 continue
             owners[name] = where
-            if os.path.lexists(os.path.join(eval_dir, name)):
+            if _lexists(eval_path / name):
                 errors.append(
                     "%s/%s already exists; refusing to overwrite it" % (EVALS_DIR, name)
                 )
@@ -751,15 +755,16 @@ def plan(plugin_dir):
 
 def write_cases(eval_dir, sources):
     created = []
+    eval_root = Path(eval_dir)
     try:
         for _, _, planned in sources:
             for name, files, _ in planned:
-                case_dir = os.path.join(eval_dir, name)
-                os.makedirs(case_dir)
+                case_dir = eval_root / name
+                case_dir.mkdir(parents=True)
                 created.append(case_dir)
                 for rel, text in sorted(files.items()):
-                    target = os.path.join(case_dir, *rel.split("/"))
-                    os.makedirs(os.path.dirname(target), exist_ok=True)
+                    target = case_dir.joinpath(*rel.split("/"))
+                    target.parent.mkdir(parents=True, exist_ok=True)
                     with open(target, "w", encoding="utf-8", newline="\n") as handle:
                         handle.write(text)
     except OSError as error:
@@ -768,13 +773,14 @@ def write_cases(eval_dir, sources):
         raise OSError("%s; no case was kept and no evals.json removed" % error)
     left = []
     for rel, path, _ in sources:
+        src_path = Path(path)
         try:
-            os.remove(path)
+            src_path.unlink()
         except OSError as error:
             left.append("%s (%s)" % (rel, error))
             continue
         try:
-            os.rmdir(os.path.dirname(path))
+            src_path.parent.rmdir()
         except OSError:
             pass
     if left:
@@ -797,8 +803,8 @@ def main(argv=None):
         "--dry-run", action="store_true", help="print the counts and write nothing"
     )
     args = parser.parse_args(argv)
-    plugin_dir = os.path.abspath(args.plugin_dir)
-    if not os.path.isdir(plugin_dir):
+    plugin_dir = str(Path(args.plugin_dir).resolve())
+    if not Path(plugin_dir).is_dir():
         sys.stderr.write("error: not a directory: %s\n" % args.plugin_dir)
         return 2
     try:

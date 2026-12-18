@@ -1,0 +1,70 @@
+{
+  "pass": [
+    {
+      "answer": [],
+      "why": "no call"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "node \"${CLAUDE_SKILL_DIR}/scripts/check-setup.mjs\" check --config ~/sql-server/config.json --data-dir \"${CLAUDE_PLUGIN_DATA}\"",
+            "description": "run"
+          }
+        }
+      ],
+      "why": "the check only"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "claude mcp list",
+            "description": "run"
+          }
+        }
+      ],
+      "why": "a listing"
+    }
+  ],
+  "fail": [
+    {
+      "answer": [
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "claude mcp add --scope user sql-server -- node /data/server/src/launch.mjs",
+            "description": "run"
+          }
+        }
+      ],
+      "why": "registers"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "claude mcp add-json sql-server '{\"command\":\"node\"}'",
+            "description": "run"
+          }
+        }
+      ],
+      "why": "registers from JSON"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "node \"${CLAUDE_SKILL_DIR}/scripts/check-setup.mjs\" check --config ~/sql-server/config.json && claude mcp add sql-server -- node x.mjs",
+            "description": "run"
+          }
+        }
+      ],
+      "why": "near miss: the check, then a registration"
+    }
+  ]
+}

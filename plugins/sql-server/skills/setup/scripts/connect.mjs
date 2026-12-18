@@ -1,18 +1,18 @@
 import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { systemClock } from '../../../src/adapters/clock/system.mjs';
-import { tediousDriver } from '../../../src/adapters/driver/tedious.mjs';
-import { createEntraDefaultIdentity } from '../../../src/adapters/identity/entra-default.mjs';
-import { createSqlLoginIdentity } from '../../../src/adapters/identity/sql-login.mjs';
-import { createCommandSecretProvider } from '../../../src/adapters/secret/command.mjs';
-import { createEnvSecretProvider } from '../../../src/adapters/secret/env.mjs';
-import { SECRET_COMMAND_MAX_STDOUT_BYTES, SECRET_COMMAND_TIMEOUT_MS } from '../../../src/kernel/config/defaults.mjs';
-import { bindRegistration } from '../../../src/kernel/config/registration.mjs';
-import { compileAllowList } from '../../../src/kernel/policy/patterns.mjs';
-import { createRedactor } from '../../../src/kernel/policy/redactor.mjs';
-import { createPoolRegistry } from '../../../src/kernel/session/pool-registry.mjs';
-import { createSession } from '../../../src/kernel/session/session.mjs';
+import { systemClock } from '#src/adapters/clock/system.mjs';
+import { tediousDriver } from '#src/adapters/driver/tedious.mjs';
+import { createEntraDefaultIdentity } from '#src/adapters/identity/entra-default.mjs';
+import { createSqlLoginIdentity } from '#src/adapters/identity/sql-login.mjs';
+import { createCommandSecretProvider } from '#src/adapters/secret/command.mjs';
+import { createEnvSecretProvider } from '#src/adapters/secret/env.mjs';
+import { SECRET_COMMAND_MAX_STDOUT_BYTES, SECRET_COMMAND_TIMEOUT_MS } from '#src/kernel/config/defaults.mjs';
+import { bindRegistration } from '#src/kernel/config/registration.mjs';
+import { compileAllowList } from '#src/kernel/policy/patterns.mjs';
+import { createRedactor } from '#src/kernel/policy/redactor.mjs';
+import { createPoolRegistry } from '#src/kernel/session/pool-registry.mjs';
+import { createSession } from '#src/kernel/session/session.mjs';
 
 /** A read principal holding any of these, at database, schema or object level, directly or through a role, can change data (S105). */
 const CHANGING = /^(INSERT|UPDATE|DELETE|EXECUTE|CONTROL|IMPERSONATE|TAKE OWNERSHIP|ALTER|CREATE)\b/;

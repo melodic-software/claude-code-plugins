@@ -102,7 +102,7 @@ Describe 'Get-GpuDriverInfo' -Tag 'lib' {
         }
 
         It 'passes --query-gpu and --format as two intact arguments' {
-            $null = Get-GpuDriverInfo
+            $result = @(Get-GpuDriverInfo)
 
             Should -Invoke Invoke-NativeCommand -Times 1 -ParameterFilter {
                 $Name -eq 'nvidia-smi' -and
@@ -110,6 +110,8 @@ Describe 'Get-GpuDriverInfo' -Tag 'lib' {
                 @($ArgumentList)[0] -eq '--query-gpu=name,driver_version' -and
                 @($ArgumentList)[1] -eq '--format=csv,noheader'
             }
+            $result.Count | Should -Be 1
+            $result[0].source | Should -Be 'nvidia-smi'
         }
 
         It 'maps the nvidia-smi CSV row onto an NVIDIA record' {
