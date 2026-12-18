@@ -3,6 +3,8 @@
 set -uo pipefail
 
 SCRIPT="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/update.sh"
+# shellcheck source=../../../lib/real-tool.sh
+source "$(dirname "${BASH_SOURCE[0]}")/../../../lib/real-tool.sh"
 TMP="$(mktemp -d)"
 trap 'rm -rf "$TMP"' EXIT
 
@@ -23,7 +25,7 @@ assert_contains() {
 BIN="$TMP/bin"
 mkdir -p "$BIN"
 for tool in bash cat cp cut date diff dirname head mkdir mktemp rm sed tr wc; do
-  real=$(command -v "$tool") || {
+  real=$(real_tool::path "$tool") || {
     echo "SKIP: $tool not installed"
     exit 0
   }

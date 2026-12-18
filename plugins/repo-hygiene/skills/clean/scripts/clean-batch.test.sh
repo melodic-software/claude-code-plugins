@@ -4,6 +4,8 @@ set -uo pipefail
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 # shellcheck source=lib/test-helpers.sh
 source "$SCRIPT_DIR/lib/test-helpers.sh"
+# shellcheck source=../../../lib/real-tool.sh
+source "$SCRIPT_DIR/../../../lib/real-tool.sh"
 
 BATCH="$SCRIPT_DIR/clean-batch.sh"
 PATH_TMPDIR="$(mktemp -d)"
@@ -544,7 +546,7 @@ git -C "$FL_CZ" remote set-url origin https://github.com/owner/dotfiles.git
 NOTOOLS="$PATH_TMPDIR/notools"
 mkdir -p "$NOTOOLS"
 for t in git bash sed awk grep tr head dirname mktemp mkdir cat rm find sort date uname basename wc du cut; do
-  p="$(command -v "$t" 2>/dev/null)" && ln -sf "$p" "$NOTOOLS/$t"
+  p="$(real_tool::path "$t" 2>/dev/null)" && ln -sf "$p" "$NOTOOLS/$t"
 done
 rc=0
 PATH="$NOTOOLS" bash "$BATCH" --tier caches --fleet >/dev/null 2>&1 || rc=$?

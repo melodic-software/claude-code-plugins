@@ -9,6 +9,8 @@ unset GIT_DIR GIT_WORK_TREE GIT_CONFIG GIT_INDEX_FILE CLAUDECODE AI_AGENT CLAUDE
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 CHECK="$HERE/format.sh"
 PLUGIN="$(cd "$HERE/.." && pwd)"
+# shellcheck source=../lib/real-tool.sh
+source "$PLUGIN/lib/real-tool.sh"
 if ! command -v pwsh >/dev/null 2>&1 || ! pwsh -NoProfile -NonInteractive -Command 'if (Get-Module -ListAvailable -Name PSScriptAnalyzer) { exit 0 } else { exit 1 }' >/dev/null 2>&1; then
   echo "SKIP: pwsh with PSScriptAnalyzer not available -- format entry tests skipped"
   exit 0
@@ -411,7 +413,7 @@ expect "--worktree: the file keeps its bytes" "get-childitem ." "$(cat "$REPO/a.
 NOPWSH="$WORK/nopwsh"
 mkdir -p "$NOPWSH"
 for t in git bash sh sed awk cat mktemp rm dirname grep tr; do
-  ln -s "$(command -v "$t")" "$NOPWSH/$t"
+  ln -s "$(real_tool::path "$t")" "$NOPWSH/$t"
 done
 INSTALL_HINT='see https://learn.microsoft.com/powershell/scripting/install/installing-powershell'
 new_repo

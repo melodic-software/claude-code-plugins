@@ -15,6 +15,8 @@ trap 'rm -rf "$TEST_TMPDIR"' EXIT
 
 # shellcheck source=../../../lib/test-helpers.sh
 source "$SCRIPT_DIR/../../../lib/test-helpers.sh"
+# shellcheck source=../../../lib/real-tool.sh
+source "$PLUGIN_ROOT/lib/real-tool.sh"
 SKIPPED=0
 
 skip() {
@@ -660,7 +662,7 @@ assert_eq "no staged pointer temporary is left behind" "0" \
 NOJQ_BIN="$TEST_TMPDIR/nojq-bin"
 mkdir -p "$NOJQ_BIN"
 for tool in bash sh git date sha256sum shasum tr sed cut head cat mv rm mkdir find wc ln chmod grep; do
-  tool_path="$(command -v "$tool" 2>/dev/null)" || continue
+  tool_path="$(real_tool::path "$tool" 2>/dev/null)" || continue
   ln -s "$tool_path" "$NOJQ_BIN/$tool" 2>/dev/null || true
 done
 if PATH="$NOJQ_BIN" bash -c 'command -v git >/dev/null 2>&1 && ! command -v jq >/dev/null 2>&1' 2>/dev/null; then
