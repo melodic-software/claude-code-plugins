@@ -375,9 +375,9 @@ def _redact_leaves(value: object) -> object:
 
 _QUOTED_PART = r"""'[^'\n]{0,200}'|"(?:[^"\\\n]|\\.){0,200}"|\\."""
 _EXPANSION = (
-    r"""\$\{(?:[^}'"\\\n]|""" + _QUOTED_PART + r"""){0,200}\}|\$\{[^}\n]{0,200}\}"""
+    r"""\$\{(?:[^}'"\\\n]|""" + _QUOTED_PART + r"""){0,200}\}|\$\{[^}]*(?:\}|$)"""
     r"""|\$\((?:[^()'"\\\n]|""" + _QUOTED_PART + r"""){0,200}\)|\$\([^)]*(?:\)|$)"""
-    r"""|`[^`\n]{0,200}`"""
+    r"""|`[^`]*(?:`|$)"""
 )
 _SHELL_WORD = (
     r"""(?:\$\$|\\"(?:[^\\\n]|\\[^"\n])*(?:\\")?|\\'(?:[^\\\n]|\\[^'\n])*(?:\\')?"""
@@ -512,10 +512,11 @@ _TAIL_MARK = "\x1e"
 
 def describe_tail(command: str) -> str:
     """The end of a command whose action only its last `COMMAND_READ_LIMIT` characters show, with
-    continued lines joined and credentials hidden as in the whole command's first and last parts.
-    Each part drops what the cut may have split: the head its last line or word, and from its last
-    open quote or expansion; the tail its first line, or its first fragment and the word after it,
-    and up to its last quote or expansion close."""
+    credentials hidden as in the whole command's first and last parts. A command longer than both
+    parts has its continued lines joined, and each part drops what the cut may have split: the head
+    its last line, or its last word and everything from its first quote or expansion; the tail its
+    first line, or its first fragment and the word after it, and up to its last quote or expansion
+    close."""
     if len(command) > 2 * COMMAND_READ_LIMIT:
         command = join_continued(command)
     cut = len(command) > 2 * COMMAND_READ_LIMIT
@@ -538,7 +539,7 @@ def describe_tail(command: str) -> str:
         tail = (
             re.sub(r"""^(?:.*['"`)}])?""", "", tail.split("\n", 1)[1], flags=re.S)
             if "\n" in tail
-            else re.sub(r"""^\S*(?:\s+\S*)?(?:.*['"`)}])?""", "", tail)
+            else re.sub(r"""^(?:\\.|\S)*(?:\s+(?:\\.|\S)*)?(?:.*['"`)}])?""", "", tail)
         )
         hidden = f"{head} … {tail}"
     text = _redactor().excerpt(" ".join(hidden.split()), len(hidden))

@@ -7,6 +7,7 @@ from __future__ import annotations
 import itertools
 import json
 import os
+import re
 import sys
 import tempfile
 import time
@@ -453,6 +454,18 @@ class ReportTests(unittest.TestCase):
 
     def test_a_value_cut_by_the_tail_is_not_shown(self) -> None:
         for command in (
+            "y " * 2030
+            + " echo --token ${T:-a zqzq "
+            + "b" * 5000
+            + " c}"
+            + " " * 4200
+            + "&& git push origin topic",
+            "x" * 5000
+            + " npm publish --t"
+            + ("oken a\\ zqzq" + " " * 4096)[
+                : away.COMMAND_READ_LIMIT - len(" && git push origin topic")
+            ]
+            + " && git push origin topic",
             "x" * 5000
             + " npm publish --token $(c"
             + ("at t | tr -d xzqzq) --tag n" + " " * 4096)[
@@ -526,9 +539,21 @@ class ReportTests(unittest.TestCase):
                 )
                 lines, _ = away_report.external_lines([use], float("inf"))
                 assert len(lines) == 1 and "zq" not in lines[0]
-                assert " push " in lines[0] or lines[0].endswith(
-                    "(long command; only its start and end were read)"
-                )
+                action = re.split(r"&& |\n", command)[-1]
+                assert action in lines[0] or "b" * 5000 in command
+
+    def test_a_cut_command_is_described_in_time(self) -> None:
+        for command in (
+            "kubectl create " * 600,
+            "gh secret " * 900,
+            "curl -u " + "${" * 5000,
+            "curl -u " + "`" * 9000,
+            "curl -u \\ " * 1500,
+        ):
+            with self.subTest(command[:20]):
+                started = time.process_time()
+                away.describe_tail(command)
+                assert time.process_time() - started < 5
 
     def test_a_word_cut_at_the_end_of_the_read_start_is_not_shown(self) -> None:
         command = (
