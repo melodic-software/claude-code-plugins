@@ -52,8 +52,9 @@ gh_read() {
       ;;
     repos/*/pulls/*)
       [[ "${STUB_FAIL:-}" != pull ]] || return 1
-      if [[ "$*" == *"--jq"* ]]; then
-        printf '{"sha":"%s","repo":"%s","author":"%s","changed_files":%s}\n' "${STUB_PULL_SHA:-}" "${STUB_PULL_REPO:-}" "${STUB_PULL_AUTHOR:-}" "${STUB_PULL_CHANGED:-1}"
+      if [[ "${2:-}" == --jq ]]; then
+        jq -c --arg sha "${STUB_PULL_SHA:-}" --arg repo "${STUB_PULL_REPO:-}" --arg author "${STUB_PULL_AUTHOR:-}" --argjson changed "${STUB_PULL_CHANGED:-1}" --arg base "${STUB_PULL_BASE#refs/heads/}" \
+          '{head: {sha: $sha, repo: {full_name: $repo}}, user: {login: $author}, changed_files: $changed} + (if $base == "" then {} else {base: {ref: $base}} end)' <<<'{}' | jq -rc "$3"
       else
         printf '%s\n' "$STUB_PR_DETAIL"
       fi
@@ -205,7 +206,7 @@ run_case() {
   out="$(PATH="$TMP_ROOT/bin:$PATH" RUNNER_TEMP="$TMP_ROOT" STUB_LOG="$TMP_ROOT/log" SLEEP_LOG="$TMP_ROOT/sleep.log" \
     STANDARDS_DIR="${CASE_STANDARDS-$TMP_ROOT/standards}" BASE_DIR="${CASE_BASE-$ROOT}" \
     GITHUB_REPOSITORY="${CASE_REPO-o/r}" EVENT_NAME="$event" PR_NUMBER="${CASE_PR-42}" \
-    PR_BASE_REF="${CASE_BASE_REF-refs/heads/main}" STUB_RECORDED_BASE="${CASE_RECORDED_BASE-main}" STUB_BASE_BY_RUN="${CASE_BASE_BY_RUN:-}" \
+    MERGE_GROUP_BASE_REF="${CASE_BASE_REF-refs/heads/main}" STUB_PULL_BASE="${CASE_LIVE_BASE-${CASE_BASE_REF-refs/heads/main}}" STUB_RECORDED_BASE="${CASE_RECORDED_BASE-main}" STUB_BASE_BY_RUN="${CASE_BASE_BY_RUN:-}" \
     STUB_TELEMETRY="$ROOT/.github/scripts/pr-pipeline/fixtures/telemetry-49929971609.jsonl" \
     PR_HEAD_SHA="${CASE_HEAD-$HEAD}" PR_HEAD_REPO="${CASE_HEAD_REPO-o/r}" \
     PR_AUTHOR="${CASE_AUTHOR-kyle-sexton}" PR_CHANGED_FILES="${CASE_CHANGED-1}" GITHUB_REF="${CASE_REF-$REF}" \
@@ -455,13 +456,13 @@ else
   fail "expected zero sleep calls for in-progress review run, got: $(cat "$TMP_ROOT/sleep.log")"
 fi
 
-if [[ "$step" == *"PR_BASE_REF: \${{ github.event.pull_request.base.ref || github.event.merge_group.base_ref }}"* ]] &&
+if [[ "$step" == *"MERGE_GROUP_BASE_REF: \${{ github.event.merge_group.base_ref }}"* ]] &&
   grep -qxF '            /.github/scripts/pr-pipeline/lib-verdict.sh' "$WORKFLOW"; then
-  ok "the step passes the pull request or merge group base and checks out lib-verdict.sh"
+  ok "the step passes the merge group base and checks out lib-verdict.sh"
 else
   fail "the step does not pass the base branch or check out lib-verdict.sh"
 fi
-CLEAR="Start a review of the current base on this head by adding and then removing the 'do-not-merge' label on #42 (or by closing and reopening it), then re-run CI Status."
+CLEAR="Start a review of the current base on this head by closing and reopening #42, or, if #42 has no 'do-not-merge' hold, by adding and then removing that label; a held pull request is reviewed once its hold is lifted under the hold rules. Then re-run CI Status."
 for event in pull_request merge_group; do
   run_case "a review of the current base passes on $event" 0 "$event" "$GOOD_RUN" \
     "passed (https://github.com/o/r/actions/runs/10) for base branch 'main'"
@@ -476,6 +477,10 @@ for event in pull_request merge_group; do
   CASE_BASE_REF="" run_case "an unreadable base branch fails closed on $event" 1 "$event" "$GOOD_RUN" \
     "could not be checked against #42's base branch, which this run could not read; refusing merge. Re-run CI Status."
 done
+CASE_LIVE_BASE="release/next" run_case "a pull request run reads the current base, not the one its event carried" 1 pull_request "$GOOD_RUN" \
+  "reviewed #42 against 'main', and its base branch is now 'release/next'"
+CASE_LIVE_BASE="release/next" run_case "a merge group checks the merge group's base" 0 merge_group "$GOOD_RUN" \
+  "for base branch 'main'"
 CASE_BASE_REF="refs/heads/release/next" CASE_RECORDED_BASE="release/next" run_case "a merge group on another base passes for a review of that base" 0 merge_group "$GOOD_RUN" \
   "for base branch 'release/next'"
 TWIN_RUNS="$(captured_review_variants 15:505:pull_request:completed:success 25:525:pull_request_target:completed:success | jq -c --arg sha "$HEAD" '.workflow_runs[] |= (.head_sha = $sha | .head_repository.full_name = "o/r" | .pull_requests = [{"number": 42}] | .referenced_workflows = [{"path":"melodic-software/ci-workflows/.github/workflows/review-pull-request.yml@main","ref":"refs/heads/main"}])')"

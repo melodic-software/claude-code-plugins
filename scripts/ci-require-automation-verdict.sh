@@ -19,7 +19,7 @@ PR_HEAD_SHA="${PR_HEAD_SHA:-}"
 PR_HEAD_REPO="${PR_HEAD_REPO:-}"
 PR_AUTHOR="${PR_AUTHOR:-}"
 PR_CHANGED_FILES="${PR_CHANGED_FILES:-}"
-PR_BASE_REF="${PR_BASE_REF:-}"
+MERGE_GROUP_BASE_REF="${MERGE_GROUP_BASE_REF:-}"
 
 if [[ "$EVENT_NAME" == merge_group ]]; then
   pr=$(sed -nE 's#^(refs/heads/)?gh-readonly-queue/.+/pr-([0-9]+)-[0-9a-f]{40}$#\2#p' <<<"$GITHUB_REF")
@@ -204,10 +204,15 @@ elif [[ "$pr_author" == "melodic-release[bot]" ]]; then
     echo "#$pr by melodic-release[bot] failed verified release-branch provenance or file allowlist check; requiring Review Pull Request verdict."
   fi
 fi
-expected_base="${PR_BASE_REF#refs/heads/}"
+expected_base=""
 require_review_base() {
   local run_json="$1" run_url="$2" run_id run_attempt telemetry recorded problem remedy
-  remedy="Start a review of the current base on this head by adding and then removing the 'do-not-merge' label on #$pr (or by closing and reopening it), then re-run CI Status. Re-running that review repeats the base it already reviewed, and a dispatched review does not count here."
+  remedy="Start a review of the current base on this head by closing and reopening #$pr, or, if #$pr has no 'do-not-merge' hold, by adding and then removing that label; a held pull request is reviewed once its hold is lifted under the hold rules. Then re-run CI Status. Re-running that review repeats the base it already reviewed, and a dispatched review does not count here."
+  if [[ "$EVENT_NAME" == merge_group ]]; then
+    expected_base="${MERGE_GROUP_BASE_REF#refs/heads/}"
+  else
+    expected_base=$(gh_read "repos/$GITHUB_REPOSITORY/pulls/$pr" --jq '.base.ref // ""') || expected_base=""
+  fi
   run_id=$(jq -r '.id // ""' <<<"$run_json")
   run_attempt=$(jq -r '.run_attempt // 1' <<<"$run_json")
   telemetry=""
