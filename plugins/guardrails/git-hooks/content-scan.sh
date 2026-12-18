@@ -92,7 +92,10 @@ secret_exempt() {
 
 content_scan_init() {
   scan_error="$CHECKS_TMP/scan-error"
-  local row
+  local row head
+  while read -r head; do
+    other_parents+=("$head")
+  done < <(checks_merge_heads)
   repo_exempt=()
   while IFS= read -r row || [[ -n "$row" ]]; do
     row="${row%$'\r'}"
