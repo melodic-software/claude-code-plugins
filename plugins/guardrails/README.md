@@ -317,6 +317,16 @@ out of scope until such a signal exists.
   `git NAME` commits without the flag being judged; and a PowerShell comment
   holding an assignment (`# $env:LEFTHOOK=0`) beside a commit still blocks,
   because comments are not stripped.
+- **PowerShell that bash cannot parse.** `block-cross-domain` reads a
+  PowerShell command through the same bash parser, so when the command names
+  `gh`, `az`, a root or an identity marker and shfmt cannot read it as bash, the
+  guard refuses it (exit 2, `got no parse`). Three common idioms hit this:
+  `$env:GH_TOKEN = (gh auth token)`, `$env:GH_TOKEN=(Get-Content tok)` and
+  `$a = @('x'); az account show`. A command the guard cannot parse is refused,
+  not allowed unchecked. Run the command through the Bash tool instead, or write
+  it so it parses: assign the value first
+  (`$t = gh auth token; $env:GH_TOKEN = $t`) or drop the `@( )`
+  (`$a = 'x'; az account show`).
 - **Argv-grammar-faithful matching (and its residual).** `block-no-verify` and
   `block-dangerous-git` share one parser (in `hooks/hook-bash-parse.sh`, `hooks/hook-shell-words.sh`, and `hooks/hook-git-parse.sh`)
   that parses the command the way the shell builds argv, segmenting on
@@ -841,7 +851,7 @@ compile it and `mv` to put the cache in place. A map `jq` rejects is cached the 
 way, and while it stays malformed each call also pays the shared notice latch: three
 process creations, one of them a `find`. A `jq` that exits non-zero is not cached and
 runs again on the next call. A command that names no root or marker is not parsed.
-`block-cross-domain.test.sh` pins the counts with the strace census
+`block-cross-domain-census.test.sh` pins the counts with the strace census
 `block-dangerous-git.test.sh` uses, on hosts where strace runs. Measured on the same
 host and harness as the entry above, 15 interleaved rounds of `--runs 7` at guardrails
 0.61.2, against `block_cross_domain_enabled=false`: the `Bash` row's paired median
@@ -1696,9 +1706,13 @@ guards behave exactly as before.
 
 ## Requirements
 
-- **shfmt v3.14.1 or later**, which the guards read every Bash and PowerShell command
-  through. Without it the guards deny every Bash and PowerShell call they read, naming the
-  cause. An older build is used as found and may read some commands differently.
+- **shfmt v3.14.x (v3.14.1 or later, below v3.15.0)**, which the guards read every Bash and
+  PowerShell command through. Without it the guards deny every Bash and PowerShell call they read,
+  naming the cause. An older build is used as found and may read some commands differently. The
+  setup check warns on v3.15.0 and later: v3.15.0 rejects some valid bash
+  ([mvdan/sh#1494](https://github.com/mvdan/sh/issues/1494)) and accepts a here-doc with no closing
+  line, which the guards refuse on every version because bash and the parser may disagree on where
+  its text ends.
   A command holding extglob syntax (`@(…)`, `!(…)`, `+(…)`, `*(…)`, `?(…)`) is refused: shfmt and
   bash do not read those patterns the same way (`reference/shfmt-parse-differences.md`). When
   merge-guard, block-github-post-content or block-fix-request-post cannot read a PowerShell command
