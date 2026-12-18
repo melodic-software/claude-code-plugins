@@ -166,6 +166,8 @@ HIDDEN = [
     "gh secret set NAME --body {pw}",
     "gh secret set NAME -b {pw}",
     "gh secret set NAME -b{pw}",
+    "gh secret -R o/r set NAME --body {pw}",
+    "gh secret --repo o/r set NAME -b {pw}",
     "az login -u bob -p {pw}",
     "oc login -u bob -p {pw} https://example.invalid",
     "cf login -u bob -p {pw}",

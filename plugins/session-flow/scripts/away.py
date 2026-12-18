@@ -399,7 +399,7 @@ _CREDENTIALS = (
         ),
     ),
     (
-        re.compile(r"\bgh\b.{0,2000}?\ssecret\s+set\b", re.S),
+        re.compile(r"\bgh\b.{0,2000}?\ssecret\s(?:.{0,200}?\s)?set\b", re.S),
         _credential_flags(rf"-b{_GAP}*|--body{_GAP}+"),
     ),
     (
