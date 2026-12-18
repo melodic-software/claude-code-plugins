@@ -104,6 +104,10 @@ Can the user point at or precisely describe the exact output they want?
         precisely because they can't answer those questions yet.
 ```
 
+The explore-directions branch hands off in the same turn, even when the person asked to see a plan
+before anything is built: that skill writes no file before they confirm (its "Where the variants
+live" section). Naming it and waiting for a go-ahead leaves the plan to this skill.
+
 Researching a visual language means finding the process that made the look, what that process did
 to color, texture and composition, and the names of its recurring patterns, then compressing the
 findings into rules the user can strike or keep before any code exists:
