@@ -60,7 +60,8 @@ plugins of such a folder are listed as NOT-CHECKED; such a hook file is listed
 among the sources not read.
 
 Exit: 0 inventory complete; 1 inventory partial (some plugin unresolved or not checked);
-      2 fatal (jq missing, or no settings scope readable).
+      2 fatal (jq missing, no settings scope readable, or the table could not be
+        built or printed).
 EOF
 }
 
