@@ -1097,24 +1097,62 @@ def test_stopping_the_batch_kills_a_detached_child_holding_the_call_pipes(
         )
     )
     call.start()
-    for _ in range(400):
-        if pid_file.is_file() and pid_file.read_text(encoding="utf-8"):
-            break
-        time.sleep(0.05)
-    pid = int(pid_file.read_text(encoding="utf-8"))
+    pid = None
     try:
+        for _ in range(400):
+            if pid_file.is_file() and pid_file.read_text(encoding="utf-8"):
+                break
+            time.sleep(0.05)
+        pid = int(pid_file.read_text(encoding="utf-8"))
         resume_eval.stop_calls()
         call.join(timeout=20)
         assert not call.is_alive(), (
             "the call stayed blocked on pipes a detached child of it held open"
         )
+        assert _gone(pid), "the detached child outlived the stopped batch"
     finally:
+        if pid is None:
+            resume_eval.stop_calls()
         resume_eval.STOPPED.clear()
-        with contextlib.suppress(OSError):
-            os.kill(pid, signal.SIGKILL)
+        if pid is not None:
+            with contextlib.suppress(OSError):
+                os.kill(pid, signal.SIGKILL)
         call.join()
     assert len(codes) == 1 and codes[0] < 0, codes
-    assert _gone(pid)
+
+
+@pytest.mark.skipif(not Path("/proc").is_dir(), reason="needs /proc")
+def test_a_timed_out_call_keeps_its_output_when_a_detached_child_holds_the_pipes(
+    tmp_path: Path,
+) -> None:
+    import sys
+
+    pid_file = tmp_path / "pid"
+    detach = (
+        "import subprocess, sys\n"
+        'print(\'{"type": "result"}\', flush=True)\n'
+        "child = subprocess.Popen(['sleep', '120'], start_new_session=True)\n"
+        "open(sys.argv[1], 'w').write(str(child.pid))\n"
+    )
+    started = time.monotonic()
+    try:
+        code, out, _ = resume_eval.default_call(
+            [sys.executable, "-c", detach, str(pid_file)],
+            str(tmp_path),
+            dict(os.environ),
+            timeout=1,
+        )
+        elapsed = time.monotonic() - started
+        assert elapsed < 15, (
+            f"the drain waited {elapsed:.0f} s on the detached child's pipes"
+        )
+        assert (code, out) == (124, '{"type": "result"}\n'), (
+            "the printed result is kept"
+        )
+        assert _gone(int(pid_file.read_text(encoding="utf-8")))
+    finally:
+        with contextlib.suppress(OSError, ValueError):
+            os.kill(int(pid_file.read_text(encoding="utf-8")), signal.SIGKILL)
 
 
 def test_codex_rollouts_move_out_of_the_store_by_thread_id(tmp_path):

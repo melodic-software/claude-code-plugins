@@ -1185,6 +1185,7 @@ def default_call(
         stdout, stderr = process.communicate(stdin_text or "", timeout=timeout)
     except subprocess.TimeoutExpired:
         hop_chain.kill_tree(process)
+        kill_marked(mark)
         stdout = stderr = ""
         with contextlib.suppress(subprocess.TimeoutExpired):
             stdout, stderr = process.communicate(timeout=30)
