@@ -273,7 +273,7 @@ Type `/goal ` (with a trailing space), then paste everything between the dashed 
 ```
 
 When it is off, or under `--unattended`, nothing in the reply, its closing lines included, tells the person
-to type, run, paste after or arm `/goal` in any wording. When it is off, the reply also never mentions
+in any wording to use `/goal`, such as to type, run, paste after or arm it. When it is off, the reply also never mentions
 the setting or that anything was left out. Under
 `--unattended` write `Withheld suggestion (unattended): /goal`.
 
