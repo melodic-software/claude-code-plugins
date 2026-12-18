@@ -414,7 +414,7 @@ _CREDENTIALS = (
         ),
     ),
     (
-        re.compile(r"\bgh\b.{0,2000}?\ssecret\s(?:.{0,200}?\s)?set\b", re.S),
+        re.compile(r"\bgh\b.{0,2000}?\ssecret\b", re.S),
         _credential_flags(rf"-b{_GAP}*|--body{_GAP}+"),
     ),
     (
@@ -435,9 +435,7 @@ _CREDENTIALS = (
         ),
     ),
     (
-        re.compile(
-            r"\b(?:kubectl|oc)\b.{0,2000}?\screate\s(?:.{0,200}?\s)?secret\b", re.S
-        ),
+        re.compile(r"\b(?:kubectl|oc)\b.{0,2000}?\screate\b", re.S),
         _credential_flags(rf"--from-literal{_GAP}+"),
     ),
     (
