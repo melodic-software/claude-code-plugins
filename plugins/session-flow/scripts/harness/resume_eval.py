@@ -508,9 +508,6 @@ def sandbox_reach(root: Path, tmpdir: str) -> list[Path]:
     return [Path(tmpdir).resolve(), *sandbox_writable(), root.resolve()]
 
 
-# What a Claude configuration folder holds that a run could use to run code outside the
-# sandbox: settings hooks; skills, agents and commands, whose frontmatter can hold command
-# hooks; and the plugins folder with its install records.
 CONFIG_ENTRIES = (
     "settings.json",
     "skills",
@@ -522,9 +519,16 @@ CONFIG_ENTRIES = (
 )
 
 
+@dataclass(frozen=True)
+class BatchFolders:
+    """A batch's `--root`, which holds the runs, and `--tmpdir`."""
+
+    root: Path
+    tmpdir: str
+
+
 def writable_root_problems(
-    root: Path,
-    tmpdir: str,
+    batch: BatchFolders,
     path: str,
     copies: list[str] | tuple[str, ...] = (),
     out: str | None = None,
@@ -533,7 +537,11 @@ def writable_root_problems(
     """`--root`, `--out`, a `--copy` plugin folder, the Claude configuration folder `config`
     or one of its `CONFIG_ENTRIES` through a link, or a `PATH` entry a run's sandbox can
     write, or a `--tmpdir` inside `--root`: a child could plant there what a later call
-    loads or runs outside the sandbox, or a link the harness writes through."""
+    loads or runs outside the sandbox, or a link the harness writes through. The
+    `CONFIG_ENTRIES` are what a run could use to run code outside the sandbox: settings
+    hooks; skills, agents and commands, whose frontmatter can hold command hooks; and the
+    plugins folder with its install records."""
+    root, tmpdir = batch.root, batch.tmpdir
     writable = [Path(tmpdir).resolve(), *sandbox_writable()]
     reach = sandbox_reach(root, tmpdir)
     problems = [
@@ -2035,9 +2043,17 @@ def _turn_cap(turn: dict[str, Any]) -> tuple[str, ...]:
     return ("--max-turns", str(turn["max_turns"])) if "max_turns" in turn else ()
 
 
-def read_stage(
-    case: dict, arm: str, reader: str, run: dict, written: dict, cfg: RunConfig
-) -> dict:
+@dataclass(frozen=True)
+class Reading:
+    """One reader's read of a writer run: the reader, its workspace and what the writer left."""
+
+    reader: str
+    space: dict
+    written: dict
+
+
+def read_stage(case: dict, arm: str, reading: Reading, cfg: RunConfig) -> dict:
+    reader, run, written = reading.reader, reading.space, reading.written
     call = cfg.call or default_call
     delivery = case["reader"]["delivery"][arm_base(arm)]
     questions = [
@@ -2347,7 +2363,7 @@ def run_once(
                 mine["delivery"] = mine["delivery"].replace(
                     str(run_dir), str(space["repo"].parent)
                 )
-            read = read_stage(case, arm, reader, space, mine, cfg)
+            read = read_stage(case, arm, Reading(reader, space, mine), cfg)
             graded["writer_tokens"] = written["writer_tokens"]
             if main := read.get("main"):
                 graded["reader_tokens"] = main["tokens"]
@@ -2512,23 +2528,23 @@ def cmd_run(args) -> int:
         os.environ.get("PATH", ""), [p for p in PROGRAMS if codex or p != "codex"]
     )
     problems += writable_root_problems(
-        Path(args.root),
-        args.tmpdir,
+        BatchFolders(Path(args.root), args.tmpdir),
         os.environ.get("PATH", ""),
         [item.split("=", 1)[1] for item in args.copy],
         args.out,
         claude_config_dir(),
+    )
+    checked_call = with_logins(
+        with_programs(
+            functools.partial(default_call, timeout=args.timeout_seconds), programs
+        )
     )
     cfg = RunConfig(
         root=Path(args.root),
         tmpdir=args.tmpdir,
         copies=dict(item.split("=", 1) for item in args.copy),
         codex_model=args.codex_model,
-        call=with_logins(
-            with_programs(
-                functools.partial(default_call, timeout=args.timeout_seconds), programs
-            )
-        ),
+        call=checked_call,
         python=sys.executable,
     )
     for arm in args.arm:
@@ -2548,8 +2564,7 @@ def cmd_run(args) -> int:
 
     def loaded() -> tuple[PluginHooks, PluginPins]:
         return checked_plugins(
-            cfg.root,
-            cfg.tmpdir,
+            BatchFolders(cfg.root, cfg.tmpdir),
             run_settings(enabled_plugins=cfg.enabled_plugins)["enabledPlugins"],
             list(cfg.copies.values()),
             claude_config_dir(),
@@ -2568,8 +2583,10 @@ def cmd_run(args) -> int:
     if hook_problems:
         print("refused: " + "; ".join(hook_problems), file=sys.stderr)
         return 2
-    accepted = [{**row, "pins": pins.get(row["plugin"], [])} for row in accepted]
-    cfg.call = with_unchanged_plugins(cfg.call, loaded, start=(plugins, pins))
+    accepted_rows: list[dict[str, Any]] = [
+        {**row, "pins": pins.get(row["plugin"], [])} for row in accepted
+    ]
+    cfg.call = with_unchanged_plugins(checked_call, loaded, start=(plugins, pins))
     if refused := refuse_unsubscribed(cfg, base, codex=codex):
         return refused
     cases = load_cases(Path(args.evals_dir), args.case)
@@ -2596,26 +2613,27 @@ def cmd_run(args) -> int:
     recorded = _read_rows(accepted_file) if accepted_file.is_file() else []
     seen = [(row["plugin"], row["hooks"], row.get("pins")) for row in recorded]
     stamp = time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())
-    with (
-        accepted_file.open("a", encoding="utf-8")
-        if accepted
-        else contextlib.nullcontext() as handle
-    ):
-        for row in accepted:
-            if (row["plugin"], row["hooks"], row["pins"]) not in seen:
+    unrecorded = [
+        row
+        for row in accepted_rows
+        if (row["plugin"], row["hooks"], row["pins"]) not in seen
+    ]
+    if unrecorded:
+        with accepted_file.open("a", encoding="utf-8") as handle:
+            for row in unrecorded:
                 handle.write(json.dumps({**row, "at": stamp}) + "\n")
-            print(
-                f"accepted: {_accepted_risk(row['plugin'], row['hooks'], past=False)}",
-                flush=True,
-            )
+    for row in accepted_rows:
+        print(
+            f"accepted: {_accepted_risk(row['plugin'], row['hooks'], past=False)}",
+            flush=True,
+        )
     try:
         return run_jobs(
             jobs,
             lambda *job: run_once(*job[:4], base, cfg, job[4]),
             out_dir,
             args.jobs,
-            max_new=args.max_writer_runs,
-            max_reruns=args.max_reruns,
+            RunLimits(max_new=args.max_writer_runs, max_reruns=args.max_reruns),
         )
     except RefusedError as exc:
         print(f"refused: {exc}", file=sys.stderr)
@@ -2643,25 +2661,36 @@ def read_starts(out_dir: Path) -> Counter[tuple[str, str, int]]:
     return starts
 
 
+@dataclass(frozen=True)
+class RunLimits:
+    """How many writer runs a batch may start (`None`: no limit), and how often it re-runs a
+    run left without a grade."""
+
+    max_new: int | None = None
+    max_reruns: int = MAX_RERUNS
+
+
 def run_jobs(
     jobs: list[Job],
     runner: Callable[..., list[dict[str, Any]]],
     out_dir: Path,
     workers: int,
-    max_new: int | None = None,
-    max_reruns: int = MAX_RERUNS,
+    limits: RunLimits | None = None,
 ) -> int:
     """Run each job with no row graded or scored 0, appending its rows to graded.jsonl as it
-    finishes; start at most `max_new` writer runs. After the first usage-limit exclusion
+    finishes; start at most `limits.max_new` writer runs. After the first usage-limit exclusion
     submit nothing more and return 4; after a seed that differs from an earlier run of its
     case and arm, return 5; with runs excluded for infrastructure, return 6 so the same
     command re-runs them. Every start is counted in starts.jsonl before it happens, so a
     crash or an interrupt counts too; a usage limit takes its start back, because it stops
-    the batch. A run without a grade after `max_reruns` re-runs is not started again: return 7
+    the batch. A run without a grade after `limits.max_reruns` re-runs is not started again: return 7
     when no other exclusion is left. A run graded before a crash but missing from graded.jsonl has
     its rows appended instead of re-run; a job that raises lets the running ones finish
     and append, then its exception propagates."""
     from concurrent.futures import FIRST_COMPLETED, ThreadPoolExecutor, wait
+
+    limits = limits or RunLimits()
+    max_new, max_reruns = limits.max_new, limits.max_reruns
 
     def graded_rows(job: Job) -> list[dict[str, Any]] | None:
         path = out_dir / job[0]["name"] / job[1] / str(job[3]) / "graded.json"
@@ -2986,8 +3015,16 @@ def _token_change(pairs: list[tuple[float, float]]) -> tuple[str, float | None]:
     return text + f" over {_count(len(deltas), 'case')}", upper
 
 
-def _compare(lines: Lines, out: Path, base: dict, other: dict, specs, args):
-    (b_label, b_cells), (o_label, o_cells) = base, other
+def _compare(
+    lines: Lines,
+    out: Path,
+    compared: tuple[tuple[str, dict], tuple[str, dict]],
+    specs,
+    args,
+):
+    """Compare the baseline group `compared[0]` with `compared[1]`, each a label and its
+    cells."""
+    (b_label, b_cells), (o_label, o_cells) = compared
     pair = f"{o_label} vs {b_label}"
     for name in sorted(set(b_cells) ^ set(o_cells)):
         missing = o_label if name in b_cells else b_label
@@ -3238,8 +3275,7 @@ def cmd_report(args) -> int:
             _compare(
                 lines,
                 out,
-                (base.label, cells[base.label]),
-                (label, cells[label]),
+                ((base.label, cells[base.label]), (label, cells[label])),
                 specs,
                 args,
             )
@@ -3646,8 +3682,7 @@ def config_tree_problems(config: Path, reach: list[Path]) -> list[str]:
 
 
 def checked_plugins(
-    root: Path,
-    tmpdir: str,
+    batch: BatchFolders,
     enabled: dict,
     copies: list[str],
     config: Path,
@@ -3661,7 +3696,7 @@ def checked_plugins(
     `os.path.realpath`, unlike `Path.resolve` on Python 3.10 to 3.12, returns on a link loop
     instead of raising, so a loop that ends in reach is refused and one elsewhere passes."""
     plugins, pins = plugin_worktree_hooks(enabled, copies, config, project)
-    reach = sandbox_reach(root, tmpdir)
+    reach = sandbox_reach(batch.root, batch.tmpdir)
     snapshot = Path(os.path.realpath(project)) if project else None
     folders = [
         (name, Path(os.path.realpath(where)))

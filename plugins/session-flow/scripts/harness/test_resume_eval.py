@@ -8,6 +8,7 @@ import shutil
 import signal
 import time
 from collections.abc import Callable
+from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
@@ -737,6 +738,10 @@ def _gone(pid: int) -> bool:
     return False
 
 
+def _folders(root: Path, tmpdir: Path) -> Any:
+    return resume_eval.BatchFolders(root, str(tmpdir))
+
+
 def _hanging_call(
     pid_file: Path, on_term: str = "cleans", says: str = '{"type": "assistant"}'
 ) -> list[str]:
@@ -783,6 +788,7 @@ def test_a_call_past_its_time_limit_is_stopped_with_its_children(
             )
             assert got is not None and got.cause is resume_eval.Cause.INFRASTRUCTURE
         got = resume_eval.exclusion(resume_eval.Source.READER, code, out, err, [])
+        assert got is not None
         assert "timed out after 3 s" in got.text
         assert resume_eval.EXCLUDE_MARKERS[1].search(got.text), "the batch stops on it"
 
@@ -1366,10 +1372,14 @@ def test_run_jobs_starts_no_more_than_the_writer_run_budget(tmp_path):
     case = {"name": "re-a"}
     jobs = [(case, "before", ["codex"], i) for i in range(5)]
     ran = []
-    code = resume_eval.run_jobs(jobs, _job_runner({}, ran), tmp_path, 2, max_new=2)
+    code = resume_eval.run_jobs(
+        jobs, _job_runner({}, ran), tmp_path, 2, resume_eval.RunLimits(max_new=2)
+    )
     assert code == 0 and sorted(ran) == [0, 1]
     ran.clear()
-    resume_eval.run_jobs(jobs, _job_runner({}, ran), tmp_path, 2, max_new=2)
+    resume_eval.run_jobs(
+        jobs, _job_runner({}, ran), tmp_path, 2, resume_eval.RunLimits(max_new=2)
+    )
     assert sorted(ran) == [2, 3]
 
 
@@ -2425,7 +2435,11 @@ def test_run_jobs_stops_re_running_a_run_at_its_cap(
     def batch(errors):
         ran.clear()
         code = resume_eval.run_jobs(
-            jobs, _job_runner(errors, ran), tmp_path, 1, max_reruns=2
+            jobs,
+            _job_runner(errors, ran),
+            tmp_path,
+            1,
+            resume_eval.RunLimits(max_reruns=2),
         )
         return code, list(ran), capsys.readouterr().out
 
@@ -2461,9 +2475,14 @@ def test_every_start_of_a_run_counts_toward_its_cap(tmp_path: Path) -> None:
         ]
 
     with pytest.raises(RuntimeError):
-        resume_eval.run_jobs(jobs, runner, tmp_path, 1, max_reruns=2)
+        resume_eval.run_jobs(
+            jobs, runner, tmp_path, 1, resume_eval.RunLimits(max_reruns=2)
+        )
     codes = [
-        resume_eval.run_jobs(jobs, runner, tmp_path, 1, max_reruns=2) for _ in range(4)
+        resume_eval.run_jobs(
+            jobs, runner, tmp_path, 1, resume_eval.RunLimits(max_reruns=2)
+        )
+        for _ in range(4)
     ]
     assert codes == [6, 7, 7, 7] and len(started) == 3
 
@@ -3725,7 +3744,7 @@ def test_a_path_entry_a_run_can_write_refuses_the_batch(
     path = os.pathsep.join(
         ["/usr/bin", "", "bin", str(tmpdir / "bin"), str(root / "stubs" / "x")]
     )
-    assert resume_eval.writable_root_problems(root, str(tmpdir), path) == [
+    assert resume_eval.writable_root_problems(_folders(root, tmpdir), path) == [
         "PATH entry '' is not an absolute path",
         "PATH entry 'bin' is not an absolute path",
         f"PATH entry {tmpdir / 'bin'} is inside --root, --tmpdir or /tmp",
@@ -3757,13 +3776,13 @@ def test_a_copy_or_tmpdir_a_run_can_write_refuses_the_batch(
     root, tmpdir = tmp_path / "root", tmp_path / "t"
     copies = [str(tmpdir / "p"), str(root / "p"), "/opt/p"]
     assert resume_eval.writable_root_problems(
-        root, str(tmpdir), "/usr/bin", copies
+        _folders(root, tmpdir), "/usr/bin", copies
     ) == [
         f"--copy {tmpdir / 'p'} is inside --root, --tmpdir or /tmp",
         f"--copy {root / 'p'} is inside --root, --tmpdir or /tmp",
     ]
     stubs = root / "stubs"
-    assert resume_eval.writable_root_problems(root, str(stubs), "/usr/bin") == [
+    assert resume_eval.writable_root_problems(_folders(root, stubs), "/usr/bin") == [
         f"--tmpdir {stubs} is inside --root"
     ]
     code = resume_eval.main(
@@ -3876,10 +3895,10 @@ def test_an_out_folder_a_run_can_write_refuses_the_run_and_the_report(
     root, tmpdir = tmp_path / "root", tmp_path / "t"
     for out in (tmpdir / "out", root / "runs"):
         assert resume_eval.writable_root_problems(
-            root, str(tmpdir), "/usr/bin", out=str(out)
+            _folders(root, tmpdir), "/usr/bin", out=str(out)
         ) == [f"--out {out} is inside --root, --tmpdir or /tmp"]
     assert resume_eval.writable_root_problems(
-        root, str(tmpdir), "/usr/bin", out=str(tmp_path)
+        _folders(root, tmpdir), "/usr/bin", out=str(tmp_path)
     ) == [f"--tmpdir {tmpdir} is inside --out", f"--root {root} is inside --out"]
     shared = tmp_path / "shared"
     monkeypatch.setattr(resume_eval, "SANDBOX_WRITABLE", (str(shared),))
@@ -3900,7 +3919,9 @@ def test_an_out_folder_a_run_can_write_refuses_the_run_and_the_report(
     )
     report = str(real / "report")
     assert resume_eval.main(["report", "--graded", str(graded), "--out", report]) == 2
-    assert resume_eval.writable_root_problems(root, str(tmpdir), "/usr/bin", out=report)
+    assert resume_eval.writable_root_problems(
+        _folders(root, tmpdir), "/usr/bin", out=report
+    )
     capsys.readouterr()
     monkeypatch.setattr(resume_eval, "SANDBOX_WRITABLE", SHIPPED_SANDBOX_WRITABLE)
     report = str(
@@ -3959,7 +3980,7 @@ def test_a_linked_handoff_or_probe_file_is_not_read(tmp_path: Path) -> None:
 def test_the_writer_log_is_kept_and_reset_whatever_the_run_left(tmp_path: Path) -> None:
     victim = tmp_path / "victim"
     victim.write_text("kept", encoding="utf-8")
-    shapes: dict[str, Callable[[Path], None]] = {
+    shapes: dict[str, Callable[[Path], object]] = {
         "file": lambda log: log.write_text("pr view 1\n", encoding="utf-8"),
         "link": lambda log: log.symlink_to(victim),
         "folder": lambda log: log.mkdir(),
@@ -4172,16 +4193,25 @@ def _marketplace(name: str, entries: list[dict[str, Any]], **metadata: Any) -> P
     return market
 
 
+@dataclass(frozen=True)
+class BatchSpy:
+    """What `_batch` runs the jobs with, and the list each base snapshot it builds is added to."""
+
+    jobs: Callable[..., int] = _no_jobs
+    built: list[Path] | None = None
+
+
 def _batch(
     tmp_path: Path,
     monkeypatch: Any,
     enabled: dict[str, bool],
     *extra: str,
-    jobs: Callable[..., int] = _no_jobs,
-    built: list[Path] | None = None,
+    spy: BatchSpy | None = None,
 ) -> int:
-    """`run` with the base snapshot enabling `enabled`, its jobs run by `jobs`; each base
-    snapshot it builds is added to `built`."""
+    """`run` with the base snapshot enabling `enabled`, its jobs and built snapshots as `spy`
+    says."""
+    spy = spy or BatchSpy()
+    jobs, built = spy.jobs, spy.built
     _logins(tmp_path, monkeypatch, SUBSCRIBED, CHATGPT)
 
     def build_base(_repo: Path, _root: Path, cfg: Any) -> Path:
@@ -4595,14 +4625,16 @@ def test_a_project_skills_plugin_in_the_base_snapshot_is_not_refused(
         base / ".claude" / "skills" / "repo-tool", "repo-tool", SESSION_START_HOOKS
     )
     plugins, _ = resume_eval.checked_plugins(
-        root, str(tmp_path / "t"), {}, [], _config(), base
+        _folders(root, tmp_path / "t"), {}, [], _config(), base
     )
     assert "repo-tool@skills-dir" in plugins, "the snapshot sits under --root by design"
     moved = _plugin_folder(root / "moved", "moved", SESSION_START_HOOKS)
     (_config() / "skills").mkdir(parents=True)
     (_config() / "skills" / "moved").symlink_to(moved)
     with pytest.raises(resume_eval.RefusedError, match="moved@skills-dir"):
-        resume_eval.checked_plugins(root, str(tmp_path / "t"), {}, [], _config(), base)
+        resume_eval.checked_plugins(
+            _folders(root, tmp_path / "t"), {}, [], _config(), base
+        )
 
 
 def _loop_resolve(real: Callable[..., Path]) -> Callable[..., Path]:
@@ -4708,7 +4740,7 @@ def test_a_hooked_plugin_whose_marketplace_moves_where_a_sandbox_writes_stops_th
 
     def loaded() -> Any:
         return resume_eval.checked_plugins(
-            tmp_path / "root", str(tmp_path / "t"), enabled, [], _config()
+            _folders(tmp_path / "root", tmp_path / "t"), enabled, [], _config()
         )
 
     guarded = resume_eval.with_unchanged_plugins(call, loaded, start=loaded())
@@ -4864,7 +4896,7 @@ def test_a_plugin_whose_folder_or_hooks_path_is_bad_cannot_be_read(
         each.unlink()
     for each in (gone / ".claude-plugin", gone / "hooks", gone):
         each.rmdir()
-    _install("escapes@example", OTHER_HOOKS, hooks="./../../../outside.json")
+    _install("escapes@example", OTHER_HOOKS, hooks="./../outside.json")
     code = _batch(tmp_path, monkeypatch, {TOOLS: True, "escapes@example": True})
     err = _stderr(capsys)
     assert code == 2
@@ -4926,7 +4958,7 @@ def test_plugin_folders_named_in_the_environment_refuse_the_batch_first(
 ) -> None:
     built: list[Path] = []
     monkeypatch.setenv(variable, "" if empty else str(tmp_path / "plugins"))
-    assert _batch(tmp_path, monkeypatch, {}, built=built) == 2
+    assert _batch(tmp_path, monkeypatch, {}, spy=BatchSpy(built=built)) == 2
     assert f"refused: {variable} is set" in _stderr(capsys)
     assert built == [], "refused before the base snapshot is built"
 
@@ -4937,7 +4969,7 @@ def test_an_unset_plugin_folder_variable_builds_the_base(
     built: list[Path] = []
     for variable in resume_eval.PLUGIN_FOLDER_VARIABLES:
         monkeypatch.delenv(variable, raising=False)
-    assert _batch(tmp_path, monkeypatch, {}, built=built) == 0
+    assert _batch(tmp_path, monkeypatch, {}, spy=BatchSpy(built=built)) == 0
     assert built == [tmp_path / "base"], "an unset variable lets the batch build"
 
 
@@ -5465,7 +5497,9 @@ def test_a_batch_whose_plugins_change_mid_run_stops_refused(
 
     monkeypatch.setattr(resume_eval, "run_once", run_once)
 
-    code = _batch(tmp_path, monkeypatch, {TOOLS: True}, jobs=changing_jobs)
+    code = _batch(
+        tmp_path, monkeypatch, {TOOLS: True}, spy=BatchSpy(jobs=changing_jobs)
+    )
     assert code == 2
     assert "refused: the plugins a run loads changed since the batch started" in (
         _stderr(capsys)
@@ -5488,9 +5522,10 @@ def test_a_batch_whose_plugins_change_after_the_check_stops_refused(
         return 0
 
     monkeypatch.setattr(resume_eval, "run_once", run_once)
-    assert _batch(tmp_path / "a", monkeypatch, {TOOLS: True}, jobs=one_call) == 0, (
-        _stderr(capsys)
-    )
+    assert (
+        _batch(tmp_path / "a", monkeypatch, {TOOLS: True}, spy=BatchSpy(jobs=one_call))
+        == 0
+    ), _stderr(capsys)
     assert calls == [["claude", "-p", "go"]]
     checked = resume_eval.worktree_hook_problems
 
@@ -5500,7 +5535,10 @@ def test_a_batch_whose_plugins_change_after_the_check_stops_refused(
         return result
 
     monkeypatch.setattr(resume_eval, "worktree_hook_problems", check_then_change)
-    assert _batch(tmp_path / "b", monkeypatch, {TOOLS: True}, jobs=one_call) == 2
+    assert (
+        _batch(tmp_path / "b", monkeypatch, {TOOLS: True}, spy=BatchSpy(jobs=one_call))
+        == 2
+    )
     err = _stderr(capsys)
     assert (
         f"refused: the plugins a run loads changed since the batch started: {TOOLS}"
