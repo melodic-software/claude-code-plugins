@@ -3585,8 +3585,7 @@ def config_tree_problems(config: Path, reach: list[Path]) -> list[str]:
     under `reach`: a skill, agent or command file a run could write command hooks into, or a
     folder or link leading there. Folder links that resolve outside `reach` are followed, each
     real folder walked once, so a link back into a tree ends; messages name the path inside
-    the configuration folder. `.git` folders are neither walked nor counted, since Claude Code
-    loads nothing from them. A folder the walk cannot list refuses, and so does passing
+    the configuration folder. A folder the walk cannot list refuses, and so does passing
     `CONFIG_WALK_CAP` entries, naming the top-level entry that holds the most."""
     problems: list[str] = []
     unlisted: list[OSError] = []
@@ -3614,7 +3613,7 @@ def config_tree_problems(config: Path, reach: list[Path]) -> list[str]:
                 folders[:] = []
                 continue
             walked.add(real)
-            folders[:] = sorted(name for name in folders if name != ".git")
+            folders.sort()
             descend = []
             for name in [*folders, *sorted(files)]:
                 entry = Path(folder) / name

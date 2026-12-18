@@ -4427,20 +4427,32 @@ def test_a_configuration_tree_too_large_to_walk_refuses_the_batch(
     tmp_path: Path, monkeypatch: Any, capsys: Any
 ) -> None:
     many = _config() / "skills" / "many"
-    (many / ".git").mkdir(parents=True)
-    for index in range(10):
-        (many / ".git" / f"object-{index}").write_text("", encoding="utf-8")
+    many.mkdir(parents=True)
     for index in range(3):
         (many / f"{index}.md").write_text("", encoding="utf-8")
     monkeypatch.setattr(resume_eval, "CONFIG_WALK_CAP", 4)
-    assert _batch(tmp_path / "a", monkeypatch, {}) == 0, (
-        "a .git folder is neither walked nor counted: " + capsys.readouterr().err
-    )
-    (many / "3.md").write_text("", encoding="utf-8")
+    assert _batch(tmp_path / "a", monkeypatch, {}) == 0, capsys.readouterr().err
+    (many / ".git").mkdir()
     assert _batch(tmp_path / "b", monkeypatch, {}) == 2
     err = _stderr(capsys)
-    assert "more than 4 entries" in err, "an unchecked remainder could hide a link"
+    assert "more than 4 entries" in err, "a .git folder counts like any other entry"
     assert "skills/many holds the most (5)" in err, "the refusal names what to prune"
+
+
+def test_a_link_into_reach_under_a_git_folder_refuses_the_batch(
+    tmp_path: Path, monkeypatch: Any, capsys: Any
+) -> None:
+    hidden = _config() / "skills" / "tool" / ".git" / "hooks"
+    hidden.mkdir(parents=True)
+    target = tmp_path / "t" / "target"
+    target.parent.mkdir(parents=True)
+    target.write_text("", encoding="utf-8")
+    (hidden / "run.sh").symlink_to(target)
+    assert _batch(tmp_path, monkeypatch, {}) == 2
+    assert (
+        f"{hidden / 'run.sh'} in the Claude configuration folder resolves inside --root, --tmpdir or /tmp"
+        in _stderr(capsys)
+    ), "a hook command can run a file under .git, so the walk checks it too"
 
 
 @pytest.mark.skipif(

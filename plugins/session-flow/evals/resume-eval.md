@@ -280,7 +280,7 @@ loaded marketplace plugin whose install folder or marketplace folder (links reso
 configuration folder there or whose `settings.json`, `skills`, `agents`, `commands`, `plugins`
 or install and marketplace records link there, or with any file, folder or link at any depth of
 its `skills`, `agents` or `commands` folders that resolves there (a walk that follows folder
-links resolving elsewhere, walks each real folder once, skips `.git` folders, and also refuses
+links resolving elsewhere, walks each real folder once, and also refuses
 on a folder it cannot list or past 10,000 entries, naming the top-level entry that holds the
 most), refuse the batch with exit 2 whatever
 `--allow-worktree-hook` says, since a run's sandbox could rewrite there what a hook, mod or MCP
