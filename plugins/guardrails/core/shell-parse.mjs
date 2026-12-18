@@ -309,7 +309,6 @@ function scanHeredocBodies(all, buf) {
   const more = [];
   let prevStart = 0;
   let prevEnd = 0;
-  let error = null;
 
   for (const h of heredocs) {
     const opPos = h.OpPos?.Offset ?? 0;
@@ -352,8 +351,8 @@ function scanHeredocBodies(all, buf) {
       }
       firstLine = false;
     }
-    if (!closed) error ??= UNCLOSED_HEREDOC;
-    if (closed && emptyInShfmt && !firstLine) error ??= EMPTY_HEREDOC_CLOSES_LATER;
+    if (!closed) return { error: UNCLOSED_HEREDOC };
+    if (emptyInShfmt && !firstLine) return { error: EMPTY_HEREDOC_CLOSES_LATER };
     prevStart = start;
     prevEnd = end;
     starts.push(start);
@@ -371,7 +370,7 @@ function scanHeredocBodies(all, buf) {
       }
     }
   }
-  return { starts, bodies, more, error };
+  return { starts, bodies, more };
 }
 
 function inspectBackticks(all, buf, heredocStarts) {

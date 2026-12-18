@@ -475,6 +475,10 @@ conf_no_parse 'PowerShell: $env:GH_TOKEN set from a subexpression, which bash ca
 conf_no_parse 'PowerShell: $env:GH_TOKEN= set from a subexpression, which bash cannot parse' \
   '$env:GH_TOKEN=(Get-Content tok)'
 conf_no_parse 'PowerShell: an array before az, which bash cannot parse' "\$a = @('x'); az account show"
+conf 'PowerShell: $env:GH_TOKEN set from a variable assigned first, which bash parses' allow "$A_CWD" \
+  '$t = gh auth token; $env:GH_TOKEN = $t' "GH_CONFIG_DIR=$GH_A"
+conf 'PowerShell: a plain value before az, which bash parses' allow "$A_CWD" "\$a = 'x'; az account show" \
+  "GH_CONFIG_DIR=$GH_A"
 CONF_TOOL=Bash
 rm -f "$TEL"
 guard_invoke --cwd "$A_CWD" --command 'unset GH_TOKEN' -- "CLAUDE_PLUGIN_DATA=$DATA" \

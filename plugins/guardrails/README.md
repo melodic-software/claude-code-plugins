@@ -317,6 +317,16 @@ out of scope until such a signal exists.
   `git NAME` commits without the flag being judged; and a PowerShell comment
   holding an assignment (`# $env:LEFTHOOK=0`) beside a commit still blocks,
   because comments are not stripped.
+- **PowerShell that bash cannot parse.** `block-cross-domain` reads a
+  PowerShell command through the same bash parser, so when the command names
+  `gh`, `az`, a root or an identity marker and shfmt cannot read it as bash, the
+  guard refuses it (exit 2, `got no parse`). Three common idioms hit this:
+  `$env:GH_TOKEN = (gh auth token)`, `$env:GH_TOKEN=(Get-Content tok)` and
+  `$a = @('x'); az account show`. A command the guard cannot parse is refused,
+  not allowed unchecked. Run the command through the Bash tool instead, or write
+  it so it parses: assign the value first
+  (`$t = gh auth token; $env:GH_TOKEN = $t`) or drop the `@( )`
+  (`$a = 'x'; az account show`).
 - **Argv-grammar-faithful matching (and its residual).** `block-no-verify` and
   `block-dangerous-git` share one parser (in `hooks/hook-bash-parse.sh`, `hooks/hook-shell-words.sh`, and `hooks/hook-git-parse.sh`)
   that parses the command the way the shell builds argv, segmenting on
