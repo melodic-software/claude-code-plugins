@@ -333,7 +333,9 @@ test('a /clear or resume end keeps checks on under the new session id, dropping 
     s = step(s, { kind: 'turn-started', main: true, turnId: 't1', text: '', paused: false }, o).state
     const forked = step(s, { kind: 'check-requested', trigger: 'step', turnId: 't1', step: 6, paused: false, skip: 0 }, o)
     const old = forked.effects.find(fx => fx.kind === 'fork')
-    if (old?.kind !== 'fork') throw new Error('no check forked before the end')
+    if (old?.kind !== 'fork') {
+      throw new Error('no check forked before the end')
+    }
     s = step(forked.state, { kind: 'finding-accepted', req: old.req, finding: { ...F, category: 'improvement' }, ledger: '/l.md' }, o).state
     s = step(s, { kind: 'session-ended', reason }, o).state
     expect(s).toMatchObject({ on: true, ended: false, card: null, deferred: [], held: [] })

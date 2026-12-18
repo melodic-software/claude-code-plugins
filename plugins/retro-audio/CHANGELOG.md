@@ -3,6 +3,18 @@
 All notable changes to the `retro-audio` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [0.2.30] - 2026-12-16
+
+### Fixed
+
+- The Windows install hint for Python names `Python.PythonInstallManager`, which provides the `python3` command, in place of the outdated `Python.Python.3.12`, which does not.
+
+## [0.2.29] - 2026-12-16
+
+### Changed
+
+- Skill wording: bare "never" and "do not" lines now state the positive rule with its scope, so the model reads the exception the rule meant rather than an absolute ban, without loosening any rule.
+
 ## [0.2.28] - 2026-11-30
 
 ### Fixed

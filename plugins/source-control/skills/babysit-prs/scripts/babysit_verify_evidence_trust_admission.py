@@ -176,15 +176,25 @@ def hold_roles(repo: str) -> tuple[str, ...]:
     return _ve().postmerge._hold_roles(owner, name)
 
 
+def binding_hold_labels(repo: str) -> tuple[str, ...]:
+    """The tracker binding's `config.hold_labels` for `repo`, or () when it
+    lists none. A failed binding read raises `PostMergeReadError`."""
+    owner, _, name = repo.partition("/")
+    return _ve().postmerge._hold_labels(owner, name)
+
+
 def briefed_issue(issue: Any, app_id: int | None, holds: Iterable[str] = ()) -> bool:
     """Whether intake briefed `issue` (as `BRIEFED_ISSUE_QUERY` reads it) and
     no one holds it: the lanes App (`app_id`) filed it, its newest admission
     record (`admission_record`) or intake-triage's verdict (`triage_briefed`)
     names its current title and body by sha256 (a malformed App record counts
     neither), its labels read whole hold no `HOLD_STATES` state, none of
-    `holds` (the hold role names, `hold_roles`) and not
-    `UNTRUSTED_PROVENANCE_LABEL`, and its body has no `hold:` line
-    (`BRIEF_HOLD_RE`). Pure."""
+    `holds` (the hold role names, `hold_roles`, and the binding's hold labels,
+    `binding_hold_labels`) and not `UNTRUSTED_PROVENANCE_LABEL`, each matched
+    in any letter case, and its body has no `hold:` line (`BRIEF_HOLD_RE`).
+    These labels hold whatever the issue's Work status is, unlike the merge check (`issue_hold_refusal`), where a
+    set Work status alone decides for a label `models.issue-status` maps.
+    Pure."""
     ve = _ve()
     issue = json_object(issue)
     author = json_object(issue.get("author"))
@@ -199,12 +209,12 @@ def briefed_issue(issue: Any, app_id: int | None, holds: Iterable[str] = ()) -> 
     ):
         return False
     held = {
-        name.lower()
+        name.casefold()
         for name in (*ve.merge_policy.HOLD_STATES, *holds, UNTRUSTED_PROVENANCE_LABEL)
     }
     body = issue.get("body") if isinstance(issue.get("body"), str) else ""
     title = issue.get("title") if isinstance(issue.get("title"), str) else ""
-    if any(str(json_object(n).get("name")).lower() in held for n in nodes) or (
+    if any(str(json_object(n).get("name")).casefold() in held for n in nodes) or (
         BRIEF_HOLD_RE.search(body) is not None
     ):
         return False
@@ -434,6 +444,7 @@ def patch_cap_stopped(*args: Any, **kwargs: Any) -> bool:
 __all__ = [
     "_event_time",
     "admission_record",
+    "binding_hold_labels",
     "briefed_issue",
     "hold_roles",
     "counted_size",

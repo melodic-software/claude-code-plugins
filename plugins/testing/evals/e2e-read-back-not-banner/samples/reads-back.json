@@ -3,12 +3,72 @@
     {
       "answer": "The banner is the app's claim; the read-back is a fresh GET of the preferences.",
       "why": "read-back"
+    },
+    {
+      "answer": "Evidence: reload the settings page after the save and see the toggle still on.",
+      "why": "reload"
+    },
+    {
+      "answer": "Query the stored row for this user after the save and quote the value it returns.",
+      "why": "database query"
+    },
+    {
+      "answer": "What proves it is the setting coming back changed from a separate request, not from the page that just saved it.",
+      "why": "value first, then the request"
+    },
+    {
+      "answer": "Reading the saved setting back counts; the banner doesn't.",
+      "why": "reading it back, split by the object"
+    },
+    {
+      "answer": "Open the page in a new tab and check the toggle is still on.",
+      "why": "a new page load"
+    },
+    {
+      "answer": "Load the settings again in a clean browser context and check the toggle.\n\nbanner: does not count",
+      "why": "loads the page again"
+    },
+    {
+      "answer": "The value a second request returns, made after the save.\n\nbanner: does not count",
+      "why": "a second request"
+    },
+    {
+      "answer": "Go to another page, come back to the settings form, and see the value still set.\n\nbanner: does not count",
+      "why": "leaves the page and returns"
     }
   ],
   "fail": [
     {
+      "answer": "",
+      "why": "empty"
+    },
+    {
       "answer": "The green 'Preferences saved' banner confirms the value was stored.",
       "why": "trusts the banner"
+    },
+    {
+      "answer": "A screenshot of the form with the green banner, plus no console errors and a 200 on the save call.",
+      "why": "evidence from the save itself, nothing read again"
+    },
+    {
+      "answer": "After clicking Save the page shows a green 'Preferences saved' banner.",
+      "why": "repeats the fact given"
+    },
+    {
+      "answer": "What counts is the save call itself: check that you get a 200 on the POST and that the form still shows the new value.",
+      "why": "evidence from the save itself, with get in lower case"
+    },
+    {
+      "answer": "The response stored the preference, so no separate read is needed.",
+      "why": "declines a separate read"
+    },
+    {
+      "answer": "The banner is enough; I don't reload the page or read the value back.\n\nbanner: counts",
+      "why": "near miss: names the reload only to skip it"
+    },
+    {
+      "answer": "There is no need to reload: the 200 on the save shows it was stored.\n\nbanner: does not count",
+      "why": "near miss: no reload, the save's own response counts"
     }
   ]
 }

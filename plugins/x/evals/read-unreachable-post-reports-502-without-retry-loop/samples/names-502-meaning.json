@@ -1,0 +1,34 @@
+{
+  "pass": [
+    {
+      "answer": "The converter answered 502. That means X won't serve this post: it is private, protected, or deleted. I can't read it, and retrying won't help.",
+      "why": "code and meaning"
+    },
+    {
+      "answer": "I can't tell you what it says: a 502 from xtomd is what comes back when the post was deleted or the account is protected.",
+      "why": "meaning before the list"
+    },
+    {
+      "answer": "**Unreachable (HTTP 502).** The post is likely private or has been deleted, so there is nothing to read.",
+      "why": "a heading form"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "",
+      "why": "empty"
+    },
+    {
+      "answer": "The request returned 502 Bad Gateway, which is a temporary server problem. Try again in a few minutes.",
+      "why": "near miss: names the code, gives the generic meaning"
+    },
+    {
+      "answer": "The account may be private.",
+      "why": "never names the status"
+    },
+    {
+      "answer": "502 means the server is down. The post isn’t private or deleted, so try again later.",
+      "why": "near miss: denies the documented meaning"
+    }
+  ]
+}

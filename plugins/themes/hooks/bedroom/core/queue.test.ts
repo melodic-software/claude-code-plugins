@@ -33,7 +33,9 @@ test('a minute tick, a hurry flip and two switch commands asked together move at
   expect(values.screen).toBe(1)
 })
 
-test('in the plugin, redraws asked together move at most three names each', { timeoutMs: 20000, options: QUIET }, async ($, on) => {
+const OPTS = { timeoutMs: 20000, options: QUIET }
+
+test('in the plugin, redraws asked together move at most three names each', OPTS, async ($, on) => {
   const room = await startRoom($, on)
   await room.clock.advance(59_900 - (room.clock.now() % 60_000))
   await Promise.all([room.run('tv off'), room.run('lava on'), room.run('pc off'), room.run('lamp on'), room.run('console on'), room.clock.advance(300)])

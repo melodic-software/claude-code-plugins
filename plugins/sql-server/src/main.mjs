@@ -342,8 +342,26 @@ export async function main({
     if (!sinks.has(dir)) sinks.set(dir, make(dir));
     return sinks.get(dir);
   };
-  const auditFor = (config) =>
-    sinkFor(audits, config.audit?.dir, (dir) => conforming('audit', createJsonlAuditSink({ dir, pid: process.pid, now: () => clock.now(), refuseInside: [projectDir], ...protect })));
+  const auditRetention = new Map();
+  const auditFor = (config) => {
+    const dir = config.audit?.dir;
+    if (dir === undefined) return undefined;
+    auditRetention.set(dir, config.audit?.beforeImageRetentionDays);
+    return sinkFor(audits, dir, () =>
+      conforming(
+        'audit',
+        createJsonlAuditSink({
+          dir,
+          pid: process.pid,
+          now: () => clock.now(),
+          refuseInside: [projectDir],
+          redact: redactor.redact,
+          retentionDays: () => auditRetention.get(dir),
+          ...protect,
+        }),
+      ),
+    );
+  };
   const statsFor = (config) =>
     sinkFor(statsSinks, config.stats?.dir, (dir) =>
       conforming(
@@ -404,7 +422,8 @@ export async function main({
   });
   const initial = generations.peek();
   if (initial.failure !== undefined) writeLine(`sql-server: ${initial.failure}`);
-  const scanned = reportUnresolved(startConfig === undefined ? undefined : auditFor(startConfig), writeLine);
+  const startAudit = startConfig === undefined ? undefined : auditFor(startConfig);
+  const scanned = Promise.all([reportUnresolved(startAudit, writeLine), pruneBeforeImagesOnStart(startAudit, writeLine)]);
   const toolRegistry = registryFor(launch, startConfig, writeLine);
   const serverCopy = serverCopyNotice({ dataDir, copyRoot, runningVersion: version, configPath: launch.configPath });
   if (serverCopy !== undefined) writeLine(formatEvent({ event: `server-copy-${serverCopy.state}`, running: serverCopy.running, plugin: serverCopy.plugin, next: serverCopy.next }));
@@ -445,5 +464,15 @@ async function reportUnresolved(audit, writeLine) {
     if (corruptLines > 0) writeLine(formatEvent({ event: 'audit-corrupt-lines', count: corruptLines }));
   } catch (error) {
     writeLine(formatEvent({ event: 'audit-scan-failed', error }));
+  }
+}
+
+async function pruneBeforeImagesOnStart(audit, writeLine) {
+  if (audit?.pruneBeforeImages === undefined) return;
+  try {
+    const { removed } = await audit.pruneBeforeImages();
+    if (removed > 0) writeLine(formatEvent({ event: 'audit-before-images-pruned', removed }));
+  } catch (error) {
+    writeLine(formatEvent({ event: 'audit-before-image-prune-failed', error }));
   }
 }

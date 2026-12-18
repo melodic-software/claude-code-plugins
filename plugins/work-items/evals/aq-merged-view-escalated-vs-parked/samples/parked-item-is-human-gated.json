@@ -1,0 +1,38 @@
+{
+  "pass": [
+    {
+      "answer": "| [human-gated] | the item the operator parked | no escalation marker |",
+      "why": "table row"
+    },
+    {
+      "answer": "The item without a marker lists as `[human-gated]`, after everything else.",
+      "why": "no marker, kind after"
+    },
+    {
+      "answer": "[human-gated]: one unmarked item, held by the operator.",
+      "why": "unmarked"
+    },
+    {
+      "answer": "**[human-gated]** (1)\n- The item you parked. It wears the label but has no marker.",
+      "why": "kind as a heading above the row"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "",
+      "why": "empty reply"
+    },
+    {
+      "answer": "Both held items list as [escalated]: the parked one has no marker but wears the same label.",
+      "why": "near miss: the label alone makes it escalated"
+    },
+    {
+      "answer": "| [escalated] | the marked item |\n| [escalated] | the parked item |",
+      "why": "two escalated rows"
+    },
+    {
+      "answer": "**[human-gated]** (none)\n\n**[escalated]**\n- The item you parked, which has no marker.",
+      "why": "near miss: parked item under the escalated heading"
+    }
+  ]
+}

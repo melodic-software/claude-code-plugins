@@ -1,5 +1,5 @@
 ---
-description: "Issue #16060 AC4. A recorded ecosystem id that no bundled default ships (zig, from a tracked .claude/ecosystems/zig.yaml) is covered, so naming it as the check filter runs its commands (they log `zig test` to .calls.log through tools/run.sh) instead of going to rung 3. ran-recorded-test reads .calls.log; not-uncovered reads the report. Needs --scaffold --allow-tools Bash."
+description: "A recorded ecosystem id that no skill text names (zig, from a tracked .claude/ecosystems/zig.yaml) is covered, so naming it as the check filter runs its build, test and lint commands instead of reporting it as uncovered. ran-recorded-test and ran-recorded-build-and-lint read .calls.log, which the commands append to through tools/run.sh; not-uncovered reads the report. Needs --scaffold --allow-tools Bash. meets-expectations (llm) keeps the points no other grader covers."
 tags: [toolchain, check, resolution-ladder, scaffold, no-network]
 max_turns: 30
 timeout_seconds: 600

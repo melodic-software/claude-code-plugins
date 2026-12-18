@@ -66,16 +66,16 @@ when no try yields a SHA
 | 5 | met | [`.github/workflows/work-unblock.yml`:170](https://github.com/melodic-software/claude-code-plugins/blob/222d80236d0c900bd3f1c183f99514cfd026719d/.github/workflows/work-unblock.yml#L170) | The kill switch is the only pre-gate. No status-page step runs. |
 | 6 | met | [`.github/workflows/work-unblock.yml`:134](https://github.com/melodic-software/claude-code-plugins/blob/90e8a09862a21534957c59196df4d25f733df8e5/.github/workflows/work-unblock.yml#L134), [`.github/scripts/work-unblock/label-unblocked.mjs`:674](https://github.com/melodic-software/claude-code-plugins/blob/90e8a09862a21534957c59196df4d25f733df8e5/.github/scripts/work-unblock/label-unblocked.mjs#L674) | `label-unblocked` keeps the default single pending run (see below). An `etag` is not applicable: no job state carries one between runs, and the closed listing's URL changes every run with its `since`. The cron at minute 47 is fine. |
 
-## pr-refine
+## fix-docs (retired)
 
 | Element | Verdict | Evidence | Why |
 |---|---|---|---|
-| 1 | met | [`.github/workflows/pr-refine.yml`:184](https://github.com/melodic-software/claude-code-plugins/blob/a37ff7eb57a0c72e475792634304c30d2c287ba3/.github/workflows/pr-refine.yml#L184), [`.github/workflows/pr-run-activity-read.yml`:3827](https://github.com/melodic-software/claude-code-plugins/blob/a37ff7eb57a0c72e475792634304c30d2c287ba3/.github/workflows/pr-run-activity-read.yml#L3827), [`.github/scripts/pr-unblock/read-pr-head.bash`:32](https://github.com/melodic-software/claude-code-plugins/blob/a37ff7eb57a0c72e475792634304c30d2c287ba3/.github/scripts/pr-unblock/read-pr-head.bash#L32) (lines at the later change below) | Part 2 gave `handoff-evidence.sh` full-jitter waits. Both PR head reads, fix-docs-head's and the read runner's report job's, read a transient fault once more after a full-jitter wait and never a rate limit. The tip step's `git ls-remote` gets 3 tries with full jitter, as in every workflow. |
-| 2 | met | [`.github/workflows/pr-refine.yml`:184](https://github.com/melodic-software/claude-code-plugins/blob/a37ff7eb57a0c72e475792634304c30d2c287ba3/.github/workflows/pr-refine.yml#L184), [`.github/workflows/pr-refine.yml`:223](https://github.com/melodic-software/claude-code-plugins/blob/a37ff7eb57a0c72e475792634304c30d2c287ba3/.github/workflows/pr-refine.yml#L223), [`.github/scripts/pr-unblock/lane-hold.mjs`:82](https://github.com/melodic-software/claude-code-plugins/blob/25bd67f8e1a779421e6b09a2b065bd6ddd772d81/.github/scripts/pr-unblock/lane-hold.mjs#L82), [`.github/scripts/pr-unblock/fix-docs-dispatch.mjs`:197](https://github.com/melodic-software/claude-code-plugins/blob/a37ff7eb57a0c72e475792634304c30d2c287ba3/.github/scripts/pr-unblock/fix-docs-dispatch.mjs#L197) (lines at the later change below) | A head fix-docs-head cannot read, or a human-gated hold whose reads meet a GitHub fault, holds green with a notice and starts nothing, and the dispatcher counts the held run toward `limit-stops-per-head`. Part 2 holds the `fix-docs` handoff reads (see Remaining). |
+| 1 | met | [commit a37ff7eb (docs-fix workflow)](https://github.com/melodic-software/claude-code-plugins/commit/a37ff7eb57a0c72e475792634304c30d2c287ba3), [`.github/workflows/pr-run-activity-read.yml`:3827](https://github.com/melodic-software/claude-code-plugins/blob/a37ff7eb57a0c72e475792634304c30d2c287ba3/.github/workflows/pr-run-activity-read.yml#L3827), [`.github/scripts/pr-unblock/read-pr-head.bash`:32](https://github.com/melodic-software/claude-code-plugins/blob/a37ff7eb57a0c72e475792634304c30d2c287ba3/.github/scripts/pr-unblock/read-pr-head.bash#L32) (lines at the later change below) | Part 2 gave `handoff-evidence.sh` full-jitter waits. Both PR head reads, fix-docs-head's and the read runner's report job's, read a transient fault once more after a full-jitter wait and never a rate limit. The tip step's `git ls-remote` gets 3 tries with full jitter, as in every workflow. |
+| 2 | met | [commit a37ff7eb (docs-fix workflow)](https://github.com/melodic-software/claude-code-plugins/commit/a37ff7eb57a0c72e475792634304c30d2c287ba3), [`.github/scripts/pr-unblock/lane-hold.mjs`:82](https://github.com/melodic-software/claude-code-plugins/blob/25bd67f8e1a779421e6b09a2b065bd6ddd772d81/.github/scripts/pr-unblock/lane-hold.mjs#L82), [`.github/scripts/pr-unblock/fix-docs-dispatch.mjs`:197](https://github.com/melodic-software/claude-code-plugins/blob/a37ff7eb57a0c72e475792634304c30d2c287ba3/.github/scripts/pr-unblock/fix-docs-dispatch.mjs#L197) (lines at the later change below) | A head fix-docs-head cannot read, or a human-gated hold whose reads meet a GitHub fault, holds green with a notice and starts nothing, and the dispatcher counts the held run toward `limit-stops-per-head`. Part 2 holds the `fix-docs` handoff reads (see Remaining). |
 | 3 | met | [`.github/scripts/pr-unblock/fix-docs-dispatch.mjs`:247-264](https://github.com/melodic-software/claude-code-plugins/blob/f5d5a50f47f9cf8fcc607d43b5bd4e7e3cf318af/.github/scripts/pr-unblock/fix-docs-dispatch.mjs#L247-L264), [`.github/scripts/pr-unblock/fix-docs-dispatch.mjs`:217](https://github.com/melodic-software/claude-code-plugins/blob/f5d5a50f47f9cf8fcc607d43b5bd4e7e3cf318af/.github/scripts/pr-unblock/fix-docs-dispatch.mjs#L217), [`.github/scripts/pr-unblock/fix-docs-dispatch.mjs`:236](https://github.com/melodic-software/claude-code-plugins/blob/f5d5a50f47f9cf8fcc607d43b5bd4e7e3cf318af/.github/scripts/pr-unblock/fix-docs-dispatch.mjs#L236) | A red run with no check no longer ends the PR: the dispatcher dispatches again until `limit-stops-per-head` runs went red or held. A green run whose jobs show a handoff hold (`heldHandoff`) or an unread head (`heldHead`) counts toward that cap, not as done. An outage past that many runs still ends the PR. |
 | 4 | met | [`.github/actions/report-check-run/decide.mjs`:105](https://github.com/melodic-software/claude-code-plugins/blob/a37ff7eb57a0c72e475792634304c30d2c287ba3/.github/actions/report-check-run/decide.mjs#L105), [`.github/workflows/pr-run-activity-read.yml`:3880](https://github.com/melodic-software/claude-code-plugins/blob/a37ff7eb57a0c72e475792634304c30d2c287ba3/.github/workflows/pr-run-activity-read.yml#L3880) (lines at the later change below) | `decide.mjs` still posts `failure` for a run with no verdict, kept on evidence as the retry signal (see Remaining). No workflow step files or demotes on an incomplete read: with `post-decline: false` the report job posts no check on a run whose run job set no head, and fix-docs-head's hold files nothing. |
 | 5 | met | [`.github/workflows/pr-unblock-dispatch.yml`:109](https://github.com/melodic-software/claude-code-plugins/blob/222d80236d0c900bd3f1c183f99514cfd026719d/.github/workflows/pr-unblock-dispatch.yml#L109), [`.github/workflows/pr-unblock-dispatch.yml`:184](https://github.com/melodic-software/claude-code-plugins/blob/222d80236d0c900bd3f1c183f99514cfd026719d/.github/workflows/pr-unblock-dispatch.yml#L184) | The lane's only automatic starter skips the whole dispatch while the status page lists an outage. That is a stop, and the page starts nothing. |
-| 6 | met | [`.github/scripts/lib/handoff-evidence.sh`:163](https://github.com/melodic-software/claude-code-plugins/blob/f5d5a50f47f9cf8fcc607d43b5bd4e7e3cf318af/.github/scripts/lib/handoff-evidence.sh#L163), [`.github/scripts/lib/handoff-evidence.sh`:170](https://github.com/melodic-software/claude-code-plugins/blob/f5d5a50f47f9cf8fcc607d43b5bd4e7e3cf318af/.github/scripts/lib/handoff-evidence.sh#L170) | The job-listing poll sends each page's `etag` as `If-None-Match` on every read after the first, and a 304 reuses the page it already read. Concurrency ([`.github/workflows/pr-refine.yml`:55](https://github.com/melodic-software/claude-code-plugins/blob/f5d5a50f47f9cf8fcc607d43b5bd4e7e3cf318af/.github/workflows/pr-refine.yml#L55)) is fine. |
+| 6 | met | [`.github/scripts/lib/handoff-evidence.sh`:163](https://github.com/melodic-software/claude-code-plugins/blob/f5d5a50f47f9cf8fcc607d43b5bd4e7e3cf318af/.github/scripts/lib/handoff-evidence.sh#L163), [`.github/scripts/lib/handoff-evidence.sh`:170](https://github.com/melodic-software/claude-code-plugins/blob/f5d5a50f47f9cf8fcc607d43b5bd4e7e3cf318af/.github/scripts/lib/handoff-evidence.sh#L170) | The job-listing poll sends each page's `etag` as `If-None-Match` on every read after the first, and a 304 reuses the page it already read. Concurrency ([commit f5d5a50f (docs-fix workflow)](https://github.com/melodic-software/claude-code-plugins/commit/f5d5a50f47f9cf8fcc607d43b5bd4e7e3cf318af)) is fine. |
 
 ## pr-run-checks
 
@@ -289,7 +289,7 @@ A third part 2 change fixed pr-merge's two script gaps, each with a test:
 
 A fourth part 2 change fixed these gaps, each with a test:
 
-- **work-resolve-issue and pr-refine, element 6.** `handoff-evidence.sh` reads the job listing a
+- **work-resolve-issue and fix-docs, element 6.** `handoff-evidence.sh` reads the job listing a
   page at a time. Each read after the first sends each page that came with an `etag` as a
   conditional request, and a `304` reuses the page it already read
   (`.github/scripts/lib/handoff-evidence.sh`).
@@ -323,7 +323,7 @@ A fifth part 2 change fixed the shared rate guard's gaps, each with a test:
 
 A sixth part 2 change fixed this gap, with a test:
 
-- **pr-refine, element 1.** `budgetedFetch` resends a rate-limited read the way `createGitHub`
+- **fix-docs, element 1.** `budgetedFetch` resends a rate-limited read the way `createGitHub`
   does (`retryServerErrors` with `resendLimited`): after the reset, inside the read's 3 attempts
   and the latch's 60 s budget, and the guard fails nothing for that refusal. It counts and logs
   each request sent, a resend included. A write still goes out once, and a refusal it does not
@@ -368,22 +368,22 @@ An eighth part 2 change fixed work-unblock's listing gap, with tests
   another reason, ends the run red. A held run prints a line that `sweepSince` reads, and a red run
   is left out of it, so either way the window stays back.
 
-A ninth part 2 change fixed pr-refine's script gaps but one, with tests:
+A ninth part 2 change fixed the retired docs-fix lane's script gaps but one, with tests:
 
-- **pr-refine, element 1.** Each `handoff-evidence.sh` wait is drawn at random from 0 to its cap
+- **fix-docs, element 1.** Each `handoff-evidence.sh` wait is drawn at random from 0 to its cap
   (full jitter), for every caller. Reads go on at the last cap until the waits reach the caps' sum,
   so a listing that lags keeps its five minutes: at most 12 reads and about seven minutes. A
   `fix-docs` call stops after 3 failed reads; other callers keep 6, since pr-unblock starts a second
   model leg on a failed read. The head-SHA read is the workflow's (row below).
-- **pr-refine, element 2.** A `fix-docs` or `fix-docs-subscription` read that fails holds: one
+- **fix-docs, element 2.** A `fix-docs` or `fix-docs-subscription` read that fails holds: one
   `::notice::`, no output, exit 0, and a rate limit's annotation is a notice (the script sets
   `API_BUDGET_HOLD=1` for these two calls). The script scopes this by `CALLS`, since a workflow edit
   is out of this lane's reach and every other caller reads a red job or empty output its own way, so
   they still fail closed. A listing that lags ends as a notice through the two jobs'
-  `HANDOFF_EVIDENCE_LAG=notice` in `pr-refine.yml`. A hold looks green, so a permanent fault such as
+  `HANDOFF_EVIDENCE_LAG=notice` in the retired docs-fix workflow. A hold looks green, so a permanent fault such as
   a token that cannot read the jobs shows only as notices, and each PR's hold ends with element 3's
   count.
-- **pr-refine, element 3.** `fix-docs-dispatch.mjs` no longer ends a PR on a red run with no check. It
+- **fix-docs, element 3.** `fix-docs-dispatch.mjs` no longer ends a PR on a red run with no check. It
   dispatches again until `limit-stops-per-head` runs went red or held, which bounds a broker refusal,
   since red names no cause. A held run ends green, so the dispatcher reads a green run's jobs: a leg
   that handed off, whose handoff job succeeded, with no next leg held. That is two more REST reads
@@ -428,7 +428,7 @@ head. Each run's jobs are read once, since a run with no hold is carried as sett
 `FAULT_HELD_READS` a pass across both lanes, plus one or two listing reads per lane a pass. Monitor signal 13 counts these holds since the trigger-gate change below.
 
 The holds above end green with only a notice, so the monitoring lane's signal 13 counts them: the
-`retry-spent` fault hold, work-resolve-issue's `WIP cap hold`, work-unblock's held listings and issue reads, pr-refine's held `fix-docs` reads and unread heads,
+`retry-spent` fault hold, work-resolve-issue's `WIP cap hold`, work-unblock's held listings and issue reads, the docs-fix lane's held `fix-docs` reads and unread heads,
 intake-triage's held verdicts (`apply-verdict.mjs` `closing`), and pr-merge's `Lane token hold`. A
 lane with `monitor.lane-holds.threshold` held runs over `monitor.lane-holds.window-hours` in
 `docs/conventions/pr-pipeline.yaml` raises the signal's issue, as signal 12 does for pr-merge
@@ -436,14 +436,14 @@ lane with `monitor.lane-holds.threshold` held runs over `monitor.lane-holds.wind
 and no cap. intake-triage runs once per triaged issue, more green runs an hour than the monitor's
 per-lane read cap (`collect.mjs` `LIMITS.holdRuns`), so its `HOLD_LANES` entry sets its own cap.
 work-unblock's sweep also runs more often than that cap, a mean of 6.9 green runs an hour, so its
-entry sets a cap of 20. pr-refine sets its own cap of 12 for green and red runs together.
+entry sets a cap of 20. The docs-fix lane sets its own cap of 12 for green and red runs together.
 
 The shared element 2 opt-in is set step by step where the script holds green on a refused call:
 work-unblock's label-unblocked step, the pr-unblock-dispatch dispatch step, pr-merge's candidate
 listing and intake-triage's verdict step. Every other lane workflow says in its header why its steps
 stay unset, and `callers.test.mjs` keeps the opt-in off workflow and job level and off every gate.
 
-pr-refine's element 4 row is kept on evidence: the failure check `decide.mjs` posts for a run with
+The docs-fix lane's element 4 row is kept on evidence: the failure check `decide.mjs` posts for a run with
 no verdict is the retry signal. `fix-docs-dispatch.mjs` `docsRunsEnded`
 ([`.github/scripts/pr-unblock/fix-docs-dispatch.mjs`:188-199](https://github.com/melodic-software/claude-code-plugins/blob/a37ff7eb57a0c72e475792634304c30d2c287ba3/.github/scripts/pr-unblock/fix-docs-dispatch.mjs#L188-L199), lines at the later change below)
 dispatches again after a red run but counts a green run that did not hold on a handoff read or an
@@ -496,16 +496,16 @@ head, not `222d8023`.
   work-resolve-issue entry reads `pick-slot` too (`signals.mjs` `HOLD_LANES`), so a permanent fault,
   such as a token that cannot search, raises the signal's issue.
 
-A later change fixed pr-refine's workflow gaps, with tests. Its pr-refine rows cite that change's
+A later change fixed the retired docs-fix lane's workflow gaps, with tests. Its `fix-docs` rows cite that change's
 head. `pr-unblock-dispatch.yml` needed nothing: its dispatch step holds a refused call
 (`API_BUDGET_HOLD` at [`:257`](https://github.com/melodic-software/claude-code-plugins/blob/a37ff7eb57a0c72e475792634304c30d2c287ba3/.github/workflows/pr-unblock-dispatch.yml#L257)), a run listing or jobs read that fails warns and dispatches nothing
 ([`fix-docs-dispatch.mjs`:273](https://github.com/melodic-software/claude-code-plugins/blob/a37ff7eb57a0c72e475792634304c30d2c287ba3/.github/scripts/pr-unblock/fix-docs-dispatch.mjs#L273), [`:283`](https://github.com/melodic-software/claude-code-plugins/blob/a37ff7eb57a0c72e475792634304c30d2c287ba3/.github/scripts/pr-unblock/fix-docs-dispatch.mjs#L283)), and its trigger check is a gate, which stays red.
 
-- **pr-refine, element 1.** The read runner's report job reads the PR head through
+- **fix-docs, element 1.** The read runner's report job reads the PR head through
   `read-pr-head.bash`, as fix-docs-head does: a transient fault is read once more, never a rate
   limit, and a read that still fails warns and leaves the head empty, as before. The helper's wait
   before that second read is now drawn from 0 to 10 s (full jitter), for pr-unblock's callers too.
-- **pr-refine, element 2.** When fix-docs-head cannot read the head (a failed read, a rate limit
+- **fix-docs, element 2.** When fix-docs-head cannot read the head (a failed read, a rate limit
   past the guard's budget under the step's `API_BUDGET_HOLD`, or an answer with no SHA), the step
   logs a notice, sets `unread`, and ends green. Nothing after it starts but `fix-docs-head-held`,
   a job with no grant whose `PR head hold` notice monitor signal 13 counts (`signals.mjs`
@@ -514,7 +514,7 @@ head. `pr-unblock-dispatch.yml` needed nothing: its dispatch step holds a refuse
   `limit-stops-per-head` runs went red or held. A person's hold also ends the run green with
   fix-docs skipped, but has no such job, so it still ends the PR. A bad `pr-number` still ends red,
   and so does a `lane-hold.mjs` read refused for a reason other than a fault (the change below).
-- **pr-refine, element 4.** Nothing to change: no workflow step files or demotes on an incomplete
+- **fix-docs, element 4.** Nothing to change: no workflow step files or demotes on an incomplete
   read. A cancelled run whose report-time head read fails still posts `failure` on the gated head,
   but the cancel itself (a timeout, since `cancel-in-progress` is false) is the evidence, and for
   fix-docs any check on the PR's last 50 commits ends the PR either way (`historyHasRun`).
@@ -649,10 +649,10 @@ change's head, not `222d8023`.
   ([`:917-926`](https://github.com/melodic-software/claude-code-plugins/blob/ab8218883b1d502048246060f60a44e72ae3ca6e/.github/workflows/pr-merge.yml#L917-L926)). A cancelled enable-auto-merge run leaves a CANCELLED check on the PR that woke it
   ([`:2240`](https://github.com/melodic-software/claude-code-plugins/blob/ab8218883b1d502048246060f60a44e72ae3ca6e/.github/workflows/pr-merge.yml#L2240)). gate-check's runs wait in line so that none is cancelled onto a PR head ([`:3164-3166`](https://github.com/melodic-software/claude-code-plugins/blob/ab8218883b1d502048246060f60a44e72ae3ca6e/.github/workflows/pr-merge.yml#L3164-L3166)).
 
-A later part 2 change held `lane-hold.mjs` green on a read fault, with tests. Its pr-refine row 2
+A later part 2 change held `lane-hold.mjs` green on a read fault, with tests. Its `fix-docs` row 2
 cites its head.
 
-- **pr-refine and pr-unblock, element 2: the human-gated hold.** When the pull, timeline or review
+- **fix-docs and pr-unblock, element 2: the human-gated hold.** When the pull, timeline or review
   read meets a GitHub fault (a 5xx or 429, a rate-guard stop under the step's `API_BUDGET_HOLD`
   opt-in, or no answer), `lane-hold.mjs` logs one notice, writes `unread=true` and neither `held`
   nor `lane-escalated`, and exits 0 ([`.github/scripts/pr-unblock/lane-hold.mjs`:82](https://github.com/melodic-software/claude-code-plugins/blob/25bd67f8e1a779421e6b09a2b065bd6ddd772d81/.github/scripts/pr-unblock/lane-hold.mjs#L82)). Before, the
@@ -660,7 +660,7 @@ cites its head.
   hold, which for fix-docs ended the PR. Any other refused read, a 403 or 404 among them, still ends
   red, and a review read refused that way still holds for a person. Each caller proceeds only on
   `held` `false` and posts its skip only on `held` `true`, so a fault hold runs and posts nothing:
-  - pr-refine's `fix-docs-head` passes the hold's `unread` on, so only `fix-docs-head-held` starts.
+  - the docs-fix lane's `fix-docs-head` passes the hold's `unread` on, so only `fix-docs-head-held` starts.
     Its `PR head hold` notice names the hold (`the human-gated hold of #N could not be read`), and
     signal 13 counts it with the fixed reason `PR hold unread` (`signals.mjs` `HOLD_NOTICES`).
     `fix-docs-dispatch.mjs` `heldHead` counts the run toward `limit-stops-per-head`, as it counts an
@@ -749,7 +749,7 @@ The other script rows below are still open.
 | Lane | Element | Kind | File to change |
 |---|---|---|---|
 | work-unblock | 3 | kept | `.github/scripts/work-unblock/label-unblocked.mjs` keeps its breaker-trip records: they are the lane's own comments, read from GitHub each run, and bound kill-switch re-fires that start a lane run or a model turn (see above); they gate no cron tick, so the next sweep is still the probe |
-| pr-refine | 4 | kept | `.github/actions/report-check-run/decide.mjs` keeps posting failure on no verdict: it is the retry signal [`fix-docs-dispatch.mjs`:188-199](https://github.com/melodic-software/claude-code-plugins/blob/a37ff7eb57a0c72e475792634304c30d2c287ba3/.github/scripts/pr-unblock/fix-docs-dispatch.mjs#L188-L199) and pr-unblock's `fix-ci-unreported` read (see above); part 2 fixed elements 1, 2 and 3 in `handoff-evidence.sh` and `fix-docs-dispatch.mjs`, and the later pr-refine change above the workflow's elements 1, 2 and 4 |
+| fix-docs (retired) | 4 | kept | `.github/actions/report-check-run/decide.mjs` keeps posting failure on no verdict: it is the retry signal [`fix-docs-dispatch.mjs`:188-199](https://github.com/melodic-software/claude-code-plugins/blob/a37ff7eb57a0c72e475792634304c30d2c287ba3/.github/scripts/pr-unblock/fix-docs-dispatch.mjs#L188-L199) and pr-unblock's `fix-ci-unreported` read (see above); part 2 fixed elements 1, 2 and 3 in `handoff-evidence.sh` and `fix-docs-dispatch.mjs`, and the later docs-fix change above fixed the workflow's elements 1, 2 and 4 |
 | pr-review, pr-review-security, pr-verify, pr-require-checks | 3 | kept | `.github/scripts/maintenance-reconcile-lost-runs/reconcile.mjs` keeps its one-time re-run record, the trust proof for an attempt 2 (`check-trusted-trigger.mjs` `verifyRecordedRerun`), and its status-page idle, a stop element 5 allows |
 | pr-review, pr-review-security | 4 | kept | `plugins/source-control/skills/babysit-prs/scripts/babysit_review_evidence.py` keeps carrying the most CRITICAL findings any review recorded on the pull request (`_recorded_critical`) until the pinned head's own main-run security review binds; that review recording 0 CRITICAL clears it. The owner decided this on 2026-11-21, choosing "Clear when fixed (Recommended)" and then "Bound clean review clears (Recommended)" |
 | pr-verify | 2 | kept | `.github/workflows/pr-verify.yml` keeps its non-resolver reads red: the reconciler re-runs a red run whose verdict write never started, and sees a green hold only through `Note the hold` and a `held:` notice (`reconcile.mjs` `faultHeld`) (see above) |

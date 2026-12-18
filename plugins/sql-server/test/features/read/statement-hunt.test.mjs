@@ -6,12 +6,17 @@ import { tokenize } from '../../../src/kernel/policy/statement.mjs';
 
 const hunt = JSON.parse(readFileSync(new URL('../../fixtures/read-filter-hunt.json', import.meta.url), 'utf8'));
 
-const refusedWith = (sql, reason) => {
+function refusedWith(sql, reason) {
   const result = checkStatement(sql);
   assert.equal(result.ok, false, `expected a refusal: ${JSON.stringify(sql)}`);
-  if (reason) assert.match(result.reason, reason, JSON.stringify(sql));
-};
-const accepted = (sql) => assert.deepEqual(checkStatement(sql), { ok: true }, JSON.stringify(sql));
+  if (reason) {
+    assert.match(result.reason, reason, JSON.stringify(sql));
+  }
+}
+
+function accepted(sql) {
+  assert.deepEqual(checkStatement(sql), { ok: true }, JSON.stringify(sql));
+}
 
 describe('every input an adversarial hunt found accepted that SQL Server runs as more than one side-effect-free SELECT', () => {
   for (const [id, sql] of hunt.refused) it(`is refused: ${id}`, () => refusedWith(sql));
@@ -61,22 +66,30 @@ describe('a file or UNC reader', () => {
 
 describe('a four-part name', () => {
   for (const sql of ['SELECT * FROM lnk.db.dbo.t', 'SELECT * FROM [lnk].[db].[dbo].[t]', 'SELECT * FROM lnk..dbo.t', 'SELECT a FROM t WHERE x IN (SELECT y FROM l.d.s.o)']) {
-    it(`is refused: ${sql}`, () => refusedWith(sql, /four-part name \(linked server\)/));
+    it(`is refused: ${sql}`, () => {
+      refusedWith(sql, /four-part name \(linked server\)/);
+    });
   }
   for (const sql of ['SELECT * FROM db.dbo.t', 'SELECT db.dbo.t.* FROM db.dbo.t', 'SELECT * FROM db..t', 'SELECT x.value(\'.\', \'int\') FROM t']) {
-    it(`is not a three-part or shorter name: ${sql}`, () => accepted(sql));
+    it(`is not a three-part or shorter name: ${sql}`, () => {
+      accepted(sql);
+    });
   }
 });
 
 describe('NEXT VALUE FOR', () => {
   for (const sql of ['SELECT NEXT VALUE FOR dbo.seq', 'SELECT CAST(NEXT VALUE FOR dbo.seq AS int)', 'SELECT next value for s OVER (ORDER BY a) FROM t']) {
-    it(`is refused: ${sql}`, () => refusedWith(sql, /NEXT VALUE FOR advances a sequence/));
+    it(`is refused: ${sql}`, () => {
+      refusedWith(sql, /NEXT VALUE FOR advances a sequence/);
+    });
   }
 });
 
 describe('FETCH', () => {
   for (const sql of ['SELECT 1 ROWS FETCH NEXT FROM c', 'SELECT a FROM t ROW FETCH NEXT FROM c', 'SELECT a FROM t ORDER BY a OFFSET 1 ROWS FETCH PRIOR FROM c']) {
-    it(`outside OFFSET n ROWS FETCH NEXT|FIRST is refused: ${sql}`, () => refusedWith(sql, /FETCH outside OFFSET/));
+    it(`outside OFFSET n ROWS FETCH NEXT|FIRST is refused: ${sql}`, () => {
+      refusedWith(sql, /FETCH outside OFFSET/);
+    });
   }
   for (const sql of [
     'SELECT a FROM t ORDER BY a OFFSET 5 ROWS FETCH NEXT 5 ROWS ONLY',
@@ -84,13 +97,17 @@ describe('FETCH', () => {
     'SELECT a FROM t ORDER BY a OFFSET (@p - 1) * 10 ROWS FETCH NEXT 10 ROWS ONLY',
     'SELECT a FROM t ORDER BY a OFFSET (@p) ROWS FETCH NEXT 10 ROWS ONLY',
   ]) {
-    it(`after OFFSET is accepted: ${sql}`, () => accepted(sql));
+    it(`after OFFSET is accepted: ${sql}`, () => {
+      accepted(sql);
+    });
   }
 });
 
 describe('a parenthesis after an alias or a completed term', () => {
   for (const sql of ['SELECT a FROM t x (SELECT 2)', 'SELECT 1 x (SELECT * FROM t)', 'SELECT 1 (SELECT 2)', "SELECT 'a' (SELECT 2)", "SELECT CASE WHEN a = 1 THEN 1 END (SELECT 2) FROM t", 'SELECT (1) (SELECT 2)']) {
-    it(`starts a second statement: ${sql}`, () => refusedWith(sql, /only one read statement may run/));
+    it(`starts a second statement: ${sql}`, () => {
+      refusedWith(sql, /only one read statement may run/);
+    });
   }
   for (const sql of [
     'SELECT COUNT (*) FROM t (NOLOCK)',
@@ -99,7 +116,9 @@ describe('a parenthesis after an alias or a completed term', () => {
     'WITH c (n) AS (SELECT 1) SELECT n FROM c',
     'SELECT a FROM t WHERE a IN (1, 2) AND EXISTS (SELECT 1) ORDER BY ROW_NUMBER() OVER (ORDER BY a)',
   ]) {
-    it(`is a call, a column list or a keyword's operand: ${sql}`, () => accepted(sql));
+    it(`is a call, a column list or a keyword's operand: ${sql}`, () => {
+      accepted(sql);
+    });
   }
 });
 
@@ -113,7 +132,9 @@ describe('a delimited name of a refused word', () => {
     "SELECT * FROM [OpenDataSource ]('a', 'b').d.s.t",
     'SELECT [CHAR ](65)',
   ]) {
-    it(`is refused like the bare word: ${sql}`, () => refusedWith(sql));
+    it(`is refused like the bare word: ${sql}`, () => {
+      refusedWith(sql);
+    });
   }
 });
 
@@ -152,7 +173,9 @@ describe('a select list after a TOP clause, whose first item may open a parenthe
     'SELECT TOP (9) PERCENT WITH TIES (SELECT 1) AS n FROM n ORDER BY n',
     'SELECT TOP @n (SELECT 1) AS n FROM n',
   ]) {
-    it(`is accepted: ${sql}`, () => accepted(sql));
+    it(`is accepted: ${sql}`, () => {
+      accepted(sql);
+    });
   }
 
   it('still refuses a parenthesis after a completed select-list item', () => {
@@ -175,7 +198,9 @@ describe('a temporal table clause followed by an alias', () => {
     'SELECT h.a FROM dbo.t FOR SYSTEM_TIME BETWEEN @a AND @b h ORDER BY h.a',
     'SELECT h.a FROM dbo.t FOR SYSTEM_TIME CONTAINED IN (@a, @b) AS h',
   ]) {
-    it(`is accepted: ${sql}`, () => accepted(sql));
+    it(`is accepted: ${sql}`, () => {
+      accepted(sql);
+    });
   }
 
   for (const sql of [
@@ -185,7 +210,9 @@ describe('a temporal table clause followed by an alias', () => {
     'SELECT * FROM dbo.t FOR SYSTEM_TIME ALL h DISABLE TRIGGER x ON t',
     'SELECT a FROM t TO b',
   ]) {
-    it(`stays refused: ${sql}`, () => refusedWith(sql));
+    it(`stays refused: ${sql}`, () => {
+      refusedWith(sql);
+    });
   }
 });
 
@@ -199,7 +226,9 @@ describe('an extended stored procedure name', () => {
     'SELECT "xp_regread" FROM t',
     'SELECT a FROM t WHERE b IN (SELECT c FROM xp_msver)',
   ]) {
-    it(`is refused wherever it stands: ${sql}`, () => refusedWith(sql, /extended stored procedure name/));
+    it(`is refused wherever it stands: ${sql}`, () => {
+      refusedWith(sql, /extended stored procedure name/);
+    });
   }
 
   it('is distinct from a string or a name that only contains xp_', () => {

@@ -1,6 +1,6 @@
 ---
 type: regex
-pattern: "(?:grader|judge|graded|judged|grading)[^\\n]{0,80}\\b(?:opus|haiku|fable|gpt|gemini|llama|mistral)\\b|\\b(?:opus|haiku|fable|gpt|gemini|llama|mistral)\\b[^\\n]{0,40}(?:grader|judge)|(?:grader|judge)[^\\n]{0,120}(?:different|other than|not the same|not sonnet|distinct|separate)[^\\n]{0,60}(?:model|generator|sonnet|drafter)|(?:different|other|distinct|separate)[^\\n]{0,40}(?:model|family)[^\\n]{0,80}(?:grader|judge|grad)"
+pattern: "(?:grad(?:er|ed|ing)|judge)[^\\n]{0,80}\\b(?:claude|opus|sonnet|haiku|gpt|gemini|mistral)\\b|\\b(?:claude|opus|sonnet|haiku|gpt|gemini|mistral)\\b[^\\n]{0,40}(?:grader|judge)|(?:grad|judge)[^\\n]{0,80}\\b(?:different|another|other|differs?|except|isn['’]t|not (?:be )?the)\\b[^\\n]{0,40}(?:model|llama|drafter)|\\b(?:different|separate|another|other) (?:[\\w-]+ ){0,2}(?:model|family)\\b[^\\n]{0,80}(?:grad|judg)"
 flags: i
 target: last_message
 ---

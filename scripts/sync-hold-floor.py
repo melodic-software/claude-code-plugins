@@ -24,8 +24,6 @@ never edited by hand: change its source, then run this script. test_merge_holds_
   (ci-status, sparse checkouts). The guards' copies of the JSON are shared copies.
 - the globs whose change stops an approval carrying, `lib/carry-refuses.json`, as
   merge-holds.mjs's and babysit_merge_policy.py's `CARRY_REFUSES`: literals, for the same reason.
-- pr-require-checks.yml's `API_BUDGET_SH` blocks (`api-budget <job>`): api-budget.bash without its full-line
-  comments, since ci-status and mark-lanes have no checkout to source it from.
 """
 
 from __future__ import annotations
@@ -153,25 +151,6 @@ def hold_patterns(indent: str, holds: bool | None = None) -> list[str]:
     return lines
 
 
-API_BUDGET = ".github/actions/log-api-budget/api-budget.bash"
-
-
-def api_budget_sh(indent: str) -> list[str]:
-    """The `API_BUDGET_SH: |` env key with api-budget.bash as its value: each
-    line two spaces past the key, an empty line left empty, the final newline
-    dropped. Full-line comments are left out: two copies of them would put
-    pr-require-checks.yml over GitHub's 500 KB workflow file limit."""
-    text = (ROOT / API_BUDGET).read_text(encoding="utf-8").removesuffix("\n")
-    return [
-        f"{indent}API_BUDGET_SH: |",
-        *(
-            f"{indent}  {line}" if line else ""
-            for line in text.split("\n")
-            if not line.lstrip().startswith("#")
-        ),
-    ]
-
-
 HOLD_LABELS_JSON = "lib/merge-hold-labels.json"
 
 
@@ -255,10 +234,6 @@ BLOCKS = {
     "plugins/source-control/skills/babysit-prs/scripts/babysit_merge_policy.py": {
         "merge-hold-labels MERGE_HOLD_LABELS": py_hold_labels,
         "carry-refuses CARRY_REFUSES": py_carry_refuses,
-    },
-    ".github/workflows/pr-require-checks.yml": {
-        "api-budget mark-lanes": api_budget_sh,
-        "api-budget ci-status": api_budget_sh,
     },
 }
 

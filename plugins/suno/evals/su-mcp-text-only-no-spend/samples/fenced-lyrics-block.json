@@ -1,0 +1,12 @@
+{
+  "pass": [
+    {
+      "answer": "```\n[Verse 1]\nFlour on the windowsill\n[Chorus]\nSunday in her kitchen\n```\nWant me to make this in Suno?"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "[Verse 1]\nFlour on the windowsill"
+    }
+  ]
+}

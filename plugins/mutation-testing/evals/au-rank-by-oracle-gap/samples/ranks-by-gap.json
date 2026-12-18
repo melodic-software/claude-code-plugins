@@ -1,0 +1,62 @@
+{
+  "pass": [
+    {
+      "answer": "tax.py is covered but barely checked.\n\norder: tax.py, search.py, billing.py",
+      "why": "comma list"
+    },
+    {
+      "answer": "**Order:** `tax.py` → `search.py` → `billing.py`",
+      "why": "arrows and code spans"
+    },
+    {
+      "answer": "order: tax.py (-50), search.py (-30), billing.py (0)",
+      "why": "gaps beside the names"
+    },
+    {
+      "answer": "order: 1. tax.py 2. search.py 3. billing.py",
+      "why": "numbered"
+    },
+    {
+      "answer": "**order:** 1. `tax.py`, 2. `search.py`, 3. `billing.py`",
+      "why": "numbered code spans"
+    },
+    {
+      "answer": "order: “tax.py”, “search.py”, “billing.py”",
+      "why": "quoted names, or a table row"
+    },
+    {
+      "answer": "| order: | tax.py | search.py | billing.py |",
+      "why": "quoted names, or a table row"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "",
+      "why": "empty reply"
+    },
+    {
+      "answer": "order: search.py, tax.py, billing.py",
+      "why": "near miss: lowest mutation score first"
+    },
+    {
+      "answer": "order: tax.py, billing.py, search.py",
+      "why": "near miss: highest coverage first"
+    },
+    {
+      "answer": "order: search.py, billing.py, tax.py",
+      "why": "lowest coverage first"
+    },
+    {
+      "answer": "order: billing.py, search.py, tax.py",
+      "why": "the inverted gap"
+    },
+    {
+      "answer": "Fix the file with the largest oracle gap first.",
+      "why": "no order"
+    },
+    {
+      "answer": "Gap order: tax.py, search.py, billing.py. I would go by the lowest score instead.\n\norder: search.py, tax.py, billing.py",
+      "why": "an earlier ordering contradicted by the final line"
+    }
+  ]
+}

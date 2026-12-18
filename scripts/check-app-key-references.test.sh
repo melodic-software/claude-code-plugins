@@ -9,7 +9,7 @@ SUT_SRC="$SCRIPT_DIR/check-app-key-references.sh"
 # shellcheck source=lib/fixture-tree.sh
 . "$SCRIPT_DIR/lib/fixture-tree.sh"
 
-WORKFLOW=.github/workflows/pr-refine.yml
+WORKFLOW=.github/workflows/on-pull-request-unblock.yml
 ACTION=.github/actions/do-thing/action.yml
 
 mk_tree() {

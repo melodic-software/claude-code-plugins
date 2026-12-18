@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
 # test-scope: plugins/code-tidying/git-hooks/lefthook-remote.yml plugins/code-tidying/git-hooks/entries.json plugins/code-tidying/lib/git-hooks/install.mjs plugins/code-tidying/git-hooks/comment-lint.sh plugins/code-tidying/git-hooks/comment-lint.py .lefthook/*/code-tidying-* .lefthook/remote-entry.sh lefthook-remote.yml lib/git-hooks/lefthook-remote-harness.sh .github/scripts/pr-require-checks/install-lefthook.sh
+# test-scope: plugins/code-tidying/.claude-plugin/plugin.json plugins/code-tidying/git-hooks/comment-lint-ci.sh plugins/code-tidying/lib/resolve-convention-home.sh plugins/code-tidying/lib/yaml-subset.awk plugins/code-tidying/prerequisites.json plugins/code-tidying/scripts/code-extensions.txt plugins/code-tidying/scripts/code-shebang.ere plugins/code-tidying/scripts/comment-census.py plugins/code-tidying/scripts/comment-settings.sh plugins/code-tidying/scripts/generated-marker.ere
 set -uo pipefail
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 # shellcheck source=../../../lib/git-hooks/lefthook-remote-harness.sh

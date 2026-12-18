@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Exit: 0 all tests passed; 1 a test failed; 2 no usable interpreter.
 # test-scope: plugins/*/evals/*/case.yaml plugins/*/evals/*/matchers.json
-# test-scope: plugins/*/evals/*/samples/* plugins/evals/matchers/*
+# test-scope: plugins/*/evals/*/samples/* plugins/evals/matchers/* plugins/evals/skills/validate/scripts/node_gate.py
 set -uo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"

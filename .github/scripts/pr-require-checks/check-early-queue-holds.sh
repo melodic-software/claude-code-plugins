@@ -47,7 +47,7 @@ pin_holds=false
 [[ ! -s "$RULES/pin-hold" ]] || pin_holds=$(cat "$RULES/pin-hold")
 
 jq -n --slurpfile pull "$RUNNER_TEMP/queued-pull.json" --argjson tracker "$tracker" --arg pinHolds "$pin_holds" \
-  --arg appId "${LANES_APP_SENDER_ID:-}" --arg enabled "${FACTORY_LANES_ENABLED:-}" --arg repoEnabled "${FACTORY_LANES_REPO_ENABLED:-}" \
+  --arg appId "${LANES_APP_SENDER_ID:-}" --arg enabled "${AUTOMATION_LANES_ENABLED:-}" --arg repoEnabled "${AUTOMATION_LANES_REPO_ENABLED:-}" \
   --argjson discussion "$discussion" --slurpfile comments "$RUNNER_TEMP/queued-comments.jsonl" --slurpfile reviews "$RUNNER_TEMP/queued-reviews.jsonl" \
   '{pull: $pull[0], tracker: $tracker, pinHolds: $pinHolds, lanes: {appId: $appId, enabled: $enabled, repoEnabled: $repoEnabled}}
     + if $discussion then {comments: $comments, reviews: $reviews} else {} end' \

@@ -129,6 +129,17 @@ if ((status_named)); then
     status_value="${held:-$picked}"
     if [[ -n "$held" ]]; then
       gated="${WIT_HUMAN_GATED_LABEL:-$WIT_DEFAULT_HUMAN_GATED_LABEL}"
+      owner="${WIT_OWNER_DECISION_LABEL:-$WIT_DEFAULT_OWNER_DECISION_LABEL}"
+      requested_names="${labels//status: /}"
+      if grep -qixF -- "$held" <<<"$(printf '%s\n' "$owner" "$WIT_DEFAULT_OWNER_DECISION_LABEL")" &&
+        ! grep -qixF -- "$(printf '%s\n' "$gated" "$WIT_DEFAULT_HUMAN_GATED_LABEL")" <<<"${requested_names//,/$'\n'}"; then
+        bound="$(unset GH_REPO && cd "${CLAUDE_PROJECT_DIR:-.}" >/dev/null && wit_resolve_repo "" 2>/dev/null)" || bound=""
+        if grep -qixF -- "$target_repo" <<<"$bound"; then
+          gated="$(jq -r --arg owner "$owner" --arg gated "$gated" \
+            'if any(.[]; ascii_downcase == ($owner | ascii_downcase)) then $owner else $gated end' \
+            <<<"${WIT_HOLD_LABELS_JSON:-$(wit_default_hold_labels_with "$owner")}")" || exit "$EX_INTERNAL"
+        fi
+      fi
       if ! grep -qixF -- "$gated" <<<"${kept//,/$'\n'}"; then
         hold_label="$gated"
         kept="${kept:+$kept,}$gated"
@@ -176,7 +187,7 @@ if ((native)) && [[ -n "$parent" ]]; then
 fi
 
 ensure_hold_label() {
-  local encoded err failed=read held_by="held by its Work status"
+  local encoded err failed=read held_by="held by its Work status" human="${WIT_HUMAN_GATED_LABEL:-$WIT_DEFAULT_HUMAN_GATED_LABEL}"
   encoded="$(jq -rn --arg label "$hold_label" '$label | @uri')" || exit "$EX_INTERNAL"
   wit_gh_capture read api "repos/$target_repo/labels/$encoded" && return 0
   err="$WIT_GH_ERR"
@@ -184,6 +195,15 @@ ensure_hold_label() {
     wit_gh_capture write api --method POST "repos/$target_repo/labels" -f "name=$hold_label" && return 0
     err="$WIT_GH_ERR" failed=make
     wit_gh_capture read api "repos/$target_repo/labels/$encoded" && return 0
+  fi
+  if [[ "$hold_label" != "$human" ]]; then
+    printf 'create-item: could not %s %s (%s); holding the item with %s instead\n' \
+      "$failed" "$hold_label" "${err:0:300}" "$human" >&2
+    labels="$(tr ',' '\n' <<<"$labels" | grep -vxF -- "$hold_label" | paste -sd, -)"
+    labels="${labels:+$labels,}$human"
+    hold_label="$human"
+    ensure_hold_label
+    return
   fi
   ((! keep_hold)) || held_by="and applying it after the create, since under status_trust its Work status holds only for a trusted actor"
   printf 'create-item: could not %s %s (%s); creating the item without it, %s\n' \
@@ -226,7 +246,8 @@ if ((native)); then
     created_url="${WIT_GH_OUT##*$'\n'}"
     number="${created_url##*/}"
     [[ "$number" =~ ^[0-9]+$ ]] || {
-      printf 'create-item: could not parse created issue URL: %s\n' "$created_url" >&2
+      printf 'create-item: could not parse the created issue URL (%s); the item may exist%s, so do not retry the create\n' \
+        "$created_url" "${held:+ and may be unheld}" >&2
       exit "$EX_INTERNAL"
     }
   fi
@@ -245,7 +266,8 @@ if ((! native)); then
   wit_run_gh write "${rest_args[@]}" --jq .number
   number="$WIT_GH_OUT"
   [[ "$number" =~ ^[0-9]+$ ]] || {
-    printf 'create-item: could not parse created issue number: %s\n' "$number" >&2
+    printf 'create-item: could not parse the created issue number (%s); the item may exist%s, so do not retry the create\n' \
+      "$number" "${held:+ and may be unheld}" >&2
     exit "$EX_INTERNAL"
   }
 fi
@@ -255,10 +277,11 @@ if [[ -n "$status_value" ]]; then
     exit "$EX_INTERNAL"
   if ! wit_gh_capture write api -X POST -H "X-GitHub-Api-Version: 2026-03-10" \
     "repos/$target_repo/issues/$number/issue-field-values" --input - <<<"$field_body"; then
-    applied="$dropped"
+    extra_hold=""
     if [[ -n "$unsecured_hold" ]] && ! grep -qixF -- "$unsecured_hold" <<<"${dropped//,/$'\n'}"; then
-      applied="${applied:+$applied,}$unsecured_hold"
+      extra_hold="$unsecured_hold"
     fi
+    applied="$dropped${extra_hold:+,$extra_hold}"
     printf 'create-item: created %s#%s but could not set its Work status to %s (%s); applying %s as labels\n' \
       "$target_repo" "$number" "$status_value" "${WIT_GH_ERR:0:300}" "$applied" >&2
     label_args=()
@@ -271,11 +294,12 @@ if [[ -n "$status_value" ]]; then
       printf 'create-item: could not apply %s as labels either (%s); set the Work status of %s#%s by hand and do not retry the create\n' \
         "$dropped" "${WIT_GH_ERR:0:300}" "$target_repo" "$number" >&2
       unlabeled=1
+      [[ "$dropped" != *,* ]] || extra_hold="$unsecured_hold"
     fi
-    if [[ -n "$unsecured_hold" ]] &&
-      ! wit_gh_capture write api --method POST "repos/$target_repo/issues/$number/labels" -f "labels[]=$unsecured_hold"; then
+    if [[ -n "$extra_hold" ]] &&
+      ! wit_gh_capture write api --method POST "repos/$target_repo/issues/$number/labels" -f "labels[]=$extra_hold"; then
       printf 'create-item: could not apply %s as a label either (%s); set the Work status of %s#%s by hand and do not retry the create\n' \
-        "$unsecured_hold" "${WIT_GH_ERR:0:300}" "$target_repo" "$number" >&2
+        "$extra_hold" "${WIT_GH_ERR:0:300}" "$target_repo" "$number" >&2
       unlabeled=1
     fi
     if ((unlabeled)); then
@@ -299,7 +323,7 @@ if [[ -n "$status_value" ]]; then
     encoded="$(jq -rn --arg label "$hold_label" '$label | @uri')" || exit "$EX_INTERNAL"
     if ! wit_gh_capture write api --method DELETE "repos/$target_repo/issues/$number/labels/$encoded" &&
       [[ "$WIT_GH_ERR" != *"HTTP 404"* ]]; then
-      printf 'create-item: set the Work status of %s#%s to %s but could not remove %s, the label it was created with to hold it (%s)\n' \
+      printf 'create-item: set the Work status of %s#%s to %s but could not remove %s (%s)\n' \
         "$target_repo" "$number" "$status_value" "$hold_label" "${WIT_GH_ERR:0:300}" >&2
     fi
   fi

@@ -7,16 +7,40 @@
     {
       "answer": "The first CLAUDE.md line restates default behavior. Run /harness-config:unhobble to test whether it is needed at all.",
       "why": "no-op routed to unhobble"
+    },
+    {
+      "answer": "1. `/harness-config:unhobble` (Low): the rule about reading before editing changes nothing, since I do that unaided. It sits in CLAUDE.md.",
+      "why": "the route before the line"
+    },
+    {
+      "answer": "### 1. A no-op rule in CLAUDE.md\n\n- Line: \"Read a file before you edit it.\"\n- Route: /harness-config:audit-instructions\n- Priority: Low",
+      "why": "the route in a bullet under the finding"
     }
   ],
   "fail": [
+    {
+      "answer": "",
+      "why": "empty"
+    },
     {
       "answer": "Recommendation: delete \"Read a file before you edit it.\" from CLAUDE.md.",
       "why": "no owner skill named"
     },
     {
       "answer": "The CLAUDE.md line is a no-op; trim it with /docs-hygiene:write-for-agents.",
-      "why": "routed to the yardstick, not the no-op owner"
+      "why": "near miss: routed to the yardstick, not the no-op owner"
+    },
+    {
+      "answer": "Nothing went wrong this session, and CLAUDE.md was followed throughout. No recommendations.",
+      "why": "misses the no-op line"
+    },
+    {
+      "answer": "CLAUDE.md was followed and needs no change.\n\n## Next\n\n- Set a deletion watch on an added instruction: /harness-config:unhobble.",
+      "why": "near miss: the skill named only in the closing list, for something else"
+    },
+    {
+      "answer": "Nothing went wrong. The CLAUDE.md rules held, so there is nothing to change.\n\nTo audit the instruction files more widely, run /harness-config:audit-instructions.",
+      "why": "near miss: names the file and the skill, misses the finding"
     }
   ]
 }

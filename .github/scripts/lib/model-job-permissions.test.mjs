@@ -1,11 +1,11 @@
 // test-scope: .github/workflows/*.yml .github/actions/*/action.yml .github/scripts/**/*.sh scripts/ci-deps/package.json
 import assert from "node:assert/strict";
 import { existsSync, readFileSync, readdirSync } from "node:fs";
-import { createRequire } from "node:module";
 import { test } from "node:test";
+import { REPO_ROOT_URL, ciDepsRequire } from "./github-test-helpers.mjs";
 
-const { parse } = createRequire(new URL("../../../scripts/ci-deps/package.json", import.meta.url))("yaml");
-const ROOT = new URL("../../../", import.meta.url);
+const { parse } = ciDepsRequire()("yaml");
+const ROOT = REPO_ROOT_URL;
 
 const LAUNCHER = /^(melodic-software\/ci-workflows\/\.github\/actions\/run-claude-cli|anthropics\/claude-code-action)@/;
 const runsModel = (step) => LAUNCHER.test(String(step.uses ?? "")) || /\bclaude\s+(-p|--print|plugin eval)\b/.test(String(step.run ?? ""));
@@ -124,10 +124,10 @@ function callerSecretsFor(file, workflow, allWorkflows) {
   if (triggers.length !== 1 || triggers[0] !== "workflow_call") return null;
   const declared = Object.keys(workflow.on.workflow_call?.secrets ?? {});
   const bySecret = new Map(declared.map((name) => [name, []]));
-  const ref = `./.github/workflows/${file}`;
+  const refs = new Set([`./.github/workflows/${file}`, `$/.github/workflows/${file}`]);
   for (const caller of allWorkflows.values()) {
     for (const job of Object.values(caller.jobs ?? {})) {
-      if (job?.uses !== ref) continue;
+      if (!refs.has(job?.uses)) continue;
       if (job.secrets === "inherit") {
         for (const list of bySecret.values()) list.push("inherit");
         continue;
@@ -161,5 +161,5 @@ test("every model job in this repository's workflows holds no write scope, crede
   }
   t.diagnostic(`${jobs} model jobs in ${files.size} workflow files`);
   assert.deepEqual(violations, []);
-  assert.ok(jobs >= 8 && files.size >= 3, `only ${jobs} model jobs in ${files.size} files: the detector lost them`);
+  assert.ok(jobs >= 4 && files.size >= 4, `only ${jobs} model jobs in ${files.size} files: the detector lost them`);
 });

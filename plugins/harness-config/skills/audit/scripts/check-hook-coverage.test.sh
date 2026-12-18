@@ -293,6 +293,31 @@ assert_contains "case 15: inventory complete" "$out" "INVENTORY: complete"
 assert_not_contains "case 15: missing registry not reported" "$out" "installed_plugins.json not found"
 assert_not_contains "case 15: no divergence without a cache path" "$out" "Cache-versus-loaded divergence"
 
+for NET in "marketplace folder" "backslash marketplace folder" "plugin folder" "dotted plugin folder"; do
+  m="$(make_machine "mkt-network-${NET// /-}")"
+  printf '{"enabledPlugins":{"guard@mkt":true}}\n' >"$m/project/.claude/settings.json"
+  source_dir="./plugins/guard"
+  case "$NET" in
+    plugin* | dotted*)
+      settings_mkt "$m" "mkt" "$m/mkt"
+      source_dir="//$m/mkt/plugins/guard"
+      [[ "$NET" == plugin* ]] || source_dir="././$source_dir"
+      ;;
+    back*) settings_mkt "$m" "mkt" "\\\\host\\files\\mkt" ;;
+    *) settings_mkt "$m" "mkt" "//$m/mkt" ;;
+  esac
+  mkt_catalog "$m/mkt" "mkt" "guard" "$source_dir"
+  hook_file "$m/mkt/plugins/guard/hooks/hooks.json" PreToolUse Bash "network-hook.sh"
+  hook_file "$m/cache/guard/hooks/hooks.json" PreToolUse Bash "cached-hook.sh"
+  reg "$m" "guard@mkt" "$m/cache/guard"
+  rc=0
+  out=$(run "$m" --json 2>&1) || rc=$?
+  assert_exit "case 15b: a network $NET leaves the inventory partial" 1 "$rc"
+  assert_eq "case 15b: the plugin is not checked: $NET" "NOT-CHECKED" "$(json_field "$out" '.plugins[0].status')"
+  assert_eq "case 15b: no hook is listed from it: $NET" "0" "$(json_field "$out" '.hooks | length')"
+  assert_contains "case 15b: the unread list says why: $NET" "$(json_field "$out" '.unreadable[0]')" "network path, so it was not checked"
+done
+
 m="$(make_machine mkt-known)"
 printf '{"enabledPlugins":{"guard@mkt":true}}\n' >"$m/project/.claude/settings.json"
 known_mkt "$m" "mkt" "$m/mkt/"

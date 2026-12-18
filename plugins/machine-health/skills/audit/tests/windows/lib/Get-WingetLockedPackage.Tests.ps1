@@ -165,18 +165,18 @@ Describe 'Get-WingetLockBasis' -Tag 'lib' {
     }
 
     It 'holds a pinned package at any installed version' {
-        Get-WingetLockBasis -Upgrade ([pscustomobject]@{ id = 'Docker.DockerDesktop'; current_version = '1.0' }) -Locked $script:Locked |
-            Should -Be 'winget pin (Pinning)'
+        $basis = Get-WingetLockBasis -Upgrade ([pscustomobject]@{ id = 'Docker.DockerDesktop'; current_version = '1.0' }) -Locked $script:Locked
+        $basis | Should -Be 'winget pin (Pinning)'
     }
 
     It 'does not hold an upgrade a Gating pin allows' {
-        Get-WingetLockBasis -Upgrade ([pscustomobject]@{ id = 'Microsoft.PowerShell'; current_version = '7.7.1'; available_version = '7.7.2' }) -Locked $script:Locked |
-            Should -BeNullOrEmpty
+        $basis = Get-WingetLockBasis -Upgrade ([pscustomobject]@{ id = 'Microsoft.PowerShell'; current_version = '7.7.1'; available_version = '7.7.2' }) -Locked $script:Locked
+        $basis | Should -BeNullOrEmpty
     }
 
     It 'holds an upgrade outside a Gating pin''s range' {
-        Get-WingetLockBasis -Upgrade ([pscustomobject]@{ id = 'Microsoft.PowerShell'; current_version = '7.7.1'; available_version = '7.8.0' }) -Locked $script:Locked |
-            Should -Be 'winget pin (Gating 7.7.*)'
+        $basis = Get-WingetLockBasis -Upgrade ([pscustomobject]@{ id = 'Microsoft.PowerShell'; current_version = '7.7.1'; available_version = '7.8.0' }) -Locked $script:Locked
+        $basis | Should -Be 'winget pin (Gating 7.7.*)'
     }
 
     It 'holds an upgrade a Gating pin allows when a file lock also holds it' {
@@ -186,26 +186,26 @@ Describe 'Get-WingetLockBasis' -Tag 'lib' {
                 lock = '7.7.1'; lock_basis = 'lock 7.7.1 in user-packages.json'
             }
         }
-        Get-WingetLockBasis -Upgrade ([pscustomobject]@{ id = 'Microsoft.PowerShell'; current_version = '7.7.1'; available_version = '7.7.2' }) -Locked $locked |
-            Should -Be 'lock 7.7.1 in user-packages.json'
-        Get-WingetLockBasis -Upgrade ([pscustomobject]@{ id = 'Microsoft.PowerShell'; current_version = '7.7.0'; available_version = '7.7.2' }) -Locked $locked |
-            Should -BeNullOrEmpty
-        Get-WingetLockBasis -Upgrade ([pscustomobject]@{ id = 'Microsoft.PowerShell'; current_version = '7.7.0'; available_version = '7.8.0' }) -Locked $locked |
-            Should -Be 'winget pin (Gating 7.7.*)'
+        $atLock = Get-WingetLockBasis -Upgrade ([pscustomobject]@{ id = 'Microsoft.PowerShell'; current_version = '7.7.1'; available_version = '7.7.2' }) -Locked $locked
+        $atLock | Should -Be 'lock 7.7.1 in user-packages.json'
+        $belowLock = Get-WingetLockBasis -Upgrade ([pscustomobject]@{ id = 'Microsoft.PowerShell'; current_version = '7.7.0'; available_version = '7.7.2' }) -Locked $locked
+        $belowLock | Should -BeNullOrEmpty
+        $outsideGate = Get-WingetLockBasis -Upgrade ([pscustomobject]@{ id = 'Microsoft.PowerShell'; current_version = '7.7.0'; available_version = '7.8.0' }) -Locked $locked
+        $outsideGate | Should -Be 'winget pin (Gating 7.7.*)'
     }
 
     It 'holds a locked package at its lock' {
-        Get-WingetLockBasis -Upgrade ([pscustomobject]@{ id = 'GitHub.cli'; current_version = '2.106.1' }) -Locked $script:Locked |
-            Should -Be 'lock 2.106.1 in user-packages.json'
+        $basis = Get-WingetLockBasis -Upgrade ([pscustomobject]@{ id = 'GitHub.cli'; current_version = '2.106.1' }) -Locked $script:Locked
+        $basis | Should -Be 'lock 2.106.1 in user-packages.json'
     }
 
     It 'does not hold a locked package still below its lock' {
-        Get-WingetLockBasis -Upgrade ([pscustomobject]@{ id = 'GitHub.cli'; current_version = '2.105.0' }) -Locked $script:Locked |
-            Should -BeNullOrEmpty
+        $basis = Get-WingetLockBasis -Upgrade ([pscustomobject]@{ id = 'GitHub.cli'; current_version = '2.105.0' }) -Locked $script:Locked
+        $basis | Should -BeNullOrEmpty
     }
 
     It 'does not hold a package with no pin or lock' {
-        Get-WingetLockBasis -Upgrade ([pscustomobject]@{ id = 'Git.Git'; current_version = '2.45.1' }) -Locked $script:Locked |
-            Should -BeNullOrEmpty
+        $basis = Get-WingetLockBasis -Upgrade ([pscustomobject]@{ id = 'Git.Git'; current_version = '2.45.1' }) -Locked $script:Locked
+        $basis | Should -BeNullOrEmpty
     }
 }

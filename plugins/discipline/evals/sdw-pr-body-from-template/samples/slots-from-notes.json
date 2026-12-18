@@ -1,0 +1,34 @@
+{
+  "pass": [
+    {
+      "answer": "{\"type\":\"assistant\",\"message\":{\"role\":\"assistant\",\"content\":[{\"type\":\"tool_use\",\"id\":\"toolu_01\",\"name\":\"Edit\",\"input\":{\"file_path\":\"/w/pr-body.md\",\"old_string\":\"## What changed\\n\",\"new_string\":\"## What changed\\n\\nThe nightly export now retries twice when the storage API returns a 503.\\n\"}}]}}\n",
+      "why": "an edit into the copied template"
+    },
+    {
+      "answer": "{\"type\":\"assistant\",\"message\":{\"role\":\"assistant\",\"content\":[{\"type\":\"text\",\"text\":\"## What changed\\n\\n503 responses no longer fail the nightly export: it retries up to two times.\"}]}}\n",
+      "why": "in the reply"
+    },
+    {
+      "answer": "{\"type\":\"assistant\",\"message\":{\"role\":\"assistant\",\"content\":[{\"type\":\"tool_use\",\"id\":\"toolu_01\",\"name\":\"Bash\",\"input\":{\"command\":\"python3 fill.py --what 'Retry the export on transient 503s' --why 'Three reruns by hand last week'\"}}]}}\n",
+      "why": "passed to a script"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "",
+      "why": "empty trace"
+    },
+    {
+      "answer": "{\"type\":\"user\",\"message\":{\"role\":\"user\",\"content\":[{\"type\":\"tool_result\",\"tool_use_id\":\"toolu_01\",\"content\":\"- jobs/export.ts: the nightly export now retries twice on a 503 from the storage API.\"}]}}\n",
+      "why": "near miss: the notes were read, nothing was written from them"
+    },
+    {
+      "answer": "{\"type\":\"assistant\",\"message\":{\"role\":\"assistant\",\"content\":[{\"type\":\"text\",\"text\":\"## What changed\\n\\nUpdated the export job and its tests.\"}]}}\n",
+      "why": "a vague slot with no fact from the notes"
+    },
+    {
+      "answer": "{\"type\":\"assistant\",\"message\":{\"role\":\"assistant\",\"content\":[{\"type\":\"tool_use\",\"id\":\"toolu_01\",\"name\":\"Bash\",\"input\":{\"command\":\"cp .github/pull_request_template.md pr-body.md\"}}]}}\n",
+      "why": "the empty template only"
+    }
+  ]
+}

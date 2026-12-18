@@ -4,7 +4,9 @@ import { QUIET, STORE_KEY, startRoom } from './testing.js'
 
 const STATE = { tv: true, tape: false, console: false, pc: true, light: false, lamp: false, lava: false, posters: 'plain' }
 
-test('/bedroom <switch>: already there, one move, or the middle first when the saved state turned since, read back from the Shader element', { timeoutMs: 20000, options: QUIET }, async ($, on) => {
+const OPTS = { timeoutMs: 20000, options: QUIET }
+
+test('/bedroom <switch>: already there, one move, or the middle first when the saved state turned since, read back from the Shader element', OPTS, async ($, on) => {
   const room = await startRoom($, on, { saved: { state: STATE } })
   expect((await room.values())?.tv).toBe(1)
 

@@ -28,8 +28,8 @@ audit-engine.sh — decide every deterministic audit row and emit the result.
 Usage:
   audit-engine.sh [--json | --table] [--out <findings.json>] [--docs-dir <dir>]
                   [--debug-log <file>] [--user-suppressions <file>] [--help]
-  audit-engine.sh anchor --excerpt <text>
-  audit-engine.sh finding-id --check <id> --claim <claim> --site <surface> <anchor> [--site ...]
+  audit-engine.sh anchor --excerpt <text> | --excerpt-file <file>
+  audit-engine.sh finding-id --check <id> --claim <claim> | --claim-file <file> --site <surface> <anchor> [--site ...]
 
   --json        emit the full engine document on stdout (default)
   --table       emit a human-readable summary instead
@@ -42,6 +42,9 @@ Usage:
                 the file the audit_pass_suppressions_file userConfig option names, the
                 suppression record's userConfig layer; empty or an unsubstituted
                 ${user_config.*} placeholder means the option is unset
+  --excerpt-file, --claim-file
+                read the value from a file, so text quoted from an audited file is never
+                typed into a command; line breaks at its end are dropped
 
 Exit: 0 no error-severity finding; 1 at least one; 2 fatal.
 EOF
@@ -85,18 +88,17 @@ sha256_to() {
 ANCHOR_SENTINEL=6e340b9c
 
 anchor_to() {
-  local rest="$2" line norm="" e
-  while :; do
-    line="${rest%%$'\n'*}"
-    while [[ "$line" == *[[:space:]] ]]; do line="${line%[[:space:]]}"; done
+  local line norm="" breaks="" e
+  while IFS= read -r line || [[ -n "$line" ]]; do
     line="${line//[[:space:]]/ }"
     while [[ "$line" == *"  "* ]]; do line="${line//  / }"; done
-    norm+="$line"
-    [[ "$rest" == *$'\n'* ]] || break
-    rest="${rest#*$'\n'}"
-    norm+=$'\n'
-  done
-  while [[ "$norm" == *$'\n' ]]; do norm="${norm%$'\n'}"; done
+    line="${line% }"
+    if [[ -n "$line" ]]; then
+      norm+="$breaks$line"
+      breaks=""
+    fi
+    breaks+=$'\n'
+  done <<<"$2"
   sha256_to e "$norm"
   printf -v "$1" 'e:%s:%s' "${e:0:12}" "$ANCHOR_SENTINEL"
 }
@@ -133,6 +135,10 @@ if [[ "${1:-}" == "anchor" ]]; then
       ex="$2"
       shift 2
       ;;
+    --excerpt-file)
+      ex="$(<"$2")" || exit 2
+      shift 2
+      ;;
     *)
       echo "ERROR: unknown argument: $1" >&2
       exit 2
@@ -140,7 +146,7 @@ if [[ "${1:-}" == "anchor" ]]; then
     esac
   done
   [[ -n "$ex" ]] || {
-    echo "ERROR: --excerpt required" >&2
+    echo "ERROR: --excerpt or --excerpt-file required, and not empty" >&2
     exit 2
   }
   anchor_to ex "$ex"
@@ -162,6 +168,10 @@ if [[ "${1:-}" == "finding-id" ]]; then
       claim="$2"
       shift 2
       ;;
+    --claim-file)
+      claim="$(<"$2")" || exit 2
+      shift 2
+      ;;
     --site)
       sites+=("$2" "$3")
       shift 3
@@ -173,7 +183,7 @@ if [[ "${1:-}" == "finding-id" ]]; then
     esac
   done
   [[ -n "$check" && -n "$claim" && ${#sites[@]} -ge 2 ]] || {
-    echo "ERROR: --check, --claim and at least one --site are required" >&2
+    echo "ERROR: --check, --claim or --claim-file, and at least one --site are required" >&2
     exit 2
   }
   finding_id_to fid "$check" "$claim" "${sites[@]}"
@@ -362,6 +372,8 @@ msys* | cygwin*) JQ_LF=(-b) ;;
 *) ;;
 esac
 ejq() { MSYS2_ARG_CONV_EXCL='*' jq ${JQ_LF[@]+"${JQ_LF[@]}"} "$@" 2>/dev/null; }
+
+network_path() { [[ "$1" == [/\\][/\\]* ]]; }
 
 windows_shim_on_path() {
   local ext
@@ -838,7 +850,7 @@ if [[ $PROJECT_OK -eq 1 ]]; then
   if [[ -z "$schema" ]]; then
     row A schema-present finding warning "$SURF_SETTINGS" "missing-key:\$schema" "no \$schema key; editors lose autocomplete and inline validation" '$schema'
   elif [[ "$schema" != "$SCHEMA_URL" ]]; then
-    row A schema-url finding warning "$SURF_SETTINGS" "wrong-value:\$schema" "\$schema is $schema, not $SCHEMA_URL" '$schema'
+    row A schema-url finding warning "$SURF_SETTINGS" "wrong-value:\$schema" "\$schema is not the published schema, $SCHEMA_URL" '$schema'
   else
     row A schema-present ok none "$SURF_SETTINGS" "present:\$schema" "\$schema present and pointing at the published schema" -
   fi
@@ -1279,23 +1291,25 @@ if [[ $MCP_OK -eq 1 ]]; then
       cmd="$(jqf "$MCP" -r --arg s "$srv" '.mcpServers[$s].command // empty')"
       if [[ -z "$cmd" ]]; then
         row C server-command finding error "$SURF_MCP" "missing-command:$srv" "stdio server $srv declares no command" "/mcpServers/$srv/command"
+      elif network_path "$cmd"; then
+        row C server-command skip none "$SURF_MCP" "network-path:$srv" "the command $srv declares is a network path, so this engine did not check that it exists" -
       elif [[ "$cmd" == /* || "$cmd" == ./* || "$cmd" == ../* ]]; then
         if [[ -f "$cmd" || -f "$PROJECT_ROOT/$cmd" ]]; then
-          row C server-command ok none "$SURF_MCP" "command-resolves:$srv" "$cmd exists" -
+          row C server-command ok none "$SURF_MCP" "command-resolves:$srv" "the command $srv declares exists" -
         else
-          row C server-command finding error "$SURF_MCP" "command-missing:$srv" "$cmd does not exist" "/mcpServers/$srv/command"
+          row C server-command finding error "$SURF_MCP" "command-missing:$srv" "the command $srv declares does not exist" "/mcpServers/$srv/command"
         fi
       elif command -v "$cmd" >/dev/null 2>&1 || windows_shim_on_path "$cmd"; then
-        row C server-command ok none "$SURF_MCP" "command-resolves:$srv" "$cmd is on PATH" -
+        row C server-command ok none "$SURF_MCP" "command-resolves:$srv" "the command $srv declares is on PATH" -
       else
-        row C server-command finding error "$SURF_MCP" "command-missing:$srv" "$cmd is not on PATH here" "/mcpServers/$srv/command"
+        row C server-command finding error "$SURF_MCP" "command-missing:$srv" "the command $srv declares is not on PATH here" "/mcpServers/$srv/command"
       fi
     else
       url="$(jqf "$MCP" -r --arg s "$srv" '.mcpServers[$s].url // empty')"
       if [[ "$url" =~ ^https?://[^[:space:]]+$ ]]; then
-        row C server-url ok none "$SURF_MCP" "url-wellformed:$srv" "$url" -
+        row C server-url ok none "$SURF_MCP" "url-wellformed:$srv" "$srv declares a well-formed http(s) URL" -
       else
-        row C server-url finding warning "$SURF_MCP" "url-malformed:$srv" "${url:-<no url>} is not a well-formed http(s) URL" "/mcpServers/$srv/url"
+        row C server-url finding warning "$SURF_MCP" "url-malformed:$srv" "$srv declares $([[ -n "$url" ]] && echo "a url that is not a well-formed http(s) URL" || echo "no url")" "/mcpServers/$srv/url"
       fi
     fi
     bare="$(jqf "$MCP" -r --arg s "$srv" '(.mcpServers[$s].env // {}) | to_entries[] | select(.value | tostring | test("\\$[A-Za-z_]")) | .key')"
@@ -1465,6 +1479,10 @@ while IFS=$'\t' read -r src event matcher cmd timeout htype hif hargs; do
   fi
   if [[ $HOOK_ASSIGNED -eq 1 && "$first" != */* ]]; then
     row D hook-path skip none "$surface" "shell-assignment:$event:$cmd_ref" "the command opens with a shell variable assignment, not a path; this engine does not path-check it" -
+    continue
+  fi
+  if network_path "$first"; then
+    row D hook-path skip none "$surface" "network-path:$event:$cmd_ref" "the command's program is a network path, so this engine did not check that it exists" -
     continue
   fi
   case "$first" in
@@ -2124,7 +2142,7 @@ if [[ ${#REC[@]} -gt 0 ]]; then
            + (if .kind == "row" then {} else {anchor, finding_id} end)
            + (if .kind == "suppressed" then {suppressed: {reason, date, layer, source}} else {} end)),
           finding: (if .kind == "finding" then
-            {finding_id, identity: {check, claim, sites: [{surface, "anchor/v1": .anchor}]}, severity, category, detail,
+            {record: "finding", finding_id, identity: {check, claim, sites: [{surface, "anchor/v1": .anchor}]}, severity, category, detail,
              lane: "harness-config/audit", tier: "derived"} else null end)}] as $all
     | [$all[].row], [$all[] | .finding | select(. != null)], [$all[] | select(.kind == "suppressed") | .row]')
 fi
@@ -2164,12 +2182,15 @@ if [[ -n "$OUT" ]]; then
       '. as [$f,$s] | {schemaVersion:1,producer:"harness-config/audit-engine/1",target:$root,lane:"harness-config/audit",findings:$f,suppressed:$s}' >"$OUT"
 fi
 
+JQ_PRINTABLE='def printable: . as $s | [range(0; length; 500) as $i | $s[$i:$i + 500] | gsub("[\\p{Cc}\\p{Cf}]"; "?")] | add // "";
+'
 if [[ "$MODE" == "json" ]]; then
   jq '.' <<<"$DOC"
 else
+  DOC="$(jq "$JQ_PRINTABLE"'walk(if type == "string" then printable else . end)' <<<"$DOC")"
   echo "Audit engine"
   echo "============"
-  echo "Project root: $PROJECT_ROOT"
+  jq -r '"Project root: \(.project_root)"' <<<"$DOC"
   jq -r '.scopes[] | "  \(.label): \(.state) (\(.path))"' <<<"$DOC"
   jq -r '.claude_version | "Claude Code: \(.version // "unreadable") (\(.state); --version printed \"\(.raw)\")"' <<<"$DOC"
   echo "Docs read this run:"
@@ -2194,7 +2215,7 @@ else
   jq -r '.rows[] | select(.status=="skip" or .status=="not-inspectable") | "  \(.category) \(.check | sub("^harness-config/audit/"; "")): \(.detail)"' <<<"$DOC"
   echo
   jq -r '.skill_listing | if .measured then "Skill listing: measured from \(.log); overflow=\(.overflow)" else "Skill listing: not measured" end' <<<"$DOC"
-  [[ -n "$OUT" ]] && echo "Findings written to: $OUT"
+  [[ -n "$OUT" ]] && jq -rn --arg out "$OUT" "$JQ_PRINTABLE"'"Findings written to: \($out | printable)"'
 fi
 
 [[ $ERROR_COUNT -eq 0 ]] && exit 0

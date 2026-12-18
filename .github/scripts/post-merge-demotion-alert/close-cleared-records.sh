@@ -5,7 +5,7 @@ set -euo pipefail
 GITHUB_REPOSITORY="${GITHUB_REPOSITORY:-}"
 
 identity="$(gh api -H 'Accept: application/vnd.github.raw' \
-  "repos/$GITHUB_REPOSITORY/contents/.github/lane-config.json?ref=main" |
+  "repos/$GITHUB_REPOSITORY/contents/.github/automation-lanes.json?ref=main" |
   jq -r '.agentIdentity // ""')" || identity=''
 filers=(github-actions%5Bbot%5D)
 if [[ "$identity" =~ ^[A-Za-z0-9]+(-[A-Za-z0-9]+)*\[bot\]$ ]]; then

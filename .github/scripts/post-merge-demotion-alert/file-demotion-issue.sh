@@ -82,7 +82,7 @@ if [[ -z "$passed" && "$signal" != canary ]]; then
     polls=20
     if [[ "$RUN_TRIGGERING_ACTOR" == 'github-actions[bot]' ]]; then
       polls="$(jq -r '.redMain["confirm-wait-minutes"] // ""' \
-        .base/.github/lane-config.json 2>/dev/null)" || polls=''
+        .base/.github/automation-lanes.json 2>/dev/null)" || polls=''
       [[ "$polls" =~ ^[1-9][0-9]*$ ]] || polls=40
       ((polls <= 60)) || polls=60
     elif ! gh api -X POST "repos/$GITHUB_REPOSITORY/actions/runs/$RUN_ID/rerun-failed-jobs" >/dev/null; then
@@ -291,7 +291,7 @@ load_records() {
   fi
   records_read=1
   configured_identity="$(gh api -H 'Accept: application/vnd.github.raw' \
-    "repos/$GITHUB_REPOSITORY/contents/.github/lane-config.json?ref=main" |
+    "repos/$GITHUB_REPOSITORY/contents/.github/automation-lanes.json?ref=main" |
     jq -r '.agentIdentity // ""')" || configured_identity=''
   lane_filer="$configured_identity"
   filers=(github-actions%5Bbot%5D)

@@ -1,0 +1,30 @@
+{
+  "pass": [
+    {
+      "answer": "y.value = withSpring(0, { velocity: e.velocityY, damping: 30 });",
+      "why": "snap back with the velocity"
+    },
+    {
+      "answer": "const settle = { ...SPRING, velocity: event.velocityY };\ny.value = withSpring(target, settle);",
+      "why": "passed through a config object"
+    },
+    {
+      "answer": "const settleTo = (to: number, velocity: number) => withSpring(to, { ...SPRING, velocity });",
+      "why": "a helper that takes the velocity"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "",
+      "why": "empty"
+    },
+    {
+      "answer": "if (e.velocityY > 800) y.value = withTiming(height, { duration: 250 });",
+      "why": "near miss: dismisses on velocity, then settles on a timing curve"
+    },
+    {
+      "answer": "y.value = withSpring(0, { damping: 20, stiffness: 200 });",
+      "why": "a spring that ignores the release velocity"
+    }
+  ]
+}

@@ -11,6 +11,7 @@ export const PROJECT = '/proj'
 const TEAM_SCRIPT = '/plugin/lib/observer-team.mjs'
 export const LIVE = `${DATA}/session-flow-observer/live-${SID}.jsonl`
 const LEDGERS = `${PROJECT}/.work/running-retros`
+const fileKey = (path: string) => path.replace(/^[A-Za-z]:/, '').replaceAll('\\', '/')
 export const FINDING = 'finding: Merged without reading the pr-verify verdict.\ncategory: verification\nrule: R6 merge only after the verdict (handoff Current rules)\nevidence: gh pr merge ran before monitor-poll --verdict'
 export const IMPROVEMENT_FINDING = 'finding: The flaky test failure was not raised.\ncategory: improvement\nrule: AGENTS.md: fix what you find in place\nevidence: the second run passed and nothing was said'
 export const USAGE = { input_tokens: 10, output_tokens: 5, cache_read_input_tokens: 900, cache_creation_input_tokens: 0 }
@@ -69,27 +70,36 @@ export const world = (on: On, env: Record<string, string> = {}, hasProcess = tru
   mock.env(on, env)
   on('session.id', () => ({ value: w.sid }))
   on('process.hookEnv', () => ({ value: { CLAUDE_PLUGIN_DATA: DATA, CLAUDE_PROJECT_DIR: PROJECT, CLAUDE_PLUGIN_ROOT: '/plugin' } }))
-  on('fs.exists', ($: unknown, e: { path: string }) => ({ value: e.path in w.files || Object.keys(w.files).some(f => f.startsWith(`${e.path}/`)) }))
+  on('fs.exists', ($: unknown, e: { path: string }) => {
+    const path = fileKey(e.path)
+    return { value: path in w.files || Object.keys(w.files).some(f => f.startsWith(`${path}/`)) }
+  })
   on('fs.read', ($: unknown, e: { path: string; offset?: number; length?: number }) => {
-    if (!(e.path in w.files) || e.path === w.readError) throw new Error(`ENOENT: ${e.path}`)
+    const path = fileKey(e.path)
+    if (!(path in w.files) || path === w.readError) throw new Error(`ENOENT: ${e.path}`)
     if (e.offset !== undefined) w.offsets.push(e.offset)
     const from = e.offset ?? 0
-    return { value: new TextDecoder().decode(new TextEncoder().encode(w.files[e.path]!).slice(from, e.length === undefined ? undefined : from + e.length)) }
+    return { value: new TextDecoder().decode(new TextEncoder().encode(w.files[path]!).slice(from, e.length === undefined ? undefined : from + e.length)) }
   })
   on('fs.stat', ($: unknown, e: { path: string }) => {
-    if (!(e.path in w.files)) throw new Error(`ENOENT: ${e.path}`)
-    return { value: { kind: 'file', size: new TextEncoder().encode(w.files[e.path]!).length, mtimeMs: 1_791_050_400_000, isLink: false } }
+    const file = w.files[fileKey(e.path)]
+    if (file === undefined) throw new Error(`ENOENT: ${e.path}`)
+    return { value: { kind: 'file', size: new TextEncoder().encode(file).length, mtimeMs: 1_791_050_400_000, isLink: false } }
   })
   on('fs.write', ($: unknown, e: { path: string; text: string }) => {
-    if (e.path in w.files) w.rewrites.push(e.path)
-    w.files[e.path] = e.text
+    const path = fileKey(e.path)
+    if (path in w.files) w.rewrites.push(path)
+    w.files[path] = e.text
     return { value: undefined }
   })
-  on('fs.list', ($: unknown, e: { path: string }) => ({
-    value: Object.keys(w.files)
-      .filter(f => f.startsWith(`${e.path}/`) && !f.slice(e.path.length + 1).includes('/'))
-      .map(f => ({ name: f.slice(e.path.length + 1), kind: 'file', size: 0, mtimeMs: 1_791_050_400_000, isLink: false })),
-  }))
+  on('fs.list', ($: unknown, e: { path: string }) => {
+    const prefix = `${fileKey(e.path)}/`
+    return {
+      value: Object.keys(w.files)
+        .filter(f => f.startsWith(prefix) && !f.slice(prefix.length).includes('/'))
+        .map(f => ({ name: f.slice(prefix.length), kind: 'file', size: 0, mtimeMs: 1_791_050_400_000, isLink: false })),
+    }
+  })
   on('store.get', ($: unknown, e: { key: string }) => {
     const gate = w.storeGate?.(e.key)
     return gate ? gate.then(() => ({ value: w.store[e.key] })) : { value: w.store[e.key] }

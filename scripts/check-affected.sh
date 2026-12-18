@@ -349,6 +349,7 @@ else
 fi
 
 hygiene_workflow=.github/workflows/pr-require-checks.yml
+[[ -f .github/workflows/_pr-lint-repo.yml ]] && hygiene_workflow=.github/workflows/_pr-lint-repo.yml
 step_input() {
   awk -v id="$1" -v key="$2" '
     function words(s, a, n, i) { n = split(s, a, " "); for (i = 1; i <= n; i++) print a[i] }
@@ -670,8 +671,8 @@ else
   if ((foreign && ! snapshot)) && grep -qxE 'scripts/(validate-plugin-contracts\.(mjs|test\.sh)|sync-shared-plugin-options\.mjs)' <<<"$all_raw"; then
     contracts_skip="the branch changes the validator; CI runs the branch's copy"
   fi
-  run_check validate-plugins "scripts/validate-plugins.sh --only \"${plugins[*]}\"" \
-    env CHECK_SKIP_CONTRACTS="$contracts_skip" "$tools/scripts/validate-plugins.sh" --only "${plugins[*]}"
+  run_check validate-plugins "CHECK_AFFECTED_JOBS=$jobs scripts/validate-plugins.sh --only \"${plugins[*]}\"" \
+    env CHECK_AFFECTED_JOBS="$jobs" CHECK_SKIP_CONTRACTS="$contracts_skip" "$tools/scripts/validate-plugins.sh" --only "${plugins[*]}"
 fi
 
 if ((halt)); then

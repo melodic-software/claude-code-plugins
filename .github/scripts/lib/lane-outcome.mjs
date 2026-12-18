@@ -12,7 +12,7 @@ const HEX16 = /^[0-9a-f]{16}$/;
 const JOB_KEY = /^[A-Za-z_][A-Za-z0-9_-]{0,99}$/;
 const OUTCOMES = new Set(["success", "failure", "timeout", "skip", "cancellation", "error"]);
 const CLASS = /^(?=.{1,40}$)[a-z][a-z0-9]*(?:-[a-z0-9]+)*$/;
-const REASONS = new Set(["credit-stop", "auth", "no-key", "limit-stop"]);
+const REASONS = new Set(["credit-stop", "auth", "no-key", "limit-stop", "api-keys-disabled"]);
 const STATUSES = new Set(["allowed", "allowed_warning", "rejected"]);
 
 const isObject = (value) => value !== null && typeof value === "object" && !Array.isArray(value);

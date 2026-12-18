@@ -1,4 +1,4 @@
-# test-scope: .github/workflows/pr-require-checks.yml .github/workflows/maintenance-audit-test-selection.yml
+# test-scope: .github/workflows/_pr-test-bash.yml .github/workflows/_pr-test-python.yml .github/workflows/maintenance-audit-test-selection.yml
 # test-scope: lib/ui-feedback/node_gate.py plugins/evals/skills/plugin-eval/scripts/node_gate.py plugins/evals/skills/validate/scripts/node_gate.py
 # test-scope: plugins/harness-ops/skills/behavior-probes/scripts/node_gate.py plugins/harness-ops/skills/inventory/scripts/node_gate.py
 import os
@@ -11,7 +11,8 @@ from tests.node_gate import needs_node
 
 ROOT = pathlib.Path(__file__).resolve().parents[6]
 REQUIRE_WORKFLOWS = (
-    ".github/workflows/pr-require-checks.yml",
+    ".github/workflows/_pr-test-bash.yml",
+    ".github/workflows/_pr-test-python.yml",
     ".github/workflows/maintenance-audit-test-selection.yml",
 )
 NODE_GATE_COPIES = (

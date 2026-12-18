@@ -71,7 +71,7 @@ mk plugins/ps/x.ps1 "function X {}"
 mk plugins/ps/x.Tests.ps1 ". \$PSScriptRoot/x.ps1"
 mk plugins/z/data.cfg "k=v"
 mk plugins/z/z.sh "echo z"
-mk .github/actions/download-full-history/action.yml "name: download-full-history"
+mk .github/actions/run-platform-lane/action.yml "name: Run Platform Lane"
 mk .github/actions/other/action.yml "name: other"
 mk docs/conventions/pr-pipeline/pr-pipeline.schema.json "{}"
 mk .python-version 3.14
@@ -440,9 +440,9 @@ is "$(key bash_legs)" "[0,1,2]" && is "$(suites bash | wc -l | tr -d ' ')" 12 &&
   is "$(key windows_jobs)" "[]"
 check "a pr-require-checks.yml change runs every pr-require-checks.yml lane whole, and test-windows from the selection" $?
 
-plan -- .github/actions/download-full-history/action.yml
-is "$(key bash_legs)" "[0,1,2]" && is "$(key windows_jobs)" "[]"
-check "the history action pr-require-checks.yml lanes run plans those lanes whole and no Windows job" $?
+plan -- .github/actions/run-platform-lane/action.yml
+is "$(key windows_jobs)" '["win-a","win-b"]' && is "$(key bash)" false
+check "the platform-lane action plans every Windows job and no pr-require-checks.yml lane" $?
 
 plan -- .github/actions/other/action.yml
 is "$(key bash)" false && is "$(key python)" false && is "$(key windows_jobs)" "[]"
@@ -485,23 +485,11 @@ plan --base
 is "$RC" 2
 check "--base with no ref is a usage error" $?
 
-yml_pairs="$(awk '
-  /^  [A-Za-z0-9_-]+:[[:blank:]]*$/ { job = $1; sub(/:$/, "", job) }
-  match($0, /outputs\.steps\), '\''[^'\'']+'\''\)/) {
-    k = substr($0, RSTART, RLENGTH); sub(/^outputs\.steps\), '\''/, "", k); sub(/'\''\)$/, "", k)
-    print job " " k
-  }' "$REPO_ROOT/.github/workflows/pr-test-platforms.yml" | LC_ALL=C sort -u)"
 plan_pairs="$(awk '!/^[[:blank:]]*(#|$)/ { print $1 " " $2 }' "$REPO_ROOT/scripts/test-windows-plan.txt" | LC_ALL=C sort -u)"
-same "$yml_pairs" "$plan_pairs"
-check "live: pr-test-platforms.yml gates exactly the steps scripts/test-windows-plan.txt names" $?
-yml_jobs="$(awk '
-  /^  [A-Za-z0-9_-]+:[[:blank:]]*$/ { job = $1; sub(/:$/, "", job) }
-  match($0, /outputs\.jobs \|\| '\''\[\]'\''\), '\''[^'\'']+'\''\)/) {
-    k = substr($0, RSTART, RLENGTH); sub(/^.*\), '\''/, "", k); sub(/'\''\)$/, "", k)
-    print (k == job ? job : "MISMATCH " job " gates on " k)
-  }' "$REPO_ROOT/.github/workflows/pr-test-platforms.yml" | LC_ALL=C sort -u)"
-same "$yml_jobs" "$(cut -d' ' -f1 <<<"$plan_pairs" | LC_ALL=C sort -u)"
-check "live: every pr-test-platforms.yml job gates on the plan's job list under its own name" $?
+grep -q 'uses: \$/\.github/actions/run-platform-lane' "$REPO_ROOT/.github/workflows/pr-test-platforms.yml" &&
+  grep -q 'matrix\.lane' "$REPO_ROOT/.github/workflows/pr-test-platforms.yml" &&
+  grep -q 'lane: test-macos-planning-shared' "$REPO_ROOT/.github/workflows/pr-test-platforms.yml"
+check "live: pr-test-platforms.yml dispatches Windows matrix lanes and macOS lane through run-platform-lane" $?
 multi_job_keys="$(awk '$1 ~ /^test-windows-/ { print $2 }' <<<"$plan_pairs" | LC_ALL=C sort | uniq -d)"
 is "$multi_job_keys" plugins/docs-naming/skills/realign-file-names/scripts/apply-rename.test.sh
 check "live: every scripts/test-windows-plan.txt step key maps to exactly one Windows job, the two rename shards aside" $?
@@ -509,14 +497,15 @@ is "$(sed -n 's/^windows_jobs=//p' <<<"$live_plan" | jq -r '.[]' | tr -d '\r' | 
   "$(cut -d' ' -f1 <<<"$plan_pairs" | LC_ALL=C sort -u)"
 check "live: the whole-tree plan runs every Windows job the plan names" $?
 
-caps="$(awk '
+job_cap="$(awk '
   /^  [A-Za-z0-9_-]+:[[:blank:]]*$/ { job = $1 }
-  job == "select-tests-windows:" && /^    timeout-minutes:/ { j = $2 }
-  job == "select-tests-windows:" && match($0, /timeout [0-9]+m scripts\/plan-test-lanes\.sh/) {
-    s = substr($0, RSTART + 8); sub(/m .*/, "", s)
+  job == "select-tests-windows:" && /^    timeout-minutes:/ { print $2; exit }
+' "$REPO_ROOT/.github/workflows/pr-test-platforms.yml")"
+plan_cap="$(awk '
+  match($0, /timeout [0-9]+m scripts\/plan-test-lanes\.sh/) {
+    s = substr($0, RSTART + 8); sub(/m .*/, "", s); print s; exit
   }
-  END { print j + 0, s + 0 }' "$REPO_ROOT/.github/workflows/pr-test-platforms.yml")"
-read -r job_cap plan_cap <<<"$caps"
+' "$REPO_ROOT/.github/actions/run-platform-lane/plan.sh")"
 ((plan_cap > 0 && plan_cap < job_cap))
 check "live: the Windows planner stops itself before its job's cap, so a slow plan fails instead of skipping the Windows jobs (job $job_cap, plan $plan_cap)" $?
 

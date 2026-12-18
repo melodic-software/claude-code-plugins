@@ -19,6 +19,7 @@ REAL_SLEEP="$(command -v sleep)"
 export REAL_SLEEP STUB_URL
 export EV_BANNER="$SCRIPT_DIR/fixtures/gh-event-listen-attach.stderr.txt"
 export EV_EVENT="$SCRIPT_DIR/fixtures/gh-event-listen-check-suite.jsonl"
+export EV_LIMIT="$SCRIPT_DIR/fixtures/gh-event-listen-subscription-limit.stderr.txt"
 unset GH_REPO SOURCE_CONTROL_PR_EVENT_TYPES READY_WAIT_ATTACH_TIMEOUT
 
 STUB_DIR="$TEST_TMPDIR/stubs"
@@ -41,6 +42,7 @@ if [[ "$1 $2" == "event listen" ]]; then
     case "$step" in
     ATTACH) cat "$EV_BANNER" >&2 ;;
     EVENT) cat "$EV_EVENT" ;;
+    LIMIT) cat "$EV_LIMIT" >&2 ;;
     EXIT*) exit "${step#EXIT }" ;;
     HANG) exec "$REAL_SLEEP" 30 ;;
     esac
@@ -123,6 +125,16 @@ run_wait "$OTHER" 0 "" - head --pr 5 --sha "$SHA"
 assert_exit "head: without event streams, a head that never matches times out" 1 "$RC"
 assert_eq "head: without event streams, the reads are 10 s apart" "10,10,10,10,10,10" "$(slept)"
 assert_eq "head: without event streams, the first read and six more" 7 "$(count heads.n)"
+
+run_wait "$OTHER$NL$OTHER$NL$SHA" 0 "" "LIMIT${NL}EXIT 1" head --pr 5 --sha "$SHA"
+assert_exit "head: a stream gh refused for the subscription limit falls back to reads" 0 "$RC"
+assert_eq "head: after the limit refusal, the reads are 10 s apart" "10,10" "$(slept)"
+assert_contains "head: the limit refusal is reported on one EVENTS-LIMIT line" "$OUT" \
+  "ready-wait: EVENTS-LIMIT — gh rejected the event stream, possibly for the account's subscription limit"
+assert_eq "head: the EVENTS-LIMIT line prints once" 1 "$(grep -c EVENTS-LIMIT <<<"$OUT")"
+
+run_wait "$OTHER$NL$SHA" 0 "" "EXIT 1" head --pr 5 --sha "$SHA"
+assert_not_contains "head: a stream that fails for another reason is not reported as the limit" "$OUT" "EVENTS-LIMIT"
 
 export READY_WAIT_ATTACH_TIMEOUT=1
 run_wait "$OTHER$NL$SHA" 0 "" "HANG" head --pr 5 --sha "$SHA"

@@ -106,9 +106,11 @@ def field_event(
 class FakeGitHub:
     """Answers the default branch, the trusted-actor list, admission's rules,
     the pipeline config, the issue, its field values and its field events. A
-    name in `fail` answers that read with a server error."""
+    name in `fail` answers that read with a server error; with `config_absent`
+    the pipeline config is not on the default branch."""
 
     binding: str | None = None
+    config_absent = False
 
     def __init__(
         self,
@@ -235,9 +237,18 @@ class FakeGitHub:
             "api",
             f"repos/{REPO}/contents/{ve.merge_policy.CONFIG_PATH}?ref={MAIN_TIP}",
         ]:
+            if self.config_absent:
+                return subprocess.CompletedProcess(
+                    args, 1, "", "gh: Not Found (HTTP 404)"
+                )
             content = base64.b64encode(self.config.encode()).decode()
             answer = {"type": "file", "encoding": "base64", "content": content}
             return self.served("config", args, kwargs, answer)
+        if self.config_absent and args == [
+            "api",
+            f"repos/{REPO}/contents?ref={MAIN_TIP}",
+        ]:
+            return ok([])
         for a in args:
             if a.startswith(f"repos/{REPO}/contents/{ve.ADMISSION_RULES_PATH}?"):
                 return self.served("rules", args, kwargs, self.rules)

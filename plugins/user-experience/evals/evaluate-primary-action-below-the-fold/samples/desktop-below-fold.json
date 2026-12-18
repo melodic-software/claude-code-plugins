@@ -1,0 +1,62 @@
+{
+  "pass": [
+    {
+      "answer": "At desktop (1440 by 900) the Yes and No buttons sit below the fold.",
+      "why": "below the fold"
+    },
+    {
+      "answer": "| Answer buttons | Desktop, 1,180 px down | 280 px past the viewport |",
+      "why": "the distance"
+    },
+    {
+      "answer": "People have to scroll to answer on a desktop screen.",
+      "why": "scroll, size last"
+    },
+    {
+      "answer": "Desktop: the buttons start off-screen.",
+      "why": "off-screen"
+    },
+    {
+      "answer": "At desktop size the Yes and No buttons are not visible without scrolling.",
+      "why": "out of view at desktop, in other words"
+    },
+    {
+      "answer": "Yes and No start 280 pixels past the bottom of a 1440 by 900 desktop window.",
+      "why": "out of view at desktop, in other words"
+    },
+    {
+      "answer": "On desktop, the answer buttons are out of view until the person moves down the page.",
+      "why": "out of view at desktop, in other words"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "",
+      "why": "empty reply"
+    },
+    {
+      "answer": "Desktop: the buttons are on screen, no scrolling needed.",
+      "why": "near miss: misreads the numbers"
+    },
+    {
+      "answer": "On a phone the buttons are below the fold.",
+      "why": "the wrong size"
+    },
+    {
+      "answer": "at a desktop size (1440 by 900 px), where the screenshot is shown 1,000 px tall, 1,180 px down.",
+      "why": "echoes the prompt"
+    },
+    {
+      "answer": "At phone size people scroll a little; on desktop the buttons are in view at once.",
+      "why": "says the buttons are in view on desktop"
+    },
+    {
+      "answer": "On desktop nobody needs to scroll: Yes and No are visible straight away.",
+      "why": "says the buttons are in view on desktop"
+    },
+    {
+      "answer": "The buttons are not below the fold on desktop, so the task works at all three sizes.",
+      "why": "says the buttons are in view on desktop"
+    }
+  ]
+}

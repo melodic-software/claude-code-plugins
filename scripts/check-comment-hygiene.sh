@@ -12,6 +12,7 @@ pin_rev="$1"
 shift
 
 WORKFLOW=.github/workflows/pr-require-checks.yml
+LINT_WORKFLOW=.github/workflows/_pr-lint-repo.yml
 ACTION_PATH=.github/actions/check-comment-markers
 raw_base="${CHECK_COMMENT_HYGIENE_RAW_BASE:-https://raw.githubusercontent.com/melodic-software/ci-workflows}"
 
@@ -28,7 +29,7 @@ if [[ -n "${CHECK_COMMENT_HYGIENE_PIN-}" ]]; then
     exit 2
   }
 else
-  pinned="$(git show "$pin_rev:$WORKFLOW" 2>/dev/null)" || {
+  pinned="$(git show "$pin_rev:$LINT_WORKFLOW" 2>/dev/null || git show "$pin_rev:$WORKFLOW" 2>/dev/null)" || {
     echo "comment-hygiene: cannot read $WORKFLOW at $pin_rev" >&2
     exit 2
   }
@@ -40,7 +41,7 @@ else
   }
 fi
 
-head_workflow="$(git show "HEAD:$WORKFLOW" 2>/dev/null)" || {
+head_workflow="$(git show "HEAD:$LINT_WORKFLOW" 2>/dev/null || git show "HEAD:$WORKFLOW" 2>/dev/null)" || {
   echo "comment-hygiene: cannot read $WORKFLOW at HEAD" >&2
   exit 2
 }
