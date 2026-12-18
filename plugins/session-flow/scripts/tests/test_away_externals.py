@@ -552,6 +552,21 @@ class CommandTests(unittest.TestCase):
                 " && git push origin main",
             ),
             (
+                "az containerapp secret set --secrets a=x b=zqzq; git push origin main",
+                "az containerapp secret set --secrets <redacted:flag-credential>"
+                "; git push origin main",
+            ),
+            (
+                "az containerapp secret set --secrets a=zqzq|tee f && git push origin main",
+                "az containerapp secret set --secrets <redacted:flag-credential>"
+                "|tee f && git push origin main",
+            ),
+            (
+                "az containerapp secret set --secrets a=zqzq\ngit push origin main",
+                "az containerapp secret set --secrets <redacted:flag-credential>"
+                " git push origin main",
+            ),
+            (
                 "az containerapp secret set --secrets a=zqzq --yes",
                 "az containerapp secret set --secrets <redacted:flag-credential> --yes",
             ),
