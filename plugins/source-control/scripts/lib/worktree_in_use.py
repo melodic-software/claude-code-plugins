@@ -588,9 +588,18 @@ def _handle_unreadable_cwd(
         return f"unreadable proc stat for pid {pid}"
     if re.search(r"\) [ZX] ", stat_txt):
         return None
-    if is_user_manager(proc_root, pid, my_uid):
+    if is_user_manager(proc_root, pid, my_uid) or _is_non_dumpable(entry, my_uid):
         return None
     return f"unreadable cwd for owned pid {pid}"
+
+
+def _is_non_dumpable(entry: Path, my_uid: int) -> bool:
+    """A process that cleared its dumpable flag (such as ssh-agent) gets root-owned
+    /proc/<pid> files, so its cwd and fds cannot be read; see proc_pid(5)."""
+    try:
+        return (entry / "environ").stat().st_uid != my_uid
+    except OSError:
+        return False
 
 
 def _scan_proc_fds(
@@ -684,7 +693,10 @@ def _scan_one_proc(
     try:
         add_path(paths, str((entry / "cwd").readlink()))
     except OSError:
-        return False, _handle_unreadable_cwd(entry, proc_root, owned, my_uid, on_win)
+        err = _handle_unreadable_cwd(entry, proc_root, owned, my_uid, on_win)
+        if err is None and owned:
+            _scan_proc_cmdline(entry, paths)
+        return False, err
     err = _scan_proc_fds(entry, proc_root, owned, paths)
     if err:
         return True, err

@@ -1036,6 +1036,30 @@ none_rc=0
 IN_USE_LIB_DIR="$MATCH_STUB" in_use_match_source "$MATCH_STUB/report.json" "$WT_CG" >/dev/null 2>&1 || none_rc=$?
 assert_eq "in-use matcher with no match: returns 1" "1" "$none_rc"
 
+if [[ $(uname -s) == Linux ]]; then
+  ND_DIR="$TEST_TMPDIR/non-dumpable"
+  ND_ARG="$TEST_TMPDIR/non-dumpable-arg"
+  mkdir -p "$ND_DIR" "$ND_ARG"
+  # PR_SET_DUMPABLE = 4 (prctl(2)); ssh-agent does the same at startup.
+  (cd "$ND_DIR" && exec python3 -I -c 'import ctypes, sys, time; ctypes.CDLL(None).prctl(4, 0, 0, 0, 0); time.sleep(60)' "$ND_ARG") &
+  ND_PID=$!
+  for _ in $(seq 50); do
+    [[ $(stat -c %u "/proc/$ND_PID/environ" 2>/dev/null) == 0 ]] && break
+    sleep 0.1
+  done
+  ND_RPT="$TEST_TMPDIR/non-dumpable-report.json"
+  nd_rc=0
+  WORKTREE_IN_USE_CLAUDE_DIR="$EMPTY_CODEX" WORKTREE_IN_USE_CODEX_DIR="$EMPTY_CODEX" WORKTREE_IN_USE_ANTIGRAVITY_DIR="$EMPTY_AGY" \
+    in_use_collect_report "$ND_RPT" 120 "" /proc "$NOW_BASE" || nd_rc=$?
+  nd_verify=0
+  in_use_verify_report "$ND_RPT" >/dev/null 2>&1 || nd_verify=$?
+  assert_eq "non-dumpable owned process: the in-use report stays complete" "0:0" "$nd_rc:$nd_verify"
+  assert_eq "non-dumpable owned process: a path in its arguments is still in use" "processes" \
+    "$(in_use_match_source "$ND_RPT" "$ND_ARG")"
+  kill "$ND_PID" 2>/dev/null
+  wait "$ND_PID" 2>/dev/null
+fi
+
 decide_with() {
   (
     # shellcheck source=lib/worktree-reap-decide.sh
