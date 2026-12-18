@@ -174,6 +174,7 @@ HIDDEN = [
     "gh secret -R o/r set NAME --body {pw}",
     "gh secret --repo o/r set NAME -b {pw}",
     'npm publish --password " my {pw}"',
+    'gh secret set K --body "\n-----BEGIN KEY-----\n{pw}\n"',
     'npm publish --token=" a {pw}"',
     'curl -u" alice {pw}" https://example.invalid',
     'npm publish "--password" " my {pw}"',
