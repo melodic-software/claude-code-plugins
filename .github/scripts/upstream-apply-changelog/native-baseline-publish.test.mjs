@@ -5,6 +5,7 @@ import { join } from "node:path";
 import { test } from "node:test";
 
 import { BASELINE, publishBaseline, pushBaseline, skippedNotice } from "./native-baseline-publish.mjs";
+import { repoUrl } from "../lib/github-test-helpers.mjs";
 
 const repository = "owner/repo";
 const release = "2.1.330";
@@ -85,7 +86,7 @@ test("reuses only an existing branch with the expected parent and tree", async (
 });
 
 test("the published path is merge.baseline-file, the one file that merges with no issue or verdict", () => {
-  const pipeline = readFileSync(new URL("../../../docs/conventions/pr-pipeline.yaml", import.meta.url), "utf8");
+  const pipeline = readFileSync(repoUrl("docs/conventions/pr-pipeline.yaml"), "utf8");
   assert.equal(/^merge:\n(?: .*\n|\n)*? {2}baseline-file: (\S+)$/m.exec(pipeline)?.[1], BASELINE);
 });
 

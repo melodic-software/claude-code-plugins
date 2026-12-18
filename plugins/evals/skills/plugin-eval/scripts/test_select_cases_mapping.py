@@ -290,14 +290,14 @@ class SelectCasesMappingTest(unittest.TestCase):
         _write(
             self.repo,
             "plugins/beta/skills/check/SKILL.md",
-            """
+            f"""
             ---
             description: "Check beta rules."
             ---
 
             # Check
 
-            Follow [rules](../../../alpha/reference/rules.md).
+            Follow [rules]({"../" * 3}alpha/reference/rules.md).
             """,
         )
         _write(

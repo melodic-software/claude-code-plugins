@@ -960,7 +960,8 @@ test("gh guard: a stop-file line whose reset is not a number stops nothing", () 
     assert.equal(out.calls.length, 1);
   }));
 
-test("gh guard: a stop it cannot record ends the step after one call, naming the pool", { skip: ROOT && "root writes past any file mode" }, () =>
+const SKIP_ROOT_FILE_MODE = { skip: ROOT && "root writes past any file mode" };
+test("gh guard: a stop it cannot record ends the step after one call, naming the pool", SKIP_ROOT_FILE_MODE, () => {
   withDir((dir) => {
     const main = "gh api repos/o/r >/dev/null || true\ngh api repos/o/r/pulls >/dev/null || true\ngh api graphql -f query=x >/dev/null || true\necho reached";
     const sub = "x=$(gh api repos/o/r) || true\ny=$(gh api repos/o/r/pulls) || true\ngh api graphql -f query=x >/dev/null || true\necho reached";
@@ -992,7 +993,8 @@ test("gh guard: a stop it cannot record ends the step after one call, naming the
       }
     }
     unlock(dir);
-  }));
+  });
+});
 
 function unlock(dir) {
   const budget = join(dir, "api-budget");

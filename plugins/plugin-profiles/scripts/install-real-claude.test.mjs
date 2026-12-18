@@ -18,7 +18,9 @@ const baseEnv = (home) => ({ PATH: process.env.PATH ?? "", HOME: home, DISABLE_A
 const claude = claudeCommand(baseEnv(homedir())).file;
 const hasClaude = Boolean(claude) && spawnSync(claude, ["--version"], { env: baseEnv(homedir()), encoding: "utf8" }).status === 0;
 
-test("AC4, AC20: with the real claude, install previews, installs only on --yes, and leaves the plugin off at user level", { skip: hasClaude ? false : "claude is not on PATH", timeout: 180_000 }, () => {
+const claudeOpts = { skip: hasClaude ? false : "claude is not on PATH", timeout: 180_000 };
+
+test("AC4, AC20: with the real claude, install previews, installs only on --yes, and leaves the plugin off at user level", claudeOpts, () => {
   const root = realpathSync(tempDir("claude-eval-plugin-profiles-"));
   const home = join(root, "home");
   const work = join(root, "work");

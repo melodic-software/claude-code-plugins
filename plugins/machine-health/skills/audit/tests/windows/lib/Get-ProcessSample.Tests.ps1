@@ -154,8 +154,10 @@ Describe 'Get-ProcessSample' -Tag 'lib' {
         It 'asks Get-Counter for one sample per second of the window' {
             Mock Get-Counter { }
             Set-SampleClock -Seconds 0, 60, 60
-            $null = Get-ProcessSample -SampleSeconds 60
+            $sample = Get-ProcessSample -SampleSeconds 60
             Should -Invoke Get-Counter -Times 1 -ParameterFilter { $SampleInterval -eq 1 -and $MaxSamples -eq 60 }
+            $sample.IntervalSeconds | Should -Be 60
+            $sample.ReadState | Should -Be 'error'
         }
 
         It 'reads error and still waits out the window when the counter read returns nothing' {

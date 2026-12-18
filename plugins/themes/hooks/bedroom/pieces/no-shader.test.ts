@@ -19,30 +19,34 @@ import { piece } from './no-shader.js'
 const CARD = '<rect x="1164" y="472" width="88" height="16" fill="#04050b"/>'
 const SWITCHES = ['tv', 'tape', 'console', 'pc', 'light', 'lamp', 'lava'] as const
 
-test('with the shader off the backdrop is the hand-drawn room alone, and the idle screen holds no title card', { timeoutMs: 20000, options: QUIET }, async ($, on) => {
-  if (!BUILT.includes('no-shader')) return
-  const room = await startRoom($, on)
-  expect(await room.values()).toBeDefined()
-  expect(await room.source()).toContain(CARD)
+const QUIET_OPTS = { timeoutMs: 20000, options: QUIET }
+const TIMEOUT_OPTS = { timeoutMs: 20000 }
 
-  expect(await room.run('shader off')).toMatch(/^the shader is off/)
-  await room.clock.advance(7300)
-  expect(await room.values()).toBeUndefined()
-  const idle = await room.source()
-  expect(idle).not.toContain(CARD)
-  expect(idle).not.toContain('FAR MERIDIAN')
+if (BUILT.includes('no-shader')) {
+  test('with the shader off the backdrop is the hand-drawn room alone, and the idle screen holds no title card', QUIET_OPTS, async ($, on) => {
+    const room = await startRoom($, on)
+    expect(await room.values()).toBeDefined()
+    expect(await room.source()).toContain(CARD)
 
-  await room.run('console on')
-  expect(await room.source()).toContain(CARD)
-  expect(await room.values()).toBeUndefined()
-  await room.run('console off')
-  expect(await room.source()).toBe(idle)
+    expect(await room.run('shader off')).toMatch(/^the shader is off/)
+    await room.clock.advance(7300)
+    expect(await room.values()).toBeUndefined()
+    const idle = await room.source()
+    expect(idle).not.toContain(CARD)
+    expect(idle).not.toContain('FAR MERIDIAN')
 
-  await room.clock.advance(61_000)
-  expect(await room.source()).toBe(idle)
-  expect(await room.values()).toBeUndefined()
-  await room.unmount()
-})
+    await room.run('console on')
+    expect(await room.source()).toContain(CARD)
+    expect(await room.values()).toBeUndefined()
+    await room.run('console off')
+    expect(await room.source()).toBe(idle)
+
+    await room.clock.advance(61_000)
+    expect(await room.source()).toBe(idle)
+    expect(await room.values()).toBeUndefined()
+    await room.unmount()
+  })
+}
 
 function engine(): EngineInterface {
   const store = new Map<string, unknown>()
@@ -57,60 +61,59 @@ function engine(): EngineInterface {
   } as unknown as EngineInterface
 }
 
-test('a change of row or weather sends the hand-drawn room again, and an unchanged one does not', async () => {
-  if (!BUILT.includes('no-shader')) return
-  const $ = engine()
-  await load($)
-  await readNow($)
-  markStarted()
-  const given = { sun: 0, weather: 0 }
-  const sky: Piece = { name: 'stand-in', fields: () => ({ ...given }) }
-  usePieces([sky, piece])
-  await save($, { shader: false })
+if (BUILT.includes('no-shader')) {
+  test('a change of row or weather sends the hand-drawn room again, and an unchanged one does not', async () => {
+    const $ = engine()
+    await load($)
+    await readNow($)
+    markStarted()
+    const given = { sun: 0, weather: 0 }
+    const sky: Piece = { name: 'stand-in', fields: () => ({ ...given }) }
+    usePieces([sky, piece])
+    await save($, { shader: false })
 
-  const sends = (): number => stats.roomSends
-  const dusk = draw($, ctxOf($))
-  expect(dusk.values).toBeUndefined()
-  expect(dusk.source).not.toContain(CARD)
-  const before = sends()
-  expect(draw($, ctxOf($)).source).toBe(dusk.source)
-  expect(sends()).toBe(before)
+    const sends = (): number => stats.roomSends
+    const dusk = draw($, ctxOf($))
+    expect(dusk.values).toBeUndefined()
+    expect(dusk.source).not.toContain(CARD)
+    const before = sends()
+    expect(draw($, ctxOf($)).source).toBe(dusk.source)
+    expect(sends()).toBe(before)
 
-  given.sun = 6
-  const noon = draw($, ctxOf($))
-  expect(sends()).toBe(before + 1)
-  expect(noon.values).toBeUndefined()
-  expect(noon.source).toContain('stop-color="#5c8cd1"')
-  expect(noon.source).not.toContain('window-tw')
+    given.sun = 6
+    const noon = draw($, ctxOf($))
+    expect(sends()).toBe(before + 1)
+    expect(noon.values).toBeUndefined()
+    expect(noon.source).toContain('stop-color="#5c8cd1"')
+    expect(noon.source).not.toContain('window-tw')
 
-  given.weather = 2
-  const rain = draw($, ctxOf($))
-  expect(sends()).toBe(before + 2)
-  expect(rain.source).toContain('url(#window-rp)')
+    given.weather = 2
+    const rain = draw($, ctxOf($))
+    expect(sends()).toBe(before + 2)
+    expect(rain.source).toContain('url(#window-rp)')
 
-  await save($, { shader: true })
-  const waiting = draw($, ctxOf($))
-  expect(waiting.values).toBeUndefined()
-  expect(waiting.source).toBe(bedroomSvg({ ...DEFAULT_STATE, titles: {} }, 0))
-})
+    await save($, { shader: true })
+    const waiting = draw($, ctxOf($))
+    expect(waiting.values).toBeUndefined()
+    expect(waiting.source).toBe(bedroomSvg({ ...DEFAULT_STATE, titles: {} }, 0))
+  })
 
-test('with no look, or dusk in clear weather, the window and the room shell draw as they always did', { timeoutMs: 20000 }, () => {
-  if (!BUILT.includes('no-shader')) return
-  for (let bits = 0; bits < 128; bits++) {
-    const state: State = { ...DEFAULT_STATE }
-    SWITCHES.forEach((name, i) => (state[name] = ((bits >> i) & 1) === 1))
-    const dusk = { ...state, look: { sun: 0, weather: 0 } }
-    expect(windowPart(dusk), `window ${bits}`).toEqual(windowPart(state))
-    expect(roomPart(dusk), `room ${bits}`).toEqual(roomPart(state))
-    const card = state.tv && state.console && !state.tape
-    expect(tvPart(dusk).body?.includes(CARD), `tv ${bits}`).toBe(card)
-    expect(tvPart(state).body?.includes(CARD), `tv ${bits}`).toBe(card)
-    expect(tvPart({ ...state, underShader: true }).body?.includes(CARD), `tv ${bits}`).toBe(true)
-  }
-})
+  test('with no look, or dusk in clear weather, the window and the room shell draw as they always did', TIMEOUT_OPTS, () => {
+    for (let bits = 0; bits < 128; bits++) {
+      const state: State = { ...DEFAULT_STATE }
+      SWITCHES.forEach((name, i) => (state[name] = ((bits >> i) & 1) === 1))
+      const dusk = { ...state, look: { sun: 0, weather: 0 } }
+      expect(windowPart(dusk), `window ${bits}`).toEqual(windowPart(state))
+      expect(roomPart(dusk), `room ${bits}`).toEqual(roomPart(state))
+      const card = state.tv && state.console && !state.tape
+      expect(tvPart(dusk).body?.includes(CARD), `tv ${bits}`).toBe(card)
+      expect(tvPart(state).body?.includes(CARD), `tv ${bits}`).toBe(card)
+      expect(tvPart({ ...state, underShader: true }).body?.includes(CARD), `tv ${bits}`).toBe(true)
+    }
+  })
 
-test('the room asks for the row and the weather the other pieces give', () => {
-  if (!BUILT.includes('no-shader')) return
-  const ctx = { fields: () => ({ sun: 5, weather: 3, work: 1, zone: 2, hall: 1 }) } as unknown as Parameters<NonNullable<Piece['room']>>[0]
-  expect(piece.room?.(ctx)).toEqual({ sun: 5, weather: 3 })
-})
+  test('the room asks for the row and the weather the other pieces give', () => {
+    const ctx = { fields: () => ({ sun: 5, weather: 3, work: 1, zone: 2, hall: 1 }) } as unknown as Parameters<NonNullable<Piece['room']>>[0]
+    expect(piece.room?.(ctx)).toEqual({ sun: 5, weather: 3 })
+  })
+}
