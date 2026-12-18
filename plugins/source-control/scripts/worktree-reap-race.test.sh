@@ -33,6 +33,18 @@ if command -v perl >/dev/null 2>&1; then
   ln -s /elsewhere "$TEST_TMPDIR/partial/44444/cwd"
   holders_live_targets_z "$TEST_TMPDIR/partial" all >/dev/null
   assert_exit "two readable processes supply a complete snapshot" 0 "$?"
+  mkdir -p "$TEST_TMPDIR/undump/55555/fd" "$TEST_TMPDIR/undump/66666/fd"
+  ln -s / "$TEST_TMPDIR/undump/55555/environ"
+  printf '55555 (agent) S 1 \n' >"$TEST_TMPDIR/undump/55555/stat"
+  printf 'agent\0-a\0/work/tree/sock\0relative\0' >"$TEST_TMPDIR/undump/55555/cmdline"
+  ln -s /elsewhere "$TEST_TMPDIR/undump/66666/cwd"
+  undump_out="$(holders_live_targets_z "$TEST_TMPDIR/undump" cwd | tr '\0' '\n')"
+  assert_exit "a non-dumpable user process does not void the snapshot" 0 "$?"
+  assert_contains "a non-dumpable process is matched by its path arguments" "$undump_out" "$TEST_TMPDIR/undump/55555"$'\t'"/work/tree/sock"
+  assert_not_contains "a non-dumpable process's relative arguments are not paths" "$undump_out" "relative"
+  rm -f "$TEST_TMPDIR/undump/55555/environ"
+  holders_live_targets_z "$TEST_TMPDIR/undump" cwd >/dev/null
+  assert_exit "an unreadable process with a readable environ still voids the snapshot" 1 "$?"
 fi
 
 IFS=$'\t' read -r repo _ <<<"$(mkrepo_with_origin)"
