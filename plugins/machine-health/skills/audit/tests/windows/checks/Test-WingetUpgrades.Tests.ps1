@@ -253,11 +253,14 @@ Describe 'Test-WingetUpgrades -- pinned and locked packages' -Tag 'check' {
     It 'passes -LockFile through to the lock lookup' {
         Mock Get-WingetPackageUpdate { New-WingetResult -Upgrades @(New-UpgradeRecord) }
 
-        & $script:ScriptPath -LockFile 'C:\locks\user-packages.json' | Out-Null
+        $result = ConvertFrom-CheckOutput (& $script:ScriptPath -LockFile 'C:\locks\user-packages.json')
 
         Should -Invoke Get-WingetLockedPackage -Times 1 -ParameterFilter {
             @($LockFile) -join '|' -eq 'C:\locks\user-packages.json'
         }
+        $result.ran_successfully | Should -BeTrue
+        $result.severity | Should -Be 'INFO'
+        $result.detail.upgrades_count | Should -Be 1
     }
 }
 
@@ -511,11 +514,14 @@ Describe 'Test-WingetUpgrades -- egress log threading' -Tag 'check' {
         Mock Get-WingetPackageUpdate { New-WingetResult -Upgrades @(New-UpgradeRecord) }
         Mock Get-CisaKevCache { New-KevCache }
 
-        & $script:ScriptPath -LogPath 'C:\run\run-2026-07-12.log' | Out-Null
+        $result = ConvertFrom-CheckOutput (& $script:ScriptPath -LogPath 'C:\run\run-2026-07-12.log')
 
         Should -Invoke Get-CisaKevCache -Times 1 -ParameterFilter {
             $LogPath -eq 'C:\run\run-2026-07-12.log'
         }
+        $result.ran_successfully | Should -BeTrue
+        $result.severity | Should -Be 'INFO'
+        $result.detail.kev_cache_state | Should -Be 'fresh'
     }
 }
 

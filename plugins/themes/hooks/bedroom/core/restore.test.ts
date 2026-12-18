@@ -28,7 +28,10 @@ async function fireworks($: Engine, args: 'show' | 'clear'): Promise<void> {
   await $.command.run({ command: 'fireworks', args, origin: { kind: 'composer' } as never, presentation: {} as never })
 }
 
-test('another mod clears the theme while the room is on: the room is set again once, shows alone for the hold, and nothing sets it after', { timeoutMs: 20000, options: QUIET, plugins: [FIREWORKS] }, async ($, on) => {
+const FIREWORKS_OPTS = { timeoutMs: 20000, options: QUIET, plugins: [FIREWORKS] }
+const RIVAL_OPTS = { timeoutMs: 20000, options: QUIET, plugins: [FIREWORKS, RIVAL] }
+
+test('another mod clears the theme while the room is on: the room is set again once, shows alone for the hold, and nothing sets it after', FIREWORKS_OPTS, async ($, on) => {
   const room = await startRoom($, on)
   const before = room.themes.length
   expect(await room.values()).toBeDefined()
@@ -44,7 +47,7 @@ test('another mod clears the theme while the room is on: the room is set again o
   await room.unmount()
 })
 
-test('another mod sets its own theme: it stands until cleared, and the room comes back only after the clear', { timeoutMs: 20000, options: QUIET, plugins: [FIREWORKS] }, async ($, on) => {
+test('another mod sets its own theme: it stands until cleared, and the room comes back only after the clear', FIREWORKS_OPTS, async ($, on) => {
   const room = await startRoom($, on)
   const before = room.themes.length
   await fireworks($, 'show')
@@ -55,7 +58,7 @@ test('another mod sets its own theme: it stands until cleared, and the room come
   await room.unmount()
 })
 
-test('another mod sets its theme over the room: status says covered, and /bedroom on sets the room again without clearing', { timeoutMs: 20000, options: QUIET, plugins: [FIREWORKS] }, async ($, on) => {
+test('another mod sets its theme over the room: status says covered, and /bedroom on sets the room again without clearing', FIREWORKS_OPTS, async ($, on) => {
   const room = await startRoom($, on)
   expect(await room.run('status')).not.toContain('covered')
   await fireworks($, 'show')
@@ -67,7 +70,7 @@ test('another mod sets its theme over the room: status says covered, and /bedroo
   await room.unmount()
 })
 
-test('while another mod covers the room the card says so, and its theme button sets the room again instead of clearing', { timeoutMs: 20000, options: QUIET, plugins: [FIREWORKS] }, async ($, on) => {
+test('while another mod covers the room the card says so, and its theme button sets the room again instead of clearing', FIREWORKS_OPTS, async ($, on) => {
   const room = await startRoom($, on)
   await room.run('')
   const card = await $.ui.mount({ plugin: 'themes', surface: 'desktop', component: 'Placed', requestId: 'bedroom-card-1', props: { id: 'bedroom-card-1', plugin: 'themes' } } as never)
@@ -82,7 +85,7 @@ test('while another mod covers the room the card says so, and its theme button s
   await room.unmount()
 })
 
-test('a covering mod that then clears its theme brings the room back, and the open card says on again with a button that turns it off', { timeoutMs: 20000, options: QUIET, plugins: [FIREWORKS] }, async ($, on) => {
+test('a covering mod that then clears its theme brings the room back, and the open card says on again with a button that turns it off', FIREWORKS_OPTS, async ($, on) => {
   const room = await startRoom($, on)
   await room.run('')
   const card = await $.ui.mount({ plugin: 'themes', surface: 'desktop', component: 'Placed', requestId: 'bedroom-card-1', props: { id: 'bedroom-card-1', plugin: 'themes' } } as never)
@@ -97,7 +100,7 @@ test('a covering mod that then clears its theme brings the room back, and the op
   await room.unmount()
 })
 
-test('/bedroom off clears the theme without setting it again, and a later clear by another mod leaves it off until /bedroom on', { timeoutMs: 20000, options: QUIET, plugins: [FIREWORKS] }, async ($, on) => {
+test('/bedroom off clears the theme without setting it again, and a later clear by another mod leaves it off until /bedroom on', FIREWORKS_OPTS, async ($, on) => {
   const room = await startRoom($, on)
   const before = room.themes.length
   await room.run('off')
@@ -110,7 +113,7 @@ test('/bedroom off clears the theme without setting it again, and a later clear 
   await room.unmount()
 })
 
-test('two mods that each set their look again on a clear: one clear brings one set from each, and neither answers the other', { timeoutMs: 20000, options: QUIET, plugins: [FIREWORKS, RIVAL] }, async ($, on) => {
+test('two mods that each set their look again on a clear: one clear brings one set from each, and neither answers the other', RIVAL_OPTS, async ($, on) => {
   const room = await startRoom($, on)
   const before = room.themes.length
   await fireworks($, 'clear')

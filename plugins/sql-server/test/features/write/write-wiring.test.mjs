@@ -351,7 +351,9 @@ describe('owner-only audit and stats files', () => {
     assert.deepEqual(calls.map(([kind]) => kind), ['dir', 'dir', 'file']);
   });
 
-  it('S98 on POSIX an existing subdirectory open to other users refuses the pending record and is left as it was', { skip: process.platform === 'win32' && 'POSIX modes' }, async () => {
+  const posixOnly = { skip: process.platform === 'win32' && 'POSIX modes' };
+
+  it('S98 on POSIX an existing subdirectory open to other users refuses the pending record and is left as it was', posixOnly, async () => {
     const auditDir = mkdtempSync(join(dir, 'audit-'));
     const home = join(auditDir, AUDIT_HOME);
     mkdirSync(home);

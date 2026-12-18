@@ -75,11 +75,13 @@ describe("spawnYtDlpWithAuthFallback", () => {
 
     const buildArgs = () => ["--cookies-from-browser", "chrome", "https://example.com"];
 
-    await spawnYtDlpWithAuthFallback(spawn, buildArgs, {
+    const result = await spawnYtDlpWithAuthFallback(spawn, buildArgs, {
       env: { VIDEO_DIGEST_YT_DLP_COOKIES_FROM_BROWSER: "chrome" },
       source: FALLBACK_SOURCE,
     });
 
+    expect(result.success).toBe(false);
+    expect(result.stderr).toBe(BOT_ERROR);
     expect(spawn).toHaveBeenCalledTimes(1);
   });
 

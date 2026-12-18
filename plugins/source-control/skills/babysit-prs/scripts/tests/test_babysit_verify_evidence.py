@@ -6779,7 +6779,9 @@ class LaneRequiresAVerdict(unattended.Unattended):
             with self.subTest(refusal):
                 self.verdicts[unattended.PR] = evidence(refusal)
                 with mock.patch.object(ve, "capped_close") as close:
-                    self.lane()
+                    code, out = self.lane()
+                self.assert_no_merge(code)
+                self.assertNotIn("cappedClose", out["unattended"]["writes"])
                 close.assert_not_called()
 
     def test_report_only_reports_a_needs_human_refusal_and_writes_nothing(self) -> None:
