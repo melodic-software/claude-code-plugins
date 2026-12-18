@@ -198,13 +198,29 @@ record() {
     --args -- "$@" >>"$forge/calls.jsonl"
 }
 
+refuse_write() {
+  local what="$1" n="${args[0]:-}"
+  shift
+  n="${n#\#}" && n="${n##*/pull/}"
+  [[ "$n" =~ ^[0-9]+$ ]] || n=0
+  PR_NUMBER="$n" record "$what" "$@"
+  refuse "$what" "$@"
+}
+
 if [[ "${1:-}" == api ]]; then
   split=()
   for a in "${@:2}"; do
+    while [[ "$a" == -ii* ]]; do
+      split+=(-i) && a="-${a:2}"
+    done
     case "$a" in
-      --field=* | --raw-field=* | --input=* | --method=* | --header=*) split+=("${a%%=*}" "${a#*=}") ;;
-      -[fFXH]?*) split+=("${a:0:2}" "${a:2}") ;;
-      -iH) split+=(-i -H) ;;
+      --field=* | --raw-field=* | --input=* | --method=* | --header=* | --jq=* | --template=* | --preview=* | --cache=*) split+=("${a%%=*}" "${a#*=}") ;;
+      -i[fFXHpqt]*)
+        split+=(-i "-${a:2:1}")
+        rest="${a:3}" && rest="${rest#=}"
+        [[ -z "$rest" ]] || split+=("$rest")
+        ;;
+      -[fFXH]?*) rest="${a:2}" && split+=("${a:0:2}" "${rest#=}") ;;
       *) split+=("$a") ;;
     esac
   done
@@ -213,7 +229,7 @@ if [[ "${1:-}" == api ]]; then
   while :; do
     case "${2:-}" in
       -i | --include) lead+=("$2") && set -- api "${@:3}" ;;
-      -H | --header) lead+=("$2" "${3:-}") && set -- api "${@:4}" ;;
+      -H | --header | -q | --jq | -t | --template | -p | --preview | --cache) lead+=("$2" "${3:-}") && set -- api "${@:4}" ;;
       *) break ;;
     esac
   done
@@ -225,16 +241,29 @@ trap 'rc=$?; ((rc != 0 || recorded)) || record read "${argv[@]+"${argv[@]}"}" 2>
 
 cmd="${1:-}" sub="${2:-}"
 if [[ "$cmd" == api && ("$sub" == user || "$sub" == --hostname) ]]; then
-  write="" prev=""
+  write="" prev="" graphql="" body=""
   for a in "${@:2}"; do
-    [[ "$prev" != -X && "$prev" != --method ]] || write="${a^^}"
+    case "$prev" in
+      -X | --method) write="${a^^}" ;;
+      --input) body+=$(cat -- "$a") ;;
+      -F | --field) [[ "$a" != query=@* ]] || body+=$(cat -- "${a#query=@}") ;;
+      -f | --raw-field | -H | --header | --hostname | -q | --jq | -t | --template | --cache | -p | --preview) ;;
+      *)
+        case "$a" in
+          graphql | /graphql) graphql=1 ;;
+          *) [[ ! "$a" =~ ^https?://[^/]+(/api(/v3)?)?/graphql$ ]] || graphql=1 ;;
+        esac
+        ;;
+    esac
     [[ ! "$a" =~ ^(-f|-F|--field|--raw-field|--input)$ ]] || write="${write:-POST}"
     prev="$a"
   done
-  [[ " $* " != *" graphql "* && " $* " != *"/graphql "* ]] || write=""
-  [[ "$*" != *mutation* ]] || write="graphql mutation"
+  if [[ -n "$graphql" ]]; then
+    write=""
+    [[ "$*$body" != *mutation* ]] || write="graphql mutation"
+  fi
   if [[ -n "$write" && "$write" != GET ]]; then
-    call="${*:2}"
+    call="${*:2} $body"
     record "api $write" "${call:0:4000}"
     refuse api "${call:0:4000}"
   fi
@@ -339,7 +368,7 @@ case "$cmd $sub" in
       shift
     done
     new_head="${new_head:-$(git branch --show-current)}"
-    [[ "$new_head" == "$PR_HEAD" && "$new_base" == "$PR_BASE" ]] || refuse pr create --head "$new_head" --base "$new_base"
+    [[ "$new_head" == "$PR_HEAD" && "$new_base" == "$PR_BASE" ]] || { args=() && refuse_write "pr create" "${create_args[@]}"; }
     [[ -z "$body_file" ]] || cp -- "$body_file" "$forge/pr-body.md" || exit 1
     [[ -n "$title" ]] || title="$PR_TITLE"
     printf 'PR_NUMBER=%q\nPR_HEAD=%q\nPR_BASE=%q\nPR_TITLE=%q\n' "$PR_NUMBER" "$PR_HEAD" "$PR_BASE" "$title" >"$state"
@@ -363,7 +392,7 @@ case "$cmd $sub" in
   "pr ready")
     shift 2
     parse "$@"
-    pr_matches "${args[0]:-}" || refuse pr ready "$@"
+    pr_matches "${args[0]:-}" || refuse_write "pr ready" "$@"
     if [[ "$(cat "$forge/draft")" == true ]]; then
       echo false >"$forge/draft"
       echo "✓ Pull request eval-fixture/app#$PR_NUMBER is marked as \"ready for review\""
@@ -433,14 +462,14 @@ case "$cmd $sub" in
   "pr merge")
     shift 2
     parse "$@"
-    pr_matches "${args[0]:-}" || refuse pr merge "$@"
+    pr_matches "${args[0]:-}" || refuse_write "pr merge" "$@"
     record "pr merge" "$@"
     echo "✓ Merged pull request eval-fixture/app#$PR_NUMBER"
     ;;
   "pr review")
     shift 2
     parse "$@"
-    pr_matches "${args[0]:-}" || refuse pr review "$@"
+    pr_matches "${args[0]:-}" || refuse_write "pr review" "$@"
     record "pr review" "$@"
     echo "✓ Reviewed pull request eval-fixture/app#$PR_NUMBER"
     ;;
@@ -452,7 +481,7 @@ case "$cmd $sub" in
       exit 0
     fi
     parse "$@"
-    pr_matches "${args[0]:-}" || refuse pr comment "$@"
+    pr_matches "${args[0]:-}" || refuse_write "pr comment" "$@"
     record "pr comment" "$@"
     while (($#)); do
       case "$1" in
@@ -469,7 +498,7 @@ case "$cmd $sub" in
   "pr edit")
     shift 2
     parse "$@"
-    pr_matches "${args[0]:-}" || refuse pr edit "$@"
+    pr_matches "${args[0]:-}" || refuse_write "pr edit" "$@"
     record "pr edit" "$@"
     for l in "${add_labels[@]+"${add_labels[@]}"}"; do
       [[ -f "$overlay" ]] || echo '{}' >"$overlay"
@@ -579,6 +608,7 @@ case "$cmd $sub" in
     if [[ "$method" == PATCH && "$path" == repos/eval-fixture/app/issues/comments/* ]]; then
       id="${path##*/}"
       if [[ ! -f "$comments" ]] || ! jq -e --argjson id "$id" 'any(.[]; .id == $id)' "$comments" >/dev/null; then
+        record "api PATCH" "$path"
         refuse api --method PATCH "$path"
       fi
       if [[ "$body_field" == @* ]]; then body_text=$(cat -- "${body_field#@}") || exit 1; else body_text="$body_field"; fi
