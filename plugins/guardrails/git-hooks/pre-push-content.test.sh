@@ -18,6 +18,8 @@ export GIT_CONFIG_GLOBAL="$WORK/no-global" GIT_CONFIG_NOSYSTEM=1
 
 # shellcheck source=../lib/git-hooks-test-helpers.sh
 source "$PLUGIN/lib/git-hooks-test-helpers.sh"
+# shellcheck source=../lib/real-tool.sh
+source "$PLUGIN/lib/real-tool.sh"
 
 SL='/'
 FAKE_GHP="ghp_$(printf 'A%.0s' {1..36})"
@@ -402,7 +404,7 @@ expect ".gitleaksignore does not bypass pre-push detection" \
 NO_GL="$WORK/no-gitleaks"
 mkdir -p "$NO_GL"
 for b in git awk grep sed sort cut tr cat cmp wc head uniq mktemp rm mkdir cp mv dirname basename sh; do
-  p="$(command -v "$b" 2>/dev/null || true)"
+  p="$(real_tool::path "$b" 2>/dev/null || true)"
   if [[ -n "$p" ]]; then
     printf '#!%s\nexec %q "$@"\n' "$BASH" "$p" >"$NO_GL/$b"
     chmod +x "$NO_GL/$b"

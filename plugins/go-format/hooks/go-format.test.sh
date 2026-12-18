@@ -10,6 +10,8 @@ export GIT_CONFIG_GLOBAL="${GIT_CONFIG_GLOBAL:-/dev/null}" GIT_CONFIG_NOSYSTEM=1
 
 HOOK_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 PLUGIN_ROOT="${HOOK_DIR%/*}"
+# shellcheck source=../lib/real-tool.sh
+source "$PLUGIN_ROOT/lib/real-tool.sh"
 HOOKS_JSON="$HOOK_DIR/hooks.json"
 REPO_ROOT="$(cd "$PLUGIN_ROOT/../.." && pwd)"
 
@@ -209,7 +211,7 @@ new_go_repo "$REPO_NG"
 printf '%s\n' "$UNFORMATTED" >"$REPO_NG/app.go"
 FAKEBIN="$(mktemp -d "$WORK/fakebin.XXXXXX")"
 for t in bash jq git dirname basename cat env printf mktemp mkdir find tr awk grep sed uname sleep cygpath realpath readlink rm node sh; do
-  real_t="$(command -v "$t" 2>/dev/null)" || continue
+  real_t="$(real_tool::path "$t" 2>/dev/null)" || continue
   printf '#!/bin/sh\nexec "%s" "$@"\n' "$real_t" >"$FAKEBIN/$t"
   chmod +x "$FAKEBIN/$t"
 done

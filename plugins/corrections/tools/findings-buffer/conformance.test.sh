@@ -9,6 +9,8 @@ LOCAL="$SCRIPT_DIR/adapters/local-file"
 
 # shellcheck source=../../lib/test-helpers.sh
 source "$SCRIPT_DIR/../../lib/test-helpers.sh"
+# shellcheck source=../../lib/real-tool.sh
+source "$SCRIPT_DIR/../../lib/real-tool.sh"
 expect_exit() {
   if [[ "$2" -eq "$1" ]]; then
     pass "$3"
@@ -115,7 +117,7 @@ fi
 NOFLOCK="$TEST_TMPDIR/noflock-bin"
 mkdir -p "$NOFLOCK"
 for t in bash git jq mkdir rmdir rm mv cat sleep mktemp sync find wc grep; do
-  p="$(command -v "$t")" && ln -sf "$p" "$NOFLOCK/$t"
+  p="$(real_tool::path "$t")" && ln -sf "$p" "$NOFLOCK/$t"
 done
 nf_append() { (cd "$REPO" && PATH="$NOFLOCK" bash "$LOCAL/append.sh"); }
 printf '{"obs_id":"nf1","ts":"2026-10-21T00:00:03Z"}\n' | nf_append
