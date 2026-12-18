@@ -1456,12 +1456,16 @@ class TheBlockReachesEveryRead(unttd.Unattended):
             mock.patch.object(policy, "entry_hold", return_value=None),
             mock.patch.object(unttd.merge, "human_gated_label", return_value="h"),
             mock.patch.object(unttd.merge.postmerge, "_hold_states") as read,
-            mock.patch.object(ve, "capped_close", return_value={"closed": True}),
+            mock.patch.object(
+                ve, "capped_close", return_value={"closed": True}
+            ) as close,
         ):
-            close_capped(
+            result = close_capped(
                 REPO, 7, IDENTITY, "main", config, {"pr": {"head": {"sha": SHA}}}
             )
         read.assert_not_called()
+        self.assertIsNone(close.call_args.kwargs.get("issue_status"))
+        self.assertEqual(result, {"closed": True})
 
     def test_the_gates_capped_close_takes_the_binding_hold_labels(self) -> None:
         with (

@@ -9540,14 +9540,16 @@ class HandoffApplyTests(unittest.TestCase):
                 self.assertTrue((checkout / "tracked.txt").exists())
 
     def test_the_verdict_is_computed_in_process_for_exactly_the_one_path(self) -> None:
-        self.checkout()
+        checkout = self.checkout()
         snapshot = self.snapshot()
         evidence = self.evidence()
         with mock.patch.object(
             hygiene, "handoff_verify", wraps=hygiene.handoff_verify
         ) as verify:
-            self.apply(snapshot, evidence)
+            report = self.apply(snapshot, evidence)
         verify.assert_called_once_with(snapshot, ["checkout"], evidence)
+        self.assertEqual("completed", report["status"])
+        self.assertFalse(checkout.exists())
 
     def test_preview_never_evaluates_the_acknowledgement(self) -> None:
         self.checkout()
@@ -15535,12 +15537,16 @@ class GuardTests(unittest.TestCase):
         """Same protection on the timer thread, where the write would preempt
         `os._exit(2)` — and an exception on a background thread never reaches
         `main`'s exit-2 boundary at all, so the process would run on undenied."""
+        exit_codes: list[int] = []
         with (
-            mock.patch.object(guard.os, "_exit") as fake_exit,
+            mock.patch.object(
+                guard.os, "_exit", side_effect=exit_codes.append
+            ) as fake_exit,
             redirect_stderr(_ClosedPipeStderr()),
         ):
             guard._watchdog_fire(1.0)
         fake_exit.assert_called_once_with(2)
+        self.assertEqual([2], exit_codes)
 
     def test_undeliverable_stdout_decision_denies_at_exit_2_in_a_real_process(
         self,
@@ -15593,15 +15599,21 @@ class GuardTests(unittest.TestCase):
         ``os.close`` because ``target_fd`` stays unbound.
         """
 
+        fileno_calls = 0
+
         class _NoFdStream:
             def fileno(self) -> int:
+                nonlocal fileno_calls
+                fileno_calls += 1
                 raise io.UnsupportedOperation("fileno")
 
         with (
             mock.patch.object(guard.os, "open") as open_mock,
             mock.patch.object(guard.os, "close") as close_mock,
         ):
-            guard._discard_stream(_NoFdStream())
+            result = guard._discard_stream(_NoFdStream())
+        self.assertIsNone(result)
+        self.assertEqual(1, fileno_calls)
         open_mock.assert_not_called()
         close_mock.assert_not_called()
 
@@ -15635,10 +15647,10 @@ class GuardTests(unittest.TestCase):
 
         `_write_diagnostic`'s fallback (`_discard_stream`) opens the null
         device and `dup2`s it onto the broken fd. When fd 2 is closed
-        outright rather than left open with a dead reader, `os.open` can
-        return fd 2 itself (POSIX allocates the lowest free descriptor),
-        making the `dup2` a no-op -- and the `finally: os.close(null_fd)` that
-        followed then re-closed fd 2, undoing the very repair it just made.
+        outright rather than left open with a dead reader, `os.open` can return
+        fd 2 itself (POSIX allocates the lowest free descriptor), making the
+        `dup2` a no-op -- and the `finally: os.close(null_fd)` that followed
+        then re-closed fd 2, undoing the very repair it just made.
         `_discard_stream` now skips that close when `null_fd` is the target fd
         (#2088). Against the pre-#1524 module tail (`raise SystemExit(main())`),
         the interpreter's own shutdown flush then hits that closed fd and

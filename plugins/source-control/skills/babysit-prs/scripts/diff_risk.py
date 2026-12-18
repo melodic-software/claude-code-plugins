@@ -88,7 +88,7 @@ cap, not a raise), or removed from a job or step the head keeps.
 
 A workflow patch that gains a `_SECRET_REF` (or a bare `secrets` inside a
 `${{ }}` expression or an `if:` value, outside a string) rates HIGH as `secret-exposure-review`, and one that
-gains a `_MODEL_ACTION` or a `_MODEL_PACKAGE` run, in a workflow or a
+gains a `_MODEL_ACTIONS` step or a `_MODEL_PACKAGE` run, in a workflow or a
 composite action's `action.yml`, rates HIGH as `agent-surface-review`, each
 counted against the lines it removes, an expression split across lines read
 whole, so a move or repin is not new (a patch's secrets references are read
@@ -306,7 +306,6 @@ FLOOR_CLASSES: tuple[tuple[str, str], ...] = (
     ("plugins/source-control/skills/babysit-prs/scripts/babysit_merge_unattended.py", "trust"),
     ("plugins/source-control/skills/babysit-prs/scripts/babysit_merge_writes.py", "trust"),
     ("plugins/source-control/skills/babysit-prs/scripts/babysit_postmerge.py", "enforcement"),
-    ("plugins/source-control/skills/babysit-prs/scripts/babysit_postmerge_anchor.py", "enforcement"),
     ("plugins/source-control/skills/babysit-prs/scripts/babysit_postmerge_check.py", "enforcement"),
     ("plugins/source-control/skills/babysit-prs/scripts/babysit_postmerge_cli.py", "enforcement"),
     ("plugins/source-control/skills/babysit-prs/scripts/babysit_postmerge_cli_modes.py", "enforcement"),
@@ -314,7 +313,6 @@ FLOOR_CLASSES: tuple[tuple[str, str], ...] = (
     ("plugins/source-control/skills/babysit-prs/scripts/babysit_postmerge_context.py", "enforcement"),
     ("plugins/source-control/skills/babysit-prs/scripts/babysit_postmerge_ctx_checks.py", "enforcement"),
     ("plugins/source-control/skills/babysit-prs/scripts/babysit_postmerge_ctx_core.py", "enforcement"),
-    ("plugins/source-control/skills/babysit-prs/scripts/babysit_postmerge_ctx_lane.py", "enforcement"),
     ("plugins/source-control/skills/babysit-prs/scripts/babysit_postmerge_ctx_quarantine.py", "enforcement"),
     ("plugins/source-control/skills/babysit-prs/scripts/babysit_postmerge_ctx_runs.py", "enforcement"),
     ("plugins/source-control/skills/babysit-prs/scripts/babysit_postmerge_gate.py", "enforcement"),
@@ -948,7 +946,7 @@ COST_PATHS: tuple[str, ...] = (
 _WORKFLOWS = (".github/workflows/*.yml", ".github/workflows/*.yaml")
 _PIPELINE_CONFIG = "**/pr-pipeline.yaml"
 _COST_PRIVATE_LINE = re.compile(
-    r"\bruns-on\s*:|\bmacos\b|\bwindows\b|\bcron\s*:|[\"']cron[\"']\s*:",
+    r"\bruns-on['\"]?\s*:|\bmacos\b|\bwindows\b|\bcron\s*:|[\"']cron[\"']\s*:",
     re.IGNORECASE,
 )
 _FREE_RUNNER = re.compile(
@@ -959,7 +957,11 @@ _FREE_RUNNER = re.compile(
     ),
     re.IGNORECASE,
 )
-_RUNS_ON = re.compile(r"^(\s*)-?\s*runs-on\s*:\s*(.*)$")
+_RUNS_ON = re.compile(r"^(\s*)(?:-\s*)?['\"]?runs-on['\"]?\s*:\s*(.*)$")
+_FLOW_RUNS_ON = re.compile(
+    r"[{,][ \t]*['\"]?runs-on['\"]?\s*:\s*"
+    r"(\{[^{}]*\}|\[[^\[\]]*\]|(?:\$\{\{[^{}]*\}\}|[^,{}\[\]])*)"
+)
 
 
 def _decision_record_hint() -> str:
@@ -981,32 +983,87 @@ def _labels(value: str) -> list[str]:
     return [value] if value else []
 
 
-def _runner_values(text: str) -> list[str]:
-    """Each runs-on value in workflow text: an inline label or list (a list
-    wrapped onto continuation lines too), and a block's list items and
-    `group:`/`labels:` entries (as `group:<name>`)."""
-    values: list[str] = []
+def _flow_runners(text: str) -> list[str]:
+    """Each runs-on value inside a flow mapping whose key does not start its
+    line."""
+    code = "\n".join(_code_lines(text.split("\n")))
+    return [
+        _scalar(value) or "runs-on value not read"
+        for value in _FLOW_RUNS_ON.findall(code)
+    ]
+
+
+def _block_runners(block: list[tuple[str, bool]]) -> list[tuple[bool, str]]:
+    values: list[tuple[bool, str]] = []
+    for item, usual in block:
+        entry = _ENTRY.match(item)
+        if item.startswith("- "):
+            values.append((usual, _scalar(item[2:])))
+        elif entry and entry[2] == "group":
+            values.append(
+                (
+                    usual and item.startswith(f"{entry[2]}:"),
+                    "group:" + _scalar(entry[3] or ""),
+                )
+            )
+        elif entry and entry[2] == "labels":
+            values.append(
+                (usual and item.startswith(f"{entry[2]}:"), _scalar(entry[3] or ""))
+            )
+    items = [item for item, _ in block]
+    if items and not any(i.startswith("- ") or _ENTRY.match(i) for i in items):
+        values.append((False, _scalar(" ".join(items))))
+    return values
+
+
+def _runners(text: str) -> dict[str, list[str]]:
+    """Each runs-on value in workflow text, by how it is written: `plain` for a
+    line-start key with an inline label or list, a folded value, or an indented
+    block of list items or `group:`/`labels:` entries; `layout` for any other
+    block; `quoted` for a quoted line-start key; `flow` for a key inside a flow
+    mapping."""
+    found: dict[str, list[str]] = {
+        "plain": [],
+        "layout": [],
+        "quoted": [],
+        "flow": _flow_runners(text),
+    }
     lines = text.split("\n")
     for i, line in enumerate(lines):
         m = _RUNS_ON.match(line)
         if not m:
             continue
-        if _scalar(m[2]):
+        quoted = bool(re.search("['\"]", line[: m.start(2)]))
+        plain, layout = ("quoted", "quoted") if quoted else ("plain", "layout")
+        usual = not m[2].startswith("#")
+        inline = _scalar(m[2]) if usual else ""
+        folded = _BLOCK_SCALAR.fullmatch(inline)
+        if inline and not folded:
             value, _ = _join_flow(m[2].split(" #", 1)[0], lines, i + 1)
-            values.append(_scalar(value))
+            found[plain].append(_scalar(value))
             continue
         indent = len(m[1])
+        in_list = line.lstrip().startswith("-")
+        block: list[tuple[str, bool]] = []
         for inner in lines[i + 1 :]:
-            if inner.strip() and len(inner) - len(inner.lstrip()) <= indent:
-                break
             item = inner.strip()
-            if item.startswith("- "):
-                values.append(_scalar(item[2:]))
-            elif item.startswith("group:"):
-                values.append("group:" + _scalar(item[6:]))
-            elif item.startswith("labels:"):
-                values.append(_scalar(item[7:]))
-    return values
+            if not item:
+                continue
+            depth = len(inner) - len(inner.lstrip())
+            usual = usual and depth > indent
+            if item.startswith("#"):
+                continue
+            if depth < indent or (
+                depth == indent and (in_list or not item.startswith("- "))
+            ):
+                break
+            block.append((item, usual))
+        if folded:
+            found[plain].append(" ".join([inline, *(item for item, _ in block)]))
+            continue
+        for known, value in _block_runners(block):
+            found[plain if known else layout].append(value)
+    return found
 
 
 _ENTRY = re.compile(r"""(['"]?)([^\s'":#{}\[\],]+)\1\s*:(?:\s+(.*))?$""")
@@ -1090,14 +1147,14 @@ _RUNNER_REF = re.compile(
 )
 
 
-def _referenced_runners(text: str) -> list[str]:
+def _referenced_runners(text: str, runners: list[str]) -> list[str]:
     """The labels a `runs-on` value of `${{ matrix.<key> }}` or
-    `${{ inputs.<name> }}` can take from the text itself: each scalar value
-    of that matrix key (include entries too), and that input's default and
-    options."""
+    `${{ inputs.<name> }}` in `runners` can take from the text itself: each
+    scalar value of that matrix key (include entries too), and that input's
+    default and options."""
     refs = {
         (m[1].casefold(), m[2].casefold())
-        for value in _runner_values(text)
+        for value in runners
         if (m := _RUNNER_REF.fullmatch(value))
     }
     if not refs:
@@ -1133,19 +1190,25 @@ def _free(value: str) -> bool:
 
 
 def _new_runners(raw: Any, added: list[str], public: bool) -> list[str]:
+    """Runners the head has more of than the base, and those on added lines.
+    Values written in different ways are compared apart, so text in a script
+    never cancels a job's runner that is written another way."""
     base, head = _pair(getattr(raw, "contents", None)) or (None, None)
-    gained: Counter[str] = Counter()
+    found: list[str] = []
     if isinstance(head, str):
         before = base if isinstance(base, str) else ""
-        gained.update(_runner_values(head) + _referenced_runners(head))
-        gained.subtract(_runner_values(before) + _referenced_runners(before))
-    found = [v for v, n in gained.items() if n > 0]
+        was = _runners(before)
+        for way, now in _runners(head).items():
+            found += Counter(now + _referenced_runners(head, now)) - Counter(
+                was[way] + _referenced_runners(before, was[way])
+            )
     for line in added:
         m = _RUNS_ON.match(line)
-        if m and _scalar(m[2]):
-            found.append(_scalar(m[2]))
-        elif m and not isinstance(head, str):
-            found.append("runs-on block in unread text")
+        for value in [_scalar(m[2])] if m else _flow_runners(line):
+            if value:
+                found.append(value)
+            elif not isinstance(head, str):
+                found.append("runs-on block in unread text")
     return sorted({v for v in found if not (public and _free(v))})
 
 
@@ -1175,12 +1238,15 @@ _MODEL_NAMES = (
 _MODEL_ACTION_NAME = re.compile(
     rf"{_MODEL_NAMES}|@anthropic-ai/claude-code", re.IGNORECASE
 )
-_MODEL_ACTION = re.compile(
-    rf"\buses\s*:\s*['\"]?([^@\s'\"]*(?:{_MODEL_NAMES})[^@\s'\"]*)",
-    re.IGNORECASE,
+_MODEL_ACTIONS = tuple(
+    re.compile(
+        rf"\buses{quote}\s*:\s*['\"]?([^@\s'\"]*(?:{_MODEL_NAMES})[^@\s'\"]*)",
+        re.IGNORECASE,
+    )
+    for quote in ("", "['\"]")
 )
 _MODEL_PACKAGE = re.compile(r"@anthropic-ai/claude-code\b", re.IGNORECASE)
-_LOCAL_USES = re.compile(r"\buses\s*:\s*['\"]?([.$]/[^\s'\"#]+)", re.IGNORECASE)
+_LOCAL_USES = re.compile(r"\buses['\"]?\s*:\s*['\"]?([.$]/[^\s'\"#]+)", re.IGNORECASE)
 _ACTIONS = (".github/actions/**/action.yml", ".github/actions/**/action.yaml")
 _TIMEOUT_VALUE = re.compile(
     r"(?:^\s*(?:-\s+)?|[{,]\s*)['\"]?(?:leg-)?timeout-minutes['\"]?\s*:\s*"
@@ -1192,7 +1258,14 @@ _NUMBER = re.compile(r"[0-9]+")
 # GitHub cancels a job after 360 minutes unless timeout-minutes says otherwise:
 # https://docs.github.com/en/actions/reference/workflows-and-actions/workflow-syntax
 DEFAULT_TIMEOUT_MINUTES = 360
-_RETENTION = re.compile(r"^\s*-?\s*retention-days\s*:\s*['\"]?([0-9]+)")
+_RETENTIONS = tuple(
+    re.compile(rf"{start}retention-days{end}\s*:\s*['\"]?([0-9]+)")
+    for start, end in (
+        (r"^\s*(?:-\s*)?", ""),
+        (r"^\s*(?:-\s*)?['\"]", "['\"]"),
+        (r"[{,][ \t]*['\"]?", "['\"]?"),
+    )
+)
 # GitHub keeps artifacts and logs 90 days unless retention-days says otherwise:
 # https://docs.github.com/en/organizations/managing-organization-settings/configuring-the-retention-period-for-github-actions-artifacts-and-logs-in-your-organization
 DEFAULT_ARTIFACT_RETENTION_DAYS = 90
@@ -1384,11 +1457,25 @@ def _patch_secret_gains(patch: str) -> list[str]:
 
 
 def _new_model_legs(added: list[str], removed: list[str]) -> list[str]:
+    """Model steps the patch adds, counted over every line and again without
+    comment lines, so a step taken out of a comment counts as added. Plain and
+    quoted keys are counted apart, so JSON text never cancels a step under a plain key."""
+    code = [
+        [line for line in lines if not line.lstrip().startswith("#")]
+        for lines in (added, removed)
+    ]
+    kinds = (("leg", _MODEL_ACTIONS), ("package run", (_MODEL_PACKAGE,)))
     return [
-        f"new model leg {n}" for n in _net_added(_MODEL_ACTION.findall, added, removed)
-    ] + [
-        f"new model package run {n}"
-        for n in _net_added(_MODEL_PACKAGE.findall, added, removed)
+        f"new model {what} {n}"
+        for what, patterns in kinds
+        for n in sorted(
+            {
+                n
+                for pattern in patterns
+                for sides in ((added, removed), code)
+                for n in _net_added(pattern.findall, *sides)
+            }
+        )
     ]
 
 
@@ -1547,11 +1634,24 @@ def _composite_model_legs(f: _File, raw: Any) -> list[str]:
 def _raised_retention(added: list[str], removed: list[str]) -> list[str]:
     """Artifact `retention-days` values the patch adds above every one it
     removes, or above GitHub's default when it removes none: more storage
-    held against the free quota."""
-    new = [int(m[1]) for line in added if (m := _RETENTION.match(line))]
-    old = [int(m[1]) for line in removed if (m := _RETENTION.match(line))]
-    top = max(old, default=DEFAULT_ARTIFACT_RETENTION_DAYS)
-    return [f"retention raised to {n}" for n in new if n > top]
+    held against the free quota. A removed value under a quoted key or in a
+    flow mapping never excuses an added one under a plain key."""
+    raised: list[str] = []
+    old: list[int] = []
+    for pattern in _RETENTIONS:
+        new, gone = (
+            [
+                int(n)
+                for line in lines
+                for code in _code_lines([line])
+                for n in pattern.findall(code)
+            ]
+            for lines in (added, removed)
+        )
+        old += gone
+        top = max(old, default=DEFAULT_ARTIFACT_RETENTION_DAYS)
+        raised += [f"retention raised to {n}" for n in new if n > top]
+    return raised
 
 
 PERMISSION_WIDENING_CODE = "permission-widening-review"
@@ -1645,16 +1745,18 @@ def _opens_block_scalar(line: str) -> bool:
 
 
 def _strip_node_properties(text: str) -> str:
+    """`text` without the tag and anchor a YAML node may end it with."""
     cut = pos = len(text)
-    while True:
+    for _ in range(2):
         while pos and text[pos - 1].isspace():
             pos -= 1
         start = pos
         while start and not text[start - 1].isspace():
             start -= 1
         if not start or text[start] not in "&!":
-            return text[:cut]
+            break
         cut = pos = start
+    return text[:cut]
 
 
 def _uncommented(line: str, quote: str) -> tuple[str, str]:
@@ -1667,7 +1769,7 @@ def _uncommented(line: str, quote: str) -> tuple[str, str]:
     is read as if it opened one, to the line's end at most, so a ` #` after
     it never hides the rest."""
     carry = bool(quote)
-    i = 0
+    i = word = 0
     while i < len(line):
         c = line[i]
         if quote == '"' and c == "\\":
@@ -1682,7 +1784,9 @@ def _uncommented(line: str, quote: str) -> tuple[str, str]:
         elif c == "#" and i and line[i - 1] in " \t":
             return line[: i - 1], ""
         elif c in "'\"":
-            head = _strip_node_properties(line[:i])
+            head = line[:i]
+            if word and (word == i or line[word] in "&!"):
+                head = _strip_node_properties(line[:word])
             before = head.rstrip()
             carry = (
                 not before
@@ -1694,6 +1798,8 @@ def _uncommented(line: str, quote: str) -> tuple[str, str]:
                 )
             )
             quote = c
+        if line[i : i + 1].isspace():
+            word = i + 1
         i += 1
     return line, quote if carry else ""
 

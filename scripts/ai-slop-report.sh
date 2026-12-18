@@ -21,12 +21,8 @@ notice() { printf '::notice::%s\n' "$*"; }
 main() {
   local base="${1:-}" event="${GITHUB_EVENT_NAME:-}"
 
-  if [[ "$event" != "pull_request" ]]; then
-    notice "$PROG: declined on a ${event:-unknown} event; there is no base ref to diff against."
-    return 0
-  fi
   if [[ -z "$base" ]]; then
-    notice "$PROG: declined: no base ref was given."
+    notice "$PROG: declined on a ${event:-unknown} event; there is no base ref to diff against."
     return 0
   fi
   if ! changed_files::verify_base "$base"; then

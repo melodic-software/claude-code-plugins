@@ -367,7 +367,7 @@ REQUIRED_SECTIONS_SOURCE="plugin default, briefing (no layer sets pr_body_requir
 
 First append §2.3.5's `${OVERLAP_LINES}` to `${REFS_LINES}`. §2.4.0 starts `REFS_LINES` empty
 after §2.3.5 ran, so this is the step that carries each overlap note into `## Related` and the ad
-hoc rule below. For example, `- #20103 also changes .github/workflows/pr-merge.yml` lands under
+hoc rule below. For example, `- #20103 also changes .github/workflows/on-pull-request-merge.yml` lands under
 `## Related` beside any `Refs #Y` bullet.
 
 Build one `## <heading>` block per entry in `${SECTION_ORDER[@]}`, real content in each, never

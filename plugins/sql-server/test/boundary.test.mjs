@@ -110,18 +110,18 @@ describe('the setup scripts', () => {
 
   it('may import the kernel, the adapters, launch-args, launch.mjs and one another', () => {
     const { status, report } = plugin(
-      "import '../../../src/kernel/config/model.mjs';\nimport '../../../src/adapters/config/file.mjs';\n" +
-        "import '../../../src/mcp/launch-args.mjs';\nimport '../../../src/launch.mjs';\nimport './helper.mjs';\n",
+      "import '#src/kernel/config/model.mjs';\nimport '#src/adapters/config/file.mjs';\n" +
+        "import '#src/mcp/launch-args.mjs';\nimport '#src/launch.mjs';\nimport './helper.mjs';\n",
     );
     assert.deepEqual(report.violations, []);
     assert.equal(status, 0);
   });
 
   it('may not import a feature slice', () => {
-    const { status, report } = plugin("import '../../../src/features/read/tools.mjs';\n");
+    const { status, report } = plugin("import '#src/features/read/tools.mjs';\n");
     assert.equal(status, 1);
     assert.deepEqual(report.violations, [
-      'skills/setup/scripts/check.mjs imports ../../../src/features/read/tools.mjs: a setup script imports only the kernel, the adapters, mcp/launch-args.mjs and launch.mjs',
+      'skills/setup/scripts/check.mjs imports #src/features/read/tools.mjs: a setup script imports only the kernel, the adapters, mcp/launch-args.mjs and launch.mjs',
     ]);
   });
 });

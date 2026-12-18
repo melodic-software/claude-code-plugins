@@ -21,6 +21,7 @@ init_repo() {
   mkdir -p "$dir/scripts" "$dir/plugins/alpha" "$dir/plugins/beta"
   cat >"$dir/scripts/validate-plugins.sh" <<EOF
 #!/usr/bin/env bash
+printf '%s\n' "\${VALIDATE_CONTRACTS_BASE_REF:-}" >"$TMP/contracts-base.txt"
 if [[ "\$#" -eq 0 ]]; then
   printf 'FULL\n' >"$TMP/args.txt"
 else
@@ -51,10 +52,10 @@ init_repo "$TMP/r1"
   DIFF_BASE="$(cat "$TMP/base")" bash "$SCRIPT" scripts/validate-plugins.sh
 )
 rc=$?
-if [[ "$rc" -eq 0 && "$(cat "$TMP/args.txt")" == "--only alpha " ]]; then
-  ok "narrows validation to touched plugins"
+if [[ "$rc" -eq 0 && "$(cat "$TMP/args.txt")" == "--only alpha " && "$(cat "$TMP/contracts-base.txt")" == "$(cat "$TMP/base")" ]]; then
+  ok "narrows validation to touched plugins and exports VALIDATE_CONTRACTS_BASE_REF from DIFF_BASE"
 else
-  bad "narrows validation to touched plugins" "rc=$rc args=$(cat "$TMP/args.txt")"
+  bad "narrows validation to touched plugins and exports VALIDATE_CONTRACTS_BASE_REF from DIFF_BASE" "rc=$rc args=$(cat "$TMP/args.txt") base=$(cat "$TMP/contracts-base.txt")"
 fi
 
 init_repo "$TMP/r2"
@@ -80,10 +81,10 @@ fi
   DIFF_BASE="" bash "$SCRIPT" scripts/validate-plugins.sh
 )
 rc=$?
-if [[ "$rc" -eq 0 ]] && grep -qxF 'FULL' "$TMP/args.txt"; then
-  ok "runs full validation when DIFF_BASE is empty"
+if [[ "$rc" -eq 0 ]] && grep -qxF 'FULL' "$TMP/args.txt" && [[ "$(cat "$TMP/contracts-base.txt")" == "origin/main" ]]; then
+  ok "runs full validation and defaults VALIDATE_CONTRACTS_BASE_REF to origin/main when DIFF_BASE is empty"
 else
-  bad "runs full validation when DIFF_BASE is empty" "rc=$rc"
+  bad "runs full validation and defaults VALIDATE_CONTRACTS_BASE_REF to origin/main when DIFF_BASE is empty" "rc=$rc base=$(cat "$TMP/contracts-base.txt")"
 fi
 
 (

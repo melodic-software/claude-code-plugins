@@ -322,7 +322,16 @@ if [[ -x "$SHIM/dirname" && -x "$SHIM/sed" && -x "$SHIM/jq" ]]; then
     flag-commit-pr-skill-bypass.sh block-noncanonical-commit.sh \
     block-convention-violation.sh block-windows-drive-tmp.sh \
     block-exported-msys-pathconv.sh <<<"$PAYLOAD" >/dev/null
-  assert_eq "benign Bash dispatcher spends one jq (the shared parse), no dirname or sed" "jq" "$(cat "$SPAWN_LOG")"
+  assert_eq "benign plain-word Bash dispatcher spends zero jq, dirname, or sed" "" "$(cat "$SPAWN_LOG")"
+
+  COMPOUND_PAYLOAD='{"tool_name":"Bash","tool_input":{"command":"git status && echo ok"}}'
+  : >"$SPAWN_LOG"
+  PATH="$SHIM:$PATH" bash "$DISPATCH" --lib lib/powershell/ps-command.sh \
+    block-no-verify.sh block-dangerous-git.sh \
+    flag-commit-pr-skill-bypass.sh block-noncanonical-commit.sh \
+    block-convention-violation.sh block-windows-drive-tmp.sh \
+    block-exported-msys-pathconv.sh <<<"$COMPOUND_PAYLOAD" >/dev/null
+  assert_eq "benign compound Bash dispatcher spends one jq (the shared parse), no dirname or sed" "jq" "$(cat "$SPAWN_LOG")"
 fi
 DISPATCH_XTRACE=$(PS4='+PID=$BASHPID ' bash -x "$DISPATCH" --lib lib/powershell/ps-command.sh \
   block-no-verify.sh block-dangerous-git.sh \
@@ -331,8 +340,15 @@ DISPATCH_XTRACE=$(PS4='+PID=$BASHPID ' bash -x "$DISPATCH" --lib lib/powershell/
   block-exported-msys-pathconv.sh <<<"$PAYLOAD" 2>&1 >/dev/null) || true
 assert_absent "benign Bash dispatcher never sources ps-command.sh" \
   "$DISPATCH_XTRACE" "ps-command.sh"
-assert_eq "benign Bash dispatcher forks only the shared parse (five BASHPIDs in the xtrace)" \
-  "5" "$(grep -o 'PID=[0-9]*' <<<"$DISPATCH_XTRACE" | sort -u | wc -l | tr -d ' ')"
+assert_eq "benign plain-word Bash dispatcher forks nothing (one BASHPID in the xtrace)" \
+  "1" "$(grep -o 'PID=[0-9]*' <<<"$DISPATCH_XTRACE" | sort -u | wc -l | tr -d ' ')"
+COMPOUND_XTRACE=$(PS4='+PID=$BASHPID ' bash -x "$DISPATCH" --lib lib/powershell/ps-command.sh \
+  block-no-verify.sh block-dangerous-git.sh \
+  flag-commit-pr-skill-bypass.sh block-noncanonical-commit.sh \
+  block-convention-violation.sh block-windows-drive-tmp.sh \
+  block-exported-msys-pathconv.sh <<<'{"tool_name":"Bash","tool_input":{"command":"git status && echo ok"}}' 2>&1 >/dev/null) || true
+assert_eq "benign compound Bash dispatcher forks only the shared parse (five BASHPIDs in the xtrace)" \
+  "5" "$(grep -o 'PID=[0-9]*' <<<"$COMPOUND_XTRACE" | sort -u | wc -l | tr -d ' ')"
 # shellcheck disable=SC2016  # the child shell expands these
 seed_list() { bash -c 'source "$1/hook-bash-parse.sh"; hook::_bps_shfmt_to l "$2" && printf %s "$l"' -- "$HOOK_DIR" "$1"; }
 LS_LIST=$(seed_list 'ls')
@@ -353,7 +369,7 @@ if [[ -n "$LS_LIST" && -x "$SHIM/jq" ]]; then
   assert_eq "a seeded call allows as before" "" "$(hsd permissionDecision)"
   assert_eq "a seeded call runs no jq in bash (no parse)" "" "$(cat "$SPAWN_LOG")"
   : >"$SPAWN_LOG"
-  att_seed --bps-seeded 'git reset --hard' 'git status' "$(seed_list 'git status')"
+  att_seed --bps-seeded 'git reset --hard && true' 'git status' "$(seed_list 'git status')"
   assert_exit "a seed keyed to other text is not used: reset --hard denies" 2 "$RC"
   assert_eq "a seed keyed to other text: bash parses (one jq)" "jq" "$(cat "$SPAWN_LOG")"
 else
@@ -954,7 +970,17 @@ assert_exit "dispatched secret guard: non-repo root, outside write blocks" 2 "$G
 assert_contains "dispatched secret guard: names the pattern" "$GUARD_ERR" "AWS Access Key"
 
 BASH_ROW=$(jq -r '.hooks.PreToolUse[] | select(.matcher == "Bash|PowerShell") | .hooks[0] | if (.args | type) == "array" then (.args | map(tostring) | join(" ")) else .command end' "$HOOKS_JSON")
-read -r -a BASH_ROW_ARGS <<<"${BASH_ROW#*run-guards.sh }"
+BASH_ROW_ARGS=()
+while IFS= read -r _arg; do
+  [[ -n "$_arg" ]] && BASH_ROW_ARGS+=("$_arg")
+done < <(jq -r '.hooks.PreToolUse[] | select(.matcher == "Bash|PowerShell") | .hooks[0] |
+  if (.args | type) == "array" then
+    .args | .[(map(endswith("/run-guards.sh")) | index(true)) + 1:][]
+  elif (.command | test("^set -- ")) then
+    .command | sub("^set -- "; "") | split(" ;")[0] | split(" ")[]
+  else
+    .command | split("run-guards.sh ") | .[1] | split(" ")[]
+  end' "$HOOKS_JSON" | tr -d '\r')
 ROW_CAP=""
 for ((i = 0; i + 1 < ${#BASH_ROW_ARGS[@]}; i++)); do
   [[ "${BASH_ROW_ARGS[i]}" == --max-substitutions ]] && ROW_CAP=${BASH_ROW_ARGS[i + 1]}
@@ -1207,8 +1233,9 @@ while IFS=$'\t' read -r row_name row_timeout row_cap; do
     bad "$row_name: $BPS_BOUNDS shfmt read bound(s) of $row_cap s do not leave 4 s of its $row_timeout s timeout; pass --parse-timeout-cap"
   fi
 done < <(jq -r '.hooks | to_entries[] | .key as $ev | .value[] | .matcher as $m | .hooks[]
-  | select((.args // []) | any(endswith("/run-guards.sh")))
-  | [($ev + " " + ($m // "*")), (.timeout // 600), ((.args | index("--parse-timeout-cap")) as $i | if $i == null then "" else .args[$i + 1] end)]
+  | (if (.args | type) == "array" then .args else ((.command // "") | gsub("\""; "") | split(" ")) end) as $toks
+  | select($toks | any(endswith("/run-guards.sh") or endswith("/run-guards.sh;")))
+  | [($ev + " " + ($m // "*")), (.timeout // 600), (($toks | index("--parse-timeout-cap")) as $i | if $i == null then "" else $toks[$i + 1] end)]
   | @tsv' "$HOOKS_JSON" | tr -d '\r')
 BPS_NO_TIMEOUT_BOUNDS=$((BPS_BOUNDS + 1))
 while IFS=$'\t' read -r row_name row_timeout; do
@@ -1218,17 +1245,10 @@ while IFS=$'\t' read -r row_name row_timeout; do
     bad "$row_name: $BPS_NO_TIMEOUT_BOUNDS shfmt read bounds at the $BPS_MAX s maximum (the bash re-read counts as a full bound with no timeout command) and the seed parse do not fit its $row_timeout s timeout; lower HOOK_BPS_TIMEOUT_MAX"
   fi
 done < <(jq -r '.hooks | to_entries[] | .key as $ev | .value[] | .matcher as $m | .hooks[]
-  | select((.args // []) | (any(endswith("/run-guards.sh")) and (index("--parse-timeout-cap") == null)))
+  | (if (.args | type) == "array" then .args else ((.command // "") | gsub("\""; "") | split(" ")) end) as $toks
+  | select($toks | (any(endswith("/run-guards.sh") or endswith("/run-guards.sh;")) and (index("--parse-timeout-cap") == null)))
   | [($ev + " " + ($m // "*")), (.timeout // 600)] | @tsv' "$HOOKS_JSON" | tr -d '\r')
 
-BASH_ROW=$(jq -r '.hooks.PreToolUse[] | select(.matcher == "Bash|PowerShell") | .hooks[] | if (.args | type) == "array" then (.args | map(tostring) | join(" ")) else .command end' "$HOOKS_JSON")
-read -r -a BASH_ROW_TOKS <<<"$BASH_ROW"
-BASH_ROW_ARGS=()
-for ((i = 0; i < ${#BASH_ROW_TOKS[@]}; i++)); do
-  [[ "${BASH_ROW_TOKS[i]}" == */run-guards.sh ]] || continue
-  BASH_ROW_ARGS=("${BASH_ROW_TOKS[@]:i+1}")
-  break
-done
 ROW_MAX=""
 for ((i = 0; i + 1 < ${#BASH_ROW_ARGS[@]}; i++)); do
   [[ "${BASH_ROW_ARGS[i]}" == --max-command-len ]] && ROW_MAX=${BASH_ROW_ARGS[i + 1]}
@@ -1409,5 +1429,157 @@ assert_contains "a rewrite beside a raw updatedInput: the rewriting guard's refu
 standalone=$(bash "$TEST_TMPDIR/rw1.sh" <<<"$PAYLOAD")
 assert_absent "a rewriting guard run alone prints no refusal field" "$standalone" "_guardrailsRewriteRefusal"
 assert_contains "a rewriting guard run alone prints its updatedInput" "$standalone" '"updatedInput"'
+
+closed_rc=0
+bash "$DISPATCH" --closed --max-substitutions 0 "$TEST_TMPDIR/allow.sh" <<<"$PAYLOAD" >/dev/null 2>"$TEST_TMPDIR/closed.err" || closed_rc=$?
+assert_exit "--closed aborts closed (exit 2) on a dispatcher failure without EXEC_BASH_VERDICT_FILE" 2 "$closed_rc"
+
+early_dir="$TEST_TMPDIR/early-zero"
+mkdir -p "$early_dir"
+cp "$HOOK_DIR/abort-boundary.sh" "$HOOK_DIR/hook-json.sh" "$HOOK_DIR/hook-path.sh" \
+  "$HOOK_DIR/hook-git.sh" "$HOOK_DIR/hook-shell-words.sh" "$HOOK_DIR/hook-bash-parse.sh" \
+  "$HOOK_DIR/hook-stdin.sh" "$HOOK_DIR/hook-file-path.sh" "$HOOK_DIR/hook-output.sh" \
+  "$HOOK_DIR/hook-telemetry.sh" "$HOOK_DIR/hook-git-parse.sh" "$early_dir/"
+sed 's/^RUN_GUARDS_PRIMED=0$/exit 0/' "$HOOK_DIR/run-guards.sh" >"$early_dir/run-guards.sh"
+early_rc=0
+bash "$early_dir/run-guards.sh" --closed "$TEST_TMPDIR/allow.sh" <<<"$PAYLOAD" >/dev/null 2>&1 || early_rc=$?
+assert_exit "--closed turns a premature silent exit 0 before verdict into exit 2" 2 "$early_rc"
+
+if [[ -x "$SHIM/jq" ]]; then
+  : >"$SPAWN_LOG"
+  pw_rc=0
+  PATH="$SHIM:$PATH" bash "$DISPATCH" --closed "$TEST_TMPDIR/parse-a.sh" "$TEST_TMPDIR/parse-b.sh" \
+    <<<"$(tool_payload Bash 'git status --short')" >/dev/null 2>&1 || pw_rc=$?
+  assert_exit "plain-word fast path: benign command exits 0" 0 "$pw_rc"
+  assert_eq "plain-word fast path: runs zero jq for plain ASCII words" "0" "$(grep -cx jq "$SPAWN_LOG")"
+
+  : >"$SPAWN_LOG"
+  pw_rc=0
+  PATH="$SHIM:$PATH" CLAUDE_CODE_SESSION_ATTENDED=1 bash "$DISPATCH" --closed "$HOOK_DIR/block-dangerous-git.sh" \
+    <<<"$(tool_payload Bash 'git reset --hard')" >/dev/null 2>&1 || pw_rc=$?
+  assert_exit "plain-word fast path: refused plain-word command still denies" 2 "$pw_rc"
+  assert_eq "plain-word fast path: refused plain-word command runs zero jq" "0" "$(grep -cx jq "$SPAWN_LOG")"
+
+  : >"$SPAWN_LOG"
+  pw_rc=0
+  PATH="$SHIM:$PATH" bash "$DISPATCH" --closed "$TEST_TMPDIR/parse-a.sh" \
+    <<<"$(tool_payload Bash 'git status --short && echo ok')" >/dev/null 2>&1 || pw_rc=$?
+  assert_exit "plain-word fast path: compound command falls back to shfmt cleanly" 0 "$pw_rc"
+  assert_eq "plain-word fast path: compound command invokes shfmt+jq once" "1" "$(grep -cx jq "$SPAWN_LOG")"
+fi
+
+NOSHFMT_BIN="$TEST_TMPDIR/no-shfmt"
+mkdir -p "$NOSHFMT_BIN"
+for _t in jq cat grep sed awk tr; do
+  _p="$(type -P "$_t" 2>/dev/null || true)"
+  if [[ -n "$_p" ]]; then
+    printf '#!%s\nexec %q "$@"\n' "$BASH" "$_p" >"$NOSHFMT_BIN/$_t"
+    chmod +x "$NOSHFMT_BIN/$_t"
+  fi
+done
+if ! PATH="$NOSHFMT_BIN" HOME="$TEST_TMPDIR/empty-home" type -P shfmt >/dev/null 2>&1; then
+  ns_rc=0
+  ns_err=$(PATH="$NOSHFMT_BIN" HOME="$TEST_TMPDIR/empty-home" "$BASH" "$DISPATCH" --closed "$HOOK_DIR/block-no-verify.sh" \
+    <<<"$(tool_payload Bash 'git status --short')" 2>&1 >/dev/null) || ns_rc=$?
+  assert_exit "plain-word fast path: missing shfmt still fails closed" 2 "$ns_rc"
+  assert_contains "plain-word fast path: missing shfmt reports shfmt missing" "$ns_err" "shfmt is not on PATH"
+fi
+
+if command -v shfmt >/dev/null 2>&1 && command -v jq >/dev/null 2>&1; then
+  diff_out=$(
+    # shellcheck source=hook-shell-words.sh
+    source "$HOOK_DIR/hook-shell-words.sh"
+    # shellcheck source=hook-bash-parse.sh
+    source "$HOOK_DIR/hook-bash-parse.sh"
+    eval "$(awk '/^run_guards::bps_plain_words\(\)/,/^}/' "$DISPATCH")"
+    accept_cmds=(
+      'true'
+      'git status --short'
+      $'  git   status\t--short  '
+      'git commit -m "feat: add x"'
+      "git commit -m 'feat: add x'"
+      'echo "" '\'''\'''
+      'cmd @splat a,b %foo +bar -baz /a/b:c.d'
+      'ifdef done1 timeout ./run.sh'
+      'git push origin HEAD --force-with-lease'
+      'gh pr view 123 --json state,title'
+      'git "commit" '\''-m'\'' "hello world"'
+    )
+    for c in "${accept_cmds[@]}"; do
+      __rg_pw=()
+      __rg_pw_q=()
+      if ! run_guards::bps_plain_words "$c"; then
+        printf 'DECLINED:%s\n' "$c"
+        continue
+      fi
+      fast_sig="${#__rg_pw[@]}|${__rg_pw[*]}|${__rg_pw_q[*]}"
+      sh_sig=""
+      # shellcheck disable=SC2329  # invoked via callback name by hook::bash_parse_segments_uncached
+      _diff_cb() { sh_sig="$#|$*|${HOOK_SEG_WORD_QUOTED[*]}"; }
+      hook::bash_parse_segments_uncached "$c" _diff_cb
+      [[ "$fast_sig" == "$sh_sig" ]] || printf 'MISMATCH:%s:fast=%s:shfmt=%s\n' "$c" "$fast_sig" "$sh_sig"
+    done
+    decline_cmds=(
+      'git log --format=%H'
+      'FOO=1 git status'
+      'echo $HOME'
+      'echo "$HOME"'
+      'echo `id`'
+      'echo "a\\x"'
+      'echo "hi!"'
+      'git status && echo ok'
+      'git status | cat'
+      'git status; echo ok'
+      'echo hi >out'
+      'cat <in'
+      'echo *.sh'
+      'echo ~/repo'
+      '! git status'
+      'if true'
+      '"if" arg'
+      'for x in a'
+      '. script.sh'
+      'foo"bar"'
+      '--flag="val"'
+      $'echo a\necho b'
+      'echo "unclosed'
+    )
+    for c in "${decline_cmds[@]}"; do
+      __rg_pw=()
+      __rg_pw_q=()
+      run_guards::bps_plain_words "$c" && printf 'UNEXPECTED_ACCEPT:%s\n' "$c"
+    done
+  )
+  assert_eq "plain-word fast path matches shfmt+jq on corpus and declines non-plain inputs" "" "$diff_out"
+fi
+
+for ev in PreToolUse PreSkillShellCommand; do
+  row_cmd=$(jq -r --arg ev "$ev" '.hooks[$ev][] | select(.matcher == "Bash|PowerShell") | .hooks[0].command' <"$HOOK_DIR/hooks.json")
+  fake_root="$TEST_TMPDIR/bash-c-$ev"
+  mkdir -p "$fake_root/hooks"
+  printf 'return 0\n' >"$fake_root/hooks/run-guards.sh"
+  b_rc=0
+  b_out=$(CLAUDE_PLUGIN_ROOT="$fake_root" "$BASH" -c "$row_cmd" <<<"$PAYLOAD" 2>/dev/null) || b_rc=$?
+  assert_exit "$ev Bash|PowerShell hooks.json bash -c denies early return 0 without verdict" 2 "$b_rc"
+  assert_eq "$ev Bash|PowerShell hooks.json bash -c emits no allow output on early return" "" "$b_out"
+
+  rm -f "$fake_root/hooks/run-guards.sh"
+  b_rc=0
+  b_out=$(CLAUDE_PLUGIN_ROOT="$fake_root" "$BASH" -c "$row_cmd" <<<"$PAYLOAD" 2>/dev/null) || b_rc=$?
+  assert_exit "$ev Bash|PowerShell hooks.json bash -c denies missing run-guards.sh" 2 "$b_rc"
+  assert_eq "$ev Bash|PowerShell hooks.json bash -c emits no allow output on missing script" "" "$b_out"
+
+  mkdir -p "$fake_root/lib/powershell"
+  cp "$HOOK_DIR/run-guards.sh" "$HOOK_DIR/abort-boundary.sh" "$HOOK_DIR/hook-json.sh" "$HOOK_DIR/hook-path.sh" \
+    "$HOOK_DIR/hook-git.sh" "$HOOK_DIR/hook-shell-words.sh" "$HOOK_DIR/hook-bash-parse.sh" \
+    "$HOOK_DIR/hook-stdin.sh" "$HOOK_DIR/hook-file-path.sh" "$HOOK_DIR/hook-output.sh" \
+    "$HOOK_DIR/hook-telemetry.sh" "$HOOK_DIR/hook-git-parse.sh" "$fake_root/hooks/"
+  printf '# stub\n' >"$fake_root/lib/powershell/ps-command.sh"
+  printf ': "${GUARDRAILS_TEST_UNBOUND_CRASH?forced}"\n' >"$fake_root/hooks/block-no-verify.sh"
+  b_rc=0
+  b_out=$(CLAUDE_PLUGIN_ROOT="$fake_root" "$BASH" -c "$row_cmd" <<<"$PAYLOAD" 2>/dev/null) || b_rc=$?
+  assert_exit "$ev Bash|PowerShell hooks.json bash -c denies crashing guard via --closed" 2 "$b_rc"
+  assert_absent "$ev Bash|PowerShell hooks.json bash -c emits no allow decision on crashing guard" "$b_out" '"allow"'
+done
 
 report

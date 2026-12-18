@@ -286,7 +286,8 @@ class SampleTests(Case):
                     {"id": f"x{k}", "stratum": "queue", "rule_key": key}
                     for k in range(3)
                 ]
-                self.sample_error(rows)
+                summary = self.sample_error(rows)
+                self.assertIn("rule_key", summary)
 
     def test_a_stratum_outside_the_route_strata_is_an_error(self) -> None:
         rows = [

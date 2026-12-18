@@ -205,8 +205,7 @@ class PostMergeGate:
     """The post-merge check's answer, as `assess()` consumes it: a refusal
     (a failure or an unreadable verdict) or None, the verdict's report, and
     the `verified` callable `in_flight` judges each auto-merge with, and the
-    floor the check read from when it names one (the lane's anchored floor,
-    `babysit_postmerge.lane_floor`)."""
+    floor the check read from when it names one."""
 
     refusal: str | None
     report: Mapping[str, Any]

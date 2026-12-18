@@ -1,0 +1,71 @@
+name: PR Hook Budget Windows
+
+on:
+  workflow_call:
+
+permissions:
+  contents: read
+
+jobs:
+  check-hook-budget-windows:
+    name: Check Hook Budget Windows
+    runs-on: windows-2025
+    timeout-minutes: 20
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - name: Check out
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - name: Decide whether the git-hook time budget applies
+        id: hook_budget_scope
+        run: bash .github/scripts/pr-require-checks/run-hook-time-budget.sh --scope-only
+      - name: Set up Python
+        if: steps.hook_budget_scope.outputs.applies == 'true'
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version-file: .python-version
+      - name: Install pinned shfmt
+        if: steps.hook_budget_scope.outputs.applies == 'true'
+        uses: $/.github/actions/setup-pinned-shfmt
+      - name: Install pinned gitleaks
+        if: steps.hook_budget_scope.outputs.applies == 'true'
+        uses: $/.github/actions/setup-pinned-gitleaks
+      - name: Read the Go and goimports pins the Linux job uses
+        id: go_pins
+        if: steps.hook_budget_scope.outputs.applies == 'true'
+        run: bash .github/scripts/pr-require-checks/read-go-pins.sh
+      - name: Set up the pinned Go
+        if: steps.hook_budget_scope.outputs.applies == 'true'
+        uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version: ${{ steps.go_pins.outputs.go }}
+          cache: false
+      - name: Install the hook tools the Windows image lacks
+        if: steps.hook_budget_scope.outputs.applies == 'true'
+        timeout-minutes: 5
+        env:
+          GOIMPORTS_VERSION: ${{ steps.go_pins.outputs.goimports }}
+          GOTOOLCHAIN: local
+        run: bash .github/scripts/pr-require-checks/install-windows-hook-tools.sh ruff pygments
+      - name: Install the node hook tools
+        if: steps.hook_budget_scope.outputs.applies == 'true'
+        timeout-minutes: 5
+        env:
+          npm_config_audit: "false"
+          npm_config_fund: "false"
+          npm_config_fetch_timeout: "60000"
+          npm_config_globalconfig: ${{ github.workspace }}/.github/npm-fetch.npmrc
+        run: bash .github/scripts/pr-require-checks/install-root-node-tools.sh --add-path
+      - name: Verify every git hook stays within its time budget on Windows
+        if: steps.hook_budget_scope.outputs.applies == 'true'
+        run: bash .github/scripts/pr-require-checks/run-hook-time-budget.sh
+      - name: Log the API budget at the end
+        if: always()
+        timeout-minutes: 1
+        uses: $/.github/actions/log-api-budget
+        with:
+          tokens: github-token

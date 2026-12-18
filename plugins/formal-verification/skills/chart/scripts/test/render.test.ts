@@ -21,6 +21,7 @@ const deps = process.env.STATECHART_RENDER_DEPS;
 const skip =
   !deps &&
   "set STATECHART_RENDER_DEPS to a folder whose node_modules holds pele 1.9.0, mermaid 11.16.0 and jsdom 26.1.0";
+const skipOpt = { skip };
 const installed = () => createRequire(path.join(String(deps), "package.json"));
 
 let render: Render;
@@ -49,21 +50,23 @@ for (const chart of charts) {
   const marks = [...text.matchAll(/^ {2}class (\w+) (\w+)$/gm)];
   for (const [, , mark] of marks) classes.add(mark);
 
-  test(`${name} renders in Pele 1.9.0 with each class on its node`, { skip }, () => {
+  test(`${name} renders in Pele 1.9.0 with each class on its node`, skipOpt, () => {
     const { svg } = render(text);
     assert.match(svg, /^<svg /);
     for (const [, id, mark] of marks)
       assert.match(svg, new RegExp(`class="pele-node[^"]* ${mark}\\b[^"]*" data-id="${id}"`), id);
   });
 
-  test(`${name} parses in mermaid.js, which chat views use`, { skip }, async () => {
+  test(`${name} parses in mermaid.js, which chat views use`, skipOpt, async () => {
     await assert.doesNotReject(mermaid.parse(text));
   });
 }
 
-test("random labels and colors keep their text and the chart's shape in Mermaid and Pele", { skip }, async () => {
+test("random labels and colors keep their text and the chart's shape in Mermaid and Pele", skipOpt, async () => {
   const { drawn, refused, failure } = await fuzz({ seed: 1, charts: 500, render, mermaid, html });
-  if (failure) assert.fail(failure);
+  if (failure) {
+    assert.fail(failure);
+  }
   assert.ok(drawn > 400 && refused > 20, `${drawn} charts drawn, ${refused} refused`);
 });
 
@@ -90,7 +93,7 @@ const pathPoints = (d: string) => {
   return points;
 };
 
-test("an arrow into a parent from its only way in stays out of the parent's title bar in Pele 1.9.0", { skip }, () => {
+test("an arrow into a parent from its only way in stays out of the parent's title bar in Pele 1.9.0", skipOpt, () => {
   const graph: Graph = { states: new Map(), steps: [] };
   for (const [id, at] of [
     ["ask", "Asking your view for labels"],

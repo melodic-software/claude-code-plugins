@@ -4,7 +4,7 @@ import { basename, dirname, isAbsolute, join, relative, resolve, sep } from 'nod
 import { ConfigError, createConfigParser, parseConfigText } from '../../kernel/config/model.mjs';
 
 const parseConfig = createConfigParser(
-  JSON.parse(readFileSync(new URL('../../../schemas/config.v1.schema.json', import.meta.url), 'utf8')),
+  JSON.parse(readFileSync(new URL(import.meta.resolve('#schemas/config.v1.schema.json')), 'utf8')),
 );
 
 /** How long the watcher waits after the last event before it reports a change, and how often the poll fallback stats the file. */

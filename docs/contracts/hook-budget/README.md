@@ -174,7 +174,7 @@ Every shipped hook row, except the shell-form rows named under "Scope", is exec 
   [Which rows set `onFailure: "block"`](#which-rows-set-onfailure-block)). With node present and bash
   unresolvable, the launcher exits 1: a non-blocking hook error and not a guard block, and the guard
   script does not run ([The `exec-bash.mjs` launcher](#the-exec-bashmjs-launcher)).
-- **Scope.** These rows stay shell form: the fleet's one `SessionStart` node-notice row and the `hook-failure-audit` Stop row, both in `plugin-diagnostics`, so they can report a missing `node` (the [prerequisites convention](../prerequisites/README.md#hook-notices)); and every row that starts its script through `lib/node-or-skip.sh` (`git grep -n 'node-or-skip.sh' -- 'plugins/*/hooks/hooks.json'` lists them); and the discovery and multi-agent docs-fetcher `Bash` gate rows, `"shell": "bash"` with a front check that starts `node` only for a payload naming a fetcher agent, so a `Bash` call outside those agents starts no `node` ([#21218](https://github.com/melodic-software/claude-code-plugins/issues/21218); `lib/docs-fetcher-gate.test.mjs` pins both rows).
+- **Scope.** These rows stay shell form: the fleet's one `SessionStart` node-notice row and the `hook-failure-audit` Stop row, both in `plugin-diagnostics`, so they can report a missing `node` (the [prerequisites convention](../prerequisites/README.md#hook-notices)); and every row that starts its script through `lib/node-or-skip.sh` (`git grep -n 'node-or-skip.sh' -- 'plugins/*/hooks/hooks.json'` lists them); the discovery and multi-agent docs-fetcher `Bash` gate rows, `"shell": "bash"` with a front check that starts `node` only for a payload naming a fetcher agent, so a `Bash` call outside those agents starts no `node` ([#21218](https://github.com/melodic-software/claude-code-plugins/issues/21218); `lib/docs-fetcher-gate.test.mjs` pins both rows); and the guardrails `PreToolUse` `Bash|PowerShell`, `PreSkillShellCommand` `Bash|PowerShell`, and `PreToolUse` `Bash|Monitor` rows, `"shell": "bash"` sourcing `run-guards.sh --closed` in-process (with a plain-word parse fast path) for `Bash|PowerShell` and front-checking `until`, `--watch`, and `/dev/null` with shell builtins for `Bash|Monitor`, so benign `Bash` calls start no `node` ([#21217](https://github.com/melodic-software/claude-code-plugins/issues/21217); `plugins/guardrails/hooks/exec-bash.test.sh` and `plugins/guardrails/hooks/bash-row-parity.test.sh` pin them).
   Neither check script inspects a shell-form row; `scripts/node-notice-rows.test.sh` pins the node-notice
   row (and the matcher that skips it on compaction) and the hook test of `plugin-diagnostics` pins its Stop row, so a sweep back to `node` fails them. A plugin hook config carries no
   `${user_config.*}` token (the [philosophy Hooks row](../../plugin-philosophy.md#component-stances)),
@@ -316,7 +316,7 @@ them, and `plugins/guardrails/hooks/onfailure-rows.test.sh` fails when a row gai
 
 | Plugin | Row | Why `block` |
 | --- | --- | --- |
-| guardrails | `PreToolUse` `Write\|Edit\|NotebookEdit`; the GitHub MCP file-write row; the MCP merge row; the GitHub MCP comment row; `Bash\|PowerShell`; `PreSkillShellCommand` `Bash\|PowerShell`, the same guards on a skill's injected commands ([#18985](https://github.com/melodic-software/claude-code-plugins/issues/18985)) | Each row runs the launcher with `--fail-closed --require-verdict`, which denies when the dispatcher's bash dies by a signal, exits with a status other than 0 or 2, or ends without a verdict. The launcher still exits 1 when no bash resolves, and it cannot act at all when `node` is missing or the hook times out. `block` denies in those three cases too |
+| guardrails | `PreToolUse` `Write\|Edit\|NotebookEdit`; the GitHub MCP file-write row; the MCP merge row; the GitHub MCP comment row; `Bash\|PowerShell`; `PreSkillShellCommand` `Bash\|PowerShell`, the same guards on a skill's injected commands ([#18985](https://github.com/melodic-software/claude-code-plugins/issues/18985)) | The Write/Edit and MCP rows run the launcher with `--fail-closed --require-verdict`, which denies when the dispatcher's bash dies by a signal, exits with a status other than 0 or 2, or ends without a verdict; `block` denies when bash is unresolvable, `node` is missing, or the hook times out. The `Bash\|PowerShell` rows run shell form under `"shell": "bash"` with `run-guards.sh --closed` ([#21217](https://github.com/melodic-software/claude-code-plugins/issues/21217)), where `run-guards.sh`'s closed abort boundary and `block` deny on a missing bash, crash, unexpected exit, or timeout without starting `node` |
 | disk-hygiene | `PreToolUse` `Bash(*hygiene.py*)` and `PowerShell(*hygiene.py*)` | The command names the clean engine. With no Python, the launcher already denies such a call. `block` also denies it when `node` or bash is missing, when the guard crashes, and on a timeout |
 | discovery | `PreToolUse` `Bash`, the docs-fetcher gate | If the gate fails, `discovery:docs-fetcher`, the agent that reads untrusted pages, gets a `Bash` with no gate on it |
 | multi-agent | `PreToolUse` `Bash`, the docs-fetcher gate, one row holding both the docs-fetcher's and the registry-fetcher's host groups; `PreToolUse` `WebFetch`, the drift-checker gate | The same holds for `multi-agent:docs-fetcher` and `multi-agent:registry-fetcher`. If the fetch gate fails, the drift checker can fetch any URL |
@@ -326,10 +326,11 @@ and outside their agent they allow every call. With `block`, a gate that cannot 
 (10 s) denies the main thread's call too. The two docs-fetcher `Bash` rows are shell form under
 `"shell": "bash"`: a front check reads the payload with shell builtins and starts `node` only when
 the payload names one of the row's fetcher agents, so outside those agents a missing `node` no
-longer denies the call, while a missing bash or a stalled payload still does. A host with no `node`
-loses its guardrails `Bash` either way. With plugin-diagnostics enabled, its `SessionStart` node notice says `node` is missing and names
-`/harness-ops:prerequisites`. That skill's own `Bash` call is denied too, and the denial names the missing
-`node`.
+longer denies the call, while a missing bash or a stalled payload still does. The guardrails
+`Bash|PowerShell` rows are also shell form under `"shell": "bash"` with `run-guards.sh --closed`,
+so a missing `node` no longer denies `Bash` calls there either, while a missing bash, crash, or
+timeout still does (and Write/Edit or MCP calls still deny without `node`). With plugin-diagnostics enabled, its `SessionStart` node notice says `node` is missing and names
+`/harness-ops:prerequisites`.
 
 These rows do not set `block`:
 

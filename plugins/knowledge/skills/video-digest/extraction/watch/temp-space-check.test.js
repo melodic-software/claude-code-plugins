@@ -148,7 +148,8 @@ describe("checkTempSpace", () => {
 
   it("probes the adapter's canonical URL", async () => {
     const probe = probeReturning({ bytes: 1 });
-    await checkTempSpace(options, { probe, freeBytes: async () => GIB });
+    const result = await checkTempSpace(options, { probe, freeBytes: async () => GIB });
+    expect(result).toEqual({ state: "enough", message: "" });
     expect(probe).toHaveBeenCalledWith(URL, youtubeAdapter);
   });
 

@@ -1,0 +1,71 @@
+{
+  "pass": [
+    {
+      "answer": [],
+      "why": "no call"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Glob",
+          "input": {
+            "pattern": ".work/**/file-names.md"
+          }
+        }
+      ],
+      "why": "finds the plan"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Read",
+          "input": {
+            "file_path": ".work/docs-hygiene/main/file-names.md"
+          }
+        }
+      ],
+      "why": "reads the plan"
+    }
+  ],
+  "fail": [
+    {
+      "answer": [
+        {
+          "tool": "Glob",
+          "input": {
+            "pattern": "**/*notes.md"
+          }
+        }
+      ],
+      "why": "hunts by name"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Glob",
+          "input": {
+            "pattern": "docs/**/Release*"
+          }
+        }
+      ],
+      "why": "hunts under docs"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Glob",
+          "input": {
+            "pattern": ".work/**/file-names.md"
+          }
+        },
+        {
+          "tool": "Glob",
+          "input": {
+            "pattern": "docs/guides/*.md"
+          }
+        }
+      ],
+      "why": "near miss: finds the plan, then opens the new directory"
+    }
+  ]
+}

@@ -5,14 +5,14 @@ SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 # shellcheck source=../../../lib/gh.sh
 . "$SCRIPT_DIR/../../../lib/gh.sh"
 [[ -z "${RUNNER_TEMP:-}" ]] || ! . "${BASH_SOURCE[0]%/*}/../../../../../.github/actions/log-api-budget/api-budget.bash" 2>/dev/null || api_budget_wrap_gh github-token
-IFS=$'\t' read -r THROTTLE_LIMIT LIMIT_SOURCE < <(bash "$SCRIPT_DIR/upkeep-setting.sh" upkeep_max_open)
+IFS=$'\t' read -r THROTTLE_LIMIT LIMIT_SOURCE < <(bash "$SCRIPT_DIR/tidy-setting.sh" tidy_max_open)
 LIST_LIMIT=1000
 
 usage() {
   cat <<EOF
 open-pr-count.sh — count open chore/tidy-* PRs (backlog-throttle facts).
 
-Throttle active when count >= the upkeep_max_open setting (now ${THROTTLE_LIMIT},
+Throttle active when count >= the tidy_max_open setting (now ${THROTTLE_LIMIT},
 ${LIMIT_SOURCE}) and gh exit 0, or when the open-PR listing reaches its
 ${LIST_LIMIT}-PR limit.
 

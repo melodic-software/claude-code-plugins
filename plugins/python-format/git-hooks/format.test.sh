@@ -9,6 +9,8 @@ unset GIT_DIR GIT_WORK_TREE GIT_CONFIG GIT_INDEX_FILE CLAUDECODE AI_AGENT
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 CHECK="$HERE/format.sh"
 PLUGIN="$(cd "$HERE/.." && pwd)"
+# shellcheck source=../lib/real-tool.sh
+source "$PLUGIN/lib/real-tool.sh"
 
 WORK="$(mktemp -d)"
 trap 'rm -rf "$WORK"' EXIT
@@ -223,7 +225,7 @@ expect "--worktree: the file keeps its bytes" "x=1" "$(cat "$REPO/a.py")"
 NORUFF="$WORK/noruff"
 mkdir -p "$NORUFF"
 for t in git bash sed awk cat mktemp rm dirname grep tr sh head; do
-  ln -s "$(command -v "$t")" "$NORUFF/$t"
+  ln -s "$(real_tool::path "$t")" "$NORUFF/$t"
 done
 new_repo
 printf 'x=1\n' >"$REPO/a.py"
