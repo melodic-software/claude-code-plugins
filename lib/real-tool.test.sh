@@ -73,12 +73,16 @@ out="$(hash -p "$GUARD/rm" rm && real_tool::path rm)"
 [[ "$out" == "$GUARD/"* ]] && in_guard=yes || in_guard=no
 assert_eq "a hashed stand-in is not returned" no "$in_guard"
 
-mkdir -p "$TEST_TMPDIR/a" "$TEST_TMPDIR/b"
-printf '#!/bin/sh\n' >"$TEST_TMPDIR/b/sometool"
-chmod +x "$TEST_TMPDIR/b/sometool"
+mkdir -p "$TEST_TMPDIR/a" "$TEST_TMPDIR/b" "$TEST_TMPDIR/c" "$TEST_TMPDIR/my-rm-guard-tools"
+for d in b c my-rm-guard-tools; do
+  printf '#!/bin/sh\n' >"$TEST_TMPDIR/$d/sometool"
+  chmod +x "$TEST_TMPDIR/$d/sometool"
+done
 cp "$GUARD/rm" "$GUARD/sometool"
-out="$(PATH="$GUARD:$TEST_TMPDIR/a:$TEST_TMPDIR/b" real_tool::path sometool)"
+out="$(PATH="$GUARD:$TEST_TMPDIR/a:$TEST_TMPDIR/b:$TEST_TMPDIR/c" real_tool::path sometool)"
 assert_eq "the first match outside rm-guard wins" "$TEST_TMPDIR/b/sometool" "$out"
+out="$(PATH="$TEST_TMPDIR/my-rm-guard-tools:$TEST_TMPDIR/b" real_tool::path sometool)"
+assert_eq "a folder whose name only contains rm-guard is searched" "$TEST_TMPDIR/my-rm-guard-tools/sometool" "$out"
 
 if [[ -x /bin/rm ]]; then
   out="$(PATH="$GUARD" real_tool::path rm)"

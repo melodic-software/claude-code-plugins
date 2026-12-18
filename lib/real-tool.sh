@@ -13,8 +13,11 @@ real_tool::path() {
     rest="${rest#*:}"
     [[ "/$entry/" == */rm-guard/* ]] || kept+="$entry:"
   done
-  # Assigning PATH clears the hash table, which type -P would otherwise read first.
-  [[ -z "$kept" ]] || found="$(PATH="${kept%:}" type -P -- "$1")"
+  # type -P reads the hash table first; hash -r empties it where a PATH assignment alone may not.
+  [[ -z "$kept" ]] || found="$(
+    hash -r
+    PATH="${kept%:}" type -P -- "$1"
+  )"
   if [[ -z "$found" && -f "/bin/$1" && -x "/bin/$1" ]]; then
     found="/bin/$1"
   fi
