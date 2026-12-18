@@ -427,7 +427,7 @@ jobs:
           PR_HEAD_REPO: ${{ github.event.pull_request.head.repo.full_name }}
           PR_AUTHOR: ${{ github.event.pull_request.user.login }}
           PR_CHANGED_FILES: ${{ github.event.pull_request.changed_files }}
-          MERGE_GROUP_BASE_REF: ${{ github.event.merge_group.base_ref }}
+          EVENT_BASE_REF: ${{ github.event.pull_request.base.ref || github.event.merge_group.base_ref }}
           STANDARDS_DIR: ${{ steps.standards.outputs.path }}
           BASE_DIR: ${{ github.workspace }}/.base
         run: |

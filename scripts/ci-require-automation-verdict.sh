@@ -19,7 +19,7 @@ PR_HEAD_SHA="${PR_HEAD_SHA:-}"
 PR_HEAD_REPO="${PR_HEAD_REPO:-}"
 PR_AUTHOR="${PR_AUTHOR:-}"
 PR_CHANGED_FILES="${PR_CHANGED_FILES:-}"
-MERGE_GROUP_BASE_REF="${MERGE_GROUP_BASE_REF:-}"
+EVENT_BASE_REF="${EVENT_BASE_REF:-}"
 
 if [[ "$EVENT_NAME" == merge_group ]]; then
   pr=$(sed -nE 's#^(refs/heads/)?gh-readonly-queue/.+/pr-([0-9]+)-[0-9a-f]{40}$#\2#p' <<<"$GITHUB_REF")
@@ -206,33 +206,37 @@ elif [[ "$pr_author" == "melodic-release[bot]" ]]; then
 fi
 expected_base=""
 require_review_base() {
-  local run_json="$1" run_url="$2" run_id run_attempt telemetry recorded problem remedy
-  remedy="Start a review of the current base on this head by closing and reopening #$pr, or, if #$pr has no 'do-not-merge' hold, by adding and then removing that label; a held pull request is reviewed once its hold is lifted under the hold rules. Then re-run CI Status. Re-running that review repeats the base it already reviewed, and a dispatched review does not count here."
+  local run_json="$1" run_url="$2" run_id run_attempt event_base telemetry recorded problem="" remedy
+  remedy="If #$pr has no 'do-not-merge' hold, start a review of the current base on this head by closing and reopening #$pr or by adding and then removing that label; a held pull request is reviewed once its hold is lifted under the hold rules. Then re-run CI Status. Re-running that review repeats the base it already reviewed, and a dispatched review does not count here."
+  event_base="${EVENT_BASE_REF#refs/heads/}"
   if [[ "$EVENT_NAME" == merge_group ]]; then
-    expected_base="${MERGE_GROUP_BASE_REF#refs/heads/}"
+    expected_base="$event_base"
   else
     expected_base=$(gh_read "repos/$GITHUB_REPOSITORY/pulls/$pr" --jq '.base.ref // ""') || expected_base=""
   fi
   run_id=$(jq -r '.id // ""' <<<"$run_json")
   run_attempt=$(jq -r '.run_attempt // 1' <<<"$run_json")
-  telemetry=""
-  if [[ -n "$expected_base" ]]; then
-    telemetry=$(verdict_telemetry "$GITHUB_REPOSITORY" "$run_id" "$run_attempt" "$pr")
-  fi
   if [[ -z "$expected_base" ]]; then
     problem="could not be checked against #$pr's base branch, which this run could not read"
     remedy="Re-run CI Status."
-  elif [[ -z "$telemetry" ]]; then
-    problem="has no readable telemetry naming the base branch it reviewed"
-    remedy="Re-run CI Status; if the telemetry stays unreadable, ${remedy,}"
-  else
-    recorded=$(verdict_recorded_base "$telemetry" "$run_id" "$run_attempt" "$pr")
-    case "$recorded" in
-      "$expected_base") return 0 ;;
-      "") problem="does not record the base branch it reviewed" ;;
-      "~several") problem="records more than one base branch" ;;
-      *) problem="reviewed #$pr against '$recorded', and its base branch is now '$expected_base'" ;;
-    esac
+  elif [[ "$event_base" != "$expected_base" ]]; then
+    problem="could not be checked: this CI Status run is for base branch '$event_base', and #$pr's base branch is now '$expected_base'"
+    remedy="Re-run the newest CI Status run of #$pr."
+  fi
+  if [[ -z "$problem" ]]; then
+    telemetry=$(verdict_telemetry "$GITHUB_REPOSITORY" "$run_id" "$run_attempt" "$pr")
+    if [[ -z "$telemetry" ]]; then
+      problem="has no readable telemetry naming the base branch it reviewed"
+      remedy="Re-run CI Status. If the telemetry stays unreadable: $remedy"
+    else
+      recorded=$(verdict_recorded_base "$telemetry" "$run_id" "$run_attempt" "$pr")
+      case "$recorded" in
+        "$expected_base") return 0 ;;
+        "") problem="does not record the base branch it reviewed" ;;
+        "~several") problem="records more than one base branch" ;;
+        *) problem="reviewed #$pr against '$recorded', and its base branch is now '$expected_base'" ;;
+      esac
+    fi
   fi
   echo "::error::$head_sha: On Pull Request Review run ($run_url) $problem; refusing merge. $remedy"
   exit 1
