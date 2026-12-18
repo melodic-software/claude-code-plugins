@@ -29,7 +29,7 @@ import threading
 import time
 import uuid
 from collections import Counter
-from collections.abc import Callable
+from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 from enum import Enum
 from pathlib import Path
@@ -172,8 +172,8 @@ def run_write_denials(run_dir: str) -> list[str]:
     the sandbox protects only the settings files. Exact paths, since on Linux a `denyWrite`
     entry takes no wildcard but a trailing `/**`.
 
-    https://code.claude.com/docs/en/sandbox-reference#configuration-files-that-sandboxed-writes-can-fail-on
-    https://code.claude.com/docs/en/settings-reference#where-wildcards-work-in-sandbox-paths
+    https://code.claude.com/docs/en/sandbox-reference#protected-paths
+    https://code.claude.com/docs/en/settings-reference#sandbox-path-prefixes
     """
     resolved = Path(run_dir).resolve()
     origin = resolved / RUN_ORIGIN
@@ -185,12 +185,12 @@ def run_write_denials(run_dir: str) -> list[str]:
 
 
 def run_settings(
-    plugin_configs: dict | None = None,
+    plugin_configs: dict[str, Any] | None = None,
     writable: list[str] | tuple[str, ...] = (),
-    enabled_plugins: dict | None = None,
+    enabled_plugins: dict[str, Any] | None = None,
     fixture: str | None = None,
     denials: list[str] | tuple[str, ...] = (),
-) -> dict:
+) -> dict[str, Any]:
     """`--settings` for a real-setup run: the installed session-flow off, so only the copy
     under test loads (probes.md P7); every shell command in the OS sandbox with no network
     host allowed and no unsandboxed retry, the session refusing to start without the
@@ -334,7 +334,9 @@ def proc_entry(pid: int) -> tuple[int, list[str]] | None:
     return ppid, argv
 
 
-def isolated_session(pid: int, read=proc_entry) -> str | None:
+def isolated_session(
+    pid: int, read: Callable[[int], tuple[int, list[str]] | None] = proc_entry
+) -> str | None:
     """The argv of an ancestor `claude` started with --worktree/-w, else None.
 
     The Bash guard refuses `claude plugin eval` in such a session, so the harness must
@@ -381,8 +383,13 @@ GIT_CONFIG = (
 
 
 def child_env(
-    parent: dict, *, tmpdir: str, stub_bin: str | None, gh_config: str, profiles: str
-) -> dict:
+    parent: dict[str, str],
+    *,
+    tmpdir: str,
+    stub_bin: str | None,
+    gh_config: str,
+    profiles: str,
+) -> dict[str, str]:
     """Environment for an eval child: scrubbed, stub `gh` (when given) first on PATH, an empty
     gh config, and `profiles`, an empty Anthropic configuration directory
     (https://platform.claude.com/docs/en/manage-claude/wif-reference#configuration-directory):
@@ -652,7 +659,7 @@ def git_tampering(repo: Path) -> str | None:
     """What a run left in `repo` that would make git, run outside the sandbox, load
     configuration a sandboxed command wrote, or None. Claude Code runs git for its start-up
     status outside the sandbox, and the sandbox leaves most of `.git` writable
-    (https://code.claude.com/docs/en/sandbox-reference#git-data-written-inside-the-sandbox):
+    (https://code.claude.com/docs/en/sandbox-reference#git-data):
     `commondir` points git at another repository's configuration, and a nested repository or
     submodule brings its own (https://git-scm.com/docs/gitrepository-layout)."""
     git, above = repo / ".git", repo.parent / ".git"
@@ -716,7 +723,9 @@ def writer_tokens(events: list[dict]) -> dict:
     return reader_tokens(events, whole=True)
 
 
-def reader_tokens(events: list[dict], *, whole: bool = False) -> dict:
+def reader_tokens(
+    events: list[dict[str, Any]], *, whole: bool = False
+) -> dict[str, Any]:
     """Token metrics of a Claude Code stream-json run up to its first state change
     (with `whole`, of the entire run).
 
@@ -834,7 +843,7 @@ def write_report(graded_runs: list[dict], path, arm: str) -> None:
 
 
 def render_history(
-    turns: list[dict],
+    turns: list[dict[str, Any]],
     session_id: str,
     cwd: str,
     parent: str | None = None,
@@ -989,7 +998,7 @@ def reader_targets(ctx: GradeContext) -> list[str]:
     return targets
 
 
-def check_matches(check: dict, ctx: GradeContext) -> bool:
+def check_matches(check: dict[str, Any], ctx: GradeContext) -> bool:
     kind = check["kind"]
     if kind == "any_of":
         return any(check_matches(inner, ctx) for inner in check["checks"])
@@ -1433,7 +1442,7 @@ def exclusion(
     stdout: str,
     stderr: str,
     events: list[dict[str, Any]],
-    allowed_denials=(),
+    allowed_denials: Sequence[str] = (),
     label: str | None = None,
 ) -> Exclusion | None:
     found = exclusion_reason(
@@ -1450,7 +1459,9 @@ def exclusion(
     return Exclusion(source, kind, f"{label or source.value}: {detail}")
 
 
-def mark_excluded(graded: dict, excluded: Exclusion, case: dict, arm: str) -> None:
+def mark_excluded(
+    graded: dict[str, Any], excluded: Exclusion, case: dict[str, Any], arm: str
+) -> None:
     graded["exclusion"] = excluded.record()
     if excluded.cause is Cause.INFRASTRUCTURE:
         graded["error"] = excluded.text
@@ -1495,6 +1506,16 @@ def _turn_completed(events: list[dict[str, Any]]) -> bool:
     return any(event.get("type") == "turn.completed" for event in events)
 
 
+def _last_turn_completed(events: list[dict[str, Any]]) -> bool:
+    """Whether a Codex run's last turn completed: no turn started after its last
+    `turn.completed`."""
+    kinds = [event.get("type") for event in events]
+    if "turn.completed" not in kinds:
+        return False
+    last = len(kinds) - 1 - kinds[::-1].index("turn.completed")
+    return "turn.started" not in kinds[last + 1 :]
+
+
 def _clip(text: str) -> str:
     text = text.strip()
     return text if len(text) <= 300 else f"{text[:100]} ... {text[-195:]}"
@@ -1519,7 +1540,7 @@ def exclusion_reason(
     stdout: str,
     stderr: str,
     events: list[dict[str, Any]],
-    allowed_denials=(),
+    allowed_denials: Sequence[str] = (),
     hooks: bool = False,
 ) -> tuple[Kind, str] | None:
     if returncode != 0 and not events:
@@ -1558,7 +1579,10 @@ def exclusion_reason(
     if result is None:
         if failures:
             return Kind.NO_RESULT, f"run failed: {failures[-1][:200]}"
-        if returncode != 0 or not _turn_completed(events):
+        timed_out_after_turn = returncode == 124 and _last_turn_completed(events)
+        if (returncode != 0 and not timed_out_after_turn) or not _turn_completed(
+            events
+        ):
             return (
                 Kind.NO_RESULT,
                 f"CLI exited {returncode} with no result: {_clip(stderr)}",
@@ -2508,7 +2532,7 @@ def build_base(repo_root: Path, root: Path, cfg: RunConfig) -> Path:
     return base
 
 
-def load_cases(evals_dir: Path, names: list[str]) -> list[dict]:
+def load_cases(evals_dir: Path, names: list[str]) -> list[dict[str, Any]]:
     import resume_cases
 
     found = sorted(path.parent for path in evals_dir.glob("re-*/resume-eval.json"))
@@ -3354,7 +3378,7 @@ def _hook_files(declared: list) -> list[str]:
 def _worktree_hooks(root: Path, declared: list) -> list[str]:
     """What the `WorktreeCreate` hooks of the plugin at `root` run: `hooks/hooks.json`
     merged with each declared `hooks` value, a `./` file path or an inline event map
-    (https://code.claude.com/docs/en/plugins-reference#hooks), plus a `mod: <module>` entry
+    (https://code.claude.com/docs/en/plugins/manifest-reference#hooks), plus a `mod: <module>` entry
     for each module a hooks file lists, since a mod runs code the harness does not read.
     Raises on one it cannot read, on any other value, and on a hooks file, the default
     included, outside the folder."""
@@ -3481,7 +3505,10 @@ def _content_pin(root: Path, entry_declared: list) -> dict[str, Any]:
 
 
 def plugin_worktree_hooks(
-    enabled: dict, copies: list[str], config: Path, project: Path | None = None
+    enabled: dict[str, Any],
+    copies: list[str],
+    config: Path,
+    project: Path | None = None,
 ) -> tuple[PluginHooks, PluginPins]:
     """Each plugin a run loads, mapped to what its `WorktreeCreate` hooks run, or to why its
     hooks cannot be read; and to each folder it loads from, pinned by `_pin` plus the
@@ -3494,7 +3521,7 @@ def plugin_worktree_hooks(
     `--settings`) over the user's settings; each plugin one of them sets true, and each
     installed at user scope that none sets unless its marketplace entry sets
     `defaultEnabled` false or, with the entry silent, every install's manifest does
-    (https://code.claude.com/docs/en/plugins-reference#defaultenabled). A plugin's folders
+    (https://code.claude.com/docs/en/plugins/manifest-reference#defaultenabled). A plugin's folders
     are its install records' paths or, with none, its marketplace entry's source, and the
     entry's own `hooks` count too. It adds each `--copy` and each plugin folder under the
     user's or `project`'s skills folder. `@builtin` plugins ship inside Claude Code.
@@ -3888,7 +3915,7 @@ def cmd_calibrate(args) -> int:
     return 1 if failed else 0
 
 
-def main(argv=None) -> int:
+def main(argv: list[str] | None = None) -> int:
     import argparse
 
     parser = argparse.ArgumentParser(description=__doc__)

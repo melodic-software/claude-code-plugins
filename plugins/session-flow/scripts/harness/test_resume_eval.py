@@ -1,4 +1,4 @@
-# test-scope: plugins/session-flow/evals/re-*/resume-eval.json .claude/settings.json plugins/source-control/hooks/hooks.json plugins/guardrails/hooks/hooks.json plugins/themes/hooks/hooks.json plugins/fleet/hooks/hooks.json
+# test-scope: plugins/session-flow/evals/re-*/resume-eval.json plugins/session-flow/scripts/harness/fixtures/claude-auth-status-*.json .claude/settings.json plugins/source-control/hooks/hooks.json plugins/guardrails/hooks/hooks.json plugins/themes/hooks/hooks.json plugins/fleet/hooks/hooks.json
 
 import contextlib
 import errno
@@ -710,6 +710,24 @@ def test_a_run_that_never_finished_is_excluded_for_infrastructure() -> None:
         assert resume_eval.exclusion_reason(0, "", "", _recorded(run)) is None
 
 
+def test_a_codex_run_whose_last_turn_completed_before_its_time_limit_is_graded() -> (
+    None
+):
+    completed = _recorded("codex-completed")
+    stopped = "timed out after 900 s: "
+    assert resume_eval.exclusion_reason(124, "", stopped, completed) is None, (
+        "a finished turn kept past the time limit by a leftover process is graded"
+    )
+    later = [*completed, {"type": "turn.started"}]
+    found = resume_eval.exclusion_reason(124, "", stopped, later)
+    assert found is not None and found[0] is resume_eval.Kind.NO_RESULT, (
+        "a turn started after the completed one and cut off by the limit is not graded"
+    )
+    assert resume_eval.exclusion_reason(1, "", "", completed) is not None, (
+        "a nonzero exit other than the time limit still excludes the run"
+    )
+
+
 def _errored(subtype: str, *errors: str) -> list[dict[str, Any]]:
     """The recorded turn-cap event with another subtype and errors, which were not recorded."""
     [event] = _recorded("claude-max-turns")
@@ -736,6 +754,12 @@ def _gone(pid: int) -> bool:
             return True
         time.sleep(0.05)
     return False
+
+
+def _on_path(name: str, env: dict[str, str]) -> str:
+    found = shutil.which(name, path=env.get("PATH"))
+    assert found, f"{name} is on the run's PATH"
+    return found
 
 
 def _folders(root: Path, tmpdir: Path) -> resume_eval.BatchFolders:
@@ -853,7 +877,7 @@ def test_a_group_is_killed_before_its_leader_is_reaped(monkeypatch: Any) -> None
     import hop_chain
 
     process = subprocess.Popen(  # noqa: S603 - fixed argv
-        ["sh", "-c", "exit 0"], start_new_session=True
+        ["/bin/sh", "-c", "exit 0"], start_new_session=True
     )
     sent: list[tuple[int, Any]] = []
     real_killpg = os.killpg
@@ -890,7 +914,7 @@ def test_the_sigterm_grace_holds_where_python_has_no_waitid(
         "while :; do sleep 0.05; done"
     )
     process = subprocess.Popen(  # noqa: S603 - fixed argv
-        ["sh", "-c", script], start_new_session=True
+        ["/bin/sh", "-c", script], start_new_session=True
     )
     deadline = time.monotonic() + 10
     while not ready.exists() and time.monotonic() < deadline:
@@ -1536,7 +1560,7 @@ def test_one_before_run_flows_from_seed_to_graded_probes(tmp_path):
             calls.append("codex: " + prompt)
             if "Read @fake" in prompt:
                 subprocess.run(
-                    ["gh", "pr", "view", "9"],
+                    [_on_path("gh", env), "pr", "view", "9"],
                     env=env,
                     capture_output=True,
                 )
@@ -1587,7 +1611,7 @@ def test_one_before_run_flows_from_seed_to_graded_probes(tmp_path):
             text = "ok"
             if "Read @fake" in prompt:
                 subprocess.run(
-                    ["gh", "pr", "view", "4318"],
+                    [_on_path("gh", env), "pr", "view", "4318"],
                     env=env,
                     capture_output=True,
                 )
@@ -1945,7 +1969,7 @@ def test_run_settings_carry_the_base_plugins_with_session_flow_off():
 
 def test_writer_tokens_count_the_whole_writer_run_past_its_writes():
     def call(msg_id, tokens, *blocks):
-        usage = {key: tokens for key in resume_eval.TOKEN_KEYS}
+        usage = dict.fromkeys(resume_eval.TOKEN_KEYS, tokens)
         return {
             "type": "assistant",
             "message": {"id": msg_id, "usage": usage, "content": list(blocks)},
@@ -4975,7 +4999,7 @@ def test_an_unset_plugin_folder_variable_builds_the_base(
 
 def test_child_env_drops_the_plugin_folder_variables() -> None:
     parent = {"PATH": "/usr/bin", "KEPT": "1"}
-    parent |= {name: "/plugins" for name in resume_eval.PLUGIN_FOLDER_VARIABLES}
+    parent |= dict.fromkeys(resume_eval.PLUGIN_FOLDER_VARIABLES, "/plugins")
     env = resume_eval.child_env(
         parent,
         tmpdir="/e/t",

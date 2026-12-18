@@ -192,7 +192,8 @@ same id, except where Python lacks `os.waitid` (macOS before Python 3.13), and e
 SIGKILLs: the one every call sends its group after it has ended, and one sent while a batch stops
 whose call another thread already reaped. Each reaches another group only if every process of the
 call's group is gone and the id was reused in between. A call stopped at
-the limit is an infrastructure exclusion unless its last turn had already printed a result, as is a
+the limit is an infrastructure exclusion unless its last turn had already printed a result (for
+Codex, completed with no turn started after it), as is a
 run that ends without a result, with a failed Codex turn or with an error result other than the turn
 cap. So is a Claude run that ended because the API was out of reach: `api_error_status` 401, 403 or
 5xx, or no status because the connection failed or there is no login; a 429 is a usage limit, which
@@ -234,7 +235,7 @@ repository away from that rule. Every git call also gets `core.hooksPath` and `c
 turned off, and the harness reads and keeps a run's output only from regular files that are not
 links and resolve inside the run's folder, and writes no kept copy through a link. Claude Code runs
 git outside the sandbox, and the sandbox leaves most of `.git` writable ([git
-data](https://code.claude.com/docs/en/sandbox-reference#git-data-written-inside-the-sandbox)), so
+data](https://code.claude.com/docs/en/sandbox-reference#git-data)), so
 every run's git gets `GIT_CEILING_DIRECTORIES` set to the run folder, and before each `claude` or
 `codex` call the batch stops with exit 2 if the repository's `.git` is not a folder holding a valid
 `HEAD`, `objects` and `refs`, holds `commondir`, `modules` or `objects/info/alternates`, has a
