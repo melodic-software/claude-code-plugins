@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { existsSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import process from "node:process";
@@ -380,11 +380,12 @@ test("a pass runs the default branch's stage hook before the edit applies, and a
   for (const later of ["Apply the edit", "Stage the suite", "Isolate the runner"]) {
     assert.ok(leg.indexOf("- name: Run the suite's stage hook") < leg.indexOf(`- name: ${later}`), later);
   }
-  const script = hook.slice(hook.indexOf("run: |\n") + "run: |\n".length).replace(/^ {10}/gm, "");
+  assert.match(hook, /\n {8}run: bash \.base\/\.github\/scripts\/plugin-eval\/run-stage-hook\.sh "\$DIR"\n/);
+  const hookScript = fileURLToPath(new URL("./run-stage-hook.sh", import.meta.url));
   const work = mkdtempSync(join(tmpdir(), "stage-hook-"));
   try {
-    const run = () => spawnSync("bash", ["-e", "-c", script], { cwd: work, encoding: "utf8", env: { PATH: process.env.PATH, DIR: "plugin" } });
-    spawnSync("mkdir", ["-p", join(work, "plugin/evals")]);
+    const run = () => spawnSync("bash", [hookScript, "plugin"], { cwd: work, encoding: "utf8", env: { PATH: process.env.PATH } });
+    mkdirSync(join(work, "plugin/evals"), { recursive: true });
     assert.equal(run().status, 0, "a suite with no stage.sh passes");
     writeFileSync(join(work, "plugin/evals/stage.sh"), 'echo staged >"$(dirname "${BASH_SOURCE[0]}")/made.txt"\n');
     const ran = run();
@@ -394,6 +395,13 @@ test("a pass runs the default branch's stage hook before the edit applies, and a
     const failed = run();
     assert.equal(failed.status, 1);
     assert.match(failed.stdout, /::error::plugin\/evals\/stage\.sh failed, so no eval runs/);
+    mkdirSync(join(work, "plugin/.claude-plugin"), { recursive: true });
+    mkdirSync(join(work, "plugin/suite"), { recursive: true });
+    writeFileSync(join(work, "plugin/.claude-plugin/plugin.json"), JSON.stringify({ experimental: { evals: "suite" } }));
+    writeFileSync(join(work, "plugin/suite/stage.sh"), 'echo staged >"$(dirname "${BASH_SOURCE[0]}")/made.txt"\n');
+    const custom = run();
+    assert.equal(custom.status, 0, custom.stderr);
+    assert.ok(existsSync(join(work, "plugin/suite/made.txt")), "the hook comes from the plugin's experimental.evals folder");
   } finally {
     rmSync(work, { recursive: true, force: true });
   }
