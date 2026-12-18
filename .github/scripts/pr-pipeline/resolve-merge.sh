@@ -6,7 +6,6 @@ set -euo pipefail
 # shellcheck source=./lib-verdict.sh
 . "${BASH_SOURCE[0]%/*}/lib-verdict.sh"
 
-# Every merge-side verdict read checks the review's base branch against the PR's live one.
 resolve_merge_verdict() {
   resolve_verdict_from_run "$1" "$2" "$3" "$4" "$5" "$6" "$base_ref"
 }
