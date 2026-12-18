@@ -456,6 +456,13 @@ class ReportTests(unittest.TestCase):
             "echo start\ndocker login -p" + " " * 4200 + "zqzq\ngit push origin topic",
             "echo start\n"
             + "x\n" * 2500
+            + "curl https://example.invalid "
+            + " " * 200
+            + "-u alice:zqzq"
+            + " " * 3940
+            + " && git push origin topic",
+            "echo start\n"
+            + "x\n" * 2500
             + "npm publish --token '"
             + "a" * 1000
             + "\nzqzq"

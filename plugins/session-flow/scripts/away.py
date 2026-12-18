@@ -444,13 +444,23 @@ def join_continued(command: str) -> str:
     return _CONTINUED.sub(r"\1", command)
 
 
-def _hide_credentials(command: str, limit: int = COMMAND_READ_LIMIT) -> str:
+def _tool_start(tool: re.Pattern[str], text: str, every_tool: bool) -> int | None:
+    if every_tool:
+        return 0
+    named = tool.search(text)
+    return None if named is None else named.start()
+
+
+def _hide_credentials(
+    command: str, limit: int = COMMAND_READ_LIMIT, every_tool: bool = False
+) -> str:
     """Hide each credential passed by flag. A tool's own short flags are hidden from its first
     mention to the end, whatever runs after it: finding where a command ends means parsing shell
     quotes, and a wrong guess prints a password where this only hides a harmless value. All are
     found before any is hidden, so one value never hides the start of the next. The command is
     also read with its lines joined, where a tool or flag name split over two lines is whole.
-    Only the first `limit` characters are read, and the rest is withheld."""
+    Only the first `limit` characters are read, and the rest is withheld. With `every_tool`, each
+    tool's flags are hidden from the start, for text whose tool name may have been cut out."""
     withheld = len(command) - limit
     command = command[:limit]
     dropped = {
@@ -464,8 +474,8 @@ def _hide_credentials(command: str, limit: int = COMMAND_READ_LIMIT) -> str:
         for places in ([range(len(command)), kept] if dropped else [kept])
         for text in ["".join(command[at] for at in places)]
         for tool, flags in _CREDENTIALS
-        if (named := tool.search(text))
-        for match in flags.finditer(text, named.start())
+        if (start := _tool_start(tool, text, every_tool)) is not None
+        for match in flags.finditer(text, start)
     )
     shown: list[str] = []
     at = 0
@@ -500,7 +510,7 @@ def describe_tail(command: str) -> str:
         command = (
             f"{command[:COMMAND_READ_LIMIT]}{_TAIL_MARK}{command[-COMMAND_READ_LIMIT:]}"
         )
-    hidden = _hide_credentials(command, len(command))
+    hidden = _hide_credentials(command, len(command), every_tool=cut)
     if cut and _TAIL_MARK not in hidden:
         hidden = _hide_credentials(head)
     elif cut:
