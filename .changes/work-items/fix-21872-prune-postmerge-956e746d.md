@@ -2,4 +2,4 @@
 bump: none
 ---
 
-No release needed (test): prune seven cases with no plugin gain on fixed checks
+No release needed (test): prune three cases with no plugin gain on fixed checks and add a fixed check behind one judged case
