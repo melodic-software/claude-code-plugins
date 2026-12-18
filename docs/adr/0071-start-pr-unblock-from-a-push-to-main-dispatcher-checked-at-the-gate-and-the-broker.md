@@ -6,6 +6,9 @@
   trusted-actor check gains the dispatcher path below
 - Superseded in part by `.github/workflows/pr-run-activity-write.yml`, which runs no skill, and no
   workflow sets `allowed_bots`: Decision 5. The dispatcher and broker checks stand.
+- Superseded in part by [#22464](https://github.com/melodic-software/claude-code-plugins/pull/22464):
+  check-trusted-trigger no longer has the `dispatcher-run-id` gate of Decision 3 or the inputs
+  that configured it, since no workflow passed them.
 
 ## Context
 
@@ -51,9 +54,9 @@ from any workflow in the repository holding `actions: write`.
    its head an ancestor of the tip and no tag named like the branch, and this run is
    the dispatched lane's `pr-unblock-<activity>.yml` created inside the dispatcher run's window: from its `run_started_at` to the
    earlier of its `updated_at` and ten minutes later. The PR author check still applies. Basis:
-   [`check-trusted-trigger.mjs:172-259,338-352`](../../.github/actions/check-trusted-trigger/check-trusted-trigger.mjs);
+   `check-trusted-trigger.mjs`;
    [README](../../.github/actions/check-trusted-trigger/README.md). The ten-minute cap is
-   judgment (`check-trusted-trigger.mjs:20`).
+   judgment.
 4. **The broker repeats the check.** The request carries `dispatcher_run_id`; when the OIDC actor
    is `github-actions[bot]`, the broker mints only after the same dispatcher checks, a
    byte-equal check of the dispatcher file against the tip (`workflow-modified`), and one read of
@@ -80,7 +83,7 @@ from any workflow in the repository holding `actions: write`.
   Rejected for the schedule in point 1: either sends a dispatcher run the gate and the broker
   refuse (a `github-actions[bot]` `workflow_dispatch`, or a `workflow_run` dispatcher with no
   review upstream), so both would need a new trust path. A schedule they already accept. Basis:
-  `check-trusted-trigger.mjs:17,631-643`; `melodic-software/azure-iac`
+  `check-trusted-trigger.mjs`; `melodic-software/azure-iac`
   `src/lanes-token-broker/src/dispatcher.mjs:32,141`; owner decision on #9496.
 
 ## Consequences

@@ -4,6 +4,9 @@
 - Date: 2026-11-01
 - Amends: [ADR 0071](0071-start-pr-unblock-from-a-push-to-main-dispatcher-checked-at-the-gate-and-the-broker.md):
   the gate and the broker accept one more upstream for the `workflow_run` dispatcher
+- Superseded in part by [#22464](https://github.com/melodic-software/claude-code-plugins/pull/22464):
+  check-trusted-trigger no longer has the `run-dispatcher-relay` input of Decision 3, since no
+  workflow passed it.
 - Related: [#7866](https://github.com/melodic-software/claude-code-plugins/issues/7866); owner
   decisions [2026-10-18](https://github.com/melodic-software/claude-code-plugins/issues/7866#issuecomment-6244807014)
   and 2026-11-01 (Q1 option (a) of the
