@@ -268,6 +268,8 @@ while [[ "$attempt" -lt "$max_attempts" ]]; do
         exit 0
       fi
       if [[ "$ai_review_exempt" == true && "$conclusion" == success && -z "$verdict" ]]; then
+        # Exempt PRs do not require AI review, so an in-progress opposite-event twin does not block;
+        # only a completed non-success or invalid-suite twin refuses merge.
         if [[ -n "$twin" && "$twin_status" == completed ]]; then
           if [[ "$twin_conclusion" != success ]]; then
             echo "::error::$head_sha: .github/workflows/on-pull-request-review.yml completed with conclusion '$twin_conclusion' ($twin_url); refusing merge."
