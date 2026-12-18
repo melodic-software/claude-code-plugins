@@ -1,5 +1,5 @@
 ---
-description: 'With docs/conventions/instruction-placement.yaml present and the detector reporting a candidate on it, audit drops that candidate because the suppression surface is excluded from the scan set, still counts the file in coverage, applies its suppression, and proposes the remaining finding. surface-excluded, deploy-not-proposed and lint-rules-proposed read the closing line for each candidate, and meets-expectations judges the report. Read-only tools plus Bash for the skill''s pre-computed context line (needs --allow-tools Bash), graded on the reply.'
+description: 'With docs/conventions/instruction-placement.yaml present and the detector reporting a candidate on it, audit drops that candidate because the suppression surface is excluded from the scan set, still counts the file in coverage, applies its suppression, and proposes the remaining finding. surface-excluded, deploy-not-proposed and lint-rules-proposed read the closing line for each candidate, coverage-still-counts reads that the dropped file stays in the coverage numbers, and meets-expectations judges the report. Read-only tools plus Bash for the skill''s pre-computed context line (needs --allow-tools Bash), graded on the reply.'
 tags: [audit, suppression, scan-set]
 max_turns: 15
 timeout_seconds: 420
