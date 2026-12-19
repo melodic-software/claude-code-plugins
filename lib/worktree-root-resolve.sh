@@ -15,6 +15,12 @@ worktree_root_git() {
   fi
 }
 
+WORKTREE_ROOT_ABSENT_GIT_DIR_WITH_EXISTING_PARENT="/.worktree-root-no-repository"
+
+_worktree_root_git_norepo() {
+  worktree_root_git --git-dir="$WORKTREE_ROOT_ABSENT_GIT_DIR_WITH_EXISTING_PARENT" "$@"
+}
+
 worktree_root_last_raw() {
   local repo="$1" key="$2" last="" had=0 line
   while IFS= read -r line || [[ -n "$line" ]]; do
@@ -211,7 +217,7 @@ worktree_root_collect_includes() {
   _WORKTREE_ROOT_KEYVALS=()
   _WORKTREE_ROOT_LISTED=()
   _worktree_root_parse_config_stream global < <(
-    worktree_root_git config --global --includes --list --show-origin -z 2>/dev/null
+    _worktree_root_git_norepo config --global --includes --list --show-origin -z 2>/dev/null
   )
 
   local -A visited=()
@@ -226,7 +232,7 @@ worktree_root_collect_includes() {
     [[ -z "${visited[$f]+x}" ]] || continue
     visited["$f"]=1
     _worktree_root_parse_config_stream "$f" < <(
-      worktree_root_git config --file "$f" --includes --list --show-origin -z 2>/dev/null
+      _worktree_root_git_norepo config --file "$f" --includes --list --show-origin -z 2>/dev/null
     )
   done
   return 0
@@ -245,7 +251,7 @@ _worktree_root_key_last_to() {
       __wr_v=""
       [[ "$__wr_kv" == *$'\n'* ]] && __wr_v="${__wr_kv#*$'\n'}"
       _worktree_root_stash_key "$__wr_stream" "${__wr_kv%%$'\n'*}" "$__wr_v"
-    done < <(worktree_root_git config "${__wr_scope[@]}" --includes --list --show-origin -z 2>/dev/null)
+    done < <(_worktree_root_git_norepo config "${__wr_scope[@]}" --includes --list --show-origin -z 2>/dev/null)
   fi
   [[ -n "${_WORKTREE_ROOT_KEYVALS[$__wr_stream$'\x1f'$__wr_key]+x}" ]] || return 1
   __wr_last="${_WORKTREE_ROOT_KEYVALS[$__wr_stream$'\x1f'$__wr_key]}"
@@ -254,7 +260,7 @@ _worktree_root_key_last_to() {
     while IFS= read -r __wr_line || [[ -n "$__wr_line" ]]; do
       __wr_last="${__wr_line%$'\r'}"
       __wr_had=1
-    done < <(worktree_root_git config "${__wr_scope[@]}" --includes --get-all --type=path "$__wr_key" 2>/dev/null)
+    done < <(_worktree_root_git_norepo config "${__wr_scope[@]}" --includes --get-all --type=path "$__wr_key" 2>/dev/null)
     ((__wr_had)) || return 1
   fi
   __wr_out="$__wr_last"
