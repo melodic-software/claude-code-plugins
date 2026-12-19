@@ -396,9 +396,18 @@ The `userConfig` options:
 | `context_usage_hooks_enabled` | The module's lines and toasts, and the PostCompact marker (default `true`). Snapshot writes continue when it is off. |
 | `model_notices` | The module's lines to Claude, and the operator-mode suggestions (default `false`). Off, nothing from this plugin enters Claude's context; the toast, transcript line, band row, status tool and snapshot are unchanged. |
 | `zone_report_mode` | `automatic` (default) or `operator`, only with `model_notices` on; see [Operator mode](#operator-mode). |
-| `zone_line_data` | What a line carries beside its zone: `percent`, `tokens`, `window` (default `zone`); percent or tokens read against the auto-compact window adds the reassurance line. |
+| `zone_line_data` | What a line carries beside its zone: `percent`, `tokens`, `window` (default `zone`); percent or tokens read against the auto-compact window adds the reassurance line. See the Sonnet 5.5 caveat below the table before adding figures. |
 | `context_usage_band` | The band row (default `false`); `/context-usage band on` turns it on for one session. |
 | `context_usage_toast` | The toast at a zone crossing and the malformed-`zones.json` toast (default `true`); the crossing's transcript line stays when it is off. |
+
+**Sonnet 5.5 caveat for `zone_line_data`.** In an interactive session on Sonnet 5.5, a line that
+carries `tokens` or `percent` puts a running count in front of the model, and a count that shrinks
+turn over turn reads as a countdown. That is the cue that can lead a model to stop or trim its
+work early, and the reassurance line is the only counterweight; no A/B run has measured how well
+it holds on Sonnet 5.5. The default `zone` sends no figure, so leave it there for interactive
+Sonnet 5.5 sessions unless you need the numbers in the line itself; the band row and the snapshot
+still show them to the person without entering Claude's context. The option and the lines it produces are
+the same for every model and every consumer.
 
 Settings outside `userConfig`:
 
