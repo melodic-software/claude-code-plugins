@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
 # test-scope: plugins/harness-ops/skills/behavior-probes/cases/* plugins/harness-ops/scripts/changelog-releases.sh
+# test-scope: plugins/harness-ops/skills/behavior-probes/scripts/node_gate.py plugins/harness-ops/skills/behavior-probes/scripts/fixtures/workflow-notifications.capture.json
 set -uo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
