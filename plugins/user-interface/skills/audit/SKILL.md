@@ -105,6 +105,7 @@ In the second, "every item here" is the `touch` concern's symptoms and their fix
 ## Steps
 
 0. **Settle the arguments.** Before any other step reads or writes a file:
+   - With no `<target>`, skip the target bullets below and check only the `launch` arguments.
    - A `--` token settles the reading: `<target> --` is a revision and `-- <target>` a path. Drop
      the `--` and skip the other test.
    - A revision part is one that matches `^[A-Za-z0-9._/@{}~^:-]+$`, does not start with `-`, and
