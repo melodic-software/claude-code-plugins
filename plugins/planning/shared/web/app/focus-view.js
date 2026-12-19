@@ -242,7 +242,8 @@ export function initFocusView(ctx) {
     expandBtn.hidden = roundNums.length < 2 || ui.mode === "compare";
   }
 
-  function renderFocusQuestion(S, q, mod, here, hereTxt, gone) {
+  function renderFocusQuestion(S, q, ...rest) {
+    const [mod, here, hereTxt, gone] = rest;
     const me = Core.me, lk = q && Core.lockOf(q.id);
     const { fmtBox, clSec, discSec, askBtn, tools, upStrip, ta } = ctx.dom;
     center.classList.toggle("vf-noq", !q);
@@ -345,7 +346,7 @@ export function initFocusView(ctx) {
       onItTxt.textContent = ""; reviewRow.hidden = qHist.hidden = true;
       fmtBox.hidden = true; clSec.hidden = discSec.hidden = true; refBox.hidden = qPicBox.hidden = true;
     }
-    ctx.fn.renderAnswersPane(S, q, mod, here, hereTxt, gone);
+    ctx.fn.renderAnswersPane(S, q, { mod, here, hereTxt, gone });
     tools.hidden = !q;
     ctx.paintSpeech(!!q);
     if (!ui.dirty && document.activeElement !== ta && q && ta.value !== Core.myAnswer(q.id)) { ta.value = Core.myAnswer(q.id); Kit.grow(ta); }

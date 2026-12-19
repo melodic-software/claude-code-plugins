@@ -358,11 +358,13 @@ def _prepare_hop_and_fit(
         out, hop_lines, _ = handoff_fit.fit(
             out,
             hop_lines,
-            movable=SHAPES[target.shape].movable,
-            cap=SHAPES[target.shape].cap_bytes or HOT_FILE_MAX_BYTES,
-            rel=rel,
-            hop_number=hop_number,
-            term=term,
+            handoff_fit.FitOptions(
+                movable=SHAPES[target.shape].movable,
+                cap=SHAPES[target.shape].cap_bytes or HOT_FILE_MAX_BYTES,
+                rel=rel,
+                hop_number=hop_number,
+                term=term,
+            ),
         )
         out = handoff_fit.paged(out, READ_CAP_BYTES)
         if standing_key:

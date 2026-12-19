@@ -52,7 +52,7 @@ import sys
 from collections import Counter
 from collections.abc import Iterable
 from pathlib import Path
-from typing import Any
+from typing import Any, NamedTuple
 
 _LIB_DIR = Path(__file__).resolve().parents[3] / "lib"
 if str(_LIB_DIR) not in sys.path:
@@ -1624,19 +1624,22 @@ def cmd_detect(args: argparse.Namespace) -> int:
             }
         )
 
-    def discovered_candidate(
-        key: tuple[str, str, str, str],
-        klass: str,
-        lane: str | None,
-        registrations: list[dict[str, Any]],
-        score: Any,
-        matched: list[str] | None,
-        scored_line: str,
-        resurfaced: dict[str, Any] | None,
-    ) -> None:
-        name, plugin, skill, kind = key
-        block = native_block(name, klass, {"class": klass, "entry": registrations})
-        re_derivable, notes = broken_lane_evidence({lane} if lane else set())
+    class _DiscoveredCandidate(NamedTuple):
+        key: tuple[str, str, str, str]
+        klass: str
+        lane: str | None
+        registrations: list[dict[str, Any]]
+        score: Any
+        matched: list[str] | None
+        scored_line: str
+        resurfaced: dict[str, Any] | None
+
+    def discovered_candidate(spec: _DiscoveredCandidate) -> None:
+        name, plugin, skill, kind = spec.key
+        block = native_block(
+            name, spec.klass, {"class": spec.klass, "entry": spec.registrations}
+        )
+        re_derivable, notes = broken_lane_evidence({spec.lane} if spec.lane else set())
         candidates.append(
             {
                 "origin": "discovered",
@@ -1644,21 +1647,21 @@ def cmd_detect(args: argparse.Namespace) -> int:
                 "component": {"plugin": plugin, "skill": skill, "kind": kind},
                 "component_present": True,
                 "re_derivable": re_derivable,
-                "score": score,
-                "matched_tokens": matched,
+                "score": spec.score,
+                "matched_tokens": spec.matched,
                 "recommended_integration": discover.recommended_integration(
-                    klass, block["invocable_by"]
+                    spec.klass, block["invocable_by"]
                 ),
                 "store_verdict": None,
                 "verdict": None,
-                "fingerprints": fingerprints(key, registrations),
-                "resurfaced": resurfaced,
+                "fingerprints": fingerprints(spec.key, spec.registrations),
+                "resurfaced": spec.resurfaced,
                 "evidence": [
-                    f"`{name}` present in the extraction as {klass}",
-                    *registration_evidence(registrations),
-                    scored_line,
+                    f"`{name}` present in the extraction as {spec.klass}",
+                    *registration_evidence(spec.registrations),
+                    spec.scored_line,
                     *notes,
-                    *resurfaced_evidence(resurfaced),
+                    *resurfaced_evidence(spec.resurfaced),
                 ],
             }
         )
@@ -1690,14 +1693,16 @@ def cmd_detect(args: argparse.Namespace) -> int:
         if suppress:
             continue
         discovered_candidate(
-            key,
-            surface.klass,
-            surface.lane,
-            surface.registrations,
-            score,
-            matched,
-            f"discovered: score {score} from shared tokens {', '.join(matched[:8])}",
-            resurfaced,
+            _DiscoveredCandidate(
+                key=key,
+                klass=surface.klass,
+                lane=surface.lane,
+                registrations=surface.registrations,
+                score=score,
+                matched=matched,
+                scored_line=f"discovered: score {score} from shared tokens {', '.join(matched[:8])}",
+                resurfaced=resurfaced,
+            )
         )
 
     for key, entry in sorted(store_dismissals.items()):
@@ -1729,15 +1734,17 @@ def cmd_detect(args: argparse.Namespace) -> int:
             continue
         _surface, score, matched = seed_scores.get(key, (None, None, None))
         discovered_candidate(
-            key,
-            seen["class"],
-            lane_of(seen),
-            registrations,
-            score,
-            matched,
-            "below the discovery cut"
-            + (f": score {score}" if score is not None else ": not scored"),
-            resurfaced,
+            _DiscoveredCandidate(
+                key=key,
+                klass=seen["class"],
+                lane=lane_of(seen),
+                registrations=registrations,
+                score=score,
+                matched=matched,
+                scored_line="below the discovery cut"
+                + (f": score {score}" if score is not None else ": not scored"),
+                resurfaced=resurfaced,
+            )
         )
 
     report_integrity: dict[str, Any] = {

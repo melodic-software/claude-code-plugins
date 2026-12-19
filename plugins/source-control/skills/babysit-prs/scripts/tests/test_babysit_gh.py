@@ -1538,7 +1538,11 @@ class CollectLaneRunsTests(unittest.TestCase):
 
         with mock.patch.object(gh, "gh_json", side_effect=fake):
             runs = gh.collect_lane_runs(
-                self.REPO, 5, "feat/x", self.LANES, "2026-10-22T01:02:03Z"
+                self.REPO,
+                5,
+                "feat/x",
+                self.LANES,
+                gh.LaneRunOptions(created_at="2026-10-22T01:02:03Z"),
             )
         self.assertEqual([r["id"] for r in runs], [7])
 
@@ -1553,7 +1557,9 @@ class CollectLaneRunsTests(unittest.TestCase):
             return answers[args[1]]
 
         with mock.patch.object(gh, "gh_json", side_effect=fake):
-            runs = gh.collect_lane_runs(self.REPO, 5, "feat/x", self.LANES, "x&y")
+            runs = gh.collect_lane_runs(
+                self.REPO, 5, "feat/x", self.LANES, gh.LaneRunOptions(created_at="x&y")
+            )
         self.assertEqual([r["id"] for r in runs], [7])
 
     def listing_of(self, size: int, total: int) -> dict[str, Any]:
@@ -1601,7 +1607,13 @@ class CollectLaneRunsTests(unittest.TestCase):
             return answers[args[1]]
 
         with mock.patch.object(gh, "gh_json", side_effect=fake):
-            gh.collect_lane_runs(self.REPO, 5, "feat/x", self.LANES, env_overrides=env)
+            gh.collect_lane_runs(
+                self.REPO,
+                5,
+                "feat/x",
+                self.LANES,
+                gh.LaneRunOptions(env_overrides=env),
+            )
         self.assertEqual(sorted(e for e, _ in reads), sorted(answers))
         return reads
 

@@ -1830,7 +1830,14 @@ class CatchUpSelection(unittest.TestCase):
         return [
             p.stem
             for p in self.arm.catch_up_candidates(
-                self.current, "current", self.work, self.ledgers, IDLE, now=self.now
+                self.arm.CatchUpRequest(
+                    transcript=self.current,
+                    session_id="current",
+                    work_dir=self.work,
+                    ledger_dir=self.ledgers,
+                    idle_seconds=IDLE,
+                    now=self.now,
+                )
             )
         ]
 

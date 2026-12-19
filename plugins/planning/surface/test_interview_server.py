@@ -20,6 +20,7 @@ import time
 import unittest
 import unittest.mock
 from pathlib import Path
+from typing import Any
 
 HERE = Path(__file__).resolve().parent
 if str(HERE) not in sys.path:
@@ -73,7 +74,13 @@ def session(d):
     return json.loads((Path(d) / ".interview-session.json").read_text(encoding="utf-8"))
 
 
-def request(port, method, path, body=None, headers=None, timeout=TIMEOUT):
+def request(
+    port: int, method: str, path: str, body: Any = None, **opts: Any
+) -> tuple[int, str, Any]:
+    headers = opts.pop("headers", None)
+    timeout = opts.pop("timeout", TIMEOUT)
+    if opts:
+        raise TypeError(f"request() got unexpected keyword arguments: {sorted(opts)}")
     data = json.dumps(body).encode("utf-8") if isinstance(body, dict) else body
     conn = http.client.HTTPConnection("127.0.0.1", port, timeout=timeout)
     try:

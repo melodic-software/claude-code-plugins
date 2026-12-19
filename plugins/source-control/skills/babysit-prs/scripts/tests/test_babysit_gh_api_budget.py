@@ -17,6 +17,7 @@ import subprocess
 import sys
 import tempfile
 import unittest
+from dataclasses import dataclass
 from typing import Any
 from unittest import mock
 
@@ -36,6 +37,15 @@ HEAD = (
 )
 
 
+@dataclass(frozen=True)
+class _RunGhSpec:
+    env: dict[str, str]
+    code: int = 0
+    stderr: str = ""
+    check: bool = False
+    overrides: dict[str, str] | None = None
+
+
 class ApiBudgetTests(unittest.TestCase):
     def setUp(self) -> None:
         gh.reset_rate_guard()
@@ -48,23 +58,23 @@ class ApiBudgetTests(unittest.TestCase):
         self,
         stdout: str,
         args: list[str],
-        *,
-        env: dict[str, str],
-        code: int = 0,
-        stderr: str = "",
-        check: bool = False,
-        overrides: dict[str, str] | None = None,
+        **kwargs: Any,
     ) -> subprocess.CompletedProcess[Any]:
+        spec = _RunGhSpec(**kwargs)
+
         def fake(argv: list[str], **_kwargs: Any) -> subprocess.CompletedProcess[str]:
             self.calls.append(argv)
-            return subprocess.CompletedProcess(argv, code, stdout, stderr)
+            return subprocess.CompletedProcess(argv, spec.code, stdout, spec.stderr)
 
         with (
-            mock.patch.dict(os.environ, env, clear=False),
+            mock.patch.dict(os.environ, spec.env, clear=False),
             mock.patch.object(gh, "run_command", fake),
         ):
             return gh._run_gh(
-                args, timeout_seconds=None, check=check, env_overrides=overrides
+                args,
+                timeout_seconds=None,
+                check=spec.check,
+                env_overrides=spec.overrides,
             )
 
     def readings(self, token: str) -> str:

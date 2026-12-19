@@ -121,7 +121,7 @@ const extents = page => page.evaluate(() => {
 const fits = e => e.sw <= e.iw + 1 && e.sh <= e.ih + 1 && e.aw <= e.iw + 1 && e.ah <= e.ih + 1;
 const fmt = e => `page ${e.sw}x${e.sh}, #app ${e.aw}x${e.ah}, viewport ${e.iw}x${e.ih}${e.past.length ? `; past it: ${e.past.join(", ")}` : ""}`;
 
-async function sweep(s, rec, A, label, context, n) {
+async function sweep(s, rec, A, { label, context, n }) {
   const guest = await rec.open(A.localUrl, { context });
   await joinAs(guest, `Lay${n}`);
   const owner = await rec.open(A.ownerUrl, { context });
@@ -246,9 +246,9 @@ const layout = async (s, rec, A) => {
     let n = 0;
     for (const [w, h] of SIZES) {
       const context = w <= 390 ? PHONE : { viewport: { width: w, height: h } };
-      await sweep(s, rec, A, `${w}x${h}`, context, ++n);
+      await sweep(s, rec, A, { label: `${w}x${h}`, context, n: ++n });
     }
-    for (const [w, h, label] of ZOOMED) await sweep(s, rec, A, label, { viewport: { width: w, height: h }, deviceScaleFactor: 2 }, ++n);
+    for (const [w, h, label] of ZOOMED) await sweep(s, rec, A, { label, context: { viewport: { width: w, height: h }, deviceScaleFactor: 2 }, n: ++n });
 
     {
       const ctx = { viewport: { width: 1100, height: 900 } };

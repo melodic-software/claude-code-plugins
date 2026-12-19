@@ -103,7 +103,7 @@ export function initAnswersPane(ctx) {
     }).catch(fail).finally(() => { sugSend.disabled = false; });
   };
 
-  function renderAnswersPane(S, q, mod, here, hereTxt, gone) {
+  function renderAnswersPane(S, q, { mod, here, hereTxt, gone }) {
     if (!q) {
       ansCount.textContent = ""; aEmpty.hidden = true; lockBox.hidden = true; lockBtn.hidden = true;
       closedBox.hidden = true; ansPane.hidden = true; claudeBar.hidden = true;

@@ -87,7 +87,11 @@ class LanePostedTests(unittest.TestCase):
 
     def posted(self, comments: list[dict[str, Any]], threads: Any = ()) -> bool:
         return ev.lane_posted(
-            "claude-review", S, "2026-01-01T00:00:00Z", None, comments, list(threads)
+            "claude-review",
+            S,
+            ev.PostedWindow("2026-01-01T00:00:00Z", None),
+            comments,
+            list(threads),
         )
 
     def test_a_footed_comment_reads_as_posted_whatever_its_verdict(self) -> None:

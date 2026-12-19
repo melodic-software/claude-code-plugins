@@ -16,6 +16,7 @@ import pathlib
 import re
 import sys
 import unittest
+from dataclasses import dataclass
 from typing import Any
 from unittest import mock
 
@@ -165,16 +166,22 @@ def attempt(
     }
 
 
+@dataclass(frozen=True)
+class _RunSpec:
+    attempts: list[dict[str, Any]] | None = None
+    created: str = "2026-01-01T00:00:00Z"
+    tree: str | None = None
+
+
 def run(
     lane: str,
     sha: str,
     tail: str | None = None,
-    *,
-    attempts: list[dict[str, Any]] | None = None,
-    created: str = "2026-01-01T00:00:00Z",
-    tree: str | None = None,
+    **kwargs: Any,
 ) -> dict[str, Any]:
     """A lane run at `sha`; its head's tree is `tree`, else one of its own."""
+    spec = _RunSpec(**kwargs)
+    attempts = spec.attempts
     if attempts is None:
         annotations = [record(lane, sha, tail)] if tail is not None else []
         attempts = [attempt(lane, sha, 1, annotations)]
@@ -192,8 +199,8 @@ def run(
         "status": latest["status"],
         "conclusion": latest["conclusion"],
         "run_attempt": latest["run_attempt"],
-        "created_at": created,
-        "head_commit": {"id": sha, "tree_id": tree or tree_of(sha)},
+        "created_at": spec.created,
+        "head_commit": {"id": sha, "tree_id": spec.tree or tree_of(sha)},
         "attempts": attempts,
     }
 
@@ -213,31 +220,36 @@ def marker(lane: str, sha: str, login: str = "github-actions[bot]") -> dict[str,
     }
 
 
+@dataclass(frozen=True)
+class _ThreadSpec:
+    resolved: bool = False
+    resolved_by: Any = None
+    author: dict[str, Any] | None = None
+    created: str = "2026-01-01T00:30:00Z"
+    outdated: bool = False
+    hunk: Any = HUNK
+    lines: tuple[int | None, int | None] = (None, 2)
+
+
 def thread(
     body: str = "a finding",
-    *,
-    resolved: bool = False,
-    resolved_by: Any = None,
-    author: dict[str, Any] | None = None,
-    created: str = "2026-01-01T00:30:00Z",
-    outdated: bool = False,
-    hunk: Any = HUNK,
-    lines: tuple[int | None, int | None] = (None, 2),
+    **kwargs: Any,
 ) -> dict[str, Any]:
+    spec = _ThreadSpec(**kwargs)
     return {
         "id": f"t{next(_ids)}",
-        "isResolved": resolved,
-        "isOutdated": outdated,
-        "resolvedBy": resolved_by,
-        "originalStartLine": lines[0],
-        "originalLine": lines[1],
+        "isResolved": spec.resolved,
+        "isOutdated": spec.outdated,
+        "resolvedBy": spec.resolved_by,
+        "originalStartLine": spec.lines[0],
+        "originalLine": spec.lines[1],
         "comments": [
             {
-                "author": author or {"__typename": "Bot", "login": "claude"},
+                "author": spec.author or {"__typename": "Bot", "login": "claude"},
                 "body": body,
-                "createdAt": created,
+                "createdAt": spec.created,
                 "path": "app.py",
-                "diffHunk": hunk,
+                "diffHunk": spec.hunk,
                 "originalCommit": {"oid": S1},
                 "lastEditedAt": None,
                 "editor": None,
@@ -1065,16 +1077,27 @@ def recorded(reviews: Any, context: Any) -> Any:
     return dict(context, head_records=records)
 
 
+@dataclass(frozen=True)
+class _MainReviewSpec:
+    head: str = S
+    tree: str = HEAD_TREE
+    findings: int = 0
+    critical: int = 0
+    max_line_bytes: Any = 120
+
+
+_MAIN_REVIEW_FIELDS = frozenset(
+    {"head", "tree", "findings", "critical", "max_line_bytes"}
+)
+
+
 def main_review(
     lane: str,
-    *,
-    head: str = S,
-    tree: str = HEAD_TREE,
-    findings: int = 0,
-    critical: int = 0,
-    max_line_bytes: Any = 120,
-    **run_fields: Any,
+    **kwargs: Any,
 ) -> dict[str, Any]:
+    spec_kwargs = {k: v for k, v in kwargs.items() if k in _MAIN_REVIEW_FIELDS}
+    run_fields = {k: v for k, v in kwargs.items() if k not in _MAIN_REVIEW_FIELDS}
+    spec = _MainReviewSpec(**spec_kwargs)
     run_id = next(_ids)
     run_record = {
         "id": run_id,
@@ -1093,7 +1116,7 @@ def main_review(
         "on_branch": True,
         "artifact": {
             "id": next(_ids),
-            "name": f"pr-review-main-{lane}-{PR}-{tree}",
+            "name": f"pr-review-main-{lane}-{PR}-{spec.tree}",
             "expired": False,
             "workflow_run": {"id": run_id},
         },
@@ -1102,11 +1125,11 @@ def main_review(
             "schema": 1,
             "lane": lane,
             "pr": PR,
-            "head_sha": head,
-            "tree": tree,
-            "findings": findings,
-            "critical": critical,
-            "max_line_bytes": max_line_bytes,
+            "head_sha": spec.head,
+            "tree": spec.tree,
+            "findings": spec.findings,
+            "critical": spec.critical,
+            "max_line_bytes": spec.max_line_bytes,
         },
     }
 
@@ -2211,11 +2234,17 @@ class LostRerunTests(Base):
             with self.subTest(comments=comments, threads=threads):
                 self.assertTrue(
                     ev.lane_posted(
-                        "claude-review", S, FIRST_STARTED, None, comments, threads
+                        "claude-review",
+                        S,
+                        ev.PostedWindow(FIRST_STARTED, None),
+                        comments,
+                        threads,
                     )
                 )
         self.assertFalse(
-            ev.lane_posted("claude-review", S, FIRST_STARTED, None, [], [])
+            ev.lane_posted(
+                "claude-review", S, ev.PostedWindow(FIRST_STARTED, None), [], []
+            )
         )
 
     def test_a_marker_rewritten_during_attempt_one_does_not_bind(self) -> None:
@@ -2261,8 +2290,11 @@ class LostRerunTests(Base):
                     comments[-1]["edit"] = edit
                 self.assertTrue(
                     ev.lane_posted(
-                        "claude-review", S, FIRST_STARTED, SECOND_STARTED,
-                        comments, [],
+                        "claude-review",
+                        S,
+                        ev.PostedWindow(FIRST_STARTED, SECOND_STARTED),
+                        comments,
+                        [],
                     )
                 )  # fmt: skip
 
@@ -2272,14 +2304,24 @@ class LostRerunTests(Base):
         )
         self.assertTrue(
             ev.lane_posted(
-                "claude-review", S, FIRST_STARTED, SECOND_STARTED, comments, []
+                "claude-review",
+                S,
+                ev.PostedWindow(FIRST_STARTED, SECOND_STARTED),
+                comments,
+                [],
             )
         )
         other = edited_markers(
             ("2026-01-01T02:30:00Z", S1), ("2026-01-01T00:40:00Z", S0)
         )
         self.assertFalse(
-            ev.lane_posted("claude-review", S, FIRST_STARTED, SECOND_STARTED, other, [])
+            ev.lane_posted(
+                "claude-review",
+                S,
+                ev.PostedWindow(FIRST_STARTED, SECOND_STARTED),
+                other,
+                [],
+            )
         )
 
 
@@ -2458,20 +2500,29 @@ KILL_NOTICE = {
 }
 
 
+@dataclass(frozen=True)
+class _KillSwitchedSpec:
+    message: str | None = None
+    level: str = "notice"
+    kill_conclusion: str = "success"
+    kill_name: str = "Kill Switch"
+    caller: str | None = None
+
+
 def kill_switched(
     lane: str,
     sha: str = S,
-    *,
-    message: str | None = None,
-    level: str = "notice",
-    kill_conclusion: str = "success",
-    kill_name: str = "Kill Switch",
-    caller: str | None = None,
+    **kwargs: Any,
 ) -> dict[str, Any]:
     """Attempt 1 as #10092's review runs recorded it: the kill-switch job
     succeeded and wrote its notice, and the reusable's caller job was skipped,
     so no lane job exists."""
-    caller = caller or JOBS[lane].split(" / ", 1)[0]
+    spec = _KillSwitchedSpec(**kwargs)
+    message = spec.message
+    level = spec.level
+    kill_conclusion = spec.kill_conclusion
+    kill_name = spec.kill_name
+    caller = spec.caller or JOBS[lane].split(" / ", 1)[0]
 
     def job(name: str, conclusion: str, annotations: Any = None) -> dict[str, Any]:
         item = {

@@ -48,6 +48,7 @@ from collections.abc import Mapping
 from dataclasses import dataclass, field, replace
 from datetime import UTC, datetime
 from pathlib import Path
+from typing import Any, NamedTuple
 
 _LIB_DIR = Path(__file__).resolve().parents[3] / "lib"
 if str(_LIB_DIR) not in sys.path:
@@ -1764,14 +1765,27 @@ def _description_chars(entry: dict, cfg: ListingConfig) -> int:
     return len(description) + joiner + len(when_to_use)
 
 
+class ListingOptions(NamedTuple):
+    scores: dict[str, float] | None = None
+    unenumerated: list[dict] | None = None
+    capture_covers: bool = True
+    capture_stale: bool = False
+    aliases: dict[str, int] | None = None
+
+
+def _resolve_listing_options(
+    args: tuple[Any, ...], kwargs: dict[str, Any]
+) -> ListingOptions:
+    if len(args) == 1 and isinstance(args[0], ListingOptions) and not kwargs:
+        return args[0]
+    return ListingOptions(*args, **kwargs)
+
+
 def compute_listing(
     denominator: list[dict],
     cfg: ListingConfig,
-    scores: dict[str, float] | None = None,
-    unenumerated: list[dict] | None = None,
-    capture_covers: bool = True,
-    capture_stale: bool = False,
-    aliases: dict[str, int] | None = None,
+    *args: Any,
+    **kwargs: Any,
 ) -> dict:
     """Budget arithmetic, split by confidence.
 
@@ -1803,6 +1817,8 @@ def compute_listing(
     `score_basis` says so rather than letting the catalog-order tiebreaker pass
     for a usage ranking.
     """
+    opts = _resolve_listing_options(args, kwargs)
+    scores, unenumerated, capture_covers, capture_stale, aliases = opts
     budget = listing_budget_chars(cfg)
     scores = scores or {}
     aliases = aliases or {}
@@ -1942,11 +1958,8 @@ def compute_listing_band(
     denominator: list[dict],
     cfg: ListingConfig,
     axes: ListingAxes,
-    scores: dict[str, float] | None = None,
-    unenumerated: list[dict] | None = None,
-    capture_covers: bool = True,
-    capture_stale: bool = False,
-    aliases: dict[str, int] | None = None,
+    *args: Any,
+    **kwargs: Any,
 ) -> dict:
     """The listing budget over every window x bytes-per-token combination.
 
@@ -1965,25 +1978,14 @@ def compute_listing_band(
     a rank exists in any row that overflows and the ordering is the same in
     all of them.
     """
+    opts = _resolve_listing_options(args, kwargs)
     if cfg.env_char_budget is not None:
-        return compute_listing(
-            denominator,
-            cfg,
-            scores,
-            unenumerated,
-            capture_covers,
-            capture_stale,
-            aliases,
-        )
+        return compute_listing(denominator, cfg, opts)
     rows = [
         compute_listing(
             denominator,
             replace(cfg, context_window_tokens=window, bytes_per_token=bpt),
-            scores,
-            unenumerated,
-            capture_covers,
-            capture_stale,
-            aliases,
+            opts,
         )
         for window in axes.windows
         for bpt in axes.bytes_per_tokens
@@ -2373,17 +2375,35 @@ def _capture_summary(
     }
 
 
+class ClassifyContext(NamedTuple):
+    config: Config
+    clock: datetime
+    horizons: dict[str, datetime]
+    listing_config: ListingConfig | None = None
+    listing_axes: ListingAxes | None = None
+    listing_capture: dict | None = None
+    walked: Walked | None = None
+
+
 def classify(
     denominator: list[dict],
     events: list[dict],
-    config: Config,
-    clock: datetime,
-    horizons: dict[str, datetime],
-    listing_config: ListingConfig | None = None,
-    listing_axes: ListingAxes | None = None,
-    listing_capture: dict | None = None,
-    walked: Walked | None = None,
+    *args: Any,
+    **kwargs: Any,
 ) -> dict:
+    if len(args) == 1 and isinstance(args[0], ClassifyContext) and not kwargs:
+        ctx = args[0]
+    else:
+        ctx = ClassifyContext(*args, **kwargs)
+    (
+        config,
+        clock,
+        horizons,
+        listing_config,
+        listing_axes,
+        listing_capture,
+        walked,
+    ) = ctx
     tier = resolve_tier(set(horizons))
     events_by_skill, ambiguous_keys = resolve_event_keys(denominator, events)
 
@@ -2426,26 +2446,18 @@ def classify(
         for e in (listing_capture["entries"] if captured else [])
         if e["alias_chars"]
     }
+    listing_opts = ListingOptions(
+        scores=native_scores,
+        unenumerated=unenumerated,
+        capture_covers=covers,
+        capture_stale=stale,
+        aliases=aliases,
+    )
     if listing_axes is None:
-        listing = compute_listing(
-            denominator,
-            listing_cfg,
-            native_scores,
-            unenumerated,
-            covers,
-            stale,
-            aliases,
-        )
+        listing = compute_listing(denominator, listing_cfg, listing_opts)
     else:
         listing = compute_listing_band(
-            denominator,
-            listing_cfg,
-            listing_axes,
-            native_scores,
-            unenumerated,
-            covers,
-            stale,
-            aliases,
+            denominator, listing_cfg, listing_axes, listing_opts
         )
         listing["inputs"] = listing_axes.inputs
     if listing_capture is not None:
@@ -2500,7 +2512,8 @@ def classify(
         count = _reconcile(own_events)
         last_used = max((e["ts"] for e in own_events), default=None)
 
-        value, backed_by, threshold = _observation_value(
+        obs = _ObservationInput(
+            name=name,
             count=count,
             last_used=last_used,
             clock=clock,
@@ -2508,20 +2521,14 @@ def classify(
             observable_days=observable_days,
             own_events=own_events,
         )
+        value, backed_by, threshold = _observation_value(obs)
 
         if value == "not-observable":
             withheld.append(
                 {
                     "skill": name,
                     "claim": "observation",
-                    "reason": _not_observable_reason(
-                        name=name,
-                        threshold=threshold,
-                        observable_days=observable_days,
-                        config=config,
-                        count=count,
-                        last_used=last_used,
-                    ),
+                    "reason": _not_observable_reason(obs, threshold),
                 }
             )
 
@@ -2566,51 +2573,50 @@ def classify(
     }
 
 
-def _observation_value(
-    *,
-    count: int,
-    last_used: datetime | None,
-    clock: datetime,
-    config: Config,
-    observable_days: int,
-    own_events: list[dict],
-) -> tuple[str, str | None, str | None]:
-    backed_by = own_events[0].get("source") if own_events else None
+class _ObservationInput(NamedTuple):
+    name: str
+    count: int
+    last_used: datetime | None
+    clock: datetime
+    config: Config
+    observable_days: int
+    own_events: list[dict]
 
-    if count == 0:
-        if observable_days < config.exposure_floor_days:
+
+def _observation_value(
+    obs: _ObservationInput,
+) -> tuple[str, str | None, str | None]:
+    backed_by = obs.own_events[0].get("source") if obs.own_events else None
+
+    if obs.count == 0:
+        if obs.observable_days < obs.config.exposure_floor_days:
             return "not-observable", backed_by, "exposure-floor"
         return "no-observation-in-horizon", backed_by, None
 
-    age_days = (clock - last_used).days
-    if age_days <= config.active_days:
+    age_days = (obs.clock - obs.last_used).days
+    if age_days <= obs.config.active_days:
         return "active", backed_by, None
-    if observable_days < config.dormant_days:
+    if obs.observable_days < obs.config.dormant_days:
         return "not-observable", backed_by, "dormant-window"
-    if age_days <= config.dormant_days:
+    if age_days <= obs.config.dormant_days:
         return "cooling", backed_by, None
     return "dormant", backed_by, None
 
 
 def _not_observable_reason(
-    *,
-    name: str,
+    obs: _ObservationInput,
     threshold: str | None,
-    observable_days: int,
-    config: Config,
-    count: int,
-    last_used: datetime | None,
 ) -> str:
     if threshold == "dormant-window":
         return (
-            f"observable span is {observable_days}d, below the "
-            f"{config.dormant_days}d dormant window, so cooling cannot be told "
-            f"from dormant; `{name}` has recorded use ({count} "
-            f"{_plural(count, 'use')}, last used {last_used.isoformat()})"
+            f"observable span is {obs.observable_days}d, below the "
+            f"{obs.config.dormant_days}d dormant window, so cooling cannot be told "
+            f"from dormant; `{obs.name}` has recorded use ({obs.count} "
+            f"{_plural(obs.count, 'use')}, last used {obs.last_used.isoformat()})"
         )
     return (
-        f"observable span is {observable_days}d, below the "
-        f"{config.exposure_floor_days}d exposure floor"
+        f"observable span is {obs.observable_days}d, below the "
+        f"{obs.config.exposure_floor_days}d exposure floor"
     )
 
 

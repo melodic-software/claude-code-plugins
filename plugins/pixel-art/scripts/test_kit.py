@@ -46,9 +46,11 @@ class KitTest(unittest.TestCase):
         )
         walker = kit.Walker(
             size=48,
-            preset="standard",
-            ramps=blacksmith.RAMPS,
-            hair="short",
+            style=kit.WalkerStyle(
+                preset="standard",
+                ramps=blacksmith.RAMPS,
+                hair="short",
+            ),
             extra=blacksmith.apron,
         )
         left = walker.materials("left", 0).m
@@ -66,7 +68,9 @@ class KitTest(unittest.TestCase):
     def test_presets_change_head_and_leg_span(self):
         heads, legs = {}, {}
         for name in ("chibi", "standard", "tall"):
-            walker = kit.Walker(size=48, preset=name, hair="bangs")
+            walker = kit.Walker(
+                size=48, style=kit.WalkerStyle(preset=name, hair="bangs")
+            )
             grid = walker.materials("down", 0)
             heads[name] = material_span(grid, {"skin", "hair"})
             legs[name] = material_span(grid, {"pants", "boot"})
@@ -75,7 +79,10 @@ class KitTest(unittest.TestCase):
         self.assertGreater(legs["tall"], legs["chibi"])
 
     def test_selective_outline_uses_line_colors(self):
-        walker = kit.Walker(size=32, preset="standard", hair="bald", head="square")
+        walker = kit.Walker(
+            size=32,
+            style=kit.WalkerStyle(preset="standard", hair="bald", head="square"),
+        )
         spec = walker.spec()
         line_hexes = {ramp[3] for ramp in walker.ramps.values()}
         line_chars = {
@@ -88,13 +95,17 @@ class KitTest(unittest.TestCase):
 
     def test_unknown_preset_is_rejected(self):
         with self.assertRaises(ValueError):
-            kit.Walker(preset="giant")
+            kit.Walker(style=kit.WalkerStyle(preset="giant"))
         with self.assertRaises(ValueError):
             kit.Walker().materials("north", 0)
 
     def test_cape_shows_in_the_side_view(self):
         for preset in ("chibi", "standard", "tall"):
-            grid = kit.Walker(size=48, preset=preset).materials("left", 0).m
+            grid = (
+                kit.Walker(size=48, style=kit.WalkerStyle(preset=preset))
+                .materials("left", 0)
+                .m
+            )
             self.assertTrue(any("cape" in row for row in grid), preset)
 
     def test_extra_material_without_a_ramp_is_a_clear_error(self):

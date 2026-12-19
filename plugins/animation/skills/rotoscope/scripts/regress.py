@@ -21,6 +21,7 @@ import shutil
 import subprocess
 import sys
 from pathlib import Path
+from typing import Any
 
 import cv2
 import numpy as np
@@ -144,10 +145,13 @@ def dying_ffmpeg(d, mp4):
 def forwards_playwright_core(work):
     """measure.py and fit.py hand --playwright-core to every render (a missing directory still falls back to
     capture.mjs's other lookups, so the renders themselves succeed)."""
-    real, seen, pw = render.render, [], "/nonexistent/playwright-core"
+    real = render.render
+    seen: list[Any] = []
+    pw = "/nonexistent/playwright-core"
 
-    def spy(*a, **kw):
-        seen.append(kw.get("playwright_core"))
+    def spy(*a: Any, **kw: Any) -> Any:
+        opts = a[2] if len(a) > 2 else kw.get("options")
+        seen.append(opts.playwright_core if opts else None)
         return real(*a, **kw)
 
     render.render = spy

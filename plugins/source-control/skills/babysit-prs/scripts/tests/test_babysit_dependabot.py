@@ -17,6 +17,7 @@ import pathlib
 import subprocess
 import sys
 import unittest
+from dataclasses import dataclass
 from typing import Any
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent.parent))
@@ -44,26 +45,28 @@ def metadata(*updates: tuple[str, str | None, str]) -> str:
     return "\n".join(lines)
 
 
-def commit(
-    message: str,
-    *,
-    sha: str = SHA,
-    name: str = "dependabot[bot]",
-    email: str = "49699333+dependabot[bot]@users.noreply.github.com",
-    committer: str = "noreply@github.com",
-    verified: bool = True,
-    login: str | None = None,
-    parents: tuple[str, ...] = (),
-) -> dict[str, Any]:
+@dataclass(frozen=True)
+class _CommitSpec:
+    sha: str = SHA
+    name: str = "dependabot[bot]"
+    email: str = "49699333+dependabot[bot]@users.noreply.github.com"
+    committer: str = "noreply@github.com"
+    verified: bool = True
+    login: str | None = None
+    parents: tuple[str, ...] = ()
+
+
+def commit(message: str, **kwargs: Any) -> dict[str, Any]:
+    spec = _CommitSpec(**kwargs)
     return {
-        "sha": sha,
-        "parents": [{"sha": p} for p in parents],
-        "author": {"login": login} if login else None,
+        "sha": spec.sha,
+        "parents": [{"sha": p} for p in spec.parents],
+        "author": {"login": spec.login} if spec.login else None,
         "commit": {
             "message": message,
-            "author": {"name": name, "email": email},
-            "committer": {"name": "GitHub", "email": committer},
-            "verification": {"verified": verified},
+            "author": {"name": spec.name, "email": spec.email},
+            "committer": {"name": "GitHub", "email": spec.committer},
+            "verification": {"verified": spec.verified},
         },
     }
 
@@ -77,7 +80,9 @@ def security(subject: str, name: str, version: str) -> dict[str, Any]:
 def tier(
     title: str, *, body: str = "", ref: str = NPM, ci: str = "success", commits=()
 ) -> dependabot.Classification:
-    return dependabot.classify(title, body, ref, ci, list(commits))
+    return dependabot.classify(
+        title, body, ref, ci, dependabot.ClassifyContext(commits=list(commits))
+    )
 
 
 RUN_CLI = "melodic-software/ci-workflows/.github/actions/run-claude-cli"
@@ -88,7 +93,13 @@ OWN = (("melodic-software/*",),)
 def own(
     title: str, *, body: str = "", commits=(), globs=OWN
 ) -> dependabot.Classification:
-    return dependabot.classify(title, body, OWN_REF, "success", list(commits), globs)
+    return dependabot.classify(
+        title,
+        body,
+        OWN_REF,
+        "success",
+        dependabot.ClassifyContext(commits=list(commits), own=globs),
+    )
 
 
 def own_group(*lines: tuple[str, str, str]) -> tuple[str, str]:
@@ -1334,7 +1345,9 @@ class Provenance(unittest.TestCase):
             "",
             NPM,
             "success",
-            [commit(metadata(("x", "semver-minor", "1.3.0")))],
+            dependabot.ClassifyContext(
+                commits=[commit(metadata(("x", "semver-minor", "1.3.0")))]
+            ),
         )
         self.assertEqual(listed.updates[0].version, "1.3.0")
 
@@ -2089,6 +2102,9 @@ class BaseMergeShape(unittest.TestCase):
             },
         }
         hold, body, _ = dependabot.rebase_request(
-            self.REPO, self.BASE_REF, "b" * 40, [], [forged], lambda ep: {}
+            dependabot.RebaseTarget(self.REPO, self.BASE_REF, "b" * 40),
+            [],
+            [forged],
+            lambda ep: {},
         )
         self.assertEqual((hold, body), ("dependabot-branch-edited", None))

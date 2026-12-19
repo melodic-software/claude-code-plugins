@@ -77,6 +77,7 @@ from collections.abc import Iterable
 from dataclasses import asdict, replace
 from datetime import datetime, timezone
 from pathlib import Path
+from typing import Any, NamedTuple
 
 PLUGIN_ROOT = Path(__file__).resolve().parents[1]
 _PLUGIN_SCRIPTS = str(PLUGIN_ROOT / "scripts")
@@ -388,21 +389,40 @@ def quarantine_name(now: float) -> str:
     return f"v1.quarantine-{datetime.fromtimestamp(now, timezone.utc):%Y-%m-%d}"
 
 
+class V1SettleRequest(NamedTuple):
+    data_dir: Path
+    writer: StoreWriter
+    own: SourceEntry | None
+    done: Iterable[str]
+    retention: int
+    now: float
+    lock_name: str = transcript_run.LOCK_NAME
+
+
 def settle_v1(
-    data_dir: Path,
-    writer: StoreWriter,
-    own: SourceEntry | None,
-    done: Iterable[str],
-    retention: int,
-    now: float,
-    lock_name: str = transcript_run.LOCK_NAME,
-) -> dict:
+    request: V1SettleRequest | Path | None = None,
+    *args: Any,
+    **kwargs: Any,
+) -> dict[str, Any]:
     """Quarantine the old store once the own source's run has no gap, its reader accounted for every old file,
     every record it sent was stored and every one it named for rebuilding is held; delete quarantines past
     `retention`. Both run under the host locks; before the rename the old store is listed again there,
     and any entry added, gone or changed in type since the reader's tally keeps it. The report names what happened and why."""
+    if not isinstance(request, V1SettleRequest):
+        request = (
+            V1SettleRequest(request, *args, **kwargs)
+            if request is not None
+            else V1SettleRequest(*args, **kwargs)
+        )
+    data_dir = request.data_dir
+    writer = request.writer
+    own = request.own
+    done = request.done
+    retention = request.retention
+    now = request.now
+    lock_name = request.lock_name
     root = v1_store(data_dir)
-    report: dict = {
+    report: dict[str, Any] = {
         "v1_store": str(root) if root.is_dir() else None,
         "state": "none",
         "reason": None,
@@ -630,7 +650,15 @@ def collect_into(
         else 0
     )
     migration = settle_v1(
-        data_dir, writer, own, result.sources_done, retention, now, args.lock_name
+        V1SettleRequest(
+            data_dir=data_dir,
+            writer=writer,
+            own=own,
+            done=result.sources_done,
+            retention=retention,
+            now=now,
+            lock_name=args.lock_name,
+        )
     )
     warnings = [*sources.warnings, *((diagnostics or {}).get("warnings") or [])]
     if unrecorded := record_migration(result.diagnostics_path, own, migration):

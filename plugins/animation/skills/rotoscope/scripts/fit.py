@@ -91,9 +91,11 @@ def main(argv=None):
             work,
             list(cand),
             workdir.rep(work, "fit"),
-            "brushes=fit-brushes.json",
-            a.workers,
-            a.playwright_core,
+            measure.ReplicaOptions(
+                query="brushes=fit-brushes.json",
+                workers=a.workers,
+                playwright_core=a.playwright_core,
+            ),
         )
         nxt = {}
         for k, b in cand.items():

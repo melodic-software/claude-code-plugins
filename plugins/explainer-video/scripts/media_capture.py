@@ -22,7 +22,35 @@ import asyncio
 import importlib.util
 import subprocess
 import sys
+from dataclasses import dataclass
 from pathlib import Path
+from typing import Any
+
+
+@dataclass(frozen=True)
+class Viewport:
+    width: int
+    height: int
+    scale: float
+    band: float | None = None
+
+
+def _resolve_viewport(
+    viewport: Viewport | None, args: tuple[Any, ...], kwargs: dict[str, Any]
+) -> Viewport:
+    if viewport is not None:
+        if args or kwargs:
+            raise TypeError("pass either viewport or width/height/scale/band, not both")
+        return viewport
+    names = ("width", "height", "scale", "band")
+    resolved: dict[str, Any] = dict(zip(names, args))
+    for key, val in kwargs.items():
+        if key not in names:
+            raise TypeError(f"unexpected keyword argument {key!r}")
+        if key in resolved:
+            raise TypeError(f"multiple values for argument {key!r}")
+        resolved[key] = val
+    return Viewport(**resolved)
 
 
 INSTALL_ARGS = ("-m", "playwright", "install", "--only-shell", "chromium")
@@ -100,14 +128,16 @@ async def _load(browser, html, width, height, scale):
     return context, page
 
 
-async def _shoot(browser, html, out, width, height, scale, gate, band=None):
+async def _shoot(browser, html, out, viewport, gate):
     """(png, problems); no png when out is None, and no fit check (problems None) when band is None."""
     async with gate:
-        context, page = await _load(browser, html, width, height, scale)
+        context, page = await _load(
+            browser, html, viewport.width, viewport.height, viewport.scale
+        )
         try:
             problems = (
-                await page.evaluate(FIT, round(height * band))
-                if band is not None
+                await page.evaluate(FIT, round(viewport.height * viewport.band))
+                if viewport.band is not None
                 else None
             )
             if out is not None:
@@ -119,11 +149,9 @@ async def _shoot(browser, html, out, width, height, scale, gate, band=None):
     return (Path(out) if out is not None else None), problems
 
 
-async def _split(browser, render, total, width, height, scale, band, gate):
+async def _split(browser, render, total, viewport, gate):
     async def fits(a, b):
-        return not (
-            await _shoot(browser, render(a, b), None, width, height, scale, gate, band)
-        )[1]
+        return not (await _shoot(browser, render(a, b), None, viewport, gate))[1]
 
     cuts, start = [], 0
     while start < total:
@@ -192,34 +220,40 @@ def install(timeout):
     subprocess.run([sys.executable, *INSTALL_ARGS], check=True, timeout=timeout)
 
 
-def capture_checked(pages, width, height, scale, band, concurrency=4):
+def capture_checked(pages, *args, viewport=None, concurrency=4, **kwargs):
+    if len(args) > 4:
+        concurrency = args[4]
+        args = args[:4]
+    vp = _resolve_viewport(viewport, args, kwargs)
     gate = asyncio.Semaphore(concurrency)
     return _run(
         lambda browser: asyncio.gather(
-            *(_shoot(browser, h, o, width, height, scale, gate, band) for h, o in pages)
+            *(_shoot(browser, h, o, vp, gate) for h, o in pages)
         )
     )
 
 
 def capture(pages, width=1920, height=1080, scale=2, concurrency=4):
+    vp = Viewport(width, height, scale)
     gate = asyncio.Semaphore(concurrency)
     shots = _run(
         lambda browser: asyncio.gather(
-            *(_shoot(browser, h, o, width, height, scale, gate) for h, o in pages)
+            *(_shoot(browser, h, o, vp, gate) for h, o in pages)
         )
     )
     return [png for png, _ in shots]
 
 
-def paginate(jobs, width, height, scale, band, concurrency=4):
+def paginate(jobs, *args, viewport=None, concurrency=4, **kwargs):
+    if len(args) > 4:
+        concurrency = args[4]
+        args = args[:4]
+    vp = _resolve_viewport(viewport, args, kwargs)
     if not jobs:
         return []
     gate = asyncio.Semaphore(concurrency)
     return _run(
         lambda browser: asyncio.gather(
-            *(
-                _split(browser, render, total, width, height, scale, band, gate)
-                for render, total in jobs
-            )
+            *(_split(browser, render, total, vp, gate) for render, total in jobs)
         )
     )

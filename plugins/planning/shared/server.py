@@ -48,6 +48,7 @@ import signal
 import socket
 import ssl
 import sys
+from dataclasses import dataclass
 import threading
 import time
 import traceback
@@ -1277,6 +1278,7 @@ class GuestHandler(BaseHTTPRequestHandler):
 
     def send_error(self, code, message=None, explain=None):
         """http.server's own refusals (a request line too long, an unknown method): JSON, same headers."""
+        _ = explain
         self.fail(
             DomainError(
                 code,
@@ -1772,19 +1774,31 @@ class GuestHandler(BaseHTTPRequestHandler):
     do_PUT = do_DELETE = do_PATCH = do_OPTIONS = do_HEAD = refuse_method
 
 
+@dataclass(frozen=True)
+class AppOptions:
+    guest_port: int = 0
+    control_port: int = 0
+    nonce: str = ""
+    defaults_file: object = None
+    watch_tunnel: bool = True
+
+
 class App:
     """Both listeners, the session and the tunnel watch for one data dir."""
 
     def __init__(
         self,
         data_dir,
+        options: AppOptions | None = None,
         *,
-        guest_port=0,
-        control_port=0,
-        nonce="",
-        defaults_file=None,
-        watch_tunnel=True,
+        watch_tunnel: bool | None = None,
     ):
+        opts = options or AppOptions()
+        guest_port = opts.guest_port
+        control_port = opts.control_port
+        nonce = opts.nonce
+        defaults_file = opts.defaults_file
+        watch_tunnel = opts.watch_tunnel if watch_tunnel is None else watch_tunnel
         self.dir = Path(data_dir).resolve()
         self._repo_root = _repo_root(self.dir)
         problem = detached.data_dir_problem(self.dir)
@@ -2229,11 +2243,12 @@ class App:
         this session's new link); an uncertain answer raises TunnelDown, so the watch retries after its backoff."""
         hostname, token_file = tunnel.config(rec)
         api_file = rec.get("apiTokenFile") or ""
-        if hostname:
+        named = (
+            share_cli.NamedTunnel(hostname, token_file, api_file) if hostname else None
+        )
+        if named:
             own = live if live and tunnel.config(live)[0] == hostname else None
-            why, sure = share_cli.lease(
-                hostname, token_file, api_file, self.guest_port, own, rec
-            )
+            why, sure = share_cli.lease(named, self.guest_port, own, rec)
             if why and not sure:
                 raise tunnel.TunnelDown(f"named tunnel {hostname} not restarted: {why}")
             if why:
@@ -2246,14 +2261,11 @@ class App:
         live = tunnel.ensure(
             self.dir,
             self.guest_port,
-            hostname,
-            token_file,
+            (hostname, token_file),
             fields={"apiTokenFile": api_file} if hostname else None,
         )
-        if hostname and api_file:
-            why, sure = share_cli.confirm(
-                hostname, token_file, api_file, self.guest_port, live, rec
-            )
+        if named and api_file:
+            why, sure = share_cli.confirm(named, self.guest_port, live, rec)
             if why:
                 if not sure:
                     detached.stop(live["pid"], live["marker"], live["processStart"])
@@ -2360,10 +2372,12 @@ def main(argv=None):
     try:
         app = App(
             a.dir,
-            guest_port=a.guest_port,
-            control_port=a.control_port,
-            nonce=a.nonce,
-            defaults_file=a.defaults_file,
+            AppOptions(
+                guest_port=a.guest_port,
+                control_port=a.control_port,
+                nonce=a.nonce,
+                defaults_file=a.defaults_file,
+            ),
         )
     except StartRefused as exc:
         print(f"refused: {exc}", file=sys.stderr)

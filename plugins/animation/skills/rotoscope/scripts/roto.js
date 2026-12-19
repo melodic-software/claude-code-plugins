@@ -28,7 +28,7 @@ function edgeRing(c, L, bias, col) {
   const w = 2 * Math.abs(bias);
   for (const r of rings(L)) {
     const n = r.length / 2;
-    for (let i = 0; i < n; i++) { const j = (i + 1) % n; capsule(c, r[2 * i], r[2 * i + 1], r[2 * j], r[2 * j + 1], w, col); }
+    for (let i = 0; i < n; i++) { const j = (i + 1) % n; capsule(c, [r[2 * i], r[2 * i + 1]], [r[2 * j], r[2 * j + 1]], w, col); }
   }
 }
 
