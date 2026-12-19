@@ -634,7 +634,7 @@ function checkTransferSource(ctx, sub, src, locatingOpts) {
   recordFinding(
     ctx,
     "local-partial-source",
-    `BLOCKED: git ${sub} reads from ${src}, a local ${kind} clone. A clone or fetch served from a shallow or partial local clone nests on-demand fetches that can run for hours; one ran over 5 hours and starved the host of memory on 2026-12-18.`,
+    `BLOCKED: git ${sub} reads from ${src}, a local ${kind} clone. A clone or fetch served from a shallow or partial local clone nests on-demand fetches that can run for hours and exhaust the host's memory.`,
     "Clone or fetch from the forge URL (https:// or ssh://) instead",
   );
 }

@@ -495,7 +495,7 @@ check_transfer_source() {
   local_source_path "$src" || return 0
   local_source_state "$_lsp_path" || return 0
   block "local-partial-source" \
-    "BLOCKED: git $sub reads from $src, a local $_lss_kind clone. A clone or fetch served from a shallow or partial local clone nests on-demand fetches that can run for hours; one ran over 5 hours and starved the host of memory on 2026-12-18." \
+    "BLOCKED: git $sub reads from $src, a local $_lss_kind clone. A clone or fetch served from a shallow or partial local clone nests on-demand fetches that can run for hours and exhaust the host's memory." \
     "Clone or fetch from the forge URL (https:// or ssh://) instead"
 }
 
