@@ -212,7 +212,7 @@ in name only.
 - Unhobbling agent harnesses (vendor blog, published 2026-12-08). Not a pointer (correlate only):
   I8-a, I8-h and I28 keep the `ANTHROPIC-DOCS` Authority of their documentation sources. I8-h and
   I28 keep the docs' models, conditions and framing; I8-a carries its Opus 5 source forward to
-  `opus-5-5` and `fable-5-2` by an owner decision its row records. The post's wider claims stay in
+  `opus-5-5` and `fable-5-2` by the carry-forward its row records. The post's wider claims stay in
   its record
   (`docs/upstream/claude-dev-unhobbling-agent-harnesses.md` in this monorepo); correlate with <https://claude.dev/blog/unhobbling-agent-harnesses/>
 - Memory (CLAUDE.md, a natively read AGENTS.md, rules, auto memory):
@@ -571,9 +571,9 @@ disagrees with it.
 - **Bounded by:** the **Stopping condition** below.
 - **Source:** Opus 5 guide, "Task scope and over-verification" and "Self-correction".
 - **Why `opus-5-5` and `fable-5-2` are in scope: inherited, not stated.** Neither model's guide
-  states an over-verification claim of its own. Owner decision, 2026-12-19: this row's Opus 5
-  source carries forward to a more capable later model unless that model's guide speaks to
-  verification instructions. The Opus 5.5 guide's opening keeps the Opus 5 guide's patterns as the
+  states an over-verification claim of its own. We carry this row's Opus 5 source forward to a
+  more capable later model unless that model's guide speaks to verification instructions (decided
+  2026-12-19). The Opus 5.5 guide's opening keeps the Opus 5 guide's patterns as the
   starting point for the model. We read the Fable 5.2 guide as silent on self-check instructions
   and as consistent with the carry; see its subagent section at the pointer. The model-agnostic
   prompting page names only Opus 5 in its self-check tip, which weighs against the wider scope and
