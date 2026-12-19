@@ -28,7 +28,20 @@ const CLOSER_QUERY = `query($owner: String!, $name: String!, $number: Int!) {
  * workflow's GITHUB_TOKEN, an App close with no such comment, or an outside
  * author closing their own issue, counts for nothing.
  */
-export async function isTrustedClose(github, repo, closedIssue, humans, isApp = () => false, { blocker = false } = {}) {
+function unpackTrustedCloseOptions(rest) {
+  let isApp = () => false;
+  let blocker = false;
+  if (rest.length === 1 && rest[0] && typeof rest[0] === "object") {
+    ({ isApp = () => false, blocker = false } = rest[0]);
+  } else {
+    if (typeof rest[0] === "function") isApp = rest[0];
+    if (rest[1] && typeof rest[1] === "object") ({ blocker = false } = rest[1]);
+  }
+  return { isApp, blocker };
+}
+
+export async function isTrustedClose(github, repo, closedIssue, humans, ...rest) {
+  const { isApp, blocker } = unpackTrustedCloseOptions(rest);
   const closer = closedIssue?.closed_by;
   if (humans.has(closer?.id)) {
     return true;
@@ -46,15 +59,15 @@ export async function isTrustedClose(github, repo, closedIssue, humans, isApp = 
   if (here && (by.__typename === "Commit" || (by.__typename === "PullRequest" && by.merged === true))) {
     return true;
   }
-  return isApp(closer) && appMarkedClose(github, repo, Number(closedIssue.number), humans, isApp, blocker);
+  return isApp(closer) && appMarkedClose({ github, repo, number: Number(closedIssue.number), humans, isApp, blocker });
 }
 
-async function appMarkedClose(github, repo, number, humans, isApp, blocker) {
+async function appMarkedClose({ github, repo, number, humans, isApp, blocker }) {
   try {
     const close = await appCloseKind(github, repo, number, isApp);
     const { doneEvidence, lastReopened, parentDone } = await import(new URL("../../scripts/lib/done-evidence.mjs", import.meta.url).href);
     if (close?.stop === "verified-done") {
-      const trusted = async (child) => isTrustedClose(github, repo, await github("GET", `/repos/${repo}/issues/${child}`), humans, isApp);
+      const trusted = async (child) => isTrustedClose(github, repo, await github("GET", `/repos/${repo}/issues/${child}`), humans, { isApp });
       return (await parentDone(github, `/repos/${repo}`, number, trusted)) === true;
     }
     if (close?.stop === "already-done") {

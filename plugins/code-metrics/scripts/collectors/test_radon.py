@@ -19,6 +19,7 @@ from pathlib import Path
 from harness.stub_harness import (
     SOURCES,
     TOOL_OUTPUT,
+    RunEnv,
     run_adapter,
     version_gate,
     write_stub,
@@ -50,7 +51,7 @@ def make_stub(
 
 
 def run(*args: str, path_prefix: Path | None = None) -> subprocess.CompletedProcess:
-    return run_adapter(SCRIPT, "radon", *args, path_prefix=path_prefix)
+    return run_adapter(SCRIPT, "radon", *args, env_opts=RunEnv(path_prefix=path_prefix))
 
 
 class RadonAdapterTests(unittest.TestCase):
