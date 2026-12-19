@@ -10,7 +10,7 @@ import { gunzipSync, gzipSync } from "node:zlib";
 import { parsePublicKey, sealRecord } from "./envelope.mjs";
 import { generate } from "./keygen.mjs";
 import { tempDir } from "../../lib/test-tmp.mjs";
-import { ENTRY, PAYLOAD, REPO, RUN_WORKFLOWS, TELEMETRY_ENTRY, TELEMETRY_PAYLOAD, TRANSCRIPT_JOB_IDS } from "./pull.mjs";
+import { ENTRY, NO_TRANSCRIPT_REUSABLES, PAYLOAD, REPO, RUN_WORKFLOWS, TELEMETRY_ENTRY, TELEMETRY_PAYLOAD, TRANSCRIPT_JOB_IDS, TRANSCRIPT_NAMES } from "./pull.mjs";
 import { artifact, fakeDeps, FOREVER, iso, MARKER, MESSAGES, NOW, run, sealed, seedState, sinkDir, stateOf, workflowLines } from "./pull-fixtures.mjs";
 import { CAP_BYTES, parseArtifactName, paths, prune, query, readOutcomes, readRows, telemetrySpans, traceIdOf, transcriptMetrics, writeRows } from "./store.mjs";
 process.env.GIT_CONFIG_GLOBAL ??= "/dev/null";
@@ -256,22 +256,45 @@ test("every workflow that uploads a lane transcript, and every job-id it passes,
   }
 });
 
-test("every ci-workflows reusable called with the transcript key, and the lane it is called with, is in the puller's list", () => {
-  const callers = [];
+test("every ci-workflows reusable this repository calls is in the puller's list, unless it is named as one that runs no agent leg", () => {
+  const called = new Set();
   for (const [file, lines] of workflowLines()) {
     lines.forEach((line, i) => {
-      if (!/^\s+lane-transcript-public-key:/.test(line)) return;
-      const usesAt = lines.slice(0, i).findLastIndex((l) => /^\s+uses:/.test(l));
-      const reusable = /ci-workflows\/\.github\/workflows\/([^@\s]+)@/.exec(lines[usesAt] ?? "")?.[1];
-      assert.ok(reusable, `${file}:${i + 1} passes the transcript key to no ci-workflows reusable`);
-      const key = `ci-workflows/${reusable}`;
-      assert.ok(TRANSCRIPT_JOB_IDS[key], `${file}:${i + 1}: ${key} is missing from TRANSCRIPT_JOB_IDS`);
-      const lane = lines.slice(usesAt, i).map((l) => /^\s+lane:\s*(\S+)/.exec(l)?.[1]).find(Boolean);
-      if (lane) assert.ok(TRANSCRIPT_JOB_IDS[key].some((id) => id.startsWith(`${lane}-`)), `${file}:${i + 1}: lane ${lane} has no name under ${key}`);
-      callers.push(key);
+      const reusable = /^\s+uses:\s*melodic-software\/ci-workflows\/\.github\/workflows\/([^@\s]+)@/.exec(line)?.[1];
+      if (!reusable) return;
+      assert.ok(TRANSCRIPT_JOB_IDS[`ci-workflows/${reusable}`] || NO_TRANSCRIPT_REUSABLES.includes(reusable), `${file}:${i + 1}: ${reusable} is in neither TRANSCRIPT_JOB_IDS nor NO_TRANSCRIPT_REUSABLES`);
+      called.add(reusable);
     });
   }
-  assert.deepEqual([...new Set(callers)].sort(), Object.keys(TRANSCRIPT_JOB_IDS).filter((key) => key.startsWith("ci-workflows/")).sort());
+  const listed = Object.keys(TRANSCRIPT_JOB_IDS).filter((key) => key.startsWith("ci-workflows/")).map((key) => key.slice("ci-workflows/".length));
+  assert.deepEqual([...listed, ...NO_TRANSCRIPT_REUSABLES].sort(), [...called].sort(), "every listed reusable is still called");
+  for (const reusable of listed) assert.equal(NO_TRANSCRIPT_REUSABLES.includes(reusable), false, reusable);
+});
+
+/**
+ * Artifact names as the artifacts API listed them for two runs whose agent
+ * legs ran through ci-workflows `_execute-agent.yml` (`execute-agent-artifacts.fixture.json`):
+ * an on-pull-request-review.yml run and an on-issue-triage.yml run.
+ */
+const producerArtifacts = JSON.parse(readFileSync(path.join(import.meta.dirname, "execute-agent-artifacts.fixture.json"), "utf8"));
+const producerNames = (runId) => producerArtifacts[`actions/runs/${runId}/artifacts?per_page=100`].artifacts.map((a) => a.name);
+
+test("the scheduled pull asks for every lane-transcript artifact a captured _execute-agent.yml run uploaded, under its reusable's job ids, and for none of the run's other artifacts", () => {
+  for (const [runId, reusable, expected] of [
+    [50235097982, "ci-workflows/review-pull-request.yml", ["lane-transcript-code-review-p01-primary-1", "lane-transcript-security-review-p01-primary-1"]],
+    [50171650618, "ci-workflows/triage-work-item.yml", ["lane-transcript-work-triage-p01-primary-1"]],
+  ]) {
+    const names = producerNames(runId);
+    assert.deepEqual(names.filter((name) => TRANSCRIPT_NAMES.includes(name)).sort(), expected, `run ${runId}: the names the pull asks for`);
+    for (const name of expected) assert.ok(TRANSCRIPT_JOB_IDS[reusable].includes(parseArtifactName(name).jobId), `run ${runId}: ${name} parses to a ${reusable} job id`);
+  }
+});
+
+test("the transcript list covers every diff partition and leg of a review stage, up to the partitioner's 12", () => {
+  const review = TRANSCRIPT_JOB_IDS["ci-workflows/review-pull-request.yml"];
+  for (const id of ["code-review-p12-fallback", "security-review-p07-primary"]) assert.ok(review.includes(id), id);
+  assert.equal(review.includes("code-review-p13-primary"), false, "no partition past the diff partitioner's 12");
+  assert.deepEqual(parseArtifactName("lane-transcript-code-review-p03-primary-2"), { jobId: "code-review-p03-primary", attempt: 2 });
 });
 
 test("a pull where every transcript fails to open for the key fails, so the stale alert can fire", () => {

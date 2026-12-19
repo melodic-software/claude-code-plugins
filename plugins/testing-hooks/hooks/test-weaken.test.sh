@@ -10,6 +10,9 @@ HOOK="$HOOK_DIR/test-weaken.sh"
 
 # shellcheck source=../lib/test-ok-fail.sh
 source "$HOOK_DIR/../lib/test-ok-fail.sh"
+assert_eq() {
+  if [[ "$3" == "$2" ]]; then ok "$1"; else fail "$1 (expected: $2; got: ${3:0:400})"; fi
+}
 assert_no_decision() {
   if jq -e '.hookSpecificOutput.permissionDecision' <<<"$2" >/dev/null 2>&1; then
     fail "$1 (got a decision: ${2:0:400})"
@@ -268,6 +271,39 @@ first="$(bash "$HOOK" <<<"$p" 2>/dev/null)"
 second="$(bash "$HOOK" <<<"$p" 2>/dev/null)"
 assert_contains "dedup: the first run for a tool_use_id reports" "$first" "expect(sum(2, 2))"
 assert_empty "dedup: a second run for the same tool_use_id is silent" "$second"
+
+PRUNE_DATA="$TMP/data-prune"
+mkdir -p "$PRUNE_DATA/marks"
+: >"$PRUNE_DATA/marks/weaken-stale-call"
+: >"$PRUNE_DATA/marks/weaken-recent-call"
+touch -t 202001010000 "$PRUNE_DATA/marks/weaken-stale-call"
+run Edit "$REPO/src/sum.test.ts" "$DROP_EXPECT" CLAUDE_PLUGIN_DATA="$PRUNE_DATA"
+assert_eq "marks: the day's first run prunes a mark older than 7 days" "gone" \
+  "$([[ -e "$PRUNE_DATA/marks/weaken-stale-call" ]] && echo kept || echo gone)"
+assert_eq "marks: and keeps a recent mark" "kept" \
+  "$([[ -e "$PRUNE_DATA/marks/weaken-recent-call" ]] && echo kept || echo gone)"
+: >"$PRUNE_DATA/marks/weaken-late-call"
+touch -t 202001010000 "$PRUNE_DATA/marks/weaken-late-call"
+day_before="$(date +%Y%m%d)"
+stamped_today=0
+[[ -e "$PRUNE_DATA/marks/.pruned-$day_before" ]] && stamped_today=1
+run Edit "$REPO/src/sum.test.ts" "$DROP_EXPECT" CLAUDE_PLUGIN_DATA="$PRUNE_DATA"
+if ((stamped_today)) && [[ "$(date +%Y%m%d)" == "$day_before" ]]; then
+  assert_eq "marks: a later run the same day does not scan the marks again" "kept" \
+    "$([[ -e "$PRUNE_DATA/marks/weaken-late-call" ]] && echo kept || echo gone)"
+else
+  printf 'SKIP: marks: the second run crossed midnight, so it was a new day\n'
+fi
+
+ROTATE_DATA="$TMP/data-rotate"
+mkdir -p "$ROTATE_DATA"
+head -c 1048577 /dev/zero | tr '\0' 'x' >"$ROTATE_DATA/test-weaken.log"
+printf 'previous generation\n' >"$ROTATE_DATA/test-weaken.log.1"
+run Edit "$REPO/src/sum.test.ts" "$ADD_SKIP" TEST_WEAKEN_SCANNER="$TMP/broken.sh" CLAUDE_PLUGIN_DATA="$ROTATE_DATA"
+assert_eq "log: a log over 1 MB moves to .1, replacing the older generation" "1048577" \
+  "$(wc -c <"$ROTATE_DATA/test-weaken.log.1" | tr -d ' ')"
+assert_contains "log: the new entry starts a fresh log" "$(cat "$ROTATE_DATA/test-weaken.log")" "scanner exited 3"
+assert_not_contains "log: the fresh log holds none of the rotated content" "$(cat "$ROTATE_DATA/test-weaken.log")" "xxxxxxxx"
 
 echo
 echo "$PASS passed, $FAIL failed"
