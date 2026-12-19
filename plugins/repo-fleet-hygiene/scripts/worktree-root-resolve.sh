@@ -17,12 +17,10 @@ worktree_root_git() {
   fi
 }
 
-# Reads config against an absent git directory, so the cwd repository never decides which
-# gitdir:/onbranch: includeIf targets a listing follows: each target is read as its own file
-# instead. The directory sits under the filesystem root because Git for Windows rejects a path
-# whose parent is missing (such as /dev/null/...).
+WORKTREE_ROOT_ABSENT_GIT_DIR_WITH_EXISTING_PARENT="/.worktree-root-no-repository"
+
 _worktree_root_git_norepo() {
-  worktree_root_git --git-dir=/.worktree-root-no-repository "$@"
+  worktree_root_git --git-dir="$WORKTREE_ROOT_ABSENT_GIT_DIR_WITH_EXISTING_PARENT" "$@"
 }
 
 worktree_root_last_raw() {
