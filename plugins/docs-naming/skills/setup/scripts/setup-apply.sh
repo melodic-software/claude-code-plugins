@@ -6,8 +6,8 @@ set -uo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 TEMPLATE="$SCRIPT_DIR/../templates/docs-naming.json"
-# shellcheck source=../../../lib/layer-yaml.sh
-. "$SCRIPT_DIR/../../../lib/layer-yaml.sh"
+# shellcheck source=plugins/docs-naming/lib/layer-yaml.sh
+. "${SCRIPT_DIR%/*/*/*}/lib/layer-yaml.sh"
 LEGACY_REL=".claude/docs-naming.json"
 
 die() {

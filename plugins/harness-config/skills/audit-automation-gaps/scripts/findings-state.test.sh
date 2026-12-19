@@ -8,14 +8,14 @@ export GIT_CONFIG_GLOBAL="${GIT_CONFIG_GLOBAL:-/dev/null}" GIT_CONFIG_NOSYSTEM=1
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 SCRIPT="$SCRIPT_DIR/findings-state.sh"
-PLUGIN_ROOT="$(cd "$SCRIPT_DIR/../../.." && pwd)"
+PLUGIN_ROOT="${SCRIPT_DIR%/*/*/*}"
 
 TEST_TMPDIR="$(mktemp -d)"
 trap 'rm -rf "$TEST_TMPDIR"' EXIT
 
-# shellcheck source=../../../lib/test-helpers.sh
-source "$SCRIPT_DIR/../../../lib/test-helpers.sh"
-# shellcheck source=lib/real-tool.sh
+# shellcheck source=plugins/harness-config/lib/test-helpers.sh
+source "$PLUGIN_ROOT/lib/test-helpers.sh"
+# shellcheck source=plugins/harness-config/skills/audit-automation-gaps/scripts/lib/real-tool.sh
 source "$SCRIPT_DIR/lib/real-tool.sh"
 SKIPPED=0
 

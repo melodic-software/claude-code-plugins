@@ -24,8 +24,8 @@ CONV="$CLAUDE_PROJECT_DIR/docs/conventions"
 mkdir -p "$HOME" "$CONV"
 git init -q "$CLAUDE_PROJECT_DIR" >/dev/null 2>&1
 
-# shellcheck source=../../../lib/test-helpers.sh
-source "$SCRIPT_DIR/../../../lib/test-helpers.sh"
+# shellcheck source=plugins/attribution/lib/test-helpers.sh
+source "${SCRIPT_DIR%/*/*/*}/lib/test-helpers.sh"
 
 assert_not_contains() {
   case "$2" in

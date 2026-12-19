@@ -21,8 +21,8 @@ fi
 export HOME="$TEST_TMPDIR/home"
 mkdir -p "$HOME"
 
-# shellcheck source=../../../lib/test-helpers.sh
-source "$SCRIPT_DIR/../../../lib/test-helpers.sh"
+# shellcheck source=plugins/attribution/lib/test-helpers.sh
+source "${SCRIPT_DIR%/*/*/*}/lib/test-helpers.sh"
 
 REPO="$TEST_TMPDIR/repo"
 mkdir -p "$REPO"/{docs/guides,plugins/demo/skills/audit/vendor,legacy}

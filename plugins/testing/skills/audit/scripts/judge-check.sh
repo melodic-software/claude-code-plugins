@@ -2,13 +2,13 @@
 # Exit 2 on a usage error.
 set -uo pipefail
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-HOOK_DIR="$(cd "$HERE/../../../hooks" && pwd -P)"
+HOOK_DIR="$(cd "${HERE%/*/*/*}/hooks" && pwd -P)"
 # judge-lib.sh needs these set; neither check reads or writes its state.
 # shellcheck disable=SC2034 # read by judge-lib.sh
 DATA="" PKEY="" SID="" TPATH=""
-# shellcheck source=../../../hooks/scanner-run.sh
+# shellcheck source=plugins/testing/hooks/scanner-run.sh
 source "$HOOK_DIR/scanner-run.sh"
-# shellcheck source=../../../hooks/judge-lib.sh
+# shellcheck source=plugins/testing/hooks/judge-lib.sh
 source "$HOOK_DIR/judge-lib.sh"
 
 usage() {

@@ -12,7 +12,7 @@ PLUGIN_DIR="$(cd "$SELF_DIR/../../.." && pwd)"
 TEST_TMPDIR="$(mktemp -d)"
 trap 'rm -rf "$TEST_TMPDIR"' EXIT
 
-# shellcheck source=../../../hooks/guardrails-test-helpers.sh
+# shellcheck source=plugins/guardrails/hooks/guardrails-test-helpers.sh
 source "$PLUGIN_DIR/hooks/guardrails-test-helpers.sh"
 jq_crlf_free
 unset CLAUDE_PLUGIN_OPTION_BLOCK_CROSS_DOMAIN_ENABLED GUARDRAILS_CROSS_DOMAIN_TRACE

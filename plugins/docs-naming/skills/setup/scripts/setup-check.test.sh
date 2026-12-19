@@ -9,8 +9,8 @@ APPLY="$SCRIPT_DIR/setup-apply.sh"
 TEST_TMPDIR="$(mktemp -d)"
 trap 'rm -rf "$TEST_TMPDIR"' EXIT
 
-# shellcheck source=../../../lib/test-helpers.sh
-source "$SCRIPT_DIR/../../../lib/test-helpers.sh"
+# shellcheck source=plugins/docs-naming/lib/test-helpers.sh
+source "${SCRIPT_DIR%/*/*/*}/lib/test-helpers.sh"
 
 new_repo() {
   root="$TEST_TMPDIR/case-$CASES-$RANDOM/repo"
@@ -32,8 +32,8 @@ status() {
   printf '%s' "$?"
 }
 
-# shellcheck source=../../../lib/layer-yaml.sh
-. "$SCRIPT_DIR/../../../lib/layer-yaml.sh"
+# shellcheck source=plugins/docs-naming/lib/layer-yaml.sh
+. "${SCRIPT_DIR%/*/*/*}/lib/layer-yaml.sh"
 
 TEAM_REL="docs/conventions/docs-naming.yaml"
 

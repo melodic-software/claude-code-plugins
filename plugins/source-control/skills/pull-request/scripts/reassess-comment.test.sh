@@ -6,8 +6,8 @@ set -uo pipefail
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 SCRIPT="$SCRIPT_DIR/reassess-comment.sh"
 
-# shellcheck source=../../../scripts/test-helpers.sh
-source "$SCRIPT_DIR/../../../scripts/test-helpers.sh"
+# shellcheck source=plugins/source-control/scripts/test-helpers.sh
+source "${SCRIPT_DIR%/*/*/*}/scripts/test-helpers.sh"
 
 out=$(bash "$SCRIPT" --verdict close --replaced-by '#12' --evidence abc1234 --evidence 'https://github.com/a/b/pull/12')
 assert_exit "a close renders" 0 "$?"

@@ -23,12 +23,14 @@ if [[ $# -lt 1 ]]; then
   exit 2
 fi
 
-_ARCH_LIB="$(cd "$(dirname "${BASH_SOURCE[0]}")/../../../lib" && pwd)"
-# shellcheck source=../../../lib/dotnet-references.sh
+_sd="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+_ARCH_LIB="$(cd "${_sd%/*/*/*}/lib" && pwd)"
+unset _sd
+# shellcheck source=plugins/architecture/lib/dotnet-references.sh
 source "$_ARCH_LIB/dotnet-references.sh"
-# shellcheck source=../../../lib/github-remote.sh
+# shellcheck source=plugins/architecture/lib/github-remote.sh
 source "$_ARCH_LIB/github-remote.sh"
-# shellcheck source=../../../lib/json-escape.sh
+# shellcheck source=plugins/architecture/lib/json-escape.sh
 source "$_ARCH_LIB/json-escape.sh"
 
 JSON_ARR=""

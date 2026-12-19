@@ -20,7 +20,7 @@ SCRIPT_DIR="$(cd "${BASH_SOURCE[0]%/*}" && pwd)"
 PLUGIN_ROOT="${CLAUDE_PLUGIN_ROOT:-$(cd "$SCRIPT_DIR/../../.." && pwd)}"
 DISPATCH="$PLUGIN_ROOT/scripts/dispatch.sh"
 SCANNER="$SCRIPT_DIR/suppression-scan.py"
-# shellcheck source=../../../scripts/entry-common.sh
+# shellcheck source=plugins/code-metrics/scripts/entry-common.sh
 source "$PLUGIN_ROOT/scripts/entry-common.sh"
 
 die_usage() {
@@ -71,7 +71,7 @@ fi
 
 WORK="$(mktemp -d)"
 trap 'rm -rf "$WORK"' EXIT
-# shellcheck source=../../../scripts/python-resolve.sh
+# shellcheck source=plugins/code-metrics/scripts/python-resolve.sh
 source "$PLUGIN_ROOT/scripts/python-resolve.sh"
 if ! cm_resolve_python; then
   die_usage "Python ${CM_PYTHON_FLOOR}+ not found (tried python3, python, py -3); it is a required prerequisite"
@@ -189,7 +189,7 @@ if [[ "$JSON" -eq 1 ]]; then
   exit 0
 fi
 
-# shellcheck source=../../../scripts/persist-report.sh
+# shellcheck source=plugins/code-metrics/scripts/persist-report.sh
 source "$PLUGIN_ROOT/scripts/persist-report.sh"
 KEPT="$(cm_persist_report audit-suppressions "$WORK/report.json")" || KEPT=""
 

@@ -3,12 +3,13 @@ set -uo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 RENDER="$SCRIPT_DIR/render-context.sh"
-source "$SCRIPT_DIR/../../../lib/likec4-golden.sh"
+# shellcheck source=plugins/architecture/lib/likec4-golden.sh
+source "${SCRIPT_DIR%/*/*/*}/lib/likec4-golden.sh"
 TEST_TMPDIR="$(mktemp -d)"
 trap 'rm -rf "$TEST_TMPDIR"' EXIT
 
-# shellcheck source=../../../lib/test-helpers.sh
-source "$SCRIPT_DIR/../../../lib/test-helpers.sh"
+# shellcheck source=plugins/architecture/lib/test-helpers.sh
+source "${SCRIPT_DIR%/*/*/*}/lib/test-helpers.sh"
 
 cat >"$TEST_TMPDIR/ok.json" <<'JSON'
 {
