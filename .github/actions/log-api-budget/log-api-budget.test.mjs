@@ -1321,7 +1321,7 @@ test("each shell step in the file-demotion-issue job that calls gh wraps it firs
     const at = step.indexOf(wrap);
     assert.ok(at > run && at < step.search(/^ {10}[^#\n]*\bgh api\b/m), `${step.split("\n")[0]} wraps gh before its first call`);
   }
-  const selfWrap = '[[ -z "${RUNNER_TEMP:-}" ]] || ! . "${BASH_SOURCE[0]%/*}/../../../.github/actions/log-api-budget/api-budget.bash" 2>/dev/null || api_budget_wrap_gh github-token';
+  const selfWrap = '[[ -z "${RUNNER_TEMP:-}" ]] || ! . "${BASH_SOURCE[0]%/*}/../../actions/log-api-budget/api-budget.bash" 2>/dev/null || api_budget_wrap_gh github-token';
   for (const rel of [
     ".github/scripts/post-merge-demotion-alert/read-failed-run.sh",
     ".github/scripts/post-merge-demotion-alert/file-demotion-issue.sh",

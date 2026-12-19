@@ -6,8 +6,8 @@ unset RUNNER_TEMP GITHUB_ACTIONS
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 S="$SCRIPT_DIR/generate-adapter.sh"
-SEAM="$SCRIPT_DIR/../../../tools/work-item-tracker"
-# shellcheck source=../../../tools/work-item-tracker/tests/lib.sh
+SEAM="${SCRIPT_DIR%/*/*/*}/tools/work-item-tracker"
+# shellcheck source=plugins/work-items/tools/work-item-tracker/tests/lib.sh
 source "$SEAM/tests/lib.sh"
 
 command -v jq >/dev/null 2>&1 || skip_suite "jq not available"
@@ -397,7 +397,9 @@ for v in create-item get-item claim renew-lease release reclaim link-blocks add-
   assert_file "full surface emits $v.sh" "$FULL_A/$v.sh"
 done
 
-SC_RC="$(bash "$SCRIPT_DIR/../../../../../lib/org-standards.sh" dir --root "$SCRIPT_DIR/../../../../.." 2>/dev/null)/.shellcheckrc"
+_repo_root="$SCRIPT_DIR"
+while [[ -n "$_repo_root" && ! -f "$_repo_root/.claude-plugin/marketplace.json" ]]; do _repo_root="${_repo_root%/*}"; done
+SC_RC="$(bash "$_repo_root/lib/org-standards.sh" dir --root "$_repo_root" 2>/dev/null)/.shellcheckrc"
 if ! command -v shellcheck >/dev/null 2>&1; then
   printf 'SKIP: shellcheck not available — generated-shell lint case not run\n' >&2
 elif [[ ! -f "$SC_RC" && -n "${CI:-}${STANDARDS_DIR:-}" ]]; then

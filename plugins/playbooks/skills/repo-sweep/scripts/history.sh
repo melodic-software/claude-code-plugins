@@ -2,8 +2,10 @@
 # Exit: 0 ok; 1 catalog error; 2 usage.
 # shellcheck disable=SC2310,SC2311 # gh is the one-command wrapper from lib/gh.sh, so its status still reaches set -e
 set -euo pipefail
-# shellcheck source=../../../lib/gh.sh
-. "$(dirname "${BASH_SOURCE[0]}")/../../../lib/gh.sh"
+_sd="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+# shellcheck source=plugins/playbooks/lib/gh.sh
+. "${_sd%/*/*/*}/lib/gh.sh"
+unset _sd
 
 dir=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 if [[ $# -ne 1 || ! -f $1 ]]; then

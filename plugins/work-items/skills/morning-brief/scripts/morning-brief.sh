@@ -295,10 +295,9 @@ have jq || {
 }
 
 CONFIG_SOURCES=()
-SCRIPT_DIR="${BASH_SOURCE[0]%/*}"
-[[ "$SCRIPT_DIR" == "${BASH_SOURCE[0]}" ]] && SCRIPT_DIR=.
-# shellcheck source=../../../lib/gh.sh
-source "$SCRIPT_DIR/../../../lib/gh.sh" || exit 4
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+# shellcheck source=plugins/work-items/lib/gh.sh
+source "${SCRIPT_DIR%/*/*/*}/lib/gh.sh" || exit 4
 config_home() {
   local root
   if [[ -n "$CONFIG_HOME_ARG" ]]; then
