@@ -2,8 +2,8 @@
 # POSIX sh until check-lib.sh, sourced first, has it running under bash.
 # shellcheck shell=bash
 case "$0" in
-*/*) here="${0%/*}" ;;
-*) here=. ;;
+  */*) here="${0%/*}" ;;
+  *) here=. ;;
 esac
 here="$(cd "$here" && pwd)" || exit 1
 lib="$here/check-lib.sh"
@@ -24,29 +24,29 @@ changed=0
 while IFS= read -r -d '' st && IFS= read -r -d '' f; do
   changed=1
   case "$st" in
-  R* | C*) IFS= read -r -d '' f2 || break ;;
-  *) f2="" ;;
+    R* | C*) IFS= read -r -d '' f2 || break ;;
+    *) f2="" ;;
   esac
   case "$st" in
-  D* | R* | T*)
-    relevant=1
-    break
-    ;;
-  *) ;;
+    D* | R* | T*)
+      relevant=1
+      break
+      ;;
+    *) ;;
   esac
   case "$f" in
-  .claude | */.claude | .claude/rules | */.claude/rules | .claude/rules/* | */.claude/rules/*)
-    relevant=1
-    break
-    ;;
-  *) ;;
+    .claude | */.claude | .claude/rules | */.claude/rules | .claude/rules/* | */.claude/rules/*)
+      relevant=1
+      break
+      ;;
+    *) ;;
   esac
   case "$f2" in
-  .claude | */.claude | .claude/rules | */.claude/rules | .claude/rules/* | */.claude/rules/*)
-    relevant=1
-    break
-    ;;
-  *) ;;
+    .claude | */.claude | .claude/rules | */.claude/rules | .claude/rules/* | */.claude/rules/*)
+      relevant=1
+      break
+      ;;
+    *) ;;
   esac
 done < <(checks_diff --no-renames --name-status -z)
 
@@ -54,11 +54,11 @@ if ((! relevant)) && [[ "$CHECKS_MODE" == worktree ]]; then
   while IFS= read -r -d '' f; do
     changed=1
     case "$f" in
-    .claude | */.claude | .claude/rules | */.claude/rules | .claude/rules/* | */.claude/rules/*)
-      relevant=1
-      break
-      ;;
-    *) ;;
+      .claude | */.claude | .claude/rules | */.claude/rules | .claude/rules/* | */.claude/rules/*)
+        relevant=1
+        break
+        ;;
+      *) ;;
     esac
   done < <(git ls-files --others --exclude-standard -z)
 fi
@@ -66,11 +66,11 @@ fi
 if ((! relevant && changed)); then
   while IFS= read -r -d '' entry; do
     case "$entry" in
-    120000\ *)
-      relevant=1
-      break
-      ;;
-    *) ;;
+      120000\ *)
+        relevant=1
+        break
+        ;;
+      *) ;;
     esac
   done < <(git ls-files -s -z -- ':(glob)**/.claude' ':(glob)**/.claude/rules' ':(glob)**/.claude/rules/**' 2>/dev/null)
 fi

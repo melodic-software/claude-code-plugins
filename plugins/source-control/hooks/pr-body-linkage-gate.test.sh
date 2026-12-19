@@ -281,7 +281,7 @@ assert_allow "two heredocs are undeterminable" "$GATED" \
   "$(printf "cat <<'A' >x\njunk\nA\ngh pr create -t T --body-file - <<'EOF'\n%s\nEOF\n" "$BAD")"
 assert_block "an unterminated heredoc is refused by the reader" "$GATED" \
   "$(printf "gh pr create -t T --body-file - <<'EOF'\n%s\n" "$GOOD")"
-if [[ "$ERR" == *'got no parse'*'unclosed here-document'* ]]; then
+if [[ "$ERR" == *'got no parse'*'unclosed here-document'* || "$ERR" == *'got no parse (a here-doc with no closing delimiter line'* ]]; then
   ok "the refusal names the unclosed here-doc"
 else
   fail "the refusal for an unterminated heredoc: [$ERR]"

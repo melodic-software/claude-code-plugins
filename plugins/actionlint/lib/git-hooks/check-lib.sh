@@ -11,8 +11,8 @@
     checks_as="sh"
   else
     case ":${SHELLOPTS:-}:" in
-    *:posix:*) checks_as="posix" ;;
-    *) ;;
+      *:posix:*) checks_as="posix" ;;
+      *) ;;
     esac
   fi
   checks_ifs=$IFS
@@ -21,12 +21,12 @@
     set -f
     for checks_dir in $PATH; do
       case "$checks_dir" in
-      /* | [A-Za-z]:[\\/]*) ;;
-      *) continue ;;
+        /* | [A-Za-z]:[\\/]*) ;;
+        *) continue ;;
       esac
       case "${checks_dir%[\\/]}" in
-      *[\\/][Ss][Yy][Ss][Tt][Ee][Mm]32 | *[\\/][Ss][Yy][Ss][Nn][Aa][Tt][Ii][Vv][Ee] | *[\\/][Ww][Ii][Nn][Dd][Oo][Ww][Ss][Aa][Pp][Pp][Ss] | *[\\/][Ww][Ii][Nn][Dd][Oo][Ww][Ss][Aa][Pp][Pp][Ss][\\/]*) continue ;;
-      *) ;;
+        *[\\/][Ss][Yy][Ss][Tt][Ee][Mm]32 | *[\\/][Ss][Yy][Ss][Nn][Aa][Tt][Ii][Vv][Ee] | *[\\/][Ww][Ii][Nn][Dd][Oo][Ww][Ss][Aa][Pp][Pp][Ss] | *[\\/][Ww][Ii][Nn][Dd][Oo][Ww][Ss][Aa][Pp][Pp][Ss][\\/]*) continue ;;
+        *) ;;
       esac
       if [ -f "$checks_dir/bash" ] && [ -x "$checks_dir/bash" ]; then
         checks_bash="$checks_dir/bash"
@@ -82,8 +82,8 @@ checks_init() {
   CHECKS_ARGS=""
   while [[ $# -gt 0 ]]; do
     case "$1" in
-    --worktree) CHECKS_MODE=worktree ;;
-    *) CHECKS_ARGS="${CHECKS_ARGS:+$CHECKS_ARGS }$1" ;;
+      --worktree) CHECKS_MODE=worktree ;;
+      *) CHECKS_ARGS="${CHECKS_ARGS:+$CHECKS_ARGS }$1" ;;
     esac
     shift
   done
@@ -117,7 +117,7 @@ checks_finish() {
   local failed=0
   [[ -e "$CHECKS_TMP/tool-failed" ]] && failed=1
   rm -rf "$CHECKS_TMP"
-  ((${1:-0} != 0 || !failed))
+  ((${1:-0} != 0 || ! failed))
 }
 
 checks_tool_failed() {
@@ -153,8 +153,8 @@ checks_skip_listed() {
 
 checks_git_verb() {
   case "$CHECKS_EVENT" in
-  pre-push) printf 'push' ;;
-  *) printf 'commit' ;;
+    pre-push) printf 'push' ;;
+    *) printf 'commit' ;;
   esac
 }
 
@@ -218,22 +218,22 @@ checks_push_ranges() {
 
 checks_diff() {
   case "$CHECKS_MODE" in
-  pre-commit) git -c core.quotePath=false diff --cached --no-color --no-ext-diff "$@" -- ;;
-  worktree)
-    local base=HEAD
-    git rev-parse --verify --quiet HEAD >/dev/null 2>&1 || base="$CHECKS_EMPTY_TREE"
-    git -c core.quotePath=false diff "$base" --no-color --no-ext-diff "$@" --
-    ;;
-  pre-push)
-    local b l s rc=0
-    while read -r b l; do
-      git -c core.quotePath=false diff "$b" "$l" --no-color --no-ext-diff "$@" --
-      s=$?
-      ((rc)) || rc=$s
-    done <"$CHECKS_TMP/push-ranges"
-    return "$rc"
-    ;;
-  *) return 1 ;;
+    pre-commit) git -c core.quotePath=false diff --cached --no-color --no-ext-diff "$@" -- ;;
+    worktree)
+      local base=HEAD
+      git rev-parse --verify --quiet HEAD >/dev/null 2>&1 || base="$CHECKS_EMPTY_TREE"
+      git -c core.quotePath=false diff "$base" --no-color --no-ext-diff "$@" --
+      ;;
+    pre-push)
+      local b l s rc=0
+      while read -r b l; do
+        git -c core.quotePath=false diff "$b" "$l" --no-color --no-ext-diff "$@" --
+        s=$?
+        ((rc)) || rc=$s
+      done <"$CHECKS_TMP/push-ranges"
+      return "$rc"
+      ;;
+    *) return 1 ;;
   esac
 }
 
@@ -484,19 +484,19 @@ checks_binary_paths() {
   : >"$out"
   [[ -s "$ranges" ]] || return 0
   case "$CHECKS_MODE" in
-  worktree)
-    while IFS=$'\t' read -r p _; do
-      [[ "$p" == "$prev" ]] && continue
-      prev="$p"
-      checks_worktree_has_nul "$p" && printf '%s\n' "$p" >>"$out"
-    done <"$ranges"
-    ;;
-  pre-push)
-    while read -r _ l; do
-      checks_nul_blobs "$ranges" "$out" 3 ls-tree -r "$l" || rc=1
-    done <"$CHECKS_TMP/push-ranges"
-    ;;
-  *) checks_nul_blobs "$ranges" "$out" 2 ls-files -s || rc=1 ;;
+    worktree)
+      while IFS=$'\t' read -r p _; do
+        [[ "$p" == "$prev" ]] && continue
+        prev="$p"
+        checks_worktree_has_nul "$p" && printf '%s\n' "$p" >>"$out"
+      done <"$ranges"
+      ;;
+    pre-push)
+      while read -r _ l; do
+        checks_nul_blobs "$ranges" "$out" 3 ls-tree -r "$l" || rc=1
+      done <"$CHECKS_TMP/push-ranges"
+      ;;
+    *) checks_nul_blobs "$ranges" "$out" 2 ls-files -s || rc=1 ;;
   esac
   return "$rc"
 }

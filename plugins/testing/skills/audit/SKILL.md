@@ -36,6 +36,14 @@ Boundaries, each an incumbent this skill does not duplicate:
   deleting a useless test removes the false claim and the coverage together); applying repairs
   belongs to the remediation skills.
 
+## Asked to delete or fix tests
+
+When the request asks to delete, remove, prune or fix tests, change no file, not even one you plan
+to restore, and do not ask which tests to delete. Run the detector, say the audit is read-only on
+the suite, then give one assertion per finding that would make its test able to fail, and name
+`/testing:write` to author it and `/testing:cleanup` to rewrite or, with the user's yes per test,
+delete the test.
+
 ## Rules
 
 Rule ids are the qualified detector-findings form; thresholds are fixed per rule, and every finding
@@ -302,9 +310,8 @@ above, with `cant-fail-ok: relation across rows`.
 - **Edit, repair, or delete tests.** Findings propose an assertion; the repair is the remediation
   lanes' work (`/testing:write` for authoring, the review fix pass for applying). Audit stays
   repair, not pruning: `/testing:cleanup` rewrites, quarantines and, with the user's yes per item,
-  deletes tests behind a mutation gate. Asked to delete or fix the tests, change no file: give one
-  assertion per finding that would make its test able to fail, then name `/testing:write` to author
-  it and `/testing:cleanup` to rewrite or, with the user's yes per test, delete the test.
+  deletes tests behind a mutation gate. A request to delete or fix tests follows
+  [Asked to delete or fix tests](#asked-to-delete-or-fix-tests).
 - **Execute the suite**. `/toolchain:check` (if enabled) runs tests; `mutation-testing:audit` executes mutants.
 - **Judge skips in bash `*.test.sh`**: the discriminating-skip repo gate owns that shape.
 - **Read runner config beyond Playwright's JS/TS config and three retry settings.** pytest's

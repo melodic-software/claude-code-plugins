@@ -298,11 +298,114 @@ else
   fail "a bash re-read past the bound with no timeout command: [$out]"
 fi
 # shellcheck disable=SC2016  # the child shell expands these
-out=$("$BASH_BIN" -c 'source "$1/lib/hook-bash-parse.sh"; hook::bash_parse_segments_shfmt "cat <<E; echo x" :' -- "$_T_ROOT" 2>&1)
-if [[ "$out" == *'shfmt rejects it as bash: '*'unclosed here-document'* ]]; then
+out=$("$BASH_BIN" -c 'source "$1/lib/hook-bash-parse.sh"; hook::bash_parse_segments_shfmt "echo x; fi" :' -- "$_T_ROOT" 2>&1)
+if [[ "$out" == *'shfmt rejects it as bash: '*'can only be used to end an'* ]]; then
   ok 'the refusal quotes the syntax error shfmt reports'
 else
   fail "the refusal for a syntax error: [$out]"
+fi
+# shellcheck disable=SC2016  # the child shell expands these
+out=$("$BASH_BIN" -c 'source "$1/lib/hook-bash-parse.sh"; hook::bash_parse_segments_shfmt "cat <<E; echo x" :; echo "rc=$?"' -- "$_T_ROOT" 2>&1)
+if [[ "$out" == *'got no parse ('*'unclosed here-document'* || "$out" == *'got no parse (a here-doc with no closing delimiter line'* ]] &&
+  [[ "$out" != *'rc='* ]]; then
+  ok 'a here-doc with no closing line is refused on every shfmt version'
+else
+  fail "a here-doc with no closing line: [$out]"
+fi
+reader_refuses() {
+  local out
+  # shellcheck disable=SC2016  # the child shell expands these
+  out=$("$BASH_BIN" -c 'source "$1/lib/hook-bash-parse.sh"; hook::bash_parse_segments_shfmt "$2" :; echo "rc=$?"' -- "$_T_ROOT" "$2" 2>&1)
+  if [[ "$out" == *"got no parse ($3"* && "$out" != *'rc='* ]]; then
+    ok "$1"
+  else
+    fail "$1: [$out]"
+  fi
+}
+reader_refuses 'a CRLF here-doc shfmt closes but whose delimiter line never matches is refused by the reader' \
+  $'cat <<EOF\r\nhi\r\nEOF\r\n' 'a here-doc with no closing delimiter line'
+reader_refuses 'a here-doc opened in a regex-group substitution, text after it, is refused' \
+  $'[[ x =~ k=($(: <<E)) ]]\necho HIT >&2\nE' 'a here-doc whose text starts after the substitution'
+reader_refuses 'a here-doc opened in a bare regex-group substitution, text after it, is refused' \
+  $'[[ x =~ ($(: <<E)) ]]\necho HIT >&2\nE' 'a here-doc whose text starts after the substitution'
+reader_refuses 'a here-doc opened in a command substitution, text after it, is refused' \
+  $'echo $(: <<E)\necho HIT >&2\nE' 'a here-doc whose text starts after the substitution'
+reader_refuses 'a here-doc opened in a process substitution, text after it, is refused' \
+  $'cat <(: <<E)\necho HIT >&2\nE' 'a here-doc whose text starts after the substitution'
+reader_refuses 'a here-doc shfmt reads as empty but whose closing line comes later is refused' \
+  $'cat <<E; [[ x =~ k=(<(:>w\n:)) ]]\necho HIT >&2\nE' 'a here-doc whose text bash and shfmt may start on different lines'
+reader_refuses 'a double-quoted delimiter with a backslash escape is refused' \
+  $': <<"E\\$"\nE$\necho HIT >&2\nE\\$' 'a here-doc delimiter with a backslash inside double quotes'
+# Bash runs `echo HIT` in each of these, while shfmt reads that line as here-doc text.
+# shellcheck disable=SC2016  # the substitutions are the command text under test
+hd_line_split=(
+  'a backslash-newline in a regex-group substitution' $'[[ x =~ ($(: <<E \\\n)) ]]\necho HIT >&2\nE'
+  'a backslash-newline in a command substitution' $'x=$(: <<E \\\n)\necho HIT >&2\nE'
+  'a backslash-newline straight after the delimiter' $'[[ x =~ k=($(: <<E\\\n)) ]]\necho HIT >&2\nE'
+  'a double-quoted newline in the substitution' $'[[ x =~ k=($(: <<E "a\nb")) ]]\necho HIT >&2\nE'
+  'a single-quoted newline in the substitution' $'[[ x =~ k=($(: <<E \'a\nb\')) ]]\necho HIT >&2\nE'
+  'a nested substitution holding a newline' $'[[ x =~ k=($(: <<E $(\n))) ]]\necho HIT >&2\nE'
+  'a <<- here-doc and a backslash-newline' $'[[ x =~ k=($(: <<-E \\\n)) ]]\necho HIT >&2\n\tE'
+  'two here-docs and a backslash-newline' $'[[ x =~ k=($(: <<E <<F \\\n)) ]]\necho HIT >&2\nE\nF'
+  'backticks inside the substitution and a backslash-newline' $'[[ x =~ k=($(echo `echo a` <<E \\\n)) ]]\necho HIT >&2\nE'
+  'a newline in a later regex group' $'cat <<true; [[ x =~ (a\nb) ]]\ntrue\necho HIT >&2\ntrue'
+  'a process substitution spanning a newline in a later regex group' $'cat <<true; [[ x =~ k=(<(:\n:)) ]]\ntrue\necho HIT >&2\ntrue'
+  'a command substitution spanning a newline in a later regex group' $'cat <<E; [[ x =~ ($(:\n)) ]]\nE\necho HIT >&2\nE'
+  'a bare newline in a later regex group' $'cat <<E; [[ x =~ (\n) ]]\nE\necho HIT >&2\nE'
+  'a later regex group spanning a newline, closing line first' $'cat <<E; [[ x =~ k=(<(:>w\n:)) ]]\nE\necho HIT >&2\nE'
+)
+for ((i = 0; i < ${#hd_line_split[@]}; i += 2)); do
+  reader_refuses "a here-doc with ${hd_line_split[i]} on its operator line is refused" \
+    "${hd_line_split[i + 1]}" 'a here-doc whose text bash and shfmt may start on different lines'
+done
+hd_header_split=(
+  'a backslash-newline inside a while header' $'cat <<E | while \\\nread -r l; do :; done\nx\nE\necho HIT >&2\nE'
+  'a backslash-newline before do' $'cat <<E | while read -r l; \\\ndo :; done\nx\nE\necho HIT >&2\nE'
+  'a backslash-newline before then' $'if cat <<E; \\\nthen :; fi\nx\nE\necho HIT >&2\nE'
+  'a backslash-newline inside a brace group' $'cat <<E | { \\\n:; }\nx\nE\necho HIT >&2\nE'
+  'a quoted newline in a while header' $'cat <<E | while [ "x\ny" ]; do break; done\nx\nE\necho HIT >&2\nE'
+)
+for ((i = 0; i < ${#hd_header_split[@]}; i += 2)); do
+  reader_refuses "a here-doc with ${hd_header_split[i]} on its operator line is refused" \
+    "${hd_header_split[i + 1]}" 'a here-doc whose text bash and shfmt may start on different lines'
+done
+# shellcheck disable=SC2016  # literal $ in the commands and expected segments
+hd_header_open=(
+  'a pipe into while' $'cat <<\'EOF\' | while read -r l; do\nbody\nEOF\necho "got:$l"; done' '<cat><read -r l><echo got:$l>'
+  'a pipe into until' $'cat <<E | until ! read -r l; do\nbody\nE\necho "got:$l"; done' '<cat><read -r l><echo got:$l>'
+  'a pipe into for' $'cat <<E | for i in 1; do\nbody\nE\nsed s/^/got:/; done' '<cat><for i in 1><sed s/^/got:/>'
+  'a pipe into a brace group' $'cat <<E | {\nbody\nE\nread -r l; echo "got:$l"; }' '<cat><read -r l><echo got:$l>'
+  'a pipe into case' $'cat <<E | case x in\nbody\nE\nx) sed s/^/got:/ ;; esac' '<cat><case x in><sed s/^/got:/>'
+  'a function opened after it' $'cat <<E; f() {\nbody\nE\necho got:f; }; f' '<cat><echo got:f><f>'
+  'an if nested in a while' $'cat <<E | while read -r l; do if true; then\nbody\nE\necho "got:$l"; fi; done' '<cat><read -r l><true><echo got:$l>'
+)
+for ((i = 0; i < ${#hd_header_open[@]}; i += 3)); do
+  # shellcheck disable=SC2016  # the child shell expands these
+  out=$("$BASH_BIN" -c 'source "$1/lib/hook-bash-parse.sh"; cb() { printf "<%s>" "$*"; }; hook::bash_parse_segments_shfmt "$2" cb; echo " rc=$?"' -- "$_T_ROOT" \
+    "${hd_header_open[i + 1]}" 2>&1)
+  if [[ "$out" == "${hd_header_open[i + 2]} rc=0" ]]; then
+    ok "a here-doc with ${hd_header_open[i]} on its operator line parses: bash and shfmt both start its text on the next line"
+  else
+    fail "a here-doc with ${hd_header_open[i]} on its operator line: [$out]"
+  fi
+done
+# shellcheck disable=SC2016  # the child shell expands these
+out=$("$BASH_BIN" -c 'source "$1/lib/hook-bash-parse.sh"; cb() { printf "<%s>" "$*"; }; hook::bash_parse_segments_shfmt "$2" cb; echo " rc=$?"' -- "$_T_ROOT" \
+  $'echo $((1<<2)); cat <<C <<D\nC\nd\nD\ncat <<A <<B\na\nA\nb\nB\necho OK' 2>&1)
+# shellcheck disable=SC2016  # a literal $(( in the expected segment
+if [[ "$out" == '<echo $((1<<2))><cat><cat><echo OK> rc=0' ]]; then
+  ok 'a shift before a here-doc, and two here-docs on one line, still parse'
+else
+  fail "a shift before a here-doc and stacked here-docs: [$out]"
+fi
+# shellcheck disable=SC2016  # the child shell expands these
+out=$("$BASH_BIN" -c 'source "$1/lib/hook-bash-parse.sh"; cb() { printf "<%s>" "$*"; }; hook::bash_parse_segments_shfmt "$2" cb; echo " rc=$?"' -- "$_T_ROOT" \
+  $'x=$(cat <<"E"\nhi\nE\n); echo $(echo $((3<<1)))' 2>&1)
+# shellcheck disable=SC2016  # a literal $(( in the expected segment
+if [[ "$out" == *'<echo $((3<<1))> rc=0' ]]; then
+  ok 'a here-doc whose text sits inside its substitution, and a shift inside one, still parse'
+else
+  fail "a here-doc inside its substitution: [$out]"
 fi
 hint_is() {
   local out

@@ -1,8 +1,8 @@
 #!/bin/sh
 # shellcheck shell=bash
 case "$0" in
-*/*) here="${0%/*}" ;;
-*) here=. ;;
+  */*) here="${0%/*}" ;;
+  *) here=. ;;
 esac
 lib="$here/check-lib.sh"
 # shellcheck disable=SC2292 # still POSIX sh: no [[ ]]
@@ -61,9 +61,9 @@ done
 ((${#files[@]} + ${#indexed[@]})) || exit 0
 rt_require
 case $? in
-0) ;;
-2) exit 1 ;;
-*) exit 0 ;;
+  0) ;;
+  2) exit 1 ;;
+  *) exit 0 ;;
 esac
 
 checks_changed_lines

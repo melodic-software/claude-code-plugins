@@ -426,6 +426,31 @@ expect "a merge: a path the merge adds to a file the merged branch brings blocks
 $HINT" "$(check "$REPO")"
 
 new_repo
+for b in one two; do
+  git -C "$REPO" checkout -q -b "$b" main
+done
+git -C "$REPO" checkout -q one
+printf 'token=%s\n' "$FAKE_GHP" >"$REPO/one.txt"
+printf 'MZ\0token=%s\n' "$FAKE_GHP" >"$REPO/one.bin"
+git -C "$REPO" add one.txt one.bin
+git -C "$REPO" commit -q -m one --no-verify
+git -C "$REPO" checkout -q two
+printf 'see %s here\n' "$FAKE_LINUX" >"$REPO/two.txt"
+printf 'MZ\0token=%s\n' "$FAKE_OPENAI" >"$REPO/two.bin"
+git -C "$REPO" add two.txt two.bin
+git -C "$REPO" commit -q -m two --no-verify
+git -C "$REPO" checkout -q main
+printf 'line one\nmain change\n' >"$REPO/notes.md"
+git -C "$REPO" commit -q -am main --no-verify
+git -C "$REPO" merge -q --no-commit one two >/dev/null 2>&1
+expect "an octopus merge stops before committing with two merge heads" 2 "$(wc -l <"$REPO/.git/MERGE_HEAD" | tr -d ' ')"
+expect "an octopus merge: secrets and paths each merged branch already holds pass" "0|" "$(check "$REPO")"
+printf 'see %s here\nmerge adds %s\n' "$FAKE_LINUX" "$FAKE_LINUX_NEW" >"$REPO/two.txt"
+git -C "$REPO" add two.txt
+expect "an octopus merge: a path the merge adds to a file the second merged branch brings blocks" "1|two.txt:2: machine-specific path (Linux user path detected)
+$HINT" "$(check "$REPO")"
+
+new_repo
 blob="$(printf 'token=%s' "$FAKE_GHP" | git -C "$REPO" hash-object -w --stdin)"
 tree="$(printf '120000 blob %s\tt.txt\n' "$blob" | git -C "$REPO" mktree)"
 side="$(git -C "$REPO" commit-tree -p "$(git -C "$REPO" rev-parse HEAD)" -m side "$tree")"
