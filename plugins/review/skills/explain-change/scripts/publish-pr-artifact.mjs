@@ -17,9 +17,9 @@ function findPluginRoot(fromUrl) {
 const PLUGIN_ROOT = findPluginRoot(import.meta.url);
 const pluginUrl = (rel) => pathToFileURL(join(PLUGIN_ROOT, rel));
 
-const { findSecret } = await import(pluginUrl("lib/publish-gate.mjs").href);
+const { findMachine, findSecret } = await import(pluginUrl("lib/publish-gate.mjs").href);
 const { validateView } = await import(pluginUrl("lib/view-builder.mjs").href);
-import { prFromFacts } from "./repo-visibility.mjs";
+import { VISIBILITY_RANK, effectiveVisibility, lookupVisibility, prFromFacts } from "./repo-visibility.mjs";
 
 const VALID_TYPES = new Set(["generic", "embedded_html"]);
 const SHA_RE = /^[0-9a-f]{7,40}$/i;
@@ -66,6 +66,9 @@ export function publishPrArtifact({
   commit = "",
   name = DEFAULT_NAME,
   type = "",
+  factsPath = null,
+  extraRepos = [],
+  lookup = lookupVisibility,
   env = process.env,
   execGh = defaultExecGh,
 }) {
@@ -90,6 +93,31 @@ export function publishPrArtifact({
       exit: 4,
       result: { medium: "file", reason: `page line ${secret[1]} looks like a ${secret[0]}; PR Artifact publish is refused` },
     };
+  }
+
+  const cache = new Map();
+  const cachedLookup = (h, r) => {
+    const key = `${String(h).toLowerCase()}/${String(r).toLowerCase()}`;
+    if (!cache.has(key)) cache.set(key, lookup(h, r));
+    return cache.get(key);
+  };
+  const rank = (vis) => VISIBILITY_RANK[vis] ?? VISIBILITY_RANK.UNKNOWN;
+  const prVisibility = cachedLookup(host, repo);
+  const visibility = effectiveVisibility({ host, repo, pr }, factsPath, { extraRepos, lookup: cachedLookup });
+  if (prVisibility === "UNKNOWN" || visibility === "UNKNOWN") {
+    return { exit: 4, result: { medium: "file", reason: "repository or source visibility could not be verified; PR Artifact publish is refused" } };
+  }
+  if (rank(visibility) > rank(prVisibility)) {
+    return {
+      exit: 4,
+      result: { medium: "file", reason: `the page draws on a ${visibility} source but the pull request's repository is ${prVisibility}; PR Artifact publish is refused` },
+    };
+  }
+  if (prVisibility === "PUBLIC") {
+    const machine = findMachine(scanText);
+    if (machine) {
+      return { exit: 4, result: { medium: "file", reason: `page line ${machine[1]} names a ${machine[0]}; PR Artifact publish to a public repository is refused` } };
+    }
   }
 
   const extList = execGh(["extension", "list"], env);
@@ -130,6 +158,7 @@ function main(argv) {
   let name = DEFAULT_NAME;
   let commit = "";
   let type = "";
+  const extraRepos = [];
   let badFlag = !page || page.startsWith("--");
   for (let i = 0; i < rest.length && !badFlag; i += 2) {
     const [flag, val] = [rest[i], rest[i + 1]];
@@ -137,11 +166,12 @@ function main(argv) {
     else if (flag === "--name" && val && !val.startsWith("--")) name = val;
     else if (flag === "--commit" && val && !val.startsWith("--")) commit = val;
     else if (flag === "--type" && val && !val.startsWith("--")) type = val;
+    else if (flag === "--source-repo" && val && !val.startsWith("--")) extraRepos.push(val);
     else badFlag = true;
   }
   if (badFlag || !factsPath || !existsSync(page)) {
     process.stderr.write(
-      "usage: publish-pr-artifact.mjs <page> --facts <facts.json> [--name <name>] [--commit <oid>] [--type generic|embedded_html]\n",
+      "usage: publish-pr-artifact.mjs <page> --facts <facts.json> [--name <name>] [--commit <oid>] [--type generic|embedded_html] [--source-repo <owner/repo>]...\n",
     );
     return 2;
   }
@@ -153,7 +183,7 @@ function main(argv) {
     return 2;
   }
   const effectiveCommit = commit || readCommitFromFacts(factsPath);
-  const { exit, result } = publishPrArtifact({ ...target, page: resolve(page), name, commit: effectiveCommit, type });
+  const { exit, result } = publishPrArtifact({ ...target, page: resolve(page), name, commit: effectiveCommit, type, factsPath, extraRepos });
   process.stdout.write(`${JSON.stringify(result, null, 2)}\n`);
   return exit;
 }
