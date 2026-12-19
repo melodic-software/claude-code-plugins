@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# test-scope: .github/workflows/pr-require-checks.yml automation.json scripts/ci-require-automation-verdict.sh .github/scripts/pr-pipeline/dependabot-policy.mjs scripts/fixtures/ci-automation-verdict/workflow-runs-rerun-empty-prs.json scripts/fixtures/ci-automation-verdict/workflow-runs-on-pull-request-review.json scripts/fixtures/ci-automation-verdict/check-runs-review-publish-verdict.json scripts/fixtures/ci-automation-verdict/artifacts-review-run.json
+# test-scope: .github/workflows/pr-require-checks.yml automation.json scripts/ci-require-automation-verdict.sh .github/scripts/pr-pipeline/dependabot-policy.mjs scripts/fixtures/ci-automation-verdict/workflow-runs-rerun-empty-prs.json scripts/fixtures/ci-automation-verdict/workflow-runs-on-pull-request-review.json scripts/fixtures/ci-automation-verdict/check-runs-review-publish-verdict.json scripts/fixtures/ci-automation-verdict/artifacts-review-run.json scripts/fixtures/ci-automation-verdict/pull-dependabot-fragments.json scripts/fixtures/ci-automation-verdict/commits-dependabot-fragments.json scripts/fixtures/ci-automation-verdict/files-dependabot-fragments.json
 set -uo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
@@ -391,14 +391,25 @@ CASE_AUTHOR="melodic-release[bot]" CASE_CHANGED=3 CASE_PR_DETAIL="$RELEASE_PR_WR
   "failed verified release-branch provenance or file allowlist check"
 CASE_AUTHOR="melodic-release[bot]" CASE_CHANGED=3 CASE_PR_DETAIL="$RELEASE_PR_FORK_REPO" CASE_COMMITS="$RELEASE_COMMITS_VALID" CASE_FILES="$RELEASE_FILES_VALID" run_case "melodic-release[bot] with mismatched head repo fails closed on skipped pipeline run" 1 pull_request "$SKIPPED_RUN" \
   "failed verified release-branch provenance or file allowlist check"
-DEP_FRAG_PR_VALID='{"user":{"login":"melodic-release[bot]","id":337859524},"head":{"ref":"release/dependabot-fragments","sha":"'"$HEAD"'","repo":{"full_name":"o/r"}},"commits":1,"changed_files":1}'
-DEP_FRAG_FILES_VALID='[{"filename":".changes/ai-briefing/dependabot-22411-234b8e96.md","status":"added"}]'
-DEP_FRAG_FILES_BAD='[{"filename":".changes/ai-briefing/manual-note.md","status":"added"}]'
-CASE_AUTHOR="melodic-release[bot]" CASE_CHANGED=1 CASE_PR_DETAIL="$DEP_FRAG_PR_VALID" CASE_COMMITS="$RELEASE_COMMITS_VALID" CASE_FILES="$DEP_FRAG_FILES_VALID" CASE_CHECKS="$EMPTY_CHECKS" run_case "melodic-release[bot] dependabot-fragments PR adding dependabot fragment is exempt from AI review" 0 pull_request "$GOOD_RUN" \
+DEP_FRAG_PR_VALID="$(<"$FIXTURES/pull-dependabot-fragments.json")"
+DEP_FRAG_COMMITS_VALID="$(<"$FIXTURES/commits-dependabot-fragments.json")"
+DEP_FRAG_FILES_VALID="$(<"$FIXTURES/files-dependabot-fragments.json")"
+DEP_FRAG_HEAD="$(jq -r '.head.sha' <<<"$DEP_FRAG_PR_VALID")"
+DEP_FRAG_REPO="$(jq -r '.head.repo.full_name' <<<"$DEP_FRAG_PR_VALID")"
+DEP_FRAG_PR="$(jq -r '.number' <<<"$DEP_FRAG_PR_VALID")"
+DEP_FRAG_CHANGED="$(jq -r '.changed_files' <<<"$DEP_FRAG_PR_VALID")"
+DEP_FRAG_GOOD_RUN="$(jq -c --arg sha "$DEP_FRAG_HEAD" --arg repo "$DEP_FRAG_REPO" --argjson pr "$DEP_FRAG_PR" '.workflow_runs[0].head_sha = $sha | .workflow_runs[0].head_repository.full_name = $repo | .workflow_runs[0].pull_requests = [{number: $pr}]' <<<"$GOOD_RUN")"
+DEP_FRAG_SKIPPED_RUN="$(jq -c --arg sha "$DEP_FRAG_HEAD" --arg repo "$DEP_FRAG_REPO" --argjson pr "$DEP_FRAG_PR" '.workflow_runs[0].head_sha = $sha | .workflow_runs[0].head_repository.full_name = $repo | .workflow_runs[0].pull_requests = [{number: $pr}]' <<<"$SKIPPED_RUN")"
+DEP_FRAG_FILES_BAD="$(jq -c '.[0].filename = ".changes/ai-briefing/manual-note.md"' <<<"$DEP_FRAG_FILES_VALID")"
+DEP_FRAG_ON_PLUGINS="$(jq -c '.head.ref = "release/plugins"' <<<"$DEP_FRAG_PR_VALID")"
+CASE_REPO="$DEP_FRAG_REPO" CASE_HEAD_REPO="$DEP_FRAG_REPO" CASE_HEAD="$DEP_FRAG_HEAD" CASE_PR="$DEP_FRAG_PR" \
+  CASE_AUTHOR="melodic-release[bot]" CASE_CHANGED="$DEP_FRAG_CHANGED" CASE_PR_DETAIL="$DEP_FRAG_PR_VALID" CASE_COMMITS="$DEP_FRAG_COMMITS_VALID" CASE_FILES="$DEP_FRAG_FILES_VALID" CASE_CHECKS="$EMPTY_CHECKS" run_case "melodic-release[bot] dependabot-fragments PR adding dependabot fragment is exempt from AI review" 0 pull_request "$DEP_FRAG_GOOD_RUN" \
   "verified release branch"
-CASE_AUTHOR="melodic-release[bot]" CASE_CHANGED=1 CASE_PR_DETAIL="$DEP_FRAG_PR_VALID" CASE_COMMITS="$RELEASE_COMMITS_VALID" CASE_FILES="$DEP_FRAG_FILES_BAD" run_case "melodic-release[bot] dependabot-fragments PR adding non-dependabot fragment fails closed" 1 pull_request "$SKIPPED_RUN" \
+CASE_REPO="$DEP_FRAG_REPO" CASE_HEAD_REPO="$DEP_FRAG_REPO" CASE_HEAD="$DEP_FRAG_HEAD" CASE_PR="$DEP_FRAG_PR" \
+  CASE_AUTHOR="melodic-release[bot]" CASE_CHANGED="$DEP_FRAG_CHANGED" CASE_PR_DETAIL="$DEP_FRAG_PR_VALID" CASE_COMMITS="$DEP_FRAG_COMMITS_VALID" CASE_FILES="$DEP_FRAG_FILES_BAD" run_case "melodic-release[bot] dependabot-fragments PR adding non-dependabot fragment fails closed" 1 pull_request "$DEP_FRAG_SKIPPED_RUN" \
   "failed verified release-branch provenance or file allowlist check"
-CASE_AUTHOR="melodic-release[bot]" CASE_CHANGED=1 CASE_PR_DETAIL='{"user":{"login":"melodic-release[bot]","id":337859524},"head":{"ref":"release/plugins","sha":"'"$HEAD"'","repo":{"full_name":"o/r"}},"commits":1,"changed_files":1}' CASE_COMMITS="$RELEASE_COMMITS_VALID" CASE_FILES="$DEP_FRAG_FILES_VALID" run_case "melodic-release[bot] release/plugins PR adding a fragment fails closed" 1 pull_request "$SKIPPED_RUN" \
+CASE_REPO="$DEP_FRAG_REPO" CASE_HEAD_REPO="$DEP_FRAG_REPO" CASE_HEAD="$DEP_FRAG_HEAD" CASE_PR="$DEP_FRAG_PR" \
+  CASE_AUTHOR="melodic-release[bot]" CASE_CHANGED="$DEP_FRAG_CHANGED" CASE_PR_DETAIL="$DEP_FRAG_ON_PLUGINS" CASE_COMMITS="$DEP_FRAG_COMMITS_VALID" CASE_FILES="$DEP_FRAG_FILES_VALID" run_case "melodic-release[bot] release/plugins PR adding a fragment fails closed" 1 pull_request "$DEP_FRAG_SKIPPED_RUN" \
   "failed verified release-branch provenance or file allowlist check"
 run_case "dual-event skipped twin with higher id does not shadow passing pull_request_target run" 0 pull_request "$DUAL_EVENT_SKIPPED_NEWER" \
   "Publish Pipeline Verdict passed"
