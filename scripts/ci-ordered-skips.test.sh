@@ -162,10 +162,10 @@ shards_for() {
     sed -n 's/^list=//p' "$TMP_ROOT/shards.out" | jq -c '[length, .[0], .[-1]]'
 }
 shard_plan=""
-for count in 1 3 8 9 96 97 197 2400; do shard_plan+="$count:$(shards_for "$count") "; done
-want_plan="1:[1,0,0] 3:[1,0,0] 8:[1,0,0] 9:[2,0,1] 96:[12,0,11] 97:[12,0,11] 197:[12,0,11] 2400:[12,0,11] "
+for count in 1 3 8 9 128 129 197 2400; do shard_plan+="$count:$(shards_for "$count") "; done
+want_plan="1:[1,0,0] 3:[1,0,0] 8:[1,0,0] 9:[2,0,1] 128:[16,0,15] 129:[16,0,15] 197:[16,0,15] 2400:[16,0,15] "
 if [[ "$shard_plan" == "$want_plan" ]]; then
-  ok "select-tests plans one leg per 8 listed suites, at most 12 legs: 3 suites get 1 leg, 197 get 12"
+  ok "select-tests plans one leg per 8 listed suites, at most 16 legs: 3 suites get 1 leg, 197 get 16"
 else
   fail "the shard step planned [$shard_plan], want [$want_plan]"
 fi

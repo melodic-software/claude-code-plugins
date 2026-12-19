@@ -50,9 +50,13 @@ run_case "single shard combines all matching toolchains in canonical order" \
   '["plugins/harness-ops/skills/inventory/inv.test.sh","plugins/animation/anim.test.sh"]' \
   8 12 '[0]' '{"0":"animation inventory duckdb"}'
 
-run_case "multi-shard distributes toolchains by suite-seconds descending round-robin" \
+run_case "multi-shard balances toolchains by suite-seconds using LPT bin-packing" \
   '["lib/media-render/media-render.test.sh","plugins/animation/anim.test.sh","plugins/harness-ops/skills/inventory/inv.test.sh","plugins/guardrails/git-hooks/lefthook-remote.test.sh"]' \
-  2 12 '[0,1]' '{"0":"animation lefthook","1":"inventory duckdb mediarender"}'
+  2 12 '[0,1]' '{"0":"animation","1":"inventory duckdb lefthook mediarender"}'
+
+run_case "unlisted suites use positive default weight instead of stacking on one shard" \
+  '["plugins/testing/skills/check-visual-parity/v.test.sh","suites/unlisted-1.test.sh","plugins/unlisted/git-hooks/lefthook-remote.test.sh","suites/unlisted-3.test.sh","plugins/planning/shared/tests/ui-a.test.sh"]' \
+  3 12 '[0,1]' '{"0":"visualcheck browser","1":"lefthook"}'
 
 run_case "python stills suite and browser suite map to mediarender and browser" \
   '["plugins/explainer-video/scripts/test_explainer_video_stills.py","plugins/architecture/scripts/deepening-report-browser.test.sh"]' \

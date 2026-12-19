@@ -318,6 +318,78 @@ EOF
     fail "trace --shard over 197 suites in 12 legs: $legs_total rows, $legs_unique distinct, want 197 of each"
   fi
 
+  lpt="$TMP_ROOT/lpt-repo"
+  git_repo "$lpt"
+  mkdir -p "$lpt/suites" "$lpt/scripts"
+  for sname in heavy med-a med-b small mid u1 u2 u3 u4; do
+    printf '%s\n' '#!/usr/bin/env bash' 'true' >"$lpt/suites/$sname.test.sh"
+  done
+  printf '%s\n' \
+    'suites/heavy.test.sh 90' \
+    'suites/med-a.test.sh 60' \
+    'suites/med-b.test.sh 20' \
+    'suites/small.test.sh 5' \
+    'suites/mid.test.sh 40' >"$lpt/scripts/suite-seconds.txt"
+  ci_fallback "$lpt" suites/heavy.test.sh
+  git -C "$lpt" add -A && git -C "$lpt" commit -qm base
+  (cd "$lpt" && bash "$AUDIT" trace --budget 1 --shard 0/2 --out "$TMP_ROOT/lpt-0" \
+    suites/small.test.sh suites/heavy.test.sh suites/med-a.test.sh suites/med-b.test.sh) >/dev/null 2>&1
+  (cd "$lpt" && bash "$AUDIT" trace --budget 1 --shard 1/2 --out "$TMP_ROOT/lpt-1" \
+    suites/small.test.sh suites/heavy.test.sh suites/med-a.test.sh suites/med-b.test.sh) >/dev/null 2>&1
+  lpt0="$(cut -f1 "$TMP_ROOT/lpt-0/suites.tsv")"
+  lpt1="$(cut -f1 "$TMP_ROOT/lpt-1/suites.tsv")"
+  if [[ "$lpt0" == "suites/heavy.test.sh" && "$lpt1" == $'suites/med-a.test.sh\nsuites/med-b.test.sh\nsuites/small.test.sh' ]]; then
+    ok "trace --shard: LPT packs smaller suites onto the lighter shard instead of alternating by stride"
+  else
+    fail "trace --shard LPT balance: shard0=[$lpt0] shard1=[$lpt1]"
+  fi
+  (cd "$lpt" && bash "$AUDIT" trace --budget 1 --shard 0/2 --out "$TMP_ROOT/lpt-unlisted-0" \
+    suites/mid.test.sh suites/u1.test.sh suites/u2.test.sh suites/u3.test.sh suites/u4.test.sh) >/dev/null 2>&1
+  (cd "$lpt" && bash "$AUDIT" trace --budget 1 --shard 1/2 --out "$TMP_ROOT/lpt-unlisted-1" \
+    suites/mid.test.sh suites/u1.test.sh suites/u2.test.sh suites/u3.test.sh suites/u4.test.sh) >/dev/null 2>&1
+  ul0="$(cut -f1 "$TMP_ROOT/lpt-unlisted-0/suites.tsv")"
+  ul1="$(cut -f1 "$TMP_ROOT/lpt-unlisted-1/suites.tsv")"
+  if [[ "$ul0" == $'suites/mid.test.sh\nsuites/u4.test.sh' && "$ul1" == $'suites/u1.test.sh\nsuites/u2.test.sh\nsuites/u3.test.sh' ]]; then
+    ok "trace --shard: unlisted suites get positive default weight (15s) and balance across shards"
+  else
+    fail "trace --shard unlisted weight: shard0=[$ul0] shard1=[$ul1]"
+  fi
+
+  mkdir -p "$TMP_ROOT/cutoff-bin"
+  cat >"$TMP_ROOT/cutoff-bin/date" <<'EOF'
+#!/usr/bin/env bash
+if [[ "${1:-}" == "+%s" ]]; then
+  n=0
+  [[ -f "$STUB_DATE_STATE" ]] && read -r n <"$STUB_DATE_STATE"
+  n=$((n + 1))
+  printf '%s\n' "$n" >"$STUB_DATE_STATE"
+  if ((n == 1)); then
+    echo 1000
+  else
+    echo "${STUB_DATE_SECOND:?}"
+  fi
+  exit 0
+fi
+exec /usr/bin/date "$@"
+EOF
+  chmod +x "$TMP_ROOT/cutoff-bin/date"
+  rm -f "$TMP_ROOT/cutoff-state"
+  rc=0
+  (cd "$lpt" && PATH="$TMP_ROOT/cutoff-bin:$PATH" STUB_DATE_STATE="$TMP_ROOT/cutoff-state" STUB_DATE_SECOND=1070 \
+    SELECTION_AUDIT_SELECTOR="$TMP_ROOT/stub-changed.sh" \
+    bash "$AUDIT" trace --strict --budget 100 --out "$TMP_ROOT/cutoff-in" suites/small.test.sh) >/dev/null 2>&1 || rc=$?
+  rm -f "$TMP_ROOT/cutoff-state"
+  rc_past=0
+  (cd "$lpt" && PATH="$TMP_ROOT/cutoff-bin:$PATH" STUB_DATE_STATE="$TMP_ROOT/cutoff-state" STUB_DATE_SECOND=1080 \
+    SELECTION_AUDIT_SELECTOR="$TMP_ROOT/stub-changed.sh" \
+    bash "$AUDIT" trace --strict --budget 100 --out "$TMP_ROOT/cutoff-past" suites/small.test.sh) >/dev/null 2>&1 || rc_past=$?
+  if [[ "$rc" -eq 0 ]] && grep -q $'^suites/small\.test\.sh\t0\t' "$TMP_ROOT/cutoff-in/suites.tsv" &&
+    [[ "$rc_past" -eq 1 ]] && grep -q $'^suites/small\.test\.sh\tnot-traced\t' "$TMP_ROOT/cutoff-past/suites.tsv"; then
+    ok "trace --budget: tracing cutoff is 4/5 of budget (70/100 traces; 80/100 stops before selector grace)"
+  else
+    fail "trace --budget 4/5 cutoff: in_rc=$rc in=[$(cat "$TMP_ROOT/cutoff-in/suites.tsv" 2>/dev/null)] past_rc=$rc_past past=[$(cat "$TMP_ROOT/cutoff-past/suites.tsv" 2>/dev/null)]"
+  fi
+
   s="$TMP_ROOT/stale-repo"
   git_repo "$s"
   mkdir -p "$s/suites" "$s/data"
