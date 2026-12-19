@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
-import { chmodSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, statSync, utimesSync, writeFileSync } from 'node:fs';
 import { homedir, tmpdir } from 'node:os';
 import { delimiter, dirname, join } from 'node:path';
 import { after, test } from 'node:test';
@@ -508,6 +508,42 @@ test('an install dir a failed repair left without an engine is replaced, and dea
     assert.equal(await withPath(box.bin, () => ensureInstalled(box.deps)), box.target);
     assert.equal(existsSync(join(box.target, 'node_modules', '@microsoft', 'tui-test', 'dist', 'index.js')), true);
     assert.equal(existsSync(stale), false);
+  } finally {
+    rmSync(box.root, { recursive: true, force: true });
+  }
+});
+
+test('a launch removes sibling installs unused for longer than the longest ttl, keeping newer ones', () => {
+  const box = sandbox();
+  placeEngine(box.target, RUNS, { marked: true });
+  const root = dirname(box.target);
+  const age = (path, days) => {
+    const when = new Date(Date.now() - days * 24 * 3600 * 1000);
+    utimesSync(path, when, when);
+    return path;
+  };
+  const stale = join(root, 'aaaaaaaaaaaa');
+  const usedLastWeek = join(root, 'bbbbbbbbbbbb');
+  const unmarked = join(root, 'cccccccccccc');
+  const unrelated = join(root, 'notes');
+  for (const dir of [stale, usedLastWeek, unmarked, unrelated]) mkdirSync(join(dir, 'node_modules'), { recursive: true });
+  writeFileSync(join(stale, '.last-used'), '');
+  age(join(stale, '.last-used'), 60);
+  writeFileSync(join(usedLastWeek, '.last-used'), '');
+  age(join(usedLastWeek, '.last-used'), 10);
+  age(usedLastWeek, 60);
+  age(stale, 60);
+  age(unmarked, 60);
+  age(unrelated, 60);
+  age(box.target, 60);
+  try {
+    assert.equal(ensureInstalled(box.deps), box.target);
+    assert.deepEqual(
+      readdirSync(root).sort(),
+      ['bbbbbbbbbbbb', 'cccccccccccc', 'notes', box.target.split(/[\\/]/).pop()].sort(),
+      'a 60-day-unused sibling goes; one used 10 days ago, an unmarked one, a foreign name and the active install stay',
+    );
+    assert.ok(existsSync(join(unmarked, '.last-used')), 'an install an older version left unmarked is marked on first sight');
   } finally {
     rmSync(box.root, { recursive: true, force: true });
   }

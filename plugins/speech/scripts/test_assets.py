@@ -1,14 +1,18 @@
 # test-scope: plugins/speech/prerequisites.json plugins/speech/requirements.txt
 import contextlib
+import email.message
 import hashlib
 import io
 import json
+import os
 import shutil
 import sys
 import tempfile
+import time
 import unittest
 import urllib.error
 from pathlib import Path
+from typing import Any
 from unittest import mock
 
 HERE = Path(__file__).resolve().parent
@@ -37,7 +41,7 @@ class Served(unittest.TestCase):
         for rel, body in self.files.items():
             (served / rel).parent.mkdir(parents=True, exist_ok=True)
             (served / rel).write_bytes(body)
-        self.manifest = {
+        self.manifest: dict[str, Any] = {
             "source": (self.tmp / "served").as_uri(),
             "revision": REVISION,
             "files": {
@@ -74,6 +78,69 @@ class Fetch(Served):
             RuntimeError, r"voices/gone.bin: download from .*gone.bin failed"
         ):
             assets.fetch(self.data, self.manifest, log=io.StringIO())
+
+    def _siblings(self, models: Path) -> dict[str, Path]:
+        month_ago = time.time() - 30 * 86400
+        made: dict[str, Path] = {}
+        for name in (
+            "kokoro-000000000000",
+            "kokoro-111111111111",
+            "kokoro-222222222222",
+            "notes",
+        ):
+            d = models / name
+            (d / "voices").mkdir(parents=True)
+            if name in ("kokoro-000000000000", "kokoro-111111111111"):
+                (d / assets.USED_MARK).touch()
+            if name != "kokoro-111111111111":
+                for p in (d / assets.USED_MARK, d / "voices", d):
+                    if p.exists():
+                        os.utime(p, (month_ago, month_ago))
+            made[name] = d
+        return made
+
+    def test_a_completed_fetch_removes_pins_unused_for_over_a_week(self):
+        made = self._siblings(self.data / "models")
+        assets.fetch(self.data, self.manifest, log=io.StringIO())
+        self.assertEqual(
+            sorted(p.name for p in (self.data / "models").iterdir()),
+            sorted(
+                [
+                    "kokoro-111111111111",
+                    "kokoro-222222222222",
+                    "notes",
+                    f"kokoro-{REVISION[:12]}",
+                ]
+            ),
+            "a month-unused pin goes; a recent pin, an unmarked pin, a foreign name and the new pin stay",
+        )
+        self.assertTrue(
+            (made["kokoro-222222222222"] / assets.USED_MARK).exists(),
+            "a pin an older version left unmarked is marked on first sight",
+        )
+
+    def test_a_retired_pin_left_by_a_failed_removal_goes_on_the_next_fetch(self):
+        retired = self.data / "models" / "kokoro-333333333333.retired-4242"
+        (retired / "voices").mkdir(parents=True)
+        assets.fetch(self.data, self.manifest, log=io.StringIO())
+        self.assertFalse(
+            retired.exists(), "a retired pin is already known unused, so no wait"
+        )
+
+    def test_a_pin_narration_used_this_week_stays(self):
+        old = self._siblings(self.data / "models")["kokoro-000000000000"]
+        assets.mark_used(old)
+        month_ago = time.time() - 30 * 86400
+        os.utime(old, (month_ago, month_ago))
+        assets.fetch(self.data, self.manifest, log=io.StringIO())
+        self.assertTrue(old.exists(), "a pin marked used today should stay")
+
+    def test_a_failed_fetch_removes_nothing(self):
+        made = self._siblings(self.data / "models")
+        self.manifest["files"]["tokenizer.json"]["sha256"] = "0" * 64
+        with self.assertRaises(RuntimeError):
+            assets.fetch(self.data, self.manifest, log=io.StringIO())
+        self.assertTrue(made["kokoro-000000000000"].exists())
 
     def test_a_file_of_the_wrong_size_counts_as_missing(self):
         assets.fetch(self.data, self.manifest, log=io.StringIO())
@@ -113,6 +180,15 @@ class ModelDir(Served):
         self.assertEqual(status, "PASS")
         self.assertIn(str(shared), detail)
         self.assertIn("model_dir option", detail)
+
+    def test_a_fetch_into_the_model_dir_option_removes_no_other_pin(self):
+        shared = self.tmp / "shared-models"
+        month_ago = time.time() - 30 * 86400
+        other = shared / "kokoro-000000000000"
+        other.mkdir(parents=True)
+        os.utime(other, (month_ago, month_ago))
+        assets.fetch(self.data, self.manifest, log=io.StringIO(), model_dir=str(shared))
+        self.assertTrue(other.exists(), "a folder the user named is not pruned")
 
     def test_a_folder_that_cannot_be_created_exits_1_naming_it(self):
         blocked = self.tmp / "not-a-folder"
@@ -250,7 +326,7 @@ class OpenAIModelRow(unittest.TestCase):
             body = io.BytesIO(json.dumps(reply["body"]).encode())
             if reply["status"] != 200:
                 raise urllib.error.HTTPError(
-                    req.full_url, reply["status"], "", {}, body
+                    req.full_url, reply["status"], "", email.message.Message(), body
                 )
             return contextlib.closing(body)
 

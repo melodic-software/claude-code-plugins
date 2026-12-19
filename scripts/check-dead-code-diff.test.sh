@@ -155,4 +155,34 @@ else
   bad "missing knip fails closed (exit 2) with --require-tools" "rc=$rc out=$out"
 fi
 
+cat >"$tmp/bin/knip-stall" <<'EOF'
+#!/usr/bin/env bash
+for _ in $(seq 1 200); do
+  [[ -e "${KNIP_RELEASE:?}" ]] && break
+  sleep 0.05
+done
+printf '{"files":[],"issues":[]}'
+EOF
+chmod +x "$tmp/bin/knip-stall"
+leak_dir="$tmp/leak"
+mkdir -p "$leak_dir"
+CI="" TMPDIR="$leak_dir" VULTURE_BIN="$tmp/bin/vulture-clean" VULTURE_LOG="$tmp/vulture.log" \
+  KNIP_BIN="$tmp/bin/knip-stall" KNIP_RELEASE="$tmp/knip-release" \
+  bash "$CHECK" --root "$repo" --base "$base_sha" >/dev/null 2>&1 &
+check_pid=$!
+for _ in $(seq 1 200); do
+  [[ -n "$(ls -A "$leak_dir")" ]] && break
+  sleep 0.05
+done
+seen_err="$(ls -A "$leak_dir")"
+kill -TERM "$check_pid" 2>/dev/null
+wait "$check_pid" 2>/dev/null
+: >"$tmp/knip-release"
+leftover="$(ls -A "$leak_dir")"
+if [[ -n "$seen_err" && -z "$leftover" ]]; then
+  ok "a check terminated while knip runs leaves no knip stderr file behind"
+else
+  bad "a check terminated while knip runs leaves no knip stderr file behind" "seen=${seen_err:-<none>} left=${leftover:-<none>}"
+fi
+
 test_harness::report

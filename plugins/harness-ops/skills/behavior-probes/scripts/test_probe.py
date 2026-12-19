@@ -15,6 +15,7 @@ import signal
 import subprocess
 import sys
 import tempfile
+import time
 import unittest
 from argparse import Namespace
 from pathlib import Path
@@ -2389,6 +2390,66 @@ class RecheckTests(unittest.TestCase):
             ),
             [],
         )
+
+
+class ResultsRetentionTests(unittest.TestCase):
+    def setUp(self):
+        self.tmp = Path(tempfile.mkdtemp(prefix="probe-test-"))
+        self.addCleanup(shutil.rmtree, self.tmp, True)
+
+    def test_default_root_is_under_plugin_data(self):
+        with mock.patch.dict(os.environ, {"CLAUDE_PLUGIN_DATA": str(self.tmp)}):
+            self.assertEqual(
+                probe.results_root(None), self.tmp / "behavior-probes" / "results"
+            )
+
+    def test_without_plugin_data_the_root_is_the_system_temp_dir(self):
+        with mock.patch.dict(os.environ, {"CLAUDE_PLUGIN_DATA": ""}):
+            self.assertEqual(probe.results_root(None), Path(tempfile.gettempdir()))
+
+    def test_an_explicit_root_wins_over_plugin_data(self):
+        with mock.patch.dict(os.environ, {"CLAUDE_PLUGIN_DATA": str(self.tmp)}):
+            self.assertEqual(probe.results_root(self.tmp / "x"), self.tmp / "x")
+
+    def run_dir(self, name: str, mtime: float, finished: bool) -> Path:
+        d = self.tmp / f"cc-probe-results-{name}"
+        d.mkdir()
+        if finished:
+            (d / "results.jsonl").write_text("{}\n", encoding="utf-8")
+        os.utime(d, (mtime, mtime))
+        return d
+
+    def test_a_new_run_keeps_only_the_newest_ten_finished_runs(self):
+        old = [self.run_dir(f"old{n:02d}", 1_000_000 + n, True) for n in range(12)]
+        other = self.tmp / "unrelated"
+        other.mkdir()
+        os.utime(other, (1, 1))
+        out = probe.new_results_dir(self.tmp)
+        kept = sorted(p.name for p in self.tmp.glob("cc-probe-results-*"))
+        self.assertTrue(out.is_dir(), "the new run's directory exists")
+        self.assertEqual(
+            len(kept), 11, f"ten finished runs and the new run stay: {kept}"
+        )
+        self.assertIn(out.name, kept, "the new run's directory is kept")
+        self.assertEqual(
+            [d.exists() for d in old[:2]], [False] * 2, "the two oldest are removed"
+        )
+        self.assertTrue(old[2].is_dir(), "the third oldest stays")
+        self.assertTrue(other.is_dir(), "a directory without the prefix stays")
+
+    def test_a_run_still_writing_its_results_is_not_pruned(self):
+        hour_ago = time.time() - 3600
+        live = self.run_dir("live", hour_ago - 60, False)
+        for n in range(11):
+            self.run_dir(f"done{n:02d}", hour_ago + n, True)
+        abandoned = self.run_dir("abandoned", time.time() - 8 * 86400, False)
+        probe.prune_results_dirs(self.tmp)
+        self.assertTrue(live.is_dir(), "a recent run with no results.jsonl yet stays")
+        self.assertFalse(
+            abandoned.exists(), "a run with no results untouched for over 7 days goes"
+        )
+        finished = list(self.tmp.glob("cc-probe-results-done*"))
+        self.assertEqual(len(finished), 10, "the oldest finished run is removed")
 
 
 def reply_case(**overrides):

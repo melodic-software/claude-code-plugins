@@ -19,6 +19,11 @@ more character (so eval* too), other than $HOME/.ev itself. A candidate is remov
 - no process has a file open under it or its working directory there, read
   from /proc/<pid>/fd and /proc/<pid>/cwd.
 
+Two kinds of direct child of $HOME/.ev are checked by their own rules instead:
+a claude-eval-* sandbox a run left there with no run root around it is removed
+under the 3-day and /proc rules above, and a loose regular file (not a symlink)
+is removed once its mtime is older than 14 days and no process holds it open.
+
 Removal follows sandboxes.md, Removing a run root: chmod u+rwx on each
 claude-eval-* directory, chmod 700 on its sealed/, chmod u+rwx on every
 directory below the root, then the root is removed. A symlink is never opened.
@@ -44,6 +49,7 @@ from pathlib import Path
 
 MIN_PYTHON = (3, 8)
 MAX_IDLE_SECONDS = 3 * 24 * 60 * 60
+MAX_LOOSE_FILE_SECONDS = 14 * 24 * 60 * 60
 SANDBOX_PREFIX = "claude-eval-"
 LEGACY_PREFIXES = (".ev", "ev")
 STATE_PREFIX = ".docker-link-swap"
@@ -136,9 +142,14 @@ def add_owner_rwx(path):
 
 
 def remove(root):
+    if not stat.S_ISDIR(os.lstat(root).st_mode):
+        os.unlink(root)
+        return
     add_owner_rwx(root)
     with os.scandir(root) as entries:
         sandboxes = [Path(e.path) for e in entries if is_sandbox(e)]
+    if Path(root).name.startswith(SANDBOX_PREFIX):
+        sandboxes.append(Path(root))
     for sandbox in sandboxes:
         add_owner_rwx(sandbox)
         sealed = sandbox / "sealed"
@@ -160,6 +171,22 @@ def is_legacy(path, home_root):
     return str(p.parent) == home_root and is_legacy_name(p.name)
 
 
+def idle_verdict(real: str, now: float) -> tuple[str, str]:
+    if now - newest_mtime(real) <= MAX_IDLE_SECONDS:
+        return "kept", "changed within 3 days"
+    return "candidate", real
+
+
+def classify_file(p: Path, real: str, ev_root: str, now: float) -> tuple[str, str]:
+    if p.is_file() and str(Path(real).parent) == ev_root:
+        if p.name.startswith(STATE_PREFIX):
+            return "kept", "a %s* state file" % STATE_PREFIX
+        if now - os.lstat(real).st_mtime <= MAX_LOOSE_FILE_SECONDS:
+            return "kept", "a loose file changed within 14 days"
+        return "candidate", real
+    return "refused", "not a directory"
+
+
 def classify(path, ev_root, home_root, now):
     path = path.rstrip(os.sep) or os.sep
     p = Path(path)
@@ -174,7 +201,7 @@ def classify(path, ev_root, home_root, now):
         return "refused", "a symlink, not followed"
     real = str(_resolve_safe(p))
     if not p.is_dir():
-        return "refused", "not a directory"
+        return classify_file(p, real, ev_root, now)
     if real == ev_root:
         return "refused", "%s itself, which holds every run's root" % ev_root
     legacy = is_legacy(real, home_root)
@@ -188,6 +215,8 @@ def classify(path, ev_root, home_root, now):
                 home_root,
             ),
         )
+    if not legacy and Path(real).name.startswith(SANDBOX_PREFIX):
+        return idle_verdict(real, now)
     try:
         if not has_sandbox(real):
             if legacy:
@@ -203,9 +232,24 @@ def classify(path, ev_root, home_root, now):
             )
     except OSError as err:
         return "kept", "cannot open it: %s" % err.strerror
-    if now - newest_mtime(real) <= MAX_IDLE_SECONDS:
-        return "kept", "changed within 3 days"
-    return "candidate", real
+    return idle_verdict(real, now)
+
+
+def default_paths(ev_path: Path, ev_root: str, home: str, home_root: str) -> list[str]:
+    paths: list[str] = []
+    ev_root_p = Path(ev_root)
+    if ev_root_p.is_dir():
+        paths += sorted(
+            str(ev_path / entry.name)
+            for entry in ev_root_p.iterdir()
+            if not entry.name.startswith(STATE_PREFIX)
+        )
+    paths += sorted(
+        str(Path(home) / entry.name)
+        for entry in Path(home_root).iterdir()
+        if is_legacy_name(entry.name)
+    )
+    return paths
 
 
 def main(argv=None):
@@ -246,22 +290,7 @@ def main(argv=None):
         )
         return 2
 
-    if args.paths:
-        paths = args.paths
-    else:
-        paths = []
-        ev_root_p = Path(ev_root)
-        if ev_root_p.is_dir():
-            paths += sorted(
-                str(ev_path / entry.name)
-                for entry in ev_root_p.iterdir()
-                if not entry.name.startswith(STATE_PREFIX)
-            )
-        paths += sorted(
-            str(Path(home) / entry.name)
-            for entry in Path(home_root).iterdir()
-            if is_legacy_name(entry.name)
-        )
+    paths = args.paths or default_paths(ev_path, ev_root, home, home_root)
 
     now = time.time()
     candidates = {}

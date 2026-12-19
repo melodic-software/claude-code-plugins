@@ -196,6 +196,7 @@ import json
 import os
 import re
 import subprocess
+import sys
 from datetime import UTC, datetime
 from functools import partial
 from pathlib import Path
@@ -229,24 +230,55 @@ from babysit_util import (
 )
 
 
-def resolve_thread_audit_log_path() -> Path:
+AUDIT_LOG_NAME = "resolve-thread-audit.jsonl"
+AUDIT_LOG_ROTATE_BYTES = 1024 * 1024
+
+
+def source_control_data_dir(script: Path | None = None) -> Path | None:
+    """The plugin data directory, resolved per docs/contracts/on-demand-dependencies
+    "Finding the plugin data directory"; None when no rule finds it."""
+    plugin_data = os.environ.get("CLAUDE_PLUGIN_DATA", "")
+    segment = Path(plugin_data.rstrip("/\\")).name if plugin_data else ""
+    if segment == "source-control" or segment.startswith("source-control-"):
+        return Path(plugin_data)
+    config = Path(os.environ.get("CLAUDE_CONFIG_DIR") or Path.home() / ".claude")
+    found = sorted((config / "plugins" / "data").glob("source-control-*"))
+    if len(found) == 1:
+        return found[0]
+    parts = (script or Path(__file__)).resolve().parts
+    for i in range(1, len(parts) - 2):
+        if (
+            parts[i] == "cache"
+            and parts[i - 1] == "plugins"
+            and parts[i + 2] == "source-control"
+        ):
+            marketplace = re.sub(r"[^A-Za-z0-9_-]", "-", parts[i + 1])
+            return Path(*parts[:i]) / "data" / f"source-control-{marketplace}"
+    return None
+
+
+def resolve_thread_audit_log_path(script: Path | None = None) -> Path | None:
     """Append-only audit trail for guarded wrapper resolutions (#2139)."""
     override = os.environ.get("SOURCE_CONTROL_RESOLVE_THREAD_AUDIT_LOG")
     if override:
         return Path(override).expanduser()
-    plugin_data = os.environ.get("CLAUDE_PLUGIN_DATA", "")
-    segment = Path(plugin_data.rstrip("/\\")).name if plugin_data else ""
-    if segment == "source-control" or segment.startswith("source-control-"):
-        return Path(plugin_data) / "source-control" / "resolve-thread-audit.jsonl"
-    home = os.environ.get("HOME")
-    if home:
-        return Path(home) / ".claude" / "source-control" / "resolve-thread-audit.jsonl"
-    return Path("/tmp/resolve-thread-audit.jsonl")
+    data = source_control_data_dir(script)
+    return data / "source-control" / AUDIT_LOG_NAME if data else None
 
 
 def append_resolve_thread_audit(record: dict[str, object]) -> None:
     path = resolve_thread_audit_log_path()
+    if path is None:
+        print(
+            "resolve-thread audit not recorded: no plugin data directory; "
+            "set SOURCE_CONTROL_RESOLVE_THREAD_AUDIT_LOG or CLAUDE_PLUGIN_DATA "
+            f"(thread_id={record.get('thread_id')})",
+            file=sys.stderr,
+        )
+        return
     path.parent.mkdir(parents=True, exist_ok=True)
+    if path.is_file() and path.stat().st_size >= AUDIT_LOG_ROTATE_BYTES:
+        path.replace(path.with_name(path.name + ".1"))
     stamped = {
         "recorded_at": datetime.now(UTC).isoformat().replace("+00:00", "Z"),
         **record,

@@ -40,7 +40,10 @@ Subcommands (standard library only):
 
   run (--dry-run | --live) [--cases DIR] [--case ID]... [--area A]...
       [--model M] [--max-cost-usd X] [--max-runs N] [--retries N]
-      [--timeout S] [--out DIR] [--keep]
+      [--timeout S] [--out DIR | --results-root DIR] [--keep]
+      Without --out, each run gets a new cc-probe-results-* directory under
+      --results-root (default: $CLAUDE_PLUGIN_DATA/behavior-probes/results,
+      else the system temp directory), and only the newest 10 there are kept.
       --dry-run runs every scaffold but replaces `claude` with a fake that emits
       the stream the case expects, so it costs nothing. --live spends money and
       is never the default. Results go to <out>/results.jsonl; under --live the
@@ -90,6 +93,7 @@ import signal
 import subprocess
 import sys
 import tempfile
+import time
 import uuid
 from collections.abc import Callable
 from datetime import date, datetime, timezone
@@ -1453,6 +1457,50 @@ def exit_code(rows: list[dict]) -> int:
     return 0
 
 
+RESULTS_PREFIX = "cc-probe-results-"
+KEEP_RESULTS_DIRS = 10
+STALE_RUN_S = 7 * 24 * 3600
+
+
+def results_root(explicit: Path | None) -> Path:
+    if explicit is not None:
+        return explicit
+    data = os.environ.get("CLAUDE_PLUGIN_DATA", "").strip()
+    if data:
+        return Path(data) / "behavior-probes" / "results"
+    return Path(tempfile.gettempdir())
+
+
+def prune_results_dirs(root: Path, keep: int = KEEP_RESULTS_DIRS) -> list[Path]:
+    """Remove all but the newest `keep` finished run directories this script created under
+    root. A run with no results.jsonl may still be running, so it goes only once untouched for
+    STALE_RUN_S."""
+    runs = [p for p in root.glob(RESULTS_PREFIX + "*") if p.is_dir()]
+    finished = [p for p in runs if (p / "results.jsonl").is_file()]
+    finished.sort(key=lambda p: p.stat().st_mtime, reverse=True)
+    cutoff = time.time() - STALE_RUN_S
+    abandoned = [p for p in runs if p not in finished and p.stat().st_mtime < cutoff]
+    removed: list[Path] = []
+    for old in finished[keep:] + abandoned:
+        try:
+            shutil.rmtree(old)
+        except OSError as exc:
+            print(
+                f"warning: could not remove old results {old}: {exc}", file=sys.stderr
+            )
+            continue
+        removed.append(old)
+    return removed
+
+
+def new_results_dir(explicit_root: Path | None) -> Path:
+    root = results_root(explicit_root)
+    root.mkdir(parents=True, exist_ok=True)
+    out = Path(tempfile.mkdtemp(prefix=RESULTS_PREFIX, dir=root))
+    prune_results_dirs(root)
+    return out
+
+
 def write_rows(results: Path, rows: list[dict]) -> None:
     with results.open("w", encoding="utf-8", newline="\n") as fh:
         for row in rows:
@@ -1633,7 +1681,9 @@ def main(argv: list[str] | None = None) -> int:
     p_run.add_argument("--max-runs", type=int)
     p_run.add_argument("--retries", type=int, default=0)
     p_run.add_argument("--timeout", type=int, default=DEFAULT_TIMEOUT)
-    p_run.add_argument("--out", type=Path)
+    out_choice = p_run.add_mutually_exclusive_group()
+    out_choice.add_argument("--out", type=Path)
+    out_choice.add_argument("--results-root", type=Path)
     p_run.add_argument("--keep", action="store_true")
     p_run.add_argument("--real-setup", action="store_true")
     p_run.add_argument("--state-issue")
@@ -1716,7 +1766,7 @@ def main(argv: list[str] | None = None) -> int:
         args.state_issue = resolved_state_issue(Path.cwd())
     if args.max_runs is None:
         args.max_runs = DEFAULT_SUITE_RUNS if args.live else len(chosen)
-    out = args.out or Path(tempfile.mkdtemp(prefix="cc-probe-results-"))
+    out = args.out or new_results_dir(args.results_root)
     out.mkdir(parents=True, exist_ok=True)
     runner = (
         live_runner(args.model, args.timeout, out / "raw") if args.live else fake_runner

@@ -11,6 +11,7 @@ import shutil
 import subprocess
 import sys
 import tempfile
+import time
 import unittest
 from unittest import mock
 import zipfile
@@ -90,7 +91,9 @@ class OnDemandInstall(unittest.TestCase):
             "SPEECH_PYDEPS_INTERPRETER": sys.executable,
         }
 
-    def pydeps(self, action, *args, env=None):
+    def pydeps(
+        self, action: str, *args: str, env: dict[str, str] | None = None
+    ) -> subprocess.CompletedProcess[str]:
         return subprocess.run(
             [
                 sys.executable,
@@ -157,6 +160,79 @@ class OnDemandInstall(unittest.TestCase):
         self.assertEqual(r.stdout.strip(), "installed", r.stderr)
         self.assertEqual(len(self.installs()), 2)
 
+    def age(self, path: Path, days: float) -> None:
+        when = time.time() - days * 86400
+        for p in [*path.rglob("*"), path]:
+            os.utime(p, (when, when))
+
+    def test_an_install_removes_sibling_sets_unused_for_over_a_week(self):
+        self.pydeps("install", "--data-dir", str(self.data))
+        (old,) = self.installs()
+        self.age(self.data / "python" / old, 30)
+        tag = sys.implementation.cache_tag
+        stale = self.data / "python" / f"aaaaaaaaaaaa-{tag}"
+        recent = self.data / "python" / f"bbbbbbbbbbbb-{tag}"
+        dead_partial = self.data / "python" / f"cccccccccccc-{tag}.partial-1"
+        unmarked = self.data / "python" / f"dddddddddddd-{tag}"
+        unrelated = self.data / "python" / "notes"
+        for d in (stale, recent, dead_partial, unmarked, unrelated):
+            (d / "pkg").mkdir(parents=True)
+        (stale / ".pydeps-used").touch()
+        for d in (stale, dead_partial, unmarked, unrelated):
+            self.age(d, 30)
+        self.lock.write_text(
+            self.lock.read_text(encoding="utf-8") + "# bumped\n", encoding="utf-8"
+        )
+        r = self.pydeps("install", "--data-dir", str(self.data))
+        self.assertEqual((r.returncode, r.stdout.strip()), (0, "installed"), r.stderr)
+        left = set(self.installs())
+        self.assertNotIn(old, left, "the set unused for 30 days should be removed")
+        self.assertNotIn(stale.name, left, "a stale sibling set should be removed")
+        self.assertNotIn(dead_partial.name, left, "a dead partial should be removed")
+        self.assertIn(recent.name, left, "a set used within the week should stay")
+        self.assertIn(
+            unrelated.name, left, "a directory pydeps did not name should stay"
+        )
+        self.assertIn(
+            unmarked.name, left, "a set an older version left unmarked should stay"
+        )
+        self.assertTrue(
+            (unmarked / ".pydeps-used").exists(),
+            "an unmarked set should be marked on first sight",
+        )
+        self.assertEqual(len(left), 4, left)
+
+    def test_a_run_keeps_its_set_from_being_removed(self):
+        self.pydeps("install", "--data-dir", str(self.data))
+        (old,) = self.installs()
+        self.age(self.data / "python" / old, 30)
+        script = self.tmp / "use.py"
+        script.write_text("import numpy\n", encoding="utf-8")
+        r = self.pydeps("run", "--data-dir", str(self.data), "--", str(script))
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.lock.write_text(
+            self.lock.read_text(encoding="utf-8") + "# bumped\n", encoding="utf-8"
+        )
+        self.pydeps("install", "--data-dir", str(self.data))
+        self.assertIn(old, self.installs(), "a set a run just used should stay")
+        self.assertEqual(len(self.installs()), 2)
+
+    def test_a_sibling_set_that_cannot_be_moved_is_left_and_the_install_succeeds(self):
+        pydeps = load_pydeps()
+        stale = self.data / "python" / f"aaaaaaaaaaaa-{sys.implementation.cache_tag}"
+        (stale / "pkg").mkdir(parents=True)
+        self.age(stale, 30)
+        locked = PermissionError(32, "in use by another process")
+        with (
+            mock.patch.dict(
+                os.environ, {k: self.env[k] for k in ("PIP_NO_INDEX", "PIP_FIND_LINKS")}
+            ),
+            mock.patch.object(pydeps.os, "rename", side_effect=locked),
+        ):
+            self.assertEqual(pydeps.install(self.data, self.lock), "installed")
+        self.assertIn(stale.name, self.installs(), "a locked set should be skipped")
+        self.assertEqual(len(self.installs()), 2)
+
     def test_a_wrong_hash_fails_with_the_reason_and_a_repair_line_and_leaves_nothing(
         self,
     ):
@@ -164,7 +240,9 @@ class OnDemandInstall(unittest.TestCase):
         r = self.pydeps("install", "--data-dir", str(self.data))
         self.assertEqual(r.returncode, 1)
         self.assertIn("speech: pip install --require-hashes failed", r.stderr)
-        self.assertRegex(r.stderr, r"Repair with: .*pydeps\.py.* '?install'? '?--data-dir")
+        self.assertRegex(
+            r.stderr, r"Repair with: .*pydeps\.py.* '?install'? '?--data-dir"
+        )
         self.assertEqual(self.installs(), [])
 
     def test_a_lock_without_hashes_is_refused(self):
@@ -212,7 +290,8 @@ class OnDemandInstall(unittest.TestCase):
         r = self.pydeps("check", "--data-dir", str(self.data))
         self.assertEqual(r.returncode, 1)
         self.assertRegex(
-            r.stdout, r"(?m)^FAIL  Python packages  not installed .*'?install'? '?--data-dir"
+            r.stdout,
+            r"(?m)^FAIL  Python packages  not installed .*'?install'? '?--data-dir",
         )
         self.assertEqual(self.installs(), [])
         self.pydeps("install", "--data-dir", str(self.data))

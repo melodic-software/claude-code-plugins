@@ -180,6 +180,9 @@ record. On a yes, hand it the record as a storyboard, not as a topic:
 4. Invoke `/explainer-video:produce` (if enabled) via the Skill tool on `<dir>/storyboard.json` (its stills
    renderer), with no output directory; it decides where the video goes and keeps it out of the
    record's folder. Done when it reports the video's path; give that path to the reader.
+5. Remove the step-1 folder with `rm -rf <dir>`, its literal path, whether the producer succeeded
+   or not: the video lives where the producer put it, so nothing reads the storyboard again. Name
+   a refused removal and its path to the reader.
 
 When it is not listed, say in one line that the video view is
 unavailable because the explainer-video plugin is not enabled. Never install it.
