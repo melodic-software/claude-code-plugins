@@ -23,7 +23,7 @@ DISPATCH="$PLUGIN_ROOT/scripts/dispatch.sh"
 REPORT="$PLUGIN_ROOT/scripts/report.py"
 CLUSTER="$SCRIPT_DIR/cluster-clones.py"
 FILTER="$SCRIPT_DIR/registry-filter.py"
-# shellcheck source=../../../scripts/entry-common.sh
+# shellcheck source=plugins/code-metrics/scripts/entry-common.sh
 source "$PLUGIN_ROOT/scripts/entry-common.sh"
 
 JSON=0
@@ -83,7 +83,7 @@ done
 
 WORK="$(mktemp -d)"
 trap 'rm -rf "$WORK"' EXIT
-# shellcheck source=../../../scripts/python-resolve.sh
+# shellcheck source=plugins/code-metrics/scripts/python-resolve.sh
 source "$PLUGIN_ROOT/scripts/python-resolve.sh"
 cm_require_python audit-duplication.sh
 
@@ -202,7 +202,7 @@ rc=$?
 
 cm_anchor_document "$WORK/final.json" || exit 2
 
-# shellcheck source=../../../scripts/persist-report.sh
+# shellcheck source=plugins/code-metrics/scripts/persist-report.sh
 source "$PLUGIN_ROOT/scripts/persist-report.sh"
 if REPORT_DIR="$(cm_report_dir 2>/dev/null)" && [[ -d "$REPORT_DIR" ]]; then
   "${PY[@]}" -I -c '

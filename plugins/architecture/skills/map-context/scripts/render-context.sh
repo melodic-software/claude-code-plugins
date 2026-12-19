@@ -75,8 +75,10 @@ esac
 grep -q '"schema_version"[[:space:]]*:[[:space:]]*1' "$record" ||
   die "not a schema_version 1 record: $record" 1
 
-# shellcheck source=../../../lib/record-layout.sh
-source "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/../../../lib/record-layout.sh"
+_sd="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+# shellcheck source=plugins/architecture/lib/record-layout.sh
+source "${_sd%/*/*/*}/lib/record-layout.sh"
+unset _sd
 read -r -d '' LAYOUT_AWK <<'AWK' || true
 BEGIN {
   shape["actors"] = "^[[:space:]]*[{]\"name\":"
@@ -107,7 +109,9 @@ layout_problem="$(awk "$RECORD_OPEN_ARRAY_AWK$LAYOUT_AWK" "$record")"
 
 target="$outdir/context.md"
 
-JSTR_AWK="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/../../../lib/jstr.awk"
+_sd="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+JSTR_AWK="${_sd%/*/*/*}/lib/jstr.awk"
+unset _sd
 
 OUT_FILE="$target" DIALECT="$dialect" awk -f "$JSTR_AWK" -f - "$record" <<'AWK'
 function rank(k) {

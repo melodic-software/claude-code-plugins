@@ -3,7 +3,9 @@ set -uo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 WRITER="$SCRIPT_DIR/write-changelog-fragments.sh"
-REPO_LIB="$SCRIPT_DIR/../../../scripts/lib/changelog-fragments.sh"
+_repo_root="$SCRIPT_DIR"
+while [[ -n "$_repo_root" && ! -f "$_repo_root/.claude-plugin/marketplace.json" ]]; do _repo_root="${_repo_root%/*}"; done
+REPO_LIB="$_repo_root/scripts/lib/changelog-fragments.sh"
 
 FAILED=0
 CASE_NUM=0

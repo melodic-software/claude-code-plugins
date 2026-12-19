@@ -7,7 +7,7 @@ export GIT_CONFIG_GLOBAL="${GIT_CONFIG_GLOBAL:-/dev/null}" GIT_CONFIG_NOSYSTEM=1
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 COLLECT="$SCRIPT_DIR/collect-data.sh"
 RENDER="$SCRIPT_DIR/render-data.sh"
-DIALECT="$SCRIPT_DIR/../../../lib/resolve-diagram-dialect.sh"
+DIALECT="${SCRIPT_DIR%/*/*/*}/lib/resolve-diagram-dialect.sh"
 TEST_TMPDIR="$(mktemp -d)"
 trap 'rm -rf "$TEST_TMPDIR"' EXIT
 

@@ -150,7 +150,9 @@ console.log(problems.length ? problems.join("\n") : "CLEAN");
 report_clean "$routeout" \
   "include-git-instructions names the env route; simple-system-prompt points at the lean-prompt probe record and describes =0 without emitting it"
 
-RECORD="$SCRIPT_DIR/../../../../../docs/upstream/claude-code-lean-prompt-selector.md"
+_repo_root="$SCRIPT_DIR"
+while [[ -n "$_repo_root" && ! -f "$_repo_root/.claude-plugin/marketplace.json" ]]; do _repo_root="${_repo_root%/*}"; done
+RECORD="$_repo_root/docs/upstream/claude-code-lean-prompt-selector.md"
 if [[ -f "$RECORD" ]]; then
   recordout="$(node -e '
 const text = require("fs").readFileSync(process.argv[1], "utf8").replace(/[ \t\r\n]+/g, " ");

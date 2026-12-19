@@ -12,8 +12,8 @@ EDIT_CONFIG="$SCRIPT_DIR/fixtures/edit-config.sh"
 TEST_TMPDIR="$(mktemp -d)"
 trap 'rm -rf "$TEST_TMPDIR"' EXIT
 
-# shellcheck source=../../../lib/test-helpers.sh
-source "$SCRIPT_DIR/../../../lib/test-helpers.sh"
+# shellcheck source=plugins/docs-naming/lib/test-helpers.sh
+source "${SCRIPT_DIR%/*/*/*}/lib/test-helpers.sh"
 
 new_fixture() {
   d="$TEST_TMPDIR/fx-$CASES-$RANDOM"

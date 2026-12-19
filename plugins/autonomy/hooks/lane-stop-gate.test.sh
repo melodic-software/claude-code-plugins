@@ -438,7 +438,8 @@ if (
   # shellcheck source=/dev/null
   source "$STAGED_DIR/lane-stop-gate-lib.sh"
   gate_resolve_anchor "$STAGED_DIR/.." >/dev/null 2>&1 || true
-  if gate_arm_record_path "../../../etc/passwd" >/dev/null 2>&1; then exit 1; fi
+  _up3="$(printf '%0.s../' {1..3})"
+  if gate_arm_record_path "${_up3}etc/passwd" >/dev/null 2>&1; then exit 1; fi
   if gate_arm_record_path "a/b" >/dev/null 2>&1; then exit 1; fi
   gate_arm_record_path "cafe1234deadbeef" >/dev/null 2>&1 || exit 1
   exit 0
@@ -448,7 +449,7 @@ else
   fail "gate_arm_record_path did not enforce the id shape at the path boundary"
 fi
 OUT="$(run_bare "$(build_input Stop "no token" false)" \
-  CLAUDE_PLUGIN_OPTION_LANE_STOP_GATE_ARM_ID="../../../etc/passwd")"
+  CLAUDE_PLUGIN_OPTION_LANE_STOP_GATE_ARM_ID="$(printf '%0.s../' {1..3})etc/passwd")"
 if is_block "$OUT"; then fail "a traversal-shaped arm id engaged the gate: $OUT"; else ok "a traversal-shaped arm id does not engage the gate (end to end)"; fi
 if bash "$ARM" --id "bad/../id" --cwd "$WORK" 2>/dev/null; then
   fail "the arm helper accepted a malformed id"

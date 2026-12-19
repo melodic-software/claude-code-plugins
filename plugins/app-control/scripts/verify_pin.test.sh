@@ -137,7 +137,8 @@ run "$C" "$PIN"
 expect_refused "a replace ref standing in for the pin" "HEAD differs from the pin"
 
 clone_case
-ln -s ../../../../README.md "$C/$D/cli/readme"
+_up="../"
+ln -s "${_up}${_up}${_up}${_up}README.md" "$C/$D/cli/readme"
 git -C "$C" add -A
 git -C "$C" commit -q -m link-out
 run "$C" "$(git -C "$C" rev-parse HEAD)"

@@ -3,14 +3,16 @@
 set -uo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-export FIXTURES="$SCRIPT_DIR/../../../../../lib/fixtures/gh-reads-checks"
-REF="$SCRIPT_DIR/../../../reference/providers/github/pull-request/monitor.md"
+_repo_root="$SCRIPT_DIR"
+while [[ -n "$_repo_root" && ! -f "$_repo_root/.claude-plugin/marketplace.json" ]]; do _repo_root="${_repo_root%/*}"; done
+export FIXTURES="$_repo_root/lib/fixtures/gh-reads-checks"
+REF="${SCRIPT_DIR%/*/*/*}/reference/providers/github/pull-request/monitor.md"
 TEST_TMPDIR="$(mktemp -d)"
 trap 'rm -rf "$TEST_TMPDIR"' EXIT
 export TMPDIR="$TEST_TMPDIR"
 
-# shellcheck source=../../../scripts/test-helpers.sh
-source "$SCRIPT_DIR/../../../scripts/test-helpers.sh"
+# shellcheck source=plugins/source-control/scripts/test-helpers.sh
+source "${SCRIPT_DIR%/*/*/*}/scripts/test-helpers.sh"
 
 command -v jq >/dev/null 2>&1 || skip_suite "jq not installed"
 
@@ -27,8 +29,8 @@ unset GH_REPO SOURCE_CONTROL_PR_EVENT_TYPES
 PLUGIN="$TEST_TMPDIR/plugin"
 mkdir -p "$PLUGIN/skills/pull-request/scripts" "$PLUGIN/scripts" "$PLUGIN/lib"
 cp -p "$SCRIPT_DIR/monitor-poll.sh" "$SCRIPT_DIR/target-repo.sh" "$PLUGIN/skills/pull-request/scripts/"
-cp -p "$SCRIPT_DIR/../../../lib/github-remote.sh" "$SCRIPT_DIR/../../../lib/gh.sh" \
-  "$SCRIPT_DIR/../../../lib/gh-reads-checks.sh" "$SCRIPT_DIR/../../../lib/check-rollup.jq" "$PLUGIN/lib/"
+cp -p "${SCRIPT_DIR%/*/*/*}/lib/github-remote.sh" "${SCRIPT_DIR%/*/*/*}/lib/gh.sh" \
+  "${SCRIPT_DIR%/*/*/*}/lib/gh-reads-checks.sh" "${SCRIPT_DIR%/*/*/*}/lib/check-rollup.jq" "$PLUGIN/lib/"
 cat >"$PLUGIN/scripts/source-control-review-threads" <<'THREADS_EOF'
 #!/usr/bin/env bash
 unresolved=0
@@ -379,7 +381,7 @@ assert_eq "event stream: attached before initial poll (no replay gap)" $'attache
 ev_args=$(cat "$EV1/args" 2>/dev/null || true)
 assert_contains "event stream: passes --follow" "$ev_args" "--follow"
 assert_contains "event stream: passes PR resource URL" "$ev_args" "--resource https://github.com/acme/app/pull/5"
-PR_EVENT_TYPES=$(source "$SCRIPT_DIR/../../../lib/gh.sh" && printf '%s' "$GH_PR_EVENT_TYPES")
+PR_EVENT_TYPES=$(source "${SCRIPT_DIR%/*/*/*}/lib/gh.sh" && printf '%s' "$GH_PR_EVENT_TYPES")
 assert_contains "event stream: subscribes to the shared PR event-type set" "$ev_args" "--event $PR_EVENT_TYPES"
 assert_eq "event stream: poll 0 ran initial review-threads read" "1" "$(cat "$EV1/threads_count" 2>/dev/null || echo 0)"
 

@@ -11,8 +11,8 @@ EDIT_CONFIG="$SCRIPT_DIR/fixtures/edit-config.sh"
 TEST_TMPDIR="$(mktemp -d)"
 trap 'rm -rf "$TEST_TMPDIR"' EXIT
 
-# shellcheck source=../../../lib/test-helpers.sh
-source "$SCRIPT_DIR/../../../lib/test-helpers.sh"
+# shellcheck source=plugins/docs-naming/lib/test-helpers.sh
+source "${SCRIPT_DIR%/*/*/*}/lib/test-helpers.sh"
 
 new_fixture() {
   d="$TEST_TMPDIR/fx-$CASES-$RANDOM"
@@ -144,7 +144,9 @@ assert_eq "an unimplemented rule exits 2 rather than guessing" "2" "$(
   printf '%s' "$?"
 )"
 
-SCHEMA="$SCRIPT_DIR/../../../../../docs/contracts/candidate-handoff/candidate-handoff.schema.json"
+_repo_root="$SCRIPT_DIR"
+while [[ -n "$_repo_root" && ! -f "$_repo_root/.claude-plugin/marketplace.json" ]]; do _repo_root="${_repo_root%/*}"; done
+SCHEMA="$_repo_root/docs/contracts/candidate-handoff/candidate-handoff.schema.json"
 validator="${CHECK_JSONSCHEMA_BIN:-check-jsonschema}"
 assert_handoff_valid() {
   local file="$TEST_TMPDIR/envelope-$CASES.json" verdict

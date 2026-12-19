@@ -17,10 +17,14 @@ BRANCH="${1:-}"
 
 note() { echo "parse-branch-issue: $*" >&2; }
 
-# shellcheck source=../../../lib/config-root.sh
-source "$(dirname "${BASH_SOURCE[0]}")/../../../lib/config-root.sh" || exit 1
-# shellcheck source=../../../lib/convention-key.sh
-source "$(dirname "${BASH_SOURCE[0]}")/../../../lib/convention-key.sh" || exit 1
+_sd="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+# shellcheck source=plugins/source-control/lib/config-root.sh
+source "${_sd%/*/*/*}/lib/config-root.sh" || exit 1
+unset _sd
+_sd="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+# shellcheck source=plugins/source-control/lib/convention-key.sh
+source "${_sd%/*/*/*}/lib/convention-key.sh" || exit 1
+unset _sd
 
 STOP="resolution stopped, no issue id emitted"
 
