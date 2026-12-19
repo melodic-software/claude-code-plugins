@@ -187,14 +187,19 @@ test("a head that moved, a closed pull request, a fork, another base, or a faile
   assert.equal(runScript({ MAX_WAIT_SECONDS: "bad" }).status, 1);
 });
 
-test("with REQUIRE_HOLD a pull request stands only while the do-not-merge label holds it", () => {
+test("with REQUIRE_HOLD a pull request stands while draft or while the do-not-merge label holds it", () => {
   const label = PULL.labels.find(({ name }) => name === "do-not-merge");
-  const status = (labels, extra = {}) => runScript(extra, makePull({ labels })).status;
-  assert.equal(status(PULL.labels, { REQUIRE_HOLD: "true" }), 0);
-  assert.equal(status([{ ...label, name: "needs-human" }, label], { REQUIRE_HOLD: "true" }), 0);
-  assert.equal(status([], { REQUIRE_HOLD: "true" }), 1);
-  assert.equal(status([{ ...label, name: "needs-human" }, { ...label, name: "do-not-merge-later" }], { REQUIRE_HOLD: "true" }), 1);
-  assert.equal(status([]), 0, "the record step's head check does not read the hold");
+  const status = (overrides = {}, extra = {}) => runScript(extra, makePull(overrides)).status;
+  assert.equal(status({ labels: PULL.labels }, { REQUIRE_HOLD: "true" }), 0);
+  assert.equal(status({ labels: [{ ...label, name: "needs-human" }, label] }, { REQUIRE_HOLD: "true" }), 0);
+  assert.equal(status({ draft: true, labels: [] }, { REQUIRE_HOLD: "true" }), 0, "a draft pull request needs no redundant do-not-merge label");
+  assert.equal(status({ draft: false, labels: [] }, { REQUIRE_HOLD: "true" }), 1);
+  assert.equal(status({ labels: [] }, { REQUIRE_HOLD: "true" }), 1);
+  assert.equal(
+    status({ draft: false, labels: [{ ...label, name: "needs-human" }, { ...label, name: "do-not-merge-later" }] }, { REQUIRE_HOLD: "true" }),
+    1,
+  );
+  assert.equal(status({ draft: false, labels: [] }), 0, "the record step's head check does not read the hold");
 });
 
 test("a rate-limited head read whose reset fits inside MAX_WAIT_SECONDS waits and retries once", () => {

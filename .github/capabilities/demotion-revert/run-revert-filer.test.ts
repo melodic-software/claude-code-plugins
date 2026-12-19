@@ -1,8 +1,19 @@
 import assert from "node:assert/strict";
+import {
+  chmodSync,
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs";
+import { tmpdir } from "node:os";
+import path from "node:path";
+import process from "node:process";
 import { test } from "node:test";
 
 import {
   BOT_LOGIN_PATTERN,
+  fileRevertDemotionIssue,
   shouldReportRedMain,
   validateRevertHandoff,
 } from "./run-revert-filer.ts";
@@ -51,4 +62,74 @@ test("validateRevertHandoff accepts well-formed revert records and rejects malfo
   );
   assert.equal(BOT_LOGIN_PATTERN.test("melodic-bot[bot]"), true);
   assert.equal(BOT_LOGIN_PATTERN.test("not-a-bot"), false);
+});
+
+test("fileRevertDemotionIssue sets Work status needs-triage and Priority critical, never needs-human", (t) => {
+  const dir = mkdtempSync(path.join(tmpdir(), "revert-filer-test-"));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  const payloadFile = path.join(dir, "field-payload.json");
+  const ghStub = path.join(dir, "gh");
+  writeFileSync(
+    ghStub,
+    `#!/usr/bin/env bash
+set -euo pipefail
+case "$*" in
+  *"repos/o/r/issues "*)
+    printf '42 Bug\\n'
+    ;;
+  *"repos/o/r/issues/42/issue-field-values"*)
+    cat >"${payloadFile}"
+    if [[ "\${FAIL_FIELD_WRITE:-}" == "1" ]]; then
+      exit 1
+    fi
+    ;;
+  *)
+    printf 'unexpected gh call: %s\\n' "$*" >&2
+    exit 2
+    ;;
+esac
+`,
+    "utf8",
+  );
+  chmodSync(ghStub, 0o755);
+
+  const sha = "0123456789abcdef0123456789abcdef01234567";
+  const baseEnv = {
+    ...process.env,
+    PATH: `${dir}${path.delimiter}${process.env.PATH ?? ""}`,
+    GITHUB_REPOSITORY: "o/r",
+    RUN_SHA: sha,
+    REVERT_TITLE: `Restore unattended merging after revert of #42 at ${sha.slice(0, 12)}`,
+    REVERT_BODY: `<!-- babysit-merge-demotion sha=${sha} signal=revert -->\nbody`,
+  };
+
+  let out = "";
+  t.mock.method(process.stdout, "write", (chunk: string | Uint8Array) => {
+    out += String(chunk);
+    return true;
+  });
+
+  const okCode = fileRevertDemotionIssue(baseEnv);
+  assert.equal(okCode, 0);
+  const posted = JSON.parse(readFileSync(payloadFile, "utf8")) as {
+    issue_field_values: { field_id: number; value: string }[];
+  };
+  assert.deepEqual(posted, {
+    issue_field_values: [
+      { field_id: 48484079, value: "needs-triage" },
+      { field_id: 49622037, value: "critical" },
+    ],
+  });
+  assert.doesNotMatch(JSON.stringify(posted), /needs-human/u);
+
+  out = "";
+  const failCode = fileRevertDemotionIssue({
+    ...baseEnv,
+    FAIL_FIELD_WRITE: "1",
+  });
+  assert.equal(failCode, 1);
+  assert.match(
+    out,
+    /::error::revert record #42 was filed without Work status needs-triage/u,
+  );
 });
