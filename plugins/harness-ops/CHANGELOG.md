@@ -3,6 +3,16 @@
 All notable changes to the `harness-ops` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [13.4.8] - 2026-12-19
+
+### Changed
+
+- Shared `html2md.py`, `yaml-subset.mjs`, `setup-apply.mjs`, `media_captions.py` synced to escape raw invisible Unicode codepoints; no functional change.
+
+- **bump the npm-minor-patch group across 1 directory with 2 updates** (#22410).
+  - `acorn` 8.19.0→8.19.2
+  - `eslint-scope` 9.1.2→9.1.3
+
 ## [13.4.7] - 2026-12-19
 
 ### Changed
