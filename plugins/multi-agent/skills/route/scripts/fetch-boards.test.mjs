@@ -6,7 +6,7 @@ import { devNull } from 'node:os'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { row, runFetchBoardsCacheFixture, runFetchBoardsOnce } from './lib/test-fixtures.mjs'
-import { decide as routeReadGate } from '../../../hooks/route-read-gate.mjs'
+import { decide as routeReadGate } from '#plugins/multi-agent/hooks/route-read-gate.mjs'
 
 const FIXTURES = join(dirname(fileURLToPath(import.meta.url)), 'fixtures')
 
