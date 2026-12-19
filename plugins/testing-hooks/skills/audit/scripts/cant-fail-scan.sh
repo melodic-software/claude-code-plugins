@@ -260,7 +260,8 @@ declare -A tc_on=() tc_off=() rule_level=()
 if ((tc_layers)); then
   RESOLVER="${SCRIPT_DIR%/*/*/*}/scripts/resolve-config.sh"
   require_readable "$RESOLVER" 'config resolver'
-  # shellcheck source=plugins/testing/scripts/resolve-config.sh
+  # shellcheck source-path=SCRIPTDIR/../../..
+  # shellcheck source=scripts/resolve-config.sh
   source "$RESOLVER"
   tc_out="$(bash "$RESOLVER" --root "$CFG_ROOT" ${FILE:+--quick})" || {
     printf 'ERROR: the testing config did not resolve (see above); refusing to scan.\n' >&2

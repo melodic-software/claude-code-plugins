@@ -864,7 +864,7 @@ expect_both 'brace: an absolute alternative outside blocks' 2 "${RDT_CWD[@]}" --
 expect_both 'brace: a drive alternative blocks' 2 "${RDT_CWD[@]}" --command 'rm -rf {C:/Windows,x}'
 expect_both 'brace: an empty alternative before a slash blocks' 2 "${RDT_CWD[@]}" --command 'rm -rf {,/}opt/rdt-x'
 expect_both 'brace: .. climbing out through an alternative blocks' 2 "${RDT_CWD[@]}" \
-  --command "rm -rf x{/${_up2:-../../}../../..,}/Windows"
+  --command "rm -rf x{/$(printf '%0.s../' {1..4})..,}/Windows"
 expect_both 'brace: {..,x}/y blocks' 2 "${RDT_CWD[@]}" --command 'rm -rf {..,x}/y'
 expect_both 'brace: nested alternatives are expanded' 2 "${RDT_CWD[@]}" --command 'rm -rf {a,{c,/opt/rdt-d}}'
 expect_both 'brace: inside the tree allowed' 0 "${RDT_CWD[@]}" --command 'rm -rf {a,b}/x a{b,c}d {a,b{c,d}}'

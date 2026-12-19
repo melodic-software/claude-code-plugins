@@ -276,6 +276,17 @@ assert_contains "an unsubstituted userConfig value is unset" "$OUT" "corpus_fetc
 OUT="$(run --user-config stamp_expiry_days=9 --show-config)"
 assert_exit "a repository key passed as userConfig is refused" "$?" "2"
 
+NOGIT="$TEST_TMPDIR/no-checkout"
+mkdir -p "$NOGIT"
+run_nogit() { (cd "$NOGIT" && GIT_CEILING_DIRECTORIES="$TEST_TMPDIR" bash "$LEDGER_SH" "$@" 2>&1); }
+OUT="$(run_nogit --topic t1 init)"
+assert_exit "init outside a git checkout exits 2" "$?" "2"
+assert_contains "the refusal says a ledger needs a git checkout" "$OUT" "not inside a git checkout"
+assert_eq "a refused init writes nothing in the working directory" "$(ls -A "$NOGIT")" ""
+OUT="$(run_nogit --show-config)"
+assert_exit "--show-config outside a git checkout exits 0" "$?" "0"
+assert_contains "--show-config outside a git checkout names no ledger" "$OUT" "Ledger: none (not inside a git checkout)"
+
 ALONE="$TEST_TMPDIR/alone"
 mkdir -p "$ALONE"
 cp "$LEDGER_SH" "$ALONE/sweep-ledger.sh"

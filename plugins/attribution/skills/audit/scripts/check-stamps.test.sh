@@ -527,6 +527,10 @@ validate_envelope() {
   if command -v "$validator" >/dev/null 2>&1; then
     _repo_root="$SCRIPT_DIR"
     while [[ -n "$_repo_root" && ! -f "$_repo_root/.claude-plugin/marketplace.json" ]]; do _repo_root="${_repo_root%/*}"; done
+    [[ -n "$_repo_root" ]] || {
+      echo 'cannot locate repo root (.claude-plugin/marketplace.json)' >&2
+      exit 2
+    }
     HOME="$PIP_USER_SITE_HOME" "$validator" --schemafile "$_repo_root/docs/contracts/candidate-handoff/candidate-handoff.schema.json" "$f" >/dev/null 2>&1
     assert_exit "$1 validates against the candidate-handoff schema" "$?" "0"
   fi

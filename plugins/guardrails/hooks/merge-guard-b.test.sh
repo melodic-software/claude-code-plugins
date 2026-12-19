@@ -297,6 +297,10 @@ run "label removal, switched off" 'gh pr edit 42 --remove-label pr-verify-failed
 
 _repo_root="$HOOK_DIR"
 while [[ -n "$_repo_root" && ! -f "$_repo_root/.claude-plugin/marketplace.json" ]]; do _repo_root="${_repo_root%/*}"; done
+[[ -n "$_repo_root" ]] || {
+  echo 'cannot locate repo root (.claude-plugin/marketplace.json)' >&2
+  exit 2
+}
 ROLLUP_FIX="$_repo_root/lib/fixtures/gh-reads-checks"
 checks() { jq -c '{total_count: length, check_runs: .}' <<<"$1" >"$FIX/checks.json"; }
 run_ga() { jq -c "map(. + {app: {id: 15368, slug: \"github-actions\"}, status: \"completed\"})" <<<"$1"; }

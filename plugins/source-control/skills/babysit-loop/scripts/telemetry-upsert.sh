@@ -4,6 +4,7 @@ unset CDPATH
 _sd="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 # shellcheck source=plugins/source-control/lib/gh.sh
 source "${_sd%/*/*/*}/lib/gh.sh"
+PUBLISH_GATE="${_sd%/*/*/*}/lib/publish-gate.mjs"
 unset _sd
 
 die() {
@@ -58,8 +59,7 @@ fi
 [[ "$INSTANCE" =~ ^[a-z0-9][a-z0-9-]{0,31}$ ]] ||
   die 3 "lane_instance '$INSTANCE' is not ^[a-z0-9][a-z0-9-]{0,31}\$; refusing to build a marker"
 type -P node >/dev/null 2>&1 || die 4 "node not found (the leak scan needs it); nothing read or written"
-_sd="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-tbg_check_instance "${_sd%/*/*/*}/lib/publish-gate.mjs" "$INSTANCE" ||
+tbg_check_instance "$PUBLISH_GATE" "$INSTANCE" ||
   die 3 "$TBG_ERR; nothing read or written"
 
 SENT="<!-- harness-ops:lane-telemetry marker=source-control:babysit-loop@$INSTANCE -->"
@@ -119,7 +119,7 @@ body="$(tr -d '\r' <"$BODY_COPY")"
   die 3 "body carries under 16 payload bytes below the sentinel - nothing written; fix the body composition, do not re-run blind"
 SENT_BODY="$SENT"$'\n'"$body"
 
-leak="$(printf '%s\n' "$SENT_BODY" | tbg_scan "${_sd%/*/*/*}/lib/publish-gate.mjs")" ||
+leak="$(printf '%s\n' "$SENT_BODY" | tbg_scan "$PUBLISH_GATE")" ||
   die 3 "the leak scan could not run; nothing written"
 [[ -z "$leak" ]] ||
   die 3 "body withheld: $leak; nothing written"

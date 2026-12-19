@@ -32,6 +32,10 @@ fi
 
 REPO_ROOT="$SCRIPT_DIR"
 while [[ -n "$REPO_ROOT" && ! -f "$REPO_ROOT/.claude-plugin/marketplace.json" ]]; do REPO_ROOT="${REPO_ROOT%/*}"; done
+[[ -n "$REPO_ROOT" ]] || {
+  echo 'cannot locate repo root (.claude-plugin/marketplace.json)' >&2
+  exit 2
+}
 RUN_RUFF="$REPO_ROOT/scripts/run-ruff.sh"
 if [[ -f "$RUN_RUFF" ]]; then
   echo "== ruff (CI pin via scripts/run-ruff.sh) =="

@@ -107,6 +107,7 @@ grep -q '^[[:space:]]*"result"[[:space:]]*:' "$graph" ||
 _sd="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 # shellcheck source=plugins/architecture/lib/record-layout.sh
 source "${_sd%/*/*/*}/lib/record-layout.sh"
+SPLIT_OBJECT_AWK="${_sd%/*/*/*}/lib/split-object.awk"
 unset _sd
 read -r -d '' LAYOUT_AWK <<'AWK' || true
 BEGIN {
@@ -200,9 +201,6 @@ if [[ "$ecosystem" == "unknown" ]]; then
   exit 0
 fi
 
-_sd="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-SPLIT_OBJECT_AWK="${_sd%/*/*/*}/lib/split-object.awk"
-unset _sd
 tmp="$(mktemp)"
 trap 'rm -f "$tmp"' EXIT
 

@@ -4,6 +4,10 @@ set -euo pipefail
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 ROOT="$HERE"
 while [[ -n "$ROOT" && ! -f "$ROOT/.claude-plugin/marketplace.json" ]]; do ROOT="${ROOT%/*}"; done
+[[ -n "$ROOT" ]] || {
+  echo 'cannot locate repo root (.claude-plugin/marketplace.json)' >&2
+  exit 2
+}
 
 skip() {
   if [[ "${UI_DEFECTS_REQUIRE:-}" == 1 ]]; then

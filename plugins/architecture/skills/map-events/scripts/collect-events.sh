@@ -5,8 +5,6 @@ set -uo pipefail
 _sd="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 # shellcheck source=plugins/architecture/lib/github-remote.sh
 source "${_sd%/*/*/*}/lib/github-remote.sh"
-unset _sd
-_sd="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 # shellcheck source=plugins/architecture/lib/json-escape.sh
 source "${_sd%/*/*/*}/lib/json-escape.sh"
 unset _sd

@@ -14,6 +14,10 @@ command -v git >/dev/null 2>&1 || skip_suite "git not available"
 command -v jq >/dev/null 2>&1 || skip_suite "jq not available"
 _repo_root="$SCRIPT_DIR"
 while [[ -n "$_repo_root" && ! -f "$_repo_root/.claude-plugin/marketplace.json" ]]; do _repo_root="${_repo_root%/*}"; done
+[[ -n "$_repo_root" ]] || {
+  echo 'cannot locate repo root (.claude-plugin/marketplace.json)' >&2
+  exit 2
+}
 REPO_SCRIPTS="$_repo_root/scripts"
 [[ -f $REPO_SCRIPTS/lib/changelog-fragments.sh ]] || skip_suite "no scripts/lib/changelog-fragments.sh at $REPO_SCRIPTS"
 

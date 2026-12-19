@@ -146,6 +146,10 @@ assert_eq "an unimplemented rule exits 2 rather than guessing" "2" "$(
 
 _repo_root="$SCRIPT_DIR"
 while [[ -n "$_repo_root" && ! -f "$_repo_root/.claude-plugin/marketplace.json" ]]; do _repo_root="${_repo_root%/*}"; done
+[[ -n "$_repo_root" ]] || {
+  echo 'cannot locate repo root (.claude-plugin/marketplace.json)' >&2
+  exit 2
+}
 SCHEMA="$_repo_root/docs/contracts/candidate-handoff/candidate-handoff.schema.json"
 validator="${CHECK_JSONSCHEMA_BIN:-check-jsonschema}"
 assert_handoff_valid() {

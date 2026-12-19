@@ -74,6 +74,7 @@ grep -q '"schema_version"[[:space:]]*:[[:space:]]*1' "$record" ||
 _sd="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 # shellcheck source=plugins/architecture/lib/record-layout.sh
 source "${_sd%/*/*/*}/lib/record-layout.sh"
+JSTR_AWK_FILE="${_sd%/*/*/*}/lib/jstr.awk"
 unset _sd
 layout_problem="$(awk "$RECORD_OPEN_ARRAY_AWK"'
   BEGIN {
@@ -107,9 +108,7 @@ layout_problem="$(awk "$RECORD_OPEN_ARRAY_AWK"'
 
 target="$outdir/containers.md"
 
-_sd="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-JSTR_AWK="$(<"${_sd%/*/*/*}/lib/jstr.awk")"$'\n'
-unset _sd
+JSTR_AWK="$(<"$JSTR_AWK_FILE")"$'\n'
 
 OUT_FILE="$target" DIALECT="$dialect" awk "$JSTR_AWK"'
 function safe(s) {

@@ -4,6 +4,7 @@ set -uo pipefail
 _sd="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 # shellcheck source=plugins/architecture/lib/record-layout.sh
 source "${_sd%/*/*/*}/lib/record-layout.sh"
+SPLIT_OBJECT_AWK="${_sd%/*/*/*}/lib/split-object.awk"
 unset _sd
 
 usage() {
@@ -167,9 +168,6 @@ function md(v,   n, parts, i, out) {
   return out
 }
 AWK
-_sd="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-SPLIT_OBJECT_AWK="${_sd%/*/*/*}/lib/split-object.awk"
-unset _sd
 SPLIT_AWK="$(<"$SPLIT_OBJECT_AWK")"$'\n'"$SPLIT_AWK"
 
 model="$(awk -v top="$top_external" -v subject_owner="$subject_owner" "$SPLIT_AWK"'

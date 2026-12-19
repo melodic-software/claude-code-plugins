@@ -313,6 +313,10 @@ markdownlint_usable() {
 }
 _repo_root="$SCRIPT_DIR"
 while [[ -n "$_repo_root" && ! -f "$_repo_root/.claude-plugin/marketplace.json" ]]; do _repo_root="${_repo_root%/*}"; done
+[[ -n "$_repo_root" ]] || {
+  echo 'cannot locate repo root (.claude-plugin/marketplace.json)' >&2
+  exit 2
+}
 md_config="$(bash "$_repo_root/lib/org-standards.sh" dir --root "$_repo_root" 2>/dev/null)/.markdownlint-cli2.jsonc"
 if [[ ! -f "$md_config" && -n "${CI:-}${STANDARDS_DIR:-}" ]]; then
   fail "lint: the standards org layer's .markdownlint-cli2.jsonc could not be read, and CI or STANDARDS_DIR says it must be"

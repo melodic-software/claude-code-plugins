@@ -9,8 +9,6 @@ source "$(dirname "${BASH_SOURCE[0]}")/pre-ready-steps.sh"
 _sd="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 # shellcheck source=plugins/source-control/lib/base-file.sh
 source "${_sd%/*/*/*}/lib/base-file.sh"
-unset _sd
-_sd="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 # shellcheck source=plugins/source-control/lib/gh.sh
 source "${_sd%/*/*/*}/lib/gh.sh"
 unset _sd

@@ -5,6 +5,10 @@ set -uo pipefail
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 _repo_root="$HERE"
 while [[ -n "$_repo_root" && ! -f "$_repo_root/.claude-plugin/marketplace.json" ]]; do _repo_root="${_repo_root%/*}"; done
+[[ -n "$_repo_root" ]] || {
+  echo 'cannot locate repo root (.claude-plugin/marketplace.json)' >&2
+  exit 2
+}
 # shellcheck source=lib/git-hooks/lefthook-remote-harness.sh
 . "$_repo_root/lib/git-hooks/lefthook-remote-harness.sh"
 unset _repo_root

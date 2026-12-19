@@ -96,6 +96,10 @@ assert_contains "and the case-collision pass" "$out" "differing only by case"
 if command -v shellcheck >/dev/null 2>&1; then
   _repo_root="$SCRIPT_DIR"
   while [[ -n "$_repo_root" && ! -f "$_repo_root/.claude-plugin/marketplace.json" ]]; do _repo_root="${_repo_root%/*}"; done
+  [[ -n "$_repo_root" ]] || {
+    echo 'cannot locate repo root (.claude-plugin/marketplace.json)' >&2
+    exit 2
+  }
   RC_FILE="$(bash "$_repo_root/lib/org-standards.sh" dir --root "$_repo_root" 2>/dev/null)/.shellcheckrc"
   sc_args=(-x)
   if [[ ! -f "$RC_FILE" && -n "${CI:-}${STANDARDS_DIR:-}" ]]; then

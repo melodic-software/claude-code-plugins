@@ -4,6 +4,10 @@ set -euo pipefail
 FIXTURE="$(cd "$(dirname "${BASH_SOURCE[0]}")/../fixtures/ui-defects" && pwd)"
 ROOT="$FIXTURE"
 while [[ -n "$ROOT" && ! -f "$ROOT/.claude-plugin/marketplace.json" ]]; do ROOT="${ROOT%/*}"; done
+[[ -n "$ROOT" ]] || {
+  echo 'cannot locate repo root (.claude-plugin/marketplace.json)' >&2
+  exit 2
+}
 
 # shellcheck source=scripts/lib/python-probe.sh
 . "$ROOT/scripts/lib/python-probe.sh"
