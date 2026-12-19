@@ -61,8 +61,8 @@ fails the gate, say beside the variant that it should arguably go, and leave it 
    [values.md](../../reference/values.md) says, following `css.token_fallback` when the project has
    motion tokens and none matches. With no shell, no Write tool or no `node`,
    follow values.md "No resolver" ([values.md](../../reference/values.md)), which says what runs instead, and run every later step.
-   Read `${CLAUDE_PLUGIN_ROOT}/reference/defaults.yaml`, and every other plugin file this skill names, with the Read tool, never through
-   a shell command.
+   Read each plugin file this skill names, `defaults.yaml` included, with the Read tool, never
+   through a shell command.
 2. **Should it animate?** Apply "Should it animate" in
    [catalog.md](../../reference/animation/catalog.md). A keyboard-initiated action, or one used more
    than `animation.skip_frequency` times a day, does not animate: say so, write nothing, and offer
