@@ -101,16 +101,15 @@ from any workflow in the repository holding `actions: write`.
   artifact naming every run it started (#7311), and both the gate (#7315) and the broker
   (melodic-software/azure-iac#25) refused a dispatched run whose own id was not in that dispatcher
   run's record. The residual was that anything running inside the dispatcher run itself (main's
-  dispatcher workflow and script, and its pinned actions) could write the record. Both checks
-  and the dispatcher are gone (see the header). A forged dispatch of
+  dispatcher workflow and script, and its pinned actions) could write the record. Basis: sandbox
+  case S2, where a forged dispatch inside the window passed before the change and was refused
+  after it (pr-pipeline-sandbox run 38268688883); live run 38287004007, which passed the gate and
+  the broker. Both checks and the dispatcher are gone (see the header). A forged dispatch of
   `on-pull-request-unblock.yml` now meets the trusted-actor gate of its `verify-trigger` job, which
   runs only on `refs/heads/main`
   ([`on-pull-request-unblock.yml`:17-29](https://github.com/melodic-software/claude-code-plugins/blob/464923b8a165747be560007465fbb83f16303521/.github/workflows/on-pull-request-unblock.yml#L17-L29)),
   and the broker refuses a non-`pull_request` event that is not on `main`
-  ([azure-iac `claims.mjs`:78](https://github.com/melodic-software/azure-iac/blob/9d90384bf30d68a271bc37975132355ec7c0291d/src/lanes-token-broker/src/claims.mjs#L78)). Basis: sandbox
-  case S2, where a forged dispatch inside the window passed before the change and was refused
-  after it (pr-pipeline-sandbox run 38268688883); live run 38287004007, which passed the gate and
-  the broker.
+  ([azure-iac `claims.mjs`:78](https://github.com/melodic-software/azure-iac/blob/9d90384bf30d68a271bc37975132355ec7c0291d/src/lanes-token-broker/src/claims.mjs#L78)).
 - A PR whose reconciler re-run failed gets `fix-ci` at the first tick after that failure, within
   30 minutes of it plus GitHub's schedule delay; a re-run still going at the tick five minutes
   after the reconciler waits for the one after. Each tick costs one dispatcher run and its listing
