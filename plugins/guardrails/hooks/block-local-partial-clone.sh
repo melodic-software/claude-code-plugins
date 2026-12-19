@@ -63,31 +63,60 @@ lpc::refuse() {
   exit 2
 }
 
-LPC_VALUE_OPTS=(origin branch upload-pack reference reference-if-able separate-git-dir depth deepen
-  shallow-since shallow-exclude config server-option jobs template bundle-uri ref-format revision
-  refmap negotiation-tip recurse-submodules-default submodule-prefix)
+LPC_CLONE_VALUE_OPTS=(branch bundle-uri config depth filter jobs origin ref-format reference
+  reference-if-able revision separate-git-dir server-option shallow-exclude shallow-since template
+  upload-pack)
+LPC_CLONE_FLAG_OPTS=(also-filter-submodules bare checkout dissociate hardlinks ipv4 ipv6 local mirror
+  naked progress quiet recurse-submodules recursive reject-shallow remote-submodules
+  shallow-submodules shared single-branch sparse tags verbose)
+LPC_FETCH_VALUE_OPTS=(deepen depth filter jobs negotiation-include negotiation-restrict
+  negotiation-tip recurse-submodules-default refmap server-option shallow-exclude shallow-since
+  submodule-prefix upload-pack)
+LPC_FETCH_FLAG_OPTS=(all append atomic auto-gc auto-maintenance dry-run force ipv4 ipv6 keep multiple
+  negotiate-only porcelain prefetch progress prune prune-tags quiet recurse-submodules refetch
+  set-upstream show-forced-updates stdin tags unshallow update-head-ok update-shallow verbose
+  write-commit-graph write-fetch-head)
 
-# git accepts any unambiguous prefix of a long option:
+# git takes an exact option name first, then any unique prefix of one:
 # https://git-scm.com/docs/gitcli#_enhanced_option_parser
 # shellcheck disable=SC2329  # invoked by lpc::segment
-lpc::abbrev_of() {
-  local p="${1#--}" name
-  shift
-  ((${#p} >= 3)) || return 1
-  for name in "$@"; do
-    [[ "$name" == "$p"* ]] && return 0
+lpc::resolve_long_to() {
+  local -n __opt="$1"
+  local sub="$2" p="$3" e hit="" hits=0 flags=0
+  local -a cand
+  __opt=""
+  [[ -n "$p" ]] || return 0
+  if [[ "$sub" == clone ]]; then
+    cand=("${LPC_CLONE_VALUE_OPTS[@]/#/value:}" "${LPC_CLONE_FLAG_OPTS[@]/#/flag:}")
+  else
+    cand=("${LPC_FETCH_VALUE_OPTS[@]/#/value:}" "${LPC_FETCH_FLAG_OPTS[@]/#/flag:}")
+  fi
+  for e in "${cand[@]}"; do
+    if [[ "${e#*:}" == "$p" ]]; then
+      __opt="$e"
+      return 0
+    fi
+    if [[ "${e#*:}" == "$p"* ]]; then
+      hit="$e"
+      ((hits++))
+      [[ "$e" == flag:* ]] && ((flags++))
+    fi
   done
-  return 1
+  if ((hits == 1)); then
+    __opt="$hit"
+  elif ((hits > 1 && flags == 0)); then
+    __opt=value:
+  fi
+  return 0
 }
 
-# In a short-option cluster such as -qb, the first letter that takes a value consumes
-# the rest of the word, or the next word when it ends the cluster.
 # shellcheck disable=SC2329  # invoked by lpc::segment
 lpc::cluster_takes_next() {
-  local c="${1#-}" i
+  local c="${1#-}" letters=oj i
+  [[ "$2" == clone ]] && letters=objuc
   for ((i = 0; i < ${#c}; i++)); do
     case "${c:i:1}" in
-      o | b | u | c | j) ((i == ${#c} - 1)) && return 0 || return 1 ;;
+      ["$letters"]) ((i == ${#c} - 1)) && return 0 || return 1 ;;
       [A-Za-z]) ;;
       *) return 1 ;;
     esac
@@ -95,9 +124,8 @@ lpc::cluster_takes_next() {
   return 1
 }
 
-# git's URL rules: a word with :// is a URL, and [user@]host:path is ssh only when
-# no slash comes before the first colon; anything else is a local path:
-# https://git-scm.com/docs/git-clone#_git_urls
+# A word with :// is a URL, and [user@]host:path is ssh only when no slash precedes the first
+# colon; anything else is a local path: https://git-scm.com/docs/git-clone#_git_urls
 # shellcheck disable=SC2329  # invoked by lpc::segment
 lpc::is_local_source() {
   local src="$1" sub="$2"
@@ -174,7 +202,7 @@ lpc::source_state() {
 # shellcheck disable=SC2329  # invoked by hook::bash_parse_segments
 lpc::segment() {
   local -a w=()
-  local gi sub sub_idx n k x filter=0 src="" base="$LPC_CWD" path state
+  local gi sub sub_idx n k x y opt filter=0 src="" base="$LPC_CWD" path state
 
   if hook::shell_c_operand "$@"; then
     hook::bash_parse_segments "$HOOK_SHELL_C_OPERAND" lpc::segment
@@ -209,31 +237,18 @@ lpc::segment() {
         [[ -z "$src" ]] && src="${w[k + 1]-}"
         break
         ;;
-      --filter=*) filter=1 ;;
-      --filter)
-        filter=1
-        ((k++))
-        ;;
-      --no-filter) filter=0 ;;
-      -o | --origin | -b | --branch | -u | --upload-pack | --reference | --reference-if-able | \
-        --separate-git-dir | --depth | --deepen | --shallow-since | --shallow-exclude | -c | --config | \
-        --server-option | -j | --jobs | --template | --bundle-uri | --ref-format | --revision | \
-        --refmap | --negotiation-tip | --recurse-submodules-default | --submodule-prefix)
-        ((k++))
-        ;;
-      --?*=*)
-        lpc::abbrev_of "${x%%=*}" filter && filter=1
+      --no-?*)
+        lpc::resolve_long_to opt "$sub" "${x#--no-}"
+        [[ "$opt" == *:filter ]] && filter=0
         ;;
       --?*)
-        if lpc::abbrev_of "$x" filter; then
-          filter=1
-          ((k++))
-        elif lpc::abbrev_of "$x" "${LPC_VALUE_OPTS[@]}"; then
-          ((k++))
-        fi
+        y="${x#--}"
+        lpc::resolve_long_to opt "$sub" "${y%%=*}"
+        [[ "$opt" == *:filter ]] && filter=1
+        [[ "$opt" == value:* && "$x" != *=* ]] && ((k++))
         ;;
-      -[A-Za-z]?*)
-        lpc::cluster_takes_next "$x" && ((k++))
+      -[A-Za-z]*)
+        lpc::cluster_takes_next "$x" "$sub" && ((k++))
         ;;
       -*) ;;
       *) [[ -z "$src" ]] && src="$x" ;;
@@ -241,7 +256,6 @@ lpc::segment() {
   done
 
   [[ -n "$src" ]] && lpc::is_local_source "$src" "$sub" || return 0
-  # A fetch from . reads the repository's own objects, so nothing is lazily fetched.
   [[ "$sub" == fetch && "$src" == . && "$filter" == 0 ]] && return 0
 
   ((filter)) && lpc::refuse filter-local \

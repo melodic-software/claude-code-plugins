@@ -66,6 +66,10 @@ refused_filtered "options with values before the source" \
   'git clone --depth 1 -b main --origin up --filter=blob:none /srv/work/repo c'
 refused_filtered "abbreviated --filt=" 'git clone --filt=blob:none /srv/work/repo c'
 refused_filtered "abbreviated --fil as a separate word" 'git clone --fil blob:none /srv/work/repo c'
+refused_filtered "two-letter abbreviation --fi=" 'git clone --fi=blob:none /srv/work/repo /tmp/c'
+refused_filtered "one-letter abbreviation --f= on clone" 'git clone --f=blob:none /srv/work/repo /tmp/c'
+refused_filtered "fetch -u before --filter" 'git fetch -u --filter=blob:none /srv/work/repo'
+refused_filtered "fetch -qu cluster before --filter" 'git fetch -qu --filter=blob:none /srv/work/repo'
 refused_filtered "source after --" 'git clone --filter=blob:none -- /srv/work/repo c'
 refused_filtered "later in a && chain" 'mkdir -p /tmp/x && git clone --filter=blob:none /srv/work/repo /tmp/x/c'
 refused_filtered "inside bash -c" "bash -c 'git clone --filter=blob:none /srv/work/repo c'"
@@ -87,6 +91,9 @@ allowed "filtered clone of an scp-style source with a variable host" \
   'git clone --filter=blob:none "git@$GH_HOST:octo/repo.git" c'
 allowed "filtered clone of a URL after a clustered -qb value" \
   'git clone -qb main --filter=blob:none https://github.com/octo/repo.git c'
+allowed "filtered clone with --recurse-submodules before a URL source" \
+  'git clone --filter=blob:none --recurse-submodules https://github.com/octo/repo.git /tmp/c'
+allowed "fetch with --tags before a remote name" 'git fetch --t origin main'
 allowed "filtered clone of a variable URL" 'git clone --filter=blob:none "$URL" c'
 allowed "unfiltered clone of a local path" 'git clone /srv/work/repo /tmp/c'
 allowed "unfiltered clone of a file:// URL" 'git clone --no-checkout file:///srv/work/repo /tmp/c'
@@ -133,6 +140,12 @@ refused_source "unfiltered clone of a repository with only extensions.partialClo
   "git clone $TEST_TMPDIR/ext-partial c"
 refused_source "relative source resolved against -C" "git -C $TEST_TMPDIR clone ./partial c" --cwd /srv/work/elsewhere
 refused_source "relative source after a clustered -qb value" "git clone -qb main ./partial c"
+refused_source "--recurse-submodules before a local partial source" \
+  "git clone --recurse-submodules $TEST_TMPDIR/partial c"
+refused_source "fetch -u before a local partial source" \
+  "git -C $TEST_TMPDIR/full fetch -u $TEST_TMPDIR/partial main"
+refused_source "fetch --t abbreviating --tags before a local partial source" \
+  "git -C $TEST_TMPDIR/full fetch --t $TEST_TMPDIR/partial main"
 refused_filtered "filtered clone of a full local repository" "git clone --filter=blob:none $TEST_TMPDIR/full c"
 
 allowed "unfiltered clone of a full local repository" "git clone $TEST_TMPDIR/full c"
