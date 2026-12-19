@@ -238,6 +238,8 @@ while [[ "$attempt" -lt "$max_attempts" ]]; do
       fi
       read_suite_verdict "$suite_id" "$url"
       verdict="$suite_verdict"
+      older_refusal=""
+      latest_url="$url"
       if [[ -z "$verdict" && "$conclusion" == success ]]; then
         latest_id=$(jq -r '.id' <<<"$latest")
         while IFS= read -r older; do
@@ -245,6 +247,11 @@ while [[ "$attempt" -lt "$max_attempts" ]]; do
           older_conclusion=$(jq -r '.conclusion // ""' <<<"$older")
           older_suite_id=$(jq -r '.check_suite_id // ""' <<<"$older")
           older_url=$(jq -r '.html_url // ""' <<<"$older")
+          if [[ "$older_status" == completed && "$older_conclusion" != success && "$older_conclusion" != failure ]]; then
+            older_refusal=".github/workflows/on-pull-request-review.yml completed with conclusion '$older_conclusion' ($older_url)"
+          elif [[ "$older_status" == completed && ! $older_suite_id =~ ^[0-9]+$ ]]; then
+            older_refusal="On Pull Request Review run ($older_url) has no valid check_suite_id"
+          fi
           if [[ "$older_status" != completed || ("$older_conclusion" != success && "$older_conclusion" != failure) || ! $older_suite_id =~ ^[0-9]+$ ]]; then
             url="$older_url"
             break
@@ -254,6 +261,7 @@ while [[ "$attempt" -lt "$max_attempts" ]]; do
           if [[ -n "$older_verdict" || "$older_conclusion" != success ]]; then
             verdict="$older_verdict"
             url="$older_url"
+            [[ -n "$older_verdict" ]] || older_refusal=".github/workflows/on-pull-request-review.yml completed with conclusion '$older_conclusion' ($older_url)"
             break
           fi
         done < <(jq -c --argjson id "$latest_id" '[.[] | select(.conclusion != "skipped" and .id < $id)] | sort_by(.id) | reverse | .[]' <<<"$matched")
@@ -262,6 +270,14 @@ while [[ "$attempt" -lt "$max_attempts" ]]; do
       verdict_conclusion=$(jq -r '.conclusion // ""' <<<"$verdict")
       if [[ "$verdict_status" == completed && "$verdict_conclusion" == success ]]; then
         echo "$head_sha: .github/workflows/on-pull-request-review.yml Publish Pipeline Verdict passed ($url)."
+        exit 0
+      fi
+      if [[ "$ai_review_exempt" == true && "$conclusion" == success && -z "$verdict" ]]; then
+        if [[ -n "$older_refusal" ]]; then
+          echo "::error::$head_sha: $older_refusal; refusing merge."
+          exit 1
+        fi
+        echo "$head_sha: #$pr is verified $exempt_label; accepting .github/workflows/on-pull-request-review.yml run without Publish Pipeline Verdict ($latest_url)."
         exit 0
       fi
       echo "::error::$head_sha: On Pull Request Review run ($url) did not execute a passing 'Review Pull Request / Publish Pipeline Verdict' job (status='${verdict_status:-missing}', conclusion='${verdict_conclusion:-missing}'); refusing merge."

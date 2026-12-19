@@ -21,7 +21,8 @@ collapsed targets, and an explicit CLEAN / N candidates / BLOCKED verdict)
 plus one fleet-scale action plan that lists recommended skill invocations
 once per repository. Per-finding detail is available with --detail.
 A machine-readable action-plan JSON is always written (--plan-file selects
-the path; otherwise a temp file is used and named in the report).
+the path; otherwise a temp file is used and named in the report, and only
+the newest 10 such temp plans are kept).
 
 --apply-plan PATH reads a previously emitted plan and prints the ordered
 dry-run approval artifact (branches before worktrees). It performs no
@@ -2897,8 +2898,11 @@ if [[ ${#RB_TARGET[@]} -gt 0 ]]; then
   printf 'Remote branches: delete-remote-branches runs only when apply-plan.sh gets --apply --remote-branches in an interactive terminal, one confirmation per branch at its expected_oid; a session without a terminal only previews, and apply never runs it by default\n'
 fi
 
+PLAN_KEEP=10
+PRUNE_PLANS=0
 if [[ -z "$PLAN_FILE" ]]; then
   PLAN_FILE="$(mktemp "${TMPDIR:-/tmp}/repo-fleet-hygiene-plan.XXXXXX.json")"
+  PRUNE_PLANS=1
 fi
 {
   printf '{\n'
@@ -3013,6 +3017,24 @@ fi
   printf '\n  ]\n'
   printf '}\n'
 } >"$PLAN_FILE" || fail "cannot write plan file: $PLAN_FILE"
+if [[ $PRUNE_PLANS -eq 1 ]]; then
+  plans=()
+  for old_plan in "$(dirname "$PLAN_FILE")"/repo-fleet-hygiene-plan.*.json; do
+    [[ "${old_plan##*/}" =~ ^repo-fleet-hygiene-plan\.[A-Za-z0-9]+\.json$ ]] || continue
+    [[ -f "$old_plan" && ! -L "$old_plan" && -O "$old_plan" ]] || continue
+    plan_rank=${#plans[@]}
+    while ((plan_rank > 0)) && [[ "$old_plan" -nt "${plans[plan_rank - 1]}" ]]; do
+      plans[plan_rank]="${plans[plan_rank - 1]}"
+      plan_rank=$((plan_rank - 1))
+    done
+    plans[plan_rank]="$old_plan"
+  done
+  for ((plan_rank = PLAN_KEEP; plan_rank < ${#plans[@]}; plan_rank++)); do
+    old_plan="${plans[plan_rank]}"
+    [[ "$old_plan" == "$PLAN_FILE" ]] && continue
+    rm -f -- "$old_plan" 2>/dev/null || printf 'notice: cannot remove old action plan %s\n' "$old_plan" >&2
+  done
+fi
 plan_file_display=""
 to_native_file_path plan_file_display "$PLAN_FILE"
 print_field 'Action plan' "$plan_file_display"
