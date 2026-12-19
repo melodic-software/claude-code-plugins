@@ -196,7 +196,6 @@ elif [[ "$pr_author" == "melodic-release[bot]" ]]; then
     echo "#$pr by melodic-release[bot] failed verified release-branch provenance or file allowlist check; requiring Review Pull Request verdict."
   fi
 fi
-# A review counts only when its run left the review record named for this pull request.
 check_review_pr() {
   local run_id="$1" run_attempt="$2" artifacts
   [[ "$run_id" =~ ^[1-9][0-9]*$ && "$run_attempt" =~ ^[1-9][0-9]*$ ]] || {
