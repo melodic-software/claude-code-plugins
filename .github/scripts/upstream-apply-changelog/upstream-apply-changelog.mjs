@@ -663,7 +663,14 @@ export function readSynthetic(text, count) {
   return list;
 }
 
-export function fetchSynthetic(repoDir, bundleFile, baseSha, { commit, tree }, local, i) {
+export function fetchSynthetic(repoDir, bundleFile, baseSha, { commit, tree }, ...rest) {
+  let local;
+  let i;
+  if (rest.length === 1 && rest[0] && typeof rest[0] === "object") {
+    ({ local, index: i } = rest[0]);
+  } else {
+    [local, i] = rest;
+  }
   git(repoDir, ["fetch", "--quiet", "--no-tags", bundleFile, `${commit}:${local}`]);
   if (git(repoDir, ["rev-parse", local]) !== commit) throw new Error(`branches[${i}] is not at its synthetic commit`);
   if (git(repoDir, ["rev-list", "--parents", "-n", "1", commit]) !== `${commit} ${baseSha}`) throw new Error(`branches[${i}] is not one commit on the base`);
@@ -732,7 +739,7 @@ async function push(env) {
   const synthetic = readSynthetic(env.SYNTHETIC, plan.branches.length);
   for (const [i, b] of plan.branches.entries()) {
     const local = `refs/upstream-apply-changelog/${b.plugin}`;
-    const commit = fetchSynthetic(repoDir, BUNDLE_FILE, baseSha, synthetic[i], local, i);
+    const commit = fetchSynthetic(repoDir, BUNDLE_FILE, baseSha, synthetic[i], { local, index: i });
     const raw = netRawDiff(repoDir, baseSha, commit);
     checkRawLog(raw, b.plugin, i);
     if (changesHoldPath(raw)) throw new Error(`branches[${i}] changes a hold path; the scan job should have stopped the release`);

@@ -19,6 +19,7 @@ from pathlib import Path
 from harness.stub_harness import (
     SOURCES,
     TOOL_OUTPUT,
+    RunEnv,
     run_adapter,
     version_gate,
     write_stub,
@@ -51,7 +52,9 @@ NO_CONFIG_LINE = "ESLint couldn't find an eslint.config.(js|mjs|cjs) file."
 def run(
     *args: str, path_prefix: Path | None = None, cwd: Path | str | None = None
 ) -> subprocess.CompletedProcess:
-    return run_adapter(SCRIPT, "eslint", *args, path_prefix=path_prefix, cwd=cwd)
+    return run_adapter(
+        SCRIPT, "eslint", *args, env_opts=RunEnv(path_prefix=path_prefix, cwd=cwd)
+    )
 
 
 class EslintComplexityAdapterTests(unittest.TestCase):

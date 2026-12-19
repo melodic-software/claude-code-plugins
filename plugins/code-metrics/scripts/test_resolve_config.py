@@ -11,6 +11,7 @@ import sys
 import tempfile
 import unittest
 from pathlib import Path
+from typing import NamedTuple
 
 SCRIPT_DIR = Path(__file__).resolve().parent
 SCRIPT = SCRIPT_DIR / "resolve-config.py"
@@ -22,6 +23,14 @@ LOCAL = str(FIXTURES / "local.yaml")
 FLOW = str(FIXTURES / "flow-mapping.yaml")
 DEFAULTS = SCRIPT_DIR / "config-defaults.json"
 SCHEMA = SCRIPT_DIR.parent / "schemas" / "code-metrics.schema.json"
+
+
+class _PersonalLayers(NamedTuple):
+    new: str | None = None
+    old: str | None = None
+    user: str | None = None
+    config_file: str | None = None
+    option: str | None = None
 
 
 def run(
@@ -617,15 +626,7 @@ class DiscoveredLayerTests(unittest.TestCase):
                 d["_files"], [f"{root.as_posix()}/docs/conventions/code-metrics.yaml"]
             )
 
-    def _personal(
-        self,
-        tmp: str,
-        new: str | None,
-        old: str | None,
-        user: str | None,
-        config_file: str | None = None,
-        option: str | None = None,
-    ):
+    def _personal(self, tmp: str, layers: _PersonalLayers):
         home = Path(tmp) / "home"
         root = Path(tmp) / "repo"
         (root / "docs" / "conventions").mkdir(parents=True)
@@ -636,15 +637,15 @@ class DiscoveredLayerTests(unittest.TestCase):
             "config_file": home / "cfg" / "code-metrics.yaml",
         }
         for name, text in (
-            ("new", new),
-            ("old", old),
-            ("user", user),
-            ("config_file", config_file),
+            ("new", layers.new),
+            ("old", layers.old),
+            ("user", layers.user),
+            ("config_file", layers.config_file),
         ):
             if text is not None:
                 paths[name].parent.mkdir(parents=True, exist_ok=True)
                 paths[name].write_text(text, encoding="utf-8")
-        extra = () if option is None else ("--user-file", option)
+        extra = () if layers.option is None else ("--user-file", layers.option)
         result = run("--home", str(home), "--repo-root", str(root), *extra)
         self.assertEqual(result.returncode, 0, result.stderr)
         return json.loads(result.stdout), result.stderr, paths
@@ -652,7 +653,7 @@ class DiscoveredLayerTests(unittest.TestCase):
     def test_the_personal_layer_reads_the_docs_conventions_file(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             d, err, paths = self._personal(
-                tmp, "size:\n  file_lines: 610\n", None, None
+                tmp, _PersonalLayers(new="size:\n  file_lines: 610\n")
             )
             self.assertEqual(
                 d["_provenance"]["size.file_lines"], {"value": 610, "layer": "local"}
@@ -664,9 +665,10 @@ class DiscoveredLayerTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             d, err, paths = self._personal(
                 tmp,
-                None,
-                "size:\n  file_lines: 620\n",
-                "size:\n  file_lines: 700\n  mode: iso-8.2.115\n",
+                _PersonalLayers(
+                    old="size:\n  file_lines: 620\n",
+                    user="size:\n  file_lines: 700\n  mode: iso-8.2.115\n",
+                ),
             )
             self.assertEqual(
                 d["_provenance"]["size.file_lines"],
@@ -686,11 +688,10 @@ class DiscoveredLayerTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             d, err, paths = self._personal(
                 tmp,
-                None,
-                None,
-                None,
-                "size:\n  file_lines: 710\n",
-                "~/cfg/code-metrics.yaml",
+                _PersonalLayers(
+                    config_file="size:\n  file_lines: 710\n",
+                    option="~/cfg/code-metrics.yaml",
+                ),
             )
             self.assertEqual(
                 d["_provenance"]["size.file_lines"],
@@ -703,11 +704,11 @@ class DiscoveredLayerTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             d, _, paths = self._personal(
                 tmp,
-                "size:\n  file_lines: 610\n",
-                None,
-                None,
-                "size:\n  file_lines: 710\n  mode: iso-8.2.115\n",
-                "~/cfg/code-metrics.yaml",
+                _PersonalLayers(
+                    new="size:\n  file_lines: 610\n",
+                    config_file="size:\n  file_lines: 710\n  mode: iso-8.2.115\n",
+                    option="~/cfg/code-metrics.yaml",
+                ),
             )
             self.assertEqual(
                 d["_provenance"]["size.file_lines"], {"value": 610, "layer": "local"}
@@ -725,7 +726,10 @@ class DiscoveredLayerTests(unittest.TestCase):
         ):
             with self.subTest(option=option), tempfile.TemporaryDirectory() as tmp:
                 d, _, _ = self._personal(
-                    tmp, None, None, None, "size:\n  file_lines: 710\n", option
+                    tmp,
+                    _PersonalLayers(
+                        config_file="size:\n  file_lines: 710\n", option=option
+                    ),
                 )
                 self.assertEqual(
                     d["_provenance"]["size.file_lines"],

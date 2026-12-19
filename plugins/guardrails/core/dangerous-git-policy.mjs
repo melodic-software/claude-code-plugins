@@ -214,14 +214,14 @@ function evaluateSegment(ctx, words, segMeta = null) {
   if (!inv) return;
   checkDynamicGitArgs(ctx, inv);
   if (ctx.hardStop) return;
-  const locatingOpts = collectGitLocatingOpts(
-    inv.gi,
-    inv.subIdx,
-    inv.words,
-    ctx.effectiveBase,
-    inv.wrapperDirs,
-    ctx.inheritedLocatingOpts,
-  );
+  const locatingOpts = collectGitLocatingOpts({
+    gi: inv.gi,
+    subIdx: inv.subIdx,
+    words: inv.words,
+    base: ctx.effectiveBase,
+    wrapperDirs: inv.wrapperDirs,
+    inheritedOpts: ctx.inheritedLocatingOpts,
+  });
   expandAliases(ctx, inv, locatingOpts);
   if (ctx.hardStop) return;
 
