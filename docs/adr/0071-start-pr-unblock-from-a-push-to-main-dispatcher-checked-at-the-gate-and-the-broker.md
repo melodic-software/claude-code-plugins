@@ -108,9 +108,10 @@ from any workflow in the repository holding `actions: write`.
   `on-pull-request-unblock.yml` now meets the trusted-actor gate of its `verify-trigger` job, which
   runs only on `refs/heads/main`
   ([`on-pull-request-unblock.yml`:17-29](https://github.com/melodic-software/claude-code-plugins/blob/464923b8a165747be560007465fbb83f16303521/.github/workflows/on-pull-request-unblock.yml#L17-L29));
-  for a `workflow_dispatch` whose gate is skipped, `resolve-unblock` does not run
-  ([`:36-41`](https://github.com/melodic-software/claude-code-plugins/blob/464923b8a165747be560007465fbb83f16303521/.github/workflows/on-pull-request-unblock.yml#L36-L41)),
-  and the broker refuses a non-`pull_request` event that is not on `main`
+  for a `workflow_dispatch` whose gate is skipped, main's copy does not run `resolve-unblock`
+  ([`:36-41`](https://github.com/melodic-software/claude-code-plugins/blob/464923b8a165747be560007465fbb83f16303521/.github/workflows/on-pull-request-unblock.yml#L36-L41));
+  a branch's own copy is bound only by the broker, which refuses a non-`pull_request` event that
+  is not on `main`
   ([azure-iac `claims.mjs`:78](https://github.com/melodic-software/azure-iac/blob/9d90384bf30d68a271bc37975132355ec7c0291d/src/lanes-token-broker/src/claims.mjs#L78)).
 - A PR whose reconciler re-run failed gets `fix-ci` at the first tick after that failure, within
   30 minutes of it plus GitHub's schedule delay; a re-run still going at the tick five minutes
