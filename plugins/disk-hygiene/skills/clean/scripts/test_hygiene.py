@@ -5603,6 +5603,7 @@ class InnerSymlinkCandidateTests(unittest.TestCase):
         self.assertLessEqual({"stale/alias.txt", "stale/data-link"}, removed)
         self.assertFalse(os.path.lexists(self.stale))
 
+    @unittest.skipUnless(hasattr(os, "O_DIRECTORY"), "O_DIRECTORY is POSIX-only")
     def test_anchored_remove_unlinks_a_link_without_touching_its_target(
         self,
     ) -> None:
@@ -5642,6 +5643,10 @@ class InnerSymlinkCandidateTests(unittest.TestCase):
         self.link(self.target / "root-link", self.stale, directory=True)
         self.assertIn(self.LINK_REASON, self.blockers("root-link"))
 
+    @unittest.skipUnless(
+        hasattr(os, "O_DIRECTORY") and hasattr(os, "O_NOFOLLOW"),
+        "anchored apply requires O_DIRECTORY and O_NOFOLLOW",
+    )
     def test_apply_refuses_an_inner_link_that_escapes_after_preview(self) -> None:
         alias = self.stale / "alias.txt"
         self.link(alias, "data/real.txt")
@@ -5671,15 +5676,24 @@ class InnerSymlinkCandidateTests(unittest.TestCase):
     def test_reparse_point_attribute_keeps_blocking_inner_links(self) -> None:
         alias = self.stale / "alias.txt"
         self.link(alias, "data/real.txt")
-        self.assertTrue(hygiene.is_unlinkable_inner_link(alias, self.stale))
+
+        def plain_lstat(path: Path) -> StatWithAttributes:
+            return StatWithAttributes(os.lstat(path), 0)
 
         def reparse_lstat(path: Path) -> StatWithAttributes:
             return StatWithAttributes(
                 os.lstat(path), hygiene.FILE_ATTRIBUTE_REPARSE_POINT
             )
 
-        with mock.patch.object(Path, "lstat", autospec=True, side_effect=reparse_lstat):
-            self.assertFalse(hygiene.is_unlinkable_inner_link(alias, self.stale))
+        with mock.patch.object(hygiene, "os_key", return_value="linux"):
+            with mock.patch.object(
+                Path, "lstat", autospec=True, side_effect=plain_lstat
+            ):
+                self.assertTrue(hygiene.is_unlinkable_inner_link(alias, self.stale))
+            with mock.patch.object(
+                Path, "lstat", autospec=True, side_effect=reparse_lstat
+            ):
+                self.assertFalse(hygiene.is_unlinkable_inner_link(alias, self.stale))
 
     def test_hard_protection_without_a_candidate_keeps_blocking_links(self) -> None:
         alias = self.stale / "alias.txt"
