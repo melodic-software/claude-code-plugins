@@ -212,10 +212,11 @@ watchdog=""
 cleanup() {
   ((BASHPID == $$)) || return 0
   local p
-  for p in "${pids[@]}" "$watchdog"; do
+  for p in "${pids[@]}"; do
     [[ -z "$p" ]] || kill -TERM -- "-$p" 2>/dev/null
   done
-  wait
+  [[ -z "$watchdog" ]] || kill -KILL -- "-$watchdog" 2>/dev/null
+  wait 2>/dev/null
   rm -rf "$work"
   report_time
 }
