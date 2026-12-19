@@ -5675,7 +5675,7 @@ class InnerSymlinkCandidateTests(unittest.TestCase):
 
     def test_reparse_point_attribute_keeps_blocking_inner_links(self) -> None:
         alias = self.stale / "alias.txt"
-        self.link(alias, "data/real.txt")
+        self.link(alias, Path("data") / "real.txt")
 
         def plain_lstat(path: Path) -> StatWithAttributes:
             return StatWithAttributes(os.lstat(path), 0)
