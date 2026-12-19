@@ -1525,3 +1525,99 @@ describe("read-only boundary", () => {
     }
   });
 });
+
+describe("publish-pr-artifact", () => {
+  const PUBLISH_ARTIFACT = join(SKILL, "scripts/publish-pr-artifact.mjs");
+
+  test("SKILL.md wires publish-pr-artifact.mjs and grants it in allowed-tools", () => {
+    const skill = readFileSync(join(SKILL, "SKILL.md"), "utf8");
+    assert.match(skill, /scripts\/publish-pr-artifact\.mjs" <page> --facts <dir>\/facts\.json/);
+    assert.match(/^allowed-tools: (.*)$/m.exec(skill)[1], /publish-pr-artifact\.mjs/);
+  });
+
+  test("publishes markdown and self-contained HTML digests, blocks secrets and connected pages, and honors GH_ARTIFACTS_DISABLED", async () => {
+    const { publishPrArtifact } = await import(pathToFileURL(PUBLISH_ARTIFACT).href);
+    const dir = mkdtempSync(join(scratch, "pr-art-"));
+    const mdFile = join(dir, "digest.md");
+    writeFileSync(mdFile, "# Change digest\n\nClean summary.\n");
+    const secretFile = join(dir, "secret.md");
+    writeFileSync(secretFile, `token = ghp_${"A".repeat(36)}\n`);
+    const badHtml = join(dir, "connected.html");
+    writeFileSync(badHtml, '<meta http-equiv="Content-Security-Policy" content="connect-src http://127.0.0.1:4321">');
+
+    const calls = [];
+    const fakeGh = (args) => {
+      calls.push(args);
+      if (args[0] === "extension" && args[1] === "list") {
+        return { status: 0, stdout: "gh pr-artifact\tgithub/gh-pr-artifact\tv0.5.1\n", stderr: "" };
+      }
+      return { status: 0, stdout: "published\n", stderr: "" };
+    };
+
+    const ok = publishPrArtifact({
+      page: mdFile,
+      repo: "melodic-software/example",
+      pr: "42",
+      commit: "abcdef1234567",
+      env: {},
+      execGh: fakeGh,
+    });
+    assert.equal(ok.exit, 0);
+    assert.equal(ok.result.medium, "pr-artifact");
+    assert.equal(ok.result.type, "generic");
+    assert.deepEqual(calls[1], [
+      "pr-artifact",
+      "publish",
+      "42",
+      "-R",
+      "melodic-software/example",
+      "--name",
+      "pr-change-explainer",
+      "--body-file",
+      mdFile,
+      "--type",
+      "generic",
+      "--commit",
+      "abcdef1234567",
+    ]);
+
+    const disabled = publishPrArtifact({
+      page: mdFile,
+      repo: "melodic-software/example",
+      pr: "42",
+      env: { GH_ARTIFACTS_DISABLED: "true" },
+      execGh: () => assert.fail("should not invoke gh when disabled"),
+    });
+    assert.equal(disabled.exit, 0);
+    assert.equal(disabled.result.medium, "file");
+
+    const refused = publishPrArtifact({
+      page: secretFile,
+      repo: "melodic-software/example",
+      pr: "42",
+      env: {},
+      execGh: () => assert.fail("should not invoke gh on secret hit"),
+    });
+    assert.equal(refused.exit, 4);
+    assert.equal(refused.result.medium, "file");
+
+    const connected = publishPrArtifact({
+      page: badHtml,
+      repo: "melodic-software/example",
+      pr: "42",
+      env: {},
+      execGh: () => assert.fail("should not invoke gh on invalid/connected HTML"),
+    });
+    assert.equal(connected.exit, 2);
+
+    const missingExt = publishPrArtifact({
+      page: mdFile,
+      repo: "melodic-software/example",
+      pr: "42",
+      env: {},
+      execGh: () => ({ status: 0, stdout: "gh stack\tgithub/gh-stack\tv0.3.0\n", stderr: "" }),
+    });
+    assert.equal(missingExt.exit, 0);
+    assert.equal(missingExt.result.medium, "file");
+  });
+});

@@ -31,6 +31,10 @@ if [[ "$1 $2" == "extension list" ]]; then
   exit 0
 fi
 printf '%s\n' "$*" >>"$FAKE_GH_CALLS"
+if [[ "${1:-} ${2:-} ${3:-}" == "issue artifact list" ]]; then
+  printf '%s\n' "${FAKE_ISSUE_ARTIFACTS_JSON:-[]}"
+  exit "${FAKE_GH_LIST_EXIT:-0}"
+fi
 exit "${FAKE_GH_EXIT:-0}"
 SH
 chmod +x "$TEST_TMPDIR/bin/gh"
@@ -38,9 +42,9 @@ export GHX_BIN="$TEST_TMPDIR/bin/gh"
 export FAKE_GH_CALLS="$CALLS"
 
 : >"$CALLS"
-gh_pr_artifact_publish --pr 42 --name verification-evidence --commit abc123 --body-file /tmp/e.md --repo o/r --attach /tmp/a.png
+gh_pr_artifact_publish --pr 42 --name verification-evidence --type embedded_html --commit abc123 --body-file /tmp/e.md --repo o/r --attach /tmp/a.png
 assert_eq "pr artifact publish builds expected command" \
-  "pr-artifact publish 42 --name verification-evidence --body-file /tmp/e.md --commit abc123 -R o/r --attach /tmp/a.png" \
+  "pr-artifact publish 42 --name verification-evidence --body-file /tmp/e.md --type embedded_html --commit abc123 -R o/r --attach /tmp/a.png" \
   "$(cat "$CALLS")"
 
 : >"$CALLS"
@@ -52,9 +56,16 @@ FAKE_HAS_PR_ARTIFACT=0 gh_pr_artifact_publish --pr 42 --name verification-eviden
 assert_eq "missing extension degrades gracefully without calling publish" "" "$(cat "$CALLS")"
 
 : >"$CALLS"
-gh_issue_artifact_publish --issue 10 --name mutation-report --body-file /tmp/m.md --repo o/r
-assert_eq "issue artifact publish builds expected command" \
-  "issue artifact create 10 --name mutation-report --body-file /tmp/m.md -R o/r" \
+gh_issue_artifact_publish --issue 10 --name mutation-report --type plan --body-file /tmp/m.md --repo o/r
+assert_eq "issue artifact publish creates when absent" \
+  $'issue artifact list 10 --json number,name -R o/r\nissue artifact create 10 --name mutation-report --body-file /tmp/m.md --type plan -R o/r' \
+  "$(cat "$CALLS")"
+
+: >"$CALLS"
+FAKE_ISSUE_ARTIFACTS_JSON='[{"number":3,"name":"other"},{"number":7,"name":"mutation-report"},{"number":11,"name":"mutation-report"}]' \
+  gh_issue_artifact_publish --issue 10 --name mutation-report --type plan --body-file /tmp/m.md --repo o/r --attach /tmp/s.png
+assert_eq "issue artifact publish edits latest matching artifact in place" \
+  $'issue artifact list 10 --json number,name -R o/r\nissue artifact edit 10 11 --body-file /tmp/m.md -R o/r --attach /tmp/s.png' \
   "$(cat "$CALLS")"
 
 : >"$CALLS"
@@ -70,6 +81,10 @@ gh_pr_artifact_publish --pr >/dev/null 2>&1
 rc=$?
 assert_eq "gh_pr_artifact_publish rejects missing operand without looping (rc 2)" "2" "$rc"
 
+gh_pr_artifact_publish --pr 42 --name v --type plan --body-file /tmp/e.md >/dev/null 2>&1
+rc=$?
+assert_eq "gh_pr_artifact_publish rejects unsupported type plan (rc 2)" "2" "$rc"
+
 gh_pr_artifact_publish --pr 42 --name v --body-file /tmp/e.md --attach >/dev/null 2>&1
 rc=$?
 assert_eq "gh_pr_artifact_publish rejects trailing --attach without operand (rc 2)" "2" "$rc"
@@ -81,6 +96,10 @@ assert_eq "gh_issue_artifact_publish rejects missing operand without looping (rc
 gh_issue_artifact_publish --issue 10 --body-file /tmp/m.md >/dev/null 2>&1
 rc=$?
 assert_eq "gh_issue_artifact_publish rejects missing --name (rc 2)" "2" "$rc"
+
+gh_issue_artifact_publish --issue 10 --name report --type bogus --body-file /tmp/m.md >/dev/null 2>&1
+rc=$?
+assert_eq "gh_issue_artifact_publish rejects invalid --type (rc 2)" "2" "$rc"
 
 gh_issue_artifact_publish --issue 10 --name report --body-file /tmp/m.md --unknown >/dev/null 2>&1
 rc=$?

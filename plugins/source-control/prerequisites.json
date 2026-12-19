@@ -106,6 +106,33 @@
       "check": "/harness-ops:prerequisites"
     },
     {
+      "id": "gh-pr-artifact",
+      "kind": "cli",
+      "need": "optional",
+      "for": [
+        "skill:pull-request"
+      ],
+      "detect": {
+        "any": [
+          "gh"
+        ],
+        "version": {
+          "args": [
+            "extension",
+            "list"
+          ],
+          "pattern": "github/gh-pr-artifact\\s+v?([0-9.]+)",
+          "min": "0.5.1"
+        }
+      },
+      "degrade": "Without the gh pr-artifact extension (github/gh-pr-artifact), /source-control:pull-request skips additive Pull Request Artifact mirroring and posts PR comments and body sections as before.",
+      "install": {
+        "docs": "https://github.com/github/gh-pr-artifact",
+        "gh": "gh extension install github/gh-pr-artifact --pin v0.5.1"
+      },
+      "check": "/harness-ops:prerequisites"
+    },
+    {
       "id": "claude",
       "kind": "cli",
       "need": "required",
