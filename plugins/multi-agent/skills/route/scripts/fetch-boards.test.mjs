@@ -6,6 +6,7 @@ import { devNull } from 'node:os'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { row, runFetchBoardsCacheFixture, runFetchBoardsOnce } from './lib/test-fixtures.mjs'
+import { decide as routeReadGate } from '../../../hooks/route-read-gate.mjs'
 
 const FIXTURES = join(dirname(fileURLToPath(import.meta.url)), 'fixtures')
 
@@ -185,4 +186,20 @@ test('fetch-boards counts a live candidate missing from the parsed board as unma
   const board = manifest.boards[0]
   assert.equal(board.unmatched, 1)
   assert.ok(board.records_file)
+})
+
+test('fetch-boards marks --out so the route read gate denies the lead its page and sidecar but not the manifest', requireBash, (t) => {
+  const { res, manifest } = runFetchBoardsOnce(
+    t,
+    [row('terminal-bench', { link: 'https://www.tbench.ai/leaderboard', expect: 'TERMINAL-BENCH' })],
+    { 'www-tbench-ai/leaderboard.md': readFileSync(join(FIXTURES, 'terminal-bench-page.txt'), 'utf8') },
+  )
+  assert.equal(res.status, 0, res.stderr)
+  const board = manifest.boards[0]
+  assert.equal(board.state, 'read')
+  const read = (file_path) => routeReadGate({ tool_name: 'Read', tool_input: { file_path } })
+  assert.match(read(board.file), /board-reader/)
+  assert.ok(board.parsed_file, 'the fixture page parses')
+  assert.match(read(board.parsed_file), /board-reader/)
+  assert.equal(read(join(dirname(board.file), '..', 'manifest.json')), null)
 })
