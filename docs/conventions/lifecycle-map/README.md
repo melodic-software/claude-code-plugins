@@ -168,7 +168,7 @@ Plugin evals is the subject of that task, not part of it, so that alone does not
 | `harness-ops` | Apply a Claude Code release loads `harness-ops:changelog` and runs its changelog status and inventory scripts |
 | `implementation` | Apply a Claude Code release loads it; the changelog skill's CI mode runs `/implementation:implement` |
 | `improvement` | Scan the architecture loads `improvement:find` unattended |
-| `instruction-placement` | Required CI runs its `render-index.sh check` on `CLAUDE.md` |
+| `instruction-placement` | Required CI runs its `render-index.sh check` on `AGENTS.md` |
 | `mutation-testing` | Mutation test the change loads `mutation-testing:audit` |
 | `performance` | Required CI runs its `ratchet.py check` |
 | `planning` | Apply a Claude Code release loads it and runs `/planning:plan --unattended` |

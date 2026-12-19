@@ -104,8 +104,8 @@ question.
 One command per cfg; `Yield.cfg` takes about three minutes, `YieldNoHold.cfg` under a minute:
 
 ```text
-/formal-verification:chart .claude/skills/formal-ci-lanes-carry-forward/model/CarryForward.tla --config .claude/skills/formal-ci-lanes-carry-forward/model/Yield.cfg --view .claude/skills/formal-ci-lanes-carry-forward/model/view.mjs --rerun-states 6000000
-/formal-verification:chart .claude/skills/formal-ci-lanes-carry-forward/model/CarryForward.tla --config .claude/skills/formal-ci-lanes-carry-forward/model/YieldNoHold.cfg --view .claude/skills/formal-ci-lanes-carry-forward/model/view.mjs --rerun-states 6000000
+/formal-verification:chart scripts/skills/formal-ci-lanes-carry-forward/model/CarryForward.tla --config scripts/skills/formal-ci-lanes-carry-forward/model/Yield.cfg --view scripts/skills/formal-ci-lanes-carry-forward/model/view.mjs --rerun-states 6000000
+/formal-verification:chart scripts/skills/formal-ci-lanes-carry-forward/model/CarryForward.tla --config scripts/skills/formal-ci-lanes-carry-forward/model/YieldNoHold.cfg --view scripts/skills/formal-ci-lanes-carry-forward/model/view.mjs --rerun-states 6000000
 ```
 
 `YieldNoHold.cfg` is the setting on every pull request's label flip: `yield-to-full-run: 'true'`,

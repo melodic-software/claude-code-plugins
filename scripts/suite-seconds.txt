@@ -54,8 +54,6 @@
 # against 118, 112, 94, 66 and 49 s for the parts. The -f row splits the first
 # part's 305 s main run of 2026-11-14 the same way: 88 s locally for the first
 # part, 45 s for -f.
-.claude/hooks/cloud-bootstrap-author.test.sh 1
-.claude/hooks/cloud-bootstrap-plugins.test.sh 4
 lib/docs-cache.test.sh 32
 lib/exec-bash.resolver.test.sh 1
 lib/fetch-docs.test.sh 25
@@ -815,7 +813,6 @@ scripts/check-guardrails-ps-differential.test.sh 28
 scripts/check-hook-exec-form.test.sh 9
 scripts/check-hook-slow-shapes.test.sh 5
 scripts/check-hook-userconfig-argv.test.sh 1
-scripts/check-hook-wiring-liveness.test.sh 1
 scripts/check-hooks-description.test.sh 1
 scripts/check-html-assets.test.sh 1
 scripts/check-killswitch-hoist.test.sh 2
@@ -825,7 +822,6 @@ scripts/check-loop-lane-floor-drift.test.sh 4
 scripts/check-manifest-duplicate-keys.test.sh 1
 scripts/check-orphaned-fixtures.test.sh 1
 scripts/check-pipefail-grep-q.test.sh 1
-scripts/check-plugin-catalog-enablement.test.sh 1
 scripts/check-plugin-imports.test.sh 1
 scripts/check-plugin-manifest-presence.test.sh 1
 scripts/check-publisher-token-alignment.test.sh 1

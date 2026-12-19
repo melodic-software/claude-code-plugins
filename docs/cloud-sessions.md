@@ -168,11 +168,11 @@ The environment side stays generic (Default environment, **Full** network access
 and the setup script from [cloud-fleet-setup.md](cloud-fleet-setup.md#step-1-the-shared-environment-claudeai-ui-one-time),
 which carries the guarded pre-launch bootstrap call from above). The repo side:
 
-- [`.claude/cloud-bootstrap.sh`](../.claude/cloud-bootstrap.sh) is the bootstrap, with two
+- `.claude/cloud-bootstrap.sh` is the bootstrap, with two
   callers: the account environments' setup scripts run it (with `CLAUDE_CODE_REMOTE=true`)
   after clone and before the session process launches, the only path that gets plugins loaded
   at turn one, and the `SessionStart` hook registered in
-  [`.claude/settings.json`](../.claude/settings.json) (matcher `startup|resume`) re-runs the
+  `.claude/settings.json` (matcher `startup|resume`) re-runs the
   same script per session start/resume as drift repair, since the environment cache can be as
   old as its [expiry](https://code.claude.com/docs/en/cloud-environments#environment-caching). Cloud
   VMs only; ~40 s on a fresh VM, ~3 s on re-runs. It provisions the tool inventory

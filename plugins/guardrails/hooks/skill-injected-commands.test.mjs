@@ -1,4 +1,4 @@
-// test-scope: plugins/*/SKILL.md .claude/skills/*/SKILL.md plugins/*/commands/*.md
+// test-scope: plugins/*/SKILL.md scripts/skills/*/SKILL.md plugins/*/commands/*.md
 // test-scope: plugins/guardrails/hooks/hooks.json plugins/guardrails/hooks/*.sh
 // test-scope: plugins/guardrails/hooks/*.mjs plugins/guardrails/lib/*
 // test-scope: plugins/guardrails/hooks/fixtures/pre-skill-shell-command-payload.json
@@ -91,6 +91,7 @@ function skillFiles() {
       "ls-files",
       "--",
       ":(glob)plugins/*/skills/**/SKILL.md",
+      ":(glob)scripts/skills/**/SKILL.md",
       ":(glob).claude/skills/**/SKILL.md",
       ":(glob)plugins/*/commands/**/*.md",
       ":(glob).claude/commands/**/*.md",
