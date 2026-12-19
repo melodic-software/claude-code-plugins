@@ -287,8 +287,8 @@ for i in "${!names[@]}"; do
   esac
 done
 if [[ -n "$watchdog" ]]; then
-  kill -TERM -- "-$watchdog" 2>/dev/null
-  wait "$watchdog"
+  kill -KILL -- "-$watchdog" 2>/dev/null
+  wait "$watchdog" 2>/dev/null
   watchdog=""
 fi
 ((blocked == 0)) || echo "$self: commit the fixes above and push again." >&2
