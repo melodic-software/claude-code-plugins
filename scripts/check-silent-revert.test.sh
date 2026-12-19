@@ -2130,6 +2130,17 @@ EOF
     fail "expected rc=2 on injected diff failure, rc=$RC: $out"
   fi
 
+  local leak_dir leftover
+  leak_dir="$(mktemp -d "$TMP/leak.XXXX")"
+  CANARY_INJECT_BLAME_FAIL=1 PATH="$shimdir:$PATH" TMPDIR="$leak_dir" \
+    SILENT_REVERT_THRESHOLD=20 run_canary "$repo" --commit HEAD
+  leftover="$(ls -A "$leak_dir")"
+  if [[ "$RC" -eq 2 && -z "$leftover" ]]; then
+    ok "a die mid-attribution leaves no temp file behind"
+  else
+    fail "expected rc=2 and an empty TMPDIR after an injected blame failure, rc=$RC, left: ${leftover:-<none>}"
+  fi
+
   CANARY_INJECT_ENUM_FAIL=1 PATH="$shimdir:$PATH" \
     SILENT_REVERT_THRESHOLD=20 run_canary "$repo" --commit HEAD
   out="$OUT"
