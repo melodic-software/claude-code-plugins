@@ -211,7 +211,8 @@ KEPT_BASE="" BASE_PHYS=""
 phys_base() {
   [[ -n "$BASE_PHYS" && "$1" == "$KEPT_BASE" ]] && return 0
   BASE_PHYS=$(phys "$1") || {
-    BASE_PHYS=""; return 1
+    BASE_PHYS=""
+    return 1
   }
   KEPT_BASE=$1
 }
@@ -251,13 +252,15 @@ path_problem() {
   local seg segs trimmed
   trim "$1"
   [[ "$trimmed" != /* ]] || {
-    printf 'is absolute'; return 0
+    printf 'is absolute'
+    return 0
   }
   IFS=/ read -ra segs <<<"$1"
   for seg in ${segs[@]+"${segs[@]}"}; do
     trim "$seg"
     [[ "$trimmed" != .. ]] || {
-      printf "has a '..' segment"; return 0
+      printf "has a '..' segment"
+      return 0
     }
   done
   [[ "$1" =~ ^[A-Za-z0-9._@+/\ -]*$ ]] && return 1
