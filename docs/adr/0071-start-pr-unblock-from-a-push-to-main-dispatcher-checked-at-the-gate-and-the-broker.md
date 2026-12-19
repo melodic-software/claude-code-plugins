@@ -9,6 +9,9 @@
 - Superseded in part by [#22464](https://github.com/melodic-software/claude-code-plugins/pull/22464):
   check-trusted-trigger no longer has the `dispatcher-run-id` gate of Decision 3 or the inputs
   that configured it, since no workflow passed them.
+- Superseded in part by `.github/workflows/on-pull-request-unblock.yml`: the dispatcher of
+  Decision 1. `pr-unblock-dispatch.yml` and its `pr-unblock-<activity>.yml` lanes are gone, and the
+  lane starts on `workflow_run` or a `workflow_dispatch` on `main`.
 - Superseded in part by `melodic-software/azure-iac`: the broker check of Decision 4. The broker
   accepts only `lane`, `activity`, `pr_number` and `release` in a request and refuses any other
   field, `dispatcher_run_id` included
@@ -99,7 +102,12 @@ from any workflow in the repository holding `actions: write`.
   (melodic-software/azure-iac#25) refused a dispatched run whose own id was not in that dispatcher
   run's record. The residual was that anything running inside the dispatcher run itself (main's
   dispatcher workflow and script, and its pinned actions) could write the record. Both checks
-  and the dispatcher are gone (see the header). Basis: sandbox
+  and the dispatcher are gone (see the header). A forged dispatch of
+  `on-pull-request-unblock.yml` now meets the trusted-actor gate of its `verify-trigger` job, which
+  runs only on `refs/heads/main`
+  ([`on-pull-request-unblock.yml`:17-29](https://github.com/melodic-software/claude-code-plugins/blob/464923b8a165747be560007465fbb83f16303521/.github/workflows/on-pull-request-unblock.yml#L17-L29)),
+  and the broker refuses a non-`pull_request` event that is not on `main`
+  ([azure-iac `claims.mjs`:78](https://github.com/melodic-software/azure-iac/blob/9d90384bf30d68a271bc37975132355ec7c0291d/src/lanes-token-broker/src/claims.mjs#L78)). Basis: sandbox
   case S2, where a forged dispatch inside the window passed before the change and was refused
   after it (pr-pipeline-sandbox run 38268688883); live run 38287004007, which passed the gate and
   the broker.
