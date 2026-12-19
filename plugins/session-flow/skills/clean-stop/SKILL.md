@@ -1,5 +1,5 @@
 ---
-description: "Clean stop before the machine goes away: sweep every repo and worktree touched for uncommitted, unpushed or PR-less work, push it, and give a free-and-clear verdict. Use when: 'clean stop', 'safe to shut down', or stopping for the day. Gates destructive cleanup."
+description: "Clean stop before the machine goes away: sweep every repo and worktree touched for uncommitted, unpushed or PR-less work, push it on the person's yes, and give a free-and-clear verdict. Use when: 'clean stop', 'safe to shut down', or stopping for the day. Never pushes the default branch."
 argument-hint: "[--unattended]"
 user-invocable: true
 disable-model-invocation: false
@@ -25,8 +25,9 @@ bodies on the remote.
 ## Arguments
 
 `--unattended` is the only argument: the caller declares that nobody is present. It only gates the
-`/export` step (dropped: an unattended run neither suggests nor runs a user-only built-in); remote artifacts are always created
-without prompting, as step 3 states. Take it out wherever it appears; other text is context for the
+`/export` step (dropped: an unattended run neither suggests nor runs a user-only built-in) and the
+outbound confirmation (nobody can say yes, so every planned push, PR and issue becomes a dangling item
+with its command, as the autonomy policy states). Take it out wherever it appears; other text is context for the
 sweep. The bare word `unattended` is not this flag: stop and name `--unattended`.
 
 ## Steps
@@ -41,9 +42,12 @@ sweep. The bare word `unattended` is not this flag: stop and name `--unattended`
    clean-stop when a branch is already pushed and its PR already describes the
    work must not re-push, open a duplicate PR, or re-file issues. The sweep
    converges on what is missing, not on redoing what is done.
-2. **Durability sweep.** Make the gaps durable. Push unpushed commits; for
-   coherently committable work, including a clean, coherent stash, commit
-   it with a real message and push. What is not coherently committable,
+2. **Durability sweep.** Make the gaps durable. Queue unpushed commits for
+   the outbound confirmation below; for coherently committable work, including
+   a clean, coherent stash, commit it with a real message and queue its push.
+   Commits on the repo's default branch (step 3 names how to resolve it) are
+   never pushed by this skill: each becomes a dangling item carrying the exact
+   `git push` command for the person to run. What is not coherently committable,
    ambiguous work-in-progress, a half-edit, a stash that will not cleanly
    apply, is not force-committed and not silently dropped: surface it in the
    verdict as an explicit "not durable, do X before shutdown" item. A bad
@@ -82,8 +86,9 @@ sweep. The bare word `unattended` is not this flag: stop and name `--unattended`
    continue live in the PR and issue bodies, never only in a local file. The
    acceptance bar is a cold agent: someone who finds the PR or issue with no
    memory of this session should have everything needed to offer to continue.
-   Every remote artifact is created unattended, so the issue-linkage decision
-   is made up front, never left for an interactive prompt: use the closing
+   The person approves the plan once (see the autonomy policy), so after that
+   yes every remote artifact is created without a further prompt, and the
+   issue-linkage decision is made up front: use the closing
    keyword when the branch or context names an issue, otherwise an explicit
    no-linkage reason. Open the PR through
    `/source-control:pull-request create --unattended` (if enabled), passing
@@ -112,13 +117,20 @@ sweep. The bare word `unattended` is not this flag: stop and name `--unattended`
    action that would clear it; what was pushed, opened, and filed follows.
    Never report clean while step 2 or 4 left something surfaced.
 
-## Autonomy policy. Make durable freely, gate destructive cleanup
+## Autonomy policy. Ask before outbound writes, gate destructive cleanup
 
-- **Make durable without asking.** Pushing a commit, opening a PR for a
-  pushed branch, and filing a linked follow-up issue are loss-prevention with
-  low blast radius and are the whole point of the invocation: do them once
-  the step 3 redaction gate has scrubbed anything outbound. Idempotency comes
-  from step 1: act on gaps, never re-fire what already landed.
+- **Ask once before any outbound write.** Local commits need no yes. Before
+  the first push, PR, or issue, list every planned one (repo, branch, target,
+  PR or issue title) in a single question and wait for the person's yes; act
+  only on what they approve, after the step 3 redaction gate has scrubbed
+  anything outbound. A declined item is a dangling item with its command.
+  Under `--unattended`, nobody can approve, so do not push, open, or file:
+  report each planned write as a dangling item with its command. Idempotency
+  comes from step 1: plan only gaps, never re-fire what already landed.
+- **Never push the default branch.** Unpushed commits on the repo's default
+  branch, or on a shared integration branch the repository's own rules
+  protect, are not pushed even with a yes to the batch: name each as a dangling
+  item with the exact `git push` command, so the person pushes it deliberately.
 - **Gate destructive hygiene.** Deleting a branch, removing a worktree, or any
   force operation is irreversible. Do it only when step 1 proved it safe
   (fully merged, no uncommitted or stashed state, and, for a worktree, no
@@ -131,8 +143,8 @@ sweep. The bare word `unattended` is not this flag: stop and name `--unattended`
 
 If the sweep finds everything already durable and linked, nothing
 uncommitted, nothing unpushed, every non-default branch that carries session
-work has a PR (work committed straight to the default branch is durable once
-pushed and needs none), nothing strandable left only on local disk, including
+work has a PR (work committed straight to the default branch needs no PR once
+the person has pushed it), nothing strandable left only on local disk, including
 non-reproducible ignored state a plain status hides, say so and give the
 free-and-clear verdict directly. A clean session is a valid, common outcome;
 do not manufacture work to look thorough.
