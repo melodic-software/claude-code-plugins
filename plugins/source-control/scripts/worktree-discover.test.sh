@@ -321,6 +321,26 @@ assert_contains "--all includes the global root" "$ALL_ROOTS" "$ROOT"
 assert_contains "--all includes the tilde-expanded includeIf root" "$ALL_ROOTS" "$CHEZMOI_WT_ROOT"
 assert_contains "--all includes the relative-path includeIf root" "$ALL_ROOTS" "$REL_WT_ROOT"
 
+COND_GLOBAL="$OUTSIDE_HOME/.config/git/cond-config"
+{
+  printf '[worktreeroot]\n\tpath = %s\n' "$ROOT"
+  printf '[includeIf "gitdir/i:~/.local/share/chezmoi/"]\n\tpath = ~/.config/git/chezmoi.gitconfig\n'
+} >"$COND_GLOBAL"
+EXPECTED_ROOTS="$ROOT"$'\n'"$CHEZMOI_WT_ROOT"
+for cwd in "$UNRELATED" "$CHEZMOI_TOP" "$CHEZMOI_WT_ROOT/chezmoi-wt1"; do
+  COND_ROOTS="$(cd "$cwd" && HOME="$OUTSIDE_HOME" GIT_CONFIG_GLOBAL="$COND_GLOBAL" GIT_CONFIG_NOSYSTEM=1 \
+    bash "$RESOLVE" --all)"
+  assert_eq "--all from $cwd lists the global root and the includeIf root once each" \
+    "$EXPECTED_ROOTS" "$COND_ROOTS"
+done
+COND_REPO_ROOT="$(cd "$CHEZMOI_TOP" && HOME="$OUTSIDE_HOME" GIT_CONFIG_GLOBAL="$COND_GLOBAL" GIT_CONFIG_NOSYSTEM=1 \
+  bash "$RESOLVE")"
+assert_eq "a repository the includeIf matches still resolves to the included root" \
+  "$CHEZMOI_WT_ROOT" "$COND_REPO_ROOT"
+COND_OTHER_ROOT="$(cd "$A" && HOME="$OUTSIDE_HOME" GIT_CONFIG_GLOBAL="$COND_GLOBAL" GIT_CONFIG_NOSYSTEM=1 \
+  bash "$RESOLVE")"
+assert_eq "a repository the includeIf does not match resolves to the global root" "$ROOT" "$COND_OTHER_ROOT"
+
 bash "$RESOLVE" --all --repo-dir "$A" >/dev/null 2>&1
 assert_exit "--all combined with --repo-dir is usage (exit 2)" 2 "$?"
 
