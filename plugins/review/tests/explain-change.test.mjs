@@ -1401,12 +1401,16 @@ describe("connected page: the author Q&A over session-bridge", () => {
       ["--dir without --connect", ["--dir", bridgeDir("bridge-alone")]],
       ["--out beside --connect", ["--connect", origin, "--out", join(plain, "x.html")]],
     ];
-    if (process.platform !== "win32") cases.push(["a group-readable dir", ["--connect", origin, "--dir", open]]);
+    if (process.platform !== "win32") {
+      cases.push(["a group-readable dir", ["--connect", origin, "--dir", open]]);
+    }
     for (const [label, args] of cases) {
       const out = connect(args);
       assert.equal(out.status, 2, `${label}: ${out.stderr}`);
     }
-    for (const dir of [plain, tracked]) assert.ok(!existsSync(join(dir, "page.html")));
+    for (const dir of [plain, tracked]) {
+      assert.ok(!existsSync(join(dir, "page.html")));
+    }
     assert.ok(!existsSync(join(plain, "x.html")));
   });
 
@@ -1419,7 +1423,8 @@ describe("connected page: the author Q&A over session-bridge", () => {
   const chrome = [process.env.CHROME, "google-chrome", "google-chrome-stable", "chromium", "chromium-browser", ...shells].find(
     (bin) => bin && spawnSync(bin, ["--version"]).status === 0,
   );
-  test("from file:// with no session the page says so and keeps its copy controls", { skip: !chrome && "SKIP: no Chrome or Chromium found (set CHROME to run it)" }, () => {
+  const requireChrome = { skip: !chrome && "SKIP: no Chrome or Chromium found (set CHROME to run it)" };
+  test("from file:// with no session the page says so and keeps its copy controls", requireChrome, () => {
     const page = join(mkdtempSync(join(scratch, "file-")), "digest.html");
     writeFileSync(page, buildDigest(data));
     const shown = spawnSync(chrome, ["--headless", "--no-sandbox", "--disable-gpu", "--dump-dom", `file://${page}`], { encoding: "utf8", timeout: 60000 }).stdout;
@@ -1456,7 +1461,8 @@ describe("connected page: the author Q&A over session-bridge", () => {
   });
 
   const tools = ["python3", "curl", "bash"].every((tool) => spawnSync(tool, ["--version"]).status === 0);
-  test("an instruction-shaped question reaches the session as framed data and runs nothing", { skip: !tools && "SKIP: needs python3, curl and bash" }, async () => {
+  const requireTools = { skip: !tools && "SKIP: needs python3, curl and bash" };
+  test("an instruction-shaped question reaches the session as framed data and runs nothing", requireTools, async () => {
     const dir = join(mkdtempSync(join(scratch, "live-")), "data");
     const bridge = join(PLUGIN, "view-bridge/view-bridge.sh");
     const started = spawnSync("bash", [bridge, "--dir", dir, "ensure-running", "--idle-seconds", "60"], { encoding: "utf8" });

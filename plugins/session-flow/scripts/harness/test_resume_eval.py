@@ -1375,12 +1375,8 @@ def test_the_limit_marker_matches_each_limit_message_wording():
 
 def test_a_judge_reply_with_no_verdict_excludes_the_run(tmp_path):
     judge = _judge_with(tmp_path, (0, "not json", ""))
-    try:
+    with pytest.raises(resume_eval.JudgeError):
         judge("q", "c", "a")
-    except resume_eval.JudgeError:
-        pass
-    else:
-        raise AssertionError("an unparsable judge reply was counted as a vote")
 
 
 def test_judge_votes_count_only_verdicts(tmp_path):

@@ -667,11 +667,9 @@ describe("verify mode", { skip: !hasGit() && "git is not installed" }, () => {
     assert.match(stdout, /verified/);
   });
 
-  it("with --base, reads each cited line at the base revision, so a pull request cannot cite its own lines", (t) => {
-    if (!hasGit()) {
-      t.skip("git is not installed");
-      return;
-    }
+  const requireGit = { skip: hasGit() ? false : "git is not installed" };
+
+  it("with --base, reads each cited line at the base revision, so a pull request cannot cite its own lines", requireGit, () => {
     const recordPath = "docs/conventions/ecosystems/typescript.yaml";
     const root = fixture({ ...BASE_FILES, [recordPath]: 'globs: ["**/*.ts"]\nbuild-cmd: "make build"\n' });
     commitAll(root);

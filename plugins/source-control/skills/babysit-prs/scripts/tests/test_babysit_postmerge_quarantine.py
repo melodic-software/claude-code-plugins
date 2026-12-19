@@ -43,6 +43,7 @@ sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
 
 import babysit_merge_policy as policy  # noqa: E402  (follows the git-env clear above)
 import babysit_postmerge as pm  # noqa: E402
+from babysit_postmerge_models import Quarantine  # noqa: E402
 from test_babysit_postmerge import (  # noqa: E402
     FIXTURES,
     FORK_SHA,
@@ -212,7 +213,9 @@ class AffectedSet(AffectedBase):
             dispatch_run(6, head_sha=FORK_SHA, created_at="2026-10-12T09:00:00Z"),
         )
         self.red_dispatch(bash_log((FLAKY, False), (TOUCHED, True)))
-        self.check()
+        verdict = self.check()
+        self.assertEqual(verdict.failures, ())
+        self.assertEqual(verdict.quarantines, (Quarantine(FLAKY, SIGHTING, LATER_SHA),))
         self.affected_calls.assert_called_once_with(OTHER_SHA, LATER_SHA)
 
     def test_an_unrelated_red_suite_files_a_quarantine_issue_and_does_not_demote(

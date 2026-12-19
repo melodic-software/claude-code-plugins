@@ -1,3 +1,19 @@
+import { existsSync as _existsSync } from "node:fs";
+import { dirname as _dirname, join as _join } from "node:path";
+import { fileURLToPath as _fileURLToPath, pathToFileURL as _pathToFileURL } from "node:url";
+
+function _findPluginRoot(fromUrl) {
+  let dir = _dirname(_fileURLToPath(fromUrl));
+  while (!_existsSync(_join(dir, ".claude-plugin", "plugin.json"))) {
+    const parent = _dirname(dir);
+    if (parent === dir) throw new Error(`Could not locate plugin root from ${fromUrl}`);
+    dir = parent;
+  }
+  return dir;
+}
+const _PLUGIN_ROOT = _findPluginRoot(import.meta.url);
+const _pluginPath = (rel) => _join(_PLUGIN_ROOT, rel);
+const _pluginUrl = (rel) => _pathToFileURL(_pluginPath(rel));
 import { strict as assert } from "node:assert";
 import { execFileSync, spawnSync } from "node:child_process";
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
@@ -5,14 +21,14 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
-import { resolveBranding } from "../../../lib/view-settings.mjs";
+const { resolveBranding } = await import(_pluginUrl("lib/view-settings.mjs").href);
 import { applyBrandingToHtml, readConfiguredBranding } from "./apply-branding.mjs";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const RENDER_SH = join(HERE, "render.sh");
 const CATALOG = join(HERE, "testdata/fixture.md");
-const TEMPLATE_PATH = join(HERE, "../../../reference/repo-sweep-plan-page.html");
-const TOKENS_PATH = join(HERE, "../../../reference/html-tokens.css");
+const TEMPLATE_PATH = _pluginPath("reference/repo-sweep-plan-page.html");
+const TOKENS_PATH = _pluginPath("reference/html-tokens.css");
 const PNG_1X1 = Buffer.from(
   "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=",
   "base64",

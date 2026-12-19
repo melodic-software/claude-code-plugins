@@ -1412,4 +1412,12 @@ plugins/planning/evals/plan-open-map-source-reads-resolution-comments/graders/no
 # Dedicated check: scripts/sync-shared-copies.sh --check.
 # Cluster line for the duplication audit: the root canonical and the copies.
 plugins/planning/evals/plan-open-map-source-reads-resolution-comments/samples/no-bash-file-edit.json -> plugins/planning/evals/plan-explicit-one-sentence-asks/samples/no-bash-file-edit.json plugins/planning/evals/plan-proactive-one-sentence-skip/samples/no-bash-file-edit.json plugins/planning/evals/unilateral-decision-not-folded/samples/no-bash-file-edit.json
+
+# Dedicated check: scripts/sync-shared-copies.sh --check. Canonical:
+# lib/real-tool.sh.
+lib/real-tool.sh
+
+# Dedicated check: scripts/sync-shared-copies.sh --check.
+# Cluster line for the duplication audit: the root canonical and the copies.
+lib/real-tool.sh -> plugins/*/lib/real-tool.sh plugins/context7/skills/lookup/scripts/lib/real-tool.sh plugins/harness-config/skills/audit-automation-gaps/scripts/lib/real-tool.sh plugins/harness-ops/skills/audit-skill-visibility/scripts/lib/real-tool.sh plugins/repo-hygiene/skills/clean/scripts/lib/real-tool.sh
 # END GENERATED: scripts/sync-shared-copies.sh

@@ -125,7 +125,7 @@ rt_normalize() {
     rt__finding "$line"
     [[ -n "$RT__F" ]] && found=1 && printf '%s\n' "$RT__F"
   done <"$1"
-  if (($2 != 0 && !found)); then
+  if (($2 != 0 && ! found)); then
     printf '%s: %s exited %s and reported no <path>:<line> finding, so the change was not checked:\n' \
       "${RT_PLUGIN:-lint}" "${RT_TOOL:-the linter}" "$2" >&2
     cat "$1" >&2

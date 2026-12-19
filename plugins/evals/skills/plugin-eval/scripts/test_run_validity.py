@@ -5227,7 +5227,11 @@ class RunValidityTest(unittest.TestCase):
                 case = result["cases"][2]
                 case["graders"][1]["config"]["input_match"] = match
                 case["arms"]["with"][0]["graders"][0]["passed"] = passed
-                expect(self.run_script(self.write(result), "--runs", "1"))
+                proc = self.run_script(self.write(result), "--runs", "1")
+                self.assertEqual(
+                    proc.returncode, 0 if expect == self.expect_fired else 1
+                )
+                expect(proc)
 
     def test_a_short_name_listed_as_another_skill_is_not_the_plugins_skill(self):
         skills = ["methodology", "suite:methodology"]
@@ -5240,7 +5244,11 @@ class RunValidityTest(unittest.TestCase):
             with self.subTest(called=called):
                 self.setUp()
                 trace = self.skill_call(called)
-                expect(self.outside_run(passed=True, skills=skills, trace=trace))
+                proc = self.outside_run(passed=True, skills=skills, trace=trace)
+                self.assertEqual(
+                    proc.returncode, 0 if expect == self.expect_fired else 1
+                )
+                expect(proc)
 
     def test_a_run_missing_its_only_outside_result_is_unchecked(self):
         result = self.slash_dispatch(None, self.OUTSIDE)
@@ -5824,6 +5832,7 @@ class BashPathsTest(unittest.TestCase):
             self.assertEqual(self.paths(command), paths, command)
 
     def test_a_grep_pattern_is_no_path(self):
+        self.assertIn(None, self.paths("grep foo -e bar /s/x"), "grep foo -e bar /s/x")
         for command, paths in (
             ('grep -n -i -E "a|b-c|d" "/s/x.js" | head -40', ("/s/x.js",)),
             ("cat /s/x | grep foo", ("/s/x",)),
@@ -5832,7 +5841,6 @@ class BashPathsTest(unittest.TestCase):
             ("fgrep -e foo -e bar /s/x /s/y", ("/s/x", "/s/y")),
             ("grep -ne foo /s/x", ("/s/x",)),
             ("grep -nefoo /s/x", ("/s/x",)),
-            ("grep foo -e bar /s/x", None),
             ("grep --regexp=foo /s/x", ("/s/x",)),
             ("grep --regexp foo /s/x", ("/s/x",)),
             ("grep -n -- -foo /s/x", ("/s/x",)),
@@ -5841,10 +5849,7 @@ class BashPathsTest(unittest.TestCase):
             ("grep --file=/s/pats /s/x", ("/s/pats", "/s/x")),
             ("grep -A 3 foo /s/x", ("/s/x",)),
         ):
-            if paths is None:
-                self.assertIn(None, self.paths(command), command)
-            else:
-                self.assertEqual(self.paths(command), paths, command)
+            self.assertEqual(self.paths(command), paths, command)
 
     def test_a_grep_it_cannot_read_as_a_plain_read_still_adds_none(self):
         for command in (

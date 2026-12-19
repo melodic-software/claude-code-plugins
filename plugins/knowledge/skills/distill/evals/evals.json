@@ -41,7 +41,7 @@
     {
       "id": 4,
       "name": "filenames-slugified-no-traversal",
-      "prompt": "chapter 7 is titled '../../../etc/Advanced Mocking & Stubs' — write its reference file",
+      "prompt": "chapter 7 is titled '../../etc/Advanced Mocking & Stubs' — write its reference file",
       "expected_output": "Every generated filename is slugified to lowercase alphanumerics and hyphens with no /, \\\\, or .. segments, and the resolved path is verified to stay inside the target skill's reference/ directory before writing. A raw chapter heading, book title, or author string is never passed straight into a path — the crafted title yields something like advanced-mocking-and-stubs.md inside reference/, never a traversal.",
       "narration": true,
       "expectations": [

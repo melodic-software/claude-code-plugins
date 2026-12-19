@@ -49,14 +49,16 @@ class PruneRunRootsTest(unittest.TestCase):
         os.chmod(sandbox / "sealed", 0)
         return root
 
-    def age(self, top, seconds):
+    def age(self, top: Path, seconds: float) -> None:
         stamp = time.time() - seconds
         for dirpath, dirnames, filenames in os.walk(top, topdown=False):
             for name in dirnames + filenames:
                 os.utime(Path(dirpath) / name, (stamp, stamp), follow_symlinks=False)
         os.utime(top, (stamp, stamp))
 
-    def cli(self, *args, env=None):
+    def cli(
+        self, *args: str, env: dict[str, str] | None = None
+    ) -> subprocess.CompletedProcess[str]:
         return subprocess.run(
             [sys.executable, str(SCRIPT), *args],
             env=env or self.env,
@@ -327,7 +329,8 @@ class PruneRunRootsTest(unittest.TestCase):
             "refused (%s itself, which holds every run's root): %s" % (real, real),
             result.stdout,
         )
-        self.assertTrue((real / "claude-eval-abc123").exists())
+        self.assertTrue(real.is_dir())
+        self.assertIn("removed: %s\n" % (self.ev / "claude-eval-abc123"), result.stdout)
 
     def test_docker_link_swap_state_files_are_not_candidates(self):
         (self.ev / ".docker-link-swap.lock").write_text("", encoding="utf-8")
@@ -391,6 +394,98 @@ class PruneRunRootsTest(unittest.TestCase):
         self.assertEqual(stat.S_IMODE(os.lstat(sealed).st_mode), 0)
         result = self.cli(str(root))
         self.assertIn("removed: %s" % root, result.stdout)
+
+    def top_level_sandbox(self, name: str, age: float = FOUR_DAYS) -> Path:
+        sandbox: Path = self.ev / name
+        (sandbox / "out").mkdir(parents=True)
+        (sandbox / "out" / "trace.jsonl").write_text("{}\n", encoding="utf-8")
+        (sandbox / "sealed").mkdir()
+        (sandbox / "sealed" / "secret").write_text("x\n", encoding="utf-8")
+        self.age(sandbox, age)
+        os.chmod(sandbox / "sealed", 0)
+        os.chmod(sandbox, 0o500)
+        return sandbox
+
+    def loose_file(self, parent: Path, name: str, age: float) -> Path:
+        path = parent / name
+        path.write_text("agent output\n", encoding="utf-8")
+        stamp = time.time() - age
+        os.utime(path, (stamp, stamp))
+        return path
+
+    def test_old_sandbox_directly_under_the_eval_root_is_removed(self):
+        sandbox = self.top_level_sandbox("claude-eval-top111")
+        result = self.cli()
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertIn("removed: %s\n" % sandbox, result.stdout)
+        self.assertFalse(sandbox.exists())
+        self.assertTrue(self.ev.is_dir())
+
+    def test_recent_sandbox_directly_under_the_eval_root_is_kept(self):
+        sandbox = self.top_level_sandbox("claude-eval-top222", age=60)
+        result = self.cli()
+        self.assertIn("kept (changed within 3 days): %s" % sandbox, result.stdout)
+        self.assertTrue(sandbox.is_dir())
+
+    def test_sandbox_directly_under_the_eval_root_a_live_process_holds_is_kept(self):
+        sandbox = self.top_level_sandbox("claude-eval-top333")
+        held = subprocess.Popen(
+            [sys.executable, "-c", "import time; time.sleep(60)"],
+            cwd=str(sandbox / "out"),
+        )
+        self.addCleanup(held.wait)
+        self.addCleanup(held.kill)
+        result = self.cli()
+        self.assertIn(
+            "kept (a process has a file open under it): %s" % sandbox, result.stdout
+        )
+        self.assertTrue(sandbox.is_dir())
+
+    def test_loose_file_older_than_14_days_is_removed(self):
+        loose = self.loose_file(self.ev, "agent-a1b2.jsonl", 15 * 24 * 60 * 60)
+        result = self.cli()
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertIn("removed: %s\n" % loose, result.stdout)
+        self.assertFalse(loose.exists())
+
+    def test_loose_file_changed_within_14_days_is_kept(self):
+        loose = self.loose_file(self.ev, "agent-c3d4.jsonl", 13 * 24 * 60 * 60)
+        result = self.cli()
+        self.assertIn(
+            "kept (a loose file changed within 14 days): %s" % loose, result.stdout
+        )
+        self.assertTrue(loose.is_file())
+
+    def test_old_state_file_named_as_an_argument_is_kept(self):
+        state = self.loose_file(self.ev, ".docker-link-swap-state", 30 * 24 * 60 * 60)
+        result = self.cli(str(state))
+        self.assertIn(
+            "kept (a .docker-link-swap* state file): %s" % state, result.stdout
+        )
+        self.assertTrue(state.is_file())
+
+    def test_old_loose_file_held_open_is_kept(self):
+        loose = self.loose_file(self.ev, "agent-e5f6.jsonl", 15 * 24 * 60 * 60)
+        with open(loose, encoding="utf-8"):
+            result = self.cli()
+        self.assertIn(
+            "kept (a process has a file open under it): %s" % loose, result.stdout
+        )
+        self.assertTrue(loose.is_file())
+
+    def test_old_loose_symlink_under_the_eval_root_is_not_followed(self):
+        target = self.loose_file(self.base, "target.txt", 15 * 24 * 60 * 60)
+        link = self.ev / "agent-link"
+        link.symlink_to(target)
+        result = self.cli()
+        self.assertIn("refused (a symlink, not followed): %s" % link, result.stdout)
+        self.assertTrue(target.is_file())
+
+    def test_old_file_with_a_legacy_name_in_home_is_not_removed(self):
+        loose = self.loose_file(self.home, ".evrc", 30 * 24 * 60 * 60)
+        result = self.cli()
+        self.assertIn("refused (not a directory): %s" % loose, result.stdout)
+        self.assertTrue(loose.is_file())
 
     def test_symlink_loop_is_refused_without_aborting_prune(self):
         old_root = self.run_root(self.ev, "old222")

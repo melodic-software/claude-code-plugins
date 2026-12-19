@@ -516,6 +516,40 @@ else
   fail "replay left a worktree: $(git -C "$r" worktree list)"
 fi
 
+stall_base="$(git -C "$r" rev-parse HEAD)"
+cat >"$r/scripts/affected-tests.sh" <<'EOF'
+#!/usr/bin/env bash
+# Stub selector: signals that the replay reached it, then stalls until released.
+cd / || exit 1
+: >"${REPLAY_STALLED:?}"
+for _ in $(seq 1 200); do
+  [[ -e "${REPLAY_RELEASE:?}" ]] && break
+  sleep 0.05
+done
+exit 0
+EOF
+git -C "$r" add -A && git -C "$r" commit -qm "stall the selector"
+replay_leak="$TMP_ROOT/replay-leak"
+mkdir -p "$replay_leak"
+(cd "$r" && TMPDIR="$replay_leak" REPLAY_STALLED="$TMP_ROOT/replay-stalled" REPLAY_RELEASE="$TMP_ROOT/replay-release" \
+  exec bash "$AUDIT" replay --suite suites/x.test.sh --good "$stall_base" --bad HEAD --out "$TMP_ROOT/rp-stall") >/dev/null 2>&1 &
+replay_pid=$!
+for _ in $(seq 1 200); do
+  [[ -e "$TMP_ROOT/replay-stalled" ]] && break
+  sleep 0.05
+done
+stalled=no
+[[ -e "$TMP_ROOT/replay-stalled" ]] && stalled=yes
+kill -TERM "$replay_pid" 2>/dev/null
+wait "$replay_pid" 2>/dev/null
+: >"$TMP_ROOT/replay-release"
+leftover="$(ls -A "$replay_leak")"
+if [[ "$stalled" == yes && -z "$leftover" && -z "$(git -C "$r" worktree list | sed 1d)" ]]; then
+  ok "replay: terminated mid-replay, it removes its worktree and replay directory"
+else
+  fail "replay terminated mid-replay left state: stalled=$stalled dir=${leftover:-<none>} worktrees=$(git -C "$r" worktree list | sed 1d)"
+fi
+
 # shellcheck disable=SC2016 # workflow text, written literally
 printf '%s\n' '          scripts/plan-test-lanes.sh --base "$DIFF_BASE"' >"$r/.github/workflows/pr-require-checks.yml"
 cat >"$r/scripts/affected-tests.sh" <<'EOF'

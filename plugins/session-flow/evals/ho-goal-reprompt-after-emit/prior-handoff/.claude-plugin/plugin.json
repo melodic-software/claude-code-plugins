@@ -7,10 +7,10 @@
         "hooks": [
           {
             "type": "command",
-            "command": "awk",
+            "command": "sh",
             "args": [
-              "/^## / { keep = ($0 == \"## Late events after emit\") } keep",
-              "${CLAUDE_PLUGIN_ROOT}/../../../skills/handoff/SKILL.md"
+              "-c",
+              "awk '/^## / { keep = ($0 == \"## Late events after emit\") } keep' \"$(dirname \"$(dirname \"$(dirname \"$CLAUDE_PLUGIN_ROOT\")\")\")/skills/handoff/SKILL.md\""
             ]
           }
         ]

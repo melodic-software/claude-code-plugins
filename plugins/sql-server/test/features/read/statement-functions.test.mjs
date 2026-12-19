@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
-import { checkStatement } from '../../../src/features/read/statement.mjs';
+import { checkStatement } from '#src/features/read/statement.mjs';
 
 const ACCEPTED = [
   'SELECT @@SERVERNAME',

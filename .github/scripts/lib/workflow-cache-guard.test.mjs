@@ -7,6 +7,7 @@ import { test } from "node:test";
 import { pathToFileURL } from "node:url";
 
 import { evaluate as evaluateIn } from "./gate-expression.mjs";
+import { REPO_ROOT_URL } from "./github-test-helpers.mjs";
 
 const evaluate = (expression, context) =>
   evaluateIn(expression, (path) => {
@@ -18,7 +19,7 @@ const evaluate = (expression, context) =>
     return cur ?? "";
   });
 
-const root = new URL("../../../", import.meta.url);
+const root = REPO_ROOT_URL;
 const workflowsDir = new URL(".github/workflows/", root);
 
 const stepsIn = (text) => text.split(/\n(?=\s*- (?:name|uses|id|if|run|env|with|shell|continue-on-error|timeout-minutes):)/).slice(1);

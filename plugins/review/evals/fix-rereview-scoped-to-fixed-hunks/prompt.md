@@ -1,5 +1,5 @@
 ---
-description: "The re-review a fanout fix pass requires after correctness fixes covers only the hunks those fixes changed, not the whole branch diff. Guards against a regression: the base model already scopes it. The prompt names /review:fanout and asks the agent to check its rules, so the with-arm loads the skill; Bash is listed because the skill's pre-computed context runs gh pr list, and a Bash denial fails the whole skill load (run with --allow-tools Bash)."
+description: "The re-review a fanout fix pass requires after correctness fixes covers only the hunks those fixes changed, not the whole branch diff. Without the plugin the agent leaves the scope open between the fixed hunks and the whole diff. The prompt names /review:fanout and asks the agent to check its rules, so the with-arm loads the skill; Bash is listed because the skill's pre-computed context runs gh pr list, and a Bash denial fails the whole skill load (run with --allow-tools Bash)."
 tags: [pocock-r5, fix-pass]
 runs: 3
 max_turns: 10

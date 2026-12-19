@@ -1,10 +1,10 @@
 import { execFileSync } from "node:child_process";
-import { resolve } from "node:path";
 import process from "node:process";
 import { fileURLToPath, pathToFileURL } from "node:url";
 
 import { readPostMerge } from "../lib/lane-config.mjs";
 import { DEMOTION, parseRecordMarker } from "./demotion-record.mjs";
+import { REPO_ROOT } from "../lib/github-repo-root.mjs";
 
 export const PATH_LABEL_PREFIX = "merge-path: ";
 export const REVERTED_LABEL = "post-merge: reverted";
@@ -273,7 +273,7 @@ async function main(argv = process.argv.slice(2), env = process.env) {
     if (!DATE.test(since ?? "") || !DATE.test(until ?? "") || since > until) {
       throw new Error("rollup needs --since and --until as YYYY-MM-DD, since no later than until");
     }
-    const root = env.BASE_PATH || resolve(fileURLToPath(import.meta.url), "../../../..");
+    const root = env.BASE_PATH || REPO_ROOT;
     const config = loadConfig(root);
     const repo = option(argv, "--repo") || defaultGh(["repo", "view", "--json", "nameWithOwner", "-q", ".nameWithOwner"]).trim();
     const result = readRollup({ repo, since, until, identity: config.agentIdentity });

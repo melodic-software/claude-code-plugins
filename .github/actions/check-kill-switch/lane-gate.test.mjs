@@ -2,7 +2,6 @@
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
-import { createRequire } from "node:module";
 import path from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
@@ -10,12 +9,13 @@ import { fileURLToPath } from "node:url";
 import { main } from "./check-kill-switch.mjs";
 import { readOutputs } from "./fixtures/read-outputs.mjs";
 import { laneGate, laneSettings, stopNotice } from "./lane-gate.mjs";
-import { tempDir } from "../../../lib/test-tmp.mjs";
+import { ciDepsRequire, tempDir } from "../../scripts/lib/github-test-helpers.mjs";
 import { expandOptionsJson } from "../../scripts/lib/workflow-text.mjs";
 import { forge, run } from "./forge.fixtures.mjs";
+import { REPO_ROOT } from "../../scripts/lib/github-repo-root.mjs";
 
-const { parse } = createRequire(new URL("../../../scripts/ci-deps/package.json", import.meta.url))("yaml");
-const REPO = fileURLToPath(new URL("../../../", import.meta.url));
+const { parse } = ciDepsRequire()("yaml");
+const REPO = REPO_ROOT;
 const CONFIG = JSON.parse(readFileSync(path.join(REPO, ".github/automation-lanes.json"), "utf8"));
 const WORKFLOWS = path.join(REPO, ".github/workflows");
 const NOW = Date.parse("2026-11-26T07:41:00Z");

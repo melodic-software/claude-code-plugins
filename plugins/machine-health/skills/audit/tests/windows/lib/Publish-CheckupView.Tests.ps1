@@ -66,7 +66,7 @@ Describe 'Publish-CheckupView' -Tag 'lib' {
     It 'passes node the builder, the run and the shipped remediation ids' {
         Mock Invoke-NativeCommand { Get-NodeResult 'NonZero' }
 
-        Publish-CheckupView @script:Splat -StateWritable $true | Out-Null
+        $page = Publish-CheckupView @script:Splat -StateWritable $true
 
         Should -Invoke Invoke-NativeCommand -Times 1 -Exactly -ParameterFilter {
             $Name -eq 'node' -and $ArgumentList[0] -like '*build-checkup-view.mjs' -and
@@ -75,6 +75,8 @@ Describe 'Publish-CheckupView' -Tag 'lib' {
             $ArgumentList[7] -eq '--remediations' -and $ArgumentList[8] -eq 'clear-temp-files,restart-stopped-service' -and
             $ArgumentList[9] -eq '--report' -and $ArgumentList[10] -eq 'health.md'
         }
+        $page | Should -BeNullOrEmpty
+        $script:Oldest | Should -Exist
     }
 
     It 'with a synced StateBase neither builds nor prunes, and leaves the report alone' {

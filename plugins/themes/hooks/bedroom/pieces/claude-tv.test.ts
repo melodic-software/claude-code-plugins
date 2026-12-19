@@ -38,141 +38,143 @@ function publish(on: On): { set: (snap: Snapshot) => void } {
   return { set: next => (snap = next) }
 }
 
-test("the zone at load is the published word's rank", { options: { ...QUIET, signal: true } }, async ($, on) => {
-  if (!BUILT.includes('claude-tv')) return
-  const zone = publish(on)
-  zone.set({ word: 'heavy', until: EVENING + 3_600_000 })
-  const room = await startRoom($, on)
-  expect(zoneIn((await room.values())?.world ?? -1)).toBe(2)
-  await room.unmount()
-})
+const SIGNAL_OPTS = { options: { ...QUIET, signal: true } }
+const SIGNAL_LONG_OPTS = { timeoutMs: 60000, options: { ...QUIET, signal: true } }
+const SIGNAL_MID_OPTS = { timeoutMs: 30000, options: { ...QUIET, signal: true } }
 
-test('with no snapshot at load the zone is 0', { options: { ...QUIET, signal: true } }, async ($, on) => {
-  if (!BUILT.includes('claude-tv')) return
-  publish(on)
-  const room = await startRoom($, on)
-  expect(zoneIn((await room.values())?.world ?? -1)).toBe(0)
-  await room.unmount()
-})
+if (BUILT.includes('claude-tv')) {
+  test("the zone at load is the published word's rank", SIGNAL_OPTS, async ($, on) => {
+    const zone = publish(on)
+    zone.set({ word: 'heavy', until: EVENING + 3_600_000 })
+    const room = await startRoom($, on)
+    expect(zoneIn((await room.values())?.world ?? -1)).toBe(2)
+    await room.unmount()
+  })
 
-test('the main turn sets work, a subagent turn does not, work holds 4 s, zone follows the published word, world goes at most once in 6 s, signal off sends 0', { timeoutMs: 60000, options: { ...QUIET, signal: true } }, async ($, on) => {
-  if (!BUILT.includes('claude-tv')) return
-  on('turn.start', (_, e) => ({ turnId: e.turnId }))
-  on('turn.complete', (_, e) => ({ text: e.answer }))
-  on('session.measure', (_, e) => ({ changed: e.changed }))
-  on('session.stop', (_, e) => ({ isTurnRunning: e.isTurnRunning }))
-  const published = publish(on)
-  const room = await startRoom($, on)
-  const start = (turnId: string, agentId?: string) => $.turn.start({ text: '', turnId, ...(agentId === undefined ? {} : { agentId }) })
-  const complete = (turnId: string, agentId?: string) =>
-    $.turn.complete({ answer: '', durationMs: 1000, isAborted: false, turnId, reason: 'answer', ...(agentId === undefined ? {} : { agentId }) })
-  const measure = () => $.session.measure({ context: { window: 100, tokens: 99, percent: 99 }, rateLimits: [], changed: ['context'] })
-  const now = async (): Promise<number> => (await room.values())?.world ?? -1
-  const changes: { at: number; world: number }[] = []
-  await watch(room, 7000, changes)
-  expect(workOf(await now())).toBe(0)
+  test('with no snapshot at load the zone is 0', SIGNAL_OPTS, async ($, on) => {
+    publish(on)
+    const room = await startRoom($, on)
+    expect(zoneIn((await room.values())?.world ?? -1)).toBe(0)
+    await room.unmount()
+  })
 
-  await start('s1', 'a1')
-  await watch(room, 7000, changes)
-  await complete('s1', 'a1')
-  expect(workOf(await now())).toBe(0)
-  const quiet = changes.length
+  test('the main turn sets work, a subagent turn does not, work holds 4 s, zone follows the published word, world goes at most once in 6 s, signal off sends 0', SIGNAL_LONG_OPTS, async ($, on) => {
+    on('turn.start', (_, e) => ({ turnId: e.turnId }))
+    on('turn.complete', (_, e) => ({ text: e.answer }))
+    on('session.measure', (_, e) => ({ changed: e.changed }))
+    on('session.stop', (_, e) => ({ isTurnRunning: e.isTurnRunning }))
+    const published = publish(on)
+    const room = await startRoom($, on)
+    const start = (turnId: string, agentId?: string) => $.turn.start({ text: '', turnId, ...(agentId === undefined ? {} : { agentId }) })
+    const complete = (turnId: string, agentId?: string) =>
+      $.turn.complete({ answer: '', durationMs: 1000, isAborted: false, turnId, reason: 'answer', ...(agentId === undefined ? {} : { agentId }) })
+    const measure = () => $.session.measure({ context: { window: 100, tokens: 99, percent: 99 }, rateLimits: [], changed: ['context'] })
+    const now = async (): Promise<number> => (await room.values())?.world ?? -1
+    const changes: { at: number; world: number }[] = []
+    await watch(room, 7000, changes)
+    expect(workOf(await now())).toBe(0)
 
-  await start('m1')
-  await watch(room, 1000, changes)
-  expect(changes.length).toBe(quiet + 1)
-  expect(workOf(changes.at(-1)!.world)).toBe(1)
-  await complete('m1')
-  await watch(room, 1000, changes)
-  await start('m2')
-  await watch(room, 2000, changes)
-  await complete('m2')
-  const ended = room.clock.now()
-  await watch(room, HOLD_MS - 300, changes)
-  expect(changes.length).toBe(quiet + 1)
-  await watch(room, 700, changes)
-  expect(changes.length).toBe(quiet + 2)
-  expect(workOf(changes.at(-1)!.world)).toBe(0)
-  expect(changes.at(-1)!.at - ended).toBeGreaterThanOrEqual(HOLD_MS)
-  expect(changes.at(-1)!.at - ended).toBeLessThanOrEqual(HOLD_MS + 300)
+    await start('s1', 'a1')
+    await watch(room, 7000, changes)
+    await complete('s1', 'a1')
+    expect(workOf(await now())).toBe(0)
+    const quiet = changes.length
 
-  await watch(room, 7000, changes)
-  await start('m3')
-  await watch(room, 300, changes)
-  const sent = changes.at(-1)!
-  expect(workOf(sent.world)).toBe(1)
-  await watch(room, 200, changes)
-  await complete('m3')
-  await watch(room, 8000, changes)
-  expect(workOf(changes.at(-1)!.world)).toBe(0)
-  expect(changes.at(-1)!.at - sent.at).toBeGreaterThanOrEqual(6000)
-  expect(changes.at(-1)!.at - sent.at).toBeLessThanOrEqual(6400)
+    await start('m1')
+    await watch(room, 1000, changes)
+    expect(changes.length).toBe(quiet + 1)
+    expect(workOf(changes.at(-1)!.world)).toBe(1)
+    await complete('m1')
+    await watch(room, 1000, changes)
+    await start('m2')
+    await watch(room, 2000, changes)
+    await complete('m2')
+    const ended = room.clock.now()
+    await watch(room, HOLD_MS - 300, changes)
+    expect(changes.length).toBe(quiet + 1)
+    await watch(room, 700, changes)
+    expect(changes.length).toBe(quiet + 2)
+    expect(workOf(changes.at(-1)!.world)).toBe(0)
+    expect(changes.at(-1)!.at - ended).toBeGreaterThanOrEqual(HOLD_MS)
+    expect(changes.at(-1)!.at - ended).toBeLessThanOrEqual(HOLD_MS + 300)
 
-  const later = () => room.clock.now() + 600_000
-  const steps: [Snapshot, number][] = [
-    [{ word: 'light', until: later() }, 0],
-    [{ word: 'moderate', until: later() }, 1],
-    [{ word: 'heavy', until: later() }, 2],
-    [{ word: 'heavy', until: room.clock.now() - 1000 }, 0],
-    [{ word: 'dumb', until: later() }, 2],
-    [undefined, 0],
-    [{ word: 'acceptable', until: later() }, 1],
-    [{ word: 'smart', until: later() }, 0],
-    [{ word: 'heavy', until: later() }, 2],
-  ]
-  for (const [snap, zone] of steps) {
-    published.set(snap)
+    await watch(room, 7000, changes)
+    await start('m3')
+    await watch(room, 300, changes)
+    const sent = changes.at(-1)!
+    expect(workOf(sent.world)).toBe(1)
+    await watch(room, 200, changes)
+    await complete('m3')
+    await watch(room, 8000, changes)
+    expect(workOf(changes.at(-1)!.world)).toBe(0)
+    expect(changes.at(-1)!.at - sent.at).toBeGreaterThanOrEqual(6000)
+    expect(changes.at(-1)!.at - sent.at).toBeLessThanOrEqual(6400)
+
+    const later = () => room.clock.now() + 600_000
+    const steps: [Snapshot, number][] = [
+      [{ word: 'light', until: later() }, 0],
+      [{ word: 'moderate', until: later() }, 1],
+      [{ word: 'heavy', until: later() }, 2],
+      [{ word: 'heavy', until: room.clock.now() - 1000 }, 0],
+      [{ word: 'dumb', until: later() }, 2],
+      [undefined, 0],
+      [{ word: 'acceptable', until: later() }, 1],
+      [{ word: 'smart', until: later() }, 0],
+      [{ word: 'heavy', until: later() }, 2],
+    ]
+    for (const [snap, zone] of steps) {
+      published.set(snap)
+      await measure()
+      await watch(room, 7000, changes)
+      expect(zoneIn(await now()), JSON.stringify(snap ?? 'no snapshot')).toBe(zone)
+    }
+
+    await start('m4')
+    await watch(room, 7000, changes)
+    expect([workOf(await now()), zoneIn(await now())]).toEqual([1, 2])
+    expect(await room.run('signal off')).toMatch(/no longer reacts/)
+    await watch(room, 7000, changes)
+    expect([workOf(await now()), zoneIn(await now())]).toEqual([0, 0])
+    expect(await room.run('signal on')).toMatch(/^the television reacts/)
+    await watch(room, 7000, changes)
+    expect([workOf(await now()), zoneIn(await now())]).toEqual([1, 2])
+    await $.session.stop({ isTurnRunning: true })
+    await watch(room, 7000, changes)
+    expect([workOf(await now()), zoneIn(await now())]).toEqual([0, 2])
+    await complete('m4')
+
+    for (let i = 1; i < changes.length; i++) expect(changes[i]!.at - changes[i - 1]!.at, `change ${i}`).toBeGreaterThanOrEqual(6000)
+    await room.unmount()
+  })
+
+  test('a context read that finishes after a newer one does not set the zone', SIGNAL_MID_OPTS, async ($, on) => {
+    on('session.measure', (_, e) => ({ changed: e.changed }))
+    const path = snapshotPath(HOME, SID)
+    const snapshot = (word: string) => JSON.stringify({ session_id: SID, valid_until: iso(EVENING + 3_600_000), zone: word, context_window: {} })
+    let held: { word: string; release?: () => void } | undefined
+    on('session.id', () => ({ value: SID }))
+    on('env.get', (_, e) => ({ value: e.name === 'HOME' ? HOME : undefined }))
+    on('fs.read', async (_, e) => {
+      if (fixturePath(e.path) !== path) return { deny: `ENOENT: ${e.path}` }
+      const hold = held
+      if (hold === undefined || hold.release !== undefined) return { value: snapshot('moderate') }
+      await new Promise<void>(resolve => (hold.release = resolve))
+      return { value: snapshot(hold.word) }
+    })
+    const room = await startRoom($, on)
+    const measure = () => $.session.measure({ context: { window: 100, tokens: 99, percent: 99 }, rateLimits: [], changed: ['context'] })
+    const changes: { at: number; world: number }[] = []
+
+    held = { word: 'heavy' }
+    await measure()
+    for (let i = 0; i < 50 && held.release === undefined; i++) await room.clock.advance(10)
+    expect(held.release).toBeDefined()
     await measure()
     await watch(room, 7000, changes)
-    expect(zoneIn(await now()), JSON.stringify(snap ?? 'no snapshot')).toBe(zone)
-  }
-
-  await start('m4')
-  await watch(room, 7000, changes)
-  expect([workOf(await now()), zoneIn(await now())]).toEqual([1, 2])
-  expect(await room.run('signal off')).toMatch(/no longer reacts/)
-  await watch(room, 7000, changes)
-  expect([workOf(await now()), zoneIn(await now())]).toEqual([0, 0])
-  expect(await room.run('signal on')).toMatch(/^the television reacts/)
-  await watch(room, 7000, changes)
-  expect([workOf(await now()), zoneIn(await now())]).toEqual([1, 2])
-  await $.session.stop({ isTurnRunning: true })
-  await watch(room, 7000, changes)
-  expect([workOf(await now()), zoneIn(await now())]).toEqual([0, 2])
-  await complete('m4')
-
-  for (let i = 1; i < changes.length; i++) expect(changes[i]!.at - changes[i - 1]!.at, `change ${i}`).toBeGreaterThanOrEqual(6000)
-  await room.unmount()
-})
-
-test('a context read that finishes after a newer one does not set the zone', { timeoutMs: 30000, options: { ...QUIET, signal: true } }, async ($, on) => {
-  if (!BUILT.includes('claude-tv')) return
-  on('session.measure', (_, e) => ({ changed: e.changed }))
-  const path = snapshotPath(HOME, SID)
-  const snapshot = (word: string) => JSON.stringify({ session_id: SID, valid_until: iso(EVENING + 3_600_000), zone: word, context_window: {} })
-  let held: { word: string; release?: () => void } | undefined
-  on('session.id', () => ({ value: SID }))
-  on('env.get', (_, e) => ({ value: e.name === 'HOME' ? HOME : undefined }))
-  on('fs.read', async (_, e) => {
-    if (fixturePath(e.path) !== path) return { deny: `ENOENT: ${e.path}` }
-    const hold = held
-    if (hold === undefined || hold.release !== undefined) return { value: snapshot('moderate') }
-    await new Promise<void>(resolve => (hold.release = resolve))
-    return { value: snapshot(hold.word) }
+    expect(zoneIn((await room.values())?.world ?? -1)).toBe(1)
+    held.release?.()
+    await watch(room, 7000, changes)
+    expect(zoneIn((await room.values())?.world ?? -1)).toBe(1)
+    await room.unmount()
   })
-  const room = await startRoom($, on)
-  const measure = () => $.session.measure({ context: { window: 100, tokens: 99, percent: 99 }, rateLimits: [], changed: ['context'] })
-  const changes: { at: number; world: number }[] = []
-
-  held = { word: 'heavy' }
-  await measure()
-  for (let i = 0; i < 50 && held.release === undefined; i++) await room.clock.advance(10)
-  expect(held.release).toBeDefined()
-  await measure()
-  await watch(room, 7000, changes)
-  expect(zoneIn((await room.values())?.world ?? -1)).toBe(1)
-  held.release?.()
-  await watch(room, 7000, changes)
-  expect(zoneIn((await room.values())?.world ?? -1)).toBe(1)
-  await room.unmount()
-})
+}

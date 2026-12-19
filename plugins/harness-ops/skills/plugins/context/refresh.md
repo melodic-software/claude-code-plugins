@@ -39,8 +39,10 @@ bash "<skill-dir>/scripts/reset-refresh.sh" clean [--journal-root <dir>]
   `~/.claude/plugins-refresh` and is refused when it resolves inside `~/.claude/plugins`. The script
   copies itself into the run directory and runs the copy, because the installed script lives in
   the cache it moves aside.
-- **Nothing is deleted.** The old cache and clones stay in `<run_dir>/moved/` until you remove the
-  run directory yourself. When a run ends in exit 1, it prints how to go back: replace
+- **Moved content is kept until a run passes.** The old cache and clones stay in `<run_dir>/moved/`.
+  A passing `refresh` run from a terminal asks before removing `moved/`; a failing or non-terminal
+  run keeps it. `refresh` and `clean` delete this script's own run directories older than 14 days.
+  When a run ends in exit 1, it prints how to go back: replace
   `~/.claude/plugins/cache` with `<run_dir>/moved/cache`, and each
   `~/.claude/plugins/marketplaces/<name>` with `<run_dir>/moved/marketplaces/<name>`.
 - **User scope only.** Project and local records are not reinstalled, because a reinstall there

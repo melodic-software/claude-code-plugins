@@ -695,8 +695,9 @@ test("a stop is written to the job's stop file, and a later latch refuses from i
     assert.equal(gh.sent.length, 1);
   }));
 
-test("a stop the stop file cannot take is reported in the error line, and the latch still holds", { skip: ROOT && "root writes past any file mode" }, async () =>
-  withDir(async (dir) => {
+const SKIP_ROOT_WRITE_MODE = { skip: ROOT && "root writes past any file mode" };
+test("a stop the stop file cannot take is reported in the error line, and the latch still holds", SKIP_ROOT_WRITE_MODE, async () => {
+  await withDir(async (dir) => {
     const stopFile = join(dir, "api-budget", "stop");
     mkdirSync(dirname(stopFile));
     chmodSync(dirname(stopFile), 0o555);
@@ -711,7 +712,8 @@ test("a stop the stop file cannot take is reported in the error line, and the la
     await assert.rejects(fetch(URL_B), RateLimitStop);
     assert.equal(gh.sent.length, 1);
     chmodSync(dirname(stopFile), 0o755);
-  }));
+  });
+});
 
 const POOL_URLS = {
   core: "https://api.github.com/repos/o/r",
@@ -783,8 +785,8 @@ test("a stop no header timed goes in the fallback file, not guessed, and its hit
     assert.equal(gh.sent.length, 1);
   }));
 
-test("a stop the stop file cannot take leaves the cause file unwritten", { skip: ROOT && "root writes past any file mode" }, async () =>
-  withDir(async (dir) => {
+test("a stop the stop file cannot take leaves the cause file unwritten", SKIP_ROOT_WRITE_MODE, async () => {
+  await withDir(async (dir) => {
     const stopFile = join(dir, "api-budget", "stop");
     mkdirSync(dirname(stopFile));
     writeFileSync(stopFile, "");
@@ -795,7 +797,8 @@ test("a stop the stop file cannot take leaves the cause file unwritten", { skip:
     assert.match(lines.join("\n"), /the stop could not be recorded in the job's stop file \(EACCES\)/);
     assert.deepEqual(readdirSync(join(dir, "api-budget")), ["stop"]);
     chmodSync(stopFile, 0o644);
-  }));
+  });
+});
 
 function makeStopFileError(dir, layout) {
   const budget = join(dir, "api-budget");
@@ -818,8 +821,9 @@ function makeStopFileError(dir, layout) {
 }
 
 for (const vector of VECTORS.stop_file_errors) {
-  test(`stop file error: ${vector.name}`, { skip: vector.error === "EACCES" && ROOT && "root reads any file" }, () =>
-    withDir((dir) => {
+  const skipRootRead = { skip: vector.error === "EACCES" && ROOT && "root reads any file" };
+  test(`stop file error: ${vector.name}`, skipRootRead, async () => {
+    await withDir((dir) => {
       const { stop: stopFile, undo } = makeStopFileError(dir, vector.layout);
       const lines = [];
       const latch = createRateLimitLatch({ now: () => NOW, log: (line) => lines.push(line), fail: () => {}, limits: () => ({}), stopFile });
@@ -832,7 +836,8 @@ for (const vector of VECTORS.stop_file_errors) {
         assert.ok(errors[0].includes(`stop file ${stopFile} cannot be read (${vector.error})`), errors[0]);
       }
       undo();
-    }));
+    });
+  });
 }
 
 test("the guard keeps a reading of each answer under API_BUDGET_TOKEN, and none without it", async () =>

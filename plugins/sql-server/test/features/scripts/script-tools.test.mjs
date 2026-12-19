@@ -2,11 +2,11 @@
 // test-scope: plugins/sql-server/.claude-plugin/plugin.json
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
-import { createFakeAuditSink } from '../../../src/adapters/audit/fake.mjs';
-import { createFakeClock } from '../../../src/adapters/clock/fake.mjs';
-import { SCRIPT_TOKEN_LIFETIME_MS } from '../../../src/kernel/config/defaults.mjs';
-import { REQUIRES_USER_INTERACTION } from '../../../src/kernel/policy/tool-registry.mjs';
-import { createServer, registryFor } from '../../../src/main.mjs';
+import { createFakeAuditSink } from '#src/adapters/audit/fake.mjs';
+import { createFakeClock } from '#src/adapters/clock/fake.mjs';
+import { SCRIPT_TOKEN_LIFETIME_MS } from '#src/kernel/config/defaults.mjs';
+import { REQUIRES_USER_INTERACTION } from '#src/kernel/policy/tool-registry.mjs';
+import { createServer, registryFor } from '#src/main.mjs';
 import { SCRIPTS_ON, call, scriptStack } from '../../mcp/stack.mjs';
 
 const SCRIPT = 'UPDATE dbo.t SET a = 1;\nGO\nUPDATE dbo.t SET a = 2;\n';

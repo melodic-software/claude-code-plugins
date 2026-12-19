@@ -3578,7 +3578,8 @@ class GateReviewFixes(Unattended):
 
     def test_a_live_refusal_still_reruns_a_rate_limited_review(self) -> None:
         self.flight = policy.InFlight(False, "identity-entry-queued:#5")
-        self.run_main()
+        code, _ = self.run_main()
+        self.assertEqual(code, 10)
         self.rerun.assert_called_once()
 
     def test_an_unreadable_queue_re_read_still_dequeues_by_node_id(self) -> None:
@@ -5518,9 +5519,11 @@ class UnattendedCheckOnly(MainHarness):
             mock.patch.object(merge.postmerge, "read_shared", return_value=None),
             mock.patch.object(merge.postmerge, "write_shared") as write,
         ):
-            self._main(*lane, "--postmerge-result", "/tmp/post-merge.json")
+            code, _ = self._main(*lane, "--postmerge-result", "/tmp/post-merge.json")
             share = self.assess.call_args.kwargs["share"]
             share(mock.sentinel.answer)
+        self.assertEqual(code, 0)
+        self.assertIsNotNone(share)
         write.assert_called_once_with("/tmp/post-merge.json", mock.sentinel.answer)
 
     def test_without_a_postmerge_result_the_policy_reads_its_own(self) -> None:

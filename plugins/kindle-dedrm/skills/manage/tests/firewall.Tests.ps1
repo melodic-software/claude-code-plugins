@@ -61,13 +61,15 @@ BeforeAll {
 
 Describe 'firewall.ps1' {
     Context 'the Enabled enum this suite stands in for' {
-        It 'matches the real NetSecurity enum: False is 2, non-zero, and renders "False"' {
+        BeforeDiscovery {
+            Import-Module NetSecurity -ErrorAction SilentlyContinue
+            $hasNetSecurity = $null -ne ('Microsoft.PowerShell.Cmdletization.GeneratedTypes.NetSecurity.Enabled' -as [type])
+        }
+
+        It 'matches the real NetSecurity enum: False is 2, non-zero, and renders "False"' -Skip:(-not $hasNetSecurity) {
             Import-Module NetSecurity -ErrorAction SilentlyContinue
             $real = 'Microsoft.PowerShell.Cmdletization.GeneratedTypes.NetSecurity.Enabled' -as [type]
-            if (-not $real) {
-                Set-ItResult -Skipped -Because 'the Windows-only NetSecurity module is unavailable'
-                return
-            }
+            $real | Should -Not -BeNullOrEmpty
             [int]$real::False | Should -Be ([int][FakeNetSecurityEnabled]::False)
             [int]$real::True | Should -Be ([int][FakeNetSecurityEnabled]::True)
             "$($real::False)" | Should -Be 'False'

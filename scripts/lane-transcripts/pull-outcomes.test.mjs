@@ -204,6 +204,27 @@ test("two jobs failing with different classes each keep their own class by jobId
   ]);
 });
 
+test("two ci-workflows agent legs of one review attempt, one failed and one passed, each take their own class by the <stage>-<leg-id> jobId their records carry", () => {
+  const sink = sinkDir();
+  mkdirSync(sink, { recursive: true });
+  const legs = ["code-review-p01-primary", "security-review-p01-primary"];
+  writeRows(sink, legs.map((jobId, i) => ({ artifact_id: i + 1, run_id: 803, run_attempt: 1, job_id: jobId, created_at: iso(NOW - 3600_000), date: "2026-11-02", transcript: null })));
+  const agentRecord = (jobId, fields) => laneRecord({ lane: jobId.replace(/-p01-primary$/, ""), jobId, runId: 803, runAttempt: 1, traceId: "c".repeat(32), parentSpanId: "d".repeat(16), ...fields });
+  const deps = outcomeDeps({
+    runs: { "on-pull-request-review.yml": [laneRun(803, { path: ".github/workflows/on-pull-request-review.yml" })] },
+    jobs: { 803: legs.map((jobId, i) => laneJob(i + 1, { name: `review / ${jobId}`, steps: [{ name: "Report stage outcome", conclusion: "success" }] })) },
+    annotations: {
+      1: [annotation(agentRecord(legs[0], { class: "rate-limit" }))],
+      2: [annotation(agentRecord(legs[1], { outcome: "success", class: undefined }))],
+    },
+  });
+  assert.equal(run(["pull-outcomes", "--sink", sink], { deps }).code, 0);
+  assert.deepEqual(readRows(sink).map((r) => [r.job_id, r.failure_class, r.failure_class_source]), [
+    ["code-review-p01-primary", "rate-limit", "lane-outcome"],
+    ["security-review-p01-primary", null, "lane-outcome"],
+  ]);
+});
+
 test("records with no jobId set every row of the attempt as before, and a row no jobId matches falls back to them alone", () => {
   const old = sinkDir();
   mkdirSync(old, { recursive: true });
