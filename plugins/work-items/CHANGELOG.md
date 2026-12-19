@@ -3,6 +3,25 @@
 All notable changes to the `work-items` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [22.0.2] - 2026-12-19
+
+### Changed
+
+- Derive CI mode `code-review` venue deterministically from `automation.json`, `.github/workflows/*.yml`, and `docs/conventions/source-control.yaml` instead of a runner-written `review-venue.txt`, preserving the local-review fail-safe (`#21623`), and scrub remaining Wave 1-2 identifiers across skills, fixtures, and evals (`#22292`).
+
+- Shared `gh.sh` synced with `com.github.pull_request.comment.created.v1` in `GH_PR_EVENT_TYPES`; no other change to this plugin.
+
+### Fixed
+
+- The shared prerequisites checker no longer lets a check install Python by default. It sets `PYTHON_MANAGER_AUTOMATIC_INSTALL=false` for every tool it probes, so on Windows the Python install manager does not download a runtime when a check starts `python3`. A settings file or policy that turns automatic install on still applies.
+
+- `lib/publish-gate.mjs`: the publish gate also flags a secret assigned to a name that ends in a key word, such as `api_token`, `sessionToken`, `testApiKey` or `CRM_TOKEN`, when the quoted value looks random (Shannon entropy above 3.5, not letters and separators only). The telemetry body gate refuses such a body, as it already refuses a password or secret assignment.
+
+- `/work-items:morning-brief` confirms an empty search for open agent-decided issues against the issue listing before it says there are none, and reports `PARTIAL` without moving its bookmark when the listing does not agree.
+- `/work-items:morning-brief` says where a `RECOMMENDED` line comes from, the issue body or a comment and its author, and names the author of each lane telemetry comment. A line with text only before the marker is shown when no line has text after it.
+
+- `work-loop`: keeps the newest 20 escalation records of its own lane.
+
 ## [22.0.1] - 2026-12-16
 
 ### Fixed
