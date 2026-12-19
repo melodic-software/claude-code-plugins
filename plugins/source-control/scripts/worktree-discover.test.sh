@@ -333,6 +333,21 @@ for cwd in "$UNRELATED" "$CHEZMOI_TOP" "$CHEZMOI_WT_ROOT/chezmoi-wt1"; do
   assert_eq "--all from $cwd lists the global root and the includeIf root once each" \
     "$EXPECTED_ROOTS" "$COND_ROOTS"
 done
+SHARE_WT_ROOT="$T/share-wt-root"
+NESTED_GLOBAL="$OUTSIDE_HOME/.config/git/nested-config"
+{
+  printf '[worktreeroot]\n\tpath = %s\n' "$SHARE_WT_ROOT"
+  printf '[includeIf "gitdir/i:~/.local/share/chezmoi/"]\n\tpath = ~/.config/git/chezmoi.gitconfig\n'
+} >"$OUTSIDE_HOME/.config/git/share.gitconfig"
+{
+  printf '[worktreeroot]\n\tpath = %s\n' "$ROOT"
+  printf '[includeIf "gitdir/i:~/.local/share/"]\n\tpath = ~/.config/git/share.gitconfig\n'
+} >"$NESTED_GLOBAL"
+NESTED_ROOTS="$(cd "$CHEZMOI_TOP" && HOME="$OUTSIDE_HOME" GIT_CONFIG_GLOBAL="$NESTED_GLOBAL" GIT_CONFIG_NOSYSTEM=1 \
+  bash "$RESOLVE" --all)"
+assert_eq "--all inside a repository both nested includeIfs match lists each file's own root" \
+  "$ROOT"$'\n'"$SHARE_WT_ROOT"$'\n'"$CHEZMOI_WT_ROOT" "$NESTED_ROOTS"
+
 COND_REPO_ROOT="$(cd "$CHEZMOI_TOP" && HOME="$OUTSIDE_HOME" GIT_CONFIG_GLOBAL="$COND_GLOBAL" GIT_CONFIG_NOSYSTEM=1 \
   bash "$RESOLVE")"
 assert_eq "a repository the includeIf matches still resolves to the included root" \

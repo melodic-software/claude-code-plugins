@@ -18,9 +18,9 @@ worktree_root_git() {
 }
 
 # Reads config against an absent git directory, so the cwd repository never decides which
-# includeIf targets a listing follows: each target is read as its own file instead. The
-# directory sits under the filesystem root because Git for Windows rejects a path whose parent
-# is missing (such as /dev/null/...), and only a gitdir pattern matching every path can match it.
+# gitdir:/onbranch: includeIf targets a listing follows: each target is read as its own file
+# instead. The directory sits under the filesystem root because Git for Windows rejects a path
+# whose parent is missing (such as /dev/null/...).
 _worktree_root_git_norepo() {
   worktree_root_git --git-dir=/.worktree-root-no-repository "$@"
 }
