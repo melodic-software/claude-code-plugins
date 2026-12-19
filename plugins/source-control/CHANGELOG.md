@@ -3,6 +3,47 @@
 All notable changes to the `source-control` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [21.1.0] - 2026-12-19
+
+### Added
+
+- Add composable `gh-artifacts.sh` adapter, `com.github.pull_request.comment.created.v1` Event Streams update, and additive Pull Request Artifacts support in evidence and media references.
+
+### Changed
+
+- `worktree`: replace restated upstream worktree-guard claims in `reference/gather-block.md` with pointers to the live upstream worktrees/errors isolation sections and changelogs `2.1.337`/`2.1.345`, keeping conservative rewrites pending a live headless `--worktree` re-probe (#21089).
+
+- Retire `_lane_sender`, the dead `pr-merge.yml` lane-record and post-merge anchor carry paths (`babysit_postmerge_ctx_lane.py`, `babysit_postmerge_anchor.py`, `--lane-alerted`), and their tests (`--settle-from` now re-verifies each listed merge against live GitHub state before posting settled markers), and update `guard-contract.md`, `merge-readiness.sh`, `pull-request/reference/create.md`, and `babysit-prs` references away from retired `pr-merge.yml` and `enable-auto-merge.mjs`.
+
+- Remove deleted .github/scripts/recurring-schedule/file-due.mjs from babysit-prs test-scope headers.
+
+- Update hold-floor count pins in test_floor_paths.py after retiring setup-maintenance-scan.
+
+- Test suites resolve the binaries they put in a tool folder past Claude Code's rm stand-in, so they no longer hang when run from an agent shell; adds the shared `real-tool.sh` test helper. No runtime change.
+
+### Fixed
+
+- `babysit-prs`: replace the restated `acceptEdits` filesystem command list in `reference/safety.md` (which still listed `mv`) with live pointers to `permission-modes#auto-approve-file-edits-with-acceptedits-mode` and `changelog` (#21463).
+
+- The merge risk check reads a workflow's `runs-on`, `uses` and `retention-days` the same way whether the key is plain, quoted or inside an inline mapping, and reads a `runs-on` block's value in the common block layouts.
+- The merge risk check counts a model step taken out of a comment as added, and ignores commented-out `retention-days` values.
+
+- The shared prerequisites checker no longer lets a check install Python by default. It sets `PYTHON_MANAGER_AUTOMATIC_INSTALL=false` for every tool it probes, so on Windows the Python install manager does not download a runtime when a check starts `python3`. A settings file or policy that turns automatic install on still applies.
+
+- `lib/publish-gate.mjs`: the publish gate also flags a secret assigned to a name that ends in a key word, such as `api_token`, `sessionToken`, `testApiKey` or `CRM_TOKEN`, when the quoted value looks random (Shannon entropy above 3.5, not letters and separators only). The telemetry body gate refuses such a body, as it already refuses a password or secret assignment.
+
+- The shared stdin reader reports a stdin that stays open and sends no byte for the whole read timeout as a timeout, with a "BLOCKED:" line on stderr, instead of an empty payload. This plugin's hooks treat it as they treat any failed read: most skip the call, and `worktree-create-gate` refuses the worktree, as before. A stdin that closes with no bytes is still read as empty ([#22094](https://github.com/melodic-software/claude-code-plugins/issues/22094)).
+
+- `worktree-claim.sh stale` and the reaper's process scan no longer refuse every proof on a host running a non-dumpable process of the same user, such as `ssh-agent`: that process's absolute-path arguments stand in for its unreadable working directory and open files. A non-dumpable process that works in a worktree without naming it by absolute path is not seen.
+
+- The shared Bash command reader refuses a here-doc with no closing delimiter line on every shfmt version, so hooks that read commands through it no longer accept such a command on shfmt v3.15.0.
+- The shared Bash command reader also refuses a here-doc whose text starts after the command or process substitution that opens it has closed, a here-doc shfmt reads as empty whose closing line comes later, and a here-doc delimiter with a backslash inside double quotes: bash, zsh and shfmt end those here-docs on different lines.
+- The shared Bash command reader refuses a here-doc when a word, test or substitution on its operator line runs onto a later line, or when shfmt starts its text anywhere but after the first newline ending that line, and no longer refuses a command whose arithmetic shift such as `$((1<<2))` comes before a here-doc.
+- A here-doc whose operator line opens a command list, such as `cat <<'EOF' | while read -r l; do`, still parses: bash and shfmt both start its text on the next line.
+- The setup check warns on shfmt v3.15.0 and later through a new optional `shfmt-tested-range` entry, as guardrails does.
+
+- `babysit-prs`: the resolve-thread audit log is written under plugin data (the Claude config directory when none resolves, never `/tmp`) and rotates at 1 MiB, keeping one older generation.
+
 ## [21.0.0] - 2026-12-16
 
 ### Changed

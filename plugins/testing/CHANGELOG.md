@@ -3,6 +3,24 @@
 All notable changes to the `testing` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [10.3.0] - 2026-12-19
+
+### Added
+
+- `write` (`context/property.md`) and `plan` document the tool-neutral three-layer verification stack separating code-level property tests, deterministic UI/TUI state-machine exploration, and release-level semantic agent exploration (#22163).
+
+### Fixed
+
+- The shared prerequisites checker no longer lets a check install Python by default. It sets `PYTHON_MANAGER_AUTOMATIC_INSTALL=false` for every tool it probes, so on Windows the Python install manager does not download a runtime when a check starts `python3`. A settings file or policy that turns automatic install on still applies.
+
+- `write` reads the context file of every Step 0 row that matches the task before Step 1, with `write.md` first when the row says so, so property, fuzz and placement guidance loads whenever its row applies.
+
+- **`/testing:write` keeps the red run when asked to skip it.** A request to skip the failing test and just patch a known bug now still gets the regression test written and seen failing before the fix.
+
+- `/testing:audit` now names each finding's rule id and threshold in its reply, and answers a request to delete or fix the tests by changing no file, proposing an assertion per finding, and naming `/testing:write` to author it and `/testing:cleanup` to rewrite or, with the user's yes per test, delete the test.
+
+- `/testing:audit` no longer edits tests, even temporarily, or asks which tests to delete when asked to delete them; it says it is read-only and answers with an assertion per finding.
+
 ## [10.2.3] - 2026-12-16
 
 ### Fixed
