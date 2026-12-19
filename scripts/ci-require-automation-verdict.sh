@@ -176,13 +176,22 @@ elif [[ "$pr_author" == "melodic-release[bot]" ]]; then
     )
     and ((.changed_files // -1) == $changed_files)
     and (($files | length) == $changed_files)
-    and all($files[];
-      ((.status == "modified") and (
-        ((.filename // "") | test("^plugins/[^/]+/\\.claude-plugin/plugin\\.json$"))
-        or ((.filename // "") | test("^(?:plugins|docs/contracts|docs/conventions)/[^/]+/CHANGELOG\\.md$"))
-        or ((.filename // "") == ".claude-plugin/marketplace.json")
-      ))
-      or ((.status == "removed") and ((.filename // "") | test("^\\.changes/[^/]+/[^/]+\\.md$")))
+    and (
+      if (.head.ref // "") == "release/dependabot-fragments" then
+        all($files[];
+          (.status == "added")
+          and ((.filename // "") | test("^\\.changes/[^/]+/dependabot-[0-9]+-[0-9a-f]{8}\\.md$"))
+        )
+      else
+        all($files[];
+          ((.status == "modified") and (
+            ((.filename // "") | test("^plugins/[^/]+/\\.claude-plugin/plugin\\.json$"))
+            or ((.filename // "") | test("^(?:plugins|docs/contracts|docs/conventions)/[^/]+/CHANGELOG\\.md$"))
+            or ((.filename // "") == ".claude-plugin/marketplace.json")
+          ))
+          or ((.status == "removed") and ((.filename // "") | test("^\\.changes/[^/]+/[^/]+\\.md$")))
+        )
+      end
     )
   ') || {
     echo "::error::could not verify melodic-release[bot] PR #$pr provenance and files; refusing fail-closed."

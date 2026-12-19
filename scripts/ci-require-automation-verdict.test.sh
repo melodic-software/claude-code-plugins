@@ -391,6 +391,15 @@ CASE_AUTHOR="melodic-release[bot]" CASE_CHANGED=3 CASE_PR_DETAIL="$RELEASE_PR_WR
   "failed verified release-branch provenance or file allowlist check"
 CASE_AUTHOR="melodic-release[bot]" CASE_CHANGED=3 CASE_PR_DETAIL="$RELEASE_PR_FORK_REPO" CASE_COMMITS="$RELEASE_COMMITS_VALID" CASE_FILES="$RELEASE_FILES_VALID" run_case "melodic-release[bot] with mismatched head repo fails closed on skipped pipeline run" 1 pull_request "$SKIPPED_RUN" \
   "failed verified release-branch provenance or file allowlist check"
+DEP_FRAG_PR_VALID='{"user":{"login":"melodic-release[bot]","id":337859524},"head":{"ref":"release/dependabot-fragments","sha":"'"$HEAD"'","repo":{"full_name":"o/r"}},"commits":1,"changed_files":1}'
+DEP_FRAG_FILES_VALID='[{"filename":".changes/ai-briefing/dependabot-22411-234b8e96.md","status":"added"}]'
+DEP_FRAG_FILES_BAD='[{"filename":".changes/ai-briefing/manual-note.md","status":"added"}]'
+CASE_AUTHOR="melodic-release[bot]" CASE_CHANGED=1 CASE_PR_DETAIL="$DEP_FRAG_PR_VALID" CASE_COMMITS="$RELEASE_COMMITS_VALID" CASE_FILES="$DEP_FRAG_FILES_VALID" CASE_CHECKS="$EMPTY_CHECKS" run_case "melodic-release[bot] dependabot-fragments PR adding dependabot fragment is exempt from AI review" 0 pull_request "$GOOD_RUN" \
+  "verified release branch"
+CASE_AUTHOR="melodic-release[bot]" CASE_CHANGED=1 CASE_PR_DETAIL="$DEP_FRAG_PR_VALID" CASE_COMMITS="$RELEASE_COMMITS_VALID" CASE_FILES="$DEP_FRAG_FILES_BAD" run_case "melodic-release[bot] dependabot-fragments PR adding non-dependabot fragment fails closed" 1 pull_request "$SKIPPED_RUN" \
+  "failed verified release-branch provenance or file allowlist check"
+CASE_AUTHOR="melodic-release[bot]" CASE_CHANGED=1 CASE_PR_DETAIL='{"user":{"login":"melodic-release[bot]","id":337859524},"head":{"ref":"release/plugins","sha":"'"$HEAD"'","repo":{"full_name":"o/r"}},"commits":1,"changed_files":1}' CASE_COMMITS="$RELEASE_COMMITS_VALID" CASE_FILES="$DEP_FRAG_FILES_VALID" run_case "melodic-release[bot] release/plugins PR adding a fragment fails closed" 1 pull_request "$SKIPPED_RUN" \
+  "failed verified release-branch provenance or file allowlist check"
 run_case "dual-event skipped twin with higher id does not shadow passing pull_request_target run" 0 pull_request "$DUAL_EVENT_SKIPPED_NEWER" \
   "Publish Pipeline Verdict passed"
 CASE_REPO="$CAPTURED_REVIEW_REPO" CASE_HEAD_REPO="$CAPTURED_REVIEW_REPO" CASE_HEAD="$CAPTURED_REVIEW_HEAD" CASE_PR="$CAPTURED_REVIEW_PR" \
