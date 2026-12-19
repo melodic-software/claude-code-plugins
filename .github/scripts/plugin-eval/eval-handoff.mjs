@@ -84,7 +84,7 @@ export function isCreditStop(messages, { exitCode = null } = {}) {
 
 function creditStopResetsAt(messages) {
   const text = Array.isArray(messages) ? creditStopText(messages) : null;
-  const match = text?.match(REGAIN_ACCESS);
+  const match = text === null ? null : REGAIN_ACCESS.exec(text);
   return match ? isoSeconds(new Date(`${match[1]}T${match[2]}:${match[3]}:00Z`)) : null;
 }
 
