@@ -7,7 +7,7 @@ set -euo pipefail
 . "${BASH_SOURCE[0]%/*}/lib-verdict.sh"
 
 resolve_merge_verdict() {
-  resolve_verdict_from_run "$1" "$2" "$3" "$4" "$5" "$6" "$base_ref"
+  resolve_verdict_from_run --allow-noop-skipped "$1" "$2" "$3" "$4" "$5" "$6" "$base_ref"
 }
 
 SCRIPT_DIR="${BASH_SOURCE[0]%/*}"
@@ -220,11 +220,39 @@ TRUSTED_FILTER='
   and any(.referenced_workflows // [] | .[]; .path == "melodic-software/ci-workflows/.github/workflows/review-pull-request.yml@main" and .ref == "refs/heads/main")
 '
 
-find_trusted_pipeline_run() {
+find_trusted_pipeline_runs() {
   local repo="$1" head_sha="$2" pr_number="$3"
   gh api "repos/$repo/actions/workflows/on-pull-request-review.yml/runs?head_sha=$head_sha&per_page=20" |
     jq -c --arg sha "$head_sha" --arg repo "$repo" --argjson pr "$pr_number" \
-      "[.workflow_runs // [] | .[] | select($TRUSTED_FILTER)] | sort_by(.id) | last // {}"
+      "[.workflow_runs // [] | .[] | select($TRUSTED_FILTER)] | sort_by(.id) | reverse | .[]"
+}
+
+resolve_latest_pipeline_verdict() {
+  local repo="$1" head_sha="$2" pr_number="$3"
+  local candidate c_id c_attempt c_suite c_conclusion c_outcome
+  fp_run_id=""
+  fp_run_attempt="1"
+  fp_suite_id=""
+  fp_conclusion=""
+  fp_outcome="missing"
+  while IFS= read -r candidate; do
+    [[ -n "$candidate" ]] || continue
+    c_id="$(jq -r '.id // empty' <<<"$candidate")"
+    [[ -n "$c_id" ]] || continue
+    c_attempt="$(jq -r '.run_attempt // 1' <<<"$candidate")"
+    c_suite="$(jq -r '.check_suite_id // empty' <<<"$candidate")"
+    c_conclusion="$(jq -r '.conclusion // empty' <<<"$candidate")"
+    c_outcome="$(resolve_merge_verdict "$repo" "$c_id" "$c_attempt" "$c_suite" "$pr_number" "$c_conclusion")"
+    if [[ "$c_outcome" == "skipped" ]]; then
+      continue
+    fi
+    fp_run_id="$c_id"
+    fp_run_attempt="$c_attempt"
+    fp_suite_id="$c_suite"
+    fp_conclusion="$c_conclusion"
+    fp_outcome="$c_outcome"
+    return 0
+  done < <(find_trusted_pipeline_runs "$repo" "$head_sha" "$pr_number")
 }
 
 # shellcheck disable=SC2310 # the non-zero return IS the handled case
@@ -259,15 +287,7 @@ if [[ "$event" == "pull_request_target" ]]; then
     tier="$(jq -r '.tier // "review"' <<<"$tier_json")"
     reasons="$(jq -r '(.reasons // []) | join(",")' <<<"$tier_json")"
     if [[ "$tier" != "auto" ]]; then
-      run_json="$(find_trusted_pipeline_run "$repo" "$head_sha" "$pr_number")"
-      fp_run_id="$(jq -r '.id // empty' <<<"$run_json")"
-      fp_run_attempt="$(jq -r '.run_attempt // 1' <<<"$run_json")"
-      fp_suite_id="$(jq -r '.check_suite_id // empty' <<<"$run_json")"
-      fp_conclusion="$(jq -r '.conclusion // empty' <<<"$run_json")"
-      fp_outcome="missing"
-      if [[ -n "$fp_run_id" ]]; then
-        fp_outcome="$(resolve_merge_verdict "$repo" "$fp_run_id" "$fp_run_attempt" "$fp_suite_id" "$pr_number" "$fp_conclusion")"
-      fi
+      resolve_latest_pipeline_verdict "$repo" "$head_sha" "$pr_number"
       if [[ "$fp_outcome" != "pass" ]]; then
         skip "Dependabot PR #$pr_number is review-tier (${reasons:-policy}); awaiting Review Pull Request verdict"
       fi
@@ -304,17 +324,10 @@ if [[ "$event" == "workflow_run" && "$wr_run_path" == ".github/workflows/pr-requ
   [[ "$checks_run" != "{}" && -n "$checks_run" ]] || skip "workflow_run $wr_run_id failed trusted failed pr-require-checks verification"
   prc_attempt="$(jq -r '.run_attempt // 1' <<<"$checks_run")"
   if [[ "$prc_attempt" -lt 3 ]]; then
-    run_json="$(find_trusted_pipeline_run "$repo" "$head_sha" "$pr_number")"
-    fp_run_id="$(jq -r '.id // empty' <<<"$run_json")"
-    fp_run_attempt="$(jq -r '.run_attempt // 1' <<<"$run_json")"
-    fp_suite_id="$(jq -r '.check_suite_id // empty' <<<"$run_json")"
-    fp_conclusion="$(jq -r '.conclusion // empty' <<<"$run_json")"
-    if [[ -n "$fp_run_id" ]]; then
-      fp_outcome="$(resolve_merge_verdict "$repo" "$fp_run_id" "$fp_run_attempt" "$fp_suite_id" "$pr_number" "$fp_conclusion")"
-      if [[ "$fp_outcome" == "pass" ]]; then
-        # shellcheck disable=SC2310 # a rerun that did not start never changes the merge decision
-        maybe_rerun_ci_status "$repo" "$wr_run_id" "$prc_attempt" || true
-      fi
+    resolve_latest_pipeline_verdict "$repo" "$head_sha" "$pr_number"
+    if [[ "$fp_outcome" == "pass" ]]; then
+      # shellcheck disable=SC2310 # a rerun that did not start never changes the merge decision
+      maybe_rerun_ci_status "$repo" "$wr_run_id" "$prc_attempt" || true
     fi
   fi
   skip "PR Require Checks failed; reconciled CI Status rerun eligibility and awaiting green CI Status"
@@ -342,15 +355,7 @@ if [[ "$event" == "workflow_run" && "$wr_run_path" == ".github/workflows/pr-requ
   tier="$(jq -r '.tier // "review"' <<<"$tier_json")"
   reasons="$(jq -r '(.reasons // []) | join(",")' <<<"$tier_json")"
   if [[ "$tier" != "auto" ]]; then
-    run_json="$(find_trusted_pipeline_run "$repo" "$head_sha" "$pr_number")"
-    fp_run_id="$(jq -r '.id // empty' <<<"$run_json")"
-    fp_run_attempt="$(jq -r '.run_attempt // 1' <<<"$run_json")"
-    fp_suite_id="$(jq -r '.check_suite_id // empty' <<<"$run_json")"
-    fp_conclusion="$(jq -r '.conclusion // empty' <<<"$run_json")"
-    fp_outcome="missing"
-    if [[ -n "$fp_run_id" ]]; then
-      fp_outcome="$(resolve_merge_verdict "$repo" "$fp_run_id" "$fp_run_attempt" "$fp_suite_id" "$pr_number" "$fp_conclusion")"
-    fi
+    resolve_latest_pipeline_verdict "$repo" "$head_sha" "$pr_number"
     if [[ "$fp_outcome" != "pass" ]]; then
       skip "Dependabot PR #$pr_number is review-tier (${reasons:-policy}); awaiting Review Pull Request verdict"
     fi
@@ -369,6 +374,7 @@ if [[ "$event" == "workflow_run" && "$wr_run_path" == ".github/workflows/pr-requ
 fi
 
 wr_run_attempt="1"
+dispatch_resolved_outcome=""
 if [[ "$event" == "workflow_run" ]]; then
   run_json="$(gh api "repos/$repo/actions/runs/$wr_run_id" |
     jq -c --arg sha "$head_sha" --arg repo "$repo" --argjson pr "$pr_number" "select($TRUSTED_FILTER) // {}")"
@@ -377,11 +383,12 @@ if [[ "$event" == "workflow_run" ]]; then
   wr_suite_id="$(jq -r '.check_suite_id // empty' <<<"$run_json")"
   wr_conclusion="$(jq -r '.conclusion // empty' <<<"$run_json")"
 else
-  run_json="$(find_trusted_pipeline_run "$repo" "$head_sha" "$pr_number")"
-  wr_run_id="$(jq -r '.id // empty' <<<"$run_json")"
-  wr_run_attempt="$(jq -r '.run_attempt // 1' <<<"$run_json")"
-  wr_suite_id="$(jq -r '.check_suite_id // empty' <<<"$run_json")"
-  wr_conclusion="$(jq -r '.conclusion // empty' <<<"$run_json")"
+  resolve_latest_pipeline_verdict "$repo" "$head_sha" "$pr_number"
+  wr_run_id="$fp_run_id"
+  wr_run_attempt="$fp_run_attempt"
+  wr_suite_id="$fp_suite_id"
+  wr_conclusion="$fp_conclusion"
+  dispatch_resolved_outcome="$fp_outcome"
 fi
 
 if [[ "$event" == "workflow_dispatch" && -z "$wr_run_id" && "$pr_author" == "dependabot[bot]" && "$pr_author_id" == "$DEPENDABOT_BOT_ID" ]]; then
@@ -399,7 +406,18 @@ if [[ "$event" == "workflow_dispatch" && -z "$wr_run_id" && "$pr_author" == "dep
     pipeline_outcome="fail"
   fi
 else
-  pipeline_outcome="$(resolve_merge_verdict "$repo" "$wr_run_id" "$wr_run_attempt" "$wr_suite_id" "$pr_number" "$wr_conclusion")"
+  if [[ -n "$dispatch_resolved_outcome" ]]; then
+    if [[ "$dispatch_resolved_outcome" == "missing" ]]; then
+      pipeline_outcome="fail"
+    else
+      pipeline_outcome="$dispatch_resolved_outcome"
+    fi
+  else
+    pipeline_outcome="$(resolve_merge_verdict "$repo" "$wr_run_id" "$wr_run_attempt" "$wr_suite_id" "$pr_number" "$wr_conclusion")"
+  fi
+  if [[ "$pipeline_outcome" == "skipped" ]]; then
+    skip "On Pull Request Review run $wr_run_id skipped Review Pull Request (no-op twin or exempt trigger)"
+  fi
   if [[ "$pipeline_outcome" == "pass" && "$pr_author" == "dependabot[bot]" && "$pr_author_id" == "$DEPENDABOT_BOT_ID" ]]; then
     tier_json="$(classify_dependabot_pr "$repo" "$pr_number" "$head_sha" "$pr_json")"
     tier="$(jq -r '.tier // "review"' <<<"$tier_json")"

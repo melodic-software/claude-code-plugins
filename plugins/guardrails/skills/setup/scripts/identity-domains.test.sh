@@ -29,9 +29,10 @@ case "${OSTYPE:-}" in
 esac
 OS_FACT=$(uname -s)
 
-# The checkout this suite runs in, so it can show the script left it alone.
+# The plugin subtree this suite runs in, so it can show the script left it alone
+# without scanning unrelated plugins during test-scope tracing.
 REPO_ROOT=$(git -C "$PLUGIN_DIR" rev-parse --show-toplevel 2>/dev/null || true)
-repo_state() { [[ -z "$REPO_ROOT" ]] || git -C "$REPO_ROOT" status --porcelain --untracked-files=all 2>/dev/null; }
+repo_state() { [[ -z "$REPO_ROOT" ]] || git -C "$REPO_ROOT" status --porcelain --untracked-files=all -- "$PLUGIN_DIR" 2>/dev/null; }
 REPO_BEFORE=$(repo_state)
 
 ALPHA="$TEST_TMPDIR/trees/alpha"
