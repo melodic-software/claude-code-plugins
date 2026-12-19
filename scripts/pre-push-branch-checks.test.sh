@@ -82,6 +82,14 @@ first_plugin() {
 run_hook() {
   local input
   input="refs/heads/topic $(git -C "$f" rev-parse HEAD) refs/heads/topic $ZERO"
+  if [[ -n "${DEBUG_TRACE:-}" ]]; then
+    exec 9>&1
+    out="$(cd "$f" && printf '%s\n' "${1:-$input}" | PATH="${PATH_OVERRIDE:-$PATH}" TMPDIR="${TMP_OVERRIDE:-${TMPDIR:-/tmp}}" \
+      PRE_PUSH_BRANCH_CHECKS_DEADLINE_MS="$DEADLINE_MS" BASH_XTRACEFD=9 PS4='+ $(date +%T.%N) ${BASH_SOURCE##*/}:$LINENO: ' bash -x scripts/pre-push-branch-checks.sh origin 2>&1)"
+    rc=$?
+    DEBUG_TRACE=""
+    return
+  fi
   out="$(cd "$f" && printf '%s\n' "${1:-$input}" | PATH="${PATH_OVERRIDE:-$PATH}" TMPDIR="${TMP_OVERRIDE:-${TMPDIR:-/tmp}}" \
     PRE_PUSH_BRANCH_CHECKS_DEADLINE_MS="$DEADLINE_MS" bash scripts/pre-push-branch-checks.sh origin 2>&1)"
   rc=$?
@@ -268,13 +276,19 @@ windows_cases
 git_test_config "$f" checkout -q -f -B topic "$CATALOG_HEAD"
 farm="$f/.git/farm"
 mkdir -p "$farm"
+echo "DEBUG $(date +%T) PATH=$PATH"
 IFS=: read -r -a path_dirs <<<"$PATH"
 for d in "${path_dirs[@]}"; do
   [[ -d "$d" ]] || continue
+  echo "DEBUG $(date +%T) farm dir $d"
   find "$d" -maxdepth 1 \( -type f -o -type l \) ! -name node ! -name python3 -exec ln -s -t "$farm" {} + 2>/dev/null
 done
+echo "DEBUG $(date +%T) farm built: $(find "$farm" -maxdepth 1 | wc -l) entries"
 PATH_OVERRIDE="$farm"
+DEBUG_TRACE=1
 run_hook
+echo "DEBUG $(date +%T) farm hook rc=$rc"
+printf '%s\n' "$out" | sed 's/^/DEBUG out: /'
 expect "with no node or python3 their checks are left to CI" 0 \
   "node is not on PATH, so catalog is left to CI" "python3 is not on PATH, so plugin-options-docs is left to CI"
 PATH_OVERRIDE=""
