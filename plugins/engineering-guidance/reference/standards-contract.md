@@ -1,5 +1,5 @@
 ---
-standards-contract: 2.0.4
+standards-contract: 2.0.5
 ---
 
 <!-- GENERATED from docs/contracts/standards/README.md by scripts/sync-shared-copies.sh. Do not edit this copy:
@@ -82,7 +82,7 @@ in the index itself. A short scope preamble is allowed.
 
 ```markdown
 ---
-standards-contract: 2.0.4
+standards-contract: 2.0.5
 ---
 
 # Standards index
@@ -330,7 +330,10 @@ index, so the standards they follow reach every repository they work in.
   with neither is skipped. A `ref` naming an annotated tag object reads the
   commit it tags, and `<sha>` names that commit. Each checkout is cached
   once per `<repo>@<sha>`, built in a temporary directory and renamed into
-  place; a pinned read never refreshes, and a live read rechecks `main`
+  place. After each read the reader keeps that checkout, the most recently
+  used other checkout of the repository and any used within the last day,
+  and prunes the rest, so a printed path stays readable for at least a day
+  after its read. A pinned read never refreshes, and a live read rechecks `main`
   once the refresh window (`ORG_STANDARDS_TTL`) has passed. Exit 0 with no
   lines means no subscribed layer. `STANDARDS_SUBSCRIPTIONS_DISABLED=true`
   skips every subscription for the session.
@@ -351,7 +354,8 @@ index, so the standards they follow reach every repository they work in.
   listed again later; a concern file that moved (see Concern file); a
   dropped `standards_dir`, `guidance_dir` or `File` row; drift of either
   index since the last
-  read (Surface ids added, removed or renamed); "subscriptions not read:
+  read (Surface ids added, removed or renamed); a layer whose earlier
+  checkout was pruned, so neither its index diff nor its drift is shown; "subscriptions not read:
   user index unreadable"; an index that uses the list but declares a
   version before 1.3.0, which is still read.
 - **Without the script:** a skill reads the same files with
