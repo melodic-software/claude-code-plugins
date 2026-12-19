@@ -229,12 +229,13 @@ find_trusted_pipeline_runs() {
 
 resolve_latest_pipeline_verdict() {
   local repo="$1" head_sha="$2" pr_number="$3"
-  local candidate c_id c_attempt c_suite c_conclusion c_outcome
+  local candidates candidate c_id c_attempt c_suite c_conclusion c_outcome
   fp_run_id=""
   fp_run_attempt="1"
   fp_suite_id=""
   fp_conclusion=""
   fp_outcome="missing"
+  candidates="$(find_trusted_pipeline_runs "$repo" "$head_sha" "$pr_number")"
   while IFS= read -r candidate; do
     [[ -n "$candidate" ]] || continue
     c_id="$(jq -r '.id // empty' <<<"$candidate")"
@@ -252,7 +253,7 @@ resolve_latest_pipeline_verdict() {
     fp_conclusion="$c_conclusion"
     fp_outcome="$c_outcome"
     return 0
-  done < <(find_trusted_pipeline_runs "$repo" "$head_sha" "$pr_number")
+  done <<<"$candidates"
 }
 
 # shellcheck disable=SC2310 # the non-zero return IS the handled case
