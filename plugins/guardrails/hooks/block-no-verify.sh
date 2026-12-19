@@ -24,6 +24,8 @@ source "$_HOOK_SELF/hook-output.sh" || exit 70
 source "$_HOOK_SELF/hook-telemetry.sh" || exit 70
 # shellcheck source=hook-git-parse.sh
 source "$_HOOK_SELF/hook-git-parse.sh" || exit 70
+# shellcheck source=lefthook-content-skip.sh
+source "$_HOOK_SELF/lefthook-content-skip.sh" || exit 70
 
 start=${EPOCHREALTIME:-}
 
@@ -375,6 +377,12 @@ ps_set_item_disables() {
   done
   return 1
 }
+
+lefthook::command_skips_content "$COMMAND" && block "lefthook-content-skip" \
+  "BLOCKED: this command writes a lefthook-local skip or passes LEFTHOOK_EXCLUDE that names a guardrails content scan. $LEFTHOOK_CONTENT_SKIP_MSG"
+[[ "$TOOL_NAME" == "PowerShell" && "${COMMAND,,}" =~ env:\{?lefthook_exclude\}?[[:space:]]*=[^\;\|\&]*[\$\`] ]] &&
+  block "lefthook-content-skip" \
+    "BLOCKED: this command sets LEFTHOOK_EXCLUDE from a value this hook cannot read, so it may drop a guardrails content scan. Spell the excluded jobs out. $LEFTHOOK_CONTENT_SKIP_MSG"
 
 if [[ "$TOOL_NAME" == "PowerShell" ]]; then
   # shellcheck source=guard-requires.sh
