@@ -95,6 +95,13 @@ mkdir -p "$OUT" || die "cannot create $OUT"
 MANIFEST="${MANIFEST:-$OUT/manifest.json}"
 mkdir -p "$(dirname "$MANIFEST")" || die "cannot create manifest directory"
 
+marker_manifest=""
+if [[ "$(cd "$(dirname "$MANIFEST")" && pwd -P)" == "$(cd "$OUT" && pwd -P)" ]]; then
+  marker_manifest="$(basename "$MANIFEST")"
+fi
+jq -cn --arg m "$marker_manifest" 'if $m == "" then {} else {manifest: $m} end' >"$OUT/.fetch-boards-out" ||
+  die "cannot write $OUT/.fetch-boards-out"
+
 WORK="$(mktemp -d)" || die "cannot create temp directory"
 trap 'rm -rf "$WORK"' EXIT
 
