@@ -53,13 +53,16 @@ test('a memory agent cannot write into another agent memory directory or escape 
   ]) assert.match(decide(call('review:doc-drift-detector', path)), /denied/, path)
 })
 
-test('the memory directory is under CLAUDE_CONFIG_DIR when it is set, else under the home .claude', () => {
+test('the memory directory is under CLAUDE_CONFIG_DIR when it is set and under the home .claude', () => {
   const env = { CLAUDE_CONFIG_DIR: '/cfg' }
   assert.equal(decide(call('review:code-reviewer', '/cfg/agent-memory/review-code-reviewer/MEMORY.md'), { env }), null)
-  assert.match(decide(call('review:code-reviewer', `${MEM}/review-code-reviewer/MEMORY.md`), { env }), /denied/)
+  assert.equal(decide(call('review:code-reviewer', `${MEM}/review-code-reviewer/MEMORY.md`), { env }), null)
+  assert.match(decide(call('review:code-reviewer', '/cfg/settings.json'), { env }), /denied/)
   assert.match(decide(call('review:code-reviewer', '/cfg/agent-memory/review-code-reviewer/MEMORY.md')), /denied/)
-  assert.match(decide(call('review:code-reviewer', `${MEM}/review-code-reviewer/MEMORY.md`), { env: { CLAUDE_CONFIG_DIR: 'relative' } }), /denied/)
+  assert.match(decide(call('review:code-reviewer', '/relative/agent-memory/review-code-reviewer/MEMORY.md'), { env: { CLAUDE_CONFIG_DIR: 'relative' }, home: '' }), /denied/)
   assert.match(decide(call('review:code-reviewer', `${MEM}/review-code-reviewer/MEMORY.md`), { home: '' }), /denied/)
+  assert.match(decide(call('review:code-reviewer', `${HOME}/agent-memory/review-code-reviewer/MEMORY.md`)), /denied/)
+  assert.match(decide(call('review:code-reviewer', `${HOME}/.claude/agent-memory/code-reviewer/MEMORY.md`)), /denied/)
 })
 
 test('code-reviewer and security-reviewer may write their findings path', () => {
@@ -80,6 +83,15 @@ test('a findings-shaped path off the agent contract is denied', () => {
     '/repo/.work/reviews/20261208T220000Z-code-reviewer.md',
     '/repo/.work/reviews/Feat-X/20261208T220000Z-code-reviewer.md',
     '/repo/src/reviews/feat-x/20261208T220000Z-code-reviewer.md/../../app.ts',
+  ]) assert.match(decide(call('review:code-reviewer', path)), /denied/, path)
+})
+
+test('a findings-shaped path under a .claude directory is denied, so it cannot become a rule or command', () => {
+  for (const path of [
+    `${HOME}/.claude/rules/reviews/feat-x/20261208T220000Z-code-reviewer.md`,
+    `${HOME}/.claude/commands/reviews/feat-x/20261208T220000Z-code-reviewer.md`,
+    '/repo/.claude/rules/reviews/feat-x/20261208T220000Z-code-reviewer.md',
+    '/repo/.claude/reviews/feat-x/loosened-check-patterns.json',
   ]) assert.match(decide(call('review:code-reviewer', path)), /denied/, path)
 })
 
@@ -118,6 +130,11 @@ test('on Windows, backslash and forward slash both separate path segments', () =
   )
   assert.equal(
     decide(call('review:code-reviewer', 'C:\\repo\\.work\\reviews\\fix-a.b_c\\20261208T220000Z-code-reviewer.md'), win),
+    null,
+  )
+  assert.equal(decide(call('review:ci-log-auditor', 'D:/profiles/u/.claude/agent-memory/review-ci-log-auditor/x.md'), win), null)
+  assert.equal(
+    decide(call('review:ci-log-auditor', 'E:\\cfg\\agent-memory\\review-ci-log-auditor\\x.md'), { ...win, env: { CLAUDE_CONFIG_DIR: 'E:/cfg' } }),
     null,
   )
   assert.match(decide(call('review:ci-log-auditor', 'C:\\repo\\src\\app.ts'), win), /denied/)

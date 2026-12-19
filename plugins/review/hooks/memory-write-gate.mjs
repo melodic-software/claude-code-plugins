@@ -45,9 +45,9 @@ function inside(root, target, pathApi) {
   return rel !== '' && !pathApi.isAbsolute(rel) && segments(rel, pathApi)[0] !== '..'
 }
 
-function memoryRoot(agent, env, home, pathApi) {
-  const config = env.CLAUDE_CONFIG_DIR || (home ? pathApi.join(home, '.claude') : '')
-  return config && pathApi.isAbsolute(config) ? pathApi.join(config, 'agent-memory', `review-${agent}`) : null
+function memoryRoots(agent, env, home, pathApi) {
+  const configs = [env.CLAUDE_CONFIG_DIR, home && pathApi.join(home, '.claude')]
+  return [...new Set(configs.filter(c => c && pathApi.isAbsolute(c)).map(c => pathApi.join(c, 'agent-memory', `review-${agent}`)))]
 }
 
 function isFindingsPath(path, agent, pathApi) {
@@ -57,13 +57,16 @@ function isFindingsPath(path, agent, pathApi) {
   return agent === 'code-reviewer' && new RegExp(`/reviews/${SLUG}/loosened-check-patterns\\.json$`).test(p)
 }
 
-function permitted(raw, agent, writer, root, pathApi) {
+function permitted(raw, agent, writer, roots, pathApi) {
   const segs = segments(raw, pathApi)
   if (!raw || !pathApi.isAbsolute(raw) || segs.includes('..') || segs.includes('.')) return false
   const target = physical(raw, pathApi)
   if (!target) return false
-  const physicalRoot = root && physical(root, pathApi)
-  if (physicalRoot && inside(physicalRoot, target, pathApi)) return true
+  for (const root of roots) {
+    const physicalRoot = physical(root, pathApi)
+    if (physicalRoot && inside(physicalRoot, target, pathApi)) return true
+  }
+  if (segs.includes('.claude') || segments(target, pathApi).includes('.claude')) return false
   return writer && isFindingsPath(raw, agent, pathApi) && isFindingsPath(target, agent, pathApi)
 }
 
@@ -72,12 +75,12 @@ export function decide(payload, { pathApi = nativePath, env = process.env, home 
   if (!m || !MEMORY_AGENTS.includes(m[1])) return null
   if (payload.tool_name !== 'Write' && payload.tool_name !== 'Edit') return null
   const agent = m[1]
-  const root = memoryRoot(agent, env, home, pathApi)
-  const memoryDir = root ? `${slashed(root, pathApi)}/` : `<config dir>/agent-memory/review-${agent}/`
+  const roots = memoryRoots(agent, env, home, pathApi)
+  const memoryDir = roots.length ? roots.map(r => `${slashed(r, pathApi)}/`).join(' or ') : `<config dir>/agent-memory/review-${agent}/`
   const writer = FINDINGS_WRITERS.includes(agent)
   const allowed = writer ? `${memoryDir} or its findings path (<memory root>/reviews/<branch-slug>/<stamp>-${agent}.md)` : memoryDir
   const raw = String(payload.tool_input?.file_path ?? '')
-  if (permitted(raw, agent, writer, root, pathApi)) return null
+  if (permitted(raw, agent, writer, roots, pathApi)) return null
   return `review:${agent} ${payload.tool_name} denied: ${raw || '(no file_path)'} is outside ${allowed}`
 }
 
