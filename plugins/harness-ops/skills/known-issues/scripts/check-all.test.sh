@@ -12,8 +12,8 @@ unset "${!GHX_@}" GH_TOKEN GITHUB_TOKEN GH_HOST
 export RUNNER_TEMP="${RUNNER_TEMP:-${TMPDIR:-/tmp}}"
 export XDG_STATE_HOME="$TEST_TMPDIR/state"
 
-# shellcheck source=../../../lib/test-helpers.sh
-source "$SCRIPT_DIR/../../../lib/test-helpers.sh"
+# shellcheck source=plugins/harness-ops/lib/test-helpers.sh
+source "${SCRIPT_DIR%/*/*/*}/lib/test-helpers.sh"
 fail() {
   CASE_NUM=$((CASE_NUM + 1))
   printf 'FAIL: [%d] %s — expected %q got %q\n' "$CASE_NUM" "$1" "$2" "$3" >&2

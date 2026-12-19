@@ -4,8 +4,8 @@ set -uo pipefail
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 SCRIPT="$SCRIPT_DIR/file-provenance.sh"
 
-# shellcheck source=../../../scripts/test-helpers.sh
-source "$SCRIPT_DIR/../../../scripts/test-helpers.sh"
+# shellcheck source=plugins/harness-memory/scripts/test-helpers.sh
+source "${SCRIPT_DIR%/*/*/*}/scripts/test-helpers.sh"
 
 commit_as() {
   (cd "$1" && git add -A && git -c user.name="$2" -c user.email="bot@example.com" commit -q -m "$3")

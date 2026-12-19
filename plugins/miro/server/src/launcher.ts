@@ -20,6 +20,12 @@ const MANIFESTS = ["package.json", "package-lock.json"] as const;
 const NPM_CI_ARGS = ["ci", "--omit=dev", "--ignore-scripts", "--no-audit", "--no-fund"];
 const NPM_TIMEOUT_MS = 600_000;
 const STALE_PARTIAL_MS = 2 * NPM_TIMEOUT_MS;
+const UNUSED_MS = 7 * 24 * 3600 * 1000;
+const USED_MARK = ".last-used";
+const MARK_REFRESH_MS = 24 * 3600 * 1000;
+const INSTALL_NAME = /^[0-9a-f]{12}$/;
+const APP_NAME = /^app-[0-9a-f]{12}$/;
+const PARTIAL_NAME = /^(?:app-)?[0-9a-f]{12}\.partial-\d+$/;
 const LINE_BREAK = /\r?\n/;
 
 export class LaunchBroken extends Error {
@@ -105,12 +111,83 @@ function removeStalePartials(target: string): void {
   if (!existsSync(parent)) return;
   const cutoff = Date.now() - STALE_PARTIAL_MS;
   for (const name of readdirSync(parent)) {
-    if (!name.startsWith(`${basename(target)}.partial-`)) continue;
+    if (!PARTIAL_NAME.test(name)) continue;
     const path = join(parent, name);
     try {
       if (statSync(path).mtimeMs < cutoff) rmSync(path, { recursive: true, force: true });
     } catch {}
   }
+}
+
+function markUsed(dir: string): void {
+  try {
+    writeFileSync(join(dir, USED_MARK), "");
+  } catch {}
+}
+
+function lastUsed(dir: string): number {
+  const mark = join(dir, USED_MARK);
+  if (!existsSync(mark)) {
+    writeFileSync(mark, "");
+    return Date.now();
+  }
+  return statSync(mark).mtimeMs;
+}
+
+/**
+ * Removes the siblings of `keep` that `name` matches and no launch has marked used within
+ * UNUSED_MS. Each is renamed aside before deletion, so a copy another process holds open (a locked
+ * file on Windows) stays whole and is retried by a later launch.
+ */
+function removeUnusedSiblings(keep: string, name: RegExp): void {
+  const parent = dirname(keep);
+  const cutoff = Date.now() - UNUSED_MS;
+  let entries: string[];
+  try {
+    entries = readdirSync(parent);
+  } catch {
+    return;
+  }
+  for (const entry of entries) {
+    const path = join(parent, entry);
+    if (entry === basename(keep) || !name.test(entry)) continue;
+    const retired = `${path}.partial-${process.pid}`;
+    try {
+      if (lastUsed(path) >= cutoff) continue;
+      renameSync(path, retired);
+    } catch {
+      continue;
+    }
+    try {
+      rmSync(retired, { recursive: true, force: true });
+    } catch {}
+  }
+  removeStalePartials(keep);
+}
+
+/**
+ * Marks this launch's install and source copy used, then removes lockfile installs and source copies
+ * no launch has used within UNUSED_MS. A copy stays while any session on an older plugin version
+ * still launches from it.
+ */
+export function pruneUnused(target: string, app: string): void {
+  markUsed(target);
+  markUsed(app);
+  removeUnusedSiblings(target, INSTALL_NAME);
+  removeUnusedSiblings(app, APP_NAME);
+}
+
+/**
+ * Re-marks this launch's install and source copy every `everyMs` while the server runs, so a
+ * server running longer than UNUSED_MS keeps them from a newer launch's prune.
+ */
+export function keepMarked(target: string, app: string, everyMs = MARK_REFRESH_MS): NodeJS.Timeout {
+  const timer = setInterval(() => {
+    markUsed(target);
+    markUsed(app);
+  }, everyMs);
+  timer.unref();
+  return timer;
 }
 
 export function buildAtomically(
@@ -204,6 +281,8 @@ export async function launch(dataDir = process.env["CLAUDE_PLUGIN_DATA"]): Promi
   const target = installDir(dataDir);
   ensureDependencies(target);
   const app = ensureSource(target);
+  pruneUnused(target, app);
+  keepMarked(target, app);
   try {
     await import(pathToFileURL(join(app, "index.ts")).href);
   } catch (error) {

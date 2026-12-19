@@ -299,7 +299,7 @@ a compaction, and `converge` or a later audit gets a real before-state.
 `sync-run.sh` writes the journal around the calls the algorithm already makes.
 
 **The journal is durable across `sync` runs and session restarts, but not across the removal of its
-own marketplace.** It lives under `${CLAUDE_PLUGIN_DATA}`, and running
+own marketplace.** `sync-run.sh` keeps the newest 20 run directories and logs each removal. It lives under `${CLAUDE_PLUGIN_DATA}`, and running
 `claude plugin marketplace remove` on the marketplace this plugin came from deletes that directory
 along with every install record for the marketplace, so a remediation that needs the journal copies
 `plugins-sync/runs/` out first, or uninstalls the plugins individually with `--keep-data` instead of

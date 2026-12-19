@@ -8,6 +8,8 @@ TEST_TMPDIR="$(mktemp -d)"
 trap 'rm -rf "$TEST_TMPDIR"' EXIT
 # shellcheck source=merge-guard-fixtures.sh
 source "$(dirname "${BASH_SOURCE[0]}")/merge-guard-fixtures.sh"
+# shellcheck source=../lib/real-tool.sh
+source "$(dirname "${BASH_SOURCE[0]}")/../lib/real-tool.sh"
 
 quiet() {
   scenario unresolved requested failed failed
@@ -412,7 +414,7 @@ assert_contains "unauthenticated -> user channel too" "$OUT" '"systemMessage"'
 NOGH="$TEST_TMPDIR/nogh"
 mkdir -p "$NOGH"
 for t in bash jq cat mktemp rm git dirname timeout shfmt; do
-  p=$(command -v "$t") && ln -sf "$p" "$NOGH/$t"
+  p=$(real_tool::path "$t") && ln -sf "$p" "$NOGH/$t"
 done
 scenario unresolved none green green
 OUT=$(env PATH="$NOGH" FAKE_GH_DIR="$FIX" "$NOGH/bash" "$HOOK" <<<"$(command_json 'gh pr merge 42')" 2>/dev/null)
@@ -804,7 +806,7 @@ if ((SECONDS < 8)); then ok "budget -> returned in ${SECONDS}s"; else bad "budge
 NOTIMEOUT="$TEST_TMPDIR/notimeout"
 mkdir -p "$NOTIMEOUT"
 for t in bash jq cat mktemp rm git dirname sleep kill shfmt pgrep; do
-  p=$(command -v "$t") && ln -sf "$p" "$NOTIMEOUT/$t"
+  p=$(real_tool::path "$t") && ln -sf "$p" "$NOTIMEOUT/$t"
 done
 ln -sf "$BIN/gh" "$NOTIMEOUT/gh"
 scenario unresolved none green green

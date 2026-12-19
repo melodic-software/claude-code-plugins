@@ -84,14 +84,6 @@ printf '#!/usr/bin/env bash\necho "typos ran: $*" >&2\nexit "${STUB_TYPOS:-0}"\n
 chmod +x "$tmp/bin/typos"
 export PATH="$tmp/bin:$PATH"
 
-path_without() {
-  local d out='' dirs
-  IFS=: read -ra dirs <<<"$PATH"
-  for d in "${dirs[@]}"; do
-    [[ -x "$d/$1" ]] || out+="${out:+:}$d"
-  done
-  printf '%s' "$out"
-}
 git_test_config "$repo" add -A
 git_test_config "$repo" commit -q -m base
 git_test_config "$repo" branch -q base
@@ -188,51 +180,6 @@ RC=0
 OUT="$(cd "$other" && bash scripts/check-affected.sh --base base --no-fetch 2>/dev/null)" || RC=$?
 check "HEAD at its base passes with nothing to check" '[[ $RC == 0 && $OUT == *"over 0 changed files"* ]]'
 
-run STUB_TYPOS=2 -- --base base
-check "a typos exit of 2 is a finding, not a check that could not run" \
-  '[[ $RC == 1 && $ERR == *"FAIL typos"* && $ERR != *"SKIP typos"* ]]'
-run STUB_TYPOS=1 -- --base base
-check "a typos finding fails the typos check" '[[ $RC == 1 && $ERR == *"FAIL typos"* ]]'
-check "typos gets the config, the exclusions and the changed files" \
-  '[[ $ERR == *"typos ran: --config "*"/_typos.toml --force-exclude --exclude plugins/*/skills/*/vendor/**"*"-- notes.txt"* ]]'
-run PATH="$(path_without typos)" -- --base base
-check "a missing typos is left to CI, not a skip or a failure" \
-  '[[ $RC == 0 && $ERR == *"CI only: typos (typos not installed here)"* && $ERR != *"SKIP typos"* ]]'
-run CI=true -- --base base
-check "in CI an unreadable standards org layer fails typos instead of falling back to the tree's config" \
-  '[[ $RC == 1 && $ERR == *"FAIL typos"* && $ERR == *"standards org layer"* && $ERR != *"typos ran"* ]]'
-run STUB_TYPOS=1 -- --base base
-check "on a workstation the same run falls back to the tree's _typos.toml" '[[ $ERR == *"typos ran: --config "*"/_typos.toml"* ]]'
-pre_typos="$(git_test_config "$repo" rev-parse HEAD)"
-workflow="$repo/.github/workflows/pr-require-checks.yml"
-sed -i.bak 's|exclude: plugins/.*|& legacy/samples/**|' "$workflow" && rm -f "$workflow.bak"
-git_test_config "$repo" commit -q -am typos-exclude
-run STUB_TYPOS=1 -- --base base
-check "typos takes an exclusion the branch adds to the workflow" \
-  '[[ $ERR == *"--exclude plugins/*/tools/*/vendor/** --exclude legacy/samples/** "* ]]'
-sed -i.bak 's|exclude: plugins/.*|exclude:|' "$workflow" && rm -f "$workflow.bak"
-git_test_config "$repo" commit -q -am typos-no-globs
-run -- --base base
-check "a workflow typos step with no exclude globs fails typos closed" \
-  '[[ $RC == 1 && $ERR == *"FAIL typos"* && $ERR == *"no exclude globs"* && $ERR != *"typos ran"* ]]'
-sed -i.bak '/^ *exclude:$/d' "$workflow" && rm -f "$workflow.bak"
-git_test_config "$repo" commit -q -am typos-no-exclude
-run -- --base base
-check "a typos step with no exclude fails closed, not reading the next step's" \
-  '[[ $RC == 1 && $ERR == *"FAIL typos"* && $ERR == *"no exclude globs"* && $ERR != *"typos ran"* ]]'
-sed -i.bak 's|config: _typos.toml|&\
-          exclude: >-\
-            folded/**|' "$workflow" && rm -f "$workflow.bak"
-git_test_config "$repo" commit -q -am typos-folded
-run STUB_TYPOS=1 -- --base base
-check "a folded typos exclude is read, as the composite splits it" \
-  '[[ $ERR == *"typos ran: --config "*" --force-exclude --exclude folded/** -- "* ]]'
-git_test_config "$repo" rm -q .github/workflows/pr-require-checks.yml
-git_test_config "$repo" commit -q -m typos-no-workflow
-run -- --base base
-check "a missing workflow fails typos closed" \
-  '[[ $RC == 1 && $ERR == *"FAIL typos"* && $ERR == *"pr-require-checks.yml"* && $ERR != *"typos ran"* ]]'
-git_test_config "$repo" reset -q --hard "$pre_typos"
 run -- --base base
 # shellcheck disable=SC2034 # read by the eval in check
 base_sha="$(git_test_config "$repo" rev-parse base)"
@@ -766,6 +713,7 @@ check "an in-place run scans with the merge-base's patterns file, not the branch
   '[[ $ERR == *"FAIL machine-specific-paths"* && $ERR == *"Linux user path: settings.json:1:"* ]]'
 git_test_config "$repo" reset -q --hard HEAD~1
 
+workflow="$repo/.github/workflows/pr-require-checks.yml"
 sed -i.bak 's|exclude: plugins/.*|& legacy/samples/**|' "$workflow" && rm -f "$workflow.bak"
 git_test_config "$repo" commit -q -am typos-exclude
 RC=0

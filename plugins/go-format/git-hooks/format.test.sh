@@ -9,6 +9,8 @@ unset GIT_DIR GIT_WORK_TREE GIT_CONFIG GIT_INDEX_FILE CLAUDECODE AI_AGENT
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 CHECK="$HERE/format.sh"
 PLUGIN="$(cd "$HERE/.." && pwd)"
+# shellcheck source=../lib/real-tool.sh
+source "$PLUGIN/lib/real-tool.sh"
 if ! command -v goimports >/dev/null 2>&1; then
   echo "SKIP: goimports not on PATH -- format entry tests skipped"
   exit 0
@@ -208,7 +210,7 @@ expect "--worktree: no uncommitted change passes" "0||" "$(check "$REPO" --workt
 NOGI="$WORK/nogoimports"
 mkdir -p "$NOGI"
 for t in git bash sed awk cat mktemp rm dirname grep tr; do
-  ln -s "$(command -v "$t")" "$NOGI/$t"
+  ln -s "$(real_tool::path "$t")" "$NOGI/$t"
 done
 INSTALL_CMD='go install golang.org/x/tools/cmd/goimports@latest (needs a Go toolchain: https://go.dev/dl/)'
 new_repo

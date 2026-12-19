@@ -278,13 +278,15 @@ write_cross_probe() {
 mkdir -p "$TMP/plugins/fixture" "$TMP/plugins/alpha" "$TMP/plugins/beta"
 write_cross_probe probes-cross '["beta:x", "alpha:y", "alpha:z", "fixture:rival"]'
 run emit-plugin-eval "$TMP/probes-cross" "$TMP/plugins/fixture/probe-evals" >/dev/null 2>&1
-if grep -qxF 'plugins: ["../..", "../../../alpha", "../../../beta"]' "$TMP/plugins/fixture/probe-evals/fixture-target-pos-train-01/prompt.md"; then
+_up3="$(printf '%0.s../' {1..3})"
+if grep -qxF "plugins: [\"../..\", \"${_up3}alpha\", \"${_up3}beta\"]" "$TMP/plugins/fixture/probe-evals/fixture-target-pos-train-01/prompt.md"; then
   pass "emit-plugin-eval lists the target and each rival plugin under plugins:"
 else
   fail "emit-plugin-eval plugins: line wrong: $(grep '^plugins:' "$TMP/plugins/fixture/probe-evals/fixture-target-pos-train-01/prompt.md")"
 fi
 run emit-plugin-eval "$TMP/probes-cross" "$TMP/plugins/fixture/a/b" >/dev/null 2>&1
-if grep -qxF 'plugins: ["../../..", "../../../../alpha", "../../../../beta"]' "$TMP/plugins/fixture/a/b/fixture-target-pos-train-01/prompt.md"; then
+_up4="$(printf '%0.s../' {1..4})"
+if grep -qxF "plugins: [\"${_up3%/}\", \"${_up4}alpha\", \"${_up4}beta\"]" "$TMP/plugins/fixture/a/b/fixture-target-pos-train-01/prompt.md"; then
   pass "emit-plugin-eval computes plugins: paths from where the cases land"
 else
   fail "emit-plugin-eval plugins: paths ignore the out dir depth: $(grep '^plugins:' "$TMP/plugins/fixture/a/b/fixture-target-pos-train-01/prompt.md")"

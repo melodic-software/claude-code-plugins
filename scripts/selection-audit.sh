@@ -393,13 +393,23 @@ replay_rows() {
   done
 }
 
+REPLAY_ROOT=""
+replay_cleanup() {
+  [[ -n "$REPLAY_ROOT" ]] || return 0
+  [[ -e "$REPLAY_ROOT/wt" ]] && git worktree remove --force "$REPLAY_ROOT/wt" 2>/dev/null
+  rm -rf "$REPLAY_ROOT"
+  REPLAY_ROOT=""
+}
+
 replay_report() {
   local suite="$1" good="$2" bad="$3" report="$4" wt rows selected total errors
-  wt="$(mktemp -d "${TMPDIR:-/tmp}/selection-replay.XXXXXX")/wt"
+  REPLAY_ROOT="$(mktemp -d "${TMPDIR:-/tmp}/selection-replay.XXXXXX")" || die "cannot create a replay directory"
+  trap replay_cleanup EXIT
+  wt="$REPLAY_ROOT/wt"
   git worktree add -q --detach "$wt" "$bad" || die "cannot add a worktree at $bad"
   rows="$(replay_rows "$suite" "$good" "$bad" "$wt")"
-  git worktree remove --force "$wt"
-  rm -rf "$(dirname "$wt")"
+  replay_cleanup
+  trap - EXIT
   total=$(printf '%s' "$rows" | grep -c . || true)
   selected=$(printf '%s\n' "$rows" | grep -c $'\tselected' || true)
   errors=$(printf '%s\n' "$rows" | grep -c $'\terror:' || true)

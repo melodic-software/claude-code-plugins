@@ -27,7 +27,7 @@ mkdir -p "$CONSUMER_ROOT/tools/github-auth"
 CONSUMER_WRAPPER="$CONSUMER_ROOT/tools/github-auth/gh-bot.sh"
 : >"$CONSUMER_WRAPPER"
 EMPTY_ROOT="$(mktemp -d "$TMP_ROOT/d.XXXXXX")"
-BUNDLED="$WIT_GH_ADAPTER_DIR/../../../github-auth/gh-bot.sh"
+BUNDLED="${WIT_GH_ADAPTER_DIR%/*/*/*}/github-auth/gh-bot.sh"
 
 RESOLVED="$(CLAUDE_PROJECT_DIR="$CONSUMER_ROOT" wit_gh_resolve_bot_wrapper)"
 if [[ "$RESOLVED" -ef "$CONSUMER_WRAPPER" ]]; then
