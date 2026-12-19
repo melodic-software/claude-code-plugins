@@ -249,7 +249,8 @@ which skill to run, the order for a whole screen, or what comes after a pass.
 
 ## Gotchas
 
-- With no shell or no `node`, detect cannot run: read the project's design files yourself, treat
+- With no shell, no `node` or no Write tool, detect cannot run: skip only Step 1, still run every
+  later step and read its type files, read the project's design files yourself, treat
   `installed` as `null`, and take every setting a spoke calls resolved from
   `${CLAUDE_PLUGIN_ROOT}/reference/defaults.yaml`.
 - Reach plugin files only by the paths this skill and `concerns.json` name, listing only the

@@ -30,9 +30,9 @@ value outside a key's schema bounds is refused by the resolver instead.
 **Dropped settings.** Read `config.layers[].errors` and `error_keys`. Name every dropped key in the
 answer, with its layer and the value used instead, so a team's typo is never silent.
 
-**No resolver.** When `detect.mjs` cannot run (no shell, no `node`), read
-[`defaults.yaml`](defaults.yaml) for the key's value, say that team and personal files were not
-read, and continue. The glossary's common-usage numbers stay examples, never a key's value.
+**No resolver.** When `detect.mjs` cannot run (no shell, no `node`, no Write tool), read the team
+and personal files with the Read tool, apply the order above, take a key they leave unset from
+[`defaults.yaml`](defaults.yaml), name which files were read, and continue. The glossary's common-usage numbers stay examples, never a key's value.
 
 ## Placeholders
 
