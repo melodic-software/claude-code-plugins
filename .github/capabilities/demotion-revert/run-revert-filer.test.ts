@@ -68,6 +68,21 @@ test("fileRevertDemotionIssue sets Work status needs-triage and Priority critica
   const dir = mkdtempSync(path.join(tmpdir(), "revert-filer-test-"));
   t.after(() => rmSync(dir, { recursive: true, force: true }));
   const payloadFile = path.join(dir, "field-payload.json");
+  const issueResponseFile = path.join(dir, "issue-response.json");
+  writeFileSync(
+    issueResponseFile,
+    JSON.stringify({
+      number: 42,
+      state: "open",
+      type: {
+        color: "red",
+        description: "An unexpected problem or behavior",
+        is_enabled: true,
+        name: "Bug",
+      },
+    }),
+    "utf8",
+  );
   const ghStub = path.join(dir, "gh");
   writeFileSync(
     ghStub,
@@ -75,7 +90,20 @@ test("fileRevertDemotionIssue sets Work status needs-triage and Priority critica
 set -euo pipefail
 case "$*" in
   *"repos/o/r/issues "*)
-    printf '42 Bug\\n'
+    jq_expr=""
+    while [[ $# -gt 0 ]]; do
+      if [[ "$1" == "--jq" && $# -ge 2 ]]; then
+        jq_expr="$2"
+        shift 2
+        continue
+      fi
+      shift
+    done
+    if [[ -z "$jq_expr" ]]; then
+      cat "${issueResponseFile}"
+    else
+      jq -r "$jq_expr" "${issueResponseFile}"
+    fi
     ;;
   *"repos/o/r/issues/42/issue-field-values"*)
     cat >"${payloadFile}"
