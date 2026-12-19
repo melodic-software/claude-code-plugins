@@ -80,7 +80,7 @@ function createEvalContext(input) {
       ((loc) => defaultReadTempScratch(loc, env, platform, input.spawnSync)),
     readLocalSourceState:
       input.readLocalSourceState ??
-      ((chdirOpts, p) => defaultReadLocalSourceState(chdirOpts, p, input.spawnSync)),
+      ((chdirOpts, p, loc) => defaultReadLocalSourceState(chdirOpts, p, loc, input.spawnSync)),
     readRemoteUrl:
       input.readRemoteUrl ?? ((loc, name) => defaultReadRemoteUrl(loc, name, input.spawnSync)),
     listRemotes: input.listRemotes ?? ((loc) => defaultListRemotes(loc, input.spawnSync)),

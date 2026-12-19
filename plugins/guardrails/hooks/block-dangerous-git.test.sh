@@ -2248,9 +2248,14 @@ lps_blobless() {
     bad "fixture: could not mark $1 a blobless partial clone"
   fi
 }
-for lps_name in full shallow-blobless shallow blobless promisor-only consumer consumer-default; do
+for lps_name in full shallow-blobless shallow blobless promisor-only partialclone-only promisor-false consumer consumer-default; do
   lps_repo "$LPS/$lps_name"
 done
+if ! { git -C "$LPS/partialclone-only" config core.repositoryformatversion 1 &&
+  git -C "$LPS/partialclone-only" config extensions.partialClone origin &&
+  git -C "$LPS/promisor-false" config remote.origin.promisor false; }; then
+  bad "fixture: could not set the single-key partial-clone fixtures"
+fi
 lps_shallow "$LPS/shallow-blobless"
 lps_blobless "$LPS/shallow-blobless"
 lps_shallow "$LPS/shallow"
@@ -2285,6 +2290,8 @@ run_in "$LPS" "clone from a relative local shallow path (refused)" "git clone sh
 run "git -C <dir> clone <relative shallow path> (refused)" "git -C $LPS clone shallow-blobless dst" 2
 run "bash -c wrapping a clone from a shallow source (refused)" "bash -c 'git clone $SB $LPS/dst'" 2
 run "clone from a ~/ path to a shallow source (refused)" "git clone ~/shallow-blobless $LPS/dst" 2 HOME="$LPS"
+run "clone from a repo with only extensions.partialClone set (refused)" "git clone $LPS/partialclone-only $LPS/dst" 2
+run "clone from a repo whose promisor remote is false (allowed)" "git clone $LPS/promisor-false $LPS/dst" 0
 run "clone from a full local path (allowed)" "git clone $LPS/full $LPS/dst" 0
 run "clone --filter=blob:none from a full local file:// URL (allowed)" "git clone --filter=blob:none file://$LPS/full $LPS/dst" 0
 run "clone from a forge https URL (allowed)" "git clone --filter=blob:none $FORGE $LPS/dst" 0
@@ -2292,6 +2299,8 @@ run "clone from a forge ssh:// URL (allowed)" "git clone ssh://git@github.com/me
 run "clone from a forge scp-style URL (allowed)" "git clone git@github.com:melodic-software/claude-code-plugins.git $LPS/dst" 0
 run_in "$SB" "clone from the forge into . inside a shallow repo (destination is not the source, allowed)" "git clone $FORGE ." 0
 run "clone from a missing local path (allowed)" "git clone $LPS/missing $LPS/dst" 0
+run "clone from a //host UNC source is never probed (allowed)" "git clone //$SB $LPS/dst" 0
+run_in "$LPS/consumer" "fetch -- with a dash-led repository word (allowed)" "git fetch -- --no-get-url" 0
 run "allow-list local-partial-source → shallow clone source allowed" "git clone $SB $LPS/dst" 0 \
   CLAUDE_PLUGIN_OPTION_BLOCK_DANGEROUS_GIT_ALLOW=local-partial-source
 
@@ -2305,6 +2314,11 @@ run_in "$LPS/consumer" "fetch --all reaches the shallow remote (refused)" "git f
 run_in "$LPS/consumer" "fetch --multiple names the shallow remote (refused)" "git fetch --multiple forge local" 2
 run_in "$LPS/consumer-default" "fetch with no remote uses origin, a local shallow repo (refused)" "git fetch" 2
 run_in "$LPS/consumer-default" "pull with no remote uses origin, a local shallow repo (refused)" "git pull" 2
+run_in "$LPS/consumer-default" "fetch --multiple with no operand uses origin, a local shallow repo (refused)" "git fetch --multiple" 2
+run_in "$LPS/consumer" "fetch -j 4 skips the job count to the shallow remote (refused)" "git fetch -j 4 local" 2
+run_in "$LPS/consumer" "pull -s ours skips the strategy to the shallow remote (refused)" "git pull -s ours local main" 2
+run_in "$SB" "pull . inside a shallow repo reads its own object store (allowed)" "git pull . main" 0
+run "git -C <shallow repo> fetch from its own path (allowed)" "git -C $SB fetch $SB main" 0
 run_in "$LPS/consumer" "fetch from the forge remote (allowed)" "git fetch forge" 0
 run_in "$LPS/consumer" "fetch with no remote uses origin, a full local repo (allowed)" "git fetch" 0
 run_in "$LPS/consumer" "fetch from a full local path (allowed)" "git fetch $LPS/full main" 0

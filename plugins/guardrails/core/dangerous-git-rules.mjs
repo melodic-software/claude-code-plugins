@@ -595,7 +595,7 @@ function scanTransferOperands(sub, words, subIdx) {
 
 export function localSourcePath(src, home) {
   if (!src) return null;
-  if (/^[A-Za-z0-9._~-]+::/.test(src)) return null;
+  if (/^[A-Za-z0-9._~-]+::/.test(src) || src.startsWith("\\\\") || src.startsWith("//")) return null;
   let p;
   if (src.startsWith("file://")) {
     p = src.slice("file://".length);
@@ -629,12 +629,12 @@ function chdirOptsOf(locatingOpts) {
 function checkTransferSource(ctx, sub, src, locatingOpts) {
   const sourcePath = localSourcePath(src, ctx.env.HOME);
   if (sourcePath === null) return;
-  const kind = ctx.readLocalSourceState(chdirOptsOf(locatingOpts), sourcePath);
+  const kind = ctx.readLocalSourceState(chdirOptsOf(locatingOpts), sourcePath, locatingOpts);
   if (!kind) return;
   recordFinding(
     ctx,
     "local-partial-source",
-    `BLOCKED: git ${sub} reads from ${src}, a local ${kind} clone. A clone or fetch served from a shallow or partial (blobless) local clone nests on-demand fetches that can run for hours; one ran over 5 hours and starved the host of memory on 2026-12-18.`,
+    `BLOCKED: git ${sub} reads from ${src}, a local ${kind} clone. A clone or fetch served from a shallow or partial local clone nests on-demand fetches that can run for hours; one ran over 5 hours and starved the host of memory on 2026-12-18.`,
     "Clone or fetch from the forge URL (https:// or ssh://) instead",
   );
 }
@@ -648,7 +648,7 @@ export function evaluateFetch(ctx, sub, words, subIdx, locatingOpts) {
   const scan = scanTransferOperands(sub, words, subIdx);
   let names;
   if (scan.all) names = ctx.listRemotes(locatingOpts);
-  else if (scan.multiple) names = scan.operands;
+  else if (scan.multiple && scan.operands.length > 0) names = scan.operands;
   else names = [scan.operands[0] ?? ""];
   for (const name of names) {
     if (ctx.hardStop) return;

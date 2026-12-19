@@ -561,6 +561,23 @@ describe("real git repositories and standalone CLI", () => {
     if (tempScratchRoot) rmSync(tempScratchRoot, { recursive: true, force: true });
   });
 
+  test("a dash-led fetch repository reaches ls-remote after --, never as an option", () => {
+    const calls = [];
+    const recordingSpawn = (cmd, args, opts) => {
+      calls.push([cmd, ...args]);
+      return spawnSync(cmd, args, opts);
+    };
+    for (const command of ["git fetch -- --no-get-url", "git fetch --multiple -- --no-get-url"]) {
+      calls.length = 0;
+      const res = evaluateDangerousGitCommand({ command, cwd: repoSha1, spawnSync: recordingSpawn });
+      assert.equal(res.decision, "allow", `${command}: ${res.reason}`);
+      const lsRemote = calls.filter((c) => c.includes("ls-remote"));
+      assert.equal(lsRemote.length, 1, `${command}: one ls-remote probe`);
+      const argv = lsRemote[0];
+      assert.deepEqual(argv.slice(-3), ["--get-url", "--", "--no-get-url"], `${command}: ${argv.join(" ")}`);
+    }
+  });
+
   test("resolves SHA-1 vs SHA-256 object width across -C and wrapper chdirs", () => {
     assert.equal(
       evaluateDangerousGitCommand({

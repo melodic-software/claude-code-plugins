@@ -127,8 +127,23 @@ export function defaultReadTempScratch(locatingOpts, env, platform, run = spawnS
 
 const TRUE_CONFIG_VALUES = new Set(["", "true", "yes", "on", "1"]);
 
-export function defaultReadLocalSourceState(chdirOpts, sourcePath, run = spawnSync) {
+function readCommonDir(args, run) {
+  const res = defaultGitRun(
+    [...args, "rev-parse", "--path-format=absolute", "--git-common-dir"],
+    run,
+  );
+  if (res.status !== 0) return null;
+  return String(res.stdout ?? "")
+    .replaceAll("\r", "")
+    .replace(/\n+$/, "");
+}
+
+export function defaultReadLocalSourceState(chdirOpts, sourcePath, locatingOpts, run = spawnSync) {
   const prefix = [...chdirOpts, "-C", sourcePath];
+  const srcCommon = readCommonDir(prefix, run);
+  if (!srcCommon) return "";
+  // Fetching from the invoking repository's own object store transfers nothing.
+  if (readCommonDir(locatingOpts, run) === srcCommon) return "";
   const shallowRes = defaultGitRun([...prefix, "rev-parse", "--is-shallow-repository"], run);
   const shallow =
     shallowRes.status === 0 &&
@@ -136,7 +151,7 @@ export function defaultReadLocalSourceState(chdirOpts, sourcePath, run = spawnSy
       .replaceAll("\r", "")
       .replace(/\n+$/, "") === "true";
   const configRes = defaultGitRun(
-    [...prefix, "config", "--get-regexp", "^(extensions\\.partialclone|remote\\..*\\.promisor)$"],
+    [...prefix, "config", "--local", "--get-regexp", "^(extensions\\.partialclone|remote\\..*\\.promisor)$"],
     run,
   );
   let partial = false;
@@ -161,7 +176,7 @@ export function defaultReadLocalSourceState(chdirOpts, sourcePath, run = spawnSy
 }
 
 export function defaultReadRemoteUrl(locatingOpts, name, run = spawnSync) {
-  const res = defaultGitRun([...locatingOpts, "ls-remote", "--get-url", ...(name ? [name] : [])], run);
+  const res = defaultGitRun([...locatingOpts, "ls-remote", "--get-url", ...(name ? ["--", name] : [])], run);
   if (res.status !== 0) return name || "";
   return String(res.stdout ?? "")
     .replaceAll("\r", "")

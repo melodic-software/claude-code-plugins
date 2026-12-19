@@ -417,7 +417,7 @@ local_source_path() {
   local src="$1" head
   _lsp_path=""
   [[ -n "$src" ]] || return 1
-  if [[ "$src" =~ ^[A-Za-z0-9._~-]+:: ]]; then
+  if [[ "$src" =~ ^[A-Za-z0-9._~-]+:: || "$src" == \\\\* || "$src" == //* ]]; then
     return 1
   fi
   if [[ "$src" == file://* ]]; then
@@ -446,7 +446,7 @@ local_source_path() {
 # Reads $git_locating_opts from the calling check_segment frame.
 # shellcheck disable=SC2329  # reached via the hook::bash_parse_segments callback chain
 local_source_state() {
-  local path="$1" out line key val shallow=0 partial=0 j
+  local path="$1" out line key val shallow=0 partial=0 j src_common self_common
   local -a cdirs=()
   _lss_kind=""
   for ((j = 0; j + 1 < ${#git_locating_opts[@]}; j++)); do
@@ -455,9 +455,15 @@ local_source_state() {
       ((j++))
     fi
   done
+  src_common="$(hook::git_untrusted "${cdirs[@]}" -C "$path" rev-parse --path-format=absolute --git-common-dir 2>/dev/null)" || return 1
+  src_common="${src_common//$'\r'/}"
+  [[ -n "$src_common" ]] || return 1
+  # Fetching from the invoking repository's own object store transfers nothing.
+  self_common="$(hook::git_untrusted "${git_locating_opts[@]}" rev-parse --path-format=absolute --git-common-dir 2>/dev/null)" || self_common=""
+  [[ "${self_common//$'\r'/}" == "$src_common" ]] && return 1
   out="$(hook::git_untrusted "${cdirs[@]}" -C "$path" rev-parse --is-shallow-repository 2>/dev/null)" || out=""
   [[ "${out//$'\r'/}" == true ]] && shallow=1
-  out="$(hook::git_untrusted "${cdirs[@]}" -C "$path" config --get-regexp \
+  out="$(hook::git_untrusted "${cdirs[@]}" -C "$path" config --local --get-regexp \
     '^(extensions\.partialclone|remote\..*\.promisor)$' 2>/dev/null)" || out=""
   while IFS= read -r line; do
     line="${line%$'\r'}"
@@ -489,7 +495,7 @@ check_transfer_source() {
   local_source_path "$src" || return 0
   local_source_state "$_lsp_path" || return 0
   block "local-partial-source" \
-    "BLOCKED: git $sub reads from $src, a local $_lss_kind clone. A clone or fetch served from a shallow or partial (blobless) local clone nests on-demand fetches that can run for hours; one ran over 5 hours and starved the host of memory on 2026-12-18." \
+    "BLOCKED: git $sub reads from $src, a local $_lss_kind clone. A clone or fetch served from a shallow or partial local clone nests on-demand fetches that can run for hours; one ran over 5 hours and starved the host of memory on 2026-12-18." \
     "Clone or fetch from the forge URL (https:// or ssh://) instead"
 }
 
@@ -497,7 +503,7 @@ check_transfer_source() {
 # shellcheck disable=SC2329  # reached via the hook::bash_parse_segments callback chain
 remote_url_of() {
   local out
-  out="$(hook::git_untrusted "${git_locating_opts[@]}" ls-remote --get-url ${1:+"$1"} 2>/dev/null)" || out="${1:-}"
+  out="$(hook::git_untrusted "${git_locating_opts[@]}" ls-remote --get-url ${1:+-- "$1"} 2>/dev/null)" || out="${1:-}"
   printf '%s' "${out//$'\r'/}"
 }
 
@@ -978,7 +984,7 @@ check_segment() {
           x="${x%$'\r'}"
           [[ -n "$x" ]] && check_transfer_source "$(remote_url_of "$x")"
         done < <(hook::git_untrusted "${git_locating_opts[@]}" remote 2>/dev/null)
-      elif ((transfer_multiple)); then
+      elif ((transfer_multiple && ${#transfer_operands[@]})); then
         for x in ${transfer_operands[@]+"${transfer_operands[@]}"}; do
           check_transfer_source "$(remote_url_of "$x")"
         done
