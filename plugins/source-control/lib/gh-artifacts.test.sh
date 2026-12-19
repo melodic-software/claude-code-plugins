@@ -92,8 +92,6 @@ assert_eq "issue artifact publish creates when captured list has no matching nam
   $'issue artifact list 42 --json number,name -R o/r\nissue artifact create 42 --name mutation-report --body-file /tmp/m.md --type plan -R o/r' \
   "$(cat "$CALLS")"
 
-# Duplicate names: append a copy of a captured record with a higher number,
-# keeping every other field of the real producer shape intact.
 DUP_LIST="$TEST_TMPDIR/dup-list.json"
 jq '. + [(.[] | select(.name == "plan.md")) | .number = 5]' "$CAPTURED_LIST" >"$DUP_LIST"
 : >"$CALLS"
