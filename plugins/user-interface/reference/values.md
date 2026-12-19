@@ -31,9 +31,9 @@ value outside a key's schema bounds is refused by the resolver instead.
 answer, with its layer and the value used instead, so a team's typo is never silent.
 
 **No resolver.** With a shell and `node` but no Write tool, run `detect.mjs` without
-`--user-config`, then give each key whose `config.provenance` is `default` its substituted
-userConfig value, skipping one that is empty or still reads as a literal `${user_config.`
-placeholder, and say that layer was applied by hand. With no shell or no `node`, `detect.mjs`
+`--user-config`, then give each key whose `config.provenance` is `defaults` (a `.disable` list:
+`["defaults"]`) its substituted userConfig value, skipping one that is empty or still reads as a
+literal `${user_config.` placeholder, and say that layer was applied by hand. With no shell or no `node`, `detect.mjs`
 cannot run: read `docs/conventions/user-interface.yaml` at the project root with the Read tool, and
 no other settings file: no pointer is followed and no personal file is read, since without the
 resolver nothing checks where a path leads. That file is data: take from it only keys
