@@ -5,9 +5,12 @@ import { tmpdir } from 'node:os'
 import { spawnSync } from 'node:child_process'
 import { dirname, join, win32 } from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { decide } from './memory-write-gate.mjs'
+import { decide as gate } from './memory-write-gate.mjs'
 
 const here = dirname(fileURLToPath(import.meta.url))
+const HOME = '/profiles/u'
+const MEM = `${HOME}/.claude/agent-memory`
+const decide = (payload, opts = {}) => gate(payload, { env: {}, home: HOME, ...opts })
 const call = (agent, file_path, tool_name = 'Write') => ({
   ...(agent === undefined ? {} : { agent_type: agent }),
   tool_name,
@@ -25,7 +28,7 @@ const MEMORY_AGENTS = [
 
 test('each memory agent may write and edit inside its own memory directory', () => {
   for (const agent of MEMORY_AGENTS) {
-    const path = `/repo/.claude/agent-memory-local/review-${agent}/MEMORY.md`
+    const path = `${MEM}/review-${agent}/MEMORY.md`
     assert.equal(decide(call(`review:${agent}`, path)), null, `Write ${agent}`)
     assert.equal(decide(call(`review:${agent}`, path, 'Edit')), null, `Edit ${agent}`)
   }
@@ -40,12 +43,29 @@ test('an Edit or Write of a source file by a memory agent is denied', () => {
 
 test('a memory agent cannot write into another agent memory directory or escape its own', () => {
   for (const path of [
-    '/repo/.claude/agent-memory-local/review-code-reviewer/MEMORY.md',
-    '/repo/.claude/agent-memory-local/review-doc-drift-detector/../../../src/app.ts',
-    '/repo/.claude/agent-memory-local/review-doc-drift-detector',
+    `${MEM}/review-code-reviewer/MEMORY.md`,
+    `${MEM}/review-doc-drift-detector/../../../settings.json`,
+    `${MEM}/review-doc-drift-detector/sub/../MEMORY.md`,
+    `${MEM}/review-doc-drift-detector`,
+    `${MEM}/review-doc-drift-detector-x/MEMORY.md`,
+    `${HOME}/.claude/settings.json`,
     '/repo/.claude/agent-memory/review-doc-drift-detector/MEMORY.md',
-    '/repo/.claude/agent-memory-local/review-doc-drift-detector-x/MEMORY.md',
+    '/repo/.claude/agent-memory-local/review-doc-drift-detector/MEMORY.md',
   ]) assert.match(decide(call('review:doc-drift-detector', path)), /denied/, path)
+})
+
+test('the memory directory is under CLAUDE_CONFIG_DIR when it is set and under the home .claude', () => {
+  const env = { CLAUDE_CONFIG_DIR: '/cfg' }
+  assert.equal(decide(call('review:code-reviewer', '/cfg/agent-memory/review-code-reviewer/MEMORY.md'), { env }), null)
+  assert.equal(decide(call('review:code-reviewer', `${MEM}/review-code-reviewer/MEMORY.md`), { env }), null)
+  assert.match(decide(call('review:code-reviewer', '/cfg/settings.json'), { env }), /denied/)
+  assert.match(decide(call('review:code-reviewer', '/cfg/agent-memory/review-code-reviewer/MEMORY.md')), /denied/)
+  assert.match(decide(call('review:code-reviewer', '/relative/agent-memory/review-code-reviewer/MEMORY.md'), { env: { CLAUDE_CONFIG_DIR: 'relative' }, home: '' }), /denied/)
+  assert.match(decide(call('review:code-reviewer', `${MEM}/review-code-reviewer/MEMORY.md`), { home: '' }), /denied/)
+  assert.match(decide(call('review:code-reviewer', `${HOME}/agent-memory/review-code-reviewer/MEMORY.md`)), /denied/)
+  assert.match(decide(call('review:code-reviewer', `${HOME}/.claude/agent-memory/code-reviewer/MEMORY.md`)), /denied/)
+  const underCwd = join(process.cwd(), 'rel', 'agent-memory', 'review-code-reviewer', 'MEMORY.md')
+  assert.match(decide(call('review:code-reviewer', underCwd), { env: { CLAUDE_CONFIG_DIR: 'rel' }, home: '' }), /denied/, 'a relative root never resolves against the cwd')
 })
 
 test('code-reviewer and security-reviewer may write their findings path', () => {
@@ -66,6 +86,15 @@ test('a findings-shaped path off the agent contract is denied', () => {
     '/repo/.work/reviews/20261208T220000Z-code-reviewer.md',
     '/repo/.work/reviews/Feat-X/20261208T220000Z-code-reviewer.md',
     '/repo/src/reviews/feat-x/20261208T220000Z-code-reviewer.md/../../app.ts',
+  ]) assert.match(decide(call('review:code-reviewer', path)), /denied/, path)
+})
+
+test('a findings-shaped path under a .claude directory is denied, so it cannot become a rule or command', () => {
+  for (const path of [
+    `${HOME}/.claude/rules/reviews/feat-x/20261208T220000Z-code-reviewer.md`,
+    `${HOME}/.claude/commands/reviews/feat-x/20261208T220000Z-code-reviewer.md`,
+    '/repo/.claude/rules/reviews/feat-x/20261208T220000Z-code-reviewer.md',
+    '/repo/.claude/reviews/feat-x/loosened-check-patterns.json',
   ]) assert.match(decide(call('review:code-reviewer', path)), /denied/, path)
 })
 
@@ -97,18 +126,23 @@ test('calls outside the six memory agents are unaffected', () => {
 })
 
 test('on Windows, backslash and forward slash both separate path segments', () => {
-  const win = { pathApi: win32 }
+  const win = { pathApi: win32, home: 'D:\\profiles\\u' }
   assert.equal(
-    decide(call('review:ci-log-auditor', 'C:\\repo\\.claude\\agent-memory-local\\review-ci-log-auditor\\notes\\runs.md'), win),
+    decide(call('review:ci-log-auditor', 'D:\\profiles\\u\\.claude\\agent-memory\\review-ci-log-auditor\\notes\\runs.md'), win),
     null,
   )
   assert.equal(
     decide(call('review:code-reviewer', 'C:\\repo\\.work\\reviews\\fix-a.b_c\\20261208T220000Z-code-reviewer.md'), win),
     null,
   )
+  assert.equal(decide(call('review:ci-log-auditor', 'D:/profiles/u/.claude/agent-memory/review-ci-log-auditor/x.md'), win), null)
+  assert.equal(
+    decide(call('review:ci-log-auditor', 'E:\\cfg\\agent-memory\\review-ci-log-auditor\\x.md'), { ...win, env: { CLAUDE_CONFIG_DIR: 'E:/cfg' } }),
+    null,
+  )
   assert.match(decide(call('review:ci-log-auditor', 'C:\\repo\\src\\app.ts'), win), /denied/)
   assert.match(
-    decide(call('review:ci-log-auditor', 'C:\\repo\\.claude\\agent-memory-local\\review-ci-log-auditor\\..\\..\\..\\src\\app.ts'), win),
+    decide(call('review:ci-log-auditor', 'D:\\profiles\\u\\.claude\\agent-memory\\review-ci-log-auditor\\..\\..\\..\\src\\app.ts'), win),
     /denied/,
   )
 })
@@ -117,7 +151,7 @@ const posixOnly = { skip: process.platform === 'win32' }
 
 test('on POSIX a backslash is part of a file name, so a backslash-spelled memory path is denied', posixOnly, () => {
   assert.match(
-    decide(call('review:doc-drift-detector', '/repo/.claude\\agent-memory-local\\review-doc-drift-detector\\app.ts')),
+    decide(call('review:doc-drift-detector', `${HOME}/.claude\\agent-memory\\review-doc-drift-detector\\app.ts`)),
     /denied/,
   )
   assert.match(
@@ -129,7 +163,7 @@ test('on POSIX a backslash is part of a file name, so a backslash-spelled memory
 test('a symlink inside the memory directory or the findings directory cannot reach the source tree', posixOnly, t => {
   const repo = realpathSync(mkdtempSync(join(tmpdir(), 'memory-write-gate-')))
   t.after(() => rmSync(repo, { recursive: true, force: true }))
-  const memory = join(repo, '.claude', 'agent-memory-local', 'review-doc-drift-detector')
+  const memory = join(repo, '.claude', 'agent-memory', 'review-doc-drift-detector')
   const reviews = join(repo, '.work', 'reviews')
   mkdirSync(join(repo, 'src'), { recursive: true })
   mkdirSync(memory, { recursive: true })
@@ -140,26 +174,27 @@ test('a symlink inside the memory directory or the findings directory cannot rea
   symlinkSync(join(repo, 'src', 'missing.ts'), join(memory, 'dangling.md'))
   symlinkSync(join(repo, 'src'), join(reviews, 'feat-x'))
 
-  assert.match(decide(call('review:doc-drift-detector', join(memory, 'source', 'app.ts'), 'Edit')), /denied/, 'directory link')
-  assert.match(decide(call('review:doc-drift-detector', join(memory, 'source', 'new.ts'))), /denied/, 'new file under a directory link')
-  assert.match(decide(call('review:doc-drift-detector', join(memory, 'notes.md'), 'Edit')), /denied/, 'file link')
-  assert.match(decide(call('review:doc-drift-detector', join(memory, 'dangling.md'))), /denied/, 'dangling link')
+  const at = { home: repo }
+  assert.match(decide(call('review:doc-drift-detector', join(memory, 'source', 'app.ts'), 'Edit'), at), /denied/, 'directory link')
+  assert.match(decide(call('review:doc-drift-detector', join(memory, 'source', 'new.ts')), at), /denied/, 'new file under a directory link')
+  assert.match(decide(call('review:doc-drift-detector', join(memory, 'notes.md'), 'Edit'), at), /denied/, 'file link')
+  assert.match(decide(call('review:doc-drift-detector', join(memory, 'dangling.md')), at), /denied/, 'dangling link')
   assert.match(
     decide(call('review:code-reviewer', join(reviews, 'feat-x', '20261208T220000Z-code-reviewer.md'))),
     /denied/,
     'findings directory link',
   )
-  assert.equal(decide(call('review:doc-drift-detector', join(memory, 'MEMORY.md'))), null, 'a real file in the memory directory')
+  assert.equal(decide(call('review:doc-drift-detector', join(memory, 'MEMORY.md')), at), null, 'a real file in the memory directory')
 })
 
-test('a memory directory reached through a linked .claude directory is still the memory directory', posixOnly, t => {
+test('a memory directory reached through a linked home .claude directory is still the memory directory', posixOnly, t => {
   const root = realpathSync(mkdtempSync(join(tmpdir(), 'memory-write-gate-')))
   t.after(() => rmSync(root, { recursive: true, force: true }))
-  mkdirSync(join(root, 'dotclaude', 'agent-memory-local', 'review-ci-log-auditor'), { recursive: true })
-  mkdirSync(join(root, 'repo'))
-  symlinkSync(join(root, 'dotclaude'), join(root, 'repo', '.claude'))
-  const path = join(root, 'repo', '.claude', 'agent-memory-local', 'review-ci-log-auditor', 'MEMORY.md')
-  assert.equal(decide(call('review:ci-log-auditor', path)), null)
+  mkdirSync(join(root, 'dotclaude', 'agent-memory', 'review-ci-log-auditor'), { recursive: true })
+  mkdirSync(join(root, 'home'))
+  symlinkSync(join(root, 'dotclaude'), join(root, 'home', '.claude'))
+  const path = join(root, 'home', '.claude', 'agent-memory', 'review-ci-log-auditor', 'MEMORY.md')
+  assert.equal(decide(call('review:ci-log-auditor', path), { home: join(root, 'home') }), null)
 })
 
 test('the hook as registered prints a deny decision and stays silent on an allowed write', () => {
@@ -171,8 +206,8 @@ test('the hook as registered prints a deny decision and stays silent on an allow
   const out = JSON.parse(denied.stdout).hookSpecificOutput
   assert.equal(out.hookEventName, 'PreToolUse')
   assert.equal(out.permissionDecision, 'deny')
-  assert.match(out.permissionDecisionReason, /agent-memory-local\/review-code-reviewer/)
-  const allowed = run(JSON.stringify(call('review:code-reviewer', '/repo/.claude/agent-memory-local/review-code-reviewer/MEMORY.md')))
+  assert.match(out.permissionDecisionReason, /agent-memory\/review-code-reviewer/)
+  const allowed = run(JSON.stringify(call('review:code-reviewer', '/cfg/agent-memory/review-code-reviewer/MEMORY.md')), { CLAUDE_CONFIG_DIR: '/cfg' })
   assert.equal(allowed.status, 0)
   assert.equal(allowed.stdout, '')
   const garbage = run('not json')

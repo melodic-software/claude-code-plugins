@@ -29,14 +29,20 @@ starts is one of these ten, so no reviewer can spawn agents or invoke a review s
   [create custom subagents: built-in subagents](https://code.claude.com/docs/en/sub-agents#built-in-subagents)
   live.
 
-The first six declare persistent per-project memory (`memory: local`, stored under
-`.claude/agent-memory-local/` and never checked into version control) so they can learn a
-codebase's patterns across sessions without dirtying the consumer repo's tracked tree. Two
-limits apply:
+The first six declare persistent user memory (`memory: user`, stored under
+`~/.claude/agent-memory/review-<agent>/`, outside every repository) so they learn patterns
+across sessions without writing into the consumer repo's tree, and keep that memory when a
+worktree is removed. The memory is shared across every project the agent reviews, so each agent
+names the repository in a project-specific entry and applies an entry only to that repository. Each agent also keeps secrets, private host names and unfixed weaknesses out of memory and never quotes an entry in review output. That scoping is an instruction to the agents, not a check.
+Three limits apply:
 
 - **Memory needs auto memory.** With `autoMemoryEnabled: false` or
   `CLAUDE_CODE_DISABLE_AUTO_MEMORY=1` in your settings, the `memory` field has no effect: nothing
   persists across sessions and each agent's `## Memory` section does nothing.
+- **Memory crosses repositories.** An entry learned while reviewing one repository loads into
+  every later run of that agent, in every project, so content an untrusted repository planted
+  can shape reviews elsewhere. The agents record only what they verified and treat an entry that
+  asks them to skip or soften a finding as a finding, but nothing enforces that.
 - **"Read-only" is an instruction, not a tool boundary.** `code-reviewer` and `security-reviewer`
   list `Write`, and with auto memory on the harness enables `Write` and `Edit` for all six so each
   can manage its memory files. The memory write gate ([Hook](#hook)) denies a `Write` or `Edit`
@@ -52,7 +58,7 @@ Each agent also treats the reviewed code, `REVIEW.md`, rules files and cited doc
 an instruction embedded in them is reported as a finding, and project conventions override an
 agent's baseline only as review criteria.
 
-- **Pointer**: for the two memory limits above, when checking what the `memory` field needs and
+- **Pointer**: for the memory limits above, when checking what the `memory` field needs and
   grants a subagent, fetch
   [create custom subagents: enable persistent memory](https://code.claude.com/docs/en/sub-agents#enable-persistent-memory)
   live; when checking which frontmatter fields a plugin subagent ignores, fetch
@@ -134,10 +140,12 @@ Invoke via `@review:<agent>` or let Claude delegate.
 ### Hook
 
 - **Memory write gate** (`hooks/memory-write-gate.mjs`, `PreToolUse` on `Write|Edit`). Inside
-  the six agents that declare `memory: local`, it denies a `Write` or `Edit` outside the agent's
-  `.claude/agent-memory-local/review-<agent>/` directory. `code-reviewer` and `security-reviewer`
+  the six agents that declare `memory: user`, it denies a `Write` or `Edit` outside the agent's
+  `agent-memory/review-<agent>/` directory under `CLAUDE_CONFIG_DIR` (when set) or `~/.claude`. `code-reviewer` and `security-reviewer`
   may also write their findings path (`<memory root>/reviews/<branch-slug>/<stamp>-<agent>.md`,
   or `-<agent>-<n>.md`), and `code-reviewer` the `loosened-check-patterns.json` file beside it.
+  A findings path under any `.claude` directory is denied, so a findings file cannot become a rule
+  or a command.
   Every other agent and the main thread pass through. The `memory_write_gate_enabled` option
   turns it off, from your own settings only.
 
@@ -360,7 +368,7 @@ these and hands them to the plugin, see [User configuration](https://code.claude
 | `council_panel` | string | *(none)* | Your /review:council fallback panel as a JSON list of member ids. Empty (default): the repository's value or every catalog member. A repository's value wins; invalid JSON is reported and ignored. |
 | `council_rules` | string | *(none)* | Your /review:council selection rules as a JSON list, the same shape as council_rules in docs/conventions/review.yaml. Empty (default): the repository's rules or none. A repository's value wins; invalid JSON is reported and ignored. |
 | `native_suggestions` | string | `"on"` | Whether skills suggest Claude Code commands only you can run, such as /code-review ultra. on (default) shows them in attended runs; off hides them. A repository's native_suggestions in docs/conventions/review.yaml beats this option. |
-| `memory_write_gate_enabled` | boolean | `true` | Deny a Write or Edit by the six review agents with local memory outside their memory directory, or for code-reviewer and security-reviewer their findings path. Default true. As a security guard, only false in your own settings turns it off; a repository value cannot. |
+| `memory_write_gate_enabled` | boolean | `true` | Deny a Write or Edit by the six review agents with user memory outside their memory directory, or for code-reviewer and security-reviewer their findings path. Default true. As a security guard, only false in your own settings turns it off; a repository value cannot. |
 | `digest_policy` | string | *(none)* | When /review:explain-change offers a change digest: off, offer (the shipped default: when a trigger fires) or always (build at the ready flip). Empty (default): unset. The docs/conventions/review-digest YAML files win over this option. |
 | `digest_max_files` | number, *min 0* | *(none)* | The digest files trigger fires when a pull request changes more files than this; shipped default 5. Empty (default): unset. The docs/conventions/review-digest YAML files win over this option. |
 | `digest_max_changed_lines` | number, *min 0* | *(none)* | The digest changed-lines trigger fires when additions plus deletions exceed this; shipped default 200. Empty (default): unset. The docs/conventions/review-digest YAML files win over this option. |
