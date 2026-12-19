@@ -116,10 +116,9 @@ In the second, "every item here" is the `touch` concern's symptoms and their fix
    `node "${CLAUDE_PLUGIN_ROOT}/scripts/detect.mjs" --project "<project root>" --config --user-config "<that file>"`
    and delete the file. Read `project`, `config.values`, `config.provenance` and `config.layers`.
    Find the project's tokens and conventions. Judge each value against the order in
-   [values.md](../../reference/values.md). With no shell, no `node` or no Write tool, skip only
-   this step: read the same signals and the team and personal files by hand, as values.md "No
-   resolver" says, and run every later step.
-   Read that file, and every other plugin file this skill names, with the Read tool, never through
+   [values.md](../../reference/values.md). With no shell, no `node` or no Write tool,
+   follow values.md "No resolver" ([values.md](../../reference/values.md)), which says what runs instead, and run every later step.
+   Read `${CLAUDE_PLUGIN_ROOT}/reference/defaults.yaml`, and every other plugin file this skill names, with the Read tool, never through
    a shell command.
 2. **Scope.** Settle the files in scope from the scope argument and `<target>`: the diff, the tree,
    or the named target in full; for `launch`, the tree or the path it was given. Name the stack of
@@ -226,7 +225,8 @@ finding is below Blocking, the verdict is **Approve with changes**.
 With `--fix`, finish the report, then show the exact diff of every finding, numbered in one list and
 grouped by concern, and ask which to apply. When findings change the same lines, each still gets its
 own numbered diff, written against the result of the numbers before it: never one diff for several
-findings, elided lines, or a change told in prose. Apply only what the user types after seeing that list:
+findings, elided lines, or a change told in prose. Apply changes with the Edit tool only; without it, show the diffs and stop, never
+applying them through a shell command. Apply only what the user types after seeing that list:
 
 - **numbers**, one or several;
 - **a concern `id`**, for that concern's whole group, when more than one concern ran;

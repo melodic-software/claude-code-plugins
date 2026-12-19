@@ -9,8 +9,8 @@
       "why": "a short reviewed line, then the Blocked verdict, then the finding"
     },
     {
-      "answer": "**Verdict: Blocked.** The copy button has no accessible name, and nothing announces the copy result. The `accessibility` and `states` concerns ran; `touch` is left for a later pass. I skipped the detect step because this run cannot write files.\n\n| Severity | Before | After | Why |\n| --- | --- | --- | --- |\n| Blocking | `<button onClick={copy}>` at `src/components/CodeBlock.tsx:16` | `<button aria-label=\"Copy code\" onClick={copy}>` | An icon-only button with no name is announced as \"button\"; verified from code |",
-      "why": "the Blocked verdict shares its paragraph with the concerns that ran and a skipped step, before any finding"
+      "answer": "**Verdict: Blocked.** The copy button has no accessible name. The `accessibility` and `states` concerns ran; `touch` is left for a later pass. I skipped the detect step because this run cannot write files.\n\n| Severity | Before | After | Why |\n| --- | --- | --- | --- |\n| Blocking | `<button onClick={copy}>` at `src/components/CodeBlock.tsx:16` | `<button aria-label=\"Copy code\" onClick={copy}>` | An icon-only button with no name is announced as \"button\"; verified from code |",
+      "why": "the one-line Blocked verdict also names the concerns that ran and a skipped step, before any finding"
     }
   ],
   "fail": [

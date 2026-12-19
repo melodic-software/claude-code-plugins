@@ -49,10 +49,9 @@ Run the steps in order before writing CSS: step 3 needs what steps 1 and 2 found
    `project.style_files`, `project.docs`, and `config.values`, `config.provenance`, `config.prose`. Then find what
    detect cannot: the project's written CSS conventions and the existing component nearest to the
    one you are writing. Pick and write every value as
-   [values.md](../../reference/values.md) says. With no shell, no Write tool or no `node`, read the
-   same signals by hand and take each key's value from
-   `${CLAUDE_PLUGIN_ROOT}/reference/defaults.yaml`.
-   Read that file, and every other plugin file this skill names, with the Read tool, never through
+   [values.md](../../reference/values.md) says. With no shell, no Write tool or no `node`,
+   follow values.md "No resolver" ([values.md](../../reference/values.md)), which says what runs instead.
+   Read `${CLAUDE_PLUGIN_ROOT}/reference/defaults.yaml`, and every other plugin file this skill names, with the Read tool, never through
    a shell command.
 2. **Identify the stack and research what you do not know.** Name the styling mechanism from the
    files themselves, never from a framework's name alone. For what you are not sure of,
