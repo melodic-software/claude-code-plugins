@@ -179,15 +179,14 @@ def _virtual_disk_reasons(path: Path) -> list[str]:
     return reasons
 
 
-def _ancestor_node_reasons(
+def _ancestor_nodes(
     path: Path,
     target: Path,
     folded_names: _CasefoldedNames,
     known_linux_mounts: set[Path] | None,
     node_cache: dict[tuple[Path, bool | None], tuple[str, ...]] | None,
-    admitted_link: Callable[[Path], bool] | None = None,
-) -> list[str]:
-    reasons: list[str] = []
+) -> list[tuple[Path, tuple[str, ...]]]:
+    nodes: list[tuple[Path, tuple[str, ...]]] = []
     current = path
     while is_within(current, target):
         key = (current, path == target if current == target else None)
@@ -198,12 +197,23 @@ def _ancestor_node_reasons(
             )
             if node_cache is not None:
                 node_cache[key] = node
-        if admitted_link is not None and admitted_link(current):
-            node = tuple(r for r in node if r != "symlink-junction-or-reparse-point")
-        reasons.extend(node)
+        nodes.append((current, node))
         if current == target:
             break
         current = current.parent
+    return nodes
+
+
+def _ancestor_node_reasons(
+    nodes: Iterable[tuple[Path, tuple[str, ...]]],
+    admitted_link: Callable[[Path], bool] | None = None,
+) -> list[str]:
+    reasons: list[str] = []
+    for current, node in nodes:
+        if admitted_link is not None and admitted_link(current):
+            reasons.extend(r for r in node if r != "symlink-junction-or-reparse-point")
+        else:
+            reasons.extend(node)
     return reasons
 
 
@@ -239,11 +249,7 @@ def hard_protection(
     reasons.extend(_virtual_disk_reasons(path))
     reasons.extend(
         _ancestor_node_reasons(
-            path,
-            target,
-            folded_names,
-            known_linux_mounts,
-            node_cache,
+            _ancestor_nodes(path, target, folded_names, known_linux_mounts, node_cache),
             _link_admission(candidate, admitted_links),
         )
     )

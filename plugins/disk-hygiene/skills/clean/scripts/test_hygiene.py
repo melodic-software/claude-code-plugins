@@ -5566,13 +5566,22 @@ class InnerSymlinkCandidateTests(unittest.TestCase):
         except OSError as exc:
             self.skipTest(f"symlink unavailable: {exc}")
 
-    def preview(self, relative: str = "stale") -> tuple[dict, dict, dict]:
-        snapshot = hygiene.scan_tree(self.target, hygiene.load_policy(None))
-        plan = {"version": 1, "tier": "high", "candidates": [candidate(relative)]}
+    def preview(
+        self, relative: str = "stale"
+    ) -> tuple[dict[str, Any], dict[str, Any], dict[str, Any]]:
+        snapshot: dict[str, Any] = hygiene.scan_tree(
+            self.target, hygiene.load_policy(None)
+        )
+        plan: dict[str, Any] = {
+            "version": 1,
+            "tier": "high",
+            "candidates": [candidate(relative)],
+        }
         return snapshot, plan, hygiene.preview(snapshot, plan)
 
     def blockers(self, relative: str = "stale") -> list[str]:
-        return self.preview(relative)[2]["candidates"][0]["blockers"]
+        result = self.preview(relative)[2]
+        return cast("list[str]", result["candidates"][0]["blockers"])
 
     @unittest.skipUnless(
         hygiene.os_key() == "linux", "the real Linux execution gate is required"
@@ -5637,7 +5646,7 @@ class InnerSymlinkCandidateTests(unittest.TestCase):
         alias = self.stale / "alias.txt"
         self.link(alias, "data/real.txt")
         snapshot, plan, result = self.preview()
-        ready = {**result, "status": "ready-for-explicit-approval"}
+        ready: dict[str, Any] = {**result, "status": "ready-for-explicit-approval"}
         os.unlink(alias)
         self.link(alias, self.base)
         with (
@@ -5663,14 +5672,13 @@ class InnerSymlinkCandidateTests(unittest.TestCase):
         alias = self.stale / "alias.txt"
         self.link(alias, "data/real.txt")
         self.assertTrue(hygiene.is_unlinkable_inner_link(alias, self.stale))
-        with mock.patch.object(
-            Path,
-            "lstat",
-            autospec=True,
-            side_effect=lambda path: StatWithAttributes(
+
+        def reparse_lstat(path: Path) -> StatWithAttributes:
+            return StatWithAttributes(
                 os.lstat(path), hygiene.FILE_ATTRIBUTE_REPARSE_POINT
-            ),
-        ):
+            )
+
+        with mock.patch.object(Path, "lstat", autospec=True, side_effect=reparse_lstat):
             self.assertFalse(hygiene.is_unlinkable_inner_link(alias, self.stale))
 
     def test_hard_protection_without_a_candidate_keeps_blocking_links(self) -> None:
