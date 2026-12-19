@@ -34,11 +34,19 @@ esac
 commit() { git_test_config "$1" add -A && git_test_config "$1" commit -qm "$2"; }
 
 snapshot() {
-  local dir
+  local dir tree
   fixture_tree::build "$1" --git --label "$2" || return 1
   dir="${!1}"
   printf '%s\n' "$OBJECTS" >"$dir/.git/objects/info/alternates"
-  git_test_config "$dir" update-ref refs/heads/main "$REAL_HEAD" &&
+  git_test_config "$dir" read-tree "$REAL_HEAD" &&
+    git_test_config "$dir" rm -r -q --cached --ignore-unmatch -- plugins .github .claude .lefthook lib prompts vendor \
+      ':(exclude,glob)plugins/*/.claude-plugin/**' \
+      ':(exclude,glob)plugins/*/README.md' \
+      ':(exclude,glob)plugins/*/CHANGELOG.md' \
+      ':(exclude,glob)plugins/*/skills/*/SKILL.md' \
+      ':(exclude)plugins/session-flow/skills/workflow/context/steps.md' &&
+    tree="$(git_test_config "$dir" write-tree)" &&
+    git_test_config "$dir" update-ref refs/heads/main "$(git_test_config "$dir" commit-tree "$tree" -p "$REAL_HEAD" -m "fixture: plugin files the hook reads")" &&
     git_test_config "$dir" symbolic-ref HEAD refs/heads/main &&
     git_test_config "$dir" read-tree -u --reset HEAD || return 1
   cp "$HOOK" "$dir/scripts/pre-push-branch-checks.sh"
@@ -74,6 +82,14 @@ first_plugin() {
 run_hook() {
   local input
   input="refs/heads/topic $(git -C "$f" rev-parse HEAD) refs/heads/topic $ZERO"
+  if [[ -n "${DEBUG_TRACE:-}" ]]; then
+    exec 9>&1
+    out="$(cd "$f" && printf '%s\n' "${1:-$input}" | PATH="${PATH_OVERRIDE:-$PATH}" TMPDIR="${TMP_OVERRIDE:-${TMPDIR:-/tmp}}" \
+      PRE_PUSH_BRANCH_CHECKS_DEADLINE_MS="$DEADLINE_MS" BASH_XTRACEFD=9 PS4='+ $(date +%T.%N) ${BASH_SOURCE##*/}:$LINENO: ' bash -x scripts/pre-push-branch-checks.sh origin 2>&1)"
+    rc=$?
+    DEBUG_TRACE=""
+    return
+  fi
   out="$(cd "$f" && printf '%s\n' "${1:-$input}" | PATH="${PATH_OVERRIDE:-$PATH}" TMPDIR="${TMP_OVERRIDE:-${TMPDIR:-/tmp}}" \
     PRE_PUSH_BRANCH_CHECKS_DEADLINE_MS="$DEADLINE_MS" bash scripts/pre-push-branch-checks.sh origin 2>&1)"
   rc=$?
@@ -230,6 +246,11 @@ if [[ "$out" != *"defaultEnabled"* && "$out" != *"plugin-contracts"* ]]; then
 else
   fail "the push ran or named the contract validator: $out"
 fi
+if [[ "$out" != *"left to CI"* && "$out" != *"could not run"* ]]; then
+  ok "a plugin.json branch runs all five whole-branch checks to completion on the fixture"
+else
+  fail "a whole-branch check did not run to completion on the fixture: $out"
+fi
 
 topic
 jq '.plugins[0].tags = ["drift"]' "$f/.claude-plugin/marketplace.json" >"$f/.git/mp.tmp" && mv "$f/.git/mp.tmp" "$f/.claude-plugin/marketplace.json"
@@ -255,13 +276,28 @@ windows_cases
 git_test_config "$f" checkout -q -f -B topic "$CATALOG_HEAD"
 farm="$f/.git/farm"
 mkdir -p "$farm"
+echo "DEBUG $(date +%T) PATH=$PATH"
 IFS=: read -r -a path_dirs <<<"$PATH"
 for d in "${path_dirs[@]}"; do
   [[ -d "$d" ]] || continue
+  echo "DEBUG $(date +%T) farm dir $d"
   find "$d" -maxdepth 1 \( -type f -o -type l \) ! -name node ! -name python3 -exec ln -s -t "$farm" {} + 2>/dev/null
 done
+echo "DEBUG $(date +%T) farm built: $(find "$farm" -maxdepth 1 | wc -l) entries"
 PATH_OVERRIDE="$farm"
+DEADLINE_MS=20000
+for loop_n in $(seq 1 30); do
+  s_ms=${EPOCHREALTIME/./}
+  run_hook
+  e_ms=${EPOCHREALTIME/./}
+  echo "LOOP $loop_n rc=$rc ms=$(((e_ms - s_ms) / 1000))"
+done
+echo "DEBUG resolve: $(PATH="$farm" type -a sleep kill bash mktemp date rm cat git 2>&1 | tr '\n' ' ')"
+find "$farm" -maxdepth 1 \( -name sleep -o -name bash -o -name kill -o -name rm -o -name mktemp -o -name date -o -name cat -o -name git -o -name setsid -o -name timeout \) -printf 'DEBUG link: %f -> %l\n'
+DEBUG_TRACE=""
 run_hook
+echo "DEBUG $(date +%T) farm hook rc=$rc"
+printf '%s\n' "$out" | sed 's/^/DEBUG out: /'
 expect "with no node or python3 their checks are left to CI" 0 \
   "node is not on PATH, so catalog is left to CI" "python3 is not on PATH, so plugin-options-docs is left to CI"
 PATH_OVERRIDE=""
