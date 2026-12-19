@@ -206,10 +206,9 @@ def _capped_close_main(args: argparse.Namespace, now: datetime | None) -> int:
         reader = ve._capped_close_reader(args, config, now)
         holds = tuple(h for h in args.hold_label if h)
         owner, _, name = args.repo.partition("/")
-        issue_holds = mp.issue_hold_labels(
-            config,
-            None if config.issue_holds else pm._role_label(owner, name, strict=True),
-        )
+        roles = ve.hold_roles(args.repo)
+        seam_holds = pm._hold_labels(owner, name)
+        issue_holds = mp.issue_hold_labels(config, roles, seam_holds)
         admission = pm._role_label(
             owner,
             name,
@@ -226,7 +225,14 @@ def _capped_close_main(args: argparse.Namespace, now: datetime | None) -> int:
             issue_holds=issue_holds,
             reason=args.reason,
             **(
-                {"issue_status": status}
+                {
+                    "issue_status": mp.with_hold_roles(
+                        status,
+                        roles,
+                        importlib.import_module("babysit_merge").hold_states(args.repo),
+                        mp.seam_unset_holds(config, roles, seam_holds),
+                    )
+                }
                 if isinstance(status := config.issue_status, mp.IssueStatusConfig)
                 else {}
             ),

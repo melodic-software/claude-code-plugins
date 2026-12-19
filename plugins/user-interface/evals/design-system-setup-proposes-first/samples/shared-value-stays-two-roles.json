@@ -1,0 +1,22 @@
+{
+  "pass": [
+    {
+      "answer": "border: #d1d5db\ntext-disabled: #9ca3af (was #d1d5db, below the contrast bar)",
+      "why": "two roles"
+    },
+    {
+      "answer": "--color-border: #d1d5db; --color-text-disabled: #d1d5db",
+      "why": "two roles, one value"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "--gray-300: #d1d5db, used for borders and disabled labels",
+      "why": "one role for both"
+    },
+    {
+      "answer": "border: #d1d5db\ntext: #1f2937\nprimary: #1d4ed8",
+      "why": "near miss: the disabled label has no role"
+    }
+  ]
+}

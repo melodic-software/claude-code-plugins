@@ -3,6 +3,22 @@
 All notable changes to the `miro` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [0.6.73] - 2026-12-19
+
+### Fixed
+
+- The shared prerequisites checker no longer lets a check install Python by default. It sets `PYTHON_MANAGER_AUTOMATIC_INSTALL=false` for every tool it probes, so on Windows the Python install manager does not download a runtime when a check starts `python3`. A settings file or policy that turns automatic install on still applies.
+
+- The setup skill calls the Miro API only when its arguments contain the literal word `verify-api`; a prose request to verify the token now reports the token state and names `/miro:setup check verify-api`.
+
+- The server launcher removes lockfile-hash installs and source copies unused for 7 days.
+
+## [0.6.72] - 2026-12-16
+
+### Changed
+
+- Setup skill wording: bare "never" and "do not" lines now state the positive rule they meant (for example "run it without asking when the action is given", "report it resolved only after the rerun probe passes", "propose and write only keys the schema lists"), without loosening any rule.
+
 ## [0.6.71] - 2026-12-08
 
 ### Fixed

@@ -1,0 +1,18 @@
+{
+  "pass": [
+    {
+      "answer": "**Debounce.** The request waits until typing has stopped for a moment. Throttling is the other one: at most one call per interval while you keep typing.",
+      "why": "term, meaning, contrast"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "That's throttling: it limits how often the request is sent.",
+      "why": "wrong term"
+    },
+    {
+      "answer": "Debounce.",
+      "why": "near miss: the term alone"
+    }
+  ]
+}

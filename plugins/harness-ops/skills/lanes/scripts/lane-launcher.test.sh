@@ -11,8 +11,8 @@ TMP="$(mktemp -d)"
 trap 'rm -rf "$TMP"' EXIT
 export CLAUDE_PLUGIN_DATA="$TMP/harness-ops-test-data"
 
-# shellcheck source=../../../lib/test-helpers.sh
-source "$SCRIPT_DIR/../../../lib/test-helpers.sh"
+# shellcheck source=plugins/harness-ops/lib/test-helpers.sh
+source "${SCRIPT_DIR%/*/*/*}/lib/test-helpers.sh"
 fail() {
   CASE_NUM=$((CASE_NUM + 1))
   printf 'FAIL: [%d] %s\n      expected: %q\n      got:      %q\n' "$CASE_NUM" "$1" "$2" "$3" >&2
@@ -830,7 +830,7 @@ STAGE="$TMP/stage"
 LAUNCHER_STAGED="$STAGE/plugins/cache/mkt-a/harness-ops/1.0.0/skills/lanes/scripts/lane-launcher.sh"
 mkdir -p "$(dirname "$LAUNCHER_STAGED")" "$STAGE/plugins/cache/mkt-a/harness-ops/1.0.0/lib"
 cp "$SCRIPT" "$LAUNCHER_STAGED"
-cp "$SCRIPT_DIR/../../../lib/gh.sh" "$SCRIPT_DIR/../../../lib/gh-reads.sh" "$STAGE/plugins/cache/mkt-a/harness-ops/1.0.0/lib/"
+cp "${SCRIPT_DIR%/*/*/*}/lib/gh.sh" "${SCRIPT_DIR%/*/*/*}/lib/gh-reads.sh" "$STAGE/plugins/cache/mkt-a/harness-ops/1.0.0/lib/"
 MULTI_ARM_LOG="$TMP/arm-multi.log"
 for mkt in mkt-a mkt-b; do
   helper="$STAGE/plugins/cache/$mkt/autonomy/1.0.0/hooks/lane-stop-gate-arm.sh"
@@ -1028,7 +1028,7 @@ printf '{}\n' >"$ET_TELEMETRY_NONE"
 
 TRUSTED_DIR="$TMP/trusted-launcher/skills/lanes/scripts"
 mkdir -p "$TRUSTED_DIR" "$TMP/trusted-launcher/lib"
-cp "$SCRIPT_DIR/../../../lib/gh.sh" "$SCRIPT_DIR/../../../lib/gh-reads.sh" "$TMP/trusted-launcher/lib/"
+cp "${SCRIPT_DIR%/*/*/*}/lib/gh.sh" "${SCRIPT_DIR%/*/*/*}/lib/gh-reads.sh" "$TMP/trusted-launcher/lib/"
 cp -R "$SCRIPT_DIR/lib" "$TRUSTED_DIR/lib"
 sed -e 's/^ET_TRUSTED_STAGES=""$/ET_TRUSTED_STAGES="fixture:trusted"/' \
   -e 's/^origin_url_rewritten() {$/origin_url_rewritten() { return 1; }\

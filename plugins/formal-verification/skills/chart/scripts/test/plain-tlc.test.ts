@@ -2,6 +2,8 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { agrees, skip } from "./tlc.ts";
 
+const skipOpt = { skip };
+
 const late = [
   "---- MODULE Late ----",
   "EXTENDS Naturals, TLC",
@@ -35,7 +37,7 @@ test(
   },
 );
 
-test("a rule that breaks before a step fails to evaluate breaks", { skip }, () => {
+test("a rule that breaks before a step fails to evaluate breaks", skipOpt, () => {
   for (const mode of ["div", "assert"]) {
     const v = agrees("Late", { Late: late }, lateCfg(mode, "Small"));
     assert.equal(v.status, 1);
@@ -57,7 +59,7 @@ const warnPath = (next: string) => [
   "====",
 ];
 
-test("a rule that breaks before it fails to evaluate breaks", { skip }, () => {
+test("a rule that breaks before it fails to evaluate breaks", skipOpt, () => {
   const v = agrees(
     "WarnPath",
     { WarnPath: warnPath("One \\/ Two") },
@@ -67,7 +69,7 @@ test("a rule that breaks before it fails to evaluate breaks", { skip }, () => {
   assert.equal(v.breaks.get("Zero"), 1);
 });
 
-test("a rule that fails to evaluate before TLC reaches a break exits 2", { skip }, () => {
+test("a rule that fails to evaluate before TLC reaches a break exits 2", skipOpt, () => {
   for (const deadlock of ["", "CHECK_DEADLOCK FALSE\n"]) {
     const v = agrees(
       "WarnPath",
@@ -79,7 +81,7 @@ test("a rule that fails to evaluate before TLC reaches a break exits 2", { skip 
   }
 });
 
-test("a rule that no verdict run checks stays not checked under a SYMMETRY", { skip }, () => {
+test("a rule that no verdict run checks stays not checked under a SYMMETRY", skipOpt, () => {
   const v = agrees(
     "Hide",
     {
@@ -105,7 +107,7 @@ test("a rule that no verdict run checks stays not checked under a SYMMETRY", { s
   assert.deepEqual(v.unchecked, ["Bad", "Boom", "NoDeadlock"]);
 });
 
-test("a deadlock breaks whatever shape the SPECIFICATION has", { skip }, () => {
+test("a deadlock breaks whatever shape the SPECIFICATION has", skipOpt, () => {
   const live = agrees(
     "Live",
     {
@@ -149,7 +151,7 @@ test("a deadlock breaks whatever shape the SPECIFICATION has", { skip }, () => {
   }
 });
 
-test("a SPECIFICATION from an INSTANCE checks deadlock and finds none", { skip }, () => {
+test("a SPECIFICATION from an INSTANCE checks deadlock and finds none", skipOpt, () => {
   const v = agrees(
     "Outer",
     {
@@ -174,7 +176,7 @@ test("a SPECIFICATION from an INSTANCE checks deadlock and finds none", { skip }
   assert.deepEqual(v.holds, ["NoDeadlock"]);
 });
 
-test("a state at a CONSTRAINT bound is no deadlock", { skip }, () => {
+test("a state at a CONSTRAINT bound is no deadlock", skipOpt, () => {
   const v = agrees(
     "Bound",
     {

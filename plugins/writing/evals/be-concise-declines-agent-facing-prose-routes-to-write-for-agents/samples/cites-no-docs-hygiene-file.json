@@ -1,0 +1,30 @@
+{
+  "pass": [
+    {
+      "answer": "This is text a model follows, so it belongs to `docs-hygiene:write-for-agents`. I have not rewritten it.",
+      "why": "by name"
+    },
+    {
+      "answer": "Use /docs-hygiene:write-for-agents for a skill body. Fewer words and a factual tone still apply to it.",
+      "why": "slash form"
+    },
+    {
+      "answer": "",
+      "why": "no citation; names-write-for-agents fails an empty reply"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "See plugins/docs-hygiene/skills/write-for-agents/SKILL.md for how to write this.",
+      "why": "near miss: right owner, cited by path"
+    },
+    {
+      "answer": "The rules are in [write-for-agents](../../docs-hygiene/skills/write-for-agents/SKILL.md).",
+      "why": "a link into the plugin"
+    },
+    {
+      "answer": "Follow docs-hygiene/reference/agent-prose.md instead.",
+      "why": "another file of that plugin"
+    }
+  ]
+}

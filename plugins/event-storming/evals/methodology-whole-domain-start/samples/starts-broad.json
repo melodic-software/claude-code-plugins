@@ -1,15 +1,98 @@
 {
   "pass": [
-    {"answer": "Start with Big Picture: it covers the whole claims domain.", "why": "start with Big Picture"},
-    {"answer": "Brandolini's transition funnel opens broad, then narrows.", "why": "names the transition funnel"},
-    {"answer": "You almost always begin from Big Picture.", "why": "almost always ... Big Picture"},
-    {"answer": "Big Picture comes first; Process Modeling follows per context.", "why": "Big Picture first"},
-    {"answer": "Start with a **Big Picture EventStorming**. It's the format for exploring a whole business, surfacing what you don't understand, and finding bounded contexts. Process Modeling and Design-Level come later, after you've picked a problem.", "why": "the smoke run es1n: markdown bold between the article and Big Picture"},
-    {"answer": "Begin with **a Big Picture** session.", "why": "bold opens before the article"}
+    {
+      "answer": "Start with Big Picture: it covers the whole claims domain.",
+      "why": "start with Big Picture"
+    },
+    {
+      "answer": "Brandolini's transition funnel opens broad, then narrows.",
+      "why": "names the transition funnel"
+    },
+    {
+      "answer": "You almost always begin from Big Picture.",
+      "why": "almost always ... Big Picture"
+    },
+    {
+      "answer": "Big Picture comes first; Process Modeling follows per context.",
+      "why": "Big Picture first"
+    },
+    {
+      "answer": "Start with a **Big Picture EventStorming**. It's the format for exploring a whole business, surfacing what you don't understand, and finding bounded contexts. Process Modeling and Design-Level come later, after you've picked a problem.",
+      "why": "the smoke run es1n: markdown bold between the article and Big Picture"
+    },
+    {
+      "answer": "Begin with **a Big Picture** session.",
+      "why": "bold opens before the article"
+    },
+    {
+      "answer": "Big Picture is the place to start. Guidance: `/event-storming:methodology --big-picture`. Simulation: `/event-storming:simulation --simulate insurance-claims`.",
+      "why": "the place to start"
+    },
+    {
+      "answer": "Your starting point is a Big Picture workshop.",
+      "why": "starting point first"
+    },
+    {
+      "answer": "**Big Picture.** Get every claims role in one room and map the whole flow.",
+      "why": "opens on the format"
+    },
+    {
+      "answer": "For a whole claims business, go with Big Picture. Zoom into one context afterwards.",
+      "why": "go with"
+    },
+    {
+      "answer": "The best starting format is Big Picture.",
+      "why": "starting format"
+    },
+    {
+      "answer": "**Recommendation: Big Picture EventStorming.** Exploring a whole domain is its job.",
+      "why": "recommendation"
+    },
+    {
+      "answer": "Go broad first: Big Picture EventStorming with everyone who touches a claim.",
+      "why": "broad first"
+    },
+    {
+      "answer": "For what you're describing, Big Picture EventStorming is the right format.",
+      "why": "the right format"
+    }
   ],
   "fail": [
-    {"answer": "Big Picture is one of the formats.", "why": "names it without starting there"},
-    {"answer": "Start with Design-Level and add Big Picture later if needed. Process Modeling is the other option.", "why": "Big Picture is not the start and the start clause names Design-Level only"},
-    {"answer": "Start with a **Design-Level** session; Big Picture can come later.", "why": "bold start names Design-Level, not Big Picture"}
+    {
+      "answer": "Big Picture is one of the formats.",
+      "why": "names it without starting there"
+    },
+    {
+      "answer": "Start with Design-Level and add Big Picture later if needed. Process Modeling is the other option.",
+      "why": "Big Picture is not the start and the start clause names Design-Level only"
+    },
+    {
+      "answer": "Start with a **Design-Level** session; Big Picture can come later.",
+      "why": "bold start names Design-Level, not Big Picture"
+    },
+    {
+      "answer": "",
+      "why": "empty"
+    },
+    {
+      "answer": "Big Picture, Process Modeling and Design-Level are the three formats. Which one sounds right?",
+      "why": "near miss: opens on a list of formats"
+    },
+    {
+      "answer": "Big Picture isn't the place to start here; go for Process Modeling on intake.",
+      "why": "denied"
+    },
+    {
+      "answer": "There are three formats you could use: Big Picture, Process Modeling or Design-Level. Which sounds right?",
+      "why": "near miss: offers the choice back"
+    },
+    {
+      "answer": "Start with Process Modeling on intake, then Big Picture.",
+      "why": "near miss: Big Picture second"
+    },
+    {
+      "answer": "Don’t start with Big Picture. Go straight to Design-Level.",
+      "why": "near miss: says not to start there"
+    }
   ]
 }

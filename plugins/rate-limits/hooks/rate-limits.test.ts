@@ -168,7 +168,8 @@ test('lines: one approach line at 90, one at the 95% edge, one at the reset, app
 })
 
 for (const data of ['percent', 'window', 'reset', '', 'bogus']) {
-  test(`lines: the verdict stays in every line with line data "${data}"`, { options: { rate_limits_enabled: false, rate_limit_line_data: data } }, async ($, on) => {
+  const opts = { options: { rate_limits_enabled: false, rate_limit_line_data: data } }
+  test(`lines: the verdict stays in every line with line data "${data}"`, opts, async ($, on) => {
     const { w } = world(on, { limits: limits(97) })
     const edge = ownLines((await bash($)).context)
     w.limits = limits(undefined)
@@ -385,7 +386,8 @@ test('lines: a window that leaves the reading at the approach mark gets no reset
 })
 
 for (const data of ['', 'bogus']) {
-  test(`line data: the fallback for "${data}" names the window`, { options: { rate_limits_enabled: false, rate_limit_line_data: data } }, async ($, on) => {
+  const opts = { options: { rate_limits_enabled: false, rate_limit_line_data: data } }
+  test(`line data: the fallback for "${data}" names the window`, opts, async ($, on) => {
     world(on, { limits: limits(97) })
     expect(ownLines((await bash($)).context)).toEqual([EDGE_5H_97])
   })
@@ -409,7 +411,11 @@ test('lines: /clear, then the first prompt: the verdict when at the threshold', 
   ])
 })
 
-test('line data: window and percent are carried when configured, never the email or session name', { options: { rate_limits_enabled: false, rate_limit_line_data: 'verdict, percent, window' } }, async ($, on) => {
+const LINE_DATA_VERDICT_PERCENT_WINDOW = { options: { rate_limits_enabled: false, rate_limit_line_data: 'verdict, percent, window' } }
+const LOWERED_THRESHOLDS = { options: { rate_limits_enabled: false, rate_limit_line_threshold: 70, rate_limit_approach_pct: 60 } }
+const OPERATOR = { options: { rate_limits_enabled: false, rate_limit_report_mode: 'operator' } }
+
+test('line data: window and percent are carried when configured, never the email or session name', LINE_DATA_VERDICT_PERCENT_WINDOW, async ($, on) => {
   const { w } = world(on, {
     files: { [STATE_FILE]: { text: JSON.stringify({ oauthAccount: { emailAddress: 'me@example.com' } }), mtimeMs: 0 } },
   })
@@ -421,7 +427,7 @@ test('line data: window and percent are carried when configured, never the email
   expect(line[0]).not.toContain('sess-1')
 })
 
-test('line data: a lowered threshold and approach mark move the lines', { options: { rate_limits_enabled: false, rate_limit_line_threshold: 70, rate_limit_approach_pct: 60 } }, async ($, on) => {
+test('line data: a lowered threshold and approach mark move the lines', LOWERED_THRESHOLDS, async ($, on) => {
   const { w } = world(on, { limits: limits(50) })
   await bash($)
   w.limits = limits(60)
@@ -439,7 +445,7 @@ test('origin: a notification delivered into a running turn does not relabel it',
   expect(w.runs).toHaveLength(1)
 })
 
-test('origin: a peer message delivered into an operator-mode typed turn keeps the line held', { options: { rate_limits_enabled: false, rate_limit_report_mode: 'operator' } }, async ($, on) => {
+test('origin: a peer message delivered into an operator-mode typed turn keeps the line held', OPERATOR, async ($, on) => {
   const { w } = world(on)
   await prompt($, 'composer')
   await prompt($, 'peer', { turnId: 'turn-1' })
@@ -450,7 +456,7 @@ test('origin: a peer message delivered into an operator-mode typed turn keeps th
 const NOTICE = /^(FYI, )?rate-limits: /
 const offer = (...lines: string[]) => `FYI, rate-limits: ${[...lines, OPTIONS].map(l => l.replace(/^rate-limits: /, '')).join(' ')}`
 
-test('operator mode: a typed turn holds the line and offers it at turn end with an empty box, with one notice row on every surface and no toast', { options: { rate_limits_enabled: false, rate_limit_report_mode: 'operator' } }, async ($, on) => {
+test('operator mode: a typed turn holds the line and offers it at turn end with an empty box, with one notice row on every surface and no toast', OPERATOR, async ($, on) => {
   const { w } = world(on)
   await prompt($, 'composer')
   w.limits = limits(96)
@@ -470,7 +476,7 @@ test('operator mode: a typed turn holds the line and offers it at turn end with 
   expect(ownLines((await prompt($, 'composer')).context)).toEqual([])
 })
 
-test('operator mode: with text in the box only the notice shows, and the offer comes back once the box empties', { options: { rate_limits_enabled: false, rate_limit_report_mode: 'operator' } }, async ($, on) => {
+test('operator mode: with text in the box only the notice shows, and the offer comes back once the box empties', OPERATOR, async ($, on) => {
   const { w, clock } = world(on, { box: 'half typed' })
   await prompt($, 'composer')
   w.limits = limits(96)
@@ -485,7 +491,7 @@ test('operator mode: with text in the box only the notice shows, and the offer c
   expect(w.suggested).toHaveLength(1)
 })
 
-test('operator mode: a Remote Control bridge turn counts as a person', { options: { rate_limits_enabled: false, rate_limit_report_mode: 'operator' } }, async ($, on) => {
+test('operator mode: a Remote Control bridge turn counts as a person', OPERATOR, async ($, on) => {
   const { w } = world(on)
   await prompt($, 'bridge')
   w.limits = limits(96)
@@ -494,7 +500,7 @@ test('operator mode: a Remote Control bridge turn counts as a person', { options
   expect(w.suggested).toHaveLength(1)
 })
 
-test('operator mode: SDK, loop and notification turns get the automatic line', { options: { rate_limits_enabled: false, rate_limit_report_mode: 'operator' } }, async ($, on) => {
+test('operator mode: SDK, loop and notification turns get the automatic line', OPERATOR, async ($, on) => {
   const { w } = world(on)
   const steps = [
     ['sdk', limits(96)],
@@ -508,14 +514,14 @@ test('operator mode: SDK, loop and notification turns get the automatic line', {
   }
 })
 
-test('operator mode: a typed turn with no drawing surface gets the automatic line', { options: { rate_limits_enabled: false, rate_limit_report_mode: 'operator' } }, async ($, on) => {
+test('operator mode: a typed turn with no drawing surface gets the automatic line', OPERATOR, async ($, on) => {
   const { w } = world(on, { surfaces: [] })
   await prompt($, 'composer')
   w.limits = limits(96)
   expect(ownLines((await bash($)).context)).toHaveLength(1)
 })
 
-test('operator mode: a suggestion that cannot show goes to Claude at the next prompt', { options: { rate_limits_enabled: false, rate_limit_report_mode: 'operator' } }, async ($, on) => {
+test('operator mode: a suggestion that cannot show goes to Claude at the next prompt', OPERATOR, async ($, on) => {
   const { w } = world(on, { shown: false })
   await prompt($, 'composer')
   w.limits = limits(96)
@@ -524,7 +530,6 @@ test('operator mode: a suggestion that cannot show goes to Claude at the next pr
   expect(ownLines((await prompt($, 'composer')).context)[0]).toContain('at or above 95%')
 })
 
-const OPERATOR = { options: { rate_limits_enabled: false, rate_limit_report_mode: 'operator' } }
 const EDGE_5H = `rate-limits: 5-hour window at or above 95% (96% used), resets at 2026-10-03 21:00 UTC.`
 const EDGE_5H_97 = `rate-limits: 5-hour window at or above 95% (97% used), resets at 2026-10-03 21:00 UTC.`
 const EDGE_7D_96 = `rate-limits: 7-day window at or above 95% (96% used), resets at 2026-10-08 09:00 UTC.`
@@ -652,7 +657,9 @@ test('band: a window the account does not report is left out once another window
   expect(await drawn($, 'terminal')).toEqual(['rate-limits: 7d 41%', 'drawn beneath'])
 })
 
-test('command: the status says when a window has no reading and when snapshot writes are off', { options: { rate_limits_enabled: false, rate_limits_toast: false } }, async ($, on) => {
+const NO_WRITES_NO_TOAST = { options: { rate_limits_enabled: false, rate_limits_toast: false } }
+
+test('command: the status says when a window has no reading and when snapshot writes are off', NO_WRITES_NO_TOAST, async ($, on) => {
   const { w } = world(on, { limits: [] })
   expect((await command($, '')).text).toContain('5-hour window: no reading\n')
   w.limits = limits(undefined)
@@ -723,7 +730,7 @@ test('toast: a rise seen at session.measure toasts at once', NO_WRITES, async ($
   expect(w.toasts).toEqual([TOAST_EDGE])
 })
 
-test('toast: the option set to false drops the toast and keeps the transcript line', { options: { rate_limits_enabled: false, rate_limits_toast: false } }, async ($, on) => {
+test('toast: the option set to false drops the toast and keeps the transcript line', NO_WRITES_NO_TOAST, async ($, on) => {
   const { w } = world(on)
   await bash($)
   w.limits = limits(96)
@@ -762,7 +769,7 @@ test('toast: a mid-session load restates the edge without a toast, and a later r
   expect(w.toasts).toEqual(['7d at the 95% line threshold · resets 2026-10-08 09:00 UTC'])
 })
 
-test('operator mode: a held line whose suggestion cannot show reaches the person with Claude\'s line', { options: { rate_limits_enabled: false, rate_limit_report_mode: 'operator' } }, async ($, on) => {
+test('operator mode: a held line whose suggestion cannot show reaches the person with Claude\'s line', OPERATOR, async ($, on) => {
   const { w } = world(on, { shown: false })
   await prompt($, 'composer')
   w.limits = limits(96)
@@ -774,7 +781,7 @@ test('operator mode: a held line whose suggestion cannot show reaches the person
   expect(crossingLogs(w)).toEqual([{ text: LOG_EDGE, to: 'transcript' }])
 })
 
-test('operator mode: a shown suggestion is the person\'s channel, so the held change is never toasted later', { options: { rate_limits_enabled: false, rate_limit_report_mode: 'operator' } }, async ($, on) => {
+test('operator mode: a shown suggestion is the person\'s channel, so the held change is never toasted later', OPERATOR, async ($, on) => {
   const { w } = world(on)
   await prompt($, 'composer')
   w.limits = limits(96)
@@ -786,7 +793,7 @@ test('operator mode: a shown suggestion is the person\'s channel, so the held ch
   expect(crossingLogs(w)).toEqual([])
 })
 
-test('operator mode: a notice row the person saw before typing again is never toasted later', { options: { rate_limits_enabled: false, rate_limit_report_mode: 'operator' } }, async ($, on) => {
+test('operator mode: a notice row the person saw before typing again is never toasted later', OPERATOR, async ($, on) => {
   const { w } = world(on, { box: 'half typed' })
   await prompt($, 'composer')
   w.limits = limits(96)
@@ -811,7 +818,9 @@ test('notice: a row wraps rather than truncating', NO_WRITES, async ($, on) => {
   expect(row?.props.wrap).toBe('wrap')
 })
 
-test('toast: with lines to Claude off, a rise to the edge still toasts and Claude gets no line', { options: { rate_limits_enabled: false, model_notices: false } }, async ($, on) => {
+const NO_WRITES_NO_NOTICES = { options: { rate_limits_enabled: false, model_notices: false } }
+
+test('toast: with lines to Claude off, a rise to the edge still toasts and Claude gets no line', NO_WRITES_NO_NOTICES, async ($, on) => {
   const { w } = world(on)
   await bash($)
   w.limits = limits(100)
@@ -1078,7 +1087,9 @@ kitTest('defaults: no approach, threshold or later line reaches Claude; the toas
   expect(w.runs.length).toBeGreaterThan(0)
 })
 
-test('switch: model_notices false stops lines while writes continue',{ options: { model_notices: false } }, async ($, on) => {
+const MODEL_NOTICES_OFF = { options: { model_notices: false } }
+
+test('switch: model_notices false stops lines while writes continue', MODEL_NOTICES_OFF, async ($, on) => {
   const { w } = world(on)
   await bash($)
   w.limits = limits(100)
@@ -1163,8 +1174,11 @@ for (const [label, after] of [
   test(`account: omitted when the state file is ${label} at the write, after a response that read it`, async ($, on) => {
     const { w } = world(on, { files: { [STATE_FILE]: stateFile('me@example.com', T0 - 1) } })
     await answerStep(on, $)
-    if (after === undefined) delete w.files[STATE_FILE]
-    else w.files[STATE_FILE] = after
+    if (after === undefined) {
+      delete w.files[STATE_FILE]
+    } else {
+      w.files[STATE_FILE] = after
+    }
     await bash($)
     expect(bodies(w)).toHaveLength(1)
     expect(bodies(w)[0].account).toBeUndefined()
@@ -1309,7 +1323,9 @@ for (const how of [undefined, 'skip'] as const) {
   })
 }
 
-test('pull tool: a refused registration logs one line, and lines, band and writes carry on', { options: { rate_limits_band: true, rate_limits_toast: false } }, async ($, on) => {
+const BAND_ON_NO_TOAST = { options: { rate_limits_band: true, rate_limits_toast: false } }
+
+test('pull tool: a refused registration logs one line, and lines, band and writes carry on', BAND_ON_NO_TOAST, async ($, on) => {
   const logs: string[] = []
   const { w } = world(on, {}, { HOME }, ['tool.register', 'ui.log'])
   on('tool.register', () => {
@@ -1460,7 +1476,8 @@ test(
 const optionLogs = (w: World) => w.logs.filter(l => l.text.startsWith('rate-limits: option '))
 
 for (const value of [101, 0, -5, 1e9]) {
-  test(`options: line threshold ${value} reads as 95, writes go on, one line names it`, { options: { rate_limit_line_threshold: value } }, async ($, on) => {
+  const opts = { options: { rate_limit_line_threshold: value } }
+  test(`options: line threshold ${value} reads as 95, writes go on, one line names it`, opts, async ($, on) => {
     const { w } = world(on, { limits: limits(94) })
     expect(ownLines((await bash($)).context)).toHaveLength(1)
     w.limits = limits(97)
@@ -1474,7 +1491,18 @@ for (const value of [101, 0, -5, 1e9]) {
   })
 }
 
-test('options: approach mark 150 reads as 90, one line names it', { options: { rate_limits_enabled: false, rate_limit_approach_pct: 150 } }, async ($, on) => {
+const APPROACH_150 = { options: { rate_limits_enabled: false, rate_limit_approach_pct: 150 } }
+const LINE_DATA_LONG_BOGUS = { options: { rate_limits_enabled: false, rate_limit_line_data: `bogus,${'x'.repeat(60)}` } }
+const LINE_DATA_ONE_UNKNOWN = { options: { rate_limits_enabled: false, rate_limit_line_data: 'percent,precent' } } // spellchecker:disable-line
+const ACCOUNT_SWITCH_TRIM = { options: { rate_limits_enabled: false, account_switch_url: ' https://example.com/switch ' } }
+const REPORT_MODE_LOUD = { options: { rate_limits_enabled: false, rate_limit_report_mode: 'loud' } }
+const TWO_BAD_OPTIONS = { options: { rate_limit_line_threshold: 250, rate_limit_approach_pct: -1 } }
+const GOOD_OPTIONS = { options: { rate_limit_line_threshold: 80, rate_limit_approach_pct: 70, rate_limit_line_data: 'Percent, window' } }
+const RANGE_100_1 = { options: { rate_limits_enabled: false, rate_limit_line_threshold: 100, rate_limit_approach_pct: 1 } }
+const RANGE_1_100 = { options: { rate_limits_enabled: false, rate_limit_line_threshold: 1, rate_limit_approach_pct: 100 } }
+const LINE_DATA_EMPTY = { options: { rate_limits_enabled: false, rate_limit_line_data: '' } }
+
+test('options: approach mark 150 reads as 90, one line names it', APPROACH_150, async ($, on) => {
   const { w } = world(on, { limits: limits(89) })
   expect(ownLines((await bash($)).context)).toEqual([])
   w.limits = limits(91)
@@ -1483,7 +1511,7 @@ test('options: approach mark 150 reads as 90, one line names it', { options: { r
   expect(must(optionLogs(w)[0]).text).toContain('default, 90')
 })
 
-test('options: line data naming no known item reads as the default, and the line echoes 40 characters at most', { options: { rate_limits_enabled: false, rate_limit_line_data: `bogus,${'x'.repeat(60)}` } }, async ($, on) => {
+test('options: line data naming no known item reads as the default, and the line echoes 40 characters at most', LINE_DATA_LONG_BOGUS, async ($, on) => {
   const { w } = world(on, { limits: limits(97) })
   expect(ownLines((await bash($)).context)).toEqual([EDGE_5H_97])
   expect(optionLogs(w)).toHaveLength(1)
@@ -1494,13 +1522,13 @@ test('options: line data naming no known item reads as the default, and the line
   expect(text).not.toContain('x'.repeat(35))
 })
 
-test('options: line data with one unknown item reads as the default, not a partial list', { options: { rate_limits_enabled: false, rate_limit_line_data: 'percent,precent' } }, async ($, on) => { // spellchecker:disable-line
+test('options: line data with one unknown item reads as the default, not a partial list', LINE_DATA_ONE_UNKNOWN, async ($, on) => {
   const { w } = world(on, { limits: limits(97) })
   expect(ownLines((await bash($)).context)).toEqual([EDGE_5H_97])
   expect(optionLogs(w).map(l => l.text)).toEqual([expect.stringContaining('rate_limit_line_data')])
 })
 
-test('options: account_switch_url puts its link in the options line', { options: { rate_limits_enabled: false, account_switch_url: ' https://example.com/switch ' } }, async ($, on) => {
+test('options: account_switch_url puts its link in the options line', ACCOUNT_SWITCH_TRIM, async ($, on) => {
   const { w } = world(on, { limits: limits(97) })
   const context = (await bash($)).context ?? []
   expect(context.at(-1)).toBe(OPTIONS.replace('switch accounts;', 'switch accounts (https://example.com/switch);'))
@@ -1508,20 +1536,21 @@ test('options: account_switch_url puts its link in the options line', { options:
 })
 
 for (const value of ['example.com/switch', 'https://a b', 'javascript:alert(1)']) {
-  test(`options: account_switch_url ${JSON.stringify(value)} names no link, and one line says so`, { options: { rate_limits_enabled: false, account_switch_url: value } }, async ($, on) => {
+  const opts = { options: { rate_limits_enabled: false, account_switch_url: value } }
+  test(`options: account_switch_url ${JSON.stringify(value)} names no link, and one line says so`, opts, async ($, on) => {
     const { w } = world(on, { limits: limits(97) })
     expect(optionLines((await bash($)).context)).toEqual([OPTIONS])
     expect(optionLogs(w).map(l => l.text)).toEqual([expect.stringContaining('account_switch_url')])
   })
 }
 
-test('options: a report mode outside the list loads as automatic and the module adds no line', { options: { rate_limits_enabled: false, rate_limit_report_mode: 'loud' } }, async ($, on) => {
+test('options: a report mode outside the list loads as automatic and the module adds no line', REPORT_MODE_LOUD, async ($, on) => {
   const { w } = world(on, { limits: limits(97) })
   expect(ownLines((await prompt($, 'composer')).context)).toEqual([EDGE_5H_97])
   expect(optionLogs(w)).toEqual([])
 })
 
-test('options: two bad options give two lines, and no more on later events or a fresh start', { options: { rate_limit_line_threshold: 250, rate_limit_approach_pct: -1 } }, async ($, on) => {
+test('options: two bad options give two lines, and no more on later events or a fresh start', TWO_BAD_OPTIONS, async ($, on) => {
   const { w } = world(on, { limits: limits(91) })
   await $.session.start({ surface: 'terminal', isInteractive: true, cwd: '/work' })
   expect(ownLines((await bash($)).context)[0]).toContain('at or above 90%')
@@ -1533,14 +1562,14 @@ test('options: two bad options give two lines, and no more on later events or a 
   expect(optionLogs(w).map(l => l.text)).toEqual([expect.stringContaining('rate_limit_line_threshold'), expect.stringContaining('rate_limit_approach_pct')])
 })
 
-test('options: good values log no option line', { options: { rate_limit_line_threshold: 80, rate_limit_approach_pct: 70, rate_limit_line_data: 'Percent, window' } }, async ($, on) => {
+test('options: good values log no option line', GOOD_OPTIONS, async ($, on) => {
   const { w } = world(on, { limits: limits(81) })
   await $.session.start({ surface: 'terminal', isInteractive: true, cwd: '/work' })
   expect(ownLines((await bash($)).context)).toEqual([`rate-limits: 5-hour window at or above 80% (81% used).`])
   expect(optionLogs(w)).toEqual([])
 })
 
-test('options: line threshold 100 and approach mark 1, the ends of the range, are used as given with no option line', { options: { rate_limits_enabled: false, rate_limit_line_threshold: 100, rate_limit_approach_pct: 1 } }, async ($, on) => {
+test('options: line threshold 100 and approach mark 1, the ends of the range, are used as given with no option line', RANGE_100_1, async ($, on) => {
   const { w } = world(on, { limits: limits(1, 0) })
   expect(ownLines((await bash($)).context)).toEqual([
     `rate-limits: 5-hour window at or above 1% (1% used), resets at 2026-10-03 21:00 UTC.`,
@@ -1554,7 +1583,7 @@ test('options: line threshold 100 and approach mark 1, the ends of the range, ar
   expect(optionLogs(w)).toEqual([])
 })
 
-test('options: line threshold 1 and approach mark 100 are used as given with no option line', { options: { rate_limits_enabled: false, rate_limit_line_threshold: 1, rate_limit_approach_pct: 100 } }, async ($, on) => {
+test('options: line threshold 1 and approach mark 100 are used as given with no option line', RANGE_1_100, async ($, on) => {
   const { w } = world(on, { limits: limits(0.5, 0) })
   expect(ownLines((await bash($)).context)).toEqual([])
   w.limits = limits(1, 0)
@@ -1564,7 +1593,7 @@ test('options: line threshold 1 and approach mark 100 are used as given with no 
   expect(optionLogs(w)).toEqual([])
 })
 
-test('options: an empty line data value reads as the default with no option line, as an unset one does', { options: { rate_limits_enabled: false, rate_limit_line_data: '' } }, async ($, on) => {
+test('options: an empty line data value reads as the default with no option line, as an unset one does', LINE_DATA_EMPTY, async ($, on) => {
   const { w } = world(on, { limits: limits(97) })
   expect(ownLines((await bash($)).context)).toEqual([EDGE_5H_97])
   expect(optionLogs(w)).toEqual([])

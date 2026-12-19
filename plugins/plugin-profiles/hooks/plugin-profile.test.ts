@@ -46,6 +46,7 @@ const resetPreview = (folders: ResetRow[] = [{ file: '/p/.claude/settings.local.
 })
 
 const REPO_FILE = '/p/docs/conventions/plugin-profiles.yaml'
+const isRepoFile = (path: string) => path.replace(/^[A-Za-z]:/, '').replaceAll('\\', '/') === REPO_FILE
 
 const world = (
   on: any,
@@ -130,13 +131,13 @@ const world = (
         : {},
   }))
   on('fs.stat', ($: unknown, e: { path: string }) => {
-    if (e.path === REPO_FILE && cli.repoYaml !== undefined) {
+    if (isRepoFile(e.path) && cli.repoYaml !== undefined) {
       return { value: { kind: 'file', size: cli.repoYaml.length, mtimeMs: 0, isLink: false } }
     }
     return { deny: `ENOENT: ${e.path}` }
   })
   on('fs.read', ($: unknown, e: { path: string }) => {
-    if (e.path === REPO_FILE && cli.repoYaml !== undefined) return { value: cli.repoYaml }
+    if (isRepoFile(e.path) && cli.repoYaml !== undefined) return { value: cli.repoYaml }
     return { deny: `ENOENT: ${e.path}` }
   })
   return w
@@ -178,9 +179,9 @@ test('session.start registers /plugin-profile without spawning a subprocess', as
   expect(w.runs).toEqual([])
 })
 
-test('plugin_profile_module_enabled user false overrides repository true and registers nothing', {
-  options: { plugin_profile_module_enabled: false },
-}, async ($, on) => {
+const MODULE_DISABLED = { options: { plugin_profile_module_enabled: false } }
+
+test('plugin_profile_module_enabled user false overrides repository true and registers nothing', MODULE_DISABLED, async ($, on) => {
   const w = world(on, [], { repoYaml: 'plugin_profile_module_enabled: true\n' })
   await $.session.start({ cwd: '/p' } as any)
   await turnEnd($)
@@ -207,9 +208,9 @@ test('plugin_profile_module_enabled unset defers to repository true and register
   expect(w.runs).toEqual([])
 })
 
-test('plugin_profile_module_enabled explicit user true overrides repository false', {
-  options: { plugin_profile_module_enabled: true },
-}, async ($, on) => {
+const MODULE_ENABLED = { options: { plugin_profile_module_enabled: true } }
+
+test('plugin_profile_module_enabled explicit user true overrides repository false', MODULE_ENABLED, async ($, on) => {
   const w = world(on, [], {
     repoYaml: 'plugin_profile_module_enabled: false\n',
     userConfig: { plugin_profile_module_enabled: true },

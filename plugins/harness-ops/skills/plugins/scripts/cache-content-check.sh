@@ -64,6 +64,15 @@ FLEET_STATE_ENV=()
 
 MAX_REPORTED_PATHS=10
 
+STAT_CACHE_HELPER="$script_src_dir/cache-content-stat-cache.sh"
+if [[ -f "$STAT_CACHE_HELPER" ]]; then
+  # shellcheck source=cache-content-stat-cache.sh
+  source "$STAT_CACHE_HELPER"
+else
+  echo "ERROR: cache-content-stat-cache.sh not found at $STAT_CACHE_HELPER" >&2
+  exit 2
+fi
+
 usage() {
   local text
   IFS= read -r -d '' text <<'EOF' || true
@@ -78,7 +87,9 @@ Usage:
 Default output is one JSON object (--json is accepted and changes nothing);
 --all wraps one object per marketplace. --ids prints the <name>@<marketplace>
 id of every stale-content install, one per line, and cannot be combined with
---all. --scope defaults to user. Nothing is written and nothing is fetched.
+--all. --scope defaults to user. Plugin cache directories and marketplace
+clones are never written or fetched; a disposable stat cache outside the
+plugin cache speeds repeat runs (CACHE_CONTENT_STAT_CACHE_DIR=off disables it).
 The install records come from fleet-state.sh beside this script.
 
 Exit: 0 ran to completion (a per-install verdict is not an error); 2 usage
@@ -163,11 +174,12 @@ if ! command -v git >/dev/null 2>&1; then
   exit 2
 fi
 
-SPOOL=$(mktemp 2>/dev/null) || {
-  echo "ERROR: could not create a temporary file (mktemp)" >&2
+WORKDIR=$(mktemp -d 2>/dev/null) || {
+  echo "ERROR: could not create a temporary directory (mktemp)" >&2
   exit 2
 }
-trap 'rm -f -- "$SPOOL"' EXIT
+SPOOL="$WORKDIR/spool"
+trap 'rm -rf -- "$WORKDIR"' EXIT
 
 fs_args=(--all)
 [[ "$MODE" != "single" ]] || fs_args=(--marketplace "$TARGET")
@@ -182,7 +194,7 @@ FS_LINES=""
 jq_to FS_LINES -r --arg scope "$SCOPE" '
   (if has("marketplaces") then .marketplaces | to_entries | map({name: .key, b: .value})
    else [{name: .marketplace.name, b: .}] end)[]
-  | "M\u001f\(.name)\u001f\(.b.marketplace.installLocation // "")\u001f\(.b.marketplace.error // "")",
+  | "M\u001f\(.name)\u001f\(.b.marketplace.installLocation // "")\u001f\(.b.marketplace.error // "")\u001f\(.b.marketplace.lastUpdated // "")",
     (.b.installed[]?
      | select($scope == "all" or (if $scope == "user" then .scope == "user" else .scope != "user" end))
      | "R\u001f" + ([.id, .scope, .version, .gitCommitSha, .installPath,
@@ -195,12 +207,18 @@ jq_to FS_LINES -r --arg scope "$SCOPE" '
 }
 
 walk_cache_roots() {
-  find "$@" \( -type f -o -type l \) \
-    -not -path '*/.git/*' -not -path '*/.in_use/*' -print0 2>/dev/null
+  if ((WALK_WITH_STAT)); then
+    find "$@" \( -type f -o -type l \) \
+      -not -path '*/.git/*' -not -path '*/.in_use/*' \
+      -printf '%p\037%y|%s|%T@|%C@|%i|%m\0' 2>/dev/null
+  else
+    find "$@" \( -type f -o -type l \) \
+      -not -path '*/.git/*' -not -path '*/.in_use/*' -print0 2>/dev/null
+  fi
 }
 
 check_marketplace() {
-  local mp="$1" install_loc="$2" records="$3"
+  local mp="$1" install_loc="$2" records="$3" mp_last_updated="${4:-}"
   local install_loc_native
   to_slashes_to install_loc_native "$install_loc"
 
@@ -318,6 +336,13 @@ check_marketplace() {
     }
   done
 
+  if try_stat_cache_fast_path; then
+    return 0
+  fi
+
+  local -a b_full=() b_owner=() b_rel=()
+  local -A extra_seen=()
+  local -a extra_probe=()
   local -a tree_rel=() tree_blob=()
   local -A tree_hash=() owner_idx=() tree_rc_bad=()
   local s rec meta path_rel blob owner walk rel idx tree_rc dir last_dir
@@ -400,8 +425,10 @@ check_marketplace() {
     }
   done
 
-  local -a cache_full=()
+  local -a cache_full=() cache_sig=()
+  walk_used_stat=$WALK_WITH_STAT
   if [[ ${#roots[@]} -gt 0 ]]; then
+    local walk_rc=0
     {
       chunk=()
       chunk_len=0
@@ -418,15 +445,43 @@ check_marketplace() {
         walk_cache_roots "${chunk[@]}"
       fi
     } | sort -z >"$SPOOL"
+    walk_rc=${PIPESTATUS[0]}
+    if ((walk_used_stat && walk_rc != 0)) && [[ ! -s "$SPOOL" ]]; then
+      walk_used_stat=0
+      WALK_WITH_STAT=0
+      {
+        chunk=()
+        chunk_len=0
+        for rt in "${roots[@]}"; do
+          if [[ ${#chunk[@]} -gt 0 ]] && ((chunk_len + ${#rt} + 1 > 16000)); then
+            walk_cache_roots "${chunk[@]}"
+            chunk=()
+            chunk_len=0
+          fi
+          chunk+=("$rt")
+          chunk_len=$((chunk_len + ${#rt} + 1))
+        done
+        if [[ ${#chunk[@]} -gt 0 ]]; then
+          walk_cache_roots "${chunk[@]}"
+        fi
+      } | sort -z >"$SPOOL"
+    fi
     spool_records_to cache_full
   fi
 
   local -a cache_rel=()
-  local cache_i f walk_dir f_dir last_f_dir=$'\x02' f_root=""
+  local cache_i f sig walk_dir f_dir last_f_dir=$'\x02' f_root=""
   for ((cache_i = 0; cache_i < ${#cache_full[@]}; cache_i++)); do
     cache_rel[cache_i]=""
+    cache_sig[cache_i]=""
     f="${cache_full[cache_i]}"
     [[ -n "$f" ]] || continue
+    if ((walk_used_stat)); then
+      sig="${f##*$'\x1f'}"
+      f="${f%$'\x1f'*}"
+      cache_full[cache_i]="$f"
+      cache_sig[cache_i]="$sig"
+    fi
     f_dir=$'\x01'
     [[ "$f" != */* ]] || f_dir="${f%/*}"
     if [[ "$f_dir" != "$last_f_dir" ]]; then
@@ -446,11 +501,14 @@ check_marketplace() {
     cache_rel[cache_i]="${f#"$f_root"/}"
   done
 
-  local -a b_full=() b_owner=() b_rel=()
+  b_full=()
+  b_owner=()
+  b_rel=()
   local -a ins_batch_start=() ins_batch_end=()
-  local -A cache_hash=() extras_idx=() extra_seen=()
-  local -a extra_probe=()
-  local src_key probe_key link_target one_hash
+  local -A cache_hash=() extras_idx=()
+  extra_seen=()
+  extra_probe=()
+  local src_key probe_key link_target one_hash is_link
   for ((k = 0; k < n; k++)); do
     ins_batch_start[k]=${#b_full[@]}
     if [[ -n "${i_verdict[k]}" ]]; then
@@ -462,6 +520,7 @@ check_marketplace() {
     for cache_i in ${root_files[$rt]:-}; do
       f="${cache_full[cache_i]}"
       rel="${cache_rel[cache_i]}"
+      sig="${cache_sig[cache_i]}"
       src_key="${i_sha[k]}"$'\x1f'"$src_dir"$'\x1f'"$rel"
       if [[ -z "${tree_hash[$src_key]+set}" ]]; then
         extras_idx[$k]+=" $cache_i"
@@ -472,7 +531,14 @@ check_marketplace() {
         }
         continue
       fi
-      if [[ -L "$f" ]]; then
+      if ((walk_used_stat)); then
+        is_link=0
+        [[ "$sig" != l\|* ]] || is_link=1
+      else
+        is_link=0
+        [[ ! -L "$f" ]] || is_link=1
+      fi
+      if ((is_link)); then
         link_target=$(readlink "$f" 2>/dev/null)
         if git_to one_hash -C "$install_loc_native" hash-object --stdin < <(printf '%s' "$link_target"); then
           cache_hash["$k"$'\x1f'"$rel"]="$one_hash"
@@ -526,8 +592,6 @@ check_marketplace() {
   fi
 
   local verdict n_differ n_missing n_extra ti filtered
-  local j_id j_scope j_version j_sha j_path j_verdict
-  local paths_json p np jp
   for ((k = 0; k < n; k++)); do
     verdict="${i_verdict[k]}"
     local -a paths=()
@@ -553,6 +617,7 @@ check_marketplace() {
         if git_to filtered -C "$install_loc_native" hash-object \
           --path "$src_dir/$rel" -- "$rt/$rel" 2>/dev/null &&
           [[ "$filtered" == "${tree_blob[ti]}" ]]; then
+          cache_hash["$src_key"]="${tree_blob[ti]}"
           continue
         fi
         n_differ=$((n_differ + 1))
@@ -572,71 +637,28 @@ check_marketplace() {
       else
         verdict="match"
       fi
+      i_verdict[k]="$verdict"
     fi
 
-    case "$verdict" in
-      match) n_match=$((n_match + 1)) ;;
-      stale-content)
-        n_stale=$((n_stale + 1))
-        stale_ids+="${i_id[k]}"$'\n'
-        ;;
-      not-at-head) n_not_checked=$((n_not_checked + 1)) ;;
-      *) n_unverifiable=$((n_unverifiable + 1)) ;;
-    esac
-
-    json_string_to j_id "${i_id[k]}"
-    json_string_to j_scope "${i_scope[k]}"
-    json_string_to j_version "${i_version[k]}"
-    json_string_to j_sha "${i_sha[k]}"
-    json_string_to j_path "${i_ipath[k]}"
-    json_string_to j_verdict "$verdict"
-
-    paths_json=""
-    np=0
-    for p in "${paths[@]:-}"; do
-      [[ -n "$p" ]] || continue
-      np=$((np + 1))
-      [[ $np -le $MAX_REPORTED_PATHS ]] || break
-      json_string_to jp "$p"
-      [[ $np -eq 1 ]] || paths_json+=","
-      paths_json+="$jp"
-    done
-
-    [[ -z "$records_json" ]] || records_json+=","
-    records_json+="{\"id\":$j_id,\"scope\":$j_scope,\"version\":$j_version,\"gitCommitSha\":$j_sha"
-    records_json+=",\"installPath\":$j_path,\"verdict\":$j_verdict"
-    records_json+=",\"differing\":$n_differ,\"missing_from_cache\":$n_missing,\"extra_in_cache\":$n_extra"
-    if [[ -n "$install_loc_native" && -d "$install_loc_native/.changes/${i_id[k]%@*}" ]]; then
-      records_json+=",\"unreleased_changes\":true"
-    else
-      records_json+=",\"unreleased_changes\":false"
-    fi
-    records_json+=",\"paths\":[$paths_json]}"
+    append_install_record "$k" "$verdict" "$n_differ" "$n_missing" "$n_extra" "${paths[@]:-}"
   done
 
-  if [[ -n "$IDS_MODE" ]]; then
-    printf '%s' "$stale_ids"
-    return 0
-  fi
-
-  local j_mp j_scope_out
-  json_string_to j_mp "$mp"
-  json_string_to j_scope_out "$SCOPE"
-  printf '{"marketplace":%s,"scope":%s,"checked":%d,"match":%d,"stale_content":%d,"unverifiable":%d,"not_checked":%d,"skipped_absent_project_paths":%d,"installs":[%s]}' \
-    "$j_mp" "$j_scope_out" "$checked" "$n_match" "$n_stale" "$n_unverifiable" "$n_not_checked" "$n_skipped" "$records_json"
+  emit_marketplace_report
 }
 
 mp_names=()
 mp_locs=()
 mp_errs=()
+mp_lus=()
 mp_recs=()
 while IFS= read -r line; do
   case "$line" in
     M$'\x1f'*)
-      IFS=$'\x1f' read -r _ mp mp_loc mp_err <<<"$line"
+      IFS=$'\x1f' read -r _ mp mp_loc mp_err mp_lu <<<"$line"
       mp_names+=("$mp")
       mp_locs+=("$mp_loc")
       mp_errs+=("$mp_err")
+      mp_lus+=("$mp_lu")
       mp_recs+=("")
       ;;
     R$'\x1f'*) ((${#mp_recs[@]} == 0)) || mp_recs[-1]+="${line#R$'\x1f'}"$'\n' ;;
@@ -656,7 +678,7 @@ for ((m = 0; m < ${#mp_names[@]}; m++)); do
     fi
     json_string_to j_err "${mp_errs[m]}"
     block="{\"error\":$j_err}"
-  elif ! block=$(check_marketplace "${mp_names[m]}" "${mp_locs[m]}" "${mp_recs[m]}"); then
+  elif ! block=$(check_marketplace "${mp_names[m]}" "${mp_locs[m]}" "${mp_recs[m]}" "${mp_lus[m]}"); then
     if [[ "$MODE" == "single" ]]; then
       echo "ERROR: could not read marketplace: ${mp_names[m]}" >&2
       exit 2

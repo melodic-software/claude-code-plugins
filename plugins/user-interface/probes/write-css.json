@@ -102,6 +102,42 @@
       "request": "The icon and label in our Svelte Chip aren't vertically centered, the icon sits a couple pixels low. Fix it in the <style> block."
     },
     {
+      "id": "pos-train-16",
+      "split": "train",
+      "expect_trigger": true,
+      "request": "The bottom tab bar on our site sits underneath the home indicator on newer iPhones, so the labels are half covered. Fix the styles."
+    },
+    {
+      "id": "pos-train-17",
+      "split": "train",
+      "expect_trigger": true,
+      "request": "The links are hard to read on our dark theme. Raise their contrast in theme.css."
+    },
+    {
+      "id": "pos-train-18",
+      "split": "train",
+      "expect_trigger": true,
+      "request": "buttons.css has .btn--primary and .btn--ghost. We need a .btn--danger next to them, in red."
+    },
+    {
+      "id": "pos-train-19",
+      "split": "train",
+      "expect_trigger": true,
+      "request": "Tapping a row on Android flashes a gray box over it. Get rid of that in list.css."
+    },
+    {
+      "id": "pos-train-20",
+      "split": "train",
+      "expect_trigger": true,
+      "request": "Add these to colors.css as custom properties: links #2563EB, borders #D1D5DB, success #16A34A, each with a darker hover step."
+    },
+    {
+      "id": "pos-train-21",
+      "split": "train",
+      "expect_trigger": true,
+      "request": "Our header logo is black, so it vanishes when the page goes dark. Show logo-light.svg there instead, from the stylesheet."
+    },
+    {
       "id": "neg-train-01",
       "split": "train",
       "expect_trigger": false,
@@ -208,6 +244,30 @@
       "split": "validation",
       "expect_trigger": true,
       "request": "Restyle the styled-components for our Badge so the variants (success, warning, danger) pull from theme.colors instead of hardcoded values, and fix the text getting cut off when the label is long."
+    },
+    {
+      "id": "pos-validation-08",
+      "split": "validation",
+      "expect_trigger": true,
+      "request": "Move the hex colors in our theme file to oklch."
+    },
+    {
+      "id": "pos-validation-09",
+      "split": "validation",
+      "expect_trigger": true,
+      "request": "On an iPhone the page zooms in whenever I touch the search box, and stays zoomed. Fix the rule in search.css that causes it."
+    },
+    {
+      "id": "pos-validation-10",
+      "split": "validation",
+      "expect_trigger": true,
+      "request": "The inner box in panel.css has its corner radius typed in as a number. Rewrite it with calc() from --panel-radius and --panel-padding."
+    },
+    {
+      "id": "pos-validation-11",
+      "split": "validation",
+      "expect_trigger": true,
+      "request": "The last row of our full-height menu sits behind Safari's address bar until I scroll. Correct the height in menu.css, the markup is fine."
     },
     {
       "id": "neg-validation-01",

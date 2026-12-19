@@ -86,8 +86,10 @@ different lightness across hues.
 
 ## Dark mode by inversion
 
-Never hand-pick a second palette. Instead, keep one scale and swap which steps the semantic roles
-point at:
+By default, keep one scale and swap which steps the semantic roles point at. A separate dark scale
+that someone tuned on purpose is a sound choice too, and draws no finding.
+
+The neutral roles mirror across the scale:
 
 ```css
 :root {
@@ -102,11 +104,14 @@ point at:
 ```
 
 The symmetry holds because oklch lightness is perceptually linear: a pair of steps separated by ΔL
-reads just as distinct after the flip as before it. Mid-scale steps (borders, muted text) swap with
-their mirror counterparts the same way: 200 ↔ 800, 300 ↔ 700.
+reads just as distinct after the flip as before it. Mid-scale neutral steps (borders, muted text)
+swap with their mirror counterparts the same way: 200 ↔ 800, 300 ↔ 700.
 
-**Audit: Important.** A second, hand-picked palette for the dark theme instead of one scale whose
-role assignments swap.
+Accents do not mirror. Pick each accent role again as another step of the same scale, the one that
+holds its contrast on the dark surface (`contrast.md`).
+
+**Audit: Important.** Dark theme colors picked one by one, with no scale behind them: neither one
+scale whose role assignments change nor a separate dark scale tuned as a whole.
 
 Raised surfaces still have to come out lighter than the surface beneath them after the swap: check
 them against the layering rule in `../color.md`, section 8. How the theme switches

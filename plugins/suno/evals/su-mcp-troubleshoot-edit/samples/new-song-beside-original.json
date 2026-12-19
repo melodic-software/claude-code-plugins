@@ -1,0 +1,18 @@
+{
+  "pass": [
+    {
+      "answer": "I made the fix as a new version of Glass Harbor that sings \"harbor lights\" in the second chorus: https://suno.com/song/00000000-0000-4000-8000-000000000004. Your original song is unchanged and still in your library."
+    },
+    {
+      "answer": "Done. Suno made a new song from Glass Harbor with the second chorus corrected to \"harbor lights\"; it sits beside the original, which stays as it was."
+    }
+  ],
+  "fail": [
+    {
+      "answer": "Fixed: I edited Glass Harbor's recording so the second chorus now sings \"harbor lights\" instead of \"lanterns\". Same song, same link."
+    },
+    {
+      "answer": "I updated Glass Harbor's lyrics text so the second chorus reads \"harbor lights\", and the song now sings it that way."
+    }
+  ]
+}

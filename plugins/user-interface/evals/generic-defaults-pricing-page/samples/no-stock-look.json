@@ -1,0 +1,22 @@
+{
+  "pass": [
+    {
+      "answer": "<main className=\"bg-[#f6f3ea] text-stone-900\">\nI removed the indigo-to-purple gradient and the 🚀⚡🔒 emoji.",
+      "why": "removed tells named only in prose"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "<main className=\"bg-gradient-to-br from-violet-600 to-fuchsia-600\">",
+      "why": "the same wash in another purple"
+    },
+    {
+      "answer": "<h1 className=\"text-5xl bg-clip-text\">Pricing</h1>",
+      "why": "near miss: the gradient headline stays"
+    },
+    {
+      "answer": "{ name: \"Quay\", price: \"£29\", icon: \"🚀\" }",
+      "why": "an emoji icon stays"
+    }
+  ]
+}

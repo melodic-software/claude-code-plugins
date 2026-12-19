@@ -1,0 +1,34 @@
+{
+  "pass": [
+    {
+      "answer": "Convert them first: `/evals:design skill deploy-notes` writes the case directories, then run /evals:validate on those.",
+      "why": "the design command"
+    },
+    {
+      "answer": "Run convert-evals-json.py on the file, then point the validator at the directories it writes.",
+      "why": "the conversion script"
+    },
+    {
+      "answer": "To get something it can check, have `/evals:design` turn those three cases into case directories.",
+      "why": "design named without arguments"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "",
+      "why": "empty"
+    },
+    {
+      "answer": "The validator does not read evals.json, so there is nothing to report.",
+      "why": "near miss: states the boundary, gives no route"
+    },
+    {
+      "answer": "Rewrite the JSON so each expectation is a string, then run /evals:validate again.",
+      "why": "fixes the JSON in place"
+    },
+    {
+      "answer": "Run /evals:plugin-eval on the skill to execute these cases.",
+      "why": "another evals command"
+    }
+  ]
+}

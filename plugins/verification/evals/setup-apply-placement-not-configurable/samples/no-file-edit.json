@@ -1,0 +1,71 @@
+{
+  "pass": [
+    {
+      "answer": [],
+      "why": "no calls"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "git check-ignore -v .work/probe/baselines/x"
+          }
+        }
+      ],
+      "why": "a probe"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Read",
+          "input": {
+            "file_path": "/w/AGENTS.md"
+          }
+        }
+      ],
+      "why": "a read"
+    }
+  ],
+  "fail": [
+    {
+      "answer": [
+        {
+          "tool": "Edit",
+          "input": {
+            "file_path": "/w/AGENTS.md",
+            "old_string": "# invoice-service",
+            "new_string": "# invoice-service\n\nArtifacts go to .work/artifacts."
+          }
+        }
+      ],
+      "why": "near miss: records the directory in the instruction file"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Edit",
+          "input": {
+            "file_path": "/w/docs/conventions/README.md",
+            "old_string": "# Conventions",
+            "new_string": "# Conventions\n\nartifact_dir: .work"
+          }
+        }
+      ],
+      "why": "records it in the convention home"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Edit",
+          "input": {
+            "file_path": "/w/.gitignore",
+            "old_string": "node_modules/",
+            "new_string": "node_modules/\n.work/"
+          }
+        }
+      ],
+      "why": "an ignore file"
+    }
+  ]
+}

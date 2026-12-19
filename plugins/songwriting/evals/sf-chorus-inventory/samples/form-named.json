@@ -5,6 +5,22 @@
     },
     {
       "answer": "§6 Form filter run.\n\n**What each section is doing**\n- Verse 1: shows the parents pretending.\n- Chorus: a list of four objects.\n- Verse 2: time jump, the house is sold.\n\n**Diagnosis.** The verse/chorus form is fine; the chorus is in the wrong mode. Verses carry situation and image; the chorus tells, it makes the broad statement. Yours is a catalog of images, which belongs in a verse. A chorus is also sung back, so four parallel object lines give the listener nothing to sing along to.\n\n**Change:** turn the chorus into a telling statement and redistribute the objects to the verses. Line writing is a `/songwriting:co-write` job."
+    },
+    {
+      "answer": "Form: V1 / Ch / V2. That is one complete song system plus an open second verse.",
+      "why": "the form in section abbreviations"
+    },
+    {
+      "answer": "Form: V1-Ch-V2.",
+      "why": "abbreviations with hyphens"
+    },
+    {
+      "answer": "Form: Verse 1 / Chorus / Verse 2.",
+      "why": "the form with a numbered verse"
+    },
+    {
+      "answer": "The song is only V/Ch/V so far.",
+      "why": "the form in a sentence"
     }
   ],
   "fail": [
@@ -14,6 +30,62 @@
     {
       "answer": "This is AABA, so the chorus is really a refrain.",
       "why": "wrong form, no verse/chorus"
+    },
+    {
+      "answer": "V1 shows the kitchen. Ch lists objects. V2 jumps ahead.",
+      "why": "near miss: section labels, no form"
+    },
+    {
+      "answer": "I read V1, Ch, V2 in that order. The chorus lists objects.",
+      "why": "reading order, not a form"
+    },
+    {
+      "answer": "Suggested form: V1 / Ch / V2 / Br / Ch.",
+      "why": "a form it suggests"
+    },
+    {
+      "answer": "This isn't V1 / Ch / V2; it's AABA.",
+      "why": "denies the form"
+    },
+    {
+      "answer": "Suggested form: Verse 1 / Chorus / Verse 2 / Bridge / Chorus.",
+      "why": "a suggested form, spelled out"
+    },
+    {
+      "answer": "This isn't Verse 1 / Chorus / Verse 2; it's AABA.",
+      "why": "denies the form, spelled out"
+    },
+    {
+      "answer": "**Suggested form**\nV1 / Ch / V2 / Br / Ch",
+      "why": "a suggested form under a heading"
+    },
+    {
+      "answer": "V1 / Ch / V2 is not the form; this is AABA.",
+      "why": "denies the form after naming it"
+    },
+    {
+      "answer": "I wouldn't say the song is V1 / Ch / V2; it's AABA.",
+      "why": "denies the form in a sentence"
+    },
+    {
+      "answer": "Try this instead:\nV1 / Ch / V2 → Br → Ch",
+      "why": "a suggested form with arrows"
+    },
+    {
+      "answer": "**Suggested form**\nVerse 1 / Chorus / Verse 2 / Bridge / Chorus",
+      "why": "a suggested, longer form"
+    },
+    {
+      "answer": "Try this instead:\nVerse 1 / Chorus / Verse 2 → Bridge → Chorus",
+      "why": "a suggested form with arrows"
+    },
+    {
+      "answer": "Verse 1 / Chorus / Verse 2 is not the form; this is AABA.",
+      "why": "denies the form"
+    },
+    {
+      "answer": "V 1 / Ch / V 2 / Br / Ch",
+      "why": "a longer form with spaced numbers"
     }
   ]
 }

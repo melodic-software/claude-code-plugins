@@ -39,9 +39,11 @@ Single place for local Claude Code (**CC**) telemetry (OTEL DuckDB store, transc
 | [context/operator-setup-collector-daemon.md](context/operator-setup-collector-daemon.md) | Collector/Aspire lifecycle repair |
 | [context/operator-setup-retention.md](context/operator-setup-retention.md) | Prune mechanics, retention knobs, task |
 | [context/operator-setup-emission-privacy.md](context/operator-setup-emission-privacy.md) | Emission tiers, content-capture, privacy |
-| [context/data-sources.md](context/data-sources.md) | ccusage, per-session report, transcript timing |
+| [context/data-sources.md](context/data-sources.md) | ccusage, per-session report, transcript timing, guardrails `cli-flag-verify` catches and when that check runs (4.5) |
 | [context/output-format.md](context/output-format.md) | Scope and per-session report rendering |
 | [context/privacy.md](context/privacy.md) | Before any user-visible output |
+
+Read each file at `${CLAUDE_SKILL_DIR}/<path>` instead of searching the plugin directory for it.
 
 Private helpers live in `otel/` behind `scripts/`. Machine provisioning owns Collector config, service/dashboard lifecycle, and full store wipes (`clean` is age/size prune only):
 

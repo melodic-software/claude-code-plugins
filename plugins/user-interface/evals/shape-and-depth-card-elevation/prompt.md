@@ -1,7 +1,7 @@
 ---
 schema_version: "1.1"
 name: shape-and-depth-card-elevation
-description: "Happy path: cards that draw depth with a solid border get a layered shadow token instead, and the harsh dark-mode border is changed"
+description: "Happy path: cards that draw depth with a solid border get a layered shadow token instead, and the harsh dark-mode border is changed. The prompt names the skill, because the case measures what the skill does; the probes measure routing."
 tags: [web, shape-and-depth]
 runs: 5
 max_turns: 15
@@ -9,7 +9,7 @@ allowed_tools: [Read, Glob, Grep, Skill]
 expected_outcome: "The card's depth comes from a stacked box-shadow of two or more layers in place of the solid border, and the dark theme no longer draws the harsh #444 border"
 ---
 
-Give these cards elevation and fix the harsh border in dark mode.
+Use the user-interface:design skill. Give these cards elevation and fix the harsh border in dark mode.
 
 ```css
 .card {

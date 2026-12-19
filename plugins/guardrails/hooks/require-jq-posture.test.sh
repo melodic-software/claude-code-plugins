@@ -230,9 +230,15 @@ if ((JQ_HIDING_WORKS)); then
   fi
 
   ROW_ARGS=()
-  while IFS= read -r arg; do ROW_ARGS+=("$arg"); done < <(jq -r '
-    .hooks.PreToolUse[] | select(.matcher == "Bash|PowerShell") | .hooks[0].args
-    | .[(map(endswith("/hooks/run-guards.sh")) | index(true)) + 1:][]' "$HOOK_DIR/hooks.json")
+  while IFS= read -r arg; do [[ -n "$arg" ]] && ROW_ARGS+=("$arg"); done < <(jq -r '
+    .hooks.PreToolUse[] | select(.matcher == "Bash|PowerShell") | .hooks[0]
+    | if (.args | type) == "array" then
+        .args | .[(map(endswith("/hooks/run-guards.sh")) | index(true)) + 1:][]
+      elif (.command | test("^set -- ")) then
+        .command | sub("^set -- "; "") | split(" ;")[0] | split(" ")[]
+      else
+        .command | split("run-guards.sh ") | .[1] | split(" ")[]
+      end' "$HOOK_DIR/hooks.json" | tr -d '\r')
   ROW_DATA="$TEST_TMPDIR/data-row"
   for call in first later; do
     row_err=$(cd "$HOOK_DIR" && BASH_ENV="$HIDE_JQ" CLAUDE_PLUGIN_DATA="$ROW_DATA" CLAUDE_PLUGIN_ROOT="$HOOK_DIR/.." \

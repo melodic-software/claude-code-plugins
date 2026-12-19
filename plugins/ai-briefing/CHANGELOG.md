@@ -3,6 +3,36 @@
 All notable changes to the `ai-briefing` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [2.0.24] - 2026-12-19
+
+### Fixed
+
+- The shared prerequisites checker no longer lets a check install Python by default. It sets `PYTHON_MANAGER_AUTOMATIC_INSTALL=false` for every tool it probes, so on Windows the Python install manager does not download a runtime when a check starts `python3`. A settings file or policy that turns automatic install on still applies.
+
+## [2.0.23] - 2026-12-16
+
+### Fixed
+
+- `generate` lists the reserved Windows device names and stops on one before it looks for the profile directory.
+
+## [2.0.22] - 2026-12-16
+
+### Changed
+
+- Setup skill wording: bare "never" and "do not" lines now state the positive rule they meant (for example "run it without asking when the action is given", "report it resolved only after the rerun probe passes", "propose and write only keys the schema lists"), without loosening any rule.
+
+## [2.0.21] - 2026-12-16
+
+### Changed
+
+- Skill wording: bare "never" and "do not" lines now state the positive rule with its scope, so the model reads the exception the rule meant rather than an absolute ban, without loosening any rule.
+
+## [2.0.20] - 2026-12-15
+
+### Changed
+
+- **`generate`:** the build guide says to re-run an edited deck with `node run.js --skip-emit`, since a full run overwrites the edits.
+
 ## [2.0.19] - 2026-12-14
 
 ### Fixed

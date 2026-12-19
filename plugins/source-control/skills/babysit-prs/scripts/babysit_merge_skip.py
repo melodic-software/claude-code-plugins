@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Skip a pr-merge candidate whose last refusal stands on the same inputs.
 
-pr-merge.yml gates every candidate on every run, and most are refused again on
+The merge workflow gates every candidate on every run, and most are refused again on
 inputs that have not changed since the last run. Each such gate process
 spends tens of lane-token and job-token calls to repeat its answer. This
 script keys every candidate on the inputs its refusal can depend on, read
@@ -48,7 +48,7 @@ when it is one of `SKIPPABLE` at the listed head and its gate process wrote
 nothing that failed and has no review re-run still due, carries a skipped
 candidate's record forward with its skip count raised and its judgment time
 kept, and keeps an unreached candidate's record. The store is the
-`skip-unchanged` section of the file pr-merge.yml carries to the next run as
+`skip-unchanged` section of the file the merge workflow carries to the next run as
 the pr-merge-run-cache artifact of a scheduled or hand-started run on main
 (.github/scripts/pr-merge/carry-run-cache.mjs). Even so, a forged record can
 only repeat a refusal, for at most `max-minutes` from the time it names, which
@@ -99,7 +99,7 @@ MAIN_PATHS = (
     "docs/conventions/source-control.yaml",
     ".github/standards/trusted-actors/trusted-actors.json",
     *tracker_binding.PATHS,
-    ".github/workflows/pr-merge.yml",
+    ".github/workflows/on-pull-request-merge.yml",
     ".github/scripts/lib/admission-rules.json",
     "plugins/source-control/scripts",
     "plugins/source-control/skills/babysit-prs/scripts",

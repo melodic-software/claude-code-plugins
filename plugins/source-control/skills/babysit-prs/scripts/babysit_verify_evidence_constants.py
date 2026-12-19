@@ -253,7 +253,7 @@ VENDORED_ROW_RE = re.compile(
 VENDORED_ROW_ID_RE = re.compile(r'\s*"([A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+)\|')
 MAIN_RED_TITLE = "Restore the failing required checks on main"
 MAIN_RED_MARKER_RE = re.compile(
-    r"<!-- factory-monitor key=incident:main-red fp=[0-9a-f]{16} -->"
+    r"<!-- automation-console key=incident:main-red fp=[0-9a-f]{16} -->"
 )
 PIN_PREFIX = "**Last audited upstream state:**"
 PIN_MARKER_RE = re.compile(

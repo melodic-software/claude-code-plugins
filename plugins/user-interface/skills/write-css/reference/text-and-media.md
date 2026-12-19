@@ -212,7 +212,11 @@ Rules:
 - Never size an icon in `px`. A 16px icon that matches 16px text is 5px to 7px shorter than the
   capitals of 32px text.
 - Keep `flex: none`, or a long label squeezes the icon.
-- The `svg` needs a `viewBox`; `inline-size: auto` then follows the drawing's ratio.
+- The `svg` needs a `viewBox`; `inline-size: auto` then follows the drawing's ratio. How to draw one
+  whose parts move is [`svg.md`](../../../reference/animation/svg.md).
+- Give an inline icon `width` and `height` attributes at its intended size, in pixels. Before the CSS
+  loads an `svg` with only a `viewBox` fills its container. The recipe's CSS overrides the
+  attributes, so the no-`px` rule above still holds.
 - Icon sets with padding inside the drawing look small at `1cap`. Raise the number and keep the
   unit, as in `1.2cap`.
 - Do not use `align-items: center` on a label that can wrap; the icon then sits beside the middle

@@ -8,6 +8,8 @@ TEST_TMPDIR="$(mktemp -d)"
 trap 'rm -rf "$TEST_TMPDIR"' EXIT
 # shellcheck source=merge-guard-fixtures.sh
 source "$(dirname "${BASH_SOURCE[0]}")/merge-guard-fixtures.sh"
+# shellcheck source=../lib/real-tool.sh
+source "$(dirname "${BASH_SOURCE[0]}")/../lib/real-tool.sh"
 
 quiet() {
   scenario unresolved requested failed failed
@@ -412,7 +414,7 @@ assert_contains "unauthenticated -> user channel too" "$OUT" '"systemMessage"'
 NOGH="$TEST_TMPDIR/nogh"
 mkdir -p "$NOGH"
 for t in bash jq cat mktemp rm git dirname timeout shfmt; do
-  p=$(command -v "$t") && ln -sf "$p" "$NOGH/$t"
+  p=$(real_tool::path "$t") && ln -sf "$p" "$NOGH/$t"
 done
 scenario unresolved none green green
 OUT=$(env PATH="$NOGH" FAKE_GH_DIR="$FIX" "$NOGH/bash" "$HOOK" <<<"$(command_json 'gh pr merge 42')" 2>/dev/null)
@@ -790,7 +792,7 @@ quiet "gh pr -R repo view is not a merge" 'gh pr -R acme/widgets view 42'
 
 SHORT="$TEST_TMPDIR/short-budget"
 mkdir -p "$SHORT"
-ln -sf "$HOOK_DIR/abort-boundary.sh" "$HOOK_DIR"/hook-*.sh "$HOOK_DIR/merge-hold-labels.json" "$HOOK_DIR/yaml-subset.awk" "$HOOK_DIR/pr-verify-run.jq" "$HOOK_DIR/gh.sh" "$HOOK_DIR/gh-reads.sh" "$HOOK_DIR/merge-readiness-threads.sh" "$HOOK" "$SHORT/"
+ln -sf "$HOOK_DIR/abort-boundary.sh" "$HOOK_DIR"/hook-*.sh "$HOOK_DIR/merge-hold-labels.json" "$HOOK_DIR/yaml-subset.awk" "$HOOK_DIR/pr-verify-run.jq" "$HOOK_DIR/gh.sh" "$HOOK_DIR/gh-reads.sh" "$HOOK_DIR/merge-readiness-target.sh" "$HOOK_DIR/merge-readiness-threads.sh" "$HOOK_DIR/merge-readiness-binding.sh" "$HOOK_DIR/merge-guard-holds.sh" "$HOOK" "$SHORT/"
 sed 's/^MG_BUDGET_S=35$/MG_BUDGET_S=2/' "$HOOK_DIR/merge-readiness.sh" >"$SHORT/merge-readiness.sh"
 assert_eq "the short-budget copy rewrote the budget line" "1" \
   "$(grep -c '^MG_BUDGET_S=2$' "$SHORT/merge-readiness.sh")"
@@ -804,7 +806,7 @@ if ((SECONDS < 8)); then ok "budget -> returned in ${SECONDS}s"; else bad "budge
 NOTIMEOUT="$TEST_TMPDIR/notimeout"
 mkdir -p "$NOTIMEOUT"
 for t in bash jq cat mktemp rm git dirname sleep kill shfmt pgrep; do
-  p=$(command -v "$t") && ln -sf "$p" "$NOTIMEOUT/$t"
+  p=$(real_tool::path "$t") && ln -sf "$p" "$NOTIMEOUT/$t"
 done
 ln -sf "$BIN/gh" "$NOTIMEOUT/gh"
 scenario unresolved none green green

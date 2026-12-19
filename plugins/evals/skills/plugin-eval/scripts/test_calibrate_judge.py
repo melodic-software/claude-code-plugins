@@ -347,7 +347,7 @@ class BuildTest(Base):
     def test_a_case_yaml_grader_name_that_is_not_one_path_segment_is_skipped(self):
         case = self.dir / "capital-yaml"
         case.mkdir()
-        names = ["a/../../../CLAUDE", "..", "a\\b", "names-paris"]
+        names = [f"a/{'../' * 3}CLAUDE", "..", "a\\b", "names-paris"]
         (case / "case.yaml").write_text(
             'schema_version: "1.1"\nname: capital-yaml\ngraders:\n'
             + "".join(

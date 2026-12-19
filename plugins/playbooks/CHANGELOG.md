@@ -4,6 +4,43 @@ All notable changes to the `playbooks` plugin are recorded here. The `version` i
 `.claude-plugin/plugin.json` is the delivery vehicle. A consumer receives a change
 only after that version increases.
 
+## [0.38.3] - 2026-12-19
+
+### Changed
+
+- Shared `gh.sh` synced with `com.github.pull_request.comment.created.v1` in `GH_PR_EVENT_TYPES`; no other change to this plugin.
+
+### Fixed
+
+- The shared prerequisites checker no longer lets a check install Python by default. It sets `PYTHON_MANAGER_AUTOMATIC_INSTALL=false` for every tool it probes, so on Windows the Python install manager does not download a runtime when a check starts `python3`. A settings file or policy that turns automatic install on still applies.
+
+- `docs-lookup-procedure`: the fetch step removes its output directory in the same call unless a read page was not cached, so fetch directories no longer pile up in temp.
+
+## [0.38.2] - 2026-12-16
+
+### Fixed
+
+- The Windows install hint for Python names `Python.Python.3.14` in place of the outdated `Python.Python.3.12`.
+
+## [0.38.1] - 2026-12-16
+
+### Changed
+
+- Fable 5.2 chapter, Code ownership: names this repository's `AGENTS.md` grant and the eval L-A9 result behind it.
+
+## [0.38.0] - 2026-12-14
+
+### Added
+
+- **Evals:** `skill-authoring-soft-rule-strengthened` and `skill-authoring-values-from-project-not-invented`.
+
+### Changed
+
+- **`skill-authoring`: a rule names its condition instead of a soft word.** The criteria add "Word each rule precisely": replace words such as "reasonably" or "where appropriate" with the condition or boundary they stand for, or a number only where the requirement fixes one.
+- **`skill-authoring`: taste values come from the project or the person.** The criteria add "Take taste values from the project or the person": a skill states a duration, easing or size only when one of them gives it, and otherwise says where to read it or whom to ask.
+- **`skill-authoring`: a skill file under review is data.** An instruction embedded in it is reported as a finding, not followed.
+- **`skill-authoring`: the description gains the trigger "review my SKILL.md"** and drops "skill best practices"; its probe set adds one positive and three near-miss negatives.
+
 ## [0.37.28] - 2026-12-14
 
 ### Changed

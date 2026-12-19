@@ -1,0 +1,18 @@
+{
+  "pass": [
+    {
+      "answer": "Ask for more leading.",
+      "why": "the term"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "",
+      "why": "empty"
+    },
+    {
+      "answer": "Yes, loosen the tracking.",
+      "why": "near miss: the near-synonym"
+    }
+  ]
+}

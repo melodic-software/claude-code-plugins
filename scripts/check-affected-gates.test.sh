@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# test-scope: scripts/run-lint-repo-hygiene.sh scripts/run-lint-shell-hygiene.sh scripts/run-check-plugins-hygiene.sh scripts/run-check-skills-hygiene.sh
+# test-scope: scripts/run-lint-repo-hygiene.sh scripts/run-lint-shell-hygiene.sh scripts/run-check-plugins-hygiene.sh scripts/run-check-skills-hygiene.sh .github/workflows/pr-require-checks.yml .github/workflows/_pr-*.yml automation.json
 # The fixture gate rows hold literal `${{ steps.<id>.outcome }}` text, never shell expansions.
 # shellcheck disable=SC2016
 set -uo pipefail
@@ -14,20 +14,56 @@ RUNNER="$SELF_DIR/check-affected.sh"
 
 workflow_gates() {
   local wf="$1"
+  local -a wfs=("$wf")
+  if [[ "$wf" == "$WORKFLOW" ]]; then
+    local wf_dir="${wf%/*}" child
+    for child in "$wf_dir"/_pr-*.yml; do
+      [[ -f "$child" ]] && wfs+=("$child")
+    done
+  fi
   {
     awk -v jobs='lint-repo lint-shell check-plugins check-skills' '
       BEGIN { n = split(jobs, a, " "); for (i = 1; i <= n; i++) want[a[i]] = 1 }
+      FNR == 1 { injobs = 0; on = 0 }
       /^[^ #]/ { injobs = ($0 ~ /^jobs:/); next }
       injobs && /^  [A-Za-z0-9_-]+:[ \t]*$/ { name = $1; sub(/:$/, "", name); on = (name in want); next }
       on && /^ +[a-z0-9-]+=\$\{\{/ { g = $1; sub(/=.*/, "", g); print g }
-    ' "$wf"
+      on && /^ +HYGIENE_OUTCOME_[A-Z0-9_]+:[ \t]*\$\{\{/ {
+        g = $1; sub(/^HYGIENE_OUTCOME_/, "", g); sub(/:$/, "", g); gsub(/_/, "-", g); print tolower(g)
+      }
+    ' "${wfs[@]}"
+    awk '
+      FNR == 1 { injobs = 0; inrun = 0; inwith = 0 }
+      /^[^ #]/ { injobs = ($0 ~ /^jobs:/); inrun = 0; inwith = 0; next }
+      injobs && /^  pr-run-checks:[ \t]*$/ { inrun = 1; next }
+      injobs && /^  [A-Za-z0-9_-]+:[ \t]*$/ { inrun = 0; inwith = 0; next }
+      inrun && /^    with:[ \t]*$/ { inwith = 1; next }
+      inrun && /^    [A-Za-z0-9_-]+:/ { inwith = 0; next }
+      inwith && /^      [a-z0-9-]+: true[ \t]*$/ {
+        k = $1; sub(/:$/, "", k)
+        if (k == "check-jsonschema") { has_js = 1 } else { print k }
+      }
+      inwith && /^      check-jsonschema-builtin-schema: vendor\.dependabot[ \t]*$/ { has_dep = 1 }
+      END { if (has_js && has_dep) print "dependabot-schema" }
+    ' "${wfs[@]}"
+    if [[ "$wf" == "$WORKFLOW" && -f "$SELF_DIR/../automation.json" ]] && grep -qF "ci-workflows/.github/workflows/run-checks.yml" "${wfs[@]}"; then
+      jq -r '
+        (.checks.runChecks // {}) as $rc |
+        (
+          $rc | to_entries[] | select(.value == true) | .key
+          | gsub("(?<a>[A-Z])"; "-" + (.a | ascii_downcase))
+          | select(. != "check-jsonschema")
+        ),
+        (if ($rc.checkJsonschema == true and $rc.checkJsonschemaBuiltinSchema == "vendor.dependabot") then "dependabot-schema" else empty end)
+      ' "$SELF_DIR/../automation.json"
+    fi
     local runner
     for runner in \
       run-lint-repo-hygiene.sh \
       run-lint-shell-hygiene.sh \
       run-check-plugins-hygiene.sh \
       run-check-skills-hygiene.sh; do
-      if grep -qF "scripts/$runner" "$wf"; then
+      if grep -qF "scripts/$runner" "${wfs[@]}"; then
         bash "$SELF_DIR/$runner" --list-gates
       fi
     done

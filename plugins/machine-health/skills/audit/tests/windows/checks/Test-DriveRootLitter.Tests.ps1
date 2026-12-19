@@ -127,8 +127,8 @@ Describe 'Test-DriveRootLitter' -Tag 'check' {
 
     Context 'severity ladder' {
         It 'stays OK at zero residue' {
-            (Invoke-DriveRootLitterAsObject -SystemRootPath $script:sysRoot).severity |
-                Should -Be 'OK'
+            $result = Invoke-DriveRootLitterAsObject -SystemRootPath $script:sysRoot
+            $result.severity | Should -Be 'OK'
         }
 
         It 'caps a handful of residue entries at INFO, never higher' {

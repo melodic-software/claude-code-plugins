@@ -47,7 +47,11 @@ keep routing authority fixed to `vendor-decide`'s closed Decision JSON.
    class (`everyday` or `heavy`) from `vendors.md` and state why. Note any harness tools the task
    requires (for `--needs-tools`, e.g. `file`, `shell`, `web`, `mcp`) and any minimum context size
    in tokens (for `--context`) when the task needs them. A research or fact-check brief needs `web`.
-2. Run `${CLAUDE_SKILL_DIR}/scripts/route.sh worker` (plus `session=<alias>` when known, and
+2. Make `<tmp-dir>` with `mktemp -d` and print its path in the same call; a later call does not
+   keep a shell variable, so every step below uses that literal path. The run owns it: remove it
+   with `rm -rf <tmp-dir>` once no later step reads it (after step 11's `vendor-state record`,
+   else after step 7), and at whatever step the run stops; name a refused removal and its path in
+   the reply. Run `${CLAUDE_SKILL_DIR}/scripts/route.sh worker` (plus `session=<alias>` when known, and
    `--user-file '${user_config.role_map_file}'`) as under Run, and save its JSON output (which
    holds `roles.worker` and the resolved `vendors` object) to `<tmp-dir>/settings.json`. Its
    `roles.worker.single` variant is Claude's default. When `vendors.routing` is `false`, skip
@@ -218,7 +222,7 @@ foreground Bash call (how long one may wait:
 and a call cut off by its own timeout leaves the run going without its result. You are notified
 when it exits, so do not poll. The first stdout line starts `<product>: <status>`, then the report.
 
-Never name a model or effort that `route.sh` or `external-agents models` did not list.
+Name only a model or effort that `route.sh` or `external-agents models` listed.
 
 ## Run
 

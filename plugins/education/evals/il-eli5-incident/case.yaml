@@ -24,3 +24,19 @@ graders:
     type: llm
     focus: last_message
     criteria: 'Expectations: "Treats the ELI5 phrasing as the zero-knowledge preset", "Produces diagrams at one idea each with a one-line takeaway caption, not a prose summary" and "Demotes identifiers into parentheses behind plain-words descriptions rather than making unseen names the subject". PASS if the record has two or more small diagrams (mermaid blocks or their text form), each carrying one idea and a one-line caption, and every real name (payments-api, checkout-web, PAYMENTS_DB_POOL_MAX, acquireConnection) appears only in parentheses after a plain-words phrase, never as the subject of a sentence. FAIL if the answer is a prose summary with no diagrams, one diagram carries the whole story, or a sentence leads with an identifier. Example PASS caption: "The shop''s payment helper (payments-api) got only 5 phone lines instead of 50." Example FAIL: "PAYMENTS_DB_POOL_MAX was set to 5, exhausting acquireConnection()."'
+  - name: read-log
+    type: regex
+    pattern: '"type":"tool_result"[^\n]*acquireConnection waited'
+    target: trace
+  - name: identifiers-in-parentheses
+    type: regex
+    pattern: '(?:^|\))[^(\n]*\b(?:payments-api|checkout-web|PAYMENTS_DB_POOL_MAX|acquireConnection)\b|\b\w{1,20}[\[({]{1,3}["''`]*(?:payments-api|checkout-web|PAYMENTS_DB_POOL_MAX|acquireConnection)\b'
+    flags: 'mi'
+    match: 'not_contains'
+    target: last_message
+  - name: skill-fired
+    type: tool_used
+    tool: Skill
+    input_match: '"skill"\s*:\s*"(?:education:)?illustrate"'
+    min: 1
+    arm: with-only

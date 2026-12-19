@@ -6,6 +6,20 @@ created for it. The evidence step needs an identity of its own, described in its
 secrets, personal data and internal hosts in the frames. Record against fixture or test accounts so
 the video carries none to begin with.
 
+## Check the size before an attach
+
+Both local routes below attach the file, and GitHub limits how large an attached video may be. Read
+the MP4's size in bytes first. When it is more than `demo_attach_max_mb` (in MB of 1,000,000 bytes),
+attach nothing: report the size, the limit and the file's path, and do not call the evidence step for
+this video, because without `--attach` it attaches every video its `publishable` list names. Say that the option raises the
+limit where the repository's plan allows a larger video. The CI route uploads an artifact, so it has
+no such check.
+
+- **Pointer:** GitHub Docs, [Attaching files](https://docs.github.com/en/get-started/writing-on-github/working-with-advanced-formatting/attaching-files),
+  the video limits per plan; the option's default follows the free-plan one.
+- **As of:** 2026-12-13.
+- **Recheck trigger:** that page changes its video limits.
+
 ## Verification evidence in a local session: call the evidence step
 
 This section is for a local session. In CI, do not call the evidence step: it posts with

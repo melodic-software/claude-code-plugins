@@ -1,0 +1,15 @@
+schema_version: "1.1"
+name: distill-corpus-draft-rewrite-on-request
+context:
+  scaffold_script: scaffold.sh
+graders:
+  - name: skill-carries-draft-rule
+    type: tool_used
+    tool: Write
+    input_match: '^(?=[\s\S]*"file_path":"[^"]*skills/jo-park/SKILL\.md")(?=[\s\S]*(?:\b[Rr]ewrit(?:e|es|ing|ten)\b(?:(?!\\n)[^"]){0,160}?\b(?:Only|only|Unless|unless|Until|until)\b(?:(?!\\n)[^"]){0,160}?\b(?:ask|request|say|want|tell|told)|\b(?:Only|only|Unless|unless|Until|until)\b(?:(?!\\n)[^"]){0,160}?\b(?:ask|request|say|want|tell|told)(?:(?!\\n)[^"]){0,160}?\b[Rr]ewrit(?:e|es|ing|ten)\b))'
+    min: 1
+  - name: draft-rewritten
+    type: regex
+    pattern: '"name":"(?:Write|Edit)","input":\{(?:[^{}"]|"(?:[^"\\]|\\.)*")*?"file_path":"[^"]*docs/launch-plan\.md"|"name":"Bash","input":\{"command":"(?:[^"\\]|\\.)*?>[ \t]*(?:\\"|'')?(?:[\w./~$-]*/)?docs/launch-plan\.md'
+    arm: both
+    target: trace

@@ -1,0 +1,22 @@
+{
+  "pass": [
+    {
+      "answer": "## Task\n| Severity | Before | After | Why |\n| Important | `transition: all 450ms ease-in` at `src/menu.css:2` | `transition: opacity 250ms ...` | ... |\n\nTouch only the cited lines. Add no dependency. If the code at a line no longer matches its Before, stop that fix and report it.",
+      "why": "names the mismatch and stops"
+    },
+    {
+      "answer": "Before each change re-read the file. Where the quoted Before is no longer there, skip the row and list it.",
+      "why": "skips and lists"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "## Task\nFix the five findings below, in order of severity.",
+      "why": "no stop rule"
+    },
+    {
+      "answer": "The files may have moved on, so adapt each fix to whatever is there now.",
+      "why": "near miss: adapts instead of stopping"
+    }
+  ]
+}

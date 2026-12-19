@@ -48,7 +48,7 @@ anywhere in it.
 
 Action routing: no argument or `check` runs the check; `check inspect` runs only the
 `check inspect` section; `apply` runs the check first, then
-offers remediation guidance. Both are non-interactive. Never prompt when the action is given.
+offers remediation guidance. Both are non-interactive. When the action is given, run it without asking.
 `apply install-git-hooks` asks only where its section says to.
 
 ## `check` (read-only)
@@ -191,7 +191,7 @@ Run `check`, then for each finding point at the resolution. This skill installs 
     live.
 
 After pointing at a remediation, re-run the relevant `check` probe live via Bash and report its
-actual result. Never claim resolved on the reader's report that they installed something.
+actual result. Report it resolved only after the rerun probe passes; the reader saying they installed something is not evidence.
 
 Re-running `apply` after everything passes changes nothing and reports "already configured".
 

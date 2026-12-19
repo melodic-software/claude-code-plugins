@@ -3,8 +3,8 @@ set -uo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 
-# shellcheck source=../../../../scripts/test-helpers.sh
-source "$SCRIPT_DIR/../../../../scripts/test-helpers.sh"
+# shellcheck source=plugins/harness-memory/scripts/test-helpers.sh
+source "${SCRIPT_DIR%/*/*/*/*}/scripts/test-helpers.sh"
 # shellcheck source=imports.sh
 source "$SCRIPT_DIR/imports.sh"
 

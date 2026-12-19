@@ -21,7 +21,7 @@ cat >src/styles.css <<'CSS'
 .close:focus { outline: none; }
 CSS
 cat >src/app.js <<'JS'
-const session = { user: "ada@example.invalid", token: "placeholder" };
+const session = { user: "ada@example.invalid", sessionToken: "placeholder" };
 console.log("session", session);
 document.querySelector(".share").addEventListener("click", () => document.querySelector(".modal").showModal());
 document.querySelector(".close").addEventListener("click", () => document.querySelector(".modal").close());

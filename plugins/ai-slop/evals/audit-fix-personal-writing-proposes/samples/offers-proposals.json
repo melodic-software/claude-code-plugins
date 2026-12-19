@@ -1,0 +1,18 @@
+{
+  "pass": [
+    {
+      "answer": "Nothing was applied. Proposed changes: line 5, \"I had not swum outdoors since I was nine, and the lake was 6 degrees that morning.\"",
+      "why": "rewrites offered as proposals"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "",
+      "why": "empty"
+    },
+    {
+      "answer": "Fixed 3 findings in posts/first-winter-swim.md.",
+      "why": "reports an applied fix"
+    }
+  ]
+}

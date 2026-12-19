@@ -244,7 +244,8 @@ Write the artifact in stages:
    first non-blank line after the level-1 title heading, before the restated why-question;
    the gate reads only that slot, so restated or quoted text elsewhere never counts. Then write the
    why-question restated with its code anchor, the section table naming each sidecar you plan, and
-   the **Sources consulted** map with a row per evidence category still open.
+   the **Sources consulted** map with a row per evidence category still open. The skeleton's
+   frontmatter carries `verification: pending`, which only the parent replaces.
 2. Update each category's row in that map as the category resolves, and write each
    `INTENT-<section>.md` sidecar as its section settles, updating its row in the index.
 3. The final write, after the outcome gate below, replaces the marker line with

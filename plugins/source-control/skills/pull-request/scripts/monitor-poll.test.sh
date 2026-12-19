@@ -48,7 +48,8 @@ POLL="$PLUGIN/skills/pull-request/scripts/monitor-poll.sh"
 EV_FIXTURES="$SCRIPT_DIR/fixtures"
 EV_BANNER_FIXTURE="$EV_FIXTURES/gh-event-listen-attach.stderr.txt"
 EV_CHECK_SUITE_FIXTURE="$EV_FIXTURES/gh-event-listen-check-suite.jsonl"
-export EV_BANNER_FIXTURE
+EV_LIMIT_FIXTURE="$EV_FIXTURES/gh-event-listen-subscription-limit.stderr.txt"
+export EV_BANNER_FIXTURE EV_LIMIT_FIXTURE
 
 ev_json() {
   jq -c --arg t "$1" '.type = $t' "$EV_CHECK_SUITE_FIXTURE"
@@ -83,6 +84,10 @@ if [[ "$1 $2" == "event listen" ]]; then
     ;;
   403)
     echo "gh: HTTP 403 Forbidden: Event Streams preview access required" >&2
+    exit 1
+    ;;
+  limit)
+    cat "$EV_LIMIT_FIXTURE" >&2
     exit 1
     ;;
   hang)
@@ -438,6 +443,14 @@ out=$(STUB_EV_MODE=403 run_poll --safety-interval 60)
 assert_exit "HTTP 403 on gh event listen: falls back and exits 0" 0 "$?"
 assert_contains "HTTP 403 on gh event listen: watch completes" "$out" "PR #5 MERGED — watch complete"
 assert_not_contains "HTTP 403 on gh event listen: zero error output to callers" "$out" "403"
+assert_not_contains "HTTP 403 on gh event listen: not reported as the subscription limit" "$out" "EVENTS-LIMIT"
+
+out=$(STUB_EV_MODE=limit run_poll --safety-interval 60)
+assert_exit "subscription limit: falls back and exits 0" 0 "$?"
+assert_contains "subscription limit: watch completes" "$out" "PR #5 MERGED — watch complete"
+assert_eq "subscription limit: one line reports it, without gh's own text" \
+  "EVENTS-LIMIT — gh rejected an event stream, possibly for the account's subscription limit; the watch polls every 0s" \
+  "$(grep -E 'EVENTS-LIMIT|HTTP 422|free a slot' <<<"$out")"
 
 EV_HANG="$TEST_TMPDIR/ev-hang"
 mkdir -p "$EV_HANG"
@@ -667,6 +680,34 @@ assert_contains "two PRs, one stream drops: PR 6, whose stream stayed up, still 
 sleep 0.2
 assert_eq "two PRs, one stream drops: the other stream is stopped" "gone" "$(all_gone "$EVMD/pid")"
 
+EVME="$TEST_TMPDIR/ev-multi-ended"
+mkdir -p "$EVME/feed"
+mkfifo "$EVME/feed/5" "$EVME/feed/6"
+exec 4<>"$EVME/feed/5" 5<>"$EVME/feed/6"
+echo 99 | tee "$EVME/merge_at" >"$EVME/merge_at.6"
+(cd "$OUTSIDE" && PATH="$STUB_DIR:$PATH" \
+  GH_STUB_COUNT="$EVME/count" \
+  STUB_EV_MODE=feed \
+  STUB_EV_FEED_DIR="$EVME/feed" \
+  STUB_MERGE_FILE="$EVME/merge_at" \
+  timeout 15 bash "$POLL" --pr 5,6 --interval 60 --safety-interval 60 --checkout "$CHECKOUT" >"$EVME/out" 2>&1) &
+mp_pid=$!
+wait_count "$EVME/count.6" 1
+echo 2 >"$EVME/merge_at"
+ev_json "com.github.pull_request.state.changed.v1" >&4
+wait_count "$EVME/count" 2
+sleep 0.5
+printf '__EOF__\n' >&4
+sleep 0.5
+echo 2 >"$EVME/merge_at.6"
+ev_json "com.github.pull_request.state.changed.v1" >&5
+wait "$mp_pid"
+rc=$?
+exec 4>&- 5>&-
+assert_exit "two PRs, a merged PR's stream ends: the other PR's next event still wakes the watch" 0 "$rc"
+assert_contains "two PRs, a merged PR's stream ends: PR 6 completes on its event" "$(cat "$EVME/out")" \
+  "PR #6 MERGED — watch complete"
+
 EVMF="$TEST_TMPDIR/ev-multi-fail"
 mkdir -p "$EVMF"
 out=$(STUB_EV_MODE=silent STUB_EV_MODE_6=403 STUB_EV_PID="$EVMF/pid" run_poll --pr 6 --safety-interval 60)
@@ -675,6 +716,9 @@ assert_contains "two PRs, one stream refused: PR 6 completes" "$out" "PR #6 MERG
 assert_not_contains "two PRs, one stream refused: zero error output to callers" "$out" "403"
 sleep 0.2
 assert_eq "two PRs, one stream refused: the attached stream is stopped" "gone" "$(all_gone "$EVMF/pid")"
+
+out=$(STUB_EV_MODE=silent STUB_EV_MODE_6=limit run_poll --pr 6 --safety-interval 60)
+assert_contains "two PRs, one stream rejected for the limit: the line opens with its PR" "$out" "PR #6 EVENTS-LIMIT — "
 
 EVMR="$TEST_TMPDIR/ev-multi-race"
 mkdir -p "$EVMR"

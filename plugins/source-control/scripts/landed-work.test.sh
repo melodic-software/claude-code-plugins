@@ -852,4 +852,18 @@ assert_contains "stats-file rate-limited: rate_limited=yes" "$(cat "$STATS_RL")"
 bash "$ENGINE" --repo-dir "$W" --stats-file >/dev/null 2>&1
 assert_eq "stats-file without value is usage (exit 2)" "2" "$?"
 
+W_PAR="$(mkfixture)"
+WT_PAR_LANDED="$TEST_TMPDIR/wt-par-landed"
+WT_PAR_STRANDED="$TEST_TMPDIR/wt-par-stranded"
+WT_PAR_PEER="$TEST_TMPDIR/wt-par-peer"
+git -C "$W_PAR" worktree add -q -b feat-par-landed "$WT_PAR_LANDED" main >/dev/null 2>&1
+git -C "$W_PAR" worktree add -q -b feat-par-stranded "$WT_PAR_STRANDED" main >/dev/null 2>&1
+commit_in "$WT_PAR_STRANDED" strand.txt "strand" "strand commit"
+STRAND_OID="$(git -C "$WT_PAR_STRANDED" rev-parse HEAD)"
+git -C "$W_PAR" worktree add -q --detach "$WT_PAR_PEER" "$STRAND_OID" >/dev/null 2>&1
+OUT_PAR="$(bash "$ENGINE" --repo-dir "$W_PAR" --jobs 4)"
+assert_eq "parallel --jobs 4: landed row skips peer detection" "-" "$(col "$(row "$OUT_PAR" "wt-par-landed")" $C_PEERS)"
+assert_contains "parallel --jobs 4: stranded row still detects peer worktree" \
+  "$(col "$(row "$OUT_PAR" "wt-par-stranded")" $C_PEERS)" "wt-par-peer"
+
 [[ $FAILED -eq 0 ]] || exit 1

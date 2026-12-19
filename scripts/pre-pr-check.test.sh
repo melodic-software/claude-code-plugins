@@ -10,6 +10,8 @@ SCRIPT="$SELF_DIR/pre-pr-check.sh"
 . "$SELF_DIR/lib/test-harness.sh" || exit 2
 # shellcheck source=test-git-helpers.sh
 . "$SELF_DIR/test-git-helpers.sh" || exit 2
+# shellcheck source=../lib/real-tool.sh
+. "$SELF_DIR/../lib/real-tool.sh"
 
 TMP="$(mktemp -d)" || exit 2
 trap 'rm -rf "$TMP"' EXIT
@@ -181,7 +183,7 @@ make_repo "$repo"
 thin="$TMP/thin-bin"
 mkdir -p "$thin"
 for needed in bash sh git rm mktemp sed head cat nproc env grep; do
-  p="$(command -v "$needed" 2>/dev/null || true)"
+  p="$(real_tool::path "$needed" 2>/dev/null || true)"
   [[ -n "$p" ]] && ln -sf "$p" "$thin/$needed"
 done
 printf 'x = 1\n' >"$repo/b.py"

@@ -210,11 +210,11 @@ test("rollup: merges, reverts and escapes per path for merges in the window", ()
   );
 });
 
-test("label and rollup read .github/lane-config.json under BASE_PATH", (t) => {
+test("label and rollup read .github/automation-lanes.json under BASE_PATH", (t) => {
   const base = mkdtempSync(join(tmpdir(), "merge-path-base-"));
   t.after(() => rmSync(base, { recursive: true, force: true }));
   mkdirSync(join(base, ".github"), { recursive: true });
-  writeFileSync(join(base, ".github/lane-config.json"), "{ invalid json");
+  writeFileSync(join(base, ".github/automation-lanes.json"), "{ invalid json");
   const script = fileURLToPath(new URL("./merge-path.mjs", import.meta.url));
   for (const argv of [["label", "--merged", "1", "--reverted", ""], ["rollup", "--since", "2026-10-17", "--until", "2026-10-19"]]) {
     const run = spawnSync(process.execPath, [script, ...argv], { env: { BASE_PATH: base, GITHUB_REPOSITORY: "o/r" }, encoding: "utf8" });

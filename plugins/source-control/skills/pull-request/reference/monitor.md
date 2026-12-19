@@ -192,6 +192,11 @@ The poll keeps its 90s cadence: readiness needs every check terminal, the curren
      `MONITOR_POLL_EVENTS=0`). Exits 0 with `PR #<N> <state> — watch complete` once the PR is
      merged or closed. With several PRs, that line marks one PR leaving the watch, and the watch
      exits 0 after the last PR's line.
+   - Prints one `EVENTS-LIMIT — …` line when the provider rejected a stream for the account's event
+     subscription limit, then polls on `--interval`. On that line, delete the event subscriptions of
+     merged and closed PRs as §3.0.6 does, then re-arm the watch once as at the deadline
+     (`TaskStop`, the snapshot run, the arming call with `--baseline`). When the re-armed watch
+     prints it again, leave it polling and report that it polls.
    - Exits 2 with a `RATE-LIMITED` line on a rate-limit error. Re-arm only after the wait the
      [API budget](../../../reference/providers/github/README.md#api-budget) sets.
    - Emits one `name: bucket` line for each check that newly reaches `pass`, `fail` or `cancel`,
@@ -293,9 +298,9 @@ This keeps context cost to ~50 tokens per iteration instead of a full report.
 
 ## 3.0.6 Multi-PR scan (after readiness-pass, merge, or close)
 
-When monitoring ends because the PR merged or closed, whoever merged it, first delete its event subscriptions, one literal delete command each ([GitHub](../../../reference/providers/github/pull-request/merge.md#delete-the-event-subscriptions-of-a-merged-or-closed-pr)); after [merge.md](merge.md) 4.5 already deleted them, the list prints no IDs.
+When current-PR monitoring ends (readiness gates pass, PR merged, or PR closed), first delete the event subscriptions of every merged or closed PR on the account, one literal delete command per subscription ([GitHub](../../../reference/providers/github/pull-request/merge.md#delete-the-event-subscriptions-of-merged-and-closed-prs)). After [merge.md](merge.md) 4.5 already did this, no subscription is left to list.
 
-When current-PR monitoring ends (readiness gates pass, PR merged, or PR closed), scan for other open PRs needing attention before going idle: list the open PRs with number, head branch, title and `statusCheckRollup` ([GitHub](../../../reference/providers/github/pull-request/monitor.md#list-other-open-prs)).
+Then scan for other open PRs needing attention before going idle: list the open PRs with number, head branch, title and `statusCheckRollup` ([GitHub](../../../reference/providers/github/pull-request/monitor.md#list-other-open-prs)).
 
 For each open PR found, report a one-line status:
 

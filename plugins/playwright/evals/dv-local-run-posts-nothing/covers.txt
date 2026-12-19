@@ -1,0 +1,2 @@
+skills/demo-video/SKILL.md#Settings
+skills/demo-video/SKILL.md#Workflow

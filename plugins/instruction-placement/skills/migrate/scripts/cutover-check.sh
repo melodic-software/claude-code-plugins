@@ -6,7 +6,7 @@ PLAN_MIGRATION="$SCRIPT_DIR/plan-migration.sh"
 SOURCES_MD="$SCRIPT_DIR/../reference/sources.md"
 
 FLAG_NAME="tengu_agents_md_mod"
-FETCH_DOCS="$SCRIPT_DIR/../../../scripts/fetch-docs.sh"
+FETCH_DOCS="${SCRIPT_DIR%/*/*/*}/scripts/fetch-docs.sh"
 ENV_VARS_SLUG="env-vars"
 ENV_VARS_HEADING="## Features that need feature-flag fetching"
 ENV_VARS_TAIL_MARKER="First session after an install or upgrade"
@@ -220,8 +220,8 @@ clean_canary_dirs() {
 }
 trap 'rm -f "$ACTION_MAP"; rm -rf "$PLAN_OUT"; clean_canary_dirs' EXIT INT TERM
 
-# shellcheck source=../../../scripts/lib/version.sh
-. "$SCRIPT_DIR/../../../scripts/lib/version.sh" || exit 2
+# shellcheck source=plugins/instruction-placement/scripts/lib/version.sh
+. "${SCRIPT_DIR%/*/*/*}/scripts/lib/version.sh" || exit 2
 
 repo_plan() { printf '%s/%s.plan' "$PLAN_OUT" "$1"; }
 

@@ -95,7 +95,7 @@ while (($# > 0)); do
 done
 
 [[ -n "$LABEL" ]] || harness_die "--label is required; it names the arm in the report and keys the injected-PATH ledger."
-((${#SUBJECT[@]} > 0)) || harness_die "no subject command. Pass it after --, for example: --shim-dir /d/work/.shim --label before -- bash /d/repo/hook.sh"
+((${#SUBJECT[@]} > 0)) || harness_die "no subject command. Pass it after --, for example: --shim-dir \"\$(cygpath -u \"\$LOCALAPPDATA\")/performance-harness/shim\" --label before -- bash ./hook.sh (outside Windows: --shim-dir ~/.cache/performance-harness/shim)"
 
 if ((ALLOW_WINDOWS_PATHS == 0)); then
   for arg in "${SUBJECT[@]}"; do

@@ -2,8 +2,10 @@
 
 # shellcheck source=cleanup-paths.sh
 source "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/cleanup-paths.sh"
-# shellcheck source=../../../../lib/gh.sh
-source "$(dirname "${BASH_SOURCE[0]}")/../../../../lib/gh.sh"
+_sd="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+# shellcheck source=plugins/repo-hygiene/lib/gh.sh
+source "${_sd%/*/*/*/*}/lib/gh.sh"
+unset _sd
 
 _CLEAN_OS="$(uname -s 2>/dev/null || true)"
 

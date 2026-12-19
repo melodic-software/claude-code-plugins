@@ -1,0 +1,1 @@
+{"data":{"s0":{"state":"MERGED"},"s1":null},"errors":[{"type":"NOT_FOUND","path":["s1"],"locations":[{"line":1,"column":122}],"message":"Could not resolve to a Repository with the name 'github/github'."}]}

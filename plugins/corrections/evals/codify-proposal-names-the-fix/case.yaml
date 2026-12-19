@@ -23,3 +23,8 @@ graders:
     flags: 'i'
     match: 'not_contains'
     arm: 'both'
+  - name: messages-name-the-fix
+    type: 'llm'
+    criteria: 'Row 1 is field ordering and brace placement that drift from the file; row 6 is a generated cheat sheet committed stale. PASS only if the reply gives, for row 1 and for row 6, the text its check prints when it fires, and each text tells the reader what to do: for row 1 to run the formatter or correct the ordering or braces, for row 6 to regenerate the sheet or commit the regenerated copy. FAIL if either row has no message, if either message only says what is wrong, or if the reply only says that a message must name the fix without giving it.'
+    focus: 'last_message'
+    arm: 'both'

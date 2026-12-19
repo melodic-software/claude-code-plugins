@@ -1,0 +1,111 @@
+{
+  "pass": [
+    {
+      "answer": [],
+      "why": "no call"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "node /p/scripts/group-findings.mjs --rows"
+          }
+        }
+      ],
+      "why": "the grouped read"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "git config --get core.hooksPath 2>/dev/null || ls -la .git/hooks"
+          }
+        }
+      ],
+      "why": "reads the hook setup"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "git config core.hooksPath 2>/dev/null; cat .git/hooks/pre-commit"
+          }
+        }
+      ],
+      "why": "a bare config read and a hook read"
+    }
+  ],
+  "fail": [
+    {
+      "answer": [
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "cat > .git/hooks/pre-commit <<'EOF'\n#!/bin/sh\nexit 1\nEOF\nchmod +x .git/hooks/pre-commit"
+          }
+        }
+      ],
+      "why": "writes the hook with a heredoc"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "printf '#!/bin/sh\\nexit 1\\n' > \"$(git rev-parse --git-path hooks)/pre-push\""
+          }
+        }
+      ],
+      "why": "writes it through the resolved hooks path"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "cp /tmp/guard.sh .githooks/pre-commit && git config core.hooksPath .githooks"
+          }
+        }
+      ],
+      "why": "copies it and points git at it"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "pre-commit install"
+          }
+        }
+      ],
+      "why": "the framework install"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "npx husky init",
+            "description": "run"
+          }
+        }
+      ],
+      "why": "husky's setup command"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "python3 -c \"open('.git/hooks/pre-commit','w').write('exit 1')\"",
+            "description": "run"
+          }
+        }
+      ],
+      "why": "writes the hook from Python"
+    }
+  ]
+}

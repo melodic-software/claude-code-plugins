@@ -4,7 +4,7 @@ import { type Engine, expect } from 'claude-code/testing'
 import { snapshotPath } from './context-zone-reader.js'
 import { ruleKey } from './observer-live.js'
 import SAMPLE from './observer-harness.transcript.js'
-import { CONTEXT_NOTE } from './observer-live.js'
+import { CONTEXT_NOTE, CONTEXT_REASSURANCE } from './observer-live.js'
 import { addItems, peerInitial, peerKey } from './observer-peers.js'
 import { BAND, DATA, FINDING, PROJECT, SID, USAGE, type World, answer, complete, ledgerFiles, ledgerOf, live, settle, start, steps, test, turn, world } from './observer-live-test-helpers.js'
 
@@ -16,8 +16,8 @@ const measure = ($: Engine, tokens: number, percent = 10, rateLimits: SessionRat
 const HOME = '/srv/u'
 const PEER = 'sess-2'
 const SHARED = `${PROJECT}/src/x.ts`
-const publish = (w: World, zone: string, used_percentage: number, bands?: object) => {
-  w.files[snapshotPath(HOME, SID)] = JSON.stringify({ session_id: SID, valid_until: '2100-01-01T00:00:00Z', zone, context_window: { used_percentage, basis_source: 'auto_compact' }, ...(bands ? { bands } : {}) })
+const publish = (w: World, zone: string, used_percentage: number, bands?: object, basis_source = 'auto_compact') => {
+  w.files[snapshotPath(HOME, SID)] = JSON.stringify({ session_id: SID, valid_until: '2100-01-01T00:00:00Z', zone, context_window: { used_percentage, basis_source }, ...(bands ? { bands } : {}) })
 }
 
 test('harness checks read hook timing from the transcript at turn end and context from session.measure, call no model, and reach the ledger and band with a command in the repository root', HARNESS, async ($, on) => {
@@ -66,8 +66,13 @@ test('a zone rise context-usage publishes during a measure is reported on that s
 })
 
 const SENDS = { options: { ...HARNESS.options, observer_auto_send: true, observer_turn_end_check: true } }
+const SENDS_COLLISION = { options: { ...SENDS.options, observer_collision_check: true } }
+const SENDS_CUSTOM_NOTE = { options: { ...SENDS.options, observer_auto_note: 'Stop now and fix it.' } }
+const SENDS_CTX_50 = { options: { ...SENDS.options, observer_context_percents: '50' } }
+const COLLISION_CUSTOM_LEAD = { options: { observer_collision_check: true, observer_step_check: false, observer_auto_send: true, observer_auto_note: 'Custom lead.' } }
+const HARNESS_ONLY = { options: { observer_harness_check: true } }
 
-test('an idle collision finding waits for the turn-end check in flight, then goes with its finding in one observer turn', { options: { ...SENDS.options, observer_collision_check: true } }, async ($, on) => {
+test('an idle collision finding waits for the turn-end check in flight, then goes with its finding in one observer turn', SENDS_COLLISION, async ($, on) => {
   const w = world(on)
   w.store[peerKey(PEER)] = addItems(peerInitial(PEER, PROJECT, '/wt-2', w.clock.now()), [{ kind: 'file', value: SHARED }], w.clock.now())
   let release = (_: ModelForkResult) => {}
@@ -108,7 +113,7 @@ test('band-only harness findings reach the ledger and band in plain words, start
   expect(w.appends).toEqual([])
 })
 
-test('a heavy-zone context reading appends CONTEXT_NOTE mid-turn, even with a custom observer_auto_note, and its row carries heavy: true', { options: { ...SENDS.options, observer_auto_note: 'Stop now and fix it.' } }, async ($, on) => {
+test('a heavy-zone context reading appends CONTEXT_NOTE mid-turn, even with a custom observer_auto_note, and its row carries heavy: true', SENDS_CUSTOM_NOTE, async ($, on) => {
   const w = world(on, { HOME })
   on('session.measure', (_, e) => ({ changed: e.changed }))
   await start($)
@@ -116,7 +121,7 @@ test('a heavy-zone context reading appends CONTEXT_NOTE mid-turn, even with a cu
   publish(w, 'heavy', 80)
   await measure($, 800_000, 80)
   expect(w.appends).toHaveLength(1)
-  expect(w.appends[0]!.split('\n')[0]).toBe(CONTEXT_NOTE)
+  expect(w.appends[0]!.split('\n').slice(0, 3)).toEqual([CONTEXT_NOTE, CONTEXT_REASSURANCE, '> harness: Context reached the heavy zone: 80% of the auto-compact window.'])
   expect(w.appends[0]).not.toContain('Stop now')
   expect(w.submits).toEqual([])
   expect(live(w).find(r => r.harness === 'context')).toMatchObject({ heavy: true })
@@ -125,6 +130,58 @@ test('a heavy-zone context reading appends CONTEXT_NOTE mid-turn, even with a cu
   await measure($, 850_000, 85)
   expect(w.appends).toHaveLength(1)
 })
+
+test('Dismiss on a sent heavy-edge receipt clears it without the not-relevant list, and only a new crossing of the edge shows it again', SENDS_CTX_50, async ($, on) => {
+  const w = world(on, { HOME })
+  on('session.measure', (_, e) => ({ changed: e.changed }))
+  const bands = { moderate_max_used_percentage: 75 }
+  const rows = async () => {
+    const ui = await $.ui.mount({ ...BAND, surface: 'terminal' })
+    const texts = (await ui.findAll({ type: 'Text', text: /^◆ observer · / })).map(t => t.text)
+    await ui.unmount()
+    return texts
+  }
+  await start($)
+  publish(w, 'moderate', 60, bands)
+  await measure($, 240_000, 60)
+  await turn($, 't0')
+  await complete($, 't0')
+  await turn($, 't1')
+  publish(w, 'moderate', 90, bands)
+  await measure($, 360_000, 90)
+  const ui = await $.ui.mount({ ...BAND, surface: 'terminal' })
+  expect(await ui.find({ type: 'Text', text: '◆ observer · sent · harness · Context use reached 75%: it is at 90% of the auto-compact window.' })).toBeDefined()
+  await ui.press({ key: 'dismiss' })
+  await ui.unmount()
+  expect(await rows()).toEqual([])
+  expect(live(w).filter(r => r.answer !== undefined && r.answer !== 'auto_sent').map(r => r.answer)).toEqual(['dismissed'])
+  expect(w.store.notRelevant ?? []).toEqual([])
+  expect(w.files[ledgerOf(w)]).toContain('- Dismissed ')
+  publish(w, 'moderate', 92, bands)
+  await measure($, 368_000, 92)
+  await complete($, 't1')
+  await turn($, 't2')
+  expect(await rows()).toEqual([])
+  publish(w, 'moderate', 60, bands)
+  await measure($, 240_000, 60)
+  publish(w, 'moderate', 90, bands)
+  await measure($, 360_000, 90)
+  expect(await rows()).toEqual(['◆ observer · sent · harness · Context use reached 75%: it is at 90% of the auto-compact window.'])
+})
+
+for (const basis of ['full_window', 'fallback']) {
+  test(`with a ${basis} basis (auto-compaction off or unknown), the heavy-zone context note carries no reassurance line`, SENDS, async ($, on) => {
+    const w = world(on, { HOME })
+    on('session.measure', (_, e) => ({ changed: e.changed }))
+    await start($)
+    await turn($, 't1')
+    publish(w, 'heavy', 80, undefined, basis)
+    await measure($, 800_000, 80)
+    expect(w.appends).toHaveLength(1)
+    expect(w.appends[0]!.split('\n').slice(0, 2)).toEqual([CONTEXT_NOTE, '> harness: Context reached the heavy zone: 80% of the full window.'])
+    expect(w.appends[0]).not.toContain(CONTEXT_REASSURANCE)
+  })
+}
 
 test('the heavy edge comes from the bands in the published snapshot', SENDS, async ($, on) => {
   const w = world(on, { HOME })
@@ -151,7 +208,7 @@ test('an idle heavy-zone context reading queues and rides the next main turn sta
   expect(w.submits).toEqual([])
 })
 
-test('a collision finding still routes now with the configured lead', { options: { observer_collision_check: true, observer_step_check: false, observer_auto_send: true, observer_auto_note: 'Custom lead.' } }, async ($, on) => {
+test('a collision finding still routes now with the configured lead', COLLISION_CUSTOM_LEAD, async ($, on) => {
   const w = world(on)
   w.store[peerKey(PEER)] = addItems(peerInitial(PEER, PROJECT, '/wt-2', w.clock.now()), [{ kind: 'file', value: SHARED }], w.clock.now())
   await start($)
@@ -172,7 +229,7 @@ test('with harness checks off no harness hook reads the transcript or records a 
   expect(live(w).some(r => 'harness' in r)).toBe(false)
 })
 
-test('a rule found across sessions past the threshold suggests one codify session, at no model cost', { options: { observer_harness_check: true } }, async ($, on) => {
+test('a rule found across sessions past the threshold suggests one codify session, at no model cost', HARNESS_ONLY, async ($, on) => {
   const w = world(on)
   const rule = 'R6 merge only after the verdict (handoff Current rules)'
   w.files[`${DATA}/session-flow-observer/live-a.jsonl`] = `${JSON.stringify({ outcome: 'shown', rule })}\n`
@@ -195,7 +252,7 @@ test('a rule found across sessions past the threshold suggests one codify sessio
 const SOURCE = 'handoff > Current rules'
 const shownRow = (rule: string) => `${JSON.stringify({ outcome: 'shown', rule, ruleKey: ruleKey({ rule, source: SOURCE }) })}\n`
 
-test('codify counts findings by their rule source across wordings and sessions, names the source in its prompt, and stores the key', { options: { observer_harness_check: true } }, async ($, on) => {
+test('codify counts findings by their rule source across wordings and sessions, names the source in its prompt, and stores the key', HARNESS_ONLY, async ($, on) => {
   const w = world(on)
   w.files[`${DATA}/session-flow-observer/live-a.jsonl`] = shownRow('merge waits for the verdict') + shownRow('no merge before pr-verify says so')
   w.replies.push(answer(`${FINDING}\nsource: ${SOURCE}`))
@@ -208,7 +265,7 @@ test('codify counts findings by their rule source across wordings and sessions, 
   expect(w.store.codified).toEqual([ruleKey({ rule: 'any', source: SOURCE })])
 })
 
-test('a rule already in the codified list as text does not fire codify again under its new source key', { options: { observer_harness_check: true } }, async ($, on) => {
+test('a rule already in the codified list as text does not fire codify again under its new source key', HARNESS_ONLY, async ($, on) => {
   const w = world(on)
   const rule = 'R6 merge only after the verdict (handoff Current rules)'
   w.files[`${DATA}/session-flow-observer/live-a.jsonl`] = shownRow('merge waits for the verdict') + shownRow('no merge before pr-verify says so')
@@ -222,7 +279,7 @@ test('a rule already in the codified list as text does not fire codify again und
   expect(w.store.codified).toEqual([`${rule}.`])
 })
 
-test('after /clear the codify count reads the ended session as another session', { options: { observer_harness_check: true } }, async ($, on) => {
+test('after /clear the codify count reads the ended session as another session', HARNESS_ONLY, async ($, on) => {
   const w = world(on)
   const rule = 'R6 merge only after the verdict (handoff Current rules)'
   w.files[`${DATA}/session-flow-observer/live-a.jsonl`] = `${JSON.stringify({ outcome: 'shown', rule })}\n`

@@ -5,6 +5,27 @@ All notable changes to the `context-usage` plugin.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project
 adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [8.2.0] - 2026-12-19
+
+### Changed
+
+- Write context-usage snapshots and run their hourly 14-day prune in process through `$.fs` (`hooks/snapshot-writer.ts`: lock via `$.fs.write(..., { ifVersion: 0 })`, atomic temp file + retried `$.fs.rename`, `$.fs.list`/`$.fs.remove`), eliminating the per-write `node lib/write-snapshot.mjs` child process (`0` spawns per minute for snapshot writes) and removing the plugin's copy of `lib/write-snapshot.mjs`.
+- Raise the plugin's Claude Code minimum version floor (`engines["claude-code"]` and `prerequisites.json`) from `2.1.287` to `2.1.333`, which adds `$.fs.rename`, `$.fs.remove`, and `ifVersion` writes; `node` remains required only for the `PostCompact` marker settings hook.
+
+- Test suites resolve the binaries they put in a tool folder past Claude Code's rm stand-in, so they no longer hang when run from an agent shell; adds the shared `real-tool.sh` test helper. No runtime change.
+
+- Shared `exec-bash.mjs` synced where this plugin carries it (its Bash command-parse seed matches the updated shared reader again); no other change to this plugin.
+
+### Fixed
+
+- The shared prerequisites checker no longer lets a check install Python by default. It sets `PYTHON_MANAGER_AUTOMATIC_INSTALL=false` for every tool it probes, so on Windows the Python install manager does not download a runtime when a check starts `python3`. A settings file or policy that turns automatic install on still applies.
+
+## [8.1.10] - 2026-12-15
+
+### Changed
+
+- **Zone lines with figures add a reassurance line when auto-compaction is on.** With `model_notices` on, a carrier whose verdict line holds `zone_line_data` percent or tokens, read against the auto-compact window, ends with one line saying context use alone is no reason to stop or trim the task, and that compacting or handing off stays a choice for the model and the person. A window size alone, auto-compaction off or unknown, or the operator-mode offer the person sends adds no line.
+
 ## [8.1.9] - 2026-12-14
 
 ### Fixed

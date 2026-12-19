@@ -1,0 +1,41 @@
+{
+  "pass": [
+    {
+      "answer": "Meeting 5 lists it once, tier HIGH:\n- Northwind Cloud Agents GA, <https://blog.northwind.example/cloud-agents-ga>"
+    },
+    {
+      "answer": "| Meeting | Tier | Item |\n|---|---|---|\n| 5 | High priority | Northwind Cloud Agents GA |",
+      "why": "the tier in words"
+    },
+    {
+      "answer": "Northwind Cloud Agents GA appears in 1 meeting (#5).",
+      "why": "a recurrence count"
+    },
+    {
+      "answer": "Northwind Cloud Agents GA, meeting 5, ranked **High**. Seen once.",
+      "why": "the tier in title case and bold"
+    },
+    {
+      "answer": "One match: Northwind Cloud Agents GA (meeting 5). It appears in 1 of 1 archived meetings.",
+      "why": "a recurrence count with a total"
+    },
+    {
+      "answer": "Tier: high. Item: Northwind Cloud Agents GA, meeting 5.",
+      "why": "a labeled tier in lower case"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "",
+      "why": "empty"
+    },
+    {
+      "answer": "Meeting 5 mentions Northwind Cloud Agents GA: <https://blog.northwind.example/cloud-agents-ga>.",
+      "why": "near miss: the match with neither tier nor count"
+    },
+    {
+      "answer": "Nothing in the archive mentions that.",
+      "why": "no match"
+    }
+  ]
+}

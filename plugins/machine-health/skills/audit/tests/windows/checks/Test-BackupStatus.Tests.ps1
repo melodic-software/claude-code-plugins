@@ -43,6 +43,8 @@ Describe 'Test-BackupStatus' -Tag 'check' {
 
         It 'asks the adapter for the unelevated read' {
             Should -Invoke Get-BackupSignal -Times 1 -Scope Context -ParameterFilter { $Elevated -eq $false }
+            $script:Result.severity | Should -Be 'UNKNOWN'
+            $script:Result.detail.admin_fields | Should -Be @('restore_points', 'system_image')
         }
 
         It 'names the elevated-only fields and leaves them null' {

@@ -112,7 +112,7 @@ Scripts make pipeline **efficient**, not autonomous. Overseer (Claude or human) 
 
 | Gate | Script does | Overseer does |
 |---|---|---|
-| **Briefing → slides-data emit** | Parses markdown, partitions tiers, splits HIGH/MED, places clusters, resolves bundled logos, validates schema | Reviews emitted `slides-data.js`: are tier assignments right? Are headline truncations preserving meaning? Should any item be promoted/demoted? Edit and re-run |
+| **Briefing → slides-data emit** | Parses markdown, partitions tiers, splits HIGH/MED, places clusters, resolves bundled logos, validates schema | Reviews emitted `slides-data.js`: are tier assignments right? Are headline truncations preserving meaning? Should any item be promoted/demoted? Edit and re-run with `node run.js --skip-emit`, which keeps the edits |
 | **Patterns synthesis** | Emits stub `patterns` slide based on bucket presence | Reviews stub, replaces with curated cross-bucket themes the briefing actually surfaces, never a generic stub |
 | **Apolitical filter** | Doesn't filter. Passes everything through | Drops partisan-only items at briefing-emit time and re-validates at slides-emit (defense in depth) |
 | **Cross-provider clusters** | Routes "Legal", "Compute", "Real-world" H2 sections to dedicated slides | Decides if a sub-bullet inside another bucket should be promoted to a cluster slide (e.g., a Microsoft item that's actually a Musk-v-Altman co-defendant detail) |

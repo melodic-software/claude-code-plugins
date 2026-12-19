@@ -87,8 +87,10 @@ describe("detectAsrCapability", () => {
     const spawn = vi
       .fn()
       .mockResolvedValue(spawnResult({ success: true, code: 0, stdout: "1.1.0" }));
-    await detectAsrCapability({ spawn });
-    await detectAsrCapability({ spawn });
+    const first = await detectAsrCapability({ spawn });
+    const second = await detectAsrCapability({ spawn });
+    expect(first.available).toBe(true);
+    expect(second).toEqual(first);
     expect(spawn).toHaveBeenCalledTimes(1);
   });
 });

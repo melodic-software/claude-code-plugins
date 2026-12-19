@@ -82,6 +82,7 @@ detector is enabled again. The same gate and the same fallback bind the rule-fam
 | `ai-slop/audit/rule-filler-phrases` | `defined-diagnostic` | `analyzer-pack-rule` | already deterministic: keep the `ai-slop:audit` detector | as above |
 | `ai-slop/audit/rule-stacked-hedging` | `defined-diagnostic` | `analyzer-pack-rule` | already deterministic: keep the `ai-slop:audit` detector | as above |
 | `ai-slop/audit/rule-model-era-phrases` | `defined-diagnostic` | `analyzer-pack-rule` | already deterministic: keep the `ai-slop:audit` detector | as above |
+| `ai-slop/audit/rule-title-case` | `defined-diagnostic` | `analyzer-pack-rule` | already deterministic: keep the `ai-slop:audit` detector | as above |
 | `ai-slop/audit/rule-ai-vocabulary` | `defined-diagnostic` | `analyzer-pack-rule` | already deterministic: keep the `ai-slop:audit` detector | a density threshold is still a computed rule, not a judgment |
 | `ai-slop/audit/rule-copulative-avoidance` | `defined-diagnostic` | `analyzer-pack-rule` | already deterministic: keep the `ai-slop:audit` detector | as above |
 | `harness-config/audit-instructions/rule-coercive-emphasis` | `defined-diagnostic` | `analyzer-pack-rule` | already deterministic: keep the `harness-config:audit-instructions` detector | the producing scanner fires this rule from a pattern over instruction text |

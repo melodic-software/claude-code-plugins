@@ -176,7 +176,7 @@ class Parser {
     this.source = source;
     this.lines = [];
     text
-      .replace(/^﻿/, "")
+      .replace(/^\ufeff/, "")
       .split(/\r\n|\r|\n/)
       .forEach((raw, i) => {
         const number = i + 1;

@@ -8,6 +8,8 @@ SCRIPT="$SELF_DIR/test-plugin-mods.sh"
 . "$SELF_DIR/lib/test-harness.sh"
 # shellcheck source=lib/fixture-tree.sh
 . "$SELF_DIR/lib/fixture-tree.sh"
+# shellcheck source=../lib/real-tool.sh
+. "$SELF_DIR/../lib/real-tool.sh"
 
 f=""
 NODE="$(command -v node)" || {
@@ -22,7 +24,7 @@ new_case() {
   ln -s "$NODE" "$f/bin/node"
   local tool
   for tool in dirname mktemp cat rm; do
-    ln -s "$(command -v "$tool")" "$f/bin/$tool"
+    ln -s "$(real_tool::path "$tool")" "$f/bin/$tool"
   done
 }
 

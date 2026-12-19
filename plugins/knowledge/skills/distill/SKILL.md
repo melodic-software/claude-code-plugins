@@ -1,5 +1,5 @@
 ---
-description: "Distill a technical book (PDF/EPUB) or author's web corpus (essays, posts) into concept-organized skill reference files (writes reference files only; batched chapters/pieces). Use when: 'turn a book into a skill', 'distill published essays', or continuing a PDF/EPUB distillation. Not for one docs page: /knowledge:docpage-digest."
+description: "Distill a technical book (PDF/EPUB) or author's web corpus (essays, posts) into concept-organized skill reference files (writes reference files only; batched chapters/pieces). Use when: 'turn a book into a skill', 'distill published essays', or continuing or refreshing one. Not for one docs page: /knowledge:docpage-digest."
 argument-hint: "[PDF/EPUB path|corpus index URL|export path] [target skill]"
 user-invocable: true
 disable-model-invocation: false
@@ -42,6 +42,7 @@ This tool is a neutral distiller: it applies a method, it does not judge what yo
 - "PDF or EPUB?" → PDF is read with the Read tool: whole when short, else in `pages` ranges ("Reading a chapter (PDF)"). EPUB requires unzipping and text extraction. PDF is simpler
 - "How do I resume across sessions?" → The continuation prompt (generated at session end) tells the next session exactly where to pick up
 - "Book or web corpus?" → A PDF or EPUB file you hold runs the phases below as written. A person's or company's published essays, blog, talk transcripts, newsletter or docs run as a web corpus: Phase 1.2 settles its scope, and its collect, extract and cluster steps replace Phase 2 and Phase 3 ([reference/web-corpus.md](reference/web-corpus.md))
+- "My own notes, gathered across sources?" → Not a distillation. Use `/playbooks:skill-authoring` (if enabled), which writes the evals first and then only the instructions they call for
 
 ## Emit checklist
 
@@ -69,7 +70,7 @@ For a web corpus, settle these before fetching anything, instead of surveying a 
    ```text
    What is the corpus?
    ├── Essays or blog with an index page → enumerate the index (or sitemap / RSS), fetch every URL
-   ├── Talks or videos → transcripts only; no transcript, no source
+   ├── Talks or videos → transcripts only; look for one on the event's own site before giving up; no transcript, no source
    ├── Podcast → episode transcripts from the show's site; skip episodes without one
    ├── Newsletter → the public archive page
    ├── Social posts → only an export or archive the user provides; never scrape a timeline
@@ -227,7 +228,7 @@ When the target skill is one person's or company's corpus, its SKILL.md takes th
 
 ## Refresh a web corpus
 
-When the person publishes, add the piece to the corpus, write its note and add it to the index. Add its new arguments, with citations, to the theme references they belong in, and its coined terms to the glossary, so the skill can answer from the piece and not only list it. Re-read the core list to see if anything shifted. Update the count in the description and the counts in the Reference files section. A corpus skill with a stale count is a skill that lies about its own boundary. Run the visibility check again before the write.
+When the person publishes, add the piece to the corpus, write its note and add it to the index. Add its new arguments, with citations, to the theme references they belong in, and its coined terms to the glossary, so the skill can answer from the piece and not only list it. When the index shows that a collected piece changed, fetch it again under the Collect rules in [reference/web-corpus.md](reference/web-corpus.md), run the visibility check on the corpus directory too, replace its corpus file only when the new record is `read`, rewrite its note and check every theme line that cites it. Re-read the core list to see if anything shifted. Update the count in the description and the counts in the Reference files section. A corpus skill with a stale count is a skill that lies about its own boundary. Run the visibility check again before the write.
 
 ## Next
 

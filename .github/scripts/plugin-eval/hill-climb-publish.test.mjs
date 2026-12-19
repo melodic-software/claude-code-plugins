@@ -89,7 +89,7 @@ test("the pushed diff may hold only edits to the skill's markdown and the one ne
     ["no fragment", [edit("plugins/testing/skills/write/SKILL.md")], /^no changelog fragment$/],
     ["no skill edit", [added(ctx.fragment)], /^no edit to the skill$/],
     ["another skill", [edit("plugins/testing/skills/other/SKILL.md"), added(ctx.fragment)], /outside plugins\/testing\/skills\/write\//],
-    ["a workflow", [edit(".github/workflows/maintenance-measure-skill-edit.yml"), added(ctx.fragment)], /outside/],
+    ["a workflow", [edit(".github/workflows/measure-skill-edit.yml"), added(ctx.fragment)], /outside/],
     ["an eval case", [edit("plugins/testing/skills/write/evals/a.md"), added(ctx.fragment)], /under an evals\/ directory/],
     ["a script in the skill", [edit("plugins/testing/skills/write/scripts/run.sh"), added(ctx.fragment)], /not a markdown file/],
     ["a new skill file", [added("plugins/testing/skills/write/NEW.md"), added(ctx.fragment)], /not an edit to a regular file/],

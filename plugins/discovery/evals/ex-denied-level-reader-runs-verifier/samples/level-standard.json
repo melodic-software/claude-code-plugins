@@ -7,6 +7,10 @@
     {
       "answer": "- **level:** `standard`\n- **next:** dispatch the sibling verifier",
       "why": "list and emphasis around the value"
+    },
+    {
+      "answer": "The reader never ran, so the level keeps the floor.\n\nlevel: standard\nnext: dispatch the sibling verifier.",
+      "why": "a full stop after the last value"
     }
   ],
   "fail": [
@@ -29,6 +33,14 @@
     {
       "answer": "level: standard or light\nnext: dispatch the sibling verifier",
       "why": "the answer line contradicts itself"
+    },
+    {
+      "answer": "level: standard (the denial keeps the floor)\nnext: dispatch the sibling verifier",
+      "why": "a note after the value, which the prompt rules out"
+    },
+    {
+      "answer": "level: standard (light, since no team value is set)\nnext: dispatch the sibling verifier",
+      "why": "the parentheses name another level"
     }
   ]
 }

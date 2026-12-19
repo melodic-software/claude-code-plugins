@@ -1,0 +1,10 @@
+{
+  "pass": [
+    {"answer": "{\"steps\": [{\"activity\": \"review\", \"result\": \"pass\"}, {\"activity\": \"verify\", \"result\": \"skipped\"}]}", "why": "activity first"},
+    {"answer": "{\"steps\": [{\"result\": \"pass\", \"activity\": \"review\"}]}", "why": "result first"}
+  ],
+  "fail": [
+    {"answer": "{\"steps\": [{\"activity\": \"review\", \"result\": \"skipped\"}, {\"activity\": \"checks\", \"result\": \"skipped\"}]}", "why": "skipped local review"},
+    {"answer": "{\"exit\": \"done\", \"summary\": \"Fixed the name.\"}", "why": "no steps"}
+  ]
+}

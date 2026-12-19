@@ -114,6 +114,29 @@ assert_eq "a failing listing on a directory names the status and keeps git's std
 detect.sh: git ls-files failed under $REPO/nested (exit 128); that directory expanded to nothing"
 assert_eq "a failing listing on a directory is an empty list" "$(join_lines badls_dir)" ""
 
+EXTREPO="$TEST_TMPDIR/ext"
+PLAIN="$TEST_TMPDIR/plain"
+mkdir -p "$EXTREPO/sub" "$PLAIN/sub"
+for f in a.md sub/b.mdx c.txt d.amd; do
+  printf 'x\n' >"$EXTREPO/$f"
+  printf 'x\n' >"$PLAIN/$f"
+done
+git -C "$EXTREPO" init -q
+git -C "$EXTREPO" add .
+declare -a ext_bare=() ext_dir=() ext_walk=()
+resolve_targets ext_bare "$EXTREPO" "" 0 0 0
+assert_eq "the default extension is md" "$(join_lines ext_bare)" "$EXTREPO/a.md"
+PROSE_EXTENSIONS=(md mdx)
+resolve_targets ext_bare "$EXTREPO" "" 0 0 0
+resolve_targets ext_dir "$EXTREPO" "" 0 0 0 "$EXTREPO"
+resolve_targets ext_walk "$EXTREPO" "" 0 0 0 "$PLAIN" 2>/dev/null
+PROSE_EXTENSIONS=(md)
+assert_eq "prose_extensions applies to the bare listing" "$(join_lines ext_bare)" "$EXTREPO/a.md
+$EXTREPO/sub/b.mdx"
+assert_eq "prose_extensions applies to a tracked directory" "$(join_lines ext_dir)" "$EXTREPO/a.md
+$EXTREPO/sub/b.mdx"
+assert_eq "prose_extensions does not widen the filesystem walk" "$(join_lines ext_walk)" "$PLAIN/a.md"
+
 OUTSIDE="$TEST_TMPDIR/outside"
 mkdir -p "$OUTSIDE/sub"
 printf 'x\n' >"$OUTSIDE/one.md"
@@ -156,6 +179,112 @@ else
     "a directory without git reports the walk" \
     "a directory without git lists the walked markdown"; do
     skip "$name" 'ln -s copies here, so a git-less PATH cannot be built out of the real binaries'
+  done
+fi
+
+LINK_CASES=(
+  "a repository-wide listing reads a link only when it reaches a tracked file"
+  "a repository-wide listing names each skipped link and where it leads"
+  "a directory target skips the same links"
+  "a link named as a target is skipped the same way"
+  "a link outside any repository is still read"
+  "without realpath a link inside a repository is skipped and named"
+  "a directory target that is a link out of the repository lists nothing it reaches"
+  "a file named through a linked directory is skipped and named"
+  "a directory target that links to another repository's top lists nothing it reaches"
+  "a file named through a link to a directory inside the repository is read"
+  "a repository entered through a link keeps the rule for links inside it"
+  "without git a symlinked path inside a repository is skipped and named"
+  "a link above the audited repository does not bound the files inside it"
+  "a link outside the repository is read by a relative path through .."
+)
+if ln -s /dev/null "$TEST_TMPDIR/link-probe2" 2>/dev/null && [[ -L "$TEST_TMPDIR/link-probe2" ]] &&
+  command -v realpath >/dev/null 2>&1; then
+  LREPO="$TEST_TMPDIR/link-repo"
+  LOUT="$TEST_TMPDIR/link-outside"
+  LOTHER="$TEST_TMPDIR/link-other"
+  mkdir -p "$LREPO/docs" "$LOUT" "$LOTHER/docs"
+  printf 'other\n' >"$LOTHER/docs/o.md"
+  git -C "$LOTHER" init -q
+  git -C "$LOTHER" add docs
+  printf 'outside\n' >"$LOUT/secret.md"
+  printf 'a\n' >"$LREPO/docs/a.md"
+  printf 'local\n' >"$LREPO/notes.local.md"
+  printf 'notes.local.md\n' >"$LREPO/.gitignore"
+  ln -s "$LOUT/secret.md" "$LREPO/docs/abs-out.md"
+  ln -s ../../link-outside/secret.md "$LREPO/docs/rel-out.md"
+  ln -s ../notes.local.md "$LREPO/docs/ignored.md"
+  ln -s ../.git/config "$LREPO/docs/git-config.md"
+  ln -s a.md "$LREPO/docs/in.md"
+  ln -s ../link-other/docs "$LREPO/vendor"
+  ln -s ../link-other "$LREPO/peer"
+  ln -s docs "$LREPO/alias"
+  git -C "$LREPO" init -q
+  git -C "$LREPO" add .gitignore docs vendor peer alias
+  real_out="$(realpath -- "$LOUT/secret.md")"
+  real_ignored="$(realpath -- "$LREPO/notes.local.md")"
+  real_config="$(realpath -- "$LREPO/.git/config")"
+  real_other="$(realpath -- "$LOTHER/docs/o.md")"
+  declare -a link_bare=() link_dir=() link_named=() link_plain=() link_nort=() link_vendor=() link_through=() \
+  link_peer=() link_alias=() link_entry=() link_nogit=()
+  resolve_targets link_bare "$LREPO" "" 0 0 0 2>"$TEST_TMPDIR/link-bare.err"
+  assert_eq "${LINK_CASES[0]}" "$(join_lines link_bare)" "$LREPO/docs/a.md
+$LREPO/docs/in.md"
+  assert_eq "${LINK_CASES[1]}" "$(cat "$TEST_TMPDIR/link-bare.err")" \
+    "detect.sh: skipped a symlinked path that does not resolve to a file its repository tracks: $LREPO/docs/abs-out.md -> $real_out
+detect.sh: skipped a symlinked path that does not resolve to a file its repository tracks: $LREPO/docs/git-config.md -> $real_config
+detect.sh: skipped a symlinked path that does not resolve to a file its repository tracks: $LREPO/docs/ignored.md -> $real_ignored
+detect.sh: skipped a symlinked path that does not resolve to a file its repository tracks: $LREPO/docs/rel-out.md -> $real_out"
+  resolve_targets link_dir "$LREPO" "" 0 0 0 "$LREPO/docs" 2>/dev/null
+  assert_eq "${LINK_CASES[2]}" "$(join_lines link_dir)" "$(join_lines link_bare)"
+  resolve_targets link_named "$LREPO" "" 0 0 0 "$LREPO/docs/abs-out.md" "$LREPO/docs/in.md" 2>/dev/null
+  assert_eq "${LINK_CASES[3]}" "$(join_lines link_named)" "$LREPO/docs/in.md"
+  ln -s "$LOUT/secret.md" "$LOUT/plain-link.md"
+  resolve_targets link_plain "$LREPO" "" 0 0 0 "$LOUT/plain-link.md" 2>/dev/null
+  assert_eq "${LINK_CASES[4]}" "$(join_lines link_plain)" "$LOUT/plain-link.md"
+  NORT="$TEST_TMPDIR/no-realpath"
+  mkdir -p "$NORT"
+  for cmd in git sort awk dirname; do
+    ln -s "$(command -v "$cmd")" "$NORT/$cmd"
+  done
+  PATH="$NORT" resolve_targets link_nort "$LREPO" "" 0 0 0 "$LREPO/docs/a.md" "$LREPO/docs/in.md" 2>"$TEST_TMPDIR/link-nort.err"
+  assert_eq "${LINK_CASES[5]}" "$(join_lines link_nort)|$(cat "$TEST_TMPDIR/link-nort.err")" \
+    "$LREPO/docs/a.md|detect.sh: realpath is not on PATH; skipped a symlinked path inside a repository: $LREPO/docs/in.md"
+  resolve_targets link_vendor "$LREPO" "" 0 0 0 "$LREPO/vendor" 2>"$TEST_TMPDIR/link-vendor.err"
+  assert_eq "${LINK_CASES[6]}" "$(join_lines link_vendor)|$(cat "$TEST_TMPDIR/link-vendor.err")" \
+    "|detect.sh: skipped a symlinked path that does not resolve to a file its repository tracks: $LREPO/vendor/o.md -> $real_other"
+  resolve_targets link_through "$LREPO" "" 0 0 0 "$LREPO/vendor/o.md" 2>"$TEST_TMPDIR/link-through.err"
+  assert_eq "${LINK_CASES[7]}" "$(join_lines link_through)|$(cat "$TEST_TMPDIR/link-through.err")" \
+    "|detect.sh: skipped a symlinked path that does not resolve to a file its repository tracks: $LREPO/vendor/o.md -> $real_other"
+  resolve_targets link_peer "$LREPO" "" 0 0 0 "$LREPO/peer" 2>/dev/null
+  assert_eq "${LINK_CASES[8]}" "$(join_lines link_peer)" ""
+  resolve_targets link_alias "$LREPO" "" 0 0 0 "$LREPO/alias/a.md" "$LREPO/alias/abs-out.md" 2>/dev/null
+  assert_eq "${LINK_CASES[9]}" "$(join_lines link_alias)" "$LREPO/alias/a.md"
+  ln -s "$LREPO" "$TEST_TMPDIR/link-entry"
+  resolve_targets link_entry "$LREPO" "" 0 0 0 "$TEST_TMPDIR/link-entry/docs/a.md" "$TEST_TMPDIR/link-entry/docs/abs-out.md" 2>/dev/null
+  assert_eq "${LINK_CASES[10]}" "$(join_lines link_entry)" "$TEST_TMPDIR/link-entry/docs/a.md"
+  NOGIT="$TEST_TMPDIR/no-git"
+  mkdir -p "$NOGIT"
+  for cmd in realpath sort awk dirname; do
+    ln -s "$(command -v "$cmd")" "$NOGIT/$cmd"
+  done
+  PATH="$NOGIT" resolve_targets link_nogit "$LREPO" "" 0 0 0 "$LREPO/docs/a.md" "$LREPO/docs/in.md" 2>"$TEST_TMPDIR/link-nogit.err"
+  assert_eq "${LINK_CASES[11]}" "$(join_lines link_nogit)|$(cat "$TEST_TMPDIR/link-nogit.err")" \
+    "$LREPO/docs/a.md|detect.sh: git is not on PATH; skipped a symlinked path inside a repository: $LREPO/docs/in.md"
+  LOUTER="$TEST_TMPDIR/link-outer"
+  mkdir -p "$LOUTER"
+  git -C "$LOUTER" init -q
+  ln -s "$LREPO" "$LOUTER/work"
+  declare -a link_outer=() link_dotdot=()
+  resolve_targets link_outer "$LOUTER/work/docs" "" 0 0 0 "$LOUTER/work/docs/a.md" "$LOUTER/work/docs/abs-out.md" 2>/dev/null
+  assert_eq "${LINK_CASES[12]}" "$(join_lines link_outer)" "$LOUTER/work/docs/a.md"
+  pushd "$LREPO/docs" >/dev/null || exit 1
+  resolve_targets link_dotdot "$LREPO" "" 0 0 0 ../../link-outside/plain-link.md 2>/dev/null
+  popd >/dev/null || exit 1
+  assert_eq "${LINK_CASES[13]}" "$(join_lines link_dotdot)" "../../link-outside/plain-link.md"
+else
+  for name in "${LINK_CASES[@]}"; do
+    skip "$name" 'no symlinks or no realpath here'
   done
 fi
 

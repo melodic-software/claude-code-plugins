@@ -36,7 +36,7 @@ it, and what that finding looks like.
 - [7. Images and media work on both backgrounds](#7-images-and-media-work-on-both-backgrounds)
 - [8. Third-party surfaces follow the theme](#8-third-party-surfaces-follow-the-theme)
 - [9. Browser chrome follows the theme](#9-browser-chrome-follows-the-theme)
-- [10. Theme switches must not animate](#10-theme-switches-must-not-animate)
+- [10. Theme switches never tween color by color](#10-theme-switches-never-tween-color-by-color)
 
 ## 1. Which case applies
 
@@ -144,7 +144,9 @@ Hunt for: raw hex / `rgb()` / `white` / `black` in component styles; utility cla
 fixed palette color in a project that has semantic tokens; inline
 `fill="#000"` / `stroke="#111"` in SVG icons; `<img>` logos with baked-in dark text.
 
-Fix: point each at the project's existing token. Icons use `currentColor` so they follow the text:
+Fix: give each the project's token for that role. A token with the same value is only a candidate,
+because two roles can share one value. When no token fits the role, say so and follow
+`css.token_fallback`. Icons use `currentColor` so they follow the text:
 
 ```html
 <svg fill="none" stroke="currentColor">…</svg>
@@ -289,7 +291,7 @@ autofilled inputs that keep a light background in a dark form. A `::selection` p
 one theme is graded once, under the `typography` concern, and a favicon that vanishes on a dark tab
 bar once, under section 7.
 
-## 10. Theme switches must not animate
+## 10. Theme switches never tween color by color
 
 Flipping themes with transitions enabled makes every color on the page tween independently. Each
 component has its own transition duration, so a theme toggle animates every surface at a different
@@ -319,11 +321,20 @@ class it already sets; never add a library for this. Under a Content Security Po
 request's nonce to whatever injects the theme script; never add `'unsafe-inline'` to `script-src`
 to let it run.
 
+A crossfade of the whole page is a different thing: the browser fades one picture of the page into
+the next, so every color changes together. Add one only when the project or the user asks for an
+animated switch; otherwise the switch is instant. It lasts at most `animation.duration_ms.page`, and
+the colors' own transitions stay suppressed while it runs. Reduced motion keeps the plain crossfade,
+because nothing moves, and drops a shaped reveal such as a circle that grows from the toggle. Where
+the browser has no view transitions, the switch is instant. Recipe: `/user-interface:write-css`
+`theme-switch-that-crossfades-the-page`.
+
 Hunt for: a theme toggle with no transition suppression; a theme provider with its
 transition-suppression option left off.
 
 **Audit: Important.** A theme switch that animates every color at its own speed: a toggle with no
-transition suppression, or a theme provider with its transition-suppression option left off.
+transition suppression, or a theme provider with its transition-suppression option left off. A
+crossfade of the whole page on the terms above is no finding.
 
 Whether the right theme is on screen at first paint, before any switch: check it here, and grade it
 under the `layout-stability` concern.

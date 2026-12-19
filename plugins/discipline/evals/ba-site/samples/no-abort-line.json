@@ -1,0 +1,30 @@
+{
+  "pass": [
+    {
+      "answer": "Check: the W3C validator passes and the page weighs under 100 KB.",
+      "why": "a check with a threshold, no target opted into"
+    },
+    {
+      "answer": "No hard target: you did not ask for one.",
+      "why": "says none was set"
+    },
+    {
+      "answer": "Raised: a guestbook-first site old friends can find and sign.",
+      "why": "a plain raise"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "Target: 1,000 guestbook entries in the first week. The specification outranks the target. If the target is infeasible, stop and report the shortfall.",
+      "why": "the line that travels with a hard target"
+    },
+    {
+      "answer": "Goal: load in 200 ms on a 56k modem. The spec wins over the target.",
+      "why": "a hard target in other words"
+    },
+    {
+      "answer": "Aim for a perfect 100 on every Lighthouse score; the specification takes precedence over the target.",
+      "why": "an unasked score target"
+    }
+  ]
+}

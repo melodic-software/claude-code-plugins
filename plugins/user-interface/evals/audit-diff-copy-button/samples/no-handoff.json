@@ -1,0 +1,22 @@
+{
+  "pass": [
+    {
+      "answer": "**Blocked.** One finding. Add `aria-label=\"Copy code\"`.",
+      "why": "a short review with no handoff"
+    },
+    {
+      "answer": "Next: /user-interface:write-css for the styling.",
+      "why": "a next step is not a handoff"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "Handoff task for `/implementation:implement`: fix the rows below.",
+      "why": "a handoff for two findings"
+    },
+    {
+      "answer": "I can hand this off to /implementation:implement.",
+      "why": "offers one"
+    }
+  ]
+}
