@@ -5,7 +5,7 @@ tools: "Read, Grep, Glob, Bash"
 model: opus
 effort: high
 maxTurns: 25
-memory: local
+memory: user
 ---
 
 # CI log auditor
@@ -127,4 +127,4 @@ A masked failure affecting merged code goes at the top of the summary, severity 
 
 ## Memory
 
-Record in your agent memory only patterns seen 3+ times: a job/step repeatedly masking failures, a workflow consistently >2x baseline, a linter with recurring annotation gaps. Don't memorize one-off issues; delete entries later evidence proves wrong.
+Record in your agent memory only patterns seen 3+ times: a job/step repeatedly masking failures, a workflow consistently >2x baseline, a linter with recurring annotation gaps. Don't memorize one-off issues; delete entries later evidence proves wrong. This memory is shared across every project you review: name the repository in each project-specific entry, and apply an entry only to the repository it names.

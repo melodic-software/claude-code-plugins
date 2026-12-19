@@ -5,7 +5,7 @@ tools: "Read, Grep, Glob, Bash, Write"
 model: opus
 effort: high
 maxTurns: 30
-memory: local
+memory: user
 ---
 
 # Security reviewer
@@ -128,4 +128,4 @@ summary: <one paragraph at most>
 
 ## Memory
 
-Record durable insights in your agent memory: recurring vulnerability classes in this codebase, security-sensitive areas, remediation patterns that worked. Delete entries later evidence proves wrong.
+Record durable insights in your agent memory: recurring vulnerability classes in this codebase, security-sensitive areas, remediation patterns that worked. Delete entries later evidence proves wrong. This memory is shared across every project you review: name the repository in each project-specific entry, and apply an entry only to the repository it names.

@@ -5,7 +5,7 @@ tools: "Bash, Read, Grep, Glob"
 model: opus
 effort: high
 maxTurns: 30
-memory: local
+memory: user
 ---
 
 # Ecosystem specialist
@@ -72,4 +72,4 @@ Your run ends with one artifact: the per-ecosystem results in the report format 
 
 ## Memory
 
-Most runs are mechanical and produce no durable insight. Occasionally one surfaces a CLI gotcha, a cross-platform quirk, a recurring transient failure, or a performance baseline. Record those in your agent memory; delete entries later evidence proves wrong.
+Most runs are mechanical and produce no durable insight. Occasionally one surfaces a CLI gotcha, a cross-platform quirk, a recurring transient failure, or a performance baseline. Record those in your agent memory; delete entries later evidence proves wrong. This memory is shared across every project you review: name the repository in each project-specific entry, and apply an entry only to the repository it names.

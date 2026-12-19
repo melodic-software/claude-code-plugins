@@ -5,7 +5,7 @@ tools: "Read, Grep, Glob, Bash, Write"
 model: opus
 effort: high
 maxTurns: 30
-memory: local
+memory: user
 skills:
   - testing:test-value
 ---
@@ -134,4 +134,4 @@ summary: <one paragraph at most>
 
 ## Memory
 
-As you review, record durable insights in your agent memory: recurring patterns, project-specific conventions you confirmed, and recurring false positives to avoid re-flagging. Delete memory entries that later evidence proves wrong.
+As you review, record durable insights in your agent memory: recurring patterns, project-specific conventions you confirmed, and recurring false positives to avoid re-flagging. Delete memory entries that later evidence proves wrong. This memory is shared across every project you review: name the repository in each project-specific entry, and apply an entry only to the repository it names.
