@@ -1,7 +1,5 @@
 from __future__ import annotations
 
-import contextlib
-import io
 import json
 import os
 import tempfile
@@ -121,26 +119,23 @@ class ResolveThreadAuditPathTests(unittest.TestCase):
                 / "resolve-thread-audit.jsonl",
             )
 
-    def test_no_data_dir_writes_nothing_and_warns(self) -> None:
+    def test_no_data_dir_records_under_the_config_dir(self) -> None:
         with (
             tempfile.TemporaryDirectory() as cfg,
             tempfile.TemporaryDirectory() as home,
         ):
             env = {"CLAUDE_PLUGIN_DATA": "", "CLAUDE_CONFIG_DIR": cfg, "HOME": home}
-            err = io.StringIO()
             with (
                 mock.patch.dict("os.environ", env, clear=False),
                 mock.patch.object(
                     resolver, "__file__", "/repo/plugins/source-control/skills/x.py"
                 ),
-                contextlib.redirect_stderr(err),
             ):
                 os.environ.pop("SOURCE_CONTROL_RESOLVE_THREAD_AUDIT_LOG", None)
                 resolver.append_resolve_thread_audit({"thread_id": "RT_4"})
-            self.assertEqual(list(Path(cfg).rglob("*")), [])
+            log = Path(cfg) / "source-control" / "resolve-thread-audit.jsonl"
+            self.assertIn('"thread_id":"RT_4"', log.read_text(encoding="utf-8"))
             self.assertEqual(list(Path(home).rglob("*")), [])
-            self.assertIn("resolve-thread audit not recorded", err.getvalue())
-            self.assertIn("thread_id=RT_4", err.getvalue())
 
 
 if __name__ == "__main__":

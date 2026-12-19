@@ -3012,12 +3012,22 @@ fi
   printf '}\n'
 } >"$PLAN_FILE" || fail "cannot write plan file: $PLAN_FILE"
 if [[ $PRUNE_PLANS -eq 1 ]]; then
-  plan_rank=0
-  while IFS= read -r old_plan; do
-    plan_rank=$((plan_rank + 1))
-    [[ $plan_rank -le $PLAN_KEEP || "$old_plan" == "$PLAN_FILE" ]] && continue
+  plans=()
+  for old_plan in "$(dirname "$PLAN_FILE")"/repo-fleet-hygiene-plan.*.json; do
+    [[ "${old_plan##*/}" =~ ^repo-fleet-hygiene-plan\.[A-Za-z0-9]+\.json$ ]] || continue
+    [[ -f "$old_plan" && ! -L "$old_plan" && -O "$old_plan" ]] || continue
+    plan_rank=${#plans[@]}
+    while ((plan_rank > 0)) && [[ "$old_plan" -nt "${plans[plan_rank - 1]}" ]]; do
+      plans[plan_rank]="${plans[plan_rank - 1]}"
+      plan_rank=$((plan_rank - 1))
+    done
+    plans[plan_rank]="$old_plan"
+  done
+  for ((plan_rank = PLAN_KEEP; plan_rank < ${#plans[@]}; plan_rank++)); do
+    old_plan="${plans[plan_rank]}"
+    [[ "$old_plan" == "$PLAN_FILE" ]] && continue
     rm -f -- "$old_plan" 2>/dev/null || printf 'notice: cannot remove old action plan %s\n' "$old_plan" >&2
-  done < <(ls -1t -- "$(dirname "$PLAN_FILE")"/repo-fleet-hygiene-plan.*.json 2>/dev/null)
+  done
 fi
 plan_file_display=""
 to_native_file_path plan_file_display "$PLAN_FILE"

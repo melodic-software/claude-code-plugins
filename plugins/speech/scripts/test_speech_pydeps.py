@@ -221,15 +221,17 @@ class OnDemandInstall(unittest.TestCase):
         pydeps = load_pydeps()
         stale = self.data / "python" / f"aaaaaaaaaaaa-{sys.implementation.cache_tag}"
         (stale / "pkg").mkdir(parents=True)
+        (stale / ".pydeps-used").touch()
         self.age(stale, 30)
         locked = PermissionError(32, "in use by another process")
         with (
             mock.patch.dict(
                 os.environ, {k: self.env[k] for k in ("PIP_NO_INDEX", "PIP_FIND_LINKS")}
             ),
-            mock.patch.object(pydeps.os, "rename", side_effect=locked),
+            mock.patch.object(pydeps.os, "rename", side_effect=locked) as rename,
         ):
             self.assertEqual(pydeps.install(self.data, self.lock), "installed")
+        self.assertTrue(rename.called, "the stale set reaches the rename")
         self.assertIn(stale.name, self.installs(), "a locked set should be skipped")
         self.assertEqual(len(self.installs()), 2)
 

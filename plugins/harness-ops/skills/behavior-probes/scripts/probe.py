@@ -1471,11 +1471,17 @@ def results_root(explicit: Path | None) -> Path:
     return Path(tempfile.gettempdir())
 
 
+def owned(path: Path) -> bool:
+    """True when the current user owns path; always true where the OS has no uid."""
+    getuid = getattr(os, "getuid", None)
+    return getuid is None or path.stat().st_uid == getuid()
+
+
 def prune_results_dirs(root: Path, keep: int = KEEP_RESULTS_DIRS) -> list[Path]:
     """Remove all but the newest `keep` finished run directories this script created under
     root. A run with no results.jsonl may still be running, so it goes only once untouched for
     STALE_RUN_S."""
-    runs = [p for p in root.glob(RESULTS_PREFIX + "*") if p.is_dir()]
+    runs = [p for p in root.glob(RESULTS_PREFIX + "*") if p.is_dir() and owned(p)]
     finished = [p for p in runs if (p / "results.jsonl").is_file()]
     finished.sort(key=lambda p: p.stat().st_mtime, reverse=True)
     cutoff = time.time() - STALE_RUN_S

@@ -196,7 +196,6 @@ import json
 import os
 import re
 import subprocess
-import sys
 from datetime import UTC, datetime
 from functools import partial
 from pathlib import Path
@@ -257,25 +256,20 @@ def source_control_data_dir(script: Path | None = None) -> Path | None:
     return None
 
 
-def resolve_thread_audit_log_path(script: Path | None = None) -> Path | None:
-    """Append-only audit trail for guarded wrapper resolutions (#2139)."""
+def resolve_thread_audit_log_path(script: Path | None = None) -> Path:
+    """Append-only audit trail for guarded wrapper resolutions (#2139): plugin data
+    when it resolves, else the Claude config directory, so a record is never skipped."""
     override = os.environ.get("SOURCE_CONTROL_RESOLVE_THREAD_AUDIT_LOG")
     if override:
         return Path(override).expanduser()
     data = source_control_data_dir(script)
-    return data / "source-control" / AUDIT_LOG_NAME if data else None
+    if data is None:
+        data = Path(os.environ.get("CLAUDE_CONFIG_DIR") or Path.home() / ".claude")
+    return data / "source-control" / AUDIT_LOG_NAME
 
 
 def append_resolve_thread_audit(record: dict[str, object]) -> None:
     path = resolve_thread_audit_log_path()
-    if path is None:
-        print(
-            "resolve-thread audit not recorded: no plugin data directory; "
-            "set SOURCE_CONTROL_RESOLVE_THREAD_AUDIT_LOG or CLAUDE_PLUGIN_DATA "
-            f"(thread_id={record.get('thread_id')})",
-            file=sys.stderr,
-        )
-        return
     path.parent.mkdir(parents=True, exist_ok=True)
     if path.is_file() and path.stat().st_size >= AUDIT_LOG_ROTATE_BYTES:
         path.replace(path.with_name(path.name + ".1"))

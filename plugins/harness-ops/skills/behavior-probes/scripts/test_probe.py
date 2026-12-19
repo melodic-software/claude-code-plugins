@@ -2437,6 +2437,13 @@ class ResultsRetentionTests(unittest.TestCase):
         self.assertTrue(old[2].is_dir(), "the third oldest stays")
         self.assertTrue(other.is_dir(), "a directory without the prefix stays")
 
+    @unittest.skipUnless(hasattr(os, "getuid"), "POSIX ownership")
+    def test_another_users_runs_are_left_alone(self):
+        foreign = self.run_dir("foreign", time.time() - 8 * 86400, False)
+        with mock.patch.object(probe.os, "getuid", return_value=os.getuid() + 1):
+            probe.prune_results_dirs(self.tmp)
+        self.assertTrue(foreign.is_dir(), "a run another user owns is never pruned")
+
     def test_a_run_still_writing_its_results_is_not_pruned(self):
         hour_ago = time.time() - 3600
         live = self.run_dir("live", hour_ago - 60, False)

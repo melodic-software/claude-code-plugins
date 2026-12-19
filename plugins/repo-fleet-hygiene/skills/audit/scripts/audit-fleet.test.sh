@@ -2226,6 +2226,19 @@ else
   printf 'FAIL: an explicit --plan-file pruned a default-location plan\n' >&2
   failures=$((failures + 1))
 fi
+PLANT_CWD="$TMP/plant-cwd"
+mkdir -p "$PLANT_CWD"
+: >"$PLANT_CWD/victim"
+planted="$PRUNE_TMP/repo-fleet-hygiene-plan.x"$'\n'"victim"$'\n'"y.json"
+: >"$planted"
+touch -t 201801010000 "$planted"
+(cd "$PLANT_CWD" && TMPDIR="$PRUNE_TMP" REPO_FLEET_TEST_FAST_TIMEOUTS=1 bash "$SCRIPT" --repo "$TMP/repo-b" >/dev/null 2>&1) || true
+if [[ -e "$PLANT_CWD/victim" && -e "$planted" ]]; then
+  printf 'PASS: a planted plan name with newlines removes nothing outside the plan directory\n'
+else
+  printf 'FAIL: a planted plan name with newlines reached a file outside the plan directory\n' >&2
+  failures=$((failures + 1))
+fi
 win_explicit_out="$TMP/win-explicit-out.txt"
 PATH="$WIN_BIN:$PATH" MOCK_WIN_TMP="$WIN_TMP" REPO_FLEET_TEST_FAST_TIMEOUTS=1 \
   bash "$SCRIPT" --repo "$TMP/repo-b" --plan-file "$WIN_TMP/explicit.json" >"$win_explicit_out" 2>&1 || true

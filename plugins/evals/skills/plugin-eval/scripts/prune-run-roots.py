@@ -38,6 +38,8 @@ left a path; 2 nothing was checked: $HOME is unset, $HOME or $HOME/.ev resolves
 to the root or a shared temp directory, or /proc cannot be read.
 """
 
+from __future__ import annotations
+
 import argparse
 import os
 import shutil

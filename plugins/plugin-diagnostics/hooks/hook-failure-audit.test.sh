@@ -621,9 +621,16 @@ assert_eq "and keeps recent state" "kept" \
   "$([[ -e "$DATA_PRUNE/hook-failure-audit/recent-session.cursor" ]] && echo kept || echo gone)"
 : >"$DATA_PRUNE/hook-failure-audit/late-session.cursor"
 touch -t 202001010000 "$DATA_PRUNE/hook-failure-audit/late-session.cursor"
+day_before="$(date +%Y%m%d)"
+stamped_today=0
+[[ -e "$DATA_PRUNE/hook-failure-audit/.pruned-$day_before" ]] && stamped_today=1
 run_hook "$T_CLEAN" "$DATA_PRUNE" >/dev/null
-assert_eq "a later run the same day does not prune again" "kept" \
-  "$([[ -e "$DATA_PRUNE/hook-failure-audit/late-session.cursor" ]] && echo kept || echo gone)"
+if ((stamped_today)) && [[ "$(date +%Y%m%d)" == "$day_before" ]]; then
+  assert_eq "a later run the same day does not prune again" "kept" \
+    "$([[ -e "$DATA_PRUNE/hook-failure-audit/late-session.cursor" ]] && echo kept || echo gone)"
+else
+  printf 'SKIP: a later run the same day: the second run crossed midnight, so it was a new day\n'
+fi
 
 row="$(jq -c '[.hooks.Stop[].hooks[] | select((.command // "") | contains("hook-failure-audit.sh"))]' "$HOOK_DIR/hooks.json")"
 assert_eq "one hook-failure-audit Stop row" "1" "$(jq 'length' <<<"$row")"

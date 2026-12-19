@@ -186,7 +186,9 @@ class ModelDir(Served):
         month_ago = time.time() - 30 * 86400
         other = shared / "kokoro-000000000000"
         other.mkdir(parents=True)
-        os.utime(other, (month_ago, month_ago))
+        (other / assets.USED_MARK).touch()
+        for p in (other / assets.USED_MARK, other):
+            os.utime(p, (month_ago, month_ago))
         assets.fetch(self.data, self.manifest, log=io.StringIO(), model_dir=str(shared))
         self.assertTrue(other.exists(), "a folder the user named is not pruned")
 

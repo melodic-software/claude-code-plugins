@@ -419,6 +419,17 @@ else
   assert_eq "decline: no --accept-command call" "0" "$(grep -c -e '--accept-command' "$dir/claude.log")"
   assert_eq "decline: the backup is moved back" "keep" \
     "$(cat "$dir/home/.claude/plugins/data/alpha-market1/state.txt" 2>/dev/null)"
+
+  CASE_NUM=$((CASE_NUM + 1))
+  dir=$(new_case)
+  old_run="$dir/journal/20200101T000000Z.dddddd"
+  mkdir -p "$old_run"
+  : >"$old_run/reset-refresh.sh"
+  touch -t 202001010000 "$old_run"
+  EXTRA_ENV=()
+  run_tty "$dir" "" clean --journal-root "$dir/journal" >/dev/null
+  assert_eq "retention: clean also removes a run directory older than 14 days" "absent" \
+    "$([[ -e "$old_run" ]] && echo present || echo absent)"
 fi
 
 if ((FAILED > 0)); then
