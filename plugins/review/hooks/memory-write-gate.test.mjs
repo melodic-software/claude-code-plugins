@@ -73,7 +73,7 @@ test('a memory agent cannot write to the unpartitioned root, another repo partit
     `${MEM}/review-doc-drift-detector/${REPO_ID}-x/MEMORY.md`,
     `${MEM}/review-doc-drift-detector/${REPO_ID}/../MEMORY.md`,
     `${MEM}/review-doc-drift-detector/${REPO_ID}/../${OTHER_REPO_ID}/MEMORY.md`,
-    `${MEM}/review-doc-drift-detector/${REPO_ID}/../../../../settings.json`,
+    `${MEM}/review-doc-drift-detector/${REPO_ID}/${'../'.repeat(4)}settings.json`,
     `${MEM}/review-doc-drift-detector/${REPO_ID}/sub/../MEMORY.md`,
     `${MEM}/review-code-reviewer/${REPO_ID}/MEMORY.md`,
     `${MEM}/review-doc-drift-detector`,
