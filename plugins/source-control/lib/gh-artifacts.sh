@@ -17,13 +17,18 @@ _gh_find_existing_issue_artifact() {
   local gh_bin="$1" issue="$2" name="$3" repo="${4:-}" list_out
   local -a list_cmd=("$gh_bin" issue artifact list "$issue" --json "number,name")
   [[ -n "$repo" ]] && list_cmd+=(-R "$repo")
-  list_out="$("${list_cmd[@]}" 2>/dev/null || true)"
-  [[ -n "$list_out" ]] || return 0
-  if command -v jq >/dev/null 2>&1; then
-    jq -r --arg name "$name" \
-      '[.[] | select(.name == $name)] | sort_by(.number) | last | .number // empty' \
-      <<<"$list_out" 2>/dev/null || true
+  if ! command -v jq >/dev/null 2>&1; then
+    printf 'gh-artifacts: warning: jq not on PATH; skipping upsert lookup for issue artifact %s\n' "$name" >&2
+    return 0
   fi
+  if ! list_out="$("${list_cmd[@]}" 2>/dev/null)"; then
+    printf 'gh-artifacts: warning: issue artifact list failed; skipping upsert lookup for %s\n' "$name" >&2
+    return 0
+  fi
+  [[ -n "$list_out" ]] || return 0
+  jq -r --arg name "$name" \
+    '[.[] | select(.name == $name)] | sort_by(.number) | last | .number // empty' \
+    <<<"$list_out" 2>/dev/null || true
 }
 
 gh_pr_artifact_publish() {
@@ -141,6 +146,10 @@ gh_issue_artifact_publish() {
   fi
   existing_num="$(_gh_find_existing_issue_artifact "$gh_bin" "$issue" "$name" "$repo")"
   if [[ "$existing_num" =~ ^[0-9]+$ ]]; then
+    if [[ -n "$artifact_type" ]]; then
+      printf 'gh-artifacts: note: editing existing issue artifact #%s (%s); preserving existing type (ignoring --type %s)\n' \
+        "$existing_num" "$name" "$artifact_type" >&2
+    fi
     cmd=("$gh_bin" issue artifact edit "$issue" "$existing_num" --body-file "$body_file")
   else
     cmd=("$gh_bin" issue artifact create "$issue" --name "$name" --body-file "$body_file")

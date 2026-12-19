@@ -62,11 +62,15 @@ assert_eq "issue artifact publish creates when absent" \
   "$(cat "$CALLS")"
 
 : >"$CALLS"
-FAKE_ISSUE_ARTIFACTS_JSON='[{"number":3,"name":"other"},{"number":7,"name":"mutation-report"},{"number":11,"name":"mutation-report"}]' \
-  gh_issue_artifact_publish --issue 10 --name mutation-report --type plan --body-file /tmp/m.md --repo o/r --attach /tmp/s.png
+FIXTURE_LIST="$SCRIPT_DIR/fixtures/gh-issue-artifact-list.json"
+edit_stderr="$(FAKE_ISSUE_ARTIFACTS_JSON="$(cat "$FIXTURE_LIST")" \
+  gh_issue_artifact_publish --issue 10 --name mutation-report --type plan --body-file /tmp/m.md --repo o/r --attach /tmp/s.png 2>&1)"
 assert_eq "issue artifact publish edits latest matching artifact in place" \
-  $'issue artifact list 10 --json number,name -R o/r\nissue artifact edit 10 11 --body-file /tmp/m.md -R o/r --attach /tmp/s.png' \
+  $'issue artifact list 10 --json number,name -R o/r\nissue artifact edit 10 3 --body-file /tmp/m.md -R o/r --attach /tmp/s.png' \
   "$(cat "$CALLS")"
+assert_eq "editing existing artifact emits note when --type is ignored" \
+  "gh-artifacts: note: editing existing issue artifact #3 (mutation-report); preserving existing type (ignoring --type plan)" \
+  "$edit_stderr"
 
 : >"$CALLS"
 GH_ARTIFACTS_DISABLED=true gh_issue_artifact_publish --issue 10 --name mutation-report --body-file /tmp/m.md

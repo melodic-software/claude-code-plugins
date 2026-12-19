@@ -1668,4 +1668,58 @@ describe("publish-pr-artifact", () => {
     assert.equal(privateSame.exit, 0);
     assert.equal(privateSame.result.medium, "pr-artifact");
   });
+
+  test("publishes a valid builder-made embedded_html digest and refuses a credential inside rv-data JSON", async () => {
+    const { publishPrArtifact } = await import(pathToFileURL(PUBLISH_ARTIFACT).href);
+    const dir = mkdtempSync(join(scratch, "pr-art-html-"));
+    const baseData = {
+      title: "feat: add sample widget",
+      change: "Adds a sample widget.",
+      why: "Needed for tests.",
+      before: "None.",
+      after: "Widget present.",
+      risks: [],
+      focus: [],
+      files: [],
+    };
+    const validHtml = join(dir, "digest.html");
+    writeFileSync(validHtml, buildDigest(baseData));
+    assert.equal(validateView(readFileSync(validHtml, "utf8")).ok, true);
+
+    const secretHtml = join(dir, "secret-digest.html");
+    writeFileSync(secretHtml, buildDigest({ ...baseData, why: `leaked ghp_${"B".repeat(36)}` }));
+
+    const calls = [];
+    const fakeGh = (args) => {
+      calls.push(args);
+      return args[0] === "extension"
+        ? { status: 0, stdout: "gh pr-artifact\tgithub/gh-pr-artifact\tv0.5.1\n", stderr: "" }
+        : { status: 0, stdout: "published\n", stderr: "" };
+    };
+
+    const ok = publishPrArtifact({
+      page: validHtml,
+      repo: "melodic-software/example",
+      pr: "42",
+      commit: "abcdef1234567",
+      lookup: () => "PUBLIC",
+      env: {},
+      execGh: fakeGh,
+    });
+    assert.equal(ok.exit, 0);
+    assert.equal(ok.result.medium, "pr-artifact");
+    assert.equal(ok.result.type, "embedded_html");
+    assert.ok(calls[1].includes("--type") && calls[1].includes("embedded_html"));
+
+    const secretRefused = publishPrArtifact({
+      page: secretHtml,
+      repo: "melodic-software/example",
+      pr: "42",
+      lookup: () => "PUBLIC",
+      env: {},
+      execGh: () => assert.fail("should not invoke gh when rv-data contains a credential"),
+    });
+    assert.equal(secretRefused.exit, 4);
+    assert.equal(secretRefused.result.medium, "file");
+  });
 });
