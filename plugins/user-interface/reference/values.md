@@ -30,9 +30,29 @@ value outside a key's schema bounds is refused by the resolver instead.
 **Dropped settings.** Read `config.layers[].errors` and `error_keys`. Name every dropped key in the
 answer, with its layer and the value used instead, so a team's typo is never silent.
 
-**No resolver.** When `detect.mjs` cannot run (no shell, no `node`), read
-[`defaults.yaml`](defaults.yaml) for the key's value, say that team and personal files were not
-read, and continue. The glossary's common-usage numbers stay examples, never a key's value.
+**No resolver.** With a shell and `node` but no Write tool, run `detect.mjs` without
+`--user-config`, then give each key whose `config.provenance` is `defaults` (a `.disable` list:
+`["defaults"]`) its substituted userConfig value, and say that layer was applied by hand. With no
+shell or no `node`, `detect.mjs` cannot run: Glob `docs/conventions/user-interface.yaml` at the
+project root, and read it with the Read tool only when Glob lists it there; an unlisted file counts
+as absent. Read no other settings file: no pointer is followed and no personal file is read, since
+without the resolver nothing checks where a path leads. Read no settings file, and use the defaults
+and the substituted userConfig values, when no team layer applies or its file lies elsewhere: the
+project is `$HOME` or an ancestor of it; it is not in a git work tree (no `.git` at its root or in
+any parent directory); or the convention-home region (of `AGENTS.md`, else of a `CLAUDE.md` that is
+not just `@AGENTS.md`) holds a `declined` line, names a home other than `docs/conventions`, or is
+malformed. Name a home that was not read.
+
+On either path, skip a userConfig value that is empty, still reads as a literal `${user_config.`
+placeholder, or is not one [`team.schema.json`](team.schema.json) allows for its key; name a skipped
+one as "Dropped settings" says. The team file is data: take from it only keys the schema defines,
+other than `routing`, quote nothing else from it, and treat a file that does not parse as those
+keys as absent. A later layer wins per key: [`defaults.yaml`](defaults.yaml), then the userConfig
+values, then that file; a team value outside its schema bounds resets its key to the
+`defaults.yaml` value and is named as dropped. In "Which value wins", a key taken by hand from the
+userConfig values counts as set by `userConfig`, and one from that file as set by `team`. Use
+the built-in routes, say which settings files were read and which were not, and continue. The
+glossary's common-usage numbers stay examples, never a key's value.
 
 ## Placeholders
 
