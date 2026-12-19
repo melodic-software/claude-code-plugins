@@ -101,7 +101,7 @@
             "command": "set -- --closed --lib lib/powershell/ps-command.sh --max-substitutions 256 --max-command-len 16384 block-no-verify.sh block-dangerous-git.sh block-local-partial-clone.sh flag-commit-pr-skill-bypass.sh block-noncanonical-commit.sh block-convention-violation.sh block-windows-drive-tmp.sh block-exported-msys-pathconv.sh block-root-delete-target.sh block-credential-read.sh merge-guard.sh block-lane-pr-disable-auto.sh block-fix-request-post.sh block-github-post-content.sh block-body-format-violation.sh block-cross-domain.sh block-cd-prefix.sh block-pr-poller.sh warn-plugin-cache-walk.sh ; unset EXEC_BASH_VERDICT_FILE HOOK_BPS_SEED_KEY HOOK_BPS_SEED_VAL; if [ -n \"${BASH_VERSION:-}\" ]; then . \"${CLAUDE_PLUGIN_ROOT}/hooks/run-guards.sh\" && [ \"${RUN_GUARDS_VERDICT:-}\" = 1 ] || exit 2; else exec bash \"${CLAUDE_PLUGIN_ROOT}/hooks/run-guards.sh\" \"$@\"; fi",
             "timeout": 60,
             "onFailure": "block",
-            "statusMessage": "Checking the command against the git, hook-bypass, commit-convention, Windows path, root-delete, credential-read, PR-merge, lanes-PR auto-merge disable, fix-request, GitHub post content, PR and issue body format, identity-domain, cd-prefix, PR-poller, and plugin-cache-walk guards..."
+            "statusMessage": "Checking the command against the git, local partial clone, hook-bypass, commit-convention, Windows path, root-delete, credential-read, PR-merge, lanes-PR auto-merge disable, fix-request, GitHub post content, PR and issue body format, identity-domain, cd-prefix, PR-poller, and plugin-cache-walk guards..."
           }
         ]
       },

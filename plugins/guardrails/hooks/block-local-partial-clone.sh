@@ -11,6 +11,8 @@ source "$_HOOK_SELF/abort-boundary.sh"
 guard::abort_boundary block-local-partial-clone PreToolUse open 0 2
 # shellcheck source=hook-json.sh
 source "$_HOOK_SELF/hook-json.sh" || exit 70
+# shellcheck source=hook-path.sh
+source "$_HOOK_SELF/hook-path.sh" || exit 70
 # shellcheck source=hook-git.sh
 source "$_HOOK_SELF/hook-git.sh" || exit 70
 # shellcheck source=hook-shell-words.sh
@@ -61,6 +63,38 @@ lpc::refuse() {
   exit 2
 }
 
+LPC_VALUE_OPTS=(origin branch upload-pack reference reference-if-able separate-git-dir depth deepen
+  shallow-since shallow-exclude config server-option jobs template bundle-uri ref-format revision
+  refmap negotiation-tip recurse-submodules-default submodule-prefix)
+
+# git accepts any unambiguous prefix of a long option:
+# https://git-scm.com/docs/gitcli#_enhanced_option_parser
+# shellcheck disable=SC2329  # invoked by lpc::segment
+lpc::abbrev_of() {
+  local p="${1#--}" name
+  shift
+  ((${#p} >= 3)) || return 1
+  for name in "$@"; do
+    [[ "$name" == "$p"* ]] && return 0
+  done
+  return 1
+}
+
+# In a short-option cluster such as -qb, the first letter that takes a value consumes
+# the rest of the word, or the next word when it ends the cluster.
+# shellcheck disable=SC2329  # invoked by lpc::segment
+lpc::cluster_takes_next() {
+  local c="${1#-}" i
+  for ((i = 0; i < ${#c}; i++)); do
+    case "${c:i:1}" in
+      o | b | u | c | j) ((i == ${#c} - 1)) && return 0 || return 1 ;;
+      [A-Za-z]) ;;
+      *) return 1 ;;
+    esac
+  done
+  return 1
+}
+
 # git's URL rules: a word with :// is a URL, and [user@]host:path is ssh only when
 # no slash comes before the first colon; anything else is a local path:
 # https://git-scm.com/docs/git-clone#_git_urls
@@ -71,7 +105,10 @@ lpc::is_local_source() {
     file://*) return 0 ;;
     /* | ./* | ../* | . | .. | '~'*) return 0 ;;
     [A-Za-z]:[\\/]*) return 0 ;;
-    *'$'* | *'`'*) [[ "$src" == *[\\/]* && "$src" != *://* ]] ;;
+    *'$'* | *'`'*)
+      [[ "${src%%/*}" == *:* ]] && return 1
+      [[ "$src" == *[\\/]* ]]
+      ;;
     *://*) return 1 ;;
     *)
       [[ "${src%%/*}" == *:* ]] && return 1
@@ -79,6 +116,9 @@ lpc::is_local_source() {
       ;;
   esac
 }
+
+# shellcheck disable=SC2329  # invoked by lpc::segment
+lpc::is_abs() { [[ "$1" == /* || "$1" =~ ^[A-Za-z]:[\\/] ]]; }
 
 # Resolves a literal local source to a path the probe can read; fails on any expansion.
 # shellcheck disable=SC2329  # invoked by lpc::segment
@@ -93,11 +133,11 @@ lpc::source_path_to() {
   [[ "$p" == *['$`*?[']* ]] && return 1
   # shellcheck disable=SC2088  # a literal ~/ prefix is matched here, then expanded by hand
   [[ "$p" == '~/'* ]] && p="${HOME:-}/${p#'~/'}"
-  if [[ "$p" != /* ]]; then
-    [[ -n "$base" && "$base" == /* ]] || return 1
+  if ! lpc::is_abs "$p"; then
+    lpc::is_abs "$base" || return 1
     p="$base/$p"
   fi
-  __out="$p"
+  hook::normalize_path_to __out "$p"
 }
 
 # Prints shallow, partial, or nothing for the repository at $1.
@@ -126,7 +166,7 @@ lpc::source_state() {
       exit 0
     }
     out=$(hook::git_untrusted "${loc[@]}" config --type=bool --get-regexp '^remote\..*\.promisor$' 2>/dev/null)
-    [[ $'\n'"$out" == *' true'* ]] && echo partial
+    [[ $'\n'"$out"$'\n' == *' true'$'\n'* ]] && echo partial
     exit 0
   )
 }
@@ -154,7 +194,7 @@ lpc::segment() {
       -C)
         ((k++))
         x="${w[k]-}"
-        if [[ "$x" == /* ]]; then base="$x"; elif [[ -n "$base" ]]; then base="$base/$x"; fi
+        if lpc::is_abs "$x"; then base="$x"; elif [[ -n "$base" ]]; then base="$base/$x"; fi
         ;;
       -c | --config | --config-env | --git-dir | --work-tree | --namespace | --super-prefix | \
         --attr-source | --exec-path) ((k++)) ;;
@@ -181,12 +221,28 @@ lpc::segment() {
         --refmap | --negotiation-tip | --recurse-submodules-default | --submodule-prefix)
         ((k++))
         ;;
+      --?*=*)
+        lpc::abbrev_of "${x%%=*}" filter && filter=1
+        ;;
+      --?*)
+        if lpc::abbrev_of "$x" filter; then
+          filter=1
+          ((k++))
+        elif lpc::abbrev_of "$x" "${LPC_VALUE_OPTS[@]}"; then
+          ((k++))
+        fi
+        ;;
+      -[A-Za-z]?*)
+        lpc::cluster_takes_next "$x" && ((k++))
+        ;;
       -*) ;;
       *) [[ -z "$src" ]] && src="$x" ;;
     esac
   done
 
   [[ -n "$src" ]] && lpc::is_local_source "$src" "$sub" || return 0
+  # A fetch from . reads the repository's own objects, so nothing is lazily fetched.
+  [[ "$sub" == fetch && "$src" == . && "$filter" == 0 ]] && return 0
 
   ((filter)) && lpc::refuse filter-local \
     "BLOCKED: git $sub --filter from a local repository ($src) saves nothing, because the objects are already on disk, and when that repository is itself a partial clone its lazy fetches can nest without end and exhaust the host's memory. Instead, $LPC_READ_FIX; to copy the repository, clone it without --filter."

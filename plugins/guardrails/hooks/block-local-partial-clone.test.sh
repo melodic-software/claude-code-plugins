@@ -64,6 +64,8 @@ refused_filtered "-C in front" 'git -C /srv/work clone --filter=blob:none ./repo
 refused_filtered "--filter as a separate word" 'git clone --filter blob:none /srv/work/repo c'
 refused_filtered "options with values before the source" \
   'git clone --depth 1 -b main --origin up --filter=blob:none /srv/work/repo c'
+refused_filtered "abbreviated --filt=" 'git clone --filt=blob:none /srv/work/repo c'
+refused_filtered "abbreviated --fil as a separate word" 'git clone --fil blob:none /srv/work/repo c'
 refused_filtered "source after --" 'git clone --filter=blob:none -- /srv/work/repo c'
 refused_filtered "later in a && chain" 'mkdir -p /tmp/x && git clone --filter=blob:none /srv/work/repo /tmp/x/c'
 refused_filtered "inside bash -c" "bash -c 'git clone --filter=blob:none /srv/work/repo c'"
@@ -79,6 +81,12 @@ allowed "filtered clone of an ssh URL" 'git clone --filter=blob:none ssh://git@g
 allowed "filtered clone of an scp-style ssh source" 'git clone --filter=blob:none git@github.com:octo/repo.git c'
 allowed "filtered clone of a URL with a local --reference" \
   'git clone --filter=blob:none --reference /srv/work/repo https://github.com/octo/repo.git c'
+allowed "filtered clone of a URL after an abbreviated --refer holding a local path" \
+  'git clone --filter=blob:none --refer /srv/work/repo https://github.com/octo/repo.git c'
+allowed "filtered clone of an scp-style source with a variable host" \
+  'git clone --filter=blob:none "git@$GH_HOST:octo/repo.git" c'
+allowed "filtered clone of a URL after a clustered -qb value" \
+  'git clone -qb main --filter=blob:none https://github.com/octo/repo.git c'
 allowed "filtered clone of a variable URL" 'git clone --filter=blob:none "$URL" c'
 allowed "unfiltered clone of a local path" 'git clone /srv/work/repo /tmp/c'
 allowed "unfiltered clone of a file:// URL" 'git clone --no-checkout file:///srv/work/repo /tmp/c'
@@ -112,11 +120,28 @@ refused_source "unfiltered clone of a local partial clone by file:// URL" \
 refused_source "unfiltered clone of a local partial clone by relative path" "git clone ./partial c"
 refused_source "unfiltered clone of a local shallow clone" "git clone $TEST_TMPDIR/shallow c"
 refused_source "fetch from a local partial clone" "git -C $TEST_TMPDIR/full fetch $TEST_TMPDIR/partial"
+git init -q --bare "$TEST_TMPDIR/bare-partial.git"
+git --git-dir="$TEST_TMPDIR/bare-partial.git" config remote.origin.promisor true
+make_repo "$TEST_TMPDIR/ext-partial"
+git -C "$TEST_TMPDIR/ext-partial" config core.repositoryformatversion 1
+git -C "$TEST_TMPDIR/ext-partial" config extensions.partialClone origin
+make_repo "$TEST_TMPDIR/promisor-subsection"
+git -C "$TEST_TMPDIR/promisor-subsection" config 'remote.a true b.promisor' false
+
+refused_source "unfiltered clone of a bare partial repository" "git clone $TEST_TMPDIR/bare-partial.git c"
+refused_source "unfiltered clone of a repository with only extensions.partialClone" \
+  "git clone $TEST_TMPDIR/ext-partial c"
+refused_source "relative source resolved against -C" "git -C $TEST_TMPDIR clone ./partial c" --cwd /srv/work/elsewhere
+refused_source "relative source after a clustered -qb value" "git clone -qb main ./partial c"
 refused_filtered "filtered clone of a full local repository" "git clone --filter=blob:none $TEST_TMPDIR/full c"
 
 allowed "unfiltered clone of a full local repository" "git clone $TEST_TMPDIR/full c"
 allowed "unfiltered clone of a repository whose promisor is false" "git clone $TEST_TMPDIR/not-promisor c"
 allowed "unfiltered clone of a directory that is not a repository" "git clone $TEST_TMPDIR c"
+allowed "a remote subsection named with ' true' whose promisor is false" \
+  "git clone $TEST_TMPDIR/promisor-subsection c"
+allowed "fetch from the current repository, itself a partial clone" \
+  'git fetch . main:topic' --cwd "$TEST_TMPDIR/partial"
 
 expect_both "kill switch off: allowed" 0 --command 'git clone --filter=blob:none /srv/work/repo c' \
   -- CLAUDE_PLUGIN_OPTION_BLOCK_LOCAL_PARTIAL_CLONE_ENABLED=false
