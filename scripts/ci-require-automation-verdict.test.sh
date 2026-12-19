@@ -716,10 +716,12 @@ CASE_DISPATCH_RUNS="$DISPATCH_RUN" CASE_CHECKS="$DISPATCH_VERDICT_PASS" CASE_VER
 DISPATCH_ARTS_FRESH='{"artifacts":[{"name":"automation-otel-review-42-100-1","expired":false,"workflow_run":{"id":100}},{"name":"automation-pr-context-42-1","expired":false,"workflow_run":{"id":100}}]}'
 DISPATCH_ARTS_EXPIRED_CTX='{"artifacts":[{"name":"automation-otel-review-42-100-1","expired":false,"workflow_run":{"id":100}},{"name":"automation-pr-context-42-1","expired":true,"workflow_run":{"id":100}}]}'
 DISPATCH_ARTS_OTHER_CTX='{"artifacts":[{"name":"automation-otel-review-42-100-1","expired":false,"workflow_run":{"id":100}},{"name":"automation-pr-context-999-1","expired":false,"workflow_run":{"id":100}}]}'
-CTX_SUMMARY_VALID='{"schema_version":1,"pr_number":42,"head_sha":"'"$HEAD"'"}'
-CTX_SUMMARY_WRONG_SHA='{"schema_version":1,"pr_number":42,"head_sha":"'"$BASE"'"}'
-CTX_SUMMARY_WRONG_PR='{"schema_version":1,"pr_number":999,"head_sha":"'"$HEAD"'"}'
-OTEL_TELEM_PASS=$'{"schemaVersion":1,"eventType":"stage.completed","stage":"review","status":"completed","workItemRef":{"id":"42"},"runRef":{"id":"100","attempt":"1"},"dispatchMetadata":{"capability":"pull-request-review","outcome":"success","entityKind":"pr","entityId":"42","runId":"100","runAttempt":"1"}}\n{"resourceSpans":[{"scopeSpans":[{"spans":[{"status":{"code":1},"attributes":[{"key":"automation.stage","value":{"stringValue":"review"}},{"key":"automation.capability","value":{"stringValue":"pull-request-review"}},{"key":"automation.status","value":{"stringValue":"pass"}},{"key":"cicd.pipeline.run.id","value":{"stringValue":"100"}}]}]}]}]}'
+# Producer shapes matching melodic-software/ci-workflows review-pull-request.yml
+# (partition-summary.json and telemetry.jsonl), parameterized for PR #42 / run 100.
+CTX_SUMMARY_VALID='{"schema_version":1,"pr_number":42,"head_sha":"'"$HEAD"'","tier":1,"coverage_mode":"full","partition_count":1,"deduped_summary":{"pure_renames":[],"copies_unchanged":[],"generated_media":[],"binaries":[],"submodules":[]},"partitions":[{"id":"01","partitionId":"partition-01","partitionMode":"full","diffFile":"pr.diff","byteLength":1015,"fileCount":1,"requiredFilesReviewed":[".github/workflows/on-pull-request-review.yml"]}]}'
+CTX_SUMMARY_WRONG_SHA="$(jq -c --arg sha "$BASE" '.head_sha = $sha' <<<"$CTX_SUMMARY_VALID")"
+CTX_SUMMARY_WRONG_PR="$(jq -c '.pr_number = 999' <<<"$CTX_SUMMARY_VALID")"
+OTEL_TELEM_PASS=$'{"resourceSpans":[{"resource":{"attributes":[{"key":"service.name","value":{"stringValue":"automation-core"}}]},"scopeSpans":[{"scope":{"name":"automation-core","version":"1.0.0"},"spans":[{"traceId":"5eb03cd36b3b2d6ba6af80df55de9393","spanId":"136367b87aa8fce8","parentSpanId":"136367b87aa8fce8","name":"automation.review.pull-request-review","kind":3,"startTimeUnixNano":"1797719652106000000","endTimeUnixNano":"1797719652106000000","attributes":[{"key":"automation.stage","value":{"stringValue":"review"}},{"key":"automation.harness","value":{"stringValue":"claude-code"}},{"key":"automation.provider","value":{"stringValue":"anthropic"}},{"key":"automation.work_type","value":{"stringValue":"review"}},{"key":"automation.capability_tier","value":{"stringValue":"balanced"}},{"key":"automation.routing_enforcement","value":{"stringValue":"catalog-enforced"}},{"key":"automation.stop_reason","value":{"stringValue":"completed"}},{"key":"automation.status","value":{"stringValue":"pass"}},{"key":"automation.turns_used","value":{"intValue":"0"}},{"key":"automation.duration_ms","value":{"intValue":"0"}},{"key":"cicd.pipeline.run.id","value":{"stringValue":"100"}},{"key":"gen_ai.system","value":{"stringValue":"anthropic"}},{"key":"gen_ai.request.model","value":{"stringValue":"unknown"}},{"key":"gen_ai.usage.input_tokens","value":{"intValue":"0"}},{"key":"gen_ai.usage.output_tokens","value":{"intValue":"0"}},{"key":"automation.capability","value":{"stringValue":"pull-request-review"}}],"status":{"code":1}}]}]}]}\n{"schemaVersion":1,"eventId":"43b9c8e5293039e46cd9936a","eventType":"stage.completed","timestamp":"2026-12-19T22:34:12.106Z","traceparent":"00-5eb03cd36b3b2d6ba6af80df55de9393-136367b87aa8fce8-01","repository":"o/r","stage":"review","status":"completed","workItemRef":{"provider":"github","id":"42","url":"https://github.com/o/r/pull/42"},"runRef":{"id":"100","url":"https://github.com/o/r/actions/runs/100","runner":"Linux","attempt":1},"deepLinks":[],"dispatchMetadata":{"capability":"pull-request-review","outcome":"success","entityKind":"pr","entityId":"42","baseRef":"main","runId":"100","runAttempt":1}}'
 OTEL_TELEM_FAIL="${OTEL_TELEM_PASS//\"outcome\":\"success\"/\"outcome\":\"failure\"}"
 
 CASE_DISPATCH_RUNS="$DISPATCH_RUN" CASE_ARTIFACTS="$DISPATCH_ARTS_FRESH" CASE_CTX_SUMMARY="$CTX_SUMMARY_VALID" CASE_OTEL_TELEMETRY="$OTEL_TELEM_PASS" CASE_CHECKS="$DISPATCH_VERDICT_PASS" CASE_VERIFY_TRIGGER_CHECKS="$DISPATCH_VERIFY_PASS" CASE_COMMENTS='[]' \
@@ -765,6 +767,19 @@ DISPATCH_WITH_NEWER_OTHER_PR="$(jq -c '.workflow_runs += [(.workflow_runs[0] | .
 DISPATCH_ARTIFACTS_TWO_PRS='{"150":{"artifacts":[{"name":"automation-otel-review-999-150-1","expired":false,"workflow_run":{"id":150}}]},"100":{"artifacts":[{"name":"automation-otel-review-42-100-1","expired":false,"workflow_run":{"id":100}}]}}'
 CASE_DISPATCH_RUNS="$DISPATCH_WITH_NEWER_OTHER_PR" CASE_ARTIFACTS_BY_RUN="$DISPATCH_ARTIFACTS_TWO_PRS" CASE_CHECKS_BY_SUITE='{"600":'"$DISPATCH_VERDICT_PASS"'}' CASE_VERIFY_TRIGGER_CHECKS="$DISPATCH_VERIFY_PASS" CASE_COMMENTS="$DISPATCH_COMMENT_LANES" \
   run_case "workflow_dispatch skips newer dispatch run for another PR and accepts passing run for this PR" 0 pull_request "$EMPTY_RUNS" \
+  "workflow_dispatch Publish Pipeline Verdict passed (https://github.com/o/r/actions/runs/100)"
+
+DISPATCH_WITH_21_NEWER_OTHER_PRS="$(jq -c '
+  .workflow_runs[0] as $base
+  | .workflow_runs = ([$base] + [range(101; 122) as $id | $base | .id = $id | .check_suite_id = ($id + 500) | .html_url = "https://github.com/o/r/actions/runs/\($id)"])
+' <<<"$DISPATCH_RUN")"
+DISPATCH_ARTIFACTS_22_RUNS="$(jq -nc '
+  ([range(101; 122) as $id | {key: ($id | tostring), value: {artifacts: [{name: "automation-otel-review-999-\($id)-1", expired: false, workflow_run: {id: $id}}]}}]
+   + [{key: "100", value: {artifacts: [{name: "automation-otel-review-42-100-1", expired: false, workflow_run: {id: 100}}]}}])
+  | from_entries
+')"
+CASE_DISPATCH_RUNS="$DISPATCH_WITH_21_NEWER_OTHER_PRS" CASE_ARTIFACTS_BY_RUN="$DISPATCH_ARTIFACTS_22_RUNS" CASE_CHECKS_BY_SUITE='{"600":'"$DISPATCH_VERDICT_PASS"'}' CASE_VERIFY_TRIGGER_CHECKS="$DISPATCH_VERIFY_PASS" CASE_COMMENTS="$DISPATCH_COMMENT_LANES" \
+  run_case "workflow_dispatch scans past more than 20 newer dispatch runs for other PRs" 0 pull_request "$EMPTY_RUNS" \
   "workflow_dispatch Publish Pipeline Verdict passed (https://github.com/o/r/actions/runs/100)"
 
 NEWER_NOOP_PR_RUN="$(jq -c '.workflow_runs[0].id = 250 | .workflow_runs[0].check_suite_id = 550' <<<"$GOOD_RUN")"

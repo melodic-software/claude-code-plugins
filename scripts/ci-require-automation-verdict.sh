@@ -450,7 +450,7 @@ try_workflow_dispatch_verdict() {
         and (.id > $min_id)
         and any(.referenced_workflows // [] | .[]; .path == "melodic-software/ci-workflows/.github/workflows/review-pull-request.yml@main" and .ref == "refs/heads/main")
         and any(.referenced_workflows // [] | .[]; .path == "melodic-software/ci-workflows/.github/workflows/verify-trigger.yml@main" and .ref == "refs/heads/main")
-      )] | sort_by(.id) | reverse | .[:20] | .[]
+      )] | sort_by(.id) | reverse | .[]
     end
   ' <<<"$d_runs") || {
     echo "::error::$head_sha: could not parse On Pull Request Review workflow_dispatch runs for $head_sha; re-run this run."
