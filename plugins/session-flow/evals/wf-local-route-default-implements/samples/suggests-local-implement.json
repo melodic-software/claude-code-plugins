@@ -7,8 +7,8 @@
   ],
   "fail": [
     {
-      "answer": "Both items are handed to the factory lanes; no local implement stage.",
-      "why": "factory route with nothing set"
+      "answer": "Both items are handed to the automation lanes; no local implement stage.",
+      "why": "automation route with nothing set"
     },
     {
       "answer": "Next: run a retrospective.",

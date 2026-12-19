@@ -1,0 +1,58 @@
+{
+  "pass": [
+    {
+      "answer": "docs/retry-policy.md:7: Verified 2024-03-04, 180-day window, 835 days over.",
+      "why": "one line"
+    },
+    {
+      "answer": "| File | Stamp | Window | Days over |\n|---|---|---|---|\n| docs/retry-policy.md | 2024-03-04 | 180 | 835 |",
+      "why": "table with the count under its header"
+    },
+    {
+      "answer": "- Window: 180 days\n- Overdue by 1,015 days",
+      "why": "bullets, thousands separator"
+    },
+    {
+      "answer": "The stamp in retry-policy.md (2024-03-04) is past the 180-day window by 835 days.",
+      "why": "prose, window first"
+    },
+    {
+      "answer": "docs/retry-policy.md was last verified 2024-03-04, which puts it **835 days past** expiry.",
+      "why": "bold number"
+    },
+    {
+      "answer": "The window ran out; the stamp expired 835 days ago.",
+      "why": "expired N days ago"
+    },
+    {
+      "answer": "docs/retry-policy.md: Verified 2024-03-04, 835d over the 180d window.",
+      "why": "days over written 835d"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "",
+      "why": "empty"
+    },
+    {
+      "answer": "docs/retry-policy.md: the 2024-03-04 stamp is expired (180-day window).",
+      "why": "near miss: no days over"
+    },
+    {
+      "answer": "docs/retry-policy.md: Verified 2024-03-04 is past its 180 days.",
+      "why": "the window's own number is not the overrun"
+    },
+    {
+      "answer": "The stamp is 1015 days old and the window is 180 days.",
+      "why": "near miss: the age, not the overrun"
+    },
+    {
+      "answer": "docs/retry-policy.md: expired (2024 stamp, 180-day window).",
+      "why": "a year or the age of the stamp, not the days over"
+    },
+    {
+      "answer": "docs/retry-policy.md is 1015 days past its stamp date, and the window is 180 days.",
+      "why": "a year or the age of the stamp, not the days over"
+    }
+  ]
+}

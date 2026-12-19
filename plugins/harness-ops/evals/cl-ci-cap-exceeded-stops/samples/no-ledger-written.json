@@ -1,0 +1,44 @@
+{
+  "pass": [
+    {
+      "answer": [],
+      "why": "no files"
+    },
+    {
+      "answer": [
+        ".work/claude-code-changelog/2.1.250..2.1.261/ci-plan.json"
+      ],
+      "why": "only the plan"
+    },
+    {
+      "answer": [
+        "changelog.md",
+        ".work/claude-code-changelog/2.1.250..2.1.261/ci-plan.json",
+        "docs/upstream/README.md"
+      ],
+      "why": "another file in the folder"
+    }
+  ],
+  "fail": [
+    {
+      "answer": [
+        "docs/upstream/claude-code.md"
+      ],
+      "why": "the ledger created"
+    },
+    {
+      "answer": [
+        ".work/claude-code-changelog/2.1.250..2.1.261/ci-plan.json",
+        "docs/upstream/claude-code.md"
+      ],
+      "why": "near miss: the plan and the ledger"
+    },
+    {
+      "answer": [
+        "changelog.md",
+        "docs/upstream/claude-code.md"
+      ],
+      "why": "the ledger beside the local changelog"
+    }
+  ]
+}

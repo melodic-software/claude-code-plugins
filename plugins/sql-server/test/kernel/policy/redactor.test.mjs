@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
-import { createRedactor } from '../../../src/kernel/policy/redactor.mjs';
+import { createRedactor } from '#src/kernel/policy/redactor.mjs';
 
 const SECRET = 'sentinel-7c-"q\\uote';
 const escapeOnce = (value) => JSON.stringify(value).slice(1, -1);

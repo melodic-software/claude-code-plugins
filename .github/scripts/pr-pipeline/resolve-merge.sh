@@ -6,10 +6,46 @@ set -euo pipefail
 # shellcheck source=./lib-verdict.sh
 . "${BASH_SOURCE[0]%/*}/lib-verdict.sh"
 
+resolve_merge_verdict() {
+  resolve_verdict_from_run "$1" "$2" "$3" "$4" "$5" "$6" "$base_ref"
+}
+
 SCRIPT_DIR="${BASH_SOURCE[0]%/*}"
-DEPENDABOT_BOT_ID="49699333"       # magic-id: allow GitHub platform dependabot[bot] user ID (https://github.com/melodic-software/standards/blob/main/components/no-magic-ids/check-no-magic-ids.mjs)
-MELODIC_RELEASE_BOT_ID="337859524" # magic-id: allow melodic-release[bot] user ID (https://github.com/melodic-software/standards/blob/main/components/no-magic-ids/check-no-magic-ids.mjs)
-WEB_FLOW_BOT_ID="19864447"         # magic-id: allow GitHub platform web-flow committer user ID (https://github.com/melodic-software/standards/blob/main/components/no-magic-ids/check-no-magic-ids.mjs)
+DEPENDABOT_BOT_ID="49699333" # magic-id: allow GitHub platform dependabot[bot] user ID (https://github.com/melodic-software/standards/blob/main/components/no-magic-ids/check-no-magic-ids.mjs)
+
+load_self_merging_app_ids() {
+  local pipeline_file="${PIPELINE_CONFIG_FILE:-}"
+  self_merging_app_ids_json="[]"
+  if [[ -z "$pipeline_file" || ! -r "$pipeline_file" ]]; then
+    return 0
+  fi
+  local raw_ids
+  raw_ids="$(awk '
+    /^adoption:[[:space:]]*$/ { in_ad = 1; in_list = 0; next }
+    in_ad && /^[^[:space:]#]/ { in_ad = 0; in_list = 0 }
+    in_ad && /^[[:space:]]+self-merging-apps:[[:space:]]*\[/ {
+      sub(/^[^[]*\[/, "")
+      sub(/\].*$/, "")
+      print
+      exit
+    }
+    in_ad && /^[[:space:]]+self-merging-apps:[[:space:]]*(#.*)?$/ {
+      in_list = 1
+      next
+    }
+    in_list && /^[[:space:]]*-[[:space:]]*/ {
+      line = $0
+      sub(/^[[:space:]]*-[[:space:]]*/, "", line)
+      sub(/[[:space:]]*#.*$/, "", line)
+      print line
+      next
+    }
+    in_list && !/^[[:space:]]*(#.*)?$/ { in_list = 0 }
+  ' "$pipeline_file")"
+  if [[ -n "$raw_ids" ]]; then
+    self_merging_app_ids_json="$(printf '%s\n' "$raw_ids" | tr ', ' '\n' | awk '/^[1-9][0-9]*$/' | jq -s -c 'unique')"
+  fi
+}
 
 emit() {
   printf '%s=%s\n' "$1" "$2" >>"${GITHUB_OUTPUT:-/dev/null}"
@@ -57,55 +93,36 @@ classify_dependabot_pr() {
     }' | node "$SCRIPT_DIR/dependabot-policy.mjs"
 }
 
-verify_release_bot_pr() {
-  local repo="$1" pr_number="$2" head_sha="$3" pr_json="$4"
-  local changed_files commits_pages commits_json files_pages files_json
-  changed_files="$(jq -r '.changed_files // -1' <<<"$pr_json")"
-  [[ "$changed_files" =~ ^[1-9][0-9]*$ ]] || {
-    printf 'false\n'
+review_switched_off() {
+  local stage="$1" switch="$2"
+  if [[ "$switch" == "true" || "${ANTHROPIC_PROVIDER_DISABLED:-}" == "true" ]]; then
+    printf 'true\n'
     return 0
-  }
-  commits_pages="$(gh api --paginate "repos/$repo/pulls/$pr_number/commits?per_page=100")"
-  commits_json="$(jq -sc 'if all(.[]; type == "array") then add // [] else [] end' <<<"$commits_pages")"
-  files_pages="$(gh api --paginate "repos/$repo/pulls/$pr_number/files?per_page=100")"
-  files_json="$(jq -sc 'if all(.[]; type == "array") then add // [] else [] end' <<<"$files_pages")"
-  printf '%s\n' "$pr_json" "$commits_json" "$files_json" | jq -rs \
-    --arg repo "$repo" \
-    --arg sha "$head_sha" \
-    --argjson bot_id "$MELODIC_RELEASE_BOT_ID" \
-    --argjson web_flow_id "$WEB_FLOW_BOT_ID" \
-    --argjson changed_files "$changed_files" \
-    '
-    if length != 3 then "false" else
-    .[1] as $commits | .[2] as $files | .[0] |
-    (
-      (.user.login // "") == "melodic-release[bot]"
-      and (.user.id // 0) == $bot_id
-      and ((.head.ref // "") | startswith("release/"))
-      and (.head.sha // "") == $sha
-      and (.head.repo.full_name // "") == $repo
-      and (.commits // -1) > 0
-      and (($commits | length) == (.commits // -1))
-      and (($commits | last | .sha // "") == $sha)
-      and all($commits[];
-        (.author.id // 0) == $bot_id
-        and (.author.login // "") == "melodic-release[bot]"
-        and ((.committer.id // 0) == $bot_id or (.committer.id // 0) == $web_flow_id)
-        and (.commit.verification.verified // false) == true
-        and (.commit.verification.reason // "") == "valid"
-      )
-      and ((.changed_files // -1) == $changed_files)
-      and (($files | length) == $changed_files)
-      and all($files[];
-        ((.status == "modified") and (
-          ((.filename // "") | test("^plugins/[^/]+/\\.claude-plugin/plugin\\.json$"))
-          or ((.filename // "") | test("^(?:plugins|docs/contracts|docs/conventions)/[^/]+/CHANGELOG\\.md$"))
-          or ((.filename // "") == ".claude-plugin/marketplace.json")
-        ))
-        or ((.status == "removed") and ((.filename // "") | test("^\\.changes/[^/]+/[^/]+\\.md$")))
-      )
-    ) | tostring
-    end'
+  fi
+  jq -r --arg stage "$stage" '
+    def on: if (.enabled | type) == "boolean" then .enabled elif .mode == null then null else .mode != "off" end;
+    [.stages[$stage], .execution.stages[$stage] | on] | map(select(. != null)) | first == false
+  ' "${AUTOMATION_CONFIG_FILE:-.base/automation.json}" 2>/dev/null || printf 'false\n'
+}
+
+list_missing_reviews() {
+  local repo="$1" run_id="$2" jobs_json code_off security_off jobs_rc=0
+  set +e
+  jobs_json="$(gh api --paginate "repos/$repo/actions/runs/$run_id/jobs?per_page=100")"
+  jobs_rc=$?
+  set -e
+  if [[ "$jobs_rc" -ne 0 ]]; then
+    printf 'unreadable job list\n'
+    return 0
+  fi
+  code_off="$(review_switched_off code-review "${PR_REVIEW_DISABLED:-}")"
+  security_off="$(review_switched_off security-review "${SECURITY_REVIEW_DISABLED:-}")"
+  jq -rs --argjson code_off "$code_off" --argjson security_off "$security_off" '
+    [.[] | .jobs[] | select(.conclusion == "success") | .name] as $names
+    | def ran($review): any($names[]; startswith("Review Pull Request / " + $review + " / ") and endswith(" / Run Agent"));
+    [(if $code_off or ran("Review Code") then empty else "Review Code" end),
+     (if $security_off or ran("Review Security") then empty else "Review Security" end)] | join(", ")
+  ' <<<"$jobs_json" || printf 'unreadable job list\n'
 }
 
 repo="${GITHUB_REPOSITORY:-}"
@@ -177,6 +194,16 @@ pr_author_id="${pr_fields[6]:-0}"
 [[ "$is_draft" == "false" ]] || skip "PR #$pr_number is draft"
 [[ "$head_sha" =~ ^[0-9a-f]{40}$ ]] || skip "PR #$pr_number has invalid head SHA"
 
+self_merging_app_ids_json="[]"
+load_self_merging_app_ids
+if [[ "$event" != "workflow_dispatch" && "$pr_author_id" =~ ^[1-9][0-9]*$ ]]; then
+  # shellcheck disable=SC2016
+  is_self_merging="$(jq -rn --argjson id "$pr_author_id" --argjson apps "$self_merging_app_ids_json" '($apps | index($id)) != null')"
+  if [[ "$is_self_merging" == "true" ]]; then
+    skip "PR #$pr_number author id $pr_author_id is a self-merging app (adoption.self-merging-apps)"
+  fi
+fi
+
 if [[ "$event" == "workflow_run" && "$head_sha" != "$wr_head_sha" ]]; then
   skip "workflow_run head $wr_head_sha is stale (PR head is $head_sha)"
 fi
@@ -239,19 +266,16 @@ if [[ "$event" == "pull_request_target" ]]; then
       fp_conclusion="$(jq -r '.conclusion // empty' <<<"$run_json")"
       fp_outcome="missing"
       if [[ -n "$fp_run_id" ]]; then
-        fp_outcome="$(resolve_verdict_from_run "$repo" "$fp_run_id" "$fp_run_attempt" "$fp_suite_id" "$pr_number" "$fp_conclusion")"
+        fp_outcome="$(resolve_merge_verdict "$repo" "$fp_run_id" "$fp_run_attempt" "$fp_suite_id" "$pr_number" "$fp_conclusion")"
       fi
       if [[ "$fp_outcome" != "pass" ]]; then
         skip "Dependabot PR #$pr_number is review-tier (${reasons:-policy}); awaiting Review Pull Request verdict"
       fi
-    fi
-  elif [[ "$pr_author" == "melodic-release[bot]" && "$pr_author_id" == "$MELODIC_RELEASE_BOT_ID" ]]; then
-    release_verified="$(verify_release_bot_pr "$repo" "$pr_number" "$head_sha" "$pr_json")"
-    if [[ "$release_verified" != "true" ]]; then
-      skip "melodic-release[bot] PR #$pr_number failed release-branch provenance verification"
+      missing_reviews="$(list_missing_reviews "$repo" "$fp_run_id")"
+      [[ -z "$missing_reviews" ]] || skip "Dependabot PR #$pr_number is review-tier (${reasons:-policy}); reviews not confirmed in run $fp_run_id: $missing_reviews"
     fi
   else
-    skip "pull_request_target merge trigger applies only to verified dependabot[bot] or melodic-release[bot] PRs"
+    skip "pull_request_target merge trigger applies only to verified dependabot[bot] PRs"
   fi
   emit proceed true
   emit pr-number "$pr_number"
@@ -286,7 +310,7 @@ if [[ "$event" == "workflow_run" && "$wr_run_path" == ".github/workflows/pr-requ
     fp_suite_id="$(jq -r '.check_suite_id // empty' <<<"$run_json")"
     fp_conclusion="$(jq -r '.conclusion // empty' <<<"$run_json")"
     if [[ -n "$fp_run_id" ]]; then
-      fp_outcome="$(resolve_verdict_from_run "$repo" "$fp_run_id" "$fp_run_attempt" "$fp_suite_id" "$pr_number" "$fp_conclusion")"
+      fp_outcome="$(resolve_merge_verdict "$repo" "$fp_run_id" "$fp_run_attempt" "$fp_suite_id" "$pr_number" "$fp_conclusion")"
       if [[ "$fp_outcome" == "pass" ]]; then
         # shellcheck disable=SC2310 # a rerun that did not start never changes the merge decision
         maybe_rerun_ci_status "$repo" "$wr_run_id" "$prc_attempt" || true
@@ -325,11 +349,13 @@ if [[ "$event" == "workflow_run" && "$wr_run_path" == ".github/workflows/pr-requ
     fp_conclusion="$(jq -r '.conclusion // empty' <<<"$run_json")"
     fp_outcome="missing"
     if [[ -n "$fp_run_id" ]]; then
-      fp_outcome="$(resolve_verdict_from_run "$repo" "$fp_run_id" "$fp_run_attempt" "$fp_suite_id" "$pr_number" "$fp_conclusion")"
+      fp_outcome="$(resolve_merge_verdict "$repo" "$fp_run_id" "$fp_run_attempt" "$fp_suite_id" "$pr_number" "$fp_conclusion")"
     fi
     if [[ "$fp_outcome" != "pass" ]]; then
       skip "Dependabot PR #$pr_number is review-tier (${reasons:-policy}); awaiting Review Pull Request verdict"
     fi
+    missing_reviews="$(list_missing_reviews "$repo" "$fp_run_id")"
+    [[ -z "$missing_reviews" ]] || skip "Dependabot PR #$pr_number is review-tier (${reasons:-policy}); reviews not confirmed in run $fp_run_id: $missing_reviews"
   fi
   emit proceed true
   emit pr-number "$pr_number"
@@ -373,7 +399,23 @@ if [[ "$event" == "workflow_dispatch" && -z "$wr_run_id" && "$pr_author" == "dep
     pipeline_outcome="fail"
   fi
 else
-  pipeline_outcome="$(resolve_verdict_from_run "$repo" "$wr_run_id" "$wr_run_attempt" "$wr_suite_id" "$pr_number" "$wr_conclusion")"
+  pipeline_outcome="$(resolve_merge_verdict "$repo" "$wr_run_id" "$wr_run_attempt" "$wr_suite_id" "$pr_number" "$wr_conclusion")"
+  if [[ "$pipeline_outcome" == "pass" && "$pr_author" == "dependabot[bot]" && "$pr_author_id" == "$DEPENDABOT_BOT_ID" ]]; then
+    tier_json="$(classify_dependabot_pr "$repo" "$pr_number" "$head_sha" "$pr_json")"
+    tier="$(jq -r '.tier // "review"' <<<"$tier_json")"
+    if [[ "$tier" != "auto" ]]; then
+      reasons="$(jq -r '(.reasons // []) | join(",")' <<<"$tier_json")"
+      missing_reviews="$(list_missing_reviews "$repo" "$wr_run_id")"
+      only_unreadable="$(jq -r '(.reasons // []) | length > 0 and all(.[]; startswith("policy-unreadable:") or startswith("automation-config-unreadable:") or endswith("-unavailable-or-truncated"))' <<<"$tier_json" 2>/dev/null || printf 'true\n')"
+      if [[ "$missing_reviews" == unreadable* || (-n "$missing_reviews" && "$only_unreadable" == "true") ]]; then
+        skip "Dependabot PR #$pr_number could not be checked (${reasons:-policy}); reviews not confirmed in run $wr_run_id: $missing_reviews"
+      fi
+      if [[ -n "$missing_reviews" ]]; then
+        echo "Dependabot PR #$pr_number is review-tier (${reasons:-policy}); reviews not confirmed in run $wr_run_id: $missing_reviews"
+        pipeline_outcome="hold"
+      fi
+    fi
+  fi
 fi
 
 verify_hold="true"

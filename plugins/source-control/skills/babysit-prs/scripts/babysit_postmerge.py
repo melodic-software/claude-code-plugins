@@ -41,7 +41,6 @@ from urllib.parse import quote
 
 import babysit_gh
 import babysit_merge_policy as policy
-import babysit_postmerge_anchor as _anchor
 import babysit_postmerge_check as _check
 import babysit_postmerge_cli as _cli
 import babysit_postmerge_cli_modes as _cli_modes
@@ -116,7 +115,6 @@ _SLICES = (
     _queue,
     _issues,
     _remediate,
-    _anchor,
     _gate,
     _shared,
     _cli_modes,

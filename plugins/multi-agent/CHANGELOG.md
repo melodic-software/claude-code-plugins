@@ -3,6 +3,12 @@
 All notable changes to the `multi-agent` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [7.1.7] - 2026-12-16
+
+### Changed
+
+- The `Bash` docs-fetcher gate row now runs a bash front check and starts `node` only for a payload that names a fetcher agent, so other `Bash` calls start no `node`.
+
 ## [7.1.6] - 2026-12-16
 
 ### Changed

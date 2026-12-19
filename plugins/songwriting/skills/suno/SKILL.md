@@ -91,7 +91,7 @@ Our decisions; names, ranges and plan gating are read live.
   when one applies. Read names from the picker or the create tool's schema. **Pointer**:
   [Current Models](https://help.suno.com/en/articles/13924737),
   [How do I change models?](https://help.suno.com/en/articles/13924993),
-  [What's new in v6?](https://help.suno.com/en/articles/13924801), and the
+  [Introducing v6](https://suno.com/release-notes/introducing-v6), and the
   [pricing](https://suno.com/pricing) "Available models" row.
 - **Variety.** Keep-as-written end for any hand-built prompt; raise it only to explore. **Pointer**:
   [v6 FAQ](https://help.suno.com/en/articles/13924481) "What does the Variety slider do?"; correlate

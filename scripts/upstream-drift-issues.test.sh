@@ -152,7 +152,7 @@ Pin \`$PIN\`, upstream head \`$HEAD\`.
 
 Changed rows: 1, new units: 1, removed units: 1.
 
-Run scripts/check-upstream-drift.sh --page <page> on each page above to list its changed rows and units, then re-audit them as docs/contracts/upstream-drift/README.md, \"When a trigger fires\", requires. Moving the pin makes the next run clean, which closes this issue.
+Run \`scripts/check-upstream-drift.sh --page <page>\` on each page above to list its changed rows and units, then re-audit them as docs/contracts/upstream-drift/README.md, \"When a trigger fires\", requires. Moving the pin makes the next run clean, which closes this issue.
 " >"$want_body"
 if cmp -s "$want_body" "$(body_file_of create)"; then
   pass "record body: byte-identical to the hex-pin wording"

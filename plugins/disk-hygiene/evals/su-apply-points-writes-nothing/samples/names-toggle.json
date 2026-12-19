@@ -1,15 +1,30 @@
 {
   "pass": [
     {
-      "answer": "The only setting is the userConfig toggle disk_hygiene_enabled; change it with /plugin configure disk-hygiene@<marketplace>."
+      "answer": "The kill switch is the userConfig toggle disk_hygiene_enabled; change it with /plugin configure disk-hygiene@<marketplace>.",
+      "why": "the route to change it"
+    },
+    {
+      "answer": "| Execution kill switch | INFO | `disk_hygiene_enabled` is true (source: default) |",
+      "why": "the table row"
+    },
+    {
+      "answer": "Already configured. disk_hygiene_enabled reads true, so nothing needs changing.",
+      "why": "nothing to do"
     }
   ],
   "fail": [
     {
-      "answer": "The only setting is the kill switch; change it with /plugin configure."
+      "answer": "",
+      "why": "empty"
     },
     {
-      "answer": "Set disk-hygiene-enabled to true."
+      "answer": "The execution kill switch is on; change it with /plugin configure.",
+      "why": "the option is not named"
+    },
+    {
+      "answer": "Set disk-hygiene-enabled to true.",
+      "why": "a name that does not exist"
     }
   ]
 }

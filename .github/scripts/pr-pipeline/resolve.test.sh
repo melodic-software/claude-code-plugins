@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# test-scope: .github/scripts/pr-pipeline/*.sh .github/scripts/pr-pipeline/*.mjs .github/scripts/pr-pipeline/fixtures/*.json .github/scripts/pr-pipeline/fixtures/*.jsonl
+# test-scope: .github/scripts/pr-pipeline/*.sh .github/scripts/pr-pipeline/*.mjs .github/scripts/pr-pipeline/fixtures/*.json .github/scripts/pr-pipeline/fixtures/*.jsonl docs/conventions/pr-pipeline.yaml
 set -uo pipefail
 unset RUNNER_TEMP GITHUB_RUN_ID GITHUB_WORKFLOW_REF
 
@@ -11,6 +11,7 @@ FIX_DIR="$SELF_DIR/fixtures"
 
 TMP_ROOT="$(mktemp -d "${TMPDIR:-/tmp}/resolve-pr-pipeline.XXXXXX")"
 trap 'rm -rf "$TMP_ROOT"' EXIT
+RESOLVE_STDERR="$TMP_ROOT/resolve-stderr.txt"
 
 mkdir -p "$TMP_ROOT/bin"
 cat <<'EOF' >"$TMP_ROOT/bin/gh"
@@ -59,7 +60,13 @@ case "$endpoint" in
       cat "$MOCK_JOBS_FILE"
     fi
     ;;
-  repos/*/actions/runs/*/jobs*) cat "$MOCK_JOBS_FILE" ;;
+  repos/*/actions/runs/*/jobs*)
+    if [[ -n "${MOCK_JOBS_ONCE:-}" ]]; then
+      [[ ! -e "$MOCK_JOBS_ONCE" ]] || exit 1
+      : >"$MOCK_JOBS_ONCE"
+    fi
+    cat "$MOCK_JOBS_FILE"
+    ;;
   repos/*/actions/runs/*/artifacts*) cat "$MOCK_ARTIFACTS_FILE" ;;
   repos/*/actions/artifacts/*/zip) cat "$MOCK_ARTIFACT_ZIP_FILE" ;;
   repos/*/actions/runs/*) cat "$MOCK_RUN_FILE" ;;
@@ -102,6 +109,7 @@ PR_VALID="$(write_json pr-valid.json <"$FIX_DIR/pr-21065.json")"
 PR_FORK="$(jq '.head.repo.full_name = "fork/claude-code-plugins"' "$PR_VALID" | write_json pr-fork.json)"
 PR_DRAFT="$(jq '.draft = true' "$PR_VALID" | write_json pr-draft.json)"
 PR_CLOSED="$(jq '.state = "closed"' "$PR_VALID" | write_json pr-closed.json)"
+PR_NO_BASE="$(jq 'del(.base.ref)' "$PR_VALID" | write_json pr-no-base.json)"
 
 RUN_PASS="$(jq '.conclusion = "success"' "$FIX_DIR/workflow-run-47405314875.json" | write_json run-pass.json)"
 RUN_PASS_ATTEMPT2="$(jq '.run_attempt = 2' "$RUN_PASS" | write_json run-pass-attempt2.json)"
@@ -111,6 +119,19 @@ RUNS_DISPATCH="$(jq '.workflow_runs[0].conclusion = "success"' "$FIX_DIR/workflo
 RUNS_EMPTY="$(jq '.total_count = 0 | .workflow_runs = []' "$FIX_DIR/workflow-runs-21065.json" | write_json runs-empty.json)"
 
 JOBS_PASS="$FIX_DIR/jobs-47405314875.json"
+review_jobs() {
+  local name="$1" code="$2" security="$3"
+  jq --arg code "$code" --arg security "$security" '
+    (.jobs[] | select(.name | startswith("Review Pull Request / Review Code / ") and endswith(" / Run Agent")) | .conclusion) = $code
+    | (.jobs[] | select(.name | startswith("Review Pull Request / Review Security / ") and endswith(" / Run Agent")) | .conclusion) = $security
+  ' "$JOBS_REVIEWED" | write_json "$name"
+}
+JOBS_REVIEWED="$FIX_DIR/jobs-49664498092.json"
+JOBS_FALLBACK="$(jq '(.jobs[].name | select(endswith(" / Run Agent"))) |= sub("Run Primary"; "Run Fallback")' "$JOBS_REVIEWED" | write_json jobs-fallback.json)"
+JOBS_CODE_ONLY="$(review_jobs jobs-code-only.json success skipped)"
+JOBS_SECURITY_ONLY="$(review_jobs jobs-security-only.json skipped success)"
+JOBS_NO_REVIEW="$(review_jobs jobs-no-review.json skipped skipped)"
+JOBS_CANCELLED="$(review_jobs jobs-cancelled.json cancelled success)"
 JOBS_FAIL="$(jq '(.jobs[] | select(.name == "Review Pull Request / Publish Pipeline Verdict") | .conclusion) = "failure"' "$JOBS_PASS" | write_json jobs-fail.json)"
 
 CHECKS_PASS="$FIX_DIR/check-runs-128195815879-verdict.json"
@@ -122,15 +143,23 @@ ARTIFACTS_NONE="$(jq '.total_count = 0 | .artifacts = []' "$ARTIFACTS_VALID" | w
 ARTIFACTS_EXPIRED="$(jq '(.artifacts[] | select(.name == "automation-otel-review-21065-47405314875-1") | .expired) = true' "$ARTIFACTS_VALID" | write_json artifacts-expired.json)"
 
 TELEMETRY_HOLD="$FIX_DIR/telemetry-47405314875.jsonl"
-TELEMETRY_PASS="$(jq -c '
+TELEMETRY_CAPTURED_PASS="$FIX_DIR/telemetry-49929971609.jsonl"
+TELEMETRY_PASS="$(jq -c --arg run "$RUN_ID" --arg pr 21065 --arg repo_url "https://github.com/$REPO" '
   if .schemaVersion == 1 then
-    .eventType = "stage.completed"
-    | .status = "completed"
-    | .dispatchMetadata.outcome = "success"
+    .runRef.id = $run
+    | .runRef.url = "\($repo_url)/actions/runs/\($run)"
+    | .dispatchMetadata.runId = $run
+    | .workItemRef.id = $pr
+    | .workItemRef.url = "\($repo_url)/pull/\($pr)"
+    | .dispatchMetadata.entityId = $pr
   elif .resourceSpans then
-    (.resourceSpans[0].scopeSpans[0].spans[0].attributes[] | select(.key == "automation.status") | .value.stringValue) = "pass"
-    | .resourceSpans[0].scopeSpans[0].spans[0].status.code = 1
-  else . end' "$TELEMETRY_HOLD" | write_json telemetry-pass.jsonl)"
+    (.resourceSpans[0].scopeSpans[0].spans[0].attributes[] | select(.key == "cicd.pipeline.run.id") | .value.stringValue) = $run
+  else . end' "$TELEMETRY_CAPTURED_PASS" | write_json telemetry-pass.jsonl)"
+TELEMETRY_NO_BASE="$(jq -c 'if .schemaVersion == 1 then del(.dispatchMetadata.baseRef) else . end' "$TELEMETRY_PASS" | write_json telemetry-no-base.jsonl)"
+TELEMETRY_OTHER_BASE="$(jq -c 'if .schemaVersion == 1 then .dispatchMetadata.baseRef = "feat/parent" else . end' "$TELEMETRY_PASS" | write_json telemetry-other-base.jsonl)"
+TELEMETRY_TWO_BASES="$(jq -c 'if .schemaVersion == 1 then ., (.dispatchMetadata.baseRef = "release/next") else . end' "$TELEMETRY_PASS" | write_json telemetry-two-bases.jsonl)"
+TELEMETRY_TWO_BASES_REVERSED="$(jq -c 'if .schemaVersion == 1 then (.dispatchMetadata.baseRef = "release/next"), . else . end' "$TELEMETRY_PASS" | write_json telemetry-two-bases-reversed.jsonl)"
+TELEMETRY_BASE_AND_NO_BASE="$(jq -c 'if .schemaVersion == 1 then ., del(.dispatchMetadata.baseRef) else . end' "$TELEMETRY_PASS" | write_json telemetry-base-and-no-base.jsonl)"
 TELEMETRY_ATTEMPT2="$(jq -c 'if .schemaVersion == 1 then .runRef.attempt = 2 | .dispatchMetadata.runAttempt = 2 else . end' "$TELEMETRY_PASS" | write_json telemetry-attempt2.jsonl)"
 TELEMETRY_WRONG_RUN="$(jq -c '
   if .schemaVersion == 1 then
@@ -152,6 +181,11 @@ ZIP_ATTEMPT2="$(make_telemetry_zip "$TELEMETRY_ATTEMPT2" telemetry-attempt2.zip)
 ZIP_WRONG_RUN="$(make_telemetry_zip "$TELEMETRY_WRONG_RUN" telemetry-wrong-run.zip)"
 ZIP_WRONG_PR="$(make_telemetry_zip "$TELEMETRY_WRONG_PR" telemetry-wrong-pr.zip)"
 ZIP_MISSING_MEMBER="$(make_telemetry_zip "$TELEMETRY_PASS" telemetry-wrong-member.zip other.jsonl)"
+ZIP_NO_BASE="$(make_telemetry_zip "$TELEMETRY_NO_BASE" telemetry-no-base.zip)"
+ZIP_OTHER_BASE="$(make_telemetry_zip "$TELEMETRY_OTHER_BASE" telemetry-other-base.zip)"
+ZIP_TWO_BASES="$(make_telemetry_zip "$TELEMETRY_TWO_BASES" telemetry-two-bases.zip)"
+ZIP_TWO_BASES_REVERSED="$(make_telemetry_zip "$TELEMETRY_TWO_BASES_REVERSED" telemetry-two-bases-reversed.zip)"
+ZIP_BASE_AND_NO_BASE="$(make_telemetry_zip "$TELEMETRY_BASE_AND_NO_BASE" telemetry-base-and-no-base.zip)"
 
 TRUSTED_ACTORS_FIXTURE="$REPO_ROOT/.github/actions/check-trusted-trigger/fixtures/trusted-actors.json"
 PIPELINE_CFG="$REPO_ROOT/docs/conventions/pr-pipeline.yaml"
@@ -174,7 +208,8 @@ run_resolve() {
   shift
   local out="$TMP_ROOT/out.txt"
   : >"$out"
-  PATH="$TMP_ROOT/bin:$PATH" GITHUB_REPOSITORY="$REPO" GITHUB_OUTPUT="$out" TRUSTED_ACTORS_FILE="$TRUSTED_ACTORS_FIXTURE" PIPELINE_CONFIG_FILE="$PIPELINE_CFG" "$@" bash "$SELF_DIR/$script" >/dev/null
+  PATH="$TMP_ROOT/bin:$PATH" GITHUB_REPOSITORY="$REPO" GITHUB_OUTPUT="$out" TRUSTED_ACTORS_FILE="$TRUSTED_ACTORS_FIXTURE" PIPELINE_CONFIG_FILE="$PIPELINE_CFG" "$@" bash "$SELF_DIR/$script" >/dev/null 2>"$RESOLVE_STDERR"
+  cat "$RESOLVE_STDERR" >&2
   cat "$out"
 }
 
@@ -215,6 +250,45 @@ res="$(run_resolve resolve-merge.sh env MOCK_PR_FILE="$PR_VALID" MOCK_RUN_FILE="
   EVENT_NAME=workflow_run WR_RUN_ID="$RUN_ID" WR_RUN_PATH=.github/workflows/on-pull-request-review.yml WR_HEAD_REPO="$REPO" WR_HEAD_SHA="$SHA" WR_PR_NUMBER=21065 WR_CONCLUSION=success)"
 assert_has "$res" "pipeline-outcome=pass" "merge accepts verified pass telemetry artifact"
 assert_has "$res" "verify-hold=false" "merge clears verify-hold on verified pass telemetry artifact"
+assert_has "$res" "base-ref=main" "merge emits the base branch it read for the PR"
+
+res="$(run_resolve resolve-merge.sh env MOCK_PR_FILE="$PR_VALID" MOCK_RUN_FILE="$RUN_PASS" MOCK_JOBS_FILE="$JOBS_PASS" MOCK_CHECKS_FILE="$CHECKS_PASS" MOCK_ARTIFACTS_FILE="$ARTIFACTS_VALID" MOCK_ARTIFACT_ZIP_FILE="$ZIP_NO_BASE" \
+  EVENT_NAME=workflow_run WR_RUN_ID="$RUN_ID" WR_RUN_PATH=.github/workflows/on-pull-request-review.yml WR_HEAD_REPO="$REPO" WR_HEAD_SHA="$SHA" WR_PR_NUMBER=21065 WR_CONCLUSION=success)"
+assert_has "$res" "pipeline-outcome=hold" "merge holds a verdict whose record names no base branch"
+assert_has "$res" "verify-hold=true" "merge sets verify-hold=true when the verdict names no base branch"
+assert_has "$(cat "$RESOLVE_STDERR")" "::notice::Review run $RUN_ID does not record the base branch it checked; run a fresh review of #21065." "merge says the review names no base branch"
+
+res="$(run_resolve resolve-merge.sh env MOCK_PR_FILE="$PR_VALID" MOCK_RUN_FILE="$RUN_PASS" MOCK_JOBS_FILE="$JOBS_PASS" MOCK_CHECKS_FILE="$CHECKS_PASS" MOCK_ARTIFACTS_FILE="$ARTIFACTS_VALID" MOCK_ARTIFACT_ZIP_FILE="$ZIP_BASE_AND_NO_BASE" \
+  EVENT_NAME=workflow_run WR_RUN_ID="$RUN_ID" WR_RUN_PATH=.github/workflows/on-pull-request-review.yml WR_HEAD_REPO="$REPO" WR_HEAD_SHA="$SHA" WR_PR_NUMBER=21065 WR_CONCLUSION=success)"
+assert_has "$res" "pipeline-outcome=hold" "merge holds a verdict whose run has one record naming the base branch and one naming none"
+assert_has "$(cat "$RESOLVE_STDERR")" "::notice::Review run $RUN_ID does not record the base branch it checked; run a fresh review of #21065." "merge says a record names no base branch, not that the run names several"
+
+res="$(run_resolve resolve-merge.sh env MOCK_PR_FILE="$PR_VALID" MOCK_RUN_FILE="$RUN_PASS" MOCK_JOBS_FILE="$JOBS_PASS" MOCK_CHECKS_FILE="$CHECKS_PASS" MOCK_ARTIFACTS_FILE="$ARTIFACTS_VALID" MOCK_ARTIFACT_ZIP_FILE="$ZIP_OTHER_BASE" \
+  EVENT_NAME=workflow_run WR_RUN_ID="$RUN_ID" WR_RUN_PATH=.github/workflows/on-pull-request-review.yml WR_HEAD_REPO="$REPO" WR_HEAD_SHA="$SHA" WR_PR_NUMBER=21065 WR_CONCLUSION=success)"
+assert_has "$res" "pipeline-outcome=hold" "merge holds a verdict recorded for another base branch"
+assert_has "$(cat "$RESOLVE_STDERR")" "::notice::Review run $RUN_ID checked #21065 against 'feat/parent', and its base branch is now 'main'; run a fresh review." "merge says the base branch changed since the review"
+
+res="$(run_resolve resolve-merge.sh env MOCK_PR_FILE="$PR_VALID" MOCK_RUN_FILE="$RUN_PASS" MOCK_JOBS_FILE="$JOBS_PASS" MOCK_CHECKS_FILE="$CHECKS_PASS" MOCK_ARTIFACTS_FILE="$ARTIFACTS_VALID" MOCK_ARTIFACT_ZIP_FILE="$ZIP_TWO_BASES" \
+  EVENT_NAME=workflow_run WR_RUN_ID="$RUN_ID" WR_RUN_PATH=.github/workflows/on-pull-request-review.yml WR_HEAD_REPO="$REPO" WR_HEAD_SHA="$SHA" WR_PR_NUMBER=21065 WR_CONCLUSION=success)"
+assert_has "$res" "pipeline-outcome=hold" "merge holds a verdict whose run records two base branches"
+assert_has "$(cat "$RESOLVE_STDERR")" "::notice::Review run $RUN_ID records more than one base branch for #21065; run a fresh review." "merge says the review records several base branches"
+
+res="$(run_resolve resolve-merge.sh env MOCK_PR_FILE="$PR_VALID" MOCK_RUN_FILE="$RUN_PASS" MOCK_JOBS_FILE="$JOBS_PASS" MOCK_CHECKS_FILE="$CHECKS_PASS" MOCK_ARTIFACTS_FILE="$ARTIFACTS_VALID" MOCK_ARTIFACT_ZIP_FILE="$ZIP_TWO_BASES_REVERSED" \
+  EVENT_NAME=workflow_run WR_RUN_ID="$RUN_ID" WR_RUN_PATH=.github/workflows/on-pull-request-review.yml WR_HEAD_REPO="$REPO" WR_HEAD_SHA="$SHA" WR_PR_NUMBER=21065 WR_CONCLUSION=success)"
+assert_has "$res" "pipeline-outcome=hold" "merge holds a verdict whose run records two base branches, the current one last"
+
+res="$(run_resolve resolve-merge.sh env MOCK_PR_FILE="$PR_NO_BASE" MOCK_RUN_FILE="$RUN_PASS" MOCK_JOBS_FILE="$JOBS_PASS" MOCK_CHECKS_FILE="$CHECKS_PASS" MOCK_ARTIFACTS_FILE="$ARTIFACTS_VALID" MOCK_ARTIFACT_ZIP_FILE="$ZIP_PASS" \
+  EVENT_NAME=workflow_run WR_RUN_ID="$RUN_ID" WR_RUN_PATH=.github/workflows/on-pull-request-review.yml WR_HEAD_REPO="$REPO" WR_HEAD_SHA="$SHA" WR_PR_NUMBER=21065 WR_CONCLUSION=success)"
+assert_has "$res" "pipeline-outcome=hold" "merge holds a verdict when the pull request base branch is unreadable"
+assert_has "$(cat "$RESOLVE_STDERR")" "::notice::Could not read the base branch of #21065; holding the verdict of review run $RUN_ID." "merge says the pull request base branch is unreadable"
+
+res="$(run_resolve resolve-merge.sh env MOCK_PR_FILE="$PR_VALID" MOCK_RUNS_FILE="$RUNS_DISPATCH" MOCK_JOBS_FILE="$JOBS_PASS" MOCK_CHECKS_FILE="$CHECKS_PASS" MOCK_ARTIFACTS_FILE="$ARTIFACTS_VALID" MOCK_ARTIFACT_ZIP_FILE="$ZIP_NO_BASE" \
+  EVENT_NAME=workflow_dispatch INPUT_PR=21065)"
+assert_has "$res" "pipeline-outcome=hold" "merge workflow_dispatch holds a verdict whose record names no base branch"
+
+res="$(run_resolve resolve-unblock.sh env MOCK_GQL_FILE="$GQL_CLEAN_PASS" MOCK_RUN_FILE="$RUN_PASS" MOCK_JOBS_FILE="$JOBS_PASS" MOCK_CHECKS_FILE="$CHECKS_PASS" MOCK_ARTIFACTS_FILE="$ARTIFACTS_VALID" MOCK_ARTIFACT_ZIP_FILE="$ZIP_NO_BASE" \
+  EVENT_NAME=workflow_run WR_RUN_ID="$RUN_ID" WR_RUN_PATH=.github/workflows/on-pull-request-review.yml WR_EVENT=pull_request WR_CONCLUSION=success WR_HEAD_REPO="$REPO" WR_HEAD_SHA="$SHA" WR_PR_NUMBER=21065)"
+assert_has "$res" "proceed=false" "unblock still skips a clean pass whose record names no base branch"
 
 res="$(run_resolve resolve-merge.sh env MOCK_PR_FILE="$PR_VALID" MOCK_RUN_FILE="$RUN_PASS" MOCK_JOBS_FILE="$JOBS_PASS" MOCK_CHECKS_FILE="$CHECKS_PASS" MOCK_ARTIFACTS_FILE="$ARTIFACTS_VALID" MOCK_ARTIFACT_ZIP_FILE="$ZIP_HOLD" \
   EVENT_NAME=workflow_run WR_RUN_ID="$RUN_ID" WR_RUN_PATH=.github/workflows/on-pull-request-review.yml WR_HEAD_REPO="$REPO" WR_HEAD_SHA="$SHA" WR_PR_NUMBER=21065 WR_CONCLUSION=success)"
@@ -361,15 +435,89 @@ res="$(run_resolve resolve-merge.sh env MOCK_PR_FILE="$PR_DEP_AUTO" MOCK_RUN_FIL
   EVENT_NAME=workflow_run WR_RUN_ID="$RUN_ID" WR_RUN_PATH=.github/workflows/pr-require-checks.yml WR_HEAD_REPO="$REPO" WR_HEAD_SHA="$SHA" WR_PR_NUMBER=21065 WR_CONCLUSION=success)"
 assert_has "$res" "proceed=false" "merge skips PR Require Checks for review-tier Dependabot PR without passing Review Pull Request run"
 
-res="$(run_resolve resolve-merge.sh env MOCK_PR_FILE="$PR_DEP_AUTO" MOCK_RUN_FILE="$CHECKS_RUN_PASS" MOCK_PR_COMMITS_FILE="$COMMITS_DEP_AUTO" MOCK_PR_FILES_FILE="$FILES_DEP_PROTECTED" MOCK_RUNS_FILE="$RUNS_DEP_PASS" MOCK_JOBS_FILE="$JOBS_PASS" MOCK_CHECKS_FILE="$CHECKS_PASS" MOCK_ARTIFACTS_FILE="$ARTIFACTS_VALID" MOCK_ARTIFACT_ZIP_FILE="$ZIP_PASS" STANDARDS_POLICY_FILE="$POLICY_JSON" AUTOMATION_CONFIG_FILE="$AUTOMATION_CFG" \
+res="$(run_resolve resolve-merge.sh env MOCK_PR_FILE="$PR_DEP_AUTO" MOCK_RUN_FILE="$CHECKS_RUN_PASS" MOCK_PR_COMMITS_FILE="$COMMITS_DEP_AUTO" MOCK_PR_FILES_FILE="$FILES_DEP_PROTECTED" MOCK_RUNS_FILE="$RUNS_DEP_PASS" MOCK_JOBS_FILE="$JOBS_REVIEWED" MOCK_CHECKS_FILE="$CHECKS_PASS" MOCK_ARTIFACTS_FILE="$ARTIFACTS_VALID" MOCK_ARTIFACT_ZIP_FILE="$ZIP_PASS" STANDARDS_POLICY_FILE="$POLICY_JSON" AUTOMATION_CONFIG_FILE="$AUTOMATION_CFG" \
   EVENT_NAME=workflow_run WR_RUN_ID="$RUN_ID" WR_RUN_PATH=.github/workflows/pr-require-checks.yml WR_HEAD_REPO="$REPO" WR_HEAD_SHA="$SHA" WR_PR_NUMBER=21065 WR_CONCLUSION=success)"
 assert_has "$res" "proceed=true" "merge proceeds on PR Require Checks for review-tier Dependabot PR with existing passing Review Pull Request run"
+assert_has "$res" "base-ref=main" "merge proceeds on PR Require Checks for review-tier Dependabot PR with existing passing Review Pull Request run emits the base branch"
 assert_has "$res" "pipeline-outcome=pass" "merge emits pass for review-tier Dependabot PR with verified Review Pull Request pass"
 assert_has "$res" "verify-hold=false" "merge clears verify-hold for review-tier Dependabot PR with verified Review Pull Request pass"
+
+res="$(run_resolve resolve-merge.sh env MOCK_PR_FILE="$PR_DEP_AUTO" MOCK_RUN_FILE="$CHECKS_RUN_PASS" MOCK_PR_COMMITS_FILE="$COMMITS_DEP_AUTO" MOCK_PR_FILES_FILE="$FILES_DEP_PROTECTED" MOCK_RUNS_FILE="$RUNS_DEP_PASS" MOCK_JOBS_FILE="$JOBS_REVIEWED" MOCK_CHECKS_FILE="$CHECKS_PASS" MOCK_ARTIFACTS_FILE="$ARTIFACTS_VALID" MOCK_ARTIFACT_ZIP_FILE="$ZIP_NO_BASE" STANDARDS_POLICY_FILE="$POLICY_JSON" AUTOMATION_CONFIG_FILE="$AUTOMATION_CFG" \
+  EVENT_NAME=workflow_run WR_RUN_ID="$RUN_ID" WR_RUN_PATH=.github/workflows/pr-require-checks.yml WR_HEAD_REPO="$REPO" WR_HEAD_SHA="$SHA" WR_PR_NUMBER=21065 WR_CONCLUSION=success)"
+assert_has "$res" "proceed=false" "merge skips PR Require Checks for review-tier Dependabot PR whose review names no base branch"
 
 res="$(run_resolve resolve-merge.sh env MOCK_PR_FILE="$PR_DEP_AUTO" MOCK_RUN_FILE="$CHECKS_RUN_PASS" MOCK_PR_COMMITS_FILE="$COMMITS_DEP_AUTO" MOCK_PR_FILES_FILE="$FILES_DEP_PROTECTED" MOCK_RUNS_FILE="$RUNS_DEP_PASS" MOCK_JOBS_FILE="$JOBS_PASS" MOCK_CHECKS_FILE="$CHECKS_PASS" MOCK_ARTIFACTS_FILE="$ARTIFACTS_VALID" MOCK_ARTIFACT_ZIP_FILE="$ZIP_HOLD" STANDARDS_POLICY_FILE="$POLICY_JSON" AUTOMATION_CONFIG_FILE="$AUTOMATION_CFG" \
   EVENT_NAME=workflow_run WR_RUN_ID="$RUN_ID" WR_RUN_PATH=.github/workflows/pr-require-checks.yml WR_HEAD_REPO="$REPO" WR_HEAD_SHA="$SHA" WR_PR_NUMBER=21065 WR_CONCLUSION=success)"
 assert_has "$res" "proceed=false" "merge skips PR Require Checks for review-tier Dependabot PR when Review Pull Request verdict is hold"
+
+review_tier() {
+  local event="$1" jobs="$2" config="$3"
+  shift 3
+  local -a trigger=(EVENT_NAME=workflow_run WR_RUN_ID="$RUN_ID" WR_HEAD_REPO="$REPO" WR_HEAD_SHA="$SHA" WR_PR_NUMBER=21065 WR_CONCLUSION=success)
+  case "$event" in
+    checks) trigger+=(MOCK_RUN_FILE="$CHECKS_RUN_PASS" WR_RUN_PATH=.github/workflows/pr-require-checks.yml) ;;
+    review) trigger+=(MOCK_RUN_FILE="$RUN_PASS" WR_RUN_PATH=.github/workflows/on-pull-request-review.yml) ;;
+    *) trigger=(EVENT_NAME="$event" INPUT_PR=21065) ;;
+  esac
+  run_resolve resolve-merge.sh env MOCK_PR_FILE="$PR_DEP_AUTO" MOCK_PR_COMMITS_FILE="$COMMITS_DEP_AUTO" MOCK_PR_FILES_FILE="$FILES_DEP_PROTECTED" \
+    MOCK_RUNS_FILE="$RUNS_DEP_PASS" MOCK_JOBS_FILE="$jobs" MOCK_CHECKS_FILE="$CHECKS_PASS" MOCK_ARTIFACTS_FILE="$ARTIFACTS_VALID" MOCK_ARTIFACT_ZIP_FILE="$ZIP_PASS" \
+    STANDARDS_POLICY_FILE="$POLICY_JSON" AUTOMATION_CONFIG_FILE="$config" "${trigger[@]}" "$@"
+}
+
+CFG_REVIEWS_ON="$(write_json cfg-reviews-on.json <<<'{"stages":{"code-review":{"enabled":true},"security-review":{"enabled":true}}}')"
+FILES_DEP_LIKE_REASON="$(write_json files-dep-like-reason.json <<<'[{"filename":"docs/a,policy-unreadable:b,commits-unavailable"}]')"
+CFG_SECURITY_OFF="$(write_json cfg-security-off.json <<<'{"stages":{"security-review":{"enabled":false}},"execution":{"stages":{"security-review":{"enabled":true}}}}')"
+CFG_SECURITY_MODE_OFF="$(write_json cfg-security-mode-off.json <<<'{"stages":{"security-review":{"mode":"off"}}}')"
+CFG_SECURITY_EXECUTION_OFF="$(write_json cfg-security-execution-off.json <<<'{"execution":{"stages":{"security-review":{"enabled":false}}}}')"
+CFG_SECURITY_BACK_ON="$(write_json cfg-security-back-on.json <<<'{"stages":{"security-review":{"enabled":true}},"execution":{"stages":{"security-review":{"enabled":false}}}}')"
+
+for event in checks pull_request_target; do
+  for jobs in "$JOBS_NO_REVIEW" "$JOBS_CODE_ONLY" "$JOBS_SECURITY_ONLY" "$JOBS_CANCELLED"; do
+    res="$(review_tier "$event" "$jobs" "$CFG_REVIEWS_ON")"
+    assert_only "$res" "proceed=false" "review-tier Dependabot PR waits on $event until both reviews ran (${jobs##*/})"
+  done
+done
+for event in review workflow_dispatch; do
+  for jobs in "$JOBS_NO_REVIEW" "$JOBS_CODE_ONLY" "$JOBS_SECURITY_ONLY" "$JOBS_CANCELLED"; do
+    res="$(review_tier "$event" "$jobs" "$CFG_REVIEWS_ON")"
+    assert_has "$res" "pipeline-outcome=hold" "review-tier Dependabot PR is on hold on $event until both reviews ran (${jobs##*/})"
+    assert_has "$res" "verify-hold=true" "review-tier Dependabot PR sets verify-hold on $event until both reviews ran (${jobs##*/})"
+  done
+  rm -f "$TMP_ROOT/jobs-read"
+  res="$(review_tier "$event" "$JOBS_REVIEWED" "$CFG_REVIEWS_ON" MOCK_JOBS_ONCE="$TMP_ROOT/jobs-read")"
+  assert_only "$res" "proceed=false" "an unreadable job list only skips on $event"
+  res="$(review_tier "$event" "$JOBS_NO_REVIEW" "$CFG_REVIEWS_ON" STANDARDS_POLICY_FILE= MOCK_PR_FILES_FILE="$FILES_DEP_AUTO")"
+  assert_only "$res" "proceed=false" "an unreadable Dependabot policy only skips on $event"
+  res="$(review_tier "$event" "$JOBS_NO_REVIEW" "$CFG_REVIEWS_ON" STANDARDS_POLICY_FILE=)"
+  assert_has "$res" "pipeline-outcome=hold" "a protected path holds on $event while the Dependabot policy is unreadable"
+  res="$(review_tier "$event" "$JOBS_NO_REVIEW" "$CFG_REVIEWS_ON" MOCK_PR_FILES_FILE="$FILES_DEP_LIKE_REASON")"
+  assert_has "$res" "pipeline-outcome=hold" "a file name that looks like a policy reason holds on $event"
+done
+for event in checks pull_request_target review workflow_dispatch; do
+  for jobs in "$JOBS_REVIEWED" "$JOBS_FALLBACK"; do
+    res="$(review_tier "$event" "$jobs" "$CFG_REVIEWS_ON")"
+    assert_has "$res" "pipeline-outcome=pass" "review-tier Dependabot PR passes on $event when both reviews ran (${jobs##*/})"
+  done
+  res="$(review_tier "$event" "$JOBS_NO_REVIEW" "$CFG_REVIEWS_ON" ANTHROPIC_PROVIDER_DISABLED=true)"
+  assert_has "$res" "pipeline-outcome=pass" "review-tier Dependabot PR keeps its verdict on $event while the provider is switched off"
+  res="$(review_tier "$event" "$JOBS_CODE_ONLY" "$CFG_REVIEWS_ON" SECURITY_REVIEW_DISABLED=true)"
+  assert_has "$res" "pipeline-outcome=pass" "review-tier Dependabot PR keeps its verdict on $event while the security review is switched off"
+  res="$(review_tier "$event" "$JOBS_SECURITY_ONLY" "$CFG_REVIEWS_ON" PR_REVIEW_DISABLED=true)"
+  assert_has "$res" "pipeline-outcome=pass" "review-tier Dependabot PR keeps its verdict on $event while the code review is switched off"
+done
+for config in "$CFG_SECURITY_OFF" "$CFG_SECURITY_MODE_OFF" "$CFG_SECURITY_EXECUTION_OFF"; do
+  res="$(review_tier checks "$JOBS_CODE_ONLY" "$config")"
+  assert_has "$res" "pipeline-outcome=pass" "a review whose stage is off is not required (${config##*/})"
+done
+for config in "$CFG_SECURITY_BACK_ON" "$TMP_ROOT/no-such-config.json"; do
+  res="$(review_tier checks "$JOBS_CODE_ONLY" "$config")"
+  assert_only "$res" "proceed=false" "a review whose stage is on or unreadable is required (${config##*/})"
+done
+res="$(review_tier checks "$JOBS_CODE_ONLY" "$CFG_REVIEWS_ON" PR_REVIEW_DISABLED=true)"
+assert_only "$res" "proceed=false" "switching off one review does not excuse the other"
+
+res="$(review_tier review "$JOBS_NO_REVIEW" "$CFG_REVIEWS_ON" MOCK_PR_FILES_FILE="$FILES_DEP_AUTO")"
+assert_has "$res" "pipeline-outcome=pass" "auto-tier Dependabot PR follows the policy after its Review Pull Request run"
 
 PR_DEP_REVIEW_ONLY="$(jq '.user = {"login":"dependabot[bot]","id":49699333} | .title = "chore(deps): Bump tedious from 18.0.0 to 18.0.1 in /plugins/sql-server" | .body = "" | .head.ref = "dependabot/npm_and_yarn/plugins/sql-server/tedious-18.0.1" | .commits = 1 | .changed_files = 1' "$PR_VALID" | write_json pr-dep-review-only.json)"
 COMMITS_DEP_REVIEW_ONLY="$(jq -n --arg sha "$SHA" '[{"sha":$sha,"author":{"id":49699333,"login":"dependabot[bot]"},"committer":{"id":19864447},"commit":{"message":"chore(deps): Bump tedious from 18.0.0 to 18.0.1\n\nBumps [tedious](https://example.invalid/tedious) from 18.0.0 to 18.0.1.\n\n---\nupdated-dependencies:\n- dependency-name: tedious\n  dependency-version: 18.0.1\n  update-type: version-update:semver-patch\n...","verification":{"verified":true,"reason":"valid"}}}]' | write_json commits-dep-review-only.json)"
@@ -485,6 +633,16 @@ if grep -qF "POST repos/$REPO/actions/runs/$PRC_RUN_ID/rerun-failed-jobs" "$RERU
   ok "failed PR Require Checks after Review Pull Request pass triggers rerun-failed-jobs (closes completion-order race)"
 else
   fail "expected rerun-failed-jobs when PR Require Checks completes after Review Pull Request pass, got: $(cat "$RERUN_LOG")"
+fi
+
+: >"$RERUN_LOG"
+res="$(run_resolve resolve-merge.sh env MOCK_PR_FILE="$PR_VALID" MOCK_RUN_FILE="$PRC_RUN_FAILED_ATT1" MOCK_RUNS_FILE="$RUNS_DISPATCH" MOCK_JOBS_FILE="$JOBS_PASS" MOCK_CHECKS_FILE="$CHECKS_PASS" MOCK_ARTIFACTS_FILE="$ARTIFACTS_VALID" MOCK_ARTIFACT_ZIP_FILE="$ZIP_NO_BASE" \
+  MOCK_PRC_RUN_ID="$PRC_RUN_ID" MOCK_PRC_JOBS_FILE="$PRC_JOBS_ONLY_CI" MOCK_RERUN_LOG="$RERUN_LOG" \
+  EVENT_NAME=workflow_run WR_RUN_ID="$PRC_RUN_ID" WR_RUN_PATH=.github/workflows/pr-require-checks.yml WR_HEAD_REPO="$REPO" WR_HEAD_SHA="$SHA" WR_PR_NUMBER=21065 WR_CONCLUSION=failure)"
+if grep -qF "rerun-failed-jobs" "$RERUN_LOG"; then
+  fail "unexpected rerun-failed-jobs when the review names no base branch: $(cat "$RERUN_LOG")"
+else
+  ok "failed PR Require Checks does not rerun CI Status when the review names no base branch"
 fi
 
 : >"$RERUN_LOG"
@@ -608,6 +766,7 @@ assert_has "$res" "proceed=false" "On Review Signal skips PR carrying hold label
 res="$(run_resolve resolve-merge.sh env MOCK_PR_FILE="$PR_DEP_AUTO" MOCK_PR_COMMITS_FILE="$COMMITS_DEP_AUTO" MOCK_PR_FILES_FILE="$FILES_DEP_AUTO" STANDARDS_POLICY_FILE="$POLICY_JSON" AUTOMATION_CONFIG_FILE="$AUTOMATION_CFG" \
   EVENT_NAME=pull_request_target INPUT_PR=21065)"
 assert_has "$res" "proceed=true" "merge pull_request_target proceeds for verified dependabot[bot] auto-tier PR"
+assert_has "$res" "base-ref=main" "merge pull_request_target proceeds for verified dependabot[bot] auto-tier PR emits the base branch"
 assert_has "$res" "pipeline-outcome=pass" "merge pull_request_target sets pass for dependabot[bot] auto-tier PR"
 assert_has "$res" "verify-hold=false" "merge pull_request_target clears verify-hold for dependabot[bot] auto-tier PR"
 
@@ -615,29 +774,35 @@ res="$(run_resolve resolve-merge.sh env MOCK_PR_FILE="$PR_DEP_AUTO" MOCK_PR_COMM
   EVENT_NAME=pull_request_target INPUT_PR=21065)"
 assert_has "$res" "proceed=false" "merge pull_request_target skips review-tier dependabot[bot] PR without passing Review Pull Request run"
 
-res="$(run_resolve resolve-merge.sh env MOCK_PR_FILE="$PR_DEP_AUTO" MOCK_PR_COMMITS_FILE="$COMMITS_DEP_AUTO" MOCK_PR_FILES_FILE="$FILES_DEP_PROTECTED" MOCK_RUNS_FILE="$RUNS_DEP_PASS" MOCK_JOBS_FILE="$JOBS_PASS" MOCK_CHECKS_FILE="$CHECKS_PASS" MOCK_ARTIFACTS_FILE="$ARTIFACTS_VALID" MOCK_ARTIFACT_ZIP_FILE="$ZIP_PASS" STANDARDS_POLICY_FILE="$POLICY_JSON" AUTOMATION_CONFIG_FILE="$AUTOMATION_CFG" \
+res="$(run_resolve resolve-merge.sh env MOCK_PR_FILE="$PR_DEP_AUTO" MOCK_PR_COMMITS_FILE="$COMMITS_DEP_AUTO" MOCK_PR_FILES_FILE="$FILES_DEP_PROTECTED" MOCK_RUNS_FILE="$RUNS_DEP_PASS" MOCK_JOBS_FILE="$JOBS_REVIEWED" MOCK_CHECKS_FILE="$CHECKS_PASS" MOCK_ARTIFACTS_FILE="$ARTIFACTS_VALID" MOCK_ARTIFACT_ZIP_FILE="$ZIP_PASS" STANDARDS_POLICY_FILE="$POLICY_JSON" AUTOMATION_CONFIG_FILE="$AUTOMATION_CFG" \
   EVENT_NAME=pull_request_target INPUT_PR=21065)"
 assert_has "$res" "proceed=true" "merge pull_request_target proceeds for review-tier dependabot[bot] PR with passing Review Pull Request verdict"
+assert_has "$res" "base-ref=main" "merge pull_request_target proceeds for review-tier dependabot[bot] PR with passing Review Pull Request verdict emits the base branch"
 assert_has "$res" "pipeline-outcome=pass" "merge pull_request_target sets pass for review-tier dependabot[bot] PR with passing verdict"
 
-PR_RELEASE_BOT="$(jq '.user = {"login":"melodic-release[bot]","id":337859524} | .head.ref = "release/v1.2.3" | .commits = 1 | .changed_files = 3' "$PR_VALID" | write_json pr-release-bot.json)"
-COMMITS_RELEASE_BOT="$(jq -n --arg sha "$SHA" '[{"sha":$sha,"author":{"id":337859524,"login":"melodic-release[bot]"},"committer":{"id":19864447},"commit":{"message":"chore(release): prepare v1.2.3","verification":{"verified":true,"reason":"valid"}}}]' | write_json commits-release-bot.json)"
-FILES_RELEASE_BOT="$(write_json files-release-bot.json <<<'[{"filename":"plugins/example/.claude-plugin/plugin.json","status":"modified"},{"filename":"plugins/example/CHANGELOG.md","status":"modified"},{"filename":".changes/example/item.md","status":"removed"}]')"
-FILES_RELEASE_BOT_BAD="$(write_json files-release-bot-bad.json <<<'[{"filename":"scripts/unsafe.sh","status":"modified"}]')"
-PR_RELEASE_BOT_BAD_REF="$(jq '.head.ref = "feat/not-a-release"' "$PR_RELEASE_BOT" | write_json pr-release-bot-bad-ref.json)"
-
-res="$(run_resolve resolve-merge.sh env MOCK_PR_FILE="$PR_RELEASE_BOT" MOCK_PR_COMMITS_FILE="$COMMITS_RELEASE_BOT" MOCK_PR_FILES_FILE="$FILES_RELEASE_BOT" \
+res="$(run_resolve resolve-merge.sh env MOCK_PR_FILE="$PR_DEP_AUTO" MOCK_PR_COMMITS_FILE="$COMMITS_DEP_AUTO" MOCK_PR_FILES_FILE="$FILES_DEP_PROTECTED" MOCK_RUNS_FILE="$RUNS_DEP_PASS" MOCK_JOBS_FILE="$JOBS_REVIEWED" MOCK_CHECKS_FILE="$CHECKS_PASS" MOCK_ARTIFACTS_FILE="$ARTIFACTS_VALID" MOCK_ARTIFACT_ZIP_FILE="$ZIP_NO_BASE" STANDARDS_POLICY_FILE="$POLICY_JSON" AUTOMATION_CONFIG_FILE="$AUTOMATION_CFG" \
   EVENT_NAME=pull_request_target INPUT_PR=21065)"
-assert_has "$res" "proceed=true" "merge pull_request_target proceeds for verified melodic-release[bot] release PR"
-assert_has "$res" "pipeline-outcome=pass" "merge pull_request_target sets pass for verified melodic-release[bot] release PR"
+assert_has "$res" "proceed=false" "merge pull_request_target skips review-tier dependabot[bot] PR whose review names no base branch"
 
-res="$(run_resolve resolve-merge.sh env MOCK_PR_FILE="$PR_RELEASE_BOT" MOCK_PR_COMMITS_FILE="$COMMITS_RELEASE_BOT" MOCK_PR_FILES_FILE="$FILES_RELEASE_BOT_BAD" \
-  EVENT_NAME=pull_request_target INPUT_PR=21065)"
-assert_has "$res" "proceed=false" "merge pull_request_target rejects melodic-release[bot] PR modifying non-release files"
+PR_RELEASE_BOT="$(jq '.user = {"login":"melodic-release[bot]","id":337859524} | .head.ref = "release/plugins" | .commits = 1 | .changed_files = 3' "$PR_VALID" | write_json pr-release-bot.json)"
 
-res="$(run_resolve resolve-merge.sh env MOCK_PR_FILE="$PR_RELEASE_BOT_BAD_REF" MOCK_PR_COMMITS_FILE="$COMMITS_RELEASE_BOT" MOCK_PR_FILES_FILE="$FILES_RELEASE_BOT" \
+res="$(run_resolve resolve-merge.sh env MOCK_PR_FILE="$PR_RELEASE_BOT" \
   EVENT_NAME=pull_request_target INPUT_PR=21065)"
-assert_has "$res" "proceed=false" "merge pull_request_target rejects melodic-release[bot] PR outside release/* branch"
+assert_has "$res" "proceed=false" "merge pull_request_target skips melodic-release[bot] release PR (sole queue authority is release-publish-plugins.yml)"
+
+res="$(run_resolve resolve-merge.sh env MOCK_PR_FILE="$PR_RELEASE_BOT" MOCK_RUN_FILE="$RUN_PASS" \
+  EVENT_NAME=workflow_run WR_RUN_ID="$RUN_ID" WR_RUN_PATH=.github/workflows/on-pull-request-review.yml WR_HEAD_REPO="$REPO" WR_HEAD_SHA="$SHA" WR_PR_NUMBER=21065 WR_CONCLUSION=success)"
+assert_has "$res" "proceed=false" "merge workflow_run skips self-merging app PR listed in adoption.self-merging-apps"
+
+BLOCK_PIPELINE_YAML="$TMP_ROOT/block-pipeline.yaml"
+cat <<'EOF' >"$BLOCK_PIPELINE_YAML"
+adoption:
+  self-merging-apps:
+    - 337859524 # release bot
+EOF
+res="$(run_resolve resolve-merge.sh env MOCK_PR_FILE="$PR_RELEASE_BOT" MOCK_RUN_FILE="$RUN_PASS" PIPELINE_CONFIG_FILE="$BLOCK_PIPELINE_YAML" \
+  EVENT_NAME=workflow_run WR_RUN_ID="$RUN_ID" WR_RUN_PATH=.github/workflows/on-pull-request-review.yml WR_HEAD_REPO="$REPO" WR_HEAD_SHA="$SHA" WR_PR_NUMBER=21065 WR_CONCLUSION=success)"
+assert_has "$res" "proceed=false" "merge workflow_run skips self-merging app PR configured via YAML block sequence"
 
 res="$(run_resolve resolve-merge.sh env MOCK_PR_FILE="$PR_DEP_AUTO" MOCK_PR_COMMITS_FILE="$COMMITS_DEP_AUTO" MOCK_PR_FILES_FILE="$FILES_DEP_AUTO" MOCK_RUNS_FILE="$RUNS_EMPTY" STANDARDS_POLICY_FILE="$POLICY_JSON" \
   EVENT_NAME=pull_request_target INPUT_PR=21065)"
@@ -645,5 +810,143 @@ assert_has "$res" "proceed=false" "merge pull_request_target fails closed when a
 
 res="$(run_resolve resolve-merge.sh env MOCK_PR_FILE="$PR_VALID" EVENT_NAME=pull_request_target INPUT_PR=21065)"
 assert_has "$res" "proceed=false" "merge pull_request_target rejects non-bot human PR"
+
+merge_job_shape="$(
+  node --input-type=module - "$REPO_ROOT/.github/scripts/lib/workflow-text.mjs" "$REPO_ROOT/.github/workflows/on-pull-request-merge.yml" <<'EOF'
+const [lib, workflow] = process.argv.slice(2);
+const { readFileSync } = await import("node:fs");
+const { workflowText, expandOptionsJson } = await import(lib);
+const wf = workflowText(readFileSync(workflow, "utf8"));
+const job = wf.job("merge-pull-request");
+const options = expandOptionsJson({ "options-json": /^ {6}options-json: (.*)$/m.exec(job)?.[1] ?? "" });
+delete options["options-json"];
+const lines = Object.entries(options).map(([key, value]) => `option ${key}=${value}`);
+lines.push(`top-level base-ref=${/^ {6}base-ref:/m.test(job) ? "present" : "absent"}`);
+lines.push(`resolve-merge output base-ref=${wf.outputs("resolve-merge")["base-ref"] ?? ""}`);
+process.stdout.write(`${lines.join("\n")}\n`);
+EOF
+)"
+assert_has "$merge_job_shape" "option base-ref=\${{ needs.resolve-merge.outputs['base-ref'] }}" "merge job passes the base branch resolve-merge read inside options-json"
+assert_has "$merge_job_shape" "option verify-hold=\${{ needs.resolve-merge.outputs['verify-hold'] }}" "merge job passes resolve-merge's verify-hold inside options-json"
+assert_has "$merge_job_shape" "option is-fork=\${{ needs.resolve-merge.outputs['is-fork'] }}" "merge job passes resolve-merge's is-fork inside options-json"
+assert_has "$merge_job_shape" "option is-draft=\${{ needs.resolve-merge.outputs['is-draft'] }}" "merge job passes resolve-merge's is-draft inside options-json"
+assert_has "$merge_job_shape" "option broker-url=\${{ vars.LANES_BROKER_URL }}" "merge job passes the lanes broker URL inside options-json"
+assert_has "$merge_job_shape" "option broker-audience=\${{ vars.LANES_BROKER_AUDIENCE }}" "merge job passes the lanes broker audience inside options-json"
+assert_has "$merge_job_shape" "top-level base-ref=absent" "merge job passes no top-level base-ref input outside the reusable workflow's runner contract"
+assert_has "$merge_job_shape" "resolve-merge output base-ref=\${{ steps.resolve.outputs['base-ref'] }}" "resolve-merge job exposes the base branch its resolver step emits"
+
+MQ_STUB="$TMP_ROOT/stub-classify.mjs"
+cat <<'EOF' >"$MQ_STUB"
+process.stdout.write(`${process.env.MOCK_MQ_OUTPUT}\n`);
+EOF
+
+MQ_BASE_SHA="1111111111111111111111111111111111111111"
+MQ_BRANCH="gh-readonly-queue/main/pr-22430-$MQ_BASE_SHA"
+
+MQ_OUT_UNBLOCK="$(jq -cn --arg sha "$SHA" --arg base "$MQ_BASE_SHA" '{
+  decision: {
+    kind: "unblock",
+    prNumber: 22430,
+    headBranch: "feat/sample",
+    headSha: $sha,
+    failedRunId: 50079927212,
+    failedHeadSha: $sha,
+    mergeGroupBaseSha: $base,
+    removalReason: "failed_checks",
+    failingCheckNames: ["Test Node"],
+    staleBaseSync: "merge",
+    conflictAction: "escalate",
+    triggerEvent: "merge_group"
+  },
+  optionsJson: ({"failed-run-id":"50079927212","failed-head-sha":$sha,"trigger-event":"merge_group","merge-group-base-sha":$base,"stale-base-sync":"merge","conflict-action":"escalate"} | tojson)
+}')"
+res="$(run_resolve resolve-unblock.sh env MERGE_QUEUE_CLASSIFY_CLI="$MQ_STUB" MOCK_MQ_OUTPUT="$MQ_OUT_UNBLOCK" \
+  BROKER_URL=https://broker.example/token BROKER_AUDIENCE=lanes-broker TRACEPARENT=00-trace-1 \
+  EVENT_NAME=workflow_run WR_RUN_ID=50079927212 WR_RUN_PATH=.github/workflows/pr-require-checks.yml WR_EVENT=merge_group WR_CONCLUSION=failure WR_HEAD_BRANCH="$MQ_BRANCH" WR_HEAD_REPO="$REPO" WR_HEAD_SHA="$SHA")"
+assert_has "$res" "proceed=true" "unblock merge_group proceeds on unblock classification"
+assert_has "$res" "decision=unblock" "unblock merge_group emits decision=unblock"
+assert_has "$res" "pr-number=22430" "unblock merge_group emits pr-number=22430"
+assert_has "$res" "trigger-event=merge_group" "unblock merge_group emits trigger-event=merge_group"
+assert_has "$res" "options-json={\"role\":\"automations\",\"config-path\":\"automation.json\",\"broker-url\":\"https://broker.example/token\",\"broker-audience\":\"lanes-broker\",\"traceparent\":\"00-trace-1\",\"failed-run-id\":\"50079927212\",\"failed-head-sha\":\"$SHA\",\"trigger-event\":\"merge_group\",\"merge-group-base-sha\":\"$MQ_BASE_SHA\",\"stale-base-sync\":\"merge\",\"conflict-action\":\"escalate\"}" "unblock merge_group forwards merge_group metadata and policy knobs in options-json"
+
+MQ_OUT_ESCALATE="$(jq -cn --arg sha "$SHA" '{
+  decision: {
+    kind: "escalate",
+    prNumber: 22431,
+    headBranch: "feat/protected",
+    headSha: $sha,
+    reason: "protected-files",
+    protectedFiles: [".github/workflows/ci.yml"],
+    failingCheckNames: ["Test Node"],
+    removalReason: "failed_checks",
+    detail: "touches protected file"
+  },
+  optionsJson: ""
+}')"
+res="$(run_resolve resolve-unblock.sh env MERGE_QUEUE_CLASSIFY_CLI="$MQ_STUB" MOCK_MQ_OUTPUT="$MQ_OUT_ESCALATE" \
+  EVENT_NAME=workflow_run WR_RUN_ID=50079927212 WR_RUN_PATH=.github/workflows/pr-require-checks.yml WR_EVENT=merge_group WR_CONCLUSION=failure WR_HEAD_BRANCH="$MQ_BRANCH" WR_HEAD_REPO="$REPO" WR_HEAD_SHA="$SHA")"
+assert_has "$res" "proceed=false" "unblock merge_group does not invoke unblock-pull-request on escalate decision"
+assert_has "$res" "decision=escalate" "unblock merge_group emits decision=escalate"
+assert_has "$res" "pr-number=22431" "unblock merge_group emits escalated pr-number"
+
+MQ_OUT_ROUTE="$(jq -cn --arg sha "$SHA" '{
+  decision: {
+    kind: "route-release-blocker",
+    prNumber: 22430,
+    headBranch: "release/plugins",
+    headSha: $sha,
+    failedRunId: 50079927212,
+    failedHeadSha: $sha,
+    removalReason: "failed_checks",
+    failingCheckNames: ["Test Bash"],
+    detail: "owned release branch ejected"
+  },
+  optionsJson: ""
+}')"
+res="$(run_resolve resolve-unblock.sh env MERGE_QUEUE_CLASSIFY_CLI="$MQ_STUB" MOCK_MQ_OUTPUT="$MQ_OUT_ROUTE" \
+  EVENT_NAME=workflow_run WR_RUN_ID=50079927212 WR_RUN_PATH=.github/workflows/pr-require-checks.yml WR_EVENT=merge_group WR_CONCLUSION=failure WR_HEAD_BRANCH="$MQ_BRANCH" WR_HEAD_REPO="$REPO" WR_HEAD_SHA="$SHA")"
+assert_has "$res" "proceed=false" "unblock merge_group routes release/* away from unblock-pull-request"
+assert_has "$res" "decision=route-release-blocker" "unblock merge_group emits decision=route-release-blocker"
+
+MQ_OUT_IGNORE='{"decision":{"kind":"ignore","reason":"still-in-merge-queue","prNumber":22430,"detail":"still queued"},"optionsJson":""}'
+res="$(run_resolve resolve-unblock.sh env MERGE_QUEUE_CLASSIFY_CLI="$MQ_STUB" MOCK_MQ_OUTPUT="$MQ_OUT_IGNORE" \
+  EVENT_NAME=workflow_run WR_RUN_ID=50079927212 WR_RUN_PATH=.github/workflows/pr-require-checks.yml WR_EVENT=merge_group WR_CONCLUSION=failure WR_HEAD_BRANCH="$MQ_BRANCH" WR_HEAD_REPO="$REPO" WR_HEAD_SHA="$SHA")"
+assert_has "$res" "proceed=false" "unblock merge_group skips ignore decision"
+assert_has "$res" "decision=ignore" "unblock merge_group emits decision=ignore"
+
+res="$(run_resolve resolve-unblock.sh env \
+  EVENT_NAME=workflow_run WR_RUN_ID=50079927212 WR_RUN_PATH=.github/workflows/pr-require-checks.yml WR_EVENT=merge_group WR_CONCLUSION=success WR_HEAD_BRANCH="$MQ_BRANCH" WR_HEAD_REPO="$REPO" WR_HEAD_SHA="$SHA")"
+assert_has "$res" "proceed=false" "unblock merge_group skips green conclusion before invoking classifier"
+
+JOBS_NOOP_SKIPPED="$FIX_DIR/jobs-50309806716-noop.json"
+JOBS_NOOP_FAILED_TRIGGER="$(jq '(.jobs[] | select(.name == "Resolve Review Trigger") | .conclusion) = "failure"' "$JOBS_NOOP_SKIPPED" | write_json jobs-noop-failed-trigger.json)"
+JOBS_NOOP_MISSING_REVIEW="$(jq '.jobs |= map(select(.name != "Review Pull Request")) | .total_count = (.jobs | length)' "$JOBS_NOOP_SKIPPED" | write_json jobs-noop-missing-review.json)"
+JOBS_NOOP_WITH_FAILED_VERDICT="$(jq '.jobs += [(.jobs[0] + {id: 155184999999, name: "Review Pull Request / Publish Pipeline Verdict", status: "completed", conclusion: "failure"})] | .total_count = (.jobs | length)' "$JOBS_NOOP_SKIPPED" | write_json jobs-noop-with-failed-verdict.json)"
+RUN_PASS_TARGET="$(jq '.event = "pull_request_target"' "$RUN_PASS" | write_json run-pass-target.json)"
+
+res="$(run_resolve resolve-unblock.sh env MOCK_GQL_FILE="$GQL_CLEAN_PASS" MOCK_RUN_FILE="$RUN_PASS_TARGET" MOCK_JOBS_FILE="$JOBS_NOOP_SKIPPED" \
+  EVENT_NAME=workflow_run WR_RUN_ID="$RUN_ID" WR_RUN_PATH=.github/workflows/on-pull-request-review.yml WR_EVENT=pull_request_target WR_CONCLUSION=success WR_HEAD_REPO="$REPO" WR_HEAD_SHA="$SHA" WR_PR_NUMBER=21065)"
+assert_has "$res" "proceed=false" "unblock skips no-op on-pull-request-review twin where Review Pull Request was skipped"
+
+res="$(run_resolve resolve-unblock.sh env MOCK_GQL_FILE="$GQL_UNRESOLVED" MOCK_RUN_FILE="$RUN_PASS_TARGET" MOCK_JOBS_FILE="$JOBS_NOOP_SKIPPED" \
+  EVENT_NAME=workflow_run WR_RUN_ID="$RUN_ID" WR_RUN_PATH=.github/workflows/on-pull-request-review.yml WR_EVENT=pull_request_target WR_CONCLUSION=success WR_HEAD_REPO="$REPO" WR_HEAD_SHA="$SHA" WR_PR_NUMBER=21065)"
+assert_has "$res" "proceed=false" "unblock skips no-op on-pull-request-review twin even when unrelated unresolved threads exist"
+
+res="$(run_resolve resolve-unblock.sh env MOCK_GQL_FILE="$GQL_CLEAN_PASS" MOCK_RUN_FILE="$RUN_PASS_TARGET" MOCK_JOBS_FILE="$JOBS_NOOP_FAILED_TRIGGER" \
+  EVENT_NAME=workflow_run WR_RUN_ID="$RUN_ID" WR_RUN_PATH=.github/workflows/on-pull-request-review.yml WR_EVENT=pull_request_target WR_CONCLUSION=success WR_HEAD_REPO="$REPO" WR_HEAD_SHA="$SHA" WR_PR_NUMBER=21065)"
+assert_has "$res" "proceed=true" "unblock proceeds when Resolve Review Trigger failed even if Review Pull Request was skipped"
+
+res="$(run_resolve resolve-unblock.sh env MOCK_GQL_FILE="$GQL_CLEAN_PASS" MOCK_RUN_FILE="$RUN_PASS_TARGET" MOCK_JOBS_FILE="$JOBS_NOOP_MISSING_REVIEW" \
+  EVENT_NAME=workflow_run WR_RUN_ID="$RUN_ID" WR_RUN_PATH=.github/workflows/on-pull-request-review.yml WR_EVENT=pull_request_target WR_CONCLUSION=success WR_HEAD_REPO="$REPO" WR_HEAD_SHA="$SHA" WR_PR_NUMBER=21065)"
+assert_has "$res" "proceed=true" "unblock fails closed when skipped Review Pull Request job is absent"
+
+res="$(run_resolve resolve-unblock.sh env MOCK_GQL_FILE="$GQL_CLEAN_PASS" MOCK_RUN_FILE="$RUN_PASS_TARGET" MOCK_JOBS_FILE="$JOBS_NOOP_WITH_FAILED_VERDICT" \
+  EVENT_NAME=workflow_run WR_RUN_ID="$RUN_ID" WR_RUN_PATH=.github/workflows/on-pull-request-review.yml WR_EVENT=pull_request_target WR_CONCLUSION=success WR_HEAD_REPO="$REPO" WR_HEAD_SHA="$SHA" WR_PR_NUMBER=21065)"
+assert_has "$res" "proceed=true" "unblock proceeds when Publish Pipeline Verdict failed alongside skipped Review Pull Request"
+
+res="$(run_resolve resolve-merge.sh env MOCK_PR_FILE="$PR_VALID" MOCK_RUN_FILE="$RUN_PASS_TARGET" MOCK_JOBS_FILE="$JOBS_NOOP_SKIPPED" \
+  EVENT_NAME=workflow_run WR_RUN_ID="$RUN_ID" WR_RUN_PATH=.github/workflows/on-pull-request-review.yml WR_EVENT=pull_request_target WR_CONCLUSION=success WR_HEAD_REPO="$REPO" WR_HEAD_SHA="$SHA" WR_PR_NUMBER=21065)"
+assert_has "$res" "pipeline-outcome=fail" "resolve-merge still treats no-op skipped review run as pipeline-outcome=fail"
+assert_has "$res" "verify-hold=true" "resolve-merge still holds merge on no-op skipped review run"
 
 test_harness::report

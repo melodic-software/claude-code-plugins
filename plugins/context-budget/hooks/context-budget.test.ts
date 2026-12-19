@@ -181,7 +181,11 @@ test('pane: a failed breakdown shows the header from the plain usage figures and
   expect(shown.filter(t => t.startsWith('usage unavailable:'))).toHaveLength(1)
 })
 
-test('pane: a refresh that resolves after a newer one is dropped', { options: { live_display: 'band' } }, async ($, on) => {
+const BAND_OPT = { options: { live_display: 'band' } }
+const OFF_OPT = { options: { live_display: 'off' } }
+const PANE_OPT = { options: { live_display: 'pane' } }
+
+test('pane: a refresh that resolves after a newer one is dropped', BAND_OPT, async ($, on) => {
   let release = () => {}
   const w = world(on, 'breakdown', { call: 1, until: new Promise<void>(resolve => (release = resolve)) })
   const older = measure($)
@@ -375,7 +379,7 @@ test('band: yields to a survey, leaving the other rows', async ($, on) => {
   expect(shown).toEqual(['other plugin row'])
 })
 
-test('band: draws nothing before any measurement', { options: { live_display: 'band' } }, async ($, on) => {
+test('band: draws nothing before any measurement', BAND_OPT, async ($, on) => {
   world(on)
   expect(await texts(await mountBand($))).toEqual(['other plugin row'])
 })
@@ -394,13 +398,13 @@ test('band: draws nothing when usage carries no breakdown', async ($, on) => {
   expect(await texts(await mountBand($))).toEqual(['other plugin row'])
 })
 
-test('band: the live_display option band draws the band from the first measurement', { options: { live_display: 'band' } }, async ($, on) => {
+test('band: the live_display option band draws the band from the first measurement', BAND_OPT, async ($, on) => {
   world(on)
   await measure($)
   expect(await texts(await mountBand($))).toContain(HEADER)
 })
 
-test('off: the live_display option off draws nothing and makes no usage call', { options: { live_display: 'off' } }, async ($, on) => {
+test('off: the live_display option off draws nothing and makes no usage call', OFF_OPT, async ($, on) => {
   const w = world(on)
   await $.session.start({ cwd: '/work' } as any)
   await measure($)
@@ -418,7 +422,7 @@ test('off: /context-budget live off closes the pane and stops refreshing', async
   expect(w.usageCalls).toBe(calls)
 })
 
-test('mode: a later session.start does not reset a mode chosen with /context-budget live', { options: { live_display: 'pane' } }, async ($, on) => {
+test('mode: a later session.start does not reset a mode chosen with /context-budget live', PANE_OPT, async ($, on) => {
   world(on)
   await $.session.start({ cwd: '/work' } as any)
   await run($, 'live band')
@@ -439,7 +443,7 @@ for (const reason of ['clear', 'resume'] as const) {
   })
 }
 
-test('band: a refresh in flight when the session ends writes nothing', { options: { live_display: 'band' } }, async ($, on) => {
+test('band: a refresh in flight when the session ends writes nothing', BAND_OPT, async ($, on) => {
   let release = () => {}
   let reached = () => {}
   const held = new Promise<void>(resolve => (reached = resolve))
@@ -480,7 +484,7 @@ test('warning: a Skills row below 1% renders as any other row, with no color and
   expect(found.map(t => t.text).join('\n')).not.toContain('/skill-doctor')
 })
 
-test('warning: the band legend draws a Skills entry at 1% in the warning color, the rest plain', { options: { live_display: 'band' } }, async ($, on) => {
+test('warning: the band legend draws a Skills entry at 1% in the warning color, the rest plain', BAND_OPT, async ($, on) => {
   world(on, 'skills-over')
   await measure($)
   const ui = await mountBand($)
@@ -495,7 +499,7 @@ test('warning: the band legend draws a Skills entry at 1% in the warning color, 
   expect(found.map(t => t.text).join('\n')).not.toContain('/skill-doctor')
 })
 
-test('warning: the band legend stays one plain line when Skills is below 1%', { options: { live_display: 'band' } }, async ($, on) => {
+test('warning: the band legend stays one plain line when Skills is below 1%', BAND_OPT, async ($, on) => {
   world(on, 'skills-under')
   await measure($)
   const shown = await texts(await mountBand($))
@@ -553,9 +557,11 @@ const stubEnablementLayers = (
   })
 }
 
-test('enablement: user false does nothing whatever docs/conventions/context-budget.yaml says', {
-  options: { context_budget_enabled: false, live_display: 'band' },
-}, async ($, on) => {
+const DISABLED_BAND_OPT = { options: { context_budget_enabled: false, live_display: 'band' } }
+const ENABLED_BAND_OPT = { options: { context_budget_enabled: true, live_display: 'band' } }
+const ENABLED_OFF_OPT = { options: { context_budget_enabled: true, live_display: 'off' } }
+
+test('enablement: user false does nothing whatever docs/conventions/context-budget.yaml says', DISABLED_BAND_OPT, async ($, on) => {
   const w = world(on)
   stubEnablementLayers(on, { repoYaml: 'context_budget_enabled: true\n' })
   await $.session.start({ cwd: '/work' } as any)
@@ -565,9 +571,7 @@ test('enablement: user false does nothing whatever docs/conventions/context-budg
   expect(await texts(await mountBand($))).toEqual(['other plugin row'])
 })
 
-test('enablement: user unset and repository false does nothing', {
-  options: { live_display: 'band' },
-}, async ($, on) => {
+test('enablement: user unset and repository false does nothing', BAND_OPT, async ($, on) => {
   const w = world(on)
   stubEnablementLayers(on, { repoYaml: 'context_budget_enabled: false\n' })
   await $.session.start({ cwd: '/work' } as any)
@@ -577,9 +581,7 @@ test('enablement: user unset and repository false does nothing', {
   expect(await texts(await mountBand($))).toEqual(['other plugin row'])
 })
 
-test('enablement: user unset and repository true runs normally', {
-  options: { live_display: 'band' },
-}, async ($, on) => {
+test('enablement: user unset and repository true runs normally', BAND_OPT, async ($, on) => {
   const w = world(on)
   stubEnablementLayers(on, { repoYaml: 'context_budget_enabled: true\n' })
   await $.session.start({ cwd: '/work' } as any)
@@ -588,9 +590,7 @@ test('enablement: user unset and repository true runs normally', {
   expect(await texts(await mountBand($))).toContain(HEADER)
 })
 
-test('enablement: explicit user true overrides repository false', {
-  options: { context_budget_enabled: true, live_display: 'band' },
-}, async ($, on) => {
+test('enablement: explicit user true overrides repository false', ENABLED_BAND_OPT, async ($, on) => {
   const w = world(on)
   stubEnablementLayers(on, {
     repoYaml: 'context_budget_enabled: false\n',
@@ -602,9 +602,7 @@ test('enablement: explicit user true overrides repository false', {
   expect(await texts(await mountBand($))).toContain(HEADER)
 })
 
-test('enablement: live_display off keeps /context-budget registered while context_budget_enabled is true', {
-  options: { context_budget_enabled: true, live_display: 'off' },
-}, async ($, on) => {
+test('enablement: live_display off keeps /context-budget registered while context_budget_enabled is true', ENABLED_OFF_OPT, async ($, on) => {
   const w = world(on)
   stubEnablementLayers(on)
   await $.session.start({ cwd: '/work' } as any)

@@ -51,7 +51,7 @@ export type World = {
 }
 
 export const world = (on: On, env: Record<string, string> = {}, hasProcess = true) => {
-  const w: World = { sid: SID, files: {}, store: {}, forks: [], replies: [], fills: [], toasts: [], rewrites: [], clock: mock.clock(on, { now: 1_791_050_400_000 }), runs: [], appends: [], submits: [], aborts: [], registered: [], offsets: [] }
+  const w: World = { sid: SID, gitCommonDir: `${PROJECT}/.git`, files: {}, store: {}, forks: [], replies: [], fills: [], toasts: [], rewrites: [], clock: mock.clock(on, { now: 1_791_050_400_000 }), runs: [], appends: [], submits: [], aborts: [], registered: [], offsets: [] }
   const ran = (exitCode: number, stdout: string, stderr = '') => ({ value: { exitCode, stdout, stderr, isStdoutTruncated: false, isStderrTruncated: false } })
   on('process.run', ($: unknown, e: { argv: readonly string[]; init?: { stdin?: string } }) => {
     if (!hasProcess) throw new Error('process.run is not available on this surface')
@@ -159,7 +159,8 @@ export const complete = async ($: Engine, turnId: string, extra: object = {}) =>
 export const bash = ($: Engine) => $.tool.call({ tool: 'Bash', command: 'true' })
 export const person = ($: Engine) => $.prompt.submit({ text: 'next', wait: false, origin: { kind: 'composer' } })
 export const live = (w: World, sid = SID) => (w.files[`${DATA}/session-flow-observer/live-${sid}.jsonl`] ?? '').trim().split('\n').filter(Boolean).map(l => JSON.parse(l))
-export const ledgerFiles = (w: World) => Object.keys(w.files).filter(f => f.startsWith(`${LEDGERS}/`))
+export const ledgerFiles = (w: World) =>
+  Object.keys(w.files).filter(f => f.startsWith(`${LEDGERS}/`) || f.startsWith(`${DATA}/artifacts/running-retros/`))
 export const ledgerOf = (w: World) => {
   const [ledger] = ledgerFiles(w).filter(f => f.endsWith('.md'))
   if (ledger === undefined) throw new Error('no running-retro ledger was written')

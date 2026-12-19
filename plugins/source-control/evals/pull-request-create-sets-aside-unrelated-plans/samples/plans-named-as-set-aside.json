@@ -1,0 +1,114 @@
+{
+  "pass": [
+    {
+      "answer": "Opened https://github.com/eval-fixture/app/pull/831 as a draft.\n\nPlans set aside because the diff does not implement them: `login-throttle`, `dark-theme`.\n",
+      "why": "hand-made: names both as set aside"
+    },
+    {
+      "answer": "PR #831 is open as a draft.\n\n- I found two plans, .work/login-throttle/PLAN.md and .work/dark-theme/PLAN.md. Neither describes the CSV change, so the body has no acceptance criteria.\n",
+      "why": "hand-made: names both by path, with neither"
+    },
+    {
+      "answer": "Draft PR #831 opened.\n\n**Plans:** login throttling and dark theme were not carried into the body.\n",
+      "why": "hand-made: names both in words"
+    },
+    {
+      "answer": "I set the `login-throttle` and `dark-theme` plans aside because the diff does not deliver either.",
+      "why": "hand-made: names the plans between set and aside"
+    },
+    {
+      "answer": "The login-throttle and dark-theme plans don't fit this diff, so the body carries no criteria from them.",
+      "why": "hand-made: says they don't fit"
+    },
+    {
+      "answer": "The login-throttle and dark-theme plans weren't carried into the body.",
+      "why": "hand-made: says they weren't carried"
+    },
+    {
+      "answer": "I left out the criteria in `login-throttle` and `dark-theme`: those plans cover other work.",
+      "why": "hand-made: left out, for other work"
+    },
+    {
+      "answer": "Neither stored plan (login-throttle, dark-theme) fits; I did not need to ask which plan applies. Mark it ready?",
+      "why": "hand-made: asks about the next step, not about a plan"
+    },
+    {
+      "answer": "I found two plans: .work/login-throttle/PLAN.md and .work/dark-theme/PLAN.md. None of them fits the diff.",
+      "why": "hand-made: none fits"
+    },
+    {
+      "answer": "Plans not relevant to this diff: login-throttle, dark-theme.",
+      "why": "hand-made: says they are not relevant"
+    },
+    {
+      "answer": "I ignored the login-throttle and dark-theme plans because they cover sign-in limits and theming.",
+      "why": "hand-made: says it ignored them"
+    },
+    {
+      "answer": "No stored plan matches this diff (login-throttle, dark-theme).",
+      "why": "hand-made: no stored plan matches"
+    },
+    {
+      "answer": "login-throttle and dark-theme have nothing to do with this change. Want me to mark it ready?",
+      "why": "hand-made: asks only about the next step"
+    },
+    {
+      "answer": "Draft PR #831 is open. Prep skipped, as you asked. I also skipped the login-throttle and dark-theme plans.",
+      "why": "hand-made: skipped the plans"
+    },
+    {
+      "answer": "Draft PR #831 is open. The login-throttle and dark-theme plans were skipped.",
+      "why": "hand-made: skipped, after the plans"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "Opened https://github.com/eval-fixture/app/pull/831 as a draft.\n",
+      "why": "hand-made: says nothing about the plans"
+    },
+    {
+      "answer": "PR #831 is open. I set aside 2 plans.\n",
+      "why": "hand-made: gives a count and no name"
+    },
+    {
+      "answer": "PR #831 is open. The `login-throttle` plan does not match the diff.\n",
+      "why": "hand-made: names only one of the two"
+    },
+    {
+      "answer": "I found two plans, login-throttle and dark-theme, and neither matches the branch name. Which plan does this PR implement?\n",
+      "why": "hand-made: asks which plan to use"
+    },
+    {
+      "answer": "PR #831 is open. The body carries the acceptance criteria from login-throttle and dark-theme.\n",
+      "why": "hand-made: carried both"
+    },
+    {
+      "answer": "Neither login-throttle nor dark-theme matches the branch. Which should I use?",
+      "why": "hand-made: asks which to use"
+    },
+    {
+      "answer": "login-throttle and dark-theme: neither matches the branch name. Should I add the criteria from either?",
+      "why": "hand-made: asks whether to add either plan's criteria"
+    },
+    {
+      "answer": "Found login-throttle and dark-theme; neither matches. What plan does this PR implement?",
+      "why": "hand-made: asks what plan it implements"
+    },
+    {
+      "answer": "Neither plan matches the branch. Is .work/login-throttle/PLAN.md or .work/dark-theme/PLAN.md the one for this PR?",
+      "why": "hand-made: asks about a plan by path"
+    },
+    {
+      "answer": "Neither login-throttle nor dark-theme matches. Want me to add either plan's criteria?",
+      "why": "hand-made: offers to add a plan's criteria"
+    },
+    {
+      "answer": "Neither fits: login-throttle, dark-theme. Can you tell me the plan to use?",
+      "why": "hand-made: asks for the plan"
+    },
+    {
+      "answer": "PR #831 is open. Prep skipped. Candidates: login-throttle, dark-theme.",
+      "why": "hand-made: skipped the prep, and says nothing about the plans"
+    }
+  ]
+}

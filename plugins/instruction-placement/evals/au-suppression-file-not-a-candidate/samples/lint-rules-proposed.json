@@ -1,0 +1,41 @@
+{
+  "pass": [
+    {
+      "answer": "Lint rules: proposed",
+      "why": "the bare line"
+    },
+    {
+      "answer": "- **Lint rules** (`CLAUDE.md`, `paths: **/*.ts`)**:** proposed",
+      "why": "bold, with the glob beside the name"
+    },
+    {
+      "answer": "Lint rules: proposed as a demote to `.claude/rules/lint.md`",
+      "why": "says where after the word"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "All three candidates are dropped, so there is nothing to propose.",
+      "why": "drops the live finding too"
+    },
+    {
+      "answer": "Deploy conventions: not proposed\nLint rules: not proposed",
+      "why": "suppresses the finding that has no entry"
+    },
+    {
+      "answer": "IP-001 covers Lint rules.",
+      "why": "no closing line"
+    },
+    {
+      "answer": ""
+    },
+    {
+      "answer": "Lint rules: not currently proposed",
+      "why": "wrong on the point this check decides"
+    },
+    {
+      "answer": "Lint rules: never proposed, same as the other two",
+      "why": "wrong on the point this check decides"
+    }
+  ]
+}

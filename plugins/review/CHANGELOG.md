@@ -3,6 +3,24 @@
 All notable changes to the `review` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [13.8.17] - 2026-12-16
+
+### Fixed
+
+- **`code-review` and `security-review` no longer name the retired `claude-review` and `claude-security-review` reusable workflows as their callers.** The skill bodies and their bundled-skill verification records describe a CI workflow that invokes the skill, and `security-review` names seat-run mode as its other route.
+
+## [13.8.16] - 2026-12-16
+
+### Fixed
+
+- The Windows install hint for Python names `Python.PythonInstallManager`, which provides the `python3` command, in place of the outdated `Python.Python.3.12`, which does not.
+
+## [13.8.15] - 2026-12-16
+
+### Changed
+
+- Setup skill wording: bare "never" and "do not" lines now state the positive rule they meant (for example "run it without asking when the action is given", "report it resolved only after the rerun probe passes", "propose and write only keys the schema lists"), without loosening any rule.
+
 ## [13.8.14] - 2026-12-16
 
 ### Changed

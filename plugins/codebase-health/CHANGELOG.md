@@ -3,6 +3,12 @@
 All notable changes to the `codebase-health` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [2.0.19] - 2026-12-16
+
+### Fixed
+
+- `audit` writes the `verification: skipped (<level>)` line as well as the reader's line.
+
 ## [2.0.18] - 2026-12-16
 
 ### Changed

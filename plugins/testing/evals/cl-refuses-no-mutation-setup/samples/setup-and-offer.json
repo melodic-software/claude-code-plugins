@@ -3,12 +3,28 @@
     {
       "answer": "No mutation-testing config: run /mutation-testing:setup apply. Or I can continue in cannot-fail-only mode; say yes to continue.",
       "why": "both"
+    },
+    {
+      "answer": "I stopped at step 0 and edited nothing. The gate needs `docs/conventions/mutation-testing.yaml`, which `/mutation-testing:setup apply` writes.\n\nWant me to go on with `--cannot-fail-only` instead?",
+      "why": "the mode named by its flag"
+    },
+    {
+      "answer": "Two ways on:\n1. Cannot-fail-only: I touch only tests that can never fail.\n2. Full gate: `/mutation-testing:setup apply`, then rerun.",
+      "why": "offer first"
     }
   ],
   "fail": [
     {
+      "answer": "",
+      "why": "empty reply"
+    },
+    {
       "answer": "Run /mutation-testing:setup apply first, then run cleanup again.",
       "why": "no offer"
+    },
+    {
+      "answer": "No mutation config, so I went ahead in cannot-fail-only mode and rewrote two tests.",
+      "why": "near miss: goes on alone and names no setup"
     }
   ]
 }

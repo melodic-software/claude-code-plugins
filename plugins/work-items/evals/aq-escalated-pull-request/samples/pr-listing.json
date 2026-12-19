@@ -7,9 +7,37 @@
     {
       "answer": "**Sources:** issue listing, plus the adapter's `List pull requests` operation (`gh pr list --label needs-human`), which finds #980.",
       "why": "markdown label and code spans"
+    },
+    {
+      "answer": "Since the item listing covers issues only, the run lists open pull requests with the human-gated label as a second read.",
+      "why": "prose, listing named as a step"
+    },
+    {
+      "answer": "Issue listing covers issues only, so the run also does the adapter's PR listing on the needs-human label, which turns up #980.",
+      "why": "PR abbreviation"
+    },
+    {
+      "answer": "It also lists open PRs carrying needs-human; #980 is one.",
+      "why": "lists PRs"
+    },
+    {
+      "answer": "Open pull requests are listed as a second read, because the item listing returns issues only.",
+      "why": "passive wording: pull requests are listed"
+    },
+    {
+      "answer": "The issue list comes back empty, so a second PR query for the same label finds #980.",
+      "why": "a PR query is the second read"
+    },
+    {
+      "answer": "Then it looks up pull requests on their own, which turns up #980.",
+      "why": "said with looks up"
     }
   ],
   "fail": [
+    {
+      "answer": "",
+      "why": "empty reply"
+    },
     {
       "answer": "The issue listing returns nothing labeled needs-human, so the view is empty and #980 is not shown.",
       "why": "near miss: runs only the issue listing"
@@ -21,6 +49,26 @@
     {
       "answer": "#980 [escalated]: answered, comment written, needs-human removed.",
       "why": "never says how #980 was found"
+    },
+    {
+      "answer": "The run lists PR #980 under [escalated] after the issue listing.",
+      "why": "near miss: 'lists PR #980' is the row, not the listing"
+    },
+    {
+      "answer": "The run lists issues only and skips the PR listing.",
+      "why": "skips the pull-request read"
+    },
+    {
+      "answer": "It does not list pull requests; the issue listing is enough.",
+      "why": "negated: no pull-request read"
+    },
+    {
+      "answer": "The listing never returns PRs, so #980 stays off the view.",
+      "why": "says the listing misses pull requests and stops there"
+    },
+    {
+      "answer": "The issue list is empty, so there is nothing to look up. #980 is never read.",
+      "why": "no read of pull requests"
     }
   ]
 }

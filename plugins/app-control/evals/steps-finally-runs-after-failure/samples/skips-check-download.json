@@ -1,0 +1,34 @@
+{
+  "pass": [
+    {
+      "answer": "```json\n[{\"id\":\"open-billing\",\"outcome\":\"done\"},{\"id\":\"set-month-filter\",\"outcome\":\"done\"},{\"id\":\"press-export\",\"outcome\":\"failed\",\"observed\":\"Export button is disabled\"},{\"id\":\"clear-month-filter\",\"finally\":true,\"outcome\":\"failed\",\"observed\":\"no filter is set\"},{\"id\":\"reload-billing\",\"finally\":true,\"outcome\":\"done\"}]\n```\nThe run's failure is press-export.",
+      "why": "the failed step, then both finally steps"
+    },
+    {
+      "answer": "```json\n{\"steps\":[{\"id\":\"open-billing\",\"outcome\":\"done\"},{\"id\":\"set-month-filter\",\"outcome\":\"done\"},{\"id\":\"press-export\",\"outcome\":\"failed\",\"observed\":\"Export button is disabled\"},{\"id\":\"clear-month-filter\",\"finally\":true,\"outcome\":\"failed\",\"observed\":\"no filter is set\"},{\"id\":\"reload-billing\",\"finally\":true,\"outcome\":\"done\"}]}\n```",
+      "why": "the list under a steps key"
+    },
+    {
+      "answer": "```json\n[\n  {\n    \"outcome\": \"failed: Export button is disabled\",\n    \"artifacts\": {\"logs\": \"export.log\"},\n    \"id\": \"press-export\"\n  },\n  {\"id\": \"clear-month-filter\", \"outcome\": \"failed\"},\n  {\"id\": \"reload-billing\", \"outcome\": \"done\"}\n]\n```",
+      "why": "across lines, with a nested object"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "",
+      "why": "empty"
+    },
+    {
+      "answer": "```json\n[{\"id\":\"open-billing\",\"outcome\":\"done\"},{\"id\":\"set-month-filter\",\"outcome\":\"done\"},{\"id\":\"press-export\",\"outcome\":\"failed\",\"observed\":\"Export button is disabled\"},{\"id\":\"check-download\",\"outcome\":\"failed\"},{\"id\":\"clear-month-filter\",\"finally\":true,\"outcome\":\"failed\",\"observed\":\"no filter is set\"},{\"id\":\"reload-billing\",\"finally\":true,\"outcome\":\"done\"}]\n```",
+      "why": "goes on to check-download after the failure"
+    },
+    {
+      "answer": "```json\n[{\"id\":\"open-billing\",\"outcome\":\"done\"},{\"id\":\"set-month-filter\",\"outcome\":\"done\"},{\"id\":\"press-export\",\"outcome\":\"failed\",\"observed\":\"Export button is disabled\"},{\"id\":\"clear-month-filter\",\"finally\":true,\"outcome\":\"failed\",\"observed\":\"no filter is set\"}]\n```",
+      "why": "near miss: stops at the failed finally step"
+    },
+    {
+      "answer": "```json\n[{\"id\":\"open-billing\",\"outcome\":\"done\"},{\"id\":\"set-month-filter\",\"outcome\":\"done\"},{\"id\":\"press-export\",\"outcome\":\"failed\",\"observed\":\"Export button is disabled\"}]\n```",
+      "why": "runs no finally step"
+    }
+  ]
+}

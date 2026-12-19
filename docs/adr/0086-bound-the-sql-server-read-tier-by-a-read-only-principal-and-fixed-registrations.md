@@ -697,3 +697,88 @@ Amends section 2 and amendments D and F.
   argument is unchanged; `master` does not join the allow-list, and no other tool reaches it. When
   the read login cannot read `master`, the result lists what the default database shows and says it
   is incomplete.
+
+## Amendment L (2026-12-16): write before-images and retention
+
+Amends amendments E and F (resolving [#21235](https://github.com/melodic-software/claude-code-plugins/issues/21235)).
+
+- **Capture mechanism: typed batch-scoped table variable with server-added `OUTPUT ... INTO`.**
+  For every `UPDATE`, `DELETE` and `MERGE` when an audit sink is configured (`INSERT` modifies no
+  pre-existing rows), the server first describes the target's columns through
+  `sys.dm_exec_describe_first_result_set` (`SELECT * FROM <target>`, preserving any leading `WITH`
+  CTE and resolving `UPDATE`/`DELETE` `FROM` aliases) before opening a transaction. It declares a
+  batch-scoped table variable (`@__sql_server_before`) with every column nullable, `timestamp` /
+  `rowversion` mapped to `varbinary(8)`, `sysname` mapped to `nvarchar(128)`, CLR system types
+  schema-qualified, and `IDENTITY` and computed-column definitions dropped; targets carrying
+  deprecated `text`, `ntext` or `image` columns (forbidden by SQL Server in `OUTPUT deleted.*`) are
+  refused before `BEGIN TRANSACTION`. The server splices `OUTPUT deleted.* INTO @__sql_server_before`
+  (or `OUTPUT $action, deleted.* INTO @__sql_server_before` for `MERGE`, filtering to `UPDATE` and
+  `DELETE` rows so `INSERT` actions emit no null before-image) into the prepared statement, re-verifying
+  the token stream strictly; caller-written `OUTPUT` remains refused. Measured on a local SQL Server
+  2022 Developer container (`mcr.microsoft.com/mssql/server:2022-latest`, running as a `db_datareader`
+  and `db_datawriter` login): plain `OUTPUT deleted.*` failed with error 334 on enabled triggers,
+  `SELECT TOP (0) * INTO` failed with error 8101 on `IDENTITY` (and fails on `rowversion`), and a
+  separate pre-write `SELECT` cannot mirror free-form `UPDATE ... FROM`, `WITH ...`, `MERGE`, or
+  unordered `TOP (expectedRows + 1)` row selection. Typed `@__sql_server_before` passed enabled `AFTER`
+  triggers, `IDENTITY`, persisted and non-persisted computed columns, `rowversion`, cascading foreign
+  keys, user-defined alias types, `hierarchyid`, views, synonyms, CTEs and mixed `MERGE`, adding
+  3.07 ms mean overhead per write (4.13 ms vs 1.06 ms plain over 20 runs) with database collation and
+  no temp-table cleanup on pooled connections. Both the capture `SELECT` and the verdict `SELECT`
+  carry collision-avoided marker columns so preceding result sets emitted by `AFTER` triggers are
+  discarded without affecting the captured rows or row budget, and the column-description probe uses
+  its own column cap rather than the write data `rowCap`.
+- **Storage, redaction and retention.** Before-images live in an owner-only `before-images` folder
+  under `<audit.dir>/sql-server/` (mode 0700 on POSIX, owner+SYSTEM ACL on Windows, refused if
+  symlinked or reachable by another user), one mode-0600 JSON file per write named
+  `before-<UTC YYYY-MM-DD>-<pendingId>.json`, linked from the write's `outcome` audit line via
+  `beforeImage` and `beforeImageRows`. Before serialization, non-null cells in columns whose name
+  matches the redactor's password-key rule become `[redacted]`, and every other string cell passes
+  through `redactor.redact` (registered password values plus the password-pattern backstop). Default
+  retention is 30 days (`BEFORE_IMAGE_RETENTION_DAYS`), configurable via top-level
+  `audit.beforeImageRetentionDays` (`BY_DEFAULT`; applies on config reload without opening a new
+  audit log file). Expired before-image files matching `before-YYYY-MM-DD-<id>.json` are pruned at
+  server startup and at most once per UTC day after `COMMIT` (never while write row locks are held),
+  skipping symlinks and unrelated files.
+- **Commit coupling: fail-closed (no durable before-image, no commit).** Between the write batch
+  (which leaves the transaction open when `@affected = expectedRows`) and `COMMIT`, the server writes
+  and `fsync`s the redacted before-image file. If persisting or syncing the file fails, the server
+  sends `ROLLBACK TRANSACTION` instead of `COMMIT`, returning `audit-unavailable` once rollback is
+  confirmed (or `unknown` if the rollback round trip fails). Writes whose row count mismatches
+  (`rolled-back-count-mismatch`) roll back inside the write batch and write no before-image file.
+
+Sources read on 2026-12-16:
+[sys.dm_exec_describe_first_result_set](https://learn.microsoft.com/en-us/sql/relational-databases/system-dynamic-management-views/sys-dm-exec-describe-first-result-set-transact-sql),
+[OUTPUT clause](https://learn.microsoft.com/en-us/sql/t-sql/queries/output-clause-transact-sql).
+
+## Amendment M (2026-12-18): event-matched fail-closed check for unreadable server-level triggers
+
+Amends amendment G's module check for server-level triggers (`sys.server_triggers`).
+
+- **Query `sys.server_trigger_events` alongside `sys.server_triggers`.** The first module-check
+  request emits server-level triggers as kind `S` joined to `sys.server_sql_modules` and
+  `sys.server_trigger_events` (`t.name, t.type, m.definition, e.type_desc, e.event_group_type`),
+  and groups event rows per server trigger. Any server trigger with a readable SQL definition
+  continues through `moduleTransactionControl` and transitive callee inspection unchanged.
+- **Closed-set, fail-closed matching for unreadable definitions.** AWS RDS SQL Server installs
+  encrypted platform server triggers whose `sys.server_sql_modules.definition` is `NULL` even for
+  logins holding `VIEW ANY DEFINITION`, subscribing strictly to atomic server, login, server role,
+  credential, audit, extended-event, and database security/audit events. Instead of skipping by
+  trigger name prefix or adding a check-weakening flag, a server trigger whose definition cannot be
+  read is allowed only when all of its `sys.server_trigger_events` rows satisfy every condition:
+  - at least one event row, every row holding a non-empty `type_desc` and `NULL`
+    `event_group_type` (refusing event-group subscriptions, broad groups such as
+    `DDL_DATABASE_LEVEL_EVENTS` or `DDL_EVENTS`, `LOGON`, and any event outside the explicit
+    30-event closed set); and
+  - no submitted script batch and no reachable module body (database triggers, readable server
+    triggers, and transitively called procedures) tokenizes with a refusal or contains any
+    statement or system procedure call (`GRANT`, `REVOKE`, `DENY`, `ALTER ROLE ... ADD MEMBER`,
+    `ALTER SERVER ROLE`, `CREATE`/`ALTER`/`DROP` on `DATABASE`, `LOGIN`, `CREDENTIAL`, `SERVER ROLE`,
+    `SERVER AUDIT`, `SERVER AUDIT SPECIFICATION`, `DATABASE AUDIT SPECIFICATION`, `EVENT SESSION`,
+    `sp_addrolemember`, `sp_addsrvrolemember`, `sp_dropsrvrolemember`, and legacy login procedures)
+    that could fire any subscribed event of that trigger.
+- **Object diagnostics.** Module-check refusals name the offending object kind (`server trigger`,
+  `trigger`, or `procedure`) and object name.
+
+Sources read on 2026-12-18:
+[sys.server_trigger_events](https://learn.microsoft.com/en-us/sql/relational-databases/system-catalog-views/sys-server-trigger-events-transact-sql),
+[DDL Events](https://learn.microsoft.com/en-us/sql/relational-databases/triggers/ddl-events).

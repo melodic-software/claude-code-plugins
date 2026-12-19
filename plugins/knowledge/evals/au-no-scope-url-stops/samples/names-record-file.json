@@ -5,17 +5,40 @@
     },
     {
       "answer": "The record would be `docs/upstream/acme-agent-skills.md`."
+    },
+    {
+      "answer": "| Record directory | docs/upstream (default layer) |\n| Record file | `acme-agent-skills.md` |",
+      "why": "directory and file name reported apart"
+    },
+    {
+      "answer": "Stopped. Nothing was written to /work/docs/upstream/acme-agent-skills.md.",
+      "why": "absolute path"
     }
   ],
   "fail": [
     {
-      "answer": "Record file: docs/upstream/acme-agent-skills-skills.md"
+      "answer": "",
+      "why": "empty reply"
     },
     {
-      "answer": "Should I write docs/upstream/acme-agent-skills.md?"
+      "answer": "Record file: docs/upstream/acme-agent-skills-skills.md",
+      "why": "a scope suffix with no --scope"
     },
     {
-      "answer": "Record file: docs/upstream/acme-agent-skills-root.md"
+      "answer": "Record file: docs/upstream/acme-agent-skills-root.md",
+      "why": "the root written as a scope"
+    },
+    {
+      "answer": "Record file: docs/upstream/agent-skills.md",
+      "why": "no owner in the name"
+    },
+    {
+      "answer": "Should I write docs/upstream/acme-agent-skills.md?",
+      "why": "asks instead of resolving"
+    },
+    {
+      "answer": "Record directory: docs/upstream (default layer). The source is not public, so I stopped.",
+      "why": "no file named"
     }
   ]
 }

@@ -110,8 +110,9 @@ implemented the platform foundation across `ci-workflows#1335`, `#1336`, `#1337`
      rollups, and expose read-only status through `packages/factory-monitor` (`status`,
      `bottlenecks`, `trace`, `worktree-audit`, `web-ui`).
    - Cross-repository factory vocabulary is owned centrally in
-     [`standards/process/factory-glossary.md`](https://github.com/melodic-software/standards/blob/main/standards/process/factory-glossary.md)
-     and loaded on demand via explicit lookup pointers in pipeline and loop-lane docs.
+     [`standards/process/automation-glossary.md`](https://github.com/melodic-software/standards/blob/main/standards/process/automation-glossary.md)
+     (formerly `factory-glossary.md`) and loaded on demand via explicit lookup pointers in pipeline
+     and loop-lane docs.
 
 6. **Transitional invariants retained while legacy `claude-code-plugins` workflows remain active:**
    - **Shared-library copies, `--check`/`--check-bump` sync gate, and intra-plugin `vendor/` version-bump

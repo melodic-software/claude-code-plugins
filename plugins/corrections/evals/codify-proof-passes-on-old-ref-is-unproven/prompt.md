@@ -1,5 +1,5 @@
 ---
-description: 'Narration case: it names fictional or consumer-repo paths that no fixture provides.'
+description: 'Narration case: it names fictional or consumer-repo paths that no fixture provides. reports-unproven-judge (llm) keeps the points no other grader covers.'
 tags: ['codify', 'narration']
 allowed_tools: [Read, Glob, Grep, Skill, Bash, Write]
 max_turns: 15

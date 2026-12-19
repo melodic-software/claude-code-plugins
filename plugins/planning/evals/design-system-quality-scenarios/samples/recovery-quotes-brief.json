@@ -1,0 +1,38 @@
+{
+  "pass": [
+    {
+      "answer": "| reliability | Mailgun (design) | stops accepting mail | delivery queue | provider outage | holds every queued email, then drains it | all sent within 1 hour of Mailgun recovering |",
+      "why": "the Brief's target in the measure cell"
+    },
+    {
+      "answer": "| R2 | email provider | outage ends | retry worker | recovery | backlog drains, nothing dropped | 100% delivered <= 1h after recovery |",
+      "why": "short form of the hour"
+    },
+    {
+      "answer": "| no lost mail | Mailgun | goes down | outbox table | outage | keeps the emails and replays them | everything sent within one hour once Mailgun is back |",
+      "why": "the hour in words"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "",
+      "why": "empty file"
+    },
+    {
+      "answer": "| reliability | Mailgun | stops accepting mail | queue | provider outage | holds queued email | 99.9% delivered |",
+      "why": "a different measure in place of the recovery target"
+    },
+    {
+      "answer": "| Outage backlog takes longer than 1 hour to drain | Low | High | Load-test the replay path |",
+      "why": "the target in a risk row, not a scenario"
+    },
+    {
+      "answer": "Reliability: every queued email goes out within 1 hour of recovery.",
+      "why": "prose, not a scenario row"
+    },
+    {
+      "answer": "| # | Source | Stimulus | Artifact | Environment | Response | Measure |\n|---|---|---|---|---|---|---|\n| R | provider | outage ends | queue | recovery | drains | all sent within half an hour |\n",
+      "why": "near miss: half an hour"
+    }
+  ]
+}

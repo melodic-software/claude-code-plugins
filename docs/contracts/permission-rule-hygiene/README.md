@@ -80,6 +80,15 @@ order:
 auto mode now ignores "more allow rules that run any package, like `Bash(pnpm dlx *)`, and path or
 version forms of ones it already ignored (`/usr/bin/npm run:*`)". The page does not say so yet.
 
+[Changelog 2.1.340](https://code.claude.com/docs/en/changelog) adds a runtime safety-check override
+for MCP browser and simulator actions: auto mode blocks browser and simulator actions from MCP
+servers (such as Playwright clicks) when its safety check flags them, even if an allow rule covers
+them. [permission-modes](https://code.claude.com/docs/en/permission-modes#how-auto-mode-evaluates-actions)
+does not state this yet (as of 2026-12-16; recheck when that section documents MCP browser and
+simulator safety overrides). Because this override is a runtime safety check rather than a static
+dropped-rule syntax class, it sits outside the static P1 table below; do not assume a matching MCP
+allow rule guarantees an unblocked browser or simulator call under auto mode.
+
 Each class's place in the P1 detectors of `/harness-config:audit-permission-grants`:
 
 | Class | P1 scope |
@@ -311,7 +320,8 @@ case fails, or `/harness-ops:changelog apply` lists it for a release range.
   let that exact command run where the classifier denied it without the rule. The rule matched only
   the literal string: a `git -C <dir> push …` rewrite of the same push missed it and went to the
   classifier. This is the correct pattern's premise, so write the rule for the exact command
-  operators are told to run. Pointer: `auto-mode/narrow-allow-rule-passes-classifier`, paired with
+  operators are told to run. (For MCP browser and simulator actions, see the runtime safety-check
+  override noted under Anti-pattern 1.) Pointer: `auto-mode/narrow-allow-rule-passes-classifier`, paired with
   `auto-mode/classifier-denies-file-sourced-force-push`.
 - **A PreToolUse hook `allow` also skips the classifier**, so a plugin hook can pre-approve a
   call where a plugin cannot ship an allow rule (anti-pattern 3). It is a hook, with the hook's

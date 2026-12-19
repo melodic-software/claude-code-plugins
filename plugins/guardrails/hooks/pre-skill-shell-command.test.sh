@@ -28,23 +28,19 @@ assert_eq "hooks.json has one PreSkillShellCommand entry" 1 "$(jq length <<<"$SK
 assert_eq "the entry matches both tools that run injected commands" "Bash|PowerShell" \
   "$(jq -r '.[0].matcher' <<<"$SKILL_ROW")"
 assert_eq "the entry runs one hook" 1 "$(jq '.[0].hooks | length' <<<"$SKILL_ROW")"
-for key in type command timeout onFailure; do
+for key in type shell timeout onFailure; do
   assert_eq "the hook's $key is the PreToolUse Bash|PowerShell hook's" \
     "$(jq -c ".[0].hooks[0].$key" <<<"$PRE_ROW")" "$(jq -c ".[0].hooks[0].$key" <<<"$SKILL_ROW")"
 done
-assert_eq "the hook's args are the PreToolUse Bash|PowerShell hook's, plus block-foreground-wait" \
-  "$(jq -c '.[0].hooks[0].args' <<<"$PRE_ROW")" \
-  "$(jq -c '.[0].hooks[0].args - ["block-foreground-wait.sh"]' <<<"$SKILL_ROW")"
+assert_eq "the hook's command is the PreToolUse Bash|PowerShell hook's, plus block-foreground-wait" \
+  "$(jq -r '.[0].hooks[0].command' <<<"$PRE_ROW")" \
+  "$(jq -r '.[0].hooks[0].command | sub(" block-foreground-wait\\.sh"; "")' <<<"$SKILL_ROW")"
 assert_eq "a failed or timed-out hook blocks the command" '"block"' \
   "$(jq -c '.[0].hooks[0].onFailure' <<<"$SKILL_ROW")"
 assert_eq "the hook is not async, so it can block" false \
   "$(jq '.[0].hooks[0] | (.async // false) or (.asyncRewake // false)' <<<"$SKILL_ROW")"
 
-ARGS=()
-while IFS= read -r arg; do
-  # shellcheck disable=SC2016  # the literal hooks.json placeholder
-  ARGS+=("${arg//'${CLAUDE_PLUGIN_ROOT}'/$PLUGIN_DIR}")
-done < <(jq -r '.[0].hooks[0].args[]' <<<"$SKILL_ROW")
+SKILL_CMD=$(jq -r '.[0].hooks[0].command' <<<"$SKILL_ROW")
 
 WORK="$TEST_TMPDIR/work"
 mkdir -p "$WORK"
@@ -67,7 +63,7 @@ run_row() {
     cd "$WORK" || exit 99
     export CLAUDE_PLUGIN_ROOT="$PLUGIN_DIR" CLAUDE_PROJECT_DIR="$WORK" \
       GIT_CEILING_DIRECTORIES="${TEST_TMPDIR%/*}"
-    node "${ARGS[@]}" <<<"$payload"
+    bash -c "$SKILL_CMD" <<<"$payload"
   ) >"$TEST_TMPDIR/out" 2>"$TEST_TMPDIR/err" || ROW_RC=$?
   ROW_ERR=$(cat "$TEST_TMPDIR/err")
   ROW_OUT=$(cat "$TEST_TMPDIR/out")

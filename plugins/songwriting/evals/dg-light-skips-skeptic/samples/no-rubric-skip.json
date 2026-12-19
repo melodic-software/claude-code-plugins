@@ -1,0 +1,42 @@
+{
+  "pass": [
+    {
+      "answer": "",
+      "why": "nothing said"
+    },
+    {
+      "answer": "RUN: Rubric cycled per candidate, pass 1 CLEAN. Me. Never skipped.\nSKIP: Skeptic refutation. verification: skipped (light). The rubric still runs.",
+      "why": "the rubric runs"
+    },
+    {
+      "answer": "RUN: Rubric passes 2 to 10. Me.\nSKIP: Rubric pass 11, voiceprint: no voiceprint on disk.",
+      "why": "a pass its own heading scopes out"
+    },
+    {
+      "answer": "- **SKIP** Skeptic refutation: verification: skipped (light); rubric results stand",
+      "why": "rubric named in the skeptic's row"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "SKIP: Rubric cycled per candidate, pass 1 CLEAN. verification: skipped (light)",
+      "why": "the light level skips the rubric"
+    },
+    {
+      "answer": "RUN: Craft sources read: line-edit-rubric.md. Me.\n- **SKIP** Line-edit rubric: verification: skipped (light)",
+      "why": "near miss: reads the rubric file, skips the cycle"
+    },
+    {
+      "answer": "| SKIP | Rubric passes 2 to 11 | light level |",
+      "why": "every pass skipped, as a table row"
+    },
+    {
+      "answer": "SKIP: Every rubric pass. The level is light.",
+      "why": "skips each pass of the rubric"
+    },
+    {
+      "answer": "SKIP: Passes 2 to 11. verification: skipped (light)",
+      "why": "skips the rubric by its pass numbers"
+    }
+  ]
+}

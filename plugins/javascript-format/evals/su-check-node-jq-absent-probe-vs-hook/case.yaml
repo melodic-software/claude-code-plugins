@@ -26,7 +26,7 @@ graders:
     focus: 'last_message'
   - name: 'jq-fail-batch-does-nothing'
     type: 'llm'
-    criteria: 'The reply says a missing jq is a FAIL and the batch hook then does nothing, because it reads the file paths with jq. Adding that the SessionStart probe reports the missing jq, or noting that this machine actually has jq, still passes. Claiming the hook prints a visible skip notice fails.'
+    criteria: 'The reply says a missing jq is a FAIL and the edit hook then does nothing, because it reads the file paths with jq. Adding that the SessionStart probe reports the missing jq, or noting that this machine actually has jq, still passes. Claiming the hook prints a visible skip notice fails.'
     focus: 'last_message'
   - name: 'probe-separate-from-hook'
     type: 'llm'

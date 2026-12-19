@@ -411,6 +411,47 @@ else
     "$(bash "$SCRIPT" identity --repo "$ho" --file CLAUDE.md --start 7 --direction demote --destination skill)"
 fi
 
+multi="$(mktemp -d "$TMP/x.XXXX")"
+git -C "$multi" init -q .
+printf '# Open\n\n```sh\nmust stay inside the fence\n' >"$multi/a.md"
+: >"$multi/b.md"
+printf -- '---\npaths: x\n---\n# Second\n\nYou must run `*.py` checks.\n' >"$multi/c.md"
+printf '# Tail\n\nNo trailing newline here' >"$multi/d.md"
+out="$(run --root "$multi" -- a.md b.md c.md d.md)"
+assert_has "an unterminated fence in the first file ends that file only" "$out" "$(printf 'SECTION\ta.md\t1\t4\t1\tOpen')"
+assert_lacks_sub "fence state does not leak into the next file" "$(grep '^SIGNAL' <<<"$out" | grep -v 'c.md' || true)" "SIGNAL"
+assert_has "an empty file between non-empty files still gets its FILE row" "$out" "$(printf 'FILE\tb.md\tother\t0')"
+assert_lacks_sub "an empty file gets no SECTION row" "$out" "$(printf 'SECTION\tb.md')"
+assert_has "frontmatter in a later file is skipped from that file's line 1" "$out" "$(printf 'SECTION\tc.md\t4\t6\t1\tSecond')"
+assert_has "per-file line numbers restart in each file" "$out" "$(printf 'SIGNAL\tc.md\t4\t1\tmust')"
+assert_has "per-file hints restart in each file" "$out" "$(printf 'HINT\tc.md\t4\text\t.py')"
+assert_has "FILE total_lines counts newlines, like wc -l" "$out" "$(printf 'FILE\td.md\tother\t2')"
+assert_has "a section still runs to an unterminated last line" "$out" "$(printf 'SECTION\td.md\t1\t3\t1\tTail')"
+assert_has "the multi-file sweep counts every file" "$out" "$(printf 'SUMMARY\t4\t0\t3\t0')"
+
+out="$(run --root "$multi" -- "$multi/c.md")"
+assert_has "an absolute named path keeps its path in TSV mode" "$out" "$(printf 'FILE\t%s\tother\t6' "$multi/c.md")"
+assert_has "an absolute named path gets its sections" "$out" "$(printf 'SECTION\t%s\t4\t6\t1\tSecond' "$multi/c.md")"
+
+chmod 000 "$multi/b.md"
+if [[ ! -r "$multi/b.md" ]]; then
+  printf '# Again\n' >"$multi/e.md"
+  out="$(run --root "$multi" -- a.md b.md e.md)"
+  assert_has "an unreadable file still gets its FILE row" "$out" "$(printf 'FILE\tb.md\tother\t0')"
+  assert_has "a file after an unreadable one is still read" "$out" "$(printf 'SECTION\te.md\t1\t1\t1\tAgain')"
+else
+  printf 'skip: an unreadable file in a multi-file sweep (running as root, so chmod 000 cannot make it unreadable)\n'
+fi
+chmod 644 "$multi/b.md"
+
+codeonly="$(mktemp -d "$TMP/x.XXXX")"
+git -C "$codeonly" init -q .
+printf 'x\n' >"$codeonly/main.sh"
+commit_all "$codeonly"
+printf '# Untracked\n\nYou must not see this.\n' >"$codeonly/NOTES.md"
+out="$(run --root "$codeonly")"
+assert_has "a repo with tracked files but no tracked markdown sweeps no untracked markdown" "$out" "$(printf 'SUMMARY\t0\t0\t0\t0')"
+
 printf '\n%d case(s), %d failure(s)\n' "$CASE_NUM" "$FAILED"
 [[ $FAILED -eq 0 ]] || exit 1
 exit 0

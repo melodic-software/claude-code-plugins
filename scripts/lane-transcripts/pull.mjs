@@ -7,7 +7,7 @@ import process from "node:process";
 import { fileURLToPath } from "node:url";
 import { gunzipSync } from "node:zlib";
 
-import { OpenError, openRecord, parsePrivateKey } from "../../.github/actions/open-lane-output/open.mjs";
+import { OpenError, openRecord, parsePrivateKey } from "./envelope.mjs";
 import {
   appendOutcome,
   appendRow,
@@ -59,7 +59,7 @@ const legs = (job, suffixes = [""]) => LEGS.flatMap((leg) => suffixes.map((suffi
 const stageLegs = (stage, partitions = ["p01"]) => partitions.flatMap((partition) => ["primary", "fallback"].map((leg) => `${stage}-${partition}-${leg}`));
 const DIFF_PARTITIONS = Array.from({ length: 12 }, (_, i) => `p${String(i + 1).padStart(2, "0")}`);
 export const TRANSCRIPT_JOB_IDS = {
-  "measure-skill-edit.yml": ["generate-edit-key", "generate-edit", "generate-edit-fallback"],
+  "_measure-skill-edit-propose.yml": ["generate-edit-key", "generate-edit", "generate-edit-fallback"],
   "upstream-apply-changelog.yml": [...legs("apply-changelog"), ...legs("verify-env-scrub")],
   "ci-workflows/explore.yml": stageLegs("exploration"),
   "ci-workflows/implement-work-item.yml": stageLegs("work-implementation"),
@@ -90,13 +90,19 @@ export const TRANSCRIPT_CALLERS = {
   "ci-workflows/tidy-code.yml": ["on-tidy-code.yml"],
   "ci-workflows/triage-work-item.yml": ["on-issue-triage.yml"],
   "ci-workflows/unblock-pull-request.yml": ["on-pull-request-unblock.yml"],
+  "_measure-skill-edit-propose.yml": ["measure-skill-edit.yml"],
 };
 /** ci-workflows reusables this repository calls whose jobs run no agent leg through `_execute-agent.yml`, so upload no transcript. */
 export const NO_TRANSCRIPT_REUSABLES = [
   "admit-work-items.yml",
   "analyze-telemetry.yml",
   "check-links-online.yml",
+  "intake-label-outside-actor-activity.yml",
+  "maintenance-delete-stale-branches.yml",
+  "maintenance-file-dead-links.yml",
+  "maintenance-file-recurring-issues.yml",
   "merge-pull-request.yml",
+  "post-merge-detect-silent-revert.yml",
   "pr-audit-workflows.yml",
   "pr-scan-dependencies.yml",
   "run-checks.yml",
@@ -425,7 +431,7 @@ function store({ sink, repo, recipient, deps, artifact, named, runs, byTrace, no
   if (!records) return "bad_zip";
   let gz;
   try {
-    gz = openRecord(recipient, [recipient.keyId], PAYLOAD, records.transcript, runId, named.jobId);
+    gz = openRecord({ recipient, expected: [recipient.keyId], name: PAYLOAD, record: records.transcript, runId, jobId: named.jobId });
   } catch (error) {
     if (error instanceof OpenError) return "sealed_mismatch";
     throw error;
@@ -488,7 +494,7 @@ function openTelemetry(recipient, record, runId, jobId, traceId) {
   if (record === UNEXTRACTED) return { fields: { ...NO_TELEMETRY, telemetry_outcome: "unreadable" } };
   let gz;
   try {
-    gz = openRecord(recipient, [recipient.keyId], TELEMETRY_PAYLOAD, record, runId, jobId);
+    gz = openRecord({ recipient, expected: [recipient.keyId], name: TELEMETRY_PAYLOAD, record, runId, jobId });
   } catch (error) {
     if (error instanceof OpenError) return { fields: { ...NO_TELEMETRY, telemetry_outcome: "sealed_mismatch" } };
     throw error;

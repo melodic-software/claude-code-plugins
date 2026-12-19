@@ -2,9 +2,9 @@
 
 Re-checks items already held by the human-gated role label (resolved from `config.role_labels`, as
 triage workflow step 5, Apply outcome, resolves it) or a human-gated status against the label
-test. When the role is remapped, "the label" here is both the mapped name and `needs-human`, and
-a human-gated status is a Work status of either name (the mapped name only while
-`config.hold_states` is unset). It runs no state machine and changes nothing but that label and
+test. When the role is remapped, "the label" here is both the mapped name and `needs-human`. A
+human-gated status is a Work status of either name while `config.hold_states` is unset, and only
+the one it lists when it is set. It runs no state machine and changes nothing but that label and
 that status.
 
 1. **List** open issues carrying the label (adapter: "List items", label filter, once per name) and,

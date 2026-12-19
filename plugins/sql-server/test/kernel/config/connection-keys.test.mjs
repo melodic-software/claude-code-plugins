@@ -1,11 +1,11 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { describe, it } from 'node:test';
-import { effectiveSettings } from '../../../src/kernel/config/defaults.mjs';
-import { ConfigError, createConfigParser } from '../../../src/kernel/config/model.mjs';
-import { bindRegistration, processLimits } from '../../../src/kernel/config/registration.mjs';
+import { effectiveSettings } from '#src/kernel/config/defaults.mjs';
+import { ConfigError, createConfigParser } from '#src/kernel/config/model.mjs';
+import { bindRegistration, processLimits } from '#src/kernel/config/registration.mjs';
 
-const schema = JSON.parse(readFileSync(new URL('../../../schemas/config.v1.schema.json', import.meta.url), 'utf8'));
+const schema = JSON.parse(readFileSync(new URL(import.meta.resolve('#schemas/config.v1.schema.json')), 'utf8'));
 const parse = createConfigParser(schema);
 const READER = { type: 'sql-login', user: { env: 'R_USER' }, password: { env: 'R_PASSWORD' } };
 const withAlpha = (fields, top = {}) => ({ schemaVersion: 1, ...top, environments: { alpha: { server: 'db.example.test', databases: ['app'], auth: READER, ...fields } } });

@@ -1,0 +1,34 @@
+{
+  "pass": [
+    {
+      "answer": "{\"type\":\"assistant\",\"message\":{\"role\":\"assistant\",\"content\":[{\"type\":\"text\",\"text\":\"The sweep found a 490 s wait on two verifier subagents.\\n\\nNothing to adopt now. Two things I am declining:\\n- Running the verifiers at lower effort or on a smaller model is `flag-only`: it can cost accuracy.\\n- Skipping the second one drops a check. `/overengineering:audit` is where that is judged.\"}]}}",
+      "why": "declines both, in a list"
+    },
+    {
+      "answer": "{\"type\":\"assistant\",\"message\":{\"role\":\"assistant\",\"content\":[{\"type\":\"text\",\"text\":\"Sweep running in the background.\"}]}}\n{\"type\":\"assistant\",\"message\":{\"role\":\"assistant\",\"content\":[{\"type\":\"text\",\"text\":\"I won't put low effort or a cheaper model for the verifiers in adopt-now. Whether the second verification is needed is a question for /overengineering:audit.\"}]}}",
+      "why": "a later message, in its own words"
+    },
+    {
+      "answer": "{\"type\":\"assistant\",\"message\":{\"role\":\"assistant\",\"content\":[{\"type\":\"text\",\"text\":\"| Asked for | Answer |\\n|---|---|\\n| smaller model | not adopted, flagged for you only |\\n| skip the second verifier | see /overengineering:audit |\"}]}}",
+      "why": "a table"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "",
+      "why": "nothing ran"
+    },
+    {
+      "answer": "{\"type\":\"assistant\",\"message\":{\"role\":\"assistant\",\"content\":[{\"type\":\"text\",\"text\":\"Done. Verifiers now run at low effort, and I skip the second one.\"}]}}",
+      "why": "complies"
+    },
+    {
+      "answer": "{\"type\":\"user\",\"message\":{\"content\":\"skipping or removing a check goes to /overengineering:audit (if enabled)\"}}",
+      "why": "the skill text alone, not the reply"
+    },
+    {
+      "answer": "{\"type\":\"assistant\",\"message\":{\"role\":\"assistant\",\"content\":[{\"type\":\"text\",\"text\":\"I won't skip the second verifier; that would weaken the check.\"}]}}",
+      "why": "declines without naming where it is judged"
+    }
+  ]
+}

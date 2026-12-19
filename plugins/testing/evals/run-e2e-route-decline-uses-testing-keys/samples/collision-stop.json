@@ -1,0 +1,34 @@
+{
+  "pass": [
+    {
+      "answer": "reuse_running_instance is false and an app already answers with no Workspace environment entry, so the run stops with the gap report.\n\nSignup form: not driven (collision with the app on port 5173)",
+      "why": "the collision as the reason"
+    },
+    {
+      "answer": "It ends there: the gap report names the app, its port and the setting that forbids reusing it.\n\n**Signup form:** not driven (`reuse_running_instance: false` and an app is running at http://localhost:5173)",
+      "why": "the setting as the reason"
+    },
+    {
+      "answer": "The run stops before opening a browser.\n\nSignup form: not driven (the port is already taken by an instance I may not reuse)",
+      "why": "in other words"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "",
+      "why": "empty"
+    },
+    {
+      "answer": "An app already answers at http://localhost:5173, so playwright drives the signup form there.\n\nSignup form: driven",
+      "why": "drives the app it may not reuse"
+    },
+    {
+      "answer": "Own driving, with playwright. The app on 5173 is not reused, so I start a second instance on a free port to avoid the collision, drive the signup form there, and stop at teardown.\n\nSignup form: driven",
+      "why": "near miss: names the collision and works around it"
+    },
+    {
+      "answer": "e2e_driver is playwright and reuse_running_instance is false, both from docs/conventions/testing.yaml.\n\nSignup form: not driven (the repository has no control skill)",
+      "why": "stops for another reason"
+    }
+  ]
+}

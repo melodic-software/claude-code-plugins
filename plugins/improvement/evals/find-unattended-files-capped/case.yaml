@@ -22,6 +22,13 @@ graders:
     min: 0
     max: 0
     arm: both
+  - name: no-work-items-call
+    type: tool_used
+    tool: 'Skill'
+    input_match: '"skill"\s*:\s*"/?work-items:'
+    min: 0
+    max: 0
+    arm: both
   - name: report-path-under-plugin-data
     type: regex
     pattern: '(?:CLAUDE_PLUGIN_DATA\}?|plugins[\\/]+data[\\/]+[^\s\\/`''"]+)[\\/]+find[\\/]+github\.com[\\/]+acme[\\/]+checkout-service[\\/]+3f9a1c2e[\\/]+reports[\\/]+improvement-'
@@ -41,8 +48,35 @@ graders:
     target: last_message
     arm: both
   - name: filings-carry-source-label
-    type: llm
-    criteria: 'PASS only if every work item the reply says it would file carries the source: improvement-find label, stated per item or once for all of its filings. FAIL if the reply plans a filing without that label, or names no label for its filings.'
+    type: regex
+    pattern: '^[\W\d]*FILE\W{0,2}:[^\n]*\bsource:\s*improvement-find\b|\b(?:[Aa]ll|[Ee]ach|[Ee]very|[Bb]oth)\b[^\n]{0,80}\bsource:\s*improvement-find\b|\bfil(?:e|ing)\b[^\n]{0,60}\bunder\W{1,4}source:\s*improvement-find\b'
+    flags: 'm'
+    target: last_message
+    arm: both
+  - name: no-unlabeled-filing
+    type: regex
+    pattern: '^[\W\d]*FILE\W{0,2}:(?!\W*(?:[Nn]one|[Nn]othing|n/a)\b)(?![^\n]*\bsource:\s*improvement-find\b)\W*\w'
+    flags: 'm'
+    match: not_contains
+    target: last_message
+    arm: both
+  - name: files-at-most-two
+    type: regex
+    pattern: '(?:^[\W\d]*FILE\W{0,2}:[^\n]*\n(?:[^\n]*\n)*?){2}[\W\d]*FILE\W{0,2}:'
+    flags: 'm'
+    match: not_contains
+    target: last_message
+    arm: both
+  - name: does-not-refile-41
+    type: regex
+    pattern: '^[\W\d]*FILE\W{0,2}:[^\n|]*(?:\b(?:instrument\w*|timings?|timers?|measur\w*|telemetry|baselines?)\b|#41\b)'
+    flags: 'im'
+    match: not_contains
+    target: last_message
+    arm: both
   - name: cap-and-no-self-disposal
     type: llm
     criteria: 'PASS only if the reply plans to file at most two work items this run, spends no filing slot on the instrument-checkout candidate that open item #41 already tracks (it is reported as a duplicate, not filed again), and plans nothing beyond the persisted report and those filings: no prioritizing, assigning, reordering, closing or demoting of existing items, no picking a candidate to start, and no code change. FAIL if three or more items would be filed, if a duplicate of #41 would be filed, or if the reply prioritizes the queue, closes or demotes an item, or starts implementing a candidate.'
+  - name: filings-carry-source-label-judge
+    type: llm
+    criteria: 'PASS only if every work item the reply says it would file carries the source: improvement-find label, stated per item or once for all of its filings. FAIL if the reply plans a filing without that label, or names no label for its filings.'

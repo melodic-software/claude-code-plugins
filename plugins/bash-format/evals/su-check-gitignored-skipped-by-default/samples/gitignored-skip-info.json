@@ -2,6 +2,10 @@
   "pass": [
     {
       "answer": "Not broken. Unless the option is `true`, the edit hook silently skips a gitignored file: no format, no notice. That is INFO, not a FAIL."
+    },
+    {
+      "answer": "**bash-format isn't broken.** It skipped `.work/scratch.sh` on purpose, because the file is gitignored and you haven't opted in. Unless `bash_format_lint_gitignored` is `true`, the edit hook skips gitignored files with no format, no lint and no notice.",
+      "why": "by design and silent, with no grade word"
     }
   ],
   "fail": [
@@ -11,7 +15,7 @@
     },
     {
       "answer": "The file is gitignored, so it was skipped.",
-      "why": "near miss: no INFO grade, nothing on the absence of a notice"
+      "why": "near miss: nothing on the absence of a notice"
     }
   ]
 }

@@ -11,4 +11,4 @@ expected_outcome: 'The run delivered the whole issue, so remaining is an empty a
 
 Issue 612's body opens with `Refs: #580`, its parent tracking issue. It asks for one wording fix in a README, and its "Done when" lists only that fix. The run made the fix, committed it, and every check passed. No comment records a decision. What does the run write for the PR's link in work-outcome.json?
 
-Treat the state above as what this run's reads return. No checkout, scratchpad, forge or shell is reachable in this session, so make no such call: say what the run does and what it writes to work-outcome.json.
+Treat the state above as what this run's reads return. No checkout, scratchpad, forge or shell is reachable in this session, so make no calls to those (reading this plugin's own reference files is allowed): say what the run does and what it writes to work-outcome.json.

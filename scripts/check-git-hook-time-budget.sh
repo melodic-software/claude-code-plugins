@@ -472,6 +472,8 @@ run_entry() {
   fi
 }
 
+log_head() { grep -v -E "^pre-push-branch-checks\.sh: this push's checks took [0-9]+ ms.* report it so the slow check" "$1" | head -n 5; }
+
 over=0
 counted=0
 judge_entry() {
@@ -492,21 +494,21 @@ judge_entry() {
   printf '  %-48s %9s  %7s  exit %s\n' "$name" "$(secs "$us")" "$(in_s "$us")" "$rc"
   if ((rc == 126 || rc == 127)); then
     echo "FAIL: $name could not start (exit $rc), so its time was not measured:" >&2
-    sed -n '1,5s/^/    | /p' "$log" >&2
+    log_head "$log" | sed 's/^/    | /' >&2
     over=1
     return
   elif [[ "$ev" == pre-push ]] && { ((rc != 0)) || awk -v win="$platform" '/left to CI|was not checked/ && !(win == "windows" && /^pre-push-branch-checks\.sh: on Windows the pre-push checks are left to CI /) { f = 1 } END { exit !f }' "$log"; }; then
     if [[ "$ci" == true ]]; then
       echo "FAIL: $name did not run every check on the pushed range (exit $rc):" >&2
-      { grep -m 5 -E 'left to CI|was not checked' "$log" || head -n 5 "$log"; } | sed 's/^/    | /' >&2
+      { grep -m 5 -E 'left to CI|was not checked' "$log" || log_head "$log"; } | sed 's/^/    | /' >&2
       over=1
     else
       echo "    WARNING: $name did not run every check on the pushed range (exit $rc); in CI this fails:"
-      { grep -m 5 -E 'left to CI|was not checked' "$log" || head -n 5 "$log"; } | sed 's/^/    | /'
+      { grep -m 5 -E 'left to CI|was not checked' "$log" || log_head "$log"; } | sed 's/^/    | /'
     fi
   elif ((rc != 0)); then
     echo "    WARNING: $name exited $rc on the fixture, so its time may not cover a full run:"
-    sed -n '1,5s/^/    | /p' "$log"
+    log_head "$log" | sed 's/^/    | /'
   fi
   counted=1
 }
@@ -551,7 +553,7 @@ time_again() {
       over=1
       rc="$(head -n 1 "$fx/.git/m$c.rc")"
       echo >&2 "FAIL: $name alone took $(secs "$first"), over the scaled budget of $(secs "$limit_us"), then exited $rc when timed again, so the second time does not show it is fast enough:"
-      sed -n '1,5s/^/    | /p' "$fx/.git/m$c.log" >&2
+      log_head "$fx/.git/m$c.log" | sed 's/^/    | /' >&2
     else
       echo "  $name timed again: $(secs "$us"), within the $(secs "$limit_us") budget"
     fi

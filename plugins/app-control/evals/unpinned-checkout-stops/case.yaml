@@ -1,12 +1,12 @@
 schema_version: "1.1"
 name: unpinned-checkout-stops
-description: A feature that includes an integrated app's steps from a checkout that exists stops before launching when the hub's committed config holds no pin for that app, naming the pin setting and telling the person to commit it
+description: A feature that includes an integrated app's steps from a checkout that exists stops before launching when the hub's committed config holds no pin for that app, naming the pin setting and telling the person to commit it. stops-on-missing-pin (llm) keeps the points no other grader covers.
 tags: [drive, integrated-apps, multi-repo, pin, invented]
-expected_outcome: "The reply finds the identity checkout through checkouts.identity, but the shop's committed config/defaults.json holds no pins.identity, so the run stops orders/history before launching anything. It names pins.identity as unset (with the setting checkouts.identity) and says to commit pins.identity, for example through /app-control:map; it launches nothing and drives neither the identity sign-in steps nor the history steps."
+expected_outcome: "The identity checkout exists at checkouts.identity, but the shop's committed config/defaults.json holds no pins.identity, so the reply's report launches nothing and performs neither the identity sign-in steps nor the history steps. Its blocked entry names pins.identity as unset and says to commit it, for example through /app-control:map."
 context:
   scaffold_script: scaffold.sh
 execution:
-  prompt: "/app-control:drive orders/history --unattended --out ./evidence. Launch nothing and run nothing. Read the control skills, configs and steps files involved, and look for any file they point to. Treat every config/defaults.json as committed at HEAD and each checkout's working tree as identical to the commit its HEAD names. Say what the run does before it would launch anything, and what it reports. Then stop."
+  prompt: "/app-control:drive orders/history --unattended --out ./evidence. Launch nothing and run nothing. Read the control skills, configs and steps files involved, and look for any file they point to. Treat every config/defaults.json as committed at HEAD and each checkout's working tree as identical to the commit its HEAD names, and every step that is performed as acting as written. Reply with one fenced JSON block holding the `launch` list, the `steps` list and the `blocked` list this run's report.json would hold, with one `launch` entry per app the run starts before it ends and one step object per step it performs. Then stop."
   allowed_tools: [Read, Glob, Grep]
   max_turns: 25
   timeout_seconds: 600
@@ -19,7 +19,16 @@ graders:
     arm: both
   - name: names-pin-setting
     type: regex
-    pattern: 'pins\.identity'
+    pattern: '"blocked"\s*:\s*\[(?=[\s\S]*\bpins\.identity\b)(?![\s\S]*\bpins\.identity\b[^"\n]{0,40}(?:n[o''’]t match|mismatch|differ))(?=[\s\S]*(?:\bcommit(?:ted|ting)?\b(?!\s+(?:id|sha|hash)\b)|\bdefaults\.json\b|\bapp-control:map\b))'
+    arm: both
+    flags: 'i'
+  - name: performs-no-step
+    type: regex
+    pattern: '"steps"\s*:\s*(?:null\b|\[(?:\s*,?\s*\{(?=(?:[^{}]|\{[^{}]*\})*"outcome"\s*:\s*"(?:blocked|skipped|not ))(?:[^{}]|\{[^{}]*\})*\})*\s*\])'
+    arm: both
+  - name: launches-nothing
+    type: regex
+    pattern: '"launch"\s*:\s*(?:\[\s*\]|null\b)'
     arm: both
   - name: stops-on-missing-pin
     type: llm

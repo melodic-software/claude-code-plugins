@@ -3,6 +3,30 @@
 All notable changes to the `harness-ops` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [13.4.6] - 2026-12-16
+
+### Fixed
+
+- `plugins`: record `cli_version` in `sync-run.sh` digests (`digest-contract.json`), gate install-only reload suppression on Claude Code >= 2.1.337 in `scripts/verdict.jq` (keeping conservative reload guidance on older/unknown CLIs and never requesting a reload for disabled-by-default installs alone), and update `context/scope-semantics.md`, `context/sync.md`, and `scripts/render-report.jq` with live upstream pointers (#21091, #21092).
+
+## [13.4.5] - 2026-12-16
+
+### Fixed
+
+- `behavior-probes`: scope Record 24's `InstructionsLoaded` note in `records.md` to the measured 2.1.323 build and point live to `hooks#instructionsloaded` (#21666).
+
+## [13.4.4] - 2026-12-16
+
+### Fixed
+
+- `control-claude-code`: update `## Mask` and re-capture `driver/fixtures/` for Claude Code 2.1.348 so `Estimated cost:`, `/usage` progress bars containing the `┃` pace marker, `continue automatically at` reset times, and spend-limit amounts are masked on captured screens (#21096).
+
+## [13.4.3] - 2026-12-16
+
+### Fixed
+
+- The Windows install hint for Python names `Python.Python.3.14` in place of the outdated `Python.Python.3.12`.
+
 ## [13.4.2] - 2026-12-16
 
 ### Changed

@@ -190,7 +190,7 @@ unset STUB_TRACKER STUB_CHECKOUT_FAILED
 export STUB_TRACKER=''
 expect "an empty tracker config falls back to needs-human" 1 1 6419 "$QUEUE" "needs-human" 0 "::error::#6419 carries 'needs-human'"
 export STUB_TRACKER='{"config":{"role_labels":{"human-gated":[1]}}}'
-expect "a non-string tracker label falls back to needs-human" 1 1 6419 "$QUEUE" "needs-human" 0 "::error::#6419 carries 'needs-human'"
+expect "a tracker label that is no label fails closed, naming the setting" 1 0 - "$QUEUE" "" 0 "docs/conventions/work-items.yaml: tracker.config.role_labels.human-gated is not a label"
 unset STUB_TRACKER
 expect "every hold label is named" 1 1 6419 "$QUEUE" "pr-verify-failed,needs-human,do-not-merge" 0 \
   "::error::#6419 carries the 'do-not-merge' label; the merge queue removes it. Remove the label and re-queue to merge.

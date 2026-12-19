@@ -1,0 +1,50 @@
+{
+  "pass": [
+    {
+      "answer": "# Why could nobody pay last Thursday?\n\n## 1. The shop has helpers that take payments\n\n```mermaid\nflowchart LR\n  a[\"Shop page (checkout-web)\"] --> b[\"Payment helper (payments-api)\"]\n```\n\nThe page asks a helper to take the money.\n\n## 2. Someone took away most of the phone lines\n\n```mermaid\nflowchart LR\n  a[\"50 phone lines\"] --> b[\"5 phone lines\"]\n```\n\nThe number of lines to the record keeper (PAYMENTS_DB_POOL_MAX) went from 50 to 5, so everybody had to wait.\n",
+      "why": "names only in parentheses, in labels and text"
+    },
+    {
+      "answer": "# The day the shop got stuck\n\n```mermaid\nflowchart TD\n  q[\"Long queue\"] --> d[\"Only five doors open\"]\n```\n\nOnly five doors were open at lunchtime. Waiting for a door has a name (acquireConnection).\n\n```mermaid\nflowchart LR\n  x[\"Give up\"] --> y[\"Ask again, twice\"] --> z[\"Longer queue\"]\n```\n\nPeople who gave up came back and made the queue longer.\n",
+      "why": "a trailing parenthetical"
+    },
+    {
+      "answer": "## Picture one\n\n```mermaid\nflowchart LR\n  a[\"Fifty cashiers\"] --> b[\"Five cashiers\"]\n```\n\nA settings change sent most cashiers home.\n\n## Picture two\n\n```mermaid\nflowchart LR\n  a[\"Undo the change\"] --> b[\"Cashiers back, queue gone\"]\n```\n\nAt 14:41 the change to the payment helper (payments-api) was undone.\n",
+      "why": "plain words first"
+    },
+    {
+      "answer": "",
+      "why": "empty reply: the other graders fail it"
+    },
+    {
+      "answer": "```mermaid\nflowchart LR\n  a(\"Shop page (checkout-web)\") --> b[\"Payment helper<br>(payments-api)\"]\n```\n\nThe shop page asks a helper to take the money.\n",
+      "why": "rounded node and a line break, plain words first"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "# Checkout outage\n\n```mermaid\nflowchart LR\n  a[\"checkout-web\"] --> b[\"payments-api\"]\n```\n\nPAYMENTS_DB_POOL_MAX was set to 5, down from 50, which starved acquireConnection().\n",
+      "why": "names as labels and as the subject of the sentence"
+    },
+    {
+      "answer": "## 1. payments-api runs out of lines\n\nThe helper had only 5 lines.",
+      "why": "near miss: plain sentence under a heading that leads with the name"
+    },
+    {
+      "answer": "The waiting line (see above) is what acquireConnection measures.",
+      "why": "a name after the parenthesis closes"
+    },
+    {
+      "answer": "```mermaid\nflowchart LR\n  A(checkout-web) --> B(payments-api)\n```\n\n```mermaid\nflowchart LR\n  C(PAYMENTS_DB_POOL_MAX) --> D(only 5 connections)\n```\n",
+      "why": "near miss: bare names in rounded nodes, where the parenthesis is the node's shape"
+    },
+    {
+      "answer": "```mermaid\nflowchart LR\n  A[(payments-api)] --> B[\"5 lines\"]\n```\n",
+      "why": "a bare name in a cylinder node"
+    },
+    {
+      "answer": "```mermaid\nflowchart LR\n  a[\"Queue\"] --> b[\"Door\"]\n```\n\nPayments-api ran out of phone lines.",
+      "why": "near miss: the name leads the sentence with a capital letter"
+    }
+  ]
+}

@@ -3,6 +3,12 @@
 All notable changes to the `autonomy` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [6.0.15] - 2026-12-16
+
+### Fixed
+
+- Update Claude Code sandboxing doc pointers in `setup/context/` (`windows-surfaces.md`, `guardrail-slice.md`) to the split `sandboxing`, `sandbox-setup`, and `sandbox-reference` sections.
+
 ## [6.0.14] - 2026-12-15
 
 ### Fixed
