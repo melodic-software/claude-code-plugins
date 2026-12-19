@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# test-scope: plugins/source-control/lib/fixtures/gh-issue-artifact-list.json
 set -uo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -32,7 +33,18 @@ if [[ "$1 $2" == "extension list" ]]; then
 fi
 printf '%s\n' "$*" >>"$FAKE_GH_CALLS"
 if [[ "${1:-} ${2:-} ${3:-}" == "issue artifact list" ]]; then
-  printf '%s\n' "${FAKE_ISSUE_ARTIFACTS_JSON:-[]}"
+  # Project the captured producer sample to the requested --json fields, as gh does.
+  fields=""
+  while (($#)); do
+    [[ "$1" == "--json" ]] && fields="$2"
+    shift
+  done
+  src="${FAKE_ISSUE_ARTIFACTS_FILE:-}"
+  if [[ -n "$src" && -n "$fields" ]]; then
+    jq --arg f "$fields" '[.[] | with_entries(select(.key as $k | ($f | split(",") | index($k))))]' "$src"
+  else
+    printf '[]\n'
+  fi
   exit "${FAKE_GH_LIST_EXIT:-0}"
 fi
 exit "${FAKE_GH_EXIT:-0}"
@@ -40,6 +52,11 @@ SH
 chmod +x "$TEST_TMPDIR/bin/gh"
 export GHX_BIN="$TEST_TMPDIR/bin/gh"
 export FAKE_GH_CALLS="$CALLS"
+CAPTURED_LIST="$SCRIPT_DIR/fixtures/gh-issue-artifact-list.json"
+command -v jq >/dev/null 2>&1 || {
+  printf 'gh-artifacts.test.sh: jq not on PATH; skipping\n' >&2
+  exit 0
+}
 
 : >"$CALLS"
 gh_pr_artifact_publish --pr 42 --name verification-evidence --type embedded_html --commit abc123 --body-file /tmp/e.md --repo o/r --attach /tmp/a.png
@@ -62,10 +79,28 @@ assert_eq "issue artifact publish creates when absent" \
   "$(cat "$CALLS")"
 
 : >"$CALLS"
-FAKE_ISSUE_ARTIFACTS_JSON='[{"number":3,"name":"other"},{"number":7,"name":"mutation-report"},{"number":11,"name":"mutation-report"}]' \
-  gh_issue_artifact_publish --issue 10 --name mutation-report --type plan --body-file /tmp/m.md --repo o/r --attach /tmp/s.png
-assert_eq "issue artifact publish edits latest matching artifact in place" \
-  $'issue artifact list 10 --json number,name -R o/r\nissue artifact edit 10 11 --body-file /tmp/m.md -R o/r --attach /tmp/s.png' \
+FAKE_ISSUE_ARTIFACTS_FILE="$CAPTURED_LIST" \
+  gh_issue_artifact_publish --issue 42 --name report.html --type embedded_html --body-file /tmp/m.md --repo o/r --attach /tmp/s.png
+assert_eq "issue artifact publish edits matching artifact from captured list in place" \
+  $'issue artifact list 42 --json number,name -R o/r\nissue artifact edit 42 2 --body-file /tmp/m.md -R o/r --attach /tmp/s.png' \
+  "$(cat "$CALLS")"
+
+: >"$CALLS"
+FAKE_ISSUE_ARTIFACTS_FILE="$CAPTURED_LIST" \
+  gh_issue_artifact_publish --issue 42 --name mutation-report --type plan --body-file /tmp/m.md --repo o/r
+assert_eq "issue artifact publish creates when captured list has no matching name" \
+  $'issue artifact list 42 --json number,name -R o/r\nissue artifact create 42 --name mutation-report --body-file /tmp/m.md --type plan -R o/r' \
+  "$(cat "$CALLS")"
+
+# Duplicate names: append a copy of a captured record with a higher number,
+# keeping every other field of the real producer shape intact.
+DUP_LIST="$TEST_TMPDIR/dup-list.json"
+jq '. + [(.[] | select(.name == "plan.md")) | .number = 5]' "$CAPTURED_LIST" >"$DUP_LIST"
+: >"$CALLS"
+FAKE_ISSUE_ARTIFACTS_FILE="$DUP_LIST" \
+  gh_issue_artifact_publish --issue 42 --name plan.md --type plan --body-file /tmp/m.md --repo o/r
+assert_eq "issue artifact publish edits latest of duplicate-named captured artifacts" \
+  $'issue artifact list 42 --json number,name -R o/r\nissue artifact edit 42 5 --body-file /tmp/m.md -R o/r' \
   "$(cat "$CALLS")"
 
 : >"$CALLS"
