@@ -8,7 +8,9 @@
   workflow sets `allowed_bots`: Decision 5.
 - Superseded in part by [#22464](https://github.com/melodic-software/claude-code-plugins/pull/22464):
   check-trusted-trigger no longer has the `dispatcher-run-id` gate of Decision 3 or the inputs
-  that configured it, since no workflow passed them.
+  that configured it, since no workflow passed them. The broker check of Decision 4 is gone too:
+  the broker refuses a request carrying `dispatcher_run_id` as an unknown field
+  ([azure-iac `release.test.mjs`:236](https://github.com/melodic-software/azure-iac/blob/9d90384bf30d68a271bc37975132355ec7c0291d/src/lanes-token-broker/test/release.test.mjs#L236)).
 
 ## Context
 

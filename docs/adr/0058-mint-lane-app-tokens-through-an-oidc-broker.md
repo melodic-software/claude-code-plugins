@@ -12,6 +12,9 @@
 - Superseded in part by `.github/workflows/pr-run-activity-write.yml`, which runs no skill: the
   Consequences residual that the claude-code-action process in the write job can request an OIDC
   token. The broker stands.
+- The dispatcher path ADR 0071 added to point 3 is gone: the broker refuses `dispatcher_run_id`
+  ([azure-iac `release.test.mjs`:236](https://github.com/melodic-software/azure-iac/blob/9d90384bf30d68a271bc37975132355ec7c0291d/src/lanes-token-broker/test/release.test.mjs#L236)), and check-trusted-trigger dropped its half in
+  [#22464](https://github.com/melodic-software/claude-code-plugins/pull/22464).
 
 ## Context
 
