@@ -1,5 +1,5 @@
 ---
-description: "Control skill /app-control:drive reads to run this repository's plugin skills in Claude Code, one plugin at a time, through the control-claude-code driver."
+description: "Control skill hub for this repository's plugin skills; pass explicitly via --hub scripts/skills/control-claude-code-plugins/SKILL.md to scripts/count-capture-sources.py or plugins/app-control/scripts/affected_features.py."
 disable-model-invocation: true
 ---
 
@@ -60,7 +60,7 @@ The driving tool's `## Mask`.
 
 ## Next
 
-/app-control:drive claude-code-plugins `<module>/<skill>`
+Pass `--hub scripts/skills/control-claude-code-plugins/SKILL.md` to `scripts/count-capture-sources.py` or `plugins/app-control/scripts/affected_features.py`.
 
 ## Gotchas
 

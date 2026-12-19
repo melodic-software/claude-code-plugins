@@ -92,7 +92,6 @@ function skillFiles() {
       "--",
       ":(glob)plugins/*/skills/**/SKILL.md",
       ":(glob)scripts/skills/**/SKILL.md",
-      ":(glob).claude/skills/**/SKILL.md",
       ":(glob)plugins/*/commands/**/*.md",
       ":(glob).claude/commands/**/*.md",
     ],

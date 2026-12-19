@@ -163,7 +163,7 @@ gate_lifecycle_map() {
 
 gate_bidi_unicode() {
   local -a bidi_files=()
-  mapfile -d '' -t bidi_files < <(git ls-files -z -- .github/workflows .github/actions AGENTS.md CLAUDE.md docs)
+  mapfile -d '' -t bidi_files < <(git ls-files -z -- .github/workflows .github/actions .claude scripts/skills AGENTS.md CLAUDE.md docs)
   node "${STANDARDS_DIR:-}/components/bidi-unicode/check-bidi-unicode.mjs" --root . "${bidi_files[@]}"
 }
 
