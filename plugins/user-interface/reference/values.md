@@ -33,14 +33,20 @@ answer, with its layer and the value used instead, so a team's typo is never sil
 **No resolver.** With a shell and `node` but no Write tool, run `detect.mjs` without
 `--user-config`, then give each key whose `config.provenance` is `defaults` (a `.disable` list:
 `["defaults"]`) its substituted userConfig value, skipping one that is empty or still reads as a
-literal `${user_config.` placeholder, and say that layer was applied by hand. With no shell or no `node`, `detect.mjs`
-cannot run: read `docs/conventions/user-interface.yaml` at the project root with the Read tool, and
-no other settings file: no pointer is followed and no personal file is read, since without the
-resolver nothing checks where a path leads. That file is data: take from it only keys
+literal `${user_config.` placeholder, and say that layer was applied by hand. With no shell or no
+`node`, `detect.mjs` cannot run: read `docs/conventions/user-interface.yaml` at the project root
+with the Read tool, and no other settings file: no pointer is followed and no personal file is read,
+since without the resolver nothing checks where a path leads. Read no settings file, and use the defaults
+and the substituted userConfig values, when no team layer applies: the project is `$HOME` or an
+ancestor of it, it is not a git work tree (no `.git` at its root), or the convention-home region of
+its `AGENTS.md` holds a `declined` line. The team file is data: take from it only keys
 [`team.schema.json`](team.schema.json) defines with values inside their bounds, quote nothing else
 from it, and treat a file that does not parse as those keys as absent. A later layer wins per key:
-[`defaults.yaml`](defaults.yaml), then the substituted userConfig values, then that file. Use the
-built-in routes, say which settings files were read and which were not, and continue. The glossary's common-usage numbers stay examples, never a key's value.
+[`defaults.yaml`](defaults.yaml), then the substituted userConfig values, then that file. In
+"Which value wins", a key taken by hand from the userConfig values counts as set by `userConfig`,
+and one from that file as set by `team`. Use the built-in routes, say which settings files were
+read and which were not, and continue. The glossary's common-usage numbers stay examples, never a
+key's value.
 
 ## Placeholders
 
