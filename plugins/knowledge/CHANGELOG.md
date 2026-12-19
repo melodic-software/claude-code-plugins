@@ -4,6 +4,15 @@ All notable changes to the `knowledge` plugin are recorded here. The `version` i
 `.claude-plugin/plugin.json` is the delivery vehicle. A consumer receives a change
 only after that version increases.
 
+## [3.8.7] - 2026-12-19
+
+### Changed
+
+- Shared `html2md.py`, `yaml-subset.mjs`, `setup-apply.mjs`, `media_captions.py` synced to escape raw invisible Unicode codepoints; no functional change.
+
+- **chore(deps-dev): bump @types/node from 26.6.11 to 26.6.12 in /plugins/knowledge/skills/video-digest/extraction in the npm-minor-patch group across 1 directory** (#22413).
+  - `@types/node` 26.6.11→26.6.12
+
 ## [3.8.6] - 2026-12-19
 
 ### Fixed

@@ -3,6 +3,36 @@
 All notable changes to the `source-control` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [21.2.0] - 2026-12-19
+
+### Added
+
+- Add idempotent upsert-by-name Issue Artifact support and `--type` validation in `lib/gh-artifacts.sh`, register optional `gh-pr-artifact` in `prerequisites.json`, and bump the `evidence.md` fallback `gh` pin to `2.108.0`.
+
+- Unattended `scripts/worktree-cleanup.sh` sharing settings (`worktree_held_release_days` defaulting to `worktree_stale_days`), host lock, 4-source fail-closed in-use checks (Claude Code, Codex, Antigravity, running processes), non-mutating age computation, decision rubric, and nested-repo-safe recovery archiving with `worktree-reap.sh`.
+
+### Changed
+
+- `worktree-reap.sh` now holds a landed worktree with leftover files for `worktree_held_release_days`, which defaults to `worktree_stale_days` (14) instead of 30.
+- `worktree-reap.sh` now removes detached, dirty and unlanded worktrees untouched for `worktree_stale_days`, with `--force` when dirty, and deletes their branches after writing a `refs/reaped/` recovery ref and archive.
+- `worktree-reap.sh` now removes a landed, clean worktree whose remote branch still exists once it passes the age check, instead of keeping it as `remote-not-gone`.
+- `worktree-reap.sh` exits 3 and removes nothing when the in-use check cannot cover every source.
+- `worktree-reap.sh` and `worktree-cleanup.sh` reach `ssh://` remotes with the user's global or system `core.sshCommand` instead of plain `ssh`; a repository's own setting stays ignored.
+- The in-use check reads only the arguments of a non-dumpable process such as `ssh-agent`, and prints an `in-use: partly checked:` line naming it.
+- Parallelized `landed-work.sh` with stranded-only peer detection and `GIT_NO_LAZY_FETCH=1`, updated `worktree-claim.sh stale` to ignore the calling session transcript, added `--skip-dry-run` to `reap-orphaned-plugin-records.sh`, and refreshed `skills/worktree/context/cleanup.md`.
+
+- The merge flow's post-merge step now states that the reaper host provisioning schedules removes merged, clean worktrees, and that the merge flow never removes them by hand.
+
+- Shared `html2md.py`, `yaml-subset.mjs`, `setup-apply.mjs`, `media_captions.py` synced to escape raw invisible Unicode codepoints; no functional change.
+
+### Fixed
+
+- The merge risk check reads a long single line, such as minified JSON or many `uses:` keys, in well under a second where it could take minutes.
+- The merge risk check holds an over-long `retention-days` value with its reason instead of failing to read it.
+
+- `worktree-root-resolve.sh --all` lists the global `worktreeroot.path` and every `includeIf` root however the caller's working directory matches, so a worktree reap run from inside a repository an `includeIf` covers still scans the global root; a repository's own resolution keeps last-wins.
+- The session-end hook drops worktree-root lists it cached before this fix, so it stops skipping the global root at once instead of after its 24-hour cache expiry.
+
 ## [21.1.0] - 2026-12-19
 
 ### Added

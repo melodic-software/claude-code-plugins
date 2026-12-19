@@ -3,6 +3,12 @@
 All notable changes to `repo-fleet-hygiene` are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [0.28.54] - 2026-12-19
+
+### Fixed
+
+- `worktree-root-resolve.sh --all` lists the global `worktreeroot.path` and every `includeIf` root however the caller's working directory matches, so a worktree reap run from inside a repository an `includeIf` covers still scans the global root; a repository's own resolution keeps last-wins.
+
 ## [0.28.53] - 2026-12-19
 
 ### Fixed

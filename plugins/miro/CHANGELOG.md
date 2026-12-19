@@ -3,6 +3,14 @@
 All notable changes to the `miro` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [0.6.74] - 2026-12-19
+
+### Changed
+
+- **chore(deps-dev): bump the npm-minor-patch group across 1 directory with 2 updates** (#22408).
+  - `@biomejs/biome` 2.6.10→2.6.11
+  - `@types/node` 26.6.11→26.6.12
+
 ## [0.6.73] - 2026-12-19
 
 ### Fixed
