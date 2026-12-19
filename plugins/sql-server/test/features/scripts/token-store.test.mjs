@@ -75,7 +75,7 @@ describe('scriptDigest', () => {
   it('keeps line ends as written: a CRLF copy and an LF copy differ', () =>
     assert.notEqual(scriptDigest('SELECT 1\r\nGO\r\n'), scriptDigest('SELECT 1\nGO\n')));
   it('hashes UTF-8 bytes, so a byte order mark changes the digest', () =>
-    assert.notEqual(scriptDigest('﻿SELECT 1'), scriptDigest('SELECT 1')));
+    assert.notEqual(scriptDigest('\ufeffSELECT 1'), scriptDigest('SELECT 1')));
   it('throws a TypeError for a value that is not a string', () => assert.throws(() => scriptDigest(undefined), TypeError));
   it('throws a TypeError for text with a lone surrogate, which has no UTF-8 form', () =>
     assert.throws(() => scriptDigest('SELECT \ud800'), TypeError));

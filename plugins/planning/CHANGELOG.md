@@ -2276,7 +2276,7 @@ All notable changes to the `planning` plugin are documented here. Format follows
 
 ### Changed
 
-- The interview's emoji anchors are now on by default: `use_emoji_question_markers` defaults to `true`, so each round question leads with ❓ and its recommendation with ➡️ in the terminal and on the page ([#6233](https://github.com/melodic-software/claude-code-plugins/issues/6233)). Set the option to `false` for plain text; a user instruction against emoji still wins, and the ledger, register and Brief stay plain. On the page, `round.sh ensure-running --emoji-markers` now reads only `false`, `0`, `no` and `off` as off, so an empty value or an unexpanded `user_config` token means on; a new data dir records `true`, and a `questions.json` without `meta.emojiMarkers` shows the anchors.
+- The interview's emoji anchors are now on by default: `use_emoji_question_markers` defaults to `true`, so each round question leads with ❓ and its recommendation with ➡ in the terminal and on the page ([#6233](https://github.com/melodic-software/claude-code-plugins/issues/6233)). Set the option to `false` for plain text; a user instruction against emoji still wins, and the ledger, register and Brief stay plain. On the page, `round.sh ensure-running --emoji-markers` now reads only `false`, `0`, `no` and `off` as off, so an empty value or an unexpanded `user_config` token means on; a new data dir records `true`, and a `questions.json` without `meta.emojiMarkers` shows the anchors.
 
 ## [2.9.0] - 2026-11-05
 
@@ -4080,7 +4080,7 @@ All notable changes to the `planning` plugin are documented here. Format follows
 - A "Why you're here" intro greets guests before question 1. The owner can hide an answer until they show it again, or edit it with the earlier versions kept for the owner alone, can hold new joins for approval (at most 20 waiting, listed in join order with a device hint), and sees a locked answer they edited marked as edited, in the page and in the round Claude reads. People react to chat messages with emoji.
 - The owner can merge a second identity of their own (another device's join) into the owner: its answers, votes, reactions, chat and requests become the owner's and its link stops working. The owner is never merged into anyone, and a refused merge shows the session's reason.
 - A proposal made into a question gathers answers (people react, nobody locks or disagrees). A session imported from the prototype infers each question's purpose from its format: a "Did you mean this?" confirm is a poll, a choice decides, and a free-text question gathers unless it was locked, voted on or carried Claude's recommendation. Claude can correct a question's purpose with a `set-purpose` op, under the same rules as the owner's purpose control.
-- Anyone on a shared session can report a problem with the page, with an optional screenshot that only the owner sees. A report reaches Claude only when the owner picks Ask Claude about this report; Claude then reads it as data, reads its picture only through the `upload-reader` agent, and proposes a fix to the owner. Presence dots show who is here, away or offline, a person can give one answer several reactions at once (👍 or 👎, plus ❤️ and 💡), and Propose sits in the question list.
+- Anyone on a shared session can report a problem with the page, with an optional screenshot that only the owner sees. A report reaches Claude only when the owner picks Ask Claude about this report; Claude then reads it as data, reads its picture only through the `upload-reader` agent, and proposes a fix to the owner. Presence dots show who is here, away or offline, a person can give one answer several reactions at once (👍 or 👎, plus ❤ and 💡), and Propose sits in the question list.
 - A vote, any reaction, a Disagree or a Pass now counts as taking part: the question list marks each question Answered, Took part or Open, only Open counts as not answered, and the Host view's behind count and the round Claude reads use the same rule. Once one other person has answered, a question not asked of you by name goes optional ("Levi answered. 👍 if you agree, or Pass"). Pass works on every purpose, with an optional reason and undo, and a Pass on a poll shows no results. A question can be asked of named people, set by Claude from "@name" or by the owner; it stays open for them, and their Pass needs a reason. The round Claude reads adds who endorsed each gathered answer, who passed and why, how many stayed silent, and who a targeted question is still missing.
 - When Claude stops responding while it prepares the next round, the owner can reset the round from the Host view, behind a confirm step: the round reopens for answers, guests see it open again, and a still-running Claude learns of the reset from a `round-reset` event and has its late round refused.
 - A late joiner sees which closed round still takes answers, with a link to its first open question, in the welcome card and above the current round; votes and reactions given on a closed round reach the next round Claude reads as late, like answers.
@@ -6175,7 +6175,7 @@ All notable changes to the `planning` plugin are documented here. Format follows
 
 - **`interview`: emoji anchors on by default.** `use_emoji_question_markers`
   stays a userConfig boolean and now defaults to `true`, matching the upstream
-  mattpocock/skills `grilling` ❓/➡️ shape. Inline rounds lead with those
+  mattpocock/skills `grilling` ❓/➡ shape. Inline rounds lead with those
   prefixes when the option is true; set it false for plain text. The option
   stays presentational: `Q<N>` is still the answer handle, and the ledger,
   register, and Brief stay undecorated. An existing install that already stored
@@ -6709,7 +6709,7 @@ All notable changes to the `planning` plugin are documented here. Format follows
 
 - **`interview`: opt-in emoji anchors for inline rounds.** New `userConfig` boolean
   `use_emoji_question_markers` (default off): each round question's `Q<N>:` line leads with ❓
-  and its `My recommendation:` line with ➡️, decoration of the existing single verdict marker,
+  and its `My recommendation:` line with ➡, decoration of the existing single verdict marker,
   never a second one. Conversational rendering only; the ledger, register, and Brief stay
   plain, and `Q<N>` remains the answer handle. (Shape from upstream mattpocock/skills
   `grilling` v1.2; registry: the marketplace repository's `docs/upstream/mattpocock-skills.md`.)

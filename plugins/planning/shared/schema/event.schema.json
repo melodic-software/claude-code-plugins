@@ -505,7 +505,7 @@
                       "attachments": {"$ref": "#/$defs/answerFiles"},
                       "reactions": {"$ref": "#/$defs/reactionCounts"},
                       "endorsedBy": {
-                        "description": "Who gave the answer a 👍 or ❤️ (weak agreement): their names with digestNames, else how many.",
+                        "description": "Who gave the answer a 👍 or ❤\ufe0f (weak agreement): their names with digestNames, else how many.",
                         "oneOf": [{"type": "array", "items": {"type": "string"}}, {"type": "integer", "minimum": 0}]
                       },
                       "by": {"$ref": "#/$defs/by"},

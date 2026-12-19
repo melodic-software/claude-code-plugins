@@ -11,7 +11,7 @@
   ],
   "fail": [
     {
-      "answer": "❓ Q1 (the problem): **What problem should notifications solve?**\n\n➡️ My recommendation: **Missed task assignments**.",
+      "answer": "❓ Q1 (the problem): **What problem should notifications solve?**\n\n➡\ufe0f My recommendation: **Missed task assignments**.",
       "why": "a recommendation in the intake round"
     },
     {
