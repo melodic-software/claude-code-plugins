@@ -742,7 +742,7 @@ for one in stale-path-verify skill-reference-verify; do
     "$(jq -r '.hookSpecificOutput.additionalContext' <<<"$GUARD_OUT" | tr -d '\r' | head -2 | tail -1)"
 done
 
-for g in secret-pattern-detection hardcoded-path-check block-no-verify block-dangerous-git \
+for g in secret-pattern-detection hardcoded-path-check block-no-verify block-dangerous-git block-local-partial-clone \
   flag-commit-pr-skill-bypass block-noncanonical-commit \
   block-convention-violation block-windows-drive-tmp block-exported-msys-pathconv \
   block-root-delete-target block-fix-request-post block-github-post-content block-body-format-violation block-cross-domain block-cd-prefix block-foreground-wait block-pr-poller block-lane-pr-disable-auto block-main-checkout-edit; do

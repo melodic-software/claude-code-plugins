@@ -15,6 +15,7 @@ declare -A GUARD_FIELDS=(
   ["block-credential-read.sh"]='.tool_input.command'
   ["block-cross-domain.sh"]='.tool_input.command .tool_name .cwd'
   ["block-dangerous-git.sh"]='.tool_input.command .cwd .tool_name'
+  ["block-local-partial-clone.sh"]='.tool_input.command .tool_name .cwd'
   ["block-fix-request-post.sh"]='.tool_input.command .tool_name .cwd'
   ["block-github-post-content.sh"]='.tool_input.command .tool_name .cwd'
   ["block-exported-msys-pathconv.sh"]='.tool_input.command .tool_name'
