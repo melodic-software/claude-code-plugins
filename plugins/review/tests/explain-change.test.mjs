@@ -1525,3 +1525,201 @@ describe("read-only boundary", () => {
     }
   });
 });
+
+describe("publish-pr-artifact", () => {
+  const PUBLISH_ARTIFACT = join(SKILL, "scripts/publish-pr-artifact.mjs");
+
+  test("SKILL.md wires publish-pr-artifact.mjs and grants it in allowed-tools", () => {
+    const skill = readFileSync(join(SKILL, "SKILL.md"), "utf8");
+    assert.match(skill, /scripts\/publish-pr-artifact\.mjs" <page> --facts <dir>\/facts\.json/);
+    assert.match(/^allowed-tools: (.*)$/m.exec(skill)[1], /publish-pr-artifact\.mjs/);
+  });
+
+  test("publishes markdown and self-contained HTML digests, blocks secrets and connected pages, and honors GH_ARTIFACTS_DISABLED", async () => {
+    const { publishPrArtifact } = await import(pathToFileURL(PUBLISH_ARTIFACT).href);
+    const dir = mkdtempSync(join(scratch, "pr-art-"));
+    const mdFile = join(dir, "digest.md");
+    writeFileSync(mdFile, "# Change digest\n\nClean summary.\n");
+    const secretFile = join(dir, "secret.md");
+    writeFileSync(secretFile, `token = ghp_${"A".repeat(36)}\n`);
+    const badHtml = join(dir, "connected.html");
+    writeFileSync(badHtml, '<meta http-equiv="Content-Security-Policy" content="connect-src http://127.0.0.1:4321">');
+
+    const publicLookup = () => "PUBLIC";
+    const calls = [];
+    const fakeGh = (args) => {
+      calls.push(args);
+      if (args[0] === "extension" && args[1] === "list") {
+        return { status: 0, stdout: "gh pr-artifact\tgithub/gh-pr-artifact\tv0.5.1\n", stderr: "" };
+      }
+      return { status: 0, stdout: "published\n", stderr: "" };
+    };
+
+    const ok = publishPrArtifact({
+      page: mdFile,
+      repo: "melodic-software/example",
+      pr: "42",
+      lookup: publicLookup,
+      commit: "abcdef1234567",
+      env: {},
+      execGh: fakeGh,
+    });
+    assert.equal(ok.exit, 0);
+    assert.equal(ok.result.medium, "pr-artifact");
+    assert.equal(ok.result.type, "generic");
+    assert.deepEqual(calls[1], [
+      "pr-artifact",
+      "publish",
+      "42",
+      "-R",
+      "melodic-software/example",
+      "--name",
+      "pr-change-explainer",
+      "--body-file",
+      mdFile,
+      "--type",
+      "generic",
+      "--commit",
+      "abcdef1234567",
+    ]);
+
+    const disabled = publishPrArtifact({
+      page: mdFile,
+      repo: "melodic-software/example",
+      pr: "42",
+      lookup: publicLookup,
+      env: { GH_ARTIFACTS_DISABLED: "true" },
+      execGh: () => assert.fail("should not invoke gh when disabled"),
+    });
+    assert.equal(disabled.exit, 0);
+    assert.equal(disabled.result.medium, "file");
+
+    const refused = publishPrArtifact({
+      page: secretFile,
+      repo: "melodic-software/example",
+      pr: "42",
+      lookup: publicLookup,
+      env: {},
+      execGh: () => assert.fail("should not invoke gh on secret hit"),
+    });
+    assert.equal(refused.exit, 4);
+    assert.equal(refused.result.medium, "file");
+
+    const connected = publishPrArtifact({
+      page: badHtml,
+      repo: "melodic-software/example",
+      pr: "42",
+      lookup: publicLookup,
+      env: {},
+      execGh: () => assert.fail("should not invoke gh on invalid/connected HTML"),
+    });
+    assert.equal(connected.exit, 2);
+
+    const missingExt = publishPrArtifact({
+      page: mdFile,
+      repo: "melodic-software/example",
+      pr: "42",
+      lookup: publicLookup,
+      env: {},
+      execGh: () => ({ status: 0, stdout: "gh stack\tgithub/gh-stack\tv0.3.0\n", stderr: "" }),
+    });
+    assert.equal(missingExt.exit, 0);
+    assert.equal(missingExt.result.medium, "file");
+  });
+
+  test("refuses a public PR artifact that draws on a private cross-repo issue, an unverifiable visibility, or a machine hostname", async () => {
+    const { publishPrArtifact } = await import(pathToFileURL(PUBLISH_ARTIFACT).href);
+    const dir = mkdtempSync(join(scratch, "pr-art-vis-"));
+    const mdFile = join(dir, "digest.md");
+    writeFileSync(mdFile, "# Change digest\n\nClean summary.\n");
+    const hostFile = join(dir, "host.md");
+    writeFileSync(hostFile, "# Change digest\n\nDeployed to build01.corp.internal for checks.\n");
+    const factsPath = join(dir, "facts.json");
+    writeFileSync(factsPath, JSON.stringify({ url: "https://github.com/melodic-software/example/pull/42" }));
+    writeFileSync(join(dir, "issue-acme--secret-plans-7.json"), JSON.stringify({ number: 7, title: "private" }));
+    const lookup = (_host, repo) => (repo === "melodic-software/example" ? "PUBLIC" : "PRIVATE");
+    const noGh = () => assert.fail("should not invoke gh when the visibility gate refuses");
+    const base = { repo: "melodic-software/example", pr: "42", env: {}, execGh: noGh };
+
+    const crossRepo = publishPrArtifact({ ...base, page: mdFile, factsPath, lookup });
+    assert.equal(crossRepo.exit, 4);
+    assert.equal(crossRepo.result.medium, "file");
+    assert.match(crossRepo.result.reason, /PRIVATE source/);
+
+    const extra = publishPrArtifact({ ...base, page: mdFile, extraRepos: ["acme/secret-plans"], lookup });
+    assert.equal(extra.exit, 4);
+
+    const unknown = publishPrArtifact({ ...base, page: mdFile, lookup: () => "UNKNOWN" });
+    assert.equal(unknown.exit, 4);
+    assert.match(unknown.result.reason, /could not be verified/);
+
+    const machine = publishPrArtifact({ ...base, page: hostFile, lookup: () => "PUBLIC" });
+    assert.equal(machine.exit, 4);
+    assert.match(machine.result.reason, /PR Artifact publish to a public repository is refused/);
+
+    const calls = [];
+    const fakeGh = (args) => {
+      calls.push(args);
+      return args[0] === "extension"
+        ? { status: 0, stdout: "gh pr-artifact\tgithub/gh-pr-artifact\tv0.5.1\n", stderr: "" }
+        : { status: 0, stdout: "", stderr: "" };
+    };
+    const privateSame = publishPrArtifact({ ...base, page: hostFile, factsPath, lookup: () => "PRIVATE", execGh: fakeGh });
+    assert.equal(privateSame.exit, 0);
+    assert.equal(privateSame.result.medium, "pr-artifact");
+  });
+
+  test("publishes a valid builder-made embedded_html digest and refuses a credential inside rv-data JSON", async () => {
+    const { publishPrArtifact } = await import(pathToFileURL(PUBLISH_ARTIFACT).href);
+    const dir = mkdtempSync(join(scratch, "pr-art-html-"));
+    const baseData = {
+      title: "feat: add sample widget",
+      change: "Adds a sample widget.",
+      why: "Needed for tests.",
+      before: "None.",
+      after: "Widget present.",
+      risks: [],
+      focus: [],
+      files: [],
+    };
+    const validHtml = join(dir, "digest.html");
+    writeFileSync(validHtml, buildDigest(baseData));
+    assert.equal(validateView(readFileSync(validHtml, "utf8")).ok, true);
+
+    const secretHtml = join(dir, "secret-digest.html");
+    writeFileSync(secretHtml, buildDigest({ ...baseData, why: `leaked ghp_${"B".repeat(36)}` }));
+
+    const calls = [];
+    const fakeGh = (args) => {
+      calls.push(args);
+      return args[0] === "extension"
+        ? { status: 0, stdout: "gh pr-artifact\tgithub/gh-pr-artifact\tv0.5.1\n", stderr: "" }
+        : { status: 0, stdout: "published\n", stderr: "" };
+    };
+
+    const ok = publishPrArtifact({
+      page: validHtml,
+      repo: "melodic-software/example",
+      pr: "42",
+      commit: "abcdef1234567",
+      lookup: () => "PUBLIC",
+      env: {},
+      execGh: fakeGh,
+    });
+    assert.equal(ok.exit, 0);
+    assert.equal(ok.result.medium, "pr-artifact");
+    assert.equal(ok.result.type, "embedded_html");
+    assert.ok(calls[1].includes("--type") && calls[1].includes("embedded_html"));
+
+    const secretRefused = publishPrArtifact({
+      page: secretHtml,
+      repo: "melodic-software/example",
+      pr: "42",
+      lookup: () => "PUBLIC",
+      env: {},
+      execGh: () => assert.fail("should not invoke gh when rv-data contains a credential"),
+    });
+    assert.equal(secretRefused.exit, 4);
+    assert.equal(secretRefused.result.medium, "file");
+  });
+});
