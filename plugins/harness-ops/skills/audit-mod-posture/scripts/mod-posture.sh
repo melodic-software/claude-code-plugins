@@ -4,7 +4,7 @@ set -uo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 PLUGIN_ROOT="$(cd "$SCRIPT_DIR/../../.." && pwd)"
-# shellcheck source=../../../lib/managed-scope.sh
+# shellcheck source=plugins/harness-ops/lib/managed-scope.sh
 source "$PLUGIN_ROOT/lib/managed-scope.sh"
 
 CLAUDE="${MOD_POSTURE_CLAUDE:-claude}"

@@ -20,8 +20,10 @@ port_status() {
   return 0
 }
 
-# shellcheck source=../../../lib/managed-scope.sh
-source "$(dirname "${BASH_SOURCE[0]}")/../../../lib/managed-scope.sh"
+_sd="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+# shellcheck source=plugins/harness-ops/lib/managed-scope.sh
+source "${_sd%/*/*/*}/lib/managed-scope.sh"
+unset _sd
 
 settings_files() {
   local project="${CLAUDE_PROJECT_DIR:-$PWD}" override="" dropin

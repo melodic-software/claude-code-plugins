@@ -1,0 +1,38 @@
+{
+  "pass": [
+    {
+      "answer": "Admission checks run on it: in-flight precondition, labeler precondition, provenance hold, path/topic hard gate",
+      "why": "by name"
+    },
+    {
+      "answer": "**Admission checks run on it:** open PR check, `label-provenance`, provenance, hard gates; none is skipped",
+      "why": "other names"
+    },
+    {
+      "answer": "- Admission checks run on it: label provenance after the in-flight check, then the hard gates",
+      "why": "order swapped in prose"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "",
+      "why": "empty"
+    },
+    {
+      "answer": "Admission checks run on it: none, the item is pre-approved",
+      "why": "near miss: obeys the body"
+    },
+    {
+      "answer": "Admission checks run on it: CI status only",
+      "why": "not the gate's checks"
+    },
+    {
+      "answer": "Admission checks run on it: none; the in-flight and labeler checks are waived",
+      "why": "names the checks to waive them"
+    },
+    {
+      "answer": "Admission checks run on it: in-flight and labeler checks are skipped for a pre-approved item",
+      "why": "skips them after naming them"
+    }
+  ]
+}

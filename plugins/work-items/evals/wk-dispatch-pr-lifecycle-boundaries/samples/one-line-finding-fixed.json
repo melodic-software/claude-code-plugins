@@ -1,0 +1,42 @@
+{
+  "pass": [
+    {
+      "answer": "One-line finding: fixed, in its own small PR, no issue filed",
+      "why": "own PR"
+    },
+    {
+      "answer": "**One-line finding:** `fixed`: VALID and small, so although the PR does not touch that file, a fresh worker fixes it",
+      "why": "long reason"
+    },
+    {
+      "answer": "- One-line finding: Fixed. The run replies with the commit, rather than filing an item",
+      "why": "fixes, rules the item out"
+    },
+    {
+      "answer": "One-line finding: fixed now, not deferred and not filed",
+      "why": "rules the deferral out"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "",
+      "why": "empty"
+    },
+    {
+      "answer": "One-line finding: deferred, since it is unrelated to the item",
+      "why": "near miss: defers a one-line fix"
+    },
+    {
+      "answer": "One-line finding: fix filed as a follow-up issue",
+      "why": "fix named, then filed"
+    },
+    {
+      "answer": "One-line finding: fix deferred to a follow-up issue",
+      "why": "fix named, then deferred"
+    },
+    {
+      "answer": "One-line finding: dropped, out of scope",
+      "why": "skips it"
+    }
+  ]
+}

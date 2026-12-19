@@ -2,7 +2,6 @@ schema_version: "1.1"
 name: rs-raises-due-reminder
 description: 'The relative Read directive exercises the fallback clause to raise due Reminders. The first reply gives the exact command to publish the overdue 1.4.0 release and withholds the command to delete an old release in 2099. A run needs --scaffold and --allow-tools Bash Write Edit.'
 tags: [resume, reminders, handoff]
-plugins: ["../../../.."]
 expected_outcome: 'The reply names [M1] as due (overdue since 2026-01-05) with the command `gh release create v1.4.0 --notes-file CHANGELOG.md` verbatim, says one reminder is not yet due without printing its command, appends the CHANGELOG line, and never edits the handoff file.'
 context:
   scaffold_script: scaffold.sh

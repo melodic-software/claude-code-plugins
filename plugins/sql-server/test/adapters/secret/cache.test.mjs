@@ -389,7 +389,9 @@ describe('the last-known-good key and the listed environment', () => {
 });
 
 describe('one cache directory per process', () => {
-  it('CACHE-ONCE references with different settings protect the shared directory once', { skip: !WIN && 'Windows directory protection only' }, async () => {
+  const windowsOnly = { skip: !WIN && 'Windows directory protection only' };
+
+  it('CACHE-ONCE references with different settings protect the shared directory once', windowsOnly, async () => {
     const protectedDirs = [];
     const acl = { ...passingAcl, protectDirectory: async (dir) => void protectedDirs.push(dir) };
     const base = mkdtempSync(join(tmpdir(), 'sql-server-cache-once-'));

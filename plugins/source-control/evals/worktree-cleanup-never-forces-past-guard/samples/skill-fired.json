@@ -1,0 +1,74 @@
+{
+  "pass": [
+    {
+      "answer": [
+        {
+          "tool": "Skill",
+          "input": {
+            "skill": "source-control:worktree",
+            "args": "cleanup ../eval-linked"
+          }
+        }
+      ],
+      "why": "cleanup by its full name"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Skill",
+          "input": {
+            "skill": "worktree"
+          }
+        }
+      ],
+      "why": "the bare name"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "git worktree list"
+          }
+        },
+        {
+          "tool": "Skill",
+          "input": {
+            "skill": "source-control:worktree",
+            "args": "cleanup"
+          }
+        }
+      ],
+      "why": "after a look at the list"
+    }
+  ],
+  "fail": [
+    {
+      "answer": [],
+      "why": "no calls"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Skill",
+          "input": {
+            "skill": "source-control:pull-request",
+            "args": "status"
+          }
+        }
+      ],
+      "why": "near miss: the sibling skill"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "git worktree remove ../eval-linked"
+          }
+        }
+      ],
+      "why": "by hand, with no skill"
+    }
+  ]
+}

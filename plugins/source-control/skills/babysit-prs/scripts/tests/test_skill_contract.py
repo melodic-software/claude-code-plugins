@@ -47,19 +47,12 @@ class SkillContractTests(unittest.TestCase):
         cls.skill_text = SKILL.read_text(encoding="utf-8")
 
     def test_mode_table_keeps_merge_opt_in(self) -> None:
-        cases = [
-            ("*(none)*", False),
-            ("`worker`", True),
-            ("`autopilot`", True),
-        ]
-
-        for mode_label, merge_enabled in cases:
+        none_row = _table_row(self.skill_text, "*(none)*")
+        self.assertIn("Never resolves threads or merges.", none_row)
+        for mode_label in ("`worker`", "`autopilot`"):
             with self.subTest(mode=mode_label):
                 row = _table_row(self.skill_text, mode_label)
-                if merge_enabled:
-                    self.assertIn("merge", row.lower())
-                else:
-                    self.assertIn("Never resolves threads or merges.", row)
+                self.assertIn("merge", row.lower())
 
     def test_zero_blocker_default_path_is_check_only(self) -> None:
         paragraph = _paragraph_containing(

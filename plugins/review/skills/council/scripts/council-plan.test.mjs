@@ -1,3 +1,19 @@
+import { existsSync as _existsSync } from "node:fs";
+import { dirname as _dirname, join as _join } from "node:path";
+import { fileURLToPath as _fileURLToPath, pathToFileURL as _pathToFileURL } from "node:url";
+
+function _findPluginRoot(fromUrl) {
+  let dir = _dirname(_fileURLToPath(fromUrl));
+  while (!_existsSync(_join(dir, ".claude-plugin", "plugin.json"))) {
+    const parent = _dirname(dir);
+    if (parent === dir) throw new Error(`Could not locate plugin root from ${fromUrl}`);
+    dir = parent;
+  }
+  return dir;
+}
+const _PLUGIN_ROOT = _findPluginRoot(import.meta.url);
+const _pluginPath = (rel) => _join(_PLUGIN_ROOT, rel);
+const _pluginUrl = (rel) => _pathToFileURL(_pluginPath(rel));
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
@@ -5,7 +21,7 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { after, describe, test } from "node:test";
 import { fileURLToPath } from "node:url";
-import { parse } from "../../../lib/yaml-subset.mjs";
+const { parse } = await import(_pluginUrl("lib/yaml-subset.mjs").href);
 import { DEFAULTS, globToRegExp, memberResult, resolveConfig, selectPanel } from "./council-plan.mjs";
 process.env.GIT_CONFIG_GLOBAL ??= "/dev/null";
 process.env.GIT_CONFIG_NOSYSTEM = "1";

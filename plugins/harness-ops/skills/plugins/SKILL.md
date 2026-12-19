@@ -248,14 +248,12 @@ Any other set value runs as `ask` and is named in the report. With the `all` tar
 policy installs nothing on its own (see "Marketplace resolution";
 [context/gotchas.md](context/gotchas.md) has the incident).
 
-We treat each `${user_config.*}` token in step 1's command as rendering the configured word only
-when the key is set in a scope Claude Code reads `pluginConfigs` from
-([settings reference: pluginConfigs](https://code.claude.com/docs/en/settings-reference#pluginconfigs)),
-never a project's `.claude/settings.json` or `.claude/settings.local.json`; an unset key leaves the
-literal placeholder token, which `sync-run.sh` reads as the default.
-[context/scope-semantics.md](context/scope-semantics.md) "`userConfig`: an unset key renders the
-literal placeholder" holds the read path and the probe record: read it when a rendered value looks
-wrong.
+Each `${user_config.*}` token in step 1 renders the configured value when set in a `pluginConfigs`
+scope ([settings reference: pluginConfigs](https://code.claude.com/docs/en/settings-reference#pluginconfigs)),
+never project or local settings. When unset, keys with a manifest `default` substitute that default,
+while keys without one stay literal; `sync-run.sh` accepts both shapes (literal kept for older
+releases). See [context/scope-semantics.md](context/scope-semantics.md) "`userConfig`: unset keys
+with a `default` substitute; keys without stay literal" for the read path and probe record.
 
 ## userConfig: `directory_source_pull`
 
@@ -279,8 +277,8 @@ Whether `sync` also updates the lagging project and local records of every other
 flag, which is position-independent like `--allow-downgrade`. [context/sync.md](context/sync.md)
 Step 3a says why it is off by default.
 
-**Configured value: `${user_config.update_other_paths}`**. The unset placeholder token here means the
-default, `false`.
+**Configured value: `${user_config.update_other_paths}`**. Unset substitutes `false` (or stays
+literal on older releases); both mean `false`.
 
 ## userConfig: `quiet_auto_update_marketplaces`
 

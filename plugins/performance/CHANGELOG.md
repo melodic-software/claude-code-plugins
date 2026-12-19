@@ -3,6 +3,22 @@
 All notable changes to the `performance` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [0.17.26] - 2026-12-19
+
+### Fixed
+
+- The shared prerequisites checker no longer lets a check install Python by default. It sets `PYTHON_MANAGER_AUTOMATIC_INSTALL=false` for every tool it probes, so on Windows the Python install manager does not download a runtime when a check starts `python3`. A settings file or policy that turns automatic install on still applies.
+
+- `docs-lookup-procedure`: the fetch step removes its output directory in the same call unless a read page was not cached, so fetch directories no longer pile up in temp.
+
+- `spawn-census.sh`: the shim example uses `%LOCALAPPDATA%` (or `~/.cache` outside Windows) instead of a machine-specific path.
+
+## [0.17.25] - 2026-12-16
+
+### Fixed
+
+- The Windows install hint for Python names `Python.Python.3.14` in place of the outdated `Python.Python.3.12`.
+
 ## [0.17.24] - 2026-12-16
 
 ### Changed

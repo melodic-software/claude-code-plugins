@@ -2,7 +2,7 @@
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../../.." && pwd)"
-# shellcheck source=../../../scripts/lib/suite-toolchains.sh
+# shellcheck source=scripts/lib/suite-toolchains.sh
 . "$ROOT/scripts/lib/suite-toolchains.sh"
 
 SUITES="${SUITES:-[]}"

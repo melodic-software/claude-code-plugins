@@ -53,7 +53,10 @@ test('turn-end trigger is off by default', async ($, on) => {
   expect(w.forks.length).toBe(0)
 })
 
-test('turn-end trigger, when on, checks a tool-using turn and skips one with no tools or an abort', { options: { observer_turn_end_check: true } }, async ($, on) => {
+const TURN_END_CHECK = { options: { observer_turn_end_check: true } }
+const STEP_CHECK_OFF = { options: { observer_step_check: false } }
+
+test('turn-end trigger, when on, checks a tool-using turn and skips one with no tools or an abort', TURN_END_CHECK, async ($, on) => {
   const w = world(on)
   await start($)
   await turn($, 't1')
@@ -67,7 +70,7 @@ test('turn-end trigger, when on, checks a tool-using turn and skips one with no 
   expect(live(w).map(r => [r.trigger, r.turnId])).toEqual([['turn-end', 't3']])
 })
 
-test('the step trigger can be switched off', { options: { observer_step_check: false } }, async ($, on) => {
+test('the step trigger can be switched off', STEP_CHECK_OFF, async ($, on) => {
   const w = world(on)
   await start($)
   await turn($, 't1')
@@ -479,7 +482,10 @@ test('a shown check row records the urgency, route, redacted source and rule key
   expect(w.files[LIVE]).not.toContain('sk-abc123')
 })
 
-test('auto-send leaves a finding whose category ceiling is band on the band and in the ledger, and sends nothing', { options: { observer_auto_send: true, observer_route_ceilings: 'verification:band' } }, async ($, on) => {
+const AUTO_VERIFY_BAND = { options: { observer_auto_send: true, observer_route_ceilings: 'verification:band' } }
+const INVALID_CEILINGS = { options: { observer_route_ceilings: 'harness:band' } }
+
+test('auto-send leaves a finding whose category ceiling is band on the band and in the ledger, and sends nothing', AUTO_VERIFY_BAND, async ($, on) => {
   const w = world(on)
   w.replies.push(answer(`${FINDING}\nurgency: now`))
   await start($)
@@ -494,7 +500,7 @@ test('auto-send leaves a finding whose category ceiling is band on the band and 
   await ui.unmount()
 })
 
-test('an invalid observer_route_ceilings writes an option_invalid row at session start', { options: { observer_route_ceilings: 'harness:band' } }, async ($, on) => {
+test('an invalid observer_route_ceilings writes an option_invalid row at session start', INVALID_CEILINGS, async ($, on) => {
   const w = world(on)
   await start($)
   expect(live(w).filter(r => r.answer === 'option_invalid')).toEqual([expect.objectContaining({ key: 'observer_route_ceilings' })])
@@ -577,6 +583,17 @@ test('the ledger goes to the main checkout when the session runs in a linked wor
   await steps($, 't1', 6)
   expect(Object.keys(w.files).some(f => /^\/main\/\.work\/running-retros\/.*-running-retro-session\.md$/.test(f))).toBe(true)
   expect(ledgerFiles(w)).toEqual([])
+})
+
+test('the ledger goes to the plugin data folder when the session runs outside a git repository', async ($, on) => {
+  const w = world(on)
+  w.gitCommonDir = ''
+  w.replies.push(answer(FINDING))
+  await start($)
+  await turn($, 't1')
+  await steps($, 't1', 6)
+  expect(Object.keys(w.files).some(f => f.startsWith(`${DATA}/artifacts/running-retros/`) && f.endsWith('-running-retro-session.md'))).toBe(true)
+  expect(Object.keys(w.files).filter(f => f.startsWith(`${PROJECT}/.work/`))).toEqual([])
 })
 
 test('session start prunes every observer file not written for 30 days', async ($, on) => {
@@ -754,7 +771,7 @@ test('/observer details prints the open finding and /observer not-relevant answe
   await ui.unmount()
 })
 
-const newCardWhileNotRelevantWaits = async ($: Engine, w: World, press: () => Promise<unknown>) => {
+async function newCardWhileNotRelevantWaits($: Engine, w: World, press: () => Promise<unknown>) {
   w.replies.push(answer(FINDING))
   await start($)
   await turn($, 't1')
@@ -859,7 +876,9 @@ test('a sent finding clears after two prompts without counting as ignored', AUTO
 })
 
 
-test('the change check runs after a step that edited a file, not after one that only read', { options: { observer_change_check: true, observer_step_check: false } }, async ($, on) => {
+const CHANGE_CHECK_ONLY = { options: { observer_change_check: true, observer_step_check: false } }
+
+test('the change check runs after a step that edited a file, not after one that only read', CHANGE_CHECK_ONLY, async ($, on) => {
   const w = world(on)
   await start($)
   await turn($, 't1')
@@ -900,7 +919,9 @@ test('a deferred kind without a now finding queues at the turn end and rides the
   expect(w.forks[0]).toContain('- improvement: ')
 })
 
-test('an improvement finding from an idle check queues for the next turn instead of starting one, as its next ceiling selects', { options: { ...DEFER.options, observer_turn_end_check: true } }, async ($, on) => {
+const DEFER_TURN_END = { options: { ...DEFER.options, observer_turn_end_check: true } }
+
+test('an improvement finding from an idle check queues for the next turn instead of starting one, as its next ceiling selects', DEFER_TURN_END, async ($, on) => {
   const w = world(on)
   w.replies.push(answer(IMPROVEMENT_FINDING))
   await start($)
@@ -998,7 +1019,10 @@ test('a session id change with findings queued writes its queue_dropped row to t
   expect(live(w, 'sess-2').some(r => r.answer === 'queue_dropped')).toBe(false)
 })
 
-test('the default branch team layer adds repository guidance and wins over the user options; an invalid team value is dropped and recorded', { options: { observer_skill_check: false, observer_codify_threshold: 5 } }, async ($, on) => {
+const TEAM_USER_OVERRIDDEN = { options: { observer_skill_check: false, observer_codify_threshold: 5 } }
+const TEAM_SKILL_OFF = { options: { observer_skill_check: false } }
+
+test('the default branch team layer adds repository guidance and wins over the user options; an invalid team value is dropped and recorded', TEAM_USER_OVERRIDDEN, async ($, on) => {
   const w = world(on)
   w.team = { observer: { skill_check: true, codify_threshold: -1 }, guidance: 'PRs go through the pull-request skill.', notes: [] }
   await start($)
@@ -1010,7 +1034,7 @@ test('the default branch team layer adds repository guidance and wins over the u
   expect(live(w).find(r => r.answer === 'option_invalid')).toMatchObject({ key: 'team:codify_threshold' })
 })
 
-test('a team file the reader could not parse is recorded with its note, and the user options stand', { options: { observer_skill_check: false } }, async ($, on) => {
+test('a team file the reader could not parse is recorded with its note, and the user options stand', TEAM_SKILL_OFF, async ($, on) => {
   const w = world(on)
   w.team = { observer: {}, guidance: '', notes: ['session-flow.yaml: unterminated flow sequence'] }
   await start($)

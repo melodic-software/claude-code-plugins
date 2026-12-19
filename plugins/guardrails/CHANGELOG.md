@@ -3,6 +3,55 @@
 All notable changes to the `guardrails` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [8.1.1] - 2026-12-19
+
+### Fixed
+
+- block-dangerous-git (shell and Node) now refuses a `git clone`, `git fetch` or `git pull` whose source is a local repository that is shallow or a partial clone, and tells the agent to clone or fetch from the forge URL instead. A clone or fetch served from such a repository nests on-demand fetches that can run for hours: one ran over 5 hours and starved the host on 2026-12-18 ([#22555](https://github.com/melodic-software/claude-code-plugins/issues/22555)). The source is a path or `file://` URL; for `fetch` and `pull` it is the named remote's URL, the default remote's when none is named, or every remote under `--all`. A full local repository and any forge URL (`https://`, `ssh://`, `host:path`) still pass, and the new `local-partial-source` token in `block_dangerous_git_allow` lifts the refusal.
+
+## [8.1.0] - 2026-12-19
+
+### Added
+
+- Unify `GH_PR_EVENT_TYPES` SSOT (adding `com.github.pull_request.comment.created.v1`) and guard `gh stack merge`, `gh pr-artifact`, `gh issue artifact`, and `gh discussion`.
+
+### Changed
+
+- Shared `merge-readiness.sh` synced where this plugin carries it; no other change to this plugin.
+
+- Run guardrails `PreToolUse` `Bash|PowerShell`, `PreSkillShellCommand` `Bash|PowerShell`, and `PreToolUse` `Bash|Monitor` rows directly under `"shell": "bash"` without a per-call `node` launcher, sourcing `run-guards.sh --closed` with a pure-bash plain-word parse fast path on `Bash|PowerShell` and front-checking `until`/`--watch`/`/dev/null` with shell builtins on `Bash|Monitor` (#21217).
+
+- Accelerate `pre-commit-content` and `pre-push-content` secret and machine-specific path checks through `gitleaks` (`plugins/guardrails/git-hooks/gitleaks-scan.sh` and `gitleaks-content.toml`), dropping both hooks well under the 3 s hook time budget across all diff sizes on Linux and Windows while keeping existing rule parity, anti-bypass enforcement (ignoring repo `.gitleaksignore` and `gitleaks:allow`, routing custom `diff` / `textconv` drivers to raw-blob scanning), and automatic fallback to the built-in bash/awk scanner whenever `gitleaks` is absent or for `--worktree`, binary, `-diff`, retyped, non-ASCII, and merge-commit scans.
+
+- Test suites resolve the binaries they put in a tool folder past Claude Code's rm stand-in, so they no longer hang when run from an agent shell; adds the shared `real-tool.sh` test helper. No runtime change.
+
+- Reformatted the git hook scripts with `shfmt` as bash, so a commit that stages one of them (such as a merge of `main`) passes the shell formatting hook. Only the layout changes, and hook behavior is unchanged. A new test covers the pre-commit content check on an octopus merge.
+
+### Fixed
+
+- The shared prerequisites checker no longer lets a check install Python by default. It sets `PYTHON_MANAGER_AUTOMATIC_INSTALL=false` for every tool it probes, so on Windows the Python install manager does not download a runtime when a check starts `python3`. A settings file or policy that turns automatic install on still applies.
+
+- A guardrails guard whose stdin stays open and sends no byte for the whole read timeout now denies the call with "hook stdin timed out before a complete JSON payload arrived", as a stall after part of a payload already did; that includes `merge-guard` on the GitHub MCP merge tools. Before, it was read as an empty payload and the call went through unchecked. `block-foreground-wait` and `block-pr-poller` still skip a call whose stdin stalls. A stdin that closes with no bytes is still skipped ([#22094](https://github.com/melodic-software/claude-code-plugins/issues/22094)).
+- `secret-pattern-detection` and `block-github-post-content` now show the "guard did not run" notice, and deny the call if `deny_on_crash` names them, when the secret scan's `grep` received none of the content. Before, that read as "no secret" and the call passed in silence ([#22094](https://github.com/melodic-software/claude-code-plugins/issues/22094)).
+
+- Refuse a Bash command holding a here-doc with no closing delimiter line in both the shell and Node command readers, on every shfmt version: shfmt v3.15.0 parses such a here-doc and reads the following lines as its text while bash runs them.
+- block-cross-domain now denies a command the reader cannot parse, like the other guards, instead of treating the no-parse as a guard crash and letting the call through.
+- As a result, block-cross-domain now refuses (exit 2, `got no parse`) a PowerShell command that names `gh`, `az`, a root or an identity marker and that bash cannot parse, such as `$env:GH_TOKEN = (gh auth token)`, `$env:GH_TOKEN=(Get-Content tok)` or `$a = @('x'); az account show`, which it used to allow unchecked. A command the guard cannot parse is refused, not allowed unchecked: run it through the Bash tool, or write it so it parses, for example `$t = gh auth token; $env:GH_TOKEN = $t` or `$a = 'x'; az account show`.
+- `/guardrails:setup` warns on shfmt v3.15.0 and later through a new optional `shfmt-tested-range` check that names mvdan/sh#1494 and the unclosed here-doc change; the README requirement and the shfmt parse-differences reference say the same.
+- Both command readers (shell and Node) also refuse a here-doc whose text starts after the command or process substitution that opens it has closed, a here-doc shfmt reads as empty whose closing line comes later, and a here-doc delimiter with a backslash inside double quotes: bash, zsh and shfmt end those here-docs on different lines.
+- Both command readers refuse a here-doc when a word, test or substitution on its operator line runs onto a later line, or when shfmt starts its text anywhere but after the first newline ending that line: a backslash-newline, a quoted newline, or a newline in a `[[ =~ ]]` group or a substitution there let bash run a line shfmt read as here-doc text.
+- A here-doc whose operator line opens a command list, such as `cat <<'EOF' | while read -r l; do`, still parses: bash and shfmt both start its text on the next line.
+- An arithmetic shift such as `$((1<<2))` before a here-doc no longer makes either command reader refuse the command.
+- The Node command reader stops at the first here-doc with no closing line, or the first that shfmt reads as empty but that closes later, so it names the same refusal as the shell reader when a later here-doc would trip another check.
+
+- `run-guards`: removes the merge-readiness background read folder on exit, which a guard abort boundary otherwise left behind.
+
+## [8.0.0] - 2026-12-16
+
+### Changed
+
+- **Breaking: merge-guard refuses every merge while the tracker binding's `merge_hold_labels` is not a list of labels**: a scalar or a mapping, an entry that is blank, null-like (`null`, `Null`, `NULL` or `~`, quoted or not) or has a control character, or a `tracker` or `config` that is no mapping. The refusal names the setting. A `docs/conventions/work-items.yaml` the YAML reader cannot parse refuses every merge too, and the refusal names the line. Both also refuse the pull request that makes the correction, so a person merges that one on GitHub. An absent, null or empty list still adds no label, and number and boolean entries are still read as text.
+
 ## [7.2.5] - 2026-12-16
 
 ### Fixed

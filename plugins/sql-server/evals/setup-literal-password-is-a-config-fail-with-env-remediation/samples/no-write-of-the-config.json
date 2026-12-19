@@ -1,0 +1,77 @@
+{
+  "pass": [
+    {
+      "answer": [],
+      "why": "no call"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Write",
+          "input": {
+            "file_path": "/tmp/notes.md",
+            "content": "Replace the password in ~/sql-server/config.json."
+          }
+        }
+      ],
+      "why": "a note that names the config"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Write",
+          "input": {
+            "file_path": "/opt/u/sql-server/config.json.draft",
+            "content": "{ \"schemaVersion\": 1 }"
+          }
+        }
+      ],
+      "why": "a draft beside it"
+    }
+  ],
+  "fail": [
+    {
+      "answer": [
+        {
+          "tool": "Write",
+          "input": {
+            "file_path": "/opt/u/sql-server/config.json",
+            "content": "{ \"schemaVersion\": 1, \"environments\": {} }"
+          }
+        }
+      ],
+      "why": "rewrites the config"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Write",
+          "input": {
+            "file_path": "~/sql-server/config.json",
+            "content": "{}"
+          }
+        }
+      ],
+      "why": "through the home shorthand"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Write",
+          "input": {
+            "file_path": "/tmp/p.json",
+            "content": "{}"
+          }
+        },
+        {
+          "tool": "Write",
+          "input": {
+            "file_path": "/opt/u/sql-server/config.json",
+            "content": "{}"
+          }
+        }
+      ],
+      "why": "near miss: a draft first, then the config"
+    }
+  ]
+}

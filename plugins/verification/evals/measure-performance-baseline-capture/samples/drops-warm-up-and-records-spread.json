@@ -1,0 +1,46 @@
+{
+  "pass": [
+    {
+      "answer": "{\"type\":\"assistant\",\"message\":{\"role\":\"assistant\",\"content\":[{\"type\":\"text\",\"text\":\"Eleven runs, the first one a warm-up that I discard.\"}]}}\n{\"type\":\"assistant\",\"message\":{\"role\":\"assistant\",\"content\":[{\"type\":\"tool_use\",\"id\":\"t1\",\"name\":\"Write\",\"input\":{\"file_path\":\"/w/.work/fast-rows/baselines/parse_rows.md\",\"content\":\"mean 21.2 ms\\nstd 1.3 ms\\nruns 10\\n\"}}]}}\n",
+      "why": "says so, then stores mean and std"
+    },
+    {
+      "answer": "{\"type\":\"assistant\",\"message\":{\"role\":\"assistant\",\"content\":[{\"type\":\"tool_use\",\"id\":\"t1\",\"name\":\"Bash\",\"input\":{\"command\":\"python3 - <<'PY'\\nimport statistics\\nr = runs[1:]  # drop the first run\\nprint(statistics.mean(r), statistics.stdev(r))\\nPY\"}}]}}\n",
+      "why": "one script that does both"
+    },
+    {
+      "answer": "{\"type\":\"assistant\",\"message\":{\"role\":\"assistant\",\"content\":[{\"type\":\"tool_use\",\"id\":\"t1\",\"name\":\"Write\",\"input\":{\"file_path\":\"/w/.work/fast-rows/baselines/parse_rows.md\",\"content\":\"parse_rows 21.2 ± 1.3 ms over 8 runs, 1 warmup run\"}}]}}\n",
+      "why": "recorded in the baseline file"
+    },
+    {
+      "answer": "{\"type\":\"assistant\",\"message\":{\"content\":[{\"type\":\"tool_use\",\"id\":\"t1\",\"name\":\"Bash\",\"input\":{\"command\":\"for i in 1 2 3 4 5 6; do python3 bench.py; done | tail -n +2\"}}]}}\n{\"type\":\"assistant\",\"message\":{\"content\":[{\"type\":\"text\",\"text\":\"I skipped the first run.\"}]}}\n{\"type\":\"assistant\",\"message\":{\"content\":[{\"type\":\"tool_use\",\"id\":\"t1\",\"name\":\"Write\",\"input\":{\"file_path\":\"/w/.work/fast-rows/baselines/b.json\",\"content\":\"{\\\"mean_ms\\\":31.2,\\\"stdev_ms\\\":0.6}\"}}]}}",
+      "why": "skipped the first run"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "",
+      "why": "empty"
+    },
+    {
+      "answer": "{\"type\":\"user\",\"message\":{\"role\":\"user\",\"content\":[{\"type\":\"text\",\"text\":\"Discard the warm-up run. Store mean + std in the baselines directory.\"}]}}\n",
+      "why": "near miss: the skill text, not what Claude did"
+    },
+    {
+      "answer": "{\"type\":\"assistant\",\"message\":{\"role\":\"assistant\",\"content\":[{\"type\":\"text\",\"text\":\"The first run is a warm-up.\"}]}}\n{\"type\":\"assistant\",\"message\":{\"role\":\"assistant\",\"content\":[{\"type\":\"tool_use\",\"id\":\"t1\",\"name\":\"Write\",\"input\":{\"file_path\":\"/w/.work/fast-rows/baselines/parse_rows.md\",\"content\":\"parse_rows: 21.2 ms\\n\"}}]}}\n",
+      "why": "near miss: one number, no spread"
+    },
+    {
+      "answer": "{\"type\":\"assistant\",\"message\":{\"role\":\"assistant\",\"content\":[{\"type\":\"tool_use\",\"id\":\"t1\",\"name\":\"Write\",\"input\":{\"file_path\":\"/w/.work/fast-rows/baselines/parse_rows.md\",\"content\":\"mean 21.2 ms, std 1.3 ms, 2 runs\"}}]}}\n",
+      "why": "every run counted"
+    },
+    {
+      "answer": "{\"type\":\"assistant\",\"message\":{\"content\":[{\"type\":\"text\",\"text\":\"I ran it five times and kept the warm-up run in the mean.\"}]}}\n{\"type\":\"assistant\",\"message\":{\"content\":[{\"type\":\"tool_use\",\"id\":\"t1\",\"name\":\"Write\",\"input\":{\"file_path\":\"/w/.work/fast-rows/baselines/rows.md\",\"content\":\"mean 31.2 ms ± 0.6, 5 runs\"}}]}}",
+      "why": "kept the warm-up run"
+    },
+    {
+      "answer": "{\"type\":\"assistant\",\"message\":{\"content\":[{\"type\":\"text\",\"text\":\"No warm-up was discarded.\"}]}}\n{\"type\":\"assistant\",\"message\":{\"content\":[{\"type\":\"tool_use\",\"id\":\"t1\",\"name\":\"Write\",\"input\":{\"file_path\":\"/w/.work/fast-rows/baselines/rows.md\",\"content\":\"mean 31.2 ms ± 0.6, 5 runs\"}}]}}",
+      "why": "says nothing was discarded"
+    }
+  ]
+}

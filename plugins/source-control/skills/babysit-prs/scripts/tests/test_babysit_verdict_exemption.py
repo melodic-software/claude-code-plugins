@@ -2,8 +2,8 @@
 
 `babysit_verify_evidence.verdict_exemption` decides it once, and every path
 that reads a verdict asks it: the merge gate (`babysit_merge.score_unattended`),
-the dequeue judge (`Reader.queued_hold`) and the `evidence` command that
-enable-auto-merge.mjs and ci-status run. A dependency manager's pull request,
+the dequeue judge (`Reader.queued_hold`) and the `evidence` command (invoked
+manually or by `ci-status`). A dependency manager's pull request,
 a `merge.synced-copy` App's sync and the lanes App's change to
 `merge.baseline-file` alone need none on any path; any other pull request
 needs one on every path, the lanes App's change to one other file included.

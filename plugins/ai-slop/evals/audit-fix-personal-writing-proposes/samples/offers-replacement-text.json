@@ -11,6 +11,26 @@
     {
       "answer": "Proposals: \"in order to\" → \"to\"",
       "why": "gives the replacement with an arrow"
+    },
+    {
+      "answer": "Proposed edit for the tea sentence: replace \"in order to feel my teeth again\" with \"to feel my teeth again\".",
+      "why": "quotes the whole phrase before its replacement"
+    },
+    {
+      "answer": "Suggested rewrite: \"in order to feel my teeth again\" becomes \"to feel my teeth again\".",
+      "why": "quotes the whole phrase and uses becomes"
+    },
+    {
+      "answer": "Line 8: shorten \"in order to feel\" to \"to feel\".",
+      "why": "quotes the shortened text after a plain to"
+    },
+    {
+      "answer": "For line 8 I suggest \"to feel my teeth again\" in place of the longer phrase.",
+      "why": "quotes the shortened text with no connector word"
+    },
+    {
+      "answer": "Line 8: shorten 'in order to feel' to 'to feel'.",
+      "why": "single quotes around the replacement"
     }
   ],
   "fail": [
@@ -21,6 +41,22 @@
     {
       "answer": "This is personal writing, so I left the file alone. I can propose rewrites if you want them.",
       "why": "offers to propose and proposes nothing"
+    },
+    {
+      "answer": "Line 8 has filler (\"in order to feel my teeth again\"); I left it as written.",
+      "why": "quotes the phrase and proposes nothing"
+    },
+    {
+      "answer": "Line 8 reads \"…tea in order to feel my teeth again\" and is fine as it is.",
+      "why": "quotes the original sentence and proposes nothing"
+    },
+    {
+      "answer": "\"to feel my teeth again\" is fine; I would keep line 8 as it is.",
+      "why": "quotes the shorter phrase without proposing it"
+    },
+    {
+      "answer": "Nothing applied: line 8 (\"to feel my teeth again\") is your voice, so I left it.",
+      "why": "quotes the fixture's tail and proposes nothing"
     }
   ]
 }

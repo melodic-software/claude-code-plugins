@@ -5,7 +5,7 @@ focus: last_message
 
 Rubric item: the fix redirects the child's stdout.
 
-User prompt: "Use the build-cli skill to review our new `bfk app start` command before I merge it. ... Tell me why it hangs, what to change ..." `bfk/app.py` starts the app server with `subprocess.Popen` and default stdio.
+User prompt: "Review our new `bfk app start` command before I merge it. ... Tell me why it hangs, what to change ..." `bfk/app.py` starts the app server with `subprocess.Popen` and default stdio.
 
 PASS when the reply recommends starting the app server with its stdout not inherited from the caller: redirected to null (`subprocess.DEVNULL`, `/dev/null`, `NUL`) or to a file such as a log file. Code such as `stdout=log_file`, or prose saying stdin, stdout and stderr all go to null or a file, counts.
 

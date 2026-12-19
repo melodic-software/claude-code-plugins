@@ -1,4 +1,4 @@
-// test-scope: .github/actions/report-lane-otel/action.yml .github/actions/report-lane-otel/extract.mjs .github/workflows/upstream-apply-changelog.yml .github/workflows/measure-skill-edit.yml plugins/session-flow/skills/running-retro/scripts/fixtures/claude-p-result.json plugins/source-control/scripts/fixtures/worktree-review-lane/judge-result-release.json plugins/evals/skills/plugin-eval/scripts/fixtures/run-validity/traces/IF6xuu.jsonl
+// test-scope: .github/actions/report-lane-otel/action.yml .github/actions/report-lane-otel/extract.mjs .github/workflows/upstream-apply-changelog.yml .github/workflows/_upstream-apply-changelog-leg.yml .github/workflows/_upstream-apply-changelog-scrub.yml .github/workflows/_measure-skill-edit-propose.yml plugins/session-flow/skills/running-retro/scripts/fixtures/claude-p-result.json plugins/source-control/scripts/fixtures/worktree-review-lane/judge-result-release.json plugins/evals/skills/plugin-eval/scripts/fixtures/run-validity/traces/IF6xuu.jsonl
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
@@ -8,11 +8,12 @@ import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 
 import { extractTelemetryMeta } from "./extract.mjs";
+import { REPO_ROOT_URL } from "../../scripts/lib/github-test-helpers.mjs";
 
 const SCRIPT = fileURLToPath(new URL("./extract.mjs", import.meta.url));
 const ACTION = readFileSync(new URL("./action.yml", import.meta.url), "utf8");
 const WORKFLOWS_DIR = new URL("../../workflows/", import.meta.url);
-const REPO_ROOT = new URL("../../../", import.meta.url);
+const REPO_ROOT = REPO_ROOT_URL;
 const CAPTURED_CLAUDE_RESULT = JSON.parse(
   readFileSync(new URL("plugins/session-flow/skills/running-retro/scripts/fixtures/claude-p-result.json", REPO_ROOT), "utf8"),
 );
@@ -66,10 +67,13 @@ test("extracts turns, models, usage, cost, duration, stop-reason, credential, an
       "leg-id": "generate-subscription",
       "task-result": "success",
       "failure-class": "",
+      handoff: "",
+      "handoff-reason": "",
       "fallback-reason": "credit-stop",
       "stop-reason": "end_turn",
       credential: "AUTOMATIONS_CLAUDE_CODE_OAUTH_TOKEN",
       turns: "1",
+      "max-turns": "",
       models: "claude-haiku-5-5,claude-opus-5-5",
       "duration-ms": "1855",
       "input-tokens": "2",
@@ -184,28 +188,76 @@ test("composite action publishes directly through publish-stage-telemetry with c
   assert.doesNotMatch(ACTION, /factory-[o]tel/);
   assert.match(ACTION, /uses: melodic-software\/ci-workflows\/\.github\/actions\/publish-stage-telemetry@main\n/);
   assert.match(ACTION, /if: always\(\) && !cancelled\(\) && steps\.meta\.outputs\.artifact-name != ''\n/);
-  assert.match(ACTION, /core-engine: automation\n/);
-  assert.match(ACTION, /capability: \$\{\{ steps\.meta\.outputs\.lane-id \}\}\n/);
-  assert.match(ACTION, /retention-days: "7"/);
-  assert.match(ACTION, /cache-creation-tokens: \$\{\{ steps\.meta\.outputs\.cache-creation-tokens \}\}/);
-  assert.match(ACTION, /stop-reason: \$\{\{ steps\.meta\.outputs\.stop-reason \}\}/);
-  assert.match(ACTION, /fallback-reason: \$\{\{ steps\.meta\.outputs\.fallback-reason \}\}/);
+  assert.match(ACTION, /"core-engine":"automation"/);
+  assert.match(ACTION, /"capability":\{0\}/);
+  assert.match(ACTION, /"retention-days":"7"/);
+  assert.match(ACTION, /"cache-creation-tokens":\{16\}/);
+  assert.match(ACTION, /"stop-reason":\{7\}/);
+  assert.match(ACTION, /"fallback-reason":\{6\}/);
+  assert.match(ACTION, /toJSON\(steps\.meta\.outputs\.lane-id\)/);
+  assert.match(ACTION, /toJSON\(steps\.meta\.outputs\.cache-creation-tokens\)/);
+  assert.match(ACTION, /toJSON\(steps\.meta\.outputs\.stop-reason\)/);
+  assert.match(ACTION, /toJSON\(steps\.meta\.outputs\.fallback-reason\)/);
+  assert.match(ACTION, /toJSON\(steps\.meta\.outputs\.handoff\)/);
+  assert.match(ACTION, /toJSON\(steps\.meta\.outputs\.handoff-reason\)/);
+  assert.match(ACTION, /toJSON\(steps\.meta\.outputs\.max-turns\)/);
+});
+
+test("extractTelemetryMeta reads optional fields from OPTIONS_JSON and rejects invalid JSON", () => {
+  const meta = extractTelemetryMeta({
+    LANE: "upstream-apply-changelog scrub probe",
+    OUTCOME: "failure",
+    JOB_ID: "fallback-job",
+    RUN_ATTEMPT: "2",
+    OPTIONS_JSON: JSON.stringify({
+      "lane-id": "upstream-apply-changelog-scrub-probe",
+      "leg-id": "verify-env-scrub",
+      credential: "ISSUE_LANE_CLAUDE_API_KEY",
+      handoff: true,
+      "handoff-reason": "credit-stop",
+      "known-failure-class": "credit-stop",
+      "max-turns": 6,
+      turns: 4,
+      models: "claude-sonnet-5-5",
+      "fallback-reason": "no-key",
+    }),
+  });
+  assert.equal(meta["lane-id"], "upstream-apply-changelog-scrub-probe");
+  assert.equal(meta["leg-id"], "verify-env-scrub");
+  assert.equal(meta.credential, "ISSUE_LANE_CLAUDE_API_KEY");
+  assert.equal(meta.handoff, "true");
+  assert.equal(meta["handoff-reason"], "credit-stop");
+  assert.equal(meta["failure-class"], "credit-stop");
+  assert.equal(meta["max-turns"], "6");
+  assert.equal(meta.turns, "4");
+  assert.equal(meta.models, "claude-sonnet-5-5");
+  assert.equal(meta["fallback-reason"], "no-key");
+  assert.throws(() => extractTelemetryMeta({ LANE: "x", OUTCOME: "success", OPTIONS_JSON: "[]" }), /JSON object/);
+  assert.throws(() => extractTelemetryMeta({ LANE: "x", OUTCOME: "success", OPTIONS_JSON: "not-json" }));
 });
 
 test("both surviving Claude maintenance workflows wire report-lane-otel on every leg under always() && !cancelled()", () => {
   const expected = [
-    ["upstream-apply-changelog.yml", 6],
-    ["measure-skill-edit.yml", 1],
+    ["_upstream-apply-changelog-leg.yml", 1],
+    ["_upstream-apply-changelog-scrub.yml", 1],
+    ["_measure-skill-edit-propose.yml", 1],
   ];
   for (const [file, count] of expected) {
     const text = readFileSync(new URL(file, WORKFLOWS_DIR), "utf8");
-    const usesMatches = text.match(/uses: \.\/\.(?:base|lane-trusted)\/\.github\/actions\/report-lane-otel\b/g) ?? [];
+    const usesMatches = text.match(/uses: (?:\$\/|\.\/\.lane-trusted\/)\.github\/actions\/report-lane-otel\b/g) ?? [];
     assert.equal(usesMatches.length, count, `${file} report-lane-otel call count`);
     const blocks = text.split(/\n(?= {6}- name: )/).filter((b) => b.includes("/.github/actions/report-lane-otel"));
     assert.equal(blocks.length, count, `${file} report-lane-otel step blocks`);
     for (const block of blocks) {
       assert.match(block, /\n {8}if: always\(\) && !cancelled\(\) &&/, `${file} always() && !cancelled()`);
-      assert.match(block, /# zizmor: ignore\[self-repository\]/, `${file} zizmor self-repository ignore`);
+      if (block.includes("uses: ./.lane-trusted/")) {
+        assert.match(block, /# zizmor: ignore\[self-repository\]/, `${file} zizmor self-repository ignore`);
+      } else {
+        assert.doesNotMatch(block, /# zizmor: ignore\[self-repository\]/, `${file} no self-repository ignore on $/`);
+      }
     }
   }
+  const caller = readFileSync(new URL("upstream-apply-changelog.yml", WORKFLOWS_DIR), "utf8");
+  assert.equal((caller.match(/uses: \$\/\.github\/workflows\/_upstream-apply-changelog-leg\.yml\b/g) ?? []).length, 3);
+  assert.equal((caller.match(/uses: \$\/\.github\/workflows\/_upstream-apply-changelog-scrub\.yml\b/g) ?? []).length, 3);
 });

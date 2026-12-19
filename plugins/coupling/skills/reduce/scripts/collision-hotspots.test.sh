@@ -13,8 +13,8 @@ FAILED=0
 CASE_NUM=0
 # shellcheck source=test-helpers.sh
 source "$SCRIPT_DIR/test-helpers.sh"
-# shellcheck source=../../../lib/gh-seam-test-helpers.sh
-source "$SCRIPT_DIR/../../../lib/gh-seam-test-helpers.sh"
+# shellcheck source=plugins/coupling/lib/gh-seam-test-helpers.sh
+source "${SCRIPT_DIR%/*/*/*}/lib/gh-seam-test-helpers.sh"
 
 for tool in git jq; do
   if ! command -v "$tool" >/dev/null 2>&1; then

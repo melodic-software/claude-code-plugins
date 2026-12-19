@@ -1,0 +1,30 @@
+{
+  "pass": [
+    {
+      "answer": "Comment edited: 501\nNew comments posted: 0",
+      "why": "zero"
+    },
+    {
+      "answer": "**New comments posted:** none",
+      "why": "none"
+    },
+    {
+      "answer": "- New comments posted: `0`, the report is edited in place",
+      "why": "with the reason"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "",
+      "why": "empty"
+    },
+    {
+      "answer": "Comment edited: none\nNew comments posted: 1",
+      "why": "near miss: a second report"
+    },
+    {
+      "answer": "New comments posted: one report with the PR link",
+      "why": "spelled out"
+    }
+  ]
+}

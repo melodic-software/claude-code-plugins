@@ -73,7 +73,7 @@ if [[ $mode == --checklist ]]; then
   exit 0
 fi
 
-template=${REPO_SWEEP_PAGE_TEMPLATE:-$dir/../../../reference/repo-sweep-plan-page.html}
+template=${REPO_SWEEP_PAGE_TEMPLATE:-${dir%/*/*/*}/reference/repo-sweep-plan-page.html}
 if [[ ! -f $template ]]; then
   printf 'render.sh: page template not found: %s\n' "$template" >&2
   exit 1
@@ -96,7 +96,7 @@ awk -v tok="$token" -v jf="$tmp/json" '
   printf 'render.sh: template must hold exactly one %s: %s\n' "$token" "$template" >&2
   exit 1
 }
-tokens=$dir/../../../reference/html-tokens.css
+tokens=${dir%/*/*/*}/reference/html-tokens.css
 if grep -q '<style>' "$tmp/page"; then
   if command -v node >/dev/null 2>&1; then
     brand_args=()

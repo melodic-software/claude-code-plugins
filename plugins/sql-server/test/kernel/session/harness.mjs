@@ -1,10 +1,10 @@
-import { createFakeClock } from '../../../src/adapters/clock/fake.mjs';
-import { createFakeDriver } from '../../../src/adapters/driver/fake.mjs';
-import { createFakeIdentity } from '../../../src/adapters/identity/fake.mjs';
-import { principalKey } from '../../../src/kernel/config/merge.mjs';
-import { bindRegistration } from '../../../src/kernel/config/registration.mjs';
-import { createPoolRegistry, poolKey } from '../../../src/kernel/session/pool-registry.mjs';
-import { createSession, formatEvent } from '../../../src/kernel/session/session.mjs';
+import { createFakeClock } from '#src/adapters/clock/fake.mjs';
+import { createFakeDriver } from '#src/adapters/driver/fake.mjs';
+import { createFakeIdentity } from '#src/adapters/identity/fake.mjs';
+import { principalKey } from '#src/kernel/config/merge.mjs';
+import { bindRegistration } from '#src/kernel/config/registration.mjs';
+import { createPoolRegistry, poolKey } from '#src/kernel/session/pool-registry.mjs';
+import { createSession, formatEvent } from '#src/kernel/session/session.mjs';
 
 /** The stats key of an environment's pool for one principal. */
 export const poolOf = (environment, auth) => poolKey(environment, principalKey(auth));

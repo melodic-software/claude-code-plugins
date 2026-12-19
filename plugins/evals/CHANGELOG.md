@@ -1,5 +1,37 @@
 # Changelog: evals
 
+## [0.37.0] - 2026-12-19
+
+### Added
+
+- `plugin-eval`: add offline `recalibrate-judge.py` and `judge-promotion-hook.sh` to detect `standards/components/model-routing/catalog.json` judge promotions and verify holdout Cohen's kappa, sensitivity, specificity, and agreement without live model calls (#22161).
+
+### Changed
+
+- `plugin-eval`: point `Worktree isolation` and its `Sources` rows at the live upstream `errors#command-blocked-by-the-worktree-isolation-checks` section and changelogs `2.1.337`/`2.1.345`, and record the Claude Code 2.1.347 `!` re-probe in `reference/records.md` while keeping the refusal routes active (#21088).
+
+- `evals`: migrate `plugins/evals/` Python scripts and test helpers from `os.path` and `glob.glob` to `pathlib.Path`, remove the `TID` exemption covering `plugins/evals/**`, and narrow `[lint.per-file-ignores]` in `ruff.toml` (#22161).
+
+### Fixed
+
+- `run-validity.py` now includes `.git/worktrees` and the other workspace paths reported by Claude Code's `/sandbox` Config tab (`Writes denied`) in `SANDBOX_PROTECTED` and resolves absolute workspace-rooted targets against the run's workspace (`cwd` or `<sandbox>/home/cwd`), so read-only refusals on those write-protected paths (such as `git` reporting `<workspace>/.git/worktrees/<name>/index.lock: Read-only file system`) no longer mark eval runs `INVALID` while `TMPDIR` and unprotected paths (`.github/workflows`, `scripts/`, `dist/`) still fail.
+
+- The shared prerequisites checker no longer lets a check install Python by default. It sets `PYTHON_MANAGER_AUTOMATIC_INSTALL=false` for every tool it probes, so on Windows the Python install manager does not download a runtime when a check starts `python3`. A settings file or policy that turns automatic install on still applies.
+
+- `plugin-eval`: `prune-run-roots.py` also prunes stale top-level sandboxes in `~/.ev` and loose files there older than 14 days.
+
+## [0.36.2] - 2026-12-16
+
+### Fixed
+
+- Update Claude Code sandboxing doc pointers in `plugin-eval` (`SKILL.md`, `reference/reading-results.md`, `reference/records.md`, and `scripts/run-validity.py`) to the split `sandbox-setup`, `sandbox-reference`, and `sandbox-troubleshooting` anchors.
+
+## [0.36.1] - 2026-12-16
+
+### Fixed
+
+- The Windows install hint for Python names `Python.PythonInstallManager`, which provides the `python3` command, in place of the outdated `Python.Python.3.12`, which does not.
+
 ## [0.36.0] - 2026-12-16
 
 ### Added

@@ -125,6 +125,8 @@ removes its layer in either style. Pass them to `build_edl.py` as
      Skip items 1-6, never judge them yourself in their place, and write
      `verification: skipped (<level>)` in the report, whether or not the secrets check passes,
      with the video reported as not independently judged for quality.
+     Write that line, with the level filled in, as well as the reader's line, and also in a reply
+     that stops here because the check failed or the video had no frames to check.
 9. **Post.** With `--local`, or with no pull request to post to, run steps 1-8 as written at the
    configured verification level (the secrets check always runs), skip this step, and report the MP4
    path. Otherwise follow [reference/posting.md](reference/posting.md): verification evidence goes through

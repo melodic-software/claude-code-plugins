@@ -39,7 +39,7 @@ none of them depends on the sandbox:
 - the binding's personal override accepts only lease, auth and `docs` keys, which keeps the personal override from
   reshaping team state but does not stop a lane editing the team binding itself
 
-Pointer: when judging whether a deny rule stops a lane writing a file, fetch [Configure sandboxing](https://code.claude.com/docs/en/sandboxing#configure-sandboxing)
+Pointer: when judging whether a deny rule stops a lane writing a file, fetch [Configure sandboxing](https://code.claude.com/docs/en/sandbox-setup#configure-sandboxing)
 and [How permissions interact with sandboxing](https://code.claude.com/docs/en/permissions#how-permissions-interact-with-sandboxing)
 live.
 

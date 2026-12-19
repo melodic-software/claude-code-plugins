@@ -25,10 +25,11 @@ Exit: 0 already sorted, no such --file, or wrote a reorder, or --report-project 
 EOF
 }
 
-# shellcheck source=../../../lib/opt-value.sh
 opt_value_dir="${BASH_SOURCE[0]%/*}"
 [[ "$opt_value_dir" != "${BASH_SOURCE[0]}" ]] || opt_value_dir=.
-source "$opt_value_dir/../../../lib/opt-value.sh"
+opt_value_dir="$(cd "$opt_value_dir" && pwd)"
+# shellcheck source=plugins/harness-ops/lib/opt-value.sh
+source "${opt_value_dir%/*/*/*}/lib/opt-value.sh"
 
 while [[ $# -gt 0 ]]; do
   case "$1" in

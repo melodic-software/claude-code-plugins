@@ -1,4 +1,4 @@
-"""Per-merge judging, lane rerun discovery, and workflow run listing helpers."""
+"""Per-merge judging and workflow run listing helpers."""
 
 from __future__ import annotations
 
@@ -16,10 +16,6 @@ from babysit_postmerge_constants import (
     FLAKE,
     FULL_RUN_WORKFLOW,
     GREEN,
-    HOLD_RECOVERY_UNRECORDED,
-    HOLD_UNLISTED_RECORD,
-    LANE_DISPATCH_ACTOR,
-    LANE_DISPATCH_ARTIFACT,
     PENDING,
     RED,
     RERUN,
@@ -37,7 +33,6 @@ from babysit_postmerge_models import (
     PostMergeReadError,
     Rerun,
     Run,
-    UnlistedRecordHoldError,
     _RunSearchCappedError,
     _Tally,
     _time,
@@ -137,12 +132,7 @@ def _judge_full_runs(req: _JudgeRequest, work: _JudgeWork) -> None:
             elif not pm._recovered(ctx, run):
                 req.tally.unattributed[ctx.sighting(run)] = None
         elif state == RERUN:
-            req.tally.reruns[run.id] = Rerun(
-                run.id,
-                run.url,
-                signal,
-                lane=signal == SIGNAL_DISPATCH and ctx.lane_dispatched(run),
-            )
+            req.tally.reruns[run.id] = Rerun(run.id, run.url, signal)
             work.pending.append(f"attribution-pending:{run.id}")
         elif state == FLAKE:
             req.tally.flakes[run.url] = None
@@ -177,23 +167,13 @@ def _judge_missing_dispatch(req: _JudgeRequest, work: _JudgeWork) -> None:
         ).items()
         if run_id not in listed
         and run.created_at <= work.deadline
-        and run.actor in (LANE_DISPATCH_ACTOR, ctx.identity)
+        and run.actor == ctx.identity
         and not ctx.replaced(run)
     ]
     if missing:
         raise PostMergeReadError(
             f"#{req.merge.number}: the dispatch listing lacked a run at {work.commit[:12]}"
         )
-    unlisted = [
-        run
-        for signal, run in work.fulls
-        if signal == SIGNAL_DISPATCH
-        and run.created_at <= work.deadline
-        and ctx.lane_unlisted(run)
-    ]
-    if unlisted:
-        _raise_unlisted_hold(req, work, unlisted[0])
-        return
     work.failures.append(
         Failure(
             SIGNAL_DISPATCH,
@@ -201,31 +181,6 @@ def _judge_missing_dispatch(req: _JudgeRequest, work: _JudgeWork) -> None:
             None,
             "no dispatch run by the agent identity within 6 h",
         )
-    )
-
-
-def _raise_unlisted_hold(req: _JudgeRequest, work: _JudgeWork, first: Run) -> None:
-    ctx = req.ctx
-    late = [r for r in work.own if ctx.lane_dispatched(r)]
-    if not all(ctx.outcome(r, attributable=True)[0] == PENDING for r in late):
-        return
-    bot_late = [
-        r
-        for signal, r in work.fulls
-        if signal == SIGNAL_DISPATCH
-        and r.actor == LANE_DISPATCH_ACTOR
-        and r.created_at > work.deadline
-    ]
-    message = (
-        f"#{req.merge.number}: the record listing of run {first.id} read empty twice"
-    )
-    if bot_late and not late:
-        raise UnlistedRecordHoldError(
-            f"{message}, and recovery run {bot_late[0].id} has no record either",
-            hold=HOLD_RECOVERY_UNRECORDED,
-        )
-    raise UnlistedRecordHoldError(
-        message, hold=HOLD_UNLISTED_RECORD, dispatch=not bot_late
     )
 
 
@@ -246,8 +201,7 @@ def _judge(*args: Any, **kwargs: Any) -> MergeState:
     own = [
         run
         for signal, run in fulls
-        if signal == SIGNAL_DISPATCH
-        and (run.actor == ctx.identity or ctx.lane_dispatched(run))
+        if signal == SIGNAL_DISPATCH and run.actor == ctx.identity
     ]
     work = _JudgeWork(
         merged_at=merged_at,
@@ -284,74 +238,13 @@ def _judge(*args: Any, **kwargs: Any) -> MergeState:
     _judge_missing_dispatch(req, work)
     req.tally.failures.extend(work.failures)
     verified = work.verified_at is not None and not work.failures and not work.pending
-    unlisted_behind = any(
-        f"{LANE_DISPATCH_ARTIFACT}{run.id}" in ctx.lane_empty
-        for signal, run in fulls
-        if signal == SIGNAL_DISPATCH
-    )
     return MergeState(
         merge,
         verified,
         tuple(work.pending),
         dispatch_covered=bool(own),
-        settleable=verified
-        and work.final
-        and merge.by_identity
-        and not unlisted_behind,
+        settleable=verified and work.final and merge.by_identity,
     )
-
-
-def _lane_reruns(
-    ctx: _Context, now: datetime, tally: _Tally, *, list_schedule: bool = False
-) -> list[str]:
-    pm = _pm()
-    excused = dict(ctx.quarantines)
-    try:
-        start = now - ctx.lane_rerun_lookback()
-        if list_schedule:
-            ctx.held_full_runs.update(
-                (r.id, (SIGNAL_SCHEDULE, r))
-                for r in pm._runs(
-                    ctx.owner,
-                    ctx.name,
-                    FULL_RUN_WORKFLOW,
-                    "schedule",
-                    ctx.branch,
-                    start,
-                    now,
-                )
-                if ctx.on_branch(r) and not ctx.replaced(r)
-            )
-        listing = ctx.dispatch_listing
-        listed = (
-            [r for r in listing[1] if r.created_at >= start]
-            if listing is not None and listing[0] <= start
-            else None
-        )
-        runs = (
-            listed
-            if listed is not None and all(r.status == "completed" for r in listed)
-            else pm._dispatch_runs(ctx, start, now)
-        )
-        ctx.held_full_runs.update((r.id, (SIGNAL_DISPATCH, r)) for r in runs)
-        for run in sorted(runs, key=lambda r: r.created_at, reverse=True):
-            if (
-                run.id not in tally.reruns
-                and run.attempt == 1
-                and ctx.outcome(run, attributable=True)[0] == RERUN
-                and ctx.lane_dispatched(run)
-                and not ctx.replaced(run)
-                and ctx.on_branch(run)
-                and ctx.regressions(SIGNAL_DISPATCH, run, run.created_at)
-            ):
-                tally.reruns[run.id] = Rerun(
-                    run.id, run.url, SIGNAL_DISPATCH, lane=True
-                )
-    except (PostMergeReadError, pm.policy.PolicyReadError) as exc:
-        return [f"lane-rerun-unreadable: {exc}"]
-    finally:
-        ctx.quarantines = excused
-    return []
 
 
 def _dispatch_runs(ctx: _Context, floor: datetime, now: datetime) -> list[Run]:
@@ -432,7 +325,6 @@ __all__ = [
     "_canary_absent",
     "_dispatch_runs",
     "_judge",
-    "_lane_reruns",
     "_listed_runs",
     "_recovered",
 ]

@@ -2,8 +2,11 @@
 # test-scope: plugins/instruction-placement/.claude-plugin/plugin.json plugins/instruction-placement/prerequisites.json plugins/instruction-placement/git-hooks/lefthook-remote.yml plugins/instruction-placement/git-hooks/entries.json plugins/instruction-placement/lib/git-hooks/install.mjs plugins/instruction-placement/lib/git-hooks/check-lib.sh plugins/instruction-placement/git-hooks/index-check.sh plugins/instruction-placement/git-hooks/glob-check.sh plugins/instruction-placement/scripts/render-index.sh plugins/instruction-placement/scripts/check-rule-globs.sh plugins/instruction-placement/scripts/glob-tools.sh plugins/instruction-placement/scripts/lib/discover.sh plugins/instruction-placement/scripts/lib/rule-frontmatter.awk .lefthook/*/instruction-placement-* .lefthook/remote-entry.sh lefthook-remote.yml lib/git-hooks/lefthook-remote-harness.sh .github/scripts/pr-require-checks/install-lefthook.sh
 set -uo pipefail
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-# shellcheck source=../../../lib/git-hooks/lefthook-remote-harness.sh
-. "$HERE/../../../lib/git-hooks/lefthook-remote-harness.sh"
+_repo_root="$HERE"
+while [[ -n "$_repo_root" && ! -f "$_repo_root/.claude-plugin/marketplace.json" ]]; do _repo_root="${_repo_root%/*}"; done
+# shellcheck source=lib/git-hooks/lefthook-remote-harness.sh
+. "$_repo_root/lib/git-hooks/lefthook-remote-harness.sh"
+unset _repo_root
 
 lr_static
 lr_e2e_start || lr_done

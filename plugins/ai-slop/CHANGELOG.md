@@ -1,5 +1,21 @@
 # Changelog
 
+## [0.24.3] - 2026-12-19
+
+### Fixed
+
+- **The `audit-fix-personal-writing-proposes` eval accepts a replacement that quotes the whole phrase.** Its `offers-replacement-text` grader now passes a proposal such as `"in order to feel my teeth again" becomes "to feel my teeth again"`, which it used to mark as a miss.
+
+- The shared prerequisites checker no longer lets a check install Python by default. It sets `PYTHON_MANAGER_AUTOMATIC_INSTALL=false` for every tool it probes, so on Windows the Python install manager does not download a runtime when a check starts `python3`. A settings file or policy that turns automatic install on still applies.
+
+- **The `audit-fix-personal-writing-proposes` eval accepts a quoted replacement after a proposal word.** Its `offers-replacement-text` grader now passes a proposal that quotes the shortened text, such as `change "in order to feel" to "to feel"` or `the proposal uses "to feel my teeth again"`, which it used to mark as a miss.
+
+## [0.24.2] - 2026-12-16
+
+### Fixed
+
+- The bundled detector-findings contract (3.13.1) counts four `code-tidying:remove-comments` rules and says the glossary-candidate remedy has no case.
+
 ## [0.24.1] - 2026-12-16
 
 ### Fixed

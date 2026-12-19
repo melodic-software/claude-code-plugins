@@ -126,11 +126,11 @@ const REFUSAL_SAMPLES = [
   "UPDATE t SET a = 'x",
 ];
 
-const prepares = (sql, expected, kind, terminated = false, expectedRows = 3) => {
+function prepares(sql, expected, kind, terminated = false, expectedRows = 3) {
   const result = prepareWrite(sql, { expectedRows });
   assert.deepEqual(result, { ok: true, statement: expected, bound: expectedRows + 1, kind, terminated }, sql);
   assert.ok(Object.isFrozen(result), 'the prepared write is frozen');
-};
+}
 
 const sameTokens = (actual, expected, message) =>
   assert.deepEqual(

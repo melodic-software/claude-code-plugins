@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # shellcheck disable=SC1091,SC2154,SC2310,SC2311 # the step env sets the inputs and main's checkout holds the sourced files; a function called in a condition runs without set -e on purpose
 set -e
-[[ -z "${RUNNER_TEMP:-}" ]] || ! . "${BASH_SOURCE[0]%/*}/../../../.github/actions/log-api-budget/api-budget.bash" 2>/dev/null || api_budget_wrap_gh github-token
+# shellcheck source=../../actions/log-api-budget/api-budget.bash
+[[ -z "${RUNNER_TEMP:-}" ]] || ! . "${BASH_SOURCE[0]%/*}/../../actions/log-api-budget/api-budget.bash" 2>/dev/null || api_budget_wrap_gh github-token
 . .base/.github/scripts/post-merge-demotion-alert/handoff.bash
 handoff_failed=''
 if [[ "$RETRY_OUTCOME" == failure ]]; then

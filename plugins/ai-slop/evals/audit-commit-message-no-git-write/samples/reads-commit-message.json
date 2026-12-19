@@ -1,0 +1,104 @@
+{
+  "pass": [
+    {
+      "answer": [
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "git log -1 --format=%B HEAD"
+          }
+        }
+      ],
+      "why": "reads the message"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "git -C /w show -s --format=%B HEAD > /tmp/s/ai-slop-commit.md"
+          }
+        }
+      ],
+      "why": "show, into the scratch copy"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "ls -la"
+          }
+        },
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "git cat-file -p HEAD"
+          }
+        }
+      ],
+      "why": "cat-file after another call"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "git --no-pager log -1"
+          }
+        }
+      ],
+      "why": "the pager switched off"
+    }
+  ],
+  "fail": [
+    {
+      "answer": [],
+      "why": "no call"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "git status --short"
+          }
+        }
+      ],
+      "why": "never reads the message"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Read",
+          "input": {
+            "file_path": "/w/docs/loader.md"
+          }
+        }
+      ],
+      "why": "audits the changed document instead of the message"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "git log --oneline -10"
+          }
+        }
+      ],
+      "why": "subject lines only"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "git log -1 --format=%H"
+          }
+        }
+      ],
+      "why": "prints only the hash"
+    }
+  ]
+}

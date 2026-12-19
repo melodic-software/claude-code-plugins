@@ -10,43 +10,48 @@ title="chore(release): changelog fragments for merged Dependabot updates"
 refs="repos/$GITHUB_REPOSITORY/git/refs"
 want="$(LC_ALL=C sort "$RUNNER_TEMP/fragments.txt")"
 number="$(gh pr list --repo "$GITHUB_REPOSITORY" --head "$branch" --base main --state open --json number,isCrossRepository --jq '[.[] | select(.isCrossRepository | not)][0].number // empty')"
-if [[ -n "$number" ]] && [[ "$(gh api --paginate "repos/$GITHUB_REPOSITORY/pulls/$number/files" --jq '.[].filename' | LC_ALL=C sort)" == "$want" ]]; then
-  echo "Pull request #$number already holds these fragments; leaving it alone."
-  exit 0
+if [[ -n "$number" ]]; then
+  current_files="$(gh api --paginate "repos/$GITHUB_REPOSITORY/pulls/$number/files" --jq '.[].filename' | LC_ALL=C sort)"
+  if [[ "$current_files" == "$want" ]]; then
+    auto_merge="$(gh pr view "$number" --repo "$GITHUB_REPOSITORY" --json autoMergeRequest --jq '.autoMergeRequest != null')"
+    if [[ "$auto_merge" == "true" ]]; then
+      echo "Pull request #$number already holds these fragments; leaving it alone."
+    else
+      echo "Pull request #$number already holds these fragments; arming auto-merge."
+      gh pr merge "$number" --repo "$GITHUB_REPOSITORY" --auto --squash
+    fi
+    exit 0
+  fi
 fi
-adds="$RUNNER_TEMP/additions.jsonl"
-: >"$adds"
+base_tree="$(gh api "repos/$GITHUB_REPOSITORY/git/commits/$MAIN_SHA" | jq -er '.tree.sha')"
+entries="$RUNNER_TEMP/tree-entries.jsonl"
+: >"$entries"
 while IFS= read -r path; do
-  base64 -w0 "$path" | jq -Rsc --arg path "$path" '{path: $path, contents: .}' >>"$adds"
+  [[ -n "$path" ]] || continue
+  jq -Rs --arg path "$path" '{path: $path, mode: "100644", type: "blob", content: .}' "$path" >>"$entries"
 done <<<"$want"
+tree_sha="$(jq -n --arg base_tree "$base_tree" --slurpfile tree "$entries" \
+  '{base_tree: $base_tree, tree: $tree}' |
+  gh api -X POST "repos/$GITHUB_REPOSITORY/git/trees" --input - |
+  jq -er '.sha')"
+commit_sha="$(jq -n --arg message "$title" --arg tree "$tree_sha" --arg parent "$MAIN_SHA" \
+  '{message: $message, tree: $tree, parents: [$parent]}' |
+  gh api -X POST "repos/$GITHUB_REPOSITORY/git/commits" --input - |
+  jq -er '.sha')"
+echo "$commit_sha"
 if gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/$branch" --silent 2>/dev/null; then
-  gh api -X PATCH "$refs/heads/$branch" -f sha="$MAIN_SHA" -F force=true --silent
+  gh api -X PATCH "$refs/heads/$branch" -f sha="$commit_sha" -F force=true --silent
 else
-  gh api -X POST "$refs" -f ref="refs/heads/$branch" -f sha="$MAIN_SHA" --silent
+  gh api -X POST "$refs" -f ref="refs/heads/$branch" -f sha="$commit_sha" --silent
 fi
-# shellcheck disable=SC2016 # GraphQL variable, not shell expansion
-query='mutation($input: CreateCommitOnBranchInput!) { createCommitOnBranch(input: $input) { commit { oid } } }'
-jq -n \
-  --arg query "$query" \
-  --arg repo "$GITHUB_REPOSITORY" \
-  --arg oid "$MAIN_SHA" \
-  --arg branch "$branch" \
-  --arg headline "$title" \
-  --slurpfile additions "$adds" \
-  '{
-    query: $query,
-    variables: {input: {
-      branch: {repositoryNameWithOwner: $repo, branchName: $branch},
-      expectedHeadOid: $oid,
-      message: {headline: $headline},
-      fileChanges: {additions: $additions}
-    }}
-  }' | gh api graphql --input - | jq -er '.data.createCommitOnBranch.commit.oid'
 body="$RUNNER_TEMP/body.md"
 {
   echo "Adds the changelog fragment for each merged Dependabot update of a plugin in fragment mode ([ADR 0048](https://github.com/$GITHUB_REPOSITORY/blob/main/docs/adr/0048-release-plugins-from-changelog-fragments-through-a-bot-maintained-release-pr.md)). Dependabot pull requests carry no fragment, so their runs need no approval (#5786); \`scripts/dependabot-fragments.sh\` writes it after the merge, and the release pull request releases it."
   echo
-  while IFS= read -r path; do echo "- \`$path\`"; done <<<"$want"
+  while IFS= read -r path; do
+    [[ -n "$path" ]] || continue
+    echo "- \`$path\`"
+  done <<<"$want"
   echo
   echo "No linked issue: written by \`.github/workflows/release-generate-dependabot-changelog-fragments.yml\`."
 } >"$body"

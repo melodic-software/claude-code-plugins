@@ -11,10 +11,9 @@ if [[ "$#" -eq 0 ]]; then
   exit 2
 fi
 
-if [[ "${GITHUB_EVENT_NAME:-}" != "pull_request" ]]; then
+if [[ -z "${DIFF_BASE:-}" ]]; then
   echo "::notice::Declined on a ${GITHUB_EVENT_NAME:-} event; there is no base ref to diff $against."
   exit 0
 fi
 
-base_ref="${BASE_REF:?BASE_REF is required}"
-"$@" "origin/$base_ref"
+"$@" "$DIFF_BASE"

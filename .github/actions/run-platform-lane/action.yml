@@ -1,0 +1,63 @@
+name: Run Platform Lane
+description: >-
+  Plan or execute selected Windows and macOS test lanes defined in
+  scripts/test-windows-plan.txt for pr-test-platforms.yml.
+
+inputs:
+  mode:
+    description: Operation mode (`plan` runs scripts/plan-test-lanes.sh; `run` executes one platform lane).
+    required: false
+    default: run
+  base-ref:
+    description: Pull request base branch name (used in `plan` mode).
+    required: false
+    default: ""
+  lane:
+    description: Platform lane name from scripts/test-windows-plan.txt (used in `run` mode).
+    required: false
+    default: ""
+  steps-json:
+    description: JSON array of selected step keys from select-tests-windows (used in `run` mode).
+    required: false
+    default: "[]"
+
+outputs:
+  windows-lanes:
+    description: JSON array of selected Windows matrix lane names (`plan` mode).
+    value: ${{ steps.plan.outputs.windows_lanes }}
+  run-windows:
+    description: "`true` when at least one Windows lane is selected (`plan` mode)."
+    value: ${{ steps.plan.outputs.run_windows }}
+  run-macos:
+    description: "`true` when test-macos-planning-shared is selected (`plan` mode)."
+    value: ${{ steps.plan.outputs.run_macos }}
+  steps:
+    description: JSON array of selected platform step keys (`plan` mode).
+    value: ${{ steps.plan.outputs.windows_steps }}
+
+runs:
+  using: composite
+  steps:
+    - name: Plan platform test lanes
+      id: plan
+      if: ${{ inputs.mode == 'plan' }}
+      shell: bash
+      env:
+        BASE_REF: ${{ inputs.base-ref }}
+      run: bash "$GITHUB_ACTION_PATH/plan.sh"
+
+    - name: Execute platform test lane
+      if: ${{ inputs.mode == 'run' }}
+      shell: bash
+      env:
+        LANE: ${{ inputs.lane }}
+        STEPS_JSON: ${{ inputs.steps-json }}
+      run: bash "$GITHUB_ACTION_PATH/run.sh"
+
+    - name: Execute Windows PowerShell suites
+      if: ${{ inputs.mode == 'run' && runner.os == 'Windows' }}
+      shell: pwsh
+      env:
+        LANE: ${{ inputs.lane }}
+        STEPS_JSON: ${{ inputs.steps-json }}
+      run: '& "$env:GITHUB_ACTION_PATH/run-pwsh.ps1"'

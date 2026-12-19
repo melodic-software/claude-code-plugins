@@ -819,7 +819,8 @@ else
   skip_no_pty "(f) gated half of the dry-run parity case"
 fi
 
-HOOK="$SCRIPT_DIR/../../../../guardrails/hooks/block-dangerous-git.sh"
+PLUGIN_ROOT="${SCRIPT_DIR%/*/*/*}"
+HOOK="$PLUGIN_ROOT/../guardrails/hooks/block-dangerous-git.sh"
 if [[ -f "$HOOK" ]] && command -v jq >/dev/null 2>&1; then
   hook_rc() {
     local cmd=$1 rc=0

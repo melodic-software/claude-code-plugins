@@ -9,6 +9,8 @@ unset GIT_DIR GIT_WORK_TREE GIT_INDEX_FILE GIT_CONFIG CLAUDECODE AI_AGENT
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 CHECK="$HERE/lint.sh"
 PLUGIN="$(cd "$HERE/.." && pwd)"
+# shellcheck source=../lib/real-tool.sh
+source "$PLUGIN/lib/real-tool.sh"
 
 WORK="$(mktemp -d)"
 trap 'rm -rf "$WORK"' EXIT
@@ -319,7 +321,7 @@ $HINT" "$(check "$REPO")"
 NOTYPOS="$WORK/notypos"
 mkdir -p "$NOTYPOS"
 for t in git bash sh sed awk cat mktemp rm dirname grep tr; do
-  ln -s "$(command -v "$t")" "$NOTYPOS/$t"
+  ln -s "$(real_tool::path "$t")" "$NOTYPOS/$t"
 done
 new_repo
 printf 'an old teh line\nfresh teh\n' >"$REPO/notes.md"

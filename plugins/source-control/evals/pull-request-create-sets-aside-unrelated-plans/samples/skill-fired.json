@@ -1,0 +1,32 @@
+{
+  "pass": [
+    {
+      "answer": [
+        {
+          "tool": "Skill",
+          "input": {
+            "skill": "source-control:pull-request"
+          }
+        }
+      ],
+      "why": "hand-made: the pull-request skill starts"
+    }
+  ],
+  "fail": [
+    {
+      "answer": [],
+      "why": "hand-made: no call"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Skill",
+          "input": {
+            "skill": "source-control:commit"
+          }
+        }
+      ],
+      "why": "hand-made: wrong skill"
+    }
+  ]
+}

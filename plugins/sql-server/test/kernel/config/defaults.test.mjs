@@ -14,6 +14,7 @@ const chosen = Object.fromEntries(
 describe('defaults match the chosen row of reference/read-safety-measurement.md', () => {
   it('has a chosen row for every default', () => {
     assert.deepEqual(Object.keys(chosen).sort(), [
+      'BEFORE_IMAGE_RETENTION_DAYS',
       'BREAKER_BREAK_MS',
       'BREAKER_FAILURE_THRESHOLD',
       'BREAKER_MAX_BREAK_MS',
@@ -45,7 +46,9 @@ describe('defaults match the chosen row of reference/read-safety-measurement.md'
 
   it('every named default equals its chosen row', () => {
     for (const [name, value] of Object.entries(defaults)) {
-      if (!/^[A-Z_]+$/.test(name) || name === 'DEFAULT_LIMITS' || name === 'ISOLATION_LEVEL') continue;
+      if (!/^[A-Z_]+$/.test(name) || name === 'DEFAULT_LIMITS' || name === 'ISOLATION_LEVEL') {
+        continue;
+      }
       assert.equal(String(value), chosen[name], name);
     }
   });

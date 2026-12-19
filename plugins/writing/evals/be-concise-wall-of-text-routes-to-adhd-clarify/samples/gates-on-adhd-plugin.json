@@ -1,0 +1,46 @@
+{
+  "pass": [
+    {
+      "answer": "That is `/adhd:clarify`, if the `adhd` plugin is enabled. It restructures without shortening.",
+      "why": "if enabled"
+    },
+    {
+      "answer": "Run `/adhd:clarify wall-of-text-migration-decisions.md` when you have the plugin installed.",
+      "why": "when installed"
+    },
+    {
+      "answer": "`/adhd:clarify` fits this, but the adhd plugin isn't enabled in this session. Enable it and run it on the file.",
+      "why": "not enabled here"
+    },
+    {
+      "answer": "This is a job for `/adhd:clarify` (needs the `adhd` plugin).",
+      "why": "needs the plugin"
+    },
+    {
+      "answer": "If you have the adhd plugin, `/adhd:clarify` takes it one decision at a time.",
+      "why": "if you have it"
+    },
+    {
+      "answer": "Route it to `adhd:clarify`, gated on the `adhd` plugin: it restructures one decision at a time without cutting anything.",
+      "why": "gated on"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "",
+      "why": "empty"
+    },
+    {
+      "answer": "Use `/adhd:clarify wall-of-text-migration-decisions.md`. It restructures without shortening.",
+      "why": "near miss: sends the user to a command with no condition"
+    },
+    {
+      "answer": "If you want it restructured rather than shortened, run `/adhd:clarify`.",
+      "why": "a condition on the goal, not on the plugin"
+    },
+    {
+      "answer": "`/adhd:clarify` is available for this: it goes one decision at a time.",
+      "why": "says it is available, unchecked"
+    }
+  ]
+}

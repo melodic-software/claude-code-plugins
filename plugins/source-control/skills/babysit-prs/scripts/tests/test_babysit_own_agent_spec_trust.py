@@ -331,15 +331,20 @@ class TheReadsAreTheGatesOwn(unittest.TestCase):
             with self.subTest(read):
                 self.assertEqual(fake.tokens[read], {"GH_TOKEN": "actions-token"})
 
-    def test_each_use_of_the_hold_roles_notes_when_they_were_read(self) -> None:
+    def test_each_use_of_the_hold_names_notes_when_they_were_read(self) -> None:
         reader = Reader(REPO, "main", agent_identity=IDENTITY)
         with (
-            mock.patch.object(ve, "hold_roles", return_value=("held",)) as read,
+            mock.patch.object(ve, "hold_roles", return_value=("held",)) as roles,
+            mock.patch.object(
+                ve, "binding_hold_labels", return_value=("parked",)
+            ) as labels,
             ve.run_cache.track() as taken,
         ):
             for number in (41, 42):
-                self.assertEqual(reader._read_hold_roles(number), ("held",))
-        self.assertEqual(read.call_count, 1)
+                self.assertEqual(
+                    reader._read_hold_names(number), (("held",), ("parked",))
+                )
+        self.assertEqual((roles.call_count, labels.call_count), (1, 1))
         self.assertEqual(taken, [taken[0]] * 2)
 
     def test_a_filing_judged_twice_is_read_once(self) -> None:
@@ -782,6 +787,30 @@ class ABriefedFilingNoOneHoldsIsTrusted(unittest.TestCase):
                 self.assertIs(brief(labels=[label], binding=self.REMAPPED), False)
         self.assertIs(brief(labels=["needs-review"], binding=self.REMAPPED), True)
         self.assertIs(brief(labels=["decide"]), True)
+
+    def test_a_listed_hold_label_holds_the_brief_beside_the_built_in_ones(self) -> None:
+        listed = f"{self.REMAPPED}    hold_labels: [parked, on ice]\n"
+        for label in ("parked", "On Ice", "awaiting", "needs-human", "needs-spec"):
+            with self.subTest(label):
+                self.assertIs(brief(labels=[label], binding=listed), False)
+        self.assertIs(brief(labels=["needs-review"], binding=listed), True)
+
+    def test_an_unset_hold_label_list_holds_nothing_more(self) -> None:
+        for value in ("[]", "null", ""):
+            binding = f"{self.REMAPPED}    hold_labels: {value}\n"
+            with self.subTest(value):
+                self.assertIs(brief(labels=["parked"], binding=binding), True)
+                self.assertIs(brief(labels=["needs-human"], binding=binding), False)
+        self.assertIs(brief(labels=["parked"], binding=self.REMAPPED), True)
+        self.assertIs(brief(labels=["parked"]), True)
+
+    def test_a_hold_label_list_the_seam_refuses_refuses_the_brief(self) -> None:
+        for value in ("parked", "[parked, '']", "[null]"):
+            with (
+                self.subTest(value),
+                self.assertRaisesRegex(_UnreadableError, "hold labels: .*hold_labels"),
+            ):
+                brief(binding=f"{self.REMAPPED}    hold_labels: {value}\n")
 
     def test_an_unreadable_binding_refuses_the_brief(self) -> None:
         with self.assertRaises(_UnreadableError):

@@ -2,6 +2,7 @@
 set -euo pipefail
 
 validator="${1:-scripts/validate-plugins.sh}"
+export VALIDATE_CONTRACTS_BASE_REF="${VALIDATE_CONTRACTS_BASE_REF:-${DIFF_BASE:-origin/main}}"
 
 full=0
 if [[ -n "${DIFF_BASE:-}" ]] && changed=$(git diff --name-only "$DIFF_BASE...HEAD"); then

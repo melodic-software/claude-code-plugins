@@ -34,6 +34,24 @@ if command -v perl >/dev/null 2>&1; then
   holders_live_targets_z "$TEST_TMPDIR/partial" all >/dev/null
   assert_exit "two readable processes supply a complete snapshot" 0 "$?"
 fi
+if command -v perl >/dev/null 2>&1 && ((EUID != 0)); then
+  mkdir -p "$TEST_TMPDIR/undump/55555/fd" "$TEST_TMPDIR/undump/66666/fd"
+  ln -s / "$TEST_TMPDIR/undump/55555/environ"
+  printf '55555 (agent) S 1 \n' >"$TEST_TMPDIR/undump/55555/stat"
+  printf 'agent\0-a\0/work/tree/sock\0relative\0' >"$TEST_TMPDIR/undump/55555/cmdline"
+  ln -s /elsewhere "$TEST_TMPDIR/undump/66666/cwd"
+  undump_out="$(holders_live_targets_z "$TEST_TMPDIR/undump" cwd | tr '\0' '\n')"
+  assert_exit "a non-dumpable user process does not void the snapshot" 0 "$?"
+  assert_contains "a non-dumpable process is matched by its path arguments" "$undump_out" "$TEST_TMPDIR/undump/55555"$'\t'"/work/tree/sock"
+  assert_not_contains "a non-dumpable process's relative arguments are not paths" "$undump_out" "relative"
+  rm -f "$TEST_TMPDIR/undump/55555/environ"
+  : >"$TEST_TMPDIR/undump/55555/environ"
+  holders_live_targets_z "$TEST_TMPDIR/undump" cwd >/dev/null
+  assert_exit "an unreadable process whose environ is the caller's still voids the snapshot" 1 "$?"
+  rm -f "$TEST_TMPDIR/undump/55555/environ"
+  holders_live_targets_z "$TEST_TMPDIR/undump" cwd >/dev/null
+  assert_exit "an unreadable process with no environ still voids the snapshot" 1 "$?"
+fi
 
 IFS=$'\t' read -r repo _ <<<"$(mkrepo_with_origin)"
 printf '*.env\n.work/\n' >"$repo/.gitignore"

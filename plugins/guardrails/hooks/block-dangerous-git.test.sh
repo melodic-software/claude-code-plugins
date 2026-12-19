@@ -1957,8 +1957,8 @@ if command -v strace >/dev/null 2>&1 && strace -o /dev/null -e trace=execve true
   guard_share 'git status --short'
   benign_creations=$SHARE_CREATIONS
   assert_exit "strace: dispatched benign command exits 0" 0 "$SHARE_RC"
-  assert_eq "strace: guard's own process creations on a benign Bash call are one parse" "$PARSE_CREATIONS" "$SHARE_CREATIONS"
-  assert_eq "strace: guard's own execve count on a benign Bash call is one parse" "$PARSE_EXECVE" "$SHARE_EXECVE"
+  assert_eq "strace: guard's own process creations on a benign plain-word Bash call are zero" 0 "$SHARE_CREATIONS"
+  assert_eq "strace: guard's own execve count on a benign plain-word Bash call is zero" 0 "$SHARE_EXECVE"
 
   guard_share 'git push --force origin main'
   assert_exit "strace: dispatched force-push still blocks under the tracer" 2 "$SHARE_RC"
@@ -1978,8 +1978,8 @@ if command -v strace >/dev/null 2>&1 && strace -o /dev/null -e trace=execve true
 
   guard_share "git push --force-with-lease=main:$SHA1_OID origin main"
   assert_exit "strace: lease pinned to a full SHA-1 object id still allowed under the tracer" 0 "$SHARE_RC"
-  assert_eq "strace: the hash-width probe is one creation over benign" \
-    $((benign_creations + 1)) "$SHARE_CREATIONS"
+  assert_eq "strace: the hash-width probe is one creation over the parse" \
+    $((PARSE_CREATIONS + 1)) "$SHARE_CREATIONS"
   assert_eq "strace: the hash-width probe is one execve over the parse" $((PARSE_EXECVE + 1)) "$SHARE_EXECVE"
 
   probe_log="$TEST_TMPDIR/strace-probe.log"
@@ -2228,5 +2228,112 @@ same_verdict() {
     --command 'GIT=git; $GIT reset --hard origin/main' --cwd "$REPO_SHA1" --chdir "$REPO_SHA1" -- \
     CLAUDE_CODE_SESSION_ATTENDED=1
 }
+
+LPS="$TEST_TMPDIR/local-source"
+lps_repo() {
+  if ! { git init -q "$1" &&
+    git -C "$1" -c user.name=t -c user.email=t@example.invalid commit -q --allow-empty -m init; }; then
+    bad "fixture: could not create $1"
+  fi
+}
+lps_shallow() { git -C "$1" rev-parse HEAD >"$1/.git/shallow" || bad "fixture: could not mark $1 shallow"; }
+lps_blobless() {
+  if ! { git -C "$1" config core.repositoryformatversion 1 &&
+    git -C "$1" config extensions.partialClone origin &&
+    git -C "$1" config remote.origin.url https://github.com/melodic-software/claude-code-plugins.git &&
+    git -C "$1" config remote.origin.promisor true &&
+    git -C "$1" config remote.origin.partialclonefilter blob:none; }; then
+    bad "fixture: could not mark $1 a blobless partial clone"
+  fi
+}
+for lps_name in full shallow-blobless shallow blobless promisor-only partialclone-only promisor-false consumer consumer-default; do
+  lps_repo "$LPS/$lps_name"
+done
+if ! { git -C "$LPS/partialclone-only" config core.repositoryformatversion 1 &&
+  git -C "$LPS/partialclone-only" config extensions.partialClone origin &&
+  git -C "$LPS/promisor-false" config remote.origin.promisor false; }; then
+  bad "fixture: could not set the single-key partial-clone fixtures"
+fi
+lps_shallow "$LPS/shallow-blobless"
+lps_blobless "$LPS/shallow-blobless"
+lps_shallow "$LPS/shallow"
+lps_blobless "$LPS/blobless"
+git -C "$LPS/promisor-only" config remote.upstream.promisor true ||
+  bad "fixture: could not set a promisor remote"
+[[ "$(git -C "$LPS/shallow-blobless" rev-parse --is-shallow-repository)" == true ]] ||
+  bad "fixture: the shallow-blobless repository does not read as shallow"
+[[ "$(git -C "$LPS/full" rev-parse --is-shallow-repository)" == false ]] ||
+  bad "fixture: the full repository reads as shallow"
+if ! { git -C "$LPS/consumer" remote add origin "$LPS/full" &&
+  git -C "$LPS/consumer" remote add local "$LPS/shallow-blobless" &&
+  git -C "$LPS/consumer" remote add forge https://github.com/melodic-software/claude-code-plugins.git &&
+  git -C "$LPS/consumer-default" remote add origin "$LPS/shallow-blobless"; }; then
+  bad "fixture: could not add the consumers' remotes"
+fi
+SB="$LPS/shallow-blobless"
+FORGE=https://github.com/melodic-software/claude-code-plugins.git
+
+run "clone from a local shallow blobless path (refused)" "git clone $SB $LPS/dst" 2
+run "clone from a local shallow blobless file:// URL (refused)" "git clone file://$SB $LPS/dst" 2
+run "clone --filter=blob:none from a local shallow blobless path (refused)" "git clone --filter=blob:none $SB $LPS/dst" 2
+run "the reported clone: -q --filter=blob:none --no-checkout file:// (refused)" \
+  "git clone -q --filter=blob:none --no-checkout file://$SB $LPS/dst" 2
+run "clone from a local shallow, not partial, path (refused)" "git clone $LPS/shallow $LPS/dst" 2
+run "clone from a local blobless, not shallow, path (refused)" "git clone $LPS/blobless $LPS/dst" 2
+run "clone from a repo with only a promisor remote (refused)" "git clone $LPS/promisor-only $LPS/dst" 2
+run "clone -b <branch> skips the branch name to the shallow source (refused)" "git clone -b main $SB $LPS/dst" 2
+run "clone --depth 1 skips the depth to the shallow source (refused)" "git clone --depth 1 file://$SB $LPS/dst" 2
+run "clone after -- (refused)" "git clone -- $SB $LPS/dst" 2
+run_in "$LPS" "clone from a relative local shallow path (refused)" "git clone shallow-blobless dst" 2
+run "git -C <dir> clone <relative shallow path> (refused)" "git -C $LPS clone shallow-blobless dst" 2
+run "bash -c wrapping a clone from a shallow source (refused)" "bash -c 'git clone $SB $LPS/dst'" 2
+run "clone from a ~/ path to a shallow source (refused)" "git clone ~/shallow-blobless $LPS/dst" 2 HOME="$LPS"
+run "clone from a repo with only extensions.partialClone set (refused)" "git clone $LPS/partialclone-only $LPS/dst" 2
+run "clone from a repo whose promisor remote is false (allowed)" "git clone $LPS/promisor-false $LPS/dst" 0
+run "clone from a full local path (allowed)" "git clone $LPS/full $LPS/dst" 0
+run "clone --filter=blob:none from a full local file:// URL (allowed)" "git clone --filter=blob:none file://$LPS/full $LPS/dst" 0
+run "clone from a forge https URL (allowed)" "git clone --filter=blob:none $FORGE $LPS/dst" 0
+run "clone from a forge ssh:// URL (allowed)" "git clone ssh://git@github.com/melodic-software/claude-code-plugins.git $LPS/dst" 0
+run "clone from a forge scp-style URL (allowed)" "git clone git@github.com:melodic-software/claude-code-plugins.git $LPS/dst" 0
+run_in "$SB" "clone from the forge into . inside a shallow repo (destination is not the source, allowed)" "git clone $FORGE ." 0
+run "clone from a missing local path (allowed)" "git clone $LPS/missing $LPS/dst" 0
+run "clone from a //host UNC source is never probed (allowed)" "git clone //$SB $LPS/dst" 0
+run_in "$LPS/consumer" "fetch -- with a dash-led repository word (allowed)" "git fetch -- --no-get-url" 0
+run "allow-list local-partial-source → shallow clone source allowed" "git clone $SB $LPS/dst" 0 \
+  CLAUDE_PLUGIN_OPTION_BLOCK_DANGEROUS_GIT_ALLOW=local-partial-source
+
+run_in "$LPS/consumer" "fetch from a remote whose URL is a local shallow blobless repo (refused)" "git fetch local" 2
+run_in "$LPS/consumer" "fetch <remote> <refspec> from the shallow remote (refused)" "git fetch --depth 1 local main" 2
+run "git -C <repo> fetch from the shallow remote (refused)" "git -C $LPS/consumer fetch local main" 2
+run_in "$LPS/consumer" "pull from the shallow remote (refused)" "git pull --rebase local main" 2
+run_in "$LPS/consumer" "fetch from a shallow path given directly (refused)" "git fetch $SB main" 2
+run_in "$LPS/consumer" "fetch from a shallow file:// URL given directly (refused)" "git fetch file://$SB main" 2
+run_in "$LPS/consumer" "fetch --all reaches the shallow remote (refused)" "git fetch --all" 2
+run_in "$LPS/consumer" "fetch --multiple names the shallow remote (refused)" "git fetch --multiple forge local" 2
+run_in "$LPS/consumer-default" "fetch with no remote uses origin, a local shallow repo (refused)" "git fetch" 2
+run_in "$LPS/consumer-default" "pull with no remote uses origin, a local shallow repo (refused)" "git pull" 2
+run_in "$LPS/consumer-default" "fetch --multiple with no operand uses origin, a local shallow repo (refused)" "git fetch --multiple" 2
+run_in "$LPS/consumer" "fetch -j 4 skips the job count to the shallow remote (refused)" "git fetch -j 4 local" 2
+run_in "$LPS/consumer" "pull -s ours skips the strategy to the shallow remote (refused)" "git pull -s ours local main" 2
+run_in "$SB" "clone of the shallow repo run from inside it (refused)" "git clone --filter=blob:none file://$SB $LPS/dst" 2
+run "git -C <shallow repo> clone of itself (refused)" "git -C $SB clone . $LPS/dst" 2
+run_in "$SB" "pull . inside a shallow repo reads its own object store (allowed)" "git pull . main" 0
+run "git -C <shallow repo> fetch from its own path (allowed)" "git -C $SB fetch $SB main" 0
+run_in "$LPS/consumer" "fetch from the forge remote (allowed)" "git fetch forge" 0
+run_in "$LPS/consumer" "fetch with no remote uses origin, a full local repo (allowed)" "git fetch" 0
+run_in "$LPS/consumer" "fetch from a full local path (allowed)" "git fetch $LPS/full main" 0
+run_in "$LPS/consumer" "allow-list local-partial-source → shallow remote fetch allowed" "git fetch local" 0 \
+  CLAUDE_PLUGIN_OPTION_BLOCK_DANGEROUS_GIT_ALLOW=local-partial-source
+
+err="$(run_stderr_in "$LPS/consumer" "shallow-source refusal names the source and the forge fix" "git fetch local" 2)"
+assert_contains "shallow-source refusal: names the resolved source and its kind" "$err" \
+  "git fetch reads from $SB, a local shallow and partial clone."
+assert_contains "shallow-source refusal: says why" "$err" "nests on-demand fetches that can run for hours"
+assert_contains "shallow-source refusal: points at the forge URL" "$err" "Clone or fetch from the forge URL (https:// or ssh://) instead"
+assert_contains "shallow-source refusal: names the allow token" "$err" "local-partial-source to block_dangerous_git_allow"
+err="$(run_stderr_in "$LPS/consumer" "shallow-only refusal names the kind" "git clone $LPS/shallow $LPS/dst" 2)"
+assert_contains "shallow-only refusal: kind is shallow" "$err" "a local shallow clone."
+err="$(run_stderr_in "$LPS/consumer" "partial-only refusal names the kind" "git clone $LPS/blobless $LPS/dst" 2)"
+assert_contains "partial-only refusal: kind is partial" "$err" "a local partial clone."
 
 report

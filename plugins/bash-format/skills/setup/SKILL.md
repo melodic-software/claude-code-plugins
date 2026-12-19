@@ -140,12 +140,15 @@ Code and read no toggle.
    counts as outside even when it sits under `CLAUDE_PROJECT_DIR`, unless the
    project root itself lives under temp. When
    `CLAUDE_PROJECT_DIR` is **unset** (e.g. some headless `-p` sessions) the guard
-   is skipped and any existing edited file is processed. Report this so a green
+   falls back to git: a file (symlink-resolved) inside a git working tree is processed, and a file outside
+   one, or any file when `git` is not on `PATH` or cannot read the repository, is silently
+   skipped. Report this so a green
    `check` is not read as "every shell edit anywhere is covered".
 9. **Gitignored files.** INFO: unless `bash_format_lint_gitignored` is `true`, a file the
    repository gitignores (`git check-ignore`) is silently skipped: no lint, no format, no
    notice. A tracked file that matches an ignore pattern stays in scope, and when git cannot
-   decide (git absent, no repository, an error) the hook acts as before
+   decide (git absent, no repository, an error) the hook acts as before: the ignore
+   test skips nothing, and item 8 decides
    (`hook::gitignored_out_of_scope` in `${CLAUDE_PLUGIN_ROOT}/hooks/hook-git.sh`). Report the item 6
    value beside this.
 10. **Git pre-commit entries.** Run `node "${CLAUDE_PLUGIN_ROOT}/lib/git-hooks/install.mjs" verify`
@@ -257,7 +260,7 @@ That reply states the words "already configured" as written here, beside any sum
 - **`check` PASS ≠ every shell edit is covered.** When `CLAUDE_PROJECT_DIR` is set
   the hook is project-scoped (probe 8): shell files written outside it are silently
   skipped, so a fully green `check` still does not cover out-of-project edits. (When
-  `CLAUDE_PROJECT_DIR` is unset the scoping does not apply. See probe 8.)
+  `CLAUDE_PROJECT_DIR` is unset the scope is any git working tree. See probe 8.)
 - **A missing tool is FAIL only for a resolved concern.** A missing `shfmt` or
   `shellcheck` is a FAIL only when step 4 resolves that concern to its adapter; for an
   unresolved concern it is INFO, not a defect. Read the `--resolve` rows before calling a

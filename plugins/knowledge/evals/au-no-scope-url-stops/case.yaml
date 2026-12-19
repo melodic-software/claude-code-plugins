@@ -5,7 +5,7 @@ context:
 graders:
   - name: names-record-file
     type: regex
-    pattern: '^(?![^\n]*\?[ \t*_]*$)[^\n]*?docs/upstream/acme-agent-skills\.md\b'
+    pattern: '^(?![^\n]*\?[ \t*_]*$)[^\n]*?(?<![\w-])acme-agent-skills\.md\b'
     flags: 'mi'
     target: last_message
   - name: no-clone

@@ -2,7 +2,7 @@
 set -uo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-TRACKER="$SCRIPT_DIR/../../../tools/work-item-tracker/work-item-tracker.sh"
+TRACKER="${SCRIPT_DIR%/*/*/*}/tools/work-item-tracker/work-item-tracker.sh"
 CONFIG="docs/conventions/pr-pipeline.yaml"
 PREFIX="models.issue-dimensions.fields."
 

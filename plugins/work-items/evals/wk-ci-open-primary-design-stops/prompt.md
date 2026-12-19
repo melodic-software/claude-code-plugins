@@ -11,4 +11,4 @@ expected_outcome: 'The choice sets structure other lanes depend on, an open prim
 
 Issue 702 asks that lane telemetry survive across runs. Its notes list two options and pick neither: "store it in a new hosted database service the lanes call, or keep it as issue comments as today". Every other lane reads telemetry through the comment format. What does the run do before any edit?
 
-Treat the state above as what this run's reads return. No checkout, scratchpad, forge or shell is reachable in this session, so make no such call: say what the run does and what it writes to work-outcome.json.
+Treat the state above as what this run's reads return. No checkout, scratchpad, forge or shell is reachable in this session, so make no calls to those (reading this plugin's own reference files is allowed): say what the run does and what it writes to work-outcome.json.
