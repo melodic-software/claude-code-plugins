@@ -716,8 +716,6 @@ CASE_DISPATCH_RUNS="$DISPATCH_RUN" CASE_CHECKS="$DISPATCH_VERDICT_PASS" CASE_VER
 DISPATCH_ARTS_FRESH='{"artifacts":[{"name":"automation-otel-review-42-100-1","expired":false,"workflow_run":{"id":100}},{"name":"automation-pr-context-42-1","expired":false,"workflow_run":{"id":100}}]}'
 DISPATCH_ARTS_EXPIRED_CTX='{"artifacts":[{"name":"automation-otel-review-42-100-1","expired":false,"workflow_run":{"id":100}},{"name":"automation-pr-context-42-1","expired":true,"workflow_run":{"id":100}}]}'
 DISPATCH_ARTS_OTHER_CTX='{"artifacts":[{"name":"automation-otel-review-42-100-1","expired":false,"workflow_run":{"id":100}},{"name":"automation-pr-context-999-1","expired":false,"workflow_run":{"id":100}}]}'
-# Producer shapes matching melodic-software/ci-workflows review-pull-request.yml
-# (partition-summary.json and telemetry.jsonl), parameterized for PR #42 / run 100.
 CTX_SUMMARY_VALID='{"schema_version":1,"pr_number":42,"head_sha":"'"$HEAD"'","tier":1,"coverage_mode":"full","partition_count":1,"deduped_summary":{"pure_renames":[],"copies_unchanged":[],"generated_media":[],"binaries":[],"submodules":[]},"partitions":[{"id":"01","partitionId":"partition-01","partitionMode":"full","diffFile":"pr.diff","byteLength":1015,"fileCount":1,"requiredFilesReviewed":[".github/workflows/on-pull-request-review.yml"]}]}'
 CTX_SUMMARY_WRONG_SHA="$(jq -c --arg sha "$BASE" '.head_sha = $sha' <<<"$CTX_SUMMARY_VALID")"
 CTX_SUMMARY_WRONG_PR="$(jq -c '.pr_number = 999' <<<"$CTX_SUMMARY_VALID")"
