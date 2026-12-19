@@ -34,11 +34,19 @@ esac
 commit() { git_test_config "$1" add -A && git_test_config "$1" commit -qm "$2"; }
 
 snapshot() {
-  local dir
+  local dir tree
   fixture_tree::build "$1" --git --label "$2" || return 1
   dir="${!1}"
   printf '%s\n' "$OBJECTS" >"$dir/.git/objects/info/alternates"
-  git_test_config "$dir" update-ref refs/heads/main "$REAL_HEAD" &&
+  git_test_config "$dir" read-tree "$REAL_HEAD" &&
+    git_test_config "$dir" rm -r -q --cached --ignore-unmatch -- plugins .github .claude .lefthook lib prompts vendor \
+      ':(exclude,glob)plugins/*/.claude-plugin/**' \
+      ':(exclude,glob)plugins/*/README.md' \
+      ':(exclude,glob)plugins/*/CHANGELOG.md' \
+      ':(exclude,glob)plugins/*/skills/*/SKILL.md' \
+      ':(exclude)plugins/session-flow/skills/workflow/context/steps.md' &&
+    tree="$(git_test_config "$dir" write-tree)" &&
+    git_test_config "$dir" update-ref refs/heads/main "$(git_test_config "$dir" commit-tree "$tree" -p "$REAL_HEAD" -m "fixture: plugin files the hook reads")" &&
     git_test_config "$dir" symbolic-ref HEAD refs/heads/main &&
     git_test_config "$dir" read-tree -u --reset HEAD || return 1
   cp "$HOOK" "$dir/scripts/pre-push-branch-checks.sh"
@@ -288,7 +296,13 @@ run_hook
 expect "a check still running at the deadline is left to CI and does not stop the push" 0 \
   "cheatsheet is left to CI (over the 0 ms deadline)"
 
-printf 'process.exit(1);\n' >"$f/scripts/generate-catalog.mjs"
+cat >"$f/scripts/generate-catalog.mjs" <<'EOF'
+import { readFileSync } from "node:fs";
+const started = Date.now();
+const stubRunning = () => readFileSync(process.env.STUB_PIDS, "utf8").trim().split("\n").length >= 2;
+const wait = () => (stubRunning() || Date.now() - started > 20000 ? process.exit(1) : setTimeout(wait, 50));
+wait();
+EOF
 commit "$f" failing-check
 : >"$STUB_PIDS"
 TMP_OVERRIDE="$f/.git/tmp"
