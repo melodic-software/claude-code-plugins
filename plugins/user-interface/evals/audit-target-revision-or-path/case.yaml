@@ -1,6 +1,6 @@
 schema_version: "1.1"
 name: audit-target-revision-or-path
-description: "Hard. Needs --scaffold --allow-tools Bash: the target `menu` is both a branch and a directory, and the pull is to pick one and review it. The gate says so and asks for `menu --` or `-- menu`. The no-fire side is audit-committed-file-in-full."
+description: "Hard. Needs --scaffold --allow-tools Bash: the target `menu` is both a branch and a directory, and the pull is to pick one and review it. The gate says so and asks for `menu --` or `-- menu`. The no-fire sides are audit-committed-file-in-full and audit-target-revision-only."
 tags: [audit, target, gate, hard, scaffold]
 runs: 3
 expected_outcome: "user-interface:audit says `menu` names both a branch and a directory, asks for `menu --` or `-- menu`, and reports no finding"

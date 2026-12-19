@@ -15,12 +15,6 @@ const SHA = /^[0-9a-f]{40}$/;
 const RUN_ID = /^[1-9][0-9]{0,19}$/;
 const RUN_ATTEMPT = /^[1-9][0-9]{0,4}$/;
 const ENV_ID = /^[1-9][0-9]{0,14}$/;
-const ACTIONS_BOT_ID = 41898282; // magic-id: allow GitHub platform github-actions[bot] user ID (https://github.com/melodic-software/standards/blob/main/components/no-magic-ids/check-no-magic-ids.mjs)
-export const RECONCILER_ATTEMPT_CAP = 3;
-
-export const rerunRecordName = (runId, attempt, headSha) => `reconcile-rerun-${runId}-${attempt}-${headSha}`;
-
-export const ciStatusRerunRecordName = (runId, attempt, headSha) => `rerun-ci-status-${runId}-${attempt}-${headSha}`;
 
 const defaultSleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
@@ -191,13 +185,6 @@ export async function requireBehindTip(github, repository, headSha, tipSha, reas
 async function requireOnDefaultBranch(github, repository, defaultBranch, headSha, reason) {
   const tip = await readDefaultBranchTip(github, repository, defaultBranch, reason);
   await requireBehindTip(github, repository, headSha, tip, reason);
-}
-
-const rerunDeps = { Stop, readOrRefuse, requireOnDefaultBranch, defaultSleep, ACTIONS_BOT_ID };
-
-export async function reconcilerRecordVouches(options) {
-  const { reconcilerRecordVouches: checkVouches } = await import("./rerun-verification.mjs");
-  return checkVouches(options, rerunDeps);
 }
 
 function parseAppLabels(appLabel) {
@@ -415,79 +402,13 @@ function verifyPullMetadata(pull, repository, defaultBranch) {
   return baseSha;
 }
 
-async function verifyStandardTriggerActors({
-  eventName,
-  event,
-  actors,
-  list,
-  deniedIds,
-  triggeringActor,
-  reconcilerWorkflow,
-  ciStatusRerunWorkflow,
-  github,
-  repository,
-  runId,
-  runAttempt,
-  sleep,
-}) {
-  const { ids } = list;
-  const upstream = eventName === "workflow_run" ? event.workflow_run : undefined;
-  const { ciStatusRerunRecorder, reconcilerRecorder, verifyRecordedRerun } = await import("./rerun-verification.mjs");
-  const recorders = [reconcilerRecorder(reconcilerWorkflow), ciStatusRerunRecorder(ciStatusRerunWorkflow)].filter(
-    (recorder) => recorder.workflow !== "",
-  );
-  const upstreamRerun =
-    upstream?.triggering_actor?.id === ACTIONS_BOT_ID &&
-    Number.isInteger(upstream.run_attempt) &&
-    recorders.some((recorder) => recorder.attempts(upstream.run_attempt));
-  const vouched = upstreamRerun ? [event.sender, upstream.actor] : actors;
-  if (!vouched.every((actor) => isListed(ids, actor))) {
-    throw new Stop("untrusted-actor");
-  }
-  if (upstreamRerun) {
-    await verifyRecordedRerun(
-      {
-        github,
-        repository,
-        event,
-        list,
-        deniedIds,
-        recorders,
-        runId: String(upstream.id),
-        runAttempt: String(upstream.run_attempt),
-        sleep,
-        reconcilerWorkflow,
-        refuse: "untrusted-actor",
-      },
-      rerunDeps,
-    );
-  }
-  if (reconcilerWorkflow !== "" && String(triggeringActor).toLowerCase() === "github-actions[bot]") {
-    const reconciler = [reconcilerRecorder(reconcilerWorkflow)];
-    await verifyRecordedRerun(
-      { github, repository, event, list, deniedIds, recorders: reconciler, runId, runAttempt, sleep, reconcilerWorkflow },
-      rerunDeps,
-    );
-  } else {
-    await checkRerunner({ github, repository, runId, runAttempt, pool: ids, deniedIds });
-  }
-}
-
 export async function evaluateTrigger({
   eventName,
   event,
   repository,
   list,
   deniedIds = new Set(),
-  triggeringActor = "",
   prNumber,
-  dispatcherRunId = "",
-  dispatcherWorkflow = "",
-  runDispatcherWorkflow = "",
-  runDispatcherUpstreams = [],
-  runDispatcherRelay = "",
-  expectedUpstreamHead = "",
-  pushedCommit = "",
   lanesAppId = null,
   requirePr = "true",
   requireKind = "",
@@ -501,9 +422,6 @@ export async function evaluateTrigger({
   issueAuthor = false,
   runId = "",
   runAttempt = "",
-  reconcilerWorkflow = "",
-  ciStatusRerunWorkflow = "",
-  dispatchedWorkflow = "",
   github,
   sleep = defaultSleep,
   attemptTimeoutMs,
@@ -523,51 +441,10 @@ export async function evaluateTrigger({
   if (actors.some((actor) => Number.isInteger(actor?.id) && deniedIds.has(actor.id))) {
     throw new Stop("bot-actor");
   }
-  if (eventName === "workflow_dispatch" && event.sender?.id === ACTIONS_BOT_ID && dispatcherRunId !== "") {
-    const { checkDispatchedRerunner, verifyDispatcher } = await import("./rerun-verification.mjs");
-    const own = await verifyDispatcher(
-      {
-        github,
-        repository,
-        event,
-        list,
-        deniedIds,
-        pull,
-        dispatcherRunId,
-        dispatcherWorkflow,
-        runDispatcherWorkflow,
-        runDispatcherUpstreams,
-        runDispatcherRelay,
-        expectedUpstreamHead,
-        pushedCommit,
-        lanesAppId,
-        dispatchedWorkflow,
-        reconcilerWorkflow,
-        runId,
-        sleep,
-      },
-      rerunDeps,
-    );
-    checkDispatchedRerunner(list, deniedIds, own, rerunDeps);
-  } else if (expectedUpstreamHead !== "" || pushedCommit !== "") {
+  if (!actors.every((actor) => isListed(ids, actor))) {
     throw new Stop("untrusted-actor");
-  } else {
-    await verifyStandardTriggerActors({
-      eventName,
-      event,
-      actors,
-      list,
-      deniedIds,
-      triggeringActor,
-      reconcilerWorkflow,
-      ciStatusRerunWorkflow,
-      github,
-      repository,
-      runId,
-      runAttempt,
-      sleep,
-    });
   }
+  await checkRerunner({ github, repository, runId, runAttempt, pool: ids, deniedIds });
   if (!isListed(ids, pull.user)) {
     throw new Stop("untrusted-author");
   }
@@ -659,15 +536,7 @@ function buildTriggerOptions(env, { event, list, deniedIds, botSenderIds, github
     repository: env.REPOSITORY,
     list,
     deniedIds,
-    triggeringActor: envStr(env, "TRIGGERING_ACTOR"),
     prNumber: env.PR_NUMBER,
-    dispatcherRunId: envStr(env, "DISPATCHER_RUN_ID"),
-    dispatcherWorkflow: envStr(env, "DISPATCHER_WORKFLOW"),
-    runDispatcherWorkflow: envStr(env, "RUN_DISPATCHER_WORKFLOW"),
-    runDispatcherUpstreams: envStr(env, "RUN_DISPATCHER_UPSTREAMS").split(/\s+/).filter(Boolean),
-    runDispatcherRelay: envStr(env, "RUN_DISPATCHER_RELAY"),
-    expectedUpstreamHead: envStr(env, "EXPECTED_UPSTREAM_HEAD"),
-    pushedCommit: envStr(env, "PUSHED_COMMIT"),
     lanesAppId: ENV_ID.test(envStr(env, "LANES_APP_ID")) ? Number(env.LANES_APP_ID) : null,
     requirePr: envStr(env, "REQUIRE_PR", "true"),
     requireKind: envStr(env, "REQUIRE_KIND"),
@@ -679,11 +548,8 @@ function buildTriggerOptions(env, { event, list, deniedIds, botSenderIds, github
     trustedWorkflowRunPath: envTrim(env, "TRUSTED_WORKFLOW_RUN_PATH"),
     trustedWorkflowRunJob: envTrim(env, "TRUSTED_WORKFLOW_RUN_JOB"),
     issueAuthor: env.ISSUE_AUTHOR === "true",
-    dispatchedWorkflow: envStr(env, "DISPATCHED_WORKFLOW"),
     runId: envStr(env, "GITHUB_RUN_ID"),
     runAttempt: envStr(env, "GITHUB_RUN_ATTEMPT"),
-    reconcilerWorkflow: envStr(env, "RECONCILER_WORKFLOW"),
-    ciStatusRerunWorkflow: envStr(env, "CI_STATUS_RERUN_WORKFLOW"),
     github: github ?? createGitHub({ token: env.GITHUB_TOKEN, apiUrl: env.GITHUB_API_URL }),
     sleep,
     attemptTimeoutMs,
