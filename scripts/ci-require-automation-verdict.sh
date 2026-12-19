@@ -260,7 +260,7 @@ inspect_dispatch_artifacts() {
     printf 'unreadable\tmissing\tmissing\n'
     return 0
   }
-  jq -rsr \
+  jq -rs \
     --arg otel_name "automation-otel-review-$pr-$run_id-$run_attempt" \
     --arg otel_suffix "-$run_id-$run_attempt" \
     --arg ctx_name "automation-pr-context-$pr-$run_attempt" \
