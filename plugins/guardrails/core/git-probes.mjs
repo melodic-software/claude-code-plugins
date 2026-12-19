@@ -125,6 +125,58 @@ export function defaultReadTempScratch(locatingOpts, env, platform, run = spawnS
   return true;
 }
 
+const TRUE_CONFIG_VALUES = new Set(["", "true", "yes", "on", "1"]);
+
+export function defaultReadLocalSourceState(chdirOpts, sourcePath, run = spawnSync) {
+  const prefix = [...chdirOpts, "-C", sourcePath];
+  const shallowRes = defaultGitRun([...prefix, "rev-parse", "--is-shallow-repository"], run);
+  const shallow =
+    shallowRes.status === 0 &&
+    String(shallowRes.stdout ?? "")
+      .replaceAll("\r", "")
+      .replace(/\n+$/, "") === "true";
+  const configRes = defaultGitRun(
+    [...prefix, "config", "--get-regexp", "^(extensions\\.partialclone|remote\\..*\\.promisor)$"],
+    run,
+  );
+  let partial = false;
+  if (configRes.status === 0) {
+    for (const raw of String(configRes.stdout ?? "").split("\n")) {
+      const line = raw.replace(/\r$/, "");
+      if (!line) continue;
+      const sp = line.indexOf(" ");
+      const key = sp >= 0 ? line.slice(0, sp) : line;
+      const val = sp >= 0 ? line.slice(sp + 1) : "";
+      if (key === "extensions.partialclone") {
+        if (val) partial = true;
+      } else if (TRUE_CONFIG_VALUES.has(val.toLowerCase())) {
+        partial = true;
+      }
+    }
+  }
+  if (shallow && partial) return "shallow and partial";
+  if (shallow) return "shallow";
+  if (partial) return "partial";
+  return "";
+}
+
+export function defaultReadRemoteUrl(locatingOpts, name, run = spawnSync) {
+  const res = defaultGitRun([...locatingOpts, "ls-remote", "--get-url", ...(name ? [name] : [])], run);
+  if (res.status !== 0) return name || "";
+  return String(res.stdout ?? "")
+    .replaceAll("\r", "")
+    .replace(/\n+$/, "");
+}
+
+export function defaultListRemotes(locatingOpts, run = spawnSync) {
+  const res = defaultGitRun([...locatingOpts, "remote"], run);
+  if (res.status !== 0) return [];
+  return String(res.stdout ?? "")
+    .split("\n")
+    .map((line) => line.replace(/\r$/, ""))
+    .filter(Boolean);
+}
+
 function stripYamlCommentOutsideQuotes(raw) {
   let quote = "";
   for (let i = 0; i < raw.length; i += 1) {

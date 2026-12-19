@@ -17,6 +17,7 @@ const NODE_HOOK = path.join(HOOK_DIR, "block-dangerous-git.mjs");
 const BASH_HOOK = path.join(HOOK_DIR, "block-dangerous-git.sh");
 const SHA1_OID = "0123456789abcdef0123456789abcdef01234567";
 const SHA256_OID = "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef";
+const FORGE_URL = "https://github.com/melodic-software/claude-code-plugins.git";
 
 const cleanGitEnv = {
   ...process.env,
@@ -55,6 +56,7 @@ describe("hooks/block-dangerous-git.mjs adapter and parity with block-dangerous-
   let repoSha1;
   let repoSha256;
   let repoScratch;
+  let lps;
 
   before(() => {
     const repoTop = execFileSync("git", ["-C", HOOK_DIR, "rev-parse", "--show-toplevel"], {
@@ -74,6 +76,31 @@ describe("hooks/block-dangerous-git.mjs adapter and parity with block-dangerous-
     execFileSync("git", ["init", "-q", "--object-format=sha1", repoSha1], { env: cleanGitEnv });
     execFileSync("git", ["init", "-q", "--object-format=sha256", repoSha256], { env: cleanGitEnv });
     execFileSync("git", ["init", "-q", "--object-format=sha1", repoScratch], { env: cleanGitEnv });
+
+    // Shallow and promisor state is written by hand: no clone or fetch ever runs from these.
+    lps = path.join(workDir, "local-source");
+    const git = (...args) => execFileSync("git", args, { env: cleanGitEnv, encoding: "utf8" });
+    for (const name of ["full", "shallow-blobless", "shallow", "blobless", "consumer"]) {
+      const dir = path.join(lps, name);
+      git("init", "-q", dir);
+      git("-C", dir, "-c", "user.name=t", "-c", "user.email=t@example.invalid", "commit", "-q", "--allow-empty", "-m", "init");
+    }
+    for (const name of ["shallow-blobless", "shallow"]) {
+      const dir = path.join(lps, name);
+      writeFileSync(path.join(dir, ".git", "shallow"), git("-C", dir, "rev-parse", "HEAD"));
+    }
+    for (const name of ["shallow-blobless", "blobless"]) {
+      const dir = path.join(lps, name);
+      git("-C", dir, "config", "core.repositoryformatversion", "1");
+      git("-C", dir, "config", "extensions.partialClone", "origin");
+      git("-C", dir, "config", "remote.origin.url", FORGE_URL);
+      git("-C", dir, "config", "remote.origin.promisor", "true");
+      git("-C", dir, "config", "remote.origin.partialclonefilter", "blob:none");
+    }
+    const consumer = path.join(lps, "consumer");
+    git("-C", consumer, "remote", "add", "origin", path.join(lps, "full"));
+    git("-C", consumer, "remote", "add", "local", path.join(lps, "shallow-blobless"));
+    git("-C", consumer, "remote", "add", "forge", FORGE_URL);
   });
 
   after(() => {
@@ -163,8 +190,83 @@ describe("hooks/block-dangerous-git.mjs adapter and parity with block-dangerous-
     assert.deepEqual(ev.data, { tool: "Bash", subject: "Bash:git", form: "push-force" });
   });
 
+  test("refuses a clone or fetch from a local shallow or partial clone and allows other sources", () => {
+    const sb = path.join(lps, "shallow-blobless");
+    const consumer = path.join(lps, "consumer");
+    const dst = path.join(lps, "dst");
+    const verdict = (cmd, cwd = repoSha1, env = {}) => {
+      const res = runHook("node", { tool_name: "Bash", cwd, tool_input: { command: cmd } }, cwd, env);
+      return { status: res.status, stderr: res.stderr };
+    };
+    for (const cmd of [
+      `git clone ${sb} ${dst}`,
+      `git clone file://${sb} ${dst}`,
+      `git clone --filter=blob:none ${sb} ${dst}`,
+      `git clone -q --filter=blob:none --no-checkout file://${sb} ${dst}`,
+      `git clone ${path.join(lps, "shallow")} ${dst}`,
+      `git clone ${path.join(lps, "blobless")} ${dst}`,
+      `git clone -b main ${sb} ${dst}`,
+      `git -C ${lps} clone shallow-blobless dst`,
+    ]) {
+      const res = verdict(cmd);
+      assert.equal(res.status, 2, `refused: ${cmd}`);
+      assert.match(res.stderr, /Clone or fetch from the forge URL \(https:\/\/ or ssh:\/\/\) instead/);
+    }
+    for (const cmd of ["git fetch local", "git pull local main", `git fetch ${sb} main`, "git fetch --all"]) {
+      assert.equal(verdict(cmd, consumer).status, 2, `refused in the consumer: ${cmd}`);
+    }
+    const fetchErr = verdict("git fetch local", consumer).stderr;
+    assert.ok(
+      fetchErr.includes(`git fetch reads from ${sb}, a local shallow and partial clone.`),
+      `the refusal names the remote's resolved URL and its kind: ${fetchErr}`,
+    );
+    for (const cmd of [
+      `git clone ${path.join(lps, "full")} ${dst}`,
+      `git clone --filter=blob:none file://${path.join(lps, "full")} ${dst}`,
+      `git clone ${FORGE_URL} ${dst}`,
+      `git clone git@github.com:melodic-software/claude-code-plugins.git ${dst}`,
+    ]) {
+      assert.equal(verdict(cmd).status, 0, `allowed: ${cmd}`);
+    }
+    for (const cmd of ["git fetch forge", "git fetch"]) {
+      assert.equal(verdict(cmd, consumer).status, 0, `allowed in the consumer: ${cmd}`);
+    }
+    assert.equal(verdict(`git clone ${FORGE_URL} .`, sb).status, 0, "a forge clone into a shallow cwd is allowed");
+    assert.equal(
+      verdict("git fetch local", consumer, {
+        CLAUDE_PLUGIN_OPTION_BLOCK_DANGEROUS_GIT_ALLOW: "local-partial-source",
+      }).status,
+      0,
+      "the local-partial-source allow token lifts the refusal",
+    );
+  });
+
   test("byte-for-byte parity with block-dangerous-git.sh across full command matrix", () => {
+    const lpsSb = path.join(lps, "shallow-blobless");
+    const lpsConsumer = path.join(lps, "consumer");
+    const lpsDst = path.join(lps, "dst");
     const cases = [
+      { cmd: `git clone ${lpsSb} ${lpsDst}` },
+      { cmd: `git clone -q --filter=blob:none --no-checkout file://${lpsSb} ${lpsDst}` },
+      { cmd: `git clone ${path.join(lps, "shallow")} ${lpsDst}` },
+      { cmd: `git clone ${path.join(lps, "blobless")} ${lpsDst}` },
+      { cmd: `git clone --depth 1 -b main -- ${lpsSb} ${lpsDst}` },
+      { cmd: `git -C ${lps} clone shallow-blobless dst` },
+      { cmd: `git clone ${path.join(lps, "full")} ${lpsDst}` },
+      { cmd: `git clone ${FORGE_URL} ${lpsDst}` },
+      { cmd: `git clone ext::ssh ${lpsDst}` },
+      { cmd: "git fetch local", cwd: lpsConsumer },
+      { cmd: "git pull --rebase local main", cwd: lpsConsumer },
+      { cmd: "git fetch --all", cwd: lpsConsumer },
+      { cmd: "git fetch --multiple forge local", cwd: lpsConsumer },
+      { cmd: `git fetch file://${lpsSb}`, cwd: lpsConsumer },
+      { cmd: "git fetch", cwd: lpsConsumer },
+      { cmd: "git fetch forge", cwd: lpsConsumer },
+      {
+        cmd: "git fetch local",
+        cwd: lpsConsumer,
+        env: { CLAUDE_PLUGIN_OPTION_BLOCK_DANGEROUS_GIT_ALLOW: "local-partial-source" },
+      },
       { cmd: "git status --short" },
       { cmd: "git push origin main" },
       { cmd: "git push --force origin main" },
