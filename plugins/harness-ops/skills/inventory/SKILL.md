@@ -34,7 +34,7 @@ Enumerate **what this machine can actually invoke and where each surface came fr
 
 ```bash
 python3 "${CLAUDE_PLUGIN_ROOT}/skills/inventory/scripts/inventory.py" --deps-dir "${CLAUDE_PLUGIN_DATA}" \
-  --sources-file '${user_config.transcript_sources_file}' --diagnostics-dir "${CLAUDE_PLUGIN_DATA}/diagnostics" --out ./claude-inventory.json
+  --sources-file '${user_config.transcript_sources_file}' --diagnostics-dir "${CLAUDE_PLUGIN_DATA}/diagnostics" --out "${CLAUDE_PLUGIN_DATA}/claude-inventory.json"
 ```
 
 - `--sources-file`: `transcript_sources_file` option (`''` if literal `${user_config.…}`); config dir falls back to `$CLAUDE_CONFIG_DIR`, then `~/.claude`. **If `header` lists any local source gap, open EVERY reply (including short answers) with each gap and its verbatim retry command BEFORE any count or list.**

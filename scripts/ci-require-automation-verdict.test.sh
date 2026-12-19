@@ -80,6 +80,7 @@ gh_read() {
       if [[ -n "${STUB_CHECKS_BY_SUITE:-}" ]]; then
         local suite_num="${endpoint#*check-suites/}"
         suite_num="${suite_num%%/check-runs*}"
+        [[ "${STUB_FAIL_SUITE:-}" != "$suite_num" ]] || return 1
         jq -c --arg sid "$suite_num" '.[$sid] // {"check_runs":[]}' <<<"$STUB_CHECKS_BY_SUITE"
       else
         printf '%s\n' "$STUB_CHECKS"
@@ -127,6 +128,10 @@ SAME_EVENT_NOOP_SUCCESS_NEWER="$(captured_review_variants 15:505:pull_request:co
 DUAL_EVENT_NOOP_NEWER_TWIN_CANCELLED="$(captured_review_variants 15:505:pull_request:completed:success 20:520:pull_request:completed:cancelled 25:525:pull_request_target:completed:success)"
 DUAL_EVENT_NOOP_NEWER_TWIN_IN_PROGRESS="$(captured_review_variants 15:505:pull_request:completed:success 20:520:pull_request:in_progress:null 25:525:pull_request_target:completed:success)"
 DUAL_EVENT_NOOP_TWIN_NULL_SUITE="$(captured_review_variants 15:null:pull_request:completed:success 25:525:pull_request_target:completed:success)"
+LABEL_NOOPS_BOTH_EVENTS_NEWER="$(captured_review_variants 15:505:pull_request:completed:success 20:520:pull_request_target:completed:success 25:525:pull_request:completed:success 30:530:pull_request_target:completed:success)"
+NEWER_FAILED_VERDICT_BETWEEN="$(captured_review_variants 15:505:pull_request_target:completed:success 20:520:pull_request:completed:failure 25:525:pull_request:completed:success)"
+NEWER_FAILED_RUN_NO_VERDICT_BETWEEN="$(captured_review_variants 15:505:pull_request:completed:success 20:520:pull_request:completed:failure 25:525:pull_request:completed:success)"
+ALL_NOOPS_BOTH_EVENTS="$(captured_review_variants 15:505:pull_request_target:completed:success 25:525:pull_request:completed:success)"
 CAPTURED_HEAD="$(jq -r '.workflow_runs[0].head_sha' "$CAPTURED_RERUN_FILE")"
 CAPTURED_REPO="$(jq -r '.workflow_runs[0].head_repository.full_name' "$CAPTURED_RERUN_FILE")"
 
@@ -135,6 +140,7 @@ BASE="bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
 REF="refs/heads/gh-readonly-queue/main/pr-42-$BASE"
 GOOD_CHECKS='{"check_runs":[{"id":900,"name":"Review Pull Request / Publish Pipeline Verdict","app":{"slug":"github-actions"},"status":"completed","conclusion":"success"}]}'
 SKIPPED_CHECKS='{"check_runs":[{"id":901,"name":"Review Pull Request / Publish Pipeline Verdict","app":{"slug":"github-actions"},"status":"completed","conclusion":"skipped"}]}'
+IN_PROGRESS_CHECKS="$(jq -c '.check_runs[0].status = "in_progress" | .check_runs[0].conclusion = null' "$CAPTURED_REVIEW_VERDICT_FILE")"
 FOREIGN_CHECKS='{"check_runs":[{"id":902,"name":"Review Pull Request / Publish Pipeline Verdict","app":{"slug":"third-party-app"},"status":"completed","conclusion":"success"}]}'
 FAILED_CHECKS="$(jq -c '.check_runs[0].conclusion = "failure"' "$CAPTURED_REVIEW_VERDICT_FILE")"
 CANCELLED_CHECKS="$(jq -c '.check_runs[0].conclusion = "cancelled"' "$CAPTURED_REVIEW_VERDICT_FILE")"
@@ -156,6 +162,8 @@ RELEASE_PR_WRONG_BRANCH='{"user":{"login":"melodic-release[bot]","id":337859524}
 RELEASE_PR_FORK_REPO='{"user":{"login":"melodic-release[bot]","id":337859524},"head":{"ref":"release/plugins","sha":"'"$HEAD"'","repo":{"full_name":"evil/r"}},"commits":1,"changed_files":3}'
 RELEASE_PR_TWO_COMMITS='{"user":{"login":"melodic-release[bot]","id":337859524},"head":{"ref":"release/plugins","sha":"'"$HEAD"'","repo":{"full_name":"o/r"}},"commits":2,"changed_files":3}'
 RELEASE_COMMITS_VALID='[{"sha":"'"$HEAD"'","author":{"id":337859524,"login":"melodic-release[bot]"},"committer":{"id":19864447,"login":"web-flow"},"commit":{"verification":{"verified":true,"reason":"valid"}}}]'
+CAPTURED_RELEASE_PR_VALID="$(jq -c --arg sha "$CAPTURED_REVIEW_HEAD" --arg repo "$CAPTURED_REVIEW_REPO" '.head.sha = $sha | .head.repo.full_name = $repo' <<<"$RELEASE_PR_VALID")"
+CAPTURED_RELEASE_COMMITS_VALID="$(jq -c --arg sha "$CAPTURED_REVIEW_HEAD" '.[0].sha = $sha' <<<"$RELEASE_COMMITS_VALID")"
 RELEASE_COMMITS_HUMAN='[{"sha":"'"$HEAD"'","author":{"id":153232337,"login":"kyle-sexton"},"committer":{"id":19864447,"login":"web-flow"},"commit":{"verification":{"verified":true,"reason":"valid"}}}]'
 RELEASE_COMMITS_UNVERIFIED='[{"sha":"'"$HEAD"'","author":{"id":337859524,"login":"melodic-release[bot]"},"committer":{"id":19864447,"login":"web-flow"},"commit":{"verification":{"verified":false,"reason":"unsigned"}}}]'
 RELEASE_FILES_VALID='[{"filename":".changes/user-interface/fix-a.md","status":"removed"},{"filename":"plugins/user-interface/.claude-plugin/plugin.json","status":"modified"},{"filename":"plugins/user-interface/CHANGELOG.md","status":"modified"}]'
@@ -184,7 +192,7 @@ run_case() {
     STUB_PULL_AUTHOR="${CASE_PULL_AUTHOR-kyle-sexton}" STUB_PULL_CHANGED="${CASE_CHANGED-1}" STUB_FILES="${CASE_FILES-[]}" \
     STUB_PR_DETAIL="${CASE_PR_DETAIL-$DEP_PR_AUTO}" STUB_COMMITS="${CASE_COMMITS-$DEP_COMMITS_AUTO}" \
     STUB_FAIL="${CASE_FAIL:-}" STUB_RUNS="$runs_json" STUB_CHECKS="${CASE_CHECKS-$GOOD_CHECKS}" \
-    STUB_CHECKS_BY_SUITE="${CASE_CHECKS_BY_SUITE:-}" \
+    STUB_CHECKS_BY_SUITE="${CASE_CHECKS_BY_SUITE:-}" STUB_FAIL_SUITE="${CASE_FAIL_SUITE:-}" \
     STUB_ARTIFACTS="${CASE_ARTIFACTS:-}" STUB_ARTIFACT_PR="${CASE_ARTIFACT_PR:-}" \
     bash -e "$TMP_ROOT/body.sh" 2>&1)" && rc=0 || rc=$?
   if [[ "$rc" -ne "$want_rc" ]]; then
@@ -209,6 +217,10 @@ WRONG_SHA='{"workflow_runs":[{"id":13,"check_suite_id":503,"run_attempt":1,"path
 PENDING_RUN='{"workflow_runs":[{"id":14,"check_suite_id":504,"run_attempt":1,"path":".github/workflows/on-pull-request-review.yml","head_sha":"'"$HEAD"'","head_repository":{"full_name":"o/r"},"event":"pull_request","pull_requests":'"$PRS"',"referenced_workflows":'"$REF_WF"',"status":"in_progress","conclusion":null,"html_url":"https://github.com/o/r/actions/runs/14"}]}'
 SKIPPED_RUN='{"workflow_runs":[{"id":19,"check_suite_id":509,"run_attempt":1,"path":".github/workflows/on-pull-request-review.yml","head_sha":"'"$HEAD"'","head_repository":{"full_name":"o/r"},"event":"pull_request","pull_requests":'"$PRS"',"referenced_workflows":'"$REF_WF"',"status":"completed","conclusion":"skipped","html_url":"https://github.com/o/r/actions/runs/19"}]}'
 DUAL_EVENT_SKIPPED_NEWER='{"workflow_runs":[{"id":15,"check_suite_id":505,"run_attempt":1,"path":".github/workflows/on-pull-request-review.yml","head_sha":"'"$HEAD"'","head_repository":{"full_name":"o/r"},"event":"pull_request_target","pull_requests":'"$PRS"',"referenced_workflows":'"$REF_WF"',"status":"completed","conclusion":"success","html_url":"https://github.com/o/r/actions/runs/15"},{"id":25,"check_suite_id":525,"run_attempt":1,"path":".github/workflows/on-pull-request-review.yml","head_sha":"'"$HEAD"'","head_repository":{"full_name":"o/r"},"event":"pull_request","pull_requests":'"$PRS"',"referenced_workflows":'"$REF_WF"',"status":"completed","conclusion":"skipped","html_url":"https://github.com/o/r/actions/runs/25"}]}'
+DUAL_EVENT_FAIL_THEN_SUCCESS="$(captured_review_variants 15:505:pull_request:completed:failure 25:525:pull_request_target:completed:success)"
+DUAL_EVENT_CANCELLED_THEN_SUCCESS="$(captured_review_variants 15:505:pull_request:completed:cancelled 25:525:pull_request_target:completed:success)"
+DUAL_EVENT_TIMED_OUT_THEN_SUCCESS="$(captured_review_variants 15:505:pull_request:completed:timed_out 25:525:pull_request_target:completed:success)"
+DUAL_EVENT_IN_PROGRESS_TWIN="$(captured_review_variants 15:505:pull_request:in_progress:null 25:525:pull_request_target:completed:success)"
 CAPTURED_RERUN_AS_REVIEW="$(jq -c '.workflow_runs[0] |= (.path = ".github/workflows/on-pull-request-review.yml" | .referenced_workflows = [{"path":"melodic-software/ci-workflows/.github/workflows/review-pull-request.yml@main","ref":"refs/heads/main"}])' "$CAPTURED_RERUN_FILE")"
 EMPTY_PR_FAILED_RUN="$(jq -c --arg sha "$HEAD" '.workflow_runs |= [.[0] | .head_sha = $sha | .head_repository.full_name = "o/r"]' <<<"$CAPTURED_RERUN_AS_REVIEW")"
 EMPTY_PR_RUN="$(jq -c --arg sha "$HEAD" '.workflow_runs |= [.[0] | .head_sha = $sha | .head_repository.full_name = "o/r" | .conclusion = "success"]' <<<"$CAPTURED_RERUN_AS_REVIEW")"
@@ -279,10 +291,16 @@ CASE_FAIL=files CASE_LARGE_FILES=true CASE_AUTHOR="dependabot[bot]" CASE_CHANGED
   "verified auto-tier"
 CASE_AUTHOR="dependabot[bot]" CASE_CHANGED=1 CASE_FILES='[{"filename":"package-lock.json"}]' run_case "dependabot auto-tier PR passes when Review Pull Request conclusion is skipped" 0 pull_request "$SKIPPED_RUN" \
   "accepting skipped .github/workflows/on-pull-request-review.yml"
+CASE_AUTHOR="dependabot[bot]" CASE_CHANGED=1 CASE_FILES='[{"filename":"package-lock.json"}]' CASE_CHECKS="$EMPTY_CHECKS" run_case "dependabot auto-tier PR passes when Review Pull Request succeeded without Publish Pipeline Verdict" 0 pull_request "$GOOD_RUN" \
+  "#42 is verified Dependabot auto-tier; accepting .github/workflows/on-pull-request-review.yml run without Publish Pipeline Verdict (https://github.com/o/r/actions/runs/10)."
+CASE_AUTHOR="dependabot[bot]" CASE_CHANGED=1 CASE_FILES='[{"filename":"package-lock.json"}]' CASE_CHECKS="$FAILED_CHECKS" run_case "dependabot auto-tier PR fails closed when Review Pull Request succeeded with failing Publish Pipeline Verdict" 1 pull_request "$GOOD_RUN" \
+  "conclusion='failure'"
 CASE_AUTHOR="dependabot[bot]" CASE_CHANGED=1 CASE_FILES='[{"filename":"package-lock.json"}]' CASE_CHECKS="$FAILED_CHECKS" run_case "dependabot auto-tier PR still fails closed when Review Pull Request failed without passing verdict" 1 pull_request "$FAILED_RUN" \
   "conclusion='failure'"
 CASE_AUTHOR="dependabot[bot]" CASE_CHANGED=1 CASE_FILES='[{"filename":".github/workflows/ci.yml"}]' run_case "dependabot workflow PR falls through and fails without pipeline run" 1 pull_request "$EMPTY_RUNS" \
   "requiring Review Pull Request verdict"
+CASE_AUTHOR="dependabot[bot]" CASE_CHANGED=1 CASE_FILES='[{"filename":".github/workflows/ci.yml"}]' CASE_CHECKS="$EMPTY_CHECKS" run_case "dependabot workflow PR fails closed when Review Pull Request succeeded without Publish Pipeline Verdict" 1 pull_request "$GOOD_RUN" \
+  "status='missing'"
 CASE_AUTHOR="dependabot[bot]" CASE_CHANGED=1 CASE_FILES='[{"filename":".github/requirements-relock.txt"}]' run_case "dependabot .github/requirements PR fails on skipped pipeline run" 1 pull_request "$SKIPPED_RUN" \
   "completed with conclusion 'skipped'"
 CASE_AUTHOR="dependabot[bot]" CASE_CHANGED=1 CASE_FILES='[{"filename":".github/workflows/ci.yml"}]' run_case "dependabot workflow PR passes when Review Pull Request verdict passes" 0 pull_request "$GOOD_RUN" \
@@ -314,8 +332,43 @@ CASE_AUTHOR="melodic-release[bot]" CASE_CHANGED=3 CASE_PR_DETAIL="$RELEASE_PR_VA
   "accepting skipped .github/workflows/on-pull-request-review.yml"
 CASE_PULL_AUTHOR="melodic-release[bot]" CASE_CHANGED=3 CASE_PR_DETAIL="$RELEASE_PR_VALID" CASE_COMMITS="$RELEASE_COMMITS_VALID" CASE_FILES="$RELEASE_FILES_VALID" run_case "melodic-release[bot] release PR passes in merge_group when Review Pull Request is skipped" 0 merge_group "$SKIPPED_RUN" \
   "accepting skipped .github/workflows/on-pull-request-review.yml"
+CASE_AUTHOR="melodic-release[bot]" CASE_CHANGED=3 CASE_PR_DETAIL="$RELEASE_PR_VALID" CASE_COMMITS="$RELEASE_COMMITS_VALID" CASE_FILES="$RELEASE_FILES_VALID" CASE_CHECKS="$EMPTY_CHECKS" run_case "melodic-release[bot] release PR passes when Review Pull Request succeeded without Publish Pipeline Verdict" 0 pull_request "$GOOD_RUN" \
+  "#42 is verified melodic-release[bot] release PR; accepting .github/workflows/on-pull-request-review.yml run without Publish Pipeline Verdict (https://github.com/o/r/actions/runs/10)."
+CASE_PULL_AUTHOR="melodic-release[bot]" CASE_CHANGED=3 CASE_PR_DETAIL="$RELEASE_PR_VALID" CASE_COMMITS="$RELEASE_COMMITS_VALID" CASE_FILES="$RELEASE_FILES_VALID" CASE_CHECKS="$EMPTY_CHECKS" run_case "melodic-release[bot] release PR passes in merge_group when Review Pull Request succeeded without Publish Pipeline Verdict" 0 merge_group "$GOOD_RUN" \
+  "#42 is verified melodic-release[bot] release PR; accepting .github/workflows/on-pull-request-review.yml run without Publish Pipeline Verdict (https://github.com/o/r/actions/runs/10)."
+CASE_REPO="$CAPTURED_REVIEW_REPO" CASE_HEAD_REPO="$CAPTURED_REVIEW_REPO" CASE_HEAD="$CAPTURED_REVIEW_HEAD" CASE_PR="$CAPTURED_REVIEW_PR" \
+  CASE_AUTHOR="melodic-release[bot]" CASE_CHANGED=3 CASE_PR_DETAIL="$CAPTURED_RELEASE_PR_VALID" CASE_COMMITS="$CAPTURED_RELEASE_COMMITS_VALID" CASE_FILES="$RELEASE_FILES_VALID" CASE_CHECKS_BY_SUITE='{"505":'"$EMPTY_CHECKS"',"525":'"$EMPTY_CHECKS"'}' run_case "melodic-release[bot] release PR passes when dual-event runs both succeeded without Publish Pipeline Verdict" 0 pull_request "$DUAL_EVENT_NOOP_SUCCESS_NEWER" \
+  "#$CAPTURED_REVIEW_PR is verified melodic-release[bot] release PR; accepting .github/workflows/on-pull-request-review.yml run without Publish Pipeline Verdict ($CAPTURED_REVIEW_RUN_BASE_URL/25)."
+CASE_REPO="$CAPTURED_REVIEW_REPO" CASE_HEAD_REPO="$CAPTURED_REVIEW_REPO" CASE_HEAD="$CAPTURED_REVIEW_HEAD" CASE_PR="$CAPTURED_REVIEW_PR" \
+  CASE_AUTHOR="melodic-release[bot]" CASE_CHANGED=3 CASE_PR_DETAIL="$CAPTURED_RELEASE_PR_VALID" CASE_COMMITS="$CAPTURED_RELEASE_COMMITS_VALID" CASE_FILES="$RELEASE_FILES_VALID" CASE_CHECKS_BY_SUITE='{"505":'"$EMPTY_CHECKS"',"525":'"$EMPTY_CHECKS"'}' run_case "melodic-release[bot] release PR passes when opposite-event twin is still in_progress and latest succeeded without Publish Pipeline Verdict" 0 pull_request "$DUAL_EVENT_IN_PROGRESS_TWIN" \
+  "#$CAPTURED_REVIEW_PR is verified melodic-release[bot] release PR; accepting .github/workflows/on-pull-request-review.yml run without Publish Pipeline Verdict ($CAPTURED_REVIEW_RUN_BASE_URL/25)."
+CASE_AUTHOR="melodic-release[bot]" CASE_CHANGED=3 CASE_PR_DETAIL="$RELEASE_PR_VALID" CASE_COMMITS="$RELEASE_COMMITS_VALID" CASE_FILES="$RELEASE_FILES_VALID" CASE_CHECKS="$FAILED_CHECKS" run_case "melodic-release[bot] release PR fails closed when Review Pull Request succeeded with failing Publish Pipeline Verdict" 1 pull_request "$GOOD_RUN" \
+  "conclusion='failure'"
+CASE_AUTHOR="melodic-release[bot]" CASE_CHANGED=3 CASE_PR_DETAIL="$RELEASE_PR_VALID" CASE_COMMITS="$RELEASE_COMMITS_VALID" CASE_FILES="$RELEASE_FILES_VALID" CASE_CHECKS="$SKIPPED_CHECKS" run_case "melodic-release[bot] release PR fails closed when Review Pull Request succeeded with skipped Publish Pipeline Verdict" 1 pull_request "$GOOD_RUN" \
+  "conclusion='skipped'"
+CASE_AUTHOR="melodic-release[bot]" CASE_CHANGED=3 CASE_PR_DETAIL="$RELEASE_PR_VALID" CASE_COMMITS="$RELEASE_COMMITS_VALID" CASE_FILES="$RELEASE_FILES_VALID" CASE_CHECKS="$IN_PROGRESS_CHECKS" run_case "melodic-release[bot] release PR fails closed when Review Pull Request succeeded with in_progress Publish Pipeline Verdict" 1 pull_request "$GOOD_RUN" \
+  "status='in_progress'"
+CASE_AUTHOR="melodic-release[bot]" CASE_CHANGED=3 CASE_PR_DETAIL="$RELEASE_PR_VALID" CASE_COMMITS="$RELEASE_COMMITS_VALID" CASE_FILES="$RELEASE_FILES_VALID" CASE_CHECKS="$EMPTY_CHECKS" run_case "melodic-release[bot] release PR fails closed when Review Pull Request failed without Publish Pipeline Verdict" 1 pull_request "$FAILED_RUN" \
+  "status='missing'"
+CASE_REPO="$CAPTURED_REVIEW_REPO" CASE_HEAD_REPO="$CAPTURED_REVIEW_REPO" CASE_HEAD="$CAPTURED_REVIEW_HEAD" CASE_PR="$CAPTURED_REVIEW_PR" \
+  CASE_AUTHOR="melodic-release[bot]" CASE_CHANGED=3 CASE_PR_DETAIL="$CAPTURED_RELEASE_PR_VALID" CASE_COMMITS="$CAPTURED_RELEASE_COMMITS_VALID" CASE_FILES="$RELEASE_FILES_VALID" CASE_CHECKS_BY_SUITE='{"505":'"$EMPTY_CHECKS"',"525":'"$EMPTY_CHECKS"'}' run_case "melodic-release[bot] release PR fails closed when opposite-event twin failed without Publish Pipeline Verdict" 1 pull_request "$DUAL_EVENT_FAIL_THEN_SUCCESS" \
+  "completed with conclusion 'failure' ($CAPTURED_REVIEW_RUN_BASE_URL/15)"
+CASE_REPO="$CAPTURED_REVIEW_REPO" CASE_HEAD_REPO="$CAPTURED_REVIEW_REPO" CASE_HEAD="$CAPTURED_REVIEW_HEAD" CASE_PR="$CAPTURED_REVIEW_PR" \
+  CASE_AUTHOR="melodic-release[bot]" CASE_CHANGED=3 CASE_PR_DETAIL="$CAPTURED_RELEASE_PR_VALID" CASE_COMMITS="$CAPTURED_RELEASE_COMMITS_VALID" CASE_FILES="$RELEASE_FILES_VALID" CASE_CHECKS_BY_SUITE='{"505":'"$EMPTY_CHECKS"',"525":'"$EMPTY_CHECKS"'}' run_case "melodic-release[bot] release PR fails closed when opposite-event twin was cancelled without Publish Pipeline Verdict" 1 pull_request "$DUAL_EVENT_CANCELLED_THEN_SUCCESS" \
+  "completed with conclusion 'cancelled' ($CAPTURED_REVIEW_RUN_BASE_URL/15)"
+CASE_REPO="$CAPTURED_REVIEW_REPO" CASE_HEAD_REPO="$CAPTURED_REVIEW_REPO" CASE_HEAD="$CAPTURED_REVIEW_HEAD" CASE_PR="$CAPTURED_REVIEW_PR" \
+  CASE_AUTHOR="melodic-release[bot]" CASE_CHANGED=3 CASE_PR_DETAIL="$CAPTURED_RELEASE_PR_VALID" CASE_COMMITS="$CAPTURED_RELEASE_COMMITS_VALID" CASE_FILES="$RELEASE_FILES_VALID" CASE_CHECKS_BY_SUITE='{"505":'"$EMPTY_CHECKS"',"525":'"$EMPTY_CHECKS"'}' run_case "melodic-release[bot] release PR fails closed when opposite-event twin timed out without Publish Pipeline Verdict" 1 pull_request "$DUAL_EVENT_TIMED_OUT_THEN_SUCCESS" \
+  "completed with conclusion 'timed_out' ($CAPTURED_REVIEW_RUN_BASE_URL/15)"
+CASE_REPO="$CAPTURED_REVIEW_REPO" CASE_HEAD_REPO="$CAPTURED_REVIEW_REPO" CASE_HEAD="$CAPTURED_REVIEW_HEAD" CASE_PR="$CAPTURED_REVIEW_PR" \
+  CASE_AUTHOR="melodic-release[bot]" CASE_CHANGED=3 CASE_PR_DETAIL="$CAPTURED_RELEASE_PR_VALID" CASE_COMMITS="$CAPTURED_RELEASE_COMMITS_VALID" CASE_FILES="$RELEASE_FILES_VALID" CASE_CHECKS_BY_SUITE='{"525":'"$EMPTY_CHECKS"'}' run_case "melodic-release[bot] release PR fails closed when opposite-event twin has null check_suite_id" 1 pull_request "$DUAL_EVENT_NOOP_TWIN_NULL_SUITE" \
+  "On Pull Request Review run ($CAPTURED_REVIEW_RUN_BASE_URL/15) has no valid check_suite_id"
+CASE_REPO="$CAPTURED_REVIEW_REPO" CASE_HEAD_REPO="$CAPTURED_REVIEW_REPO" CASE_HEAD="$CAPTURED_REVIEW_HEAD" CASE_PR="$CAPTURED_REVIEW_PR" \
+  CASE_AUTHOR="melodic-release[bot]" CASE_CHANGED=3 CASE_PR_DETAIL="$CAPTURED_RELEASE_PR_VALID" CASE_COMMITS="$CAPTURED_RELEASE_COMMITS_VALID" CASE_FILES="$RELEASE_FILES_VALID" CASE_CHECKS_BY_SUITE='{"505":'"$FAILED_CHECKS"',"525":'"$EMPTY_CHECKS"'}' run_case "melodic-release[bot] release PR fails closed when opposite-event twin had failing Publish Pipeline Verdict" 1 pull_request "$DUAL_EVENT_NOOP_SUCCESS_NEWER" \
+  "runs/15) did not execute a passing 'Review Pull Request / Publish Pipeline Verdict' job (status='completed', conclusion='failure')"
 CASE_AUTHOR="melodic-release[bot]" CASE_CHANGED=3 CASE_PR_DETAIL="$RELEASE_PR_VALID" CASE_COMMITS="$RELEASE_COMMITS_VALID" CASE_FILES="$RELEASE_FILES_VALID" CASE_CHECKS="$FAILED_CHECKS" run_case "melodic-release[bot] release PR still fails closed when Review Pull Request failed without passing verdict" 1 pull_request "$FAILED_RUN" \
   "conclusion='failure'"
+CASE_AUTHOR="melodic-release[bot]" CASE_CHANGED=3 CASE_PR_DETAIL="$RELEASE_PR_VALID" CASE_COMMITS="$RELEASE_COMMITS_VALID" CASE_FILES="$RELEASE_FILES_NON_RELEASE" CASE_CHECKS="$EMPTY_CHECKS" run_case "melodic-release[bot] PR touching non-release file fails closed when Review Pull Request succeeded without Publish Pipeline Verdict" 1 pull_request "$GOOD_RUN" \
+  "status='missing'"
 CASE_AUTHOR="melodic-release[bot]" CASE_CHANGED=3 CASE_PR_DETAIL="$RELEASE_PR_VALID" CASE_COMMITS="$RELEASE_COMMITS_VALID" CASE_FILES="$RELEASE_FILES_NON_RELEASE" run_case "melodic-release[bot] PR touching non-release file fails closed on skipped pipeline run" 1 pull_request "$SKIPPED_RUN" \
   "failed verified release-branch provenance or file allowlist check"
 CASE_AUTHOR="melodic-release[bot]" CASE_CHANGED=3 CASE_PR_DETAIL="$RELEASE_PR_VALID" CASE_COMMITS="$RELEASE_COMMITS_VALID" CASE_FILES="$RELEASE_FILES_MODIFIED_FRAGMENT" run_case "melodic-release[bot] PR modifying instead of removing .changes fragment fails closed" 1 pull_request "$SKIPPED_RUN" \
@@ -351,7 +404,27 @@ CASE_REPO="$CAPTURED_REVIEW_REPO" CASE_HEAD_REPO="$CAPTURED_REVIEW_REPO" CASE_HE
   CASE_CHECKS_BY_SUITE='{"505":'"$FAILED_CHECKS"',"525":'"$EMPTY_CHECKS"'}' run_case "dual-event no-op success twin still fails closed when opposite-event verdict failed" 1 pull_request "$DUAL_EVENT_NOOP_SUCCESS_NEWER" \
   "conclusion='failure'"
 CASE_REPO="$CAPTURED_REVIEW_REPO" CASE_HEAD_REPO="$CAPTURED_REVIEW_REPO" CASE_HEAD="$CAPTURED_REVIEW_HEAD" CASE_PR="$CAPTURED_REVIEW_PR" \
-  CASE_CHECKS_BY_SUITE='{"505":'"$GOOD_CHECKS"',"525":'"$EMPTY_CHECKS"'}' run_case "same-event newer run missing verdict never falls back to older same-event run" 1 pull_request "$SAME_EVENT_NOOP_SUCCESS_NEWER" \
+  CASE_CHECKS_BY_SUITE='{"505":'"$GOOD_CHECKS"',"525":'"$EMPTY_CHECKS"'}' run_case "newer same-event no-op run without verdict falls back to older same-event passing verdict" 0 pull_request "$SAME_EVENT_NOOP_SUCCESS_NEWER" \
+  "Publish Pipeline Verdict passed ($CAPTURED_REVIEW_RUN_BASE_URL/15)"
+CASE_REPO="$CAPTURED_REVIEW_REPO" CASE_HEAD_REPO="$CAPTURED_REVIEW_REPO" CASE_HEAD="$CAPTURED_REVIEW_HEAD" CASE_PR="$CAPTURED_REVIEW_PR" \
+  CASE_CHECKS_BY_SUITE='{"505":'"$GOOD_CHECKS"',"520":'"$EMPTY_CHECKS"',"525":'"$EMPTY_CHECKS"',"530":'"$EMPTY_CHECKS"'}' run_case "label-removal no-op runs of both events fall back past each other to the passing verdict" 0 pull_request "$LABEL_NOOPS_BOTH_EVENTS_NEWER" \
+  "Publish Pipeline Verdict passed ($CAPTURED_REVIEW_RUN_BASE_URL/15)"
+CASE_REPO="$CAPTURED_REVIEW_REPO" CASE_HEAD_REPO="$CAPTURED_REVIEW_REPO" CASE_HEAD="$CAPTURED_REVIEW_HEAD" CASE_PR="$CAPTURED_REVIEW_PR" \
+  CASE_CHECKS_BY_SUITE='{"505":'"$GOOD_CHECKS"',"520":'"$FAILED_CHECKS"',"525":'"$EMPTY_CHECKS"'}' run_case "older passing verdict never overrides a newer failed verdict behind a no-op run" 1 pull_request "$NEWER_FAILED_VERDICT_BETWEEN" \
+  "runs/20) did not execute a passing 'Review Pull Request / Publish Pipeline Verdict' job (status='completed', conclusion='failure')"
+CASE_REPO="$CAPTURED_REVIEW_REPO" CASE_HEAD_REPO="$CAPTURED_REVIEW_REPO" CASE_HEAD="$CAPTURED_REVIEW_HEAD" CASE_PR="$CAPTURED_REVIEW_PR" \
+  CASE_CHECKS_BY_SUITE='{"505":'"$GOOD_CHECKS"',"520":'"$EMPTY_CHECKS"',"525":'"$EMPTY_CHECKS"'}' run_case "fallback stops at a newer failed run without a verdict" 1 pull_request "$NEWER_FAILED_RUN_NO_VERDICT_BETWEEN" \
+  "runs/20) did not execute a passing 'Review Pull Request / Publish Pipeline Verdict' job (status='missing', conclusion='missing')"
+CASE_REPO="$CAPTURED_REVIEW_REPO" CASE_HEAD_REPO="$CAPTURED_REVIEW_REPO" CASE_HEAD="$CAPTURED_REVIEW_HEAD" CASE_PR="$CAPTURED_REVIEW_PR" CASE_FAIL_SUITE=505 \
+  CASE_CHECKS_BY_SUITE='{"505":'"$GOOD_CHECKS"',"525":'"$EMPTY_CHECKS"'}' run_case "check-suite read failure during the fallback fails closed with a re-run hint" 1 pull_request "$SAME_EVENT_NOOP_SUCCESS_NEWER" \
+  "::error::$CAPTURED_REVIEW_HEAD: could not read Publish Pipeline Verdict check run for suite 505 ($CAPTURED_REVIEW_RUN_BASE_URL/15); re-run this run."
+if [[ "$(grep -c 'check-suites/' "$TMP_ROOT/log")" -eq 2 ]]; then
+  ok "fallback read failure stops after the failed suite read"
+else
+  fail "expected exactly two check-suite reads ending at suite 505, got: $(cat "$TMP_ROOT/log")"
+fi
+CASE_REPO="$CAPTURED_REVIEW_REPO" CASE_HEAD_REPO="$CAPTURED_REVIEW_REPO" CASE_HEAD="$CAPTURED_REVIEW_HEAD" CASE_PR="$CAPTURED_REVIEW_PR" \
+  CASE_CHECKS_BY_SUITE='{"505":'"$EMPTY_CHECKS"',"525":'"$EMPTY_CHECKS"'}' run_case "no run at the head published a verdict fails closed" 1 pull_request "$ALL_NOOPS_BOTH_EVENTS" \
   "status='missing'"
 CASE_REPO="$CAPTURED_REVIEW_REPO" CASE_HEAD_REPO="$CAPTURED_REVIEW_REPO" CASE_HEAD="$CAPTURED_REVIEW_HEAD" CASE_PR="$CAPTURED_REVIEW_PR" \
   CASE_CHECKS_BY_SUITE='{"505":'"$GOOD_CHECKS"',"520":'"$CANCELLED_CHECKS"',"525":'"$EMPTY_CHECKS"'}' run_case "dual-event no-op twin never falls back past newer cancelled opposite-event run" 1 pull_request "$DUAL_EVENT_NOOP_NEWER_TWIN_CANCELLED" \

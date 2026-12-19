@@ -2,8 +2,8 @@
 # POSIX sh until check-lib.sh, sourced first, has it running under bash.
 # shellcheck shell=bash
 case "$0" in
-*/*) here="${0%/*}" ;;
-*) here=. ;;
+  */*) here="${0%/*}" ;;
+  *) here=. ;;
 esac
 lib="$here/check-lib.sh"
 # shellcheck disable=SC2292 # still POSIX sh: no [[ ]]
@@ -49,9 +49,9 @@ for ((i = 0; i < RT_GN; i++)); do
   rt_use "$i"
   rt_require
   case $? in
-  0) runs[i]=1 ;;
-  2) runs[i]=0 failed=1 ;;
-  *) runs[i]=0 ;;
+    0) runs[i]=1 ;;
+    2) runs[i]=0 failed=1 ;;
+    *) runs[i]=0 ;;
   esac
 done
 
@@ -60,17 +60,17 @@ lint_run() {
   psf_run "$@" >"$out" 2>&1
   rc=$?
   case $rc in
-  0 | 1) rt_normalize "$out" "$rc" >>"$contract" || failed=1 ;;
-  3)
-    psf_module_missing
-    (($? == 2)) && failed=1
-    return 1
-    ;;
-  6) [[ "$CHECKS_MODE" == worktree ]] || psf_trust_notice "$out" linting ;;
-  *)
-    psf_broken "$out" Invoke-ScriptAnalyzer
-    failed=1
-    ;;
+    0 | 1) rt_normalize "$out" "$rc" >>"$contract" || failed=1 ;;
+    3)
+      psf_module_missing
+      (($? == 2)) && failed=1
+      return 1
+      ;;
+    6) [[ "$CHECKS_MODE" == worktree ]] || psf_trust_notice "$out" linting ;;
+    *)
+      psf_broken "$out" Invoke-ScriptAnalyzer
+      failed=1
+      ;;
   esac
   return 0
 }

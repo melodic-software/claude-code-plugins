@@ -29,15 +29,15 @@ mf_trust_notices() {
     IFS=$'\t' read -r configs verdict dir <<<"$held"
     msg="markdown-format trust gate: markdownlint-cli2 skipped for files under $configs;"
     case "$verdict" in
-    gate)
-      msg="$msg it can run repository code and is not approved. Approval is the user's."
-      if ! checks_is_agent; then
-        msg="$msg Review that config and every module it references, then run: mkdir -p '$dir' (any change to them revokes the approval)."
-      fi
-      ;;
-    unverifiable) msg="$msg it cannot be verified free of repository code, so lint stays off." ;;
-    unpinnable) msg="$msg it names code through an expression no approval can pin, so lint stays off." ;;
-    *) msg="$msg it can run repository code and there is no approval store, so lint stays off." ;;
+      gate)
+        msg="$msg it can run repository code and is not approved. Approval is the user's."
+        if ! checks_is_agent; then
+          msg="$msg Review that config and every module it references, then run: mkdir -p '$dir' (any change to them revokes the approval)."
+        fi
+        ;;
+      unverifiable) msg="$msg it cannot be verified free of repository code, so lint stays off." ;;
+      unpinnable) msg="$msg it names code through an expression no approval can pin, so lint stays off." ;;
+      *) msg="$msg it can run repository code and there is no approval store, so lint stays off." ;;
     esac
     printf '%s\n' "$msg" >&2
   done
@@ -54,9 +54,9 @@ mf_findings() {
 
 rt_wants() {
   case "$1" in
-  .githooks/*) return 1 ;;
-  *.md | *.mdc) return 0 ;;
-  *) return 1 ;;
+    .githooks/*) return 1 ;;
+    *.md | *.mdc) return 0 ;;
+    *) return 1 ;;
   esac
 }
 
@@ -94,10 +94,10 @@ mf__hold() {
     configs+="${configs:+, }$MF_REL"
   done
   case "$MD_TRUST" in
-  gate) RT_DETAIL="config $configs can run repository code and is not approved" ;;
-  unverifiable) RT_DETAIL="config $configs cannot be verified free of repository code" ;;
-  unpinnable) RT_DETAIL="config $configs names code through an expression no approval can pin" ;;
-  *) RT_DETAIL="config $configs can run repository code and there is no approval store" ;;
+    gate) RT_DETAIL="config $configs can run repository code and is not approved" ;;
+    unverifiable) RT_DETAIL="config $configs cannot be verified free of repository code" ;;
+    unpinnable) RT_DETAIL="config $configs names code through an expression no approval can pin" ;;
+    *) RT_DETAIL="config $configs can run repository code and there is no approval store" ;;
   esac
   entry="$configs"$'\t'"$MD_TRUST"$'\t'"$MD_TRUST_DIR"
   for c in ${MF_HELD[@]+"${MF_HELD[@]}"}; do
@@ -127,20 +127,20 @@ rt_adapter() {
   fi
   mf__std "$root"
   case "$MD_STATE" in
-  none)
-    if [[ -z "$MF_STD" ]]; then
-      RT_DETAIL="no markdownlint config"
-      return 1
-    fi
-    ;;
-  code)
-    md_trust "$croot"
-    if [[ "$MD_TRUST" != approved ]]; then
-      mf__hold "$croot"
-      return 1
-    fi
-    ;;
-  *) ;;
+    none)
+      if [[ -z "$MF_STD" ]]; then
+        RT_DETAIL="no markdownlint config"
+        return 1
+      fi
+      ;;
+    code)
+      md_trust "$croot"
+      if [[ "$MD_TRUST" != approved ]]; then
+        mf__hold "$croot"
+        return 1
+      fi
+      ;;
+    *) ;;
   esac
   mf__bin "$dir" "$root"
   if [[ "$MD_STATE" == none ]]; then
@@ -153,8 +153,8 @@ rt_adapter() {
   RT_CONFIGS="$RT_DRIFT_CONFIGS"
   # shellcheck disable=SC2016 # the command text sh -c expands, with RT_BIN and the files
   case "$1" in
-  format) RT_SCRIPT='for f do set -- "$@" ":$f"; shift; done; exec "$RT_BIN" --no-globs ${MF_STD:+--config "$MF_STD"} --fix "$@"' ;;
-  *) RT_SCRIPT='for f do set -- "$@" ":$f"; shift; done; exec "$RT_BIN" --no-globs ${MF_STD:+--config "$MF_STD"} "$@"' ;;
+    format) RT_SCRIPT='for f do set -- "$@" ":$f"; shift; done; exec "$RT_BIN" --no-globs ${MF_STD:+--config "$MF_STD"} --fix "$@"' ;;
+    *) RT_SCRIPT='for f do set -- "$@" ":$f"; shift; done; exec "$RT_BIN" --no-globs ${MF_STD:+--config "$MF_STD"} "$@"' ;;
   esac
 }
 

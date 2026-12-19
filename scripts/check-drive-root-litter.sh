@@ -52,12 +52,12 @@ for drive in "${drives[@]}"; do
   done
 done
 
-sink_names=" tmp "
+sink_names=" tmp .work "
 ignored_sinks="${DRIVE_ROOT_LITTER_IGNORE_SINKS:-}"
 ignored_sinks="${ignored_sinks//,/ }"
 ignored_sinks=" ${ignored_sinks,,} "
 for drive in "${drives[@]}"; do
-  for entry in "$mount_root/$drive"/*/; do
+  for entry in "$mount_root/$drive"/*/ "$mount_root/$drive"/.*/; do
     [[ -d "$entry" ]] || continue
     name="${entry%/}"
     name="${name##*/}"
@@ -83,7 +83,9 @@ Each path above carries this defect's fingerprint at a drive root: a directory
 named for another mounted drive (an MSYS /d/... literal) or a known temp-sink
 name such as tmp (a POSIX /tmp literal). Either way, a POSIX path was handed to
 a Windows-native consumer, which resolved it against the CURRENT drive's root
-instead of the intended location.
+instead of the intended location. A .work directory is the scratch shape of
+the same mistake: a writer whose working directory was a drive root resolved a
+relative .work path there instead of under a checkout or its own data home.
 
 The litter is the cheap part. Whatever wrote it wrote to a path it did not
 intend, so any run that produced it may have measured something other than what

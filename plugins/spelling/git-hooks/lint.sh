@@ -2,8 +2,8 @@
 # POSIX sh until check-lib.sh, sourced first, has it running under bash.
 # shellcheck shell=bash
 case "$0" in
-*/*) here="${0%/*}" ;;
-*) here=. ;;
+  */*) here="${0%/*}" ;;
+  *) here=. ;;
 esac
 lib="$here/check-lib.sh"
 # shellcheck disable=SC2292 # still POSIX sh: no [[ ]]
@@ -48,9 +48,9 @@ failed=0
 rt_use 0
 rt_require
 case $? in
-0) ;;
-2) exit 1 ;;
-*) exit 0 ;;
+  0) ;;
+  2) exit 1 ;;
+  *) exit 0 ;;
 esac
 for ((i = 0; i < RT_GN; i++)); do
   rt_use "$i"
