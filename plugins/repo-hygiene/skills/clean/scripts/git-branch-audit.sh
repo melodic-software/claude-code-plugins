@@ -10,8 +10,8 @@ source "$SCRIPT_DIR/lib/clean-common.sh"
 source "$SCRIPT_DIR/lib/git-noninteractive.sh"
 # shellcheck source=lib/batch-common.sh
 source "$SCRIPT_DIR/lib/batch-common.sh"
-# shellcheck source=../../../lib/gh.sh
-source "$SCRIPT_DIR/../../../lib/gh.sh"
+# shellcheck source=plugins/repo-hygiene/lib/gh.sh
+source "${SCRIPT_DIR%/*/*/*}/lib/gh.sh"
 
 usage() {
   cat <<'EOF'

@@ -6198,7 +6198,7 @@ HEADER = [
     "Held: Q12 (queue choice) until the queue lookup returns",
 ]
 Q10_KEPT = [
-    "➡️ My recommendation: **yes, one entry per failed retry**. The log already takes one write per job, so a retry entry fits it (verified, `src/retry.ts:12`).",
+    "➡\ufe0f My recommendation: **yes, one entry per failed retry**. The log already takes one write per job, so a retry entry fits it (verified, `src/retry.ts:12`).",
     "Departs from: Q4 (one write per job) because a retry adds a second write to a failed job.",
     "Flips if: the audit log starts dropping batched writes in production.",
     "Commits you to:",
@@ -6222,7 +6222,7 @@ NEW_HEADER = [
     "Later: the on-call rota",
 ]
 NEW_Q14_ANSWER = [
-    "➡️ My recommendation: **yes, one entry per failed retry**",
+    "➡\ufe0f My recommendation: **yes, one entry per failed retry**",
     "- Why: the log already takes one write per job.",
     "- Gains: the retry history stays in the log.",
     "- Costs: a second write for each failed job.",
@@ -6426,7 +6426,7 @@ def round_text(n, asked, held=None):
         entries = ", ".join(json.dumps({"title": t, "waits": w}) for t, w in held)
         head += f"```held-back\n[{entries}]\n```\n"
     body = "".join(
-        f"\n❓ Q{q}: **{title}**\n\n➡️ My recommendation: **yes**\n"
+        f"\n❓ Q{q}: **{title}**\n\n➡\ufe0f My recommendation: **yes**\n"
         for q, title in asked
     )
     return head + body
@@ -6476,7 +6476,7 @@ LIGHTNING = [
     "Held: Q12 (queue choice) until the queue lookup returns",
     "",
     "❓ Q10: **Should a failed retry write to the audit log?**",
-    "➡️ **yes, one entry per failed retry** - The log already takes one write per job, so a "
+    "➡\ufe0f **yes, one entry per failed retry** - The log already takes one write per job, so a "
     "retry entry fits it (verified, `src/retry.ts:12`) (or: a Log only the final failure, "
     "b Log nothing for retries)",
     "   Flips if: the audit log starts dropping batched writes in production.",
@@ -6749,7 +6749,7 @@ class TestCitationLinks(unittest.TestCase):
         "(src/fenced.ts:3)\n"
         "```\n"
         "\n"
-        "➡️ My recommendation: **no**\n"
+        "➡\ufe0f My recommendation: **no**\n"
     )
 
     def setUp(self):
@@ -7349,7 +7349,7 @@ Scope check: 6 questions asked so far
 Context:
 1. Jobs fail on the first network error today (src/jobs.ts:40)
 
-➡️ My recommendation: **Three retries**
+➡\ufe0f My recommendation: **Three retries**
 - Why: matches the sender's limit, at the cost of slower failure on a dead endpoint
 
 Commits you to:
@@ -7732,7 +7732,7 @@ class TestFmt(LedgerCase):
     def test_a_judgment_failure_is_left_for_the_author(self):
         path = self.file(
             "round-2.md",
-            ROUND_TWO.replace("➡️ My recommendation: **Three retries**\n", ""),
+            ROUND_TWO.replace("➡\ufe0f My recommendation: **Three retries**\n", ""),
         )
         before = Path(path).read_text(encoding="utf-8")
         rc, out, err = self.fmt(path)

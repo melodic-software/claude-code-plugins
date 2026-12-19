@@ -1,5 +1,21 @@
 # Changelog for the PR pipeline convention
 
+## [17.1.0] - 2026-12-19
+
+### Added
+
+- Add schema-validated `merge-queue` configuration section to `pr-pipeline.schema.json` and `pr-pipeline.yaml` for merge-queue ejection classification, release circuit-breaker thresholds, and scheduled queue-health watchdog policy.
+
+### Changed
+
+- Drop the retired `pr-merge.yml` prefix and `prMergeTitle`/`PR_MERGE_TITLE` helpers from `.github/scripts/lib/run-title.mjs`, require an explicit `CARRY_WORKFLOW_PATH` (failing closed when unset) in `.github/scripts/pr-merge/rotation.mjs`, and update `docs/conventions/pr-pipeline/pr-pipeline.schema.json` references away from retired `pr-merge.yml` and `enable-auto-merge.mjs`.
+
+- Replace sealed job-output carriers in `upstream-apply-changelog.yml` with scan-gated short-lived staged artifacts verified by a SHA-256 manifest, and decouple `scripts/lane-transcripts/` into self-contained `envelope.mjs` and `keygen.mjs`.
+
+### Removed
+
+- Retire `.github/lane-keys/scan-carrier.pub`, `.github/actions/seal-lane-output/`, `.github/actions/open-lane-output/`, `.github/actions/setup-maintenance-scan/`, `scripts/check-scan-carrier-secret-shadow.{sh,test.sh}`, and the `pr-pipeline-scan-carrier` environment binding.
+
 ## [17.0.8] - 2026-12-16
 
 ### Fixed

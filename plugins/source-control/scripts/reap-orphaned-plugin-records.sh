@@ -10,11 +10,12 @@ usage() {
 reap-orphaned-plugin-records.sh: reap project-scope plugin records for paths a person confirmed as dead worktrees.
 
 Usage:
-  reap-orphaned-plugin-records.sh [--remove-on-failure] <path> [<path> ...]
+  reap-orphaned-plugin-records.sh [--remove-on-failure] [--skip-dry-run] <path> [<path> ...]
 
   <path>               a confirmed dead worktree path; it must not exist
   --remove-on-failure  when the reap fails, remove the folders this run created instead of
                        leaving them, so an unattended caller finds the path absent and retries
+  --skip-dry-run       skip the preview pass and invoke the reap pass directly (for automated callers)
 
   A path that gains a .git entry during the run (a worktree created there) fails at once: its
   .claude folder and directory are left as they are.
@@ -28,10 +29,15 @@ EOF
 
 paths=()
 remove_on_failure=false
+skip_dry_run=false
 while [[ $# -gt 0 ]]; do
   case "$1" in
     --remove-on-failure)
       remove_on_failure=true
+      shift
+      ;;
+    --skip-dry-run)
+      skip_dry_run=true
       shift
       ;;
     -h | --help)
@@ -161,7 +167,7 @@ for raw in "${paths[@]}"; do
     exit 1
   fi
 
-  run_helper "reap --dry-run" --dry-run
+  $skip_dry_run || run_helper "reap --dry-run" --dry-run
   run_helper "reap"
 
   guard_worktree "rm .claude"

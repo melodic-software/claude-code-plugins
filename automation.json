@@ -25,7 +25,8 @@
       "zip",
       "markdownlint-cli2",
       "pyright",
-      "pytest"
+      "pytest",
+      "biome"
     ],
     "runChecks": {
       "policyRatchets": true,

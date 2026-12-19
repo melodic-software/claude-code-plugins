@@ -4,7 +4,7 @@ set -uo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 TEMPLATE_DIR="$SCRIPT_DIR/templates"
-SEAM_DIR="${WIT_SEAM_DIR:-$SCRIPT_DIR/../../../tools/work-item-tracker}"
+SEAM_DIR="${WIT_SEAM_DIR:-${SCRIPT_DIR%/*/*/*}/tools/work-item-tracker}"
 
 readonly EX_USAGE=2
 readonly EX_SPEC=3
@@ -234,14 +234,14 @@ fi
 SEAM_JSON_LIB="$SEAM_DIR/lib/json.sh"
 [[ -f "$SEAM_JSON_LIB" ]] ||
   die_usage "seam lib not found: $SEAM_JSON_LIB (set WIT_SEAM_DIR)"
-# shellcheck source=../../../tools/work-item-tracker/lib/json.sh
+# shellcheck source=plugins/work-items/tools/work-item-tracker/lib/json.sh
 source "$SEAM_JSON_LIB"
 SCHEMA_VERSION="$WIT_SCHEMA_VERSION"
 
 SEAM_ID_LIB="$SEAM_DIR/lib/id.sh"
 [[ -f "$SEAM_ID_LIB" ]] ||
   die_usage "seam lib not found: $SEAM_ID_LIB (set WIT_SEAM_DIR)"
-# shellcheck source=../../../tools/work-item-tracker/lib/id.sh
+# shellcheck source=plugins/work-items/tools/work-item-tracker/lib/id.sh
 source "$SEAM_ID_LIB"
 
 if [[ "$SAMPLE_SCOPE" == */* && "$SAMPLE_SCOPE" != */*/* ]]; then

@@ -3,22 +3,18 @@ description: >
   Gate a CI lane on its trigger: the PR must come from this repository, and
   the event actor, the PR author and the re-runner must be on the
   trusted-actor list, matched by numeric user id. Handles pull_request,
-  workflow_dispatch (with a PR number) and workflow_run. A workflow_dispatch
-  sent by github-actions[bot] proceeds only through a checked dispatcher run.
-  With require-pr false it checks the actors only and reads no PR. Always
-  exits 0 with proceed and reason; any read, parse or API failure emits
-  proceed=false.
+  workflow_dispatch (with a PR number) and workflow_run. With require-pr
+  false it checks the actors only and reads no PR. Always exits 0 with
+  proceed and reason; any read, parse or API failure emits proceed=false.
 
 inputs:
   github-token:
     description: >
       Token that can read the PR and this run's own record. It reads the
-      re-runner's id from this run on every path, fetches the PR on
-      workflow_dispatch and workflow_run, and on a dispatcher-sent run or a
-      reconciler re-run reads the run records and artifacts and compares
-      commits. A token that cannot read this run stops the lane with
-      untrusted-rerunner. On workflow_dispatch it also reads the PR's branch
-      ref.
+      re-runner's id from this run on every path and fetches the PR on
+      workflow_dispatch and workflow_run. A token that cannot read this run
+      stops the lane with untrusted-rerunner. On workflow_dispatch it also
+      reads the PR's branch ref.
     required: false
     default: ${{ github.token }}
   standards-path:
@@ -87,8 +83,6 @@ runs:
         OPT_DEFAULT_EVENT_NAME: ${{ github.event_name }}
         EVENT_PATH: ${{ github.event_path }}
         OPT_DEFAULT_EVENT_PATH: ${{ github.event_path }}
-        TRIGGERING_ACTOR: ${{ github.triggering_actor }}
-        OPT_DEFAULT_TRIGGERING_ACTOR: ${{ github.triggering_actor }}
         STANDARDS_DIR: ${{ inputs.standards-path }}
         GITHUB_TOKEN: ${{ inputs.github-token }}
         LANES_APP_ID: ${{ inputs.lanes-app-id }}

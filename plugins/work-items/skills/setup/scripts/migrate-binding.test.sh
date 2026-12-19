@@ -6,7 +6,7 @@ export GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_NOSYSTEM=1
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 SCRIPT="$SCRIPT_DIR/migrate-binding.sh"
-BINDING_LIB="$SCRIPT_DIR/../../../tools/work-item-tracker/lib/binding.sh"
+BINDING_LIB="${SCRIPT_DIR%/*/*/*}/tools/work-item-tracker/lib/binding.sh"
 
 if ! command -v jq >/dev/null 2>&1; then
   echo "SKIP: jq not installed" >&2

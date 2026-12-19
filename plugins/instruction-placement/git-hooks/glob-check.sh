@@ -9,7 +9,7 @@ here="$(cd "$here" && pwd)" || exit 1
 lib="$here/check-lib.sh"
 # shellcheck disable=SC2292 # still POSIX sh: no [[ ]]
 [ -f "$lib" ] || lib="$here/../lib/git-hooks/check-lib.sh"
-# shellcheck source=../../../lib/git-hooks/check-lib.sh
+# shellcheck source=lib/git-hooks/check-lib.sh
 . "$lib" || exit 1
 set -uo pipefail
 

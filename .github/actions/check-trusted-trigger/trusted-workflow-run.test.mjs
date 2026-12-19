@@ -97,7 +97,6 @@ async function runGate({
       EVENT_PATH: writeJson("event.json", event),
       TRUSTED_ACTORS_PATH: LIST,
       DENIED_ACTOR_IDS: deniedActorIds,
-      TRIGGERING_ACTOR: triggeringActor,
       REPOSITORY,
       GITHUB_OUTPUT: outputPath,
       REQUIRE_PR: "false",

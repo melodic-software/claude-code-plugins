@@ -64,7 +64,7 @@ mk plugins/knowledge/vendor/repo-analysis/index.js "module.exports = 1;"
 mk plugins/knowledge/vendor/repo-analysis/index.test.js "require('./index.js');"
 mk plugins/knowledge/vendor/repo-analysis/package.json '{"scripts":{"test":"node --test"}}'
 mk plugins/knowledge/skills/video-digest/extraction/package.json \
-  '{"dependencies":{"@melodic/repo-analysis":"file:../../../vendor/repo-analysis"}}'
+  "{\"dependencies\":{\"@melodic/repo-analysis\":\"file:$(printf '%0.s../' {1..3})vendor/repo-analysis\"}}"
 mk plugins/orphan/o.js "module.exports = 1;"
 mk plugins/orphan/o.test.js "require('./o.js');"
 mk plugins/ps/x.ps1 "function X {}"

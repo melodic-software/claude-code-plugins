@@ -387,8 +387,10 @@ _worktree_root_git() {
   run_convention_git "$@"
 }
 
-# shellcheck source=../../../scripts/worktree-root-resolve.sh
-source "${BASH_SOURCE[0]%/*}/../../../scripts/worktree-root-resolve.sh"
+_sd="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+# shellcheck source=plugins/repo-fleet-hygiene/scripts/worktree-root-resolve.sh
+source "${_sd%/*/*/*}/scripts/worktree-root-resolve.sh"
+unset _sd
 
 MERGED_PR_GRAPHQL_ALIAS_PAGE=100
 
@@ -1033,10 +1035,14 @@ if [[ "${BASH_SOURCE[0]}" != "$0" ]]; then
   return 0
 fi
 
-# shellcheck source=../../../scripts/scope-resolve.sh
-source "${BASH_SOURCE[0]%/*}/../../../scripts/scope-resolve.sh"
-# shellcheck source=../../../scripts/fleet-discovery.sh
-source "${BASH_SOURCE[0]%/*}/../../../scripts/fleet-discovery.sh"
+_sd="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+# shellcheck source=plugins/repo-fleet-hygiene/scripts/scope-resolve.sh
+source "${_sd%/*/*/*}/scripts/scope-resolve.sh"
+unset _sd
+_sd="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+# shellcheck source=plugins/repo-fleet-hygiene/scripts/fleet-discovery.sh
+source "${_sd%/*/*/*}/scripts/fleet-discovery.sh"
+unset _sd
 FLEET_GIT_CMD=run_git_probe
 
 if [[ "${1:-}" == "--print-finding-registry" ]]; then
