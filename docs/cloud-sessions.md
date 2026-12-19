@@ -168,15 +168,11 @@ The environment side stays generic (Default environment, **Full** network access
 and the setup script from [cloud-fleet-setup.md](cloud-fleet-setup.md#step-1-the-shared-environment-claudeai-ui-one-time),
 which carries the guarded pre-launch bootstrap call from above). The repo side:
 
-- `.claude/cloud-bootstrap.sh` is the bootstrap, with two
-  callers: the account environments' setup scripts run it (with `CLAUDE_CODE_REMOTE=true`)
-  after clone and before the session process launches, the only path that gets plugins loaded
-  at turn one, and the `SessionStart` hook registered in
-  `.claude/settings.json` (matcher `startup|resume`) re-runs the
-  same script per session start/resume as drift repair, since the environment cache can be as
-  old as its [expiry](https://code.claude.com/docs/en/cloud-environments#environment-caching). Cloud
-  VMs only; ~40 s on a fresh VM, ~3 s on re-runs. It provisions the tool inventory
-  [`pr-require-checks.yml`](../.github/workflows/pr-require-checks.yml) pins, reading in-repo manifests wherever one exists:
+- Cloud environments run the shared toolchain-only setup script in
+  `melodic-software/standards` (`components/cloud-environment/setup.sh`); this repository ships no
+  repo-level `.claude/cloud-bootstrap.sh` or `.claude/settings.json` hook wiring. The table below
+  documents the tool inventory [`pr-require-checks.yml`](../.github/workflows/pr-require-checks.yml)
+  pins, reading in-repo manifests wherever one exists:
 
 | Tool | Pin source | Required? |
 |---|---|---|
@@ -401,18 +397,8 @@ from the two together (see
   bootstrap provisions every tool the format and lint hooks (`markdown-format`,
   `bash-format`, `javascript-format`, `spelling`, `actionlint`, `eol-normalizer`) shell out to,
   on edit or at git pre-commit.
-- The `plugin-catalog-enablement-gate` CI lane holds the `enabledPlugins` block to the catalog:
-  every key for this marketplace must name a catalogued plugin, since a key that names nothing silently
-  no-ops, and keys stay in byte order. It also checks that `cloud-bootstrap.sh`'s hardcoded
-  `marketplace_name` still equals the `name` in `.claude-plugin/marketplace.json`, and that the
-  settings file declares no `extraKnownMarketplaces` entry under that name. The bootstrap
-  selects what it installs with `endswith("@" + $n)`, so a rename that updated the settings and
-  the catalog but not that constant would leave its install set empty while the lane stayed green
-  over it. The lane does not require a key per plugin: with the fleet list derived from the
-  catalog, every catalogued plugin is either on by default or recorded off there.
-  `harness-config`'s `check-plugin-drift.sh` cannot cover this repo: it diffs the catalog only
-  against the settings file's `enabledPlugins` keys, reports a plugin with no key as NEW (report
-  only), and checks no key order.
+- Repo-level `enabledPlugins` and the former `plugin-catalog-enablement` CI gate are retired;
+  consumers enable plugins in their own user or project settings against `.claude-plugin/marketplace.json`.
 - Entries are sorted alphabetically, one per line, so a single plugin can be flipped without
   disturbing the rest. `playgrounds` is on, so the cloud bootstrap installs it like every key set
   `true` here, but not its dependency, the first-party `playground` plugin on

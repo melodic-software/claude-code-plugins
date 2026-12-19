@@ -19,4 +19,4 @@ the file that states them. Each line names the rule and where it is written.
 - Code and prose take the fewest lines and words that keep the meaning, and carry no origin or
   history notes (`AGENTS.md`, "Local tests and standards").
 - Before editing a hooks module, load the built-in `plugin-authoring` skill
-  (`docs/review/hooks.md`).
+  (`docs/contracts/mod-authoring/README.md`, `docs/review/hooks.md`).
