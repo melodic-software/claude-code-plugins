@@ -131,7 +131,7 @@ const KEY_COLON = /\s*:/y;
 function jsonValueTokens(text) {
   let parsed;
   try {
-    parsed = JSON.parse(text.replace(/^﻿/, ""));
+    parsed = JSON.parse(text.replace(/^\ufeff/, ""));
   } catch {
     return null;
   }

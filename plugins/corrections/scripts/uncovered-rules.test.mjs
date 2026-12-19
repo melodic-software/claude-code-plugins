@@ -90,7 +90,7 @@ describe("uncovered-rules", () => {
   });
 
   it("strips control and bidi characters and caps a rule at 300 characters", () => {
-    const body = summary([`- Uncovered rule: a‮b\u0007c${"x".repeat(400)}`]);
+    const body = summary([`- Uncovered rule: a\u202eb\u0007c${"x".repeat(400)}`]);
     const [{ rule }] = uncoveredRules([laneRow(body)]);
     assert.equal(rule.slice(0, 3), "abc");
     assert.equal(rule.length, 300);

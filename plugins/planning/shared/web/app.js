@@ -32,13 +32,13 @@ import { initEvents } from "./app/events.js";
 (() => {
   const Core = window.Core, root = document.getElementById("app");
   const E = Core.el, { OTHER } = QuestionShape;
-  const CHAT_EMOJI = ["👍", "👎", "😂", "❤️", "🎉", "😮",
+  const CHAT_EMOJI = ["👍", "👎", "😂", "❤\ufe0f", "🎉", "😮",
     "😀", "😃", "😄", "😁", "😆", "😅", "🤣", "🙂", "🙃", "😉", "😊", "😇", "🥰", "😍",
     "🤩", "😘", "😋", "😛", "😜", "🤪", "🤗", "🤭", "🤫", "🤔", "🤐", "🤨", "😐", "😑",
     "😶", "😏", "😒", "🙄", "😬", "😌", "😔", "😪", "😴", "😷", "🤒", "🤯", "🥳", "😎",
     "🤓", "🧐", "😕", "😟", "🙁", "😯", "😲", "😳", "🥺", "😢", "😭", "😱", "😤", "😡",
     "👏", "🙌", "👀", "🙏", "💪", "👋", "🤝", "✅", "❌", "💯", "🔥", "✨", "⭐", "💡",
-    "🚀", "🎯", "📌", "⚠️"];
+    "🚀", "🎯", "📌", "⚠\ufe0f"];
   const QUICK_EMOJI = CHAT_EMOJI.slice(0, 6);
   const MODES = [["system", "System"], ["light", "Light"], ["dark", "Dark"]];
 

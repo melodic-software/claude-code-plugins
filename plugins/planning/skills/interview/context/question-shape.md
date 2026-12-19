@@ -48,7 +48,7 @@ Context:
 > <the exact text the decision rests on>
 <one line on why that text makes this a question>. Only when the question rests on text the user has not read]
 
-➡️ My recommendation: **<answer>**
+➡ My recommendation: **<answer>**
 [Checked against: <each constraint named in words>. Only when a constraint shaped the answer]
 Basis: verified, <the Context sources this recommendation rests on>
 - Why: <why it beats the alternatives for this user, and what it costs, in one or two sentences>
@@ -70,7 +70,7 @@ A discovery question puts `No recommendation: <why only the user can answer it>`
 settles: <what the answer decides>` in place of the recommendation block and everything after it up
 to `---`. A withheld question puts one `Withheld: <the evidence that would settle it>` line in place
 of the recommendation block and keeps its `Alternatives:`. With emoji markers off, the title and
-recommendation lines drop `❓` and `➡️`; markers decorate, never add a verdict, and the ledger,
+recommendation lines drop `❓` and `➡`; markers decorate, never add a verdict, and the ledger,
 register and Brief stay plain.
 
 ## Per lane

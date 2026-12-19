@@ -463,7 +463,7 @@ const lineOf = (text, needle) =>
     `spans=${JSON.stringify(r.matched_spans)} expected line ${lineOf(local, "expected_output")}`,
   );
 
-  const rb = compare(`﻿${local}`, SOURCE_TEXT);
+  const rb = compare(`\ufeff${local}`, SOURCE_TEXT);
   check(
     "json_value_copy: a byte-order mark does not send the file down the text path",
     rb.separation.fired === true &&

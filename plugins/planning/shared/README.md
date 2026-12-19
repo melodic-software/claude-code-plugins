@@ -330,7 +330,7 @@ How people answer each `format` through `POST /api/pick` (`{qid, view, device?, 
   many gave each full order. Each lists people's own options with their backers, and the comments.
   Every question carries `passed` (`{by?, reason?}`; `by` with `digestNames`, and always for a
   person it is `for`) and `silent` (active guests with no signal); one `for` named people adds
-  `for` and `missing`, by name. A `gathered` answer carries `endorsedBy`, the 👍 and ❤️ givers:
+  `for` and `missing`, by name. A `gathered` answer carries `endorsedBy`, the 👍 and ❤ givers:
   names with `digestNames`, else a count; on a question with options it carries `picked`, the
   label of the option the person chose, and its `text` is their comment, which may be empty.
 - **Presence.** The heartbeat (`schema/wire.schema.json`) carries `visible`, `lastInput` (seconds
