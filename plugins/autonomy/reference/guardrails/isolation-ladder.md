@@ -109,11 +109,11 @@ the repository has no open issues and no open pull requests; the loop-lane conve
 required.
 
 A second marketplace exemption, granted by the owner on 2026-12-10, covers the session-flow
-hop-chain harness's live runs. Each live hop is a headless `claude -p` launch under the
+hop-chain harness's live runs. Each live hop is a headless agent-CLI print-mode launch under the
 per-command OS sandbox, so the harness reaches `L1` and not `L2`:
 
 - **Paths:** the live hops of `plugins/session-flow/scripts/harness/hop_chain.py`, the runs that
-  launch `claude`. `--dry-run` and `--budget` launch nothing and need no exemption.
+  launch the agent CLI. `--dry-run` and `--budget` launch nothing and need no exemption.
 - **Scope:** operator-started test runs of a plugin under test against the harness's own
   throwaway fixture repository. No lane, schedule or queue dispatches it, and it acts on no
   issue, pull request or other repository content.
