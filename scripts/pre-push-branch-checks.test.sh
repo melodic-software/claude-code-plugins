@@ -238,6 +238,11 @@ if [[ "$out" != *"defaultEnabled"* && "$out" != *"plugin-contracts"* ]]; then
 else
   fail "the push ran or named the contract validator: $out"
 fi
+if [[ "$out" != *"left to CI"* && "$out" != *"could not run"* ]]; then
+  ok "a plugin.json branch runs all five whole-branch checks to completion on the fixture"
+else
+  fail "a whole-branch check did not run to completion on the fixture: $out"
+fi
 
 topic
 jq '.plugins[0].tags = ["drift"]' "$f/.claude-plugin/marketplace.json" >"$f/.git/mp.tmp" && mv "$f/.git/mp.tmp" "$f/.claude-plugin/marketplace.json"
@@ -296,13 +301,7 @@ run_hook
 expect "a check still running at the deadline is left to CI and does not stop the push" 0 \
   "cheatsheet is left to CI (over the 0 ms deadline)"
 
-cat >"$f/scripts/generate-catalog.mjs" <<'EOF'
-import { readFileSync } from "node:fs";
-const started = Date.now();
-const stubRunning = () => readFileSync(process.env.STUB_PIDS, "utf8").trim().split("\n").length >= 2;
-const wait = () => (stubRunning() || Date.now() - started > 20000 ? process.exit(1) : setTimeout(wait, 50));
-wait();
-EOF
+printf 'process.exit(1);\n' >"$f/scripts/generate-catalog.mjs"
 commit "$f" failing-check
 : >"$STUB_PIDS"
 TMP_OVERRIDE="$f/.git/tmp"
