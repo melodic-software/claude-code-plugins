@@ -206,7 +206,7 @@ queue. Only `queued` moves on to the poll in 4.2.1; `merged` moves on to 4.3. A 
 
 ## 4.3 Worktree transition and next-task setup
 
-This phase never removes a worktree by hand: the reaper that host provisioning schedules removes merged, clean worktrees. One the reaper keeps stays a candidate for `/source-control:worktree cleanup`.
+This phase never removes a worktree by hand. Where host provisioning schedules the reaper (`<scripts-dir>/worktree-reap.sh`), it removes merged, clean worktrees; a worktree left without one, or one the reaper keeps, is a candidate for `/source-control:worktree cleanup`.
 
 Detect if currently in a worktree (`git worktree list`).
 

@@ -152,10 +152,9 @@ prune_checkouts() {
     [[ -n "$newest" && ! "$d" -nt "$newest" ]] || newest=$d
   done
   for d in ${entries[@]+"${entries[@]}"}; do
-    [[ "$d" != "$newest" ]] || continue
-    if old=$(mktemp -d "${d%/*}/.old.XXXXXX"); then
-      mv -- "$d" "$old/" 2>/dev/null || note "cannot prune $d"
-      rm -rf "${old:?}"
-    fi
+    [[ "$d" != "$newest" && -z "$(find "$d" -maxdepth 0 -mmin -1440 2>/dev/null)" ]] || continue
+    old=$(mktemp -d "${d%/*}/.old.XXXXXX") || continue
+    mv -- "$d" "$old/" 2>/dev/null || note "cannot prune $d"
+    rm -rf "${old:?}" 2>/dev/null || note "cannot remove $old"
   done
 }

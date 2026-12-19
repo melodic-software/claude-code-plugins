@@ -26,9 +26,12 @@ C2=$(next_commit two)
 C3=$(next_commit three)
 FAKE=$(printf '%040d' 7)
 
+stamp=2000
 for c in "$C1" "$C2" "$C3"; do
   pin stranger/pruned "$c"
   out=$(run subscriptions --root "$t" | cut -f1)
+  touch -t "${stamp}01010000" "$LAYERS@$c"
+  stamp=$((stamp + 1))
 done
 assert_eq "three pins in turn: the last pin is read" "stranger/pruned@$C3" "$out"
 assert_eq "three pins in turn: the two newest checkouts stay and the oldest is pruned" \
@@ -48,12 +51,23 @@ assert_eq "an entry not named by a commit SHA is never pruned" "yes" "$([[ -d "$
 assert_eq "the org layer's clone beside the checkouts is never pruned" "yes" "$([[ -d "$LAYERS/.git" ]] && echo yes)"
 assert_eq "reading the active checkout marks it the newest" "yes" "$([[ "$LAYERS@$C3" -nt "$LAYERS@$FAKE" ]] && echo yes)"
 
+touch "$LAYERS@$FAKE"
+pin stranger/pruned "$C2"
+run subscriptions --root "$t" >/dev/null
+assert_eq "a checkout used within the last day is never pruned, even past the two newest" \
+  "$(sorted "$C2" "$C3" "$FAKE" not-a-sha)" "$(cached)"
+touch -t 200901010000 "$LAYERS@$C2"
+touch -t 200801010000 "$LAYERS@$FAKE"
+pin stranger/pruned "$C3"
+run subscriptions --root "$t" >/dev/null
+assert_eq "once that day has passed, the extra checkout is pruned" "$(sorted "$C3" "$C2" not-a-sha)" "$(cached)"
+
 rm -rf "${LAYERS:?}@$C3"
 pin stranger/pruned "$C2"
 changed=$(bash "$SCRIPT" subscriptions --root "$t" 2>&1)
 assert_eq "a ref change whose earlier checkout was pruned reads the new pin" "1" "$(grep -c "^stranger/pruned@$C2	" <<<"$changed")"
 assert_eq "a ref change whose earlier checkout was pruned says so instead of diffing" "1" \
-  "$(grep -c "ref of stranger/pruned changed from ${C3:0:12} to ${C2:0:12}; its earlier checkout was pruned, so no index diff" <<<"$changed")"
+  "$(grep -c "stranger/pruned moved from ${C3:0:12} to ${C2:0:12}; its earlier checkout was pruned, so no index diff or drift report" <<<"$changed")"
 assert_eq "a pruned earlier checkout reports no index drift" "0" "$(grep -c 'index drift' <<<"$changed")"
 
 finish

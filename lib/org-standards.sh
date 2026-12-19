@@ -672,7 +672,7 @@ subscription() {
   [[ -f "$laststate" ]] && read -r last <"$laststate" || true
   [[ "$last" =~ $SHA_RE ]] || last=""
   if [[ -n "$last" && "$last" != "$sha" && ! -d "$CACHE/$repo@$last/.git" ]]; then
-    [[ -z "$ref" ]] || note "$at: ref of $repo changed from ${last:0:12} to ${sha:0:12}; its earlier checkout was pruned, so no index diff"
+    note "$at: $repo moved from ${last:0:12} to ${sha:0:12}; its earlier checkout was pruned, so no index diff or drift report"
   elif [[ -n "$last" ]] && [[ "$last" != "$sha" ]] && clear_links "$CACHE/$repo@$last"; then
     for k in 0 1; do
       old=$(concern_ok "$CACHE/$repo@$last" 2>/dev/null && index_of "$CACHE/$repo@$last" "${keys[k]}" 2>/dev/null) || old=""
