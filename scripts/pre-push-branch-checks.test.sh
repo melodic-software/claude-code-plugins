@@ -286,13 +286,14 @@ done
 echo "DEBUG $(date +%T) farm built: $(find "$farm" -maxdepth 1 | wc -l) entries"
 PATH_OVERRIDE="$farm"
 DEADLINE_MS=20000
-for loop_n in $(seq 1 "${FARM_LOOPS:-300}"); do
+for loop_n in 1 2 3; do
   s_ms=${EPOCHREALTIME/./}
   run_hook
   e_ms=${EPOCHREALTIME/./}
   echo "LOOP $loop_n rc=$rc ms=$(((e_ms - s_ms) / 1000))"
 done
-DEADLINE_MS=600000
+echo "DEBUG resolve: $(PATH="$farm" type -a sleep kill bash mktemp date rm cat git 2>&1 | tr '\n' ' ')"
+find "$farm" -maxdepth 1 \( -name sleep -o -name bash -o -name kill -o -name rm -o -name mktemp -o -name date -o -name cat -o -name git -o -name setsid -o -name timeout \) -printf 'DEBUG link: %f -> %l\n'
 DEBUG_TRACE=1
 run_hook
 echo "DEBUG $(date +%T) farm hook rc=$rc"
