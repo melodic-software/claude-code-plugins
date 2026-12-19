@@ -104,11 +104,18 @@ In the second, "every item here" is the `touch` concern's symptoms and their fix
 
 ## Steps
 
-0. **Settle the arguments.** Before any other step writes or reads a file, test a `<target>` both
-   ways: as a revision with `git rev-parse --verify --quiet "<target>^{commit}"`, and as a path in
-   the working tree. When both resolve, or `launch` came with a `<concern>` or a sub-mode, ask the
-   question "Arguments" above gives and stop: run no later step, so the reply holds that one
-   question and no finding.
+0. **Settle the arguments.** Before any other step reads or writes a file:
+   - A `<target>` holding `..` is a range, so a revision only, with no path test.
+   - Otherwise test it both ways. As a revision: only when it matches `^[A-Za-z0-9._/@{}~^:-]+$`
+     and does not start with `-`, run
+     `git rev-parse --verify --quiet --end-of-options '<target>^{commit}'` and judge by its exit
+     status; any other target is not a revision and reaches no command. Without a shell, look the
+     name up in `.git/refs/heads/`, `.git/refs/tags/` and `.git/packed-refs` with Read and Grep. As
+     what "Arguments" reviews: a path in the working tree, or a component or area the code names,
+     found with Glob and Grep.
+   - When both readings hold, or `launch` came with a `<concern>` or a sub-mode, ask the question
+     "Arguments" above gives for each that holds and stop: run no later step, so the reply holds
+     only those questions and no finding.
 1. **Detect.** Write the userConfig values to
    `${CLAUDE_PLUGIN_DATA}/audit-user-config-${CLAUDE_SESSION_ID}.json` with the Write tool,
    never through a shell command, as one JSON object: `css_browser_target` =
