@@ -45,6 +45,7 @@ test('a memory agent cannot write into another agent memory directory or escape 
   for (const path of [
     `${MEM}/review-code-reviewer/MEMORY.md`,
     `${MEM}/review-doc-drift-detector/../../../settings.json`,
+    `${MEM}/review-doc-drift-detector/sub/../MEMORY.md`,
     `${MEM}/review-doc-drift-detector`,
     `${MEM}/review-doc-drift-detector-x/MEMORY.md`,
     `${HOME}/.claude/settings.json`,
@@ -63,6 +64,8 @@ test('the memory directory is under CLAUDE_CONFIG_DIR when it is set and under t
   assert.match(decide(call('review:code-reviewer', `${MEM}/review-code-reviewer/MEMORY.md`), { home: '' }), /denied/)
   assert.match(decide(call('review:code-reviewer', `${HOME}/agent-memory/review-code-reviewer/MEMORY.md`)), /denied/)
   assert.match(decide(call('review:code-reviewer', `${HOME}/.claude/agent-memory/code-reviewer/MEMORY.md`)), /denied/)
+  const underCwd = join(process.cwd(), 'rel', 'agent-memory', 'review-code-reviewer', 'MEMORY.md')
+  assert.match(decide(call('review:code-reviewer', underCwd), { env: { CLAUDE_CONFIG_DIR: 'rel' }, home: '' }), /denied/, 'a relative root never resolves against the cwd')
 })
 
 test('code-reviewer and security-reviewer may write their findings path', () => {
