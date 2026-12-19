@@ -112,8 +112,10 @@ for bin in jq node; do
     exit 4
   }
 done
-# shellcheck source=../../../lib/gh.sh
-. "$(dirname "${BASH_SOURCE[0]}")/../../../lib/gh.sh"
+_sd="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+# shellcheck source=plugins/harness-ops/lib/gh.sh
+. "${_sd%/*/*/*}/lib/gh.sh"
+unset _sd
 gh_present || {
   err "gh not found (required)"
   exit 4
@@ -174,14 +176,15 @@ if ((body_bytes < MIN_BODY_BYTES)); then
   exit 3
 fi
 
-tbg_check_instance "${BASH_SOURCE[0]%/*}/../../../lib/publish-gate.mjs" "$MARKER" || {
+_sd="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+tbg_check_instance "${_sd%/*/*/*}/lib/publish-gate.mjs" "$MARKER" || {
   err "$TBG_ERR; nothing was written"
   exit 3
 }
 SENTINEL="<!-- harness-ops:lane-telemetry marker=$MARKER -->"
 new_body="$SENTINEL"$'\n'"$body_text"
 
-leak="$(printf '%s' "$new_body" | tbg_scan "${BASH_SOURCE[0]%/*}/../../../lib/publish-gate.mjs")" || {
+leak="$(printf '%s' "$new_body" | tbg_scan "${_sd%/*/*/*}/lib/publish-gate.mjs")" || {
   err "the leak scan could not run; nothing was written"
   exit 3
 }

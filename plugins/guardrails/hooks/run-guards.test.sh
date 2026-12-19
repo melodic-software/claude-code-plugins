@@ -148,6 +148,26 @@ run "$PAYLOAD" "$TEST_TMPDIR/ask1.sh" "$TEST_TMPDIR/ctx1.sh" "$TEST_TMPDIR/block
 assert_exit "ask and context beside an exit 2: denied" 2 "$RC"
 assert_absent "ask and context beside an exit 2: the ask is dropped" "$OUT" '"ask"'
 
+stub mgspawn.sh 'source "'"$HOOK_DIR"'/abort-boundary.sh"
+guard::abort_boundary merge-guard PreToolUse open 0 2
+source "'"$HOOK_DIR"'/merge-readiness.sh" || exit 70
+export TMPDIR="'"$TEST_TMPDIR"'"
+_mg_spawn probe true
+_mg_join probe true
+printf "%s\n" "$_mg_bg_dir" >>"'"$SEEN"'"
+exit 0'
+for mg_case in "last guard" "guard before another" "guard before a crash"; do
+  case "$mg_case" in
+    "last guard") run "$PAYLOAD" "$TEST_TMPDIR/mgspawn.sh" ;;
+    "guard before another") run "$PAYLOAD" "$TEST_TMPDIR/mgspawn.sh" "$TEST_TMPDIR/ctx1.sh" ;;
+    *) run "$PAYLOAD" "$TEST_TMPDIR/mgspawn.sh" "$TEST_TMPDIR/crash.sh" ;;
+  esac
+  mg_dir=$(head -n 1 "$SEEN")
+  assert_contains "merge-readiness background read dir was created ($mg_case)" "$mg_dir" "/"
+  if [[ -n "$mg_dir" && ! -e "$mg_dir" ]]; then mg_left=gone; else mg_left="left at $mg_dir"; fi
+  assert_eq "merge-readiness background read dir is reaped when run-guards ends ($mg_case)" gone "$mg_left"
+done
+
 ATT_REPO="$TEST_TMPDIR/att-repo"
 HOME_BARS_TEMP_SCRATCH_RULE="$TEST_TMPDIR/home"
 mkdir -p "$HOME_BARS_TEMP_SCRATCH_RULE"

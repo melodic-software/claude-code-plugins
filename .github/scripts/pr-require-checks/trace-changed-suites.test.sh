@@ -9,7 +9,7 @@ SELF_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 ROOT="$(cd "$SELF_DIR/../../.." && pwd)"
 SCRIPT="$SELF_DIR/trace-changed-suites.sh"
 
-# shellcheck source=../../../scripts/lib/test-harness.sh
+# shellcheck source=scripts/lib/test-harness.sh
 . "$ROOT/scripts/lib/test-harness.sh"
 
 TMP="$(mktemp -d)"

@@ -288,7 +288,7 @@
         "toolchain:check": 6,
         "toolchain:lint": 10,
         "toolchain:ratchet": 1,
-        "user-interface:audit": 18,
+        "user-interface:audit": 19,
         "user-interface:design": 32,
         "user-interface:glossary": 10,
         "user-interface:write-animation": 9,

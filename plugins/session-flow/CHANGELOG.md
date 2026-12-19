@@ -1,5 +1,21 @@
 # Changelog: session-flow plugin
 
+## [11.8.0] - 2026-12-19
+
+### Changed
+
+- Replace the `implementation_route` option value `factory` with `automation` across the plugin manifest, config schema, docs, skills, setup tests, and eval fixtures (`#22292`).
+
+- Shared `exec-bash.mjs` synced where this plugin carries it (its Bash command-parse seed matches the updated shared reader again); no other change to this plugin.
+
+### Fixed
+
+- The shared prerequisites checker no longer lets a check install Python by default. It sets `PYTHON_MANAGER_AUTOMATIC_INSTALL=false` for every tool it probes, so on Windows the Python install manager does not download a runtime when a check starts `python3`. A settings file or policy that turns automatic install on still applies.
+
+- The observer no longer creates a `.work` folder where a session starts outside a Git repository, such as a drive root. Its running-retro ledger goes to `artifacts/running-retros/` in the plugin's data folder, where save-points already go. The live observer, the startup catch-up, `/session-flow:running-retro` and the `/session-flow:audit-sessions` observer action use the same folder.
+
+- `docs-lookup-procedure`: the fetch step removes its output directory in the same call unless a read page was not cached, so fetch directories no longer pile up in temp.
+
 ## [11.7.9] - 2026-12-16
 
 ### Fixed
