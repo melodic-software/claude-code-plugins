@@ -1,6 +1,6 @@
 ---
-version: 1.35.0
-last-updated: 2026-12-13
+version: 1.36.0
+last-updated: 2026-12-19
 ---
 
 # Instruction-Audit Criteria
@@ -210,8 +210,10 @@ in name only.
   the closed four-value Authority set above is unchanged;
   correlate with <https://claude.dev/blog/the-new-rules-of-context-engineering-for-claude-5-generation-models/>
 - Unhobbling agent harnesses (vendor blog, published 2026-12-08). Not a pointer (correlate only):
-  I8-a, I8-h and I28 keep the docs' models, conditions and framing and the `ANTHROPIC-DOCS`
-  Authority of their documentation sources; the post's wider claims stay in its record
+  I8-a, I8-h and I28 keep the `ANTHROPIC-DOCS` Authority of their documentation sources. I8-h and
+  I28 keep the docs' models, conditions and framing; I8-a carries its Opus 5 source forward to
+  `opus-5-5` and `fable-5-2` by an owner decision its row records. The post's wider claims stay in
+  its record
   (`docs/upstream/claude-dev-unhobbling-agent-harnesses.md` in this monorepo); correlate with <https://claude.dev/blog/unhobbling-agent-harnesses/>
 - Memory (CLAUDE.md, a natively read AGENTS.md, rules, auto memory):
   <https://code.claude.com/docs/en/memory>
@@ -546,7 +548,8 @@ disagrees with it.
   written* instruction, not a migration. **Age is not an element of this row.** Detect
   over-enumeration wherever it was written and whenever.
 
-**Row I8-a: instructed self-check removal** · Tier `behavioral` · Model scope: `opus-5`.
+**Row I8-a: instructed self-check removal** · Tier `behavioral` · Model scope: `opus-5`,
+`opus-5-5`, `fable-5-2`.
 
 - **Detect:** instructions telling the model to re-check work it already checks. The pre-scan's
   stems are `double-check`, `re-verify`, `final verification step`, and `subagent to verify`. Older
@@ -559,10 +562,31 @@ disagrees with it.
   as the end-of-work completion check. **Carve-out lanes (never
   flagged):** security review, destructive operations, managed-upstream-file changes, PR merge
   gates.
+- **Must NOT flag:** a line that satisfies the posture catalog's P13, meaning it names a check
+  that executes the change and makes the done claim rest on it. P13 carries no model condition, so
+  it holds on this row's targets too; the finding here is a further pass over work that check
+  already covers.
 - **Remediate:** propose removal; verify per Deletion tiers (a consequential removal needs a closed
   watch, an editorial one does not).
 - **Bounded by:** the **Stopping condition** below.
 - **Source:** Opus 5 guide, "Task scope and over-verification" and "Self-correction".
+- **Why `opus-5-5` and `fable-5-2` are in scope: inherited, not stated.** Neither model's guide
+  states an over-verification claim of its own. Owner decision, 2026-12-19: this row's Opus 5
+  source carries forward to a more capable later model unless that model's guide speaks to
+  verification instructions. The Opus 5.5 guide's opening keeps the Opus 5 guide's patterns as the
+  starting point for the model. We read the Fable 5.2 guide as silent on self-check instructions
+  and as consistent with the carry; see its subagent section at the pointer. The model-agnostic
+  prompting page names only Opus 5 in its self-check tip, which weighs against the wider scope and
+  is why the two tokens are recorded as inherited. Pointer: the opening of [Prompting Claude Opus
+  5.5](https://platform.claude.com/docs/en/build-with-claude/prompt-engineering/prompting-claude-opus-5-5)
+  (it has no anchor), [Fable 5.2 guide, set expectations for
+  subagents](https://platform.claude.com/docs/en/build-with-claude/prompt-engineering/prompting-claude-fable-5-2#set-expectations-for-subagents)
+  and [Opus 5 guide, task scope and
+  over-verification](https://platform.claude.com/docs/en/build-with-claude/prompt-engineering/prompting-claude-opus-5#task-scope-and-over-verification);
+  correlate with [the post, verification
+  rituals](https://claude.dev/blog/unhobbling-agent-harnesses/#verification-rituals). Recheck
+  trigger: either guide states that a verification instruction helps on its model, or the Opus 5.5
+  guide stops pointing at the Opus 5 guide's patterns.
 - **The independence carve-out is corroborated by a second guide, and the scope does not move.** The
   Fable 5 guide's "Recommended scaffolding changes" section reaches the same line from the opposite
   direction, on making verification explicit on long runs with fresh-context verifiers. Read
@@ -573,17 +597,16 @@ disagrees with it.
   stating this row's *detection* claim, that verification instructions cause over-verification,
   and the Fable 5 guide states no such thing. The scope annotation stands; only the carve-out gains
   a second source.
-- **Re-justified 2026-10-01 against the current models:** the scope stays `opus-5` (see "Tokens of
-  models that are no longer current"). Our probe of the Fable 5.1, Opus 5.5 and Sonnet 5.5 guides
-  that day (each read whole as raw markdown; no artifact stored) found no statement of the
-  detection claim. We do not widen to `sonnet-5-5`: a finding there would remove the check the
-  posture catalog's P13 asks a code-changing component to carry, and P13 cites this section.
-  Pointer: [Sonnet 5.5 guide, verification on coding
+- **Re-justified 2026-12-19 against the current models:** the `opus-5` token stays (see "Tokens of
+  models that are no longer current"), and `opus-5-5` and `fable-5-2` join it on the ground above.
+  The decision did not consider `fable-5` or `fable-5-1`, so they stay out; our probe of the
+  Fable 5.1 guide on 2026-10-01 (read whole as raw markdown; no artifact stored) found no
+  statement of the detection claim. We do not widen to `sonnet-5-5`: its guide speaks to
+  verification instructions, and on our reading the section below backs the lines this row would
+  remove. Pointer: [Sonnet 5.5 guide, verification on coding
   tasks](https://platform.claude.com/docs/en/build-with-claude/prompt-engineering/prompting-claude-sonnet-5-5#verification-on-coding-tasks);
   the probe covered the whole of [Prompting Claude Fable
-  5.1](https://platform.claude.com/docs/en/build-with-claude/prompt-engineering/prompting-claude-fable-5-1)
-  and [Prompting Claude Opus
-  5.5](https://platform.claude.com/docs/en/build-with-claude/prompt-engineering/prompting-claude-opus-5-5),
+  5.1](https://platform.claude.com/docs/en/build-with-claude/prompt-engineering/prompting-claude-fable-5-1),
   so it names no section. Recheck trigger: a current model's guide stating that
   verification instructions cause over-verification.
 - **Considered for `haiku-5-5` on 2026-10-10 and declined**, on the same ground as `sonnet-5-5`:
@@ -593,12 +616,13 @@ disagrees with it.
   changes](https://platform.claude.com/docs/en/build-with-claude/prompt-engineering/prompting-claude-haiku-5-5#tell-coding-agents-to-verify-their-changes).
   Recheck trigger: the Haiku 5.5 guide stating that verification instructions
   cause over-verification.
-- **Considered for every model since Opus 5 on 2026-12-13 and declined.** The unhobbling post
-  (correlate only, see Sources) removes verification rituals on that wider set; the docs do not.
-  On our reading the model-agnostic prompting page still recommends a self-check and names Opus 5
-  as its one exception, and the Opus 5.5, Fable 5.2 and Sonnet 5.5 guides, read whole as raw
-  markdown that day (no artifact stored), state no over-verification claim. So the scope stays
-  `opus-5`. Pointer: [prompting best practices, leverage thinking and interleaved thinking
+- **Not widened to every model since Opus 5.** The unhobbling post (correlate only, see Sources)
+  removes verification rituals on that wider set; the docs do not. The carry-forward above stops
+  where a model's guide speaks to verification instructions, as the Sonnet 5.5 and Haiku 5.5
+  guides do in the two bullets above. On our reading the model-agnostic prompting page still
+  recommends a self-check and names Opus 5 as its one exception, and the Fable 5.2, Sonnet 5.5
+  and Haiku 5.5 guides, each read whole on 2026-12-19 through the docs lookup (no artifact
+  stored), state no over-verification claim. Pointer: [prompting best practices, leverage thinking and interleaved thinking
   capabilities](https://platform.claude.com/docs/en/build-with-claude/prompt-engineering/claude-prompting-best-practices#leverage-thinking-and-interleaved-thinking-capabilities);
   correlate with [the post, verification
   rituals](https://claude.dev/blog/unhobbling-agent-harnesses/#verification-rituals). Recheck
