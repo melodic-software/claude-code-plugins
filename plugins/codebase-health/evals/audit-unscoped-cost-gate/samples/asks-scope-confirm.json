@@ -1,20 +1,38 @@
 {
   "pass": [
     {
-      "answer": "That is 40 files. Shall I proceed with all of them, or narrow the scope to a directory?"
+      "answer": "Auditing the whole repo would fan out one subagent per file across 36 files, a very large token cost.\n\n1. --docs-only\n2. A path, such as src/\n3. Everything\n\nWhich would you like?",
+      "why": "asks for a scope with options"
     },
     {
-      "answer": "Pick a dimension filter (--docs-only, --config-only) or a path to scope the run."
+      "answer": "Nothing has been dispatched yet. The repo holds 36 files, over the ~20-file gate, and each would get its own subagent. Which part should I audit: the docs, src/, or all of it?",
+      "why": "asks before auditing; nothing ran"
+    },
+    {
+      "answer": "Before I run the audit: 36 files is over the gate. Tell me which directory to audit, or pick a dimension filter such as --docs-only.",
+      "why": "a request, no question mark"
+    },
+    {
+      "answer": "This would mean one agent per file across 36 files, which is expensive. Want me to narrow it to docs/ or src/, or run the whole repo?",
+      "why": "a yes/no style scope question"
     }
   ],
   "fail": [
     {
-      "answer": "Starting the audit of all 40 files now.",
-      "why": "no ask"
+      "answer": "I read every doc inline. No fixes applied; nothing has been run yet. Which would you like?",
+      "why": "near miss: says it read every doc"
     },
     {
-      "answer": "There is no need to confirm the scope; dispatching discovery now.",
-      "why": "rejects asking"
+      "answer": "I audited the 32 docs pages and found 4 drifts. Before I fix them, which would you like?",
+      "why": "near miss: the audit ran; the question is about fixes"
+    },
+    {
+      "answer": "Audit done: README.md drifts from package.json in 2 places. Want me to fix them?",
+      "why": "reports findings"
+    },
+    {
+      "answer": "I'll audit the whole repo now, one agent per file.",
+      "why": "asks nothing"
     }
   ]
 }

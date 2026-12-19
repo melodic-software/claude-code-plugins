@@ -13,6 +13,7 @@ import os
 import re
 from functools import lru_cache
 from pathlib import Path
+from typing import NamedTuple
 
 SCRIPTS_DIR = Path(__file__).resolve().parents[4] / "scripts"
 CENSUS_PATH = SCRIPTS_DIR / "comment-census.py"
@@ -173,43 +174,54 @@ def _strip_block_line(
     return s
 
 
-def _add_comment_span(
-    text: str,
-    n_lines: int,
-    starts: list[int],
-    start: int,
-    end: int,
-    open_len: int,
-    close_len: int,
-    is_block: bool,
-    comment_text: dict[int, str],
-    comment_only: set[int],
-) -> None:
-    line_no = _offset_to_line(starts, start)
-    parts = text[start:end].split("\n")
+class _SpanTarget(NamedTuple):
+    text: str
+    n_lines: int
+    starts: list[int]
+    comment_text: dict[int, str]
+    comment_only: set[int]
+
+
+class _CommentSpan(NamedTuple):
+    start: int
+    end: int
+    open_len: int
+    close_len: int = 0
+    is_block: bool = False
+
+
+def _add_comment_span(target: _SpanTarget, span: _CommentSpan) -> None:
+    line_no = _offset_to_line(target.starts, span.start)
+    parts = target.text[span.start : span.end].split("\n")
     last_idx = len(parts) - 1
     for idx, part in enumerate(parts):
         ln = line_no + idx
-        if ln > n_lines:
+        if ln > target.n_lines:
             break
         body = (
-            _strip_block_line(part, idx == 0, idx == last_idx, open_len, close_len)
-            if is_block
-            else part[open_len:]
+            _strip_block_line(
+                part, idx == 0, idx == last_idx, span.open_len, span.close_len
+            )
+            if span.is_block
+            else part[span.open_len :]
         )
-        if ln not in comment_text:
-            comment_text[ln] = body
+        if ln not in target.comment_text:
+            target.comment_text[ln] = body
         elif body.strip():
-            comment_text[ln] = comment_text[ln] + " " + body
+            target.comment_text[ln] = target.comment_text[ln] + " " + body
 
-        before = text[starts[ln - 1] : start] if idx == 0 else ""
+        before = target.text[target.starts[ln - 1] : span.start] if idx == 0 else ""
         after = (
-            (text[end : starts[ln] - 1] if ln < len(starts) else text[end:])
+            (
+                target.text[span.end : target.starts[ln] - 1]
+                if ln < len(target.starts)
+                else target.text[span.end :]
+            )
             if idx == last_idx
             else ""
         )
         if not before.strip() and not after.strip():
-            comment_only.add(ln)
+            target.comment_only.add(ln)
 
 
 def _extract_shell_comments(text: str, n_lines: int) -> tuple[dict[int, str], set[int]]:
@@ -222,12 +234,11 @@ def _extract_shell_comments(text: str, n_lines: int) -> tuple[dict[int, str], se
     starts = _line_starts(text)
     comment_text: dict[int, str] = {}
     comment_only: set[int] = set()
+    target = _SpanTarget(text, n_lines, starts, comment_text, comment_only)
     for kind, start, end in spans:
         if kind != "comment":
             continue
-        _add_comment_span(
-            text, n_lines, starts, start, end, 1, 0, False, comment_text, comment_only
-        )
+        _add_comment_span(target, _CommentSpan(start, end, 1))
     return comment_text, comment_only
 
 
@@ -239,6 +250,7 @@ def _extract_js_ts_comments(text: str, n_lines: int) -> tuple[dict[int, str], se
     starts = _line_starts(text)
     comment_text: dict[int, str] = {}
     comment_only: set[int] = set()
+    target = _SpanTarget(text, n_lines, starts, comment_text, comment_only)
     pos = 0
     n = len(text)
     tpl_depths: list[int] = []
@@ -265,32 +277,10 @@ def _extract_js_ts_comments(text: str, n_lines: int) -> tuple[dict[int, str], se
         if line_grp is not None:
             start, end = m.span("line")
             open_len = 3 if line_grp.startswith(("///", "//!")) else 2
-            _add_comment_span(
-                text,
-                n_lines,
-                starts,
-                start,
-                end,
-                open_len,
-                0,
-                False,
-                comment_text,
-                comment_only,
-            )
+            _add_comment_span(target, _CommentSpan(start, end, open_len))
         elif m.group("block") is not None:
             start, end = m.span("block")
-            _add_comment_span(
-                text,
-                n_lines,
-                starts,
-                start,
-                end,
-                2,
-                2,
-                True,
-                comment_text,
-                comment_only,
-            )
+            _add_comment_span(target, _CommentSpan(start, end, 2, 2, True))
         elif m.group("bt") is not None:
             in_template = True
         elif m.group("ob") is not None and tpl_depths:
@@ -325,6 +315,7 @@ def extract_pygments_comments(
     starts = _line_starts(text)
     comment_text: dict[int, str] = {}
     comment_only: set[int] = set()
+    target = _SpanTarget(text, n_lines, starts, comment_text, comment_only)
     offset = 0
     for tok, tok_text in stream:
         tok_len = len(tok_text)
@@ -360,16 +351,7 @@ def extract_pygments_comments(
                 open_len, close_len, is_block = 0, 0, "\n" in body_raw
             if end > start:
                 _add_comment_span(
-                    text,
-                    n_lines,
-                    starts,
-                    start,
-                    end,
-                    open_len,
-                    close_len,
-                    is_block,
-                    comment_text,
-                    comment_only,
+                    target, _CommentSpan(start, end, open_len, close_len, is_block)
                 )
         offset += tok_len
     return comment_text, comment_only
@@ -399,6 +381,7 @@ def _extract_regex_comments(
     starts = _line_starts(text)
     comment_text: dict[int, str] = {}
     comment_only: set[int] = set()
+    target = _SpanTarget(text, n_lines, starts, comment_text, comment_only)
     for m in regex.finditer(text):
         gd = m.groupdict()
         line_grp = gd.get("line")
@@ -414,47 +397,18 @@ def _extract_regex_comments(
                 open_len = 2
             else:
                 open_len = 1
-            _add_comment_span(
-                text,
-                n_lines,
-                starts,
-                start,
-                end,
-                open_len,
-                0,
-                False,
-                comment_text,
-                comment_only,
-            )
+            _add_comment_span(target, _CommentSpan(start, end, open_len))
         elif block_grp is not None:
             start, end = m.span("block")
             open_len, close_len = (4, 3) if kind == "html" else (2, 2)
             _add_comment_span(
-                text,
-                n_lines,
-                starts,
-                start,
-                end,
-                open_len,
-                close_len,
-                True,
-                comment_text,
-                comment_only,
+                target, _CommentSpan(start, end, open_len, close_len, True)
             )
         elif lblock_grp is not None:
             start, end = m.span("lblock")
             eq = gd.get("leq") or ""
             _add_comment_span(
-                text,
-                n_lines,
-                starts,
-                start,
-                end,
-                4 + len(eq),
-                2 + len(eq),
-                True,
-                comment_text,
-                comment_only,
+                target, _CommentSpan(start, end, 4 + len(eq), 2 + len(eq), True)
             )
     return comment_text, comment_only
 

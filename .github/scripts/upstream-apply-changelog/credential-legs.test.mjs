@@ -80,7 +80,7 @@ function callerSection(jobText, section) {
   return Object.fromEntries(entries);
 }
 
-function newLeg(chain, callerId, legName, ctx, s, outcome) {
+function newLeg({ chain, callerId, legName, ctx, s, outcome }) {
   const callerJob = wf.job(callerId);
   const passedWith = callerSection(callerJob, "with");
   const passedSecrets = callerSection(callerJob, "secrets");
@@ -134,19 +134,19 @@ function newChain(chain, s) {
   });
   if (runs(wf.jobIf(key), ctx)) {
     out.started.push(key);
-    const r = newLeg(chain, key, "key", ctx, s, s.keyOutcome);
+    const r = newLeg({ chain, callerId: key, legName: "key", ctx, s, outcome: s.keyOutcome });
     out.legs[key] = record(key, r.outputs, false, false);
     Object.assign(ctx, r.needs);
   }
   if (runs(wf.jobIf(sub), ctx)) {
     out.started.push(sub);
-    const r = newLeg(chain, sub, "subscription", ctx, s, s.subOutcome);
+    const r = newLeg({ chain, callerId: sub, legName: "subscription", ctx, s, outcome: s.subOutcome });
     out.legs[sub] = record(sub, r.outputs, true, true);
     Object.assign(ctx, r.needs);
   }
   if (runs(wf.jobIf(fb), ctx)) {
     out.started.push(fb);
-    out.legs[fb] = record(fb, newLeg(chain, fb, "fallback", ctx, s, { handoff: "", reason: "" }).outputs, false, true);
+    out.legs[fb] = record(fb, newLeg({ chain, callerId: fb, legName: "fallback", ctx, s, outcome: { handoff: "", reason: "" } }).outputs, false, true);
   }
   return out;
 }

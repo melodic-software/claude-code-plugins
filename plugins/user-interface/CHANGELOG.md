@@ -3,6 +3,22 @@
 All notable changes to the `user-interface` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [0.31.4] - 2026-12-19
+
+### Changed
+
+- Shared `html2md.py`, `yaml-subset.mjs`, `setup-apply.mjs`, `media_captions.py` synced to escape raw invisible Unicode codepoints; no functional change.
+
+### Fixed
+
+- When `detect.mjs` cannot run as written, the audit, design, write-css and write-animation skills follow one rule in `reference/values.md` "No resolver" and keep running every later step: with no Write tool, detect runs without `--user-config`; with no shell or no `node`, only the team settings file at `docs/conventions/user-interface.yaml` is read, as data, schema keys other than `routing`, only when Glob lists it (so never through a symlink), and none when the project is `$HOME`, an ancestor of it, or outside git, or its convention home is declined, elsewhere or malformed. Hand-applied userConfig values are checked against the schema like the resolver does, and count as set for "Which value wins". Before, runs dropped the rest of the procedure or used the shipped defaults alone.
+- With `--fix`, the audit applies changes only with the Edit tool.
+- The audit lists its concerns and asks which to run for code with no interface in it, instead of declining or reviewing it another way.
+- With `--fix`, findings that change the same lines each get their own numbered diff.
+- The unattended `interruptions` sub-mode still reports each surface and what the code predicts, marked not tested.
+
+- **`/user-interface:design` writes new colors in oklch when the user describes another method.** With no existing tokens or scale in that format, the color guidance now keeps oklch and says in one line why, instead of following a described HSL or RGB habit.
+
 ## [0.31.3] - 2026-12-19
 
 ### Fixed

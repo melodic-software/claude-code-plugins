@@ -95,7 +95,9 @@ const right = rough(
   23, 0.55, 1.4, [0, 14],
 )
 
-function sash(y0: number, y1: number, s: number, tr: number, br: number, gop: string): [string, string] {
+type SashSpec = { y0: number; y1: number; s: number; tr: number; br: number; gop: string }
+
+function sash({ y0, y1, s, tr, br, gop }: SashSpec): [string, string] {
   const st = 17
   const m = 3
   const panes: V[] = [[270 + st, MX - m], [MX + m, 504 - st]]
@@ -143,8 +145,8 @@ export function part(state: State = DEFAULT_STATE): Part {
   const rail = `M${BX} 327.4L504 329V334.2L${BX} 332.6Z`
   const head = `M${BX} 237.4H504V244.6H${BX}Z`
 
-  const [sU, sUd] = sash(234, 416, SU, 17, 12, gop)
-  const [sL, sLd] = sash(292, 474, SL, 12, 22, gop)
+  const [sU, sUd] = sash({ y0: 234, y1: 416, s: SU, tr: 17, br: 12, gop })
+  const [sL, sLd] = sash({ y0: 292, y1: 474, s: SL, tr: 12, br: 22, gop })
 
   const so = 1.016
   const casing = 'M243 207H531V593H504V234H270V593H243Z'

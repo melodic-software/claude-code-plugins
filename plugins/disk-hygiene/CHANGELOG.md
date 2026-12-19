@@ -3,6 +3,12 @@
 All notable changes to the `disk-hygiene` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [3.1.0] - 2026-12-19
+
+### Changed
+
+- Preview passes a candidate whose only blocker is POSIX symlinks below its root that resolve inside it, and `apply` unlinks each link without following it. A candidate-root link, a dangling or outside-resolving link, and every Windows junction or reparse point still block.
+
 ## [3.0.3] - 2026-12-19
 
 ### Changed
