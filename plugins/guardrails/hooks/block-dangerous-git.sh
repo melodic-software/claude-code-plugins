@@ -458,9 +458,12 @@ local_source_state() {
   src_common="$(hook::git_untrusted "${cdirs[@]}" -C "$path" rev-parse --path-format=absolute --git-common-dir 2>/dev/null)" || return 1
   src_common="${src_common//$'\r'/}"
   [[ -n "$src_common" ]] || return 1
-  # Fetching from the invoking repository's own object store transfers nothing.
-  self_common="$(hook::git_untrusted "${git_locating_opts[@]}" rev-parse --path-format=absolute --git-common-dir 2>/dev/null)" || self_common=""
-  [[ "${self_common//$'\r'/}" == "$src_common" ]] && return 1
+  # A fetch or pull from the invoking repository's own object store transfers nothing; a clone
+  # always fills a new object store, so it is never exempt.
+  if [[ "$sub" != clone ]]; then
+    self_common="$(hook::git_untrusted "${git_locating_opts[@]}" rev-parse --path-format=absolute --git-common-dir 2>/dev/null)" || self_common=""
+    [[ "${self_common//$'\r'/}" == "$src_common" ]] && return 1
+  fi
   out="$(hook::git_untrusted "${cdirs[@]}" -C "$path" rev-parse --is-shallow-repository 2>/dev/null)" || out=""
   [[ "${out//$'\r'/}" == true ]] && shallow=1
   out="$(hook::git_untrusted "${cdirs[@]}" -C "$path" config --local --get-regexp \

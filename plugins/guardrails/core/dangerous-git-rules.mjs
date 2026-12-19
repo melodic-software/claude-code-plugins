@@ -629,7 +629,7 @@ function chdirOptsOf(locatingOpts) {
 function checkTransferSource(ctx, sub, src, locatingOpts) {
   const sourcePath = localSourcePath(src, ctx.env.HOME);
   if (sourcePath === null) return;
-  const kind = ctx.readLocalSourceState(chdirOptsOf(locatingOpts), sourcePath, locatingOpts);
+  const kind = ctx.readLocalSourceState(chdirOptsOf(locatingOpts), sourcePath, locatingOpts, sub);
   if (!kind) return;
   recordFinding(
     ctx,

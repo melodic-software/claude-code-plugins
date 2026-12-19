@@ -261,6 +261,8 @@ describe("hooks/block-dangerous-git.mjs adapter and parity with block-dangerous-
       { cmd: "git pull -s ours local main", cwd: lpsConsumer },
       { cmd: "git fetch --multiple", cwd: lpsConsumer },
       { cmd: "git pull . main", cwd: lpsSb },
+      { cmd: `git clone --filter=blob:none file://${lpsSb} ${lpsDst}`, cwd: lpsSb },
+      { cmd: `git -C ${lpsSb} clone . ${lpsDst}` },
       { cmd: `git clone ~/shallow-blobless ${lpsDst}`, env: { HOME: lps } },
       { cmd: "git fetch local", cwd: lpsConsumer },
       { cmd: "git pull --rebase local main", cwd: lpsConsumer },

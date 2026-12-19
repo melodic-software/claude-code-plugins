@@ -2317,6 +2317,8 @@ run_in "$LPS/consumer-default" "pull with no remote uses origin, a local shallow
 run_in "$LPS/consumer-default" "fetch --multiple with no operand uses origin, a local shallow repo (refused)" "git fetch --multiple" 2
 run_in "$LPS/consumer" "fetch -j 4 skips the job count to the shallow remote (refused)" "git fetch -j 4 local" 2
 run_in "$LPS/consumer" "pull -s ours skips the strategy to the shallow remote (refused)" "git pull -s ours local main" 2
+run_in "$SB" "clone of the shallow repo run from inside it (refused)" "git clone --filter=blob:none file://$SB $LPS/dst" 2
+run "git -C <shallow repo> clone of itself (refused)" "git -C $SB clone . $LPS/dst" 2
 run_in "$SB" "pull . inside a shallow repo reads its own object store (allowed)" "git pull . main" 0
 run "git -C <shallow repo> fetch from its own path (allowed)" "git -C $SB fetch $SB main" 0
 run_in "$LPS/consumer" "fetch from the forge remote (allowed)" "git fetch forge" 0

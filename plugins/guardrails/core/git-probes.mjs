@@ -138,12 +138,13 @@ function readCommonDir(args, run) {
     .replace(/\n+$/, "");
 }
 
-export function defaultReadLocalSourceState(chdirOpts, sourcePath, locatingOpts, run = spawnSync) {
+export function defaultReadLocalSourceState(chdirOpts, sourcePath, locatingOpts, run = spawnSync, sub = "") {
   const prefix = [...chdirOpts, "-C", sourcePath];
   const srcCommon = readCommonDir(prefix, run);
   if (!srcCommon) return "";
-  // Fetching from the invoking repository's own object store transfers nothing.
-  if (readCommonDir(locatingOpts, run) === srcCommon) return "";
+  // A fetch or pull from the invoking repository's own object store transfers nothing; a clone
+  // always fills a new object store, so it is never exempt.
+  if (sub !== "clone" && readCommonDir(locatingOpts, run) === srcCommon) return "";
   const shallowRes = defaultGitRun([...prefix, "rev-parse", "--is-shallow-repository"], run);
   const shallow =
     shallowRes.status === 0 &&
