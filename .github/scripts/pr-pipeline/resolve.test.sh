@@ -199,6 +199,8 @@ GQL_CHANGES_REQUESTED_STALE="$(jq --arg sha "$OLD_SHA" '.data.repository.pullReq
 GQL_CHANGES_REQUESTED_EMPTY="$(jq --arg sha "$SHA" '.data.repository.pullRequest.latestOpinionatedReviews.nodes = [{"state":"CHANGES_REQUESTED","body":"   ","commit":{"oid":$sha},"author":{"__typename":"User","databaseId":153232337}}]' "$GQL_CLEAN_PASS" | write_json gql-changes-requested-empty.json)"
 GQL_CHANGES_REQUESTED_UNTRUSTED="$(jq --arg sha "$SHA" '.data.repository.pullRequest.latestOpinionatedReviews.nodes = [{"state":"CHANGES_REQUESTED","body":"Untrusted review","commit":{"oid":$sha},"author":{"__typename":"User","databaseId":9999001}}]' "$GQL_CLEAN_PASS" | write_json gql-changes-requested-untrusted.json)"
 GQL_HOLD_LABEL="$(jq '.data.repository.pullRequest.labels.nodes = [{"name":"needs-human"}]' "$GQL_CLEAN_PASS" | write_json gql-hold-label.json)"
+GQL_NEEDS_SESSION_LABEL="$(jq '.data.repository.pullRequest.labels.nodes = [{"name":"needs-session"}]' "$GQL_CLEAN_PASS" | write_json gql-needs-session-label.json)"
+GQL_NEEDS_SESSION_UPPER_LABEL="$(jq '.data.repository.pullRequest.labels.nodes = [{"name":"Needs-Session"}]' "$GQL_UNRESOLVED" | write_json gql-needs-session-upper-label.json)"
 GQL_OUTSIDER="$(jq '.data.repository.pullRequest.author.databaseId = 9999001' "$GQL_SAFE" | write_json gql-outsider.json)"
 GQL_PAGE1_PAGINATED="$(jq '.data.repository.pullRequest.reviewThreads = {"pageInfo":{"hasNextPage":true,"endCursor":"CUR1"},"nodes":[{"isResolved":true,"comments":{"nodes":[{"author":{"__typename":"Bot","databaseId":199175422}}]}}]}' "$GQL_CLEAN_PASS" | write_json gql-page1.json)"
 GQL_PAGE2_UNRESOLVED="$(jq '.data.repository.pullRequest.reviewThreads = {"pageInfo":{"hasNextPage":false,"endCursor":"CUR2"},"nodes":[{"isResolved":false,"comments":{"nodes":[{"author":{"__typename":"Bot","databaseId":199175422}}]}}]}' "$GQL_CLEAN_PASS" | write_json gql-page2.json)"
@@ -385,6 +387,10 @@ assert_has "$res" "proceed=false" "unblock skips untrusted PR author"
 res="$(run_resolve resolve-unblock.sh env MOCK_GQL_FILE="$GQL_HOLD_LABEL" \
   EVENT_NAME=workflow_run WR_RUN_PATH=.github/workflows/pr-require-checks.yml WR_EVENT=pull_request WR_CONCLUSION=failure WR_HEAD_REPO="$REPO" WR_HEAD_SHA="$SHA" WR_PR_NUMBER=21065)"
 assert_has "$res" "proceed=false" "unblock skips PR carrying needs-human hold label"
+
+res="$(run_resolve resolve-unblock.sh env MOCK_GQL_FILE="$GQL_NEEDS_SESSION_LABEL" \
+  EVENT_NAME=workflow_run WR_RUN_PATH=.github/workflows/pr-require-checks.yml WR_EVENT=pull_request WR_CONCLUSION=failure WR_HEAD_REPO="$REPO" WR_HEAD_SHA="$SHA" WR_PR_NUMBER=21065)"
+assert_has "$res" "proceed=false" "unblock skips PR carrying needs-session hold label"
 
 res="$(run_resolve resolve-unblock.sh env MOCK_GQL_FILE="$GQL_CLEAN_PASS" \
   EVENT_NAME=workflow_run WR_RUN_PATH=.github/workflows/pr-require-checks.yml WR_EVENT=pull_request WR_CONCLUSION=failure WR_HEAD_REPO="$REPO" WR_HEAD_SHA="$OLD_SHA" WR_PR_NUMBER=21065)"
@@ -762,6 +768,10 @@ assert_has "$res" "proceed=false" "On Review Signal skips stale head SHA"
 res="$(run_resolve resolve-unblock.sh env MOCK_GQL_FILE="$GQL_HOLD_LABEL" MOCK_RUN_FILE="$RUN_SIGNAL_PASS" MOCK_RUNS_FILE="$RUNS_EMPTY" \
   EVENT_NAME=workflow_run WR_RUN_ID="$RUN_ID" WR_RUN_PATH=.github/workflows/on-review-signal.yml WR_EVENT=pull_request_review WR_CONCLUSION=success WR_HEAD_REPO="$REPO" WR_HEAD_SHA="$SHA" WR_PR_NUMBER=21065)"
 assert_has "$res" "proceed=false" "On Review Signal skips PR carrying hold label"
+
+res="$(run_resolve resolve-unblock.sh env MOCK_GQL_FILE="$GQL_NEEDS_SESSION_UPPER_LABEL" MOCK_RUN_FILE="$RUN_SIGNAL_PASS" MOCK_RUNS_FILE="$RUNS_EMPTY" \
+  EVENT_NAME=workflow_run WR_RUN_ID="$RUN_ID" WR_RUN_PATH=.github/workflows/on-review-signal.yml WR_EVENT=pull_request_review WR_CONCLUSION=success WR_HEAD_REPO="$REPO" WR_HEAD_SHA="$SHA" WR_PR_NUMBER=21065)"
+assert_has "$res" "proceed=false" "On Review Signal skips PR carrying case-insensitive needs-session hold label"
 
 res="$(run_resolve resolve-merge.sh env MOCK_PR_FILE="$PR_DEP_AUTO" MOCK_PR_COMMITS_FILE="$COMMITS_DEP_AUTO" MOCK_PR_FILES_FILE="$FILES_DEP_AUTO" STANDARDS_POLICY_FILE="$POLICY_JSON" AUTOMATION_CONFIG_FILE="$AUTOMATION_CFG" \
   EVENT_NAME=pull_request_target INPUT_PR=21065)"

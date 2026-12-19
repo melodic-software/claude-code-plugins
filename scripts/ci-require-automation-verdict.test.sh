@@ -129,6 +129,9 @@ DUAL_EVENT_NOOP_NEWER_TWIN_CANCELLED="$(captured_review_variants 15:505:pull_req
 DUAL_EVENT_NOOP_NEWER_TWIN_IN_PROGRESS="$(captured_review_variants 15:505:pull_request:completed:success 20:520:pull_request:in_progress:null 25:525:pull_request_target:completed:success)"
 DUAL_EVENT_NOOP_TWIN_NULL_SUITE="$(captured_review_variants 15:null:pull_request:completed:success 25:525:pull_request_target:completed:success)"
 LABEL_NOOPS_BOTH_EVENTS_NEWER="$(captured_review_variants 15:505:pull_request:completed:success 20:520:pull_request_target:completed:success 25:525:pull_request:completed:success 30:530:pull_request_target:completed:success)"
+LABEL_NOOPS_OVER_CANCELLED_INTERMEDIATE="$(captured_review_variants 15:505:pull_request:completed:success 20:520:pull_request:completed:cancelled 25:525:pull_request:completed:success 30:530:pull_request_target:completed:success)"
+LATEST_CANCELLED_OVER_PASS="$(captured_review_variants 15:505:pull_request:completed:success 20:520:pull_request:completed:cancelled)"
+TWENTY_TWO_NOOPS_OVER_PASS="$(captured_review_variants 15:505:pull_request:completed:success 20:520:pull_request:completed:success 21:521:pull_request_target:completed:success 22:522:pull_request:completed:success 23:523:pull_request_target:completed:success 24:524:pull_request:completed:success 25:525:pull_request_target:completed:success 26:526:pull_request:completed:success 27:527:pull_request_target:completed:success 28:528:pull_request:completed:success 29:529:pull_request_target:completed:success 30:530:pull_request:completed:success 31:531:pull_request_target:completed:success 32:532:pull_request:completed:success 33:533:pull_request_target:completed:success 34:534:pull_request:completed:success 35:535:pull_request_target:completed:success 36:536:pull_request:completed:success 37:537:pull_request_target:completed:success 38:538:pull_request:completed:success 39:539:pull_request_target:completed:success 40:540:pull_request:completed:success 41:541:pull_request_target:completed:success | jq -c '{total_count, workflow_runs: [.workflow_runs[] | {id, check_suite_id, run_attempt, path, head_sha, head_repository: {full_name: .head_repository.full_name}, event, pull_requests: [.pull_requests[] | {number}], referenced_workflows, status, conclusion, html_url}]}')"
 NEWER_FAILED_VERDICT_BETWEEN="$(captured_review_variants 15:505:pull_request_target:completed:success 20:520:pull_request:completed:failure 25:525:pull_request:completed:success)"
 NEWER_FAILED_RUN_NO_VERDICT_BETWEEN="$(captured_review_variants 15:505:pull_request:completed:success 20:520:pull_request:completed:failure 25:525:pull_request:completed:success)"
 ALL_NOOPS_BOTH_EVENTS="$(captured_review_variants 15:505:pull_request_target:completed:success 25:525:pull_request:completed:success)"
@@ -442,6 +445,30 @@ CASE_REPO="$CAPTURED_REVIEW_REPO" CASE_HEAD_REPO="$CAPTURED_REVIEW_REPO" CASE_HE
 CASE_REPO="$CAPTURED_REVIEW_REPO" CASE_HEAD_REPO="$CAPTURED_REVIEW_REPO" CASE_HEAD="$CAPTURED_REVIEW_HEAD" CASE_PR="$CAPTURED_REVIEW_PR" \
   CASE_CHECKS_BY_SUITE='{"505":'"$GOOD_CHECKS"',"520":'"$CANCELLED_CHECKS"',"525":'"$EMPTY_CHECKS"'}' run_case "dual-event no-op twin never falls back past newer cancelled opposite-event run" 1 pull_request "$DUAL_EVENT_NOOP_NEWER_TWIN_CANCELLED" \
   "status='missing'"
+CASE_REPO="$CAPTURED_REVIEW_REPO" CASE_HEAD_REPO="$CAPTURED_REVIEW_REPO" CASE_HEAD="$CAPTURED_REVIEW_HEAD" CASE_PR="$CAPTURED_REVIEW_PR" \
+  CASE_CHECKS_BY_SUITE='{"505":'"$GOOD_CHECKS"',"520":'"$EMPTY_CHECKS"',"525":'"$EMPTY_CHECKS"',"530":'"$EMPTY_CHECKS"'}' run_case "twin unlabeled no-ops fall back past verdictless cancelled intermediate run to earlier passing verdict" 0 pull_request "$LABEL_NOOPS_OVER_CANCELLED_INTERMEDIATE" \
+  "Publish Pipeline Verdict passed ($CAPTURED_REVIEW_RUN_BASE_URL/15)"
+CASE_REPO="$CAPTURED_REVIEW_REPO" CASE_HEAD_REPO="$CAPTURED_REVIEW_REPO" CASE_HEAD="$CAPTURED_REVIEW_HEAD" CASE_PR="$CAPTURED_REVIEW_PR" \
+  CASE_ARTIFACTS='{"artifacts":[{"name":"automation-otel-review-999-15-1","expired":false,"workflow_run":{"id":15}}]}' \
+  CASE_CHECKS_BY_SUITE='{"505":'"$GOOD_CHECKS"',"520":'"$EMPTY_CHECKS"',"525":'"$EMPTY_CHECKS"',"530":'"$EMPTY_CHECKS"'}' run_case "fallback past verdictless cancelled run still refuses another pull request's review record" 1 pull_request "$LABEL_NOOPS_OVER_CANCELLED_INTERMEDIATE" \
+  "holds the review record of another pull request"
+CASE_REPO="$CAPTURED_REVIEW_REPO" CASE_HEAD_REPO="$CAPTURED_REVIEW_REPO" CASE_HEAD="$CAPTURED_REVIEW_HEAD" CASE_PR="$CAPTURED_REVIEW_PR" \
+  CASE_CHECKS_BY_SUITE='{"505":'"$FAILED_CHECKS"',"520":'"$EMPTY_CHECKS"',"525":'"$EMPTY_CHECKS"',"530":'"$EMPTY_CHECKS"'}' run_case "fallback past verdictless cancelled run still fails closed on earlier failing verdict" 1 pull_request "$LABEL_NOOPS_OVER_CANCELLED_INTERMEDIATE" \
+  "conclusion='failure'"
+CASE_REPO="$CAPTURED_REVIEW_REPO" CASE_HEAD_REPO="$CAPTURED_REVIEW_REPO" CASE_HEAD="$CAPTURED_REVIEW_HEAD" CASE_PR="$CAPTURED_REVIEW_PR" \
+  CASE_CHECKS_BY_SUITE='{"505":'"$GOOD_CHECKS"',"520":'"$EMPTY_CHECKS"'}' run_case "newest verdictless cancelled run falls back to earlier passing verdict on same head" 0 pull_request "$LATEST_CANCELLED_OVER_PASS" \
+  "Publish Pipeline Verdict passed ($CAPTURED_REVIEW_RUN_BASE_URL/15)"
+CASE_REPO="$CAPTURED_REVIEW_REPO" CASE_HEAD_REPO="$CAPTURED_REVIEW_REPO" CASE_HEAD="$CAPTURED_REVIEW_HEAD" CASE_PR="$CAPTURED_REVIEW_PR" \
+  CASE_CHECKS_BY_SUITE='{"505":'"$EMPTY_CHECKS"',"520":'"$EMPTY_CHECKS"'}' run_case "newest verdictless cancelled run without earlier verdict fails closed" 1 pull_request "$LATEST_CANCELLED_OVER_PASS" \
+  "completed with conclusion 'cancelled' ($CAPTURED_REVIEW_RUN_BASE_URL/20)"
+CASE_REPO="$CAPTURED_REVIEW_REPO" CASE_HEAD_REPO="$CAPTURED_REVIEW_REPO" CASE_HEAD="$CAPTURED_REVIEW_HEAD" CASE_PR="$CAPTURED_REVIEW_PR" \
+  CASE_CHECKS_BY_SUITE='{"505":'"$GOOD_CHECKS"'}' run_case "walk past more than 20 twin no-op runs uses per_page=100 and finds earlier passing verdict" 0 pull_request "$TWENTY_TWO_NOOPS_OVER_PASS" \
+  "Publish Pipeline Verdict passed ($CAPTURED_REVIEW_RUN_BASE_URL/15)"
+if grep -q "runs?head_sha=$CAPTURED_REVIEW_HEAD&per_page=100" "$TMP_ROOT/log"; then
+  ok "workflow runs query requests per_page=100"
+else
+  fail "expected per_page=100 in workflow runs query, got: $(cat "$TMP_ROOT/log")"
+fi
 CASE_REPO="$CAPTURED_REVIEW_REPO" CASE_HEAD_REPO="$CAPTURED_REVIEW_REPO" CASE_HEAD="$CAPTURED_REVIEW_HEAD" CASE_PR="$CAPTURED_REVIEW_PR" \
   CASE_CHECKS_BY_SUITE='{"505":'"$GOOD_CHECKS"',"525":'"$EMPTY_CHECKS"'}' run_case "dual-event no-op twin never falls back past newer in-progress opposite-event run" 1 pull_request "$DUAL_EVENT_NOOP_NEWER_TWIN_IN_PROGRESS" \
   "status='missing'"
