@@ -90,6 +90,7 @@ WIN_ERR="$(env PATH="$WIN_SHIM:$PATH" WORKTREE_REAP_PROC_ROOT="$PROC_OK" \
   bash "$SCRIPT_DIR/worktree-cleanup.sh" --root "$WIN_ROOT" --dry-run --no-log --no-pr-proof 2>&1 >/dev/null)"
 assert_exit "Windows bash: a cleanup whose process query reads no process refuses with exit 3" 3 "$?"
 assert_contains "Windows bash: the cleanup refusal names why on stderr" "$WIN_ERR" "cannot see native Windows processes"
+# portability-ok: Windows path fixture; \W and \s are the WINDOWS and system32 segments, not GNU regex escapes
 printf '#!/usr/bin/env bash\n[[ "$*" == *Win32_Process* ]] || exit 0\nprintf "%%s\\r\\n" "C:\\\\WINDOWS\\\\system32\\\\sihost.exe" sihost.exe\n' >"$WIN_SHIM/powershell.exe"
 env PATH="$WIN_SHIM:$PATH" WORKTREE_REAP_PROC_ROOT="$PROC_OK" \
   bash "$SCRIPT_DIR/worktree-cleanup.sh" --root "$WIN_ROOT" --dry-run --no-log --no-pr-proof >/dev/null 2>&1
