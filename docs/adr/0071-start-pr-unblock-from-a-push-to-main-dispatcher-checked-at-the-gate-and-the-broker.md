@@ -8,9 +8,11 @@
   workflow sets `allowed_bots`: Decision 5.
 - Superseded in part by [#22464](https://github.com/melodic-software/claude-code-plugins/pull/22464):
   check-trusted-trigger no longer has the `dispatcher-run-id` gate of Decision 3 or the inputs
-  that configured it, since no workflow passed them. The broker check of Decision 4 is gone too:
-  the broker refuses a request carrying `dispatcher_run_id` as an unknown field
-  ([azure-iac `release.test.mjs`:236](https://github.com/melodic-software/azure-iac/blob/9d90384bf30d68a271bc37975132355ec7c0291d/src/lanes-token-broker/test/release.test.mjs#L236)).
+  that configured it, since no workflow passed them.
+- Superseded in part by `melodic-software/azure-iac`: the broker check of Decision 4. The broker
+  accepts only `lane`, `activity`, `pr_number` and `release` in a request and refuses any other
+  field, `dispatcher_run_id` included
+  ([azure-iac `authorize.mjs`:20-34](https://github.com/melodic-software/azure-iac/blob/9d90384bf30d68a271bc37975132355ec7c0291d/src/lanes-token-broker/src/authorize.mjs#L20-L34)).
 
 ## Context
 
@@ -90,13 +92,14 @@ from any workflow in the repository holding `actions: write`.
 
 ## Consequences
 
-- Any workflow on any branch of this repository can get a `GITHUB_TOKEN` with `actions: write`
+- Any workflow on any branch of this repository could get a `GITHUB_TOKEN` with `actions: write`
   and dispatch a `pr-unblock-<activity>.yml` lane on `main` naming a real dispatcher run inside its window. Run-id
-  membership refuses that dispatch: the dispatcher uploads a `pr-unblock-dispatched-<ids>`
+  membership refused that dispatch: the dispatcher uploaded a `pr-unblock-dispatched-<ids>`
   artifact naming every run it started (#7311), and both the gate (#7315) and the broker
-  (melodic-software/azure-iac#25) refuse a dispatched run whose own id is not in that dispatcher
-  run's record. Remaining residual: anything that runs inside the dispatcher run itself (main's
-  dispatcher workflow and script, and its pinned actions) can write the record. Basis: sandbox
+  (melodic-software/azure-iac#25) refused a dispatched run whose own id was not in that dispatcher
+  run's record. The residual was that anything running inside the dispatcher run itself (main's
+  dispatcher workflow and script, and its pinned actions) could write the record. Both checks
+  and the dispatcher are gone (see the header). Basis: sandbox
   case S2, where a forged dispatch inside the window passed before the change and was refused
   after it (pr-pipeline-sandbox run 38268688883); live run 38287004007, which passed the gate and
   the broker.
