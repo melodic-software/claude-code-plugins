@@ -42,6 +42,16 @@ except Exception:
   printf '%s' "$2"
 }
 
+resolve_stale_days() {
+  resolve_option worktree_stale_days 14
+}
+
+resolve_held_release_days() {
+  local stale
+  stale="$(resolve_stale_days)"
+  resolve_option worktree_held_release_days "$stale"
+}
+
 resolve_owner_list() {
   local key="$1" env="CLAUDE_PLUGIN_OPTION_${1^^}" raw="" settings tok out=""
   raw="${!env:-}"

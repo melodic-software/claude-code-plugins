@@ -96,7 +96,7 @@
     "worktree_stale_days": {
       "type": "number",
       "title": "Worktree stale age (days)",
-      "description": "Days since last commit before /worktree status classifies a worktree as stale. Default 14.",
+      "description": "Days untouched before /worktree status marks a worktree stale, and before worktree-reap.sh and worktree-cleanup.sh remove idle detached, dirty, unlanded or held-files worktrees and orphaned local branches. Default 14.",
       "default": 14,
       "min": 1
     },
@@ -110,8 +110,7 @@
     "worktree_held_release_days": {
       "type": "number",
       "title": "Held worktree release age (days)",
-      "description": "Days after the newest held file last changed before the daily reaper removes a held-files or no-manifest worktree, after archiving its files. Default 30.",
-      "default": 30,
+      "description": "Optional override for days after the newest held file last changed before worktree-reap.sh and worktree-cleanup.sh remove a held-files or no-manifest worktree after archiving its files. Unset: uses worktree_stale_days (default 14).",
       "min": 1
     },
     "worktree_recovery_max_archive_mib": {
