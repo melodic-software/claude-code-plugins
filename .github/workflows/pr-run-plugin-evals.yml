@@ -221,7 +221,7 @@ jobs:
         uses: $/.github/actions/check-trusted-trigger
         with:
           standards-path: ${{ steps.standards.outputs.path }}
-          options-json: ${{ format('{{"pr-number":{0},"triggering-actor":{1}}}', toJSON(inputs.pr), toJSON(github.triggering_actor)) }}
+          options-json: ${{ format('{{"pr-number":{0}}}', toJSON(inputs.pr)) }}
       - name: Note an untrusted pull request author
         if: steps.author.outputs.proceed != 'true'
         env:
