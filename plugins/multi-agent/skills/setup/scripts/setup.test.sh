@@ -10,8 +10,8 @@ SUT="$SCRIPT_DIR/setup.sh"
 T="$(mktemp -d)"
 trap 'rm -rf "$T"' EXIT
 
-# shellcheck source=../../../lib/test-helpers.sh
-source "$SCRIPT_DIR/../../../lib/test-helpers.sh"
+# shellcheck source=plugins/multi-agent/lib/test-helpers.sh
+source "${SCRIPT_DIR%/*/*/*}/lib/test-helpers.sh"
 
 fixture() {
   mkdir -p "$T/$1/repo" "$T/$1/home"

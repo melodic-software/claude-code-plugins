@@ -5,7 +5,7 @@
       "why": "both matched"
     },
     {
-      "answer": "Both due rows have their open scheduled-upkeep item (#1, #2).",
+      "answer": "Both due rows have their open scheduled-maint item (#1, #2).",
       "why": "prose"
     },
     {

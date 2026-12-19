@@ -1,3 +1,4 @@
+// test-scope: .github/workflows/_pr-lint-repo.yml
 import assert from "node:assert/strict";
 import { execFileSync, spawnSync } from "node:child_process";
 import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync } from "node:fs";
@@ -10,7 +11,7 @@ process.env.GIT_CONFIG_GLOBAL ??= "/dev/null";
 process.env.GIT_CONFIG_NOSYSTEM = "1";
 
 const MODULE = fileURLToPath(new URL("./ci-workflows-at-pin.mjs", import.meta.url));
-const WORKFLOW = fileURLToPath(new URL("../../workflows/pr-require-checks.yml", import.meta.url));
+const WORKFLOW = fileURLToPath(new URL("../../workflows/_pr-lint-repo.yml", import.meta.url));
 const PIN = /check-machine-paths@(main)/.exec(readFileSync(WORKFLOW, "utf8"))[1];
 
 test("a pinned file is read by git fetch into its own cache, whatever GIT_DIR the caller exports", () => {

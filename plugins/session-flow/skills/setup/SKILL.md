@@ -91,8 +91,8 @@ and note that re-enabling restores the FAIL semantics.
    (`worker_continuation`: `resume`, the default, unless the team wants each new unit in a fresh
    worker; `wip_commit`: `false`, the default, unless the team wants a pause
    handoff to make one local `chore(wip):` commit, an unquoted `true` or `false`;
-   `implementation_route`: `local`, the default, unless the repository's unattended factory lanes
-   take published items from implement through ship, then `factory`;
+   `implementation_route`: `local`, the default, unless the repository's unattended automation lanes
+   take published items from implement through ship, then `automation`;
    `transcript_scope`: leave it unset unless the team wants to narrow every member's
    `/session-flow:find-handoff` and `/session-flow:recall` scans to `worktree` or `repo`, since
    this key can only narrow a user's option, never widen it; `native_suggestions`: `on`, the

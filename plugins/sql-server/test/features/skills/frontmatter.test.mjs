@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
-import { parseFrontmatter } from '../../../src/features/skills/frontmatter.mjs';
+import { parseFrontmatter } from '#src/features/skills/frontmatter.mjs';
 
 const HEAD = 'name: alpha-guide\ndescription: Reads the alpha tables.\n';
 const withLines = (...lines) => `---\n${HEAD}${lines.map((line) => `${line}\n`).join('')}---\nBody text.\n`;

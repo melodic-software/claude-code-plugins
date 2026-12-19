@@ -914,7 +914,9 @@ describe('S76 a reload never mixes configs and never leaks', () => {
 });
 
 describe('S77 a change is seen on the next call', () => {
-  const rowCapIs = async (s, rowCap) => assert.equal(dataOf(await s.call('query', { sql: 'SELECT n FROM t', environment: 'alpha' })).rows.length, rowCap);
+  async function rowCapIs(s, rowCap) {
+    assert.equal(dataOf(await s.call('query', { sql: 'SELECT n FROM t', environment: 'alpha' })).rows.length, rowCap);
+  }
 
   it('applies an in-place rewrite and a rename-over rewrite (new ctime only), each on the next call', async () => {
     const s = start();

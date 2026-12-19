@@ -3,8 +3,9 @@ import { readFileSync, writeFileSync } from "node:fs";
 import { basename, dirname, resolve } from "node:path";
 import process from "node:process";
 import { pathToFileURL } from "node:url";
+import { repoPath } from "../lib/github-repo-root.mjs";
 
-import { scanLeak } from "../../../lib/publish-gate.mjs";
+const { scanLeak } = await import(pathToFileURL(repoPath("lib/publish-gate.mjs")).href);
 
 const objects = (text) =>
   text.split("\n").flatMap((line) => {

@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
-import { chmodSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, statSync, utimesSync, writeFileSync } from 'node:fs';
 import { homedir, tmpdir } from 'node:os';
 import { delimiter, dirname, join } from 'node:path';
 import { after, test } from 'node:test';
@@ -508,6 +508,42 @@ test('an install dir a failed repair left without an engine is replaced, and dea
     assert.equal(await withPath(box.bin, () => ensureInstalled(box.deps)), box.target);
     assert.equal(existsSync(join(box.target, 'node_modules', '@microsoft', 'tui-test', 'dist', 'index.js')), true);
     assert.equal(existsSync(stale), false);
+  } finally {
+    rmSync(box.root, { recursive: true, force: true });
+  }
+});
+
+test('a launch removes sibling installs unused for longer than the longest ttl, keeping newer ones', () => {
+  const box = sandbox();
+  placeEngine(box.target, RUNS, { marked: true });
+  const root = dirname(box.target);
+  const age = (path, days) => {
+    const when = new Date(Date.now() - days * 24 * 3600 * 1000);
+    utimesSync(path, when, when);
+    return path;
+  };
+  const stale = join(root, 'aaaaaaaaaaaa');
+  const usedLastWeek = join(root, 'bbbbbbbbbbbb');
+  const unmarked = join(root, 'cccccccccccc');
+  const unrelated = join(root, 'notes');
+  for (const dir of [stale, usedLastWeek, unmarked, unrelated]) mkdirSync(join(dir, 'node_modules'), { recursive: true });
+  writeFileSync(join(stale, '.last-used'), '');
+  age(join(stale, '.last-used'), 60);
+  writeFileSync(join(usedLastWeek, '.last-used'), '');
+  age(join(usedLastWeek, '.last-used'), 10);
+  age(usedLastWeek, 60);
+  age(stale, 60);
+  age(unmarked, 60);
+  age(unrelated, 60);
+  age(box.target, 60);
+  try {
+    assert.equal(ensureInstalled(box.deps), box.target);
+    assert.deepEqual(
+      readdirSync(root).sort(),
+      ['bbbbbbbbbbbb', 'cccccccccccc', 'notes', box.target.split(/[\\/]/).pop()].sort(),
+      'a 60-day-unused sibling goes; one used 10 days ago, an unmarked one, a foreign name and the active install stay',
+    );
+    assert.ok(existsSync(join(unmarked, '.last-used')), 'an install an older version left unmarked is marked on first sight');
   } finally {
     rmSync(box.root, { recursive: true, force: true });
   }
@@ -1877,36 +1913,40 @@ async function withAccountSession(status, { key } = {}, fn) {
   }
 }
 
-test('account prints the none: line for a session on its kept ANTHROPIC_API_KEY, whatever the caller is signed in as', posixOnly, () =>
-  withAccountSession(KEY_AUTH, { key: 'fake-ci' }, async ({ runtime, callerBin }) => {
+test('account prints the none: line for a session on its kept ANTHROPIC_API_KEY, whatever the caller is signed in as', posixOnly, async () => {
+  await withAccountSession(KEY_AUTH, { key: 'fake-ci' }, async ({ runtime, callerBin }) => {
     const run = await runAccount(runtime, callerBin);
     assert.equal(run.status, 0, run.stderr);
     assert.equal(run.stdout, 'none: API-key auth has no signed-in account\n');
-  }));
+  });
+});
 
-test('account prints the email and organization of a signed-in session, not the caller key auth', posixOnly, () =>
-  withAccountSession(SIGNED_IN, {}, async ({ runtime, name, callerBin }) => {
+test('account prints the email and organization of a signed-in session, not the caller key auth', posixOnly, async () => {
+  await withAccountSession(SIGNED_IN, {}, async ({ runtime, name, callerBin }) => {
     for (const args of [[], ['--session', name]]) {
       const run = await runAccount(runtime, callerBin, args);
       assert.equal(run.status, 0, run.stderr);
       assert.equal(run.stdout, 'user@example.com\nExample Org\n', `account ${args.join(' ')}`);
     }
-  }));
+  });
+});
 
-test('account prints the organization of a session on key auth that names one', posixOnly, () =>
-  withAccountSession(JSON.stringify({ ...JSON.parse(KEY_AUTH), orgName: 'Example Org' }), { key: 'fake-ci' }, async ({ runtime, callerBin }) => {
+test('account prints the organization of a session on key auth that names one', posixOnly, async () => {
+  await withAccountSession(JSON.stringify({ ...JSON.parse(KEY_AUTH), orgName: 'Example Org' }), { key: 'fake-ci' }, async ({ runtime, callerBin }) => {
     const run = await runAccount(runtime, callerBin);
     assert.equal(run.status, 0, run.stderr);
     assert.equal(run.stdout, 'Example Org\n');
-  }));
+  });
+});
 
-test('account exits 1 with nothing on stdout for key auth the launch did not keep', posixOnly, () =>
-  withAccountSession(KEY_AUTH, {}, async ({ runtime, callerBin }) => {
+test('account exits 1 with nothing on stdout for key auth the launch did not keep', posixOnly, async () => {
+  await withAccountSession(KEY_AUTH, {}, async ({ runtime, callerBin }) => {
     const run = await runAccount(runtime, callerBin);
     assert.equal(run.status, 1);
     assert.equal(run.stdout, '');
     assert.equal(run.stderr, 'account: claude auth status names no email or organization\n');
-  }));
+  });
+});
 
 test('account exits 1 with nothing on stdout for a session with no login, or a subscription login naming no account', posixOnly, async () => {
   for (const status of [{ loggedIn: false, authMethod: 'none', apiProvider: 'firstParty' }, { loggedIn: true, authMethod: 'claude.ai' }]) {
@@ -1918,13 +1958,14 @@ test('account exits 1 with nothing on stdout for a session with no login, or a s
   }
 });
 
-test('account exits 1 with nothing on stdout when the session holder cannot read its auth status', posixOnly, () =>
-  withAccountSession('not json', { key: 'fake-ci' }, async ({ runtime, callerBin }) => {
+test('account exits 1 with nothing on stdout when the session holder cannot read its auth status', posixOnly, async () => {
+  await withAccountSession('not json', { key: 'fake-ci' }, async ({ runtime, callerBin }) => {
     const run = await runAccount(runtime, callerBin);
     assert.equal(run.status, 1);
     assert.equal(run.stdout, '');
     assert.equal(run.stderr, 'account: claude auth status printed no JSON; cannot read the signed-in account to mask it\n');
-  }));
+  });
+});
 
 test('account exits 1 with nothing on stdout when no session runs or the named one is missing', posixOnly, async () => {
   const runtime = mkdtempSync(join(tmpdir(), 'ccd-acct-'));

@@ -1,29 +1,60 @@
-import { appendFileSync, readFileSync } from "node:fs";
+import { appendFileSync, existsSync, readFileSync } from "node:fs";
+import { dirname, join } from "node:path";
 import process from "node:process";
-import { fileURLToPath } from "node:url";
+import { fileURLToPath, pathToFileURL } from "node:url";
+
+function findRepoRoot(startUrl) {
+  let dir = dirname(fileURLToPath(startUrl));
+  while (true) {
+    if (existsSync(join(dir, "lib", "yaml-subset.mjs")) || existsSync(join(dir, ".git"))) {
+      return dir;
+    }
+    const parent = dirname(dir);
+    if (parent === dir) {
+      throw new Error(`Could not locate repository root from ${startUrl}`);
+    }
+    dir = parent;
+  }
+}
+
+const { parse: parseYamlSubset } = await import(
+  pathToFileURL(join(findRepoRoot(import.meta.url), "lib", "yaml-subset.mjs")).href
+);
 
 const DEPENDABOT_BOT_ID = 49699333; // magic-id: allow GitHub platform dependabot[bot] user ID (https://github.com/melodic-software/standards/blob/main/components/no-magic-ids/check-no-magic-ids.mjs)
-const MELODIC_RELEASE_BOT_ID = 337859524; // magic-id: allow melodic-release[bot] user ID (https://github.com/melodic-software/standards/blob/main/components/no-magic-ids/check-no-magic-ids.mjs)
 
 const IGNORED_CONCLUSIONS = new Set(["skipped", "cancelled", "neutral"]);
 const ALLOWED_WORKFLOW_RUN_EVENTS = new Set(["pull_request", "pull_request_target", "workflow_dispatch"]);
 const SKIP = Object.freeze({ proceed: "false", "download-standards": "false" });
 
-function isAllowedPrActor(event, pr) {
-  const senderId = Number(event.sender?.id ?? 0);
-  const authorId = Number(pr.user?.id ?? 0);
-  if (senderId === DEPENDABOT_BOT_ID && authorId === DEPENDABOT_BOT_ID) {
-    return true;
+export function loadSelfMergingAppIds(configFile) {
+  const ids = new Set();
+  if (!configFile || !existsSync(configFile)) {
+    return ids;
   }
-  return (
-    senderId === MELODIC_RELEASE_BOT_ID &&
-    authorId === MELODIC_RELEASE_BOT_ID &&
-    pr.user?.login === "melodic-release[bot]" &&
-    String(pr.head?.ref ?? "").startsWith("release/")
-  );
+  const parsed = parseYamlSubset(readFileSync(configFile, "utf8"));
+  const apps = parsed?.adoption?.["self-merging-apps"];
+  if (!Array.isArray(apps)) {
+    return ids;
+  }
+  for (const id of apps) {
+    if (typeof id === "number" && Number.isSafeInteger(id) && id >= 1) {
+      ids.add(id);
+    }
+  }
+  return ids;
 }
 
-function isEligiblePrTarget(event, repository, repositoryId) {
+function isAllowedPrActor(event, pr, selfMergingAppIds) {
+  const senderId = Number(event.sender?.id ?? 0);
+  const authorId = Number(pr.user?.id ?? 0);
+  if (selfMergingAppIds.has(senderId) || selfMergingAppIds.has(authorId)) {
+    return false;
+  }
+  return senderId === DEPENDABOT_BOT_ID && authorId === DEPENDABOT_BOT_ID;
+}
+
+function isEligiblePrTarget(event, repository, repositoryId, selfMergingAppIds) {
   const pr = event?.pull_request;
   if (!pr || pr.draft) return false;
   if (pr.head?.repo?.full_name !== repository || String(pr.head?.repo?.id ?? "") !== String(repositoryId)) {
@@ -31,7 +62,7 @@ function isEligiblePrTarget(event, repository, repositoryId) {
   }
   if (event.action === "unlabeled" && event.label?.name !== "do-not-merge") return false;
   if ((pr.labels ?? []).some((label) => label?.name === "do-not-merge")) return false;
-  return isAllowedPrActor(event, pr);
+  return isAllowedPrActor(event, pr, selfMergingAppIds);
 }
 
 function isEligibleWorkflowRun(wr, repository) {
@@ -63,12 +94,21 @@ function evaluateWorkflowRun(wr, repository) {
   };
 }
 
-export function evaluateMergeTrigger({ eventName, ref, repository, repositoryId, event }) {
+export function evaluateMergeTrigger({
+  eventName,
+  ref,
+  repository,
+  repositoryId,
+  event,
+  selfMergingAppIds = new Set(),
+}) {
+  const selfMergingSet =
+    selfMergingAppIds instanceof Set ? selfMergingAppIds : new Set(selfMergingAppIds);
   if (eventName === "workflow_dispatch") {
     return ref === "refs/heads/main" ? { proceed: "true", "download-standards": "true" } : { ...SKIP };
   }
   if (eventName === "pull_request_target") {
-    return isEligiblePrTarget(event, repository, repositoryId)
+    return isEligiblePrTarget(event, repository, repositoryId, selfMergingSet)
       ? { proceed: "true", "download-standards": "true" }
       : { ...SKIP };
   }
@@ -80,12 +120,14 @@ export function evaluateMergeTrigger({ eventName, ref, repository, repositoryId,
 
 export function main(env = process.env) {
   const event = env.GITHUB_EVENT_PATH ? JSON.parse(readFileSync(env.GITHUB_EVENT_PATH, "utf8")) : {};
+  const selfMergingAppIds = loadSelfMergingAppIds(env.PIPELINE_CONFIG_FILE ?? "");
   const result = evaluateMergeTrigger({
     eventName: env.GITHUB_EVENT_NAME ?? "",
     ref: env.GITHUB_REF ?? "",
     repository: env.GITHUB_REPOSITORY ?? "",
     repositoryId: env.GITHUB_REPOSITORY_ID ?? "",
     event,
+    selfMergingAppIds,
   });
   if (env.GITHUB_OUTPUT) {
     appendFileSync(

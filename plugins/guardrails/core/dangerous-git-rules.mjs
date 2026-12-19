@@ -522,6 +522,139 @@ export function evaluateSwitch(ctx, words, subIdx) {
   }
 }
 
+const FETCH_VALUE_LONGS = [
+  "depth",
+  "deepen",
+  "shallow-since",
+  "shallow-exclude",
+  "refmap",
+  "server-option",
+  "upload-pack",
+  "jobs",
+  "negotiation-tip",
+  "filter",
+  "recurse-submodules-default",
+  "submodule-prefix",
+];
+const TRANSFER_VALUE_OPTIONS = {
+  clone: {
+    longs: new Set([
+      "origin",
+      "branch",
+      "upload-pack",
+      "reference",
+      "reference-if-able",
+      "separate-git-dir",
+      "depth",
+      "shallow-since",
+      "shallow-exclude",
+      "config",
+      "server-option",
+      "jobs",
+      "filter",
+      "template",
+      "bundle-uri",
+      "ref-format",
+      "revision",
+    ]),
+    shorts: "obucj",
+  },
+  fetch: { longs: new Set(FETCH_VALUE_LONGS), shorts: "oj" },
+  pull: { longs: new Set([...FETCH_VALUE_LONGS, "strategy", "strategy-option"]), shorts: "ojsX" },
+};
+
+function scanTransferOperands(sub, words, subIdx) {
+  const { longs, shorts } = TRANSFER_VALUE_OPTIONS[sub];
+  const scan = { operands: [], all: false, multiple: false };
+  for (let k = subIdx + 1; k < words.length; k++) {
+    const x = words[k];
+    if (x === "--") {
+      scan.operands.push(...words.slice(k + 1));
+      break;
+    }
+    if (x === "--all") scan.all = true;
+    else if (x === "--no-all") scan.all = false;
+    else if (x === "--multiple") scan.multiple = true;
+    else if (x.startsWith("--") && x.includes("=")) continue;
+    else if (x.startsWith("--") && x.length > 2) {
+      if (longs.has(x.slice(2))) k += 1;
+    } else if (x.startsWith("-") && x.length > 1) {
+      for (let i = 1; i < x.length; i++) {
+        if (shorts.includes(x[i])) {
+          if (i === x.length - 1) k += 1;
+          break;
+        }
+      }
+    } else {
+      scan.operands.push(x);
+    }
+  }
+  return scan;
+}
+
+export function localSourcePath(src, home) {
+  if (!src) return null;
+  if (/^[A-Za-z0-9._~-]+::/.test(src) || src.startsWith("\\\\") || src.startsWith("//")) return null;
+  let p;
+  if (src.startsWith("file://")) {
+    p = src.slice("file://".length);
+  } else if (/^[A-Za-z][A-Za-z0-9+.-]*:\/\//.test(src)) {
+    return null;
+  } else if (src.includes(":") && !/^[A-Za-z]:[\\/]/.test(src)) {
+    if (!src.slice(0, src.indexOf(":")).includes("/")) return null;
+    p = src;
+  } else {
+    p = src;
+  }
+  if (!p) return null;
+  if (home) {
+    if (p === "~") p = home;
+    else if (p.startsWith("~/")) p = `${home}/${p.slice(2)}`;
+  }
+  return p;
+}
+
+function chdirOptsOf(locatingOpts) {
+  const out = [];
+  for (let j = 0; j + 1 < locatingOpts.length; j++) {
+    if (locatingOpts[j] === "-C") {
+      out.push("-C", locatingOpts[j + 1]);
+      j += 1;
+    }
+  }
+  return out;
+}
+
+function checkTransferSource(ctx, sub, src, locatingOpts) {
+  const sourcePath = localSourcePath(src, ctx.env.HOME);
+  if (sourcePath === null) return;
+  const kind = ctx.readLocalSourceState(chdirOptsOf(locatingOpts), sourcePath, locatingOpts, sub);
+  if (!kind) return;
+  recordFinding(
+    ctx,
+    "local-partial-source",
+    `BLOCKED: git ${sub} reads from ${src}, a local ${kind} clone. A clone or fetch served from a shallow or partial local clone nests on-demand fetches that can run for hours and exhaust the host's memory.`,
+    "Clone or fetch from the forge URL (https:// or ssh://) instead",
+  );
+}
+
+export function evaluateClone(ctx, words, subIdx, locatingOpts) {
+  const scan = scanTransferOperands("clone", words, subIdx);
+  if (scan.operands.length > 0) checkTransferSource(ctx, "clone", scan.operands[0], locatingOpts);
+}
+
+export function evaluateFetch(ctx, sub, words, subIdx, locatingOpts) {
+  const scan = scanTransferOperands(sub, words, subIdx);
+  let names;
+  if (scan.all) names = ctx.listRemotes(locatingOpts);
+  else if (scan.multiple && scan.operands.length > 0) names = scan.operands;
+  else names = [scan.operands[0] ?? ""];
+  for (const name of names) {
+    if (ctx.hardStop) return;
+    checkTransferSource(ctx, sub, ctx.readRemoteUrl(locatingOpts, name), locatingOpts);
+  }
+}
+
 function scanRestoreTargets(words, subIdx) {
   let staged = false;
   let worktree = false;

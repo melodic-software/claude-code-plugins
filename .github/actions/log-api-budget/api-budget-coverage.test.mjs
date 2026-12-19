@@ -6,13 +6,13 @@
 // test-scope: plugins/formal-verification/scripts/check.mjs
 import assert from "node:assert/strict";
 import { existsSync, readdirSync, readFileSync } from "node:fs";
-import { createRequire } from "node:module";
 import { dirname, join } from "node:path/posix";
 import { test } from "node:test";
+import { REPO_ROOT_URL, ciDepsRequire } from "../../scripts/lib/github-test-helpers.mjs";
 
-const { parse } = createRequire(new URL("../../../scripts/ci-deps/package.json", import.meta.url))("yaml");
+const { parse } = ciDepsRequire()("yaml");
 
-const ROOT = new URL("../../../", import.meta.url);
+const ROOT = REPO_ROOT_URL;
 const WORKFLOWS = new URL(".github/workflows/", ROOT);
 
 const NO_LOG = "no job-end log-api-budget step";
@@ -22,10 +22,6 @@ const ALLOWED = new Map([
   [
     "file-demotion-issues.yml:close-cleared",
     `${NO_LOG}; .github/scripts/post-merge-demotion-alert/close-cleared-records.sh does not wrap its gh calls`,
-  ],
-  [
-    "file-demotion-issues.yml:file-revert",
-    `${NO_LOG}; step "Check existing revert records" calls gh without api_budget_wrap_gh; step "File the revert demotion issue" calls gh without api_budget_wrap_gh`,
   ],
   [
     "release-generate-dependabot-changelog-fragments.yml:generate-changelog-fragments",
@@ -148,7 +144,9 @@ const detector = ({ read, exists }) => {
     const { steps } = job;
     const logs = steps.some(
       (s) =>
-        (s.uses?.split(" ")[0].endsWith("/actions/log-api-budget") &&
+        (/\/actions\/(?:log|report)-api-budget(?:@|$)/u.test(
+          s.uses?.split(" ")[0] ?? "",
+        ) &&
           /always\(\)/.test(s.if ?? "")) ||
         /\bapi_budget_emit\b/.test(s.run ?? ""),
     );

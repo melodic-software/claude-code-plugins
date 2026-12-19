@@ -8,6 +8,7 @@ BROKER_URL="${BROKER_URL:-}"
 AUDIENCE="${AUDIENCE:-}"
 LANE="${LANE:-}"
 ACTIVITY="${ACTIVITY:-}"
+OPTIONS_JSON="${OPTIONS_JSON:-}"
 RELEASE="${RELEASE:-}"
 EFFECT="${EFFECT:-}"
 CONTENTS="${CONTENTS:-}"
@@ -15,6 +16,7 @@ PULL_REQUESTS="${PULL_REQUESTS:-}"
 ISSUES="${ISSUES:-}"
 ACTIONS="${ACTIONS:-}"
 ACTIONS_VARIABLES="${ACTIONS_VARIABLES:-}"
+KILL_SWITCH_OK="${KILL_SWITCH_OK:-}"
 RUNNER_TEMP="${RUNNER_TEMP:-}"
 GITHUB_API_URL="${GITHUB_API_URL:-}"
 GITHUB_REPOSITORY_ID="${GITHUB_REPOSITORY_ID:-}"
@@ -28,6 +30,21 @@ fail() {
   exit 1
 }
 one_line() { tr -cd '[:print:]' | cut -c1-300; }
+
+if [[ -n "$OPTIONS_JSON" && "$OPTIONS_JSON" != "{}" ]]; then
+  jq -e 'type == "object"' >/dev/null 2>&1 <<<"$OPTIONS_JSON" || fail "options-json must be a JSON object"
+  opt_of() {
+    jq -r --arg key "$1" 'if has($key) and (.[$key] | type) != "null" then (.[$key] | tostring) else "" end' <<<"$OPTIONS_JSON"
+  }
+  [[ -n "$RELEASE" ]] || RELEASE=$(opt_of release)
+  [[ -n "$EFFECT" ]] || EFFECT=$(opt_of effect)
+  [[ -n "$CONTENTS" ]] || CONTENTS=$(opt_of contents)
+  [[ -n "$PULL_REQUESTS" ]] || PULL_REQUESTS=$(opt_of pull-requests)
+  [[ -n "$ISSUES" ]] || ISSUES=$(opt_of issues)
+  [[ -n "$ACTIONS" ]] || ACTIONS=$(opt_of actions)
+  [[ -n "$ACTIONS_VARIABLES" ]] || ACTIONS_VARIABLES=$(opt_of actions-variables)
+  [[ -n "$KILL_SWITCH_OK" ]] || KILL_SWITCH_OK=$(opt_of kill-switch-ok)
+fi
 
 [[ -n "$BROKER_URL" ]] || fail "lane-token-unconfigured: the LANES_BROKER_URL variable is empty"
 [[ -n "$AUDIENCE" ]] || fail "lane-token-unconfigured: the LANES_BROKER_AUDIENCE variable is empty"

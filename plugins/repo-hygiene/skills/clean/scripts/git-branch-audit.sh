@@ -10,8 +10,8 @@ source "$SCRIPT_DIR/lib/clean-common.sh"
 source "$SCRIPT_DIR/lib/git-noninteractive.sh"
 # shellcheck source=lib/batch-common.sh
 source "$SCRIPT_DIR/lib/batch-common.sh"
-# shellcheck source=../../../lib/gh.sh
-source "$SCRIPT_DIR/../../../lib/gh.sh"
+# shellcheck source=plugins/repo-hygiene/lib/gh.sh
+source "${SCRIPT_DIR%/*/*/*}/lib/gh.sh"
 
 usage() {
   cat <<'EOF'
@@ -83,6 +83,9 @@ before any deletion is confirmed; git-branch-delete.sh admits LOSSY only under
 --accept-loss.
 Then `TipCapture: <path>` (the durable tip record git-branch-delete.sh requires)
 or `TipCaptureError: <why>` when it could not be written completely.
+A sealed default capture prunes, from the same folder, captures older than
+CLEAN_TIP_CAPTURE_DAYS (default 30) that no deletion ran from (no `.deleted.tsv`
+ledger beside them) and prints `TipCapturePruned: <n> ...` before `TipCapture:`.
 Restore a branch from a captured tip: git branch <branch> <tip>
 
 --read-only replaces the capture line with `TipCaptureSkipped: <why>`.
@@ -871,6 +874,16 @@ elif [[ -n "$CAPTURE_ERROR" ]]; then
   [[ $CAPTURE_TMP_OWNED -eq 1 ]] && rm -f "$CAPTURE_TMP" 2>/dev/null
   printf 'TipCaptureError: %s\n' "$CAPTURE_ERROR"
 else
+  if [[ -z "$CAPTURE_ARG" ]]; then
+    prune_days="${CLEAN_TIP_CAPTURE_DAYS:-30}"
+    [[ "$prune_days" =~ ^[0-9]+$ ]] || prune_days=30
+    pruned=0
+    while IFS= read -r old; do
+      [[ "$old" == "$CAPTURE_PATH" || -e "${old%.tsv}.deleted.tsv" ]] && continue
+      rm -f "$old" 2>/dev/null && pruned=$((pruned + 1))
+    done < <(find "$(dirname "$CAPTURE_PATH")" -maxdepth 1 -type f -name '[0-9]*T[0-9]*Z-[0-9]*.tsv' ! -name '*.deleted.tsv' -mtime +"$prune_days" 2>/dev/null)
+    [[ $pruned -gt 0 ]] && printf 'TipCapturePruned: %s unused captures older than %s days\n' "$pruned" "$prune_days"
+  fi
   printf 'TipCapture: %s\n' "$CAPTURE_PATH"
 fi
 

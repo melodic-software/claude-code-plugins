@@ -5,7 +5,8 @@ export GIT_CONFIG_GLOBAL="${GIT_CONFIG_GLOBAL:-/dev/null}" GIT_CONFIG_NOSYSTEM=1
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 SCRIPT="$SCRIPT_DIR/sync-fleet.sh"
-HELPER="$SCRIPT_DIR/../../../../source-control/scripts/worktree-create.sh"
+PLUGIN_ROOT="${SCRIPT_DIR%/*/*/*}"
+HELPER="$PLUGIN_ROOT/../source-control/scripts/worktree-create.sh"
 TMP="$(mktemp -d)"
 trap 'rm -rf "$TMP"' EXIT
 FAILED=0
@@ -256,7 +257,7 @@ layout="$TMP/layout"
 mkdir -p "$layout/source-control/scripts"
 mkdir -p "$layout/repo-fleet-hygiene/skills/sync/scripts" "$layout/repo-fleet-hygiene/scripts"
 cp "$SCRIPT" "$layout/repo-fleet-hygiene/skills/sync/scripts/"
-cp "$SCRIPT_DIR/../../../scripts/scope-resolve.sh" "$SCRIPT_DIR/../../../scripts/fleet-discovery.sh" "$layout/repo-fleet-hygiene/scripts/"
+cp "${SCRIPT_DIR%/*/*/*}/scripts/scope-resolve.sh" "${SCRIPT_DIR%/*/*/*}/scripts/fleet-discovery.sh" "$layout/repo-fleet-hygiene/scripts/"
 printf '#!/usr/bin/env bash\ntouch "%s"\necho "%s"\n' "$TMP/decoy.ran" "$TMP/decoy-worktree" >"$layout/source-control/scripts/worktree-create.sh"
 for sibling in "a decoy" no; do
   [[ "$sibling" != no ]] || rm -rf "$layout/source-control"

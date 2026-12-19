@@ -10,7 +10,7 @@ import { gunzipSync, gzipSync } from "node:zlib";
 import { parsePublicKey, sealRecord } from "./envelope.mjs";
 import { generate } from "./keygen.mjs";
 import { tempDir } from "../../lib/test-tmp.mjs";
-import { ENTRY, PAYLOAD, REPO, RUN_WORKFLOWS, TELEMETRY_ENTRY, TELEMETRY_PAYLOAD, TRANSCRIPT_JOB_IDS } from "./pull.mjs";
+import { ENTRY, NO_TRANSCRIPT_REUSABLES, PAYLOAD, REPO, RUN_WORKFLOWS, TELEMETRY_ENTRY, TELEMETRY_PAYLOAD, TRANSCRIPT_JOB_IDS, TRANSCRIPT_NAMES } from "./pull.mjs";
 import { artifact, fakeDeps, FOREVER, iso, MARKER, MESSAGES, NOW, run, sealed, seedState, sinkDir, stateOf, workflowLines } from "./pull-fixtures.mjs";
 import { CAP_BYTES, parseArtifactName, paths, prune, query, readOutcomes, readRows, telemetrySpans, traceIdOf, transcriptMetrics, writeRows } from "./store.mjs";
 process.env.GIT_CONFIG_GLOBAL ??= "/dev/null";
@@ -159,33 +159,87 @@ test("a failed pull still logs its gh call count", () => {
   assert.match(result.err, /pull failed: artifact-list: gh exited 1/);
 });
 
+function parseCallerJobId(lines, index) {
+  const rest = lines.slice(index + 1);
+  const end = rest.findIndex((l) => /^ {2}[A-Za-z0-9_-]+:/.test(l));
+  const jobBlock = rest.slice(0, end === -1 ? undefined : end);
+  const withAt = jobBlock.findIndex((l) => /^ {4}with:\s*$/.test(l));
+  if (withAt === -1) return null;
+  const withRest = jobBlock.slice(withAt + 1);
+  const withEnd = withRest.findIndex((l) => /^ {4}[A-Za-z0-9_-]+:/.test(l));
+  const withLines = withRest.slice(0, withEnd === -1 ? undefined : withEnd);
+  return withLines.map((l) => /^ {6}caller-job-id:\s*(\S+)/.exec(l)?.[1]).find(Boolean) ?? null;
+}
+
+function collectFileChildCallers(callerFile, lines, childCallers) {
+  let inJobs = false;
+  let job = null;
+  for (let i = 0; i < lines.length; i += 1) {
+    const line = lines[i];
+    if (/^jobs:/.test(line)) inJobs = true;
+    const key = inJobs && /^ {2}([A-Za-z0-9_-]+):\s*(#.*)?$/.exec(line);
+    if (key) job = key[1];
+    const match = /^\s+uses:\s*(?:\.|\$)\/\.github\/workflows\/([^@\s]+)/.exec(line);
+    if (!match || !job) continue;
+    const callerJobId = parseCallerJobId(lines, i);
+    if (callerJobId) assert.equal(callerJobId, job, `${callerFile}:${i + 1}: caller-job-id ${callerJobId} != ${job}`);
+    const list = childCallers.get(match[1]) ?? [];
+    list.push({ callerFile, job, callerJobId: callerJobId ?? job });
+    childCallers.set(match[1], list);
+  }
+}
+
+function collectChildCallers(allWorkflows) {
+  const childCallers = new Map();
+  for (const [callerFile, lines] of allWorkflows) {
+    collectFileChildCallers(callerFile, lines, childCallers);
+  }
+  return childCallers;
+}
+
+function extractUploadJobId(file, lines, index) {
+  const line = lines[index];
+  const action = /^\s+(- )?uses:\s*\S*\/\.github\/actions\/upload-lane-transcript\b/.test(line);
+  const artifact = /^\s+(- )?uses:\s*actions\/upload-artifact@/.test(line);
+  if (!action && !artifact) return null;
+  const rest = lines.slice(index + 1);
+  const end = rest.findIndex((l) => /^\s+- /.test(l));
+  const block = rest.slice(0, end === -1 ? undefined : end);
+  if (action) {
+    const idLine = block.find((l) => /^\s+job-id:/.test(l));
+    assert.ok(idLine, `${file}:${index + 1} passes no job-id`);
+    return idLine.replace(/^\s+job-id:\s*/, "").trim();
+  }
+  return block.map((l) => /^\s+name:\s*lane-transcript-(.+)-\$\{\{ github\.run_attempt \}\}\s*$/.exec(l)?.[1]).find(Boolean) ?? null;
+}
+
+function recordUploadIds(found, file, job, id, callers) {
+  if (!callers?.length || !id.includes("${{ inputs.caller-job-id }}")) {
+    (found[file] ??= []).push(id.replaceAll("${{ github.job }}", job));
+    return;
+  }
+  for (const { callerFile, callerJobId } of callers) {
+    const resolved = id
+      .replaceAll("${{ inputs.caller-job-id }}", callerJobId)
+      .replaceAll("${{ github.job }}", job);
+    (found[callerFile] ??= []).push(resolved);
+  }
+}
+
 function uploadJobIds() {
+  const allWorkflows = workflowLines();
+  const childCallers = collectChildCallers(allWorkflows);
   const found = {};
-  for (const [file, lines] of workflowLines()) {
+  for (const [file, lines] of allWorkflows) {
     let inJobs = false;
     let job = null;
-    lines.forEach((line, i) => {
-      if (/^jobs:/.test(line)) inJobs = true;
-      const key = inJobs && /^ {2}([A-Za-z0-9_-]+):\s*(#.*)?$/.exec(line);
+    for (let i = 0; i < lines.length; i += 1) {
+      if (/^jobs:/.test(lines[i])) inJobs = true;
+      const key = inJobs && /^ {2}([A-Za-z0-9_-]+):\s*(#.*)?$/.exec(lines[i]);
       if (key) job = key[1];
-      const action = /^\s+(- )?uses:\s*\S*\/\.github\/actions\/upload-lane-transcript\b/.test(line);
-      const artifact = /^\s+(- )?uses:\s*actions\/upload-artifact@/.test(line);
-      if (!action && !artifact) return;
-      const rest = lines.slice(i + 1);
-      const end = rest.findIndex((l) => /^\s+- /.test(l));
-      const block = rest.slice(0, end === -1 ? undefined : end);
-      let id;
-      if (action) {
-        const idLine = block.find((l) => /^\s+job-id:/.test(l));
-        assert.ok(idLine, `${file}:${i + 1} passes no job-id`);
-        id = idLine.replace(/^\s+job-id:\s*/, "").trim();
-      } else {
-        const name = block.map((l) => /^\s+name:\s*lane-transcript-(.+)-\$\{\{ github\.run_attempt \}\}\s*$/.exec(l)?.[1]).find(Boolean);
-        if (!name) return;
-        id = name;
-      }
-      (found[file] ??= []).push(id.replaceAll("${{ github.job }}", job));
-    });
+      const id = extractUploadJobId(file, lines, i);
+      if (id) recordUploadIds(found, file, job, id, childCallers.get(file));
+    }
   }
   return found;
 }
@@ -202,22 +256,45 @@ test("every workflow that uploads a lane transcript, and every job-id it passes,
   }
 });
 
-test("every ci-workflows reusable called with the transcript key, and the lane it is called with, is in the puller's list", () => {
-  const callers = [];
+test("every ci-workflows reusable this repository calls is in the puller's list, unless it is named as one that runs no agent leg", () => {
+  const called = new Set();
   for (const [file, lines] of workflowLines()) {
     lines.forEach((line, i) => {
-      if (!/^\s+lane-transcript-public-key:/.test(line)) return;
-      const usesAt = lines.slice(0, i).findLastIndex((l) => /^\s+uses:/.test(l));
-      const reusable = /ci-workflows\/\.github\/workflows\/([^@\s]+)@/.exec(lines[usesAt] ?? "")?.[1];
-      assert.ok(reusable, `${file}:${i + 1} passes the transcript key to no ci-workflows reusable`);
-      const key = `ci-workflows/${reusable}`;
-      assert.ok(TRANSCRIPT_JOB_IDS[key], `${file}:${i + 1}: ${key} is missing from TRANSCRIPT_JOB_IDS`);
-      const lane = lines.slice(usesAt, i).map((l) => /^\s+lane:\s*(\S+)/.exec(l)?.[1]).find(Boolean);
-      if (lane) assert.ok(TRANSCRIPT_JOB_IDS[key].some((id) => id.startsWith(`${lane}-`)), `${file}:${i + 1}: lane ${lane} has no name under ${key}`);
-      callers.push(key);
+      const reusable = /^\s+uses:\s*melodic-software\/ci-workflows\/\.github\/workflows\/([^@\s]+)@/.exec(line)?.[1];
+      if (!reusable) return;
+      assert.ok(TRANSCRIPT_JOB_IDS[`ci-workflows/${reusable}`] || NO_TRANSCRIPT_REUSABLES.includes(reusable), `${file}:${i + 1}: ${reusable} is in neither TRANSCRIPT_JOB_IDS nor NO_TRANSCRIPT_REUSABLES`);
+      called.add(reusable);
     });
   }
-  assert.deepEqual([...new Set(callers)].sort(), Object.keys(TRANSCRIPT_JOB_IDS).filter((key) => key.startsWith("ci-workflows/")).sort());
+  const listed = Object.keys(TRANSCRIPT_JOB_IDS).filter((key) => key.startsWith("ci-workflows/")).map((key) => key.slice("ci-workflows/".length));
+  assert.deepEqual([...listed, ...NO_TRANSCRIPT_REUSABLES].sort(), [...called].sort(), "every listed reusable is still called");
+  for (const reusable of listed) assert.equal(NO_TRANSCRIPT_REUSABLES.includes(reusable), false, reusable);
+});
+
+/**
+ * Artifact names as the artifacts API listed them for two runs whose agent
+ * legs ran through ci-workflows `_execute-agent.yml` (`execute-agent-artifacts.fixture.json`):
+ * an on-pull-request-review.yml run and an on-issue-triage.yml run.
+ */
+const producerArtifacts = JSON.parse(readFileSync(path.join(import.meta.dirname, "execute-agent-artifacts.fixture.json"), "utf8"));
+const producerNames = (runId) => producerArtifacts[`actions/runs/${runId}/artifacts?per_page=100`].artifacts.map((a) => a.name);
+
+test("the scheduled pull asks for every lane-transcript artifact a captured _execute-agent.yml run uploaded, under its reusable's job ids, and for none of the run's other artifacts", () => {
+  for (const [runId, reusable, expected] of [
+    [50235097982, "ci-workflows/review-pull-request.yml", ["lane-transcript-code-review-p01-primary-1", "lane-transcript-security-review-p01-primary-1"]],
+    [50171650618, "ci-workflows/triage-work-item.yml", ["lane-transcript-work-triage-p01-primary-1"]],
+  ]) {
+    const names = producerNames(runId);
+    assert.deepEqual(names.filter((name) => TRANSCRIPT_NAMES.includes(name)).sort(), expected, `run ${runId}: the names the pull asks for`);
+    for (const name of expected) assert.ok(TRANSCRIPT_JOB_IDS[reusable].includes(parseArtifactName(name).jobId), `run ${runId}: ${name} parses to a ${reusable} job id`);
+  }
+});
+
+test("the transcript list covers every diff partition and leg of a review stage, up to the partitioner's 12", () => {
+  const review = TRANSCRIPT_JOB_IDS["ci-workflows/review-pull-request.yml"];
+  for (const id of ["code-review-p12-fallback", "security-review-p07-primary"]) assert.ok(review.includes(id), id);
+  assert.equal(review.includes("code-review-p13-primary"), false, "no partition past the diff partitioner's 12");
+  assert.deepEqual(parseArtifactName("lane-transcript-code-review-p03-primary-2"), { jobId: "code-review-p03-primary", attempt: 2 });
 });
 
 test("a pull where every transcript fails to open for the key fails, so the stale alert can fire", () => {

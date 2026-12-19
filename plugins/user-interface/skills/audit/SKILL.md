@@ -14,7 +14,9 @@ Review the interface code in `$ARGUMENTS`, or in what the conversation is about.
 
 It does one thing: judge interface code against a high craft bar and report what's wrong, ranked by
 how much it hurts. It doesn't build features, fix unrelated bugs, or review backend logic. `launch`
-judges against a ship bar instead, under its own procedure.
+judges against a ship bar instead, under its own procedure. Code with no interface in it, such as
+a data migration or a server handler, is neither declined nor reviewed another way: step 4's "no row matches"
+rule applies, so list the concerns and ask which to run.
 
 **Arguments.** `[diff|tree|launch] [<concern>] [opportunities|performance|removal|cleanup…] [--fix] [<target>]`.
 
@@ -43,7 +45,7 @@ judges against a ship bar instead, under its own procedure.
 A token equal to a concern `id` in the table is the `<concern>`; any other token that is not a
 scope, sub-mode or flag is the `<target>`. A `<target>` that names a path, a component or an area of
 the app is what the audit reviews, in full and not only its changed lines. One that git resolves as a
-revision or a range is the diff's base. One that is both is not guessed at: say so and ask for
+revision or a range is the diff's base. One that is both a revision and a working-tree path is not guessed at: say so and ask for
 `<rev> --` or `-- <path>`. `launch` takes every concern, so `launch` with a `<concern>` or a sub-mode
 is rejected: say so and ask whether to run that concern alone or the full launch. `launch` with
 `--fix` is allowed, under the numbered approval in "Fixing".
@@ -104,6 +106,26 @@ In the second, "every item here" is the `touch` concern's symptoms and their fix
 
 ## Steps
 
+0. **Settle the arguments.** Before any other step reads or writes a file:
+   - With no `<target>`, skip the target bullets below and check only the `launch` arguments.
+   - A `--` token settles the reading: `<target> --` is a revision and `-- <target>` a path. Drop
+     the `--` and skip the other test.
+   - A revision part is one that matches `^[A-Za-z0-9._/@{}~^:-]+$`, does not start with `-`, and
+     passes `git rev-parse --verify --quiet --end-of-options '<part>^{commit}'`. Any other part is
+     not a revision and reaches no command. A `<target>` holding `...` or `..` is a range only when
+     both sides are revision parts; otherwise test it like any target.
+   - Test the target both ways: as a revision part, and as a literal path in the working tree,
+     found with Glob. Only those two readings make it ambiguous; a target that is not a path is
+     then read as a component or area of the app.
+   - Without a shell, look a plain ref name up with Read and Grep in `refs/heads/`, `refs/tags/`
+     and `packed-refs` of the git directory. When `.git` is a file, that directory is the one its
+     `commondir` names, under the directory its `gitdir:` line names. When the target is not a
+     plain ref name or the ref store cannot be read, say the revision reading could not be checked
+     and ask.
+   - When both readings hold, or `launch` came with a `<concern>` or a sub-mode, ask the question
+     "Arguments" above gives for each that holds. When neither the revision, the path, nor a
+     component or area the code names matches, say so and ask what to review. Then stop: run no
+     later step, so the reply holds only those questions and no finding.
 1. **Detect.** Write the userConfig values to
    `${CLAUDE_PLUGIN_DATA}/audit-user-config-${CLAUDE_SESSION_ID}.json` with the Write tool,
    never through a shell command, as one JSON object: `css_browser_target` =
@@ -114,12 +136,13 @@ In the second, "every item here" is the `touch` concern's symptoms and their fix
    `node "${CLAUDE_PLUGIN_ROOT}/scripts/detect.mjs" --project "<project root>" --config --user-config "<that file>"`
    and delete the file. Read `project`, `config.values`, `config.provenance` and `config.layers`.
    Find the project's tokens and conventions. Judge each value against the order in
-   [values.md](../../reference/values.md). With no shell or no `node`, read the same signals by hand
-   and use the defaults in `${CLAUDE_PLUGIN_ROOT}/reference/defaults.yaml`.
-   Read that file, and every other plugin file this skill names, with the Read tool, never through
-   a shell command.
+   [values.md](../../reference/values.md). With no shell, no `node` or no Write tool,
+   follow values.md "No resolver" ([values.md](../../reference/values.md)), which says what runs instead, and run every later step.
+   Read each plugin file this skill names, `defaults.yaml` included, with the Read tool, never
+   through a shell command.
 2. **Scope.** Settle the files in scope from the scope argument and `<target>`: the diff, the tree,
-   or the named target in full; for `launch`, the tree or the path it was given. Name the stack of
+   or the named target in full; for `launch`, the tree or the path it was given. Pass a revision
+   step 0 settled to git single-quoted after `--end-of-options`. Name the stack of
    each from its files. In `diff` scope,
    read the whole diff first, then judge it concern by concern; the `audit.order` is the triage order: a
    broken interaction outranks a soft shadow. For `launch`, read
@@ -221,7 +244,10 @@ finding is below Blocking, the verdict is **Approve with changes**.
 ## Fixing
 
 With `--fix`, finish the report, then show the exact diff of every finding, numbered in one list and
-grouped by concern, and ask which to apply. Apply only what the user types after seeing that list:
+grouped by concern, and ask which to apply. When findings change the same lines, each still gets its
+own numbered diff, written against the result of the numbers before it: never one diff for several
+findings, elided lines, or a change told in prose. Apply changes with the Edit tool only; without it, show the diffs and stop, never
+applying them through a shell command. Apply only what the user types after seeing that list:
 
 - **numbers**, one or several;
 - **a concern `id`**, for that concern's whole group, when more than one concern ran;

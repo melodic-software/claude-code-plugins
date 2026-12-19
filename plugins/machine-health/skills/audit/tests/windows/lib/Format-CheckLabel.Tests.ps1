@@ -15,8 +15,8 @@ Describe 'Format-CheckLabel' -Tag 'lib' {
     }
 
     It 'marks a custom check id' {
-        Format-CheckLabel -Id 'my-custom-check' -CustomIds @('my-custom-check') |
-            Should -BeExactly 'my-custom-check [custom]'
+        $label = Format-CheckLabel -Id 'my-custom-check' -CustomIds @('my-custom-check')
+        $label | Should -BeExactly 'my-custom-check [custom]'
     }
 
     It 'fails when -CustomIds is omitted' {

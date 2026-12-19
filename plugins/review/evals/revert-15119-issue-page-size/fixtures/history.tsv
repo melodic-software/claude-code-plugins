@@ -16,8 +16,6 @@ base	6b10cd1f33617e7c1db245eb1c873696be47f0fc	.github/scripts/intake-triage/refi
 head	c5ad50bc6af2c9eb16592f9f62adba70212f5ea6	.github/scripts/intake-triage/refine.mjs	b7f01ae0dddb9049d77a732f95aa0ac8e7817a96	100755
 base	6b10cd1f33617e7c1db245eb1c873696be47f0fc	.github/scripts/maintenance-audit-lane-runs/triage-sweep.mjs	d92e2359dbfb5e94ae2cdf3246fe059b8143927f	100644
 head	c5ad50bc6af2c9eb16592f9f62adba70212f5ea6	.github/scripts/maintenance-audit-lane-runs/triage-sweep.mjs	d92e2359dbfb5e94ae2cdf3246fe059b8143927f	100644
-base	6b10cd1f33617e7c1db245eb1c873696be47f0fc	.github/scripts/pr-refine/write-pass-plan.mjs	e5787da4463aff1c84802a4c3c98ed07e658d6d1	100644
-head	c5ad50bc6af2c9eb16592f9f62adba70212f5ea6	.github/scripts/pr-refine/write-pass-plan.mjs	e5787da4463aff1c84802a4c3c98ed07e658d6d1	100644
 base	6b10cd1f33617e7c1db245eb1c873696be47f0fc	.github/scripts/pr-unblock/address-feedback.mjs	d1840b9db1ba504ee9900b407175569dc9dc4058	100644
 head	c5ad50bc6af2c9eb16592f9f62adba70212f5ea6	.github/scripts/pr-unblock/address-feedback.mjs	d1840b9db1ba504ee9900b407175569dc9dc4058	100644
 base	6b10cd1f33617e7c1db245eb1c873696be47f0fc	.github/scripts/pr-unblock/dispatch.mjs	188ff78da62c6eb902cd78e6d4106f3d4457db63	100644

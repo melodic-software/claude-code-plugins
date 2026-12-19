@@ -1,4 +1,4 @@
-// test-scope: .github/workflows/*.yml
+// test-scope: .github/workflows/*.yml .github/capabilities/pr-checks/mark-lanes.sh
 // test-scope: plugins/guardrails/hooks/fixtures/pr-verify-fail-run-artifacts.json
 import assert from "node:assert/strict";
 import { execFileSync, spawnSync } from "node:child_process";
@@ -20,6 +20,7 @@ const actionRunScript = () => {
   return ACTION_SCRIPT;
 };
 const CI = readFileSync(new URL("../../workflows/pr-require-checks.yml", import.meta.url), "utf8");
+const MARK_LANES_SCRIPT = readFileSync(new URL("../../capabilities/pr-checks/mark-lanes.sh", import.meta.url), "utf8");
 
 const RUNNER = {
   GITHUB_WORKFLOW_REF: "melodic-software/claude-code-plugins/.github/workflows/pr-require-checks.yml@refs/pull/9/merge",
@@ -498,7 +499,7 @@ test("ci-status's log step and mark-lanes' exit trap write the api-stop notice f
     const env = { PATH: process.env.PATH, ...RUNNER, RUNNER_TEMP: dir, TMPDIR: dir, GITHUB_WORKSPACE: ws };
     const { script } = ciStatusLogScript();
     assert.equal(execFileSync("bash", ["-c", script], { encoding: "utf8", env }).split("\n")[0], `${STOP}core 1795045611 limit`);
-    const trap = /\n +trap '([^'\n]*api_budget_emit_routes github-token)' EXIT\n/.exec(CI);
+    const trap = /\n +trap '([^'\n]*api_budget_emit_routes github-token)[^']*' EXIT\n/.exec(MARK_LANES_SCRIPT);
     assert.ok(trap, "mark-lanes emits from its exit trap");
     assert.equal(execFileSync("bash", ["-c", `. "${LIB}"\n${trap[1]}`], { encoding: "utf8", env }).split("\n")[0], `${STOP}core 1795045611 limit`);
   }));
@@ -959,7 +960,8 @@ test("gh guard: a stop-file line whose reset is not a number stops nothing", () 
     assert.equal(out.calls.length, 1);
   }));
 
-test("gh guard: a stop it cannot record ends the step after one call, naming the pool", { skip: ROOT && "root writes past any file mode" }, () =>
+const SKIP_ROOT_FILE_MODE = { skip: ROOT && "root writes past any file mode" };
+test("gh guard: a stop it cannot record ends the step after one call, naming the pool", SKIP_ROOT_FILE_MODE, () => {
   withDir((dir) => {
     const main = "gh api repos/o/r >/dev/null || true\ngh api repos/o/r/pulls >/dev/null || true\ngh api graphql -f query=x >/dev/null || true\necho reached";
     const sub = "x=$(gh api repos/o/r) || true\ny=$(gh api repos/o/r/pulls) || true\ngh api graphql -f query=x >/dev/null || true\necho reached";
@@ -991,7 +993,8 @@ test("gh guard: a stop it cannot record ends the step after one call, naming the
       }
     }
     unlock(dir);
-  }));
+  });
+});
 
 function unlock(dir) {
   const budget = join(dir, "api-budget");
@@ -1264,16 +1267,22 @@ test("each heavy lane job names its API_BUDGET_TOKEN and ends with the log-api-b
       "report-red-main-revert-failure": "github-token",
     },
     "upstream-apply-changelog.yml": {
-      "select-release": "github-token",
-      scan: "github-token",
       "push-branches": ["lanes-app", "lanes-app github-token"],
       publish: ["lanes-app", "lanes-app github-token"],
     },
+    "_upstream-apply-changelog-select.yml": {
+      "select-release": "github-token",
+    },
+    "_upstream-apply-changelog-scan.yml": {
+      scan: "github-token",
+    },
     "measure-skill-edit.yml": {
       "check-inputs": "github-token",
-      "generate-edit": "github-token",
       "push-branch": ["lanes-app", "lanes-app github-token"],
       publish: ["lanes-app", "lanes-app github-token"],
+    },
+    "_measure-skill-edit-propose.yml": {
+      "generate-edit": "github-token",
     },
   };
   for (const [file, tokens] of Object.entries(jobs)) {
@@ -1285,7 +1294,13 @@ test("each heavy lane job names its API_BUDGET_TOKEN and ends with the log-api-b
       const steps = block.split(/\n {6}- name: /).filter((s) => !s.startsWith("Fail without a verdict\n"));
       const last = steps.at(-1).replace(/(\n *(#[^\n]*)?)+$/, "");
       assert.match(last, new RegExp(`^Log the API budget[^\\n]*\\n {8}if: always\\(\\)\\n`), `${file} ${job} ends with the log step`);
-      const selfForm = file === "upstream-apply-changelog.yml" || file === "measure-skill-edit.yml";
+      const selfForm =
+        file === "upstream-apply-changelog.yml" ||
+        file === "_upstream-apply-changelog-select.yml" ||
+        file === "_upstream-apply-changelog-scan.yml" ||
+        file === "measure-skill-edit.yml" ||
+        file === "_measure-skill-edit-propose.yml" ||
+        file === "file-demotion-issues.yml";
       assert.match(
         last,
         selfForm ? /uses: \$\/\.github\/actions\/log-api-budget\n/ : /uses: \.\/\.base\/\.github\/actions\/log-api-budget # zizmor: ignore\[self-repository\]/,
@@ -1306,7 +1321,7 @@ test("each shell step in the file-demotion-issue job that calls gh wraps it firs
     const at = step.indexOf(wrap);
     assert.ok(at > run && at < step.search(/^ {10}[^#\n]*\bgh api\b/m), `${step.split("\n")[0]} wraps gh before its first call`);
   }
-  const selfWrap = '[[ -z "${RUNNER_TEMP:-}" ]] || ! . "${BASH_SOURCE[0]%/*}/../../../.github/actions/log-api-budget/api-budget.bash" 2>/dev/null || api_budget_wrap_gh github-token';
+  const selfWrap = '[[ -z "${RUNNER_TEMP:-}" ]] || ! . "${BASH_SOURCE[0]%/*}/../../actions/log-api-budget/api-budget.bash" 2>/dev/null || api_budget_wrap_gh github-token';
   for (const rel of [
     ".github/scripts/post-merge-demotion-alert/read-failed-run.sh",
     ".github/scripts/post-merge-demotion-alert/file-demotion-issue.sh",
@@ -1324,16 +1339,20 @@ test("each job that holds the job token and calls no guarded client ends with th
     "pr-test-platforms.yml": Object.fromEntries(windows.map((job) => [job, "$/"])),
     "release-publish-plugins.yml": { merge: "$/", build: "$/" },
     "release-generate-dependabot-changelog-fragments.yml": { "generate-changelog-fragments": "$/" },
-    "pr-require-checks.yml": { "lint-repo": "$/", "lint-shell": "$/", "check-plugins": "$/", "check-skills": "$/" },
+    "_pr-lint-repo.yml": { "lint-repo": "$/" },
+    "_pr-lint-shell.yml": { "lint-shell": "$/" },
+    "_pr-check-plugins.yml": { "check-plugins": "$/" },
+    "_pr-check-skills.yml": { "check-skills": "$/" },
   };
   for (const [file, byJob] of Object.entries(jobs)) {
     const text = readFileSync(new URL(`../../workflows/${file}`, import.meta.url), "utf8");
+    const isPrChecks = file === "pr-require-checks.yml" || file.startsWith("_pr-");
     for (const [job, root] of Object.entries(byJob)) {
       const block = new RegExp(`\\n  ${job}:\\n([\\s\\S]*?)(?=\\n  [a-z0-9-]+:\\n|$)`).exec(text)?.[1] ?? "";
       const last = block.split(/\n {6}- name: /).at(-1).replace(/(\n *(#[^\n]*)?)+$/, "");
       assert.equal(
         last,
-        `Log the API budget at the end\n        if: always()\n${file === "pr-require-checks.yml" ? "" : "        continue-on-error: true\n"}        timeout-minutes: 1\n` +
+        `Log the API budget at the end\n        if: always()\n${isPrChecks ? "" : "        continue-on-error: true\n"}        timeout-minutes: 1\n` +
           `        uses: ${root}.github/actions/log-api-budget${root === "./" ? " # zizmor: ignore[self-repository] see docs/conventions/pr-pipeline/README.md#zizmor-self-repository-ignores" : ""}\n        with:\n          tokens: github-token`,
         `${file} ${job}`,
       );
@@ -1401,10 +1420,15 @@ function makeBareOrigin(dir) {
   const work = join(dir, "work");
   const bare = join(dir, "srv", "o", "r.git");
   mkdirSync(join(work, ".github", "actions", "log-api-budget"), { recursive: true });
+  mkdirSync(join(work, ".github", "capabilities", "pr-checks"), { recursive: true });
   mkdirSync(join(dir, "srv", "o"), { recursive: true });
   copyFileSync(LIB, join(work, ".github", "actions", "log-api-budget", "api-budget.bash"));
+  writeFileSync(
+    join(work, ".github", "capabilities", "pr-checks", "mark-lanes.sh"),
+    MARK_LANES_SCRIPT.replace(/sleep "\$\(\(attempt \* 5\)\)"/, ":"),
+  );
   execFileSync("git", ["init", "-q", "-b", "main", work], { env: gitEnv });
-  execFileSync("git", ["-C", work, "add", ".github/actions/log-api-budget/api-budget.bash"], { env: gitEnv });
+  execFileSync("git", ["-C", work, "add", ".github/actions/log-api-budget/api-budget.bash", ".github/capabilities/pr-checks/mark-lanes.sh"], { env: gitEnv });
   execFileSync("git", ["-C", work, "-c", "commit.gpgsign=false", "commit", "-q", "-m", "api-budget"], { env: gitEnv });
   execFileSync("git", ["clone", "-q", "--bare", work, bare], { env: gitEnv });
   execFileSync("git", ["-C", bare, "config", "uploadpack.allowFilter", "true"], { env: gitEnv });

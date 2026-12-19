@@ -1344,6 +1344,18 @@ procedure="$SCRIPT_DIR/docs-lookup-procedure.md"
 assert_eq "case 28: the procedure makes --out with mktemp" 1 "$(grep -c '^out="$(mktemp -d)"$' "$procedure")"
 # shellcheck disable=SC2016 # the pattern is literal procedure text
 assert_eq "case 28: the procedure removes --out by its literal path" 1 "$(grep -c '`rm -rf <out>`' "$procedure")"
+step1="$(awk '/^## 1\./ { on = 1 } on && /^```bash$/ { grab = 1; next } grab && /^```$/ { exit } grab' "$procedure" |
+  sed -e "s|\"<scripts>/fetch-docs.sh\"|\"$SCRIPT\"|" -e 's|<profile>|anthropic|' -e "s|<slug-or-url>|--index-url $INDEX skills|")"
+mkdir -p "$TEST_TMPDIR/tmp29a" "$TEST_TMPDIR/tmp29b"
+TMPDIR="$TEST_TMPDIR/tmp29a" DOCS_CACHE_DIR="$TEST_TMPDIR/cache29" FETCH_DOCS_FIXTURE_DIR="$TEST_TMPDIR/fx22" FETCH_DOCS_CLAUDE_BIN="$CLAUDE_STUB" \
+  bash -c "$step1" >"$TEST_TMPDIR/out29a.txt" 2>/dev/null
+assert_eq "case 29: a cached page: the step-1 block prints the manifest and removes its own --out in the same call" "0 1" \
+  "$(find "$TEST_TMPDIR/tmp29a" -mindepth 1 | wc -l | tr -d ' ') $(grep -c '"slug": *"skills"' "$TEST_TMPDIR/out29a.txt")"
+TMPDIR="$TEST_TMPDIR/tmp29b" DOCS_CACHE_PATH_MAX=10 DOCS_CACHE_DIR="$TEST_TMPDIR/cache29p" FETCH_DOCS_FIXTURE_DIR="$TEST_TMPDIR/fx22" \
+  FETCH_DOCS_CLAUDE_BIN="$CLAUDE_STUB" bash -c "$step1" >"$TEST_TMPDIR/out29b.txt" 2>/dev/null
+kept29="$(sed -n 's/^kept: //p' "$TEST_TMPDIR/out29b.txt")"
+assert_eq "case 29: an uncached page: the block keeps --out, names it, and the page file is there" "1 yes" \
+  "$(find "$TEST_TMPDIR/tmp29b" -mindepth 1 -maxdepth 1 | wc -l | tr -d ' ') $([[ -n "$kept29" && -f "$kept29/skills.md" ]] && echo yes || echo no)"
 
 FC_SHIM="$TEST_TMPDIR/fc-shim"
 mkdir -p "$FC_SHIM"

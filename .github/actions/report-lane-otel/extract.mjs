@@ -231,7 +231,45 @@ function extractModels(explicitModels, messageModels) {
   return list.join(",");
 }
 
-export function extractTelemetryMeta(env) {
+const OPTION_ENV_MAP = [
+  ["execution-file", "EXECUTION_FILE"],
+  ["log-file", "LOG_FILE"],
+  ["lane-id", "LANE_ID"],
+  ["leg-id", "LEG_ID"],
+  ["credential", "CREDENTIAL"],
+  ["handoff", "HANDOFF"],
+  ["handoff-reason", "HANDOFF_REASON"],
+  ["known-failure-class", "KNOWN_FAILURE_CLASS"],
+  ["max-turns", "MAX_TURNS"],
+  ["turns", "TURNS_INPUT"],
+  ["models", "MODELS_INPUT"],
+  ["fallback-reason", "FALLBACK_REASON"],
+];
+
+function resolveOptionsEnv(rawEnv) {
+  const raw = String(rawEnv.OPTIONS_JSON ?? "").trim();
+  if (!raw || raw === "{}") return rawEnv;
+  const parsed = JSON.parse(raw);
+  if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) {
+    throw new Error("options-json must be a JSON object");
+  }
+  const merged = { ...rawEnv };
+  for (const [key, envVar] of OPTION_ENV_MAP) {
+    if ((merged[envVar] ?? "") !== "") continue;
+    if (Object.hasOwn(parsed, key) && parsed[key] !== undefined && parsed[key] !== null) {
+      merged[envVar] = String(parsed[key]);
+    }
+  }
+  return merged;
+}
+
+function sanitizeBoolString(raw) {
+  const trimmed = String(raw ?? "").trim().toLowerCase();
+  return trimmed === "true" || trimmed === "false" ? trimmed : "";
+}
+
+export function extractTelemetryMeta(rawEnv) {
+  const env = resolveOptionsEnv(rawEnv);
   const execution = readExecutionMessages(env.EXECUTION_FILE);
   const fromMessages = extractFromMessages(execution.messages);
   const logUsage = readLogUsage(env.LOG_FILE);
@@ -255,10 +293,13 @@ export function extractTelemetryMeta(env) {
     "leg-id": legId,
     "task-result": taskResult,
     "failure-class": failureClass,
+    handoff: sanitizeBoolString(env.HANDOFF),
+    "handoff-reason": sanitizeToken(env.HANDOFF_REASON),
     "fallback-reason": sanitizeToken(env.FALLBACK_REASON),
     "stop-reason": fromMessages.stopReason,
     credential: sanitizeCredential(env.CREDENTIAL),
     turns: nonNegIntString(env.TURNS_INPUT) || fromMessages.turns,
+    "max-turns": nonNegIntString(env.MAX_TURNS),
     models: extractModels(env.MODELS_INPUT, fromMessages.models),
     "duration-ms": fromMessages.durationMs,
     "input-tokens": pickUsage("input"),

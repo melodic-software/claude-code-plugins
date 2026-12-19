@@ -198,7 +198,10 @@ describe("binary resolution", () => {
     assert.match(found.tried.join(" "), /missing/);
   });
 
-  test("on Windows the listed candidates are tried before PATH, in order", { skip: process.platform !== "win32" }, () => {
+  const win32Only = { skip: process.platform !== "win32" };
+  const posixOnly = { skip: process.platform === "win32" };
+
+  test("on Windows the listed candidates are tried before PATH, in order", win32Only, () => {
     const local = dir("win-local");
     const appdata = dir("win-appdata");
     const onPath = dir("win-path");
@@ -216,7 +219,7 @@ describe("binary resolution", () => {
     assert.equal(first.shell, false);
   });
 
-  test("PATH is searched last, with PATHEXT on Windows", { skip: process.platform !== "win32" }, () => {
+  test("PATH is searched last, with PATHEXT on Windows", win32Only, () => {
     const onPath = dir("path-only");
     writeFileSync(join(onPath, "demo.exe"), "");
     const found = resolveBinary(record, { platform: "win32", env: { PATH: onPath, PATHEXT: ".EXE;.CMD" } });
@@ -224,7 +227,7 @@ describe("binary resolution", () => {
     assert.equal(found.source, "PATH");
   });
 
-  test("on POSIX a PATH file without the execute bit is passed over for a runnable one", { skip: process.platform === "win32" }, () => {
+  test("on POSIX a PATH file without the execute bit is passed over for a runnable one", posixOnly, () => {
     const first = dir("posix-path-plain");
     const second = dir("posix-path-runnable");
     writeFileSync(join(first, "demo"), "", { mode: 0o644 });

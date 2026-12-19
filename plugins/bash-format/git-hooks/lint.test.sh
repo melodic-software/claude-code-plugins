@@ -19,6 +19,8 @@ export GIT_CONFIG_GLOBAL="$WORK/no-global" GIT_CONFIG_NOSYSTEM=1
 
 # shellcheck source=bash-format-test-helpers.sh
 source "$HERE/bash-format-test-helpers.sh"
+# shellcheck source=../lib/real-tool.sh
+source "$HERE/../lib/real-tool.sh"
 
 EC=$'[*.sh]\nindent_style = space\nindent_size = 2'
 n=0
@@ -449,7 +451,7 @@ expect "merge: the findings include the appended line" yes \
 
 mkdir -p "$WORK/no-shellcheck"
 for t in git bash sh sed awk cat mktemp rm dirname grep tr head jq; do
-  ln -s "$(command -v "$t")" "$WORK/no-shellcheck/$t"
+  ln -s "$(real_tool::path "$t")" "$WORK/no-shellcheck/$t"
 done
 
 SC_INSTALL='see https://github.com/koalaman/shellcheck#installing'

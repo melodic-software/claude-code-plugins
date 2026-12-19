@@ -28,7 +28,14 @@ holders_live_targets_z() {
         my $stat = <$state>;
         next if defined $stat && $stat =~ /\) [ZX] /;
         next if user_manager($root, $pid, 1);
-        exit 1;
+        exit 1 unless -e "$p/environ" && !-o "$p/environ";
+        open(my $args, "<", "$p/cmdline") or exit 1;
+        local $/;
+        for my $arg (split /\0/, <$args> // "") {
+          next unless $arg =~ m{^/};
+          print $mode eq "cwd" ? "$p\t$arg\0" : "$arg\0";
+        }
+        next;
       }
       if ($mode eq "cwd") { print "$p\t$cwd\0"; next }
       print "$cwd\0";
