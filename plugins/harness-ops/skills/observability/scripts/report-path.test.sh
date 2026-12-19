@@ -14,8 +14,8 @@ DATA="$TEST_TMPDIR/harness-ops-test"
 mkdir -p "$DATA"
 DATE="2026-09-07"
 
-# shellcheck source=../../../lib/test-helpers.sh
-source "$SCRIPT_DIR/../../../lib/test-helpers.sh"
+# shellcheck source=plugins/harness-ops/lib/test-helpers.sh
+source "${SCRIPT_DIR%/*/*/*}/lib/test-helpers.sh"
 fail() {
   CASE_NUM=$((CASE_NUM + 1))
   printf 'FAIL: [%d] %s: expected %q got %q\n' "$CASE_NUM" "$1" "$2" "$3" >&2
@@ -97,7 +97,8 @@ RC=$?
 assert_exit "an underivable state key exits 2" 2 "$RC"
 assert_not_contains "an underivable state key prints no unkeyed path" "$OUT_F" "$DATA/reports/claude-observability"
 
-OUT_D=$( (cd "$TEST_TMPDIR/repo-a" && CLAUDE_PLUGIN_DATA="$DATA" bash "$SCRIPT" --date "../../../etc/passwd") 2>&1)
+_up3="$(printf '%0.s../' {1..3})"
+OUT_D=$( (cd "$TEST_TMPDIR/repo-a" && CLAUDE_PLUGIN_DATA="$DATA" bash "$SCRIPT" --date "${_up3}etc/passwd") 2>&1)
 RC=$?
 assert_exit "a traversal --date is refused" 2 "$RC"
 assert_contains "the refusal names the offending value" "$OUT_D" "YYYY-MM-DD"

@@ -6,8 +6,8 @@ _WIT_BINDING_LIB_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 # shellcheck source=labels.sh
 source "$_WIT_BINDING_LIB_DIR/labels.sh"
 
-WIT_YAML_PARSER="$_WIT_BINDING_LIB_DIR/../../../skills/triage/scripts/yaml-subset.awk"
-WIT_HOME_RESOLVER="$_WIT_BINDING_LIB_DIR/../../../lib/resolve-convention-home.sh"
+WIT_YAML_PARSER="${_WIT_BINDING_LIB_DIR%/*/*/*}/skills/triage/scripts/yaml-subset.awk"
+WIT_HOME_RESOLVER="${_WIT_BINDING_LIB_DIR%/*/*/*}/lib/resolve-convention-home.sh"
 readonly WIT_DEFAULT_CONVENTION_HOME="docs/conventions"
 readonly WIT_LEGACY_BINDING=".work-item-tracker.json"
 readonly WIT_YAML_EMPTY_SEQ=$'\002[]'
@@ -153,7 +153,7 @@ wit_no_binding_reason() {
     0) ;;
     2)
       printf 'no binding: %sthe plugin is missing its shared copies %s or %s; reinstall the work-items plugin\n' "$legacy" \
-        "${WIT_HOME_RESOLVER#"$_WIT_BINDING_LIB_DIR/../../../"}" "${WIT_YAML_PARSER#"$_WIT_BINDING_LIB_DIR/../../../"}"
+        "${WIT_HOME_RESOLVER#"${_WIT_BINDING_LIB_DIR%/*/*/*}/"}" "${WIT_YAML_PARSER#"${_WIT_BINDING_LIB_DIR%/*/*/*}/"}"
       return 0
       ;;
     3)

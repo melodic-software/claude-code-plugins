@@ -5,7 +5,7 @@ set -uo pipefail
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../../.." && pwd)"
 SCRIPT="$ROOT/.github/scripts/plugin-eval/deny-runner-reads.sh"
 
-# shellcheck source=../../../scripts/lib/test-harness.sh
+# shellcheck source=scripts/lib/test-harness.sh
 . "$ROOT/scripts/lib/test-harness.sh"
 
 TMP_ROOT="$(mktemp -d)"

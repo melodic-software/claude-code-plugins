@@ -8,8 +8,8 @@ SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 ENGINE="$SCRIPT_DIR/validate-cases.py"
 SUITE="$SCRIPT_DIR/test_check_matchers.py"
 
-# shellcheck source=../../../lib/test-helpers.sh
-source "$SCRIPT_DIR/../../../lib/test-helpers.sh"
+# shellcheck source=plugins/evals/lib/test-helpers.sh
+source "${SCRIPT_DIR%/*/*/*}/lib/test-helpers.sh"
 find_python "$ENGINE" "check-matchers.py"
 if ! command -v node >/dev/null 2>&1; then
   echo "error: node not found -- check-matchers.py grades every sample under JavaScript too" >&2

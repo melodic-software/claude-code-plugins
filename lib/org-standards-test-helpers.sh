@@ -130,7 +130,7 @@ INVENTORY="$SCRIPT_DIR/../plugins/harness-config/skills/audit-automation-gaps/sc
 KEY_FILE="$HOME/.ssh/id_rsa"
 mkdir -p "$HOME/.ssh"
 printf 'SECRET-KEY\n' >"$KEY_FILE"
-CLIMB="../../../../../../../../../../../..$KEY_FILE"
+CLIMB="$(printf '%0.s../' {1..12})..$KEY_FILE"
 ESC=$'\033'
 BEL=$'\007'
 

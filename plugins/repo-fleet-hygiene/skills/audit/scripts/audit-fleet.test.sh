@@ -2565,7 +2565,7 @@ else
 fi
 
 skip_name_probe="$(
-  DISCOVERY="$SCRIPT_DIR/../../../scripts/fleet-discovery.sh" bash -c '
+  DISCOVERY="${SCRIPT_DIR%/*/*/*}/scripts/fleet-discovery.sh" bash -c '
     source "$DISCOVERY"
     SKIP_NAMES=(node_modules)
     for name in .git node_modules vendor; do

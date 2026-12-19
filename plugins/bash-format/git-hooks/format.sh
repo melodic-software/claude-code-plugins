@@ -7,12 +7,12 @@ esac
 lib="$here/check-lib.sh"
 # shellcheck disable=SC2292 # still POSIX sh: no [[ ]]
 [ -f "$lib" ] || lib="$here/../lib/git-hooks/check-lib.sh"
-# shellcheck source=../../../lib/git-hooks/check-lib.sh
+# shellcheck source=lib/git-hooks/check-lib.sh
 . "$lib" || exit 1
 set -uo pipefail
 rt="$here/resolve-tool.sh"
 [[ -f "$rt" ]] || rt="$here/../lib/git-hooks/resolve-tool.sh"
-# shellcheck source=../../../lib/git-hooks/resolve-tool.sh
+# shellcheck source=lib/git-hooks/resolve-tool.sh
 . "$rt" || exit 1
 # shellcheck source=shfmt-rewrite.sh
 . "$here/shfmt-rewrite.sh" || exit 1
