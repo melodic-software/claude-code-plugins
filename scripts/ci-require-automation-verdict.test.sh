@@ -260,6 +260,7 @@ for event in pull_request merge_group; do
   CASE_ARTIFACTS=' ' run_case "$event does not count a review when the artifacts response is blank" 1 "$event" "$GOOD_RUN" "could not read the review record"
   CASE_ARTIFACTS='not json' run_case "$event does not count a review when the artifacts response is not JSON" 1 "$event" "$GOOD_RUN" "could not read the review record"
   CASE_ARTIFACTS='{"total_count":0}' run_case "$event does not count a review when the artifacts response has no artifacts list" 1 "$event" "$GOOD_RUN" "could not read the review record"
+  CASE_ARTIFACTS='{"artifacts":{}}' run_case "$event does not count a review when the artifacts field is not a list" 1 "$event" "$GOOD_RUN" "could not read the review record"
   CASE_ARTIFACTS=$'{"artifacts":[]}\n{"total_count":0}' run_case "$event does not count a review when one artifacts page has no list" 1 "$event" "$GOOD_RUN" "could not read the review record"
   CASE_ARTIFACTS="$CAPTURED_ARTIFACTS" CASE_PR=22468 CASE_REF="refs/heads/gh-readonly-queue/main/pr-22468-$BASE" run_case "$event counts a captured review record of this pull request" 0 "$event" "$CAPTURED_ARTIFACTS_RUN" "Publish Pipeline Verdict passed"
   CASE_ARTIFACTS="$CAPTURED_ARTIFACTS" CASE_PR=22469 CASE_REF="refs/heads/gh-readonly-queue/main/pr-22469-$BASE" run_case "$event does not count a captured review record of another pull request" 1 "$event" "$(jq -c '.workflow_runs[].pull_requests = [{"number": 22469}]' <<<"$CAPTURED_ARTIFACTS_RUN")" "a review of #22469 alone passes"
