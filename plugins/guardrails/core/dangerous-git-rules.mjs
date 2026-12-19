@@ -416,7 +416,7 @@ export function evaluateClean(ctx, words, subIdx, locatingOpts, inv) {
   }
 }
 
-function scanTrailingPathspecs(ctx, words, startIdx, form, msg, fix, counts) {
+function scanTrailingPathspecs(ctx, words, startIdx, { form, msg, fix }, counts) {
   for (let k = startIdx; k < words.length && !ctx.hardStop; k++) {
     if (isTreeWidePathspec(words[k])) recordFinding(ctx, form, msg, fix);
     if (isExcludePathspec(words[k])) counts.excl++;
@@ -461,7 +461,7 @@ export function evaluateCheckout(ctx, words, subIdx) {
   for (let k = subIdx + 1; k < words.length && !ctx.hardStop; ) {
     const x = words[k];
     if (x === "--") {
-      scanTrailingPathspecs(ctx, words, k + 1, "checkout-dot", wideMsg, wideFix, counts);
+      scanTrailingPathspecs(ctx, words, k + 1, { form: "checkout-dot", msg: wideMsg, fix: wideFix }, counts);
       break;
     }
     const skip = checkPathspecFromFile(ctx, x, "checkout-dot", "checkout") || checkoutOptionStep(x);
@@ -557,7 +557,7 @@ export function evaluateRestore(ctx, words, subIdx) {
   for (let k = subIdx + 1; k < words.length && !ctx.hardStop; ) {
     const x = words[k];
     if (x === "--") {
-      scanTrailingPathspecs(ctx, words, k + 1, "restore-dot", wideMsg, wideFix, counts);
+      scanTrailingPathspecs(ctx, words, k + 1, { form: "restore-dot", msg: wideMsg, fix: wideFix }, counts);
       break;
     }
     const skip = checkPathspecFromFile(ctx, x, "restore-dot", "restore") || restoreOptionStep(x);

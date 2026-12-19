@@ -372,7 +372,17 @@ function isExecutable(file, platform, fs = FS) {
   }
 }
 
-export function which(name, env = process.env, platform = process.platform, fs = FS, rejectStoreAlias = false, runnable = false) {
+function unpackWhichOptions(rest) {
+  if (rest.length === 1 && rest[0] && typeof rest[0] === "object") {
+    const { rejectStoreAlias = false, runnable = false } = rest[0];
+    return { rejectStoreAlias, runnable };
+  }
+  const [rejectStoreAlias = false, runnable = false] = rest;
+  return { rejectStoreAlias, runnable };
+}
+
+export function which(name, env = process.env, platform = process.platform, fs = FS, ...rest) {
+  const { rejectStoreAlias, runnable } = unpackWhichOptions(rest);
   const pathVar = env.PATH ?? env.Path ?? "";
   const pathExts = (env.PATHEXT ?? ".COM;.EXE;.BAT;.CMD").split(";").filter(Boolean);
   const exts = platform !== "win32" ? [""] : runnable ? pathExts : ["", ...pathExts];

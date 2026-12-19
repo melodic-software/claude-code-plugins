@@ -303,7 +303,14 @@ export function defaultReadTeamUnpinnedLease(cwd, run = spawnSync) {
   return parseTeamYamlUnpinnedLease(showRes.stdout);
 }
 
-export function collectGitLocatingOpts(gi, subIdx, words, base, wrapperDirs, inheritedOpts) {
+export function collectGitLocatingOpts({
+  gi,
+  subIdx,
+  words,
+  base,
+  wrapperDirs,
+  inheritedOpts,
+}) {
   const opts = ["-C", base];
   for (const dir of wrapperDirs) opts.push("-C", dir);
   let j = gi + 1;
