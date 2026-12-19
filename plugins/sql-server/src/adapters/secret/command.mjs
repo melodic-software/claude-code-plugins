@@ -191,10 +191,13 @@ export function describeCommandRef(ref) {
  * }} options
  *   log: hears an entry the provider could not delete, by the SHA-256 of its key only.
  */
+const defaultKill = (pid, signal) => process.kill(pid, signal);
+const noop = () => {};
+
 export function createCommandSecretProvider({
   spawn = nodeSpawn,
   execFile = nodeExecFile,
-  kill = (pid, signal) => process.kill(pid, signal),
+  kill = defaultKill,
   platform = process.platform,
   env = process.env,
   allowedEnv = [],
@@ -203,7 +206,7 @@ export function createCommandSecretProvider({
   maxStdoutBytes,
   clock,
   cache,
-  log = () => {},
+  log = noop,
 } = /** @type {any} */ ({})) {
   required(cwd, 'cwd, a working directory outside the project, or a function preparing one', (value) => (typeof value === 'string' && value !== '') || typeof value === 'function');
   required(timeoutMs, 'timeoutMs, a positive number', (value) => typeof value === 'number' && value > 0);

@@ -126,7 +126,9 @@ class BackendRoutingTest(unittest.TestCase):
                 expected = render.render(module.build(), direct, scale)
                 with contextlib.redirect_stdout(io.StringIO()):
                     written = backends.run(
-                        module.build(), routed, "native", scale, None, {}
+                        module.build(),
+                        routed,
+                        backends.RunOptions(backend="native", scale=scale, env={}),
                     )
                 self.assertEqual(sorted(written), sorted(expected))
                 self.assertEqual(
@@ -140,7 +142,11 @@ class BackendRoutingTest(unittest.TestCase):
             out = pathlib.Path(tmp) / "out"
             buf = io.StringIO()
             with contextlib.redirect_stdout(buf):
-                backends.run(module.build(), out, "aseprite", 1, None, {"PATH": tmp})
+                backends.run(
+                    module.build(),
+                    out,
+                    backends.RunOptions(backend="aseprite", scale=1, env={"PATH": tmp}),
+                )
             self.assertEqual(
                 buf.getvalue().strip(), backends.NOTICES["aseprite-missing"]
             )

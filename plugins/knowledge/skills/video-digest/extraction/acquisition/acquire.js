@@ -236,17 +236,13 @@ function captionsOnlyPass(source) {
 
 /**
  * @param {AcquireDeps} deps
- * @param {string} url
- * @param {string} workDir
- * @param {string} videoId
- * @param {SourceAcquisitionDeclarations} source
- * @param {string|null} downloadSection - bounds the video pass; captions stay whole
+ * @param {{url: string, workDir: string, videoId: string, source: SourceAcquisitionDeclarations, downloadSection: string|null}} target
  * @returns {Promise<
  *   {ok: true, artifacts: MediaArtifacts, acquireMetrics: object, captionError: string} |
  *   {ok: false, error: string, acquireMetrics: object}
  * >}
  */
-async function acquireFullStaged(deps, url, workDir, videoId, source, downloadSection) {
+async function acquireFullStaged(deps, { url, workDir, videoId, source, downloadSection }) {
   const { sleep = sleepMs } = deps;
   const videoStarted = Date.now();
 
@@ -342,14 +338,13 @@ export async function acquireYouTubeMedia(
   let captionError = "";
 
   if (mode === "full") {
-    const staged = await acquireFullStaged(
-      mergedDeps,
+    const staged = await acquireFullStaged(mergedDeps, {
       url,
       workDir,
       videoId,
       source,
       downloadSection,
-    );
+    });
     acquireMetrics = staged.acquireMetrics;
     if (!staged.ok) {
       return failVideo(staged.error);

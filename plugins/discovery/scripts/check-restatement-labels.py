@@ -95,6 +95,7 @@ import importlib.util
 import re
 import sys
 from pathlib import Path
+from typing import NamedTuple
 
 USAGE = (
     __doc__
@@ -189,21 +190,28 @@ def sidecars_in(directory: Path) -> list[Path]:
     )
 
 
-def abstract_violations(
-    csa, index: Path, sidecars, headers, declared, opener
-) -> list[str]:
+class AbstractCheckContext(NamedTuple):
+    sidecars: list[Path]
+    headers: dict
+    declared: dict[str, Path]
+    opener: re.Pattern
+
+
+def abstract_violations(csa, index: Path, ctx: AbstractCheckContext) -> list[str]:
     lines = csa.read_text(index).splitlines()
     start = body_start(lines)
     body = list(enumerate(lines[start:], start=start + 1))
     violations: list[str] = []
-    for sidecar in sidecars:
-        own = {cid for cid, where in declared.items() if where == sidecar}
+    for sidecar in ctx.sidecars:
+        own = {cid for cid, where in ctx.declared.items() if where == sidecar}
         if not own:
             continue
-        entry = csa.top_level(headers[sidecar], "abstract", f"{sidecar}: front matter")
+        entry = csa.top_level(
+            ctx.headers[sidecar], "abstract", f"{sidecar}: front matter"
+        )
         value = csa.scalar(entry[1]) if entry else None
         line_no = entry[0] + 2 if entry else 1
-        if not value or not any(m.group(1) in own for m in opener.finditer(value)):
+        if not value or not any(m.group(1) in own for m in ctx.opener.finditer(value)):
             violations.append(
                 f"{sidecar}:{line_no}: abstract quotes none of its claims"
             )
@@ -380,7 +388,16 @@ def grade(
                                 f"{path}:{i + 1}: {shown} ({label}) appears without its label"
                             )
         violations.extend(
-            abstract_violations(csa, index, sidecars, headers, declared, opener)
+            abstract_violations(
+                csa,
+                index,
+                AbstractCheckContext(
+                    sidecars=sidecars,
+                    headers=headers,
+                    declared=declared,
+                    opener=opener,
+                ),
+            )
         )
 
     counts = f"ids={len(declared)} labeled={len(labeled)} mentions={mentions} quoted={quoted}"

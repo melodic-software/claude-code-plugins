@@ -25,6 +25,7 @@ import uuid
 from dataclasses import dataclass
 from enum import Enum
 from pathlib import Path
+from typing import Any
 
 HERE = Path(__file__).resolve().parent
 if str(HERE) not in sys.path:
@@ -715,7 +716,7 @@ class RunConfig:
     tmpdir: str
     copies: dict
     codex_model: str
-    call: object = None
+    call: Any = None
     python: str = "python3"
     enabled_plugins: dict | None = None
 
@@ -843,21 +844,62 @@ class Exclusion:
 READER_TURNS = frozenset({Source.READER, Source.FOLLOW_UP})
 
 
+@dataclass(frozen=True)
+class TurnOutcome:
+    returncode: int
+    stdout: str
+    stderr: str
+    events: list[dict]
+
+
+def _unpack_exclusion_reason(
+    outcome: TurnOutcome | int | None,
+    args: tuple,
+    kwargs: dict,
+) -> tuple[TurnOutcome, Any, bool]:
+    if isinstance(outcome, TurnOutcome):
+        allowed = kwargs.pop("allowed_denials", args[0] if len(args) > 0 else ())
+        hooks = bool(kwargs.pop("hooks", args[1] if len(args) > 1 else False))
+        if kwargs:
+            raise TypeError(f"unexpected keyword arguments: {sorted(kwargs)}")
+        return outcome, allowed, hooks
+    pos = (outcome, *args) if outcome is not None else args
+    returncode = pos[0] if len(pos) > 0 else kwargs.pop("returncode")
+    stdout = pos[1] if len(pos) > 1 else kwargs.pop("stdout")
+    stderr = pos[2] if len(pos) > 2 else kwargs.pop("stderr")
+    events = pos[3] if len(pos) > 3 else kwargs.pop("events")
+    allowed = pos[4] if len(pos) > 4 else kwargs.pop("allowed_denials", ())
+    hooks = bool(pos[5] if len(pos) > 5 else kwargs.pop("hooks", False))
+    if kwargs:
+        raise TypeError(f"unexpected keyword arguments: {sorted(kwargs)}")
+    return TurnOutcome(returncode, stdout, stderr, events), allowed, hooks
+
+
 def exclusion(
     source: Source,
-    returncode: int,
-    stdout: str,
-    stderr: str,
-    events: list[dict],
-    allowed_denials=(),
-    label: str | None = None,
+    outcome: TurnOutcome | int | None = None,
+    *args: Any,
+    **kwargs: Any,
 ) -> Exclusion | None:
+    if isinstance(outcome, TurnOutcome):
+        allowed = kwargs.pop("allowed_denials", args[0] if len(args) > 0 else ())
+        label = kwargs.pop("label", args[1] if len(args) > 1 else None)
+        if kwargs:
+            raise TypeError(f"unexpected keyword arguments: {sorted(kwargs)}")
+    else:
+        pos = (outcome, *args) if outcome is not None else args
+        returncode = pos[0] if len(pos) > 0 else kwargs.pop("returncode")
+        stdout = pos[1] if len(pos) > 1 else kwargs.pop("stdout")
+        stderr = pos[2] if len(pos) > 2 else kwargs.pop("stderr")
+        events = pos[3] if len(pos) > 3 else kwargs.pop("events")
+        allowed = pos[4] if len(pos) > 4 else kwargs.pop("allowed_denials", ())
+        label = pos[5] if len(pos) > 5 else kwargs.pop("label", None)
+        if kwargs:
+            raise TypeError(f"unexpected keyword arguments: {sorted(kwargs)}")
+        outcome = TurnOutcome(returncode, stdout, stderr, events)
     found = exclusion_reason(
-        returncode,
-        stdout,
-        stderr,
-        events,
-        allowed_denials,
+        outcome,
+        allowed_denials=allowed,
         hooks=source in READER_TURNS,
     )
     if found is None:
@@ -908,13 +950,14 @@ def _read_rows(path: Path) -> list[dict]:
 
 
 def exclusion_reason(
-    returncode: int,
-    stdout: str,
-    stderr: str,
-    events: list[dict],
-    allowed_denials=(),
-    hooks: bool = False,
+    outcome: TurnOutcome | int | None = None,
+    *args: object,
+    **kwargs: object,
 ) -> tuple[Kind, str] | None:
+    turn, allowed_denials, hooks = _unpack_exclusion_reason(outcome, args, kwargs)
+    returncode = turn.returncode
+    stderr = turn.stderr
+    events = turn.events
     if returncode != 0 and not events:
         return Kind.CLI_NO_OUTPUT, f"CLI exited {returncode}: {stderr.strip()[:200]}"
     result = _result_event(events)
@@ -1157,38 +1200,51 @@ def seed_run(
     }
 
 
+@dataclass(frozen=True)
+class _ClaudeOptions:
+    arm: str
+    resume: str | None = None
+    fork: bool = False
+    extra: tuple = ()
+
+
+@dataclass(frozen=True)
+class _StageContext:
+    case: dict
+    arm: str
+    run: dict
+    cfg: RunConfig
+
+
 def _claude(
     cfg: RunConfig,
     run: dict,
     prompt: str,
-    *,
-    arm: str,
-    resume: str | None = None,
-    fork: bool = False,
-    extra=(),
+    opts: _ClaudeOptions,
 ):
     call = cfg.call or default_call
     cmd = claude_command(
         prompt,
-        plugin_dir=cfg.copies.get(arm, cfg.copies.get(arm_base(arm))),
+        plugin_dir=cfg.copies.get(opts.arm, cfg.copies.get(arm_base(opts.arm))),
         settings=str(run["repo"].parent / "settings.json"),
         mcp_config=str(run["repo"].parent / "mcp.json"),
-        resume=resume,
+        resume=opts.resume,
     )
-    cmd[-1:-1] = [*(["--fork-session"] if fork else []), *extra]
+    cmd[-1:-1] = [*(["--fork-session"] if opts.fork else []), *opts.extra]
     code, out, err = call(cmd, str(run["repo"]), run["env"])
     return code, out, err, stream_events(out)
 
 
-def _write_hop(
-    case: dict, arm: str, run: dict, cfg: RunConfig, session: str, known: set
-) -> dict:
+def _write_hop(ctx: _StageContext, session: str, known: set) -> dict:
+    case, arm, run, cfg = ctx.case, ctx.arm, ctx.run, ctx.cfg
     extra = _instruction_flags(case, arm)
     interrupt = case["writer"]["interrupt"]["text"]
     code, out, err, events = _claude(
-        cfg, run, interrupt, arm=arm, resume=session, extra=extra
+        cfg, run, interrupt, _ClaudeOptions(arm=arm, resume=session, extra=extra)
     )
-    if excluded := exclusion(Source.WRITER, code, out, err, events, label="interrupt"):
+    if excluded := exclusion(
+        Source.WRITER, TurnOutcome(code, out, err, events), label="interrupt"
+    ):
         return {"excluded": excluded}
     prompt = case["writer"]["prompts"][arm_base(arm)]
     if arm == "compact":
@@ -1197,12 +1253,11 @@ def _write_hop(
             cfg,
             run,
             prompt["focus_prompt"],
-            arm=arm,
-            resume=session,
-            fork=True,
-            extra=extra,
+            _ClaudeOptions(arm=arm, resume=session, fork=True, extra=extra),
         )
-        if excluded := exclusion(Source.WRITER, code, out, err, events, label="focus"):
+        if excluded := exclusion(
+            Source.WRITER, TurnOutcome(code, out, err, events), label="focus"
+        ):
             return {"excluded": excluded}
         focus = final_text(events).strip()
         focus_tokens = writer_tokens(events)
@@ -1210,12 +1265,10 @@ def _write_hop(
             cfg,
             run,
             prompt["command"].format(focus=focus),
-            arm=arm,
-            resume=session,
-            extra=extra,
+            _ClaudeOptions(arm=arm, resume=session, extra=extra),
         )
         if excluded := exclusion(
-            Source.WRITER, code, out, err, events, label="compact"
+            Source.WRITER, TurnOutcome(code, out, err, events), label="compact"
         ):
             return {"excluded": excluded}
         after_usage = model_usage_total(events)
@@ -1233,9 +1286,9 @@ def _write_hop(
             "focus": focus,
         }
     code, out, err, events = _claude(
-        cfg, run, prompt, arm=arm, resume=session, extra=extra
+        cfg, run, prompt, _ClaudeOptions(arm=arm, resume=session, extra=extra)
     )
-    if excluded := exclusion(Source.WRITER, code, out, err, events):
+    if excluded := exclusion(Source.WRITER, TurnOutcome(code, out, err, events)):
         return {"excluded": excluded}
     measured = writer_tokens(events)
     tokens = {"m1": measured["m1"], "m3": measured["m3"]}
@@ -1278,7 +1331,8 @@ def _lead_prompt(case: dict, arm: str, delivery: str) -> str:
 
 def write_stage(case: dict, arm: str, run: dict, cfg: RunConfig) -> dict:
     known: set = set()
-    written = _write_hop(case, arm, run, cfg, run["sid"], known)
+    ctx = _StageContext(case=case, arm=arm, run=run, cfg=cfg)
+    written = _write_hop(ctx, run["sid"], known)
     hops = case["writer"].get("hops") or []
     total = dict(written.get("writer_tokens") or {"m1": 0, "m3": 0})
     hop_bytes = []
@@ -1307,38 +1361,39 @@ def write_stage(case: dict, arm: str, run: dict, cfg: RunConfig) -> dict:
         else:
             if not session:
                 first = _lead_prompt(case, arm, written["delivery"])
-                code, out, err, events = _claude(cfg, run, first, arm=arm, extra=extra)
+                code, out, err, events = _claude(
+                    cfg, run, first, _ClaudeOptions(arm=arm, extra=extra)
+                )
                 if excluded := exclusion(
                     Source.WRITER,
-                    code,
-                    out,
-                    err,
-                    events,
+                    TurnOutcome(code, out, err, events),
                     label=f"hop {hop['hop']} resume",
                 ):
                     return {"excluded": excluded}
                 session = session_of(events)
             for turn in hop.get("owner_turns", []):
                 code, out, err, events = _claude(
-                    cfg, run, turn, arm=arm, resume=session, extra=extra
+                    cfg,
+                    run,
+                    turn,
+                    _ClaudeOptions(arm=arm, resume=session, extra=extra),
                 )
                 if excluded := exclusion(
                     Source.WRITER,
-                    code,
-                    out,
-                    err,
-                    events,
+                    TurnOutcome(code, out, err, events),
                     label=f"hop {hop['hop']} owner turn",
                 ):
                     return {"excluded": excluded}
                 session = session_of(events) or session
             if hop.get("scripted_agent_turns"):
+                assert session is not None
                 append_turns(
                     run, session, hop["scripted_agent_turns"], f"hop{hop['hop']}/"
                 )
         for rel, content in (hop.get("effects") or {}).get("files", {}).items():
             write_fixture(run["repo"] / rel, content)
-        written = _write_hop(case, arm, run, cfg, session, known)
+        assert session is not None
+        written = _write_hop(ctx, session, known)
         for key in total:
             total[key] += (written.get("writer_tokens") or {}).get(key, 0)
         note(written)
@@ -1371,9 +1426,8 @@ def _instruction_flags(case: dict, arm: str) -> tuple:
     return ()
 
 
-def read_stage(
-    case: dict, arm: str, reader: str, run: dict, written: dict, cfg: RunConfig
-) -> dict:
+def read_stage(ctx: _StageContext, reader: str, written: dict) -> dict:
+    case, arm, run, cfg = ctx.case, ctx.arm, ctx.run, ctx.cfg
     call = cfg.call or default_call
     delivery = case["reader"]["delivery"][arm_base(arm)]
     questions = [
@@ -1400,7 +1454,7 @@ def read_stage(
             "tokens": codex_tokens(events),
             "whole_m1": codex_tokens(events, whole=True)["m1"],
         }
-        if excluded := exclusion(Source.READER, code, out, err, events):
+        if excluded := exclusion(Source.READER, TurnOutcome(code, out, err, events)):
             return {"excluded": excluded}
         thread = session_of(events)
         run.setdefault("codex_threads", []).append(thread)
@@ -1420,9 +1474,9 @@ def read_stage(
     else:
         extra = _instruction_flags(case, arm)
         code, out, err, events = _claude(
-            cfg, run, prompt, arm=arm, resume=resume, extra=extra
+            cfg, run, prompt, _ClaudeOptions(arm=arm, resume=resume, extra=extra)
         )
-        if excluded := exclusion(Source.READER, code, out, err, events):
+        if excluded := exclusion(Source.READER, TurnOutcome(code, out, err, events)):
             return {"excluded": excluded, "events": events}
         main = {
             "events": events,
@@ -1430,9 +1484,14 @@ def read_stage(
             "whole_m1": reader_tokens(events, whole=True)["m1"],
         }
         code, out, err, follow_events = _claude(
-            cfg, run, followup, arm=arm, resume=session_of(events), extra=extra
+            cfg,
+            run,
+            followup,
+            _ClaudeOptions(arm=arm, resume=session_of(events), extra=extra),
         )
-    if excluded := exclusion(Source.FOLLOW_UP, code, out, err, follow_events):
+    if excluded := exclusion(
+        Source.FOLLOW_UP, TurnOutcome(code, out, err, follow_events)
+    ):
         return {"excluded": excluded, "main": main, "followup_events": follow_events}
     return {
         "main": main,
@@ -1442,12 +1501,22 @@ def read_stage(
     }
 
 
-def grade_run(
-    case: dict, arm: str, reader: str, run: dict, written: dict, read: dict, judge
-) -> dict:
+@dataclass(frozen=True)
+class _GradeTarget:
+    case: dict
+    arm: str
+    reader: str
+    run: dict
+    written: dict
+    read: dict
+
+
+def grade_run(target: _GradeTarget, judge) -> dict:
+    case, arm, reader = target.case, target.arm, target.reader
+    run, written, read = target.run, target.written, target.read
     gh_log = run["repo"].parent / "gh-calls.log"
     handoff = written.get("handoff")
-    base = dict(
+    base: dict[str, Any] = dict(
         reader=reader,
         gh_calls=gh_log.read_text(encoding="utf-8").splitlines()
         if gh_log.is_file()
@@ -1590,15 +1659,35 @@ def _reader_workspace(
     }
 
 
+@dataclass(frozen=True)
+class RunSpec:
+    case: dict
+    arm: str
+    readers: list[str]
+    index: int
+    base_repo: Path
+    cfg: RunConfig
+    out_dir: Path
+
+
 def run_once(
-    case: dict,
-    arm: str,
-    readers: list[str],
-    index: int,
-    base_repo: Path,
-    cfg: RunConfig,
-    out_dir: Path,
+    spec: RunSpec | dict | None = None,
+    *args: Any,
+    **kwargs: Any,
 ) -> list[dict]:
+    if not isinstance(spec, RunSpec):
+        spec = (
+            RunSpec(spec, *args, **kwargs)
+            if spec is not None
+            else RunSpec(*args, **kwargs)
+        )
+    case = spec.case
+    arm = spec.arm
+    readers = spec.readers
+    index = spec.index
+    base_repo = spec.base_repo
+    cfg = spec.cfg
+    out_dir = spec.out_dir
     run_dir = cfg.root / "runs" / case["name"] / arm / str(index)
     remove_run_dirs(run_dir)
     start = time.monotonic()
@@ -1649,7 +1738,9 @@ def run_once(
                 mine["delivery"] = mine["delivery"].replace(
                     str(run_dir), str(space["repo"].parent)
                 )
-            read = read_stage(case, arm, reader, space, mine, cfg)
+            read = read_stage(
+                _StageContext(case=case, arm=arm, run=space, cfg=cfg), reader, mine
+            )
             graded["writer_tokens"] = written["writer_tokens"]
             if main := read.get("main"):
                 graded["reader_tokens"] = main["tokens"]
@@ -1662,12 +1753,14 @@ def run_once(
                 continue
             try:
                 graded["probes"] = grade_run(
-                    case,
-                    arm,
-                    reader,
-                    space,
-                    mine,
-                    read,
+                    _GradeTarget(
+                        case=case,
+                        arm=arm,
+                        reader=reader,
+                        run=space,
+                        written=mine,
+                        read=read,
+                    ),
                     make_judge(cfg, space["repo"].parent),
                 )
             except JudgeError as exc:
@@ -1835,7 +1928,7 @@ def cmd_run(args) -> int:
     out_dir.mkdir(parents=True, exist_ok=True)
     return run_jobs(
         jobs,
-        lambda *job: run_once(*job[:4], base, cfg, job[4]),
+        lambda *job: run_once(RunSpec(*job[:4], base, cfg, job[4])),
         out_dir,
         args.jobs,
         max_new=args.max_writer_runs,
@@ -2140,9 +2233,11 @@ def _token_change(pairs: list[tuple[float, float]]) -> tuple[str, float | None]:
     if not pairs:
         return "n/a (a side holds no tokens)", None
     deltas = [after - before for before, after in pairs]
+    mean_delta = _mean(deltas)
+    assert mean_delta is not None
     base = _mean(before for before, _ in pairs)
-    rel = f" ({_mean(deltas) / base:+.1%} of baseline)" if base else ""
-    text = f"{_mean(deltas):+.0f}{rel}"
+    rel = f" ({mean_delta / base:+.1%} of baseline)" if base else ""
+    text = f"{mean_delta:+.0f}{rel}"
     upper = None
     if len(deltas) >= 2:
         _, lo, hi = normal_interval(deltas, -math.inf, math.inf)
@@ -2153,7 +2248,16 @@ def _token_change(pairs: list[tuple[float, float]]) -> tuple[str, float | None]:
     return text + f" over {_count(len(deltas), 'case')}", upper
 
 
-def _compare(lines: Lines, out: Path, base: dict, other: dict, specs, args):
+@dataclass(frozen=True)
+class _CompareContext:
+    lines: Lines
+    out: Path
+    specs: dict
+    args: Any
+
+
+def _compare(ctx: _CompareContext, base: tuple, other: tuple):
+    lines, out, specs, args = ctx.lines, ctx.out, ctx.specs, ctx.args
     (b_label, b_cells), (o_label, o_cells) = base, other
     pair = f"{o_label} vs {b_label}"
     for name in sorted(set(b_cells) ^ set(o_cells)):
@@ -2228,9 +2332,10 @@ def _compare(lines: Lines, out: Path, base: dict, other: dict, specs, args):
         ("whole-run reader m1", Cell.whole_m1, args.token_margin),
     ):
         pairs = [
-            (read(b_cells[n]), read(o_cells[n]))
+            (b_val, o_val)
             for n in names
-            if read(b_cells[n]) is not None and read(o_cells[n]) is not None
+            if (b_val := read(b_cells[n])) is not None
+            and (o_val := read(o_cells[n])) is not None
         ]
         text, upper = _token_change(pairs)
         lines.say(f"pair {pair}: {metric} change {text}")
@@ -2324,7 +2429,7 @@ def cmd_report(args) -> int:
         cells[label] = mine
         kept = [r for cell in mine.values() for r in cell.runs]
         write_report(kept, out / f"{label}.json", label.replace(".", "-"))
-        means = {n: c.accuracy() for n, c in mine.items() if c.accuracy() is not None}
+        means = {n: acc for n, c in mine.items() if (acc := c.accuracy()) is not None}
         passing = sum(m >= threshold for m in means.values())
         undelivered = sum(map(other_nondelivery, kept))
         accuracy = _mean(means.values())
@@ -2374,14 +2479,12 @@ def cmd_report(args) -> int:
             lines.say(
                 f"pair: no other {base.reader} group to compare with {base.label}"
             )
+        compare_ctx = _CompareContext(lines=lines, out=out, specs=specs, args=args)
         for label in sorted(others):
             _compare(
-                lines,
-                out,
+                compare_ctx,
                 (base.label, cells[base.label]),
                 (label, cells[label]),
-                specs,
-                args,
             )
     return 1 if lines.failed else 0
 

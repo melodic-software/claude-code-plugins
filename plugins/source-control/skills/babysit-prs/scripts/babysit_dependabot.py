@@ -291,16 +291,29 @@ def is_base_merge(item: Any, repo: str, base_ref: str, get: Get) -> bool | None:
     )
 
 
+@dataclass(frozen=True)
+class RebaseTarget:
+    repo: str
+    base_ref: str
+    base_sha: str
+
+
+@dataclass(frozen=True)
+class RebaseOptions:
+    identities: Collection[str] = ()
+    conflicting: bool = False
+    now: datetime | None = None
+
+
+DEFAULT_REBASE_OPTIONS = RebaseOptions()
+
+
 def rebase_request(
-    repo: str,
-    base_ref: str,
-    base_sha: str,
+    target: RebaseTarget,
     comments: Iterable[Any],
     commits: Sequence[Any],
     get: Get,
-    identities: Collection[str] = (),
-    conflicting: bool = False,
-    now: datetime | None = None,
+    options: RebaseOptions = DEFAULT_REBASE_OPTIONS,
 ) -> tuple[str, str | None, str]:
     """(hold, comment body to post or None, why) for a behind Dependabot
     head. One request per base tip, and none within `REQUEST_COOLDOWN` of
@@ -309,6 +322,12 @@ def rebase_request(
     The others all base merges GitHub made (a stray update-branch): a
     recreate, which drops only them. Any other commit holds as edited and
     posts nothing, since a recreate would discard it."""
+    repo = target.repo
+    base_ref = target.base_ref
+    base_sha = target.base_sha
+    identities = options.identities
+    conflicting = options.conflicting
+    now = options.now
     requests = counted_requests(comments, identities)
     if any(base == base_sha for base, _ in requests):
         return (
@@ -501,19 +520,29 @@ def _segment(head_ref: Any) -> str:
     return found.group(1) if found else ""
 
 
+@dataclass(frozen=True)
+class ClassifyContext:
+    commits: Sequence[Any] = ()
+    own: Sequence[Sequence[str]] = ()
+
+
+DEFAULT_CLASSIFY_CONTEXT = ClassifyContext()
+
+
 def classify(
     title: str,
     body: str,
     head_ref: str,
     ci_status: str,
-    commits: Sequence[Any] = (),
-    own: Sequence[Sequence[str]] = (),
+    context: ClassifyContext = DEFAULT_CLASSIFY_CONTEXT,
 ) -> Classification:
     """The tier from what Dependabot wrote: its commits' metadata, the title,
     the body's `Updates` lines and the head branch, and the newest `ci-status`
-    conclusion on the head. `own` holds each read policy copy's `own_globs`;
+    conclusion on the head. `context.own` holds each read policy copy's `own_globs`;
     when every one names every update (`all_own`), the pull request skips the
     publisher rule and below 1.0 only its first component counts."""
+    commits = context.commits
+    own = context.own
     ecosystem = _segment(head_ref)
     metadata: list[Update] | None = None
     for item in commits:

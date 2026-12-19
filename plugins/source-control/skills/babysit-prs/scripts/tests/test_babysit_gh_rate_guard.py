@@ -67,10 +67,12 @@ class SharedVectors(unittest.TestCase):
             with self.subTest(vector["name"]):
                 given = vector["input"]
                 got = gh.evaluate_rate_response(
-                    url=given["url"],
-                    status=given["status"],
-                    headers=given["headers"],
-                    body=given["body"],
+                    gh.RateResponse(
+                        url=given["url"],
+                        status=given["status"],
+                        headers=given["headers"],
+                        body=given["body"],
+                    ),
                     now=table["vector_now"],
                     read_floor=floor,
                 )

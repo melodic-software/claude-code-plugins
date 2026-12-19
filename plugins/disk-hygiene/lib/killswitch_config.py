@@ -36,6 +36,7 @@ import json
 import os
 import stat
 import sys
+from dataclasses import dataclass
 from pathlib import Path
 
 PLUGIN_NAME = "disk-hygiene"
@@ -124,21 +125,24 @@ def _interpret(value: object) -> bool | None:
     return None
 
 
-def _report(
-    effective: bool,
-    source: str,
-    degraded: bool,
-    detail: str,
-    settings_path: Path,
-    entries: list[dict[str, object]],
-) -> dict[str, object]:
+@dataclass(frozen=True)
+class _ProbeReport:
+    effective: bool
+    source: str
+    degraded: bool
+    detail: str
+    settings_path: Path
+    entries: list[dict[str, object]]
+
+
+def _report(spec: _ProbeReport) -> dict[str, object]:
     return {
-        "effective": effective,
-        "source": source,
-        "degraded": degraded,
-        "detail": detail,
-        "settings_path": str(settings_path),
-        "entries": entries,
+        "effective": spec.effective,
+        "source": spec.source,
+        "degraded": spec.degraded,
+        "detail": spec.detail,
+        "settings_path": str(spec.settings_path),
+        "entries": spec.entries,
     }
 
 
@@ -157,12 +161,14 @@ def _unconfigured(
 ) -> dict[str, object]:
     """Nothing configured the toggle here, and the read itself was sound."""
     return _report(
-        True,
-        "default",
-        False,
-        f"{cause}; {_NOT_CONFIGURED_THERE}",
-        settings_path,
-        entries,
+        _ProbeReport(
+            effective=True,
+            source="default",
+            degraded=False,
+            detail=f"{cause}; {_NOT_CONFIGURED_THERE}",
+            settings_path=settings_path,
+            entries=entries,
+        )
     )
 
 
@@ -171,12 +177,14 @@ def _indeterminate(
 ) -> dict[str, object]:
     """The read could not reach a configured value; report the default as assumed."""
     return _report(
-        True,
-        "indeterminate",
-        True,
-        f"{cause}; {_ASSUMED_DEFAULT}",
-        settings_path,
-        entries,
+        _ProbeReport(
+            effective=True,
+            source="indeterminate",
+            degraded=True,
+            detail=f"{cause}; {_ASSUMED_DEFAULT}",
+            settings_path=settings_path,
+            entries=entries,
+        )
     )
 
 
@@ -264,12 +272,14 @@ def _report_from_text(
     effective = values.pop()
     assert effective is not None
     return _report(
-        effective,
-        "configured",
-        False,
-        f"{OPTION_KEY} is configured {str(effective).lower()} in {settings_path}.",
-        settings_path,
-        entries,
+        _ProbeReport(
+            effective=effective,
+            source="configured",
+            degraded=False,
+            detail=f"{OPTION_KEY} is configured {str(effective).lower()} in {settings_path}.",
+            settings_path=settings_path,
+            entries=entries,
+        )
     )
 
 

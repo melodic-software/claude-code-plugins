@@ -43,6 +43,7 @@ import sys
 import time
 from datetime import datetime, timezone
 from pathlib import Path
+from typing import Any, NamedTuple
 
 _LIB_DIR = Path(__file__).resolve().parents[3] / "lib"
 if str(_LIB_DIR) not in sys.path:
@@ -1220,13 +1221,18 @@ def is_kernel_thread(pid: int, proc_root: Path | None = None) -> bool | None:
         return None
 
 
+class KernelFilterOptions(NamedTuple):
+    platform: str | None = None
+    classify: Any = is_kernel_thread
+    classify_cap: int = KTHREAD_CLASSIFY_CAP
+    keep: int = SHORTLIST_SIZE
+
+
 def population_trend(
     sample_a: list[dict],
     sample_b: list[dict],
     gap_seconds: float,
-    platform: str | None = None,
-    classify=is_kernel_thread,
-    classify_cap: int = KTHREAD_CLASSIFY_CAP,
+    kernel_filter: KernelFilterOptions | None = None,
 ) -> dict:
     """Separate accumulation from churn using two snapshots taken seconds apart.
 
@@ -1239,6 +1245,7 @@ def population_trend(
     kernel's own threads and a kworker renames its comm across queues, so the same worker
     reads as a new name arriving every few seconds.
     """
+    opts = kernel_filter or KernelFilterOptions()
 
     def index(sample: list[dict]) -> dict[str, set[int]]:
         grouped: dict[str, set[int]] = {}
@@ -1280,15 +1287,13 @@ def population_trend(
         row["name"]: second.get(row["name"]) or first.get(row["name"], set())
         for row in rows
     }
-    kernel = exclude_kernel_threads(
-        rows, live, platform, classify, classify_cap, keep=SHORTLIST_SIZE
-    )
+    kernel = exclude_kernel_threads(rows, live, opts._replace(keep=SHORTLIST_SIZE))
     return {
         "gap_seconds": gap_seconds,
         "most_active": kernel["rows"],
         "kernel_threads_excluded": kernel["excluded"],
         "kernel_thread_reads": kernel["reads"],
-        "kernel_thread_read_cap": classify_cap,
+        "kernel_thread_read_cap": opts.classify_cap,
         "kernel_thread_note": kernel["note"],
         "note": (
             "A count that rises with nothing exiting is accumulation; a count that holds while "
@@ -1302,14 +1307,12 @@ def population_trend(
 def exclude_kernel_threads(
     rows: list[dict],
     pids_by_name: dict[str, set[int]],
-    platform: str | None = None,
-    classify=is_kernel_thread,
-    classify_cap: int = KTHREAD_CLASSIFY_CAP,
-    keep: int = SHORTLIST_SIZE,
+    options: KernelFilterOptions | None = None,
 ) -> dict:
-    if (platform or sys.platform) != "linux":
+    opts = options or KernelFilterOptions()
+    if (opts.platform or sys.platform) != "linux":
         return {
-            "rows": rows[:keep],
+            "rows": rows[: opts.keep],
             "excluded": None,
             "reads": 0,
             "note": (
@@ -1322,15 +1325,15 @@ def exclude_kernel_threads(
     reads = 0
     excluded = 0
     for row in rows:
-        if len(kept) >= keep:
+        if len(kept) >= opts.keep:
             break
         verdicts = []
         complete = True
         for pid in sorted(pids_by_name.get(row["name"], set())):
-            if reads >= classify_cap:
+            if reads >= opts.classify_cap:
                 complete = False
                 break
-            verdicts.append(classify(pid))
+            verdicts.append(opts.classify(pid))
             reads += 1
         if complete and verdicts and all(verdict is True for verdict in verdicts):
             excluded += 1

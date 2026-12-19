@@ -49,6 +49,7 @@ import uuid
 from dataclasses import dataclass, field
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
+from typing import Any
 
 HERE = Path(__file__).resolve().parent
 SAVE_POINT = HERE.parent / "save_point.py"
@@ -729,17 +730,27 @@ def skill_evidence(records: list[dict]) -> SkillEvidence:
     return evidence
 
 
-def assess_hop(
-    *,
-    run: int,
-    hop: int,
-    session_id: str,
-    model: str,
-    result: dict,
-    fixture: Path,
-    before: set[str],
-    projects_root: Path,
-) -> tuple[HopRow, str | None]:
+@dataclass(frozen=True)
+class HopAssessmentInput:
+    run: int
+    hop: int
+    session_id: str
+    model: str
+    result: dict[str, Any]
+    fixture: Path
+    before: set[str]
+    projects_root: Path
+
+
+def assess_hop(context: HopAssessmentInput) -> tuple[HopRow, str | None]:
+    run = context.run
+    hop = context.hop
+    session_id = context.session_id
+    model = context.model
+    result = context.result
+    fixture = context.fixture
+    before = context.before
+    projects_root = context.projects_root
     row = HopRow(run=run, hop=hop, session_id=session_id, model=model)
     row.subtype = str(result.get("subtype", ""))
     row.sandbox = str(result.get("hop_sandbox", ""))
@@ -1234,14 +1245,16 @@ def execute_chain(
                     )
                 else:
                     row, rails_text = assess_hop(
-                        run=run,
-                        hop=hop,
-                        session_id=session_id,
-                        model=model,
-                        result=result,
-                        fixture=fixture,
-                        before=before,
-                        projects_root=projects_root,
+                        HopAssessmentInput(
+                            run=run,
+                            hop=hop,
+                            session_id=session_id,
+                            model=model,
+                            result=result,
+                            fixture=fixture,
+                            before=before,
+                            projects_root=projects_root,
+                        )
                     )
                     row.checks["fixture_config_absent"] = "PASS"
                     row.checks["plugin_unchanged"] = "PASS"

@@ -18,7 +18,22 @@ Standard library only.
 
 import base64
 import html
+from dataclasses import dataclass
 from pathlib import Path
+from typing import Any
+
+
+@dataclass(frozen=True)
+class PageOptions:
+    board_title: str
+    chapter_title: str
+    position: tuple[int, int]
+    size: tuple[int, int]
+    band: float
+    stylesheet: str | None = None
+    base_dir: Path | str | None = None
+    part: tuple[int, int] | None = None
+
 
 STYLESHEET = Path(__file__).with_name("frames.css")
 LINE_KINDS = {"+": "add", "-": "del", " ": "ctx"}
@@ -171,16 +186,39 @@ def _part(part):
 
 
 def page(
-    moment,
-    board_title,
-    chapter_title,
-    position,
-    size,
-    band,
-    stylesheet=None,
-    base_dir=None,
-    part=None,
-):
+    moment: Any, *args: Any, options: PageOptions | None = None, **kwargs: Any
+) -> str:
+    if options is not None:
+        if args or kwargs:
+            raise TypeError("pass either options or positional/keyword arguments")
+        opts = options
+    else:
+        names = (
+            "board_title",
+            "chapter_title",
+            "position",
+            "size",
+            "band",
+            "stylesheet",
+            "base_dir",
+            "part",
+        )
+        resolved: dict[str, Any] = dict(zip(names, args))
+        for key, val in kwargs.items():
+            if key not in names:
+                raise TypeError(f"unexpected keyword argument {key!r}")
+            if key in resolved:
+                raise TypeError(f"multiple values for argument {key!r}")
+            resolved[key] = val
+        opts = PageOptions(**resolved)
+    board_title = opts.board_title
+    chapter_title = opts.chapter_title
+    position = opts.position
+    size = opts.size
+    band = opts.band
+    stylesheet = opts.stylesheet
+    base_dir = opts.base_dir
+    part = opts.part
     d, t = moment.get("data") or {}, moment["template"]
     body = _BODIES[t](d, board_title, base_dir)
     css = (

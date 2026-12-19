@@ -223,7 +223,9 @@ class RequestForAnUnboundRerun(unittest.TestCase):
             mock.patch.object(wr, "lane_toggles", return_value=toggles),
             mock.patch.object(wr, "limits", return_value=None),
         ):
-            return wr.request("o/r", text, HEAD, "PR_1", "lanes[bot]", self.AT)
+            return wr.request(
+                wr.WholeReviewTarget("o/r", HEAD, "PR_1", "lanes[bot]"), text, self.AT
+            )
 
     def test_a_pull_request_under_the_cap_is_toggled(self) -> None:
         lines, answer = self.request("reasons", toggles=1)
@@ -250,7 +252,11 @@ class RequestForAnUnboundRerun(unittest.TestCase):
             mock.patch.object(wr, "lane_toggles", return_value=0),
             mock.patch.object(wr, "limits", return_value="sweep-limit"),
         ):
-            answer = wr.request("o/r", "reasons", HEAD, "PR_1", "lanes[bot]", self.AT)
+            answer = wr.request(
+                wr.WholeReviewTarget("o/r", HEAD, "PR_1", "lanes[bot]"),
+                "reasons",
+                self.AT,
+            )
         self.assertEqual(answer, ([], {"toggled": False, "skipped": "sweep-limit"}))
 
 
@@ -426,7 +432,13 @@ class Limits(unittest.TestCase):
         ):
             for head, job_left in (("a" * 40, 350), ("b" * 40, 5000), ("c" * 40, 5000)):
                 self.job_left = job_left
-                answers.append(wr.request("o/r", "reasons", head, "PR", "lanes", at)[1])
+                answers.append(
+                    wr.request(
+                        wr.WholeReviewTarget("o/r", head, "PR", "lanes"),
+                        "reasons",
+                        at,
+                    )[1]
+                )
         self.assertEqual(
             answers,
             [

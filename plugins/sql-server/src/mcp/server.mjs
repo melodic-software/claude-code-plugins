@@ -95,7 +95,9 @@ const toolError = (message, refusal) => ({
  *   it, such an environment refuses.
  * @param {object} [options.serverCopy] How the running server copy differs from the installed plugin; describe_environments reports it.
  */
-export function createServer({ registry, state, serverInfo = { name: 'sql-server', version: '0.0.0' }, log = () => {}, clock, skills = NO_SKILLS, stats, fence, serverCopy }) {
+const noop = () => {};
+
+export function createServer({ registry, state, serverInfo = { name: 'sql-server', version: '0.0.0' }, log = noop, clock, skills = NO_SKILLS, stats, fence, serverCopy }) {
 
   const generations = typeof state.current === 'function' ? state : undefined;
   /** The name a 2025-11-25 client gave in initialize; a 2026-07-28 request carries its own. */

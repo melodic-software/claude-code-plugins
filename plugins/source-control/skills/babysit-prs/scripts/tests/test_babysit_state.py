@@ -43,7 +43,7 @@ def snapshot_pr(
         "statusCheckRollup": [],
         "updatedAt": "2026-07-09T00:00:00Z",
     }
-    return delta.classify_pr(pr, None, None, "2026-07-10T00:00:00Z", config=CONFIG)
+    return delta.classify_pr(pr, None, "2026-07-10T00:00:00Z", config=CONFIG)
 
 
 def make_snapshot(
@@ -380,7 +380,11 @@ class FlakeRerunCapTests(unittest.TestCase):
         self, ledger: dict[str, object], key: str, head: str, check: dict
     ) -> int:
         return state.record_rerun(
-            ledger, key, head, check, recorded_at="2026-07-10T00:00:00Z"
+            ledger,
+            key,
+            head,
+            check,
+            state.RerunRecordOptions(recorded_at="2026-07-10T00:00:00Z"),
         )
 
     def test_a_check_never_rerun_has_count_zero(self) -> None:

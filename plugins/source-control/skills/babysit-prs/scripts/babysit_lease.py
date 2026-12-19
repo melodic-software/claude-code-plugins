@@ -13,6 +13,7 @@ from __future__ import annotations
 import hashlib
 import json
 import secrets
+from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Any, cast
@@ -167,18 +168,88 @@ def write_lease(path: Path, lease: dict[str, Any]) -> None:
     write_state(path, lease)
 
 
+@dataclass(frozen=True)
+class LeaseRequest:
+    scope: str
+    token: str | None
+    run_id: str | None
+    ttl_seconds: int
+    repos: tuple[str, ...] = ()
+    steal_stale: bool = False
+    stale_after_seconds: int = DEFAULT_STALE_TAKEOVER_SECONDS
+    heartbeat_interval_seconds: int = DEFAULT_HEARTBEAT_INTERVAL_SECONDS
+
+
+_LEGACY_ACQUIRE_POS = ("scope", "token", "run_id", "ttl_seconds")
+_LEGACY_ACQUIRE_DEFAULTS: dict[str, Any] = {
+    "repos": (),
+    "steal_stale": False,
+    "stale_after_seconds": DEFAULT_STALE_TAKEOVER_SECONDS,
+    "heartbeat_interval_seconds": DEFAULT_HEARTBEAT_INTERVAL_SECONDS,
+}
+
+
+def _resolve_lease_request(
+    request: LeaseRequest | str | None,
+    legacy_args: tuple[Any, ...],
+    legacy_kwargs: dict[str, Any],
+) -> LeaseRequest:
+    if isinstance(request, LeaseRequest):
+        if legacy_args or legacy_kwargs:
+            raise TypeError(
+                "acquire() takes no extra arguments when given a LeaseRequest"
+            )
+        return request
+    pos_vals = (() if request is None else (request,)) + legacy_args
+    if len(pos_vals) > len(_LEGACY_ACQUIRE_POS):
+        raise TypeError(
+            f"acquire() takes at most 5 positional arguments ({len(pos_vals) + 1} given)"
+        )
+    bound: dict[str, Any] = {}
+    for name, val in zip(_LEGACY_ACQUIRE_POS, pos_vals, strict=False):
+        bound[name] = val
+    allowed = set(_LEGACY_ACQUIRE_POS) | set(_LEGACY_ACQUIRE_DEFAULTS)
+    for key, val in legacy_kwargs.items():
+        if key not in allowed:
+            raise TypeError(f"acquire() got an unexpected keyword argument {key!r}")
+        if key in bound:
+            raise TypeError(f"acquire() got multiple values for argument {key!r}")
+        bound[key] = val
+    missing = [name for name in _LEGACY_ACQUIRE_POS if name not in bound]
+    if missing:
+        raise TypeError(f"acquire() missing required arguments: {', '.join(missing)}")
+    return LeaseRequest(
+        scope=bound["scope"],
+        token=bound["token"],
+        run_id=bound["run_id"],
+        ttl_seconds=bound["ttl_seconds"],
+        repos=bound.get("repos", _LEGACY_ACQUIRE_DEFAULTS["repos"]),
+        steal_stale=bound.get("steal_stale", _LEGACY_ACQUIRE_DEFAULTS["steal_stale"]),
+        stale_after_seconds=bound.get(
+            "stale_after_seconds", _LEGACY_ACQUIRE_DEFAULTS["stale_after_seconds"]
+        ),
+        heartbeat_interval_seconds=bound.get(
+            "heartbeat_interval_seconds",
+            _LEGACY_ACQUIRE_DEFAULTS["heartbeat_interval_seconds"],
+        ),
+    )
+
+
 def acquire(
     path: Path,
-    scope: str,
-    token: str | None,
-    run_id: str | None,
-    ttl_seconds: int,
-    *,
-    repos: tuple[str, ...] = (),
-    steal_stale: bool = False,
-    stale_after_seconds: int = DEFAULT_STALE_TAKEOVER_SECONDS,
-    heartbeat_interval_seconds: int = DEFAULT_HEARTBEAT_INTERVAL_SECONDS,
+    request: LeaseRequest | str | None = None,
+    *legacy_args: Any,
+    **legacy_kwargs: Any,
 ) -> dict[str, Any]:
+    req = _resolve_lease_request(request, legacy_args, legacy_kwargs)
+    scope = req.scope
+    token = req.token
+    run_id = req.run_id
+    ttl_seconds = req.ttl_seconds
+    repos = req.repos
+    steal_stale = req.steal_stale
+    stale_after_seconds = req.stale_after_seconds
+    heartbeat_interval_seconds = req.heartbeat_interval_seconds
     now = datetime.now(UTC)
     current = load_lease(path)
     reclaimed_stale = False

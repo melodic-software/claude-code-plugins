@@ -18,10 +18,22 @@ mix(video, clips, out, seconds, profile)         narration clips placed at their
 
 import shlex
 import subprocess
+from dataclasses import dataclass
 from pathlib import Path
+from typing import Any
+
+
+@dataclass(frozen=True)
+class StillsOptions:
+    profile: str = "reviewer-stills"
+    audio: str | Path | None = None
+    srt: str | Path | None = None
+    ass: str | Path | None = None
+    cwd: str | Path | None = None
+
 
 _SOFT = ["-c:s", "mov_text", "-metadata:s:s:0", "language=eng"]
-PROFILES = {
+PROFILES: dict[str, dict[str, Any]] = {
     "explainer-manim": {
         "video": ["-c:v", "copy"],
         "audio": ["-c:a", "aac"],
@@ -190,10 +202,34 @@ def concat_list(frames):
     return "\n".join(lines) + "\n"
 
 
-def stills(
-    frames, out, profile="reviewer-stills", audio=None, srt=None, ass=None, cwd=None
-):
+def stills(frames, out, profile_or_opts="reviewer-stills", *args, **kwargs):
     """frames: [(png, seconds)], all in cwd (relative names keep the filter arguments free of escaping)."""
+    if isinstance(profile_or_opts, StillsOptions):
+        if args or kwargs:
+            raise TypeError("pass either StillsOptions or keyword options, not both")
+        opts = profile_or_opts
+    else:
+        names = ("audio", "srt", "ass", "cwd")
+        resolved: dict[str, Any] = {
+            "profile": profile_or_opts,
+            **dict(zip(names, args)),
+        }
+        if "profile" in kwargs:
+            resolved["profile"] = kwargs.pop("profile")
+        for key, val in kwargs.items():
+            if key not in names:
+                raise TypeError(f"unexpected keyword argument {key!r}")
+            if key in resolved:
+                raise TypeError(f"multiple values for argument {key!r}")
+            resolved[key] = val
+        opts = StillsOptions(**resolved)
+    profile, audio, srt, ass, cwd = (
+        opts.profile,
+        opts.audio,
+        opts.srt,
+        opts.ass,
+        opts.cwd,
+    )
     p = PROFILES[profile]
     cwd = Path(cwd or Path(frames[0][0]).parent)
     (cwd / "frames.ffconcat").write_text(concat_list(frames), encoding="utf-8")
@@ -206,7 +242,7 @@ def stills(
         + (f",ass={Path(ass).name}" if ass else "")
         + ",format=yuv420p"
     )
-    args = ["-f", "concat", "-safe", "0", "-i", "frames.ffconcat"]
+    args: list[Any] = ["-f", "concat", "-safe", "0", "-i", "frames.ffconcat"]
     maps = ["-map", "0:v:0"]
     if audio:
         args += ["-i", audio]

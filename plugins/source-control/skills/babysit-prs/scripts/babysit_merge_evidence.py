@@ -14,6 +14,7 @@ from typing import Any
 import diff_risk
 from babysit_gh import (
     GraphQLUnavailableError,
+    LaneRunOptions,
     main_review_critical,
     main_review_stop,
     pull_request_commits_once,
@@ -129,8 +130,10 @@ def _lane_evidence(
         [bm.review_evidence.LANES[bm.review_evidence.SEVERITY_LANE]]
         if main
         else bm.review_evidence.LANES.values(),
-        str(req.pr.get("created_at") or ""),
-        read_env,
+        LaneRunOptions(
+            created_at=str(req.pr.get("created_at") or ""),
+            env_overrides=read_env,
+        ),
     )
 
     def human(actor: Any) -> bool:

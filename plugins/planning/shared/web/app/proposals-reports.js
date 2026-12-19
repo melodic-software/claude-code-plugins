@@ -125,7 +125,7 @@ export function initProposalsReports(ctx) {
         li.dataset.kind = "image"; img.src = x.url; img.alt = "";
         thumb.append(img, zoomTag()); v.append(thumb, E("span", "vf-ref-cap", cap));
         v.setAttribute("aria-label", `View larger: ${cap}`);
-        v.onclick = () => ctx.fn.openLb("att", null, i, v, all, "Not sent yet");
+        v.onclick = () => ctx.fn.openLb("att", null, i, v, { items: all, meta: "Not sent yet" });
         const rm = ibtn("vf-tbtn vf-icon-btn vf-ref-x", "x", sl.shots.length > 1 ? `Remove screenshot ${i + 1}` : "Remove the screenshot");
         rm.onclick = () => {
           sl.shots.splice(i, 1); paint(); changed();
@@ -240,7 +240,8 @@ export function initProposalsReports(ctx) {
     sync(myRepList, mine, r => r.id, makeMyRep, fillMyRep);
   }
 
-  function renderProposals(S, me, mod, owner, cur, preparing, nextN) {
+  function renderProposals(S, ...rest) {
+    const [me, mod, owner, cur, preparing, nextN] = rest;
     const { propRow, myProp, proposeBtn, railFoot } = ctx.dom;
     const props = S.ideas.filter(i => i.status === "new").sort((a, b) => b.ts - a.ts);
     const notPlaced = S.ideas.filter(i => i.status === "notplaced").sort((a, b) => b.ts - a.ts);

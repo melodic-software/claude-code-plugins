@@ -17,6 +17,7 @@ import pathlib
 import subprocess
 import sys
 import unittest
+from dataclasses import dataclass, field
 from typing import Any
 from unittest import mock
 
@@ -98,14 +99,18 @@ SYNCED = {
 }
 
 
-def skill_text(
-    version: str = "0.1.23",
-    sha: str = "a180691e3dfe0b55afdcc7a54f24bf7404186513",
-    synced: str = "2026-11-03",
-    tools: str = "Bash(playwright-cli:*)",
-    extra_front: list[str] | None = None,
-    body: list[str] | None = None,
-) -> str:
+@dataclass(frozen=True)
+class _SkillTextSpec:
+    version: str = "0.1.23"
+    sha: str = "a180691e3dfe0b55afdcc7a54f24bf7404186513"
+    synced: str = "2026-11-03"
+    tools: str = "Bash(playwright-cli:*)"
+    extra_front: list[str] | None = None
+    body: list[str] | None = None
+
+
+def skill_text(**kwargs: Any) -> str:
+    spec = _SkillTextSpec(**kwargs)
     return "\n".join(
         [
             "---",
@@ -113,14 +118,14 @@ def skill_text(
             'argument-hint: "[update] [--check|--apply]"',
             "user-invocable: true",
             "disable-model-invocation: false",
-            f"allowed-tools: {tools}",
-            *(extra_front or []),
+            f"allowed-tools: {spec.tools}",
+            *(spec.extra_front or []),
             "metadata:",
             "  source: https://github.com/microsoft/playwright-cli",
             '  upstream-package: "@playwright/cli"',
-            f"  upstream-version: {version}",
-            f"  upstream-sha: {sha}",
-            f"  synced: {synced}",
+            f"  upstream-version: {spec.version}",
+            f"  upstream-sha: {spec.sha}",
+            f"  synced: {spec.synced}",
             "  workflow-stage: test",
             "  summary: Live E2E browser automation with disk-written artifacts",
             "---",
@@ -128,7 +133,7 @@ def skill_text(
             "# Playwright CLI, live browser automation",
             "",
             "- `playwright-cli`: !`command -v playwright-cli 2>/dev/null || echo absent`",
-            *(body or ["Defaults as of 2026-10-07."]),
+            *(spec.body or ["Defaults as of 2026-10-07."]),
             "",
         ]
     )
@@ -237,23 +242,28 @@ def linked(author: dict[str, Any], number: int = ISSUE) -> dict[str, Any]:
     }
 
 
-def judge(
-    title: str = TITLE,
-    body: str = BODY,
-    author: dict[str, Any] = ACTIONS,
-    edited: tuple[str, dict[str, Any]] | None = None,
-    files: Any = PAGE_ONLY,
-    also: list[dict[str, Any]] | None = None,
-    texts: dict[str, str] | None = None,
-) -> tuple[bool, FakeGitHub]:
+@dataclass(frozen=True)
+class _JudgeSpec:
+    title: str = TITLE
+    body: str = BODY
+    author: dict[str, Any] | None = None
+    edited: tuple[str, dict[str, Any]] | None = None
+    files: Any = field(default_factory=lambda: PAGE_ONLY)
+    also: list[dict[str, Any]] | None = None
+    texts: dict[str, str] | None = None
+
+
+def judge(**kwargs: Any) -> tuple[bool, FakeGitHub]:
+    spec = _JudgeSpec(**kwargs)
+    author = ACTIONS if spec.author is None else spec.author
     issue = {
-        "title": title,
-        "body": body,
+        "title": spec.title,
+        "body": spec.body,
         "author": author,
-        "lastEditedAt": edited[0] if edited else None,
-        "editor": edited[1] if edited else None,
+        "lastEditedAt": spec.edited[0] if spec.edited else None,
+        "editor": spec.edited[1] if spec.edited else None,
     }
-    fake = FakeGitHub(issue, files, texts)
+    fake = FakeGitHub(issue, spec.files, spec.texts)
     with (
         mock.patch.dict("os.environ", {}, clear=False) as env,
         mock.patch.object(postmerge, "gh_capture", side_effect=fake),
@@ -261,7 +271,7 @@ def judge(
     ):
         env.pop("BABYSIT_RUN_CACHE", None)
         reader = ve.Reader(REPO, "main", agent_identity=None)
-        record = {"linked_issues": [*(also or []), linked(author)]}
+        record = {"linked_issues": [*(spec.also or []), linked(author)]}
         return reader._trusted_spec(record, PR, HEAD), fake
 
 

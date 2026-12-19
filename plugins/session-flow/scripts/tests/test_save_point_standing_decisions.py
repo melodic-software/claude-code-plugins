@@ -9,7 +9,9 @@ from __future__ import annotations
 
 import json
 import os
+from dataclasses import dataclass
 from pathlib import Path
+from typing import Any
 
 from shape4_chain import SIDS
 from test_save_point import (
@@ -60,20 +62,25 @@ def slots_for(
     return slots
 
 
+@dataclass(frozen=True)
+class RoleHopOptions:
+    k: int = 1
+    flag: bool = True
+    values: dict[str, str] | None = None
+    retire: list[dict[str, str]] | None = None
+
+
 def role_hop(
     repo: Path,
     tmp_path: Path,
     previous: Path | None = None,
-    *,
-    k: int = 1,
-    flag: bool = True,
-    values: dict[str, str] | None = None,
-    retire: list[dict[str, str]] | None = None,
+    **options: Any,
 ) -> Path:
-    made = role_new(repo, tmp_path, previous, k=k, flag=flag)
+    opts = RoleHopOptions(**options)
+    made = role_new(repo, tmp_path, previous, k=opts.k, flag=opts.flag)
     assert made.returncode == 0, err(made)
     path = Path(out(made).strip())
-    slots = slots_for(path, tmp_path, values, retire)
+    slots = slots_for(path, tmp_path, opts.values, opts.retire)
     filled = run("fill", str(path), "--slots", str(slots))
     assert filled.returncode == 0, err(filled) + out(filled)
     return path

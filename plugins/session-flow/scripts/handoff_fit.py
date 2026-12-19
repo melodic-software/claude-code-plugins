@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import json
 from pathlib import Path
+from typing import NamedTuple
 
 from handoff_chain import moved_heading, section_spans
 
@@ -111,15 +112,18 @@ def _content(line: str) -> str:
     return line.rstrip("\r\n")
 
 
+class FitOptions(NamedTuple):
+    movable: tuple[str, ...]
+    cap: int
+    rel: str
+    hop_number: int
+    term: str
+
+
 def fit(
     hot: list[str],
     hop: list[str],
-    *,
-    movable: tuple[str, ...],
-    cap: int,
-    rel: str,
-    hop_number: int,
-    term: str,
+    options: FitOptions,
 ) -> tuple[list[str], list[str], list[str]]:
     """Move whole movable sections, in MOVE_ORDER, out of the handoff file's lines
     into this hop's file under `## <Section> (h<k>)`, each leaving a pointer,
@@ -127,8 +131,8 @@ def fit(
     returns the hot lines, the hop lines and the moved section names."""
     hot, hop = list(hot), list(hop)
     moved: list[str] = []
-    for title in sorted(movable, key=MOVE_ORDER.index):
-        if size_of(hot) <= cap:
+    for title in sorted(options.movable, key=MOVE_ORDER.index):
+        if size_of(hot) <= options.cap:
             break
         content = [_content(line) for line in hot]
         span = next(
@@ -141,11 +145,20 @@ def fit(
         body = _trim(content[at + 1 : end])
         if not body or (len(body) == 1 and body[0].startswith(MOVED_PREFIX)):
             continue
-        heading = moved_heading(title, hop_number)
-        hot[at + 1 : end] = [term, f"{MOVED_PREFIX}{rel}#{heading}{term}", term]
+        heading = moved_heading(title, options.hop_number)
+        hot[at + 1 : end] = [
+            options.term,
+            f"{MOVED_PREFIX}{options.rel}#{heading}{options.term}",
+            options.term,
+        ]
         if hop and not hop[-1].endswith(("\n", "\r")):
-            hop[-1] += term
-        hop += [term, f"## {heading}{term}", term, *(line + term for line in body)]
+            hop[-1] += options.term
+        hop += [
+            options.term,
+            f"## {heading}{options.term}",
+            options.term,
+            *(line + options.term for line in body),
+        ]
         moved.append(title)
     return hot, hop, moved
 

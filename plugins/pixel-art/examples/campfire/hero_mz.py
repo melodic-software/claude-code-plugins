@@ -39,7 +39,9 @@ class Canvas:
             for x in range(x0, x0 + w):
                 self.put(x, y, mat)
 
-    def ellipse(self, cx, cy, rx, ry, mat, clip=None):
+    def ellipse(self, center, radii, mat, clip=None):
+        cx, cy = center
+        rx, ry = radii
         for y in range(int(cy - ry) - 1, int(cy + ry) + 2):
             for x in range(int(cx - rx) - 1, int(cx + rx) + 2):
                 if ((x + 0.5 - cx) / rx) ** 2 + ((y + 0.5 - cy) / ry) ** 2 <= 1 and (
@@ -125,13 +127,11 @@ def draw(direction, step):
             swing = step * (1 if i == 0 else -1)
             c.rect(ax, top + 22 + max(0, swing), 4, 7, "sleeve")
             c.rect(ax, top + 29 + max(0, swing), 4, 2, "skin")
-    c.ellipse(24, top + 11, 11.5, 11, "skin")
+    c.ellipse((24, top + 11), (11.5, 11), "skin")
     if direction == "down":
         c.ellipse(
-            24,
-            top + 8,
-            12.5,
-            9,
+            (24, top + 8),
+            (12.5, 9),
             "hair",
             clip=lambda x, y: y < top + 8 or x < 15 or x > 32,
         )
@@ -140,14 +140,17 @@ def draw(direction, step):
             c.rect(x, top + 12, 2, 4, "eye")
             c.put(x, top + 12, "white")
     elif direction == "up":
-        c.ellipse(24, top + 10, 12.5, 11.5, "hair")
+        c.ellipse((24, top + 10), (12.5, 11.5), "hair")
     else:
         c.ellipse(
-            26, top + 9, 11.5, 10, "hair", clip=lambda x, y: y < top + 8 or x > 25
+            (26, top + 9),
+            (11.5, 10),
+            "hair",
+            clip=lambda x, y: y < top + 8 or x > 25,
         )
         c.rect(14, top + 6, 11, 3, "hair")
         c.put(12, top + 15, "skin")
-        c.ellipse(25, top + 13, 1.6, 2.5, "ear")
+        c.ellipse((25, top + 13), (1.6, 2.5), "ear")
         c.rect(15, top + 12, 2, 4, "eye")
         c.put(15, top + 12, "white")
     return c

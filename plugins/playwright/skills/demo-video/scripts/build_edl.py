@@ -40,7 +40,6 @@ from pathlib import Path
 from typing import Any, NoReturn
 
 import numpy as np
-
 from crop_geometry import crop_box, crop_scale
 from demo_common import (
     SMOOTH_PEAK_A,
@@ -61,35 +60,25 @@ from edl_document import (
     step_summaries,
     title_card,
 )
+from edl_focus import (
+    CROP_OFF,
+    STYLE_OFF,
+    FocusPage,
+    FocusRequest,
+    contains,
+    in_shot,
+    parse_layers,
+)
 from edl_rules import camera_rules, source_rules
 from edl_segments import PlanOptions, SegmentPlan
 from edl_steps import Replay
 from edl_timeline import OutputTimeline, load_clips
 
-LAYERS = ("title", "camera", "cursor", "ripple", "captions", "narration")
-STYLE_OFF = {"produced": set(), "plain": {"title", "camera", "captions"}}
-CROP_OFF = ("title", "camera", "captions")
 
-
-def parse_layers(style, spec, audio_dir=None):
-    """The style decides which layers exist (plain has no title, camera or captions); a toggle set to
-    off or false removes its layer in either style, and on or true keeps the style's choice.
-    Narration exists when there is an audio directory to play."""
-    layers = {k: k not in STYLE_OFF[style] for k in LAYERS}
-    layers["narration"] = bool(audio_dir)
-    for item in filter(None, (spec or "").split(",")):
-        name, _, value = item.partition("=")
-        if name not in LAYERS or value not in ("on", "off", "true", "false"):
-            raise SystemExit(
-                f"--layers: expected NAME=on|off with NAME in {LAYERS}, got {item!r}"
-            )
-        if value in ("off", "false"):
-            layers[name] = False
-    return layers
-
-
-def counts(integ: Any, x0: Any, y0: Any, x1: Any, y1: Any, W: int, H: int) -> Any:
+def counts(integ: Any, box: tuple[Any, Any, Any, Any], size: tuple[int, int]) -> Any:
     """Vectorized area counts on an integral image; x*/y* broadcast to one shape."""
+    x0, y0, x1, y1 = box
+    W, H = size
     x0 = np.clip(np.floor(x0), 0, W).astype(int)
     x1 = np.clip(np.ceil(x1), 0, W).astype(int)
     y0 = np.clip(np.floor(y0), 0, H).astype(int)
@@ -98,9 +87,11 @@ def counts(integ: Any, x0: Any, y0: Any, x1: Any, y1: Any, W: int, H: int) -> An
 
 
 def move_seconds(
-    origin: Any, z: float, X: Any, Y: Any, W: int, H: int, motion: Any
+    origin: Any, z: float, grid: tuple[Any, Any], size: tuple[int, int], motion: Any
 ) -> Any:
     """move_duration from `origin` to every candidate rect (zoom z, top-left X, Y), vectorized."""
+    X, Y = grid
+    W, H = size
     z0 = W / origin[2]
     dz = abs(math.log(z / z0))
     c0x, c0y = origin[0] + origin[2] / 2, origin[1] + origin[3] / 2
@@ -127,26 +118,21 @@ def move_seconds(
     return t * 1.02
 
 
-def focus_rect(
-    ink,
-    block,
-    target,
-    W,
-    H,
-    cfg,
-    pill_w,
-    zrange,
-    prefer=None,
-    origin=None,
-    budget=None,
-    exit_budget=None,
-):
+def focus_rect(page: FocusPage, req: FocusRequest):
     """The shot for a block: highest zoom in zrange (aspect W:H) that holds the block with safe-margin
     headroom on every edge that is not the page boundary, puts every other edge in a gutter, leaves a
     caption anchor (primary first, else the fallback) on empty page, and, with `budget`, is reachable
     from `origin` in that many seconds inside the motion limits. Among those, the one nearest the
     preferred center (block center pulled halfway toward the target, or `prefer`).
     Returns (rect, zoom, anchor) or (None, 1.0, None)."""
+    ink, (W, H), cfg, pill_w = page.ink, page.size, page.cfg, page.pill_w
+    block, target, zrange = req.block, req.target, req.zrange
+    prefer, origin, budget, exit_budget = (
+        req.prefer,
+        req.origin,
+        req.budget,
+        req.exit_budget,
+    )
     cam, cap = cfg["camera"], cfg["captions"]
     zmin, zmax = zrange
     if block is not None:
@@ -175,24 +161,28 @@ def focus_rect(
             lo_y = (Y < 0.5) & (by >= 0) | (by - Y >= m)
             hi_y = (Y + h > H - 0.5) & (by + bh <= H) | (Y + h - (by + bh) >= m)
             ok &= lo_x & hi_x & lo_y & hi_y
-        left = np.where(X > 0.5, counts(integ, X - band, Y, X + band, Y + h, W, H), 0)
+        left = np.where(
+            X > 0.5, counts(integ, (X - band, Y, X + band, Y + h), (W, H)), 0
+        )
         right = np.where(
             X + w < W - 0.5,
-            counts(integ, X + w - band, Y, X + w + band, Y + h, W, H),
+            counts(integ, (X + w - band, Y, X + w + band, Y + h), (W, H)),
             0,
         )
-        top = np.where(Y > 0.5, counts(integ, X, Y - band, X + w, Y + band, W, H), 0)
+        top = np.where(
+            Y > 0.5, counts(integ, (X, Y - band, X + w, Y + band), (W, H)), 0
+        )
         bottom = np.where(
             Y + h < H - 0.5,
-            counts(integ, X, Y + h - band, X + w, Y + h + band, W, H),
+            counts(integ, (X, Y + h - band, X + w, Y + h + band), (W, H)),
             0,
         )
         ok &= (left <= limit) & (right <= limit) & (top <= limit) & (bottom <= limit)
         if budget is not None and origin is not None:
-            ok &= move_seconds(origin, z, X, Y, W, H, cfg["motion"]) <= budget
+            ok &= move_seconds(origin, z, (X, Y), (W, H), cfg["motion"]) <= budget
         if exit_budget is not None:
             ok &= (
-                move_seconds([0.0, 0.0, W, H], z, X, Y, W, H, cfg["motion"])
+                move_seconds([0.0, 0.0, W, H], z, (X, Y), (W, H), cfg["motion"])
                 <= exit_budget
             )
         if not ok.any():
@@ -202,12 +192,13 @@ def focus_rect(
             ax, ay, aw, ah = anchor_box(anchor, pill_w, W, H, cfg)
             area = counts(
                 integ,
-                X + (ax - clear) / z,
-                Y + (ay - clear) / z,
-                X + (ax + aw + clear) / z,
-                Y + (ay + ah + clear) / z,
-                W,
-                H,
+                (
+                    X + (ax - clear) / z,
+                    Y + (ay - clear) / z,
+                    X + (ax + aw + clear) / z,
+                    Y + (ay + ah + clear) / z,
+                ),
+                (W, H),
             )
             good = ok & (area <= limit)
             if good.any():
@@ -241,26 +232,6 @@ def union_ink(keys, W, H, word_gap):
         ink.mask.astype(np.float64).cumsum(0).cumsum(1), ((1, 0), (1, 0))
     )
     return ink
-
-
-def in_shot(r: Any, tb: Any, W: int, H: int, margin: float) -> bool:
-    """quality_control.py's target-headroom test: the box is inside rect r with `margin` on every side that is
-    not the page boundary."""
-    return (
-        (tb[0] >= r[0] + margin or r[0] < 1)
-        and (tb[1] >= r[1] + margin or r[1] < 1)
-        and (tb[0] + tb[2] <= r[0] + r[2] - margin or r[0] + r[2] > W - 1)
-        and (tb[1] + tb[3] <= r[1] + r[3] - margin or r[1] + r[3] > H - 1)
-    )
-
-
-def contains(outer, inner, margin=0.0):
-    return (
-        inner[0] >= outer[0] + margin
-        and inner[1] >= outer[1] + margin
-        and inner[0] + inner[2] <= outer[0] + outer[2] - margin
-        and inner[1] + inner[3] <= outer[1] + outer[3] - margin
-    )
 
 
 def main(argv=None):
@@ -460,7 +431,7 @@ def main(argv=None):
             and contains(cur, tb, CAM["safe_margin"] * cur[2] / W)
             and all(
                 v <= CAM["edge_ink"]
-                for v in edge_ink(ink, cur, CAM["gutter_band"], W, H).values()
+                for v in edge_ink(ink, cur, CAM["gutter_band"], (W, H)).values()
             )
         )
         if held:
@@ -468,11 +439,31 @@ def main(argv=None):
         elif not layers["camera"]:
             shot = None
         else:
-            fr = [ink, stp["block"] or pad_block(tb), tb, W, H, cfg, pw, zr_shot]
+            page = FocusPage(ink=ink, size=(W, H), cfg=cfg, pill_w=pw)
+            block = stp["block"] or pad_block(tb)
             exit_b = 1.0 if stp["navigates"] else None
-            shot = focus_rect(*fr, origin=cur, budget=budget, exit_budget=exit_b)[0]
+            shot = focus_rect(
+                page,
+                FocusRequest(
+                    zrange=zr_shot,
+                    block=block,
+                    target=tb,
+                    origin=cur,
+                    budget=budget,
+                    exit_budget=exit_b,
+                ),
+            )[0]
             if shot is None:
-                shot = focus_rect(*fr, origin=cur, exit_budget=exit_b)[0]
+                shot = focus_rect(
+                    page,
+                    FocusRequest(
+                        zrange=zr_shot,
+                        block=block,
+                        target=tb,
+                        origin=cur,
+                        exit_budget=exit_b,
+                    ),
+                )[0]
                 if shot:
                     stp["travel"] = (
                         move_duration(cur, shot, 0.0, W, MOT) - budget + P["move"]
@@ -496,17 +487,15 @@ def main(argv=None):
                 )
                 ink_r = Ink(capture_at(st["t"]), W, H, CAM["word_gap"], st.get("modal"))
             r = focus_rect(
-                ink_r,
-                res_box,
-                typ["box"],
-                W,
-                H,
-                cfg,
-                pw,
-                zr_shot,
-                origin=cur,
-                budget=P["open_modal"] + 0.35,
-                exit_budget=1.0 if stp["navigates"] else None,
+                FocusPage(ink=ink_r, size=(W, H), cfg=cfg, pill_w=pw),
+                FocusRequest(
+                    zrange=zr_shot,
+                    block=res_box,
+                    target=typ["box"],
+                    origin=cur,
+                    budget=P["open_modal"] + 0.35,
+                    exit_budget=1.0 if stp["navigates"] else None,
+                ),
             )[0]
             stp["type_rect"] = r
             stp["type_move"] = move_duration(cur, r, 0.0, W, MOT) if r else 0.0
@@ -517,33 +506,28 @@ def main(argv=None):
             if layers["camera"]:
                 ink_l = Ink(capture_at(st["t"]), W, H, CAM["word_gap"])
                 lpw = max(pw, pill_width(nxt["caption"], cfg, a.font)) if nxt else pw
+                land_page = FocusPage(ink=ink_l, size=(W, H), cfg=cfg, pill_w=lpw)
                 if nxt:
                     nb = nxt["ck"].get("block") or pad_block(nxt["ck"]["box"])
                     r = focus_rect(
-                        ink_l,
-                        nb,
-                        nxt["ck"]["box"],
-                        W,
-                        H,
-                        cfg,
-                        lpw,
-                        zr_land,
-                        origin=full,
-                        budget=1.0,
+                        land_page,
+                        FocusRequest(
+                            zrange=zr_land,
+                            block=nb,
+                            target=nxt["ck"]["box"],
+                            origin=full,
+                            budget=1.0,
+                        ),
                     )[0]
                 else:
                     r = focus_rect(
-                        ink_l,
-                        None,
-                        None,
-                        W,
-                        H,
-                        cfg,
-                        lpw,
-                        zr_land,
-                        prefer=ink_l.centroid(),
-                        origin=full,
-                        budget=1.0,
+                        land_page,
+                        FocusRequest(
+                            zrange=zr_land,
+                            prefer=ink_l.centroid(),
+                            origin=full,
+                            budget=1.0,
+                        ),
                     )[0]
                 stp["land_rect"] = r
                 cur = r or full
@@ -627,9 +611,12 @@ def main(argv=None):
             r[1] + (ay + ah + k_) / z,
         )
 
-    def anchor_clear(r0, r1, m0, m1, a0, a1, pw, step=0.1):
+    def anchor_clear(rects, move_span, sample_span, pw, step=0.1):
         """Whether one caption anchor stays on empty page at every caption sample of [a0, a1] while
         the camera holds r0, eases to r1 over [m0, m1] and holds r1."""
+        r0, r1 = rects
+        m0, m1 = move_span
+        a0, a1 = sample_span
         occ = dict.fromkeys(CAP["anchors"], 0.0)
         t = a0
         while t <= a1 + 1e-9:
@@ -697,7 +684,10 @@ def main(argv=None):
         z = W / r[2]
         targets = [s["ck"]["box"] for s in steps if a0 <= out_of(s["ck"]["t"]) <= b]
         for zr in ranges:
-            cand = focus_rect(ink, None, None, W, H, cfg, pw, zr, prefer=center)[0]
+            cand = focus_rect(
+                FocusPage(ink=ink, size=(W, H), cfg=cfg, pill_w=pw),
+                FocusRequest(zrange=zr, prefer=center),
+            )[0]
             if (
                 not cand
                 or abs(W / cand[2] - z) < 0.02
@@ -714,9 +704,9 @@ def main(argv=None):
             t_in, t_out = a0 + still, b - still - d_out
             if t_out - (t_in + d_in) < still:
                 continue
-            if anchor_clear(r, cand, t_in, t_in + d_in, a0, t_out, pw) and anchor_clear(
-                cand, r, t_out, t_out + d_out, t_out, b, pw
-            ):
+            if anchor_clear(
+                (r, cand), (t_in, t_in + d_in), (a0, t_out), pw
+            ) and anchor_clear((cand, r), (t_out, t_out + d_out), (t_out, b), pw):
                 cam.extend(
                     {"t": round(t, 4), "rect": q}
                     for t, q in (
@@ -812,7 +802,8 @@ def main(argv=None):
             cands = []
             for zr in ranges:
                 cand, _, _ = focus_rect(
-                    ink, None, None, W, H, cfg, pw, zr, prefer=center
+                    FocusPage(ink=ink, size=(W, H), cfg=cfg, pill_w=pw),
+                    FocusRequest(zrange=zr, prefer=center),
                 )
                 if (
                     not cand
@@ -831,7 +822,7 @@ def main(argv=None):
                     > nxt[1] - nxt[0] + 1e-3
                 ):
                     continue
-                if anchor_clear(r, cand, t_s, t_e, a0, a1, pw):
+                if anchor_clear((r, cand), (t_s, t_e), (a0, a1), pw):
                     cands.append(cand)
             onward = [
                 c for c in cands if rb is None or a0 != g0 or keeps_direction(rb, r, c)
@@ -891,7 +882,7 @@ def main(argv=None):
     for c in captions:
         w = pill_width(c["text"], cfg, a.font)
         stp = next(s for s in steps if s["id"] == c["step"])
-        occ = {name: 0.0 for name in CAP["anchors"]}
+        occ = dict.fromkeys(CAP["anchors"], 0.0)
         t = c["span"][0]
         while t <= c["span"][1]:
             r = rect_at(t)
@@ -970,7 +961,7 @@ def main(argv=None):
                 )
                 bad = {
                     e: v
-                    for e, v in edge_ink(ink, r, CAM["gutter_band"], W, H).items()
+                    for e, v in edge_ink(ink, r, CAM["gutter_band"], (W, H)).items()
                     if v > CAM["edge_ink"]
                 }
                 if bad:

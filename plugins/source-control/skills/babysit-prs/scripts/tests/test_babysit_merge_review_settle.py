@@ -19,6 +19,7 @@ import io
 import pathlib
 import sys
 import unittest
+from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 from typing import Any
 from unittest import mock
@@ -84,21 +85,23 @@ def _commit_payload(committed_at: str) -> dict[str, Any]:
     return {"commit": {"committer": {"date": committed_at}}}
 
 
+@dataclass(frozen=True)
+class _EvaluateSpec:
+    settle: merge.ReviewSettleConfig | None = SETTLE
+    reviews: list[dict[str, Any]] | None = None
+    review_comments: list[dict[str, Any]] | None = None
+    head_committed_at: str | None = "2026-07-26T21:44:00Z"
+    commit_read_fails: bool = False
+    check_starts: list[str] | None = None
+    check_name: str = "ci-gate"
+    pr: dict[str, Any] | None = None
+
+
 class SettleHarness(unittest.TestCase):
     """Run `evaluate` with the gh seams stubbed and the hold configured."""
 
-    def _evaluate(
-        self,
-        *,
-        settle: merge.ReviewSettleConfig | None = SETTLE,
-        reviews: list[dict[str, Any]] | None = None,
-        review_comments: list[dict[str, Any]] | None = None,
-        head_committed_at: str | None = "2026-07-26T21:44:00Z",
-        commit_read_fails: bool = False,
-        check_starts: list[str] | None = None,
-        check_name: str = "ci-gate",
-        pr: dict[str, Any] | None = None,
-    ) -> dict[str, Any]:
+    def _evaluate(self, **kwargs: Any) -> dict[str, Any]:
+        spec = _EvaluateSpec(**kwargs)
         calls: list[list[str]] = []
 
         def gh_json(args: list[str]) -> Any:
@@ -106,29 +109,29 @@ class SettleHarness(unittest.TestCase):
             if args[0] == "api" and "/compare/" in args[1]:
                 return UP_TO_DATE
             if args[:2] == ["pr", "view"]:
-                base = pr if pr is not None else _pr()
-                if check_starts is not None:
+                base = spec.pr if spec.pr is not None else _pr()
+                if spec.check_starts is not None:
                     base = dict(
                         base,
                         statusCheckRollup=[
                             {
                                 "__typename": "CheckRun",
-                                "name": check_name,
+                                "name": spec.check_name,
                                 "workflowName": "ci",
                                 "status": "COMPLETED",
                                 "conclusion": "SUCCESS",
                                 "startedAt": started,
                             }
-                            for started in check_starts
+                            for started in spec.check_starts
                         ],
                     )
                 return base
             if args[0] == "api" and "/rules/branches/" in args[1]:
                 return RULES
             if args[0] == "api" and "/commits/" in args[1]:
-                if commit_read_fails:
+                if spec.commit_read_fails:
                     raise RuntimeError("simulated commit read failure")
-                return _commit_payload(head_committed_at or "")
+                return _commit_payload(spec.head_committed_at or "")
             raise AssertionError(f"unexpected gh_json call: {args}")
 
         with (
@@ -137,13 +140,13 @@ class SettleHarness(unittest.TestCase):
             mock.patch.object(
                 merge,
                 "fetch_pull_request_reviews",
-                return_value=(reviews or []),
+                return_value=(spec.reviews or []),
             ) as reviews_mock,
             mock.patch.object(merge, "fetch_issue_comments", return_value=[]),
             mock.patch.object(
                 merge,
                 "fetch_pull_request_review_comments",
-                return_value=(review_comments or []),
+                return_value=(spec.review_comments or []),
             ) as review_comments_mock,
             mock.patch.object(merge, "datetime", wraps=datetime) as clock,
         ):
@@ -157,7 +160,7 @@ class SettleHarness(unittest.TestCase):
                 False,
                 False,
                 None,
-                settle=settle,
+                settle=spec.settle,
             )
         result["_reviews_called"] = reviews_mock.called
         result["_review_comments_called"] = review_comments_mock.called

@@ -54,16 +54,28 @@ import subprocess
 import sys
 import time
 from collections import Counter
-from collections.abc import Callable, Iterator
-from datetime import datetime, timezone
+from collections.abc import Callable, Iterator, Sequence
+from dataclasses import dataclass
 from pathlib import Path
-from typing import Protocol
+from typing import Any, Protocol
 
 import claude_projects
 import friction_scan
 import redact
 import transcript_reader
-from transcript_values import UNKNOWN_ENTRYPOINT, epoch, version_key
+from transcript_values import (
+    UNKNOWN_ENTRYPOINT,
+    _DispatchScan,
+    _iso,
+    _label,
+    _number,
+    _obj,
+    _percentile,
+    _relpath,
+    census_keys,
+    epoch,
+    version_key,
+)
 
 RECORD_SCHEMA = "session-record/v2"
 HISTORY_SCHEMA = "history-prompt/v1"
@@ -106,154 +118,13 @@ CORRECTION_RE = re.compile(
     re.I,
 )
 CORRECTION_NEG = re.compile(r"never ?mind|stepped away|try again", re.I)
-FRUSTRATION_RE = re.compile(r"\b(wtf|god ?damn|damn|shit|crap|ffs|seriously|ugh)\b|!{2,}|\?{3,}", re.I)
-
-CENSUS_DEPTH = 3
-DYNAMIC_KEY = re.compile(r"^(toolu_|srvtoolu_|call_)|[/\\\s?:]|^[0-9a-f-]{16,}$|^\d+$")
-DATA_MAPS = frozenset({"trackedFileBackups", "answers", "wireToolInputs"})
-CENSUS_LABEL = re.compile(r"[A-Za-z0-9_.:-]{1,64}")
+FRUSTRATION_RE = re.compile(
+    r"\b(wtf|god ?damn|damn|shit|crap|ffs|seriously|ugh)\b|!{2,}|\?{3,}", re.I
+)
 
 TEXT_CAP_FLOOR = 4096
 TOO_LONG = "<too-long>"
 SUPPRESSED = "<suppressed>"
-
-
-def _obj(value: object) -> dict:
-    return value if isinstance(value, dict) else {}
-
-
-def _is_tool_result(content: object) -> bool:
-    return (
-        isinstance(content, list)
-        and bool(content)
-        and all(isinstance(block, dict) and block.get("type") == "tool_result" for block in content)
-    )
-
-
-class _DispatchScan:
-    """Per-subagent dispatch turn counts and stop/resume signals for `subagents.dispatches`."""
-
-    def __init__(self, agent_type: str | None) -> None:
-        self.agent_type = agent_type
-        self.first_ts: object = None
-        self.ids: set[str] = set()
-        self.last_stop: str | None = None
-        self.hit_max_turns = False
-        self.resumed_after_turn: int | None = None
-        self.resumed_after_max_turns = False
-
-    def add(self, record: dict) -> None:
-        if not self.first_ts:
-            self.first_ts = record.get("timestamp")
-        message = _obj(record.get("message"))
-        kind = record.get("type")
-        if kind == "assistant" and isinstance(message.get("id"), str) and message["id"]:
-            self.ids.add(message["id"])
-            stop = message.get("stop_reason")
-            self.last_stop = stop if isinstance(stop, str) else None
-            if self.last_stop == "max_turns":
-                self.hit_max_turns = True
-        elif kind == "user" and not _is_tool_result(message.get("content")):
-            if self.ids:
-                self.resumed_after_turn = len(self.ids)
-            if self.hit_max_turns:
-                self.resumed_after_max_turns = True
-
-    def row(self, scrub: Scrubber) -> dict:
-        day = self.first_ts[:10] if isinstance(self.first_ts, str) and len(self.first_ts) >= 10 else "unknown"
-        return {
-            "agent_type": scrub.key(self.agent_type) if self.agent_type is not None else None,
-            "date": day,
-            "turns": len(self.ids),
-            "last_stop_reason": self.last_stop,
-            "hit_max_turns": self.hit_max_turns,
-            "resumed_after_turn": self.resumed_after_turn,
-            "resumed_after_max_turns": self.resumed_after_max_turns,
-        }
-
-
-def _number(value: object) -> float:
-    return value if isinstance(value, (int, float)) and not isinstance(value, bool) else 0
-
-
-def _iso(epoch: float | None) -> str | None:
-    if epoch is None:
-        return None
-    return datetime.fromtimestamp(epoch, timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
-
-
-def _percentile(values: list[float], fraction: float) -> float | None:
-    if not values:
-        return None
-    ordered = sorted(values)
-    return ordered[min(len(ordered) - 1, int(round(fraction * (len(ordered) - 1))))]
-
-
-def _relpath(path: str, cwd: str | None) -> str:
-    if cwd:
-        try:
-            return Path(path).relative_to(cwd).as_posix()
-        except ValueError:
-            pass
-    return path
-
-
-def _norm_key(key: str, parent: str) -> str:
-    return "<*>" if parent in DATA_MAPS or len(key) > 40 or DYNAMIC_KEY.search(key) else key
-
-
-def _key_paths(obj: object, prefix: str, depth: int, out: set[str]) -> None:
-    if depth >= CENSUS_DEPTH:
-        return
-    if isinstance(obj, dict):
-        parent = prefix.rsplit(".", 1)[-1]
-        for key, value in obj.items():
-            path = f"{prefix}.{_norm_key(str(key), parent)}" if prefix else _norm_key(str(key), parent)
-            out.add(path)
-            if parent not in DATA_MAPS:
-                _key_paths(value, path, depth + 1, out)
-    elif isinstance(obj, list):
-        for item in obj[:50]:
-            if isinstance(item, dict):
-                kind = item.get("type")
-                base = f"{prefix}[]" + (f"<{kind}>" if isinstance(kind, str) else "")
-                for key, value in item.items():
-                    path = f"{base}.{_norm_key(str(key), '')}"
-                    out.add(path)
-                    _key_paths(value, path, depth + 1, out)
-
-
-def _label(value: object) -> str:
-    text = str(value)
-    return text if CENSUS_LABEL.fullmatch(text) else "<other>"
-
-
-def census_keys(record: dict) -> tuple[str, list[str]]:
-    kind = record.get("type") if isinstance(record.get("type"), str) else "<none>"
-    message = _obj(record.get("message"))
-    version = record.get("version") if isinstance(record.get("version"), str) else "unknown"
-    model = "*"
-    if kind == "assistant":
-        model = message.get("model") if isinstance(message.get("model"), str) else "unknown"
-    paths: set[str] = set()
-    _key_paths(record, "", 0, paths)
-    keys = [f"record_type:{kind}", *(f"key_path:{kind}:{p}" for p in paths)]
-    if kind == "system":
-        keys.append(f"system_subtype:{_label(record.get('subtype'))}")
-    elif kind == "attachment":
-        attachment = record.get("attachment")
-        keys.append(f"attachment_type:{_label(attachment.get('type') if isinstance(attachment, dict) else attachment)}")
-    elif kind == "assistant":
-        for key, value in _obj(message.get("usage")).items():
-            keys.append(f"usage_key:{key}")
-            keys.extend(f"usage_key:{key}.{inner}" for inner in _obj(value))
-        if "error" in record:
-            keys.append(f"assistant_error:{_label(record.get('error'))}")
-        if "effort" in record:
-            keys.append(f"effort_value:{_label(record.get('effort'))}")
-    elif kind == "user" and "toolDenialKind" in record:
-        keys.append(f"denial_kind:{_label(record.get('toolDenialKind'))}")
-    return f"{version}|{model}", keys
 
 
 class SessionScan:
@@ -261,7 +132,10 @@ class SessionScan:
 
     def __init__(self, excerpt_words: int) -> None:
         self.excerpt_words = excerpt_words
-        self.ledgers = {"main": transcript_reader.UsageLedger(), "sub": transcript_reader.UsageLedger()}
+        self.ledgers = {
+            "main": transcript_reader.UsageLedger(),
+            "sub": transcript_reader.UsageLedger(),
+        }
         self.messages: dict[str, set] = {"main": set(), "sub": set()}
         self.models = {"main": Counter(), "sub": Counter()}
         self.effort = {"main": Counter(), "sub": Counter()}
@@ -333,7 +207,10 @@ class SessionScan:
                 self.timestamps.append(ts)
             if self.cwd is None and isinstance(record.get("cwd"), str):
                 self.cwd = record["cwd"]
-            for field, values in (("version", self.versions), ("gitBranch", self.branches)):
+            for field, values in (
+                ("version", self.versions),
+                ("gitBranch", self.branches),
+            ):
                 if isinstance(record.get(field), str) and record[field]:
                     values.add(record[field])
             if isinstance(record.get("entrypoint"), str) and record["entrypoint"]:
@@ -358,7 +235,9 @@ class SessionScan:
             reason = _obj(message.get("diagnostics")).get("cache_miss_reason")
             if isinstance(reason, dict):
                 self.cache_miss[str(reason.get("type"))] += 1
-                self.missed_input_tokens += int(_number(reason.get("cache_missed_input_tokens")))
+                self.missed_input_tokens += int(
+                    _number(reason.get("cache_missed_input_tokens"))
+                )
         if record.get("error"):
             self.errors[str(record["error"])] += 1
             limit = _obj(record.get("quotaLimits")).get("rateLimitType")
@@ -378,8 +257,17 @@ class SessionScan:
         if not isinstance(usage, dict) or not isinstance(message.get("id"), str):
             return
         group = (side, message["id"])
-        values = tuple(_number(usage.get(k)) for k in ("input_tokens", "cache_read_input_tokens", "cache_creation_input_tokens"))
-        self.usage_peak[group] = tuple(map(max, self.usage_peak.get(group, values), values))
+        values = tuple(
+            _number(usage.get(k))
+            for k in (
+                "input_tokens",
+                "cache_read_input_tokens",
+                "cache_creation_input_tokens",
+            )
+        )
+        self.usage_peak[group] = tuple(
+            map(max, self.usage_peak.get(group, values), values)
+        )
         self.usage_last[group] = (self.bucket, values)
 
     def usage_regressions(self) -> None:
@@ -424,7 +312,11 @@ class SessionScan:
     def _user(self, record: dict, side: str, ts: float | None) -> None:
         content = _obj(record.get("message")).get("content")
         for block in content if isinstance(content, list) else ():
-            if isinstance(block, dict) and block.get("type") == "tool_result" and not block.get("is_error"):
+            if (
+                isinstance(block, dict)
+                and block.get("type") == "tool_result"
+                and not block.get("is_error")
+            ):
                 bucket = self.agent_calls.pop(str(block.get("tool_use_id")), None)
                 self.agent_call_bucket = bucket or self.agent_call_bucket
         result = record.get("toolUseResult")
@@ -442,7 +334,11 @@ class SessionScan:
         command = COMMAND_RE.search(text)
         if command and text.startswith(("<command-", "<local-command")):
             self.slash[command.group(1)] += 1
-            if command.group(1) == "clear" and self.human_turns == 0 and not self.messages["main"]:
+            if (
+                command.group(1) == "clear"
+                and self.human_turns == 0
+                and not self.messages["main"]
+            ):
                 self.started_with_clear = True
         elif (typed := transcript_reader.typed_text(record)) is not None:
             self._typed_turn(record, typed, ts)
@@ -453,7 +349,9 @@ class SessionScan:
         if ts is not None:
             self.human_timestamps.append(ts)
         words = len(text.split())
-        correction = bool(CORRECTION_RE.search(text)) and not CORRECTION_NEG.search(text)
+        correction = bool(CORRECTION_RE.search(text)) and not CORRECTION_NEG.search(
+            text
+        )
         self.friction.typed_turn(text, ts, correction and words <= self.excerpt_words)
         if self.last_kind == "assistant" and words <= self.excerpt_words:
             flags = ["short-after-assistant"]
@@ -475,7 +373,11 @@ class SessionScan:
             self.turn_durations += 1
         elif subtype == "stop_hook_summary":
             infos = record.get("hookInfos")
-            hooks = [h for h in infos if isinstance(h, dict)] if isinstance(infos, list) else []
+            hooks = (
+                [h for h in infos if isinstance(h, dict)]
+                if isinstance(infos, list)
+                else []
+            )
             durations = [_number(h.get("durationMs")) for h in hooks]
             total, wait = sum(durations), max(durations, default=0)
             self.stop_hook_ms.append(total)
@@ -487,11 +389,17 @@ class SessionScan:
         elif subtype == "compact_boundary":
             meta = _obj(record.get("compactMetadata"))
             self.compactions.append(
-                {"trigger": meta.get("trigger"), "pre_tokens": meta.get("preTokens"), "post_tokens": meta.get("postTokens")}
+                {
+                    "trigger": meta.get("trigger"),
+                    "pre_tokens": meta.get("preTokens"),
+                    "post_tokens": meta.get("postTokens"),
+                }
             )
         elif subtype == "informational":
             content = record.get("content")
-            self.usage_limit_notices += isinstance(content, str) and content.startswith("Usage limit reached")
+            self.usage_limit_notices += isinstance(content, str) and content.startswith(
+                "Usage limit reached"
+            )
 
     def _permission_mode(self, record: dict, side: str, _ts: float | None) -> None:
         if side != "main":
@@ -517,7 +425,11 @@ class SessionScan:
             self.custom_title = record["customTitle"]
 
     def _ai_title(self, record: dict, side: str, _ts: float | None) -> None:
-        if side == "main" and isinstance(record.get("aiTitle"), str) and record["aiTitle"]:
+        if (
+            side == "main"
+            and isinstance(record.get("aiTitle"), str)
+            and record["aiTitle"]
+        ):
             self.ai_title = record["aiTitle"]
 
     def _agent_name(self, record: dict, side: str, _ts: float | None) -> None:
@@ -526,7 +438,10 @@ class SessionScan:
 
     def time_block(self) -> dict:
         block = self._time_block()
-        if block["active_gap_s"] > block["wall_clock_s"] + 1 and self.bucket in self.census:
+        if (
+            block["active_gap_s"] > block["wall_clock_s"] + 1
+            and self.bucket in self.census
+        ):
             self.census[self.bucket]["invariant:active_over_wall"] += 1
         return block
 
@@ -553,7 +468,9 @@ class SessionScan:
         }
 
 
-def fingerprint(main: Path, subagents: list[Path], workflow_agents: list[Path] = ()) -> dict:
+def fingerprint(
+    main: Path, subagents: list[Path], workflow_agents: list[Path] = ()
+) -> dict:
     stat = main.stat()
     with main.open("rb") as handle:
         head = hashlib.sha256(handle.read(HEAD_BYTES)).hexdigest()
@@ -574,7 +491,10 @@ def fingerprint(main: Path, subagents: list[Path], workflow_agents: list[Path] =
 
 def _wsl_relay(path: str) -> bool:
     folded = path.replace("/", "\\").lower()
-    return folded.endswith(("\\system32\\bash.exe", "\\sysnative\\bash.exe")) or "\\windowsapps\\" in folded
+    return (
+        folded.endswith(("\\system32\\bash.exe", "\\sysnative\\bash.exe"))
+        or "\\windowsapps\\" in folded
+    )
 
 
 def resolve_bash(env: dict, platform: str, exists=os.path.isfile) -> str | None:
@@ -586,22 +506,41 @@ def resolve_bash(env: dict, platform: str, exists=os.path.isfile) -> str | None:
         return bool(
             candidate
             and exists(candidate)
-            and paths.basename(candidate).lower() in {"bash.exe", "sh.exe", "bash", "sh"}
+            and paths.basename(candidate).lower()
+            in {"bash.exe", "sh.exe", "bash", "sh"}
             and not (windows and _wsl_relay(candidate))
         )
 
     entries = (env.get("PATH") or env.get("Path") or "").split(";" if windows else ":")
     if windows:
-        entries = [e[1:-1] if len(e) > 1 and e[0] == e[-1] == '"' else e for e in entries]
-    on_path = [paths.join(e, "bash.exe" if windows else "bash") for e in entries if paths.isabs(e)]
+        entries = [
+            e[1:-1] if len(e) > 1 and e[0] == e[-1] == '"' else e for e in entries
+        ]
+    on_path = [
+        paths.join(e, "bash.exe" if windows else "bash")
+        for e in entries
+        if paths.isabs(e)
+    ]
     if not windows:
         candidates = [*on_path, "/bin/bash", "/usr/bin/bash"]
     else:
         if accept(env.get("CLAUDE_CODE_GIT_BASH_PATH")):
             return env["CLAUDE_CODE_GIT_BASH_PATH"]
         local = env.get("LOCALAPPDATA")
-        roots = [r for r in (env.get("ProgramFiles"), env.get("ProgramFiles(x86)"), local and paths.join(local, "Programs")) if r]
-        git = [paths.join(r, "Git", sub, "bash.exe") for r in roots for sub in ("bin", paths.join("usr", "bin"))]
+        roots = [
+            r
+            for r in (
+                env.get("ProgramFiles"),
+                env.get("ProgramFiles(x86)"),
+                local and paths.join(local, "Programs"),
+            )
+            if r
+        ]
+        git = [
+            paths.join(r, "Git", sub, "bash.exe")
+            for r in roots
+            for sub in ("bin", paths.join("usr", "bin"))
+        ]
         candidates = [*git, *on_path]
     return next((c for c in candidates if accept(c)), None)
 
@@ -626,7 +565,11 @@ class RepoIdentity:
     """
 
     def __init__(
-        self, *, on_warn: Callable[[str], None], script: str | None = None, automount_root: str | None = None
+        self,
+        *,
+        on_warn: Callable[[str], None],
+        script: str | None = None,
+        automount_root: str | None = None,
     ) -> None:
         self.bash = resolve_bash(dict(os.environ), sys.platform)
         self.script = script
@@ -655,7 +598,11 @@ class RepoIdentity:
         if self.automount_root is None:
             self.automount_root = wsl_automount_root()
         drive, rest = match.groups()
-        return posixpath.join(self.automount_root, drive.lower(), *[part for part in re.split(r"[\\/]", rest) if part])
+        return posixpath.join(
+            self.automount_root,
+            drive.lower(),
+            *[part for part in re.split(r"[\\/]", rest) if part],
+        )
 
     def _derive(self, cwd: str) -> tuple[str | None, str | None]:
         cwd = self.local_path(cwd)
@@ -666,16 +613,29 @@ class RepoIdentity:
             self._warn_once("bash", "no usable bash found for lib/state-key.sh")
             return None, None
         try:
-            argv = [self.bash, str(STATE_KEY)] if self.script is None else [self.bash, "-s", "--"]
+            argv = (
+                [self.bash, str(STATE_KEY)]
+                if self.script is None
+                else [self.bash, "-s", "--"]
+            )
             done = subprocess.run(
-                [*argv, "--root", cwd], input=self.script, capture_output=True, text=True, timeout=30
+                [*argv, "--root", cwd],
+                input=self.script,
+                capture_output=True,
+                text=True,
+                timeout=30,
             )
         except (OSError, subprocess.SubprocessError) as exc:
-            self._warn_once("bash", f"lib/state-key.sh could not run under {self.bash}: {exc}")
+            self._warn_once(
+                "bash", f"lib/state-key.sh could not run under {self.bash}: {exc}"
+            )
             return None, None
         key = done.stdout.strip()
         if done.returncode != 0 or "/" not in key:
-            self._warn_once("bash", f"lib/state-key.sh failed under {self.bash} (exit {done.returncode})")
+            self._warn_once(
+                "bash",
+                f"lib/state-key.sh failed under {self.bash} (exit {done.returncode})",
+            )
             return None, None
         identity, worktree = key.rsplit("/", 1)
         return identity, worktree
@@ -696,7 +656,11 @@ class Scrubber:
         return False
 
     def text(self, text: str | None) -> str | None:
-        return self.redactor.redact(text) if text is not None and self._fits(text) else None
+        return (
+            self.redactor.redact(text)
+            if text is not None and self._fits(text)
+            else None
+        )
 
     def key(self, text: str) -> str:
         return self.redactor.redact(text) if self._fits(text) else TOO_LONG
@@ -722,8 +686,14 @@ class Scrubber:
         return self.redactor.excerpt(text, len(text) if limit is None else limit)
 
 
-def record_policy(digest: str, excerpt_chars: int, excerpt_words: int, fail_closed: bool) -> dict:
-    return {"digest": digest, "excerpt_limits": {"chars": excerpt_chars, "words": excerpt_words}, "fail_closed": fail_closed}
+def record_policy(
+    digest: str, excerpt_chars: int, excerpt_words: int, fail_closed: bool
+) -> dict:
+    return {
+        "digest": digest,
+        "excerpt_limits": {"chars": excerpt_chars, "words": excerpt_words},
+        "fail_closed": fail_closed,
+    }
 
 
 def stored_policy(record: dict) -> dict:
@@ -772,17 +742,27 @@ def provenance(source: str, hello: dict, declared_platform: str | None = None) -
     """
     stamped = {"source": source, **{key: hello.get(key) for key in PROVENANCE_FIELDS}}
     mounted = hello.get("mounted_platform")
-    if declared_platform is not None and declared_platform != hello.get("platform") and mounted == declared_platform:
+    if (
+        declared_platform is not None
+        and declared_platform != hello.get("platform")
+        and mounted == declared_platform
+    ):
         stamped.update(platform=declared_platform, cc_version=None)
     return stamped
 
 
-def mounted_platform(config_dir: Path, reader_platform: str, automount_root: str | None = None) -> str | None:
+def mounted_platform(
+    config_dir: Path, reader_platform: str, automount_root: str | None = None
+) -> str | None:
     """`windows` when a WSL reader finds `config_dir` under its Windows drives' automount root, else None."""
     if reader_platform != "wsl":
         return None
     try:
-        relative = Path(config_dir).resolve().relative_to(Path(automount_root or wsl_automount_root()).resolve())
+        relative = (
+            Path(config_dir)
+            .resolve()
+            .relative_to(Path(automount_root or wsl_automount_root()).resolve())
+        )
     except (OSError, ValueError):
         return None
     return "windows" if relative.parts else None
@@ -791,7 +771,12 @@ def mounted_platform(config_dir: Path, reader_platform: str, automount_root: str
 def stamp(record: dict, provenance: dict, status: str) -> dict:
     if status not in STATUSES:
         raise ValueError(f"status {status!r} is not one of {', '.join(STATUSES)}")
-    return {**record, "schema": record.get("schema", RECORD_SCHEMA), "provenance": provenance, "status": status}
+    return {
+        **record,
+        "schema": record.get("schema", RECORD_SCHEMA),
+        "provenance": provenance,
+        "status": status,
+    }
 
 
 def _restore_pastes(text: str, pastes: object, paste_dir: Path) -> tuple[str, int, int]:
@@ -802,12 +787,20 @@ def _restore_pastes(text: str, pastes: object, paste_dir: Path) -> tuple[str, in
             continue
         body = paste.get("content")
         digest = paste.get("contentHash")
-        if not isinstance(body, str) and isinstance(digest, str) and re.fullmatch(r"[0-9A-Za-z_-]{1,128}", digest):
+        if (
+            not isinstance(body, str)
+            and isinstance(digest, str)
+            and re.fullmatch(r"[0-9A-Za-z_-]{1,128}", digest)
+        ):
             try:
-                body = (paste_dir / f"{digest}.txt").read_text(encoding="utf-8", errors="replace")
+                body = (paste_dir / f"{digest}.txt").read_text(
+                    encoding="utf-8", errors="replace"
+                )
             except OSError:
                 body = None
-        reference = re.compile(re.escape(PASTE_REF.format(id=paste.get("id"))) + r"[^\]]*\]")
+        reference = re.compile(
+            re.escape(PASTE_REF.format(id=paste.get("id"))) + r"[^\]]*\]"
+        )
         if not isinstance(body, str) or not reference.search(text):
             missing += 1
             continue
@@ -816,15 +809,31 @@ def _restore_pastes(text: str, pastes: object, paste_dir: Path) -> tuple[str, in
     return text, restored, missing
 
 
+@dataclass(frozen=True)
+class HistoryOptions:
+    scrub: Scrubber
+    excerpt_chars: int
+    since: float | None = None
+    meter: Meter = NO_METER
+
+
 def history_prompts(
     config_dir: Path,
     sessions: set[str],
     *,
-    scrub: Scrubber,
-    excerpt_chars: int,
-    since: float | None = None,
-    meter: Meter = NO_METER,
+    options: HistoryOptions | None = None,
+    **kwargs: Any,
 ) -> Iterator[dict]:
+    if options is not None:
+        if kwargs:
+            raise TypeError("pass either options or keyword arguments, not both")
+        opts = options
+    else:
+        opts = HistoryOptions(**kwargs)
+    scrub = opts.scrub
+    excerpt_chars = opts.excerpt_chars
+    since = opts.since
+    meter = opts.meter
     try:
         handle = (config_dir / "history.jsonl").open(encoding="utf-8", errors="replace")
     except OSError:
@@ -835,25 +844,51 @@ def history_prompts(
             entry = transcript_reader.decode_line(line)
             session_id = entry.get("sessionId") if entry else None
             stamp_ms = entry.get("timestamp") if entry else None
-            if not isinstance(session_id, str) or session_id in sessions or not isinstance(stamp_ms, (int, float)):
+            if (
+                not isinstance(session_id, str)
+                or session_id in sessions
+                or not isinstance(stamp_ms, (int, float))
+            ):
                 continue
             ts = stamp_ms / 1000
             if since is not None and ts < since:
                 continue
-            display = entry.get("display") if isinstance(entry.get("display"), str) else ""
-            text, restored, missing = _restore_pastes(display, entry.get("pastedContents"), config_dir / "paste-cache")
-            key = hashlib.sha256(json.dumps([session_id, stamp_ms, display]).encode("utf-8")).hexdigest()[:16]
+            display = (
+                entry.get("display") if isinstance(entry.get("display"), str) else ""
+            )
+            text, restored, missing = _restore_pastes(
+                display, entry.get("pastedContents"), config_dir / "paste-cache"
+            )
+            key = hashlib.sha256(
+                json.dumps([session_id, stamp_ms, display]).encode("utf-8")
+            ).hexdigest()[:16]
             project = entry.get("project")
             yield {
                 "schema": HISTORY_SCHEMA,
                 "key": key,
                 "session_id": session_id,
                 "project": scrub.text(project) if isinstance(project, str) else None,
-                "project_slug": claude_projects.encode_project_slug(project) if isinstance(project, str) else None,
+                "project_slug": claude_projects.encode_project_slug(project)
+                if isinstance(project, str)
+                else None,
                 "time": {"start": _iso(ts), "end": _iso(ts)},
-                "excerpt": scrub.excerpt(text.strip(), excerpt_chars) if excerpt_chars else None,
+                "excerpt": scrub.excerpt(text.strip(), excerpt_chars)
+                if excerpt_chars
+                else None,
                 "pastes": {"restored": restored, "missing": missing},
             }
+
+
+@dataclass(frozen=True)
+class BuildRecordOptions:
+    version: str
+    digest: str
+    redactor: redact.Redactor
+    identity: RepoIdentity
+    excerpt_chars: int
+    excerpt_words: int
+    workflow_agents: Sequence[Any] = ()
+    meter: Meter = NO_METER
 
 
 def build_record(
@@ -861,15 +896,23 @@ def build_record(
     subagents: list,
     fp: dict,
     *,
-    workflow_agents: list = (),
-    version: str,
-    digest: str,
-    redactor: redact.Redactor,
-    identity: RepoIdentity,
-    excerpt_chars: int,
-    excerpt_words: int,
-    meter: Meter = NO_METER,
+    options: BuildRecordOptions | None = None,
+    **kwargs: Any,
 ) -> dict:
+    if options is not None:
+        if kwargs:
+            raise TypeError("pass either options or keyword arguments, not both")
+        opts = options
+    else:
+        opts = BuildRecordOptions(**kwargs)
+    workflow_agents = opts.workflow_agents
+    version = opts.version
+    digest = opts.digest
+    redactor = opts.redactor
+    identity = opts.identity
+    excerpt_chars = opts.excerpt_chars
+    excerpt_words = opts.excerpt_words
+    meter = opts.meter
     scan = SessionScan(excerpt_words)
     stats: dict[str, int] = {"files": 0}
     dispatches: list[_DispatchScan] = []
@@ -885,7 +928,9 @@ def build_record(
         agent_name = agent if isinstance(agent, str) else None
         scan.friction.start_file(side, agent_name, workflow)
         scan.in_workflow = workflow is not None
-        dispatch = _DispatchScan(agent_name) if side == "sub" and workflow is None else None
+        dispatch = (
+            _DispatchScan(agent_name) if side == "sub" and workflow is None else None
+        )
         if dispatch is not None:
             dispatches.append(dispatch)
         for record in transcript_reader.iter_records(path, stats):
@@ -919,8 +964,14 @@ def build_record(
         "models": {side: dict(counts) for side, counts in scan.models.items()},
         "effort": {side: dict(counts) for side, counts in scan.effort.items()},
         "tokens": {side: ledger.totals() for side, ledger in scan.ledgers.items()},
-        "cache_miss": {"reasons": dict(scan.cache_miss), "missed_input_tokens": scan.missed_input_tokens},
-        "rate_limit": {"types": dict(scan.rate_limit), "usage_limit_notices": scan.usage_limit_notices},
+        "cache_miss": {
+            "reasons": dict(scan.cache_miss),
+            "missed_input_tokens": scan.missed_input_tokens,
+        },
+        "rate_limit": {
+            "types": dict(scan.rate_limit),
+            "usage_limit_notices": scan.usage_limit_notices,
+        },
         "errors": scrub.keys(scan.errors),
         "tools": {
             "calls": sum(scan.tools.values()),
@@ -968,28 +1019,49 @@ def build_record(
             "first_ts": time_block["start"],
         },
         "branches": sorted({scrub.key(branch) for branch in scan.branches}),
-        "prs": [{"repo": repo, "number": number} for repo, number in sorted({(scrub.key(r), n) for r, n in scan.prs})],
+        "prs": [
+            {"repo": repo, "number": number}
+            for repo, number in sorted({(scrub.key(r), n) for r, n in scan.prs})
+        ],
         "branches_sub": sorted({scrub.key(branch) for branch in scan.branches_sub}),
-        "prs_sub": [{"repo": repo, "number": number} for repo, number in sorted({(scrub.key(r), n) for r, n in scan.prs_sub})],
-        "permission": {"modes": dict(scan.permission_modes), "changes": scan.permission_changes},
+        "prs_sub": [
+            {"repo": repo, "number": number}
+            for repo, number in sorted({(scrub.key(r), n) for r, n in scan.prs_sub})
+        ],
+        "permission": {
+            "modes": dict(scan.permission_modes),
+            "changes": scan.permission_changes,
+        },
         "friction": scan.friction.block(scrub, excerpt_chars),
-        "commands": {"slash": scrub.keys(scan.slash), "skills_model_invoked": scrub.keys(scan.skills)},
+        "commands": {
+            "slash": scrub.keys(scan.slash),
+            "skills_model_invoked": scrub.keys(scan.skills),
+        },
         "human": {
             "turns": scan.human_turns,
             "flagged": [
                 {
                     "idx": index,
-                    "ts": record.get("timestamp") if isinstance(record.get("timestamp"), str) else None,
-                    "uuid": record.get("uuid") if isinstance(record.get("uuid"), str) else None,
+                    "ts": record.get("timestamp")
+                    if isinstance(record.get("timestamp"), str)
+                    else None,
+                    "uuid": record.get("uuid")
+                    if isinstance(record.get("uuid"), str)
+                    else None,
                     "words": words,
                     "flags": flags,
-                    "excerpt": scrub.excerpt(text, excerpt_chars) if excerpt_chars else None,
+                    "excerpt": scrub.excerpt(text, excerpt_chars)
+                    if excerpt_chars
+                    else None,
                 }
                 for index, record, text, words, flags in scan.flagged
             ],
         },
         "census": {bucket: dict(counts) for bucket, counts in scan.census.items()},
-        "unknown": {"record_types": dict(scan.unknown_types), "system_subtypes": dict(scan.unknown_subtypes)},
+        "unknown": {
+            "record_types": dict(scan.unknown_types),
+            "system_subtypes": dict(scan.unknown_subtypes),
+        },
         "parse": {
             "files": stats["files"],
             "lines": stats["records"] + stats["bad_lines"] + stats["incomplete"],

@@ -10,6 +10,7 @@ import pathlib
 import subprocess
 import sys
 import unittest
+from typing import Any
 
 os.environ.setdefault("GIT_CONFIG_GLOBAL", os.devnull)
 os.environ["GIT_CONFIG_NOSYSTEM"] = "1"
@@ -72,7 +73,7 @@ def _file(
     )
 
 
-def _edit(path, before, after, **kw):
+def _edit(path: str, before: str, after: str, **kw: Any) -> ChangedFile:
     """A changed file carrying its base and head text and the unified patch
     between them, as git and the files API give it."""
     diff = difflib.unified_diff(before.split("\n"), after.split("\n"), n=3, lineterm="")

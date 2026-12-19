@@ -1,4 +1,4 @@
-# test-scope: plugins/session-flow/scripts/tests/fixtures/* plugins/session-flow/scripts/dialect.py plugins/session-flow/scripts/handoff_chain.py plugins/session-flow/scripts/claude_cli.py plugins/session-flow/scripts/handoff_fit.py plugins/session-flow/scripts/io_streams.py plugins/session-flow/scripts/plugin_paths.py plugins/session-flow/scripts/save_point.py plugins/session-flow/scripts/tests/fixtures/claude-auth-status.json
+# test-scope: plugins/session-flow/scripts/tests/fixtures/* plugins/session-flow/scripts/dialect.py plugins/session-flow/scripts/handoff_chain.py plugins/session-flow/scripts/claude_cli.py plugins/session-flow/scripts/handoff_fit.py plugins/session-flow/scripts/io_streams.py plugins/session-flow/scripts/plugin_paths.py plugins/session-flow/scripts/save_point.py plugins/session-flow/scripts/save_point_*.py plugins/session-flow/scripts/tests/fixtures/claude-auth-status.json
 """Shape 5: `## Reminders` takes shape 4's `## Pending commands` place. Expected
 values come from reference/reminders.md ("Shape 5: Reminders"): one entry per line,
 `- [M<n>] <actor> · <trigger> · <what to do> · added h<k> <date>`, ids floored by
@@ -10,7 +10,9 @@ still holds reminders warned about, not failed."""
 from __future__ import annotations
 
 import json
+from dataclasses import dataclass
 from pathlib import Path
+from typing import Any
 
 from shape4_chain import SHAPE4_SECTIONS, SIDS
 from test_save_point import (
@@ -32,33 +34,38 @@ SHAPE5_SECTIONS = [
 ]
 
 
+@dataclass(frozen=True)
+class Hop5Options:
+    k: int = 1
+    shape: str | None = None
+    values: dict[str, str] | None = None
+    retire: list[dict[str, str]] | None = None
+
+
 def hop5(
     repo: Path,
     tmp_path: Path,
     previous: Path | None = None,
-    *,
-    k: int = 1,
-    shape: str | None = None,
-    values: dict[str, str] | None = None,
-    retire: list[dict[str, str]] | None = None,
+    **options: Any,
 ) -> Path:
+    opts = Hop5Options(**options)
     made = run(
         *new_args(
             repo,
             tmp_path,
             *(["--previous", str(previous)] if previous else ["--no-previous"]),
-            sid=SIDS[k - 1],
-            now=f"2026-09-0{k}T10:00:00Z",
-            shape=shape,
+            sid=SIDS[opts.k - 1],
+            now=f"2026-09-0{opts.k}T10:00:00Z",
+            shape=opts.shape,
         )
     )
     assert made.returncode == 0, err(made)
     path = Path(out(made).strip())
     held = {name for name, _ in FILL_RE.findall(path.read_text(encoding="utf-8"))}
-    merged = {**SHAPE3_VALUES, "reminders": M1, **(values or {})}
+    merged = {**SHAPE3_VALUES, "reminders": M1, **(opts.values or {})}
     payload: dict[str, object] = {n: v for n, v in merged.items() if n in held}
-    if retire:
-        payload["retire"] = retire
+    if opts.retire:
+        payload["retire"] = opts.retire
     slots = tmp_path / f"{path.stem}.slots.json"
     slots.write_text(json.dumps(payload), encoding="utf-8")
     filled = run("fill", str(path), "--slots", str(slots))
