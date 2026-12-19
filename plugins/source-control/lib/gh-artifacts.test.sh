@@ -33,7 +33,6 @@ if [[ "$1 $2" == "extension list" ]]; then
 fi
 printf '%s\n' "$*" >>"$FAKE_GH_CALLS"
 if [[ "${1:-} ${2:-} ${3:-}" == "issue artifact list" ]]; then
-  # Project the captured producer sample to the requested --json fields, as gh does.
   fields=""
   while (($#)); do
     [[ "$1" == "--json" ]] && fields="$2"
@@ -92,18 +91,16 @@ assert_eq "issue artifact publish creates when captured list has no matching nam
   $'issue artifact list 42 --json number,name -R o/r\nissue artifact create 42 --name mutation-report --body-file /tmp/m.md --type plan -R o/r' \
   "$(cat "$CALLS")"
 
-# Duplicate names: append a copy of a captured record with a higher number,
-# keeping every other field of the real producer shape intact.
 DUP_LIST="$TEST_TMPDIR/dup-list.json"
 jq '. + [(.[] | select(.name == "plan.md")) | .number = 5]' "$CAPTURED_LIST" >"$DUP_LIST"
 : >"$CALLS"
-FAKE_ISSUE_ARTIFACTS_FILE="$DUP_LIST" \
-  gh_issue_artifact_publish --issue 42 --name plan.md --type plan --body-file /tmp/m.md --repo o/r
+edit_stderr="$(FAKE_ISSUE_ARTIFACTS_FILE="$DUP_LIST" \
+  gh_issue_artifact_publish --issue 42 --name plan.md --type plan --body-file /tmp/m.md --repo o/r 2>&1)"
 assert_eq "issue artifact publish edits latest of duplicate-named captured artifacts" \
   $'issue artifact list 42 --json number,name -R o/r\nissue artifact edit 42 5 --body-file /tmp/m.md -R o/r' \
   "$(cat "$CALLS")"
 assert_eq "editing existing artifact emits note when --type is ignored" \
-  "gh-artifacts: note: editing existing issue artifact #3 (mutation-report); preserving existing type (ignoring --type plan)" \
+  "gh-artifacts: note: editing existing issue artifact #5 (plan.md); preserving existing type (ignoring --type plan)" \
   "$edit_stderr"
 
 : >"$CALLS"
