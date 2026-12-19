@@ -14,7 +14,7 @@ const list = (value) => (Array.isArray(value) ? value : []);
 const num = (value) => (typeof value === "number" && Number.isFinite(value) ? value : null);
 const fixed = (value) => (num(value) === null ? "–" : value.toFixed(2));
 const signed = (value) => (num(value) === null ? "–" : `${value >= 0 ? "+" : ""}${value.toFixed(2)}`);
-const cell = (text) => String(text).replaceAll(/[\r\n]+/g, " ").replaceAll("|", "\\|").replaceAll("@", "@​");
+const cell = (text) => String(text).replaceAll(/[\r\n]+/g, " ").replaceAll("|", "\\|").replaceAll("@", "@\u200b");
 
 const readTrace = (path) => {
   try {

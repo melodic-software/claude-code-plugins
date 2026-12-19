@@ -104,7 +104,7 @@
 "& $w @p"
 "& $w f.txt x"
 "& $w f.txt x"
-"& $w​f.txt x"
+"& $w\u200bf.txt x"
 "& ${env:py} script.py"
 "& ${env:writer} @p"
 "& ${env:writer} f.txt x"

@@ -773,7 +773,7 @@ class MalformedInputTests(unittest.TestCase):
             "plugins/foo/x.md ",
             "plugins/foo/x .md",
             "plugins/foo/x　.md",
-            "plugins/foo/x‌.md",
+            "plugins/foo/x\u200c.md",
             "plugins/foo/lıb.md",
             "plugins/foo/і.md",
             "plugins/foo/Ａ.md",
