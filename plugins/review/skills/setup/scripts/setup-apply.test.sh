@@ -659,7 +659,7 @@ for bad in maybe ../outside.md /etc/smells.md docs/smells.txt; do
   assert_contains "case 29: the refusal of $bad names the key" "$out" "smell_baseline"
 done
 
-VERSION="$(sed -n 's/^ *"version": "\(.*\)",*$/\1/p' "$SCRIPT_DIR/../../../.claude-plugin/plugin.json")"
+VERSION="$(sed -n 's/^ *"version": "\(.*\)",*$/\1/p' "${SCRIPT_DIR%/*/*/*}/.claude-plugin/plugin.json")"
 R="$(new_root record-chosen)"
 out="$(run --root "$R" downstream_probe=report)"
 assert_eq "the file records written_against and a chosen entry" "written_against: review@$VERSION" "$(grep '^written_against: ' "$(yaml_of "$R")")"

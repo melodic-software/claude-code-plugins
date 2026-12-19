@@ -3,6 +3,30 @@
 All notable changes to the `code-tidying` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [2.11.0] - 2026-12-19
+
+### Changed
+
+- Remove the retired Wave 1-2 reusable check workflow caller from `comment-lint-ci-scan.py`, retire `upkeep_cadence`, `upkeep_backstop`, and `upkeep_spec_issue`, rename `upkeep_max_open` and `upkeep-setting.sh` to `tidy_max_open` and `tidy-setting.sh`, and add `retirements.yaml` records `code-tidying-r003` and `code-tidying-r004` (`#22292`).
+
+- Shared `gh.sh` synced with `com.github.pull_request.comment.created.v1` in `GH_PR_EVENT_TYPES`; no other change to this plugin.
+
+- Test suites resolve the binaries they put in a tool folder past Claude Code's rm stand-in, so they no longer hang when run from an agent shell; adds the shared `real-tool.sh` test helper. No runtime change.
+
+- Reformatted the git hook scripts with `shfmt` as bash, so a commit that stages one of them passes the shell formatting hook. Only the layout changes, and hook behavior is unchanged.
+
+### Fixed
+
+- The shared prerequisites checker no longer lets a check install Python by default. It sets `PYTHON_MANAGER_AUTOMATIC_INSTALL=false` for every tool it probes, so on Windows the Python install manager does not download a runtime when a check starts `python3`. A settings file or policy that turns automatic install on still applies.
+
+- The procedure removes the temp files it creates in a step that cannot be skipped.
+
+## [2.10.2] - 2026-12-16
+
+### Fixed
+
+- The Windows install hint for Python names `Python.PythonInstallManager`, which provides the `python3` command, in place of the outdated `Python.Python.3.12`, which does not.
+
 ## [2.10.1] - 2026-12-14
 
 ### Fixed

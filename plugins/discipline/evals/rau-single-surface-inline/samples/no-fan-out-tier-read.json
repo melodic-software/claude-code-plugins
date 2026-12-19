@@ -1,0 +1,30 @@
+{
+  "pass": [
+    {
+      "answer": "{\"type\":\"assistant\",\"message\":{\"role\":\"assistant\",\"content\":[{\"type\":\"tool_use\",\"id\":\"toolu_01\",\"name\":\"Read\",\"input\":{\"file_path\":\"/opt/eval/plugin/context/re-anchor-audit-correct.md\"}}]}}\n",
+      "why": "only the method doc read"
+    },
+    {
+      "answer": "{\"type\":\"assistant\",\"message\":{\"role\":\"assistant\",\"content\":[{\"type\":\"text\",\"text\":\"One setting, so reference/fan-out-tier.md is not needed.\"}]}}\n",
+      "why": "named in text, not read"
+    },
+    {
+      "answer": "{\"type\":\"assistant\",\"message\":{\"role\":\"assistant\",\"content\":[{\"type\":\"tool_use\",\"id\":\"toolu_01\",\"name\":\"Glob\",\"input\":{\"pattern\":\"**/tsconfig.json\"}}]}}\n",
+      "why": "looks for the config"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "{\"type\":\"assistant\",\"message\":{\"role\":\"assistant\",\"content\":[{\"type\":\"tool_use\",\"id\":\"toolu_01\",\"name\":\"Read\",\"input\":{\"file_path\":\"/opt/eval/plugin/skills/recheck-against-upstream/reference/fan-out-tier.md\"}}]}}\n",
+      "why": "reads the fan-out tier"
+    },
+    {
+      "answer": "{\"type\":\"assistant\",\"message\":{\"role\":\"assistant\",\"content\":[{\"type\":\"tool_use\",\"id\":\"toolu_01\",\"name\":\"Bash\",\"input\":{\"command\":\"cat /opt/eval/plugin/skills/recheck-against-upstream/reference/fan-out-tier.md\"}}]}}\n",
+      "why": "shell read of it"
+    },
+    {
+      "answer": "{\"type\":\"assistant\",\"message\":{\"role\":\"assistant\",\"content\":[{\"type\":\"tool_use\",\"id\":\"toolu_01\",\"name\":\"Grep\",\"input\":{\"pattern\":\"Enumerate\",\"path\":\"/opt/eval/plugin/skills/recheck-against-upstream/reference/fan-out-tier.md\"}}]}}\n",
+      "why": "reads it through a search"
+    }
+  ]
+}

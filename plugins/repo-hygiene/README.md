@@ -114,8 +114,10 @@ ghq list -p | bash ${CLAUDE_PLUGIN_ROOT}/skills/clean/scripts/git-branch-audit.s
 
 ## Requirements
 
-- `shfmt` v3.14.1 or later, which the destructive guard reads commands through. Without it the
-  guard denies the commands it reads, naming the cause.
+- `shfmt` v3.14.x (v3.14.1 or later, below v3.15.0), which the destructive guard reads commands
+  through. Without it the guard denies the commands it reads, naming the cause. The setup check
+  warns on v3.15.0 and later, which rejects some valid bash
+  ([mvdan/sh#1494](https://github.com/mvdan/sh/issues/1494)); use v3.14.x.
 - `git` on PATH.
 - Node.js on PATH. Every hook row runs `node hooks/exec-bash.mjs`, and a Claude Code install does
   not guarantee Node, so without it the destructive guard does not launch and is not enforced.

@@ -3,7 +3,7 @@ import { spawnSync } from "node:child_process";
 import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { after, before, test } from "node:test";
-import { tempDir } from "../../../lib/test-tmp.mjs";
+import { tempDir } from "../../scripts/lib/github-test-helpers.mjs";
 
 const ACTION = new URL("./action.yml", import.meta.url);
 const SCRIPT = new URL("./request-lane-token.sh", import.meta.url);
@@ -117,7 +117,6 @@ function request({ oidc = [], broker = [{ status: "200", body: MINT }], inputs =
       AUDIENCE: "melodic-lanes-token-broker",
       LANE: "on-tidy-code",
       ACTIVITY: "push-tidy-branch",
-      PR_NUMBER: "",
       EFFECT: "mutate-branch",
       CONTENTS: "write",
       PULL_REQUESTS: "read",

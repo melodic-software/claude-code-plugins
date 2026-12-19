@@ -4,7 +4,9 @@ import { BUILT } from '../pieces/index.js'
 import { NOT_BUILT } from './piece.js'
 import { QUIET, startRoom } from './testing.js'
 
-test('every /bedroom word answers', { timeoutMs: 20000, options: QUIET }, async ($, on) => {
+const OPTS = { timeoutMs: 20000, options: QUIET }
+
+test('every /bedroom word answers', OPTS, async ($, on) => {
   const room = await startRoom($, on)
   const run = room.run
 

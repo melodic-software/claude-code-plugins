@@ -59,15 +59,15 @@ def idle_refusal(
     confirm_wait_minutes: int,
     now: datetime | None = None,
 ) -> str | None:
-    """Why a post-merge report an earlier pr-merge tick kept, which
+    """Why a post-merge report an earlier tick kept, which
     `policy.settle_shared` already keeps (the same merges, floor and
     demotion), may not stand for this tick's check, or None. It covers the
     rest of what `check` reads that can move with no new lane merge:
 
     - the report: passing (exit 0 or 5), with no hold, no full run or
       re-run to start, no red run charged to no merge, no quarantine excuse
-      (`quarantines`, `excusesExpireAt`), a `_lane_reruns` read that did not
-      fail, and its pins recorded;
+      (`quarantines`, `excusesExpireAt`), no `lane-rerun-unreadable` warning,
+      and its pins recorded;
     - its age: `IDLE_HEADROOM` short of `SHARED_MAX_AGE`, from the
       `computedAt` of the check that made it, never re-stamped;
     - an unverified merge past `DISPATCH_DEADLINE`;
@@ -75,9 +75,8 @@ def idle_refusal(
       `SINCE_CLOCK_MARGIN`), other than one the check read finished at the
       same `updated_at` (`judgedRuns`), among those created since the earliest unverified
       merge, the earliest canary still running in a merge's window
-      (`outstandingSince`), or the `_lane_reruns` lookback
-      (`red-main.confirm-wait-minutes` plus `FULL_RUN_ALLOWANCE`, once more
-      for a baseline run still going);
+      (`outstandingSince`), or the confirm lookback
+      (`red-main.confirm-wait-minutes` plus `2 * FULL_RUN_ALLOWANCE`);
     - quarantine issues: none carrying the marker changed since;
     - pins: each recorded one reads the same again, so an edited, new or
       deleted pin refuses.

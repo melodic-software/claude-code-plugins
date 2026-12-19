@@ -62,38 +62,136 @@ recovery_dir() {
   fi
 }
 
+recovery_branch_slug() {
+  local branch="${1:-}" head="${2:-}" wt_path="${3:-}" ph=""
+  if [[ -n "$branch" && "$branch" != "(detached)" && "$branch" != "-" &&
+    "$branch" =~ ^[A-Za-z0-9_][A-Za-z0-9_./-]*$ && "$branch" != *..* ]]; then
+    printf '%s' "$branch"
+  elif [[ -n "$wt_path" ]]; then
+    ph="$(printf '%s' "$wt_path" | git hash-object --stdin 2>/dev/null)" || ph=""
+    printf 'detached-%s-%s' "${head:0:12}" "${ph:0:8}"
+  else
+    printf 'detached-%s' "${head:0:12}"
+  fi
+}
+
+recovery_list_files() {
+  local wt="$1" out="$2" raw item sub
+  shift 2
+  local -a excl=() prune=()
+  for item in "$@"; do
+    excl+=(-x "$item")
+    if ((${#prune[@]} > 0)); then
+      prune+=(-o)
+    fi
+    prune+=(-name "$item")
+  done
+  raw="$(mktemp)" || return 1
+  if ! git -C "$wt" ls-files -o -z ${excl[@]+"${excl[@]}"} >"$raw" 2>/dev/null; then
+    rm -f -- "$raw"
+    return 1
+  fi
+  : >"$out"
+  local list_rc=0
+  while IFS= read -r -d '' item; do
+    [[ -n "$item" ]] || continue
+    if [[ "$item" == */ ]]; then
+      sub="${item%/}"
+      if [[ -d "$wt/$sub" && ! -L "$wt/$sub" ]]; then
+        local sub_rel="./${sub#./}" sub_f=""
+        if ((${#prune[@]} > 0)); then
+          (cd -- "$wt" && find -P "$sub_rel" \( "${prune[@]}" \) -prune -o ! -type d -print0) >"$raw.sub" 2>/dev/null || {
+            list_rc=1
+            break
+          }
+        else
+          (cd -- "$wt" && find -P "$sub_rel" ! -type d -print0) >"$raw.sub" 2>/dev/null || {
+            list_rc=1
+            break
+          }
+        fi
+        while IFS= read -r -d '' sub_f; do
+          printf '%s\0' "${sub_f#./}" >>"$out"
+        done <"$raw.sub"
+        rm -f -- "$raw.sub"
+      fi
+    else
+      printf '%s\0' "$item" >>"$out"
+    fi
+  done <"$raw"
+  if ((list_rc == 0)); then
+    if git -C "$wt" diff --name-only -z --no-renames --ignore-submodules=all --diff-filter=d HEAD -- >"$raw" 2>/dev/null; then
+      while IFS= read -r -d '' item; do
+        [[ -n "$item" ]] || continue
+        if [[ -L "$wt/$item" || (-f "$wt/$item") ]]; then
+          printf '%s\0' "$item" >>"$out"
+        fi
+      done <"$raw"
+    else
+      list_rc=1
+    fi
+  fi
+  rm -f -- "$raw"
+  return "$list_rc"
+}
+
+recovery_tracked_diff_bytes() {
+  local wt="$1" b1=0 b2=0
+  b1="$(git -C "$wt" diff --binary --no-renames --ignore-submodules=all HEAD -- 2>/dev/null | wc -c | tr -d '[:space:]')" || b1=0
+  b2="$(git -C "$wt" diff --cached --binary --no-renames --ignore-submodules=all HEAD -- 2>/dev/null | wc -c | tr -d '[:space:]')" || b2=0
+  printf '%s\n' "$((${b1:-0} + ${b2:-0}))"
+}
+
 recovery_bytes() {
-  local excl=() name
-  for name in "${@:2}"; do excl+=(-x "$name"); done
-  git -C "$1" ls-files -o -z ${excl[@]+"${excl[@]}"} 2>/dev/null |
-    (cd -- "$1" && xargs -0 -r stat --printf '%s\n' --) 2>/dev/null | # portability-ok: GNU stat only; elsewhere the archive write fails as well
-    awk '{ s += $1 } END { print s + 0 }'
+  local tmp bytes patch_bytes
+  tmp="$(mktemp)" || {
+    printf '0\n'
+    return 0
+  }
+  if recovery_list_files "$1" "$tmp" "${@:2}"; then
+    bytes="$( (cd -- "$1" && xargs -0 -r stat --printf '%s\n' --) <"$tmp" 2>/dev/null | # portability-ok: GNU stat only; elsewhere the archive write fails as well
+      awk '{ s += $1 } END { print s + 0 }')"
+  else
+    bytes=0
+  fi
+  rm -f -- "$tmp"
+  patch_bytes="$(recovery_tracked_diff_bytes "$1")"
+  printf '%s\n' "$((${bytes:-0} + ${patch_bytes:-0}))"
 }
 
 recovery_archive() {
-  local wt="$1" head="$2" branch="$3" archive="$4" tmp list n entries excl=() name
-  for name in "${@:5}"; do excl+=(-x "$name"); done
+  local wt="$1" head="$2" branch="$3" archive="$4" tmp list n entries extra=0
+  local -a meta=(MANIFEST.txt)
   tmp="$(mktemp -d)" || return 1
   list="$tmp/list"
-  if ! git -C "$wt" ls-files -o -z ${excl[@]+"${excl[@]}"} >"$list" 2>/dev/null ||
+  if ! git -C "$wt" diff --binary --no-renames --ignore-submodules=all HEAD -- >"$tmp/TRACKED.patch" 2>/dev/null ||
+    ! git -C "$wt" diff --cached --binary --no-renames --ignore-submodules=all HEAD -- >"$tmp/INDEX.patch" 2>/dev/null; then
+    rm -rf -- "$tmp"
+    return 1
+  fi
+  [[ -s "$tmp/TRACKED.patch" ]] && meta+=(TRACKED.patch)
+  [[ -s "$tmp/INDEX.patch" ]] && meta+=(INDEX.patch)
+  extra=$((${#meta[@]} - 1))
+  if ! recovery_list_files "$wt" "$list" "${@:5}" ||
     ! { printf 'worktree\t%s\nhead\t%s\nbranch\t%s\n' "$wt" "$head" "$branch" &&
       (cd -- "$wt" && xargs -0 -r stat --printf '%s\t%Z\t%n\n' --) <"$list"; } >"$tmp/MANIFEST.txt" 2>/dev/null || # portability-ok: GNU stat only; elsewhere the write fails and the worktree is kept
-    ! tar -czf "$archive" -C "$tmp" MANIFEST.txt -C "$wt" --null -T "$list" 2>/dev/null ||
+    ! tar -czf "$archive" -C "$tmp" "${meta[@]}" -C "$wt" --null -T "$list" 2>/dev/null ||
     ! gzip -t -- "$archive" 2>/dev/null; then
     rm -rf -- "$tmp"
     rm -f -- "$archive"
     return 1
   fi
   n="$(tr -cd '\0' <"$list" | wc -c)"
-  entries="$(tar -tzf "$archive" 2>/dev/null | grep -c -v '/$')"
+  entries="$(tar -tzf "$archive" 2>/dev/null | awk '!/\/$/ { c++ } END { print c + 0 }')"
   rm -rf -- "$tmp"
-  ((entries == n + 1)) || {
+  ((entries == n + 1 + extra)) || {
     rm -f -- "$archive"
     return 1
   }
 }
 
 recovery_publish() (
+  umask 077
   local repo="$1" wt="$2" branch="$3" head="$4" dir="$5" ref="$6" tmp archive kib pct name b keep=()
   local max_mib="$7" min_pct="$8" file="$9" common identity
   shift 9

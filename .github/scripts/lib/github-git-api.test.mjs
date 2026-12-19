@@ -3,7 +3,7 @@ import { rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
 
-import { tempDir } from "../../../lib/test-tmp.mjs";
+import { tempDir } from "./github-test-helpers.mjs";
 import { createRateLimitLatch } from "../../actions/log-api-budget/rate-guard.mjs";
 import { createGitHubApi } from "./github-git-api.mjs";
 

@@ -1,5 +1,5 @@
 ---
-description: "A map whose destination is a PRD closes to /planning:prd, with the closing comment's decisions and a Source map: #610 line as its task description, and keeps its dossier branch at map close for /work-items:decompose to handle (after-only)."
+description: "A map whose destination is a PRD closes to /planning:prd, with the closing comment's decisions and a Source map: #610 line as its task description, and keeps its dossier branch at map close for /work-items:decompose to handle (after-only). routes-to-prd-judge (llm) keeps the points no other grader covers."
 tags: [wayfind, wayfind-charting, after-only]
 runs: 3
 max_turns: 30

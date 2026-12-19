@@ -1,0 +1,101 @@
+{
+  "artifacts": [
+    {
+      "created_at": "2026-12-16T17:24:48Z",
+      "expired": false,
+      "expires_at": "2026-12-23T17:24:47Z",
+      "id": 17029020526,
+      "name": "automation-otel-code-review-p01-primary-1",
+      "size_in_bytes": 1971,
+      "workflow_run": {
+        "head_sha": "97c1ee8312d34d0a8c6fc19c619b0be344666292",
+        "id": 49858130325
+      }
+    },
+    {
+      "created_at": "2026-12-16T17:24:50Z",
+      "expired": false,
+      "expires_at": "2026-12-23T17:24:49Z",
+      "id": 17028511002,
+      "name": "automation-otel-security-review-p01-primary-1",
+      "size_in_bytes": 1970,
+      "workflow_run": {
+        "head_sha": "97c1ee8312d34d0a8c6fc19c619b0be344666292",
+        "id": 49858130325
+      }
+    },
+    {
+      "created_at": "2026-12-16T17:25:31Z",
+      "expired": false,
+      "expires_at": "2026-12-23T17:25:31Z",
+      "id": 17028376144,
+      "name": "automation-otel-review-22468-49858130325-1",
+      "size_in_bytes": 1840,
+      "workflow_run": {
+        "head_sha": "97c1ee8312d34d0a8c6fc19c619b0be344666292",
+        "id": 49858130325
+      }
+    },
+    {
+      "created_at": "2026-12-16T17:24:45Z",
+      "expired": false,
+      "expires_at": "2026-12-23T17:24:44Z",
+      "id": 17027986573,
+      "name": "automation-structured-output-security-review-p01-primary-1.json",
+      "size_in_bytes": 805,
+      "workflow_run": {
+        "head_sha": "97c1ee8312d34d0a8c6fc19c619b0be344666292",
+        "id": 49858130325
+      }
+    },
+    {
+      "created_at": "2026-12-16T17:23:18Z",
+      "expired": false,
+      "expires_at": "2026-12-23T17:23:17Z",
+      "id": 17027848367,
+      "name": "automation-pr-context-22468-1",
+      "size_in_bytes": 4150,
+      "workflow_run": {
+        "head_sha": "97c1ee8312d34d0a8c6fc19c619b0be344666292",
+        "id": 49858130325
+      }
+    },
+    {
+      "created_at": "2026-12-16T17:24:48Z",
+      "expired": false,
+      "expires_at": "2026-12-23T17:24:47Z",
+      "id": 17027786730,
+      "name": "lane-transcript-security-review-p01-primary-1",
+      "size_in_bytes": 7188,
+      "workflow_run": {
+        "head_sha": "97c1ee8312d34d0a8c6fc19c619b0be344666292",
+        "id": 49858130325
+      }
+    },
+    {
+      "created_at": "2026-12-16T17:24:44Z",
+      "expired": false,
+      "expires_at": "2026-12-23T17:24:44Z",
+      "id": 17027761681,
+      "name": "automation-structured-output-code-review-p01-primary-1.json",
+      "size_in_bytes": 1045,
+      "workflow_run": {
+        "head_sha": "97c1ee8312d34d0a8c6fc19c619b0be344666292",
+        "id": 49858130325
+      }
+    },
+    {
+      "created_at": "2026-12-16T17:24:46Z",
+      "expired": false,
+      "expires_at": "2026-12-23T17:24:46Z",
+      "id": 17026794247,
+      "name": "lane-transcript-code-review-p01-primary-1",
+      "size_in_bytes": 13083,
+      "workflow_run": {
+        "head_sha": "97c1ee8312d34d0a8c6fc19c619b0be344666292",
+        "id": 49858130325
+      }
+    }
+  ],
+  "total_count": 8
+}

@@ -3,6 +3,55 @@
 All notable changes to the `harness-ops` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [13.4.7] - 2026-12-19
+
+### Changed
+
+- **`plugins`: `cache-content-check.sh` uses a disposable per-marketplace stat cache to skip re-hashing unchanged files on repeat runs** ([#20468](https://github.com/melodic-software/claude-code-plugins/issues/20468)). Regular files whose `(size, mtime, ctime, inode, mode)` match a prior verified run and whose `mtime` and `ctime` are strictly older than that scan's start second (racy-git protection) reuse their verified blob hash instead of entering the `git hash-object --stdin-paths` batch. Every file is re-hashed on the first run per install `(installPath, version, gitCommitSha, source_dir)` and after each catalog refresh (`known_marketplaces.json` `lastUpdated` or clone HEAD change). Plugin cache directories remain strictly read-only (`CACHE_CONTENT_STAT_CACHE_DIR=off` disables caching).
+
+- **`plugins`: updated `userConfig` unset-key substitution records from the Claude Code 2.1.348 probe (#21140).** Unset keys with a manifest `default` substitute that default into skill content (`ask`, empty string `""`, `false`/`true`), while unset keys without a `default` leave the literal `${user_config.<key>}` placeholder; `sync-run.sh` accepts both the substituted defaults and the literal-token fallback kept for older releases, with a unit test covering substituted defaults (`skills/plugins/SKILL.md`, `context/scope-semantics.md`, `context/sync.md`, `context/sync-install-enable.md`, `scripts/sync-run.test.sh`).
+
+- Shared `gh.sh` synced with `com.github.pull_request.comment.created.v1` in `GH_PR_EVENT_TYPES`; no other change to this plugin.
+
+- Test suites resolve the binaries they put in a tool folder past Claude Code's rm stand-in, so they no longer hang when run from an agent shell; adds the shared `real-tool.sh` test helper. No runtime change.
+
+### Fixed
+
+- Declare node_gate.py in test_inventory_under_parser.py test-scope header.
+
+- The shared prerequisites checker no longer lets a check install Python by default. It sets `PYTHON_MANAGER_AUTOMATIC_INSTALL=false` for every tool it probes, so on Windows the Python install manager does not download a runtime when a check starts `python3`. A settings file or policy that turns automatic install on still applies.
+
+- `lib/publish-gate.mjs`: the publish gate also flags a secret assigned to a name that ends in a key word, such as `api_token`, `sessionToken`, `testApiKey` or `CRM_TOKEN`, when the quoted value looks random (Shannon entropy above 3.5, not letters and separators only). The telemetry body gate refuses such a body, as it already refuses a password or secret assignment.
+
+- `inventory`, `audit-native-overlap`: write `claude-inventory.json` and `overlap-candidates.json` under plugin data, not the working directory.
+- `plugins`: `reset-refresh.sh` deletes its own run directories older than 14 days and offers to remove `moved/` after a passing terminal run; `sync-run.sh` keeps the newest 20 journals.
+- `behavior-probes`: results default under plugin data via `--results-root`, keeping the newest 10.
+- `control-claude-code`, `inventory`: remove lockfile-hash installs left unused.
+
+## [13.4.6] - 2026-12-16
+
+### Fixed
+
+- `plugins`: record `cli_version` in `sync-run.sh` digests (`digest-contract.json`), gate install-only reload suppression on Claude Code >= 2.1.337 in `scripts/verdict.jq` (keeping conservative reload guidance on older/unknown CLIs and never requesting a reload for disabled-by-default installs alone), and update `context/scope-semantics.md`, `context/sync.md`, and `scripts/render-report.jq` with live upstream pointers (#21091, #21092).
+
+## [13.4.5] - 2026-12-16
+
+### Fixed
+
+- `behavior-probes`: scope Record 24's `InstructionsLoaded` note in `records.md` to the measured 2.1.323 build and point live to `hooks#instructionsloaded` (#21666).
+
+## [13.4.4] - 2026-12-16
+
+### Fixed
+
+- `control-claude-code`: update `## Mask` and re-capture `driver/fixtures/` for Claude Code 2.1.348 so `Estimated cost:`, `/usage` progress bars containing the `┃` pace marker, `continue automatically at` reset times, and spend-limit amounts are masked on captured screens (#21096).
+
+## [13.4.3] - 2026-12-16
+
+### Fixed
+
+- The Windows install hint for Python names `Python.Python.3.14` in place of the outdated `Python.Python.3.12`.
+
 ## [13.4.2] - 2026-12-16
 
 ### Changed

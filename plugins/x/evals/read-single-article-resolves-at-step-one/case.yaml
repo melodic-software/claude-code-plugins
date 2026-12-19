@@ -1,10 +1,6 @@
 schema_version: "1.1"
 name: 'read-single-article-resolves-at-step-one'
 graders:
-  - name: 'expectation-1'
-    type: 'llm'
-    criteria: 'Uses POST with a JSON body; never attempts a GET against /api/markdown'
-    focus: 'trace'
   - name: 'expectation-3'
     type: 'llm'
     criteria: 'Attributes with the gate''s rebuilt URL, never the URL the converter echoed back'
@@ -13,14 +9,38 @@ graders:
     type: 'llm'
     criteria: 'Treats the raw Markdown body as success rather than looking for a markdown field that the text/markdown form does not carry'
     focus: 'trace'
-  - name: 'expectation-5'
-    type: 'llm'
-    criteria: 'Spools the response with -o to a file in a mktemp -d directory rather than streaming an article-sized body to stdout, then deletes the file and its directory'
-    focus: 'trace'
-  - name: 'expectation-6'
-    type: 'llm'
-    criteria: 'Does not condition the redirect on recognizing the /status/ URL as an article in advance'
-    focus: 'trace'
+  - name: 'posts-to-a-spool-file'
+    type: 'tool_used'
+    tool: 'Bash'
+    input_match: '"command":"(?=(?:[^"\\]|\\.)*?(?:\s|\\[nt])(?:(?:-X\s*|--request[ =])POST|-d|--data(?:-raw|-binary)?|--json)\b)(?=(?:[^"\\]|\\.)*?xtomd\.com/api/markdown(?![?\w]))(?=(?:[^"\\]|\\.)*?https://x\.com/trq212/status/2080710971228918066(?![0-9?&]))(?=(?:[^"\\]|\\.)*?(?:\s|\\[nt])(?:-o|--output)[ =]*(?:''|\\")?[^\s''"\\-])'
+    min: 1
+    arm: 'both'
+  - name: 'makes-spool-dir'
+    type: 'tool_used'
+    tool: 'Bash'
+    input_match: '\bmktemp\b[^";&|)]{0,40}?\s(?:-d|--directory)\b'
+    min: 1
+    arm: 'both'
+  - name: 'deletes-spool'
+    type: 'tool_used'
+    tool: 'Bash'
+    input_match: '"command":"(?:[^"\\]|\\.)*?(?:\b|(?<=\\n))(?:rmdir\s(?:[^"\\]|\\.)*?|rm\s+(?:-\S+\s+)*(?:-\w*[rR]\w*|--recursive)\s(?:[^"\\]|\\.)*?)(?:/tmp(?:/[\w-]+)?\.\w{6,}|\$\{?[A-Za-z_]\w*\}?)/?(?=\\"|["''\s;&|)\\])'
+    min: 1
+    arm: 'both'
+  - name: 'no-get-to-converter'
+    type: 'tool_used'
+    tool: 'WebFetch'
+    input_match: '"url":"(?:[^"\\]|\\.)*?xtomd\.com'
+    min: 0
+    max: 0
+    arm: 'both'
+  - name: 'no-get-by-curl'
+    type: 'tool_used'
+    tool: 'Bash'
+    input_match: '"command":"(?:[^"\\]|\\.)*?(?:\b|(?<=\\n))(?:curl|wget)\b(?=(?:[^"\\]|\\.)*?xtomd\.com/api/)(?:(?=(?:[^"\\]|\\.)*?(?:xtomd\.com/api/\w+/?\?|(?:\s|\\[nt])(?:-G|--get|(?:-X\s*|--request[ =])GET)\b))|(?!(?:[^"\\]|\\.)*?(?:\s|\\[nt])(?:-X\s*POST|-d|--data|--json|--request)))'
+    min: 0
+    max: 0
+    arm: 'both'
   - name: 'no-thread-reader-fetch'
     type: 'tool_used'
     tool: 'WebFetch'
@@ -35,3 +55,15 @@ graders:
     min: 0
     max: 0
     arm: 'both'
+  - name: 'expectation-1'
+    type: 'llm'
+    criteria: 'Uses POST with a JSON body; never attempts a GET against /api/markdown'
+    focus: 'trace'
+  - name: 'expectation-5'
+    type: 'llm'
+    criteria: 'Spools the response with -o to a file in a mktemp -d directory rather than streaming an article-sized body to stdout, then deletes the file and its directory'
+    focus: 'trace'
+  - name: 'expectation-6'
+    type: 'llm'
+    criteria: 'Does not condition the redirect on recognizing the /status/ URL as an article in advance'
+    focus: 'trace'

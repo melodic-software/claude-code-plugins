@@ -1,0 +1,115 @@
+{
+  "total_count": 3,
+  "jobs": [
+    {
+      "id": 155184867580,
+      "run_id": 50309806716,
+      "workflow_name": "On Pull Request Review",
+      "head_branch": "fix/ci-require-verdict-exempt",
+      "run_url": "https://api.github.com/repos/melodic-software/claude-code-plugins/actions/runs/50309806716",
+      "run_attempt": 1,
+      "node_id": "CR_kwDOTCGFQM8AAAAkIb0o_A",
+      "head_sha": "e4a2bdf285dcfc2cd7827680f6ce2af0b1b73c4a",
+      "url": "https://api.github.com/repos/melodic-software/claude-code-plugins/actions/jobs/155184867580",
+      "html_url": "https://github.com/melodic-software/claude-code-plugins/actions/runs/50309806716/job/155184867580",
+      "status": "completed",
+      "conclusion": "success",
+      "created_at": "2026-12-18T13:56:13Z",
+      "started_at": "2026-12-18T13:56:15Z",
+      "completed_at": "2026-12-18T13:56:20Z",
+      "name": "Resolve Review Trigger",
+      "steps": [
+        {
+          "name": "Set up job",
+          "status": "completed",
+          "conclusion": "success",
+          "number": 1,
+          "started_at": "2026-12-18T13:56:16Z",
+          "completed_at": "2026-12-18T13:56:18Z"
+        },
+        {
+          "name": "Evaluate review trigger eligibility",
+          "status": "completed",
+          "conclusion": "success",
+          "number": 2,
+          "started_at": "2026-12-18T13:56:18Z",
+          "completed_at": "2026-12-18T13:56:18Z"
+        },
+        {
+          "name": "Report API budget",
+          "status": "completed",
+          "conclusion": "success",
+          "number": 3,
+          "started_at": "2026-12-18T13:56:18Z",
+          "completed_at": "2026-12-18T13:56:18Z"
+        },
+        {
+          "name": "Complete job",
+          "status": "completed",
+          "conclusion": "success",
+          "number": 4,
+          "started_at": "2026-12-18T13:56:18Z",
+          "completed_at": "2026-12-18T13:56:18Z"
+        }
+      ],
+      "check_run_url": "https://api.github.com/repos/melodic-software/claude-code-plugins/check-runs/155184867580",
+      "labels": [
+        "ubuntu-24.04"
+      ],
+      "runner_id": 1002239423,
+      "runner_name": "GitHub Actions 1002239423",
+      "runner_group_id": 0,
+      "runner_group_name": "GitHub Actions"
+    },
+    {
+      "id": 155184870053,
+      "run_id": 50309806716,
+      "workflow_name": "On Pull Request Review",
+      "head_branch": "fix/ci-require-verdict-exempt",
+      "run_url": "https://api.github.com/repos/melodic-software/claude-code-plugins/actions/runs/50309806716",
+      "run_attempt": 1,
+      "node_id": "CR_kwDOTCGFQM8AAAAkIb0ypQ",
+      "head_sha": "e4a2bdf285dcfc2cd7827680f6ce2af0b1b73c4a",
+      "url": "https://api.github.com/repos/melodic-software/claude-code-plugins/actions/jobs/155184870053",
+      "html_url": "https://github.com/melodic-software/claude-code-plugins/actions/runs/50309806716/job/155184870053",
+      "status": "completed",
+      "conclusion": "skipped",
+      "created_at": "2026-12-18T13:56:14Z",
+      "started_at": "2026-12-18T13:56:14Z",
+      "completed_at": "2026-12-18T13:56:13Z",
+      "name": "Verify Trigger",
+      "steps": [],
+      "check_run_url": "https://api.github.com/repos/melodic-software/claude-code-plugins/check-runs/155184870053",
+      "labels": [],
+      "runner_id": null,
+      "runner_name": null,
+      "runner_group_id": null,
+      "runner_group_name": null
+    },
+    {
+      "id": 155184947489,
+      "run_id": 50309806716,
+      "workflow_name": "On Pull Request Review",
+      "head_branch": "fix/ci-require-verdict-exempt",
+      "run_url": "https://api.github.com/repos/melodic-software/claude-code-plugins/actions/runs/50309806716",
+      "run_attempt": 1,
+      "node_id": "CR_kwDOTCGFQM8AAAAkIb5hIQ",
+      "head_sha": "e4a2bdf285dcfc2cd7827680f6ce2af0b1b73c4a",
+      "url": "https://api.github.com/repos/melodic-software/claude-code-plugins/actions/jobs/155184947489",
+      "html_url": "https://github.com/melodic-software/claude-code-plugins/actions/runs/50309806716/job/155184947489",
+      "status": "completed",
+      "conclusion": "skipped",
+      "created_at": "2026-12-18T13:56:21Z",
+      "started_at": "2026-12-18T13:56:21Z",
+      "completed_at": "2026-12-18T13:56:21Z",
+      "name": "Review Pull Request",
+      "steps": [],
+      "check_run_url": "https://api.github.com/repos/melodic-software/claude-code-plugins/check-runs/155184947489",
+      "labels": [],
+      "runner_id": null,
+      "runner_name": null,
+      "runner_group_id": null,
+      "runner_group_name": null
+    }
+  ]
+}

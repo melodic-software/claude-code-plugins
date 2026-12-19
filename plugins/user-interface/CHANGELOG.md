@@ -3,6 +3,30 @@
 All notable changes to the `user-interface` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [0.31.3] - 2026-12-19
+
+### Fixed
+
+- The audit checks a target as both a revision and a path before any other step, and when it is both, asks for `<rev> --` or `-- <path>` and stops, instead of picking one reading and reviewing it. It also rejects `launch` with a concern or sub-mode before any other step.
+
+## [0.31.2] - 2026-12-19
+
+### Fixed
+
+- The shared prerequisites checker no longer lets a check install Python by default. It sets `PYTHON_MANAGER_AUTOMATIC_INSTALL=false` for every tool it probes, so on Windows the Python install manager does not download a runtime when a check starts `python3`. A settings file or policy that turns automatic install on still applies.
+
+- **`/user-interface:audit <concern>` keeps other concerns' defects out of its report.** A defect outside the concern you named no longer gets a row, list or note of its own. The verdict names its concern as one worth a later pass, with no file, value or fix, because that concern's rules were not read in this pass. A `removal` pass that keeps an animation because it hides a layout shift gives that shift as the reason for the Keep.
+- **`audit`, `write-animation`, `write-css`, `design` and `setup` read the plugin's own files with the Read tool.** A read through a compound shell command could be denied, which left the skill without its defaults.
+- **The `audit-tree-motion-concern-only` eval grades a one-concern report by the same rule.** Its `motion-only` judge accepts a mention of any length that only names other areas, and fails a named non-motion defect, file, value or fix. It counts missing `prefers-reduced-motion` handling as a motion finding, and fails a report that leaves out the animation in `menu.css`.
+
+- **`/user-interface:audit` names concerns beside the verdict by id only.** Outside `launch`, the verdict names the concern that ran and any concern left for a later pass, with no defect, file, value or fix for the ones left.
+
+## [0.31.1] - 2026-12-16
+
+### Fixed
+
+- Repair renamed anchors in `reference/types/web/marketing-pages.md` (Stripe `#protect-your-keys`) and `reference/principles.md` (WCAG 2.2 `#glossary`), and demote the deleted `gabrielobholz/corner-smoothing-skill` link in `reference/types/web.md` to a dated plain-text citation.
+
 ## [0.31.0] - 2026-12-14
 
 ### Added

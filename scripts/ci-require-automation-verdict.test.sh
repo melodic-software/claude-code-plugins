@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# test-scope: .github/workflows/pr-require-checks.yml automation.json scripts/ci-require-automation-verdict.sh .github/scripts/pr-pipeline/dependabot-policy.mjs scripts/fixtures/ci-automation-verdict/workflow-runs-rerun-empty-prs.json scripts/fixtures/ci-automation-verdict/workflow-runs-on-pull-request-review.json scripts/fixtures/ci-automation-verdict/check-runs-review-publish-verdict.json
+# test-scope: .github/workflows/pr-require-checks.yml automation.json scripts/ci-require-automation-verdict.sh .github/scripts/pr-pipeline/dependabot-policy.mjs scripts/fixtures/ci-automation-verdict/workflow-runs-rerun-empty-prs.json scripts/fixtures/ci-automation-verdict/workflow-runs-on-pull-request-review.json scripts/fixtures/ci-automation-verdict/check-runs-review-publish-verdict.json scripts/fixtures/ci-automation-verdict/artifacts-review-run.json
 set -uo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
@@ -62,9 +62,29 @@ gh_read() {
       [[ "${STUB_FAIL:-}" != runs ]] || return 1
       printf '%s\n' "$STUB_RUNS"
       ;;
+    repos/*/actions/runs/*/artifacts*)
+      [[ "${STUB_FAIL:-}" != artifacts && "$*" == *--paginate* ]] || return 1
+      if [[ -n "${STUB_ARTIFACTS:-}" ]]; then
+        printf '%s\n' "$STUB_ARTIFACTS"
+        return 0
+      fi
+      local run_id="${endpoint#repos/*/actions/runs/}"
+      run_id="${run_id%%/*}"
+      jq -c --argjson id "$run_id" --arg pr "${STUB_ARTIFACT_PR:-$pr}" '
+        {artifacts: [first(.workflow_runs // [] | .[] | select(.id == $id and .run_attempt != null))
+          | {name: "automation-otel-review-\($pr)-\($id)-\(.run_attempt)", expired: false, workflow_run: {id: $id}}]}
+      ' <<<"$STUB_RUNS"
+      ;;
     repos/*/check-suites/*/check-runs*)
       [[ "${STUB_FAIL:-}" != checks ]] || return 1
-      printf '%s\n' "$STUB_CHECKS"
+      if [[ -n "${STUB_CHECKS_BY_SUITE:-}" ]]; then
+        local suite_num="${endpoint#*check-suites/}"
+        suite_num="${suite_num%%/check-runs*}"
+        [[ "${STUB_FAIL_SUITE:-}" != "$suite_num" ]] || return 1
+        jq -c --arg sid "$suite_num" '.[$sid] // {"check_runs":[]}' <<<"$STUB_CHECKS_BY_SUITE"
+      else
+        printf '%s\n' "$STUB_CHECKS"
+      fi
       ;;
     *) return 1 ;;
   esac
@@ -91,6 +111,30 @@ CAPTURED_REVIEW_HEAD="$(jq -r '.workflow_runs[0].head_sha' "$CAPTURED_REVIEW_RUN
 CAPTURED_REVIEW_REPO="$(jq -r '.workflow_runs[0].head_repository.full_name' "$CAPTURED_REVIEW_RUN_FILE")"
 CAPTURED_REVIEW_PR="$(jq -r '.workflow_runs[0].pull_requests[0].number' "$CAPTURED_REVIEW_RUN_FILE")"
 CAPTURED_REVIEW_SUITE="$(jq -r '.workflow_runs[0].check_suite_id' "$CAPTURED_REVIEW_RUN_FILE")"
+captured_review_variants() {
+  jq -c --arg spec "$*" '
+    .workflow_runs[0] as $run
+    | .workflow_runs = [$spec | split(" ")[] | split(":") as $f
+        | $run + {id: ($f[0] | tonumber),
+            check_suite_id: (if $f[1] == "null" then null else ($f[1] | tonumber) end),
+            event: $f[2], status: $f[3],
+            conclusion: (if $f[4] == "null" then null else $f[4] end),
+            html_url: ($run.html_url | sub("/runs/[0-9]+$"; "/runs/\($f[0])"))}]
+    | .total_count = (.workflow_runs | length)' "$CAPTURED_REVIEW_RUN_FILE"
+}
+CAPTURED_REVIEW_RUN_BASE_URL="$(jq -r '.workflow_runs[0].html_url | sub("/[0-9]+$"; "")' "$CAPTURED_REVIEW_RUN_FILE")"
+DUAL_EVENT_NOOP_SUCCESS_NEWER="$(captured_review_variants 15:505:pull_request:completed:success 25:525:pull_request_target:completed:success)"
+SAME_EVENT_NOOP_SUCCESS_NEWER="$(captured_review_variants 15:505:pull_request:completed:success 25:525:pull_request:completed:success)"
+DUAL_EVENT_NOOP_NEWER_TWIN_CANCELLED="$(captured_review_variants 15:505:pull_request:completed:success 20:520:pull_request:completed:cancelled 25:525:pull_request_target:completed:success)"
+DUAL_EVENT_NOOP_NEWER_TWIN_IN_PROGRESS="$(captured_review_variants 15:505:pull_request:completed:success 20:520:pull_request:in_progress:null 25:525:pull_request_target:completed:success)"
+DUAL_EVENT_NOOP_TWIN_NULL_SUITE="$(captured_review_variants 15:null:pull_request:completed:success 25:525:pull_request_target:completed:success)"
+LABEL_NOOPS_BOTH_EVENTS_NEWER="$(captured_review_variants 15:505:pull_request:completed:success 20:520:pull_request_target:completed:success 25:525:pull_request:completed:success 30:530:pull_request_target:completed:success)"
+LABEL_NOOPS_OVER_CANCELLED_INTERMEDIATE="$(captured_review_variants 15:505:pull_request:completed:success 20:520:pull_request:completed:cancelled 25:525:pull_request:completed:success 30:530:pull_request_target:completed:success)"
+LATEST_CANCELLED_OVER_PASS="$(captured_review_variants 15:505:pull_request:completed:success 20:520:pull_request:completed:cancelled)"
+TWENTY_TWO_NOOPS_OVER_PASS="$(captured_review_variants 15:505:pull_request:completed:success 20:520:pull_request:completed:success 21:521:pull_request_target:completed:success 22:522:pull_request:completed:success 23:523:pull_request_target:completed:success 24:524:pull_request:completed:success 25:525:pull_request_target:completed:success 26:526:pull_request:completed:success 27:527:pull_request_target:completed:success 28:528:pull_request:completed:success 29:529:pull_request_target:completed:success 30:530:pull_request:completed:success 31:531:pull_request_target:completed:success 32:532:pull_request:completed:success 33:533:pull_request_target:completed:success 34:534:pull_request:completed:success 35:535:pull_request_target:completed:success 36:536:pull_request:completed:success 37:537:pull_request_target:completed:success 38:538:pull_request:completed:success 39:539:pull_request_target:completed:success 40:540:pull_request:completed:success 41:541:pull_request_target:completed:success | jq -c '{total_count, workflow_runs: [.workflow_runs[] | {id, check_suite_id, run_attempt, path, head_sha, head_repository: {full_name: .head_repository.full_name}, event, pull_requests: [.pull_requests[] | {number}], referenced_workflows, status, conclusion, html_url}]}')"
+NEWER_FAILED_VERDICT_BETWEEN="$(captured_review_variants 15:505:pull_request_target:completed:success 20:520:pull_request:completed:failure 25:525:pull_request:completed:success)"
+NEWER_FAILED_RUN_NO_VERDICT_BETWEEN="$(captured_review_variants 15:505:pull_request:completed:success 20:520:pull_request:completed:failure 25:525:pull_request:completed:success)"
+ALL_NOOPS_BOTH_EVENTS="$(captured_review_variants 15:505:pull_request_target:completed:success 25:525:pull_request:completed:success)"
 CAPTURED_HEAD="$(jq -r '.workflow_runs[0].head_sha' "$CAPTURED_RERUN_FILE")"
 CAPTURED_REPO="$(jq -r '.workflow_runs[0].head_repository.full_name' "$CAPTURED_RERUN_FILE")"
 
@@ -99,6 +143,7 @@ BASE="bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
 REF="refs/heads/gh-readonly-queue/main/pr-42-$BASE"
 GOOD_CHECKS='{"check_runs":[{"id":900,"name":"Review Pull Request / Publish Pipeline Verdict","app":{"slug":"github-actions"},"status":"completed","conclusion":"success"}]}'
 SKIPPED_CHECKS='{"check_runs":[{"id":901,"name":"Review Pull Request / Publish Pipeline Verdict","app":{"slug":"github-actions"},"status":"completed","conclusion":"skipped"}]}'
+IN_PROGRESS_CHECKS="$(jq -c '.check_runs[0].status = "in_progress" | .check_runs[0].conclusion = null' "$CAPTURED_REVIEW_VERDICT_FILE")"
 FOREIGN_CHECKS='{"check_runs":[{"id":902,"name":"Review Pull Request / Publish Pipeline Verdict","app":{"slug":"third-party-app"},"status":"completed","conclusion":"success"}]}'
 FAILED_CHECKS="$(jq -c '.check_runs[0].conclusion = "failure"' "$CAPTURED_REVIEW_VERDICT_FILE")"
 CANCELLED_CHECKS="$(jq -c '.check_runs[0].conclusion = "cancelled"' "$CAPTURED_REVIEW_VERDICT_FILE")"
@@ -120,6 +165,8 @@ RELEASE_PR_WRONG_BRANCH='{"user":{"login":"melodic-release[bot]","id":337859524}
 RELEASE_PR_FORK_REPO='{"user":{"login":"melodic-release[bot]","id":337859524},"head":{"ref":"release/plugins","sha":"'"$HEAD"'","repo":{"full_name":"evil/r"}},"commits":1,"changed_files":3}'
 RELEASE_PR_TWO_COMMITS='{"user":{"login":"melodic-release[bot]","id":337859524},"head":{"ref":"release/plugins","sha":"'"$HEAD"'","repo":{"full_name":"o/r"}},"commits":2,"changed_files":3}'
 RELEASE_COMMITS_VALID='[{"sha":"'"$HEAD"'","author":{"id":337859524,"login":"melodic-release[bot]"},"committer":{"id":19864447,"login":"web-flow"},"commit":{"verification":{"verified":true,"reason":"valid"}}}]'
+CAPTURED_RELEASE_PR_VALID="$(jq -c --arg sha "$CAPTURED_REVIEW_HEAD" --arg repo "$CAPTURED_REVIEW_REPO" '.head.sha = $sha | .head.repo.full_name = $repo' <<<"$RELEASE_PR_VALID")"
+CAPTURED_RELEASE_COMMITS_VALID="$(jq -c --arg sha "$CAPTURED_REVIEW_HEAD" '.[0].sha = $sha' <<<"$RELEASE_COMMITS_VALID")"
 RELEASE_COMMITS_HUMAN='[{"sha":"'"$HEAD"'","author":{"id":153232337,"login":"kyle-sexton"},"committer":{"id":19864447,"login":"web-flow"},"commit":{"verification":{"verified":true,"reason":"valid"}}}]'
 RELEASE_COMMITS_UNVERIFIED='[{"sha":"'"$HEAD"'","author":{"id":337859524,"login":"melodic-release[bot]"},"committer":{"id":19864447,"login":"web-flow"},"commit":{"verification":{"verified":false,"reason":"unsigned"}}}]'
 RELEASE_FILES_VALID='[{"filename":".changes/user-interface/fix-a.md","status":"removed"},{"filename":"plugins/user-interface/.claude-plugin/plugin.json","status":"modified"},{"filename":"plugins/user-interface/CHANGELOG.md","status":"modified"}]'
@@ -148,6 +195,8 @@ run_case() {
     STUB_PULL_AUTHOR="${CASE_PULL_AUTHOR-kyle-sexton}" STUB_PULL_CHANGED="${CASE_CHANGED-1}" STUB_FILES="${CASE_FILES-[]}" \
     STUB_PR_DETAIL="${CASE_PR_DETAIL-$DEP_PR_AUTO}" STUB_COMMITS="${CASE_COMMITS-$DEP_COMMITS_AUTO}" \
     STUB_FAIL="${CASE_FAIL:-}" STUB_RUNS="$runs_json" STUB_CHECKS="${CASE_CHECKS-$GOOD_CHECKS}" \
+    STUB_CHECKS_BY_SUITE="${CASE_CHECKS_BY_SUITE:-}" STUB_FAIL_SUITE="${CASE_FAIL_SUITE:-}" \
+    STUB_ARTIFACTS="${CASE_ARTIFACTS:-}" STUB_ARTIFACT_PR="${CASE_ARTIFACT_PR:-}" \
     bash -e "$TMP_ROOT/body.sh" 2>&1)" && rc=0 || rc=$?
   if [[ "$rc" -ne "$want_rc" ]]; then
     fail "$label: expected rc=$want_rc got rc=$rc out='$out'"
@@ -158,19 +207,23 @@ run_case() {
   fi
 }
 
-GOOD_RUN='{"workflow_runs":[{"id":10,"check_suite_id":500,"path":".github/workflows/on-pull-request-review.yml","head_sha":"'"$HEAD"'","head_repository":{"full_name":"o/r"},"event":"pull_request","pull_requests":'"$PRS"',"referenced_workflows":'"$REF_WF"',"status":"completed","conclusion":"success","html_url":"https://github.com/o/r/actions/runs/10"}]}'
-TARGET_RUN='{"workflow_runs":[{"id":15,"check_suite_id":505,"path":".github/workflows/on-pull-request-review.yml","head_sha":"'"$HEAD"'","head_repository":{"full_name":"o/r"},"event":"pull_request_target","pull_requests":'"$PRS"',"referenced_workflows":'"$REF_WF"',"status":"completed","conclusion":"success","html_url":"https://github.com/o/r/actions/runs/15"}]}'
-MULTI_PASS_LATEST='{"workflow_runs":[{"id":10,"check_suite_id":500,"path":".github/workflows/on-pull-request-review.yml","head_sha":"'"$HEAD"'","head_repository":{"full_name":"o/r"},"event":"pull_request","pull_requests":'"$PRS"',"referenced_workflows":'"$REF_WF"',"status":"completed","conclusion":"failure","html_url":"https://github.com/o/r/actions/runs/10"},{"id":20,"check_suite_id":520,"path":".github/workflows/on-pull-request-review.yml","head_sha":"'"$HEAD"'","head_repository":{"full_name":"o/r"},"event":"pull_request","pull_requests":'"$PRS"',"referenced_workflows":'"$REF_WF"',"status":"completed","conclusion":"success","html_url":"https://github.com/o/r/actions/runs/20"}]}'
-MULTI_FAIL_LATEST='{"workflow_runs":[{"id":10,"check_suite_id":500,"path":".github/workflows/on-pull-request-review.yml","head_sha":"'"$HEAD"'","head_repository":{"full_name":"o/r"},"event":"pull_request","pull_requests":'"$PRS"',"referenced_workflows":'"$REF_WF"',"status":"completed","conclusion":"success","html_url":"https://github.com/o/r/actions/runs/10"},{"id":20,"check_suite_id":520,"path":".github/workflows/on-pull-request-review.yml","head_sha":"'"$HEAD"'","head_repository":{"full_name":"o/r"},"event":"pull_request","pull_requests":'"$PRS"',"referenced_workflows":'"$REF_WF"',"status":"completed","conclusion":"failure","html_url":"https://github.com/o/r/actions/runs/20"}]}'
-FAILED_RUN='{"workflow_runs":[{"id":11,"check_suite_id":501,"path":".github/workflows/on-pull-request-review.yml","head_sha":"'"$HEAD"'","head_repository":{"full_name":"o/r"},"event":"pull_request","pull_requests":'"$PRS"',"referenced_workflows":'"$REF_WF"',"status":"completed","conclusion":"failure","html_url":"https://github.com/o/r/actions/runs/11"}]}'
-SPOOFED_PATH='{"workflow_runs":[{"id":12,"check_suite_id":502,"path":".github/workflows/evil.yml","head_sha":"'"$HEAD"'","head_repository":{"full_name":"o/r"},"event":"pull_request","pull_requests":'"$PRS"',"referenced_workflows":'"$REF_WF"',"status":"completed","conclusion":"success","html_url":"https://github.com/o/r/actions/runs/12"}]}'
-SPOOFED_REF='{"workflow_runs":[{"id":17,"check_suite_id":507,"path":".github/workflows/on-pull-request-review.yml","head_sha":"'"$HEAD"'","head_repository":{"full_name":"o/r"},"event":"pull_request","pull_requests":'"$PRS"',"referenced_workflows":'"$SPOOF_REF_WF"',"status":"completed","conclusion":"success","html_url":"https://github.com/o/r/actions/runs/17"}]}'
-OTHER_PR_RUN='{"workflow_runs":[{"id":18,"check_suite_id":508,"path":".github/workflows/on-pull-request-review.yml","head_sha":"'"$HEAD"'","head_repository":{"full_name":"o/r"},"event":"pull_request","pull_requests":'"$OTHER_PRS"',"referenced_workflows":'"$REF_WF"',"status":"completed","conclusion":"success","html_url":"https://github.com/o/r/actions/runs/18"}]}'
-FORK_RUN='{"workflow_runs":[{"id":16,"check_suite_id":506,"path":".github/workflows/on-pull-request-review.yml","head_sha":"'"$HEAD"'","head_repository":{"full_name":"evil/r"},"event":"pull_request","pull_requests":'"$PRS"',"referenced_workflows":'"$REF_WF"',"status":"completed","conclusion":"success","html_url":"https://github.com/o/r/actions/runs/16"}]}'
-WRONG_SHA='{"workflow_runs":[{"id":13,"check_suite_id":503,"path":".github/workflows/on-pull-request-review.yml","head_sha":"'"$BASE"'","head_repository":{"full_name":"o/r"},"event":"pull_request","pull_requests":'"$PRS"',"referenced_workflows":'"$REF_WF"',"status":"completed","conclusion":"success","html_url":"https://github.com/o/r/actions/runs/13"}]}'
-PENDING_RUN='{"workflow_runs":[{"id":14,"check_suite_id":504,"path":".github/workflows/on-pull-request-review.yml","head_sha":"'"$HEAD"'","head_repository":{"full_name":"o/r"},"event":"pull_request","pull_requests":'"$PRS"',"referenced_workflows":'"$REF_WF"',"status":"in_progress","conclusion":null,"html_url":"https://github.com/o/r/actions/runs/14"}]}'
-SKIPPED_RUN='{"workflow_runs":[{"id":19,"check_suite_id":509,"path":".github/workflows/on-pull-request-review.yml","head_sha":"'"$HEAD"'","head_repository":{"full_name":"o/r"},"event":"pull_request","pull_requests":'"$PRS"',"referenced_workflows":'"$REF_WF"',"status":"completed","conclusion":"skipped","html_url":"https://github.com/o/r/actions/runs/19"}]}'
-DUAL_EVENT_SKIPPED_NEWER='{"workflow_runs":[{"id":15,"check_suite_id":505,"path":".github/workflows/on-pull-request-review.yml","head_sha":"'"$HEAD"'","head_repository":{"full_name":"o/r"},"event":"pull_request_target","pull_requests":'"$PRS"',"referenced_workflows":'"$REF_WF"',"status":"completed","conclusion":"success","html_url":"https://github.com/o/r/actions/runs/15"},{"id":25,"check_suite_id":525,"path":".github/workflows/on-pull-request-review.yml","head_sha":"'"$HEAD"'","head_repository":{"full_name":"o/r"},"event":"pull_request","pull_requests":'"$PRS"',"referenced_workflows":'"$REF_WF"',"status":"completed","conclusion":"skipped","html_url":"https://github.com/o/r/actions/runs/25"}]}'
+GOOD_RUN='{"workflow_runs":[{"id":10,"check_suite_id":500,"run_attempt":1,"path":".github/workflows/on-pull-request-review.yml","head_sha":"'"$HEAD"'","head_repository":{"full_name":"o/r"},"event":"pull_request","pull_requests":'"$PRS"',"referenced_workflows":'"$REF_WF"',"status":"completed","conclusion":"success","html_url":"https://github.com/o/r/actions/runs/10"}]}'
+TARGET_RUN='{"workflow_runs":[{"id":15,"check_suite_id":505,"run_attempt":1,"path":".github/workflows/on-pull-request-review.yml","head_sha":"'"$HEAD"'","head_repository":{"full_name":"o/r"},"event":"pull_request_target","pull_requests":'"$PRS"',"referenced_workflows":'"$REF_WF"',"status":"completed","conclusion":"success","html_url":"https://github.com/o/r/actions/runs/15"}]}'
+MULTI_PASS_LATEST='{"workflow_runs":[{"id":10,"check_suite_id":500,"run_attempt":1,"path":".github/workflows/on-pull-request-review.yml","head_sha":"'"$HEAD"'","head_repository":{"full_name":"o/r"},"event":"pull_request","pull_requests":'"$PRS"',"referenced_workflows":'"$REF_WF"',"status":"completed","conclusion":"failure","html_url":"https://github.com/o/r/actions/runs/10"},{"id":20,"check_suite_id":520,"run_attempt":1,"path":".github/workflows/on-pull-request-review.yml","head_sha":"'"$HEAD"'","head_repository":{"full_name":"o/r"},"event":"pull_request","pull_requests":'"$PRS"',"referenced_workflows":'"$REF_WF"',"status":"completed","conclusion":"success","html_url":"https://github.com/o/r/actions/runs/20"}]}'
+MULTI_FAIL_LATEST='{"workflow_runs":[{"id":10,"check_suite_id":500,"run_attempt":1,"path":".github/workflows/on-pull-request-review.yml","head_sha":"'"$HEAD"'","head_repository":{"full_name":"o/r"},"event":"pull_request","pull_requests":'"$PRS"',"referenced_workflows":'"$REF_WF"',"status":"completed","conclusion":"success","html_url":"https://github.com/o/r/actions/runs/10"},{"id":20,"check_suite_id":520,"run_attempt":1,"path":".github/workflows/on-pull-request-review.yml","head_sha":"'"$HEAD"'","head_repository":{"full_name":"o/r"},"event":"pull_request","pull_requests":'"$PRS"',"referenced_workflows":'"$REF_WF"',"status":"completed","conclusion":"failure","html_url":"https://github.com/o/r/actions/runs/20"}]}'
+FAILED_RUN='{"workflow_runs":[{"id":11,"check_suite_id":501,"run_attempt":1,"path":".github/workflows/on-pull-request-review.yml","head_sha":"'"$HEAD"'","head_repository":{"full_name":"o/r"},"event":"pull_request","pull_requests":'"$PRS"',"referenced_workflows":'"$REF_WF"',"status":"completed","conclusion":"failure","html_url":"https://github.com/o/r/actions/runs/11"}]}'
+SPOOFED_PATH='{"workflow_runs":[{"id":12,"check_suite_id":502,"run_attempt":1,"path":".github/workflows/evil.yml","head_sha":"'"$HEAD"'","head_repository":{"full_name":"o/r"},"event":"pull_request","pull_requests":'"$PRS"',"referenced_workflows":'"$REF_WF"',"status":"completed","conclusion":"success","html_url":"https://github.com/o/r/actions/runs/12"}]}'
+SPOOFED_REF='{"workflow_runs":[{"id":17,"check_suite_id":507,"run_attempt":1,"path":".github/workflows/on-pull-request-review.yml","head_sha":"'"$HEAD"'","head_repository":{"full_name":"o/r"},"event":"pull_request","pull_requests":'"$PRS"',"referenced_workflows":'"$SPOOF_REF_WF"',"status":"completed","conclusion":"success","html_url":"https://github.com/o/r/actions/runs/17"}]}'
+OTHER_PR_RUN='{"workflow_runs":[{"id":18,"check_suite_id":508,"run_attempt":1,"path":".github/workflows/on-pull-request-review.yml","head_sha":"'"$HEAD"'","head_repository":{"full_name":"o/r"},"event":"pull_request","pull_requests":'"$OTHER_PRS"',"referenced_workflows":'"$REF_WF"',"status":"completed","conclusion":"success","html_url":"https://github.com/o/r/actions/runs/18"}]}'
+FORK_RUN='{"workflow_runs":[{"id":16,"check_suite_id":506,"run_attempt":1,"path":".github/workflows/on-pull-request-review.yml","head_sha":"'"$HEAD"'","head_repository":{"full_name":"evil/r"},"event":"pull_request","pull_requests":'"$PRS"',"referenced_workflows":'"$REF_WF"',"status":"completed","conclusion":"success","html_url":"https://github.com/o/r/actions/runs/16"}]}'
+WRONG_SHA='{"workflow_runs":[{"id":13,"check_suite_id":503,"run_attempt":1,"path":".github/workflows/on-pull-request-review.yml","head_sha":"'"$BASE"'","head_repository":{"full_name":"o/r"},"event":"pull_request","pull_requests":'"$PRS"',"referenced_workflows":'"$REF_WF"',"status":"completed","conclusion":"success","html_url":"https://github.com/o/r/actions/runs/13"}]}'
+PENDING_RUN='{"workflow_runs":[{"id":14,"check_suite_id":504,"run_attempt":1,"path":".github/workflows/on-pull-request-review.yml","head_sha":"'"$HEAD"'","head_repository":{"full_name":"o/r"},"event":"pull_request","pull_requests":'"$PRS"',"referenced_workflows":'"$REF_WF"',"status":"in_progress","conclusion":null,"html_url":"https://github.com/o/r/actions/runs/14"}]}'
+SKIPPED_RUN='{"workflow_runs":[{"id":19,"check_suite_id":509,"run_attempt":1,"path":".github/workflows/on-pull-request-review.yml","head_sha":"'"$HEAD"'","head_repository":{"full_name":"o/r"},"event":"pull_request","pull_requests":'"$PRS"',"referenced_workflows":'"$REF_WF"',"status":"completed","conclusion":"skipped","html_url":"https://github.com/o/r/actions/runs/19"}]}'
+DUAL_EVENT_SKIPPED_NEWER='{"workflow_runs":[{"id":15,"check_suite_id":505,"run_attempt":1,"path":".github/workflows/on-pull-request-review.yml","head_sha":"'"$HEAD"'","head_repository":{"full_name":"o/r"},"event":"pull_request_target","pull_requests":'"$PRS"',"referenced_workflows":'"$REF_WF"',"status":"completed","conclusion":"success","html_url":"https://github.com/o/r/actions/runs/15"},{"id":25,"check_suite_id":525,"run_attempt":1,"path":".github/workflows/on-pull-request-review.yml","head_sha":"'"$HEAD"'","head_repository":{"full_name":"o/r"},"event":"pull_request","pull_requests":'"$PRS"',"referenced_workflows":'"$REF_WF"',"status":"completed","conclusion":"skipped","html_url":"https://github.com/o/r/actions/runs/25"}]}'
+DUAL_EVENT_FAIL_THEN_SUCCESS="$(captured_review_variants 15:505:pull_request:completed:failure 25:525:pull_request_target:completed:success)"
+DUAL_EVENT_CANCELLED_THEN_SUCCESS="$(captured_review_variants 15:505:pull_request:completed:cancelled 25:525:pull_request_target:completed:success)"
+DUAL_EVENT_TIMED_OUT_THEN_SUCCESS="$(captured_review_variants 15:505:pull_request:completed:timed_out 25:525:pull_request_target:completed:success)"
+DUAL_EVENT_IN_PROGRESS_TWIN="$(captured_review_variants 15:505:pull_request:in_progress:null 25:525:pull_request_target:completed:success)"
 CAPTURED_RERUN_AS_REVIEW="$(jq -c '.workflow_runs[0] |= (.path = ".github/workflows/on-pull-request-review.yml" | .referenced_workflows = [{"path":"melodic-software/ci-workflows/.github/workflows/review-pull-request.yml@main","ref":"refs/heads/main"}])' "$CAPTURED_RERUN_FILE")"
 EMPTY_PR_FAILED_RUN="$(jq -c --arg sha "$HEAD" '.workflow_runs |= [.[0] | .head_sha = $sha | .head_repository.full_name = "o/r"]' <<<"$CAPTURED_RERUN_AS_REVIEW")"
 EMPTY_PR_RUN="$(jq -c --arg sha "$HEAD" '.workflow_runs |= [.[0] | .head_sha = $sha | .head_repository.full_name = "o/r" | .conclusion = "success"]' <<<"$CAPTURED_RERUN_AS_REVIEW")"
@@ -204,16 +257,54 @@ run_case "spoofed referenced_workflows fails closed" 1 pull_request "$SPOOFED_RE
   "no .github/workflows/on-pull-request-review.yml run started"
 run_case "other PR number in pull_requests fails closed" 1 pull_request "$OTHER_PR_RUN" \
   "no .github/workflows/on-pull-request-review.yml run started"
+OTHER_PR_RECORD="holds the review record of another pull request"
+NO_RECORD="left no review record"
+CAPTURED_ARTIFACTS="$(<"$FIXTURES/artifacts-review-run.json")"
+CAPTURED_ARTIFACTS_RUN="$(jq -c --slurpfile a "$FIXTURES/artifacts-review-run.json" '.workflow_runs |= map(.id = $a[0].artifacts[0].workflow_run.id | .pull_requests = [{"number": 22468}])' <<<"$GOOD_RUN")"
+for event in pull_request merge_group; do
+  CASE_ARTIFACT_PR=999 run_case "$event does not count a passing review of another pull request on the same head" 1 "$event" "$GOOD_RUN" "$OTHER_PR_RECORD"
+  CASE_ARTIFACT_PR=999 CASE_CHECKS="$CAPTURED_REVIEW_VERDICT_PASS" run_case "$event does not count a review of another pull request that lists none" 1 "$event" "$EMPTY_PR_RUN" "$OTHER_PR_RECORD"
+  CASE_ARTIFACTS='{"artifacts":[]}' run_case "$event does not count a passing review without its record" 1 "$event" "$GOOD_RUN" "$NO_RECORD; re-run its Publish Pipeline Verdict job. If its record has aged out, a new review run replaces it."
+  CASE_ARTIFACTS='{"artifacts":[{"name":"automation-otel-review-42-10-1","expired":false,"workflow_run":{"id":11}}]}' run_case "$event does not count a record from another run" 1 "$event" "$GOOD_RUN" "$NO_RECORD"
+  CASE_ARTIFACTS='{"artifacts":[{"name":"automation-otel-review-42-10-2","expired":false,"workflow_run":{"id":10}}]}' run_case "$event does not count a record from another attempt" 1 "$event" "$GOOD_RUN" "$NO_RECORD"
+  CASE_ARTIFACTS='{"artifacts":[{"name":"automation-otel-review-42-10-1","expired":true,"workflow_run":{"id":10}}]}' run_case "$event counts a review whose record has expired" 0 "$event" "$GOOD_RUN" \
+    "Publish Pipeline Verdict passed"
+  CASE_ARTIFACTS='{"artifacts":[{"name":"automation-otel-review-42-10-1","expired":false,"workflow_run":{"id":10}},{"name":"automation-otel-review-999-10-1","expired":false,"workflow_run":{"id":10}}]}' run_case "$event does not count a run that also holds another pull request's record" 1 "$event" "$GOOD_RUN" "$OTHER_PR_RECORD"
+  CASE_FAIL=artifacts run_case "$event does not count a review when its record is unreadable" 1 "$event" "$GOOD_RUN" "could not read the review record"
+  run_case "$event does not count a review without a run attempt" 1 "$event" "$(jq -c 'del(.workflow_runs[].run_attempt)' <<<"$GOOD_RUN")" "could not read the review record"
+  CASE_ARTIFACTS=' ' run_case "$event does not count a review when the artifacts response is blank" 1 "$event" "$GOOD_RUN" "could not read the review record"
+  CASE_ARTIFACTS='not json' run_case "$event does not count a review when the artifacts response is not JSON" 1 "$event" "$GOOD_RUN" "could not read the review record"
+  CASE_ARTIFACTS='{"total_count":0}' run_case "$event does not count a review when the artifacts response has no artifacts list" 1 "$event" "$GOOD_RUN" "could not read the review record"
+  CASE_ARTIFACTS='{"artifacts":{}}' run_case "$event does not count a review when the artifacts field is not a list" 1 "$event" "$GOOD_RUN" "could not read the review record"
+  CASE_ARTIFACTS=$'{"artifacts":[]}\n{"total_count":0}' run_case "$event does not count a review when one artifacts page has no list" 1 "$event" "$GOOD_RUN" "could not read the review record"
+  CASE_ARTIFACTS="$CAPTURED_ARTIFACTS" CASE_PR=22468 CASE_REF="refs/heads/gh-readonly-queue/main/pr-22468-$BASE" run_case "$event counts a captured review record of this pull request" 0 "$event" "$CAPTURED_ARTIFACTS_RUN" "Publish Pipeline Verdict passed"
+  CASE_ARTIFACTS="$CAPTURED_ARTIFACTS" CASE_PR=22469 CASE_REF="refs/heads/gh-readonly-queue/main/pr-22469-$BASE" run_case "$event does not count a captured review record of another pull request" 1 "$event" "$(jq -c '.workflow_runs[].pull_requests = [{"number": 22469}]' <<<"$CAPTURED_ARTIFACTS_RUN")" "a review of #22469 alone passes"
+done
+EXEMPT_NO_RECORD="accepting On Pull Request Review run (https://github.com/o/r/actions/runs/10) without a review record"
+CASE_ARTIFACTS='{"artifacts":[]}' CASE_AUTHOR="dependabot[bot]" CASE_CHANGED=1 CASE_FILES='[{"filename":"package-lock.json"}]' run_case "dependabot auto-tier PR passes a review without its record" 0 pull_request "$GOOD_RUN" "$EXEMPT_NO_RECORD"
+CASE_ARTIFACTS='{"artifacts":[]}' CASE_AUTHOR="melodic-release[bot]" CASE_CHANGED=3 CASE_PR_DETAIL="$RELEASE_PR_VALID" CASE_COMMITS="$RELEASE_COMMITS_VALID" CASE_FILES="$RELEASE_FILES_VALID" run_case "melodic-release[bot] release PR passes a review without its record" 0 pull_request "$GOOD_RUN" "$EXEMPT_NO_RECORD"
+CASE_ARTIFACT_PR=999 CASE_AUTHOR="dependabot[bot]" CASE_CHANGED=1 CASE_FILES='[{"filename":"package-lock.json"}]' run_case "dependabot auto-tier PR is refused a review holding another pull request's record" 1 pull_request "$GOOD_RUN" "$OTHER_PR_RECORD"
+CASE_FAIL=artifacts CASE_AUTHOR="dependabot[bot]" CASE_CHANGED=1 CASE_FILES='[{"filename":"package-lock.json"}]' run_case "dependabot auto-tier PR is refused a review whose record is unreadable" 1 pull_request "$GOOD_RUN" "could not read the review record"
+CASE_ARTIFACTS=' ' CASE_AUTHOR="dependabot[bot]" CASE_CHANGED=1 CASE_FILES='[{"filename":"package-lock.json"}]' run_case "dependabot auto-tier PR is refused a review whose artifacts response is blank" 1 pull_request "$GOOD_RUN" "could not read the review record"
+CASE_ARTIFACTS='{"artifacts":{}}' CASE_AUTHOR="dependabot[bot]" CASE_CHANGED=1 CASE_FILES='[{"filename":"package-lock.json"}]' run_case "dependabot auto-tier PR is refused a review whose artifacts field is not a list" 1 pull_request "$GOOD_RUN" "could not read the review record"
+CASE_ARTIFACTS='{"artifacts":[]}' CASE_AUTHOR="dependabot[bot]" CASE_CHANGED=1 CASE_FILES='[{"filename":"plugins/sql-server/package-lock.json"}]' CASE_PR_DETAIL="$DEP_PR_REVIEW_ONLY" CASE_COMMITS="$DEP_COMMITS_REVIEW_ONLY" run_case "dependabot reviewOnly package is refused a review without its record" 1 pull_request "$GOOD_RUN" "$NO_RECORD"
+CASE_ARTIFACTS='{"artifacts":[]}' CASE_PULL_AUTHOR="melodic-release[bot]" CASE_CHANGED=3 CASE_PR_DETAIL="$RELEASE_PR_VALID" CASE_COMMITS="$RELEASE_COMMITS_VALID" CASE_FILES="$RELEASE_FILES_VALID" run_case "melodic-release[bot] release PR passes in merge_group a review without its record" 0 merge_group "$GOOD_RUN" "$EXEMPT_NO_RECORD"
 CASE_AUTHOR="dependabot[bot]" CASE_CHANGED=1 CASE_FILES='[{"filename":"package-lock.json"}]' run_case "dependabot auto-tier PR passes when no pipeline run exists" 0 pull_request "$EMPTY_RUNS" \
   "verified auto-tier"
 CASE_FAIL=files CASE_LARGE_FILES=true CASE_AUTHOR="dependabot[bot]" CASE_CHANGED=1 CASE_FILES='[{"filename":"package-lock.json"}]' run_case "dependabot auto-tier PR with a large lockfile patch passes" 0 pull_request "$EMPTY_RUNS" \
   "verified auto-tier"
 CASE_AUTHOR="dependabot[bot]" CASE_CHANGED=1 CASE_FILES='[{"filename":"package-lock.json"}]' run_case "dependabot auto-tier PR passes when Review Pull Request conclusion is skipped" 0 pull_request "$SKIPPED_RUN" \
   "accepting skipped .github/workflows/on-pull-request-review.yml"
+CASE_AUTHOR="dependabot[bot]" CASE_CHANGED=1 CASE_FILES='[{"filename":"package-lock.json"}]' CASE_CHECKS="$EMPTY_CHECKS" run_case "dependabot auto-tier PR passes when Review Pull Request succeeded without Publish Pipeline Verdict" 0 pull_request "$GOOD_RUN" \
+  "#42 is verified Dependabot auto-tier; accepting .github/workflows/on-pull-request-review.yml run without Publish Pipeline Verdict (https://github.com/o/r/actions/runs/10)."
+CASE_AUTHOR="dependabot[bot]" CASE_CHANGED=1 CASE_FILES='[{"filename":"package-lock.json"}]' CASE_CHECKS="$FAILED_CHECKS" run_case "dependabot auto-tier PR fails closed when Review Pull Request succeeded with failing Publish Pipeline Verdict" 1 pull_request "$GOOD_RUN" \
+  "conclusion='failure'"
 CASE_AUTHOR="dependabot[bot]" CASE_CHANGED=1 CASE_FILES='[{"filename":"package-lock.json"}]' CASE_CHECKS="$FAILED_CHECKS" run_case "dependabot auto-tier PR still fails closed when Review Pull Request failed without passing verdict" 1 pull_request "$FAILED_RUN" \
   "conclusion='failure'"
 CASE_AUTHOR="dependabot[bot]" CASE_CHANGED=1 CASE_FILES='[{"filename":".github/workflows/ci.yml"}]' run_case "dependabot workflow PR falls through and fails without pipeline run" 1 pull_request "$EMPTY_RUNS" \
   "requiring Review Pull Request verdict"
+CASE_AUTHOR="dependabot[bot]" CASE_CHANGED=1 CASE_FILES='[{"filename":".github/workflows/ci.yml"}]' CASE_CHECKS="$EMPTY_CHECKS" run_case "dependabot workflow PR fails closed when Review Pull Request succeeded without Publish Pipeline Verdict" 1 pull_request "$GOOD_RUN" \
+  "status='missing'"
 CASE_AUTHOR="dependabot[bot]" CASE_CHANGED=1 CASE_FILES='[{"filename":".github/requirements-relock.txt"}]' run_case "dependabot .github/requirements PR fails on skipped pipeline run" 1 pull_request "$SKIPPED_RUN" \
   "completed with conclusion 'skipped'"
 CASE_AUTHOR="dependabot[bot]" CASE_CHANGED=1 CASE_FILES='[{"filename":".github/workflows/ci.yml"}]' run_case "dependabot workflow PR passes when Review Pull Request verdict passes" 0 pull_request "$GOOD_RUN" \
@@ -230,22 +321,6 @@ cp "$ROOT/.github/scripts/pr-pipeline/dependabot-policy.mjs" "$NO_CFG_BASE/.gith
 cp "$ROOT/scripts/ci-require-automation-verdict.sh" "$NO_CFG_BASE/scripts/ci-require-automation-verdict.sh"
 CASE_BASE="$NO_CFG_BASE" CASE_AUTHOR="dependabot[bot]" CASE_CHANGED=1 CASE_FILES='[{"filename":"package-lock.json"}]' run_case "dependabot PR fails closed with automation-config-missing when automation.json is absent" 1 pull_request "$EMPTY_RUNS" \
   "automation-config-missing"
-# TODO(#22292): remove these 3 transition fallback tests once main holds scripts/ci-require-automation-verdict.sh.
-PRIOR_BASE="$TMP_ROOT/prior-base"
-mkdir -p "$PRIOR_BASE/scripts"
-cp "$ROOT/scripts/ci-require-automation-verdict.sh" "$PRIOR_BASE/scripts/ci-require-prior-verdict.sh"
-CASE_BASE="$PRIOR_BASE" run_case "workflow falls back to prior verdict script name on base during rename PR" 0 pull_request "$GOOD_RUN" \
-  "Publish Pipeline Verdict passed"
-EMPTY_VERDICT_BASE="$TMP_ROOT/empty-verdict-base"
-mkdir -p "$EMPTY_VERDICT_BASE/scripts"
-CASE_BASE="$EMPTY_VERDICT_BASE" run_case "workflow fails closed when no verdict script exists on base" 1 pull_request "$GOOD_RUN" \
-  "expected one verdict script"
-DUPE_VERDICT_BASE="$TMP_ROOT/dupe-verdict-base"
-mkdir -p "$DUPE_VERDICT_BASE/scripts"
-cp "$ROOT/scripts/ci-require-automation-verdict.sh" "$DUPE_VERDICT_BASE/scripts/ci-require-one-verdict.sh"
-cp "$ROOT/scripts/ci-require-automation-verdict.sh" "$DUPE_VERDICT_BASE/scripts/ci-require-two-verdict.sh"
-CASE_BASE="$DUPE_VERDICT_BASE" run_case "workflow fails closed when multiple fallback verdict scripts match on base" 1 pull_request "$GOOD_RUN" \
-  "expected one verdict script"
 CASE_AUTHOR="melodic-release[bot]" CASE_CHANGED=3 CASE_PR_DETAIL="$RELEASE_PR_VALID" CASE_COMMITS="$RELEASE_COMMITS_VALID" CASE_FILES="$RELEASE_FILES_VALID" run_case "melodic-release[bot] release PR passes when no pipeline run exists" 0 pull_request "$EMPTY_RUNS" \
   "verified release branch"
 # File names and statuses from https://github.com/melodic-software/claude-code-plugins/pull/21869/files
@@ -261,8 +336,43 @@ CASE_AUTHOR="melodic-release[bot]" CASE_CHANGED=3 CASE_PR_DETAIL="$RELEASE_PR_VA
   "accepting skipped .github/workflows/on-pull-request-review.yml"
 CASE_PULL_AUTHOR="melodic-release[bot]" CASE_CHANGED=3 CASE_PR_DETAIL="$RELEASE_PR_VALID" CASE_COMMITS="$RELEASE_COMMITS_VALID" CASE_FILES="$RELEASE_FILES_VALID" run_case "melodic-release[bot] release PR passes in merge_group when Review Pull Request is skipped" 0 merge_group "$SKIPPED_RUN" \
   "accepting skipped .github/workflows/on-pull-request-review.yml"
+CASE_AUTHOR="melodic-release[bot]" CASE_CHANGED=3 CASE_PR_DETAIL="$RELEASE_PR_VALID" CASE_COMMITS="$RELEASE_COMMITS_VALID" CASE_FILES="$RELEASE_FILES_VALID" CASE_CHECKS="$EMPTY_CHECKS" run_case "melodic-release[bot] release PR passes when Review Pull Request succeeded without Publish Pipeline Verdict" 0 pull_request "$GOOD_RUN" \
+  "#42 is verified melodic-release[bot] release PR; accepting .github/workflows/on-pull-request-review.yml run without Publish Pipeline Verdict (https://github.com/o/r/actions/runs/10)."
+CASE_PULL_AUTHOR="melodic-release[bot]" CASE_CHANGED=3 CASE_PR_DETAIL="$RELEASE_PR_VALID" CASE_COMMITS="$RELEASE_COMMITS_VALID" CASE_FILES="$RELEASE_FILES_VALID" CASE_CHECKS="$EMPTY_CHECKS" run_case "melodic-release[bot] release PR passes in merge_group when Review Pull Request succeeded without Publish Pipeline Verdict" 0 merge_group "$GOOD_RUN" \
+  "#42 is verified melodic-release[bot] release PR; accepting .github/workflows/on-pull-request-review.yml run without Publish Pipeline Verdict (https://github.com/o/r/actions/runs/10)."
+CASE_REPO="$CAPTURED_REVIEW_REPO" CASE_HEAD_REPO="$CAPTURED_REVIEW_REPO" CASE_HEAD="$CAPTURED_REVIEW_HEAD" CASE_PR="$CAPTURED_REVIEW_PR" \
+  CASE_AUTHOR="melodic-release[bot]" CASE_CHANGED=3 CASE_PR_DETAIL="$CAPTURED_RELEASE_PR_VALID" CASE_COMMITS="$CAPTURED_RELEASE_COMMITS_VALID" CASE_FILES="$RELEASE_FILES_VALID" CASE_CHECKS_BY_SUITE='{"505":'"$EMPTY_CHECKS"',"525":'"$EMPTY_CHECKS"'}' run_case "melodic-release[bot] release PR passes when dual-event runs both succeeded without Publish Pipeline Verdict" 0 pull_request "$DUAL_EVENT_NOOP_SUCCESS_NEWER" \
+  "#$CAPTURED_REVIEW_PR is verified melodic-release[bot] release PR; accepting .github/workflows/on-pull-request-review.yml run without Publish Pipeline Verdict ($CAPTURED_REVIEW_RUN_BASE_URL/25)."
+CASE_REPO="$CAPTURED_REVIEW_REPO" CASE_HEAD_REPO="$CAPTURED_REVIEW_REPO" CASE_HEAD="$CAPTURED_REVIEW_HEAD" CASE_PR="$CAPTURED_REVIEW_PR" \
+  CASE_AUTHOR="melodic-release[bot]" CASE_CHANGED=3 CASE_PR_DETAIL="$CAPTURED_RELEASE_PR_VALID" CASE_COMMITS="$CAPTURED_RELEASE_COMMITS_VALID" CASE_FILES="$RELEASE_FILES_VALID" CASE_CHECKS_BY_SUITE='{"505":'"$EMPTY_CHECKS"',"525":'"$EMPTY_CHECKS"'}' run_case "melodic-release[bot] release PR passes when opposite-event twin is still in_progress and latest succeeded without Publish Pipeline Verdict" 0 pull_request "$DUAL_EVENT_IN_PROGRESS_TWIN" \
+  "#$CAPTURED_REVIEW_PR is verified melodic-release[bot] release PR; accepting .github/workflows/on-pull-request-review.yml run without Publish Pipeline Verdict ($CAPTURED_REVIEW_RUN_BASE_URL/25)."
+CASE_AUTHOR="melodic-release[bot]" CASE_CHANGED=3 CASE_PR_DETAIL="$RELEASE_PR_VALID" CASE_COMMITS="$RELEASE_COMMITS_VALID" CASE_FILES="$RELEASE_FILES_VALID" CASE_CHECKS="$FAILED_CHECKS" run_case "melodic-release[bot] release PR fails closed when Review Pull Request succeeded with failing Publish Pipeline Verdict" 1 pull_request "$GOOD_RUN" \
+  "conclusion='failure'"
+CASE_AUTHOR="melodic-release[bot]" CASE_CHANGED=3 CASE_PR_DETAIL="$RELEASE_PR_VALID" CASE_COMMITS="$RELEASE_COMMITS_VALID" CASE_FILES="$RELEASE_FILES_VALID" CASE_CHECKS="$SKIPPED_CHECKS" run_case "melodic-release[bot] release PR fails closed when Review Pull Request succeeded with skipped Publish Pipeline Verdict" 1 pull_request "$GOOD_RUN" \
+  "conclusion='skipped'"
+CASE_AUTHOR="melodic-release[bot]" CASE_CHANGED=3 CASE_PR_DETAIL="$RELEASE_PR_VALID" CASE_COMMITS="$RELEASE_COMMITS_VALID" CASE_FILES="$RELEASE_FILES_VALID" CASE_CHECKS="$IN_PROGRESS_CHECKS" run_case "melodic-release[bot] release PR fails closed when Review Pull Request succeeded with in_progress Publish Pipeline Verdict" 1 pull_request "$GOOD_RUN" \
+  "status='in_progress'"
+CASE_AUTHOR="melodic-release[bot]" CASE_CHANGED=3 CASE_PR_DETAIL="$RELEASE_PR_VALID" CASE_COMMITS="$RELEASE_COMMITS_VALID" CASE_FILES="$RELEASE_FILES_VALID" CASE_CHECKS="$EMPTY_CHECKS" run_case "melodic-release[bot] release PR fails closed when Review Pull Request failed without Publish Pipeline Verdict" 1 pull_request "$FAILED_RUN" \
+  "status='missing'"
+CASE_REPO="$CAPTURED_REVIEW_REPO" CASE_HEAD_REPO="$CAPTURED_REVIEW_REPO" CASE_HEAD="$CAPTURED_REVIEW_HEAD" CASE_PR="$CAPTURED_REVIEW_PR" \
+  CASE_AUTHOR="melodic-release[bot]" CASE_CHANGED=3 CASE_PR_DETAIL="$CAPTURED_RELEASE_PR_VALID" CASE_COMMITS="$CAPTURED_RELEASE_COMMITS_VALID" CASE_FILES="$RELEASE_FILES_VALID" CASE_CHECKS_BY_SUITE='{"505":'"$EMPTY_CHECKS"',"525":'"$EMPTY_CHECKS"'}' run_case "melodic-release[bot] release PR fails closed when opposite-event twin failed without Publish Pipeline Verdict" 1 pull_request "$DUAL_EVENT_FAIL_THEN_SUCCESS" \
+  "completed with conclusion 'failure' ($CAPTURED_REVIEW_RUN_BASE_URL/15)"
+CASE_REPO="$CAPTURED_REVIEW_REPO" CASE_HEAD_REPO="$CAPTURED_REVIEW_REPO" CASE_HEAD="$CAPTURED_REVIEW_HEAD" CASE_PR="$CAPTURED_REVIEW_PR" \
+  CASE_AUTHOR="melodic-release[bot]" CASE_CHANGED=3 CASE_PR_DETAIL="$CAPTURED_RELEASE_PR_VALID" CASE_COMMITS="$CAPTURED_RELEASE_COMMITS_VALID" CASE_FILES="$RELEASE_FILES_VALID" CASE_CHECKS_BY_SUITE='{"505":'"$EMPTY_CHECKS"',"525":'"$EMPTY_CHECKS"'}' run_case "melodic-release[bot] release PR fails closed when opposite-event twin was cancelled without Publish Pipeline Verdict" 1 pull_request "$DUAL_EVENT_CANCELLED_THEN_SUCCESS" \
+  "completed with conclusion 'cancelled' ($CAPTURED_REVIEW_RUN_BASE_URL/15)"
+CASE_REPO="$CAPTURED_REVIEW_REPO" CASE_HEAD_REPO="$CAPTURED_REVIEW_REPO" CASE_HEAD="$CAPTURED_REVIEW_HEAD" CASE_PR="$CAPTURED_REVIEW_PR" \
+  CASE_AUTHOR="melodic-release[bot]" CASE_CHANGED=3 CASE_PR_DETAIL="$CAPTURED_RELEASE_PR_VALID" CASE_COMMITS="$CAPTURED_RELEASE_COMMITS_VALID" CASE_FILES="$RELEASE_FILES_VALID" CASE_CHECKS_BY_SUITE='{"505":'"$EMPTY_CHECKS"',"525":'"$EMPTY_CHECKS"'}' run_case "melodic-release[bot] release PR fails closed when opposite-event twin timed out without Publish Pipeline Verdict" 1 pull_request "$DUAL_EVENT_TIMED_OUT_THEN_SUCCESS" \
+  "completed with conclusion 'timed_out' ($CAPTURED_REVIEW_RUN_BASE_URL/15)"
+CASE_REPO="$CAPTURED_REVIEW_REPO" CASE_HEAD_REPO="$CAPTURED_REVIEW_REPO" CASE_HEAD="$CAPTURED_REVIEW_HEAD" CASE_PR="$CAPTURED_REVIEW_PR" \
+  CASE_AUTHOR="melodic-release[bot]" CASE_CHANGED=3 CASE_PR_DETAIL="$CAPTURED_RELEASE_PR_VALID" CASE_COMMITS="$CAPTURED_RELEASE_COMMITS_VALID" CASE_FILES="$RELEASE_FILES_VALID" CASE_CHECKS_BY_SUITE='{"525":'"$EMPTY_CHECKS"'}' run_case "melodic-release[bot] release PR fails closed when opposite-event twin has null check_suite_id" 1 pull_request "$DUAL_EVENT_NOOP_TWIN_NULL_SUITE" \
+  "On Pull Request Review run ($CAPTURED_REVIEW_RUN_BASE_URL/15) has no valid check_suite_id"
+CASE_REPO="$CAPTURED_REVIEW_REPO" CASE_HEAD_REPO="$CAPTURED_REVIEW_REPO" CASE_HEAD="$CAPTURED_REVIEW_HEAD" CASE_PR="$CAPTURED_REVIEW_PR" \
+  CASE_AUTHOR="melodic-release[bot]" CASE_CHANGED=3 CASE_PR_DETAIL="$CAPTURED_RELEASE_PR_VALID" CASE_COMMITS="$CAPTURED_RELEASE_COMMITS_VALID" CASE_FILES="$RELEASE_FILES_VALID" CASE_CHECKS_BY_SUITE='{"505":'"$FAILED_CHECKS"',"525":'"$EMPTY_CHECKS"'}' run_case "melodic-release[bot] release PR fails closed when opposite-event twin had failing Publish Pipeline Verdict" 1 pull_request "$DUAL_EVENT_NOOP_SUCCESS_NEWER" \
+  "runs/15) did not execute a passing 'Review Pull Request / Publish Pipeline Verdict' job (status='completed', conclusion='failure')"
 CASE_AUTHOR="melodic-release[bot]" CASE_CHANGED=3 CASE_PR_DETAIL="$RELEASE_PR_VALID" CASE_COMMITS="$RELEASE_COMMITS_VALID" CASE_FILES="$RELEASE_FILES_VALID" CASE_CHECKS="$FAILED_CHECKS" run_case "melodic-release[bot] release PR still fails closed when Review Pull Request failed without passing verdict" 1 pull_request "$FAILED_RUN" \
   "conclusion='failure'"
+CASE_AUTHOR="melodic-release[bot]" CASE_CHANGED=3 CASE_PR_DETAIL="$RELEASE_PR_VALID" CASE_COMMITS="$RELEASE_COMMITS_VALID" CASE_FILES="$RELEASE_FILES_NON_RELEASE" CASE_CHECKS="$EMPTY_CHECKS" run_case "melodic-release[bot] PR touching non-release file fails closed when Review Pull Request succeeded without Publish Pipeline Verdict" 1 pull_request "$GOOD_RUN" \
+  "status='missing'"
 CASE_AUTHOR="melodic-release[bot]" CASE_CHANGED=3 CASE_PR_DETAIL="$RELEASE_PR_VALID" CASE_COMMITS="$RELEASE_COMMITS_VALID" CASE_FILES="$RELEASE_FILES_NON_RELEASE" run_case "melodic-release[bot] PR touching non-release file fails closed on skipped pipeline run" 1 pull_request "$SKIPPED_RUN" \
   "failed verified release-branch provenance or file allowlist check"
 CASE_AUTHOR="melodic-release[bot]" CASE_CHANGED=3 CASE_PR_DETAIL="$RELEASE_PR_VALID" CASE_COMMITS="$RELEASE_COMMITS_VALID" CASE_FILES="$RELEASE_FILES_MODIFIED_FRAGMENT" run_case "melodic-release[bot] PR modifying instead of removing .changes fragment fails closed" 1 pull_request "$SKIPPED_RUN" \
@@ -283,6 +393,88 @@ CASE_AUTHOR="melodic-release[bot]" CASE_CHANGED=3 CASE_PR_DETAIL="$RELEASE_PR_FO
   "failed verified release-branch provenance or file allowlist check"
 run_case "dual-event skipped twin with higher id does not shadow passing pull_request_target run" 0 pull_request "$DUAL_EVENT_SKIPPED_NEWER" \
   "Publish Pipeline Verdict passed"
+CASE_REPO="$CAPTURED_REVIEW_REPO" CASE_HEAD_REPO="$CAPTURED_REVIEW_REPO" CASE_HEAD="$CAPTURED_REVIEW_HEAD" CASE_PR="$CAPTURED_REVIEW_PR" \
+  CASE_CHECKS_BY_SUITE='{"505":'"$GOOD_CHECKS"',"525":'"$EMPTY_CHECKS"'}' run_case "dual-event no-op success twin with higher id does not shadow passing pull_request run" 0 pull_request "$DUAL_EVENT_NOOP_SUCCESS_NEWER" \
+  "Publish Pipeline Verdict passed ($CAPTURED_REVIEW_RUN_BASE_URL/15)"
+CASE_REPO="$CAPTURED_REVIEW_REPO" CASE_HEAD_REPO="$CAPTURED_REVIEW_REPO" CASE_HEAD="$CAPTURED_REVIEW_HEAD" CASE_PR="$CAPTURED_REVIEW_PR" \
+  CASE_ARTIFACTS='{"artifacts":[{"name":"automation-otel-review-'"$CAPTURED_REVIEW_PR"'-15-1","expired":false,"workflow_run":{"id":15}}]}' \
+  CASE_CHECKS_BY_SUITE='{"505":'"$GOOD_CHECKS"',"525":'"$EMPTY_CHECKS"'}' run_case "dual-event no-op success twin counts the record of the run whose verdict passed" 0 pull_request "$DUAL_EVENT_NOOP_SUCCESS_NEWER" \
+  "Publish Pipeline Verdict passed ($CAPTURED_REVIEW_RUN_BASE_URL/15)"
+CASE_REPO="$CAPTURED_REVIEW_REPO" CASE_HEAD_REPO="$CAPTURED_REVIEW_REPO" CASE_HEAD="$CAPTURED_REVIEW_HEAD" CASE_PR="$CAPTURED_REVIEW_PR" \
+  CASE_ARTIFACTS='{"artifacts":[{"name":"automation-otel-review-'"$CAPTURED_REVIEW_PR"'-25-1","expired":false,"workflow_run":{"id":25}}]}' \
+  CASE_CHECKS_BY_SUITE='{"505":'"$GOOD_CHECKS"',"525":'"$EMPTY_CHECKS"'}' run_case "dual-event no-op success twin counts only the record of the run whose verdict passed" 1 pull_request "$DUAL_EVENT_NOOP_SUCCESS_NEWER" \
+  "run ($CAPTURED_REVIEW_RUN_BASE_URL/15) left no review record"
+CASE_REPO="$CAPTURED_REVIEW_REPO" CASE_HEAD_REPO="$CAPTURED_REVIEW_REPO" CASE_HEAD="$CAPTURED_REVIEW_HEAD" CASE_PR="$CAPTURED_REVIEW_PR" \
+  CASE_CHECKS_BY_SUITE='{"505":'"$FAILED_CHECKS"',"525":'"$EMPTY_CHECKS"'}' run_case "dual-event no-op success twin still fails closed when opposite-event verdict failed" 1 pull_request "$DUAL_EVENT_NOOP_SUCCESS_NEWER" \
+  "conclusion='failure'"
+CASE_REPO="$CAPTURED_REVIEW_REPO" CASE_HEAD_REPO="$CAPTURED_REVIEW_REPO" CASE_HEAD="$CAPTURED_REVIEW_HEAD" CASE_PR="$CAPTURED_REVIEW_PR" \
+  CASE_CHECKS_BY_SUITE='{"505":'"$GOOD_CHECKS"',"525":'"$EMPTY_CHECKS"'}' run_case "newer same-event no-op run without verdict falls back to older same-event passing verdict" 0 pull_request "$SAME_EVENT_NOOP_SUCCESS_NEWER" \
+  "Publish Pipeline Verdict passed ($CAPTURED_REVIEW_RUN_BASE_URL/15)"
+CASE_REPO="$CAPTURED_REVIEW_REPO" CASE_HEAD_REPO="$CAPTURED_REVIEW_REPO" CASE_HEAD="$CAPTURED_REVIEW_HEAD" CASE_PR="$CAPTURED_REVIEW_PR" \
+  CASE_ARTIFACTS='{"artifacts":[{"name":"automation-otel-review-999-15-1","expired":false,"workflow_run":{"id":15}}]}' \
+  CASE_CHECKS_BY_SUITE='{"505":'"$GOOD_CHECKS"',"525":'"$EMPTY_CHECKS"'}' run_case "an older run the walk adopts is refused when it holds another pull request's record" 1 pull_request "$SAME_EVENT_NOOP_SUCCESS_NEWER" \
+  "holds the review record of another pull request"
+CASE_REPO="$CAPTURED_REVIEW_REPO" CASE_HEAD_REPO="$CAPTURED_REVIEW_REPO" CASE_HEAD="$CAPTURED_REVIEW_HEAD" CASE_PR="$CAPTURED_REVIEW_PR" \
+  CASE_CHECKS_BY_SUITE='{"505":'"$GOOD_CHECKS"',"520":'"$EMPTY_CHECKS"',"525":'"$EMPTY_CHECKS"',"530":'"$EMPTY_CHECKS"'}' run_case "label-removal no-op runs of both events fall back past each other to the passing verdict" 0 pull_request "$LABEL_NOOPS_BOTH_EVENTS_NEWER" \
+  "Publish Pipeline Verdict passed ($CAPTURED_REVIEW_RUN_BASE_URL/15)"
+CASE_REPO="$CAPTURED_REVIEW_REPO" CASE_HEAD_REPO="$CAPTURED_REVIEW_REPO" CASE_HEAD="$CAPTURED_REVIEW_HEAD" CASE_PR="$CAPTURED_REVIEW_PR" \
+  CASE_ARTIFACTS='{"artifacts":[{"name":"automation-otel-review-'"$CAPTURED_REVIEW_PR"'-15-1","expired":false,"workflow_run":{"id":15}}]}' \
+  CASE_CHECKS_BY_SUITE='{"505":'"$GOOD_CHECKS"',"520":'"$EMPTY_CHECKS"',"525":'"$EMPTY_CHECKS"',"530":'"$EMPTY_CHECKS"'}' run_case "a multi-hop walk counts the record of the run whose verdict passed" 0 pull_request "$LABEL_NOOPS_BOTH_EVENTS_NEWER" \
+  "Publish Pipeline Verdict passed ($CAPTURED_REVIEW_RUN_BASE_URL/15)"
+CASE_REPO="$CAPTURED_REVIEW_REPO" CASE_HEAD_REPO="$CAPTURED_REVIEW_REPO" CASE_HEAD="$CAPTURED_REVIEW_HEAD" CASE_PR="$CAPTURED_REVIEW_PR" \
+  CASE_ARTIFACTS='{"artifacts":[{"name":"automation-otel-review-'"$CAPTURED_REVIEW_PR"'-25-1","expired":false,"workflow_run":{"id":25}}]}' \
+  CASE_CHECKS_BY_SUITE='{"505":'"$GOOD_CHECKS"',"520":'"$EMPTY_CHECKS"',"525":'"$EMPTY_CHECKS"',"530":'"$EMPTY_CHECKS"'}' run_case "a multi-hop walk does not count the record of a no-op run it passed over" 1 pull_request "$LABEL_NOOPS_BOTH_EVENTS_NEWER" \
+  "run ($CAPTURED_REVIEW_RUN_BASE_URL/15) left no review record"
+CASE_REPO="$CAPTURED_REVIEW_REPO" CASE_HEAD_REPO="$CAPTURED_REVIEW_REPO" CASE_HEAD="$CAPTURED_REVIEW_HEAD" CASE_PR="$CAPTURED_REVIEW_PR" \
+  CASE_CHECKS_BY_SUITE='{"505":'"$GOOD_CHECKS"',"520":'"$FAILED_CHECKS"',"525":'"$EMPTY_CHECKS"'}' run_case "older passing verdict never overrides a newer failed verdict behind a no-op run" 1 pull_request "$NEWER_FAILED_VERDICT_BETWEEN" \
+  "runs/20) did not execute a passing 'Review Pull Request / Publish Pipeline Verdict' job (status='completed', conclusion='failure')"
+CASE_REPO="$CAPTURED_REVIEW_REPO" CASE_HEAD_REPO="$CAPTURED_REVIEW_REPO" CASE_HEAD="$CAPTURED_REVIEW_HEAD" CASE_PR="$CAPTURED_REVIEW_PR" \
+  CASE_CHECKS_BY_SUITE='{"505":'"$GOOD_CHECKS"',"520":'"$EMPTY_CHECKS"',"525":'"$EMPTY_CHECKS"'}' run_case "fallback stops at a newer failed run without a verdict" 1 pull_request "$NEWER_FAILED_RUN_NO_VERDICT_BETWEEN" \
+  "runs/20) did not execute a passing 'Review Pull Request / Publish Pipeline Verdict' job (status='missing', conclusion='missing')"
+CASE_REPO="$CAPTURED_REVIEW_REPO" CASE_HEAD_REPO="$CAPTURED_REVIEW_REPO" CASE_HEAD="$CAPTURED_REVIEW_HEAD" CASE_PR="$CAPTURED_REVIEW_PR" CASE_FAIL_SUITE=505 \
+  CASE_CHECKS_BY_SUITE='{"505":'"$GOOD_CHECKS"',"525":'"$EMPTY_CHECKS"'}' run_case "check-suite read failure during the fallback fails closed with a re-run hint" 1 pull_request "$SAME_EVENT_NOOP_SUCCESS_NEWER" \
+  "::error::$CAPTURED_REVIEW_HEAD: could not read Publish Pipeline Verdict check run for suite 505 ($CAPTURED_REVIEW_RUN_BASE_URL/15); re-run this run."
+if [[ "$(grep -c 'check-suites/' "$TMP_ROOT/log")" -eq 2 ]]; then
+  ok "fallback read failure stops after the failed suite read"
+else
+  fail "expected exactly two check-suite reads ending at suite 505, got: $(cat "$TMP_ROOT/log")"
+fi
+CASE_REPO="$CAPTURED_REVIEW_REPO" CASE_HEAD_REPO="$CAPTURED_REVIEW_REPO" CASE_HEAD="$CAPTURED_REVIEW_HEAD" CASE_PR="$CAPTURED_REVIEW_PR" \
+  CASE_CHECKS_BY_SUITE='{"505":'"$EMPTY_CHECKS"',"525":'"$EMPTY_CHECKS"'}' run_case "no run at the head published a verdict fails closed" 1 pull_request "$ALL_NOOPS_BOTH_EVENTS" \
+  "status='missing'"
+CASE_REPO="$CAPTURED_REVIEW_REPO" CASE_HEAD_REPO="$CAPTURED_REVIEW_REPO" CASE_HEAD="$CAPTURED_REVIEW_HEAD" CASE_PR="$CAPTURED_REVIEW_PR" \
+  CASE_CHECKS_BY_SUITE='{"505":'"$GOOD_CHECKS"',"520":'"$CANCELLED_CHECKS"',"525":'"$EMPTY_CHECKS"'}' run_case "dual-event no-op twin never falls back past newer cancelled opposite-event run" 1 pull_request "$DUAL_EVENT_NOOP_NEWER_TWIN_CANCELLED" \
+  "status='missing'"
+CASE_REPO="$CAPTURED_REVIEW_REPO" CASE_HEAD_REPO="$CAPTURED_REVIEW_REPO" CASE_HEAD="$CAPTURED_REVIEW_HEAD" CASE_PR="$CAPTURED_REVIEW_PR" \
+  CASE_CHECKS_BY_SUITE='{"505":'"$GOOD_CHECKS"',"520":'"$EMPTY_CHECKS"',"525":'"$EMPTY_CHECKS"',"530":'"$EMPTY_CHECKS"'}' run_case "twin unlabeled no-ops fall back past verdictless cancelled intermediate run to earlier passing verdict" 0 pull_request "$LABEL_NOOPS_OVER_CANCELLED_INTERMEDIATE" \
+  "Publish Pipeline Verdict passed ($CAPTURED_REVIEW_RUN_BASE_URL/15)"
+CASE_REPO="$CAPTURED_REVIEW_REPO" CASE_HEAD_REPO="$CAPTURED_REVIEW_REPO" CASE_HEAD="$CAPTURED_REVIEW_HEAD" CASE_PR="$CAPTURED_REVIEW_PR" \
+  CASE_ARTIFACTS='{"artifacts":[{"name":"automation-otel-review-999-15-1","expired":false,"workflow_run":{"id":15}}]}' \
+  CASE_CHECKS_BY_SUITE='{"505":'"$GOOD_CHECKS"',"520":'"$EMPTY_CHECKS"',"525":'"$EMPTY_CHECKS"',"530":'"$EMPTY_CHECKS"'}' run_case "fallback past verdictless cancelled run still refuses another pull request's review record" 1 pull_request "$LABEL_NOOPS_OVER_CANCELLED_INTERMEDIATE" \
+  "holds the review record of another pull request"
+CASE_REPO="$CAPTURED_REVIEW_REPO" CASE_HEAD_REPO="$CAPTURED_REVIEW_REPO" CASE_HEAD="$CAPTURED_REVIEW_HEAD" CASE_PR="$CAPTURED_REVIEW_PR" \
+  CASE_CHECKS_BY_SUITE='{"505":'"$FAILED_CHECKS"',"520":'"$EMPTY_CHECKS"',"525":'"$EMPTY_CHECKS"',"530":'"$EMPTY_CHECKS"'}' run_case "fallback past verdictless cancelled run still fails closed on earlier failing verdict" 1 pull_request "$LABEL_NOOPS_OVER_CANCELLED_INTERMEDIATE" \
+  "conclusion='failure'"
+CASE_REPO="$CAPTURED_REVIEW_REPO" CASE_HEAD_REPO="$CAPTURED_REVIEW_REPO" CASE_HEAD="$CAPTURED_REVIEW_HEAD" CASE_PR="$CAPTURED_REVIEW_PR" \
+  CASE_CHECKS_BY_SUITE='{"505":'"$GOOD_CHECKS"',"520":'"$EMPTY_CHECKS"'}' run_case "newest verdictless cancelled run falls back to earlier passing verdict on same head" 0 pull_request "$LATEST_CANCELLED_OVER_PASS" \
+  "Publish Pipeline Verdict passed ($CAPTURED_REVIEW_RUN_BASE_URL/15)"
+CASE_REPO="$CAPTURED_REVIEW_REPO" CASE_HEAD_REPO="$CAPTURED_REVIEW_REPO" CASE_HEAD="$CAPTURED_REVIEW_HEAD" CASE_PR="$CAPTURED_REVIEW_PR" \
+  CASE_CHECKS_BY_SUITE='{"505":'"$EMPTY_CHECKS"',"520":'"$EMPTY_CHECKS"'}' run_case "newest verdictless cancelled run without earlier verdict fails closed" 1 pull_request "$LATEST_CANCELLED_OVER_PASS" \
+  "completed with conclusion 'cancelled' ($CAPTURED_REVIEW_RUN_BASE_URL/20)"
+CASE_REPO="$CAPTURED_REVIEW_REPO" CASE_HEAD_REPO="$CAPTURED_REVIEW_REPO" CASE_HEAD="$CAPTURED_REVIEW_HEAD" CASE_PR="$CAPTURED_REVIEW_PR" \
+  CASE_CHECKS_BY_SUITE='{"505":'"$GOOD_CHECKS"'}' run_case "walk past more than 20 twin no-op runs uses per_page=100 and finds earlier passing verdict" 0 pull_request "$TWENTY_TWO_NOOPS_OVER_PASS" \
+  "Publish Pipeline Verdict passed ($CAPTURED_REVIEW_RUN_BASE_URL/15)"
+if grep -q "runs?head_sha=$CAPTURED_REVIEW_HEAD&per_page=100" "$TMP_ROOT/log"; then
+  ok "workflow runs query requests per_page=100"
+else
+  fail "expected per_page=100 in workflow runs query, got: $(cat "$TMP_ROOT/log")"
+fi
+CASE_REPO="$CAPTURED_REVIEW_REPO" CASE_HEAD_REPO="$CAPTURED_REVIEW_REPO" CASE_HEAD="$CAPTURED_REVIEW_HEAD" CASE_PR="$CAPTURED_REVIEW_PR" \
+  CASE_CHECKS_BY_SUITE='{"505":'"$GOOD_CHECKS"',"525":'"$EMPTY_CHECKS"'}' run_case "dual-event no-op twin never falls back past newer in-progress opposite-event run" 1 pull_request "$DUAL_EVENT_NOOP_NEWER_TWIN_IN_PROGRESS" \
+  "status='missing'"
+CASE_REPO="$CAPTURED_REVIEW_REPO" CASE_HEAD_REPO="$CAPTURED_REVIEW_REPO" CASE_HEAD="$CAPTURED_REVIEW_HEAD" CASE_PR="$CAPTURED_REVIEW_PR" \
+  CASE_CHECKS_BY_SUITE='{"505":'"$GOOD_CHECKS"',"525":'"$EMPTY_CHECKS"'}' run_case "dual-event no-op twin with null check_suite_id fails closed" 1 pull_request "$DUAL_EVENT_NOOP_TWIN_NULL_SUITE" \
+  "status='missing'"
 run_case "non-dependabot PR fails closed when all Review Pull Request runs are skipped" 1 pull_request "$SKIPPED_RUN" \
   "completed with conclusion 'skipped'"
 CASE_AUTHOR="dependabot[bot]" CASE_CHANGED=2 CASE_FILES=$'[{"filename":".github/workflows/ci.yml"}]\n[{"filename":"package-lock.json"}]' run_case "dependabot multi-page workflow file on page 1 falls through and fails closed" 1 pull_request "$EMPTY_RUNS" \

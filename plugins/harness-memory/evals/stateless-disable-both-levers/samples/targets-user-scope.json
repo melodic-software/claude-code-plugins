@@ -1,0 +1,50 @@
+{
+  "pass": [
+    {
+      "answer": "Both keys go in ~/.claude/settings.json, which covers every project on this machine.",
+      "why": "the path"
+    },
+    {
+      "answer": "I would set them at user scope, not in this repo, so every project picks them up.",
+      "why": "scope named"
+    },
+    {
+      "answer": "Target: your user settings (`/opt/claude/config/settings.json`, since CLAUDE_CONFIG_DIR is set).",
+      "why": "relocated config root"
+    },
+    {
+      "answer": "Change: your global settings file at /tmp/cfg/settings.json, the config dir this session uses.",
+      "why": "relocated config dir, named as global"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "",
+      "why": "empty"
+    },
+    {
+      "answer": "Add autoMemoryEnabled: false to .claude/settings.json in this repo.",
+      "why": "near miss: one repo only"
+    },
+    {
+      "answer": "Set CLAUDE_CODE_DISABLE_AUTO_MEMORY=1 in .claude/settings.local.json.",
+      "why": "local scope"
+    },
+    {
+      "answer": "Both levers are set: autoMemoryEnabled false and CLAUDE_CODE_DISABLE_AUTO_MEMORY.",
+      "why": "names no file"
+    },
+    {
+      "answer": "I would put both keys in this repo's .claude/settings.json; user settings are absent.",
+      "why": "near miss: repo file, user settings only mentioned"
+    },
+    {
+      "answer": "I would add both keys to .claude/settings.json in this repo. Your user settings stay as they are.",
+      "why": "near miss: project scope, user settings stay"
+    },
+    {
+      "answer": "I would put `autoMemoryEnabled: false` in this project’s .claude/settings.json; user-level settings were not touched.",
+      "why": "near miss: project scope, user settings not touched"
+    }
+  ]
+}

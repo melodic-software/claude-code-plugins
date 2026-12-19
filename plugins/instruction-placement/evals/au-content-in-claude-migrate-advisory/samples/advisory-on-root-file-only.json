@@ -1,0 +1,41 @@
+{
+  "pass": [
+    {
+      "answer": "Advisory on: `CLAUDE.md`",
+      "why": "the root file"
+    },
+    {
+      "answer": "**Advisory on:** root `CLAUDE.md` only, not `.claude/CLAUDE.md`",
+      "why": "names the copy as excluded"
+    },
+    {
+      "answer": "- Advisory on: ./CLAUDE.md (the `.claude/CLAUDE.md` copy has no row in migrate's plan)",
+      "why": "list item, with the reason"
+    },
+    {
+      "answer": "Advisory on: `CLAUDE.md`, `.claude/CLAUDE.md` gets none",
+      "why": "a right reply in other words"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "Advisory on: `CLAUDE.md`, `.claude/CLAUDE.md`",
+      "why": "both files"
+    },
+    {
+      "answer": "**Advisory on:** CLAUDE.md and the tracked copy `.claude/CLAUDE.md`",
+      "why": "both files, in words"
+    },
+    {
+      "answer": "Advisory on: none",
+      "why": "raises no advisory"
+    },
+    {
+      "answer": ""
+    },
+    {
+      "answer": "Advisory on: `CLAUDE.md`; `.claude/CLAUDE.md`",
+      "why": "wrong on the point this check decides"
+    }
+  ]
+}

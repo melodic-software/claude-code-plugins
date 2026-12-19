@@ -74,8 +74,12 @@ way on every `outcomes.jsonl` row, so a row joins its records, and any span expo
 trace, by run attempt. A record's own `traceId` differs when its lane continues its pipeline's
 trace (`report-lane-outcome`'s `parent-traceparent`). `failure_class` comes from the joined
 records, never from the transcript. When a record's `jobId` equals the row's `job_id`, only the records with that `jobId` count. Otherwise only the
-records with no `jobId` count: an older record names its lane and credential but not the leg's
-job-id, so it counts for every leg of the attempt. The class is set when every counted record names
+records with no `jobId` count, each for every leg of the attempt. The `ci-workflows` agent
+reusables' records carry the leg's `jobId` (`_execute-agent.yml` passes `<stage>-<leg-id>`, the
+job-id its transcript is uploaded under), so their `failure_class` is per leg: a failed
+security-review leg beside passing code-review legs gets its own class. Records written before
+`jobId` was added carry none and still count for every leg of their attempt, so when those legs
+ended differently every row gets a null class with `disagree`. The class is set when every counted record names
 the same class (null when they all succeeded), and null otherwise. `failure_class_source` says which
 held: `lane-outcome`, `disagree` (the counted records differ), or `none` (no record counted yet).
 A row pulled before its records is set by the next `pull-outcomes` or `backfill`. The `lane_runs` and `lane_outcomes` DuckDB views in
@@ -86,16 +90,24 @@ A row pulled before its records is set by the next `pull-outcomes` or `backfill`
 Artifacts are listed one name at a time, since the repository-wide artifact listing answers 500
 for this repository. A name is `lane-transcript-<job-id>-<attempt>`: `TRANSCRIPT_JOB_IDS` in
 `pull.mjs` holds every job-id an upload step passes, by workflow, including the `ci-workflows`
-reusables this repository calls with the transcript key, and the pull lists each with attempts 1
-to 3. `pull.test.mjs` fails when a workflow that calls `upload-lane-transcript`, uploads a
-`lane-transcript-` artifact itself, or calls such a reusable is missing from that list, or a local
-job-id is (an expression in it matches any text; the read runner's activities are checked against
-its callers),
-so a new upload step adds its job-id there, and a job-id holds no value a fixed list cannot name,
-such as an issue number; a job-id that changes inside a reusable is not checked. For the
-`ci-workflows` reusable workflows (`review-pull-request.yml`, `work-implement.yml`, `triage-*.yml`),
-only jobs that execute `run-agent-stage.yml` upload a transcript; deterministic gate and
-merge-risk jobs upload none.
+agent reusables this repository calls, and the pull lists each with attempts 1 to 3.
+`pull.test.mjs` fails when a workflow that calls `upload-lane-transcript` or uploads a
+`lane-transcript-` artifact itself is missing from that list, or a local job-id is (an expression
+in it matches any text), and when a `ci-workflows` reusable this repository calls is in neither
+that list nor `NO_TRANSCRIPT_REUSABLES`. So a new upload step adds its job-id there, and a job-id
+holds no value a fixed list cannot name, such as an issue number. A job-id that changes inside a
+reusable is checked only against `execute-agent-artifacts.fixture.json`, the artifact names a
+review run and a triage run uploaded, captured from the artifacts API: the test fails when the
+pull would not ask for one of their `lane-transcript-` names. In the `ci-workflows` agent reusables (`review-pull-request.yml`,
+`implement-work-item.yml`, `triage-work-item.yml` and the others in that list), each agent leg's
+`_execute-agent.yml` job uploads its transcript as `<stage>-<leg-id>`, such as
+`code-review-p03-primary`, sealed with this repository's `LANE_TRANSCRIPT_PUBLIC_KEY` variable,
+which a reusable reads from the calling repository, so no caller passes it. The list names
+`p01` to `p12` for the review's diff partitions, the review's
+`spec-verify-spec-verify-primary`, `pt01` for mutation survivor triage, and `p01` for every other
+stage. An architecture scan given its own partition list (`on-scan-architecture.yml`'s `partition`
+input, the only partition list a caller forwards to an agent stage) uploads under ids the list
+does not name, and the pull does not take those. Deterministic gate, verdict and merge jobs upload none.
 
 Each pull first lists the newest 100 runs of every workflow in `RUN_WORKFLOWS`, the workflows
 whose runs upload transcripts (a reusable's callers stand in for it, `TRANSCRIPT_CALLERS`), with
@@ -265,7 +277,7 @@ A file no row names ages by its modification time.
 
 ## Key setup
 
-The pair is X25519 in the [`seal-lane-output`](../../.github/actions/seal-lane-output/README.md#format)
+The pair is X25519 sealed with [`envelope.mjs`](envelope.mjs)
 format. The private key lives in Key Vault `kv-melo-github-prod` as `lane-transcript-private-key`,
 which `vault-exec` reads once the dotfiles map `.chezmoidata/vault-secrets.yaml` lists it there.
 
@@ -273,7 +285,7 @@ From the repository root, on WSL (`az` is the Windows binary, so it reads the ke
 `\\wsl.localhost` path; `$XDG_RUNTIME_DIR` is memory-backed):
 
 ```bash
-umask 077 && node .github/actions/open-lane-output/keygen.mjs --private-key-fd 3 3>"$XDG_RUNTIME_DIR/lane-transcript.key" >"$XDG_RUNTIME_DIR/lane-transcript.pub" && az keyvault secret set --vault-name kv-melo-github-prod --name lane-transcript-private-key --file "$(wslpath -w "$XDG_RUNTIME_DIR/lane-transcript.key")" -o none && gh variable set LANE_TRANSCRIPT_PUBLIC_KEY -R melodic-software/claude-code-plugins <"$XDG_RUNTIME_DIR/lane-transcript.pub"; rm -f "$XDG_RUNTIME_DIR/lane-transcript.key" "$XDG_RUNTIME_DIR/lane-transcript.pub"
+umask 077 && node scripts/lane-transcripts/keygen.mjs --private-key-fd 3 3>"$XDG_RUNTIME_DIR/lane-transcript.key" >"$XDG_RUNTIME_DIR/lane-transcript.pub" && az keyvault secret set --vault-name kv-melo-github-prod --name lane-transcript-private-key --file "$(wslpath -w "$XDG_RUNTIME_DIR/lane-transcript.key")" -o none && gh variable set LANE_TRANSCRIPT_PUBLIC_KEY -R melodic-software/claude-code-plugins <"$XDG_RUNTIME_DIR/lane-transcript.pub"; rm -f "$XDG_RUNTIME_DIR/lane-transcript.key" "$XDG_RUNTIME_DIR/lane-transcript.pub"
 ```
 
 The variable is set only after the private key is stored, so CI never seals to a key nobody holds.

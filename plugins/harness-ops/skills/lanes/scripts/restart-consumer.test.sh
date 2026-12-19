@@ -10,8 +10,8 @@ SCRIPT="$SCRIPT_DIR/restart-consumer.sh"
 TMP="$(mktemp -d)"
 trap 'rm -rf "$TMP"' EXIT
 
-# shellcheck source=../../../lib/test-helpers.sh
-source "$SCRIPT_DIR/../../../lib/test-helpers.sh"
+# shellcheck source=plugins/harness-ops/lib/test-helpers.sh
+source "${SCRIPT_DIR%/*/*/*}/lib/test-helpers.sh"
 fail() {
   CASE_NUM=$((CASE_NUM + 1))
   printf 'FAIL: [%d] %s\n      expected: %q\n      got:      %q\n' "$CASE_NUM" "$1" "$2" "$3" >&2
@@ -599,7 +599,8 @@ OUT="$(GH_LOG="$GH_NOSLUG" GH_USER_FAIL=1 run_telemetry --telemetry-issue 77)"
 assert_not_contains "with no slug the upsert resolves no identity and writes nothing" "$(cat "$GH_NOSLUG")" "--method POST"
 assert_contains "the failed upsert is reported" "$OUT" "telemetry upsert failed"
 
-BRIEF="$SCRIPT_DIR/../../../../work-items/skills/morning-brief/scripts/morning-brief.sh"
+PLUGIN_ROOT="${SCRIPT_DIR%/*/*/*}"
+BRIEF="$PLUGIN_ROOT/../work-items/skills/morning-brief/scripts/morning-brief.sh"
 for literal in '"harness-ops:lane-telemetry" in:body' 'sort_by(.number) | .[0].number // empty'; do
   assert_contains "the consumer carries the discovery literal [$literal]" "$(cat "$SCRIPT")" "$literal"
   assert_contains "the morning brief carries the SAME literal [$literal]" "$(cat "$BRIEF")" "$literal"

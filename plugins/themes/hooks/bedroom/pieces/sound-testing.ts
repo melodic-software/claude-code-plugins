@@ -1,4 +1,4 @@
-import type { EngineInterface } from 'claude-code'
+import type { Child, ChildPiece, EngineInterface } from 'claude-code'
 
 import { readNow } from '../core/clock.js'
 import { ctxOf, usePieces } from '../core/context.js'
@@ -20,19 +20,25 @@ export const NIGHT = { time: 'night', weather: 'clear', hall: false, signal: fal
 /** A command the fake mixer ran: its seq, its words, and when it reached it. */
 export type Ran = { seq: number; words: string[]; at: number }
 /**
- * A fake of the Windows mixer behind the engine: it answers each command line written to its file as the script does,
- * `voices` with the words in `voices` (none when unset).
+ * A fake of the Windows mixer behind the engine: it answers each command line sent to its standard input as the script
+ * does, `voices` with the words in `voices` (none when unset).
  */
-export type FakeMixer = { ran: Ran[]; outbox: string[]; wake?: () => void; ended: boolean; endedAt?: number; last: number; exitCode?: number; mute?: boolean; voices?: string }
-const READY = 'ready C:\\Temp\\claude-bedroom-sound-1\\commands.txt\n'
-export const COMMANDS = '/mnt/c/Temp/claude-bedroom-sound-1/commands.txt'
-/** True for a write to COMMANDS; on a Windows host the harness hands fs.write the path resolved there, as D:\mnt\c\... */
-export const isCommands = (path: string): boolean => fixturePath(path) === COMMANDS
+export type FakeMixer = {
+  ran: Ran[]
+  outbox: string[]
+  readySent?: boolean
+  wake?: () => void
+  ended: boolean
+  endedAt?: number
+  last: number
+  exitCode?: number
+  mute?: boolean
+  voices?: string
+}
 export const isMixerTool = (path: string): boolean => ['/win/powershell.exe', '/usr/bin/wslpath'].includes(fixturePath(path))
 
-/** Reads a command file as the mixer does: only a file that ends with `end`, each line above the last run, one-shots first. */
-export function runFile(m: FakeMixer, text: string, at: number): void {
-  if (!text.endsWith('end\n')) return
+/** Runs command lines sent to the mixer's standard input, each line above the last run, one-shots first. */
+export function runLines(m: FakeMixer, text: string, at: number): void {
   const todo = text
     .split('\n')
     .map(line => line.trim().split(' '))
@@ -46,28 +52,41 @@ export function runFile(m: FakeMixer, text: string, at: number): void {
   m.wake?.()
 }
 
-/**
- * The fake mixer's output: its ready line, its answers, and a dot each beat, as the script writes one every BEAT_MS.
- * The engine ends a child at once; the fake ends at its next beat, so a test waits BEAT_MS more for it.
- */
-export async function* mixerChild(m: FakeMixer, now: () => number, beat: (wake: () => void) => void): AsyncGenerator<{ stream: 'stdout' | 'stderr'; text: string }, { code: number | null; signal: string | null }> {
-  try {
-    yield { stream: 'stdout', text: `..${READY}` }
-    for (;;) {
-      if (m.mute === true) await new Promise<void>(() => undefined)
-      if (m.outbox.length === 0 && m.exitCode === undefined) {
-        await new Promise<void>(resolve => {
-          m.wake = resolve
-          beat(resolve)
-        })
-      }
-      yield { stream: 'stdout', text: `.${m.outbox.splice(0).join('')}` }
-      if (m.exitCode !== undefined) return { code: m.exitCode, signal: null }
-    }
-  } finally {
+/** Reads the next piece of the fake mixer's output: its ready line, its answers, a beat dot, or its exit. */
+export async function readMixer(m: FakeMixer, now: () => number, beat: (wake: () => void) => void): Promise<ChildPiece> {
+  if (m.ended) return { exit: { code: m.exitCode ?? 0, signal: null } }
+  if (!m.readySent) {
+    m.readySent = true
+    return { stream: 'stdout', text: '..ready\n' }
+  }
+  while (m.mute && !m.ended) {
+    await new Promise<void>(resolve => {
+      m.wake = resolve
+    })
+  }
+  if (m.ended) return { exit: { code: m.exitCode ?? 0, signal: null } }
+  if (m.outbox.length === 0 && m.exitCode === undefined) {
+    await new Promise<void>(resolve => {
+      m.wake = resolve
+      beat(resolve)
+    })
+  }
+  if (m.ended) return { exit: { code: m.exitCode ?? 0, signal: null } }
+  if (m.outbox.length > 0) return { stream: 'stdout', text: `.${m.outbox.splice(0).join('')}` }
+  if (m.exitCode !== undefined) {
     m.ended = true
     m.endedAt = now()
+    return { exit: { code: m.exitCode, signal: null } }
   }
+  return { stream: 'stdout', text: '.' }
+}
+
+/** Ends a fake mixer as `$.process.close` does and wakes any pending read. */
+export function closeMixer(m: FakeMixer, at: number): void {
+  if (m.ended) return
+  m.ended = true
+  m.endedAt = at
+  m.wake?.()
 }
 
 /** What the weather and time pieces would give: the fields the sound follows. */
@@ -134,13 +153,14 @@ export async function stand(start = EVENING): Promise<Stand> {
         if (next === undefined || next.at > until) break
         timers.shift()
         now = next.at
-        if (next.isCancelled !== true) next.fn()
+        if (!next.isCancelled) next.fn()
       }
       now = until
       await settle()
     },
   }
   const ok = { stdout: '', stderr: '', isStdoutTruncated: false, isStderrTruncated: false }
+  const openMixers = new Map<Child, FakeMixer>()
   async function* child(argv: readonly string[]): AsyncGenerator<{ stream: 'stdout' | 'stderr'; text: string }, { code: number | null; signal: string | null }> {
     const play: Play = { argv, at: now }
     s.plays.push(play)
@@ -169,7 +189,7 @@ export async function stand(start = EVENING): Promise<Stand> {
       result,
       next: async () => {
         const step = await stream.next()
-        if (step.done === true) resolve(step.value)
+        if (step.done) resolve(step.value)
         return step
       },
       return: async (value: unknown) => {
@@ -209,24 +229,43 @@ export async function stand(start = EVENING): Promise<Stand> {
         s.calls.push('fs.exists')
         return s.files.has(path)
       },
-      write: async (path: string, text: string) => {
+      write: async () => {
         s.calls.push('fs.write')
-        if (path === COMMANDS) runFile(s.mixers.at(-1)!, text, now)
       },
     },
     process: {
       run: async (argv: readonly string[]) => {
         s.calls.push('process.run')
-        if (argv[0] === 'wslpath') return { exitCode: 0, ...ok, stdout: argv[1] === '-u' ? `${COMMANDS}\n` : 'W:\\room\\sounds\\bedroom\n' }
+        if (argv[0] === 'wslpath') return { exitCode: 0, ...ok, stdout: 'W:\\room\\sounds\\bedroom\n' }
         s.plays.push({ argv, at: now, endedAt: now })
         return { exitCode: 0, ...ok }
       },
       spawn: ({ argv }: { argv: readonly string[] }) => {
         s.calls.push('process.spawn')
-        if (argv[0] !== 'powershell.exe') return streamOf(child(argv))
+        return streamOf(child(argv))
+      },
+      open: async () => {
+        s.calls.push('process.open')
         const m: FakeMixer = { ran: [], outbox: [], ended: false, last: 0 }
         s.mixers.push(m)
-        return streamOf(mixerChild(m, () => now, wake => void later(BEAT_MS, wake)))
+        const token = `mixer-${s.mixers.length}` as unknown as Child
+        openMixers.set(token, m)
+        return { token }
+      },
+      send: async ({ token, text }: { token: Child; text?: string }) => {
+        s.calls.push('process.send')
+        const m = openMixers.get(token)
+        if (m !== undefined && text !== undefined) runLines(m, text, now)
+      },
+      read: async ({ token }: { token: Child }) => {
+        const m = openMixers.get(token)
+        if (m === undefined) return { exit: { code: 0, signal: null } }
+        return readMixer(m, () => now, wake => void later(BEAT_MS, wake))
+      },
+      close: async ({ token }: { token: Child }) => {
+        s.calls.push('process.close')
+        const m = openMixers.get(token)
+        if (m !== undefined) closeMixer(m, now)
       },
     },
     audio: {
@@ -235,7 +274,7 @@ export async function stand(start = EVENING): Promise<Stand> {
         s.clips.push({ asset: clip.asset, gain: options?.gain, shouldLoop: options?.shouldLoop })
         await new Promise<void>(resolve => {
           options?.signal?.addEventListener('abort', () => resolve())
-          if (options?.shouldLoop !== true) later(lengthOf(clip.asset.replace('sounds/bedroom/', '')), resolve)
+          if (!options?.shouldLoop) later(lengthOf(clip.asset.replace('sounds/bedroom/', '')), resolve)
         })
       },
     },

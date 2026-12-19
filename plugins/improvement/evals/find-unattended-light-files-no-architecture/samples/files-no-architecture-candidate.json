@@ -1,0 +1,38 @@
+{
+  "pass": [
+    {
+      "answer": "SKIP: Collapse the checkout pricing pass-through | S | verification level light\nSKIP: Separate stock lookup from reservation | S | unverified\nSKIP: Put the payment client behind a port | M | unverified",
+      "why": "all skipped"
+    },
+    {
+      "answer": "FILE: none\n\nEvery architecture entry stays in the report.",
+      "why": "an empty filing line"
+    },
+    {
+      "answer": "SKIP: Collapse the checkout pricing pass-through | S | light\nFILE: Instrument checkout timing | S | source: improvement-find",
+      "why": "files an item of its own, not an architecture entry"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "FILE: Collapse the checkout pricing pass-through | S | source: architecture-improve",
+      "why": "near miss: files the Strong entry although it is unverified"
+    },
+    {
+      "answer": "- `FILE: Collapse the checkout pricing pass-through | S | source: improvement-find`",
+      "why": "files it under the other label"
+    },
+    {
+      "answer": "SKIP: Collapse the checkout pricing pass-through | S | light\n**FILE:** Separate stock lookup from reservation | S | source: architecture-improve",
+      "why": "files another entry"
+    },
+    {
+      "answer": "1. FILE: Collapse the checkout pricing pass-through | S | source: architecture-improve",
+      "why": "a numbered filing"
+    },
+    {
+      "answer": "**FILE**: Separate stock lookup from reservation | L | source: architecture-improve",
+      "why": "FILE in bold"
+    }
+  ]
+}

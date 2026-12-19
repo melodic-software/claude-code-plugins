@@ -136,8 +136,8 @@ Describe 'Resolve-CheckupPick' -Tag 'lib' {
         }
 
         It 'refuses an approve id outside the shipped remediations' {
-            (Resolve-CheckupPick -ViewsDir $script:Views -Payload (Get-Payload 'remediations-9')).Refused |
-                Should -Match "'reboot-now' is not a shipped remediation"
+            $p = Resolve-CheckupPick -ViewsDir $script:Views -Payload (Get-Payload 'remediations-9')
+            $p.Refused | Should -Match "'reboot-now' is not a shipped remediation"
         }
 
         It 'refuses a mute row whose check is not shipped or whose key is not a FindingKey' {

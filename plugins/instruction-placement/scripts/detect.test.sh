@@ -311,7 +311,9 @@ assert_eq "an unusable --repo prints no envelope on stdout" "" \
 if ! command -v jq >/dev/null 2>&1; then
   printf 'skip: jq is not on PATH; the candidate-handoff cases did not run\n'
 else
-  SCHEMA="$SCRIPT_DIR/../../../docs/contracts/candidate-handoff/candidate-handoff.schema.json"
+  _repo_root="$SCRIPT_DIR"
+  while [[ -n "$_repo_root" && ! -f "$_repo_root/.claude-plugin/marketplace.json" ]]; do _repo_root="${_repo_root%/*}"; done
+  SCHEMA="$_repo_root/docs/contracts/candidate-handoff/candidate-handoff.schema.json"
   validator="${CHECK_JSONSCHEMA_BIN:-check-jsonschema}"
   assert_handoff_valid() {
     local file="$TMP/envelope-$CASE_NUM.json" verdict

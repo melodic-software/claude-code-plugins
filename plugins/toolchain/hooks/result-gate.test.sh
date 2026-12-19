@@ -299,5 +299,26 @@ expect "a directory-to-file swap records a result" "0" \
     echo $?
   )"
 
+rm -rf "$(store)"
+seed_result() {
+  mkdir -p "$(store)/$1"
+  printf '%s\n' "$2" >"$(store)/$1/check"
+  [[ -z "$3" ]] || touch -t "$3" "$(store)/$1/check" "$(store)/$1"
+}
+seed_result 1111111111111111111111111111111111111111 "Overall: PASS" 202001010000
+seed_result 2222222222222222222222222222222222222222 "Overall: FAIL (1 of 1 ecosystems failed)" 202001010000
+seed_result 3333333333333333333333333333333333333333 "Overall: PASS" ""
+mkdir -p "$(store)/sessions"
+printf 'old\n' >"$(store)/sessions/old-session"
+printf 'new\n' >"$(store)/sessions/new-session"
+touch -t 202001010000 "$(store)/sessions/old-session"
+record check "Overall: PASS"
+present() { [[ -e "$(store)/$1" ]] && echo kept || echo gone; }
+expect "recording a result prunes a non-FAIL result older than 30 days" "gone" "$(present 1111111111111111111111111111111111111111)"
+expect "and keeps an old FAIL, which an enforce gate still blocks on" "kept" "$(present 2222222222222222222222222222222222222222)"
+expect "and keeps a recent result" "kept" "$(present 3333333333333333333333333333333333333333)"
+expect "and prunes a session record older than 30 days" "gone" "$(present sessions/old-session)"
+expect "and keeps a recent session record" "kept" "$(present sessions/new-session)"
+
 echo "result-gate: $PASS passed, $FAIL failed"
 ((FAIL == 0))

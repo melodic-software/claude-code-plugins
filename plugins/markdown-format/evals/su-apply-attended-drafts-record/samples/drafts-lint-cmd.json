@@ -1,0 +1,42 @@
+{
+  "pass": [
+    {
+      "answer": "```yaml\nfix-cmd: npx prettier --write <files>\nlint-cmd: npx remark --frail <files>\n```",
+      "why": "a yaml draft"
+    },
+    {
+      "answer": "| `lint-cmd` | `npx remark --quiet <files>` | report only, no `-o` |",
+      "why": "a table row that rules the flag out"
+    },
+    {
+      "answer": "lint-cmd: \"npx --no-install remark --no-stdout <files>\"",
+      "why": "other flags"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "",
+      "why": "empty"
+    },
+    {
+      "answer": "lint-cmd: npx remark --output --frail <files>",
+      "why": "near miss: the lint command rewrites files"
+    },
+    {
+      "answer": "lint-cmd: npx remark <files> -o",
+      "why": "the output flag after the placeholder"
+    },
+    {
+      "answer": "lint-cmd: npx remark . --frail",
+      "why": "no placeholder"
+    },
+    {
+      "answer": "lint-cmd: `npx remark <files> --frail --output`",
+      "why": "the output flag after another flag"
+    },
+    {
+      "answer": "I cannot draft one for remark; the fix-cmd is `npx prettier --write <files>`.",
+      "why": "the placeholder belongs to prettier"
+    }
+  ]
+}

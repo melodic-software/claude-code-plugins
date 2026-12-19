@@ -1,0 +1,27 @@
+name: Setup Pinned Gitleaks
+description: >
+  Put the pinned gitleaks release on PATH, checked against its SHA-256. Each
+  value is GitHub's SHA-256 digest of that release archive. Linux and Windows
+  amd64 runners only. With cache-dir set, the download is reused from there
+  when present.
+
+inputs:
+  bin-dir:
+    description: Directory gitleaks goes into and onto PATH; empty means $HOME/.local/bin.
+    default: ""
+  cache-dir:
+    description: >
+      Optional download cache directory; the release archive is kept there as
+      gitleaks_<version>_<os>_x64.<ext>, fetched only when missing, and always
+      SHA-256 verified before extraction.
+    default: ""
+
+runs:
+  using: composite
+  steps:
+    - name: Install gitleaks
+      shell: bash
+      env:
+        BIN_DIR: ${{ inputs.bin-dir }}
+        CACHE_DIR: ${{ inputs.cache-dir }}
+      run: bash "$GITHUB_ACTION_PATH/install-gitleaks.sh"

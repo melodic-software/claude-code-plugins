@@ -4,9 +4,9 @@
 set -uo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-# shellcheck source=../../../scripts/lib/discover.sh
-source "$SCRIPT_DIR/../../../scripts/lib/discover.sh" || {
-  echo "plan-migration: cannot load $SCRIPT_DIR/../../../scripts/lib/discover.sh" >&2
+# shellcheck source=plugins/instruction-placement/scripts/lib/discover.sh
+source "${SCRIPT_DIR%/*/*/*}/scripts/lib/discover.sh" || {
+  echo "plan-migration: cannot load ${SCRIPT_DIR%/*/*/*}/scripts/lib/discover.sh" >&2
   exit 2
 }
 [[ -n "${IP_EXCLUDED_TREES:-}" && -n "${IP_FOREIGN_AGENT_TREES:-}" ]] || {

@@ -4,8 +4,8 @@
 set -euo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-# shellcheck source=../../../lib/python-probe.sh
-source "$SCRIPT_DIR/../../../lib/python-probe.sh"
+# shellcheck source=plugins/harness-ops/lib/python-probe.sh
+source "${SCRIPT_DIR%/*/*/*}/lib/python-probe.sh"
 
 ENGINE="$SCRIPT_DIR/landscape_ages.py"
 FLOOR=""

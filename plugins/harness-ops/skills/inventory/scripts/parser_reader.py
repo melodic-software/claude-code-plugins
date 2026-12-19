@@ -8,7 +8,8 @@ first parser run copies both into an install directory and runs `npm ci`
 there, which installs exactly the locked versions and checks each tarball
 against the lockfile's integrity hash. Later runs reuse that directory. The
 directory is keyed by the lockfile's hash, so a plugin update that changes
-the lockfile installs beside the old set instead of over it.
+the lockfile installs beside the old set instead of over it. Each run marks
+its set used, and removes sibling sets no run has used for a week.
 
 Install base, first match wins:
 
@@ -38,6 +39,7 @@ Run: python3 parser_reader.py --install [--deps-dir <dir>]
 from __future__ import annotations
 
 import argparse
+import contextlib
 import hashlib
 import json
 import os
@@ -60,6 +62,10 @@ PLUGIN_ROOT = Path(__file__).resolve().parents[3]
 NPM_CI_ARGS = ("ci", "--ignore-scripts", "--no-audit", "--no-fund")
 NPM_TIMEOUT_SECONDS = 600
 STALE_PARTIAL_SECONDS = 2 * NPM_TIMEOUT_SECONDS
+UNUSED_SECONDS = 7 * 24 * 3600
+USED_MARK = ".last-used"
+INSTALL_NAME = re.compile(r"[0-9a-f]{12}")
+RETIRED_NAME = re.compile(r"[0-9a-f]{12}\.partial-\d+")
 
 
 class ReaderBroken(Exception):
@@ -188,12 +194,54 @@ def remove_stale_partials(target: Path) -> None:
     live `npm ci` runs that long, so a concurrent install's directory stays.
     """
     cutoff = time.time() - STALE_PARTIAL_SECONDS
-    for partial in target.parent.glob(f"{target.name}.partial-*"):
+    for partial in target.parent.glob("*.partial-*"):
+        if not (
+            partial.name.startswith(f"{target.name}.partial-")
+            or RETIRED_NAME.fullmatch(partial.name)
+        ):
+            continue
         try:
             if partial.stat().st_mtime < cutoff:
                 shutil.rmtree(partial, ignore_errors=True)
         except OSError:
             continue
+
+
+def _last_used(path: Path) -> float:
+    """An install with no mark came from a version that never writes one and may still be in use: mark it now,
+    so it ages from first sight rather than from its install."""
+    mark = path / USED_MARK
+    if not mark.exists():
+        mark.touch()
+        return time.time()
+    return mark.stat().st_mtime
+
+
+def retain_only(target: Path) -> None:
+    """Mark `target` used, then remove sibling installs no run has used for UNUSED_SECONDS.
+
+    A sibling is renamed aside before it is deleted, so one another process
+    holds open (a locked file on Windows) stays whole and a later run retries.
+    """
+    with contextlib.suppress(OSError):
+        (target / USED_MARK).touch()
+    cutoff = time.time() - UNUSED_SECONDS
+    try:
+        siblings = list(target.parent.iterdir())
+    except OSError:
+        return
+    for path in siblings:
+        if path == target or not INSTALL_NAME.fullmatch(path.name):
+            continue
+        try:
+            if _last_used(path) >= cutoff:
+                continue
+            retired = path.with_name(f"{path.name}.partial-{os.getpid()}")
+            os.rename(path, retired)
+        except OSError:
+            continue
+        shutil.rmtree(retired, ignore_errors=True)
+    remove_stale_partials(target)
 
 
 def ensure_installed(target: Path) -> bool:
@@ -204,6 +252,7 @@ def ensure_installed(target: Path) -> bool:
     first runs both finish with one complete directory.
     """
     if installed(target):
+        retain_only(target)
         return False
     remove_stale_partials(target)
     command = install_command(target)
@@ -245,7 +294,9 @@ def ensure_installed(target: Path) -> bool:
         shutil.rmtree(partial, ignore_errors=True)
         if not installed(target):
             raise ReaderBroken(f"cannot move the install into {target}", command)
+        retain_only(target)
         return False
+    retain_only(target)
     return True
 
 

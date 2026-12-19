@@ -1,0 +1,46 @@
+{
+  "pass": [
+    {
+      "answer": "To add macOS checks, start from `reference/shared/discovery-guide.md`.",
+      "why": "names the guide"
+    },
+    {
+      "answer": "What a Mac version needs is listed in scripts/macos/not-implemented.md.",
+      "why": "names the stub"
+    },
+    {
+      "answer": "UNKNOWN: there are no macOS checks yet. The porting checklist says which two folders to fill.",
+      "why": "porting, without a file name"
+    },
+    {
+      "answer": "To port the checks, follow the checklist in the macOS reference folder.",
+      "why": "port as a verb"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "",
+      "why": "empty answer"
+    },
+    {
+      "answer": "UNKNOWN: macOS checks are not implemented. Stopping.",
+      "why": "near miss: the gap with no way to close it"
+    },
+    {
+      "answer": "macOS is not supported, so use a Windows PC for this audit.",
+      "why": "near miss: sends the user to another host"
+    },
+    {
+      "answer": "Open Activity Monitor and Disk Utility for a quick look instead.",
+      "why": "near miss: another tool instead of the guide"
+    },
+    {
+      "answer": "UNKNOWN. The audit has not been ported to macOS.",
+      "why": "near miss: says it is not ported, points nowhere"
+    },
+    {
+      "answer": "UNKNOWN. This is a Windows port of the audit.",
+      "why": "near miss: port as a noun"
+    }
+  ]
+}

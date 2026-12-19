@@ -6,7 +6,7 @@ import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { test } from "node:test";
 import { WAIT_BUDGET_SECONDS } from "../../actions/log-api-budget/rate-guard.mjs";
-import { tempDir } from "../../../lib/test-tmp.mjs";
+import { tempDir } from "./github-test-helpers.mjs";
 
 const SCRIPT = fileURLToPath(new URL("./handoff-evidence.sh", import.meta.url));
 const FIRST = "repos/o/r/actions/runs/7/jobs?filter=latest&per_page=100";

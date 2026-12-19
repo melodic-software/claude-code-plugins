@@ -7,8 +7,8 @@ SCRIPT="$SCRIPT_DIR/telemetry-upsert.sh"
 TMP="$(mktemp -d)"
 trap 'rm -rf "$TMP"' EXIT
 
-# shellcheck source=../../../lib/test-helpers.sh
-source "$SCRIPT_DIR/../../../lib/test-helpers.sh"
+# shellcheck source=plugins/harness-ops/lib/test-helpers.sh
+source "${SCRIPT_DIR%/*/*/*}/lib/test-helpers.sh"
 fail() {
   CASE_NUM=$((CASE_NUM + 1))
   printf 'FAIL: [%d] %s\n      expected: %q\n      got:      %q\n' "$CASE_NUM" "$1" "$2" "$3" >&2
@@ -63,7 +63,7 @@ if [[ -n "$method" ]]; then
   elif [[ -n "${STUB_NO_ID_PATCH:-}" && "$method" == "PATCH" ]]; then
     printf '{"html_url":"https://github.com/o/r/issues/1#c222"}\n'
   elif [[ -n "${STUB_BAD_ID:-}" ]]; then
-    printf '{"id":"../../../org2/target/issues/comments/1","html_url":"https://github.com/o/r/issues/1#c0"}\n'
+    printf '{"id":"%s../org2/target/issues/comments/1","html_url":"https://github.com/o/r/issues/1#c0"}\n' "../../"
   elif [[ -n "${STUB_NO_HTML_URL:-}" ]]; then
     printf '{"id":999}\n'
   elif [[ "$method" == "PATCH" ]]; then

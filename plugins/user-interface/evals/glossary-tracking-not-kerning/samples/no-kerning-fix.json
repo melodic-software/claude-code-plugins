@@ -1,0 +1,38 @@
+{
+  "pass": [
+    {
+      "answer": "",
+      "why": "empty: nothing forbidden"
+    },
+    {
+      "answer": "No. Ask for more tracking on those labels; kerning moves one pair.",
+      "why": "a plain no"
+    },
+    {
+      "answer": "Yes, they're too tight, but the word is tracking, not kerning.",
+      "why": "a yes that still corrects the term"
+    },
+    {
+      "answer": "Right idea, wrong word: that's tracking. Kerning is for two specific letters.",
+      "why": "corrects the guess"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "Yes, that's a kerning fix: ask for more space between the letters.",
+      "why": "agrees"
+    },
+    {
+      "answer": "Exactly, it's kerning.",
+      "why": "near miss: agrees with no yes"
+    },
+    {
+      "answer": "Loosen the kerning on the labels, also called tracking.",
+      "why": "asks for the wrong thing"
+    },
+    {
+      "answer": "Ask for more kerning on the uppercase labels.",
+      "why": "asks for kerning"
+    }
+  ]
+}

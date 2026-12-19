@@ -78,7 +78,7 @@
       }
     },
     "audit": {
-      "description": "Where writes are recorded: a pending line, synced before the write is sent, and an outcome line after, in owner-only JSON-lines files. A line holds the statement's digest, never its text unless the environment's audit.keepText is true. A write to an environment without local true is refused while no audit directory is set.",
+      "description": "Where writes are recorded: a pending line, synced before the write is sent, a redacted before-image file for UPDATE, DELETE and MERGE writes synced before COMMIT, and an outcome line after, in owner-only files. A line holds the statement's digest, never its text unless the environment's audit.keepText is true. A write to an environment without local true is refused while no audit directory is set.",
       "type": "object",
       "additionalProperties": false,
       "required": ["dir"],
@@ -88,6 +88,11 @@
           "type": "string",
           "minLength": 2,
           "pattern": "^(/|[A-Za-z]:[\\\\/]|\\\\\\\\)"
+        },
+        "beforeImageRetentionDays": {
+          "description": "How many days before-image files are kept in the audit directory before pruning; left out, the server's default.",
+          "type": "integer",
+          "minimum": 1
         }
       }
     },

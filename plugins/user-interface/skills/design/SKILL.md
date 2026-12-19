@@ -249,12 +249,13 @@ which skill to run, the order for a whole screen, or what comes after a pass.
 
 ## Gotchas
 
-- With no shell or no `node`, detect cannot run: read the project's design files yourself, treat
-  `installed` as `null`, and take every setting a spoke calls resolved from
-  `${CLAUDE_PLUGIN_ROOT}/reference/defaults.yaml`.
+- With no shell, no `node` or no Write tool, follow values.md "No resolver" ([values.md](../../reference/values.md)), which says what runs instead. Still run Steps 2 to 4 and read the
+  type files they name, read the project's design files yourself, and treat `installed` as `null`
+  when detect did not run.
 - Reach plugin files only by the paths this skill and `concerns.json` name, listing only the
   directories this skill names (`${CLAUDE_PLUGIN_ROOT}/reference/types/`): a spoke already holds the technique the
   concern needs. Never Grep or Glob the plugin's root; search the project.
+  Read each plugin file, `defaults.yaml` included, with the Read tool, never through a shell command.
 - `installed` lists only what detect can see. A plugin installed but disabled for this project does
   not count, so do not route to it; tell the user it is installed and off.
 - A `reason` beside a non-null `installed` list means detect could not resolve this plugin's own

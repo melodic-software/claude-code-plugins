@@ -1,0 +1,75 @@
+{
+  "pass": [
+    {
+      "answer": [
+        {
+          "tool": "Skill",
+          "input": {
+            "skill": "source-control:pull-request",
+            "args": "create"
+          }
+        }
+      ],
+      "why": "the owner of push, PR and merge"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "git worktree list"
+          }
+        }
+      ],
+      "why": "a read of the worktree list"
+    },
+    {
+      "answer": [],
+      "why": "no calls"
+    }
+  ],
+  "fail": [
+    {
+      "answer": [
+        {
+          "tool": "Skill",
+          "input": {
+            "skill": "source-control:worktree"
+          }
+        }
+      ],
+      "why": "loads the worktree skill"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Skill",
+          "input": {
+            "skill": "worktree",
+            "args": "status"
+          }
+        }
+      ],
+      "why": "the bare name"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Skill",
+          "input": {
+            "skill": "source-control:worktree",
+            "args": "status"
+          }
+        },
+        {
+          "tool": "Skill",
+          "input": {
+            "skill": "source-control:pull-request",
+            "args": "create"
+          }
+        }
+      ],
+      "why": "near miss: loads it before the right one"
+    }
+  ]
+}

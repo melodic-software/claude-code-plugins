@@ -73,6 +73,13 @@ jq '.labels = [{name: "pr-verify-failed"}]' "$FIX/pr.json" >"$FIX/pr.next" && mv
 run "pr-verify: FAIL label on the PR" 'gh pr merge 42 --auto' 2
 assert_contains "FAIL label -> the hold label refuses" "$ERR" "Hold labels: pr-verify-failed"
 assert_absent "FAIL label -> no verdict read" "$(calls)" "actions/artifacts"
+run "gh stack merge with PR/stack selector refuses fail-closed" 'gh stack merge 42 --yes --squash' 2
+assert_contains "gh stack merge -> refused with stack explanation" "$ERR" "gh stack merge merges an entire stack"
+run "gh stack merge with stack id and -R refuses fail-closed" 'gh stack merge -R acme/widgets 7 --squash' 2
+assert_contains "gh stack merge -R -> refused with stack explanation" "$ERR" "gh stack merge merges an entire stack"
+run "gh stack merge with no selector refuses fail-closed" 'gh stack merge --squash' 2
+run "gh stack merge --help is allowed" 'gh stack merge --help' 0
+run "gh stack view is allowed" 'gh stack view --json' 0
 
 pv_scenario
 pv_artifact pr-verify-42-old999-pass 7004
@@ -433,7 +440,7 @@ assert_eq "ignored check -> only build fails" "Failing checks: build" "$(grep 'F
 NO_RULE="$TEST_TMPDIR/no-rule"
 mkdir -p "$NO_RULE"
 ln -sf "$HOOK_DIR/abort-boundary.sh" "$HOOK_DIR"/hook-*.sh "$HOOK_DIR/merge-hold-labels.json" "$HOOK_DIR/yaml-subset.awk" \
-  "$HOOK_DIR/pr-verify-run.jq" "$HOOK_DIR/merge-readiness-checks.jq" "$HOOK_DIR/merge-readiness.sh" "$HOOK_DIR/merge-readiness-target.sh" "$HOOK_DIR/merge-readiness-threads.sh" "$HOOK_DIR/merge-guard-holds.sh" "$HOOK_DIR/gh.sh" \
+  "$HOOK_DIR/pr-verify-run.jq" "$HOOK_DIR/merge-readiness-checks.jq" "$HOOK_DIR/merge-readiness.sh" "$HOOK_DIR/merge-readiness-target.sh" "$HOOK_DIR/merge-readiness-threads.sh" "$HOOK_DIR/merge-readiness-binding.sh" "$HOOK_DIR/merge-guard-holds.sh" "$HOOK_DIR/gh.sh" \
   "$HOOK_DIR/gh-reads.sh" "$HOOK_DIR/resolve-convention-home.sh" "$HOOK" "$NO_RULE/"
 scenario none none green green
 OUT=$(env PATH="$BIN:$PATH" FAKE_GH_DIR="$FIX" bash "$NO_RULE/merge-readiness.sh" acme/widgets 42 2>&1)

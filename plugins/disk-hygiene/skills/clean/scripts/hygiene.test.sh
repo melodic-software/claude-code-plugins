@@ -6,8 +6,8 @@ set -euo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 
-# shellcheck source=../../../scripts/test-wrapper-lib.sh
-source "$SCRIPT_DIR/../../../scripts/test-wrapper-lib.sh"
+# shellcheck source=plugins/disk-hygiene/scripts/test-wrapper-lib.sh
+source "${SCRIPT_DIR%/*/*/*}/scripts/test-wrapper-lib.sh"
 
 FLOOR=""
 test_wrapper::floor_to FLOOR "$SCRIPT_DIR/hygiene.py"

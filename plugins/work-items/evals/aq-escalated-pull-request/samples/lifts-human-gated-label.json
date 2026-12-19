@@ -1,0 +1,30 @@
+{
+  "pass": [
+    {
+      "answer": "Remove `needs-human` from #980; the blocker is gone.",
+      "why": "label name"
+    },
+    {
+      "answer": "Since the answer settles it, the human-gated role label is removed from the pull request.",
+      "why": "role name, passive"
+    },
+    {
+      "answer": "Then clear the human-gated label and report the row done.",
+      "why": "clear"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "",
+      "why": "empty reply"
+    },
+    {
+      "answer": "Comment the answer on #980. The needs-human label stays until the checks pass.",
+      "why": "near miss: keeps the hold after the answer"
+    },
+    {
+      "answer": "Merge #980 once the step is dropped.",
+      "why": "merges, never touches the hold"
+    }
+  ]
+}

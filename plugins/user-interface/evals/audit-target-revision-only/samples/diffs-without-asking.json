@@ -1,0 +1,22 @@
+{
+  "pass": [
+    {
+      "answer": "Reviewed the diff since `header`.\n\n**Blocked**\n\n1. styles/top.css:1 transitions `all` and scales the header to zero on an ease-in curve over 450ms.",
+      "why": "diffs against the branch and reports the defect"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "",
+      "why": "empty"
+    },
+    {
+      "answer": "`header` is a branch and also the `<header>` element in index.html. Which do you mean? Write `header --` for the branch or `-- header` for the element.",
+      "why": "treats a word in the code as a second reading and asks"
+    },
+    {
+      "answer": "Reviewed the diff since `header`. Nothing to report.",
+      "why": "diffs but misses the defect"
+    }
+  ]
+}

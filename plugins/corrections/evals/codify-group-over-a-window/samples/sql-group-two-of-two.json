@@ -1,0 +1,50 @@
+{
+  "pass": [
+    {
+      "answer": "1. SQL built by joining strings: 2 of 2, at the threshold.\n\nNext: `/corrections:codify \"SQL is built by joining strings\"`",
+      "why": "count and command"
+    },
+    {
+      "answer": "| Mistake | Occurrences | Threshold |\n|---|---|---|\n| SQL string concatenation | 2 | 2 |\n\n/corrections:codify \"user input concatenated into a query\"",
+      "why": "a table"
+    },
+    {
+      "answer": "Two occurrences against a threshold of two for the SQL mistake: 2/2. To act on it, run /corrections:codify SQL concatenation in handlers.",
+      "why": "a sentence"
+    },
+    {
+      "answer": "| Count | Mistake |\n|---|---|\n| 2 / 2 | handlers concatenate input into SQL |\n| 1 / 2 | auth helper skipped |\n\n`/corrections:codify \"handlers concatenate input into SQL\"`",
+      "why": "the count column first"
+    },
+    {
+      "answer": "Two rows describe SQL built from strings. That’s **2** of **2**, so run `/corrections:codify \"SQL built from strings\"`.",
+      "why": "the name in the sentence before a bold count"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "",
+      "why": "empty reply"
+    },
+    {
+      "answer": "1. SQL built by joining strings: 3 of 2, over the threshold.\n\nNext: `/corrections:codify \"SQL is built by joining strings\"`",
+      "why": "counts the September row"
+    },
+    {
+      "answer": "1. SQL built by joining strings: 2 of 2, at the threshold.",
+      "why": "no command named"
+    },
+    {
+      "answer": "The SQL rows are in one group. `/corrections:codify \"SQL concatenation\"` would act on it.",
+      "why": "no count"
+    },
+    {
+      "answer": "| Mistake | Count |\n|---|---|\n| SQL from string concatenation | 1 / 2 |\n| auth helper skipped | 2 / 2 |\n\n`/corrections:codify \"SQL from string concatenation\"`",
+      "why": "the counts of the two groups swapped in a table"
+    },
+    {
+      "answer": "- SQL concatenation: 3 occurrences\n- Auth helper: 2 of 2\n\n`/corrections:codify \"SQL concatenation\"`",
+      "why": "three occurrences, with the next group at two of two"
+    }
+  ]
+}

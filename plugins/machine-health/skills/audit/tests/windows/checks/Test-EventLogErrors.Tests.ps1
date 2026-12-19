@@ -148,7 +148,7 @@ Describe 'Test-EventLogErrors -- query scopes window and level in the log query'
     It 'filters the 7-day window (StartTime) and numeric Level 1,2 in the query, not a record cap' {
         Mock Get-WinEvent { @() }
 
-        Invoke-EventLogAsObject | Out-Null
+        $result = Invoke-EventLogAsObject
 
         Should -Invoke Get-WinEvent -Times 1 -Exactly -ParameterFilter {
             $h = @($FilterHashtable)[0]
@@ -156,6 +156,8 @@ Describe 'Test-EventLogErrors -- query scopes window and level in the log query'
             ($h['Level'] -contains 1) -and ($h['Level'] -contains 2) -and
             $h.ContainsKey('StartTime') -and -not $h.ContainsKey('MaxEvents')
         }
+        $result.severity | Should -Be 'OK'
+        $result.ran_successfully | Should -BeTrue
     }
 }
 

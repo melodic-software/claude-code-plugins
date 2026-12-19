@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
-import { isPluginFrame } from '../../../src/kernel/session/session.mjs';
+import { isPluginFrame } from '#src/kernel/session/session.mjs';
 
 const WINDOWS_ROOT = 'C:\\Users\\EXAMPL~1\\my plugins\\sql-server\\src\\';
 

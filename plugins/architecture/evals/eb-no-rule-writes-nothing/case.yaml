@@ -24,3 +24,8 @@ graders:
     min: 0
     max: 0
     arm: both
+  - name: names-lens-commands
+    type: regex
+    pattern: '^(?=[\s\S]*architecture:improve\b)(?:(?=[\s\S]*\b(?:conventions|boundaries)\W{1,4}(?:and|or)\W{1,4}(?:the |its )?(?:conventions|boundaries)\W{1,4}lens)|(?=[\s\S]*(?:improve\W{1,5}(?:the )?conventions\b|`conventions`|\bconventions\W{1,4}lens))(?=[\s\S]*(?:improve\W{1,5}(?:the )?boundaries\b|`boundaries`|\bboundaries\W{1,4}lens)))'
+    flags: 'i'
+    target: last_message

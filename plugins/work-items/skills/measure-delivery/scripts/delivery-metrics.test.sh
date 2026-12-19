@@ -265,7 +265,8 @@ expect "steady mid-month handoff: no false deployment-frequency candidate" \
   '[.candidates[] | select(.id == "delivery-throughput:deployment-frequency")] | length' \
   '0'
 
-SCHEMA="$(dirname "$S")/../../../schemas/work-items.schema.json"
+_s_dir="$(cd "$(dirname "$S")" && pwd)"
+SCHEMA="${_s_dir%/*/*/*}/schemas/work-items.schema.json"
 SCHEMA_DEFAULT="$(jq -r '.properties.delivery_deploy_signal.default // empty' "$SCHEMA" 2>/dev/null)"
 if [[ "$SCHEMA_DEFAULT" == merge-to-default-branch ]]; then
   pass "schema: delivery_deploy_signal default"

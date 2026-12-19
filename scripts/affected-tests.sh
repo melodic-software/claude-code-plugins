@@ -762,7 +762,7 @@ token_hits() {
 }
 
 package_scope_importers() {
-  local manifest="$1" dir deps="" copy
+  local manifest="$1" dir deps="" subpaths="" copy dep_keys subpath_keys
   dir="${manifest%/*}"
   [[ "$dir" == "$manifest" ]] && dir="."
   for copy in "head" "${DIFF_BASE:-HEAD}"; do
@@ -773,19 +773,22 @@ package_scope_importers() {
       git cat-file -e "$copy:$manifest" 2>/dev/null || continue
       copy="$(git show "$copy:$manifest")" || exit 2
     fi
-    if ! copy="$(jq -r '[.dependencies, .devDependencies, .optionalDependencies, .peerDependencies]
-        | map(select(type == "object") | keys[]) | unique[]' <<<"$copy")"; then
+    if ! dep_keys="$(jq -r '[.dependencies, .devDependencies, .optionalDependencies, .peerDependencies]
+        | map(select(type == "object") | keys[]) | unique[]' <<<"$copy")" ||
+      ! subpath_keys="$(jq -r '[.imports] | map(select(type == "object") | keys[]) | unique[]' <<<"$copy")"; then
       echo "error: cannot read the dependencies of $manifest (rule R10 in docs/ci-runner-routing.md needs jq and valid JSON)." >&2
       exit 2
     fi
-    deps+="$copy"$'\n'
+    deps+="$dep_keys"$'\n'
+    subpaths+="$subpath_keys"$'\n'
   done
   deps="$(sort -u <<<"$deps" | sed '/^$/d')"
-  [[ -n "$deps" ]] || return 0
-  awk -v d="$dir/" -v deps="$deps" '
-    BEGIN { n = split(deps, list, "\n"); for (i = 1; i <= n; i++) want[list[i]] = 1 }
+  subpaths="$(sort -u <<<"$subpaths" | sed '/^$/d')"
+  [[ -n "$deps" || -n "$subpaths" ]] || return 0
+  awk -v d="$dir/" -v has_subpaths="${subpaths:+1}" '
     FNR == NR { if ($0 ~ /(^|\/)package\.json$/) { p = $0; sub(/[^\/]*$/, "", p); pkg[p] = 1 }; next }
-    /(^|\/)node_modules\// || !/\.(js|mjs|cjs)$/ || /\.test\.(js|mjs|cjs)$/ { next }
+    /(^|\/)node_modules\// || !/\.(js|mjs|cjs)$/ { next }
+    !has_subpaths && /\.test\.(js|mjs|cjs)$/ { next }
     d != "./" && index($0, d) != 1 { next }
     {
       n = split($0, part, "/"); up = ""
@@ -798,18 +801,50 @@ package_scope_importers() {
     }
   ' "$WORK_DIR/all-files" "$WORK_DIR/all-files" >"$WORK_DIR/scope-files"
   [[ -s "$WORK_DIR/scope-files" ]] || return 0
-  awk -v deps="$deps" '
-    BEGIN { n = split(deps, list, "\n"); for (i = 1; i <= n; i++) want[list[i]] = 1 }
+  awk -v deps="$deps" -v subpaths="$subpaths" '
+    BEGIN {
+      n = split(deps, list, "\n")
+      for (i = 1; i <= n; i++) if (list[i] != "") want[list[i]] = 1
+      ns = split(subpaths, slist, "\n")
+      npat = 0
+      for (i = 1; i <= ns; i++) {
+        if (slist[i] == "") continue
+        star = index(slist[i], "*")
+        if (star == 0) {
+          want_sub[slist[i]] = 1
+        } else {
+          npat++
+          spref[npat] = substr(slist[i], 1, star - 1)
+          ssuf[npat] = substr(slist[i], star + 1)
+        }
+      }
+    }
+    function matches_subpath(spec,   k, plen, slen) {
+      if (spec in want_sub) return 1
+      for (k = 1; k <= npat; k++) {
+        plen = length(spref[k]); slen = length(ssuf[k])
+        if (length(spec) >= plen + slen &&
+            substr(spec, 1, plen) == spref[k] &&
+            (slen == 0 || substr(spec, length(spec) - slen + 1) == ssuf[k])) {
+          return 1
+        }
+      }
+      return 0
+    }
     {
-      file = $0; found = 0
+      file = $0; is_test = (file ~ /\.test\.(js|mjs|cjs)$/); found = 0
       while (!found && (getline line <file) > 0)
-        while (match(line, /(from|import|require)[ \t]*\(?[ \t]*["\047][^"\047]+["\047]/)) {
+        while (match(line, /(from|import|require|import\.meta\.resolve)[ \t]*\(?[ \t]*["\047][^"\047]+["\047]/)) {
           spec = substr(line, RSTART, RLENGTH)
           line = substr(line, RSTART + RLENGTH)
           sub(/^[^"\047]*["\047]/, "", spec); sub(/["\047]$/, "", spec)
-          name = spec
-          if (name ~ /^@/) { split(name, s, "/"); name = s[1] "/" s[2] } else sub(/\/.*/, "", name)
-          if (name in want) { print file; found = 1; break }
+          if (substr(spec, 1, 1) == "#") {
+            if (matches_subpath(spec)) { print file; found = 1; break }
+          } else if (!is_test) {
+            name = spec
+            if (name ~ /^@/) { split(name, s, "/"); name = s[1] "/" s[2] } else sub(/\/.*/, "", name)
+            if (name in want) { print file; found = 1; break }
+          }
         }
       close(file)
     }' "$WORK_DIR/scope-files"

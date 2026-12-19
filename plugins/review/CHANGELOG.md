@@ -3,6 +3,36 @@
 All notable changes to the `review` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [13.9.0] - 2026-12-19
+
+### Added
+
+- `explain-change` compares linked closing issues (with PR body fallback) against observable behavioral diff changes under an optional **Intent vs behavioral diff** section (`SKILL.md`, `build-digest.mjs`, and `digest.html`), flagging requirement status, gaps, and out-of-intent behavior (#22162).
+
+- Add additive Pull Request Artifacts (`pr-artifact`) publish target to `explain-change`.
+
+### Changed
+
+- Update `/review:security-review` verdict gate and merge workflow references to `scripts/ci-require-automation-verdict.sh` and `.github/workflows/on-pull-request-merge.yml`, and refresh security/revert eval fixtures off legacy Wave 1-2 identifiers (`#22292`).
+
+### Fixed
+
+- The shared prerequisites checker no longer lets a check install Python by default. It sets `PYTHON_MANAGER_AUTOMATIC_INSTALL=false` for every tool it probes, so on Windows the Python install manager does not download a runtime when a check starts `python3`. A settings file or policy that turns automatic install on still applies.
+
+- `lib/publish-gate.mjs`: the publish gate also flags a secret assigned to a name that ends in a key word, such as `api_token`, `sessionToken`, `testApiKey` or `CRM_TOKEN`, when the quoted value looks random (Shannon entropy above 3.5, not letters and separators only). It is handled like the existing password or secret assignment: a hosted or artifact page stays local, and the leak scan warns on a plain assignment and blocks one hidden by markup or escapes.
+
+## [13.8.17] - 2026-12-16
+
+### Fixed
+
+- **`code-review` and `security-review` no longer name the retired `claude-review` and `claude-security-review` reusable workflows as their callers.** The skill bodies and their bundled-skill verification records describe a CI workflow that invokes the skill, and `security-review` names seat-run mode as its other route.
+
+## [13.8.16] - 2026-12-16
+
+### Fixed
+
+- The Windows install hint for Python names `Python.PythonInstallManager`, which provides the `python3` command, in place of the outdated `Python.Python.3.12`, which does not.
+
 ## [13.8.15] - 2026-12-16
 
 ### Changed

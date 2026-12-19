@@ -14,7 +14,7 @@ Describe 'Remove-JsoncComment' -Tag 'lib' {
         }
 
         It 'strips a full-line // comment' {
-            $in = "// header`n{`n  `"x`": 1`n}"
+            $in = @('// header', '{', '  "x": 1', '}') -join "`n"
             $out = Remove-JsoncComment -Text $in
             ($out | ConvertFrom-Json).x | Should -Be 1
         }
@@ -46,7 +46,7 @@ Describe 'Remove-JsoncComment' -Tag 'lib' {
         }
 
         It 'strips a multi-line block comment and preserves newlines for line numbers' {
-            $in = "{`n  /*`n    hello`n  */`n  `"x`": 1`n}"
+            $in = @('{', '  /*', '    hello', '  */', '  "x": 1', '}') -join "`n"
             $out = Remove-JsoncComment -Text $in
             ($out | ConvertFrom-Json).x | Should -Be 1
             ($out -split "`n").Count | Should -BeGreaterOrEqual 5

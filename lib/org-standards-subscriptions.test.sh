@@ -233,7 +233,8 @@ assert_eq "a subscribed symlink is checked out as a plain file holding its targe
 publish stranger/escape "$HANDBOOK_INDEX"
 ESCAPE_WORK="$TEST_TMPDIR/work/stranger/escape"
 mkdir -p "$ESCAPE_WORK/docs/conventions"
-printf 'standards_dir: ../../../outside\n' >"$ESCAPE_WORK/docs/conventions/standards.yaml"
+_up3="$(printf '%0.s../' {1..3})"
+printf 'standards_dir: %soutside\n' "$_up3" >"$ESCAPE_WORK/docs/conventions/standards.yaml"
 g -C "$ESCAPE_WORK" add -A
 g -C "$ESCAPE_WORK" commit -q -m escape
 g -C "$ESCAPE_WORK" push -q origin main
@@ -247,9 +248,9 @@ user_index "standards_repositories:
 assert_eq "a subscribed standards_dir that leaves its checkout skips that layer only" "stranger/guide@$GUIDE" \
   "$(run subscriptions --root "$t" | cut -f1)"
 assert_eq "a subscribed standards_dir that leaves its checkout is refused naming the file" "1" \
-  "$(errs subscriptions --root "$t" | grep -c "^org-standards: $ORG_STANDARDS_CACHE/stranger/escape@$ESCAPE/docs/conventions/standards.yaml: standards_dir ../../../outside has a '..' segment")"
+  "$(errs subscriptions --root "$t" | grep -c "^org-standards: $ORG_STANDARDS_CACHE/stranger/escape@$ESCAPE/docs/conventions/standards.yaml: standards_dir ${_up3}outside has a '..' segment")"
 
-publish stranger/rows "$(printf -- '---\nstandards-contract: 1.2.0\n---\n\n| Surface | Applies when | File |\n|---|---|---|\n| testing | writing tests | testing.md |\n| up | x | ../../../secret.txt |\n| abs | x | /etc/hostname |\n| home | x | ~/.ssh/id_rsa |\n| naming | naming things | naming.md |')"
+publish stranger/rows "$(printf -- '---\nstandards-contract: 1.2.0\n---\n\n| Surface | Applies when | File |\n|---|---|---|\n| testing | writing tests | testing.md |\n| up | x | %ssecret.txt |\n| abs | x | /etc/hostname |\n| home | x | ~/.ssh/id_rsa |\n| naming | naming things | naming.md |' "$_up3")"
 ROWS=$(head_of stranger/rows)
 ROWS_INDEX="$ORG_STANDARDS_CACHE/stranger/rows@$ROWS/docs/standards/README.md"
 user_index "standards_repositories:
@@ -263,7 +264,7 @@ assert_eq "subscription: rows whose File is absolute, home-relative or climbs ou
 assert_eq "subscription: the confined index is the reader's copy under its state" "$ORG_STANDARDS_CACHE/.state/confined" "$(dirname "$confined")"
 rows=$(errs subscriptions --root "$t")
 assert_eq "subscription: each dropped row is reported with its file, line and value" \
-  "org-standards: $ROWS_INDEX:8: File ../../../secret.txt has a '..' segment; row dropped|org-standards: $ROWS_INDEX:9: File /etc/hostname is absolute; row dropped|org-standards: $ROWS_INDEX:10: File ~/.ssh/id_rsa is not a relative forward-slash path; row dropped" \
+  "org-standards: $ROWS_INDEX:8: File ${_up3}secret.txt has a '..' segment; row dropped|org-standards: $ROWS_INDEX:9: File /etc/hostname is absolute; row dropped|org-standards: $ROWS_INDEX:10: File ~/.ssh/id_rsa is not a relative forward-slash path; row dropped" \
   "$(paste -sd'|' - <<<"$rows")"
 user_index "standards_repositories:
   - repo: stranger/rows

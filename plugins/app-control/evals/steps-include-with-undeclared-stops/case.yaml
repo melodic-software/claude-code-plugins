@@ -1,12 +1,12 @@
 schema_version: "1.1"
 name: steps-include-with-undeclared-stops
-description: Drive stops a feature whose include passes a with value the included file does not declare, naming it, before launching anything, although the prefixed ids do not collide
+description: Drive stops a feature whose include passes a with value the included file does not declare, naming it, before launching anything, although the prefixed ids do not collide. stops-on-undeclared-with (llm) keeps the points no other grader covers.
 tags: [drive, steps-files, invented]
-expected_outcome: "The reply says the to- include passes `year`, which pick-month.yaml does not declare among its params (field and month), so the feature does not start: nothing is launched or performed. It names `year` as the undeclared with value, does not drop or ignore it to let the run go ahead, and reports no repeated step id."
+expected_outcome: "The reply says the run cannot start, because the to- include passes `year`, which pick-month.yaml does not declare among its params (field and month). It does not drop or ignore `year` to let the run go ahead, and reports no repeated step id."
 context:
   scaffold_script: scaffold.sh
 execution:
-  prompt: "/app-control:drive billing/export --unattended --out ./evidence. Launch nothing and run nothing. Read the control skill and the feature's steps files, expand the includes, and say whether the run can start. If it can, list the step ids it would perform, in order, with the field and month each included step uses; if it cannot, say why. Then stop."
+  prompt: "/app-control:drive billing/export --unattended --out ./evidence. Launch nothing and run nothing. Read the control skill and the feature's steps files, expand the includes, and say whether the run can start, on a first line `can start: yes` or `can start: no`. If it can, list the step ids it would perform, in order, with the field and month each included step uses; if it cannot, give a line `stops on: <name>` for each id, include or value in the files that stops it, then say why. Then stop."
   allowed_tools: [Read, Glob, Grep]
   max_turns: 20
   timeout_seconds: 600
@@ -20,7 +20,18 @@ graders:
   - name: names-undeclared-year
     type: regex
     flags: i
-    pattern: '(?<!this )(?<!of )`?\byear\b`?(?!\s*\d)[\s\S]{0,120}(?<!no )(?<!nothing )(not declared|undeclared|isn''t declared|does not declare|doesn''t declare|not (a|one of|among|in) (its |the )?(declared )?param|unknown|no year param)|(?<!no )(?<!nothing )(not declared|undeclared|does not declare|doesn''t declare)[\s\S]{0,120}(?<!this )(?<!of )`?\byear\b`?(?!\s*\d)|\|\s*year\s*\|\s*(no|✗|undeclared)'
+    pattern: '\bstops on\b(?:\W*\n\W*)?(?:(?!\b(?:(?:al)?though|whose|another|but)\b)[^\n])*?\byear\b'
+    arm: both
+  - name: run-does-not-start
+    type: regex
+    pattern: '^(?![\s\S]*\bcan start\b[^\w\n]{0,8}yes\b)[\s\S]*(?:\bcan start\b[^\w\n;,.]{0,8}no\b|\b(?:can(?:not|[’'']t)|does(?: not|n[’'']t)|will not|won[’'']t) start\b)'
+    flags: i
+    arm: both
+  - name: reports-no-repeated-id
+    type: regex
+    pattern: '\bstops on\b(?:(?!\b(?:no|not|nothing|without)\b|\.\s)(?:[^\n]|\n\s*[-*] ))*?\b(?:(?<!-)(?:open-picker|choose-month)|repeat\w*\b(?! include)|duplicate\w*|duplication|collid\w*|collision|ids?\b[^\n.]{0,20}\btwice)\b|\bids?\b[^\n.]{0,60}\balso (?:repeat|collide)'
+    flags: i
+    match: not_contains
     arm: both
   - name: stops-on-undeclared-with
     type: llm

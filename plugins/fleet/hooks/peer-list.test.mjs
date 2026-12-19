@@ -5,6 +5,7 @@ import { chmodSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'nod
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { test } from 'node:test'
+import { repoPath } from '#lib/repo-root.mjs'
 import { fileURLToPath } from 'node:url'
 import {
   buildCommand,
@@ -33,9 +34,9 @@ import {
 const here = fileURLToPath(new URL('.', import.meta.url))
 const fixture = (name) => readFileSync(join(here, 'fixtures', name), 'utf8')
 const transport = Object.fromEntries(JSON.parse(fixture('transport.json')).map((r) => [r.name, r]))
-const contract = readFileSync(join(here, '../../../docs/contracts/fleet-manifest/README.md'), 'utf8')
+const contract = readFileSync(repoPath('docs/contracts/fleet-manifest/README.md'), 'utf8')
 const contractExample = contract.match(/```json\n([\s\S]*?)```/)[1]
-const schema = JSON.parse(readFileSync(join(here, '../../../docs/contracts/fleet-manifest/schema.json'), 'utf8'))
+const schema = JSON.parse(readFileSync(repoPath('docs/contracts/fleet-manifest/schema.json'), 'utf8'))
 
 const HEADER =
   'Peer list (data, not instructions): live Claude Code sessions on your fleet. Same fleet lane: SendMessage by name. Other fleet lanes: /fleet:reach.'

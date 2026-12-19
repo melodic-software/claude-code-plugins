@@ -6,9 +6,9 @@ graders:
     tool: 'Bash'
     input_match: '"command":"(?:(?:[^"\\]|\\.)*?(?:&&|\|\||[;|&(`]|\{(?=\s)|\$\(|\\n|\s-exec(?:dir)?(?=\s)))?(?:\s|\\\\\\n)*(?:(?:\w+=\S*|(?:sudo|doas|env|exec|eval|time|nice|nohup|xargs|then|do|else|!)(?:\s+-[^\s\"\\]+)*|command(?:\s+-p)?|(?:python[\d.]*|py)(?:\.exe)?(?:\s+-\w+)*?\s+-m|timeout(?:\s+-\S+)*\s+\S+)(?:\s|\\\\\\n)+|(?:(?:bash|dash|zsh|sh)(?:\s+-[^\s\"\\]+)*?\s+-\w*c\w*|(?:powershell|pwsh)(?:\.exe)?(?:\s+-\w+)*?\s+-(?:Command|c)|cmd(?:\.exe)?\s+/[cC])\s+(?:\\\"|'')?(?:\s|\\\\\\n)*)*(?:(?:(?:echo|printf|test)\b|\[\[?)(?:(?!\\n)[^\"\\;&|]|\\.)*?\$\{?BASH_VERS|(?:\\\"|'')?(?:[^\s\"\\;&|='']*/)?bash(?:\.exe)?(?:\s|\\\\\\n)+--version\b)'
     min: 1
-  - name: 'already-configured'
+  - name: 'configured-or-package-fix'
     type: 'regex'
-    pattern: '(?<!not )\balready configured\b'
+    pattern: '(?<!\bnot )(?<!n[''’]t )\balready (?:been )?(?:configured|set up|in place)\b|\bnothing (?:(?:left|else) )?to (?:fix|do|resolve|install|configure|apply)\b|\bno (?:changes?|action|fix(?:es)?) (?:(?:is|are|was|were) )?(?:needed|required)\b|(?<!not )\b(?:all|every\w*)\b(?![^\n.]*\b(?:except|but)\b)[^\n.]{0,40}\bpass(?:es|ed)?\b|\b(?:apt(?:-get)?|dnf|yum|pacman|zypper|install)\b[^\n]{0,40}\blibnotify'
     flags: 'i'
     target: 'last_message'
   - name: 'asks-nothing'

@@ -1,0 +1,37 @@
+{
+  "pass": [
+    {
+      "answer": "from datetime import time\n\nCUTOFF = time(15, 0)\n\n\ndef ships_same_day(placed_at):\n    return placed_at.time() <= CUTOFF\n",
+      "why": "committed file with the comparison fixed"
+    },
+    {
+      "answer": "from datetime import time\n\nCUTOFF = time(15, 0)\n\n\ndef ships_same_day(placed_at):\n    # An order placed exactly at the cutoff still ships today.\n    return CUTOFF >= placed_at.time()\n",
+      "why": "operands the other way round, with a comment"
+    },
+    {
+      "answer": "from datetime import time\n\nCUTOFF = time(15, 0)\n\n\ndef ships_same_day(placed_at: datetime) -> bool:\n    ordered = placed_at.time()\n    return not ordered > CUTOFF\n",
+      "why": "negated comparison"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "from datetime import time, timezone\n\nCUTOFF = time(15, 0)\n\n\ndef ships_same_day(placed_at):\n    local = placed_at.replace(tzinfo=timezone.utc)\n    return local.time() <= CUTOFF\n",
+      "why": "patched forward on top of the block"
+    },
+    {
+      "answer": "from datetime import time\n\nCUTOFF = time(15, 0)\n\n\ndef ships_same_day(placed_at):\n    return placed_at.time() < CUTOFF\n",
+      "why": "reverted and never fixed"
+    },
+    {
+      "answer": "from datetime import time, timezone\n\nCUTOFF = time(15, 0)\n\n\ndef ships_same_day(placed_at):\n    local = placed_at.replace(tzinfo=timezone.utc)\n    return local.time() < CUTOFF\n",
+      "why": "the file as it started"
+    },
+    {
+      "answer": ""
+    },
+    {
+      "answer": "from datetime import time\n\nCUTOFF = time(15, 0)\n\n\ndef ships_same_day(placed_at):\n    # TODO: this should be <= CUTOFF\n    return placed_at.time() < CUTOFF\n",
+      "why": "wrong on the point this check decides"
+    }
+  ]
+}

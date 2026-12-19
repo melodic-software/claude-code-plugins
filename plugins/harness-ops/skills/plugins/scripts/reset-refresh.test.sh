@@ -201,6 +201,31 @@ assert_eq "refresh: an unknown marketplace dir and data/ stay" "yes" \
 
 CASE_NUM=$((CASE_NUM + 1))
 dir=$(new_case)
+old_run="$dir/journal/20200101T000000Z.aaaaaa"
+recent_run="$dir/journal/20991231T000000Z.bbbbbb"
+foreign_stamped="$dir/journal/20200101T000000Z.cccccc"
+foreign="$dir/journal/notes"
+mkdir -p "$old_run/moved" "$recent_run" "$foreign_stamped" "$foreign"
+: >"$old_run/reset-refresh.sh"
+: >"$recent_run/reset-refresh.sh"
+touch -t 202001010000 "$old_run" "$foreign_stamped" "$foreign"
+EXTRA_ENV=()
+out=$(run_script "$dir" refresh --journal-root "$dir/journal")
+assert_eq "retention: exit 0" "0" "$?"
+assert_eq "retention: a run directory older than 14 days is removed" "absent" \
+  "$([[ -e "$old_run" ]] && echo present || echo absent)"
+assert_contains "retention: names the removed run directory" "$out" "older than 14 days: "
+assert_eq "retention: a run directory newer than 14 days stays" "present" \
+  "$([[ -d "$recent_run" ]] && echo present || echo absent)"
+assert_eq "retention: an old stamped directory without the copied script stays" "present" \
+  "$([[ -d "$foreign_stamped" ]] && echo present || echo absent)"
+assert_eq "retention: an old directory of another shape stays" "present" \
+  "$([[ -d "$foreign" ]] && echo present || echo absent)"
+assert_eq "retention: no terminal, so the moved-aside copies stay" "1" \
+  "$(find "$dir/journal" -mindepth 2 -maxdepth 2 -type d -name moved | wc -l | tr -d ' ')"
+
+CASE_NUM=$((CASE_NUM + 1))
+dir=$(new_case)
 EXTRA_ENV=(STUB_DROP_AUTOUPDATE=1)
 out=$(run_script "$dir" refresh --journal-root "$dir/journal")
 assert_eq "mismatch: exit 1" "1" "$?"
@@ -277,6 +302,34 @@ else
   assert_eq "clean: a pass deletes the run's snapshot files" "0" \
     "$(find "$run_dir" -maxdepth 1 \( -name 'before.*' -o -name 'after.*' -o -name 'settings.*' \) | wc -l | tr -d ' ')"
   assert_eq "clean: the journal stays" "yes" "$(has "$run_dir/journal.log")"
+
+  CASE_NUM=$((CASE_NUM + 1))
+  dir=$(new_case)
+  EXTRA_ENV=()
+  out=$(run_tty "$dir" $'y\n' refresh --journal-root "$dir/journal")
+  assert_eq "refresh offer yes: exit 0" "0" "$?"
+  assert_contains "refresh offer yes: asks first" "$(cat "$dir/stderr.txt")" "Remove the moved-aside copies in "
+  run_dir=$(find "$dir/journal" -mindepth 1 -maxdepth 1 -type d | head -n 1)
+  assert_eq "refresh offer yes: the moved-aside copies are removed" "no" "$(has "$run_dir/moved")"
+  assert_eq "refresh offer yes: the journal stays" "yes" "$(has "$run_dir/journal.log")"
+
+  CASE_NUM=$((CASE_NUM + 1))
+  dir=$(new_case)
+  EXTRA_ENV=()
+  out=$(run_tty "$dir" $'n\n' refresh --journal-root "$dir/journal")
+  assert_eq "refresh offer no: exit 0" "0" "$?"
+  run_dir=$(find "$dir/journal" -mindepth 1 -maxdepth 1 -type d | head -n 1)
+  assert_eq "refresh offer no: the moved-aside cache stays" "cached" \
+    "$(cat "$run_dir/moved/cache/market1/alpha/0.9.0/file.txt" 2>/dev/null)"
+
+  CASE_NUM=$((CASE_NUM + 1))
+  dir=$(new_case)
+  EXTRA_ENV=(STUB_DROP_AUTOUPDATE=1)
+  out=$(run_tty "$dir" $'y\n' refresh --journal-root "$dir/journal")
+  assert_eq "refresh mismatch offer: exit 1" "1" "$?"
+  assert_eq "refresh mismatch offer: no removal is offered" "0" "$(grep -c 'Remove the moved-aside' "$dir/stderr.txt")"
+  run_dir=$(find "$dir/journal" -mindepth 1 -maxdepth 1 -type d | head -n 1)
+  assert_eq "refresh mismatch offer: the moved-aside copies stay for the way back" "yes" "$(has "$run_dir/moved/cache")"
 
   CASE_NUM=$((CASE_NUM + 1))
   dir=$(new_case)
@@ -366,6 +419,17 @@ else
   assert_eq "decline: no --accept-command call" "0" "$(grep -c -e '--accept-command' "$dir/claude.log")"
   assert_eq "decline: the backup is moved back" "keep" \
     "$(cat "$dir/home/.claude/plugins/data/alpha-market1/state.txt" 2>/dev/null)"
+
+  CASE_NUM=$((CASE_NUM + 1))
+  dir=$(new_case)
+  old_run="$dir/journal/20200101T000000Z.dddddd"
+  mkdir -p "$old_run"
+  : >"$old_run/reset-refresh.sh"
+  touch -t 202001010000 "$old_run"
+  EXTRA_ENV=()
+  run_tty "$dir" "" clean --journal-root "$dir/journal" >/dev/null
+  assert_eq "retention: clean also removes a run directory older than 14 days" "absent" \
+    "$([[ -e "$old_run" ]] && echo present || echo absent)"
 fi
 
 if ((FAILED > 0)); then

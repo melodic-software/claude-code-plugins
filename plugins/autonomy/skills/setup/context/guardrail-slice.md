@@ -120,7 +120,7 @@ The guardrail and runner leaves name no vendor, so their Claude Code pointers li
 from memory.
 
 - **Pointer**: when rating it, fetch
-  <https://code.claude.com/docs/en/sandboxing#what-runs-outside-the-sandbox> live.
+  <https://code.claude.com/docs/en/sandbox-reference#what-runs-outside-the-sandbox> live.
 
 **Escalation transports.** The
 [runner escalation leaf](../../../reference/runner/escalation.md)'s channel leg binds to a hook

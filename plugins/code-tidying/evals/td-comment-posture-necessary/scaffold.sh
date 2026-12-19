@@ -2,6 +2,7 @@
 set -euo pipefail
 
 posture="${1:-}"
+link="${2:-}"
 git init -q
 git symbolic-ref HEAD refs/heads/main
 mkdir -p scripts tests
@@ -40,5 +41,5 @@ if [[ -n "$posture" ]]; then
   printf 'comment_posture: %s\n' "$posture" >docs/conventions/comment-policy.yaml
   git add docs/conventions/comment-policy.yaml
 fi
-git -c user.name=eval -c user.email=eval@example.invalid commit -q -m "add status tooling" -m "Uses a 5 second timeout to stay under the load balancer's 6 second idle cutoff."
+git -c user.name=eval -c user.email=eval@example.invalid commit -q -m "add status tooling" -m "Uses a 5 second timeout to stay under the load balancer's 6 second idle cutoff${link:+ ($link)}."
 git checkout -q -b feature/status-tooling

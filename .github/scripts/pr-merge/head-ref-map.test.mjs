@@ -1,21 +1,23 @@
+// test-scope: plugins/source-control/skills/babysit-prs/scripts/babysit_verify_evidence_models.py plugins/source-control/skills/babysit-prs/scripts/babysit_verify_evidence_constants.py plugins/source-control/skills/babysit-prs/scripts/babysit_classify.py plugins/source-control/skills/babysit-prs/scripts/babysit_run_cache.py plugins/source-control/skills/babysit-prs/scripts/babysit_util.py
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { existsSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { after, test } from "node:test";
-import { fileURLToPath } from "node:url";
 
 import { forgetMainTip, main, nextMap, onMain } from "./head-ref-map.mjs";
 
 import { mainCall } from "./on-main.fixture.mjs";
-import { tempDir } from "../../../lib/test-tmp.mjs";
+import { tempDir } from "../lib/github-test-helpers.mjs";
+import { repoPath } from "../lib/github-repo-root.mjs";
 
 const REPO = "melodic-software/claude-code-plugins";
 const dir = tempDir("head-ref-map-");
 after(() => rmSync(dir, { recursive: true, force: true }));
 const mapOf = (refs, extra = {}) => JSON.stringify({ version: 1, repo: REPO, head_refs: refs, ...extra });
 const sha = (id) => String(id).padStart(40, "a");
-const wf = (id, event, branch = "main", path = ".github/workflows/pr-merge.yml", head_sha = sha(id)) => ({
+const TEST_WORKFLOW = ".github/workflows/example-merge.yml";
+const wf = (id, event, branch = "main", path = TEST_WORKFLOW, head_sha = sha(id)) => ({
   id,
   event,
   head_branch: branch,
@@ -33,7 +35,7 @@ async function readRun({ pages = [[]], maps = {}, offMain = [], fail } = {}) {
   const actions = async (method, url) => {
     calls.push(url);
     if (fail) throw fail;
-    const page = /\/actions\/workflows\/pr-merge\.yml\/runs\?branch=main&.*&page=(\d+)$/.exec(url)?.[1];
+    const page = /\/actions\/workflows\/example-merge\.yml\/runs\?branch=main&.*&page=(\d+)$/.exec(url)?.[1];
     if (page) return { workflow_runs: pages[Number(page) - 1] ?? [] };
     const onMain = mainCall(url, { offMain });
     if (onMain !== undefined) return onMain;
@@ -50,7 +52,7 @@ async function readRun({ pages = [[]], maps = {}, offMain = [], fail } = {}) {
   const log = console.log;
   console.log = (line) => lines.push(String(line));
   try {
-    await main({ mode: "read", env: { GITHUB_REPOSITORY: REPO, GITHUB_RUN_ID: "999", HEAD_REFS_PATH: path }, actions, download });
+    await main({ mode: "read", env: { GITHUB_REPOSITORY: REPO, GITHUB_RUN_ID: "999", HEAD_REFS_PATH: path, CARRY_WORKFLOW_PATH: TEST_WORKFLOW }, actions, download });
   } finally {
     console.log = log;
   }
@@ -193,8 +195,8 @@ test("a bad previous map is dropped; no run cache prunes the previous map", asyn
 
 test("the gate reads the carried map", async () => {
   const { out } = await writeRun({ previous: mapOf({ 30: "a", 31: "" }) });
-  const scripts = fileURLToPath(new URL("../../../plugins/source-control/skills/babysit-prs/scripts", import.meta.url));
-  const load = "import json, sys; from babysit_verify_evidence import load_head_refs; print(json.dumps(load_head_refs(sys.argv[1], sys.argv[2])))";
+  const scripts = repoPath("plugins/source-control/skills/babysit-prs/scripts");
+  const load = "import json, sys; from babysit_verify_evidence_models import load_head_refs; print(json.dumps(load_head_refs(sys.argv[1], sys.argv[2])))";
   const run = spawnSync("python3", ["-c", load, out, REPO], { cwd: scripts, encoding: "utf8" });
   assert.equal(run.status, 0, run.stderr);
   assert.deepEqual(JSON.parse(run.stdout), { 30: "a", 31: "" });
