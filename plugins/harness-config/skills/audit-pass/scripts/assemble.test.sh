@@ -8,8 +8,8 @@ SCRIPT="$SCRIPT_DIR/assemble.sh"
 TEST_TMPDIR="$(mktemp -d)"
 trap 'rm -rf "$TEST_TMPDIR"' EXIT
 
-# shellcheck source=../../../lib/test-helpers.sh
-source "$SCRIPT_DIR/../../../lib/test-helpers.sh"
+# shellcheck source=plugins/harness-config/lib/test-helpers.sh
+source "${SCRIPT_DIR%/*/*/*}/lib/test-helpers.sh"
 
 assert_not_contains() {
   case "$2" in

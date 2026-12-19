@@ -6,12 +6,12 @@ set -uo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 SKILL_DIR="$(cd "$SCRIPT_DIR/.." && pwd)"
-REF="$SCRIPT_DIR/../../../reference/providers/github/pull-request/ready-for-review.md"
+REF="${SCRIPT_DIR%/*/*/*}/reference/providers/github/pull-request/ready-for-review.md"
 TEST_TMPDIR="$(mktemp -d)"
 trap 'rm -rf "$TEST_TMPDIR"' EXIT
 
-# shellcheck source=../../../scripts/test-helpers.sh
-source "$SCRIPT_DIR/../../../scripts/test-helpers.sh"
+# shellcheck source=plugins/source-control/scripts/test-helpers.sh
+source "${SCRIPT_DIR%/*/*/*}/scripts/test-helpers.sh"
 
 REPORT_REF="$SKILL_DIR/reference/ready-for-review.md"
 

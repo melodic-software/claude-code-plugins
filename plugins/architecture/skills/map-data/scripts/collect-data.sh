@@ -1,8 +1,10 @@
 #!/usr/bin/env bash
 set -uo pipefail
 
-# shellcheck source=../../../lib/github-remote.sh
-source "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/../../../lib/github-remote.sh"
+_sd="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+# shellcheck source=plugins/architecture/lib/github-remote.sh
+source "${_sd%/*/*/*}/lib/github-remote.sh"
+unset _sd
 
 usage() {
   cat <<'EOF'

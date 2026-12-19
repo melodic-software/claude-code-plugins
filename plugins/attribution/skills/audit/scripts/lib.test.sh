@@ -23,8 +23,8 @@ mkdir -p "$HOME/.claude"
 # shellcheck source=lib.sh
 source "$SCRIPT_DIR/lib.sh"
 
-# shellcheck source=../../../lib/test-helpers.sh
-source "$SCRIPT_DIR/../../../lib/test-helpers.sh"
+# shellcheck source=plugins/attribution/lib/test-helpers.sh
+source "${SCRIPT_DIR%/*/*/*}/lib/test-helpers.sh"
 
 ROOT="$TEST_TMPDIR/repo"
 mkdir -p "$ROOT/.claude" "$ROOT/docs/conventions"

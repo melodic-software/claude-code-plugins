@@ -18,7 +18,7 @@ if [[ ! -r "$RESOLVE_SCOPES_LIB" ]]; then
   echo "ERROR: cannot read $RESOLVE_SCOPES_LIB; the plugin's shared scope-resolution library is missing" >&2
   exit 2
 fi
-# shellcheck source=../../../lib/resolve-scopes.sh
+# shellcheck source=plugins/harness-config/lib/resolve-scopes.sh
 source "$RESOLVE_SCOPES_LIB"
 
 if [[ -n "${CLAUDE_SETTINGS_FILE:-}" ]]; then

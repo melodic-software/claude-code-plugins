@@ -864,7 +864,7 @@ expect_both 'brace: an absolute alternative outside blocks' 2 "${RDT_CWD[@]}" --
 expect_both 'brace: a drive alternative blocks' 2 "${RDT_CWD[@]}" --command 'rm -rf {C:/Windows,x}'
 expect_both 'brace: an empty alternative before a slash blocks' 2 "${RDT_CWD[@]}" --command 'rm -rf {,/}opt/rdt-x'
 expect_both 'brace: .. climbing out through an alternative blocks' 2 "${RDT_CWD[@]}" \
-  --command 'rm -rf x{/../../../../..,}/Windows'
+  --command "rm -rf x{/${_up2:-../../}../../..,}/Windows"
 expect_both 'brace: {..,x}/y blocks' 2 "${RDT_CWD[@]}" --command 'rm -rf {..,x}/y'
 expect_both 'brace: nested alternatives are expanded' 2 "${RDT_CWD[@]}" --command 'rm -rf {a,{c,/opt/rdt-d}}'
 expect_both 'brace: inside the tree allowed' 0 "${RDT_CWD[@]}" --command 'rm -rf {a,b}/x a{b,c}d {a,b{c,d}}'
@@ -882,8 +882,8 @@ expect_both 'brace: inside a substitution blocks' 2 --command 'echo $(rm -rf {/,
 guard_invoke "${RDT_CWD[@]}" --command 'rm -rf x{1..3}'
 assert_contains "the brace refusal names its form" "$GUARD_ERR" "brace expansion"
 expect_both 'glob: .. after a glob blocks' 2 "${RDT_CWD[@]}" \
-  --command 'rm -rf .git/*/../../../../../../../../../../../../../../Windows/Temp2'
-expect_both 'glob: */.. climbing out blocks' 2 "${RDT_CWD[@]}" --command 'rm -rf */../../../x'
+  --command "rm -rf .git/*/$(printf '%0.s../' {1..14})Windows/Temp2"
+expect_both 'glob: */.. climbing out blocks' 2 "${RDT_CWD[@]}" --command "rm -rf */$(printf '%0.s../' {1..3})x"
 expect_both 'glob: .. inside a glob component blocks' 2 "${RDT_CWD[@]}" --command 'rm -rf .g?t/../../x'
 expect_both 'glob: .. before the glob stays judged, inside the tree allowed' 0 "${RDT_CWD[@]}" \
   --command 'rm -rf plugins/../plugins/*/build'
@@ -1090,7 +1090,7 @@ mkdir -p "$TEST_TMPDIR/g4cd/real" "$TEST_TMPDIR/g4cd/rea2" "$TEST_TMPDIR/g4cd/so
 expect_both 'cd glob: one match is followed, a delete under it allowed' 0 --cwd "$TEST_TMPDIR/g4cd" \
   --command 'cd sol* && rm -rf x'
 expect_both 'cd glob: one match is followed, an escape from it blocks' 2 --cwd "$TEST_TMPDIR/g4cd" \
-  --command 'cd sol* && rm -rf ../../../../../../../../../../x'
+  --command "cd sol* && rm -rf $(printf '%0.s../' {1..10})x"
 expect_both 'cd glob: several matches refuse a relative delete' 2 --cwd "$TEST_TMPDIR/g4cd" \
   --command 'cd rea? && rm -rf x'
 expect_both 'cd glob: no match refuses a relative delete' 2 --cwd "$TEST_TMPDIR/g4cd" --command 'cd zz? && rm -rf x'

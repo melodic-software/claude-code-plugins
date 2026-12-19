@@ -17,6 +17,7 @@ trap 'rm -rf "$work"' EXIT
 
 node --input-type=module - "$SCRIPT_DIR" "$work" <<'NODE'
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { dirname, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 import { spawnSync } from "node:child_process";
 
@@ -24,8 +25,9 @@ const dir = process.argv[2];
 const work = process.argv[3];
 const builderPath = `${dir}/build-report.mjs`;
 const { buildReportPage } = await import(pathToFileURL(builderPath).href);
+const pluginDir = dirname(dirname(dirname(dir)));
 const { escapeHtml, validateRenderedPage } = await import(
-  pathToFileURL(`${dir}/../../../lib/html-escape.mjs`).href
+  pathToFileURL(resolve(pluginDir, "lib/html-escape.mjs")).href
 );
 
 let failed = 0;
@@ -117,7 +119,7 @@ const stray = (pageFn.match(/\$\{[^}]+\}/g) ?? []).filter(
   (item) => !/^\$\{(?:e\(|sectionBlocks\(|referenceItems\(|questionItems\(|keyItems\(|styleBlock|barHtml)/.test(item),
 );
 check("the page template interpolates only escaped calls or built fragments", stray.length === 0, stray.join(" "));
-check("build-report and page-kit define no literal palette hex colors", !/#[0-9a-fA-F]{3,8}(?![0-9a-fA-F])/.test(source) && !/#[0-9a-fA-F]{3,8}(?![0-9a-fA-F])/.test(readFileSync(`${dir}/../../../lib/page-kit.mjs`, "utf8")));
+check("build-report and page-kit define no literal palette hex colors", !/#[0-9a-fA-F]{3,8}(?![0-9a-fA-F])/.test(source) && !/#[0-9a-fA-F]{3,8}(?![0-9a-fA-F])/.test(readFileSync(resolve(pluginDir, "lib/page-kit.mjs"), "utf8")));
 
 const brandRepo = `${work}/brand-repo`;
 const emptyHome = `${work}/empty-home`;
@@ -178,7 +180,7 @@ for (const rel of [
   "skills/quiz-me/scripts/build-report.mjs",
 ]) {
   mkdirSync(cachedDirname(`${cachedPlugin}/${rel}`), { recursive: true });
-  copyCachedFile(`${dir}/../../../${rel}`, `${cachedPlugin}/${rel}`);
+  copyCachedFile(resolve(pluginDir, rel), `${cachedPlugin}/${rel}`);
 }
 writeFileSync(`${cacheRoot}/settings.json`, JSON.stringify({
   pluginConfigs: { "education@test-mkt": { options: { branding: JSON.stringify({ logo: { label: "Cached Quiz Brand" } }) } } },

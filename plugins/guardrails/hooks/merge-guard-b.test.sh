@@ -295,7 +295,9 @@ assert_contains "GraphQL document from stdin -> refused" "$ERR" "names no litera
 scenario none none green green
 run "label removal, switched off" 'gh pr edit 42 --remove-label pr-verify-failed' 0 CLAUDE_PLUGIN_OPTION_MERGE_GUARD_ENABLED=false
 
-ROLLUP_FIX="$HOOK_DIR/../../../lib/fixtures/gh-reads-checks"
+_repo_root="$HOOK_DIR"
+while [[ -n "$_repo_root" && ! -f "$_repo_root/.claude-plugin/marketplace.json" ]]; do _repo_root="${_repo_root%/*}"; done
+ROLLUP_FIX="$_repo_root/lib/fixtures/gh-reads-checks"
 checks() { jq -c '{total_count: length, check_runs: .}' <<<"$1" >"$FIX/checks.json"; }
 run_ga() { jq -c "map(. + {app: {id: 15368, slug: \"github-actions\"}, status: \"completed\"})" <<<"$1"; }
 

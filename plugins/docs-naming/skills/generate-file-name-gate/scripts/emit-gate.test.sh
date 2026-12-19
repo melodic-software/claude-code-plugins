@@ -13,8 +13,8 @@ BUILD="$SCRIPT_DIR/../../audit-file-names/scripts/fixtures/build-fixture.sh"
 TEST_TMPDIR="$(mktemp -d)"
 trap 'rm -rf "$TEST_TMPDIR"' EXIT
 
-# shellcheck source=../../../lib/test-helpers.sh
-source "$SCRIPT_DIR/../../../lib/test-helpers.sh"
+# shellcheck source=plugins/docs-naming/lib/test-helpers.sh
+source "${SCRIPT_DIR%/*/*/*}/lib/test-helpers.sh"
 
 new_fixture() {
   d="$TEST_TMPDIR/fx-$CASES-$RANDOM"
@@ -94,7 +94,9 @@ assert_contains "it exercises the exemptions the config declares" "$out" "the ex
 assert_contains "and the case-collision pass" "$out" "differing only by case"
 
 if command -v shellcheck >/dev/null 2>&1; then
-  RC_FILE="$(bash "$SCRIPT_DIR/../../../../../lib/org-standards.sh" dir --root "$SCRIPT_DIR/../../../../.." 2>/dev/null)/.shellcheckrc"
+  _repo_root="$SCRIPT_DIR"
+  while [[ -n "$_repo_root" && ! -f "$_repo_root/.claude-plugin/marketplace.json" ]]; do _repo_root="${_repo_root%/*}"; done
+  RC_FILE="$(bash "$_repo_root/lib/org-standards.sh" dir --root "$_repo_root" 2>/dev/null)/.shellcheckrc"
   sc_args=(-x)
   if [[ ! -f "$RC_FILE" && -n "${CI:-}${STANDARDS_DIR:-}" ]]; then
     assert_eq "the standards org layer's .shellcheckrc is readable where CI or STANDARDS_DIR says it must be" "readable" "unreadable"

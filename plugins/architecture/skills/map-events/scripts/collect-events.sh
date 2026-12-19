@@ -2,10 +2,14 @@
 # Exit: 0 written; 1 no commit or unreadable path; 2 usage.
 set -uo pipefail
 
-# shellcheck source=../../../lib/github-remote.sh
-source "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/../../../lib/github-remote.sh"
-# shellcheck source=../../../lib/json-escape.sh
-source "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/../../../lib/json-escape.sh"
+_sd="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+# shellcheck source=plugins/architecture/lib/github-remote.sh
+source "${_sd%/*/*/*}/lib/github-remote.sh"
+unset _sd
+_sd="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+# shellcheck source=plugins/architecture/lib/json-escape.sh
+source "${_sd%/*/*/*}/lib/json-escape.sh"
+unset _sd
 
 usage() {
   cat <<'EOF'

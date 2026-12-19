@@ -8,7 +8,7 @@ trap 'rm -rf "$TEST_TMPDIR"' EXIT
 TREE="$TEST_TMPDIR/tree/skills"
 mkdir -p "$TREE/pull-request/scripts" "$TREE/babysit-prs/scripts" "$TREE/../lib"
 cp "$SCRIPT_DIR/review-venue.sh" "$TREE/pull-request/scripts/"
-cp "$SCRIPT_DIR/../../../lib/gh.sh" "$TREE/../lib/"
+cp "${SCRIPT_DIR%/*/*/*}/lib/gh.sh" "$TREE/../lib/"
 cp "$SCRIPT_DIR/../../babysit-prs/scripts/babysit-python.sh" "$TREE/babysit-prs/scripts/"
 printf 'import sys\nsys.stdout.write(open(%s).read())\n' "'$TEST_TMPDIR/settings.json'" \
   >"$TREE/babysit-prs/scripts/babysit_merge_settings.py"
@@ -25,8 +25,8 @@ REPO_WORKFLOWS=(
 )
 settings "${REPO_WORKFLOWS[@]}"
 
-# shellcheck source=../../../scripts/test-helpers.sh
-source "$SCRIPT_DIR/../../../scripts/test-helpers.sh"
+# shellcheck source=plugins/source-control/scripts/test-helpers.sh
+source "${SCRIPT_DIR%/*/*/*}/scripts/test-helpers.sh"
 
 command -v jq >/dev/null 2>&1 || skip_suite "jq not installed"
 

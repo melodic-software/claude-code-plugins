@@ -3,9 +3,9 @@
 set -uo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-REDACT_AWK="$SCRIPT_DIR/../../../lib/redact-connection.awk"
-# shellcheck source=../../../lib/github-remote.sh
-source "$SCRIPT_DIR/../../../lib/github-remote.sh"
+REDACT_AWK="${SCRIPT_DIR%/*/*/*}/lib/redact-connection.awk"
+# shellcheck source=plugins/architecture/lib/github-remote.sh
+source "${SCRIPT_DIR%/*/*/*}/lib/github-remote.sh"
 
 usage() {
   cat <<'EOF'

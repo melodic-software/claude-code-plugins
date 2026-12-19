@@ -1,8 +1,10 @@
 #!/usr/bin/env bash
 set -uo pipefail
 unset CDPATH
-# shellcheck source=../../../lib/gh.sh
-source "${BASH_SOURCE[0]%/*}/../../../lib/gh.sh"
+_sd="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+# shellcheck source=plugins/source-control/lib/gh.sh
+source "${_sd%/*/*/*}/lib/gh.sh"
+unset _sd
 
 die() {
   local code="$1"
@@ -56,7 +58,8 @@ fi
 [[ "$INSTANCE" =~ ^[a-z0-9][a-z0-9-]{0,31}$ ]] ||
   die 3 "lane_instance '$INSTANCE' is not ^[a-z0-9][a-z0-9-]{0,31}\$; refusing to build a marker"
 type -P node >/dev/null 2>&1 || die 4 "node not found (the leak scan needs it); nothing read or written"
-tbg_check_instance "${BASH_SOURCE[0]%/*}/../../../lib/publish-gate.mjs" "$INSTANCE" ||
+_sd="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+tbg_check_instance "${_sd%/*/*/*}/lib/publish-gate.mjs" "$INSTANCE" ||
   die 3 "$TBG_ERR; nothing read or written"
 
 SENT="<!-- harness-ops:lane-telemetry marker=source-control:babysit-loop@$INSTANCE -->"
@@ -116,7 +119,7 @@ body="$(tr -d '\r' <"$BODY_COPY")"
   die 3 "body carries under 16 payload bytes below the sentinel - nothing written; fix the body composition, do not re-run blind"
 SENT_BODY="$SENT"$'\n'"$body"
 
-leak="$(printf '%s\n' "$SENT_BODY" | tbg_scan "${BASH_SOURCE[0]%/*}/../../../lib/publish-gate.mjs")" ||
+leak="$(printf '%s\n' "$SENT_BODY" | tbg_scan "${_sd%/*/*/*}/lib/publish-gate.mjs")" ||
   die 3 "the leak scan could not run; nothing written"
 [[ -z "$leak" ]] ||
   die 3 "body withheld: $leak; nothing written"

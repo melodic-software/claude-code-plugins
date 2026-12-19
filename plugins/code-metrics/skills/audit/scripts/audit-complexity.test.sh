@@ -6,7 +6,8 @@ unset GIT_DIR GIT_WORK_TREE GIT_CONFIG
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 SCRIPT="$SCRIPT_DIR/audit-complexity.sh"
-REPO_ROOT="$(cd "$SCRIPT_DIR/../../../../.." && pwd)"
+REPO_ROOT="$SCRIPT_DIR"
+while [[ -n "$REPO_ROOT" && ! -f "$REPO_ROOT/.claude-plugin/marketplace.json" ]]; do REPO_ROOT="${REPO_ROOT%/*}"; done
 PLUGIN_ROOT="$(cd "$SCRIPT_DIR/../../.." && pwd)"
 SOURCES="plugins/code-metrics/scripts/fixtures/sources"
 CAPTURES="$PLUGIN_ROOT/scripts/fixtures/tool-output"
@@ -14,7 +15,7 @@ cd "$REPO_ROOT" || exit 2
 
 FAILED=0
 CASE_NUM=0
-# shellcheck source=../../../scripts/test-helpers.sh
+# shellcheck source=plugins/code-metrics/scripts/test-helpers.sh
 source "$PLUGIN_ROOT/scripts/test-helpers.sh"
 
 STUBS="$(mktemp -d)"
@@ -51,7 +52,7 @@ cat "$CAPTURES/shellmetrics.csv"
 EOF
 chmod +x "$STUBS"/*
 
-# shellcheck source=../../../scripts/tool-free-path.sh
+# shellcheck source=plugins/code-metrics/scripts/tool-free-path.sh
 source "$PLUGIN_ROOT/scripts/tool-free-path.sh"
 cm_assert_tool_free_path "$EMPTY_PATH"
 unset CODE_METRICS_DISABLE_BUNDLED

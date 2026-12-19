@@ -5,7 +5,8 @@ unset GIT_DIR GIT_WORK_TREE GIT_CONFIG
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 SCRIPT="$SCRIPT_DIR/audit-type-debt.sh"
-REPO_ROOT="$(cd "$SCRIPT_DIR/../../../../.." && pwd)"
+REPO_ROOT="$SCRIPT_DIR"
+while [[ -n "$REPO_ROOT" && ! -f "$REPO_ROOT/.claude-plugin/marketplace.json" ]]; do REPO_ROOT="${REPO_ROOT%/*}"; done
 PLUGIN_ROOT="$(cd "$SCRIPT_DIR/../../.." && pwd)"
 SOURCES="$PLUGIN_ROOT/scripts/fixtures/sources"
 TC_CAPTURE="$PLUGIN_ROOT/scripts/fixtures/tool-output/type-coverage.json"
@@ -16,7 +17,7 @@ cd "$REPO_ROOT" || exit 2
 FAILED=0
 CASE_NUM=0
 DOC_EXCERPT_BYTES=800
-# shellcheck source=../../../scripts/test-helpers.sh
+# shellcheck source=plugins/code-metrics/scripts/test-helpers.sh
 source "$PLUGIN_ROOT/scripts/test-helpers.sh"
 
 WORK="$(mktemp -d)"
@@ -27,7 +28,7 @@ mkdir -p "$STUBS" "$EMPTY_PATH" "$HOME_DIR"
 trap 'rm -rf "$WORK"' EXIT
 export CODE_METRICS_REPORT_DIR="$WORK/reports"
 
-# shellcheck source=../../../scripts/tool-free-path.sh
+# shellcheck source=plugins/code-metrics/scripts/tool-free-path.sh
 source "$PLUGIN_ROOT/scripts/tool-free-path.sh"
 cm_assert_tool_free_path "$EMPTY_PATH"
 

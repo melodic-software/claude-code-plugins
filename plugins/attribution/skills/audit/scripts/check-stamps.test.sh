@@ -19,8 +19,8 @@ export HOME="$TEST_TMPDIR/home"
 export CLAUDE_PROJECT_DIR="$TEST_TMPDIR/noconfig"
 mkdir -p "$HOME" "$CLAUDE_PROJECT_DIR"
 
-# shellcheck source=../../../lib/test-helpers.sh
-source "$SCRIPT_DIR/../../../lib/test-helpers.sh"
+# shellcheck source=plugins/attribution/lib/test-helpers.sh
+source "${SCRIPT_DIR%/*/*/*}/lib/test-helpers.sh"
 
 AS_OF="2026-08-28"
 DIR="$TEST_TMPDIR/corpus"
@@ -525,7 +525,9 @@ validate_envelope() {
   local validator="${CHECK_JSONSCHEMA_BIN:-check-jsonschema}" f="$TEST_TMPDIR/envelope.json"
   printf '%s\n' "$2" >"$f"
   if command -v "$validator" >/dev/null 2>&1; then
-    HOME="$PIP_USER_SITE_HOME" "$validator" --schemafile "$SCRIPT_DIR/../../../../../docs/contracts/candidate-handoff/candidate-handoff.schema.json" "$f" >/dev/null 2>&1
+    _repo_root="$SCRIPT_DIR"
+    while [[ -n "$_repo_root" && ! -f "$_repo_root/.claude-plugin/marketplace.json" ]]; do _repo_root="${_repo_root%/*}"; done
+    HOME="$PIP_USER_SITE_HOME" "$validator" --schemafile "$_repo_root/docs/contracts/candidate-handoff/candidate-handoff.schema.json" "$f" >/dev/null 2>&1
     assert_exit "$1 validates against the candidate-handoff schema" "$?" "0"
   fi
   jq -e '
