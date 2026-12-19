@@ -2229,8 +2229,6 @@ same_verdict() {
     CLAUDE_CODE_SESSION_ATTENDED=1
 }
 
-# Local shallow or partial clone sources. The fixtures get their shallow file and promisor config
-# written by hand: no clone or fetch ever runs from one, since that is the command that runs away.
 LPS="$TEST_TMPDIR/local-source"
 lps_repo() {
   if ! { git init -q "$1" &&

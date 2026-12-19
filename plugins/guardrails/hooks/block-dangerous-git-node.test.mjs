@@ -77,7 +77,6 @@ describe("hooks/block-dangerous-git.mjs adapter and parity with block-dangerous-
     execFileSync("git", ["init", "-q", "--object-format=sha256", repoSha256], { env: cleanGitEnv });
     execFileSync("git", ["init", "-q", "--object-format=sha1", repoScratch], { env: cleanGitEnv });
 
-    // Shallow and promisor state is written by hand: no clone or fetch ever runs from these.
     lps = path.join(workDir, "local-source");
     const git = (...args) => execFileSync("git", args, { env: cleanGitEnv, encoding: "utf8" });
     for (const name of ["full", "shallow-blobless", "shallow", "blobless", "consumer"]) {

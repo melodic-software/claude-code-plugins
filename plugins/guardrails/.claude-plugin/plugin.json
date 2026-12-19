@@ -61,7 +61,7 @@
     "block_dangerous_git_enabled": {
       "type": "boolean",
       "title": "Block-dangerous-git guard",
-      "description": "Blocks irreversible git operations: push --force, reset --hard, clean -f, worktree-wide checkout or restore discards, and a push --force-with-lease that leases against a value git resolves at push time. Also blocks a clone or fetch from a local shallow or partial clone. On by default. The README's Option details define the lease case.",
+      "description": "Blocks irreversible git operations: push --force, reset --hard, clean -f, worktree-wide checkout or restore discards, an unsafe push --force-with-lease, and a clone or fetch from a local shallow or partial clone. On by default; the README's Option details define the unsafe lease.",
       "default": true
     },
     "block_dangerous_git_allow": {

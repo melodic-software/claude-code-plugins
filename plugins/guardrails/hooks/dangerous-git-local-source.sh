@@ -1,9 +1,6 @@
 # shellcheck shell=bash
 # shellcheck disable=SC2154,SC2034  # reads and sets the check_segment locals of block-dangerous-git.sh, which sources this file
 
-# Local clone/fetch/pull source checks for block-dangerous-git.sh: refuse a transfer served from a shallow or partial local repository.
-
-# Separate-word value options, exact spellings only: an abbreviation is read as a flag.
 _BDG_CLONE_VALUE_LONGS=" origin branch upload-pack reference reference-if-able separate-git-dir depth shallow-since shallow-exclude config server-option jobs filter template bundle-uri ref-format revision "
 _BDG_FETCH_VALUE_LONGS=" depth deepen shallow-since shallow-exclude refmap server-option upload-pack jobs negotiation-tip filter recurse-submodules-default submodule-prefix "
 _BDG_PULL_VALUE_LONGS="$_BDG_FETCH_VALUE_LONGS""strategy strategy-option "
@@ -77,7 +74,6 @@ local_source_path() {
   return 0
 }
 
-# Sets _lss_kind to shallow, partial or "shallow and partial" for a local source repository.
 # Reads $git_locating_opts from the calling check_segment frame.
 # shellcheck disable=SC2329  # reached via the hook::bash_parse_segments callback chain
 local_source_state() {
@@ -93,8 +89,6 @@ local_source_state() {
   src_common="$(hook::git_untrusted "${cdirs[@]}" -C "$path" rev-parse --path-format=absolute --git-common-dir 2>/dev/null)" || return 1
   src_common="${src_common//$'\r'/}"
   [[ -n "$src_common" ]] || return 1
-  # A fetch or pull from the invoking repository's own object store transfers nothing; a clone
-  # always fills a new object store, so it is never exempt.
   if [[ "$sub" != clone ]]; then
     self_common="$(hook::git_untrusted "${git_locating_opts[@]}" rev-parse --path-format=absolute --git-common-dir 2>/dev/null)" || self_common=""
     [[ "${self_common//$'\r'/}" == "$src_common" ]] && return 1

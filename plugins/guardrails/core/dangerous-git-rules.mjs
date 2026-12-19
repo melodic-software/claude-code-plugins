@@ -522,7 +522,6 @@ export function evaluateSwitch(ctx, words, subIdx) {
   }
 }
 
-// Separate-word value options, exact spellings only: an abbreviation is read as a flag.
 const FETCH_VALUE_LONGS = [
   "depth",
   "deepen",
