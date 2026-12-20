@@ -10,11 +10,10 @@ from datetime import UTC, datetime
 from typing import Any
 from urllib.parse import quote
 
-import babysit_merge_settings as merge_settings
-from babysit_util import is_json_array, json_array, json_object, parse_timestamp
 import babysit_merge_policy_gh as _gh
 import babysit_merge_policy_types as _types
-
+import babysit_merge_settings as merge_settings
+from babysit_util import is_json_array, json_array, json_object, parse_timestamp
 
 COST_DECISION_LINK = re.compile(
     r"https://github\.com/([A-Za-z0-9-]+)/([A-Za-z0-9._-]+)/(?:issues|pull)/"

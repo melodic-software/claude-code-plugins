@@ -2,8 +2,8 @@
 """Owner PR merge-queue requeues, adoption settings, and foreign/reviewed paths tests."""
 
 from __future__ import annotations
-import dataclasses
 
+import dataclasses
 import json
 import pathlib
 import sys
@@ -22,6 +22,8 @@ import babysit_merge_policy_fixtures as fixtures  # noqa: E402
 fixtures.clear_git_env()
 
 import babysit_merge_policy as policy  # noqa: E402
+import babysit_merge_policy_files as policy_files  # noqa: E402
+import babysit_merge_policy_gh as policy_gh  # noqa: E402
 from babysit_merge_policy_fixtures import (  # noqa: E402
     FRESH,
     HEAD,
@@ -45,8 +47,6 @@ from babysit_merge_policy_fixtures import (  # noqa: E402
     owner_pr,
     standards_cleared,
 )
-import babysit_merge_policy_files as policy_files  # noqa: E402
-import babysit_merge_policy_gh as policy_gh  # noqa: E402
 
 FLOOR_ROWS = policy.floor_paths_in(
     (

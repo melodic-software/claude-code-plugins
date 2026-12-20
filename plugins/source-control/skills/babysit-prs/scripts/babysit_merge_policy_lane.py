@@ -11,8 +11,6 @@ from typing import TYPE_CHECKING, Any
 if TYPE_CHECKING:
     from babysit_merge_policy_eligibility import Eligibility
     from babysit_merge_policy_gh import Permission
-from babysit_classify import actor_kind
-from babysit_util import json_object
 import babysit_merge_policy as _policy
 import babysit_merge_policy_adoption as _adoption
 import babysit_merge_policy_cost as _cost
@@ -22,6 +20,8 @@ import babysit_merge_policy_issue_status as _issue_status
 import babysit_merge_policy_standards as _standards
 import babysit_merge_policy_types as _types
 import babysit_merge_policy_vouch as _vouch
+from babysit_classify import actor_kind
+from babysit_util import json_object
 
 
 def _discussion(owner: str, name: str, number: int) -> list[dict[str, Any]]:

@@ -11,17 +11,16 @@ from pathlib import Path
 from typing import Any
 from urllib.parse import quote
 
-import babysit_run_cache as run_cache
-from babysit_merge_policy_demotion import Demotion
-from babysit_merge_policy_queue import AutoMerge
-from babysit_util import is_json_array, json_array, json_object
 import babysit_merge_policy_carry as _carry
 import babysit_merge_policy_config as _config
 import babysit_merge_policy_gh as _gh
 import babysit_merge_policy_history as _history
 import babysit_merge_policy_queue as _queue
 import babysit_merge_policy_types as _types
-
+import babysit_run_cache as run_cache
+from babysit_merge_policy_demotion import Demotion
+from babysit_merge_policy_queue import AutoMerge
+from babysit_util import is_json_array, json_array, json_object
 
 PROMOTION_OPTIONS = (
     "promotion_evidence_binding",

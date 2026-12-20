@@ -7,18 +7,18 @@ import sys
 import unittest
 from datetime import UTC, datetime, timedelta
 from typing import Any
-from urllib.parse import quote
 from unittest import mock
+from urllib.parse import quote
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent.parent))
 
 import babysit_checks as checks
 import babysit_gh as gh
-import babysit_util as util
 import babysit_gh_pr_view as gh_pr_view  # noqa: E402
 import babysit_gh_pulls as gh_pulls  # noqa: E402
 import babysit_gh_seam as gh_seam  # noqa: E402
 import babysit_gh_transport as gh_transport  # noqa: E402
+import babysit_util as util
 
 
 class GhCaptureTests(unittest.TestCase):

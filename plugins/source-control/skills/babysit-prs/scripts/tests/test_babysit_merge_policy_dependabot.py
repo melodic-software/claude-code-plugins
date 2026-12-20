@@ -23,6 +23,7 @@ fixtures.clear_git_env()
 
 import babysit_gh  # noqa: E402
 import babysit_merge_policy as policy  # noqa: E402
+import babysit_merge_policy_config as policy_config  # noqa: E402
 from babysit_merge_policy_fixtures import (  # noqa: E402
     LANE_PIPELINE,
     MAIN_SHA,
@@ -43,7 +44,6 @@ from babysit_merge_policy_fixtures import (  # noqa: E402
     serve_policy,
     standards_cleared,
 )
-import babysit_merge_policy_config as policy_config  # noqa: E402
 
 RETIRED_POLICY_COPY = ".github/standards/dependabot-policy/policy.json"
 

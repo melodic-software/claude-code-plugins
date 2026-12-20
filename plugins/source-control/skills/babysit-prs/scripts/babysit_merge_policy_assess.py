@@ -5,17 +5,6 @@ from __future__ import annotations
 import contextlib
 from typing import Any
 
-from babysit_merge_policy_assess_steps import (
-    _AssessOptions,
-    _AssessState,
-    _check_default_branch_config,
-    _check_identity_and_switch,
-    _check_post_merge,
-    _init_assess_state,
-)
-from babysit_merge_policy_shared import Promotion
-from babysit_merge_policy_types import UnattendedPolicy
-from babysit_util import json_object
 import babysit_merge_policy_adoption as _adoption
 import babysit_merge_policy_config as _config
 import babysit_merge_policy_controls as _controls
@@ -28,6 +17,17 @@ import babysit_merge_policy_queue as _queue
 import babysit_merge_policy_shared as _shared
 import babysit_merge_policy_standards as _standards
 import babysit_merge_policy_types as _types
+from babysit_merge_policy_assess_steps import (
+    _AssessOptions,
+    _AssessState,
+    _check_default_branch_config,
+    _check_identity_and_switch,
+    _check_post_merge,
+    _init_assess_state,
+)
+from babysit_merge_policy_shared import Promotion
+from babysit_merge_policy_types import UnattendedPolicy
+from babysit_util import json_object
 
 
 def _read_lane_eligibility(state: _AssessState) -> Any:

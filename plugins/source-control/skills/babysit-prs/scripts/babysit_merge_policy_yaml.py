@@ -12,13 +12,11 @@ from collections.abc import Callable, Mapping
 from pathlib import Path
 from typing import Any
 
-from babysit_merge_policy_models import IssueStatusConfig
-from diff_risk import FloorRows
-from diff_risk import floor_rows
 import babysit_merge_policy_gh as _gh
 import babysit_merge_policy_models as _models
 import babysit_merge_policy_types as _types
-
+from babysit_merge_policy_models import IssueStatusConfig
+from diff_risk import FloorRows, floor_rows
 
 _SHELL_NAMES = frozenset({"bash.exe", "sh.exe", "bash", "sh"})
 

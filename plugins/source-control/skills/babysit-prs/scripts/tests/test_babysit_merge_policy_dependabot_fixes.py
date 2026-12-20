@@ -22,6 +22,9 @@ import babysit_merge_policy_fixtures as fixtures  # noqa: E402
 fixtures.clear_git_env()
 
 import babysit_merge_policy as policy  # noqa: E402
+import babysit_merge_policy_controls as policy_controls  # noqa: E402
+import babysit_merge_policy_dependabot as policy_dependabot  # noqa: E402
+import babysit_merge_policy_queue as policy_queue  # noqa: E402
 from babysit_merge_policy_fixtures import (  # noqa: E402
     IDENTITY,
     LANE_PIPELINE,
@@ -37,9 +40,6 @@ from babysit_merge_policy_fixtures import (  # noqa: E402
     gate,
     serve_policy,
 )
-import babysit_merge_policy_controls as policy_controls  # noqa: E402
-import babysit_merge_policy_dependabot as policy_dependabot  # noqa: E402
-import babysit_merge_policy_queue as policy_queue  # noqa: E402
 
 
 class DependabotFixCommits(fixtures.DependabotEligibilityMixin, unittest.TestCase):

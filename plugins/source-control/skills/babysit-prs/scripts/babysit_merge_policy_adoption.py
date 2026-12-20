@@ -5,6 +5,7 @@ from __future__ import annotations
 from collections.abc import Callable, Collection, Mapping, Sequence
 from dataclasses import dataclass, field
 from datetime import datetime, timedelta
+import importlib
 from typing import Any
 from babysit_util import is_json_array, json_array, json_object
 import babysit_merge_policy as _policy
@@ -168,11 +169,13 @@ def adoption_refusal(
         return refusal
     if kind == "Bot":
         return None
-    assert opts.idle_hours is not None
+    idle_hours = opts.idle_hours
+    if idle_hours is None:
+        return "idle-hours-invalid"
 
     def idle(read: Callable[[], Any]) -> bool:
         try:
-            return opts.now - _gh._time(read()) >= timedelta(hours=opts.idle_hours)
+            return opts.now - _gh._time(read()) >= timedelta(hours=idle_hours)
         except _types.PolicyReadError:
             return False
 
@@ -209,17 +212,15 @@ def lane_queued_at_head(
     commented or reviewed after that pin (`read_pin(alone=True)`), so a
     human asking to wait still refuses. An unreadable queue, pin, comment or
     review is not queued."""
-    from babysit_postmerge import (
-        PostMergeReadError,
-        identity_queue,
-        read_pin,
-    )
+    from babysit_postmerge_models import PostMergeReadError
+
+    postmerge = importlib.import_module("babysit_postmerge")
 
     try:
         return bool(
             _types.SHA_RE.fullmatch(head)
-            and number in identity_queue(repo, branch, identity)[0]
-            and read_pin(repo, number, identity, alone=True) == head
+            and number in postmerge.identity_queue(repo, branch, identity)[0]
+            and postmerge.read_pin(repo, number, identity, alone=True) == head
         )
     except PostMergeReadError:
         return False
@@ -275,9 +276,9 @@ FRESH_REFUSALS = ("updated-fresh", "head-fresh")
 def ejected_enqueue(repo: str, number: int) -> Any:
     """`babysit_merge.read_merge_queue`'s `ejectedEnqueue` for the pull
     request, or None when the queue cannot be read."""
-    from babysit_merge import read_merge_queue
+    babysit_merge = importlib.import_module("babysit_merge")
 
-    queue = read_merge_queue(repo, number)
+    queue = babysit_merge.read_merge_queue(repo, number)
     return None if queue.get("readError") else queue.get("ejectedEnqueue")
 
 

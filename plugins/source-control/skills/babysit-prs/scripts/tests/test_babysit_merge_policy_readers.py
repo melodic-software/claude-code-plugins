@@ -38,6 +38,11 @@ os.environ.setdefault("GIT_CONFIG_GLOBAL", os.devnull)
 os.environ["GIT_CONFIG_NOSYSTEM"] = "1"
 
 import babysit_merge_policy as policy  # noqa: E402
+import babysit_merge_policy_config as policy_config  # noqa: E402
+import babysit_merge_policy_config_read as policy_config_read  # noqa: E402
+import babysit_merge_policy_gh as policy_gh  # noqa: E402
+import babysit_merge_policy_standards as policy_standards  # noqa: E402
+import babysit_merge_policy_yaml as policy_yaml  # noqa: E402
 from babysit_merge_policy_fixtures import (  # noqa: E402
     IDENTITY,
     MAIN_SHA,
@@ -53,11 +58,6 @@ from babysit_merge_policy_fixtures import (  # noqa: E402
     file_payload,
     standards_cleared,
 )
-import babysit_merge_policy_config as policy_config  # noqa: E402
-import babysit_merge_policy_config_read as policy_config_read  # noqa: E402
-import babysit_merge_policy_gh as policy_gh  # noqa: E402
-import babysit_merge_policy_standards as policy_standards  # noqa: E402
-import babysit_merge_policy_yaml as policy_yaml  # noqa: E402
 
 
 class ConcernValuesAnswers(unittest.TestCase):

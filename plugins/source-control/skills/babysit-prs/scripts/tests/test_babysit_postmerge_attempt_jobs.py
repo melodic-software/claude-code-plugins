@@ -27,8 +27,8 @@ from unittest import mock
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent.parent))
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
 
-import babysit_postmerge as pm
 import babysit_merge_policy_gh as policy_gh  # noqa: E402
+import babysit_postmerge as pm
 from test_babysit_postmerge import (
     HEAD_SHA,
     IDENTITY,

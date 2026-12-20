@@ -14,15 +14,14 @@ from urllib.parse import quote
 
 if TYPE_CHECKING:
     from babysit_merge_policy_demotion import Demotion
-from babysit_merge_policy_models import PipelineConfig
-from babysit_merge_policy_types import CONFIG_PATH
-from babysit_util import is_json_array, json_object
 import babysit_merge_policy_config_read as _config_read
 import babysit_merge_policy_files as _files
 import babysit_merge_policy_gh as _gh
 import babysit_merge_policy_models as _models
 import babysit_merge_policy_types as _types
-
+from babysit_merge_policy_models import PipelineConfig
+from babysit_merge_policy_types import CONFIG_PATH
+from babysit_util import is_json_array, json_object
 
 CONFIG_HISTORY_LIMIT = 100
 

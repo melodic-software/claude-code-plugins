@@ -11,6 +11,11 @@ from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
+import babysit_merge_policy_carry as _carry
+import babysit_merge_policy_config_read as _config_read
+import babysit_merge_policy_notices as _notices
+import babysit_merge_policy_types as _types
+import babysit_run_cache as run_cache
 from babysit_gh_pulls import is_owner_repo_pair
 from babysit_gh_reviews import pull_request_commits_once, record_pull_request_total
 from babysit_gh_seam import gh_http_status, gh_timeout_seconds, single_attempt
@@ -21,11 +26,6 @@ from babysit_gh_transport import (
 )
 from babysit_merge_policy_models import PipelineConfig
 from babysit_util import is_json_array, is_json_object, json_object, run_command
-import babysit_merge_policy_carry as _carry
-import babysit_merge_policy_config_read as _config_read
-import babysit_merge_policy_notices as _notices
-import babysit_merge_policy_types as _types
-import babysit_run_cache as run_cache
 
 
 def _split_repo(repo: str) -> tuple[str, str]:

@@ -21,19 +21,19 @@ import io
 import json
 import pathlib
 import sys
-from typing import Any
 import unittest
+from typing import Any
 from unittest import mock
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent.parent))
 
 import babysit_merge  # noqa: E402
 import babysit_merge_policy as policy  # noqa: E402
+import babysit_merge_policy_config_read as policy_config_read  # noqa: E402
+import babysit_merge_policy_files as policy_files  # noqa: E402
 import babysit_risk_gate as risk_gate  # noqa: E402
 import babysit_verify_evidence as ve  # noqa: E402
 from diff_risk import ChangedFile, LaneEvidence  # noqa: E402
-import babysit_merge_policy_config_read as policy_config_read  # noqa: E402
-import babysit_merge_policy_files as policy_files  # noqa: E402
 
 REPO = "example-org/example-repo"
 HEAD = "a" * 40
@@ -331,35 +331,40 @@ class AWholeReviewClearsTheHold(unittest.TestCase):
         self.assertEqual(held and held[1:], (False, False))
 
 
+@dataclasses.dataclass(frozen=True)
+class _CliOpts:
+    head: str = HEAD
+    rung: str | None = "C2"
+    person: bool = False
+    whole: bool = False
+
+
 class EvidenceCommandReadsTheRisk(unittest.TestCase):
     def cli(
         self,
         evidence: ve.Evidence,
         risk: str | None,
-        *,
-        head: str = HEAD,
-        rung: str | None = "C2",
-        person: bool = False,
-        whole: bool = False,
+        **kwargs: Any,
     ) -> dict[str, object]:
+        opts = _CliOpts(**kwargs)
         out = io.StringIO()
         argv = ["evidence", "--lane-reviews", "--repo", REPO, "--base-sha", BASE]
-        argv += ["--rung", rung] if rung is not None else []
+        argv += ["--rung", opts.rung] if opts.rung is not None else []
         with (
             mock.patch.object(
                 policy_config_read, "read_config_at", return_value=CONFIG
             ),
             mock.patch.object(policy, "with_default_branch", return_value=CONFIG),
             mock.patch.object(
-                policy, "pull_request", return_value=PR | {"head": {"sha": head}}
+                policy, "pull_request", return_value=PR | {"head": {"sha": opts.head}}
             ),
             mock.patch.object(
-                ve.Reader, "evidence", lambda self, n, h, pr=None: evidence
+                ve.Reader, "evidence", lambda self, _n, _h, pr=None: evidence
             ),
             mock.patch.object(
                 ve,
                 "lane_risk_refusal",
-                return_value=risk and (risk, person, whole),
+                return_value=risk and (risk, opts.person, opts.whole),
             ) as read,
             contextlib.redirect_stdout(out),
         ):
@@ -600,55 +605,60 @@ class EvidenceCommandReadsTheQueueEjections(unittest.TestCase):
             ve.main([*argv, "41", HEAD])
 
 
+@dataclasses.dataclass(frozen=True)
+class _ParityCase:
+    pr: dict[str, object]
+    files: tuple[ChangedFile, ...]
+    config: policy.PipelineConfig
+    evidence: tuple[LaneEvidence, ...] | Exception
+    adoption: bool = False
+    body_is_intent: bool = True
+    humans: frozenset[int] = frozenset()
+    self_logins: frozenset[str] = frozenset()
+    cost_decision_value: dict[str, object] | None = None
+    foreign: frozenset[str] = frozenset()
+
+
 class LaneReviewsMatchesMergeGate(unittest.TestCase):
     """Parity between `ve.lane_risk_refusal` and `babysit_merge.score_unattended`
     through the shared `babysit_risk_gate` input builder and cost rescore."""
 
     def _run_both(
         self,
-        *,
-        pr: dict[str, object],
-        files: tuple[ChangedFile, ...],
-        config: policy.PipelineConfig,
-        evidence: tuple[LaneEvidence, ...] | Exception,
-        adoption: bool = False,
-        body_is_intent: bool = True,
-        humans: frozenset[int] = frozenset(),
-        self_logins: frozenset[str] = frozenset(),
-        cost_decision_value: dict[str, object] | None = None,
-        foreign: frozenset[str] = frozenset(),
+        **kwargs: Any,
     ) -> tuple[bool, bool, list[dict[str, object]]]:
-        effect = evidence if isinstance(evidence, Exception) else None
+        case = _ParityCase(**kwargs)
+        effect = case.evidence if isinstance(case.evidence, Exception) else None
         cost_calls: list[dict[str, object]] = []
 
         def fake_cost_decision(
             repo: str,
-            pr_arg: object,
+            _pr_arg: object,
             issue: object,
-            **kwargs: object,
+            **cost_kwargs: object,
         ) -> dict[str, object] | None:
-            cost_calls.append({"repo": repo, "issue": issue, **kwargs})
-            return cost_decision_value
+            cost_calls.append({"repo": repo, "issue": issue, **cost_kwargs})
+            return case.cost_decision_value
 
         eligibility = policy.Eligibility(
             eligible=True,
             reason=None,
             issue=7,
-            adoption=adoption,
-            body_is_intent=body_is_intent,
+            adoption=case.adoption,
+            body_is_intent=case.body_is_intent,
         )
         gate_policy = policy.UnattendedPolicy(
             reason=None,
-            agent_identity=config.agent_identity,
+            agent_identity=case.config.agent_identity,
             details={},
             enabled=True,
             inputs={
-                "pr": pr,
-                "config": config,
+                "pr": case.pr,
+                "config": case.config,
                 "eligibility": eligibility,
-                "identity": config.agent_identity,
-                "permission": lambda login: None,
-                "trusted_humans": humans,
+                "identity": case.config.agent_identity,
+                "permission": lambda _login: None,
+                "trusted_humans": case.humans,
                 "authority": policy.PR_MERGE,
                 "branch": "main",
             },
@@ -658,27 +668,27 @@ class LaneReviewsMatchesMergeGate(unittest.TestCase):
         fake_reader.evidence.return_value = ve.Evidence(None, HEAD, (), 0)
         with (
             mock.patch.object(ve, "fetch_paginated_api", return_value=[]),
-            mock.patch.object(policy, "changed_files", return_value=(files, True)),
+            mock.patch.object(policy, "changed_files", return_value=(case.files, True)),
             mock.patch.object(
-                policy, "with_contents", side_effect=lambda repo, pr_a, f: f
+                policy, "with_contents", side_effect=lambda _repo, _pr_a, f: f
             ),
             mock.patch.object(policy, "pulumi_dirs_at", return_value=()),
             mock.patch.object(
-                policy, "permission_reader", return_value=lambda login: None
+                policy, "permission_reader", return_value=lambda _login: None
             ),
-            mock.patch.object(policy_files, "foreign_paths", return_value=foreign),
+            mock.patch.object(policy_files, "foreign_paths", return_value=case.foreign),
             mock.patch.object(policy, "cost_decision", side_effect=fake_cost_decision),
             mock.patch.object(
                 risk_gate,
                 "lane_evidence",
                 side_effect=effect,
-                return_value=None if effect else (evidence, []),
+                return_value=None if effect else (case.evidence, []),
             ),
             mock.patch.object(
                 babysit_merge,
                 "_lane_evidence",
                 side_effect=effect,
-                return_value=None if effect else (evidence, []),
+                return_value=None if effect else (case.evidence, []),
             ),
             mock.patch.object(ve, "verdict_exemption", return_value=None),
             mock.patch.object(ve, "configured_reader", return_value=fake_reader),
@@ -686,17 +696,17 @@ class LaneReviewsMatchesMergeGate(unittest.TestCase):
             reader_held = ve.lane_risk_refusal(
                 REPO,
                 41,
-                pr,
-                config,
+                case.pr,
+                case.config,
                 7,
-                humans=lambda: humans,
-                self_logins=self_logins,
-                adoption=adoption,
-                body_is_intent=body_is_intent,
-                verified=config.require_verifier_verdict,
+                humans=lambda: case.humans,
+                self_logins=case.self_logins,
+                adoption=case.adoption,
+                body_is_intent=case.body_is_intent,
+                verified=case.config.require_verifier_verdict,
             )
             gate_result = babysit_merge.score_unattended(
-                REPO, 41, gate_policy, self_logins
+                REPO, 41, gate_policy, case.self_logins
             )
         return (reader_held is not None, gate_result.reason is not None, cost_calls)
 

@@ -5,24 +5,24 @@ from __future__ import annotations
 import os
 import sys
 from collections.abc import Collection, Mapping
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from typing import Any
 from urllib.parse import quote
 
-from diff_risk import ChangedFile, Floor
+import babysit_merge_policy_config_read as _config_read
+import babysit_merge_policy_gh as _gh
+import babysit_merge_policy_history as _history
+import babysit_merge_policy_types as _types
 from babysit_util import is_json_object, json_array, json_object
-from dataclasses import replace
 from diff_risk import (
     MEDIA_SUFFIXES,
+    ChangedFile,
+    Floor,
     glob_match,
     is_manifest_path,
     is_trusted_actors_path,
     is_workflow_path,
 )
-import babysit_merge_policy_config_read as _config_read
-import babysit_merge_policy_gh as _gh
-import babysit_merge_policy_history as _history
-import babysit_merge_policy_types as _types
 
 
 def _tree_entries(

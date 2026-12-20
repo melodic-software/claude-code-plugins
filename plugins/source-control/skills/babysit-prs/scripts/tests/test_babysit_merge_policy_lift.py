@@ -2,12 +2,12 @@
 """Demotion lift recording and shared post-merge demotion change tests."""
 
 from __future__ import annotations
-from datetime import datetime
 
 import json
 import pathlib
 import sys
 import unittest
+from datetime import datetime
 from typing import Any
 from unittest import mock
 
@@ -22,6 +22,8 @@ import babysit_merge_policy_fixtures as fixtures  # noqa: E402
 fixtures.clear_git_env()
 
 import babysit_merge_policy as policy  # noqa: E402
+import babysit_merge_policy_config as policy_config  # noqa: E402
+import babysit_merge_policy_gh as policy_gh  # noqa: E402
 from babysit_merge_policy_fixtures import (  # noqa: E402
     CONFIG_SHA,
     DEMOTION_BODY,
@@ -40,8 +42,6 @@ from babysit_merge_policy_fixtures import (  # noqa: E402
     read_demotion,
     user,
 )
-import babysit_merge_policy_config as policy_config  # noqa: E402
-import babysit_merge_policy_gh as policy_gh  # noqa: E402
 
 READ_BACK_BODY = (
     "<!-- babysit-merge-demotion sha=" + "b" * 40 + " signal=read-back -->\n\n"

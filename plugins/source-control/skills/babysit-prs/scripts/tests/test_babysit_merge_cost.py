@@ -5,8 +5,8 @@ every change since is a base merge (owner decisions Q17 c and Q18 d on
 #9436)."""
 
 from __future__ import annotations
-import os
 
+import os
 import pathlib
 import subprocess
 import sys
@@ -17,10 +17,10 @@ from unittest import mock
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent.parent))
 
+import babysit_gh_transport as gh_transport  # noqa: E402
 import babysit_merge_policy as policy
 import babysit_merge_policy_files as policy_files  # noqa: E402
 import babysit_merge_policy_gh as policy_gh  # noqa: E402
-import babysit_gh_transport as gh_transport  # noqa: E402
 
 REPO = "owner/repo"
 LINK = "https://github.com/owner/repo/issues/40#issuecomment-7"

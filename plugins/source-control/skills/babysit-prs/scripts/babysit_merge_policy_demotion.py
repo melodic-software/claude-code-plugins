@@ -4,19 +4,17 @@ from __future__ import annotations
 
 import sys
 from collections.abc import Callable, Collection, Iterator, Mapping
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import UTC, datetime
 from functools import partial
 from typing import Any
 
-from babysit_merge_policy_gh import Permission
-from babysit_util import is_json_array, is_json_object, json_array, json_object
-from dataclasses import replace
 import babysit_merge_policy_gh as _gh
 import babysit_merge_policy_green_main as _green_main
 import babysit_merge_policy_lift as _lift_mod
 import babysit_merge_policy_types as _types
-
+from babysit_merge_policy_gh import Permission
+from babysit_util import is_json_array, is_json_object, json_array, json_object
 
 ISSUES_BY_AUTHOR = (
     "query PolicyIssuesByAuthor($o:String!,$r:String!,$a:String!,$c:String){"

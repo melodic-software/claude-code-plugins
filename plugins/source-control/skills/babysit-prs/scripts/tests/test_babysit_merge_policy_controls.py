@@ -2,16 +2,15 @@
 """Bash resolver, rung, kill switch, rung cap, identity, and promotion tests."""
 
 from __future__ import annotations
-import os
-from datetime import UTC, datetime
 
 import json
+import os
 import pathlib
 import shutil
 import subprocess
 import sys
 import unittest
-from datetime import timedelta
+from datetime import UTC, datetime, timedelta
 from typing import Any
 from unittest import mock
 
@@ -26,6 +25,8 @@ import babysit_merge_policy_fixtures as fixtures  # noqa: E402
 fixtures.clear_git_env()
 
 import babysit_merge_policy as policy  # noqa: E402
+import babysit_merge_policy_gh as policy_gh  # noqa: E402
+import babysit_merge_policy_shared as policy_shared  # noqa: E402
 from babysit_merge_policy_fixtures import (  # noqa: E402
     HUMANS,
     IDENTITY,
@@ -38,8 +39,6 @@ from babysit_merge_policy_fixtures import (  # noqa: E402
 )
 
 from tests.node_gate import needs_node  # noqa: E402
-import babysit_merge_policy_gh as policy_gh  # noqa: E402
-import babysit_merge_policy_shared as policy_shared  # noqa: E402
 
 
 class ResolveBash(unittest.TestCase):

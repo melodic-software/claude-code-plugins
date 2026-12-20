@@ -5,9 +5,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 
 import babysit_merge_settings as merge_settings
-from diff_risk import Floor, FloorRows
-from diff_risk import floor_for
-
+from diff_risk import Floor, FloorRows, floor_for
 
 RISK_ESCALATION_MINUTES = 60
 

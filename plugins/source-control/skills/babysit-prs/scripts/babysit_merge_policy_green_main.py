@@ -12,7 +12,7 @@ from functools import partial
 from pathlib import Path
 from typing import Any
 from urllib.parse import quote
-from babysit_util import json_array, json_object
+
 import babysit_merge_policy as _policy
 import babysit_merge_policy_carry as _carry
 import babysit_merge_policy_config as _config
@@ -21,7 +21,7 @@ import babysit_merge_policy_gh as _gh
 import babysit_merge_policy_lift as _lift_mod
 import babysit_merge_policy_queue as _queue
 import babysit_merge_policy_types as _types
-
+from babysit_util import json_array, json_object
 
 RECOVERABLE_HOLDS = ("open", "closed-by-non-human", "closed-by-reference")
 

@@ -27,9 +27,9 @@ sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent.parent))
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
 
 import babysit_gh as gh
+import babysit_gh_transport as gh_transport  # noqa: E402
 import babysit_review_evidence as review_evidence
 import diff_risk
-import babysit_gh_transport as gh_transport  # noqa: E402
 
 HERE = pathlib.Path(__file__).resolve().parent
 FIXTURE = HERE / "fixtures" / "lane_runs" / "run_and_latest_attempt.json"

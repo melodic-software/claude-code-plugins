@@ -11,8 +11,8 @@ identifier or branch name.
 from __future__ import annotations
 
 import json
-import re
 import pathlib
+import re
 import subprocess
 import sys
 import textwrap

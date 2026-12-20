@@ -8,8 +8,6 @@ from datetime import UTC, datetime
 from functools import partial
 from typing import Any
 
-from babysit_merge_policy_demotion import Demotion
-from babysit_merge_policy_shared import PostMergeGate, SharedPostMerge
 import babysit_merge_policy_config as _config
 import babysit_merge_policy_controls as _controls
 import babysit_merge_policy_demotion as _demotion
@@ -19,6 +17,8 @@ import babysit_merge_policy_models as _models
 import babysit_merge_policy_queue as _queue
 import babysit_merge_policy_shared as _shared
 import babysit_merge_policy_types as _types
+from babysit_merge_policy_demotion import Demotion
+from babysit_merge_policy_shared import PostMergeGate, SharedPostMerge
 
 
 @dataclass(frozen=True)

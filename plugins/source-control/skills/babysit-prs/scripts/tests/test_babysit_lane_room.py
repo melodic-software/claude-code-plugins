@@ -28,14 +28,14 @@ from urllib.parse import unquote
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent.parent))
 
 import babysit_merge_policy as policy  # noqa: E402
-import babysit_postmerge as pm  # noqa: E402
-import babysit_verify_evidence as ve  # noqa: E402
+import babysit_merge_policy_config as policy_config  # noqa: E402
+import babysit_merge_policy_demotion as policy_demotion  # noqa: E402
 import babysit_merge_policy_gh as policy_gh  # noqa: E402
 import babysit_merge_policy_history as policy_history  # noqa: E402
-import babysit_merge_policy_shared as policy_shared  # noqa: E402
-import babysit_merge_policy_demotion as policy_demotion  # noqa: E402
 import babysit_merge_policy_queue as policy_queue  # noqa: E402
-import babysit_merge_policy_config as policy_config  # noqa: E402
+import babysit_merge_policy_shared as policy_shared  # noqa: E402
+import babysit_postmerge as pm  # noqa: E402
+import babysit_verify_evidence as ve  # noqa: E402
 
 for _leaked_git_var in ("GIT_DIR", "GIT_WORK_TREE", "GIT_CONFIG"):
     os.environ.pop(_leaked_git_var, None)

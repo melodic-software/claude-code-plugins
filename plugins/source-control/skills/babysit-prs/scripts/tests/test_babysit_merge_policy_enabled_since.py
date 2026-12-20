@@ -2,15 +2,15 @@
 """Post-merge floor enabling commit (`enabled_since`) API, local clone, and lane tests."""
 
 from __future__ import annotations
-import dataclasses
-from datetime import datetime
 
+import dataclasses
 import os
 import pathlib
 import subprocess
 import sys
 import tempfile
 import unittest
+from datetime import datetime
 from typing import Any
 from unittest import mock
 
@@ -37,6 +37,8 @@ os.environ.setdefault("GIT_CONFIG_GLOBAL", os.devnull)
 os.environ["GIT_CONFIG_NOSYSTEM"] = "1"
 
 import babysit_merge_policy as policy  # noqa: E402
+import babysit_merge_policy_config_read as policy_config_read  # noqa: E402
+import babysit_merge_policy_history as policy_history  # noqa: E402
 from babysit_merge_policy_fixtures import (  # noqa: E402
     IDENTITY,
     LANE_PIPELINE,
@@ -48,8 +50,6 @@ from babysit_merge_policy_fixtures import (  # noqa: E402
     GhFake,
     file_payload,
 )
-import babysit_merge_policy_config_read as policy_config_read  # noqa: E402
-import babysit_merge_policy_history as policy_history  # noqa: E402
 
 DISABLED = "merge:\n  rung: C2\n"
 

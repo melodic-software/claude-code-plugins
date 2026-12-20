@@ -5,13 +5,10 @@ from __future__ import annotations
 import json
 import urllib.request
 from collections.abc import Callable, Mapping
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from typing import Any
 from urllib.parse import quote
 
-from babysit_merge_policy_eligibility import Eligibility
-from babysit_util import is_json_array, json_array, json_object
-from dataclasses import replace
 import babysit_dependabot as dependabot
 import babysit_merge_policy_cost as _cost
 import babysit_merge_policy_dependabot_files as _dependabot_files
@@ -20,6 +17,8 @@ import babysit_merge_policy_gh as _gh
 import babysit_merge_policy_models as _models
 import babysit_merge_policy_queue as _queue
 import babysit_merge_policy_types as _types
+from babysit_merge_policy_eligibility import Eligibility
+from babysit_util import is_json_array, json_array, json_object
 
 
 def _registry_json(url: str, accept: str) -> Any:

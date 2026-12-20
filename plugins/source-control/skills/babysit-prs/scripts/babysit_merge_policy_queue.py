@@ -8,16 +8,15 @@ from datetime import datetime
 from functools import partial
 from typing import Any
 
-from babysit_merge_policy_gh import Permission
-from babysit_merge_policy_types import MERGED_PAGE_SIZE
-from babysit_classify import has_blocking_severity, has_blocking_text
-from babysit_util import is_json_array, is_json_object, json_array, json_object
 import babysit_merge_policy_gh as _gh
 import babysit_merge_policy_issue_status as _issue_status
 import babysit_merge_policy_lane as _lane
 import babysit_merge_policy_models as _models
 import babysit_merge_policy_types as _types
-
+from babysit_classify import has_blocking_severity, has_blocking_text
+from babysit_merge_policy_gh import Permission
+from babysit_merge_policy_types import MERGED_PAGE_SIZE
+from babysit_util import is_json_array, is_json_object, json_array, json_object
 
 MERGE_QUEUE = (
     "query PolicyMergeQueue($o:String!,$r:String!,$b:String!){repository(owner:$o,name:$r){"

@@ -4,15 +4,10 @@ from __future__ import annotations
 
 import contextlib
 from collections.abc import Callable, Collection, Sequence
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from datetime import UTC, datetime
 from typing import Any
 
-from babysit_merge_policy_models import LOCAL_BABYSIT
-from babysit_merge_policy_shared import PostMergeGate, Promotion, SharedPostMerge
-from babysit_merge_policy_types import UnattendedPolicy
-from babysit_util import json_object
-from dataclasses import replace
 import babysit_merge_policy as _policy
 import babysit_merge_policy_carry as _carry
 import babysit_merge_policy_config as _config
@@ -27,6 +22,10 @@ import babysit_merge_policy_room as _room
 import babysit_merge_policy_shared as _shared
 import babysit_merge_policy_types as _types
 import babysit_run_cache as run_cache
+from babysit_merge_policy_models import LOCAL_BABYSIT
+from babysit_merge_policy_shared import PostMergeGate, Promotion, SharedPostMerge
+from babysit_merge_policy_types import UnattendedPolicy
+from babysit_util import json_object
 
 
 @dataclass(frozen=True)

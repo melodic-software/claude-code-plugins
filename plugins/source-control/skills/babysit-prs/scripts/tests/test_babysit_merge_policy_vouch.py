@@ -22,6 +22,7 @@ import babysit_merge_policy_fixtures as fixtures  # noqa: E402
 fixtures.clear_git_env()
 
 import babysit_merge_policy as policy  # noqa: E402
+import babysit_merge_policy_issue_status as policy_issue_status  # noqa: E402
 from babysit_merge_policy_fixtures import (  # noqa: E402
     HUMANS,
     IDENTITY,
@@ -36,7 +37,6 @@ from babysit_merge_policy_fixtures import (  # noqa: E402
     lease_comment,
     user,
 )
-import babysit_merge_policy_issue_status as policy_issue_status  # noqa: E402
 
 TRACKER_YAML = policy.tracker_binding.YAML_PATH
 

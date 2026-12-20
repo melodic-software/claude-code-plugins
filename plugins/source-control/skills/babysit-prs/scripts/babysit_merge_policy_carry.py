@@ -9,13 +9,12 @@ from collections.abc import Callable, Collection, Iterator, Sequence
 from dataclasses import dataclass, field
 from typing import Any
 
-from diff_risk import Floor
-from babysit_util import is_json_array, json_array, json_object
-from diff_risk import glob_match
 import babysit_merge_policy as _policy
 import babysit_merge_policy_diff as _diff
 import babysit_merge_policy_gh as _gh
 import babysit_merge_policy_types as _types
+from babysit_util import is_json_array, json_array, json_object
+from diff_risk import Floor, glob_match
 
 
 def ungated_since(

@@ -9,15 +9,14 @@ from functools import partial
 from typing import Any
 
 import babysit_dependabot as dependabot
-from babysit_merge_policy_gh import Permission
-from babysit_util import is_json_object, json_array, json_object
 import babysit_merge_policy_cost as _cost
 import babysit_merge_policy_gh as _gh
 import babysit_merge_policy_issue_status as _issue_status
 import babysit_merge_policy_notices as _notices
 import babysit_merge_policy_types as _types
 import babysit_merge_policy_vouch as _vouch
-
+from babysit_merge_policy_gh import Permission
+from babysit_util import is_json_object, json_array, json_object
 
 ELIGIBILITY = (
     "query PolicyEligibility($o:String!,$r:String!,$n:Int!){repository(owner:$o,name:$r){"

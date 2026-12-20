@@ -13,7 +13,6 @@ from typing import TYPE_CHECKING, Any
 
 if TYPE_CHECKING:
     from babysit_merge_policy_green_main import _GreenMain
-from babysit_util import is_json_object, json_array, json_object
 import babysit_merge_policy as _policy
 import babysit_merge_policy_demotion as _demotion
 import babysit_merge_policy_dependabot_files as _dependabot_files
@@ -21,7 +20,7 @@ import babysit_merge_policy_gh as _gh
 import babysit_merge_policy_green_main as _green_main
 import babysit_merge_policy_queue as _queue
 import babysit_merge_policy_types as _types
-
+from babysit_util import is_json_object, json_array, json_object
 
 LIFT_BLOCK = re.compile(r"^<!-- lift-content v1 (\{.*\}) -->$")
 

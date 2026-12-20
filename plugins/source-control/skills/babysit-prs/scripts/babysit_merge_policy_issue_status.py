@@ -8,13 +8,13 @@ from dataclasses import dataclass, replace
 from datetime import datetime
 from typing import Any
 
-from babysit_merge_policy_models import IssueStatusConfig, PipelineConfig
-from babysit_util import is_json_array, is_json_object, json_array, json_object
 import babysit_merge_policy_config as _config
 import babysit_merge_policy_gh as _gh
 import babysit_merge_policy_models as _models
 import babysit_merge_policy_standards as _standards
 import babysit_merge_policy_types as _types
+from babysit_merge_policy_models import IssueStatusConfig, PipelineConfig
+from babysit_util import is_json_array, is_json_object, json_array, json_object
 
 
 def _label_names(node: dict[str, Any]) -> list[str] | None:

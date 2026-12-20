@@ -16,10 +16,10 @@ from unittest import mock
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent.parent))
 
+import babysit_merge_policy_gh as policy_gh  # noqa: E402
 import babysit_postmerge as postmerge
 import babysit_tracker_binding as tracker_binding
 import babysit_verify_evidence as ve
-import babysit_merge_policy_gh as policy_gh  # noqa: E402
 
 GITHUB_ROOT = pathlib.Path(__file__).resolve().parents[6] / ".github"
 ISSUE_STATUS_EVENTS = GITHUB_ROOT / "scripts/lib/issue-status-events.mjs"

@@ -6,7 +6,7 @@ import json
 from collections.abc import Callable, Collection
 from dataclasses import dataclass
 from typing import Any
-from babysit_util import json_array, json_object
+
 import babysit_merge_policy_carry as _carry
 import babysit_merge_policy_config_read as _config_read
 import babysit_merge_policy_gh as _gh
@@ -14,7 +14,7 @@ import babysit_merge_policy_history as _history
 import babysit_merge_policy_types as _types
 import babysit_merge_policy_yaml as _yaml
 import babysit_repo_config as repo_config
-
+from babysit_util import json_array, json_object
 
 AUTHOR_NOT_OWNER = "author-not-owner"
 

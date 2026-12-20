@@ -7,15 +7,15 @@ from dataclasses import dataclass
 from functools import partial
 from typing import Any
 
-from babysit_merge_policy_gh import Permission
-from babysit_classify import is_dependency_author
-from babysit_util import is_json_object, json_object, parse_timestamp
-from diff_risk import glob_match
 import babysit_merge_policy_carry as _carry
 import babysit_merge_policy_diff as _diff
 import babysit_merge_policy_gh as _gh
 import babysit_merge_policy_notices as _notices
 import babysit_merge_policy_types as _types
+from babysit_classify import is_dependency_author
+from babysit_merge_policy_gh import Permission
+from babysit_util import is_json_object, json_object, parse_timestamp
+from diff_risk import glob_match
 
 
 def _carries(repo: str, pr: Mapping[str, Any], comment: Mapping[str, Any]) -> bool:

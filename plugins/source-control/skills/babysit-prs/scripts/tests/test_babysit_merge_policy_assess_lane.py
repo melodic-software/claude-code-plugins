@@ -23,6 +23,8 @@ import babysit_merge_policy_fixtures as fixtures  # noqa: E402
 fixtures.clear_git_env()
 
 import babysit_merge_policy as policy  # noqa: E402
+import babysit_merge_policy_adoption as policy_adoption  # noqa: E402
+import babysit_merge_policy_queue as policy_queue  # noqa: E402
 from babysit_merge_policy_fixtures import (  # noqa: E402
     ENABLED_AT,
     HUMANS,
@@ -45,8 +47,6 @@ from babysit_merge_policy_fixtures import (  # noqa: E402
     merged,
     user,
 )
-import babysit_merge_policy_adoption as policy_adoption  # noqa: E402
-import babysit_merge_policy_queue as policy_queue  # noqa: E402
 
 
 def queue_fake(

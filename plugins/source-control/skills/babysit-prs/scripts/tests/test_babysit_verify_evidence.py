@@ -47,11 +47,9 @@ sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent.parent))
 
 import babysit_gh as gh
+import babysit_gh_transport as gh_transport  # noqa: E402
 import babysit_merge as merge
 import babysit_merge_policy as policy
-import babysit_postmerge as postmerge
-import babysit_run_cache as run_cache
-import babysit_verify_evidence as ve
 import babysit_merge_policy_config as policy_config  # noqa: E402
 import babysit_merge_policy_config_read as policy_config_read  # noqa: E402
 import babysit_merge_policy_cost as policy_cost  # noqa: E402
@@ -59,8 +57,10 @@ import babysit_merge_policy_gh as policy_gh  # noqa: E402
 import babysit_merge_policy_issue_status as policy_issue_status  # noqa: E402
 import babysit_merge_policy_notices as policy_notices  # noqa: E402
 import babysit_merge_policy_standards as policy_standards  # noqa: E402
+import babysit_postmerge as postmerge
+import babysit_run_cache as run_cache
+import babysit_verify_evidence as ve
 import test_babysit_merge_unattended as unattended
-import babysit_gh_transport as gh_transport  # noqa: E402
 
 for _leaked_git_var in (
     "GIT_DIR",

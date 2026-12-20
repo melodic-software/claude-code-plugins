@@ -2,10 +2,9 @@
 """Batched demotion record reads and shared green-main grid tests."""
 
 from __future__ import annotations
-import dataclasses
-from urllib.parse import quote
 
 import contextlib
+import dataclasses
 import io
 import pathlib
 import re
@@ -15,7 +14,7 @@ import unittest
 from datetime import datetime, timedelta
 from typing import Any
 from unittest import mock
-from urllib.parse import unquote
+from urllib.parse import quote, unquote
 
 _TESTS_DIR = str(pathlib.Path(__file__).resolve().parent)
 _SCRIPTS_DIR = str(pathlib.Path(__file__).resolve().parent.parent)
@@ -28,6 +27,10 @@ import babysit_merge_policy_fixtures as fixtures  # noqa: E402
 fixtures.clear_git_env()
 
 import babysit_merge_policy as policy  # noqa: E402
+import babysit_merge_policy_demotion as policy_demotion  # noqa: E402
+import babysit_merge_policy_gh as policy_gh  # noqa: E402
+import babysit_merge_policy_history as policy_history  # noqa: E402
+import babysit_util  # noqa: E402
 from babysit_merge_policy_fixtures import (  # noqa: E402
     DEMOTION_BODY,
     GREEN_RUNS_PATH,
@@ -42,10 +45,6 @@ from babysit_merge_policy_fixtures import (  # noqa: E402
     read_demotion,
     user,
 )
-import babysit_merge_policy_demotion as policy_demotion  # noqa: E402
-import babysit_merge_policy_gh as policy_gh  # noqa: E402
-import babysit_merge_policy_history as policy_history  # noqa: E402
-import babysit_util  # noqa: E402
 
 
 class RecordsFake:

@@ -6,8 +6,9 @@ import re
 from collections.abc import Collection
 from dataclasses import dataclass
 from typing import Any
-from babysit_util import is_json_array, json_object
+
 import babysit_merge_policy_types as _types
+from babysit_util import is_json_array, json_object
 
 
 def same_net_change(decided: Any, current: Any, diffs: Any = None) -> bool:

@@ -7,13 +7,13 @@ from collections.abc import Iterable, Mapping
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
-from babysit_util import json_object
+
 import babysit_merge_policy as _policy
 import babysit_merge_policy_config as _config
 import babysit_merge_policy_config_read as _config_read
 import babysit_merge_policy_gh as _gh
 import babysit_merge_policy_models as _models
-
+from babysit_util import json_object
 
 AUTHORITY_UNCONFIGURED = "authority-unconfigured"
 

@@ -4,18 +4,16 @@ from __future__ import annotations
 
 import sys
 from collections.abc import Callable, Mapping
-from dataclasses import asdict, dataclass, fields
+from dataclasses import asdict, dataclass, fields, replace
 from typing import Any, cast
 
-from babysit_merge_policy_config_read import CONFIG_FIELDS, identity_keys
-from babysit_merge_policy_models import IssueStatusConfig, PipelineConfig
-from dataclasses import replace
 import babysit_merge_policy_config_read as _config_read
 import babysit_merge_policy_gh as _gh
 import babysit_merge_policy_models as _models
 import babysit_merge_policy_types as _types
 import babysit_run_cache as run_cache
-
+from babysit_merge_policy_config_read import CONFIG_FIELDS, identity_keys
+from babysit_merge_policy_models import IssueStatusConfig, PipelineConfig
 
 AUTHORITY_CONFLICT = "base-and-default-branch-differ"
 

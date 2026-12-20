@@ -5,11 +5,12 @@ from __future__ import annotations
 import json
 from collections.abc import Collection
 from dataclasses import dataclass
-from babysit_util import is_json_object, json_array, json_object
+
 import babysit_merge_policy_config as _config
 import babysit_merge_policy_gh as _gh
 import babysit_merge_policy_models as _models
 import babysit_merge_policy_types as _types
+from babysit_util import is_json_object, json_array, json_object
 
 
 @dataclass(frozen=True)

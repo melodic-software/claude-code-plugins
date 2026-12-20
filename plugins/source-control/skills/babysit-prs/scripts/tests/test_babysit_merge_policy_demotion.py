@@ -2,7 +2,6 @@
 """Demotion reading, green-run auto-clear, and revert record tests."""
 
 from __future__ import annotations
-from datetime import datetime
 
 import contextlib
 import io
@@ -13,6 +12,7 @@ import shutil
 import sys
 import tempfile
 import unittest
+from datetime import datetime
 from typing import Any
 from unittest import mock
 

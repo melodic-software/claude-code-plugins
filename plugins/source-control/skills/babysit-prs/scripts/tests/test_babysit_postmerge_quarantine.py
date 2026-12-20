@@ -42,9 +42,9 @@ sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent.parent))
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
 
 import babysit_merge_policy as policy  # noqa: E402  (follows the git-env clear above)
+import babysit_merge_policy_history as policy_history  # noqa: E402
 import babysit_postmerge as pm  # noqa: E402
 from babysit_postmerge_models import Quarantine  # noqa: E402
-import babysit_merge_policy_history as policy_history  # noqa: E402
 from test_babysit_postmerge import (  # noqa: E402
     FIXTURES,
     FORK_SHA,

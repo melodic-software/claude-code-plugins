@@ -15,8 +15,8 @@ sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent.parent))
 
 import babysit_checks as checks
 import babysit_gh as gh
-import pr_queue_snapshot as snapshot
 import babysit_gh_transport as gh_transport  # noqa: E402
+import pr_queue_snapshot as snapshot
 
 CORPUS = pathlib.Path(__file__).resolve().parents[6] / "lib/fixtures/gh-reads-checks"
 REPO = "melodic-software/claude-code-plugins"

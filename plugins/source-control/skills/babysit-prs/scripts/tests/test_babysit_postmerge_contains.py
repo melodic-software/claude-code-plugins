@@ -34,8 +34,8 @@ del _leaked_git_var
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent.parent))
 
-import babysit_postmerge as pm  # noqa: E402  (follows the git-env clear above)
 import babysit_merge_policy_gh as policy_gh  # noqa: E402
+import babysit_postmerge as pm  # noqa: E402  (follows the git-env clear above)
 
 GIT_ENV = {
     "GIT_CONFIG_GLOBAL": "/dev/null",

@@ -10,6 +10,13 @@ from dataclasses import dataclass, fields
 from functools import cached_property
 from typing import Any, cast
 
+import babysit_merge_policy_config as _config
+import babysit_merge_policy_gh as _gh
+import babysit_merge_policy_history as _history
+import babysit_merge_policy_models as _models
+import babysit_merge_policy_types as _types
+import babysit_merge_policy_yaml as _yaml
+import babysit_repo_config as repo_config
 from babysit_merge_policy_models import (
     EARLIER_FAIL_SUPERSEDE_MODES,
     ISSUE_HOLDS_KEY,
@@ -23,13 +30,6 @@ from babysit_merge_policy_models import (
 )
 from babysit_util import is_json_object
 from diff_risk import FLOOR_ROW_CLASSES, FloorRowError
-import babysit_merge_policy_config as _config
-import babysit_merge_policy_gh as _gh
-import babysit_merge_policy_history as _history
-import babysit_merge_policy_models as _models
-import babysit_merge_policy_types as _types
-import babysit_merge_policy_yaml as _yaml
-import babysit_repo_config as repo_config
 
 
 def _file_at(

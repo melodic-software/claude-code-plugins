@@ -2,15 +2,14 @@
 """Shared post-merge answer reuse, stale refresh, and run-evidence retention tests."""
 
 from __future__ import annotations
-import dataclasses
-from datetime import UTC
 
 import contextlib
+import dataclasses
 import pathlib
 import sys
 import tempfile
 import unittest
-from datetime import datetime, timedelta
+from datetime import UTC, datetime, timedelta
 from typing import Any
 from unittest import mock
 from urllib.parse import unquote
@@ -26,6 +25,12 @@ import babysit_merge_policy_fixtures as fixtures  # noqa: E402
 fixtures.clear_git_env()
 
 import babysit_merge_policy as policy  # noqa: E402
+import babysit_merge_policy_config_read as policy_config_read  # noqa: E402
+import babysit_merge_policy_demotion as policy_demotion  # noqa: E402
+import babysit_merge_policy_history as policy_history  # noqa: E402
+import babysit_merge_policy_lane as policy_lane  # noqa: E402
+import babysit_merge_policy_queue as policy_queue  # noqa: E402
+import babysit_merge_policy_shared as policy_shared  # noqa: E402
 import babysit_postmerge  # noqa: E402
 from babysit_merge_policy_fixtures import (  # noqa: E402
     CONFIG_SHA,
@@ -47,12 +52,6 @@ from babysit_merge_policy_fixtures import (  # noqa: E402
     merged,
     user,
 )
-import babysit_merge_policy_config_read as policy_config_read  # noqa: E402
-import babysit_merge_policy_demotion as policy_demotion  # noqa: E402
-import babysit_merge_policy_history as policy_history  # noqa: E402
-import babysit_merge_policy_lane as policy_lane  # noqa: E402
-import babysit_merge_policy_queue as policy_queue  # noqa: E402
-import babysit_merge_policy_shared as policy_shared  # noqa: E402
 
 NEWEST_CONFIG = (
     f"repos/{REPO}/commits?sha={SHA}"

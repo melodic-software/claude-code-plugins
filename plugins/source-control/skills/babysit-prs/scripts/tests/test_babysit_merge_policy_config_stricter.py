@@ -2,8 +2,8 @@
 """Lane config, synced-copy, base-vs-main tightening, and checkout reader tests."""
 
 from __future__ import annotations
-import dataclasses
 
+import dataclasses
 import pathlib
 import sys
 import tempfile
@@ -22,6 +22,8 @@ import babysit_merge_policy_fixtures as fixtures  # noqa: E402
 fixtures.clear_git_env()
 
 import babysit_merge_policy as policy  # noqa: E402
+import babysit_merge_policy_config as policy_config  # noqa: E402
+import babysit_merge_policy_dependabot as policy_dependabot  # noqa: E402
 from babysit_merge_policy_fixtures import (  # noqa: E402
     IDENTITY,
     LANE_PIPELINE,
@@ -36,8 +38,6 @@ from babysit_merge_policy_fixtures import (  # noqa: E402
     file_payload,
     gate,
 )
-import babysit_merge_policy_config as policy_config  # noqa: E402
-import babysit_merge_policy_dependabot as policy_dependabot  # noqa: E402
 
 
 class LaneConfig(unittest.TestCase):

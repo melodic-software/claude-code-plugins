@@ -7,13 +7,13 @@ from dataclasses import dataclass, field
 from datetime import datetime
 from typing import Any
 
-from diff_risk import Floor
-from babysit_util import is_json_array, json_object, parse_timestamp
 import babysit_merge_policy_carry as _carry
 import babysit_merge_policy_diff as _diff
 import babysit_merge_policy_gh as _gh
 import babysit_merge_policy_notices as _notices
 import babysit_merge_policy_types as _types
+from babysit_util import is_json_array, json_object, parse_timestamp
+from diff_risk import Floor
 
 
 def lifts_of(

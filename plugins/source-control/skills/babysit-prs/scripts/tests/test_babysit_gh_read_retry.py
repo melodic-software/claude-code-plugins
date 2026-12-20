@@ -27,11 +27,11 @@ from unittest import mock
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent.parent))
 
 import babysit_gh as gh
+import babysit_gh_seam as gh_seam  # noqa: E402
+import babysit_gh_transport as gh_transport  # noqa: E402
 import babysit_merge_policy as merge_policy
 import babysit_verify_evidence as verify_evidence
 from babysit_util import deadline_after, read_deadline
-import babysit_gh_seam as gh_seam  # noqa: E402
-import babysit_gh_transport as gh_transport  # noqa: E402
 
 READ = ["api", "repos/acme/widgets/pulls/7"]
 READ_KIND = "default GET repos/{}/{}/pulls/{}"

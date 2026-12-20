@@ -28,9 +28,9 @@ from unittest import mock
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent.parent))
 
 import babysit_gh as gh
-import babysit_verify_evidence as verify_evidence
 import babysit_gh_rate_stops as gh_rate_stops  # noqa: E402
 import babysit_gh_transport as gh_transport  # noqa: E402
+import babysit_verify_evidence as verify_evidence
 
 SCRIPTS = pathlib.Path(__file__).resolve().parent.parent
 REPO_ROOT = SCRIPTS.parents[4]

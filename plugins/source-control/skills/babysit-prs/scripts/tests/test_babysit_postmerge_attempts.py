@@ -30,6 +30,7 @@ sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent.parent))
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
 
 import babysit_gh as gh
+import babysit_gh_transport as gh_transport  # noqa: E402
 import babysit_postmerge as pm
 from test_babysit_postmerge import (
     IDENTITY,
@@ -45,7 +46,6 @@ from test_babysit_postmerge import (
     setUpModule,  # noqa: F401  (run by unittest)
     tearDownModule,  # noqa: F401  (run by unittest)
 )
-import babysit_gh_transport as gh_transport  # noqa: E402
 
 NOW = datetime(2026, 10, 12, 11, 0, tzinfo=UTC)
 ATTEMPT_READS = "default GET repos/{}/{}/actions/runs/{}/attempts/{}"

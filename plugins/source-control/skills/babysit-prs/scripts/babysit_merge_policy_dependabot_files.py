@@ -10,13 +10,12 @@ from typing import Any
 from urllib.parse import quote
 
 import babysit_dependabot as dependabot
-from babysit_util import is_json_array, json_array, json_object
 import babysit_merge_policy_config as _config
 import babysit_merge_policy_config_read as _config_read
 import babysit_merge_policy_gh as _gh
 import babysit_merge_policy_standards as _standards
 import babysit_merge_policy_types as _types
-
+from babysit_util import is_json_array, json_array, json_object
 
 # A commit's file list stops at this many entries, so a full one may hide more: https://docs.github.com/en/rest/commits/commits#get-a-commit
 COMMIT_FILES_LIMIT = 300
