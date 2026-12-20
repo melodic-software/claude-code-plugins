@@ -209,6 +209,26 @@ elif [[ "$pr_author" == "melodic-release[bot]" ]]; then
     echo "#$pr by melodic-release[bot] failed verified release-branch provenance or file allowlist check; requiring Review Pull Request verdict."
   fi
 elif [[ "$pr_author" == "melodic-standards-sync[bot]" ]]; then
+  if [[ ! $changed_files =~ ^[0-9]+$ || "$changed_files" -eq 0 ]]; then
+    echo "::error::#$pr by melodic-standards-sync[bot] has invalid changed_files count '$changed_files'; refusing fail-closed."
+    exit 1
+  fi
+  files_pages=$(gh_read "repos/$GITHUB_REPOSITORY/pulls/$pr/files?per_page=100" --paginate) || {
+    echo "::error::could not read files of melodic-standards-sync[bot] PR #$pr; refusing fail-closed."
+    exit 1
+  }
+  all_files=$(jq -sc 'if all(.[]; type == "array") then add // [] else error("non-array page") end' <<<"$files_pages") || {
+    echo "::error::could not parse paginated files of melodic-standards-sync[bot] PR #$pr; refusing fail-closed."
+    exit 1
+  }
+  seen_files=$(jq -r 'length' <<<"$all_files") || {
+    echo "::error::could not count files of melodic-standards-sync[bot] PR #$pr; refusing fail-closed."
+    exit 1
+  }
+  if [[ "$seen_files" -ne "$changed_files" ]]; then
+    echo "::error::#$pr by melodic-standards-sync[bot] returned $seen_files file(s) vs changed_files=$changed_files (truncated); refusing fail-closed."
+    exit 1
+  fi
   pr_detail=$(gh_read "repos/$GITHUB_REPOSITORY/pulls/$pr") || {
     echo "::error::could not read melodic-standards-sync[bot] PR #$pr details; refusing fail-closed."
     exit 1
@@ -221,14 +241,15 @@ elif [[ "$pr_author" == "melodic-standards-sync[bot]" ]]; then
     echo "::error::could not parse paginated commits of melodic-standards-sync[bot] PR #$pr; refusing fail-closed."
     exit 1
   }
-  sync_verified=$(printf '%s\n' "$pr_detail" "$all_commits" | jq -rs \
+  sync_verified=$(printf '%s\n' "$pr_detail" "$all_commits" "$all_files" | jq -rs \
     --arg repo "$GITHUB_REPOSITORY" \
     --arg sha "$head_sha" \
     --argjson bot_id "$MELODIC_STANDARDS_SYNC_BOT_ID" \
     --argjson web_flow_id "$WEB_FLOW_BOT_ID" \
+    --argjson changed_files "$changed_files" \
     '
-    if length != 2 then error("expected PR and commits") else . end |
-    .[1] as $commits | .[0] |
+    if length != 3 then error("expected PR, commits and files") else . end |
+    .[1] as $commits | .[2] as $files | .[0] |
     (.user.login // "") == "melodic-standards-sync[bot]"
     and (.user.id // 0) == $bot_id
     and (.head.ref // "") == "chore/standards-sync"
@@ -244,16 +265,21 @@ elif [[ "$pr_author" == "melodic-standards-sync[bot]" ]]; then
       and (.commit.verification.verified // false) == true
       and (.commit.verification.reason // "") == "valid"
     )
+    and ((.changed_files // -1) == $changed_files)
+    and (($files | length) == $changed_files)
+    and all($files[];
+      ((.filename // "") | test("^(\\.github/workflows/actions\\.lock|\\.github/workflows/maintenance-scan-codeql\\.yml|\\.github/workflows/pr-automerge-dependabot(?:-hosted)?\\.yml|\\.github/standards/.+|docs/(?:adr|contracts|conventions)/.+|\\.(?:editorconfig|gitattributes|node-version|shellcheckrc|golangci\\.yml|markdownlint-cli2\\.jsonc)|ruff\\.toml)$"))
+    )
   ') || {
-    echo "::error::could not verify melodic-standards-sync[bot] PR #$pr provenance; refusing fail-closed."
+    echo "::error::could not verify melodic-standards-sync[bot] PR #$pr provenance and files; refusing fail-closed."
     exit 1
   }
   if [[ "$sync_verified" == true ]]; then
     ai_review_exempt=true
     exempt_label="melodic-standards-sync[bot] sync PR"
-    echo "#$pr by melodic-standards-sync[bot] verified chore/standards-sync branch and commit provenance; AI review is not required."
+    echo "#$pr by melodic-standards-sync[bot] verified chore/standards-sync branch, commit provenance, and allowlisted files ($seen_files file(s) checked); AI review is not required."
   else
-    echo "#$pr by melodic-standards-sync[bot] failed verified chore/standards-sync provenance check; requiring Review Pull Request verdict."
+    echo "#$pr by melodic-standards-sync[bot] failed verified chore/standards-sync provenance or file allowlist check; requiring Review Pull Request verdict."
   fi
 fi
 check_review_pr() {

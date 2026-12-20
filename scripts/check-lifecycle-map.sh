@@ -253,6 +253,8 @@ for w in $(printf '%s\n' "${!wf_refs[@]}" | LC_ALL=C sort); do
   [[ -n "$w" ]] || continue
   if [[ -z "${disk_wf_set[$w]:-}" && -z "${wf_pending[$w]:-}" ]]; then
     report "STALE WORKFLOW: '$w' is referenced in $MAP (line ${wf_refs[$w]}) but does not exist in $WORKFLOWS_DIR"
+  elif [[ -n "${disk_wf_set[$w]:-}" && -n "${wf_pending[$w]:-}" ]]; then
+    echo "check-lifecycle-map: NOTE '$w' now exists on disk; remove <!-- pending-sync --> marker in $MAP"
   fi
 done
 
