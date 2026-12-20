@@ -202,9 +202,9 @@ The marker catalog follows each tool's own directive syntax, read from these pag
   [Bandit, suppressing individual lines](https://bandit.readthedocs.io/en/latest/config.html#suppressing-individual-lines);
   [Semgrep, ignore code through `nosemgrep`](https://docs.semgrep.dev/ignoring-files-folders-code);
   [Gitleaks, inline allow](https://github.com/gitleaks/gitleaks#gitleaksallow);
-  [zizmor, ignoring findings](https://docs.zizmor.sh/configuration/#ignoring-findings);
+  [zizmor, ignoring findings](https://docs.zizmor.sh/configuration/);
   [Checkov, suppressing and skipping policies](https://www.checkov.io/2.Basics/Suppressing%20and%20Skipping%20Policies.html);
-  [Trivy, ignoring findings](https://trivy.dev/latest/docs/configuration/filtering/#by-inline-comments);
+  [Trivy, ignoring findings](https://trivy.dev/latest/docs/configuration/filtering/);
   [tfsec, ignoring warnings](https://aquasecurity.github.io/tfsec/latest/guides/configuration/ignores/).
 - **As of:** 2026-12-20.
 - **Recheck trigger:** a tool on the list adds a suppression form, a reason syntax, or a way to name

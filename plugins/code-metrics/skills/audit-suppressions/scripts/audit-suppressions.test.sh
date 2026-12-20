@@ -342,7 +342,6 @@ assert_contains "the findings file counts the files not examined" "$(sed -n '/^#
 out="$(cd "$REPO" && bash "$SCRIPT")"
 assert_not_contains "a change whose files all have a kind draws no not-read line" "$out" "Not read"
 
-# --- --repo, --include-configs, --unattended, and candidate-handoff/v1 ---
 HREPO="$TMP/handoff-repo"
 mkdir -p "$HREPO/.github"
 ghr() { git -C "$HREPO" -c user.name=t -c user.email=t@example.invalid -c commit.gpgsign=false "$@"; }
@@ -362,7 +361,6 @@ printf '%s\n' \
 ghr add -A
 ghr commit -q -m init
 
-# Run from an unrelated directory via --repo
 handoff_out="$TMP/handoff.json"
 (cd "$TMP" && bash "$SCRIPT" --repo "$HREPO" --all --include-configs --json --unattended >"$handoff_out")
 rc=$?
@@ -385,14 +383,12 @@ if command -v check-jsonschema >/dev/null 2>&1 && [[ -f "$SCHEMA_PATH" ]]; then
   fi
 fi
 
-# Backward-compatible --json without --unattended keeps code-metrics/suppressions/v1
 compat_json="$(cd "$TMP" && bash "$SCRIPT" --repo "$HREPO" --all --include-configs --json)"
 assert_eq "--json --include-configs keeps code-metrics/suppressions/v1 schema" "code-metrics/suppressions/v1" \
   "$(printf '%s' "$compat_json" | doc_field 'd["schema"]')"
 assert_eq "--json --include-configs includes config_exclusions count" "2" \
   "$(printf '%s' "$compat_json" | doc_field 'd["counts"]["config_exclusions"]')"
 
-# --findings with --unattended is rejected
 (cd "$HREPO" && bash "$SCRIPT" --unattended --findings >/dev/null 2>&1)
 assert_eq "--findings with --unattended exits 2" "2" "$?"
 

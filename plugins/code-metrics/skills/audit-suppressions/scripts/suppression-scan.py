@@ -84,21 +84,14 @@ MIN_PYTHON = (3, 11)
 
 EXTENSIONS = {
     ext: kind
-    for kind, exts in (
-        ("clike-js", "js jsx mjs cjs ts tsx mts cts vue svelte"),
-        ("python", "py pyi"),
-        ("shell", "sh bash ksh bats"),
-        ("csharp", "cs"),
-        ("go", "go"),
-        ("powershell", "ps1 psm1 psd1"),
-        ("markdown", "md markdown"),
-        ("ruby", "rb rake gemspec"),
-        ("java", "java"),
-        ("yaml", "yml yaml"),
-        ("hcl", "tf tfvars hcl"),
-        ("dockerfile", "dockerfile"),
-    )
-    for ext in exts.split()
+    for spec in (
+        "clike-js:js,jsx,mjs,cjs,ts,tsx,mts,cts,vue,svelte python:py,pyi"
+        " shell:sh,bash,ksh,bats csharp:cs go:go powershell:ps1,psm1,psd1"
+        " markdown:md,markdown ruby:rb,rake,gemspec java:java"
+        " yaml:yml,yaml hcl:tf,tfvars,hcl dockerfile:dockerfile"
+    ).split()
+    for kind, exts in (spec.split(":"),)
+    for ext in exts.split(",")
 }
 BASENAMES = {"Gemfile": "ruby", "Rakefile": "ruby", "Dockerfile": "dockerfile"}
 SHEBANGS = (
@@ -394,21 +387,12 @@ def _m(
     )
 
 
-SEMGREP_KINDS = (
-    "clike-js",
-    "python",
-    "shell",
-    "csharp",
-    "go",
-    "java",
-    "ruby",
-    "powershell",
-    "yaml",
-    "hcl",
-    "dockerfile",
+SEMGREP_KINDS = tuple(
+    "clike-js python shell csharp go java ruby powershell yaml hcl dockerfile".split()
 )
 ALL_COMMENT_KINDS = (*SEMGREP_KINDS, "markdown")
 IAC_KINDS = ("yaml", "hcl", "dockerfile")
+IAC_RULES = r"[A-Za-z0-9_.\-]+(?:\s*,\s*[A-Za-z0-9_.\-]+)*"
 
 COMMENT_MARKERS = (
     _m(
@@ -500,29 +484,19 @@ COMMENT_MARKERS = (
         names_rules=False,
         anywhere=True,
     ),
-    _m(
-        "zizmor",
-        ("yaml",),
-        r"zizmor\s*:\s*ignore\b",
-        r"\s*\[(?P<r>[^\]]*)\]",
-    ),
-    _m(
-        "checkov",
-        IAC_KINDS,
-        r"checkov\s*:\s*skip\b",
-        r"\s*=\s*(?P<r>[A-Za-z0-9_.\-]+(?:\s*,\s*[A-Za-z0-9_.\-]+)*)",
-    ),
+    _m("zizmor", ("yaml",), r"zizmor\s*:\s*ignore\b", r"\s*\[(?P<r>[^\]]*)\]"),
+    _m("checkov", IAC_KINDS, r"checkov\s*:\s*skip\b", rf"\s*=\s*(?P<r>{IAC_RULES})"),
     _m(
         "trivy",
         IAC_KINDS,
         r"trivy\s*:\s*ignore\b",
-        r"\s*:\s*(?P<r>[A-Za-z0-9_.\-]+(?:\s*,\s*[A-Za-z0-9_.\-]+)*)(?::exp:[0-9-]+)?",
+        rf"\s*:\s*(?P<r>{IAC_RULES})(?::exp:[0-9-]+)?",
     ),
     _m(
         "tfsec",
         ("hcl", "yaml"),
         r"tfsec\s*:\s*ignore\b",
-        r"\s*:\s*(?P<r>[A-Za-z0-9_.\-]+(?:\s*,\s*[A-Za-z0-9_.\-]+)*)(?::exp:[0-9-]+)?",
+        rf"\s*:\s*(?P<r>{IAC_RULES})(?::exp:[0-9-]+)?",
     ),
 )
 
@@ -549,28 +523,16 @@ ANY_MARKER = re.compile(
     re.IGNORECASE,
 )
 MARKER_LITERALS = {
-    "eslint": ("eslint-disable",),
-    "typescript": ("@ts-",),
-    "ruff": ("noqa",),
-    "noqa": ("noqa",),
-    "mypy": ("ignore",),
-    "pyright": ("ignore",),
-    "pylint": ("pylint",),
-    "shellcheck": ("shellcheck",),
-    "golangci-lint": ("nolint",),
-    "markdownlint": ("markdownlint-disable",),
-    "rubocop": ("rubocop",),
-    "istanbul": ("ignore",),
-    "c8": ("ignore",),
-    "coverage.py": ("pragma", "PRAGMA"),
-    "stryker": ("Stryker",),
-    "bandit": ("nosec",),
-    "semgrep": ("nosemgrep",),
-    "gitleaks": ("gitleaks:allow",),
-    "zizmor": ("zizmor",),
-    "checkov": ("checkov",),
-    "trivy": ("trivy",),
-    "tfsec": ("tfsec",),
+    k: tuple(v.split("|"))
+    for pair in (
+        "eslint=eslint-disable typescript=@ts- ruff=noqa noqa=noqa mypy=ignore"
+        " pyright=ignore pylint=pylint shellcheck=shellcheck golangci-lint=nolint"
+        " markdownlint=markdownlint-disable rubocop=rubocop istanbul=ignore"
+        " c8=ignore coverage.py=pragma|PRAGMA stryker=Stryker bandit=nosec"
+        " semgrep=nosemgrep gitleaks=gitleaks:allow zizmor=zizmor"
+        " checkov=checkov trivy=trivy tfsec=tfsec"
+    ).split()
+    for k, v in (pair.split("="),)
 }
 CODE_LITERALS = {"csharp": ("pragma", "SuppressMessage"), "java": ("SuppressWarnings",)}
 
