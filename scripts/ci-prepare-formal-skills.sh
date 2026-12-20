@@ -43,5 +43,5 @@ fi
 
 git -C "$BASE_DIR" worktree add --no-checkout --detach "$TARGET_DIR" "$TARGET_SHA"
 git -C "$TARGET_DIR" sparse-checkout init --no-cone
-git -C "$TARGET_DIR" sparse-checkout set --no-cone '/.claude/skills/'
+git -C "$TARGET_DIR" sparse-checkout set --no-cone '/scripts/skills/'
 git -C "$TARGET_DIR" checkout --quiet --detach "$TARGET_SHA"

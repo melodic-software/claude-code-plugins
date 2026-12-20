@@ -6,7 +6,6 @@ areas:
       - 'plugins/*/hooks/*.mjs'
       - 'plugins/*/hooks/*.py'
       - 'plugins/*/hooks/*.ps1'
-      - '.claude/hooks/*.sh'
   - name: core-logic
     globs:
       - 'lib/*.sh'
@@ -34,7 +33,6 @@ areas:
       - 'plugins/source-control/scripts/*.sh'
   - name: config-and-startup
     globs:
-      - '.claude/cloud-bootstrap.sh'
       - 'scripts/*.sh'
       - 'scripts/*.py'
       - 'scripts/*.mjs'
