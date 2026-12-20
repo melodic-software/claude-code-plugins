@@ -4,7 +4,7 @@
 A `PreToolUse` hook that fails to launch, or launches and then exits
 non-zero, denies nothing — Claude Code treats a non-blocking hook result as
 approval and lets the guarded Bash/PowerShell command proceed ungated (the
-0.6.3 fail-open shape; see ``reference/safety-model.md``). From outside the
+0.6.3 fail-open shape; see ``reference/safety-enforcement.md``). From outside the
 harness "the guard denied nothing because it approved" and "the guard denied
 nothing because it never ran, or ran and silently died" look identical. This
 module closes that observability gap for one specific, narrow signal: the
