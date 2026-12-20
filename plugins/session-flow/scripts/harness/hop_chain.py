@@ -1060,7 +1060,12 @@ def plugin_digest(root: Path) -> str:
             path = base / name
             digest.update(path.relative_to(root).as_posix().encode("utf-8") + b"\0")
             if path.is_symlink():
-                digest.update(b"link:" + str(path.readlink()).encode("utf-8"))
+                digest.update(
+                    b"link:"
+                    + os.readlink(path).encode(  # noqa: PTH115  # Path.readlink normalizes trailing '/' and '/.'
+                        "utf-8"
+                    )
+                )
             elif path.is_file():
                 digest.update(path.read_bytes())
             digest.update(b"\0")
