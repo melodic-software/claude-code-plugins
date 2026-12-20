@@ -1626,7 +1626,7 @@ and verdict lanes follow the `high` row; well-specified mechanical work follows 
 
 | Agent | Model | Pin | Row | Why that row |
 |---|---|---|---|---|
-| `code-tidying` `comment-reviewer` | `sonnet` | `medium` | `medium` | Makes comment-only edits in one scope it is handed, each proven to leave code unchanged |
+| `code-tidying` `comment-reviewer` | `inherit` | `high` | `high` | Review verdict: triages comments at or above the caller tier |
 | `discovery` `explorer` | `sonnet` | `medium` | `medium` | Reads and indexes a scope it is handed |
 | `discovery` `intent-tracer` | `opus` | `high` | `high` | Reconstructed rationale feeds decisions |
 | `discovery` `research-verifier` | `opus` | `high` | `high` | Verdict on a research artifact |
@@ -1640,7 +1640,7 @@ and verdict lanes follow the `high` row; well-specified mechanical work follows 
 | `review` `ci-log-auditor` | `opus` | `high` | `high` | Audit verdict on a CI run |
 | `review` `code-reviewer` | `opus` | `high` | `high` | Review verdict |
 | `review` `doc-drift-detector` | `opus` | `high` | `high` | Drift verdict |
-| `review` `ecosystem-specialist` | `sonnet` | `medium` | `medium` | Runs a repository's declared build, test and lint commands |
+| `review` `ecosystem-specialist` | `opus` | `high` | `high` | Review verdict from running a repository's declared build, test and lint commands |
 | `review` `security-reviewer` | `opus` | `high` | `high` | Security verdict |
 | `songwriting` `object-writer` | `opus` | `medium` | `medium` | Creative generation, which no row names; the `medium` choice is our judgment |
 | `user-experience` `evaluator` | `opus` | `high` | `high` | Verdict on a UX artifact |
