@@ -213,7 +213,6 @@ elif [[ "$pr_author" == "melodic-release[bot]" ]]; then
     echo "#$pr by melodic-release[bot] failed verified release-branch provenance or file allowlist check; requiring Review Pull Request verdict."
   fi
 fi
-<<<<<<< HEAD
 expected_base=""
 require_review_base() {
   local run_json="$1" run_url="$2" run_id run_attempt event_base telemetry recorded problem="" remedy
@@ -251,10 +250,6 @@ require_review_base() {
   echo "::error::$head_sha: On Pull Request Review run ($run_url) $problem; refusing merge. $remedy"
   exit 1
 }
-runs_query="repos/$GITHUB_REPOSITORY/actions/workflows/on-pull-request-review.yml/runs?head_sha=$head_sha&per_page=20"
-||||||| e9603169f4f
-runs_query="repos/$GITHUB_REPOSITORY/actions/workflows/on-pull-request-review.yml/runs?head_sha=$head_sha&per_page=20"
-=======
 check_review_pr() {
   local run_id="$1" run_attempt="$2" artifacts
   [[ "$run_id" =~ ^[1-9][0-9]*$ && "$run_attempt" =~ ^[1-9][0-9]*$ ]] || {
@@ -282,7 +277,6 @@ read_suite_verdict() {
   }
   suite_verdict=$(jq -c '[.check_runs // [] | .[] | select(.app.slug == "github-actions" and .name == "Review Pull Request / Publish Pipeline Verdict")] | sort_by(.id) | last // empty' <<<"$suite_checks")
 }
->>>>>>> origin/main
 max_attempts=1
 if [[ "$EVENT_NAME" == pull_request && "$ai_review_exempt" != true ]]; then
   max_attempts=3
