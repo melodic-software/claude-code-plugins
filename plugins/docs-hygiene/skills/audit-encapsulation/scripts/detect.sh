@@ -3,8 +3,12 @@
 set -euo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-# shellcheck source=../../../lib/exclude-paths.sh
-source "${SCRIPT_DIR%/*/*/*}/lib/exclude-paths.sh"
+PLUGIN_ROOT="$SCRIPT_DIR"
+while [[ "$PLUGIN_ROOT" != "/" && ! -f "$PLUGIN_ROOT/.claude-plugin/plugin.json" && ! -f "$PLUGIN_ROOT/lib/exclude-paths.sh" ]]; do
+  PLUGIN_ROOT="$(dirname "$PLUGIN_ROOT")"
+done
+# shellcheck source=plugins/docs-hygiene/lib/exclude-paths.sh
+source "$PLUGIN_ROOT/lib/exclude-paths.sh"
 
 REPO_ROOT="$(git rev-parse --show-toplevel 2>/dev/null | tr -d '\r' || pwd)"
 cd "$REPO_ROOT"
