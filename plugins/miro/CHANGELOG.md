@@ -3,6 +3,14 @@
 All notable changes to the `miro` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [0.6.76] - 2026-12-20
+
+### Changed
+
+- Replaced the `vault-exec` section in `README.md` with generic secret-wrapper guidance matching the speech plugin argv-only, no-shell wrapper model (dropping consumer-specific `vault-exec` and dotfiles links).
+
+- Synced shared `lib/` helpers (`prerequisites.mjs`, `html-escape.mjs`, `view-builder.mjs`, `git-hooks/install.mjs`) with Windows `.bat`/`.cmd` invocation hardening, atomic skip-notice marker writes, linear HTML markup validation, and escaped git-hook job regexes.
+
 ## [0.6.75] - 2026-12-20
 
 ### Changed

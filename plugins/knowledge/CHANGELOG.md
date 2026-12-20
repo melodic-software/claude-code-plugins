@@ -4,6 +4,18 @@ All notable changes to the `knowledge` plugin are recorded here. The `version` i
 `.claude-plugin/plugin.json` is the delivery vehicle. A consumer receives a change
 only after that version increases.
 
+## [3.9.1] - 2026-12-20
+
+### Changed
+
+- Reword agent descriptions from dispatch-exclusivity claims to intent wording (`Written for ...`).
+
+### Fixed
+
+- Scope `acquire-throttle.js` lock directories to `XDG_RUNTIME_DIR`, `CLAUDE_PLUGIN_DATA`, or a per-user `0o700` temp directory, and synced shared `html-escape.mjs` and `prerequisites.mjs`.
+
+- Write `acquire-throttle.js` slot `pid` files exclusively (`flag: "wx"`, `mode: 0o600`) to satisfy CodeQL `js/insecure-temporary-file`.
+
 ## [3.9.0] - 2026-12-20
 
 ### Added

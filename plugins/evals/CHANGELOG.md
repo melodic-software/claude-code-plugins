@@ -1,5 +1,11 @@
 # Changelog: evals
 
+## [0.37.2] - 2026-12-20
+
+### Fixed
+
+- Eliminate exponential backtracking in `SCRIPT_RUN_RE` in `suite_refs.py` and synced shared `prerequisites.mjs`.
+
 ## [0.37.1] - 2026-12-20
 
 ### Changed

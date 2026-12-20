@@ -3,6 +3,30 @@
 All notable changes to the `speech` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [2.1.0] - 2026-12-20
+
+### Added
+
+- Optional `key_wrapper` `userConfig` option accepting only a bare executable name/path or a structured JSON argv array (never a shell command string; shell metacharacters and inline shell flags are rejected, and Windows executables resolve through `PATHEXT`).
+- Non-printing `--check-key` mode on `scripts/elevenlabs.py` and `scripts/narrate.py` (`openai` and `elevenlabs`), probed by `prerequisites.json` and `scripts/check.py` without printing key values.
+
+### Changed
+
+- Removed hardcoded `vault-exec` references from `plugins/speech/` in favor of `key_wrapper`, passed by `/speech:narrate` and `/speech:setup`.
+- Documented measured (`kokoro`, `edge-tts`, `elevenlabs`) vs. estimated (`openai`, `command`) word timings and the full `pydeps.py run ... narrate.py` invocation.
+
+- Rename internal `VAULT_SECRET` constant to `VAULT_ENTRY_NAME` in `elevenlabs.py` and synced shared `prerequisites.mjs`.
+
+- Shared `pydeps.py` synced to preserve versioned Python executable discovery (`python3.14`, `python3.13`, `python3.12`) under `python_min`; no other change to this plugin.
+
+### Removed
+
+- Remove the `edge-tts` voice backend from `scripts/narrate.py`, `edge-tts` (and its transitive dependencies including `tabulate`) from `requirements.in`/`requirements.txt`, and the optional `ffmpeg` entry from `prerequisites.json`. `kokoro` remains the default offline backend, with `openai`, `elevenlabs`, and `command` intact in `--backend-chain`.
+
+### Fixed
+
+- Align shared plugin-cache install-path parsing, convention-home scanner exports, Python CLAUDE_CONFIG_DIR tilde expansion, and yaml_subset parity across vendored lib copies.
+
 ## [2.0.12] - 2026-12-20
 
 ### Changed
