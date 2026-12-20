@@ -37,7 +37,7 @@ const ADD_ONLY = ["scan.extra_patterns"];
 export const DEFAULTS = Object.freeze({
   policy: "on-request",
   labels: Object.freeze({ requested: "reviewer-media: requested", posted: "reviewer-media: posted", failed: "reviewer-media: failed" }),
-  voice_chain: Object.freeze(["edge-tts", "kokoro"]),
+  voice_chain: Object.freeze(["kokoro"]),
   voices: Object.freeze({}),
   voice_command: "",
   allow_unattended_paid_voice: false,
