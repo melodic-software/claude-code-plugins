@@ -23,26 +23,33 @@ BEGIN {
   has_anchored_wording = 0
 }
 
-function glob_to_ere(g,   out, i, n, c, in_class, first_in_class) {
+function find_glob_class_end(g, start, n,   j, cj, sep, k) {
+  j = start + 1
+  if (j <= n && (substr(g, j, 1) == "!" || substr(g, j, 1) == "^")) j++
+  if (j <= n && substr(g, j, 1) == "]") j++
+  while (j <= n) {
+    cj = substr(g, j, 1)
+    if (cj == "]") return j
+    if (cj == "[" && j < n) {
+      sep = substr(g, j + 1, 1)
+      if (sep == ":" || sep == "." || sep == "=") {
+        k = index(substr(g, j + 2), sep "]")
+        if (k > 0) {
+          j = j + 2 + k + 1
+          continue
+        }
+      }
+    }
+    j++
+  }
+  return 0
+}
+
+function glob_to_ere(g,   out, i, n, c, close_pos) {
   out = "^"
   n = length(g)
-  in_class = 0
-  first_in_class = 0
   for (i = 1; i <= n; i++) {
     c = substr(g, i, 1)
-    if (in_class) {
-      if (first_in_class && c == "!") {
-        out = out "^"
-        first_in_class = 0
-      } else if (!first_in_class && c == "]") {
-        out = out "]"
-        in_class = 0
-      } else {
-        out = out c
-        first_in_class = 0
-      }
-      continue
-    }
     if (c == "\\") {
       if (i < n) {
         i++
@@ -56,9 +63,17 @@ function glob_to_ere(g,   out, i, n, c, in_class, first_in_class) {
     } else if (c == "?") {
       out = out "."
     } else if (c == "[") {
-      out = out "["
-      in_class = 1
-      first_in_class = 1
+      close_pos = find_glob_class_end(g, i, n)
+      if (close_pos > 0) {
+        if (substr(g, i + 1, 1) == "!") {
+          out = out "[^" substr(g, i + 2, close_pos - i - 1)
+        } else {
+          out = out substr(g, i, close_pos - i + 1)
+        }
+        i = close_pos
+      } else {
+        out = out "\\["
+      }
     } else if (index(".+(){}|^$", c) > 0) {
       out = out "\\" c
     } else {
@@ -66,6 +81,127 @@ function glob_to_ere(g,   out, i, n, c, in_class, first_in_class) {
     }
   }
   return out "$"
+}
+
+function find_ere_class_end(ere, start, n,   j, cj, sep, k) {
+  j = start + 1
+  if (j <= n && substr(ere, j, 1) == "^") j++
+  if (j <= n && substr(ere, j, 1) == "]") j++
+  while (j <= n) {
+    cj = substr(ere, j, 1)
+    if (cj == "]") return j
+    if (cj == "[" && j < n) {
+      sep = substr(ere, j + 1, 1)
+      if (sep == ":" || sep == "." || sep == "=") {
+        k = index(substr(ere, j + 2), sep "]")
+        if (k > 0) {
+          j = j + 2 + k + 1
+          continue
+        }
+      }
+    }
+    j++
+  }
+  return 0
+}
+
+function fold_ci_class(body,   p, blen, neg, has_rb, has_dash, has_caret, out, c1, c2, o1, o2, lo, hi, sep, k, cname) {
+  blen = length(body)
+  p = 1
+  neg = ""
+  has_rb = 0
+  has_dash = 0
+  has_caret = 0
+  out = ""
+  if (p <= blen && substr(body, p, 1) == "^") {
+    neg = "^"
+    p++
+  }
+  while (p <= blen) {
+    c1 = substr(body, p, 1)
+    if (c1 == "[" && p < blen) {
+      sep = substr(body, p + 1, 1)
+      if (sep == ":" || sep == "." || sep == "=") {
+        k = index(substr(body, p + 2), sep "]")
+        if (k > 0) {
+          cname = substr(body, p + 2, k - 1)
+          if (sep == ":" && cname == "upper") out = out "[:lower:]"
+          else if (sep != ":") out = out "[" sep tolower(cname) sep "]"
+          else out = out substr(body, p, k + 3)
+          p = p + 2 + k + 1
+          continue
+        }
+      }
+    }
+    if (p + 2 <= blen && substr(body, p + 1, 1) == "-") {
+      c2 = substr(body, p + 2, 1)
+      o1 = ORD[c1]
+      o2 = ORD[c2]
+      if (o1 <= o2) {
+        if (o2 < 65 || o1 > 90) {
+          out = out (c1 == "\\" ? "\\\\" : c1) "-" (c2 == "\\" ? "\\\\" : c2)
+        } else if (o1 >= 65 && o2 <= 90) {
+          out = out tolower(c1) "-" tolower(c2)
+        } else {
+          if (o1 < 65) {
+            out = out (o1 < 64 ? ((c1 == "\\" ? "\\\\" : c1) "-@") : "@")
+          }
+          lo = (o1 > 65) ? o1 : 65
+          hi = (o2 < 90) ? o2 : 90
+          out = out (lo < hi ? sprintf("%c-%c", lo + 32, hi + 32) : sprintf("%c", lo + 32))
+          if (o2 > 90) {
+            if (o2 == 91) out = out "["
+            else if (o2 == 92) out = out "[\\\\"
+            else {
+              has_rb = 1
+              out = out "[\\\\"
+              if (o2 == 94) has_caret = 1
+              else if (o2 > 94) out = out "^-" (c2 == "\\" ? "\\\\" : c2)
+            }
+          }
+        }
+        p += 3
+        continue
+      }
+    }
+    if (c1 == "-") has_dash = 1
+    else if (c1 == "]") has_rb = 1
+    else if (c1 == "^") has_caret = 1
+    else if (c1 == "\\") out = out "\\\\"
+    else out = out tolower(c1)
+    p++
+  }
+  if (has_caret) {
+    if (out != "" || has_rb) out = out "^"
+    else if (has_dash) { out = "-^"; has_dash = 0 }
+    else out = "\\^"
+  }
+  return "[" neg (has_rb ? "]" : "") out (has_dash ? "-" : "") "]"
+}
+
+function fold_ci_ere(ere,   out, i, n, c, next_c, close_pos) {
+  out = ""
+  n = length(ere)
+  for (i = 1; i <= n; i++) {
+    c = substr(ere, i, 1)
+    if (c == "\\" && i < n) {
+      next_c = substr(ere, i + 1, 1)
+      if (ORD[next_c] >= 65 && ORD[next_c] <= 90) out = out tolower(next_c)
+      else out = out "\\" next_c
+      i++
+    } else if (c == "[") {
+      close_pos = find_ere_class_end(ere, i, n)
+      if (close_pos > 0) {
+        out = out fold_ci_class(substr(ere, i + 1, close_pos - i - 1))
+        i = close_pos
+      } else {
+        out = out c
+      }
+    } else {
+      out = out tolower(c)
+    }
+  }
+  return out
 }
 
 function match_glob_pair(file, rel, e1, e2) {
@@ -843,14 +979,14 @@ function process_target(file,   rel, r, raw, ln, in_fm, fm_n, i, nx, nw, ndw, nh
     t2 = index(rest, "\t"); P_CI[n_prules] = substr(rest, 1, t2 - 1) + 0; rest = substr(rest, t2 + 1)
     t2 = index(rest, "\t"); P_WORD[n_prules] = substr(rest, 1, t2 - 1) + 0; rest = substr(rest, t2 + 1)
     t2 = index(rest, "\t"); P_CLASS[n_prules] = substr(rest, 1, t2 - 1); rest = substr(rest, t2 + 1)
-    P_ERE[n_prules] = P_CI[n_prules] ? tolower(rest) : rest
+    P_ERE[n_prules] = P_CI[n_prules] ? fold_ci_ere(rest) : rest
     P_NO_ANCHOR[n_prules] = (index(P_ERE[n_prules], "^") == 0 && index(P_ERE[n_prules], "$") == 0) ? 1 : 0
     ALL_RULES[++n_all] = P_SLUG[n_prules]
   } else if (kind == "DRULE") {
     n_drules++
     t2 = index(rest, "\t"); D_SLUG[n_drules] = substr(rest, 1, t2 - 1); rest = substr(rest, t2 + 1)
     t2 = index(rest, "\t"); D_THRESH[n_drules] = substr(rest, 1, t2 - 1); rest = substr(rest, t2 + 1)
-    D_ERE[n_drules] = tolower(rest)
+    D_ERE[n_drules] = fold_ci_ere(rest)
     D_NO_ANCHOR[n_drules] = (index(D_ERE[n_drules], "^") == 0 && index(D_ERE[n_drules], "$") == 0) ? 1 : 0
     ALL_RULES[++n_all] = D_SLUG[n_drules]
   }

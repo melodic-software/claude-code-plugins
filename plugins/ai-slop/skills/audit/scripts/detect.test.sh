@@ -20,7 +20,7 @@ make_repo() {
 
 # shellcheck source=lib/test-helpers.sh
 source "$SCRIPT_DIR/lib/test-helpers.sh"
-EXPECTED_CASES=383
+EXPECTED_CASES=390
 
 assert_eq() {
   if [[ "$2" == "$3" ]]; then pass "$1"; else fail "$1" "$3" "$2"; fi
@@ -1787,6 +1787,32 @@ if [[ "$batch_ms" -lt 10000 ]]; then
 else
   fail "single-pass batch: 51-file repo finishes well under 10s" "< 10000ms" "${batch_ms}ms"
 fi
+
+UNMATCHED_REPO="$TEST_TMPDIR/unmatched-glob-repo"
+make_repo "$UNMATCHED_REPO"
+mkdir -p "$UNMATCHED_REPO/docs/[draft" "$UNMATCHED_REPO/docs/conventions"
+printf 'excluded_paths:\n  - "docs/[draft/*.md"\n' >"$UNMATCHED_REPO/docs/conventions/ai-slop.yaml"
+printf '# Draft\n\nAn em dash %s here.\n' "$EM" >"$UNMATCHED_REPO/docs/[draft/wip.md"
+printf '# Guide\n\nAn em dash %s here.\n' "$EM" >"$UNMATCHED_REPO/docs/guide.md"
+git -C "$UNMATCHED_REPO" add -A >/dev/null 2>&1
+out="$(cd "$HOTHER" && bash "$DETECT" --repo "$UNMATCHED_REPO" 2>&1)"
+rc=$?
+assert_exit "unmatched bracket glob: scan exits 0" 0 "$rc"
+assert_contains "unmatched bracket glob: literal [ path is declined" "$out" "Declined: file=docs/[draft/wip.md cause=excluded-glob"
+assert_contains "unmatched bracket glob: non-excluded file still reports finding" "$out" "Finding: rule=ai-slop/audit/rule-em-dash file=docs/guide.md"
+
+CI_ERE_REPO="$TEST_TMPDIR/ci-ere-repo"
+make_repo "$CI_ERE_REPO"
+mkdir -p "$CI_ERE_REPO/docs/conventions"
+printf 'phrase_add:\n  - "[[:upper:]]{4} magic"\n' >"$CI_ERE_REPO/docs/conventions/ai-slop.yaml"
+printf '# Case test\n\nLine with ABCD magic here.\nLine with abcd magic here.\nLine with 1234 magic here.\n' >"$CI_ERE_REPO/docs/sample.md"
+git -C "$CI_ERE_REPO" add -A >/dev/null 2>&1
+out="$(cd "$HOTHER" && bash "$DETECT" --repo "$CI_ERE_REPO" 2>&1)"
+rc=$?
+assert_exit "phrase_add [[:upper:]]: scan exits 0" 0 "$rc"
+assert_contains "phrase_add [[:upper:]]: matches uppercase ABCD magic" "$out" "Finding: rule=ai-slop/audit/rule-model-era-phrases file=docs/sample.md line=3"
+assert_contains "phrase_add [[:upper:]]: matches lowercase abcd magic" "$out" "Finding: rule=ai-slop/audit/rule-model-era-phrases file=docs/sample.md line=4"
+assert_not_contains "phrase_add [[:upper:]]: does not match digits 1234 magic" "$out" "line=5"
 
 echo
 TOTAL=$((CASE_NUM + SKIPPED))
