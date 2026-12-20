@@ -7,6 +7,7 @@ import importlib.util
 import io
 import json
 import os
+import shutil
 import subprocess
 import tempfile
 import unittest
@@ -79,9 +80,10 @@ class CountTest(unittest.TestCase):
         self.tmp.cleanup()
 
     def git(self, *args: str) -> None:
-        subprocess.run(
+        git_bin = shutil.which("git") or "git"
+        subprocess.run(  # noqa: S603  # test invokes git against temp repo
             [
-                "git",
+                git_bin,
                 "-C",
                 self.repo,
                 "-c",

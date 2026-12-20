@@ -1,6 +1,7 @@
 """Splits each step's source time into segments (move, click, typing, settle, hold) and gives each its output
 seconds. Nothing between a navigating click and its settled page, and no loading window, is left in."""
 
+import itertools
 from collections.abc import Sequence
 from dataclasses import dataclass
 from typing import Any
@@ -109,7 +110,7 @@ class SegmentPlan:
             self._played(modal_t, type_t, pacing["open_modal"] * (1 - frac), s, "modal")
         keys = [e["t"] for e in self.replay.by[s] if e["name"] == "key"] or [type_t]
         bounds = [type_t, *keys[1:], self.replay.first(s, "typed")["t"]]
-        for k0, k1 in zip(bounds, bounds[1:], strict=False):
+        for k0, k1 in itertools.pairwise(bounds):
             self._add(k0, k1, 1 / pacing["type_cps"], s, "type")
 
     def _after_action(self, stp: Step) -> None:

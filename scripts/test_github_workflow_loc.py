@@ -4,6 +4,7 @@
 from __future__ import annotations
 
 import os
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -22,7 +23,10 @@ class GithubWorkflowLocTest(unittest.TestCase):
     def setUp(self) -> None:
         self._tmp = tempfile.TemporaryDirectory()
         self.repo = Path(self._tmp.name)
-        subprocess.run(["git", "init", "-q", str(self.repo)], check=True)
+        git_bin = shutil.which("git") or "git"
+        subprocess.run(  # noqa: S603  # test invokes git init on temp repo
+            [git_bin, "init", "-q", str(self.repo)], check=True
+        )
 
     def tearDown(self) -> None:
         self._tmp.cleanup()
@@ -33,10 +37,13 @@ class GithubWorkflowLocTest(unittest.TestCase):
         path.write_text(text, encoding="utf-8")
 
     def stage(self) -> None:
-        subprocess.run(["git", "-C", str(self.repo), "add", "-A"], check=True)
+        git_bin = shutil.which("git") or "git"
+        subprocess.run(  # noqa: S603  # test invokes git add on temp repo
+            [git_bin, "-C", str(self.repo), "add", "-A"], check=True
+        )
 
     def run_counter(self) -> subprocess.CompletedProcess[str]:
-        return subprocess.run(
+        return subprocess.run(  # noqa: S603  # test invokes local github-workflow-loc.py
             [sys.executable, str(SCRIPT)],
             cwd=self.repo,
             capture_output=True,

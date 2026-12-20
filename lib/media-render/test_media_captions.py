@@ -61,9 +61,10 @@ class CaptionsTest(unittest.TestCase):
             Path(d, "c.ass").write_text(
                 mc.ass([(0.0, 1.0, cue)], w, h, band), encoding="utf-8"
             )
-            subprocess.run(
+            ffmpeg = shutil.which("ffmpeg") or "ffmpeg"
+            subprocess.run(  # noqa: S603  # fixed ffmpeg test fixture command
                 [
-                    "ffmpeg",
+                    ffmpeg,
                     "-v",
                     "error",
                     "-y",
