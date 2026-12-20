@@ -32,12 +32,6 @@ from validity_denials import (
     same_as_clean,
 )
 
-
-# Every record a test feeds the classifiers is copied from a captured trace in
-# fixtures/run-validity/traces/ and only the fields a scenario needs are changed:
-# IF6xuu.jsonl is cut from a recorded playbooks run (Claude Code 2.1.325) whose
-# Skill call was denied, so its init, tool_use, tool_result, and result records
-# carry the envelope the real producer writes.
 TRACES = Path(__file__).resolve().parent / "fixtures" / "run-validity" / "traces"
 
 
@@ -272,8 +266,6 @@ class MatcherAndOrchestrationTest(unittest.TestCase):
                 {"name": "g1", "type": "regex", "config": {"target": "last_message"}}
             ],
         }
-        # The Bash call and its sandbox-denied result as network-denied.jsonl
-        # records them, a non-error result whose text carries the violation.
         trace = _captured("network-denied.jsonl")
         run = _run(arm="with", trace=trace, case=case)
         net = network_denials(run)
