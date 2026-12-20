@@ -11,6 +11,8 @@ from __future__ import annotations
 
 import json
 import os
+import shutil
+import signal
 import subprocess
 import sys
 from collections.abc import Callable, Mapping, Sequence
@@ -56,13 +58,81 @@ class InvalidWrapperError(ValueError):
     """Raised when key_wrapper is malformed or contains shell syntax."""
 
 
+def _kill_process_tree(proc: subprocess.Popen[str]) -> None:
+    if os.name == "nt":
+        taskkill = shutil.which("taskkill")
+        if taskkill:
+            subprocess.run(  # noqa: S603 - validated argv, no shell
+                [taskkill, "/F", "/T", "/PID", str(proc.pid)],
+                check=False,
+                stdin=subprocess.DEVNULL,
+                stdout=subprocess.DEVNULL,
+                stderr=subprocess.DEVNULL,
+            )
+        proc.kill()
+        return
+    try:
+        os.killpg(proc.pid, signal.SIGKILL)
+    except ProcessLookupError:
+        pass
+    except OSError:
+        proc.kill()
+
+
+def _run_process_tree(
+    cmd: Sequence[str],
+    **kwargs: object,
+) -> subprocess.CompletedProcess[str]:
+    env_opt = cast(Mapping[str, str] | None, kwargs.get("env"))
+    stdin_opt = cast(int | None, kwargs.get("stdin"))
+    stdout_opt = cast(int | None, kwargs.get("stdout"))
+    stderr_opt = cast(int | None, kwargs.get("stderr"))
+    if kwargs.get("capture_output"):
+        stdout_opt = subprocess.PIPE
+        stderr_opt = subprocess.PIPE
+    timeout_opt = cast(float | None, kwargs.get("timeout"))
+    if os.name == "nt":
+        flags = getattr(subprocess, "CREATE_NEW_PROCESS_GROUP", 0)
+        proc = subprocess.Popen(  # noqa: S603 - validated argv, no shell
+            cmd,
+            env=env_opt,
+            stdin=stdin_opt,
+            stdout=stdout_opt,
+            stderr=stderr_opt,
+            text=True,
+            creationflags=flags,
+        )
+    else:
+        proc = subprocess.Popen(  # noqa: S603 - validated argv, no shell
+            cmd,
+            env=env_opt,
+            stdin=stdin_opt,
+            stdout=stdout_opt,
+            stderr=stderr_opt,
+            text=True,
+            start_new_session=True,
+        )
+    try:
+        out, err = proc.communicate(timeout=timeout_opt)
+    except subprocess.TimeoutExpired:
+        _kill_process_tree(proc)
+        out, err = proc.communicate()
+        raise subprocess.TimeoutExpired(
+            cmd,
+            0.0 if timeout_opt is None else timeout_opt,
+            output=out,
+            stderr=err,
+        ) from None
+    return subprocess.CompletedProcess(cmd, proc.returncode, out, err)
+
+
 @dataclass(frozen=True)
 class ProbeEnv:
     """Execution environment overrides for wrapper resolution and testing."""
 
     env: Mapping[str, str] | None = None
     platform: str | None = None
-    run_child: Callable[..., subprocess.CompletedProcess[str]] = subprocess.run
+    run_child: Callable[..., subprocess.CompletedProcess[str]] = _run_process_tree
 
 
 def normalize_option(raw: str | None) -> str:

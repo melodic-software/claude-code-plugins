@@ -4,6 +4,7 @@ import stat
 import subprocess
 import sys
 import tempfile
+import time
 import unittest
 from pathlib import Path
 
@@ -299,6 +300,38 @@ class CheckKey(unittest.TestCase):
             )
             self.assertTrue(present)
             self.assertNotIn(sample_key, detail)
+
+    @unittest.skipUnless(os.name == "posix", "POSIX process-group kill")
+    def test_timeout_terminates_spawned_child_process_tree(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            bindir = Path(tmp)
+            marker = bindir / "grandchild-wrote.txt"
+            wrapper = bindir / "spawn-wrapper"
+            wrapper.write_text(
+                f"#!{sys.executable}\n"
+                "import subprocess, sys, time\n"
+                "sep = sys.argv.index('--')\n"
+                "child = subprocess.Popen(sys.argv[sep + 1:])\n"
+                "time.sleep(5)\n"
+                "child.wait()\n",
+                encoding="utf-8",
+            )
+            wrapper.chmod(0o755)
+            child_argv = [
+                sys.executable,
+                "-c",
+                f"import pathlib, time; time.sleep(0.4); pathlib.Path({str(marker)!r}).write_text('leaked', encoding='utf-8')",
+            ]
+            with self.assertRaises(subprocess.TimeoutExpired):
+                key_wrapper.run_wrapped(
+                    '["spawn-wrapper", "--"]',
+                    "ELEVENLABS_API_KEY",
+                    child_argv,
+                    key_wrapper.ProbeEnv(env={"PATH": str(bindir)}),
+                    timeout=0.1,
+                )
+            time.sleep(0.6)
+            self.assertFalse(marker.exists())
 
 
 if __name__ == "__main__":
