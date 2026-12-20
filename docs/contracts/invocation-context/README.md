@@ -128,6 +128,14 @@ anti-candidate wins.
 - Omit `context` unless every "when fork pays" test holds and no anti-candidate class applies.
 - When `context: fork` is set, write `background: false` unless a recorded skill-specific
   confirmation chooses async.
+- For inline skills that hold a human approval gate, run an interactive interview, or depend on
+  conversation-bound tools (anti-candidate classes 1 and 2 above), also write `background: false` so
+  Desktop, cloud, and Remote Control sessions cannot detach them into the background (narrows only:
+  keeps human gates in the conversation; pointer:
+  [changelog 2.1.337](https://code.claude.com/docs/en/changelog#2-1-337), item `2.1.337-005`, and
+  [skills#frontmatter-reference](https://code.claude.com/docs/en/skills#frontmatter-reference), as of
+  2026-12-20; recheck when `skills#frontmatter-reference` documents `background: false` on inline
+  skills).
 - Do not set `agent: Explore` or `agent: Plan` on a skill whose steps need tools those agents
   strip; the default `general-purpose` is the pilot's choice.
 - State in the body that the run has no parent history, so `$ARGUMENTS` and the working tree are
