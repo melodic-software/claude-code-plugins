@@ -1,6 +1,6 @@
 """Own-sandbox, own-copy, and own-root permission denial classifiers.
 
-Python 3.9+, standard library only.
+Python 3.8+, standard library only.
 """
 
 from __future__ import annotations

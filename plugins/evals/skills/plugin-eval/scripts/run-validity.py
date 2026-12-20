@@ -301,31 +301,75 @@ from pathlib import Path
 from typing import Any, Sequence
 
 MIN_PYTHON = (3, 8)
+if sys.version_info < MIN_PYTHON:
+    if __name__ == "__main__":
+        sys.stderr.write(
+            "error: run-validity needs Python %d.%d or newer\n" % MIN_PYTHON
+        )
+        sys.exit(2)
+    raise RuntimeError("run-validity needs Python %d.%d or newer" % MIN_PYTHON)
+
 _HERE = Path(__file__).resolve().parent
+_SIBLING_PREFIX = "_plugin_eval_run_validity_"
+_SIBLING_NAMES = (
+    "shell_words",
+    "bash_reads",
+    "bash_paths",
+    "validity_case",
+    "denial_sandbox",
+    "denial_matchers",
+    "denial_extract",
+    "denial_report",
+    "validity_denials",
+)
 
 
 def _load_sibling(name: str) -> Any:
-    if name in sys.modules:
-        return sys.modules[name]
+    key = _SIBLING_PREFIX + name
+    if key in sys.modules:
+        return sys.modules[key]
     path = _HERE / f"{name}.py"
-    spec = importlib.util.spec_from_file_location(name, path)
+    spec = importlib.util.spec_from_file_location(key, path)
     if spec is None or spec.loader is None:
         raise ImportError(f"cannot load sibling module {path}")
     module = importlib.util.module_from_spec(spec)
-    sys.modules[name] = module
-    spec.loader.exec_module(module)
+    sys.modules[key] = module
+    try:
+        spec.loader.exec_module(module)
+    except BaseException:
+        sys.modules.pop(key, None)
+        raise
     return module
 
 
-_shell_words = _load_sibling("shell_words")
-_bash_reads = _load_sibling("bash_reads")
-_bash_paths = _load_sibling("bash_paths")
-_validity_case = _load_sibling("validity_case")
-_denial_sandbox = _load_sibling("denial_sandbox")
-_denial_matchers = _load_sibling("denial_matchers")
-_denial_extract = _load_sibling("denial_extract")
-_denial_report = _load_sibling("denial_report")
-_validity_denials = _load_sibling("validity_denials")
+def _load_siblings() -> dict[str, Any]:
+    missing = object()
+    saved = {name: sys.modules.get(name, missing) for name in _SIBLING_NAMES}
+    loaded: dict[str, Any] = {}
+    try:
+        for name in _SIBLING_NAMES:
+            module = _load_sibling(name)
+            loaded[name] = module
+            sys.modules[name] = module
+    finally:
+        for name, previous in saved.items():
+            if previous is missing:
+                sys.modules.pop(name, None)
+            else:
+                sys.modules[name] = previous
+    return loaded
+
+
+_SIBLINGS = _load_siblings()
+_shell_words = _SIBLINGS["shell_words"]
+_bash_reads = _SIBLINGS["bash_reads"]
+_bash_paths = _SIBLINGS["bash_paths"]
+_validity_case = _SIBLINGS["validity_case"]
+_denial_sandbox = _SIBLINGS["denial_sandbox"]
+_denial_matchers = _SIBLINGS["denial_matchers"]
+_denial_extract = _SIBLINGS["denial_extract"]
+_denial_report = _SIBLINGS["denial_report"]
+_validity_denials = _SIBLINGS["validity_denials"]
 
 shell_tokens = _shell_words.shell_tokens
 assignment = _shell_words.assignment

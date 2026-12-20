@@ -1,6 +1,6 @@
 """Permission denial classification facade and check_denials orchestration.
 
-Python 3.9+, standard library only.
+Python 3.8+, standard library only.
 """
 
 from __future__ import annotations
@@ -115,7 +115,7 @@ __all__ = [
 
 
 class DenialOptions(NamedTuple):
-    plugin_names: tuple[str, ...] = ()
+    plugin_names: Sequence[object] = ()
     flags: frozenset[str] = frozenset()
     scope: list[str] | None = None
 
@@ -185,7 +185,7 @@ def check_denials(
     cfg = _ClassifyConfig(
         roots=roots,
         root=root,
-        absent={n.lower() for n in opts.plugin_names if n},
+        absent={n.lower() for n in opts.plugin_names if isinstance(n, str) and n},
         own_copy_search_warns="own-copy-search-warns" in opts.flags,
         count_unread="count-unread-denials" in opts.flags,
     )

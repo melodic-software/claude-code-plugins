@@ -1,6 +1,6 @@
 """Redaction and summary/verdict formatting helpers for permission denial checks.
 
-Python 3.9+, standard library only.
+Python 3.8+, standard library only.
 """
 
 from __future__ import annotations
@@ -72,11 +72,21 @@ def load_redactor(path: str = REDACT_PY) -> Any:
         sys.modules[spec.name] = module
         spec.loader.exec_module(module)
         redactor = module.load_redactor()
-    except (OSError, ImportError, SyntaxError, AttributeError):
+        fail_closed = redactor.fail_closed
+    except (
+        OSError,
+        ImportError,
+        SyntaxError,
+        AttributeError,
+        ValueError,
+        TypeError,
+        KeyError,
+        RuntimeError,
+    ):
         return None
     finally:
         sys.modules.pop("plugin_eval_redact", None)
-    return None if redactor.fail_closed else redactor
+    return None if fail_closed else redactor
 
 
 def shown_text(text: str, redactor: Any) -> str:

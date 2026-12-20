@@ -6,6 +6,7 @@ from __future__ import annotations
 
 import copy
 import json
+import tempfile
 import unittest
 from pathlib import Path
 from typing import Any
@@ -18,6 +19,7 @@ from validity_denials import (
     forbidden_denial,
     grader_reads,
     in_every_run,
+    load_redactor,
     network_denials,
     own_config_read_denial,
     own_copy_denial,
@@ -273,30 +275,50 @@ class MatcherAndOrchestrationTest(unittest.TestCase):
         self.assertEqual(net[0][4], ("network-outbound", ("xtomd.com:443",)))
         self.assertFalse(grader_reads(run, net[0], None))
 
-    def test_same_as_clean_in_every_run_and_check_denials_scope(self) -> None:
-        case: dict[str, Any] = {"name": "case-a", "graders": []}
-        denied_trace = [
+    def _denied_hosts_trace(self) -> list[dict[str, Any]]:
+        return [
             _init(),
             _tool_use("u1", "Read", {"file_path": "/etc/hosts"}),
             _tool_result("u1", "denied by your permission settings", is_error=True),
             _result(),
         ]
-        clean_trace = [_init(), _result()]
+
+    def test_same_as_clean(self) -> None:
+        case: dict[str, Any] = {"name": "case-a", "graders": []}
         r_denied = _run(
-            arm="without", trace=denied_trace, case=case, row={"score": 1.0}
+            arm="without",
+            trace=self._denied_hosts_trace(),
+            case=case,
+            row={"score": 1.0},
         )
-        r_clean = _run(arm="without", trace=clean_trace, case=case, row={"score": 1.0})
+        r_clean = _run(
+            arm="without", trace=[_init(), _result()], case=case, row={"score": 1.0}
+        )
         found = {r_denied: denials(r_denied), r_clean: denials(r_clean)}
         self.assertTrue(
             same_as_clean(r_denied, found, [r_denied, r_clean], ["/plug/p"])
         )
 
+    def test_in_every_run(self) -> None:
+        case: dict[str, Any] = {"name": "case-a", "graders": []}
+        denied_trace = self._denied_hosts_trace()
+        r_without = _run(
+            arm="without", trace=denied_trace, case=case, row={"score": 1.0}
+        )
         r_with = _run(arm="with", trace=denied_trace, case=case, row={"score": 0.5})
-        found_both = {r_with: denials(r_with), r_denied: denials(r_denied)}
+        found_both = {r_with: denials(r_with), r_without: denials(r_without)}
         self.assertTrue(
-            in_every_run(r_with, found_both, [r_with, r_denied], ["/plug/p"])
+            in_every_run(r_with, found_both, [r_with, r_without], ["/plug/p"])
         )
 
+    def test_check_denials_fail_records_scope(self) -> None:
+        case: dict[str, Any] = {"name": "case-a", "graders": []}
+        r_with = _run(
+            arm="with",
+            trace=self._denied_hosts_trace(),
+            case=case,
+            row={"score": 0.5},
+        )
         scope: list[str] = []
         status, _, _, reason = check_denials(
             [r_with], ["/plug/p"], None, DenialOptions(scope=scope)
@@ -306,10 +328,49 @@ class MatcherAndOrchestrationTest(unittest.TestCase):
         assert reason is not None
         self.assertIn("with-arm Read", reason)
 
-        status_ok, _, _, reason_ok = check_denials([r_clean], ["/plug/p"], None)
+    def test_check_denials_pass_preserves_scope(self) -> None:
+        case: dict[str, Any] = {"name": "case-a", "graders": []}
+        r_clean = _run(
+            arm="without", trace=[_init(), _result()], case=case, row={"score": 1.0}
+        )
+        scope = ["case-a"]
+        status_ok, _, _, reason_ok = check_denials(
+            [r_clean], ["/plug/p"], None, DenialOptions(scope=scope)
+        )
         self.assertEqual(status_ok, "PASS")
         self.assertIsNone(reason_ok)
-        self.assertTrue(json.dumps(scope))
+        self.assertEqual(scope, ["case-a"])
+
+    def test_check_denials_ignores_non_string_plugin_names(self) -> None:
+        case: dict[str, Any] = {"name": "case-a", "graders": []}
+        trace = [
+            _init(),
+            _tool_use("u1", "Bash", {"command": "find /etc -name '*demo*' | head -5"}),
+            _tool_result("u1", "denied by your permission settings", is_error=True),
+            _result(),
+        ]
+        run = _run(arm="without", trace=trace, case=case, row={"score": 1.0})
+        status, _, _, _ = check_denials(
+            [run],
+            ["/plug/demo"],
+            None,
+            DenialOptions(plugin_names=(None, 42, "", "Demo")),
+        )
+        self.assertEqual(status, "WARN")
+
+    def test_load_redactor_fails_closed_on_value_error(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            bad_rules = Path(tmp) / "bad-rules.json"
+            bad_rules.write_text("{not valid json", encoding="utf-8")
+            bad_module = Path(tmp) / "bad_redact.py"
+            bad_module.write_text(
+                "import json\n"
+                "from pathlib import Path\n"
+                "def load_redactor():\n"
+                f"    json.loads(Path({str(bad_rules)!r}).read_text(encoding='utf-8'))\n",
+                encoding="utf-8",
+            )
+            self.assertIsNone(load_redactor(str(bad_module)))
 
 
 if __name__ == "__main__":

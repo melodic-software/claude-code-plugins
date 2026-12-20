@@ -1,6 +1,6 @@
 """Trace denial extraction and cross-run / probe denial matchers.
 
-Python 3.9+, standard library only.
+Python 3.8+, standard library only.
 """
 
 from __future__ import annotations

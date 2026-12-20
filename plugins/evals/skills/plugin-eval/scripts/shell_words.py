@@ -1,6 +1,6 @@
 """Pure Bash command lexer, variable expander, and opening-assignment tracker.
 
-Python 3.9+, standard library only.
+Python 3.8+, standard library only.
 """
 
 from __future__ import annotations
@@ -8,13 +8,13 @@ from __future__ import annotations
 import re
 import shlex
 from dataclasses import dataclass, field
-from typing import Literal, Sequence, Tuple, Union
+from typing import List, Literal, Optional, Sequence, Tuple, Union
 
-WordPart = Tuple[str, Union[str, None]]
+WordPart = Tuple[str, Optional[str]]
 OpToken = Tuple[Literal["op"], str]
-WordToken = Tuple[Literal["word"], list[WordPart]]
+WordToken = Tuple[Literal["word"], List[WordPart]]
 Token = Union[OpToken, WordToken]
-ShellWord = Tuple[str, bool, Union[int, None]]
+ShellWord = Tuple[str, bool, Optional[int]]
 InlineItem = Tuple[str, str]
 SegmentWord = Union[str, Tuple[WordPart, ...], None]
 CommandSegment = Tuple[Tuple[SegmentWord, ...], bool, bool]
