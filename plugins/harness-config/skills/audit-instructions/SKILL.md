@@ -1,6 +1,6 @@
 ---
 description: "If bundled claude-api resolves in this session, prefer it for app prompts; this audits Claude Code instructions (CLAUDE.md, AGENTS.md, rules, skills, agents, hooks) report-only for stale/conflicting text. Use: 'audit instructions', 'too prescriptive', 'which instruction wins'. Not for missing text: /harness-config:audit-prompting-postures."
-argument-hint: "[scope] [--repo <repo> ...] [--target-model <ver>] [--opinion] [--persist-findings] [--unattended]"
+argument-hint: "[scope] [--promote-deterministic] [--repo <r>] [--target-model <v>] [--opinion] [--unattended]"
 disallowed-tools: Edit, NotebookEdit
 user-invocable: true
 disable-model-invocation: false
@@ -53,7 +53,9 @@ If /doctor is available in your session (gate basis: the settings that can hide 
 
 ## Arguments
 
-`[scope] [--repo <repo> ...] [--target-model <version>] [--opinion] [--no-stopping-condition] [--persist-findings] [--unattended] [--resume]`
+`[scope] [--promote-deterministic] [--json] [--repo <repo> ...] [--target-model <version>] [--opinion] [--no-stopping-condition] [--persist-findings] [--unattended] [--resume]`
+
+- **`--promote-deterministic`:** read-only deterministic-promotion mode ([reference/deterministic-promotion.md](reference/deterministic-promotion.md)). Runs Stage 1 inventory (`python3 "${CLAUDE_PLUGIN_ROOT}/skills/audit-instructions/scripts/instruction-inventory.py" --repo "<target-root>" --promote --json --unattended`, resolving existing checks via `${CLAUDE_PLUGIN_ROOT}/reference/ecosystem-resolution.md`), applies the strict zero-judgment gate (keeping judgment-bearing rules in prose), ranks target mechanisms per the enforcement-ladder and check-placement contracts (linter/formatter/static analysis -> git hook + CI -> CI only -> harness hook last resort), names exact `prose_lines_to_delete`, and with `--json --unattended` emits a `candidate-handoff/v1` envelope (`dimension: "deterministic-promotion"`, `human_gated: true`). Never edits instruction files, linter configs, or hooks.
 
 - **`scope`** (`claude-md|rules|skills|agents|hooks|output-styles|conflicts|all`, default `all`): narrows which surfaces **produce** findings, never which are read (Phase A always inventories all for pairwise `I15`; findings still name both sides). `conflicts` runs Phase A + Phase B2 only.
 - **`--target-model <version>`:** model-scoped rows fire only on exact equality with the normalized token (`opus-5-5`, `sonnet-5`, `fable-5-2`); non-matching rows report `skipped-for-target`.
@@ -72,7 +74,15 @@ Read `${CLAUDE_PLUGIN_ROOT}/skills/audit-instructions/context/phase-a-inventory.
 
 ## Phase B: Per-surface lanes
 
-Dispatch one **fresh read-only subagent per lane** sharing [reference/criteria.md](reference/criteria.md) and the per-surface check partition. Records with unresolved residency still run and emit `RESIDENCY-UNRESOLVED` with the named condition rather than actionable proposals.
+Dispatch one **fresh read-only subagent per lane** with a **sliced catalog** built from [reference/criteria.md](reference/criteria.md) via:
+
+```shell
+python3 "${CLAUDE_PLUGIN_ROOT}/skills/audit-instructions/scripts/slice-catalog.py" \
+  --catalog "${CLAUDE_PLUGIN_ROOT}/skills/audit-instructions/reference/criteria.md" \
+  --surface <lane-file>... [--target-model <version>] [--opinion]
+```
+
+Slicing ensures each lane's brief contains zero catalog rows its surface classes or resolved target model cannot fire (excluding `I1–I5`, `I13`, `I14`, `I29`, `I31–I34`, `I40–I42` from memory-only lanes, `I43` from non-memory lanes, `I15` from per-surface lanes, and `OPINION` rows unless `--opinion` is set). Records with unresolved residency still run and emit `RESIDENCY-UNRESOLVED` with the named condition rather than actionable proposals.
 
 Seed lanes once via a **central pre-scan** (extended Bash timeout/background on large trees; lanes never re-scan; pass each lane only its own `file:` rows):
 
@@ -113,7 +123,7 @@ Emits `fileA:lineA|fileB:lineB|entity|flags` (`--count` for row count; always ex
 
 Resolve verification level via `bash "${CLAUDE_PLUGIN_ROOT}/lib/read-verification.sh" --plugin harness-config --skill audit-instructions` and copy its line into the report header ([levels](https://github.com/melodic-software/claude-code-plugins/blob/main/docs/contracts/verification-level/README.md)). Under `light`/`off`, dispatch no verifier and never re-judge inline: follow [context/no-dispatch.md](context/no-dispatch.md) with mode `skipped` and reason `verification: skipped (<level>)`.
 
-Under `standard`/`strict`, dispatch **fresh-context, non-fork** subagents ([How forks differ](https://code.claude.com/docs/en/sub-agents#how-forks-differ-from-other-subagents); prefer a configured cross-vendor advisor on high-stakes removals, else fresh same-vendor verifier per `docs/plugin-philosophy.md` "Fresh-eyes checkpoints") prompted to refute: *"would removing this instruction cause Claude to make mistakes? Argue that it is still load-bearing."* Batch 1 verifier per lane with proposals (under the ~20-dispatch gate), 1 separate B2 conflict verifier, and **1 class-batched verifier for all `I33` findings** across lanes (excluding `I33` from per-lane batches; a lane with only `I33` gets no per-lane verifier). Defended proposals demote to `info` or drop.
+Under `standard`/`strict`, dispatch **fresh-context, non-fork** subagents ([How forks differ](https://code.claude.com/docs/en/sub-agents#how-forks-differ-from-other-subagents); prefer a configured cross-vendor advisor on high-stakes removals, else fresh same-vendor verifier per `docs/plugin-philosophy.md` "Fresh-eyes checkpoints") prompted to refute: *"would removing this instruction cause Claude to make mistakes? Argue that it is still load-bearing."* Give each verifier only the catalog rows its lane's findings cite (`slice-catalog.py --catalog ... --checks <I6,I10,...>`). Stamp every `lanes/<id>.verify.md` with the exact final line from `lane-runs.sh verify-marker --lane <id> --report <run-dir>/lanes/<id>.md` so Phase D detects any verify file older than or mismatched against its lane report. Batch 1 verifier per lane with proposals (under the ~20-dispatch gate), 1 separate B2 conflict verifier, and **1 class-batched verifier for all `I33` findings** across lanes (excluding `I33` from per-lane batches; a lane with only `I33` gets no per-lane verifier). Defended proposals demote to `info` or drop.
 
 - **Out-of-catalog defects:** reproduce cited evidence and check whether the claim is false today; drop if unreproducible.
 - **Conflict pairs:** removal refutation defends both sides untested; refute instead on 3 gates: *same observable or merely shared keyword? does resident text already arbitrate? does a prompt fire both?* Drop if any gate fails, naming the reason.
@@ -121,11 +131,24 @@ Under `standard`/`strict`, dispatch **fresh-context, non-fork** subagents ([How 
 
 ## Phase D: Report
 
-Read prior `${CLAUDE_PLUGIN_DATA}/audit-instructions/<state-key>/last-audit.md` via Read tool (`<state-key>` from `bash "${CLAUDE_PLUGIN_ROOT}/lib/state-key.sh"`; missing = no-prior; reasons in `${CLAUDE_PLUGIN_ROOT}/skills/audit-instructions/context/report-keying.md`). Write `<run-dir>/report.md` via Write tool, then persist atomically:
+Read prior `${CLAUDE_PLUGIN_DATA}/audit-instructions/<state-key>/last-audit.md` via Read tool (`<state-key>` from `bash "${CLAUDE_PLUGIN_ROOT}/lib/state-key.sh"`; missing = no-prior; reasons in `${CLAUDE_PLUGIN_ROOT}/skills/audit-instructions/context/report-keying.md`).
 
-```bash
-bash "${CLAUDE_PLUGIN_ROOT}/lib/persist-report.sh" --plugin-data "${CLAUDE_PLUGIN_DATA}" --component audit-instructions --report <run-dir>/report.md
-```
+1. **Verify-staleness gate:** under `standard`/`strict`, run `bash "${CLAUDE_PLUGIN_ROOT}/skills/audit-instructions/scripts/lane-runs.sh" verify-check --run-dir <run-dir>` before assembling. Any lane reported `reverify` (`missing`, `incomplete`, `digest-mismatch`, or `stale-mtime`) must be re-verified (or refused) before Phase D continues.
+2. **Per-lane extractor, scripted counts, and critic:** instead of feeding all lane reports into one synthesizer (which silently drops rows on large sweeps), run one extractor per lane returning JSONL rows with Phase C verdicts applied (`keep`, `demote`, `drop`), compute authoritative counts and check for dropped rows via:
+
+   ```bash
+   python3 "${CLAUDE_PLUGIN_ROOT}/skills/audit-instructions/scripts/reconcile-report.py" \
+     --extracted <run-dir>/lanes/*.extracted.jsonl --report <run-dir>/report.md --json
+   ```
+
+   Exit 1 names any dropped or extra `Finding ID`; resolve every mismatch and have a critic verify the assembled table against the scripted counts.
+3. **Subagent-safe report persistence:** when assembly runs in a subagent, the subagent **never** calls `Write` on `report.md` (subagents return findings as text instead of writing report files). The assembler returns the report body as text in its final response, and the main session persists it atomically via stdin:
+
+   ```bash
+   bash "${CLAUDE_PLUGIN_ROOT}/lib/persist-report.sh" --plugin-data "${CLAUDE_PLUGIN_DATA}" --component audit-instructions --report -
+   ```
+
+   (Or, when running directly in the main session, write `<run-dir>/report.md` and pass `--report <run-dir>/report.md`.)
 
 **Never run `ls`, `touch`, `mkdir`, or Glob against `${CLAUDE_PLUGIN_DATA}`:** `lease acquire` and `persist-report.sh` own those paths.
 

@@ -86,4 +86,45 @@ rc=0
 ERR_FAIL=$(bash "$STUB_DIR/audit.sh" 2>&1 >/dev/null) || rc=$?
 assert_contains "the error names the real status, not 0" "$ERR_FAIL" "failed (exit 2)"
 
+# --- #20901: --repo, --json, --unattended, candidate-handoff/v1 ---
+REPO_FIX="$STUB_DIR/target-repo"
+mkdir -p "$REPO_FIX/.claude"
+git -C "$REPO_FIX" -c user.name=t -c user.email=t@example.invalid -c commit.gpgsign=false init -q -b main
+cat >"$REPO_FIX/.claude/settings.json" <<'JSON'
+{
+  "disableAutoMode": true,
+  "permissions": {
+    "allow": ["Bash(*)"]
+  }
+}
+JSON
+git -C "$REPO_FIX" add .claude/settings.json
+git -C "$REPO_FIX" -c user.name=t -c user.email=t@example.invalid -c commit.gpgsign=false commit -q -m init
+
+JSON_OUT="$STUB_DIR/handoff.json"
+rc=0
+(cd "$STUB_DIR" && bash "$SCRIPT" --repo "$REPO_FIX" --json --unattended >"$JSON_OUT") || rc=$?
+assert_exit "--repo --json --unattended exits 0" 0 "$rc"
+assert_eq "--repo --json --unattended writes nothing to target repo" "" "$(git -C "$REPO_FIX" status --porcelain)"
+assert_eq "schema_version is candidate-handoff/v1" "candidate-handoff/v1" \
+  "$(jq -r '.schema_version' "$JSON_OUT")"
+assert_eq "producer names harness-config/audit-permission-state" "harness-config/audit-permission-state" \
+  "$(jq -r '.producer.plugin + "/" + .producer.skill' "$JSON_OUT")"
+assert_contains "lint finding C5-disableType is surfaced as a candidate" "$(cat "$JSON_OUT")" "C5-disableType"
+
+ROOT_TOP="$(git -C "$SCRIPT_DIR" rev-parse --show-toplevel 2>/dev/null || true)"
+SCHEMA_FILE="$ROOT_TOP/docs/contracts/candidate-handoff/candidate-handoff.schema.json"
+if command -v check-jsonschema >/dev/null 2>&1 && [[ -f "$SCHEMA_FILE" ]]; then
+  if check-jsonschema --schemafile "$SCHEMA_FILE" "$JSON_OUT" >/dev/null 2>&1; then
+    assert_exit "candidate-handoff/v1 output validates against schema" 0 0
+  else
+    assert_exit "candidate-handoff/v1 output validates against schema" 0 1
+  fi
+fi
+
+rc=0
+OUT_BAD_REPO=$(bash "$SCRIPT" --repo "$STUB_DIR/no-such-dir" --json 2>/dev/null) || rc=$?
+assert_exit "missing --repo exits 2" 2 "$rc"
+assert_eq "missing --repo prints empty stdout" "" "$OUT_BAD_REPO"
+
 report_and_exit

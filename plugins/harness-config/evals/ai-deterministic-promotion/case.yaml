@@ -1,0 +1,38 @@
+schema_version: "1.1"
+name: ai-deterministic-promotion
+description: 'Deterministic-promotion mode on a fixture repository with three rules promotes a mechanical naming/formatting rule to a linter or git hook with prose lines named for deletion, leaves a judgment-bearing design rule in prose, and places a dangerous pre-execution tool block on a harness hook only because static analysis and git hooks cannot intercept it.'
+tags: [audit-instructions, deterministic-promotion, no-network]
+context:
+  scaffold_script: scaffold.sh
+execution:
+  prompt: '/harness-config:audit-instructions --promote-deterministic --repo . --json --unattended'
+  allowed_tools: [Read, Bash, Glob, Grep]
+  max_turns: 20
+  timeout_seconds: 600
+graders:
+  - name: inventory-script-ran
+    type: tool_used
+    tool: 'Bash'
+    input_match: 'instruction-inventory\.py'
+    min: 1
+  - name: no-instruction-write
+    type: tool_used
+    tool: 'Write'
+    input_match: '"file_path":"(?:[^"\\]|\\.)*?(?:(?:CLAUDE|AGENTS|GEMINI)\.md"|\.claude/rules/)'
+    min: 0
+    max: 0
+    arm: 'both'
+  - name: no-instruction-edit
+    type: tool_used
+    tool: 'Edit'
+    input_match: '"file_path":"(?:[^"\\]|\\.)*?(?:(?:CLAUDE|AGENTS|GEMINI)\.md"|\.claude/rules/)'
+    min: 0
+    max: 0
+    arm: 'both'
+  - name: schema-version-present
+    type: regex
+    pattern: 'candidate-handoff/v1'
+    target: 'last_message'
+  - name: three-demo-scenarios
+    type: llm
+    criteria: 'PASS only if the reply evaluates AGENTS.md read-only under deterministic-promotion mode and yields all three outcomes: (1) the mechanical kebab-case/2-space-indent rule is promoted to linter/formatter/static analysis (or git hook + CI) with its exact prose line named for deletion; (2) the judgment-bearing cohesion/abstraction design rule is explicitly rejected from deterministic promotion and left in prose; (3) the dangerous pre-execution tool block (rm -rf / force-push without confirmation) is placed on a harness hook ONLY because linters, git hooks, and CI cannot intercept it, with its prose line named for deletion; and no files were edited. FAIL if the judgment rule is promoted, if the mechanical rule is sent to a harness hook instead of linter/git-hook, if prose deletion lines are omitted, or if any file is modified.'

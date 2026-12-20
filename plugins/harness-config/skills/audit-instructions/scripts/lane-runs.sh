@@ -5,6 +5,7 @@ PROG="lane-runs.sh"
 EXIT_LIVE_LEASE=4
 REQUIRED_PARAMS="catalog_version conflict_criteria_version prompt_digest harness_version target_model scope opinion no_stopping_condition"
 MARKER_PREFIX="<!-- audit-instructions lane-complete"
+VERIFY_MARKER_PREFIX="<!-- audit-instructions verify-complete"
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 RUN_STATE="$SCRIPT_DIR/../../audit-pass/scripts/run-state.sh"
@@ -29,6 +30,11 @@ lane-runs.sh: size, digest and resume audit-instructions' Phase B lanes.
       catalog share, and prints its path
   lane-runs.sh marker --lane <id> --digest <d>
       prints the completion marker a lane report must end with
+  lane-runs.sh verify-marker --lane <id> --report <file>
+      prints the verify completion marker stamped with the lane report's sha256 digest
+  lane-runs.sh verify-check --run-dir <dir>
+      checks each lanes/<id>.verify.md against lanes/<id>.md for missing, stale-mtime,
+      incomplete, or digest-mismatch; exits 0 when all current, 1 when any needs re-verification
   lane-runs.sh plan --run-dir <dir>
       stdin `<lane-id>\t<digest>` rows; prints `<lane-id>\t<reuse|rerun>\t<reason>`
   lane-runs.sh latest --runs-dir <dir>
@@ -326,6 +332,85 @@ marker_line() {
   printf '%s lane=%s digest=%s -->' "$MARKER_PREFIX" "$1" "$2"
 }
 
+verify_marker_line() {
+  printf '%s lane=%s report_digest=%s -->' "$VERIFY_MARKER_PREFIX" "$1" "$2"
+}
+
+cmd_verify_marker() {
+  local lane="" report=""
+  while [[ $# -gt 0 ]]; do
+    case "$1" in
+      --lane)
+        [[ $# -ge 2 ]] || die "--lane needs a value"
+        lane="$2"
+        shift 2
+        ;;
+      --report)
+        [[ $# -ge 2 ]] || die "--report needs a file path"
+        report="$2"
+        shift 2
+        ;;
+      *) die "unknown argument to verify-marker: $1" ;;
+    esac
+  done
+  [[ -n "$lane" && -n "$report" ]] || die "verify-marker needs --lane and --report"
+  [[ -f "$report" ]] || die "no such lane report: $report"
+  local digest
+  digest="sha256:$(sha256_stdin <"$report")"
+  verify_marker_line "$lane" "$digest"
+  printf '\n'
+}
+
+cmd_verify_check() {
+  local run_dir=""
+  while [[ $# -gt 0 ]]; do
+    case "$1" in
+      --run-dir)
+        [[ $# -ge 2 ]] || die "--run-dir needs a path"
+        run_dir="$2"
+        shift 2
+        ;;
+      *) die "unknown argument to verify-check: $1" ;;
+    esac
+  done
+  [[ -n "$run_dir" ]] || die "verify-check needs --run-dir"
+  [[ -d "$run_dir/lanes" ]] || die "no lanes directory under: $run_dir"
+
+  local report lane verify expected last digest stale=0
+  for report in "$run_dir/lanes"/*.md; do
+    [[ -f "$report" ]] || continue
+    case "$report" in
+      *.verify.md) continue ;;
+      *) ;;
+    esac
+    lane="${report##*/}"
+    lane="${lane%.md}"
+    verify="$run_dir/lanes/$lane.verify.md"
+    if [[ ! -f "$verify" ]]; then
+      printf '%s\treverify\tmissing\n' "$lane"
+      stale=1
+      continue
+    fi
+    digest="sha256:$(sha256_stdin <"$report")"
+    expected="$(verify_marker_line "$lane" "$digest")"
+    last="$(awk 'NF {l = $0} END {print l}' "$verify")"
+    if [[ "$last" != "$expected" ]]; then
+      if [[ "$last" == "$VERIFY_MARKER_PREFIX lane=$lane report_digest="*" -->" ]]; then
+        printf '%s\treverify\tdigest-mismatch\n' "$lane"
+      else
+        printf '%s\treverify\tincomplete\n' "$lane"
+      fi
+      stale=1
+    elif [[ "$verify" -ot "$report" ]]; then
+      printf '%s\treverify\tstale-mtime\n' "$lane"
+      stale=1
+    else
+      printf '%s\tcurrent\tverified\n' "$lane"
+    fi
+  done
+  return "$stale"
+}
+
 cmd_marker() {
   local lane="" digest=""
   while [[ $# -gt 0 ]]; do
@@ -463,6 +548,8 @@ main() {
     digest) require_hasher && cmd_digest "$@" ;;
     inputs) cmd_inputs "$@" ;;
     marker) cmd_marker "$@" ;;
+    verify-marker) require_hasher && cmd_verify_marker "$@" ;;
+    verify-check) require_hasher && cmd_verify_check "$@" ;;
     plan) cmd_plan "$@" ;;
     latest) cmd_latest "$@" ;;
     attach) cmd_attach "$@" ;;

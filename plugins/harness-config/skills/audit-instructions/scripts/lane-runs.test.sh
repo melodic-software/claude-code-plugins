@@ -280,6 +280,41 @@ assert_exit "partition with no sha256sum or shasum is refused" 2 "$rc"
 assert_eq "partition with no hasher prints no lanes" "" "$OUT"
 assert_contains "partition with no hasher names the missing tools" "$(cat "$TEST_TMPDIR/nohash.err")" "neither sha256sum nor shasum is on PATH"
 
+# --- #20511: verify-marker & verify-check staleness detection ---
+VRUN="$TEST_TMPDIR/verify-run"
+mkdir -p "$VRUN/lanes"
+printf '# Lane alpha\nfinding 1\n' >"$VRUN/lanes/alpha.md"
+VMARK="$(bash "$LR" verify-marker --lane alpha --report "$VRUN/lanes/alpha.md")"
+printf '# Verify alpha\nkeep 1\n%s\n' "$VMARK" >"$VRUN/lanes/alpha.verify.md"
+
+rc=0
+VOUT="$(bash "$LR" verify-check --run-dir "$VRUN")" || rc=$?
+assert_exit "verify-check exits 0 when verify file matches digest and mtime" 0 "$rc"
+assert_contains "verify-check marks current lane verified" "$VOUT" $'alpha\tcurrent\tverified'
+
+# Modify lane report so verify digest is stale
+printf 'finding 2\n' >>"$VRUN/lanes/alpha.md"
+rc=0
+VOUT="$(bash "$LR" verify-check --run-dir "$VRUN")" || rc=$?
+assert_exit "verify-check exits 1 when lane report digest changed" 1 "$rc"
+assert_contains "verify-check detects digest-mismatch" "$VOUT" $'alpha\treverify\tdigest-mismatch'
+
+# Re-stamp digest but make verify file older than lane report (stale mtime)
+VMARK2="$(bash "$LR" verify-marker --lane alpha --report "$VRUN/lanes/alpha.md")"
+printf '# Verify alpha\nkeep 2\n%s\n' "$VMARK2" >"$VRUN/lanes/alpha.verify.md"
+touch -t 202001010000 "$VRUN/lanes/alpha.verify.md"
+rc=0
+VOUT="$(bash "$LR" verify-check --run-dir "$VRUN")" || rc=$?
+assert_exit "verify-check exits 1 when verify file is older than lane report" 1 "$rc"
+assert_contains "verify-check detects stale-mtime" "$VOUT" $'alpha\treverify\tstale-mtime'
+
+# Missing verify file
+rm -f "$VRUN/lanes/alpha.verify.md"
+rc=0
+VOUT="$(bash "$LR" verify-check --run-dir "$VRUN")" || rc=$?
+assert_exit "verify-check exits 1 when verify file is missing" 1 "$rc"
+assert_contains "verify-check detects missing verify file" "$VOUT" $'alpha\treverify\tmissing'
+
 printf '\n'
 if [[ "$FAILED" -gt 0 ]]; then
   printf '%d of %d checks FAILED.\n' "$FAILED" "$CASE_NUM" >&2
