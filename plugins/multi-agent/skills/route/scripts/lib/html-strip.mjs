@@ -17,6 +17,26 @@ function startsWithAsciiIgnoreCase(text, lowerPrefix, pos) {
   return true
 }
 
+function stripHtmlCommentsOnce(text) {
+  const parts = []
+  let cursor = 0
+  while (cursor < text.length) {
+    const start = text.indexOf('<!--', cursor)
+    if (start === -1) {
+      parts.push(text.slice(cursor))
+      break
+    }
+    if (start > cursor) parts.push(text.slice(cursor, start))
+    const end = text.indexOf('-->', start + 4)
+    if (end === -1) {
+      parts.push(text.slice(start))
+      break
+    }
+    cursor = end + 3
+  }
+  return parts.join('')
+}
+
 function findBlockClose(text, tagName, startPos) {
   const closePrefix = `</${tagName}`
   let pos = text.indexOf('<', startPos)
@@ -33,26 +53,8 @@ function findBlockClose(text, tagName, startPos) {
   return -1
 }
 
-function skipCommentOrBlock(text, lt) {
-  if (text.startsWith('<!--', lt)) {
-    const end = text.indexOf('-->', lt + 4)
-    return end === -1 ? -1 : end + 3
-  }
-  for (const tagName of ['script', 'style']) {
-    const openPrefix = `<${tagName}`
-    if (
-      startsWithAsciiIgnoreCase(text, openPrefix, lt) &&
-      !isAsciiWord(text.charCodeAt(lt + openPrefix.length))
-    ) {
-      const openEnd = text.indexOf('>', lt + openPrefix.length)
-      if (openEnd === -1) return -1
-      return findBlockClose(text, tagName, openEnd + 1)
-    }
-  }
-  return -1
-}
-
-function stripHtmlCommentsAndBlocksOnce(text) {
+function stripTagBlockOnce(text, tagName) {
+  const openPrefix = `<${tagName}`
   const parts = []
   let cursor = 0
   while (cursor < text.length) {
@@ -62,13 +64,19 @@ function stripHtmlCommentsAndBlocksOnce(text) {
       break
     }
     if (lt > cursor) parts.push(text.slice(cursor, lt))
-    const next = skipCommentOrBlock(text, lt)
-    if (next === -1) {
-      parts.push('<')
-      cursor = lt + 1
-    } else {
-      cursor = next
+    if (
+      startsWithAsciiIgnoreCase(text, openPrefix, lt) &&
+      !isAsciiWord(text.charCodeAt(lt + openPrefix.length))
+    ) {
+      const openEnd = text.indexOf('>', lt + openPrefix.length)
+      const closeEnd = openEnd === -1 ? -1 : findBlockClose(text, tagName, openEnd + 1)
+      if (closeEnd !== -1) {
+        cursor = closeEnd
+        continue
+      }
     }
+    parts.push('<')
+    cursor = lt + 1
   }
   return parts.join('')
 }
@@ -78,7 +86,9 @@ export function stripHtmlCommentsAndBlocks(text) {
   let prev
   do {
     prev = cleaned
-    cleaned = stripHtmlCommentsAndBlocksOnce(cleaned)
+    cleaned = stripHtmlCommentsOnce(cleaned)
+    cleaned = stripTagBlockOnce(cleaned, 'script')
+    cleaned = stripTagBlockOnce(cleaned, 'style')
   } while (cleaned !== prev)
   return cleaned
 }

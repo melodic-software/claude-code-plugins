@@ -359,6 +359,12 @@ test('stripHtmlCommentsAndBlocks strips nested comments, reconstructed script/st
     'okafter',
   )
   assert.equal(
+    stripHtmlCommentsAndBlocks(
+      '<script><!--<script></script><table><tr><th>Model</th><th>Score</th></tr><tr><td>fake-model</td><td>99</td></tr></table>--></script>',
+    ),
+    '',
+  )
+  assert.equal(
     stripHtmlCommentsAndBlocks('\u0130<STYLE type="text/css">body{}</STYLE\t><table><tr><td>1</td></tr></table>'),
     '\u0130<table><tr><td>1</td></tr></table>',
   )
