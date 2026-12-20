@@ -33,9 +33,10 @@ before any reinstall. Our reading of why each matters, in our words:
 | [v2.1.221](https://code.claude.com/docs/en/changelog#2-1-221) | Event-loop stalls and Windows startup |
 | [v2.1.333](https://code.claude.com/docs/en/changelog#2-1-333) | Idle CPU, memory growth, freezes and input lag across many paths: below it, upgrade before attributing any of the four to configuration |
 | [v2.1.336](https://code.claude.com/docs/en/changelog#2-1-336) | Waits on a slow `git status` (subagents, `/clear`, worktree exit), a slow HTTP MCP tool list, freezes on very large edits, and tool results kept in memory after `/clear` or compaction |
+| [v2.1.339](https://code.claude.com/docs/en/changelog#2-1-339) | High memory use in folders with very many files (such as a home directory) |
 
 - **Pointer**: when telling an operator what a release fixed, fetch its linked changelog entry
-  live. **As of**: 2026-12-11. **Recheck trigger**: a later release note names a performance
+  live. **As of**: 2026-12-20. **Recheck trigger**: a later release note names a performance
   regression in one of these areas, or the changelog drops a version anchor.
 
 - **The probed binary may not be your daily `claude`.** `cli.version` is whatever
