@@ -9,13 +9,16 @@ import {
   configEntries,
   configHookDir,
   configPath,
+  declineKey,
   dirNames,
   escapeRe,
   fileLines,
   git,
   hookName,
   INCLUDE_FILE,
+  isDeclined,
   LIB_NAME,
+  layout,
   lefthookFile,
   lf,
   posix,
@@ -23,10 +26,10 @@ import {
   realOr,
   SCRIPT_RE,
   SHARED_DIR,
+  scopesFor,
   symlinkOnPath,
   writeIfChanged,
 } from "./common.mjs";
-import { declineKey, detect, entryVerdict, isDeclined, layout, scopesFor } from "./detection.mjs";
 import { readStamp, stampHash } from "./manifest.mjs";
 
 function leftoverSources(plugin) {
@@ -65,6 +68,10 @@ function retiredCopyIntact(script, stamp, r) {
   return lib !== null && stampHash(stamp.body, lib, assets) === stamp.hash;
 }
 
+export function matchesJobName(val, name) {
+  return val === name || val === `"${name}"` || val === `'${name}'`;
+}
+
 function isKeyedJobLine(line, name) {
   const stripped = line.trimEnd();
   return indentOf(stripped) > 0 && stripped.trimStart() === `${name}:`;
@@ -74,17 +81,15 @@ function isNamedJobLine(line, name) {
   const trimmed = line.trim();
   const body = trimmed.startsWith("- ") ? trimmed.slice(2) : trimmed;
   if (!body.startsWith("name:")) return false;
-  const val = body.slice("name:".length).trimStart();
-  return val === name || val === `"${name}"` || val === `'${name}'`;
+  return matchesJobName(body.slice("name:".length).trimStart(), name);
 }
 
-function lineMentionsJob(line, name) {
+export function lineMentionsJob(line, name) {
   if (isKeyedJobLine(line, name)) return true;
   const stripped = line.trimEnd();
   const marker = stripped.lastIndexOf("name:");
   if (marker < 0) return false;
-  const val = stripped.slice(marker + "name:".length).trimStart();
-  return val === name || val === `"${name}"` || val === `'${name}'`;
+  return matchesJobName(stripped.slice(marker + "name:".length).trimStart(), name);
 }
 
 function jobBlockStart(lines, i, name) {
@@ -103,7 +108,7 @@ function jobBlockEnd(lines, startAfter, floor) {
   return last;
 }
 
-function lefthookJobBlocks(text, name) {
+export function lefthookJobBlocks(text, name) {
   const lines = text.split(/\r?\n/);
   const blocks = [];
   let hook = null;
@@ -153,12 +158,11 @@ function collectRetiredLefthookJobs(info, plugin, r, jobs) {
   }
 }
 
-function attachCarrierInfo(info, plugin, r, l) {
+function attachCarrierInfo(info, plugin, r, l, carrierState) {
+  if (!carrierState) return;
   const carrier = plugin.entries.find((e) => e.name === r.carriedBy);
   if (!carrier) return;
-  const verdict = entryVerdict(info, plugin, carrier, detect(info).manager);
-  const carrierState = verdict.unwired ? "missing" : verdict.state;
-  Object.assign(l, { carriedBy: carrier.name, carrierDeclined: isDeclined(info, plugin, carrier), carrierState });
+  Object.assign(l, { carriedBy: carrier.name, carrierDeclined: isDeclined(info, plugin, carrier), carrierState: carrierState(carrier) });
 }
 
 function collectRetiredConfigEntries(info, plugin, r, checksRoot) {
@@ -170,7 +174,7 @@ function collectRetiredConfigEntries(info, plugin, r, checksRoot) {
     .map((c) => ({ key: c.key, scope: c.scope, file: c.file }));
 }
 
-function retiredEntryLeftover(info, plugin, r, checksRoot) {
+function retiredEntryLeftover(info, plugin, r, checksRoot, carrierState) {
   const l = {
     entry: r.name,
     retired: true,
@@ -186,7 +190,7 @@ function retiredEntryLeftover(info, plugin, r, checksRoot) {
   };
   const scripts = collectRetiredRootArtifacts(info, plugin, r, l);
   collectRetiredLefthookJobs(info, plugin, r, l.jobs);
-  attachCarrierInfo(info, plugin, r, l);
+  attachCarrierInfo(info, plugin, r, l, carrierState);
   const husky = `.husky/${r.event}`;
   const huskyText = readText(path.join(info.top, husky)) ?? "";
   for (const script of scripts) {
@@ -197,11 +201,11 @@ function retiredEntryLeftover(info, plugin, r, checksRoot) {
   return buckets.some((list) => list.length) ? l : null;
 }
 
-export function retiredLeftovers(info, plugin) {
+export function retiredLeftovers(info, plugin, carrierState = null) {
   const checksRoot = path.dirname(configHookDir(plugin));
   const out = [];
   for (const r of plugin.retiredEntries) {
-    const found = retiredEntryLeftover(info, plugin, r, checksRoot);
+    const found = retiredEntryLeftover(info, plugin, r, checksRoot, carrierState);
     if (found) out.push(found);
   }
   return out;
@@ -468,7 +472,7 @@ export function leftoverDetail(plugin, l) {
   return parts.join("; ");
 }
 
-export const supersededDecisions = (info, plugin) => [
+export const supersededDecisions = (info, plugin, carrierState = null) => [
   ...leftovers(info, plugin).map((l) => ({ kind: "superseded", ...l })),
-  ...retiredLeftovers(info, plugin).map((l) => ({ kind: "superseded", ...l })),
+  ...retiredLeftovers(info, plugin, carrierState).map((l) => ({ kind: "superseded", ...l })),
 ];

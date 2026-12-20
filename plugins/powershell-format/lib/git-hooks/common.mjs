@@ -29,20 +29,17 @@ export const NAME_RE = new RegExp(`^${NAME_PART}$`);
 export const SCRIPT_RE = /^[A-Za-z0-9._-]+\.sh$/;
 export const VERSION_RE = /^\d+(?:\.\d+)*$/;
 export const VERSION_LINE_RE = /^# plugin-version: (\d+(?:\.\d+)*)$/;
-export const STAMP_RE = /^# (\S+) (\S+) sha256:([0-9a-f]{64})(?: v(\d+(?:\.\d+)*))?$/;
-export const MACHINE_SENTINEL = "# plugin-git-hooks-machine-wrapper v1";
-export const MACHINE_STATE_FILE = "state.json";
-export const MACHINE_PRIOR_FILE = "prior-hooks-path";
+export const STAMP_RE = /^# (\S+) (\S+) sha256:([0-9a-f]{64})$/;
 export const SHARED_DIR = ".githooks";
 export const ATTRIBUTES_LINE = ".githooks/** text eol=lf";
 export const LIB_NAME = "check-lib.sh";
-export const REFRESH_BACKUP_LIB = ".refresh-backup-check-lib.sh";
 export const HUSKY_NET_TASKS = ".husky/task-runner.json";
 export const CONFIG_HOOK_EVENTS = ["commit-msg"];
 export const CONFIG_HOOK_FLOOR = [2, 54];
 export const WORKTREE_INCLUDE_FLOOR = [2, 56];
 export const INCLUDE_IF_RE = /^(?:gitdir|gitdir\/i|onbranch|worktree|worktree\/i|hasconfig:remote\.\*\.url):[^\n\0]+$/;
 export const INCLUDE_FILE = "hooks.gitconfig";
+export const MASTER_DECLINE_KEY = "checks.git-hooks.declined";
 
 export const LEFTHOOK_NAMES = ["yml", "yaml", "toml", "json", "jsonc"].flatMap((ext) => [
   `lefthook.${ext}`,
@@ -56,27 +53,44 @@ export const lf = (text) => text.replace(/\r\n/g, "\n");
 export const posix = (p) => p.split(path.sep).join("/");
 export const escapeRe = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 export const assetName = (asset) => path.posix.basename(asset.replace(/\\/g, "/"));
-export const markerText = (plugin, entry) =>
-  entry.unskippable ? `${plugin.name}/${entry.script}\n# unskippable\n` : `${plugin.name}/${entry.script}\n`;
+export const markerText = (plugin, entry) => `${plugin.name}/${entry.script}\n`;
 export const hookName = (plugin, entry) => `${plugin.name}-${entry.name}`;
 export const hookCommand = (script) => `sh "${posix(script)}"`;
+export const declineKey = (plugin, entry) => `checks.${plugin.name}.${entry.name}.declined`;
 
-export function expandHome(p) {
-  if (!p) return "";
-  if (p === "~") return homedir();
-  if (p.startsWith("~/") || p.startsWith("~\\")) return path.join(homedir(), p.slice(2));
-  return p;
-}
-
-export function compareVersions(a, b) {
-  const pa = a.split(".").map(Number);
-  const pb = b.split(".").map(Number);
-  for (let i = 0; i < Math.max(pa.length, pb.length); i++) {
-    const d = (pa[i] ?? 0) - (pb[i] ?? 0);
-    if (d !== 0) return Math.sign(d);
+export function layout(info, scope, manager) {
+  const shared = path.join(info.top, SHARED_DIR);
+  if (scope === "shared") return { root: shared, dispatchDir: shared };
+  if (manager === "plain" && info.hooksPath === SHARED_DIR) {
+    return { root: path.join(shared, "local"), dispatchDir: shared };
   }
-  return 0;
+  return { root: info.hooksDir, dispatchDir: info.hooksDir };
 }
+
+export function scopesFor(info) {
+  const scopes = [{ scope: "shared", manager: "lefthook" }, { scope: "local", manager: "lefthook" }];
+  if (info.hooksPath === SHARED_DIR) scopes.push({ scope: "local", manager: "plain" });
+  return scopes;
+}
+
+export function declineSources(plugin, entry) {
+  const out = plugin.earlierNames.map((from) => ({ from, fromEntry: entry.name }));
+  for (const rule of plugin.earlierEntries) {
+    if (!rule.to.includes(entry.name)) continue;
+    for (const from of [plugin.name, ...plugin.earlierNames]) out.push({ from, fromEntry: rule.from });
+  }
+  return out;
+}
+
+function priorDecline(info, plugin, entry) {
+  const values = declineSources(plugin, entry).map((s) => configBool(info, `checks.${s.from}.${s.fromEntry}.declined`));
+  return values.includes("true") ? "true" : values.includes("false") ? "false" : "";
+}
+
+export const isDeclined = (info, plugin, entry, prior = true) =>
+  (configBool(info, declineKey(plugin, entry)) ||
+    (prior ? priorDecline(info, plugin, entry) : "") ||
+    configBool(info, MASTER_DECLINE_KEY)) === "true";
 
 export function git(cwd, args) {
   const r = spawnSync("git", args, { cwd, encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] });
@@ -126,14 +140,6 @@ export function configHookDir(plugin) {
   const xdg = process.env.XDG_CONFIG_HOME;
   const home = xdg && path.isAbsolute(xdg) ? xdg : path.join(homedir(), ".config");
   return path.join(home, "git", "checks", plugin.name);
-}
-
-export function machineHooksDir(env = process.env) {
-  const override = env.PLUGIN_GIT_HOOKS_DIR;
-  if (override && path.isAbsolute(override)) return override;
-  const xdg = env.XDG_CONFIG_HOME;
-  const base = xdg && path.isAbsolute(xdg) ? xdg : path.join(homedir(), ".config");
-  return path.join(base, "git", "plugin-hooks");
 }
 
 export function gitAtLeast(info, [floorMajor, floorMinor]) {
