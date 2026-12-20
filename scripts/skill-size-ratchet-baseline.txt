@@ -6,8 +6,8 @@
 # Format: <router|spoke> <repo-relative-path> <ceiling-tokens>
 # Regenerate only to shrink (--tighten-baseline); never add rows or raise ceilings.
 router plugins/ai-slop/skills/audit/SKILL.md 8412
-router plugins/app-control/skills/drive/SKILL.md 7104
-router plugins/app-control/skills/map/SKILL.md 6455
+router plugins/app-control/skills/drive/SKILL.md 7102
+router plugins/app-control/skills/map/SKILL.md 6452
 router plugins/architecture/skills/map-containers/SKILL.md 5063
 router plugins/architecture/skills/map-deployment/SKILL.md 6212
 router plugins/attribution/skills/audit/SKILL.md 7081
@@ -90,7 +90,6 @@ router plugins/wizard/skills/generate/SKILL.md 5059
 router plugins/work-items/skills/triage/SKILL.md 7409
 router plugins/work-items/skills/work-loop/SKILL.md 6028
 router plugins/work-items/skills/work/SKILL.md 5617
-spoke plugins/app-control/reference/control-skill.md 21622
 spoke plugins/context-usage/reference/reader-contract.md 25136
 spoke plugins/discovery/reference/parent-contract.md 24941
 spoke plugins/discovery/skills/research/context/discipline.md 20413
