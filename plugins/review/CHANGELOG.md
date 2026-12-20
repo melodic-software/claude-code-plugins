@@ -3,6 +3,22 @@
 All notable changes to the `review` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [13.10.0] - 2026-12-19
+
+### Added
+
+- Add credential-gated `publish-pr-artifact.mjs` for `explain-change` supporting self-contained interactive `embedded_html` and Markdown Pull Request Artifacts.
+
+### Changed
+
+- Shared `html2md.py`, `yaml-subset.mjs`, `setup-apply.mjs`, `media_captions.py` synced to escape raw invisible Unicode codepoints; no functional change.
+
+### Fixed
+
+- `revert-cases.sh materialize` now fetches every case's blobs in one batch in a blobless clone or checkout, including those made by actions/checkout, and retries that fetch up to 3 times. Before, current git left the setting it looked for unset, so it fetched each blob over its own connection, and one intermittent network timeout failed the eval legs' stage hook.
+
+- The standards reader now keeps at most two commit checkouts of each subscribed standards repository in its cache: the one in use and the most recently used other. Older checkouts are pruned after each read, so the cache no longer grows with every new commit. When a pinned ref moves and its earlier checkout was pruned, the reader says so instead of reporting the whole index as drift.
+
 ## [13.9.0] - 2026-12-19
 
 ### Added

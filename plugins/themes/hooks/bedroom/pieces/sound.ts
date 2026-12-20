@@ -317,7 +317,7 @@ function pingLater($: EngineInterface, o: Out): void {
 async function runBed($: EngineInterface, o: Out, file: string, gain: number, play: Play): Promise<void> {
   while (!play.stopped && !o.isDone) {
     const startedAt = await $.clock.now()
-    if (!(await playThrough($, o, file, gain, play, true))) return
+    if (!(await playThrough($, o, { file, gain, play, loop: true }))) return
     if (o.player.kind === 'engine' || (o.player.kind === 'spawn' && o.player.loops)) return
     const rest = lengthOf(file) - ((await $.clock.now()) - startedAt)
     if (rest > 0 && !play.stopped) {
@@ -337,7 +337,8 @@ async function runBed($: EngineInterface, o: Out, file: string, gain: number, pl
  * child for as long as its output is read: a stop leaves the read, which ends the child, and so does the module
  * unloading. Answers whether it ended on its own with no failure.
  */
-async function playThrough($: EngineInterface, o: Out, file: string, gain: number, play: Play, loop: boolean): Promise<boolean> {
+async function playThrough($: EngineInterface, o: Out, opts: { file: string; gain: number; play: Play; loop: boolean }): Promise<boolean> {
+  const { file, gain, play, loop } = opts
   const player = o.player
   try {
     if (player.kind === 'engine') {
@@ -368,7 +369,8 @@ async function playThrough($: EngineInterface, o: Out, file: string, gain: numbe
   return false
 }
 
-function outBed($: EngineInterface, o: Out, file: string | undefined, gain: number, fadeMs: number, from?: number): void {
+function outBed($: EngineInterface, o: Out, opts: { file: string | undefined; gain: number; fadeMs: number; from?: number }): void {
+  const { file, gain, fadeMs, from } = opts
   if (o.mixer !== undefined) return mixerSend($, o, { verb: 'bed', name: file, gain, fadeMs, from })
   if (o.bedPlay !== undefined) stopPlay(o.bedPlay)
   o.bedPlay = undefined
@@ -380,7 +382,7 @@ function outBed($: EngineInterface, o: Out, file: string | undefined, gain: numb
 
 function outLevel($: EngineInterface, o: Out, file: string | undefined, gain: number, fadeMs: number): void {
   if (o.mixer !== undefined) return mixerSend($, o, { verb: 'level', gain, fadeMs })
-  outBed($, o, file, gain, 0)
+  outBed($, o, { file, gain, fadeMs: 0 })
 }
 
 let lastShot: { file: string; at: number } | undefined
@@ -390,7 +392,7 @@ function outShot($: EngineInterface, o: Out, file: string, gain: number): void {
   if (o.mixer !== undefined) return mixerSend($, o, { verb: 'shot', name: file, gain })
   const play: Play = { stopped: false }
   o.shots.add(play)
-  void playThrough($, o, file, gain, play, false)
+  void playThrough($, o, { file, gain, play, loop: false })
     .catch(error => fail($, `${file} failed: ${String(error)}`))
     .finally(() => o.shots.delete(play))
 }
@@ -569,7 +571,7 @@ async function stepBeds($: EngineInterface): Promise<void> {
   }
   if (bed === undefined) {
     if (evening !== undefined) return cross(START_FADE_MS)
-    outBed($, out, file, gain * level, START_FADE_MS)
+    outBed($, out, { file, gain: gain * level, fadeMs: START_FADE_MS })
     bed = { file, sky: shown.sky, gain, level, settledAt: now + START_FADE_MS }
     return
   }
@@ -579,7 +581,7 @@ async function stepBeds($: EngineInterface): Promise<void> {
   if (evening !== undefined) {
     const walked = bed.sky.sun === DUSK && bed.file === cicadas && shown.fadeMs === SUN_FADE_MS
     if (walked && !bed.evening) {
-      outBed($, out, file, gain * level, Math.max(OFF_FADE_MS, EVENING_FADE_MS - (now - shown.at)))
+      outBed($, out, { file, gain: gain * level, fadeMs: Math.max(OFF_FADE_MS, EVENING_FADE_MS - (now - shown.at)) })
       bed = { file, sky: shown.sky, gain, level, settledAt: now, evening: cicadas }
       return
     }
@@ -592,13 +594,13 @@ async function stepBeds($: EngineInterface): Promise<void> {
       if (gone !== undefined && gone !== file) mixerSend($, out, { verb: 'to', name: gone, gain: 0, fadeMs: ease, then: 0, thenMs: 0 })
     }
     if (file !== undefined) mixerSend($, out, { verb: 'to', name: file, gain: gain * level, fadeMs: ease, then: gain * level, thenMs: 0 })
-    else outBed($, out, undefined, 0, ease)
+    else outBed($, out, { file: undefined, gain: 0, fadeMs: ease })
     bed = { file, sky: shown.sky, gain, level, settledAt: now + ease }
     return
   }
   if (file !== bed.file) {
     const fadeMs = skyMoved ? ease : PICK_FADE_MS
-    outBed($, out, file, gain * level, fadeMs)
+    outBed($, out, { file, gain: gain * level, fadeMs })
     bed = { file, sky: shown.sky, gain, level, settledAt: now + fadeMs }
     return
   }

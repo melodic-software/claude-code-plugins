@@ -5,6 +5,7 @@ set -uo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 SUT="$SCRIPT_DIR/check-round-codes.sh"
+ARROW=$'\u27a1\ufe0f'
 
 # shellcheck source=../lib/test-pass-fail.sh
 source "$SCRIPT_DIR/../lib/test-pass-fail.sh"
@@ -66,7 +67,7 @@ round named.md \
   '❓ Q15: **Should a failed retry page the on-call?**' \
   'Context: each lane (one parallel builder session) retries alone (`src/retry.ts:12`).' \
   'This stays a scoped change (C3), and V1 has no SSO.' \
-  '➡️ My recommendation: no; a lane retries silently.' \
+  "${ARROW}"' My recommendation: no; a lane retries silently.' \
   'Basis: verified, `src/retry.ts:12`.' \
   'Checked against: C1: V1 ships without SSO; C3 (scoped change only).' \
   'Alternatives:' \
@@ -74,7 +75,7 @@ round named.md \
   '' \
   'Q16: Does question Q15, paging on failure, change the alert threshold?' \
   'Context: the threshold rests on Q15, paging on failure.' \
-  '➡️ My recommendation: no; the alert threshold stays as it is (verified, src/retry.ts:12).'
+  "${ARROW}"' My recommendation: no; the alert threshold stays as it is (verified, src/retry.ts:12).'
 run "a round that names every code passes" 0 named.md 'bare=0 status=ok'
 
 round decided.md \
@@ -86,7 +87,7 @@ round decided.md \
   'Context:' \
   '1. Each lane (one parallel builder session) retries alone (`src/retry.ts:12`).' \
   '' \
-  '➡️ My recommendation: **no; a lane retries silently.**' \
+  "${ARROW}"' My recommendation: **no; a lane retries silently.**' \
   'Basis: verified, `src/retry.ts:12`' \
   '- Why: retries are silent today (`src/retry.ts:12`); it costs a slower response to a failing receiver.' \
   '' \
@@ -326,7 +327,7 @@ round no-scope.md \
   'Round 2. The retry budget is settled.' \
   '' \
   '❓ Q15: **Should a failed retry page the on-call?**' \
-  '➡️ **My recommendation:** no; a retry stays silent (verified, src/retry.ts:12).'
+  "${ARROW}"' **My recommendation:** no; a retry stays silent (verified, src/retry.ts:12).'
 run "a header with no Scope check: line fails" 1 no-scope.md '^missing=1:scope-check$'
 run "a missing Scope check: line prints its own fix hint" 1 no-scope.md '^fix=missing:scope-check: add the header'
 run "a bold recommendation label after a marker counts" 1 no-scope.md 'structure=1$'
@@ -343,7 +344,7 @@ round q-bullet.md \
   'Context:' \
   '- Q14: you set the retry budget at three tries.' \
   '1. Q14: the same answer, in a numbered list.' \
-  '➡️ My recommendation: no; a retry stays silent.'
+  "${ARROW}"' My recommendation: no; a retry stays silent.'
 run "a list item that opens with Q<N>: is not a question line" 0 q-bullet.md 'bare=0 status=ok structure=0'
 round two-scopes.md \
   'Scope check: 2 of 27 questions registered' \
@@ -392,7 +393,7 @@ round single-preamble.md \
   '❓ Q4: **After the last failed attempt, should the sender keep the event?**' \
   'Context:' \
   '- Webhooks are delivered at least once (user, round 1).' \
-  '➡️ My recommendation: **Yes: keep it.** Dropping breaks at-least-once delivery (verified, user, round 1).'
+  "${ARROW}"' My recommendation: **Yes: keep it.** Dropping breaks at-least-once delivery (verified, user, round 1).'
 runx "under single pacing a header line that previews the frontier fails" 1 ledger.md single-preamble.md '^extra=1:single-header$' --pacing single
 runx "under round pacing the same header note passes" 0 ledger.md single-preamble.md 'bare=0 status=ok structure=0'
 round single-header.md \
@@ -406,7 +407,7 @@ round single-header.md \
   '❓ Q4: **After the last failed attempt, should the sender keep the event?**' \
   'Context:' \
   '- Webhooks are delivered at least once (user, round 1).' \
-  '➡️ My recommendation: **Yes: keep it.** Dropping breaks at-least-once delivery (verified, user, round 1).'
+  "${ARROW}"' My recommendation: **Yes: keep it.** Dropping breaks at-least-once delivery (verified, user, round 1).'
 runx "under single pacing the prescribed header lines pass" 0 ledger.md single-header.md 'structure=0$' --pacing single
 runx "single pacing prints its self-check at line 1" 0 ledger.md single-header.md '^check=1:single-pacing$' --pacing single
 nox "round pacing prints no single-pacing self-check" ledger.md single-header.md 'single-pacing'
@@ -418,13 +419,13 @@ round wayfind-header.md \
   '❓ Q4: **After the last failed attempt, should the sender keep the event?**' \
   'Context:' \
   '- Webhooks are delivered at least once (user, round 1).' \
-  '➡️ My recommendation: **Yes: keep it.** Dropping breaks at-least-once delivery (verified, user, round 1).'
+  "${ARROW}"' My recommendation: **Yes: keep it.** Dropping breaks at-least-once delivery (verified, user, round 1).'
 runx "a Wayfind: header line is no longer an allowed label" 1 ledger.md wayfind-header.md '^extra=3:header$'
 Q4_BLOCK=(
   '❓ Q4: **After the last failed attempt, should the sender keep the event?**'
   'Context:'
   '- Webhooks are delivered at least once (user, round 1).'
-  '➡️ My recommendation: **Yes: keep it.** Dropping breaks at-least-once delivery (verified, user, round 1).'
+  "${ARROW}"' My recommendation: **Yes: keep it.** Dropping breaks at-least-once delivery (verified, user, round 1).'
 )
 TERM_LINE='Term: retry budget, the tries a delivery gets before it stops (user, round 1). Confirm or correct it.'
 SCOPE_LINE='Scope check: 4 of 27 questions registered'
@@ -501,7 +502,7 @@ round judged.md \
   '❓ Q9: **Should the limiter fail open when its store is down?**' \
   'Context:' \
   '- The limiter keeps its counts in the session Redis (src/limit.ts:4).' \
-  '➡️ My recommendation: **Yes: fail open.** A short over-admit beats refusing all traffic (verified, src/limit.ts:4).' \
+  "${ARROW}"' My recommendation: **Yes: fail open.** A short over-admit beats refusing all traffic (verified, src/limit.ts:4).' \
   'Flips if: a burst during a limiter outage hurts more than briefly over-admitting does'
 runx "a Flips if: line prints its flips-if-fact self-check" 0 term-ledger.md judged.md '^check=6:flips-if-fact$'
 runx "a recommendation prints its existing-control self-check" 0 term-ledger.md judged.md '^check=5:existing-control$'
@@ -526,12 +527,12 @@ round topic.md \
   'Scope check: 2 questions asked so far' \
   '' \
   '❓ Q15 (paging): **Should a failed retry page the on-call?**' \
-  '➡️ My recommendation: **no** (verified, src/retry.ts:12)' \
+  "${ARROW}"' My recommendation: **no** (verified, src/retry.ts:12)' \
   '' \
   '❓ Q16 (alerts): **Does the alert threshold change?**' \
   'Context:' \
   '1. It rests on Q15 today' \
-  '➡️ My recommendation: **no** (verified, src/retry.ts:12)'
+  "${ARROW}"' My recommendation: **no** (verified, src/retry.ts:12)'
 run "a Q<N> (<topic>): title opens a question" 1 topic.md '^bare=8:Q15$'
 run "each Q<N> (<topic>): question holds its own answer line" 1 topic.md 'bare=1 status=fail structure=0$'
 round discovery-pair.md \
@@ -559,7 +560,7 @@ round discovery-and-rec.md \
   '❓ Q15 (readers): **Who reads the retry entries?**' \
   'No recommendation: no reader is named.' \
   'Your answer settles: whether the entries need a dashboard.' \
-  '➡️ My recommendation: **a dashboard**'
+  "${ARROW}"' My recommendation: **a dashboard**'
 run "No recommendation: counts as the question's one answer line" 1 discovery-and-rec.md '^missing=2:single-recommendation$'
 
 round three-questions.md \
@@ -588,7 +589,7 @@ round emphasis.md \
   '5. The `__init__` and `*glob*` literals are code (src/store.ts:9)' \
   '6. A wildcard like a * b * c is arithmetic (ops notes)' \
   '' \
-  '➡️ My recommendation: **the shared store**'
+  "${ARROW}"' My recommendation: **the shared store**'
 for line in 6 7 8 9; do
   runx "emphasis outside the title and the answer line prints emphasis=$line" 1 ledger.md emphasis.md "^emphasis=$line\$"
 done
@@ -609,7 +610,7 @@ round citation-paths.md \
   '> The store is **shared** by _every_ tenant.' \
   'That text makes sharing a question.' \
   '' \
-  '➡️ My recommendation: **the shared store**' \
+  "${ARROW}"' My recommendation: **the shared store**' \
   'Basis: verified, src/app/__main__.py:3'
 runx "citation paths with __ or ** and a quoted source line are not emphasis" 0 ledger.md citation-paths.md 'structure=0$'
 nox "a citation path or a quote line prints no emphasis line" ledger.md citation-paths.md '^emphasis='
@@ -617,7 +618,7 @@ nox "a citation path or a quote line prints no emphasis line" ledger.md citation
 round bullet-flips.md \
   'Scope check: 1 questions asked so far' \
   '❓ Q15 (store): **Which store?**' \
-  '➡️ My recommendation: **the shared store** (verified, src/store.ts:4)' \
+  "${ARROW}"' My recommendation: **the shared store** (verified, src/store.ts:4)' \
   '- Why: it already holds the jobs, at the cost of one more reader on it.' \
   '- Flips if: the shared store starts dropping writes.'
 runx "a - Flips if: bullet prints its flips-if-fact self-check" 0 ledger.md bullet-flips.md '^check=5:flips-if-fact$'
@@ -630,7 +631,7 @@ round retired-header.md \
   'Open: the queue choice, waiting on the queue lookup' \
   '' \
   '❓ Q15 (store): **Which store?**' \
-  '➡️ My recommendation: **the shared store** (verified, src/store.ts:4)'
+  "${ARROW}"' My recommendation: **the shared store** (verified, src/store.ts:4)'
 run "under round pacing a Held: header line is extra" 1 retired-header.md '^extra=3:header$'
 run "under round pacing a Settled by evidence: header line is extra" 1 retired-header.md '^extra=4:header$'
 run "the retired header lines are the only structure failures" 1 retired-header.md 'structure=2$'
@@ -691,12 +692,12 @@ round single-same-file-later.md \
   '❓ Q4 (after the last attempt): **What happens to an event after its last failed attempt?**' \
   'Context:' \
   '- Webhooks are delivered at least once (user, round 1).' \
-  '➡️ My recommendation: **Move it to a dead-letter table.** (verified, user, round 1).' \
+  "${ARROW}"' My recommendation: **Move it to a dead-letter table.** (verified, user, round 1).' \
   '---' \
   '❓ Q6 (retry delay): **What is the delay between attempts?**' \
   'Context:' \
   '- Today the sender makes one POST (user, round 1).' \
-  '➡️ My recommendation: **Exponential backoff.** (verified, user, round 1).'
+  "${ARROW}"' My recommendation: **Exponential backoff.** (verified, user, round 1).'
 runx "under single pacing a Later: topic matching another question in the same round file fails" 1 empty-ledger.md single-same-file-later.md '^preview=3:later:Q6$' --pacing single
 nox "under round pacing the same Later: line prints no preview finding" empty-ledger.md single-same-file-later.md '^preview='
 
@@ -707,7 +708,7 @@ round single-alt-overlap.md \
   '❓ Q4 (after the last attempt): **What happens to an event after its last failed attempt?**' \
   'Context:' \
   '- Webhooks are delivered at least once (user, round 1).' \
-  '➡️ My recommendation: **Move it to a dead-letter table.** (verified, user, round 1).' \
+  "${ARROW}"' My recommendation: **Move it to a dead-letter table.** (verified, user, round 1).' \
   'Alternatives:' \
   '- (a) Drop it and log. Simplest, but breaks at-least-once delivery (user, round 1).' \
   '- (b) Keep retrying forever. Never loses an event, and the attempt-count decision goes away, but a dead receiver grows the queue.' \
@@ -715,7 +716,7 @@ round single-alt-overlap.md \
   '❓ Q5 (attempt count): **How many delivery attempts does the sender make before giving up?**' \
   'Context:' \
   '- Today the sender makes one POST (user, round 1).' \
-  '➡️ My recommendation: **Five attempts.** (verified, user, round 1).'
+  "${ARROW}"' My recommendation: **Five attempts.** (verified, user, round 1).'
 runx "under single pacing an alternative previewing another question's topic fails" 1 empty-ledger.md single-alt-overlap.md '^preview=10:overlap:Q5$' --pacing single
 nox "under round pacing the same alternative prints no preview finding" empty-ledger.md single-alt-overlap.md '^preview='
 
@@ -726,12 +727,12 @@ round single-later-cites-earlier.md \
   '❓ Q4 (after the last attempt): **What happens to an event after its last failed attempt?**' \
   'Context:' \
   '- Webhooks are delivered at least once (user, round 1).' \
-  '➡️ My recommendation: **Move it to a dead-letter table.** (verified, user, round 1).' \
+  "${ARROW}"' My recommendation: **Move it to a dead-letter table.** (verified, user, round 1).' \
   '---' \
   '❓ Q5 (attempt count): **How many delivery attempts does the sender make before giving up?**' \
   'Context:' \
   '- Failed events go to the dead-letter table (your answer to Q4, after the last attempt).' \
-  '➡️ My recommendation: **Five attempts.** (verified, your answer to Q4, after the last attempt).'
+  "${ARROW}"' My recommendation: **Five attempts.** (verified, your answer to Q4, after the last attempt).'
 runx "under single pacing a later question citing an earlier question in its Context passes" 0 empty-ledger.md single-later-cites-earlier.md 'bare=0 status=ok structure=0$' --pacing single
 
 BASIS_SAMPLES="$EVALS_DIR/interview-recommendation-basis-and-flip/samples/checkable-basis-and-flip.json"
@@ -767,7 +768,7 @@ round basis-ctx-sourced.md \
   'Context:' \
   '1. Each retry runs in its own worker (src/retry.ts:12)' \
   '2. Operators may prefer quieter logs (judgment)' \
-  '➡️ My recommendation: **yes, one entry per failed retry**' \
+  "${ARROW}"' My recommendation: **yes, one entry per failed retry**' \
   'Basis: verified, Context 1'
 runx "Basis citing a sourced numbered Context line passes" 0 empty-ledger.md basis-ctx-sourced.md 'bare=0 status=ok structure=0$'
 
@@ -777,7 +778,7 @@ round basis-ctx-judgment.md \
   'Context:' \
   '1. Each retry runs in its own worker (src/retry.ts:12)' \
   '2. Operators may prefer quieter logs (judgment)' \
-  '➡️ My recommendation: **no, keep logs quiet**' \
+  "${ARROW}"' My recommendation: **no, keep logs quiet**' \
   'Basis: verified, Context 2'
 runx "Basis citing a (judgment) numbered Context line fails" 1 empty-ledger.md basis-ctx-judgment.md '^basis=7:uncheckable$'
 
@@ -786,7 +787,7 @@ round basis-judgment-only-ctx.md \
   '❓ Q1 (retries): **Should failed retries write to the audit log?**' \
   'Context:' \
   '1. Operators may prefer quieter logs (judgment)' \
-  '➡️ My recommendation: **no, keep logs quiet**'
+  "${ARROW}"' My recommendation: **no, keep logs quiet**'
 runx "a recommendation whose Context only has (judgment) lines and no Basis fails" 1 empty-ledger.md basis-judgment-only-ctx.md '^basis=5:missing$'
 
 round basis-ctx-unverified.md \
@@ -794,7 +795,7 @@ round basis-ctx-unverified.md \
   '❓ Q1 (cache): **Where should the counters live?**' \
   'Context:' \
   '1. Redis has enough capacity (unverified).' \
-  '➡️ My recommendation: **Redis.**' \
+  "${ARROW}"' My recommendation: **Redis.**' \
   'Basis: verified, Context 1'
 runx "Basis citing an (unverified) numbered Context line fails" 1 empty-ledger.md basis-ctx-unverified.md '^basis=6:uncheckable$'
 
@@ -803,7 +804,7 @@ round basis-ctx-arbitrary-parens.md \
   '❓ Q1 (cache): **Where should the counters live?**' \
   'Context:' \
   '1. Redis has enough capacity (estimated by team).' \
-  '➡️ My recommendation: **Redis.**' \
+  "${ARROW}"' My recommendation: **Redis.**' \
   'Basis: verified, Context 1'
 runx "Basis citing a numbered Context line with arbitrary parenthetical prose fails" 1 empty-ledger.md basis-ctx-arbitrary-parens.md '^basis=6:uncheckable$'
 
@@ -812,7 +813,7 @@ round flips-if-concise.md \
   '❓ Q1 (cache): **Where should the counters live?**' \
   'Context:' \
   '1. Redis 7 is already deployed for sessions (user, round 1).' \
-  '➡️ My recommendation: **the existing Redis 7 instance.**' \
+  "${ARROW}"' My recommendation: **the existing Redis 7 instance.**' \
   'Basis: verified, Context 1' \
   'Flips if: writes fail.'
 runx "concise confirmable Flips if condition passes" 0 empty-ledger.md flips-if-concise.md 'bare=0 status=ok structure=0$'
@@ -823,7 +824,7 @@ round basis-ctx-mixed-order.md \
   'Context:' \
   '1. Each retry runs in its own worker (src/retry.ts:12)' \
   '2. Operators may prefer quieter logs (judgment)' \
-  '➡️ My recommendation: **yes, one entry per failed retry**' \
+  "${ARROW}"' My recommendation: **yes, one entry per failed retry**' \
   'Basis: verified, Context 2 and Context 1'
 runx "Basis citing judgment Context line before sourced Context line still passes" 0 empty-ledger.md basis-ctx-mixed-order.md 'bare=0 status=ok structure=0$'
 
@@ -833,7 +834,7 @@ round basis-ctx-plural-lines.md \
   'Context:' \
   '1. Each retry runs in its own worker (src/retry.ts:12)' \
   '2. Operators may prefer quieter logs (judgment)' \
-  '➡️ My recommendation: **yes, one entry per failed retry**' \
+  "${ARROW}"' My recommendation: **yes, one entry per failed retry**' \
   'Basis: verified, Context lines 2 and 1'
 runx "Basis citing plural Context lines passes when any cited line is sourced" 0 empty-ledger.md basis-ctx-plural-lines.md 'bare=0 status=ok structure=0$'
 
@@ -843,7 +844,7 @@ round basis-ctx-plural-items.md \
   'Context:' \
   '1. Each retry runs in its own worker (src/retry.ts:12)' \
   '2. Operators may prefer quieter logs (judgment)' \
-  '➡️ My recommendation: **yes, one entry per failed retry**' \
+  "${ARROW}"' My recommendation: **yes, one entry per failed retry**' \
   'Basis: verified, Context items 2, 1'
 runx "Basis citing plural Context items passes when any cited line is sourced" 0 empty-ledger.md basis-ctx-plural-items.md 'bare=0 status=ok structure=0$'
 
@@ -1027,7 +1028,7 @@ round no-today.md \
   'Context:' \
   '1. Intake turns every crash report into its own issue (triage/intake.py:11-13)' \
   '2. Upstream groups reports that share a fingerprint (README.md:8-10)' \
-  '➡️ My recommendation: **that repeats collapse into one issue** (verified, README.md:8-10)'
+  "${ARROW}"' My recommendation: **that repeats collapse into one issue** (verified, README.md:8-10)'
 runx "a recommended question whose Context says nothing of today prints its today-line self-check" 0 empty-ledger.md no-today.md '^check=3:today-line$'
 runx "the today-line self-check leaves the round passing" 0 empty-ledger.md no-today.md 'bare=0 status=ok structure=0$'
 sed 's|^1\. Intake turns|1. Intake today turns|' "$TMP/no-today.md" >"$TMP/has-today.md"
@@ -1040,7 +1041,7 @@ round term-agree.md \
   '❓ Q3: **Does the cluster step mean what you mean by it?**' \
   'Context:' \
   '1. Cluster step: upstream attaches a report to the open cluster with the same fingerprint (README.md:8-10)' \
-  '➡️ My recommendation: **agree as written** (verified, README.md:8-10)'
+  "${ARROW}"' My recommendation: **agree as written** (verified, README.md:8-10)'
 nox "a question asking what a term means needs no today line" empty-ledger.md term-agree.md 'today-line'
 sed 's|^❓ Q3: .*|❓ Q3: **Agree the term cluster step?**|' "$TMP/term-agree.md" >"$TMP/term-agree-row.md"
 nox "a question agreeing a term needs no today line" empty-ledger.md term-agree-row.md 'today-line'
@@ -1048,7 +1049,7 @@ sed 's|^❓ Q3: .*|❓ Q3: **Should the mean latency budget drop?**|' "$TMP/term
 runx "a title using mean in another sense is still checked" 0 empty-ledger.md mean-latency.md '^check=3:today-line$'
 sed "s|^1\\. Intake turns every crash report into its own issue|1. There's no grouping step in intake|" "$TMP/no-today.md" >"$TMP/theres-no.md"
 nox "a Context line with there's no counts as the today line" empty-ledger.md theres-no.md 'today-line'
-sed 's|^➡️ My recommendation: \*\*that repeats|➡️ My recommendation: **today, that repeats|' "$TMP/no-today.md" >"$TMP/today-outside.md"
+sed "s|^${ARROW} My recommendation: \*\*that repeats|${ARROW} My recommendation: **today, that repeats|" "$TMP/no-today.md" >"$TMP/today-outside.md"
 runx "a today word outside the Context block does not count" 0 empty-ledger.md today-outside.md '^check=3:today-line$'
 
 if [[ "$fails" -gt 0 ]]; then

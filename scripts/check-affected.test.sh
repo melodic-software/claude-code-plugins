@@ -724,7 +724,7 @@ git_test_config "$repo" reset -q --hard HEAD~1
 
 if command -v markdownlint-cli2 >/dev/null 2>&1; then
   mkdir -p "$tmp/standards" "$tools/lib"
-  cp "$SELF_DIR/../lib/org-standards.sh" "$tools/lib/"
+  cp "$SELF_DIR/../lib/org-standards.sh" "$SELF_DIR/../lib/org-standards-checkout.sh" "$tools/lib/"
   printf '{ "config": { "MD013": false, "MD047": false } }\n' >"$tmp/standards/.markdownlint-cli2.jsonc"
   printf '{ "overrides": [] }\n' >"$tools/.markdownlint-cli2.jsonc"
   export STANDARDS_DIR="$tmp/standards"
@@ -796,7 +796,7 @@ if command -v markdownlint-cli2 >/dev/null 2>&1; then
     '[[ $RC == 1 && $ERR == *"FAIL markdown"* && $ERR == *"SKIP markdown: config legacy/.markdownlint.json (refused:"*"extends"* ]]'
   git_test_config "$repo" reset -q --hard "$pre_md"
   unset STANDARDS_DIR
-  rm -f "$tools/lib/org-standards.sh" "$tools/.markdownlint-cli2.jsonc"
+  rm -f "$tools/lib/org-standards.sh" "$tools/lib/org-standards-checkout.sh" "$tools/.markdownlint-cli2.jsonc"
 else
   ok "SKIP markdown copy cases (markdownlint-cli2 not installed)"
 fi

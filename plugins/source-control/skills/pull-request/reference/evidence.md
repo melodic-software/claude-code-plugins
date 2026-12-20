@@ -223,7 +223,7 @@ the PR body or the rows lands in the comment, so step 5 scans it with the rest o
    fails this check on any PR it has answered, so run the step as a separate account, through
    its own `GH_TOKEN`.
 7. **Check the attach flag.** `gh pr comment --help` must list `--attach`. When it does not, run
-   the commands below through a pinned `gh` with `mise exec gh@2.102.0 -- gh ...`, which leaves
+   the commands below through a pinned `gh` with `mise exec gh@2.108.0 -- gh ...`, which leaves
    the user's default `gh` alone, after checking that its `--help` lists `--attach`. The pin is a
    reviewed release that carries `--attach` (first in v2.99.0), never `latest`: this `gh` runs
    with the evidence identity's `GH_TOKEN`, so an unreviewed upstream release must not reach it.
@@ -272,5 +272,5 @@ each one left out and why; the artifact line; or the refusal, with the step that
 - **As of:** 2026-11-01. No run here has yet probed `--edit-last` with `--attach` against a live
   PR; step 9 covers a `gh` that rejects the pair.
 - **Recheck trigger:** a `gh` release note that changes `--attach` or `--edit-last`, which is
-  also when step 7's `gh@2.102.0` pin is reviewed and bumped, or a posted capture that renders as
+  also when step 7's `gh@2.108.0` pin is reviewed and bumped, or a posted capture that renders as
   a link instead of inline.

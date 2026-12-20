@@ -580,7 +580,8 @@ function formatParseError(detail, spanLabel, cmdText) {
   return `BLOCKED: the guard reads text it lifted from the command through shfmt and got no parse (${detail}), so it cannot check this call. Lifted text: ${spanLabel}. A line:col in that reason counts from the start of that text, not of the command; the text begins: "${sample}". Fix the syntax there, or install shfmt and jq, then reissue the call.`;
 }
 
-function parseRecursive(command, state, segments, segmentMeta, spanLabel, isPrimary) {
+function parseRecursive(command, state, { spanLabel = "", isPrimary = false } = {}) {
+  const { segments, segmentMeta } = state;
   state.parses += 1;
   if (state.parses > MAX_PARSES) {
     const detail = `more than ${MAX_PARSES} parses for one command (nested second readings)`;
@@ -615,7 +616,7 @@ function parseRecursive(command, state, segments, segmentMeta, spanLabel, isPrim
 
   const arr = rewriteArrayHash(all, buf);
   if (arr.rewritten !== null) {
-    const sub = parseRecursive(arr.rewritten, state, segments, segmentMeta, spanLabel, false);
+    const sub = parseRecursive(arr.rewritten, state, { spanLabel, isPrimary: false });
     if (!sub.ok) return sub;
     const err = checkSecondaryHeredocs("map", sub.heredocs, hd.bodies, arr.inserts);
     if (err) {
@@ -623,7 +624,10 @@ function parseRecursive(command, state, segments, segmentMeta, spanLabel, isPrim
     }
   }
   for (const extra of [...hd.more, ...bt.more]) {
-    const sub = parseRecursive(extra.text, state, segments, segmentMeta, extra.spanLabel, false);
+    const sub = parseRecursive(extra.text, state, {
+      spanLabel: extra.spanLabel,
+      isPrimary: false,
+    });
     if (!sub.ok) return sub;
     const err = checkSecondaryHeredocs(extra.kind, sub.heredocs, hd.bodies, []);
     if (err) {
@@ -646,10 +650,10 @@ export function parseBashSegments(command, options = {}) {
         "BLOCKED: the guard reads a command through shfmt and got no parse (shfmt is not on PATH), so it cannot check this call. Fix the syntax, or install shfmt and jq, then reissue the call.",
     };
   }
-  const state = { parses: 0, shfmtPath, run: options.run ?? spawnSync };
   const segments = [];
   const segmentMeta = [];
-  const res = parseRecursive(command, state, segments, segmentMeta, "", true);
+  const state = { parses: 0, shfmtPath, run: options.run ?? spawnSync, segments, segmentMeta };
+  const res = parseRecursive(command, state, { spanLabel: "", isPrimary: true });
   if (!res.ok) return res;
   return { ok: true, segments, segmentMeta };
 }

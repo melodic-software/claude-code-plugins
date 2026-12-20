@@ -16,7 +16,7 @@ WORKFLOW = ".github/workflows/ci.yml"
 
 def flagged(path, text, added=None):
     lines = text.count("\n") + 1
-    got = lint.findings(path, text, added or [(1, lines)], "necessary", [])
+    got = lint.findings(path, text, added or [(1, lines)], "necessary")
     return [int(f.split(":")[1]) for f in got]
 
 

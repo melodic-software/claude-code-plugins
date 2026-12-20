@@ -30,7 +30,12 @@ if ! bash "$SCRIPT_DIR/engine-run.sh" a; then
   FAILED=1
 fi
 
-REPO_ROOT="$(cd "$SCRIPT_DIR/../../../../.." && pwd)"
+REPO_ROOT="$SCRIPT_DIR"
+while [[ -n "$REPO_ROOT" && ! -f "$REPO_ROOT/.claude-plugin/marketplace.json" ]]; do REPO_ROOT="${REPO_ROOT%/*}"; done
+[[ -n "$REPO_ROOT" ]] || {
+  echo 'cannot locate repo root (.claude-plugin/marketplace.json)' >&2
+  exit 2
+}
 RUN_RUFF="$REPO_ROOT/scripts/run-ruff.sh"
 if [[ -f "$RUN_RUFF" ]]; then
   echo "== ruff (CI pin via scripts/run-ruff.sh) =="
@@ -46,8 +51,8 @@ else
 fi
 
 echo "== guarded-wrapper behavior =="
-MERGE_WRAPPER="../../../scripts/source-control-babysit-merge"
-RESOLVE_WRAPPER="../../../scripts/source-control-babysit-resolve-thread"
+MERGE_WRAPPER="${SCRIPT_DIR%/*/*/*}/scripts/source-control-babysit-merge"
+RESOLVE_WRAPPER="${SCRIPT_DIR%/*/*/*}/scripts/source-control-babysit-resolve-thread"
 
 check_exit() {
   local label="$1" want="$2"

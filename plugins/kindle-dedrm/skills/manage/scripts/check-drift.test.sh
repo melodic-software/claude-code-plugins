@@ -3,8 +3,8 @@ set -uo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 SUT="${SCRIPT_DIR}/check-drift.sh"
-# shellcheck source=../../../lib/gh-seam-test-helpers.sh
-source "${SCRIPT_DIR}/../../../lib/gh-seam-test-helpers.sh"
+# shellcheck source=plugins/kindle-dedrm/lib/gh-seam-test-helpers.sh
+source "${SCRIPT_DIR%/*/*/*}/lib/gh-seam-test-helpers.sh"
 
 fails=0
 pass() { printf 'ok   - %s\n' "$1"; }

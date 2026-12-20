@@ -40,6 +40,7 @@ import json
 import os
 import re
 import shutil
+import signal
 import stat
 import subprocess
 import sys
@@ -49,6 +50,7 @@ import uuid
 from dataclasses import dataclass, field
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
+from typing import Any
 
 HERE = Path(__file__).resolve().parent
 SAVE_POINT = HERE.parent / "save_point.py"
@@ -1055,20 +1057,60 @@ def plugin_digest(root: Path) -> str:
     return digest.hexdigest()
 
 
-def kill_tree(process: subprocess.Popen) -> None:
+TERM_GRACE_SECONDS = 10
+
+
+def kill_tree(*processes: subprocess.Popen[Any]) -> None:
+    """End each process not yet waited for and what it started. Each must lead its own process
+    group; one that has exited still holds its group's id until it is waited for.
+
+    A group SIGKILL misses Bash commands, which run in process groups of their own. Claude Code
+    ends them itself on SIGTERM (https://code.claude.com/docs/en/headless#stop-a-run-with-sigterm),
+    so SIGKILL follows only after one shared grace period."""
+    running = [process for process in processes if process.returncode is None]
     if os.name == "nt":
-        subprocess.run(
-            ["taskkill", "/T", "/F", "/PID", str(process.pid)],
-            capture_output=True,
-            text=True,
-            encoding="utf-8",
-            check=False,
-        )
-    else:
+        for process in running:
+            subprocess.run(
+                ["taskkill", "/T", "/F", "/PID", str(process.pid)],
+                capture_output=True,
+                text=True,
+                encoding="utf-8",
+                check=False,
+            )
+        return
+    for process in running:
+        with contextlib.suppress(OSError):
+            os.killpg(process.pid, signal.SIGTERM)
+    deadline = time.monotonic() + TERM_GRACE_SECONDS
+    try:
+        for process in running:
+            _await_exit(process, deadline)
+    finally:
+        for process in running:
+            with contextlib.suppress(OSError):
+                os.killpg(process.pid, signal.SIGKILL)
+        for process in running:
+            with contextlib.suppress(subprocess.TimeoutExpired):
+                process.wait(timeout=TERM_GRACE_SECONDS)
+
+
+def _await_exit(process: subprocess.Popen[Any], deadline: float) -> None:
+    """Wait until `process` exits or `deadline` passes, without reaping it: an unreaped
+    leader keeps its process group's id, so the SIGKILL that follows cannot reach a group a
+    new process took that id for. Python before 3.13 on macOS has no `os.waitid`, so there
+    it waits by reaping, as `Popen.wait` does."""
+    waitid = getattr(os, "waitid", None)
+    if waitid is None:
+        with contextlib.suppress(subprocess.TimeoutExpired):
+            process.wait(timeout=max(0.0, deadline - time.monotonic()))
+        return
+    while time.monotonic() < deadline:
         try:
-            os.killpg(os.getpgid(process.pid), 9)
-        except OSError:
-            process.kill()
+            if waitid(os.P_PID, process.pid, os.WEXITED | os.WNOWAIT | os.WNOHANG):
+                return
+        except ChildProcessError:
+            return
+        time.sleep(0.05)
 
 
 def live_runner(cfg: argparse.Namespace):

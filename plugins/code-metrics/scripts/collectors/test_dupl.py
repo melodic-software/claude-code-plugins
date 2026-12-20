@@ -16,7 +16,7 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from harness.stub_harness import TOOL_OUTPUT, run_adapter, write_stub
+from harness.stub_harness import TOOL_OUTPUT, RunEnv, run_adapter, write_stub
 
 SCRIPT_DIR = Path(__file__).resolve().parent
 SCRIPT = SCRIPT_DIR / "dupl.py"
@@ -40,7 +40,10 @@ def run(
     *args: str, path_prefix: Path | None = None, env_extra: dict | None = None
 ) -> subprocess.CompletedProcess:
     return run_adapter(
-        SCRIPT, "dupl", *args, path_prefix=path_prefix, env_extra=env_extra
+        SCRIPT,
+        "dupl",
+        *args,
+        env_opts=RunEnv(path_prefix=path_prefix, env_extra=env_extra),
     )
 
 

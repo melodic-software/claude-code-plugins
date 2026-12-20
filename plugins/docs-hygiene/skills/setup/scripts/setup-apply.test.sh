@@ -10,7 +10,7 @@ settings() {
   awk '/^ *written_against: /{next} /^ *provenance:\r?$/{inblock=1;next} inblock&&/^ +[^ ]+: /{next} {inblock=0;print}' "$1"
 }
 SUT="$HERE/setup-apply.mjs"
-READER="$HERE/../../../lib/parse-concern-value.sh"
+READER="${HERE%/*/*/*}/lib/parse-concern-value.sh"
 REL="docs/conventions/docs-hygiene.yaml"
 
 TMP="$(mktemp -d)"
@@ -265,7 +265,7 @@ OUT="$(cd "$TMP" && GIT_CEILING_DIRECTORIES="$TMP" node "$SUT" compress_articles
 CODE=$?
 expect 'outside a git working tree without --root exits 2' test "$CODE" -eq 2
 
-VERSION="$(sed -n 's/^ *"version": "\(.*\)",*$/\1/p' "$HERE/../../../.claude-plugin/plugin.json")"
+VERSION="$(sed -n 's/^ *"version": "\(.*\)",*$/\1/p' "${HERE%/*/*/*}/.claude-plugin/plugin.json")"
 repo="$(repo_new)"
 run "$repo" compress_articles=cut
 record="$(grep -v '^# ' "$repo/docs/conventions/docs-hygiene.yaml")"

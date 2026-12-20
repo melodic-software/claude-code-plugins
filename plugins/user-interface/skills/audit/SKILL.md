@@ -14,7 +14,9 @@ Review the interface code in `$ARGUMENTS`, or in what the conversation is about.
 
 It does one thing: judge interface code against a high craft bar and report what's wrong, ranked by
 how much it hurts. It doesn't build features, fix unrelated bugs, or review backend logic. `launch`
-judges against a ship bar instead, under its own procedure.
+judges against a ship bar instead, under its own procedure. Code with no interface in it, such as
+a data migration or a server handler, is neither declined nor reviewed another way: step 4's "no row matches"
+rule applies, so list the concerns and ask which to run.
 
 **Arguments.** `[diff|tree|launch] [<concern>] [opportunities|performance|removal|cleanup…] [--fix] [<target>]`.
 
@@ -134,10 +136,10 @@ In the second, "every item here" is the `touch` concern's symptoms and their fix
    `node "${CLAUDE_PLUGIN_ROOT}/scripts/detect.mjs" --project "<project root>" --config --user-config "<that file>"`
    and delete the file. Read `project`, `config.values`, `config.provenance` and `config.layers`.
    Find the project's tokens and conventions. Judge each value against the order in
-   [values.md](../../reference/values.md). With no shell or no `node`, read the same signals by hand
-   and use the defaults in `${CLAUDE_PLUGIN_ROOT}/reference/defaults.yaml`.
-   Read that file, and every other plugin file this skill names, with the Read tool, never through
-   a shell command.
+   [values.md](../../reference/values.md). With no shell, no `node` or no Write tool,
+   follow values.md "No resolver" ([values.md](../../reference/values.md)), which says what runs instead, and run every later step.
+   Read each plugin file this skill names, `defaults.yaml` included, with the Read tool, never
+   through a shell command.
 2. **Scope.** Settle the files in scope from the scope argument and `<target>`: the diff, the tree,
    or the named target in full; for `launch`, the tree or the path it was given. Pass a revision
    step 0 settled to git single-quoted after `--end-of-options`. Name the stack of
@@ -242,7 +244,10 @@ finding is below Blocking, the verdict is **Approve with changes**.
 ## Fixing
 
 With `--fix`, finish the report, then show the exact diff of every finding, numbered in one list and
-grouped by concern, and ask which to apply. Apply only what the user types after seeing that list:
+grouped by concern, and ask which to apply. When findings change the same lines, each still gets its
+own numbered diff, written against the result of the numbers before it: never one diff for several
+findings, elided lines, or a change told in prose. Apply changes with the Edit tool only; without it, show the diffs and stop, never
+applying them through a shell command. Apply only what the user types after seeing that list:
 
 - **numbers**, one or several;
 - **a concern `id`**, for that concern's whole group, when more than one concern ran;

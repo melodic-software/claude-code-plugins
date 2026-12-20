@@ -88,7 +88,7 @@ at a real inbox or site.
 | `Róisín O'Shaughnessy` | an apostrophe and accents; broken escaping, and a search for `roisin` that finds nothing |
 | `Ömer Yıldız` | an accented capital first; a naive sort puts it after Z, and case mapping turns `ı` into a plain `i` |
 | `danah lee` | all lowercase; initials taken from capital letters come out empty |
-| `🦊 Fox`, `👩🏽‍💻 Priya` | emoji first or a joined emoji sequence; slicing by code unit splits it |
+| `🦊 Fox`, `👩🏽` + U+200D + `💻 Priya` | emoji first or a joined emoji sequence (ZWJ); slicing by code unit splits it |
 | `Sam   Lee` with leading and trailing spaces too | repeated, leading and trailing spaces |
 | *(missing)* | no name at all, only an email; the fallback |
 

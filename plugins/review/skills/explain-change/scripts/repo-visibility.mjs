@@ -9,7 +9,7 @@ const SAFE_REPO = /^[A-Za-z0-9._-]+\/[A-Za-z0-9._-]+$/;
 const ISSUE_FILE_REPO = /^issue-([A-Za-z0-9._-]+)--([A-Za-z0-9._-]+)-[1-9]\d*\.json$/i;
 const CLOSING_CROSS_REPO = /(?:^|[\s,(])(?:close[sd]?|fix(?:e[sd])?|resolve[sd]?)\s*:?\s+([A-Za-z0-9._-]+\/[A-Za-z0-9._-]+)#[1-9]\d*/gi;
 const URL_CROSS_REPO = /(?:^|[\s,(])(?:close[sd]?|fix(?:e[sd])?|resolve[sd]?)\s*:?\s+https:\/\/([^/\s]+)\/([A-Za-z0-9._-]+\/[A-Za-z0-9._-]+)\/issues\/[1-9]\d*/gi;
-const VISIBILITY_RANK = Object.freeze({ PRIVATE: 3, INTERNAL: 2, UNKNOWN: 1, NONE: 0, PUBLIC: 0 });
+export const VISIBILITY_RANK = Object.freeze({ PRIVATE: 3, INTERNAL: 2, UNKNOWN: 1, NONE: 0, PUBLIC: 0 });
 
 export function isSafeRepo(repo) {
   if (typeof repo !== "string" || !SAFE_REPO.test(repo)) return false;

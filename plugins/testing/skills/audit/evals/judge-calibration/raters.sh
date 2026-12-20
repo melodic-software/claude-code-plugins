@@ -30,7 +30,7 @@
 set -uo pipefail
 
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd -P)"
-PROMPT="$HERE/../../../../hooks/test-judge-prompt.md"
+PROMPT="${HERE%/*/*/*/*}/hooks/test-judge-prompt.md"
 CLAUDE="${RATER_CLAUDE_CMD:-claude}"
 CODEX="${RATER_CODEX_CMD:-codex}"
 

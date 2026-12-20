@@ -7,8 +7,8 @@ SCRIPT="$SCRIPT_DIR/verify-gate.sh"
 TEST_TMPDIR="$(mktemp -d)"
 trap 'rm -rf "$TEST_TMPDIR"' EXIT
 
-# shellcheck source=../../../scripts/test-helpers.sh
-source "$SCRIPT_DIR/../../../scripts/test-helpers.sh"
+# shellcheck source=plugins/source-control/scripts/test-helpers.sh
+source "${SCRIPT_DIR%/*/*/*}/scripts/test-helpers.sh"
 
 export READY_VERIFY_DIR="$TEST_TMPDIR/state"
 HEAD_A=$(printf 'a%.0s' $(seq 40))

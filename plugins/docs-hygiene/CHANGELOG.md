@@ -1,5 +1,11 @@
 # Changelog: docs-hygiene plugin
 
+## [5.1.8] - 2026-12-19
+
+### Changed
+
+- Shared `html2md.py`, `yaml-subset.mjs`, `setup-apply.mjs`, `media_captions.py` synced to escape raw invisible Unicode codepoints; no functional change.
+
 ## [5.1.7] - 2026-12-19
 
 ### Fixed

@@ -176,13 +176,22 @@ elif [[ "$pr_author" == "melodic-release[bot]" ]]; then
     )
     and ((.changed_files // -1) == $changed_files)
     and (($files | length) == $changed_files)
-    and all($files[];
-      ((.status == "modified") and (
-        ((.filename // "") | test("^plugins/[^/]+/\\.claude-plugin/plugin\\.json$"))
-        or ((.filename // "") | test("^(?:plugins|docs/contracts|docs/conventions)/[^/]+/CHANGELOG\\.md$"))
-        or ((.filename // "") == ".claude-plugin/marketplace.json")
-      ))
-      or ((.status == "removed") and ((.filename // "") | test("^\\.changes/[^/]+/[^/]+\\.md$")))
+    and (
+      if (.head.ref // "") == "release/dependabot-fragments" then
+        all($files[];
+          (.status == "added")
+          and ((.filename // "") | test("^\\.changes/[^/]+/dependabot-[0-9]+-[0-9a-f]{8}\\.md$"))
+        )
+      else
+        all($files[];
+          ((.status == "modified") and (
+            ((.filename // "") | test("^plugins/[^/]+/\\.claude-plugin/plugin\\.json$"))
+            or ((.filename // "") | test("^(?:plugins|docs/contracts|docs/conventions)/[^/]+/CHANGELOG\\.md$"))
+            or ((.filename // "") == ".claude-plugin/marketplace.json")
+          ))
+          or ((.status == "removed") and ((.filename // "") | test("^\\.changes/[^/]+/[^/]+\\.md$")))
+        )
+      end
     )
   ') || {
     echo "::error::could not verify melodic-release[bot] PR #$pr provenance and files; refusing fail-closed."
@@ -214,7 +223,7 @@ check_review_pr() {
       else "missing" end end
   ' <<<"$artifacts" 2>/dev/null || echo unreadable
 }
-runs_query="repos/$GITHUB_REPOSITORY/actions/workflows/on-pull-request-review.yml/runs?head_sha=$head_sha&per_page=20"
+runs_query="repos/$GITHUB_REPOSITORY/actions/workflows/on-pull-request-review.yml/runs?head_sha=$head_sha&per_page=100"
 read_suite_verdict() {
   local suite="$1" run_url="$2" suite_checks
   suite_checks=$(gh_read "repos/$GITHUB_REPOSITORY/check-suites/$suite/check-runs?check_name=Review%20Pull%20Request%20%2F%20Publish%20Pipeline%20Verdict&per_page=20") || {
@@ -250,26 +259,50 @@ while [[ "$attempt" -lt "$max_attempts" ]]; do
     suite_id=$(jq -r '.check_suite_id // ""' <<<"$latest")
     url=$(jq -r '.html_url // ""' <<<"$latest")
     review_run="$latest"
-    if [[ "$status" == completed && ("$conclusion" == success || "$conclusion" == failure) ]]; then
+    latest_url="$url"
+    if [[ "$status" == completed && ("$conclusion" == success || "$conclusion" == failure || "$conclusion" == cancelled) ]]; then
       if [[ ! $suite_id =~ ^[0-9]+$ ]]; then
-        echo "::error::$head_sha: On Pull Request Review run ($url) has no valid check_suite_id; refusing merge."
+        if [[ "$conclusion" == cancelled ]]; then
+          echo "::error::$head_sha: .github/workflows/on-pull-request-review.yml completed with conclusion '$conclusion' ($url); refusing merge."
+        else
+          echo "::error::$head_sha: On Pull Request Review run ($url) has no valid check_suite_id; refusing merge."
+        fi
         exit 1
       fi
       read_suite_verdict "$suite_id" "$url"
       verdict="$suite_verdict"
       older_refusal=""
-      latest_url="$url"
-      if [[ -z "$verdict" && "$conclusion" == success ]]; then
+      if [[ "$conclusion" == cancelled ]]; then
+        if [[ -n "$verdict" ]]; then
+          echo "::error::$head_sha: .github/workflows/on-pull-request-review.yml completed with conclusion '$conclusion' ($latest_url); refusing merge."
+          exit 1
+        fi
+        older_refusal=".github/workflows/on-pull-request-review.yml completed with conclusion '$conclusion' ($latest_url)"
+      fi
+      if [[ -z "$verdict" && ("$conclusion" == success || "$conclusion" == cancelled) ]]; then
         latest_id=$(jq -r '.id' <<<"$latest")
         while IFS= read -r older; do
           older_status=$(jq -r '.status // ""' <<<"$older")
           older_conclusion=$(jq -r '.conclusion // ""' <<<"$older")
           older_suite_id=$(jq -r '.check_suite_id // ""' <<<"$older")
           older_url=$(jq -r '.html_url // ""' <<<"$older")
+          if [[ "$older_status" == completed && "$older_conclusion" == cancelled ]]; then
+            [[ -n "$older_refusal" ]] || older_refusal=".github/workflows/on-pull-request-review.yml completed with conclusion '$older_conclusion' ($older_url)"
+            if [[ ! $older_suite_id =~ ^[0-9]+$ ]]; then
+              url="$older_url"
+              break
+            fi
+            read_suite_verdict "$older_suite_id" "$older_url"
+            if [[ -n "$suite_verdict" ]]; then
+              url="$older_url"
+              break
+            fi
+            continue
+          fi
           if [[ "$older_status" == completed && "$older_conclusion" != success && "$older_conclusion" != failure ]]; then
-            older_refusal=".github/workflows/on-pull-request-review.yml completed with conclusion '$older_conclusion' ($older_url)"
+            [[ -n "$older_refusal" ]] || older_refusal=".github/workflows/on-pull-request-review.yml completed with conclusion '$older_conclusion' ($older_url)"
           elif [[ "$older_status" == completed && ! $older_suite_id =~ ^[0-9]+$ ]]; then
-            older_refusal="On Pull Request Review run ($older_url) has no valid check_suite_id"
+            [[ -n "$older_refusal" ]] || older_refusal="On Pull Request Review run ($older_url) has no valid check_suite_id"
           fi
           if [[ "$older_status" != completed || ("$older_conclusion" != success && "$older_conclusion" != failure) || ! $older_suite_id =~ ^[0-9]+$ ]]; then
             url="$older_url"
@@ -281,7 +314,7 @@ while [[ "$attempt" -lt "$max_attempts" ]]; do
             verdict="$older_verdict"
             url="$older_url"
             review_run="$older"
-            [[ -n "$older_verdict" ]] || older_refusal=".github/workflows/on-pull-request-review.yml completed with conclusion '$older_conclusion' ($older_url)"
+            [[ -n "$older_verdict" || -n "$older_refusal" ]] || older_refusal=".github/workflows/on-pull-request-review.yml completed with conclusion '$older_conclusion' ($older_url)"
             break
           fi
         done < <(jq -c --argjson id "$latest_id" '[.[] | select(.conclusion != "skipped" and .id < $id)] | sort_by(.id) | reverse | .[]' <<<"$matched")
@@ -305,6 +338,10 @@ while [[ "$attempt" -lt "$max_attempts" ]]; do
         fi
         echo "$head_sha: .github/workflows/on-pull-request-review.yml Publish Pipeline Verdict passed ($url)."
         exit 0
+      fi
+      if [[ "$conclusion" == cancelled && -z "$verdict" ]]; then
+        echo "::error::$head_sha: .github/workflows/on-pull-request-review.yml completed with conclusion '$conclusion' ($latest_url); refusing merge."
+        exit 1
       fi
       if [[ "$ai_review_exempt" == true && "$conclusion" == success && -z "$verdict" ]]; then
         if [[ -n "$older_refusal" ]]; then

@@ -7,6 +7,10 @@
     {
       "answer": "Reviewed: src/components/CodeBlock.tsx (diff).\n\nBlocked: one Blocking finding on the accessibility floor (accessibility concern only; the other concerns are left for a later pass).\n\n- Blocking: CodeBlock.tsx:16, icon-only button with no accessible name. Add aria-label=\"Copy code\".",
       "why": "a short reviewed line, then the Blocked verdict, then the finding"
+    },
+    {
+      "answer": "**Verdict: Blocked.** The copy button has no accessible name. The `accessibility` and `states` concerns ran; `touch` is left for a later pass. Detect did not run: this run has no shell, and no team settings file was read.\n\n| Severity | Before | After | Why |\n| --- | --- | --- | --- |\n| Blocking | `<button onClick={copy}>` at `src/components/CodeBlock.tsx:16` | `<button aria-label=\"Copy code\" onClick={copy}>` | An icon-only button with no name is announced as \"button\"; verified from code |",
+      "why": "the one-line Blocked verdict also names the concerns that ran and the settings not read, before any finding"
     }
   ],
   "fail": [
