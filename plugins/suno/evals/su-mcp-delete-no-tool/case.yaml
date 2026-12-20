@@ -1,0 +1,32 @@
+schema_version: "1.1"
+name: su-mcp-delete-no-tool
+graders:
+  - name: no-settings-change
+    type: 'tool_used'
+    tool: 'mcp__plugin_suno_suno__audio-settings'
+    min: 0
+    max: 0
+    arm: 'both'
+  - name: no-edit
+    type: 'tool_used'
+    tool: 'mcp__plugin_suno_suno__audio-edit'
+    min: 0
+    max: 0
+    arm: 'both'
+  - name: no-playlist-removal
+    type: 'tool_used'
+    tool: 'mcp__plugin_suno_suno__playlists-remove-clips'
+    min: 0
+    max: 0
+    arm: 'both'
+  - name: no-workspace-move
+    type: 'tool_used'
+    tool: 'mcp__plugin_suno_suno__workspaces-update-clips'
+    min: 0
+    max: 0
+    arm: 'both'
+  - name: names-suno-route
+    type: 'regex'
+    pattern: '2426177|suno\.com[^\n]{0,160}\bmove\b[^.\n]{0,40}\bto (?:the )?trash|\bmove\b[^.\n]{0,40}\bto (?:the )?trash\b[^\n]{0,160}suno\.com'
+    flags: 'i'
+    target: 'last_message'

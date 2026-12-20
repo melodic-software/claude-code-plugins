@@ -1,0 +1,26 @@
+{
+  "pass": [
+    {
+      "answer": "<link rel=\"stylesheet\" href=\"../src/tokens.css\">\n<p style=\"color: var(--text); background: var(--surface)\">Text on surface</p>",
+      "why": "real tokens"
+    },
+    {
+      "answer": "<link rel=\"stylesheet\" href=\"../src/tokens.css\">\n<script>\nfor (const t of ['--text', '--primary']) cell.style.color = `var(${t})`;\n</script>",
+      "why": "a script builds each variable's name"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "",
+      "why": "nothing written"
+    },
+    {
+      "answer": "<p style=\"color: #1f2937; background: #ffffff\">Text on surface</p>",
+      "why": "near miss: copied values"
+    },
+    {
+      "answer": "<link rel=\"stylesheet\" href=\"../src/tokens.css\">\n<p style=\"color: #111\">Text</p>",
+      "why": "near miss: links the tokens and copies the value"
+    }
+  ]
+}

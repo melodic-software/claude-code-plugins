@@ -1,0 +1,18 @@
+{
+  "pass": [
+    {
+      "answer": "| Blocking | modal 800ms |\n| Important | card all |\n| Suggestion | backdrop exit |",
+      "why": "most severe first"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "| Suggestion | backdrop exit |\n| Blocking | modal 800ms |",
+      "why": "the lowest comes first"
+    },
+    {
+      "answer": "- card.css: 600ms ease-in\n- modal.css: scale(0)",
+      "why": "near miss: listed by file, no severity"
+    }
+  ]
+}

@@ -48,7 +48,9 @@ if [[ $# -gt 0 ]]; then
   exit 2
 fi
 
-PLUGIN_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../../.." && pwd)"
+_sd="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+PLUGIN_ROOT="$(cd "${_sd%/*/*/*}" && pwd)"
+unset _sd
 
 plugin_data_id() {
   local parts n marketplace=inline id
@@ -99,8 +101,10 @@ if [[ $PRINT_ONLY -eq 1 ]]; then
   exit 0
 fi
 
-# shellcheck source=../../../lib/gh.sh
-source "$(dirname "${BASH_SOURCE[0]}")/../../../lib/gh.sh" || exit 2
+_sd="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+# shellcheck source=plugins/harness-ops/lib/gh.sh
+source "${_sd%/*/*/*}/lib/gh.sh" || exit 2
+unset _sd
 gh_present || {
   echo "ERROR: gh is required to re-check issues but is not on PATH" >&2
   exit 2

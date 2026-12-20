@@ -84,8 +84,10 @@ describe('listDatabases', () => {
   });
 
 
+  const masterTimeout = { timeout: 5_000 };
+
   for (const [label, number] of [['a failed login (18456)', 18456], ['a refused database (4060), transient on a user database', 4060]]) {
-    it(`on Azure SQL Database, ${label} at master returns the default database's list as incomplete, once, without dropping the credential`, { timeout: 5_000 }, async () => {
+    it(`on Azure SQL Database, ${label} at master returns the default database's list as incomplete, once, without dropping the credential`, masterTimeout, async () => {
       const heard = [];
       const { list, databases } = server({
         edition: AZURE_SQL_DATABASE,
@@ -101,7 +103,7 @@ describe('listDatabases', () => {
     });
   }
 
-  it('lets a master failure that is not a refused sign-in propagate', { timeout: 5_000 }, async () => {
+  it('lets a master failure that is not a refused sign-in propagate', masterTimeout, async () => {
     const statementFails = server({
       edition: AZURE_SQL_DATABASE,
       shows: { app: ['app', 'master'], master: new DriverError('Invalid object name.', { kind: 'server', number: 208 }) },

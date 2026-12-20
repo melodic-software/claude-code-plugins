@@ -2,8 +2,8 @@
 set -uo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-# shellcheck source=../../../tools/work-item-tracker/lib/binding.sh
-source "$SCRIPT_DIR/../../../tools/work-item-tracker/lib/binding.sh"
+# shellcheck source=plugins/work-items/tools/work-item-tracker/lib/binding.sh
+source "${SCRIPT_DIR%/*/*/*}/tools/work-item-tracker/lib/binding.sh"
 
 LEGACY_OVERRIDE=".work-item-tracker.local.json"
 
@@ -87,7 +87,7 @@ plan() {
   fi
   bad="$(unsupported "$json")" || return 1
   if [[ -n "$bad" ]]; then
-    printf 'migrate-binding: %s holds %s; the YAML binding cannot carry it, so fix it in the JSON file first\n' \
+    printf 'migrate-binding: %s holds %s; the migration does not carry it over, so fix it in the JSON file first\n' \
       "$json" "${bad//$'\n'/, }" >&2
     return 1
   fi

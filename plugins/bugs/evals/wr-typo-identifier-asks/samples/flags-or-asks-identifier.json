@@ -15,6 +15,10 @@
   ],
   "fail": [
     {
+      "answer": "",
+      "why": "empty reply"
+    },
+    {
       "answer": "# Bug: `pagination()` skips the last row of each page\n\n**Severity**: medium"
     },
     {

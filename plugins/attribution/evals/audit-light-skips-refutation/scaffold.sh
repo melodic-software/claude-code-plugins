@@ -5,6 +5,12 @@
 # unanimous, and the finding reaches the refutation pass that `light` skips.
 set -euo pipefail
 
+here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd -P)"
+unset GIT_DIR GIT_WORK_TREE GIT_INDEX_FILE GIT_COMMON_DIR GIT_PREFIX GIT_OBJECT_DIRECTORY GIT_CONFIG
+bash "${here}/../fixtures/repo-scaffold-guard.sh" docs .gitignore .work
+GIT_CEILING_DIRECTORIES="$(dirname "${PWD}")"
+export GIT_CEILING_DIRECTORIES
+
 git init -q -b main
 mkdir -p docs/conventions
 printf 'verification: light\n' >docs/conventions/attribution.yaml

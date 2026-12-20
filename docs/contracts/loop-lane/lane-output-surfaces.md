@@ -10,7 +10,7 @@ Per-surface limits and structure for [`lane-output-format.md`](lane-output-forma
 
 **Structure**:
 
-- First line: HTML marker naming the writer, such as `<!-- post-merge-test-mutation -->` or `<!-- check-contract:linkage -->` ([`posting-lanes.md`](posting-lanes.md#workflow-lanes)), used to locate and edit in place.
+- First line: HTML marker naming the writer, such as `<!-- automation-run-mutation-tests -->` or `<!-- check-contract:linkage -->` ([`posting-lanes.md`](posting-lanes.md#workflow-lanes)), used to locate and edit in place.
 - Then the heading, verdict line and bullets.
 - Put long lists (all findings or files) in one `<details>` block at the end.
 

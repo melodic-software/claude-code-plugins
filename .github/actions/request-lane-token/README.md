@@ -25,15 +25,14 @@ decision; [The broker](#the-broker) says what the broker checks.
    HTTP status or curl exit, titled `GitHub rate limit` on a 429 and `GitHub server error`
    otherwise. Any other failure is final.
 3. Sends a `POST` to `broker-url` with `Authorization: Bearer <OIDC token>` and the body
-   `{"lane", "activity", "pr_number"?, "release"?}`. It sends
+   `{"lane", "activity", "release"?}`. It sends
    at most three requests, each with a fresh OIDC token, counting step 2's retries, and retries only
    two 503s that come before the broker reserves the job's mint, as GitHub's
    [rate-limit guidance](https://docs.github.com/en/rest/using-the-rest-api/rate-limits-for-the-rest-api#exceeding-the-rate-limit)
    asks:
    - `github-rate-limited`: GitHub rate-limited the broker. The retry waits exactly the
      `Retry-After` header (a minute when it is absent) plus up to 20 seconds of jitter, cut to fit
-     the budget below. When that wait does not fit, it fails red at once (holds green under
-     `rate-limit-hold-ok`), naming the limit kind
+     the budget below. When that wait does not fit, it fails red at once, naming the limit kind
      (`primary` or `secondary`), its resource and the time it resets.
    - `github-unavailable`: another broker call to GitHub failed. The retry waits a random 0 to 20
      seconds, then 0 to 40 (full jitter), or a longer `Retry-After`.
@@ -46,16 +45,8 @@ decision; [The broker](#the-broker) says what the broker checks.
    transit leaves a token nobody revokes.
 4. Any status but 200 fails red with `lane-token-denied`, the HTTP status, and the broker's
    `reason` and `detail`, printed as one line of data ([The broker](#the-broker) points at the list).
-   With `superseded-ok: true`, a 403 with reason `workflow-modified` warns and ends green instead,
-   setting no output, so steps gated on the `token` output skip. With `pr-workflow-change-ok: true`,
-   such a 403 for a workflow file the PR changes ends green with `skip-reason` set
-   ([below](#a-workflow-file-the-pr-changes)). With `kill-switch-ok: true`, a 403 with reason
-   `kill-switch` ends green with a notice and `skip-reason` `kill-switch`, setting no token. With
-   `rate-limit-hold-ok: true`, a last answer of 503 `github-rate-limited` holds green the same way,
-   with a `Lane token hold` notice and `skip-reason` `rate-limited` (the outage posture's element 2).
-   With `pr-not-open-ok: true`, a 403 `pr-not-eligible` whose detail is exactly `pull request
-   <pr-number> is not open` ends green with a `lane-token-pr-closed` notice and `skip-reason`
-   `pr-not-open`: the PR merged or closed while the run waited.
+   With `kill-switch-ok: true`, a 403 with reason `kill-switch` ends green with a notice and
+   `skip-reason` `kill-switch`, setting no token, so steps gated on the `token` output skip.
 5. On 200, masks the token, then compares the broker's `effect`, `permissions`, `lane`, `activity`
    and `repository_ids` with this job's values (`pull-requests` is `pull_requests` in the API). Any
    difference revokes the token and fails red with `effect-mismatch`. That happens when the PR's
@@ -86,37 +77,16 @@ Run it from the base checkout before any head checkout, after resolving the lane
     audience: ${{ vars.LANES_BROKER_AUDIENCE }}
     lane: ${{ inputs.lane }}
     activity: ${{ inputs.activity }}
-    pr-number: ${{ steps.gate.outputs.pr-number }}
     effect: ${{ steps.config.outputs.effect }}
     contents: ${{ steps.config.outputs.contents }}
     pull-requests: ${{ steps.config.outputs.pull-requests }}
     issues: ${{ steps.config.outputs.issues }}
+    actions: ${{ steps.config.outputs.actions }}
+    actions-variables: ${{ steps.config.outputs.actions-variables }}
+    kill-switch-ok: true
 ```
 
 The job needs `permissions: id-token: write`, and so does the caller job that grants it.
-
-## A workflow file the PR changes
-
-The broker refuses every mint as `workflow-modified` while a PR changes the caller workflow, and the refusal does not say whether the PR or the default branch
-changed the file. With `pr-workflow-change-ok: true` the step skips only when:
-
-1. the answer is 403 with reason `workflow-modified`;
-2. its `detail` is exactly `<file> differs from refs/heads/<default-branch>`, where `<file>` is a
-   `.github/workflows/*.yml` or `*.yaml` path; and
-3. `GET /repos/{owner}/{repo}/compare/<default-branch>...<head-sha>`, read with `github-token`,
-   lists `<file>` as a `filename` or a renamed file's `previous_filename`. The three-dot compare
-   lists what the head changed since its merge base with the default branch; GitHub lists at most
-   300 changed files, so a file past that is not found and the step stays red.
-
-It then writes `lane-token-skipped: ...` with the reason and file to the job summary as a notice,
-sets `skip-reason=workflow-modified`, sets no token and exits 0. Every
-other case fails red as step 4 says, with `; not skipped: <why>` appended for a `workflow-modified`
-refusal: a detail that does not parse, a file the compare does not list, or a compare that cannot
-be read. The compare is GitHub's, at the gated head, and the caller passes the input only on a
-`pull_request` run, which executes the PR's own workflow files: a dispatched run executes the
-default branch's files, so its refusal means the default branch moved and must stay red. Text the
-PR's code writes never reaches the decision. A PR that changes the workflow running the job already
-controls that job, so this adds nothing it could not already do.
 
 ## Revoking the token
 
@@ -154,13 +124,13 @@ This repository's own workflows mint in their own jobs, through
 - `upstream-apply-changelog.yml`, on its `schedule` or a `workflow_dispatch`, sends `release`, the
   Claude Code release it works as `MAJOR.MINOR.PATCH`; the broker refuses `release` from any other
   caller.
-- `maintenance-tidy-code-upkeep.yml`, on its `schedule` or a `workflow_dispatch`, gets a branch push
+- `on-tidy-code.yml`, on its `schedule` or a `workflow_dispatch`, gets a branch push
   or a pull request open only.
-- `maintenance-measure-skill-edit.yml`, on a `workflow_dispatch` only, has the same limits; the broker
+- `measure-skill-edit.yml`, on a `workflow_dispatch` only, has the same limits; the broker
   sees neither its branch nor the draft flag, so
   [`hill-climb-publish.mjs`](../../scripts/plugin-eval/hill-climb-publish.mjs) holds it to
   `chore/hill-climb-*` and a draft pull request.
-- `maintenance-scan-architecture.yml`, on its `schedule` or a `workflow_dispatch`, for its
+- `on-scan-architecture.yml`, on its `schedule` or a `workflow_dispatch`, for its
   `file-architecture-findings` activity only, with issues write and nothing else.
 
 A dispatch, and a re-run of any of them, must be started by a listed human; a scheduled run has no

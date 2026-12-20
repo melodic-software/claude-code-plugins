@@ -3,6 +3,126 @@
 All notable changes to the `work-items` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [22.0.3] - 2026-12-19
+
+### Changed
+
+- Shared `html2md.py`, `yaml-subset.mjs`, `setup-apply.mjs`, `media_captions.py` synced to escape raw invisible Unicode codepoints; no functional change.
+
+## [22.0.2] - 2026-12-19
+
+### Changed
+
+- Derive CI mode `code-review` venue deterministically from `automation.json`, `.github/workflows/*.yml`, and `docs/conventions/source-control.yaml` instead of a runner-written `review-venue.txt`, preserving the local-review fail-safe (`#21623`), and scrub remaining Wave 1-2 identifiers across skills, fixtures, and evals (`#22292`).
+
+- Shared `gh.sh` synced with `com.github.pull_request.comment.created.v1` in `GH_PR_EVENT_TYPES`; no other change to this plugin.
+
+### Fixed
+
+- The shared prerequisites checker no longer lets a check install Python by default. It sets `PYTHON_MANAGER_AUTOMATIC_INSTALL=false` for every tool it probes, so on Windows the Python install manager does not download a runtime when a check starts `python3`. A settings file or policy that turns automatic install on still applies.
+
+- `lib/publish-gate.mjs`: the publish gate also flags a secret assigned to a name that ends in a key word, such as `api_token`, `sessionToken`, `testApiKey` or `CRM_TOKEN`, when the quoted value looks random (Shannon entropy above 3.5, not letters and separators only). The telemetry body gate refuses such a body, as it already refuses a password or secret assignment.
+
+- `/work-items:morning-brief` confirms an empty search for open agent-decided issues against the issue listing before it says there are none, and reports `PARTIAL` without moving its bookmark when the listing does not agree.
+- `/work-items:morning-brief` says where a `RECOMMENDED` line comes from, the issue body or a comment and its author, and names the author of each lane telemetry comment. A line with text only before the marker is shown when no line has text after it.
+
+- `work-loop`: keeps the newest 20 escalation records of its own lane.
+
+## [22.0.1] - 2026-12-16
+
+### Fixed
+
+- GitHub adapter: the "List item comments" recipe exits non-zero when the comment read fails.
+
+## [22.0.0] - 2026-12-16
+
+### Changed
+
+- **Breaking: a role label with a double quote is a configuration error**: `config.role_labels` rejects a value that contains `"`, as it rejects a comma, and the schema and the tracker seam reference say so. A binding that maps a role to such a label now exits `3` until the label is renamed.
+- **Breaking: a blank `config.container_label` or `config.wayfind_label_prefix` is a configuration error**: a value that is only whitespace, or that contains a control character, exits `3` and names its key. An absent, null or empty value still takes the default.
+- **Breaking: a null-like `config.hold_labels` or `config.hold_states` entry is a configuration error**: an entry that reads `null`, `Null`, `NULL` or `~`, quoted or not, exits `3`.
+- **Role labels, hold list entries and the container label are trimmed**: the tracker seam removes leading and trailing whitespace from a `config.role_labels` value, `config.container_label` and each `config.hold_labels` and `config.hold_states` entry and keeps the letter case, as `babysit-prs` does. A `config.wayfind_label_prefix` loses its leading whitespace. `morning-brief` trims the owner-decision label the same way and takes the default for a plain null one.
+
+### Fixed
+
+- **Autonomous frontier: hold labels match in any letter case**: the human-gated, session-owned, container, provenance and hold labels and the wayfind prefix drop an item whatever their letter case. A Work status still matches its hold state exactly.
+- **`list-frontier`: item labels that are no list are an error**: it exits `1`, names the item and prints no envelope.
+- **`create-item`: an owner-decision hold uses the owner-decision label**: when the requested hold state is the owner-decision state and the owner-decision role label is a hold label, the item is created with that label rather than the human-gated one, and the label comes off once the Work status is written. With `--repo` or `GH_REPO` naming a repository other than the checkout's, the human-gated label holds it as before, as it does when the request names the human-gated role too or the owner-decision label can be neither read nor made. An intake workflow that skips `needs-human` issues should skip the owner-decision label it resolves to (`config.role_labels.owner-decision`, else `needs-owner-decision`) too.
+- **`create-item`: clearer messages**: a hold label removal that fails says only that the label could not be removed. A created issue URL or number that cannot be read says the item may exist, and may be unheld for a hold state, so the create must not be retried.
+- **`create-item`: the hold label is retried alone** when the label request that carries it with other labels fails after a failed Work status write.
+- **`create-item`: one label request for an unread hold label that is also the status label** after a failed Work status write.
+- **`create-item` contract**: it names the hold label each hold state uses, says a Work status holds under `status_trust` only for a trusted actor, and documents exit `1` with no printed item and the hold label a run that exits `2` may leave.
+- **Schema: role labels** reject a padded `.` or `..`, and `container_label` and `wayfind_label_prefix` accept null for the default, as the tracker seam does. `merge_hold_labels` accepts null for no extra label, as its readers do.
+- **Schema: `merge_hold_labels` entries** reject an empty, whitespace-only, control-character or null-like label, as `hold_labels` does.
+- **`triage` sweep: a human-gated status under `hold_states`**: the sweep counts a Work status of either human-gated name as human-gated while `config.hold_states` is unset, and only the one it lists when it is set.
+
+## [21.0.1] - 2026-12-16
+
+### Changed
+
+- Skill wording: bare "never" and "do not" lines now state the positive rule with its scope, so the model reads the exception the rule meant rather than an absolute ban, without loosening any rule.
+
+## [21.0.0] - 2026-12-15
+
+### Changed
+
+- **Breaking:** a `config.hold_labels` or `config.hold_states` entry that contains a control character is a configuration error that stops every tracker command. To migrate, remove the control character from the entry.
+- **Breaking:** a `config.role_labels` value of `.`, `..` or one that contains a comma is a configuration error that stops every tracker command. To migrate, rename the label.
+
+### Fixed
+
+- On GitHub, `create-item` creates an item whose requested status is a hold state with the human-gated role label too, so the item is held from creation even when the later Work status and label writes fail, for a token with push access. It removes that label once the Work status is written, unless the binding sets `config.github.status_trust`, where the label stays as the hold until the person who resolves it removes it. On the `gh issue create` path it first makes the label when the repository lacks it, since that command refuses a missing label; when it can neither read nor make it, it warns and creates the item held by its Work status alone (under `status_trust`, it applies the label after the create and exits `1` with the item printed when it cannot; a fallback to the REST create carries the label), and applies the label after the create, in a request of its own, if that Work status write fails. A held item now opens with the human-gated label, so workflows that skip items opened with it skip these too.
+- When both hold roles are remapped to one label, the default `hold_states` lists it once.
+- When the default hold lists cannot be built, the tracker names that, not `config.hold_labels` or `config.hold_states`.
+
+## [20.2.0] - 2026-12-15
+
+### Added
+
+- **`work-loop`: unattended launches pass an appended system prompt.** `Background-job launch mode` now adds `--append-system-prompt-file` with `reference/unattended-appended-prompt.md`. On Claude Fable 5 and Fable 5.1 it says to take reversible steps that follow from the request without asking (permission rules, the merge policy and the stop list still decide) and to finish promised work before ending a turn; other models skip those two paragraphs. On Claude Fable 5 models it also says to pause only for a destructive action, a scope change or input only the person can give, and check each phase with a fresh-context verifier.
+
+### Fixed
+
+- **`triage` sweep and `attend-queue`: both human-gated names**: under a human-gated remap, the sweep lists items carrying the mapped label or `needs-human` and, on field storage, a Work status of either name, and the attend-queue flip removes both labels.
+- **`work`: candidate discovery names the hold labels**: the `--autonomous` frontier description now says it excludes, on label storage or with an unset Work status, `needs-human` under a remap and the `hold_labels` labels.
+
+- triage: a setting read from the repository file is reported as layer `repository` in the `Settings:` line.
+
+## [20.1.0] - 2026-12-14
+
+### Changed
+
+- `create-item` on GitHub exits `1` when the hold-state field write fails, after applying the status names as labels and printing the created item.
+- On Work status field storage, `list-frontier --autonomous` reads an unset Work status as no status, so the item's labels decide its hold.
+
+## [20.0.0] - 2026-12-14
+
+### Changed
+
+- The `human-gated` and `owner-decision` hold labels resolve through `config.role_labels` in the default `hold_labels` and `hold_states` lists, on label and field storage. The role's default name stays in those lists, so an item whose label (on label storage) or Work status (on field storage) is either name is off the autonomous frontier. Set `hold_labels` or `hold_states` to use a different list. `needs-human` as a label always holds on label storage.
+- `create-item` on GitHub writes a `human-gated` or `owner-decision` role label, or that role's default name, to the `Work status` option that names the role when that option is a hold state, and keeps it as a label otherwise.
+- **Breaking:** a role label in `config.role_labels` that contains a control character is a configuration error that stops every tracker command. To migrate, remove the control character from the label.
+
+### Fixed
+
+- The binding schema accepts `null` for a role label and for `hold_labels` and `hold_states`, which the seam already reads as the default.
+
+## [19.0.0] - 2026-12-14
+
+### Changed
+
+- **Breaking:** a role label, `hold_labels` entry or `hold_states` entry that holds only whitespace is a configuration error that stops every tracker command, as an empty one already was. So is a plain `null` entry in a YAML `hold_labels` or `hold_states` list. To migrate, remove the entry or give it a label name.
+- The hold-states default is read from one helper in `lib/labels.sh` instead of three copies.
+
+### Fixed
+
+- A YAML binding reads a plain `null` or `~` after a key or a list dash as JSON `null`, as a JSON binding already did. A role label, hold list or other optional setting of the seam set to it takes its default. A quoted `"null"` is still text.
+
+- `/work-items:work-loop` and `/work-items:attend-queue` now receive the `lane_instance` and `lane_app_slug` values you set, and `/work-items:triage` receives `lane_app_slug`. Before, the values you set were ignored. If you had set `lane_instance`, `/work-items:attend-queue` now starts a new status comment under that id and leaves the old one in place. `/work-items:work-loop` keeps the id in its saved state when it has one; pass `--instance` to switch.
+
+- `/work-items:attend-queue`'s telemetry reference now says that `lane_app_slug` still names a trusted escalation author in this lane.
+- `/work-items:work-loop` now says how an unset `lane_instance` or `lane_app_slug` shows: empty, or still showing `${`.
+
 ## [18.0.7] - 2026-12-14
 
 ### Fixed

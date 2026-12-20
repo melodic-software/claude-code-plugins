@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
-import { effectiveSettings } from '../../../src/kernel/config/defaults.mjs';
+import { effectiveSettings } from '#src/kernel/config/defaults.mjs';
 import { READER, bind, flush, harness, poolOf, requests, track } from './harness.mjs';
 
 /** Takes one of the pool's slots for the whole test, the way a long call would, without a budget of its own. */

@@ -18,6 +18,7 @@ from pathlib import Path
 from harness.stub_harness import (
     SOURCES,
     TOOL_OUTPUT,
+    RunEnv,
     dash_version_gate,
     run_adapter,
     write_stub,
@@ -40,7 +41,9 @@ def make_stub(
 
 
 def run(*args: str, path_prefix: Path | None = None) -> subprocess.CompletedProcess:
-    return run_adapter(SCRIPT, "gocognit", *args, path_prefix=path_prefix)
+    return run_adapter(
+        SCRIPT, "gocognit", *args, env_opts=RunEnv(path_prefix=path_prefix)
+    )
 
 
 class GocognitAdapterTests(unittest.TestCase):

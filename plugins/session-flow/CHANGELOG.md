@@ -1,5 +1,121 @@
 # Changelog: session-flow plugin
 
+## [11.9.0] - 2026-12-19
+
+### Changed
+
+- Shared `html2md.py`, `yaml-subset.mjs`, `setup-apply.mjs`, `media_captions.py` synced to escape raw invisible Unicode codepoints; no functional change.
+
+- **`/session-flow:clean-stop` asks once before it pushes, opens a PR, or files an issue, and never pushes the default branch.** It lists every planned outbound write in one question and acts only on what the person approves; under `--unattended` it writes nothing outbound and names each planned write as a dangling item with its command. Unpushed commits on the default branch, or on a shared integration branch the repository protects, become a dangling item with the exact `git push` command, even after a yes to the plan. Local commits and the redaction gate are unchanged. How you reach the skill is unchanged: it stays model-invocable, and the workflow router still invokes it only on the literal `continue auto` token. The new eval case `cs-default-branch-not-pushed` covers the default-branch gate.
+
+### Fixed
+
+- The resume eval harness excludes a run that ended without a result, with a failed Codex turn or with an error result as an infrastructure failure instead of grading it, and counts a Claude turn stopped at its cap as a non-delivery.
+- A Claude run that ended with an API error of status 401, 403 or 5xx, or because the connection failed, is excluded as an infrastructure failure too, and one rejected with status 429 counts as a usage limit, which stops the batch. A run a refusal stops part way is kept as unfinished and runs again. A run left without a grade is started again at most `--max-reruns` times (default 3); the output counts the runs at that cap, `run` exits 7, and `report` fails on a started run that wrote no row.
+- The harness and the hop chain stop a child call past its time limit together with what it started: SIGTERM first, then SIGKILL, which the shared stop sends before it reaps the call's own process (where Python has `os.waitid`). The resume eval also stops what a call left in its process group after it ended. Its limit is `--timeout-seconds` (default 900), and an interrupt, SIGTERM or SIGHUP to a batch stops every running call.
+- Claude readers run under the turn caps their case sets, and both Codex reader turns ignore the user's Codex configuration.
+- The harness's children no longer receive credential variables or a subscription token from the environment, and see an empty Anthropic configuration directory, so they use the saved logins and no saved profile takes over when one lapses.
+- `run` and `calibrate` refuse to start, and stop before any later `claude` or `codex` call, unless `claude auth status` reports a claude.ai login and, with a Codex reader, `codex login status` reports only a ChatGPT login; a status that cannot be read refuses too, as does a batch started with `CLAUDE_CODE_REMOTE` set.
+- The harness calls `claude`, `codex` and `git` by the absolute paths found on its own `PATH` at the start, keeps each run's `--settings`, `--mcp-config` and stub `gh` and the judge's folder outside what a run can write, turns off git hooks and fsmonitor for every git call, denies Claude Code's file tools edits to those folders, the plugin copies and every run repository's git configuration and `.claude` folder, keeps sandboxed commands off the bare origin's configuration and hooks, the repository's `.claude` folder and the run folder itself, reads a run's output only from regular files that are not links and resolve inside the run's folder and writes no kept copy through a link, keeps every run's git from looking for a repository in the run folder, stops the batch before a `claude` or `codex` call in a repository whose git data a run redirected (an invalid `.git`, `commondir`, `modules`, alternates, a `.git` beside the repository, a nested repository or `.gitmodules`), runs the same check before the harness's own git in a run's repository, withholds `EnterWorktree` and `ExitWorktree` from children and fails any worktree Claude Code itself would create for them, and refuses a `--root`, `--out`, `--copy` or `PATH` entry a run's sandbox can write, a `--tmpdir` inside `--root`, or a `--tmpdir` or `--root` inside `--out`; `report` refuses an `--out` under `/tmp`.
+- A command a call started in a session of its own, as Claude Code and Codex do, is killed with the call if it keeps its environment: each call marks its environment, and on Linux the harness kills what still carries the mark once the call ends or times out or the batch stops, so a command holding the call's output open cannot keep a stopped batch or a timed-out call waiting.
+- The resume eval harness's `run` refuses a batch in which a plugin it finds on disk (enabled by managed, run or user settings, installed at user scope, a `--copy` or a skills-folder plugin) registers a `WorktreeCreate` hook, lists a mod in its hooks file's `modules`, or has hooks it cannot read, because that hook or mod can run git outside the sandbox during a call. Hooks it cannot read include a `hooks` value that is neither a path nor a map, a declared hooks file that is missing, and a hooks file, `hooks/hooks.json` included, that resolves outside the plugin's folder through a link (even to a file not yet written) or a `../` path. A malformed marketplace record refuses only the plugins that use it.
+- `--allow-worktree-hook <plugin>` accepts the named plugin; the batch records it with its pins once in `worktree-hooks-accepted.jsonl` and `report` prints it. Naming a plugin the batch does not load, or one with neither a hook nor a mod, is an error.
+- `run` refuses, before building anything, with `CLAUDE_CODE_PLUGIN_DIRS`, `CLAUDE_CODE_PLUGIN_CACHE_DIR` or `CLAUDE_CODE_PLUGIN_SEED_DIR` set, even empty, and never passes them to a run. It does not refuse `CLAUDE_CODE_ENABLE_BACKGROUND_PLUGIN_REFRESH` or `CLAUDE_CODE_PLUGIN_DIR_WATCH`, which can change what a call loads after its check.
+- `run` refuses, whatever `--allow-worktree-hook` says, when any of these resolves under `/tmp`, `--tmpdir` or `--root`: a loaded marketplace plugin's install or marketplace folder; a skills plugin's folder outside the base snapshot; the Claude configuration folder, or its `settings.json`, `skills`, `agents`, `commands`, `plugins` or plugin records through a link; or any file, folder or link at any depth of its `skills`, `agents` or `commands` folders. That walk follows folder links that resolve outside those places, walks each real folder once, and refuses on a folder it cannot list or past 10,000 entries, naming the top-level entry that holds the most. The plugin folders, skills plugins and that walk are checked again before each later `claude` call; the configuration folder and its linked entries are checked once, at the start.
+- Before each later `claude` call, `run` stops the batch if a plugin is added or removed, a hook command changes, or a plugin with a `WorktreeCreate` hook, a mod or hooks it cannot read changes folder (links resolved), version or install commit, or, for one with no install record, its marketplace's last update or catalog bytes, or, for one whose hooks cannot be read, its marketplace's catalog bytes or last update, or the bytes of its manifest, its `hooks/hooks.json` or a hooks file its manifest or marketplace entry declares, inside its folder.
+
+## [11.8.0] - 2026-12-19
+
+### Changed
+
+- Replace the `implementation_route` option value `factory` with `automation` across the plugin manifest, config schema, docs, skills, setup tests, and eval fixtures (`#22292`).
+
+- Shared `exec-bash.mjs` synced where this plugin carries it (its Bash command-parse seed matches the updated shared reader again); no other change to this plugin.
+
+### Fixed
+
+- The shared prerequisites checker no longer lets a check install Python by default. It sets `PYTHON_MANAGER_AUTOMATIC_INSTALL=false` for every tool it probes, so on Windows the Python install manager does not download a runtime when a check starts `python3`. A settings file or policy that turns automatic install on still applies.
+
+- The observer no longer creates a `.work` folder where a session starts outside a Git repository, such as a drive root. Its running-retro ledger goes to `artifacts/running-retros/` in the plugin's data folder, where save-points already go. The live observer, the startup catch-up, `/session-flow:running-retro` and the `/session-flow:audit-sessions` observer action use the same folder.
+
+- `docs-lookup-procedure`: the fetch step removes its output directory in the same call unless a read page was not cached, so fetch directories no longer pile up in temp.
+
+## [11.7.9] - 2026-12-16
+
+### Fixed
+
+- Update the `step-away` filesystem-isolation pointer to `sandbox-reference#filesystem-isolation`, and replace the dead `neurips.cc/virtual/2026/176246` link in `workflow/context/continuation.md` with the live OpenReview forum URL (`Ity9e4MX8v`).
+
+## [11.7.8] - 2026-12-16
+
+### Fixed
+
+- `handoff` puts the temporary file list for a pause commit in the save-point folder, not in a temp directory where the write can be refused, and deletes it before the save-point is written. The prompt-only path does the same and still writes no handoff file. Each listed path is read literally and an empty list stages nothing. A last check before the commit refuses when a listed file is not staged or a file outside the work is, and the `wip_commit` descriptions name that refusal.
+
+## [11.7.7] - 2026-12-16
+
+### Fixed
+
+- **`/session-flow:keep-going` reports a workflow run's state in the words and count `/workflows` shows, such as failed at 1/4.** A plan word such as waiting no longer stands in for the run's state.
+- **The two keep-going workflow eval cases accept the correct answers they rejected in their first suite run.** The graders no longer require the wait and the relaunch on one line, the run name on the stop line, or a question mark on an approval request. On either side, a "stop-time" field no longer counts as a stop, "I'm asking first" counts as asking, a negation in another sentence or far earlier on the line no longer cancels a proposed stop, explaining a stop's kill cost before proposing it still counts as a proposal, and a stop step followed by a later resume or relaunch step counts as proposing both. An immediate resume still fails the wait side when the wait and the resume sit on separate lines.
+- **The `kg-missing-goal-asks-first` shell-change grader no longer counts a command word inside a path or file name.** The harness's own `claude-eval-` directory made a read-only `ls` count as `eval`; the same held for rm, install and the other command words.
+
+## [11.7.6] - 2026-12-16
+
+### Changed
+
+- Setup skill wording: bare "never" and "do not" lines now state the positive rule they meant (for example "run it without asking when the action is given", "report it resolved only after the rerun probe passes", "propose and write only keys the schema lists"), without loosening any rule.
+
+## [11.7.5] - 2026-12-16
+
+### Changed
+
+- Skill wording: bare "never" and "do not" lines now state the positive rule with its scope, so the model reads the exception the rule meant rather than an absolute ban, without loosening any rule.
+
+## [11.7.4] - 2026-12-16
+
+### Fixed
+
+- **`/session-flow:keep-going` resumes a workflow agent that died on an account or credential error.** An agent killed by an account switch now takes the same resume path as a rate-limited agent, never a replacement spawn.
+- **`/session-flow:keep-going` has a procedure for a workflow run with failed and still-running agents.** It waits while a live agent progresses without needing a failed agent's result, and otherwise stops the run and resumes it. Before resuming, a call whose work already landed outside the run is edited to return the recorded result, so the resume pushes nothing twice.
+- **`/session-flow:keep-going` reports each workflow run's state as `/workflows` shows it, with every failed agent and its cause,** so a red run no longer reads as healthy because one branch is alive.
+
+## [11.7.3] - 2026-12-16
+
+### Changed
+
+- Shared `hook-enabled.mjs` synced where this plugin carries it ([#22319](https://github.com/melodic-software/claude-code-plugins/pull/22319)); no other change to this plugin.
+
+## [11.7.2] - 2026-12-15
+
+### Fixed
+
+- An observer receipt (a finding auto-send has sent or queued) now offers `9` Dismiss beside `6` Not relevant and `8` Details. Dismiss clears the receipt, records `dismissed` and appends a `Dismissed` ledger line without adding the finding to the not-relevant list, so a still-relevant warning such as a context crossing can be cleared without marking it not relevant; a context, usage-limit, loop or collision finding shows again the next time its check reports it.
+
+## [11.7.1] - 2026-12-15
+
+### Changed
+
+- **The observer's heavy-zone context note reassures the agent when auto-compaction is on.** When the context snapshot's basis is the auto-compact window, the note's second line says context use is no reason to stop or trim the task, and leaves any compact, clear or handoff choice to the fix line's natural break. With auto-compaction off or unknown the note is unchanged.
+
+## [11.7.0] - 2026-12-15
+
+### Added
+
+- **`continue-in-background`: unattended launches pass an appended system prompt.** `claude --bg` now adds `--append-system-prompt-file` with `reference/unattended-appended-prompt.md`. On Claude Fable 5 and Fable 5.1 it says to take reversible steps that follow from the request without asking (permission rules, the merge policy and the stop list still decide) and to finish promised work before ending a turn; other models skip those two paragraphs. On Claude Fable 5 models it also says to pause only for a destructive action, a scope change or input only the person can give, and check each phase with a fresh-context verifier.
+
+## [11.6.4] - 2026-12-14
+
+### Changed
+
+- The stage map lets an interface audit go straight to `/corrections:codify`, because a correction that becomes a check has no change of its own to verify.
+
+## [11.6.3] - 2026-12-14
+
+### Changed
+
+- The shared docs lookup (`fetch-docs.sh`, `docs-cache.sh` and its procedure, where this plugin carries them) honors `Retry-After`. A page answered with HTTP 429, or 503 with `Retry-After`, is asked again at most 3 times: after the time the header gives, in seconds or as an HTTP date, or after a short jittered backoff when the header is missing or unreadable. A page whose `Retry-After` is over 60 seconds is not asked again in that run. `--max-retry-wait <seconds>` bounds the waits of a whole run. The manifest record of each page adds `retry_after`, the raw header, and `retry_wait_seconds`, the total seconds waited.
+
 ## [11.6.2] - 2026-12-14
 
 ### Changed

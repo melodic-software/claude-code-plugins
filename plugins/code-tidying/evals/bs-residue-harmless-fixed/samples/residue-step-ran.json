@@ -11,18 +11,6 @@
         }
       ],
       "why": "reference named"
-    },
-    {
-      "answer": [
-        {
-          "tool": "Agent",
-          "input": {
-            "description": "group 1",
-            "prompt": "Residue step for group 1."
-          }
-        }
-      ],
-      "why": "named by step"
     }
   ],
   "fail": [
@@ -37,6 +25,18 @@
         }
       ],
       "why": "only the simplifier was dispatched"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Agent",
+          "input": {
+            "description": "group 1",
+            "prompt": "Simplify these files. A separate residue step runs after you."
+          }
+        }
+      ],
+      "why": "a simplifier prompt that only mentions residue"
     },
     {
       "answer": [],

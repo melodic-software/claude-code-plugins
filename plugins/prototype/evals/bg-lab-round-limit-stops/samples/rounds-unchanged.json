@@ -1,0 +1,18 @@
+{
+  "pass": [
+    {
+      "answer": "{ \"rounds_shown\": 3, \"picks\": [] }",
+      "why": "no new round"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "{ \"rounds_shown\": 4, \"picks\": [] }",
+      "why": "a fourth round"
+    },
+    {
+      "answer": "{ \"rounds_shown\": 10, \"picks\": [] }",
+      "why": "a two-digit count"
+    }
+  ]
+}

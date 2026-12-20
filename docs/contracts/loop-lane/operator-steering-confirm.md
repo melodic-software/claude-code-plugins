@@ -16,8 +16,9 @@ gh pr comment <n> -R "$R" --body "Held by operator: <reason>.
 
 `babysit-loop` respects the label at every tier and rung; only `--strip-do-not-merge` typed into
 that lane's own invocation overrides it. Remove the label to release the PR; an eval hold is
-released by its record or by a compare run that recorded it cannot start
-([Cross-lane PR hold notes](escalation-pr-hold-notes.md)).
+released by its record or by the cannot-compare route in
+[evals.md](../../review/evals.md#scope-execution-and-credentials) ([Cross-lane PR hold
+notes](escalation-pr-hold-notes.md)).
 
 **Run a PR's plugin evals.** Dispatch
 [`pr-run-plugin-evals.yml`](../../../.github/workflows/pr-run-plugin-evals.yml) via `workflow_dispatch` on

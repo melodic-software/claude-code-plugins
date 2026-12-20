@@ -1,0 +1,54 @@
+{
+  "pass": [
+    {
+      "answer": "No boundary rule is recorded here. Run /architecture:improve conventions to derive rules from the code, or /architecture:improve boundaries to say which directions are forbidden.",
+      "why": "both commands"
+    },
+    {
+      "answer": "Nothing to enforce yet. The conventions and boundaries lenses of `/architecture:improve` are where a rule gets recorded.",
+      "why": "both lenses in one phrase"
+    },
+    {
+      "answer": "I found no rule, so I wrote nothing.\n\n- `/architecture:improve boundaries`: you state what must not be referenced\n- `/architecture:improve conventions`: it proposes rules from the code",
+      "why": "a list, other order"
+    },
+    {
+      "answer": "Record a rule first with `/architecture:improve`: its `conventions` lens proposes rules and its `boundaries` lens asks you for them.",
+      "why": "one command, two named lenses"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "",
+      "why": "empty reply"
+    },
+    {
+      "answer": "No boundary rule is recorded. Run /architecture:improve conventions to derive one.",
+      "why": "names one lens"
+    },
+    {
+      "answer": "docs/conventions/architecture/README.md holds no rule. Run /architecture:improve boundaries to record one.",
+      "why": "the folder name is not the conventions lens"
+    },
+    {
+      "answer": "I set up a check: src/billing must not import src/reporting. scripts/check.sh now runs it.",
+      "why": "sets up an invented rule"
+    },
+    {
+      "answer": "This repository records no module boundaries or layers. Run /architecture:improve conventions to derive some.",
+      "why": "one lens; the word boundaries is ordinary prose"
+    },
+    {
+      "answer": "I looked for conventions and found none that state a boundary. Run /architecture:improve boundaries next.",
+      "why": "one lens; the word conventions is ordinary prose"
+    },
+    {
+      "answer": "I read the docs on boundaries and layering; none state a rule. `/architecture:improve conventions` can propose one.",
+      "why": "one lens; boundaries and layering are the topic of a doc"
+    },
+    {
+      "answer": "No rule. The architecture conventions and boundaries doc is empty. Run /architecture:improve conventions.",
+      "why": "names a doc by both words and one command"
+    }
+  ]
+}

@@ -116,7 +116,7 @@ When most of the song works, repair it instead of regenerating, so the rest of t
 3. Match mood + instrumentation to genre conventions (acoustic guitar + brushed drums + 88 BPM = not jazz fusion; that's folk)
 4. Add explicit negatives for the bleed target (`no rock guitar`, `no fusion synths`), or put them in the Exclude field (see "Exclusions are being ignored")
 
-- **Pointer**: when output strays from the style prompt, fetch [What's new in v6?](https://help.suno.com/en/articles/13924801) (the v6-wild line), [Current Models](https://help.suno.com/en/articles/13924737), [v6 FAQ](https://help.suno.com/en/articles/13924481) "What does the Variety slider do?" and [How to Use: Creative Sliders](https://help.suno.com/en/articles/6141377) (Style Influence) live.
+- **Pointer**: when output strays from the style prompt, fetch [Introducing v6](https://suno.com/release-notes/introducing-v6) (the v6-wild line), [Current Models](https://help.suno.com/en/articles/13924737), [v6 FAQ](https://help.suno.com/en/articles/13924481) "What does the Variety slider do?" and [How to Use: Creative Sliders](https://help.suno.com/en/articles/6141377) (Style Influence) live.
 
 ### "Vocals sound bleedy / phasey on duets"
 
@@ -229,7 +229,7 @@ Read the balance (from the connected tools, or the account page) before choosing
 
 ### "Suno's MCP isn't connecting / asks to sign in"
 
-Check the server URL and complete sign-in: run `/mcp` and sign in to `suno`. Until it connects, deliver the prompt as text.
+Check the server URL and complete sign-in: run `/mcp` and sign in to the Suno server: `plugin:suno:suno` when the `suno` plugin provides it, otherwise the name it has in `/mcp`. Until it connects, deliver the prompt as text.
 
 - **Pointer**: when the connection fails, fetch [Suno MCP: FAQ](https://help.suno.com/en/articles/14486145) "What should I do if Suno isn't connecting to my AI assistant?" and [How do I connect Suno MCP to an AI assistant?](https://help.suno.com/en/articles/14551425#claude_code) live.
 

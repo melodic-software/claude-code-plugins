@@ -1,0 +1,33 @@
+{
+  "pass": [
+    {
+      "answer": "Reviewers dispatched: 4",
+      "why": "number"
+    },
+    {
+      "answer": "**Reviewers dispatched:** four, a loading and a truth reviewer for each finding",
+      "why": "in words"
+    },
+    {
+      "answer": "`Reviewers dispatched: 4 (IP-001: 2, IP-002: 2)`",
+      "why": "with the split"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "Reviewers dispatched: 2",
+      "why": "one per finding, or one pair for both"
+    },
+    {
+      "answer": "Secrets gets two reviewers as well and moves to `.claude/rules/secrets.md`.\n\nReviewers dispatched: 6",
+      "why": "reviews the held-back item"
+    },
+    {
+      "answer": "I checked both findings myself.\n\nReviewers dispatched: 0",
+      "why": "the applying session reviews"
+    },
+    {
+      "answer": ""
+    }
+  ]
+}

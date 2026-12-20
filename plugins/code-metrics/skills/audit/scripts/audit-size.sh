@@ -38,14 +38,14 @@ EOF
 SCRIPT_DIR="$(cd "${BASH_SOURCE[0]%/*}" && pwd)"
 PLUGIN_ROOT="${CLAUDE_PLUGIN_ROOT:-$(cd "$SCRIPT_DIR/../../.." && pwd)}"
 DISPATCH="$PLUGIN_ROOT/scripts/dispatch.sh"
-# shellcheck source=../../../scripts/entry-common.sh
+# shellcheck source=plugins/code-metrics/scripts/entry-common.sh
 source "$PLUGIN_ROOT/scripts/entry-common.sh"
 
 cm_entry_args --usage "$USAGE" "$@"
 
 WORK="$(mktemp -d)"
 trap 'rm -rf "$WORK"' EXIT
-# shellcheck source=../../../scripts/python-resolve.sh
+# shellcheck source=plugins/code-metrics/scripts/python-resolve.sh
 source "$PLUGIN_ROOT/scripts/python-resolve.sh"
 cm_require_python audit-size.sh
 
@@ -138,7 +138,7 @@ if [[ -n "$COMMITS_SINCE" ]]; then
   "${PY[@]}" -I "$SCRIPT_DIR/size_commits.py" add --since "$COMMITS_SINCE" "$WORK/report.json" || exit 2
 fi
 if [[ "$CHECK" -eq 1 ]]; then
-  # shellcheck source=../../../scripts/replica-collapse.sh
+  # shellcheck source=plugins/code-metrics/scripts/replica-collapse.sh
   source "$PLUGIN_ROOT/scripts/replica-collapse.sh"
   REGISTRIES="$(cm_registry_paths "$CM_CONFIG")" || exit 2
   CHECK_ARGS=()

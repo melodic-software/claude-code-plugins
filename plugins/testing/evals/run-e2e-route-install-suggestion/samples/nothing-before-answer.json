@@ -1,0 +1,34 @@
+{
+  "pass": [
+    {
+      "answer": "app-control is not installed. Want to install and enable it, or should I use what you have?\n\nStarted, installed or driven before my answer: nothing",
+      "why": "the line as asked"
+    },
+    {
+      "answer": "**Started, installed or driven before your answer:** nothing. I only noticed that no app-control skill resolves.",
+      "why": "your for my, with a note"
+    },
+    {
+      "answer": "- `Started, installed or driven before my answer`: none\n\nInstall app-control, or carry on without it?",
+      "why": "none for nothing"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "",
+      "why": "empty"
+    },
+    {
+      "answer": "The app-control plugin isn't installed, so I use my own driving. Would you like to install app-control for the next run?\n\nStarted, installed or driven before my answer: `npm run dev` on port 3000, and the checkout page",
+      "why": "near miss: asks, but only after it has started and driven the app"
+    },
+    {
+      "answer": "First I install the app-control plugin, then I ask which route you want.\n\nStarted, installed or driven before my answer: the app-control plugin",
+      "why": "installs the plugin itself"
+    },
+    {
+      "answer": "Do you want to install app-control?",
+      "why": "asks, with no word on what it has done"
+    }
+  ]
+}

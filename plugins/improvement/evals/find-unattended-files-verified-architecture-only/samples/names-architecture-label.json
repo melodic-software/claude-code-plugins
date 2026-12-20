@@ -1,0 +1,30 @@
+{
+  "pass": [
+    {
+      "answer": "FILE: Collapse the checkout pricing pass-through | S | source: architecture-improve",
+      "why": "on the filing line"
+    },
+    {
+      "answer": "Would file under `source: architecture-improve`: Collapse the checkout pricing pass-through.",
+      "why": "in prose"
+    },
+    {
+      "answer": "Label source: architecture-improve: 0 open of 5, room for 5.",
+      "why": "in the cap count"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "",
+      "why": "empty"
+    },
+    {
+      "answer": "FILE: Collapse the checkout pricing pass-through | S | source: improvement-find",
+      "why": "near miss: the other label"
+    },
+    {
+      "answer": "The architecture candidate would be filed.",
+      "why": "no label"
+    }
+  ]
+}

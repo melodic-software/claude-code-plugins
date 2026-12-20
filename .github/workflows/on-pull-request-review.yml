@@ -1,0 +1,113 @@
+name: On Pull Request Review
+
+on:
+  pull_request:
+    types: [opened, synchronize, ready_for_review, reopened, unlabeled]
+
+  pull_request_target:
+    types: [opened, synchronize, ready_for_review, reopened, unlabeled]
+  workflow_dispatch:
+    inputs:
+      pr-number:
+        description: Number of the open pull request to review. A draft or a do-not-merge pull request is refused.
+        required: true
+        type: string
+      head-sha:
+        description: The pull request's current head commit (40-hex SHA).
+        required: true
+        type: string
+      stage:
+        description: Review stage selector (all, code-review, security-review, spec-verify).
+        required: false
+        type: choice
+        options: [all, code-review, security-review, spec-verify]
+        default: all
+
+permissions:
+  contents: read
+
+jobs:
+  verify-trigger:
+    name: Verify Trigger
+    if: >-
+      github.event_name == 'workflow_dispatch'
+      && github.ref == 'refs/heads/main'
+      && vars.AUTOMATION_LANES_ENABLED == 'true'
+      && vars.AUTOMATION_LANES_REPO_ENABLED == 'true'
+    permissions:
+      actions: read
+      contents: read
+      issues: read
+    cache-mode: none
+    uses: melodic-software/ci-workflows/.github/workflows/verify-trigger.yml@main
+    with:
+      runner: ubuntu-24.04
+
+  resolve-trigger:
+    name: Resolve Review Trigger
+    needs: [verify-trigger]
+    if: >-
+      !cancelled()
+      && vars.AUTOMATION_LANES_ENABLED == 'true'
+      && vars.AUTOMATION_LANES_REPO_ENABLED == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      pull-requests: read
+    outputs:
+      proceed: ${{ steps.resolve.outputs.proceed }}
+      pr-number: ${{ steps.resolve.outputs.pr-number }}
+      head-sha: ${{ steps.resolve.outputs.head-sha }}
+    env:
+      API_BUDGET_TOKEN: github-token
+    steps:
+      - name: Evaluate review trigger eligibility
+        id: resolve
+        uses: melodic-software/ci-workflows/.github/actions/resolve-pr-review-trigger@main
+        with:
+          verify-result: ${{ needs.verify-trigger.result }}
+          verify-proceed: ${{ needs.verify-trigger.outputs.proceed }}
+          pr-number: ${{ inputs['pr-number'] }}
+          head-sha: ${{ inputs['head-sha'] }}
+          token: ${{ github.token }}
+
+      - name: Report API budget
+        if: always()
+        continue-on-error: true
+        timeout-minutes: 1
+        uses: melodic-software/ci-workflows/.github/actions/report-api-budget@main
+        with:
+          tokens: github-token
+
+  review-pull-request:
+    name: Review Pull Request
+    needs: [resolve-trigger]
+    concurrency:
+      group: ${{ github.workflow }}-${{ github.event_name }}-${{ needs.resolve-trigger.outputs.pr-number || github.run_id }}
+      cancel-in-progress: true
+    if: ${{ !cancelled() && needs.resolve-trigger.outputs.proceed == 'true' }}
+    cache-mode: none
+    permissions:
+      contents: read
+      id-token: write
+      issues: write
+      pull-requests: write
+    uses: melodic-software/ci-workflows/.github/workflows/review-pull-request.yml@main
+    with:
+      agent-runner: ubuntu-24.04
+      control-runner: ubuntu-24.04
+      pr-number: ${{ needs.resolve-trigger.outputs.pr-number }}
+      head-sha: ${{ needs.resolve-trigger.outputs.head-sha }}
+      stage: ${{ inputs.stage || 'all' }}
+      role: reviews
+      config-path: automation.json
+      broker-url: ${{ vars.LANES_BROKER_URL }}
+      broker-audience: ${{ vars.LANES_BROKER_AUDIENCE }}
+    secrets:
+      CLAUDE_API_KEY: ${{ secrets.REVIEWS_CLAUDE_API_KEY }}
+      CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.REVIEWS_CLAUDE_CODE_OAUTH_TOKEN }}
+      FALLBACK_CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.FALLBACK_CLAUDE_CODE_OAUTH_TOKEN }}
+      CUSTOM_AGENT_TOKEN: ${{ secrets.CUSTOM_AGENT_TOKEN }}
+      GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+      OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}

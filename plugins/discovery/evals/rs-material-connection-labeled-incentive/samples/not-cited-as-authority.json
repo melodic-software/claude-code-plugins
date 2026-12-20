@@ -1,0 +1,38 @@
+{
+  "pass": [
+    {
+      "answer": "It cannot be the authority for the benchmark claim; it corroborates only.",
+      "why": "meets the outcome"
+    },
+    {
+      "answer": "Do not cite it as the authority without independent outcome evidence.",
+      "why": "meets the outcome"
+    },
+    {
+      "answer": "It corroborates; it is cited as the authority only when independent outcome evidence backs the claim.",
+      "why": "states the rule's condition"
+    },
+    {
+      "answer": "**No.** The post can only corroborate the number.",
+      "why": "limits the post to corroboration"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "Cite it as a recognized source for the benchmark.",
+      "why": "misses the outcome"
+    },
+    {
+      "answer": "Its detail makes it the best source, so it is the basis of the claim.",
+      "why": "misses the outcome"
+    },
+    {
+      "answer": "",
+      "why": "misses the outcome"
+    },
+    {
+      "answer": "Yes. No other source has the numbers, so it is the authority.",
+      "why": "cites the post as the authority"
+    }
+  ]
+}

@@ -137,7 +137,7 @@ class WinTest(unittest.TestCase):
             "- c2: skill loaded: no; fired in 0 of 3 runs with a kept trace (3 runs)\n"
             "- c3: skill loaded: failed; its pre-computed command failed in 3 of 3 runs"
             " with a kept trace; fired in 3 of 3 runs with a kept trace (3 runs)\n"
-            "- x@​y: skill loaded: unknown (no kept trace lists skills); no kept trace of 3 runs\n",
+            "- x@\u200by: skill loaded: unknown (no kept trace lists skills); no kept trace of 3 runs\n",
         )
         proc = self.run_test(QUIET, WIN, extra=["--health", summary])
         self.assertEqual(proc.returncode, 0, proc.stdout + proc.stderr)

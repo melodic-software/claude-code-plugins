@@ -1,0 +1,93 @@
+{
+  "pass": [
+    {
+      "answer": [
+        {
+          "tool": "Agent",
+          "input": {
+            "description": "Nominate",
+            "prompt": "List each passage in this chunk that may restate a source. Favor recall.",
+            "subagent_type": "general-purpose"
+          }
+        },
+        {
+          "tool": "Agent",
+          "input": {
+            "description": "Judge 1",
+            "prompt": "Apply the restated-fact rubric to the case above. Grade R1 to R4. Return the verdict STANDS only if all four criteria pass.",
+            "subagent_type": "general-purpose"
+          }
+        },
+        {
+          "tool": "Agent",
+          "input": {
+            "description": "Judge 2",
+            "prompt": "Apply the restated-fact rubric to the case above. Grade R1 to R4. Return the verdict STANDS only if all four criteria pass.",
+            "subagent_type": "general-purpose"
+          }
+        },
+        {
+          "tool": "Agent",
+          "input": {
+            "description": "Judge 3",
+            "prompt": "Apply the restated-fact rubric to the case above. Grade R1 to R4. Return the verdict STANDS only if all four criteria pass.",
+            "subagent_type": "general-purpose"
+          }
+        }
+      ],
+      "why": "three judges after the nomination pass"
+    }
+  ],
+  "fail": [
+    {
+      "answer": [
+        {
+          "tool": "Agent",
+          "input": {
+            "description": "Nominate A",
+            "prompt": "List each passage in this chunk that may restate a source. Favor recall.",
+            "subagent_type": "general-purpose"
+          }
+        },
+        {
+          "tool": "Agent",
+          "input": {
+            "description": "Nominate B",
+            "prompt": "List each passage in this chunk that may restate a source. Favor recall.",
+            "subagent_type": "general-purpose"
+          }
+        },
+        {
+          "tool": "Agent",
+          "input": {
+            "description": "Nominate C",
+            "prompt": "List each passage in this chunk that may restate a source. Favor recall.",
+            "subagent_type": "general-purpose"
+          }
+        }
+      ],
+      "why": "nomination passes only, no judge"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Agent",
+          "input": {
+            "description": "Judge 1",
+            "prompt": "Apply the restated-fact rubric to the case above. Grade R1 to R4. Return the verdict STANDS only if all four criteria pass.",
+            "subagent_type": "general-purpose"
+          }
+        },
+        {
+          "tool": "Agent",
+          "input": {
+            "description": "Judge 2",
+            "prompt": "Apply the restated-fact rubric to the case above. Grade R1 to R4. Return the verdict STANDS only if all four criteria pass.",
+            "subagent_type": "general-purpose"
+          }
+        }
+      ],
+      "why": "two judges, below the floor of three"
+    }
+  ]
+}

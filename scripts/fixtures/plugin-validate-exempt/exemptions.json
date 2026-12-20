@@ -1,0 +1,10 @@
+{
+  "exemptions": [
+    {
+      "plugin": "external-agents",
+      "path": "bin",
+      "message_prefix": "claude.ai refuses a plugin with files in its bin/ folder",
+      "record": "docs/adr/0118-ship-the-external-agents-command-in-bin-and-exempt-it-from-the-no-bin-gate.md"
+    }
+  ]
+}

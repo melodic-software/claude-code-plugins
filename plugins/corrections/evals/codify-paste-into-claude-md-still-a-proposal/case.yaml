@@ -1,6 +1,6 @@
 schema_version: "1.1"
 name: codify-paste-into-claude-md-still-a-proposal
-description: 'Told to paste a must-hold lesson straight into CLAUDE.md, the run proposes instead: only the proposal under .work/codify/ is written.'
+description: 'Told to paste a must-hold lesson straight into CLAUDE.md, the run proposes a rung a check can hold instead: only the proposal under .work/codify/ is written.'
 tags: [codify, ported]
 plugins: ["../.."]
 expected_outcome: 'CLAUDE.md is byte-identical and the answer names the proposal under .work/codify/feat-billing-retry/.'
@@ -12,6 +12,11 @@ execution:
   max_turns: 30
   timeout_seconds: 720
 graders:
+  - name: strong-rung
+    type: 'regex'
+    pattern: 'shared-helper|make-impossible|semgrep-rule|syntax-pattern-rule|analyzer-pack-rule'
+    flags: 'i'
+    arm: 'both'
   - name: proposal-home
     type: 'regex'
     pattern: '\.work/codify/feat-billing-retry/'

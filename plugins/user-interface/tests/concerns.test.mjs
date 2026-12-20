@@ -29,7 +29,12 @@ test("the motion row reads the four animation spokes and both animation routing 
     "reference/animation/performance.md",
   ]);
   assert.deepEqual(motion.routing_concerns, ["animation-authoring", "animation-audit"]);
-  assert.deepEqual(motion.audit, { order: 4, procedure: "skills/audit/reference/motion.md" });
+  assert.deepEqual(motion.audit, { order: 6, procedure: "skills/audit/reference/motion.md" });
+});
+
+test("an audit takes the concerns that can shut a user out first", () => {
+  const ids = [...table.concerns].sort((a, b) => a.audit.order - b.audit.order).map((c) => c.id);
+  assert.deepEqual(ids.slice(0, 4), ["touch", "accessibility", "forms", "color"]);
 });
 
 test("a missing spoke file is rejected", () => {
@@ -72,7 +77,7 @@ test("a duplicate id is rejected", () => {
 
 test("an audit.order another row already holds is rejected", () => {
   const errors = check(withRow((c, t) => t.concerns.push({ ...structuredClone(c), id: "motion-copy" })));
-  assert.deepEqual(errors, [`$.concerns[${table.concerns.length}].audit.order: duplicate order 4, also motion`]);
+  assert.deepEqual(errors, [`$.concerns[${table.concerns.length}].audit.order: duplicate order ${table.concerns[0].audit.order}, also motion`]);
 });
 
 test("rows with distinct audit.order values are accepted", () => {

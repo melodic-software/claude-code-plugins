@@ -73,22 +73,35 @@ secrets::may_match() {
   return "$rc"
 }
 
+SECRET_UNLABELED='a secret pattern (line unknown)'
+
 secrets::any_match() {
   secrets::may_match "$1" || return 1
-  local pattern grep_e_args=()
+  local pattern end hits rc=0 grep_e_args=()
   for pattern in "${SECRET_PATTERNS[@]}"; do
     grep_e_args+=(-e "$pattern")
   done
-  LC_ALL=C grep -qE "${grep_e_args[@]}" < <(printf '%s' "$1") 2>/dev/null
+  printf -v end 'secrets-feed-end-%s-%s%s-%s' "$$" "$RANDOM" "$RANDOM" "${SECONDS:-0}"
+  hits=$(LC_ALL=C grep -hE "${grep_e_args[@]}" -e "^$end\$" -m 2 \
+    < <(printf '%s\n%s\n' "$1" "$end" 2>/dev/null) 2>/dev/null) || rc=$?
+  ((rc <= 1)) || return "$rc"
+  [[ -n "$hits" ]] || return 2
+  [[ "$hits" == "$end" ]] && return 1
+  return 0
 }
 
 secrets::scan_text() {
-  local content="$1" lines i
-  secrets::any_match "$content" || return 0
+  local content="$1" lines i rc=0 found=0
+  secrets::any_match "$content" || rc=$?
+  ((rc != 1)) || return 0
+  ((rc == 0)) || return "$rc"
   for i in "${!SECRET_PATTERNS[@]}"; do
-    lines=$(LC_ALL=C grep -m 3 -nE -- "${SECRET_PATTERNS[$i]}" < <(printf '%s' "$content") 2>/dev/null |
+    lines=$(LC_ALL=C grep -m 3 -nE -- "${SECRET_PATTERNS[$i]}" < <(printf '%s' "$content" 2>/dev/null) 2>/dev/null |
       cut -d: -f1 | tr '\n' ',')
-    [[ -z "$lines" ]] || printf '%s (line %s)\n' "${SECRET_LABELS[$i]}" "${lines%,}"
+    [[ -n "$lines" ]] || continue
+    found=1
+    printf '%s (line %s)\n' "${SECRET_LABELS[$i]}" "${lines%,}"
   done
+  ((found)) || printf '%s\n' "$SECRET_UNLABELED"
   return 1
 }

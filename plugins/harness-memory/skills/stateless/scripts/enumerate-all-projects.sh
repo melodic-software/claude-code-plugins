@@ -20,7 +20,7 @@ fi
 
 script_dir=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 plugin_root="${CLAUDE_PLUGIN_ROOT:-$(cd "$script_dir/../../.." && pwd)}"
-# shellcheck source=../../../lib/topic-count.sh
+# shellcheck source=plugins/harness-memory/lib/topic-count.sh
 source "$plugin_root/lib/topic-count.sh"
 
 config_root="${CLAUDE_CONFIG_DIR:-$HOME/.claude}"

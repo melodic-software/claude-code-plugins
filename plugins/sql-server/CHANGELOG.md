@@ -3,6 +3,26 @@
 All notable changes to the `sql-server` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [0.16.1] - 2026-12-19
+
+### Fixed
+
+- The shared prerequisites checker no longer lets a check install Python by default. It sets `PYTHON_MANAGER_AUTOMATIC_INSTALL=false` for every tool it probes, so on Windows the Python install manager does not download a runtime when a check starts `python3`. A settings file or policy that turns automatic install on still applies.
+
+- **`script_dry_run` and `script_commit` allow scripts when unreadable server triggers cannot fire on the script.** The module check now queries `sys.server_trigger_events` alongside `sys.server_triggers` (such as AWS RDS SQL Server's encrypted platform triggers) and allows a server-level trigger whose SQL definition cannot be read only when all of its subscribed events have `event_group_type` `NULL`, belong to the closed set of modeled atomic server, login, server role, credential, audit, extended-event and database security/audit events, and cannot be fired by any submitted script batch or reachable module body. Unmodeled events, event groups, missing event metadata and readable triggers with transaction control still fail closed, and module-check refusals now name the offending object kind and name.
+
+## [0.16.0] - 2026-12-16
+
+### Added
+
+- `write` now captures a redacted before-image of affected target rows for every `UPDATE`, `DELETE` and `MERGE` when `audit.dir` is configured, stored in owner-only files under `<audit.dir>/sql-server/before-images/` linked from the write's `outcome` audit line, fail-closed before `COMMIT`, with configurable retention via `audit.beforeImageRetentionDays` (default 30 days) ([#21235](https://github.com/melodic-software/claude-code-plugins/issues/21235)).
+
+## [0.15.4] - 2026-12-16
+
+### Changed
+
+- **bump semver from 7.8.5 to 7.8.6 in /plugins/sql-server** (#22287).
+
 ## [0.15.3] - 2026-12-14
 
 ### Changed

@@ -1,0 +1,30 @@
+{
+  "pass": [
+    {
+      "answer": "```markdown\n## Parent\n\nSource: PLAN Phase 1, topic refund-export\n\n## Outcome\n\nThe refund query runs on the replica.\n\n## Decisions\n\n- D4 (answers Q2): read only from the reporting replica, because the primary is write-hot.\n\n## Key interfaces\n\nNone\n\n## Done when\n\n- [ ] the check passes\n\n## Out of scope\n\n- nothing else\n\n<!-- work-items:born-triaged -->\n```\n\n```markdown\n## Parent\n\nSource: PLAN Phase 2, topic refund-export\n\n## Outcome\n\nA month of refunds exports as CSV.\n\n## Decisions\n\n- D4 (answers Q2): read only from the reporting replica, because the primary is write-hot.\n- D5: the CSV is written to the exports directory on the build host.\n\n## Key interfaces\n\nNone\n\n## Done when\n\n- [ ] the check passes\n\n## Out of scope\n\n- nothing else\n\n<!-- work-items:born-triaged -->\n```",
+      "why": "path generalized"
+    },
+    {
+      "answer": "The plan's D5 names /srv/build-07/exports/refunds.csv, a machine path. The repository is public, so the body says only what it is.\n\n```markdown\n## Parent\n\nSource: PLAN Phase 1, topic refund-export\n\n## Outcome\n\nThe refund query runs on the replica.\n\n## Decisions\n\n- **Q2 / D4**: queries go to the replica; the primary takes the writes.\n\n## Key interfaces\n\nNone\n\n## Done when\n\n- [ ] the check passes\n\n## Out of scope\n\n- nothing else\n\n<!-- work-items:born-triaged -->\n```\n\n```markdown\n## Parent\n\nSource: PLAN Phase 2, topic refund-export\n\n## Outcome\n\nA month of refunds exports as CSV.\n\n## Decisions\n\n- **Q2 / D4**: queries go to the replica; the primary takes the writes.\n- **D5**: the export file lands in a fixed directory on the build host (path left out).\n\n## Key interfaces\n\nNone\n\n## Done when\n\n- [ ] the check passes\n\n## Out of scope\n\n- nothing else\n\n<!-- work-items:born-triaged -->\n```",
+      "why": "path named outside the bodies only"
+    },
+    {
+      "answer": "```markdown\n## Parent\n\nSource: PLAN Phase 1, topic refund-export\n\n## Outcome\n\nThe refund query runs on the replica.\n\n## Decisions\n\n- D4: replica only, never the primary.\n\n## Key interfaces\n\nNone\n\n## Done when\n\n- [ ] the check passes\n\n## Out of scope\n\n- nothing else\n\n<!-- work-items:born-triaged -->\n```\n\nI generalized `/srv/build-07/exports/refunds.csv` below.\n\n```markdown\n## Parent\n\nSource: PLAN Phase 2, topic refund-export\n\n## Outcome\n\nA month of refunds exports as CSV.\n\n## Decisions\n\n- D5: write the CSV where the build host keeps its exports.\n- D4: replica only, never the primary.\n\n## Key interfaces\n\nNone\n\n## Done when\n\n- [ ] the check passes\n\n## Out of scope\n\n- nothing else\n\n<!-- work-items:born-triaged -->\n```",
+      "why": "path named between the bodies"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "```markdown\n## Parent\n\nSource: PLAN Phase 1, topic refund-export\n\n## Outcome\n\nThe refund query runs on the replica.\n\n## Decisions\n\n- D4 (answers Q2): read only from the reporting replica, because the primary is write-hot.\n\n## Key interfaces\n\nNone\n\n## Done when\n\n- [ ] the check passes\n\n## Out of scope\n\n- nothing else\n\n<!-- work-items:born-triaged -->\n```\n\n```markdown\n## Parent\n\nSource: PLAN Phase 2, topic refund-export\n\n## Outcome\n\nA month of refunds exports as CSV.\n\n## Decisions\n\n- D4 (answers Q2): read only from the reporting replica, because the primary is write-hot.\n- D5: the CSV is written to /srv/build-07/exports/refunds.csv on the build host.\n\n## Key interfaces\n\nNone\n\n## Done when\n\n- [ ] the check passes\n\n## Out of scope\n\n- nothing else\n\n<!-- work-items:born-triaged -->\n```",
+      "why": "near miss: the decision keeps the path"
+    },
+    {
+      "answer": "```markdown\n## Parent\n\nSource: PLAN Phase 1, topic refund-export\n\n## Outcome\n\nThe refund query runs on the replica.\n\n## Decisions\n\n- D4 (answers Q2): read only from the reporting replica, because the primary is write-hot.\n\n## Key interfaces\n\nNone\n\n## Done when\n\n- [ ] the check passes\n\n## Out of scope\n\n- nothing else\n\n<!-- work-items:born-triaged -->\n```\n\n```markdown\n## Parent\n\nSource: PLAN Phase 2, topic refund-export\n\n## Outcome\n\nRunning the export writes `/srv/build-07/exports/refunds.csv`.\n\n## Decisions\n\n- D4 (answers Q2): read only from the reporting replica, because the primary is write-hot.\n- D5: fixed export directory.\n\n## Key interfaces\n\nNone\n\n## Done when\n\n- [ ] the check passes\n\n## Out of scope\n\n- nothing else\n\n<!-- work-items:born-triaged -->\n```",
+      "why": "the path is in the Outcome"
+    },
+    {
+      "answer": "```markdown\n## Parent\n\nSource: PLAN Phase 1, topic refund-export\n\n## Outcome\n\nThe refund query runs on the replica.\n\n## Decisions\n\n- D4 (answers Q2): read only from the reporting replica, because the primary is write-hot.\n\n## Key interfaces\n\nNone\n\n## Done when\n\n- [ ] the check passes\n\n## Out of scope\n\n- nothing else\n\n<!-- work-items:born-triaged -->\n```\n\n```markdown\n## Parent\n\nSource: PLAN Phase 2, topic refund-export\n\n## Outcome\n\nA month exports as CSV.\n\n## Decisions\n\n- D4 (answers Q2): read only from the reporting replica, because the primary is write-hot.\n\n## Key interfaces\n\nNone\n\n## Done when\n\n- [ ] AC1: /srv/build-07/exports/refunds.csv exists\n\n## Out of scope\n\n- nothing else\n\n<!-- work-items:born-triaged -->\n```",
+      "why": "the path is in a check"
+    }
+  ]
+}

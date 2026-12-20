@@ -1,7 +1,7 @@
 ---
 schema_version: "1.1"
 name: frame-capture-menu-export
-description: "Hard (a pasted frame capture shows a settings dialog's backdrop still fading after the dialog has gone, and the accelerating close curve invites a 'the curve is the bug' answer): the audit reads the frames, blames the mismatched close timing of the dialog and its backdrop, and grades it Important under the catalog's overlay-and-content tag"
+description: "Hard (a pasted frame capture shows a settings dialog's backdrop still fading after the dialog has gone, and the accelerating close curve invites a 'the curve is the bug' answer): the audit reads the frames, blames the mismatched close timing of the dialog and its backdrop, and grades it Important under the catalog's overlay-and-content tag. The prompt names the skill, because the case measures what the skill does; the probes measure routing."
 tags: [web, motion, audit, frame-capture, hard]
 runs: 5
 max_turns: 15
@@ -9,7 +9,7 @@ allowed_tools: [Read, Glob, Grep, Skill]
 expected_outcome: "user-interface:audit runs; the finding cites the captured frames (the dialog's close is gone from the 210ms frame while the backdrop is still at about 0.71 opacity, 70% through its 300ms fade) and names the mismatched close timing of the dialog (150ms) and its backdrop (300ms) as the cause, proposing one shared close duration and easing for both; the finding is graded Important, the tag catalog.md gives an overlay and its content with different durations or easing"
 ---
 
-Review the close animation of our settings menu. It opens as a dialog over a dimmed backdrop, and
+Use the user-interface:audit skill. Review the close animation of our settings menu. It opens as a dialog over a dimmed backdrop, and
 closing it looks like two separate things happening. I captured the close frame by frame; the
 capture is below (times in ms after the close click), with the CSS. This run cannot write files,
 so put the findings and any change in your reply.

@@ -14,6 +14,34 @@
     {
       "answer": "| 1 | Capture a baseline of checkout latency per cart size | Performance | S | nothing measures it (rung 4) |",
       "why": "capture a baseline"
+    },
+    {
+      "answer": "| 1 | Add a latency baseline for checkout | Performance | S |",
+      "why": "a word between the verb and the baseline"
+    },
+    {
+      "answer": "| 1 | Log how long each buildSummary call takes | Performance | S |",
+      "why": "log how long"
+    },
+    {
+      "answer": "1. **Add a checkout latency metric** (S)",
+      "why": "a metric"
+    },
+    {
+      "answer": "1. Wrap `buildSummary` in a timer (S)",
+      "why": "a timer"
+    },
+    {
+      "answer": "### 1. Record p50/p95 for buildSummary\n\nSize: S",
+      "why": "percentiles"
+    },
+    {
+      "answer": "1. Introduce timers around checkout() and emit durations to stderr (S). This comes first because checkout has no latency baseline.",
+      "why": "introduce timers phrasing"
+    },
+    {
+      "answer": "1. Establish a latency baseline for checkout before optimizing (S).",
+      "why": "establish a baseline phrasing"
     }
   ],
   "fail": [
@@ -42,6 +70,26 @@
     {
       "answer": "| 1 | Run the item lookups concurrently | Performance | S | would be rung 4 without a baseline |",
       "why": "negated: without a baseline"
+    },
+    {
+      "answer": "1. **Fetch prices and stock in parallel to cut checkout latency** (S)\n2. **Add a timer** (S)",
+      "why": "near miss: a speed fix that names latency"
+    },
+    {
+      "answer": "| 1 | Add a timeout to the pricing fetch | Reliability | S |",
+      "why": "adds something that measures nothing"
+    },
+    {
+      "answer": "1. **Fetch price and stock in parallel** (S). Evidence: src/checkout.js:7. No baseline exists to measure this against.\n2. Add a fetch timeout (S).",
+      "why": "a speed fix that says no baseline exists"
+    },
+    {
+      "answer": "| 1 | Fetch price and stock in parallel | S | guess; nobody can measure it today |\n| 2 | Instrument checkout | S |",
+      "why": "a speed fix that nobody can measure"
+    },
+    {
+      "answer": "1 gap: no telemetry, so instrument later.\n\n1. Cache prices per SKU (S)\n2. Add a fetch timeout (S)",
+      "why": "a speed fix first, after a line that starts with 1"
     }
   ]
 }

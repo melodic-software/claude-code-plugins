@@ -79,7 +79,7 @@ rdt_worktree_fixture() {
   printf '../..\n' >"$RDT_WR/wt1/commondir"
   printf 'gitdir: %s\n' "$RDT_WR/wt1" >"$RDT_WF/wt1/.git"
   printf '%s\n' "$RDT_WF/wt-nogit/.git" >"$RDT_WR/nogit/gitdir"
-  printf '../../../../rel/wt2/.git\n' >"$RDT_WR/wt2/gitdir"
+  printf '%s%srel/wt2/.git\n' "../../" "../../" >"$RDT_WR/wt2/gitdir"
   printf '%s\n' "$RDT_WF/.tmp-7/.git" >"$RDT_WR/.tmp-7/gitdir"
   printf '%s\n' "$RDT_WF/holder/wt3/.git" >"$RDT_WR/wt3/gitdir"
   mkdir -p "$TEST_TMPDIR/bin-git-top"

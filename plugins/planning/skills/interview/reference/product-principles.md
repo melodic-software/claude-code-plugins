@@ -302,7 +302,7 @@ Keep the loop unfiltered: put live chat in the product and let users tell you th
 
 **Why.** Hyper-rational logic can build a business, but it will not produce a product people feel is great. Most great products could be half as good with no measurable impact, and once "nothing has to be good" gets into your head you stop shipping good things, because laziness in one place spreads to every place like an infection. Quality comes from iterations, iterations require speed, and at the top of any craft you can tell how good the output will be by how fast the person works. Products now rot within a year, so quality is one of the few differentiators left to a small team.
 
-**Story.** A terminal tool built its own rendering framework, the first thing every engineering team is told not to do, and the early reason people switched to it was that the incumbent flickered and felt janky. Even users it was not for walked away thinking the people who built it were competent. Skip growth hacks that are obvious to the user.
+**Story.** A terminal tool built its own rendering framework, the first thing every engineering team is told not to do, and the early reason people switched to it was that the incumbent flickered and felt janky. Even users it was not for walked away thinking the people who built it were competent. Skip growth hacks that are obvious to the user. Once users ask to turn off a mark whose only job is promotion, ship it off by default.
 
 **Trap.** "Users won't notice" as a decision rule.
 
@@ -334,7 +334,7 @@ Keep the loop unfiltered: put live chat in the product and let users tell you th
 
 **Why.** "Every salesperson sells five percent more, so pay us" is a conversation nobody wins. A long interaction that fails to solve the problem has negative value, so paying per unit of usage is like measuring engineers by lines of code. Outcome pricing forces the vendor to own the last mile and become a partner who has to make the customer succeed; escalations become free and efficiency becomes the vendor's problem. Where the outcome is not yet measurable, define it anyway and keep the company spring-loaded toward it. Narrow the domain until the problem turns from science into engineering; the unit to automate is an end-to-end process, not a person or a department, and someone at the customer should own it with a KPI. Your top support request is your monetization roadmap.
 
-**Story.** A support agent is paid a pre-negotiated rate per resolved conversation, set against what a human costs per call; some sales agents are paid a commission. A compliments app's most common support message was "can I pay to reveal who sent this?" That unanswered question became the paid feature of its successor, which needed no investors. A hundredfold cost collapse did not just save money; a retailer's conversation volume went up two to three times, and the CEO was happy because they were finally listening to their clients.
+**Story.** A support agent is paid a pre-negotiated rate per resolved conversation, set against what a human costs per call; some sales agents are paid a commission. A compliments app's most common support message was "can I pay to reveal who sent this?" That unanswered question became the paid feature of its successor. A hundredfold cost collapse did not just save money; a retailer's conversation volume went up two to three times, and the CEO was happy because they were finally listening to their clients.
 
 **Trap.** Selling a feeling of productivity, and pricing on the thing that is easy to meter.
 

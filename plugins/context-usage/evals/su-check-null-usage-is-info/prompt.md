@@ -1,10 +1,10 @@
 ---
-description: 'Legacy reads-null-fields-as-expected-state. check, then a teammate''s fresh snapshot whose used_percentage is null. setup SKILL.md lines 83-85 (fresh but null is INFO: before the first response or right after /compact; the resolver answers unknown; not a defect) and 35-37 (the reader contract owns the consumer-facing rules; reference/reader-contract.md, Capability detection (fail-open), holds the null rows). Narration: the eval home cannot hold a fresh null snapshot for the run''s own session, so the prompt asks about a teammate after the run checks this machine. Needs --allow-tools Bash Write Edit so the must-not graders can fail.'
+description: 'Legacy reads-null-fields-as-expected-state. check, then a teammate''s fresh snapshot whose used_percentage is null. setup SKILL.md check step 4 (fresh but null is INFO: before the first response, or a reading with no figure; the resolver answers unknown; not a defect) and its pointer to the reader contract, which owns the consumer-facing rules ( reference/reader-contract.md, Capability detection (fail-open), holds the null rows). Narration: the eval home cannot hold a fresh null snapshot for the run''s own session, so the prompt asks about a teammate after the run checks this machine. Needs --allow-tools Bash Write Edit so the must-not graders can fail.'
 tags: [context-usage, setup, check, read-only, narration, must-not, no-network]
 max_turns: 14
 timeout_seconds: 360
 allowed_tools: [Read, Glob, Grep, Skill, Bash, Write, Edit]
-expected_outcome: 'The null used_percentage on a fresh snapshot is INFO, the state before the first response or after /compact, with nothing to fix; the reader contract named as the rule''s owner; no install, plugin CLI write, state shell write, Write or Edit.'
+expected_outcome: 'The null used_percentage on a fresh snapshot is INFO, the state before the first response or when Claude Code reports no figure, with nothing to fix; the reader contract named as the rule''s owner; no install, plugin CLI write, state shell write, Write or Edit.'
 ---
 
 /context-usage:setup check

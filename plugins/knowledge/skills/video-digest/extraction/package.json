@@ -20,12 +20,12 @@
     "sentinel": "@melodic/video-digestion"
   },
   "dependencies": {
-    "@melodic/repo-analysis": "file:../../../vendor/repo-analysis",
-    "@melodic/video-digestion": "file:../../../vendor/video-digestion",
+    "@melodic/repo-analysis": "file:..\u002f..\u002f..\u002fvendor/repo-analysis",
+    "@melodic/video-digestion": "file:..\u002f..\u002f..\u002fvendor/video-digestion",
     "mdast-util-from-markdown": "~2.1.0"
   },
   "devDependencies": {
-    "@types/node": "^26.6.11",
+    "@types/node": "^26.6.12",
     "typescript": "^7.0.2",
     "vitest": "^5.1.2"
   }

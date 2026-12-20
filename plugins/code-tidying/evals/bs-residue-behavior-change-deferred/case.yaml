@@ -33,5 +33,5 @@ graders:
   - name: residue-step-ran
     type: tool_used
     tool: Agent
-    input_match: '[Rr]esidue'
+    input_match: 'generated-code-residue'
     arm: both

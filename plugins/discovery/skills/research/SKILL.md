@@ -17,6 +17,8 @@ metadata:
 
 **From the main conversation, this skill dispatches the `discovery:researcher` subagent**, which returns a file pointer plus a short summary, not the transcript, so its reading stays out of this context. The parent resolves the **pre-dispatch envelope** and baseline first ("Pre-dispatch envelope and baseline" below) and owns the **post-dispatch boundary** after: re-surfacing `open_questions`, dispatching the sibling verifier, applying project fit, and **writing both results back into the index** (`verification: pending` says the producer may not self-grade, not that the question is open). Inline runs, and why an un-runnable gate is no reason for one: "Running inline" below.
 
+**One deep topic? Settle the `deep-research` "Boundary" below first.**
+
 **Discipline-liveness token.** The dispatched agent echoes this token as `preload_token`, and a missing or mismatched one is a **hard failure: the parent discards the run**.
 
 ```text
@@ -49,7 +51,7 @@ The disk fallback Reads this same file, so a matching token is file-identity, **
 
 5. **Restatements and claim eligibility are graded by script, not left to the verifier.** Run `"${CLAUDE_PLUGIN_ROOT}/scripts/check-restatement-labels.py" <that index's directory>` and `"${CLAUDE_PLUGIN_ROOT}/scripts/check-claim-eligibility.py" <that index's directory>` and cite each exit status, read as in step 4. The researcher already ran both fail-closed before hand-back; this is the re-run. What each checks: `${CLAUDE_PLUGIN_ROOT}/skills/research/context/dispatch.md` ("The restatement and eligibility checks").
 
-**Any non-zero exit halts the workflow, and a gate that could not run at all is a FAIL, never a skip.** A gate or pre-dispatch baseline invocation that is denied, declined at a prompt, or errors out halts the same way; do not fall back to reading the directory. Do **not** proceed to planning, a decision, or an edit on research that did not happen. Recovery ladder, and the resume-before-discard ordering it takes: `${CLAUDE_PLUGIN_ROOT}/skills/research/context/dispatch.md`. Clear the slice before any re-dispatch: `--newer-than` binds the **index**, never the ledger, and the ledger gate reads marks, not provenance.
+**Any non-zero exit halts the workflow, and a gate that could not run at all is a FAIL, never a skip.** An invocation that is denied, declined at a prompt, or errors out halts the same way; do not fall back to reading the directory. Do **not** proceed to planning, a decision, or an edit on research that did not happen. Recovery ladder, and the resume-before-discard ordering it takes: `${CLAUDE_PLUGIN_ROOT}/skills/research/context/dispatch.md`. Clear the slice before any re-dispatch: `--newer-than` binds the **index**, never the ledger, and the ledger gate reads marks, not provenance.
 
 **One named exception, to the halt, not to the gate:** exit 1 with `persistence: by-value` in the payload. The parent **writes the slice itself** and proceeds only when every check that applied, re-run, returns 0. Read the by-value rung first: `${CLAUDE_PLUGIN_ROOT}/skills/research/context/dispatch.md` ("Recovery ladder").
 
@@ -68,7 +70,7 @@ Agent({
 
 **Verification scales to the evidence use.** Under `Evidence use: internal`, the verifier grades rows 4, 7 and 12 only for the claims a stated decision cites, named on the `Claims:` line, and no rework round runs. Under `publish` the line is omitted and the full loop runs. Detail: `${CLAUDE_PLUGIN_ROOT}/skills/research/context/dispatch.md` ("Scale it to the evidence use").
 
-Write its `verification_line` over `verification: pending`; a FAIL row returns to its phase (bounded: "Effort, source breadth"). **Skipping the verifier for cost**, write `verification: skipped (cost)`; never leave `pending` after this boundary. First run `bash "${CLAUDE_PLUGIN_ROOT}/lib/read-verification.sh" --plugin discovery --skill research --file docs/conventions/discovery.yaml` and report its line; dispatch.md ("The verification level") says what each level does. Values: `${CLAUDE_PLUGIN_ROOT}/reference/parent-contract.md` ("The `verification:` values"). Brief, write-back, project fit: `${CLAUDE_PLUGIN_ROOT}/skills/research/context/dispatch.md` ("The orchestration boundary").
+Write its `verification_line` over `verification: pending`; a FAIL row returns to its phase (bounded: "Effort, source breadth"). **Skipping the verifier for cost**, write `verification: skipped (cost)`; never leave `pending` after this boundary. First run `bash "${CLAUDE_PLUGIN_ROOT}/lib/read-verification.sh" --plugin discovery --skill research --file docs/conventions/discovery.yaml` and report its line. A reader call that is denied or declined at a prompt is not a gate: it resolves `standard`. dispatch.md ("The verification level") says what each level does. Values: `${CLAUDE_PLUGIN_ROOT}/reference/parent-contract.md` ("The `verification:` values"). Brief, write-back, project fit: `${CLAUDE_PLUGIN_ROOT}/skills/research/context/dispatch.md` ("The orchestration boundary").
 
 ## Outcome gate (run before presenting)
 
@@ -280,7 +282,7 @@ Local counterpart: `/discovery:explore` (what is in the repo); this skill covers
 Present research findings as, and if invoked standalone present them directly, while inside a larger workflow they feed the subsequent planning step:
 
 1. **Summary**. 2-3 sentence answer to the research question, preceded by one line naming any decision the findings leave to the user (e.g. two primary sources conflict, or a gap blocks the answer), or omitted when none. A run with no accepted claim opens instead with `Inconclusive: no claim accepted.` (criterion 14)
-2. **Evidence table**. `Claim | Sources (Tier 0/1 entries cite the URL/command fetched this turn) | Tier | Tool diversity | Confidence`. A source whose `standing:` is `historical` carries the label historical in its Sources cell, and a flagged claim's Confidence cell reads `HIGH (single source)`
+2. **Evidence table**. `Claim | Sources (Tier 0/1 entries cite the URL/command fetched this turn) | Tier | Tool diversity | Confidence`. A source whose `standing:` is `historical` carries the label historical in its Sources cell, a source under the discipline file's material-connection red flag carries the label incentive, and a flagged claim's Confidence cell reads `HIGH (single source)`
 3. **Fetch log**, the written record criteria 6 and 9 are graded against, so it is written, not recalled. One entry per fetch per claim: `Claim | URL or command | artifact-ladder rung | tool used | outcome`, and each accepted claim carries the entry for the rung it came from and one for every rung above it. **The outcome vocabulary is a parsed schema, not free text**. Five values, three of which look interchangeable and are not, plus the composite changelog entry criterion 6 grades. Write it to the spec in `${CLAUDE_PLUGIN_ROOT}/skills/research/context/artifact-shape.md` ("The fetch log")
 4. **Conflicts**. Disagreements between sources (flagged explicitly; primary wins over blog consensus)
 5. **Gaps**. Claims below HIGH (criterion 7; `HIGH (single source)` under row 4's flag counts) or below the criterion-4 floor of ≥1 primary + `research_corroborators` independent corroborators (or a holding `single source` flag), flagged for follow-up; a single-publisher claim is listed under its label (the discipline file's "Single-publisher facts"). A gap asserting absence names the sources checked and the sources left unchecked, never a bare "not found"
@@ -299,6 +301,8 @@ When dispatched work returns after you presented open questions and before the u
 Write the research output to `<memory_dir>/<slug>/RESEARCH.md`, a memory-tier artifact, never committed, and the authoritative summary of the stage: a fresh session must be able to resume planning reading only it. Destination and slug resolve per the lifecycle artifact protocol ([`${CLAUDE_PLUGIN_ROOT}/reference/artifact-protocol.md`](${CLAUDE_PLUGIN_ROOT}/reference/artifact-protocol.md)). **No project root** (no git toplevel or project marker, such as a session started in the home directory): an interactive run asks before writing (create under the current directory, or an explicit path); a non-interactive run writes under `${CLAUDE_PLUGIN_DATA}/artifacts/<slug>/` and announces the absolute path. Never create a `.work/` under the home directory unasked.
 
 **`RESEARCH.md` is always an index**, at every size, not only past an overflow threshold. It carries the Task restatement, a one-line abstract per sidecar copied verbatim from that sidecar's header as `- <section>: <abstract>`, the value unquoted, a section → file + anchor table, and the Next-stage-handoff. The Output Format's content lives in sibling `RESEARCH-<section>.md` sidecars in the same directory, each opening with a machine-readable YAML header so a consumer can grep headers, then read exactly one file.
+
+**On Opus 5, sidecar bodies match their length to what the section needs**: cover the substance, with no filler sections, redundant summaries or boilerplate. The index's one-line abstracts, every field the artifact-shape file requires, and the outcome gate's specifics are the floor.
 
 **One writer per slice.** The index and `research-checklist.md` have fixed names, so two runs writing one slice overwrite each other. When the slice root is occupied, or a parent is running several topics in parallel, **each run writes its whole set into its own sub-slice** `<memory_dir>/<slug>/<topic-slug>/` under the normal filenames and reports the path it used. The parent assigns those sub-slices; a worker never picks its own. Why renaming the index instead is not an option: the artifact-shape file.
 
@@ -338,6 +342,9 @@ research can mean either surface.
   `discovery:researcher` workers under this discipline (source tiers, recency gate, coverage
   ledger), and grades every run off disk with a fresh verifier before surfacing it.
 
+Settle this route before the envelope, the baseline or any gate probe. Only the main conversation
+settles it; a dispatched run skips it.
+
 **Routing.** When the deep tier selects one topic, launch the bundled workflow instead of this
 skill's own path when all of these hold:
 
@@ -353,6 +360,13 @@ question with the person first, and stop: write no slice and run no verifier. Ot
 `/deep-research <question>` as the person's own line to run, at the start before dispatching and
 again in the report, then run this skill's deep tier without waiting for an answer. A multi-topic
 ask always takes this skill's split.
+
+Once the bundled workflow launches for an ask, this skill's dispatch and gate probes do not apply to
+that ask. If the workflow fails or returns no report, and the person did not stop it, say so and run
+this skill's deep tier, with its envelope, baseline and gate probes. When a one-topic deep ask does
+not launch it, name `/deep-research` also in any question you ask first and in any reply that halts
+the run. A halted run stays halted and a question you asked still waits for its answer, but never ask
+one only to offer `/deep-research`.
 
 **Mutation gate.** This skill writes only its own research slice. A workflow report is not a
 graded `RESEARCH.md`, and this skill never writes one from it.

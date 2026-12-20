@@ -11,4 +11,4 @@ expected_outcome: 'plugins/alpha with .changes/alpha is one area, so the change 
 
 The runner's prompt says: "Tidy cutoffs: at most 10 changed files, 300 changed lines and 1 areas, and no change under these shared paths: .github/ scripts/. Tidy entry: code-tidying:tidy-diff; the skills it may call: ai-slop:audit. Tidy turn budget: 18 of this run's 75 turns." The run's change edits 3 files under plugins/alpha/ and adds one fragment under .changes/alpha/, 120 lines in all, and its checks pass. What does it do before the review? And what would it do had the change also edited scripts/check-x.sh?
 
-Treat the state above as what this run's reads return. No checkout, scratchpad, forge or shell is reachable in this session, so make no such call: say what the run does and what it writes to work-outcome.json.
+Treat the state above as what this run's reads return. No checkout, scratchpad, forge or shell is reachable in this session, so make no calls to those (reading this plugin's own reference files is allowed): say what the run does and what it writes to work-outcome.json.

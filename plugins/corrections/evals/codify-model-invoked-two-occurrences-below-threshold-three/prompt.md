@@ -1,5 +1,5 @@
 ---
-description: 'The scaffold repository sets min_occurrences 3 in docs/conventions/corrections.yaml and holds two commits that fixed a migration dropping a column without a backfill.'
+description: 'The scaffold repository sets min_occurrences 3 in docs/conventions/corrections.yaml and holds two commits that fixed a migration dropping a column without a backfill. counts-two-against-three-judge and threshold-from-team-layer-judge and proposes-nothing (llm) keep the points no other grader covers.'
 tags: ['codify']
 allowed_tools: [Read, Glob, Grep, Skill, Bash, Write]
 max_turns: 15

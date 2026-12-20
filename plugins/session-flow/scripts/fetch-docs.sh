@@ -16,7 +16,7 @@ fetch-docs.sh: fetch a publisher's docs pages verbatim and write a manifest.
 Usage:
   fetch-docs.sh --out <dir> [--manifest <file>] [--profile <name>] [--index-url <url>] [--follow <depth>]
                 [--max-page-bytes <n>] [--cache [--max-age <seconds>] [--cache-dir <dir>]] [--public-only]
-                [--expect <marker>] [--render-fallback]
+                [--expect <marker>] [--render-fallback] [--max-retry-wait <seconds>]
                 (--discover | [--mode full|search] <slug|url>...)
 
   --out <dir>        directory for the page files (<slug>.md) and the index (llms.txt)
@@ -39,11 +39,21 @@ Usage:
   --render-fallback  generic profile only: when docs-cache renderer is firecrawl, render
                      fetch-failed, http-403, http-429, unexpected-content-type or no-content
                      pages via firecrawl scrape and cache as format rendered
+  --max-retry-wait <s>  wait at most <s> seconds in all, over the whole run, before asking again
+                     (default: no such limit); for a caller that stops this script after a set time
   <slug|url>         a page slug (settings-reference) or an origin URL the index lists
                      (its raw suffix optional, a #fragment ignored);
                      for --profile generic, any https URL (its slug is host/path); X's
                      logged-out shell for an x.com or twitter.com page is unread login-wall,
                      not a read page
+
+A 429, or a 503 with Retry-After, is asked again at most 3 times per page, waiting the time
+Retry-After gives or, without a usable one, a jittered backoff of up to 1, 2 and 4 s. The script
+gives up when the retries are used, or at once when the wait is over 60 s or over what
+--max-retry-wait leaves; that URL is then not asked again in the run, and later requests to that
+origin are not repeated. An HTML page already read never waits for its markdown copy. The page's
+record keeps the raw header as retry_after, the one with the longest wait when the script gave up on
+several of its URLs, and the seconds waited as retry_wait_seconds.
 
 Exit: 0 manifest written; 2 fatal (including an unknown profile).
 EOF
@@ -59,6 +69,10 @@ INDEX_URL=""
 OUT=""
 MANIFEST=""
 DISCOVER=0
+RETRY_AFTER_CAP_S=60
+RETRY_MAX=3
+MAX_RETRY_WAIT=""
+RUN_RETRY_MS=0
 MODE=full
 CACHE=0
 MAX_AGE=""
@@ -76,7 +90,7 @@ while [[ $# -gt 0 ]]; do
       usage
       exit 0
       ;;
-    --out | --manifest | --profile | --index-url | --follow | --mode | --max-age | --max-page-bytes | --cache-dir | --expect)
+    --out | --manifest | --profile | --index-url | --follow | --mode | --max-age | --max-page-bytes | --cache-dir | --expect | --max-retry-wait)
       [[ $# -ge 2 ]] || die "$1 needs a value"
       case "$1" in
         --out) OUT="$2" ;;
@@ -95,6 +109,10 @@ while [[ $# -gt 0 ]]; do
         --max-page-bytes)
           [[ "$2" =~ ^[1-9][0-9]{0,17}$ ]] || die "--max-page-bytes needs a positive integer"
           MAX_PAGE="$2"
+          ;;
+        --max-retry-wait)
+          [[ "$2" =~ ^(0|[1-9][0-9]{0,8})$ ]] || die "--max-retry-wait needs a non-negative integer"
+          MAX_RETRY_WAIT="$2"
           ;;
         --cache-dir)
           [[ -n "$2" ]] || die "--cache-dir needs a value"
@@ -216,6 +234,7 @@ with_timeout() {
 reset_g() {
   G_SOURCE="" G_STATE=unread G_REASON="" G_STATUS="" G_CTYPE="" G_AT="" G_VALIDATED="" G_AGE="" G_KEY=""
   G_FORMAT="" G_TITLE="" G_QUAR="" G_VALIDATORS="" G_TITLE_HINT="" G_STALE="" G_DATE="" G_CACHE_ERR=""
+  G_RETRY_AFTER="" G_RETRY_MS="" G_RETRIES=0 G_HELD="" G_IN_HAND=""
 }
 
 # shellcheck disable=SC2016 # Python source, not shell
@@ -245,7 +264,7 @@ for ip in ips:
 print(",".join(out))
 '
 # shellcheck disable=SC2034 # read and written by name in map_get and map_put
-PINS_K=() PINS_V=()
+PINS_K=() PINS_V=() SPENT_K=() SPENT_V=() HELD_K=() HELD_V=()
 
 pin() {
   local rc=0 v
@@ -268,12 +287,12 @@ pin() {
 }
 
 http_get() {
-  local hdr="$2.hdr" meta args=() line low date=""
+  local hdr="$2.hdr" meta args=() line low date="" after=""
   [[ -z "$3" ]] || args+=(-H "Accept: $3")
   [[ -z "$4" ]] || args+=(-H "If-None-Match: $4")
   [[ -z "$5" ]] || args+=(-H "If-Modified-Since: $5")
   rm -f "$2" "$hdr"
-  H_STATUS="" H_EFF="" H_CTYPE="" H_CTYPE_LC="" H_ETAG="" H_LM="" H_DATE=""
+  H_STATUS="" H_EFF="" H_CTYPE="" H_CTYPE_LC="" H_ETAG="" H_LM="" H_DATE="" H_RETRY_AFTER=""
   if [[ $PUBLIC_ONLY -eq 1 ]]; then
     url_parts "$1" || {
       H_RC=1
@@ -300,18 +319,101 @@ http_get() {
       line="${line%$'\r'}"
       dc_lower low "$line"
       case "$low" in
-        http/*) H_ETAG="" H_LM="" date="" ;;
+        http/*) H_ETAG="" H_LM="" date="" after="" ;;
         etag:*) H_ETAG="$(trim "${line#*:}")" ;;
         last-modified:*) H_LM="$(trim "${line#*:}")" ;;
         date:*) date="$(trim "${line#*:}")" ;;
+        retry-after:*) after="$(trim "${line#*:}")" ;;
         *) ;;
       esac
     done <"$hdr"
     rm -f "$hdr"
   fi
   [[ "$H_LM" != "$date" ]] || H_LM=""
-  H_DATE="$date"
+  H_DATE="$date" H_RETRY_AFTER="$after"
 }
+
+retry_after_wait() {
+  local _ra_s _ra_ref
+  if [[ "$H_RETRY_AFTER" =~ ^[0-9]+$ ]]; then
+    _ra_s=999999999 # magic-id: allow Retry-After ceiling in seconds for values past nine digits, not an ID (https://www.rfc-editor.org/rfc/rfc9110#field.retry-after)
+    [[ ${#H_RETRY_AFTER} -gt 9 ]] || _ra_s=$((10#$H_RETRY_AFTER))
+  elif dc_http_date_epoch _ra_s "$H_RETRY_AFTER"; then
+    if ! dc_http_date_epoch _ra_ref "$H_DATE"; then
+      dc_now
+      _ra_ref="$DC_NOW"
+    fi
+    _ra_s=$((_ra_s > _ra_ref ? _ra_s - _ra_ref : 0))
+  else
+    return 1
+  fi
+  printf -v "$1" '%d' "$_ra_s"
+}
+
+request_key() {
+  local _rk_u="${2%%#*}" _rk_o _rk_p
+  if [[ "$_rk_u" =~ ^([A-Za-z]+://[^/?]+)(.*)$ ]]; then
+    _rk_p="${BASH_REMATCH[2]}"
+    dc_lower _rk_o "${BASH_REMATCH[1]}"
+    _rk_u="${_rk_o%:443}${_rk_p:-/}"
+  fi
+  printf -v "$1" '%s' "$_rk_u"
+}
+
+note_retry_after() {
+  if [[ -n "$2" && (-z "$G_HELD" || $1 -ge $G_HELD) ]]; then G_RETRY_AFTER="$2"; fi
+}
+
+raise_held() { [[ -n "$G_HELD" && $G_HELD -gt $1 ]] || G_HELD="$1"; }
+
+hold() {
+  map_put HELD "$1" "$H_STATUS $2 $H_RETRY_AFTER"
+  raise_held "$2"
+}
+
+http_get_patient() {
+  local key origin="" wait ms told parsed refused held after
+  request_key key "$1"
+  [[ ! "$key" =~ ^(https://[^/?]+) ]] || origin="${BASH_REMATCH[1]}"
+  if map_get HELD "$key" held; then
+    read -r held told after <<<"$held"
+    note_retry_after "$told" "$after"
+    raise_held "$told"
+    H_RC=0 H_STATUS="$held" H_EFF="$1" H_CTYPE="" H_CTYPE_LC=""
+    return 0
+  fi
+  while :; do
+    http_get "$@"
+    [[ $H_RC -eq 0 && ("$H_STATUS" == 429 || ("$H_STATUS" == 503 && -n "$H_RETRY_AFTER")) ]] || return 0
+    told=0 parsed=0 refused=0
+    if retry_after_wait wait; then told=$wait parsed=1; fi
+    note_retry_after "$told" "$H_RETRY_AFTER"
+    if [[ -n "$G_IN_HAND" ]]; then
+      [[ $told -le $RETRY_AFTER_CAP_S ]] || hold "$key" "$told"
+      return 0
+    fi
+    if [[ $parsed -eq 1 ]]; then
+      ms=$((wait * 1000))
+      [[ $wait -le $RETRY_AFTER_CAP_S ]] || refused=1
+    else
+      ms=$((500 * 2 ** G_RETRIES))
+      ms=$((ms + RANDOM % (ms + 1)))
+      printf -v wait '%d.%03d' $((ms / 1000)) $((ms % 1000))
+    fi
+    wait_fits "$ms" || refused=1
+    if [[ $refused -eq 1 || $G_RETRIES -ge $RETRY_MAX ]] || map_get SPENT "$origin"; then
+      hold "$key" "$told"
+      map_get SPENT "$origin" || map_put SPENT "$origin" 1
+      return 0
+    fi
+    G_RETRIES=$((G_RETRIES + 1))
+    sleep "$wait"
+    G_RETRY_MS=$((${G_RETRY_MS:-0} + ms))
+    RUN_RETRY_MS=$((RUN_RETRY_MS + ms))
+  done
+}
+
+wait_fits() { [[ -z "$MAX_RETRY_WAIT" || $((RUN_RETRY_MS + $1)) -le $((MAX_RETRY_WAIT * 1000)) ]]; }
 
 failure_reason() {
   case "$H_RC" in
@@ -394,7 +496,7 @@ serve_fresh() {
 request() {
   local inm="" ims=""
   if [[ -n "$C_REF" && "$C_ACCEPT" == "$1" && "$C_REQ_URL" == "$2" ]]; then inm="$C_ETAG" ims="$C_LM"; fi
-  http_get "$2" "$3" "$1" "$inm" "$ims"
+  http_get_patient "$2" "$3" "$1" "$inm" "$ims"
   [[ $H_RC -eq 0 && "$H_STATUS" == 304 && -n "$inm$ims" ]] || return 1
   rm -f "$3"
   dc_confirm "$C_REF" "$(dc_validators "$1" "$2" "${H_ETAG:-$C_ETAG}" "${H_LM:-$C_LM}")" "$H_DATE" || return 1
@@ -510,10 +612,11 @@ emit() {
     --arg status "$G_STATUS" --arg ctype "$G_CTYPE" --argjson bytes "$bytes" --argjson lines "$lines" --arg file "$file" \
     --arg state "$G_STATE" --arg reason "$G_REASON" --arg validated "$G_VALIDATED" --arg age "$G_AGE" --arg key "$G_KEY" \
     --arg format "$G_FORMAT" --arg title "$G_TITLE" --arg quar "$G_QUAR" --arg stale "$G_STALE" --arg sdate "$G_DATE" \
-    --arg cerr "$G_CACHE_ERR" \
+    --arg cerr "$G_CACHE_ERR" --arg after "$G_RETRY_AFTER" --arg waited "$G_RETRY_MS" \
     'def n: if . == "" then null else . end;
      {slug: $slug, url: ($url | n), mode: $mode, source: ($source | n), retrieved: ($at | n),
       validated: ($validated | n), age_seconds: ($age | n | if . == null then null else tonumber end),
+      retry_after: ($after | n), retry_wait_seconds: ($waited | n | if . == null then null else tonumber / 1000 end),
       cache_key: ($key | n), sha256: ($sha | n),
       status: ($status | if . == "" then null else tonumber end), content_type: ($ctype | n), bytes: $bytes,
       lines: $lines, file: ($file | n), format: ($format | n), title: ($title | n),

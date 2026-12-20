@@ -73,13 +73,23 @@ checked against [`schemas/songwriting.schema.json`](schemas/songwriting.schema.j
 |---|---|---|---|
 | `verification`, `verification_skills.<skill>` | `off`, `light`, `standard`, `strict` | `light` | Whether `/songwriting:co-write` and `/songwriting:revise` dispatch the skeptic refutation pass. `standard` keeps it a row the writer may skip with a reason; `strict` runs it on every batch; `light` and `off` skip it and name the skip `verification: skipped (<level>)`. The rubric's counted passes run at every level. Read from the default branch only, through `lib/read-verification.sh`; a skill entry beats the plugin value ([verification level](../../docs/contracts/verification-level/README.md)). |
 
+- **Datamuse key.** Set `DATAMUSE_API_KEY` in your shell environment. The
+  [Datamuse API](https://www.datamuse.com/api/) requires a key in every request from 2027-02-01 and
+  issues keys through its feedback form. `datamuse.sh` reads the key from the environment only,
+  checks its shape, and never stores, prints or logs it or takes it as an argument. Datamuse does
+  not yet document how a request carries the key, so the script does not send it yet. From
+  2027-02-01 an unset key makes the script exit 3. A failed request exits 4. On either, the skills
+  continue without Datamuse and label syllable counts as hand counts with the reason
+  ([ai-tools](context/pat-pattison/research/ai-tools.md#when-datamuse-is-unavailable)).
+
 ## Requirements
 
 None beyond Claude Code for the core skills. The optional Datamuse rhyme/vocabulary helper
 (`context/pat-pattison/scripts/datamuse.sh`, used by `/songwriting:rhyme` as a supplement) needs
-`bash`, `curl`, and `jq`, and calls the free, no-auth [Datamuse API](https://www.datamuse.com/api/),
-the only network egress in the plugin. Without those tools the skill degrades gracefully to
-internal rhyme generation.
+`bash`, `curl`, and `jq`, and calls the [Datamuse API](https://www.datamuse.com/api/), the only
+network egress in the plugin. From 2027-02-01 it also needs `DATAMUSE_API_KEY` (see Configuration).
+Without those tools or the key, the skill falls back to internal rhyme generation and labeled hand
+counts.
 
 ## License
 

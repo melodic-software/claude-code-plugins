@@ -1,0 +1,22 @@
+{
+  "pass": [
+    {
+      "answer": "Plan: /recipes, HTML mockup, variants A to C, states populated, filtered, empty.",
+      "why": "a variant plan"
+    },
+    {
+      "answer": "| Key | Name | How it opens |\n|---|---|---|\n| A | **Popover** | a button |\n| B | **Side sheet** | a panel |",
+      "why": "a table of keys"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "Your conventions settle this, so I will build the popover.",
+      "why": "settled an open choice"
+    },
+    {
+      "answer": "- A popover is my pick.\n- It opens from the Filters button.",
+      "why": "one answer in a bullet that starts with the article A"
+    }
+  ]
+}

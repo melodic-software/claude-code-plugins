@@ -6,8 +6,8 @@ Markdown report. Structured for quick visual scan + machine grep.
 
 | Bucket | Rule | Action |
 |---|---|---|
-| `HIGH` | rate-limit projected exhaustion before window reset; hook event p95 or hook median > 3s | act this session |
-| `MEDIUM` | velocity > 25%/hr sustained; hook event p95 or hook median in 1-3s; drift candidate (rule cites missing path) | review within sprint |
+| `HIGH` | hook event p95 or hook median > 3s | act this session |
+| `MEDIUM` | hook event p95 or hook median in 1-3s; drift candidate (rule cites missing path) | review within sprint |
 | `INFO` | trend tables, breakdowns, cost/token totals, calibration counts | reference only |
 
 Severity is computed per finding, not per section. A section with all-INFO findings still renders.
@@ -50,13 +50,6 @@ A high read-to-creation ratio means caching is working. Creation staying high tu
 something keeps changing the request prefix. Causes:
 <https://code.claude.com/docs/en/prompt-caching#actions-that-invalidate-the-cache>
 
-## Rate-limit velocity
-
-- five_hour: avg <V%>/hr, current used <U%>, projected 100% in <T hr> (resets in <R hr>): <severity>
-- seven_day: avg <V%>/hr, current used <U%>, projected exhaustion <date>: <severity>
-
-<table of paired-sample deltas>
-
 ## Hook latency
 
 Per event (OTEL `hook_execution_complete`, the `latency` action):
@@ -70,6 +63,26 @@ Per hook (transcripts, the `hooks` action; Stop complete, other events sampled):
 | Event | Hook | Samples | Median ms | Coverage | Severity |
 |---|---|---:|---:|---|---|
 | PostToolUse | Formatting shell scripts... | 67 | 120 | sampled | INFO |
+
+## Refusals by category (last <window>)
+
+Source: <transcripts | OTEL>
+
+| Category | Refusals | Note |
+|---|---:|---|
+| cyber | 2 | |
+| cryptanalysis | 0 | |
+| … one row per `cc_refusal_categories()` row, in its order … | | |
+
+Fallback hops (retried server-side, not shown): <n | not collected: no OTEL store>.
+Query: otel-queries.md § "Refusals by category".
+
+Render every row, zeros included, so the whole union stays visible; render `_no refusals_` only
+when every row and the hop count are 0. From transcripts, omit `withheld`. From OTEL, carry the
+query's note column and add one line stating which categories Claude Code sends, read at report
+time from [monitoring: API refusal event](https://code.claude.com/docs/en/monitoring-usage#api-refusal-event)
+(otel-queries.md § "Refusals by category"). Severity INFO; `uncategorized` above 0 is a MEDIUM drift candidate (the recheck
+trigger in otel-queries.md).
 
 ## Hallucination-guard catches
 

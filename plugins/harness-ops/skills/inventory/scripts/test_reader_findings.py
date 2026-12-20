@@ -403,8 +403,8 @@ class TestOpenFindings(unittest.TestCase):
 
     def test_an_export_is_followed_to_every_importer(self) -> None:
         """P4 of #5640: the 2.1.284-2.1.287 shape, where the array is
-        exported and its importers spread it, call `includes`, alias it and
-        return it to a `.some` caller, re-export it, and pass it to an
+        exported and its importers spread it, call `includes`, alias and
+        pass it back to a `.some` caller, re-export it, and pass it to an
         imported function."""
         imp = 'import{pY}from"/a.js";'
         self.assert_across_modules(False, imp + 'var c=[...pY];pY.includes("x");')

@@ -22,12 +22,13 @@ BeforeAll {
 Describe 'Get-DriverStoreInventory' -Tag 'lib' {
     It 'passes /enum-drivers as one argv entry' {
         Mock Invoke-NativeCommand { New-DriverNativeResult } -ParameterFilter { $Name -eq 'pnputil' }
-        $null = Get-DriverStoreInventory
+        $result = @(Get-DriverStoreInventory)
         Should -Invoke Invoke-NativeCommand -Times 1 -ParameterFilter {
             $Name -eq 'pnputil' -and
             @($ArgumentList).Count -eq 1 -and
             @($ArgumentList)[0] -eq '/enum-drivers'
         }
+        $result.Count | Should -Be 0
     }
 
     It 'parses a driver record and skips the header block' {

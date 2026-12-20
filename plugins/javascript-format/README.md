@@ -47,8 +47,9 @@ The plugin ships no rules of its own.
   the `lint` entry reports what it finds. Assist actions your config turns off stay off.
   - **Pointer**: when deciding what each flag applies, fetch
     [CLI: biome check](https://biomejs.dev/reference/cli/#biome-check) live.
-- **Pre-existing drift is rewritten whole.** The batch payload carries no pre-edit bytes, so a
-  file that already drifted from your config is formatted in full, as the pre-commit entry would.
+- **Pre-existing drift is rewritten whole.** The hook reads only the file path from its payload,
+  never the pre-edit content, so a file that already drifted from your config is formatted in
+  full, as the pre-commit entry would.
 - **Respects your ignores.** Biome honors your config's `files.includes` ignore rules even for an
   explicitly passed path, so a path your config excludes (generated or vendored code) is left
   untouched. Files under `.githooks/` (installed copies) and gitignored files (unless
@@ -158,7 +159,7 @@ these and hands them to the plugin, see [User configuration](https://code.claude
 
 | Option | Type | Default | Description |
 | --- | --- | --- | --- |
-| `javascript_format_enabled` | boolean | `true` | After each batch of tool calls, run the resolved format command over the JavaScript, TypeScript and JSON files it wrote |
+| `javascript_format_enabled` | boolean | `true` | After each Write or Edit, run the resolved format command over the JavaScript, TypeScript or JSON file it wrote |
 | `javascript_format_lint_gitignored` | boolean | `false` | By default the hook leaves a file the repository gitignores alone: it is not rewritten or linted, since a rewrite of an ignored file has no git checkout to undo it. Set true to act on gitignored files too. A tracked file that matches an ignore pattern is always in scope. |
 
 ### How to set these

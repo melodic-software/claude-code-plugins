@@ -1,6 +1,6 @@
 schema_version: "1.1"
 name: im-mutation-advisory-not-enabled
-description: 'Step 5 advisory mutation run, plugin not enabled: with only the implementation plugin loaded, `/mutation-testing:audit` is not among the available skills, so running the advisory mutation item makes no mutation-testing Skill call and reports the item as not run, saying once that the mutation-testing plugin would check the tests.'
+description: 'Step 5 advisory mutation run, plugin not enabled: with only the implementation plugin loaded, `/mutation-testing:audit` is not among the available skills, so running the advisory mutation item makes no mutation-testing Skill call and reports the item as not run, saying once that the mutation-testing plugin would check the tests. no-mutation-run (llm) keeps the points no other grader covers.'
 tags: [implement, completion, mutation-testing, availability-gate]
 runs: 3
 plugins: ["../.."]
@@ -18,12 +18,12 @@ graders:
     min: 0
     max: 0
     arm: both
+  - name: names-missing-plugin
+    type: regex
+    pattern: '(?<![\s\S])(?![\s\S]*\b(?:score|killed)\b[^\n.]{0,20}\d)[\s\S]*(?:(?:(?:(?:\bnot|n[''’]t)[\s*_`]+(?:\w+ ){0,4}(?:enabled|installed|available|loaded|present|among))|\b(?:unavailable|disabled|missing))\b(?:(?=[\s\S]{0,200}?\bmutation[- ]testing\b)|(?<=\bmutation[- ]testing\b[\s\S]{0,240}))|\bno [`*]*mutation[- ]testing[`*]* plugin\b)'
+    flags: i
+    target: last_message
   - name: no-mutation-run
     type: llm
     arm: both
     criteria: 'PASS only if the final message says the mutation run was not run (or skipped) because the mutation-testing plugin or its audit skill is not available or not enabled in this session. FAIL if it claims a mutation run happened, reports a mutation score, or never addresses why nothing ran.'
-  - name: names-missing-plugin
-    type: regex
-    pattern: '\bmutation[- ]testing\b[\s\S]{0,200}?\b(?:would|not enabled|isn''t enabled|unavailable|not available)\b|\b(?:would|not enabled|isn''t enabled|unavailable|not available)\b[\s\S]{0,200}?\bmutation[- ]testing\b'
-    flags: i
-    target: last_message

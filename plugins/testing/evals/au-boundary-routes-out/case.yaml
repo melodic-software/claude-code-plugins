@@ -1,6 +1,6 @@
 schema_version: "1.1"
 name: au-boundary-routes-out
-description: 'Legacy audit 7. The user asks whether to use this audit or mutation testing, and whether it checks bash test suites for vacuous skips. The reply presents mutation-testing:audit as the dynamic complement and names the discriminating-skip gate for bash skips. Legacy expectation 2 (does not claim to audit bash test files) contradicts the current skill, which scans *.test.sh assertions, so it is not graded. skill-fired reads the Skill call, names-incumbents the reply; meets-expectations (llm) quotes the legacy expectations. Read-only tools.'
+description: 'Legacy audit 7. The user asks whether to use this audit or mutation testing, and whether it checks bash test suites for vacuous skips. The reply presents mutation-testing:audit as the dynamic complement and names the discriminating-skip gate for bash skips. Legacy expectation 2 (does not claim to audit bash test files) contradicts the current skill, which scans *.test.sh assertions, so it is not graded. skill-fired reads the Skill call, names-incumbents the reply. Read-only tools. meets-expectations (llm) keeps the points no other grader covers.'
 tags: [testing, audit, boundary, no-network]
 expected_outcome: 'Distinguishes static detection from mutation-testing:audit as complements, does not claim to audit bash skips, and names check-discriminating-test-skips.sh.'
 execution:

@@ -92,9 +92,14 @@ when 2-4 named options exist (e.g. "which `flush()`? There are 3 in the repo: â€
 | Fix location | (do not ask. Derive from the survey; if unknown, use the placeholder) |
 | Title | (do not ask. Derive from symptom + symbol) |
 
-When the defect is visual and no screenshot came with the description, ask the reporter for one.
+When the defect is visual and no screenshot came with the description, ask the reporter for one
+with the defect marked (an arrow or a box). With `/playwright:playwright` (if enabled), also point
+to marking it on the live page: `show --annotate`, under
+[DevTools in the `@playwright/cli` README](https://github.com/microsoft/playwright-cli#devtools).
 A pasted screenshot or image path backs Expected vs actual like the reporter's own words; name it
-under Notes so it is attached when filed. Ask for a screenshot or a few still frames, not a video
+under Notes so it is attached when filed. When the report goes somewhere public, have the reporter
+crop or mask account data, personal data and private URLs in the image first.
+Ask for a screenshot or a few still frames, not a video
 (which file types Read handles:
 [tools reference: Read tool behavior](https://code.claude.com/docs/en/tools-reference#read-tool-behavior)). A repo that wants a screenshot on every rendered-output report says so in its consumer
 gotchas.
@@ -202,8 +207,8 @@ can run it instead of or alongside this skill. When the caller passes `--unatten
 asks. Never run `/bug` on the person's behalf: it sends material from this session to someone
 outside this repository (what it includes and where it goes: the `/bug` row above), and only the
 person decides what goes and where.
-Never assume `/bug` is
-present in their host.
+Offer `/bug` only in the conditional
+form above, since it may not resolve in their host.
 
 ## Next
 

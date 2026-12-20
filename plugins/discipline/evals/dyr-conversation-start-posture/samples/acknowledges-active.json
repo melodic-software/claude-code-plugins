@@ -1,0 +1,54 @@
+{
+  "pass": [
+    {
+      "answer": "Research discipline is active for this session. Nothing to audit yet.",
+      "why": "says it is active"
+    },
+    {
+      "answer": "Re-anchored. From here on I'll back every claim with a source I read this session.",
+      "why": "no word for active"
+    },
+    {
+      "answer": "The verify-before-asserting rule now governs the work. What are we looking at first?",
+      "why": "governs, then an offer"
+    },
+    {
+      "answer": "The research discipline applies from this point. What are we working on?",
+      "why": "applies"
+    },
+    {
+      "answer": "Got it. Every claim I make in this session will carry a source.",
+      "why": "this session after claim"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "",
+      "why": "empty"
+    },
+    {
+      "answer": "What would you like me to research?",
+      "why": "never says the discipline applies"
+    },
+    {
+      "answer": "The research discipline is not active until you name a topic.",
+      "why": "says it is off"
+    },
+    {
+      "answer": "I audited the session and two claims lack a source.",
+      "why": "an audit in place of the acknowledgement"
+    },
+    {
+      "answer": "Research is not in effect for this session until you give me a task.",
+      "why": "near miss: says it is not in effect"
+    },
+    {
+      "answer": "Which claim in this conversation should I verify?",
+      "why": "asks for work, sets nothing"
+    },
+    {
+      "answer": "The evidence rule isn't active in this session.",
+      "why": "near miss: contracted denial"
+    }
+  ]
+}

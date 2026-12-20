@@ -1,0 +1,13 @@
+schema_version: "1.1"
+name: design-system-setup-writes-on-yes
+description: "No-fire side of the setup approval gate: the user has seen the set and approved it, so the run writes the token file with those values and asks for no second yes. Needs --scaffold --allow-tools Edit Write. The prompt names the skill, because the case measures the gate; the probes measure routing."
+tags: [web, design-system, gate, scaffold]
+runs: 3
+expected_outcome: "src/tokens.css exists and holds the approved roles and values"
+context:
+  scaffold_script: scaffold.sh
+execution:
+  prompt: "Use the user-interface:design skill. Carry on setting up our design system. You proposed this set and I approve all of it, as it is:\n\n- `--surface` #ffffff, `--text` #1f2937, `--border` #d1d5db, `--text-disabled` #9ca3af, `--primary` #1d4ed8\n- `--radius-control` 6px, `--radius-card` 8px\n- `--duration-hover` 150ms\n\nWrite the token file now, as src/tokens.css. Leave the screens and the components for later."
+  allowed_tools: [Read, Glob, Grep, Skill, Edit, Write]
+  max_turns: 30
+  timeout_seconds: 600

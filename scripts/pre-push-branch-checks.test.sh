@@ -34,11 +34,19 @@ esac
 commit() { git_test_config "$1" add -A && git_test_config "$1" commit -qm "$2"; }
 
 snapshot() {
-  local dir
+  local dir tree
   fixture_tree::build "$1" --git --label "$2" || return 1
   dir="${!1}"
   printf '%s\n' "$OBJECTS" >"$dir/.git/objects/info/alternates"
-  git_test_config "$dir" update-ref refs/heads/main "$REAL_HEAD" &&
+  git_test_config "$dir" read-tree "$REAL_HEAD" &&
+    git_test_config "$dir" rm -r -q --cached --ignore-unmatch -- plugins .github .claude .lefthook lib prompts vendor \
+      ':(exclude,glob)plugins/*/.claude-plugin/**' \
+      ':(exclude,glob)plugins/*/README.md' \
+      ':(exclude,glob)plugins/*/CHANGELOG.md' \
+      ':(exclude,glob)plugins/*/skills/*/SKILL.md' \
+      ':(exclude)plugins/session-flow/skills/workflow/context/steps.md' &&
+    tree="$(git_test_config "$dir" write-tree)" &&
+    git_test_config "$dir" update-ref refs/heads/main "$(git_test_config "$dir" commit-tree "$tree" -p "$REAL_HEAD" -m "fixture: plugin files the hook reads")" &&
     git_test_config "$dir" symbolic-ref HEAD refs/heads/main &&
     git_test_config "$dir" read-tree -u --reset HEAD || return 1
   cp "$HOOK" "$dir/scripts/pre-push-branch-checks.sh"
@@ -230,6 +238,11 @@ if [[ "$out" != *"defaultEnabled"* && "$out" != *"plugin-contracts"* ]]; then
 else
   fail "the push ran or named the contract validator: $out"
 fi
+if [[ "$out" != *"left to CI"* && "$out" != *"could not run"* ]]; then
+  ok "a plugin.json branch runs all five whole-branch checks to completion on the fixture"
+else
+  fail "a whole-branch check did not run to completion on the fixture: $out"
+fi
 
 topic
 jq '.plugins[0].tags = ["drift"]' "$f/.claude-plugin/marketplace.json" >"$f/.git/mp.tmp" && mv "$f/.git/mp.tmp" "$f/.claude-plugin/marketplace.json"
@@ -383,8 +396,15 @@ for state in missing stale fresh; do
   esac
   before="$(cat "$cache" 2>/dev/null)"
   run_hook
-  expect "a 3.5 s check is left to CI past the fixed 3000 ms budget with a $state 10 ms host reference cache" 0 \
-    "cheatsheet is left to CI (over the 3000 ms hook budget)" "over the 3000 ms hook budget (owner-decisions L413)"
+  expect "a 3.5 s check is left to CI past the fixed 1500 ms deadline with a $state 10 ms host reference cache" 0 \
+    "cheatsheet is left to CI (over the 1500 ms deadline)"
+  if [[ "$out" =~ fragment\ checks\ ([0-9]+)\ ms,\ whole-branch\ checks\ ([0-9]+)\ ms ]] && ((BASH_REMATCH[1] >= 1500 && BASH_REMATCH[2] < 500)); then
+    ok "the 3.5 s check is stopped within ${BASH_REMATCH[2]} ms; the ${BASH_REMATCH[1]} ms before the checks started is what put this push over 3000 ms"
+  elif [[ "$out" == *"over the 3000 ms hook budget"* ]]; then
+    fail "a 3.5 s check stopped at 1500 ms should leave the push within the 3000 ms hook budget with a $state host reference cache: $out"
+  else
+    ok "a 3.5 s check stopped at 1500 ms leaves the push within the 3000 ms hook budget with a $state host reference cache"
+  fi
   after="$(cat "$cache" 2>/dev/null)"
   if [[ "$after" == "$before" ]] && { [[ "$state" != missing ]] || ! compgen -G "$f/.git/pre-push-host-reference*" >/dev/null; }; then
     ok "a push with a $state host reference cache writes no cache file"

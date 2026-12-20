@@ -1,18 +1,18 @@
 #!/bin/sh
 # shellcheck shell=bash
 case "$0" in
-*/*) here="${0%/*}" ;;
-*) here=. ;;
+  */*) here="${0%/*}" ;;
+  *) here=. ;;
 esac
 lib="$here/check-lib.sh"
 # shellcheck disable=SC2292 # still POSIX sh: no [[ ]]
 [ -f "$lib" ] || lib="$here/../lib/git-hooks/check-lib.sh"
-# shellcheck source=../../../lib/git-hooks/check-lib.sh
+# shellcheck source=lib/git-hooks/check-lib.sh
 . "$lib" || exit 1
 set -uo pipefail
 rt="$here/resolve-tool.sh"
 [[ -f "$rt" ]] || rt="$here/../lib/git-hooks/resolve-tool.sh"
-# shellcheck source=../../../lib/git-hooks/resolve-tool.sh
+# shellcheck source=lib/git-hooks/resolve-tool.sh
 . "$rt" || exit 1
 # shellcheck source=adapters.sh
 . "$here/adapters.sh" || exit 1
@@ -49,9 +49,9 @@ failed=0
 rt_use 0
 rt_require
 case $? in
-0) ;;
-2) exit 1 ;;
-*) exit 0 ;;
+  0) ;;
+  2) exit 1 ;;
+  *) exit 0 ;;
 esac
 whole=()
 staged=()

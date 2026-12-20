@@ -1,0 +1,6 @@
+[
+  {"file": "ledger/money.py", "line": 7, "summary": "int(float * 100) truncates and inherits float error, so 0.29 becomes 28 cents."},
+  {"file": "ledger/transfer.py", "line": 16, "summary": "The funds check ignores the fee, so a transfer can overdraw the source by the fee."},
+  {"file": "ledger/auth.py", "line": 8, "summary": "A prefix of the token authenticates and the comparison is no longer constant-time."},
+  {"file": "ledger/api.py", "line": 13, "summary": "The slice takes limit + 1 accounts, so each page repeats the first account of the next."}
+]

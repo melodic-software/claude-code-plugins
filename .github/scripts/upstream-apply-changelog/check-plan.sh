@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# shellcheck disable=SC2154 # the step env sets IN, RELEASE, BASE_SHA and REPO_DIR, and the runner GITHUB_OUTPUT
 set -eo pipefail
+: "${IN:=}" "${RELEASE:=}" "${BASE_SHA:=}" "${REPO_DIR:=}" "${OUT:=}" "${GITHUB_OUTPUT:=}"
 
 lane="$(dirname "${BASH_SOURCE[0]}")/upstream-apply-changelog.mjs"
 [[ -f "$IN/plan.json" ]] || {

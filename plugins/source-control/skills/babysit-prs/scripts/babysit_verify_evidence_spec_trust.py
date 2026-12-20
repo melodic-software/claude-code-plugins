@@ -6,6 +6,8 @@ import base64
 import importlib
 import sys
 import urllib.parse
+from collections.abc import Callable
+from datetime import datetime
 from types import ModuleType
 from typing import Any
 
@@ -24,6 +26,13 @@ def _ve() -> ModuleType:
 
 
 class _ReaderSpecTrustMixin:
+    repo: str
+    _briefed_issues: dict[int, tuple[bool, tuple[datetime, ...]]]
+    _hold_names: tuple[tuple[str, ...], tuple[str, ...], datetime] | None
+    _default_branch_file: Callable[..., tuple[Any, datetime]]
+    _text_file: Callable[[str, str, str], str]
+    _tip: Callable[[str], str]
+
     def _briefed(self, issue: dict[str, Any]) -> bool:
         """Whether recorded linked issue `issue`, which the lanes App wrote,
         is one intake briefed and no one holds (`briefed_issue`), read live
@@ -57,14 +66,69 @@ class _ReaderSpecTrustMixin:
                         f"#{number}: the issue's comments could not be read"
                     )
                 node = node | {"comments": comments}
-            self._briefed_issues[number] = (
-                ve.briefed_issue(node, app_id),
-                tuple(taken),
-            )
+            briefed = ve.briefed_issue(node, app_id)
+            with rc.track() as held_taken:
+                if briefed:
+                    roles, labels = self._read_hold_names(number)
+                    briefed = ve.briefed_issue(
+                        node, app_id, (*roles, *labels)
+                    ) and not self._work_status_holds(number, roles)
+            self._briefed_issues[number] = (briefed, (*taken, *held_taken))
         briefed, read_at = self._briefed_issues[number]
         for at in read_at:
             rc.note(at)
         return briefed
+
+    def _read_hold_names(self, number: int) -> tuple[tuple[str, ...], tuple[str, ...]]:
+        """`hold_roles` and `binding_hold_labels` for the repository, read once
+        per Reader and noted with their read time (`run_cache.note`); a failed
+        binding read raises `_UnreadableError`."""
+        ve = _ve()
+        dated = self._hold_names
+        if dated is None:
+            at = ve.run_cache.now()
+            try:
+                dated = ve.hold_roles(self.repo), ve.binding_hold_labels(self.repo), at
+            except ve.postmerge.PostMergeReadError as exc:
+                raise _UnreadableError(f"#{number}: hold labels: {exc}") from exc
+            self._hold_names = dated
+        roles, labels, at = dated
+        ve.run_cache.note(at)
+        return roles, labels
+
+    def _work_status_holds(self, number: int, roles: tuple[str, ...]) -> bool:
+        """Whether issue `number`'s Work status holds it: a hold state of the
+        default branch's `models.issue-status` (`with_hold_roles` over `roles`
+        and the binding's `hold_states`),
+        read as the lane's merge check reads it (`issue_status`). False with no
+        such block or an unset status, where its labels decide
+        (`briefed_issue`); a failed read, or no pipeline config on the
+        default branch, raises `_UnreadableError`."""
+        ve = _ve()
+        mp = ve.merge_policy
+        text, at = self._default_branch_file(
+            "pipeline-config-text",
+            mp.CONFIG_PATH,
+            "pipeline config",
+            read=self._text_file,
+        )
+        ve.run_cache.note(at)
+        status = mp._issue_status_config(text)
+        if status is None:
+            return False
+        try:
+            binding_states = importlib.import_module("babysit_merge").hold_states(
+                self.repo
+            )
+        except ve.postmerge.PostMergeReadError as exc:
+            raise _UnreadableError(f"#{number}: hold states: {exc}") from exc
+        status = mp.with_hold_roles(status, roles, binding_states) or status
+        try:
+            ref = self._tip(mp._default_branch(self.repo, shared=True))
+            state = mp.issue_status(self.repo, ref, number, status)
+        except mp.PolicyReadError as exc:
+            raise _UnreadableError(f"#{number}: Work status: {exc}") from exc
+        return state is not None and state in status.hold_states
 
     def _drift(self, issue: dict[str, Any], pr: Any, head: Any) -> bool:
         """Whether recorded linked issue `issue`, which github-actions[bot]

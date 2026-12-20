@@ -1,6 +1,8 @@
 #!/usr/bin/env bash
-# Exit: 0 no gap and no miss; 1 gaps or misses reported, or under --strict a
-#         suite left untraced or a file left unchecked; 2 usage or a tool missing.
+# Exit: 0 no gap and no miss (and no selector error); 1 gaps or misses
+#         reported, or under --strict a suite left untraced or a file left
+#         unchecked; 2 usage, a tool missing, or (outside --strict) selector
+#         error(s) prevented checking read files.
 set -uo pipefail
 # shellcheck source=/dev/null
 [[ -z "${RUNNER_TEMP:-}" ]] || ! . "${BASH_SOURCE[0]%/*}/../.github/actions/log-api-budget/api-budget.bash" 2>/dev/null || api_budget_wrap_gh github-token
@@ -9,6 +11,8 @@ SELECTOR="${SELECTION_AUDIT_SELECTOR:-scripts/affected-tests.sh}"
 CHANGE_SHAPE="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)/plugins/code-tidying/skills/remove-comments/scripts/change-shape.sh"
 # shellcheck source=scripts/lib/pytest-python.sh
 source "$(dirname "${BASH_SOURCE[0]}")/lib/pytest-python.sh"
+# shellcheck source=scripts/lib/suite-shards.sh
+source "$(dirname "${BASH_SOURCE[0]}")/lib/suite-shards.sh"
 SUMMARY_ROWS=200
 
 usage() {
@@ -17,8 +21,8 @@ Audit the test selector (scripts/affected-tests.sh) against what the suites actu
 
   scripts/selection-audit.sh trace [--shard I/N] [--jobs N] [--budget S] [--strict] [--out DIR] [SUITE...]
       trace each suite's file reads and report every read file whose change would not select the suite
-  scripts/selection-audit.sh changed --base REF
-      print the suites the diff REF...HEAD adds or changes
+  scripts/selection-audit.sh changed --base REF [--include-selected]
+      print the suites the diff REF...HEAD adds or changes (and, with --include-selected, selects)
   scripts/selection-audit.sh replay --suite S --good SHA --bad SHA
       say whether each first-parent commit's own selector selected S
   scripts/selection-audit.sh red-replay --run-id ID [--repo OWNER/REPO]
@@ -26,8 +30,10 @@ Audit the test selector (scripts/affected-tests.sh) against what the suites actu
   scripts/selection-audit.sh reads <strace-log> <root>
       print the files under <root> a trace opened (internal)
 
-Exit: 0 no gap and no miss; 1 gaps or misses reported, or under --strict a
-        suite left untraced or a file left unchecked; 2 usage or a tool missing.
+Exit: 0 no gap and no miss (and no selector error); 1 gaps or misses
+        reported, or under --strict a suite left untraced or a file left
+        unchecked; 2 usage, a tool missing, or (outside --strict) selector
+        error(s) prevented checking read files.
 EOF
 }
 
@@ -60,7 +66,7 @@ reads() {
 
 gate_workflow() { if [[ -f .github/workflows/ci.yml ]]; then echo .github/workflows/ci.yml; else echo .github/workflows/pr-require-checks.yml; fi; }
 
-planned() { grep -q 'scripts/plan-test-lanes\.sh' "$(gate_workflow)" 2>/dev/null; }
+planned() { grep -qE 'scripts/plan-test-lanes\.sh|\.github/capabilities/pr-checks/plan-test-lanes\.ts' "$(gate_workflow)" .github/workflows/_pr-select-tests.yml 2>/dev/null; }
 
 unmapped_flag() { if planned; then echo --unmapped-corpus; else echo --allow-unmapped; fi; }
 
@@ -76,32 +82,62 @@ fallback_corpus() {
 
 traceable() {
   grep -E '(\.test\.(sh|mjs)|(^|/)test_[^/]*\.py)$' | grep -vE '/evals/fixtures/(.*/)?test_[^/]*\.py$' |
-    grep -vxF -e scripts/selection-audit.test.sh -e scripts/hook-census.test.sh
+    grep -vxF -e scripts/selection-audit.test.sh -e scripts/selection-audit-rollup.test.sh -e scripts/hook-census.test.sh
 }
 
 cmd_changed() {
-  local base="" f
+  local base="" include_selected=0 f
   while (($#)); do
     case "$1" in
       --base) base="${2:-}" && shift 2 ;;
+      --include-selected) include_selected=1 && shift ;;
       *) die "unknown changed option: $1" ;;
     esac
   done
   [[ -n "$base" ]] || die "changed needs --base REF"
-  local diff merge suite
+  local diff deleted merge suite s sel_out sel_rc
   local -A seen=() keep=()
+  local -a select_inputs=()
   diff="$(git diff --name-only --diff-filter=d "$base...HEAD")" || die "cannot diff $base...HEAD"
   merge="$(git merge-base "$base" HEAD)" || die "no merge base for $base and HEAD"
   while IFS= read -r f; do
     [[ -n "$f" ]] || continue
     suite="$f"
     [[ "$f" == *.test.mjs && -f "${f%.test.mjs}.test.sh" ]] && suite="${f%.test.mjs}.test.sh"
-    traceable <<<"$suite" >/dev/null || continue
-    seen[$suite]=1
-    comment_only "$merge" "$f" || keep[$suite]=1
+    if traceable <<<"$suite" >/dev/null; then
+      seen[$suite]=1
+      if ! comment_only "$merge" "$f"; then
+        keep[$suite]=1
+        select_inputs+=("$f")
+      fi
+    else
+      select_inputs+=("$f")
+    fi
   done <<<"$diff"
+  if ((include_selected)); then
+    deleted="$(git diff --name-only --diff-filter=D "$base...HEAD")" || die "cannot diff deleted files for $base...HEAD"
+    while IFS= read -r f; do
+      [[ -n "$f" ]] || continue
+      select_inputs+=("$f")
+    done <<<"$deleted"
+    if ((${#select_inputs[@]})); then
+      sel_rc=0
+      sel_out="$(bash "$SELECTOR" --allow-unmapped -- "${select_inputs[@]}")" || sel_rc=$?
+      ((sel_rc == 0)) || die "selector ($SELECTOR) failed for $base...HEAD (exit $sel_rc)"
+      while IFS= read -r s; do
+        [[ -n "$s" ]] || continue
+        [[ "$s" == *.test.mjs && -f "${s%.test.mjs}.test.sh" ]] && s="${s%.test.mjs}.test.sh"
+        [[ -f "$s" ]] || continue
+        traceable <<<"$s" >/dev/null || continue
+        keep[$s]=1
+      done <<<"$sel_out"
+    fi
+  fi
   ((${#keep[@]})) && printf '%s\n' "${!keep[@]}" | sort
-  local skipped=$((${#seen[@]} - ${#keep[@]}))
+  local skipped=0
+  for s in "${!seen[@]}"; do
+    [[ -n "${keep[$s]:-}" ]] || skipped=$((skipped + 1))
+  done
   if ((skipped > 0)); then
     echo "selection-audit: $skipped suite(s) left out: their change is comment-only." >&2
     [[ -z "${GITHUB_STEP_SUMMARY:-}" ]] ||
@@ -205,17 +241,17 @@ cmd_trace() {
   fallback_corpus >"$out/fallback" || die "cannot derive the suites pr-require-checks.yml's UNMAPPED fallback runs"
   local named=${#suites[@]}
   if ((named == 0)); then
-    mapfile -t suites < <(traceable <"$out/tracked" | grep -v '\.test\.mjs$' | awk -v i="$i" -v n="$n" '(NR - 1) % n == i')
+    mapfile -t suites < <(traceable <"$out/tracked" | grep -v '\.test\.mjs$')
+    ((${#suites[@]})) || die "no suites to trace"
   fi
-  ((${#suites[@]})) || die "no suites to trace"
-  if [[ -f scripts/suite-seconds.txt ]]; then
-    mapfile -t suites < <(printf '%s\n' "${suites[@]}" |
-      awk 'NR == FNR { if (!/^#/) s[$1] = $2; next } { print ($0 in s ? s[$0] : 0) "\t" $0 }' scripts/suite-seconds.txt - |
-      sort -s -t $'\t' -k1,1nr | cut -f2-)
-  fi
-  if ((named > 0 && n > 1)); then
-    mapfile -t suites < <(printf '%s\n' "${suites[@]}" | awk -v i="$i" -v n="$n" '(NR - 1) % n == i')
-    ((${#suites[@]})) || die "shard $shard holds none of the $named suite(s) named"
+  mapfile -t suites < <(printf '%s\n' "${suites[@]}" |
+    suite_shards::assign "$n" "scripts/suite-seconds.txt" |
+    awk -F '\t' -v i="$i" '$1 == i { print $2 }')
+  if ((${#suites[@]} == 0)); then
+    if ((named > 0)); then
+      die "shard $shard holds none of the $named suite(s) named"
+    fi
+    die "no suites to trace"
   fi
 
   AUDIT_UNMAPPED_FLAG="$(unmapped_flag)"
@@ -223,8 +259,9 @@ cmd_trace() {
   if grep -q '\.py$' < <(printf '%s\n' "${suites[@]}"); then
     AUDIT_PYTHON="$(pytest_python::resolve)"
   fi
-  export AUDIT_DEADLINE=0 AUDIT_SELECT_GRACE=$((budget * 2 / 5)) AUDIT_UNMAPPED_FLAG AUDIT_PYTHON
-  ((budget > 0)) && AUDIT_DEADLINE=$(($(date +%s) + budget * 3 / 5))
+  local trace_budget=$((budget * 4 / 5))
+  export AUDIT_DEADLINE=0 AUDIT_SELECT_GRACE=$((budget - trace_budget)) AUDIT_UNMAPPED_FLAG AUDIT_PYTHON
+  ((budget > 0)) && AUDIT_DEADLINE=$(($(date +%s) + trace_budget))
   export -f trace_one select_one select_chunk reads
   export ROOT SELECTOR
 
@@ -273,7 +310,7 @@ cmd_trace() {
     { print $1 "\t" $2 "\t" v[$2] }
   ' "$out/fallback" "$out/selected.tsv" "$out/verdicts.tsv" "$out/edges.tsv" | sort >"$out/gaps.tsv"
 
-  local traced not_traced failed gaps gap_suites unchecked
+  local traced not_traced failed gaps gap_suites unchecked selector_errors
   read -r traced not_traced failed < <(awk -F'\t' '
     $2 == "not-traced" { n++; next }
     { t++; if ($2 != 0) f++ }
@@ -281,6 +318,7 @@ cmd_trace() {
   gaps=$(wc -l <"$out/gaps.tsv")
   gap_suites=$(cut -f1 "$out/gaps.tsv" | sort -u | wc -l)
   unchecked=$(grep -c $'\tnot checked' "$out/verdicts.tsv" || true)
+  selector_errors=$(grep -c $'\tnot checked: selector exit ' "$out/verdicts.tsv" || true)
   {
     echo "## Test-selection trace audit"
     echo
@@ -292,6 +330,12 @@ cmd_trace() {
       echo "**Not traced, so not checked** (the budget ran out before they started):"
       echo
       awk -F'\t' '$2 == "not-traced" { printf "- `%s`\n", $1 }' "$out/suites.tsv"
+      echo
+    fi
+    if ((selector_errors > 0)); then
+      echo "**Trace error**: $selector_errors file(s) could not be checked because \`$SELECTOR\` exited non-zero:"
+      echo
+      awk -F'\t' -v max="$SUMMARY_ROWS" '$2 ~ /^not checked: selector exit / && ++c <= max { printf "- `%s` (%s)\n", $1, $2 }' "$out/verdicts.tsv"
       echo
     fi
     if ((gaps == 0)); then
@@ -308,7 +352,13 @@ cmd_trace() {
   } >"$out/report.md"
   publish "$out/report.md"
   echo "Artifacts: $out (report.md, gaps.tsv, suites.tsv, reads/, logs/)" >&2
-  ((gaps == 0)) && ((strict == 0 || not_traced + unchecked == 0))
+  if ((strict != 0)); then
+    ((gaps == 0 && not_traced + unchecked == 0)) && return 0
+    return 1
+  fi
+  ((selector_errors > 0)) && return 2
+  ((gaps > 0)) && return 1
+  return 0
 }
 
 replay_rows() {
@@ -346,13 +396,23 @@ replay_rows() {
   done
 }
 
+REPLAY_ROOT=""
+replay_cleanup() {
+  [[ -n "$REPLAY_ROOT" ]] || return 0
+  [[ -e "$REPLAY_ROOT/wt" ]] && git worktree remove --force "$REPLAY_ROOT/wt" 2>/dev/null
+  rm -rf "$REPLAY_ROOT"
+  REPLAY_ROOT=""
+}
+
 replay_report() {
   local suite="$1" good="$2" bad="$3" report="$4" wt rows selected total errors
-  wt="$(mktemp -d "${TMPDIR:-/tmp}/selection-replay.XXXXXX")/wt"
+  REPLAY_ROOT="$(mktemp -d "${TMPDIR:-/tmp}/selection-replay.XXXXXX")" || die "cannot create a replay directory"
+  trap replay_cleanup EXIT
+  wt="$REPLAY_ROOT/wt"
   git worktree add -q --detach "$wt" "$bad" || die "cannot add a worktree at $bad"
   rows="$(replay_rows "$suite" "$good" "$bad" "$wt")"
-  git worktree remove --force "$wt"
-  rm -rf "$(dirname "$wt")"
+  replay_cleanup
+  trap - EXIT
   total=$(printf '%s' "$rows" | grep -c . || true)
   selected=$(printf '%s\n' "$rows" | grep -c $'\tselected' || true)
   errors=$(printf '%s\n' "$rows" | grep -c $'\terror:' || true)

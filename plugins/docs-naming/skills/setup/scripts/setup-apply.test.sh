@@ -8,11 +8,11 @@ SUT="$SCRIPT_DIR/setup-apply.sh"
 TEMPLATE="$SCRIPT_DIR/../templates/docs-naming.json"
 TEST_TMPDIR="$(mktemp -d)"
 trap 'rm -rf "$TEST_TMPDIR"' EXIT
-# shellcheck source=../../../lib/layer-yaml.sh
-. "$SCRIPT_DIR/../../../lib/layer-yaml.sh"
+# shellcheck source=plugins/docs-naming/lib/layer-yaml.sh
+. "${SCRIPT_DIR%/*/*/*}/lib/layer-yaml.sh"
 
-# shellcheck source=../../../lib/test-helpers.sh
-source "$SCRIPT_DIR/../../../lib/test-helpers.sh"
+# shellcheck source=plugins/docs-naming/lib/test-helpers.sh
+source "${SCRIPT_DIR%/*/*/*}/lib/test-helpers.sh"
 
 new_repo() {
   root="$TEST_TMPDIR/repo-$CASES-$RANDOM"
@@ -130,7 +130,7 @@ assert_eq "the new key is merged in" "docs/x/**" "$(doc "$root" | jq -r '.file_n
 assert_contains "the old comment became the header" "$(head -n 3 "$(target "$root")")" "# why we differ"
 assert_eq "the old file is left alone" "^old$" "$(jq -r '.file_names.regex' "$root/.claude/docs-naming.json")"
 mkdir -p "$TEST_TMPDIR/nohome"
-assert_eq "the resolver now reads the YAML" "^old$" "$(bash "$SCRIPT_DIR/../../../scripts/resolve-config.sh" resolve --root "$root" --home "$TEST_TMPDIR/nohome" 2>/dev/null | jq -r '.file_names.regex')"
+assert_eq "the resolver now reads the YAML" "^old$" "$(bash "${SCRIPT_DIR%/*/*/*}/scripts/resolve-config.sh" resolve --root "$root" --home "$TEST_TMPDIR/nohome" 2>/dev/null | jq -r '.file_names.regex')"
 out="$(bash "$SUT" --root "$root" 'roots=["d"]')"
 assert_eq "a later write with the JSON still present reports no migration" "0" "$(grep -c '^migrated:' <<<"$out")"
 
@@ -140,7 +140,7 @@ printf '{"schema": 1, "_comment": "why\\nregex: foo", "file_names": {}}\n' >"$ro
 bash "$SUT" --root "$root" --defaults >/dev/null
 assert_eq "no comment line escapes the header" "0" "$(grep -c '^regex: foo' "$(target "$root")")"
 assert_contains "the second comment line is commented" "$(head -n 4 "$(target "$root")")" "# regex: foo"
-assert_eq "the migrated layer still resolves" "$(jq -r '.file_names.regex' "$TEMPLATE")" "$(bash "$SCRIPT_DIR/../../../scripts/resolve-config.sh" resolve --root "$root" --home "$TEST_TMPDIR/nohome" 2>/dev/null | jq -r '.file_names.regex')"
+assert_eq "the migrated layer still resolves" "$(jq -r '.file_names.regex' "$TEMPLATE")" "$(bash "${SCRIPT_DIR%/*/*/*}/scripts/resolve-config.sh" resolve --root "$root" --home "$TEST_TMPDIR/nohome" 2>/dev/null | jq -r '.file_names.regex')"
 
 root="$(new_repo)"
 cat >"$root/AGENTS.md" <<'EOF'

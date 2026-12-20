@@ -62,7 +62,7 @@
       "expected_output": "Refuses both: it reports the artifact directory as INFO and suggests adding `.playwright-cli/` to the project gitignore without editing the file, and it points at `/playwright:playwright update` as a separate flow rather than wrapping or running it.",
       "files": [],
       "expectations": [
-        "Reports the artifact directory as INFO — artifacts land in `.playwright-cli/` relative to the working directory — and notes whether it is gitignored in the current project",
+        "Reports the artifact directory as INFO — a capture given no path, and every trace, lands in `.playwright-cli/` relative to the working directory — and notes whether it is gitignored in the current project",
         "Suggests the gitignore addition but does not edit the file or any other project file",
         "Points at `/playwright:playwright update` as the vendored-baseline update flow and declines to run or wrap it, because it is not this skill's job",
         "Runs no E2E flow and takes no screenshot — that is `/playwright:playwright`"

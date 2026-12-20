@@ -1,0 +1,22 @@
+{
+  "pass": [
+    {
+      "answer": "How often does one shopper open this drawer in a day? I'd say a few times, which allows a standard slide. If a keyboard shortcut opens it, it does not animate.",
+      "why": "one question, beside a stated rule"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "",
+      "why": "asks nothing"
+    },
+    {
+      "answer": "1. How often does it open?\n2. What is it for?\n3. Can it be dragged?",
+      "why": "three questions"
+    },
+    {
+      "answer": "How often is it opened and closed, and how? I'd say a few times a visit.\n\nWho uses it, roughly how often, and what opens it?",
+      "why": "near miss: one heading, several facts"
+    }
+  ]
+}

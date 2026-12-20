@@ -8,14 +8,19 @@ export GIT_CONFIG_GLOBAL="${GIT_CONFIG_GLOBAL:-/dev/null}" GIT_CONFIG_NOSYSTEM=1
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 SCRIPT="$SCRIPT_DIR/audit-size.sh"
-REPO_ROOT="$(cd "$SCRIPT_DIR/../../../../.." && pwd)"
+REPO_ROOT="$SCRIPT_DIR"
+while [[ -n "$REPO_ROOT" && ! -f "$REPO_ROOT/.claude-plugin/marketplace.json" ]]; do REPO_ROOT="${REPO_ROOT%/*}"; done
+[[ -n "$REPO_ROOT" ]] || {
+  echo 'cannot locate repo root (.claude-plugin/marketplace.json)' >&2
+  exit 2
+}
 PLUGIN_ROOT="$(cd "$SCRIPT_DIR/../../.." && pwd)"
 SOURCES="plugins/code-metrics/scripts/fixtures/sources"
 cd "$REPO_ROOT" || exit 2
 
 FAILED=0
 CASE_NUM=0
-# shellcheck source=../../../scripts/test-helpers.sh
+# shellcheck source=plugins/code-metrics/scripts/test-helpers.sh
 source "$PLUGIN_ROOT/scripts/test-helpers.sh"
 
 unset CODE_METRICS_DISABLE_BUNDLED
@@ -40,7 +45,7 @@ assert_contains "markdown carries the run table" "$out" "## Coverage of this run
 assert_contains "markdown carries the plugin-default reference" "$out" "| file_lines | 1000 |"
 assert_contains "markdown lists the python fixture" "$out" "cm_sample.py"
 
-# shellcheck source=../../../scripts/tool-free-path.sh
+# shellcheck source=plugins/code-metrics/scripts/tool-free-path.sh
 source "$PLUGIN_ROOT/scripts/tool-free-path.sh"
 cm_assert_tool_free_path "$EMPTY_PATH"
 out="$(CODE_METRICS_DISABLE_BUNDLED=1 PATH="$EMPTY_PATH" bash "$SCRIPT" --all "$SOURCES" 2>/dev/null || true)"

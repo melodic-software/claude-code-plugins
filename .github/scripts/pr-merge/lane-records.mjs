@@ -42,10 +42,10 @@ export function parseRecords(text, repo) {
 
 const serialize = (repo, records) => JSON.stringify({ version: VERSION, repo, records });
 
-export async function readRecords({ repo, runId, actions: client, download, shared }) {
+export async function readRecords({ repo, runId, actions: client, download, shared, workflow = "" }) {
   const actions = sharedReads(client, shared);
   const accept = (run) => onMain({ repo, actions, sha: run.head_sha });
-  const id = await newestTrustedRun({ repo, runId, actions, name: RECORDS_ARTIFACT, accept });
+  const id = await newestTrustedRun({ repo, runId, actions, name: RECORDS_ARTIFACT, accept, workflow });
   return id === undefined ? undefined : { run: id, records: parseRecords(download(id), repo) };
 }
 
@@ -75,7 +75,14 @@ export async function main({ mode = process.argv[2], env = process.env, actions,
     if (mode === "read") {
       actions ??= createGitHub({ token: env.ACTIONS_TOKEN, apiUrl: env.GITHUB_API_URL || undefined });
       download ??= ghDownload({ repo, token: env.ACTIONS_TOKEN, dir: env.RUNNER_TEMP, name: RECORDS_ARTIFACT, file: RECORDS_FILE, shared: env.PR_MERGE_READS_PATH });
-      const found = await readRecords({ repo, runId: String(env.GITHUB_RUN_ID), actions, download, shared: env.PR_MERGE_READS_PATH });
+      const found = await readRecords({
+        repo,
+        runId: String(env.GITHUB_RUN_ID),
+        actions,
+        download,
+        shared: env.PR_MERGE_READS_PATH,
+        workflow: env.CARRY_WORKFLOW_PATH ?? "",
+      });
       if (found === undefined) {
         console.log("no earlier lane records; the post-merge check reads each record");
         return 0;

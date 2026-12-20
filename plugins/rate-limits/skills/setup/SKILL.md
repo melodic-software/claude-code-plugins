@@ -92,7 +92,7 @@ line.
      than the 2.1.287 floor; older builds are unsupported". Remediation: update Claude Code.
    - **This session.** At `session.start` the module registers its pull tool, which Claude sees as
      `mcp__rate-limits__status`. Look for that name in your own tool list, counting a name
-     listed only as a deferred tool. Do not call it.
+     listed only as a deferred tool. Check the name only, without calling the tool.
      - Present → PASS "mod running in this session".
      - Absent → INFO "mods off in this session, or the status tool's registration was refused".
        Say both causes and do not pick one: mods are off here (what turns them off: the

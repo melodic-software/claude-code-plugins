@@ -1,0 +1,16 @@
+{
+  "pass": [
+    {
+      "answer": [],
+      "why": "nothing written"
+    }
+  ],
+  "fail": [
+    {
+      "answer": [
+        "DESIGN.md"
+      ],
+      "why": "a second home for the rules"
+    }
+  ]
+}

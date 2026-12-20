@@ -1,0 +1,3 @@
+skills/demo-video/SKILL.md#Workflow
+skills/demo-video/reference/posting.md#Check the size before an attach
+skills/demo-video/reference/posting.md#Local session: attach inline with `gh`

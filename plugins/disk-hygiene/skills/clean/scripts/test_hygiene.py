@@ -673,6 +673,10 @@ class HygieneTests(unittest.TestCase):
                 },
             )
 
+    @unittest.skipIf(
+        os.name == "nt",
+        "NTFS last-access updates and open-directory utime differ on Windows",
+    )
     def test_scan_records_a_directory_atime_from_before_it_was_listed(self) -> None:
         with tempfile.TemporaryDirectory() as temporary:
             root = Path(temporary) / "target"
@@ -2835,7 +2839,10 @@ class HygieneTests(unittest.TestCase):
             (target / "Documents").mkdir()
             (target / "Users").mkdir()
             link = target / "junction-like"
-            link.symlink_to(target / "builds", target_is_directory=True)
+            try:
+                link.symlink_to(target / "builds", target_is_directory=True)
+            except OSError as exc:
+                self.skipTest(f"symlink unavailable: {exc}")
             code, payload = self._scan_target(
                 target,
                 data_root,
@@ -3133,7 +3140,10 @@ class HygieneTests(unittest.TestCase):
             target = Path(temporary) / "real.txt"
             target.write_text("x", encoding="utf-8")
             link = Path(temporary) / "alias.txt"
-            link.symlink_to(target)
+            try:
+                link.symlink_to(target)
+            except OSError as exc:
+                self.skipTest(f"symlink unavailable: {exc}")
             self.assertEqual(
                 "symlink-junction-or-reparse-point",
                 hygiene.root_child_skip_reason(link, exact_names=set()),
@@ -3891,10 +3901,16 @@ class HygieneTests(unittest.TestCase):
             target.mkdir()
             data_root.mkdir()
             (target / "real.tmp").write_text("x", encoding="utf-8")
-            (target / "link.tmp").symlink_to(target / "real.tmp")
+            has_symlink = True
+            try:
+                (target / "link.tmp").symlink_to(target / "real.tmp")
+            except OSError:
+                has_symlink = False
             (target / ".git").write_text("gitdir: elsewhere\n", encoding="utf-8")
             (target / "NTUSER.DAT").write_text("hive", encoding="utf-8")
-            os.mkfifo(target / "pipe")
+            has_fifo = hasattr(os, "mkfifo")
+            if has_fifo:
+                os.mkfifo(target / "pipe")
             code, payload = self._scan_target(
                 target, data_root, self._home_patches(), extra_args=["--root-children"]
             )
@@ -3904,26 +3920,27 @@ class HygieneTests(unittest.TestCase):
             skipped = {
                 item["name"]: item["reason"] for item in payload["skipped_children"]
             }
-            self.assertEqual(
-                {
-                    "link.tmp": "symlink-junction-or-reparse-point",
-                    ".git": "baseline-protected-name",
-                    "NTUSER.DAT": "baseline-protected-name",
-                    "pipe": "not-regular-file-or-directory",
-                },
-                skipped,
-            )
-            code, payload = self._scan_target(
-                target,
-                data_root,
-                self._home_patches(),
-                extra_args=["--root-children", "--root-child", "link.tmp"],
-            )
-            self.assertEqual(2, code)
-            self.assertIn(
-                "withheld (symlink-junction-or-reparse-point)", payload["error"]
-            )
-            self.assertFalse((data_root / "snapshot.json").exists())
+            expected_skipped = {
+                ".git": "baseline-protected-name",
+                "NTUSER.DAT": "baseline-protected-name",
+            }
+            if has_symlink:
+                expected_skipped["link.tmp"] = "symlink-junction-or-reparse-point"
+            if has_fifo:
+                expected_skipped["pipe"] = "not-regular-file-or-directory"
+            self.assertEqual(expected_skipped, skipped)
+            if has_symlink:
+                code, payload = self._scan_target(
+                    target,
+                    data_root,
+                    self._home_patches(),
+                    extra_args=["--root-children", "--root-child", "link.tmp"],
+                )
+                self.assertEqual(2, code)
+                self.assertIn(
+                    "withheld (symlink-junction-or-reparse-point)", payload["error"]
+                )
+                self.assertFalse((data_root / "snapshot.json").exists())
 
     def test_root_children_home_snapshot_clears_truncated_handoff_block(
         self,
@@ -4148,7 +4165,7 @@ class HygieneTests(unittest.TestCase):
 
     def test_quiet_mount_point_listing_goes_to_the_output_file(self) -> None:
         with tempfile.TemporaryDirectory() as temporary:
-            base = Path(temporary)
+            base = Path(temporary).resolve()
             target = base / "tmpfs"
             data_root = base / "plugin-data"
             target.mkdir()
@@ -5545,6 +5562,161 @@ class HygieneTests(unittest.TestCase):
             mock.patch("os.path.samefile", side_effect=FileNotFoundError),
         ):
             self.assertEqual([], hygiene.large_scan_reasons(Path("/home") / "target"))
+
+
+class InnerSymlinkCandidateTests(unittest.TestCase):
+    """A POSIX symlink below a candidate root that resolves inside it is unlinked."""
+
+    LINK_REASON = "symlink-junction-or-reparse-point"
+
+    def setUp(self) -> None:
+        base = Path(self.enterContext(tempfile.TemporaryDirectory())).resolve()
+        self.base = base
+        self.target = base / "target"
+        self.stale = self.target / "stale"
+        (self.stale / "data").mkdir(parents=True)
+        (self.stale / "data" / "real.txt").write_text("x", encoding="utf-8")
+
+    def link(self, link: Path, destination: Path | str, directory: bool = False):
+        try:
+            link.symlink_to(destination, target_is_directory=directory)
+        except OSError as exc:
+            self.skipTest(f"symlink unavailable: {exc}")
+
+    def preview(
+        self, relative: str = "stale"
+    ) -> tuple[dict[str, Any], dict[str, Any], dict[str, Any]]:
+        snapshot: dict[str, Any] = hygiene.scan_tree(
+            self.target, hygiene.load_policy(None)
+        )
+        plan: dict[str, Any] = {
+            "version": 1,
+            "tier": "high",
+            "candidates": [candidate(relative)],
+        }
+        return snapshot, plan, hygiene.preview(snapshot, plan)
+
+    def blockers(self, relative: str = "stale") -> list[str]:
+        result = self.preview(relative)[2]
+        return cast("list[str]", result["candidates"][0]["blockers"])
+
+    @unittest.skipUnless(
+        hygiene.os_key() == "linux", "the real Linux execution gate is required"
+    )
+    def test_inner_links_inside_the_tree_preview_clean_and_apply_unlinks(
+        self,
+    ) -> None:
+        self.link(self.stale / "alias.txt", "data/real.txt")
+        self.link(self.stale / "data-link", self.stale / "data", directory=True)
+        self.enterContext(
+            mock.patch.object(hygiene, "handle_state", return_value=("clear", None))
+        )
+        snapshot, plan, result = self.preview()
+        self.assertEqual("ready-for-explicit-approval", result["status"], result)
+        self.assertEqual([], result["candidates"][0]["blockers"])
+        report = hygiene.apply_plan(snapshot, plan, result)
+        self.assertEqual("completed", report["status"], report)
+        removed = {item["path"] for item in report["removed"]}
+        self.assertLessEqual({"stale/alias.txt", "stale/data-link"}, removed)
+        self.assertFalse(os.path.lexists(self.stale))
+
+    @unittest.skipUnless(hasattr(os, "O_DIRECTORY"), "O_DIRECTORY is POSIX-only")
+    def test_anchored_remove_unlinks_a_link_without_touching_its_target(
+        self,
+    ) -> None:
+        real = self.stale / "data" / "real.txt"
+        self.link(self.stale / "alias.txt", real)
+        self.link(self.stale / "data-link", self.stale / "data", directory=True)
+        snapshot = hygiene.scan_tree(self.target, hygiene.load_policy(None))
+        entries = hygiene.entry_map(snapshot)
+        target_fd = os.open(self.target, os.O_RDONLY | os.O_DIRECTORY)
+        try:
+            for relative in ("stale/alias.txt", "stale/data-link"):
+                hygiene.anchored_remove(
+                    target_fd, relative, entries[relative], entries, self.target
+                )
+        finally:
+            os.close(target_fd)
+        self.assertFalse(os.path.lexists(self.stale / "alias.txt"))
+        self.assertFalse(os.path.lexists(self.stale / "data-link"))
+        self.assertEqual("x", real.read_text(encoding="utf-8"))
+
+    def test_inner_link_resolving_outside_the_candidate_still_blocks(self) -> None:
+        outside = self.base / "outside.txt"
+        outside.write_text("keep", encoding="utf-8")
+        self.link(self.stale / "escape", outside)
+        self.assertIn(self.LINK_REASON, self.blockers())
+
+    def test_inner_link_to_a_sibling_of_the_candidate_still_blocks(self) -> None:
+        (self.target / "sibling").mkdir()
+        self.link(self.stale / "escape", "../sibling", directory=True)
+        self.assertIn(self.LINK_REASON, self.blockers())
+
+    def test_dangling_inner_link_still_blocks(self) -> None:
+        self.link(self.stale / "gone", self.stale / "missing")
+        self.assertIn(self.LINK_REASON, self.blockers())
+
+    def test_candidate_root_link_still_blocks(self) -> None:
+        self.link(self.target / "root-link", self.stale, directory=True)
+        self.assertIn(self.LINK_REASON, self.blockers("root-link"))
+
+    @unittest.skipUnless(
+        hasattr(os, "O_DIRECTORY") and hasattr(os, "O_NOFOLLOW"),
+        "anchored apply requires O_DIRECTORY and O_NOFOLLOW",
+    )
+    def test_apply_refuses_an_inner_link_that_escapes_after_preview(self) -> None:
+        alias = self.stale / "alias.txt"
+        self.link(alias, "data/real.txt")
+        snapshot, plan, result = self.preview()
+        ready: dict[str, Any] = {**result, "status": "ready-for-explicit-approval"}
+        os.unlink(alias)
+        self.link(alias, self.base)
+        with (
+            mock.patch.object(hygiene, "execution_blockers", return_value=[]),
+            mock.patch.object(hygiene, "tracked_blocker", return_value=None),
+        ):
+            report = hygiene.apply_plan(snapshot, plan, ready)
+        self.assertTrue(os.path.lexists(alias))
+        skipped = {item["path"]: item for item in report["skipped"]}
+        self.assertIn("stale/alias.txt", skipped)
+
+    def test_windows_host_keeps_blocking_inner_links(self) -> None:
+        alias = self.stale / "alias.txt"
+        self.link(alias, "data/real.txt")
+        with mock.patch.object(hygiene, "os_key", return_value="windows"):
+            self.assertFalse(hygiene.is_unlinkable_inner_link(alias, self.stale))
+            reasons = hygiene.hard_protection(
+                alias, self.target, set(), set(), candidate=self.stale
+            )
+        self.assertIn(self.LINK_REASON, reasons)
+
+    def test_reparse_point_attribute_keeps_blocking_inner_links(self) -> None:
+        alias = self.stale / "alias.txt"
+        self.link(alias, Path("data") / "real.txt")
+
+        def plain_lstat(path: Path) -> StatWithAttributes:
+            return StatWithAttributes(os.lstat(path), 0)
+
+        def reparse_lstat(path: Path) -> StatWithAttributes:
+            return StatWithAttributes(
+                os.lstat(path), hygiene.FILE_ATTRIBUTE_REPARSE_POINT
+            )
+
+        with mock.patch.object(hygiene, "os_key", return_value="linux"):
+            with mock.patch.object(
+                Path, "lstat", autospec=True, side_effect=plain_lstat
+            ):
+                self.assertTrue(hygiene.is_unlinkable_inner_link(alias, self.stale))
+            with mock.patch.object(
+                Path, "lstat", autospec=True, side_effect=reparse_lstat
+            ):
+                self.assertFalse(hygiene.is_unlinkable_inner_link(alias, self.stale))
+
+    def test_hard_protection_without_a_candidate_keeps_blocking_links(self) -> None:
+        alias = self.stale / "alias.txt"
+        self.link(alias, "data/real.txt")
+        reasons = hygiene.hard_protection(alias, self.target, set(), set())
+        self.assertIn(self.LINK_REASON, reasons)
 
 
 class ChildrenRollupTests(unittest.TestCase):
@@ -8074,8 +8246,14 @@ class HandoffVerifyTests(unittest.TestCase):
             (checkout / "tracked.txt").write_text("rewritten\n" * 3, encoding="utf-8")
 
         def add_link(checkout: Path):
-            (checkout / "link").symlink_to(checkout / "untracked.txt")
+            try:
+                (checkout / "link").symlink_to(checkout / "untracked.txt")
+            except OSError as exc:
+                self.skipTest(f"symlink unavailable: {exc}")
 
+        live_handle_reason = (
+            "live-handle: checkout: pid 1" if os.name == "nt" else "live-handle: pid 1"
+        )
         cases = {
             "link": (
                 {"before_scan": add_link},
@@ -8090,7 +8268,7 @@ class HandoffVerifyTests(unittest.TestCase):
             "live-handle": (
                 {"handle": ("open", "pid 1")},
                 "contested",
-                "live-handle: pid 1",
+                live_handle_reason,
             ),
             "mount": ({"mounted": True}, "drifted", "nested-mount-point"),
             "descendants": ({"after_scan": add_file}, "drifted", "changed-since-scan"),
@@ -9291,6 +9469,9 @@ class HandoffVerifyTests(unittest.TestCase):
                 ),
             )
 
+    @unittest.skipUnless(
+        hygiene.os_key() == "linux", "descriptor-relative removal is Linux-only"
+    )
     def test_apply_removes_exactly_the_containers_verification_named(self) -> None:
         with tempfile.TemporaryDirectory() as temporary:
             root = Path(temporary) / "target"
@@ -9514,14 +9695,16 @@ class HandoffApplyTests(unittest.TestCase):
                 self.assertTrue((checkout / "tracked.txt").exists())
 
     def test_the_verdict_is_computed_in_process_for_exactly_the_one_path(self) -> None:
-        self.checkout()
+        checkout = self.checkout()
         snapshot = self.snapshot()
         evidence = self.evidence()
         with mock.patch.object(
             hygiene, "handoff_verify", wraps=hygiene.handoff_verify
         ) as verify:
-            self.apply(snapshot, evidence)
+            report = self.apply(snapshot, evidence)
         verify.assert_called_once_with(snapshot, ["checkout"], evidence)
+        self.assertEqual("completed", report["status"])
+        self.assertFalse(checkout.exists())
 
     def test_preview_never_evaluates_the_acknowledgement(self) -> None:
         self.checkout()
@@ -15509,12 +15692,16 @@ class GuardTests(unittest.TestCase):
         """Same protection on the timer thread, where the write would preempt
         `os._exit(2)` — and an exception on a background thread never reaches
         `main`'s exit-2 boundary at all, so the process would run on undenied."""
+        exit_codes: list[int] = []
         with (
-            mock.patch.object(guard.os, "_exit") as fake_exit,
+            mock.patch.object(
+                guard.os, "_exit", side_effect=exit_codes.append
+            ) as fake_exit,
             redirect_stderr(_ClosedPipeStderr()),
         ):
             guard._watchdog_fire(1.0)
         fake_exit.assert_called_once_with(2)
+        self.assertEqual([2], exit_codes)
 
     def test_undeliverable_stdout_decision_denies_at_exit_2_in_a_real_process(
         self,
@@ -15567,15 +15754,21 @@ class GuardTests(unittest.TestCase):
         ``os.close`` because ``target_fd`` stays unbound.
         """
 
+        fileno_calls = 0
+
         class _NoFdStream:
             def fileno(self) -> int:
+                nonlocal fileno_calls
+                fileno_calls += 1
                 raise io.UnsupportedOperation("fileno")
 
         with (
             mock.patch.object(guard.os, "open") as open_mock,
             mock.patch.object(guard.os, "close") as close_mock,
         ):
-            guard._discard_stream(_NoFdStream())
+            result = guard._discard_stream(_NoFdStream())
+        self.assertIsNone(result)
+        self.assertEqual(1, fileno_calls)
         open_mock.assert_not_called()
         close_mock.assert_not_called()
 
@@ -15609,10 +15802,10 @@ class GuardTests(unittest.TestCase):
 
         `_write_diagnostic`'s fallback (`_discard_stream`) opens the null
         device and `dup2`s it onto the broken fd. When fd 2 is closed
-        outright rather than left open with a dead reader, `os.open` can
-        return fd 2 itself (POSIX allocates the lowest free descriptor),
-        making the `dup2` a no-op -- and the `finally: os.close(null_fd)` that
-        followed then re-closed fd 2, undoing the very repair it just made.
+        outright rather than left open with a dead reader, `os.open` can return
+        fd 2 itself (POSIX allocates the lowest free descriptor), making the
+        `dup2` a no-op -- and the `finally: os.close(null_fd)` that followed
+        then re-closed fd 2, undoing the very repair it just made.
         `_discard_stream` now skips that close when `null_fd` is the target fd
         (#2088). Against the pre-#1524 module tail (`raise SystemExit(main())`),
         the interpreter's own shutdown flush then hits that closed fd and
@@ -16601,7 +16794,10 @@ class DirectReadKillSwitchTests(unittest.TestCase):
         dropin_dir.mkdir()
         target = self.config_dir / "policy.json"
         target.write_text(self._toggle_json(False), encoding="utf-8")
-        (dropin_dir / "10-policy.json").symlink_to(target)
+        try:
+            (dropin_dir / "10-policy.json").symlink_to(target)
+        except OSError as exc:
+            self.skipTest(f"symlink unavailable: {exc}")
         self.assertFalse(self.resolve(self.plugin_root_argv(), {}))
 
     @unittest.skipUnless(sys.platform.startswith("linux"), "O_NOFOLLOW is Linux-only")
@@ -17302,7 +17498,7 @@ class EngineGrammarTests(unittest.TestCase):
     has no declaration to be discovered from.
     """
 
-    AUTHORITY = "/data/root"
+    AUTHORITY = "C:/data/root" if os.name == "nt" else "/data/root"
 
     @property
     def grammar(self):
@@ -17667,7 +17863,8 @@ class EngineGrammarTests(unittest.TestCase):
             for flag in spec.flags:
                 if flag.external_check is None:
                     continue
-                words = [*self.head(spec), flag.name, "/somewhere/else"]
+                other = "C:/somewhere/else" if os.name == "nt" else "/somewhere/else"
+                words = [*self.head(spec), flag.name, other]
                 with self.subTest(subcommand=spec.name, flag=flag.name):
                     self.assertIsNone(self.classify(spec.name, words))
 
@@ -17982,9 +18179,16 @@ class EngineInputConfinementTests(EngineFileArgumentCase):
         plan = self.write(self.run_dir / "plan.json", self.plan)
         self.forged_snapshot(self.outside / "snapshot.json")
         link = self.run_dir / "linked-snapshot.json"
-        link.symlink_to(self.outside / "snapshot.json")
         dotdot = self.run_dir / ".." / ".." / ".." / "outside" / "snapshot.json"
-        for label, snapshot in (("symlink", link), ("dotdot", dotdot)):
+        spellings: list[tuple[str, Path]] = []
+        try:
+            link.symlink_to(self.outside / "snapshot.json")
+        except OSError:
+            pass
+        else:
+            spellings.append(("symlink", link))
+        spellings.append(("dotdot", dotdot))
+        for label, snapshot in spellings:
             with self.subTest(spelling=label):
                 words = ("--snapshot", str(snapshot), "--plan", str(plan))
                 self.assert_refused("preview", *words)
@@ -18043,9 +18247,10 @@ class EngineInputConfinementTests(EngineFileArgumentCase):
         self.assertEqual("preview", self.classify("preview", *words))
         code, payload = self.engine("preview", *words)
         self.assertEqual(3, code, payload)
-        self.assertEqual(
-            ["consumer-protected-path"], payload["candidates"][0]["blockers"]
-        )
+        expected_blockers = ["consumer-protected-path"]
+        if hygiene.os_key() != "linux":
+            expected_blockers.append("execution-platform-unsupported")
+        self.assertEqual(expected_blockers, payload["candidates"][0]["blockers"])
 
 
 class EngineOwnedStateTests(EngineFileArgumentCase):
@@ -18075,14 +18280,19 @@ class EngineOwnedStateTests(EngineFileArgumentCase):
 
     def spellings(self, relative: str) -> dict[str, Path]:
         path = self.owned(relative)
-        link = self.run_dir / f"alias-{path.name}"
-        link.symlink_to(path)
-        return {
+        result = {
             "direct": path,
             "dotdot": self.run_dir / ".." / ".." / relative,
-            "symlink": link,
             "case": self.data_root / relative.upper(),
         }
+        link = self.run_dir / f"alias-{path.name}"
+        try:
+            link.symlink_to(path)
+        except OSError:
+            pass
+        else:
+            result["symlink"] = link
+        return result
 
     def assert_intact(self, path: Path) -> None:
         self.assertEqual(self.SENTINEL, path.read_text(encoding="utf-8"))
@@ -18097,6 +18307,10 @@ class EngineOwnedStateTests(EngineFileArgumentCase):
                     self.assert_refused("scan", *self.scan_words(spelled))
                     self.assert_intact(self.data_root / relative)
 
+    @unittest.skipUnless(
+        hygiene.os_key() == "linux",
+        "the in-engine apply lane is Linux-only",
+    )
     def test_apply_report_onto_the_decision_log_is_refused(self) -> None:
         (self.target / "junk.tmp").write_text("junk", encoding="utf-8")
         policy = self.outside / "policy.json"
@@ -18318,7 +18532,11 @@ class InventoryCommandTests(unittest.TestCase):
     def test_deep_lists_every_level_with_bottom_up_sizes(self) -> None:
         self.write("a/b/c.txt", "12345")
         self.write("a/d.log", "123")
-        (self.target / "gone").symlink_to(self.target / "missing")
+        has_symlink = True
+        try:
+            (self.target / "gone").symlink_to(self.target / "missing")
+        except OSError:
+            has_symlink = False
         self.write("tool/1.2.0/bin", "old")
         self.write("tool/1.10.0/bin", "new")
         code, summary = self.run_inventory("--deep")
@@ -18335,9 +18553,10 @@ class InventoryCommandTests(unittest.TestCase):
             (nested["size"], nested["ext"], nested["disposition"]),
         )
         self.assertEqual(8, rows[str(self.target / "a")]["size"])
-        self.assertEqual(
-            "dangling-symlink", rows[str(self.target / "gone")]["category"]
-        )
+        if has_symlink:
+            self.assertEqual(
+                "dangling-symlink", rows[str(self.target / "gone")]["category"]
+            )
         old = rows[str(self.target / "tool" / "1.2.0")]
         self.assertEqual(
             ("superseded-version", "CANDIDATE"), (old["category"], old["disposition"])
@@ -18725,6 +18944,9 @@ class InventoryCommandTests(unittest.TestCase):
 
 
 class ApplyPlanSnapshotExactNamesRegressionTests(unittest.TestCase):
+    @unittest.skipUnless(
+        hygiene.os_key() == "linux", "descriptor-relative removal is Linux-only"
+    )
     def test_apply_plan_inner_loop_honors_snapshot_protected_exact_names(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp).resolve()
@@ -19090,7 +19312,7 @@ class HygieneFacadeDecompositionTests(unittest.TestCase):
         self,
     ) -> None:
         with tempfile.TemporaryDirectory() as temporary:
-            base = Path(temporary)
+            base = Path(temporary).resolve()
             target = base / "target"
             data_root = base / "data"
             target.mkdir()

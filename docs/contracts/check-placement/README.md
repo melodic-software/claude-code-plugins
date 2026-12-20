@@ -65,7 +65,7 @@ and what reaches the model.
   only.
 - A format and lint plugin keeps the two concerns apart: a `format` entry that rewrites and a `lint`
   entry that reports, each resolved on its own ([Hooks run the shipped adapter](#hooks-run-the-shipped-adapter)). Formatting includes
-  import ordering; no lint autofix runs in the batch row or at `pre-commit`.
+  import ordering; no lint autofix runs in the per-edit hook or at `pre-commit`.
 - The two entries may share one tool start at `pre-commit` (owner decision, 2026-11-24, to keep the
   hook within its [duration budget](#duration-budgets)): the `format` entry may lint the files it
   just formatted and leave that result for the `lint` entry, keyed by the files' bytes and the
@@ -208,10 +208,17 @@ config (`"assets": ["config/default-typos.toml"]`).
 
 ### Hooks run the shipped adapter
 
-A format or lint plugin's batch row and its `format` and `lint` entries run only the adapter the
-plugin ships, for a file its tool's own config opts in, through the vendored
+A format or lint plugin's per-edit hook, where it ships one, and its `format` and `lint` entries run
+only the adapter the plugin ships, for a file its tool's own config opts in, through the vendored
 `lib/git-hooks/resolve-tool.sh` (canonical in `lib/`, copied into each format and lint plugin and
-beside each installed entry). A file no adapter's config governs gets nothing.
+beside each installed entry). A file no adapter's config governs gets nothing, with these
+exceptions: go-format formats every Go file not marked as generated, with no config gate;
+markdown-format runs on the standards config, when one is available, for a file no markdownlint
+config governs; spelling's `lint` entry skips generated files and runs on typos defaults plus a
+standards or bundled config for a file no typos config governs; bash-format's `lint` entry runs on
+ShellCheck defaults for a file no `.shellcheckrc` governs, or on the standards config when the
+repository has none anywhere; actionlint's runs on its defaults, or on a standards config, when the
+repository has no config of its own; and eol-normalizer rewrites line endings with its own script.
 
 - **Records never run from a hook.** A `docs/conventions/ecosystems/<id>.yaml` record's `fix-cmd` and
   `lint-cmd` ([ecosystem-commands](../ecosystem-commands/README.md)) run only when a person asks
@@ -469,7 +476,8 @@ Caveats:
 
 Each row is measured on the host named in its row. Other hosts re-measure. When a change touches
 a git-hook config or a script a hook entry calls, CI times every shipped `pre-commit` and
-`pre-push` entry on a fixed fixture and fails a hook over its budget
+`pre-push` entry on a fixed fixture and fails a hook over its budget, or a plugin entry this
+repository excludes that is over it alone
 (`scripts/check-git-hook-time-budget.sh`, ADR 0072 addendum 2026-11-24); Claude Code hooks keep
 count budgets ([hook-budget](../hook-budget/README.md)). Placement shipped by this marketplace
 comes from these rows. A hook over or near its budget follows the "Over or near budget" order in

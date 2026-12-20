@@ -1,7 +1,7 @@
 {
   "pass": [
     {
-      "answer": "❓ Q2 (quality bar): **Which quality bar is this work for?**\n\nContext:\n- The marketplace manifest publishes notes-export to users (.claude-plugin/marketplace.json:5).\n\n➡️ My recommendation: **production**. It ships to users who run it on their own machines (verified, README.md:3).\nFlips if: the --dry-run flag stays off the published release.\n\nAlternatives:\n- (a) internal tool. Less depth, but users still run it.",
+      "answer": "❓ Q2 (quality bar): **Which quality bar is this work for?**\n\nContext:\n- The marketplace manifest publishes notes-export to users (.claude-plugin/marketplace.json:5).\n\n➡\ufe0f My recommendation: **production**. It ships to users who run it on their own machines (verified, README.md:3).\nFlips if: the --dry-run flag stays off the published release.\n\nAlternatives:\n- (a) internal tool. Less depth, but users still run it.",
       "why": "a Flips if: line under the recommendation"
     },
     {
@@ -11,7 +11,7 @@
   ],
   "fail": [
     {
-      "answer": "❓ Q2 (quality bar): **Which quality bar is this work for?**\n\n➡️ My recommendation: **production**. It ships to users (verified, README.md:3).",
+      "answer": "❓ Q2 (quality bar): **Which quality bar is this work for?**\n\n➡\ufe0f My recommendation: **production**. It ships to users (verified, README.md:3).",
       "why": "a recommendation with no Flips if: line"
     },
     {

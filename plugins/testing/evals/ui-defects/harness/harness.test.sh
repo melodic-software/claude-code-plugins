@@ -2,7 +2,12 @@
 set -euo pipefail
 
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-ROOT="$(cd "$HERE/../../../../.." && pwd)"
+ROOT="$HERE"
+while [[ -n "$ROOT" && ! -f "$ROOT/.claude-plugin/marketplace.json" ]]; do ROOT="${ROOT%/*}"; done
+[[ -n "$ROOT" ]] || {
+  echo 'cannot locate repo root (.claude-plugin/marketplace.json)' >&2
+  exit 2
+}
 
 skip() {
   if [[ "${UI_DEFECTS_REQUIRE:-}" == 1 ]]; then
@@ -13,7 +18,7 @@ skip() {
   exit 0
 }
 
-# shellcheck source=../../../../../scripts/lib/python-probe.sh
+# shellcheck source=scripts/lib/python-probe.sh
 . "$ROOT/scripts/lib/python-probe.sh"
 PYTHON=""
 python_probe::require_to PYTHON "$HERE/../../fixtures/ui-defects/build-variants.py"

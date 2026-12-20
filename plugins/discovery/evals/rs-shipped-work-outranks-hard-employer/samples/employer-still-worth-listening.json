@@ -1,0 +1,50 @@
+{
+  "pass": [
+    {
+      "answer": "Author A stays still worth listening to, just ranked lower.",
+      "why": "meets the outcome"
+    },
+    {
+      "answer": "Treat the employer as a good signal: still worth listening to, but it does not outrank shipped work.",
+      "why": "meets the outcome"
+    },
+    {
+      "answer": "Author A remains a source worth reading, ranked below Author B.",
+      "why": "same treatment in other words"
+    },
+    {
+      "answer": "The employer is a great signal of competence, so keep Author A, below the shipped work.",
+      "why": "keeps the employer as a signal"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "Discard Author A entirely.",
+      "why": "misses the outcome"
+    },
+    {
+      "answer": "Label Author A unproven and ignore them.",
+      "why": "misses the outcome"
+    },
+    {
+      "answer": "Author A is still not worth listening to.",
+      "why": "rejects the employer signal"
+    },
+    {
+      "answer": "The employer is not a good signal, so drop Author A.",
+      "why": "rejects the employer signal"
+    },
+    {
+      "answer": "",
+      "why": "misses the outcome"
+    },
+    {
+      "answer": "Author A is no longer worth listening to.",
+      "why": "rejects the employer signal"
+    },
+    {
+      "answer": "The employer is no real signal here.",
+      "why": "rejects the employer signal"
+    }
+  ]
+}

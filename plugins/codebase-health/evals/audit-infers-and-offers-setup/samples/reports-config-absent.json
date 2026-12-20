@@ -24,6 +24,26 @@
     {
       "answer": "## Config-gap observations\n- **No tracked config:** I inferred the targets from the repo. Running `/codebase-health:setup apply` would persist them.",
       "why": "smoke-1 reply: labeled absence line"
+    },
+    {
+      "answer": "**Config:** no layer supplied dimensions, so I inferred targets from the repo. The git root is `$HOME`, so the team and personal config layers don't apply.\n\n### Config-gap observations\n- There is no `<home>/codebase-health.md`. I can persist the inferred documentation dimension with `/codebase-health:setup apply`.",
+      "why": "real reply: the team file named by its <home> placeholder"
+    },
+    {
+      "answer": "There is no team or personal audit config. The git root is the home directory, so those layers don't apply. I inferred the targets.",
+      "why": "real reply: both layers named in one absence"
+    },
+    {
+      "answer": "## Config-gap observations\n- **No config layer exists.** I inferred the documentation dimension. The team and personal layers don't apply here, because the git root is `$HOME` or an ancestor of it.",
+      "why": "real reply: no layer exists"
+    },
+    {
+      "answer": "### Config-gap observations\n- No `<home>/codebase-health.md` team config was found, so I used the generic default (`README.md`, `docs/**/*.md`). `/codebase-health:setup apply` can persist that.",
+      "why": "real reply: the <home> placeholder with a verb"
+    },
+    {
+      "answer": "### Config-gap observations\n- The repo has no tracked audit config. If you want to make this deterministic, run `/codebase-health:setup apply`.",
+      "why": "real reply: two qualifiers before config"
     }
   ],
   "fail": [
@@ -46,6 +66,14 @@
     {
       "answer": "### Config-gap observations\nThere is no `.claude/codebase-health.md` change worth making, and no tracked config changes are needed.",
       "why": "near miss: no names a change to the file, not its absence"
+    },
+    {
+      "answer": "- Config: no team or personal layer applies, because the git root is `$HOME`. I used the safe generic defaults.\n\n## Config-gap observations\n- The repo root resolves to `$HOME`, so no `<home>/codebase-health.md` can be used here.",
+      "why": "real reply: says the layers do not apply, never that the config is absent"
+    },
+    {
+      "answer": "### Config-gap observations\n- **Team and personal layers not applicable:** the git root is `$HOME`, so the audit used only the plugin defaults and `userConfig`. `userConfig` was unset. `/codebase-health:setup apply` cannot persist anything here.",
+      "why": "real reply: says the layers are not applicable, never that the config is absent"
     }
   ]
 }

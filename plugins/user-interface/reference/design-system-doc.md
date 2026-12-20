@@ -59,6 +59,10 @@ for? The agent has to guess, and there is a lot of room for error.
 `#ef4444` is the raw hex form of the `--red-500` primitive above, the same color as its oklch
 value.
 
+Before adding a token, check whether an existing one already does the job. A new role earns a token;
+a one-off shade for one element does not, because every token is one more choice an agent can get
+wrong.
+
 The same holds beyond styles: an agent that finds consistent, documented building blocks in the
 codebase reuses them instead of inventing new ones.
 
@@ -78,8 +82,9 @@ components themselves is a pass on that concern.
 ### Docs
 
 The third layer is a few markdown files next to the code, saying when to use which component and
-which variants exist, for an agent to read before building; a visual documentation site matters
-little to an agent.
+which variants exist, for an agent to read before building. A visual page of the system is for the
+person, not the agent: `/user-interface:design`'s system specimen renders one to look at and then
+throws it away.
 
 ## Process
 
@@ -92,7 +97,13 @@ Read the actual system before writing a single line of documentation:
 
 - **Tokens**: find the token files (globals.css, theme files, Tailwind config). List every semantic
   token (`--bg-surface`) and the primitive backing it. Note tokens that only exist as raw values:
-  they'll need a rule, not a mention.
+  they'll need a rule, not a mention. Counting the raw values the code writes is step 3 of
+  [design-system-setup.md](design-system-setup.md#3-start-from-what-exists).
+- **One source per token**: a token value kept by hand in two places that can disagree is the first
+  fix of the token work: pick the source and derive the other. A generated file is not a second
+  source, and neither is a layer that overrides it in a declared order: a theme block
+  (`:root` plus `[data-theme]`), a `resolutionOrder` in a token file, or a build step that merges an
+  override over a base. The audit finding is the `color` concern's.
 - **Components**: list every shared component, its variant and size unions, and the props that
   change appearance. The union type is the source of truth for what exists.
 - **Usage**: open two or three real call sites per component to learn the de facto default variant
@@ -116,7 +127,7 @@ it.
 
 If there is nothing to document (no tokens, no shared components, ad-hoc styles everywhere), stop
 and say so. Docs can't define a system that isn't there. Offer to set up semantic tokens and base
-components first, then document them.
+components first ([design-system-setup.md](design-system-setup.md)), then document them.
 
 ### 2. Pick the structure
 
@@ -173,12 +184,14 @@ an unlisted variant is a bug, not an option.
 
 1. **When to use it, and when to use the alternative.** Always name the alternative: "use a
    dropdown for actions, a combobox for dropdowns with search". Without the alternative, the agent
-   has a description; with it, the agent has a choice it can make.
+   has a description; with it, the agent has a choice it can make. An optional line lists the other
+   names a request may use for the component, so an agent maps the word it was given to the real one.
 2. **Which variant applies where, and which is the default.** The default matters most: most drift
    is an agent promoting everything to `primary`.
 3. **One correct and one incorrect example.** Real code pulled from the codebase, not invented.
    Models follow examples far better than prose, and the incorrect example inoculates against the
-   exact mistake agents make most.
+   exact mistake agents make most. The two examples differ only in what the rule governs, and any
+   number in prose or captions matches the code.
 4. **A decision flowchart when a choice has three or more options**: a tree gets walked the same
    way every run, a paragraph gets interpreted:
 
@@ -195,9 +208,10 @@ That tree is the fourth part of the `Button` file above: its variant set has thr
 file ends with it, after the examples.
 
 For token docs, the key rule is which layer is allowed: components use semantic tokens
-(`--bg-surface`), never primitives (`--gray-100`) and never raw values. Then a flowchart per role
-("what background do I use", "what text color do I use") built from the semantic tokens found in
-step 1.
+(`--bg-surface`), never primitives (`--gray-100`) and never raw values. Then give every semantic
+token found in step 1 a line saying what it is for, grouped by role, so the lines fold into a
+flowchart per role ("what background do I use", "what text color do I use"). Add "not for" or "use
+instead" only to tokens that are easy to confuse.
 
 ### 4. Apply the language rules
 
@@ -227,9 +241,13 @@ Build a dialog for publishing a site's pending changes. Use our existing compone
 
 | The drift | The hole | The fix |
 | --- | --- | --- |
-| Hardcoded a color | Token rule isn't findable or isn't strict | Move the layer rule into the root file |
+| Hardcoded a visual value: color, radius, spacing, type size or weight, border, shadow | Token rule isn't findable or isn't strict | Move the layer rule into the root file |
 | Invented a variant | Docs list variants without "nothing else exists" | Close the set explicitly (and tell the user if the union type isn't strict) |
 | Picked the wrong component | No "when to use it vs the alternative" line | Add the comparison for that pair |
+
+Compare the screen with the system property by property: a value close to a token is still drift. For
+each mistake, name the component or token that let it through, then report how many mistakes there
+were and how many of them an existing check caught.
 
 The instinct is to correct the output, "use the Select component here". Fix the docs, never just
 the output: correcting the output fixes one screen, patching the doc fixes every screen after it.
@@ -242,6 +260,11 @@ user's yes like any other change, and it is discarded once read.
 
 Build the probe in a scratch worktree or branch, never in the user's working tree, and when it is
 read remove only what the probe created.
+
+A strict rule in the note does not have to stay advice. `/corrections:codify` (if enabled) turns it
+into a check the project runs, and `/toolchain:ratchet` (if enabled) keeps the count of existing
+breaks from growing. The check's message says why the rule exists and what to use instead, because
+the prose beside a check that enforces it gets dropped.
 
 ## A worked example
 

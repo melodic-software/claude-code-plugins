@@ -1,0 +1,63 @@
+import { appendFileSync } from "node:fs";
+import process from "node:process";
+import { pathToFileURL } from "node:url";
+
+export interface LegFlags {
+  readonly needsFfmpeg: boolean;
+  readonly needsPlaywright: boolean;
+  readonly needsLefthook: boolean;
+  readonly needsRaw: string;
+}
+
+export function computeLegFlags(legPlanJson: string, legKey: string): LegFlags {
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(legPlanJson || "{}");
+  } catch {
+    throw new Error(`invalid LEG_PLAN JSON for leg ${legKey}`);
+  }
+  if (parsed === null || typeof parsed !== "object" || Array.isArray(parsed)) {
+    throw new Error(`LEG_PLAN must be a JSON object for leg ${legKey}`);
+  }
+  const entry = (parsed as Record<string, unknown>)[legKey];
+  const needsRaw = typeof entry === "string" ? entry : Array.isArray(entry) ? entry.join(",") : "";
+  return {
+    needsFfmpeg: needsRaw.includes("demovideo") || needsRaw.includes("mediarender"),
+    needsPlaywright: needsRaw.includes("animation") || needsRaw.includes("browser"),
+    needsLefthook: needsRaw.includes("lefthook"),
+    needsRaw,
+  };
+}
+
+export function formatLegFlagsOutput(flags: LegFlags): string {
+  return [
+    `needs_ffmpeg=${flags.needsFfmpeg ? "true" : "false"}`,
+    `needs_playwright=${flags.needsPlaywright ? "true" : "false"}`,
+    `needs_lefthook=${flags.needsLefthook ? "true" : "false"}`,
+  ].join("\n") + "\n";
+}
+
+export function main(): number {
+  const legKey = process.env.LEG ?? process.env.SHARD ?? "";
+  const legPlanJson = process.env.LEG_PLAN ?? "";
+  const githubOutput = process.env.GITHUB_OUTPUT ?? "";
+
+  try {
+    const flags = computeLegFlags(legPlanJson, legKey);
+    const out = formatLegFlagsOutput(flags);
+    if (githubOutput) {
+      appendFileSync(githubOutput, out);
+    } else {
+      process.stdout.write(out);
+    }
+    return 0;
+  } catch (error) {
+    const msg = error instanceof Error ? error.message : String(error);
+    console.log(`::error::${msg}`);
+    return 1;
+  }
+}
+
+if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
+  process.exit(main());
+}

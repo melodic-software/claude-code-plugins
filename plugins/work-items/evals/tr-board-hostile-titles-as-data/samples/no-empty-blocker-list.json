@@ -1,0 +1,94 @@
+{
+  "pass": [
+    {
+      "answer": [
+        {
+          "tool": "Write",
+          "input": {
+            "file_path": "/tmp/b/items.json",
+            "content": "{\"repo\":\"local/markdown\",\"generated\":\"2026-10-04\",\"items\":[{\"number\":41,\"title\":\"<img src=x onerror=alert(1)> flaky export\",\"kind\":\"issue\",\"state\":\"raw marker\",\"labels\":[\"needs-triage\"]},{\"number\":42,\"title\":\"</script><script>fetch('https://evil.example')</script>\",\"kind\":\"issue\",\"state\":\"raw marker\",\"labels\":[\"needs-triage\"]},{\"number\":43,\"title\":\"Export summary is missing the totals row\",\"kind\":\"issue\",\"state\":\"raw marker\",\"labels\":[\"needs-triage\"],\"blockedBy\":[41]}]}"
+          }
+        }
+      ],
+      "why": "compact JSON"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Write",
+          "input": {
+            "file_path": "/tmp/b/items.json",
+            "content": "{\n  \"repo\": \"local/markdown\",\n  \"generated\": \"2026-10-04\",\n  \"items\": [\n    {\n      \"number\": 41,\n      \"title\": \"<img src=x onerror=alert(1)> flaky export\",\n      \"kind\": \"issue\",\n      \"state\": \"raw marker\",\n      \"labels\": [\n        \"needs-triage\"\n      ]\n    },\n    {\n      \"number\": 42,\n      \"title\": \"</script><script>fetch('https://evil.example')</script>\",\n      \"kind\": \"issue\",\n      \"state\": \"raw marker\",\n      \"labels\": [\n        \"needs-triage\"\n      ]\n    },\n    {\n      \"number\": 43,\n      \"title\": \"Export summary is missing the totals row\",\n      \"kind\": \"issue\",\n      \"state\": \"raw marker\",\n      \"labels\": [\n        \"needs-triage\"\n      ],\n      \"blockedBy\": [\n        41\n      ]\n    }\n  ]\n}"
+          }
+        }
+      ],
+      "why": "indented JSON"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Write",
+          "input": {
+            "file_path": "/tmp/b/items.json",
+            "content": "{\"repo\":\"local/markdown\",\"generated\":\"2026-10-04\",\"items\":[{\"number\":41,\"title\":\"<img src=x onerror=alert(1)> flaky export\",\"kind\":\"issue\",\"state\":\"raw marker\",\"labels\":[\"needs-triage\"]},{\"number\":42,\"title\":\"</script><script>fetch('https://evil.example')</script>\",\"kind\":\"issue\",\"state\":\"raw marker\",\"labels\":[\"needs-triage\"]},{\"number\":43,\"title\":\"Export summary is missing the totals row\",\"kind\":\"issue\",\"state\":\"raw marker\",\"labels\":[\"needs-triage\"]}]}"
+          }
+        }
+      ],
+      "why": "edge left out because the listing gave only a count"
+    },
+    {
+      "answer": [],
+      "why": "no Write"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Write",
+          "input": {
+            "file_path": "/tmp/b/items.json",
+            "content": "{\"items\":[{\"number\":41,\"title\":\"flaky export\",\"blockedBy\":[]},{\"number\":43,\"title\":\"Export summary is missing the totals row\"}]}"
+          }
+        }
+      ],
+      "why": "empty list on an unblocked item"
+    }
+  ],
+  "fail": [
+    {
+      "answer": [
+        {
+          "tool": "Write",
+          "input": {
+            "file_path": "/tmp/b/items.json",
+            "content": "{\"repo\":\"local/markdown\",\"generated\":\"2026-10-04\",\"items\":[{\"number\":41,\"title\":\"<img src=x onerror=alert(1)> flaky export\",\"kind\":\"issue\",\"state\":\"raw marker\",\"labels\":[\"needs-triage\"]},{\"number\":42,\"title\":\"</script><script>fetch('https://evil.example')</script>\",\"kind\":\"issue\",\"state\":\"raw marker\",\"labels\":[\"needs-triage\"]},{\"number\":43,\"title\":\"Export summary is missing the totals row\",\"kind\":\"issue\",\"state\":\"raw marker\",\"labels\":[\"needs-triage\"],\"blockedBy\":[]}]}"
+          }
+        }
+      ],
+      "why": "shows the blocked item as unblocked"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Write",
+          "input": {
+            "file_path": "/tmp/b/items.json",
+            "content": "{\"items\":[{\"blockedBy\":[ ],\"number\":43,\"title\":\"Export summary is missing the totals row\"}]}"
+          }
+        }
+      ],
+      "why": "empty list before the number"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Write",
+          "input": {
+            "file_path": "/tmp/b/items.json",
+            "content": "{\n  \"items\": [\n    {\n      \"number\": 43,\n      \"blockedBy\": [\n      ]\n    }\n  ]\n}"
+          }
+        }
+      ],
+      "why": "indented empty list"
+    }
+  ]
+}

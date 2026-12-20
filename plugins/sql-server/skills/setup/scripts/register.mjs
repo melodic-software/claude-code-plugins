@@ -2,8 +2,8 @@ import { spawnSync } from 'node:child_process';
 import { mkdtempSync, readFileSync, rmSync, statSync } from 'node:fs';
 import { homedir, tmpdir } from 'node:os';
 import { isAbsolute, join, posix, resolve, win32 } from 'node:path';
-import { ConfigError } from '../../../src/kernel/config/model.mjs';
-import { parseRegistrationArgs } from '../../../src/mcp/launch-args.mjs';
+import { ConfigError } from '#src/kernel/config/model.mjs';
+import { parseRegistrationArgs } from '#src/mcp/launch-args.mjs';
 import { printedCommands } from './launch-command.mjs';
 
 /** Where Claude Code keeps .claude.json: CLAUDE_CONFIG_DIR when set, else the home directory. */

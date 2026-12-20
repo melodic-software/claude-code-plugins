@@ -5,7 +5,7 @@
     "name": "Melodic Software",
     "email": "info@melodicsoftware.com"
   },
-  "version": "11.6.2",
+  "version": "11.9.0",
   "license": "MIT",
   "engines": {
     "claude-code": ">=2.1.331"
@@ -387,7 +387,7 @@
     "wip_commit": {
       "type": "boolean",
       "title": "WIP commit on pause",
-      "description": "When you ask to pause, /session-flow:handoff makes one local chore(wip): commit of the tracked work. Off by default. Never pushed or run with hooks skipped; refused on the default branch, a detached HEAD, mid-merge or rebase, or a partial staging. docs/conventions/session-flow.yaml wins.",
+      "description": "When you ask to pause, /session-flow:handoff makes one local chore(wip): commit of the tracked work. Never pushed or run with hooks skipped; refused on the default branch, a detached HEAD, mid-merge or rebase, a partial staging, or unrelated staged files. docs/conventions/session-flow.yaml wins.",
       "default": false
     },
     "transcript_scope": {
@@ -462,11 +462,11 @@
     "implementation_route": {
       "type": "string",
       "title": "Implementation route",
-      "description": "Where /session-flow:workflow sends work after decompose. local (default) continues into implement here; factory hands published items to the repository's unattended factory lanes, keeping local only items that need a local dependency. docs/conventions/session-flow.yaml wins.",
+      "description": "Where /session-flow:workflow sends work after decompose. local (default) continues into implement here; automation hands published items to the repository's unattended automation lanes, keeping local only items that need a local dependency. docs/conventions/session-flow.yaml wins.",
       "default": "local",
       "options": [
         "local",
-        "factory"
+        "automation"
       ]
     },
     "native_suggestions": {

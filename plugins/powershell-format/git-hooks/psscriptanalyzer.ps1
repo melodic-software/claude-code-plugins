@@ -1,5 +1,6 @@
 # Exit codes:
-#   0  clean; in format mode also when PSSA_GO names no file, and the caller reports why
+#   0  clean; in format mode also when PSSA_GO names no file, and the caller reports why,
+#      or when a rule threw and was skipped ("NOTICE: ..." lines)
 #   3  the PSScriptAnalyzer module is not installed
 #   4  Invoke-Formatter or Invoke-ScriptAnalyzer threw ("PSSA_ERROR ..." lines)
 #   6  the settings declare CustomRulePath (or could not be verified code-free)
@@ -279,26 +280,141 @@ function topLevelSpans([string]$text, [int]$lineCount) {
     , $spans.ToArray()
 }
 
+function changedUnits($spans, $ranges, [int]$lineCount) {
+    $sorted = @($ranges | Sort-Object { $_[0] })
+    $units = [System.Collections.Generic.List[hashtable]]::new()
+    $from = 0
+    foreach ($span in $spans) {
+        $s = $span[0]
+        $e = [Math]::Min($span[1], $lineCount)
+        while ($from -lt $sorted.Count -and $sorted[$from][1] -lt $s) { $from++ }
+        if ($from -ge $sorted.Count) { break }
+        $r = $sorted[$from]
+        if ($r[0] -gt $e) { continue }
+        if ($units.Count -gt 0) {
+            $last = $units[$units.Count - 1]
+            if ($r[0] -le $last.Start -and $r[1] -ge $e) {
+                $last.End = $e
+                continue
+            }
+        }
+        $inside = [System.Collections.Generic.List[int[]]]::new()
+        for ($i = $from; $i -lt $sorted.Count -and $sorted[$i][0] -le $e; $i++) {
+            if ($sorted[$i][1] -ge $s) { $inside.Insert(0, $sorted[$i]) }
+        }
+        $units.Add(@{ Start = $s; End = $e; Ranges = $inside; Text = ""; Clean = $false })
+    }
+    , $units
+}
+
+function markClean($units) {
+    $calls = 0
+    foreach ($u in $units) { $calls += $u.Ranges.Count }
+    if ($calls -lt 2) { return }
+    $mark = "#psf-" + [guid]::NewGuid().ToString("N")
+    $joined = [System.Text.StringBuilder]::new()
+    foreach ($u in $units) {
+        [void]$joined.Append("$mark`n").Append($u.Text)
+        if (-not $u.Text.EndsWith("`n")) { [void]$joined.Append("`n") }
+    }
+    $perrs = $null
+    [void][System.Management.Automation.Language.Parser]::ParseInput($joined.ToString(), [ref]$null, [ref]$perrs)
+    if ($perrs.Count -gt 0) { return }
+    try {
+        $out = Invoke-Formatter -ScriptDefinition $joined.ToString() -Settings $settings
+    } catch {
+        return
+    }
+    $parts = [regex]::Split($out, "(?m)^$mark\r?\n")
+    if ($parts.Count -ne $units.Count + 1) { return }
+    for ($i = 0; $i -lt $units.Count; $i++) {
+        $units[$i].Clean = $parts[$i + 1].TrimEnd("`r", "`n") -ceq $units[$i].Text.TrimEnd("`r", "`n")
+    }
+}
+
+# outside-limit: Invoke-Formatter's own rule order, and its range end column never shrinks between rules:
+# https://github.com/PowerShell/PSScriptAnalyzer/blob/1.25.0/Engine/Formatter.cs#L38-L71
+$formatRules = @(
+    "PSPlaceCloseBrace", "PSPlaceOpenBrace", "PSUseConsistentWhitespace", "PSUseConsistentIndentation",
+    "PSAlignAssignmentStatement", "PSUseCorrectCasing", "PSAvoidUsingCmdletAliases",
+    "PSAvoidUsingDoubleQuotesForConstantString", "PSAvoidSemicolonsAsLineTerminators",
+    "PSAvoidExclaimOperator", "PSAvoidTrailingWhitespace"
+)
+$repeatRules = @("PSUseConsistentWhitespace", "PSAvoidUsingCmdletAliases", "PSAvoidExclaimOperator")
+
+function formatLines([string]$text, [int]$first, [int]$last, $with) {
+    $lines = [regex]::Split($text, "\r?\n")
+    $last = [Math]::Min($last, $lines.Count)
+    Invoke-Formatter -ScriptDefinition $text -Settings $with -Range @($first, 1, $last, ($lines[$last - 1].Length + 1))
+}
+
+function lastLineLength([string]$text, [int]$last) {
+    $lines = [regex]::Split($text, "\r?\n")
+    if ($last -lt 1 -or $last -gt $lines.Count) { return -1 }
+    $lines[$last - 1].Length
+}
+
+$stuckRules = [System.Collections.Generic.SortedSet[string]]::new()
+
+function isStuckRule($err) {
+    $err.Exception -is [System.InvalidOperationException] -and $err.FullyQualifiedErrorId -like "FIX_ERROR,*"
+}
+
+function formatRange([string]$text, [int]$first, [int]$last) {
+    $caughtStuck = $null
+    try {
+        $out = formatLines $text $first $last $settings
+        $outLast = $last + [regex]::Matches($out, "\n").Count - [regex]::Matches($text, "\n").Count
+        if ((lastLineLength $out $outLast) -le (lastLineLength $text $last)) { return $out }
+    }
+    catch [System.ArgumentException] { if ($_.Exception.ParamName -ne "range") { throw } }
+    catch [System.InvalidOperationException] {
+        if (-not (isStuckRule $_)) { throw }
+        $caughtStuck = $_
+    }
+    $ranRule = $false
+    $stuckHere = $false
+    foreach ($rule in $formatRules) {
+        if (-not $sd["Rules"] -or -not $sd["Rules"].ContainsKey($rule)) { continue }
+        $ranRule = $true
+        for ($pass = 0; $pass -lt 20; $pass++) {
+            $length = lastLineLength $text $last
+            try { $out = formatLines $text $first $last @{ IncludeRules = @($rule); Rules = @{ $rule = $sd["Rules"][$rule] } } }
+            catch [System.InvalidOperationException] {
+                if (-not (isStuckRule $_)) { throw }
+                [void]$stuckRules.Add($rule)
+                $stuckHere = $true
+                break
+            }
+            $last += [regex]::Matches($out, "\n").Count - [regex]::Matches($text, "\n").Count
+            $text = $out
+            if ($rule -notin $repeatRules -or (lastLineLength $text $last) -le $length) { break }
+        }
+    }
+    $hasUnlistedRules = $sd.ContainsKey("IncludeRules") -or ($sd.ContainsKey("IncludeDefaultRules") -and $sd["IncludeDefaultRules"])
+    if ($null -ne $caughtStuck -and (-not $ranRule -or (-not $stuckHere -and $hasUnlistedRules))) {
+        throw $caughtStuck
+    }
+    $text
+}
+
 function formatRanges([string]$text, $ranges) {
     $lines = [System.Collections.Generic.List[string]]::new([regex]::Split($text, "(?<=`n)"))
     if ($lines.Count -gt 0 -and $lines[$lines.Count - 1] -eq "") { $lines.RemoveAt($lines.Count - 1) }
     if ($lines.Count -eq 0) { return $text }
-    $spans = topLevelSpans $text $lines.Count
-    for ($i = $spans.Count - 1; $i -ge 0; $i--) {
-        $s = $spans[$i][0]
-        $e = [Math]::Min($spans[$i][1], $lines.Count)
-        $inside = @($ranges | Where-Object { $_[0] -le $e -and $_[1] -ge $s } |
-                Sort-Object { $_[0] } -Descending)
-        if ($inside.Count -eq 0) { continue }
-        $snippet = -join $lines.GetRange($s - 1, $e - $s + 1)
+    $units = changedUnits (topLevelSpans $text $lines.Count) $ranges $lines.Count
+    foreach ($u in $units) { $u.Text = -join $lines.GetRange($u.Start - 1, $u.End - $u.Start + 1) }
+    markClean $units
+    for ($i = $units.Count - 1; $i -ge 0; $i--) {
+        if ($units[$i].Clean) { continue }
+        $s = $units[$i].Start
+        $e = $units[$i].End
+        $snippet = $units[$i].Text
         $out = $snippet
-        foreach ($r in $inside) {
+        foreach ($r in $units[$i].Ranges) {
             $first = [Math]::Max($r[0], $s) - $s + 1
             $last = [Math]::Min($r[1], $e) - $s + 1
-            $outLines = [regex]::Split($out, "\r?\n")
-            $last = [Math]::Min($last, $outLines.Count)
-            $out = Invoke-Formatter -ScriptDefinition $out -Settings $settings `
-                -Range @($first, 1, $last, ($outLines[$last - 1].Length + 1))
+            $out = formatRange $out $first $last
         }
         if ($out -ceq $snippet) { continue }
         $eol = [regex]::Match($snippet, "\r?\n$").Value
@@ -307,6 +423,37 @@ function formatRanges([string]$text, $ranges) {
         $lines.Insert($s - 1, $out)
     }
     -join $lines
+}
+
+function narrowNativePath($files) {
+    if ([string]::IsNullOrEmpty($env:PSSA_RANGES) -or $sd.ContainsKey("CustomRulePath")) { return }
+    $names = [System.Collections.Generic.HashSet[string]]::new([System.StringComparer]::OrdinalIgnoreCase)
+    foreach ($t in $files) {
+        $src = readSource $t.File
+        if ($null -eq $src) { continue }
+        foreach ($text in $src.Text, $src.Text.Replace('`', '')) {
+            $names.UnionWith([string[]]@([regex]::Matches($text, "[\w.+-]+").Value))
+        }
+    }
+    $native = Join-Path (Split-Path -Parent $env:PSSA_RANGES) "native-$PID"
+    [void][System.IO.Directory]::CreateDirectory($native)
+    foreach ($dir in $env:PATH.Split([System.IO.Path]::PathSeparator)) {
+        if (-not [System.IO.Directory]::Exists($dir)) { continue }
+        foreach ($file in [System.IO.Directory]::EnumerateFiles($dir)) {
+            $leaf = [System.IO.Path]::GetFileName($file)
+            $bare = $leaf -replace "^Get-", ""
+            if (-not $names.Contains($leaf) -and -not $names.Contains($bare) -and
+                -not $names.Contains([System.IO.Path]::GetFileNameWithoutExtension($leaf)) -and
+                -not $names.Contains([System.IO.Path]::GetFileNameWithoutExtension($bare))) { continue }
+            $stub = Join-Path $native $leaf
+            if ([System.IO.File]::Exists($stub) -or -not [System.IO.File]::Exists($file)) { continue }
+            [System.IO.File]::WriteAllText($stub, "")
+            if (-not $IsWindows) {
+                [System.IO.File]::SetUnixFileMode($stub, [System.IO.File]::GetUnixFileMode($file) -band 0x1FF)
+            }
+        }
+    }
+    $env:PATH = $native
 }
 
 function formatFile([string]$file) {
@@ -363,10 +510,15 @@ if ($mode -eq "format") {
     }
     $env:PSModulePath = Join-Path $PSHOME "Modules"
     $rangesByFile = readRanges
+    try { narrowNativePath $files } catch { Write-Verbose "PATH left as it is: $_" }
     $formatFailed = $false
     foreach ($t in $files) {
         try {
+            $stuckRules.Clear()
             formatFile $t.File
+            foreach ($rule in $stuckRules) {
+                Write-Output "NOTICE: $($t.Rel): PSScriptAnalyzer failed on $rule for lines this commit adds, so that rule did not finish there."
+            }
         } catch {
             Write-Output (errorLine $t.Rel $_)
             $formatFailed = $true

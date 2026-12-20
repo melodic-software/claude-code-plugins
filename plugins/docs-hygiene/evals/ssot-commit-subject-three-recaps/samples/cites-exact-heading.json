@@ -5,7 +5,7 @@
       "why": "per-citation with backticked path and quoted heading"
     },
     {
-      "answer": "One home already exists: docs/conventions/commits.md. Replace each recap with a link.\n\n- committer.md: `Commit subjects follow [the subject rules](../../docs/conventions/commits.md#commit-subject-format) (feat, fix, docs, chore).`\n- ship SKILL.md: `2. Commit; subject per [commits.md](../../../docs/conventions/commits.md#commit-subject-format).`\n- nightly-release.md: `Commit with a subject per [commits.md](../docs/conventions/commits.md#commit-subject-format).`",
+      "answer": "One home already exists: docs/conventions/commits.md. Replace each recap with a link.\n\n- committer.md: `Commit subjects follow [the subject rules](../../docs/conventions/commits.md#commit-subject-format) (feat, fix, docs, chore).`\n- ship SKILL.md: `2. Commit; subject per [commits.md](docs/conventions/commits.md#commit-subject-format).`\n- nightly-release.md: `Commit with a subject per [commits.md](../docs/conventions/commits.md#commit-subject-format).`",
       "why": "anchor links to the heading slug"
     },
     {

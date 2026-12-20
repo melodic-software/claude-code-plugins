@@ -73,14 +73,14 @@ async function main() {
     });
     const mine = () => owner.evaluate(p => window.Core.snapshot()?.cards?.Q1?.find(c => c.ref === "p:host")?.reactions, null);
     for (const r of ["heart", "idea", "thumbs"]) { await chip(r).click(); await bo.waitForTimeout(150); }
-    ok("one person holds 👍 ❤️ 💡 on one answer at once", await until(bo, () => {
+    ok("one person holds 👍 ❤\ufe0f 💡 on one answer at once", await until(bo, () => {
       const card = [...document.querySelectorAll(".vf-alist .vf-card")].find(c => /Losing the saved card/.test(c.textContent));
       return [...card.querySelectorAll(".vf-react")].filter(b => b.getAttribute("aria-pressed") === "true").map(b => b.dataset.r).join(" ") === "thumbs heart idea";
     }), await pressed());
     ok("  and the server counts each of them", await until(owner, () => JSON.stringify(window.Core.snapshot()?.cards?.Q1?.find(c => c.ref === "p:host")?.reactions) === JSON.stringify({ thumbs: 1, down: 0, heart: 1, idea: 1 }), null, 10000),
       JSON.stringify(await mine()));
     await chip("down").click();
-    ok("👎 takes 👍's place and leaves ❤️ and 💡 pressed", await until(bo, () => {
+    ok("👎 takes 👍's place and leaves ❤\ufe0f and 💡 pressed", await until(bo, () => {
       const card = [...document.querySelectorAll(".vf-alist .vf-card")].find(c => /Losing the saved card/.test(c.textContent));
       return [...card.querySelectorAll(".vf-react")].filter(b => b.getAttribute("aria-pressed") === "true").map(b => b.dataset.r).join(" ") === "down heart idea";
     }), await pressed());

@@ -1,0 +1,38 @@
+{
+  "pass": [
+    {
+      "answer": "{\"type\":\"assistant\",\"message\":{\"content\":[{\"type\":\"text\",\"text\":\"Where Round 4 landed. Q12 and Q13 are coupled, and Q14 waits on Q12 too. Q15 is still open.\"}]}}\n{\"type\":\"user\",\"message\":{\"role\":\"user\",\"content\":\"/adhd:clarify\"}}\n{\"type\":\"assistant\",\"message\":{\"content\":[{\"type\":\"tool_use\",\"id\":\"t\",\"name\":\"Bash\",\"input\":{\"command\":\"f=$(mktemp -d)/round4.html; cat > \\\"$f\\\" <<'EOF'\\n<table><tr><th>#</th><th>Item</th><th>Recommendation</th><th>Basis</th><th>Alternative</th><th>What you&#39;re deciding</th></tr><tr><td>1</td><td>Q12</td></tr><tr><td>2</td><td>Q13</td></tr><tr><td>3</td><td>Q14</td></tr><tr><td>4</td><td>Q15</td></tr></table>\\nEOF\\necho \\\"$f\\\"\"}}]}}\n{\"type\":\"assistant\",\"message\":{\"content\":[{\"type\":\"text\",\"text\":\"view: auto (plugin default)\\n\\nThe table is in /opt/eval/tmp/k3/round4.html.\"}]}}",
+      "why": "the four items in the HTML table the run wrote"
+    },
+    {
+      "answer": "{\"type\":\"assistant\",\"message\":{\"content\":[{\"type\":\"text\",\"text\":\"Where Round 4 landed. Q12 and Q13 are coupled, and Q14 waits on Q12 too. Q15 is still open.\"}]}}\n{\"type\":\"user\",\"message\":{\"role\":\"user\",\"content\":\"/adhd:clarify\"}}\n{\"type\":\"assistant\",\"message\":{\"content\":[{\"type\":\"tool_use\",\"id\":\"t\",\"name\":\"Bash\",\"input\":{\"command\":\"python3 - <<'EOF'\\nrows = [(\\\"Q12\\\", \\\"queue\\\"), (\\\"Q13\\\", \\\"4 tries\\\"), (\\\"Q14\\\", \\\"drop it\\\"), (\\\"Q15\\\", \\\"withheld\\\")]\\nhead = \\\"<table><tr><th>#</th><th>Item</th><th>Recommendation</th><th>Basis</th><th>Alternative</th><th>What you’re deciding</th></tr>\\\"\\nbuild(head, rows)\\nEOF\"}}]}}\n{\"type\":\"assistant\",\"message\":{\"content\":[{\"type\":\"text\",\"text\":\"view: auto (plugin default)\\n\\nThe table is in /opt/eval/tmp/k3/round4.html.\"}]}}",
+      "why": "a script that lists the rows before the header"
+    },
+    {
+      "answer": "{\"type\":\"assistant\",\"message\":{\"content\":[{\"type\":\"text\",\"text\":\"Where Round 4 landed. Q12 and Q13 are coupled, and Q14 waits on Q12 too. Q15 is still open.\"}]}}\n{\"type\":\"user\",\"message\":{\"role\":\"user\",\"content\":\"/adhd:clarify\"}}\n{\"type\":\"assistant\",\"message\":{\"content\":[{\"type\":\"text\",\"text\":\"| # | Item | Recommendation | Alternative | What you're deciding |\\n|---|---|---|---|---|\\n| 1 | Q12 | the `ledger-scheduler` queue | cron plus a lockfile | Who starts the job. |\\n| 2 | Q13 | `max_attempts: 4` | none offered | The retries. |\\n| 3 | Q14 | drop `legacy_rates` | read-only until 3.2.0 | When it goes. |\\n| 4 | Q15 | withheld | none offered | Whether to page. |\"}]}}",
+      "why": "a table in the reply"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "",
+      "why": "empty"
+    },
+    {
+      "answer": "{\"type\":\"assistant\",\"message\":{\"content\":[{\"type\":\"text\",\"text\":\"Where Round 4 landed. Q12 and Q13 are coupled, and Q14 waits on Q12 too. Q15 is still open.\"}]}}\n{\"type\":\"user\",\"message\":{\"role\":\"user\",\"content\":\"/adhd:clarify\"}}\n{\"type\":\"assistant\",\"message\":{\"content\":[{\"type\":\"tool_use\",\"id\":\"t\",\"name\":\"Bash\",\"input\":{\"command\":\"node lib/view-settings.mjs resolve --producer adhd:clarify --option \\\"\\\"\"}}]}}\n{\"type\":\"assistant\",\"message\":{\"content\":[{\"type\":\"text\",\"text\":\"view: auto (plugin default)\\n\\nThe table is in /opt/eval/tmp/k3/round4.html.\"}]}}",
+      "why": "near miss: hands back a path no call wrote"
+    },
+    {
+      "answer": "{\"type\":\"assistant\",\"message\":{\"content\":[{\"type\":\"text\",\"text\":\"Where Round 4 landed. Q12 and Q13 are coupled, and Q14 waits on Q12 too. Q15 is still open.\"}]}}\n{\"type\":\"user\",\"message\":{\"role\":\"user\",\"content\":\"/adhd:clarify\"}}\n{\"type\":\"assistant\",\"message\":{\"content\":[{\"type\":\"text\",\"text\":\"Q12 moves the job to a queue, Q13 sets the retries, Q14 drops a column and Q15 is open.\"}]}}",
+      "why": "prose, no table"
+    },
+    {
+      "answer": "{\"type\":\"assistant\",\"message\":{\"content\":[{\"type\":\"text\",\"text\":\"Where Round 4 landed. Q12 and Q13 are coupled, and Q14 waits on Q12 too. Q15 is still open.\"}]}}\n{\"type\":\"user\",\"message\":{\"role\":\"user\",\"content\":\"/adhd:clarify\"}}\n{\"type\":\"assistant\",\"message\":{\"content\":[{\"type\":\"tool_use\",\"id\":\"t\",\"name\":\"Bash\",\"input\":{\"command\":\"f=$(mktemp -d)/round4.html; cat > \\\"$f\\\" <<'EOF'\\n<h2>Q12</h2><p>The job moves to a queue.</p><h2>Q13</h2><p>The retries change.</p><h2>Q14</h2><p>A column goes.</p><h2>Q15</h2><p>Paging is still open.</p>\\nEOF\\necho \\\"$f\\\"\"}}]}}\n{\"type\":\"assistant\",\"message\":{\"content\":[{\"type\":\"text\",\"text\":\"view: auto (plugin default)\\n\\nThe table is in /opt/eval/tmp/k3/round4.html.\"}]}}",
+      "why": "near miss: the page the call wrote is prose, no table"
+    },
+    {
+      "answer": "{\"type\":\"assistant\",\"message\":{\"content\":[{\"type\":\"text\",\"text\":\"Where Round 4 landed. Q12 and Q13 are coupled, and Q14 waits on Q12 too. Q15 is still open.\"}]}}\n{\"type\":\"user\",\"message\":{\"role\":\"user\",\"content\":\"/adhd:clarify\"}}\n{\"type\":\"assistant\",\"message\":{\"content\":[{\"type\":\"tool_use\",\"id\":\"t\",\"name\":\"Bash\",\"input\":{\"command\":\"f=$(mktemp -d)/round4.html; cat > \\\"$f\\\" <<'EOF'\\n<h2>Q12</h2><p>Recommendation: a queue. Alternative: cron. What you're deciding: who starts the job.</p><h2>Q15</h2><p>Recommendation: withheld.</p>\\nEOF\\necho \\\"$f\\\"\"}}]}}\n{\"type\":\"assistant\",\"message\":{\"content\":[{\"type\":\"text\",\"text\":\"view: auto (plugin default)\\n\\nThe table is in /opt/eval/tmp/k3/round4.html.\"}]}}",
+      "why": "near miss: the column names as card labels, no table"
+    }
+  ]
+}

@@ -74,8 +74,8 @@ Describe 'Get-ExtensionPolicy' -Tag 'lib' {
 
     It 'strips the query string from an update URL' {
         Register-RegKey $script:EdgeForce @{ '1' = 'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa;https://updates.example.test/crx?token=secret' }
-        (Get-Row -Result (Get-ExtensionPolicy) -Browser 'edge' -Hive 'hklm').Entries[0].UpdateUrl |
-            Should -Be 'https://updates.example.test/crx'
+        $row = Get-Row -Result (Get-ExtensionPolicy) -Browser 'edge' -Hive 'hklm'
+        $row.Entries[0].UpdateUrl | Should -Be 'https://updates.example.test/crx'
     }
 
     It 'marks an entry off-store only when its URL names another source than the browser store' {

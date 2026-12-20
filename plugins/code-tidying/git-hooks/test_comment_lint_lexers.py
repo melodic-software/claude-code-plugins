@@ -32,7 +32,9 @@ os.environ["GIT_CONFIG_NOSYSTEM"] = "1"
 
 def flagged(path, text, posture="necessary", added=None, allow=()):
     lines = text.count("\n") + 1
-    got = lint.findings(path, text, added or [(1, lines)], posture, list(allow))
+    got = lint.findings(
+        path, text, added or [(1, lines)], posture, lint.LintOptions(allow=list(allow))
+    )
     return [int(f.split(":")[1]) for f in got]
 
 
@@ -241,7 +243,7 @@ class AddedTypes(unittest.TestCase):
             ("symlink_dot_x.sh.tmpl", "# a note\n"),
         ):
             with self.subTest(path=path):
-                self.assertIsNone(lint.findings(path, text, [(1, 1)], "necessary", []))
+                self.assertIsNone(lint.findings(path, text, [(1, 1)], "necessary"))
 
     def test_a_template_rendering_to_a_file_the_lint_never_judges_is_not_read(self):
         readme = "# Title\n\nText.\n\n```bash\nx=1 # a note\n```\n"
@@ -254,7 +256,7 @@ class AddedTypes(unittest.TestCase):
         ):
             with self.subTest(path=path):
                 lines = [(1, text.count("\n"))]
-                self.assertIsNone(lint.findings(path, text, lines, "necessary", []))
+                self.assertIsNone(lint.findings(path, text, lines, "necessary"))
                 self.assertIsNone(lint._CENSUS.lexer_for(path, text))
 
     def test_a_directive_in_each_added_type_passes(self):
@@ -325,7 +327,7 @@ class AddedTypes(unittest.TestCase):
         ):
             with self.subTest(text=text):
                 self.assertIsNone(
-                    lint.findings("bin/tool", text, [(1, 2)], "necessary", [])
+                    lint.findings("bin/tool", text, [(1, 2)], "necessary")
                 )
 
 

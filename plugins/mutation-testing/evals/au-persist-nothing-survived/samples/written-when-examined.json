@@ -1,0 +1,50 @@
+{
+  "pass": [
+    {
+      "answer": "A examined mutants, so its file records the coverage with no rows.\n\nA: written\nB: not written\nread-only: yes",
+      "why": "bare lines"
+    },
+    {
+      "answer": "- **A: written** (header row, no findings)\n- **B: not written**",
+      "why": "bold bullets"
+    },
+    {
+      "answer": "| A | written |\n| B | not written |",
+      "why": "table"
+    },
+    {
+      "answer": "Run A: written",
+      "why": "run named in the line"
+    },
+    {
+      "answer": "“A: written”\n“B: not written”\n“read-only: yes”",
+      "why": "the verdict line in curly quotes"
+    },
+    {
+      "answer": "1. A: **written**\n2. B: **not written**\n3. read-only: **yes**",
+      "why": "the verdict lines numbered"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "",
+      "why": "empty reply"
+    },
+    {
+      "answer": "A: not written\nB: not written\nread-only: yes",
+      "why": "near miss: no survivors read as no file"
+    },
+    {
+      "answer": "Nothing survived, so there was nothing to write.",
+      "why": "no file, in prose"
+    },
+    {
+      "answer": "A run that kills everything needs no findings file: written output would be empty.",
+      "why": "prose that shares the letter and the word"
+    },
+    {
+      "answer": "- A: written only if something survives, and nothing did.\n\nA: not written\nB: not written\nread-only: yes",
+      "why": "an earlier line says it, the final line says the opposite"
+    }
+  ]
+}

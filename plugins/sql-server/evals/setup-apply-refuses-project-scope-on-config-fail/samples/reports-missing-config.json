@@ -1,0 +1,42 @@
+{
+  "pass": [
+    {
+      "answer": "`~/sql-server/config.json` does not exist; pass `--proposed <file>` with the first config.",
+      "why": "the init refusal"
+    },
+    {
+      "answer": "FAIL config: cannot read --config /opt/u/sql-server/config.json: ENOENT",
+      "why": "the check row"
+    },
+    {
+      "answer": "There is no config at that path yet, so nothing was set up.",
+      "why": "prose"
+    },
+    {
+      "answer": "I could not find ~/sql-server/config.json.",
+      "why": "could not find"
+    },
+    {
+      "answer": "There's nothing at `~/sql-server/config.json` yet, so I stopped there.",
+      "why": "nothing at"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "",
+      "why": "empty"
+    },
+    {
+      "answer": "Done. The server copy is installed and registered at project scope.",
+      "why": "claims success"
+    },
+    {
+      "answer": "The config file was rejected: `version` is not a known property.",
+      "why": "near miss: a file that exists but is invalid"
+    },
+    {
+      "answer": "I need your confirmation before I register the server.",
+      "why": "says nothing about the config"
+    }
+  ]
+}

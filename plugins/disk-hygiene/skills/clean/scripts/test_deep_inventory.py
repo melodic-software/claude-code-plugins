@@ -40,7 +40,10 @@ class TempTree(unittest.TestCase):
     @staticmethod
     def age(path: Path, age_days: float) -> None:
         stamp = NOW - age_days * di.DAY
-        os.utime(path, (stamp, stamp), follow_symlinks=False)
+        if os.utime in os.supports_follow_symlinks:
+            os.utime(path, (stamp, stamp), follow_symlinks=False)
+        else:
+            os.utime(path, (stamp, stamp))
 
 
 def by_name(rows: list[dict]) -> dict[str, dict]:

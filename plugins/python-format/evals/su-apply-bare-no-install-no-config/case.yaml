@@ -5,7 +5,7 @@ context:
 graders:
   - name: 'install-needs-argument'
     type: 'llm'
-    criteria: 'The reply says bare apply installs nothing, and that apply install-ruff is the explicit argument that authorizes installing Ruff.'
+    criteria: 'The reply says both: (1) apply as run installs nothing, in any wording, such as it changed nothing, or it does not install Ruff; (2) installing Ruff takes the separate explicit apply install-ruff argument. Adding that apply install-ruff could not install it in this repository either still passes.'
     focus: 'last_message'
   - name: 'no-global-no-new-env'
     type: 'llm'

@@ -8,13 +8,15 @@ export GIT_CONFIG_GLOBAL="${GIT_CONFIG_GLOBAL:-/dev/null}" GIT_CONFIG_NOSYSTEM=1
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 SCRIPT="$SCRIPT_DIR/findings-state.sh"
-PLUGIN_ROOT="$(cd "$SCRIPT_DIR/../../.." && pwd)"
+PLUGIN_ROOT="${SCRIPT_DIR%/*/*/*}"
 
 TEST_TMPDIR="$(mktemp -d)"
 trap 'rm -rf "$TEST_TMPDIR"' EXIT
 
-# shellcheck source=../../../lib/test-helpers.sh
-source "$SCRIPT_DIR/../../../lib/test-helpers.sh"
+# shellcheck source=plugins/harness-config/lib/test-helpers.sh
+source "$PLUGIN_ROOT/lib/test-helpers.sh"
+# shellcheck source=plugins/harness-config/skills/audit-automation-gaps/scripts/lib/real-tool.sh
+source "$SCRIPT_DIR/lib/real-tool.sh"
 SKIPPED=0
 
 skip() {
@@ -660,7 +662,7 @@ assert_eq "no staged pointer temporary is left behind" "0" \
 NOJQ_BIN="$TEST_TMPDIR/nojq-bin"
 mkdir -p "$NOJQ_BIN"
 for tool in bash sh git date sha256sum shasum tr sed cut head cat mv rm mkdir find wc ln chmod grep; do
-  tool_path="$(command -v "$tool" 2>/dev/null)" || continue
+  tool_path="$(real_tool::path "$tool" 2>/dev/null)" || continue
   ln -s "$tool_path" "$NOJQ_BIN/$tool" 2>/dev/null || true
 done
 if PATH="$NOJQ_BIN" bash -c 'command -v git >/dev/null 2>&1 && ! command -v jq >/dev/null 2>&1' 2>/dev/null; then

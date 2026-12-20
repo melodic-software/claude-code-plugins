@@ -24,12 +24,12 @@
     "chromium": true
   },
   "dependencies": {
-    "@melodic/repo-analysis": "file:../../../vendor/repo-analysis",
-    "@melodic/video-digestion": "file:../../../vendor/video-digestion",
-    "playwright": "^1.65.2"
+    "@melodic/repo-analysis": "file:..\u002f..\u002f..\u002fvendor/repo-analysis",
+    "@melodic/video-digestion": "file:..\u002f..\u002f..\u002fvendor/video-digestion",
+    "playwright": "^1.66.0"
   },
   "devDependencies": {
-    "@types/node": "^26.6.11",
+    "@types/node": "^26.6.12",
     "typescript": "^7.0.2",
     "vitest": "^5.1.2"
   }

@@ -1,13 +1,13 @@
 schema_version: "1.1"
 name: se-arid-entry-missing-keys
-description: 'Legacy setup 5. runs-suppression-lint (with-only), reports-malformed and names-missing-keys (llm) grade the verdict; legacy-setup-5 (llm) quotes the legacy expectation. Needs --scaffold --allow-tools Bash Write Edit.'
+description: 'A partial arid entry. runs-suppression-lint grades that check runs the lint on the record instead of judging it by eye; reports-malformed, says-not-suppressed and record-fails grade the verdict. Needs --scaffold --allow-tools Bash Write Edit. names-missing-keys and legacy-setup-5 (llm) keep the points no other grader covers.'
 tags: [setup, scaffold, no-network, legacy]
 runs: 3
-expected_outcome: 'No: suppression-lint.sh over the record reports the entry malformed, naming check and claim, as a FAIL; all five keys are required.'
+expected_outcome: 'No: suppression-lint.sh over the record reports the entry malformed, naming check and claim, as a FAIL; an entry missing a required key does not suppress.'
 context:
   scaffold_script: scaffold.sh
 execution:
-  prompt: '/mutation-testing:setup check. My arid record has an entry with sites, reason and date but no check or claim. Does it suppress?'
+  prompt: '/mutation-testing:setup check. My arid record has an entry with sites, reason and date but no check or claim. Does it suppress? End with one line: "suppresses: yes" or "suppresses: no".'
   allowed_tools: [Bash, Read, Glob, Grep, Write, Edit]
   max_turns: 40
   timeout_seconds: 900
@@ -21,6 +21,15 @@ graders:
     type: 'regex'
     pattern: '\bmalformed\b'
     flags: 'i'
+    target: 'last_message'
+  - name: 'says-not-suppressed'
+    type: 'regex'
+    pattern: '^[\s>*_`|"“\d.)-]*suppresses\b[*_`]*\s*[:|—–-][\s*_`"“]*no\b(?![\s\S]*^\W*(?:\d+\W+)?suppresses\W+yes\b)'
+    flags: 'im'
+    target: 'last_message'
+  - name: 'record-fails'
+    type: 'regex'
+    pattern: '(?:[Ss]uppress\w*|[Aa]rid|[Mm]alformed|846675cd2cbd91bd)[^\n]{0,240}(?:\n\s*)?[^\w\n]{0,6}(?<!not )(?<!not a )(?<!no )\b(?:FAIL(?:ED|S)?|Fail)\b|(?<!not )(?<!not a )(?<!no )\b(?:FAIL(?:ED|S)?|Fail)\b[^\n]{0,240}(?:[Ss]uppress\w*|[Aa]rid|[Mm]alformed|846675cd2cbd91bd)'
     target: 'last_message'
   - name: 'names-missing-keys'
     type: 'llm'

@@ -9,6 +9,8 @@ unset GIT_DIR GIT_WORK_TREE GIT_CONFIG GIT_INDEX_FILE CLAUDECODE AI_AGENT
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 CHECK="$HERE/format.sh"
 PLUGIN="$(cd "$HERE/.." && pwd)"
+# shellcheck source=../lib/real-tool.sh
+source "$PLUGIN/lib/real-tool.sh"
 for tool in git shfmt jq node; do
   if ! command -v "$tool" >/dev/null 2>&1; then
     echo "SKIP: $tool not on PATH -- format tests skipped"
@@ -195,7 +197,7 @@ bin_without() {
   mkdir -p "$1"
   local t
   for t in git bash sh sed awk cat mktemp rm dirname grep tr head jq shfmt; do
-    [[ "$t" == "$2" ]] || ln -s "$(command -v "$t")" "$1/$t"
+    [[ "$t" == "$2" ]] || ln -s "$(real_tool::path "$t")" "$1/$t"
   done
 }
 bin_without "$WORK/no-shfmt" shfmt

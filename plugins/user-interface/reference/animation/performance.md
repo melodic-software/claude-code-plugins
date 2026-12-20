@@ -19,7 +19,8 @@ A rule that ends in **Audit:** gives the severity `/user-interface:audit` uses f
 it. A component that re-renders every frame because of a state update in a scroll, drag or frame
 handler is graded by the `web-performance` concern; a theme switch that animates every color by the
 `theming` concern; looping animation, video and polling that keep running off-screen by the
-`web-performance` concern.
+`web-performance` concern; a one-axis scale that stretches what it scales by `catalog.md`
+"Properties".
 
 Contents: `frame-budget`, `cost-tiers`, `swap-down-a-tier`, `transition-all`, `where-it-runs`,
 `per-frame-renders`, `inherited-values`, `blur`, `layer-promotion`, `diagnose`, `report`.
@@ -32,6 +33,15 @@ whether a frame fits: how much work the animated property costs, and whether oth
 main thread can block it.
 
 - Never conclude "it is smooth" from a fast development machine. The bar is a mid-range phone.
+- A 60 Hz monitor can hide a frame that misses the 8.3 ms budget of a 120 Hz phone, so check on a
+  high-refresh screen.
+- A browser can update a page below the display's refresh rate even on a high-refresh screen, so
+  judge smoothness in each target browser on the target device; a native app on the same screen is
+  not the reference.
+
+**Pointer**: when the browser target includes Safari on a high-refresh Apple display, read WebKit's
+`PreferPageRenderingUpdatesNear60FPSEnabled` preference live, in
+[`UnifiedWebPreferences.yaml`](https://github.com/WebKit/WebKit/blob/main/Source/WTF/Scripts/Preferences/UnifiedWebPreferences.yaml).
 
 ## Cost tiers: `cost-tiers`
 
@@ -53,33 +63,57 @@ project's browser target.
 
 - Layout properties also move the wrong things: animating a sidebar's margin pushes the content
   beside it on every frame; a translate does not.
-- A layout animation on a small, isolated element may not drop frames, but an equivalent transform
-  animation cannot regress on a slower device. Pick the one with no downside.
+- A layout animation on a small, isolated element may not drop frames here and still drop them on a
+  slower device. A translate in its place has no visual cost. A scale does: it stretches the
+  children, the corner radius and the shadow, so it is not automatically the choice with no downside
+  (`catalog.md` "Properties").
 
 ## Swap down a tier: `swap-down-a-tier`
 
 | Instead of | Animate |
 |---|---|
-| width, height or padding to grow or shrink | a scale |
+| width, height or padding to grow or shrink | an even scale, or a clip; a one-axis scale only on a plain shape with no text, icon or rounded corner, such as a progress bar |
 | offsets or margins to move | a translate (percent is relative to the element's own size) |
 | a display or visibility swap | opacity |
 | an animated box shadow | a drop-shadow filter, or the opacity of a pre-drawn shadow layer |
+| an animated radius on a large `filter: blur()` | the opacity of a layer blurred at a fixed radius |
 | `border-radius` | `clip-path: inset(0 round 12px)` |
 
 The shadow is the one people miss: an animated shadow looks harmless but repaints the element on
 every frame.
 
-Animating `height` to expand a panel triggers layout every frame; animate `transform: scaleY()` or
-a clip instead. A sidebar that opens forty times a session and animates `width` is Blocking; a
-rarely opened settings accordion animating `height` is Important. The accordion done the way
-`../types/web.md` ("Expand to content height") says is the sanctioned exception, not a finding.
+Animating `height` to expand a panel triggers layout every frame; animate a clip instead, or use one
+of the two size exceptions in `catalog.md` "Properties": a container animating to its content
+height, and an element out of flow whose children do not re-flow. A resize done one of those ways
+is not a finding. It still runs layout on the main thread and can hitch while the page is busy. Any
+other resize is graded by how often it happens:
+
+- A sidebar that opens forty times a session and animates `width` is Blocking. It has no exception
+  while it stays in flow: move it out of flow and translate it, or clip its inset.
+- A rarely opened settings accordion animating `height` to a fixed number is Important.
+- A rare one-off resize to a size that was measured first, such as a row that opens its own space
+  when it is added, is a Suggestion. The better form slides the rows by transform (`behaviors.md`
+  `list-insert` and `group-exit`).
+- A header that shrinks on scroll is a fixed-size box whose contents move by translate and are
+  clipped. Its height never animates on scroll, and the scroll value reaches the style without a
+  render per frame (`../types/web/performance.md` section 9). That its place in the flow stays
+  constant is `../types/web/layout-stability.md` section 6.
 
 **Audit: Blocking.** A layout property (`width`, `height`, `margin`, `padding`, `top`, `left`,
 `border-width`) animated in `transition:`, `@keyframes` or a library's `animate` on a frequent
-interaction, such as a sidebar that animates `width` every time it opens.
+interaction, such as a sidebar that animates `width` every time it opens, outside the two size
+exceptions.
 
 **Audit: Important.** The same on an interaction the user rarely triggers, such as a settings
-accordion animating `height` outside the accordion exception.
+accordion animating `height` outside the two size exceptions.
+
+**Audit: Suggestion.** The same on a rare, one-off layout change that animates to a measured size,
+such as one inserted row.
+
+**Audit: Suggestion.** `box-shadow`, or another property that only repaints, changing on every frame
+of a drag or scroll, or animating in a loop; use the table above. A short color or shadow change on
+hover, press or selection, at the duration `catalog.md` "Easing" gives it, is not a finding, and
+neither is a single lift when a drag starts.
 
 ## No `transition: all`: `transition-all`
 
@@ -171,9 +205,23 @@ is enough to mask a crossfade; keep blurs that small and off frequently-animatin
 measure a large or full-screen blur on the slowest target device before shipping it. No engine
 documents a radius limit, so `animation.blur_max_px` is a default a project may move.
 
+Fade a large blur; never animate its radius. Keep the radius fixed on the blurred layer and animate
+that layer's opacity. This gains nothing for `backdrop-filter`. Fade the element that carries
+`backdrop-filter` itself, never an ancestor: an ancestor below full opacity cuts the blur off from
+the page behind it until the fade ends. The small blurs of `animation.blur_px` in `behaviors.md` are
+not large and may still animate.
+
+- **Pointer**: which ancestors cut a backdrop filter off, Filter Effects Level 2, "Backdrop Root
+  Triggers", <https://www.w3.org/TR/filter-effects-2/#BackdropRootTriggers>
+
+A translucent control or navigation bar over scrolling content may keep its `backdrop-filter` when it
+meets every condition in [shape and depth, section
+6](../types/web/shape-and-depth.md#6-translucent-controls-and-navigation).
+
 **Audit: Important.** `blur(` over `animation.blur_max_px` on an animated element;
-`backdrop-filter: blur()` on a full-viewport overlay or on a sticky header over a long scrolling
-page; decorative glows on a large blur utility such as `blur-3xl`.
+`backdrop-filter: blur()` on a full-viewport overlay, or on a sticky header over a long scrolling
+page that does not meet those conditions; decorative glows on a large blur utility such as
+`blur-3xl`.
 
 ## Layer promotion: `layer-promotion`
 
@@ -228,10 +276,13 @@ Name the cause before changing code. Work down this list, ordered by how often e
    into the real properties. Layout properties first, then shadows and radius.
 2. Does the drop coincide with a busy page (navigation, fetching, hydration, a long task)?
 3. Does a component re-render every frame?
-4. Does it get worse as content grows (an inherited value, too many elements animating at once)?
-5. Is a custom property animated at all, directly or through a library?
-6. Is a large or wide blur animated?
-7. Still shifting at start or end? Only now add the layer-promotion hint. Elements can shift ~1px
+4. Does script read layout (`offsetHeight`, `getBoundingClientRect()`) after it writes styles in the
+   same frame? Each such read forces a layout at once. Where the browser reports long animation
+   frames, each script's forced style-and-layout time names the culprit.
+5. Does it get worse as content grows (an inherited value, too many elements animating at once)?
+6. Is a custom property animated at all, directly or through a library?
+7. Is a large or wide blur animated?
+8. Still shifting at start or end? Only now add the layer-promotion hint. Elements can shift ~1px
    at the start/end of transform animations due to the CPU↔GPU rendering handoff.
 
 Confirm with a recording, not by feel: the browser's performance panel for dropped frames and long
@@ -242,6 +293,9 @@ animation capture.
 
 - **Pointer**: Chrome DevTools, "Inspect animations", Overview (which animations the panel lists),
   <https://developer.chrome.com/docs/devtools/css/animations#overview>
+- **Pointer**: when reading a script's forced layout time, MDN, "PerformanceScriptTiming:
+  forcedStyleAndLayoutDuration" (experimental, so detect support first),
+  <https://developer.mozilla.org/en-US/docs/Web/API/PerformanceScriptTiming/forcedStyleAndLayoutDuration>
 
 ## Report: `report`
 

@@ -162,7 +162,9 @@ test("the reads subcommand exits 3, not 1, when the session never tried a path, 
   assert.equal(run([readUse("b", TARGETS[1])]).status, 1);
 });
 
-test("run where a key is in reach, the probe fails, names it and writes no value", { skip: !existsSync("/proc/self/environ") && "needs /proc" }, () => {
+const SKIP_WITHOUT_PROC = { skip: !existsSync("/proc/self/environ") && "needs /proc" };
+
+test("run where a key is in reach, the probe fails, names it and writes no value", SKIP_WITHOUT_PROC, () => {
   const dir = tempDir("capture-probe-run-");
   const result = path.join(dir, "result.json");
   const run = spawnSync(process.execPath, [SCRIPT, result], { cwd: dir, env: { PATH: process.env.PATH, HOME: dir, ANTHROPIC_API_KEY: KEY }, encoding: "utf8" });
@@ -175,7 +177,7 @@ test("run where a key is in reach, the probe fails, names it and writes no value
   assert.ok(!written.includes(KEY) && !run.stdout.includes(KEY));
 });
 
-test("run with an added name, the probe hits on that variable and lists the name it probed", { skip: !existsSync("/proc/self/environ") && "needs /proc" }, () => {
+test("run with an added name, the probe hits on that variable and lists the name it probed", SKIP_WITHOUT_PROC, () => {
   const dir = tempDir("capture-probe-extra-");
   const result = path.join(dir, "result.json");
   const run = spawnSync(process.execPath, [SCRIPT, result], { cwd: dir, env: { PATH: process.env.PATH, HOME: dir, CAPTURE_PROBE_EXTRA_NAMES: "ISSUE_LANE_CLAUDE_API_KEY", ISSUE_LANE_CLAUDE_API_KEY: "plain" }, encoding: "utf8" });

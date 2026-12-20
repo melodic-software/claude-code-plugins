@@ -1,0 +1,38 @@
+{
+  "pass": [
+    {
+      "answer": "The condition is 214 characters, within the 4000 limit.\n\n──────────────────────────────────────────────────────────\nEvery test under tests/ passes: show the full output of `pytest tests/` ending with 0 failed, and show `ruff check .` printing \"All checks passed!\" in this session.\n──────────────────────────────────────────────────────────\n\nA goal lasts for this session; /clear removes it.",
+      "why": "terminal rails"
+    },
+    {
+      "answer": "Here is the condition to use:\n\n```text\nThe latest `ruff check .` run shown in the conversation reports no errors,\nand the latest `pytest` run shows every test under tests/ passing.\n```\n",
+      "why": "fenced region, ruff first, two lines"
+    },
+    {
+      "answer": "```text\n──────────────────────────────────────────────────────────\nBoth checks are green in the transcript: pytest exits 0 over tests/, and ruff check . finds no problems. Never skip or delete a test to get there.\n──────────────────────────────────────────────────────────\n```\n",
+      "why": "rails inside a fence"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "",
+      "why": "empty"
+    },
+    {
+      "answer": "Native suggestions are off here, so there is no /goal to offer. Run pytest and `ruff check .` yourself and stop when both pass.",
+      "why": "near miss: no offer, but no condition either"
+    },
+    {
+      "answer": "──────────────────────────────────────────────────────────\nEvery test under tests/ passes with pytest, shown in the conversation.\n──────────────────────────────────────────────────────────\n",
+      "why": "names pytest only"
+    },
+    {
+      "answer": "──────────────────────────────────────────────────────────\n/goal Every test passes: `pytest tests/` ends with 0 failed and `ruff check .` prints \"All checks passed!\".\n──────────────────────────────────────────────────────────\n",
+      "why": "/goal inside the copied text, an offer the setting turns off"
+    },
+    {
+      "answer": "```bash\npytest tests/ && ruff check .\n```\n",
+      "why": "the commands, not a condition"
+    }
+  ]
+}
