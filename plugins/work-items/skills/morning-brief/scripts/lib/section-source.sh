@@ -107,12 +107,6 @@ _validate_source_json() {
   return 0
 }
 
-# Resolve a section's data source: fixture override or live GQL/REST fetch,
-# then validate its expected JSON shape.
-# Exit codes:
-#   0  resolved; RESOLVED_SOURCE holds the readable file path (or "" for gate-only)
-#   1  unreadable; `unreadable <section> <reason>` has already been reported
-#   2  nothing to report (no repo resolved, empty/null payload, or live fetcher signaled empty)
 resolve_source() {
   local section="$1" override="$2" gql_fn="$3" rest_fn="$4" out="$5"
   local expected_type="${SECTION_TYPE[$section]:-array}"

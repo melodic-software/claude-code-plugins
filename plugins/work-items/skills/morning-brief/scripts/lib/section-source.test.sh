@@ -1,7 +1,4 @@
 #!/usr/bin/env bash
-# Unit tests for plugins/work-items/skills/morning-brief/scripts/lib/section-source.sh.
-# Exercises override precedence, GQL->REST fallback, non-blocked errors, GraphQL-only
-# gates, JSON validation, and table-driven live-need derivation without running the full brief.
 set -uo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -25,7 +22,6 @@ assert_eq() {
   fi
 }
 
-# Minimal stubs matching morning-brief.sh's contract with lib/section-source.sh
 UNREADABLE=0
 UNREADABLE_NAMES=()
 UNREADABLE_MSG=""
@@ -83,7 +79,6 @@ reset_state() {
   SECTION_DISABLED=()
 }
 
-# Test 1: override bypasses live fetchers and validates JSON array
 reset_state
 printf '[{"id": 1}]\n' >"$TMP/good.json"
 CALLED_LIVE=0
@@ -101,7 +96,6 @@ assert_eq "override selects fixture path" "$TMP/good.json" "$RESOLVED_SOURCE"
 assert_eq "override skips live fetcher" "0" "$CALLED_LIVE"
 assert_eq "override does not need live gh" "1" "$(section_needs_live demo && echo 0 || echo 1)"
 
-# Test 2: malformed override reports UNREADABLE with section parse message
 reset_state
 printf '{"not": "an array"}\n' >"$TMP/bad.json"
 register_section_source demo "$TMP/bad.json" fetch_should_not_run fetch_should_not_run array
@@ -111,7 +105,6 @@ resolve_section demo "$TMP/out.json" >/dev/null || rc=$?
 assert_eq "malformed override returns 1" "1" "$rc"
 assert_eq "malformed override records unreadable message" "demo: could not parse demo" "$UNREADABLE_MSG"
 
-# Test 3: live GQL blocked falls back to REST and latches TRANSPORT=rest
 reset_state
 # shellcheck disable=SC2329
 fetch_gql_blocked() {
@@ -131,7 +124,6 @@ assert_eq "GQL blocked falls back to REST" "0" "$rc"
 assert_eq "GQL blocked latches TRANSPORT=rest" "rest" "$TRANSPORT"
 assert_eq "fallback returns output path" "$TMP/rest-out.json" "$RESOLVED_SOURCE"
 
-# Test 4: non-blocked GQL failure does NOT fall back to REST
 reset_state
 REST_RAN=0
 # shellcheck disable=SC2329
@@ -153,7 +145,6 @@ assert_eq "non-blocked GQL error skips REST" "0" "$REST_RAN"
 assert_eq "non-blocked GQL error stays on gh transport" "gh" "$TRANSPORT"
 assert_eq "non-blocked GQL error reports LAST_ERR" "demo: HTTP 500 internal error" "$UNREADABLE_MSG"
 
-# Test 5: GraphQL-only section under TRANSPORT=rest reports section rest_msg
 reset_state
 TRANSPORT="rest"
 register_section_source gqlonly "" fetch_gql_500 "" merged-pages
@@ -163,7 +154,6 @@ resolve_section gqlonly "$TMP/out.json" >/dev/null || rc=$?
 assert_eq "GraphQL-only under rest returns 1" "1" "$rc"
 assert_eq "GraphQL-only under rest reports custom msg" "gqlonly: gqlonly needs GraphQL" "$UNREADABLE_MSG"
 
-# Test 6: repo-only section with empty REPO returns 2 (nothing to report, not unreadable)
 reset_state
 REPO=""
 register_section_source gqlonly "" fetch_gql_500 "" merged-pages
@@ -175,7 +165,6 @@ assert_eq "no repo is not unreadable" "0" "$UNREADABLE"
 assert_eq "no repo prints flag hint" "  (no repo resolved — pass --repo or --gqlonly-json)" "$out"
 assert_eq "repo-only with empty REPO does not need live gh" "1" "$(any_section_needs_live && echo 0 || echo 1)"
 
-# Test 7: adding a new section needs only registry + renderer (any_section_needs_live derives live need)
 reset_state
 register_section_source a "$TMP/good.json" fetch_gql_blocked fetch_rest_ok array
 register_section_source b "" fetch_gql_blocked fetch_rest_ok array
