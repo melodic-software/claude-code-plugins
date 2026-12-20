@@ -14,7 +14,7 @@ Two complementary capture mechanisms:
 
 | Feature | Trace | Video |
 |---|---|---|
-| Output | `.trace` file (Trace Viewer) | `.mp4` (AV1, Chromium default) or `.webm` (VP9, all browsers and extension mode) |
+| Output | `.trace` file (Trace Viewer) | Video file (see [upstream Video Recording](https://github.com/microsoft/playwright-cli/blob/main/skills/playwright-cli/references/video-recording.md#video-recording) for supported formats, codecs, and defaults) |
 | Captures | DOM snapshots, network, console, actions, timing | Visual recording only |
 | Size | Medium | Large |
 | Best for | Debugging, step-by-step replay | Demos, evidence, documentation |
