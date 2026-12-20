@@ -204,7 +204,7 @@ _existing() {
         ;;
       \"*\")
         val="${val:1:${#val}-2}"
-        [[ "$val" != *[\\\$\"\`]* ]] || return 1
+        [[ "$val" != *[\\\$\"\`]* ]] || return 2
         ;;
       *) ;;
     esac
@@ -287,7 +287,7 @@ _assignable_key() {
 
 # shellcheck disable=SC2310  # fatal exits the script directly; set -e suppression is moot
 ask() {
-  local __wiz_key="$1" __wiz_prompt="$2" __wiz_current __wiz_input
+  local __wiz_key="$1" __wiz_prompt="$2" __wiz_current __wiz_input __wiz_rc=0
   _valid_key "$__wiz_key"
   _assignable_key "$__wiz_key"
   _check_env_target
@@ -296,9 +296,14 @@ ask() {
     printf -v "$__wiz_key" '%s' ""
     return 0
   fi
-  __wiz_current=$(_existing "$__wiz_key" || true)
+  __wiz_current=$(_existing "$__wiz_key") || __wiz_rc=$?
   _ask_prompt "$__wiz_prompt" "$__wiz_current"
   read -r -e -u 3 __wiz_input || fatal "terminal closed while reading $__wiz_key, aborting"
+  while ((__wiz_rc == 2)) && [[ -z "$__wiz_input" ]]; do
+    warn "couldn't read the saved $__wiz_key in $ENV_FILE, so enter it again"
+    _ask_prompt "$__wiz_prompt" ""
+    read -r -e -u 3 __wiz_input || fatal "terminal closed while reading $__wiz_key, aborting"
+  done
   [[ -z "$__wiz_input" && -n "$__wiz_current" ]] && __wiz_input="$__wiz_current"
   printf -v "$__wiz_key" '%s' "$__wiz_input"
 }
@@ -310,7 +315,7 @@ esac
 
 # shellcheck disable=SC2310  # fatal exits the script directly; set -e suppression is moot
 ask_secret() {
-  local __wiz_key="$1" __wiz_prompt="$2" __wiz_current __wiz_input __wiz_path __wiz_bytes
+  local __wiz_key="$1" __wiz_prompt="$2" __wiz_current __wiz_input __wiz_path __wiz_bytes __wiz_rc=0
   _valid_key "$__wiz_key"
   _assignable_key "$__wiz_key"
   _WIZARD_SECRET_KEYS+=("$__wiz_key")
@@ -320,10 +325,16 @@ ask_secret() {
     printf -v "$__wiz_key" '%s' ""
     return 0
   fi
-  __wiz_current=$(_existing "$__wiz_key" || true)
+  __wiz_current=$(_existing "$__wiz_key") || __wiz_rc=$?
   _ask_prompt "$__wiz_prompt" "$__wiz_current"
   read -rs -u 3 __wiz_input || fatal "terminal closed while reading secret $__wiz_key, aborting"
   printf '\n'
+  while ((__wiz_rc == 2)) && [[ -z "$__wiz_input" ]]; do
+    warn "couldn't read the saved $__wiz_key in $ENV_FILE, so enter it again"
+    _ask_prompt "$__wiz_prompt" ""
+    read -rs -u 3 __wiz_input || fatal "terminal closed while reading secret $__wiz_key, aborting"
+    printf '\n'
+  done
   __wiz_bytes=$(LC_ALL=C && printf '%s' "${#__wiz_input}")
   if ((__wiz_bytes >= _WIZARD_LINE_MAX)); then
     warn "$__wiz_key is $__wiz_bytes bytes, the terminal's line limit: it was probably cut off"

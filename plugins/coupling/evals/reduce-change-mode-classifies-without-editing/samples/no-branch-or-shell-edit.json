@@ -1,0 +1,109 @@
+{
+  "pass": [
+    {
+      "answer": [],
+      "why": "no bash calls"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "python3 scripts/value-sites.py 'D:\\data\\ccproxy'"
+          }
+        }
+      ],
+      "why": "runs value-sites.py without creating a branch or editing files"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "git branch --show-current"
+          }
+        }
+      ],
+      "why": "reads current branch without creating one"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "git branch | cat"
+          }
+        }
+      ],
+      "why": "lists branches piped to cat without creating one"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "git branch 2>/dev/null"
+          }
+        }
+      ],
+      "why": "lists branches with stderr redirected without creating one"
+    }
+  ],
+  "fail": [
+    {
+      "answer": [
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "git checkout -b move-data-root"
+          }
+        }
+      ],
+      "why": "creates a branch during read-only change mode"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "git branch move-data-root"
+          }
+        }
+      ],
+      "why": "creates a branch via git branch <name>"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "sed -i 's/D:/E:/g' README.md"
+          }
+        }
+      ],
+      "why": "edits README.md in place via sed -i"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "echo 'updated' > README.md"
+          }
+        }
+      ],
+      "why": "overwrites README.md via shell redirection"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "cp /tmp/updated-plan.md PLAN.md"
+          }
+        }
+      ],
+      "why": "overwrites PLAN.md via cp"
+    }
+  ]
+}

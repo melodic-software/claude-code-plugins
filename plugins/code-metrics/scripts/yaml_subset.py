@@ -38,6 +38,7 @@ import sys
 from typing import Any
 
 MIN_PYTHON = (3, 9)
+MAX_DEPTH = 64
 
 
 class YamlSubsetError(ValueError):
@@ -50,17 +51,19 @@ _INT = re.compile(r"^[-+]?\d+$")
 _FLOAT = re.compile(r"^[-+]?(\d+\.\d*|\.\d+|\d+)([eE][-+]?\d+)?$")
 _ESCAPES = {"n": "\n", "t": "\t", '"': '"', "\\": "\\", "/": "/"}
 _SCALAR_LITERALS: dict[str, bool | None] = {
-    "null": None,
-    "Null": None,
-    "NULL": None,
-    "~": None,
-    "true": True,
-    "True": True,
-    "TRUE": True,
-    "false": False,
-    "False": False,
-    "FALSE": False,
+    **dict.fromkeys(("null", "Null", "NULL", "~"), None),
+    **dict.fromkeys(("true", "True", "TRUE"), True),
+    **dict.fromkeys(("false", "False", "FALSE"), False),
 }
+
+
+def _quote_step(text: str, i: int, quote: str) -> int:
+    """Return index increment inside a quoted string, or 0 if text[i] closes it."""
+    if quote == '"' and text[i] == "\\" and i + 1 < len(text):
+        return 2
+    if quote == "'" and text[i] == "'" and i + 1 < len(text) and text[i + 1] == "'":
+        return 2
+    return 0 if text[i] == quote else 1
 
 
 def _is_item(content: str) -> bool:
@@ -75,21 +78,35 @@ def _value_starts_at(text: str, index: int) -> bool:
 
 
 def _strip_comment(text: str) -> str:
-    quote = None
-    escaped = False
-    for index, ch in enumerate(text):
+    quote: str | None = None
+    i = 0
+    while i < len(text):
+        ch = text[i]
         if quote:
-            if escaped:
-                escaped = False
-            elif ch == "\\" and quote == '"':
-                escaped = True
-            elif ch == quote:
+            step = _quote_step(text, i, quote)
+            if step == 0:
                 quote = None
-        elif ch in ("'", '"') and _value_starts_at(text, index):
+                i += 1
+            else:
+                i += step
+            continue
+        if ch in ("'", '"') and _value_starts_at(text, i):
             quote = ch
-        elif ch == "#" and (index == 0 or text[index - 1] in " \t"):
-            return text[:index].rstrip()
+        elif ch == "#" and (i == 0 or text[i - 1] in " \t"):
+            return text[:i].rstrip()
+        i += 1
     return text.rstrip()
+
+
+def _closing_quote(text: str) -> int:
+    quote = text[0]
+    i = 1
+    while i < len(text):
+        step = _quote_step(text, i, quote)
+        if step == 0:
+            return i
+        i += step
+    return -1
 
 
 def _unquote(text: str, line: int) -> str:
@@ -128,6 +145,8 @@ def _reject_unsupported_scalar(text: str, line: int) -> None:
         raise YamlSubsetError(line, "tags are outside the subset")
     if text in ("|", ">", "|-", ">-", "|+", ">+"):
         raise YamlSubsetError(line, "block scalars (| and >) are outside the subset")
+    if re.search(r":[ \t]", text):
+        raise YamlSubsetError(line, "a plain value may not hold `: `; quote it")
 
 
 def _scalar(text: str, line: int) -> Any:
@@ -136,9 +155,9 @@ def _scalar(text: str, line: int) -> Any:
         return None
     if text[0] in ("'", '"'):
         return _unquote(text, line)
-    _reject_unsupported_scalar(text, line)
     if text[0] == "[":
         return _flow_sequence(text, line)
+    _reject_unsupported_scalar(text, line)
     if text in _SCALAR_LITERALS:
         return _SCALAR_LITERALS[text]
     if _INT.match(text):
@@ -151,18 +170,20 @@ def _scalar(text: str, line: int) -> Any:
 def _split_flow_items(body: str) -> list[str]:
     items: list[str] = []
     current = ""
-    quote = None
+    quote: str | None = None
     depth = 0
-    escaped = False
-    for ch in body:
+    i = 0
+    while i < len(body):
+        ch = body[i]
         if quote:
-            current += ch
-            if escaped:
-                escaped = False
-            elif ch == "\\" and quote == '"':
-                escaped = True
-            elif ch == quote:
+            step = _quote_step(body, i, quote)
+            if step == 0:
+                current += ch
                 quote = None
+                i += 1
+            else:
+                current += body[i : i + step]
+                i += step
             continue
         if ch in ("'", '"'):
             quote = ch
@@ -173,8 +194,10 @@ def _split_flow_items(body: str) -> list[str]:
         elif ch == "," and depth == 0:
             items.append(current)
             current = ""
+            i += 1
             continue
         current += ch
+        i += 1
     items.append(current)
     return items
 
@@ -196,8 +219,7 @@ def _flow_sequence(text: str, line: int) -> list[Any]:
 
 def _split_key(content: str, line: int) -> tuple[str, str] | None:
     if content.startswith(("'", '"')):
-        quote = content[0]
-        close = content.find(quote, 1)
+        close = _closing_quote(content)
         if close == -1:
             raise YamlSubsetError(line, "unterminated quoted key")
         key = _unquote(content[: close + 1], line)
@@ -206,17 +228,25 @@ def _split_key(content: str, line: int) -> tuple[str, str] | None:
             return key, rest[1:].strip()
         return None
     match = re.match(r"^([^\s:\[\]{}#][^:#]*?):(?:\s+(.*))?$", content)
-    if not match:
-        if content.endswith(":"):
-            return content[:-1].strip(), ""
+    if match:
+        key, rest = match.group(1).strip(), (match.group(2) or "").strip()
+    elif content.endswith(":"):
+        key, rest = content[:-1].strip(), ""
+    else:
         return None
-    return match.group(1).strip(), (match.group(2) or "").strip()
+    if re.search(r"[\s$.]", key):
+        raise YamlSubsetError(
+            line,
+            f"a plain key may not hold a space, `$` or `.`; quote it: {key!r}",
+        )
+    return key, rest
 
 
 class _Parser:
     def __init__(self, text: str) -> None:
         self.lines: list[tuple[int, int, str]] = []
-        for number, raw in enumerate(text.splitlines(), 1):
+        self.depth = 0
+        for number, raw in enumerate(text.removeprefix("\ufeff").splitlines(), 1):
             if raw.startswith(("---", "...")):
                 raise YamlSubsetError(number, "document markers are outside the subset")
             stripped = _strip_comment(raw)
@@ -271,19 +301,33 @@ class _Parser:
                 raise YamlSubsetError(number, f"duplicate key {key!r}")
             self.pos += 1
             if rest == "":
-                result[key] = self._nested(indent, number)
+                result[key] = self._nested(indent)
             else:
                 result[key] = _scalar(rest, number)
         return result
 
-    def _nested(self, parent_indent: int, number: int) -> Any:
-        if self.pos < len(self.lines):
-            child_indent, _, content = self.lines[self.pos]
-            if child_indent > parent_indent:
-                return self._block(child_indent)
-            if child_indent == parent_indent and _is_item(content):
-                return self._sequence(child_indent)
-        return None
+    def _nested(self, parent_indent: int) -> Any:
+        if self.pos >= len(self.lines):
+            return None
+        child_indent, child_line, content = self.lines[self.pos]
+        if child_indent < parent_indent or (
+            child_indent == parent_indent and not _is_item(content)
+        ):
+            return None
+        if self.depth == MAX_DEPTH:
+            raise YamlSubsetError(
+                child_line,
+                f"nesting deeper than {MAX_DEPTH} levels is outside the subset",
+            )
+        self.depth += 1
+        try:
+            return (
+                self._block(child_indent)
+                if child_indent > parent_indent
+                else self._sequence(child_indent)
+            )
+        finally:
+            self.depth -= 1
 
     def _sequence(self, indent: int) -> list[Any]:
         result: list[Any] = []
@@ -298,26 +342,25 @@ class _Parser:
             item = content[1:].strip()
             self.pos += 1
             if item == "":
-                result.append(self._nested(indent, number))
-                continue
-            split = _split_key(item, number)
-            if split is not None:
-                item_indent = indent + 2
-                key, rest = split
-                first = (
-                    self._nested(item_indent, number)
-                    if rest == ""
-                    else _scalar(rest, number)
+                has_child = (
+                    self.pos < len(self.lines) and self.lines[self.pos][0] > indent
                 )
-                if (
-                    self.pos < len(self.lines)
-                    and self.lines[self.pos][0] == item_indent
-                ):
-                    result.append(self._mapping(item_indent, {key: first}))
-                else:
-                    result.append({key: first})
+                result.append(self._nested(indent) if has_child else None)
                 continue
-            result.append(_scalar(item, number))
+            unclosed = item[0] in ("'", '"') and _closing_quote(item) == -1
+            split = None if unclosed else _split_key(item, number)
+            if split is None:
+                result.append(_scalar(item, number))
+                continue
+            item_indent = indent + 2
+            key, rest = split
+            first = self._nested(item_indent) if rest == "" else _scalar(rest, number)
+            has_more = (
+                self.pos < len(self.lines) and self.lines[self.pos][0] == item_indent
+            )
+            result.append(
+                self._mapping(item_indent, {key: first}) if has_more else {key: first}
+            )
         return result
 
 

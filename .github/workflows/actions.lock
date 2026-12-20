@@ -36,6 +36,7 @@ workflows:
         - 'actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0'
         - 'melodic-software/ci-workflows@main'
     '.github/workflows/_pr-hook-budget-windows.yml':
+        - 'actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9'
         - 'actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1'
         - 'actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5'
         - 'actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0'
@@ -51,6 +52,7 @@ workflows:
         - 'melodic-software/ci-workflows@main'
     '.github/workflows/_pr-run-checks.yml': []
     '.github/workflows/_pr-select-tests.yml':
+        - 'actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9'
         - 'actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1'
         - 'actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0'
         - 'melodic-software/ci-workflows@main'
@@ -121,8 +123,7 @@ workflows:
         - 'actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333'
         - 'melodic-software/ci-workflows@main'
     '.github/workflows/on-command-label.yml': []
-    '.github/workflows/on-issue-triage.yml':
-        - 'actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1'
+    '.github/workflows/on-issue-triage.yml': []
     '.github/workflows/on-mutation-tests.yml': []
     '.github/workflows/on-pull-request-merge.yml':
         - 'actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1'
@@ -229,7 +230,7 @@ dependencies:
         repo_id: 846733598
     'melodic-software/ci-workflows@main':
         ref: 'main'
-        commit: 'sha1-28f6b31c4e752ac53a3ae2784c1c11be59d33e97'
+        commit: 'sha1-7e591d7f61c737c516f414b7fe1f0e7335f8503e'
         owner_id: 58273638
         repo_id: 1277198087
         uses:

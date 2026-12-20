@@ -31,8 +31,8 @@ def png_rgba(path):
     channels = None
     idat = b""
     while pos < len(data):
-        length, tag = struct.unpack(">I4s", data[pos:pos + 8])
-        chunk = data[pos + 8:pos + 8 + length]
+        length, tag = struct.unpack(">I4s", data[pos : pos + 8])
+        chunk = data[pos + 8 : pos + 8 + length]
         pos += 12 + length
         if tag == b"IHDR":
             width, height, bit_depth, color_type = struct.unpack(">IIBB", chunk[:10])
@@ -49,9 +49,11 @@ def png_rgba(path):
     index = 0
     prev = bytearray(stride)
 
-    def paeth(left, up, up_left):  # identifier, not prose # spellchecker:disable-line
+    def predict_filter4(left, up, up_left):
         estimate = left + up - up_left
-        if abs(estimate - left) <= abs(estimate - up) and abs(estimate - left) <= abs(estimate - up_left):
+        if abs(estimate - left) <= abs(estimate - up) and abs(estimate - left) <= abs(
+            estimate - up_left
+        ):
             return left
         if abs(estimate - up) <= abs(estimate - up_left):
             return up
@@ -60,7 +62,7 @@ def png_rgba(path):
     for _ in range(height):
         filt = raw[index]
         index += 1
-        row = bytearray(raw[index:index + stride])
+        row = bytearray(raw[index : index + stride])
         index += stride
         for x in range(stride):
             left = row[x - channels] if x >= channels else 0
@@ -73,12 +75,12 @@ def png_rgba(path):
             elif filt == 3:
                 row[x] = (row[x] + ((left + up) // 2)) & 255
             elif filt == 4:
-                row[x] = (row[x] + paeth(left, up, up_left)) & 255  # identifier, not prose # spellchecker:disable-line
+                row[x] = (row[x] + predict_filter4(left, up, up_left)) & 255
         prev = row
         if channels == 3:
             expanded = bytearray()
             for x in range(0, stride, 3):
-                expanded.extend(row[x:x + 3])
+                expanded.extend(row[x : x + 3])
                 expanded.append(255)
             row = expanded
         rows.append(row)
@@ -90,7 +92,7 @@ def count_tunic(rows):
     found = 0
     for row in rows:
         for x in range(0, len(row), 4):
-            red, green, blue, alpha = row[x:x + 4]
+            red, green, blue, alpha = row[x : x + 4]
             if alpha and blue > 140 and blue > red + 40 and blue > green:
                 found += 1
     return found
@@ -130,7 +132,11 @@ def fake_browser(payload=None, setup_error=None, probes=()):
     def serve(directory):
         seen["served"] = pathlib.Path(directory)
         seen["served_files"] = sorted(p.name for p in seen["served"].iterdir())
-        return SimpleNamespace(server_address=("127.0.0.1", 1), shutdown=lambda: None, server_close=lambda: None)
+        return SimpleNamespace(
+            server_address=("127.0.0.1", 1),
+            shutdown=lambda: None,
+            server_close=lambda: None,
+        )
 
     def devtools_port(profile, proc):
         if setup_error:
@@ -138,13 +144,17 @@ def fake_browser(payload=None, setup_error=None, probes=()):
         return 1
 
     proc = SimpleNamespace(poll=lambda: 0, pid=0)
-    with mock.patch.object(capture, "find_browser", return_value="chrome"), \
-            mock.patch.object(capture, "_serve", serve), \
-            mock.patch.object(capture.subprocess, "Popen", return_value=proc), \
-            mock.patch.object(capture, "_devtools_port", devtools_port), \
-            mock.patch.object(capture, "_open_page", return_value={"webSocketDebuggerUrl": "ws://x"}), \
-            mock.patch.object(capture, "_ws_connect", return_value=None), \
-            mock.patch.object(capture, "DevTools", lambda ws: devtools):
+    with (
+        mock.patch.object(capture, "find_browser", return_value="chrome"),
+        mock.patch.object(capture, "_serve", serve),
+        mock.patch.object(capture.subprocess, "Popen", return_value=proc),
+        mock.patch.object(capture, "_devtools_port", devtools_port),
+        mock.patch.object(
+            capture, "_open_page", return_value={"webSocketDebuggerUrl": "ws://x"}
+        ),
+        mock.patch.object(capture, "_ws_connect", return_value=None),
+        mock.patch.object(capture, "DevTools", lambda ws: devtools),
+    ):
         yield seen
 
 
@@ -162,25 +172,45 @@ class CaptureTest(unittest.TestCase):
             with self.assertRaises(ValueError):
                 capture.parse_at(bad)
 
-    def test_mux_without_ffmpeg_stays_video_only_and_ffmpeg_failure_stays_video_only(self):
-        with tempfile.TemporaryDirectory() as tmp, mock.patch.object(capture.shutil, "which", return_value=None):
+    def test_mux_without_ffmpeg_stays_video_only_and_ffmpeg_failure_stays_video_only(
+        self,
+    ):
+        with (
+            tempfile.TemporaryDirectory() as tmp,
+            mock.patch.object(capture.shutil, "which", return_value=None),
+        ):
             self.assertIsNone(capture._mux_audio(b"v", b"a", 1, pathlib.Path(tmp)))
         if not shutil.which("ffmpeg"):
-            self.skipTest("video-only path checked; ffmpeg absent, so the mux failure is unchecked")
-        with tempfile.TemporaryDirectory() as tmp, mock.patch.object(capture.shutil, "which", return_value="ffmpeg"):
+            self.skipTest(
+                "video-only path checked; ffmpeg absent, so the mux failure is unchecked"
+            )
+        with (
+            tempfile.TemporaryDirectory() as tmp,
+            mock.patch.object(capture.shutil, "which", return_value="ffmpeg"),
+        ):
             with redirect_stderr(io.StringIO()) as err:
-                self.assertIsNone(capture._mux_audio(b"not a webm", b"not a wav", 1, pathlib.Path(tmp)))
+                self.assertIsNone(
+                    capture._mux_audio(
+                        b"not a webm", b"not a wav", 1, pathlib.Path(tmp)
+                    )
+                )
             self.assertIn("could not mux", err.getvalue())
         for name, effect in (
             ("timeout", subprocess.TimeoutExpired("ffmpeg", 1)),
             ("empty output", SimpleNamespace(returncode=0, stderr="")),
         ):
-            with self.subTest(name), tempfile.TemporaryDirectory() as tmp, mock.patch.object(
-                capture.shutil, "which", return_value="ffmpeg"
-            ), mock.patch.object(
-                capture.subprocess, "run", side_effect=effect if isinstance(effect, Exception) else None,
-                return_value=effect,
-            ), redirect_stderr(io.StringIO()) as err:
+            with (
+                self.subTest(name),
+                tempfile.TemporaryDirectory() as tmp,
+                mock.patch.object(capture.shutil, "which", return_value="ffmpeg"),
+                mock.patch.object(
+                    capture.subprocess,
+                    "run",
+                    side_effect=effect if isinstance(effect, Exception) else None,
+                    return_value=effect,
+                ),
+                redirect_stderr(io.StringIO()) as err,
+            ):
                 self.assertIsNone(capture._mux_audio(b"v", b"a", 1, pathlib.Path(tmp)))
                 self.assertIn("could not mux", err.getvalue())
 
@@ -193,20 +223,43 @@ class CaptureTest(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             scene, out = self.scene_and_out(tmp)
             stderr = io.StringIO()
-            with fake_browser(payload), mock.patch.object(capture.shutil, "which", return_value=None), \
-                    redirect_stdout(io.StringIO()), redirect_stderr(stderr):
-                self.assertEqual(capture.main([str(scene), "--at", "0", "--record", "1", "--out", str(out)]), 0)
+            with (
+                fake_browser(payload),
+                mock.patch.object(capture.shutil, "which", return_value=None),
+                redirect_stdout(io.StringIO()),
+                redirect_stderr(stderr),
+            ):
+                self.assertEqual(
+                    capture.main(
+                        [str(scene), "--at", "0", "--record", "1", "--out", str(out)]
+                    ),
+                    0,
+                )
             self.assertIn("video-only", stderr.getvalue())
             self.assertEqual((out / "scene.webm").read_bytes(), b"webm")
-            self.assertIs(json.loads((out / "manifest.json").read_text())["audio"], False)
+            self.assertIs(
+                json.loads((out / "manifest.json").read_text())["audio"], False
+            )
 
     def test_non_finite_record_is_rejected_before_any_capture(self):
         with tempfile.TemporaryDirectory() as tmp:
             scene, out = self.scene_and_out(tmp)
             for bad in ("inf", "-inf", "nan", "-1"):
-                with mock.patch.object(capture, "find_browser", side_effect=AssertionError("browser looked up")), \
-                        mock.patch.object(capture, "capture_scene", side_effect=AssertionError("capture ran")):
-                    code = capture.main([str(scene), f"--record={bad}", "--out", str(out)])
+                with (
+                    mock.patch.object(
+                        capture,
+                        "find_browser",
+                        side_effect=AssertionError("browser looked up"),
+                    ),
+                    mock.patch.object(
+                        capture,
+                        "capture_scene",
+                        side_effect=AssertionError("capture ran"),
+                    ),
+                ):
+                    code = capture.main(
+                        [str(scene), f"--record={bad}", "--out", str(out)]
+                    )
                 self.assertEqual(code, 2, bad)
 
     def test_setup_failure_cleans_stale_artifacts_and_temp_dirs(self):
@@ -218,7 +271,13 @@ class CaptureTest(unittest.TestCase):
                 (out / name).write_bytes(b"old")
             with fake_browser(setup_error=RuntimeError("no devtools")) as seen:
                 with self.assertRaisesRegex(RuntimeError, "no devtools"):
-                    capture.capture_scene(scene, [0], out, 0, 1, "chrome")
+                    capture.capture_scene(
+                        scene,
+                        out,
+                        capture.CaptureOptions(
+                            times=[0], record=0, scale=1, browser="chrome"
+                        ),
+                    )
             for name in stale:
                 self.assertFalse((out / name).exists(), name)
             self.assertFalse((out / ".chrome-profile").exists())
@@ -229,7 +288,9 @@ class CaptureTest(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             scene, out = self.scene_and_out(tmp)
             with fake_browser(payload), redirect_stdout(io.StringIO()):
-                self.assertEqual(capture.main([str(scene), "--at", "0", "--out", str(out)]), 0)
+                self.assertEqual(
+                    capture.main([str(scene), "--at", "0", "--out", str(out)]), 0
+                )
             manifest = json.loads((out / "manifest.json").read_text())
             self.assertIsNone(manifest["video"])
             self.assertFalse(manifest["audio"])
@@ -237,42 +298,98 @@ class CaptureTest(unittest.TestCase):
             self.assertFalse((out / "scene.webm").exists())
 
     def test_recording_failure_keeps_shots_and_fails_the_run(self):
-        payload = {"shots": [{"t": 0, "png": PNG_URL}, {"t": 1, "png": PNG_URL}], "error": "recorder died"}
+        payload = {
+            "shots": [{"t": 0, "png": PNG_URL}, {"t": 1, "png": PNG_URL}],
+            "error": "recorder died",
+        }
         with tempfile.TemporaryDirectory() as tmp:
             scene, out = self.scene_and_out(tmp)
             with fake_browser(payload):
-                with self.assertRaisesRegex(RuntimeError, r"recorder died \(2 shots written\)"):
-                    capture.capture_scene(scene, [0, 1], out, 2, 1, "chrome")
-                self.assertEqual(capture.main([str(scene), "--at", "0,1", "--record", "2", "--out", str(out)]), 1)
-            self.assertEqual(sorted(p.name for p in out.glob("shot-*.png")), ["shot-0.png", "shot-1.png"])
+                with self.assertRaisesRegex(
+                    RuntimeError, r"recorder died \(2 shots written\)"
+                ):
+                    capture.capture_scene(
+                        scene,
+                        out,
+                        capture.CaptureOptions(
+                            times=[0, 1], record=2, scale=1, browser="chrome"
+                        ),
+                    )
+                self.assertEqual(
+                    capture.main(
+                        [str(scene), "--at", "0,1", "--record", "2", "--out", str(out)]
+                    ),
+                    1,
+                )
+            self.assertEqual(
+                sorted(p.name for p in out.glob("shot-*.png")),
+                ["shot-0.png", "shot-1.png"],
+            )
             self.assertFalse((out / "manifest.json").exists())
 
     def test_a_timed_out_wait_names_its_step_and_fails_the_run(self):
         with tempfile.TemporaryDirectory() as tmp:
             scene, out = self.scene_and_out(tmp)
             err = io.StringIO()
-            with fake_browser({"shots": []}), \
-                    mock.patch.object(capture, "_open_page", side_effect=TimeoutError("timed out")), \
-                    redirect_stderr(err):
-                self.assertEqual(capture.main([str(scene), "--at", "0", "--out", str(out)]), 1)
-            self.assertEqual(err.getvalue(), "capture.py: opening the scene page: timed out\n")
+            with (
+                fake_browser({"shots": []}),
+                mock.patch.object(
+                    capture, "_open_page", side_effect=TimeoutError("timed out")
+                ),
+                redirect_stderr(err),
+            ):
+                self.assertEqual(
+                    capture.main([str(scene), "--at", "0", "--out", str(out)]), 1
+                )
+            self.assertEqual(
+                err.getvalue(), "capture.py: opening the scene page: timed out\n"
+            )
 
     def test_scene_is_served_from_a_temp_copy(self):
         with tempfile.TemporaryDirectory() as tmp:
             scene, out = self.scene_and_out(tmp)
             with fake_browser({"shots": [{"t": 0, "png": PNG_URL}]}) as seen:
-                capture.capture_scene(scene, [0], out, 0, 1, "chrome")
+                capture.capture_scene(
+                    scene,
+                    out,
+                    capture.CaptureOptions(
+                        times=[0], record=0, scale=1, browser="chrome"
+                    ),
+                )
             self.assertNotEqual(seen["served"], scene.parent)
             self.assertEqual(seen["served_files"], ["scene.html"])
 
     def test_an_error_page_mid_load_is_loaded_again(self):
-        error_page = {"ready": False, "href": "chrome-error://chromewebdata/", "state": "complete"}
-        probes = [RuntimeError("Runtime.evaluate: context destroyed"), error_page, {"ready": True}]
-        with tempfile.TemporaryDirectory() as tmp, mock.patch.object(capture.time, "sleep"):
+        error_page = {
+            "ready": False,
+            "href": "chrome-error://chromewebdata/",
+            "state": "complete",
+        }
+        probes = [
+            RuntimeError("Runtime.evaluate: context destroyed"),
+            error_page,
+            {"ready": True},
+        ]
+        with (
+            tempfile.TemporaryDirectory() as tmp,
+            mock.patch.object(capture.time, "sleep"),
+        ):
             scene, out = self.scene_and_out(tmp)
-            with fake_browser({"shots": [{"t": 0, "png": PNG_URL}]}, probes=probes) as seen:
-                capture.capture_scene(scene, [0], out, 0, 1, "chrome")
-            navigations = [params for method, params in seen["devtools"].calls if method == "Page.navigate"]
+            with fake_browser(
+                {"shots": [{"t": 0, "png": PNG_URL}]}, probes=probes
+            ) as seen:
+                capture.capture_scene(
+                    scene,
+                    out,
+                    capture.CaptureOptions(
+                        times=[0], record=0, scale=1, browser="chrome"
+                    ),
+                )
+            navigations = [
+                params
+                for method, params in seen["devtools"].calls
+                if method == "Page.navigate"
+            ]
             self.assertEqual(navigations, [{"url": "http://127.0.0.1:1/scene.html"}])
             self.assertTrue((out / "manifest.json").is_file())
 
@@ -282,14 +399,28 @@ class CaptureTest(unittest.TestCase):
         def sleep(seconds):
             clock[0] += seconds
 
-        error_page = {"ready": False, "href": "chrome-error://chromewebdata/", "state": "complete"}
-        with tempfile.TemporaryDirectory() as tmp, \
-                mock.patch.object(capture.time, "time", lambda: clock[0]), \
-                mock.patch.object(capture.time, "sleep", sleep):
+        error_page = {
+            "ready": False,
+            "href": "chrome-error://chromewebdata/",
+            "state": "complete",
+        }
+        with (
+            tempfile.TemporaryDirectory() as tmp,
+            mock.patch.object(capture.time, "time", lambda: clock[0]),
+            mock.patch.object(capture.time, "sleep", sleep),
+        ):
             scene, out = self.scene_and_out(tmp)
             with fake_browser({"shots": []}, probes=[error_page] * 1000) as seen:
-                with self.assertRaisesRegex(RuntimeError, r"chrome-error://chromewebdata/.*2 reloads"):
-                    capture.capture_scene(scene, [0], out, 0, 1, "chrome")
+                with self.assertRaisesRegex(
+                    RuntimeError, r"chrome-error://chromewebdata/.*2 reloads"
+                ):
+                    capture.capture_scene(
+                        scene,
+                        out,
+                        capture.CaptureOptions(
+                            times=[0], record=0, scale=1, browser="chrome"
+                        ),
+                    )
             methods = [method for method, _ in seen["devtools"].calls]
             self.assertEqual(methods.count("Page.navigate"), capture.SCENE_RELOADS)
 
@@ -299,17 +430,28 @@ class CaptureTest(unittest.TestCase):
         def sleep(seconds):
             clock[0] += seconds
             if clock[0] >= 30:
-                (profile / "DevToolsActivePort").write_text("4321\n/devtools/browser/x\n")
+                (profile / "DevToolsActivePort").write_text(
+                    "4321\n/devtools/browser/x\n"
+                )
 
-        with tempfile.TemporaryDirectory() as tmp, \
-                mock.patch.object(capture.time, "time", lambda: clock[0]), \
-                mock.patch.object(capture.time, "sleep", sleep):
+        with (
+            tempfile.TemporaryDirectory() as tmp,
+            mock.patch.object(capture.time, "time", lambda: clock[0]),
+            mock.patch.object(capture.time, "sleep", sleep),
+        ):
             profile = pathlib.Path(tmp)
-            self.assertEqual(capture._devtools_port(profile, SimpleNamespace(poll=lambda: None)), 4321)
+            self.assertEqual(
+                capture._devtools_port(profile, SimpleNamespace(poll=lambda: None)),
+                4321,
+            )
             (profile / "DevToolsActivePort").unlink()
             clock[0] = 0.0
-            with self.assertRaisesRegex(RuntimeError, "exited 1 before the debugger opened"):
-                capture._devtools_port(profile, SimpleNamespace(poll=lambda: 1, returncode=1))
+            with self.assertRaisesRegex(
+                RuntimeError, "exited 1 before the debugger opened"
+            ):
+                capture._devtools_port(
+                    profile, SimpleNamespace(poll=lambda: 1, returncode=1)
+                )
             self.assertEqual(clock[0], 0.0)
 
     def test_example_exposes_capture_contract(self):
@@ -326,7 +468,9 @@ class CaptureTest(unittest.TestCase):
             override = os.environ.pop("CAPTURE_BROWSER", None)
             os.environ["PATH"] = str(pathlib.Path(tmp) / "empty")
             try:
-                code = capture.main([str(scene), "--at", "0", "--out", str(pathlib.Path(tmp) / "out")])
+                code = capture.main(
+                    [str(scene), "--at", "0", "--out", str(pathlib.Path(tmp) / "out")]
+                )
             finally:
                 os.environ["PATH"] = saved
                 if override is not None:
@@ -345,15 +489,23 @@ class CaptureTest(unittest.TestCase):
             out = work / "capture"
             err = io.StringIO()
             with redirect_stderr(err):
-                code = capture.main([
-                    str(work / "campfire.html"),
-                    "--at", "0,3",
-                    "--record", "4",
-                    "--scale", "2",
-                    "--out", str(out),
-                ])
+                code = capture.main(
+                    [
+                        str(work / "campfire.html"),
+                        "--at",
+                        "0,3",
+                        "--record",
+                        "4",
+                        "--scale",
+                        "2",
+                        "--out",
+                        str(out),
+                    ]
+                )
             log = out / "browser.log"
-            self.assertEqual(code, 0, err.getvalue() + (log.read_text() if log.is_file() else ""))
+            self.assertEqual(
+                code, 0, err.getvalue() + (log.read_text() if log.is_file() else "")
+            )
             early = count_tunic(png_rgba(out / "shot-0.png")[2])
             later = count_tunic(png_rgba(out / "shot-1.png")[2])
             self.assertEqual(early, 0)
@@ -361,20 +513,42 @@ class CaptureTest(unittest.TestCase):
             webm = out / "scene.webm"
             self.assertGreater(webm.stat().st_size, 1000)
             if not (shutil.which("ffprobe") and shutil.which("ffmpeg")):
-                self.skipTest("shots checked; ffprobe/ffmpeg absent, so video timing is unchecked")
+                self.skipTest(
+                    "shots checked; ffprobe/ffmpeg absent, so video timing is unchecked"
+                )
             kinds = subprocess.run(
-                ["ffprobe", "-v", "error", "-show_entries", "stream=codec_type", "-of", "csv=p=0", str(webm)],
-                check=True, capture_output=True, text=True,
+                [
+                    "ffprobe",
+                    "-v",
+                    "error",
+                    "-show_entries",
+                    "stream=codec_type",
+                    "-of",
+                    "csv=p=0",
+                    str(webm),
+                ],
+                check=True,
+                capture_output=True,
+                text=True,
             ).stdout.split()
             self.assertEqual(kinds.count("audio"), 1)
             self.assertTrue(json.loads((out / "manifest.json").read_text())["audio"])
             probe = subprocess.run(
                 [
-                    "ffprobe", "-v", "error", "-select_streams", "v:0",
-                    "-show_entries", "frame=best_effort_timestamp_time",
-                    "-of", "csv=p=0", str(webm),
+                    "ffprobe",
+                    "-v",
+                    "error",
+                    "-select_streams",
+                    "v:0",
+                    "-show_entries",
+                    "frame=best_effort_timestamp_time",
+                    "-of",
+                    "csv=p=0",
+                    str(webm),
                 ],
-                check=True, capture_output=True, text=True,
+                check=True,
+                capture_output=True,
+                text=True,
             )
             stamps = [float(line) for line in probe.stdout.splitlines() if line.strip()]
             self.assertGreater(len(stamps), 30)
@@ -382,20 +556,46 @@ class CaptureTest(unittest.TestCase):
             self.assertLess(stamps[-1], 5.5)
             audio_packets = subprocess.run(
                 [
-                    "ffprobe", "-v", "error", "-select_streams", "a:0",
-                    "-show_entries", "packet=pts_time,duration_time", "-of", "csv=p=0", str(webm),
+                    "ffprobe",
+                    "-v",
+                    "error",
+                    "-select_streams",
+                    "a:0",
+                    "-show_entries",
+                    "packet=pts_time,duration_time",
+                    "-of",
+                    "csv=p=0",
+                    str(webm),
                 ],
-                check=True, capture_output=True, text=True,
+                check=True,
+                capture_output=True,
+                text=True,
             ).stdout.split()
-            last_pts, last_duration = (float(v) for v in audio_packets[-1].split(",")[:2])
+            last_pts, last_duration = (
+                float(v) for v in audio_packets[-1].split(",")[:2]
+            )
             audio_seconds = last_pts + last_duration
             self.assertAlmostEqual(audio_seconds, stamps[-1], delta=0.5)
             self.assertAlmostEqual(audio_seconds, 4.0, delta=0.5)
-            for index, name in ((0, "frame-first.png"), (len(stamps) - 1, "frame-last.png")):
-                subprocess.check_call([
-                    "ffmpeg", "-y", "-i", str(webm), "-vf", f"select=eq(n\\,{index})",
-                    "-frames:v", "1", str(out / name),
-                ], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+            for index, name in (
+                (0, "frame-first.png"),
+                (len(stamps) - 1, "frame-last.png"),
+            ):
+                subprocess.check_call(
+                    [
+                        "ffmpeg",
+                        "-y",
+                        "-i",
+                        str(webm),
+                        "-vf",
+                        f"select=eq(n\\,{index})",
+                        "-frames:v",
+                        "1",
+                        str(out / name),
+                    ],
+                    stdout=subprocess.DEVNULL,
+                    stderr=subprocess.DEVNULL,
+                )
             video_first = count_tunic(png_rgba(out / "frame-first.png")[2])
             video_last = count_tunic(png_rgba(out / "frame-last.png")[2])
             self.assertLessEqual(video_first, 10)

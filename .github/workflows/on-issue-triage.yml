@@ -17,36 +17,13 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
-  resolve-trigger:
-    name: Resolve Trigger
+  verify-trigger:
+    name: Verify Trigger
     if: >-
       format('{0}:{1}', vars.AUTOMATION_LANES_ENABLED, vars.AUTOMATION_LANES_REPO_ENABLED) == 'true:true' &&
       (github.event_name == 'issues' || github.ref == 'refs/heads/main') &&
       !contains(github.event.issue.labels.*.name, 'needs-human') &&
       !contains(github.event.issue.labels.*.name, 'needs-owner-decision')
-    runs-on: ubuntu-slim
-    timeout-minutes: 5
-    permissions:
-      contents: read
-    outputs:
-      bot-sender-ids: ${{ steps.actor.outputs['bot-sender-ids'] }}
-    steps:
-      - name: Check out lane vocabulary
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-          sparse-checkout: |
-            /.github/scripts/lib/lane-vocabulary.mjs
-            /.github/scripts/pr-merge/merge-holds.mjs
-          sparse-checkout-cone-mode: false
-      - name: Emit bot sender ID
-        id: actor
-        run: node .github/scripts/lib/lane-vocabulary.mjs --emit-actions-bot-id
-
-  verify-trigger:
-    name: Verify Trigger
-    needs: [resolve-trigger]
-    if: ${{ !cancelled() && needs.resolve-trigger.outputs['bot-sender-ids'] != '' }}
     cache-mode: none
     permissions:
       actions: read
@@ -54,8 +31,8 @@ jobs:
       issues: read
     uses: melodic-software/ci-workflows/.github/workflows/verify-trigger.yml@main
     with:
-      runner: ubuntu-24.04
-      options-json: ${{ format('{{"bot-sender-ids":{0}}}', toJSON(needs.resolve-trigger.outputs['bot-sender-ids'])) }}
+      runner: ubuntu-slim
+      options-json: ${{ format('{{"bot-sender-ids":{0}}}', toJSON(github.event.sender.login == 'github-actions[bot]' && format('{0}', github.event.sender.id) || '')) }}
 
   triage-work-item:
     name: Triage Work Item
@@ -73,11 +50,10 @@ jobs:
     uses: melodic-software/ci-workflows/.github/workflows/triage-work-item.yml@main
     with:
       agent-runner: ubuntu-24.04
-      control-runner: ubuntu-24.04
+      control-runner: ubuntu-slim
       issue-number: ${{ inputs['issue-number'] || format('{0}', github.event.issue.number) }}
       options-json: ${{ format('{{"role":"issue-lane","config-path":"automation.json","broker-url":{0},"broker-audience":{1},"traceparent":{2}}}', toJSON(vars.LANES_BROKER_URL), toJSON(vars.LANES_BROKER_AUDIENCE), toJSON(needs.verify-trigger.outputs.traceparent)) }}
     secrets:
-      CLAUDE_API_KEY: ${{ secrets.ISSUE_LANE_CLAUDE_API_KEY }}
       CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.ISSUE_LANE_CLAUDE_CODE_OAUTH_TOKEN }}
       FALLBACK_CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.FALLBACK_CLAUDE_CODE_OAUTH_TOKEN }}
       CUSTOM_AGENT_TOKEN: ${{ secrets.CUSTOM_AGENT_TOKEN }}

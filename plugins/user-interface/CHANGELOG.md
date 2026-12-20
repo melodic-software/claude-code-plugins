@@ -3,6 +3,18 @@
 All notable changes to the `user-interface` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [0.31.5] - 2026-12-20
+
+### Changed
+
+- Refactor functions exceeding `max-params` (5) to options objects (Part 1/2).
+
+- `reference/types/web/icons.md` item 10 now links reference-image requests routed to an outside agent to `/multi-agent:route` step 10 for pre-inspection, unchanged-upload disclosure, and Codex-only absolute-path passing.
+
+- Shared `prerequisites.mjs` synced where this plugin carries it: supports optional row `platforms`, optional `launcher_supplied` `env` rows, and probe path/option expansion (`${CLAUDE_PLUGIN_ROOT}`, `${CLAUDE_PLUGIN_DATA}`, `${CLAUDE_PROJECT_DIR}`, `${user_config.<key>}`) without downgrading required rows. No other change to this plugin.
+
+- Sync `config-cascade.mjs` with explicit nullable-branch opt-out clearing and `do_not_merge` array unioning.
+
 ## [0.31.4] - 2026-12-19
 
 ### Changed

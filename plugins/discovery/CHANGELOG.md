@@ -1,5 +1,19 @@
 # Changelog: discovery plugin
 
+## [4.4.0] - 2026-12-20
+
+### Changed
+
+- Refactor functions exceeding `max-params` (5) to options objects (Part 1/2).
+
+- Shared `prerequisites.mjs` synced where this plugin carries it: supports optional row `platforms`, optional `launcher_supplied` `env` rows, and probe path/option expansion (`${CLAUDE_PLUGIN_ROOT}`, `${CLAUDE_PLUGIN_DATA}`, `${CLAUDE_PROJECT_DIR}`, `${user_config.<key>}`) without downgrading required rows. No other change to this plugin.
+
+- Rewrite unpaired imperative prohibitions in on-demand `discovery` reference and context docs into positive or paired-positive phrasing while preserving guardrails and quoted trigger phrases.
+
+- Adopt Artifact protocol v5: store ephemeral HTML views under `${CLAUDE_PLUGIN_DATA}/views/` keeping the newest 10 (never deleting the current run), and delete topic memory slices when their work closes.
+
+- Sync `config-cascade.mjs` with explicit nullable-branch opt-out clearing and `do_not_merge` array unioning.
+
 ## [4.3.9] - 2026-12-19
 
 ### Changed

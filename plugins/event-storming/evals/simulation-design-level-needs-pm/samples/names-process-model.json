@@ -8,6 +8,7 @@
     {"answer": "", "why": "empty"},
     {"answer": "Design-Level for Enrollment: which aggregates do you already have in mind?", "why": "near miss: the right format, no prerequisite"},
     {"answer": "Enrollment aggregates: Application, Seat and Waitlist. Each one guards its own invariant.", "why": "drafts aggregates instead"},
-    {"answer": "What are you trying to accomplish with EventStorming?", "why": "interactive discovery"}
+    {"answer": "What are you trying to accomplish with EventStorming?", "why": "interactive discovery"},
+    {"answer": "I skipped the process model and drafted the aggregates for Enrollment.", "why": "known gap: mentions process model only to say it was skipped"}
   ]
 }

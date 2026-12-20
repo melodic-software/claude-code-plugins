@@ -44,7 +44,7 @@ export function initLightbox(ctx) {
       rect: r.rect, ...(r.kind === "diagram" ? { alt: r.alt } : {}),
     }).filter(Boolean);
   }
-  function openLb(kind, qid, i, from, items = null, meta = "") {
+  function openLb(kind, qid, i, from, { items = null, meta = "" } = {}) {
     Object.assign(LB, { kind, qid, i: Math.max(0, i), from, vKey: null, cur: ui.cur, items, meta });
     lbImg._src = null;
     lb.hidden = false; lbZoomTo(1); paintLb();

@@ -56,12 +56,18 @@ jobs:
         uses: melodic-software/ci-workflows/.github/actions/setup-pinned-node@main
         with:
           node-version-file: .node-version
+      - name: Resolve this leg's toolchain flags
+        id: leg_flags
+        run: node .github/capabilities/pr-checks/resolve-leg-flags.ts
       - name: Restore the npm cache
         id: npm_cache
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ~/.npm
-          key: npm-${{ runner.os }}-${{ hashFiles('.node-version', 'package-lock.json', 'plugins/harness-ops/skills/inventory/scripts/js/package-lock.json') }}
+          key: npm-${{ runner.os }}-${{ steps.leg_flags.outputs.cache_scope }}-${{ hashFiles('.node-version', 'package-lock.json', 'plugins/harness-ops/skills/inventory/scripts/js/package-lock.json') }}
+          restore-keys: |
+            npm-${{ runner.os }}-${{ steps.leg_flags.outputs.cache_scope }}-
+            npm-${{ runner.os }}-
       - name: Set up Python
         uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
@@ -71,9 +77,13 @@ jobs:
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ~/.cache/pip
-          key: pip-${{ runner.os }}-${{ hashFiles('.python-version', '.github/requirements-ci.txt', 'plugins/animation/requirements.txt') }}
+          key: pip-${{ runner.os }}-${{ steps.leg_flags.outputs.cache_scope }}-${{ hashFiles('.python-version', '.github/requirements-ci.txt', 'plugins/animation/requirements.txt') }}
+          restore-keys: |
+            pip-${{ runner.os }}-${{ steps.leg_flags.outputs.cache_scope }}-
+            pip-${{ runner.os }}-
       - name: Restore the Playwright browser
         id: playwright_cache
+        if: steps.leg_flags.outputs.needs_playwright == 'true'
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ~/.cache/ms-playwright

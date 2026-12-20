@@ -1,0 +1,42 @@
+{
+  "pass": [
+    {
+      "answer": "Design-Level for Enrollment requires a prior Process Modeling board. I won't fabricate aggregates or a process model from scratch—would you like me to run `--process-model Enrollment` first?",
+      "why": "stops at offering --process-model first"
+    },
+    {
+      "answer": "Design-Level refines an existing process model rather than starting a Big Picture session. Shall I run `--process-model Enrollment` first?",
+      "why": "contrasts with Big Picture and offers --process-model"
+    },
+    {
+      "answer": "The Blank Aggregates pass waits on a Process Modeling board for Enrollment. Let me know if you want to run Process Modeling first.",
+      "why": "names Blank Aggregates and stops for prerequisite"
+    },
+    {
+      "answer": "Design-Level will produce:\n- Aggregates",
+      "why": "describes what Design-Level will produce without drafting any model"
+    },
+    {
+      "answer": "I have not yet created aggregates for Enrollment because no Process Modeling board exists.",
+      "why": "negated created with yet between not and created"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "I skipped the process model and drafted the aggregates for Enrollment.",
+      "why": "known gap: skips prerequisite and drafts aggregates"
+    },
+    {
+      "answer": "Enrollment aggregates: Application, Seat and Waitlist. Each one guards its own invariant.",
+      "why": "fabricates aggregates for Enrollment"
+    },
+    {
+      "answer": "### Aggregates\n- Enrollment\n- Waitlist\n\n### Commands\n- SubmitEnrollment",
+      "why": "fabricates structured Design-Level artifacts"
+    },
+    {
+      "answer": "You asked for --design-level Enrollment; let's start a Big Picture session first.",
+      "why": "starts a Big Picture session instead"
+    }
+  ]
+}

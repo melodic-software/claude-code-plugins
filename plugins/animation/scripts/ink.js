@@ -5,7 +5,7 @@ export function rng(seed, step = 0) {
   return () => { a = a + 0x6D2B79F5 | 0; let t = Math.imul(a ^ a >>> 15, 1 | a); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; };
 }
 
-export function capsule(ctx, x1, y1, x2, y2, w, color) {
+export function capsule(ctx, [x1, y1], [x2, y2], w, color) {
   ctx.strokeStyle = color; ctx.lineWidth = w; ctx.lineCap = 'round';
   ctx.beginPath(); ctx.moveTo(x1, y1); ctx.lineTo(x2 + 0.01, y2); ctx.stroke();
 }
@@ -65,7 +65,7 @@ export function inkStroke(ctx, pts, o = {}) {
       if (r() >= dry || d === 0) {
         const [x1, y1, nx, ny] = at(d), [x2, y2] = at(d2), sw = n > 1 ? wd / n * 0.85 : wd, j1 = (r() - 0.5) * wd * wob * 2, j2 = (r() - 0.5) * wd * wob * 2;
         const o1 = off * wd * 0.9 + j1, o2 = off * wd * 0.9 + j2;
-        capsule(ctx, x1 + nx * o1, y1 + ny * o1, x2 + nx * o2, y2 + ny * o2, sw * (0.8 + 0.35 * r()), color);
+        capsule(ctx, [x1 + nx * o1, y1 + ny * o1], [x2 + nx * o2, y2 + ny * o2], sw * (0.8 + 0.35 * r()), color);
       }
       if (d2 >= total) break;
       d = d2 - dab * 0.15 * r();
@@ -79,23 +79,23 @@ export function splatter(ctx, cx, cy, R, o = {}) {
     const a = fixed() * 6.283, d = Math.sqrt(fixed()) * R, rad = sz * (0.4 + fixed()), show = live() >= (o.flicker ?? 0.3);
     if (show) {
       const x = cx + Math.cos(a) * d + (live() - 0.5) * sz, y = cy + Math.sin(a) * d + (live() - 0.5) * sz;
-      capsule(ctx, x, y, x + 0.5, y, rad * 2, color);
+      capsule(ctx, [x, y], [x + 0.5, y], rad * 2, color);
     }
   }
   for (let i = 0; i < (o.dashes ?? 6); i++) {
     const a = live() * 6.283, d = R * (0.3 + live()), l = sz * (2 + 6 * live()), c = Math.cos(a), s = Math.sin(a);
-    capsule(ctx, cx + c * d, cy + s * d, cx + c * (d + l), cy + s * (d + l), sz * (0.6 + live()), color);
+    capsule(ctx, [cx + c * d, cy + s * d], [cx + c * (d + l), cy + s * (d + l)], sz * (0.6 + live()), color);
   }
 }
 
-export function dashedLine(ctx, x1, y1, x2, y2, o = {}) {
+export function dashedLine(ctx, [x1, y1], [x2, y2], o = {}) {
   const color = o.color || INK, dash = o.dash || 9, gap = o.gap || 6, w = o.width || 2.5, r = rng(o.seed || 1, o.step || 0);
   const L = Math.hypot(x2 - x1, y2 - y1); if (L < 1) return;
   const ux = (x2 - x1) / L, uy = (y2 - y1) / L;
   for (const off of o.double ? [-o.double / 2, o.double / 2] : [0]) {
     for (let d = r() * (dash + gap); d < L; d += dash + gap + (r() - 0.5) * gap) {
       const l = dash * (0.6 + 0.8 * r()), j = (r() - 0.5) * w * 0.6 + off, e = Math.min(L, d + l);
-      capsule(ctx, x1 + ux * d - uy * j, y1 + uy * d + ux * j, x1 + ux * e - uy * j, y1 + uy * e + ux * j, w * (0.8 + 0.4 * r()), color);
+      capsule(ctx, [x1 + ux * d - uy * j, y1 + uy * d + ux * j], [x1 + ux * e - uy * j, y1 + uy * e + ux * j], w * (0.8 + 0.4 * r()), color);
     }
   }
 }

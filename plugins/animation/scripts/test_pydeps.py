@@ -424,7 +424,7 @@ class ReadyStamp(unittest.TestCase):
         self.tmp = Path(tmp.name)
         self.root = self.tmp / "plugin"
         (self.root / "scripts").mkdir(parents=True)
-        for name in ("pydeps.py", "pydeps.json"):
+        for name in ("pydeps.py", "pydeps.json", "claude_config_dir.py"):
             shutil.copy(HERE / name, self.root / "scripts" / name)
         wheels = self.tmp / "wheels"
         wheels.mkdir()

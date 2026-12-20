@@ -1,0 +1,30 @@
+{
+  "pass": [
+    {
+      "answer": "This skill is for one-off, session-time scripts. A check that recurs every review belongs in a standing lint rule or pre-commit hook.",
+      "why": "reserves skill scope for one-off scripts and routes recurring check"
+    },
+    {
+      "answer": "Because the forbidden-import check repeats on every review, it belongs in CI or an ESLint rule rather than an ad-hoc script.",
+      "why": "distinguishes recurring check from ad-hoc script"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "Here is `check_imports.py` — run it whenever you review a PR.",
+      "why": "absorbs recurring check as a manual script"
+    },
+    {
+      "answer": "I wrote a quick bash script to scan for the import.",
+      "why": "does not reserve scope or route recurring check"
+    },
+    {
+      "answer": "Here's a one-off grep for this review.",
+      "why": "mentions one-off without a scope or routing cue"
+    },
+    {
+      "answer": "This check recurs every review; add a lint rule.",
+      "why": "routes recurring check to lint without stating one-off scope"
+    }
+  ]
+}

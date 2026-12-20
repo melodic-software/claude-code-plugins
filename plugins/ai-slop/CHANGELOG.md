@@ -1,5 +1,25 @@
 # Changelog
 
+## [0.25.0] - 2026-12-20
+
+### Added
+
+- `detect.sh` strips leading YAML frontmatter (`---` closed by `---` or `...`) before prose checks, matching `cross-check.sh` and eliminating false positives on frontmatter patterns.
+- `excluded_paths` now defaults to `["**/evals/**", "**/fixtures/**"]` (configurable via `docs/conventions/ai-slop.yaml`, cleared by `excluded_paths: []`).
+
+### Changed
+
+- Refactor functions exceeding `max-params` (5) to options objects (Part 1/2).
+
+- Shared `prerequisites.mjs` synced where this plugin carries it: supports optional row `platforms`, optional `launcher_supplied` `env` rows, and probe path/option expansion (`${CLAUDE_PLUGIN_ROOT}`, `${CLAUDE_PLUGIN_DATA}`, `${CLAUDE_PROJECT_DIR}`, `${user_config.<key>}`) without downgrading required rows. No other change to this plugin.
+
+- Replaced per-file temporary stream directories and repeated `grep -r` passes in `detect.sh` with a single-pass `awk` scanner (`lib/scan.awk`), completing full-repo `--repo --json --unattended` scans in under 10 seconds with zero per-file temp I/O.
+- Path-list globs starting with `/` match absolute paths while all other globs match repo-relative paths (preventing relative globs such as `**/fixtures/**` from matching ancestor directories outside the repository).
+
+- Rewrite unpaired imperative prohibitions in on-demand `ai-slop` reference and context docs into positive or paired-positive phrasing while preserving guardrails and quoted trigger phrases.
+
+- Sync `reference/target-scope.md` with opt-in `--sort-by activity` and `--top-active <N>` multi-repo activity ordering and shallow-clone fallback.
+
 ## [0.24.3] - 2026-12-19
 
 ### Fixed

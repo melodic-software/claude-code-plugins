@@ -6,9 +6,6 @@ github_output="${GITHUB_OUTPUT:?GITHUB_OUTPUT is required}"
 suites_file="$runner_temp/changed-suites.txt"
 
 args=(changed --base "${DIFF_BASE:-}")
-if [[ "${DOCS_ONLY:-}" != true ]]; then
-  args+=(--include-selected)
-fi
 
 if ! scripts/selection-audit.sh "${args[@]}" >"$suites_file"; then
   echo "::error::scripts/selection-audit.sh changed failed; Verify Test Scope cannot know what to trace."

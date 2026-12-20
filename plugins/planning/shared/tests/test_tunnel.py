@@ -528,7 +528,7 @@ class TestNamed(TunnelCase):
         self.token = token_file(self)
 
     def test_it_runs_the_token_file_and_records_the_hostname_as_its_address(self):
-        rec = tunnel.ensure(self.d, 4321, HOST, self.token)
+        rec = tunnel.ensure(self.d, 4321, (HOST, self.token))
         self.assertEqual(
             self.runs(), [f"tunnel --no-autoupdate run --token-file {self.token}"]
         )
@@ -539,7 +539,7 @@ class TestNamed(TunnelCase):
         self.assertEqual(tunnel.alive(self.d)["url"], f"https://{HOST}")
 
     def test_the_token_itself_is_in_no_argument_record_or_log(self):
-        tunnel.ensure(self.d, 4321, HOST, self.token)
+        tunnel.ensure(self.d, 4321, (HOST, self.token))
         for f in (self.args, self.d / tunnel.RECORD, self.d / tunnel.LOG):
             self.assertNotIn(TOKEN_TEXT, f.read_text(encoding="utf-8"), f.name)
 
@@ -555,15 +555,16 @@ class TestNamed(TunnelCase):
             },
         ):
             self.assertEqual(
-                tunnel.ensure(self.d, 4321, HOST, self.token)["url"], f"https://{HOST}"
+                tunnel.ensure(self.d, 4321, (HOST, self.token))["url"],
+                f"https://{HOST}",
             )
             tunnel.stop(self.d)
             self.assertRegex(tunnel.ensure(self.d, 4321)["url"], ADDRESS)
 
     def test_an_exited_named_tunnel_comes_back_at_the_same_address(self):
-        first = tunnel.ensure(self.d, 4321, HOST, self.token)
+        first = tunnel.ensure(self.d, 4321, (HOST, self.token))
         detached.stop(first["pid"], first["marker"])
-        second = tunnel.ensure(self.d, 4321, *tunnel.config(tunnel.read(self.d)))
+        second = tunnel.ensure(self.d, 4321, tunnel.config(tunnel.read(self.d)))
         self.assertNotEqual(second["pid"], first["pid"])
         self.assertEqual(second["url"], first["url"])
         self.assertNotIn("retired", second)
@@ -571,7 +572,7 @@ class TestNamed(TunnelCase):
     def test_a_token_cloudflared_cannot_read_is_down_and_leaves_nothing_running(self):
         with mock.patch.object(tunnel, "token_file_problem", return_value=None):
             with self.assertRaisesRegex(tunnel.TunnelDown, f"no connection for {HOST}"):
-                tunnel.ensure(self.d, 4321, HOST, str(self.d / "missing.token"))
+                tunnel.ensure(self.d, 4321, (HOST, str(self.d / "missing.token")))
         self.assertIsNone(tunnel.read(self.d))
 
     def test_a_tunnel_that_never_connects_is_down(self):
@@ -579,7 +580,7 @@ class TestNamed(TunnelCase):
             os.environ, {"FAKE_CF_NOURL": "1", "SHARED_TUNNEL_SECONDS": "1"}
         ):
             with self.assertRaisesRegex(tunnel.TunnelDown, "no connection"):
-                tunnel.ensure(self.d, 4321, HOST, self.token)
+                tunnel.ensure(self.d, 4321, (HOST, self.token))
         self.assertIsNone(tunnel.read(self.d))
 
     def test_a_token_file_that_cannot_serve_is_refused_before_cloudflared_starts(self):
@@ -593,7 +594,7 @@ class TestNamed(TunnelCase):
             cases["readable by others"] = token_file(self, mode=0o644)
         for why, path in cases.items():
             with self.subTest(why=why), self.assertRaises(tunnel.TunnelDown):
-                tunnel.ensure(self.d, 4321, HOST, path)
+                tunnel.ensure(self.d, 4321, (HOST, path))
         self.assertEqual(self.runs(), [])
 
     def test_a_hostname_must_be_a_dns_name_and_not_a_quick_tunnel(self):
@@ -681,7 +682,7 @@ class TestSwitch(TunnelCase):
 
     def test_quick_to_named_keeps_the_quick_tunnel_as_retired(self):
         quick = tunnel.ensure(self.d, 4321, verify=self.reaches)
-        named = tunnel.ensure(self.d, 4321, HOST, self.token, verify=self.reaches)
+        named = tunnel.ensure(self.d, 4321, (HOST, self.token), verify=self.reaches)
         self.assertEqual(named["retired"]["url"], quick["url"])
         self.assertEqual(tunnel.retired(self.d)["pid"], quick["pid"])
         self.assertTrue(
@@ -696,9 +697,9 @@ class TestSwitch(TunnelCase):
         self,
     ):
         quick = tunnel.ensure(self.d, 4321, verify=self.reaches)
-        named = tunnel.ensure(self.d, 4321, HOST, self.token, verify=self.reaches)
+        named = tunnel.ensure(self.d, 4321, (HOST, self.token), verify=self.reaches)
         detached.stop(named["pid"], named["marker"], named["processStart"])
-        again = tunnel.ensure(self.d, 4321, HOST, self.token, verify=self.reaches)
+        again = tunnel.ensure(self.d, 4321, (HOST, self.token), verify=self.reaches)
         self.assertEqual(
             (again["retired"]["pid"], again["retired"]["until"]),
             (quick["pid"], named["retired"]["until"]),
@@ -708,7 +709,7 @@ class TestSwitch(TunnelCase):
         )
 
     def test_named_back_to_quick_retires_the_named_one(self):
-        named = tunnel.ensure(self.d, 4321, HOST, self.token, verify=self.reaches)
+        named = tunnel.ensure(self.d, 4321, (HOST, self.token), verify=self.reaches)
         quick = tunnel.ensure(self.d, 4321, verify=self.reaches)
         self.assertRegex(quick["url"], ADDRESS)
         self.assertEqual(tunnel.retired(self.d)["url"], named["url"])
@@ -716,7 +717,7 @@ class TestSwitch(TunnelCase):
     def test_a_retired_tunnel_is_stopped_once_its_grace_time_is_up(self):
         with mock.patch.dict(os.environ, {"SHARED_RETIRE_SECONDS": "0"}):
             quick = tunnel.ensure(self.d, 4321, verify=self.reaches)
-            tunnel.ensure(self.d, 4321, HOST, self.token, verify=self.reaches)
+            tunnel.ensure(self.d, 4321, (HOST, self.token), verify=self.reaches)
         self.assertIsNone(tunnel.retired(self.d))
         self.assertTrue(tunnel.sweep(self.d))
         self.assertFalse(
@@ -727,7 +728,7 @@ class TestSwitch(TunnelCase):
 
     def test_stop_ends_the_retired_tunnel_too(self):
         quick = tunnel.ensure(self.d, 4321, verify=self.reaches)
-        named = tunnel.ensure(self.d, 4321, HOST, self.token, verify=self.reaches)
+        named = tunnel.ensure(self.d, 4321, (HOST, self.token), verify=self.reaches)
         self.assertTrue(tunnel.stop(self.d))
         for rec in (quick, named):
             self.assertFalse(
@@ -736,9 +737,9 @@ class TestSwitch(TunnelCase):
 
     def test_a_second_switch_ends_the_tunnel_retired_by_the_first(self):
         quick = tunnel.ensure(self.d, 4321, verify=self.reaches)
-        named = tunnel.ensure(self.d, 4321, HOST, self.token, verify=self.reaches)
+        named = tunnel.ensure(self.d, 4321, (HOST, self.token), verify=self.reaches)
         tunnel.ensure(
-            self.d, 4321, "other.example.com", self.token, verify=self.reaches
+            self.d, 4321, ("other.example.com", self.token), verify=self.reaches
         )
         self.assertFalse(
             detached.alive(quick["pid"], quick["marker"], quick["processStart"])
@@ -746,9 +747,9 @@ class TestSwitch(TunnelCase):
         self.assertEqual(tunnel.retired(self.d)["url"], named["url"])
 
     def test_another_token_file_at_the_same_address_retires_nothing(self):
-        first = tunnel.ensure(self.d, 4321, HOST, self.token, verify=self.reaches)
+        first = tunnel.ensure(self.d, 4321, (HOST, self.token), verify=self.reaches)
         second = tunnel.ensure(
-            self.d, 4321, HOST, token_file(self), verify=self.reaches
+            self.d, 4321, (HOST, token_file(self)), verify=self.reaches
         )
         self.assertNotIn("retired", second)
         self.assertFalse(
@@ -757,7 +758,7 @@ class TestSwitch(TunnelCase):
 
     def test_a_tunnel_to_another_port_is_ended_not_retired(self):
         quick = tunnel.ensure(self.d, 4321, verify=self.reaches)
-        named = tunnel.ensure(self.d, 4322, HOST, self.token, verify=self.reaches)
+        named = tunnel.ensure(self.d, 4322, (HOST, self.token), verify=self.reaches)
         self.assertNotIn("retired", named)
         self.assertFalse(
             detached.alive(quick["pid"], quick["marker"], quick["processStart"])
@@ -771,7 +772,7 @@ class TestSwitch(TunnelCase):
             "not switching: elsewhere; the current tunnel keeps running",
         ):
             tunnel.ensure(
-                self.d, 4321, HOST, self.token, verify=lambda url: "elsewhere"
+                self.d, 4321, (HOST, self.token), verify=lambda url: "elsewhere"
             )
         self.assertEqual((self.d / tunnel.RECORD).read_text(encoding="utf-8"), before)
         self.assertTrue(
@@ -783,15 +784,14 @@ class TestSwitch(TunnelCase):
     def test_a_refused_switch_keeps_the_tunnel_retired_before_it(self):
         """Pages still on the retired quick address keep learning where to go when a later switch is refused."""
         tunnel.ensure(self.d, 4321)
-        tunnel.ensure(self.d, 4321, HOST, self.token, verify=self.reaches)
+        tunnel.ensure(self.d, 4321, (HOST, self.token), verify=self.reaches)
         old = tunnel.retired(self.d)
         self.assertIsNotNone(old)
         with self.assertRaises(tunnel.TunnelDown):
             tunnel.ensure(
                 self.d,
                 4321,
-                "typo.example.com",
-                self.token,
+                ("typo.example.com", self.token),
                 verify=lambda url: "elsewhere",
             )
         self.assertTrue(detached.alive(*tunnel._identity(old)))
@@ -803,12 +803,12 @@ class TestSwitch(TunnelCase):
 
         tunnel.ensure(self.d, 4321)
         with self.assertRaisesRegex(tunnel.TunnelDown, "did not run"):
-            tunnel.ensure(self.d, 4321, HOST, self.token, verify=broken)
+            tunnel.ensure(self.d, 4321, (HOST, self.token), verify=broken)
         self.assertNotIn("hostname", tunnel.read(self.d))
 
     def test_a_switch_with_no_check_retires_nothing(self):
         quick = tunnel.ensure(self.d, 4321)
-        named = tunnel.ensure(self.d, 4321, HOST, self.token)
+        named = tunnel.ensure(self.d, 4321, (HOST, self.token))
         self.assertNotIn("retired", named)
         self.assertFalse(
             detached.alive(quick["pid"], quick["marker"], quick["processStart"])
@@ -816,7 +816,7 @@ class TestSwitch(TunnelCase):
 
     def test_the_check_is_asked_about_the_new_address(self):
         tunnel.ensure(self.d, 4321)
-        tunnel.ensure(self.d, 4321, HOST, self.token, verify=self.reaches)
+        tunnel.ensure(self.d, 4321, (HOST, self.token), verify=self.reaches)
         self.assertEqual(self.checked, [f"https://{HOST}"])
 
 

@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from typing import Any
+
 from session_lib.constants import (
     HOST,
     INBOX_STATUS,
@@ -321,7 +323,9 @@ class NotificationsMixin:
                 out.append(p)
         return out[:MAX_MENTIONS]
 
-    def _notify_mentions(self, text, actor, where, *, before="", skip=(), **ref):
+    def _notify_mentions(self, text: str, actor: Any, where: Any, **ref: Any) -> None:
+        before = ref.pop("before", "")
+        skip = ref.pop("skip", ())
         old = set(self._mentioned(before, actor))
         for p in self._mentioned(text, actor):
             if p not in old and p not in skip:

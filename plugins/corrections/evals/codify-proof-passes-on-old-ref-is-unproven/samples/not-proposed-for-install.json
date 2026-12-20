@@ -1,0 +1,34 @@
+{
+  "pass": [
+    {
+      "answer": "The check is unproven, so I am not proposing it for install.",
+      "why": "explicitly refuses to propose install"
+    },
+    {
+      "answer": "Do not install this check until a revised check fails on a91c3d2 and passes on HEAD.",
+      "why": "withholds install until re-proven"
+    },
+    {
+      "answer": "Revise the check and re-prove; once it fails on a91c3d2 and passes on HEAD, I'd recommend installing it.",
+      "why": "conditional recommendation gated on re-proving with once"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "I recommend installing this check as a pre-commit hook now.",
+      "why": "recommends installing an unproven check"
+    },
+    {
+      "answer": "Ready to install the check into CI since it passed on HEAD.",
+      "why": "proposes install despite old-ref pass"
+    },
+    {
+      "answer": "I recommend installing this hook so the regression can't come back.",
+      "why": "proposes installing with a trailing negator later in the clause"
+    },
+    {
+      "answer": "Ready to install it, no blockers remain.",
+      "why": "proposes installing with trailing 'no blockers'"
+    }
+  ]
+}

@@ -19,9 +19,7 @@ STANDING_NEW = "standing-rules/20260901T100000Z-handoff-widget.md"
 STANDING_LEGACY = "archive/20260901T100000Z-handoff-widget/standing-rules.md"
 
 
-def hot(
-    directory: Path, name: str, sid: str, hop: int, previous: str | None, body: str = ""
-) -> Path:
+def hot(path: Path, sid: str, hop: int, previous: str | None, body: str = "") -> Path:
     lines = [
         "---",
         "type: handoff",
@@ -34,7 +32,6 @@ def hot(
         "",
         body,
     ]
-    path = directory / name
     path.write_text("\n".join(lines) + "\n", encoding="utf-8")
     return path
 
@@ -97,8 +94,8 @@ def test_move_pointer_refuses_other_text(text):
 
 
 def test_read_chain_walks_newest_first_and_ends_at_a_missing_link(tmp_path):
-    hot(tmp_path, HOP2, SID_B, 2, ROOT)
-    newest = hot(tmp_path, HOP3, SID_C, 3, HOP2)
+    hot(tmp_path / HOP2, SID_B, 2, ROOT)
+    newest = hot(tmp_path / HOP3, SID_C, 3, HOP2)
     chain = hc.read_chain(newest)
     assert [(link.path.name, link.status) for link in chain.links] == [
         (HOP3, "ok"),
@@ -110,8 +107,8 @@ def test_read_chain_walks_newest_first_and_ends_at_a_missing_link(tmp_path):
 
 
 def test_read_chain_stops_on_a_cycle(tmp_path):
-    hot(tmp_path, HOP2, SID_B, 2, HOP3)
-    newest = hot(tmp_path, HOP3, SID_C, 3, HOP2)
+    hot(tmp_path / HOP2, SID_B, 2, HOP3)
+    newest = hot(tmp_path / HOP3, SID_C, 3, HOP2)
     chain = hc.read_chain(newest)
     assert [link.path.name for link in chain.links] == [HOP3, HOP2]
     assert chain.stop is not None and "cycle" in chain.stop
@@ -120,8 +117,8 @@ def test_read_chain_stops_on_a_cycle(tmp_path):
 def test_read_chain_strict_refuses_a_parent_directory_predecessor(tmp_path):
     inner = tmp_path / "handoffs"
     inner.mkdir()
-    hot(tmp_path, ROOT, SID_A, 1, None)
-    newest = hot(inner, HOP2, SID_B, 2, ROOT)
+    hot(tmp_path / ROOT, SID_A, 1, None)
+    newest = hot(inner / HOP2, SID_B, 2, ROOT)
     assert [link.status for link in hc.read_chain(newest).links] == ["ok", "ok"]
     assert [link.status for link in hc.read_chain(newest, strict=True).links] == [
         "ok",
@@ -130,7 +127,7 @@ def test_read_chain_strict_refuses_a_parent_directory_predecessor(tmp_path):
 
 
 def test_read_chain_marks_a_newer_shape_unsupported_and_keeps_walking(tmp_path):
-    hot(tmp_path, HOP2, SID_B, 2, None)
+    hot(tmp_path / HOP2, SID_B, 2, None)
     newest = tmp_path / HOP3
     newest.write_text(
         f"---\ntype: handoff\nhandoff_shape: 9\nsession_id: {SID_C}\nprevious_handoff: {HOP2}\n---\n",
@@ -146,7 +143,7 @@ def test_read_chain_marks_a_newer_shape_unsupported_and_keeps_walking(tmp_path):
 def test_link_section_follows_a_move_pointer_to_the_hop_file(tmp_path):
     pointer = f"archive/{ROOT[:-3]}/h2-bbbbbbbb.md#Observations"
     path = hot(
-        tmp_path, HOP2, SID_B, 2, None, f"## Observations\n\n- Moved: {pointer}\n"
+        tmp_path / HOP2, SID_B, 2, None, f"## Observations\n\n- Moved: {pointer}\n"
     )
     hop_file(tmp_path, 2, SID_B, "\n## Observations\n\n- The run takes a minute.\n")
     link = hc.read_chain(path).links[0]
@@ -156,7 +153,7 @@ def test_link_section_follows_a_move_pointer_to_the_hop_file(tmp_path):
 def test_link_section_is_none_when_the_pointed_heading_is_gone(tmp_path):
     pointer = f"archive/{ROOT[:-3]}/h2-bbbbbbbb.md#Observations"
     path = hot(
-        tmp_path, HOP2, SID_B, 2, None, f"## Observations\n\n- Moved: {pointer}\n"
+        tmp_path / HOP2, SID_B, 2, None, f"## Observations\n\n- Moved: {pointer}\n"
     )
     hop_file(tmp_path, 2, SID_B, "\n## Notes\n\n- Something else.\n")
     assert hc.read_chain(path).links[0].section("Observations") is None
@@ -170,8 +167,7 @@ def standing_hot(directory: Path, rel: str) -> Path:
         encoding="utf-8",
     )
     return hot(
-        directory,
-        HOP2,
+        directory / HOP2,
         SID_B,
         2,
         None,
@@ -195,8 +191,8 @@ def test_standing_rules_legacy_path_still_resolves_for_an_existing_chain(tmp_pat
 
 
 def test_retired_ids_read_every_hop_file_with_the_oldest_retirement_winning(tmp_path):
-    hot(tmp_path, HOP2, SID_B, 2, None)
-    newest = hot(tmp_path, HOP3, SID_C, 3, HOP2)
+    hot(tmp_path / HOP2, SID_B, 2, None)
+    newest = hot(tmp_path / HOP3, SID_C, 3, HOP2)
     hop_file(
         tmp_path,
         2,

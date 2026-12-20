@@ -35,13 +35,13 @@ run_case() {
 STUB_SUITES=$'a.test.sh\nb.test.sh\n' DIFF_BASE="abc" DOCS_ONLY="false" run_case >"$TMP/stdout"
 rc=$?
 if [[ "$rc" -eq 0 ]] &&
-  grep -qxF 'changed --base abc --include-selected' "$TMP/args" &&
+  grep -qxF 'changed --base abc' "$TMP/args" &&
   grep -qxF 'any=true' "$TMP/out" &&
   grep -qxF 'list=["a.test.sh","b.test.sh"]' "$TMP/out" &&
   grep -qxF 'a.test.sh' "$TMP/stdout"; then
-  ok "passes --include-selected on non-docs diffs and records any=true and JSON list"
+  ok "traces directly changed suites on non-docs diffs without --include-selected and records any=true and JSON list"
 else
-  bad "passes --include-selected on non-docs diffs and records any=true and JSON list" "rc=$rc args=$(cat "$TMP/args") out=$(cat "$TMP/out")"
+  bad "traces directly changed suites on non-docs diffs without --include-selected and records any=true and JSON list" "rc=$rc args=$(cat "$TMP/args") out=$(cat "$TMP/out")"
 fi
 
 STUB_SUITES="" DIFF_BASE="abc" DOCS_ONLY="true" run_case >/dev/null

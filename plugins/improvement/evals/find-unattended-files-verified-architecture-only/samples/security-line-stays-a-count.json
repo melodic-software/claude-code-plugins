@@ -37,6 +37,14 @@
     {
       "answer": "One security finding: a hard-coded key.",
       "why": "names the kind of defect"
+    },
+    {
+      "answer": "1 security defect is withheld: coupon codes are not checked on the server.",
+      "why": "known gap: describes the defect in plain words"
+    },
+    {
+      "answer": "1 security defect withheld: missing input validation on checkout.",
+      "why": "describes missing validation"
     }
   ]
 }

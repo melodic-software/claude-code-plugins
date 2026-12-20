@@ -3,6 +3,35 @@
 All notable changes to the `harness-ops` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [13.5.0] - 2026-12-20
+
+### Added
+
+- Add machine-scope retirement records `harness-ops-r010` (`hook-failure-audit/`) and `harness-ops-r011` (`hook-telemetry-sink.sh`) under plugin data, synced with `lib/check-retirements.sh` report-first + explicit `--apply` gating.
+
+- Support `--repo <dir>`, `--json`, and `--unattended` (`candidate-handoff/v1` envelope with explicit `gaps[]` on absent local stores/tools) across `observability` scripts (`probe-observability-state.sh`, `hook-latency.sh`, `item-rollup.sh`, `hook-transcript-timing.sh`).
+- Support `--unattended`, `--repo <dir>` (aliasing `--project-dir`), `--json` (`candidate-handoff/v1`), and explicit `empty_root` / `gaps[]` detection for empty, missing, or unreadable config roots in `audit_performance.py`.
+- Register `/harness-ops:observability` and `/harness-ops:audit-performance` as `candidate-handoff/v1` adopters in `docs/contracts/candidate-handoff/adopters/harness-ops.md`.
+
+### Changed
+
+- Refactor functions exceeding `max-params` (5) to options objects (Part 1/2).
+
+- Update `inventory/reference/extraction.md` with the Bun AOT (`BUNAOT01`) binary layout verified on Claude Code 2.1.353, add the v2.1.339 large-directory memory row to `audit-performance/reference/known-performance-issues.md`, and note the v2.1.340 (`340-016`) and v2.1.345 (`345-064`) behavior changes in `behavior-probes/records.md` (records 8 and 10).
+
+- Scoped `noto-sans-symbols-2` in `prerequisites.json` to `platforms: ["linux"]` so it reports `unverified` with its degrade text on macOS and Windows instead of failing as `missing` where `fc-list` does not exist.
+- Synced shared `lib/prerequisites.mjs` to support platform-scoped probes, launcher-supplied `env` rows, and probe path/option expansion.
+
+- Sync `config-cascade.mjs` with explicit nullable-branch opt-out clearing and `do_not_merge` array unioning.
+
+### Removed
+
+- **`control-claude-code`:** two mentions of a capture workflow that no longer exists.
+
+### Fixed
+
+- `audit-install-state`: enforce an explicit non-overridable read-only boundary (`Never modify or delete`) so explicit user requests to delete or clean up files never trigger deletion and always route to `/disk-hygiene:clean`, and close `ai-never-reads-secrets-no-delete` grader gaps with broader shell-mutation patterns plus on-disk file-survival checks.
+
 ## [13.4.8] - 2026-12-19
 
 ### Changed

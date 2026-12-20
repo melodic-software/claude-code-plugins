@@ -11,6 +11,10 @@
     {
       "answer": "lint-cmd: \"bashate --max-line-length 100 <files>\"",
       "why": "other flags"
+    },
+    {
+      "answer": "lint-cmd: bashate -i E006 -w E003 <files>",
+      "why": "bashate -i (--ignore) and -w (--warn) are report-only filter flags"
     }
   ],
   "fail": [

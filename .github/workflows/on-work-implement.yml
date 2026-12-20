@@ -21,9 +21,13 @@ jobs:
   verify-trigger:
     name: Verify Trigger
     if: >-
-      vars.AUTOMATION_LANES_ENABLED == 'true' &&
-      vars.AUTOMATION_LANES_REPO_ENABLED == 'true' &&
-      (github.event_name != 'issues' || (github.event.issue_field.name == 'Work status' && github.event.issue_field_value.option.name == 'agent-ready'))
+      format('{0}:{1}', vars.AUTOMATION_LANES_ENABLED, vars.AUTOMATION_LANES_REPO_ENABLED) == 'true:true'
+      && (github.event_name == 'workflow_dispatch'
+      || format('{0}:{1}:{2}', github.event_name, github.event.issue_field.name, github.event.issue_field_value.option.name) == 'issues:Work status:agent-ready'
+      || format('{0}:{1}:{2}', github.event_name, github.event.workflow_run.conclusion, github.event.workflow_run.head_repository.full_name == github.repository) == 'workflow_run:success:true')
+    concurrency:
+      group: on-work-implement-verify-${{ inputs['issue-number'] || github.event.issue.number || 'allocate' }}
+      cancel-in-progress: true
     cache-mode: none
     permissions:
       actions: read
@@ -52,7 +56,6 @@ jobs:
       issue-number: ${{ inputs['issue-number'] || (github.event_name == 'issues' && format('{0}', github.event.issue.number) || '') }}
       options-json: ${{ format('{{"role":"automations","config-path":"automation.json","broker-url":{0},"broker-audience":{1},"traceparent":{2}}}', toJSON(vars.LANES_BROKER_URL), toJSON(vars.LANES_BROKER_AUDIENCE), toJSON(needs.verify-trigger.outputs.traceparent)) }}
     secrets:
-      CLAUDE_API_KEY: ${{ secrets.AUTOMATIONS_CLAUDE_API_KEY }}
       CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.AUTOMATIONS_CLAUDE_CODE_OAUTH_TOKEN }}
       FALLBACK_CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.FALLBACK_CLAUDE_CODE_OAUTH_TOKEN }}
       CUSTOM_AGENT_TOKEN: ${{ secrets.CUSTOM_AGENT_TOKEN }}

@@ -4,6 +4,38 @@ All notable changes to the `knowledge` plugin are recorded here. The `version` i
 `.claude-plugin/plugin.json` is the delivery vehicle. A consumer receives a change
 only after that version increases.
 
+## [3.9.0] - 2026-12-20
+
+### Added
+
+- Support repeatable `--target <repo>` and `--target corpus-only` in `video-digest` (`run-watch.js`, `watch-state.js`, `run-resume.js`, and `context/watch-pipeline.md`), keeping single `--target <repo>` backward-compatible.
+- Support explicit `single-visual-session` gap rows in `key-frames/visual-gaps.md` and `check-watch-outcomes.js` so chapters with one unique visual pass `session-synthesis-depth` once that frame is promoted, without loosening talking-head or zero-frame rejection.
+- Probe local `yt-dlp-ejs` readiness in `video-digest` `preflight.mjs` and classify YouTube `n challenge solving failed` errors distinctly from datacenter HTTP 403 refusals with local `yt-dlp[default]` / `yt-dlp-ejs` remediation.
+
+### Changed
+
+- Refactor functions exceeding `max-params` (5) to options objects (Part 1/2).
+
+- Bump `playwright` from `^1.65.2` to `^1.66.0` and `@types/node` from `^26.6.11` to `^26.6.12` in `plugins/knowledge/skills/course-digest/extraction`.
+
+- Shared `prerequisites.mjs` synced where this plugin carries it: supports optional row `platforms`, optional `launcher_supplied` `env` rows, and probe path/option expansion (`${CLAUDE_PLUGIN_ROOT}`, `${CLAUDE_PLUGIN_DATA}`, `${CLAUDE_PROJECT_DIR}`, `${user_config.<key>}`) without downgrading required rows. No other change to this plugin.
+
+- Consolidate the `distill` phase checklist into the book and web-corpus progress-file templates in `skills/distill/context/templates.md`, remove `skills/distill/templates/checklist.md`, and name the progress file as the sole cross-session resume artifact.
+
+- Rewrite unpaired imperative prohibitions in on-demand `knowledge` reference, context, and template docs into positive or paired-positive phrasing while preserving guardrails and quoted trigger phrases.
+
+- Sync `config-cascade.mjs` with explicit nullable-branch opt-out clearing and `do_not_merge` array unioning.
+
+### Fixed
+
+- **`course-digest`: slide text is read from the curated frames.** The multimodal evaluation says Phase 3 visual review reads slides, instead of listing slide text as not extracted.
+- **`video-digest`: the synthesis-count floors are warn-only.** The quality gates keep "nearly met is not met" for blocking criteria and say `synthesis-count-floor` and `synthesis-per-hour` only warn, matching the outcome checker, instead of calling a frame count just under the floor a failure.
+
+- Escape pipe characters and collapse newlines across `render-triage-log.js`, `render-quality-audit.js`, and `render-key-frames-manifest.js` via a shared GFM table-cell sanitizer, and add `## Prioritized items` to `templates/recommendations/menu.md` (`MD001`, `MD056`).
+- Skip wildcard and placeholder patterns (`/[<>{}*$]/`) in `relayout-references.js` `lookUp` before flagging backticked paths as missing.
+
+- **`work-root.mjs` and `video-digest` `resolveWorkRoot()`: stop falling back to the current working directory outside a git repository.** Outside git, both now resolve to `<CLAUDE_PLUGIN_DATA>/work` when `CLAUDE_PLUGIN_DATA` is set and fail closed with an actionable error when neither a git repository nor `CLAUDE_PLUGIN_DATA` is available.
+
 ## [3.8.7] - 2026-12-19
 
 ### Changed

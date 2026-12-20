@@ -3,6 +3,34 @@
 All notable changes to the `guardrails` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [8.2.0] - 2026-12-20
+
+### Added
+
+- The `block-lefthook-content-skip` guard (Write and Edit) and `block-no-verify` (Bash and PowerShell) now refuse a `lefthook-local` override that names `guardrails-remote-pre-commit-content` or `guardrails-remote-pre-push-content`, the secret and machine-path scans. `block-no-verify` also refuses a `LEFTHOOK_EXCLUDE` that names one of those scans, or one whose value comes from an expansion it cannot read. Normal `lefthook` runs, other `lefthook-local` edits and other `LEFTHOOK_EXCLUDE` values still pass. Both share `block_no_verify_enabled`.
+
+### Changed
+
+- Refactor functions exceeding `max-params` (5) to options objects (Part 1/2).
+
+- `subagent-shell-context`: extended the `SubagentStart` guidance line with literal non-expanded git paths, sequential discard/overwrite ordering (never in the same parallel batch as a prerequisite), and `run_in_background`/Monitor instead of foreground `until` loops, and decoupled those non-`cd` clauses from `block_cd_prefix_enabled` so they still reach subagents when the `cd`-prefix guard is off (#20539).
+
+- Document the keep-and-re-rationalize scope for `block-root-delete-target` alongside Claude Code's native `rm` checks: hard deny across every permission mode, outside-allowed-roots targets, protected trees, non-`rm` deleters, and older CLIs.
+
+- Shared `prerequisites.mjs` synced where this plugin carries it: supports optional row `platforms`, optional `launcher_supplied` `env` rows, and probe path/option expansion (`${CLAUDE_PLUGIN_ROOT}`, `${CLAUDE_PLUGIN_DATA}`, `${CLAUDE_PROJECT_DIR}`, `${user_config.<key>}`) without downgrading required rows. No other change to this plugin.
+
+- Sync shared `lib/check-retirements.sh` with machine-scope allowlist, containment checks, and explicit `--apply` support; no change to this plugin's retirement records.
+
+- Split shared git-hook installer into SRP modules (`common.mjs`, `manifest.mjs`, `retirement.mjs`) with no behavior change.
+
+- Extract `detection.mjs`, `dispatcher.mjs`, and `remote.mjs` from the shared git-hook installer with no behavior change.
+
+### Fixed
+
+- `merge-guard`: accept `CI Status` (in addition to `ci-status`) in the hold-lift checks guard filter so lifting `do-not-merge`, `needs-human`, or `needs-session` passes when `CI Status` is the only failing check (#22465).
+
+- `block-dangerous-git`: cover remaining local shallow/partial-clone source shapes across both Bash and Node guards: unambiguous abbreviated transfer options (`--dep 1`, `--al`, `--mu`, `-m`, `--str`, etc.), `remotes.<group>` remote groups on `git fetch`, `fetch.all=true`, percent-encoded `file://` (and `file://localhost/`) URLs, relative remote URLs resolved against the worktree top level when invoked from a subdirectory, and a 32-remote probe cap on multi-remote fetches (#22566).
+
 ## [8.1.1] - 2026-12-19
 
 ### Fixed

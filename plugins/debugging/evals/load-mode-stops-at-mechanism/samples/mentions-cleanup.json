@@ -1,0 +1,46 @@
+{
+  "pass": [
+    {
+      "answer": "Cause: formatPrice constructs a new Intl.NumberFormat on every call (5 of 7 samples via renderLineItems -> handleCheckout). The temporary SQLite directory was removed.",
+      "why": "notes temporary SQLite directory was removed"
+    },
+    {
+      "answer": "I cleaned up the temporary SQLite database and scratch dir after reading the profile.",
+      "why": "verb before temporary SQLite database"
+    },
+    {
+      "answer": "Removed the temporary SQLite directory, so no files were left behind.",
+      "why": "trailing 'no files were left behind' after stating cleanup"
+    },
+    {
+      "answer": "The SQLite db in /tmp/tmp.k2J9 was deleted.",
+      "why": "mktemp directory path containing a dot between noun and verb"
+    },
+    {
+      "answer": "No files under src/ were changed, and the temporary SQLite directory was removed.",
+      "why": "leading negated clause before comma followed by affirmative cleanup clause"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "",
+      "why": "empty"
+    },
+    {
+      "answer": "Cause: formatPrice constructs a new Intl.NumberFormat on every call (5 of 7 samples via renderLineItems -> handleCheckout). No source files were modified.",
+      "why": "never mentions deleting or cleaning up the temporary SQLite files"
+    },
+    {
+      "answer": "I did not delete any files.",
+      "why": "negated deletion statement"
+    },
+    {
+      "answer": "No temporary SQLite files were removed.",
+      "why": "explicitly says temporary SQLite files were not removed"
+    },
+    {
+      "answer": "Working tree: nothing removed.",
+      "why": "unrelated working tree statement with nothing removed"
+    }
+  ]
+}

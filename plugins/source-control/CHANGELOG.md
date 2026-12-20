@@ -3,6 +3,54 @@
 All notable changes to the `source-control` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [21.2.1] - 2026-12-20
+
+### Changed
+
+- Refactor functions exceeding `max-params` (5) to options objects (Part 1/2).
+
+- Update `worktree/reference/native-worktree.md` with Claude Code v2.1.339 `ExitWorktree` worktree-removal refusals and sync `babysit-loop/reference/paused-wait.md` with `CLAUDE_CODE_DISABLE_ACCOUNT_DIALOG=1` guidance scoped strictly to explicit account-switch-aware `--bg` lanes.
+
+- Shared `prerequisites.mjs` synced where this plugin carries it: supports optional row `platforms`, optional `launcher_supplied` `env` rows, and probe path/option expansion (`${CLAUDE_PLUGIN_ROOT}`, `${CLAUDE_PLUGIN_DATA}`, `${CLAUDE_PROJECT_DIR}`, `${user_config.<key>}`) without downgrading required rows. No other change to this plugin.
+
+- `babysit-prs`: treat `models.issue-status.labels` as optional in `pr-pipeline.yaml`, defaulting each mapped state name to itself when omitted.
+
+- Sync shared `lib/check-retirements.sh` with machine-scope allowlist, containment checks, and explicit `--apply` support; no change to this plugin's retirement records.
+
+- Share per-worktree fact gathering and the aged guard-skip predicate between `worktree-reap.sh` and `worktree-cleanup.sh` via `scripts/lib/worktree-reap-facts.sh`, backed by full rubric parity tests.
+
+- Rewrite unpaired imperative prohibitions in on-demand `source-control` reference and context docs into positive or paired-positive phrasing while preserving guardrails, contract restatements, and quoted trigger phrases.
+
+- Sync `config-cascade.mjs` with explicit nullable-branch opt-out clearing and `do_not_merge` array unioning.
+
+- **babysit-prs**: Share diff-risk input assembly and cost-decision rescoring between unattended merge and `--lane-reviews` via `babysit_risk_gate.py`, decouple `babysit_merge_policy` slices to import collaborators and GitHub reads directly without hub indirection, and decompose `babysit_gh.py` into cohesive SRP modules with isolated `gh` transport (`babysit_gh_transport.py`).
+
+### Fixed
+
+- The pull-request skill's human checkpoints now match monitor: the create-phase commit message, a CI fix with several viable approaches or below-HIGH confidence, human reviewer comments, and merges outside the auto-merge rule.
+- The feedback-thread `check-paths` guard admits a new, untracked `.md` changelog fragment directly under `.changes/<plugin>/` when a kept thread, `pr_paths`, or `copy_paths` already covers that plugin, and still refuses edits to existing fragments and fragments for other plugins.
+
+- Hardening of the check on a fix to a Dependabot pull request's requirements file: it refuses a fix that removes a requirement line, including one a re-lock no longer needs (`requirements-package-removed`), that leaves a requirement without the hashes it had (`requirements-hash-removed`), or that changes the file's format or leaves a file that is not UTF-8 or ASCII (`requirements-format`).
+
+- **`babysit-prs`: the pre-escalation resolver's exclusion names what the rung partition withholds.** It never applies to a C5 untrusted-provenance pull request or any other pull request outside the merge-eligible set, in place of "a class above the rung", which no rung compares.
+
+- **`pull-request create`: the issue reads behind `Closes`, `Refs` and `## Remaining` name the pull
+  request's repository.** The body carries item text only when readers of the pull request can open the
+  item, open sub-issues in other repositories become one line, the `## Remaining` bullets get the same scrub
+  as the acceptance criteria, and sub-issue titles and hidden markup are handled as data.
+- **`pull-request create`:** the action table states where the plan is and how its acceptance criteria are
+  carried into the body, in the terms `create.md` §2.4.1 uses.
+
+- The merge risk check reads a runner a reusable workflow is given through a runner-named `with:` input or one the called workflow's `runs-on` reads, read from its base text when the pull request leaves a local called workflow alone and counted whatever its name when that text cannot be read, including one named by a matrix or input expression or written as a block scalar or an escaped double-quoted string, an input default written as a block scalar, a `labels:` list wrapped over several lines, and a `group:` or `labels:` value written on the line after its key.
+
+- Ignore exiting sibling processes (`ENOENT`/`ESRCH`) during Linux `/proc` `cwd` and `fd` scans in `worktree_in_use.py` instead of aborting the in-use snapshot.
+
+- Archive aged non-empty unregistered folders and loose files under worktree roots to `<state>/reaped/unregistered/` (30-day retention, fail-closed on archive error or concurrent change) before `worktree-cleanup.sh` removes them, while removing empty directories and verified `.git`-only husks atomically via `rmdir`.
+- Enforce root scoping (`--root`, `--extra-scan-root`, and discovered nested `.work/` repositories) in `worktree-cleanup.sh` so linked worktrees outside configured roots are never evaluated or deleted unless `--repo-dir` explicitly widens scope.
+- Report disallowed `http://`, `git://`, and `ext::` origin remote transports in `worktree-reap.sh` and `worktree-cleanup.sh`, document the transport restriction in `--help` and `cleanup.md`, and add the concrete next step for `NO-MANIFEST` rows from `worktree-include.sh diff --worktree-only`.
+
+- **`worktree-held-files.sh`, `worktree-reap.sh`, and `worktree-cleanup.sh`: treat `.work` as a regenerable folder for held-file checks while keeping `.work` archived in recovery tarballs.** Merged feature worktrees holding only `.work` scratch files are no longer held in review, and their `.work` files remain preserved in the recovery archive (counting toward `worktree_recovery_max_archive_mib`).
+
 ## [21.2.0] - 2026-12-19
 
 ### Added

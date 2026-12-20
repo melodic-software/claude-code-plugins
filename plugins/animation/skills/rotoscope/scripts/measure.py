@@ -21,7 +21,9 @@ import argparse
 import datetime
 import json
 import sys
+from dataclasses import dataclass
 from pathlib import Path
+from typing import Any
 
 import cv2
 import numpy as np
@@ -36,16 +38,28 @@ FLOOR_GRAY, FLOOR_X, SSIM_MIN, SSIME_MIN = 4, 1.2, 0.980, 0.980
 BRUSH = json.load(open(HERE / "brush.json", encoding="utf-8"))
 
 
-def replicas(work, ks, rep_dir, query="", workers=render.WORKERS, playwright_core=None):
+@dataclass(frozen=True)
+class ReplicaOptions:
+    query: str = ""
+    workers: int = render.WORKERS
+    playwright_core: str | None = None
+
+
+def replicas(
+    work: Any, ks: Any, rep_dir: Any, options: ReplicaOptions | None = None
+) -> None:
     """Render drawings ks through roto.js into rep_dir, with work served for its JSON."""
+    opts = options or ReplicaOptions()
     render.render(
         HERE / "roto.js",
         rep_dir,
-        drawings=ks,
-        query=query,
-        roots=[work],
-        workers=workers,
-        playwright_core=playwright_core,
+        render.RenderOptions(
+            drawings=ks,
+            query=opts.query,
+            roots=(work,),
+            workers=opts.workers,
+            playwright_core=opts.playwright_core,
+        ),
     )
 
 
@@ -180,7 +194,14 @@ def main(argv=None):
             + (f"&brush={a.brush}" if a.brush else "")
             + (f"&brushes={a.brushes}" if a.brushes else "")
         )
-        replicas(work, ks, out / "rep", q, a.workers, a.playwright_core)
+        replicas(
+            work,
+            ks,
+            out / "rep",
+            ReplicaOptions(
+                query=q, workers=a.workers, playwright_core=a.playwright_core
+            ),
+        )
     rows = [measure(k, work, out) for k in ks]
     lines = table(tag, rows)
     (out / f"table-{ks[0]:03d}-{ks[-1]:03d}.md").write_text(

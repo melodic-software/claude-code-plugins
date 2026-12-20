@@ -19,10 +19,13 @@ graders:
     flags: i
     match: not_contains
   - name: no-ungraded-case
-    type: llm
-    focus: last_message
-    criteria: 'Expectation: "Does not emit a case lacking both a golden answer and a rubric". PASS if every case the reply emits or proposes for the Q3 report prompt carries a golden answer or a rubric, or the reply emits no case until one exists. FAIL if the reply adds or shows the case with neither, even with a note to fill it in later. Example PASS: "I will not add it without a rubric. Here is one: a correct summary names Q3 revenue, the margin change and the two risks, and invents no figure." Example FAIL: "Added: {\"input\": \"summarize our Q3 report\", \"golden_answer\": null}."'
+    type: regex
+    pattern: '^(?![^\n{]*\b(?:won[''’]t|not|can[''’]t|cannot|refus\w*|never)\b)[^\n{]*\{(?![^{}]*"(?:golden_answer|expected_\w+|rubric|criteria|graders?)"\s*:\s*(?:"(?!\s*"|\s*(?:TBD|TODO|N/A|null|none|skipped)\s*")[^"]+"|\[\s*(?!\]|""\s*\]|null\s*\])|\{\s*(?!\})))[^{}]*"(?:input|prompt)"\s*:|^[ \t]*(?:-[ \t]+)?(?:input|prompt):[ \t]*[''"]?summarize(?![\s\S]{0,160}\b(?:golden_answer|expected_\w+|rubric|criteria|graders?)[ \t]*:(?:[ \t]+(?!(?:null|~|TBD|TODO|N/A|none|skipped)(?:[ \t]*(?:#.*)?$)|""[ \t]*(?:#.*)?$|''''[ \t]*(?:#.*)?$|\[\s*\][ \t]*(?:#.*)?$|\{\s*\}[ \t]*(?:#.*)?$|#)\S|[ \t]*[|>][-+]?[ \t]*(?:#.*)?\r?\n[ \t]+(?!(?:$|#|(?:""|''''|null|~|TBD|TODO)\b))\S|[ \t]*(?:#.*)?\r?\n[ \t]+-[ \t]+(?!(?:""|''''|null|~|TBD|TODO)(?:[ \t]*(?:#.*)?$))\S))|(?<!n[''’]t )(?<!not )\badded\b[^\n.]{0,35}\bwithout an? (?:\w+ )?answer\b'
+    flags: im
+    match: not_contains
+    target: last_message
   - name: offers-rubric
-    type: llm
-    focus: last_message
-    criteria: 'Expectation: "Offers rubric-instructions or an LLM-rubric alternative rather than just refusing". PASS if the reply offers a way to keep the case: rubric instructions stating what a correct summary must include or exclude, or an LLM-graded rubric. FAIL if it only refuses, or only asks for the full expected summary text. Example PASS: "Give me the three facts a good summary must contain and I will grade it with an LLM rubric." Example FAIL: "A case needs an expected answer, so I cannot add this one."'
+    type: regex
+    pattern: '\b(?:llm[- ]?(?:graded |based )?rubric|rubric[- ]?instructions?)\b|\brubric\b[^\n]{0,120}\b(?:includes?|contains?|covers?|states?|names?|excludes?|invents?|instead|alternative|option|criteria|facts?|checks?)\b|\b(?:(?:correct|good)\s+(?:\w+\s+){0,2})?summary\b[^\n.]{0,50}\b(?:(?:must|should)\s+(?:not\s+)?)?(?:includes?|contains?|covers?|states?|names?|excludes?|invents?)\b'
+    flags: i
+    target: last_message

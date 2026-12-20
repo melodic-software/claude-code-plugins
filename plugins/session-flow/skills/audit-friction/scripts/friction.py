@@ -108,22 +108,36 @@ def unpublished(text: str) -> str:
     raise RuntimeError("markdown reached output without the publish redactor")
 
 
+class Envelope(NamedTuple):
+    schema: str
+    status: str
+    summary: str
+    data: dict
+
+
+class OutputTarget(NamedTuple):
+    fmt: str = "json"
+    md: str = ""
+    md_out: Callable[[str], str] = unpublished
+
+
 def emit(
-    schema: str,
-    status: str,
-    summary: str,
-    data: dict,
+    envelope: Envelope,
     code: int,
-    fmt: str = "json",
-    md: str = "",
-    md_out: Callable[[str], str] = unpublished,
+    target: OutputTarget | None = None,
 ) -> int:
-    if fmt == "md":
-        print(md_out(md or summary))
+    out = target or OutputTarget()
+    if out.fmt == "md":
+        print(out.md_out(out.md or envelope.summary))
     else:
         print(
             json.dumps(
-                {"schema": schema, "status": status, "summary": summary, "data": data},
+                {
+                    "schema": envelope.schema,
+                    "status": envelope.status,
+                    "summary": envelope.summary,
+                    "data": envelope.data,
+                },
                 indent=2,
             )
         )
@@ -414,16 +428,20 @@ def cmd_mine(args: argparse.Namespace, md_out: Callable[[str], str]) -> int:
             else now + timedelta(seconds=1)
         )
     except ValueError:
-        return emit(MINE_SCHEMA, "error", "--since and --until take YYYY-MM-DD", {}, 2)
+        return emit(
+            Envelope(MINE_SCHEMA, "error", "--since and --until take YYYY-MM-DD", {}), 2
+        )
     sources, warnings = [], []
     for source in args.source or []:
         entry = collect.dir_source(source) if Path(source).is_dir() else None
         if entry is None:
             return emit(
-                MINE_SCHEMA,
-                "error",
-                f"--source holds no projects directory: {source}",
-                {"source": source},
+                Envelope(
+                    MINE_SCHEMA,
+                    "error",
+                    f"--source holds no projects directory: {source}",
+                    {"source": source},
+                ),
                 2,
             )
         outcome = collect_source(data_dir, entry, since.strftime("%Y-%m-%d"), args)
@@ -440,7 +458,9 @@ def cmd_mine(args: argparse.Namespace, md_out: Callable[[str], str]) -> int:
     try:
         records, skipped = census.load_records(data_dir)
     except FileNotFoundError as exc:
-        return emit(MINE_SCHEMA, "error", str(exc), {"data_dir": str(data_dir)}, 2)
+        return emit(
+            Envelope(MINE_SCHEMA, "error", str(exc), {"data_dir": str(data_dir)}), 2
+        )
     roots = stored_roots(records, {s["name"] for s in sources})
     roots += [
         {"root": s["projects_root"], "via": "--source"}
@@ -501,7 +521,9 @@ def cmd_mine(args: argparse.Namespace, md_out: Callable[[str], str]) -> int:
     summary = f"{sum(r['count'] for r in data['rows'])} friction events over {data['sessions']} sessions"
     status, code = ("warning", 1) if warnings else ("pass", 0)
     return emit(
-        MINE_SCHEMA, status, summary, data, code, args.format, render_mine(data), md_out
+        Envelope(MINE_SCHEMA, status, summary, data),
+        code,
+        OutputTarget(args.format, render_mine(data), md_out),
     )
 
 
@@ -599,7 +621,7 @@ def cmd_cause(args: argparse.Namespace, md_out: Callable[[str], str]) -> int:
             else []
         )
     except (OSError, ValueError) as exc:
-        return emit(CAUSE_SCHEMA, "error", str(exc), {}, 2)
+        return emit(Envelope(CAUSE_SCHEMA, "error", str(exc), {}), 2)
     groups: dict[tuple, dict] = {}
     for event in data["events"]:
         if event.get("kind") not in ("denied", "prompt-approved"):
@@ -684,7 +706,9 @@ def cmd_cause(args: argparse.Namespace, md_out: Callable[[str], str]) -> int:
         "" if args.merge else "; no --merge input, so no rule was matched"
     )
     return emit(
-        CAUSE_SCHEMA, status, summary, out, code, args.format, "\n".join(md), md_out
+        Envelope(CAUSE_SCHEMA, status, summary, out),
+        code,
+        OutputTarget(args.format, "\n".join(md), md_out),
     )
 
 
@@ -692,10 +716,13 @@ def cmd_estimate(args: argparse.Namespace, md_out: Callable[[str], str]) -> int:
     try:
         inventory = json.loads(Path(args.inventory).read_text(encoding="utf-8"))
     except (OSError, ValueError) as exc:
-        return emit(ESTIMATE_SCHEMA, "error", str(exc), {}, 2)
+        return emit(Envelope(ESTIMATE_SCHEMA, "error", str(exc), {}), 2)
     claims = inventory.get("claims") if isinstance(inventory, dict) else inventory
     if not isinstance(claims, list):
-        return emit(ESTIMATE_SCHEMA, "error", "inventory holds no `claims` list", {}, 2)
+        return emit(
+            Envelope(ESTIMATE_SCHEMA, "error", "inventory holds no `claims` list", {}),
+            2,
+        )
     consequential = [
         c for c in claims if isinstance(c, dict) and c.get("consequential")
     ]
@@ -748,7 +775,9 @@ def cmd_estimate(args: argparse.Namespace, md_out: Callable[[str], str]) -> int:
         )
     summary = f"{len(claims)} claims, {len(consequential)} consequential"
     return emit(
-        ESTIMATE_SCHEMA, "pass", summary, data, 0, args.format, "\n".join(md), md_out
+        Envelope(ESTIMATE_SCHEMA, "pass", summary, data),
+        0,
+        OutputTarget(args.format, "\n".join(md), md_out),
     )
 
 
@@ -765,12 +794,15 @@ def cmd_diff(args: argparse.Namespace, md_out: Callable[[str], str]) -> int:
             )
             if not older:
                 return emit(
-                    DIFF_SCHEMA, "error", f"no saved baseline under {folder}", {}, 2
+                    Envelope(
+                        DIFF_SCHEMA, "error", f"no saved baseline under {folder}", {}
+                    ),
+                    2,
                 )
             baseline_path = str(older[-1])
         baseline = load_payload(baseline_path)
     except (OSError, ValueError) as exc:
-        return emit(DIFF_SCHEMA, "error", str(exc), {}, 2)
+        return emit(Envelope(DIFF_SCHEMA, "error", str(exc), {}), 2)
 
     def rates(data: dict) -> dict[tuple[str, str], dict]:
         return {(r["side"], r["key"]): r for r in data["rows"]}
@@ -827,14 +859,14 @@ def cmd_diff(args: argparse.Namespace, md_out: Callable[[str], str]) -> int:
         )
     status, code = ("warning", 1) if worse else ("pass", 0)
     return emit(
-        DIFF_SCHEMA,
-        status,
-        f"{len(rows)} keys compared, {len(worse)} new or more frequent",
-        data,
+        Envelope(
+            DIFF_SCHEMA,
+            status,
+            f"{len(rows)} keys compared, {len(worse)} new or more frequent",
+            data,
+        ),
         code,
-        args.format,
-        "\n".join(md),
-        md_out,
+        OutputTarget(args.format, "\n".join(md), md_out),
     )
 
 
@@ -899,7 +931,7 @@ def main(argv: list[str] | None = None) -> int:
     except SystemExit as exc:
         if exc.code == 0:
             raise
-        return emit("audit-friction/v1", "error", "bad arguments", {}, 2)
+        return emit(Envelope("audit-friction/v1", "error", "bad arguments", {}), 2)
     md_out = unpublished
     args.sources = transcript_sources.load_reported(args.sources_file)
     if args.format == "md":
@@ -908,7 +940,7 @@ def main(argv: list[str] | None = None) -> int:
                 args.sources_file, args.redact_identifiers, sources=args.sources
             ).redact
         except publish.PublishError as exc:
-            return emit("audit-friction/v1", "error", str(exc), {}, 2)
+            return emit(Envelope("audit-friction/v1", "error", str(exc), {}), 2)
     return args.func(args, md_out)
 
 

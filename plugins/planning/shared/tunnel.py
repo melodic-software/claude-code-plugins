@@ -44,7 +44,9 @@ import re
 import sys
 import time
 import urllib.parse
+from dataclasses import dataclass
 from pathlib import Path
+from typing import Any
 
 HERE = Path(__file__).resolve().parent
 if str(HERE) not in sys.path:
@@ -346,17 +348,25 @@ def _wait_url(proc, log, seconds, pattern=BANNER):
     return None
 
 
-def _start(
-    data_dir,
-    port,
-    hostname="",
-    token_file="",
-    retired_entry=None,
-    verify=None,
-    path=None,
-    log_name=LOG,
-    fields=None,
-):
+@dataclass(frozen=True)
+class StartOptions:
+    hostname: str = ""
+    token_file: str = ""
+    retired_entry: dict[str, Any] | None = None
+    verify: Any = None
+    path: Path | None = None
+    log_name: str = LOG
+    fields: dict[str, Any] | None = None
+
+
+def _start(data_dir, port, opts: StartOptions = StartOptions()):
+    hostname = opts.hostname
+    token_file = opts.token_file
+    retired_entry = opts.retired_entry
+    verify = opts.verify
+    path = opts.path
+    log_name = opts.log_name
+    fields = opts.fields
     problem = hostname and (
         hostname_problem(hostname) or token_file_problem(token_file)
     )
@@ -434,12 +444,13 @@ def _retire_seconds():
     return float(os.environ.get("SHARED_RETIRE_SECONDS") or RETIRE_SECONDS)
 
 
-def ensure(data_dir, port, hostname="", token_file="", verify=None, fields=None):
-    """The running tunnel to `port` with this hostname and token file ("" for a quick tunnel), reattached or started;
-    raises TunnelDown. A switch from a running tunnel to the same port at another address happens only once
+def ensure(data_dir, port, named=("", ""), *, verify=None, fields=None):
+    """The running tunnel to `port` with this `(hostname, token_file)` pair (`("", "")` for a quick tunnel), reattached
+    or started; raises TunnelDown. A switch from a running tunnel to the same port at another address happens only once
     `verify(new url)` returns None (server.py's probe); the old tunnel then stays up as the record's `retired`. With no
     `verify` the old tunnel is ended instead, so no page is ever sent to an address nothing checked. `fields`: kept in
     the record beside the tunnel's (share.py's apiTokenFile)."""
+    hostname, token_file = named or ("", "")
     d = Path(data_dir)
     with detached.locked(d / LOCK):
         rec = alive(d, held=True)
@@ -462,11 +473,26 @@ def ensure(data_dir, port, hostname="", token_file="", verify=None, fields=None)
             _end(rec)
         if not keep:
             return _start(
-                d, port, hostname, token_file, retired_entry=old, fields=fields
+                d,
+                port,
+                StartOptions(
+                    hostname=hostname,
+                    token_file=token_file,
+                    retired_entry=old,
+                    fields=fields,
+                ),
             )
         if verify is None:
             _end(keep)
-            new = _start(d, port, hostname, token_file, fields=fields)
+            new = _start(
+                d,
+                port,
+                StartOptions(
+                    hostname=hostname,
+                    token_file=token_file,
+                    fields=fields,
+                ),
+            )
         else:
             entry = {
                 k: keep[k]
@@ -476,11 +502,13 @@ def ensure(data_dir, port, hostname="", token_file="", verify=None, fields=None)
             new = _start(
                 d,
                 port,
-                hostname,
-                token_file,
-                retired_entry=entry,
-                verify=verify,
-                fields=fields,
+                StartOptions(
+                    hostname=hostname,
+                    token_file=token_file,
+                    retired_entry=entry,
+                    verify=verify,
+                    fields=fields,
+                ),
             )
         if old and detached.alive(*_identity(old)):
             _end(old)
@@ -703,9 +731,11 @@ def start_live(path, port, server=None, fresh=False):
         new = _start(
             path.parent,
             port,
-            path=path,
-            log_name=f"{path.stem}.cloudflared.log",
-            fields=fields,
+            StartOptions(
+                path=path,
+                log_name=f"{path.stem}.cloudflared.log",
+                fields=fields,
+            ),
         )
     if not URL.fullmatch(new["url"]):
         end_live(path, "failed")

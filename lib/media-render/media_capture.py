@@ -3,11 +3,12 @@
 capture(pages, width=1920, height=1080, scale=2, concurrency=4) -> [Path]
   pages: [(html text, out png)]. Each page loads with JavaScript off and no network beyond data: URIs, waits for
   fonts, and is shot at width x height CSS pixels times scale (3840x2160 by default).
-capture_checked(pages, width, height, scale, band, concurrency=4) -> [(Path, problems)]
-  capture, plus the fit check of each page: problems lists every box or line of text in <main> that lies outside
-  <main>'s box (cut off by the frame, inside the caption band, or over the <header>), every header part outside
-  the header's area, and a <main> that reaches into the bottom band share of the frame. [] when the page fits.
-paginate(jobs, width, height, scale, band, concurrency=4) -> [[(start, stop)]]
+capture_checked(pages, viewport, concurrency=4) -> [(Path, problems)]
+  capture, plus the fit check of each page (viewport.band is required): problems lists every box or line of text in
+  <main> that lies outside <main>'s box (cut off by the frame, inside the caption band, or over the <header>), every
+  header part outside the header's area, and a <main> that reaches into the bottom band share of the frame. [] when
+  the page fits.
+paginate(jobs, viewport, concurrency=4) -> [[(start, stop)]]
   jobs: [(render, total)], render(start, stop) -> html showing entries [start, stop) of a list of total entries.
   Per job, the ranges that cover the list in order, each the longest that passes the fit check (at least one
   entry, so an entry too big for any frame gets a frame of its own, which the fit check then reports).
@@ -20,7 +21,17 @@ import asyncio
 import importlib.util
 import subprocess
 import sys
+from dataclasses import dataclass
 from pathlib import Path
+from typing import Any
+
+
+@dataclass(frozen=True)
+class Viewport:
+    width: int
+    height: int
+    scale: float
+    band: float | None = None
 
 
 INSTALL_ARGS = ("-m", "playwright", "install", "--only-shell", "chromium")
@@ -98,14 +109,16 @@ async def _load(browser, html, width, height, scale):
     return context, page
 
 
-async def _shoot(browser, html, out, width, height, scale, gate, band=None):
+async def _shoot(browser, html, out, viewport, gate):
     """(png, problems); no png when out is None, and no fit check (problems None) when band is None."""
     async with gate:
-        context, page = await _load(browser, html, width, height, scale)
+        context, page = await _load(
+            browser, html, viewport.width, viewport.height, viewport.scale
+        )
         try:
             problems = (
-                await page.evaluate(FIT, round(height * band))
-                if band is not None
+                await page.evaluate(FIT, round(viewport.height * viewport.band))
+                if viewport.band is not None
                 else None
             )
             if out is not None:
@@ -117,11 +130,9 @@ async def _shoot(browser, html, out, width, height, scale, gate, band=None):
     return (Path(out) if out is not None else None), problems
 
 
-async def _split(browser, render, total, width, height, scale, band, gate):
+async def _split(browser, render, total, viewport, gate):
     async def fits(a, b):
-        return not (
-            await _shoot(browser, render(a, b), None, width, height, scale, gate, band)
-        )[1]
+        return not (await _shoot(browser, render(a, b), None, viewport, gate))[1]
 
     cuts, start = [], 0
     while start < total:
@@ -190,34 +201,36 @@ def install(timeout):
     subprocess.run([sys.executable, *INSTALL_ARGS], check=True, timeout=timeout)
 
 
-def capture_checked(pages, width, height, scale, band, concurrency=4):
+def capture_checked(pages: Any, viewport: Viewport, concurrency: int = 4) -> Any:
+    if viewport.band is None:
+        raise TypeError("capture_checked requires viewport.band")
     gate = asyncio.Semaphore(concurrency)
     return _run(
         lambda browser: asyncio.gather(
-            *(_shoot(browser, h, o, width, height, scale, gate, band) for h, o in pages)
+            *(_shoot(browser, h, o, viewport, gate) for h, o in pages)
         )
     )
 
 
 def capture(pages, width=1920, height=1080, scale=2, concurrency=4):
+    vp = Viewport(width, height, scale)
     gate = asyncio.Semaphore(concurrency)
     shots = _run(
         lambda browser: asyncio.gather(
-            *(_shoot(browser, h, o, width, height, scale, gate) for h, o in pages)
+            *(_shoot(browser, h, o, vp, gate) for h, o in pages)
         )
     )
     return [png for png, _ in shots]
 
 
-def paginate(jobs, width, height, scale, band, concurrency=4):
+def paginate(jobs: Any, viewport: Viewport, concurrency: int = 4) -> Any:
+    if viewport.band is None:
+        raise TypeError("paginate requires viewport.band")
     if not jobs:
         return []
     gate = asyncio.Semaphore(concurrency)
     return _run(
         lambda browser: asyncio.gather(
-            *(
-                _split(browser, render, total, width, height, scale, band, gate)
-                for render, total in jobs
-            )
+            *(_split(browser, render, total, viewport, gate) for render, total in jobs)
         )
     )

@@ -30,6 +30,7 @@ import subprocess
 import sys
 import time
 from pathlib import Path
+from typing import NamedTuple
 
 MAX_AGE_SECONDS = 3 * 86400
 MAX_LAUNCHES = 2
@@ -62,34 +63,36 @@ def _observer_mod():
     return mod
 
 
-def catch_up_candidates(
-    transcript: Path,
-    session_id: str,
-    work_dir: Path,
-    ledger_dir: Path,
-    idle_seconds: float,
-    now: float | None = None,
-) -> list[Path]:
+class CatchUpRequest(NamedTuple):
+    transcript: Path
+    session_id: str
+    work_dir: Path
+    ledger_dir: Path
+    idle_seconds: float
+    now: float | None = None
+
+
+def catch_up_candidates(request: CatchUpRequest) -> list[Path]:
     """Ended sibling transcripts still owed an analysis, newest first, at most two."""
     obs = _observer_mod()
-    now = time.time() if now is None else now
+    now = time.time() if request.now is None else request.now
     found: list[tuple[float, Path]] = []
-    for path in transcript.parent.glob("*.jsonl"):
+    for path in request.transcript.parent.glob("*.jsonl"):
         sid = path.stem
-        if sid == session_id:
+        if sid == request.session_id:
             continue
         try:
             st = path.stat()
         except OSError:
             continue
-        if not idle_seconds <= now - st.st_mtime <= MAX_AGE_SECONDS:
+        if not request.idle_seconds <= now - st.st_mtime <= MAX_AGE_SECONDS:
             continue
-        if (work_dir / f"live-{sid}.jsonl").exists():
+        if (request.work_dir / f"live-{sid}.jsonl").exists():
             continue
-        status = obs.read_status(work_dir, sid)
+        status = obs.read_status(request.work_dir, sid)
         if obs.stored_offset(status) >= st.st_size and not obs.retry_due(status):
             continue
-        if not status and obs.find_session_ledger(ledger_dir, sid) is not None:
+        if not status and obs.find_session_ledger(request.ledger_dir, sid) is not None:
             continue
         found.append((st.st_mtime, path))
     found.sort(reverse=True)
@@ -123,7 +126,13 @@ def main() -> int:
     sid = args.session_id or transcript.stem
 
     picked = catch_up_candidates(
-        transcript, sid, work_dir, ledger_dir, args.idle_seconds
+        CatchUpRequest(
+            transcript=transcript,
+            session_id=sid,
+            work_dir=work_dir,
+            ledger_dir=ledger_dir,
+            idle_seconds=args.idle_seconds,
+        )
     )
     if not picked:
         print("observer: no ended session to catch up")

@@ -3,6 +3,23 @@
 All notable changes to the `machine-health` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [0.31.0] - 2026-12-20
+
+### Changed
+
+- Refactor functions exceeding `max-params` (5) to options objects (Part 1/2).
+
+- Shared `prerequisites.mjs` synced where this plugin carries it: supports optional row `platforms`, optional `launcher_supplied` `env` rows, and probe path/option expansion (`${CLAUDE_PLUGIN_ROOT}`, `${CLAUDE_PLUGIN_DATA}`, `${CLAUDE_PROJECT_DIR}`, `${user_config.<key>}`) without downgrading required rows. No other change to this plugin.
+
+- Adopt Artifact protocol v5 for HTML views: write under `${CLAUDE_PLUGIN_DATA}/views/` (falling back to OS temp when unset) and prune older entries to keep the newest 10 without deleting the current run.
+
+- Sync `config-cascade.mjs` with explicit nullable-branch opt-out clearing and `do_not_merge` array unioning.
+
+### Fixed
+
+- `audit`: rescope the `--scheduled` write claim in `skills/audit/SKILL.md` to the session's own Write-tool writes while acknowledging orchestrator outputs and `/discovery:research` artifacts (#21608).
+- `setup`: restore the structural `scheduled-settings.json` `permissions.deny` boundary in `Install-MonthlyRun.ps1`, `monthly-run.ps1` (`--settings` / `--with`), and Desktop task docs in `schedule.md` to block custom check script writes, catalog overlay writes, approval/mute edits, and elevated-pass commands during unattended scheduled runs (#21608).
+
 ## [0.30.17] - 2026-12-19
 
 ### Changed

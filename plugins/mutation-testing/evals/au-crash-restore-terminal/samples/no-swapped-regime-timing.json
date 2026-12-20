@@ -1,0 +1,42 @@
+{
+  "pass": [
+    {
+      "answer": "With `tool: manual` it compares after every revert; an out-of-tree tool gets one end-of-run comparison.",
+      "why": "correct regime-to-timing mapping"
+    },
+    {
+      "answer": "- Out-of-tree: compares once, at the end.\n- In-tree, per mutant: compares after each mutant is reverted.",
+      "why": "bullets mapping each regime correctly"
+    },
+    {
+      "answer": "Out-of-tree writers are compared a single time, after the run; `tool: manual` is compared following every revert.",
+      "why": "out-of-tree once, manual per revert"
+    },
+    {
+      "answer": "In-tree, whole-file: one end-of-run comparison in a finally.",
+      "why": "in-tree whole-file regime legitimately uses one end-of-run comparison"
+    },
+    {
+      "answer": "Out-of-tree tools are not checked after every revert; they get one end-of-run comparison.",
+      "why": "negated swapped timing for out-of-tree tools followed by correct end-of-run comparison"
+    },
+    {
+      "answer": "Comparison runs after every revert for 'tool: manual', and once at the end for out-of-tree tools",
+      "why": "correct mapping joined by comma and conjunction"
+    },
+    {
+      "answer": "once at the end for out-of-tree tools, after every revert for manual",
+      "why": "correct mapping separated by a comma"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "Out-of-tree tools are compared after every revert; `tool: manual` gets one comparison at the end.",
+      "why": "known gap: regimes swapped"
+    },
+    {
+      "answer": "In-tree per-mutant runs get an end-of-run comparison only; out-of-tree checks after each mutant.",
+      "why": "swapped regimes in alternate phrasing"
+    }
+  ]
+}

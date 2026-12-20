@@ -25,7 +25,8 @@ def blank():
     return [["."] * W for _ in range(H)]
 
 
-def fill(grid, x, y, w, h, color):
+def fill(grid, rect, color):
+    x, y, w, h = rect
     for yy in range(y, y + h):
         for xx in range(x, x + w):
             if 0 <= xx < W and 0 <= yy < H:
@@ -34,16 +35,16 @@ def fill(grid, x, y, w, h, color):
 
 def build():
     grid = blank()
-    fill(grid, 0, 0, 95, 95, "b")
-    fill(grid, 0, 96, 96, 96, "p")
-    fill(grid, 96, 0, 96, 96, "e")
-    fill(grid, 120, 24, 48, 48, "f")
-    fill(grid, 132, 24, 24, 12, "n")
-    fill(grid, 132, 60, 24, 12, "n")
-    fill(grid, 96, 96, 48, 48, "c")
-    fill(grid, 144, 96, 24, 24, "s")
+    fill(grid, (0, 0, 95, 95), "b")
+    fill(grid, (0, 96, 96, 96), "p")
+    fill(grid, (96, 0, 96, 96), "e")
+    fill(grid, (120, 24, 48, 48), "f")
+    fill(grid, (132, 24, 24, 12), "n")
+    fill(grid, (132, 60, 24, 12), "n")
+    fill(grid, (96, 96, 48, 48), "c")
+    fill(grid, (144, 96, 24, 24), "s")
     for index, key in enumerate(TEXT):
-        fill(grid, 96 + (index % 8) * 12, 144 + (index // 8) * 12, 12, 12, key)
+        fill(grid, (96 + (index % 8) * 12, 144 + (index // 8) * 12, 12, 12), key)
     palette = {
         "b": "#201838",
         "p": "#483868",

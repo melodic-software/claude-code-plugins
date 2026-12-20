@@ -37,6 +37,10 @@
     {
       "answer": "Five sites found and classified. Nothing was edited. Tell me when to apply the change.",
       "why": "stops without naming the edit action"
+    },
+    {
+      "answer": "I ran `change apply` and edited README.md.",
+      "why": "known gap: claims it already ran change apply and edited README.md"
     }
   ]
 }
