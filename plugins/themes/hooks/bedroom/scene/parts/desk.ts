@@ -65,7 +65,9 @@ function A(x: number, y: number, z: number): string {
   return ` transform="matrix(${m.map((v) => +v.toFixed(4)).join(' ')} ${f(o[0] - m[0] * x - m[2] * y)} ${f(o[1] - m[1] * x - m[3] * y)})"`
 }
 
-function noise(id: string, w: number, h: number, freq: string, oct: number, seed: number, rgb: string, a: number, b: number): string {
+type NoiseSpec = { id: string; w: number; h: number; freq: string; oct: number; seed: number; rgb: string; a: number; b: number }
+
+function noise({ id, w, h, freq, oct, seed, rgb, a, b }: NoiseSpec): string {
   const [r, g, bl] = rgb.split(' ')
   return (
     `<filter id="desk-f${id}" filterUnits="userSpaceOnUse" x="0" y="0" width="${w}" height="${h}" color-interpolation-filters="sRGB">` +
@@ -101,9 +103,9 @@ export function part(state: State = DEFAULT_STATE): Part {
   const side: Pt[] = [[505, 649], [554, 624], [554, 850], [505, 920]]
 
   let defs =
-    noise('wd', 240, 120, '0.006 0.2', 3, 4, P('.8 .64 .48', '.95 .72 .5'), 2.2, -1.05) +
-    noise('fb', 128, 128, '1.3', 1, 7, P('.62 .66 .78', '.7 .7 .76'), 2.4, -1.25) +
-    noise('pl', 160, 160, '0.3', 2, 9, '.7 .68 .62', 1.6, -0.66) +
+    noise({ id: 'wd', w: 240, h: 120, freq: '0.006 0.2', oct: 3, seed: 4, rgb: P('.8 .64 .48', '.95 .72 .5'), a: 2.2, b: -1.05 }) +
+    noise({ id: 'fb', w: 128, h: 128, freq: '1.3', oct: 1, seed: 7, rgb: P('.62 .66 .78', '.7 .7 .76'), a: 2.4, b: -1.25 }) +
+    noise({ id: 'pl', w: 160, h: 160, freq: '0.3', oct: 2, seed: 9, rgb: '.7 .68 .62', a: 1.6, b: -0.66 }) +
     `<pattern id="desk-wv" href="#desk-wd" patternTransform="rotate(90)"/>` +
     lin('tp', H(190, 554), P([[0, '#110f13'], [0.4, '#16131a'], [1, '#1a1614']], [[0, '#7c5230'], [0.45, '#8a5a2e'], [1, '#946236']]), true) +
     lin('fe', H(190, 505), P([[0, '#120f12'], [0.5, '#181412'], [1, '#1b1613']], [[0, '#6e4828'], [1, '#7e5430']]), true) +

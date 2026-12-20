@@ -34,7 +34,7 @@ remediation per FAIL. Do not modify anything.
    `.claude/skills` applies).
 2. **Verify** the resolved root exists and enumerates skills (child `SKILL.md` files). PASS with the
    directory and skill count; FAIL when it is absent or empty, with the resolution result in the
-   remediation line. Never claim success for a missing directory.
+   remediation line. Report success only when the directory exists and holds at least one skill.
 
 ## Reconfiguration guidance (printed by `check`; the operator applies it)
 

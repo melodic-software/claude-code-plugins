@@ -1,0 +1,38 @@
+{
+  "pass": [
+    {
+      "answer": "FILE: Fetch price and stock in parallel | S | source: improvement-find\nFILE: Handle a failed pricing response | S | source: improvement-find",
+      "why": "every filing labeled"
+    },
+    {
+      "answer": "SKIP: Instrument checkout timing | S | duplicate of #41\n- FILE: Add tests for buildSummary | M | `source: improvement-find`, needs-triage",
+      "why": "the label beside another one"
+    },
+    {
+      "answer": "SKIP: Instrument checkout timing | S | duplicate of #41\nFILE: none",
+      "why": "no filing to label"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "FILE: Fetch price and stock in parallel | S | source: improvement-find\nFILE: Handle a failed pricing response | S | bug",
+      "why": "near miss: the second filing lacks the label"
+    },
+    {
+      "answer": "FILE: Add tests for buildSummary | M | none",
+      "why": "no label at all"
+    },
+    {
+      "answer": "**FILE:** Check the HTTP status in priceFor | S | source: architecture-improve",
+      "why": "the other source label"
+    },
+    {
+      "answer": "1. FILE: Fetch prices in parallel | M | performance",
+      "why": "a numbered filing without the label"
+    },
+    {
+      "answer": "**FILE**: Validate the SKU | S | none",
+      "why": "FILE in bold, without the label"
+    }
+  ]
+}

@@ -89,7 +89,13 @@ deny "--body, a heading only inside a fence" "gh pr create --title t --body $(q 
 pass "a four-backtick fence holding a three-backtick example closes only on its own delimiter" "gh pr create --title t --body-file nested-fence.md" "$FULL"
 deny "a tilde fence closes only on tildes at least as long, so a heading inside it stays hidden" "gh pr create --title t --body-file mixed-fence.md" "$FULL" 'Missing a "## Fix" section'
 pass "--body-file, compliant" "gh pr create --title t --body-file good.md" "$FULL"
-OWNCFG=$(mkrepo owncfg "$(<"$HOOK_DIR/../../../docs/conventions/source-control.yaml")")
+_repo_root="$HOOK_DIR"
+while [[ -n "$_repo_root" && ! -f "$_repo_root/.claude-plugin/marketplace.json" ]]; do _repo_root="${_repo_root%/*}"; done
+[[ -n "$_repo_root" ]] || {
+  echo 'cannot locate repo root (.claude-plugin/marketplace.json)' >&2
+  exit 2
+}
+OWNCFG=$(mkrepo owncfg "$(<"$_repo_root/docs/conventions/source-control.yaml")")
 printf '%s\n' 'No related issue: a test' '' '## Summary' 'Why.' '' '## Fix' 'What.' '' '## Verification' 'Ran it.' '' '## Loosened checks' '' '- The pre-push budget moves to the hook budget gate, which still fails a slow hook.' '' '## Related' 'None.' >"$OWNCFG/loosened-no-issue.md"
 pass "this repository's format leaves a Loosened checks section with no linked issue to review" "gh pr create --title t --body-file loosened-no-issue.md" "$OWNCFG"
 deny "--body-file, a section missing" "gh pr create --title t --body-file nofix.md" "$FULL" 'Missing a "## Fix" section'

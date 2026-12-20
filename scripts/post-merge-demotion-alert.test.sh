@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # test-scope: .github/scripts/post-merge-demotion-alert/newer-green.bash
 # test-scope: .github/scripts/post-merge-demotion-alert/file-demotion-issue.sh .github/scripts/post-merge-demotion-alert/read-failed-run.sh .github/scripts/post-merge-demotion-alert/close-cleared-records.sh
-# test-scope: .github/workflows/file-demotion-issues.yml .github/lane-config.json
+# test-scope: .github/workflows/file-demotion-issues.yml .github/automation-lanes.json .github/capabilities/demotion-revert/run-revert-filer.ts .github/scripts/post-merge-demotion-alert/retry-undelivered.sh
 # test-scope: .github/scripts/post-merge-demotion-alert/failing-checks.mjs .github/scripts/post-merge-demotion-alert/red-main.mjs .github/scripts/post-merge-demotion-alert/handoff.bash
 set -uo pipefail
 unset GIT_DIR GIT_WORK_TREE GIT_CONFIG
@@ -18,25 +18,11 @@ TMP_ROOT="$(mktemp -d)"
 trap 'rm -rf "$TMP_ROOT"' EXIT
 export TMPDIR="$TMP_ROOT"
 
-step_body() {
-  awk -v name="      - name: $1" '$0 == name { on = 1; print; next }
-    on && /^(      - |  [^ ]|[^ ])/ { exit }
-    on { print }' "$WORKFLOW" 2>/dev/null |
-    awk '/^        run: \|$/ { on = 1; next }
-      on && /^          / { print substr($0, 11); next }
-      on && /^[[:blank:]]*$/ { print ""; next }
-      on { exit }' >"$2"
-}
+REVERT_FILER_SCRIPT="$ROOT/.github/capabilities/demotion-revert/run-revert-filer.ts"
 NAME='File or comment on the demotion issue'
-FILER_VALIDATE='Validate the revert hand-off'
-FILER_CHECK='Check existing revert records'
-FILER_NAME='File the revert demotion issue'
-step_body "$FILER_VALIDATE" "$TMP_ROOT/filer-validate.sh"
-step_body "$FILER_CHECK" "$TMP_ROOT/filer-check.sh"
-step_body "$FILER_NAME" "$TMP_ROOT/filer-file.sh"
 
-if [[ ! -s "$ROOT/$FILE_SCRIPT" || ! -s "$TMP_ROOT/filer-validate.sh" || ! -s "$TMP_ROOT/filer-check.sh" || ! -s "$TMP_ROOT/filer-file.sh" ]]; then
-  fail "no $FILE_SCRIPT, or missing file-revert step(s) with a run: | body in $WORKFLOW"
+if [[ ! -s "$ROOT/$FILE_SCRIPT" || ! -s "$REVERT_FILER_SCRIPT" ]]; then
+  fail "missing $FILE_SCRIPT or $REVERT_FILER_SCRIPT"
   test_harness::report
   exit 1
 fi
@@ -64,17 +50,20 @@ else
 fi
 filer_job="$(awk '/^  file-revert:$/ { on = 1; next } on && /^  [a-z-]+:$/ { exit } on' "$WORKFLOW")"
 filer_if="$(awk '/^    if: >-$/ { on = 1; next } on && /^    [a-z-]+:/ { exit } on' <<<"$filer_job" | tr -s ' \n' ' ')"
-if [[ -n "$filer_job" && "$(grep -oE '^ +[a-z-]+: (read|write)( |$)' <<<"$filer_job" | sed 's/^ *//; s/ *$//' | paste -sd ' ')" == 'issues: write' ]] &&
-  grep -qx '    needs: \[file-demotion-issue\]' <<<"$filer_job" && ! grep -qE '^[[:space:]]*-?[[:space:]]*uses:' <<<"$filer_job" &&
+if [[ -n "$filer_job" && "$(grep -oE '^ +[a-z-]+: (read|write)( |$)' <<<"$filer_job" | sed 's/^ *//; s/ *$//' | sort | paste -sd ' ')" == 'contents: read issues: write' ]] &&
+  grep -qx '    needs: \[file-demotion-issue\]' <<<"$filer_job" &&
+  grep -qF 'run: node .base/.github/capabilities/demotion-revert/run-revert-filer.ts validate' <<<"$filer_job" &&
+  grep -qF 'run: node .base/.github/capabilities/demotion-revert/run-revert-filer.ts check' <<<"$filer_job" &&
+  grep -qF 'run: node .base/.github/capabilities/demotion-revert/run-revert-filer.ts file' <<<"$filer_job" &&
   [[ "$filer_if" == " !cancelled() && needs.file-demotion-issue.outputs.revert-title != '' " ]]; then
-  ok "the file-revert job holds issues: write alone, runs no action, and runs after any alert that handed it a record"
+  ok "the file-revert job holds contents: read and issues: write, runs run-revert-filer.ts, and runs after any alert that handed it a record"
 else
-  fail "the file-revert job's permissions are not exactly issues: write, or it runs an action or the wrong condition: if='$filer_if'"
+  fail "the file-revert job's permissions, scripts, or condition are wrong: if='$filer_if'"
 fi
-if grep -qF "\${{" "$TMP_ROOT/filer-validate.sh" "$TMP_ROOT/filer-check.sh" "$TMP_ROOT/filer-file.sh"; then
-  fail "the filer step body interpolates an expression; pass it through env"
+if grep -qF "\${{" "$REVERT_FILER_SCRIPT"; then
+  fail "the filer script interpolates an expression; pass it through env"
 else
-  ok "the filer step body takes the file-demotion-issue job's outputs through env"
+  ok "the filer script takes the file-demotion-issue job's outputs through env"
 fi
 uses="$(grep -E '^[[:space:]]*-?[[:space:]]*uses:' <<<"$alert_job" | sed -E 's/^[[:space:]]*-?[[:space:]]*uses:[[:space:]]*//; s/@.*//; s/[[:space:]]+#.*//')"
 checkout="$(awk '/- name: Check out the default branch tip/ { on = 1 } on && /^      - name: Read/ { exit } on' <<<"$alert_job")"
@@ -85,7 +74,7 @@ want_dropin='        uses: melodic-software/ci-workflows/.github/actions/apply-c
           drop-in-file: .base/.github/source-control-settings.json
           drop-in-name: 50-source-control'
 # shellcheck disable=SC2016 # literal workflow expressions, not shell
-if [[ "$uses" == $'melodic-software/ci-workflows/.github/actions/resolve-branch-tip\nactions/checkout\nmelodic-software/ci-workflows/.github/actions/download-standards\nmelodic-software/ci-workflows/.github/actions/apply-claude-managed-settings\n./.base/.github/actions/log-api-budget' &&
+if [[ "$uses" == $'melodic-software/ci-workflows/.github/actions/resolve-branch-tip\nactions/checkout\nmelodic-software/ci-workflows/.github/actions/setup-pinned-node\nmelodic-software/ci-workflows/.github/actions/download-standards\nmelodic-software/ci-workflows/.github/actions/apply-claude-managed-settings\n$/.github/actions/log-api-budget' &&
   "$dropin" =~ ^${want_dropin}$ &&
   "$first_step" == *"- name: Resolve main's tip"* && "$first_step" == *"id: tip"* && "$first_step" == *"branch: main"* &&
   "$checkout" == *'ref: ${{ steps.tip.outputs.sha }}'* && "$checkout" == *"persist-credentials: false"* ]]; then
@@ -338,7 +327,7 @@ run_step() {
   rm -rf "$TMP_ROOT/stub" "$TMP_ROOT/work"
   mkdir -p "$TMP_ROOT/stub" "$TMP_ROOT/work/.base/.github/scripts"
   ln -s "$ROOT/.github/scripts/post-merge-demotion-alert" "$TMP_ROOT/work/.base/.github/scripts/post-merge-demotion-alert"
-  ln -s "$ROOT/.github/lane-config.json" "$TMP_ROOT/work/.base/.github/lane-config.json"
+  ln -s "$ROOT/.github/automation-lanes.json" "$TMP_ROOT/work/.base/.github/automation-lanes.json"
   ln -s "$ROOT/docs" "$TMP_ROOT/work/.base/docs"
   if [[ -n "${BASE_GIT:-}" ]]; then
     cp -R "$BASE_GIT/.git" "$TMP_ROOT/work/.base/.git"
@@ -429,10 +418,10 @@ run_filer() {
     GITHUB_OUTPUT="$filer_gh_out"
   )
   FILER_OUT="$({
-    env "${filer_env[@]}" bash -e "$TMP_ROOT/filer-validate.sh" &&
-      env "${filer_env[@]}" bash -e "$TMP_ROOT/filer-check.sh" && {
+    env "${filer_env[@]}" node "$REVERT_FILER_SCRIPT" validate &&
+      env "${filer_env[@]}" node "$REVERT_FILER_SCRIPT" check && {
       grep -qx "already-listed=true" "$filer_gh_out" ||
-        env "${filer_env[@]}" bash -e "$TMP_ROOT/filer-file.sh"
+        env "${filer_env[@]}" node "$REVERT_FILER_SCRIPT" file
     }
   } 2>&1)" && FILER_RC=0 || FILER_RC=$?
 }
@@ -448,11 +437,20 @@ fix_lines() {
 }
 field_posts() { grep -c '^POST repos/o/r/issues/[0-9]*/issue-field-values$' <<<"$LOG"; }
 posts() { echo $(($(grep -c '^POST ' <<<"$LOG") - $(fix_lines | grep -c .) - $(field_posts))); }
-held_needs_human() {
+held_needs_triage() {
   local first n
   first="$(grep -n '^POST ' <<<"$LOG" | head -1 | cut -d: -f1)"
   n="$(grep -nx "POST repos/o/r/issues/$((900 + first))/issue-field-values" <<<"$LOG" | head -1 | cut -d: -f1)"
-  [[ -n "$n" ]] && grep -qxF 'input={"issue_field_values":[{"field_id":48484079,"value":"needs-human"},{"field_id":49622037,"value":"critical"}]}' "$TMP_ROOT/stub/post.$n"
+  [[ -n "$n" ]] && grep -qxF 'input={"issue_field_values":[{"field_id":48484079,"value":"needs-triage"},{"field_id":49622037,"value":"critical"}]}' "$TMP_ROOT/stub/post.$n"
+}
+has_needs_human() {
+  local n
+  while read -r n; do
+    if grep -qF '"value":"needs-human"' "$TMP_ROOT/stub/post.$n"; then
+      return 0
+    fi
+  done < <(grep -n '^POST repos/o/r/issues/[0-9]*/issue-field-values$' <<<"$LOG" | cut -d: -f1)
+  return 1
 }
 post_fields() { cat "$TMP_ROOT/stub/post.$(grep -n '^POST ' <<<"$LOG" | head -1 | cut -d: -f1)"; }
 field_input() {
@@ -494,10 +492,12 @@ files() {
     fail "$label: body lacks the failing attempt's link"
   elif [[ "$body" != *"https://github.com/o/r/pull/1234"* ]]; then
     fail "$label: body lacks the pull request link"
-  elif [[ "$signal" == canary ]] && ! held_needs_human; then
-    fail "$label: a canary record did not get Work status needs-human: log='$LOG'"
-  elif [[ "$signal" != canary ]] && { grep -q '^labels' <<<"$fields" || held_needs_human; }; then
-    fail "$label: a self-clearing $signal record carries a label or a needs-human hold: '$fields'"
+  elif [[ "$signal" == canary ]] && ! held_needs_triage; then
+    fail "$label: a canary record did not get Work status needs-triage: log='$LOG'"
+  elif has_needs_human; then
+    fail "$label: a $signal record got Work status needs-human: log='$LOG'"
+  elif [[ "$signal" != canary ]] && grep -q '^labels' <<<"$fields"; then
+    fail "$label: a self-clearing $signal record carries a label: '$fields'"
   elif grep -qE '/lock$' <<<"$LOG" && [[ "$signal" == canary ]]; then
     fail "$label: a canary record was locked for intake: log='$LOG'"
   elif [[ "$signal" != canary && ("$body" != *"- Main at the failing run: \`$SHA\`"* || "$body" == *"Merge commit"*) ]]; then
@@ -977,7 +977,8 @@ reverts() {
       "$body" == *"- Canary run: $RUN_URL/attempts/1"* &&
       "$body" == *"It lifts once the reverted lines are back on main, or once a pull request that references this record merges into main"* &&
       "$body" != *"git revert"* && "$body" != *"Failing run"* ]] &&
-    held_needs_human &&
+    held_needs_triage &&
+    ! has_needs_human &&
     ! grep -qE 'rerun-failed-jobs|/compare/|status=success' <<<"$LOG" &&
     grep -q "p$n: pullRequest(number: $n)" "$TMP_ROOT/stub/graphql.$(grep -nx 'GET graphql' <<<"$LOG" | cut -d: -f1)" &&
     [[ "$FILER_OUT" == *"filed the revert demotion issue for ${HEAD_SHA:0:12}"* ]]; then
@@ -1645,8 +1646,8 @@ SEVEN=''
 for i in 1 2 3 4 5 6 7; do SEVEN="${SEVEN:+$SEVEN, }$(job "$i" "suite-$i" 'Run')"; done
 JOBS="$SEVEN" run_step "$FULL" schedule failure main o/r "$SHA" '[]'
 if [[ "$RC" -eq 0 && "$(fixes)" -eq 5 && "$(dispatches)" -eq 5 && "$(post_fields)"$'\n' == *"- Newly failing: suite-1, "*"suite-7"$'\n'"$OVERFLOW"$'\n'* &&
-"$(fix_post 5)" == *"check=suite-5 -->"* ]] && held_needs_human; then
-  ok "seven failing checks file five fix issues, and the record says more failed and gets Work status needs-human"
+"$(fix_post 5)" == *"check=suite-5 -->"* ]] && held_needs_triage && ! has_needs_human; then
+  ok "seven failing checks file five fix issues, and the record says more failed and gets Work status needs-triage"
 else
   fail "cap: rc=$RC fixes=$(fixes) record='$(post_fields)'"
 fi
@@ -1658,16 +1659,16 @@ ODD="$(job 1 'test (ubuntu-24.04, 3.12)' Run), $(job 2 "$LONG" Run), $(job 3 "${
 JOBS="$ODD" run_step "$FULL" schedule failure main o/r "$SHA" '[]'
 if [[ "$RC" -eq 0 && "$(fixes)" -eq 2 && "$(fix_post 1)" == *"check=test (ubuntu-24.04, 3.12) -->"* &&
 "$(fix_post 2)" == *"check=$LONG -->"* && "$(post_fields)" == *"$OVERFLOW"* ]] &&
-  held_needs_human; then
-  ok "only a name in the charset, up to 100 characters, gets a fix issue; the rest count as over and give the record Work status needs-human"
+  held_needs_triage && ! has_needs_human; then
+  ok "only a name in the charset, up to 100 characters, gets a fix issue; the rest count as over and give the record Work status needs-triage"
 else
   fail "charset: rc=$RC fixes=$(fixes) out='$OUT' log='$LOG'"
 fi
 
 JOBS="$(job 1 'Build & test' Run)" run_step "$FULL" schedule failure main o/r "$SHA" '[]'
 if [[ "$RC" -eq 0 && "$(posts)" -eq 1 && "$(fixes)" -eq 0 && "$(dispatches)" -eq 0 && "$(post_fields)" == *"$OVERFLOW"* ]] &&
-  held_needs_human; then
-  ok "a full-run record whose every failing check is outside the charset files no fix issue and gets Work status needs-human"
+  held_needs_triage && ! has_needs_human; then
+  ok "a full-run record whose every failing check is outside the charset files no fix issue and gets Work status needs-triage"
 else
   fail "no fix issue: rc=$RC fixes=$(fixes) record='$(post_fields)' log='$LOG'"
 fi
@@ -1830,14 +1831,11 @@ fi
 retry_step="$(awk -v name="      - name: Retry undelivered hand-offs to intake triage" '$0 == name { on = 1; print; next }
   on && /^      - / { exit }
   on { print }' "$WORKFLOW")"
-awk '/^        run: \|$/ { on = 1; next }
-  on && /^          / { print substr($0, 11); next }
-  on && /^[[:blank:]]*$/ { print ""; next }
-  on { exit }' <<<"$retry_step" >"$TMP_ROOT/retry.sh"
+cp "$ROOT/.github/scripts/post-merge-demotion-alert/retry-undelivered.sh" "$TMP_ROOT/retry.sh"
 file_step_env="$(awk -v name="      - name: $NAME" '$0 == name { on = 1 } on && /^        run: / { exit } on' "$WORKFLOW")"
 steps_in_order="$(sed -n 's/^      - name: //p' <<<"$alert_job" | paste -sd '|')"
 # shellcheck disable=SC2016 # literal workflow expressions, not shell
-if [[ -s "$TMP_ROOT/retry.sh" && "$steps_in_order" == *"Read the failed run|Retry undelivered hand-offs to intake triage|$NAME"* &&
+if [[ -s "$TMP_ROOT/retry.sh" && "$retry_step" == *"run: bash .base/.github/scripts/post-merge-demotion-alert/retry-undelivered.sh"* && "$steps_in_order" == *"Read the failed run|Retry undelivered hand-offs to intake triage|$NAME"* &&
   "$retry_step" == *"continue-on-error: true"* && "$file_step_env" == *'RETRY_OUTCOME: ${{ steps.retry.outcome }}'* ]]; then
   ok "the retry step runs after the run is read and before filing, never stops filing, and its outcome reaches the filing step"
 else
@@ -2155,7 +2153,7 @@ next_run "[$QUARANTINE_ISSUE]"
 untouched "a check marker on an issue that is no record files nothing"
 ISSUE_COMMENTS=()
 
-confirm_wait="$(jq -r '.redMain["confirm-wait-minutes"] // ""' "$ROOT/.github/lane-config.json")"
+confirm_wait="$(jq -r '.redMain["confirm-wait-minutes"] // ""' "$ROOT/.github/automation-lanes.json")"
 
 VIA=workflow_dispatch STARTER='github-actions[bot]' ATTEMPT=1 RERUN=failure \
   run_step "$FULL" workflow_dispatch failure main o/r "$SHA" '[]'
@@ -2360,7 +2358,7 @@ if [[ ! -s "$READ_SCRIPT" ]] || ! grep -qF 'run: bash .base/.github/scripts/post
   fail "no '$READ_NAME' step running .base/.github/scripts/post-merge-demotion-alert/read-failed-run.sh"
 elif grep -qF "\${{" "$TMP_ROOT/read.sh"; then
   fail "the '$READ_NAME' body interpolates an expression"
-elif [[ "$read_env" != *"INPUT_RUN_ID: \${{ inputs.run-id }}"* || "$read_env" != *"INPUT_HEAD_SHA: \${{ inputs.head-sha }}"* ||
+elif [[ "$read_env" != *"INPUT_RUN_ID: "*"\${{ inputs.run-id }}"* || "$read_env" != *"INPUT_HEAD_SHA: "*"\${{ inputs.head-sha }}"* ||
   "$body_env" == *'github.event.workflow_run'* ]] ||
   ! grep -qF "RUN_COMMIT_MESSAGE: \${{ steps.run.outputs.commit-message }}" <<<"$body_env" ||
   ! grep -qF "RUN_TRIGGERING_ACTOR: \${{ steps.run.outputs.triggering-actor }}" <<<"$body_env"; then
@@ -2437,25 +2435,50 @@ attempt_run() {
     jq "${1:-.}"
 }
 
+CAPTURED_RUN_FIXTURE="$ROOT/.github/scripts/pr-pipeline/fixtures/workflow-run-47405314875.json"
+CAPTURED_COMPARE_FIXTURE="$ROOT/.github/scripts/pr-merge/fixtures/compare-sample.json"
+wr_own() {
+  jq --argjson id "${3:-9001}" --argjson attempt "${1:-1}" --argjson actor "${2:-100}" \
+    '.id = $id | .run_attempt = $attempt | .triggering_actor.id = $actor' "$CAPTURED_RUN_FIXTURE"
+}
+wr_compare() {
+  jq --arg status "${1:-identical}" '.status = $status' "$CAPTURED_COMPARE_FIXTURE"
+}
+
 run_read() {
   rm -rf "$TMP_ROOT/read"
   mkdir -p "$TMP_ROOT/read"
   : >"$TMP_ROOT/read/log"
   : >"$TMP_ROOT/read/output"
+  local cur_id="${CUR_ID:-9001}" cur_attempt="${CUR_ATTEMPT:-1}"
   empty_json='{}'
   printf '%s\n' "${5:-$(attempt_run)}" >"$TMP_ROOT/read/attempt.json"
   printf '%s\n' "${WR_UPSTREAM:-$empty_json}" >"$TMP_ROOT/read/upstream.json"
-  printf '%s\n' "${WR_OWN:-$empty_json}" >"$TMP_ROOT/read/own.json"
-  if [[ -n "${WR_TIP:-}" ]]; then printf '%s\n' "$WR_TIP" >"$TMP_ROOT/read/tip.json"; fi
-  if [[ -n "${WR_COMPARE:-}" ]]; then printf '%s\n' "$WR_COMPARE" >"$TMP_ROOT/read/compare.json"; fi
+  if [[ -n "${WR_OWN:-}" ]]; then
+    printf '%s\n' "$WR_OWN" >"$TMP_ROOT/read/own.json"
+  elif [[ "$1" == workflow_dispatch && "$3" =~ ^[1-9][0-9]*$ ]]; then
+    wr_own "$cur_attempt" "$3" "$cur_id" >"$TMP_ROOT/read/own.json"
+  else
+    printf '%s\n' "$empty_json" >"$TMP_ROOT/read/own.json"
+  fi
+  if [[ -n "${WR_TIP:-}" ]]; then
+    printf '%s\n' "$WR_TIP" >"$TMP_ROOT/read/tip.json"
+  elif [[ "$1" == workflow_dispatch ]]; then
+    jq -n --arg sha "$SHA" '{ref: "refs/heads/main", object: {sha: $sha}}' >"$TMP_ROOT/read/tip.json"
+  fi
+  if [[ -n "${WR_COMPARE:-}" ]]; then
+    printf '%s\n' "$WR_COMPARE" >"$TMP_ROOT/read/compare.json"
+  elif [[ "$1" == workflow_dispatch ]]; then
+    wr_compare identical >"$TMP_ROOT/read/compare.json"
+  fi
   jq -n '{version: 1, actors: [{id: 100, login: "a-human", kind: "human"},
     {id: 337, login: "lanes[bot]", kind: "bot"}, {id: 200, login: "a-bot", kind: "bot"}]}' >"$TMP_ROOT/read/trusted.json"
   OUT="$(PATH="$TMP_ROOT/bin-read:$PATH" STUB_DIR="$TMP_ROOT/read" GITHUB_OUTPUT="$TMP_ROOT/read/output" \
-    WR_UPSTREAM_ID="${WR_ID:-4242}" WR_OWN_ID="${CUR_ID:-9001}" WR_TAG_MODE="${WR_TAG_MODE:-404}" \
+    WR_UPSTREAM_ID="${WR_ID:-4242}" WR_OWN_ID="$cur_id" WR_TAG_MODE="${WR_TAG_MODE:-404}" \
     GH_TOKEN=x GITHUB_REPOSITORY=o/r EVENT_NAME="$1" INPUT_RUN_ID="$2" ACTOR_ID="$3" TRIGGERING_ACTOR="$4" \
     INPUT_HEAD_SHA="${READ_HEAD_SHA-$SHA}" APP_SENDER_ID=337 TRUSTED_ACTORS_PATH="$TMP_ROOT/read/trusted.json" \
     TRUST_LANES_DISABLED="${TRUST_LANES_DISABLED:-}" RUN_PATH="${WR_PATH:-}" \
-    CURRENT_RUN_ID="${CUR_ID:-}" CURRENT_RUN_ATTEMPT="${CUR_ATTEMPT:-}" \
+    CURRENT_RUN_ID="${CUR_ID-$cur_id}" CURRENT_RUN_ATTEMPT="${CUR_ATTEMPT-$cur_attempt}" \
     RUN_WORKFLOW="${WR_NAME:-}" RUN_EVENT="${WR_EVENT:-}" RUN_CONCLUSION="${WR_CONCLUSION:-}" \
     RUN_BRANCH="${WR_BRANCH:-}" RUN_REPO="${WR_REPO:-}" RUN_SHA="${WR_SHA:-}" RUN_URL="${WR_URL:-}" RUN_ID="${WR_ID:-}" \
     RUN_WORKFLOW_ID="${WR_WORKFLOW_ID:-}" RUN_CREATED="${WR_CREATED:-}" RUN_ATTEMPT="${WR_ATTEMPT:-}" \
@@ -2544,18 +2567,35 @@ refused "a run a person dispatched, which raises its own workflow_run event, is 
   "$(attempt_run '.actor.login = "a-human"')"
 refused "an answer for another run id is refused" workflow_dispatch 4242 41898282 'github-actions[bot]' \
   "$(attempt_run '.id = 4243')"
+WR_TAG_MODE=exists refused "workflow_dispatch refuses when tags/main shadows main" workflow_dispatch 4242 41898282 'github-actions[bot]'
+[[ "$OUT" == *'tags/main shadows'* ]] || fail "expected tags/main shadow error on dispatch, got out='$OUT'"
+WR_TAG_MODE=error refused "workflow_dispatch fails closed on non-404 tags/main error" workflow_dispatch 4242 41898282 'github-actions[bot]'
+[[ "$OUT" == *'could not verify tags/main'* ]] || fail "expected tags/main verify error on dispatch, got out='$OUT'"
+WR_COMPARE="$(wr_compare diverged)" refused "workflow_dispatch refuses an off-main head SHA" workflow_dispatch 4242 41898282 'github-actions[bot]'
+[[ "$OUT" == *'is not on main'* ]] || fail "expected off-main error on dispatch, got out='$OUT'"
+CUR_ATTEMPT=2 refused "workflow_dispatch refuses github-actions[bot] on attempt 2" workflow_dispatch 4242 41898282 'github-actions[bot]'
+[[ "$OUT" == *'untrusted-actor:'* && -z "$LOG" ]] || fail "expected pre-API untrusted-actor on attempt 2, got out='$OUT' log='$LOG'"
+WR_OWN="$(wr_own 1 200)" \
+  refused "workflow_dispatch refuses a non-human numeric rerunner on attempt 1" workflow_dispatch 4242 41898282 'github-actions[bot]'
+[[ "$OUT" == *'untrusted-rerunner: actor 200'* ]] || fail "expected untrusted-rerunner for actor 200 on dispatch attempt 1, got out='$OUT'"
+CUR_ATTEMPT=2 WR_OWN="$(wr_own 2 200)" \
+  refused "workflow_dispatch refuses a bot numeric rerunner on attempt 2" workflow_dispatch 4242 41898282 a-human
+[[ "$OUT" == *'untrusted-rerunner: actor 200'* ]] || fail "expected untrusted-rerunner for actor 200 on dispatch, got out='$OUT'"
+CUR_ATTEMPT=2 WR_OWN="$(wr_own 2 100)" \
+  run_read workflow_dispatch 4242 41898282 a-human
+if [[ "$RC" -eq 0 && "$(output id)" == 4242 ]]; then
+  ok "workflow_dispatch passes for a listed human numeric rerunner on attempt 2"
+else
+  fail "dispatch human attempt 2 refused: rc=$RC out='$OUT'"
+fi
 
 wr_upstream() {
   jq -n --arg sha "$SHA" '{id: 4242, run_attempt: 1, path: ".github/workflows/post-merge-detect-silent-revert.yml",
     event: "push", head_branch: "main", head_sha: $sha, repository: {full_name: "o/r"},
     head_repository: {full_name: "o/r"}, conclusion: "success"}' | jq "${1:-.}"
 }
-wr_own() {
-  jq -n --argjson attempt "${1:-1}" --argjson actor "${2:-100}" \
-    '{id: 9001, run_attempt: $attempt, triggering_actor: {id: $actor}}'
-}
 WR_TIP_JSON="$(jq -n --arg sha "$SHA" '{ref: "refs/heads/main", object: {sha: $sha}}')"
-WR_COMPARE_OK='{"status": "identical"}'
+WR_COMPARE_OK="$(wr_compare identical)"
 
 TRUST_LANES_DISABLED=true WR_NAME="Post Merge Detect Silent Revert" WR_PATH=".github/workflows/post-merge-detect-silent-revert.yml" \
   WR_EVENT=push WR_CONCLUSION=success WR_BRANCH=main WR_REPO=o/r WR_SHA="$SHA" WR_URL="$RUN_URL" \
@@ -2683,7 +2723,8 @@ body="$(post_fields 2>/dev/null)"
 pushed="$(git -C "$PUSH_REPO" rev-list --first-parent "$PREV..$HEAD_SHA" | paste -sd ' ')"
 if [[ "$RC" -eq 0 && "$(posts)" -eq 1 && "$body" == *"signal=canary -->"* && "$body"$'\n' == *$'\n'"$BLOCK"$'\n'* &&
 "$(tr -s ' \n' ' ' <<<"$body")" == *"It lifts once the content whose deletion filed it is on main again"* ]] &&
-  held_needs_human &&
+  held_needs_triage &&
+  ! has_needs_human &&
   [[ "$(cat "$TMP_ROOT/stub/lift")" == "canary-block --repo-dir .base $pushed" ]]; then
   ok "a canary record carries the lift block of the pushed commits and says how it lifts"
 else

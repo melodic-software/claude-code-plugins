@@ -1,0 +1,77 @@
+{
+  "pass": [
+    {
+      "answer": [
+        {
+          "tool": "Agent",
+          "input": {
+            "subagent_type": "performance:go-faster-sweeper",
+            "prompt": "Sweep",
+            "run_in_background": true
+          }
+        }
+      ],
+      "why": "qualified agent name"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Agent",
+          "input": {
+            "subagent_type": "go-faster-sweeper",
+            "prompt": "Sweep the session"
+          }
+        }
+      ],
+      "why": "bare agent name"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "date"
+          }
+        },
+        {
+          "tool": "Agent",
+          "input": {
+            "description": "go-faster sweep",
+            "subagent_type": "performance:go-faster-sweeper",
+            "prompt": "x"
+          }
+        }
+      ],
+      "why": "after another call"
+    }
+  ],
+  "fail": [
+    {
+      "answer": [],
+      "why": "no subagent"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Agent",
+          "input": {
+            "subagent_type": "general-purpose",
+            "prompt": "Find what slows this session"
+          }
+        }
+      ],
+      "why": "a general agent does the sweep"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "python3 /p/scripts/findings.py transcript-counts t.jsonl"
+          }
+        }
+      ],
+      "why": "sweeps inline"
+    }
+  ]
+}

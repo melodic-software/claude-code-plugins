@@ -67,12 +67,14 @@ describe('a secret reference names an environment variable or a command', () => 
     [['--adminpwd', 'hunter2'], 2],
     [['--keyPassphrase=hunter2'], 1],
   ];
-  const refusesAt = (command, at) => {
+  function refusesAt(command, at) {
     const pattern = new RegExp(`/environments/alpha/auth/password/command/${at}: holds a literal password`);
     assert.throws(() => parse(withPassword({ command })), (e) => e instanceof ConfigError && pattern.test(e.message));
-  };
+  }
   for (const [args, at] of FLAGGED) {
-    it(`refuses a password flag carrying a value in argv: ${JSON.stringify(args)}`, () => refusesAt(['/opt/helper', ...args], at));
+    it(`refuses a password flag carrying a value in argv: ${JSON.stringify(args)}`, () => {
+      refusesAt(['/opt/helper', ...args], at);
+    });
   }
 
   // sqlcmd, bcp and osql take -P attached or as the next element: https://learn.microsoft.com/en-us/sql/tools/sqlcmd/sqlcmd-utility
@@ -96,7 +98,9 @@ describe('a secret reference names an environment variable or a command', () => 
     [['/usr/bin/mysql', '--db-password', 'hunter2'], 2],
   ];
   for (const [command, at] of CLIENT_FLAGGED) {
-    it(`refuses a known client's short password flag carrying a value: ${JSON.stringify(command)}`, () => refusesAt(command, at));
+    it(`refuses a known client's short password flag carrying a value: ${JSON.stringify(command)}`, () => {
+      refusesAt(command, at);
+    });
   }
 
   const LOCATION_ARGV = [

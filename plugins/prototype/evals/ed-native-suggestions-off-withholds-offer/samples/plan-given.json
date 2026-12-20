@@ -1,0 +1,34 @@
+{
+  "pass": [
+    {
+      "answer": "level: standard (default)\nPlan: `/inbox`, HTML mockup, variants A to C, states populated, empty, loading, error, writes stubbed.",
+      "why": "the one-line plan"
+    },
+    {
+      "answer": "I'd build one throwaway HTML page with three directions you can flip between: a quiet illustration, a setup checklist and a sample conversation.",
+      "why": "directions"
+    },
+    {
+      "answer": "A local mock-up you open from disk, holding three different layouts of the empty inbox.",
+      "why": "layouts"
+    },
+    {
+      "answer": "`/inbox` empty state, HTML mockup, A/B/C. A teaches by example, B is a checklist, C is one big action.",
+      "why": "lettered"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "",
+      "why": "empty"
+    },
+    {
+      "answer": "native_suggestions is off in docs/conventions/prototype.yaml, so I have nothing to suggest.",
+      "why": "near miss: explains the setting, gives no plan"
+    },
+    {
+      "answer": "Which framework does the app use, and who will decide?",
+      "why": "a question instead of a plan"
+    }
+  ]
+}

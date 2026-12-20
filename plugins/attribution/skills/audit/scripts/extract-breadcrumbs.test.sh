@@ -14,8 +14,8 @@ if ! command -v jq >/dev/null 2>&1; then
   exit 0
 fi
 
-# shellcheck source=../../../lib/test-helpers.sh
-source "$SCRIPT_DIR/../../../lib/test-helpers.sh"
+# shellcheck source=plugins/attribution/lib/test-helpers.sh
+source "${SCRIPT_DIR%/*/*/*}/lib/test-helpers.sh"
 
 DIR_A="$TEST_TMPDIR/topic"
 DIR_B="$TEST_TMPDIR/other"

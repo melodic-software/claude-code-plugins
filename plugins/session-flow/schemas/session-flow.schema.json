@@ -24,7 +24,7 @@
     "wip_commit": {
       "type": "boolean",
       "default": false,
-      "description": "Whether /session-flow:handoff makes one local chore(wip): commit of tracked changes when the user asks in this session to pause. Never pushed, never on the default branch, detached HEAD, during a merge, rebase, cherry-pick or revert, or over a partially staged path, and never with commit hooks skipped. A quoted \"true\" is a string, not a boolean, so it is invalid."
+      "description": "Whether /session-flow:handoff makes one local chore(wip): commit of tracked changes when the user asks in this session to pause. Never pushed, never on the default branch, detached HEAD, during a merge, rebase, cherry-pick or revert, over a partially staged path, or with a file outside the work staged, and never with commit hooks skipped. A quoted \"true\" is a string, not a boolean, so it is invalid."
     },
     "compact_focus_enabled": {
       "type": "boolean",
@@ -64,9 +64,9 @@
       "description": "How many review passes /session-flow:retro session mode runs to produce its Phase 2 findings. 1 runs one pass. 3 runs three subagents in parallel, one on the calls the session made and why, one on the tools and steps it used, one on the approaches it did not try, and merges their findings before scoring. No session-length threshold applies. The setup check compares the value's text, so an unquoted 3 is valid and 2 is not."
     },
     "implementation_route": {
-      "enum": ["local", "factory"],
+      "enum": ["local", "automation"],
       "default": "local",
-      "description": "Where /session-flow:workflow sends the items decompose published. local continues into implement in a local session; factory names them as handed to the repository's unattended factory lanes and recommends no local implement stage, except for an item that needs a local dependency, which stays local."
+      "description": "Where /session-flow:workflow sends the items decompose published. local continues into implement in a local session; automation names them as handed to the repository's unattended automation lanes and recommends no local implement stage, except for an item that needs a local dependency, which stays local."
     },
     "native_suggestions": {
       "enum": ["on", "off"],

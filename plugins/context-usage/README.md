@@ -213,16 +213,17 @@ is joined onto the session's project root. Unset, nothing is sent.
 ### Snapshot writes
 
 The module writes `~/.claude/context-usage/context/<session_id>.json` in the
-[reader contract](reference/reader-contract.md)'s shape through `lib/write-snapshot.mjs`, run with
-`node`, which replaces it atomically, keeps the file and directory owner-only on POSIX, and at most
-hourly prunes files older than 14 days. A changed body is written at once; an unchanged one at most
-once per 60 seconds. Writes happen after every tool call, at each measurement after a response,
-from a 15-second timer that runs only while a turn runs, and at the session's end; an idle session
-writes nothing, so its file goes stale at its `valid_until`. They follow the plugin's on/off switch
-only: `context_usage_hooks_enabled` and `model_notices` do not stop them, and a project that
-disables the plugin in `enabledPlugins` gets no snapshot or lines in its sessions. A session
-id outside `[A-Za-z0-9_-]` is never written. Where a process cannot start, the module writes
-nothing and logs that once to the debug log.
+[reader contract](reference/reader-contract.md)'s shape in process through `$.fs` (temp file +
+`$.fs.rename`, lock via `$.fs.write(..., { ifVersion: 0 })`), which replaces it atomically, keeps
+the file (`0600`) and directory (`0700`) owner-only on POSIX, and at most hourly prunes files older
+than 14 days via `$.fs.list` and `$.fs.remove`. A changed body is written at once; an unchanged one
+at most once per 60 seconds. Writes happen after every tool call, at each measurement after a
+response, from a 15-second timer that runs only while a turn runs, and at the session's end; an idle
+session writes nothing, so its file goes stale at its `valid_until`. They follow the plugin's on/off
+switch only: `context_usage_hooks_enabled` and `model_notices` do not stop them, and a project that
+disables the plugin in `enabledPlugins` gets no snapshot or lines in its sessions. A session id
+outside `[A-Za-z0-9_-]` is never written. When a filesystem write fails, the module logs that once
+to the debug log and fails open.
 
 ### Published zone for status lines
 
@@ -313,28 +314,27 @@ its event through unchanged.
 
 ### Process budget
 
-The module's hooks run inside Claude Code and start two kinds of process. The snapshot write runs
-one `node lib/write-snapshot.mjs`, at most once per changed body or per 60 seconds for an unchanged
-one, which also runs the hourly prune. With `HOOK_TELEMETRY_SINK` set, each telemetry envelope
-starts one sink process, not awaited: one per fire that sends lines, per operator-mode suggestion
-shown. A tool call or prompt that writes nothing and sends no envelope starts
-no process and writes no file; the lines start none of their own beyond that
-envelope. The write is awaited inside the `tool.call`
-hook, so a slow write holds that one tool result, within Claude Code's own-time limit for a hook.
+The module's hooks run inside Claude Code. Snapshot writes and their hourly prune run in process
+through `$.fs` and start zero child processes. With `HOOK_TELEMETRY_SINK` set, each telemetry
+envelope starts one sink process, not awaited: one per fire that sends lines or shows an
+operator-mode suggestion. With no telemetry sink set, a tool call or prompt starts no process at
+all; a call that writes nothing also writes no file. The snapshot write is awaited inside the
+`tool.call` hook, so a slow write holds that one tool result, within Claude Code's own-time limit
+for a hook.
 
 - **Pointer**: [mods reference: limits](https://code.claude.com/docs/en/plugins/mods/reference#limits).
 - **As of**: 2026-10-03, Claude Code 2.1.288.
 - **Recheck trigger**: that section changes a hook's time limit or what happens when it is reached.
 
 `claude plugin test plugins/context-usage` enforces it: the `budget:` case in
-`hooks/context-usage.test.ts` asserts, with no telemetry sink set, no process on calls that write
-nothing and one per write; the `telemetry:` cases assert one envelope per acting
-fire and none on other calls; and the `floor:` case asserts the 60-second floor. The tests the module replaced, and
-what holds their budget now:
+`hooks/context-usage.test.ts` asserts, with no telemetry sink set, zero child processes across
+writes and calls that write nothing; the `telemetry:` cases assert one envelope per acting fire and
+none on other calls; and the `floor:` case asserts the 60-second floor. The tests the module
+replaced, and what holds their budget now:
 
 | Retired test | What it held | Held now by |
 |---|---|---|
-| The statusline tee's suite | The snapshot body, atomic write, rename retry, prune and the processes per render | The `snapshot:` cases and the `budget:` case in `hooks/context-usage.test.ts`; the helper's own suite, [`lib/write-snapshot.test.mjs`](../../lib/write-snapshot.test.mjs), for the atomic write, rename retry, prune and temp files |
+| The statusline tee's suite | The snapshot body, atomic write, rename retry, prune and the processes per render | The `snapshot:`, `floor:` and `budget:` cases in `hooks/context-usage.test.ts` (including atomic temp+rename, rename retry, lock contention/steal, hourly prune, regression guard and zero child processes) |
 | The statusline shim's suite | The shim finding the installed tee | Nothing: no shim ships |
 | The wiring compose script's suite | Composing a `statusLine` around the shim | Nothing for the shim, which no longer ships. The optional cache segment composes its own `statusLine` with `cache-line.mjs --wire`, tested in `scripts/cache-line.test.sh` |
 | The crossing hook's and the PreToolUse gate's suites, process counts included | The crossing lines, the gate and the processes per fire | The line and `budget:` cases in `hooks/context-usage.test.ts`, for the lines and processes. The gate was removed, so nothing holds it |
@@ -396,9 +396,18 @@ The `userConfig` options:
 | `context_usage_hooks_enabled` | The module's lines and toasts, and the PostCompact marker (default `true`). Snapshot writes continue when it is off. |
 | `model_notices` | The module's lines to Claude, and the operator-mode suggestions (default `false`). Off, nothing from this plugin enters Claude's context; the toast, transcript line, band row, status tool and snapshot are unchanged. |
 | `zone_report_mode` | `automatic` (default) or `operator`, only with `model_notices` on; see [Operator mode](#operator-mode). |
-| `zone_line_data` | What a line carries beside its zone: `percent`, `tokens`, `window` (default `zone`); percent or tokens read against the auto-compact window adds the reassurance line. |
+| `zone_line_data` | What a line carries beside its zone: `percent`, `tokens`, `window` (default `zone`); percent or tokens read against the auto-compact window adds the reassurance line. See the Sonnet 5.5 caveat below the table before adding figures. |
 | `context_usage_band` | The band row (default `false`); `/context-usage band on` turns it on for one session. |
 | `context_usage_toast` | The toast at a zone crossing and the malformed-`zones.json` toast (default `true`); the crossing's transcript line stays when it is off. |
+
+**Sonnet 5.5 caveat for `zone_line_data`.** In an interactive session on Sonnet 5.5, a line that
+carries `tokens` or `percent` puts a running count in front of the model, and a count that shrinks
+turn over turn reads as a countdown. That is the cue that can lead a model to stop or trim its
+work early, and the reassurance line is the only counterweight; no A/B run has measured how well
+it holds on Sonnet 5.5. The default `zone` sends no figure, so leave it there for interactive
+Sonnet 5.5 sessions unless you need the numbers in the line itself; the band row and the snapshot
+still show them to the person without entering Claude's context. The option and the lines it produces are
+the same for every model and every consumer.
 
 Settings outside `userConfig`:
 

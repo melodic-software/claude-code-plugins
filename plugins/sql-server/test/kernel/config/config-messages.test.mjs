@@ -6,13 +6,13 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { PassThrough } from 'node:stream';
 import { after, describe, it } from 'node:test';
-import { loadConfig } from '../../../src/adapters/config/file.mjs';
-import { ConfigError, createConfigParser } from '../../../src/kernel/config/model.mjs';
-import { main } from '../../../src/main.mjs';
+import { loadConfig } from '#src/adapters/config/file.mjs';
+import { ConfigError, createConfigParser } from '#src/kernel/config/model.mjs';
+import { main } from '#src/main.mjs';
 
 const SENTINEL = 'Zq9sentinel9qZ';
 const NUMBER = 987_654_321_987;
-const schema = JSON.parse(readFileSync(new URL('../../../schemas/config.v1.schema.json', import.meta.url), 'utf8'));
+const schema = JSON.parse(readFileSync(new URL(import.meta.resolve('#schemas/config.v1.schema.json')), 'utf8'));
 const parse = createConfigParser(schema);
 
 const projectDir = mkdtempSync(join(tmpdir(), 'sql-server-project-'));

@@ -4,8 +4,8 @@ set -uo pipefail
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 SCRIPT="$SCRIPT_DIR/scope-report.sh"
 
-# shellcheck source=../../../scripts/test-helpers.sh
-source "$SCRIPT_DIR/../../../scripts/test-helpers.sh"
+# shellcheck source=plugins/harness-memory/scripts/test-helpers.sh
+source "${SCRIPT_DIR%/*/*/*}/scripts/test-helpers.sh"
 
 iso_env() {
   env -u CLAUDE_CONFIG_DIR -u CLAUDE_CODE_DISABLE_AUTO_MEMORY -u GIT_DIR HOME="$ISO_HOME" "$@"

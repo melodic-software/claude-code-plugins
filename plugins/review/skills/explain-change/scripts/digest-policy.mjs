@@ -1,15 +1,32 @@
 #!/usr/bin/env node
+import { existsSync as _existsSync } from "node:fs";
+import { dirname as _dirname, join as _join } from "node:path";
+import { fileURLToPath as _fileURLToPath, pathToFileURL as _pathToFileURL } from "node:url";
+
+function _findPluginRoot(fromUrl) {
+  let dir = _dirname(_fileURLToPath(fromUrl));
+  while (!_existsSync(_join(dir, ".claude-plugin", "plugin.json"))) {
+    const parent = _dirname(dir);
+    if (parent === dir) throw new Error(`Could not locate plugin root from ${fromUrl}`);
+    dir = parent;
+  }
+  return dir;
+}
+const _PLUGIN_ROOT = _findPluginRoot(import.meta.url);
+const _pluginPath = (rel) => _join(_PLUGIN_ROOT, rel);
+const _pluginUrl = (rel) => _pathToFileURL(_pluginPath(rel));
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { fileURLToPath } from "node:url";
-import { lookupVisibility, prFromFacts } from "./repo-visibility.mjs";
-import { SECRET_PATTERNS, findSecret, publishGate as sharedGate } from "../../../lib/publish-gate.mjs";
-import { findRoot, gateExplicit, resolveMedium as resolveViewMedium } from "../../../lib/view-settings.mjs";
-import { mediumOf, reportLines } from "../../../lib/view-registry.mjs";
+import { effectiveVisibility, prFromFacts } from "./repo-visibility.mjs";
+const { SECRET_PATTERNS, findSecret, publishGate: sharedGate } = await import(_pluginUrl("lib/publish-gate.mjs").href);
+const { findRoot, gateExplicit, resolveMedium: resolveViewMedium } = await import(_pluginUrl("lib/view-settings.mjs").href);
+const { mediumOf, reportLines } = await import(_pluginUrl("lib/view-registry.mjs").href);
 
-import { POLICIES, LEVELS, addSetting, isSha, decide, resolveDigestConfig } from "../../../lib/review-digest.mjs";
+const { POLICIES, LEVELS, addSetting, isSha, decide, resolveDigestConfig } = await import(_pluginUrl("lib/review-digest.mjs").href);
 
-export { DEFAULTS, CONFIG_PATHS, MAX_RISK_PATHS, MAX_GLOB_LENGTH, parseYamlLayer, resolveDigestConfig, globMatcher, decide } from "../../../lib/review-digest.mjs";
+const { DEFAULTS, CONFIG_PATHS, MAX_RISK_PATHS, MAX_GLOB_LENGTH, parseYamlLayer, globMatcher } = await import(_pluginUrl("lib/review-digest.mjs").href);
+export { DEFAULTS, CONFIG_PATHS, MAX_RISK_PATHS, MAX_GLOB_LENGTH, parseYamlLayer, resolveDigestConfig, globMatcher, decide };
 /**
  * Where the digest goes, by the shared medium resolver: `option` is this plugin's `medium` option,
  * and the team file is read from the base commit only, never the working tree. `explicit` is what
@@ -47,15 +64,30 @@ export function publishGate({ explicit, visibility, diff }) {
 }
 
 function gateMain(argv) {
-  const [flag, facts, ...rest] = argv;
-  if (flag !== "--facts" || !facts || facts.startsWith("--") || rest.some((a) => a !== "--explicit")) {
-    process.stderr.write("usage: digest-policy.mjs --publish-gate --facts <facts.json> [--explicit] < diff\n");
+  let facts = null;
+  let explicit = false;
+  const extraRepos = [];
+  for (let i = 0; i < argv.length; i += 1) {
+    const a = argv[i];
+    const next = argv[i + 1];
+    if (a === "--facts" && next && !next.startsWith("--")) [facts, i] = [next, i + 1];
+    else if (a === "--explicit") explicit = true;
+    else if (a === "--source-repo" && next && !next.startsWith("--")) {
+      extraRepos.push(next);
+      i += 1;
+    } else {
+      facts = null;
+      break;
+    }
+  }
+  if (!facts) {
+    process.stderr.write("usage: digest-policy.mjs --publish-gate --facts <facts.json> [--explicit] [--source-repo <owner/repo>]... < diff\n");
     return 2;
   }
   const diff = readFileSync(0, "utf8");
   const target = prFromFacts(facts);
-  const visibility = target ? lookupVisibility(target.host, target.repo) : "UNKNOWN";
-  const result = publishGate({ explicit: rest.includes("--explicit"), visibility, diff });
+  const visibility = effectiveVisibility(target, facts, { extraRepos });
+  const result = publishGate({ explicit, visibility, diff });
   process.stdout.write(`${JSON.stringify(result, null, 2)}\n`);
   return 0;
 }

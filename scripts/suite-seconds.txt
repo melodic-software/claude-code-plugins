@@ -258,9 +258,11 @@ plugins/evals/skills/design/scripts/render-review.test.sh 1
 plugins/evals/skills/design/scripts/test_render_review.py 1
 plugins/evals/skills/plugin-eval/scripts/calibrate-judge.test.sh 5
 plugins/evals/skills/plugin-eval/scripts/noise-report.test.sh 2
+plugins/evals/skills/plugin-eval/scripts/recalibrate-judge.test.sh 2
 plugins/evals/skills/plugin-eval/scripts/run-validity.test.sh 81
 plugins/evals/skills/plugin-eval/scripts/test_calibrate_judge.py 4
 plugins/evals/skills/plugin-eval/scripts/test_noise_report.py 2
+plugins/evals/skills/plugin-eval/scripts/test_recalibrate_judge.py 2
 plugins/evals/skills/plugin-eval/scripts/test_run_validity.py 3
 plugins/evals/skills/validate/scripts/test_validate_cases.py 8
 plugins/evals/skills/validate/scripts/validate-cases.test.sh 4
@@ -886,11 +888,8 @@ scripts/vendor-gitleaks-rules.test.sh 2
 # counts the runs that did. A package not listed counts the mean of these rows.
 .github/actions/check-kill-switch 1
 .github/actions/check-trusted-trigger 4
-.github/actions/check-upstream-status 1
 .github/actions/log-api-budget 6
-.github/actions/open-lane-output 2
 .github/actions/request-lane-token 4
-.github/actions/seal-lane-output 1
 .github/actions/setup-runner-isolation 5
 .github/scripts/branch-cleanup 6
 .github/scripts/lib 8
@@ -899,7 +898,6 @@ scripts/vendor-gitleaks-rules.test.sh 2
 .github/scripts/post-merge-demotion-alert 1
 .github/scripts/pr-merge 42
 .github/scripts/pr-unblock 51
-.github/scripts/recurring-schedule 1
 .github/scripts/security-outside-actor 3
 .github/scripts/upstream-apply-changelog 4
 plugins/ai-briefing/skills/generate/output/build 2

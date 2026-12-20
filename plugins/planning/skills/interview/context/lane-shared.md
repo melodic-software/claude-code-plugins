@@ -348,7 +348,7 @@ strength, never as answers:
 
 | Field | Reading |
 |---|---|
-| `endorsedBy` (on a `gathered` answer) | 👍 or ❤️ givers, names or a count: weak agreement with that answer, not their own answer |
+| `endorsedBy` (on a `gathered` answer) | 👍 or ❤ givers, names or a count: weak agreement with that answer, not their own answer |
 | `passed` | People who gave no view, with any reason: never agreement, never a vote for the leading answer |
 | `silent` | How many active guests did nothing on it: no signal either way |
 | `for`, `missing` | The question was asked of these people; `missing` have not answered, voted, picked or passed. Tell the owner by name, with any pass reason from `passed` |

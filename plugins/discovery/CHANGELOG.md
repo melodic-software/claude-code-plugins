@@ -1,5 +1,63 @@
 # Changelog: discovery plugin
 
+## [4.3.9] - 2026-12-19
+
+### Changed
+
+- Shared `html2md.py`, `yaml-subset.mjs`, `setup-apply.mjs`, `media_captions.py` synced to escape raw invisible Unicode codepoints; no functional change.
+
+### Fixed
+
+- The standards reader now keeps at most two commit checkouts of each subscribed standards repository in its cache: the one in use and the most recently used other. Older checkouts are pruned after each read, so the cache no longer grows with every new commit. When a pinned ref moves and its earlier checkout was pruned, the reader says so instead of reporting the whole index as drift.
+
+## [4.3.8] - 2026-12-19
+
+### Fixed
+
+- The shared prerequisites checker no longer lets a check install Python by default. It sets `PYTHON_MANAGER_AUTOMATIC_INSTALL=false` for every tool it probes, so on Windows the Python install manager does not download a runtime when a check starts `python3`. A settings file or policy that turns automatic install on still applies.
+
+- `docs-lookup-procedure`: the fetch step removes its output directory in the same call unless a read page was not cached, so fetch directories no longer pile up in temp.
+
+## [4.3.7] - 2026-12-16
+
+### Fixed
+
+- `discovery:explorer` and `discovery:intent-tracer` say their first index write carries `verification: pending`, which only the parent replaces.
+- Eval cases: `rs-denied-level-reader-strict-team` and `ti-denied-level-reader-runs-verifier` cover a denied `read-verification.sh` call in research and trace-intent; the research case shows a team that set `strict` gets `standard`. The denied-reader prompts ask for the bare value on each closing line, and their graders accept only that.
+- The Windows install hint for Python names `Python.Python.3.14` in place of the outdated `Python.Python.3.12`.
+
+- `research` settles the bundled `deep-research` route for a one-topic deep ask before any envelope, baseline or gate probe, and, when it does not launch that workflow, names `/deep-research` before it dispatches and in any question it asks first.
+
+## [4.3.6] - 2026-12-16
+
+### Changed
+
+- The `Bash` docs-fetcher gate row now runs a bash front check and starts `node` only for a payload that names a fetcher agent, so other `Bash` calls start no `node`.
+
+## [4.3.5] - 2026-12-16
+
+### Changed
+
+- Setup skill wording: bare "never" and "do not" lines now state the positive rule they meant (for example "run it without asking when the action is given", "report it resolved only after the rerun probe passes", "propose and write only keys the schema lists"), without loosening any rule.
+
+## [4.3.4] - 2026-12-16
+
+### Changed
+
+- The `report` skill line "Never restate this schema in your report." now reads "Fill the schema's fields; leave the schema text itself out of the report." The three `report` copies stay byte-identical.
+
+## [4.3.3] - 2026-12-16
+
+### Changed
+
+- Skill wording: bare "never" and "do not" lines now state the positive rule with its scope (boundary rules, nested repositories, competing hypotheses, scan exit 2, OTEL divergence, design-smell candidates), without loosening any rule.
+
+## [4.3.2] - 2026-12-16
+
+### Changed
+
+- Shared `hook-enabled.mjs` synced where this plugin carries it ([#22319](https://github.com/melodic-software/claude-code-plugins/pull/22319)); no other change to this plugin.
+
 ## [4.3.1] - 2026-12-15
 
 ### Changed

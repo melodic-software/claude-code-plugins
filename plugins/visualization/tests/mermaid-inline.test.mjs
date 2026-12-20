@@ -45,10 +45,11 @@ describe("the recorded pin", () => {
     assert.equal(versionOf(PIN.url), /mermaid@([^/]+)\//.exec(PIN.url)[1]);
   });
 
-  test("equals the tarball-verified mermaid pin in lib/cdn-pins/pins.json", (t) => {
-    const record = join(dirname(fileURLToPath(import.meta.url)), "../../../lib/cdn-pins/pins.json");
-    if (!existsSync(record)) return t.skip("not in the marketplace checkout");
-    const { cdn, packages } = JSON.parse(readFileSync(record, "utf8"));
+  const cdnPinsRecord = join(dirname(fileURLToPath(import.meta.url)), "../../../lib/cdn-pins/pins.json");
+  const inMarketplaceCheckout = { skip: existsSync(cdnPinsRecord) ? false : "not in the marketplace checkout" };
+
+  test("equals the tarball-verified mermaid pin in lib/cdn-pins/pins.json", inMarketplaceCheckout, () => {
+    const { cdn, packages } = JSON.parse(readFileSync(cdnPinsRecord, "utf8"));
     const { version, file, integrity } = packages.mermaid;
     assert.deepEqual(PIN, { url: `${cdn}mermaid@${version}/${file}`, integrity }, "copy the mermaid url and integrity from lib/cdn-pins/pins.json into PIN");
   });

@@ -1,9 +1,13 @@
 #!/usr/bin/env bash
 # test-scope: plugins/javascript-format/git-hooks/lefthook-remote.yml plugins/javascript-format/git-hooks/entries.json plugins/javascript-format/lib/git-hooks/install.mjs plugins/javascript-format/git-hooks/format.sh plugins/javascript-format/git-hooks/lint.sh .lefthook/*/javascript-format-* .lefthook/remote-entry.sh lefthook-remote.yml lib/git-hooks/lefthook-remote-harness.sh .github/scripts/pr-require-checks/install-lefthook.sh
+# test-scope: plugins/javascript-format/.claude-plugin/plugin.json plugins/javascript-format/git-hooks/adapters.sh plugins/javascript-format/prerequisites.json
 set -uo pipefail
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-# shellcheck source=../../../lib/git-hooks/lefthook-remote-harness.sh
-. "$HERE/../../../lib/git-hooks/lefthook-remote-harness.sh"
+_repo_root="$HERE"
+while [[ -n "$_repo_root" && ! -f "$_repo_root/.claude-plugin/marketplace.json" ]]; do _repo_root="${_repo_root%/*}"; done
+# shellcheck source=lib/git-hooks/lefthook-remote-harness.sh
+. "$_repo_root/lib/git-hooks/lefthook-remote-harness.sh"
+unset _repo_root
 
 lr_static
 lr_e2e_start || lr_done

@@ -372,7 +372,17 @@ function isExecutable(file, platform, fs = FS) {
   }
 }
 
-export function which(name, env = process.env, platform = process.platform, fs = FS, rejectStoreAlias = false, runnable = false) {
+function unpackWhichOptions(rest) {
+  if (rest.length === 1 && rest[0] && typeof rest[0] === "object") {
+    const { rejectStoreAlias = false, runnable = false } = rest[0];
+    return { rejectStoreAlias, runnable };
+  }
+  const [rejectStoreAlias = false, runnable = false] = rest;
+  return { rejectStoreAlias, runnable };
+}
+
+export function which(name, env = process.env, platform = process.platform, fs = FS, ...rest) {
+  const { rejectStoreAlias, runnable } = unpackWhichOptions(rest);
   const pathVar = env.PATH ?? env.Path ?? "";
   const pathExts = (env.PATHEXT ?? ".COM;.EXE;.BAT;.CMD").split(";").filter(Boolean);
   const exts = platform !== "win32" ? [""] : runnable ? pathExts : ["", ...pathExts];
@@ -400,17 +410,17 @@ function findLocalBin(rels, cwd, platform, fs) {
   return null;
 }
 
-function run(file, args, env) {
+function run(file, args, env = process.env) {
   const viaCmd = process.platform === "win32" && /\.(bat|cmd)$/i.test(file);
   const line = [path.resolve(file), ...args].map((a) => `"${a}"`).join(" ");
-  const [command, argv] = viaCmd ? [env?.ComSpec ?? process.env.ComSpec ?? "cmd.exe", ["/d", "/s", "/c", `"${line}"`]] : [path.resolve(file), args];
+  const [command, argv] = viaCmd ? [env.ComSpec ?? process.env.ComSpec ?? "cmd.exe", ["/d", "/s", "/c", `"${line}"`]] : [path.resolve(file), args];
   const r = spawnSync(command, argv, {
     windowsVerbatimArguments: viaCmd,
     cwd: HERE,
     encoding: "utf8",
     timeout: PROBE_TIMEOUT_MS,
     stdio: ["ignore", "pipe", "pipe"],
-    ...(env && { env }),
+    env: { ...env, PYTHON_MANAGER_AUTOMATIC_INSTALL: "false" },
   });
   return { ok: !r.error && r.status === 0, out: `${r.stdout ?? ""}${r.stderr ?? ""}`, stdout: r.stdout ?? "" };
 }

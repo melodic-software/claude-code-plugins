@@ -395,11 +395,29 @@ version_rank_to() {
   [[ "$2" =~ ^([0-9]+)\.([0-9]+)\.([0-9]+) ]] || return 1
   printf -v "$1" '%s' "$(((10#${BASH_REMATCH[1]} * 1000000 + 10#${BASH_REMATCH[2]}) * 1000000 + 10#${BASH_REMATCH[3]}))"
 }
+CLI_VERSION=""
+CLI_VERSION_READ=0
+NEED_CLI_VERSION=0
 SWEEP_CLI_VERSION=""
+read_cli_version() {
+  if ((CLI_VERSION_READ == 0)); then
+    CLI_VERSION_READ=1
+    local out
+    if out=$("$CLAUDE_BIN" --version 2>/dev/null </dev/null); then
+      out="${out%%$'\n'*}"
+      CLI_VERSION="${out%$'\r'}"
+    fi
+  fi
+  [[ -n "$CLI_VERSION" ]]
+}
 parallel_cli_ok() {
   local have need
-  SWEEP_CLI_VERSION=$("$CLAUDE_BIN" --version 2>/dev/null </dev/null) || return 1
-  version_rank_to have "$SWEEP_CLI_VERSION" && version_rank_to need "$PARALLEL_CLI_MIN" && ((have >= need))
+  if ! read_cli_version; then
+    SWEEP_CLI_VERSION=""
+    return 1
+  fi
+  SWEEP_CLI_VERSION="$CLI_VERSION"
+  version_rank_to have "$CLI_VERSION" && version_rank_to need "$PARALLEL_CLI_MIN" && ((have >= need))
 }
 prefetch_updates() {
   local i=0 running=0 id t_s t_e
@@ -719,6 +737,24 @@ setup_run_dir() {
   fi
   JOURNAL_LOG="$RUN_DIR/journal.log"
   : >"$JOURNAL_LOG"
+  if [[ "$MODE" == "sync" ]]; then
+    prune_run_dirs
+  fi
+}
+
+KEEP_RUN_DIRS=20
+prune_run_dirs() {
+  local root="${JOURNAL_ROOT%/}" name n=0
+  while IFS= read -r name; do
+    n=$((n + 1))
+    ((n <= KEEP_RUN_DIRS)) && continue
+    if rm -rf "${root:?}/$name"; then
+      printf '# pruned run directory beyond the newest %d: %s\n' "$KEEP_RUN_DIRS" "$name" >>"$JOURNAL_LOG"
+    else
+      echo "WARNING: could not prune old run directory: $root/$name" >&2
+    fi
+  done < <(find "$root" -mindepth 1 -maxdepth 1 -type d 2>/dev/null | sed 's|.*/||' |
+    grep -E '^[0-9]{8}T[0-9]{6}Z\.[A-Za-z0-9]{6}$' | LC_ALL=C sort -r)
 }
 
 own_plugin_name() {
@@ -1812,6 +1848,9 @@ install_one() {
   [[ "$CLI_PREDICTED" == "true" ]] || reason=$(cli_outcome_line "$CLI_OUT")
   install_disabled_notice "$CLI_OUT" && disabled="true"
   INSTALLED_DISABLED="$disabled"
+  if [[ "$CLI_PREDICTED" == "true" ]] || { ((CLI_RC == 0)) && [[ "$disabled" == "false" ]]; }; then
+    NEED_CLI_VERSION=1
+  fi
   unset_user_config_of unset_cfg "$CLI_OUT"
   INSTALLED_ROWS+=("$(jq -c -n --argjson call "$CLI_ROW" --arg id "$id" \
     --argjson unset "$unset_cfg" --argjson disabled "$disabled" --arg reason "$reason" \
@@ -2553,6 +2592,10 @@ fi
 RUN_ERRS='[]'
 json_strings_of RUN_ERRS ${RUN_ERRORS[@]+"${RUN_ERRORS[@]}"}
 
+if ((NEED_CLI_VERSION == 1)); then
+  read_cli_version || true
+fi
+
 DIGEST=""
 ALLOW_DOWNGRADE_JSON="false"
 ((ALLOW_DOWNGRADE == 1)) && ALLOW_DOWNGRADE_JSON="true"
@@ -2568,6 +2611,7 @@ jq_to DIGEST -c -n -L "$SCRIPT_DIR" \
   --arg cwd "$PWD" \
   --arg home "${HOME:-}" \
   --arg mode "$MODE" \
+  --arg cli_version "$CLI_VERSION" \
   --argjson allow_downgrade "$ALLOW_DOWNGRADE_JSON" \
   --arg install_new "$INSTALL_NEW" \
   --arg install_new_invalid "$INSTALL_NEW_INVALID" \
@@ -2609,7 +2653,8 @@ jq_to DIGEST -c -n -L "$SCRIPT_DIR" \
            passes: [{pass: "first"} + $first, {pass: "only_install"} + $this]}
      end) as $timings
   | $contract[0].run * {run_dir: $run_dir, cwd: $cwd, home: (if $home == "" then null else $home end),
-     mode: $mode, allow_downgrade: $allow_downgrade,
+     mode: $mode, cli_version: (if $cli_version == "" then null else $cli_version end),
+     allow_downgrade: $allow_downgrade,
      install_new: $install_new,
      install_new_invalid: (if $install_new_invalid == "" then null else $install_new_invalid end),
      source_pull: $source_pull,

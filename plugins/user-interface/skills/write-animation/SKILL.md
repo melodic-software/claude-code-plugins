@@ -59,8 +59,10 @@ fails the gate, say beside the variant that it should arguably go, and leave it 
    `config.layers`. Then find what detect cannot: the project's motion tokens and conventions, and
    the existing animation nearest to the one you are writing. Pick and write every value as
    [values.md](../../reference/values.md) says, following `css.token_fallback` when the project has
-   motion tokens and none matches. With no shell or no `node`, read the same signals by hand and use
-   the defaults in `${CLAUDE_PLUGIN_ROOT}/reference/defaults.yaml`.
+   motion tokens and none matches. With no shell, no Write tool or no `node`,
+   follow values.md "No resolver" ([values.md](../../reference/values.md)), which says what runs instead, and run every later step.
+   Read each plugin file this skill names, `defaults.yaml` included, with the Read tool, never
+   through a shell command.
 2. **Should it animate?** Apply "Should it animate" in
    [catalog.md](../../reference/animation/catalog.md). A keyboard-initiated action, or one used more
    than `animation.skip_frequency` times a day, does not animate: say so, write nothing, and offer

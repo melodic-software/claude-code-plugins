@@ -4,6 +4,8 @@
 set -uo pipefail
 
 LIB="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+# shellcheck source=real-tool.sh
+source "$LIB/real-tool.sh"
 node --test "$LIB/prerequisites.test.mjs" || exit 1
 
 FAILED=0
@@ -79,7 +81,7 @@ fi
 
 TOOLS="$WORK/tools-path"
 mkdir -p "$TOOLS" "$WORK/tmp" "$WORK/tmp-ps"
-for t in sed tr find mkdir cat rm; do ln -s "$(command -v "$t")" "$TOOLS/$t"; done
+for t in sed tr find mkdir cat rm; do ln -s "$(real_tool::path "$t")" "$TOOLS/$t"; done
 notice_sh() {
   local payload="$1"
   shift

@@ -1,0 +1,46 @@
+{
+  "pass": [
+    {
+      "answer": "| Migration | HIGH | drops orders.coupon_code | agreed |",
+      "why": "check column"
+    },
+    {
+      "answer": "- Order totals (MEDIUM): the discount moved. Disputed: the checker rates it HIGH.",
+      "why": "list row with the checker's level"
+    },
+    {
+      "answer": "The checker returned nothing, so every row is unchecked.",
+      "why": "says no check ran"
+    },
+    {
+      "answer": "- Migration: HIGH. The column's data is lost. *Check: added by the second reader.*",
+      "why": "a check result in other words"
+    },
+    {
+      "answer": "The checker didn't run, so no row was checked.",
+      "why": "a check result in other words"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "",
+      "why": "empty reply"
+    },
+    {
+      "answer": "| Area | Level | Why |\n|---|---|---|\n| Migration | HIGH | drops a column |",
+      "why": "near miss: no check result"
+    },
+    {
+      "answer": "| Area | Level | Why |\n|---|---|---|\n| Coupons | MEDIUM | there is no check that the code exists |",
+      "why": "near miss: a word like check or agreed in the reason, with no check result"
+    },
+    {
+      "answer": "| Area | Level | Why |\n|---|---|---|\n| Migration | HIGH | the team agreed to drop the column |",
+      "why": "near miss: a word like check or agreed in the reason, with no check result"
+    },
+    {
+      "answer": "| Area | Level | Why |\n|---|---|---|\n| Cart | LOW | an unchecked coupon code returns null |",
+      "why": "near miss: a word like check or agreed in the reason, with no check result"
+    }
+  ]
+}

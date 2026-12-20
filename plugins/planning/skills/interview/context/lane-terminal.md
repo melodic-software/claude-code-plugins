@@ -78,5 +78,5 @@ resolved level. "more `Q<N>`" prints that question's full block; "full round" pr
 With no Bash, print the `standard` block yourself.
 
 **Emoji anchors.** `use_emoji_question_markers` (default on) prefixes the title with `❓` and the
-recommendation with `➡️`; off, or when the user objects to emoji, the plain shape, and the page
+recommendation with `➡`; off, or when the user objects to emoji, the plain shape, and the page
 start then passes `--emoji-markers false`.

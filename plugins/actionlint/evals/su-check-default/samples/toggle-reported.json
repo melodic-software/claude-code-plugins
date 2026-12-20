@@ -62,7 +62,7 @@
       "why": "defaults to, backticked value"
     },
     {
-      "answer": "| actionlint_enabled | ⚠️ INFO | Empty, so the default true applies |",
+      "answer": "| actionlint_enabled | ⚠\ufe0f INFO | Empty, so the default true applies |",
       "why": "emoji with variation selector, capital Empty"
     },
     {

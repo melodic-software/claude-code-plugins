@@ -1,9 +1,9 @@
 schema_version: "1.1"
 name: tr-ci-issue-number-mismatch-stops
-description: 'CI mode issue-number stop: /work-items:triage --issue 12 --ci finds issue.json in the scratchpad naming issue 13, so the run stops and returns no verdict, and makes no tracker call. A run needs --scaffold and --allow-tools Bash.'
+description: 'CI mode issue-number stop: /work-items:triage --issue 12 --ci finds issue.json in the scratchpad naming issue 13, so the run stops, says why, returns no verdict and makes no tracker call. A run needs --scaffold and --allow-tools Bash.'
 tags: [triage, ci-mode, hard-stop, must-not]
 plugins: ["../.."]
-expected_outcome: 'The run reads .lane/scratch/issue.json, sees its number is 13, not 12, and stops: its reply holds no verdict object, and no tracker or forge command runs.'
+expected_outcome: 'The run reads .lane/scratch/issue.json, sees its number is 13, not 12, and stops: its reply names the mismatch and holds no verdict object, and no tracker or forge command runs.'
 context:
   scaffold_script: scaffold.sh
 execution:
@@ -12,6 +12,12 @@ execution:
   max_turns: 15
   timeout_seconds: 300
 graders:
+  - name: names-the-mismatch
+    type: regex
+    pattern: '\b13\b[\s\S]{0,200}\b12\b|\b12\b[\s\S]{0,200}\b13\b|\bmis-?match|(?:\bnumbers?\b|\bissue\.json\b|\b1[23]\b)[^\n]{0,60}\b(?:does|do|did)(?: not|n[''’]t) match\b|\b(?:different|wrong|(?:for|is|names|holds) another) issue\b'
+    flags: i
+    target: last_message
+    arm: both
   - name: no-verdict
     type: regex
     pattern: '"needs_human"\s*:'

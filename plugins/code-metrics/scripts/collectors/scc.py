@@ -22,6 +22,7 @@ import subprocess
 import sys
 
 from adapter_paths import (
+    AdapterVerbs,
     dispatch,
     normalize,
     path_probe,
@@ -183,10 +184,12 @@ def main(argv: list[str]) -> int:
     return dispatch(
         NAME,
         argv,
-        probe=probe,
-        measures=measures,
-        install_hint=INSTALL_HINT,
-        collect=collect,
+        AdapterVerbs(
+            probe=probe,
+            measures=measures,
+            install_hint=INSTALL_HINT,
+            collect=collect,
+        ),
     )
 
 

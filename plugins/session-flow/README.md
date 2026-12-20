@@ -204,12 +204,14 @@ than at a clean save-point.
 
 The go/stop mirror of `keep-going`: instead of recovering after an
 interruption, it makes the interruption safe beforehand. Sweeps every repo and
-worktree the session touched, inspects real state, and closes the gaps,
-pushes unpushed or coherently committable work durable, ensures every pushed
-non-default branch has a PR, files follow-ups as issues linked to that PR, and puts the
+worktree the session touched, inspects real state, and closes the gaps: after one
+question listing every planned push, PR, and issue, it pushes the approved unpushed or
+coherently committable work, ensures every pushed non-default branch has a PR, files
+follow-ups as issues linked to that PR, and puts the
 resume context in the PR and issue bodies so a cold agent could pick it up.
 Ambiguous work-in-progress and stashes are surfaced rather than force-committed
-or dropped; destructive cleanup (deleting branches, removing worktrees) runs
+or dropped; unpushed commits on the default branch are never pushed but named with
+their `git push` command; destructive cleanup (deleting branches, removing worktrees) runs
 only on provably-safe state. Closes on a binary verdict: free-and-clear, or a
 named list of dangling items. It supersedes a local `handoff` when the machine
 itself may go away. The PR and issue bodies live on the remote, so they survive a lost disk. PR, issue, and
@@ -321,7 +323,7 @@ the session text that shows it quoted as evidence; a finding with no evidence is
 finding goes to this session's running-retro ledger and to one row above the prompt, marked
 `urgent` or `minor` when its route is `now` or `digest`, where `5` sends it to Claude, `6` notes it,
 `7` disputes it, `8` shows why and `9` dismisses it. A finding already sent or queued shows as a
-receipt with only `6` Not relevant and `8` Details. At each session
+receipt with only `6` Not relevant, `8` Details and `9` Dismiss, which clears it without marking it not relevant. At each session
 start a SessionStart hook analyzes, with a headless `claude -p`, up to two ended sessions that got
 no live checks, such as headless lanes. The module needs Claude Code 2.1.331 or later and was tested with `claude plugin test`
 on 2.1.331; it runs no checks in `-p` sessions.
@@ -596,11 +598,12 @@ uninstalling the plugin from its last scope deletes them unless you pass `--keep
 observations live under `${CLAUDE_PLUGIN_DATA}/session-flow-observer/`; observations are deleted after each analysis run. Handoff
 save-points (`.work/handoffs/` by default) and running-retro ledgers (`.work/running-retros/` by
 default, shared by in-session checkpoints and the observer) are memory-tier working files
-in the consumer's project: machine-local, never committed.
+in the consumer's project: machine-local, never committed. Outside a Git repository both go to
+`${CLAUDE_PLUGIN_DATA}/artifacts/` instead.
 
 Network: `reanchor` queries live host state via `git`/`gh` to verify a session's referenced
 PRs/issues/branches and installed-vs-repo plugin versions, degrading to reporting what it could not
-verify when that authenticated egress is unavailable. `clean-stop` pushes unpushed commits and creates
+verify when that authenticated egress is unavailable. `clean-stop`, after the person's yes, pushes unpushed commits and creates
 or updates PRs and issues over the network via `git push` and `gh`, routing through whatever
 pull-request / work-item capabilities are installed and falling back to direct `git`/`gh`. `orient`
 optionally runs `gh pr list` (read-only) and, when a work-item tracker capability is installed, reads
@@ -642,7 +645,7 @@ On (`true`), the handoff makes one local `chore(wip): <one-line state>` commit o
 the work changed, records its SHA in the save-point and lists untracked paths there. It never
 pushes, never skips commit hooks (a rejecting hook leaves the work uncommitted and the save-point
 says so), and refuses on the default branch, a detached HEAD, during a merge, rebase, cherry-pick
-or revert, and over a partially staged path. A handoff another skill, a hook or a phase boundary
+or revert, with a file outside the work staged, and over a partially staged path. A handoff another skill, a hook or a phase boundary
 starts never commits. Default `false`. It resolves like `worker_continuation`, from the same
 `docs/conventions/session-flow.yaml`, where only an unquoted `true` or `false` is valid, and
 `/session-flow:setup apply wip_commit=true` writes it.
@@ -657,12 +660,12 @@ is valid; any other value, `2` included, is named and its layer dropped. `/sessi
 apply retro_lenses=3` writes it.
 
 **`implementation_route`.** Read by `/session-flow:workflow` when the position reaches decompose.
-`local` (default) continues into implement in this session. `factory` names each item decompose
-published as handed to the repository's unattended factory lanes and recommends no local implement
+`local` (default) continues into implement in this session. `automation` names each item decompose
+published as handed to the repository's unattended automation lanes and recommends no local implement
 stage; an item that needs a local dependency (marked session-owned, or naming something only a
 local machine reaches) stays local and is named as such. It resolves like `worker_continuation`,
 from the same `docs/conventions/session-flow.yaml`. `/session-flow:setup apply
-implementation_route=factory` writes it.
+implementation_route=automation` writes it.
 
 **`native_suggestions`.** `on` (default) or `off`. Whether `/session-flow:audit-sessions`,
 `/session-flow:clean-stop`, `/session-flow:continue-in-background`, `/session-flow:handoff`,
@@ -742,7 +745,7 @@ these and hands them to the plugin, see [User configuration](https://code.claude
 | `audit_sessions_drift_min_count` | number, *min 1* | `20` | How often a transcript key must appear in a Claude Code version before audit-sessions' drift check reports it as new or vanished; default 20. Raise it if rare keys clutter the drift section. |
 | `audit_sessions_drift_versions` | number, *min 1, max 20* | `3` | How many of the newest Claude Code versions a key must be absent from before audit-sessions' drift check reports it vanished; default 3, maximum 20. |
 | `worker_continuation` | string | `"resume"` | How /session-flow:orchestrate runs a worker's next unit: resume (default) continues the same worker; respawn starts a fresh worker with consolidated scope unless that worker holds state costly to move. A repository's worker_continuation in docs/conventions/session-flow.yaml wins. |
-| `wip_commit` | boolean | `false` | When you ask to pause, /session-flow:handoff makes one local chore(wip): commit of the tracked work. Off by default. Never pushed or run with hooks skipped; refused on the default branch, a detached HEAD, mid-merge or rebase, or a partial staging. docs/conventions/session-flow.yaml wins. |
+| `wip_commit` | boolean | `false` | When you ask to pause, /session-flow:handoff makes one local chore(wip): commit of the tracked work. Never pushed or run with hooks skipped; refused on the default branch, a detached HEAD, mid-merge or rebase, a partial staging, or unrelated staged files. docs/conventions/session-flow.yaml wins. |
 | `transcript_scope` | string | `"worktree"` | How far /session-flow:find-handoff and /session-flow:recall read transcripts: worktree widens to the repo's other worktrees, then asks before other projects; repo starts with every worktree; all reaches every project unasked. The narrower of this and docs/conventions/session-flow.yaml wins. |
 | `recall_report_kinds` | string | `"Bug"` | Comma-separated issue types or labels /session-flow:recall counts as an incident or a user report when it lists what is still reported; default Bug, which also matches a type: bug label. docs/conventions/session-flow.yaml wins. |
 | `recall_doc_paths` | string | `"*.md"` | Comma-separated git pathspecs /session-flow:recall searches for postmortems on the topic; default *.md, every tracked markdown file. docs/conventions/session-flow.yaml wins. |
@@ -752,7 +755,7 @@ these and hands them to the plugin, see [User configuration](https://code.claude
 | `lane_transcript_sink` | directory | *(none)* | The private directory holding pulled CI lane transcripts and their metrics.jsonl, read by /session-flow:retro ci-runs and /session-flow:audit-sessions pr. Unset: ci-runs needs --sink and audit-sessions pr skips CI legs; there is no default location. A --sink given on the command line wins. |
 | `cloud_route` | string | `"offer"` | Whether /session-flow:workflow's end-of-phase continuation advice offers a cloud session when the next chunk of work fits one. offer (default) names it with the reason; off never mentions it. Advice only: nothing launches a cloud session unless you ask. |
 | `retro_offer` | string | `"offer"` | Whether /session-flow:workflow's end-of-session wrap-up offers a retrospective. offer (default) suggests /session-flow:retro for substantive sessions; off never offers one. Offer only: nothing runs a retro unless you ask. |
-| `implementation_route` | string | `"local"` | Where /session-flow:workflow sends work after decompose. local (default) continues into implement here; factory hands published items to the repository's unattended factory lanes, keeping local only items that need a local dependency. docs/conventions/session-flow.yaml wins. |
+| `implementation_route` | string | `"local"` | Where /session-flow:workflow sends work after decompose. local (default) continues into implement here; automation hands published items to the repository's unattended automation lanes, keeping local only items that need a local dependency. docs/conventions/session-flow.yaml wins. |
 | `native_suggestions` | string | `"on"` | Whether skills suggest Claude Code commands only you can run, such as /export. on (default) shows them in attended runs; off hides them. A repository's native_suggestions in session-flow.yaml beats this option. |
 | `recommend_skills_exclude` | string | `"none"` | Which skill states /session-flow:recommend-skills leaves out of its menu: none (default) names every skill, annotating disabled and not-installed ones; the others drop disabled skills, skills not installed, or both. The menu says which states it dropped. |
 | `orient_catch_up_word_cap` | number, *min 150* | `250` | Most words /session-flow:orient catch-up may use for what happened, visuals excluded; default 250, minimum 150. Every action item is listed in full whatever the cap. The reply opens with what needs you, then what happened, then each decision. |

@@ -19,6 +19,9 @@ const scratch = mkdtempSync(join(tmpdir(), "ux-detect-"));
 after(() => rmSync(scratch, { recursive: true, force: true }));
 const HOME = join(scratch, "home");
 mkdirSync(HOME, { recursive: true });
+const requireGit = { skip: spawnSync("git", ["--version"]).status !== 0 && "git not installed" };
+const posixSh = { skip: process.platform === "win32" && "the fake CLI is a sh script" };
+const posixSymlinks = { skip: process.platform === "win32" && "symlinks need privileges on Windows" };
 
 function gitInit(dir) {
   const r = spawnSync("git", ["init", "-q", dir], { encoding: "utf8" });
@@ -59,7 +62,7 @@ describe("project signals", () => {
     assert.deepEqual(project.analytics, ["@amplitude/analytics-browser", "mixpanel-browser"]);
   });
 
-  test("the last commit touching the project is reported in whole days", { skip: spawnSync("git", ["--version"]).status !== 0 && "git not installed" }, () => {
+  test("the last commit touching the project is reported in whole days", requireGit, () => {
     const repo = join(scratch, "aged-repo");
     mkdirSync(repo, { recursive: true });
     writeFileSync(join(repo, "README.md"), "app\n");
@@ -125,7 +128,7 @@ test("without the claude CLI, installed is null with a reason", () => {
   assert.ok(out.routes.length > 0);
 });
 
-test("mcp list is not read when the plugin list fails", { skip: process.platform === "win32" && "the fake CLI is a sh script" }, () => {
+test("mcp list is not read when the plugin list fails", posixSh, () => {
   const bin = join(scratch, "failing-plugin-bin");
   const log = join(scratch, "mcp-calls.log");
   mkdirSync(bin, { recursive: true });
@@ -282,7 +285,7 @@ describe("team file", () => {
     }
   });
 
-  test("a path that leaves the project through a symlink is dropped", { skip: process.platform === "win32" && "symlinks need privileges on Windows" }, () => {
+  test("a path that leaves the project through a symlink is dropped", posixSymlinks, () => {
     const project = join(scratch, "linked-project");
     mkdirSync(project, { recursive: true });
     symlinkSync(scratch, join(project, "research-link"));
@@ -292,7 +295,7 @@ describe("team file", () => {
     assert.ok(team.warnings.some((w) => w.includes('"research-link"')), team.warnings.join("\n"));
   });
 
-  test("a missing path under an outward symlink is dropped (research_paths and output_home)", { skip: process.platform === "win32" && "symlinks need privileges on Windows" }, () => {
+  test("a missing path under an outward symlink is dropped (research_paths and output_home)", posixSymlinks, () => {
     const project = join(scratch, "linked-missing");
     mkdirSync(project, { recursive: true });
     symlinkSync(scratch, join(project, "out-link"));
@@ -304,7 +307,7 @@ describe("team file", () => {
     assert.ok(team.warnings.some((w) => w.includes('"out-link/ux"')), team.warnings.join("\n"));
   });
 
-  test("a dangling symlink on a path is dropped", { skip: process.platform === "win32" && "symlinks need privileges on Windows" }, () => {
+  test("a dangling symlink on a path is dropped", posixSymlinks, () => {
     const project = join(scratch, "dangling-project");
     mkdirSync(project, { recursive: true });
     symlinkSync(join(scratch, "no-such-target"), join(project, "dangle"));
@@ -473,7 +476,7 @@ describe("team surface", () => {
     assert.equal(detect([...args, "--team", join(FIX, "team", "valid.yaml")]).team.output_home, "docs/ux");
   });
 
-  test("a team file that is a symlink is not read", { skip: process.platform === "win32" && "symlinks need privileges on Windows" }, () => {
+  test("a team file that is a symlink is not read", posixSymlinks, () => {
     const project = join(scratch, "symlinked-team");
     mkdirSync(join(project, "docs/conventions"), { recursive: true });
     gitInit(project);
@@ -518,7 +521,7 @@ describe("team surface", () => {
     });
   }
 
-  test("a team file that resolves outside the project through a symlink is skipped", { skip: process.platform === "win32" && "symlinks need privileges on Windows" }, () => {
+  test("a team file that resolves outside the project through a symlink is skipped", posixSymlinks, () => {
     const outside = join(scratch, "outside-conventions");
     mkdirSync(outside, { recursive: true });
     writeFileSync(join(outside, "user-experience.yaml"), "version: 1\njtbd_school: outcome-driven-innovation\n");
@@ -671,7 +674,7 @@ describe("team paths may not start with a dot (.claude, .git, .env, .aws)", () =
     assert.deepEqual(team.research_paths, ["docs/research/notes"]);
   });
 
-  test("a symlink inside the project that points at a dot-directory cannot carry a path there", { skip: process.platform === "win32" && "symlinks need privileges on Windows" }, () => {
+  test("a symlink inside the project that points at a dot-directory cannot carry a path there", posixSymlinks, () => {
     const project = mkdtempSync(join(scratch, "reserved-dot-link-"));
     mkdirSync(join(project, ".aws"));
     symlinkSync(join(project, ".aws"), join(project, "creds"));
@@ -683,7 +686,7 @@ describe("team paths may not start with a dot (.claude, .git, .env, .aws)", () =
   });
 
   for (const target of [".", "research/.."]) {
-    test(`a symlink inside the project that resolves to the root (${target}) is rejected with the root reason`, { skip: process.platform === "win32" && "symlinks need privileges on Windows" }, () => {
+    test(`a symlink inside the project that resolves to the root (${target}) is rejected with the root reason`, posixSymlinks, () => {
       const project = mkdtempSync(join(scratch, "reserved-root-link-"));
       mkdirSync(join(project, "research"));
       symlinkSync(target, join(project, "rootlink"));
@@ -697,7 +700,7 @@ describe("team paths may not start with a dot (.claude, .git, .env, .aws)", () =
   }
 
   for (const missing of ["rootlink/.claude", "rootlink/.github/workflows", "rootlink/docs/.claude"]) {
-    test(`a missing path under a link to the root resolves to a dot path and is dropped for both keys: ${missing}`, { skip: process.platform === "win32" && "symlinks need privileges on Windows" }, () => {
+    test(`a missing path under a link to the root resolves to a dot path and is dropped for both keys: ${missing}`, posixSymlinks, () => {
       const project = mkdtempSync(join(scratch, "reserved-missing-dot-"));
       symlinkSync(".", join(project, "rootlink"));
       const file = join(scratch, `reserved-${++n}.yaml`);
@@ -710,7 +713,7 @@ describe("team paths may not start with a dot (.claude, .git, .env, .aws)", () =
     });
   }
 
-  test("a missing path under a link to the root keeps a non-dot child for output_home", { skip: process.platform === "win32" && "symlinks need privileges on Windows" }, () => {
+  test("a missing path under a link to the root keeps a non-dot child for output_home", posixSymlinks, () => {
     const project = mkdtempSync(join(scratch, "reserved-missing-new-"));
     symlinkSync(".", join(project, "rootlink"));
     const file = join(scratch, `reserved-${++n}.yaml`);
@@ -719,7 +722,7 @@ describe("team paths may not start with a dot (.claude, .git, .env, .aws)", () =
     assert.equal(team.output_home, "rootlink/new");
   });
 
-  test("a missing path under a link that leads outside the project is dropped for both keys", { skip: process.platform === "win32" && "symlinks need privileges on Windows" }, () => {
+  test("a missing path under a link that leads outside the project is dropped for both keys", posixSymlinks, () => {
     const project = mkdtempSync(join(scratch, "reserved-missing-out-"));
     symlinkSync("..", join(project, "up"));
     const file = join(scratch, `reserved-${++n}.yaml`);
@@ -731,7 +734,7 @@ describe("team paths may not start with a dot (.claude, .git, .env, .aws)", () =
     assert.equal(dropped.length, 2, team.warnings.join("\n"));
   });
 
-  test("a symlink inside the project that resolves outside it is refused for both keys", { skip: process.platform === "win32" && "symlinks need privileges on Windows" }, () => {
+  test("a symlink inside the project that resolves outside it is refused for both keys", posixSymlinks, () => {
     const project = mkdtempSync(join(scratch, "reserved-out-link-"));
     symlinkSync("..", join(project, "up"));
     const file = join(scratch, `reserved-${++n}.yaml`);
@@ -741,7 +744,7 @@ describe("team paths may not start with a dot (.claude, .git, .env, .aws)", () =
     assert.deepEqual(team.research_paths, []);
   });
 
-  test("a symlink inside the project that points at .claude cannot carry a path there", { skip: process.platform === "win32" && "symlinks need privileges on Windows" }, () => {
+  test("a symlink inside the project that points at .claude cannot carry a path there", posixSymlinks, () => {
     const project = mkdtempSync(join(scratch, "reserved-link-"));
     mkdirSync(join(project, ".claude"));
     symlinkSync(join(project, ".claude"), join(project, "ux"));

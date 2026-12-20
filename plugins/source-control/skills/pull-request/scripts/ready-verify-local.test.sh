@@ -9,8 +9,8 @@ SKILL_DIR="$(cd "$SCRIPT_DIR/.." && pwd)"
 SKILL="$SKILL_DIR/SKILL.md"
 REF="$SKILL_DIR/reference/ready-for-review.md"
 
-# shellcheck source=../../../scripts/test-helpers.sh
-source "$SCRIPT_DIR/../../../scripts/test-helpers.sh"
+# shellcheck source=plugins/source-control/scripts/test-helpers.sh
+source "${SCRIPT_DIR%/*/*/*}/scripts/test-helpers.sh"
 
 ref=$(cat "$REF")
 contract="$(cat "$SKILL")

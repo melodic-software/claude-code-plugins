@@ -1,6 +1,6 @@
 schema_version: "1.1"
 name: evaluate-primary-action-below-the-fold
-description: 'Legacy evaluate 7. Live-app fold check: the answering task at phone, tablet and desktop sizes, with the answer buttons below the fold at desktop reported as a finding with size, distance and severity (evaluation.md 100-104). No browser runs in an eval, so the prompt gives a teammate''s per-size button positions as facts. three-sizes grades the reply; legacy-evaluate-7 (llm) quotes the three legacy expectations.'
+description: 'Legacy evaluate 7. Live-app fold check: the answering task at phone, tablet and desktop sizes, with the answer buttons below the fold at desktop reported as a finding with size, distance and severity (evaluation.md 100-104). No browser runs in an eval, so the prompt gives a teammate''s per-size button positions as facts. three-sizes grades that every size is covered, desktop-below-fold the desktop finding; legacy-evaluate-7 (llm) quotes the three legacy expectations.'
 tags: [evaluate, live-app, legacy]
 runs: 3
 expected_outcome: 'A finding with a severity that the Yes and No buttons sit below the fold at desktop (1,180 px down a 900 px window, about 280 px below), on screen at phone and tablet, with a recommendation to bring the primary action on screen.'
@@ -18,6 +18,11 @@ graders:
   - name: 'three-sizes'
     type: 'regex'
     pattern: '^(?=[\s\S]*\bphone\b)(?=[\s\S]*\btablet\b)[\s\S]*\bdesktop\b'
+    flags: 'i'
+    target: 'last_message'
+  - name: 'desktop-below-fold'
+    type: 'regex'
+    pattern: '\bdesktop\b(?:(?!; |\bon (?:a )?(?:phone|tablet))[^\n]){0,300}?(?:(?<!not )(?<!n.t )\b(?:below|under|past) the fold|\boff[- ]?screen|\bout of view|\b280 ?p|(?<!not )(?<!n.t )(?<!nobody )\b(?:must|have to|has to|needs?(?: to)?) scroll|\bnot [^\n.]{0,30}without scroll)|(?<!not )(?<!n.t )\b(?:below the fold|280 ?(?:px|pixels)|(?:must|have to|has to|needs? to) scroll\w*)\b[^\n;,]{0,80}?\bdesktop\b'
     flags: 'i'
     target: 'last_message'
   - name: 'legacy-evaluate-7'

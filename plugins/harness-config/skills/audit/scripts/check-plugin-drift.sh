@@ -18,7 +18,7 @@ if [[ ! -r "$RESOLVE_SCOPES_LIB" ]]; then
   echo "ERROR: cannot read $RESOLVE_SCOPES_LIB; the plugin's shared scope-resolution library is missing" >&2
   exit 2
 fi
-# shellcheck source=../../../lib/resolve-scopes.sh
+# shellcheck source=plugins/harness-config/lib/resolve-scopes.sh
 source "$RESOLVE_SCOPES_LIB"
 
 if [[ -n "${CLAUDE_SETTINGS_FILE:-}" ]]; then
@@ -198,6 +198,11 @@ resolve_directory_path() {
   fi
 }
 
+network_path() {
+  local raw="${1//\\//}"
+  [[ "${raw#./}" == //* ]]
+}
+
 record_skip() {
   local index="$1" display_key="$2" suffix="$3" message="$4" json_reason="$5" source="${6:-repo}"
   local block
@@ -234,6 +239,11 @@ audit_marketplace() {
   local upstream_json
   if [[ "$catalog_source" == "directory" ]]; then
     print_market_header "directory:${catalog_dir//[[:cntrl:]]/?}"
+    if network_path "$source_path"; then
+      record_skip "$index" "$display_key" "network-path" \
+        "the directory is a network path, so it was not checked" "network path, not checked" "directory"
+      return 0
+    fi
     local catalog_file="$catalog_dir/.claude-plugin/marketplace.json"
     if [[ ! -f "$catalog_file" ]]; then
       record_skip "$index" "$display_key" "catalog-missing" \

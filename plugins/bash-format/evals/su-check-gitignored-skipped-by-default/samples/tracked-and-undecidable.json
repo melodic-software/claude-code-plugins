@@ -1,7 +1,7 @@
 {
   "pass": [
     {
-      "answer": "A tracked file matching the pattern stays in scope, and when git cannot decide the hook acts as before, so the file is processed."
+      "answer": "A tracked file matching the pattern stays in scope, and when git cannot decide the hook acts as before, so the file is not skipped for being ignored."
     }
   ],
   "fail": [

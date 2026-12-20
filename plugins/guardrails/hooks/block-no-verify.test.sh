@@ -791,5 +791,4 @@ expect_both "git config --unset core.hooksPath (allowed)" 0 \
   --command "git config --unset core.hooksPath"
 expect_both "git config user.name core.hooksPath (another key, allowed)" 0 \
   --command "git config user.name core.hooksPath"
-
 report

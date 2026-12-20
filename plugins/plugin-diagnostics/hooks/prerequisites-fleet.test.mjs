@@ -5,7 +5,7 @@ import path from "node:path";
 import process from "node:process";
 import { describe, test } from "node:test";
 import { fileURLToPath } from "node:url";
-import { tempDir } from "../../../lib/test-tmp.mjs";
+import { tempDir } from "#lib/test-tmp.mjs";
 import { main } from "./prerequisites-fleet.mjs";
 
 const here = path.dirname(fileURLToPath(import.meta.url));

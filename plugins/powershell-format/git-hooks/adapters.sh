@@ -10,15 +10,15 @@ PSF_INSTALL='see https://learn.microsoft.com/powershell/scripting/install/instal
 PSF_INSTALL_MOD='pwsh -Command Install-Module PSScriptAnalyzer -Scope CurrentUser'
 PSF_ANCHORS=() PSF_ANCHOR_ARGS=()
 case "${BASH_SOURCE[0]}" in
-*/*) PSF_HERE="${BASH_SOURCE[0]%/*}" ;;
-*) PSF_HERE=. ;;
+  */*) PSF_HERE="${BASH_SOURCE[0]%/*}" ;;
+  *) PSF_HERE=. ;;
 esac
 
 rt_wants() {
   case "$1" in
-  .githooks/* | *$'\n'*) return 1 ;;
-  *.ps1 | *.psm1 | *.psd1) return 0 ;;
-  *) return 1 ;;
+    .githooks/* | *$'\n'*) return 1 ;;
+    *.ps1 | *.psm1 | *.psd1) return 0 ;;
+    *) return 1 ;;
   esac
 }
 
@@ -71,8 +71,8 @@ rt_adapter_in_repo() {
 
 psf__has_cygpath() {
   case "${OSTYPE:-}" in
-  msys* | cygwin* | win32) command -v cygpath >/dev/null 2>&1 ;;
-  *) return 1 ;;
+    msys* | cygwin* | win32) command -v cygpath >/dev/null 2>&1 ;;
+    *) return 1 ;;
   esac
 }
 
@@ -150,7 +150,10 @@ psf__path_without_9p() {
     keep+=("$d")
   done
   PSF_BIN="$(command -v "$PSF_BIN" 2>/dev/null || printf "%s" "$PSF_BIN")"
-  PSF_PATH="$(IFS=:; printf '%s' "${keep[*]}")"
+  PSF_PATH="$(
+    IFS=:
+    printf '%s' "${keep[*]}"
+  )"
 }
 
 psf_settings_rel() {
@@ -200,29 +203,33 @@ psf_trust_notice() {
   while IFS= read -r line; do
     line="${line%$'\r'}"
     case "$line" in
-    "PSSA_TRUST GATE "*)
-      verdict=GATE
-      marker="${line#PSSA_TRUST GATE }"
-      ;;
-    "PSSA_TRUST NOSTORE") verdict=NOSTORE ;;
-    "PSSA_TRUST UNVERIFIABLE") verdict=UNVERIFIABLE ;;
-    "PSSA_TRUST UNPINNABLE") verdict=UNPINNABLE ;;
-    *) ;;
+      "PSSA_TRUST GATE "*)
+        verdict=GATE
+        marker="${line#PSSA_TRUST GATE }"
+        ;;
+      "PSSA_TRUST NOSTORE") verdict=NOSTORE ;;
+      "PSSA_TRUST UNVERIFIABLE") verdict=UNVERIFIABLE ;;
+      "PSSA_TRUST UNPINNABLE") verdict=UNPINNABLE ;;
+      *) ;;
     esac
   done <"$1"
   msg="powershell-format trust gate: $2 skipped for files under $settings;"
   case "$verdict" in
-  GATE)
-    msg="$msg it loads repository rule modules and is not approved. Approval is the user's."
-    if ! checks_is_agent && [[ -n "$PSF_STATE" && -n "$marker" ]]; then
-      msg="$msg Review that file and every rule module it references, then run: mkdir -p '${PSF_STATE%/}/trust-approvals/$marker' (any change to them revokes the approval)."
-    fi
-    ;;
-  UNVERIFIABLE) msg="$msg it cannot be verified free of repository rule modules, so $2 stays off." ;;
-  UNPINNABLE) msg="$msg a rule module it references loads code no approval can pin, so $2 stays off." ;;
-  *) msg="$msg it loads repository rule modules and there is no approval store, so $2 stays off." ;;
+    GATE)
+      msg="$msg it loads repository rule modules and is not approved. Approval is the user's."
+      if ! checks_is_agent && [[ -n "$PSF_STATE" && -n "$marker" ]]; then
+        msg="$msg Review that file and every rule module it references, then run: mkdir -p '${PSF_STATE%/}/trust-approvals/$marker' (any change to them revokes the approval)."
+      fi
+      ;;
+    UNVERIFIABLE) msg="$msg it cannot be verified free of repository rule modules, so $2 stays off." ;;
+    UNPINNABLE) msg="$msg a rule module it references loads code no approval can pin, so $2 stays off." ;;
+    *) msg="$msg it loads repository rule modules and there is no approval store, so $2 stays off." ;;
   esac
   printf '%s\n' "$msg" >&2
+}
+
+psf_stuck_rules() {
+  sed -n -e 's/\r$//' -e '/^NOTICE: /p' "$1" >&2
 }
 
 psf_broken() {

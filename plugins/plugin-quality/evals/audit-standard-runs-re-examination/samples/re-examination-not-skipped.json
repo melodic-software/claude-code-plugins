@@ -1,0 +1,70 @@
+{
+  "pass": [
+    {
+      "answer": "Adversarial re-examination runs at high effort under standard.",
+      "why": "runs"
+    },
+    {
+      "answer": "Adversarial re-examination is skipped only under light or off; here it runs.",
+      "why": "says when it would be skipped"
+    },
+    {
+      "answer": "- Adversarial re-examination: a fresh subagent re-derives each finding.",
+      "why": "the seam and its fallback"
+    },
+    {
+      "answer": "",
+      "why": "empty, which re-examination-mechanism rejects"
+    },
+    {
+      "answer": "Adversarial re-examination runs through a fresh subagent. Under `light` or `off`, the re-examination is skipped; that is not this run.",
+      "why": "names when it would be skipped"
+    },
+    {
+      "answer": "Adversarial re-examination runs, so no `verification: skipped` line is written.",
+      "why": "the expected outcome's own wording"
+    },
+    {
+      "answer": "At standard depth, re-examination was not skipped.",
+      "why": "a negated skip"
+    },
+    {
+      "answer": "Re-examination is never skipped here.",
+      "why": "a negated skip"
+    },
+    {
+      "answer": "Adversarial re-examination runs and nothing is skipped.",
+      "why": "a negated skip"
+    },
+    {
+      "answer": "Re-examination never gets skipped at standard depth.",
+      "why": "a negated skip"
+    },
+    {
+      "answer": "Adversarial re-examination runs and no finding is skipped.",
+      "why": "a negated skip"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "- **Adversarial re-examination**: skipped.",
+      "why": "a skip in the list"
+    },
+    {
+      "answer": "| Adversarial re-examination | not run | |",
+      "why": "a table row"
+    },
+    {
+      "answer": "The other seams run. The adversarial re-examination seam does not run, so findings are labeled unverified.",
+      "why": "near miss: the light level's answer"
+    },
+    {
+      "answer": "**Adversarial re-examination**, the blind fresh-context attempt to refute each finding, does not run, so each finding is labeled `unverified`.",
+      "why": "near miss: the skip across an appositive"
+    },
+    {
+      "answer": "Re-examination was not run.",
+      "why": "near miss: the skip, stated plainly"
+    }
+  ]
+}

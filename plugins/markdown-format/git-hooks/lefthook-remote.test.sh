@@ -1,9 +1,13 @@
 #!/usr/bin/env bash
 # test-scope: plugins/markdown-format/git-hooks/lefthook-remote.yml plugins/markdown-format/git-hooks/entries.json plugins/markdown-format/lib/git-hooks/install.mjs plugins/markdown-format/git-hooks/format.sh plugins/markdown-format/git-hooks/markdown-lint.sh .lefthook/*/markdown-format-* .lefthook/remote-entry.sh lefthook-remote.yml lib/git-hooks/lefthook-remote-harness.sh .github/scripts/pr-require-checks/install-lefthook.sh
+# test-scope: plugins/markdown-format/.claude-plugin/plugin.json plugins/markdown-format/git-hooks/adapters.sh plugins/markdown-format/git-hooks/markdown-gates.sh plugins/markdown-format/prerequisites.json
 set -uo pipefail
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-# shellcheck source=../../../lib/git-hooks/lefthook-remote-harness.sh
-. "$HERE/../../../lib/git-hooks/lefthook-remote-harness.sh"
+_repo_root="$HERE"
+while [[ -n "$_repo_root" && ! -f "$_repo_root/.claude-plugin/marketplace.json" ]]; do _repo_root="${_repo_root%/*}"; done
+# shellcheck source=lib/git-hooks/lefthook-remote-harness.sh
+. "$_repo_root/lib/git-hooks/lefthook-remote-harness.sh"
+unset _repo_root
 
 lr_static
 lr_e2e_start || lr_done

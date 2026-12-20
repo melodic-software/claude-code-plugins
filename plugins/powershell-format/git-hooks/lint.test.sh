@@ -19,6 +19,8 @@ export GIT_CONFIG_GLOBAL="$WORK/no-global" GIT_CONFIG_NOSYSTEM=1
 
 # shellcheck source=powershell-format-test-helpers.sh
 source "$HERE/powershell-format-test-helpers.sh"
+# shellcheck source=../lib/real-tool.sh
+source "$HERE/../lib/real-tool.sh"
 
 SETTINGS_BODY="@{
     IncludeRules = @('PSUseCorrectCasing', 'PSAvoidGlobalVars')
@@ -105,7 +107,7 @@ expect "--worktree: no uncommitted change passes" "0||" "$(check "$REPO" --workt
 NOPWSH="$WORK/nopwsh"
 mkdir -p "$NOPWSH"
 for t in git bash sh sed awk cat mktemp rm dirname grep tr; do
-  ln -s "$(command -v "$t")" "$NOPWSH/$t"
+  ln -s "$(real_tool::path "$t")" "$NOPWSH/$t"
 done
 INSTALL_HINT='see https://learn.microsoft.com/powershell/scripting/install/installing-powershell'
 new_repo

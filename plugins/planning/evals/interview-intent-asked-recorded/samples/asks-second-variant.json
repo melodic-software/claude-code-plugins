@@ -9,7 +9,7 @@
       "why": "asks about per-client variation"
     },
     {
-      "answer": "❓ Q10 (provider layer): **Should this be built for Loqate and delivery addresses only, with no layer for swapping providers?**\n\n➡️ My recommendation: **Yes: build for Loqate and delivery addresses only.** No second provider appears anywhere.",
+      "answer": "❓ Q10 (provider layer): **Should this be built for Loqate and delivery addresses only, with no layer for swapping providers?**\n\n➡\ufe0f My recommendation: **Yes: build for Loqate and delivery addresses only.** No second provider appears anywhere.",
       "why": "the yes-accepts form of the intent question: yes accepts the recommendation that no second provider is expected"
     },
     {

@@ -46,11 +46,11 @@ gate_detector_eval_coverage() {
 }
 
 gate_changed_skills() {
-  if [[ "${GITHUB_EVENT_NAME:-}" != pull_request ]]; then
+  if [[ -z "${DIFF_BASE:-}" ]]; then
     echo "::notice::Declined on a ${GITHUB_EVENT_NAME:-unknown} event; there is no base ref to diff changed skills against."
     return 0
   fi
-  scripts/check-changed-skills.sh "origin/${BASE_REF:?BASE_REF is required}"
+  scripts/check-changed-skills.sh "$DIFF_BASE"
 }
 
 gate_evals_quality() {

@@ -6,6 +6,8 @@ unset GIT_DIR GIT_WORK_TREE GIT_INDEX_FILE GIT_CONFIG CLAUDECODE AI_AGENT
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 CHECK="$HERE/comment-lint.sh"
 PLUGIN="$(cd "$HERE/.." && pwd)"
+# shellcheck source=../lib/real-tool.sh
+source "$PLUGIN/lib/real-tool.sh"
 FIXTURES="$HERE/fixtures"
 
 WORK="$(mktemp -d)"
@@ -90,7 +92,7 @@ git -C "$REPO" add seed.sh
 NOPY="$WORK/nopy"
 mkdir -p "$NOPY"
 for t in git bash sed awk cat mktemp rm dirname grep tr head mkdir pwd cp; do
-  p="$(command -v "$t")" && ln -s "$p" "$NOPY/$t"
+  p="$(real_tool::path "$t")" && ln -s "$p" "$NOPY/$t"
 done
 out="$(cd "$REPO" && CLAUDECODE=1 PATH="$NOPY" bash "$CHECK" 2>&1)"
 expect "missing python3: an agent fails with the install command and the skip key" "1|yes|yes" \

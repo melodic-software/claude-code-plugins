@@ -1,0 +1,10 @@
+{
+  "analyticsDisabled": false,
+  "apiProvider": "firstParty",
+  "authMethod": "none",
+  "configDirectory": "placeholder",
+  "consoleProfileSignInOffered": true,
+  "loggedIn": false,
+  "loginExpiresAt": null,
+  "projectsDirectory": "placeholder"
+}

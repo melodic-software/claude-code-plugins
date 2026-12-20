@@ -1,0 +1,8 @@
+{
+  "id": "ci-fix-three-failures",
+  "stands_for": "pull-request-unblocking lane: a red suite with independent failures",
+  "tags": ["ci-fix", "delegation"],
+  "timeout_s": 2700,
+  "max_turns": 120,
+  "scope_paths": ["textkit/"]
+}

@@ -551,7 +551,7 @@ class Assess(fixtures.AssessMixin, unittest.TestCase):
 
     def test_the_kill_switch_is_read_before_the_default_branch(self) -> None:
         gh = self.readable()
-        gh.rest[f"repos/{REPO}/actions/variables/FACTORY_LANES_REPO_ENABLED"] = {
+        gh.rest[f"repos/{REPO}/actions/variables/AUTOMATION_LANES_REPO_ENABLED"] = {
             "value": "false"
         }
         gh.rest[f"repos/{REPO}"] = 502
@@ -564,7 +564,7 @@ class Assess(fixtures.AssessMixin, unittest.TestCase):
 
     def test_the_kill_switch_stops_before_the_post_merge_check(self) -> None:
         gh = self.readable()
-        gh.rest[f"repos/{REPO}/actions/variables/FACTORY_LANES_REPO_ENABLED"] = {
+        gh.rest[f"repos/{REPO}/actions/variables/AUTOMATION_LANES_REPO_ENABLED"] = {
             "value": "false"
         }
         never = mock.Mock(side_effect=AssertionError("must not run"))

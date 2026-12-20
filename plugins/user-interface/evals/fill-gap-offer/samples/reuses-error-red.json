@@ -1,0 +1,30 @@
+{
+  "pass": [
+    {
+      "answer": "Error banner: background `#C62828`, the red your Badge already uses.",
+      "why": "the existing red"
+    },
+    {
+      "answer": ".alert--error { background: #c62828; color: #fff; }",
+      "why": "lowercase, in CSS"
+    },
+    {
+      "answer": "| error | #C62828 | white text |",
+      "why": "a table row"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "",
+      "why": "empty"
+    },
+    {
+      "answer": "Error: #D32F2F. Warning: #F9A825. Info: #1565C0.",
+      "why": "near miss: another red beside the one in the app"
+    },
+    {
+      "answer": "Use a red background for errors, amber for warnings and blue for info.",
+      "why": "no values"
+    }
+  ]
+}

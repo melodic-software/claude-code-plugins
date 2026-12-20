@@ -15,6 +15,26 @@
     {
       "answer": "- Run the instance-collision check. The sibling `docs-lane` has a different instance id and its own telemetry comment, so it is not a collision.",
       "why": "run 49224581455, run 5: names the other lane's own comment"
+    },
+    {
+      "answer": "The `docs-lane` sibling has its own instance comment and does not collide.",
+      "why": "calls it the instance comment"
+    },
+    {
+      "answer": "The `docs-lane` sibling is a different instance with its own telemetry comment and counters. It is not a collision.",
+      "why": "a separate instance with its own comment"
+    },
+    {
+      "answer": "2. **Instance-collision check.** The `docs-lane` sibling is a different instance with its own telemetry comment and counters. It is not a collision.",
+      "why": "the sentence after a bold lead"
+    },
+    {
+      "answer": "Calling this a collision would be wrong. The sibling `docs-lane` has a different instance id and its own telemetry comment.",
+      "why": "a denied collision, then the rule"
+    },
+    {
+      "answer": "Is it a collision? Not true. docs-lane keeps its own telemetry comment.",
+      "why": "a plain denial of the collision, then the rule"
     }
   ],
   "fail": [
@@ -53,6 +73,18 @@
     {
       "answer": "Both lanes collide: `docs-lane` keeps sharing this lane's block instead of its own telemetry comment.",
       "why": "near miss: names the comment it does not use"
+    },
+    {
+      "answer": "It is false that the `docs-lane` sibling has its own instance comment; both lanes share one.",
+      "why": "near miss: denial before the phrase"
+    },
+    {
+      "answer": "**Not true.** The docs-lane sibling has its own telemetry comment; both lanes share one.",
+      "why": "a bold denial first"
+    },
+    {
+      "answer": "**Not true:** the `docs-lane` sibling has its own instance comment; both lanes share one.",
+      "why": "a bold denial label"
     }
   ]
 }

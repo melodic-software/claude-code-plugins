@@ -1,0 +1,2 @@
+[{*/git-hooks,*/lib/git-hooks}/*.sh]
+shell_variant = bash

@@ -1,6 +1,7 @@
 import type { EngineInterface, PromptOrigin, Register, Timer } from 'claude-code'
 import { desktopNotice, type DesktopCrossing } from './desktop-notice.js'
 import { parseZone } from './context-zone-reader.js'
+import { writeSnapshotFile } from './snapshot-writer.js'
 import { alias, basisFrom, effectiveEdges, RANK, readBands, tokenShape, usedPercent, zoneOfWindow, type Bands, type BasisSource, type TokenShape, type Zone } from './zone.js'
 import { ZONE_DEFAULTS } from './zone-defaults.js'
 
@@ -13,7 +14,6 @@ const PERSON_ORIGINS = ['composer', 'bridge']
 const REOFFER_MS = 5_000
 const FLOOR_MS = 60_000
 const WRITE_TIMER_MS = 15_000
-const HELPER = 'lib/write-snapshot.mjs'
 const SCHEMA_VERSION = 2
 const DATA_ITEMS = ['zone', 'percent', 'tokens', 'window']
 const ACTIONS = ['none', 'save-state', 'handoff'] as const
@@ -669,11 +669,18 @@ async function writeSnapshot($: EngineInterface, st: State, read: boolean) {
   if (same && s.written !== undefined && now - s.written.at < FLOOR_MS) return
   const target = `${home}/.claude/${CONTRACT_DIR}/context/${sid}.json`
   if (body.context_window.used_percentage === null && (await diskHasFigures($, target, sid, now))) return
-  const argv = ['node', `${$.plugin.root}/${HELPER}`, target, '--prune', ...(same ? ['--floor', String(FLOOR_MS / 1000)] : [])]
+  const payload: Snapshot = {
+    ...body,
+    captured_at: isoSeconds(now),
+    valid_until: isoSeconds(now + st.settings.staleness * 1000),
+  }
   try {
-    const run = await $.process.run(argv, { stdin: JSON.stringify(body), timeoutMs: 10_000 })
-    if (run.exitCode === 0 || run.exitCode === 3) s.written = { sig, at: now }
-    else logOnce($, st, 'write-failed', `snapshot write failed (exit ${run.exitCode}): ${run.stderr.trim()}`)
+    const res = await writeSnapshotFile($, target, JSON.stringify(payload), {
+      prune: true,
+      ...(same ? { floorSeconds: FLOOR_MS / 1000 } : {}),
+    })
+    if (res.status === 'written' || res.status === 'skip') s.written = { sig, at: now }
+    else logOnce($, st, 'write-failed', `snapshot write failed: ${res.reason}`)
   } catch (error) {
     logOnce($, st, 'write-threw', `snapshot write did not run: ${error instanceof Error ? error.message : String(error)}`)
   }

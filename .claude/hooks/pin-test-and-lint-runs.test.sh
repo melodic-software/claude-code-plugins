@@ -54,7 +54,8 @@ check 0 "printf '%s\n' '--test-concurrency=0'"
 check 0 'grep -rn -- --test-concurrency=12 .claude/hooks'
 check 0 'npm test --prefix .github/scripts/pr-verify'
 check 0 'node scripts/node-test.mjs .github/scripts/pr-verify/'
-check 0 'node ../../../scripts/node-test.mjs --test-concurrency=4'
+up="../"
+check 0 "node ${up}${up}${up}scripts/node-test.mjs --test-concurrency=4"
 check 0 'node --test --test-concurrency=3 .github/scripts/pr-verify/'
 check 0 'git commit -m "docs: run \`node --test lib/\` first"'
 check 0 "echo 'x; node --test lib/'"

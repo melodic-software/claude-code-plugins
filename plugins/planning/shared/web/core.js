@@ -522,7 +522,7 @@
         if (now.length) mine[card] = now; else delete mine[card];
       } });
     },
-    REACTIONS: [["thumbs", "👍", "Agree"], ["down", "👎", "Disagree"], ["heart", "❤️", "Love it"], ["idea", "💡", "Sparks an idea"]],
+    REACTIONS: [["thumbs", "👍", "Agree"], ["down", "👎", "Disagree"], ["heart", "❤\ufe0f", "Love it"], ["idea", "💡", "Sparks an idea"]],
     myReactions: (qid, ref) => Core.state.myReactions?.[qid]?.[ref] || [],
     /** Decide questions: why I disagree with one answer (1..200 characters; a new reason replaces mine); on=false takes it back. */
     disagree: (qid, target, reason, on = true) => {

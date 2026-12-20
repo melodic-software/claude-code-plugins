@@ -3,8 +3,11 @@
 # test-scope: plugins/powershell-format/.claude-plugin/plugin.json plugins/powershell-format/git-hooks/adapters.sh plugins/powershell-format/git-hooks/psscriptanalyzer.ps1 plugins/powershell-format/prerequisites.json
 set -uo pipefail
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-# shellcheck source=../../../lib/git-hooks/lefthook-remote-harness.sh
-. "$HERE/../../../lib/git-hooks/lefthook-remote-harness.sh"
+_repo_root="$HERE"
+while [[ -n "$_repo_root" && ! -f "$_repo_root/.claude-plugin/marketplace.json" ]]; do _repo_root="${_repo_root%/*}"; done
+# shellcheck source=lib/git-hooks/lefthook-remote-harness.sh
+. "$_repo_root/lib/git-hooks/lefthook-remote-harness.sh"
+unset _repo_root
 
 lr_static
 lr_e2e_start || lr_done
@@ -24,7 +27,8 @@ lr_commit format
 lr_expect_pass "format: a staged unformatted file commits"
 job_state() {
   printf '%s\n' "$LR_ERR" >"$WORK/job-state.out"
-  grep -qv 'skip' < <(grep 'powershell-format-remote-format' "$WORK/job-state.out") && echo ran || echo skipped
+  # https://github.com/evilmartians/lefthook/pull/1689
+  grep -qv -e 'skip' -e '○' < <(grep 'powershell-format-remote-format' "$WORK/job-state.out") && echo ran || echo skipped
 }
 expect "a commit with a PowerShell file runs the format job" ran "$(job_state)"
 expect "format: the committed file is the formatted one" $'Get-ChildItem .' "$(git -C "$REPO" show HEAD:a.ps1)"

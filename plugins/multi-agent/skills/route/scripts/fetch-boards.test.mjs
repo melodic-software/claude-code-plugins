@@ -6,21 +6,22 @@ import { devNull } from 'node:os'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { row, runFetchBoardsCacheFixture, runFetchBoardsOnce } from './lib/test-fixtures.mjs'
+import { decide as routeReadGate } from '#plugins/multi-agent/hooks/route-read-gate.mjs'
 
 const FIXTURES = join(dirname(fileURLToPath(import.meta.url)), 'fixtures')
 
 process.env.GIT_CONFIG_GLOBAL ??= devNull
 process.env.GIT_CONFIG_NOSYSTEM = '1'
 
-function skipWithoutBash(t) {
-  const probe = spawnSync('bash', ['-c', 'echo ok'], { encoding: 'utf8' })
-  if (probe.status === 0 && probe.stdout.trim() === 'ok') return false
-  t.skip('bash unavailable or sandboxed on this host')
-  return true
+const bashProbe = spawnSync('bash', ['-c', 'echo ok'], { encoding: 'utf8' })
+const requireBash = {
+  skip:
+    bashProbe.status === 0 && bashProbe.stdout.trim() === 'ok'
+      ? false
+      : 'bash unavailable or sandboxed on this host',
 }
 
-test('AC6: second fetch-boards run on a fixture row within its window has source cache in manifest', (t) => {
-  if (skipWithoutBash(t)) return
+test('AC6: second fetch-boards run on a fixture row within its window has source cache in manifest', requireBash, (t) => {
   const { run1, run2, m1, m2 } = runFetchBoardsCacheFixture(t)
   assert.equal(run1.status, 0, run1.stderr)
   assert.equal(m1.boards.length, 1)
@@ -35,8 +36,7 @@ test('AC6: second fetch-boards run on a fixture row within its window has source
   assert.equal(m2.boards[0].page_date, '2026-11-18')
 })
 
-test('fetch-boards dates captured boards by their page dates, never by a model snapshot date', (t) => {
-  if (skipWithoutBash(t)) return
+test('fetch-boards dates captured boards by their page dates, never by a model snapshot date', requireBash, (t) => {
   const captured = (name) => readFileSync(join(FIXTURES, name), 'utf8')
   const board = (id) => row(id, { link: `https://www.tbench.ai/${id}`, expect: 'Leaderboard' })
   const { res, manifest } = runFetchBoardsOnce(
@@ -74,8 +74,7 @@ test('fetch-boards dates captured boards by their page dates, never by a model s
   })
 })
 
-test('fetch-boards checks each row expect marker: a page lacking it is unread no-content', (t) => {
-  if (skipWithoutBash(t)) return
+test('fetch-boards checks each row expect marker: a page lacking it is unread no-content', requireBash, (t) => {
   const page = '# Leaderboard\n\nUpdated 2026-11-18\n\n| Model | Score |\n|---|---|\n| sparrow-1 | 82.0% |\n'
   const { res, manifest } = runFetchBoardsOnce(
     t,
@@ -92,8 +91,7 @@ test('fetch-boards checks each row expect marker: a page lacking it is unread no
   assert.equal(byId.shell.reason, 'no-content')
 })
 
-test('fetch-boards fetches only rows that can lead, with or without trials', (t) => {
-  if (skipWithoutBash(t)) return
+test('fetch-boards fetches only rows that can lead, with or without trials', requireBash, (t) => {
   const page = '# Leaderboard\n\nUpdated 2026-11-18\n\n| Model | Score |\n|---|---|\n| sparrow-1 | 82.0% |\n'
   const rows = [
     row('lead-row', { link: 'https://www.tbench.ai/lead-row', expect: 'sparrow-1' }),
@@ -117,8 +115,7 @@ test('fetch-boards fetches only rows that can lead, with or without trials', (t)
   assert.deepEqual(activeTrials.manifest.boards.map((b) => b.source_id), ['lead-row'])
 })
 
-test('fetch-boards runs deterministic table parser for each read board and records parsed_file in manifest', (t) => {
-  if (skipWithoutBash(t)) return
+test('fetch-boards runs deterministic table parser for each read board and records parsed_file in manifest', requireBash, (t) => {
   const captured = (name) => readFileSync(join(FIXTURES, name), 'utf8')
   const { res, manifest } = runFetchBoardsOnce(
     t,
@@ -145,8 +142,7 @@ test('fetch-boards runs deterministic table parser for each read board and recor
   assert.ok(byId['no-table'].parsed_file)
 })
 
-test('fetch-boards builds verdict records in code for a parsed board and counts unmatched candidates', (t) => {
-  if (skipWithoutBash(t)) return
+test('fetch-boards builds verdict records in code for a parsed board and counts unmatched candidates', requireBash, (t) => {
   const captured = (name) => readFileSync(join(FIXTURES, name), 'utf8')
   const { res, manifest } = runFetchBoardsOnce(
     t,
@@ -172,8 +168,7 @@ test('fetch-boards builds verdict records in code for a parsed board and counts 
   assert.equal(byId['no-table'].unmatched, null)
 })
 
-test('fetch-boards counts a live candidate missing from the parsed board as unmatched', (t) => {
-  if (skipWithoutBash(t)) return
+test('fetch-boards counts a live candidate missing from the parsed board as unmatched', requireBash, (t) => {
   const { res, manifest } = runFetchBoardsOnce(
     t,
     [row('terminal-bench', { link: 'https://www.tbench.ai/leaderboard', expect: 'TERMINAL-BENCH' })],
@@ -191,4 +186,20 @@ test('fetch-boards counts a live candidate missing from the parsed board as unma
   const board = manifest.boards[0]
   assert.equal(board.unmatched, 1)
   assert.ok(board.records_file)
+})
+
+test('fetch-boards marks --out so the route read gate denies the lead its page and sidecar but not the manifest', requireBash, (t) => {
+  const { res, manifest } = runFetchBoardsOnce(
+    t,
+    [row('terminal-bench', { link: 'https://www.tbench.ai/leaderboard', expect: 'TERMINAL-BENCH' })],
+    { 'www-tbench-ai/leaderboard.md': readFileSync(join(FIXTURES, 'terminal-bench-page.txt'), 'utf8') },
+  )
+  assert.equal(res.status, 0, res.stderr)
+  const board = manifest.boards[0]
+  assert.equal(board.state, 'read')
+  const read = (file_path) => routeReadGate({ tool_name: 'Read', tool_input: { file_path } })
+  assert.match(read(board.file), /board-reader/)
+  assert.ok(board.parsed_file, 'the fixture page parses')
+  assert.match(read(board.parsed_file), /board-reader/)
+  assert.equal(read(join(dirname(board.file), '..', 'manifest.json')), null)
 })

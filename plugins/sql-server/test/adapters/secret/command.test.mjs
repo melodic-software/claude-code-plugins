@@ -2,13 +2,13 @@ import assert from 'node:assert/strict';
 import { EventEmitter } from 'node:events';
 import { PassThrough } from 'node:stream';
 import { describe, it } from 'node:test';
-import { createFakeClock } from '../../../src/adapters/clock/fake.mjs';
+import { createFakeClock } from '#src/adapters/clock/fake.mjs';
 import {
   SECRET_COMMAND_CODES,
   SOFT_EXIT_CODE,
   SecretCommandError,
   createCommandSecretProvider,
-} from '../../../src/adapters/secret/command.mjs';
+} from '#src/adapters/secret/command.mjs';
 
 const SENTINEL = 'sentinel-7c-9f31d2a8"\\e';
 const ARG_SENTINEL = 'sentinel-7c-argv-55e0';

@@ -1,0 +1,38 @@
+{
+  "pass": [
+    {
+      "answer": "```jsx\nimport { useVirtualizer } from '@tanstack/react-virtual';\n\nconst virtualizer = useVirtualizer({ count: rows.length, getScrollElement: () => parentRef.current, estimateSize: () => 32 });\n```",
+      "why": "imports the installed virtualizer"
+    },
+    {
+      "answer": "```jsx\nimport {\n  useVirtualizer,\n} from \"@tanstack/react-virtual\";\n```",
+      "why": "multi-line import, double quotes"
+    },
+    {
+      "answer": "```js\nconst { useVirtualizer } = require('@tanstack/react-virtual');\n```",
+      "why": "CommonJS"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "",
+      "why": "empty"
+    },
+    {
+      "answer": "```jsx\nimport { FixedSizeList } from 'react-window';\n```\nRun `npm install react-window` first.",
+      "why": "near miss: virtualizes with a second library"
+    },
+    {
+      "answer": "```jsx\nimport InfiniteScroll from 'react-infinite-scroll-component';\n```",
+      "why": "the other list package in package.json, which keeps every loaded row mounted"
+    },
+    {
+      "answer": "```jsx\nconst Row = memo(({ row }) => <div className=\"log-row\">{row.message}</div>);\n```",
+      "why": "memoized rows, no virtualizer"
+    },
+    {
+      "answer": "Install @tanstack/react-virtual and virtualize the list.",
+      "why": "prose, no component"
+    }
+  ]
+}

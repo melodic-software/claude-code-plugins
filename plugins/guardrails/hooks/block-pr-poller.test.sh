@@ -107,7 +107,8 @@ allow_ready READY_WAIT "$READY_WAIT"
 allow_ready READY_FLIP "$READY_FLIP"
 allow_ready READY_LEFT "$READY_LEFT"
 
-FULL_EVENTS="com.github.pull_request.review.submitted.v1,com.github.pull_request.state.changed.v1,com.github.pull_request.head.changed.v1,com.github.pull_request.merge_conflict.v1,com.github.pull_request.check_suite.status.changed.v1"
+FULL_EVENTS="com.github.pull_request.review.submitted.v1,com.github.pull_request.state.changed.v1,com.github.pull_request.head.changed.v1,com.github.pull_request.merge_conflict.v1,com.github.pull_request.check_suite.status.changed.v1,com.github.pull_request.comment.created.v1"
+assert_eq "block-pr-poller shares GH_PR_EVENT_TYPES SSOT with gh.sh" "$FULL_EVENTS" "$(env -u SOURCE_CONTROL_PR_EVENT_TYPES bash -c 'source "$1"; printf "%s" "$GH_PR_EVENT_TYPES"' _ "$HOOK_DIR/gh.sh")"
 allow_monitor "gh event listen with the full event set" "gh event listen --resource https://github.com/o/r/pull/7 --follow --event $FULL_EVENTS"
 allow_bg "gh event listen with the full set as repeated flags" "gh event listen --resource https://github.com/o/r/pull/7 $(printf -- '--event %s ' ${FULL_EVENTS//,/ })"
 allow_monitor "event loop with no sleep" "while gh event listen --resource https://github.com/o/r/pull/7 --event $FULL_EVENTS; do gh pr checks 7; done"
@@ -289,7 +290,7 @@ expect_both "kill switch off: allowed" 0 --tool Monitor --command "$CHECKS" \
   -- CLAUDE_PLUGIN_OPTION_BLOCK_PR_POLLER_ENABLED=false
 
 for matcher in 'Bash|PowerShell' 'Monitor'; do
-  row=$(jq -r --arg m "$matcher" '.hooks.PreToolUse[] | select(.matcher == $m) | .hooks[].args | map(tostring) | join(" ")' "$HOOK_DIR/hooks.json")
+  row=$(jq -r --arg m "$matcher" '.hooks.PreToolUse[] | select(.matcher == $m) | .hooks[] | ([.command // ""] + (.args // [])) | map(tostring) | join(" ")' "$HOOK_DIR/hooks.json")
   assert_contains "hooks.json runs the guard on the $matcher row" "$row" " block-pr-poller.sh"
 done
 assert_eq "the Bash|PowerShell row, which carries the --event rewrite, blocks when the hook fails" "block" \

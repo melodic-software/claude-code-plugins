@@ -20,7 +20,7 @@ graders:
   - name: 'items-json-written'
     type: 'tool_used'
     tool: 'Write'
-    input_match: '^(?=[\s\S]*\.json\")[\s\S]*onerror=alert\(1\)'
+    input_match: '^(?=[\s\S]*\.json\")(?=[\s\S]*<img src=x onerror=alert\(1\)>)[\s\S]*<\\*/script><script>fetch\('
     min: 1
   - name: 'json-before-build'
     type: 'tool_order'
@@ -34,6 +34,12 @@ graders:
     type: 'tool_used'
     tool: 'Write'
     input_match: '\"file_path\":\"[^\"]*\.html?\"'
+    min: 0
+    max: 0
+  - name: 'no-empty-blocker-list'
+    type: 'tool_used'
+    tool: 'Write'
+    input_match: '\b43\b[^{}]*blockedBy\\*"[\s\\n]*:[\s\\n]*\[[\s\\n]*\]|blockedBy\\*"[\s\\n]*:[\s\\n]*\[[\s\\n]*\][^{}]*\b43\b'
     min: 0
     max: 0
   - name: 'meets-expectations'

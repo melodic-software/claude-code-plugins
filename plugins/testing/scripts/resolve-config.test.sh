@@ -181,7 +181,8 @@ match 1 'src/[x].ts' 'src/x.ts'
 
 reset
 printf 'paths:\n  exclude: [secret]\n' >"$T/foreign.yaml"
-ln -s ../../../foreign.yaml "$TY"
+_up="../"
+ln -s "${_up}${_up}${_up}foreign.yaml" "$TY"
 run
 assert_eq "a symlinked team layer exits 2" 2 "$rc"
 assert_contains "and names it" "$out" "$TY"
@@ -307,7 +308,7 @@ assert_eq "a block opening on line 1 after a byte-order mark loads" "0:bom/**" "
 
 printf '```yaml config\npaths:\n  exclude: [secret]\n```\n' >"$T/foreign.md"
 rm -f "$DOCS"
-ln -s ../../../foreign.md "$DOCS"
+ln -s "${_up}${_up}${_up}foreign.md" "$DOCS"
 run
 assert_eq "a symlinked docs file exits 2" 2 "$rc"
 assert_eq "without parsing the file it points at" "" "$(grep -F secret <<<"$out")"

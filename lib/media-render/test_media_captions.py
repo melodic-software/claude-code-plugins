@@ -47,7 +47,8 @@ class CaptionsTest(unittest.TestCase):
         text = mc.ass([(0.0, 1.0, "a {b} \\N c")], 3840, 2160, 0.24)
         self.assertIn("PlayResX: 3840", text)
         self.assertIn(
-            "Dialogue: 0,0:00:00.00,0:00:01.00,Default,,0,0,0,,a \\{b\\} \\⁠N c", text
+            "Dialogue: 0,0:00:00.00,0:00:01.00,Default,,0,0,0,,a \\{b\\} \\\u2060N c",
+            text,
         )
         margin_v = int(text.split("Style: Default,")[1].split(",")[20])
         self.assertGreaterEqual(margin_v, 2160 // 8)

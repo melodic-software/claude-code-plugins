@@ -17,7 +17,8 @@ if sys.platform not in ("linux", "win32"):
     raise SystemExit(2)
 
 LIMIT = 4096
-SCAN_LIMIT = 32768
+SCAN_LIMIT = 65_536
+PENDING_LIMIT = 32_768
 REPORT_BYTES = 1024 * 1024
 HERE = Path(__file__).resolve().parent
 SCHEMA = "worktree-inventory/1"
@@ -246,10 +247,8 @@ class Inventory:
             here = pending.pop()
             if here in self.visited:
                 continue
-            require(
-                len(self.visited) < SCAN_LIMIT and monotonic() < self.deadline,
-                "scan-limit",
-            )
+            require(monotonic() < self.deadline, "time-limit")
+            require(len(self.visited) < SCAN_LIMIT, "scan-limit")
             self.visited.add(here)
             try:
                 self.visit_one(here, pending)
@@ -264,7 +263,7 @@ class Inventory:
         except FileNotFoundError:
             with os.scandir(here) as children:
                 for child in children:
-                    require(len(pending) < SCAN_LIMIT, "scan-limit")
+                    require(monotonic() < self.deadline, "time-limit")
                     if self.bash is not None:
                         require(
                             direct(child.stat(follow_symlinks=False)), "reparse-point"
@@ -277,6 +276,7 @@ class Inventory:
                         ):
                             self.issues.append("symlink-skipped")
                     elif child.is_dir(follow_symlinks=False):
+                        require(len(pending) < PENDING_LIMIT, "pending-limit")
                         pending.append(Path(child.path))
             return
         common, admin = store_for(here)

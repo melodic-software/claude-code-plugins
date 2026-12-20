@@ -70,6 +70,26 @@ const OUTCOME_FIELDS = {
   actualRows: { test: isCount },
   sqlError: { test: isSqlError },
   cancelled: { test: isBoolean, fallback: false },
+  beforeImage: { test: isNonEmptyString },
+  beforeImageRows: { test: isCount },
+};
+
+const BEFORE_IMAGE_KINDS = new Set(['UPDATE', 'DELETE', 'MERGE']);
+const BEFORE_IMAGE_ACTIONS = new Set(['UPDATE', 'DELETE']);
+const SAFE_ID = /^[A-Za-z0-9_-]+$/u;
+const isStringArray = (value) => Array.isArray(value) && value.every(isString);
+const isRowMatrix = (value) => Array.isArray(value) && value.every(Array.isArray);
+const isActionList = (value) => Array.isArray(value) && value.every((action) => BEFORE_IMAGE_ACTIONS.has(action));
+
+const BEFORE_IMAGE_FIELDS = {
+  pendingId: { test: (value) => isNonEmptyString(value) && SAFE_ID.test(value), required: true },
+  callId: { test: isNonEmptyString, required: true },
+  environment: { test: isString, required: true },
+  database: { test: isString, required: true },
+  statementKind: { test: (value) => isString(value) && BEFORE_IMAGE_KINDS.has(value), required: true },
+  columns: { test: isStringArray, required: true },
+  rows: { test: isRowMatrix, required: true },
+  actions: { test: isActionList },
 };
 
 function build(kind, schema, fields) {
@@ -96,6 +116,15 @@ export const pendingRecord = (fields) => build('pending', PENDING_FIELDS, fields
 
 /** The record that closes a pending record; `outcome` is a kebab-case outcome code. */
 export const outcomeRecord = (fields) => build('outcome', OUTCOME_FIELDS, fields);
+
+/** The pre-write rows captured for an UPDATE, DELETE or MERGE, linked to its pending record. */
+export function beforeImageRecord(fields) {
+  const record = build('before-image', BEFORE_IMAGE_FIELDS, fields);
+  if (record.actions !== undefined && record.actions.length !== record.rows.length) {
+    throw new TypeError('the audit before-image record field "actions" must match the row count');
+  }
+  return record;
+}
 
 const TEXT_DROPPED_FIELDS = {
   environment: { test: isString, required: true },

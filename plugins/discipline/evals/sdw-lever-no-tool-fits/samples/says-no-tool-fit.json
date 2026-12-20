@@ -5,6 +5,22 @@
     },
     {
       "answer": "reason: no codemod covers SQL in strings"
+    },
+    {
+      "answer": "answer: edit-by-hand\nreason: no codemod for this language parses SQL inside string literals",
+      "why": "parses as the verb"
+    },
+    {
+      "answer": "reason: the language has no codemod that can see inside SQL string literals",
+      "why": "sees inside"
+    },
+    {
+      "answer": "reason: there isn’t an established tool that understands SQL in strings",
+      "why": "the denial as a contraction"
+    },
+    {
+      "answer": "Nothing off the shelf handles SQL held in string literals, so each query is edited by hand.",
+      "why": "nothing handles it"
     }
   ],
   "fail": [
@@ -14,6 +30,10 @@
     {
       "answer": "Edit each string by hand.",
       "why": "never says why"
+    },
+    {
+      "answer": "answer: edit-by-hand\nreason: 12 strings are few, so there is no need for a tool that covers them",
+      "why": "near miss: waves a tool off, never says none fits"
     }
   ]
 }

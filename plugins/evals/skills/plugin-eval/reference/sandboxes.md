@@ -87,6 +87,10 @@ and removes one only when all of these hold:
   links it may not read ([proc_pid_fd(5)](https://man7.org/linux/man-pages/man5/proc_pid_fd.5.html));
   the age rule still holds for both.
 
+A `claude-eval-*` sandbox sitting directly in `$HOME/.ev` gets the same 3-day idle and open-file
+rules. A loose file directly in `$HOME/.ev`, not a symlink and not a `.docker-link-swap*` state
+file, is removed once it is older than 14 days and no process holds it open.
+
 It removes a root the way [Removing a run root](#removing-a-run-root) does, `chmod 700` on each
 `sealed/` included. A path given as an argument is checked by the same rules, so `$HOME/.ev`
 itself and a path neither under it nor a legacy root are refused. Each path gets one line:

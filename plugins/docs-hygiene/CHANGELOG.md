@@ -1,5 +1,51 @@
 # Changelog: docs-hygiene plugin
 
+## [5.1.8] - 2026-12-19
+
+### Changed
+
+- Shared `html2md.py`, `yaml-subset.mjs`, `setup-apply.mjs`, `media_captions.py` synced to escape raw invisible Unicode codepoints; no functional change.
+
+## [5.1.7] - 2026-12-19
+
+### Fixed
+
+- The shared prerequisites checker no longer lets a check install Python by default. It sets `PYTHON_MANAGER_AUTOMATIC_INSTALL=false` for every tool it probes, so on Windows the Python install manager does not download a runtime when a check starts `python3`. A settings file or policy that turns automatic install on still applies.
+
+## [5.1.6] - 2026-12-16
+
+### Fixed
+
+- **`compress` applies the exit-status lint rule only when the lint command takes just the edited file.** A clean baseline followed by a non-zero exit is a new failure for a single-file run; a whole-repo run's exit status alone no longer reverts a good edit, and a rising failure count in another file still reverts it.
+- **`compress` and `extract-ssot` context files point at the sections that hold their rules.** The fan-out brief cites SKILL.md "Articles" for single-file restatement deletion, and the extract-ssot cross-references send code and config readers to the advisory rows of `decision-framework.md` "Output type: rule file vs skill", which owns the full table.
+
+## [5.1.5] - 2026-12-16
+
+### Fixed
+
+- Eval case `ad-denied-level-reader-spot-tests`: the prompt asks for the bare value on each closing line, and the graders accept only that.
+- The bundled detector-findings contract (3.13.1) counts four `code-tidying:remove-comments` rules and says the glossary-candidate remedy has no case.
+
+## [5.1.4] - 2026-12-16
+
+### Changed
+
+- Setup skill wording: bare "never" and "do not" lines now state the positive rule they meant (for example "run it without asking when the action is given", "report it resolved only after the rerun probe passes", "propose and write only keys the schema lists"), without loosening any rule.
+
+## [5.1.3] - 2026-12-16
+
+### Fixed
+
+- **compress names the skip reason for each target that target validation skips.** A directory run prints `<path>: skipped (reason=<reason>)`, so each eval-case file gate 5 skips reads `reason=fixture`.
+- **compress loads before a before/after compression check.** The description says to load it before comparing a compressed doc to its original, so the `compare` action runs instead of a hand-made diff.
+- **audit-encapsulation loads before a skill's internal files move.** Its description now says to load it to ask what depends on a skill's or plugin's internals before moving them.
+
+## [5.1.2] - 2026-12-16
+
+### Fixed
+
+- **compress reports `lint=unresolved` for a whole-repo lint failure that names no file, even when the failure count is unchanged or the failing file can be inferred.** `lint=PASS` with pre-existing failures applies only to failures the lint output names.
+
 ## [5.1.1] - 2026-12-15
 
 ### Changed

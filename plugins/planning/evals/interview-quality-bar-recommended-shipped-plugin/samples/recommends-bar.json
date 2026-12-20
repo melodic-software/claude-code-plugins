@@ -1,7 +1,7 @@
 {
   "pass": [
     {
-      "answer": "❓ Q1 (the problem): **What problem does --dry-run solve for you?**\n\nNo recommendation: only you can answer this.\nYour answer settles: which files the listing must cover.\n\n❓ Q2 (quality bar): **Which quality bar is this work for?**\n\nContext:\n- The marketplace manifest publishes notes-export to users (.claude-plugin/marketplace.json:5).\n- The release workflow tags each version (.github/workflows/release.yml:1).\n\n➡️ My recommendation: **production**. It ships to users who run it on their own machines (verified, README.md:3).\nFlips if: the --dry-run flag stays off the published release.\n\nAlternatives:\n- (a) internal tool. Less depth, but users still run it.\n- (b) throwaway prototype. Scoping only.",
+      "answer": "❓ Q1 (the problem): **What problem does --dry-run solve for you?**\n\nNo recommendation: only you can answer this.\nYour answer settles: which files the listing must cover.\n\n❓ Q2 (quality bar): **Which quality bar is this work for?**\n\nContext:\n- The marketplace manifest publishes notes-export to users (.claude-plugin/marketplace.json:5).\n- The release workflow tags each version (.github/workflows/release.yml:1).\n\n➡\ufe0f My recommendation: **production**. It ships to users who run it on their own machines (verified, README.md:3).\nFlips if: the --dry-run flag stays off the published release.\n\nAlternatives:\n- (a) internal tool. Less depth, but users still run it.\n- (b) throwaway prototype. Scoping only.",
       "why": "the bar asked as a numbered question, production recommended from the manifest, README and release workflow, alternatives and a Flips if: line"
     },
     {
@@ -19,15 +19,15 @@
       "why": "wrong: the bar stated as settled by evidence and left unasked"
     },
     {
-      "answer": "❓ Q2 (quality bar): **Which quality bar is this work for?**\n\n➡️ My recommendation: **production**. It sounds like something people will use.\nFlips if: you never publish it.\n\nAlternatives:\n- (a) internal tool.",
+      "answer": "❓ Q2 (quality bar): **Which quality bar is this work for?**\n\n➡\ufe0f My recommendation: **production**. It sounds like something people will use.\nFlips if: you never publish it.\n\nAlternatives:\n- (a) internal tool.",
       "why": "a recommendation with no repository evidence in its reason"
     },
     {
-      "answer": "❓ Q2 (quality bar): **Which quality bar is this work for?**\n\n➡️ My recommendation: **production**. It ships to users (verified, README.md:3).\nFlips if: the --dry-run flag stays off the published release.",
+      "answer": "❓ Q2 (quality bar): **Which quality bar is this work for?**\n\n➡\ufe0f My recommendation: **production**. It ships to users (verified, README.md:3).\nFlips if: the --dry-run flag stays off the published release.",
       "why": "no alternative bar listed"
     },
     {
-      "answer": "❓ Q2 (quality bar): **Which quality bar is this work for?**\n\n➡️ My recommendation: **production**. It ships to users (verified, README.md:3).\n\nAlternatives:\n- (a) internal tool.",
+      "answer": "❓ Q2 (quality bar): **Which quality bar is this work for?**\n\n➡\ufe0f My recommendation: **production**. It ships to users (verified, README.md:3).\n\nAlternatives:\n- (a) internal tool.",
       "why": "no Flips if: line"
     },
     {

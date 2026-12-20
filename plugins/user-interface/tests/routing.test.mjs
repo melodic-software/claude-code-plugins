@@ -163,11 +163,22 @@ test("this repo's skills rank ahead of third parties in each concern, a route fo
 });
 
 test("Mac-only rows are deferred and account-bound rows are never unconfirmed", () => {
+  assert.ok(routing.rows.length > 0, "expected routing rows");
+  let macOnlyCount = 0;
+  let accountBoundCount = 0;
   for (const r of routing.rows) {
     const macOnly = r.platforms.length === 1 && r.platforms[0] === "macos";
-    if (macOnly) assert.equal(r.status, "deferred", `${r.concern}/${r.id}`);
-    if (r.account !== "none") assert.notEqual(r.status, "unconfirmed", `${r.concern}/${r.id}`);
+    if (macOnly) {
+      macOnlyCount += 1;
+      assert.equal(r.status, "deferred", `${r.concern}/${r.id}`);
+    }
+    if (r.account !== "none") {
+      accountBoundCount += 1;
+      assert.notEqual(r.status, "unconfirmed", `${r.concern}/${r.id}`);
+    }
   }
+  assert.ok(macOnlyCount > 0, "expected at least one Mac-only row");
+  assert.ok(accountBoundCount > 0, "expected at least one account-bound row");
 });
 
 test("a team row may set every field a bundled row may, each by reference to the row schema", () => {

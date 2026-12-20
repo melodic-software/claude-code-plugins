@@ -58,7 +58,10 @@ emits the results labeled unverified instead of skipping them.
   prompt. A refused or denied call resolves `standard` with that reason. Unlike the skips above,
   where the reader ran and found that no team level applies, a denial is a session permission
   event, not repository state: the session cannot tell whether the team set a level, so it keeps
-  the floor instead of resolving `light`.
+  the floor instead of resolving `light`. A team that set `strict` gets `standard` for that run
+  too: the passes only `strict` adds do not run, and a working-tree copy that says `strict` does
+  not change that. The reported line names the denial, so the user can see why `strict` did not
+  apply.
 
 ## Interactions with other settings
 

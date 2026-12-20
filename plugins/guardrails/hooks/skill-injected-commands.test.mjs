@@ -4,10 +4,11 @@
 // test-scope: plugins/guardrails/hooks/fixtures/pre-skill-shell-command-payload.json
 import assert from "node:assert/strict";
 import { execFileSync, spawn } from "node:child_process";
-import { mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { existsSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { test } from "node:test";
+import { resolveBash } from "./exec-bash.mjs";
 
 const HOOK_DIR = import.meta.dirname;
 const PLUGIN_DIR = path.dirname(HOOK_DIR);
@@ -101,8 +102,16 @@ function skillFiles() {
 
 const row = JSON.parse(readFileSync(path.join(HOOK_DIR, "hooks.json"), "utf8")).hooks.PreSkillShellCommand[0]
   .hooks[0];
-const rowArgs = row.args.map((a) => a.replaceAll("${CLAUDE_PLUGIN_ROOT}", PLUGIN_DIR));
-const guards = rowArgs.filter((a) => /^[a-z-]+\.sh$/.test(a) && !a.includes("/"));
+const rowIsShell = !Array.isArray(row.args);
+const rowArgs = rowIsShell
+  ? null
+  : row.args.map((a) => a.replaceAll("${CLAUDE_PLUGIN_ROOT}", PLUGIN_DIR));
+const guards = rowIsShell
+  ? row.command
+      .split(/\s+/)
+      .filter((a) => /^[a-z-]+\.sh$/.test(a) && !a.includes("/") && a !== "run-guards.sh")
+  : rowArgs.filter((a) => /^[a-z-]+\.sh$/.test(a) && !a.includes("/"));
+const bashExe = rowIsShell ? (resolveBash(process.env, process.platform, existsSync) ?? "bash") : null;
 const fixture = JSON.parse(readFileSync(path.join(HOOK_DIR, "fixtures/pre-skill-shell-command-payload.json"), "utf8"));
 
 const work = mkdtempSync(path.join(tmpdir(), "skill-injected-"));
@@ -133,15 +142,29 @@ function substitute(command, file) {
   return out;
 }
 
-function runRow(args, payload) {
+function runRow(spec, payload) {
   return new Promise((resolve) => {
-    const child = spawn("node", args, { cwd: work, env });
+    const child = rowIsShell
+      ? spawn(bashExe, ["-c", spec], { cwd: work, env })
+      : spawn("node", spec, { cwd: work, env });
     let out = "";
     child.stdout.on("data", (d) => (out += d));
     child.stderr.resume();
     child.on("close", (code) => resolve({ code: code ?? 128, out }));
     child.stdin.end(payload);
   });
+}
+
+function rowSpecFor(onlyGuard = null) {
+  if (!rowIsShell) {
+    return onlyGuard ? rowArgs.filter((a) => !guards.includes(a)).concat(onlyGuard) : rowArgs;
+  }
+  if (!onlyGuard) return row.command;
+  const keep = new Set([onlyGuard]);
+  return row.command
+    .split(" ")
+    .filter((t) => !guards.includes(t) || keep.has(t))
+    .join(" ");
 }
 
 function refused({ code, out }) {
@@ -177,11 +200,10 @@ test("every injected command passes the PreSkillShellCommand guards, or is allow
     Array.from({ length: 4 }, async () => {
       for (let item = queue.shift(); item; item = queue.shift()) {
         const payload = payloadOf(item);
-        if (!refused(await runRow(rowArgs, payload))) continue;
+        if (!refused(await runRow(rowSpecFor(), payload))) continue;
         item.by = [];
         for (const g of guards) {
-          const one = rowArgs.filter((a) => !guards.includes(a)).concat(g);
-          if (refused(await runRow(one, payload))) item.by.push(g.replace(/\.sh$/, ""));
+          if (refused(await runRow(rowSpecFor(g), payload))) item.by.push(g.replace(/\.sh$/, ""));
         }
       }
     }),
