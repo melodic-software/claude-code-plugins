@@ -393,28 +393,19 @@ function installMachineEntry(dir, plugin, entry, opts) {
   return { entry: entry.name, event: entry.event, status, installed: true };
 }
 
-function syncMachineWrappers(dir, { write, force }) {
-  const wrappers = [];
-  for (const ev of EVENTS) {
-    const file = path.join(dir, ev);
-    if (symlinkOnPath(dir, file)) {
-      wrappers.push({ event: ev, file, status: "unsafe-path" });
-      continue;
-    }
-    const wState = machineWrapperState(file);
-    if (isModifiedWrapper(wState) && !force) {
-      wrappers.push({ event: ev, file, status: "refused" });
-      continue;
-    }
-    if (!write) {
-      wrappers.push({ event: ev, file, status: wState === "ours" ? "unchanged" : wState });
-      continue;
-    }
-    const wrote = writeIfChanged(file, MACHINE_HOOK_WRAPPER, 0o755);
-    const status = wState === "absent" ? "installed" : wrote ? "refreshed" : "unchanged";
-    wrappers.push({ event: ev, file, status });
-  }
-  return wrappers;
+function syncOneMachineWrapper(dir, ev, { write, force }) {
+  const file = path.join(dir, ev);
+  if (symlinkOnPath(dir, file)) return { event: ev, file, status: "unsafe-path" };
+  const wState = machineWrapperState(file);
+  if (isModifiedWrapper(wState) && !force) return { event: ev, file, status: "refused" };
+  if (!write) return { event: ev, file, status: wState === "ours" ? "unchanged" : wState };
+  const wrote = writeIfChanged(file, MACHINE_HOOK_WRAPPER, 0o755);
+  const status = wState === "absent" ? "installed" : wrote ? "refreshed" : "unchanged";
+  return { event: ev, file, status };
+}
+
+function syncMachineWrappers(dir, opts) {
+  return EVENTS.map((ev) => syncOneMachineWrapper(dir, ev, opts));
 }
 
 function writeMachineRuntime(dir, cwd, ctx) {

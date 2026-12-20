@@ -810,6 +810,7 @@ run "unset SKIP_PLUGIN_GIT_HOOKS (unset, allowed)" "unset SKIP_PLUGIN_GIT_HOOKS"
 run "env -u SKIP_PLUGIN_GIT_HOOKS git commit (env -u, allowed)" "env -u SKIP_PLUGIN_GIT_HOOKS git commit -m test" 0
 run "echo SKIP_PLUGIN_GIT_HOOKS=1 (non-assignment arg, allowed)" "echo SKIP_PLUGIN_GIT_HOOKS=1" 0
 run "git commit -m 'SKIP_PLUGIN_GIT_HOOKS=1' (commit message literal, allowed)" "git commit -m 'SKIP_PLUGIN_GIT_HOOKS=1'" 0
+# portability-ok: test input string, not a live grep -P invocation
 run "grep SKIP_PLUGIN_GIT_HOOKS lib/git-hooks/dispatcher.mjs (read grep, allowed)" "grep SKIP_PLUGIN_GIT_HOOKS lib/git-hooks/dispatcher.mjs" 0
 run "OTHER_SKIP_PLUGIN_GIT_HOOKS=1 git commit (different var name, allowed)" "OTHER_SKIP_PLUGIN_GIT_HOOKS=1 git commit -m test" 0
 
@@ -818,6 +819,7 @@ run_pwsh "PS: \$env:SKIP_PLUGIN_GIT_HOOKS = 'all' (standalone spaced quoted, blo
 run_pwsh "PS: \${env:SKIP_PLUGIN_GIT_HOOKS}='bash-format-lint' (braced, blocked)" "\${env:SKIP_PLUGIN_GIT_HOOKS}='bash-format-lint'; git commit -m x" 2
 run_pwsh "PS: \$env:SKIP_PLUGIN_GIT_HOOKS = 0; \$env:SKIP_PLUGIN_GIT_HOOKS = 1 (second sets bypass, blocked)" "\$env:SKIP_PLUGIN_GIT_HOOKS = 0; \$env:SKIP_PLUGIN_GIT_HOOKS = 1" 2
 run_pwsh "PS: Set-Item env:SKIP_PLUGIN_GIT_HOOKS 1 (blocked)" "Set-Item env:SKIP_PLUGIN_GIT_HOOKS 1; git commit -m x" 2
+# portability-ok: test input string for PowerShell backslash env path
 run_pwsh "PS: Set-Item env:\\SKIP_PLUGIN_GIT_HOOKS all (backslash path, blocked)" "Set-Item env:\\SKIP_PLUGIN_GIT_HOOKS all" 2
 run_pwsh "PS: Set-Item -Path env:SKIP_PLUGIN_GIT_HOOKS -Value word-check (named args, blocked)" "Set-Item -Path env:SKIP_PLUGIN_GIT_HOOKS -Value word-check" 2
 run_pwsh "PS: Set-Item -Value '1' -Path 'env:SKIP_PLUGIN_GIT_HOOKS' (reordered quoted, blocked)" "Set-Item -Value '1' -Path 'env:SKIP_PLUGIN_GIT_HOOKS'" 2
