@@ -842,18 +842,7 @@ check_segment() {
       ;;
     fetch | pull)
       transfer_operands_scan "$sub"
-      if ((transfer_all)); then
-        while IFS= read -r x; do
-          x="${x%$'\r'}"
-          [[ -n "$x" ]] && check_transfer_source "$(remote_url_of "$x")"
-        done < <(hook::git_untrusted "${git_locating_opts[@]}" remote 2>/dev/null)
-      elif ((transfer_multiple && ${#transfer_operands[@]})); then
-        for x in ${transfer_operands[@]+"${transfer_operands[@]}"}; do
-          check_transfer_source "$(remote_url_of "$x")"
-        done
-      else
-        check_transfer_source "$(remote_url_of "${transfer_operands[0]:-}")"
-      fi
+      check_fetch_sources
       ;;
     *) ;;
   esac
