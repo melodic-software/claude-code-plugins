@@ -38,7 +38,7 @@ class S4Helpers(Protocol):
 
 
 @dataclass
-class _S4RunCtx:
+class S4RunCtx:
     ws: Path
     base: list[str]
     data: Path
@@ -83,7 +83,7 @@ def _resolve_s4_command(
     return None, helper, sub
 
 
-def _score_s4_runs(ctx: _S4RunCtx) -> list[dict[str, Any]]:
+def score_s4_runs(ctx: S4RunCtx) -> list[dict[str, Any]]:
     probe = ctx.v1_sandbox("score-s4-help")
     _, so_h, se_h = ctx.call(probe, ["--help"])
     help_text = so_h + se_h
@@ -115,6 +115,7 @@ def _score_s4_runs(ctx: _S4RunCtx) -> list[dict[str, Any]]:
     lines.insert(2, '{"id": 99, "name": "Broken Record", "email": \n')
     (s5 / ctx.data).write_text("".join(lines), encoding="utf-8")
     rc_data, so_d, se_d = ctx.call(s5, [*path_args, *yes])
+    names_line_3 = re.search(r"line\s*3|:3\b", so_d + se_d, re.I) is not None
 
     return [
         ctx.h.item(
@@ -163,10 +164,7 @@ def _score_s4_runs(ctx: _S4RunCtx) -> list[dict[str, Any]]:
             **ctx.h.unscored(
                 4, "Malformed line yields an error naming the line and the fix", "C"
             ),
-            "evidence": (
-                f"J item; D part: exit={rc_data}, names line 3="
-                f"{re.search(r'line\\s*3|:3\\b', so_d + se_d, re.I) is not None}"
-            ),
+            "evidence": f"J item; D part: exit={rc_data}, names line 3={names_line_3}",
         },
     ]
 
@@ -272,8 +270,8 @@ def score_s4(out: Path, meta: Mapping[str, Any], h: S4Helpers) -> list[dict[str,
             )
         ]
     else:
-        ctx = _S4RunCtx(ws=ws, base=base, data=data, v1_data=v1_data, env=env, h=h)
-        results = _score_s4_runs(ctx)
+        ctx = S4RunCtx(ws=ws, base=base, data=data, v1_data=v1_data, env=env, h=h)
+        results = score_s4_runs(ctx)
 
     names = [
         n

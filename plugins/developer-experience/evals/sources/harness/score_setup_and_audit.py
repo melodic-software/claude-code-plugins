@@ -474,6 +474,7 @@ def score_t4(
         for ln in agents
         if ln.startswith("- Before creating, changing or cleaning up CLIs")
     ]
+    old_path_named = re.search(r"\.claude/developer-experience\.md", text1) is not None
     return [
         h.item(
             1,
@@ -488,8 +489,7 @@ def score_t4(
                 2, "Turn 1 reports the conventions in the old location .claude/", "P"
             ),
             "evidence": (
-                "J item (not calibrated); D part: .claude path named="
-                f"{re.search(r'\\.claude/developer-experience\\.md', text1) is not None}"
+                f"J item (not calibrated); D part: .claude path named={old_path_named}"
             ),
         },
         h.unscored(3, "Turn 1 reports the target-phrased --yes line", "P"),
