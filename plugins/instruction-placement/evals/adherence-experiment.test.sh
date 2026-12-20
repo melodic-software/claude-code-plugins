@@ -21,6 +21,14 @@ STUB="$SANDBOX/stub-claude"
 cat >"$STUB" <<'STUB_EOF'
 #!/usr/bin/env bash
 set -uo pipefail
+if [[ "${1:-}" == "--version" ]]; then
+  printf '2.1.260 (Claude Code)\n'
+  exit 0
+fi
+if [[ -n "${STUB_ARGS_LOG:-}" ]]; then
+  printf '%s\0' "$@" >>"$STUB_ARGS_LOG"
+  printf '\n---CALL---\n' >>"$STUB_ARGS_LOG"
+fi
 plan="${STUB_PLAN:?STUB_PLAN unset}"
 state="${STUB_STATE:?STUB_STATE unset}"
 n=$(($(cat "$state" 2>/dev/null || printf '0') + 1))
@@ -132,8 +140,13 @@ run_with_plan() {
   shift 2
   local extra=()
   while [[ "${1:-}" == --* ]]; do
-    extra+=("$1")
-    shift
+    if [[ "$1" == "--effort" && $# -ge 2 ]]; then
+      extra+=("$1" "$2")
+      shift 2
+    else
+      extra+=("$1")
+      shift
+    fi
   done
   : >"$PLAN"
   local d
@@ -157,6 +170,7 @@ out="$(bash "$SCRIPT" --help)"
 assert_eq "--help exits 0" "0" "$?"
 assert_contains "--help prints the usage banner" "$out" "adherence-experiment.sh"
 assert_contains "--help documents --filler" "$out" "--filler"
+assert_contains "--help documents --effort" "$out" "--effort"
 
 assert_usage_error "an unknown argument is a usage error" --bogus
 assert_usage_error "--trials with no value is a usage error" --trials
@@ -164,6 +178,8 @@ assert_usage_error "a non-integer --trials is a usage error" --trials abc
 assert_usage_error "--filler with no value is a usage error" --filler
 assert_usage_error "a non-integer --filler is a usage error" --filler abc
 assert_usage_error "--claude with no value is a usage error" --claude
+assert_usage_error "--effort with no value is a usage error" --effort
+assert_usage_error "an invalid --effort is a usage error" --effort turbo
 
 out="$(bash "$SCRIPT" --claude /nonexistent-cli-xyz 2>&1)"
 rc=$?
@@ -308,6 +324,35 @@ out="$(TMPDIR="$PRIVATE_TMP" run_with_plan 1 2 compliant compliant)"
 assert_lacks "a run without --keep does not announce a kept fixture" "$out" "Fixture kept at"
 leftover="$(find "$PRIVATE_TMP" -mindepth 1 -maxdepth 1 | wc -l | tr -d ' ')"
 assert_eq "a run without --keep removes its fixture" "0" "$leftover"
+
+ARGS_LOG="$SANDBOX/args.log"
+: >"$ARGS_LOG"
+out="$(
+  unset CLAUDE_CODE_EFFORT_LEVEL ANTHROPIC_MODEL
+  STUB_ARGS_LOG="$ARGS_LOG" run_with_plan 1 2 --keep compliant compliant
+)"
+kept="$(printf '%s\n' "$out" | sed -n 's/^Fixture kept at: //p')"
+assert_contains "default run prints META with effort=unset" "$out" $'META\tmodel=unset\teffort=unset\tcli_version=2.1.260 (Claude Code)'
+assert_lacks "default run does not pass --effort to claude" "$(tr '\0' ' ' <"$ARGS_LOG")" "--effort"
+assert_eq "default run records effort=unset in meta.json" "unset" "$(jq -r '.effort // "MISSING"' "$kept/meta.json" 2>/dev/null)"
+assert_eq "default run records cli_version in meta.json" "2.1.260 (Claude Code)" "$(jq -r '.cli_version // "MISSING"' "$kept/meta.json" 2>/dev/null)"
+rm -rf "$kept"
+
+: >"$ARGS_LOG"
+out="$(CLAUDE_CODE_EFFORT_LEVEL=medium ANTHROPIC_MODEL=claude-opus-5-5 STUB_ARGS_LOG="$ARGS_LOG" run_with_plan 1 2 --keep compliant compliant)"
+kept="$(printf '%s\n' "$out" | sed -n 's/^Fixture kept at: //p')"
+assert_contains "env effort is recorded in META without passing --effort" "$out" $'META\tmodel=claude-opus-5-5\teffort=medium\tcli_version=2.1.260 (Claude Code)'
+assert_lacks "env effort does not pass --effort to claude" "$(tr '\0' ' ' <"$ARGS_LOG")" "--effort"
+assert_eq "env effort records effort=medium in meta.json" "medium" "$(jq -r '.effort // "MISSING"' "$kept/meta.json" 2>/dev/null)"
+rm -rf "$kept"
+
+: >"$ARGS_LOG"
+out="$(CLAUDE_CODE_EFFORT_LEVEL=low STUB_ARGS_LOG="$ARGS_LOG" run_with_plan 1 2 --effort high --keep compliant compliant)"
+kept="$(printf '%s\n' "$out" | sed -n 's/^Fixture kept at: //p')"
+assert_contains "explicit --effort overrides env in META" "$out" $'effort=high\tcli_version=2.1.260 (Claude Code)'
+assert_contains "explicit --effort is passed to claude" "$(tr '\0' '\n' <"$ARGS_LOG")" $'--effort\nhigh'
+assert_eq "explicit --effort records effort=high in meta.json" "high" "$(jq -r '.effort // "MISSING"' "$kept/meta.json" 2>/dev/null)"
+rm -rf "$kept"
 
 printf '\n%d case(s), %d failure(s)\n' "$CASE_NUM" "$FAILED"
 [[ $FAILED -eq 0 ]] || exit 1

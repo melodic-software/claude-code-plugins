@@ -376,6 +376,10 @@ cp -R "$SW/cases" "$RW/cases"
 } >"$RW/labels.tsv"
 cat >"$TMP/rater-claude.sh" <<'EOF'
 #!/usr/bin/env bash
+if [[ "${1:-}" == "--version" ]]; then
+  printf '2.1.260 (Claude Code)\n'
+  exit 0
+fi
 n="$(date +%s)-$$-$RANDOM"
 printf '%s\0' "$@" >"$STUB_DIR/rater-$n.args"
 find . -type f -not -path './.git/*' | sort >"$STUB_DIR/rater-$n.ls"
@@ -390,6 +394,10 @@ jq -cn --arg r "Label: {\"label\": \"$label\", \"reason\": \"$reason\"}" '{type:
 EOF
 cat >"$TMP/rater-codex.sh" <<'EOF'
 #!/usr/bin/env bash
+if [[ "${1:-}" == "--version" ]]; then
+  printf 'codex-cli 0.42.0\n'
+  exit 0
+fi
 [[ "$1" == login ]] && { [[ "${STUB_CODEX_LOGIN:-ok}" == ok ]]; exit; }
 printf '%s\0' "$@" >"$STUB_DIR/codex-$(date +%s)-$$-$RANDOM.args"
 out=""
@@ -399,7 +407,7 @@ printf '{"label": "UNKNOWN", "reason": "codex stub"}\n' >"$out"
 EOF
 chmod +x "$TMP/rater-claude.sh" "$TMP/rater-codex.sh"
 export RATER_CLAUDE_CMD="$TMP/rater-claude.sh" RATER_CODEX_CMD="$TMP/rater-codex.sh"
-out="$(bash "$RATERS" "$RW/labels.tsv" 2>&1)"
+out="$(env -u CLAUDE_CODE_EFFORT_LEVEL bash "$RATERS" "$RW/labels.tsv" 2>&1)"
 check "raters.sh exits 1 when a row failed the guard (output: ${out:0:300})" "[[ $? -eq 1 ]]"
 assert_contains "opus labels by id, reason on one line" "$(cat "$RW/raters/opus.tsv" 2>/dev/null)" \
   $'c1\tPASS\tstub reason\nc2\tFLAG\tstub reason {x: 1}\nc3\tFLAG\tstub reason {x: 1}\nc4\t\t'
@@ -407,6 +415,10 @@ assert_contains "the guard names its cause" "$(cat "$RW/raters/opus.tsv" 2>/dev/
 assert_contains "codex rates every row" "$(cut -f1,2 "$RW/raters/codex.tsv" 2>/dev/null)" $'c1\tUNKNOWN\nc2\tUNKNOWN\nc3\tUNKNOWN\nc4\tUNKNOWN'
 rargs="$(for f in "$STUB_DIR"/rater-*.args; do tr '\0' '\n' <"$f"; done)"
 assert_contains "opus runs as opus" "$rargs" $'-p\n--model\nopus'
+assert_not_contains "opus default run does not pass --effort" "$rargs" "--effort"
+meta_default="$(jq -r '"\(.model // "MISSING")|\(.effort // "MISSING")|\(.cli_version // "MISSING")"' "$RW/raters/opus.meta.json" 2>/dev/null || true)"
+assert_contains "opus default run records model=opus, effort=unset, cli_version in raters/opus.meta.json" \
+  "$meta_default" 'opus|unset|2.1.260 (Claude Code)'
 assert_contains "opus has read-only tools" "$rargs" $'--tools\nRead,Grep,Glob'
 check "opus reads only inside its case repository, as one absolute allow list" "grep -qE '^Read\\(//[^,]+/\\*\\*\\),Grep\\(//[^,]+/\\*\\*\\),Glob\\(//[^,]+/\\*\\*\\)\$' <<<\"\$rargs\""
 assert_contains "no hooks" "$rargs" '{"disableAllHooks":true}'
@@ -453,6 +465,27 @@ RATER_CODEX_CMD="$TMP/no-such-codex" bash "$RATERS" "$RW/labels.tsv" >/dev/null 
 check "no codex on PATH: opus rates alone" "[[ -f \"\$RW/raters/opus.tsv\" && ! -e \"\$RW/raters/codex.tsv\" ]]"
 check "no real codex was called" "[[ ! -e \"\$TMP/real-codex-called\" ]]"
 check "no real claude was called by the raters" "[[ ! -e \"\$TMP/real-claude-called\" ]]"
+
+assert_contains "raters.sh --help documents --effort" "$(bash "$RATERS" --help)" "--effort"
+bash "$RATERS" --effort >/dev/null 2>&1
+check "raters.sh --effort without value exits 2" "[[ $? -eq 2 ]]"
+bash "$RATERS" --effort turbo "$RW/labels.tsv" >/dev/null 2>&1
+check "raters.sh --effort with invalid level exits 2" "[[ $? -eq 2 ]]"
+
+rm -rf "$RW/raters" "$STUB_DIR"/rater-*
+STUB_CODEX_LOGIN=fail CLAUDE_CODE_EFFORT_LEVEL=medium bash "$RATERS" "$RW/labels.tsv" >/dev/null 2>&1
+rargs_env="$(for f in "$STUB_DIR"/rater-*.args; do [[ -f "$f" ]] && tr '\0' '\n' <"$f"; done)"
+assert_not_contains "raters.sh env effort does not pass --effort to claude" "$rargs_env" "--effort"
+assert_contains "raters.sh env effort records effort=medium in opus.meta.json" \
+  "$(jq -r '.effort // "MISSING"' "$RW/raters/opus.meta.json" 2>/dev/null || true)" "medium"
+
+rm -rf "$RW/raters" "$STUB_DIR"/rater-*
+STUB_CODEX_LOGIN=fail CLAUDE_CODE_EFFORT_LEVEL=low bash "$RATERS" --effort high "$RW/labels.tsv" >/dev/null 2>&1
+rargs_high="$(for f in "$STUB_DIR"/rater-*.args; do [[ -f "$f" ]] && tr '\0' '\n' <"$f"; done)"
+assert_contains "raters.sh --effort high passes --effort high to claude" "$rargs_high" $'--effort\nhigh'
+meta_high="$(jq -r '"\(.effort // "MISSING")|\(.cli_version // "MISSING")"' "$RW/raters/opus.meta.json" 2>/dev/null || true)"
+assert_contains "raters.sh --effort high records effort=high and cli_version in opus.meta.json" \
+  "$meta_high" 'high|2.1.260 (Claude Code)'
 
 SP="$TMP/sample"
 mkdir -p "$SP"

@@ -2,13 +2,16 @@
 # raters.sh: the model raters' blind labels for the calibration set
 # (calibration.md, Raters).
 #
-#   raters.sh [labels.tsv]          label every row with each configured rater:
+#   raters.sh [--effort LEVEL] [labels.tsv]
+#                                   label every row with each configured rater:
 #                                   opus, and codex when the Codex CLI is on
 #                                   PATH and `codex login status` succeeds.
-#                                   Writes raters/<rater>.tsv beside the labels
-#                                   (id, label, reason; no header) once every
-#                                   rater has finished. Refuses while
-#                                   labels.tsv holds any label, which a rater
+#                                   --effort LEVEL (low|medium|high|xhigh|max) is
+#                                   optional and passed to `claude` only when set.
+#                                   Writes raters/<rater>.tsv (id, label, reason;
+#                                   no header) and raters/<rater>.meta.json beside
+#                                   the labels once every rater has finished. Refuses
+#                                   while labels.tsv holds any label, which a rater
 #                                   reading outside its case could see.
 #   raters.sh --merge [labels.tsv]  copy each raters/<rater>.tsv into
 #                                   labels.tsv's <rater>_label column, by id
@@ -93,11 +96,17 @@ Decide one label:
 $DEFS
 Reply with one JSON object and nothing else: {\"label\": \"FLAG\", \"reason\": \"<one sentence>\"}"
   if [[ "$r" == opus ]]; then
-    (cd "$t" && "$CLAUDE" -p --model opus --tools Read,Grep,Glob \
+    local effort_args=() mid=""
+    [[ -n "$effort" ]] && effort_args=(--effort "$effort")
+    (cd "$t" && "$CLAUDE" -p --model opus ${effort_args[@]+"${effort_args[@]}"} --tools Read,Grep,Glob \
       --allowedTools "Read(/$t/**),Grep(/$t/**),Glob(/$t/**)" \
       --settings '{"disableAllHooks":true}' --setting-sources "" --strict-mcp-config \
       --disable-slash-commands --no-session-persistence --max-budget-usd 1 \
       --output-format stream-json --verbose "$prompt" </dev/null >"$TMPD/out" 2>&1)
+    if [[ ! -s "$TMPD/opus.model_id" ]]; then
+      mid="$(jq -Rr 'fromjson? | if .type? == "system" and .subtype? == "init" then .model // empty elif .type? == "result" then (.modelUsage // {} | keys | sort | .[0]) // empty else empty end' "$TMPD/out" | head -n 1)"
+      [[ -n "$mid" ]] && printf '%s' "$mid" >"$TMPD/opus.model_id"
+    fi
     answer="$(jq -Rr 'fromjson? | select(.type? == "result") | .result // empty' "$TMPD/out")"
   else
     "$CODEX" exec -s read-only -C "$t" --ephemeral --skip-git-repo-check --ignore-user-config \
@@ -120,7 +129,7 @@ Reply with one JSON object and nothing else: {\"label\": \"FLAG\", \"reason\": \
 }
 
 run() {
-  local labels="$1" raters=(opus) r failed=0 id fx test note
+  local labels="$1" raters=(opus) r failed=0 id fx test note resolved_effort opus_cli_version codex_cli_version mid
   DIR="$(cd "$(dirname "$labels")" && pwd -P)"
   if awk -F'\t' 'NR == 1 { for (i = 1; i <= NF; i++) if ($i ~ /_label$/ || $i == "judge_verdict") k[i] = 1; next }
     { for (i in k) if ($i != "") f = 1 } END { exit !f }' "$labels"; then
@@ -132,8 +141,14 @@ run() {
     echo "raters.sh: no FLAG, PASS and UNKNOWN definitions in $PROMPT" >&2
     return 2
   }
+  resolved_effort="${effort:-${CLAUDE_CODE_EFFORT_LEVEL:-unset}}"
+  opus_cli_version="$("$CLAUDE" --version </dev/null 2>/dev/null | head -n 1 | tr -d '\r')" || opus_cli_version=""
+  [[ -n "$opus_cli_version" && "$opus_cli_version" != '{'* ]] || opus_cli_version="unknown"
+  codex_cli_version="unknown"
   if command -v "$CODEX" >/dev/null 2>&1 && "$CODEX" login status >/dev/null 2>&1; then
     raters+=(codex)
+    codex_cli_version="$("$CODEX" --version </dev/null 2>/dev/null | head -n 1 | tr -d '\r')" || codex_cli_version=""
+    [[ -n "$codex_cli_version" && "$codex_cli_version" != '{'* ]] || codex_cli_version="unknown"
   else
     echo "raters.sh: codex is not on PATH or not logged in; opus rates alone" >&2
   fi
@@ -149,10 +164,24 @@ run() {
       rate "$r" "$id" "$fx" "$test" "$note" >>"$TMPD/$r.tsv" || failed=$((failed + 1))
     done 3< <(awk -F'\t' 'NR == 1 { for (i = 1; i <= NF; i++) c[$i] = i; next }
       { print $c["id"] "\t" $c["file"] "\t" $c["test"] "\t" $c["note"] }' "$labels")
+    if [[ "$r" == opus ]]; then
+      mid=""
+      [[ -f "$TMPD/opus.model_id" ]] && mid="$(<"$TMPD/opus.model_id")"
+      jq -n --arg rater opus --arg model opus --arg model_id "$mid" \
+        --arg effort "$resolved_effort" --arg cli_version "$opus_cli_version" \
+        '{rater: $rater, model: $model, model_id: (if $model_id == "" then null else $model_id end), effort: $effort, cli_version: $cli_version}' \
+        >"$TMPD/$r.meta.json"
+    else
+      jq -n --arg rater "$r" --arg cli_version "$codex_cli_version" \
+        '{rater: $rater, cli_version: $cli_version}' >"$TMPD/$r.meta.json"
+    fi
     echo "$r: $(wc -l <"$TMPD/$r.tsv" | tr -d ' ') rows"
   done
   mkdir -p "$DIR/raters"
-  for r in "${raters[@]}"; do mv "$TMPD/$r.tsv" "$DIR/raters/$r.tsv"; done
+  for r in "${raters[@]}"; do
+    mv "$TMPD/$r.tsv" "$DIR/raters/$r.tsv"
+    mv "$TMPD/$r.meta.json" "$DIR/raters/$r.meta.json"
+  done
   ((failed == 0)) || {
     echo "raters.sh: $failed rows failed; see the reasons in raters/" >&2
     return 1
@@ -160,15 +189,47 @@ run() {
 }
 
 mode=run
-case "${1:-}" in
-  --merge) mode=merge && shift ;;
-  -h | --help)
-    sed -n '2,/^set -uo/p' "${BASH_SOURCE[0]}" | sed '$d; s/^# \{0,1\}//'
-    exit 0
-    ;;
-  *) ;;
-esac
-labels="${1:-$HERE/labels.tsv}"
+effort=""
+labels=""
+while (($#)); do
+  case "$1" in
+    --merge)
+      mode=merge
+      shift
+      ;;
+    --effort)
+      (($# >= 2)) || {
+        echo "raters.sh: --effort requires a level (low|medium|high|xhigh|max)" >&2
+        exit 2
+      }
+      case "$2" in
+        low | medium | high | xhigh | max) effort="$2" ;;
+        *)
+          echo "raters.sh: --effort must be one of low, medium, high, xhigh, max (got: $2)" >&2
+          exit 2
+          ;;
+      esac
+      shift 2
+      ;;
+    -h | --help)
+      sed -n '2,/^set -uo/p' "${BASH_SOURCE[0]}" | sed '$d; s/^# \{0,1\}//'
+      exit 0
+      ;;
+    -*)
+      echo "raters.sh: unknown option: $1" >&2
+      exit 2
+      ;;
+    *)
+      if [[ -n "$labels" ]]; then
+        echo "raters.sh: unexpected argument: $1" >&2
+        exit 2
+      fi
+      labels="$1"
+      shift
+      ;;
+  esac
+done
+labels="${labels:-$HERE/labels.tsv}"
 [[ -f "$labels" ]] || {
   echo "raters.sh: no labels file at $labels" >&2
   exit 2

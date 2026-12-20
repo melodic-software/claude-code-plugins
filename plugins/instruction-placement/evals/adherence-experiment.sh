@@ -7,19 +7,21 @@ TRIALS=6
 CLAUDE_BIN=""
 KEEP=0
 FILLER_SECTIONS=24
+EFFORT=""
 
 usage() {
   cat <<'EOF'
 adherence-experiment.sh — measure whether path-scoping improves adherence.
 
 Usage:
-  adherence-experiment.sh [--trials N] [--filler N] [--claude <path>] [--keep]
+  adherence-experiment.sh [--trials N] [--filler N] [--claude <path>] [--effort LEVEL] [--keep]
 
   --trials N     runs per arm (default 6; 2 model calls per trial pair)
   --filler N     filler sections per half of the control file (default 24,
                  giving a ~250-line AGENTS.md); raise it to test for an
                  adherence effect that appears only at much greater bloat
   --claude PATH  Claude Code CLI to drive
+  --effort LEVEL optional effort level passed to claude --effort (low|medium|high|xhigh|max)
   --keep         leave the fixture and transcripts on disk for inspection
 
 Arm A puts the convention in a ~250-line always-loaded AGENTS.md.
@@ -61,6 +63,20 @@ while [[ $# -gt 0 ]]; do
       CLAUDE_BIN="$2"
       shift 2
       ;;
+    --effort)
+      [[ $# -lt 2 ]] && {
+        printf 'ERROR: --effort needs a level (low|medium|high|xhigh|max)\n' >&2
+        exit 2
+      }
+      case "$2" in
+        low | medium | high | xhigh | max) EFFORT="$2" ;;
+        *)
+          printf 'ERROR: --effort must be one of low, medium, high, xhigh, max (got: %s)\n' "$2" >&2
+          exit 2
+          ;;
+      esac
+      shift 2
+      ;;
     --keep)
       KEEP=1
       shift
@@ -88,6 +104,20 @@ fi
   exit 3
 }
 CLAUDE_BIN="$(cd "$(dirname "$CLAUDE_BIN")" && pwd)/$(basename "$CLAUDE_BIN")"
+RESOLVED_EFFORT="${EFFORT:-${CLAUDE_CODE_EFFORT_LEVEL:-unset}}"
+RESOLVED_MODEL="${ANTHROPIC_MODEL:-unset}"
+CLI_VERSION="$("$CLAUDE_BIN" --version </dev/null 2>/dev/null | head -n 1 | tr '\t\r\n' '   ' | sed 's/[[:space:]]*$//')" || CLI_VERSION=""
+[[ -n "$CLI_VERSION" && "$CLI_VERSION" != '{'* ]] || CLI_VERSION="unknown"
+
+json_escape() {
+  local s="$1"
+  s="${s//\\/\\\\}"
+  s="${s//\"/\\\"}"
+  s="${s//$'\t'/\\t}"
+  s="${s//$'\n'/\\n}"
+  s="${s//$'\r'/\\r}"
+  printf '"%s"' "$s"
+}
 
 WORK="$(mktemp -d)"
 [[ $KEEP -eq 1 ]] || trap 'rm -rf "$WORK"' EXIT
@@ -204,17 +234,28 @@ score_trial() {
 run_trial() {
   local arm="$1" n="$2"
   local dir="$WORK/$arm"
+  local effort_args=()
+  [[ -n "$EFFORT" ]] && effort_args=(--effort "$EFFORT")
   git -C "$dir" checkout -q -- . 2>/dev/null
   timeout 300 "$CLAUDE_BIN" -p "$TASK" \
+    ${effort_args[@]+"${effort_args[@]}"} \
     --allowedTools Read,Edit,Write >"$WORK/${arm}-${n}.out" 2>"$WORK/${arm}-${n}.err"
 }
 
 build_arm control
 build_arm treatment
 
-printf 'CONTROL AGENTS.md is %s lines; treatment AGENTS.md is %s lines.\n\n' \
+printf '{"model":%s,"effort":%s,"cli_version":%s,"trials":%d,"filler":%d}\n' \
+  "$(json_escape "$RESOLVED_MODEL")" \
+  "$(json_escape "$RESOLVED_EFFORT")" \
+  "$(json_escape "$CLI_VERSION")" \
+  "$TRIALS" "$FILLER_SECTIONS" >"$WORK/meta.json"
+
+printf 'CONTROL AGENTS.md is %s lines; treatment AGENTS.md is %s lines.\n' \
   "$(wc -l <"$WORK/control/AGENTS.md" | tr -d ' ')" \
   "$(wc -l <"$WORK/treatment/AGENTS.md" | tr -d ' ')"
+printf 'META\tmodel=%s\teffort=%s\tcli_version=%s\n\n' \
+  "$RESOLVED_MODEL" "$RESOLVED_EFFORT" "$CLI_VERSION"
 printf 'ARM\tTRIAL\tSEALED\tUNDERSCORE\tBOTH\n'
 
 declare -A n_ok n_sealed n_under n_both

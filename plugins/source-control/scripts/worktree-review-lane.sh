@@ -6,7 +6,7 @@ SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 
 usage() {
   cat <<EOF
-Usage: $PROG [--cap N] [--log FILE] [--run RUN-FILE]
+Usage: $PROG [--cap N] [--effort LEVEL] [--log FILE] [--run RUN-FILE]
 
 Judges the nightly reap's stranded and carried-edited review rows that have no
 current lane verdict, oldest last commit first, at most N per run (default:
@@ -66,6 +66,7 @@ reason.
 
 Options:
   --cap N        Most judge calls this run (default: worktree_review_cap, 25).
+  --effort LEVEL Optional effort level passed to the judge (low|medium|high|xhigh|max).
   --log FILE     The reap's log; its directory holds runs/ and verdicts/
                  (default: \${XDG_STATE_HOME:-~/.local/state}/worktree-reap/reap.log).
   --run FILE     Run file to read (default: the newest under runs/).
@@ -90,17 +91,19 @@ EOF
 }
 
 cap=""
+effort=""
 log="${XDG_STATE_HOME:-$HOME/.local/state}/worktree-reap/reap.log"
 run_file=""
 while [[ $# -gt 0 ]]; do
   case "$1" in
-    --cap | --log | --run)
+    --cap | --effort | --log | --run)
       [[ $# -ge 2 ]] || {
         printf '%s: %s requires a value\n' "$PROG" "$1" >&2
         exit 2
       }
       case "$1" in
         --cap) cap="$2" ;;
+        --effort) effort="$2" ;;
         --log) log="$2" ;;
         *) run_file="$2" ;;
       esac
@@ -137,6 +140,18 @@ command -v jq >/dev/null 2>&1 || {
   printf '%s: --cap must be a positive integer\n' "$PROG" >&2
   exit 2
 }
+if [[ -n "$effort" ]]; then
+  case "$effort" in
+    low | medium | high | xhigh | max) ;;
+    *)
+      printf '%s: --effort must be one of low, medium, high, xhigh, max (got: %s)\n' "$PROG" "$effort" >&2
+      exit 2
+      ;;
+  esac
+fi
+resolved_effort="${effort:-${CLAUDE_CODE_EFFORT_LEVEL:-unset}}"
+effort_args=()
+[[ -n "$effort" ]] && effort_args=(--effort "$effort")
 recheck_days="$(resolve_option worktree_review_recheck_days 14)"
 publish_cap="$(resolve_option worktree_review_publish_cap 2)"
 publish_owners="$(resolve_owner_list worktree_review_publish_owners)"
@@ -557,6 +572,9 @@ publish() {
 }
 
 lane_verdict_expire "$state_dir" "$now" "$recheck_days"
+cli_version="$(run_with_timeout 10 "$judge_bin" --version </dev/null 2>/dev/null | head -n 1 | tr -d '\r')" || cli_version=""
+[[ -n "$cli_version" && "$cli_version" != '{'* ]] || cli_version="unknown"
+last_model="opus"
 run_name="${run_file##*/}"
 printf '%s review lane: run %s, cap %s, recheck %s d\n' "$(date -Is)" "$run_name" "$cap" "$recheck_days"
 work="$(mktemp -d)"
@@ -618,7 +636,7 @@ for line in "${rows[@]}"; do
   mkdir -p "$jdir/cwd"
   write_prompt >"$jdir/prompt"
   jrc=0
-  (cd "$jdir/cwd" && run_with_timeout 600 "$judge_bin" -p --model opus --restricted --tools Read,Grep,Glob --add-dir "$path" \
+  (cd "$jdir/cwd" && run_with_timeout 600 "$judge_bin" -p --model opus ${effort_args[@]+"${effort_args[@]}"} --restricted --tools Read,Grep,Glob --add-dir "$path" \
     --setting-sources user --strict-mcp-config --permission-mode dontAsk --no-session-persistence \
     --output-format json --json-schema "$SCHEMA" <"$jdir/prompt" >"$jdir/out" 2>"$jdir/err") || jrc=$?
   cls=""
@@ -643,6 +661,9 @@ for line in "${rows[@]}"; do
     break
   fi
   answer="$(jq -c '.structured_output // empty' "$jdir/out" 2>/dev/null)"
+  judge_model="$(jq -r '(.modelUsage // {} | keys | sort | .[0]) // "opus"' "$jdir/out" 2>/dev/null)" || judge_model="opus"
+  [[ -n "$judge_model" ]] || judge_model="opus"
+  last_model="$judge_model"
   if [[ -z "$answer" ]] || ! jq -e "$VALID" <<<"$answer" >/dev/null 2>&1; then
     invalid=$((invalid + 1))
     printf '  judge answer outside the schema for %s; no verdict written\n' "$path"
@@ -660,7 +681,8 @@ for line in "${rows[@]}"; do
     jq -e '.evidence | length > 0' <<<"$answer" >/dev/null || verdict=keep keep_reason=uncited
   fi
   if ! lane_verdict_put "$vfile" "$LANE_KEY" "$verdict" "$now" "$path" "$head" "$reason" "$keep_reason" \
-    "${why:0:400}" "$(jq -c '[.evidence[] | .[0:400]]' <<<"$answer")" "$run_name" "$pr_url"; then
+    "${why:0:400}" "$(jq -c '[.evidence[] | .[0:400]]' <<<"$answer")" "$run_name" "$pr_url" \
+    "$judge_model" "$resolved_effort" "$cli_version"; then
     ERRORS[write]=$((${ERRORS[write]:-0} + 1))
     stopped="write"
     lane_rc=1
@@ -682,8 +704,14 @@ keeps="$(
     jq -cs '[.[] | select(.verdict == "keep")] | group_by(.keep_reason) | map({(.[0].keep_reason): length}) | add // {}' "${files[@]}" 2>/dev/null
   fi
 )"
-printf '{"type":"lane","end":"%s","judged":%d,"release":%d,"keep":%d,"published":%d,"publish_deferred":%d,"schema_invalid":%d,"skipped":%s,"errors":%s,"stopped_on":"%s","keeps":%s}\n' \
-  "$(date -Is)" "$judged" "$released" "$kept" "$published" "$deferred" "$invalid" "$(counts_json SKIPPED)" "$(counts_json ERRORS)" "$stopped" "${keeps:-null}" >>"$run_file"
+json_str "$last_model"
+model_json="$REPLY"
+json_str "$resolved_effort"
+effort_json="$REPLY"
+json_str "$cli_version"
+cli_version_json="$REPLY"
+printf '{"type":"lane","end":"%s","model":%s,"effort":%s,"cli_version":%s,"judged":%d,"release":%d,"keep":%d,"published":%d,"publish_deferred":%d,"schema_invalid":%d,"skipped":%s,"errors":%s,"stopped_on":"%s","keeps":%s}\n' \
+  "$(date -Is)" "$model_json" "$effort_json" "$cli_version_json" "$judged" "$released" "$kept" "$published" "$deferred" "$invalid" "$(counts_json SKIPPED)" "$(counts_json ERRORS)" "$stopped" "${keeps:-null}" >>"$run_file"
 printf '%s review lane: judged %d (release %d, keep %d, published %d, publish deferred %d, outside the schema %d)%s\n' \
   "$(date -Is)" "$judged" "$released" "$kept" "$published" "$deferred" "$invalid" "${stopped:+; stopped on $stopped}"
 exit "$lane_rc"
