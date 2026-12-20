@@ -472,7 +472,6 @@ describe('connect retry', () => {
       }
     }
 
-    // 4060 retains one retry on reads within budget and zero retries on writes.
     for (const role of ['read', 'write']) {
       const h = harness({ driver: { connectError: { kind: 'login', number: 4060, message: 'Cannot open database "app".' } } });
       const alpha = bind('alpha', {}, { write: true });
