@@ -33,7 +33,7 @@ def invoke(entry_point: str, argv: tuple[str, ...]) -> subprocess.CompletedProce
         if entry_point.startswith("scripts/")
         else [sys.executable, str(target), *argv]
     )
-    return subprocess.run(
+    return subprocess.run(  # noqa: S603 -- test fixture runs trusted subprocess argv
         command,
         capture_output=True,
         text=True,
@@ -198,7 +198,7 @@ class RefusalsFireOnArgumentShape(unittest.TestCase):
             shim_dir = pathlib.Path(tmp)
             sentinel = shim_dir / "gh-was-called"
             write_gh_shim(shim_dir, sentinel)
-            probe = subprocess.run(
+            probe = subprocess.run(  # noqa: S603 -- test fixture runs trusted subprocess argv
                 [
                     sys.executable,
                     "-c",
@@ -231,7 +231,7 @@ class RefusalsFireOnArgumentShape(unittest.TestCase):
                     sentinel = shim_dir / "gh-was-called"
                     write_gh_shim(shim_dir, sentinel)
                     env = dict(os.environ, PATH=str(shim_dir))
-                    proc = subprocess.run(
+                    proc = subprocess.run(  # noqa: S603 -- test fixture runs trusted subprocess argv
                         [
                             sys.executable,
                             str(contract.plugin_path(row.entry_point)),
@@ -378,7 +378,7 @@ class NoParserResolvesAnAbbreviation(unittest.TestCase):
         """
         for path in self._python_entry_points():
             with self.subTest(entry_point=path):
-                proc = subprocess.run(
+                proc = subprocess.run(  # noqa: S603 -- test fixture runs trusted subprocess argv
                     [sys.executable, str(contract.plugin_path(path)), "--help"],
                     capture_output=True,
                     text=True,
@@ -394,7 +394,7 @@ class NoParserResolvesAnAbbreviation(unittest.TestCase):
     def test_every_python_entry_point_refuses_an_abbreviated_flag(self) -> None:
         for path in self._python_entry_points():
             with self.subTest(entry_point=path):
-                proc = subprocess.run(
+                proc = subprocess.run(  # noqa: S603 -- test fixture runs trusted subprocess argv
                     [
                         sys.executable,
                         str(contract.plugin_path(path)),
@@ -546,7 +546,7 @@ class DocumentedCommandsMatchTheParsers(unittest.TestCase):
         `--help` is the one registered long option usage never renders, so it is
         added back on the evidence of this call itself.
         """
-        proc = subprocess.run(
+        proc = subprocess.run(  # noqa: S603 -- test fixture runs trusted subprocess argv
             [sys.executable, str(contract.plugin_path(cli)), "--help"],
             capture_output=True,
             text=True,

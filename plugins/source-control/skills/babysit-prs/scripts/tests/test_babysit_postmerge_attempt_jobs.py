@@ -21,13 +21,13 @@ import sys
 import tempfile
 import unittest
 from datetime import UTC, datetime, timedelta
-from typing import Any
+from typing import Any, ClassVar
 from unittest import mock
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent.parent))
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
 
-import babysit_merge_policy_gh as policy_gh  # noqa: E402
+import babysit_merge_policy_gh as policy_gh
 import babysit_postmerge as pm
 from test_babysit_postmerge import (
     HEAD_SHA,
@@ -107,7 +107,7 @@ def next_run_report() -> dict[str, Any]:
         is_human=human,
         merged_since=SINCE,
         now=CHECKED_AT,
-        pinned_sha=lambda merge: HEAD_SHA,
+        pinned_sha=lambda _merge: HEAD_SHA,
     )
     return {"jobReads": job_reads(fake), "report": verdict.report()}
 
@@ -251,7 +251,7 @@ class AnAnswerThatCouldChangeIsNotKept(AttemptJobsCase):
 
 
 class AnUnusableCarryFallsBackToTheLiveRead(AttemptJobsCase):
-    UNUSABLE = {
+    UNUSABLE: ClassVar[dict[str, Any]] = {
         "no value": None,
         "a list": [ANSWER],
         "no failing check, which would read as a pass": {"checks": []},

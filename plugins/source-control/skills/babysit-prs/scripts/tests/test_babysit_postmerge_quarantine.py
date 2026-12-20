@@ -18,6 +18,7 @@ import json
 import os
 import pathlib
 import re
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -141,7 +142,7 @@ class AffectedBase(CheckCase):
             self.addCleanup(patcher.stop)
         self.affected: frozenset[str] | None = frozenset({TOUCHED})
         patcher = mock.patch.object(
-            pm, "affected_suites", side_effect=lambda base, head: self.affected
+            pm, "affected_suites", side_effect=lambda _base, _head: self.affected
         )
         self.affected_calls = patcher.start()
         self.addCleanup(patcher.stop)
@@ -438,7 +439,7 @@ class AffectedSet(AffectedBase):
 
     def quarantine_days_at(self, days: dict[str, int]) -> None:
         """`merge.quarantine-days` by the SHA it is read at (default 7)."""
-        self.read_config.side_effect = lambda repo, sha, *a, **k: mock.Mock(
+        self.read_config.side_effect = lambda _repo, sha, *_a, **_k: mock.Mock(
             quarantine_days=days.get(sha, policy.QUARANTINE_DAYS),
             confirm_wait_minutes=policy.CONFIRM_WAIT_MINUTES,
         )
@@ -712,8 +713,11 @@ class AffectedSuites(unittest.TestCase):
     )
 
     def git(self, root: pathlib.Path, *args: str) -> str:
-        return subprocess.run(
-            ["git", "-C", str(root), *args], check=True, capture_output=True, text=True
+        return subprocess.run(  # noqa: S603 -- test fixture runs trusted subprocess argv
+            [shutil.which("git") or "git", "-C", str(root), *args],
+            check=True,
+            capture_output=True,
+            text=True,
         ).stdout.strip()
 
     def commit(self, files: dict[str, str], message: str) -> str:
@@ -925,7 +929,7 @@ class QuarantineDaysConfig(unittest.TestCase):
         return policy.read_config_at(
             REPO,
             "a" * 40,
-            file_at=lambda path, sha: text if path == policy.CONFIG_PATH else None,
+            file_at=lambda path, _sha: text if path == policy.CONFIG_PATH else None,
         )
 
     def test_quarantine_days_is_read_and_defaults_to_7(self) -> None:
@@ -944,7 +948,7 @@ class ConfirmWaitConfig(unittest.TestCase):
         return policy.read_config_at(
             REPO,
             "a" * 40,
-            file_at=lambda path, sha: text if path == policy.CONFIG_PATH else None,
+            file_at=lambda path, _sha: text if path == policy.CONFIG_PATH else None,
         )
 
     def test_confirm_wait_minutes_is_read_and_defaults_to_55(self) -> None:

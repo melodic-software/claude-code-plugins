@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import importlib
+import itertools
 import re
 import sys
 from datetime import timedelta
@@ -21,7 +22,7 @@ WORKFLOW_PATH = ".github/workflows/pr-verify.yml"
 CHECKS_WORKFLOW = "pr-require-checks.yml"
 DRAFT_STEP = "Note a draft"
 TRUSTED_ACTORS_PATH = ".github/standards/trusted-actors/trusted-actors.json"
-TOKEN_ENV = "BABYSIT_VERIFY_GH_TOKEN"
+TOKEN_ENV = "BABYSIT_VERIFY_GH_TOKEN"  # noqa: S105 -- environment variable name, not a secret
 LISTING_ENV = "BABYSIT_VERIFY_LISTING"
 NO_INCREMENTAL_WAITS_ENV = "BABYSIT_VERIFY_NO_INCREMENTAL_WAITS"
 HEAD_REFS_ENV = "BABYSIT_VERIFY_HEAD_REFS"
@@ -68,11 +69,7 @@ def verdict_name(name: str) -> re.Match[str] | None:
     if match is None or not match[5]:
         return match
     numbers = [int(n) for n in match[5].split(".")]
-    return (
-        match
-        if all(a < b for a, b in zip(numbers, numbers[1:], strict=False))
-        else None
-    )
+    return match if all(a < b for a, b in itertools.pairwise(numbers)) else None
 
 
 PASSES = ("pass", "pass-notes")
@@ -117,7 +114,7 @@ def no_incremental_waits() -> bool:
 
 
 LISTING_MISS_PREFIX = "babysit-listing-miss"
-LATE_PASS_PREFIX = "babysit-late-pass"
+LATE_PASS_PREFIX = "babysit-late-pass"  # noqa: S105 -- artifact prefix, not a password
 
 
 class _CountMissed:
@@ -403,9 +400,9 @@ __all__ = [
     "NEAR_EXPIRY_PAGE_CAP",
     "NEEDS_HUMAN",
     "NETWORK_ERRORS",
+    "NOTES_MAX",
     "NOT_CONVERGING",
     "NOT_MODIFIED_RE",
-    "NOTES_MAX",
     "NO_INCREMENTAL_WAITS_ENV",
     "OVERCOUNT_FALLBACK_SUFFIX",
     "OWN_AGENT_DEFAULT_IDENTITIES",

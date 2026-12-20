@@ -27,13 +27,13 @@ from unittest import mock
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent.parent))
 
-import babysit_merge  # noqa: E402
-import babysit_merge_policy as policy  # noqa: E402
-import babysit_merge_policy_config_read as policy_config_read  # noqa: E402
-import babysit_merge_policy_files as policy_files  # noqa: E402
-import babysit_risk_gate as risk_gate  # noqa: E402
-import babysit_verify_evidence as ve  # noqa: E402
-from diff_risk import ChangedFile, LaneEvidence  # noqa: E402
+import babysit_merge
+import babysit_merge_policy as policy
+import babysit_merge_policy_config_read as policy_config_read
+import babysit_merge_policy_files as policy_files
+import babysit_risk_gate as risk_gate
+import babysit_verify_evidence as ve
+from diff_risk import ChangedFile, LaneEvidence
 
 REPO = "example-org/example-repo"
 HEAD = "a" * 40
@@ -148,7 +148,9 @@ def scored(
         mock.patch.object(policy, "changed_files", return_value=(files, True)),
         mock.patch.object(policy, "with_contents", side_effect=_passthrough_files),
         mock.patch.object(policy, "pulumi_dirs_at", return_value=()),
-        mock.patch.object(policy, "permission_reader", return_value=lambda login: None),
+        mock.patch.object(
+            policy, "permission_reader", return_value=lambda _login: None
+        ),
         mock.patch.object(policy, "cost_decision", return_value=None),
         mock.patch.object(
             risk_gate,
@@ -359,7 +361,7 @@ class EvidenceCommandReadsTheRisk(unittest.TestCase):
                 policy, "pull_request", return_value=PR | {"head": {"sha": spec.head}}
             ),
             mock.patch.object(
-                ve.Reader, "evidence", lambda self, _n, _h, pr=None: evidence
+                ve.Reader, "evidence", lambda _self, _n, _h, _pr=None: evidence
             ),
             mock.patch.object(
                 ve,
@@ -465,7 +467,9 @@ class EvidenceCommandReadsTheQueueEjections(unittest.TestCase):
             mock.patch.object(
                 ve.Reader,
                 "evidence",
-                lambda self, n, h, pr=None: evidence or ve.Evidence(None, HEAD, (), 0),
+                lambda _self, _n, _h, _pr=None: (
+                    evidence or ve.Evidence(None, HEAD, (), 0)
+                ),
             ),
             mock.patch.object(
                 ve, "lane_risk_refusal", return_value=risk and (risk, False, False)
