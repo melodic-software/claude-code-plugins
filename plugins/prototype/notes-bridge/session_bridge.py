@@ -52,6 +52,7 @@ from pathlib import Path
 from typing import Any
 from urllib.parse import parse_qs, urlencode, urlparse
 
+
 @dataclass(frozen=True)
 class WaitOptions:
     gone: Callable[[], Any] | None = None
