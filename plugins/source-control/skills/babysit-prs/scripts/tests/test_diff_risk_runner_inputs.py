@@ -347,3 +347,17 @@ class RunnerInputs(unittest.TestCase):
         started = time.process_time()
         _risk._runners(head)
         self.assertLess(time.process_time() - started, 5)
+
+    def test_a_changed_called_workflow_with_missing_contents_counts_all_inputs(
+        self,
+    ) -> None:
+        caller = _call(f"./{CALLED}", "machine", "big-runner")
+        files = [
+            _file(
+                WORKFLOW,
+                patch=_patch(*[f"+{line}" for line in caller.splitlines()]),
+                contents=("jobs:\n", f"jobs:\n{caller}"),
+            ),
+            _file(CALLED, patch=_patch("+# note"), contents=None),
+        ]
+        self.assertIn(COST_CODE, _codes(files, public=True))

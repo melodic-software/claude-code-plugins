@@ -2499,13 +2499,10 @@ def _cost_reasons(
 ) -> list[Reason]:
     buckets = _CostBuckets()
     texts = {path: text for path, text in inp.called_texts if isinstance(text, str)}
-    texts |= {
-        f.path: head
-        for f, raw in zip(files, raw_files, strict=False)
-        if isinstance(
-            head := (_pair(getattr(raw, "contents", None)) or ("", ""))[1], str
-        )
-    }
+    for f, raw in zip(files, raw_files, strict=False):
+        pair = _pair(getattr(raw, "contents", None))
+        if pair is not None and isinstance(pair[1], str):
+            texts[f.path] = pair[1]
     for f, raw in zip(files, raw_files, strict=False):
         _inspect_cost_file(f, raw, inp, texts, buckets)
     return _build_cost_reasons(inp, buckets)
