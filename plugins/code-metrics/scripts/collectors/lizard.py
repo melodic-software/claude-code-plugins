@@ -70,7 +70,7 @@ def translate(raw: str, language: str, measure: str, wanted: list[str]) -> list[
         if len(record) < 11:
             continue
         try:
-            ccn, start, end = int(record[1]), int(record[9]), int(record[10])
+            complexity, start, end = int(record[1]), int(record[9]), int(record[10])
         except ValueError:
             continue
         parsed += 1
@@ -78,7 +78,7 @@ def translate(raw: str, language: str, measure: str, wanted: list[str]) -> list[
         if path is None:
             continue
         if measure == "cyclomatic":
-            values: dict = {"cyclomatic": ccn}
+            values: dict = {"cyclomatic": complexity}
         else:
             lines = _source_lines(path, cache)
             total = sum(1 for line in lines if line.strip())

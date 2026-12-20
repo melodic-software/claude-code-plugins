@@ -48,6 +48,18 @@ export function evaluate(expression, context = {}, { status = "success" } = {}) 
     assert.ok(expected === undefined ? at < tokens.length : tokens[at] === expected, `${expected ?? "an operand"} at token ${at} in ${text}`);
     return tokens[at++];
   };
+  const callFunction = (name) => {
+    const fn = FUNCTIONS[name] ?? statusFunctions[name];
+    assert.ok(fn, `a known function: ${name} in ${text}`);
+    take("(");
+    const args = [];
+    while (peek() !== ")") {
+      args.push(or());
+      if (peek() !== ")") take(",");
+    }
+    take(")");
+    return fn(...args);
+  };
   const primary = () => {
     const token = take();
     if (token === "!") return !truthy(primary());
@@ -59,18 +71,7 @@ export function evaluate(expression, context = {}, { status = "success" } = {}) 
     if (token.startsWith("'")) return token.slice(1, -1).replaceAll("''", "'");
     if (/^\d/.test(token)) return Number(token);
     if (Object.hasOwn(LITERALS, token)) return LITERALS[token];
-    if (peek() === "(") {
-      const fn = FUNCTIONS[token] ?? statusFunctions[token];
-      assert.ok(fn, `a known function: ${token} in ${text}`);
-      take("(");
-      const args = [];
-      while (peek() !== ")") {
-        args.push(or());
-        if (peek() !== ")") take(",");
-      }
-      take(")");
-      return fn(...args);
-    }
+    if (peek() === "(") return callFunction(token);
     assert.match(token, CONTEXT, `a context path: ${token} in ${text}`);
     return lookup(token) ?? "";
   };

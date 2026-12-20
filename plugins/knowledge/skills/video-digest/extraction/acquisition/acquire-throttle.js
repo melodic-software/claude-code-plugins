@@ -27,10 +27,23 @@ export function resolveMaxConcurrentAcquires() {
 }
 
 /**
+ * @param {NodeJS.ProcessEnv} [env]
  * @returns {string}
  */
-function lockDirPath() {
-  return path.join(os.tmpdir(), "youtube-extraction-acquire-locks");
+export function lockDirPath(env = process.env) {
+  const runtimeDir = env.XDG_RUNTIME_DIR?.trim();
+  if (runtimeDir) {
+    return path.join(runtimeDir, "youtube-extraction-acquire-locks");
+  }
+  const pluginData = env.CLAUDE_PLUGIN_DATA?.trim();
+  if (pluginData) {
+    return path.join(pluginData, "youtube-extraction-acquire-locks");
+  }
+  const rawUid =
+    typeof process.getuid === "function"
+      ? String(process.getuid())
+      : os.userInfo().username.replace(/[^A-Za-z0-9_-]/g, "_");
+  return path.join(os.tmpdir(), `youtube-extraction-acquire-locks-${rawUid}`);
 }
 
 /**
@@ -49,7 +62,7 @@ function isAlreadyExists(error) {
  */
 async function tryMkdirExclusive(dirPath) {
   try {
-    await fs.mkdir(dirPath);
+    await fs.mkdir(dirPath, { mode: 0o700 });
     return true;
   } catch (error) {
     if (isAlreadyExists(error)) {
@@ -221,7 +234,7 @@ export async function withAcquireThrottle(
     baseDir = lockDirPath(),
   } = {},
 ) {
-  await fs.mkdir(baseDir, { recursive: true });
+  await fs.mkdir(baseDir, { recursive: true, mode: 0o700 });
 
   /** @type {string[]} */
   const slotPaths = Array.from({ length: maxSlots }, (_, index) =>

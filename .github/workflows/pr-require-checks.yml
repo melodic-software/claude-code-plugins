@@ -481,7 +481,7 @@ jobs:
         run: 'echo "::error::ci-status: the pull-request contract or the draft policy failed; see the step above." && exit 1'
       - name: Require review pull request verdict on this head
         if: ${{ !cancelled() && (github.event_name == 'pull_request' || github.event_name == 'merge_group') && github.event.pull_request.draft != true }}
-        env: { GH_TOKEN: '${{ github.token }}', EVENT_NAME: '${{ github.event_name }}', PR_NUMBER: '${{ github.event.pull_request.number }}', PR_HEAD_SHA: '${{ github.event.pull_request.head.sha }}', PR_HEAD_REPO: '${{ github.event.pull_request.head.repo.full_name }}', PR_AUTHOR: '${{ github.event.pull_request.user.login }}', PR_CHANGED_FILES: '${{ github.event.pull_request.changed_files }}', STANDARDS_DIR: '${{ steps.standards.outputs.path }}', BASE_DIR: '${{ github.workspace }}/.base' }
+        env: { GH_TOKEN: '${{ github.token }}', EVENT_NAME: '${{ github.event_name }}', PR_NUMBER: '${{ github.event.pull_request.number }}', PR_HEAD_SHA: '${{ github.event.pull_request.head.sha }}', PR_HEAD_REPO: '${{ github.event.pull_request.head.repo.full_name }}', PR_AUTHOR: '${{ github.event.pull_request.user.login }}', PR_CHANGED_FILES: '${{ github.event.pull_request.changed_files }}', EVENT_BASE_REF: '${{ github.event.pull_request.base.ref || github.event.merge_group.base_ref }}', STANDARDS_DIR: '${{ steps.standards.outputs.path }}', BASE_DIR: '${{ github.workspace }}/.base' }
         run: |
           . "$RUNNER_TEMP/gh-read.sh"
           . "${BASE_DIR:?BASE_DIR is required}/scripts/ci-require-automation-verdict.sh"

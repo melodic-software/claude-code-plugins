@@ -640,6 +640,33 @@ function gateInputs(step) {
 
 const unquote = (value) => String(value ?? "").replace(/^["']|["']$/g, "");
 
+const assertClassifiedGate = ({ file, job, kind, step, inputs }) => {
+  if (kind === "start") {
+    assert.equal(unquote(inputs.budget), "true", `${file} ${job} starts new work`);
+    assert.equal(inputs.project, undefined, `${file} ${job}: the projection gate is the issue lane's alone`);
+  } else if (kind === "admission") {
+    assert.equal(unquote(inputs.budget), "true", `${file} ${job} stops a budget-short run before its first API call`);
+    assert.equal(unquote(inputs.project), "true", `${file} ${job} projects the window before its first API call`);
+    assert.equal(inputs.defer, undefined, `${file} ${job} reads the budget once and never waits`);
+    assert.equal(inputs["wait-seconds"], undefined, `${file} ${job} reads the budget once and never waits`);
+    assert.equal(inputs.lane, undefined, `${file} ${job} reads the budget once and never waits`);
+  } else if (kind === "first-call") {
+    assert.match(step, FIRST_CALL, `${file} ${job} starts new work on a starting caller's first call only`);
+    assert.match(step, FIRST_CALL_PROJECT, `${file} ${job} projects the window on a starting caller's first call only`);
+  } else if (kind === "defer") {
+    assert.match(step, DEFER_INPUTS[file], `${file} ${job} defers only the runs a later run recovers`);
+    assert.equal(unquote(inputs["resolved-config"]), "${{ runner.temp }}/defer-config.json", `${file} ${job} reads the repository's override`);
+    assert.match(unquote(inputs["defer-job"]), /^[a-z0-9-]+$/, `${file} ${job} names its horizon key`);
+    assert.equal(inputs["defer-minutes"], undefined, `${file} ${job} reads its horizon from the config`);
+    assert.equal(inputs.budget, undefined, `${file} ${job} reads no start-gate floor`);
+    assert.equal(inputs.project, undefined, `${file} ${job} reads no start-gate floor`);
+  } else {
+    assert.equal(inputs.budget, undefined, `${file} ${job} checks the switches only`);
+    assert.equal(inputs.project, undefined, `${file} ${job} checks the switches only`);
+    assert.equal(inputs.defer, undefined, `${file} ${job} checks the switches only`);
+  }
+};
+
 test("every gate in the workflows is classified, and only start gates read the budget", () => {
   const seen = new Set();
   for (const file of readdirSync(WORKFLOWS).filter((name) => name.endsWith(".yml"))) {
@@ -647,31 +674,7 @@ test("every gate in the workflows is classified, and only start gates read the b
       const kind = kindOf(file, job, index);
       assert.ok(kind, `${file} ${job}: a gate this test does not classify as start or switch`);
       seen.add(`${file} ${job} ${index}`);
-      const inputs = gateInputs(step);
-      if (kind === "start") {
-        assert.equal(unquote(inputs.budget), "true", `${file} ${job} starts new work`);
-        assert.equal(inputs.project, undefined, `${file} ${job}: the projection gate is the issue lane's alone`);
-      } else if (kind === "admission") {
-        assert.equal(unquote(inputs.budget), "true", `${file} ${job} stops a budget-short run before its first API call`);
-        assert.equal(unquote(inputs.project), "true", `${file} ${job} projects the window before its first API call`);
-        assert.equal(inputs.defer, undefined, `${file} ${job} reads the budget once and never waits`);
-        assert.equal(inputs["wait-seconds"], undefined, `${file} ${job} reads the budget once and never waits`);
-        assert.equal(inputs.lane, undefined, `${file} ${job} reads the budget once and never waits`);
-      } else if (kind === "first-call") {
-        assert.match(step, FIRST_CALL, `${file} ${job} starts new work on a starting caller's first call only`);
-        assert.match(step, FIRST_CALL_PROJECT, `${file} ${job} projects the window on a starting caller's first call only`);
-      } else if (kind === "defer") {
-        assert.match(step, DEFER_INPUTS[file], `${file} ${job} defers only the runs a later run recovers`);
-        assert.equal(unquote(inputs["resolved-config"]), "${{ runner.temp }}/defer-config.json", `${file} ${job} reads the repository's override`);
-        assert.match(unquote(inputs["defer-job"]), /^[a-z0-9-]+$/, `${file} ${job} names its horizon key`);
-        assert.equal(inputs["defer-minutes"], undefined, `${file} ${job} reads its horizon from the config`);
-        assert.equal(inputs.budget, undefined, `${file} ${job} reads no start-gate floor`);
-        assert.equal(inputs.project, undefined, `${file} ${job} reads no start-gate floor`);
-      } else {
-        assert.equal(inputs.budget, undefined, `${file} ${job} checks the switches only`);
-        assert.equal(inputs.project, undefined, `${file} ${job} checks the switches only`);
-        assert.equal(inputs.defer, undefined, `${file} ${job} checks the switches only`);
-      }
+      assertClassifiedGate({ file, job, kind, step, inputs: gateInputs(step) });
     }
   }
   for (const [file, jobs] of Object.entries(GATES)) {

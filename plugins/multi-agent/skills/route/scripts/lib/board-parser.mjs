@@ -186,10 +186,15 @@ function extractMarkdownTables(text) {
 }
 
 function extractHtmlTables(text) {
-  const cleaned = String(text)
-    .replace(/<!--[\s\S]*?-->/g, '')
-    .replace(/<script\b[^>]*>[\s\S]*?<\/script>/gi, '')
-    .replace(/<style\b[^>]*>[\s\S]*?<\/style>/gi, '')
+  let cleaned = String(text)
+  let prev
+  do {
+    prev = cleaned
+    cleaned = cleaned
+      .replace(/<!--[\s\S]*?-->/g, '')
+      .replace(/<script\b[^>]*>[\s\S]*?<\/script\b[^>]*>/gi, '')
+      .replace(/<style\b[^>]*>[\s\S]*?<\/style\b[^>]*>/gi, '')
+  } while (cleaned !== prev)
   const tables = []
   const tableRe = /<table\b[^>]*>([\s\S]*?)<\/table>/gi
   let tm

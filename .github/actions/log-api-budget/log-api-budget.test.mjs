@@ -1064,6 +1064,23 @@ test("the cause file reads the same in the shell and in Node: every stop_causes 
   }
 });
 
+function prepareStopErrorLayout(layout, budget, stop) {
+  if (layout === "api-budget-is-file") {
+    writeFileSync(budget, "");
+    return;
+  }
+  mkdirSync(budget);
+  if (layout === "stop-unreadable") {
+    writeFileSync(stop, "core 1792751600\n");
+    chmodSync(stop, 0o000);
+  } else if (layout === "stop-is-directory") {
+    mkdirSync(stop);
+  } else if (layout === "api-budget-unsearchable") {
+    writeFileSync(stop, "core 1792751600\n");
+    chmodSync(budget, 0o600);
+  }
+}
+
 test("the stop file reads the same in the shell and in Node: every stop_file_errors vector", () => {
   const vectors = JSON.parse(readFileSync(new URL("./rate-guard.vectors.json", import.meta.url), "utf8"));
   for (const vector of vectors.stop_file_errors) {
@@ -1073,20 +1090,7 @@ test("the stop file reads the same in the shell and in Node: every stop_file_err
     withDir((dir) => {
       const budget = join(dir, "api-budget");
       const stop = join(budget, "stop");
-      if (vector.layout === "api-budget-is-file") {
-        writeFileSync(budget, "");
-      } else {
-        mkdirSync(budget);
-      }
-      if (vector.layout === "stop-unreadable") {
-        writeFileSync(stop, "core 1792751600\n");
-        chmodSync(stop, 0o000);
-      } else if (vector.layout === "stop-is-directory") {
-        mkdirSync(stop);
-      } else if (vector.layout === "api-budget-unsearchable") {
-        writeFileSync(stop, "core 1792751600\n");
-        chmodSync(budget, 0o600);
-      }
+      prepareStopErrorLayout(vector.layout, budget, stop);
       const lines = [];
       const latch = createRateLimitLatch({ now: () => vectors.vector_now * 1000, log: (line) => lines.push(line), fail: () => {}, limits: () => ({}), stopFile: stop });
       const node = Object.fromEntries(Object.entries(POOL_URLS).map(([pool, url]) => [pool, latch.until(url)]));

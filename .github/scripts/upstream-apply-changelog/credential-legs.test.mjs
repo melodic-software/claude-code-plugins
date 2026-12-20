@@ -151,17 +151,25 @@ function newChain(chain, s) {
   return out;
 }
 
+function* cartesian(axes, prefix = []) {
+  if (axes.length === 0) {
+    yield prefix;
+    return;
+  }
+  const [head, ...rest] = axes;
+  for (const item of head) {
+    yield* cartesian(rest, [...prefix, item]);
+  }
+}
+
 function* states() {
-  for (const proceed of ["true", ""])
-    for (const gate of ["ok", "skip", "failed"])
-      for (const applies of [true, false])
-        for (const key of [true, false])
-          for (const sub of [true, false])
-            for (const fallback of [true, false])
-              for (const failAt of ["none", "before-run", "after-run", "timeout"])
-                for (const keyOutcome of launcherOutcomes(S.handoffReason, "api-key", false))
-                  for (const subOutcome of launcherOutcomes(S.handoffReason, "subscription", fallback))
-                    yield { proceed, gate, applies, key, sub, fallback, failAt, keyOutcome, subOutcome };
+  const keyOutcomes = launcherOutcomes(S.handoffReason, "api-key", false);
+  const axes = [["true", ""], ["ok", "skip", "failed"], [true, false], [true, false], [true, false], [true, false], ["none", "before-run", "after-run", "timeout"], keyOutcomes];
+  for (const [proceed, gate, applies, key, sub, fallback, failAt, keyOutcome] of cartesian(axes)) {
+    for (const subOutcome of launcherOutcomes(S.handoffReason, "subscription", fallback)) {
+      yield { proceed, gate, applies, key, sub, fallback, failAt, keyOutcome, subOutcome };
+    }
+  }
 }
 
 for (const chain of CHAINS) {

@@ -174,95 +174,116 @@ async function laneCall(env) {
   return budgetedClient({ GITHUB_TOKEN: env.BUDGET_TOKEN, GITHUB_API_URL: env.GITHUB_API_URL || undefined }, { budget: CALL_BUDGET });
 }
 
+async function evaluateStartGate(env, policy, { fetchImpl, now, log, sleep }) {
+  if (!(await policy.ready("start", { project: env.PROJECT_CHECK === "true" }))) return null;
+  const decide = (reading, at) => policy.decide("start", reading, at);
+  const read = () => checkBudget({ token: env.BUDGET_TOKEN, api: env.GITHUB_API_URL || undefined, now: now() / 1000, fetchImpl, decide });
+  const stoppedAt = Math.floor(now() / 1000);
+  let budget = await read();
+  log(budget.line);
+  const waitMs = budget.stop ? Math.max(0, budget.reset * 1000 - now()) + 1000 : 0;
+  if (budget.stop && waitMs <= (await waitBudget(env.WAIT_SECONDS, log))) {
+    const seconds = Math.ceil(waitMs / 1000);
+    log(`::notice title=start-gate::the GITHUB_TOKEN budget stops this start until ${budget.reset}; it waits ${seconds}s for the reset, then reads the budget once more`);
+    await sleep(waitMs);
+    budget = await read();
+    log(budget.line);
+    if (!budget.stop) {
+      log(`::notice title=start-gate::started after the reset: the start the budget stopped at ${stoppedAt} goes ahead after a ${seconds}s wait`);
+    }
+  }
+  return budget.stop ? { proceed: "false", reason: "kill-switch", cause: "budget", reset: String(budget.reset) } : null;
+}
+
+async function evaluateDeferGate(env, policy, { fetchImpl, now, log }) {
+  if (env.RUN_ATTEMPT !== "1") {
+    log(`check-kill-switch: run attempt ${clean(env.RUN_ATTEMPT || "unknown")} is not the first, so it never defers`);
+    return null;
+  }
+  if (!(await policy.ready("defer", { minutes: env.DEFER_MINUTES ?? "", job: env.DEFER_JOB ?? "" }))) return null;
+  const decide = (reading, at) => policy.decide("defer", reading, at);
+  const budget = await checkBudget({ token: env.BUDGET_TOKEN, api: env.GITHUB_API_URL || undefined, now: now() / 1000, fetchImpl, title: "defer-gate", decide });
+  log(budget.line);
+  if (!budget.stop) return null;
+  const why = budget.why ?? "the budget read was refused";
+  log(`::notice title=defer::deferred until the GITHUB_TOKEN window resets at ${budget.reset} (${isoOf(budget.reset)}): ${why}; cause=defer, so a later run after the reset does this work`);
+  return { proceed: "false", reason: "kill-switch", cause: "defer", reset: String(budget.reset) };
+}
+
+async function evaluateLaneGate(env, lane, { call, now, log }) {
+  const reads = lane.settings.maxOpen !== null || Boolean(env.DONE_JOB);
+  const { cause, ...counted } = await lane.gate.laneGate({
+    settings: lane.settings,
+    force: lane.force,
+    call: call ?? (reads ? await laneCall(env).catch(() => null) : null),
+    repository: env.REPOSITORY,
+    workflow: `${env.LANE}.yml`,
+    doneJob: env.DONE_JOB || "",
+    now: now(),
+    log,
+  });
+  return { counted, stopResult: cause ? laneStop(cause) : null };
+}
+
+function buildLaneOutputs(env, lane, counted) {
+  if (!env.LANE) return {};
+  return {
+    enabled: lane?.settings ? String(lane.settings.enabled) : "",
+    "every-days": lane?.settings?.everyDays ?? "",
+    "max-open": lane?.settings?.maxOpen ?? "",
+    open: counted.open ?? "",
+    "last-run": counted.lastRun ? JSON.stringify(counted.lastRun) : "",
+  };
+}
+
+function recordStopOutcome(env, result, log) {
+  try {
+    log(stopRecordLine({ pool: result.reset ? "core" : null, cause: result.cause, reset: result.reset ? Number(result.reset) : null }));
+  } catch (error) {
+    log(`::warning title=stop-record::the stop was not recorded (${clean(error?.message ?? error)}); its outputs stand`);
+  }
+  const notice = stopNotice(env.STOP_NOTICE, result);
+  if (notice) log(notice);
+}
+
+function isLaneDisabled(lane) {
+  return Boolean(lane && (lane.settings === null || (!lane.settings.enabled && !lane.force)));
+}
+
+async function runBudgetAndLaneGates({ env, policy, lane, result, deps }) {
+  let current = result;
+  if (current.proceed === "true" && env.BUDGET_CHECK === "true") {
+    current = (await evaluateStartGate(env, policy, deps)) ?? current;
+  }
+  if (current.proceed === "true" && env.DEFER_CHECK === "true") {
+    current = (await evaluateDeferGate(env, policy, deps)) ?? current;
+  }
+  let counted = { open: null, lastRun: null };
+  if (current.proceed === "true" && lane) {
+    const laneOutcome = await evaluateLaneGate(env, lane, deps);
+    counted = laneOutcome.counted;
+    if (laneOutcome.stopResult) current = laneOutcome.stopResult;
+  }
+  return { result: current, counted };
+}
+
 export async function main(
   rawEnv = process.env,
   { fetchImpl = fetch, now = Date.now, log = (line) => console.log(line), rateLimits, sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms)), call } = {},
 ) {
   const env = resolveKillSwitchEnv(rawEnv);
   const policy = budgetPolicy({ resolvedPath: env.RESOLVED_CONFIG ?? "", defaultsPath: rateLimits, log });
-  let result = { ...checkKillSwitch(env.KILL_SWITCH_VALUE, env.REPO_KILL_SWITCH_VALUE), reset: "" };
-  const lane = result.proceed === "true" && env.LANE ? await readLane(env, log) : null;
-  if (lane && (lane.settings === null || (!lane.settings.enabled && !lane.force))) {
-    result = laneStop("lane-off");
-  }
-  if (result.proceed === "true" && env.BUDGET_CHECK === "true") {
-    if (await policy.ready("start", { project: env.PROJECT_CHECK === "true" })) {
-      const decide = (reading, at) => policy.decide("start", reading, at);
-      const read = () => checkBudget({ token: env.BUDGET_TOKEN, api: env.GITHUB_API_URL || undefined, now: now() / 1000, fetchImpl, decide });
-      const stoppedAt = Math.floor(now() / 1000);
-      let budget = await read();
-      log(budget.line);
-      const waitMs = budget.stop ? Math.max(0, budget.reset * 1000 - now()) + 1000 : 0;
-      if (budget.stop && waitMs <= (await waitBudget(env.WAIT_SECONDS, log))) {
-        const seconds = Math.ceil(waitMs / 1000);
-        log(`::notice title=start-gate::the GITHUB_TOKEN budget stops this start until ${budget.reset}; it waits ${seconds}s for the reset, then reads the budget once more`);
-        await sleep(waitMs);
-        budget = await read();
-        log(budget.line);
-        if (!budget.stop) {
-          log(`::notice title=start-gate::started after the reset: the start the budget stopped at ${stoppedAt} goes ahead after a ${seconds}s wait`);
-        }
-      }
-      if (budget.stop) {
-        result = { proceed: "false", reason: "kill-switch", cause: "budget", reset: String(budget.reset) };
-      }
-    }
-  }
-  if (result.proceed === "true" && env.DEFER_CHECK === "true") {
-    if (env.RUN_ATTEMPT !== "1") {
-      log(`check-kill-switch: run attempt ${clean(env.RUN_ATTEMPT || "unknown")} is not the first, so it never defers`);
-    } else {
-      if (await policy.ready("defer", { minutes: env.DEFER_MINUTES ?? "", job: env.DEFER_JOB ?? "" })) {
-        const decide = (reading, at) => policy.decide("defer", reading, at);
-        const budget = await checkBudget({ token: env.BUDGET_TOKEN, api: env.GITHUB_API_URL || undefined, now: now() / 1000, fetchImpl, title: "defer-gate", decide });
-        log(budget.line);
-        if (budget.stop) {
-          result = { proceed: "false", reason: "kill-switch", cause: "defer", reset: String(budget.reset) };
-          const why = budget.why ?? "the budget read was refused";
-          log(`::notice title=defer::deferred until the GITHUB_TOKEN window resets at ${budget.reset} (${isoOf(budget.reset)}): ${why}; cause=defer, so a later run after the reset does this work`);
-        }
-      }
-    }
-  }
-  let counted = { open: null, lastRun: null };
-  if (result.proceed === "true" && lane) {
-    const reads = lane.settings.maxOpen !== null || Boolean(env.DONE_JOB);
-    const { cause, ...state } = await lane.gate.laneGate({
-      settings: lane.settings,
-      force: lane.force,
-      call: call ?? (reads ? await laneCall(env).catch(() => null) : null),
-      repository: env.REPOSITORY,
-      workflow: `${env.LANE}.yml`,
-      doneJob: env.DONE_JOB || "",
-      now: now(),
-      log,
-    });
-    counted = state;
-    if (cause) result = laneStop(cause);
-  }
+  let initial = { ...checkKillSwitch(env.KILL_SWITCH_VALUE, env.REPO_KILL_SWITCH_VALUE), reset: "" };
+  const lane = initial.proceed === "true" && env.LANE ? await readLane(env, log) : null;
+  if (isLaneDisabled(lane)) initial = laneStop("lane-off");
+  const { result, counted } = await runBudgetAndLaneGates({ env, policy, lane, result: initial, deps: { fetchImpl, now, log, sleep, call } });
   if (lane && LANE_CAUSES.includes(result.cause)) {
     log(lane.gate.stopNotice(result.cause, clean(env.LANE), lane.settings, counted));
   }
-  const laneOutputs = env.LANE
-    ? {
-        enabled: lane?.settings ? String(lane.settings.enabled) : "",
-        "every-days": lane?.settings?.everyDays ?? "",
-        "max-open": lane?.settings?.maxOpen ?? "",
-        open: counted.open ?? "",
-        "last-run": counted.lastRun ? JSON.stringify(counted.lastRun) : "",
-      }
-    : {};
-  writeOutputs({ ...result, ...laneOutputs }, env.GITHUB_OUTPUT);
-  if (result.proceed === "false") {
-    try {
-      log(stopRecordLine({ pool: result.reset ? "core" : null, cause: result.cause, reset: result.reset ? Number(result.reset) : null }));
-    } catch (error) {
-      log(`::warning title=stop-record::the stop was not recorded (${clean(error?.message ?? error)}); its outputs stand`);
-    }
-    const notice = stopNotice(env.STOP_NOTICE, result);
-    if (notice) log(notice);
-  }
-  log(`check-kill-switch: proceed=${result.proceed} reason=${result.reason} cause=${result.cause}${result.reset ? ` reset=${result.reset}` : ""}`);
+  writeOutputs({ ...result, ...buildLaneOutputs(env, lane, counted) }, env.GITHUB_OUTPUT);
+  if (result.proceed === "false") recordStopOutcome(env, result, log);
+  const resetSuffix = result.reset ? ` reset=${result.reset}` : "";
+  log(`check-kill-switch: proceed=${result.proceed} reason=${result.reason} cause=${result.cause}${resetSuffix}`);
 }
 
 if (import.meta.url === pathToFileURL(process.argv[1] ?? "").href) {

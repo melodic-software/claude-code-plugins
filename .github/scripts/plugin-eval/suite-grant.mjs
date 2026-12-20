@@ -54,24 +54,74 @@ export function declaredCases(caseDirs) {
   };
 }
 
-export function globRegex(glob) {
-  let source = "";
+function parseGlobTokens(glob) {
+  const tokens = [];
   for (let i = 0; i < glob.length; i++) {
     const char = glob[i];
     const close = char === "[" ? glob.indexOf("]", i + 2) : -1;
     if (char === "*") {
-      source += ".*";
+      tokens.push({ kind: "star" });
     } else if (char === "?") {
-      source += ".";
+      tokens.push({ kind: "any" });
     } else if (close !== -1) {
       const body = glob.slice(i + 1, close);
-      source += `[${body.startsWith("!") ? `^${body.slice(1)}` : body}]`;
+      const negate = body.startsWith("!");
+      tokens.push({ kind: "class", negate, spec: negate ? body.slice(1) : body });
       i = close;
     } else {
-      source += char.replace(/[\\^$.*+?()[\]{}|/-]/g, "\\$&");
+      tokens.push({ kind: "literal", char });
     }
   }
-  return new RegExp(`^${source}$`, "s");
+  return tokens;
+}
+
+function matchesCharClass(spec, char) {
+  for (let i = 0; i < spec.length; i++) {
+    if (i + 2 < spec.length && spec[i + 1] === "-") {
+      if (char >= spec[i] && char <= spec[i + 2]) return true;
+      i += 2;
+    } else if (char === spec[i]) {
+      return true;
+    }
+  }
+  return false;
+}
+
+function matchesGlobToken(token, char) {
+  if (token.kind === "any") return true;
+  if (token.kind === "literal") return char === token.char;
+  if (token.kind === "class") return token.negate ? !matchesCharClass(token.spec, char) : matchesCharClass(token.spec, char);
+  return false;
+}
+
+function matchesGlobTokens(tokens, value) {
+  let ti = 0;
+  let vi = 0;
+  let starTi = -1;
+  let starVi = 0;
+  while (vi < value.length) {
+    if (ti < tokens.length && tokens[ti].kind === "star") {
+      starTi = ti;
+      starVi = vi;
+      ti += 1;
+    } else if (ti < tokens.length && matchesGlobToken(tokens[ti], value[vi])) {
+      ti += 1;
+      vi += 1;
+    } else if (starTi !== -1) {
+      starVi += 1;
+      vi = starVi;
+      ti = starTi + 1;
+    } else {
+      return false;
+    }
+  }
+  while (ti < tokens.length && tokens[ti].kind === "star") ti += 1;
+  return ti === tokens.length;
+}
+
+export function globRegex(glob) {
+  const tokens = parseGlobTokens(String(glob));
+  return { test: (value) => matchesGlobTokens(tokens, String(value)) };
 }
 
 /** The cases a run with this `--case` glob and `--tag` list selects. */
@@ -130,14 +180,35 @@ export function parseGrant(raw) {
     .filter(Boolean);
 }
 
-export function main(argv = process.argv.slice(2), stdin = () => readFileSync(0, "utf8"), log = console.log, error = console.error) {
+function parseGrantCliOptions(argv) {
   const options = { "--case": "", "--tags": "", "--grant": "", "--env-scrub": "true", "--dispatcher": "" };
   for (let i = 0; i < argv.length; i += 2) {
-    if (!Object.hasOwn(options, argv[i]) || i + 1 >= argv.length) {
-      error(USAGE);
-      return 2;
-    }
+    if (!Object.hasOwn(options, argv[i]) || i + 1 >= argv.length) return null;
     options[argv[i]] = argv[i + 1];
+  }
+  return options;
+}
+
+function reportGrantErrors({ missing, conflicts, error }) {
+  const contradictory = new Set(conflicts.filter((item) => item.own.length > 0).map((item) => item.case));
+  for (const item of missing.filter((entry) => !contradictory.has(entry.case))) {
+    error(`::error::allow-tools leaves out tools case ${item.case} declares in allowed_tools: ${item.tools.join(", ")}; leave allow-tools empty to grant every selected case's tools, or add these`);
+  }
+  for (const item of conflicts) {
+    if (item.own.length > 0) {
+      error(`::error::case ${item.case} carries the ${item.tag} tag but declares ${item.own.join(", ")} in its own allowed_tools, so no dispatch can run it; drop the tool or the tag from the case`);
+    } else {
+      error(`::error::case ${item.case} carries the ${item.tag} tag, so it must run with no shell tool, but this run grants ${item.shells.join(", ")} to every case; dispatch it alone with tag ${item.tag} and no shell in allow-tools`);
+    }
+  }
+  return missing.length > 0 || conflicts.length > 0;
+}
+
+export function main(argv = process.argv.slice(2), stdin = () => readFileSync(0, "utf8"), log = console.log, error = console.error) {
+  const options = parseGrantCliOptions(argv);
+  if (!options) {
+    error(USAGE);
+    return 2;
   }
   const caseDirs = stdin()
     .split("\n")
@@ -166,21 +237,7 @@ export function main(argv = process.argv.slice(2), stdin = () => readFileSync(0,
     }
     error(`::warning::CLAUDE_CODE_SUBPROCESS_ENV_SCRUB is off for this run; Bash subprocesses can see the Claude credentials. Dispatched by ${options["--dispatcher"]}.`);
   }
-  const conflicts = shellConflicts(selected, grant);
-  const contradictory = new Set(conflicts.filter((item) => item.own.length > 0).map((item) => item.case));
-  for (const item of missing.filter((entry) => !contradictory.has(entry.case))) {
-    error(`::error::allow-tools leaves out tools case ${item.case} declares in allowed_tools: ${item.tools.join(", ")}; leave allow-tools empty to grant every selected case's tools, or add these`);
-  }
-  for (const item of conflicts) {
-    if (item.own.length > 0) {
-      error(`::error::case ${item.case} carries the ${item.tag} tag but declares ${item.own.join(", ")} in its own allowed_tools, so no dispatch can run it; drop the tool or the tag from the case`);
-      continue;
-    }
-    error(`::error::case ${item.case} carries the ${item.tag} tag, so it must run with no shell tool, but this run grants ${item.shells.join(", ")} to every case; dispatch it alone with tag ${item.tag} and no shell in allow-tools`);
-  }
-  if (missing.length > 0 || conflicts.length > 0) {
-    return 1;
-  }
+  if (reportGrantErrors({ missing, conflicts: shellConflicts(selected, grant), error })) return 1;
   const bad = grant.find((tool) => /[,\n]/.test(tool) || tool.startsWith("-"));
   if (bad !== undefined) {
     error(`::error::suite-grant: the tool ${JSON.stringify(bad)} holds a comma or newline or starts with -`);

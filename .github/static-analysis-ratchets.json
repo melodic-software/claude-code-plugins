@@ -5,12 +5,12 @@
       "mode": "auto"
     },
     "biome": {
-      "maxFindings": 243,
+      "maxFindings": 183,
       "mode": "auto"
     },
     "vulture": {
-      "maxFindings": 4,
-      "mode": "auto"
+      "maxFindings": 0,
+      "mode": "enforcing"
     },
     "yamllint": {
       "maxFindings": 0,

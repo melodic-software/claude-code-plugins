@@ -98,7 +98,7 @@ it writes no plan and ends with `ci-plan: none` and `status: stopped`.
 
 Branch names and handoff keys derive from the range, lens and owner surface only, so a rerun of the
 same release reproduces them and the workflow can skip what already exists. Every handoff `key`,
-native-drift included, matches `^changelog:[0-9.]+\.\.[0-9.]+:[a-z-]+:[A-Za-z0-9_./-]{1,200}$`, and
+native-drift included, matches `^changelog:\d+(?:\.\d+)*\.\.\d+(?:\.\d+)*:[a-z-]+:[A-Za-z0-9_./-]{1,200}$`, and
 both sides of `..` are the release being applied, for example
 `changelog:2.1.319..2.1.319:adopt:plugins/source-control/skills/pull-request/SKILL.md`.
 The workflow stops the release on any other key. `marker.advance` is

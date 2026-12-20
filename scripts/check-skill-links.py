@@ -141,8 +141,10 @@ def main():
                 differing.append(f"{key}: {'; '.join(parts)}")
         declared = dependencies(plugins_dir / plugin / ".claude-plugin" / "plugin.json")
         for number, line in outside:
-            for target in unguarded(line, plugin, plugins, declared):
-                wording.append(f'{rel}:{number}: {target} lacks "(if enabled)"')
+            wording.extend(
+                f'{rel}:{number}: {target} lacks "(if enabled)"'
+                for target in unguarded(line, plugin, plugins, declared)
+            )
     stale = sorted(set(rows) - seen)
 
     for line in differing:

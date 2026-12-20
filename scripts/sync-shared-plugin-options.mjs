@@ -21,13 +21,20 @@ function manifests(root) {
 
 const escapeRegExp = (text) => text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 
+function skipStringLiteral(text, start) {
+  let i = start + 1;
+  while (i < text.length && text[i] !== '"') {
+    i += text[i] === "\\" ? 2 : 1;
+  }
+  return i;
+}
+
 function closingBrace(text, open) {
   let depth = 0;
   for (let i = open; i < text.length; i++) {
     const c = text[i];
-    if (c === '"') {
-      for (i++; i < text.length && text[i] !== '"'; i++) if (text[i] === "\\") i++;
-    } else if (c === "{") depth++;
+    if (c === '"') i = skipStringLiteral(text, i);
+    else if (c === "{") depth++;
     else if (c === "}" && --depth === 0) return i;
   }
   return -1;
@@ -115,20 +122,10 @@ function setConstantField(text, name, field, value) {
   return result;
 }
 
-export function main(argv, root = ROOT, log = (line) => process.stdout.write(`${line}\n`)) {
-  const check = argv.length === 1 && argv[0] === "--check";
-  if (argv.length && !check) {
-    process.stderr.write("usage: node scripts/sync-shared-plugin-options.mjs [--check]\n");
-    return 2;
-  }
-  const { shared, problem } = readSource(root);
-  if (problem) {
-    log(`${SOURCE}: ${problem}`);
-    return 1;
-  }
+function collectManifestDeclarations(root, log) {
   const declaredBy = new Map();
-  let errors = 0;
   const texts = new Map();
+  let errors = 0;
   for (const rel of manifests(root)) {
     const text = readFileSync(path.join(root, rel), "utf8");
     let manifest;
@@ -147,12 +144,60 @@ export function main(argv, root = ROOT, log = (line) => process.stdout.write(`${
         plugin: manifest.name,
         label: `userConfig "${key}"`,
         fields: manifest.userConfig[key],
-        set: (text, field, value) => setOptionField(text, key, field, value),
+        set: (current, field, value) => setOptionField(current, key, field, value),
       });
     }
   }
-  if (errors > 0) return 1;
+  return { declaredBy, texts, errors };
+}
 
+function resolveConstantCopy({ root, key, texts, log }) {
+  const constant = Object.hasOwn(CONSTANTS, key) ? CONSTANTS[key] : null;
+  if (!constant) return { copy: null, error: false };
+  const file = path.join(root, constant.rel);
+  const text = existsSync(file) ? readFileSync(file, "utf8") : "";
+  const fields = constantFields(text, constant.name);
+  if (fields === null) {
+    log(`${constant.rel}: no ${constant.name} constant to hold the "${key}" entry`);
+    return { copy: null, error: true };
+  }
+  if (fields === UNCLOSED) {
+    log(`${constant.rel}: ${constant.name} is not closed`);
+    return { copy: null, error: true };
+  }
+  texts.set(constant.rel, text);
+  return {
+    copy: {
+      rel: constant.rel,
+      label: constant.name,
+      fields,
+      set: (current, field, value) => setConstantField(current, constant.name, field, value),
+    },
+    error: false,
+  };
+}
+
+function syncEntryCopies({ root, entry, copies, texts, check, log }) {
+  let stale = 0;
+  const activeFields = FIELDS.filter((name) => Object.hasOwn(entry, name));
+  for (const { rel, label, fields, set } of copies) {
+    for (const field of activeFields) {
+      if (fields?.[field] === entry[field]) continue;
+      stale++;
+      if (check) {
+        log(`${rel}: ${label} ${field} is ${JSON.stringify(fields?.[field])}, want ${JSON.stringify(entry[field])} from ${SOURCE}`);
+      } else {
+        texts.set(rel, set(texts.get(rel), field, entry[field]));
+        writeFileSync(path.join(root, rel), texts.get(rel));
+        log(`sync-shared-plugin-options: rewrote ${label} ${field} in ${rel}`);
+      }
+    }
+  }
+  return stale;
+}
+
+function countUndeclaredSharedKeys(declaredBy, shared, log) {
+  let errors = 0;
   for (const [key, copies] of declaredBy) {
     if (copies.length >= 2 && !Object.hasOwn(shared, key)) {
       const names = copies.map((copy) => copy.plugin).join(", ");
@@ -160,54 +205,45 @@ export function main(argv, root = ROOT, log = (line) => process.stdout.write(`${
       errors++;
     }
   }
+  return errors;
+}
+
+function processSharedEntry({ root, key, entry, declaredBy, texts, check, log }) {
+  const entryErr = entryProblem(key, entry);
+  if (entryErr) {
+    log(`${SOURCE}: ${entryErr}`);
+    return { errors: 1, stale: 0 };
+  }
+  const copies = [...(declaredBy.get(key) ?? [])];
+  if (copies.length < 2) {
+    log(`${SOURCE}: entry "${key}" is declared by ${copies.length} plugins, not two or more; remove the entry`);
+    return { errors: 1, stale: 0 };
+  }
+  const resolved = resolveConstantCopy({ root, key, texts, log });
+  if (resolved.copy) copies.push(resolved.copy);
+  return { errors: resolved.error ? 1 : 0, stale: syncEntryCopies({ root, entry, copies, texts, check, log }) };
+}
+
+export function main(argv, root = ROOT, log = (line) => process.stdout.write(`${line}\n`)) {
+  const check = argv.length === 1 && argv[0] === "--check";
+  if (argv.length && !check) {
+    process.stderr.write("usage: node scripts/sync-shared-plugin-options.mjs [--check]\n");
+    return 2;
+  }
+  const { shared, problem } = readSource(root);
+  if (problem) {
+    log(`${SOURCE}: ${problem}`);
+    return 1;
+  }
+  const { declaredBy, texts, errors: manifestErrors } = collectManifestDeclarations(root, log);
+  if (manifestErrors > 0) return 1;
+
+  let errors = countUndeclaredSharedKeys(declaredBy, shared, log);
   let stale = 0;
   for (const [key, entry] of Object.entries(shared)) {
-    const problem = entryProblem(key, entry);
-    if (problem) {
-      log(`${SOURCE}: ${problem}`);
-      errors++;
-      continue;
-    }
-    const copies = [...(declaredBy.get(key) ?? [])];
-    if (copies.length < 2) {
-      log(`${SOURCE}: entry "${key}" is declared by ${copies.length} plugins, not two or more; remove the entry`);
-      errors++;
-      continue;
-    }
-    const constant = Object.hasOwn(CONSTANTS, key) ? CONSTANTS[key] : null;
-    if (constant) {
-      const file = path.join(root, constant.rel);
-      const text = existsSync(file) ? readFileSync(file, "utf8") : "";
-      const fields = constantFields(text, constant.name);
-      if (fields === null) {
-        log(`${constant.rel}: no ${constant.name} constant to hold the "${key}" entry`);
-        errors++;
-      } else if (fields === UNCLOSED) {
-        log(`${constant.rel}: ${constant.name} is not closed`);
-        errors++;
-      } else {
-        texts.set(constant.rel, text);
-        copies.push({
-          rel: constant.rel,
-          label: constant.name,
-          fields,
-          set: (current, field, value) => setConstantField(current, constant.name, field, value),
-        });
-      }
-    }
-    for (const { rel, label, fields, set } of copies) {
-      for (const field of FIELDS.filter((name) => Object.hasOwn(entry, name))) {
-        if (fields?.[field] === entry[field]) continue;
-        stale++;
-        if (check) {
-          log(`${rel}: ${label} ${field} is ${JSON.stringify(fields?.[field])}, want ${JSON.stringify(entry[field])} from ${SOURCE}`);
-        } else {
-          texts.set(rel, set(texts.get(rel), field, entry[field]));
-          writeFileSync(path.join(root, rel), texts.get(rel));
-          log(`sync-shared-plugin-options: rewrote ${label} ${field} in ${rel}`);
-        }
-      }
-    }
+    const res = processSharedEntry({ root, key, entry, declaredBy, texts, check, log });
+    errors += res.errors;
+    stale += res.stale;
   }
   if (check && stale) {
     log(`sync-shared-plugin-options: ${stale} ${stale === 1 ? "copy" : "copies"} stale; run node scripts/sync-shared-plugin-options.mjs`);

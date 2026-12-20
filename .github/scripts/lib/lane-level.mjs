@@ -38,6 +38,14 @@ function shares(readings, s) {
   return out;
 }
 
+function decideStepUp({ level, streak, holdUntil, pools, s, hold }) {
+  const counted = Math.min(streak + 1, s["clean-windows"]);
+  if (streak + 1 < s["clean-windows"]) return hold("streak", { streak: counted });
+  if (level >= s.ceiling) return hold("ceiling", { streak: counted });
+  if (pools.some((p) => (p.planned * (level + 1)) / level > p.plan + EPSILON)) return hold("no-fit", { streak: counted });
+  return { level: level + 1, streak: 0, holdUntil, reason: "step-up" };
+}
+
 export function decide(previous, readings, demand, config) {
   const s = settings(config);
   const level = Number.isInteger(previous?.level) ? s.clamp(previous.level) : s.start;
@@ -50,30 +58,10 @@ export function decide(previous, readings, demand, config) {
     return { level: s.clamp(Math.floor(level / 2)), streak: 0, holdUntil: Math.max(holdUntil, reset), reason: "step-down" };
   }
   const pools = Number.isFinite(readings?.at) ? shares(readings, s) : null;
-  if (pools === null) {
-    return hold("missing-data");
-  }
-  if (pools.some((p) => p.left <= p.writerPause + EPSILON)) {
-    return hold("hot", { streak: 0 });
-  }
-  if (readings.at < holdUntil) {
-    return hold("hold", { streak: 0 });
-  }
-  if (!isCount(demand?.waiting) || !isCount(demand?.running)) {
-    return hold("missing-data");
-  }
-  if (demand.waiting === 0 && demand.running < level) {
-    return hold("no-demand");
-  }
-  const counted = Math.min(streak + 1, s["clean-windows"]);
-  if (streak + 1 < s["clean-windows"]) {
-    return hold("streak", { streak: counted });
-  }
-  if (level >= s.ceiling) {
-    return hold("ceiling", { streak: counted });
-  }
-  if (pools.some((p) => (p.planned * (level + 1)) / level > p.plan + EPSILON)) {
-    return hold("no-fit", { streak: counted });
-  }
-  return { level: level + 1, streak: 0, holdUntil, reason: "step-up" };
+  if (pools === null) return hold("missing-data");
+  if (pools.some((p) => p.left <= p.writerPause + EPSILON)) return hold("hot", { streak: 0 });
+  if (readings.at < holdUntil) return hold("hold", { streak: 0 });
+  if (!isCount(demand?.waiting) || !isCount(demand?.running)) return hold("missing-data");
+  if (demand.waiting === 0 && demand.running < level) return hold("no-demand");
+  return decideStepUp({ level, streak, holdUntil, pools, s, hold });
 }

@@ -181,20 +181,21 @@ test("openRevertPr creates PR with captured-shape responses, reconciles partial 
   const existingPrs = [];
   const existingIssues = [];
   const culpritComments = [];
-  const call = async (method, path, body) => {
-    if (method === "GET") {
-      if (path.includes("/pulls?state=all&head=")) return existingPrs;
-      if (path.includes("labels=auto-revert")) return existingPrs.map((p) => ({ ...p, pull_request: {} }));
-      if (path.includes("/issues/101/comments")) return culpritComments;
-      if (path.startsWith("/search/issues?q=")) {
-        const decoded = decodeURIComponent(path);
-        assert.match(decoded, /is:issue/);
-        assert.match(decoded, /author:app\/melodic-automation-lanes/);
-        assert.match(decoded, new RegExp(SHA_A));
-        return { items: existingIssues };
-      }
-      throw new Error(`unexpected GET ${path}`);
+  const handleGet = (path) => {
+    if (path.includes("/pulls?state=all&head=")) return existingPrs;
+    if (path.includes("labels=auto-revert")) return existingPrs.map((p) => ({ ...p, pull_request: {} }));
+    if (path.includes("/issues/101/comments")) return culpritComments;
+    if (path.startsWith("/search/issues?q=")) {
+      const decoded = decodeURIComponent(path);
+      assert.match(decoded, /is:issue/);
+      assert.match(decoded, /author:app\/melodic-automation-lanes/);
+      assert.match(decoded, new RegExp(SHA_A));
+      return { items: existingIssues };
     }
+    throw new Error(`unexpected GET ${path}`);
+  };
+  const call = async (method, path, body) => {
+    if (method === "GET") return handleGet(path);
     writes.push({ method, path, body });
     if (path === `/repos/${REPO}/pulls`) {
       const pr = samplePr({

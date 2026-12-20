@@ -23,33 +23,20 @@ function malformed(what) {
   process.exitCode = 2;
 }
 
-function emit(label, bucket) {
-  if (bucket === null || bucket === undefined) return;
-  if (typeof bucket !== "object") {
-    malformed(`${label} is not an object`);
+function emitKindItems(label, file, kind, items) {
+  if (items === undefined) return;
+  if (!Array.isArray(items)) {
+    malformed(`${file} ${kind} is not an array`);
     return;
   }
-  const file = typeof bucket.file === "string" ? bucket.file : "(no file)";
-  for (const kind of ["errors", "warnings", "notes"]) {
-    const items = bucket[kind];
-    if (items === undefined) continue;
-    if (!Array.isArray(items)) {
-      malformed(`${file} ${kind} is not an array`);
-      continue;
-    }
-    for (const item of items) {
-      const path =
-        item && typeof item.path === "string" && item.path !== ""
-          ? `${item.path}: `
-          : "";
-      const message =
-        item && typeof item.message === "string"
-          ? item.message
-          : JSON.stringify(item);
-      process.stdout.write(`${label}\t${file}\t${kind}\t${path}${message}\n`);
-    }
+  for (const item of items) {
+    const path = item && typeof item.path === "string" && item.path !== "" ? `${item.path}: ` : "";
+    const message = item && typeof item.message === "string" ? item.message : JSON.stringify(item);
+    process.stdout.write(`${label}\t${file}\t${kind}\t${path}${message}\n`);
   }
-  const gating = bucket.gatingHooks;
+}
+
+function emitGatingHooks(label, file, gating) {
   if (gating === undefined) return;
   if (!Array.isArray(gating)) {
     malformed(`${file} gatingHooks is not an array`);
@@ -59,10 +46,21 @@ function emit(label, bucket) {
     if (item?.hasCatch !== false) continue;
     const where = typeof item.module === "string" ? `${item.module} ` : "";
     const hook = typeof item.hook === "string" ? item.hook : "(unnamed hook)";
-    process.stdout.write(
-      `${label}\t${file}\twarnings\t${where}gating hook without .catch: ${hook}\n`,
-    );
+    process.stdout.write(`${label}\t${file}\twarnings\t${where}gating hook without .catch: ${hook}\n`);
   }
+}
+
+function emit(label, bucket) {
+  if (bucket === null || bucket === undefined) return;
+  if (typeof bucket !== "object") {
+    malformed(`${label} is not an object`);
+    return;
+  }
+  const file = typeof bucket.file === "string" ? bucket.file : "(no file)";
+  for (const kind of ["errors", "warnings", "notes"]) {
+    emitKindItems(label, file, kind, bucket[kind]);
+  }
+  emitGatingHooks(label, file, bucket.gatingHooks);
 }
 
 const target = typeof report.target === "string" ? report.target : "";

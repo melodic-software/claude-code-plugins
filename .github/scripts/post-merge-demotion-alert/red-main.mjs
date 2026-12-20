@@ -47,26 +47,32 @@ export const checkName = (name) => {
 
 export const ALERT_FAILED = Object.freeze(["failure", "timed_out", "cancelled", "startup_failure", "action_required"]);
 
+function checksForFailedJob(job, annotations, baseline) {
+  const gates = (annotations[job.id] ?? [])
+    .filter((a) => a.annotation_level === "failure" && (a.title ?? "").length > 0)
+    .map((a) => a.title);
+  const failedSteps = (Array.isArray(job.steps) ? job.steps : []).filter((step) =>
+    ["failure", "timed_out", "cancelled"].includes(step.conclusion),
+  );
+  const unknownSteps = gates.length > 0 && failedSteps.length === 0;
+  const name = checkName(job.name);
+  const out = [];
+  if (gates.length === 0 || failedSteps.some((step) => step.name !== AGGREGATOR_STEP) || (unknownSteps && !baseline)) {
+    out.push(name);
+  }
+  for (const gate of gates) {
+    if (!BRANCH_WIDE_GATES.has(gate)) out.push(`${name}: ${gate}`);
+  }
+  return out;
+}
+
 export function failingChecks(jobs, annotations = {}, { failed: conclusions = ["failure"], baseline = false, noFailedJobs = false } = {}) {
   const listed = jobs.filter((job) => conclusions.includes(job.conclusion));
   const failed = listed.some((job) => job.name === GATE_CHECK) ? listed.filter((job) => job.name !== GATE_ALIAS) : listed;
   const checks = noFailedJobs && failed.length === 0 ? ["pr-require-checks.yml: no failed jobs"] : [];
   for (const job of failed) {
     if (AGGREGATE_JOBS.has(job.name) && failed.length > 1) continue;
-    const gates = (annotations[job.id] ?? [])
-      .filter((a) => a.annotation_level === "failure" && (a.title ?? "").length > 0)
-      .map((a) => a.title);
-    const failedSteps = (Array.isArray(job.steps) ? job.steps : []).filter((step) =>
-      ["failure", "timed_out", "cancelled"].includes(step.conclusion),
-    );
-    const unknownSteps = gates.length > 0 && failedSteps.length === 0;
-    const name = checkName(job.name);
-    if (gates.length === 0 || failedSteps.some((step) => step.name !== AGGREGATOR_STEP) || (unknownSteps && !baseline)) {
-      checks.push(name);
-    }
-    for (const gate of gates) {
-      if (!BRANCH_WIDE_GATES.has(gate)) checks.push(`${name}: ${gate}`);
-    }
+    checks.push(...checksForFailedJob(job, annotations, baseline));
   }
   return [...new Set(checks)];
 }
@@ -308,6 +314,58 @@ function reportModeLine(decision, config) {
   return "Mode: live auto-revert; no revert opened.";
 }
 
+function renderRangeLines(range) {
+  if (!range) return ["", "No culprit: the merges since the last green full run could not be read, or number more than 25."];
+  return [
+    "",
+    "| Merge | Pull request | Queued by | Evidence | Status |",
+    "|---|---|---|---|---|",
+    ...range.map(
+      (row) =>
+        `| \`${row.sha.slice(0, 12)}\` | ${row.number ? `#${row.number}` : "none"} | ${inert(row.enqueuer) || "unknown"} | ${row.evidence ?? "none"} | ${row.status} |`,
+    ),
+  ];
+}
+
+function renderAttributionLines(attribution, culprit, decision) {
+  const lines = [];
+  if (attribution && !attribution.culprit) {
+    lines.push("", `No culprit: ${attribution.reason}.`);
+    if (attribution.untested.length > 0) {
+      lines.push(
+        `To pin one, the bot would run the full suite at each untested merge (${attribution.untested.map((s) => `\`${s.slice(0, 12)}\``).join(", ")}) by dispatching pr-require-checks on a branch at that commit.`,
+      );
+    }
+    lines.push("No revert pull request: the fix issues fix main forward.");
+  }
+  if (culprit && decision) {
+    lines.push("", `Culprit: \`${culprit.sha}\`${culprit.number ? ` (#${culprit.number})` : ""}, merged ${culprit.mergedAt}, fails where its parent passes.`);
+    if (decision.reasons.length > 0) {
+      lines.push("", "No revert, because:", ...decision.reasons.map((r) => `- ${r}`), "", "The fix issues fix main forward.");
+    }
+  }
+  return lines;
+}
+
+function renderRevertBlock(revert, config) {
+  if (!revert) return [];
+  return [
+    "",
+    config["dry-run"] ? "The revert it would open:" : "Planned revert:",
+    "",
+    "```text",
+    `branch:    ${revert.branch}`,
+    `command:   ${revert.command}`,
+    `title:     ${revert.title}`,
+    `labels:    ${revert.labels.join(", ")}`,
+    `body:      ${revert.bodyMarker}, Refs the culprit, the failing run and the evidence above`,
+    `reinstate: an issue titled "${revert.reinstate}"`,
+    `notify:    ${revert.notify}`,
+    `merge:     ${revert.merge}`,
+    "```",
+  ];
+}
+
 export function renderReport({ run, verdict, base, range, attribution, culprit, decision, revert, config, record, unreported = [] }) {
   const lines = [
     reportMarker({
@@ -327,54 +385,9 @@ export function renderReport({ run, verdict, base, range, attribution, culprit, 
   ];
   if (record) lines.push(`- Post-merge record: #${record}`);
   if (unreported.length > 0) {
-    lines.push(
-      `- Red full runs since the last green one with no report on this log (dropped, unconfirmed or skipped): ${unreportedList(unreported)}. ${range ? "Their merges are in this report's range, so this decision covers them." : "The range could not be read, so the fix issues cover their merges."}`,
-    );
+    const coverage = range ? "Their merges are in this report's range, so this decision covers them." : "The range could not be read, so the fix issues cover their merges.";
+    lines.push(`- Red full runs since the last green one with no report on this log (dropped, unconfirmed or skipped): ${unreportedList(unreported)}. ${coverage}`);
   }
-  if (range) {
-    lines.push("", "| Merge | Pull request | Queued by | Evidence | Status |", "|---|---|---|---|---|");
-    for (const row of range) {
-      lines.push(
-        `| \`${row.sha.slice(0, 12)}\` | ${row.number ? `#${row.number}` : "none"} | ${inert(row.enqueuer) || "unknown"} | ${row.evidence ?? "none"} | ${row.status} |`,
-      );
-    }
-  } else {
-    lines.push("", "No culprit: the merges since the last green full run could not be read, or number more than 25.");
-  }
-  if (attribution && !attribution.culprit) {
-    lines.push("", `No culprit: ${attribution.reason}.`);
-    if (attribution.untested.length > 0) {
-      lines.push(
-        `To pin one, the bot would run the full suite at each untested merge (${attribution.untested.map((s) => `\`${s.slice(0, 12)}\``).join(", ")}) by dispatching pr-require-checks on a branch at that commit.`,
-      );
-    }
-    lines.push("No revert pull request: the fix issues fix main forward.");
-  }
-  if (culprit && decision) {
-    lines.push(
-      "",
-      `Culprit: \`${culprit.sha}\`${culprit.number ? ` (#${culprit.number})` : ""}, merged ${culprit.mergedAt}, fails where its parent passes.`,
-    );
-    if (decision.reasons.length > 0) {
-      lines.push("", "No revert, because:", ...decision.reasons.map((r) => `- ${r}`), "", "The fix issues fix main forward.");
-    }
-  }
-  if (revert) {
-    lines.push(
-      "",
-      config["dry-run"] ? "The revert it would open:" : "Planned revert:",
-      "",
-      "```text",
-      `branch:    ${revert.branch}`,
-      `command:   ${revert.command}`,
-      `title:     ${revert.title}`,
-      `labels:    ${revert.labels.join(", ")}`,
-      `body:      ${revert.bodyMarker}, Refs the culprit, the failing run and the evidence above`,
-      `reinstate: an issue titled "${revert.reinstate}"`,
-      `notify:    ${revert.notify}`,
-      `merge:     ${revert.merge}`,
-      "```",
-    );
-  }
+  lines.push(...renderRangeLines(range), ...renderAttributionLines(attribution, culprit, decision), ...renderRevertBlock(revert, config));
   return lines.join("\n");
 }

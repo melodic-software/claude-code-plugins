@@ -39,6 +39,21 @@ export function windowDays(rows) {
 
 const hourOf = (ms) => `${new Date(ms).toISOString().slice(0, 13)}:00Z`;
 
+function countRunningLanes(running) {
+  const counts = {};
+  for (const { lane } of running) counts[lane] = (counts[lane] ?? 0) + 1;
+  return counts;
+}
+
+function advanceEventsAt(events, start, at, running) {
+  let i = start;
+  for (; i < events.length && events[i].at === at; i++) {
+    if (events[i].delta < 0) running.delete(events[i].span);
+    else running.add(events[i].span);
+  }
+  return i;
+}
+
 export function peakOverlap(spans) {
   const events = spans.flatMap((span) => [
     { at: span.start, delta: 1, span },
@@ -54,15 +69,11 @@ export function peakOverlap(spans) {
   for (let i = 0; i < events.length; ) {
     const { at } = events[i];
     const before = running.size;
-    for (; i < events.length && events[i].at === at; i++) {
-      if (events[i].delta < 0) running.delete(events[i].span);
-      else running.add(events[i].span);
-    }
+    i = advanceEventsAt(events, i, at, running);
     if (running.size > peak) {
       peak = running.size;
       peakAt = at;
-      peakLanes = {};
-      for (const { lane } of running) peakLanes[lane] = (peakLanes[lane] ?? 0) + 1;
+      peakLanes = countRunningLanes(running);
       occurrences = 0;
       hours.clear();
     }

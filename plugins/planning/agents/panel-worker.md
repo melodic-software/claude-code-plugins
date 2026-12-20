@@ -1,6 +1,6 @@
 ---
 name: panel-worker
-description: "Runs one stage of the planning:plan-panel workflow (a drafter, a judge or the synthesizer) with Read, Grep and Glob only. No web access, no shell, no edits. Dispatched by the plan-panel workflow; not intended for direct ad-hoc use."
+description: "Runs one stage of the planning:plan-panel workflow (a drafter, a judge or the synthesizer) with Read, Grep and Glob only. No web access, no shell, no edits. Written for the plan-panel workflow."
 tools: "Read, Grep, Glob"
 model: inherit # reason: the plan-panel workflow passes model and effort per stage from the role map
 ---

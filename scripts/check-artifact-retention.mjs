@@ -260,11 +260,17 @@ function squash(text) {
   return text.replace(/\s+/g, " ").trim();
 }
 
-function topLevelAnd(raw) {
+function unwrapExpression(raw) {
   let text = squash(raw);
   const wrapped = /^\$\{\{([\s\S]*)\}\}$/.exec(text);
   if (wrapped) text = wrapped[1].trim();
-  if (text.includes("${{")) return null;
+  return text.includes("${{") ? null : text;
+}
+
+function topLevelAnd(raw) {
+  const text = unwrapExpression(raw);
+  if (text === null) return null;
+  const parenDelta = { "(": 1, ")": -1 };
   const parts = [];
   let depth = 0;
   let quoted = false;
@@ -273,10 +279,13 @@ function topLevelAnd(raw) {
     const c = text[i];
     if (c === "'") quoted = !quoted;
     if (quoted) continue;
-    if (c === "(") depth += 1;
-    else if (c === ")") depth -= 1;
-    else if (depth === 0 && text.startsWith("||", i)) return null;
-    else if (depth === 0 && text.startsWith("&&", i)) {
+    if (c in parenDelta) {
+      depth += parenDelta[c];
+      continue;
+    }
+    if (depth !== 0) continue;
+    if (text.startsWith("||", i)) return null;
+    if (text.startsWith("&&", i)) {
       parts.push(text.slice(start, i).trim());
       start = i + 2;
       i += 1;

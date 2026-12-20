@@ -75,9 +75,9 @@ Check these rules in order; the first that matches assigns the action:
 Check each of the four ask-categories explicitly rather than intuiting:
 
 - **Values**: tradeoffs they weight and you cannot (speed vs. safety, simplicity vs. flexibility for this system).
-- **Cost**: anything that spends money, adds a dependency, or commits ongoing maintenance.
+- **Cost**: anything that spends money or adds a new runtime dependency.
 - **Irreversibility**: anything permanent-tier per the planning chapter, section "Reversibility tiers".
-- **Scope**: doing meaningfully more or less than asked, or touching things they never mentioned.
+- **Scope**: changes outside the requested area that alter behavior (a behavior-preserving fix inside files the task already touches follows the execution chapter, section "Scope fencing").
 
 Both failure modes are real: asking about evidence-settled facts offloads your job onto the user; deciding inside the four categories is silent scope-grabbing they discover at review.
 

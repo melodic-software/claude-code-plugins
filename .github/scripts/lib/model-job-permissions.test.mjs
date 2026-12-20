@@ -21,36 +21,50 @@ const isCallerModelSecret = (name, callerSecrets) => {
   });
 };
 
+function checkJobPermissions(permissions, bad) {
+  if (typeof permissions === "string") {
+    if (permissions !== "read-all") bad("write scope", permissions);
+    return;
+  }
+  for (const [scope, level] of Object.entries(permissions)) {
+    if (level === "write") bad("write scope", `${scope}: write`);
+  }
+}
+
+function checkJobSecrets(text, callerSecrets, bad) {
+  if (/toJSON\(\s*secrets\s*\)/.test(text)) bad("write credential", "toJSON(secrets)");
+  for (const [, dotted, bracketed] of text.matchAll(/secrets(?:\.([\w-]+)|\[\s*'([^']+)'\s*\])/g)) {
+    const name = dotted ?? bracketed;
+    if (!MODEL_SECRET.test(name) && name !== "GITHUB_TOKEN" && !isCallerModelSecret(name, callerSecrets)) {
+      bad("write credential", `secrets.${name}`);
+    }
+  }
+}
+
+function checkSingleStepViolations(step, bad) {
+  const uses = String(step.uses ?? "");
+  const input = step.with ?? {};
+  if (/create-github-app-token/.test(uses)) bad("write credential", uses);
+  if (/\/request-lane-token$/.test(uses.split("@")[0])) bad("write credential", "request-lane-token");
+  if (runsModel(step) && ("github_token" in input || "github-token" in input)) bad("write credential", "a GitHub token input to the model");
+  if (/^actions\/cache(\/(restore|save))?@/.test(uses)) bad("dependency cache", uses);
+  if (/\/setup-[\w-]+(@|$)/.test(uses) && !OFF.includes(input.cache)) bad("dependency cache", `${uses} cache: ${input.cache}`);
+  if (/^actions\/setup-node@/.test(uses) && String(input["package-manager-cache"]) !== "false") bad("dependency cache", `${uses} package-manager-cache on`);
+}
+
+function checkJobStepViolations(steps, bad) {
+  for (const step of steps) checkSingleStepViolations(step, bad);
+}
+
 export function modelJobViolations(workflow, expand = (step) => [step], callerSecrets = null) {
   const found = [];
   for (const [id, job] of Object.entries(workflow.jobs ?? {})) {
     const steps = (job.steps ?? []).flatMap(expand);
     if (!steps.some(runsModel)) continue;
     const bad = (rule, what) => found.push(`${id}: ${rule}: ${what}`);
-    const permissions = job.permissions ?? workflow.permissions ?? "the repository default";
-    if (typeof permissions === "string") {
-      if (permissions !== "read-all") bad("write scope", permissions);
-    } else {
-      for (const [scope, level] of Object.entries(permissions)) if (level === "write") bad("write scope", `${scope}: write`);
-    }
-    const text = JSON.stringify({ env: workflow.env, job });
-    if (/toJSON\(\s*secrets\s*\)/.test(text)) bad("write credential", "toJSON(secrets)");
-    for (const [, dotted, bracketed] of text.matchAll(/secrets(?:\.([\w-]+)|\[\s*'([^']+)'\s*\])/g)) {
-      const name = dotted ?? bracketed;
-      if (!MODEL_SECRET.test(name) && name !== "GITHUB_TOKEN" && !isCallerModelSecret(name, callerSecrets)) {
-        bad("write credential", `secrets.${name}`);
-      }
-    }
-    for (const step of steps) {
-      const uses = String(step.uses ?? "");
-      const input = step.with ?? {};
-      if (/create-github-app-token/.test(uses)) bad("write credential", uses);
-      if (/\/request-lane-token$/.test(uses.split("@")[0])) bad("write credential", "request-lane-token");
-      if (runsModel(step) && ("github_token" in input || "github-token" in input)) bad("write credential", "a GitHub token input to the model");
-      if (/^actions\/cache(\/(restore|save))?@/.test(uses)) bad("dependency cache", uses);
-      if (/\/setup-[\w-]+(@|$)/.test(uses) && !OFF.includes(input.cache)) bad("dependency cache", `${uses} cache: ${input.cache}`);
-      if (/^actions\/setup-node@/.test(uses) && String(input["package-manager-cache"]) !== "false") bad("dependency cache", `${uses} package-manager-cache on`);
-    }
+    checkJobPermissions(job.permissions ?? workflow.permissions ?? "the repository default", bad);
+    checkJobSecrets(JSON.stringify({ env: workflow.env, job }), callerSecrets, bad);
+    checkJobStepViolations(steps, bad);
   }
   return found;
 }
@@ -119,6 +133,17 @@ const expand = (step) => {
   return expanded;
 };
 
+function recordCallerJobSecrets(job, refs, bySecret) {
+  if (!refs.has(job?.uses)) return;
+  if (job.secrets === "inherit") {
+    for (const list of bySecret.values()) list.push("inherit");
+    return;
+  }
+  for (const [name, expr] of Object.entries(job.secrets ?? {})) {
+    if (bySecret.has(name)) bySecret.get(name).push(expr);
+  }
+}
+
 function callerSecretsFor(file, workflow, allWorkflows) {
   const triggers = Object.keys(workflow.on ?? {});
   if (triggers.length !== 1 || triggers[0] !== "workflow_call") return null;
@@ -127,14 +152,7 @@ function callerSecretsFor(file, workflow, allWorkflows) {
   const refs = new Set([`./.github/workflows/${file}`, `$/.github/workflows/${file}`]);
   for (const caller of allWorkflows.values()) {
     for (const job of Object.values(caller.jobs ?? {})) {
-      if (!refs.has(job?.uses)) continue;
-      if (job.secrets === "inherit") {
-        for (const list of bySecret.values()) list.push("inherit");
-        continue;
-      }
-      for (const [name, expr] of Object.entries(job.secrets ?? {})) {
-        if (bySecret.has(name)) bySecret.get(name).push(expr);
-      }
+      recordCallerJobSecrets(job, refs, bySecret);
     }
   }
   return bySecret;

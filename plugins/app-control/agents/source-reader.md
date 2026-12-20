@@ -1,6 +1,6 @@
 ---
 name: source-reader
-description: "Read-only source reader for one or more features of a control skill: answers the refresh source wave's questions about each feature's parts, entry points and gotchas from the app's source, each answer citing file:line. Dispatched by /app-control:map refresh; not intended for direct ad-hoc use."
+description: "Read-only source reader for one or more features of a control skill: answers the refresh source wave's questions about each feature's parts, entry points and gotchas from the app's source, each answer citing file:line. Written for /app-control:map refresh."
 tools: Read, Grep, Glob
 model: inherit # reason: the source wave runs on the model of the session running refresh
 ---
