@@ -286,6 +286,7 @@ lib/transcript_sources.py plugins/performance/lib/transcript_sources.py
 lib/transcript_sources.py plugins/harness-ops/lib/transcript_sources.py
 lib/transcript_sources.py plugins/discovery/lib/transcript_sources.py
 lib/transcript_limits.py plugins/session-flow/scripts/transcript_limits.py
+lib/transcript_ingest.py plugins/session-flow/scripts/transcript_ingest.py
 lib/transcript_run.py plugins/session-flow/scripts/transcript_run.py
 lib/ratchet.py plugins/performance/scripts/ratchet.py
 lib/ratchet.py plugins/toolchain/skills/ratchet/scripts/ratchet.py

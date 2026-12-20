@@ -463,6 +463,10 @@ lib/transcript_limits.py -> plugins/session-flow/scripts/transcript_limits.py
 
 # Dedicated check: scripts/sync-shared-copies.sh --check.
 # Cluster line for the duplication audit: the root canonical and the copies.
+lib/transcript_ingest.py -> plugins/session-flow/scripts/transcript_ingest.py
+
+# Dedicated check: scripts/sync-shared-copies.sh --check.
+# Cluster line for the duplication audit: the root canonical and the copies.
 lib/transcript_run.py -> plugins/session-flow/scripts/transcript_run.py
 
 # Dedicated check: scripts/sync-shared-copies.sh --check.

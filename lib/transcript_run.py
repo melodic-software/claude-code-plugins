@@ -118,7 +118,6 @@ import shlex
 import shutil
 import signal
 import socket
-import stat
 import subprocess
 import sys
 import threading
@@ -131,6 +130,36 @@ from typing import TypeGuard, cast
 import redact
 import session_record
 import transcript_reader
+from transcript_ingest import (
+    DRIFT_KEYS,
+    RULES_ENTRY,
+    SEGMENT as SEGMENT,
+    SESSION_ID as SESSION_ID,
+    STATE_KEY_ENTRY,
+    V1_BLOCKERS as V1_BLOCKERS,
+    V1_PENDING as V1_PENDING,
+    V1_TALLY,
+    IngestState,
+    Window as Window,
+    _emit,
+    _is_days,
+    _safe_segment,
+    _safe_session_id,
+    floored_cutoff as _floored_cutoff,
+    ingest as _ingest,
+    v1_entries as v1_entries,
+)
+from transcript_limits import (
+    LOCK_NAME,
+    CeilingReached as CeilingReached,
+    DeadlineReached as DeadlineReached,
+    HostLock,
+    _Meter,
+    apply_limits,
+    data_dir_lock,
+    local_lock,
+    peak_rss_bytes,
+)
 from transcript_sources import (
     DEFAULT_CLEANUP_DAYS,
     DIAGNOSTICS_DIR,
@@ -144,18 +173,6 @@ from transcript_sources import (
     read_diagnostics,
     write_diagnostics,
 )
-from transcript_limits import (
-    LOCK_NAME,
-    CeilingReached,
-    DeadlineReached,
-    HostLock,
-    _Meter,
-    apply_limits,
-    data_dir_lock,
-    local_lock,
-    peak_rss_bytes,
-)
-from transcript_values import epoch
 
 PROTOCOL = 1
 # The abstract socket name `\0<name>.<uid>` must fit sun_path: https://man7.org/linux/man-pages/man7/unix.7.html
@@ -170,10 +187,9 @@ MODULES = (
     "session_record",
     "transcript_sources",
     "transcript_limits",
+    "transcript_ingest",
     "transcript_run",
 )
-RULES_ENTRY = "gitleaks-rules.json"
-STATE_KEY_ENTRY = "state-key.sh"
 MESSAGE_KINDS = frozenset(
     {
         "hello",
@@ -190,23 +206,6 @@ DATA_KINDS = frozenset(
     {"hello", "record", "carried_over", "v1", "history_prompt", "listing"}
 )
 SESSION_KINDS = frozenset({"record", "carried_over"})
-V1_TALLY = (
-    "records",
-    "held",
-    "orphans",
-    "aged",
-    "carried",
-    "rebuild",
-    "filtered",
-    "unverified",
-    "unreadable",
-    "other_schema",
-    "unrecognized",
-    "set_aside",
-)
-V1_BLOCKERS = ("unverified", "unreadable", "other_schema", "unrecognized")
-V1_PENDING = "old store pending local migration"
-SEGMENT = re.compile(r"p-[0-9a-f]{12}")
 HISTORY_KEY = re.compile(r"[0-9a-f]{16}")
 GAP_KINDS = frozenset(
     {
@@ -232,7 +231,6 @@ BACKSTOP_EXIT = 75
 HARD_DEADLINE_GRACE_S = 60
 RUN_KINDS = frozenset({"ingest", "lookup"})
 RETRY_SOURCE_FLAG = "--source"
-DRIFT_KEYS = ("bad_lines", "incomplete", "unknown")
 COUNT_KEYS = (
     "scanned",
     "ingested",
@@ -246,7 +244,6 @@ COUNT_KEYS = (
 )
 LOCK_POLL_S = 0.25
 DATA_LOCK_FILE = "transcript-run.lock"
-SESSION_ID = re.compile(r"[A-Za-z0-9][A-Za-z0-9._-]{0,199}")
 
 LOADER = (
     "import json,sys,types\n"
@@ -578,34 +575,6 @@ def _parse(
     return None
 
 
-def _safe_session_id(value: object) -> bool:
-    return (
-        isinstance(value, str)
-        and SESSION_ID.fullmatch(value) is not None
-        and ".." not in value
-    )
-
-
-def _safe_segment(value: object) -> bool:
-    return isinstance(value, str) and SEGMENT.fullmatch(value) is not None
-
-
-class _ShippedFile:
-    """A data entry read where `redact.load_redactor` expects a path."""
-
-    def __init__(self, name: str, data: bytes) -> None:
-        self.name = name
-        self._data = data
-
-    def read_text(self, encoding: str = "utf-8") -> str:
-        return self._data.decode(encoding)
-
-
-def _emit(message: dict) -> None:
-    sys.stdout.write(json.dumps(message) + "\n")
-    sys.stdout.flush()
-
-
 def cc_version() -> str | None:
     exe = shutil.which("claude")
     if exe is None:
@@ -724,7 +693,11 @@ def remote_main(header: dict, data: dict[str, bytes], stream) -> None:
         enforced.ceiling, limits.check_every_records, started + limits.read_timeout_s
     )
     try:
-        _ingest(args, config_dir, data, known, counts, meter, limits.read_timeout_s)
+        _ingest(
+            IngestState(
+                args, config_dir, data, known, counts, meter, limits.read_timeout_s
+            )
+        )
     except MemoryError:
         os._exit(BACKSTOP_EXIT)
     finally:
@@ -799,402 +772,6 @@ def _end(counts: dict, lock: str) -> None:
             **counts,
         }
     )
-
-
-def _ingest(
-    args: dict,
-    config_dir: Path,
-    data: dict[str, bytes],
-    known: dict,
-    counts: dict,
-    meter: _Meter,
-    timeout_s: float,
-) -> None:
-    rules = data.get(RULES_ENTRY)
-    redactor = (
-        redact.load_redactor(cast(Path, _ShippedFile(RULES_ENTRY, rules)))
-        if rules is not None
-        else redact.Redactor((), {RULES_ENTRY: "not shipped"})
-    )
-    identity = session_record.RepoIdentity(
-        script=data.get(STATE_KEY_ENTRY, b"").decode("utf-8"),
-        on_warn=lambda message: _emit(
-            {"kind": "diag", "event": "warning", "message": message}
-        ),
-    )
-    digest = str(args.get("collector_digest", ""))
-    excerpt_chars = _count_arg(args, "excerpt_chars")
-    excerpt_words = _count_arg(args, "excerpt_words")
-    since, cutoff = _epoch_arg(args, "since"), _epoch_arg(args, "cutoff")
-    floor = max((t for t in (since, cutoff) if t is not None), default=None)
-    wanted = {str(s) for s in args.get("sessions") or ()}
-    policy = session_record.record_policy(
-        digest, excerpt_chars, excerpt_words, redactor.fail_closed
-    )
-    listed = _list_transcripts(config_dir / "projects")
-    if listed is None:
-        _emit(
-            {
-                "kind": "gap",
-                "gap": "unreadable",
-                "detail": "the source's projects directory cannot be read",
-            }
-        )
-        return
-    mains, unlisted = listed
-    for _ in unlisted:
-        _emit(
-            {
-                "kind": "gap",
-                "gap": "unreadable",
-                "detail": "a project directory could not be listed",
-            }
-        )
-    by_key = {
-        (session_record.project_segment(main.parent.name), main.stem): main
-        for main in mains
-        if session_record.ORPHANED not in main.stem
-    }
-    present = set(by_key)
-    gone = sorted(key for key in set(known) - present if key[0] not in unlisted)
-    _emit(
-        {
-            "kind": "listing",
-            "gone": [list(key) for key in gone],
-            "unlisted": sorted(unlisted),
-        }
-    )
-    v1 = args.get("v1")
-    try:
-        if isinstance(v1, dict):
-            _carry_over(
-                v1, by_key, set(known), unlisted, Window(cutoff, since, wanted), meter
-            )
-    except (CeilingReached, DeadlineReached) as stop:
-        _stopped(stop, meter, counts, timeout_s)
-        return
-    if args.get("list_only"):
-        return
-    force = args.get("force") is True
-    for main in mains:
-        if session_record.ORPHANED in main.stem:
-            counts["skipped_orphaned"] += 1
-            continue
-        segment = session_record.project_segment(main.parent.name)
-        if wanted and main.stem not in wanted:
-            continue
-        try:
-            meter.check_deadline()
-            mtime = main.stat().st_mtime
-            if since is not None and mtime < since:
-                continue
-            counts["scanned"] += 1
-            if cutoff is not None and mtime < cutoff:
-                counts["skipped_expired"] += 1
-                continue
-            subagents = list(transcript_reader.iter_subagents(main))
-            workflow_agents = list(transcript_reader.iter_workflow_agents(main))
-            fp = session_record.fingerprint(
-                main, [s.path for s in subagents], [w.path for w in workflow_agents]
-            )
-            if not force and session_record.is_unchanged(
-                known.get((segment, main.stem)), fp, policy
-            ):
-                counts["skipped_unchanged"] += 1
-                continue
-            record = session_record.build_record(
-                main,
-                subagents,
-                fp,
-                workflow_agents=workflow_agents,
-                version=str(args.get("collector_version", "unknown")),
-                digest=digest,
-                redactor=redactor,
-                identity=identity,
-                excerpt_chars=excerpt_chars,
-                excerpt_words=excerpt_words,
-                meter=meter,
-            )
-            end = epoch(record["time"]["end"])
-            if cutoff is not None and end is not None and end < cutoff:
-                counts["skipped_expired"] += 1
-                continue
-        except (CeilingReached, DeadlineReached) as stop:
-            _stopped(stop, meter, counts, timeout_s)
-            return
-        except MemoryError:
-            raise
-        except Exception as exc:
-            _emit(
-                {
-                    "kind": "gap",
-                    "gap": "unreadable",
-                    "detail": f"a session could not be read ({type(exc).__name__})",
-                }
-            )
-            continue
-        _count(counts, fp, record)
-        _emit(
-            {
-                "kind": "record",
-                "project": segment,
-                "session_id": main.stem,
-                "record": record,
-            }
-        )
-    if not args.get("history"):
-        return
-    if unlisted:
-        _emit(
-            {
-                "kind": "diag",
-                "event": "warning",
-                "message": "history prompts skipped: a project directory could not be listed",
-            }
-        )
-        return
-    scrub = session_record.Scrubber(redactor, excerpt_chars)
-    sessions = {session for _, session in present}
-    try:
-        for prompt in session_record.history_prompts(
-            config_dir,
-            sessions,
-            scrub=scrub,
-            excerpt_chars=excerpt_chars,
-            since=floor,
-            meter=meter,
-        ):
-            counts["history_prompts"] += 1
-            _emit({"kind": "history_prompt", "prompt": prompt})
-    except (CeilingReached, DeadlineReached) as stop:
-        _stopped(stop, meter, counts, timeout_s)
-
-
-def _floored_cutoff(args: dict, cleanup_days: object) -> float | None:
-    """The `cutoff`, moved back to this source's own `cleanupPeriodDays` when `retention_floor` is set."""
-    cutoff = _epoch_arg(args, "cutoff")
-    if cutoff is None or not args.get("retention_floor") or not _is_days(cleanup_days):
-        return cutoff
-    return min(cutoff, time.time() - cleanup_days * 86400)
-
-
-@dataclass(frozen=True)
-class Window:
-    """Which transcripts an ingest reads: none modified before `cutoff` or `since`, and only `sessions` when set."""
-
-    cutoff: float | None
-    since: float | None
-    sessions: set[str]
-
-    def expires(self, main: Path) -> bool:
-        return self.cutoff is not None and _mtime(main) < self.cutoff
-
-    def passes_over(self, main: Path) -> bool:
-        return (bool(self.sessions) and main.stem not in self.sessions) or (
-            self.since is not None and _mtime(main) < self.since
-        )
-
-
-def _mtime(path: Path) -> float:
-    try:
-        return path.stat().st_mtime
-    except OSError:
-        return math.inf
-
-
-def _carry_over(
-    v1: dict,
-    mains: dict[tuple[str, str], Path],
-    known: set[tuple[str, str]],
-    unlisted: set[str],
-    window: Window,
-    meter: _Meter,
-) -> None:
-    """Account for every file of the old store at `v1["store"]`, reading only, and send what the caller must keep.
-
-    The one rule for old records: each readable record of `v1["schema"]` the caller does not hold is
-    sent as `carried_over` when its transcript is gone (`orphans`) or older than the window
-    (`aged`; the caller's retention then prunes it), and is otherwise to be rebuilt from its
-    transcript (`rebuild_keys`; `filtered` counts those this ingest passes over by `since` or
-    `sessions`). Every other file is counted: `unreadable`, `other_schema`, `unrecognized` (not
-    `p-<12 hex>/<session>.json`, any symlink, which is never followed, any directory but a
-    `p-<12 hex>` project directory directly under the store, and any directory that could not be
-    listed), `unverified` (its project could not be listed), `set_aside` (a record of a
-    set-aside transcript, which no collector keeps). A store that is itself a symlink, or whose
-    parent (the old store's root) is one, is read no further and counts as one `unrecognized`
-    file. The tally goes out as one `v1` line with the `v1_entries` listing it was made from, so the
-    caller can tell whether the store changed since; an old store that is not the caller's own
-    (`own` unset) also adds the `V1_PENDING` info line.
-    """
-    store = Path(str(v1.get("store", ""))).expanduser()
-    linked = store.is_symlink() or store.parent.is_symlink()
-    if not (linked or store.is_dir()):
-        return
-    if not v1.get("own"):
-        _emit({"kind": "diag", "event": "info", "message": V1_PENDING})
-    tally = dict.fromkeys(V1_TALLY, 0)
-    rebuild: list[list[str]] = []
-    if linked:
-        tally["unrecognized"] = 1
-        _emit({"kind": "v1", **tally, "rebuild_keys": rebuild, "entries": []})
-        return
-    entries = v1_entries(store)
-    for rel, kind in entries:
-        meter.tick()
-        path = store / rel
-        parts = Path(rel).parts
-        if kind == "dir" and len(parts) == 1 and _safe_segment(parts[0]):
-            continue
-        plain = kind == "file" and len(parts) == 2 and path.suffix == ".json"
-        key = (parts[0], path.stem) if plain else ("", "")
-        if not (_safe_segment(key[0]) and _safe_session_id(key[1])):
-            tally["unrecognized"] += 1
-            continue
-        if session_record.ORPHANED in key[1]:
-            tally["set_aside"] += 1
-            continue
-        try:
-            record = json.loads(path.read_text(encoding="utf-8"))
-        except (OSError, ValueError):
-            tally["unreadable"] += 1
-            continue
-        if not isinstance(record, dict):
-            tally["unreadable"] += 1
-            continue
-        if record.get("schema") != v1.get("schema"):
-            tally["other_schema"] += 1
-            continue
-        tally["records"] += 1
-        main = mains.get(key)
-        if key in known:
-            tally["held"] += 1
-        elif main is None and key[0] in unlisted:
-            tally["unverified"] += 1
-        elif main is not None and not window.expires(main):
-            rebuild.append(list(key))
-            tally["filtered"] += int(window.passes_over(main))
-        else:
-            tally["orphans" if main is None else "aged"] += 1
-            tally["carried"] += 1
-            _emit(
-                {
-                    "kind": "carried_over",
-                    "project": key[0],
-                    "session_id": key[1],
-                    "record": record,
-                }
-            )
-    tally["rebuild"] = len(rebuild)
-    _emit(
-        {
-            "kind": "v1",
-            **tally,
-            "rebuild_keys": rebuild,
-            "entries": [list(entry) for entry in entries],
-        }
-    )
-
-
-def v1_entries(store: Path) -> list[tuple[str, str]]:
-    """Every entry under `store`, sorted: its POSIX path relative to `store` and its lstat type, `file`,
-    `dir`, `link` (to a file or a directory, never followed) or `other`; a directory that cannot be
-    listed is also an `unlistable` entry."""
-    found: list[tuple[str, str]] = []
-
-    def unlistable(exc: OSError) -> None:
-        found.append(
-            (Path(str(exc.filename)).relative_to(store).as_posix(), "unlistable")
-        )
-
-    for top, dirs, files in os.walk(store, onerror=unlistable, followlinks=False):
-        base = Path(top)
-        for name in (*files, *dirs):
-            path = base / name
-            try:
-                mode = path.lstat().st_mode
-            except OSError:
-                continue
-            kind = (
-                "link"
-                if stat.S_ISLNK(mode)
-                else "file"
-                if stat.S_ISREG(mode)
-                else "dir"
-                if stat.S_ISDIR(mode)
-                else "other"
-            )
-            found.append((path.relative_to(store).as_posix(), kind))
-    return sorted(found)
-
-
-def _list_transcripts(projects: Path) -> tuple[list[Path], set[str]] | None:
-    """Every `<project>/<session>.jsonl` under `projects`, in path order, and the segments of project
-    directories that could not be listed; None when `projects` itself cannot be read."""
-    try:
-        with os.scandir(projects) as entries:
-            dirs = [
-                entry
-                for entry in entries
-                if not entry.name.startswith(".") and entry.is_dir()
-            ]
-    except OSError:
-        return None
-    mains: list[Path] = []
-    unlisted: set[str] = set()
-    for project in dirs:
-        try:
-            with os.scandir(project.path) as entries:
-                mains.extend(
-                    Path(entry.path)
-                    for entry in entries
-                    if entry.name.endswith(".jsonl")
-                    and not entry.name.startswith(".")
-                    and entry.is_file()
-                )
-        except OSError:
-            unlisted.add(session_record.project_segment(project.name))
-    return sorted(mains), unlisted
-
-
-def _stopped(stop: Exception, meter: _Meter, counts: dict, timeout_s: float) -> None:
-    if isinstance(stop, CeilingReached):
-        detail = (
-            f"stopped at {stop.rss} bytes resident, over the {meter.ceiling}-byte memory ceiling, "
-            f"after {counts['ingested']} sessions"
-        )
-    else:
-        detail = f"stopped at its own {timeout_s:g} s read time limit, after {counts['ingested']} sessions"
-    _emit({"kind": "gap", "gap": "partial", "detail": detail})
-
-
-def _count_arg(args: dict, key: str) -> int:
-    """A non-negative count the caller sets; 0, which stores no excerpt and flags no turn, when unset."""
-    value = args.get(key)
-    return (
-        value
-        if isinstance(value, int) and not isinstance(value, bool) and value >= 0
-        else 0
-    )
-
-
-def _epoch_arg(args: dict, key: str) -> float | None:
-    value = args.get(key)
-    return (
-        float(value)
-        if isinstance(value, (int, float)) and not isinstance(value, bool)
-        else None
-    )
-
-
-def _count(counts: dict, fp: dict, record: dict) -> None:
-    parse = record.get("parse") or {}
-    counts["ingested"] += 1
-    counts["files"] += int(parse.get("files", 0))
-    counts["bytes"] += sum(
-        int(fp.get(key, 0)) for key in ("main_size", "sub_size", "wf_size")
-    )
-    for key in DRIFT_KEYS:
-        counts["drift"][key] += int(parse.get(key, 0))
 
 
 def run(
@@ -1362,10 +939,6 @@ def _source_diag(
 
 def _is_count(value: object) -> TypeGuard[int]:
     return isinstance(value, int) and not isinstance(value, bool) and value >= 0
-
-
-def _is_days(value: object) -> TypeGuard[int]:
-    return isinstance(value, int) and not isinstance(value, bool) and value >= 1
 
 
 def _prior_sources(diagnostics_dir: Path) -> Iterable[tuple[str, dict]]:
