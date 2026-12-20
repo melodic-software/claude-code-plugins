@@ -331,8 +331,8 @@ node "<skill-dir>/extraction/run.mjs" --data-dir "<plugin-data>" evals/check-res
 Runs after the research gate. Template: `templates/synthesis-item.md`.
 
 **Synthesis target resolution.** Every menu item and `templates/readme-journey.md`'s TLDR are
-framed against the resolved synthesis target(s) — one or more local repository checkouts, or
-`corpus-only` for repo-agnostic synthesis — never an implicit "the repo I'm in". Because
+framed against the resolved synthesis target(s), either one or more local repository checkouts or
+`corpus-only` for repo-agnostic synthesis, never an implicit "the repo I'm in". Because
 `templates/synthesis-item.md`'s Target touchpoints are grep-backed for repository targets, each
 named repository must resolve to a local working tree on disk, not merely a name. Rungs, in order:
 
