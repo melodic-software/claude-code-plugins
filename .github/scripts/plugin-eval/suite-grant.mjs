@@ -54,24 +54,74 @@ export function declaredCases(caseDirs) {
   };
 }
 
-export function globRegex(glob) {
-  let source = "";
+function parseGlobTokens(glob) {
+  const tokens = [];
   for (let i = 0; i < glob.length; i++) {
     const char = glob[i];
     const close = char === "[" ? glob.indexOf("]", i + 2) : -1;
     if (char === "*") {
-      source += ".*";
+      tokens.push({ kind: "star" });
     } else if (char === "?") {
-      source += ".";
+      tokens.push({ kind: "any" });
     } else if (close !== -1) {
       const body = glob.slice(i + 1, close);
-      source += `[${body.startsWith("!") ? `^${body.slice(1)}` : body}]`;
+      const negate = body.startsWith("!");
+      tokens.push({ kind: "class", negate, spec: negate ? body.slice(1) : body });
       i = close;
     } else {
-      source += char.replace(/[\\^$.*+?()[\]{}|/-]/g, "\\$&");
+      tokens.push({ kind: "literal", char });
     }
   }
-  return new RegExp(`^${source}$`, "s");
+  return tokens;
+}
+
+function matchesCharClass(spec, char) {
+  for (let i = 0; i < spec.length; i++) {
+    if (i + 2 < spec.length && spec[i + 1] === "-") {
+      if (char >= spec[i] && char <= spec[i + 2]) return true;
+      i += 2;
+    } else if (char === spec[i]) {
+      return true;
+    }
+  }
+  return false;
+}
+
+function matchesGlobToken(token, char) {
+  if (token.kind === "any") return true;
+  if (token.kind === "literal") return char === token.char;
+  if (token.kind === "class") return token.negate ? !matchesCharClass(token.spec, char) : matchesCharClass(token.spec, char);
+  return false;
+}
+
+function matchesGlobTokens(tokens, value) {
+  let ti = 0;
+  let vi = 0;
+  let starTi = -1;
+  let starVi = 0;
+  while (vi < value.length) {
+    if (ti < tokens.length && tokens[ti].kind === "star") {
+      starTi = ti;
+      starVi = vi;
+      ti += 1;
+    } else if (ti < tokens.length && matchesGlobToken(tokens[ti], value[vi])) {
+      ti += 1;
+      vi += 1;
+    } else if (starTi !== -1) {
+      starVi += 1;
+      vi = starVi;
+      ti = starTi + 1;
+    } else {
+      return false;
+    }
+  }
+  while (ti < tokens.length && tokens[ti].kind === "star") ti += 1;
+  return ti === tokens.length;
+}
+
+export function globRegex(glob) {
+  const tokens = parseGlobTokens(String(glob));
+  return { test: (value) => matchesGlobTokens(tokens, String(value)) };
 }
 
 /** The cases a run with this `--case` glob and `--tag` list selects. */
