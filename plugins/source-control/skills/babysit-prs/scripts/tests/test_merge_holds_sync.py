@@ -515,6 +515,43 @@ class TheCopiesAreGenerated(unittest.TestCase):
         )
         self.assertEqual(proc.returncode, 0, proc.stdout + proc.stderr)
 
+    def test_mutating_any_schema_hold_switch_default_fails_check_naming_switch(
+        self,
+    ) -> None:
+        sync = _sync_hold_floor()
+        live = sync.hold_switches()
+        self.assertEqual(len(live), 9)
+        schema_path = ROOT / sync.PIPELINE_SCHEMA
+        merge_holds_text = (ROOT / sync.MERGE_HOLDS).read_text(encoding="utf-8")
+        babysit_text = (ROOT / sync.BABYSIT_TYPES).read_text(encoding="utf-8")
+        readiness_text = (ROOT / sync.MERGE_READINESS).read_text(encoding="utf-8")
+        for key, value in live.items():
+            with self.subTest(switch=key):
+                mutated = json.loads(schema_path.read_text(encoding="utf-8"))
+                node = mutated["$defs"]["merge"]["properties"]
+                parts = key.split(".")[1:]
+                for part in parts[:-1]:
+                    node = node[part]["properties"]
+                node[parts[-1]]["default"] = not value
+                with tempfile.TemporaryDirectory() as tmp:
+                    tmp_schema = pathlib.Path(tmp) / "pr-pipeline.schema.json"
+                    tmp_schema.write_text(json.dumps(mutated), encoding="utf-8")
+                    with mock.patch.object(
+                        sync,
+                        "hold_switches",
+                        side_effect=lambda p=tmp_schema, orig=sync.hold_switches: orig(
+                            p
+                        ),
+                    ):
+                        js_out = sync.generate(sync.MERGE_HOLDS, merge_holds_text)
+                        py_out = sync.generate(sync.BABYSIT_TYPES, babysit_text)
+                        sh_out = sync.generate(sync.MERGE_READINESS, readiness_text)
+                self.assertNotEqual(js_out, merge_holds_text, key)
+                self.assertNotEqual(py_out, babysit_text, key)
+                self.assertIn(key, js_out)
+                if key == "merge.verify-approval-lift":
+                    self.assertNotEqual(sh_out, readiness_text, key)
+
 
 def _sync_hold_floor() -> Any:
     spec = importlib.util.spec_from_file_location(

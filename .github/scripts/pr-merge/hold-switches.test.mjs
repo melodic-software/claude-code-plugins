@@ -1,4 +1,4 @@
-// test-scope: docs/conventions/pr-pipeline/pr-pipeline.schema.json scripts/sync-hold-floor.py plugins/source-control/skills/babysit-prs/scripts/*.py plugins/source-control/lib/yaml-subset.awk plugins/source-control/lib/parse-concern-value.sh
+// test-scope: docs/conventions/pr-pipeline/pr-pipeline.schema.json plugins/source-control/skills/babysit-prs/scripts/*.py plugins/source-control/lib/yaml-subset.awk plugins/source-control/lib/parse-concern-value.sh
 // test-scope: lib/merge-readiness.sh lib/parse-concern-value.sh .github/workflows/pr-require-checks.yml .github/workflows/_pr-select-tests.yml .github/capabilities/pr-checks/read-queue-rules.ts scripts/ci-hold-merge-group.sh plugins/source-control/.claude-plugin/plugin.json
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
@@ -160,27 +160,6 @@ test("pr-pipeline.schema.json defaults match merge-holds.mjs, babysit_merge_poli
   assertHoldSwitchParity(SCHEMA_DEFAULTS, HOLD_SWITCHES, python.table, shDefault);
   const shSource = readFileSync(MERGE_READINESS_PATH, "utf8");
   assert.match(shSource, /switch\("verify-approval-lift"; \$lift_default\)/, "lib/merge-readiness.sh must read verify-approval-lift default from MG_VERIFY_APPROVAL_LIFT_DEFAULT");
-});
-
-test("mutating a single schema default fails sync-hold-floor.py --check and names the switch", () => {
-  const mutated = structuredClone(LIVE_SCHEMA);
-  mutated.$defs.merge.properties["pin-hold"].default = !SCHEMA_DEFAULTS["merge.pin-hold"];
-  const dir = tempDir("hold-switches-schema-");
-  const mutatedPath = join(dir, "pr-pipeline.schema.json");
-  writeFileSync(mutatedPath, `${JSON.stringify(mutated, null, 2)}\n`);
-  const probe = `
-import importlib.util, pathlib, sys
-spec = importlib.util.spec_from_file_location("sync_hold_floor", pathlib.Path(sys.argv[1]))
-mod = importlib.util.module_from_spec(spec)
-spec.loader.exec_module(mod)
-orig = mod.hold_switches
-mutated = pathlib.Path(sys.argv[2])
-mod.hold_switches = lambda schema_path=None: orig(mutated)
-sys.exit(mod.main(["--check"]))
-`;
-  const result = spawnSync("python3", ["-I", "-c", probe, join(ROOT, "scripts/sync-hold-floor.py"), mutatedPath], { encoding: "utf8" });
-  assert.equal(result.status, 1, "sync-hold-floor.py --check must exit 1 when a schema default changes");
-  assert.match(result.stdout, /merge\.pin-hold/, "sync-hold-floor.py --check diff must name the mutated switch");
 });
 
 test("every gate reads each hold switch the same way for true, false, absent, a non-boolean string and an unreadable file", () => {
