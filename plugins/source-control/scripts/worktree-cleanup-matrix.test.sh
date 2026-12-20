@@ -117,6 +117,19 @@ assert_file_exists "unregistered archive fail-closed: symlinked archive dir pres
 assert_dir_absent "unregistered empty dir: removed cleanly without needing user archive" "$ROOT_UNREG_FAIL/empty-dir"
 assert_dir_absent "unregistered verified husk: removed cleanly without needing user archive" "$ROOT_UNREG_FAIL/verified-husk"
 
+ROOT_UNREG_EMPTY_SUB="$TEST_TMPDIR/root-unreg-empty-sub"
+STATE_EMPTY_SUB="$TEST_TMPDIR/state-empty-sub"
+mkdir -p "$ROOT_UNREG_EMPTY_SUB/scratch/empty-state" "$STATE_EMPTY_SUB"
+chmod 700 "$ROOT_UNREG_EMPTY_SUB/scratch/empty-state"
+age_all_files "$ROOT_UNREG_EMPTY_SUB" "$AGE_OLD"
+XDG_STATE_HOME="$STATE_EMPTY_SUB" clean_env "$NOW_BASE" --root "$ROOT_UNREG_EMPTY_SUB" --no-log --no-pr-proof >/dev/null 2>&1
+assert_dir_absent "aged unregistered folder with empty subdir is removed after archival" "$ROOT_UNREG_EMPTY_SUB/scratch"
+EMPTY_SUB_ARCHIVES=("$STATE_EMPTY_SUB"/worktree-reap/reaped/unregistered/*.tar.gz)
+assert_eq "aged unregistered folder with empty subdir produces one recovery archive" "1" "${#EMPTY_SUB_ARCHIVES[@]}"
+assert_eq "aged unregistered recovery archive preserves empty-state/ directory entry" \
+  $'MANIFEST.txt\nempty-state/' \
+  "$(tar -tzf "${EMPTY_SUB_ARCHIVES[0]}" 2>/dev/null)"
+
 IFS=$'\t' read -r REPO_HTTP _ORG_HTTP <<<"$(mkrepo_with_origin)"
 ROOT_HTTP="$TEST_TMPDIR/root-http-remote"
 mkdir -p "$ROOT_HTTP"

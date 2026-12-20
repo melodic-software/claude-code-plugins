@@ -194,6 +194,37 @@ assert_eq "unregistered dir archive validates via recovery_unregistered_valid" y
   "$(recovery_unregistered_valid && printf yes || printf no)"
 assert_eq "unregistered dir archive preserves nested sub/note.txt" "folder-payload" \
   "$(tar -xzOf "$unreg_dir_arch" sub/note.txt 2>/dev/null)"
+
+mkdir -p "$unreg_src/scratch-empty/empty-state/nested-empty" "$unreg_src/mixed-tree/private-dir/empty-leaf"
+printf 'mixed-payload\n' >"$unreg_src/mixed-tree/private-dir/data.txt"
+chmod 700 "$unreg_src/scratch-empty/empty-state" "$unreg_src/mixed-tree/private-dir"
+chmod 750 "$unreg_src/mixed-tree/private-dir/empty-leaf"
+
+recovery_write_unregistered "$unreg_src/scratch-empty" dir "$unreg_dir" "$((old + 10))" 2 1
+assert_exit "recovery_write_unregistered archives folder containing only empty subdirs" 0 "$?"
+empty_sub_arch="$RECOVERY_ARCHIVE"
+assert_eq "empty-subdir archive lists MANIFEST.txt and both empty directories" \
+  $'MANIFEST.txt\nempty-state/\nempty-state/nested-empty/' \
+  "$(tar -tzf "$empty_sub_arch" 2>/dev/null)"
+extract_empty="$TEST_TMPDIR/extract-empty"
+mkdir -p "$extract_empty"
+tar -xzpf "$empty_sub_arch" -C "$extract_empty"
+assert_eq "extracted empty subdir exists with preserved 700 mode" "yes:700" \
+  "$([[ -d "$extract_empty/empty-state/nested-empty" ]] && printf yes || printf no):$(stat -c '%a' "$extract_empty/empty-state")"
+
+recovery_write_unregistered "$unreg_src/mixed-tree" dir "$unreg_dir" "$((old + 11))" 2 1
+assert_exit "recovery_write_unregistered archives mixed tree without duplicating files" 0 "$?"
+mixed_arch="$RECOVERY_ARCHIVE"
+assert_eq "mixed archive preserves directory entries, empty leaf, and single file entry" \
+  $'MANIFEST.txt\nprivate-dir/\nprivate-dir/data.txt\nprivate-dir/empty-leaf/' \
+  "$(tar -tzf "$mixed_arch" 2>/dev/null)"
+extract_mixed="$TEST_TMPDIR/extract-mixed"
+mkdir -p "$extract_mixed"
+tar -xzpf "$mixed_arch" -C "$extract_mixed"
+assert_eq "extracted mixed tree preserves permissions and empty leaf dir" "mixed-payload:700:750" \
+  "$(cat "$extract_mixed/private-dir/data.txt"):$(stat -c '%a' "$extract_mixed/private-dir"):$(stat -c '%a' "$extract_mixed/private-dir/empty-leaf")"
+rm -f -- "$empty_sub_arch" "$mixed_arch"
+
 printf 'edited\n' >>"$unreg_src/loose.txt"
 printf 'edited\n' >>"$unreg_src/folder/sub/note.txt"
 assert_not_contains "unregistered file fingerprint detects post-archive edit" \

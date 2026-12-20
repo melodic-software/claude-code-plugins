@@ -77,7 +77,10 @@ recovery_unregistered_archive() {
       return 1
     fi
     : >"$list"
-    if ! (cd -- "$entry" && find -P . ! -type d -print0) >"$tmp/raw" 2>/dev/null; then
+    if ! (
+      set -o pipefail
+      cd -- "$entry" && find -P . ! -path . -print0 | LC_ALL=C sort -z
+    ) >"$tmp/raw" 2>/dev/null; then
       rm -rf -- "$tmp"
       return 1
     fi
@@ -94,7 +97,7 @@ recovery_unregistered_archive() {
       return 1
     fi
     if ((n > 0)); then
-      if ! tar -czf "$archive" -C "$tmp" MANIFEST.txt -C "$entry" --null -T "$list" 2>/dev/null; then
+      if ! tar -czf "$archive" -C "$tmp" MANIFEST.txt -C "$entry" --no-recursion --null -T "$list" 2>/dev/null; then
         rm -rf -- "$tmp"
         rm -f -- "$archive"
         return 1
@@ -113,7 +116,7 @@ recovery_unregistered_archive() {
     rm -rf -- "$tmp"
     return 1
   fi
-  entries="$(tar -tzf "$archive" 2>/dev/null | awk '!/\/$/ { c++ } END { print c + 0 }')"
+  entries="$(tar -tzf "$archive" 2>/dev/null | awk 'END { print NR + 0 }')"
   rm -rf -- "$tmp"
   ((entries == n + 1)) || {
     rm -f -- "$archive"
