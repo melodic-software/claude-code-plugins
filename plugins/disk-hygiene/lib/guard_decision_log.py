@@ -196,7 +196,7 @@ def log_path(data_root: str) -> Path:
 
 def _restrict_mode(path: Path, mode: int) -> None:
     with contextlib.suppress(OSError, NotImplementedError):
-        os.chmod(path, mode)
+        path.chmod(mode)
 
 
 def _ensure_log_dir(directory: Path) -> None:
@@ -217,13 +217,13 @@ def _open_append(path: Path) -> TextIO:
 def _rotate(path: Path) -> None:
     """Retire the live file to the single previous generation.
 
-    `os.replace` is atomic and overwrites, so the generation before last is what
+    `Path.replace` is atomic and overwrites, so the generation before last is what
     the bound discards. A failure here leaves the live file in place: the next
     append then exceeds `MAX_BYTES` by one more line and retries the rotation,
     which is the safe direction (a file slightly over the bound, never a lost
     record and never a raised exception).
     """
-    os.replace(path, path.parent / ROTATED_FILENAME)
+    path.replace(path.parent / ROTATED_FILENAME)
 
 
 def record(data_root: str | None, **fields: Any) -> bool:
