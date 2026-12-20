@@ -37,7 +37,6 @@ jobs:
           d=$(mktemp -d); trap 'rm -rf "$d"' EXIT
           if [[ ${DEFAULT_BRANCH:-} =~ ^[A-Za-z0-9_][A-Za-z0-9._/-]*$ && $DEFAULT_BRANCH != *..* ]] && git init -q --bare "$d/r" && GIT_TERMINAL_PROMPT=0 git -C "$d/r" fetch -q --no-tags --depth=1 --filter=blob:none "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY.git" "refs/heads/$DEFAULT_BRANCH"; then git -C "$d/r" show "FETCH_HEAD:.github/capabilities/pr-checks/mark-lanes.sh" >"$d/s.sh" 2>/dev/null || true; git -C "$d/r" show "FETCH_HEAD:.github/actions/log-api-budget/api-budget.bash" >"$d/b.bash" 2>/dev/null || true; fi
           if [[ -s "$d/s.sh" ]]; then bash "$d/s.sh" "$d/r"; else ! [[ -s "$d/b.bash" ]] || { . "$d/b.bash" && api_budget_wrap_gh github-token && trap 'api_budget_emit_stops; api_budget_emit github-token; api_budget_emit_calls github-token; api_budget_emit_content; api_budget_emit_routes github-token; rm -rf "$d"' EXIT; }; gh api --method POST "repos/$GITHUB_REPOSITORY/statuses/$HEAD_SHA" -f state=pending -f context=ci-lanes -f description="full run $GITHUB_RUN_ID in flight, testing $GITHUB_SHA" -f target_url="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID" >/dev/null && echo "Marked ci-lanes pending on $HEAD_SHA."; fi
-
   # lane-coverage-ok: best-effort merge_group zombie reaper (https://docs.github.com/en/actions/reference/workflows-and-actions/events-that-trigger-workflows#merge_group)
   clean-merge-group-zombies:
     name: Clean Merge Group Zombies
@@ -64,7 +63,6 @@ jobs:
         timeout-minutes: 1
         uses: $/.github/actions/log-api-budget
         with: { tokens: github-token }
-
   select-tests:
     name: Select Tests
     if: ${{ !(github.event.pull_request.head.repo.full_name == github.repository && contains(',labeled:false,unlabeled:false,edited:false,', format(',{0}:{1},', github.event.action, github.event.changes.base != null))) }}
@@ -110,7 +108,6 @@ jobs:
         timeout-minutes: 1
         uses: $/.github/actions/log-api-budget
         with: { tokens: github-token, outside: "${{ github.event_name == 'pull_request' && 'detect-changes:pulls/files' || '' }}" }
-
   lint-repo:
     name: Lint Repo
     needs: [select-tests]
@@ -130,14 +127,13 @@ jobs:
         if: always()
         timeout-minutes: 1
         uses: $/.github/actions/log-api-budget
-        with: { tokens: github-token }
-
+        with:
+          tokens: github-token
   pr-run-checks:
     name: PR Run Checks
     if: ${{ !(github.event.pull_request.head.repo.full_name == github.repository && contains(',labeled:false,unlabeled:false,edited:false,', format(',{0}:{1},', github.event.action, github.event.changes.base != null))) && github.event.pull_request.draft != true }}
     permissions: { contents: read, pull-requests: read }
     uses: $/.github/workflows/_pr-run-checks.yml
-
   pr-audit-workflows:
     name: PR Audit Workflows
     needs: [select-tests]
@@ -145,7 +141,6 @@ jobs:
     permissions: { contents: read }
     uses: melodic-software/ci-workflows/.github/workflows/pr-audit-workflows.yml@main
     with: { runner: ubuntu-24.04, paths: ., fail-on-severity: low }
-
   lint-shell:
     name: Lint Shell
     needs: [select-tests]
@@ -164,8 +159,8 @@ jobs:
         if: always()
         timeout-minutes: 1
         uses: $/.github/actions/log-api-budget
-        with: { tokens: github-token }
-
+        with:
+          tokens: github-token
   check-plugins:
     name: Check Plugins
     needs: [select-tests]
@@ -175,7 +170,8 @@ jobs:
     permissions:
       contents: read
       pull-requests: read
-    outputs: { queued-pr-waited: '${{ steps.run.outputs.queued-pr-waited }}' }
+    outputs:
+      queued-pr-waited: ${{ steps.run.outputs.queued-pr-waited }}
     env: { STANDARDS_COMMIT: '${{ needs.select-tests.outputs.standards_sha }}' }
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -193,8 +189,8 @@ jobs:
         if: always()
         timeout-minutes: 1
         uses: $/.github/actions/log-api-budget
-        with: { tokens: github-token }
-
+        with:
+          tokens: github-token
   check-catalog:
     name: Check Catalog
     needs: [select-tests]
@@ -219,8 +215,8 @@ jobs:
         if: always() && hashFiles('.github/actions/log-api-budget/action.yml') != ''
         timeout-minutes: 1
         uses: $/.github/actions/log-api-budget
-        with: { tokens: github-token }
-
+        with:
+          tokens: github-token
   check-skills:
     name: Check Skills
     needs: [select-tests]
@@ -246,8 +242,8 @@ jobs:
         if: always() && hashFiles('.github/actions/log-api-budget/action.yml') != ''
         timeout-minutes: 1
         uses: $/.github/actions/log-api-budget
-        with: { tokens: github-token }
-
+        with:
+          tokens: github-token
   test-bash:
     name: Test Bash
     needs: [select-tests]
@@ -267,7 +263,6 @@ jobs:
         timeout-minutes: 1
         uses: $/.github/actions/log-api-budget
         with: { tokens: github-token }
-
   verify-test-scope:
     name: Verify Test Scope
     needs: [select-tests]
@@ -287,7 +282,6 @@ jobs:
         timeout-minutes: 1
         uses: $/.github/actions/log-api-budget
         with: { tokens: github-token }
-
   test-python:
     name: Test Python
     needs: [select-tests]
@@ -302,7 +296,6 @@ jobs:
         with:
           persist-credentials: false
       - uses: $/.github/actions/pr-require-checks/test-python
-
   test-node:
     name: Test Node
     needs: [select-tests]
@@ -317,7 +310,6 @@ jobs:
         with:
           persist-credentials: false
       - uses: $/.github/actions/pr-require-checks/test-node
-
   check-tests:
     name: Check Tests
     needs: [select-tests]
@@ -336,7 +328,6 @@ jobs:
         timeout-minutes: 1
         uses: $/.github/actions/log-api-budget
         with: { tokens: github-token }
-
   check-hook-budget-windows:
     name: Check Hook Budget Windows
     needs: [select-tests]
@@ -357,7 +348,6 @@ jobs:
         timeout-minutes: 1
         uses: $/.github/actions/log-api-budget
         with: { tokens: github-token }
-
   ci-status:
     name: CI Status
     needs:
@@ -379,7 +369,12 @@ jobs:
     if: ${{ !cancelled() }}
     runs-on: ubuntu-24.04
     timeout-minutes: 20
-    env: { GH_READ_JOB_SECONDS: 1200, GH_READ_MARGIN_SECONDS: 435, STANDARDS_COMMIT: '${{ needs.select-tests.outputs.standards_sha }}', LANES_APP_ID: '${{ vars.AUTOMATION_LANES_APP_SENDER_ID }}', API_BUDGET_READ_FLOOR: "0.1" }
+    env:
+      GH_READ_JOB_SECONDS: 1200
+      GH_READ_MARGIN_SECONDS: 435
+      STANDARDS_COMMIT: ${{ needs.select-tests.outputs.standards_sha }}
+      LANES_APP_ID: ${{ vars.AUTOMATION_LANES_APP_SENDER_ID }}
+      API_BUDGET_READ_FLOOR: "0.1"
     permissions: { actions: write, checks: read, contents: read, pull-requests: write, statuses: write }
     steps:
       - name: Resolve main's tip
@@ -398,6 +393,10 @@ jobs:
             /.node-version
             /automation.json
             /.github
+            /.github/actions/log-api-budget/api-budget.bash
+            /.github/actions/log-api-budget/rate-guard.mjs
+            /.github/actions/log-api-budget/rate-limits.json
+            /.github/scripts/pr-require-checks/ci-gh-read.sh
             /scripts
             /docs/conventions
             /plugins/source-control
