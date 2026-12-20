@@ -1,5 +1,4 @@
 #!/usr/bin/env python3
-# -*- coding: utf-8 -*-
 """Context at the 10th assistant message of sessions resumed from a handoff, by session-flow plugin version.
 
     resumed_context.py [--projects-root DIR] [--cwd-prefix PREFIX ...] [--since YYYY-MM-DD]
@@ -43,6 +42,7 @@ import statistics
 import sys
 from datetime import date
 from pathlib import Path
+from typing import Any
 
 _PLUGIN_SCRIPTS = str(Path(__file__).resolve().parents[3] / "scripts")
 if _PLUGIN_SCRIPTS not in sys.path:
@@ -84,83 +84,104 @@ def default_projects_root() -> Path:
     return Path(local.config_dir) / "projects"
 
 
-def read_session(path: Path) -> dict:
+def _record_meta(record: dict[str, Any], state: dict[str, Any]) -> None:
+    if state["start"] is None and isinstance(record.get("timestamp"), str):
+        state["start"] = record["timestamp"]
+    if state["cwd"] is None and isinstance(record.get("cwd"), str) and record["cwd"]:
+        state["cwd"] = record["cwd"]
+    if isinstance(record.get("entrypoint"), str):
+        state["entrypoints"].add(record["entrypoint"])
+    match = VERSION_RE.search(json.dumps(record))
+    if match:
+        ver = match.group(1)
+        if ver not in state["versions"]:
+            state["versions"].append(ver)
+        if not state["resumed"]:
+            state["version_at_resume"] = ver
+        elif state["version_after"] is None:
+            state["version_after"] = ver
+
+
+def _consume_assistant_record(
+    record: dict[str, Any], index: int, state: dict[str, Any]
+) -> bool:
+    raw_msg = record.get("message")
+    message: dict[str, Any] = raw_msg if isinstance(raw_msg, dict) else {}
+    usage = message.get("usage")
+    msg_id = message.get("id")
+    key = msg_id if isinstance(msg_id, str) else f"line-{index}"
+    ctx: dict[str, int] = state["ctx"]
+    order: list[str] = state["order"]
+    if key not in ctx:
+        usable = [k for k in order if ctx[k] > 0]
+        if len(usable) >= MESSAGE_INDEX and (
+            state["version_at_resume"] or state["version_after"]
+        ):
+            return True
+        ctx[key] = 0
+        order.append(key)
+    if isinstance(usage, dict):
+        ctx[key] = max(ctx[key], context_tokens(usage))
+    return False
+
+
+def read_session(path: Path) -> dict[str, Any]:
     """One pass over a transcript, stopping once the 10th message and the version are settled."""
-    start = cwd = handoff = None
-    entrypoints: set[str] = set()
-    versions: list[str] = []
-    version_at_resume = version_after = None
-    typed = 0
-    resumed = False
-    ctx: dict[str, int] = {}
-    order: list[str] = []
+    state: dict[str, Any] = {
+        "start": None,
+        "cwd": None,
+        "handoff": None,
+        "entrypoints": set(),
+        "versions": [],
+        "version_at_resume": None,
+        "version_after": None,
+        "typed": 0,
+        "resumed": False,
+        "ctx": {},
+        "order": [],
+    }
     records = transcript_reader.iter_records(path)
     try:
         for index, record in enumerate(records):
-            if start is None and isinstance(record.get("timestamp"), str):
-                start = record["timestamp"]
-            if cwd is None and isinstance(record.get("cwd"), str) and record["cwd"]:
-                cwd = record["cwd"]
-            if isinstance(record.get("entrypoint"), str):
-                entrypoints.add(record["entrypoint"])
-            match = VERSION_RE.search(json.dumps(record))
-            if match:
-                if match.group(1) not in versions:
-                    versions.append(match.group(1))
-                if not resumed:
-                    version_at_resume = match.group(1)
-                elif version_after is None:
-                    version_after = match.group(1)
+            _record_meta(record, state)
             if record.get("isSidechain"):
                 continue
             kind = record.get("type")
             if (
                 kind == "user"
-                and not resumed
+                and not state["resumed"]
                 and (text := transcript_reader.typed_text(record)) is not None
             ):
-                typed += 1
+                state["typed"] += 1
                 found = RESUME_RE.search(text)
                 if found:
-                    resumed, handoff = True, found.group(1)
-                elif typed >= RESUME_TURNS:
+                    state["resumed"], state["handoff"] = True, found.group(1)
+                elif state["typed"] >= RESUME_TURNS:
                     break
-            elif kind == "assistant" and resumed:
-                message = (
-                    record.get("message")
-                    if isinstance(record.get("message"), dict)
-                    else {}
-                )
-                usage = message.get("usage")
-                key = (
-                    message.get("id")
-                    if isinstance(message.get("id"), str)
-                    else f"line-{index}"
-                )
-                if key not in ctx:
-                    usable = [k for k in order if ctx[k] > 0]
-                    if len(usable) >= MESSAGE_INDEX and (
-                        version_at_resume or version_after
-                    ):
-                        break
-                    ctx[key] = 0
-                    order.append(key)
-                if isinstance(usage, dict):
-                    ctx[key] = max(ctx[key], context_tokens(usage))
+            elif (
+                kind == "assistant"
+                and state["resumed"]
+                and _consume_assistant_record(record, index, state)
+            ):
+                break
     finally:
         records.close()
+    ctx, order = state["ctx"], state["order"]
     usable = [ctx[k] for k in order if ctx[k] > 0]
+    handoff = state["handoff"]
     return {
         "session_id": path.stem,
         "project": path.parent.name,
-        "start": start,
-        "cwd": cwd,
-        "entrypoints": sorted(entrypoints),
-        "resumed": resumed,
+        "start": state["start"],
+        "cwd": state["cwd"],
+        "entrypoints": sorted(state["entrypoints"]),
+        "resumed": state["resumed"],
         "handoff_path": handoff,
         "handoff": Path(handoff).name if handoff else None,
-        "plugin_version": version_at_resume or version_after or UNKNOWN,
-        "plugin_versions_seen": len(versions),
+        "plugin_version": state["version_at_resume"]
+        or state["version_after"]
+        or UNKNOWN,
+        "plugin_versions_seen": len(state["versions"]),
         "ctx_msg10": usable[MESSAGE_INDEX - 1]
         if len(usable) >= MESSAGE_INDEX
         else None,
@@ -304,6 +325,57 @@ def emit(fmt: str, status: str, summary: str, data: dict, code: int) -> int:
     return code
 
 
+def _collect_resumed_rows(
+    root: Path, args: argparse.Namespace
+) -> tuple[list[dict[str, Any]], dict[str, int]]:
+    prefixes = tuple(args.cwd_prefix or ())
+    counts = {
+        "transcripts": 0,
+        "in_scope": 0,
+        "unattributed": 0,
+        "automated_set_aside": 0,
+        "resumed": 0,
+        "reached_10": 0,
+        "unreadable": 0,
+    }
+    rows: list[dict[str, Any]] = []
+    for path in transcripts(root, args.since):
+        counts["transcripts"] += 1
+        row = _read_session_or_none(path, counts)
+        if row is None or not in_window(row["start"], args.since, args.until):
+            continue
+        if prefixes:
+            places = [p for p in (row["cwd"], row["handoff_path"]) if p]
+            if not places:
+                counts["unattributed"] += 1
+                continue
+            if not any(p.startswith(prefixes) for p in places):
+                continue
+        if row["entrypoints"] and all(
+            e in census.AUTOMATED_ENTRYPOINTS for e in row["entrypoints"]
+        ):
+            counts["automated_set_aside"] += 1
+            continue
+        counts["in_scope"] += 1
+        if row["resumed"]:
+            counts["resumed"] += 1
+            counts["reached_10"] += row["ctx_msg10"] is not None
+            rows.append(row)
+    return rows, counts
+
+
+def _read_session_or_none(path: Path, counts: dict[str, int]) -> dict[str, Any] | None:
+    try:
+        return read_session(path)
+    except OSError as exc:
+        counts["unreadable"] += 1
+        print(
+            f"resumed_context.py: skipped unreadable transcript {path}: {exc!r}",
+            file=sys.stderr,
+        )
+        return None
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(
         description="Context at the 10th resumed message, by session-flow plugin version."
@@ -334,47 +406,7 @@ def main(argv: list[str] | None = None) -> int:
     root = args.projects_root or default_projects_root()
     if not root.is_dir():
         return emit("json", "error", f"projects root {root} is not a directory", {}, 2)
-    prefixes = tuple(args.cwd_prefix or ())
-    counts = {
-        "transcripts": 0,
-        "in_scope": 0,
-        "unattributed": 0,
-        "automated_set_aside": 0,
-        "resumed": 0,
-        "reached_10": 0,
-        "unreadable": 0,
-    }
-    rows = []
-    for path in transcripts(root, args.since):
-        counts["transcripts"] += 1
-        try:
-            row = read_session(path)
-        except OSError as exc:
-            counts["unreadable"] += 1
-            print(
-                f"resumed_context.py: skipped unreadable transcript {path}: {exc!r}",
-                file=sys.stderr,
-            )
-            continue
-        if not in_window(row["start"], args.since, args.until):
-            continue
-        if prefixes:
-            places = [p for p in (row["cwd"], row["handoff_path"]) if p]
-            if not places:
-                counts["unattributed"] += 1
-                continue
-            if not any(p.startswith(prefixes) for p in places):
-                continue
-        if row["entrypoints"] and all(
-            e in census.AUTOMATED_ENTRYPOINTS for e in row["entrypoints"]
-        ):
-            counts["automated_set_aside"] += 1
-            continue
-        counts["in_scope"] += 1
-        if row["resumed"]:
-            counts["resumed"] += 1
-            counts["reached_10"] += row["ctx_msg10"] is not None
-            rows.append(row)
+    rows, counts = _collect_resumed_rows(root, args)
     data = build_data(rows, counts, args)
     summary = f"{counts['reached_10']} of {counts['resumed']} resumed sessions reached {MESSAGE_INDEX} messages"
     status, code = "pass", 0

@@ -10,7 +10,7 @@ SESSION_ID = "test-session"
 
 
 def _run_multi(args: list[str]) -> subprocess.CompletedProcess[str]:
-    return subprocess.run(
+    return subprocess.run(  # noqa: S603 -- test fixture runs trusted subprocess argv
         [sys.executable, str(SCRIPT), *args],
         capture_output=True,
         text=True,
@@ -132,14 +132,17 @@ def test_write_edit_file_paths_extracted(tmp_path):
                         "type": "tool_use",
                         "name": "Write",
                         "id": "w1",
-                        "input": {"file_path": "/tmp/test.py", "content": "hello"},
+                        "input": {
+                            "file_path": "/workspace/test.py",
+                            "content": "hello",
+                        },
                     }
                 ],
                 "usage": {"input_tokens": 0, "output_tokens": 0},
             },
         },
     )
-    assert "/tmp/test.py" in data["files_modified"]
+    assert "/workspace/test.py" in data["files_modified"]
 
 
 def test_files_modified_dedups_relative_and_absolute_posix(tmp_path):
@@ -277,14 +280,14 @@ def test_files_modified_no_cwd_keeps_paths_unchanged(tmp_path):
                         "type": "tool_use",
                         "name": "Write",
                         "id": "w1",
-                        "input": {"file_path": "/tmp/test.py", "content": "x"},
+                        "input": {"file_path": "/workspace/test.py", "content": "x"},
                     },
                 ],
                 "usage": {"input_tokens": 0, "output_tokens": 0},
             },
         },
     )
-    assert "/tmp/test.py" in data["files_modified"]
+    assert "/workspace/test.py" in data["files_modified"]
 
 
 def test_queue_operation_counted(tmp_path):

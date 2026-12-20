@@ -411,16 +411,26 @@ class _ReaderListingMixin:
                 raise _UnreadableError("repository artifacts: no time left to list")
         self._read_deadline = deadline
         for wait in ve.LISTING_WAITS:
-            try:
-                return self._actions_once(args, "repository artifacts", timeout)
-            except _TransientError:
-                if deadline - ve._listing_clock() - wait <= 0:
-                    raise
-                ve._listing_sleep(wait)
-                timeout = deadline - ve._listing_clock()
-                if timeout <= 0:
-                    raise
+            ok, value = self._try_list_artifacts(args, timeout, deadline, wait)
+            if ok:
+                return value
+            timeout = value
         return self._actions_once(args, "repository artifacts", timeout)
+
+    def _try_list_artifacts(
+        self, args: list[str], timeout: Any, deadline: Any, wait: float
+    ) -> tuple[bool, Any]:
+        ve = _ve()
+        try:
+            return True, self._actions_once(args, "repository artifacts", timeout)
+        except _TransientError:
+            if deadline - ve._listing_clock() - wait <= 0:
+                raise
+            ve._listing_sleep(wait)
+            next_timeout = deadline - ve._listing_clock()
+            if next_timeout <= 0:
+                raise
+            return False, next_timeout
 
 
 __all__ = ["_ReaderListingMixin"]

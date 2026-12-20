@@ -209,7 +209,7 @@ def run_command(
     if executable is None:
         raise RuntimeError(f"{name} executable not found on PATH")
     try:
-        proc = subprocess.run(
+        proc = subprocess.run(  # noqa: S603 -- executable allowlisted and resolved via shutil.which
             [executable, *argv[1:]],
             check=False,
             text=not use_binary,
