@@ -205,7 +205,9 @@ def plugin_part(
         return None
     kept: list[tuple[tuple[SegmentWord, ...], bool]] = []
     for words, assigns, expands in segments:
-        heads = [words[0]] + [w for w, prior in zip(words[1:], words) if prior is None]
+        heads = [words[0]] + [
+            words[i] for i in range(1, len(words)) if words[i - 1] is None
+        ]
         if (assigns or (words[0] == CD and None not in words)) and not writes_file(
             words
         ):

@@ -124,29 +124,29 @@ class ShellWordsAndExpansionTest(unittest.TestCase):
 class InlineAssignmentsAndSegmentsTest(unittest.TestCase):
     def test_inline_assignments_and_drop_stderr(self) -> None:
         parsed = inline_assignments(
-            "D=/tmp/a && cat $D/f 2>/dev/null 2> /dev/null 2>&1",
+            "D=/s/a && cat $D/f 2>/dev/null 2> /dev/null 2>&1",
             drop_stderr=True,
         )
         self.assertEqual(
             parsed,
-            ({"D": "/tmp/a"}, [("word", "cat"), ("word", "/tmp/a/f")]),
+            ({"D": "/s/a"}, [("word", "cat"), ("word", "/s/a/f")]),
         )
         assert parsed is not None
-        self.assertEqual(joined(parsed[1]), "cat /tmp/a/f")
+        self.assertEqual(joined(parsed[1]), "cat /s/a/f")
 
     def test_inline_assignments_rejects_redirects_globs_and_bare_names(self) -> None:
-        self.assertIsNone(inline_assignments("X=foo; cat /tmp/$X"))
-        parsed_bare = inline_assignments("X=foo; cat /tmp/$X", bare_names=True)
+        self.assertIsNone(inline_assignments("X=foo; cat /s/$X"))
+        parsed_bare = inline_assignments("X=foo; cat /s/$X", bare_names=True)
         self.assertEqual(
             parsed_bare,
-            ({"X": "foo"}, [("word", "cat"), ("word", "/tmp/foo")]),
+            ({"X": "foo"}, [("word", "cat"), ("word", "/s/foo")]),
         )
         for bad in (
-            "cat /tmp/a >/tmp/b",
-            "cat /tmp/a 2>/tmp/err",
-            "cat /tmp/*.txt",
+            "cat /s/a >/s/b",
+            "cat /s/a 2>/s/err",
+            "cat /s/*.txt",
             'cat "$UNKNOWN"',
-            "cat /tmp/a 2>",
+            "cat /s/a 2>",
         ):
             self.assertIsNone(inline_assignments(bad, drop_stderr=True), bad)
 
@@ -165,8 +165,8 @@ class InlineAssignmentsAndSegmentsTest(unittest.TestCase):
         self.assertIsNone(command_segments("cat `pwd`/a"))
         self.assertFalse(writes_file(("cat", "/a", "2>&1", "2>", "/dev/null")))
         self.assertFalse(writes_file(("cat", "/a", ">/dev/null", "2>&-")))
-        self.assertTrue(writes_file(("cat", "/a", ">/tmp/out")))
-        self.assertTrue(writes_file(("cat", "/a", ">", "/tmp/out")))
+        self.assertTrue(writes_file(("cat", "/a", ">/s/out")))
+        self.assertTrue(writes_file(("cat", "/a", ">", "/s/out")))
 
 
 class BashPathsAndReadsTest(unittest.TestCase):
@@ -175,7 +175,7 @@ class BashPathsAndReadsTest(unittest.TestCase):
             bash_paths("D=/opt/p; cat $D/x 2>/dev/null | head -5"),
             ("/opt/p", "/opt/p/x"),
         )
-        self.assertEqual(bash_paths("cat /opt/a >/tmp/b"), ("/opt/a", "/tmp/b"))
+        self.assertEqual(bash_paths("cat /opt/a >/opt/b"), ("/opt/a", "/opt/b"))
         self.assertEqual(
             bash_paths("cat /proc/self/cmdline"), ("/proc/self/cmdline", None)
         )

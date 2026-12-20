@@ -42,13 +42,15 @@ UNRECORDED_VALUE = re.compile(r"\A\Z|[\s$`*?\[{<>]|\A~|:~|\A%s\Z" % SHELL_NAME)
 BARE_NAME = re.compile(r"\A%s\Z" % SHELL_NAME)
 NO_RESOLVE = ("`", "<<", "IFS")
 SHELL_SET = frozenset(
-    "_ PWD OLDPWD RANDOM SRANDOM SECONDS LINENO REPLY OPTARG OPTIND HISTCMD"
-    " EPOCHSECONDS EPOCHREALTIME BASHPID PPID UID EUID GROUPS FUNCNAME"
-    " SHELLOPTS MAPFILE PIPESTATUS DIRSTACK COPROC".split()
+    {"_", "PWD", "OLDPWD", "RANDOM", "SRANDOM", "SECONDS", "LINENO", "REPLY"}
+    | {"OPTARG", "OPTIND", "HISTCMD", "EPOCHSECONDS", "EPOCHREALTIME", "BASHPID"}
+    | {"PPID", "UID", "EUID", "GROUPS", "FUNCNAME", "SHELLOPTS", "MAPFILE"}
+    | {"PIPESTATUS", "DIRSTACK", "COPROC"}
 )
 RESETS = ("eval", "source", ".")
 COMPOUND = frozenset(
-    "if then else elif fi while until for select do done case esac function { }".split()
+    {"if", "then", "else", "elif", "fi", "while", "until", "for", "select"}
+    | {"do", "done", "case", "esac", "function", "{", "}"}
 )
 KEEPS_ASSIGNMENT: tuple[str | None, ...] = (None, ";", "\n", "&&")
 REDIRECT = re.compile(r"(?:\d*|&)(?:>>?|<)(&(?:\d+|-)|/dev/null)?")
@@ -196,11 +198,10 @@ def _drop_mentioned(names: dict[str, str], text: str) -> None:
 def _apply_assignment(
     state: _ShellWordState,
     parts: list[WordPart],
+    match: re.Match[str],
     number: int | None,
     sure: bool,
 ) -> None:
-    match = assignment(parts)
-    assert match is not None
     name = match.group(1)
     raw = "".join(text for text, _ in parts)
     _drop_mentioned(state.names, raw[match.end() :])
@@ -240,8 +241,9 @@ def _flush_simple(
         and op in KEEPS_ASSIGNMENT
     )
     for parts in simple:
-        if lead and assignment(parts):
-            _apply_assignment(state, parts, number, sure)
+        match = assignment(parts) if lead else None
+        if match is not None:
+            _apply_assignment(state, parts, match, number, sure)
             continue
         raw = "".join(text for text, _ in parts)
         if lead and raw in RESETS:
@@ -302,7 +304,8 @@ def _parse_opening_assignments(
             break
         for parts in words:
             match = assignment(parts)
-            assert match is not None
+            if match is None:
+                return None
             name = match.group(1)
             value = parts[0][0][match.end() :] + "".join(t for t, _ in parts[1:])
             unrecorded = bool(UNRECORDED_VALUE.search(value)) and not (

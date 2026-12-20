@@ -33,8 +33,9 @@ NO_PATH_COMMANDS = ("echo", "true")
 FIND = "find"
 FIND_OPTIONS = ("-H", "-L", "-P")
 FIND_REFUSED = frozenset(
-    "-exec -execdir -ok -okdir -delete -fprint -fprint0 -fprintf -fls"
-    " -anewer -cnewer -samefile -files0-from -f -D".split()
+    {"-exec", "-execdir", "-ok", "-okdir", "-delete", "-fprint", "-fprint0"}
+    | {"-fprintf", "-fls", "-anewer", "-cnewer", "-samefile", "-files0-from"}
+    | {"-f", "-D"}
 )
 FIND_REFUSED_PREFIXES = ("-newer", "-O")
 WIDE_SEQUENCE_OPS = (";", "&&", "||")
@@ -44,8 +45,9 @@ END_OF_FLAGS = "--"
 SEQUENCE_OPS = (";", "&&")
 CD = "cd"
 ENV_SENSITIVE = frozenset(
-    "PATH IFS CDPATH HOME ENV PWD OLDPWD SHELLOPTS GLOBIGNORE PS4 POSIXLY_CORRECT"
-    " TMPDIR LANG LANGUAGE NLSPATH TZ".split()
+    {"PATH", "IFS", "CDPATH", "HOME", "ENV", "PWD", "OLDPWD", "SHELLOPTS"}
+    | {"GLOBIGNORE", "PS4", "POSIXLY_CORRECT", "TMPDIR", "LANG", "LANGUAGE"}
+    | {"NLSPATH", "TZ"}
 )
 ENV_SENSITIVE_PREFIXES = ("LD_", "LC_", "GREP_", "BASH", "DYLD_")
 SAFE_LITERAL = re.compile(r"\A[A-Za-z0-9._:,+=@%-]+\Z")
