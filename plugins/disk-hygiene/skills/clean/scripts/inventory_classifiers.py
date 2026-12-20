@@ -292,7 +292,7 @@ class ProcLivenessAdapter:
                 resolved = str(lock_file.resolve())
                 if resolved in self._running:
                     return True
-            except OSError:
+            except (OSError, RuntimeError):
                 pass
         if self._proc_locks:
             dev_ino = _stat_dev_ino(lock_file)
@@ -345,12 +345,19 @@ def _liveness_from_running(
     return ProcLivenessAdapter(running=running)
 
 
+def _resolve_safe(path: Path) -> Path:
+    try:
+        return path.resolve()
+    except (OSError, RuntimeError):
+        return path
+
+
 def _scan_dir_links(directory: Path, found: dict[str, str]) -> None:
     try:
         with os.scandir(directory) as entries:
             for entry in entries:
                 if entry.is_symlink():
-                    found.setdefault(str(Path(entry.path).resolve()), entry.path)
+                    found.setdefault(str(_resolve_safe(Path(entry.path))), entry.path)
     except OSError:
         pass
 
@@ -672,7 +679,7 @@ class SupersededVersionClassifier:
         group: _VersionGroupContext,
     ) -> Classification:
         use = self._liveness.version_use(path)
-        target = _in_use(path.resolve(), group.links)
+        target = _in_use(_resolve_safe(path), group.links)
         disposition = "KEEP"
         evidence: dict[str, Any] | None = None
         if name == group.newest:

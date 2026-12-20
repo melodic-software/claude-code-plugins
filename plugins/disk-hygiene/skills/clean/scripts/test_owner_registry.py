@@ -19,6 +19,8 @@ from pathlib import Path, PurePosixPath
 from typing import Any
 from unittest import mock
 
+import inventory_classifiers
+
 SCRIPTS = Path(__file__).resolve().parent
 ENGINE_PATH = SCRIPTS / "hygiene.py"
 _spec = importlib.util.spec_from_file_location("hygiene", ENGINE_PATH)
@@ -795,6 +797,42 @@ class BaselinePolicyUnchangedTest(unittest.TestCase):
         self.assertEqual(["baseline"], with_registry["policy_sources"])
         for key in ("protected_exact_names", "protected_name_globs", "hints"):
             self.assertEqual(POLICY[key], with_registry[key], key)
+
+
+class SupersededVersionCyclicSymlinkTest(unittest.TestCase):
+    def test_cyclic_launcher_symlink_does_not_abort_classification(self) -> None:
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            home = root / "home"
+            launcher_dir = home / ".local" / "bin"
+            launcher_dir.mkdir(parents=True)
+            versions_dir = home / "tool" / "versions"
+            old_ver = versions_dir / "1.0.0"
+            new_ver = versions_dir / "2.0.0"
+            old_ver.mkdir(parents=True)
+            new_ver.mkdir(parents=True)
+
+            (launcher_dir / "loop").symlink_to("loop")
+            active_link = launcher_dir / "tool"
+            active_link.symlink_to(old_ver)
+
+            classifier = inventory_classifiers.SupersededVersionClassifier()
+            ctx = inventory_classifiers.WalkContext(
+                target=versions_dir,
+                home=home,
+                tmp_dir=root / "tmp",
+                claude_dir=None,
+                now=0.0,
+                liveness=inventory_classifiers.InMemoryLivenessAdapter(),
+            )
+            classifier.prepare(ctx)
+            classified = classifier.classify_parent(versions_dir)
+
+            self.assertEqual(classified[str(old_ver)].disposition, "KEEP")
+            self.assertEqual(
+                classified[str(old_ver)].evidence, {"symlink": str(active_link)}
+            )
+            self.assertEqual(classified[str(new_ver)].disposition, "KEEP")
 
 
 if __name__ == "__main__":
