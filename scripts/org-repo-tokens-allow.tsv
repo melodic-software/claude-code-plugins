@@ -76,7 +76,6 @@ plugins/javascript-format/git-hooks/entries.json	melodic-software/claude-code-pl
 plugins/kindle-dedrm/README.md	melodic-software/claude-code-plugins	1	names this marketplace's own repository (install, issue target or example)
 plugins/knowledge/schemas/knowledge.schema.json	melodic-software/claude-code-plugins	1	schema $id or $ref naming this marketplace's published schema
 plugins/markdown-format/git-hooks/entries.json	melodic-software/claude-code-plugins	1	shipped default lefthook remote; install.mjs uses the installed marketplace's git URL when it has one
-plugins/miro/README.md	melodic-software/dotfiles	2	link to another repository of the publishing organization, cited for a reader
 plugins/miro/server/package-lock.json	melodic-software/miro-mcp	2	npm package name of the bundled server (publisher metadata)
 plugins/miro/server/package.json	melodic-software/miro-mcp	1	npm package name of the bundled server (publisher metadata)
 plugins/multi-agent/schemas/multi-agent.schema.json	melodic-software/claude-code-plugins	1	schema $id or $ref naming this marketplace's published schema
