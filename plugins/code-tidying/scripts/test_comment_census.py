@@ -55,9 +55,9 @@ def _watchdog_fire():
 '''
 
 
-def _clear_readonly(func, path, _error):  # noqa: ANN001 - shutil callback signature
+def _clear_readonly(func, path, _error):
     """Retry a removal that failed because Windows marked the file read-only (git's object store)."""
-    os.chmod(path, stat.S_IWRITE)
+    Path(path).chmod(stat.S_IWRITE)
     func(path)
 
 
@@ -96,7 +96,7 @@ def fixture(tmp: Path) -> None:
 def run(
     *args: str, cwd: Path, python_flags: tuple[str, ...] = ()
 ) -> subprocess.CompletedProcess:
-    return subprocess.run(
+    return subprocess.run(  # noqa: S603  # invokes script under test with sys.executable
         [sys.executable, *python_flags, str(SCRIPT), *args],
         capture_output=True,
         text=True,
@@ -260,7 +260,7 @@ class SccArgv(unittest.TestCase):
             "PATH": f"{shim_dir}{os.pathsep}{os.environ.get('PATH', '')}",
             "FAKE_SCC_ARGV": str(argv_file),
         }
-        p = subprocess.run(
+        p = subprocess.run(  # noqa: S603  # invokes script under test with sys.executable
             [sys.executable, str(SCRIPT), ".", "--json", "--layer", "scc"],
             capture_output=True,
             text=True,
@@ -274,9 +274,10 @@ class SccArgv(unittest.TestCase):
         paths = argv[argv.index("--") + 1 :]
         self.assertTrue(paths, "no files reached scc")
         self.assertTrue(
-            all(os.path.isabs(a) or a.startswith("." + os.sep) for a in paths), paths
+            all(Path(a).is_absolute() or a.startswith("." + os.sep) for a in paths),
+            paths,
         )
-        self.assertIn(os.path.join(".", "-o=evil.py"), paths)
+        self.assertIn(f".{os.sep}-o=evil.py", paths)
         self.assertNotIn("-o=evil.py", argv[: argv.index("--")])
         self.assertFalse((tmp / "evil.py").exists())
 
@@ -318,7 +319,7 @@ class Degradation(unittest.TestCase):
         self.addCleanup(rmtree_force, tmp)
         fixture(tmp)
         env = {**os.environ, "PATH": str(tmp), "PYTHONPATH": str(tmp)}
-        p = subprocess.run(
+        p = subprocess.run(  # noqa: S603  # invokes script under test with sys.executable
             [sys.executable, "-S", str(SCRIPT), ".", "--layer", "pygments"],
             capture_output=True,
             text=True,
@@ -355,18 +356,20 @@ class Degradation(unittest.TestCase):
         )
         repo = tmp / "repo"
         repo.mkdir()
+        git = shutil.which("git")
+        assert git is not None
         env = git_env()
-        subprocess.run(["git", "init", "-q", str(repo)], check=True, env=env)
+        subprocess.run([git, "init", "-q", str(repo)], check=True, env=env)  # noqa: S603  # temp test repo git init
         (repo / "README.md").write_text("# no code file here\n")
-        subprocess.run(["git", "-C", str(repo), "add", "-A"], check=True, env=env)
-        subprocess.run(
-            ["git", "-C", str(repo), "commit", "-q", "-m", "init"],
+        subprocess.run([git, "-C", str(repo), "add", "-A"], check=True, env=env)  # noqa: S603  # temp test repo git add
+        subprocess.run(  # noqa: S603  # temp test repo git commit
+            [git, "-C", str(repo), "commit", "-q", "-m", "init"],
             check=True,
             env=env,
         )
         env["PATH"] = f"{bin_dir}{os.pathsep}{env.get('PATH', '')}"
         env["PYTHONPATH"] = f"{blocked}{os.pathsep}{env.get('PYTHONPATH', '')}"
-        p = subprocess.run(
+        p = subprocess.run(  # noqa: S603  # invokes script under test with sys.executable
             [sys.executable, str(SCRIPT), ".", "--json"],
             capture_output=True,
             text=True,
@@ -385,19 +388,21 @@ class Degradation(unittest.TestCase):
         self.addCleanup(rmtree_force, tmp)
         repo = tmp / "repo"
         repo.mkdir()
+        git = shutil.which("git")
+        assert git is not None
         env = git_env(
-            PATH=f"{tmp}{os.pathsep}{Path(shutil.which('git')).parent}",
+            PATH=f"{tmp}{os.pathsep}{Path(git).parent}",
             PYTHONPATH=str(tmp),
         )
-        subprocess.run(["git", "init", "-q", str(repo)], check=True, env=env)
+        subprocess.run([git, "init", "-q", str(repo)], check=True, env=env)  # noqa: S603  # temp test repo git init
         (repo / "README.md").write_text("# no code file here\n")
-        subprocess.run(["git", "-C", str(repo), "add", "-A"], check=True, env=env)
-        subprocess.run(
-            ["git", "-C", str(repo), "commit", "-q", "-m", "init"],
+        subprocess.run([git, "-C", str(repo), "add", "-A"], check=True, env=env)  # noqa: S603  # temp test repo git add
+        subprocess.run(  # noqa: S603  # temp test repo git commit
+            [git, "-C", str(repo), "commit", "-q", "-m", "init"],
             check=True,
             env=env,
         )
-        p = subprocess.run(
+        p = subprocess.run(  # noqa: S603  # invokes script under test with sys.executable
             [sys.executable, "-S", str(SCRIPT), ".", "--json"],
             capture_output=True,
             text=True,
@@ -412,15 +417,17 @@ class Degradation(unittest.TestCase):
     def test_tracked_subdirectory_target_lists_its_files(self):
         tmp = Path(tempfile.mkdtemp())
         self.addCleanup(rmtree_force, tmp)
+        git = shutil.which("git")
+        assert git is not None
         env = git_env()
-        subprocess.run(["git", "init", "-q", str(tmp)], check=True, env=env)
+        subprocess.run([git, "init", "-q", str(tmp)], check=True, env=env)  # noqa: S603  # temp test repo git init
         sub = tmp / "plugins" / "thing"
         sub.mkdir(parents=True)
         (sub / "m.py").write_text(MOD_PY)
         (tmp / "top.py").write_text(MOD_PY)
-        subprocess.run(["git", "-C", str(tmp), "add", "-A"], check=True, env=env)
-        subprocess.run(
-            ["git", "-C", str(tmp), "commit", "-q", "-m", "init"],
+        subprocess.run([git, "-C", str(tmp), "add", "-A"], check=True, env=env)  # noqa: S603  # temp test repo git add
+        subprocess.run(  # noqa: S603  # temp test repo git commit
+            [git, "-C", str(tmp), "commit", "-q", "-m", "init"],
             check=True,
             env=env,
         )
@@ -429,7 +436,7 @@ class Degradation(unittest.TestCase):
         rep = json.loads(p.stdout)
         self.assertEqual(
             [r["path"] for r in rep["files"]],
-            [os.path.join("plugins", "thing", "m.py")],
+            [str(Path("plugins") / "thing" / "m.py")],
             rep["files"],
         )
 
@@ -712,7 +719,7 @@ class SharedExtensionList(unittest.TestCase):
         self.addCleanup(rmtree_force, lone)
         shutil.copy(SCRIPT, lone / "comment-census.py")
         (lone / "m.py").write_text(MOD_PY)
-        p = subprocess.run(
+        p = subprocess.run(  # noqa: S603  # invokes script under test with sys.executable
             [sys.executable, str(lone / "comment-census.py"), str(lone)],
             capture_output=True,
             text=True,

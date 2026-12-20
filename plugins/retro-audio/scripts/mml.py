@@ -14,17 +14,18 @@ by 1.5. t sets tempo, o sets octave, l sets the default length, v sets volume
 import argparse
 import sys
 from pathlib import Path
+from typing import Any
 
 sys.path.insert(0, str(Path(__file__).parent))
-import presets  # noqa: E402
-import tone  # noqa: E402
-import wav  # noqa: E402
+import presets
+import tone
+import wav
 
 SEMITONE = {"c": 0, "d": 2, "e": 4, "f": 5, "g": 7, "a": 9, "b": 11}
 SETTINGS = {"t": "tempo", "o": "octave", "l": "length", "v": "volume", "@": "program"}
 
 
-def _number(text, index):
+def _number(text: str, index: int) -> tuple[float | None, int]:
     end = index
     while end < len(text) and text[end].isdigit():
         end += 1
@@ -33,92 +34,119 @@ def _number(text, index):
     return float(text[index:end]), end
 
 
-def _seconds(tempo, length, dotted):
+def _seconds(tempo: float, length: float, dotted: bool) -> float:
     span = (60 / tempo) * (4 / length)
     return span * 1.5 if dotted else span
 
 
-def _hz(octave, name, accidental):
+def _hz(octave: int, name: str, accidental: int) -> float:
     midi = 12 * (octave + 1) + SEMITONE[name] + accidental
     return 440 * 2 ** ((midi - 69) / 12)
 
 
-def _voice(program, chip):
+def _voice(program: int, chip: dict[str, Any]) -> tuple[str, float]:
     if program == 0:
         return chip["bass_wave"], 0.5
     return "pulse", chip["duties"][min(program, len(chip["duties"])) - 1]
 
 
-def _parse_channel(text, chip):
-    state = {"tempo": 120.0, "octave": 4, "length": 4.0, "volume": 10.0, "program": 2}
-    notes = []
+def _parse_setting(text: str, index: int, char: str, state: dict[str, Any]) -> int:
+    value, index = _number(text, index + 1)
+    if value is None:
+        raise ValueError(f"missing number after {char}")
+    if char in "tl" and value <= 0:
+        raise ValueError(f"{char} must be greater than zero")
+    state[SETTINGS[char]] = int(value) if char in "o@" else value
+    return index
 
-    def parse(index):
-        while index < len(text):
-            char = text[index]
-            if char.isspace():
-                index += 1
-            elif char == "]":
-                return index
-            elif char == "[":
-                start = len(notes)
-                index = parse(index + 1)
-                if index >= len(text) or text[index] != "]":
-                    raise ValueError("unclosed [ repeat")
-                count, index = _number(text, index + 1)
-                if count is not None and count < 1:
-                    raise ValueError("repeat count must be at least 1")
-                notes[start:] = notes[start:] * (2 if count is None else int(count))
-            elif char in SETTINGS:
-                value, index = _number(text, index + 1)
-                if value is None:
-                    raise ValueError(f"missing number after {char}")
-                if char in "tl" and value <= 0:
-                    raise ValueError(f"{char} must be greater than zero")
-                state[SETTINGS[char]] = int(value) if char in "o@" else value
-            elif char == "<":
-                state["octave"] = max(0, state["octave"] - 1)
-                index += 1
-            elif char == ">":
-                state["octave"] = min(8, state["octave"] + 1)
-                index += 1
-            elif char in SEMITONE or char in "rn":
-                index += 1
-                accidental = 0
-                if char in SEMITONE and index < len(text) and text[index] in "#+-":
-                    accidental = 1 if text[index] in "#+" else -1
-                    index += 1
-                length, index = _number(text, index)
-                if length is None:
-                    length = state["length"]
-                elif length <= 0:
-                    raise ValueError("note length must be greater than zero")
-                dotted = index < len(text) and text[index] == "."
-                if dotted:
-                    index += 1
-                seconds = _seconds(state["tempo"], length, dotted)
-                if char == "n":
-                    wave, duty, hz = "noise", 0.5, _hz(state["octave"], "c", 0)
-                elif char == "r":
-                    wave, duty, hz = "pulse", 0.5, None
-                else:
-                    wave, duty = _voice(state["program"], chip)
-                    hz = _hz(state["octave"], char, accidental)
-                notes.append(
-                    {
-                        "hz": hz,
-                        "seconds": seconds,
-                        "wave": wave,
-                        "duty": duty,
-                        "volume": max(0.0, min(15.0, state["volume"])) / 15 * 0.8,
-                        "noise": char == "n",
-                    }
-                )
-            else:
-                raise ValueError(f"unexpected {char!r} in score")
-        return index
 
-    end = parse(0)
+def _parse_note(
+    text: str,
+    index: int,
+    char: str,
+    state: dict[str, Any],
+    chip: dict[str, Any],
+) -> tuple[dict[str, Any], int]:
+    index += 1
+    accidental = 0
+    if char in SEMITONE and index < len(text) and text[index] in "#+-":
+        accidental = 1 if text[index] in "#+" else -1
+        index += 1
+    length, index = _number(text, index)
+    if length is None:
+        length = state["length"]
+    elif length <= 0:
+        raise ValueError("note length must be greater than zero")
+    dotted = index < len(text) and text[index] == "."
+    if dotted:
+        index += 1
+    seconds = _seconds(state["tempo"], length, dotted)
+    if char == "n":
+        wave, duty, hz = "noise", 0.5, _hz(state["octave"], "c", 0)
+    elif char == "r":
+        wave, duty, hz = "pulse", 0.5, None
+    else:
+        wave, duty = _voice(state["program"], chip)
+        hz = _hz(state["octave"], char, accidental)
+    note: dict[str, Any] = {
+        "hz": hz,
+        "seconds": seconds,
+        "wave": wave,
+        "duty": duty,
+        "volume": max(0.0, min(15.0, state["volume"])) / 15 * 0.8,
+        "noise": char == "n",
+    }
+    return note, index
+
+
+def _parse_sequence(
+    text: str,
+    index: int,
+    state: dict[str, Any],
+    chip: dict[str, Any],
+    notes: list[dict[str, Any]],
+) -> int:
+    while index < len(text):
+        char = text[index]
+        if char.isspace():
+            index += 1
+        elif char == "]":
+            return index
+        elif char == "[":
+            start = len(notes)
+            index = _parse_sequence(text, index + 1, state, chip, notes)
+            if index >= len(text) or text[index] != "]":
+                raise ValueError("unclosed [ repeat")
+            count, index = _number(text, index + 1)
+            if count is not None and count < 1:
+                raise ValueError("repeat count must be at least 1")
+            notes[start:] = notes[start:] * (2 if count is None else int(count))
+        elif char in SETTINGS:
+            index = _parse_setting(text, index, char, state)
+        elif char == "<":
+            state["octave"] = max(0, state["octave"] - 1)
+            index += 1
+        elif char == ">":
+            state["octave"] = min(8, state["octave"] + 1)
+            index += 1
+        elif char in SEMITONE or char in "rn":
+            note, index = _parse_note(text, index, char, state, chip)
+            notes.append(note)
+        else:
+            raise ValueError(f"unexpected {char!r} in score")
+    return index
+
+
+def _parse_channel(text: str, chip: dict[str, Any]) -> list[dict[str, Any]]:
+    state: dict[str, Any] = {
+        "tempo": 120.0,
+        "octave": 4,
+        "length": 4.0,
+        "volume": 10.0,
+        "program": 2,
+    }
+    notes: list[dict[str, Any]] = []
+    end = _parse_sequence(text, 0, state, chip, notes)
     if end < len(text):
         raise ValueError("unmatched ] in score")
     return notes
@@ -158,7 +186,7 @@ def _render_notes(notes, rate):
     samples = []
     noise = tone.Noise(seed=len(notes) + 3)
     for note in notes:
-        count = int(round(note["seconds"] * rate))
+        count = round(note["seconds"] * rate)
         if note["hz"] is None:
             samples.extend([0.0] * count)
             continue

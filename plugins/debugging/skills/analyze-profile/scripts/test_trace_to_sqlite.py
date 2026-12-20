@@ -22,8 +22,18 @@ TRACE = FIXTURES / "render.trace.json"
 HEAP = FIXTURES / "session-cache.heapsnapshot"
 
 
+_COUNT_SQL = {
+    "meta": "SELECT COUNT(*) FROM meta",
+    "events": "SELECT COUNT(*) FROM events",
+    "frames": "SELECT COUNT(*) FROM frames",
+    "samples": "SELECT COUNT(*) FROM samples",
+    "nodes": "SELECT COUNT(*) FROM nodes",
+    "edges": "SELECT COUNT(*) FROM edges",
+}
+
+
 def run(*args, cwd=None):
-    return subprocess.run(
+    return subprocess.run(  # noqa: S603  # invokes trace_to_sqlite.py under test with sys.executable
         [sys.executable, str(SCRIPT), *map(str, args)],
         capture_output=True,
         text=True,
@@ -34,7 +44,7 @@ def run(*args, cwd=None):
 
 def count(db, table):
     with contextlib.closing(sqlite3.connect(db)) as con:
-        return con.execute(f"SELECT COUNT(*) FROM {table}").fetchone()[0]
+        return con.execute(_COUNT_SQL[table]).fetchone()[0]
 
 
 def query(db, sql, params=()):
