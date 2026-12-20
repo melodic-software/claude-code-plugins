@@ -111,12 +111,13 @@ def collect_files_and_lanes(
 
 def _resolve_trusted_humans(req: RiskGateRequest) -> Collection[int]:
     trusted = req.trusted_humans
-    if isinstance(trusted, Collection):
-        return trusted
-    user = json_object(req.pr.get("user"))
-    if user.get("type") != "User" or type(user.get("id")) is not int:
-        return ()
-    return trusted()
+    if callable(trusted):
+        user = json_object(req.pr.get("user"))
+        if user.get("type") != "User" or type(user.get("id")) is not int:
+            return ()
+        resolved: Any = trusted()
+        return resolved
+    return trusted
 
 
 def build_and_score_risk(
