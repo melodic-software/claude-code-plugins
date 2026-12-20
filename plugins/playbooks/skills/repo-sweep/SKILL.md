@@ -1,6 +1,6 @@
 ---
-description: "Run the hygiene catalog through one repo on one branch and resumable draft PR checklist (one commit per step, `/clear` between steps). Actions: `plan` (selection page, draft PR), `next` (first unticked step), `review` (file last-step skill defects). Use when: 'repo sweep', 'run the hygiene playbook', 'next sweep step'."
-argument-hint: "[plan|next|review]"
+description: "Run the hygiene catalog through one repo on one branch and resumable draft PR checklist (one commit per step, `/clear` between steps) or audit many repos in one pass. Actions: `plan`, `next` (first unticked step), `audit` (single-pass fleet audit), `review`. Use when: 'repo sweep', 'a hygiene playbook', 'fleet sweeps'."
+argument-hint: "[plan|next|audit|review] [--fleet|--repo <repo>|--from-audit <dir>]"
 user-invocable: true
 disable-model-invocation: false
 metadata:
@@ -19,7 +19,8 @@ default checked state, and override text; changing a sweep means editing the cat
 | Invocation | Action | Procedure |
 |---|---|---|
 | `/playbooks:repo-sweep plan` | Recommend per entry, open the selection page, create the sweep branch and draft PR | [reference/plan.md](reference/plan.md) |
-| `/playbooks:repo-sweep next` | Run the first unticked step: audit, review findings with the user, fix, one commit, tick | [reference/next.md](reference/next.md) |
+| `/playbooks:repo-sweep next [--from-audit <run-dir>]` | Run the first unticked step: audit (or read `<run-dir>/ranked-<repo>.md` and `duplicates.md`), review findings with the user, fix, one commit, tick | [reference/next.md](reference/next.md) |
+| `/playbooks:repo-sweep audit [--fleet\|--repo <r>\|--owner <o>\|--repos-from <f>]` | Run read-only audit steps across all selected repositories in one pass (no `/clear` between steps; writes `<run-dir>/ranked-<repo>.md` and `duplicates.md`) | [reference/fleet-audit.md](reference/fleet-audit.md) |
 | `/playbooks:repo-sweep review` | Ask the user what went wrong, dispatch an independent reviewer on the last step, merge both lists, audit and file each problem after approval | [reference/review.md](reference/review.md) |
 
 No argument: run `${CLAUDE_SKILL_DIR}/scripts/state.sh` (below). Exit 10 or 11 means `plan`; exit 0
@@ -55,7 +56,7 @@ error everywhere; codes 10 and up carry the meanings below; any other non-zero c
 
 | Script | Does | Exit codes |
 |---|---|---|
-| `catalog.sh <catalog>` | TSV per entry: id, phase, skills, args, checked, issue, applies-when, prime (`false` skips orchestrate/use-your-skills in `next`). `--override <id>` / `--notes <id>` print that block | 1 duplicate id, entry with no `- skill:` line, unknown id |
+| `catalog.sh [--fleet-audit] <catalog>` | TSV per entry: id, phase, skills, args, checked, issue, applies-when, prime (`false` skips orchestrate/use-your-skills in `next`). `--fleet-audit` keeps only read-only entries tagged `- fleet-audit: true`. `--override <id>` / `--notes <id>` print that block | 1 duplicate id, entry with no `- skill:` line, unknown id |
 | `skill-version.sh [--dir <loaded-dir>] <skill>...` | `<skill>@<version>`. `plugin:skill`: with `--dir` before it, the version of the copy the session loaded, from the nearest `plugin.json` or the plugin cache path, naming on stderr a version that differs from the install record; else the installed plugin's version, `@unknown` when not installed. `REPO_SWEEP_PLUGIN_DIRS` (colon-separated, as passed to `--plugin-dir`) overrides the install record. Bare name: `@personal` or `@project` when a skill of that name there replaces the bundled one, else `@builtin-<claude --version>`, `@unknown` when that prints none | 2 `--dir` with no value or no skill after it |
 | `history.sh <catalog>` | TSV id, recommendation (`run`, `rerun`, `rerun-optional`), reason, from merged sweep PRs then `Playbook-Step` trailers | 1 catalog error |
 | `render.sh --checklist <catalog> <selection-line> [<recs-tsv>]` | The PR checklist block plus `Not run:` | 1 bad id, selection, or TSV |
@@ -78,7 +79,8 @@ repository, and skip the override check in `plan` with that said.
 entry id; `- skill:` one or more skill names, comma-separated, run in order, each `plugin:skill`
 or a bare name for a skill bundled with Claude Code; `- args:`,
 `- applies-when:`, `- checked: true|false`, optional `- prime: false` (omit or any other value
-means `next` invokes orchestrate and use-your-skills), optional `- issue:` one line each; optional
+means `next` invokes orchestrate and use-your-skills), optional `- fleet-audit: true` (marks a
+read-only audit entry included in `audit` multi-repo passes), optional `- issue:` one line each; optional
 `#### Override` and `#### Notes` blocks. `##` phase headings group entries for display only.
 Arguments in angle brackets are resolved per repo before the step runs.
 
@@ -130,8 +132,13 @@ One `Playbook-Step` per skill the step ran.
 
 ## Repo order
 
-The order across repositories is the operator's; `plan` does not choose it, and nothing tracks
-which repository is next.
+Single-repository writes stay one worktree and one pull request per repository; the fix order across
+repositories is the operator's, and `plan` does not choose it. To audit many repositories before
+opening per-repository sweeps, run `/playbooks:repo-sweep audit` ([reference/fleet-audit.md](reference/fleet-audit.md)):
+it runs read-only audit steps across all selected repositories in one pass with no `/clear` between
+steps and writes one ranked findings file per repository (`ranked-<repo-slug>.md`) plus one
+cross-repository duplicates file (`duplicates.md`) under the run directory for `next --from-audit`
+to consume.
 
 ## Boundary, the built-in `SendUserFile` tool
 

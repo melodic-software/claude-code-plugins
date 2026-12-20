@@ -69,6 +69,12 @@
       "description": "When a change repeated across many sites gets a script or tool. deterministic (default): only for a mechanical transformation. non-trivial: for any non-trivial repeated change, using an established codemod tool. A repository's <home>/discipline.yaml lever_scope key overrides it.",
       "default": "deterministic",
       "options": ["deterministic", "non-trivial"]
+    },
+    "sweep_all_write_guard_enabled": {
+      "type": "boolean",
+      "title": "Sweep-all audit write guard",
+      "description": "Whether the PreToolUse write guard blocks file-writing tools and mutating shell commands inside armed /discipline:sweep-all audit subagents (default: true). Disabling falls back to after-the-fact working-tree verification only.",
+      "default": true
     }
   }
 }
