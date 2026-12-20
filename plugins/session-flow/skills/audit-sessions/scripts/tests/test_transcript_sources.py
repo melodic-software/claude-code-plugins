@@ -171,7 +171,7 @@ SCRIPT = PLUGIN_SCRIPTS / "transcript_sources.py"
 def cli(
     *args: str, stdin: str = "", env: dict | None = None
 ) -> subprocess.CompletedProcess[str]:
-    return subprocess.run(
+    return subprocess.run(  # noqa: S603 -- test invokes local transcript_sources.py with sys.executable
         [sys.executable, str(SCRIPT), *args],
         input=stdin,
         capture_output=True,
@@ -329,7 +329,7 @@ def test_load_expands_a_home_relative_sources_path(tmp_path):
 
 def test_local_config_dir_expands_a_home_relative_sources_file(tmp_path):
     (tmp_path / "sources.json").write_text(json.dumps(fleet()), encoding="utf-8")
-    done = subprocess.run(
+    done = subprocess.run(  # noqa: S603 -- test invokes local transcript_sources.py with sys.executable
         [
             sys.executable,
             str(SCRIPT),
@@ -566,7 +566,7 @@ def test_local_config_dir_prints_a_home_relative_config_dir_expanded(tmp_path):
     data = fleet()
     data["sources"][0]["config_dir"] = "~/cc"
     (tmp_path / "sources.json").write_text(json.dumps(data), encoding="utf-8")
-    done = subprocess.run(
+    done = subprocess.run(  # noqa: S603 -- test invokes local transcript_sources.py with sys.executable
         [
             sys.executable,
             str(SCRIPT),
