@@ -791,4 +791,45 @@ expect_both "git config --unset core.hooksPath (allowed)" 0 \
   --command "git config --unset core.hooksPath"
 expect_both "git config user.name core.hooksPath (another key, allowed)" 0 \
   --command "git config user.name core.hooksPath"
+
+run "SKIP_PLUGIN_GIT_HOOKS=1 git commit (inline POSIX, blocked)" "SKIP_PLUGIN_GIT_HOOKS=1 git commit -m test" 2
+run "SKIP_PLUGIN_GIT_HOOKS=all git push (inline POSIX all, blocked)" "SKIP_PLUGIN_GIT_HOOKS=all git push" 2
+run "SKIP_PLUGIN_GIT_HOOKS=bash-format-lint git commit (inline named, blocked)" "SKIP_PLUGIN_GIT_HOOKS=bash-format-lint git commit -m test" 2
+run "export SKIP_PLUGIN_GIT_HOOKS=1 (standalone export, blocked)" "export SKIP_PLUGIN_GIT_HOOKS=1" 2
+run "export SKIP_PLUGIN_GIT_HOOKS=word-check && git commit (export compound, blocked)" "export SKIP_PLUGIN_GIT_HOOKS=word-check && git commit -m test" 2
+run "env SKIP_PLUGIN_GIT_HOOKS=1 git commit (env prefix, blocked)" "env SKIP_PLUGIN_GIT_HOOKS=1 git commit -m test" 2
+run "env -u FOO SKIP_PLUGIN_GIT_HOOKS=all git push (env flags + var, blocked)" "env -u FOO SKIP_PLUGIN_GIT_HOOKS=all git push" 2
+run "declare -x SKIP_PLUGIN_GIT_HOOKS=1 (declare -x, blocked)" "declare -x SKIP_PLUGIN_GIT_HOOKS=1" 2
+run "typeset -x SKIP_PLUGIN_GIT_HOOKS=all (typeset -x, blocked)" "typeset -x SKIP_PLUGIN_GIT_HOOKS=all" 2
+run "bash -c 'SKIP_PLUGIN_GIT_HOOKS=1 git commit -m x' (nested sh -c, blocked)" "bash -c 'SKIP_PLUGIN_GIT_HOOKS=1 git commit -m x'" 2
+run "SKIP_PLUGIN_GIT_HOOKS=\$V git commit (dynamic value, blocked)" "SKIP_PLUGIN_GIT_HOOKS=\$V git commit -m test" 2
+run "SKIP_PLUGIN_GIT_HOOKS=0 git commit (explicit 0, allowed)" "SKIP_PLUGIN_GIT_HOOKS=0 git commit -m test" 0
+run "SKIP_PLUGIN_GIT_HOOKS=false git commit (explicit false, allowed)" "SKIP_PLUGIN_GIT_HOOKS=false git commit -m test" 0
+run "SKIP_PLUGIN_GIT_HOOKS='' git commit (clearing empty, allowed)" "SKIP_PLUGIN_GIT_HOOKS='' git commit -m test" 0
+run "unset SKIP_PLUGIN_GIT_HOOKS (unset, allowed)" "unset SKIP_PLUGIN_GIT_HOOKS" 0
+run "env -u SKIP_PLUGIN_GIT_HOOKS git commit (env -u, allowed)" "env -u SKIP_PLUGIN_GIT_HOOKS git commit -m test" 0
+run "echo SKIP_PLUGIN_GIT_HOOKS=1 (non-assignment arg, allowed)" "echo SKIP_PLUGIN_GIT_HOOKS=1" 0
+run "git commit -m 'SKIP_PLUGIN_GIT_HOOKS=1' (commit message literal, allowed)" "git commit -m 'SKIP_PLUGIN_GIT_HOOKS=1'" 0
+run "grep SKIP_PLUGIN_GIT_HOOKS lib/git-hooks/dispatcher.mjs (read grep, allowed)" "grep SKIP_PLUGIN_GIT_HOOKS lib/git-hooks/dispatcher.mjs" 0
+run "OTHER_SKIP_PLUGIN_GIT_HOOKS=1 git commit (different var name, allowed)" "OTHER_SKIP_PLUGIN_GIT_HOOKS=1 git commit -m test" 0
+
+run_pwsh "PS: \$env:SKIP_PLUGIN_GIT_HOOKS=1; git commit (blocked)" "\$env:SKIP_PLUGIN_GIT_HOOKS=1; git commit -m x" 2
+run_pwsh "PS: \$env:SKIP_PLUGIN_GIT_HOOKS = 'all' (standalone spaced quoted, blocked)" "\$env:SKIP_PLUGIN_GIT_HOOKS = 'all'" 2
+run_pwsh "PS: \${env:SKIP_PLUGIN_GIT_HOOKS}='bash-format-lint' (braced, blocked)" "\${env:SKIP_PLUGIN_GIT_HOOKS}='bash-format-lint'; git commit -m x" 2
+run_pwsh "PS: \$env:SKIP_PLUGIN_GIT_HOOKS = 0; \$env:SKIP_PLUGIN_GIT_HOOKS = 1 (second sets bypass, blocked)" "\$env:SKIP_PLUGIN_GIT_HOOKS = 0; \$env:SKIP_PLUGIN_GIT_HOOKS = 1" 2
+run_pwsh "PS: Set-Item env:SKIP_PLUGIN_GIT_HOOKS 1 (blocked)" "Set-Item env:SKIP_PLUGIN_GIT_HOOKS 1; git commit -m x" 2
+run_pwsh "PS: Set-Item env:\\SKIP_PLUGIN_GIT_HOOKS all (backslash path, blocked)" "Set-Item env:\\SKIP_PLUGIN_GIT_HOOKS all" 2
+run_pwsh "PS: Set-Item -Path env:SKIP_PLUGIN_GIT_HOOKS -Value word-check (named args, blocked)" "Set-Item -Path env:SKIP_PLUGIN_GIT_HOOKS -Value word-check" 2
+run_pwsh "PS: Set-Item -Value '1' -Path 'env:SKIP_PLUGIN_GIT_HOOKS' (reordered quoted, blocked)" "Set-Item -Value '1' -Path 'env:SKIP_PLUGIN_GIT_HOOKS'" 2
+run_pwsh "PS: si env:SKIP_PLUGIN_GIT_HOOKS 1 (alias, blocked)" "si env:SKIP_PLUGIN_GIT_HOOKS 1" 2
+run_pwsh "PS: [Environment]::SetEnvironmentVariable('SKIP_PLUGIN_GIT_HOOKS','1') (blocked)" "[Environment]::SetEnvironmentVariable('SKIP_PLUGIN_GIT_HOOKS','1')" 2
+run_pwsh "PS: \$env:SKIP_PLUGIN_GIT_HOOKS = \$null (clearing null, allowed)" "\$env:SKIP_PLUGIN_GIT_HOOKS = \$null; git commit -m x" 0
+run_pwsh "PS: \$env:SKIP_PLUGIN_GIT_HOOKS = '' (clearing empty, allowed)" "\$env:SKIP_PLUGIN_GIT_HOOKS = ''; git commit -m x" 0
+run_pwsh "PS: \$env:SKIP_PLUGIN_GIT_HOOKS = 0 (explicit 0, allowed)" "\$env:SKIP_PLUGIN_GIT_HOOKS = 0; git commit -m x" 0
+run_pwsh "PS: \$env:SKIP_PLUGIN_GIT_HOOKS = 'false' (explicit false, allowed)" "\$env:SKIP_PLUGIN_GIT_HOOKS = 'false'; git commit -m x" 0
+run_pwsh "PS: Set-Item env:SKIP_PLUGIN_GIT_HOOKS 0 (explicit 0, allowed)" "Set-Item env:SKIP_PLUGIN_GIT_HOOKS 0; git commit -m x" 0
+run_pwsh "PS: Remove-Item env:SKIP_PLUGIN_GIT_HOOKS (remove, allowed)" "Remove-Item env:SKIP_PLUGIN_GIT_HOOKS; git commit -m x" 0
+run_pwsh "PS: Write-Host '\$env:SKIP_PLUGIN_GIT_HOOKS=1' (quoted literal, allowed)" "Write-Host '\$env:SKIP_PLUGIN_GIT_HOOKS=1'" 0
+run_pwsh "PS: git commit -m '\$env:SKIP_PLUGIN_GIT_HOOKS=1' (commit message literal, allowed)" "git commit -m '\$env:SKIP_PLUGIN_GIT_HOOKS=1'" 0
+run_pwsh "PS: echo \$env:SKIP_PLUGIN_GIT_HOOKS (read var, allowed)" "echo \$env:SKIP_PLUGIN_GIT_HOOKS" 0
 report

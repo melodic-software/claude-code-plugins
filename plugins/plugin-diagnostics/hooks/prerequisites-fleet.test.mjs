@@ -199,4 +199,20 @@ describe("prerequisites-fleet", { skip: !posix && "the claude stub is a POSIX sh
     assert.equal(Boolean(nodeNotice?.async), false);
     assert.equal(prereqFleet?.async, true);
   });
+
+  test("forwards CLAUDE_PLUGIN_OPTION_GIT_HOOKS_AUTO_REFRESH=true only when configured true for a plugin", async () => {
+    const { planProbes } = await import("./prerequisites-fleet.mjs");
+    const f = fleet({
+      plugins: [
+        { ...gated("alpha"), userConfig: { demo_enabled: { type: "boolean", default: true }, git_hooks_auto_refresh: { type: "boolean", default: false } } },
+        { ...gated("beta"), userConfig: { demo_enabled: { type: "boolean", default: true }, git_hooks_auto_refresh: { type: "boolean", default: false } } },
+      ],
+      pluginConfigs: { "alpha@mkt": { options: { git_hooks_auto_refresh: true } } },
+    });
+    const alphaRoot = path.join(f.config, "plugins", "cache", "mkt", "alpha", "1.0.0");
+    const betaRoot = path.join(f.config, "plugins", "cache", "mkt", "beta", "1.0.0");
+    const planned = planProbes([alphaRoot, betaRoot], f.config, [], { PATH: path.join(f.config, "bin"), HOME: f.config });
+    assert.equal(planned.find((p) => p.root === alphaRoot).env.CLAUDE_PLUGIN_OPTION_GIT_HOOKS_AUTO_REFRESH, "true");
+    assert.equal(planned.find((p) => p.root === betaRoot).env.CLAUDE_PLUGIN_OPTION_GIT_HOOKS_AUTO_REFRESH, undefined);
+  });
 });

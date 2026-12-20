@@ -744,5 +744,17 @@ git -C "$REPO" add .githooks .gitattributes
 git -C "$REPO" commit -q -m "add shared hooks" 2>"$WORK/shared.err"
 expect "committing the shared copies passes their own check" "0|" "$?|$(cat "$WORK/shared.err")"
 
+new_repo
+node "$INSTALL" copy --scope local --manager plain --entry pre-commit-content --repo "$REPO" >/dev/null
+printf 'token=%s\n' "$FAKE_GHP" >"$REPO/secret.md"
+git -C "$REPO" add secret.md
+for skip_val in 1 all guardrails-pre-commit-content pre-commit-content; do
+  err="$(SKIP_PLUGIN_GIT_HOOKS="$skip_val" git -C "$REPO" commit -q -m "try bypass" 2>&1)"
+  expect "SKIP_PLUGIN_GIT_HOOKS=$skip_val cannot bypass installed pre-commit-content" "1" "$?"
+  expect "SKIP_PLUGIN_GIT_HOOKS=$skip_val still reports the finding" \
+    "secret.md:1: secret or credential pattern: GitHub PAT" \
+    "$(printf '%s\n' "$err" | head -1)"
+done
+
 echo "pre-commit-content: $PASS passed, $FAIL failed"
 ((FAIL == 0))

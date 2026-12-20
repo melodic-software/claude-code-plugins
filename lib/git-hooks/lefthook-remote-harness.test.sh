@@ -143,5 +143,37 @@ expect "block: an indent lefthook 2.2.2 does not add fails" "$fails" "$(block 2.
 expect "block: an indent deeper than lefthook 2.3.3 adds fails" "$fails" "$(block 2.3.3 "    " fake-remote-lint)"
 expect "block: output naming another job fails" "$fails" "$(block 2.3.3 "  " fake-remote-format)"
 
+out="$(SKIP_PLUGIN_GIT_HOOKS=1 sh "$HERE/../../.lefthook/remote-entry.sh" pre-commit bash-format-remote-format "$WORK/entry.sh" 2>&1)"
+expect "remote-entry bypass: SKIP_PLUGIN_GIT_HOOKS=1 skips formatter/lint job with stderr report and exits 0" \
+  "0|SKIPPED: bash-format-remote-format (SKIP_PLUGIN_GIT_HOOKS=1)" "$?|$out"
+
+out="$(SKIP_PLUGIN_GIT_HOOKS=all sh "$HERE/../../.lefthook/remote-entry.sh" pre-commit bash-format-remote-format "$WORK/entry.sh" 2>&1)"
+expect "remote-entry bypass: SKIP_PLUGIN_GIT_HOOKS=all skips formatter/lint job with stderr report and exits 0" \
+  "0|SKIPPED: bash-format-remote-format (SKIP_PLUGIN_GIT_HOOKS=all)" "$?|$out"
+
+out="$(SKIP_PLUGIN_GIT_HOOKS=bash-format-remote-format sh "$HERE/../../.lefthook/remote-entry.sh" pre-commit bash-format-remote-format "$WORK/entry.sh" 2>&1)"
+expect "remote-entry bypass: named job skips matching formatter/lint job" \
+  "0|SKIPPED: bash-format-remote-format (SKIP_PLUGIN_GIT_HOOKS=bash-format-remote-format)" "$?|$out"
+
+out="$(SKIP_PLUGIN_GIT_HOOKS=other-job sh "$HERE/../../.lefthook/remote-entry.sh" pre-commit bash-format-remote-format "$WORK/entry.sh" 2>&1)"
+expect "remote-entry bypass: non-matching name runs entry normally" \
+  "1|a finding" "$?|$(head -n 1 <<<"$out")"
+
+for skip_val in 1 all guardrails-remote-pre-commit-content pre-commit-content; do
+  out="$(SKIP_PLUGIN_GIT_HOOKS="$skip_val" sh "$HERE/../../.lefthook/remote-entry.sh" pre-commit guardrails-remote-pre-commit-content "$WORK/entry.sh" 2>&1)"
+  expect "remote-entry bypass: SKIP_PLUGIN_GIT_HOOKS=$skip_val never skips guardrails-remote-pre-commit-content" \
+    "1|a finding" "$?|$out"
+done
+
+for skip_val in 1 all guardrails-remote-pre-push-content pre-push-content; do
+  out="$(SKIP_PLUGIN_GIT_HOOKS="$skip_val" sh "$HERE/../../.lefthook/remote-entry.sh" pre-push guardrails-remote-pre-push-content "$WORK/entry.sh" 2>&1)"
+  expect "remote-entry bypass: SKIP_PLUGIN_GIT_HOOKS=$skip_val never skips guardrails-remote-pre-push-content" \
+    "1|a finding" "$?|$out"
+done
+
+out="$(SKIP_PLUGIN_GIT_HOOKS=1 CHECKS_NO_BYPASS=1 sh "$HERE/../../.lefthook/remote-entry.sh" pre-commit bash-format-remote-format "$WORK/entry.sh" 2>&1)"
+expect "remote-entry bypass: CHECKS_NO_BYPASS=1 runs entry instead of skipping" \
+  "1|a finding" "$?|$(head -n 1 <<<"$out")"
+
 echo "lefthook-remote-harness: $PASS passed, $FAIL failed"
 ((FAIL == 0))

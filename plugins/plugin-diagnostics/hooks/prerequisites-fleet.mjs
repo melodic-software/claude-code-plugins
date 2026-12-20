@@ -52,6 +52,11 @@ export function planProbes(roots, config, managed, env) {
       if (value !== undefined && value !== "" && value !== "true") continue;
     }
     const childEnv = { ...base, CLAUDE_PLUGIN_ROOT: root };
+    try {
+      const autoRefresh = gateValue(root, install, "GIT_HOOKS_AUTO_REFRESH", managed);
+      if (autoRefresh === "true") childEnv.CLAUDE_PLUGIN_OPTION_GIT_HOOKS_AUTO_REFRESH = "true";
+    } catch {
+    }
     if (install.pluginId) {
       childEnv.CLAUDE_PLUGIN_DATA = path.join(config, "plugins", "data", install.pluginId.replace(/[^A-Za-z0-9_-]/g, "-"));
     }

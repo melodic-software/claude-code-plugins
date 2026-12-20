@@ -9,6 +9,7 @@ import {
   LIB_NAME,
   lf,
   NAME_RE,
+  REFRESH_BACKUP_LIB,
   readText,
   SCRIPT_RE,
   STAMP_RE,
@@ -43,6 +44,9 @@ function entryErrors(entry, i) {
   if (typeof entry?.rewrites !== "boolean") errors.push(`${where}.rewrites must be true or false`);
   else if (entry.rewrites && entry.event === "pre-push") errors.push(`${where}: a pre-push entry cannot rewrite`);
   if (entry?.resolved !== undefined && typeof entry.resolved !== "boolean") errors.push(`${where}.resolved must be true or false`);
+  if (entry?.unskippable !== undefined && typeof entry.unskippable !== "boolean") {
+    errors.push(`${where}.unskippable must be true or false`);
+  }
   return [...errors, ...assetErrors(entry?.assets, where)];
 }
 
@@ -246,6 +250,11 @@ function stampedOverFewerAssets(file, stamp, lib, assets) {
   return false;
 }
 
+function matchesStampWithLib(file, stamp, lib, assets) {
+  if (stampHash(stamp.body, lib, assets.map((a) => a.text)) === stamp.hash) return true;
+  return stampedOverFewerAssets(file, stamp, lib, assets);
+}
+
 export function copyState(file, entry, currentHash) {
   const text = readText(file);
   if (text === null) return "missing";
@@ -258,7 +267,10 @@ export function copyState(file, entry, currentHash) {
     .filter((a) => a.text !== null);
   if (!stamp || lib === null) return "modified";
   if (stampHash(stamp.body, lib, assets.map((a) => a.text)) !== stamp.hash) {
-    return stampedOverFewerAssets(file, stamp, lib, assets) ? "stale" : "modified";
+    if (stampedOverFewerAssets(file, stamp, lib, assets)) return "stale";
+    const backupLib = readText(path.join(dir, REFRESH_BACKUP_LIB));
+    if (backupLib !== null && matchesStampWithLib(file, stamp, backupLib, assets)) return "stale";
+    return "modified";
   }
   return stamp.hash === currentHash ? "ok" : "stale";
 }

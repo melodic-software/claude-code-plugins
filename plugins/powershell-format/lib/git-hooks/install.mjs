@@ -61,11 +61,13 @@ import {
   wiring,
 } from "./detection.mjs";
 import { DISPATCHER, dispatcherState, PRIOR_DISPATCHERS } from "./dispatcher.mjs";
+import { installMachine, MACHINE_HOOK_WRAPPER, machinePlan, uninstallMachine } from "./machine.mjs";
 import { copyState, loadPlugin, readStamp, renderCopy, sourceAssets, sourceHash, sourceScript, stampHash, validateEntries } from "./manifest.mjs";
+import { refreshStale as runRefreshStale } from "./refresh.mjs";
 import { aggregatePlugins, remoteEntry, remoteFetched, remoteRef, remoteSnippet } from "./remote.mjs";
 import { dropRetiredConfigHookCopies, leftoverDetail, leftovers, ownDeclines, removeRetired, retiredConfigHookCopies, retiredDetail, retiredLeftovers, supersededDecisions } from "./retirement.mjs";
 
-export { decline, detect, DISPATCHER, EVENTS, list, loadPlugin, MANAGERS, PRIOR_DISPATCHERS, readStamp, renderCopy, repoInfo, stampHash, validateEntries };
+export { decline, detect, DISPATCHER, EVENTS, installMachine, list, loadPlugin, MACHINE_HOOK_WRAPPER, machinePlan, MANAGERS, PRIOR_DISPATCHERS, readStamp, renderCopy, repoInfo, stampHash, uninstallMachine, validateEntries };
 
 function ciMentions(top, tool) {
   const files = [".gitlab-ci.yml", "azure-pipelines.yml", ".circleci/config.yml"].map((f) => path.join(top, f));
@@ -244,6 +246,7 @@ function remotePlan(info, plugin, override) {
 }
 
 export function plan(info, plugin, scope, override) {
+  if (scope === "machine") return machinePlan(plugin, { cwd: info?.top });
   if (scope === "remote") return remotePlan(info, plugin, override);
   const found = detect(info);
   const manager = override ?? found.manager;
@@ -277,16 +280,17 @@ function stage(info, files, executable) {
   return git(info.top, ["add", `--chmod=${executable ? "+x" : "-x"}`, "--", ...rel]).ok;
 }
 
-export function copy(info, plugin, entry, ...rest) {
-  let scope;
-  let manager;
-  let force = false;
-  let judged = null;
+function parseCopyOptions(rest) {
   if (rest.length === 1 && rest[0] && typeof rest[0] === "object") {
-    ({ scope, manager, force = false, judged = null } = rest[0]);
-  } else {
-    [scope, manager, force = false, judged = null] = rest;
+    const { scope, manager, force = false, judged = null, preserveDecline = false, onAfterLib = null } = rest[0];
+    return { scope, manager, force, judged, preserveDecline, onAfterLib };
   }
+  const [scope, manager, force = false, judged = null] = rest;
+  return { scope, manager, force, judged, preserveDecline: false, onAfterLib: null };
+}
+
+export function copy(info, plugin, entry, ...rest) {
+  const { scope, manager, force, judged, preserveDecline, onAfterLib } = parseCopyOptions(rest);
   if (manager === "husky" && scope === "local") throw new UsageError("husky has no local scope; use --scope shared");
   if (hooksDirOwned(info, scope, manager)) return "blocked";
   if (unsafeTarget(info, plugin, entry, scope, manager)) return "unsafe-path";
@@ -306,6 +310,7 @@ export function copy(info, plugin, entry, ...rest) {
     const mode = copyMode(text);
     changed = writeIfChanged(file, text, mode) || changed;
     (mode & 0o100 ? exec : plainFiles).push(file);
+    if (file === p.lib && onAfterLib) onAfterLib(file);
   }
   changed = writeIfChanged(p.script, renderCopy(plugin, entry, source), 0o755) || changed;
   exec.push(p.script);
@@ -320,9 +325,11 @@ export function copy(info, plugin, entry, ...rest) {
     const staged = stage(info, exec, true) && stage(info, [...plainFiles, ...(attributes ? [attributes.file] : [])], false);
     if (!staged) return "stage-failed";
   }
-  git(info.top, ["config", "--local", "--unset", declineKey(plugin, entry)]);
-  if (isDeclined(info, plugin, entry) || isDeclined(info, plugin, entry, false)) {
-    git(info.top, ["config", "--local", declineKey(plugin, entry), "false"]);
+  if (!preserveDecline) {
+    git(info.top, ["config", "--local", "--unset", declineKey(plugin, entry)]);
+    if (isDeclined(info, plugin, entry) || isDeclined(info, plugin, entry, false)) {
+      git(info.top, ["config", "--local", declineKey(plugin, entry), "false"]);
+    }
   }
   if (before === "missing") return "installed";
   return changed ? "refreshed" : "unchanged";
@@ -539,11 +546,14 @@ function timing(info, plugin, event, found, opts) {
   const runs = opts.runs ?? (event === "pre-push" ? 1 : 3);
   const ms = [];
   const exitCodes = [];
+  const env = { ...process.env, CHECKS_NO_BYPASS: "1" };
+  delete env.SKIP_PLUGIN_GIT_HOOKS;
   try {
     for (let i = 0; i < runs; i++) {
       const start = process.hrtime.bigint();
       const r = spawnSync("sh", [found.file, ...input.args], {
         cwd: info.top,
+        env,
         input: "",
         stdio: ["pipe", "ignore", "ignore"],
         timeout: RUN_TIMEOUT_MS,
@@ -742,13 +752,19 @@ export function inspect(info, plugin, opts = {}) {
   };
 }
 
+export function refreshStale(info, plugin, opts = {}) {
+  return runRefreshStale(info, plugin, { copy, verify, driftLine, DRIFT, ...opts });
+}
+
 const USAGE = [
   "usage: install.mjs detect|list [--repo <dir>] [--plugin-root <dir>]",
   "       install.mjs inspect [--runs <1-20>]",
-  "       install.mjs plan --scope local|shared|remote [--manager lefthook|husky|plain]",
-  "       install.mjs copy --scope local|shared [--entry <name>]... [--manager <m>] [--force]",
+  "       install.mjs plan --scope local|shared|remote|machine [--manager lefthook|husky|plain]",
+  "       install.mjs copy --scope local|shared|machine [--entry <name>]... [--manager <m>] [--force]",
+  "       install.mjs uninstall --scope machine [--all] [--force]",
   "       install.mjs decline --entry <name> [--undo|--opt-in] [--global]",
-  "       install.mjs verify [--quiet]",
+  "       install.mjs verify [--quiet] [--auto-refresh]",
+  "       install.mjs refresh [--repo <dir>] [--plugin-root <dir>]",
   "       install.mjs config-hook --include-if <condition> [--force]",
 ].join("\n");
 
@@ -760,13 +776,26 @@ const VALUE_FLAGS = {
   "--include-if": "includeIf",
   "--runs": "runs",
 };
-const BOOL_FLAGS = { "--force": "force", "--quiet": "quiet", "--undo": "undo", "--global": "global", "--opt-in": "optIn" };
-const ACTIONS = ["detect", "list", "inspect", "plan", "copy", "decline", "verify", "config-hook"];
+const BOOL_FLAGS = {
+  "--force": "force",
+  "--quiet": "quiet",
+  "--undo": "undo",
+  "--global": "global",
+  "--opt-in": "optIn",
+  "--all": "all",
+  "--auto-refresh": "autoRefresh",
+};
+const ACTIONS = ["detect", "list", "inspect", "plan", "copy", "uninstall", "decline", "verify", "refresh", "config-hook"];
+const SCOPE_REQUIREMENTS = {
+  plan: { scopes: ["local", "shared", "remote", "machine"], message: "plan needs --scope local, shared, remote or machine" },
+  copy: {
+    scopes: ["local", "shared", "machine"],
+    message: "copy needs --scope local, shared or machine; a remote install writes nothing, so apply plan's decisions",
+  },
+  uninstall: { scopes: ["machine"], message: "uninstall needs --scope machine" },
+};
 
-function parseArgs(argv, defaults) {
-  const [action, ...rest] = argv;
-  if (!ACTIONS.includes(action)) throw new UsageError(action ? `unknown action: ${action}` : "no action given");
-  const opts = { action, entries: [], ...defaults };
+function parseFlags(rest, opts) {
   for (let i = 0; i < rest.length; i++) {
     const arg = rest[i];
     if (BOOL_FLAGS[arg]) opts[BOOL_FLAGS[arg]] = true;
@@ -774,12 +803,11 @@ function parseArgs(argv, defaults) {
     else if (arg === "--entry" && rest[i + 1]) opts.entries.push(rest[++i]);
     else throw new UsageError(`unexpected argument: ${arg}`);
   }
-  if (action === "plan" && !["local", "shared", "remote"].includes(opts.scope)) {
-    throw new UsageError("plan needs --scope local, shared or remote");
-  }
-  if (action === "copy" && !["local", "shared"].includes(opts.scope)) {
-    throw new UsageError("copy needs --scope local or --scope shared; a remote install writes nothing, so apply plan's decisions");
-  }
+}
+
+function validateArgs(action, opts) {
+  const scopeRule = SCOPE_REQUIREMENTS[action];
+  if (scopeRule && !scopeRule.scopes.includes(opts.scope)) throw new UsageError(scopeRule.message);
   if (opts.manager && !MANAGERS.includes(opts.manager)) throw new UsageError(`unknown manager: ${opts.manager}`);
   if (opts.runs !== undefined) {
     if (action !== "inspect" || !/^([1-9]|1[0-9]|20)$/.test(opts.runs)) throw new UsageError("--runs takes 1 to 20, with inspect");
@@ -789,6 +817,14 @@ function parseArgs(argv, defaults) {
   if (action === "config-hook" && !INCLUDE_IF_RE.test(opts.includeIf ?? "")) {
     throw new UsageError("config-hook needs --include-if <condition>, such as gitdir:~/work/");
   }
+}
+
+function parseArgs(argv, defaults) {
+  const [action, ...rest] = argv;
+  if (!ACTIONS.includes(action)) throw new UsageError(action ? `unknown action: ${action}` : "no action given");
+  const opts = { action, entries: [], ...defaults };
+  parseFlags(rest, opts);
+  validateArgs(action, opts);
   return opts;
 }
 
@@ -816,13 +852,24 @@ function aggregateMissingTools(info, plugin) {
     );
 }
 
-function runVerify(info, plugin, opts, io) {
-  const rows = verify(info, plugin, { tools: !opts.quiet });
-  const drift = rows.filter((r) => DRIFT.includes(r.state));
-  if (opts.quiet) {
-    for (const row of drift) io.stdout(driftLine(plugin, row));
-    return 0;
+function runQuietVerify(info, plugin, opts, io) {
+  const autoRefresh = opts.autoRefresh || process.env.CLAUDE_PLUGIN_OPTION_GIT_HOOKS_AUTO_REFRESH === "true";
+  if (autoRefresh) {
+    try {
+      for (const line of refreshStale(info, plugin).lines) io.stdout(line);
+      return 0;
+    } catch {
+    }
   }
+  const rows = verify(info, plugin, { tools: false });
+  for (const row of rows.filter((r) => DRIFT.includes(r.state))) io.stdout(driftLine(plugin, row));
+  return 0;
+}
+
+function runVerify(info, plugin, opts, io) {
+  if (opts.quiet) return runQuietVerify(info, plugin, opts, io);
+  const rows = verify(info, plugin, { tools: true });
+  const drift = rows.filter((r) => DRIFT.includes(r.state));
   for (const row of rows) {
     io.stdout([row.state, row.entry, row.detail ?? ""].join("\t").trimEnd());
     for (const tool of row.state === "declined" ? [] : row.missingTools) io.stdout(`tool\t${tool}\tmissing`);
@@ -832,6 +879,11 @@ function runVerify(info, plugin, opts, io) {
 }
 
 function runCopy(info, plugin, opts, io) {
+  if (opts.scope === "machine") {
+    const result = installMachine(plugin, pickEntries(plugin, opts.entries), { force: opts.force, cwd: info?.top ?? opts.repo });
+    io.stdout(JSON.stringify(result));
+    return result.installed.some((r) => ["refused", "unsafe-path"].includes(r.status)) ? 1 : 0;
+  }
   const manager = opts.manager ?? detect(info).manager;
   if (manager === "conflict") throw new UsageError("hook managers conflict; run plan and pass --manager");
   const owned = hooksDirOwned(info, opts.scope, manager);
@@ -871,8 +923,18 @@ function dispatch(info, plugin, opts, io) {
       return 0;
     case "copy":
       return runCopy(info, plugin, opts, io);
+    case "uninstall": {
+      const result = uninstallMachine(plugin, { all: opts.all, force: opts.force, cwd: info?.top ?? opts.repo });
+      io.stdout(JSON.stringify(result));
+      return 0;
+    }
     case "decline":
       return decline(info, plugin, pickEntries(plugin, opts.entries)[0], opts.undo, opts.global, opts.optIn) ? 0 : 2;
+    case "refresh": {
+      const result = refreshStale(info, plugin);
+      for (const line of result.lines) io.stdout(line);
+      return result.remaining.length ? 1 : 0;
+    }
     case "config-hook": {
       const result = configHook(info, plugin, opts.includeIf, opts.force);
       io.stdout(JSON.stringify(result));
@@ -891,11 +953,13 @@ export function main(argv, ctx = {}, out = {}) {
     opts = parseArgs(argv, { repo: ctx.cwd ?? process.cwd(), pluginRoot: path.resolve(here, "..", "..") });
     opts.lefthookDump = ctx.lefthookDump;
     const info = repoInfo(opts.repo);
-    if (!info) {
+    const machineAction = opts.scope === "machine" && ["plan", "copy", "uninstall"].includes(opts.action);
+    if (!info && !machineAction) {
       if (opts.quiet) return 0;
       throw new UsageError(`not inside a git work tree: ${opts.repo}`);
     }
-    return dispatch(info, loadPlugin(opts.pluginRoot), opts, io);
+    const plugin = opts.action === "uninstall" && opts.all ? null : loadPlugin(opts.pluginRoot);
+    return dispatch(info, plugin, opts, io);
   } catch (err) {
     if (!(err instanceof UsageError)) throw err;
     if (opts?.quiet) return 0;

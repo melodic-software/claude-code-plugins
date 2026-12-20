@@ -73,6 +73,43 @@
 
 CHECKS_EMPTY_TREE=4b825dc642cb6eb9a060e54bf8d69288fbee4904
 
+checks_entry_label() {
+  local base="${0##*/}" dir="${0%/*}" parent
+  base="${base%.sh}"
+  if [[ "$dir" != "$0" ]]; then
+    parent="${dir##*/}"
+    if [[ "$parent" == git-hooks ]]; then
+      dir="${dir%/*}"
+      parent="${dir##*/}"
+    fi
+    if [[ -n "$parent" && "$parent" != . && "$parent" != .. ]]; then
+      printf '%s-%s' "$parent" "$base"
+      return 0
+    fi
+  fi
+  printf '%s' "${0##*/}"
+}
+
+checks_should_skip() {
+  local label="$1" base="$2" sk="${SKIP_PLUGIN_GIT_HOOKS:-}" rest tok
+  [[ -n "$sk" ]] || return 1
+  case "$sk" in
+    1 | all) return 0 ;;
+    *) ;;
+  esac
+  rest="$sk,"
+  while [[ -n "$rest" ]]; do
+    tok="${rest%%,*}"
+    rest="${rest#*,}"
+    while [[ "${tok# }" != "$tok" ]]; do tok="${tok# }"; done
+    while [[ "${tok% }" != "$tok" ]]; do tok="${tok% }"; done
+    if [[ -n "$tok" ]] && [[ "$tok" == "$label" || "$tok" == "$base" ]]; then
+      return 0
+    fi
+  done
+  return 1
+}
+
 checks_init() {
   CHECKS_EVENT="$1"
   shift
@@ -85,6 +122,15 @@ checks_init() {
     esac
     shift
   done
+  if [[ " $CHECKS_ARGS " != *" --resolve "* && "${CHECKS_NO_BYPASS:-0}" != 1 ]]; then
+    local _skip_label _skip_base="${0##*/}"
+    _skip_base="${_skip_base%.sh}"
+    _skip_label="$(checks_entry_label)"
+    if checks_should_skip "$_skip_label" "$_skip_base"; then
+      printf 'SKIPPED: %s (SKIP_PLUGIN_GIT_HOOKS=%s)\n' "$_skip_label" "$SKIP_PLUGIN_GIT_HOOKS" >&2
+      exit 0
+    fi
+  fi
   local top out merge_file="" line
   if out="$(git rev-parse --show-toplevel --git-path MERGE_HEAD 2>/dev/null)" && [[ "$out" == *$'\n'* ]]; then
     top="${out%$'\n'*}"
