@@ -101,6 +101,7 @@ export const NO_TRANSCRIPT_REUSABLES = [
   "maintenance-delete-stale-branches.yml",
   "maintenance-file-dead-links.yml",
   "maintenance-file-recurring-issues.yml",
+  "maintenance-scan-codeql.yml",
   "merge-pull-request.yml",
   "post-merge-detect-silent-revert.yml",
   "pr-audit-workflows.yml",
