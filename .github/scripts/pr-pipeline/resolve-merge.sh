@@ -125,6 +125,34 @@ list_missing_reviews() {
   ' <<<"$jobs_json" || printf 'unreadable job list\n'
 }
 
+resolve_dispatch_review_run() {
+  local raw_run="" raw_rc=0 run_event="" run_json="" artifacts_rc=0 extracted_pr=""
+  set +e
+  raw_run="$(gh api "repos/$repo/actions/runs/$wr_run_id" 2>/dev/null)"
+  raw_rc=$?
+  set -e
+  [[ "$raw_rc" -eq 0 && -n "$raw_run" ]] || return 0
+  run_event="$(jq -r '.event // ""' <<<"$raw_run" 2>/dev/null || true)"
+  [[ "$run_event" == "workflow_dispatch" ]] || return 0
+  run_json="$(dispatch_filter_trusted_run "$raw_run" "$wr_head_sha" "$repo")"
+  [[ "$run_json" != "{}" && -n "$run_json" ]] || skip "workflow_dispatch review run $wr_run_id failed trusted main verification"
+  # shellcheck disable=SC2310 # non-zero return triggers fail-closed skip
+  dispatch_verify_actor "$run_json" || skip "workflow_dispatch review run $wr_run_id triggered by untrusted actor"
+  wr_run_attempt="$(jq -r '.run_attempt // empty' <<<"$run_json")"
+  wr_suite_id="$(jq -r '.check_suite_id // empty' <<<"$run_json")"
+  wr_conclusion="$(jq -r '.conclusion // empty' <<<"$run_json")"
+  [[ "$wr_run_attempt" =~ ^[1-9][0-9]*$ && "$wr_suite_id" =~ ^[1-9][0-9]*$ ]] || skip "workflow_dispatch review run $wr_run_id missing valid attempt or check_suite_id"
+  set +e
+  dispatch_artifacts_json="$(gh api --paginate "repos/$repo/actions/runs/$wr_run_id/artifacts?per_page=100" 2>/dev/null)"
+  artifacts_rc=$?
+  set -e
+  [[ "$artifacts_rc" -eq 0 && -n "$dispatch_artifacts_json" ]] || skip "workflow_dispatch review run $wr_run_id artifacts unreadable"
+  # shellcheck disable=SC2310 # non-zero return triggers fail-closed skip
+  extracted_pr="$(dispatch_extract_unique_review_pr "$wr_run_id" "$wr_run_attempt" "$dispatch_artifacts_json")" || skip "workflow_dispatch review run $wr_run_id has no unique review telemetry artifact"
+  pr_number="$extracted_pr"
+  dispatch_review_run="true"
+}
+
 repo="${GITHUB_REPOSITORY:-}"
 event="${EVENT_NAME:-}"
 [[ "$repo" == */* ]] || {
@@ -136,8 +164,11 @@ pr_number=""
 wr_run_id="${WR_RUN_ID:-}"
 wr_run_path="${WR_RUN_PATH:-}"
 wr_head_sha="${WR_HEAD_SHA:-}"
+wr_run_attempt="1"
 wr_suite_id=""
 wr_conclusion=""
+dispatch_review_run="false"
+dispatch_artifacts_json=""
 
 if [[ "$event" == "workflow_run" ]]; then
   case "$wr_run_path" in
@@ -159,6 +190,9 @@ if [[ "$event" == "workflow_run" ]]; then
   else
     pr_number="$(gh api "repos/$repo/commits/$wr_head_sha/pulls?per_page=10" |
       jq -r '[.[] | select(.state == "open")] | .[0].number // empty')"
+    if [[ ! "$pr_number" =~ ^[1-9][0-9]*$ && "$wr_run_path" == ".github/workflows/on-pull-request-review.yml" ]]; then
+      resolve_dispatch_review_run
+    fi
     [[ "$pr_number" =~ ^[1-9][0-9]*$ ]] || skip "no open PR for $wr_head_sha"
   fi
 elif [[ "$event" == "pull_request_target" || "$event" == "workflow_dispatch" ]]; then
@@ -204,8 +238,15 @@ if [[ "$event" != "workflow_dispatch" && "$pr_author_id" =~ ^[1-9][0-9]*$ ]]; th
   fi
 fi
 
-if [[ "$event" == "workflow_run" && "$head_sha" != "$wr_head_sha" ]]; then
-  skip "workflow_run head $wr_head_sha is stale (PR head is $head_sha)"
+if [[ "$event" == "workflow_run" ]]; then
+  if [[ "$dispatch_review_run" == "true" ]]; then
+    # shellcheck disable=SC2310 # non-zero return triggers fail-closed skip
+    dispatch_verify_trigger_check "$repo" "$wr_suite_id" || skip "workflow_dispatch review run $wr_run_id did not pass Verify Trigger"
+    # shellcheck disable=SC2310 # non-zero return triggers fail-closed skip
+    dispatch_verify_context_head "$repo" "$wr_run_id" "$wr_run_attempt" "$pr_number" "$head_sha" "$dispatch_artifacts_json" || skip "workflow_dispatch review run $wr_run_id did not review PR #$pr_number head $head_sha"
+  elif [[ "$head_sha" != "$wr_head_sha" ]]; then
+    skip "workflow_run head $wr_head_sha is stale (PR head is $head_sha)"
+  fi
 fi
 
 # shellcheck disable=SC2016
@@ -374,15 +415,16 @@ if [[ "$event" == "workflow_run" && "$wr_run_path" == ".github/workflows/pr-requ
   exit 0
 fi
 
-wr_run_attempt="1"
 dispatch_resolved_outcome=""
 if [[ "$event" == "workflow_run" ]]; then
-  run_json="$(gh api "repos/$repo/actions/runs/$wr_run_id" |
-    jq -c --arg sha "$head_sha" --arg repo "$repo" --argjson pr "$pr_number" "select($TRUSTED_FILTER) // {}")"
-  [[ "$run_json" != "{}" && -n "$run_json" ]] || skip "workflow_run $wr_run_id failed trusted on-pull-request-review verification"
-  wr_run_attempt="$(jq -r '.run_attempt // 1' <<<"$run_json")"
-  wr_suite_id="$(jq -r '.check_suite_id // empty' <<<"$run_json")"
-  wr_conclusion="$(jq -r '.conclusion // empty' <<<"$run_json")"
+  if [[ "$dispatch_review_run" != "true" ]]; then
+    run_json="$(gh api "repos/$repo/actions/runs/$wr_run_id" |
+      jq -c --arg sha "$head_sha" --arg repo "$repo" --argjson pr "$pr_number" "select($TRUSTED_FILTER) // {}")"
+    [[ "$run_json" != "{}" && -n "$run_json" ]] || skip "workflow_run $wr_run_id failed trusted on-pull-request-review verification"
+    wr_run_attempt="$(jq -r '.run_attempt // 1' <<<"$run_json")"
+    wr_suite_id="$(jq -r '.check_suite_id // empty' <<<"$run_json")"
+    wr_conclusion="$(jq -r '.conclusion // empty' <<<"$run_json")"
+  fi
 else
   resolve_latest_pipeline_verdict "$repo" "$head_sha" "$pr_number"
   wr_run_id="$fp_run_id"
