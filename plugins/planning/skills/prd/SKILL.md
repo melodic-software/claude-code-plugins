@@ -188,7 +188,7 @@ Each tier's template in [`context/templates.md`](context/templates.md) sets whic
 
 Test seams (where, and at how few, the feature is tested) are not a PRD concern: `/planning:design` sketches them and `/planning:plan`'s Test strategy sets them.
 
-Optionally offer a self-contained HTML pitch view of the finalized PRD for non-engineer stakeholders: static and generated, never an editor with real data bound in; PRD.md stays the record. Write it to the OS temp directory, never beside `PRD.md`, per the artifact protocol linked above. Resolve `medium` (option `${user_config.medium}`; `""` if unsubstituted, never in shell) first per [`${CLAUDE_PLUGIN_ROOT}/reference/rendered-view.md`](${CLAUDE_PLUGIN_ROOT}/reference/rendered-view.md) "Other optional views": `terminal` skips the offer.
+Optionally offer a self-contained HTML pitch view of the finalized PRD for stakeholders: static and generated, never an editor with real data; PRD.md stays the record. Write it under `${CLAUDE_PLUGIN_DATA}/views/` (keep newest 10), never beside `PRD.md`, per the artifact protocol. Resolve `medium` (option `${user_config.medium}`; `""` if unsubstituted, never in shell) first per [`${CLAUDE_PLUGIN_ROOT}/reference/rendered-view.md`](${CLAUDE_PLUGIN_ROOT}/reference/rendered-view.md) "Other optional views": `terminal` skips the offer.
 
 ### Step 6. Hand off
 
@@ -262,7 +262,7 @@ Review checks structure and convention; `/planning:devils-advocate` (run later a
 - **Does not run exploration or research**. Step 2's survey is a fast grounding pass. If product framing requires deep external research (competitive analysis, market data), pause the PRD and recommend the research capability first
 - **Does not gate other skills**. Engineering-internal tasks skip `/planning:prd`; product features can skip it if intent is already locked elsewhere (roadmap doc, recent ADR, prior PRD)
 - **Does not adversarially attack the user's product idea**. Surface obvious product risk once in the *risks* section and continue. Pushback belongs in product review, not PRD authoring
-- **Does not write code, run tests, or modify anything outside the topic's memory slice**, apart from pasting the locked PRD into the pull request body or linked issue, creating or appending a `docs/out-of-scope/<concept>.md` file in the consuming repo's rejected-concept ledger (Non-goals graduation edge), and Step 5's temp-directory pitch view. Every link written to the tracker (that paste, a comment) is the item's title linked to its absolute URL, never a bare `#<n>`, so it resolves from any page that quotes it
+- **Does not write code, run tests, or modify anything outside the topic's memory slice**, apart from pasting the locked PRD into the pull request body or linked issue, creating or appending a `docs/out-of-scope/<concept>.md` file in the consuming repo's rejected-concept ledger (Non-goals graduation edge), and Step 5's plugin-data pitch view. Every link written to the tracker (that paste, a comment) is the item's title linked to its absolute URL, never a bare `#<n>`, so it resolves from any page that quotes it
 - **Does not export Gherkin**. Nothing here emits `.feature` files or `Given`/`When`/`Then` scenarios; the EARS tags are a bracketed prefix vocabulary on a plain bullet, not a step grammar. A Gherkin export is a separate slice against a separate contract
 
 ## Composition with other skills

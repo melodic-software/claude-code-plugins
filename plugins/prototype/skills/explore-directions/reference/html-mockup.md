@@ -44,25 +44,25 @@ Constraints:
   and so do `data:` images and fonts (an existing app's inlined assets, below);
   only remote origins, CDNs, remote web fonts, `fetch`/XHR, are forbidden. `form-action 'none'`
   blocks a native submit, so a variant's form handles submit in script (`preventDefault`).
-- **Ephemeral placement.** Generate the mockup via the platform's temp primitive, never a tracked
-  path and never inside the repo. On Unix/Linux/Git Bash, create a private run directory and write
-  the page inside it, echoing the directory in the same call:
-  `d=$(mktemp -d "${TMPDIR:-/tmp}/explore-directions-XXXXXX"); echo "$d"`, then writing to
-  `<echoed dir>/explore-directions.html`. Echo it: the directory name is random, so a path the
-  call does not print is lost to the call that writes the file, and whether a shell variable
-  carries to the next Bash call is
+- **Ephemeral placement.** Write the mockup under `${CLAUDE_PLUGIN_DATA}/views/` (falling back to OS temp
+  only when `${CLAUDE_PLUGIN_DATA}` is unset), never a tracked path and never inside the repo. On
+  Unix/Linux/Git Bash, create a private run directory under `${CLAUDE_PLUGIN_DATA}/views` (or `${TMPDIR:-/tmp}`
+  when unset) and echo it in the same call:
+  `d=$(mktemp -d "${CLAUDE_PLUGIN_DATA:+${CLAUDE_PLUGIN_DATA}/views/}${CLAUDE_PLUGIN_DATA:-${TMPDIR:-/tmp}/}explore-directions-XXXXXX"); echo "$d"`,
+  then write `<echoed dir>/explore-directions.html` (create `${CLAUDE_PLUGIN_DATA}/views` with `mkdir -p` first
+  when plugin data is set). Echo it: whether a shell variable carries to the next Bash call is
   [Tools reference § What persists between commands](https://code.claude.com/docs/en/tools-reference#what-persists-between-commands).
-  Carry the temp root in the positional template, keep the `XXXXXX` placeholders trailing, and
+  Carry the root in the positional template, keep the `XXXXXX` placeholders trailing, and
   give the page a fixed name inside the generated directory rather than an
   `explore-directions-XXXXXX.html` template: GNU and BSD (macOS) `mktemp` read that one shape the
   same way, and a bare relative template resolves against the current directory, the consumer's
   repository. Where the two dialects differ (the `-p`, `--tmpdir` and `-t` options, and Xs that
   are not trailing), read the [GNU](https://man7.org/linux/man-pages/man1/mktemp.1.html) and
   [BSD](https://man.freebsd.org/cgi/man.cgi?query=mktemp&sektion=1) manual pages. On Windows, a
-  user-scoped temp under `%LOCALAPPDATA%\Temp`. One file per run (one per screen when the run
-  covers several), or one per variant when the person asks for separate files. The path is
-  handed to the user to open from `file://`, so do not delete it. It must still be readable when
-  they open it. A shared interview places its output elsewhere: [For a shared interview](../SKILL.md#for-a-shared-interview).
+  user-scoped temp under `%LOCALAPPDATA%\Temp` when plugin data is unset. Prune older view entries in
+  `${CLAUDE_PLUGIN_DATA}/views/` to keep the newest 10, never deleting the current run's directory.
+  Hand the path to the user to open from `file://`, and do not delete the current run's view before
+  returning. A shared interview places its output elsewhere: [For a shared interview](../SKILL.md#for-a-shared-interview).
 - **Markdown captures the answer.** Copy the winning-variant key, notes and test ids into your
   durable answer (per the shared discipline); the HTML is throwaway.
 - **An existing app keeps its look.** When the variants change part of an app that exists, build

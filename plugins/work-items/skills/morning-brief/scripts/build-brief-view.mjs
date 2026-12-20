@@ -15,9 +15,10 @@ function _findPluginRoot(fromUrl) {
 const _PLUGIN_ROOT = _findPluginRoot(import.meta.url);
 const _pluginPath = (rel) => _join(_PLUGIN_ROOT, rel);
 const _pluginUrl = (rel) => _pathToFileURL(_pluginPath(rel));
-import { readFileSync, writeFileSync } from "node:fs";
+import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { basename, dirname } from "node:path";
 const { applyPluginBranding } = await import(_pluginUrl("lib/apply-branding.mjs").href);
-const { buildView, ViewBuildError } = await import(_pluginUrl("lib/view-builder.mjs").href);
+const { buildView, pruneViews, ViewBuildError } = await import(_pluginUrl("lib/view-builder.mjs").href);
 
 function briefData(brief) {
   const data = { title: "Morning brief", notes: [], sections: [] };
@@ -63,7 +64,11 @@ function main(argv) {
     const template = applyPluginBranding(readFileSync(new URL("../templates/brief.html", import.meta.url), "utf8"), {
       brandingOption: args["--branding-option"] ?? null,
     });
+    mkdirSync(dirname(out), { recursive: true });
     writeFileSync(out, buildView({ profile: "interactive", template, data: briefData(readFileSync(0, "utf8")) }));
+    if (basename(dirname(out)) === "views") {
+      pruneViews(dirname(out), { keepPaths: [out] });
+    }
     console.log(out);
     return 0;
   } catch (err) {

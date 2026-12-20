@@ -22,7 +22,7 @@ import { fileURLToPath } from "node:url";
 
 const { escapeHtml } = await import(_pluginUrl("lib/html-escape.mjs").href);
 const { asText, readBrandingOption, readTokensCss, rows, textList } = await import(_pluginUrl("lib/page-kit.mjs").href);
-const { buildView, validateView, ViewBuildError } = await import(_pluginUrl("lib/view-builder.mjs").href);
+const { buildView, pruneViews, validateView, ViewBuildError } = await import(_pluginUrl("lib/view-builder.mjs").href);
 const { findRoot, resolveBranding } = await import(_pluginUrl("lib/view-settings.mjs").href);
 
 const TEMPLATE = new URL("../templates/explainer.html", import.meta.url);
@@ -356,6 +356,7 @@ function main(args) {
     if (page !== null) {
       try {
         out += write(opts.page, page);
+        pruneViews(dirname(opts.page), { keepPaths: [opts.page] });
       } catch (error) {
         rmSync(opts.record, { force: true });
         throw error;

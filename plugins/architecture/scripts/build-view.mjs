@@ -1,12 +1,11 @@
 #!/usr/bin/env node
-import { chmodSync, lstatSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
-import { basename, join, resolve } from "node:path";
+import { readFileSync } from "node:fs";
+import { basename, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { applyBranding } from "../lib/html-branding.mjs";
 import { escapeHtml } from "../lib/html-escape.mjs";
 import { managedSettingsFiles, OptionsError, readOperatorOptions, resolveInstall } from "../lib/plugin-options.mjs";
-import { buildView, ViewBuildError } from "../lib/view-builder.mjs";
+import { buildView, resolveViewDir, ViewBuildError, writeViewArtifact } from "../lib/view-builder.mjs";
 import { brandingReportLines, findRoot, resolveBranding } from "../lib/view-settings.mjs";
 import { DeepeningRecordError, parseDeepening, renderDeepening, validateDeepeningPage } from "./deepening-report.mjs";
 
@@ -179,15 +178,11 @@ try {
       if (line.startsWith("notice:")) console.error(line);
     }
   }
-  const dir = join(tmpdir(), "architecture-views");
-  mkdirSync(dir, { recursive: true, mode: 0o700 });
-  if (!lstatSync(dir).isDirectory())
-    throw new Error("build-view: refusing a symlinked or non-directory output path");
-  chmodSync(dir, 0o700);
+  const dir = resolveViewDir("architecture-views");
   const stem = basename(flags["--record"]).replace(/\.json$/i, "");
-  const out = join(dir, kind === "deepening" && /^[A-Za-z0-9._-]{1,80}$/.test(stem) && !stem.startsWith(".") ? `${stem}.html` : `${kind}.html`);
-  rmSync(out, { force: true });
-  writeFileSync(out, page, { mode: 0o600 });
+  const filename =
+    kind === "deepening" && /^[A-Za-z0-9._-]{1,80}$/.test(stem) && !stem.startsWith(".") ? `${stem}.html` : `${kind}.html`;
+  const out = writeViewArtifact({ dir, filename, content: page });
   console.log(out);
 } catch (err) {
   console.error(err instanceof RecordError ? `build-view: ${err.message}` : err.message);

@@ -93,7 +93,7 @@ Add a `slug` to the model: a short name of lowercase letters, digits and hyphens
 model with the Write tool to `${CLAUDE_PLUGIN_DATA}/illustrate/models/${CLAUDE_SESSION_ID}.json`,
 one file per session, then run the fixed command. The builder checks the slug (exit 2 when it is
 not `^[a-z0-9-]+$`) and derives the record path `records/<slug>.md` and the page path
-`views/<slug>.html` under the output directory itself:
+`views/<slug>.html` under the output directory itself (pruning older views to keep the newest 10, never deleting the current run's view):
 
 ```bash
 "${CLAUDE_SKILL_DIR}/scripts/build-explainer.mjs" \

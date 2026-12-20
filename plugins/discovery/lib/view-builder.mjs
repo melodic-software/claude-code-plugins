@@ -1,12 +1,14 @@
 // GENERATED from lib/view-builder.mjs by scripts/sync-shared-copies.sh. Do not edit this copy:
 // edit the canonical source, then rerun the script.
 import { createHash } from "node:crypto";
-import { readFileSync, writeFileSync } from "node:fs";
-import { join } from "node:path";
+import { chmodSync, lstatSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { escapeHtml, pageDigest, stampPage, styleRefused, validateRenderedPage } from "./html-escape.mjs";
 import { PRODUCERS } from "./view-registry.mjs";
 
+export const VIEW_RETENTION_LIMIT = 10;
 export const INTERACTIVE_MARKER = "rv-gen:view-builder-interactive";
 const MARKER_RE = /<!-- rv-gen:view-builder-interactive sha256:([0-9a-f]{64}) -->/g;
 const DATA_ID = "rv-data";
@@ -741,6 +743,66 @@ export function validateInteractivePage(html, runtime) {
     failures.push("unescaped");
   }
   return { ok: failures.length === 0, failures: [...new Set(failures)] };
+}
+
+/** Resolve the view home under ${CLAUDE_PLUGIN_DATA}/views/ (v5), falling back to OS temp when unset. */
+export function resolveViewDir(fallbackName, env = process.env) {
+  const pluginData = typeof env?.CLAUDE_PLUGIN_DATA === "string" ? env.CLAUDE_PLUGIN_DATA.trim() : "";
+  return pluginData ? join(pluginData, "views") : join(tmpdir(), fallbackName);
+}
+
+/**
+ * Prune view artifacts in `dir` to retain at most `keep` newest entries while never deleting
+ * any entry named in `keepPaths` (views written in the current run).
+ */
+export function pruneViews(dir, { keep = VIEW_RETENTION_LIMIT, keepPaths = [] } = {}) {
+  const limit = Math.max(0, keep);
+  const protectedSet = new Set(keepPaths.map((p) => resolve(p)));
+  let names;
+  try {
+    names = readdirSync(dir);
+  } catch {
+    return { kept: [], removed: [] };
+  }
+  const entries = [];
+  for (const name of names) {
+    if (name.startsWith(".")) continue;
+    const full = resolve(join(dir, name));
+    let st;
+    try {
+      st = lstatSync(full);
+    } catch {
+      continue;
+    }
+    if (!st.isDirectory() && !name.endsWith(".html")) continue;
+    entries.push({ name, full, mtimeMs: st.mtimeMs, locked: protectedSet.has(full) });
+  }
+  const locked = entries.filter((e) => e.locked);
+  const candidates = entries
+    .filter((e) => !e.locked)
+    .sort((a, b) => b.mtimeMs - a.mtimeMs || b.name.localeCompare(a.name));
+  const remainingSlots = Math.max(0, limit - locked.length);
+  const kept = [...locked.map((e) => e.full), ...candidates.slice(0, remainingSlots).map((e) => e.full)];
+  const removed = [];
+  for (const entry of candidates.slice(remainingSlots)) {
+    rmSync(entry.full, { recursive: true, force: true });
+    removed.push(entry.full);
+  }
+  return { kept, removed };
+}
+
+/** Write a private HTML view into `dir` and prune older views to keep the newest `keep` entries. */
+export function writeViewArtifact({ dir, filename, content, keep = VIEW_RETENTION_LIMIT }) {
+  mkdirSync(dir, { recursive: true, mode: 0o700 });
+  if (!lstatSync(dir).isDirectory()) {
+    throw new Error("build-view: refusing a symlinked or non-directory output path");
+  }
+  chmodSync(dir, 0o700);
+  const out = join(dir, filename);
+  rmSync(out, { force: true });
+  writeFileSync(out, content, { mode: 0o600 });
+  pruneViews(dir, { keep, keepPaths: [out] });
+  return out;
 }
 
 function main(argv) {

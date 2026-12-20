@@ -57,7 +57,8 @@ script written in the session.
 
    On every path `hosted` is read as `artifact`: these views are never sent to a page host.
 4. **Build.** Run the producer's build command (its section below). It prints the path of the page it wrote under
-   the OS temp directory. When the command pipes JSON, the quoted `JSON` delimiter keeps the shell from
+   `${CLAUDE_PLUGIN_DATA}/views/` (falling back to OS temp when unset), pruning older views to keep the newest 10
+   and never deleting the current run's view. When the command pipes JSON, the quoted `JSON` delimiter keeps the shell from
    expanding the session's text. Never write markup or script for the page, and never hand-edit the output:
    the page is built by the builder or not at all. When `node` is missing, deliver the record and say the view
    was not built. A non-zero exit means the input failed the builder's checks: report the builder's message
@@ -132,7 +133,7 @@ a local page (`page` set, no `publish`) with the reader at this machine: the pag
 `127.0.0.1`. Skip it for a published view, and when python3 or curl is missing; the copied reply still
 closes the loop.
 
-1. Start the view server on a new data dir under the OS temp directory, never beside the record
+1. Start the view server on a new data dir under `${CLAUDE_PLUGIN_DATA}/views/` (or OS temp when unset), never beside the record
    (`ensure-running` creates it private):
 
    ```bash

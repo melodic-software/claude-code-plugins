@@ -539,6 +539,58 @@ if (!chrome) {
   check("browser: a runtime that does not match its hash is blocked", !blocked.includes('class="rv-ready"') && blocked.includes("<main"));
 }
 
+// ------------------------------------------------------- artifact protocol v5 view retention (#22559)
+{
+  const { existsSync, mkdirSync, readdirSync, utimesSync } = await import("node:fs");
+  const { join } = await import("node:path");
+  const vb = await import(lib("view-builder.mjs"));
+  check("VIEW_RETENTION_LIMIT is 10", vb.VIEW_RETENTION_LIMIT === 10);
+  check(
+    "resolveViewDir prefers CLAUDE_PLUGIN_DATA/views when set",
+    typeof vb.resolveViewDir === "function" &&
+      vb.resolveViewDir("demo-views", { CLAUDE_PLUGIN_DATA: `${work}/pdata` }) === join(`${work}/pdata`, "views"),
+  );
+  check(
+    "resolveViewDir falls back to OS temp when CLAUDE_PLUGIN_DATA is unset",
+    typeof vb.resolveViewDir === "function" &&
+      vb.resolveViewDir("demo-views", {}).endsWith("demo-views"),
+  );
+  if (typeof vb.pruneViews === "function" && typeof vb.writeViewArtifact === "function") {
+    const vdir = join(work, "prune-test-views");
+    mkdirSync(vdir, { recursive: true });
+    const baseSec = 1_700_000_000;
+    for (let i = 1; i <= 15; i += 1) {
+      const f = join(vdir, `view-${String(i).padStart(2, "0")}.html`);
+      writeFileSync(f, `<html>${i}</html>`);
+      const t = new Date((baseSec + i * 10) * 1000);
+      utimesSync(f, t, t);
+    }
+    const current = join(vdir, "current-run.html");
+    writeFileSync(current, "<html>current</html>");
+    const oldTime = new Date((baseSec - 1000) * 1000);
+    utimesSync(current, oldTime, oldTime);
+
+    const res = vb.pruneViews(vdir, { keep: 10, keepPaths: [current] });
+    const remaining = readdirSync(vdir).sort();
+    check("pruneViews keeps exactly 10 entries", remaining.length === 10, `got ${remaining.length}: ${remaining}`);
+    check("pruneViews never deletes a view written in the current run even with older mtime", existsSync(current));
+    check("pruneViews retains newest 9 older views alongside current run", remaining.includes("view-15.html") && remaining.includes("view-07.html") && !remaining.includes("view-06.html"), remaining.join(","));
+    check("pruneViews reports removed count", res.removed.length === 6, `removed=${res.removed.length}`);
+
+    const wdir = join(work, "write-artifact-views");
+    mkdirSync(wdir, { recursive: true });
+    for (let i = 1; i <= 12; i += 1) {
+      const f = join(wdir, `prior-${String(i).padStart(2, "0")}.html`);
+      writeFileSync(f, `<html>${i}</html>`);
+      const t = new Date((baseSec + i * 10) * 1000);
+      utimesSync(f, t, t);
+    }
+    const written = vb.writeViewArtifact({ dir: wdir, filename: "latest.html", content: "<html>new</html>" });
+    const afterWrite = readdirSync(wdir).sort();
+    check("writeViewArtifact keeps 10 and preserves newly written file", afterWrite.length === 10 && existsSync(written), afterWrite.join(","));
+  }
+}
+
 if (failed) {
   console.error(`${failed} check(s) failed`);
   process.exit(1);

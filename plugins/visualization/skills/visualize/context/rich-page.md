@@ -11,22 +11,19 @@ leaves the page unchanged). Name layout habits to leave out: italic accent words
 numbered "01 / 02 / 03" section labels, pill buttons/badges, hero banners, and any style the user
 names; add disliked choices for the rest of the session and re-render.
 
-**Local-file placement.** Write the local HTML file via the platform's temp
-primitive, never into the consumer's repository tree (only the `excalidraw-file` target writes
-there). On Unix/Linux/Git Bash,
-create a private run directory and echo it in the same call,
-`d=$(mktemp -d "${TMPDIR:-/tmp}/visualize-XXXXXX"); echo "$d"`, then write the
-page to `<echoed dir>/visualize.html`. Echo it in that call: the directory name
-is random, so an unechoed path is unrecoverable in the call that writes the file
-(what carries between Bash calls:
+**Local-file placement.** Write the local HTML file under `${CLAUDE_PLUGIN_DATA}/views/`
+(falling back to OS temp only when `${CLAUDE_PLUGIN_DATA}` is unset), never into the consumer's repository
+tree (only the `excalidraw-file` target writes there). On Unix/Linux/Git Bash, create a private run
+directory under `${CLAUDE_PLUGIN_DATA}/views` (creating `views/` first with `mkdir -p`, or `${TMPDIR:-/tmp}`
+when unset) and echo it in the same call:
+`d=$(mktemp -d "${CLAUDE_PLUGIN_DATA:+${CLAUDE_PLUGIN_DATA}/views/}${CLAUDE_PLUGIN_DATA:-${TMPDIR:-/tmp}/}visualize-XXXXXX"); echo "$d"`,
+then write `<echoed dir>/visualize.html`. Echo it in that call (what carries between Bash calls:
 [Tools reference, "What persists between commands"](https://code.claude.com/docs/en/tools-reference#what-persists-between-commands)).
-Carry the temp root in the positional template, the one form GNU and BSD `mktemp` accept identically, since `-p`/`--tmpdir`/`-t` differ between the dialects and a bare relative template silently creates the file in the **current directory**, the consumer's repository. Keep the `XXXXXX` placeholders **trailing**. BSD `mktemp` (macOS) substitutes only trailing Xs, so an extension after them is not portable.
-That is why the page takes a fixed name inside the generated directory rather
-than a `visualize-XXXXXX.html` template, which macOS cannot create at all. On Windows,
-a user-scoped temp under
-`%LOCALAPPDATA%\Temp`. One file per run. The path is handed back to the user, so
-do not delete it. It must still be readable when they open it. Open it for the
-user with `node "<plugin-root>/lib/open-file.mjs" "<path>"`, which picks the host's opener, and
+Carry the root in the positional template and keep `XXXXXX` trailing so GNU and BSD `mktemp` behave
+identically; on Windows, use `%LOCALAPPDATA%\Temp` when plugin data is unset. Prune older entries in
+`${CLAUDE_PLUGIN_DATA}/views/` to keep the newest 10, never deleting the current run's directory. Do not
+delete the current run's file before returning. Open it for the user with
+`node "<plugin-root>/lib/open-file.mjs" "<path>"`, which picks the host's opener, and
 report the absolute path it prints. An unattended run (loop, lane, CI, background, `dontAsk`)
 skips the helper and reports the path only; the rest of when to open is in
 [rendered-views, "Opening a rendered file"](https://github.com/melodic-software/claude-code-plugins/blob/main/docs/contracts/rendered-views/README.md#opening-a-rendered-file). When the `SendUserFile` tool resolves in this session, also send the page with it, as the skill's Boundary section says.

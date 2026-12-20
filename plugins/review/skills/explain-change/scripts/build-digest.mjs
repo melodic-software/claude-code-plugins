@@ -15,14 +15,14 @@ function _findPluginRoot(fromUrl) {
 const _PLUGIN_ROOT = _findPluginRoot(import.meta.url);
 const _pluginPath = (rel) => _join(_PLUGIN_ROOT, rel);
 const _pluginUrl = (rel) => _pathToFileURL(_pluginPath(rel));
-import { existsSync, lstatSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join, relative, resolve, isAbsolute } from "node:path";
 import { fileURLToPath } from "node:url";
 
 const { escapeHtml } = await import(_pluginUrl("lib/html-escape.mjs").href);
 const { managedSettingsFiles, OptionsError, readOperatorOptions, resolveInstall } = await import(_pluginUrl("lib/plugin-options.mjs").href);
-const { buildView, validateView } = await import(_pluginUrl("lib/view-builder.mjs").href);
+const { buildView, pruneViews, resolveViewDir, validateView } = await import(_pluginUrl("lib/view-builder.mjs").href);
 const { findRoot, resolveBranding } = await import(_pluginUrl("lib/view-settings.mjs").href);
 
 const selfDir = dirname(fileURLToPath(import.meta.url));
@@ -279,8 +279,17 @@ function main(args) {
     process.stdout.write(`${out}\n`);
     return;
   }
-  const out = join(mkdtempSync(join(temp, "explain-change-")), "digest.html");
+  const hasPluginData = typeof process.env.CLAUDE_PLUGIN_DATA === "string" && process.env.CLAUDE_PLUGIN_DATA.trim() !== "";
+  const viewParent = hasPluginData ? resolveViewDir("explain-change-views") : temp;
+  if (hasPluginData) {
+    mkdirSync(viewParent, { recursive: true, mode: 0o700 });
+  }
+  const runDir = mkdtempSync(join(viewParent, "explain-change-"));
+  const out = join(runDir, "digest.html");
   writeFileSync(out, page, { flag: "wx" });
+  if (hasPluginData) {
+    pruneViews(viewParent, { keepPaths: [runDir] });
+  }
   process.stdout.write(`${out}\n`);
 }
 
