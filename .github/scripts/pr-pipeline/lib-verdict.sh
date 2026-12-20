@@ -15,6 +15,52 @@ verdict_jobs_is_skipped_noop() {
   [[ "$matched" == "true" ]]
 }
 
+verdict_telemetry() {
+  local repo="$1" run_id="$2" run_attempt="$3" pr_number="$4" artifacts_json artifact_id tmp_dir telemetry_jsonl
+  artifacts_json="$(gh api --paginate "repos/$repo/actions/runs/$run_id/artifacts?per_page=100")" || return 0
+  artifact_id="$(jq -rs \
+    --arg name "automation-otel-review-${pr_number}-${run_id}-${run_attempt}" \
+    --argjson run_id "$run_id" '
+    [ .[] | .artifacts // [] | .[]
+      | select(.name == $name and .expired == false and ((.workflow_run.id // 0) == $run_id)) ]
+    | sort_by(.id) | last | .id // empty' <<<"$artifacts_json")"
+  [[ "$artifact_id" =~ ^[1-9][0-9]*$ ]] || return 0
+  tmp_dir="$(mktemp -d "${TMPDIR:-/tmp}/verdict-artifact.XXXXXX")"
+  if ! gh api "repos/$repo/actions/artifacts/$artifact_id/zip" >"$tmp_dir/artifact.zip" 2>/dev/null; then
+    rm -rf "$tmp_dir"
+    return 0
+  fi
+  if ! telemetry_jsonl="$(unzip -p "$tmp_dir/artifact.zip" telemetry.jsonl 2>/dev/null)" || [[ -z "$telemetry_jsonl" ]]; then
+    rm -rf "$tmp_dir"
+    return 0
+  fi
+  rm -rf "$tmp_dir"
+  printf '%s\n' "$telemetry_jsonl"
+}
+
+verdict_recorded_base() {
+  local telemetry_jsonl="$1" run_id="$2" run_attempt="$3" pr_number="$4" repo="${5:-}"
+  # shellcheck disable=SC2016
+  jq -rs --arg run_id "$run_id" --arg attempt "$run_attempt" --arg pr "$pr_number" --arg repo "$repo" '
+    [ .[] | select(.schemaVersion == 1
+        and .eventType == "stage.completed"
+        and .stage == "review"
+        and .status == "completed"
+        and ($repo == "" or (.repository // "") == $repo)
+        and (.workItemRef == null or ((.workItemRef.id // "") | tostring) == $pr)
+        and .dispatchMetadata.capability == "pull-request-review"
+        and .dispatchMetadata.outcome == "success"
+        and .dispatchMetadata.entityKind == "pr"
+        and ((.dispatchMetadata.entityId // "") | tostring) == $pr
+        and ((.dispatchMetadata.runId // "") | tostring) == $run_id
+        and ((.dispatchMetadata.runAttempt // "") | tostring) == $attempt
+        and ((.runRef.id // "") | tostring) == $run_id
+        and ((.runRef.attempt // "") | tostring) == $attempt)
+      | (.dispatchMetadata.baseRef // "") | tostring ]
+    | if length == 0 or any(.[]; . == "") then ""
+      else unique | if length == 1 then .[0] else "~several" end end' <<<"$telemetry_jsonl" 2>/dev/null || printf '\n'
+}
+
 resolve_verdict_from_run() {
   local allow_noop_skipped="false"
   if [[ "${1:-}" == "--allow-noop-skipped" ]]; then
@@ -24,7 +70,7 @@ resolve_verdict_from_run() {
   local repo="$1" run_id="$2" run_attempt="$3" suite_id="$4" pr_number="$5" wr_conclusion="$6"
   local check_base="false" expected_base="${7:-}"
   [[ $# -ge 7 ]] && check_base="true"
-  local jobs_json verdict_job_conclusion artifacts_json artifact_id tmp_dir telemetry_jsonl
+  local jobs_json verdict_job_conclusion telemetry_jsonl
 
   [[ "$wr_conclusion" == "success" ]] || {
     printf 'fail\n'
@@ -58,30 +104,11 @@ resolve_verdict_from_run() {
     fi
   fi
 
-  artifacts_json="$(gh api --paginate "repos/$repo/actions/runs/$run_id/artifacts?per_page=100")"
-  artifact_id="$(jq -rs \
-    --arg name "automation-otel-review-${pr_number}-${run_id}-${run_attempt}" \
-    --argjson run_id "$run_id" '
-    [ .[] | .artifacts // [] | .[]
-      | select(.name == $name and .expired == false and ((.workflow_run.id // 0) == $run_id)) ]
-    | sort_by(.id) | last | .id // empty' <<<"$artifacts_json")"
-  [[ "$artifact_id" =~ ^[1-9][0-9]*$ ]] || {
-    printf 'hold\n'
-    return 0
-  }
-
-  tmp_dir="$(mktemp -d "${TMPDIR:-/tmp}/verdict-artifact.XXXXXX")"
-  if ! gh api "repos/$repo/actions/artifacts/$artifact_id/zip" >"$tmp_dir/artifact.zip" 2>/dev/null; then
-    rm -rf "$tmp_dir"
+  telemetry_jsonl="$(verdict_telemetry "$repo" "$run_id" "$run_attempt" "$pr_number")"
+  if [[ -z "$telemetry_jsonl" ]]; then
     printf 'hold\n'
     return 0
   fi
-  if ! telemetry_jsonl="$(unzip -p "$tmp_dir/artifact.zip" telemetry.jsonl 2>/dev/null)" || [[ -z "$telemetry_jsonl" ]]; then
-    rm -rf "$tmp_dir"
-    printf 'hold\n'
-    return 0
-  fi
-  rm -rf "$tmp_dir"
 
   local verified
   # shellcheck disable=SC2016
@@ -126,25 +153,7 @@ resolve_verdict_from_run() {
   fi
   if [[ "$check_base" == "true" ]]; then
     local recorded_base
-    # shellcheck disable=SC2016
-    recorded_base="$(jq -rs --arg run_id "$run_id" --arg attempt "$run_attempt" --arg pr "$pr_number" --arg repo "$repo" '
-      [ .[] | select(.schemaVersion == 1
-          and .eventType == "stage.completed"
-          and .stage == "review"
-          and .status == "completed"
-          and (.repository // "") == $repo
-          and (.workItemRef == null or ((.workItemRef.id // "") | tostring) == $pr)
-          and .dispatchMetadata.capability == "pull-request-review"
-          and .dispatchMetadata.outcome == "success"
-          and .dispatchMetadata.entityKind == "pr"
-          and ((.dispatchMetadata.entityId // "") | tostring) == $pr
-          and ((.dispatchMetadata.runId // "") | tostring) == $run_id
-          and ((.dispatchMetadata.runAttempt // "") | tostring) == $attempt
-          and ((.runRef.id // "") | tostring) == $run_id
-          and ((.runRef.attempt // "") | tostring) == $attempt)
-        | (.dispatchMetadata.baseRef // "") | tostring ]
-      | if length == 0 or any(.[]; . == "") then ""
-        else unique | if length == 1 then .[0] else "~several" end end' <<<"$telemetry_jsonl" 2>/dev/null || printf '\n')"
+    recorded_base="$(verdict_recorded_base "$telemetry_jsonl" "$run_id" "$run_attempt" "$pr_number" "$repo")"
     if [[ "$recorded_base" == "~several" ]]; then
       printf '::notice::Review run %s records more than one base branch for #%s; run a fresh review.\n' "$run_id" "$pr_number" >&2
       printf 'hold\n'
