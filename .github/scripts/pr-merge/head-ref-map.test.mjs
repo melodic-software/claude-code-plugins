@@ -1,4 +1,4 @@
-// test-scope: plugins/source-control/.claude-plugin/plugin.json plugins/source-control/skills/babysit-prs/scripts/babysit_verify_evidence*.py
+// test-scope: plugins/source-control/skills/babysit-prs/scripts/babysit_verify_evidence_models.py plugins/source-control/skills/babysit-prs/scripts/babysit_verify_evidence_constants.py plugins/source-control/skills/babysit-prs/scripts/babysit_classify.py plugins/source-control/skills/babysit-prs/scripts/babysit_run_cache.py plugins/source-control/skills/babysit-prs/scripts/babysit_util.py
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { existsSync, readFileSync, rmSync, writeFileSync } from "node:fs";
@@ -196,7 +196,7 @@ test("a bad previous map is dropped; no run cache prunes the previous map", asyn
 test("the gate reads the carried map", async () => {
   const { out } = await writeRun({ previous: mapOf({ 30: "a", 31: "" }) });
   const scripts = repoPath("plugins/source-control/skills/babysit-prs/scripts");
-  const load = "import json, sys; from babysit_verify_evidence import load_head_refs; print(json.dumps(load_head_refs(sys.argv[1], sys.argv[2])))";
+  const load = "import json, sys; from babysit_verify_evidence_models import load_head_refs; print(json.dumps(load_head_refs(sys.argv[1], sys.argv[2])))";
   const run = spawnSync("python3", ["-c", load, out, REPO], { cwd: scripts, encoding: "utf8" });
   assert.equal(run.status, 0, run.stderr);
   assert.deepEqual(JSON.parse(run.stdout), { 30: "a", 31: "" });

@@ -284,6 +284,7 @@ jobs:
             /.github/scripts/pr-merge/rotation.mjs
             /.github/scripts/lib/run-title.mjs
             /.github/actions/check-trusted-trigger/check-trusted-trigger.mjs
+            /.github/actions/check-trusted-trigger/trusted-workflow-run.mjs
             /.github/scripts/lib/github-client.mjs
             /.github/scripts/lib/trusted-actors.mjs
             /.github/actions/check-kill-switch/check-kill-switch.mjs

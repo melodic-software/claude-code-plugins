@@ -11,8 +11,8 @@ SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 SCAN="$SCRIPT_DIR/cant-fail-scan.sh"
 FIX="$SCRIPT_DIR/../evals/fixtures"
 
-# shellcheck source=../../../lib/test-pass-fail.sh
-source "$SCRIPT_DIR/../../../lib/test-pass-fail.sh"
+# shellcheck source=plugins/testing/lib/test-pass-fail.sh
+source "${SCRIPT_DIR%/*/*/*}/lib/test-pass-fail.sh"
 assert_exit() {
   if [[ "$2" == "$3" ]]; then pass "$1"; else fail "$1" "expected exit $2, got $3"; fi
 }
@@ -1904,7 +1904,7 @@ assert_contains "Surfaces counts conditional-assertion with the gating rules" "$
 assert_contains "Surfaces counts the 4b report-only rules" "$out" \
   "testing/audit/rule-source-text-read 1, testing/audit/rule-recomputed-derived 1, testing/audit/rule-snapshot-only 1, testing/audit/rule-weak-oracle 1"
 
-expected="$(grep -hE '^(expected_outcome|    pattern|    criteria):' "$SCRIPT_DIR"/../../../evals/au-*/case.yaml)"
+expected="$(grep -hE '^(expected_outcome|    pattern|    criteria):' "${SCRIPT_DIR%/*/*/*}"/evals/au-*/case.yaml)"
 emitted="$({
   grep -ohE 'emit\([^,]*, "[a-z-]+"' "$SCRIPT_DIR/cant-fail-scan.awk" "$SCRIPT_DIR/runner-config-scan.awk"
   grep -ohE 'slug=[a-z-]+' "$SCRIPT_DIR/cant-fail-scan.sh"

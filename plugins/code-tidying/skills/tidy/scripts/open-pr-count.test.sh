@@ -5,8 +5,8 @@ export GIT_CONFIG_GLOBAL="${GIT_CONFIG_GLOBAL:-/dev/null}" GIT_CONFIG_NOSYSTEM=1
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 SCRIPT="$SCRIPT_DIR/open-pr-count.sh"
-# shellcheck source=../../../lib/gh-seam-test-helpers.sh
-source "$SCRIPT_DIR/../../../lib/gh-seam-test-helpers.sh"
+# shellcheck source=plugins/code-tidying/lib/gh-seam-test-helpers.sh
+source "${SCRIPT_DIR%/*/*/*}/lib/gh-seam-test-helpers.sh"
 TEST_TMPDIR="$(mktemp -d)"
 trap 'rm -rf "$TEST_TMPDIR"' EXIT
 

@@ -179,7 +179,7 @@ export function fileRevertDemotionIssue(env: NodeJS.ProcessEnv): number {
 
   const payload = JSON.stringify({
     issue_field_values: [
-      { field_id: WORK_STATUS_FIELD_ID, value: "needs-human" },
+      { field_id: WORK_STATUS_FIELD_ID, value: "needs-triage" },
       { field_id: PRIORITY_FIELD_ID, value: "critical" },
     ],
   });
@@ -200,7 +200,7 @@ export function fileRevertDemotionIssue(env: NodeJS.ProcessEnv): number {
     );
   } catch {
     process.stdout.write(
-      `::error::revert record #${record} was filed without Work status needs-human\n`,
+      `::error::revert record #${record} was filed without Work status needs-triage\n`,
     );
     return 1;
   }

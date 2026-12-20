@@ -7,6 +7,8 @@ import { fileURLToPath } from "node:url";
 import {
   evaluateCheckout,
   evaluateClean,
+  evaluateClone,
+  evaluateFetch,
   evaluatePush,
   evaluateReset,
   evaluateRestore,
@@ -16,7 +18,10 @@ import {
 import { hasDynamicShellExpansion } from "./git-resolve.mjs";
 import {
   collectGitLocatingOpts,
+  defaultListRemotes,
+  defaultReadLocalSourceState,
   defaultReadObjectFormat,
+  defaultReadRemoteUrl,
   defaultReadTeamUnpinnedLease,
   defaultReadTempScratch,
   extractInheritedLocatingOpts,
@@ -73,6 +78,12 @@ function createEvalContext(input) {
     readTempScratch:
       input.readTempScratch ??
       ((loc) => defaultReadTempScratch(loc, env, platform, input.spawnSync)),
+    readLocalSourceState:
+      input.readLocalSourceState ??
+      ((chdirOpts, p, loc, sub) => defaultReadLocalSourceState(chdirOpts, p, loc, input.spawnSync, sub)),
+    readRemoteUrl:
+      input.readRemoteUrl ?? ((loc, name) => defaultReadRemoteUrl(loc, name, input.spawnSync)),
+    listRemotes: input.listRemotes ?? ((loc) => defaultListRemotes(loc, input.spawnSync)),
     parseSegments:
       input.parseSegments ??
       ((cmd) =>
@@ -214,14 +225,14 @@ function evaluateSegment(ctx, words, segMeta = null) {
   if (!inv) return;
   checkDynamicGitArgs(ctx, inv);
   if (ctx.hardStop) return;
-  const locatingOpts = collectGitLocatingOpts(
-    inv.gi,
-    inv.subIdx,
-    inv.words,
-    ctx.effectiveBase,
-    inv.wrapperDirs,
-    ctx.inheritedLocatingOpts,
-  );
+  const locatingOpts = collectGitLocatingOpts({
+    gi: inv.gi,
+    subIdx: inv.subIdx,
+    words: inv.words,
+    base: ctx.effectiveBase,
+    wrapperDirs: inv.wrapperDirs,
+    inheritedOpts: ctx.inheritedLocatingOpts,
+  });
   expandAliases(ctx, inv, locatingOpts);
   if (ctx.hardStop) return;
 
@@ -243,6 +254,13 @@ function evaluateSegment(ctx, words, segMeta = null) {
       break;
     case "restore":
       evaluateRestore(ctx, inv.words, inv.subIdx);
+      break;
+    case "clone":
+      evaluateClone(ctx, inv.words, inv.subIdx, locatingOpts);
+      break;
+    case "fetch":
+    case "pull":
+      evaluateFetch(ctx, inv.sub, inv.words, inv.subIdx, locatingOpts);
       break;
     default:
       break;

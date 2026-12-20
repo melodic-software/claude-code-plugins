@@ -5,8 +5,8 @@ SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 SCRIPT="$SCRIPT_DIR/cutover-check.sh"
 REAL_SOURCES="$SCRIPT_DIR/../reference/sources.md"
 
-# shellcheck source=../../../lib/migrate-test-helpers.sh
-source "$SCRIPT_DIR/../../../lib/migrate-test-helpers.sh"
+# shellcheck source=plugins/instruction-placement/lib/migrate-test-helpers.sh
+source "${SCRIPT_DIR%/*/*/*}/lib/migrate-test-helpers.sh"
 
 TMP="$(mktemp -d)"
 trap 'rm -rf "$TMP"; rm -f "${UNKNOWN_COMMANDS:-}"' EXIT
@@ -414,7 +414,7 @@ chmod +x "$STUB_DIR/plan-migration.sh" "$STUB_DIR/plan-migration-error.sh"
 silent_plan_check() {
   local root="$TMP/silent-$1" stub="$TMP/silent-$1/skills/migrate"
   mkdir -p "$stub/scripts" "$stub/reference" "$root/scripts/lib"
-  cp "$SCRIPT_DIR/../../../scripts/lib/version.sh" "$root/scripts/lib/version.sh"
+  cp "${SCRIPT_DIR%/*/*/*}/scripts/lib/version.sh" "$root/scripts/lib/version.sh"
   cp "$SCRIPT" "$stub/scripts/cutover-check.sh"
   cp "$STUB_DIR/$2" "$stub/scripts/plan-migration.sh"
   cp "$REAL_SOURCES" "$stub/reference/sources.md"

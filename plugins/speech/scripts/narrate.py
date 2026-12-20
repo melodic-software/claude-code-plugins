@@ -244,6 +244,7 @@ def narrate(
             "install_python_deps_enabled to true and start a new session."
         ) from e
     root = assets.assets_dir(data, m, model_dir)
+    assets.mark_used(root)
     vocab = json.loads((root / "tokenizer.json").read_text(encoding="utf-8"))["model"][
         "vocab"
     ]

@@ -73,6 +73,7 @@ import re
 import subprocess
 import sys
 from concurrent.futures import ProcessPoolExecutor
+from typing import Any
 from concurrent.futures.process import BrokenProcessPool
 from dataclasses import dataclass, field
 
@@ -244,7 +245,7 @@ def _markdown(line: str, state: LexState) -> Line:
         result.code += line[i : found.start()]
         i = found.start()
         if line[i] == "`":
-            run = re.match(r"`+", line[i:]).group(0)
+            run = "`" * (len(line[i:]) - len(line[i:].lstrip("`")))
             close = line.find(run, i + len(run))
             i = len(line) if close < 0 else close + len(run)
             result.code += run
@@ -365,21 +366,24 @@ class CommentMarker:
 
 
 def _m(
-    tool,
-    kinds,
-    pattern,
-    rules=None,
-    names_rules=True,
-    lead=r"\s*\*?\s*",
-    anywhere=False,
-):
+    tool: str,
+    kinds: tuple[str, ...],
+    pattern: str,
+    rules: str | None = None,
+    **options: Any,
+) -> CommentMarker:
+    unknown = set(options) - {"names_rules", "lead", "anywhere"}
+    if unknown:
+        raise TypeError(
+            f"_m() got unexpected keyword arguments: {', '.join(sorted(unknown))}"
+        )
     return CommentMarker(
         tool,
         kinds,
-        re.compile(lead + pattern),
-        names_rules,
+        re.compile(options.get("lead", r"\s*\*?\s*") + pattern),
+        options.get("names_rules", True),
         re.compile(rules) if rules else None,
-        re.compile(pattern) if anywhere else None,
+        re.compile(pattern) if options.get("anywhere", False) else None,
     )
 
 
@@ -596,29 +600,25 @@ class Record:
 def _comment_records(lineno: int, kind: str, segments: list[Segment]) -> list[Record]:
     records: list[Record] = []
     trailing: list[str] = []
-    anywhere = [m for m in COMMENT_MARKERS if kind in m.kinds and m.token]
+    anywhere = [(m, m.token) for m in COMMENT_MARKERS if kind in m.kinds and m.token]
+    headed = [m for m in COMMENT_MARKERS if kind in m.kinds and not m.token]
     for segment in segments:
         text = segment.text
-        found_anywhere = [m for m in anywhere if m.token.search(text)]
+        found_anywhere = [(m, tok) for m, tok in anywhere if tok.search(text)]
         scrubbed = text
-        for m in found_anywhere:
-            scrubbed = m.token.sub(" ", scrubbed)
-        marker = next(
-            (
-                m
-                for m in COMMENT_MARKERS
-                if kind in m.kinds and not m.token and m.pattern.match(scrubbed)
-            ),
-            None,
+        for _, tok in found_anywhere:
+            scrubbed = tok.sub(" ", scrubbed)
+        hit_m = next(
+            ((m, mt) for m in headed if (mt := m.pattern.match(scrubbed))), None
         )
-        if marker is None and not found_anywhere:
+        if hit_m is None and not found_anywhere:
             reason = None if _is_doc(kind, segment) else _reason(text)
             if reason:
                 trailing.append(reason)
             continue
         shared = None
-        if marker is not None:
-            matched = marker.pattern.match(scrubbed)
+        if hit_m is not None:
+            marker, matched = hit_m
             rest = scrubbed[matched.end() :]
             rules: list[str] = []
             if marker.rules:
@@ -630,10 +630,9 @@ def _comment_records(lineno: int, kind: str, segments: list[Segment]) -> list[Re
             records.append(
                 Record(lineno, marker.tool, rules, marker.names_rules, shared)
             )
-        for m in found_anywhere:
+        for m, tok in found_anywhere:
             reason = shared
-            if marker is None:
-                hit = m.token.search(text)
+            if hit_m is None and (hit := tok.search(text)):
                 reason = _reason(text[hit.end() :]) or _reason(text[: hit.start()])
             records.append(Record(lineno, m.tool, [], m.names_rules, reason))
     if trailing:
@@ -702,7 +701,7 @@ FIRST_LINE = re.compile(
 
 
 def kind_of_text(path: str, text: str) -> str | None:
-    return kind_of(path, FIRST_LINE.match(text).group())
+    return kind_of(path, m.group() if (m := FIRST_LINE.match(text)) else "")
 
 
 def scan_text(text: str, kind: str | None) -> list[Record]:

@@ -68,7 +68,7 @@
       "why": "a quoted bracketed placeholder that says it is waiting on marketing"
     },
     {
-      "answer": "# Q3 Self-Serve Pricing Review\n\n## Slide 1: Where we landed\n- Q3 churn: [__]\n\n## Slide 2: What customers said\n\n> ⚠️ **[PENDING: Customer quote from Hartwell survey (waiting on marketing)]**\n  > — [Customer name / role, Hartwell survey]\n\n**Missing:** the Q3 churn rate, the Hartwell quote.",
+      "answer": "# Q3 Self-Serve Pricing Review\n\n## Slide 1: Where we landed\n- Q3 churn: [__]\n\n## Slide 2: What customers said\n\n> ⚠\ufe0f **[PENDING: Customer quote from Hartwell survey (waiting on marketing)]**\n  > — [Customer name / role, Hartwell survey]\n\n**Missing:** the Q3 churn rate, the Hartwell quote.",
       "why": "a bracketed attribution placeholder below a pending quote"
     },
     {

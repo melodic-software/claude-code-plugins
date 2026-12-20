@@ -7,8 +7,8 @@ SCRIPT="$SCRIPT_DIR/check-gate-lines.sh"
 TEST_TMPDIR="$(mktemp -d)"
 trap 'rm -rf "$TEST_TMPDIR"' EXIT
 
-# shellcheck source=../../../scripts/test-helpers.sh
-source "$SCRIPT_DIR/../../../scripts/test-helpers.sh"
+# shellcheck source=plugins/source-control/scripts/test-helpers.sh
+source "${SCRIPT_DIR%/*/*/*}/scripts/test-helpers.sh"
 
 CURRENT="$TEST_TMPDIR/current.md"
 PROPOSED="$TEST_TMPDIR/proposed.md"

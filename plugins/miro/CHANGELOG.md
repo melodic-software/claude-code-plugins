@@ -3,6 +3,24 @@
 All notable changes to the `miro` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [0.6.74] - 2026-12-19
+
+### Changed
+
+- **chore(deps-dev): bump the npm-minor-patch group across 1 directory with 2 updates** (#22408).
+  - `@biomejs/biome` 2.6.10→2.6.11
+  - `@types/node` 26.6.11→26.6.12
+
+## [0.6.73] - 2026-12-19
+
+### Fixed
+
+- The shared prerequisites checker no longer lets a check install Python by default. It sets `PYTHON_MANAGER_AUTOMATIC_INSTALL=false` for every tool it probes, so on Windows the Python install manager does not download a runtime when a check starts `python3`. A settings file or policy that turns automatic install on still applies.
+
+- The setup skill calls the Miro API only when its arguments contain the literal word `verify-api`; a prose request to verify the token now reports the token state and names `/miro:setup check verify-api`.
+
+- The server launcher removes lockfile-hash installs and source copies unused for 7 days.
+
 ## [0.6.72] - 2026-12-16
 
 ### Changed

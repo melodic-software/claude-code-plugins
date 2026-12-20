@@ -7,7 +7,7 @@ SCRIPT="$ROOT/.github/scripts/release/write-dependabot-fragments-pr.sh"
 FIXTURES="$ROOT/.github/scripts/release/fixtures"
 WORKFLOW="$ROOT/.github/workflows/release-generate-dependabot-changelog-fragments.yml"
 
-# shellcheck source=../../../scripts/lib/test-harness.sh
+# shellcheck source=scripts/lib/test-harness.sh
 . "$ROOT/scripts/lib/test-harness.sh"
 
 TMP_ROOT="$(mktemp -d)"

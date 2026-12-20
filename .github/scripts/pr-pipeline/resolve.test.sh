@@ -61,6 +61,10 @@ case "$endpoint" in
     fi
     ;;
   repos/*/actions/runs/*/jobs*)
+    if [[ -n "${MOCK_JOBS_NOOP_RUN_ID:-}" && "$endpoint" == *"/runs/${MOCK_JOBS_NOOP_RUN_ID}/"* ]]; then
+      cat "$MOCK_JOBS_NOOP_FILE"
+      exit 0
+    fi
     if [[ -n "${MOCK_JOBS_ONCE:-}" ]]; then
       [[ ! -e "$MOCK_JOBS_ONCE" ]] || exit 1
       : >"$MOCK_JOBS_ONCE"
@@ -199,6 +203,8 @@ GQL_CHANGES_REQUESTED_STALE="$(jq --arg sha "$OLD_SHA" '.data.repository.pullReq
 GQL_CHANGES_REQUESTED_EMPTY="$(jq --arg sha "$SHA" '.data.repository.pullRequest.latestOpinionatedReviews.nodes = [{"state":"CHANGES_REQUESTED","body":"   ","commit":{"oid":$sha},"author":{"__typename":"User","databaseId":153232337}}]' "$GQL_CLEAN_PASS" | write_json gql-changes-requested-empty.json)"
 GQL_CHANGES_REQUESTED_UNTRUSTED="$(jq --arg sha "$SHA" '.data.repository.pullRequest.latestOpinionatedReviews.nodes = [{"state":"CHANGES_REQUESTED","body":"Untrusted review","commit":{"oid":$sha},"author":{"__typename":"User","databaseId":9999001}}]' "$GQL_CLEAN_PASS" | write_json gql-changes-requested-untrusted.json)"
 GQL_HOLD_LABEL="$(jq '.data.repository.pullRequest.labels.nodes = [{"name":"needs-human"}]' "$GQL_CLEAN_PASS" | write_json gql-hold-label.json)"
+GQL_NEEDS_SESSION_LABEL="$(jq '.data.repository.pullRequest.labels.nodes = [{"name":"needs-session"}]' "$GQL_CLEAN_PASS" | write_json gql-needs-session-label.json)"
+GQL_NEEDS_SESSION_UPPER_LABEL="$(jq '.data.repository.pullRequest.labels.nodes = [{"name":"Needs-Session"}]' "$GQL_UNRESOLVED" | write_json gql-needs-session-upper-label.json)"
 GQL_OUTSIDER="$(jq '.data.repository.pullRequest.author.databaseId = 9999001' "$GQL_SAFE" | write_json gql-outsider.json)"
 GQL_PAGE1_PAGINATED="$(jq '.data.repository.pullRequest.reviewThreads = {"pageInfo":{"hasNextPage":true,"endCursor":"CUR1"},"nodes":[{"isResolved":true,"comments":{"nodes":[{"author":{"__typename":"Bot","databaseId":199175422}}]}}]}' "$GQL_CLEAN_PASS" | write_json gql-page1.json)"
 GQL_PAGE2_UNRESOLVED="$(jq '.data.repository.pullRequest.reviewThreads = {"pageInfo":{"hasNextPage":false,"endCursor":"CUR2"},"nodes":[{"isResolved":false,"comments":{"nodes":[{"author":{"__typename":"Bot","databaseId":199175422}}]}}]}' "$GQL_CLEAN_PASS" | write_json gql-page2.json)"
@@ -385,6 +391,10 @@ assert_has "$res" "proceed=false" "unblock skips untrusted PR author"
 res="$(run_resolve resolve-unblock.sh env MOCK_GQL_FILE="$GQL_HOLD_LABEL" \
   EVENT_NAME=workflow_run WR_RUN_PATH=.github/workflows/pr-require-checks.yml WR_EVENT=pull_request WR_CONCLUSION=failure WR_HEAD_REPO="$REPO" WR_HEAD_SHA="$SHA" WR_PR_NUMBER=21065)"
 assert_has "$res" "proceed=false" "unblock skips PR carrying needs-human hold label"
+
+res="$(run_resolve resolve-unblock.sh env MOCK_GQL_FILE="$GQL_NEEDS_SESSION_LABEL" \
+  EVENT_NAME=workflow_run WR_RUN_PATH=.github/workflows/pr-require-checks.yml WR_EVENT=pull_request WR_CONCLUSION=failure WR_HEAD_REPO="$REPO" WR_HEAD_SHA="$SHA" WR_PR_NUMBER=21065)"
+assert_has "$res" "proceed=false" "unblock skips PR carrying needs-session hold label"
 
 res="$(run_resolve resolve-unblock.sh env MOCK_GQL_FILE="$GQL_CLEAN_PASS" \
   EVENT_NAME=workflow_run WR_RUN_PATH=.github/workflows/pr-require-checks.yml WR_EVENT=pull_request WR_CONCLUSION=failure WR_HEAD_REPO="$REPO" WR_HEAD_SHA="$OLD_SHA" WR_PR_NUMBER=21065)"
@@ -763,6 +773,10 @@ res="$(run_resolve resolve-unblock.sh env MOCK_GQL_FILE="$GQL_HOLD_LABEL" MOCK_R
   EVENT_NAME=workflow_run WR_RUN_ID="$RUN_ID" WR_RUN_PATH=.github/workflows/on-review-signal.yml WR_EVENT=pull_request_review WR_CONCLUSION=success WR_HEAD_REPO="$REPO" WR_HEAD_SHA="$SHA" WR_PR_NUMBER=21065)"
 assert_has "$res" "proceed=false" "On Review Signal skips PR carrying hold label"
 
+res="$(run_resolve resolve-unblock.sh env MOCK_GQL_FILE="$GQL_NEEDS_SESSION_UPPER_LABEL" MOCK_RUN_FILE="$RUN_SIGNAL_PASS" MOCK_RUNS_FILE="$RUNS_EMPTY" \
+  EVENT_NAME=workflow_run WR_RUN_ID="$RUN_ID" WR_RUN_PATH=.github/workflows/on-review-signal.yml WR_EVENT=pull_request_review WR_CONCLUSION=success WR_HEAD_REPO="$REPO" WR_HEAD_SHA="$SHA" WR_PR_NUMBER=21065)"
+assert_has "$res" "proceed=false" "On Review Signal skips PR carrying case-insensitive needs-session hold label"
+
 res="$(run_resolve resolve-merge.sh env MOCK_PR_FILE="$PR_DEP_AUTO" MOCK_PR_COMMITS_FILE="$COMMITS_DEP_AUTO" MOCK_PR_FILES_FILE="$FILES_DEP_AUTO" STANDARDS_POLICY_FILE="$POLICY_JSON" AUTOMATION_CONFIG_FILE="$AUTOMATION_CFG" \
   EVENT_NAME=pull_request_target INPUT_PR=21065)"
 assert_has "$res" "proceed=true" "merge pull_request_target proceeds for verified dependabot[bot] auto-tier PR"
@@ -946,7 +960,19 @@ assert_has "$res" "proceed=true" "unblock proceeds when Publish Pipeline Verdict
 
 res="$(run_resolve resolve-merge.sh env MOCK_PR_FILE="$PR_VALID" MOCK_RUN_FILE="$RUN_PASS_TARGET" MOCK_JOBS_FILE="$JOBS_NOOP_SKIPPED" \
   EVENT_NAME=workflow_run WR_RUN_ID="$RUN_ID" WR_RUN_PATH=.github/workflows/on-pull-request-review.yml WR_EVENT=pull_request_target WR_CONCLUSION=success WR_HEAD_REPO="$REPO" WR_HEAD_SHA="$SHA" WR_PR_NUMBER=21065)"
-assert_has "$res" "pipeline-outcome=fail" "resolve-merge still treats no-op skipped review run as pipeline-outcome=fail"
-assert_has "$res" "verify-hold=true" "resolve-merge still holds merge on no-op skipped review run"
+assert_only "$res" "proceed=false" "resolve-merge skips no-op skipped review run without dequeuing or passing"
+
+NOOP_RUN_ID="$((RUN_ID + 1))"
+RUNS_PASS_BEHIND_NOOP="$(jq --argjson nid "$NOOP_RUN_ID" '.workflow_runs = [.workflow_runs[0], (.workflow_runs[0] | .id = $nid | .event = "pull_request")]' "$RUNS_DISPATCH" | write_json runs-pass-behind-noop.json)"
+: >"$RERUN_LOG"
+res="$(run_resolve resolve-merge.sh env MOCK_PR_FILE="$PR_VALID" MOCK_RUN_FILE="$PRC_RUN_FAILED_ATT1" MOCK_RUNS_FILE="$RUNS_PASS_BEHIND_NOOP" MOCK_JOBS_FILE="$JOBS_PASS" MOCK_JOBS_NOOP_RUN_ID="$NOOP_RUN_ID" MOCK_JOBS_NOOP_FILE="$JOBS_NOOP_SKIPPED" MOCK_CHECKS_FILE="$CHECKS_PASS" MOCK_ARTIFACTS_FILE="$ARTIFACTS_VALID" MOCK_ARTIFACT_ZIP_FILE="$ZIP_PASS" \
+  MOCK_PRC_RUN_ID="$PRC_RUN_ID" MOCK_PRC_JOBS_FILE="$PRC_JOBS_ONLY_CI" MOCK_RERUN_LOG="$RERUN_LOG" \
+  EVENT_NAME=workflow_run WR_RUN_ID="$PRC_RUN_ID" WR_RUN_PATH=.github/workflows/pr-require-checks.yml WR_HEAD_REPO="$REPO" WR_HEAD_SHA="$SHA" WR_PR_NUMBER=21065 WR_CONCLUSION=failure)"
+assert_only "$res" "proceed=false" "failed PR Require Checks with newer no-op twin still reconciles without invoking merge directly"
+if grep -qF "POST repos/$REPO/actions/runs/$PRC_RUN_ID/rerun-failed-jobs" "$RERUN_LOG"; then
+  ok "failed PR Require Checks skips newer no-op review twin and reruns CI Status for older passing review"
+else
+  fail "expected rerun-failed-jobs when passing review sits behind newer no-op twin, got: $(cat "$RERUN_LOG")"
+fi
 
 test_harness::report

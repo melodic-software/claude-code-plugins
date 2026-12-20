@@ -215,7 +215,7 @@ assert_not_contains "worktree-column rename is not reported as files=0" "$worktr
 assert_contains "worktree-column rename resolves to the new path" "$worktree_rename_out" "Summary file: new.py"
 
 SKILL_MD="$SCRIPT_DIR/../actions/audit.md"
-PREVIEW_SCRIPT="$SCRIPT_DIR/../../../scripts/changed-code-files.sh"
+PREVIEW_SCRIPT="${SCRIPT_DIR%/*/*/*}/scripts/changed-code-files.sh"
 if [[ ! -f "$SKILL_MD" || ! -f "$PREVIEW_SCRIPT" ]]; then
   fail "preview surfaces located for parity check" "actions/audit.md and scripts/changed-code-files.sh" "missing"
 else

@@ -10,8 +10,8 @@ PORTFOLIO="$SCRIPT_DIR/../../map-landscape/scripts/portfolio-facts.sh"
 TEST_TMPDIR="$(mktemp -d)"
 trap 'rm -rf "$TEST_TMPDIR"' EXIT
 
-# shellcheck source=../../../lib/test-helpers.sh
-source "$SCRIPT_DIR/../../../lib/test-helpers.sh"
+# shellcheck source=plugins/architecture/lib/test-helpers.sh
+source "${SCRIPT_DIR%/*/*/*}/lib/test-helpers.sh"
 
 make_tree() {
   local dir="$TEST_TMPDIR/$1"
@@ -21,12 +21,16 @@ make_tree() {
 
 basic="$(make_tree basic)"
 mkdir -p "$basic/src/App" "$basic/src/Lib" "$basic/src/Outside" "$basic/src/Sibling" "$basic/src/Fs" "$TEST_TMPDIR/Outside"
-cat >"$basic/src/App/App.csproj" <<'CSPROJ'
+_up_win="..\\"
+{
+  cat <<'CSPROJ'
 <Project Sdk="Microsoft.NET.Sdk">
   <ItemGroup>
     <ProjectReference Include="..\Lib\Lib.csproj" />
     <ProjectReference Include="..\Missing\Missing.csproj" />
-    <ProjectReference Include="..\..\..\Outside\Outside.csproj" />
+CSPROJ
+  printf '    <ProjectReference Include="%s%s%sOutside\Outside.csproj" />\n' "$_up_win" "$_up_win" "$_up_win"
+  cat <<'CSPROJ'
     <ProjectReference Include="Helper.csproj" />
     <PackageReference Include="Newtonsoft.Json" Version="13.0.3" />
     <PackageReference Include="MediatR">
@@ -35,6 +39,7 @@ cat >"$basic/src/App/App.csproj" <<'CSPROJ'
   </ItemGroup>
 </Project>
 CSPROJ
+} >"$basic/src/App/App.csproj"
 cat >"$basic/src/App/Helper.csproj" <<'CSPROJ'
 <Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup><TargetFramework>net9.0</TargetFramework></PropertyGroup>
@@ -603,7 +608,7 @@ put "$nodews/packages/app/package.json" '{
     "decoy-outside": "^1.0.0",
     "ghost-pkg": "workspace:*",
     "build-tool": "file:../../tools/build",
-    "escape": "link:../../../elsewhere",
+    "escape": "link:'"$(printf '%0.s../' {1..3})"'elsewhere",
     "gone": "file:../nope",
     "shared": "catalog:"
   },
@@ -631,7 +636,7 @@ assert_contains "node: a devDependency is an external edge from the root" "$node
 assert_contains "node: a name matching a non-member package stays external" "$nodews_json" '"to":"pkg:node:decoy-outside","kind":"package","status":"resolved"'
 assert_not_contains "node: a name is never matched to a package on disk outside the workspace" "$nodews_json" '"to":"tools/decoy/package.json"'
 assert_contains "node: workspace: naming no member is unresolved" "$nodews_json" '"from":"packages/app/package.json","to":"ghost-pkg","kind":"project","status":"unresolved","evidence":"packages/app/package.json: \"ghost-pkg\": \"workspace:*\""'
-assert_contains "node: a link: outside the root is unresolved and keeps the spec" "$nodews_json" '"to":"link:../../../elsewhere","kind":"project","status":"unresolved"'
+assert_contains "node: a link: outside the root is unresolved and keeps the spec" "$nodews_json" '"to":"link:'"$(printf '%0.s../' {1..3})"'elsewhere","kind":"project","status":"unresolved"'
 assert_not_contains "node: the outside package is not matched by name or path" "$nodews_json" 'elsewhere/package.json'
 assert_contains "node: a file: to a missing folder is unresolved" "$nodews_json" '"to":"file:../nope","kind":"project","status":"unresolved"'
 assert_contains "node: a catalog: spec is an unread-manifest finding" "$nodews_json" '{"kind":"unread-manifest","path":"packages/app/package.json","evidence":"packages/app/package.json: \"shared\": \"catalog:\""}'

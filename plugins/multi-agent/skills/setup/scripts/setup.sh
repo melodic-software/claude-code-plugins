@@ -6,7 +6,7 @@ PLUGIN_DIR="$SCRIPT_DIR/../../.."
 ROUTE="$SCRIPT_DIR/../../route/scripts/route.sh"
 RESOLVER="$PLUGIN_DIR/scripts/resolve-roles.sh"
 PARSER="$PLUGIN_DIR/scripts/yaml-subset.awk"
-# shellcheck source=../../../lib/config-root.sh
+# shellcheck source=plugins/multi-agent/lib/config-root.sh
 . "$PLUGIN_DIR/lib/config-root.sh"
 
 usage() {

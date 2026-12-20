@@ -30,6 +30,7 @@ import subprocess
 import sys
 
 from adapter_paths import (
+    AdapterVerbs,
     dispatch,
     normalize,
     path_probe,
@@ -78,11 +79,12 @@ def _document(raw: str, subcommand: str) -> dict:
 def _row(
     path: str,
     function: str | None,
-    start: int | None,
-    end: int | None,
     values: dict,
-    labels: list[str],
+    *,
+    span: tuple[int | None, int | None] = (None, None),
+    labels: list[str] | None = None,
 ) -> dict:
+    start, end = span
     return {
         "file": path.replace("\\", "/"),
         "function": function,
@@ -91,7 +93,7 @@ def _row(
         "language": LANGUAGE,
         "values": values,
         "collector": NAME,
-        "labels": labels,
+        "labels": labels if labels is not None else [],
     }
 
 
@@ -116,7 +118,7 @@ def translate_cc(raw: str, measure: str, wanted: list[str]) -> list[dict]:
                     if total
                     else None,
                 }
-            rows.append(_row(path, entry.get("name"), start, end, values, []))
+            rows.append(_row(path, entry.get("name"), values, span=(start, end)))
     return rows
 
 
@@ -138,7 +140,7 @@ def translate_hal(raw: str, wanted: list[str]) -> list[dict]:
                 "halstead_volume": metrics.get("volume"),
                 "halstead_effort": metrics.get("effort"),
             }
-            rows.append(_row(path, function, None, None, values, ["no-line-range"]))
+            rows.append(_row(path, function, values, labels=["no-line-range"]))
     return rows
 
 
@@ -183,11 +185,13 @@ def main(argv: list[str]) -> int:
     return dispatch(
         NAME,
         argv,
-        probe=probe,
-        measures=measures,
-        install_hint=INSTALL_HINT,
-        collect=collect,
-        collect_min=3,
+        AdapterVerbs(
+            probe=probe,
+            measures=measures,
+            install_hint=INSTALL_HINT,
+            collect=collect,
+            collect_min=3,
+        ),
     )
 
 

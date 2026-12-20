@@ -5,8 +5,8 @@ set -euo pipefail
 here=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 skill=$(cd "$here/.." && pwd)
 bridge=$(cd "$skill/../../notes-bridge" && pwd)
-# shellcheck source=../../../lib/browser-test-helpers.sh
-source "$here/../../../lib/browser-test-helpers.sh"
+# shellcheck source=plugins/prototype/lib/browser-test-helpers.sh
+source "${here%/*/*/*}/lib/browser-test-helpers.sh"
 browser_setup ed-notes-copyout edo playwright-cli node python3 curl
 
 cat >"$d/explore-directions.html" <<'HTML'

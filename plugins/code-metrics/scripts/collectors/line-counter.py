@@ -23,7 +23,7 @@ import json
 import os
 import sys
 
-from adapter_paths import dispatch, require_python
+from adapter_paths import AdapterVerbs, dispatch, require_python
 
 NAME = "line-counter"
 INSTALL_HINT = "bundled with the plugin; nothing to install"
@@ -82,10 +82,12 @@ def main(argv: list[str]) -> int:
     return dispatch(
         NAME,
         argv,
-        probe=probe,
-        measures=measures,
-        install_hint=INSTALL_HINT,
-        collect=collect,
+        AdapterVerbs(
+            probe=probe,
+            measures=measures,
+            install_hint=INSTALL_HINT,
+            collect=collect,
+        ),
     )
 
 

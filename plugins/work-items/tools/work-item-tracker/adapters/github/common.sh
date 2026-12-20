@@ -31,10 +31,10 @@ source "$WIT_GH_ADAPTER_DIR/../../lib/binding.sh"
 wit_gh_require_seam_lib "$WIT_GH_ADAPTER_DIR/../../lib/gh-version.sh"
 # shellcheck source=../../lib/gh-version.sh
 source "$WIT_GH_ADAPTER_DIR/../../lib/gh-version.sh"
-WIT_GH_SEAM="$WIT_GH_ADAPTER_DIR/../../../../lib/gh.sh"
+WIT_GH_SEAM="${WIT_GH_ADAPTER_DIR%/*/*/*/*}/lib/gh.sh"
 readonly WIT_GH_SEAM
 # shellcheck source=/dev/null
-[[ -z "${RUNNER_TEMP:-}" ]] || ! . "${BASH_SOURCE[0]%/*}/../../../../../../.github/actions/log-api-budget/api-budget.bash" 2>/dev/null || api_budget_wrap_gh github-token
+[[ -z "${RUNNER_TEMP:-}" ]] || ! . "${WIT_GH_ADAPTER_DIR%/*/*/*/*/*/*}/.github/actions/log-api-budget/api-budget.bash" 2>/dev/null || api_budget_wrap_gh github-token
 
 wit_gh_resolve_bot_wrapper() {
   local root
@@ -45,7 +45,7 @@ wit_gh_resolve_bot_wrapper() {
       return 0
     fi
   fi
-  printf '%s\n' "$WIT_GH_ADAPTER_DIR/../../../github-auth/gh-bot.sh"
+  printf '%s\n' "${WIT_GH_ADAPTER_DIR%/*/*/*}/github-auth/gh-bot.sh"
 }
 
 WIT_GH_BOT="$(wit_gh_resolve_bot_wrapper)"
@@ -89,7 +89,7 @@ gh_write() {
 
 wit_gh_seam_on() {
   declare -F gh >/dev/null || [[ ! -r "$WIT_GH_SEAM" ]] || {
-    # shellcheck source=../../../../lib/gh.sh
+    # shellcheck source=plugins/work-items/lib/gh.sh
     source "$WIT_GH_SEAM"
   }
 }

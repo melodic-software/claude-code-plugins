@@ -16,9 +16,9 @@ bf__severity() {
   BF_SC_SEV_FOR="$1" BF_SC_ARGS=(-x -f gcc)
   v="$(rt_convention_value "$1" bash-format.yaml shellcheck_severity)"
   case "$v" in
-  "") ;;
-  error | warning | info | style) BF_SC_ARGS+=(-S "$v") ;;
-  *) printf 'bash-format: ignored shellcheck_severity "%s" in docs/conventions/bash-format.yaml; use error, warning, info or style\n' "$v" >&2 ;;
+    "") ;;
+    error | warning | info | style) BF_SC_ARGS+=(-S "$v") ;;
+    *) printf 'bash-format: ignored shellcheck_severity "%s" in docs/conventions/bash-format.yaml; use error, warning, info or style\n' "$v" >&2 ;;
   esac
 }
 
@@ -287,9 +287,9 @@ bf_lint_once() {
 
 rt_wants() {
   case "$1" in
-  .githooks/*) return 1 ;;
-  *.sh | *.bash) return 0 ;;
-  *) return 1 ;;
+    .githooks/*) return 1 ;;
+    *.sh | *.bash) return 0 ;;
+    *) return 1 ;;
   esac
 }
 
@@ -322,18 +322,18 @@ bf__dir() {
 bf__set() {
   RT_DIR="$3"
   case "$1" in
-  format)
-    RT_ADAPTER=shfmt RT_TOOL=shfmt RT_BIN=shfmt RT_INSTALL="$BF_SHFMT_INSTALL"
-    RT_CONFIGS=.editorconfig RT_SCRIPT=""
-    RT_DETAIL="config $2; binary shfmt on PATH"
-    ;;
-  *)
-    RT_ADAPTER=shellcheck RT_TOOL=shellcheck RT_BIN=shellcheck RT_INSTALL="$BF_SC_INSTALL"
-    RT_CONFIGS=".shellcheckrc shellcheckrc"
-    bf__severity "$3"
-    bf_sc_script
-    RT_DETAIL="config $2; binary shellcheck on PATH"
-    ;;
+    format)
+      RT_ADAPTER=shfmt RT_TOOL=shfmt RT_BIN=shfmt RT_INSTALL="$BF_SHFMT_INSTALL"
+      RT_CONFIGS=.editorconfig RT_SCRIPT=""
+      RT_DETAIL="config $2; binary shfmt on PATH"
+      ;;
+    *)
+      RT_ADAPTER=shellcheck RT_TOOL=shellcheck RT_BIN=shellcheck RT_INSTALL="$BF_SC_INSTALL"
+      RT_CONFIGS=".shellcheckrc shellcheckrc"
+      bf__severity "$3"
+      bf_sc_script
+      RT_DETAIL="config $2; binary shellcheck on PATH"
+      ;;
   esac
 }
 
