@@ -172,6 +172,39 @@ export const routeOk = (route) =>
 
 const ROUTE_TAIL = /^(contents|ref|refs|matching-refs|readme|compare|trees)$/;
 const ROUTE_NAME = /^(labels|branches|tags|users|orgs|teams|members|collaborators|assignees|environments|secrets|variables|workflows|commits|blobs|statuses|releases)$/;
+const segmentPlaceholder = (seg) => (/^[0-9]+$/.test(seg) ? "{n}" : /^[0-9a-f]{7,}$/i.test(seg) ? "{sha}" : null);
+
+function pushRouteSegment(segments, i, state) {
+  const seg = segments[i];
+  const placeholder = segmentPlaceholder(seg);
+  if (state.name && !state.tail && segments[i - 1] === "workflows" && WORKFLOW_FILE.test(seg)) {
+    state.file = state.out.push(seg) - 1;
+    state.name = false;
+    return i;
+  }
+  if (state.tail || state.name) {
+    state.out.push(placeholder ?? "{x}");
+    state.name = false;
+    return i;
+  }
+  if (i === 1 && segments[0] === "repos" && segments.length >= 3) {
+    state.out.push("{repo}");
+    return i + 1;
+  }
+  if (placeholder) {
+    state.out.push(placeholder);
+    return i;
+  }
+  if (REST_PATH_WORDS.has(seg) && seg !== "api" && seg !== "v3" && seg !== "graphql") {
+    state.out.push(seg);
+    state.tail = ROUTE_TAIL.test(seg);
+    state.name = ROUTE_NAME.test(seg);
+    return i;
+  }
+  state.out.push("{x}");
+  return i;
+}
+
 export function routeOf(url) {
   const text = String(url?.url ?? url ?? "");
   const host = /^[a-z][a-z0-9+.-]*:\/\/([^/?#]*)([^?#]*)/i.exec(text);
@@ -184,43 +217,17 @@ export function routeOf(url) {
     .replace(/^\/+/, "")
     .replace(/^api\/(v3\/)?/, "")
     .replace(/\/+$/, "");
-  if (path === "graphql") {
-    return "graphql";
-  }
-  if (path === "") {
-    return "other";
-  }
+  if (path === "graphql") return "graphql";
+  if (path === "") return "other";
   const segments = path.split("/");
-  const out = [];
-  let tail = false;
-  let name = false;
-  let file = -1;
+  const state = { out: [], tail: false, name: false, file: -1 };
   for (let i = 0; i < segments.length; i++) {
-    const seg = segments[i];
-    const placeholder = /^[0-9]+$/.test(seg) ? "{n}" : /^[0-9a-f]{7,}$/i.test(seg) ? "{sha}" : null;
-    if (name && !tail && segments[i - 1] === "workflows" && WORKFLOW_FILE.test(seg)) {
-      file = out.push(seg) - 1;
-      name = false;
-    } else if (tail || name) {
-      out.push(placeholder ?? "{x}");
-      name = false;
-    } else if (i === 1 && segments[0] === "repos" && segments.length >= 3) {
-      out.push("{repo}");
-      i++;
-    } else if (placeholder) {
-      out.push(placeholder);
-    } else if (REST_PATH_WORDS.has(seg) && seg !== "api" && seg !== "v3" && seg !== "graphql") {
-      out.push(seg);
-      tail = ROUTE_TAIL.test(seg);
-      name = ROUTE_NAME.test(seg);
-    } else {
-      out.push("{x}");
-    }
+    i = pushRouteSegment(segments, i, state);
   }
-  if (file >= 0 && out.join("/").length > 80) {
-    out[file] = "{x}";
+  if (state.file >= 0 && state.out.join("/").length > 80) {
+    state.out[state.file] = "{x}";
   }
-  const route = out.join("/");
+  const route = state.out.join("/");
   return route.length > 80 ? "other" : route;
 }
 
@@ -353,6 +360,28 @@ export function serverErrorHold({ status, headers, body }) {
   return !texts.some((text) => SIGNALS.message.test(text)) && !errors.some((error) => error?.type === SIGNALS.graphqlErrorType);
 }
 
+function resolveLatchReset({ now, retryAfter, remaining, floored, reset, secondary }) {
+  const nowSeconds = Math.floor(now / 1000);
+  const candidates = [];
+  if (retryAfter !== null) {
+    candidates.push([retryAfter > 0 ? Math.ceil(now / 1000) + retryAfter : nowSeconds, "retry-after"]);
+  }
+  if ((remaining === 0 || floored) && reset !== null) {
+    candidates.push([reset, "x-ratelimit-reset"]);
+  }
+  const best = candidates.length ? candidates.reduce((top, next) => (next[0] > top[0] ? next : top)) : null;
+  if (best && best[0] > nowSeconds) return best;
+  const fallbackDelta = best || secondary ? SIGNALS.fallbackSeconds : SIGNALS.primaryFallbackSeconds;
+  return [nowSeconds + fallbackDelta, "fallback"];
+}
+
+function resolveLatchPool({ get, url, retryAfter, secondary, message, tooMany, remaining }) {
+  const resource = String(get("x-ratelimit-resource") ?? "");
+  const every = retryAfter !== null || secondary || ((message || tooMany) && remaining !== 0);
+  if (every) return "*";
+  return /^[a-z_]+$/.test(resource) ? resource : poolOf(url);
+}
+
 export function classify({ url, status, headers, body }, { now = Date.now(), readFloor = null, stopFloor = null, floorGraceMs = 0, secondaryOn429 = false } = {}) {
   const get = headerReader(headers);
   const graphqlPool = poolOf(url) === "graphql";
@@ -374,19 +403,8 @@ export function classify({ url, status, headers, body }, { now = Date.now(), rea
   if (!latched) {
     return { latched, low, reset_source: null, reset: null, pool: null };
   }
-  const nowSeconds = Math.floor(now / 1000);
-  const candidates = [
-    retryAfter !== null ? [retryAfter > 0 ? Math.ceil(now / 1000) + retryAfter : nowSeconds, "retry-after"] : null,
-    (remaining === 0 || floored) && reset !== null ? [reset, "x-ratelimit-reset"] : null,
-  ].filter(Boolean);
-  const best = candidates.length ? candidates.reduce((top, next) => (next[0] > top[0] ? next : top)) : null;
-  const [at, source] =
-    best && best[0] > nowSeconds
-      ? best
-      : [nowSeconds + (best || secondary ? SIGNALS.fallbackSeconds : SIGNALS.primaryFallbackSeconds), "fallback"];
-  const resource = String(get("x-ratelimit-resource") ?? "");
-  const every = retryAfter !== null || secondary || ((message || tooMany) && remaining !== 0);
-  const pool = every ? "*" : /^[a-z_]+$/.test(resource) ? resource : poolOf(url);
+  const [at, source] = resolveLatchReset({ now, retryAfter, remaining, floored, reset, secondary });
+  const pool = resolveLatchPool({ get, url, retryAfter, secondary, message, tooMany, remaining });
   return { latched, low, reset_source: source, reset: Math.min(at, MAX_RESET), pool };
 }
 
@@ -604,89 +622,117 @@ export function createRateLimitLatch(options = {}) {
     throw stop;
   }
 
-  async function observe(url, response, method = "GET", optionsOrToken = undefined, ...rest) {
-    let token;
-    let resend = false;
-    let floorGraceMs = 0;
+  function parseObserveOptions(optionsOrToken, rest) {
     if (rest.length === 0 && optionsOrToken && typeof optionsOrToken === "object") {
-      ({ token, resend = false, floorGraceMs = 0 } = optionsOrToken);
-    } else {
-      token = optionsOrToken;
-      [resend = false, floorGraceMs = 0] = rest;
+      const { token, resend = false, floorGraceMs = 0 } = optionsOrToken;
+      return { token, resend, floorGraceMs };
     }
+    const [resend = false, floorGraceMs = 0] = rest;
+    return { token: optionsOrToken, resend, floorGraceMs };
+  }
+
+  function appendStopFiles(key, fallback) {
+    if (!stopFile) return "";
+    try {
+      mkdirSync(dirname(stopFile), { recursive: true });
+      appendFileSync(stopFile, `${key}\n`);
+    } catch (error) {
+      return `; the stop could not be recorded in the job's stop file (${error?.code ?? error?.message}), so later steps do not see it`;
+    }
+    if (fallback) {
+      try {
+        appendFileSync(fallbackFile, `${key}\n`);
+      } catch {
+      }
+    }
+    return "";
+  }
+
+  function makeStopRecorder() {
+    const recorded = new Map();
+    return ({ pool: held, reset, reset_source }) => {
+      const key = `${held} ${reset}`;
+      if (!recorded.has(key)) {
+        stops.set(held, Math.max(stops.get(held) ?? 0, reset));
+        const fallback = reset_source === "fallback";
+        if (fallback) fallbacks.add(key);
+        recorded.set(key, appendStopFiles(key, fallback));
+      }
+      return recorded.get(key);
+    };
+  }
+
+  function persistCause(verdict, cause, unrecorded) {
+    causes.push({ pool: verdict.pool, reset: verdict.reset, cause });
+    if (!stopFile || unrecorded) return;
+    try {
+      appendFileSync(causeFile, `${verdict.pool} ${verdict.reset} ${cause}\n`);
+    } catch {
+    }
+  }
+
+  function latchedNextStep(holds, resent, outwaits) {
+    if (resent) return "it is sent again after the reset";
+    if (outwaits) return "the next call waits for the reset";
+    return `this step ${holds ? "holds" : "fails"}`;
+  }
+
+  function latchedReason({ verdict, status, stopFloor, limit, remaining, floored, server }) {
+    if (floored) {
+      return `left GitHub's ${poolLabel(verdict.pool)} ${remaining} of ${limit} requests, at or under its stop-floor share ${stopFloor} (status ${status})`;
+    }
+    if (server) return `got a GitHub server error, HTTP ${status} with a Retry-After`;
+    return `hit GitHub's ${poolLabel(verdict.pool)} rate limit (status ${status})`;
+  }
+
+  function formatLatchedDetails(details) {
+    const level = `${details.holds ? "::notice" : "::error"}${details.server ? " title=GitHub server error" : ""}::`;
+    return { level, what: latchedReason(details), nextStep: latchedNextStep(details.holds, details.resent, details.outwaits) };
+  }
+
+  async function handleLatchedVerdict({ url, method, response, body, verdict, stopFloor, resend, record }) {
+    const unrecorded = record(verdict);
+    const refused = await refusedForLimit(response);
+    const get = headerReader(response.headers);
+    const [limit, remaining] = ["limit", "remaining"].map((name) => Number(get(`x-ratelimit-${name}`)));
+    const floored = !refused && stopFloor !== null && remaining > 0 && remaining <= stopFloor * limit;
+    const server = !floored && serverErrorHold({ status: response.status, headers: response.headers, body });
+    persistCause(verdict, server ? `server-${response.status}` : "limit", unrecorded);
+    const resent = !unrecorded && resend && waits(url) && refused;
+    const outwaits = patient && !unrecorded && floored && waits(url);
+    const holds = resent || outwaits || (hold && !unrecorded);
+    const { level, what, nextStep } = formatLatchedDetails({
+      verdict,
+      status: response.status,
+      stopFloor,
+      limit,
+      remaining,
+      floored,
+      server,
+      holds,
+      resent,
+      outwaits,
+    });
+    const resetInfo = verdict.reset_source === "fallback" ? FALLBACK_NOTE : verdict.reset_source;
+    log(`${level}${method} ${url} ${what}: no call to it before ${resetLabel(verdict.reset)} (${resetInfo}); ${nextStep}${unrecorded}`);
+    if (!holds) fail();
+  }
+
+  async function observe(url, response, method = "GET", optionsOrToken = undefined, ...rest) {
+    const { token, resend, floorGraceMs } = parseObserveOptions(optionsOrToken, rest);
     const pool = poolOf(url);
     const classifiesBody = SIGNALS.statuses.includes(response.status) || pool === "graphql";
     const needsBody = classifiesBody || response.status >= 500;
     const stopFloor = margin(pool, "stop-floor", token);
     const options = { now: now(), readFloor: margin(pool, "read-floor", token), stopFloor, floorGraceMs };
-    const recorded = new Map();
-    const record = ({ pool: held, reset, reset_source }) => {
-      const key = `${held} ${reset}`;
-      if (!recorded.has(key)) {
-        stops.set(held, Math.max(stops.get(held) ?? 0, reset));
-        const fallback = reset_source === "fallback";
-        if (fallback) {
-          fallbacks.add(key);
-        }
-        let failed = "";
-        if (stopFile) {
-          try {
-            mkdirSync(dirname(stopFile), { recursive: true });
-            appendFileSync(stopFile, `${key}\n`);
-          } catch (error) {
-            failed = `; the stop could not be recorded in the job's stop file (${error?.code ?? error?.message}), so later steps do not see it`;
-          }
-          if (fallback && !failed) {
-            try {
-              appendFileSync(fallbackFile, `${key}\n`);
-            } catch {
-            }
-          }
-        }
-        recorded.set(key, failed);
-      }
-      return recorded.get(key);
-    };
+    const record = makeStopRecorder();
     const early = headerStop({ url, status: response.status, headers: response.headers }, options);
-    if (early) {
-      record(early);
-    }
+    if (early) record(early);
     const body = needsBody ? await response.clone().text().catch(() => "") : null;
     const verdict = classify({ url, status: response.status, headers: response.headers, body: classifiesBody ? body : null }, options);
     low.set(pool, verdict.low);
     if (verdict.latched) {
-      const unrecorded = record(verdict);
-      const refused = await refusedForLimit(response);
-      const get = headerReader(response.headers);
-      const [limit, remaining] = ["limit", "remaining"].map((name) => Number(get(`x-ratelimit-${name}`)));
-      const floored = !refused && stopFloor !== null && remaining > 0 && remaining <= stopFloor * limit;
-      const server = !floored && serverErrorHold({ status: response.status, headers: response.headers, body });
-      const cause = server ? `server-${response.status}` : "limit";
-      causes.push({ pool: verdict.pool, reset: verdict.reset, cause });
-      if (stopFile && !unrecorded) {
-        try {
-          appendFileSync(causeFile, `${verdict.pool} ${verdict.reset} ${cause}\n`);
-        } catch {
-        }
-      }
-      const resent = !unrecorded && resend && waits(url) && refused;
-      const outwaits = patient && !unrecorded && floored && waits(url);
-      const holds = resent || outwaits || (hold && !unrecorded);
-      const then = resent
-        ? "it is sent again after the reset"
-        : outwaits
-          ? "the next call waits for the reset"
-          : `this step ${holds ? "holds" : "fails"}`;
-      const what = floored
-        ? `left GitHub's ${poolLabel(verdict.pool)} ${remaining} of ${limit} requests, at or under its stop-floor share ${stopFloor} (status ${response.status})`
-        : server
-          ? `got a GitHub server error, HTTP ${response.status} with a Retry-After`
-          : `hit GitHub's ${poolLabel(verdict.pool)} rate limit (status ${response.status})`;
-      const level = `${holds ? "::notice" : "::error"}${server ? " title=GitHub server error" : ""}::`;
-      log(`${level}${method} ${url} ${what}: no call to it before ${resetLabel(verdict.reset)} (${verdict.reset_source === "fallback" ? FALLBACK_NOTE : verdict.reset_source}); ${then}${unrecorded}`);
-      if (!holds) {
-        fail();
-      }
+      await handleLatchedVerdict({ url, method, response, body, verdict, stopFloor, resend, record });
     } else if (verdict.low && !warned.has(pool)) {
       warned.add(pool);
       const get = headerReader(response.headers);
@@ -694,6 +740,10 @@ export function createRateLimitLatch(options = {}) {
       log(`::warning::GitHub's ${pool} API has under its read floor left (${remaining} of ${limit}); reads continue`);
     }
     return verdict;
+  }
+
+  async function shouldResendGuarded(again, url, response) {
+    return again && waits(url) && (await refusedForLimit(response));
   }
 
   return {
@@ -725,7 +775,7 @@ export function createRateLimitLatch(options = {}) {
           }
           const response = await send(url, init);
           await observe(url, response, init.method, { token, resend: init[RESEND] === true || again, floorGraceMs });
-          if (!again || !waits(url) || !(await refusedForLimit(response))) {
+          if (!(await shouldResendGuarded(again, url, response))) {
             return response;
           }
           await response.body?.cancel().catch(() => {});

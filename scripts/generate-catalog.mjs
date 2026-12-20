@@ -87,37 +87,39 @@ const PLACEHOLDER = new RegExp(String.raw`(?:[^\s<]|${NAME})*${NAME}(?:[^\s<]|${
 const PAIRS = { "(": ")", "[": "]" };
 const count = (text, ch) => text.split(ch).length - 1;
 
+function peelPlaceholderEdge(state) {
+  const { token } = state;
+  const last = token.at(-1);
+  const first = token[0];
+  const opener = Object.keys(PAIRS).find((o) => PAIRS[o] === last);
+  if (".,;:".includes(last) || (opener && count(token, last) > count(token, opener))) {
+    state.tail = last + state.tail;
+    state.token = token.slice(0, -1);
+    return true;
+  }
+  if (first in PAIRS && (last === PAIRS[first] || count(token, first) > count(token, PAIRS[first]))) {
+    if (last === PAIRS[first]) {
+      state.tail = last + state.tail;
+      state.token = token.slice(0, -1);
+    }
+    state.head += first;
+    state.token = state.token.slice(1);
+    return true;
+  }
+  return false;
+}
+
+function wrapPlaceholderToken(match) {
+  const state = { token: match, head: "", tail: "" };
+  while (peelPlaceholderEdge(state)) {}
+  return `${state.head}\`${state.token}\`${state.tail}`;
+}
+
 // A bare <name> is raw HTML to markdown: https://spec.commonmark.org/0.31.2/#raw-html
 function codeSpanPlaceholders(text) {
   return text
     .split(/(`[^`]*`)/)
-    .map((part, i) =>
-      i % 2
-        ? part
-        : part.replace(PLACEHOLDER, (match) => {
-            let token = match;
-            let head = "";
-            let tail = "";
-            for (;;) {
-              const last = token.at(-1);
-              const first = token[0];
-              const opener = Object.keys(PAIRS).find((o) => PAIRS[o] === last);
-              if (".,;:".includes(last) || (opener && count(token, last) > count(token, opener))) {
-                tail = last + tail;
-                token = token.slice(0, -1);
-              } else if (first in PAIRS && (last === PAIRS[first] || count(token, first) > count(token, PAIRS[first]))) {
-                if (last === PAIRS[first]) {
-                  tail = last + tail;
-                  token = token.slice(0, -1);
-                }
-                head += first;
-                token = token.slice(1);
-              } else {
-                return `${head}\`${token}\`${tail}`;
-              }
-            }
-          }),
-    )
+    .map((part, i) => (i % 2 ? part : part.replace(PLACEHOLDER, wrapPlaceholderToken)))
     .join("");
 }
 

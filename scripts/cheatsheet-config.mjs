@@ -204,11 +204,7 @@ const YAML_UNSAFE_LEAD = new Set([
   ",", "?",
 ]);
 
-export function summaryError(summary) {
-  if (typeof summary !== "string" || summary.length === 0) return "empty summary";
-  if ([...summary].length > SUMMARY_MAX_CODEPOINTS) {
-    return `summary exceeds ${SUMMARY_MAX_CODEPOINTS} codepoints`;
-  }
+function controlCharError(summary) {
   for (const ch of summary) {
     const cp = ch.codePointAt(0);
     if (cp < 0x20 || cp === 0x7f) return "summary contains a tab or control character";
@@ -216,6 +212,16 @@ export function summaryError(summary) {
       return "summary contains a C1 control or Unicode line separator";
     }
   }
+  return null;
+}
+
+export function summaryError(summary) {
+  if (typeof summary !== "string" || summary.length === 0) return "empty summary";
+  if ([...summary].length > SUMMARY_MAX_CODEPOINTS) {
+    return `summary exceeds ${SUMMARY_MAX_CODEPOINTS} codepoints`;
+  }
+  const controlError = controlCharError(summary);
+  if (controlError) return controlError;
   if (YAML_UNSAFE_LEAD.has(summary[0])) return "summary starts with a YAML-special character";
   if (summary === "=") return "summary is the YAML value-key special `=`";
   if (summary.includes(": ")) return 'summary contains ": " (YAML mapping indicator)';

@@ -87,6 +87,17 @@ export function projectionGate(path = RATE_LIMITS, log = print) {
 
 const MINUTES = (value) => Number.isInteger(value) && value >= 1;
 
+function resolveDeferHorizon(entry, minutes, job) {
+  if (job !== "" && !/^[a-z0-9][a-z0-9-]*$/.test(job)) {
+    throw new Error("defer-job is not a key suffix of lowercase letters, digits and hyphens");
+  }
+  const jobKey = `defer-run-minutes-${job}`;
+  const key = minutes !== "" ? "defer-minutes" : job !== "" && entry?.[jobKey] !== undefined ? jobKey : "defer-run-minutes";
+  const horizon = key === "defer-minutes" ? (/^\d+$/.test(minutes) ? Number(minutes) : Number.NaN) : entry?.[key];
+  if (!MINUTES(horizon)) throw new Error(`${key} is not a whole number of minutes`);
+  return { key, horizon };
+}
+
 export async function deferGate({ rateLimits = RATE_LIMITS, resolvedPath = "", minutes = "", job = "", log = print } = {}) {
   try {
     const { apiLimits } = await import(RATE_GUARD);
@@ -97,11 +108,7 @@ export async function deferGate({ rateLimits = RATE_LIMITS, resolvedPath = "", m
       return null;
     }
     if (typeof share !== "number" || !(share > 0 && share <= 1)) throw new Error("github-token defer-project is not a share from 0 to 1");
-    if (job !== "" && !/^[a-z0-9][a-z0-9-]*$/.test(job)) throw new Error("defer-job is not a key suffix of lowercase letters, digits and hyphens");
-    const jobKey = `defer-run-minutes-${job}`;
-    const key = minutes !== "" ? "defer-minutes" : job !== "" && entry?.[jobKey] !== undefined ? jobKey : "defer-run-minutes";
-    const horizon = key === "defer-minutes" ? (/^\d+$/.test(minutes) ? Number(minutes) : Number.NaN) : entry?.[key];
-    if (!MINUTES(horizon)) throw new Error(`${key} is not a whole number of minutes`);
+    const { key, horizon } = resolveDeferHorizon(entry, minutes, job);
     return { share, minutes: horizon, labels: { share: "defer-project", minutes: key } };
   } catch (error) {
     log(`::warning title=defer-gate::the defer gate could not be set up (${clean(error?.code ?? error?.message)}); the job proceeds`);

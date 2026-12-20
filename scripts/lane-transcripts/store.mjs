@@ -117,6 +117,29 @@ export function transcriptPath({ date, lane, run_id: runId, run_attempt: attempt
 
 export const telemetryPath = (row) => transcriptPath(row).replace(/\.json\.gz$/, ".otel.jsonl.gz");
 
+function countScopeSpans(scope, traceId) {
+  let spans = 0;
+  let joined = 0;
+  for (const span of Array.isArray(scope?.spans) ? scope.spans : []) {
+    spans++;
+    if (typeof span?.traceId === "string" && span.traceId.toLowerCase() === traceId) joined++;
+  }
+  return { spans, joined };
+}
+
+function countRequestSpans(request, traceId) {
+  let spans = 0;
+  let joined = 0;
+  for (const resource of Array.isArray(request?.resourceSpans) ? request.resourceSpans : []) {
+    for (const scope of Array.isArray(resource?.scopeSpans) ? resource.scopeSpans : []) {
+      const counts = countScopeSpans(scope, traceId);
+      spans += counts.spans;
+      joined += counts.joined;
+    }
+  }
+  return { spans, joined };
+}
+
 export function telemetrySpans(text, traceId) {
   let spans = 0;
   let joined = 0;
@@ -131,14 +154,9 @@ export function telemetrySpans(text, traceId) {
     } catch {
       continue;
     }
-    for (const resource of Array.isArray(request?.resourceSpans) ? request.resourceSpans : []) {
-      for (const scope of Array.isArray(resource?.scopeSpans) ? resource.scopeSpans : []) {
-        for (const span of Array.isArray(scope?.spans) ? scope.spans : []) {
-          spans++;
-          if (typeof span?.traceId === "string" && span.traceId.toLowerCase() === traceId) joined++;
-        }
-      }
-    }
+    const counts = countRequestSpans(request, traceId);
+    spans += counts.spans;
+    joined += counts.joined;
   }
   return { telemetry_spans: spans, telemetry_joined_spans: joined };
 }
@@ -244,6 +262,13 @@ function removeEmptyDirs(dir) {
  * the oldest transcripts until every file under the sink fits in 5 GB. A file
  * no row names ages by its modification time.
  */
+function clearMissingRowRefs(sink, rows) {
+  for (const row of rows) {
+    if (row.transcript && !existsSync(path.join(sink, row.transcript))) Object.assign(row, { transcript: null, pruned: row.pruned ?? "missing" });
+    if (row.telemetry && !existsSync(path.join(sink, row.telemetry))) row.telemetry = null;
+  }
+}
+
 export function prune(sink, now = Date.now(), { capBytes = CAP_BYTES } = {}) {
   const outcomes = readOutcomes(sink);
   const keptOutcomes = outcomes.filter((o) => now - Date.parse(o.created_at) <= METRICS_DAYS * DAY);
@@ -263,10 +288,7 @@ export function prune(sink, now = Date.now(), { capBytes = CAP_BYTES } = {}) {
     else if (entry.field === "telemetry") entry.row.telemetry = null;
   };
   for (const entry of stored) if (now - entry.at > TRANSCRIPT_DAYS * DAY) drop(entry, "age");
-  for (const row of rows) {
-    if (row.transcript && !existsSync(path.join(sink, row.transcript))) Object.assign(row, { transcript: null, pruned: row.pruned ?? "missing" });
-    if (row.telemetry && !existsSync(path.join(sink, row.telemetry))) row.telemetry = null;
-  }
+  clearMissingRowRefs(sink, rows);
   const kept = rows.filter((row) => now - Date.parse(row.created_at) <= METRICS_DAYS * DAY);
   removed.rows = rows.length - kept.length;
   writeRows(sink, kept);
