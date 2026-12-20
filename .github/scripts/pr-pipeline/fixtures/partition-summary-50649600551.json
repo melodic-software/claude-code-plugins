@@ -1,0 +1,38 @@
+{
+  "schema_version": 1,
+  "pr_number": 22244,
+  "head_sha": "8b86f8d74eb1c7a8e317f812e051105d888c969d",
+  "tier": 1,
+  "coverage_mode": "full",
+  "partition_count": 1,
+  "deduped_summary": {
+    "pure_renames": [],
+    "copies_unchanged": [],
+    "generated_media": [],
+    "binaries": [],
+    "submodules": []
+  },
+  "partitions": [
+    {
+      "id": "01",
+      "partitionId": "partition-01",
+      "partitionMode": "full",
+      "diffFile": "pr.diff",
+      "byteLength": 11607,
+      "fileCount": 11,
+      "requiredFilesReviewed": [
+        ".github/workflows/on-command-label.yml",
+        ".github/workflows/on-issue-triage.yml",
+        ".github/workflows/on-mutation-tests.yml",
+        ".github/workflows/on-pull-request-review.yml",
+        ".github/workflows/on-pull-request-unblock.yml",
+        ".github/workflows/on-scan-architecture.yml",
+        ".github/workflows/on-simplify-code.yml",
+        ".github/workflows/on-tidy-code.yml",
+        ".github/workflows/on-triage-explore.yml",
+        ".github/workflows/on-triage-research.yml",
+        ".github/workflows/on-work-implement.yml"
+      ]
+    }
+  ]
+}

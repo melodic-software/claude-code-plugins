@@ -105,6 +105,7 @@ resolve_verdict_from_run() {
     fi
   fi
 
+  # shellcheck disable=SC2311 # verdict_telemetry returns empty on failure so caller holds
   telemetry_jsonl="$(verdict_telemetry "$repo" "$run_id" "$run_attempt" "$pr_number")"
   if [[ -z "$telemetry_jsonl" ]]; then
     printf 'hold\n'
@@ -154,6 +155,7 @@ resolve_verdict_from_run() {
   fi
   if [[ "$check_base" == "true" ]]; then
     local recorded_base
+    # shellcheck disable=SC2311 # verdict_recorded_base returns empty on failure so caller holds
     recorded_base="$(verdict_recorded_base "$telemetry_jsonl" "$run_id" "$run_attempt" "$pr_number" "$repo")"
     if [[ "$recorded_base" == "~several" ]]; then
       printf '::notice::Review run %s records more than one base branch for #%s; run a fresh review.\n' "$run_id" "$pr_number" >&2
