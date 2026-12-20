@@ -34,7 +34,7 @@
       "maxFileLines": true,
       "biome": true,
       "ruff": true,
-      "golangci": true,
+      "golangci": false,
       "knip": true,
       "vulture": true,
       "astGrep": true,

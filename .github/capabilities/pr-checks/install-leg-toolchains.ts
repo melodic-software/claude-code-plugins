@@ -39,7 +39,11 @@ export function shouldMarkBrowserDownloaded(
     return false;
   }
   if (lane === "bash") {
-    return legNeeds.includes("animation") || legNeeds.includes("browser");
+    return (
+      legNeeds.includes("animation") ||
+      legNeeds.includes("browser") ||
+      legNeeds.includes("mediarender")
+    );
   }
   return legNeeds.includes("animation");
 }

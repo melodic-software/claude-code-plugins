@@ -5,6 +5,8 @@ on:
     workflows: [PR Require Checks, Post Merge Detect Silent Revert]
     types: [completed]
     branches: [main]
+  schedule:
+    - cron: '13 */4 * * *'
   workflow_dispatch:
     inputs:
       run-id:
@@ -29,8 +31,13 @@ env:
 jobs:
   resolve-trigger:
     name: Resolve Demotion Trigger
-    if: github.event_name == 'workflow_dispatch' || github.event.workflow_run.head_branch == 'main'
-    runs-on: ubuntu-24.04
+    if: >-
+      github.event_name == 'workflow_dispatch'
+      || (format('{0}:{1}', github.event_name, github.event.workflow_run.head_branch) == 'workflow_run:main'
+      && (contains(',failure,timed_out,startup_failure,cancelled,', format(',{0},', github.event.workflow_run.conclusion))
+      || format('{0}:{1}', github.event.workflow_run.conclusion, github.event.workflow_run.run_attempt != 1) == 'success:true'
+      || format('{0}:{1}', github.event.workflow_run.name, contains(github.event.workflow_run.head_commit.message, 'revert')) == 'Post Merge Detect Silent Revert:true'))
+    runs-on: ubuntu-slim
     timeout-minutes: 5
     permissions:
       contents: read
@@ -78,7 +85,7 @@ jobs:
     cache-mode: none
     uses: melodic-software/ci-workflows/.github/workflows/verify-trigger.yml@main
     with:
-      runner: ubuntu-24.04
+      runner: ubuntu-slim
       options-json: ${{ format('{{"bot-sender-ids":{0},"trusted-workflow-run-path":{1},"trusted-workflow-run-conclusions":{2},"trusted-workflow-run-events":{3}}}', toJSON(needs.resolve-trigger.outputs.bot-sender-ids), toJSON(needs.resolve-trigger.outputs.trusted-path), toJSON(needs.resolve-trigger.outputs.trusted-conclusions), toJSON(needs.resolve-trigger.outputs.trusted-events)) }}
 
   file-demotion-issue:
@@ -448,9 +455,10 @@ jobs:
     needs: [resolve-trigger, verify-trigger]
     if: >-
       ${{ !cancelled()
-      && needs.resolve-trigger.outputs.run-close-cleared == 'true'
-      && (needs.verify-trigger.outputs.proceed == 'true' || needs.verify-trigger.outputs.reason == 'automation-lanes-disabled') }}
-    runs-on: ubuntu-24.04
+      && (format('{0}:{1}', github.event_name, github.ref) == 'schedule:refs/heads/main'
+      || (needs.resolve-trigger.outputs.run-close-cleared == 'true'
+      && (needs.verify-trigger.outputs.proceed == 'true' || needs.verify-trigger.outputs.reason == 'automation-lanes-disabled'))) }}
+    runs-on: ubuntu-slim
     timeout-minutes: 10
     concurrency:
       group: post-merge-close-cleared

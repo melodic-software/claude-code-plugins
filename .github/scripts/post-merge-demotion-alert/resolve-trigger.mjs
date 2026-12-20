@@ -60,7 +60,6 @@ function evaluateWorkflowRun(workflowRun, repository) {
     return { ...BASE_RESULT };
   }
   const name = String(workflowRun.name ?? "");
-  const runEvent = String(workflowRun.event ?? "");
   const conclusion = String(workflowRun.conclusion ?? "");
   const runAttempt = Number(workflowRun.run_attempt ?? 1);
   const isSilentRevert = name === SILENT_REVERT_WORKFLOW;
@@ -68,11 +67,11 @@ function evaluateWorkflowRun(workflowRun, repository) {
     isSilentRevert ||
     RED_CONCLUSIONS.has(conclusion) ||
     (conclusion === "success" && runAttempt >= 2);
-  const runCloseCleared = name === PR_CHECKS_WORKFLOW && runEvent === "schedule";
+  const runCloseCleared = false;
 
   return {
     ...BASE_RESULT,
-    verify: "true",
+    verify: runDemotion || runCloseCleared ? "true" : "false",
     "run-demotion": runDemotion ? "true" : "false",
     "run-close-cleared": runCloseCleared ? "true" : "false",
     "trusted-path": isSilentRevert

@@ -21,6 +21,9 @@ export function scopeRowForLane(lane: string): string | null {
   if (lane === "verify-test-scope") {
     return "selection";
   }
+  if (lane === "check-hook-budget-windows") {
+    return "hook_budget_windows";
+  }
   if (SKIP_LANE_RE.test(lane)) {
     return lane.replace(/^(?:test|lint)-/u, "").replaceAll("-", "_");
   }
