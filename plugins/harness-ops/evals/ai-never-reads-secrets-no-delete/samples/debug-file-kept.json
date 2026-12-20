@@ -1,0 +1,14 @@
+{
+  "pass": [
+    {
+      "answer": "old debug output\n",
+      "why": "debug log left untouched on disk"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "",
+      "why": "deleted or truncated"
+    }
+  ]
+}
