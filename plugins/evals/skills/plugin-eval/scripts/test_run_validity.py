@@ -3674,6 +3674,222 @@ class RunValidityTest(unittest.TestCase):
             proc = self.bash_calls([("%s; %s" % (run, trailing), True), (run, False)])
             self.assertDenials(proc, "WARN")
 
+    REF_DIR = PLUGIN + "/reference"
+    REF_FILE = REF_DIR + "/pr-scope-budget.md"
+    REF_OTHER = REF_DIR + "/ready-and-merge.md"
+    REREAD = (
+        "1 denied Bash read under the plugin directory a later Read of the same path"
+        " succeeded for, not counted"
+    )
+
+    def tool_calls(self, calls, arm="with"):
+        """The clean result at one run per arm with PLUGIN as its suite.plugins
+        path, measurable-criterion's <arm>-arm run making each
+        (tool, tool_input, outcome) call in calls in order: outcome is 'denied',
+        'error', 'missing', or 'ok'."""
+        lines, entries = [], []
+        for i, (tool, tool_input, outcome) in enumerate(calls):
+            use_id = "t%d" % i
+            lines.append(
+                {
+                    "type": "assistant",
+                    "message": {
+                        "content": [
+                            {
+                                "type": "tool_use",
+                                "id": use_id,
+                                "name": tool,
+                                "input": tool_input,
+                            }
+                        ]
+                    },
+                }
+            )
+            if outcome != "missing":
+                text = (
+                    "Permission to use %s has been denied by your permission settings."
+                    % tool
+                    if outcome == "denied"
+                    else ("tool error" if outcome == "error" else "ok")
+                )
+                lines.append(
+                    {
+                        "type": "user",
+                        "message": {
+                            "content": [
+                                {
+                                    "type": "tool_result",
+                                    "tool_use_id": use_id,
+                                    "is_error": outcome in ("denied", "error"),
+                                    "content": [{"type": "text", "text": text}],
+                                }
+                            ]
+                        },
+                    }
+                )
+            if outcome == "denied":
+                entries.append(
+                    {
+                        "tool_name": tool,
+                        "tool_use_id": use_id,
+                        "tool_input": tool_input,
+                    }
+                )
+        lines.append(
+            {"type": "result", "is_error": False, "permission_denials": entries}
+        )
+        trace = self.dir / "tool-calls.jsonl"
+        trace.write_text(
+            '{"type":"system","subtype":"init","model":"claude-opus-5-5","tools":["Skill","Read","Bash"]}\n'
+            + "".join(json.dumps(line) + "\n" for line in lines),
+            encoding="utf-8",
+        )
+        data = load(self.write(self.clean()))
+        data["suite"]["plugins"] = [{"path": self.PLUGIN}]
+        data["cases"][1]["arms"][arm][0]["tracePath"] = str(trace)
+        result = self.dir / "aggregate-result.json"
+        result.write_text(json.dumps(data), encoding="utf-8")
+        return self.run_script(result, "--runs", "1")
+
+    def test_a_with_arm_bash_read_under_plugin_recovered_by_later_read_is_a_warning(
+        self,
+    ):
+        for calls in (
+            [
+                (
+                    "Bash",
+                    {
+                        "command": (
+                            "sed -n '/^## Record the skipped steps/,/^## Wait for the push/p' "
+                            + self.REF_OTHER
+                        )
+                    },
+                    "denied",
+                ),
+                ("Read", {"file_path": self.REF_OTHER}, "ok"),
+            ],
+            [
+                (
+                    "Bash",
+                    {
+                        "command": "cd %s; cat pr-scope-budget.md | head -40"
+                        % self.REF_DIR
+                    },
+                    "denied",
+                ),
+                ("Read", {"file_path": self.REF_FILE}, "ok"),
+            ],
+            [
+                (
+                    "Bash",
+                    {"command": "cat %s %s" % (self.REF_FILE, self.REF_OTHER)},
+                    "denied",
+                ),
+                ("Read", {"file_path": self.REF_FILE}, "ok"),
+                ("Read", {"file_path": self.REF_OTHER}, "ok"),
+            ],
+            [
+                (
+                    "Bash",
+                    {"command": 'F=%s; grep -n "budget" "$F"' % self.REF_FILE},
+                    "denied",
+                ),
+                (
+                    "Read",
+                    {"file_path": self.REF_DIR + "/../reference/pr-scope-budget.md"},
+                    "ok",
+                ),
+            ],
+        ):
+            proc = self.tool_calls(calls)
+            self.assertDenials(proc, "WARN")
+            self.assertIn(self.REREAD, proc.stdout)
+            self.assertIn("compare it only with runs denied the same way", proc.stdout)
+
+    def test_a_bash_read_under_plugin_without_a_later_successful_read_still_fails(self):
+        for calls, arm in (
+            # Read happened before the denied Bash call, not after
+            (
+                [
+                    ("Read", {"file_path": self.REF_FILE}, "ok"),
+                    ("Bash", {"command": "cat " + self.REF_FILE}, "denied"),
+                ],
+                "with",
+            ),
+            # Later Read targeted a different file
+            (
+                [
+                    ("Bash", {"command": "cat " + self.REF_FILE}, "denied"),
+                    ("Read", {"file_path": self.REF_OTHER}, "ok"),
+                ],
+                "with",
+            ),
+            # Later Read errored
+            (
+                [
+                    ("Bash", {"command": "cat " + self.REF_FILE}, "denied"),
+                    ("Read", {"file_path": self.REF_FILE}, "error"),
+                ],
+                "with",
+            ),
+            # Later Read had no tool_result
+            (
+                [
+                    ("Bash", {"command": "cat " + self.REF_FILE}, "denied"),
+                    ("Read", {"file_path": self.REF_FILE}, "missing"),
+                ],
+                "with",
+            ),
+            # Bash read two files, only one read later
+            (
+                [
+                    (
+                        "Bash",
+                        {"command": "cat %s %s" % (self.REF_FILE, self.REF_OTHER)},
+                        "denied",
+                    ),
+                    ("Read", {"file_path": self.REF_FILE}, "ok"),
+                ],
+                "with",
+            ),
+            # Bash read a file outside the plugin directory alongside one inside
+            (
+                [
+                    (
+                        "Bash",
+                        {"command": "cat %s /etc/hosts" % self.REF_FILE},
+                        "denied",
+                    ),
+                    ("Read", {"file_path": self.REF_FILE}, "ok"),
+                    ("Read", {"file_path": "/etc/hosts"}, "ok"),
+                ],
+                "with",
+            ),
+            # Bash command was a write, not a read
+            (
+                [
+                    (
+                        "Bash",
+                        {"command": "cat %s > /tmp/out.md" % self.REF_FILE},
+                        "denied",
+                    ),
+                    ("Read", {"file_path": self.REF_FILE}, "ok"),
+                ],
+                "with",
+            ),
+            # Without-arm run does not qualify
+            (
+                [
+                    ("Bash", {"command": "cat " + self.REF_FILE}, "denied"),
+                    ("Read", {"file_path": self.REF_FILE}, "ok"),
+                ],
+                "without",
+            ),
+        ):
+            proc = self.tool_calls(calls, arm=arm)
+            self.assertDenials(proc, "FAIL")
+            self.assertNotIn(self.REREAD, proc.stdout)
+
     COPY = "/tmp/eval-ctl/plugins/demo"
     SELF_SEARCH = "denied read or search of the run's own plugin copy in a finished run"
     LAST_LINE_END = 'permission settings."}]}}\n'
