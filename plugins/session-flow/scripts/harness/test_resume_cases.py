@@ -9,12 +9,18 @@ import sys
 from pathlib import Path
 from typing import Any
 
-import handoff_chain
 import pytest
-import resume_cases
-import resume_eval
-import save_point
-from hop_chain import between_rails, frontmatter_value
+
+_HARNESS_DIR = Path(__file__).resolve().parent
+for _p in (str(_HARNESS_DIR), str(_HARNESS_DIR.parent)):
+    if _p not in sys.path:
+        sys.path.insert(0, _p)
+
+import handoff_chain  # noqa: E402
+import resume_cases  # noqa: E402
+import resume_eval  # noqa: E402
+import save_point  # noqa: E402
+from hop_chain import between_rails, frontmatter_value  # noqa: E402
 
 EVALS = Path(__file__).resolve().parents[2] / "evals"
 SAVE_POINT = Path(__file__).resolve().parents[1] / "save_point.py"
