@@ -42,6 +42,8 @@ import shutil
 import subprocess
 import sys
 import time
+from collections.abc import Callable
+from dataclasses import dataclass
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, cast
@@ -977,6 +979,45 @@ def rank_dead_parent_by_cpu(
     return ranked[:size]
 
 
+def _record_orphan_verdict(
+    parent_state: str,
+    summary: dict[str, Any],
+    by_pid: dict[int, dict[str, Any]],
+    record: dict[str, Any],
+    buckets: tuple[list[dict[str, Any]], list[dict[str, Any]], list[dict[str, Any]]],
+) -> None:
+    orphans, live_parent, unknown = buckets
+    if parent_state == "live":
+        summary["parent_alive"] = True
+        summary["parent_name"] = by_pid[record["ppid"]]["name"]
+        live_parent.append(summary)
+    elif parent_state == "unknown":
+        summary["parent_alive"] = None
+        summary["reason"] = "parent start time unreadable; PID reuse cannot be excluded"
+        unknown.append(summary)
+    else:
+        summary["parent_alive"] = False
+        if parent_state == "recycled":
+            summary["reason"] = "parent pid recycled by a newer process"
+        orphans.append(summary)
+
+
+def _update_census_entry(
+    census_by_name: dict[str, list[Any]],
+    lowered: str,
+    age_hours: float,
+    cpu: Any,
+) -> None:
+    row = census_by_name.get(lowered)
+    if row is None:
+        census_by_name[lowered] = [1, age_hours, age_hours, cpu]
+        return
+    row[0] += 1
+    row[1] = min(row[1], age_hours)
+    row[2] = max(row[2], age_hours)
+    row[3] = None if row[3] is None or cpu is None else row[3] + cpu
+
+
 def attribute_orphans(
     records: list[dict],
     now_epoch: float,
@@ -1016,10 +1057,11 @@ def attribute_orphans(
     """
     creator_ppids = (platform or sys.platform) == "win32"
     by_pid = {r["pid"]: r for r in records}
-    orphans: list[dict] = []
-    live_parent: list[dict] = []
-    unknown: list[dict] = []
-    census_by_name: dict[str, list] = {}
+    orphans: list[dict[str, Any]] = []
+    live_parent: list[dict[str, Any]] = []
+    unknown: list[dict[str, Any]] = []
+    buckets = (orphans, live_parent, unknown)
+    census_by_name: dict[str, list[Any]] = {}
     census_unknown = 0
     census_names = (
         candidate_names | DEAD_PARENT_CENSUS_EXTRA_NAMES
@@ -1030,9 +1072,7 @@ def attribute_orphans(
         lowered = image_name(record)
         in_verdict = lowered in candidate_names
         in_census = lowered in census_names
-        if not in_verdict and not in_census:
-            continue
-        if record.get("ppid", 0) <= 0:
+        if (not in_verdict and not in_census) or record.get("ppid", 0) <= 0:
             continue
         started = record.get("started_epoch")
         if started is None:
@@ -1044,38 +1084,18 @@ def attribute_orphans(
         if not verdict_aged and not census_aged:
             continue
         parent_state = _parent_state(record, by_pid, started)
-        summary = {
+        summary: dict[str, Any] = {
             "name": record["name"],
             "pid": record["pid"],
             "ppid": record["ppid"],
             "age_hours": round(age_hours, 1),
         }
         if verdict_aged:
-            if parent_state == "live":
-                summary["parent_alive"] = True
-                summary["parent_name"] = by_pid[record["ppid"]]["name"]
-                live_parent.append(summary)
-            elif parent_state == "unknown":
-                summary["parent_alive"] = None
-                summary["reason"] = (
-                    "parent start time unreadable; PID reuse cannot be excluded"
-                )
-                unknown.append(summary)
-            else:
-                summary["parent_alive"] = False
-                if parent_state == "recycled":
-                    summary["reason"] = "parent pid recycled by a newer process"
-                orphans.append(summary)
+            _record_orphan_verdict(parent_state, summary, by_pid, record, buckets)
         if census_aged and parent_state in {"dead", "recycled"}:
-            cpu = record.get("cpu_seconds")
-            row = census_by_name.get(lowered)
-            if row is None:
-                census_by_name[lowered] = [1, age_hours, age_hours, cpu]
-            else:
-                row[0] += 1
-                row[1] = min(row[1], age_hours)
-                row[2] = max(row[2], age_hours)
-                row[3] = None if row[3] is None or cpu is None else row[3] + cpu
+            _update_census_entry(
+                census_by_name, lowered, age_hours, record.get("cpu_seconds")
+            )
         elif census_aged and parent_state == "unknown":
             census_unknown += 1
     dead_parent_any_age = [
@@ -1222,13 +1242,19 @@ def is_kernel_thread(pid: int, proc_root: Path | None = None) -> bool | None:
         return None
 
 
+@dataclass(frozen=True)
+class _KernelFilterOptions:
+    platform: str | None = None
+    classify: Callable[..., bool | None] = is_kernel_thread
+    classify_cap: int = KTHREAD_CLASSIFY_CAP
+    keep: int = SHORTLIST_SIZE
+
+
 def population_trend(
     sample_a: list[dict],
     sample_b: list[dict],
     gap_seconds: float,
-    platform: str | None = None,
-    classify=is_kernel_thread,
-    classify_cap: int = KTHREAD_CLASSIFY_CAP,
+    **options: Any,
 ) -> dict:
     """Separate accumulation from churn using two snapshots taken seconds apart.
 
@@ -1241,6 +1267,7 @@ def population_trend(
     kernel's own threads and a kworker renames its comm across queues, so the same worker
     reads as a new name arriving every few seconds.
     """
+    opts = _KernelFilterOptions(**options)
 
     def index(sample: list[dict]) -> dict[str, set[int]]:
         grouped: dict[str, set[int]] = {}
@@ -1283,14 +1310,19 @@ def population_trend(
         for row in rows
     }
     kernel = exclude_kernel_threads(
-        rows, live, platform, classify, classify_cap, keep=SHORTLIST_SIZE
+        rows,
+        live,
+        platform=opts.platform,
+        classify=opts.classify,
+        classify_cap=opts.classify_cap,
+        keep=SHORTLIST_SIZE,
     )
     return {
         "gap_seconds": gap_seconds,
         "most_active": kernel["rows"],
         "kernel_threads_excluded": kernel["excluded"],
         "kernel_thread_reads": kernel["reads"],
-        "kernel_thread_read_cap": classify_cap,
+        "kernel_thread_read_cap": opts.classify_cap,
         "kernel_thread_note": kernel["note"],
         "note": (
             "A count that rises with nothing exiting is accumulation; a count that holds while "
@@ -1304,14 +1336,12 @@ def population_trend(
 def exclude_kernel_threads(
     rows: list[dict],
     pids_by_name: dict[str, set[int]],
-    platform: str | None = None,
-    classify=is_kernel_thread,
-    classify_cap: int = KTHREAD_CLASSIFY_CAP,
-    keep: int = SHORTLIST_SIZE,
+    **options: Any,
 ) -> dict:
-    if (platform or sys.platform) != "linux":
+    opts = _KernelFilterOptions(**options)
+    if (opts.platform or sys.platform) != "linux":
         return {
-            "rows": rows[:keep],
+            "rows": rows[: opts.keep],
             "excluded": None,
             "reads": 0,
             "note": (
@@ -1324,15 +1354,15 @@ def exclude_kernel_threads(
     reads = 0
     excluded = 0
     for row in rows:
-        if len(kept) >= keep:
+        if len(kept) >= opts.keep:
             break
         verdicts = []
         complete = True
         for pid in sorted(pids_by_name.get(row["name"], set())):
-            if reads >= classify_cap:
+            if reads >= opts.classify_cap:
                 complete = False
                 break
-            verdicts.append(classify(pid))
+            verdicts.append(opts.classify(pid))
             reads += 1
         if complete and verdicts and all(verdict is True for verdict in verdicts):
             excluded += 1
@@ -1588,6 +1618,120 @@ def gate_is_uncertain(gate: dict, tool: str | None) -> bool:
     return gate.get("rule_tool") == "Write" and tool is not None and tool != "Write"
 
 
+def _fan_out_hook_row(entry: dict[str, Any]) -> dict[str, Any]:
+    return {
+        "event": entry.get("event") or "unknown",
+        "matcher": entry.get("matcher"),
+        "source": entry.get("source"),
+        "if": entry.get("if"),
+    }
+
+
+def _unclassified_entry_reason(
+    entry: dict[str, Any],
+    gate: dict[str, Any],
+    event: str,
+    matcher_error: str | None,
+) -> str | None:
+    if gate["kind"] == "unclassified":
+        return str(gate["reason"])
+    if gate_is_uncertain(gate, None) or any(
+        gate_is_uncertain(gate, tool) and matcher_matches(entry.get("matcher"), tool)
+        for tool in FILE_WRITING_TOOLS
+    ):
+        reason = (
+            "decided by extension only; its directory prefix, multi-dot suffix, "
+            "letter case or `Write` tool is not modeled, so a matching extension is "
+            "not known to fire"
+        )
+        return f"{reason}; {matcher_error}" if matcher_error is not None else reason
+    if matcher_error is not None and event in PER_TOOL_CALL_EVENTS:
+        return matcher_error
+    return None
+
+
+def _classify_fan_out_entries(
+    entries: list[dict[str, Any]],
+) -> tuple[
+    dict[str, list[tuple[dict[str, Any], dict[str, Any], bool]]],
+    list[dict[str, Any]],
+    list[dict[str, Any]],
+    set[str],
+]:
+    gated_by_event: dict[str, list[tuple[dict[str, Any], dict[str, Any], bool]]] = {}
+    unclassified_rows: list[dict[str, Any]] = []
+    if_on_non_tool_event: list[dict[str, Any]] = []
+    gate_kinds: set[str] = set()
+    for entry in entries:
+        event = entry.get("event") or "unknown"
+        gate = classify_if_gate(entry.get("if"))
+        matcher_error = matcher_compile_error(entry.get("matcher"))
+        row = _fan_out_hook_row(entry)
+        if gate["kind"] != "absent" and event not in PER_TOOL_CALL_EVENTS:
+            if_on_non_tool_event.append(
+                {
+                    **row,
+                    "reason": (
+                        "`if` is evaluated only on the five tool events; on any other event a "
+                        "handler carrying one never runs"
+                    ),
+                }
+            )
+            continue
+        reason = _unclassified_entry_reason(entry, gate, event, matcher_error)
+        if reason is not None:
+            unclassified_rows.append({**row, "reason": reason})
+        if gate["kind"] == "extension":
+            gate_kinds.add(gate["extension"])
+        if event in PER_TOOL_CALL_EVENTS:
+            gated_by_event.setdefault(event, []).append(
+                (entry, gate, matcher_error is not None)
+            )
+    return gated_by_event, unclassified_rows, if_on_non_tool_event, gate_kinds
+
+
+def _project_event_tool_row(
+    event: str,
+    tool: str,
+    file_kind: str | None,
+    event_entries: list[tuple[dict[str, Any], dict[str, Any], bool]],
+    duplicate_ids: set[int],
+) -> dict[str, Any]:
+    firing: list[dict[str, Any]] = []
+    fire_always = 0
+    settings_seen: set[str] = set()
+    for entry, gate, matcher_unknown in event_entries:
+        if not matcher_matches(entry.get("matcher"), tool):
+            continue
+        if gate["kind"] == "extension" and (
+            tool not in FILE_WRITING_TOOLS or gate["extension"] != file_kind
+        ):
+            continue
+        if (
+            gate["kind"] == "unclassified"
+            or matcher_unknown
+            or gate_is_uncertain(gate, tool)
+        ):
+            fire_always += 1
+        elif entry.get("source") in SETTINGS_SOURCES:
+            key = command_key(entry)
+            if key in settings_seen:
+                fire_always += 1
+                duplicate_ids.add(id(entry))
+            settings_seen.add(key)
+        firing.append(entry)
+    return {
+        "event": event,
+        "tool": tool,
+        "file_kind": file_kind,
+        "fires": len(firing),
+        "distinct_commands": len({command_key(e) for e in firing}),
+        "fire_always_unclassified": fire_always,
+        "floor": len(firing) - fire_always,
+        "ceiling": len(firing),
+    }
+
+
 def project_fan_out(entries: list[dict]) -> dict:
     """Project how many handlers actually fire per (tool, file kind), from the records alone.
 
@@ -1602,103 +1746,26 @@ def project_fan_out(entries: list[dict]) -> dict:
 
     Pure: it reads the flattened records and touches no filesystem and no subprocess.
     """
-
-    def hook_row(entry: dict) -> dict:
-        return {
-            "event": entry.get("event") or "unknown",
-            "matcher": entry.get("matcher"),
-            "source": entry.get("source"),
-            "if": entry.get("if"),
-        }
-
-    gated_by_event: dict[str, list[tuple[dict, dict, bool]]] = {}
-    unclassified_rows: list[dict] = []
-    if_on_non_tool_event: list[dict] = []
-    gate_kinds: set[str] = set()
-    for entry in entries:
-        event = entry.get("event") or "unknown"
-        gate = classify_if_gate(entry.get("if"))
-        matcher_error = matcher_compile_error(entry.get("matcher"))
-        row = hook_row(entry)
-        if gate["kind"] != "absent" and event not in PER_TOOL_CALL_EVENTS:
-            if_on_non_tool_event.append(
-                {
-                    **row,
-                    "reason": (
-                        "`if` is evaluated only on the five tool events; on any other event a "
-                        "handler carrying one never runs"
-                    ),
-                }
-            )
-            continue
-        if gate["kind"] == "unclassified":
-            unclassified_rows.append({**row, "reason": gate["reason"]})
-        elif gate_is_uncertain(gate, None) or any(
-            gate_is_uncertain(gate, tool)
-            and matcher_matches(entry.get("matcher"), tool)
-            for tool in FILE_WRITING_TOOLS
-        ):
-            reason = (
-                "decided by extension only; its directory prefix, multi-dot suffix, "
-                "letter case or `Write` tool is not modeled, so a matching extension is "
-                "not known to fire"
-            )
-            if matcher_error is not None:
-                reason += f"; {matcher_error}"
-            unclassified_rows.append({**row, "reason": reason})
-        elif matcher_error is not None and event in PER_TOOL_CALL_EVENTS:
-            unclassified_rows.append({**row, "reason": matcher_error})
-        if gate["kind"] == "extension":
-            gate_kinds.add(gate["extension"])
-        if event in PER_TOOL_CALL_EVENTS:
-            gated_by_event.setdefault(event, []).append(
-                (entry, gate, matcher_error is not None)
-            )
-
+    gated_by_event, unclassified_rows, if_on_non_tool_event, gate_kinds = (
+        _classify_fan_out_entries(entries)
+    )
     file_kinds = projected_file_kinds(gate_kinds)
-    rows: list[dict] = []
+    rows: list[dict[str, Any]] = []
     duplicate_ids: set[int] = set()
     for event in sorted(gated_by_event):
+        event_entries = gated_by_event[event]
         for tool in PROJECTION_TOOLS:
-            kinds: tuple = file_kinds if tool in FILE_WRITING_TOOLS else (None,)
-            for file_kind in kinds:
-                firing: list[dict] = []
-                fire_always = 0
-                settings_seen: set[str] = set()
-                for entry, gate, matcher_unknown in gated_by_event[event]:
-                    if not matcher_matches(entry.get("matcher"), tool):
-                        continue
-                    if gate["kind"] == "extension" and (
-                        tool not in FILE_WRITING_TOOLS or gate["extension"] != file_kind
-                    ):
-                        continue
-                    if (
-                        gate["kind"] == "unclassified"
-                        or matcher_unknown
-                        or gate_is_uncertain(gate, tool)
-                    ):
-                        fire_always += 1
-                    elif entry.get("source") in SETTINGS_SOURCES:
-                        key = command_key(entry)
-                        if key in settings_seen:
-                            fire_always += 1
-                            duplicate_ids.add(id(entry))
-                        settings_seen.add(key)
-                    firing.append(entry)
-                rows.append(
-                    {
-                        "event": event,
-                        "tool": tool,
-                        "file_kind": file_kind,
-                        "fires": len(firing),
-                        "distinct_commands": len({command_key(e) for e in firing}),
-                        "fire_always_unclassified": fire_always,
-                        "floor": len(firing) - fire_always,
-                        "ceiling": len(firing),
-                    }
+            kinds: tuple[str | None, ...] = (
+                file_kinds if tool in FILE_WRITING_TOOLS else (None,)
+            )
+            rows.extend(
+                _project_event_tool_row(
+                    event, tool, file_kind, event_entries, duplicate_ids
                 )
+                for file_kind in kinds
+            )
     unclassified_rows.extend(
-        {**hook_row(entry), "reason": SETTINGS_DUPLICATE_REASON}
+        {**_fan_out_hook_row(entry), "reason": SETTINGS_DUPLICATE_REASON}
         for entry in entries
         if id(entry) in duplicate_ids
     )
@@ -2591,6 +2658,35 @@ def build_handoff_candidates(report: dict[str, Any]) -> list[dict[str, Any]]:
     return candidates
 
 
+def _collect_lookup_gaps(
+    report: dict[str, Any],
+    add_gap: Callable[[str, str, str], None],
+) -> None:
+    lookup_gaps: Any = report.get("lookup_gaps")
+    if isinstance(lookup_gaps, list) and lookup_gaps:
+        for raw in cast(list[Any], lookup_gaps):
+            if isinstance(raw, dict):
+                raw_dict = cast(dict[str, Any], raw)
+                source = str(raw_dict.get("source") or "transcript-sources")
+                kind = str(raw_dict.get("kind") or "unreadable")
+                detail = str(raw_dict.get("detail") or f"{source}: {kind}")
+                add_gap("sources-lookup-gap", f"transcript-sources:{source}", detail)
+            else:
+                add_gap("sources-lookup-gap", "transcript-sources", str(raw))
+        return
+    header: Any = report.get("header")
+    if isinstance(header, list):
+        for entry in cast(list[Any], header):
+            text = str(entry)
+            if text.startswith("Gap:"):
+                add_gap("sources-lookup-gap", "transcript-sources", text)
+    elif isinstance(header, dict):
+        header_dict = cast(dict[str, Any], header)
+        for item in list(header_dict.get("gaps") or []):
+            detail = item if isinstance(item, str) else json.dumps(item, sort_keys=True)
+            add_gap("sources-lookup-gap", "transcript-sources", detail)
+
+
 def build_handoff_gaps(report: dict[str, Any]) -> list[dict[str, str]]:
     gaps: list[dict[str, str]] = list(report.get("gaps") or [])
     existing_codes: set[tuple[str | None, str | None]] = {
@@ -2609,39 +2705,13 @@ def build_handoff_gaps(report: dict[str, Any]) -> list[dict[str, str]]:
             continue
         phase = err_text.split(":", 1)[0].strip() or "audit-performance"
         add_gap("probe-error", phase, err_text)
-    cli_block: dict[str, Any] = report.get("cli") or {}
-    cli_err = cli_block.get("error")
+    cli_err = (report.get("cli") or {}).get("error")
     if cli_err:
         add_gap("cli-probe-unavailable", "claude", str(cli_err))
-    proc_block: dict[str, Any] = report.get("processes") or {}
-    proc_err = proc_block.get("error")
+    proc_err = (report.get("processes") or {}).get("error")
     if proc_err:
         add_gap("process-table-unavailable", "processes", str(proc_err))
-    lookup_gaps: Any = report.get("lookup_gaps")
-    if isinstance(lookup_gaps, list) and lookup_gaps:
-        for raw in cast(list[Any], lookup_gaps):
-            if isinstance(raw, dict):
-                raw_dict = cast(dict[str, Any], raw)
-                source = str(raw_dict.get("source") or "transcript-sources")
-                kind = str(raw_dict.get("kind") or "unreadable")
-                detail = str(raw_dict.get("detail") or f"{source}: {kind}")
-                add_gap("sources-lookup-gap", f"transcript-sources:{source}", detail)
-            else:
-                add_gap("sources-lookup-gap", "transcript-sources", str(raw))
-    else:
-        header: Any = report.get("header")
-        if isinstance(header, list):
-            for entry in cast(list[Any], header):
-                text = str(entry)
-                if text.startswith("Gap:"):
-                    add_gap("sources-lookup-gap", "transcript-sources", text)
-        elif isinstance(header, dict):
-            header_dict = cast(dict[str, Any], header)
-            for item in list(header_dict.get("gaps") or []):
-                detail = (
-                    item if isinstance(item, str) else json.dumps(item, sort_keys=True)
-                )
-                add_gap("sources-lookup-gap", "transcript-sources", detail)
+    _collect_lookup_gaps(report, add_gap)
     return gaps
 
 
@@ -2781,16 +2851,14 @@ def _populate_report(
 def _serialize_lookup_gaps(raw_gaps: Any) -> list[dict[str, str]]:
     if not isinstance(raw_gaps, (list, tuple)):
         return []
-    result: list[dict[str, str]] = []
-    for item in cast(list[Any], list(raw_gaps)):
-        result.append(
-            {
-                "source": str(getattr(item, "source", "") or "transcript-sources"),
-                "kind": str(getattr(item, "kind", "") or "unreadable"),
-                "detail": str(getattr(item, "detail", "") or ""),
-            }
-        )
-    return result
+    return [
+        {
+            "source": str(getattr(item, "source", "") or "transcript-sources"),
+            "kind": str(getattr(item, "kind", "") or "unreadable"),
+            "detail": str(getattr(item, "detail", "") or ""),
+        }
+        for item in cast(list[Any], list(raw_gaps))
+    ]
 
 
 def main() -> int:

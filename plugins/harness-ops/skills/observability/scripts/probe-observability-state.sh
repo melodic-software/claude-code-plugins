@@ -248,10 +248,11 @@ done
 
 if is_windows; then
   if [[ "$task_state" != "provisioned" ]]; then
-    cand="$(printf '{"id":"otel-prune-task:%s","dimension":"otel-prune-task","summary":"Windows OTEL prune scheduled task state is %s","locations":[{"path":"."}],"evidence":"prune-task:%s (expected provisioned on Windows)","rung":3,"confidence":"medium-low","metrics":{"prune_task":"%s","hot_total_bytes":%s},"size_hint":"S","human_gated":true}' \
+    cand="$(printf '{"id":"otel-prune-task:%s","dimension":"otel-prune-task","summary":"Windows OTEL prune scheduled task state is %s","locations":[{"path":"."}],"evidence":"prune-task:%s (expected provisioned on Windows)","rung":3,"confidence":"%s","metrics":{"prune_task":"%s","hot_total_bytes":%s},"size_hint":"S","human_gated":true}' \
       "$(obs_json_escape "${task_state// /-}")" \
       "$(obs_json_escape "$task_state")" \
       "$(obs_json_escape "$task_state")" \
+      "medium-low" \
       "$(obs_json_escape "$task_state")" \
       "$hot_total_bytes")"
     obs_csv_append candidates_csv "$cand"

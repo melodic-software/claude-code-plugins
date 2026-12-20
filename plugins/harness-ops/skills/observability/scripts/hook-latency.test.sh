@@ -159,8 +159,11 @@ validate_schema() {
 }
 
 REPO_FIX="$TMP/repo-fix"
-mkdir -p "$REPO_FIX"
-out="$(CC_OTEL_STORE="$TMP/missing" bash "$SCRIPT" --repo "$REPO_FIX" --json --unattended 2>/dev/null)"
+STUB_BIN="$TMP/stub-bin"
+mkdir -p "$REPO_FIX" "$STUB_BIN"
+printf '#!/bin/sh\nexit 0\n' >"$STUB_BIN/duckdb"
+chmod +x "$STUB_BIN/duckdb"
+out="$(PATH="$STUB_BIN:$PATH" CC_OTEL_STORE="$TMP/missing" bash "$SCRIPT" --repo "$REPO_FIX" --json --unattended 2>/dev/null)"
 rc=$?
 assert_eq "--json --unattended on missing store exits 0" 0 "$rc"
 assert_contains "missing store envelope has status gap" "$out" '"status":"gap"'
