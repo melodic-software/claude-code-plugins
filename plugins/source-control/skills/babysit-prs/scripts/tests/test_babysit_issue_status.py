@@ -51,6 +51,14 @@ from babysit_merge_policy_models import (  # noqa: E402
     PipelineConfig,
 )
 from babysit_verify_evidence_cli import main as ve_main  # noqa: E402
+from babysit_merge_policy_eligibility import Eligibility  # noqa: E402
+from babysit_merge_policy_issue_status import status_label_names  # noqa: E402
+from babysit_merge_policy_shared import Promotion  # noqa: E402
+from babysit_merge_policy_types import CONFIG_PATH, PolicyReadError  # noqa: E402
+from babysit_merge_policy_vouch import ADMISSION_ROLE  # noqa: E402
+from babysit_merge_policy_yaml import _ISSUE_STATUS, _issue_status_config  # noqa: E402
+from babysit_postmerge_remediate import remediate as pm_remediate  # noqa: E402
+from babysit_verify_evidence_capped_close import capped_close as ve_capped_close  # noqa: E402
 import babysit_postmerge as pm  # noqa: E402
 import babysit_verify_evidence as ve  # noqa: E402
 import test_babysit_merge_unattended as unttd  # noqa: E402
@@ -127,7 +135,7 @@ models:
 
 
 def live_config() -> policy.IssueStatusConfig:
-    status = policy._issue_status_config(LIVE)
+    status = _issue_status_config(LIVE)
     assert status is not None and status.error is None, status
     return status
 
@@ -242,7 +250,7 @@ PARITY = [
 
 class StatusCase(unittest.TestCase):
     def setUp(self) -> None:
-        policy._ISSUE_STATUS.clear()
+        _ISSUE_STATUS.clear()
         self.gh = GhFake().install(self)
         self.gh.rest[TRUSTED] = {
             "type": "file",
@@ -351,7 +359,7 @@ class TheFieldReader(StatusCase):
             ("full window, no setter", answer("needs-human", None, padding=100)),
         ):
             with self.subTest(name):
-                with self.assertRaises(policy.PolicyReadError):
+                with self.assertRaises(PolicyReadError):
                     self.read(graphql)
 
     def test_a_full_page_of_field_values_raises(self) -> None:
@@ -360,7 +368,7 @@ class TheFieldReader(StatusCase):
         nodes = full["repository"]["issue"]["issueFieldValues"]["nodes"]
         other = {"name": "x", "field": {"fullDatabaseId": "1"}}
         nodes[:0] = [other] * (policy.FIELD_VALUE_PAGE - 1)
-        with self.assertRaises(policy.PolicyReadError):
+        with self.assertRaises(PolicyReadError):
             self.read(full)
         del nodes[0]
         self.assertEqual(self.read(full), "needs-human")
@@ -406,7 +414,7 @@ class TheFieldReader(StatusCase):
     def test_a_full_window_of_uncounted_events_with_a_value_raises(self) -> None:
         claude = setter(4004, "claude")
         flood = tuple(field_event(claude, "ready", changed=True) for _ in range(99))
-        with self.assertRaises(policy.PolicyReadError):
+        with self.assertRaises(PolicyReadError):
             self.read(answer("ready", claude, later=flood))
 
     def test_a_short_window_with_no_setter_reads_as_unset(self) -> None:
@@ -420,13 +428,13 @@ class TheFieldReader(StatusCase):
         for listing in (502, {"type": "file", "encoding": "base64", "content": "e30="}):
             with self.subTest(listing=listing):
                 self.gh.rest[TRUSTED] = listing
-                with self.assertRaises(policy.PolicyReadError):
+                with self.assertRaises(PolicyReadError):
                     self.read(answer("needs-human", human))
 
 
 class TheConfigBlock(unittest.TestCase):
     def setUp(self) -> None:
-        policy._ISSUE_STATUS.clear()
+        _ISSUE_STATUS.clear()
 
     def test_the_bot_setters_are_github_actions_then_the_listed_melodic_bots(
         self,
@@ -485,12 +493,12 @@ class TheConfigBlock(unittest.TestCase):
             '      - id: 61\n        login: "other-bot[bot]"\n',
         )
         self.assertEqual(
-            policy._issue_status_config(listed).bot_setters,  # type: ignore[union-attr]
+            _issue_status_config(listed).bot_setters,  # type: ignore[union-attr]
             ((61, "other-bot[bot]"),),
         )
-        self.assertIsNone(policy._issue_status_config(SMALL).bot_setters)  # type: ignore[union-attr]
+        self.assertIsNone(_issue_status_config(SMALL).bot_setters)  # type: ignore[union-attr]
         self.assertTrue(
-            policy._issue_status_config(  # type: ignore[union-attr]
+            _issue_status_config(  # type: ignore[union-attr]
                 listed.replace('        login: "other-bot[bot]"\n', "")
             ).error
         )
@@ -521,12 +529,12 @@ class TheConfigBlock(unittest.TestCase):
             ("a scalar block", "models:\n  issue-status: on\n"),
         ):
             with self.subTest(name):
-                policy._ISSUE_STATUS.clear()
-                status = policy._issue_status_config(text)
+                _ISSUE_STATUS.clear()
+                status = _issue_status_config(text)
                 self.assertIsNotNone(status)
                 assert status is not None
                 self.assertTrue(status.error)
-                with self.assertRaises(policy.PolicyReadError):
+                with self.assertRaises(PolicyReadError):
                     policy.issue_status(REPO, MAIN, 41, status)
                 issue = issue_node(labels=[])
                 self.assertEqual(
@@ -539,7 +547,7 @@ class TheConfigBlock(unittest.TestCase):
                 )
 
     def test_a_document_without_the_block_has_none(self) -> None:
-        self.assertIsNone(policy._issue_status_config("merge:\n  rung: C2\n"))
+        self.assertIsNone(_issue_status_config("merge:\n  rung: C2\n"))
 
     def test_the_config_read_carries_it_and_a_note_when_malformed(self) -> None:
         config_fake(self, "merge:\n  rung: C2\n" + SMALL)
@@ -548,7 +556,7 @@ class TheConfigBlock(unittest.TestCase):
         assert config.issue_status is not None
         self.assertEqual(config.issue_status.field_id, FIELD)
         self.assertEqual(config.notes, ())
-        policy._ISSUE_STATUS.clear()
+        _ISSUE_STATUS.clear()
         config_fake(self, "merge:\n  rung: C2\n" + SMALL.replace("      - ready\n", ""))
         config = policy.read_config_at(REPO, SHA)
         self.assertTrue(any("models.issue-status" in n for n in config.notes))
@@ -557,7 +565,7 @@ class TheConfigBlock(unittest.TestCase):
         small = policy._issue_status_rows(
             {"field-id": "7", "options.1": "a", "labels.a.0": "x", "order.0": "a"}
         )
-        base = policy.PipelineConfig(SHA, "C2", "pr-merge", IDENTITY, None, (), None)
+        base = PipelineConfig(SHA, "C2", "pr-merge", IDENTITY, None, (), None)
         main = dataclasses.replace(base, base_sha=MAIN, issue_status=live_config())
         self.assertEqual(policy.stricter_config(base, main).issue_status, live_config())
         based = dataclasses.replace(base, issue_status=small)
@@ -591,7 +599,7 @@ class TheConfigBlock(unittest.TestCase):
         self.assertIsNone(status.error)
         self.assertEqual((status.hold_states, status.ready_state), (("a",), "b"))
         self.assertEqual(
-            policy.status_label_names("c", ["x", "y", "w"], status),
+            status_label_names("c", ["x", "y", "w"], status),
             ["w", "z"],
         )
         issue = issue_node(labels=[])
@@ -619,7 +627,7 @@ class TheConfigBlock(unittest.TestCase):
                 self.assertTrue(policy._issue_status_rows({**rows, **bad}).error)
 
     def test_a_saved_config_round_trips_the_block_and_rejects_a_bad_one(self) -> None:
-        config = policy.PipelineConfig(
+        config = PipelineConfig(
             SHA, "C2", "pr-merge", IDENTITY, None, (), None, issue_status=live_config()
         )
         saved = json.loads(json.dumps(dataclasses.asdict(config)))
@@ -649,7 +657,7 @@ class TheLaneGate(StatusCase):
 
     def setUp(self) -> None:
         super().setUp()
-        main = policy.PipelineConfig(MAIN, "C2", "pr-merge", IDENTITY, None, (), None)
+        main = PipelineConfig(MAIN, "C2", "pr-merge", IDENTITY, None, (), None)
         patcher = mock.patch.object(policy, "_default_branch_config", return_value=main)
         patcher.start()
         self.addCleanup(patcher.stop)
@@ -760,7 +768,7 @@ class TheStatusLabels(unittest.TestCase):
     Expected values are the JS reader's output for the same inputs."""
 
     def test_the_field_decides_as_statusLabels_does(self) -> None:
-        explicit = policy._issue_status_config(SMALL)
+        explicit = _issue_status_config(SMALL)
         assert explicit is not None and explicit.error is None
         for state, names, want in (
             (None, ["status: ready", "bug"], ["bug"]),
@@ -777,9 +785,7 @@ class TheStatusLabels(unittest.TestCase):
             ("ready", ["status: ready"], ["status: ready"]),
         ):
             with self.subTest(config="explicit", state=state, names=names):
-                self.assertEqual(
-                    policy.status_label_names(state, names, explicit), want
-                )
+                self.assertEqual(status_label_names(state, names, explicit), want)
         config = live_config()
         for state, names, want in (
             (None, ["ready", "bug"], ["bug"]),
@@ -789,8 +795,8 @@ class TheStatusLabels(unittest.TestCase):
             ("ready", ["Confirmed", "needs-human"], ["ready"]),
         ):
             with self.subTest(config="live", state=state, names=names):
-                self.assertEqual(policy.status_label_names(state, names, config), want)
-        self.assertEqual(policy.status_label_names("needs-spec", ["x"], None), ["x"])
+                self.assertEqual(status_label_names(state, names, config), want)
+        self.assertEqual(status_label_names("needs-spec", ["x"], None), ["x"])
 
 
 class TheCappedClose(unittest.TestCase):
@@ -810,7 +816,7 @@ class TheCappedClose(unittest.TestCase):
         }
         reader = StubReader(issue_labels=labels)
         reader.branch = "main"  # type: ignore[attr-defined]
-        main = policy.PipelineConfig(MAIN, "C2", "pr-merge", IDENTITY, None, (), None)
+        main = PipelineConfig(MAIN, "C2", "pr-merge", IDENTITY, None, (), None)
         with (
             mock.patch.object(ve.merge_policy, "pull_request", return_value=world.pr),
             mock.patch.object(ve.postmerge, "_paginated", side_effect=world.paginated),
@@ -821,7 +827,7 @@ class TheCappedClose(unittest.TestCase):
             mock.patch.object(ve.merge_policy, "issue_status", side_effect=read),
             mock.patch.object(ve.merge_policy, "_graphql", return_value=events),
         ):
-            return ve.capped_close(
+            return ve_capped_close(
                 reader,
                 CAPPED_PR,
                 CAPPED_HEAD,
@@ -1115,7 +1121,7 @@ class TheCappedClose(unittest.TestCase):
 
     def test_a_failed_field_read_raises(self) -> None:
         def fail(*_: Any) -> str:
-            raise policy.PolicyReadError("HTTP 502")
+            raise PolicyReadError("HTTP 502")
 
         world = World()
         with self.assertRaises(RuntimeError):
@@ -1147,7 +1153,7 @@ class StatusGh(FakeGh):
                     returncode=1, stderr=f"gh: Error (HTTP {self.work_status})"
                 )
             return completed({"data": self.work_status})
-        if f"contents/{policy.CONFIG_PATH}" in joined and "?ref=" not in joined:
+        if f"contents/{CONFIG_PATH}" in joined and "?ref=" not in joined:
             self.calls.append(list(args))
             self.tokens.append(None)
             if self.pipeline is None:
@@ -1176,12 +1182,12 @@ class TheDemotionRecord(CheckCase):
             patcher = mock.patch.object(module, "gh_capture", self.gh)
             patcher.start()
             self.addCleanup(patcher.stop)
-        policy._ISSUE_STATUS.clear()
+        _ISSUE_STATUS.clear()
 
     def remediate(self) -> dict[str, Any]:
         self.gh.merged = [identity_merge()]
         self.all_green()
-        return pm.remediate(
+        return pm_remediate(
             PM_REPO, self.check(pinned=OTHER_SHA), agent_identity=IDENTITY
         )
 
@@ -1197,7 +1203,7 @@ class TheDemotionRecord(CheckCase):
         first = verdict.failures[0]
         second = dataclasses.replace(first, signal="second", run_url=None)
         verdict = dataclasses.replace(verdict, failures=(first, second))
-        report = pm.remediate(PM_REPO, verdict, agent_identity=IDENTITY)
+        report = pm_remediate(PM_REPO, verdict, agent_identity=IDENTITY)
         self.assertEqual(len(self.creates()), 2)
         labels = [w for w in self.gh.writes() if w[3].endswith("/labels")]
         self.assertEqual(labels, [])
@@ -1270,7 +1276,7 @@ class TheDemotionRecord(CheckCase):
                 self.gh.merged = [identity_merge()]
                 self.all_green()
                 verdict = self.check(pinned=OTHER_SHA)
-                first = pm.remediate(PM_REPO, verdict, agent_identity=IDENTITY)
+                first = pm_remediate(PM_REPO, verdict, agent_identity=IDENTITY)
                 self.assertEqual(len(first["errors"]), 1)
                 create = self.creates()[-1]
                 body = next(a for a in create if a.startswith("body="))
@@ -1287,7 +1293,7 @@ class TheDemotionRecord(CheckCase):
                 ]
                 self.gh.work_status = work_status
                 before = len(self.gh.writes())
-                report = pm.remediate(PM_REPO, verdict, agent_identity=IDENTITY)
+                report = pm_remediate(PM_REPO, verdict, agent_identity=IDENTITY)
                 later = self.gh.writes()[before:]
                 holds = [
                     w
@@ -1324,7 +1330,7 @@ class TheBlockReachesEveryRead(unttd.Unattended):
     def setUp(self) -> None:
         super().setUp()
         self.status = live_config()
-        self.config = policy.PipelineConfig(
+        self.config = PipelineConfig(
             unttd.BASE, "C2", "pr-merge", unttd.IDENTITY, 200, (".github/**",),
             "c2-mechanical", require_verifier_verdict=True, path_holds=True,
             floor_paths=unttd.evidence_tests.FLOOR_ROWS,
@@ -1339,7 +1345,7 @@ class TheBlockReachesEveryRead(unttd.Unattended):
         patcher.start()
         self.addCleanup(patcher.stop)
         self.opt_in_recheck = "not-lane-authored-or-opted-in"
-        self.promotion = policy.Promotion(None, "resolver-failed")
+        self.promotion = Promotion(None, "resolver-failed")
         self.kill = []
         role_label = unttd.fixtures.role_label_stub()
         role_label.start()
@@ -1362,7 +1368,7 @@ class TheBlockReachesEveryRead(unttd.Unattended):
                 policy,
                 "lane_eligibility",
                 side_effect=lambda *a, **k: (
-                    seen.append(k) or policy.Eligibility(True, None, "C2", 41)
+                    seen.append(k) or Eligibility(True, None, "C2", 41)
                 ),
             ),
         ):
@@ -1505,7 +1511,7 @@ class TheBlockReachesEveryRead(unttd.Unattended):
             role: str = "human-gated",
             default: str = "needs-human",
         ) -> str:
-            return "go ready" if role == policy.ADMISSION_ROLE else default
+            return "go ready" if role == ADMISSION_ROLE else default
 
         with (
             mock.patch.object(policy, "entry_hold", return_value=None),
@@ -1548,7 +1554,7 @@ class TheBlockReachesEveryRead(unttd.Unattended):
             ) as close,
             contextlib.redirect_stdout(io.StringIO()),
         ):
-            ve.main(["capped-close", "--repo", REPO, "--base-sha", SHA, "50", "a" * 40])
+            ve_main(["capped-close", "--repo", REPO, "--base-sha", SHA, "50", "a" * 40])
         self.assertIs(close.call_args.kwargs["issue_status"], self.status)
 
     def test_the_capped_close_command_holds_the_binding_hold_states(self) -> None:

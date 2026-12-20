@@ -173,9 +173,13 @@ export function routeOf(h) {
 
 export function plainIssueTitle(raw) {
   const clean = oneLine(String(raw ?? "")).replace(/^\[[^\]]+\]\s*/, "");
-  const match = /^([^:\n]{1,80}):\s+(.+)$/.exec(clean);
-  if (!match) return clean;
-  const [, prefix, rest] = match;
+  const colonIdx = clean.indexOf(":");
+  if (colonIdx <= 0 || colonIdx > 80) return clean;
+  const prefix = clean.slice(0, colonIdx);
+  const afterColon = clean.slice(colonIdx + 1);
+  if (!afterColon || (afterColon[0] !== " " && afterColon[0] !== "\t")) return clean;
+  const rest = afterColon.trimStart();
+  if (!rest) return clean;
   const verbFirst = rest.charAt(0).toUpperCase() + rest.slice(1);
   return `${verbFirst} (${prefix})`;
 }
