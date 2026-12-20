@@ -50,6 +50,9 @@ assert_exit "a compound command running the watch in the background blocks" 2 "$
 assert_allow "a background watch with --once passes" Bash "$WATCH --once" true
 assert_allow "--once before the other flags passes" Bash \
   'bash "/p/skills/pull-request/scripts/monitor-poll.sh" --once --pr 12 --checkout .' true
+assert_allow "a background watch with --until-settled passes" Bash "$WATCH --until-settled" true
+assert_allow "--until-settled before the other flags passes" Bash \
+  'bash "/p/skills/pull-request/scripts/monitor-poll.sh" --until-settled --pr 12 --checkout .' true
 assert_allow "a background --snapshot run exits on its own and passes" Bash \
   "$WATCH --snapshot /s/snap" true
 assert_allow "a background --verdict run exits on its own and passes" Bash "$WATCH --verdict" true
@@ -68,6 +71,9 @@ assert_allow "a script whose name only ends in monitor-poll.sh passes" Bash \
 
 run Bash "$WATCH --oncefoo" true
 assert_exit "--oncefoo is not the --once flag, so the watch still blocks" 2 "$RC"
+
+run Bash "$WATCH --until-settledfoo" true
+assert_exit "--until-settledfoo is not the --until-settled flag, so the watch still blocks" 2 "$RC"
 
 assert_allow "--once just before a closing quote passes" Bash \
   "bash -c \"bash /p/monitor-poll.sh --pr 12 --once\"" true

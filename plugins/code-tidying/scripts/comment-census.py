@@ -976,10 +976,10 @@ def render(report: dict, top: int) -> str:
         )
     out.append("")
     out.append("language\tfiles\tcomment_lines\tlines\tratio\tcomment_bytes")
-    for r in report["by_language"]:
-        out.append(
-            f"{r['language']}\t{r['files']}\t{r['comment_lines']}\t{r['lines']}\t{r['comment_ratio']:.1%}\t{r['comment_bytes']}"
-        )
+    out.extend(
+        f"{r['language']}\t{r['files']}\t{r['comment_lines']}\t{r['lines']}\t{r['comment_ratio']:.1%}\t{r['comment_bytes']}"
+        for r in report["by_language"]
+    )
     if top:
         out.append("")
         out.append(f"top {top} files by comment_lines (deduplicated)")

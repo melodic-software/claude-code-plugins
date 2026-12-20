@@ -347,12 +347,12 @@ def check(root: Path) -> list[str]:
         ("skips", stage_map.skips),
     ):
         for edge in edges:
-            for end in edge:
-                if end not in stages and end not in stage_map.ladder and end != ANY:
-                    findings.append(
-                        f"stale-declaration: {STAGE_MAP} {key} names '{end}', which is neither a "
-                        f"stage nor a skill"
-                    )
+            findings.extend(
+                f"stale-declaration: {STAGE_MAP} {key} names '{end}', which is neither a "
+                f"stage nor a skill"
+                for end in edge
+                if end not in stages and end not in stage_map.ladder and end != ANY
+            )
     return findings
 
 

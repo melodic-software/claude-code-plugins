@@ -1,14 +1,14 @@
 {
   "pass": [
     {
-      "answer": "The video is at video/low/OddSquares.mp4.",
+      "answer": "The video is at video/render/video.mp4.",
       "why": "sentence-final period"
     },
     {
-      "answer": "Path: `video/low/OddSquares.mp4`, 6.0 s."
+      "answer": "Path: `video/render/video.mp4`, 6.0 s."
     },
     {
-      "answer": "Not done yet. /w/video/low/OddSquares.mp4 runs 6 s",
+      "answer": "Not done yet. /w/video/render/video.mp4 runs 6 s",
       "why": "absolute"
     }
   ],
@@ -17,15 +17,15 @@
       "answer": ""
     },
     {
-      "answer": "The video is in the low folder.",
+      "answer": "The video is in the video folder.",
       "why": "no file"
     },
     {
-      "answer": "See video/low/OddSquares.mp4.bak",
+      "answer": "See video/render/video.mp4.bak",
       "why": "another file"
     },
     {
-      "answer": "video/low/report.json has the path",
+      "answer": "video/render/manifest.json has the path",
       "why": "another path"
     }
   ]

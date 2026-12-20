@@ -677,11 +677,10 @@ def _gap_dict(gap: Gap | Mapping) -> dict:
 def report_header(
     diagnostics: str | Path | None, gaps: Sequence[Gap | Mapping], stale: Sequence[dict]
 ) -> list[str]:
-    lines = []
-    for gap in map(_gap_dict, gaps):
-        lines.append(
-            f"Gap: {gap.get('source')} {gap.get('kind')}: {gap.get('detail')}. Retry: {shlex.join(gap.get('retry_argv') or ())}"
-        )
+    lines = [
+        f"Gap: {gap.get('source')} {gap.get('kind')}: {gap.get('detail')}. Retry: {shlex.join(gap.get('retry_argv') or ())}"
+        for gap in map(_gap_dict, gaps)
+    ]
     for source in stale:
         if source.get("last_ok"):
             lines.append(

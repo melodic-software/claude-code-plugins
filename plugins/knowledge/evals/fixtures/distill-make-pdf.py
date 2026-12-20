@@ -27,8 +27,7 @@ def esc(text):
 
 def stream(lines):
     body = ["BT", "/F1 11 Tf", "14 TL", "72 740 Td"]
-    for line in lines:
-        body.append("(" + esc(line) + ") Tj T*")
+    body.extend("(" + esc(line) + ") Tj T*" for line in lines)
     body.append("ET")
     return "\n".join(body).encode("latin-1")
 

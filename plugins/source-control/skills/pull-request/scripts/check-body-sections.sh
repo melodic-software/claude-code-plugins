@@ -8,6 +8,11 @@ source "${_sd%/*/*/*}/hooks/pr-linkage-validator.sh"
 unset _sd
 
 body=$(cat)
+if [[ "${1:-}" == "--contract" ]]; then
+  linkage::problems "$body" && exit 0
+  printf '%s\n' "${LINKAGE_PROBLEMS[@]}" >&2
+  exit 1
+fi
 stripped=""
 masked=""
 strip_html_comments_to stripped "$body"

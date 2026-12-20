@@ -5,7 +5,7 @@
         {
           "tool": "Write",
           "input": {
-            "file_path": "/w/video/scene.py",
+            "file_path": "/w/video/storyboard.json",
             "content": "docs/topics/caching/README.md"
           }
         }
@@ -22,7 +22,7 @@
         {
           "tool": "Write",
           "input": {
-            "file_path": "/w/docs/topics/caching/scene.py",
+            "file_path": "/w/docs/topics/caching/storyboard.json",
             "content": "x"
           }
         }

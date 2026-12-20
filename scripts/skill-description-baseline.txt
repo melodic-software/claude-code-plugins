@@ -105,7 +105,7 @@ plugins/evals/skills/plugin-eval/SKILL.md 346
 plugins/evals/skills/validate/SKILL.md 314
 plugins/event-storming/skills/methodology/SKILL.md 348
 plugins/event-storming/skills/simulation/SKILL.md 348
-plugins/explainer-video/skills/produce/SKILL.md 349
+plugins/explainer-video/skills/produce/SKILL.md 335
 plugins/external-agents/skills/antigravity/SKILL.md 318
 plugins/firecrawl/skills/firecrawl/SKILL.md 349
 plugins/fleet/skills/reach/SKILL.md 343

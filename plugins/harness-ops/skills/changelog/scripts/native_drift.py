@@ -757,21 +757,21 @@ def diff(
         for n in unresolved or []
         if not isinstance(known_unresolved, list) or n not in known_unresolved
     ]
-    for name in new_unresolved:
-        items.append(
-            {
-                "kind": "unresolved-description",
-                "key": drift_key("unresolved-description", name, "inventory"),
-                "native": name,
-                "class": None,
-                "component": "inventory",
-                "facts": [
-                    f"{name}: description unresolved on Claude Code "
-                    f"{cur.get('cli_version') or 'unknown'}",
-                    "detect scores it on its name, user-facing name and search hint only",
-                ],
-            }
-        )
+    items.extend(
+        {
+            "kind": "unresolved-description",
+            "key": drift_key("unresolved-description", name, "inventory"),
+            "native": name,
+            "class": None,
+            "component": "inventory",
+            "facts": [
+                f"{name}: description unresolved on Claude Code "
+                f"{cur.get('cli_version') or 'unknown'}",
+                "detect scores it on its name, user-facing name and search hint only",
+            ],
+        }
+        for name in new_unresolved
+    )
 
     inventory = inventory_verdict(cur, self_check_exit, surface)
     skip_reason = ci_skip_reason(cur, prev, self_check_exit, inventory) if ci else None
