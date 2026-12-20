@@ -1,4 +1,4 @@
-# test-scope: plugins/session-flow/evals/re-*/resume-eval.json plugins/session-flow/scripts/harness/fixtures/claude-auth-status-*.json .claude/settings.json plugins/source-control/hooks/hooks.json plugins/guardrails/hooks/hooks.json plugins/themes/hooks/hooks.json plugins/fleet/hooks/hooks.json
+# test-scope: plugins/session-flow/evals/re-*/resume-eval.json plugins/session-flow/scripts/harness/fixtures/claude-auth-status-*.json plugins/source-control/hooks/hooks.json plugins/guardrails/hooks/hooks.json plugins/themes/hooks/hooks.json plugins/fleet/hooks/hooks.json
 
 import contextlib
 import errno

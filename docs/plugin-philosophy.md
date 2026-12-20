@@ -165,7 +165,7 @@ control skill (the skill standard's "Config before a generated skill"). Three th
 - the executed adapters, security and safety floors, declared-ecosystem surfaces, kept-adapter
   operations and measured facts [ADR 0101](adr/0101-resolve-ecosystem-specifics-from-the-consumer-repository.md) keeps;
 - links to the platform a skill runs on or the provider behind its adapter, which
-  [skill bodies state current rules](../.claude/rules/skill-bodies-state-current-rules.md) requires.
+  [skills and agents review rules](review/skills-and-agents.md) requires.
 
 This narrows ADR 0101's source-citation exception: a link to one ecosystem's tool documentation is
 not a sanctioned citation in a skill body or reference file.

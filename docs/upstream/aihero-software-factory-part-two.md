@@ -58,7 +58,7 @@ are paid and not linked.
 
 | Idea | What it does | Upstream problem | Our problem | Disposition | Landed |
 |---|---|---|---|---|---|
-| A reference skill with one dated survey per slot | Holds shared vocabulary and tells the agent to research current details | Inference: vendor facts age quickly | Same | **already have**: [skill bodies state current rules](../../.claude/rules/skill-bodies-state-current-rules.md) by pointing at the source; `/discovery:research` reads it live | none |
+| A reference skill with one dated survey per slot | Holds shared vocabulary and tells the agent to research current details | Inference: vendor facts age quickly | Same | **already have**: [skills and agents review rules](../review/skills-and-agents.md) by pointing at the source; `/discovery:research` reads it live | none |
 | Design the services in an interview | Puts each question singly, settles services before tasks, and uses real pricing | Inference: an agent should not choose infrastructure alone | Same | **already have**: `/planning:interview` | none |
 | Runner types differ by who owns the loop and the machine | Allows a different runner per task | Inference: cheap review and heavy implementation have different needs | One runner class serves every lane today | **already have**: hosted CI under ADR 0049; a runner per task is [deferred](#deferred) | none |
 | Ask what a run can reach | Checks network, outbound allowlist and how secrets arrive | Inference: a run's reach sets the cost of a bad run | Same | **already have**: the [isolation ladder](../../plugins/autonomy/reference/guardrails/isolation-ladder.md) and the conditions in ADR 0049 | none |

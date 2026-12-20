@@ -109,8 +109,8 @@ model, and the races live between comment, assignee and clock reads that no unit
 One command per cfg; each takes about a minute:
 
 ```text
-/formal-verification:chart .claude/skills/formal-claim-protocol/model/ClaimProtocol.tla --config .claude/skills/formal-claim-protocol/model/LocalLane.cfg --view .claude/skills/formal-claim-protocol/model/view.mjs --rerun-states 2000000
-/formal-verification:chart .claude/skills/formal-claim-protocol/model/ClaimProtocol.tla --config .claude/skills/formal-claim-protocol/model/LocalTriage.cfg --view .claude/skills/formal-claim-protocol/model/view.mjs --rerun-states 2000000
+/formal-verification:chart scripts/skills/formal-claim-protocol/model/ClaimProtocol.tla --config scripts/skills/formal-claim-protocol/model/LocalLane.cfg --view scripts/skills/formal-claim-protocol/model/view.mjs --rerun-states 2000000
+/formal-verification:chart scripts/skills/formal-claim-protocol/model/ClaimProtocol.tla --config scripts/skills/formal-claim-protocol/model/LocalTriage.cfg --view scripts/skills/formal-claim-protocol/model/view.mjs --rerun-states 2000000
 ```
 
 `LocalLane.cfg` runs the local session against the issue lane, `LocalTriage.cfg` the local session
