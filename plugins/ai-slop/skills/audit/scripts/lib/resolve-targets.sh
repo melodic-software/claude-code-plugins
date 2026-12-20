@@ -119,10 +119,13 @@ collapse_dotdot_unless_after_link() {
   COLLAPSED="${out:-/}"
 }
 
+_RESOLVE_WIN_OS=0
+[[ "${OSTYPE:-}" == msys* || "${OSTYPE:-}" == cygwin* ]] && _RESOLVE_WIN_OS=1
+
 find_link_tree() {
-  local p="$1" d key need=0 tree="" win=0
-  [[ "$OSTYPE" == msys* || "$OSTYPE" == cygwin* ]] && win=1
-  ((win)) && p="${p//\\//}"
+  local p="$1" d key need=0 tree="" k_cur
+  local -a visited=()
+  ((_RESOLVE_WIN_OS)) && p="${p//\\//}"
   [[ -L "$p" ]] && need=1
   if [[ "$p" == */* ]]; then
     d="${p%/*}"
@@ -130,7 +133,7 @@ find_link_tree() {
   else
     d=.
   fi
-  [[ "$d" == /* ]] || { ((win)) && [[ "$d" == [A-Za-z]:* ]]; } || d="$PWD/$d"
+  [[ "$d" == /* ]] || { ((_RESOLVE_WIN_OS)) && [[ "$d" == [A-Za-z]:* ]]; } || d="$PWD/$d"
   if [[ "$d/" == */../* ]]; then
     collapse_dotdot_unless_after_link "$d"
     d="$COLLAPSED"
@@ -142,6 +145,12 @@ find_link_tree() {
   fi
   while :; do
     while [[ "$d" == ?*/ ]]; do d="${d%/}"; done
+    k_cur="$need|$d"
+    if [[ -n "${LINK_TREES["$k_cur"]+set}" ]]; then
+      tree="${LINK_TREES["$k_cur"]}"
+      break
+    fi
+    visited+=("$k_cur")
     if [[ -e "$d/.git" ]]; then
       if ((need)); then
         tree="$d"
@@ -154,7 +163,13 @@ find_link_tree() {
     d="${d%/*}"
     d="${d:-/}"
   done
-  LINK_TREES["$key"]="$tree"
+  if [[ -z "$tree" ]]; then
+    for k_cur in "${visited[@]}"; do
+      LINK_TREES["$k_cur"]=""
+    done
+  else
+    LINK_TREES["$key"]="$tree"
+  fi
   LINK_TREE="$tree"
 }
 
@@ -205,23 +220,21 @@ resolve_targets() {
       echo "detect.sh: --paths-file lists no paths; nothing was scanned: $paths_file" >&2
     fi
   elif [[ "${#raw[@]}" -eq 0 ]]; then
-    while IFS= read -r line; do
-      [[ -n "$line" ]] || continue
-      raw+=("$repo_root/$line")
-    done < <(list_repo_markdown "$repo_root")
+    mapfile -t windowed < <(list_repo_markdown "$repo_root" | awk -v p="${repo_root%/}/" 'length($0) { print p $0 }' | sort -u)
   fi
 
-  for t in ${raw[@]+"${raw[@]}"}; do
-    if [[ -d "$t" ]]; then
-      while IFS= read -r line; do
-        [[ -n "$line" ]] && expanded+=("$line")
-      done < <(expand_dir_target "$t")
-    else
-      expanded+=("$t")
-    fi
-  done
-
-  mapfile -t windowed < <(printf '%s\n' ${expanded[@]+"${expanded[@]}"} | sort -u)
+  if [[ "${#windowed[@]}" -eq 0 && "${#raw[@]}" -gt 0 ]]; then
+    for t in "${raw[@]}"; do
+      if [[ -d "$t" ]]; then
+        while IFS= read -r line; do
+          [[ -n "$line" ]] && expanded+=("$line")
+        done < <(expand_dir_target "$t")
+      else
+        expanded+=("$t")
+      fi
+    done
+    mapfile -t windowed < <(printf '%s\n' ${expanded[@]+"${expanded[@]}"} | sort -u)
+  fi
   if [[ "$skip_window" -eq 0 ]] && [[ "$offset" -gt 0 || "$limit" -gt 0 ]]; then
     end="${#windowed[@]}"
     [[ "$limit" -gt 0 ]] && end=$((offset + limit))
@@ -230,6 +243,10 @@ resolve_targets() {
 
   for p in ${windowed[@]+"${windowed[@]}"}; do
     [[ -f "$p" ]] || continue
+    if [[ "$p" == /*/* && "$p" != */../* && "$p" != */.. && ! -L "$p" && "${LINK_TREES["0|${p%/*}"]:-x}" == "" ]]; then
+      files+=("$p")
+      continue
+    fi
     if ! target_excluded "$p" && ! path_readable "$p"; then
       SKIPPED_PATHS+=("$p")
       continue

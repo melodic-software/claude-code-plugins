@@ -46,7 +46,8 @@
     },
     "excluded_paths": {
       "$ref": "#/$defs/globs",
-      "description": "Globs whose files the audit does not scan. Replaces the lower layer's list whole."
+      "default": ["**/evals/**", "**/fixtures/**"],
+      "description": "Globs whose files the audit does not scan. Defaults to [\"**/evals/**\", \"**/fixtures/**\"]. Replaces the lower layer's list whole; an explicit empty list clears the defaults."
     },
     "disabled_rules": {
       "type": "array",
