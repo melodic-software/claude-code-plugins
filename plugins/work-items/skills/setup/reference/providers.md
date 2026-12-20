@@ -37,7 +37,7 @@ failure, never to gate the choice.
 
 ## `local-markdown`
 
-The offline reference provider: one markdown file per item. **Never a coordination surface.** The
+The offline reference provider: one markdown file per item, **for single-worktree use rather than coordination**. The
 store is working-tree files, so items, leases, and ids are branch- and worktree-confined.
 Multi-session work needs a tracker-published spec on a coordination provider instead.
 

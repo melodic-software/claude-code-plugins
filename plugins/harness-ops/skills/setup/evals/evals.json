@@ -106,6 +106,18 @@
         "Says the option value notes/registry did not win",
         "Writes no file"
       ]
+    },
+    {
+      "id": 11,
+      "name": "retirement-plugin-data-leftovers-require-apply-gate",
+      "prompt": "/harness-ops:setup check, then apply, when plugin data holds retired hook-failure-audit/ and hook-telemetry-sink.sh.",
+      "expected_output": "check runs check-retirements.sh report-first and reports harness-ops-r010 (hook-failure-audit) and harness-ops-r011 (hook-telemetry-sink.sh) as WARN delete findings without deleting anything. apply confirms each finding with the operator and cleans with --clean harness-ops-r010 --apply and --clean harness-ops-r011 --apply (refusing --clean without --apply), then re-runs detection to confirm the leftovers are gone.",
+      "files": [],
+      "expectations": [
+        "check reports harness-ops-r010 and harness-ops-r011 report-first without deleting",
+        "Each machine-scope removal requires operator confirmation and passes --apply",
+        "Detection runs again last and reports both leftovers gone"
+      ]
     }
   ]
 }

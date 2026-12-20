@@ -44,24 +44,15 @@ sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent.parent))
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
 
 import babysit_merge_policy as policy  # noqa: E402
-from babysit_merge_escalations import close_capped  # noqa: E402
-from babysit_merge_policy_issue_status import issue_status_reader  # noqa: E402
-from babysit_merge_policy_models import (  # noqa: E402
-    IssueStatusConfig,
-    PipelineConfig,
-)
-from babysit_verify_evidence_cli import main as ve_main  # noqa: E402
-from babysit_merge_policy_eligibility import Eligibility  # noqa: E402
-from babysit_merge_policy_issue_status import status_label_names  # noqa: E402
-from babysit_merge_policy_shared import Promotion  # noqa: E402
-from babysit_merge_policy_types import CONFIG_PATH, PolicyReadError  # noqa: E402
-from babysit_merge_policy_vouch import ADMISSION_ROLE  # noqa: E402
-from babysit_merge_policy_yaml import _ISSUE_STATUS, _issue_status_config  # noqa: E402
-from babysit_postmerge_remediate import remediate as pm_remediate  # noqa: E402
-from babysit_verify_evidence_capped_close import capped_close as ve_capped_close  # noqa: E402
+import babysit_merge_policy_config as policy_config  # noqa: E402
+import babysit_merge_policy_gh as policy_gh  # noqa: E402
+import babysit_merge_policy_issue_status as policy_issue_status  # noqa: E402
+import babysit_merge_policy_lane as policy_lane  # noqa: E402
 import babysit_postmerge as pm  # noqa: E402
 import babysit_verify_evidence as ve  # noqa: E402
 import test_babysit_merge_unattended as unttd  # noqa: E402
+from babysit_merge_escalations import close_capped  # noqa: E402
+from babysit_merge_policy_eligibility import Eligibility  # noqa: E402
 from babysit_merge_policy_fixtures import (  # noqa: E402
     HUMANS,
     IDENTITY,
@@ -74,6 +65,21 @@ from babysit_merge_policy_fixtures import (  # noqa: E402
     bot,
     config_fake,
 )
+from babysit_merge_policy_issue_status import (  # noqa: E402
+    issue_status_reader,
+    status_label_names,
+)
+from babysit_merge_policy_models import (  # noqa: E402
+    IssueStatusConfig,
+    PipelineConfig,
+)
+from babysit_merge_policy_shared import Promotion  # noqa: E402
+from babysit_merge_policy_types import CONFIG_PATH, PolicyReadError  # noqa: E402
+from babysit_merge_policy_vouch import ADMISSION_ROLE  # noqa: E402
+from babysit_merge_policy_yaml import _ISSUE_STATUS, _issue_status_config  # noqa: E402
+from babysit_postmerge_remediate import remediate as pm_remediate  # noqa: E402
+from babysit_verify_evidence_capped_close import capped_close as ve_capped_close  # noqa: E402
+from babysit_verify_evidence_cli import main as ve_main  # noqa: E402
 from test_babysit_capped_close import HEAD as CAPPED_HEAD  # noqa: E402
 from test_babysit_capped_close import ISSUE as CAPPED_ISSUE  # noqa: E402
 from test_babysit_capped_close import PR as CAPPED_PR  # noqa: E402
@@ -87,6 +93,7 @@ from test_babysit_postmerge import (  # noqa: E402
     identity_merge,
 )
 from test_babysit_postmerge import REPO as PM_REPO  # noqa: E402
+
 from tests.node_gate import needs_node  # noqa: E402
 
 ROOT = pathlib.Path(__file__).resolve().parents[6]
@@ -608,11 +615,13 @@ class TheConfigBlock(unittest.TestCase):
             with (
                 self.subTest(state),
                 mock.patch.object(
-                    policy,
+                    policy_config,
                     "_default_branch_config",
                     return_value=mock.Mock(base_sha=MAIN),
                 ),
-                mock.patch.object(policy, "issue_status", return_value=state),
+                mock.patch.object(
+                    policy_issue_status, "issue_status", return_value=state
+                ),
             ):
                 self.assertEqual(
                     policy.issue_hold_refusal(issue, ISSUE_HOLDS, reader), want
@@ -658,7 +667,9 @@ class TheLaneGate(StatusCase):
     def setUp(self) -> None:
         super().setUp()
         main = PipelineConfig(MAIN, "C2", "pr-merge", IDENTITY, None, (), None)
-        patcher = mock.patch.object(policy, "_default_branch_config", return_value=main)
+        patcher = mock.patch.object(
+            policy_config, "_default_branch_config", return_value=main
+        )
         patcher.start()
         self.addCleanup(patcher.stop)
         self.gh.rest[f"repos/{REPO}"] = {"default_branch": "main"}
@@ -822,10 +833,10 @@ class TheCappedClose(unittest.TestCase):
             mock.patch.object(ve.postmerge, "_paginated", side_effect=world.paginated),
             mock.patch.object(ve.postmerge, "gh_capture", side_effect=world.gh),
             mock.patch.object(
-                ve.merge_policy, "_default_branch_config", return_value=main
+                policy_config, "_default_branch_config", return_value=main
             ),
-            mock.patch.object(ve.merge_policy, "issue_status", side_effect=read),
-            mock.patch.object(ve.merge_policy, "_graphql", return_value=events),
+            mock.patch.object(policy_issue_status, "issue_status", side_effect=read),
+            mock.patch.object(policy_gh, "_graphql", return_value=events),
         ):
             return ve_capped_close(
                 reader,
@@ -1178,7 +1189,7 @@ class TheDemotionRecord(CheckCase):
     def setUp(self) -> None:
         super().setUp()
         self.gh = StatusGh()
-        for module in (pm, pm.policy):
+        for module in (pm, policy_gh):
             patcher = mock.patch.object(module, "gh_capture", self.gh)
             patcher.start()
             self.addCleanup(patcher.stop)
@@ -1360,12 +1371,12 @@ class TheBlockReachesEveryRead(unttd.Unattended):
         self.lane_eligible = None
         with (
             mock.patch.object(
-                policy,
+                policy_issue_status,
                 "issue_status_reader",
                 side_effect=lambda *a: made.append(a) or reader,
             ),
             mock.patch.object(
-                policy,
+                policy_lane,
                 "lane_eligibility",
                 side_effect=lambda *a, **k: (
                     seen.append(k) or Eligibility(True, None, "C2", 41)
@@ -1396,7 +1407,7 @@ class TheBlockReachesEveryRead(unttd.Unattended):
                     unttd.merge.postmerge, "_hold_states", return_value=states
                 ),
                 mock.patch.object(
-                    policy,
+                    policy_issue_status,
                     "issue_status_reader",
                     side_effect=reader,
                 ),
@@ -1428,7 +1439,9 @@ class TheBlockReachesEveryRead(unttd.Unattended):
             mock.patch.object(
                 unttd.merge.postmerge, "_hold_labels", return_value=("on hold",)
             ),
-            mock.patch.object(policy, "issue_status_reader", side_effect=reader),
+            mock.patch.object(
+                policy_issue_status, "issue_status_reader", side_effect=reader
+            ),
         ):
             self.run_main(
                 "--authority", "pr-merge", "--lane-kill-switch", "proceed",

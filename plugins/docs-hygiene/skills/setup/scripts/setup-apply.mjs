@@ -27,7 +27,8 @@ function report({ rel, keys, problems, value }) {
   const out = problems.map((p) => `WARN ${rel}: ${p.msg}\n`);
   for (const k of Object.keys(keys)) {
     if (parseError || badKeys.has(k)) {
-      out.push(`WARN ${k}: dropped from ${rel}; resolves to its default, ${keys[k].default}, not to userConfig\n`);
+      const def = Array.isArray(keys[k].default) ? "[]" : keys[k].default;
+      out.push(`WARN ${k}: dropped from ${rel}; resolves to its default, ${def}, not to userConfig\n`);
     } else {
       out.push(`PASS ${k}: ${value(k) || "(unset)"}\n`);
     }

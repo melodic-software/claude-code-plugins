@@ -6,6 +6,12 @@ SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 source "$SCRIPT_DIR/lib/noise-shapes.sh"
 # shellcheck source=lib/opt-value.sh
 source "$SCRIPT_DIR/lib/opt-value.sh"
+PLUGIN_ROOT="$SCRIPT_DIR"
+while [[ "$PLUGIN_ROOT" != "/" && ! -f "$PLUGIN_ROOT/.claude-plugin/plugin.json" && ! -f "$PLUGIN_ROOT/lib/exclude-paths.sh" ]]; do
+  PLUGIN_ROOT="$(dirname "$PLUGIN_ROOT")"
+done
+# shellcheck source=plugins/docs-hygiene/lib/exclude-paths.sh
+source "$PLUGIN_ROOT/lib/exclude-paths.sh"
 
 PATHS_FILE=""
 TARGETS=()
@@ -23,7 +29,8 @@ Usage:
   detect.sh --help
 
 When no paths are given, audits the uncommitted .md files of the repository
-it runs in (from git status). Exit: 0 on audit, 2 on unknown arguments.
+it runs in (from git status). Paths matching exclude_paths in
+docs/conventions/docs-hygiene.yaml are dropped. Exit: 0 on audit, 2 on unknown arguments.
 
 --offset / --limit slice the sorted unique target list after directory
 expansion (0-based offset; limit 0 means no cap). Repo-wide orchestration can
@@ -113,6 +120,7 @@ fi
 
 if [[ -n "$repo_root" ]]; then
   cd "$repo_root" 2>/dev/null || true
+  exclude_paths_load "$repo_root"
 fi
 
 EXPANDED=()
@@ -136,6 +144,19 @@ no_targets() {
 
 if [[ ${#TARGETS[@]} -eq 0 ]]; then
   no_targets "no markdown targets — pass file paths or edit some .md files"
+fi
+
+FILTERED=()
+for target in "${TARGETS[@]}"; do
+  if exclude_paths_is_excluded "$target"; then
+    continue
+  fi
+  FILTERED+=("$target")
+done
+TARGETS=(${FILTERED[@]+"${FILTERED[@]}"})
+
+if [[ ${#TARGETS[@]} -eq 0 ]]; then
+  no_targets "all markdown targets excluded by exclude_paths"
 fi
 
 mapfile -d '' -t SORTED < <(printf '%s\0' "${TARGETS[@]}" | LC_ALL=C sort -uz)

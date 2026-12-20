@@ -128,19 +128,14 @@ Constraints (adapted from explore-directions' HTML mockup substrate):
   `<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; img-src data:; form-action 'none'; base-uri 'none'">`.
   Inline `<style>` and inline `<script>` stay allowed (the logic module and the button handlers
   need inline script); only remote origins, CDNs, web fonts, `fetch`/XHR, are forbidden.
-- **Ephemeral placement.** Generate the page via the platform's temp primitive, never a tracked
-  path and never inside the repo. On Unix/Linux/Git Bash, create a private run directory and
-  write the page inside it, echoing the directory in the same call:
-  `d=$(mktemp -d "${TMPDIR:-/tmp}/pressure-test-XXXXXX"); echo "$d"`, then write to
-  `<echoed dir>/pressure-test.html`. Echo it: whether a shell variable carries to the next Bash
-  call is [Tools reference § What persists between commands](https://code.claude.com/docs/en/tools-reference#what-persists-between-commands).
-  Keep the temp root in the positional template with the `XXXXXX` trailing, and give the
-  page a fixed name inside the generated directory, the mktemp dialect traps behind those two
-  rules (GNU vs BSD `-p`/`-t` divergence, trailing-X-only substitution on BSD/macOS) are unpacked
-  in the "Ephemeral placement" item of [`explore-directions`' html-mockup.md](../explore-directions/reference/html-mockup.md); the
-  same rules apply verbatim here. On Windows, a user-scoped temp under `%LOCALAPPDATA%\Temp`. One
-  file per run. The path is handed to the user to open from `file://`, so do not delete it. It
-  must still be readable when they open it.
+- **Ephemeral placement.** Write the page under `${CLAUDE_PLUGIN_DATA}/views/` (falling back to OS temp
+  only when unset), never inside the repo. Create a private run directory (echoing it in the same call:
+  [Tools reference § What persists between commands](https://code.claude.com/docs/en/tools-reference#what-persists-between-commands))
+  with trailing `XXXXXX` per the "Ephemeral placement" rules in
+  [`explore-directions`' html-mockup.md](../explore-directions/reference/html-mockup.md), write
+  `<echoed dir>/pressure-test.html`, and prune older views in `${CLAUDE_PLUGIN_DATA}/views/` to keep the
+  newest 10 without deleting the current run's directory. Hand back the path and do not delete the current
+  run's view before returning.
 - **Markdown captures the answer.** Copy what the demo taught into your durable answer (per the
   shared discipline), then discard the page like any other shell, the validated logic module is
   the only artifact that outlives the prototype (lifted into production per step 5).

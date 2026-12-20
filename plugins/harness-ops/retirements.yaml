@@ -82,3 +82,21 @@ kind: file
 path: .claude/observability/skill-usage.jsonl.1
 action: delete
 note: "the rotated half of session-telemetry's default skill-usage store; nothing reads it"
+---
+id: harness-ops-r010
+retired: 2026-12-18
+plugin_version: 13.5.0
+scope: plugin-data
+kind: dir
+path: hook-failure-audit
+action: delete
+note: "retired harness-ops plugin-data hook-failure-audit directory; nothing reads it"
+---
+id: harness-ops-r011
+retired: 2026-12-18
+plugin_version: 13.5.0
+scope: plugin-data
+kind: file
+path: hook-telemetry-sink.sh
+action: delete
+note: "retired harness-ops plugin-data hook-telemetry-sink.sh script; nothing runs it"

@@ -26,7 +26,7 @@ if [[ -n "${CLAUDE_SETTINGS_FILE:-}" ]]; then
 else
   PROJECT_ROOT=""
   scopes::project_root_to PROJECT_ROOT
-  SETTINGS="$PROJECT_ROOT/.claude/settings.json"
+  SETTINGS="${PROJECT_ROOT%/}/.claude/settings.json"
 fi
 
 if [[ ! -f "$SETTINGS" ]]; then
@@ -158,9 +158,9 @@ read_local_catalog() {
 
   known="$root/plugins/known_marketplaces.json"
   [[ -f "$known" && -r "$known" ]] || return 1
-  loc=$(jq -j --arg k "$market_key" '
+  loc=$(MSYS2_ARG_CONV_EXCL='*' jq -j --arg k "$market_key" '
     if type == "object" and (.[$k].installLocation | type) == "string"
-    then .[$k].installLocation else empty end' "$known") || return 1
+    then .[$k].installLocation else empty end' <"$known") || return 1
   loc="${loc%$'\r'}"
   loc="${loc%/}"
   [[ -n "$loc" ]] || return 1
@@ -180,9 +180,7 @@ settings_file_is_managed() {
 
 resolve_directory_path() {
   local raw="$1"
-  raw="${raw//\\//}"
-  raw="${raw#./}"
-  raw="${raw%/}"
+  while [[ "$raw" == */ && ${#raw} -gt 1 && "$raw" != [A-Za-z]:/ ]]; do raw="${raw%/}"; done
 
   if [[ "$raw" == /* || "$raw" == [A-Za-z]:/* ]]; then
     printf '%s\n' "$raw"
@@ -194,13 +192,8 @@ resolve_directory_path() {
   if [[ -z "$raw" || "$raw" == "." ]]; then
     printf '%s\n' "$project_root"
   else
-    printf '%s/%s\n' "$project_root" "$raw"
+    printf '%s/%s\n' "${project_root%/}" "$raw"
   fi
-}
-
-network_path() {
-  local raw="${1//\\//}"
-  [[ "${raw#./}" == //* ]]
 }
 
 record_skip() {
@@ -226,10 +219,12 @@ audit_marketplace() {
   source_type=$(mk_raw "$index" '(.value.source.source? | strings) // empty')
   source_path=$(mk_raw "$index" '(.value.source.path? | strings) // empty')
 
-  local catalog_source="repo" catalog_dir=""
+  local catalog_source="repo" catalog_dir="" read_path=""
   if [[ "$source_type" == "directory" && -n "$source_path" ]]; then
     catalog_source="directory"
-    catalog_dir=$(resolve_directory_path "$source_path")
+    read_path="${source_path//\\//}"
+    read_path="${read_path#./}"
+    catalog_dir=$(resolve_directory_path "$read_path")
   fi
 
   print_market_header() {
@@ -239,12 +234,12 @@ audit_marketplace() {
   local upstream_json
   if [[ "$catalog_source" == "directory" ]]; then
     print_market_header "directory:${catalog_dir//[[:cntrl:]]/?}"
-    if network_path "$source_path"; then
+    if scopes::network_path "$read_path" "$(dirname "$(dirname "$SETTINGS")")"; then
       record_skip "$index" "$display_key" "network-path" \
         "the directory is a network path, so it was not checked" "network path, not checked" "directory"
       return 0
     fi
-    local catalog_file="$catalog_dir/.claude-plugin/marketplace.json"
+    local catalog_file="${catalog_dir%/}/.claude-plugin/marketplace.json"
     if [[ ! -f "$catalog_file" ]]; then
       record_skip "$index" "$display_key" "catalog-missing" \
         "directory catalog not found at ${catalog_file//[[:cntrl:]]/?}" "directory catalog missing" "directory"

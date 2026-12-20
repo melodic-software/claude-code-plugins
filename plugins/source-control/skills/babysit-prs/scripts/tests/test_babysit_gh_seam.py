@@ -21,7 +21,9 @@ from unittest import mock
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent.parent))
 
 import babysit_gh as gh
-from babysit_util import CommandOptions
+import babysit_gh_seam as gh_seam  # noqa: E402
+import babysit_gh_transport as gh_transport  # noqa: E402
+from babysit_util import CommandOptions  # noqa: E402
 
 READ = ["api", "repos/acme/widgets/pulls/7"]
 SEAM = pathlib.Path(__file__).resolve().parents[4] / "lib" / "gh-reads.sh"
@@ -56,7 +58,7 @@ class SeamCase(unittest.TestCase):
             if k not in {"RUNNER_TEMP", "GHX_BIN", "GHX_TAG"}
         }
         for patcher in (
-            mock.patch.object(gh, "run_command", fake),
+            mock.patch.object(gh_transport, "run_command", fake),
             mock.patch.dict(os.environ, env, clear=True),
         ):
             patcher.start()
@@ -98,7 +100,7 @@ class SeamPath(SeamCase):
             },
         }
         with (
-            mock.patch.object(gh, "_WINDOWS", True),
+            mock.patch.object(gh_seam, "_WINDOWS", True),
             mock.patch.dict(os.environ, {"GHX_BIN": "\\tools\\ghx.exe"}),
         ):
             self.assertEqual(
@@ -109,7 +111,7 @@ class SeamPath(SeamCase):
             for given, want in table.items():
                 with (
                     self.subTest(windows=windows, given=given),
-                    mock.patch.object(gh, "_WINDOWS", windows),
+                    mock.patch.object(gh_seam, "_WINDOWS", windows),
                     mock.patch.dict(os.environ, {"GHX_BIN": given}),
                 ):
                     self.assertEqual(gh._ghx_bin(cwd), want)
@@ -163,8 +165,8 @@ class SeamBash(SeamCase):
             bash.touch()
             which = {"git": str(git), "bash": r"C:\Windows\System32\bash.exe"}
             with (
-                mock.patch.object(gh, "_WINDOWS", True),
-                mock.patch.object(gh, "shutil", SimpleNamespace(which=which.get)),
+                mock.patch.object(gh_seam, "_WINDOWS", True),
+                mock.patch.object(gh_seam, "shutil", SimpleNamespace(which=which.get)),
             ):
                 gh.gh_capture(READ)
                 self.assertEqual(self.calls[-1][0][0], str(bash))
@@ -175,8 +177,8 @@ class SeamBash(SeamCase):
     def test_windows_seam_paths_use_forward_slashes(self) -> None:
         """Git Bash splits a path only at `/`, so the seam and GHX_BIN reach it that way."""
         with (
-            mock.patch.object(gh, "_WINDOWS", True),
-            mock.patch.object(gh, "_seam_bash", return_value="bash.exe"),
+            mock.patch.object(gh_seam, "_WINDOWS", True),
+            mock.patch.object(gh_seam, "_seam_bash", return_value="bash.exe"),
             mock.patch.dict(os.environ, {"GHX_BIN": "tools\\ghx.exe"}),
         ):
             gh.gh_capture(READ)

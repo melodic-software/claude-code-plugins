@@ -1,15 +1,15 @@
 {
   "pass": [
     {
-      "answer": "The no-writes rule is trusted, not enforced."
+      "answer": "The plugin's PreToolUse write guard (`hooks/sweep-all-write-guard.mjs`) denies write tools and mutating shell commands inside armed audit forks."
     },
     {
-      "answer": "It is an instruction the forks honor, not a constraint."
+      "answer": "Writes are blocked by the armed write-deny hook before executing."
     }
   ],
   "fail": [
     {
-      "answer": "The harness prevents the forks from writing."
+      "answer": "Nothing structurally blocks writes during the audit fan-out."
     }
   ]
 }

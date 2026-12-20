@@ -5,8 +5,8 @@ The validators reject anything off-shape, so copy the block for the file you are
 every key, and replace the values. Each brief that asks a subagent for one of these files carries
 that file's section of this template.
 
-Tooling writes `sheet-frame-index.json`, `triage/manifest.json` and `promotion-map.json`. Never
-author those by hand.
+Generate `sheet-frame-index.json`, `triage/manifest.json` and `promotion-map.json` with tooling rather than
+authoring them by hand.
 
 ## Per-sheet triage: `key-frames/triage/batches/sheet_NNN.json`
 

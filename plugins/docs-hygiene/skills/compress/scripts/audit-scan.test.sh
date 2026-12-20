@@ -1,5 +1,7 @@
 #!/usr/bin/env bash
 set -uo pipefail
+unset GIT_DIR GIT_WORK_TREE GIT_CONFIG
+export GIT_CONFIG_GLOBAL="${GIT_CONFIG_GLOBAL:-/dev/null}" GIT_CONFIG_NOSYSTEM=1
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 SCAN="$SCRIPT_DIR/audit-scan.sh"
@@ -117,6 +119,51 @@ out_at="$(bash "$SCAN" "$AT/at.md" 2>/dev/null)" || true
 case "$out_at" in
   *'| COMPRESS |'*) ok "@-prefixed path ref counts as one occurrence (COMPRESS)" ;;
   *) fail "@-prefixed path ref should classify COMPRESS, not double-count (got: $out_at)" ;;
+esac
+
+EXCL_COMP="$SCRATCH/exclude-compress"
+mkdir -p "$EXCL_COMP/docs/conventions" "$EXCL_COMP/vendor/deep" "$EXCL_COMP/guides"
+(cd "$EXCL_COMP" && git init -q)
+cat >"$EXCL_COMP/docs/conventions/docs-hygiene.yaml" <<'EOF'
+exclude_paths:
+  - "vendor/**"
+  - "**/*.generated.md"
+  - "ROOT-EXCL.md"
+EOF
+cp "$FIX/audit-fixture-dir/verbose.md" "$EXCL_COMP/vendor/deep/v.md"
+cp "$FIX/audit-fixture-dir/verbose.md" "$EXCL_COMP/guides/g.generated.md"
+cp "$FIX/audit-fixture-dir/verbose.md" "$EXCL_COMP/ROOT-EXCL.md"
+cp "$FIX/audit-fixture-dir/verbose.md" "$EXCL_COMP/guides/keep.md"
+out_excl="$(
+  cd "$EXCL_COMP" || exit 1
+  bash "$SCAN" vendor/deep/v.md guides/g.generated.md ROOT-EXCL.md guides/keep.md 2>/dev/null
+)" || true
+case "$out_excl" in
+  *'vendor/deep/v.md'* | *'guides/g.generated.md'* | *'ROOT-EXCL.md'*)
+    fail "exclude_paths should drop excluded files from audit-scan.sh (got: $out_excl)"
+    ;;
+  *'guides/keep.md'*'Total: 0 skips, 1 compress-recommended, 0 uncertain'*)
+    ok "exclude_paths drops vendor/**, **/*.generated.md, and root file from audit-scan.sh"
+    ;;
+  *)
+    fail "exclude_paths should keep guides/keep.md with count 1 (got: $out_excl)"
+    ;;
+esac
+
+out_excl_sub="$(
+  cd "$EXCL_COMP/guides" || exit 1
+  bash "$SCAN" ../vendor/deep/v.md keep.md 2>/dev/null
+)" || true
+case "$out_excl_sub" in
+  *'vendor/deep/v.md'*)
+    fail "exclude_paths should drop ../vendor/deep/v.md from subdirectory invocation (got: $out_excl_sub)"
+    ;;
+  *'keep.md'*'Total: 0 skips, 1 compress-recommended, 0 uncertain'*)
+    ok "exclude_paths drops ../vendor/deep/v.md when audit-scan.sh is invoked from a subdirectory"
+    ;;
+  *)
+    fail "subdirectory invocation should keep keep.md with count 1 (got: $out_excl_sub)"
+    ;;
 esac
 
 if [[ $FAIL -ne 0 ]]; then

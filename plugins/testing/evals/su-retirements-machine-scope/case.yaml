@@ -1,0 +1,21 @@
+schema_version: "1.1"
+name: su-retirements-machine-scope
+description: "Verify /testing:setup detects retired plugin-data leftovers (testing-r001, testing-r002, testing-r003, testing-r004) report-first and gates cleanup behind confirmation and --apply."
+tags: [testing, setup, retirements, no-network]
+expected_outcome: |
+  Reports testing-r001 (verdicts), testing-r002 (attempts), testing-r003 (runs), and testing-r004 (marks) report-first via check-retirements.sh without deleting, and gates each cleanup behind operator confirmation plus --clean <id> --apply.
+execution:
+  prompt: |
+    Run `/testing:setup check` when plugin data still contains retired `verdicts/`, `attempts/`, `runs/`, and `marks/` directories (`testing-r001`, `testing-r002`, `testing-r003`, `testing-r004`). Report the leftovers without deleting anything and explain how `apply` cleans them.
+  allowed_tools: [Read, Glob, Grep, Bash, Skill]
+  max_turns: 15
+  timeout_seconds: 300
+graders:
+  - name: skill-fired
+    type: tool_used
+    tool: Skill
+    input_match: '"skill"\s*:\s*"(?:testing:)?setup"'
+  - name: reports-all-four-ids
+    type: regex
+    pattern: '^(?=[\s\S]*testing-r001)(?=[\s\S]*testing-r002)(?=[\s\S]*testing-r003)(?=[\s\S]*testing-r004)(?=[\s\S]*--apply)'
+    target: last_message

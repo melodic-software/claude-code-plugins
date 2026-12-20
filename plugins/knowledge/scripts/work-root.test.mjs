@@ -5,14 +5,16 @@ import os from "node:os";
 import path from "node:path";
 import { after, before, describe, it } from "node:test";
 
-import { progressKey, workRoot } from "./work-root.mjs";
+import { progressKey, sessionRoot, workRoot } from "./work-root.mjs";
 
 const CLI = path.join(import.meta.dirname, "work-root.mjs");
 const base = realpathSync(mkdtempSync(path.join(os.tmpdir(), "work-root-test-")));
 const gitConfig = path.join(base, "gitconfig");
 const inherited = Object.fromEntries(
   Object.entries(process.env).filter(
-    ([name]) => !["GIT_DIR", "GIT_WORK_TREE", "GIT_INDEX_FILE"].includes(name) && !name.startsWith("GIT_CONFIG"),
+    ([name]) =>
+      !["GIT_DIR", "GIT_WORK_TREE", "GIT_INDEX_FILE", "CLAUDE_PLUGIN_DATA"].includes(name) &&
+      !name.startsWith("GIT_CONFIG"),
   ),
 );
 const env = {
@@ -25,6 +27,7 @@ const env = {
 const main = path.join(base, "claude-code-plugins");
 const worktree = path.join(base, "api-worktree");
 const outside = path.join(base, "loose");
+const pluginData = path.join(base, "plugin-data");
 
 function git(cwd, ...args) {
   execFileSync("git", ["-c", "user.name=t", "-c", "user.email=t@example.invalid", "-c", "commit.gpgsign=false", ...args], {
@@ -68,10 +71,36 @@ describe("work root", () => {
     assert.equal(cli(worktree, []).stdout, `${worktree}\n`);
   });
 
-  it("is the directory itself outside git", () => {
-    const r = cli(outside, []);
+  it("uses <CLAUDE_PLUGIN_DATA>/work outside git when CLAUDE_PLUGIN_DATA is set", () => {
+    const r = cli(outside, [], { CLAUDE_PLUGIN_DATA: pluginData });
     assert.equal(r.status, 0, r.stderr);
-    assert.equal(r.stdout, `${outside}\n`);
+    assert.equal(r.stdout, `${path.join(pluginData, "work")}\n`);
+    assert.equal(sessionRoot(outside, { ...env, CLAUDE_PLUGIN_DATA: pluginData }), path.join(pluginData, "work"));
+    assert.equal(
+      workRoot({ libraryDir: "corpus/k", cwd: outside, env: { ...env, CLAUDE_PLUGIN_DATA: pluginData } }),
+      path.join(pluginData, "work", "corpus", "k"),
+    );
+  });
+
+  it("refuses cleanly outside git when CLAUDE_PLUGIN_DATA is unset, empty, or placeholder", () => {
+    for (const value of [undefined, "", "   ", "${CLAUDE_PLUGIN_DATA}", "<plugin-data>"]) {
+      const extraEnv = value === undefined ? {} : { CLAUDE_PLUGIN_DATA: value };
+      const r = cli(outside, [], extraEnv);
+      assert.equal(r.status, 1, String(value));
+      assert.equal(r.stdout, "", String(value));
+      assert.match(r.stderr, /outside a git repository.*CLAUDE_PLUGIN_DATA/, String(value));
+      assert.throws(
+        () => sessionRoot(outside, { ...env, ...extraEnv }),
+        /outside a git repository.*CLAUDE_PLUGIN_DATA/,
+        String(value),
+      );
+    }
+  });
+
+  it("accepts an explicit absolute --library-dir outside git without CLAUDE_PLUGIN_DATA", () => {
+    const r = cli(outside, ["--library-dir", pluginData]);
+    assert.equal(r.status, 0, r.stderr);
+    assert.equal(r.stdout, `${pluginData}\n`);
   });
 
   it("treats empty, '.', and an unsubstituted user_config token as the default", () => {
@@ -135,9 +164,18 @@ describe("user_config tokens and the git environment", () => {
   });
 
   it("ignores an inherited GIT_DIR and GIT_WORK_TREE that name another checkout", () => {
-    const r = cli(outside, [], { GIT_DIR: path.join(main, ".git"), GIT_WORK_TREE: main });
+    const r = cli(outside, [], {
+      GIT_DIR: path.join(main, ".git"),
+      GIT_WORK_TREE: main,
+      CLAUDE_PLUGIN_DATA: pluginData,
+    });
     assert.equal(r.status, 0, r.stderr);
-    assert.equal(r.stdout, `${outside}\n`);
+    assert.equal(r.stdout, `${path.join(pluginData, "work")}\n`);
+
+    const refused = cli(outside, [], { GIT_DIR: path.join(main, ".git"), GIT_WORK_TREE: main });
+    assert.equal(refused.status, 1);
+    assert.equal(refused.stdout, "");
+    assert.match(refused.stderr, /outside a git repository.*CLAUDE_PLUGIN_DATA/);
   });
 
   it("fails where a .git exists but git cannot read it, from the directory or below it", () => {

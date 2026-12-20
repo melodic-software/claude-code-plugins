@@ -36,6 +36,7 @@ describe("resolveWorkRoot", () => {
   beforeEach(() => {
     vi.stubEnv("VIDEO_DIGEST_WORK_ROOT", "");
     vi.stubEnv("YOUTUBE_WORK_ROOT", "");
+    vi.stubEnv("CLAUDE_PLUGIN_DATA", "");
     vi.stubEnv("GIT_DIR", undefined);
     vi.stubEnv("GIT_WORK_TREE", undefined);
     vi.stubEnv("GIT_CEILING_DIRECTORIES", base);
@@ -57,9 +58,17 @@ describe("resolveWorkRoot", () => {
     expect(resolveWorkRoot()).toBe(repo);
   });
 
-  it("falls back to the working directory itself outside git", () => {
+  it("falls back to <CLAUDE_PLUGIN_DATA>/work outside git when CLAUDE_PLUGIN_DATA is set", () => {
+    const pluginData = path.join(base, "plugin-data");
+    vi.stubEnv("CLAUDE_PLUGIN_DATA", pluginData);
     vi.stubEnv("CLAUDE_PROJECT_DIR", repo);
     vi.spyOn(process, "cwd").mockReturnValue(loose);
-    expect(resolveWorkRoot()).toBe(loose);
+    expect(resolveWorkRoot()).toBe(path.join(pluginData, "work"));
+  });
+
+  it("refuses cleanly outside git when CLAUDE_PLUGIN_DATA is unset", () => {
+    vi.stubEnv("CLAUDE_PROJECT_DIR", repo);
+    vi.spyOn(process, "cwd").mockReturnValue(loose);
+    expect(() => resolveWorkRoot()).toThrow(/outside a git repository.*CLAUDE_PLUGIN_DATA/);
   });
 });

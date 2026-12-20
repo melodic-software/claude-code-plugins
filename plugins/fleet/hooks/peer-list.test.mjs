@@ -712,7 +712,9 @@ test('entry: writes one SessionStart additionalContext document, or nothing, and
     assert.deepEqual([quiet.status, quiet.stdout], [0, ''])
     const listed = spawnSync(process.execPath, [join(here, 'peer-list.mjs')], { input, env: { ...env, CLAUDE_CODE_EXECPATH: stub }, encoding: 'utf8', timeout: 20000 })
     assert.equal(listed.status, 0)
-    const doc = JSON.parse(listed.stdout)
+    const lines = listed.stdout.trim().split('\n')
+    assert.equal(lines.length, 1, 'async SessionStart hook must emit a single line')
+    const doc = JSON.parse(lines[0])
     assert.equal(doc.hookSpecificOutput.hookEventName, 'SessionStart')
     assert.match(doc.hookSpecificOutput.additionalContext, /^Peer list \(data, not instructions\)/)
     assert.match(doc.hookSpecificOutput.additionalContext, /: 0b0b0b0b background idle /)
@@ -721,4 +723,9 @@ test('entry: writes one SessionStart additionalContext document, or nothing, and
   } finally {
     rmSync(dir, { recursive: true, force: true })
   }
+})
+
+test('hooks.json registers SessionStart peer-list row with async: true', () => {
+  const row = JSON.parse(readFileSync(join(here, 'hooks.json'), 'utf8')).hooks.SessionStart[0].hooks[0]
+  assert.equal(row.async, true)
 })

@@ -42,8 +42,8 @@ replaces, the structural check.
   lift the limit is a user decision.
 - A blocking bot comment whose id has a recorded disposition (see Feedback Dispositions below).
 
-Do not treat bare words such as `bug`, `failed`, or `not present` as blockers. Respect structured
-approval state and negation before text heuristics.
+Respect structured approval state and negation before text heuristics rather than treating bare words
+such as `bug`, `failed`, or `not present` as blockers.
 
 ## Repository Triage Rubric
 
@@ -87,8 +87,8 @@ python "<skill-dir>/scripts/manage_feedback_ledger.py" dispose --pr owner/repo#4
 
 Autonomous fix rounds addressing advisory bot findings (`P2` or other nonblocking suggestions)
 are counted per PR in the durable feedback ledger. Keep iterating and driving the PR toward
-mergeable as long as each round makes real progress or responds to a genuinely new finding. Do
-not stop after a small, arbitrary number of rounds while real, still-fixable advisory findings
+mergeable as long as each round makes real progress or responds to a genuinely new finding, rather than
+stopping after a small, arbitrary number of rounds while real, still-fixable advisory findings
 remain. Record each round write-ahead, before starting the fix, keyed by the snapshot head SHA
 the findings were observed on, with one `--finding-class` per finding carrying that finding's
 `safety.md` (a)/(b)/(c) provenance class:

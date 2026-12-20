@@ -47,8 +47,16 @@ sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent.parent))
 
 import babysit_gh as gh
+import babysit_gh_transport as gh_transport  # noqa: E402
 import babysit_merge as merge
 import babysit_merge_policy as policy
+import babysit_merge_policy_config as policy_config  # noqa: E402
+import babysit_merge_policy_config_read as policy_config_read  # noqa: E402
+import babysit_merge_policy_cost as policy_cost  # noqa: E402
+import babysit_merge_policy_gh as policy_gh  # noqa: E402
+import babysit_merge_policy_issue_status as policy_issue_status  # noqa: E402
+import babysit_merge_policy_notices as policy_notices  # noqa: E402
+import babysit_merge_policy_standards as policy_standards  # noqa: E402
 import babysit_postmerge as postmerge
 import babysit_run_cache as run_cache
 import babysit_verify_evidence as ve
@@ -667,7 +675,7 @@ def passing(*extra: dict[str, Any], runs: dict[int, Any] | None = None) -> FakeG
 def read(fake: FakeGitHub, pr: dict[str, Any] | None = None) -> ve.Evidence:
     with (
         mock.patch.object(postmerge, "gh_capture", side_effect=fake),
-        mock.patch.object(ve.merge_policy, "gh_capture", side_effect=fake),
+        mock.patch.object(policy_gh, "gh_capture", side_effect=fake),
         mock.patch.object(ve, "gh_api_with_headers", side_effect=_page_with_date),
     ):
         return ve.Reader(REPO, "main", now=NOW).evidence(PR, HEAD, pr or pull())
@@ -1511,7 +1519,7 @@ class ARelinkByPeopleSupersedesAFailAtItsHead(SameChangeCarries, unittest.TestCa
         def evidence_at_cap_one(fake: FakeGitHub) -> ve.Evidence:
             with (
                 mock.patch.object(postmerge, "gh_capture", side_effect=fake),
-                mock.patch.object(ve.merge_policy, "gh_capture", side_effect=fake),
+                mock.patch.object(policy_gh, "gh_capture", side_effect=fake),
                 mock.patch.object(
                     ve, "gh_api_with_headers", side_effect=_page_with_date
                 ),
@@ -1712,7 +1720,7 @@ class ATrustedBodyEditSupersedesAFailAtItsHead(unittest.TestCase):
         def evidence_at_cap_one(fake: FakeGitHub) -> ve.Evidence:
             with (
                 mock.patch.object(postmerge, "gh_capture", side_effect=fake),
-                mock.patch.object(ve.merge_policy, "gh_capture", side_effect=fake),
+                mock.patch.object(policy_gh, "gh_capture", side_effect=fake),
                 mock.patch.object(
                     ve, "gh_api_with_headers", side_effect=_page_with_date
                 ),
@@ -1865,7 +1873,7 @@ class ATrustedSpecAmendmentClearsAnEarlierFailOnTheSameChange(
     def setUp(self) -> None:
         super().setUp()
         patcher = mock.patch.object(
-            policy,
+            policy_notices,
             "DECISION_ROW",
             policy.merge_settings.decision_row_pattern(
                 "acme/records/docs/owner-decisions.md"
@@ -1950,7 +1958,7 @@ class ATrustedSpecAmendmentClearsAnEarlierFailOnTheSameChange(
     def test_with_no_record_configured_quote_only_clears_and_plain_text_keeps_it(
         self,
     ) -> None:
-        with mock.patch.object(policy, "DECISION_ROW", None):
+        with mock.patch.object(policy_notices, "DECISION_ROW", None):
             self.assertIsNone(
                 read(self.amended(body='verbatim: "amend item 1"')).refusal
             )
@@ -2190,7 +2198,7 @@ def capped_record(
 def read_as_lane(fake: FakeGitHub) -> ve.Evidence:
     with (
         mock.patch.object(postmerge, "gh_capture", side_effect=fake),
-        mock.patch.object(ve.merge_policy, "gh_capture", side_effect=fake),
+        mock.patch.object(policy_gh, "gh_capture", side_effect=fake),
         mock.patch.object(ve, "gh_api_with_headers", side_effect=_page_with_date),
     ):
         return ve.Reader(
@@ -2884,7 +2892,7 @@ class RepeatedFailsHoldForTheLanes(unittest.TestCase):
         del fake.runs[3]
         with (
             mock.patch.object(postmerge, "gh_capture", side_effect=fake),
-            mock.patch.object(ve.merge_policy, "gh_capture", side_effect=fake),
+            mock.patch.object(policy_gh, "gh_capture", side_effect=fake),
             mock.patch.object(ve, "gh_api_with_headers", side_effect=_page_with_date),
         ):
             reader = ve.Reader(REPO, "main", now=NOW)
@@ -3116,8 +3124,8 @@ class ARefusalBelowTheReadFloorWaitsForTheReset(unittest.TestCase):
         if listing:
             env[ve.LISTING_ENV] = os.path.join(tmp.name, "listing.json")
         with (
-            mock.patch.object(gh, "run_command", run_command),
-            mock.patch.object(gh, "_is_paged_read", return_value=False),
+            mock.patch.object(gh_transport, "run_command", run_command),
+            mock.patch.object(gh_transport, "_is_paged_read", return_value=False),
             mock.patch.object(ve, "_floor_sleep", sleep),
             mock.patch.object(ve, "_floor_clock", return_value=self.CLOCK),
             mock.patch.dict(os.environ, env),
@@ -3367,8 +3375,12 @@ class TheSpecMustBeTrusted(unittest.TestCase):
             ("trusted_actors_source: elsewhere\n", valid, valid, "verify:unreadable"),
         ):  # fmt: skip
             with self.subTest(team=team, ours=ours):
-                self.enterContext(mock.patch.object(policy, "_STANDARDS_SHA", {}))
-                self.enterContext(mock.patch.object(policy, "_STANDARDS_TEXT", {}))
+                self.enterContext(
+                    mock.patch.object(policy_standards, "_STANDARDS_SHA", {})
+                )
+                self.enterContext(
+                    mock.patch.object(policy_standards, "_STANDARDS_TEXT", {})
+                )
                 fake = passing()
                 fake.team_yaml, fake.actors, fake.standards_actors = team, ours, theirs
                 self.assertEqual(read(fake).refusal, expected)
@@ -3382,8 +3394,12 @@ class TheSpecMustBeTrusted(unittest.TestCase):
             f"repos/{STANDARDS_REPO}/contents/{policy.STANDARDS_TRUSTED_ACTORS}",
         ):
             with self.subTest(failing=failing):
-                self.enterContext(mock.patch.object(policy, "_STANDARDS_SHA", {}))
-                self.enterContext(mock.patch.object(policy, "_STANDARDS_TEXT", {}))
+                self.enterContext(
+                    mock.patch.object(policy_standards, "_STANDARDS_SHA", {})
+                )
+                self.enterContext(
+                    mock.patch.object(policy_standards, "_STANDARDS_TEXT", {})
+                )
                 fake = passing()
                 fake.team_yaml, fake.actors, fake.standards_actors = (
                     OPTED_IN,
@@ -4311,7 +4327,7 @@ class OneRunSharesARunsFinalArtifacts(unittest.TestCase):
         """One gate process's reader asked for the run's artifacts."""
         with (
             mock.patch.object(postmerge, "gh_capture", side_effect=self.fake),
-            mock.patch.object(ve.merge_policy, "gh_capture", side_effect=self.fake),
+            mock.patch.object(policy_gh, "gh_capture", side_effect=self.fake),
             mock.patch.object(ve, "gh_api_with_headers", side_effect=_page_with_date),
         ):
             reader = ve.Reader(REPO, "main", now=NOW)
@@ -4638,7 +4654,7 @@ _hold_labels = mock.patch.object(postmerge, "_hold_labels", return_value=())
 
 
 _tip_reads = mock.patch.object(
-    ve.merge_policy,
+    policy_gh,
     "gh_capture",
     side_effect=lambda args, **kwargs: postmerge.gh_capture(args, **kwargs),
 )
@@ -4852,8 +4868,10 @@ class AListingOfManyPagesReadsWhole(unittest.TestCase):
             return subprocess.CompletedProcess(args, 0, body, ""), {"link": link}
 
         with (
-            mock.patch.object(gh, "_send", side_effect=send),
-            mock.patch.object(gh.time, "monotonic", side_effect=lambda: clock[0]),
+            mock.patch.object(gh_transport, "_send", side_effect=send),
+            mock.patch.object(
+                gh_transport.time, "monotonic", side_effect=lambda: clock[0]
+            ),
             mock.patch.object(ve, "_listing_clock", side_effect=lambda: clock[0]),
         ):
             pages = ve.Reader(REPO, "main", now=NOW)._read_listing()
@@ -4879,7 +4897,7 @@ class AListingOfManyPagesReadsWhole(unittest.TestCase):
             return subprocess.CompletedProcess(args, 0, body, ""), {"link": link}
 
         with (
-            mock.patch.object(gh, "_send", side_effect=send),
+            mock.patch.object(gh_transport, "_send", side_effect=send),
             mock.patch.object(ve, "_listing_sleep") as sleep,
         ):
             pages = ve.Reader(REPO, "main", now=NOW)._read_listing()
@@ -4898,8 +4916,11 @@ class TheWholeListingTimeoutGrowsWithItsPages(unittest.TestCase):
 
     def setUp(self) -> None:
         config = policy.PipelineConfig(EARLIER, "C2", "pr-merge", None, None, (), None)
-        for name in ("read_config_at", "_default_branch_config"):
-            patcher = mock.patch.object(policy, name, return_value=config)
+        for mod, name in (
+            (policy_config_read, "read_config_at"),
+            (policy_config, "_default_branch_config"),
+        ):
+            patcher = mock.patch.object(mod, name, return_value=config)
             patcher.start()
             self.addCleanup(patcher.stop)
 
@@ -5065,8 +5086,11 @@ class TheListingBuildsOnASavedOne(unittest.TestCase):
 
     def setUp(self) -> None:
         _config = policy.PipelineConfig(EARLIER, "C2", "pr-merge", None, None, (), None)
-        for _name in ("read_config_at", "_default_branch_config"):
-            _patcher = mock.patch.object(policy, _name, return_value=_config)
+        for _mod, _name in (
+            (policy_config_read, "read_config_at"),
+            (policy_config, "_default_branch_config"),
+        ):
+            _patcher = mock.patch.object(_mod, _name, return_value=_config)
             _patcher.start()
             self.addCleanup(_patcher.stop)
         tmp = tempfile.TemporaryDirectory()
@@ -6952,7 +6976,7 @@ class LaneRequiresAVerdict(unattended.Unattended):
             "author": {"__typename": "Bot", "login": "dependabot"},
         }
         graphql = mock.Mock(return_value={"repository": {"pullRequest": node}})
-        with mock.patch.object(policy, "_graphql", graphql):
+        with mock.patch.object(policy_gh, "_graphql", graphql):
             code, out = self.lane()
         self.assert_no_merge(code)
         self.assertEqual(out["unattended"]["reason"], "ineligible:dependency-manager")
@@ -6980,7 +7004,9 @@ class LaneRequiresAVerdict(unattended.Unattended):
             ),
             True,
         )
-        reader = mock.patch.object(policy, "_file_at", return_value="jobs: {}\n")
+        reader = mock.patch.object(
+            policy_config_read, "_file_at", return_value="jobs: {}\n"
+        )
         reader.start()
         self.addCleanup(reader.stop)
         code, out = self.lane()
@@ -7025,15 +7051,15 @@ class LaneRequiresAVerdict(unattended.Unattended):
             "author": {"__typename": "Bot", "login": "agent-lanes"},
             "closingIssuesReferences": {"totalCount": 1, "nodes": [issue]},
         }
-        reads = [
-            ("_graphql", {"repository": {"pullRequest": node}}),
-            ("_base_refusal", None),
-            ("_timeline", []),
+        reads: list[tuple[Any, str, Any]] = [
+            (policy_gh, "_graphql", {"repository": {"pullRequest": node}}),
+            (policy_cost, "_base_refusal", None),
+            (policy_issue_status, "_timeline", []),
         ]
         if not real_denied_paths:
-            reads.append(("_denied_path_refusal", None))
-        for name, answer in reads:
-            patcher = mock.patch.object(policy, name, return_value=answer)
+            reads.append((policy_cost, "_denied_path_refusal", None))
+        for mod, name, answer in reads:
+            patcher = mock.patch.object(mod, name, return_value=answer)
             patcher.start()
             self.addCleanup(patcher.stop)
 
@@ -7094,7 +7120,7 @@ class TheConfigKey(unittest.TestCase):
         def file_at(owner: str, name: str, path: str, sha: str) -> str | None:
             return text if path == policy.CONFIG_PATH else None
 
-        with mock.patch.object(policy, "_file_at", side_effect=file_at):
+        with mock.patch.object(policy_config_read, "_file_at", side_effect=file_at):
             return policy.read_config_at(REPO, "e" * 40)
 
     def test_absent_is_off_and_true_is_on(self) -> None:
@@ -7804,7 +7830,7 @@ class TheHeadRefMapSparesASweepItsDownloads(unittest.TestCase):
         }
 
         gh.reset_gh_call_counts()
-        with mock.patch.object(gh, "run_command", side_effect=answer):
+        with mock.patch.object(gh_transport, "run_command", side_effect=answer):
             evidence = ve.Reader(REPO, "main", now=NOW).evidence(PR, HEAD, pull())
         assert evidence.refusal is None, evidence
         return gh.gh_call_counts()
@@ -7961,7 +7987,7 @@ class APrMergeTickListsOnlyBeforeAnAllowOrAKeep(unittest.TestCase):
         kept_at: datetime | None = None
         with (
             self.environ("merge"),
-            mock.patch.object(gh, "run_command", side_effect=self.answer),
+            mock.patch.object(gh_transport, "run_command", side_effect=self.answer),
         ):
             skip = ve.Reader(REPO, "main")
             skip.listing()
@@ -7992,7 +8018,7 @@ class APrMergeTickListsOnlyBeforeAnAllowOrAKeep(unittest.TestCase):
         self.clock[0] = self.START
         with (
             self.environ("arm"),
-            mock.patch.object(gh, "run_command", side_effect=self.answer),
+            mock.patch.object(gh_transport, "run_command", side_effect=self.answer),
         ):
             for number in [PR, *self.refused()[:4]]:
                 reader = ve.Reader(REPO, "main", now=NOW, listing_max_age=None)
@@ -8057,8 +8083,11 @@ class EvidenceCommandTest(unittest.TestCase):
 
     def setUp(self) -> None:
         config = policy.PipelineConfig(EARLIER, "C2", "pr-merge", None, None, (), None)
-        for name in ("read_config_at", "_default_branch_config"):
-            patcher = mock.patch.object(policy, name, return_value=config)
+        for mod, name in (
+            (policy_config_read, "read_config_at"),
+            (policy_config, "_default_branch_config"),
+        ):
+            patcher = mock.patch.object(mod, name, return_value=config)
             patcher.start()
             self.addCleanup(patcher.stop)
 
@@ -8130,8 +8159,11 @@ class EvidenceCommandReadsAsTheGateDoes(unittest.TestCase):
 
     def setUp(self) -> None:
         _config = policy.PipelineConfig(EARLIER, "C2", "pr-merge", None, None, (), None)
-        for _name in ("read_config_at", "_default_branch_config"):
-            _patcher = mock.patch.object(policy, _name, return_value=_config)
+        for _mod, _name in (
+            (policy_config_read, "read_config_at"),
+            (policy_config, "_default_branch_config"),
+        ):
+            _patcher = mock.patch.object(_mod, _name, return_value=_config)
             _patcher.start()
             self.addCleanup(_patcher.stop)
         tmp = tempfile.TemporaryDirectory()
@@ -8211,14 +8243,14 @@ class EvidenceCommandReadsAsTheGateDoes(unittest.TestCase):
 
         with (
             mock.patch.object(
-                policy,
+                policy_config_read,
                 "read_config_at",
                 return_value=dataclasses.replace(
                     config, base_sha=EARLIER, max_verify_fails=base_cap
                 ),
             ),
             mock.patch.object(
-                policy,
+                policy_config,
                 "_default_branch_config",
                 return_value=dataclasses.replace(config, max_verify_fails=main_cap),
             ),
@@ -8249,7 +8281,7 @@ class EvidenceCommandReadsAsTheGateDoes(unittest.TestCase):
         out = io.StringIO()
         with (
             mock.patch.object(
-                policy,
+                policy_config_read,
                 "read_config_at",
                 side_effect=policy.PolicyReadError("contents 502"),
             ),
@@ -8273,8 +8305,11 @@ class EvidenceCommandReadsTheLaneLink(unittest.TestCase):
 
     def setUp(self) -> None:
         config = policy.PipelineConfig(EARLIER, "C2", "pr-merge", None, None, (), None)
-        for name in ("read_config_at", "_default_branch_config"):
-            patcher = mock.patch.object(policy, name, return_value=config)
+        for mod, name in (
+            (policy_config_read, "read_config_at"),
+            (policy_config, "_default_branch_config"),
+        ):
+            patcher = mock.patch.object(mod, name, return_value=config)
             patcher.start()
             self.addCleanup(patcher.stop)
 
@@ -8283,7 +8318,7 @@ class EvidenceCommandReadsTheLaneLink(unittest.TestCase):
         with (
             mock.patch.object(policy, "pull_request", return_value=pull()),
             mock.patch.object(postmerge, "gh_capture", side_effect=fake),
-            mock.patch.object(policy, "gh_capture", side_effect=fake),
+            mock.patch.object(policy_gh, "gh_capture", side_effect=fake),
             contextlib.redirect_stdout(out),
         ):
             argv = [
@@ -8478,8 +8513,11 @@ class TheBaselineFileTakesNoLinkOrVerdict(unittest.TestCase):
             "c2-mechanical",
             baseline_file=BASELINE,
         )
-        for name in ("read_config_at", "_default_branch_config"):
-            patcher = mock.patch.object(policy, name, return_value=config)
+        for mod, name in (
+            (policy_config_read, "read_config_at"),
+            (policy_config, "_default_branch_config"),
+        ):
+            patcher = mock.patch.object(mod, name, return_value=config)
             patcher.start()
             self.addCleanup(patcher.stop)
 
@@ -8625,7 +8663,7 @@ class TheBaselineFileTakesNoLinkOrVerdict(unittest.TestCase):
                 policy, "pull_request", return_value=pull(user=LANES_BOT)
             ),
             mock.patch.object(postmerge, "gh_capture", side_effect=fake),
-            mock.patch.object(policy, "gh_capture", side_effect=fake),
+            mock.patch.object(policy_gh, "gh_capture", side_effect=fake),
             mock.patch.object(ve, "_native_baseline", return_value=baseline) as judged,
             mock.patch.object(ve.Reader, "link_refusal", return_value=refusal)
             if refusal is not None
@@ -9089,7 +9127,7 @@ class EvidenceCommandTakesWhatTheQueueJobHolds(unittest.TestCase):
         with (
             mock.patch.dict(os.environ, env),
             mock.patch.object(
-                policy,
+                policy_config_read,
                 "read_config_at",
                 side_effect=lambda repo, sha, file_at=None: dataclasses.replace(
                     config, base_sha=sha
@@ -9175,7 +9213,7 @@ class FilesAtTheTipFromTheCheckout(unittest.TestCase):
 
     def test_the_pipeline_config_at_the_checkout_head_reads_no_api(self) -> None:
         with mock.patch.object(
-            policy, "_file_at", side_effect=AssertionError("API read")
+            policy_config_read, "_file_at", side_effect=AssertionError("API read")
         ):
             text = self.reader._text_file(policy.CONFIG_PATH, self.sha, "config")
         self.assertEqual(text, "merge:\n  rung: C2\n")
@@ -9220,8 +9258,8 @@ class TheTrustedListMustBeTheJudgedOne(unittest.TestCase):
         fake.team_yaml, fake.actors, fake.standards_actors = team, copy, live
         fake.standards_list_changed = changed
         with (
-            mock.patch.object(policy, "_STANDARDS_SHA", {}),
-            mock.patch.object(policy, "_STANDARDS_TEXT", {}),
+            mock.patch.object(policy_standards, "_STANDARDS_SHA", {}),
+            mock.patch.object(policy_standards, "_STANDARDS_TEXT", {}),
         ):
             return read(fake).refusal
 
@@ -9272,8 +9310,8 @@ class TheTrustedListMustBeTheJudgedOne(unittest.TestCase):
                 )
                 fake.standards_list_changed = "2026-10-20T00:00:00Z"
                 with (
-                    mock.patch.object(policy, "_STANDARDS_SHA", {}),
-                    mock.patch.object(policy, "_STANDARDS_TEXT", {}),
+                    mock.patch.object(policy_standards, "_STANDARDS_SHA", {}),
+                    mock.patch.object(policy_standards, "_STANDARDS_TEXT", {}),
                     mock.patch.object(policy, "checkout_lacks", return_value=lacks),
                 ):
                     self.assertEqual(read(fake).refusal, ve.SPEC_CHANGED)
@@ -9301,8 +9339,8 @@ class TheResolverAndTheGateAgreeOnTheList(unittest.TestCase):
     PASS_STARTED = "2026-10-10T00:00:00Z"
 
     def setUp(self) -> None:
-        self.enterContext(mock.patch.object(policy, "_STANDARDS_SHA", {}))
-        self.enterContext(mock.patch.object(policy, "_STANDARDS_TEXT", {}))
+        self.enterContext(mock.patch.object(policy_standards, "_STANDARDS_SHA", {}))
+        self.enterContext(mock.patch.object(policy_standards, "_STANDARDS_TEXT", {}))
         self.root = pathlib.Path(self.enterContext(tempfile.TemporaryDirectory()))
         self.env = {
             **os.environ,

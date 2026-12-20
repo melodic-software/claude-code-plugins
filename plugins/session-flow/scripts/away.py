@@ -38,7 +38,7 @@ from collections.abc import Callable, Iterator, Mapping
 from datetime import date, datetime, timedelta, timezone
 from enum import Enum
 from pathlib import Path
-from typing import NamedTuple, TypeVar
+from typing import Any, NamedTuple, TypeVar
 
 SCRIPT = Path(__file__).resolve()
 sys.path.insert(0, str(SCRIPT.parent))
@@ -56,6 +56,9 @@ DETAIL_LIMIT = 300
 FIELD_LIMIT = 200
 LIST_LIMIT = 10
 SCAN_BUDGET_SECONDS = 60.0
+TRANSCRIPT_BUDGET_SECONDS = 20.0
+LISTING_RESERVE_SECONDS = 5.0
+COMMAND_READ_LIMIT = 4096
 EXPIRES_AFTER = timedelta(days=1)
 
 KINDS = ("bed", "break", "trip", "until")
@@ -346,10 +349,14 @@ def redact(text: str, limit: int = DETAIL_LIMIT) -> str:
 
 
 def one_line(value: object) -> str:
-    """A name from outside (a file name, an agent label) as one report line: control characters escaped."""
-    return re.sub(
-        r"[\x00-\x1f\x7f]", lambda match: f"\\x{ord(match.group()):02x}", str(value)
-    )
+    """A name from outside (a file name, an agent label) as one report line: control characters
+    and line separators escaped."""
+
+    def escaped(match: re.Match[str]) -> str:
+        code = ord(match.group())
+        return f"\\x{code:02x}" if code < 0x100 else f"\\u{code:04x}"
+
+    return re.sub(r"[\x00-\x1f\x7f\x85\u2028\u2029]", escaped, str(value))
 
 
 def clean(value: object, limit: int = FIELD_LIMIT) -> str | None:
@@ -366,13 +373,203 @@ def _redact_leaves(value: object) -> object:
     return value
 
 
+_QUOTED_PART = r"""'[^'\n]{0,200}'|"(?:[^"\\\n]|\\.){0,200}"|\\."""
+_EXPANSION = (
+    r"""\$\{[^}]*?(?:\$\(|`).*|\$\{(?:[^}'"\\\n]|"""
+    + _QUOTED_PART
+    + r"""){0,200}\}|\$\{.*"""
+    r"""|\$\(.*"""
+    r"""|`(?:[^`]*(?<=\\)`.*|[^`]*(?:`|$))"""
+)
+_SHELL_WORD = (
+    r"""(?:\$\$|\\"(?:[^\\]|\\[^"])*(?:\\")?|\\'(?:[^\\]|\\[^'])*(?:\\')?"""
+    r"""|\$'(?:[^'\\]|\\.)*(?:'|\\?$)|'[^']*(?:'|$)|"(?:[^"\\]|\\.)*?(?:\$[({]|`).*|"(?:[^"\\]|\\.)*(?:"|\\?$)|"""
+    + _EXPANSION
+    + r"""|\\\\[;&|]|\\.|[^\s'"\\;&|])+"""
+)
+_CUT_URL_LOGIN = re.compile(
+    r"(?i)(?<![a-z0-9+.-])([a-z][a-z0-9+.-]{0,30}://)[^\s:/@]*(?::\S*)?(?!\S)"
+)
+_EXPANDS = re.compile(r"[^\s;&|]*?(?:\$[({]|`)")
+_GAP = r"""(?:[\s=]|\\\n|(?(q)(?<=[\w-])(?P=q)(?=[\s=])|(?!)))"""
+_FLAG_START = r"""\s(?P<q>['"](?=-))?"""
+
+
+def _credential_flags(flags: str) -> re.Pattern[str]:
+    return re.compile(rf"(?={_FLAG_START}(?:{flags})(?P<v>{_SHELL_WORD}))", re.S)
+
+
+_CREDENTIALS = (
+    (
+        re.compile(""),
+        _credential_flags(
+            rf"--(?i:[\w-]{{0,31}}(?:password|passwd|passphrase|token|otp|secret|key|credential)s?|proxy-user){_GAP}+"
+        ),
+    ),
+    (
+        re.compile(r"\bcurl\b"),
+        _credential_flags(
+            rf"-[aBfgGiIjJklLMnNOpqRsSvVZ0-9#]{{0,10}}[EUu]{_GAP}*"
+            rf"|--(?:user|oauth2-bearer|(?:proxy-)?(?:pass|cert|tlspassword)){_GAP}+"
+        ),
+    ),
+    (
+        re.compile(r"\bgh\b.{0,2000}?\ssecret\b", re.S),
+        _credential_flags(rf"-b{_GAP}*|--body{_GAP}+"),
+    ),
+    (
+        re.compile(r"\baz\b.{0,2000}?\ssecret\s+set\b", re.S),
+        _credential_flags(rf"--value{_GAP}+"),
+    ),
+    (
+        re.compile(r"\baz\b.{0,2000}?\ssecret\s+set\b", re.S),
+        re.compile(
+            rf"(?={_FLAG_START}--secrets{_GAP}+(?P<v>{_SHELL_WORD}(?:[ \t]+(?![-&|;]){_SHELL_WORD})*))",
+            re.S,
+        ),
+    ),
+    (
+        re.compile(r"\baws\b.{0,2000}?\s(?:secretsmanager|ssm)\b", re.S),
+        _credential_flags(
+            rf"--(?:secret-string|secret-binary|value|cli-input-json|cli-input-yaml){_GAP}+"
+        ),
+    ),
+    (
+        re.compile(r"\b(?:kubectl|oc)\b.{0,2000}?\screate\b", re.S),
+        _credential_flags(rf"--from-literal{_GAP}+"),
+    ),
+    (
+        re.compile(r"\baws\b.{0,2000}?\sconfigure\s+set\b", re.S),
+        _credential_flags(rf"[\w.]{{0,40}}(?:secret|token)[\w.]{{0,40}}{_GAP}+"),
+    ),
+    (
+        re.compile(
+            r"\bsshpass\b|\b(?:docker|podman|helm|az|oc|cf)\b.{0,2000}?\slogin\b", re.S
+        ),
+        _credential_flags(rf"-v*p{_GAP}*"),
+    ),
+)
+
+
+_CONTINUED = re.compile(r"(?<!\\)((?:\\\\)*)\\\n")
+
+
+def join_continued(command: str) -> str:
+    """The command with each continued line joined the way bash joins it: with nothing between."""
+    return _CONTINUED.sub(r"\1", command)
+
+
+def _tool_start(tool: re.Pattern[str], text: str, every_tool: bool) -> int | None:
+    if every_tool:
+        return 0
+    named = tool.search(text)
+    return None if named is None else named.start()
+
+
+def _hide_credentials(
+    command: str, limit: int = COMMAND_READ_LIMIT, every_tool: bool = False
+) -> str:
+    """Hide each credential passed by flag. A tool's own short flags are hidden from its first
+    mention to the end, whatever runs after it: finding where a command ends means parsing shell
+    quotes, and a wrong guess prints a password where this only hides a harmless value. All are
+    found before any is hidden, so one value never hides the start of the next. The command is
+    also read with its lines joined, where a tool or flag name split over two lines is whole.
+    Only the first `limit` characters are read, and the rest is withheld. With `every_tool`, or
+    when the read cuts the command, each tool's flags are hidden from the start, for text whose
+    tool name or verb may have been cut out."""
+    withheld = len(command) - limit
+    every_tool = every_tool or withheld > 0
+    command = command[:limit]
+    dropped = {
+        at
+        for match in _CONTINUED.finditer(command)
+        for at in (match.end() - 2, match.end() - 1)
+    }
+    kept = [at for at in range(len(command)) if at not in dropped]
+    spans = sorted(
+        (
+            places[match.start("v")],
+            len(command)
+            if _EXPANDS.match(text, match.start("v"))
+            else places[match.end("v") - 1] + 1,
+        )
+        for places in ([range(len(command)), kept] if dropped else [kept])
+        for text in ["".join(command[at] for at in places)]
+        for tool, flags in _CREDENTIALS
+        if (start := _tool_start(tool, text, every_tool)) is not None
+        for match in flags.finditer(text, start)
+    )
+    shown: list[str] = []
+    at = 0
+    for start, end in spans:
+        if start >= at:
+            shown += [command[at:start], "<redacted:flag-credential>"]
+        at = max(at, end)
+    if withheld <= 0:
+        return "".join([*shown, command[at:]])
+    rest = command[at:]
+    end = len(rest) - rest.endswith("\n")
+    rest_kept = [pos - at for pos in kept if pos >= at]
+    cuts = [
+        places[m.end(1) - 1] + 1
+        for places in ([range(len(rest)), rest_kept] if dropped else [range(len(rest))])
+        for text in ["".join(rest[pos] for pos in places)]
+        for text_end in [len(text) - text.endswith("\n")]
+        for m in _CUT_URL_LOGIN.finditer(text, 0, text_end)
+        if m.end() == text_end
+    ]
+    if cuts:
+        rest = rest[: min(cuts)] + "<redacted:url-credential>" + rest[end:]
+    return "".join([*shown, rest, f" <withheld: {withheld} more characters>"])
+
+
 def describe_tool(name: object, tool_input: object) -> str:
     tool = clean(name)
     if isinstance(tool_input, dict) and isinstance(tool_input.get("file_path"), str):
         return f"{tool} {redact(tool_input['file_path'])}"
     if isinstance(tool_input, dict) and isinstance(tool_input.get("command"), str):
-        return redact(tool_input["command"])
+        command = _hide_credentials(tool_input["command"])
+        return redact(command.replace("\\\n", " "))
     return redact(f"{tool} {json.dumps(_redact_leaves(tool_input), sort_keys=True)}")
+
+
+_TAIL_MARK = "\x1e"
+
+
+def describe_tail(command: str) -> str:
+    """The end of a command whose action only its last `COMMAND_READ_LIMIT` characters show, with
+    credentials hidden as in the whole command's first and last parts. A command longer than both
+    parts has its continued lines joined, and each part drops what the cut may have split: the head
+    its last line, or its last word and everything from its first quote or expansion; the tail its
+    first line, or its first fragment and the word after it, and up to its last quote or expansion
+    close."""
+    if len(command) > 2 * COMMAND_READ_LIMIT:
+        command = join_continued(command)
+    cut = len(command) > 2 * COMMAND_READ_LIMIT
+    head = command[:COMMAND_READ_LIMIT]
+    if cut:
+        command = command.replace(_TAIL_MARK, " ")
+        command = (
+            f"{command[:COMMAND_READ_LIMIT]}{_TAIL_MARK}{command[-COMMAND_READ_LIMIT:]}"
+        )
+    hidden = _hide_credentials(command, len(command), every_tool=cut)
+    if cut and _TAIL_MARK not in hidden:
+        hidden = _hide_credentials(head, every_tool=True)
+    elif cut:
+        head, tail = hidden.split(_TAIL_MARK, 1)
+        head = (
+            head.rsplit("\n", 1)[0]
+            if "\n" in head
+            else re.sub(r"""(?:\s*\S*(?:['"`]|\$[({]).*)?\S*$""", "", head)
+        )
+        tail = (
+            re.sub(r"""^(?:.*['"`)}])?""", "", tail.split("\n", 1)[1], flags=re.S)
+            if "\n" in tail
+            else re.sub(r"""^(?:\\.|\S)*(?:\s+(?:\\.|\S)*)?(?:.*['"`)}])?""", "", tail)
+        )
+        hidden = f"{head} … {tail}"
+    text = _redactor().excerpt(" ".join(hidden.split()), len(hidden))
+    return WITHHELD if text is None else "…" + text[-(DETAIL_LIMIT - 1) :]
 
 
 def _git(directory: str | Path, *args: str):
@@ -410,6 +607,14 @@ def watched_folders(settings: Mapping[str, str]) -> list[str]:
     return [str(Path(folder).expanduser()) for folder in folders] or [str(Path.home())]
 
 
+def _start_offsets(session: str) -> dict[str, int]:
+    """Where each of the session's transcripts ends now, so a scan starts at the absence."""
+    import away_report
+
+    transcript = away_report.find_transcript(os.environ, session)
+    return {} if transcript is None else away_report.start_offsets(transcript)
+
+
 def cmd_start(args: argparse.Namespace, paths: Paths) -> int:
     settings = resolve_settings(os.environ, args.setting)
     posture = posture_choice(args.setting)
@@ -430,6 +635,7 @@ def cmd_start(args: argparse.Namespace, paths: Paths) -> int:
     def change(state: dict) -> dict:
         move(state or None, Status.ACTIVE)
         if status_of(state or None) is not Status.ACTIVE:
+            offsets = _start_offsets(args.session)
             launch_root = git_toplevel(cwd)
             state.clear()
             state.update(
@@ -441,6 +647,7 @@ def cmd_start(args: argparse.Namespace, paths: Paths) -> int:
                 ),
                 launch_root=str(launch_root) if launch_root else None,
                 transcript_path=None,
+                scan_offsets=offsets,
                 last_block_digest=None,
                 mode_warned=False,
                 scope=None,
@@ -625,7 +832,7 @@ COMMANDS: dict[str, Callable[[argparse.Namespace, Paths], int]] = {
 
 
 class Hook(NamedTuple):
-    payload: dict
+    payload: dict[str, Any]
     paths: Paths
     state: dict
 
@@ -735,7 +942,7 @@ def on_stop(hook: Hook) -> dict | None:
         _log("stop refresh failed", exc)
     if payload.get("background_tasks"):
         return None
-    now_digest = away_report.digest(Path(state["report_path"]))
+    now_digest = away_report.digest(state["report_path"], state.get("task_file"))
     if payload.get("stop_hook_active") is True and now_digest == state.get(
         "last_block_digest"
     ):
@@ -759,6 +966,11 @@ def on_stop(hook: Hook) -> dict | None:
     failed = [name for name, ok in result.criteria.items() if not ok]
     if failed:
         parts.append(f"Report checks failing: {', '.join(failed)}.")
+    if "needs_you" in failed:
+        parts.append(
+            "Under Needs you write `None.`, or one top-level `-` bullet per item with `Options:` and "
+            "`Recommendation:`."
+        )
     if "blocks_fresh" in failed:
         parts.append(
             "Keep each `<!-- away:... -->` marker exactly once; this hook rewrites what lies between them."

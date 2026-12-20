@@ -155,4 +155,81 @@ assert_eq "git never ran for a root that is the repository" "0" "$(grep -c '^det
 assert_eq "the repository's status is unchanged by a root that is the repository" "$status_before" "$(git -C "$REPO" status --porcelain --untracked-files=all)"
 assert_eq "the repository's index is unchanged by a root that is the repository" "$index_before" "$(index_hash "$REPO")"
 
+XDG_SAME="$WORK/xdg-same"
+mkdir -p "$XDG_SAME"
+FALLBACK_SHIM="$WORK/shim-fallback"
+mkdir -p "$FALLBACK_SHIM"
+cat >"$FALLBACK_SHIM/df" <<'DF'
+#!/usr/bin/env bash
+path="${!#}"
+printf 'Filesystem 1024-blocks Used Available Capacity Mounted on\n'
+case "$path" in
+  *probe-root*) printf 'VOLB 1 1 1 1%% /tmp\n' ;;
+  *xdg-other*) printf 'VOLC 1 1 1 1%% /cache\n' ;;
+  *) printf 'VOLA 1 1 1 1%% /work\n' ;;
+esac
+DF
+chmod +x "$FALLBACK_SHIM/df"
+
+capture from "$REPO" env PATH="$FALLBACK_SHIM:$PATH" TMPDIR="$ROOT" XDG_CACHE_HOME="$XDG_SAME" bash "$PROBE"
+case "$RUN_RC:$(line result)" in
+  0:supported | 1:unsupported) pass "XDG cache fallback succeeds when TMPDIR is on another volume ($RUN_RC)" ;;
+  *) fail "XDG cache fallback succeeds when TMPDIR is on another volume" "0:supported or 1:unsupported" "$RUN_RC:$(line result)" ;;
+esac
+assert_contains "XDG fallback uses performance-probe dir" "xdg-same/performance-probe/untracked-cache-probe." "$(line detail)"
+assert_eq "XDG fallback leaves no leftover dirs" "0" "$(left_in "$XDG_SAME/performance-probe")"
+assert_eq "nothing created in cross-volume TMPDIR" "0" "$(left_in "$ROOT")"
+
+XDG_OTHER="$WORK/xdg-other"
+mkdir -p "$XDG_OTHER"
+capture from "$REPO" env PATH="$FALLBACK_SHIM:$PATH" TMPDIR="$ROOT" XDG_CACHE_HOME="$XDG_OTHER" bash "$PROBE"
+case "$RUN_RC:$(line result)" in
+  0:supported | 1:unsupported) pass "repo-parent fallback succeeds when TMPDIR and XDG cache are off-volume ($RUN_RC)" ;;
+  *) fail "repo-parent fallback succeeds when TMPDIR and XDG cache are off-volume" "0:supported or 1:unsupported" "$RUN_RC:$(line result)" ;;
+esac
+assert_contains "repo-parent fallback runs in parent dir, outside repo" "$(basename "$WORK")/untracked-cache-probe." "$(line detail)"
+assert_not_contains "repo-parent fallback never writes inside repo" "$REPO/untracked-cache-probe." "$(line detail)"
+assert_eq "repo-parent fallback leaves no leftover dirs" "0" "$(left_in "$WORK")"
+
+capture from "$REPO" env PATH="$FALLBACK_SHIM:$PATH" TMPDIR="$ROOT" XDG_CACHE_HOME="$REPO/.cache" bash "$PROBE"
+case "$RUN_RC:$(line result)" in
+  0:supported | 1:unsupported) pass "inside-repo XDG_CACHE_HOME is skipped for repo parent ($RUN_RC)" ;;
+  *) fail "inside-repo XDG_CACHE_HOME is skipped for repo parent" "0:supported or 1:unsupported" "$RUN_RC:$(line result)" ;;
+esac
+assert_eq "inside-repo XDG_CACHE_HOME is never created" "absent" "$([[ -e "$REPO/.cache" ]] && echo present || echo absent)"
+assert_eq "repo-parent fallback after inside-repo XDG leaves no leftover dirs" "0" "$(left_in "$WORK")"
+
+capture from "$REPO" env PATH="$FALLBACK_SHIM:$PATH" TMPDIR="$ROOT" XDG_CACHE_HOME="$WORK/missing/../repo/cache" bash "$PROBE"
+case "$RUN_RC:$(line result)" in
+  0:supported | 1:unsupported) pass "dotdot-normalized inside-repo XDG_CACHE_HOME is skipped for repo parent ($RUN_RC)" ;;
+  *) fail "dotdot-normalized inside-repo XDG_CACHE_HOME is skipped for repo parent" "0:supported or 1:unsupported" "$RUN_RC:$(line result)" ;;
+esac
+assert_eq "missing prefix before dotdot is never created" "absent" "$([[ -e "$WORK/missing" ]] && echo present || echo absent)"
+assert_eq "dotdot target inside repo is never created" "absent" "$([[ -e "$REPO/cache" ]] && echo present || echo absent)"
+assert_not_contains "dotdot-normalized inside-repo XDG never probes inside repo" "$REPO/" "$(line detail)"
+assert_eq "repo-parent fallback after dotdot XDG leaves no leftover dirs" "0" "$(left_in "$WORK")"
+
+ln -s "$REPO" "$WORK/repo-link"
+capture from "$REPO" env PATH="$FALLBACK_SHIM:$PATH" TMPDIR="$ROOT" XDG_CACHE_HOME="$WORK/missing/../repo-link/cache" bash "$PROBE"
+case "$RUN_RC:$(line result)" in
+  0:supported | 1:unsupported) pass "dotdot-plus-symlink inside-repo XDG_CACHE_HOME is skipped ($RUN_RC)" ;;
+  *) fail "dotdot-plus-symlink inside-repo XDG_CACHE_HOME is skipped" "0:supported or 1:unsupported" "$RUN_RC:$(line result)" ;;
+esac
+assert_eq "dotdot-plus-symlink target inside repo is never created" "absent" "$([[ -e "$REPO/cache" ]] && echo present || echo absent)"
+assert_not_contains "dotdot-plus-symlink XDG never probes inside repo" "$REPO/" "$(line detail)"
+
+capture from "$WORK/plain" env PATH="$FALLBACK_SHIM:$PATH" TMPDIR="$ROOT" XDG_CACHE_HOME="$XDG_SAME" bash "$PROBE" --repo "$REPO" --json
+case "$RUN_RC" in
+  0 | 1) pass "--repo --json succeeds from outside the repository ($RUN_RC)" ;;
+  *) fail "--repo --json succeeds from outside the repository" "0 or 1" "$RUN_RC ($RUN_OUT)" ;;
+esac
+assert_eq "--json prints valid JSON with result and volumes" "yes" \
+  "$(python3 -c 'import json,sys; d=json.loads(sys.stdin.read()); print("yes" if d.get("result") in ("supported","unsupported") and d.get("volume")=="VOLA" and d.get("scratch_volume")=="VOLA" and "Testing mtime in" in d.get("detail","") else "no")' <<<"$RUN_OUT" 2>/dev/null || echo no)"
+assert_eq "--repo --json leaves no leftover dirs" "0" "$(left_in "$XDG_SAME/performance-probe")"
+
+capture from "$WORK/plain" bash "$PROBE" --repo "$WORK/plain" --json
+assert_eq "--json on not-checked exits 2" "2" "$RUN_RC"
+assert_eq "--json on not-checked emits valid JSON with reason_code" "yes" \
+  "$(python3 -c 'import json,sys; d=json.loads(sys.stdin.read()); print("yes" if d.get("result")=="not-checked" and d.get("reason_code")=="no-data" and d.get("reason") else "no")' <<<"$RUN_OUT" 2>/dev/null || echo no)"
+
 [[ "${FAILED:-0}" -eq 0 ]] || exit 1

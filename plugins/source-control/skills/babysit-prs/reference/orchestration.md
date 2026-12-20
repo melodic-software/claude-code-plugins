@@ -216,7 +216,7 @@ python "<skill-dir>/scripts/manage_feedback_ledger.py" record-worker-checkin --p
 
 The durable ledger entry records both the dispatch timestamp and the exact snapshotted head SHA.
 This must be unconditional for **every** PR dispatched to a worker this cycle, regardless of what
-the worker finds or whether it completes. Do not place this next to worktree cleanup or gate it on
+the worker finds or whether it completes, keeping it independent of worktree cleanup rather than gating it on
 "the result was integrated": a `quiet_recheck_due` worker's entire job is to look at a PR where
 nothing changed, find nothing to do, and exit. There is no commit, no merge, and often no
 worktree mutation to hang an "integration" step off of. An orchestrator that only records the
@@ -266,7 +266,7 @@ The default of 10 is sized against two real constraints, not habit:
 
 When more than `<worker-concurrency-cap>` PRs have `needs_worker=true` in one cycle, dispatch the
 first batch up to the cap, wait for that batch to integrate (verify, prune, release each lease),
-then dispatch the next batch. Never queue more than the cap concurrently. Launch each batch's
+then dispatch the next batch, keeping concurrent workers at or below the cap. Launch each batch's
 worker dispatches together in one message so they run genuinely in parallel; dispatching one at a
 time defeats the point of the cap being a *concurrency* limit rather than a total-per-cycle limit.
 
@@ -319,7 +319,7 @@ python "<skill-dir>/scripts/manage_babysit_lease.py" acquire --scope worker --pr
   still be running against it. Wait for that worker's completion notification instead; only when
   there is strong reason to believe the held lease is a stale, abandoned artifact, verify against
   `expires_at` (and use `--steal-stale` per the retry rule above) before treating the PR as free.
-  Never rely on "I dispatched a worker for this PR earlier, it's probably done by now" as
+  Query lease state directly rather than relying on "I dispatched a worker for this PR earlier, it's probably done by now" as
   justification to skip this check. The check is cheap and authoritative; memory of an earlier
   dispatch is not.
 - **Continue or check on a possibly-still-running worker through the harness's agent-messaging
@@ -419,7 +419,7 @@ same-worktree protections.
 - A PR whose snapshot reports `checks.approval_held` waits on a maintainer, not on CI or a fix:
   report it for human approval and dispatch no worker for it (`stuck-checks.md`).
 - Keep state, cadence updates, and triage reporting in the main agent.
-- Do not duplicate worker work locally while workers are running.
+- Delegate PR work to active workers without duplicating it locally while they run.
 - Integrate worker results by verifying pushed commits, updating state, pruning clean worktrees,
   and reporting only material outcomes.
 - A worker's own report of "still waiting" is not progress. If a worker returns the same no-change
@@ -567,8 +567,8 @@ re-verify anyway.
   never-force-push cross-tier invariant. Report the asserted head SHA: it becomes the merge
   commit's first parent, and the orchestrator re-asserts it against the live head before pushing.
 - **Understand both sides before touching markers.** Read and reconcile the actual semantic intent
-  of the PR branch's own diff and of whatever changed on the base branch since divergence. Never
-  resolve by blindly keeping "ours" or "theirs" without understanding what each side was trying to
+  of the PR branch's own diff and of whatever changed on the base branch since divergence, rather than
+  resolving by blindly keeping "ours" or "theirs" without understanding what each side was trying to
   do. `/source-control:pull-request`'s base-merge step owns that discipline in full
   ([ready-for-review](../../pull-request/reference/ready-for-review.md), "Resolve a conflicted merge"):
   intent recovery per side, compose-by-default, evidence-gated side-dropping, and the
@@ -684,7 +684,7 @@ On the conflict worker's return, and before pushing anything:
   ([GitHub](../../../reference/providers/github/babysit-prs/orchestration.md#re-acquire-a-cross-repo-head)). A
   `git fetch origin <headRefName>` on a fork PR either finds nothing or fetches an unrelated
   same-named base-repo branch. Then re-checkout that head (discarding the superseded merge
-  commit), re-snapshot, and dispatch a fresh conflict worker. Never hand a new conflict worker a worktree still sitting on the superseded merge
+  commit), re-snapshot, and dispatch a fresh conflict worker on the clean head rather than a worktree still sitting on the superseded merge
   commit: its own head assertion would refuse it.
 - **Confirm the worktree carries no uncommitted tracked changes:** `git -C <worktree> status
   --porcelain --untracked-files=no` empty, and no unmerged paths. Untracked build output from the
@@ -821,8 +821,8 @@ Give each worker:
 Each worker must:
 
 - operate only on its assigned PR and worktree
-- **never rely on the shell's working directory persisting across separate tool calls.** Set the
-  worktree explicitly on every call, so no branch-owned fix lands in the wrong repository. For what
+- **set the worktree explicitly on every call** rather than relying on the shell's working directory
+  persisting across separate tool calls, so no branch-owned fix lands in the wrong repository. For what
   carries over between Bash calls, see
   [What persists between commands](https://code.claude.com/docs/en/tools-reference#what-persists-between-commands).
   Three classes of call need anchoring:
@@ -895,8 +895,8 @@ Each worker must:
   the orchestrator cannot re-derive from a snapshot which current threads were addressed this round.
 - return changed files, tests/checks run, commit SHA, pushed branch, and remaining blockers
 - leave the assigned worktree clean after committing/pushing, or report exactly why it is dirty
-- never arm its own background monitor, poll loop, or "wait for CI" task. Check state once per
-  turn and report exactly what it found, including "checks still pending"; if that means the PR is
+- check state once per turn rather than arming its own background monitor, poll loop, or "wait for CI"
+  task, and report exactly what it found, including "checks still pending"; if that means the PR is
   not ready yet, say so and stop rather than sitting in a wait loop for a later check to change
 - when weighing a draft for promotion, treat an explicit unchecked human-only item named in the
   PR's own body (a maintainer confirmation, an author-flagged "veto or approve as you see fit"
@@ -1031,13 +1031,13 @@ not have.
 
 If subagent tools are unavailable, the main agent may process one PR whose `needs_worker` is
 `true` locally using the worker contract, recording its check-in write-ahead exactly as it would
-before spawning a subagent, then return to orchestration. Do not process multiple PRs locally in
+before spawning a subagent, then return to orchestration, processing local PRs sequentially rather than in
 parallel.
 
 ## Cleanup
 
-The worker check-in was already recorded write-ahead at dispatch (see the Safety Net section). Do
-not record it again here, and do not make it conditional on reaching this step. After each PR is
+The worker check-in was already recorded write-ahead at dispatch (see the Safety Net section); leave
+it as recorded rather than writing it again or making it conditional on reaching this step. After each PR is
 integrated and while its worker lease is still held, prune:
 
 ```text
