@@ -84,7 +84,7 @@ def _linux_verdict(pid: int) -> str:
     machine = platform.machine().lower()
     want = READ_SYSCALL.get(machine)
     try:
-        with open(f"/proc/{pid}/syscall", "r") as fh:
+        with open(f"/proc/{pid}/syscall", "r", encoding="utf-8") as fh:
             parts = fh.read().split()
     except OSError:
         parts = []
@@ -100,7 +100,7 @@ def _linux_verdict(pid: int) -> str:
             return "yes"
         return "no" if nr in NO_INPUT_SYSCALLS.get(machine, ()) else "unknown"
     try:
-        with open(f"/proc/{pid}/wchan", "r") as fh:
+        with open(f"/proc/{pid}/wchan", "r", encoding="utf-8") as fh:
             wchan = fh.read().strip()
     except OSError:
         return "unknown"

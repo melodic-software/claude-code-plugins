@@ -762,8 +762,8 @@ class Degradation(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             b = Path(tmp, "a.py")
             a = Path(tmp, "b.py")
-            b.write_text("x = 1\n")
-            a.write_text("x = 1\n")
+            b.write_text("x = 1\n", encoding="utf-8")
+            a.write_text("x = 1\n", encoding="utf-8")
             proc = subprocess.run(
                 [sys.executable, "-S", str(SCRIPT), str(b), str(a)],
                 capture_output=True,
@@ -784,8 +784,8 @@ class Degradation(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             b = Path(tmp, "a.ps1")
             a = Path(tmp, "b.ps1")
-            b.write_text("$x = 1\n")
-            a.write_text("$x = 1\n")
+            b.write_text("$x = 1\n", encoding="utf-8")
+            a.write_text("$x = 1\n", encoding="utf-8")
             proc = subprocess.run(
                 [sys.executable, str(SCRIPT), str(b), str(a)],
                 capture_output=True,

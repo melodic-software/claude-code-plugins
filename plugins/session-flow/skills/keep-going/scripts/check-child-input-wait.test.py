@@ -27,7 +27,7 @@ def run_checker(pid):
 
 def _proc_syscall_readable():
     try:
-        with open("/proc/self/syscall") as fh:
+        with open("/proc/self/syscall", encoding="utf-8") as fh:
             return fh.read().split()[:1] not in ([], ["running"])
     except OSError:
         return False

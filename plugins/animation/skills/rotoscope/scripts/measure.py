@@ -109,18 +109,18 @@ def measure(k, work, out, images=True):
         cv2.imwrite(str(workdir.drawing(out / "heat", k)), heat)
         cv2.imwrite(str(workdir.drawing(out / "ab", k)), np.vstack([src, rep]))
     pe, pd = paper(src, rep, d["T"])
-    return dict(
-        k=k,
-        pts=d["pts"],
-        xor=x.mean() * 100,
-        floor=(np.abs(gs.astype(float) - d["T"]) < FLOOR_GRAY).mean() * 100,
-        rep_only=int((mr & ~ms).sum()),
-        src_only=int((ms & ~mr).sum()),
-        paper_err=pe,
-        paper_d=pd,
-        ssim=float(sm.mean()),
-        ssim_e=float(sm[band].mean()) if band.any() else 1.0,
-    )
+    return {
+        "k": k,
+        "pts": d["pts"],
+        "xor": x.mean() * 100,
+        "floor": (np.abs(gs.astype(float) - d["T"]) < FLOOR_GRAY).mean() * 100,
+        "rep_only": int((mr & ~ms).sum()),
+        "src_only": int((ms & ~mr).sum()),
+        "paper_err": pe,
+        "paper_d": pd,
+        "ssim": float(sm.mean()),
+        "ssim_e": float(sm[band].mean()) if band.any() else 1.0,
+    }
 
 
 def ok(r):

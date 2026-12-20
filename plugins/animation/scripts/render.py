@@ -32,6 +32,7 @@ import sys
 import threading
 from dataclasses import dataclass
 from pathlib import Path
+from typing import Any
 
 import media_encode
 import prereq
@@ -130,16 +131,16 @@ def render(scene, out, options=None):
     plugin = json.load(
         open(HERE.parent / ".claude-plugin/plugin.json", encoding="utf-8")
     )
-    meta = dict(
-        scene=str(scene),
-        adapter="native",
-        adapter_version=plugin["version"],
-        browser_build=cap["browser_build"],
-        fps=int(fps) if fps and fps == int(fps) else fps,
-        size=cap["size"],
-        frames=cap["frames"],
-        duration=cap["duration"],
-    )
+    meta: dict[str, Any] = {
+        "scene": str(scene),
+        "adapter": "native",
+        "adapter_version": plugin["version"],
+        "browser_build": cap["browser_build"],
+        "fps": int(fps) if fps and fps == int(fps) else fps,
+        "size": cap["size"],
+        "frames": cap["frames"],
+        "duration": cap["duration"],
+    }
     (out / "render.json").write_text(
         json.dumps(meta, indent=1) + "\n", encoding="utf-8"
     )

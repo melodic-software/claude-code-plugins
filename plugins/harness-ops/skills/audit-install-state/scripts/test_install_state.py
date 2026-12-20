@@ -747,7 +747,12 @@ def build_plugin_cache(root: Path, pid: int, versions: int = 3) -> None:
 
 
 def _scan(root: Path, **kwargs):
-    defaults = dict(samples=1, interval=0, authored_threshold=1000, recent_hours=24)
+    defaults = {
+        "samples": 1,
+        "interval": 0,
+        "authored_threshold": 1000,
+        "recent_hours": 24,
+    }
     defaults.update(kwargs)
     return engine.scan(root, engine.ScanOptions(**defaults))
 

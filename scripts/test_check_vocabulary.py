@@ -243,7 +243,7 @@ class Paths(unittest.TestCase):
     )
 
     def test_always_excluded_paths_are_skipped(self):
-        files = {p: HITS["rung"] for p in self.EXCLUDED}
+        files = dict.fromkeys(self.EXCLUDED, HITS["rung"])
         code, out, err = run_gate(files)
         self.assertEqual((code, out), (0, ""), err)
 
@@ -253,14 +253,14 @@ class Paths(unittest.TestCase):
             "plugins/x/evals/case/case.yaml",
             "plugins/x/evals/case/prompt.md",
         )
-        code, out, err = run_gate({p: HITS["rung"] for p in authored})
+        code, out, err = run_gate(dict.fromkeys(authored, HITS["rung"]))
         self.assertEqual(code, 1, err)
         self.assertEqual(
             sorted(line.split(":")[0] for line in out.splitlines()), sorted(authored)
         )
 
     def test_an_excluded_path_named_as_an_argument_is_still_skipped(self):
-        files = {p: HITS["rung"] for p in self.EXCLUDED}
+        files = dict.fromkeys(self.EXCLUDED, HITS["rung"])
         code, out, err = run_gate(files, *self.EXCLUDED)
         self.assertEqual((code, out), (0, ""), err)
 

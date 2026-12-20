@@ -160,9 +160,8 @@ class Ratchet(unittest.TestCase):
         "The hint `:42` names a line.\n"
     )
 
-    CITED = {
-        rel: "x\n" * 300
-        for rel in (
+    CITED = dict.fromkeys(
+        (
             "plugins/x/SKILL.md",
             "plugins/x/ref.md",
             "plugins/y/ref.md",
@@ -170,8 +169,9 @@ class Ratchet(unittest.TestCase):
             "plugins/a/dup/SKILL.md",
             "plugins/b/dup/SKILL.md",
             "lib/foo.sh",
-        )
-    }
+        ),
+        "x\n" * 300,
+    )
 
     def gate(self, doc: str, extra=None, path: str = "docs/a.md"):
         return run_gate(doc, path, {**self.CITED, **(extra or {})})

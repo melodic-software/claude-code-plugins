@@ -7948,7 +7948,7 @@ class TestChatReactions(SessionCase):
 
     def test_a_message_holds_at_most_20_different_emoji(self):
         people = [self.bo, self.cy, *self.people("Dee", "Eve")]
-        spread = [e for e in session.CHAT_EMOJI][:24]
+        spread = list(session.CHAT_EMOJI)[:24]
         for i, emoji in enumerate(spread[:20]):
             self.react(people[i % 4], emoji)
         err = self.refused(

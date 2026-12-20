@@ -603,7 +603,10 @@ class AnEmptyNameReadIsANotModified(IndexFixture):
         self.assertIsNone(got.refusal)
         self.assertEqual(self.headed(fake), [])
         self.assertEqual(
-            pathlib.Path(f"{self.listing}{ve.EMPTY_ETAG_SUFFIX}").read_text(), ""
+            pathlib.Path(f"{self.listing}{ve.EMPTY_ETAG_SUFFIX}").read_text(
+                encoding="utf-8"
+            ),
+            "",
         )
 
     def test_a_failed_seed_reads_without_it_once(self) -> None:
@@ -618,7 +621,7 @@ class AnEmptyNameReadIsANotModified(IndexFixture):
 
     def test_a_malformed_seed_file_is_no_seed(self) -> None:
         pathlib.Path(f"{self.listing}{ve.EMPTY_ETAG_SUFFIX}").write_text(
-            'W/"x"\r\nX-Injected: 1'
+            'W/"x"\r\nX-Injected: 1', encoding="utf-8"
         )
         fake = self.passing()
         got = self.conditional(fake, Conditional(), listing_path=self.listing)
@@ -1069,7 +1072,7 @@ class PerRunLegacyFails(unittest.TestCase):
 
     def test_the_breaker_or_low_remaining_stops_before_any_read(self) -> None:
         breaker = pathlib.Path(self.tmp.name, "breaker.txt")
-        breaker.write_text("tripped")
+        breaker.write_text("tripped", encoding="utf-8")
         fake = RunsGitHub()
         code, err = self.run_build(fake, "--breaker-file", str(breaker))
         self.assertEqual((code, fake.calls), (3, []), err)

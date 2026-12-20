@@ -318,7 +318,7 @@ def main(argv=None):
     s.add_argument("pack")
     s.add_argument("--near")
     a = ap.parse_args(argv)
-    return dict(measure=measure, check=check, selftest=selftest)[a.cmd](a)
+    return {"measure": measure, "check": check, "selftest": selftest}[a.cmd](a)
 
 
 if __name__ == "__main__":
