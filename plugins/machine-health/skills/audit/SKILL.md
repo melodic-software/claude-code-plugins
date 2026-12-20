@@ -64,7 +64,7 @@ sets the `top-processes` sampling window. Step 5 researches new findings; the
 final message. Nobody is present to review what the run writes, and discovery reads
 machine-derived text, so the session's own Write-tool writes are limited to the research notes file
 (`discovery_path`) and `<StateBase>/TODO.md` (in addition to the orchestrator's report, state, log,
-and decision-page outputs and `/discovery:research`'s own research artifact):
+and decision-page outputs and `/discovery:research` (if enabled)'s own research artifact):
 discovery records every proposal in the report and `TODO.md`, and writes no custom check script and
 no catalog overlay entry; deprecations and demotions are proposed in `TODO.md` too. On scheduled
 runs, the structural `permissions.deny` boundary (`scheduled-settings.json`, enforced via

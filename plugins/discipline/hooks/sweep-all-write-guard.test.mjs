@@ -135,7 +135,6 @@ test("main thread writes and normal non-audit writes pass through", (t) => {
   initRepo(repo);
   initRepo(otherRepo);
 
-  // Unarmed: subagent write passes
   const unarmed = runHook(
     {
       session_id: "sess-1",
@@ -149,7 +148,6 @@ test("main thread writes and normal non-audit writes pass through", (t) => {
   assert.equal(unarmed.status, 0);
   assert.equal(unarmed.stdout, "");
 
-  // Armed: main thread (no agent_id) passes
   assert.equal(runCli(["arm", "--cwd", repo], data).status, 0);
   const mainThread = runHook(
     {
@@ -163,7 +161,6 @@ test("main thread writes and normal non-audit writes pass through", (t) => {
   assert.equal(mainThread.status, 0);
   assert.equal(mainThread.stdout, "");
 
-  // Armed: subagent in an unrelated repository passes
   const unrelated = runHook(
     {
       session_id: "sess-1",
@@ -209,14 +206,12 @@ test("verify-and-disarm passes on clean tree, fails when tree mutated, and remov
   assert.equal(clean.status, 0, clean.stderr);
   assert.match(clean.stdout, /verified-clean/);
 
-  // After disarm, subagent write passes again
   const afterDisarm = runHook(
     { session_id: "sess-1", agent_id: "sub-1", cwd: repo, tool_name: "Write", tool_input: { file_path: path.join(repo, "README.md") } },
     data,
   );
   assert.equal(afterDisarm.stdout, "");
 
-  // Arm again, mutate working tree directly, and verify-and-disarm catches it
   assert.equal(runCli(["arm", "--cwd", repo], data).status, 0);
   writeFileSync(path.join(repo, "README.md"), "mutated by rogue fork\n", "utf8");
   const dirty = runCli(["verify-and-disarm", "--cwd", repo], data);
