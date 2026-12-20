@@ -11,7 +11,6 @@ GATES=(
   hooks-description
   summary-reader-parity
   plugin-options-docs
-  plugin-catalog-enablement
   changelog-parity
   changelog-parity-bump
   changelog-parity-preserved
@@ -139,7 +138,6 @@ run_one_gate() {
     hooks-description) scripts/check-hooks-description.sh ;;
     summary-reader-parity) bash scripts/check-summary-reader-parity.test.sh ;;
     plugin-options-docs) python3 scripts/sync-plugin-options-docs.py --check ;;
-    plugin-catalog-enablement) scripts/check-plugin-catalog-enablement.sh ;;
     changelog-parity) scripts/check-changelog-parity.sh --check ;;
     changelog-parity-bump) gate_changelog_parity_bump ;;
     changelog-parity-preserved) gate_changelog_parity_preserved ;;

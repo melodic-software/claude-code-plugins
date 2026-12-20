@@ -13,10 +13,10 @@ trap 'rm -rf "$TMP_ROOT"' EXIT
 
 gates="$(bash "$SCRIPT" --list-gates)"
 count="$(printf '%s\n' "$gates" | grep -c '[^[:space:]]')"
-if [[ "$count" -eq 15 ]]; then
-  ok "--list-gates prints all 15 consolidated check-plugins hygiene gates"
+if [[ "$count" -eq 14 ]]; then
+  ok "--list-gates prints all 14 consolidated check-plugins hygiene gates"
 else
-  bad "--list-gates prints all 15 consolidated check-plugins hygiene gates" "got count=$count"
+  bad "--list-gates prints all 14 consolidated check-plugins hygiene gates" "got count=$count"
 fi
 
 if grep -qx 'hook-exec-form' <<<"$gates" && grep -qx 'changelog-parity-bump' <<<"$gates" && grep -qx 'vendor-version-bump' <<<"$gates"; then

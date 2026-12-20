@@ -20,14 +20,14 @@ ORIGIN="$TMP_ROOT/origin.git"
 BASE="$TMP_ROOT/base"
 TARGET="$TMP_ROOT/formal-skills"
 
-mkdir -p "$SEED/.claude/skills/formal-demo" "$SEED/other"
+mkdir -p "$SEED/scripts/skills/formal-demo" "$SEED/other"
 git_init_test_repo "$SEED" || {
   fail "fixture: init seed"
   test_harness::report
   exit 1
 }
 printf 'base\n' >"$SEED/other/file.txt"
-printf -- '---\nname: formal-demo\ndescription: demo\n---\n' >"$SEED/.claude/skills/formal-demo/SKILL.md"
+printf -- '---\nname: formal-demo\ndescription: demo\n---\n' >"$SEED/scripts/skills/formal-demo/SKILL.md"
 git_test_config "$SEED" add -A
 git_test_config "$SEED" commit -qm "c1"
 git_test_config "$SEED" branch -qM main
@@ -38,7 +38,7 @@ git_test_config "$SEED" commit -qam "c2"
 MAIN_TIP="$(git_test_config "$SEED" rev-parse HEAD)"
 
 git_test_config "$SEED" checkout -qb feat/pr
-printf 'updated\n' >>"$SEED/.claude/skills/formal-demo/SKILL.md"
+printf 'updated\n' >>"$SEED/scripts/skills/formal-demo/SKILL.md"
 git_test_config "$SEED" commit -qam "pr-commit"
 PR_SHA="$(git_test_config "$SEED" rev-parse HEAD)"
 git_test_config "$SEED" checkout -q main
@@ -57,14 +57,14 @@ else
   fail "expected rc=0, got rc=$rc out='$out'"
 fi
 
-if [[ -f "$TARGET/.claude/skills/formal-demo/SKILL.md" ]] && grep -qxF "updated" "$TARGET/.claude/skills/formal-demo/SKILL.md"; then
-  ok "checks out .claude/skills from target commit"
+if [[ -f "$TARGET/scripts/skills/formal-demo/SKILL.md" ]] && grep -qxF "updated" "$TARGET/scripts/skills/formal-demo/SKILL.md"; then
+  ok "checks out scripts/skills from target commit"
 else
-  fail "missing or stale .claude/skills/formal-demo/SKILL.md in $TARGET"
+  fail "missing or stale scripts/skills/formal-demo/SKILL.md in $TARGET"
 fi
 
 if [[ ! -e "$TARGET/other/file.txt" ]]; then
-  ok "sparse-checkout excludes paths outside /.claude/skills/"
+  ok "sparse-checkout excludes paths outside /scripts/skills/"
 else
   fail "unexpected non-skill file checked out in $TARGET"
 fi
@@ -77,7 +77,7 @@ else
 fi
 
 check_out="$(node "$ROOT/plugins/formal-verification/scripts/check.mjs" \
-  --project-dir "$TARGET" --skills-dir .claude/skills --default-ref refs/remotes/origin/main 2>&1 || true)"
+  --project-dir "$TARGET" --skills-dir scripts/skills --default-ref refs/remotes/origin/main 2>&1 || true)"
 if [[ "$check_out" != *"not a git work tree"* && "$check_out" != *"does not resolve to a commit here"* ]]; then
   ok "formal-verification/scripts/check.mjs accepts the materialized worktree and default-ref"
 else

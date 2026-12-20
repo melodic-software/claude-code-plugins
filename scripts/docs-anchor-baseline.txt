@@ -1,7 +1,7 @@
 # Skill and agent files that already linked a docs page with no section anchor
 # when the advisory docs-anchor check of validate-plugin-contracts.mjs landed.
 #
-# The rule: .claude/rules/skill-bodies-state-current-rules.md. A docs-page
+# The rule: docs/review/skills-and-agents.md. A docs-page
 # pointer links the section it rests on (`<url>#<section>`); an upstream issue
 # or a probe needs no anchor.
 #
