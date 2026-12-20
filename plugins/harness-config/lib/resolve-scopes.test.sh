@@ -35,6 +35,7 @@ BASE=/c/work/project
 SHARE=//host/files/project
 up=../
 up3=$up$up$up
+up4=$up3$up
 up5=$up3$up$up
 
 for OSTYPE in msys cygwin linux-gnu darwin24; do
@@ -76,10 +77,10 @@ for OSTYPE in msys cygwin linux-gnu darwin24; do
   judge "$windows" ../../other/mkt "$SHARE"
   judge "$windows" ../../other/mkt "\\\\host\\files\\project"
   judge "$windows" "${up3}host2/files2" "$SHARE"
-  for path in /net /net/host/x /net//host "${up3}net/host/x" a/../../../../net/x /c/a/../../net/x; do
+  for path in /net /net/host/x /net//host "${up3}net/host/x" "a/${up4}net/x" /c/a/../../net/x; do
     judge "$autofs" "$path" "$BASE"
   done
-  for path in /NET/host/x /Network/Servers/host/x /network/servers/host "${up3}Network/Servers/host" b/../../../../NET/x; do
+  for path in /NET/host/x /Network/Servers/host/x /network/servers/host "${up3}Network/Servers/host" "b/${up4}NET/x"; do
     judge "$darwin" "$path" "$BASE"
   done
   for path in /netx/y /Network/x /Network /usr/net/x a/net/b ./net/x "${up}net/x" net/x ../../net/x; do
@@ -92,7 +93,7 @@ for OSTYPE in msys cygwin linux-gnu darwin24; do
   judge "$autofs" ../net/x /deep/link/to/top
   judge "$windows" ../proc/x /deep/link/to/top
   judge local ./net/x /deep/link/to/top
-  for path in /proc/self/root /proc/self/root/net/host /proc/1/cwd/x /proc//self/root "${up3}proc/self/root/x" a/../../../../proc/1/root; do
+  for path in /proc/self/root /proc/self/root/net/host /proc/1/cwd/x /proc//self/root "${up3}proc/self/root/x" "a/${up4}proc/1/root"; do
     judge "$procroot" "$path" "$BASE"
   done
   for path in /proc/self/status /proc/self/rootx /proc/root /proc/self/cwdir; do

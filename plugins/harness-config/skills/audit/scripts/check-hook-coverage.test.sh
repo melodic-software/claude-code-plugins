@@ -573,6 +573,12 @@ assert_eq "case 28: the table is far larger than a pipe buffer, so the reader st
 run "$m" 2>/dev/null | head -n 1 >/dev/null
 rc=${PIPESTATUS[0]}
 assert_exit "case 28: a reader that stops early leaves the complete exit code" 0 "$rc"
+(
+  trap '' PIPE
+  run "$m" 2>/dev/null
+) | head -n 1 >/dev/null
+rc=${PIPESTATUS[0]}
+assert_exit "case 28: an early reader still leaves the complete exit code when SIGPIPE is ignored" 0 "$rc"
 
 m="$(make_machine table-build-crash)"
 hook_file "$m/project/.claude/settings.json" PreToolUse Bash plain.sh

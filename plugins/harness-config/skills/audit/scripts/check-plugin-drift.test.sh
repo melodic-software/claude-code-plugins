@@ -433,7 +433,7 @@ for prefix in "/" ".//" ".\\/" "\\\\"; do
     '.[0].skip_reason == "network path, not checked"'
 done
 
-for os in "linux-gnu \\net\\host\\mkt" "darwin19 \\net\\host\\mkt" "darwin19 \\Network\\Servers\\host\\mkt"; do
+for os in "linux-gnu \\net\\host\\mkt" "darwin19 \\net\\host\\mkt" "darwin19 \\Network\\Servers\\host\\mkt"; do # portability-ok: \S starts Servers in a backslashed path literal, not a regex escape
   CASE_NUM=$((CASE_NUM + 1))
   case_dir=$(make_fixture_dir)
   project_dir=$(make_project_dir "$case_dir")

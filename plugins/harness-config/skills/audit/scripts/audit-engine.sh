@@ -262,7 +262,7 @@ if [[ ! -r "$PRINTABLE_LIB" ]]; then
   echo "ERROR: cannot read $PRINTABLE_LIB; the plugin's shared printable-text library is missing" >&2
   exit 2
 fi
-# shellcheck source=../../../lib/printable.sh
+# shellcheck source=plugins/harness-config/lib/printable.sh
 source "$PRINTABLE_LIB"
 
 FETCH_DOCS="$PLUGIN_ROOT/scripts/fetch-docs.sh"
