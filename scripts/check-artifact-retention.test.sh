@@ -339,6 +339,25 @@ else
   fail "missing package: fixture build failed"
 fi
 
+add_nested_action_upload() {
+  mkdir -p .github/actions/group/nested
+  cat >.github/actions/group/nested/action.yml <<'EOF'
+runs:
+  using: composite
+  steps:
+    - uses: actions/upload-artifact@v7
+      with:
+        name: nested-trace-${{ github.run_id }}
+        path: trace.log
+        retention-days: 7
+EOF
+  edit "$TABLE" 't.families["nested-trace-*"] = { "retention-days": 7, readers: [".github/workflows/build.yml a person reading a trace"], reason: "Manual inspection only.", scan: "none" }'
+}
+
+run_case "an upload inside a nested composite action matches its table row" 0 \
+  "add_nested_action_upload" \
+  "check-artifact-retention: 5 upload step(s) match"
+
 test_harness::assert_unknown_mode "$SUT_SRC"
 
 out="$(bash "$SUT_SRC" --check 2>&1)"
