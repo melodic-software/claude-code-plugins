@@ -394,27 +394,40 @@ def resolve_associated_reactions(
     ]
 
 
+@dataclass(frozen=True)
+class ReviewRequestSignals:
+    review_evidence: list[dict[str, str]] | None = None
+    reaction_signals: list[dict[str, str]] | None = None
+    human_stop_required: bool = False
+    review_trigger_allowed: bool = False
+    branch_behind: bool = False
+    config: ReviewTriggerConfig = DEFAULT_REVIEW_TRIGGER_CONFIG
+
+
+DEFAULT_REVIEW_REQUEST_SIGNALS = ReviewRequestSignals()
+
+
 def classify_review_request(
     pr: dict[str, Any],
     gate: dict[str, Any],
     previous: dict[str, Any],
     observed_at: str,
-    review_evidence: list[dict[str, str]] | None = None,
-    reaction_signals: list[dict[str, str]] | None = None,
-    human_stop_required: bool = False,
-    *,
-    review_trigger_allowed: bool = False,
-    branch_behind: bool = False,
-    config: ReviewTriggerConfig = DEFAULT_REVIEW_TRIGGER_CONFIG,
+    signals: ReviewRequestSignals = DEFAULT_REVIEW_REQUEST_SIGNALS,
 ) -> dict[str, Any]:
     """Advance the review-request state machine for one PR.
 
-    `review_trigger_allowed` is the caller's already-computed mutation-policy
+    `signals.review_trigger_allowed` is the caller's already-computed mutation-policy
     verdict (base repo allowed and not archived); passing it in keeps this
-    module free of any trust-boundary policy import. `branch_behind` is the
+    module free of any trust-boundary policy import. `signals.branch_behind` is the
     caller's `branch_freshness` verdict: a behind head is refreshed before it
     is reviewed, and `request_review.py` rejects one on its live re-check.
     """
+    review_evidence = signals.review_evidence
+    reaction_signals = signals.reaction_signals
+    human_stop_required = signals.human_stop_required
+    review_trigger_allowed = signals.review_trigger_allowed
+    branch_behind = signals.branch_behind
+    config = signals.config
     head_sha = str(pr.get("headRefOid") or "")
     merge_state = str(pr.get("mergeStateStatus") or "").upper()
     mergeable = str(pr.get("mergeable") or "").upper()

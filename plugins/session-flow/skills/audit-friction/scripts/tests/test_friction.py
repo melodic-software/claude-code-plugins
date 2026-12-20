@@ -10,6 +10,7 @@ import sys
 import uuid
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
+from typing import Any
 
 import pytest
 
@@ -104,7 +105,7 @@ def friction_published(tmp_path: Path, *args: str) -> subprocess.CompletedProces
     )
 
 
-def data_of(result: subprocess.CompletedProcess[str]) -> dict:
+def data_of(result: subprocess.CompletedProcess[str]) -> dict[str, Any]:
     return json.loads(result.stdout)["data"]
 
 
@@ -267,7 +268,7 @@ def test_aggregate_groups_next_tools_per_key_and_side():
     assert list(rows[("sub", "denied/hook/g/BLOCKED")]["next_tool"]) == ["Edit"]
 
 
-def load_friction_module():
+def load_friction_module() -> Any:
     import importlib.util
 
     spec = importlib.util.spec_from_file_location(
@@ -606,20 +607,17 @@ def test_cause_maps_events_to_rules(store, tmp_path):
 
 
 def test_cause_hint_names_an_observer_flag_not_an_unmatched_rule():
-    sys.path.insert(0, str(SCRIPTS))
-    import friction as friction_module
-
+    friction_module = load_friction_module()
     assert (
-        friction_module.cause_hint("denied", "observer", set(), [], False) == "observer"
+        friction_module.cause_hint({"kind": "denied", "cause": "observer"}, [])
+        == "observer"
     )
 
 
 def test_cause_hint_names_a_cancelled_call_a_person_interruption():
-    sys.path.insert(0, str(SCRIPTS))
-    import friction as friction_module
-
+    friction_module = load_friction_module()
     assert (
-        friction_module.cause_hint("denied", "cancelled", set(), [], False)
+        friction_module.cause_hint({"kind": "denied", "cause": "cancelled"}, [])
         == "person-interrupted"
     )
 

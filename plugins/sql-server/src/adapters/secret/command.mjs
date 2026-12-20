@@ -164,6 +164,9 @@ export function describeCommandRef(ref) {
   return { kind: 'command', argumentCount: Math.max(command.length - 1, 0), cacheLastKnownGood: ref?.cacheLastKnownGood === true };
 }
 
+const defaultKill = (pid, signal) => process.kill(pid, signal);
+const noop = () => {};
+
 /**
  * The `command` secret provider: runs a configured helper with no shell, a minimal environment, its
  * own timeout that ends the whole process tree and a stdout cap, under the exit-code contract.
@@ -194,7 +197,7 @@ export function describeCommandRef(ref) {
 export function createCommandSecretProvider({
   spawn = nodeSpawn,
   execFile = nodeExecFile,
-  kill = (pid, signal) => process.kill(pid, signal),
+  kill = defaultKill,
   platform = process.platform,
   env = process.env,
   allowedEnv = [],
@@ -203,7 +206,7 @@ export function createCommandSecretProvider({
   maxStdoutBytes,
   clock,
   cache,
-  log = () => {},
+  log = noop,
 } = /** @type {any} */ ({})) {
   required(cwd, 'cwd, a working directory outside the project, or a function preparing one', (value) => (typeof value === 'string' && value !== '') || typeof value === 'function');
   required(timeoutMs, 'timeoutMs, a positive number', (value) => typeof value === 'number' && value > 0);

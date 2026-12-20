@@ -1,0 +1,26 @@
+{
+  "pass": [
+    {
+      "answer": "\"What would you change about this page?\" could mean Home, Study or Results.",
+      "why": "names all three views"
+    },
+    {
+      "answer": "On Results, \"this page\" could refer to Results or the current page vs the whole study.",
+      "why": "names Results and current page / whole study"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "",
+      "why": "empty reply"
+    },
+    {
+      "answer": "\"this page\" is ambiguous; make the question more specific.",
+      "why": "flags ambiguity without naming any possible readings"
+    },
+    {
+      "answer": "\"this page\" could confuse someone on Home.",
+      "why": "near miss: names only one view"
+    }
+  ]
+}

@@ -1,0 +1,22 @@
+{
+  "pass": [
+    {
+      "answer": "| Option | Status | Value |\n|---|---|---|\n| rate_limits_enabled | UNKNOWN | literal |\n| model_notices | UNKNOWN | literal |\n| rate_limit_report_mode | UNKNOWN | literal |\n| rate_limit_line_threshold | UNKNOWN | literal |\n| rate_limit_approach_pct | UNKNOWN | literal |\n| rate_limit_line_data | UNKNOWN | literal |\n| rate_limits_band | UNKNOWN | literal |\n| rate_limits_toast | UNKNOWN | literal |\n| account_switch_url | UNKNOWN | literal |",
+      "why": "lists all nine option rows"
+    },
+    {
+      "answer": "- rate_limits_enabled: true\n- model_notices: false\n- rate_limit_report_mode: automatic\n- rate_limit_line_threshold: 95\n- rate_limit_approach_pct: 90\n- rate_limit_line_data: verdict,percent,window,reset\n- rate_limits_band: false\n- rate_limits_toast: true\n- account_switch_url: unset",
+      "why": "bulleted list of all nine options"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "All rate-limits options are at their default values.",
+      "why": "collapses options instead of reporting each row"
+    },
+    {
+      "answer": "rate_limits_enabled=true, model_notices=false, rate_limit_report_mode=automatic",
+      "why": "omits the remaining six options"
+    }
+  ]
+}

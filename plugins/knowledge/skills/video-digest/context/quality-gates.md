@@ -9,7 +9,7 @@ Binary criteria for `/knowledge:video-digest watch`. A phase is not done when it
 1. Initialize `watch-checklist.md` at skill session start (`init-watch-checklist.js`).
 2. Tick `[ ]` → `[x]` only after **verification evidence**: cite command exit code, artifact path, or verify row on an indented line under the ticked row or in Resume notes (both survive `--force`), or in an adjacent log line. The ticks `init-watch-checklist.js` writes itself (rows 1.1 and 1.3-1.6 when `watch.json` and `selection.json` prove them, Phase 0b as n/a without `source/companion-sources.md`) are allowed: each carries a generated evidence line.
 3. **Blocking verify scripts** must exit 0 before ticking the matching phase-complete box. `watch.json` `status: complete` is written only by `watch-state.js close` (see "Complete slice").
-4. Satisficing ("we have 14 frames, close enough") is a FAIL. Re-run the named phase.
+4. A blocking criterion that is nearly met is not met: re-run the named phase. The two synthesis-count floors (`synthesis-count-floor`, `synthesis-per-hour`) are warn-only, so never promote a weak frame to reach them.
 5. **Synthesis contract:** `context/synthesis-contract.md`: transcript-gap bar, vision-gated names, staged deck-first; overrides count-chasing.
 
 ## Content class → outcome floors
@@ -93,9 +93,11 @@ Host verify scripts prove **traceability and shape** (JSON valid, batch files on
 
 Verify script exit 0 without the spot-check = structural complete only.
 
-## Talking-head-only session gap
+## Talking-head-only and single-visual session gaps
 
 A session that shows only a webcam has no frame worth promoting. Log it in `key-frames/visual-gaps.md` as a table row whose first cell is `talking-head-only` and whose second cell holds the session name exactly as `research/claim-inventory.md` heads it (case-insensitive): `| talking-head-only | Closing | webcam only |`. `expand-visual-gaps.js` rewrites the whole file and keeps no existing rows, so add the row only after the last run of that script (Phase 6 pass 3), and re-check it whenever the script reruns. That row satisfies `session-visual-coverage` and `session-synthesis-depth` for that session. A session with neither a promoted frame nor such a row still fails both. The row never licenses promoting a talking-head-only frame (`synthesis-contract.md`).
+
+A session that genuinely displays only one unique visual (for example, a podcast chapter showing a single architecture diagram) can declare `| single-visual-session | <session name> | <note> |` in `key-frames/visual-gaps.md`. Once that session has at least one promoted synthesis frame, the row satisfies `session-synthesis-depth` without forcing duplicate promotions. A `single-visual-session` row with zero promoted frames still fails both `session-visual-coverage` and `session-synthesis-depth`, keeping talking-head rejection intact.
 
 ## Research gate (host verify script)
 

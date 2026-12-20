@@ -53,6 +53,7 @@ from babysit_merge_policy_fixtures import (  # noqa: E402
     file_payload,
     standards_cleared,
 )
+from babysit_util import CommandOptions  # noqa: E402
 
 
 class ConcernValuesAnswers(unittest.TestCase):
@@ -65,11 +66,11 @@ class ConcernValuesAnswers(unittest.TestCase):
         self.fail = False
         real = policy.run_command
 
-        def counting(argv: list[str], **kwargs: Any) -> Any:
+        def counting(argv: list[str], options: Any) -> Any:
             self.argvs.append(argv)
             if self.fail:
                 raise OSError("reader unavailable")
-            return real(argv, **kwargs)
+            return real(argv, options)
 
         patcher = mock.patch.object(policy, "run_command", counting)
         patcher.start()
@@ -223,7 +224,7 @@ class FileContents(unittest.TestCase):
         policy._TEXT_AT.clear()
         self.addCleanup(policy._TEXT_AT.clear)
 
-    def changed(self, path: str, **kw: Any) -> policy.ChangedFile:
+    def changed(self, path: str, **kw: Any) -> Any:
         fields = {
             "previous_path": None, "status": "modified", "additions": 1,
             "deletions": 0, "has_patch": True, "mode": "100644", **kw,
@@ -295,6 +296,45 @@ class FileContents(unittest.TestCase):
         out, _ = self.read([skill], texts)
         self.assertIsNone(out[0].contents)
         self.assertIn("TypeError", out[0].contents_error)
+
+    def test_a_called_workflow_the_change_leaves_is_read_at_the_base(self) -> None:
+        caller: Any = self.changed(
+            ".github/workflows/ci.yml",
+            contents=(
+                "jobs:\n  a:\n    uses: ./.github/workflows/leg.yml\n    with:\n      m: x\n",
+                "jobs:\n  a:\n    uses: ./.github/workflows/leg.yml@main\n    with:\n      m: x\n"
+                "  b:\n    uses: ./.github/workflows/gone.yml\n    with:\n      m: x\n",
+            ),
+        )
+        texts: dict[tuple[str, str], str | Exception] = {
+            (".github/workflows/leg.yml", "b" * 40): "leg",
+            (".github/workflows/gone.yml", "b" * 40): TypeError("bad payload"),
+        }
+        calls: list[tuple[str, str]] = []
+
+        def file_at(owner: str, name: str, path: str, sha: str) -> str:
+            calls.append((path, sha))
+            found = texts[(path, sha)]
+            if isinstance(found, Exception):
+                raise found
+            return found
+
+        policy_mod: Any = policy
+        with mock.patch.object(policy, "_file_at", side_effect=file_at):
+            out: Any = policy_mod.called_texts("o/r", self.PR, (caller,))
+            no_base: Any = policy_mod.called_texts("o/r", {"base": {}}, (caller,))
+        self.assertEqual(
+            out,
+            (
+                (".github/workflows/gone.yml", None),
+                (".github/workflows/leg.yml", "leg"),
+            ),
+        )
+        self.assertEqual({sha for _, sha in calls}, {"b" * 40})
+        self.assertEqual(
+            no_base,
+            ((".github/workflows/gone.yml", None), (".github/workflows/leg.yml", None)),
+        )
 
     def test_the_logged_path_cannot_start_a_workflow_command(self) -> None:
         path = ".github/workflows/a\n::set-output name=dispatch::true\nb.yml"
@@ -752,7 +792,7 @@ class ListedBaseTip(unittest.TestCase):
         self.endpoint = f"repos/{REPO}/git/ref/heads/main"
         self.gh.rest[self.endpoint] = {"object": {"sha": self.OTHER}}
         self.enterContext(mock.patch.dict(os.environ, {"GH_HOST": "github.com"}))
-        self.runs: list[tuple[list[str], dict[str, Any]]] = []
+        self.runs: list[tuple[list[str], CommandOptions]] = []
         self.answer: Any = subprocess.CompletedProcess([], 0, self.only_main, "")
 
     def test_the_fixtures_are_the_listings_they_name(self) -> None:
@@ -774,9 +814,9 @@ class ListedBaseTip(unittest.TestCase):
         self.assertEqual(self.reads(), 0)
 
     def run_git(
-        self, argv: list[str], **kwargs: Any
+        self, argv: list[str], options: CommandOptions
     ) -> subprocess.CompletedProcess[str]:
-        self.runs.append((argv, kwargs))
+        self.runs.append((argv, options))
         if isinstance(self.answer, BaseException):
             raise self.answer
         return self.answer
@@ -791,7 +831,7 @@ class ListedBaseTip(unittest.TestCase):
     def test_a_listed_tip_answers_with_no_rest_read(self) -> None:
         self.assertEqual(self.tip(), self.sha)
         self.assertEqual(self.reads(), 0)
-        [(argv, kwargs)] = self.runs
+        [(argv, options)] = self.runs
         self.assertEqual(
             argv,
             [
@@ -803,10 +843,10 @@ class ListedBaseTip(unittest.TestCase):
             ]
             + ["refs/heads/main", "refs/tags/main"],
         )
-        self.assertEqual(kwargs["allowed_executables"], ("git",))
-        self.assertEqual(kwargs["env_overrides"], {"GIT_TERMINAL_PROMPT": "0"})
-        self.assertFalse(kwargs["check"])
-        self.assertGreater(kwargs["timeout_seconds"], 0)
+        self.assertEqual(options.allowed_executables, ("git",))
+        self.assertEqual(options.env_overrides, {"GIT_TERMINAL_PROMPT": "0"})
+        self.assertFalse(options.check)
+        self.assertGreater(options.timeout_seconds, 0)
 
     def test_a_failed_listing_reads_over_rest(self) -> None:
         for answer in (

@@ -61,7 +61,7 @@ import {
   UnsupportedSourceError,
 } from "../adapters/adapter-contract.js";
 import { acquireMedia, resolveSourceAdapter } from "../adapters/registry.js";
-import { portableTargetName } from "../lib/portable-target.js";
+import { parseTargetArgs } from "../lib/portable-target.js";
 import { runMain } from "../lib/run-main.js";
 import { LANES, lanePath } from "../lib/slice-lanes.js";
 import {
@@ -123,7 +123,7 @@ export async function runWatchCli(argv) {
   const url = argv[2];
   if (!url || url.startsWith("--")) {
     writeStderr(
-      "Usage: node watch/run-watch.js <video-url> [--skip-research] [--target <repo>] [--recover <slice-dir>]",
+      "Usage: node watch/run-watch.js <video-url> [--skip-research] [--target <repo|corpus-only>]... [--recover <slice-dir>]",
     );
     return 1;
   }
@@ -141,18 +141,12 @@ export async function runWatchCli(argv) {
   }
 
   const skipResearch = argv.includes("--skip-research");
-  const targetIndex = argv.indexOf("--target");
-  if (targetIndex !== -1 && !argv[targetIndex + 1]) {
-    writeStderr("`--target` requires a value");
+  const targetArg = parseTargetArgs(argv);
+  if (!targetArg.ok) {
+    writeStderr(targetArg.error);
     return 1;
   }
-  let target;
-  try {
-    target = targetIndex !== -1 ? portableTargetName(argv[targetIndex + 1]) : undefined;
-  } catch (error) {
-    writeStderr(error instanceof Error ? error.message : String(error));
-    return 1;
-  }
+  const { target, targets } = targetArg;
   const strategyArg = parseTranscriptStrategyOverride(argv);
   if (!strategyArg.ok) {
     writeStderr(strategyArg.error);
@@ -212,6 +206,7 @@ export async function runWatchCli(argv) {
       adapter,
       skipResearch,
       target,
+      targets,
       strategyArg,
       maxFrameGapSec,
       captionWaitDeadline,
@@ -306,6 +301,7 @@ function trackChildren(temp) {
  *   adapter: import('../adapters/adapter-contract.js').SourceAdapter,
  *   skipResearch: boolean,
  *   target: string|undefined,
+ *   targets: string[]|undefined,
  *   strategyArg: { override: import('../adapters/adapter-contract.js').TranscriptStrategy | null },
  *   maxFrameGapSec: number|undefined,
  *   captionWaitDeadline: string|null,
@@ -318,6 +314,7 @@ async function watchUrl({
   adapter,
   skipResearch,
   target,
+  targets,
   strategyArg,
   maxFrameGapSec,
   captionWaitDeadline,
@@ -399,6 +396,7 @@ async function watchUrl({
     sourceUrl: url,
     title: metadata.title,
     target,
+    targets,
     sourceMetadata: sourceMetadataSubset(metadata),
     maxFrameGapSec,
     timeRange,

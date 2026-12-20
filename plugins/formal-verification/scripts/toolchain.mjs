@@ -8,7 +8,7 @@ import { parseArgs } from "node:util";
 import { droppedLine, resolveSettings } from "./settings.mjs";
 
 const here = dirname(fileURLToPath(import.meta.url));
-const USAGE = "usage: toolchain.mjs <check|resolve|install model-checker|install renderer> [--data-dir D] [--jar F] [--java F] [--runtime F] [--project-dir P]";
+const USAGE = "usage: toolchain.mjs <check|check-jar|resolve|install model-checker|install renderer> [--data-dir D] [--jar F] [--java F] [--runtime F] [--project-dir P]";
 
 export const RELEASES = JSON.parse(readFileSync(join(here, "..", "releases.json"), "utf8"));
 export const MAX_DOWNLOAD_BYTES = 100 * 1024 * 1024;
@@ -91,24 +91,7 @@ function probeRuntime(runtime) {
   return { found: true, detail: `${runtime} ${line}` };
 }
 
-export function inspect({ dataDir, jar, java, runtime, settings: s, releases = RELEASES }) {
-  const rows = [];
-  const add = (status, id, detail) => rows.push({ status, id, detail });
-
-  let rt;
-  for (const candidate of runtime ? [runtime] : ["node", "bun", "deno"]) if ((rt = probeRuntime(candidate)).found) break;
-  const none = runtime ? rt.detail : "no Node, Bun or Deno on PATH runs it";
-  add(rt.found ? "PASS" : "FAIL", "script-runtime", rt.found ? rt.detail : `${none}; the chart scripts need ${RUNTIMES}. Install one, or set the script_runtime option.`);
-
-  if (!/^[0-9]+$/.test(s.java.min_version)) throw new Error(`java.min_version ${JSON.stringify(s.java.min_version)} is not a Java major version.`);
-  if (!/^[1-9][0-9]*[kKmMgG]?$/.test(s.bounds.heap)) throw new Error(`bounds.heap ${JSON.stringify(s.bounds.heap)} is not a Java heap size such as 4g.`);  const j = java ?? "java";
-  const pj = probeJava(j);
-  const min = Number(s.java.min_version);
-  if (!pj.found) add("FAIL", "java", `${pj.detail}. Install Java ${min} or later (for example ${s.java.distribution}), or set the java option. The plugin never installs Java.`);
-  else if (pj.major === null) add("INFO", "java", `${j}: could not read its version; Java ${min} or later is needed.`);
-  else if (pj.major < min) add("FAIL", "java", `${j} is Java ${pj.major}; Java ${min} or later is needed.`);
-  else add("PASS", "java", `${j} (Java ${pj.major})`);
-
+export function inspectModelChecker({ dataDir, jar, settings: s, releases = RELEASES }) {
   let installed = null;
   let pin = null;
   let unpinned = null;
@@ -119,11 +102,47 @@ export function inspect({ dataDir, jar, java, runtime, settings: s, releases = R
     unpinned = error.message;
   }
   const theJar = jar ?? installed;
-  if (!jar && unpinned) add("FAIL", "model-checker", unpinned);
-  else if (!theJar) add("FAIL", "model-checker", "No jar: pass --data-dir or set the model_checker_jar option.");
-  else if (!existsSync(theJar)) add("FAIL", "model-checker", `${theJar} is missing. Type /formal-verification:setup apply install-model-checker, or set the model_checker_jar option.`);
-  else if (theJar === installed && sha256(theJar) !== pin.sha256) add("FAIL", "model-checker", `${theJar} does not match the pinned sha256. Type /formal-verification:setup apply install-model-checker to replace it.`);
-  else add("PASS", "model-checker", theJar);
+  if (!jar && unpinned) return { status: "FAIL", id: "model-checker", detail: unpinned, jar: theJar };
+  if (!theJar) return { status: "FAIL", id: "model-checker", detail: "No jar: pass --data-dir or set the model_checker_jar option.", jar: theJar };
+  if (!existsSync(theJar))
+    return {
+      status: "FAIL",
+      id: "model-checker",
+      detail: `${theJar} is missing. Type /formal-verification:setup apply install-model-checker, or set the model_checker_jar option.`,
+      jar: theJar,
+    };
+  if (theJar === installed && sha256(theJar) !== pin.sha256)
+    return {
+      status: "FAIL",
+      id: "model-checker",
+      detail: `${theJar} does not match the pinned sha256. Type /formal-verification:setup apply install-model-checker to replace it.`,
+      jar: theJar,
+    };
+  return { status: "PASS", id: "model-checker", detail: theJar, jar: theJar };
+}
+
+export function inspect({ dataDir, jar, java, runtime, settings: s, releases = RELEASES }) {
+  const rows = [];
+  const add = (status, id, detail) => rows.push({ status, id, detail });
+
+  let rt;
+  for (const candidate of runtime ? [runtime] : ["node", "bun", "deno"]) if ((rt = probeRuntime(candidate)).found) break;
+  const none = runtime ? rt.detail : "no Node, Bun or Deno on PATH runs it";
+  add(rt.found ? "PASS" : "FAIL", "script-runtime", rt.found ? rt.detail : `${none}; the chart scripts need ${RUNTIMES}. Install one, or set the script_runtime option.`);
+
+  if (!/^[0-9]+$/.test(s.java.min_version)) throw new Error(`java.min_version ${JSON.stringify(s.java.min_version)} is not a Java major version.`);
+  if (!/^[1-9][0-9]*[kKmMgG]?$/.test(s.bounds.heap)) throw new Error(`bounds.heap ${JSON.stringify(s.bounds.heap)} is not a Java heap size such as 4g.`);
+  const j = java ?? "java";
+  const pj = probeJava(j);
+  const min = Number(s.java.min_version);
+  if (!pj.found) add("FAIL", "java", `${pj.detail}. Install Java ${min} or later (for example ${s.java.distribution}), or set the java option. The plugin never installs Java.`);
+  else if (pj.major === null) add("INFO", "java", `${j}: could not read its version; Java ${min} or later is needed.`);
+  else if (pj.major < min) add("FAIL", "java", `${j} is Java ${pj.major}; Java ${min} or later is needed.`);
+  else add("PASS", "java", `${j} (Java ${pj.major})`);
+
+  const mc = inspectModelChecker({ dataDir, jar, settings: s, releases });
+  const theJar = mc.jar;
+  add(mc.status, mc.id, mc.detail);
 
   const r = s.renderer;
   let pkg = null;
@@ -216,11 +235,16 @@ async function main(argv) {
     jar: unset(o.jar) ? null : o.jar,
     java: unset(o.java) ? null : o.java,
     runtime: unset(o.runtime) ? null : o.runtime,
-    settings: settings(o["project-dir"] ?? process.cwd()),
+    settings: settings(unset(o["project-dir"]) ? process.cwd() : o["project-dir"]),
   };
   if (mode === "install") {
     console.log(await install(what, opts));
     return 0;
+  }
+  if (mode === "check-jar") {
+    const row = inspectModelChecker(opts);
+    console.log(`${row.status}\t${row.id}\t${row.detail}`);
+    return row.status === "PASS" ? 0 : 1;
   }
   if (mode !== "check" && mode !== "resolve") throw new Error(USAGE);
   const found = inspect(opts);

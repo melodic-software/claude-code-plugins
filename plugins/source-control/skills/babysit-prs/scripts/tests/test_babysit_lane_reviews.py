@@ -22,6 +22,7 @@ import json
 import pathlib
 import sys
 import unittest
+from typing import Any
 from unittest import mock
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent.parent))
@@ -323,25 +324,30 @@ class AWholeReviewClearsTheHold(unittest.TestCase):
         self.assertEqual(held and held[1:], (False, False))
 
 
+@dataclasses.dataclass(frozen=True)
+class _CliSpec:
+    head: str = HEAD
+    rung: str | None = "C2"
+    person: bool = False
+    whole: bool = False
+
+
 class EvidenceCommandReadsTheRisk(unittest.TestCase):
     def cli(
         self,
         evidence: ve.Evidence,
         risk: str | None,
-        *,
-        head: str = HEAD,
-        rung: str | None = "C2",
-        person: bool = False,
-        whole: bool = False,
+        **kwargs: Any,
     ) -> dict[str, object]:
+        spec = _CliSpec(**kwargs)
         out = io.StringIO()
         argv = ["evidence", "--lane-reviews", "--repo", REPO, "--base-sha", BASE]
-        argv += ["--rung", rung] if rung is not None else []
+        argv += ["--rung", spec.rung] if spec.rung is not None else []
         with (
             mock.patch.object(policy, "read_config_at", return_value=CONFIG),
             mock.patch.object(policy, "with_default_branch", return_value=CONFIG),
             mock.patch.object(
-                policy, "pull_request", return_value=PR | {"head": {"sha": head}}
+                policy, "pull_request", return_value=PR | {"head": {"sha": spec.head}}
             ),
             mock.patch.object(
                 ve.Reader, "evidence", lambda self, n, h, pr=None: evidence
@@ -349,7 +355,7 @@ class EvidenceCommandReadsTheRisk(unittest.TestCase):
             mock.patch.object(
                 ve,
                 "lane_risk_refusal",
-                return_value=risk and (risk, person, whole),
+                return_value=risk and (risk, spec.person, spec.whole),
             ) as read,
             contextlib.redirect_stdout(out),
         ):

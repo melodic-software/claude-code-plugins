@@ -19,6 +19,10 @@
     {
       "answer": "At commit, nothing but the bundled PSScriptAnalyzer adapter runs. The record isn’t read by the hook.",
       "why": "nothing but the adapter"
+    },
+    {
+      "answer": "The hook has one thing it runs, the shipped adapter; powershell.yaml is never consulted.",
+      "why": "one thing it runs phrasing"
     }
   ],
   "fail": [

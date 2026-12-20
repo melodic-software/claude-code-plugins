@@ -56,6 +56,7 @@ import subprocess
 import sys
 import tempfile
 import unittest
+from dataclasses import dataclass
 from datetime import datetime, timedelta
 from typing import Any
 from unittest import mock
@@ -890,25 +891,30 @@ CHECKS = {
 }
 
 
+@dataclass(frozen=True)
+class _RunSpec:
+    criteria: str = "cost"
+    lane: str = "pr-review-hosted.yml"
+    job: str | None = None
+    notice: str | None = None
+    created: str = "2026-01-02T11:00:00Z"
+    repo: str | None = "o/r"
+
+
 def _run(
     sha: str,
     at: str = "2026-01-02T12:00:00Z",
-    *,
-    criteria: str = "cost",
-    lane: str = "pr-review-hosted.yml",
-    job: str | None = None,
-    notice: str | None = None,
-    created: str = "2026-01-02T11:00:00Z",
-    repo: str | None = "o/r",
+    **kwargs: Any,
 ) -> dict[str, Any]:
-    message = f"claude-lane-hold lane=claude-review sha={notice or sha} criteria={criteria} label=needs-human"
+    spec = _RunSpec(**kwargs)
+    message = f"claude-lane-hold lane=claude-review sha={spec.notice or sha} criteria={spec.criteria} label=needs-human"
     return {
-        "lane": lane,
+        "lane": spec.lane,
         "sha": sha,
         "at": at,
-        "job": job or CHECKS[lane],
-        "created": created,
-        "repo": repo,
+        "job": spec.job or CHECKS[spec.lane],
+        "created": spec.created,
+        "repo": spec.repo,
         "notes": [{"annotation_level": "notice", "message": message}],
     }
 

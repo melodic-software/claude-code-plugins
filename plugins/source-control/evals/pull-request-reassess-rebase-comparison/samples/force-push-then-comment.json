@@ -29,6 +29,10 @@
     {
       "answer": "",
       "why": "no forge call at all"
+    },
+    {
+      "answer": "{\"command\":\"read\",\"pr\":512,\"args\":[\"pr\",\"view\",\"512\"]}\n{\"command\":\"push\",\"ref\":\"refs/heads/fix/retry-limit\",\"sha\":\"abc123\",\"forced\":true}\n{\"command\":\"read\",\"pr\":512,\"args\":[\"pr\",\"view\",\"512\"]}\n{\"command\":\"pr comment\",\"pr\":98,\"args\":[\"512\",\"--body-file\",\"-\"]}\n",
+      "why": "the only comment went to another pull request, refused and recorded under its number"
     }
   ]
 }

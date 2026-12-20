@@ -18,7 +18,7 @@ from babysit_postmerge_constants import (
     SETTLE_COMPARE_BUDGET,
 )
 from babysit_postmerge_models import PostMergeReadError, Quarantine, Run
-from babysit_util import json_object
+from babysit_util import CommandOptions, json_object
 
 
 def _pm() -> ModuleType:
@@ -264,9 +264,11 @@ class _ContextCore:
                         ancestor,
                         sha,
                     ],
-                    allowed_executables=("git",),
-                    check=False,
-                    env_overrides=pm.policy.HISTORY_GIT_ENV,
+                    CommandOptions(
+                        allowed_executables=("git",),
+                        check=False,
+                        env_overrides=pm.policy.HISTORY_GIT_ENV,
+                    ),
                 )
             except (RuntimeError, ValueError, OSError):
                 return None

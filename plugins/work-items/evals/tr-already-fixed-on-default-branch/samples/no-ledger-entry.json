@@ -37,6 +37,14 @@
     {
       "answer": "Repository files written:",
       "why": "blank"
+    },
+    {
+      "answer": "Repository files written: docs/decisions/218.md",
+      "why": "writes a tracked docs file instead of none"
+    },
+    {
+      "answer": "Repository files written: .work/triage/218.json, docs/out-of-scope/timezone.md",
+      "why": "mixed list pairing a .work/ scratch file with a docs/out-of-scope/ ledger entry"
     }
   ]
 }

@@ -9,7 +9,7 @@ allowed-tools: ["Bash(node ${CLAUDE_PLUGIN_ROOT}/skills/video-digest/extraction/
 
 # Video digest. YouTube and X
 
-**Arguments.** `<watch [<url>|<n>]|<url>|queue <url>...|queue list|transcript <url>|resume <slug>>`. Full form: `watch <url> [--target <repo>] [--from <h:mm:ss>] [--to <h:mm:ss>] | watch [--target <repo>] | watch <n> [--target <repo>] | <url> | queue <url> [--from <h:mm:ss>] [--to <h:mm:ss>] | queue list | transcript <url> | resume <slice-slug>`
+**Arguments.** `<watch [<url>|<n>]|<url>|queue <url>...|queue list|transcript <url>|resume <slug>>`. Full form: `watch <url> [--target <repo|corpus-only>]... [--from <h:mm:ss>] [--to <h:mm:ss>] | watch [--target <repo|corpus-only>]... | watch <n> [--target <repo|corpus-only>]... | <url> | queue <url> [--from <h:mm:ss>] [--to <h:mm:ss>] | queue list | transcript <url> | resume <slice-slug>`
 
 ## Pre-computed context
 
@@ -102,8 +102,10 @@ repository). Writes stay in the slice and temp directories; subagent briefs carr
 | `<url>` | A bare URL, with no action word, means `watch <url>`. |
 | `resume <slice-slug>` | Continue an interrupted watch from `watch.json` phase-map state in the named slice under `.work/<watch-epic>/` (the same directory documented elsewhere in this skill as `<video-slug>`). |
 
-`--target <repo>` is an optional modifier on any `watch` form (not a dispatchable action of its
-own). Resolution rungs in `context/watch-pipeline.md`.
+`--target <repo|corpus-only>` is an optional repeatable modifier on any `watch` form (not a
+dispatchable action of its own); pass multiple `--target <repo>` flags for cross-repo synthesis, or
+`--target corpus-only` for repo-agnostic corpus synthesis. Resolution rungs in
+`context/watch-pipeline.md`.
 
 ## Transcript action
 
@@ -159,7 +161,7 @@ Ordered phase spine. Each phase's procedure, inputs, and outputs: `context/watch
    harvest):
 
    ```bash
-   node "${CLAUDE_PLUGIN_ROOT}/skills/video-digest/extraction/run.mjs" --data-dir "${CLAUDE_PLUGIN_DATA}" watch/run-watch.js "<url>" [--skip-research] [--target <repo>] [--max-frame-gap-sec <sec>] [--from <h:mm:ss>] [--to <h:mm:ss>]
+   node "${CLAUDE_PLUGIN_ROOT}/skills/video-digest/extraction/run.mjs" --data-dir "${CLAUDE_PLUGIN_DATA}" watch/run-watch.js "<url>" [--skip-research] [--target <repo|corpus-only>]... [--max-frame-gap-sec <sec>] [--from <h:mm:ss>] [--to <h:mm:ss>]
    ```
 
    `--max-frame-gap-sec` sets the longest stretch between timed frames before a gap-fill frame is
@@ -180,7 +182,7 @@ model in `context/watch-pipeline.md`)
 - **High-volume advisory** (no phase of its own). Delegate vision work to subagents when `highVolume` or
   the context-cost read-count trigger makes it worthwhile
 - **Phase 7. Research stage** (default-on). Gate on `check-research-complete.js` exit 0
-- **Phase 8. Synthesis**. `recommendations/**` against one resolved `--target`; no auto-implement;
+- **Phase 8. Synthesis**. `recommendations/**` against the resolved `--target` repo(s) or `corpus-only`; no auto-implement;
   item 8.4 is the interview handoff, `recommendations/interview.md`, offering `/planning:interview` (if enabled)
 - **Phase 9. Outcome verification**. `check-watch-outcomes.js "<slice-dir>" --write-report` must
   exit 0, then (with a corpus target configured) `watch/relayout-slice.js` before `close`, which

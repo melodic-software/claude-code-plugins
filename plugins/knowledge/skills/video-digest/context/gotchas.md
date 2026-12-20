@@ -40,7 +40,9 @@ To stage on a larger disk, set `TMPDIR` (on Windows, `TEMP`) to a directory ther
 
 ## Video download blocked (HTTP 403 on the media stream)
 
-Captions and metadata can come through while the video itself is refused: yt-dlp fetches the caption track and then fails the media download with HTTP 403. YouTube applies this most to requests from datacenter IP ranges, so a cloud container sees it where a home connection does not. The full acquisition runs the video pass first, so `run-watch.js` exits non-zero before any slice is written, and the watch stops there ("No video, no watch" in `SKILL.md`). The fix path, in order:
+Captions and metadata can come through while the video itself is refused: yt-dlp fetches the caption track and then fails the media download with HTTP 403. First check whether stderr reports `n challenge solving failed` (or `preflight.mjs` reports `yt-dlp-ejs: MISSING`): that is a missing local YouTube JS challenge solver, not a datacenter IP block. Install `yt-dlp[default]` or `yt-dlp-ejs` locally (never auto-enable `--remote-components ejs:github`) and re-run.
+
+When `yt-dlp-ejs` is present and HTTP 403 still occurs, YouTube applies this most to requests from datacenter IP ranges, so a cloud container sees it where a home connection does not. The full acquisition runs the video pass first, so `run-watch.js` exits non-zero before any slice is written, and the watch stops there ("No video, no watch" in `SKILL.md`). The fix path, in order:
 
 1. Update yt-dlp to the [current release](https://github.com/yt-dlp/yt-dlp/releases) and run the watch again. A media-fragment 403 is first treated as a stale client: an aging build failed this way where a newer one succeeded ([#6048](https://github.com/melodic-software/claude-code-plugins/issues/6048)).
 2. Still 403 on the current release: run the watch from a machine whose connection YouTube serves, such as a local session.

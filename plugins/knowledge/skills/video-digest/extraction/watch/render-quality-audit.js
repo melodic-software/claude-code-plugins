@@ -11,6 +11,7 @@ import path from "node:path";
 import { isMainModule } from "@melodic/video-digestion/shared/main-module";
 import { writeStderr, writeStdout } from "@melodic/video-digestion/shared/terminal";
 
+import { escapeGfmTableCell } from "../lib/gfm-table.js";
 import { LANES, lanePath } from "../lib/slice-lanes.js";
 import { readLaneJson } from "../lib/watch-frame-index.js";
 
@@ -33,7 +34,9 @@ export function renderQualityAudit(sliceDir) {
   ];
 
   for (const file of doc.files) {
-    lines.push(`| ${file.name} | ${file.pass ? "yes" : "no"} | ${file.note ?? ""} |`);
+    lines.push(
+      `| ${escapeGfmTableCell(file.name)} | ${file.pass ? "yes" : "no"} | ${escapeGfmTableCell(file.note)} |`,
+    );
   }
 
   lines.push(
