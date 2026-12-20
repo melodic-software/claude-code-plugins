@@ -456,10 +456,10 @@ def main() -> int:
             )
 
         excluded["generated"] = len(counted_generated)
-        for reason in ("managed", "generated", "path", "empty"):
-            records.append(
-                {"kind": "excluded", "reason": reason, "count": excluded[reason]}
-            )
+        records.extend(
+            {"kind": "excluded", "reason": reason, "count": excluded[reason]}
+            for reason in ("managed", "generated", "path", "empty")
+        )
     finally:
         for reader in readers.values():
             reader.close()

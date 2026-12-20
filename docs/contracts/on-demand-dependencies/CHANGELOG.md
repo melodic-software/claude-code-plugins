@@ -4,6 +4,13 @@ Notable changes to the on-demand dependency contract. The contract is versioned 
 stamp in `README.md` (SemVer). A `[SPEC]` rule that tightens is a major bump; a new rule, exception
 or adopter is a minor bump; wording is a patch.
 
+## [2.5.0] - 2026-12-20
+
+- **Exceptions**: remove the `explainer-video` ManimCE source-build exception (`srt`, `pycairo`,
+  `manimpango`) now that `explainer-video` installs Playwright wheels only.
+- **Adoption**: update `explainer-video` from ManimCE to Playwright (Python 3.12 or later,
+  wheels only, `stills.py`).
+
 ## [2.4.1] - 2026-11-04
 
 - **Verification record:** the uninstall row points at the section that lists when the data directory

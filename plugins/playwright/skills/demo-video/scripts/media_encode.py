@@ -8,7 +8,6 @@ run(args, cwd=None, report=False, text=True, timeout=None)
                                                  filters that print to stderr); EncodeError carries stderr;
                                                  a timeout raises subprocess.TimeoutExpired.
 probe(args)                                      ffprobe -v error ARGS -> stdout; EncodeError as run.
-mux(video, audio, captions, out, profile)        a finished video stream with narration and a soft caption track.
 assemble_audio(wav, segments, out)               narration slices and silences, in order, as one WAV.
 stills(frames, out, options=None)                held frames -> one video, keyframe per frame, captions burned
                                                  from ass and kept soft from srt; encoded once.
@@ -34,11 +33,6 @@ class StillsOptions:
 
 _SOFT = ["-c:s", "mov_text", "-metadata:s:s:0", "language=eng"]
 PROFILES: dict[str, dict[str, Any]] = {
-    "explainer-manim": {
-        "video": ["-c:v", "copy"],
-        "audio": ["-c:a", "aac"],
-        "subtitle": _SOFT,
-    },
     "reviewer-stills": {
         "fps": 30,
         "video": [
@@ -144,30 +138,6 @@ def probe(args):
         ),
         "ffprobe",
     ).stdout
-
-
-def mux(video, audio, captions, out, profile="explainer-manim"):
-    p = PROFILES[profile]
-    return run(
-        [
-            "-i",
-            video,
-            "-i",
-            audio,
-            "-i",
-            captions,
-            "-map",
-            "0:v:0",
-            "-map",
-            "1:a:0",
-            "-map",
-            "2:s:0",
-            *p["video"],
-            *p["audio"],
-            *p["subtitle"],
-            out,
-        ]
-    )
 
 
 def assemble_audio(wav, segments, out):

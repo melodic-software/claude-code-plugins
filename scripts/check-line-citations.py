@@ -244,11 +244,11 @@ def ratchet(tracked: frozenset) -> list:
             ceilings[fields[0]] = int(fields[1])
 
     docs = sorted(p for p in tracked if p.startswith("docs/") and p.endswith(".md"))
-    for glob in exempt:
-        if not any(fnmatchcase(p, glob) for p in docs):
-            findings.append(
-                f"{RATCHET_EXEMPT}: stale entry {glob}: it matches no tracked docs file; remove it"
-            )
+    findings.extend(
+        f"{RATCHET_EXEMPT}: stale entry {glob}: it matches no tracked docs file; remove it"
+        for glob in exempt
+        if not any(fnmatchcase(p, glob) for p in docs)
+    )
     counts = {}
     for path in docs:
         if any(fnmatchcase(path, glob) for glob in exempt):

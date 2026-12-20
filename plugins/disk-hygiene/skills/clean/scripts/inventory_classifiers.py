@@ -666,9 +666,7 @@ class SupersededVersionClassifier:
             if parent.name in {"versions", "releases", "bin"}
             else parent.name
         )
-        links = dict(self._launcher_links)
-        for target_real, link_path in _link_targets((parent, parent.parent)).items():
-            links[target_real] = link_path
+        links = {**self._launcher_links, **_link_targets((parent, parent.parent))}
 
         out: dict[str, Classification] = {}
         for _, name, path in versions:

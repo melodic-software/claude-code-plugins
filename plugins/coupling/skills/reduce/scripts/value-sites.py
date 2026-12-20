@@ -450,11 +450,11 @@ def tracked(root: Path, prefixes: list[str]) -> list[str]:
     if proc.returncode != 0:
         raise UsageError(f"not a git work tree: {root}")
     wanted = normalize_prefixes(prefixes)
-    files = []
-    for rel in proc.stdout.decode("utf-8", "surrogateescape").split("\0"):
-        if rel and matches_prefixes(rel, wanted) and (root / rel).is_file():
-            files.append(rel)
-    return files
+    return [
+        rel
+        for rel in proc.stdout.decode("utf-8", "surrogateescape").split("\0")
+        if rel and matches_prefixes(rel, wanted) and (root / rel).is_file()
+    ]
 
 
 ASCII_UNICODE_FOLD: dict[str, str] = {

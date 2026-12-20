@@ -149,11 +149,11 @@ def report(result: dict) -> str:
         "A driven pull request matches at least one feature; each one is one capture.",
         "",
     ]
-    for name in ("current", "wider"):
-        lines.append(
-            f"{name}: {t[name]['prs_driven']} of {n} pull requests driven, "
-            f"{t[name]['features_driven']} feature drives"
-        )
+    lines.extend(
+        f"{name}: {t[name]['prs_driven']} of {n} pull requests driven, "
+        f"{t[name]['features_driven']} feature drives"
+        for name in ("current", "wider")
+    )
     lines += [
         "",
         "Extra captures under the wider pattern: "

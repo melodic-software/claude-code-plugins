@@ -345,6 +345,7 @@ jobs:
             /scripts/ci-follow-ups-marker.sh
             /scripts/ci-hold-merge-group.sh
             /scripts/ci-require-automation-verdict.sh
+            /.github/scripts/pr-pipeline/lib-verdict.sh
           sparse-checkout-cone-mode: false
       - name: Write the rate-limit-aware read helper
         if: ${{ !cancelled() }}
@@ -465,6 +466,7 @@ jobs:
           PR_HEAD_REPO: ${{ github.event.pull_request.head.repo.full_name }}
           PR_AUTHOR: ${{ github.event.pull_request.user.login }}
           PR_CHANGED_FILES: ${{ github.event.pull_request.changed_files }}
+          EVENT_BASE_REF: ${{ github.event.pull_request.base.ref || github.event.merge_group.base_ref }}
           STANDARDS_DIR: ${{ steps.standards.outputs.path }}
           BASE_DIR: ${{ github.workspace }}/.base
         run: |

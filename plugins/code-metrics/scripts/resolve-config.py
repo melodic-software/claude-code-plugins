@@ -496,10 +496,10 @@ def ladder_overrides(config: dict[str, Any]) -> list[str]:
             if not tools:
                 lines.append(f"{name}\t{column}\tnone")
                 continue
-            for tool in tools:
-                lines.append(
-                    f"{name}\t{column}\t{_field(config, key, tool, tabs=True)}"
-                )
+            lines.extend(
+                f"{name}\t{column}\t{_field(config, key, tool, tabs=True)}"
+                for tool in tools
+            )
     return lines
 
 
