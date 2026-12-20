@@ -30,7 +30,9 @@ Four layers, resolved plugin default → `userConfig` → team (`<home>/improvem
 personal (`<home>/improvement.local.yaml`, gitignored), merged per the semantics declared in
 `${CLAUDE_PLUGIN_ROOT}/reference/config.md`: per-key override for scalars, a ceiling personal
 layers can only lower for `find_open_item_cap`, union for
-`churn_exclude`, per-source-name merge for `evidence_sources` with an empty-body opt-out. That
+`churn_exclude` and `topology_boundaries.do_not_merge` (personal layers may add constraints and
+never weaken team constraints), per-source-name merge for `evidence_sources` with an empty-body
+opt-out, and per-role-name merge for `shared_owners` with `null`/`{}` opt-out. That
 file also owns `<home>` and the root rule. Anchor
 every repo-relative read at the repo root (`git rev-parse --show-toplevel`), never at the CWD.
 
@@ -84,7 +86,7 @@ per FAIL. Modify nothing, and do not run a scan. That is `/improvement:find`.
    never silent. Bash unavailable → report the step UNKNOWN with remediation, never green.
 3. **Effective configuration.** Report the merged result and which layer supplied each value:
    the effective `churn_window`, whether exclusions resolved from the repository are on (`churn_exclude_defaults`), declared
-   `churn_exclude` additions, the effective `find_stage2_lane_cap`, `find_open_item_cap`, and unattended run controls (`find_run_item_cap`, its floor and ceiling, `find_size_band`, `find_scope`, `find_suppress_dismissed`, `find_dismissal_breaker_percent`), the effective `publish_posture`, and every `evidence_sources` entry (name, `mcp_server`, `kind`,
+   `churn_exclude` additions, the effective `find_stage2_lane_cap`, `find_open_item_cap`, and unattended run controls (`find_run_item_cap`, its floor and ceiling, `find_size_band`, `find_scope`, `find_suppress_dismissed`, `find_dismissal_breaker_percent`), the effective `publish_posture`, every `shared_owners` role (noting `standards_repository` fallback from `docs/conventions/source-control.yaml` when `standards_sync.repo` is unset, and any role opted out with `null`/`{}`), any unioned `topology_boundaries.do_not_merge` entries, and every `evidence_sources` entry (name, `mcp_server`, `kind`,
    scope), including entries a later layer opted out, reported as removed, not broken. A
    malformed layer degrades soft: name it, resolve as if absent, report the parse error. Also
    report the effective `filing_posture` and its layer (`work-items` or `default`), resolved as
@@ -98,7 +100,7 @@ per FAIL. Modify nothing, and do not run a scan. That is `/improvement:find`.
    `find_dismissal_breaker_percent` outside integer `5` to `100`), a `publish_posture` other
    than `pr` or `local`, or a run cap whose floor, start
    and ceiling do not ascend, is FAIL,
-   naming the layer. Where the session can enumerate available MCP servers, note (INFO)
+   naming the layer. In `shared_owners`, any repo value that is not `<owner>/<repo>` (or `null`/`{}` opt-out) or any `standards_sync.manifest_path` that is absolute, contains `..`, or uses backslashes is FAIL; in `topology_boundaries.do_not_merge`, any entry missing a `reason` or listing fewer than two `<owner>/<repo>` items is FAIL. Absence of `shared_owners` and `topology_boundaries` stays INFO / valid (zero-config default). Where the session can enumerate available MCP servers, note (INFO)
    any declared server not currently available. At find-time that source becomes an
    evidence-gap line, which may be expected on this machine.
 5. **Tracked, not ignored.** A present team file (`<home>/improvement.yaml`) must be committed to be team-shared, and
@@ -144,7 +146,9 @@ recommendations is that question: present it in one reply and write nothing.
    an exclusion from the repository only drafts it: every value this step drafts, a resolved
    exclusion or a source the invocation names included, goes to step 3's interview, and nothing
    is written before the user answers.
-3. **Interview, one decision at a time**: window, exclusions, then each telemetry source (name,
+3. **Interview, one decision at a time**: window, exclusions, optional `shared_owners` and
+   `topology_boundaries.do_not_merge` (skip cleanly when single-repo or zero-config is preferred),
+   then each telemetry source (name,
    `mcp_server`, `kind`, scope, hints) with a recommendation the user accepts, edits, or
    declines.
 4. **Write the team file** `<home>/improvement.yaml`, only after the interview's answers, in the

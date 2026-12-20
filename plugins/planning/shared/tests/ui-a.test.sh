@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# test-scope: plugins/planning/shared/tests/browser_harness.js plugins/planning/shared/tests/harness-open.js
+# test-scope: plugins/planning/shared/tests/browser_harness.js plugins/planning/shared/tests/harness-open.js plugins/planning/shared/claude_config_dir.py
 # test-scope: plugins/planning/shared/tests/ui_*.js plugins/planning/shared/web/* plugins/planning/shared/web/app/*.js
 # test-scope: plugins/planning/shared/tests/ui-run.sh plugins/planning/shared/tests/ui-parts.txt plugins/planning/shared/tests/ui-timings.txt
 # test-scope: plugins/planning/.claude-plugin/plugin.json plugins/planning/shared/schema/* plugins/planning/surface/schema/*

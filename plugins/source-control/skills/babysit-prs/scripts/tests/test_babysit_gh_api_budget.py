@@ -24,6 +24,7 @@ from unittest import mock
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent.parent))
 
 import babysit_gh as gh
+import babysit_gh_transport as gh_transport  # noqa: E402
 
 HEAD = (
     "HTTP/2.0 {status} OK\n"
@@ -68,7 +69,7 @@ class ApiBudgetTests(unittest.TestCase):
 
         with (
             mock.patch.dict(os.environ, spec.env, clear=False),
-            mock.patch.object(gh, "run_command", fake),
+            mock.patch.object(gh_transport, "run_command", fake),
         ):
             return gh._run_gh(
                 args,
@@ -229,7 +230,7 @@ class ApiBudgetTests(unittest.TestCase):
         env = {"RUNNER_TEMP": self.dir, "API_BUDGET_TOKEN": "github-token"}
         with (
             mock.patch.dict(os.environ, env, clear=False),
-            mock.patch.object(gh, "run_command", fake),
+            mock.patch.object(gh_transport, "run_command", fake),
         ):
             proc = gh._run_gh(
                 ["run", "download", "7", "-n", "a"], timeout_seconds=None, check=False
@@ -272,7 +273,7 @@ class ApiBudgetTests(unittest.TestCase):
                 {"RUNNER_TEMP": self.dir, "API_BUDGET_TOKEN": ""},
                 clear=False,
             ),
-            mock.patch.object(gh, "run_command", fake),
+            mock.patch.object(gh_transport, "run_command", fake),
         ):
             proc = gh._run_gh(["pr", "view", "1"], timeout_seconds=None, check=False)
         self.assertEqual(seen, [None])
@@ -295,7 +296,7 @@ class ApiBudgetTests(unittest.TestCase):
 
         with (
             mock.patch.dict(os.environ, env, clear=False),
-            mock.patch.object(gh, "run_command", fake),
+            mock.patch.object(gh_transport, "run_command", fake),
         ):
             gh._run_gh(
                 ["api", "repos/o/r/pulls?state=open", "--paginate", "--slurp"],

@@ -34,6 +34,7 @@ del _leaked_git_var
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent.parent))
 
+import babysit_merge_policy_gh as policy_gh  # noqa: E402
 import babysit_postmerge as pm  # noqa: E402  (follows the git-env clear above)
 
 GIT_ENV = {
@@ -618,7 +619,7 @@ class GreenMainAncestry(unittest.TestCase):
             return 200, json.loads(done.stdout)
 
         for patcher in (
-            mock.patch.object(pm.policy, "_get", get),
+            mock.patch.object(policy_gh, "_get", get),
             mock.patch.object(pm.policy, "_history_checkouts", return_value=checkouts),
         ):
             patcher.start()

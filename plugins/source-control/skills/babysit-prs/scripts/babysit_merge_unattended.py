@@ -4,7 +4,6 @@ from __future__ import annotations
 
 import contextlib
 import importlib
-import json
 import sys
 from collections.abc import Callable
 from dataclasses import KW_ONLY, dataclass, replace
@@ -13,9 +12,9 @@ from types import ModuleType
 from typing import Any
 
 import babysit_merge_policy as merge_policy
+import babysit_risk_gate as risk_gate
 from babysit_merge_constants import HeadPusherUnproven
 from babysit_util import json_object
-from diff_risk import LaneEvidence
 
 
 def _bm() -> ModuleType:
@@ -63,114 +62,37 @@ def _check_verdict_exemption_and_reader(
     return None, None
 
 
-def _collect_files_and_lanes(
+def _risk_gate_inputs(
     repo: str,
     number: int,
     inputs: dict[str, Any],
     self_logins: frozenset[str],
-) -> tuple[Any, bool, list[str], tuple[LaneEvidence, ...], list[dict[str, Any]] | None]:
+    has_reader: bool,
+) -> tuple[risk_gate.RiskGateRequest, risk_gate.RiskGateDeps]:
     bm = _bm()
-    pr = inputs["pr"]
-    config = inputs["config"]
-    try:
-        files, complete = bm.merge_policy.changed_files(repo, pr)
-    except bm.merge_policy.PolicyReadError:
-        files, complete = (), False
-    paths = [p for f in files for p in (f.path, f.previous_path) if p]
-    comments: list[dict[str, Any]] | None = None
-    try:
-        lanes, comments = bm._lane_evidence(
-            repo,
-            number,
-            pr,
-            inputs["identity"],
-            self_logins,
-            inputs["permission"],
-            paths if complete else None,
-            config.floor,
-        )
-    except (RuntimeError, ValueError, json.JSONDecodeError):
-        lanes = tuple(
-            LaneEvidence(lane, False, "evidence-missing", None)
-            for lane in bm.review_evidence.LANES
-        )
-    return files, complete, paths, lanes, comments
-
-
-def _build_and_score_risk(
-    repo: str,
-    inputs: dict[str, Any],
-    details: dict[str, Any],
-    self_logins: frozenset[str],
-    collected: tuple[Any, bool, list[str], tuple[LaneEvidence, ...], bool],
-) -> Any:
-    bm = _bm()
-    files, complete, paths, lanes, has_reader = collected
-    pr = inputs["pr"]
-    config = inputs["config"]
     eligible = inputs["eligibility"]
-    own = (
-        bm.merge_policy.own_paths(
-            repo,
-            pr,
-            frozenset(paths),
-            None if eligible.body_is_intent else bm.merge_policy.MODEL_APP_OWN,
-            floor=config.floor,
-        )
-        if eligible.adoption
-        else frozenset()
+    req = risk_gate.RiskGateRequest(
+        repo=repo,
+        number=number,
+        pr=inputs["pr"],
+        config=inputs["config"],
+        identity=inputs.get("identity"),
+        permission=inputs.get("permission"),
+        self_logins=self_logins,
+        issue=eligible.issue,
+        adoption=bool(eligible.adoption),
+        body_is_intent=bool(eligible.body_is_intent),
+        trusted_humans=inputs.get("trusted_humans") or (),
+        has_reader=has_reader,
+        lane_switches=inputs.get("authority") == bm.merge_policy.PR_MERGE,
     )
-    reviewed = (
-        bm.merge_policy.author_reviewed_paths(
-            repo,
-            pr,
-            frozenset(paths),
-            inputs.get("trusted_humans") or (),
-            has_reader,
-            config.floor,
-        )
-        if complete
-        else frozenset()
+    deps = risk_gate.RiskGateDeps(
+        policy=bm.merge_policy,
+        diff_risk_mod=bm.diff_risk,
+        review_evidence_mod=bm.review_evidence,
+        lane_evidence=bm._lane_evidence,
     )
-    files = bm.merge_policy.with_contents(repo, pr, files)
-    lane_switches = (
-        {"max_changed_files": config.max_changed_files, "lines_optional": True}
-        if inputs.get("authority") == bm.merge_policy.PR_MERGE
-        else {}
-    )
-    private = json_object(json_object(pr.get("base")).get("repo")).get("private")
-    risk_input = bm.diff_risk.RiskInput(
-        files=files,
-        files_complete=complete,
-        files_capped=bm.merge_policy.files_capped(pr),
-        max_changed_lines=config.max_changed_lines,
-        high_paths=config.denied_paths,
-        lanes=lanes,
-        floor_exempt=own,
-        author_reviewed=reviewed,
-        public=True if private is False else None,
-        pulumi_dirs=bm.merge_policy.pulumi_dirs_at(repo, pr),
-        base_sha=json_object(pr.get("base")).get("sha"),
-        floor_rows=config.floor_paths,
-        called_texts=bm.merge_policy.called_texts(repo, pr, files),
-        high_floor=config.high_path_floor,
-        path_holds=config.path_holds,
-        **lane_switches,
-    )
-    risk = bm.diff_risk.score(risk_input)
-    if any(r.code == bm.diff_risk.COST_CODE for r in risk.reasons):
-        decision = bm.merge_policy.cost_decision(
-            repo,
-            pr,
-            eligible.issue,
-            permission=inputs["permission"],
-            agent_identity=inputs.get("identity"),
-            self_logins=self_logins,
-        )
-        if decision:
-            details["costDecision"] = decision
-            risk = bm.diff_risk.score(replace(risk_input, cost_decision=decision))
-    return risk
+    return req, deps
 
 
 def score_unattended(
@@ -201,20 +123,19 @@ def score_unattended(
     )
     if early is not None:
         return early
+    gate_req, gate_deps = _risk_gate_inputs(
+        repo, number, inputs, self_logins, reader is not None
+    )
     try:
-        files, complete, paths, lanes, comments = _collect_files_and_lanes(
-            repo, number, inputs, self_logins
-        )
+        outcome = risk_gate.evaluate_diff_risk(gate_req, gate_deps)
     except HeadPusherUnproven as exc:
         inputs["own_refusal"] = inputs.get("own_refusal") or str(exc)
         return replace(policy, reason=policy.reason or str(exc), inputs=inputs)
-    risk = _build_and_score_risk(
-        repo,
-        inputs,
-        details,
-        self_logins,
-        (files, complete, paths, lanes, reader is not None),
-    )
+    lanes = outcome.evidence.lanes
+    comments = outcome.evidence.comments
+    risk = outcome.risk
+    if outcome.cost_decision:
+        details["costDecision"] = outcome.cost_decision
     details |= {
         "risk": {
             "score": risk.score.name,

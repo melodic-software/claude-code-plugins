@@ -22,6 +22,7 @@ import babysit_merge_policy_fixtures as fixtures  # noqa: E402
 fixtures.clear_git_env()
 
 import babysit_merge_policy as policy  # noqa: E402
+import babysit_merge_policy_issue_status as policy_issue_status  # noqa: E402
 from babysit_merge_policy_fixtures import (  # noqa: E402
     HUMANS,
     IDENTITY,
@@ -239,7 +240,9 @@ class IssueVouch(_VouchIssueMixin, unittest.TestCase):
         gh = self.outside_issue(["agent-ready"], {"login": OPERATOR, "type": "User"})
         gh.rest[self.TIMELINE] = []
         self.assertEqual(eligibility().reason, "issue-not-vouched:no-labeled-event")
-        with mock.patch.object(policy, "_label_provenance", return_value=None):
+        with mock.patch.object(
+            policy_issue_status, "_label_provenance", return_value=None
+        ):
             self.assertEqual(eligibility().reason, "issue-not-vouched:no-labeled-event")
 
     def tracker(self, gh: GhFake, text: str) -> None:

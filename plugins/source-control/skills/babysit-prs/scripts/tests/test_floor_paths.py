@@ -14,6 +14,7 @@ import unittest
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent.parent))
 
 import babysit_merge_policy as policy
+import babysit_merge_policy_files as policy_files
 import babysit_review_evidence as evidence
 import diff_risk as risk
 from diff_risk import ChangedFile, FloorRowError, LaneEvidence, floor_for, floor_rows
@@ -118,21 +119,21 @@ class TheEffectiveFloorDidNotMove(unittest.TestCase):
     change updates these pins in the pull request that makes it."""
 
     def test_each_glob_keeps_its_class(self):
-        self.assertEqual(len(FLOOR.classes), 248)
+        self.assertEqual(len(FLOOR.classes), 260)
         self.assertEqual(
             digest(f"{g}\t{c}" for g, c in FLOOR.classes),
-            "b4a0c70753c9db8218178184dc77800bde97e09341790ac3ba953af8e91ca797",
+            "8b26be9fa36672f07772229e72390ecca494036a7b880e2bc4de19bffdf7a995",
         )
 
     def test_each_clearing_route_keeps_its_globs(self):
         pins = {
-            FLOOR.high: "4efb593f3e92bd378e980ab27ecc256344bf6d6c295f2686f62078569e77b195",
-            FLOOR.review: "6c1447952aa393edcc2a12f6829bed959155940c7fba6dd230c17192cb8279a6",
+            FLOOR.high: "cee80dce77337cfd0e192af99b72bbffa01bfabf4f41d0b90c1bf48e2fe63f7e",
+            FLOOR.review: "4fd67a77cbdd82283cc224d5094a92c0a3d8cc00a13f01423e0eb81d319d3b49",
             FLOOR.author_review: "5e51b2753131e8823bccc414fb040481c3b23d24275c9ce1412144e9102db90c",
         }
         self.assertEqual(
             (len(FLOOR.high), len(FLOOR.review), len(FLOOR.author_review)),
-            (158, 90, 11),
+            (159, 101, 11),
         )
         for globs, pin in pins.items():
             self.assertEqual(digest(globs), pin)
@@ -170,10 +171,10 @@ class TheBuiltInFloorIsShared(unittest.TestCase):
             if g not in SHARED and not g.startswith(BABYSIT)
         ]
         self.assertEqual(moved, [])
-        self.assertEqual(len(risk.FLOOR_CLASSES), 131)
+        self.assertEqual(len(risk.FLOOR_CLASSES), 143)
 
     def test_every_other_row_sits_in_the_config(self):
-        self.assertEqual(len(ROWS), 248 - 131)
+        self.assertEqual(len(ROWS), 260 - 143)
         self.assertFalse(table(ROWS) & set(risk.FLOOR_CLASSES))
 
     def test_the_config_every_consumer_reads_is_held_by_a_built_in_row(self):
@@ -373,9 +374,9 @@ class TheEffectiveFloorReachesEveryReader(unittest.TestCase):
         self.assertTrue(evidence.needs_main_review([path], None, None, FLOOR))
 
     def test_own_lines_on_a_config_row_stay_held(self):
-        original = policy.foreign_paths
-        policy.foreign_paths = lambda *_: frozenset()
-        self.addCleanup(setattr, policy, "foreign_paths", original)
+        original = policy_files.foreign_paths
+        policy_files.foreign_paths = lambda *_: frozenset()
+        self.addCleanup(setattr, policy_files, "foreign_paths", original)
         path = ".github/scripts/pr-merge/rotation.mjs"
         self.assertEqual(
             policy.own_paths("o/r", {}, frozenset({path}), floor=FLOOR), frozenset()
@@ -386,9 +387,9 @@ class TheEffectiveFloorReachesEveryReader(unittest.TestCase):
         )
 
     def test_the_author_lift_reads_config_rows(self):
-        original = policy.foreign_paths
-        policy.foreign_paths = lambda *_: frozenset()
-        self.addCleanup(setattr, policy, "foreign_paths", original)
+        original = policy_files.foreign_paths
+        policy_files.foreign_paths = lambda *_: frozenset()
+        self.addCleanup(setattr, policy_files, "foreign_paths", original)
         pr = {"user": {"id": 7, "type": "User"}}
         lifted = ".github/scripts/pr-merge/rotation.mjs"
         held = "docs/standards/REVIEW.md"

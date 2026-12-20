@@ -401,16 +401,13 @@ const MANAGED_PRIMARIES = [
 const CACHE = "/plugins/cache/";
 
 export function userSettingsFile(script) {
-  const cut = script.lastIndexOf("/");
-  const hookDir = cut === -1 ? "." : script.slice(0, cut);
-  let root;
-  if (hookDir.startsWith("/")) root = `${hookDir}/..`;
-  else if (/^.:[/\\]/.test(hookDir)) root = `${hookDir.replaceAll("\\", "/")}/..`;
-  else root = path.resolve(hookDir || "/", "..").replaceAll("\\", "/");
-  const at = root.indexOf(CACHE);
+  const norm = String(script ?? "").replaceAll("\\", "/");
+  if (!norm.startsWith("/") && !/^[A-Za-z]:\//.test(norm)) return null;
+  const at = norm.lastIndexOf(CACHE);
   if (at === -1) return null;
-  const [marketplace, name, ...rest] = root.slice(at + CACHE.length).split("/");
-  return marketplace && name && rest.length > 0 ? `${root.slice(0, at)}/settings.json` : null;
+  const rest = norm.slice(at + CACHE.length).split("/");
+  if (rest.length < 3 || !rest[0] || !rest[1] || !rest[2]) return null;
+  return `${norm.slice(0, at)}/settings.json`;
 }
 
 export function settingsMention(text, ctx = {}) {

@@ -149,7 +149,7 @@ function trimConventionLine(raw: string): string {
   return s.trim()
 }
 
-function isPureAgentsShim(text: string): boolean {
+export function isPureAgentsShim(text: string): boolean {
   let seen = false
   for (const rawLine of text.split('\n')) {
     const trimmed = trimConventionLine(rawLine)
@@ -160,7 +160,7 @@ function isPureAgentsShim(text: string): boolean {
   return seen
 }
 
-function scanConventionHome(text: string): { readonly state: string; readonly token: string } {
+export function scanConventionHome(text: string): { readonly state: string; readonly token: string } {
   let inRegion = false
   let regions = 0
   let pointers = 0
@@ -203,7 +203,7 @@ function scanConventionHome(text: string): { readonly state: string; readonly to
   return { state: 'many', token: '' }
 }
 
-function isValidConventionHome(token: string): boolean {
+export function isValidConventionHome(token: string): boolean {
   if (!token || token.startsWith('/') || token.startsWith('~') || token.includes('\\') || token.includes(':')) {
     return false
   }

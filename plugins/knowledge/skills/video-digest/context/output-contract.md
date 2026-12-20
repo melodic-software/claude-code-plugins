@@ -43,8 +43,8 @@ from the `library_dir` row of SKILL.md's "Configured options" table, written `<l
 
 - **Default / unset**: when `<library_dir>` is `.`, empty, or still an unexpanded token, invoke
   `run.mjs` **without** `--work-root`. `resolveWorkRoot()` falls back to the git top-level of the
-  working directory (that directory itself outside git), landing artifacts at the root of the
-  checkout the session is in.
+  working directory, or `<CLAUDE_PLUGIN_DATA>/work` outside git when `CLAUDE_PLUGIN_DATA` is set
+  (refusing cleanly when neither holds, never writing into the current working directory).
 
 The `setup-deps.mjs` install step takes no `--work-root`. It installs node dependencies into the
 plugin data directory its `--data-dir "<plugin-data>"` flag names, not the work root.

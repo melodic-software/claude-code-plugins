@@ -23,6 +23,8 @@ import babysit_merge_policy_fixtures as fixtures  # noqa: E402
 fixtures.clear_git_env()
 
 import babysit_merge_policy as policy  # noqa: E402
+import babysit_merge_policy_adoption as policy_adoption  # noqa: E402
+import babysit_merge_policy_queue as policy_queue  # noqa: E402
 from babysit_merge_policy_fixtures import (  # noqa: E402
     ENABLED_AT,
     HUMANS,
@@ -60,7 +62,7 @@ def queue_fake(
     return gh
 
 
-FLOOR = policy.datetime.fromisoformat("2026-01-01T00:00:00Z")
+FLOOR = datetime.fromisoformat("2026-01-01T00:00:00Z")
 
 
 class InFlight(unittest.TestCase):
@@ -251,7 +253,7 @@ class InFlight(unittest.TestCase):
         human = merged(2, user(OPERATOR), user(OPERATOR))
         older = merged(1, bot("agent-lanes"), None, "2026-09-01T09:00:00Z")
         gh.graphql["PolicyRecentMerges"] = merge_pages([[human], [older]], endless=True)
-        floor = policy.datetime.fromisoformat("2026-10-01T00:00:00Z")
+        floor = datetime.fromisoformat("2026-10-01T00:00:00Z")
         result = policy.in_flight(
             REPO, agent_identity=IDENTITY, permission=HUMANS, merged_since=floor
         )
@@ -264,8 +266,8 @@ class InFlight(unittest.TestCase):
         human = merged(2, user(OPERATOR), user(OPERATOR))
         older = merged(1, bot("agent-lanes"), None, "2026-09-01T09:00:00Z")
         gh.graphql["PolicyRecentMerges"] = merge_pages([[human], [older]], endless=True)
-        policy_floor = policy.datetime.fromisoformat("2026-08-01T00:00:00Z")
-        anchor = policy.datetime.fromisoformat("2026-10-01T00:00:00Z")
+        policy_floor = datetime.fromisoformat("2026-08-01T00:00:00Z")
+        anchor = datetime.fromisoformat("2026-10-01T00:00:00Z")
         gate = policy.PostMergeGate(None, {}, lambda merge: True, anchor)
         for floor, reason in (
             (policy_floor, "merged-history-truncated"),
@@ -280,7 +282,7 @@ class InFlight(unittest.TestCase):
                     lane_merges_only=True,
                 )
                 self.assertEqual(result.reason, reason)
-        self.assertEqual(gate.floor_from(anchor + policy.timedelta(days=1)).day, 2)
+        self.assertEqual(gate.floor_from(anchor + timedelta(days=1)).day, 2)
 
     def test_a_merge_that_jumped_to_page_one_mid_read_is_counted(self) -> None:
         gh = queue_fake(self, [], [])
@@ -398,12 +400,12 @@ class LaneAssess(fixtures.LaneAssessMixin, unittest.TestCase):
         kwargs = lane.call_args.kwargs
         self.assertEqual(kwargs["human_gated"], "awaiting-owner")
         with mock.patch.object(
-            policy, "lane_queued_at_head", return_value=True
+            policy_adoption, "lane_queued_at_head", return_value=True
         ) as queued:
             self.assertTrue(kwargs["queued_at_head"]())
         queued.assert_called_once_with(REPO, 1, "trunk", IDENTITY, "e" * 40)
         with mock.patch.object(
-            policy, "lane_toggled_at_head", return_value=True
+            policy_adoption, "lane_toggled_at_head", return_value=True
         ) as toggled:
             self.assertTrue(kwargs["toggled_at_head"]())
         toggled.assert_called_once_with(REPO, 1, IDENTITY, "e" * 40, "PR_1")
@@ -411,7 +413,9 @@ class LaneAssess(fixtures.LaneAssessMixin, unittest.TestCase):
         self.assertEqual(kwargs["adoption_owner_ids"], (5, 77))
         self.assertEqual(kwargs["spec_from_body_ids"], (5,))
         self.assertEqual(kwargs["adoption_human_ids"], (5,))
-        with mock.patch.object(policy, "ejected_enqueue", return_value=None) as read:
+        with mock.patch.object(
+            policy_adoption, "ejected_enqueue", return_value=None
+        ) as read:
             self.assertIsNone(kwargs["ejected_enqueue"]())
         read.assert_called_once_with(REPO, 1)
         self.assertEqual(result.details["eligibility"]["adoption"], "idle-owner:24h")
@@ -502,13 +506,15 @@ class LaneAssess(fixtures.LaneAssessMixin, unittest.TestCase):
         self.readable()
         self.lane_clear()
         self.lane_assess(post_merge=lambda floor, who: gate())
-        self.assertIs(policy.in_flight.call_args.kwargs["lane_merges_only"], True)
+        self.assertIs(policy_queue.in_flight.call_args.kwargs["lane_merges_only"], True)
 
     def test_local_babysit_counts_every_auto_merge_in_flight(self) -> None:
         fixtures.AssessMixin.readable(self)
         self.all_clear()
         self.assess(post_merge=lambda floor, who: gate(), promotion=lambda s: PROMOTED)
-        self.assertIs(policy.in_flight.call_args.kwargs["lane_merges_only"], False)
+        self.assertIs(
+            policy_queue.in_flight.call_args.kwargs["lane_merges_only"], False
+        )
 
     def test_the_lane_permits_without_a_promotion_read(self) -> None:
         self.readable()
@@ -544,7 +550,7 @@ class LaneAssess(fixtures.LaneAssessMixin, unittest.TestCase):
         self.lane_clear()
         seen: list[Any] = []
         self.lane_assess(post_merge=lambda floor, who: seen.append(floor) or gate())
-        self.assertEqual(seen, [policy.datetime.fromisoformat(ENABLED_AT)])
+        self.assertEqual(seen, [datetime.fromisoformat(ENABLED_AT)])
 
     def test_the_lane_refuses_a_local_babysit_config(self) -> None:
         gh = self.readable()
@@ -582,7 +588,7 @@ class TheInFlightCapIsTheDefaultBranchHeads(
     def cap(self) -> tuple[int, dict[str, Any]]:
         self.lane_clear()
         result = self.lane_assess(post_merge=lambda floor, who: gate())
-        (call,) = policy.in_flight.call_args_list
+        (call,) = policy_queue.in_flight.call_args_list
         return call.kwargs["max_in_flight"], result.details["inFlight"]
 
     def test_the_heads_cap_governs_a_base_without_one(self) -> None:
@@ -626,7 +632,7 @@ class TheInFlightCapIsTheDefaultBranchHeads(
                 self.lane_clear()
                 result = self.lane_assess(post_merge=lambda floor, who: gate())
                 self.assertEqual(result.reason, "default-branch-unreadable")
-                policy.in_flight.assert_not_called()
+                policy_queue.in_flight.assert_not_called()
 
     def test_the_heads_cap_is_shared_per_cache_window_and_a_failure_never(
         self,

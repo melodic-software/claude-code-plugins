@@ -30,6 +30,7 @@ sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent.parent))
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
 
 import babysit_gh as gh
+import babysit_gh_transport as gh_transport  # noqa: E402
 import babysit_postmerge as pm
 from test_babysit_postmerge import (
     IDENTITY,
@@ -64,7 +65,9 @@ class AttemptCase(unittest.TestCase):
             args = [a for i, a in enumerate(command[1:]) if (i, a) != (1, "-i")]
             return self.gh(args, timeout_seconds=options.timeout_seconds)
 
-        patcher = mock.patch.object(gh, "run_command", side_effect=run_command)
+        patcher = mock.patch.object(
+            gh_transport, "run_command", side_effect=run_command
+        )
         patcher.start()
         self.addCleanup(patcher.stop)
         self.addCleanup(gh.reset_gh_call_counts)

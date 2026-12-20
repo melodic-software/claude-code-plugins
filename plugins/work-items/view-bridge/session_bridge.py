@@ -52,7 +52,6 @@ from pathlib import Path
 from typing import Any
 from urllib.parse import parse_qs, urlencode, urlparse
 
-
 @dataclass(frozen=True)
 class WaitOptions:
     gone: Callable[[], Any] | None = None
@@ -60,6 +59,19 @@ class WaitOptions:
     watcher: Any = None
     pid: Any = None
 
+
+try:
+    from claude_config_dir import resolve_claude_config_dir
+except ModuleNotFoundError:
+    _BRIDGE_DIR = Path(__file__).resolve().parent
+    _CFG_ROOT = (
+        _BRIDGE_DIR
+        if (_BRIDGE_DIR / "claude_config_dir.py").is_file()
+        else _BRIDGE_DIR.parent
+    )
+    if str(_CFG_ROOT) not in sys.path:
+        sys.path.insert(0, str(_CFG_ROOT))
+    from claude_config_dir import resolve_claude_config_dir
 
 WAIT_MAX = 120
 WAIT_DEFAULT = 90
@@ -1240,7 +1252,7 @@ def managed_policy(
     storage location, the present rule or the file-tier merge rules change. managedSourcesBehavior
     "merge" is not supported."""
     env = os.environ if env is None else env
-    config = Path(config_dir or env.get("CLAUDE_CONFIG_DIR") or Path.home() / ".claude")
+    config = resolve_claude_config_dir(config_dir, env=env)
     remote = read_json(config / "remote-settings.json")
     if has_policy(remote):
         return "server-managed settings", remote

@@ -107,6 +107,7 @@ HASHED_INPUTS = (
     "scripts/collect.py",
     "scripts/store_writer.py",
     "scripts/census.py",
+    "scripts/claude_config_dir.py",
     "scripts/claude_projects.py",
     "scripts/friction_scan.py",
     "scripts/redact.py",

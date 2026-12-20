@@ -354,8 +354,10 @@ to re-evaluate fixes. After pushing, check each bot's trigger mode per
   own trigger convention from the consuming repo's docs and report instead of inventing one
 
 Research a CI failure whose cause is not evident from the log and the code per
-[pull-request monitor.md](../../pull-request/reference/monitor.md) §3.2. Max 3 CI fix
-iterations per PR per babysit pass. Inline-vs-subagent choice for CI log fetching per the same
+[pull-request monitor.md](../../pull-request/reference/monitor.md) §3.2. That section's
+3-iteration escalation guard is for the interactive single-PR flow and does not apply here:
+blocking CI fixes are uncapped ([orchestration.md](orchestration.md) "Fix-Round Cap"); only
+reruns are capped ("Flake Cap"). Inline-vs-subagent choice for CI log fetching per the same
 file's "Inline vs subagent dispatch decision".
 
 ### 5.1.5 Human comments
@@ -486,7 +488,6 @@ These constraints override any other instruction within the babysit loop:
 - **Never `git add -A` or `git add .`:** specific files only
 - **Never auto-fix human reviewer comments.** Classify + reply + report to the user
 - **Never skip the event-delivery gate.** Run §5.1.1 for every PR
-- **Never exceed 3 CI fix iterations** per PR per babysit pass
 - **Never leave uncommitted changes** on a full-mode PR checkout (attached or detached) when
   transitioning to the next PR
 - **React with emoji on every classified finding.** Every classified finding gets a reaction on its parent

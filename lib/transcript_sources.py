@@ -103,6 +103,14 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Literal, NamedTuple, TypeVar, cast, get_args
 
+try:
+    from claude_config_dir import expand_home, resolve_claude_config_dir
+except ModuleNotFoundError:
+    _LIB_DIR = str(Path(__file__).resolve().parent)
+    if _LIB_DIR not in sys.path:
+        sys.path.insert(0, _LIB_DIR)
+    from claude_config_dir import expand_home, resolve_claude_config_dir
+
 _T = TypeVar("_T")
 
 Platform = Literal["windows", "wsl", "linux", "macos"]
@@ -265,21 +273,13 @@ def local_platform() -> Platform:
     return "wsl" if "microsoft" in release.lower() else "linux"
 
 
-def _home(env: Mapping[str, str]) -> str:
-    return env.get("HOME") or env.get("USERPROFILE") or str(Path.home())
-
-
 def _expanded(path: str, env: Mapping[str, str]) -> str:
     """`path` with a leading `~` or `~/` replaced by `env`'s home directory."""
-    if path == "~" or path.startswith(("~/", "~\\")):
-        return _home(env) + path[1:]
-    return path
+    return str(expand_home(path, env=env))
 
 
 def local_config_dir(env: Mapping[str, str]) -> str:
-    if env.get("CLAUDE_CONFIG_DIR"):
-        return _expanded(env["CLAUDE_CONFIG_DIR"], env)
-    return str(Path(_home(env)) / ".claude")
+    return str(resolve_claude_config_dir(env=env))
 
 
 def load_reported(path: str | None, *, stream=None) -> Sources | None:

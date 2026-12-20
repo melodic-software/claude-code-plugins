@@ -29,6 +29,14 @@ from collections.abc import Callable, Mapping, Sequence
 from pathlib import Path
 from typing import Protocol, runtime_checkable
 
+try:
+    from claude_config_dir import resolve_claude_config_dir
+except ModuleNotFoundError:
+    _LIB_DIR = str(Path(__file__).resolve().parent)
+    if _LIB_DIR not in sys.path:
+        sys.path.insert(0, _LIB_DIR)
+    from claude_config_dir import resolve_claude_config_dir
+
 PROJECT_NAME_CAP = 200
 
 _PINNED_NAME_RE = re.compile(r"^[A-Za-z0-9_-]{1,64}$")
@@ -64,14 +72,7 @@ def resolve_projects_dir(
     home: Path | None = None,
 ) -> Path:
     """Return ``<claude_dir>/projects`` honoring ``CLAUDE_CONFIG_DIR``."""
-    if claude_dir is not None and str(claude_dir):
-        return Path(claude_dir).expanduser() / "projects"
-    mapping = os.environ if env is None else env
-    cfg = mapping.get("CLAUDE_CONFIG_DIR")
-    if cfg:
-        return Path(cfg).expanduser() / "projects"
-    base = Path.home() if home is None else home
-    return base / ".claude" / "projects"
+    return resolve_claude_config_dir(claude_dir, env=env, home=home) / "projects"
 
 
 def validated_pinned_dir_name(env: Mapping[str, str] | None = None) -> str | None:

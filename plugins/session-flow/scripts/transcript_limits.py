@@ -24,29 +24,6 @@ from pathlib import Path
 
 from transcript_sources import PLATFORMS, HostLimits
 
-__all__ = [
-    "ENFORCEMENT",
-    "IONICE_TIMEOUT_S",
-    "LINUX_PLATFORMS",
-    "LOCK_BACKLOG",
-    "LOCK_NAME",
-    "PROBE_BACKOFF_S",
-    "PROBE_TIMEOUT_S",
-    "SANDBOX_ERRNOS",
-    "AppliedLimits",
-    "CeilingReached",
-    "DeadlineReached",
-    "HostLock",
-    "Meter",
-    "apply_limits",
-    "current_rss",
-    "data_dir_lock",
-    "local_lock",
-    "memory_ceiling",
-    "peak_rss_bytes",
-    "physical_memory",
-]
-
 try:
     import fcntl
 except ImportError:
@@ -468,7 +445,7 @@ class DeadlineReached(Exception):
     pass
 
 
-class Meter:
+class _Meter:
     """Checks the deadline, then resident memory against the ceiling, at each file's start and every `every` records."""
 
     def __init__(

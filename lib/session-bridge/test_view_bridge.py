@@ -278,6 +278,9 @@ class TestLoop(unittest.TestCase):
             "wake.sh",
         ):
             shutil.copy(HERE / f, self.bin / f)
+        shutil.copy(
+            HERE.parent / "claude_config_dir.py", self.bin / "claude_config_dir.py"
+        )
         (self.bin / "session-bridge.conf").write_text(
             "NAME=view\nCONTROL=view-bridge.sh\n", encoding="utf-8"
         )

@@ -30,6 +30,7 @@ from urllib.parse import quote
 
 import babysit_merge_policy as policy
 import babysit_postmerge as postmerge
+from babysit_util import json_object
 
 
 def _git(repo_dir: str, *args: str) -> bytes:
@@ -162,9 +163,7 @@ def close_lifted(repo: str, identity: str | None) -> int:
                     r=name,
                     n=number,
                 )
-                record = policy.json_object(
-                    policy.json_object(data.get("repository")).get("issue")
-                )
+                record = json_object(json_object(data.get("repository")).get("issue"))
                 lift = policy._lift(record, human, green, identity)
             except policy.PolicyReadError as exc:
                 print(f"#{number}: could not read its lift evidence ({exc}): left open")

@@ -27,6 +27,7 @@ from unittest import mock
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent.parent))
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
 
+import babysit_merge_policy_gh as policy_gh  # noqa: E402
 import babysit_postmerge as pm
 from test_babysit_postmerge import (
     HEAD_SHA,
@@ -99,7 +100,7 @@ def next_run_report() -> dict[str, Any]:
     list_red_run(fake)
     fake.fail_reads.add(JOBS_READ)
     pm.gh_capture = fake
-    pm.policy.gh_capture = fake
+    policy_gh.gh_capture = fake
     verdict = pm.check(
         REPO,
         agent_identity=IDENTITY,

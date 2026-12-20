@@ -1,10 +1,10 @@
 # GENERATED from lib/transcript_ingest.py by scripts/sync-shared-copies.sh. Do not edit this copy:
 # edit the canonical source, then rerun the script.
 # -*- coding: utf-8 -*-
-"""Transcript ingest helpers: v1 carry-over, store listing, and diagnostics history.
+"""Transcript ingest, listing, and v1 store carry-over for `transcript_run`.
 
-The reading child loads this module after `transcript_limits` (`transcript_run.MODULES`).
-Stdlib only; Python 3.10+.
+`transcript_run` re-exports every name here and documents them; the reading child loads this
+module before it (`transcript_run.MODULES`). Stdlib only; Python 3.10+.
 """
 
 from __future__ import annotations
@@ -16,54 +16,23 @@ import re
 import stat
 import sys
 import time
-from collections.abc import Callable, Iterable, Sequence
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, TypeGuard, cast
 
+import redact
 import session_record
-import transcript_sources
-from transcript_limits import LOCK_NAME, CeilingReached, Meter
-from transcript_sources import DEFAULT_CLEANUP_DAYS, Gap, SourceEntry
+import transcript_reader
+from transcript_limits import CeilingReached, DeadlineReached
+from transcript_values import epoch
 
-__all__ = [
-    "COUNT_KEYS",
-    "DRIFT_KEYS",
-    "SEGMENT",
-    "SESSION_ID",
-    "V1_BLOCKERS",
-    "V1_PENDING",
-    "V1_TALLY",
-    "CarryOverContext",
-    "RemoteRead",
-    "RemoteReadConfig",
-    "RunConfig",
-    "RunResult",
-    "ShippedFile",
-    "SourceDiagInput",
-    "Window",
-    "carry_over",
-    "cleanup_days",
-    "cleanup_period_days",
-    "count_arg",
-    "count_record",
-    "emit",
-    "epoch_arg",
-    "floored_cutoff",
-    "is_count",
-    "is_days",
-    "last_cleanup_days",
-    "list_transcripts",
-    "mtime",
-    "prior_peaks",
-    "prior_sources",
-    "safe_segment",
-    "safe_session_id",
-    "source_diag",
-    "stopped",
-    "v1_entries",
-]
+_redact: Any = redact
+_session_record: Any = session_record
+_transcript_reader: Any = transcript_reader
+_epoch: Any = epoch
 
+RULES_ENTRY = "gitleaks-rules.json"
+STATE_KEY_ENTRY = "state-key.sh"
 V1_TALLY = (
     "records",
     "held",
@@ -83,101 +52,9 @@ V1_PENDING = "old store pending local migration"
 SEGMENT = re.compile(r"p-[0-9a-f]{12}")
 SESSION_ID = re.compile(r"[A-Za-z0-9][A-Za-z0-9._-]{0,199}")
 DRIFT_KEYS = ("bad_lines", "incomplete", "unknown")
-COUNT_KEYS = (
-    "scanned",
-    "ingested",
-    "skipped_unchanged",
-    "skipped_expired",
-    "skipped_orphaned",
-    "history_prompts",
-    "files",
-    "bytes",
-    "drift",
-)
 
 
-@dataclass(frozen=True)
-class RunResult:
-    gaps: tuple[Gap, ...]
-    diagnostics_path: Path | None
-    sources_done: tuple[str, ...]
-
-    @property
-    def exit_code(self) -> int:
-        return 1 if self.gaps else 0
-
-
-def _empty_dict_list() -> list[dict[str, Any]]:
-    return []
-
-
-def _empty_key_list() -> list[tuple[str, str]]:
-    return []
-
-
-def _empty_gap_list() -> list[Gap]:
-    return []
-
-
-@dataclass
-class RemoteRead:
-    hello: dict[str, Any] | None = None
-    records: list[dict[str, Any]] = field(default_factory=_empty_dict_list)
-    gone: list[tuple[str, str]] = field(default_factory=_empty_key_list)
-    diags: list[dict[str, Any]] = field(default_factory=_empty_dict_list)
-    gaps: list[Gap] = field(default_factory=_empty_gap_list)
-    end: dict[str, Any] | None = None
-    v1: dict[str, Any] | None = None
-    returncode: int | None = None
-
-
-@dataclass(frozen=True)
-class RemoteReadConfig:
-    fingerprints: Iterable[dict[str, Any]] = ()
-    options: dict[str, Any] | None = None
-    data_dir: str | None = None
-    timeout_s: float | None = None
-    on_message: Callable[[dict[str, Any]], None] | None = None
-
-
-@dataclass(frozen=True)
-class RunConfig:
-    store_dir: str | Path
-    retry_argv: Sequence[str]
-    retention_days: float
-    kind: str = "ingest"
-    only: Iterable[str] | None = None
-    fingerprints: Callable[[SourceEntry], Iterable[dict[str, Any]]] | None = None
-    options: dict[str, Any] | None = None
-    source_options: Callable[[SourceEntry], dict[str, Any]] | None = None
-    data_dir: str | Path | None = None
-    lock_name: str = LOCK_NAME
-
-
-def cleanup_period_days(config_dir: Path) -> int | None:
-    """The configured `cleanupPeriodDays`, the default when unset, None when settings.json cannot be read."""
-    try:
-        settings: object = json.loads(
-            (config_dir / "settings.json").read_text(encoding="utf-8")
-        )
-    except FileNotFoundError:
-        return DEFAULT_CLEANUP_DAYS
-    except (OSError, ValueError):
-        return None
-    if not isinstance(settings, dict):
-        return DEFAULT_CLEANUP_DAYS
-    mapping = cast(dict[str, object], settings)
-    if "cleanupPeriodDays" not in mapping:
-        return DEFAULT_CLEANUP_DAYS
-    days = mapping["cleanupPeriodDays"]
-    return (
-        days
-        if isinstance(days, int) and not isinstance(days, bool) and days >= 1
-        else None
-    )
-
-
-def safe_session_id(value: object) -> bool:
+def _safe_session_id(value: object) -> bool:
     return (
         isinstance(value, str)
         and SESSION_ID.fullmatch(value) is not None
@@ -185,11 +62,11 @@ def safe_session_id(value: object) -> bool:
     )
 
 
-def safe_segment(value: object) -> bool:
+def _safe_segment(value: object) -> bool:
     return isinstance(value, str) and SEGMENT.fullmatch(value) is not None
 
 
-class ShippedFile:
+class _ShippedFile:
     """A data entry read where `redact.load_redactor` expects a path."""
 
     def __init__(self, name: str, data: bytes) -> None:
@@ -200,20 +77,16 @@ class ShippedFile:
         return self._data.decode(encoding)
 
 
-def emit(message: dict[str, Any]) -> None:
+def _emit(message: dict[str, Any]) -> None:
     sys.stdout.write(json.dumps(message) + "\n")
     sys.stdout.flush()
 
 
-def is_count(value: object) -> TypeGuard[int]:
-    return isinstance(value, int) and not isinstance(value, bool) and value >= 0
-
-
-def is_days(value: object) -> TypeGuard[int]:
+def _is_days(value: object) -> TypeGuard[int]:
     return isinstance(value, int) and not isinstance(value, bool) and value >= 1
 
 
-def count_arg(args: dict[str, Any], key: str) -> int:
+def _count_arg(args: dict[str, Any], key: str) -> int:
     """A non-negative count the caller sets; 0, which stores no excerpt and flags no turn, when unset."""
     value = args.get(key)
     return (
@@ -223,7 +96,7 @@ def count_arg(args: dict[str, Any], key: str) -> int:
     )
 
 
-def epoch_arg(args: dict[str, Any], key: str) -> float | None:
+def _epoch_arg(args: dict[str, Any], key: str) -> float | None:
     value = args.get(key)
     return (
         float(value)
@@ -232,23 +105,12 @@ def epoch_arg(args: dict[str, Any], key: str) -> float | None:
     )
 
 
-def floored_cutoff(args: dict[str, Any], cleanup_days_val: object) -> float | None:
+def floored_cutoff(args: dict[str, Any], cleanup_days: object) -> float | None:
     """The `cutoff`, moved back to this source's own `cleanupPeriodDays` when `retention_floor` is set."""
-    cutoff = epoch_arg(args, "cutoff")
-    if (
-        cutoff is None
-        or not args.get("retention_floor")
-        or not is_days(cleanup_days_val)
-    ):
+    cutoff = _epoch_arg(args, "cutoff")
+    if cutoff is None or not args.get("retention_floor") or not _is_days(cleanup_days):
         return cutoff
-    return min(cutoff, time.time() - cleanup_days_val * 86400)
-
-
-def mtime(path: Path) -> float:
-    try:
-        return path.stat().st_mtime
-    except OSError:
-        return math.inf
+    return min(cutoff, time.time() - cleanup_days * 86400)
 
 
 @dataclass(frozen=True)
@@ -260,27 +122,300 @@ class Window:
     sessions: set[str]
 
     def expires(self, main: Path) -> bool:
-        return self.cutoff is not None and mtime(main) < self.cutoff
+        return self.cutoff is not None and _mtime(main) < self.cutoff
 
     def passes_over(self, main: Path) -> bool:
         return (bool(self.sessions) and main.stem not in self.sessions) or (
-            self.since is not None and mtime(main) < self.since
+            self.since is not None and _mtime(main) < self.since
         )
 
 
 @dataclass(frozen=True)
-class CarryOverContext:
+class IngestState:
+    args: dict[str, Any]
+    config_dir: Path
+    data: dict[str, bytes]
+    known: dict[tuple[str, str], Any]
+    counts: dict[str, Any]
+    meter: Any
+    timeout_s: float
+
+
+@dataclass(frozen=True)
+class _IngestPolicy:
+    redactor: Any
+    identity: Any
+    digest: str
+    excerpt_chars: int
+    excerpt_words: int
+    window: Window
+    floor: float | None
+    policy: Any
+
+
+@dataclass(frozen=True)
+class _CarryContext:
     mains: dict[tuple[str, str], Path]
     known: set[tuple[str, str]]
     unlisted: set[str]
     window: Window
-    meter: Meter
+    meter: Any
 
 
-def _carry_over_record(
+def _mtime(path: Path) -> float:
+    try:
+        return path.stat().st_mtime
+    except OSError:
+        return math.inf
+
+
+def _stopped(
+    stop: Exception, meter: Any, counts: dict[str, Any], timeout_s: float
+) -> None:
+    if isinstance(stop, CeilingReached):
+        detail = (
+            f"stopped at {stop.rss} bytes resident, over the {meter.ceiling}-byte memory ceiling, "
+            f"after {counts['ingested']} sessions"
+        )
+    else:
+        detail = f"stopped at its own {timeout_s:g} s read time limit, after {counts['ingested']} sessions"
+    _emit({"kind": "gap", "gap": "partial", "detail": detail})
+
+
+def _count(counts: dict[str, Any], fp: dict[str, Any], record: dict[str, Any]) -> None:
+    parse: dict[str, Any] = record.get("parse") or {}
+    counts["ingested"] += 1
+    counts["files"] += int(parse.get("files", 0))
+    counts["bytes"] += sum(
+        int(fp.get(key, 0)) for key in ("main_size", "sub_size", "wf_size")
+    )
+    for key in DRIFT_KEYS:
+        counts["drift"][key] += int(parse.get(key, 0))
+
+
+def _emit_warning(message: str) -> None:
+    _emit({"kind": "diag", "event": "warning", "message": message})
+
+
+def _build_policy(state: IngestState) -> _IngestPolicy:
+    rules = state.data.get(RULES_ENTRY)
+    redactor = (
+        _redact.load_redactor(cast(Path, _ShippedFile(RULES_ENTRY, rules)))
+        if rules is not None
+        else _redact.Redactor((), {RULES_ENTRY: "not shipped"})
+    )
+    identity = _session_record.RepoIdentity(
+        script=state.data.get(STATE_KEY_ENTRY, b"").decode("utf-8"),
+        on_warn=_emit_warning,
+    )
+    digest = str(state.args.get("collector_digest", ""))
+    excerpt_chars = _count_arg(state.args, "excerpt_chars")
+    excerpt_words = _count_arg(state.args, "excerpt_words")
+    since = _epoch_arg(state.args, "since")
+    cutoff = _epoch_arg(state.args, "cutoff")
+    floor = max((t for t in (since, cutoff) if t is not None), default=None)
+    wanted = {str(s) for s in state.args.get("sessions") or ()}
+    policy = _session_record.record_policy(
+        digest, excerpt_chars, excerpt_words, redactor.fail_closed
+    )
+    return _IngestPolicy(
+        redactor=redactor,
+        identity=identity,
+        digest=digest,
+        excerpt_chars=excerpt_chars,
+        excerpt_words=excerpt_words,
+        window=Window(cutoff, since, wanted),
+        floor=floor,
+        policy=policy,
+    )
+
+
+def _ingest_one(
+    main: Path, segment: str, state: IngestState, cfg: _IngestPolicy
+) -> None:
+    state.meter.check_deadline()
+    mtime = main.stat().st_mtime
+    if cfg.window.since is not None and mtime < cfg.window.since:
+        return
+    state.counts["scanned"] += 1
+    if cfg.window.cutoff is not None and mtime < cfg.window.cutoff:
+        state.counts["skipped_expired"] += 1
+        return
+    subagents = list(_transcript_reader.iter_subagents(main))
+    workflow_agents = list(_transcript_reader.iter_workflow_agents(main))
+    fp = _session_record.fingerprint(
+        main, [s.path for s in subagents], [w.path for w in workflow_agents]
+    )
+    force = state.args.get("force") is True
+    if not force and _session_record.is_unchanged(
+        state.known.get((segment, main.stem)), fp, cfg.policy
+    ):
+        state.counts["skipped_unchanged"] += 1
+        return
+    record = _session_record.build_record(
+        main,
+        subagents,
+        fp,
+        workflow_agents=workflow_agents,
+        version=str(state.args.get("collector_version", "unknown")),
+        digest=cfg.digest,
+        redactor=cfg.redactor,
+        identity=cfg.identity,
+        excerpt_chars=cfg.excerpt_chars,
+        excerpt_words=cfg.excerpt_words,
+        meter=state.meter,
+    )
+    end = _epoch(record["time"]["end"])
+    if cfg.window.cutoff is not None and end is not None and end < cfg.window.cutoff:
+        state.counts["skipped_expired"] += 1
+        return
+    _count(state.counts, fp, record)
+    _emit(
+        {
+            "kind": "record",
+            "project": segment,
+            "session_id": main.stem,
+            "record": record,
+        }
+    )
+
+
+def _ingest_mains(mains: list[Path], state: IngestState, cfg: _IngestPolicy) -> bool:
+    for main in mains:
+        if _session_record.ORPHANED in main.stem:
+            state.counts["skipped_orphaned"] += 1
+            continue
+        segment = str(_session_record.project_segment(main.parent.name))
+        if cfg.window.sessions and main.stem not in cfg.window.sessions:
+            continue
+        try:
+            _ingest_one(main, segment, state, cfg)
+        except (CeilingReached, DeadlineReached) as stop:
+            _stopped(stop, state.meter, state.counts, state.timeout_s)
+            return False
+        except MemoryError:
+            raise
+        except Exception as exc:
+            _emit(
+                {
+                    "kind": "gap",
+                    "gap": "unreadable",
+                    "detail": f"a session could not be read ({type(exc).__name__})",
+                }
+            )
+    return True
+
+
+def _ingest_history(
+    present: set[tuple[str, str]],
+    unlisted: set[str],
+    state: IngestState,
+    cfg: _IngestPolicy,
+) -> None:
+    if not state.args.get("history"):
+        return
+    if unlisted:
+        _emit(
+            {
+                "kind": "diag",
+                "event": "warning",
+                "message": "history prompts skipped: a project directory could not be listed",
+            }
+        )
+        return
+    scrub = _session_record.Scrubber(cfg.redactor, cfg.excerpt_chars)
+    sessions = {session for _, session in present}
+    try:
+        for prompt in _session_record.history_prompts(
+            state.config_dir,
+            sessions,
+            scrub=scrub,
+            excerpt_chars=cfg.excerpt_chars,
+            since=cfg.floor,
+            meter=state.meter,
+        ):
+            state.counts["history_prompts"] += 1
+            _emit({"kind": "history_prompt", "prompt": prompt})
+    except (CeilingReached, DeadlineReached) as stop:
+        _stopped(stop, state.meter, state.counts, state.timeout_s)
+
+
+def ingest(state: IngestState) -> None:
+    cfg = _build_policy(state)
+    listed = _list_transcripts(state.config_dir / "projects")
+    if listed is None:
+        _emit(
+            {
+                "kind": "gap",
+                "gap": "unreadable",
+                "detail": "the source's projects directory cannot be read",
+            }
+        )
+        return
+    mains, unlisted = listed
+    for _ in unlisted:
+        _emit(
+            {
+                "kind": "gap",
+                "gap": "unreadable",
+                "detail": "a project directory could not be listed",
+            }
+        )
+    by_key = {
+        (str(_session_record.project_segment(main.parent.name)), main.stem): main
+        for main in mains
+        if _session_record.ORPHANED not in main.stem
+    }
+    present = set(by_key)
+    gone = sorted(key for key in set(state.known) - present if key[0] not in unlisted)
+    _emit(
+        {
+            "kind": "listing",
+            "gone": [list(key) for key in gone],
+            "unlisted": sorted(unlisted),
+        }
+    )
+    v1 = state.args.get("v1")
+    try:
+        if isinstance(v1, dict):
+            _carry_over(
+                cast(dict[str, Any], v1),
+                _CarryContext(
+                    by_key, set(state.known), unlisted, cfg.window, state.meter
+                ),
+            )
+    except (CeilingReached, DeadlineReached) as stop:
+        _stopped(stop, state.meter, state.counts, state.timeout_s)
+        return
+    if state.args.get("list_only"):
+        return
+    if not _ingest_mains(mains, state, cfg):
+        return
+    _ingest_history(present, unlisted, state, cfg)
+
+
+def _read_v1_record(
+    path: Path, schema: object, tally: dict[str, int]
+) -> dict[str, Any] | None:
+    try:
+        record: object = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        tally["unreadable"] += 1
+        return None
+    if not isinstance(record, dict):
+        tally["unreadable"] += 1
+        return None
+    record_dict = cast(dict[str, Any], record)
+    if record_dict.get("schema") != schema:
+        tally["other_schema"] += 1
+        return None
+    return record_dict
+
+
+def _carry_v1_entry(
     key: tuple[str, str],
     record: dict[str, Any],
-    ctx: CarryOverContext,
+    ctx: _CarryContext,
     tally: dict[str, int],
     rebuild: list[list[str]],
 ) -> None:
@@ -296,7 +431,7 @@ def _carry_over_record(
     else:
         tally["orphans" if main is None else "aged"] += 1
         tally["carried"] += 1
-        emit(
+        _emit(
             {
                 "kind": "carried_over",
                 "project": key[0],
@@ -306,44 +441,7 @@ def _carry_over_record(
         )
 
 
-def _carry_over_entry(
-    entry: tuple[str, str],
-    store: Path,
-    schema: object,
-    ctx: CarryOverContext,
-    out: tuple[dict[str, int], list[list[str]]],
-) -> None:
-    rel, kind = entry
-    tally, rebuild = out
-    ctx.meter.tick()
-    path = store / rel
-    parts = Path(rel).parts
-    if kind == "dir" and len(parts) == 1 and safe_segment(parts[0]):
-        return
-    plain = kind == "file" and len(parts) == 2 and path.suffix == ".json"
-    key = (parts[0], path.stem) if plain else ("", "")
-    if not (safe_segment(key[0]) and safe_session_id(key[1])):
-        tally["unrecognized"] += 1
-        return
-    if session_record.ORPHANED in key[1]:
-        tally["set_aside"] += 1
-        return
-    try:
-        raw_record = json.loads(path.read_text(encoding="utf-8"))
-    except (OSError, ValueError):
-        tally["unreadable"] += 1
-        return
-    if not isinstance(raw_record, dict):
-        tally["unreadable"] += 1
-        return
-    record = cast(dict[str, Any], raw_record)
-    if record.get("schema") != schema:
-        tally["other_schema"] += 1
-        return
-    _carry_over_record(key, record, ctx, tally, rebuild)
-
-
-def carry_over(v1: dict[str, Any], ctx: CarryOverContext) -> None:
+def _carry_over(v1: dict[str, Any], ctx: _CarryContext) -> None:
     """Account for every file of the old store at `v1["store"]`, reading only, and send what the caller must keep.
 
     The one rule for old records: each readable record of `v1["schema"]` the caller does not hold is
@@ -365,19 +463,33 @@ def carry_over(v1: dict[str, Any], ctx: CarryOverContext) -> None:
     if not (linked or store.is_dir()):
         return
     if not v1.get("own"):
-        emit({"kind": "diag", "event": "info", "message": V1_PENDING})
+        _emit({"kind": "diag", "event": "info", "message": V1_PENDING})
     tally: dict[str, int] = dict.fromkeys(V1_TALLY, 0)
     rebuild: list[list[str]] = []
     if linked:
         tally["unrecognized"] = 1
-        emit({"kind": "v1", **tally, "rebuild_keys": rebuild, "entries": []})
+        _emit({"kind": "v1", **tally, "rebuild_keys": rebuild, "entries": []})
         return
     entries = v1_entries(store)
-    schema = v1.get("schema")
-    for entry in entries:
-        _carry_over_entry(entry, store, schema, ctx, (tally, rebuild))
+    for rel, kind in entries:
+        ctx.meter.tick()
+        path = store / rel
+        parts = Path(rel).parts
+        if kind == "dir" and len(parts) == 1 and _safe_segment(parts[0]):
+            continue
+        plain = kind == "file" and len(parts) == 2 and path.suffix == ".json"
+        key = (parts[0], path.stem) if plain else ("", "")
+        if not (_safe_segment(key[0]) and _safe_session_id(key[1])):
+            tally["unrecognized"] += 1
+            continue
+        if _session_record.ORPHANED in key[1]:
+            tally["set_aside"] += 1
+            continue
+        record = _read_v1_record(path, v1.get("schema"), tally)
+        if record is not None:
+            _carry_v1_entry(key, record, ctx, tally, rebuild)
     tally["rebuild"] = len(rebuild)
-    emit(
+    _emit(
         {
             "kind": "v1",
             **tally,
@@ -390,8 +502,7 @@ def carry_over(v1: dict[str, Any], ctx: CarryOverContext) -> None:
 def v1_entries(store: Path) -> list[tuple[str, str]]:
     """Every entry under `store`, sorted: its POSIX path relative to `store` and its lstat type, `file`,
     `dir`, `link` (to a file or a directory, never followed) or `other`; a directory that cannot be
-    listed is also an `unlistable` entry.
-    """
+    listed is also an `unlistable` entry."""
     found: list[tuple[str, str]] = []
 
     def unlistable(exc: OSError) -> None:
@@ -420,10 +531,9 @@ def v1_entries(store: Path) -> list[tuple[str, str]]:
     return sorted(found)
 
 
-def list_transcripts(projects: Path) -> tuple[list[Path], set[str]] | None:
+def _list_transcripts(projects: Path) -> tuple[list[Path], set[str]] | None:
     """Every `<project>/<session>.jsonl` under `projects`, in path order, and the segments of project
-    directories that could not be listed; None when `projects` itself cannot be read.
-    """
+    directories that could not be listed; None when `projects` itself cannot be read."""
     try:
         with os.scandir(projects) as entries:
             dirs = [
@@ -446,152 +556,5 @@ def list_transcripts(projects: Path) -> tuple[list[Path], set[str]] | None:
                     and entry.is_file()
                 )
         except OSError:
-            unlisted.add(session_record.project_segment(project.name))
+            unlisted.add(str(_session_record.project_segment(project.name)))
     return sorted(mains), unlisted
-
-
-def stopped(
-    stop: Exception, meter: Meter, counts: dict[str, Any], timeout_s: float
-) -> None:
-    if isinstance(stop, CeilingReached):
-        detail = (
-            f"stopped at {stop.rss} bytes resident, over the {meter.ceiling}-byte memory ceiling, "
-            f"after {counts['ingested']} sessions"
-        )
-    else:
-        detail = f"stopped at its own {timeout_s:g} s read time limit, after {counts['ingested']} sessions"
-    emit({"kind": "gap", "gap": "partial", "detail": detail})
-
-
-def count_record(
-    counts: dict[str, Any], fp: dict[str, Any], record: dict[str, Any]
-) -> None:
-    parse = cast(dict[str, Any], record.get("parse") or {})
-    counts["ingested"] += 1
-    counts["files"] += int(parse.get("files", 0))
-    counts["bytes"] += sum(
-        int(fp.get(key, 0)) for key in ("main_size", "sub_size", "wf_size")
-    )
-    for key in DRIFT_KEYS:
-        counts["drift"][key] += int(parse.get(key, 0))
-
-
-def cleanup_days(read: RemoteRead, last_cleanup: int | None) -> tuple[int, str]:
-    """A source's `cleanupPeriodDays` and its basis: its reader's hello, else `last_cleanup` (its latest in
-    the retained diagnostics), else `DEFAULT_CLEANUP_DAYS`.
-    """
-    reported = (read.hello or {}).get("cleanup_period_days")
-    if is_days(reported):
-        return reported, "hello"
-    if last_cleanup is not None:
-        return last_cleanup, "prior-diagnostics"
-    return DEFAULT_CLEANUP_DAYS, "default"
-
-
-@dataclass(frozen=True)
-class SourceDiagInput:
-    entry: SourceEntry
-    read: RemoteRead
-    elapsed: float
-    gap_count: int
-    last_cleanup: int | None
-    hello_keys: Sequence[str]
-
-
-def source_diag(spec: SourceDiagInput) -> dict[str, Any]:
-    """One source's diagnostics; the reader's own figures are data from that host, kept as sent.
-
-    `reported` is the reader's own hello, `provenance` what its records are stamped with, and
-    `drift.platform_mismatch` is 1 when that stamped platform is not the source's declared one.
-    `cleanup_period_days` is the hello's, else `last_cleanup` (the source's latest reported value in
-    the retained diagnostics), else `DEFAULT_CLEANUP_DAYS`, with `cleanup_period_days_basis` naming which.
-    """
-    entry = spec.entry
-    read = spec.read
-    end = read.end or {}
-    cleanup, basis = cleanup_days(read, spec.last_cleanup)
-    empty_limits: dict[str, Any] = {}
-    limits = next((d for d in read.diags if d.get("event") == "limits"), empty_limits)
-    hello = read.hello or {}
-    stamped: dict[str, Any] | None = (
-        cast(
-            dict[str, Any],
-            cast(Any, session_record).provenance(entry.name, hello, entry.platform),
-        )
-        if read.hello is not None
-        else None
-    )
-    drift = end.get("drift")
-    if isinstance(drift, dict):
-        drift = {
-            **cast(dict[str, Any], drift),
-            "platform_mismatch": int(
-                stamped is not None and stamped["platform"] != entry.platform
-            ),
-        }
-    return {
-        "name": entry.name,
-        "host": entry.host,
-        "platform": entry.platform,
-        "remote": entry.via is not None,
-        "reported": {
-            key: hello.get(key) for key in (*spec.hello_keys, "mounted_platform")
-        },
-        "provenance": stamped,
-        "duration_s": round(spec.elapsed, 3),
-        "lock": end.get("lock"),
-        **{key: end.get(key) for key in COUNT_KEYS},
-        "drift": drift,
-        "peak_rss": end.get("peak_rss_bytes"),
-        "limits_applied": limits.get("applied", {}),
-        "limits_missing": limits.get("missing", {}),
-        "warnings": [
-            str(d.get("message")) for d in read.diags if d.get("event") == "warning"
-        ],
-        "info": [str(d.get("message")) for d in read.diags if d.get("event") == "info"],
-        "v1": {key: read.v1[key] for key in V1_TALLY} if read.v1 else None,
-        "cleanup_period_days": cleanup,
-        "cleanup_period_days_basis": basis,
-        "gaps": spec.gap_count,
-    }
-
-
-def prior_sources(diagnostics_dir: Path) -> Iterable[tuple[str, dict[str, Any]]]:
-    """(started_at, source) for each named source entry of each retained diagnostics record."""
-    reader: Any = cast(Any, transcript_sources).read_diagnostics
-    for _path, raw_record in reader(diagnostics_dir):
-        record = cast(dict[str, Any], raw_record)
-        sources = record.get("sources")
-        for raw_source in (
-            cast(list[object], sources) if isinstance(sources, list) else ()
-        ):
-            if isinstance(raw_source, dict):
-                source = cast(dict[str, Any], raw_source)
-                if isinstance(source.get("name"), str):
-                    yield str(record.get("started_at") or ""), source
-
-
-def prior_peaks(diagnostics_dir: Path) -> dict[str, int]:
-    """The highest `peak_rss` each source reached in the retained diagnostics records."""
-    peaks: dict[str, int] = {}
-    for _started, source in prior_sources(diagnostics_dir):
-        name, peak = str(source["name"]), source.get("peak_rss")
-        if isinstance(peak, int) and not isinstance(peak, bool) and peak > 0:
-            peaks[name] = max(peaks.get(name, 0), peak)
-    return peaks
-
-
-def last_cleanup_days(diagnostics_dir: str | Path) -> dict[str, int]:
-    """Each source's `cleanupPeriodDays` as its own reader last reported it in the retained diagnostics records."""
-    latest: dict[str, tuple[str, int]] = {}
-    for started, source in prior_sources(Path(diagnostics_dir)):
-        reported = source.get("reported")
-        days = (
-            cast(dict[str, Any], reported).get("cleanup_period_days")
-            if isinstance(reported, dict)
-            else None
-        )
-        name = str(source["name"])
-        if is_days(days) and started >= latest.get(name, ("", 0))[0]:
-            latest[name] = (started, days)
-    return {name: days for name, (_started, days) in latest.items()}

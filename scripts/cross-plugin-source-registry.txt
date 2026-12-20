@@ -886,6 +886,54 @@ lib/git-hooks/install.mjs
 lib/git-hooks/install.mjs -> plugins/*/lib/git-hooks/install.mjs
 
 # Dedicated check: scripts/sync-shared-copies.sh --check. Canonical:
+# lib/git-hooks/common.mjs.
+lib/git-hooks/common.mjs
+
+# Dedicated check: scripts/sync-shared-copies.sh --check.
+# Cluster line for the duplication audit: the root canonical and the copies.
+lib/git-hooks/common.mjs -> plugins/*/lib/git-hooks/common.mjs
+
+# Dedicated check: scripts/sync-shared-copies.sh --check. Canonical:
+# lib/git-hooks/manifest.mjs.
+lib/git-hooks/manifest.mjs
+
+# Dedicated check: scripts/sync-shared-copies.sh --check.
+# Cluster line for the duplication audit: the root canonical and the copies.
+lib/git-hooks/manifest.mjs -> plugins/*/lib/git-hooks/manifest.mjs
+
+# Dedicated check: scripts/sync-shared-copies.sh --check. Canonical:
+# lib/git-hooks/retirement.mjs.
+lib/git-hooks/retirement.mjs
+
+# Dedicated check: scripts/sync-shared-copies.sh --check.
+# Cluster line for the duplication audit: the root canonical and the copies.
+lib/git-hooks/retirement.mjs -> plugins/*/lib/git-hooks/retirement.mjs
+
+# Dedicated check: scripts/sync-shared-copies.sh --check. Canonical:
+# lib/git-hooks/detection.mjs.
+lib/git-hooks/detection.mjs
+
+# Dedicated check: scripts/sync-shared-copies.sh --check.
+# Cluster line for the duplication audit: the root canonical and the copies.
+lib/git-hooks/detection.mjs -> plugins/*/lib/git-hooks/detection.mjs
+
+# Dedicated check: scripts/sync-shared-copies.sh --check. Canonical:
+# lib/git-hooks/dispatcher.mjs.
+lib/git-hooks/dispatcher.mjs
+
+# Dedicated check: scripts/sync-shared-copies.sh --check.
+# Cluster line for the duplication audit: the root canonical and the copies.
+lib/git-hooks/dispatcher.mjs -> plugins/*/lib/git-hooks/dispatcher.mjs
+
+# Dedicated check: scripts/sync-shared-copies.sh --check. Canonical:
+# lib/git-hooks/remote.mjs.
+lib/git-hooks/remote.mjs
+
+# Dedicated check: scripts/sync-shared-copies.sh --check.
+# Cluster line for the duplication audit: the root canonical and the copies.
+lib/git-hooks/remote.mjs -> plugins/*/lib/git-hooks/remote.mjs
+
+# Dedicated check: scripts/sync-shared-copies.sh --check. Canonical:
 # lib/git-hooks/check-lib.sh.
 lib/git-hooks/check-lib.sh
 
@@ -1436,4 +1484,20 @@ lib/real-tool.sh
 # Dedicated check: scripts/sync-shared-copies.sh --check.
 # Cluster line for the duplication audit: the root canonical and the copies.
 lib/real-tool.sh -> plugins/*/lib/real-tool.sh plugins/context7/skills/lookup/scripts/lib/real-tool.sh plugins/harness-config/skills/audit-automation-gaps/scripts/lib/real-tool.sh plugins/harness-ops/skills/audit-skill-visibility/scripts/lib/real-tool.sh plugins/repo-hygiene/skills/clean/scripts/lib/real-tool.sh
+
+# Dedicated check: scripts/sync-shared-copies.sh --check. Canonical:
+# lib/claude_config_dir.py.
+scripts/claude_config_dir.py
+
+# Dedicated check: scripts/sync-shared-copies.sh --check. Canonical:
+# lib/claude_config_dir.py.
+view-bridge/claude_config_dir.py
+
+# Dedicated check: scripts/sync-shared-copies.sh --check. Canonical:
+# lib/claude_config_dir.py.
+lib/claude_config_dir.py
+
+# Dedicated check: scripts/sync-shared-copies.sh --check.
+# Cluster line for the duplication audit: the root canonical and the copies.
+lib/claude_config_dir.py -> plugins/*/scripts/claude_config_dir.py plugins/planning/surface/claude_config_dir.py plugins/planning/shared/claude_config_dir.py plugins/*/view-bridge/claude_config_dir.py plugins/prototype/notes-bridge/claude_config_dir.py plugins/*/lib/claude_config_dir.py
 # END GENERATED: scripts/sync-shared-copies.sh
