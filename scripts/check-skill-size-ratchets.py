@@ -27,6 +27,7 @@ from __future__ import annotations
 import argparse
 import os
 import re
+import shutil
 import subprocess
 import sys
 from pathlib import Path
@@ -78,9 +79,12 @@ def _list_plugin_markdown(root: Path) -> list[Path]:
         return []
     if not (root / ".git").exists():
         return sorted(plugins_dir.rglob("*.md"))
+    git_bin = shutil.which("git")
+    if git_bin is None:
+        die(f"cannot run git ls-files under {root}: git is not on PATH")
     try:
-        listed = subprocess.run(
-            ["git", "-C", str(root), "ls-files", "-z", "--", "plugins/"],
+        listed = subprocess.run(  # noqa: S603 - fixed git ls-files argv, no shell
+            [git_bin, "-C", str(root), "ls-files", "-z", "--", "plugins/"],
             capture_output=True,
             check=False,
         )

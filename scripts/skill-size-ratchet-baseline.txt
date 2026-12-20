@@ -17,7 +17,7 @@ router plugins/code-tidying/skills/batch-simplify/SKILL.md 9394
 router plugins/code-tidying/skills/remove-comments/SKILL.md 6605
 router plugins/code-tidying/skills/setup/SKILL.md 5365
 router plugins/code-tidying/skills/tidy/SKILL.md 9464
-router plugins/codebase-health/skills/audit/SKILL.md 7208
+router plugins/codebase-health/skills/audit/SKILL.md 7301
 router plugins/context-budget/skills/audit/SKILL.md 6605
 router plugins/context-usage/skills/setup/SKILL.md 5917
 router plugins/coupling/skills/reduce/SKILL.md 5762
@@ -55,8 +55,8 @@ router plugins/mutation-testing/skills/audit/SKILL.md 8497
 router plugins/mutation-testing/skills/setup/SKILL.md 5639
 router plugins/overengineering/skills/audit/SKILL.md 5089
 router plugins/planning/skills/design/SKILL.md 7994
-router plugins/planning/skills/draft-goal-condition/SKILL.md 6409
-router plugins/planning/skills/interview/SKILL.md 6235
+router plugins/planning/skills/draft-goal-condition/SKILL.md 6576
+router plugins/planning/skills/interview/SKILL.md 6213
 router plugins/planning/skills/plan/SKILL.md 9943
 router plugins/planning/skills/prd/SKILL.md 6913
 router plugins/playbooks/skills/fable-5/SKILL.md 6957
@@ -103,7 +103,7 @@ spoke plugins/harness-ops/skills/behavior-probes/records.md 23734
 spoke plugins/harness-ops/skills/inventory/reference/extraction.md 25732
 spoke plugins/harness-ops/skills/plugins/context/sync.md 31334
 spoke plugins/performance/reference/techniques.md 24037
-spoke plugins/planning/skills/interview/context/loop.md 32261
+spoke plugins/planning/skills/interview/context/loop.md 32476
 spoke plugins/planning/skills/interview/context/surface.md 32958
 spoke plugins/plugin-profiles/reference/scenarios.md 20171
 spoke plugins/session-flow/reference/observer.md 25474
