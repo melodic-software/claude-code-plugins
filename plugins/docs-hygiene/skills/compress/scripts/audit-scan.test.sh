@@ -150,6 +150,22 @@ case "$out_excl" in
     ;;
 esac
 
+out_excl_sub="$(
+  cd "$EXCL_COMP/guides" || exit 1
+  bash "$SCAN" ../vendor/deep/v.md keep.md 2>/dev/null
+)" || true
+case "$out_excl_sub" in
+  *'vendor/deep/v.md'*)
+    fail "exclude_paths should drop ../vendor/deep/v.md from subdirectory invocation (got: $out_excl_sub)"
+    ;;
+  *'keep.md'*'Total: 0 skips, 1 compress-recommended, 0 uncertain'*)
+    ok "exclude_paths drops ../vendor/deep/v.md when audit-scan.sh is invoked from a subdirectory"
+    ;;
+  *)
+    fail "subdirectory invocation should keep keep.md with count 1 (got: $out_excl_sub)"
+    ;;
+esac
+
 if [[ $FAIL -ne 0 ]]; then
   echo "$FAIL check(s) failed." >&2
   exit 1

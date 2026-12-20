@@ -1459,6 +1459,10 @@ excl_only_out="$(cd "$EXCL_REPO" && bash "$DETECT" vendor/nested/corpus.md 2>/de
 assert_contains "all targets excluded emits status: no-targets" "$excl_only_out" "status: no-targets"
 assert_contains "all targets excluded reports files=0" "$excl_only_out" "Summary total: files=0"
 
+excl_sub_out="$(cd "$EXCL_REPO/docs/guides" && bash "$DETECT" ../../vendor/nested/corpus.md keep.md 2>/dev/null)"
+assert_not_contains "exclude_paths drops ../ traversal into vendor/** when invoked from a subdirectory" "$excl_sub_out" "vendor/nested/corpus.md"
+assert_contains "subdirectory invocation still scans non-excluded target" "$excl_sub_out" "docs/guides/keep.md"
+
 if [[ "$FAILED" -eq 0 ]]; then
   printf '\nAll %d checks passed (%d skipped).\n' "$CASE_NUM" "$SKIPPED"
   exit 0

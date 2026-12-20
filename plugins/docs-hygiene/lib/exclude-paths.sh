@@ -144,16 +144,57 @@ exclude_paths_load() {
   return 0
 }
 
+_exclude_paths_lexical_norm() {
+  local raw="$1" seg="" last=0 joined=""
+  local -a parts=() out=()
+  local IFS='/'
+  read -r -a parts <<<"$raw"
+  for seg in ${parts[@]+"${parts[@]}"}; do
+    case "$seg" in
+      '' | '.') continue ;;
+      '..')
+        if ((${#out[@]} > 0)); then
+          last=$((${#out[@]} - 1))
+          unset "out[$last]"
+          out=(${out[@]+"${out[@]}"})
+        fi
+        ;;
+      *) out+=("$seg") ;;
+    esac
+  done
+  if ((${#out[@]} == 0)); then
+    printf '/'
+  else
+    printf -v joined '/%s' "${out[@]}"
+    printf '%s' "$joined"
+  fi
+}
+
 exclude_paths_relpath() {
-  local p="$1" abs="" base_dir="" real_dir=""
+  local p="$1" abs="" base_dir="" base_name="" real_dir=""
   [[ -n "$EXCLUDE_PATHS_ROOT" ]] || return 1
   if [[ "$p" == /* ]]; then
     abs="$p"
   else
     abs="${PWD%/}/${p#./}"
   fi
-  while [[ "$abs" == *'/./'* ]]; do abs="${abs//\/.\//\/}"; done
-  abs="${abs%/.}"
+  if [[ "$abs" == *'/..'* || "$abs" == *'/./'* || "$abs" == *'/.' || "$abs" == *'//'* ]]; then
+    base_name="${abs##*/}"
+    if [[ "$base_name" == "." || "$base_name" == ".." ]]; then
+      if [[ -d "$abs" ]] && real_dir="$(cd "$abs" 2>/dev/null && pwd -P)"; then
+        abs="$real_dir"
+      else
+        abs="$(_exclude_paths_lexical_norm "$abs")"
+      fi
+    else
+      base_dir="$(dirname -- "$abs")"
+      if [[ -d "$base_dir" ]] && real_dir="$(cd "$base_dir" 2>/dev/null && pwd -P)"; then
+        abs="${real_dir%/}/${base_name}"
+      else
+        abs="$(_exclude_paths_lexical_norm "$abs")"
+      fi
+    fi
+  fi
 
   if [[ "$abs" == "$EXCLUDE_PATHS_ROOT"/* ]]; then
     printf '%s' "${abs#"$EXCLUDE_PATHS_ROOT"/}"

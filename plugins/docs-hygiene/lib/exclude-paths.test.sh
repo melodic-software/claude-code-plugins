@@ -91,6 +91,9 @@ if (cd "$r1" && exclude_paths_is_excluded "ROOT.md"); then ok "block list exclud
 if (cd "$r1" && exclude_paths_is_excluded "$r1/vendor/sub/a.md"); then ok "absolute path under repo root excluded"; else bad "absolute path under repo root should be excluded"; fi
 if (cd "$r1" && ! exclude_paths_is_excluded "notes/keep.md"); then ok "unmatched path is kept"; else bad "notes/keep.md should not be excluded"; fi
 if (cd "$r1" && ! exclude_paths_is_excluded "$TMP/outside/vendor/a.md"); then ok "path outside repo root is never excluded"; else bad "outside path should not be excluded"; fi
+if (cd "$r1/notes" && exclude_paths_is_excluded "../vendor/sub/a.md"); then ok "parent traversal from subdir excludes ../vendor/sub/a.md"; else bad "parent traversal from subdir should exclude ../vendor/sub/a.md"; fi
+if (cd "$r1" && exclude_paths_is_excluded "$r1/notes/../vendor/nonexistent/a.md"); then ok "lexical parent traversal for nonexistent path excludes vendor"; else bad "lexical parent traversal should exclude nonexistent vendor path"; fi
+if (cd "$r1/notes" && ! exclude_paths_is_excluded "../../outside/vendor/a.md"); then ok "parent traversal escaping repo root is not excluded"; else bad "parent traversal escaping repo root should not be excluded"; fi
 
 r2="$(repo_new)"
 mkdir -p "$r2/docs/conventions"
