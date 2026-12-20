@@ -61,23 +61,30 @@ import tempfile
 import threading
 import time
 import wave
-from collections.abc import Mapping, Sequence
-from dataclasses import dataclass
 from pathlib import Path
-from typing import Any, Callable
+from typing import Any
 
 import assets
-import key_wrapper
 import pydeps
-from openai_voice import (
-    OPENAI_HOST,
-    SPEECH_MODELS,
-    realtime_pcm,
-    speech_pcm,
+from narrate_keys import (
+    ERROR_CHARS,
+    KEY_VARS,
+    OPENAI_MODEL,
+    OPENAI_VOICE,
+    RETRY_DELAYS_S as RETRY_DELAYS_S,
+    SAMPLE_RATE,
+    Backend,
+    WrappedCall as WrappedCall,
+    check_key_mode,
+    elevenlabs_backend,
+    estimate_words,
+    openai_backend,
+    run_wrapped_backend as run_wrapped_backend,
+    wav_info,
+    write_pcm_wav as write_pcm_wav,
 )
 from voice_errors import CallTimeout, Unavailable
 
-SAMPLE_RATE = 24000
 MODEL = "onnx/model.onnx"
 MAX_TOKENS = 500
 DEFAULT_VOICE = "af_heart"
@@ -288,51 +295,18 @@ def narrate(
     return record
 
 
-RETRY_DELAYS_S = (1, 2, 4)
 EDGE_RETRY_DELAYS_S = (5, 20, 60)
 DEFAULT_TIMEOUT_S = 120.0
 TIMEOUT_GRACE_S = 1.0
 FLOOR_VAR = "SPEECH_EGRESS_FLOOR"
 EDGE_VOICE = "en-US-AndrewNeural"
-OPENAI_MODEL, OPENAI_VOICE = "gpt-realtime-2.1-mini", "cedar,marin"
-ERROR_CHARS = 300
 EXIT_PAID, EXIT_FLOOR, EXIT_NO_AUDIO = 3, 4, 5
-
-
-@dataclass(frozen=True)
-class Backend:
-    name: str
-    voice: Callable
-    default_voice: str = ""
-    online: bool = True
-    paid: bool = False
-    timed: bool = False
-    per_paragraph: bool = False
-    retry_delays_s: tuple = RETRY_DELAYS_S
-    model: str | None = None
 
 
 def option(value, default=""):
     """A plugin option handed over as '${user_config.<key>}': blank, or still unsubstituted, counts as unset."""
     value = (value or "").strip()
     return default if not value or value.startswith("${") else value
-
-
-def estimate_words(text, duration):
-    tokens = text.split()
-    total = sum(len(t) + 1 for t in tokens) or 1
-    words, at = [], 0
-    for t in tokens:
-        start = at
-        at += len(t) + 1
-        words.append(
-            {
-                "word": t,
-                "start": round(duration * start / total, 3),
-                "end": round(duration * at / total, 3),
-            }
-        )
-    return words
 
 
 def align_boundaries(text, marks):
@@ -409,23 +383,6 @@ def run_command(argv, timeout):
             f"{Path(argv[0]).name} exited {p.returncode}"
             + (f": {tail}" if tail else "")
         )
-
-
-def wav_info(path):
-    with wave.open(str(path), "rb") as w:
-        frames, rate = w.getnframes(), w.getframerate()
-    if not frames:
-        raise RuntimeError("the voice wrote an empty WAV")
-    return rate, round(frames / rate, 3)
-
-
-def write_pcm_wav(path, pcm, rate=SAMPLE_RATE):
-    with wave.open(str(path), "wb") as w:
-        w.setnchannels(1)
-        w.setsampwidth(2)
-        w.setframerate(rate)
-        w.writeframes(pcm)
-    return path
 
 
 def command_backend(template):
@@ -545,176 +502,6 @@ def edge_backend():
         per_paragraph=True,
         retry_delays_s=EDGE_RETRY_DELAYS_S,
     )
-
-
-KEY_VARS: dict[str, str] = {
-    "openai": "OPENAI_API_KEY",
-    "elevenlabs": "ELEVENLABS_API_KEY",
-}
-
-
-@dataclass(frozen=True)
-class WrappedCall:
-    """Parameters for running one paid backend inside a wrapped child process."""
-
-    backend_name: str
-    extra_args: Sequence[str]
-    wrapper: str
-    env: Mapping[str, str]
-    timeout: float
-
-
-def run_wrapped_backend(
-    call: WrappedCall, script: str, out_dir: Path
-) -> tuple[Path, list[dict[str, Any]]]:
-    """Run a single paid backend inside a child narrate.py process under key_wrapper (argv-only, no shell)."""
-    env_var = KEY_VARS[call.backend_name]
-    src = out_dir / "script.txt"
-    src.write_text(script, encoding="utf-8")
-    child_argv = [
-        sys.executable,
-        "-S",
-        str(Path(__file__).resolve()),
-        "--script",
-        str(src),
-        "--out",
-        str(out_dir),
-        "--backend-chain",
-        call.backend_name,
-        "--allow-paid-voice",
-        "--timeout",
-        str(call.timeout),
-        *call.extra_args,
-    ]
-    try:
-        r = key_wrapper.run_wrapped(
-            call.wrapper,
-            env_var,
-            child_argv,
-            key_wrapper.ProbeEnv(env=call.env),
-            timeout=call.timeout,
-        )
-    except (key_wrapper.InvalidWrapperError, FileNotFoundError) as e:
-        raise Unavailable(str(e)) from None
-    except subprocess.TimeoutExpired:
-        raise CallTimeout(f"{call.backend_name} passed {call.timeout:g} s") from None
-    except OSError as e:
-        raise Unavailable(f"key_wrapper could not be started ({e})") from None
-    if r is None:
-        raise Unavailable(f"{env_var} is not set")
-    words_file = out_dir / "words.json"
-    wav_file = out_dir / "narration.wav"
-    if r.returncode == 0 and wav_file.is_file() and words_file.is_file():
-        record: dict[str, Any] = json.loads(words_file.read_text(encoding="utf-8"))
-        words: list[dict[str, Any]] = record["words"]
-        return wav_file, words
-    voice_file = out_dir / "voice.json"
-    if voice_file.is_file():
-        voice_doc: dict[str, Any] = json.loads(voice_file.read_text(encoding="utf-8"))
-        attempts: list[dict[str, Any]] = voice_doc.get("attempts") or []
-        if attempts:
-            last = attempts[-1]
-            msg = str(last.get("error") or f"{call.backend_name} failed")
-            if last.get("status") == "timeout":
-                raise CallTimeout(msg)
-            if last.get("status") == "unavailable":
-                raise Unavailable(msg)
-            raise RuntimeError(msg)
-    tail = (r.stderr or "").strip()[-ERROR_CHARS:]
-    raise Unavailable(
-        f"key_wrapper could not supply {env_var} (exit {r.returncode})"
-        + (f": {tail}" if tail else "")
-    )
-
-
-def openai_backend(
-    env: Mapping[str, str],
-    model: str = OPENAI_MODEL,
-    default_voice: str = OPENAI_VOICE,
-    instructions: str = "",
-    wrapper: str = "",
-) -> Backend:
-    def voice(
-        script: str, out_dir: Path, name: str, timeout: float
-    ) -> tuple[Path, list[dict[str, Any]]]:
-        key = env.get("OPENAI_API_KEY", "").strip()
-        if not key:
-            if (
-                key_wrapper.normalize_option(wrapper)
-                and env.get(key_wrapper.CHILD_VAR) != "1"
-            ):
-                extra = [
-                    "--voice",
-                    f"openai:{name}",
-                    "--openai-model",
-                    model,
-                ]
-                if instructions:
-                    inst_file = out_dir / "openai-instructions.txt"
-                    inst_file.write_text(instructions, encoding="utf-8")
-                    extra += ["--openai-instructions-file", str(inst_file)]
-                return run_wrapped_backend(
-                    WrappedCall("openai", extra, wrapper, env, timeout),
-                    script,
-                    out_dir,
-                )
-            raise Unavailable("OPENAI_API_KEY is not set")
-        send = speech_pcm if model.startswith(SPEECH_MODELS) else realtime_pcm
-        pcm = send(key, model, script, name, instructions, timeout)
-        if not pcm or len(pcm) % 2:
-            raise RuntimeError(f"{OPENAI_HOST} returned no 16-bit PCM audio")
-        wav = write_pcm_wav(out_dir / "narration.wav", pcm)
-        return wav, estimate_words(script, wav_info(wav)[1])
-
-    return Backend("openai", voice, default_voice, paid=True, model=model)
-
-
-def elevenlabs_backend(
-    env: Mapping[str, str], data_flag: str | None, wrapper: str = ""
-) -> Backend:
-    def voice(
-        script: str, out_dir: Path, name: str, timeout: float
-    ) -> tuple[Path, list[dict[str, Any]]]:
-        import elevenlabs
-
-        if (
-            not env.get(elevenlabs.KEY_VAR, "").strip()
-            and key_wrapper.normalize_option(wrapper)
-            and env.get(key_wrapper.CHILD_VAR) != "1"
-        ):
-            extra = ["--voice", f"elevenlabs:{name}"]
-            if data_flag:
-                extra += ["--data-dir", str(data_flag)]
-            return run_wrapped_backend(
-                WrappedCall("elevenlabs", extra, wrapper, env, timeout),
-                script,
-                out_dir,
-            )
-        try:
-            record = elevenlabs.narrate(
-                script,
-                out_dir,
-                name,
-                proceed=True,
-                env=env,
-                say=lambda *_: None,
-                cache=elevenlabs.cache_dir(data_flag),
-                timeout=timeout,
-            )
-        except elevenlabs.TimedOut as e:
-            raise CallTimeout(str(e)) from None
-        except (
-            elevenlabs.Missing,
-            elevenlabs.Blocked,
-            elevenlabs.Failed,
-            ValueError,
-        ) as e:
-            raise Unavailable(str(e)) from None
-        return out_dir / "narration.wav", record["words"]
-
-    import elevenlabs
-
-    return Backend("elevenlabs", voice, elevenlabs.DEFAULT_VOICE, paid=True, timed=True)
 
 
 def registry(
@@ -1033,30 +820,6 @@ def chain_main(a, out):
     print(out / "words.json")
     print(out / "voice.json")
     return 0
-
-
-def check_key_mode(backend_name: str, wrapper_raw: str) -> int:
-    """Non-printing key probe for openai or elevenlabs: prints 'present' (0) or 'missing' (2)."""
-    env_var = KEY_VARS[backend_name]
-    try:
-        present, detail = key_wrapper.check_key(
-            env_var,
-            wrapper_raw,
-            [
-                sys.executable,
-                str(Path(__file__).resolve()),
-                "--check-key",
-                backend_name,
-            ],
-        )
-    except (key_wrapper.InvalidWrapperError, FileNotFoundError) as e:
-        sys.stderr.write(f"speech: {e}\n")
-        print("missing")
-        return 2
-    if detail:
-        sys.stderr.write(f"speech: {detail}\n")
-    print("present" if present else "missing")
-    return 0 if present else 2
 
 
 def main(argv=None):

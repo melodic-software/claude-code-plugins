@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # test-scope: plugins/speech/skills/*/SKILL.md plugins/speech/hooks/*.sh plugins/speech/scripts/*.json
-# test-scope: plugins/speech/scripts/*.py plugins/speech/prerequisites.json plugins/speech/requirements.txt plugins/speech/requirements.in
+# test-scope: plugins/speech/scripts/*.py plugins/speech/lib/prerequisites.mjs plugins/speech/prerequisites.json plugins/speech/requirements.txt plugins/speech/requirements.in
 # test-scope: plugins/speech/.claude-plugin/plugin.json
 # test-scope: plugins/speech/vendor/gitleaks/gitleaks-rules.json
 set -uo pipefail
@@ -20,4 +20,4 @@ if ! python3 -c 'import numpy' 2>/dev/null; then
   echo "SKIP: narrate timing suite: numpy missing (set SPEECH_REQUIRE_DEPS=1 to fail instead)" >&2
 fi
 
-exec python3 -m unittest test_key_wrapper test_narrate test_narrate_chain test_elevenlabs test_assets test_speech_pydeps -q
+exec python3 -m unittest test_key_wrapper test_narrate test_narrate_chain test_narrate_key_check test_narrate_paid test_elevenlabs test_assets test_speech_pydeps -q

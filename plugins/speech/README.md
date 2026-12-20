@@ -189,7 +189,7 @@ these and hands them to the plugin, see [User configuration](https://code.claude
 | `openai_voice` | string | `"cedar,marin"` | Voice the openai backend uses when a run names none with --voice openai:NAME: one voice, or a comma-separated list tried in order (the next is tried only when one is unavailable, such as a retired voice), such as cedar,marin. |
 | `openai_instructions` | string | *(none)* | Tone, pacing and intonation the openai backend asks the model for, such as: Calm and unhurried, with short pauses between sentences. Unset sends none. |
 | `model_dir` | directory | *(none)* | Folder that holds the downloaded Kokoro model set (a `kokoro-<revision>` subfolder per pin), for a larger disk or one cache shared across worktrees and plugins. Unset keeps it under the plugin data directory's models folder. |
-| `key_wrapper` | string | *(none)* | Optional command that injects OPENAI_API_KEY or ELEVENLABS_API_KEY into a child process at run time, launched as an argv list with no shell. Empty reads the environment variable only. Accepts a bare executable name/path (no spaces) or a JSON argv array such as \["my-wrapper", "--env", "{env}={secret}", "--"\]; shell command strings and shell metacharacters are rejected. On Windows, resolved through PATHEXT. |
+| `key_wrapper` | string | *(none)* | Optional argv wrapper injecting OPENAI_API_KEY or ELEVENLABS_API_KEY without a shell; empty reads env only. Accepts a bare executable (no spaces) or JSON argv array like \["wrap", "--env", "{env}={secret}", "--"\]; shell strings/metacharacters are rejected. Uses PATHEXT on Windows. |
 
 ### How to set these
 

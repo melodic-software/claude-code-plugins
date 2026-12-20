@@ -1,6 +1,6 @@
+# test-scope: plugins/speech/scripts/*.py plugins/speech/scripts/fixtures/realtime-events.json plugins/speech/vendor/gitleaks/gitleaks-rules.json
 import asyncio
 import base64
-import contextlib
 import copy
 import functools
 import io
@@ -13,15 +13,12 @@ import tempfile
 import time
 import types
 import unittest
-import urllib.error
 import wave
 from pathlib import Path
 from unittest import mock
 
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
-import elevenlabs  # noqa: E402
-import key_wrapper  # noqa: E402
 import narrate  # noqa: E402
 import openai_voice  # noqa: E402
 
@@ -278,134 +275,6 @@ class Chain(unittest.TestCase):
             [("cedar", "unavailable"), ("marin", "ok")],
         )
         self.assertEqual(nxt.calls, [], "the next backend never ran")
-
-
-class PaidTimeouts(unittest.TestCase):
-    """A paid backend that passes the chain timeout goes to the next backend at once: no retry of a billed call, and
-    no billed request started after the deadline. urlopen is replaced; nothing reaches the network."""
-
-    def setUp(self):
-        self.out = Path(tempfile.mkdtemp())
-        self.addCleanup(shutil.rmtree, self.out, True)
-
-    def chain(self, name, b, timeout=narrate.DEFAULT_TIMEOUT_S):
-        slept, nxt = [], Fake()
-        code = narrate.run_chain(
-            SCRIPT,
-            self.out,
-            [name, "kokoro"],
-            {name: b, "kokoro": backend("kokoro", nxt)},
-            timeout=timeout,
-            allow_paid=True,
-            env={},
-            sleep=slept.append,
-            scan=lambda text: [],
-        )
-        attempts = json.loads((self.out / "voice.json").read_text(encoding="utf-8"))[
-            "attempts"
-        ]
-        return code, [(a["backend"], a["status"]) for a in attempts], slept, nxt.calls
-
-    def test_an_openai_socket_timeout_is_one_request_then_the_next_backend(self):
-        b = narrate.openai_backend({"OPENAI_API_KEY": "sk-test"}, "gpt-4o-mini-tts")
-        for error in (
-            TimeoutError("timed out"),
-            urllib.error.URLError(TimeoutError("timed out")),
-        ):
-            with self.subTest(error=repr(error)):
-                opens = []
-
-                def fake(req, timeout):
-                    opens.append(req.full_url)
-                    raise error
-
-                with mock.patch("urllib.request.urlopen", fake):
-                    code, attempts, slept, nxt = self.chain("openai", b)
-                self.assertEqual(
-                    len(opens), 1, "a timed-out paid request is not sent again"
-                )
-                self.assertEqual(attempts, [("openai", "timeout"), ("kokoro", "ok")])
-                self.assertEqual((code, slept, nxt), (0, [], ["kokoro-voice"]))
-
-    def elevenlabs_chain(self, post, get_seconds=0.0, timeout=0.5):
-        """The elevenlabs backend in a chain, with the subscription GET taking get_seconds and every TTS POST
-        answered by post(); returns (attempts, posts, urlopen timeouts, sleeps inside elevenlabs.py)."""
-        posts, timeouts, sleeps, wait = [], [], [], time.sleep
-
-        def fake(req, timeout):
-            timeouts.append(timeout)
-            if req.get_method() == "GET":
-                wait(get_seconds)
-                return io.BytesIO(
-                    json.dumps(
-                        {"character_count": 0, "character_limit": 10000}
-                    ).encode()
-                )
-            posts.append(time.monotonic())
-            return post()
-
-        data = Path(tempfile.mkdtemp())
-        self.addCleanup(shutil.rmtree, data, True)
-        b = narrate.elevenlabs_backend({elevenlabs.KEY_VAR: "sk-test"}, str(data))
-        start = time.monotonic()
-        with (
-            mock.patch("urllib.request.urlopen", fake),
-            mock.patch.object(elevenlabs.time, "sleep", sleeps.append),
-        ):
-            _, attempts, _, _ = self.chain("elevenlabs", b, timeout)
-        return attempts, [p - start for p in posts], timeouts, sleeps
-
-    def test_a_slow_elevenlabs_quota_lookup_past_the_deadline_sends_no_tts_request(
-        self,
-    ):
-        def post():
-            raise AssertionError("a TTS request started after the deadline")
-
-        attempts, posts, timeouts, _ = self.elevenlabs_chain(
-            post, get_seconds=0.8, timeout=0.3
-        )
-        self.assertEqual(posts, [], "no billed request starts after the deadline")
-        self.assertEqual(attempts, [("elevenlabs", "timeout"), ("kokoro", "ok")])
-        self.assertTrue(
-            timeouts and max(timeouts) <= 0.3,
-            f"each urlopen is capped by the chain timeout: {timeouts}",
-        )
-
-    def test_an_elevenlabs_rate_limit_waiting_past_the_deadline_is_not_retried(self):
-        def post():
-            raise urllib.error.HTTPError(
-                "https://api.elevenlabs.io/x",
-                429,
-                "busy",
-                {"Retry-After": "60"},
-                io.BytesIO(b"{}"),
-            )
-
-        attempts, posts, _, sleeps = self.elevenlabs_chain(post, timeout=0.5)
-        self.assertEqual(
-            len(posts),
-            1,
-            "a 60 s Retry-After past a 0.5 s deadline sends no second request",
-        )
-        self.assertEqual(
-            sleeps,
-            [],
-            "nothing waits through a Retry-After that ends past the deadline",
-        )
-        self.assertEqual(attempts, [("elevenlabs", "timeout"), ("kokoro", "ok")])
-
-    def test_elevenlabs_without_a_deadline_keeps_its_300_s_request_timeout(self):
-        timeouts = []
-
-        def fake(req, timeout):
-            timeouts.append(timeout)
-            return io.BytesIO(b'{"character_count": 0, "character_limit": 1}')
-
-        with mock.patch("urllib.request.urlopen", fake):
-            elevenlabs.subscription("sk-test")
-        self.assertEqual(
-            timeouts, [300], "the /speech:narrate path keeps its 300 s request timeout"
-        )
 
 
 CAPTURED = json.loads(
@@ -1054,118 +923,6 @@ class Words(unittest.TestCase):
     def test_no_boundary_matching_the_script_is_an_error(self):
         with self.assertRaises(RuntimeError):
             narrate.align_boundaries("Hello world", [("Bonjour", 0.0, 1.0)])
-
-
-class CheckKeyMode(unittest.TestCase):
-    def test_check_key_openai_reports_present_or_missing_without_printing_key(self):
-        sample_key = "sk-openai-never-print"
-        out, err = io.StringIO(), io.StringIO()
-        with (
-            mock.patch.dict(os.environ, {"OPENAI_API_KEY": sample_key}, clear=True),
-            contextlib.redirect_stdout(out),
-            contextlib.redirect_stderr(err),
-        ):
-            code = narrate.main(["--check-key", "openai"])
-        self.assertEqual(code, 0)
-        self.assertEqual(out.getvalue().strip(), "present")
-        self.assertNotIn(sample_key, out.getvalue() + err.getvalue())
-
-        out, err = io.StringIO(), io.StringIO()
-        with (
-            mock.patch.dict(os.environ, {}, clear=True),
-            contextlib.redirect_stdout(out),
-            contextlib.redirect_stderr(err),
-        ):
-            code = narrate.main(["--check-key", "openai"])
-        self.assertEqual(code, 2)
-        self.assertEqual(out.getvalue().strip(), "missing")
-
-    def test_check_key_rejects_shell_metacharacters(self):
-        out, err = io.StringIO(), io.StringIO()
-        with (
-            mock.patch.dict(os.environ, {}, clear=True),
-            contextlib.redirect_stdout(out),
-            contextlib.redirect_stderr(err),
-        ):
-            code = narrate.main(
-                ["--check-key", "openai", "--key-wrapper", "wrap && whoami"]
-            )
-        self.assertEqual(code, 2)
-        self.assertEqual(out.getvalue().strip(), "missing")
-        self.assertIn("key_wrapper", err.getvalue())
-
-    @unittest.skipUnless(os.name == "posix", "shebang fake wrapper")
-    def test_prerequisites_probe_reports_present_with_key_wrapper_and_missing_without(
-        self,
-    ):
-        node = shutil.which("node")
-        if not node:
-            self.skipTest("node not on PATH")
-        sample_key = "sk-el-wrapper-never-print"
-        speech_root = HERE.parent
-        with tempfile.TemporaryDirectory() as tmp:
-            bindir = Path(tmp)
-            wrapper = bindir / "inject-el"
-            wrapper.write_text(
-                f"#!{sys.executable}\n"
-                "import os, subprocess, sys\n"
-                "sep = sys.argv.index('--')\n"
-                "env = dict(os.environ)\n"
-                f"env['ELEVENLABS_API_KEY'] = {sample_key!r}\n"
-                "sys.exit(subprocess.run(sys.argv[sep + 1:], env=env).returncode)\n",
-                encoding="utf-8",
-            )
-            wrapper.chmod(0o755)
-            base_env = {
-                k: v
-                for k, v in os.environ.items()
-                if k
-                not in (
-                    "ELEVENLABS_API_KEY",
-                    "OPENAI_API_KEY",
-                    "CLAUDE_PLUGIN_OPTION_KEY_WRAPPER",
-                )
-            }
-            base_env["PATH"] = (
-                f"{bindir}:{Path(sys.executable).parent}:{base_env.get('PATH', '')}"
-            )
-            runner = key_wrapper.ProbeEnv().run_child
-            without = runner(
-                [
-                    node,
-                    str(speech_root / "lib" / "prerequisites.mjs"),
-                    "report",
-                    "--plugin-root",
-                    str(speech_root),
-                ],
-                env=base_env,
-                capture_output=True,
-                text=True,
-            )
-            self.assertIn(
-                "\televenlabs-api-key\tsystem-lib\toptional\tmissing\t",
-                without.stdout,
-            )
-            with_wrap = runner(
-                [
-                    node,
-                    str(speech_root / "lib" / "prerequisites.mjs"),
-                    "report",
-                    "--plugin-root",
-                    str(speech_root),
-                ],
-                env={
-                    **base_env,
-                    "CLAUDE_PLUGIN_OPTION_KEY_WRAPPER": '["inject-el", "--env", "{env}={secret}", "--"]',
-                },
-                capture_output=True,
-                text=True,
-            )
-            self.assertIn(
-                "\televenlabs-api-key\tsystem-lib\toptional\tpresent\t",
-                with_wrap.stdout,
-            )
-            self.assertNotIn(sample_key, with_wrap.stdout + with_wrap.stderr)
 
 
 if __name__ == "__main__":
