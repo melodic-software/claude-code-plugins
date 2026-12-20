@@ -1,4 +1,6 @@
 #!/usr/bin/env bash
+# test-scope: plugins/harness-ops/skills/observability/otel/handoff.sh
+# test-scope: docs/contracts/candidate-handoff/candidate-handoff.schema.json
 set -uo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -100,6 +102,70 @@ run --latency "$FIXTURE"
 assert_not_contains "an attachment without toolUseID is no latency firing" "$out" "UserPromptSubmit"
 run
 assert_eq "no transcript exits 2" 2 "$rc"
+
+REPO_ROOT="${SCRIPT_DIR%/*/*/*/*/*}"
+SCHEMA="$REPO_ROOT/docs/contracts/candidate-handoff/candidate-handoff.schema.json"
+validate_schema() {
+  local label="$1" payload="$2"
+  if ! command -v check-jsonschema >/dev/null 2>&1 || [[ ! -f "$SCHEMA" ]]; then
+    return 0
+  fi
+  local tf="$TMP/schema-check.json"
+  printf '%s\n' "$payload" >"$tf"
+  if check-jsonschema --schemafile "$SCHEMA" "$tf" >/dev/null 2>&1; then
+    pass "$label (candidate-handoff/v1 schema valid)"
+  else
+    fail "$label (candidate-handoff/v1 schema valid)" "schema valid" "$(check-jsonschema --schemafile "$SCHEMA" "$tf" 2>&1)"
+  fi
+}
+
+REPO_FIX="$TMP/repo-fix"
+mkdir -p "$REPO_FIX"
+out="$(bash "$SCRIPT" --repo "$REPO_FIX" --json --unattended 2>/dev/null)"
+rc=$?
+assert_eq "--json --unattended with no transcripts exits 0" 0 "$rc"
+assert_contains "no-transcript envelope has status gap" "$out" '"status":"gap"'
+assert_contains "no-transcript envelope reports transcript-absent" "$out" '"code":"transcript-absent"'
+validate_schema "no-transcript envelope" "$out"
+
+out="$(bash "$SCRIPT" --repo "$REPO_FIX" --json --unattended "$TMP/missing.jsonl" 2>/dev/null)"
+rc=$?
+assert_eq "--json --unattended with missing transcript exits 0" 0 "$rc"
+assert_contains "missing transcript envelope reports transcript-unreadable" "$out" '"code":"transcript-unreadable"'
+validate_schema "missing transcript envelope" "$out"
+
+out="$(bash "$SCRIPT" --repo "$REPO_FIX" --json --unattended "$TMP/empty.jsonl" 2>/dev/null)"
+rc=$?
+assert_eq "--json --unattended on empty transcript exits 0" 0 "$rc"
+assert_contains "empty transcript envelope reports no-hook-durations" "$out" '"code":"no-hook-durations"'
+validate_schema "empty transcript envelope" "$out"
+
+out="$(bash "$SCRIPT" --latency --budget Stop=800 --repo "$REPO_FIX" --json "$FIXTURE" 2>/dev/null)"
+rc=$?
+assert_eq "plain --latency --json over budget exits 1" 1 "$rc"
+assert_contains "plain --latency --json reports p95>budget" "$out" '"reason":"p95>budget"'
+
+out="$(bash "$SCRIPT" --latency --budget Stop=800 --repo "$REPO_FIX" --json --unattended "$FIXTURE" 2>/dev/null)"
+rc=$?
+assert_eq "--latency --json --unattended over budget exits 0" 0 "$rc"
+assert_contains "latency envelope emits hook-transcript-latency candidate" "$out" '"dimension":"hook-transcript-latency"'
+validate_schema "latency over-budget envelope" "$out"
+
+out="$(bash "$SCRIPT" --enabled "$TMP/enabled.tsv" --repo "$REPO_FIX" --json --unattended "$FIXTURE" 2>/dev/null)"
+rc=$?
+assert_eq "hooks --enabled --json --unattended exits 0" 0 "$rc"
+assert_contains "hooks envelope reports unsampled-hooks gap" "$out" '"code":"unsampled-hooks"'
+assert_contains "hooks envelope status partial" "$out" '"status":"partial"'
+validate_schema "hooks partial envelope" "$out"
+
+out="$(bash "$SCRIPT" --repo "$REPO_FIX" --json "$TMP/hostile.jsonl" 2>/dev/null)"
+rc=$?
+assert_eq "hostile transcript plain --json exits 0" 0 "$rc"
+assert_not_contains "hostile JSON redacts token" "$out" "ghp_secretvalue"
+assert_not_contains "hostile JSON redacts long token" "$out" "ghp_Ab3d"
+
+bash "$SCRIPT" --repo "$TMP/no-such-repo" --json --unattended >/dev/null 2>&1
+assert_eq "unreadable --repo exits 2" 2 "$?"
 
 printf '\n%d case(s), %d failed\n' "$CASE_NUM" "$FAILED"
 ((FAILED == 0))
