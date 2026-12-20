@@ -2087,8 +2087,7 @@ def cmd_dismiss(args: argparse.Namespace) -> int:
         "reason": reason,
         "as_of": as_of,
         "date": (
-            args.date
-            or datetime.datetime.now(tz=datetime.timezone.utc).date().isoformat()
+            args.date or datetime.datetime.now().astimezone().date().isoformat()
         ).strip(),
         "fingerprint": {
             "native": fingerprint(

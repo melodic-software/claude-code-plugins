@@ -31,7 +31,7 @@ import re
 import sys
 import tempfile
 from collections import Counter
-from datetime import date, datetime, timezone
+from datetime import date, datetime
 from pathlib import Path
 from typing import Any, NamedTuple
 
@@ -261,7 +261,7 @@ def action_list(
         feat = feature_filter.lower()
         filtered = [i for i in filtered if feat in (i.get("feature", "")).lower()]
     if stale_days is not None:
-        today = datetime.now(tz=timezone.utc).date()
+        today = datetime.now().astimezone().date()
         filtered = [
             i
             for i in filtered
@@ -336,7 +336,7 @@ def action_add(
     if find_by_key(data["issues"], issue.number, issue.repo):
         return _error("add", f"Duplicate: {issue.repo}#{issue.number} already exists")
 
-    today = datetime.now(tz=timezone.utc).date().isoformat()
+    today = datetime.now().astimezone().date().isoformat()
     new_issue: dict[str, Any] = {
         "number": issue.number,
         "repo": issue.repo,
@@ -444,7 +444,7 @@ def action_stats(
 ) -> dict[str, Any]:
     by_category: Counter[str] = Counter(i.get("category", "unknown") for i in issues)
     by_status: Counter[str] = Counter(i.get("status", "unknown") for i in issues)
-    today = datetime.now(tz=timezone.utc).date()
+    today = datetime.now().astimezone().date()
     stale_count = sum(_is_stale(i, today, 7, missing_is_stale=False) for i in issues)
 
     blocking = [
@@ -742,7 +742,7 @@ def main() -> None:
         case "update":
             updates: dict[str, Any] = {
                 "last_checked": args.last_checked
-                or datetime.now(tz=timezone.utc).date().isoformat(),
+                or datetime.now().astimezone().date().isoformat(),
             }
             if args.title_from:
                 updates["title"] = _results_title(

@@ -440,7 +440,6 @@ def test_local_report_by_crosses_dst_change(monkeypatch: pytest.MonkeyPatch):
     monkeypatch.setenv("TZ", "America/New_York")
     time.tzset()
     try:
-        # Saturday 2026-10-31 23:00 EDT; clocks fall back early Sunday morning.
         now = datetime(2026, 11, 1, 3, 0, tzinfo=timezone.utc)
         due = away.local_report_by(DEFAULTS, now)
         assert due is not None

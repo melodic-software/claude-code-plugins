@@ -169,9 +169,7 @@ def openai_model_row(model, key, fetch=urllib.request.urlopen, today=None):
         return "WARN", "openai-model", f"{model} not checked: {type(e).__name__}"
     if not shutdown:
         return "PASS", "openai-model", f"{model} is served, with no shutdown date"
-    if shutdown <= (
-        today or datetime.datetime.now(tz=datetime.timezone.utc).date().isoformat()
-    ):
+    if shutdown <= (today or datetime.datetime.now().astimezone().date().isoformat()):
         return (
             "FAIL",
             "openai-model",
