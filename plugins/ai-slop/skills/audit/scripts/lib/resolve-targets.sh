@@ -147,10 +147,14 @@ find_link_tree() {
     while [[ "$d" == ?*/ ]]; do d="${d%/}"; done
     k_cur="$need|$d"
     if [[ -n "${LINK_TREES["$k_cur"]+set}" ]]; then
-      tree="${LINK_TREES["$k_cur"]}"
-      break
+      if [[ -n "${LINK_TREES["$k_cur"]}" ]]; then
+        tree="${LINK_TREES["$k_cur"]}"
+        break
+      elif [[ -z "$tree" ]]; then
+        break
+      fi
     fi
-    visited+=("$k_cur")
+    [[ -z "$tree" ]] && visited+=("$k_cur")
     if [[ -e "$d/.git" ]]; then
       if ((need)); then
         tree="$d"

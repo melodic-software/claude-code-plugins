@@ -373,8 +373,10 @@ matches_glob() {
   local path="$1" rel="${1#"$REPO_ROOT"/}" g
   shift
   for g in "$@"; do
-    # shellcheck disable=SC2254
-    case "$path" in $g) return 0 ;; *) ;; esac
+    if [[ "$g" == /* ]]; then
+      # shellcheck disable=SC2254
+      case "$path" in $g) return 0 ;; *) ;; esac
+    fi
     # shellcheck disable=SC2254
     case "$rel" in $g) return 0 ;; *) ;; esac
     if [[ "$g" == '**/'* ]]; then

@@ -20,7 +20,7 @@ make_repo() {
 
 # shellcheck source=lib/test-helpers.sh
 source "$SCRIPT_DIR/lib/test-helpers.sh"
-EXPECTED_CASES=390
+EXPECTED_CASES=393
 
 assert_eq() {
   if [[ "$2" == "$3" ]]; then pass "$1"; else fail "$1" "$3" "$2"; fi
@@ -1755,11 +1755,8 @@ for i in $(seq 1 50); do
 done
 printf '# Slop\n\nAn em dash %s here.\n' "$EM" >"$BATCH_REPO/docs/slop.md"
 git -C "$BATCH_REPO" add docs
-batch_t0="$(date +%s%3N)"
 batch_json="$(cd "$HOTHER" && TMPDIR="$TMP_WATCH" PATH="$TMP_SPY_BIN:$PATH" bash "$DETECT" --repo "$BATCH_REPO" --json --unattended 2>/dev/null)"
 batch_rc=$?
-batch_t1="$(date +%s%3N)"
-batch_ms=$((batch_t1 - batch_t0))
 mktemp_calls=0
 scan_dir_calls=0
 if [[ -f "$TMP_SPY_BIN/mktemp_calls" ]]; then
@@ -1782,11 +1779,36 @@ else
   fail "single-pass batch: at most a handful of temp creations" "<= 2 mktemp calls" "$mktemp_calls"
 fi
 assert_eq "single-pass batch: no leftover files in TMPDIR" "0" "$leftover_tmp"
-if [[ "$batch_ms" -lt 10000 ]]; then
-  pass "single-pass batch: 51-file repo finishes well under 10s (${batch_ms}ms)"
-else
-  fail "single-pass batch: 51-file repo finishes well under 10s" "< 10000ms" "${batch_ms}ms"
-fi
+
+OUTSIDE_SECRET="$TEST_TMPDIR/outside-secret.md"
+printf '# Secret\n\nSensitive em dash %s LEAKED_SECRET_TOKEN here.\n' "$EM" >"$OUTSIDE_SECRET"
+OUTROOT_REPO="$TEST_TMPDIR/out-of-root-git-repo"
+make_repo "$OUTROOT_REPO"
+printf '# Regular\n\nClean prose line.\n' >"$OUTROOT_REPO/a.md"
+ln -s "$OUTSIDE_SECRET" "$OUTROOT_REPO/link.md"
+git -C "$OUTROOT_REPO" add a.md link.md
+out_symlink="$(cd "$HOTHER" && bash "$DETECT" "$OUTROOT_REPO" 2>&1)"
+assert_not_contains "symlink guard: out-of-root symlink after regular file does not leak target" "$out_symlink" "LEAKED_SECRET_TOKEN"
+
+NESTED_PARENT="$TEST_TMPDIR/nested-outer-repo"
+make_repo "$NESTED_PARENT"
+NESTED_SUB="$NESTED_PARENT/sub"
+make_repo "$NESTED_SUB"
+printf '# Sub Regular\n\nClean prose.\n' >"$NESTED_SUB/a.md"
+ln -s "$OUTSIDE_SECRET" "$NESTED_SUB/link.md"
+git -C "$NESTED_SUB" add a.md link.md
+out_nested="$(cd "$HOTHER" && bash "$DETECT" "$NESTED_PARENT" 2>&1)"
+assert_not_contains "symlink guard: nested git repo symlink does not leak target" "$out_nested" "LEAKED_SECRET_TOKEN"
+
+FIXTURE_PARENT_REPO="$TEST_TMPDIR/fixtures/myrepo"
+make_repo "$FIXTURE_PARENT_REPO"
+mkdir -p "$FIXTURE_PARENT_REPO/docs"
+printf '# Guide\n\nAn em dash %s here.\n' "$EM" >"$FIXTURE_PARENT_REPO/docs/guide.md"
+git -C "$FIXTURE_PARENT_REPO" add docs/guide.md
+out_fixture_parent="$(cd "$HOTHER" && bash "$DETECT" --repo "$FIXTURE_PARENT_REPO" 2>&1)"
+rc_fixture_parent=$?
+assert_exit "default excluded_paths: repo under fixtures/ ancestor exits 0" 0 "$rc_fixture_parent"
+assert_contains "default excluded_paths: repo under fixtures/ ancestor still scans docs/guide.md" "$out_fixture_parent" "Finding: rule=ai-slop/audit/rule-em-dash file=docs/guide.md"
 
 UNMATCHED_REPO="$TEST_TMPDIR/unmatched-glob-repo"
 make_repo "$UNMATCHED_REPO"

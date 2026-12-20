@@ -205,7 +205,8 @@ function fold_ci_ere(ere,   out, i, n, c, next_c, close_pos) {
 }
 
 function match_glob_pair(file, rel, e1, e2) {
-  if (file ~ e1 || rel ~ e1) return 1
+  if (substr(e1, 1, 2) == "^/" && file ~ e1) return 1
+  if (rel ~ e1) return 1
   if (e2 != "" && rel ~ e2) return 1
   return 0
 }
