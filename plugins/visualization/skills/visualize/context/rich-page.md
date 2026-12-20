@@ -16,7 +16,7 @@ names; add disliked choices for the rest of the session and re-render.
 tree (only the `excalidraw-file` target writes there). On Unix/Linux/Git Bash, create a private run
 directory under `${CLAUDE_PLUGIN_DATA}/views` (creating `views/` first with `mkdir -p`, or `${TMPDIR:-/tmp}`
 when unset) and echo it in the same call:
-`d=$(mktemp -d "${CLAUDE_PLUGIN_DATA:+${CLAUDE_PLUGIN_DATA}/views/}${CLAUDE_PLUGIN_DATA:-${TMPDIR:-/tmp}/}visualize-XXXXXX"); echo "$d"`,
+`root="${CLAUDE_PLUGIN_DATA:+${CLAUDE_PLUGIN_DATA%/}/views}"; root="${root:-${TMPDIR:-/tmp}}"; mkdir -p "$root"; d=$(mktemp -d "${root%/}/visualize-XXXXXX"); echo "$d"`,
 then write `<echoed dir>/visualize.html`. Echo it in that call (what carries between Bash calls:
 [Tools reference, "What persists between commands"](https://code.claude.com/docs/en/tools-reference#what-persists-between-commands)).
 Carry the root in the positional template and keep `XXXXXX` trailing so GNU and BSD `mktemp` behave

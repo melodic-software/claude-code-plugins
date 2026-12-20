@@ -48,9 +48,8 @@ Constraints:
   only when `${CLAUDE_PLUGIN_DATA}` is unset), never a tracked path and never inside the repo. On
   Unix/Linux/Git Bash, create a private run directory under `${CLAUDE_PLUGIN_DATA}/views` (or `${TMPDIR:-/tmp}`
   when unset) and echo it in the same call:
-  `d=$(mktemp -d "${CLAUDE_PLUGIN_DATA:+${CLAUDE_PLUGIN_DATA}/views/}${CLAUDE_PLUGIN_DATA:-${TMPDIR:-/tmp}/}explore-directions-XXXXXX"); echo "$d"`,
-  then write `<echoed dir>/explore-directions.html` (create `${CLAUDE_PLUGIN_DATA}/views` with `mkdir -p` first
-  when plugin data is set). Echo it: whether a shell variable carries to the next Bash call is
+  `root="${CLAUDE_PLUGIN_DATA:+${CLAUDE_PLUGIN_DATA%/}/views}"; root="${root:-${TMPDIR:-/tmp}}"; mkdir -p "$root"; d=$(mktemp -d "${root%/}/explore-directions-XXXXXX"); echo "$d"`,
+  then write `<echoed dir>/explore-directions.html`. Echo it: whether a shell variable carries to the next Bash call is
   [Tools reference § What persists between commands](https://code.claude.com/docs/en/tools-reference#what-persists-between-commands).
   Carry the root in the positional template, keep the `XXXXXX` placeholders trailing, and
   give the page a fixed name inside the generated directory rather than an

@@ -337,13 +337,17 @@ function main(args) {
   if (!model || typeof model !== "object" || Array.isArray(model)) {
     return [2, "", "JSON root must be an object"];
   }
+  let managedViewDir = null;
   if (opts["out-dir"]) {
     const slug = model.slug;
     if (typeof slug !== "string" || !SLUG.test(slug)) {
       return [2, "", "the model's slug must match ^[a-z0-9-]+$ (lowercase letters, digits and hyphens)"];
     }
     opts.record = join(opts["out-dir"], "records", `${slug}.md`);
-    if (opts.format !== "markdown") opts.page = join(opts["out-dir"], "views", `${slug}.html`);
+    if (opts.format !== "markdown") {
+      managedViewDir = join(opts["out-dir"], "views");
+      opts.page = join(managedViewDir, `${slug}.html`);
+    }
   }
   if (opts.page && dirname(realTarget(opts.record)) === dirname(realTarget(opts.page))) {
     return [2, "", "--page and --record must not share a directory; keep HTML views away from the markdown record"];
@@ -356,7 +360,9 @@ function main(args) {
     if (page !== null) {
       try {
         out += write(opts.page, page);
-        pruneViews(dirname(opts.page), { keepPaths: [opts.page] });
+        if (managedViewDir !== null) {
+          pruneViews(managedViewDir, { keepPaths: [opts.page] });
+        }
       } catch (error) {
         rmSync(opts.record, { force: true });
         throw error;
