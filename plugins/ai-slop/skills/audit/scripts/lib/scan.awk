@@ -537,15 +537,21 @@ function format_excerpt(s,   n, i, b, need) {
   return s
 }
 
-function json_escape(s) {
+function json_escape(s,   out, i, n, c) {
   if (s !~ /[\\"\001-\037]/) return s
-  gsub(/\\/, "\\\\", s)
-  gsub(/"/, "\\\"", s)
-  gsub(/\t/, "\\t", s)
-  gsub(/\n/, "\\n", s)
-  gsub(/\r/, "\\r", s)
-  gsub(/[\001-\037]/, "", s)
-  return s
+  out = ""
+  n = length(s)
+  for (i = 1; i <= n; i++) {
+    c = substr(s, i, 1)
+    if (c == "\\") out = out "\\\\"
+    else if (c == "\"") out = out "\\\""
+    else if (c == "\t") out = out "\\t"
+    else if (c == "\n") out = out "\\n"
+    else if (c == "\r") out = out "\\r"
+    else if (c ~ /[\001-\037]/) continue
+    else out = out c
+  }
+  return out
 }
 
 function valid_rel_path(p) {

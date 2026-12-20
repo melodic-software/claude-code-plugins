@@ -129,10 +129,10 @@ rule (a density verdict especially, which no line marker can quiet). A later lay
 rule's globs at a time, and an explicit `[]` for a rule clears it. `em_dash_allowed_paths`
 is the older spelling of the same thing for `rule-em-dash` and stays supported.
 
-Every path-list key takes shell case-match globs, matched against the absolute path and the
-repo-relative path: `*` and `**` both cross `/` (there is no gitignore-style single-level
-`*`), so `docs/*.md` also matches `docs/guides/deep.md`, and a leading `**/` matches both at the
-repository root and in subdirectories. Spell the glob for the subtree you
+Every path-list key takes shell case-match globs: globs starting with `/` match the absolute path,
+and all other globs match the repo-relative path. `*` and `**` both cross `/` (there is no
+gitignore-style single-level `*`), so `docs/*.md` also matches `docs/guides/deep.md`, and a leading
+`**/` matches both at the repository root and in subdirectories. Spell the glob for the subtree you
 mean, not the directory level.
 
 Leading YAML frontmatter (`---` on line 1 closed by `---` or `...`) is skipped before prose slop

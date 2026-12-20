@@ -247,7 +247,7 @@ resolve_targets() {
 
   for p in ${windowed[@]+"${windowed[@]}"}; do
     [[ -f "$p" ]] || continue
-    if [[ "$p" == /*/* && "$p" != */../* && "$p" != */.. && ! -L "$p" && "${LINK_TREES["0|${p%/*}"]:-x}" == "" ]]; then
+    if [[ "$p" == /*/* && "$p" != */../* && "$p" != */.. && ! -L "$p" && "${LINK_TREES["0|${p%/*}"]-x}" == "" ]]; then
       files+=("$p")
       continue
     fi

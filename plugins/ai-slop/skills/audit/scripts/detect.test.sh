@@ -20,7 +20,7 @@ make_repo() {
 
 # shellcheck source=lib/test-helpers.sh
 source "$SCRIPT_DIR/lib/test-helpers.sh"
-EXPECTED_CASES=393
+EXPECTED_CASES=399
 
 assert_eq() {
   if [[ "$2" == "$3" ]]; then pass "$1"; else fail "$1" "$3" "$2"; fi
@@ -1835,6 +1835,58 @@ assert_exit "phrase_add [[:upper:]]: scan exits 0" 0 "$rc"
 assert_contains "phrase_add [[:upper:]]: matches uppercase ABCD magic" "$out" "Finding: rule=ai-slop/audit/rule-model-era-phrases file=docs/sample.md line=3"
 assert_contains "phrase_add [[:upper:]]: matches lowercase abcd magic" "$out" "Finding: rule=ai-slop/audit/rule-model-era-phrases file=docs/sample.md line=4"
 assert_not_contains "phrase_add [[:upper:]]: does not match digits 1234 magic" "$out" "line=5"
+
+BS_REPO="$TEST_TMPDIR/json-backslash-repo"
+make_repo "$BS_REPO"
+printf '# Windows paths\n\nPath C:\\Temp\\demo with \\"quoted\\" text %s check.\n' "$EM" >"$BS_REPO/win.md"
+git -C "$BS_REPO" add win.md
+bs_json="$(cd "$HOTHER" && bash "$DETECT" --repo "$BS_REPO" --json --unattended 2>/dev/null)"
+assert_handoff_valid "json_escape: backslash and quote excerpt produces valid handoff envelope" "$bs_json"
+assert_jq "json_escape: excerpt preserves literal backslashes and escaped quote" \
+  "Path C:\\Temp\\demo with \\\"quoted\\\" text ${EM} check." \
+  '.candidates[0].metrics.excerpt' "$bs_json"
+assert_jq "json_escape: evidence preserves literal Windows path" \
+  "true" \
+  '.candidates[0].evidence | contains("C:\\Temp\\demo")' "$bs_json"
+
+PARITY_REPO="$TEST_TMPDIR/glob-parity-repo"
+make_repo "$PARITY_REPO"
+mkdir -p "$PARITY_REPO/docs/conventions" "$PARITY_REPO/nested" "$PARITY_REPO/sub/nested" \
+  "$PARITY_REPO/docs/[draft" "$PARITY_REPO/abs" "$PARITY_REPO/keep"
+cat >"$PARITY_REPO/docs/conventions/ai-slop.yaml" <<EOF
+excluded_paths:
+  - "**/nested/**"
+  - "docs/doc-?.md"
+  - "docs/v[0-9].md"
+  - "docs/x[!0-9].md"
+  - "docs/c[[:digit:]].md"
+  - "docs/a+b(1).md"
+  - "docs/[draft/*.md"
+  - 'docs/lit\[1\].md'
+  - "${PARITY_REPO}/abs/*.md"
+EOF
+for rel in \
+  nested/a.md sub/nested/b.md \
+  docs/doc-1.md docs/doc-10.md \
+  docs/v3.md docs/va.md \
+  docs/xa.md docs/x5.md \
+  docs/c7.md docs/cz.md \
+  'docs/a+b(1).md' docs/aaab1.md \
+  'docs/[draft/wip.md' \
+  'docs/lit[1].md' docs/lit1.md \
+  abs/hit.md keep/ok.md; do
+  printf '# Title\n\nAn em dash %s here.\n' "$EM" >"$PARITY_REPO/$rel"
+done
+git -C "$PARITY_REPO" add -A >/dev/null 2>&1
+parity_listed="$(cd "$HOTHER" && bash "$DETECT" --repo "$PARITY_REPO" --list-targets 2>/dev/null | cut -f1 | LC_ALL=C sort)"
+parity_scan="$(cd "$HOTHER" && bash "$DETECT" --repo "$PARITY_REPO" 2>&1)"
+parity_scanned="$(printf '%s\n' "$parity_scan" | awk '/^Finding: / { for (i = 1; i <= NF; i++) if ($i ~ /^file=/) { sub(/^file=/, "", $i); print $i } }' | LC_ALL=C sort -u)"
+parity_declined="$(printf '%s\n' "$parity_scan" | awk '/^Declined: .* cause=excluded-glob$/ { for (i = 1; i <= NF; i++) if ($i ~ /^file=/) { sub(/^file=/, "", $i); print $i } }' | LC_ALL=C sort -u)"
+expected_parity_included="$(printf '%s\n' docs/aaab1.md docs/cz.md docs/doc-10.md docs/lit1.md docs/va.md docs/x5.md keep/ok.md | LC_ALL=C sort)"
+expected_parity_declined="$(printf '%s\n' abs/hit.md 'docs/[draft/wip.md' 'docs/a+b(1).md' docs/c7.md docs/doc-1.md 'docs/lit[1].md' docs/v3.md docs/xa.md nested/a.md sub/nested/b.md | LC_ALL=C sort)"
+assert_eq "glob parity: --list-targets (bash) and scan (awk) agree on included files" "$parity_listed" "$parity_scanned"
+assert_eq "glob parity: excluded set matches bash and awk globs" "$expected_parity_declined" "$parity_declined"
+assert_eq "glob parity: included set matches non-excluded files" "$expected_parity_included" "$parity_scanned"
 
 echo
 TOTAL=$((CASE_NUM + SKIPPED))
