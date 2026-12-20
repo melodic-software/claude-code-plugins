@@ -219,7 +219,9 @@ bar it is judged by. The repro count is how many independent reproductions a
 bug needs before triage marks it `status: confirmed`. With a window above 0,
 triage posts an "Objection window until `<UTC>`" comment beside the brief of each
 item it makes autonomous-eligible; the work-loop lane skips the item until the
-window ends and escalates it if a person replies inside the window.
+window ends and escalates it if a person replies inside the window. With or
+without a window, an item whose comments could not all be read is skipped for that
+cycle and listed as `objection window unread`.
 
 `triage_stale_reporter_info_days` exists only in the repository file and has no
 default, so it is off until a repository sets it. When it is set, the
