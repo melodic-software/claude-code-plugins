@@ -253,7 +253,7 @@ done
 
 for p in "${all_paths[@]}"; do
   case "$p" in
-    .claude/rules/* | CLAUDE.md) need_rules_index=1 ;;
+    AGENTS.md | */AGENTS.md | */CLAUDE.md) need_rules_index=1 ;;
     *) ;;
   esac
   case "$p" in
@@ -385,8 +385,8 @@ fi
 if ((need_code_comment)) && [[ -f "$ROOT/plugins/code-tidying/git-hooks/comment-lint.sh" ]]; then
   register_check "comment-lint" "sh plugins/code-tidying/git-hooks/comment-lint.sh --worktree"
 fi
-if ((need_rules_index)) && [[ -f "$ROOT/plugins/instruction-placement/scripts/render-index.sh" && -f "$ROOT/CLAUDE.md" ]]; then
-  register_check "rules-index" "bash plugins/instruction-placement/scripts/render-index.sh write --file CLAUDE.md"
+if ((need_rules_index)) && [[ -f "$ROOT/plugins/instruction-placement/scripts/render-index.sh" && -f "$ROOT/AGENTS.md" ]]; then
+  register_check "rules-index" "bash plugins/instruction-placement/scripts/render-index.sh write --file AGENTS.md"
 fi
 if ((need_docs_naming)) && [[ -f "$ROOT/scripts/check-docs-naming.sh" ]]; then
   register_check "docs-naming" "bash scripts/check-docs-naming.sh --check"
@@ -653,7 +653,7 @@ run_one() {
       fi
       ;;
     rules-index)
-      bash "$ROOT/plugins/instruction-placement/scripts/render-index.sh" check --file CLAUDE.md >"$out" 2>&1 || rc=$?
+      bash "$ROOT/plugins/instruction-placement/scripts/render-index.sh" check --file AGENTS.md >"$out" 2>&1 || rc=$?
       ;;
     docs-naming)
       bash "$ROOT/scripts/check-docs-naming.sh" --check >"$out" 2>&1 || rc=$?

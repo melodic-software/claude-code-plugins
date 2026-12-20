@@ -1675,7 +1675,7 @@ for (const [rel, allowed] of skillDescriptionBaseline) {
   }
 }
 
-const DOCS_ANCHOR_RULE = ".claude/rules/skill-bodies-state-current-rules.md";
+const DOCS_ANCHOR_RULE = "docs/review/skills-and-agents.md";
 const DOCS_ANCHOR_BASELINE = "scripts/docs-anchor-baseline.txt";
 const DOCS_ANCHOR_SKIPPED_DIRS = new Set(["evals", "fixtures", "vendor"]);
 const ANCHORLESS_DOCS_LINK =

@@ -63,7 +63,7 @@ while IFS= read -r line; do
       [[ -f "plugins/${BASH_REMATCH[1]}/skills/${BASH_REMATCH[2]}/SKILL.md" ]] ||
         finding "$id" "skill $ref not found"
     elif [[ "$ref" =~ ^/([a-z0-9-]+)$ ]]; then
-      [[ -f ".claude/skills/${BASH_REMATCH[1]}/SKILL.md" ]] ||
+      [[ -f "scripts/skills/${BASH_REMATCH[1]}/SKILL.md" ]] ||
         finding "$id" "skill $ref not found"
     fi
   done < <(grep -oE "\`[^\`]+\`" <<<"$checks" || true)
