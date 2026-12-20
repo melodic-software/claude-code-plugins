@@ -46,9 +46,10 @@ if [[ ! $head_sha =~ ^[0-9a-f]{40}$ ]]; then
   echo "::error::head SHA '$head_sha' is not a 40-hex commit SHA; refusing fail-closed."
   exit 1
 fi
-MELODIC_RELEASE_BOT_ID="337859524" # magic-id: allow melodic-release[bot] user ID (https://github.com/melodic-software/standards/blob/main/components/no-magic-ids/check-no-magic-ids.mjs)
-WEB_FLOW_BOT_ID="19864447"         # magic-id: allow GitHub platform web-flow committer user ID (https://github.com/melodic-software/standards/blob/main/components/no-magic-ids/check-no-magic-ids.mjs)
-MELODIC_LANES_BOT_ID="337595936"   # magic-id: allow melodic-automation-lanes[bot] user ID (https://github.com/melodic-software/standards/blob/main/components/no-magic-ids/check-no-magic-ids.mjs)
+MELODIC_RELEASE_BOT_ID="337859524"        # magic-id: allow melodic-release[bot] user ID (https://github.com/melodic-software/standards/blob/main/components/no-magic-ids/check-no-magic-ids.mjs)
+MELODIC_STANDARDS_SYNC_BOT_ID="300666570" # magic-id: allow melodic-standards-sync[bot] user ID (https://github.com/melodic-software/standards/blob/main/components/no-magic-ids/check-no-magic-ids.mjs)
+WEB_FLOW_BOT_ID="19864447"                # magic-id: allow GitHub platform web-flow committer user ID (https://github.com/melodic-software/standards/blob/main/components/no-magic-ids/check-no-magic-ids.mjs)
+MELODIC_LANES_BOT_ID="337595936"          # magic-id: allow melodic-automation-lanes[bot] user ID (https://github.com/melodic-software/standards/blob/main/components/no-magic-ids/check-no-magic-ids.mjs)
 lanes_app_id="${LANES_APP_ID:-$MELODIC_LANES_BOT_ID}"
 [[ "$lanes_app_id" =~ ^[1-9][0-9]*$ ]] || lanes_app_id=0
 ai_review_exempt=false
@@ -206,6 +207,53 @@ elif [[ "$pr_author" == "melodic-release[bot]" ]]; then
     echo "#$pr by melodic-release[bot] verified release branch ($seen_files file(s) and commit provenance checked); AI review is not required."
   else
     echo "#$pr by melodic-release[bot] failed verified release-branch provenance or file allowlist check; requiring Review Pull Request verdict."
+  fi
+elif [[ "$pr_author" == "melodic-standards-sync[bot]" ]]; then
+  pr_detail=$(gh_read "repos/$GITHUB_REPOSITORY/pulls/$pr") || {
+    echo "::error::could not read melodic-standards-sync[bot] PR #$pr details; refusing fail-closed."
+    exit 1
+  }
+  commits_pages=$(gh_read "repos/$GITHUB_REPOSITORY/pulls/$pr/commits?per_page=100" --paginate) || {
+    echo "::error::could not read commits of melodic-standards-sync[bot] PR #$pr; refusing fail-closed."
+    exit 1
+  }
+  all_commits=$(jq -sc 'if all(.[]; type == "array") then add // [] else error("non-array page") end' <<<"$commits_pages") || {
+    echo "::error::could not parse paginated commits of melodic-standards-sync[bot] PR #$pr; refusing fail-closed."
+    exit 1
+  }
+  sync_verified=$(printf '%s\n' "$pr_detail" "$all_commits" | jq -rs \
+    --arg repo "$GITHUB_REPOSITORY" \
+    --arg sha "$head_sha" \
+    --argjson bot_id "$MELODIC_STANDARDS_SYNC_BOT_ID" \
+    --argjson web_flow_id "$WEB_FLOW_BOT_ID" \
+    '
+    if length != 2 then error("expected PR and commits") else . end |
+    .[1] as $commits | .[0] |
+    (.user.login // "") == "melodic-standards-sync[bot]"
+    and (.user.id // 0) == $bot_id
+    and (.head.ref // "") == "chore/standards-sync"
+    and (.head.sha // "") == $sha
+    and (.head.repo.full_name // "") == $repo
+    and (.commits // -1) > 0
+    and (($commits | length) == (.commits // -1))
+    and (($commits | last | .sha // "") == $sha)
+    and all($commits[];
+      (.author.id // 0) == $bot_id
+      and (.author.login // "") == "melodic-standards-sync[bot]"
+      and ((.committer.id // 0) == $bot_id or (.committer.id // 0) == $web_flow_id)
+      and (.commit.verification.verified // false) == true
+      and (.commit.verification.reason // "") == "valid"
+    )
+  ') || {
+    echo "::error::could not verify melodic-standards-sync[bot] PR #$pr provenance; refusing fail-closed."
+    exit 1
+  }
+  if [[ "$sync_verified" == true ]]; then
+    ai_review_exempt=true
+    exempt_label="melodic-standards-sync[bot] sync PR"
+    echo "#$pr by melodic-standards-sync[bot] verified chore/standards-sync branch and commit provenance; AI review is not required."
+  else
+    echo "#$pr by melodic-standards-sync[bot] failed verified chore/standards-sync provenance check; requiring Review Pull Request verdict."
   fi
 fi
 check_review_pr() {

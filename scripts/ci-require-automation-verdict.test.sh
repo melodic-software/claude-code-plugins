@@ -228,6 +228,10 @@ RELEASE_COMMITS_UNVERIFIED='[{"sha":"'"$HEAD"'","author":{"id":337859524,"login"
 RELEASE_FILES_VALID='[{"filename":".changes/user-interface/fix-a.md","status":"removed"},{"filename":"plugins/user-interface/.claude-plugin/plugin.json","status":"modified"},{"filename":"plugins/user-interface/CHANGELOG.md","status":"modified"}]'
 RELEASE_FILES_NON_RELEASE='[{"filename":".changes/user-interface/fix-a.md","status":"removed"},{"filename":"plugins/user-interface/.claude-plugin/plugin.json","status":"modified"},{"filename":"plugins/user-interface/hooks/run.sh","status":"modified"}]'
 RELEASE_FILES_MODIFIED_FRAGMENT='[{"filename":".changes/user-interface/fix-a.md","status":"modified"},{"filename":"plugins/user-interface/.claude-plugin/plugin.json","status":"modified"},{"filename":"plugins/user-interface/CHANGELOG.md","status":"modified"}]'
+SYNC_PR_VALID='{"user":{"login":"melodic-standards-sync[bot]","id":300666570},"head":{"ref":"chore/standards-sync","sha":"'"$HEAD"'","repo":{"full_name":"o/r"}},"commits":1,"changed_files":2}'
+SYNC_PR_WRONG_BRANCH='{"user":{"login":"melodic-standards-sync[bot]","id":300666570},"head":{"ref":"feat/not-sync","sha":"'"$HEAD"'","repo":{"full_name":"o/r"}},"commits":1,"changed_files":2}'
+SYNC_COMMITS_VALID='[{"sha":"'"$HEAD"'","author":{"id":300666570,"login":"melodic-standards-sync[bot]"},"committer":{"id":19864447,"login":"web-flow"},"commit":{"verification":{"verified":true,"reason":"valid"}}}]'
+SYNC_COMMITS_UNVERIFIED='[{"sha":"'"$HEAD"'","author":{"id":300666570,"login":"melodic-standards-sync[bot]"},"committer":{"id":19864447,"login":"web-flow"},"commit":{"verification":{"verified":false,"reason":"unsigned"}}}]'
 
 run_case() {
   local label="$1" want_rc="$2" event="$3" runs_json="$4"
@@ -356,6 +360,12 @@ CASE_FAIL=files CASE_LARGE_FILES=true CASE_AUTHOR="dependabot[bot]" CASE_CHANGED
   "verified auto-tier"
 CASE_AUTHOR="dependabot[bot]" CASE_CHANGED=1 CASE_FILES='[{"filename":"package-lock.json"}]' run_case "dependabot auto-tier PR passes when Review Pull Request conclusion is skipped" 0 pull_request "$SKIPPED_RUN" \
   "accepting skipped .github/workflows/on-pull-request-review.yml"
+CASE_AUTHOR="melodic-standards-sync[bot]" CASE_CHANGED=2 CASE_PR_DETAIL="$SYNC_PR_VALID" CASE_COMMITS="$SYNC_COMMITS_VALID" run_case "verified melodic-standards-sync[bot] chore/standards-sync PR passes when no review run exists" 0 pull_request "$EMPTY_RUNS" \
+  "verified chore/standards-sync branch and commit provenance; AI review is not required"
+CASE_AUTHOR="melodic-standards-sync[bot]" CASE_CHANGED=2 CASE_PR_DETAIL="$SYNC_PR_WRONG_BRANCH" CASE_COMMITS="$SYNC_COMMITS_VALID" run_case "melodic-standards-sync[bot] on non-sync branch fails closed when no review run exists" 1 pull_request "$EMPTY_RUNS" \
+  "failed verified chore/standards-sync provenance check; requiring Review Pull Request verdict"
+CASE_AUTHOR="melodic-standards-sync[bot]" CASE_CHANGED=2 CASE_PR_DETAIL="$SYNC_PR_VALID" CASE_COMMITS="$SYNC_COMMITS_UNVERIFIED" run_case "melodic-standards-sync[bot] with unverified commit fails closed when no review run exists" 1 pull_request "$EMPTY_RUNS" \
+  "failed verified chore/standards-sync provenance check; requiring Review Pull Request verdict"
 CASE_AUTHOR="dependabot[bot]" CASE_CHANGED=1 CASE_FILES='[{"filename":"package-lock.json"}]' CASE_CHECKS="$EMPTY_CHECKS" run_case "dependabot auto-tier PR passes when Review Pull Request succeeded without Publish Pipeline Verdict" 0 pull_request "$GOOD_RUN" \
   "#42 is verified Dependabot auto-tier; accepting .github/workflows/on-pull-request-review.yml run without Publish Pipeline Verdict (https://github.com/o/r/actions/runs/10)."
 CASE_AUTHOR="dependabot[bot]" CASE_CHANGED=1 CASE_FILES='[{"filename":"package-lock.json"}]' CASE_CHECKS="$FAILED_CHECKS" run_case "dependabot auto-tier PR fails closed when Review Pull Request succeeded with failing Publish Pipeline Verdict" 1 pull_request "$GOOD_RUN" \
