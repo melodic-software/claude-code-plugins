@@ -45,14 +45,14 @@ export function resolveInstall(pluginRoot) {
   return { pluginId: null, name: typeof name === "string" && name ? name : null, userSettings: null };
 }
 
-function optionsIn(file, install) {
+function readSettingsObject(file) {
   let text;
   try {
     if (!statSync(file).isFile()) throw new OptionsError(`settings file ${file} is not a regular file`);
     text = readFileSync(file, "utf8");
   } catch (error) {
     if (error instanceof OptionsError) throw error;
-    if (error.code === "ENOENT") return [];
+    if (error.code === "ENOENT") return null;
     throw new OptionsError(`settings file ${file} cannot be read (${error.code ?? error.message})`);
   }
   let settings;
@@ -62,38 +62,46 @@ function optionsIn(file, install) {
     throw new OptionsError(`settings file ${file} is not valid JSON (${error.message})`);
   }
   if (!isObject(settings)) throw new OptionsError(`settings file ${file} is not a JSON object`);
-  if (!Object.hasOwn(settings, "pluginConfigs")) return [];
+  return settings;
+}
+
+function takeConfigEntryOptions(configs, key, file) {
+  const entry = configs[key];
+  if (!isObject(entry)) throw new OptionsError(`pluginConfigs["${key}"] in ${file} is not an object`);
+  if (!Object.hasOwn(entry, "options")) return [];
+  if (!isObject(entry.options)) throw new OptionsError(`pluginConfigs["${key}"].options in ${file} is not an object`);
+  return [entry.options];
+}
+
+function optionsIn(file, install) {
+  const settings = readSettingsObject(file);
+  if (settings === null || !Object.hasOwn(settings, "pluginConfigs")) return [];
   const configs = settings.pluginConfigs;
   if (!isObject(configs)) throw new OptionsError(`pluginConfigs in ${file} is not an object`);
+  if (install.pluginId === null && install.name === null) return [];
   const matches = (key) =>
     install.pluginId !== null ? key === install.pluginId : key === install.name || key.startsWith(`${install.name}@`);
-  if (install.pluginId === null && install.name === null) return [];
   return Object.keys(configs)
     .filter(matches)
     .sort()
-    .flatMap((key) => {
-      const entry = configs[key];
-      if (!isObject(entry)) throw new OptionsError(`pluginConfigs["${key}"] in ${file} is not an object`);
-      if (!Object.hasOwn(entry, "options")) return [];
-      if (!isObject(entry.options)) throw new OptionsError(`pluginConfigs["${key}"].options in ${file} is not an object`);
-      return [entry.options];
-    });
+    .flatMap((key) => takeConfigEntryOptions(configs, key, file));
+}
+
+function collectScopedOptions(file, scope, install, keys, { booleans, into }) {
+  for (const options of optionsIn(file, install)) {
+    for (const key of keys) {
+      if (!Object.hasOwn(options, key)) continue;
+      const value = booleans && typeof options[key] === "boolean" ? String(options[key]) : options[key];
+      if (typeof value !== "string") throw new OptionsError(`${key} in ${file} is not a string`);
+      into[key] = { value, scope, file };
+    }
+  }
 }
 
 export function readOperatorOptions(install, managedFiles, keys, { booleans = false } = {}) {
   const user = {};
   const managed = {};
-  const take = (file, scope, into) => {
-    for (const options of optionsIn(file, install)) {
-      for (const key of keys) {
-        if (!Object.hasOwn(options, key)) continue;
-        const value = booleans && typeof options[key] === "boolean" ? String(options[key]) : options[key];
-        if (typeof value !== "string") throw new OptionsError(`${key} in ${file} is not a string`);
-        into[key] = { value, scope, file };
-      }
-    }
-  };
-  if (install.userSettings !== null) take(install.userSettings, "user", user);
-  for (const file of managedFiles) take(file, "managed", managed);
+  if (install.userSettings !== null) collectScopedOptions(install.userSettings, "user", install, keys, { booleans, into: user });
+  for (const file of managedFiles) collectScopedOptions(file, "managed", install, keys, { booleans, into: managed });
   return { ...user, ...managed };
 }

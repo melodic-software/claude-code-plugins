@@ -127,6 +127,15 @@ function excludeDecision(info, rel) {
   return [{ kind: "exclude", file: info.excludeFile, line: `/${rel}` }];
 }
 
+function collectSharedEventDirEntries(dir, dirName, { isOwn, genuine, own, scriptRel, found }) {
+  for (const m of dirNames(path.join(dir, dirName))) {
+    if (m.isDir) continue;
+    const rel = `${dirName}/${m.name}`;
+    if (!isOwn(rel, path.join(dir, rel))) found.push(`${SHARED_DIR}/${rel}`);
+    else if (!genuine(own.get(rel))) found.push(`${SHARED_DIR}/${rel}`, `${SHARED_DIR}/${scriptRel(own.get(rel))}`);
+  }
+}
+
 function sharedEntries(info, plugin) {
   const dir = path.join(info.top, SHARED_DIR);
   const own = new Map(plugin.entries.map((e) => [`${e.event}.d/${plugin.name}.${e.name}`, e]));
@@ -137,17 +146,11 @@ function sharedEntries(info, plugin) {
   for (const d of dirNames(dir)) {
     const lower = d.name.toLowerCase();
     if (d.isDir && lower.endsWith(".d")) {
-      for (const m of dirNames(path.join(dir, d.name))) {
-        const rel = `${d.name}/${m.name}`;
-        if (m.isDir) continue;
-        if (!isOwn(rel, path.join(dir, rel))) found.push(`${SHARED_DIR}/${rel}`);
-        else if (!genuine(own.get(rel))) found.push(`${SHARED_DIR}/${rel}`, `${SHARED_DIR}/${scriptRel(own.get(rel))}`);
-      }
+      collectSharedEventDirEntries(dir, d.name, { isOwn, genuine, own, scriptRel, found });
       continue;
     }
     if (d.isDir) continue;
-    const file = path.join(dir, d.name);
-    const dispatcher = ["ours", "prior"].includes(dispatcherState(file));
+    const dispatcher = ["ours", "prior"].includes(dispatcherState(path.join(dir, d.name)));
     if (lower.endsWith(".pre-checks") || (!lower.includes(".") && !dispatcher)) found.push(`${SHARED_DIR}/${d.name}`);
   }
   const local = git(info.top, ["ls-files", "-z", "--", `:(icase)${SHARED_DIR}/local`]).out;
@@ -207,6 +210,25 @@ function sharedLeftovers(info, plugin) {
   return [{ kind: "migrate", from: "shared", dir: `${SHARED_DIR}/${plugin.name}`, files, jobs }];
 }
 
+function detectNonDefaultSourceDir(info, file) {
+  const text = readText(path.join(info.top, file)) ?? "";
+  const sourceDir = /\.jsonc?$/.test(file)
+    ? /"source_dir"\s*:\s*"([^"]+)"/.exec(text)?.[1]
+    : /^source_dir[ \t]*[:=][ \t]*["']?([^"'\s#]+)/m.exec(text)?.[1];
+  return sourceDir && sourceDir.replace(/^\.\//, "").replace(/\/+$/, "") !== ".lefthook" ? sourceDir : null;
+}
+
+function collectRemotePluginDecisions(info, plugin, enabled, manager, decisions) {
+  for (const p of enabled) {
+    const tag = (d) => (p === plugin ? d : { plugin: p.name, ...d });
+    if (p !== plugin) decisions.push(...[...sharedLeftovers(info, p), ...migrateDecision(info, p, "shared", manager)].map(tag));
+    for (const entry of p.entries) {
+      if (isDeclined(info, p, entry)) decisions.push(tag({ kind: "declined", entry: entry.name }));
+      decisions.push(...toolDecisions(info, p, entry).map(tag));
+    }
+  }
+}
+
 function remotePlan(info, plugin, override) {
   if (!plugin.remote) throw new UsageError(`${plugin.name} names no lefthook remote; use --scope local or shared`);
   const found = detect(info);
@@ -218,13 +240,8 @@ function remotePlan(info, plugin, override) {
     return { manager, actions: [], decisions: [{ kind: "remote-needs-lefthook", evidence: found.evidence }] };
   }
   const file = lefthookFile(info, "shared");
-  const text = readText(path.join(info.top, file)) ?? "";
-  const sourceDir = /\.jsonc?$/.test(file)
-    ? /"source_dir"\s*:\s*"([^"]+)"/.exec(text)?.[1]
-    : /^source_dir[ \t]*[:=][ \t]*["']?([^"'\s#]+)/m.exec(text)?.[1];
-  if (sourceDir && sourceDir.replace(/^\.\//, "").replace(/\/+$/, "") !== ".lefthook") {
-    return { manager, actions: [], decisions: [{ kind: "remote-source-dir", file, sourceDir }] };
-  }
+  const sourceDir = detectNonDefaultSourceDir(info, file);
+  if (sourceDir) return { manager, actions: [], decisions: [{ kind: "remote-source-dir", file, sourceDir }] };
   const decisions = [];
   const ref = remoteRef(info, plugin);
   if (ref === null) decisions.push({ kind: "lefthook-config", file, snippet: remoteSnippet(plugin.remote) });
@@ -237,14 +254,7 @@ function remotePlan(info, plugin, override) {
   decisions.push(...sharedLeftovers(info, plugin), ...migrateDecision(info, plugin, "shared", manager), ...supersededDecisions(info, plugin, carrierStateFor(info, plugin)));
   const named = ref === null || (remoteEntry(info, plugin)?.configs ?? []).includes(plugin.remote.aggregate);
   const enabled = aggregatePlugins(info, plugin, named);
-  for (const p of enabled) {
-    const tag = (d) => (p === plugin ? d : { plugin: p.name, ...d });
-    if (p !== plugin) decisions.push(...[...sharedLeftovers(info, p), ...migrateDecision(info, p, "shared", manager)].map(tag));
-    for (const entry of p.entries) {
-      if (isDeclined(info, p, entry)) decisions.push(tag({ kind: "declined", entry: entry.name }));
-      decisions.push(...toolDecisions(info, p, entry).map(tag));
-    }
-  }
+  collectRemotePluginDecisions(info, plugin, enabled, manager, decisions);
   const aggregate = plugin.remote.aggregate !== undefined && named ? { aggregate: { config: plugin.remote.aggregate, plugins: enabled.map((p) => p.name) } } : {};
   return { manager, actions: [], decisions, ...aggregate };
 }
@@ -293,16 +303,7 @@ function parseCopyOptions(rest) {
   return { scope, manager, force, judged, preserveDecline: false, onAfterLib: null };
 }
 
-export function copy(info, plugin, entry, ...rest) {
-  const { scope, manager, force, judged, preserveDecline, onAfterLib } = parseCopyOptions(rest);
-  if (manager === "husky" && scope === "local") throw new UsageError("husky has no local scope; use --scope shared");
-  if (hooksDirOwned(info, scope, manager)) return "blocked";
-  if (unsafeTarget(info, plugin, entry, scope, manager)) return "unsafe-path";
-  const p = entryPaths(info, plugin, entry, scope, manager);
-  const source = sourceScript(plugin, entry);
-  const before = judged ?? copyState(p.script, entry, sourceHash(plugin, entry));
-  const hook = manager === "plain" ? dispatcherState(p.dispatcher) : null;
-  if ((before === "modified" || hook === "modified") && !force) return "refused";
+function writeCopySupportFiles(plugin, entry, p, onAfterLib) {
   const exec = [];
   const plainFiles = [];
   const support = [
@@ -316,27 +317,52 @@ export function copy(info, plugin, entry, ...rest) {
     (mode & 0o100 ? exec : plainFiles).push(file);
     if (file === p.lib && onAfterLib) onAfterLib(file);
   }
-  changed = writeIfChanged(p.script, renderCopy(plugin, entry, source), 0o755) || changed;
-  exec.push(p.script);
-  if (manager === "plain") {
-    changed = writeIfChanged(p.marker, markerText(plugin, entry)) || changed;
-    if (hook !== "foreign" && writeIfChanged(p.dispatcher, DISPATCHER, 0o755)) exec.push(p.dispatcher);
-    plainFiles.push(p.marker);
+  return { exec, plainFiles, changed };
+}
+
+function clearDeclineOnInstall(info, plugin, entry) {
+  git(info.top, ["config", "--local", "--unset", declineKey(plugin, entry)]);
+  if (isDeclined(info, plugin, entry) || isDeclined(info, plugin, entry, false)) {
+    git(info.top, ["config", "--local", declineKey(plugin, entry), "false"]);
   }
-  if (scope === "shared") {
-    const attributes = attributesStep(info).action;
-    if (attributes) writeIfChanged(attributes.file, `${ATTRIBUTES_LINE}\n`);
-    const staged = stage(info, exec, true) && stage(info, [...plainFiles, ...(attributes ? [attributes.file] : [])], false);
-    if (!staged) return "stage-failed";
-  }
-  if (!preserveDecline) {
-    git(info.top, ["config", "--local", "--unset", declineKey(plugin, entry)]);
-    if (isDeclined(info, plugin, entry) || isDeclined(info, plugin, entry, false)) {
-      git(info.top, ["config", "--local", declineKey(plugin, entry), "false"]);
-    }
-  }
-  if (before === "missing") return "installed";
-  return changed ? "refreshed" : "unchanged";
+}
+
+function stageSharedCopy(info, exec, plainFiles) {
+  const attributes = attributesStep(info).action;
+  if (attributes) writeIfChanged(attributes.file, `${ATTRIBUTES_LINE}\n`);
+  return stage(info, exec, true) && stage(info, [...plainFiles, ...(attributes ? [attributes.file] : [])], false);
+}
+
+function writePlainDispatchFiles(plugin, entry, p, hook, written) {
+  let changed = writeIfChanged(p.marker, markerText(plugin, entry));
+  if (hook !== "foreign" && writeIfChanged(p.dispatcher, DISPATCHER, 0o755)) written.exec.push(p.dispatcher);
+  written.plainFiles.push(p.marker);
+  return changed;
+}
+
+function copyTargetGuard(info, plugin, entry, { scope, manager }) {
+  if (manager === "husky" && scope === "local") throw new UsageError("husky has no local scope; use --scope shared");
+  if (hooksDirOwned(info, scope, manager)) return "blocked";
+  if (unsafeTarget(info, plugin, entry, scope, manager)) return "unsafe-path";
+  return null;
+}
+
+export function copy(info, plugin, entry, ...rest) {
+  const opts = parseCopyOptions(rest);
+  const guard = copyTargetGuard(info, plugin, entry, opts);
+  if (guard) return guard;
+  const { scope, manager, force, judged, preserveDecline, onAfterLib } = opts;
+  const p = entryPaths(info, plugin, entry, scope, manager);
+  const before = judged ?? copyState(p.script, entry, sourceHash(plugin, entry));
+  const hook = manager === "plain" ? dispatcherState(p.dispatcher) : null;
+  if ((before === "modified" || hook === "modified") && !force) return "refused";
+  const written = writeCopySupportFiles(plugin, entry, p, onAfterLib);
+  let changed = writeIfChanged(p.script, renderCopy(plugin, entry, sourceScript(plugin, entry)), 0o755) || written.changed;
+  written.exec.push(p.script);
+  if (manager === "plain") changed = writePlainDispatchFiles(plugin, entry, p, hook, written) || changed;
+  if (scope === "shared" && !stageSharedCopy(info, written.exec, written.plainFiles)) return "stage-failed";
+  if (!preserveDecline) clearDeclineOnInstall(info, plugin, entry);
+  return before === "missing" ? "installed" : changed ? "refreshed" : "unchanged";
 }
 
 function includeText(plugin, entries, dir) {
@@ -530,24 +556,7 @@ function timingInput(info, event) {
   return { skip: `${event} is not an event entries run on` };
 }
 
-function timing(info, plugin, event, found, opts) {
-  if (found.plugin !== plugin.name) return { notMeasured: `an entry of ${found.plugin}: time it with /${found.plugin}:setup check inspect` };
-  const entry = plugin.entries.find((e) => e.name === found.entry);
-  if (!entry) return { notMeasured: `${plugin.name} ships no entry named ${found.entry}` };
-  if (entry.event !== event) return { notMeasured: `${entry.name} is a ${entry.event} entry, not ${event}` };
-  const state = copyState(found.file, entry, sourceHash(plugin, entry));
-  if (state === "stale") {
-    return { notMeasured: `an older installed copy: refresh it with /${plugin.name}:setup apply install-git-hooks, then time it` };
-  }
-  if (state !== "ok") return { notMeasured: `not what ${plugin.name} ships (edited, or not its copy), so not run` };
-  if (entry.rewrites) return { notMeasured: "rewrites staged files" };
-  const missing = resolvedTools(info, plugin, entry)
-    .filter((t) => !t.found)
-    .map((t) => t.tool);
-  if (missing.length) return { notMeasured: `tool missing: ${missing.join(", ")}` };
-  const input = timingInput(info, event);
-  if (input.skip) return { notMeasured: input.skip };
-  const runs = opts.runs ?? (event === "pre-push" ? 1 : 3);
+function runTimingSamples(info, found, input, runs) {
   const ms = [];
   const exitCodes = [];
   const env = { ...process.env, CHECKS_NO_BYPASS: "1" };
@@ -577,6 +586,26 @@ function timing(info, plugin, event, found, opts) {
   return {
     measured: { medianMs: round(median(sorted)), minMs: round(sorted[0]), maxMs: round(sorted.at(-1)), runs, input: input.label, exitCodes },
   };
+}
+
+function timing(info, plugin, event, found, opts) {
+  if (found.plugin !== plugin.name) return { notMeasured: `an entry of ${found.plugin}: time it with /${found.plugin}:setup check inspect` };
+  const entry = plugin.entries.find((e) => e.name === found.entry);
+  if (!entry) return { notMeasured: `${plugin.name} ships no entry named ${found.entry}` };
+  if (entry.event !== event) return { notMeasured: `${entry.name} is a ${entry.event} entry, not ${event}` };
+  const state = copyState(found.file, entry, sourceHash(plugin, entry));
+  if (state === "stale") {
+    return { notMeasured: `an older installed copy: refresh it with /${plugin.name}:setup apply install-git-hooks, then time it` };
+  }
+  if (state !== "ok") return { notMeasured: `not what ${plugin.name} ships (edited, or not its copy), so not run` };
+  if (entry.rewrites) return { notMeasured: "rewrites staged files" };
+  const missing = resolvedTools(info, plugin, entry)
+    .filter((t) => !t.found)
+    .map((t) => t.tool);
+  if (missing.length) return { notMeasured: `tool missing: ${missing.join(", ")}` };
+  const input = timingInput(info, event);
+  if (input.skip) return { notMeasured: input.skip };
+  return runTimingSamples(info, found, input, opts.runs ?? (event === "pre-push" ? 1 : 3));
 }
 
 function entryItem(ctx, event, found, extra = {}) {
@@ -647,24 +676,26 @@ function lefthookJobs(hook) {
   return out;
 }
 
+function inspectLefthookJob(ctx, event, job, remotes) {
+  const { info } = ctx;
+  const run = typeof job.run === "string" ? job.run : "";
+  const command = (run || [job.runner, job.script].filter(Boolean).join(" ")).split("\n")[0];
+  const name = String(job.name || command);
+  const base = { kind: "job", name, source: "lefthook config", command };
+  let found = run ? entryInCommand(info, run) : null;
+  if (!found && typeof job.script === "string") {
+    const file = [".lefthook", ".lefthook-local"].map((d) => path.join(info.top, d, event, job.script)).find((f) => readText(f) !== null);
+    if (!file) return { ...base, notMeasured: remotes ? "runs from lefthook's fetched remote copy, not a file in this clone" : NOT_RUN.job };
+    found = stampOf(info, file);
+  }
+  return found ? entryItem(ctx, event, found, { via: "lefthook", job: name }) : { ...base, notMeasured: NOT_RUN.job };
+}
+
 function lefthookItems(ctx, event, dump) {
   const { info } = ctx;
   if (dump.error) return [{ kind: "hook", name: "lefthook", source: configPath(info, path.join(info.hooksDir, event)), notMeasured: `${dump.error}: its jobs are not listed` }];
   const remotes = Array.isArray(dump.config?.remotes) && dump.config.remotes.length > 0;
-  return lefthookJobs(dump.config?.[event]).map((job) => {
-    const run = typeof job.run === "string" ? job.run : "";
-    const command = (run || [job.runner, job.script].filter(Boolean).join(" ")).split("\n")[0];
-    const name = String(job.name || command);
-    const base = { kind: "job", name, source: "lefthook config", command };
-    let found = run ? entryInCommand(info, run) : null;
-    if (!found && typeof job.script === "string") {
-      const local = [".lefthook", ".lefthook-local"].map((d) => path.join(info.top, d, event, job.script));
-      const file = local.find((f) => readText(f) !== null);
-      if (!file) return { ...base, notMeasured: remotes ? "runs from lefthook's fetched remote copy, not a file in this clone" : NOT_RUN.job };
-      found = stampOf(info, file);
-    }
-    return found ? entryItem(ctx, event, found, { via: "lefthook", job: name }) : { ...base, notMeasured: NOT_RUN.job };
-  });
+  return lefthookJobs(dump.config?.[event]).map((job) => inspectLefthookJob(ctx, event, job, remotes));
 }
 
 // https://alirezanet.github.io/Husky.Net/guide/task-runner.html
@@ -727,6 +758,16 @@ function configHookItems(info) {
   });
 }
 
+function inspectStageItems(ctx, event, hookFile, text, { found, dump }) {
+  const { info } = ctx;
+  if (["ours", "prior"].includes(dispatcherState(hookFile))) return dispatcherItems(ctx, event);
+  if (dump && (text?.includes("lefthook") || (text === null && dump.config?.[event]))) return lefthookItems(ctx, event, dump);
+  if (found.evidence.some((e) => e.manager === "husky") && readText(path.join(info.top, ".husky", event)) !== null) {
+    return huskyItems(ctx, event, found.variant);
+  }
+  return text !== null ? [{ kind: "hook", name: event, source: configPath(info, hookFile), notMeasured: NOT_RUN.hook }] : [];
+}
+
 export function inspect(info, plugin, opts = {}) {
   const found = detect(info);
   const ctx = { info, plugin, opts };
@@ -736,14 +777,10 @@ export function inspect(info, plugin, opts = {}) {
   const stages = [];
   for (const event of GIT_HOOKS) {
     const hookFile = path.join(info.hooksDir, event);
-    const text = readText(hookFile);
-    const items = [];
-    if (["ours", "prior"].includes(dispatcherState(hookFile))) items.push(...dispatcherItems(ctx, event));
-    else if (dump && (text?.includes("lefthook") || (text === null && dump.config?.[event]))) items.push(...lefthookItems(ctx, event, dump));
-    else if (found.evidence.some((e) => e.manager === "husky") && readText(path.join(info.top, ".husky", event)) !== null) {
-      items.push(...huskyItems(ctx, event, found.variant));
-    } else if (text !== null) items.push({ kind: "hook", name: event, source: configPath(info, hookFile), notMeasured: NOT_RUN.hook });
-    items.push(...config.filter((c) => c.event === event).map((c) => c.item));
+    const items = [
+      ...inspectStageItems(ctx, event, hookFile, readText(hookFile), { found, dump }),
+      ...config.filter((c) => c.event === event).map((c) => c.item),
+    ];
     const installed = executable(hookFile);
     if (items.length || installed) stages.push({ event, installed, hookFile: configPath(info, hookFile), items });
   }
