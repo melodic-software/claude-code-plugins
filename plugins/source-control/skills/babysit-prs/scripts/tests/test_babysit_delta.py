@@ -3,6 +3,7 @@ from __future__ import annotations
 import pathlib
 import sys
 import unittest
+from typing import Any, ClassVar
 from unittest import mock
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent.parent))
@@ -641,23 +642,23 @@ class SelfLoginHumanFeedbackExclusionTests(unittest.TestCase):
 
     SELF = frozenset({"solo"})
     CONFIG = delta.ClassifyConfig(allowed_owners=frozenset({"owner"}), self_logins=SELF)
-    SELF_BLOCKING = {
+    SELF_BLOCKING: ClassVar[dict[str, Any]] = {
         "author": {"login": "solo", "__typename": "User"},
         "body": "must fix this blocking issue",
     }
-    SELF_BLOCKING_MIXED_CASE = {
+    SELF_BLOCKING_MIXED_CASE: ClassVar[dict[str, Any]] = {
         "author": {"login": "SoLo", "__typename": "User"},
         "body": "must fix this blocking issue",
     }
-    OTHER_BLOCKING = {
+    OTHER_BLOCKING: ClassVar[dict[str, Any]] = {
         "author": {"login": "reviewer", "__typename": "User"},
         "body": "must fix this blocking issue",
     }
-    SELF_NONBLOCKING = {
+    SELF_NONBLOCKING: ClassVar[dict[str, Any]] = {
         "author": {"login": "solo", "__typename": "User"},
         "body": "small stylistic note, take it or leave it",
     }
-    OTHER_NONBLOCKING = {
+    OTHER_NONBLOCKING: ClassVar[dict[str, Any]] = {
         "author": {"login": "reviewer", "__typename": "User"},
         "body": "small stylistic note, take it or leave it",
     }

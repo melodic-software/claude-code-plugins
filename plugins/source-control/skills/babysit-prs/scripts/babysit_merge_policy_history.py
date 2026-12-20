@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import os
 import re
+import shutil
 import subprocess
 import sys
 from collections.abc import Iterable, Iterator, Mapping
@@ -71,8 +72,15 @@ def _git_file_at(root: Path, path: str, sha: str) -> str | None:
         raise _types.PolicyReadError(f"{path} at {sha} is not a file")
     try:
         proc = _gh.run_command(
-            ["git", "--no-replace-objects", "-C", str(root)]
-            + ["cat-file", "blob", f"{sha}:{path}"],
+            [
+                "git",
+                "--no-replace-objects",
+                "-C",
+                str(root),
+                "cat-file",
+                "blob",
+                f"{sha}:{path}",
+            ],
             CommandOptions(
                 allowed_executables=("git",),
                 check=False,
@@ -376,8 +384,9 @@ def _git_show(root: Path, sha: str, path: str) -> str:
     """`path` at commit `sha` in `root`, its line endings as stored (text
     mode would turn every `\\r` into `\\n`). Raises
     `subprocess.SubprocessError` when it cannot be read."""
-    return subprocess.run(
-        ["git", "-C", str(root), "show", f"{sha}:{path}"],
+    git_bin = shutil.which("git") or "git"
+    return subprocess.run(  # noqa: S603 -- trusted internal git argv
+        [git_bin, "-C", str(root), "show", f"{sha}:{path}"],
         capture_output=True,
         timeout=60,
         check=True,
@@ -393,19 +402,32 @@ def check_code_unchanged(code_sha: str, *, root: Path = CHECK_CODE_ROOT) -> bool
     neither commit is empty) or any git failure is not unchanged."""
     if not _types.SHA_RE.fullmatch(code_sha):
         return False
+    git_bin = shutil.which("git") or "git"
     try:
         for path in CHECK_CODE_PATHS:
-            if subprocess.run(
-                ["git", "-C", str(root), "cat-file", "-e", f"HEAD:{path}"],
+            if subprocess.run(  # noqa: S603 -- trusted internal git argv
+                [git_bin, "-C", str(root), "cat-file", "-e", f"HEAD:{path}"],
                 capture_output=True,
                 timeout=60,
                 check=False,
             ).returncode:
                 return False
-        done = subprocess.run(
-            ["git", "-C", str(root), "diff", "--quiet", code_sha, "HEAD", "--"]
-            + list(CHECK_CODE_PATHS)
-            + [f":(exclude){path}" for path in CHECK_CODE_EXCLUDES + CHECK_CODE_YAML],
+        done = subprocess.run(  # noqa: S603 -- trusted internal git argv
+            [
+                git_bin,
+                "-C",
+                str(root),
+                "diff",
+                "--quiet",
+                code_sha,
+                "HEAD",
+                "--",
+                *CHECK_CODE_PATHS,
+                *(
+                    f":(exclude){path}"
+                    for path in CHECK_CODE_EXCLUDES + CHECK_CODE_YAML
+                ),
+            ],
             capture_output=True,
             timeout=60,
             check=False,
@@ -422,33 +444,33 @@ def check_code_unchanged(code_sha: str, *, root: Path = CHECK_CODE_ROOT) -> bool
 
 
 __all__ = (
+    "CHECK_CODE_EXCLUDES",
+    "CHECK_CODE_PATHS",
+    "CHECK_CODE_ROOT",
+    "CHECK_CODE_YAML",
+    "CONFIG_CHECKOUT_ENV",
     "CONFIG_HISTORY_LIMIT",
     "CONFIG_HISTORY_PAGES",
-    "_history_checkouts",
     "HISTORY_GIT_ENV",
-    "_git",
-    "_git_file_at",
-    "_full_history_root",
-    "CONFIG_CHECKOUT_ENV",
     "STANDARDS_CHECKOUT_ENV",
-    "_config_checkout",
-    "checkout_file_at",
-    "checkout_lacks",
-    "_clones_holding",
-    "_local_history",
-    "_api_history",
-    "enabled_since",
-    "merged_since_floor",
-    "pulumi_dirs_at",
-    "CHECK_CODE_PATHS",
-    "CHECK_CODE_EXCLUDES",
-    "CHECK_CODE_YAML",
-    "CHECK_CODE_ROOT",
     "_BLOCK_SCALAR",
     "_FOREIGN",
     "_STARTS_NODE",
+    "_api_history",
+    "_clones_holding",
+    "_config_checkout",
+    "_full_history_root",
+    "_git",
+    "_git_file_at",
+    "_git_show",
+    "_history_checkouts",
+    "_local_history",
     "_opens_quote",
     "_yaml_meaning",
-    "_git_show",
     "check_code_unchanged",
+    "checkout_file_at",
+    "checkout_lacks",
+    "enabled_since",
+    "merged_since_floor",
+    "pulumi_dirs_at",
 )

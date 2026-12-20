@@ -389,8 +389,8 @@ FLOOR_CLASSES: tuple[tuple[str, str], ...] = (
 )  # fmt: skip
 PERSON_CLASSES = frozenset({"trust", "gate"})
 
-_NOT_JOB_TOKEN = r"(?!\s*\.\s*github_token\b)(?!\s*\[\s*['\"]github_token['\"]\s*\])"
-_EXPRESSION_SECRET = r"\$\{\{(?:[^}]|\}(?!\}))*?(?<![\w.'\"-])secrets(?![\w-])"
+_NOT_JOB_TOKEN = r"(?!\s*\.\s*github_token\b)(?!\s*\[\s*['\"]github_token['\"]\s*\])"  # noqa: S105 -- regex pattern, not a secret
+_EXPRESSION_SECRET = r"\$\{\{(?:[^}]|\}(?!\}))*?(?<![\w.'\"-])secrets(?![\w-])"  # noqa: S105 -- regex pattern, not a secret
 _NON_JOB_SECRET = re.compile(
     r"\bsecrets\s*(?:\.\s*(?!github_token\b)(?:[A-Za-z0-9_]+|\*)"
     r"|\[(?!\s*['\"]github_token['\"]\s*\])[^\]]*\])"
@@ -944,7 +944,7 @@ def _trust_gate_reasons(files: list[_File], raw_files: list[Any]) -> list[Reason
 
 COST_CODE = "cost-review-required"
 COST_FINDING_CODE = "cost-finding"
-SECRET_EXPOSURE_CODE = "secret-exposure-review"
+SECRET_EXPOSURE_CODE = "secret-exposure-review"  # noqa: S105 -- risk code label, not a secret
 AGENT_SURFACE_CODE = "agent-surface-review"
 COST_PATHS: tuple[str, ...] = (
     "**/Pulumi.yaml",
@@ -1158,17 +1158,17 @@ def _yaml_entries(
             entries.append((path, _scalar(stripped)))
             continue
         key, value = m[2], _scalar(m[3] or "")
-        entries.append((path + (key,), value))
+        entries.append(((*path, key), value))
         if not value or _BLOCK_SCALAR.fullmatch(value):
             stack.append((indent, key))
             if value:
                 scalar_at = indent
                 entries[-1] = (
-                    path + (key,),
+                    (*path, key),
                     _block_text(lines, i, indent) if scalars else value,
                 )
         elif value.startswith("{"):
-            entries += _flow_pairs(path + (key,), value)
+            entries += _flow_pairs((*path, key), value)
     return entries
 
 
@@ -1298,14 +1298,14 @@ def _flow_pairs(path: tuple[str, ...], text: str) -> list[tuple[tuple[str, ...],
         i = m.end()
         base = stack[-1] if stack else path
         if i < n and text[i] == "{":
-            child = base + (key,)
+            child = (*base, key)
             out.append((child, ""))
             stack.append(child)
             i += 1
             continue
         start = i
         i, no_expr_close = _scan_flow_value(text, i, no_expr_close)
-        out.append((base + (key,), _flow_value(text[start:i])))
+        out.append(((*base, key), _flow_value(text[start:i])))
     return out
 
 
@@ -1876,7 +1876,7 @@ def _item_drops(base: list, head: list) -> Counter[tuple[str, ...]]:
                 - max(0, deleted - spare)
             )
             if lost > 0:
-                drops[where + ("[]",) + key] += lost
+                drops[(*where, "[]", *key)] += lost
     return drops
 
 
@@ -1999,7 +1999,7 @@ PRIVILEGED_TRIGGERS = frozenset(
         "repository_dispatch",
     }
 )
-_DEFAULT_TOKEN = "repository-default"
+_DEFAULT_TOKEN = "repository-default"  # noqa: S105 -- permission mode label, not a secret
 _WRITE_TEXT = re.compile(
     r"\b(?:id-token|[a-z-]+)\s*:\s*['\"]?write\b|\bwrite-all\b", re.IGNORECASE
 )
@@ -2257,8 +2257,8 @@ def _load_strict_workflow(text: str) -> Any:
         for event in yaml.parse(text, Loader=_Strict):
             if isinstance(event, yaml.AliasEvent) or getattr(event, "anchor", None):
                 return _UNREADABLE_YAML
-        return yaml.load(text, Loader=_Strict)  # noqa: S506 - SafeLoader subclass
-    except Exception:  # noqa: BLE001 - unreadable holds
+        return yaml.load(text, Loader=_Strict)
+    except Exception:
         return _UNREADABLE_YAML
 
 
@@ -2337,7 +2337,7 @@ def _job_widenings(base: _Jobs, head: _Jobs) -> list[str]:
 
 
 def _workflow_privilege_gains(
-    f: _File, raw: Any, patch: Any
+    _f: _File, raw: Any, patch: Any
 ) -> tuple[list[str], list[str]]:
     base_text, head_text = _read_pair(raw) or (None, None)
     if not isinstance(head_text, str) or not (
@@ -2711,10 +2711,8 @@ def _score(inp: RiskInput) -> RiskResult:
     skipped = [
         r
         for r in paths
-        if inp.path_holds is False
-        and is_path_hold(r)
-        or inp.high_floor is False
-        and r.code == _MANIFEST_CODE
+        if (inp.path_holds is False and is_path_hold(r))
+        or (inp.high_floor is False and r.code == _MANIFEST_CODE)
     ]
     reasons = [
         *_size_reasons(inp, files, raws),
@@ -2803,6 +2801,6 @@ def score(inp: RiskInput) -> RiskResult:
     """Never raises: input the scorer cannot read at all is HIGH, any path."""
     try:
         return _score(inp)
-    except Exception as exc:  # noqa: BLE001 - fail closed, never raise
+    except Exception as exc:
         detail = f"scorer could not read its input: {type(exc).__name__}"
         return RiskResult(Risk.HIGH, (Reason(UNSAFE_PATH_CODE, Risk.HIGH, detail),))

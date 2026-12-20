@@ -11,7 +11,7 @@ import subprocess
 import sys
 import unittest
 from datetime import UTC, datetime, timedelta
-from typing import Any
+from typing import Any, ClassVar
 from unittest import mock
 
 _TESTS_DIR = str(pathlib.Path(__file__).resolve().parent)
@@ -283,7 +283,7 @@ class IsHuman(unittest.TestCase):
         )
 
     def test_an_unreadable_permission_is_not(self) -> None:
-        def broken(login: str) -> str:
+        def broken(_login: str) -> str:
             raise policy.PolicyReadError("permission read failed")
 
         self.assertFalse(
@@ -365,17 +365,18 @@ EVALUATION = (
 )
 
 
+def _file_mentions_promotion(path: pathlib.Path) -> bool:
+    try:
+        return "promotion_evidence_" in path.read_text(encoding="utf-8")
+    except OSError:
+        return False
+
+
 def _host_configures_promotion() -> bool:
     """Host managed settings that set these options would decide the result."""
     managed = pathlib.Path("/etc/claude-code")
     files = [managed / "managed-settings.json", *managed.glob("managed-settings.d/*")]
-    for path in files:
-        try:
-            if "promotion_evidence_" in path.read_text(encoding="utf-8"):
-                return True
-        except OSError:
-            continue
-    return False
+    return any(_file_mentions_promotion(path) for path in files)
 
 
 @unittest.skipIf(_host_configures_promotion(), "host managed settings set the options")
@@ -453,8 +454,8 @@ class RealResolver(unittest.TestCase):
         arguments: dict[str, Any] = {
             "checkout": self.checkout,
             "window_start": None,
-            "worktrees": lambda c: [str(self.checkout)],
-            "writable": lambda p: False,
+            "worktrees": lambda _c: [str(self.checkout)],
+            "writable": lambda _p: False,
         }
         return policy.read_promotion(**(arguments | kwargs))
 
@@ -532,7 +533,7 @@ class RealResolver(unittest.TestCase):
         self.assertFalse(result.promoted("C2"))
 
     def test_a_surface_in_a_sibling_worktree_refuses(self) -> None:
-        result = self.read(worktrees=lambda c: [str(self.checkout), str(self.ops)])
+        result = self.read(worktrees=lambda _c: [str(self.checkout), str(self.ops)])
         self.assertRegex(result.reason or "", "is inside")
         self.assertFalse(result.promoted("C2"))
 
@@ -566,7 +567,9 @@ class RealResolver(unittest.TestCase):
 class ReadPromotion(unittest.TestCase):
     """The resolver call shape, with the resolver itself stubbed."""
 
-    CELLS = {c: {"effective": "promoted"} for c in policy.PROMOTABLE_CELLS}
+    CELLS: ClassVar[dict[str, Any]] = {
+        c: {"effective": "promoted"} for c in policy.PROMOTABLE_CELLS
+    }
 
     def run_resolver(
         self, payload: dict[str, Any] | None = None, **kwargs: Any
@@ -589,8 +592,8 @@ class ReadPromotion(unittest.TestCase):
         arguments: dict[str, Any] = {
             "checkout": pathlib.Path("/w/main"),
             "window_start": None,
-            "worktrees": lambda c: [],
-            "writable": lambda p: False,
+            "worktrees": lambda _c: [],
+            "writable": lambda _p: False,
         }
         with mock.patch.object(policy_gh, "run_command", fake_run):
             result = policy.read_promotion(**(arguments | kwargs))
@@ -598,13 +601,13 @@ class ReadPromotion(unittest.TestCase):
 
     def test_every_worktree_is_a_root_the_resolver_refuses(self) -> None:
         roots = ["/w/main", "/w/sibling"]
-        _, seen = self.run_resolver(worktrees=lambda c: roots)
+        _, seen = self.run_resolver(worktrees=lambda _c: roots)
         argv = seen[0]
         passed = [argv[i + 1] for i, a in enumerate(argv) if a == "--worktree-root"]
         self.assertEqual(passed, roots)
 
     def test_unlisted_worktrees_promote_nothing(self) -> None:
-        result, seen = self.run_resolver(worktrees=lambda c: None)
+        result, seen = self.run_resolver(worktrees=lambda _c: None)
         self.assertEqual(result.reason, "worktrees-unreadable")
         self.assertEqual(seen, [])
 
@@ -684,7 +687,7 @@ class ReadPromotion(unittest.TestCase):
         self.assertEqual(
             result.reason, "settings-lane-writable:promotion_evidence_max_age_hours"
         )
-        result, _ = self.run_resolver(payload, writable=lambda p: False)
+        result, _ = self.run_resolver(payload, writable=lambda _p: False)
         self.assertIsNone(result.reason)
         self.assertTrue(result.promoted("C3"))
 

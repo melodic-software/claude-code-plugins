@@ -14,6 +14,7 @@ import itertools
 import json
 import os
 import pathlib
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -50,8 +51,8 @@ UNKNOWN = "f" * 40
 
 
 def git(root: pathlib.Path, *args: str) -> str:
-    return subprocess.run(
-        ["git", "-C", str(root), *args],
+    return subprocess.run(  # noqa: S603 -- test fixture runs trusted subprocess argv
+        [shutil.which("git") or "git", "-C", str(root), *args],
         check=True,
         capture_output=True,
         text=True,
@@ -118,9 +119,9 @@ class Contains(unittest.TestCase):
         git(root, "branch", "old", cls.c2)
         cls.shas = [cls.c1, cls.c2, cls.c3, cls.s1, cls.f1]
         cls.shallow = pathlib.Path(cls.tmp.name) / "shallow"
-        subprocess.run(
+        subprocess.run(  # noqa: S603 -- test fixture runs trusted subprocess argv
             [
-                "git",
+                shutil.which("git") or "git",
                 "clone",
                 "-q",
                 "--depth",
@@ -135,16 +136,28 @@ class Contains(unittest.TestCase):
         cls.empty = pathlib.Path(cls.tmp.name) / "empty"
         cls.empty.mkdir()
         cls.grafted = pathlib.Path(cls.tmp.name) / "grafted"
-        subprocess.run(
-            ["git", "clone", "-q", root.as_uri(), str(cls.grafted)],
+        subprocess.run(  # noqa: S603 -- test fixture runs trusted subprocess argv
+            [
+                shutil.which("git") or "git",
+                "clone",
+                "-q",
+                root.as_uri(),
+                str(cls.grafted),
+            ],
             check=True,
             env=GIT_ENV,
         )
         (cls.grafted / ".git" / "info").mkdir(exist_ok=True)
         (cls.grafted / ".git" / "info" / "grafts").write_text(f"{cls.c3}\n")
         cls.replaced = pathlib.Path(cls.tmp.name) / "replaced"
-        subprocess.run(
-            ["git", "clone", "-q", root.as_uri(), str(cls.replaced)],
+        subprocess.run(  # noqa: S603 -- test fixture runs trusted subprocess argv
+            [
+                shutil.which("git") or "git",
+                "clone",
+                "-q",
+                root.as_uri(),
+                str(cls.replaced),
+            ],
             check=True,
             env=GIT_ENV,
         )
@@ -293,8 +306,16 @@ class Contains(unittest.TestCase):
 
 def is_ancestor(root: pathlib.Path, ancestor: str, sha: str) -> bool:
     """Git's own answer: `merge-base --is-ancestor` exits 0 or 1."""
-    code = subprocess.run(
-        ["git", "-C", str(root), "merge-base", "--is-ancestor", ancestor, sha],
+    code = subprocess.run(  # noqa: S603 -- test fixture runs trusted subprocess argv
+        [
+            shutil.which("git") or "git",
+            "-C",
+            str(root),
+            "merge-base",
+            "--is-ancestor",
+            ancestor,
+            sha,
+        ],
         capture_output=True,
         env=GIT_ENV,
     ).returncode
@@ -337,8 +358,14 @@ class FirstParentChain(unittest.TestCase):
         cls.unmerged = g1
         cls.shas = [*cls.chain, *cls.second_parent, g1]
         cls.grafted = pathlib.Path(cls.tmp.name) / "grafted"
-        subprocess.run(
-            ["git", "clone", "-q", root.as_uri(), str(cls.grafted)],
+        subprocess.run(  # noqa: S603 -- test fixture runs trusted subprocess argv
+            [
+                shutil.which("git") or "git",
+                "clone",
+                "-q",
+                root.as_uri(),
+                str(cls.grafted),
+            ],
             check=True,
             env=GIT_ENV,
         )
@@ -447,8 +474,15 @@ class LiveRepo:
 
     def known(self, sha: str) -> bool:
         return (
-            subprocess.run(
-                ["git", "-C", str(self.root), "cat-file", "-e", f"{sha}^{{commit}}"],
+            subprocess.run(  # noqa: S603 -- test fixture runs trusted subprocess argv
+                [
+                    shutil.which("git") or "git",
+                    "-C",
+                    str(self.root),
+                    "cat-file",
+                    "-e",
+                    f"{sha}^{{commit}}",
+                ],
                 capture_output=True,
                 env=GIT_ENV,
             ).returncode
@@ -503,8 +537,14 @@ class TipMoved(unittest.TestCase):
         self.s1 = commit(live, "s1")
         git(live, "checkout", "-q", "main")
         self.clone = pathlib.Path(self.tmp.name) / "clone"
-        subprocess.run(
-            ["git", "clone", "-q", live.as_uri(), str(self.clone)],
+        subprocess.run(  # noqa: S603 -- test fixture runs trusted subprocess argv
+            [
+                shutil.which("git") or "git",
+                "clone",
+                "-q",
+                live.as_uri(),
+                str(self.clone),
+            ],
             check=True,
             env=GIT_ENV,
         )
@@ -569,8 +609,8 @@ class TipMoved(unittest.TestCase):
 
     def test_a_tip_the_clone_holds_spends_no_bridge_compare(self) -> None:
         tmp = pathlib.Path(self.tmp.name) / "older"
-        subprocess.run(
-            ["git", "clone", "-q", self.live.as_uri(), str(tmp)],
+        subprocess.run(  # noqa: S603 -- test fixture runs trusted subprocess argv
+            [shutil.which("git") or "git", "clone", "-q", self.live.as_uri(), str(tmp)],
             check=True,
             env=GIT_ENV,
         )

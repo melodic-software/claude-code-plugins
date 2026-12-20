@@ -556,7 +556,7 @@ class PairedConfigurationIsFailClosed(unittest.TestCase):
     def test_a_valid_pair_reaches_evaluate_as_seconds(self) -> None:
         captured: dict[str, Any] = {}
 
-        def fake_evaluate(*args: Any, **kwargs: Any) -> dict[str, Any]:
+        def fake_evaluate(*_args: Any, **kwargs: Any) -> dict[str, Any]:
             captured.update(kwargs)
             return {"ready": False, "blockers": ["stop"], "pr": "owner/repo#1"}
 
@@ -589,7 +589,7 @@ class PairedConfigurationIsFailClosed(unittest.TestCase):
     def test_neither_flag_leaves_evaluate_unconfigured(self) -> None:
         captured: dict[str, Any] = {}
 
-        def fake_evaluate(*args: Any, **kwargs: Any) -> dict[str, Any]:
+        def fake_evaluate(*_args: Any, **kwargs: Any) -> dict[str, Any]:
             captured.update(kwargs)
             return {"ready": False, "blockers": ["stop"], "pr": "owner/repo#1"}
 
@@ -623,7 +623,7 @@ class RepoSettlePairReachesEvaluate(SettleHarness):
         RepoConfigFake(files).install(self)
         captured: dict[str, Any] = {}
 
-        def fake_evaluate(*args: Any, **kwargs: Any) -> dict[str, Any]:
+        def fake_evaluate(*_args: Any, **kwargs: Any) -> dict[str, Any]:
             captured.update(kwargs)
             return {"ready": False, "blockers": ["stop"], "pr": "owner/repo#1"}
 

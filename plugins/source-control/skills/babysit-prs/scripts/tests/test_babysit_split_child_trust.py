@@ -21,7 +21,7 @@ from unittest import mock
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent.parent))
 
-import babysit_merge_policy_gh as policy_gh  # noqa: E402
+import babysit_merge_policy_gh as policy_gh
 import babysit_postmerge as postmerge
 import babysit_verify_evidence as ve
 
@@ -457,7 +457,10 @@ class OneReadPerChild(unittest.TestCase):
         ):
             env.pop("BABYSIT_RUN_CACHE", None)
             reader = ve.Reader(
-                REPO, "main", agent_identity=LANES_LOGIN, actions_token="t"
+                REPO,
+                "main",
+                agent_identity=LANES_LOGIN,
+                actions_token="t",  # noqa: S106 -- dummy test token
             )
             self.assertTrue(reader._trusted_spec({"linked_issues": [self.child]}))
             self.assertTrue(reader._trusted_spec({"linked_issues": [self.child]}))
@@ -479,7 +482,10 @@ class OneReadPerChild(unittest.TestCase):
         ):
             env.pop("BABYSIT_RUN_CACHE", None)
             reader = ve.Reader(
-                REPO, "main", agent_identity=LANES_LOGIN, actions_token="t"
+                REPO,
+                "main",
+                agent_identity=LANES_LOGIN,
+                actions_token="t",  # noqa: S106 -- dummy test token
             )
             with ve.run_cache.track() as first:
                 self.assertTrue(reader._trusted_spec({"linked_issues": [self.child]}))

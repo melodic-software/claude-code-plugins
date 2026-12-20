@@ -6,17 +6,17 @@ import subprocess
 import sys
 import unittest
 from datetime import UTC, datetime, timedelta
-from typing import Any
+from typing import Any, ClassVar
 from unittest import mock
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent.parent))
 
 import babysit_checks as checks
 import babysit_gh as gh
-import babysit_gh_pr_view as gh_pr_view  # noqa: E402
-import babysit_gh_pulls as gh_pulls  # noqa: E402
-import babysit_gh_seam as gh_seam  # noqa: E402
-import babysit_gh_transport as gh_transport  # noqa: E402
+import babysit_gh_pr_view as gh_pr_view
+import babysit_gh_pulls as gh_pulls
+import babysit_gh_seam as gh_seam
+import babysit_gh_transport as gh_transport
 import babysit_util as util
 
 
@@ -616,7 +616,7 @@ class ViewPrRestFallbackTests(unittest.TestCase):
         )
     )
 
-    REST_PULL = {
+    REST_PULL: ClassVar[dict[str, Any]] = {
         "number": 7,
         "title": "a title",
         "state": "open",
@@ -789,7 +789,7 @@ class ViewPrRestFallbackTests(unittest.TestCase):
         self.assertNotIn("closingIssuesReferences", bundle)
 
     def test_a_non_403_failure_is_not_swallowed(self) -> None:
-        def run_json(args: list[str]) -> Any:
+        def run_json(_args: list[str]) -> Any:
             raise RuntimeError("gh: Not Found (HTTP 404)")
 
         with self.assertRaises(RuntimeError) as caught:
@@ -802,8 +802,16 @@ class ViewPrBaseCompareTests(unittest.TestCase):
     reads the base's merge-queue rule only for a mergeable head that is behind."""
 
     HEAD = "a" * 40
-    BEHIND = {"status": "behind", "ahead_by": 0, "behind_by": 2}
-    CURRENT = {"status": "ahead", "ahead_by": 1, "behind_by": 0}
+    BEHIND: ClassVar[dict[str, Any]] = {
+        "status": "behind",
+        "ahead_by": 0,
+        "behind_by": 2,
+    }
+    CURRENT: ClassVar[dict[str, Any]] = {
+        "status": "ahead",
+        "ahead_by": 1,
+        "behind_by": 0,
+    }
 
     def _view(
         self,
@@ -1160,7 +1168,7 @@ class CollectLaneRunsTests(unittest.TestCase):
     from a fresh run read, annotations on the lane job only."""
 
     REPO = "owner/repo"
-    LANES = [
+    LANES: ClassVar[list[Any]] = [
         (
             ".github/workflows/pr-review-hosted.yml",
             ("pr-review / claude-review-status",),
@@ -1289,7 +1297,7 @@ class CollectLaneRunsTests(unittest.TestCase):
             for i in range(size - 1)
         ]
         answers[key] = [
-            {"total_count": total, "workflow_runs": [mine] + others[:99]}
+            {"total_count": total, "workflow_runs": [mine, *others[:99]]}
         ] + [
             {"total_count": total, "workflow_runs": others[i : i + 100]}
             for i in range(99, size - 1, 100)

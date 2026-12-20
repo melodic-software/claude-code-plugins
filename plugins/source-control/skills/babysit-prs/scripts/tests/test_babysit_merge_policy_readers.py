@@ -8,11 +8,12 @@ import io
 import json
 import os
 import pathlib
+import shutil
 import subprocess
 import sys
 import tempfile
 import unittest
-from typing import Any
+from typing import Any, ClassVar
 from unittest import mock
 
 _TESTS_DIR = str(pathlib.Path(__file__).resolve().parent)
@@ -134,7 +135,7 @@ class ConcernValuesMatchTheSharedReader(unittest.TestCase):
     key does, each run's output read as text: exit 3 or a separator
     character in any value is a rejection (None), any other failure raises."""
 
-    KEYS = [
+    KEYS: ClassVar[list[Any]] = [
         ("a", False),
         ("a.b", False),
         ("l", True),
@@ -144,7 +145,7 @@ class ConcernValuesMatchTheSharedReader(unittest.TestCase):
         ("absent", False),
         ("absent", True),
     ]
-    DOCUMENTS = {
+    DOCUMENTS: ClassVar[dict[str, Any]] = {
         "empty": "",
         "no trailing newline": "a:\n  b: x/\nl:\n  - one/\n  - two//",
         "trailing blank lines": "a:\n  b: x\n\n\n",
@@ -171,7 +172,7 @@ class ConcernValuesMatchTheSharedReader(unittest.TestCase):
             document = pathlib.Path(tmp) / "concern.yaml"
             document.write_text(text, encoding="utf-8")
             for key, as_list in keys:
-                proc = subprocess.run(
+                proc = subprocess.run(  # noqa: S603 -- test fixture runs trusted subprocess argv
                     [bash, str(policy.PARSER), "--strict"]
                     + (["--list"] if as_list else [])
                     + [str(document), key],
@@ -223,7 +224,10 @@ class FileContents(unittest.TestCase):
     """The manifest review and the cost hold read each changed manifest or
     workflow once per side, at the pull request's base and head SHAs."""
 
-    PR = {"base": {"sha": "b" * 40}, "head": {"sha": "c" * 40}}
+    PR: ClassVar[dict[str, Any]] = {
+        "base": {"sha": "b" * 40},
+        "head": {"sha": "c" * 40},
+    }
 
     def setUp(self) -> None:
         policy._TEXT_AT.clear()
@@ -239,7 +243,7 @@ class FileContents(unittest.TestCase):
     def read(self, files, texts):
         calls = []
 
-        def file_at(owner, name, path, sha):
+        def file_at(_owner, _name, path, sha):
             calls.append((path, sha))
             found = texts[(path, sha)]
             if isinstance(found, Exception):
@@ -288,7 +292,7 @@ class FileContents(unittest.TestCase):
     def test_a_path_is_quoted_so_it_cannot_pick_another_ref(self) -> None:
         odd = self.changed(".github/workflows/x?ref=main#.yml")
         quoted = ".github/workflows/x%3Fref%3Dmain%23.yml"
-        out, calls = self.read(
+        _out, calls = self.read(
             [odd], {(quoted, "b" * 40): "a", (quoted, "c" * 40): "a"}
         )
         self.assertEqual({path for path, _ in calls}, {quoted})
@@ -317,7 +321,7 @@ class FileContents(unittest.TestCase):
         }
         calls: list[tuple[str, str]] = []
 
-        def file_at(owner: str, name: str, path: str, sha: str) -> str:
+        def file_at(_owner: str, _name: str, path: str, sha: str) -> str:
             calls.append((path, sha))
             found = texts[(path, sha)]
             if isinstance(found, Exception):
@@ -366,8 +370,8 @@ class FileContents(unittest.TestCase):
 
 class HistoryReads(unittest.TestCase):
     def git(self, root: pathlib.Path, *args: str) -> str:
-        return subprocess.run(
-            ["git", "-C", str(root), "-c", "user.name=t", "-c", "user.email=t@t", *args],
+        return subprocess.run(  # noqa: S603 -- test fixture runs trusted subprocess argv
+            [shutil.which("git") or "git", "-C", str(root), "-c", "user.name=t", "-c", "user.email=t@t", *args],
             check=True, capture_output=True, text=True,
         ).stdout.strip()  # fmt: skip
 
@@ -466,8 +470,8 @@ class ConfigFromTheBaseCheckout(unittest.TestCase):
         )
 
     def git(self, root: pathlib.Path, *args: str) -> str:
-        return subprocess.run(
-            ["git", "-C", str(root), "-c", "user.name=t", "-c", "user.email=t@t",
+        return subprocess.run(  # noqa: S603 -- test fixture runs trusted subprocess argv
+            [shutil.which("git") or "git", "-C", str(root), "-c", "user.name=t", "-c", "user.email=t@t",
              "-c", "commit.gpgsign=false", "-c", "core.hooksPath=/dev/null", *args],
             check=True, capture_output=True, text=True,
             env={**os.environ, "GIT_CONFIG_GLOBAL": os.devnull, "GIT_CONFIG_NOSYSTEM": "1"},
@@ -613,11 +617,13 @@ class StandardsFromTheJobCheckout(unittest.TestCase):
         for args in (["init", "-q"], ["add", "-A"],
                      ["-c", "user.name=t", "-c", "user.email=t@t", "-c", "commit.gpgsign=false",
                       "commit", "-q", "-m", "standards"]):  # fmt: skip
-            subprocess.run(
-                ["git", "-C", str(self.checkout), *args], check=True, env=env
+            subprocess.run(  # noqa: S603 -- test fixture runs trusted subprocess argv
+                [shutil.which("git") or "git", "-C", str(self.checkout), *args],
+                check=True,
+                env=env,
             )
-        self.sha = subprocess.run(
-            ["git", "-C", str(self.checkout), "rev-parse", "HEAD"],
+        self.sha = subprocess.run(  # noqa: S603 -- test fixture runs trusted subprocess argv
+            [shutil.which("git") or "git", "-C", str(self.checkout), "rev-parse", "HEAD"],
             check=True, capture_output=True, text=True, env=env,
         ).stdout.strip()  # fmt: skip
         self.enterContext(
@@ -648,12 +654,12 @@ class StandardsFromTheJobCheckout(unittest.TestCase):
         self.gh.rest[endpoint] = file_payload(self.CRLF)
         api = policy._file_at(*STANDARDS_REPO.split("/"), self.CRLF_PATH, self.sha)
         self.assertEqual((local, api), (self.CRLF, self.CRLF))
-        blob = subprocess.run(
-            ["git", "-C", str(self.checkout), "hash-object", "--stdin"],
+        blob = subprocess.run(  # noqa: S603 -- test fixture runs trusted subprocess argv
+            [shutil.which("git") or "git", "-C", str(self.checkout), "hash-object", "--stdin"],
             input=local.encode(), check=True, capture_output=True,
         ).stdout.decode().strip()  # fmt: skip
-        committed = subprocess.run(
-            ["git", "-C", str(self.checkout), "rev-parse", f"HEAD:{self.CRLF_PATH}"],
+        committed = subprocess.run(  # noqa: S603 -- test fixture runs trusted subprocess argv
+            [shutil.which("git") or "git", "-C", str(self.checkout), "rev-parse", f"HEAD:{self.CRLF_PATH}"],
             check=True, capture_output=True, text=True,
         ).stdout.strip()  # fmt: skip
         self.assertEqual(blob, committed)
@@ -771,8 +777,8 @@ class ListedBaseTip(unittest.TestCase):
         cls.tagged = cls.listing(src, "refs/heads/main", "refs/tags/main")
         cls.peeled = cls.only_main + "".join(
             f"{line}\n"
-            for line in subprocess.run(
-                ["git", "ls-remote", "--tags", str(src)],
+            for line in subprocess.run(  # noqa: S603 -- test fixture runs trusted subprocess argv
+                [shutil.which("git") or "git", "ls-remote", "--tags", str(src)],
                 check=True, capture_output=True, text=True,
             ).stdout.splitlines()
             if line.endswith("^{}")
@@ -780,15 +786,15 @@ class ListedBaseTip(unittest.TestCase):
 
     @staticmethod
     def git(root: pathlib.Path, *args: str) -> str:
-        return subprocess.run(
-            ["git", "-C", str(root), "-c", "user.name=t", "-c", "user.email=t@t", *args],
+        return subprocess.run(  # noqa: S603 -- test fixture runs trusted subprocess argv
+            [shutil.which("git") or "git", "-C", str(root), "-c", "user.name=t", "-c", "user.email=t@t", *args],
             check=True, capture_output=True, text=True,
         ).stdout.strip()  # fmt: skip
 
     @staticmethod
     def listing(src: pathlib.Path, *patterns: str) -> str:
-        return subprocess.run(
-            ["git", "ls-remote", str(src), *patterns],
+        return subprocess.run(  # noqa: S603 -- test fixture runs trusted subprocess argv
+            [shutil.which("git") or "git", "ls-remote", str(src), *patterns],
             check=True, capture_output=True, text=True,
         ).stdout  # fmt: skip
 
@@ -845,8 +851,9 @@ class ListedBaseTip(unittest.TestCase):
                 "credential.helper=",
                 "ls-remote",
                 f"https://github.com/{REPO}",
-            ]
-            + ["refs/heads/main", "refs/tags/main"],
+                "refs/heads/main",
+                "refs/tags/main",
+            ],
         )
         self.assertEqual(options.allowed_executables, ("git",))
         self.assertEqual(options.env_overrides, {"GIT_TERMINAL_PROMPT": "0"})

@@ -27,8 +27,8 @@ from unittest import mock
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent.parent))
 
 import babysit_gh as gh
-import babysit_gh_seam as gh_seam  # noqa: E402
-import babysit_gh_transport as gh_transport  # noqa: E402
+import babysit_gh_seam as gh_seam
+import babysit_gh_transport as gh_transport
 import babysit_merge_policy as merge_policy
 import babysit_verify_evidence as verify_evidence
 from babysit_util import deadline_after, read_deadline
@@ -170,19 +170,19 @@ class TheAttemptsAreBounded(RetryCase):
 
     def test_each_wait_is_a_random_share_of_4_then_8_seconds(self) -> None:
         self.bad_gateway(3)
-        with mock.patch.object(gh_transport.random, "uniform", lambda low, high: high):
+        with mock.patch.object(gh_transport.random, "uniform", lambda _low, high: high):
             gh.gh_capture(READ)
         self.assertEqual(self.waits, [4.0, 8.0])
 
     def test_full_jitter_lets_a_wait_be_as_short_as_nothing(self) -> None:
         self.bad_gateway(3)
-        with mock.patch.object(gh_transport.random, "uniform", lambda low, high: low):
+        with mock.patch.object(gh_transport.random, "uniform", lambda low, _high: low):
             gh.gh_capture(READ)
         self.assertEqual(self.waits, [0.0, 0.0])
 
     def test_a_retry_that_does_not_fit_the_timeout_is_not_sent(self) -> None:
         self.bad_gateway()
-        with mock.patch.object(gh_transport.random, "uniform", lambda low, high: high):
+        with mock.patch.object(gh_transport.random, "uniform", lambda _low, high: high):
             proc = gh.gh_capture(READ, timeout_seconds=3.0)
         self.assertEqual(proc.returncode, 1)
         self.assertEqual(len(self.sent), 1)
@@ -191,14 +191,14 @@ class TheAttemptsAreBounded(RetryCase):
     def test_the_attempts_share_the_one_timeout_a_call_gets(self) -> None:
         self.bad_gateway()
         self.answer(0, head(200) + "{}")
-        with mock.patch.object(gh_transport.random, "uniform", lambda low, high: 4.0):
+        with mock.patch.object(gh_transport.random, "uniform", lambda _low, _high: 4.0):
             gh.gh_capture(READ, timeout_seconds=30.0)
         self.assertEqual(self.timeouts, [30.0, 26.0])
 
     def test_a_retry_the_elapsed_attempt_leaves_no_room_for_is_not_sent(self) -> None:
         self.bad_gateway(seconds=40.0)
         self.answer(0, head(200) + "{}")
-        with mock.patch.object(gh_transport.random, "uniform", lambda low, high: high):
+        with mock.patch.object(gh_transport.random, "uniform", lambda _low, high: high):
             proc = gh.gh_capture(READ, timeout_seconds=60.0)
         self.assertEqual((proc.returncode, proc.stderr), (1, BAD_GATEWAY))
         self.assertEqual(len(self.sent), 1)
@@ -207,7 +207,7 @@ class TheAttemptsAreBounded(RetryCase):
     def test_a_retry_the_elapsed_attempt_leaves_room_for_is_sent(self) -> None:
         self.bad_gateway(seconds=10.0)
         self.answer(0, head(200) + "{}")
-        with mock.patch.object(gh_transport.random, "uniform", lambda low, high: high):
+        with mock.patch.object(gh_transport.random, "uniform", lambda _low, high: high):
             proc = gh.gh_capture(READ, timeout_seconds=60.0)
         self.assertEqual(proc.returncode, 0)
         self.assertEqual(self.timeouts, [60.0, 46.0])
@@ -216,7 +216,7 @@ class TheAttemptsAreBounded(RetryCase):
         self.bad_gateway()
         self.answer(0, head(200) + "{}")
         self.oversleep = 30.0
-        with mock.patch.object(gh_transport.random, "uniform", lambda low, high: 4.0):
+        with mock.patch.object(gh_transport.random, "uniform", lambda _low, _high: 4.0):
             proc = gh.gh_capture(READ, timeout_seconds=30.0)
         self.assertEqual((proc.returncode, proc.stderr), (1, BAD_GATEWAY))
         self.assertEqual(len(self.sent), 1)
@@ -226,7 +226,7 @@ class TheAttemptsAreBounded(RetryCase):
         self.bad_gateway()
         self.answer(0, head(200) + "{}")
         with (
-            mock.patch.object(gh_transport.random, "uniform", lambda low, high: 4.0),
+            mock.patch.object(gh_transport.random, "uniform", lambda _low, _high: 4.0),
             mock.patch.object(
                 gh_transport, "read_seconds_left", side_effect=[60.0, 0.0]
             ),
@@ -239,7 +239,7 @@ class TheAttemptsAreBounded(RetryCase):
     def test_a_retry_past_the_read_phase_deadline_is_not_sent(self) -> None:
         self.bad_gateway()
         with (
-            mock.patch.object(gh_transport.random, "uniform", lambda low, high: high),
+            mock.patch.object(gh_transport.random, "uniform", lambda _low, high: high),
             read_deadline(deadline_after(3.0)),
         ):
             proc = gh.gh_capture(READ)
@@ -251,7 +251,7 @@ class TheAttemptsAreBounded(RetryCase):
         self.bad_gateway()
         self.answer(0, head(200) + "{}")
         with (
-            mock.patch.object(gh_transport.random, "uniform", lambda low, high: high),
+            mock.patch.object(gh_transport.random, "uniform", lambda _low, high: high),
             read_deadline(deadline_after(60.0)),
         ):
             proc = gh.gh_capture(READ)
@@ -294,7 +294,7 @@ class TheProcessHasTenRetriesToSpend(RetryCase):
         self.assertEqual(len(self.sent), 2)
 
     def test_a_retry_that_did_not_fit_spends_none_of_it(self) -> None:
-        with mock.patch.object(gh_transport.random, "uniform", lambda low, high: high):
+        with mock.patch.object(gh_transport.random, "uniform", lambda _low, high: high):
             for _ in range(11):
                 self.bad_gateway()
                 gh.gh_capture(READ, timeout_seconds=3.0)
