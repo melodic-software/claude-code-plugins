@@ -185,7 +185,7 @@ assert_dir_exists "in-use: unlocked worktree in active Codex session is kept" "$
 assert_dir_exists "in-use: unlocked worktree in active Antigravity conversation is kept" "$WT_IU_AGY"
 
 IFS=$'\t' read -r REPO_PAR _ORIGIN_PAR <<<"$(mkrepo_with_origin)"
-printf '*.env\n.work/\n' >"$REPO_PAR/.gitignore"
+printf '*.env\n.work/\ndrafts/\n' >"$REPO_PAR/.gitignore"
 printf '*.env\n' >"$REPO_PAR/.worktreeinclude"
 git -C "$REPO_PAR" add .gitignore .worktreeinclude
 GIT_AUTHOR_DATE="@$AGE_OLD +0000" GIT_COMMITTER_DATE="@$AGE_OLD +0000" git -C "$REPO_PAR" commit -qm "setup include"
@@ -233,16 +233,22 @@ DIRTY_OLD_HEAD="$(git -C "$WT_DIRTY_OLD" rev-parse HEAD)"
 
 WT_HELD_10D="$ROOT_PAR/wt-held-10d"
 git -C "$REPO_PAR" worktree add -q --no-track -b feat/held-10d "$WT_HELD_10D" origin/main >/dev/null 2>&1
-mkdir -p "$WT_HELD_10D/.work"
-printf 'plan\n' >"$WT_HELD_10D/.work/PLAN.md"
+mkdir -p "$WT_HELD_10D/drafts"
+printf 'plan\n' >"$WT_HELD_10D/drafts/PLAN.md"
 touch -d "@$AGE_OLD" "$WT_HELD_10D/.git"
+
+WT_DOTWORK="$ROOT_PAR/wt-landed-dotwork"
+git -C "$REPO_PAR" worktree add -q --no-track -b feat/landed-dotwork "$WT_DOTWORK" origin/main >/dev/null 2>&1
+mkdir -p "$WT_DOTWORK/.work"
+printf 'cleanup dotwork plan\n' >"$WT_DOTWORK/.work/PLAN.md"
+touch -d "@$AGE_OLD" "$WT_DOTWORK/.git"
 
 reap_env "$NOW_BASE" --root "$ROOT_PAR" --dry-run >/dev/null 2>&1
 REAP_PAR_RUN="$(latest_run)"
 MAN_PAR="$TEST_TMPDIR/parity-manifest.jsonl"
 clean_env "$NOW_BASE" --root "$ROOT_PAR" --dry-run --no-log --no-pr-proof --manifest "$MAN_PAR" >/dev/null 2>&1
 
-for name in wt-remote-not-gone wt-det-recent wt-det-old wt-dirty-recent wt-dirty-old wt-held-10d; do
+for name in wt-remote-not-gone wt-det-recent wt-det-old wt-dirty-recent wt-dirty-old wt-held-10d wt-landed-dotwork; do
   r_v="$(jq -rs --arg n "$name" '.[] | select(.type=="worktree" and (.path|endswith("/"+$n))) | "\(.verdict) \(.reason)"' "$REAP_PAR_RUN")"
   c_v="$(jq -rs --arg n "$name" '.[] | select(.type=="manifest" and (.path|endswith("/"+$n))) | "\(.verdict) \(.reason)"' "$MAN_PAR")"
   assert_eq "parity ($name): reap and cleanup return identical verdict and reason" "$r_v" "$c_v"
@@ -250,6 +256,8 @@ done
 
 assert_eq "rubric: clean landed worktree with remote-not-gone and ABSENT-only carried file is removable" \
   "remove landed" "$(jq -rs '.[] | select(.path|endswith("/wt-remote-not-gone")) | "\(.verdict) \(.reason)"' "$MAN_PAR")"
+assert_eq "rubric: merged worktree with .work counts as regenerable and is remove landed" \
+  "remove landed" "$(jq -rs '.[] | select(.path|endswith("/wt-landed-dotwork")) | "\(.verdict) \(.reason)"' "$MAN_PAR")"
 assert_eq "rubric: detached worktree under 14d is kept" \
   "keep detached" "$(jq -rs '.[] | select(.path|endswith("/wt-det-recent")) | "\(.verdict) \(.reason)"' "$MAN_PAR")"
 assert_eq "rubric: dirty detached worktree >=14d is remove aged-force" \
@@ -299,6 +307,10 @@ MAN_LIVE="$TEST_TMPDIR/live-manifest.jsonl"
 LIVE_OUT="$(clean_env "$NOW_BASE" --root "$ROOT_PAR" --no-log --no-pr-proof --manifest "$MAN_LIVE" 2>&1)"
 assert_exit "live cleanup exits 0" 0 "$?"
 assert_dir_absent "live cleanup removed remote-not-gone worktree" "$WT_REMOTE_KEEP"
+assert_dir_absent "live cleanup removed merged worktree with .work" "$WT_DOTWORK"
+DOTWORK_CLEAN_ARCH="$(find "$XDG_STATE_HOME/worktree-reap/reaped" "$REPO_PAR/.work/reaped" -name '*feat-landed-dotwork-*.tar.gz' 2>/dev/null | head -n 1)"
+assert_eq "live cleanup archived .work/PLAN.md before removing merged worktree" "cleanup dotwork plan" \
+  "$(tar -xOzf "$DOTWORK_CLEAN_ARCH" .work/PLAN.md 2>/dev/null || true)"
 assert_dir_absent "live cleanup removed empty parent folder under root" "$ROOT_PAR/nested-parent"
 assert_dir_exists "live cleanup kept configured root directory itself" "$ROOT_PAR"
 assert_dir_absent "live cleanup removed aged dirty detached worktree" "$WT_DET_OLD"

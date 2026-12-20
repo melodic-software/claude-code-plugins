@@ -546,7 +546,7 @@ for repo in "${repo_list[@]}"; do
   recovery_dir="$(recovery_dir "$repo" "$state_dir")"
   $dry_run || recovery_expire "$repo" "$recovery_dir" "$now"
   lane_regen_args "$repo" "$base" "$SCRIPT_DIR/../lib/yaml-subset.awk"
-  mapfile -t regen_names < <(bash "$scripts/worktree-held-files.sh" --print-regenerable)
+  mapfile -t regen_names < <(bash "$scripts/worktree-held-files.sh" --print-archive-excluded)
   ((${#RECOVERY_BUILD_OUTPUT[@]})) || mapfile -t RECOVERY_BUILD_OUTPUT < <(bash "$scripts/worktree-held-files.sh" --print-build-output)
 
   declare -A gone=() own=() open_prs=()

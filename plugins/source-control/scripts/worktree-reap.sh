@@ -43,7 +43,7 @@ recovery ref and archive.
 
 Recovery: before each removal the reap writes refs/reaped/<utc>/<branch> at the
 analyzed HEAD and <utc>-<branch>.tar.gz of every untracked and ignored file
-outside dependency caches, with MANIFEST.txt. Build output and the folders a
+outside dependency caches, with MANIFEST.txt. Build output, .work, and the folders a
 repository names in worktree_regenerable_folders go in the archive. It is written to the
 main checkout's .work/reaped/ when git ignores it there, else reaped/<repo> in
 the log's directory. An archive over worktree_recovery_max_archive_mib is
@@ -579,7 +579,7 @@ for repo in "${repo_list[@]}"; do
   $dry_run || recovery_expire "$repo" "$recovery_dir" "$now"
   recovery_count "$repo" "$recovery_dir"
   lane_regen_args "$repo" "$base" "$SCRIPT_DIR/../lib/yaml-subset.awk"
-  mapfile -t regen_names < <(bash "$scripts/worktree-held-files.sh" --print-regenerable)
+  mapfile -t regen_names < <(bash "$scripts/worktree-held-files.sh" --print-archive-excluded)
   ((${#RECOVERY_BUILD_OUTPUT[@]})) || mapfile -t RECOVERY_BUILD_OUTPUT < <(bash "$scripts/worktree-held-files.sh" --print-build-output)
 
   declare -A gone=() own=()
