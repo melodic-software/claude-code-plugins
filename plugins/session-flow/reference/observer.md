@@ -686,13 +686,12 @@ ledger, every later end is analyzed, however short the follow-up. The default of
 to change: a full working session replayed on 2026-11-24 distilled 3,128 lines, and an automated
 sweep is far shorter.
 
-Each run that returns JSON, failed runs included, records the resolved `model`, `effort`, `capped`
-(`false`), and the `usage` token counts it reports (`input_tokens`, `cache_creation_input_tokens`,
-`cache_read_input_tokens`, `output_tokens`), plus `duration_ms` and `total_cost_usd` when present,
-and logs one `analysis usage:` line. Those are the run's own figures, read back for measurement. A
-run cut by the observer's `--analysis-timeout-seconds`, or one the operating system could not start,
-records `model`, `effort`, `capped` (`true` on `TimeoutExpired`, `false` on `OSError`), `failed`
-(the exception name), and `timeout_secs` instead. Every run and skip is one timestamped entry in the
+Each run that returns JSON, failed runs included, records the `usage` token counts it reports
+(`input_tokens`, `cache_creation_input_tokens`, `cache_read_input_tokens`, `output_tokens`), plus
+`duration_ms` and `total_cost_usd` when present, and logs one `analysis usage:` line. Those are the
+run's own figures, read back for measurement. A run cut by the observer's
+`--analysis-timeout-seconds`, or one the operating system could not start, records `failed` (the
+exception name) and `timeout_secs` instead. Every run and skip is one timestamped entry in the
 status file's `analysis_runs` list, which every status write carries, including a later catch-up of
 the same session.
 
