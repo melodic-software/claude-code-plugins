@@ -9016,8 +9016,7 @@ class TestLiveEntries(SessionCase):
         }
 
     def approve(self, lid, **body):
-        out = self.act("approve_live", HOST, {"id": lid, **body})
-        return out
+        return self.act("approve_live", HOST, {"id": lid, **body})
 
     def go_running(self, lid, url="https://quiet-fox.trycloudflare.com", **body):
         self.approve(lid, **body)

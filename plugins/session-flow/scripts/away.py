@@ -35,7 +35,7 @@ import os
 import re
 import sys
 from collections.abc import Callable, Iterator, Mapping
-from datetime import date, datetime, timedelta, timezone
+from datetime import date, datetime, timedelta, timezone, tzinfo
 from enum import Enum
 from pathlib import Path
 from typing import Any, NamedTuple, TypeVar
@@ -159,22 +159,28 @@ def parse_days(value: str) -> frozenset[int]:
 
 
 def _report_by_on(
-    day: date, settings: Mapping[str, str], days_off: frozenset[int]
+    day: date,
+    settings: Mapping[str, str],
+    days_off: frozenset[int],
+    tz: tzinfo | None = None,
 ) -> datetime:
     key = (
         "away_report_by_day_off"
         if day.weekday() in days_off
         else "away_report_by_workday"
     )
-    return datetime.combine(day, datetime.min.time()) + parse_clock(settings[key], key)
+    return datetime.combine(day, datetime.min.time(), tzinfo=tz) + parse_clock(
+        settings[key], key
+    )
 
 
 def next_report_by(now: datetime, settings: Mapping[str, str]) -> datetime | None:
+    tz = now.tzinfo
     days_off = parse_days(settings["away_days_off"])
-    due = _report_by_on(now.date(), settings, days_off)
+    due = _report_by_on(now.date(), settings, days_off, tz)
     if due <= now:
-        due = _report_by_on(now.date() + timedelta(days=1), settings, days_off)
-    opens = datetime.combine(due.date(), datetime.min.time()) + parse_clock(
+        due = _report_by_on(now.date() + timedelta(days=1), settings, days_off, tz)
+    opens = datetime.combine(due.date(), datetime.min.time(), tzinfo=tz) + parse_clock(
         settings["away_night_start"]
     )
     if opens >= due:
@@ -626,7 +632,7 @@ def cmd_start(args: argparse.Namespace, paths: Paths) -> int:
     elif args.kind == "trip":
         report_by = None
     else:
-        due = next_report_by(datetime.now(), settings)
+        due = next_report_by(datetime.now().astimezone(), settings)
         report_by = due.astimezone() if due else None
     cwd = Path.cwd()
     task_file = str((cwd / args.task_file).resolve()) if args.task_file else None

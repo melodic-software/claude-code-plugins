@@ -8,11 +8,15 @@ select = [
   "F",
   "E", "W",
   "ASYNC",
+  "DTZ",
+  "RET",
   "TID",
+  "PIE",
   "LOG",
   "G",
   "PLE",
   "FIX",
+  "ERA",
 ]
 
 ignore = [

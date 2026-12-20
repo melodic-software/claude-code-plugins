@@ -39,7 +39,7 @@ import sys
 import tempfile
 import urllib.request
 import warnings
-from datetime import date
+from datetime import datetime, timezone
 from pathlib import Path
 
 MIN_PYTHON = (3, 11)
@@ -207,7 +207,7 @@ def main(argv: list[str] | None = None) -> int:
     document = {
         "source": args.source,
         "source_version": args.source_version,
-        "vendored": date.today().isoformat(),
+        "vendored": datetime.now(tz=timezone.utc).date().isoformat(),
         "rules": rules,
         "excluded": excluded,
     }

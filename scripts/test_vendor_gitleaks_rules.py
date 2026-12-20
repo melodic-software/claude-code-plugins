@@ -3,7 +3,7 @@ from __future__ import annotations
 import json
 import subprocess
 import sys
-from datetime import date
+from datetime import datetime, timezone
 from pathlib import Path
 
 import pytest
@@ -74,7 +74,7 @@ def test_rules_python_cannot_use_are_excluded_with_reasons(vendored: dict) -> No
 def test_provenance_is_recorded(vendored: dict) -> None:
     assert vendored["source"] == str(FIXTURE)
     assert vendored["source_version"] == "v0.0.0-fixture"
-    assert vendored["vendored"] == date.today().isoformat()
+    assert vendored["vendored"] == datetime.now(tz=timezone.utc).date().isoformat()
 
 
 def test_dry_run_prints_counts_and_writes_nothing(tmp_path: Path) -> None:
