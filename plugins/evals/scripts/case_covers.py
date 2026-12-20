@@ -15,9 +15,19 @@ of; a case with no `covers.txt` covers everything, as does any cut outside those
 Python 3.8+, standard library only.
 """
 
+from __future__ import annotations
+
 import re
-from collections.abc import Mapping, Sequence
 from pathlib import Path
+from typing import TYPE_CHECKING
+
+if TYPE_CHECKING:
+    from collections.abc import Mapping, Sequence
+
+    Entry = tuple[str, str | None]
+    Sections = frozenset[str] | None
+    Groups = list[tuple[str, frozenset[str]]] | None
+    Hunk = tuple[int, int, int, int]
 
 MIN_PYTHON = (3, 8)
 
@@ -28,10 +38,6 @@ FENCE_RE = re.compile(r"^[ \t]{0,3}(`{3,}|~{3,})(.*)$")
 CLOSING_HASHES_RE = re.compile(r"[ \t]+#+$")
 WHOLE = None
 
-Entry = tuple[str, str | None]
-Sections = frozenset[str] | None
-Groups = list[tuple[str, frozenset[str]]] | None
-Hunk = tuple[int, int, int, int]
 NO_SECTIONS: frozenset[str] = frozenset()
 
 
