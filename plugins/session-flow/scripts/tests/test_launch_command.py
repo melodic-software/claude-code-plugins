@@ -1,4 +1,4 @@
-# test-scope: plugins/session-flow/scripts/save_point.py plugins/session-flow/scripts/tests/fixtures/*
+# test-scope: plugins/session-flow/scripts/save_point*.py plugins/session-flow/scripts/dialect.py plugins/session-flow/scripts/handoff_chain.py plugins/session-flow/scripts/claude_cli.py plugins/session-flow/scripts/handoff_fit.py plugins/session-flow/scripts/io_streams.py plugins/session-flow/scripts/plugin_paths.py plugins/session-flow/scripts/tests/fixtures/*
 # test-scope: plugins/session-flow/scripts/tests/shape4_chain.py
 from __future__ import annotations
 
@@ -69,12 +69,21 @@ def test_launch_command_posix(tmp_path, monkeypatch):
     if bash:
         (repo / "checkout-id").write_bytes(b"reader\n")
         stub = tmp_path / "claude"
-        stub.write_text('#!/bin/sh\ncat checkout-id\nprintf "%s\\0" "$@"\n', encoding="utf-8", newline="\n")
+        stub.write_text(
+            '#!/bin/sh\ncat checkout-id\nprintf "%s\\0" "$@"\n',
+            encoding="utf-8",
+            newline="\n",
+        )
         stub.chmod(0o755)
         env = {**os.environ, "PATH": str(tmp_path) + os.pathsep + os.environ["PATH"]}
-        launched = subprocess.run([bash, "-c", command], cwd=tmp_path, env=env, capture_output=True)
+        launched = subprocess.run(
+            [bash, "-c", command], cwd=tmp_path, env=env, capture_output=True
+        )
         assert launched.returncode == 0, launched.stderr
-        assert launched.stdout == b"reader\n--settings\0review settings.json\0" + resume.encode() + b"\0"
+        assert (
+            launched.stdout
+            == b"reader\n--settings\0review settings.json\0" + resume.encode() + b"\0"
+        )
 
 
 def test_launch_command_powershell(tmp_path, monkeypatch):
@@ -91,7 +100,9 @@ Keep the `café` name."""
     assert profile in command
     assert "reader''s [checkout]" in command
     prompt = path.with_suffix(".prompt.txt").read_text(encoding="utf-8")
-    assert prompt == "/goal " + condition + "\n" + directive_line(path.read_text(encoding="utf-8"))
+    assert prompt == "/goal " + condition + "\n" + directive_line(
+        path.read_text(encoding="utf-8")
+    )
 
 
 @pytest.mark.skipif(shutil.which("pwsh") is None, reason="requires pwsh")
@@ -101,18 +112,27 @@ def test_powershell_passes_the_exact_prompt_to_a_native_command(tmp_path, monkey
     goal = """Keep "quoted", 'literal', $HOME and `backticks`.
 Read the second line at the café."""
     repo, path, _ = handoff(tmp_path, profile, goal=goal)
-    (repo / "argv.py").write_text("import json, sys\nprint(json.dumps(sys.argv[1:]))\n", encoding="utf-8")
+    (repo / "argv.py").write_text(
+        "import json, sys\nprint(json.dumps(sys.argv[1:]))\n", encoding="utf-8"
+    )
     emitted = run("emit", str(path), "--shell", "powershell")
     assert emitted.returncode == 0, err(emitted)
     command = command_line(out(emitted), "Set-Location ")
     argv = [
-        "pwsh", "-NoProfile", "-NonInteractive", "-Command",
+        "pwsh",
+        "-NoProfile",
+        "-NonInteractive",
+        "-Command",
         "$PSNativeCommandArgumentPassing = 'Legacy'; " + command,
     ]
     launched = subprocess.run(argv, cwd=tmp_path, capture_output=True)
     assert launched.returncode == 0, launched.stderr
     prompt = "/goal " + goal + "\n" + directive_line(path.read_text(encoding="utf-8"))
-    assert json.loads(launched.stdout) == ["--settings", "review #1 settings.json", prompt]
+    assert json.loads(launched.stdout) == [
+        "--settings",
+        "review #1 settings.json",
+        prompt,
+    ]
 
     path.with_suffix(".prompt.txt").unlink()
     missing = subprocess.run(argv, cwd=tmp_path, capture_output=True)
@@ -126,15 +146,22 @@ def test_goal_first_cannot_supply_a_launch_command(tmp_path):
     path = Path(out(made).strip())
     goal = "New session command: summarize the report"
     region = goal_slot_value(path.read_text(encoding="utf-8"), "goal-first", goal)
-    old_instruction = ("The next phase runs in another plugin profile: exit this session, "
-                       "start the next one with `claude`, then in it:")
-    value = f"New session checkout: {repo.as_posix()}\n{goal}\n{region}{old_instruction}"
+    old_instruction = (
+        "The next phase runs in another plugin profile: exit this session, "
+        "start the next one with `claude`, then in it:"
+    )
+    value = (
+        f"New session checkout: {repo.as_posix()}\n{goal}\n{region}{old_instruction}"
+    )
     filled = fill(path, tmp_path, {"goal-first": value})
     emitted = run("emit", str(path), "--shell", "posix")
     for result in (filled, emitted):
         assert result.returncode == 0, err(result)
         assert goal in out(result)
-        assert not any(line.startswith(("cd ", "Set-Location ")) for line in out(result).splitlines())
+        assert not any(
+            line.startswith(("cd ", "Set-Location "))
+            for line in out(result).splitlines()
+        )
     assert not path.with_suffix(".prompt.txt").exists()
 
 
@@ -146,7 +173,9 @@ def test_emit_uses_the_launch_record_when_display_text_changes(tmp_path):
     text = path.read_text(encoding="utf-8")
     display = f"New session command: {profile}"
     assert display in text
-    path.write_text(text.replace(display, "New session command: summarize"), encoding="utf-8")
+    path.write_text(
+        text.replace(display, "New session command: summarize"), encoding="utf-8"
+    )
     emitted = run("emit", str(path), "--shell", "posix")
     assert emitted.returncode == 0, err(emitted)
     assert profile in command_line(out(emitted), "cd ")
@@ -159,7 +188,9 @@ def test_posix_missing_prompt_stops_before_launch(tmp_path):
     assert emitted.returncode == 0, err(emitted)
     command = command_line(out(emitted), "cd ")
     path.with_suffix(".prompt.txt").unlink()
-    launched = subprocess.run(["bash", "-c", command], cwd=tmp_path, capture_output=True)
+    launched = subprocess.run(
+        ["bash", "-c", command], cwd=tmp_path, capture_output=True
+    )
     assert launched.returncode != 0
     assert not launched.stdout
 
@@ -173,13 +204,24 @@ Read the second line with its café name."""
         emitted = run("emit", str(path), "--shell", "posix")
         assert emitted.returncode == 0, err(emitted)
         command = command_line(out(emitted), "cd ")
-        assert "claude " in command and "$HOME" not in command and "`literal`" not in command
-        expected = "/goal " + condition + "\n" + directive_line(path.read_text(encoding="utf-8"))
+        assert (
+            "claude " in command
+            and "$HOME" not in command
+            and "`literal`" not in command
+        )
+        expected = (
+            "/goal "
+            + condition
+            + "\n"
+            + directive_line(path.read_text(encoding="utf-8"))
+        )
         assert path.with_suffix(".prompt.txt").read_bytes() == expected.encode()
         bash = shutil.which("bash")
         if bash:
             capture = "claude() { printf '%s\\0' \"$@\"; }\n"
-            launched = subprocess.run([bash, "-c", capture + command], cwd=root, capture_output=True)
+            launched = subprocess.run(
+                [bash, "-c", capture + command], cwd=root, capture_output=True
+            )
             assert launched.returncode == 0, launched.stderr
             assert launched.stdout == expected.encode() + b"\0"
 
@@ -189,25 +231,40 @@ def test_launch_missing_cd_target(tmp_path):
     moved = repo.rename(tmp_path / "moved") / path.relative_to(repo)
     emitted = run("emit", str(moved))
     assert emitted.returncode != 0
-    assert err(emitted).splitlines()[-1] == f"error: launch checkout is not an existing absolute directory: {repo}"
+    assert (
+        err(emitted).splitlines()[-1]
+        == f"error: launch checkout is not an existing absolute directory: {repo}"
+    )
     printed = out(emitted)
-    assert printed.startswith(f"No launch command: launch checkout is not an existing absolute directory: {repo}.")
+    assert printed.startswith(
+        f"No launch command: launch checkout is not an existing absolute directory: {repo}."
+    )
     assert COPY_LINE in printed, "the recovery copy region still prints"
-    assert not any(line.startswith(("cd ", "Set-Location ")) for line in printed.splitlines())
+    assert not any(
+        line.startswith(("cd ", "Set-Location ")) for line in printed.splitlines()
+    )
 
 
 def test_launch_error_keeps_the_start_command_for_recovery(tmp_path):
-    command = 'env -u PLUGIN_PROFILES_SESSION claude --settings "/h/sessions/abc-review.json"'
+    command = (
+        'env -u PLUGIN_PROFILES_SESSION claude --settings "/h/sessions/abc-review.json"'
+    )
     repo, path, _ = handoff(tmp_path, command)
     moved = repo.rename(tmp_path / "moved") / path.relative_to(repo)
     emitted = run("emit", str(moved))
     assert emitted.returncode != 0
-    assert command in out(emitted), "the manual recovery path still names the start command"
+    assert command in out(emitted), (
+        "the manual recovery path still names the start command"
+    )
 
 
 def test_fill_and_amend_exit_0_after_writing_when_the_launch_fails(tmp_path):
     repo = make_repo(tmp_path).resolve()
-    made = run(*new_args(repo, tmp_path, "--no-previous", "--start-command", "claude", shape=None))
+    made = run(
+        *new_args(
+            repo, tmp_path, "--no-previous", "--start-command", "claude", shape=None
+        )
+    )
     assert made.returncode == 0, err(made)
     path = repo.rename(tmp_path / "moved") / Path(out(made).strip()).relative_to(repo)
     filled = fill(path, tmp_path, {})
@@ -224,10 +281,16 @@ def test_amend_refreshes_the_prompt_read_by_the_printed_command(tmp_path):
     payload = slots_file(tmp_path, {"next": ["Read the updated test result."]})
     amended = run("amend", str(path), "--json", payload)
     assert amended.returncode == 0, err(amended)
-    assert path.with_suffix(".prompt.txt").read_text(encoding="utf-8").endswith(
-        "\nNext:\nRead the updated test result."
+    assert (
+        path.with_suffix(".prompt.txt")
+        .read_text(encoding="utf-8")
+        .endswith("\nNext:\nRead the updated test result.")
     )
-    commands = [line for line in filled.splitlines() if line.startswith(("cd ", "Set-Location "))]
+    commands = [
+        line
+        for line in filled.splitlines()
+        if line.startswith(("cd ", "Set-Location "))
+    ]
     assert len(commands) == 1 and commands[0] in out(amended)
 
 
@@ -235,7 +298,14 @@ def test_prompt_only_prints_the_same_command_as_a_file_handoff(tmp_path):
     repo, path, _ = handoff(tmp_path, "claude")
     for shell, prefix in (("posix", "cd "), ("powershell", "Set-Location ")):
         emitted = run("emit", str(path), "--shell", shell)
-        just_prompt = run("launch", str(path.with_suffix(".prompt.txt")), "--checkout", str(repo), "--shell", shell)
+        just_prompt = run(
+            "launch",
+            str(path.with_suffix(".prompt.txt")),
+            "--checkout",
+            str(repo),
+            "--shell",
+            shell,
+        )
         assert emitted.returncode == just_prompt.returncode == 0
         assert out(just_prompt) == command_line(out(emitted), prefix) + "\n"
 
@@ -244,7 +314,16 @@ def test_followup_uses_its_destination_checkout_and_own_prompt_file(tmp_path):
     repo = make_repo(tmp_path)
     destination = tmp_path / "follow-up"
     destination.mkdir()
-    created = run(*new_args(repo, tmp_path, "--no-previous", "--launch-dir", str(destination), shape=None))
+    created = run(
+        *new_args(
+            repo,
+            tmp_path,
+            "--no-previous",
+            "--launch-dir",
+            str(destination),
+            shape=None,
+        )
+    )
     assert created.returncode == 0, err(created)
     path = Path(out(created).strip())
     filled = fill(path, tmp_path, {"next": "Check the published release."})
@@ -253,11 +332,17 @@ def test_followup_uses_its_destination_checkout_and_own_prompt_file(tmp_path):
     assert emitted.returncode == 0, err(emitted)
     command = command_line(out(emitted), "cd ")
     assert shlex.split(command)[:3] == ["cd", destination.resolve().as_posix(), "&&"]
-    assert path.with_suffix(".prompt.txt").read_text(encoding="utf-8").endswith("Check the published release.")
+    assert (
+        path.with_suffix(".prompt.txt")
+        .read_text(encoding="utf-8")
+        .endswith("Check the published release.")
+    )
     assert path.with_suffix(".prompt.txt").as_posix() in command
 
 
-def test_windows_selects_powershell_and_git_bash_reuses_the_profile_command(tmp_path, monkeypatch):
+def test_windows_selects_powershell_and_git_bash_reuses_the_profile_command(
+    tmp_path, monkeypatch
+):
     engine = _save_point_module()
     monkeypatch.setattr(engine.sys, "platform", "win32")
     monkeypatch.delenv("MSYSTEM", raising=False)
@@ -268,7 +353,14 @@ def test_windows_selects_powershell_and_git_bash_reuses_the_profile_command(tmp_
     assert native.startswith("Set-Location -LiteralPath ") and profile in native
     monkeypatch.setenv("MSYSTEM", "MINGW64")
     words = shlex.split(engine._launch_command(tmp_path, profile, prompt, None))
-    assert words[:-1] == ["cd", tmp_path.as_posix(), "&&", "pwsh", "-NoProfile", "-Command"]
+    assert words[:-1] == [
+        "cd",
+        tmp_path.as_posix(),
+        "&&",
+        "pwsh",
+        "-NoProfile",
+        "-Command",
+    ]
     assert "$PSNativeCommandArgumentPassing = 'Standard'" in words[-1]
     assert profile in words[-1] and words[-1] in native
     plain = engine._launch_command(tmp_path, "claude", prompt, None)
@@ -277,8 +369,10 @@ def test_windows_selects_powershell_and_git_bash_reuses_the_profile_command(tmp_
 
 def test_emit_reads_a_saved_two_step_profile_handoff(tmp_path):
     path = materialize(make_repo(tmp_path), "good-chain") / HOP1
-    old = ("The next phase runs in another plugin profile: exit this session, start the next one "
-           'with `claude --settings "review.json"`, then in it:')
+    old = (
+        "The next phase runs in another plugin profile: exit this session, start the next one "
+        'with `claude --settings "review.json"`, then in it:'
+    )
     text = path.read_text(encoding="utf-8")
     path.write_text(text.replace(COPY_LINE, old + "\n" + COPY_LINE), encoding="utf-8")
     emitted = run("emit", str(path), "--shell", "posix")
