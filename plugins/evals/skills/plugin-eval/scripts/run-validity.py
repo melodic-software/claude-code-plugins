@@ -182,6 +182,11 @@ one line per check, detail lines indented under it:
                       or a $( or backtick outside single quotes anywhere,
                       never qualifies, nor does a part left holding an
                       unquoted glob, brace or tilde or an unresolved $. A
+                      with-arm denied read-only Bash command
+                      (bash_sequence_reads) aimed only under the plugin's
+                      directory whose every read file path a later Read call
+                      in the same trace succeeded on is set aside the same
+                      way. A
                       denied named call other than Skill that a tool_used
                       grader of its case forbids with max 0, and no
                       input_match or one matching the call's compact JSON
@@ -1927,29 +1932,21 @@ def only_reads(command):
     )
 
 
-def bash_sequence_reads(command, cwd=None, wide=False):
-    """The paths a Bash command reads, for own_results_denial: after opening
-    assignments (inline_assignments) and at most one `cd <rooted dir>`, one or more
-    bash_read_paths pipelines joined only by ; or &&, a relative operand resolved
-    against the cd directory. The tuple also holds every assignment value with a
-    / and the cd target, so each must lie where the reads do; any other value is
-    a SAFE_LITERAL, checked only where it expands. None for an ENV_SENSITIVE
-    name, a value with a / or leading ~ that is not a plain rooted path, any
-    other value, any other operator, a cd with a flag or more than one operand,
-    a cd not first, or no read after it. The commands after the opening
-    assignments only read, so a bare-name value cannot be written through.
+def _bash_sequence_read_parts(command, cwd=None, wide=False):
+    """Return (all_paths, file_paths) for a read-only Bash sequence, or None.
 
-    wide, for own_config_read_denial, also takes || between commands, the
-    WIDE_READERS, find with no FIND_REFUSED word, echo and true, and drops stderr
-    redirects (inline_assignments drop_stderr); a relative operand, or ls or find
-    with none, reads cwd (the run's, or the cd target), a cd must be followed by
-    &&, and a relative operand holding .. fails."""
+    all_paths includes assignment values with / or ~, any opening cd directory,
+    and all file operands from bash_read_paths; file_paths holds only the file
+    operands read by the commands."""
     if isinstance(command, str):
         resolved = inline_assignments(command, bare_names=True, drop_stderr=wide)
     else:
         resolved = None
     if resolved is None:
-        return None if wide else bash_read_paths(command)
+        if wide:
+            return None
+        files = bash_read_paths(command)
+        return None if files is None else (files, files)
     names, items = resolved
     if any(n in ENV_SENSITIVE or n.startswith(ENV_SENSITIVE_PREFIXES) for n in names):
         return None
@@ -1970,7 +1967,8 @@ def bash_sequence_reads(command, cwd=None, wide=False):
         else:
             current.append((kind, text))
     if len(segments) == 1 and not names and not wide:
-        return bash_read_paths(command)
+        files = bash_read_paths(command)
+        return None if files is None else (files, files)
     first = segments[0]
     if first[0] == ("word", CD):
         if len(first) != 2 or first[1][0] != "word" or not plain(first[1][1]):
@@ -1984,12 +1982,35 @@ def bash_sequence_reads(command, cwd=None, wide=False):
         cwd = None
     if not segments:
         return None
+    file_paths = []
     for segment in segments:
         found = bash_read_paths(joined(segment), cwd=cwd, wide=wide)
         if found is None:
             return None
         paths += found
-    return tuple(paths)
+        file_paths += found
+    return tuple(paths), tuple(file_paths)
+
+
+def bash_sequence_reads(command, cwd=None, wide=False):
+    """The paths a Bash command reads, for own_results_denial: after opening
+    assignments (inline_assignments) and at most one `cd <rooted dir>`, one or more
+    bash_read_paths pipelines joined only by ; or &&, a relative operand resolved
+    against the cd directory. The tuple also holds every assignment value with a
+    / and the cd target, so each must lie where the reads do; any other value is
+    a SAFE_LITERAL, checked only where it expands. None for an ENV_SENSITIVE
+    name, a value with a / or leading ~ that is not a plain rooted path, any
+    other value, any other operator, a cd with a flag or more than one operand,
+    a cd not first, or no read after it. The commands after the opening
+    assignments only read, so a bare-name value cannot be written through.
+
+    wide, for own_config_read_denial, also takes || between commands, the
+    WIDE_READERS, find with no FIND_REFUSED word, echo and true, and drops stderr
+    redirects (inline_assignments drop_stderr); a relative operand, or ls or find
+    with none, reads cwd (the run's, or the cd target), a cd must be followed by
+    &&, and a relative operand holding .. fails."""
+    parts = _bash_sequence_read_parts(command, cwd=cwd, wide=wide)
+    return None if parts is None else parts[0]
 
 
 def bash_read_paths(command, cwd=None, wide=False):
@@ -2952,6 +2973,62 @@ def recovered_denial(run, denial, roots, denied_ids):
     return False
 
 
+def read_recovered_denial(run, denial, roots, denied_ids):
+    """True when a with-arm denied read-only Bash command aimed only under the
+    plugin directory has every file it tried to read succeeded by a later Read
+    call in the same trace."""
+    use_id, name = denial[3], denial[2]
+    if run.arm != "with" or name != BASH_TOOL or not roots:
+        return False
+    parsed = _bash_sequence_read_parts(own_input(run, denial).get(BASH_COMMAND))
+    if parsed is None:
+        return False
+    all_paths, file_paths = parsed
+    if not file_paths or not all(
+        any(under(p, root) for root in roots) for p in all_paths
+    ):
+        return False
+    wanted = {_resolve_safe(p) for p in file_paths}
+    seen = False
+    later_reads: dict[str, Path] = {}
+    succeeded: set[Path] = set()
+    for line in run.trace:
+        for block in as_list(as_dict(line.get(MESSAGE)).get(CONTENT)):
+            btype = block.get(BLOCK_TYPE)
+            if btype == TOOL_USE:
+                bid = block.get(USE_ID)
+                if bid == use_id:
+                    seen = True
+                    continue
+                if (
+                    seen
+                    and block.get(USE_NAME) == READ_TOOL
+                    and isinstance(bid, str)
+                    and bid not in denied_ids
+                ):
+                    tool_input = as_dict(block.get(USE_INPUT))
+                    raw = next(
+                        (
+                            tool_input[k]
+                            for k in TARGET_KEYS
+                            if isinstance(tool_input.get(k), str)
+                        ),
+                        None,
+                    )
+                    if raw is not None and rooted(raw) and "\0" not in raw:
+                        later_reads[bid] = _resolve_safe(raw)
+            elif btype == TOOL_RESULT:
+                rid = block.get(RESULT_USE_ID)
+                if (
+                    isinstance(rid, str)
+                    and rid in later_reads
+                    and block.get(RESULT_ERROR) is not True
+                    and not is_denial(block)
+                ):
+                    succeeded.add(later_reads[rid])
+    return wanted.issubset(succeeded)
+
+
 def probe_denial(run, found, runs, root):
     if not is_probe(run.case, root) or not all(
         name is not None and name != SKILL_TOOL for _, _, name, _, _, _ in found[run]
@@ -3292,6 +3369,20 @@ def check_denials(runs, roots, root, options: DenialOptions | None = None):
         ]
         for r in traced
     }
+    read_recovered = {
+        r: [
+            d
+            for d in every[r]
+            if d not in data[r]
+            and d not in results[r]
+            and d not in searched[r]
+            and d not in lacked[r]
+            and d not in rooted_search[r]
+            and d not in recovered[r]
+            and read_recovered_denial(r, d, roots, {e[3] for e in every[r]})
+        ]
+        for r in traced
+    }
     forbidden = {
         r: [
             d
@@ -3302,6 +3393,7 @@ def check_denials(runs, roots, root, options: DenialOptions | None = None):
             and d not in lacked[r]
             and d not in rooted_search[r]
             and d not in recovered[r]
+            and d not in read_recovered[r]
             and forbidden_denial(r, d, roots, root)
         ]
         for r in traced
@@ -3325,6 +3417,7 @@ def check_denials(runs, roots, root, options: DenialOptions | None = None):
             and d not in lacked[r]
             and d not in rooted_search[r]
             and d not in recovered[r]
+            and d not in read_recovered[r]
             and d not in forbidden[r]
         ]
         + [d for d in network[r] if d not in offline[r]]
@@ -3430,6 +3523,12 @@ def check_denials(runs, roots, root, options: DenialOptions | None = None):
             "; %s whose plugin part a later call ran alone and was allowed, not counted"
             % plural(rerun, "denied compound Bash call")
         )
+    reread = sum(len(read_recovered[r]) for r in denied)
+    if reread:
+        summary += (
+            "; %s under the plugin directory a later Read of the same path"
+            " succeeded for, not counted" % plural(reread, "denied Bash read")
+        )
     graded_fail = sum(len(forbidden[r]) for r in denied)
     if graded_fail:
         summary += (
@@ -3463,7 +3562,7 @@ def check_denials(runs, roots, root, options: DenialOptions | None = None):
             " run of its case was denied in both arms, none inside the plugin; and"
             " any named call other than Skill aimed only under the run's own"
             " plugin-data directory, or a Read, Grep, Glob or read-only Bash pipeline"
-            " aimed only at the session's own tool-results directory%s,%s%s%s%s%s%s%s%s which"
+            " aimed only at the session's own tool-results directory%s,%s%s%s%s%s%s%s%s%s which"
             " never counts toward a"
             " FAIL; a run's score was taken under such a denial, so compare it only"
             " with runs denied the same way): %s"
@@ -3493,6 +3592,10 @@ def check_denials(runs, roots, root, options: DenialOptions | None = None):
                 " or a with-arm denied compound Bash call whose plugin part a later"
                 " call in its run ran alone and was allowed,"
                 if rerun
+                else "",
+                " or a with-arm denied Bash read under the plugin directory whose path"
+                " a later Read in its run succeeded on,"
+                if reread
                 else "",
                 " or a denied call a failed max-0 tool_used grader of its case forbids,"
                 if graded_fail
