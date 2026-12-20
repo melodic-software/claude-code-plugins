@@ -562,9 +562,12 @@ def _is_count(value: Any) -> bool:
 def _show(value: Any) -> str:
     """repr() for a detail string; a value repr() rejects (an int past Python's
     digit limit, say) is named by type, never formatted."""
-    if isinstance(value, int) and not isinstance(value, bool):
-        if not -MAX_COUNT <= value <= MAX_COUNT:
-            return "<int out of range>"
+    if (
+        isinstance(value, int)
+        and not isinstance(value, bool)
+        and not -MAX_COUNT <= value <= MAX_COUNT
+    ):
+        return "<int out of range>"
     try:
         return repr(value)
     except Exception:
@@ -862,7 +865,7 @@ def _high_path_reasons(
                 )
     review = [
         f"{f.path}: {', '.join(changes)}"
-        for f, raw in zip(files, raw_files)
+        for f, raw in zip(files, raw_files, strict=False)
         if is_manifest_path(f.path)
         and f.path not in inp.floor_exempt
         and (changes := _manifest_changes(f, raw))
@@ -915,7 +918,7 @@ def _actors_widened(f: _File, raw: Any) -> str | None:
 
 def _trust_gate_reasons(files: list[_File], raw_files: list[Any]) -> list[Reason]:
     found = []
-    for f, raw in zip(files, raw_files):
+    for f, raw in zip(files, raw_files, strict=False):
         if any(is_trusted_actors_path(p) for p in f.paths if p):
             why = _actors_widened(f, raw)
             if why:
@@ -2284,7 +2287,10 @@ def _text_secret_gains(raw: Any) -> list[str]:
 def _cost_reasons(
     inp: RiskInput, files: list[_File], raw_files: list[Any]
 ) -> list[Reason]:
-    charges, spends, secrets, agents = [], [], [], []
+    charges: list[str] = []
+    spends: list[str] = []
+    secrets: list[str] = []
+    agents: list[str] = []
     widenings: list[str] = []
     privileged: list[str] = []
     secret_files: set[str] = set()
@@ -2296,7 +2302,7 @@ def _cost_reasons(
             head := (_pair(getattr(raw, "contents", None)) or ("", ""))[1], str
         )
     }
-    for f, raw in zip(files, raw_files):
+    for f, raw in zip(files, raw_files, strict=False):
         patch = getattr(raw, "patch", None)
         workflow = any(is_workflow_path(p) for p in f.paths)
         if f.status != "removed" and workflow:
@@ -2463,7 +2469,7 @@ def _size_reasons(
     elif cap is not None and len(files) > cap:
         reasons.append(Reason("files-over", Risk.MED, f"{len(files)} > {cap}"))
     unread: dict[str, str | None] = {}
-    for f, raw in zip(files, raw_files):
+    for f, raw in zip(files, raw_files, strict=False):
         if f.has_patch is False:
             media = f.path.casefold().endswith(MEDIA_SUFFIXES)
             read = getattr(raw, "diff_read", None) is True

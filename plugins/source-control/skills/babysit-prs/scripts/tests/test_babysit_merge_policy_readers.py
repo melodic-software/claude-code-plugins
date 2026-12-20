@@ -223,7 +223,7 @@ class FileContents(unittest.TestCase):
         policy._TEXT_AT.clear()
         self.addCleanup(policy._TEXT_AT.clear)
 
-    def changed(self, path: str, **kw: Any) -> policy.ChangedFile:
+    def changed(self, path: str, **kw: Any) -> Any:
         fields = {
             "previous_path": None, "status": "modified", "additions": 1,
             "deletions": 0, "has_patch": True, "mode": "100644", **kw,
@@ -297,7 +297,7 @@ class FileContents(unittest.TestCase):
         self.assertIn("TypeError", out[0].contents_error)
 
     def test_a_called_workflow_the_change_leaves_is_read_at_the_base(self) -> None:
-        caller = self.changed(
+        caller: Any = self.changed(
             ".github/workflows/ci.yml",
             contents=(
                 "jobs:\n  a:\n    uses: ./.github/workflows/leg.yml\n    with:\n      m: x\n",
@@ -305,22 +305,23 @@ class FileContents(unittest.TestCase):
                 "  b:\n    uses: ./.github/workflows/gone.yml\n    with:\n      m: x\n",
             ),
         )
-        texts = {
+        texts: dict[tuple[str, str], str | Exception] = {
             (".github/workflows/leg.yml", "b" * 40): "leg",
             (".github/workflows/gone.yml", "b" * 40): TypeError("bad payload"),
         }
-        calls = []
+        calls: list[tuple[str, str]] = []
 
-        def file_at(owner, name, path, sha):
+        def file_at(owner: str, name: str, path: str, sha: str) -> str:
             calls.append((path, sha))
             found = texts[(path, sha)]
             if isinstance(found, Exception):
                 raise found
             return found
 
+        policy_mod: Any = policy
         with mock.patch.object(policy, "_file_at", side_effect=file_at):
-            out = policy.called_texts("o/r", self.PR, (caller,))
-            no_base = policy.called_texts("o/r", {"base": {}}, (caller,))
+            out: Any = policy_mod.called_texts("o/r", self.PR, (caller,))
+            no_base: Any = policy_mod.called_texts("o/r", {"base": {}}, (caller,))
         self.assertEqual(
             out,
             (

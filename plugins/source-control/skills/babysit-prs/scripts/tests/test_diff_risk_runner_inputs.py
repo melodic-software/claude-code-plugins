@@ -1,3 +1,4 @@
+# test-scope: plugins/source-control/skills/babysit-prs/scripts/tests/diff_risk_reference.py
 from __future__ import annotations
 
 import pathlib
