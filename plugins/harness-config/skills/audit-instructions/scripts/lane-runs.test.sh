@@ -280,6 +280,66 @@ assert_exit "partition with no sha256sum or shasum is refused" 2 "$rc"
 assert_eq "partition with no hasher prints no lanes" "" "$OUT"
 assert_contains "partition with no hasher names the missing tools" "$(cat "$TEST_TMPDIR/nohash.err")" "neither sha256sum nor shasum is on PATH"
 
+VRUN="$TEST_TMPDIR/verify-run"
+mkdir -p "$VRUN/lanes"
+printf '# Lane alpha\nfinding 1\n' >"$VRUN/lanes/alpha.md"
+VMARK="$(bash "$LR" verify-marker --lane alpha --report "$VRUN/lanes/alpha.md")"
+printf '# Verify alpha\nkeep 1\n%s\n' "$VMARK" >"$VRUN/lanes/alpha.verify.md"
+
+rc=0
+VOUT="$(bash "$LR" verify-check --run-dir "$VRUN")" || rc=$?
+assert_exit "verify-check exits 0 when verify file matches digest and mtime" 0 "$rc"
+assert_contains "verify-check marks current lane verified" "$VOUT" $'alpha\tcurrent\tverified'
+
+printf 'finding 2\n' >>"$VRUN/lanes/alpha.md"
+rc=0
+VOUT="$(bash "$LR" verify-check --run-dir "$VRUN")" || rc=$?
+assert_exit "verify-check exits 1 when lane report digest changed" 1 "$rc"
+assert_contains "verify-check detects digest-mismatch" "$VOUT" $'alpha\treverify\tdigest-mismatch'
+
+VMARK2="$(bash "$LR" verify-marker --lane alpha --report "$VRUN/lanes/alpha.md")"
+printf '# Verify alpha\nkeep 2\n%s\n' "$VMARK2" >"$VRUN/lanes/alpha.verify.md"
+touch -t 202001010000 "$VRUN/lanes/alpha.verify.md"
+rc=0
+VOUT="$(bash "$LR" verify-check --run-dir "$VRUN")" || rc=$?
+assert_exit "verify-check exits 1 when verify file is older than lane report" 1 "$rc"
+assert_contains "verify-check detects stale-mtime" "$VOUT" $'alpha\treverify\tstale-mtime'
+
+rm -f "$VRUN/lanes/alpha.verify.md"
+rc=0
+VOUT="$(bash "$LR" verify-check --run-dir "$VRUN")" || rc=$?
+assert_exit "verify-check exits 1 when verify file is missing" 1 "$rc"
+assert_contains "verify-check detects missing verify file" "$VOUT" $'alpha\treverify\tmissing'
+
+VRUN2="$TEST_TMPDIR/verify-scoped"
+mkdir -p "$VRUN2/lanes"
+printf '# Lane proposals\nI6 finding\n' >"$VRUN2/lanes/proposals.md"
+printf '# Lane clean\nNo instructions flagged.\n' >"$VRUN2/lanes/clean.md"
+printf '# Lane i33-a\nI33 finding a\n' >"$VRUN2/lanes/i33-a.md"
+printf '# Lane i33-b\nI33 finding b\n' >"$VRUN2/lanes/i33-b.md"
+PMARK="$(bash "$LR" verify-marker --lane proposals --report "$VRUN2/lanes/proposals.md")"
+printf '# Verify proposals\nkeep\n%s\n' "$PMARK" >"$VRUN2/lanes/proposals.verify.md"
+I33MARK="$(bash "$LR" verify-marker --lane i33 --report "$VRUN2/lanes/i33-a.md" --report "$VRUN2/lanes/i33-b.md")"
+printf '# Verify i33 batch\nkeep\n%s\n' "$I33MARK" >"$VRUN2/lanes/i33.verify.md"
+
+rc=0
+VOUT="$(bash "$LR" verify-check --run-dir "$VRUN2" --lane proposals --class-batch i33:i33-a,i33-b)" || rc=$?
+assert_exit "verify-check with explicit --lane and --class-batch passes when clean and i33-only lanes lack per-lane verify files" 0 "$rc"
+assert_contains "explicit check verifies proposals lane" "$VOUT" $'proposals\tcurrent\tverified'
+assert_contains "explicit check verifies class-batched i33 verifier" "$VOUT" $'i33\tcurrent\tverified'
+
+EMPTY_LANES="$TEST_TMPDIR/empty-lanes.txt"
+: >"$EMPTY_LANES"
+rc=0
+VOUT="$(bash "$LR" verify-check --run-dir "$VRUN2" --lanes-from "$EMPTY_LANES")" || rc=$?
+assert_exit "verify-check with empty --lanes-from exits 0 when no lanes require verification" 0 "$rc"
+
+printf 'extra i33 row\n' >>"$VRUN2/lanes/i33-b.md"
+rc=0
+VOUT="$(bash "$LR" verify-check --run-dir "$VRUN2" --lane proposals --class-batch i33:i33-a,i33-b)" || rc=$?
+assert_exit "verify-check exits 1 when a class-batched constituent lane report changes" 1 "$rc"
+assert_contains "class-batched verifier flags digest-mismatch" "$VOUT" $'i33\treverify\tdigest-mismatch'
+
 printf '\n'
 if [[ "$FAILED" -gt 0 ]]; then
   printf '%d of %d checks FAILED.\n' "$FAILED" "$CASE_NUM" >&2

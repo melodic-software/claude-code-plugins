@@ -5,6 +5,7 @@ PROG="lane-runs.sh"
 EXIT_LIVE_LEASE=4
 REQUIRED_PARAMS="catalog_version conflict_criteria_version prompt_digest harness_version target_model scope opinion no_stopping_condition"
 MARKER_PREFIX="<!-- audit-instructions lane-complete"
+VERIFY_MARKER_PREFIX="<!-- audit-instructions verify-complete"
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 RUN_STATE="$SCRIPT_DIR/../../audit-pass/scripts/run-state.sh"
@@ -29,6 +30,13 @@ lane-runs.sh: size, digest and resume audit-instructions' Phase B lanes.
       catalog share, and prints its path
   lane-runs.sh marker --lane <id> --digest <d>
       prints the completion marker a lane report must end with
+  lane-runs.sh verify-marker --lane <id> --report <file>...
+      prints the verify completion marker stamped with the lane report(s)' sha256 digest
+  lane-runs.sh verify-check --run-dir <dir> [--lane <id>]... [--lanes-from <file>] [--class-batch <name>:<lane1>[,<lane2>...]]...
+      checks required lanes/<id>.verify.md (and class-batched lanes/<name>.verify.md)
+      against their lane report(s) for missing, stale-mtime, incomplete, or digest-mismatch;
+      when no --lane/--lanes-from/--class-batch is given, checks every lanes/<id>.md;
+      exits 0 when all current, 1 when any needs re-verification
   lane-runs.sh plan --run-dir <dir>
       stdin `<lane-id>\t<digest>` rows; prints `<lane-id>\t<reuse|rerun>\t<reason>`
   lane-runs.sh latest --runs-dir <dir>
@@ -326,6 +334,171 @@ marker_line() {
   printf '%s lane=%s digest=%s -->' "$MARKER_PREFIX" "$1" "$2"
 }
 
+verify_marker_line() {
+  printf '%s lane=%s report_digest=%s -->' "$VERIFY_MARKER_PREFIX" "$1" "$2"
+}
+
+verify_reports_digest() {
+  local -a reports=("$@")
+  if [[ ${#reports[@]} -eq 1 ]]; then
+    printf 'sha256:%s' "$(sha256_stdin <"${reports[0]}")"
+    return 0
+  fi
+  local r base body=""
+  for r in "${reports[@]}"; do
+    base="${r##*/}"
+    body+="$base"$'\t'"$(sha256_stdin <"$r")"$'\n'
+  done
+  printf 'sha256:%s' "$(printf '%s' "$body" | LC_ALL=C sort | sha256_stdin)"
+}
+
+cmd_verify_marker() {
+  local lane=""
+  local -a reports=()
+  while [[ $# -gt 0 ]]; do
+    case "$1" in
+      --lane)
+        [[ $# -ge 2 ]] || die "--lane needs a value"
+        lane="$2"
+        shift 2
+        ;;
+      --report)
+        [[ $# -ge 2 ]] || die "--report needs a file path"
+        reports+=("$2")
+        shift 2
+        ;;
+      *) die "unknown argument to verify-marker: $1" ;;
+    esac
+  done
+  [[ -n "$lane" && ${#reports[@]} -gt 0 ]] || die "verify-marker needs --lane and at least one --report"
+  local r
+  for r in "${reports[@]}"; do
+    [[ -f "$r" ]] || die "no such lane report: $r"
+  done
+  local digest
+  digest="$(verify_reports_digest "${reports[@]}")"
+  verify_marker_line "$lane" "$digest"
+  printf '\n'
+}
+
+check_verify_target() {
+  local run_dir="$1" target="$2"
+  shift 2
+  local -a reports=("$@")
+  local verify="$run_dir/lanes/$target.verify.md"
+  if [[ ! -f "$verify" ]]; then
+    printf '%s\treverify\tmissing\n' "$target"
+    return 1
+  fi
+  local digest expected last r
+  digest="$(verify_reports_digest "${reports[@]}")"
+  expected="$(verify_marker_line "$target" "$digest")"
+  last="$(awk 'NF {l = $0} END {print l}' "$verify")"
+  if [[ "$last" != "$expected" ]]; then
+    if [[ "$last" == "$VERIFY_MARKER_PREFIX lane=$target report_digest="*" -->" ]]; then
+      printf '%s\treverify\tdigest-mismatch\n' "$target"
+    else
+      printf '%s\treverify\tincomplete\n' "$target"
+    fi
+    return 1
+  fi
+  for r in "${reports[@]}"; do
+    if [[ "$verify" -ot "$r" ]]; then
+      printf '%s\treverify\tstale-mtime\n' "$target"
+      return 1
+    fi
+  done
+  printf '%s\tcurrent\tverified\n' "$target"
+  return 0
+}
+
+cmd_verify_check() {
+  local run_dir="" lanes_from="" explicit=0
+  local -a required_lanes=() class_batches=()
+  while [[ $# -gt 0 ]]; do
+    case "$1" in
+      --run-dir)
+        [[ $# -ge 2 ]] || die "--run-dir needs a path"
+        run_dir="$2"
+        shift 2
+        ;;
+      --lane)
+        [[ $# -ge 2 ]] || die "--lane needs a lane id"
+        [[ "$2" =~ ^[A-Za-z0-9][A-Za-z0-9_.-]*$ ]] || die "lane id must be a plain path segment: $2"
+        required_lanes+=("$2")
+        explicit=1
+        shift 2
+        ;;
+      --lanes-from)
+        [[ $# -ge 2 ]] || die "--lanes-from needs a file path"
+        lanes_from="$2"
+        explicit=1
+        shift 2
+        ;;
+      --class-batch)
+        [[ $# -ge 2 ]] || die "--class-batch needs <name>:<lane1>[,<lane2>...]"
+        class_batches+=("$2")
+        explicit=1
+        shift 2
+        ;;
+      *) die "unknown argument to verify-check: $1" ;;
+    esac
+  done
+  [[ -n "$run_dir" ]] || die "verify-check needs --run-dir"
+  [[ -d "$run_dir/lanes" ]] || die "no lanes directory under: $run_dir"
+
+  if [[ -n "$lanes_from" ]]; then
+    [[ -f "$lanes_from" ]] || die "no such lanes file: $lanes_from"
+    local line
+    while IFS= read -r line || [[ -n "$line" ]]; do
+      line="${line%$'\r'}"
+      [[ -z "$line" || "$line" == \#* ]] && continue
+      [[ "$line" =~ ^[A-Za-z0-9][A-Za-z0-9_.-]*$ ]] || die "lane id must be a plain path segment: $line"
+      required_lanes+=("$line")
+    done <"$lanes_from"
+  fi
+
+  local report lane stale=0
+  if [[ "$explicit" -eq 0 ]]; then
+    for report in "$run_dir/lanes"/*.md; do
+      [[ -f "$report" ]] || continue
+      case "$report" in
+        *.verify.md) continue ;;
+        *) ;;
+      esac
+      lane="${report##*/}"
+      lane="${lane%.md}"
+      check_verify_target "$run_dir" "$lane" "$report" || stale=1
+    done
+    return "$stale"
+  fi
+
+  for lane in ${required_lanes[@]+"${required_lanes[@]}"}; do
+    report="$run_dir/lanes/$lane.md"
+    [[ -f "$report" ]] || die "no such lane report: $report"
+    check_verify_target "$run_dir" "$lane" "$report" || stale=1
+  done
+
+  local spec batch_name batch_lanes_str member
+  for spec in ${class_batches[@]+"${class_batches[@]}"}; do
+    [[ "$spec" == *:* ]] || die "--class-batch must be <name>:<lane1>[,<lane2>...]: $spec"
+    batch_name="${spec%%:*}"
+    batch_lanes_str="${spec#*:}"
+    [[ "$batch_name" =~ ^[A-Za-z0-9][A-Za-z0-9_.-]*$ ]] || die "batch name must be a plain path segment: $batch_name"
+    [[ -n "$batch_lanes_str" ]] || die "--class-batch needs at least one lane id: $spec"
+    local -a batch_lanes=() batch_reports=()
+    IFS=',' read -r -a batch_lanes <<<"$batch_lanes_str"
+    for member in "${batch_lanes[@]}"; do
+      [[ "$member" =~ ^[A-Za-z0-9][A-Za-z0-9_.-]*$ ]] || die "lane id must be a plain path segment: $member"
+      report="$run_dir/lanes/$member.md"
+      [[ -f "$report" ]] || die "no such lane report: $report"
+      batch_reports+=("$report")
+    done
+    check_verify_target "$run_dir" "$batch_name" "${batch_reports[@]}" || stale=1
+  done
+  return "$stale"
+}
+
 cmd_marker() {
   local lane="" digest=""
   while [[ $# -gt 0 ]]; do
@@ -463,6 +636,8 @@ main() {
     digest) require_hasher && cmd_digest "$@" ;;
     inputs) cmd_inputs "$@" ;;
     marker) cmd_marker "$@" ;;
+    verify-marker) require_hasher && cmd_verify_marker "$@" ;;
+    verify-check) require_hasher && cmd_verify_check "$@" ;;
     plan) cmd_plan "$@" ;;
     latest) cmd_latest "$@" ;;
     attach) cmd_attach "$@" ;;
