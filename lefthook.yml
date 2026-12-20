@@ -11,13 +11,9 @@ remotes:
       - components/lefthook/security.yaml
       - components/lefthook/format.yaml
       - components/lefthook/lint.yaml
-  - git_url: https://github.com/melodic-software/claude-code-plugins
-    ref: main
-    refetch_frequency: 1h
-    configs:
-      - plugins/code-tidying/git-hooks/lefthook-remote.yml
-      - plugins/guardrails/git-hooks/lefthook-remote.yml
-      - plugins/instruction-placement/git-hooks/lefthook-remote.yml
+      - components/lefthook/comment-lint.yaml
+      - components/lefthook/guardrails.yaml
+      - components/lefthook/instruction-placement.yaml
 
 pre-commit:
   parallel: true
@@ -38,6 +34,9 @@ pre-commit:
     - powershell-format-remote-format
     - python-format-remote
     - spelling-remote-lint
+    - standards-comment-lint
+    - standards-instruction-glob-check
+    - standards-instruction-index-check
 
 pre-push:
   jobs:
