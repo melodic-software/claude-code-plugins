@@ -26,20 +26,20 @@ MODE=default
 PAGES=()
 while (($# > 0)); do
   case "$1" in
-  --help | -h)
-    usage
-    exit 0
-    ;;
-  --report | --links)
-    [[ "$MODE" == default ]] || bad_usage
-    MODE="${1#--}"
-    ;;
-  --page)
-    (($# >= 2)) || bad_usage
-    PAGES+=("$2")
-    shift
-    ;;
-  *) bad_usage ;;
+    --help | -h)
+      usage
+      exit 0
+      ;;
+    --report | --links)
+      [[ "$MODE" == default ]] || bad_usage
+      MODE="${1#--}"
+      ;;
+    --page)
+      (($# >= 2)) || bad_usage
+      PAGES+=("$2")
+      shift
+      ;;
+    *) bad_usage ;;
   esac
   shift
 done
@@ -187,10 +187,11 @@ anon_repo() {
 
 declare -A FETCHED=()
 anon_fetch() {
+  local key="$1/$2@$3"
   anon_repo "$1" "$2"
-  [[ -z "${FETCHED[$1/$2@$3]:-}" ]] || return 0
+  [[ -z "${FETCHED[$key]:-}" ]] || return 0
   if anon_git -C "$ANON_REPO" fetch -q --no-tags --depth=1 --filter=blob:none "$GIT_BASE/$1/$2.git" "$3" 2>"$GIT_TMP/err"; then
-    FETCHED[$1/$2@$3]=1
+    FETCHED[$key]=1
     return 0
   fi
   grep -q 'not our ref' "$GIT_TMP/err" && return 1
@@ -212,9 +213,9 @@ anon_head() {
 anon_tree() {
   anon_fetch "$1" "$2" "$3"
   case $? in
-  0) ;;
-  1) die "$1/$2@$3 is not a commit upstream" ;;
-  *) return 5 ;;
+    0) ;;
+    1) die "$1/$2@$3 is not a commit upstream" ;;
+    *) return 5 ;;
   esac
   OUT_TREE="$(anon_git -C "$ANON_REPO" ls-tree -r -z --full-tree "$3" |
     awk -v RS='\0' '
@@ -225,11 +226,15 @@ anon_tree() {
 }
 
 declare -A GIT=() REST=()
-use_git() { [[ -n "${ANON[$1]:-}" || -n "${GIT[$1/$2]:-}" ]]; }
+use_git() {
+  local repo_key="$1/$2"
+  [[ -n "${ANON[$1]:-}" || -n "${GIT[$repo_key]:-}" ]]
+}
 git_to_rest() {
+  local repo_key="$1/$2"
   [[ -z "${ANON[$1]:-}" ]] || return 1
-  unset "GIT[$1/$2]"
-  REST[$1/$2]=1
+  unset "GIT[$repo_key]"
+  REST[$repo_key]=1
   PAGE_UNREACH=""
 }
 
@@ -260,19 +265,19 @@ head_sha() {
       rc=$?
     }
     case $rc in
-    0) sha="$(jq -r '.sha // empty' <<<"$OUT_API")" ;;
-    6)
-      if anon_head "$1" "$2"; then
-        sha="$OUT_SHA"
-      elif git_to_rest "$1" "$2"; then
-        head_sha "$1" "$2"
-        return
-      else
-        OUT_SHA=""
-        return 0
-      fi
-      ;;
-    *) die "gh api repos/$1/$2/commits/HEAD failed${API_STATUS:+ (HTTP $API_STATUS)}" ;;
+      0) sha="$(jq -r '.sha // empty' <<<"$OUT_API")" ;;
+      6)
+        if anon_head "$1" "$2"; then
+          sha="$OUT_SHA"
+        elif git_to_rest "$1" "$2"; then
+          head_sha "$1" "$2"
+          return
+        else
+          OUT_SHA=""
+          return 0
+        fi
+        ;;
+      *) die "gh api repos/$1/$2/commits/HEAD failed${API_STATUS:+ (HTTP $API_STATUS)}" ;;
     esac
   fi
   [[ "$sha" =~ $SHA_RE ]] || die "$key: HEAD is not a commit SHA: $(printf '%q' "$sha")"
@@ -294,8 +299,8 @@ uri_path() {
   for ((i = 0; i < ${#s}; i++)); do
     c="${s:i:1}"
     case "$c" in
-    [A-Za-z0-9._~/-]) out+="$c" ;;
-    *) out+="$(printf '%%%02X' "'$c")" ;;
+      [A-Za-z0-9._~/-]) out+="$c" ;;
+      *) out+="$(printf '%%%02X' "'$c")" ;;
     esac
   done
   printf '%s' "$out"
@@ -310,9 +315,9 @@ gh_tree() {
     status="$API_STATUS"
     [[ -n "${ANON[$o]:-}" ]] && return 6
     case "$status" in
-    404) return 3 ;;
-    422) return 4 ;;
-    *) die "gh api $url failed${status:+ (HTTP $status)}" ;;
+      404) return 3 ;;
+      422) return 4 ;;
+      *) die "gh api $url failed${status:+ (HTTP $status)}" ;;
     esac
   fi
   OUT_TREE="$(jq -r --arg pre "${p:+$p/}" '
@@ -340,9 +345,9 @@ git_tree() {
     t == "blob" && (rec || !index(substr(q, length(p) + (p != "") + 1), "/")) { print s " " q }
     END { if (!under) print (exact ? "notree" : "missing") }' <<<"${WHOLE[$key]}")"
   case "${out##*$'\n'}" in
-  notree) return 4 ;;
-  missing) return 3 ;;
-  *) OUT_TREE="$out" ;;
+    notree) return 4 ;;
+    missing) return 3 ;;
+    *) OUT_TREE="$out" ;;
   esac
 }
 
@@ -405,7 +410,7 @@ diff_trees() {
 }
 
 EXPLICIT=$((${#PAGES[@]} > 0))
-if ((!EXPLICIT)) && [[ -d "$ROOT/docs/upstream" ]]; then
+if ((! EXPLICIT)) && [[ -d "$ROOT/docs/upstream" ]]; then
   while IFS= read -r path; do
     PAGES+=("${path#"$ROOT"/}")
   done < <(find "$ROOT/docs/upstream" -type f -name '*.md' | sort)
@@ -434,9 +439,9 @@ for page in ${PAGES[@]+"${PAGES[@]}"}; do
   own_pinned "$file" && own=1 && OWN_PAGES+=("$page")
   parse_marker "$file"
   case $? in
-  0) GIT_PAGES+=("$page") ;;
-  2) die "$page: marker line names a pin but does not match the git form (see docs/contracts/upstream-drift/README.md, \"Pinned git upstreams\")" ;;
-  *) ((EXPLICIT && !own)) && die "$page: no git pin marker" ;;
+    0) GIT_PAGES+=("$page") ;;
+    2) die "$page: marker line names a pin but does not match the git form (see docs/contracts/upstream-drift/README.md, \"Pinned git upstreams\")" ;;
+    *) ((EXPLICIT && ! own)) && die "$page: no git pin marker" ;;
   esac
 done
 declare -A COUNTED=() DRIFTED=()
@@ -458,17 +463,18 @@ for page in ${GIT_PAGES[@]+"${GIT_PAGES[@]}"}; do
   parse_marker "$file"
   parse_links "$file"
   o="$P_OWNER" r="$P_REPO" pin="$P_PIN" scope="$P_SCOPE"
+  repo_key="$o/$r"
   PAGE_UNREACH=""
   if [[ -z "$FIXTURE" ]]; then
     OUT_API="" API_STATUS="" rc=5
-    [[ -n "${REST[$o/$r]:-}" ]] || {
+    [[ -n "${REST[$repo_key]:-}" ]] || {
       anon_fetch "$o" "$r" "$pin"
       rc=$?
     }
     if ((rc == 0)); then
-      GIT[$o/$r]=1
+      GIT[$repo_key]=1
     elif ((rc == 5)); then
-      REST[$o/$r]=1 PAGE_UNREACH="" rc=6
+      REST[$repo_key]=1 PAGE_UNREACH="" rc=6
       [[ -n "${ANON[$o]:-}" ]] || {
         api "$o" "repos/$o/$r/git/commits/$pin"
         rc=$?
@@ -480,12 +486,12 @@ for page in ${GIT_PAGES[@]+"${GIT_PAGES[@]}"}; do
       rc=$?
     fi
     case $rc in
-    0) ;;
-    5)
-      unreachable_page
-      continue
-      ;;
-    *) die "$page: pin $o/$r@$pin is not a commit upstream (or gh api failed): $(jq -r '.message // empty' <<<"$OUT_API" 2>/dev/null)${API_STATUS:+ (HTTP $API_STATUS)}" ;;
+      0) ;;
+      5)
+        unreachable_page
+        continue
+        ;;
+      *) die "$page: pin $o/$r@$pin is not a commit upstream (or gh api failed): $(jq -r '.message // empty' <<<"$OUT_API" 2>/dev/null)${API_STATUS:+ (HTTP $API_STATUS)}" ;;
     esac
   fi
 
