@@ -198,6 +198,39 @@ for path in plugins/knowledge/package-lock.json "plugins/knowledge/hooKs/hooks
 done
 
 setup
+mkdir -p "$STUB/ws/plugins/p" "$STUB/ws/.changes/p" "$STUB/ws/.changes/q"
+echo 's' >"$STUB/ws/plugins/p/x.sh"
+echo 'old' >"$STUB/ws/.changes/p/old.md"
+fixture_git add -A && fixture_git commit -q -m fragments
+echo 'staged' >"$STUB/ws/.changes/p/staged.md"
+fixture_git add -- .changes/p/staged.md
+echo 'new' >"$STUB/ws/.changes/p/untracked.md"
+mkdir "$STUB/ws/.changes/p/dir.md"
+ln -s old.md "$STUB/ws/.changes/p/link.md"
+jq '.threads += [{"id":"PRRT_p","path":"plugins/p/x.sh","root_comment_id":600,"comments":[]}]
+  | .pr_paths = ["plugins/t/README.md"] | .copy_paths = ["plugins/c/hooks/u.sh"]' \
+  "$STUB/threads.json" >"$STUB/t2" && mv "$STUB/t2" "$STUB/threads.json"
+for path in .changes/p/new.md .changes/p/untracked.md .changes/t/fix-a.md .changes/c/fix-b.md; do
+  run check-paths "$path" >/dev/null 2>&1
+  assert_exit "check-paths allows the new in-scope fragment $path" 0 "$?"
+done
+for path in .changes/p/old.md .changes/p/staged.md .changes/p/link.md .changes/p/dir.md .changes/q/new.md \
+  .changes/pp/new.md .changes/p/sub/new.md .changes/p/new.txt .changes/p/new.MD .changes/p/.md .changes/new.md \
+  .changes/p/new.md/x.md .changes/../plugins/q/x.md .changes/./p/new.md; do
+  run check-paths "$path" >/dev/null 2>&1
+  assert_exit "check-paths refuses the fragment path $path" 1 "$?"
+done
+rm "$STUB/ws/.changes/p/link.md" && rmdir "$STUB/ws/.changes/p/dir.md"
+fixture_git rm -q --cached -- .changes/p/staged.md && rm "$STUB/ws/.changes/p/staged.md"
+echo 'fixed' >"$STUB/ws/plugins/p/x.sh"
+disposition '{"disposition":"VALID","evidence":["plugins/p/x.sh:1"],"fix_sha":"","note":"Fixed it with a fragment."}'
+run record PRRT_p "$STUB/scratch/d.json" >/dev/null 2>&1
+assert_exit "record takes a VALID fix with a new in-scope .changes/ fragment" 0 "$?"
+echo 'edited' >"$STUB/ws/.changes/p/old.md"
+run record PRRT_a "$STUB/scratch/d.json" >/dev/null 2>&1
+assert_exit "record refuses a VALID fix that edits an existing .changes/ fragment" 1 "$?"
+
+setup
 echo 'guarded' >"$STUB/ws/src/a.js"
 mkdir -p "$STUB/ws/.lane/scratch"
 echo 'state' >"$STUB/ws/.lane/scratch/notes.txt"

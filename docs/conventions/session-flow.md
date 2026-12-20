@@ -13,10 +13,10 @@ the file that states them. Each line names the rule and where it is written.
   `gh pr create` or ready flip (`AGENTS.md`, "Pull requests and holds").
 - A plugin ships consumer-agnostic behavior: a value of one user, machine, organization or
   repository lives in that consumer's config layer, and a new behavior ships as an option
-  (`.claude/rules/consumer-agnostic-plugins.md`).
+  (`docs/plugin-philosophy.md#hardcoded-consumer-specifics`).
 - A plugin's repository settings go in `docs/conventions/<plugin>.yaml` with a schema in the plugin,
   never hardcoded (`docs/adr/0064-home-plugin-customization-in-docs-conventions-yaml.md`).
 - Code and prose take the fewest lines and words that keep the meaning, and carry no origin or
   history notes (`AGENTS.md`, "Local tests and standards").
 - Before editing a hooks module, load the built-in `plugin-authoring` skill
-  (`.claude/rules/mod-authoring.md`).
+  (`docs/contracts/mod-authoring/README.md`, `docs/review/hooks.md`).
