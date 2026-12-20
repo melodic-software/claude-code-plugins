@@ -115,23 +115,22 @@ class SelectCasesMappingTest(unittest.TestCase):
         ):
             _write(
                 self.repo,
-                "plugins/alpha/evals/%s/case.yaml" % name,
-                'schema_version: "1.1"\nname: %s\ncontext:\n  scaffold_script: scaffold.sh\n'
-                % name,
+                f"plugins/alpha/evals/{name}/case.yaml",
+                f'schema_version: "1.1"\nname: {name}\ncontext:\n  scaffold_script: scaffold.sh\n',
             )
             _write(
                 self.repo,
-                "plugins/alpha/evals/%s/prompt.md" % name,
+                f"plugins/alpha/evals/{name}/prompt.md",
                 "/alpha:one check\n",
             )
             _write(
                 self.repo,
-                "plugins/alpha/evals/%s/scaffold.sh" % name,
+                f"plugins/alpha/evals/{name}/scaffold.sh",
                 "#!/usr/bin/env bash\n" + scaffold,
             )
             _write(
                 self.repo,
-                "plugins/alpha/evals/%s/graders/ok.md" % name,
+                f"plugins/alpha/evals/{name}/graders/ok.md",
                 '---\ntype: regex\npattern: "ok"\n---\n',
             )
         _commit_all(self.repo, "add a scaffold another case calls")
