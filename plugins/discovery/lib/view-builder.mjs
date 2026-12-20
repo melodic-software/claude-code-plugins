@@ -729,27 +729,84 @@ export function validateInteractivePage(html, runtime) {
     failures.push("http-equiv-count");
   }
 
-  let text = rest;
-  let prev;
-  let passes = 0;
-  do {
-    prev = text;
-    text = text
-      .replace(/<!--[\s\S]*?-->/g, "")
-      .replace(/<style\b[^>]*>([\s\S]*?)<\/style\s*>/gi, (match, body) =>
-        styleRefused(body) || body.includes("<") ? match : "",
-      )
-      .replace(/<!doctype html>/gi, "")
-      .replace(/<\/?[A-Za-z][A-Za-z0-9]*\b[^>]*>/g, "");
-    passes += 1;
-  } while (text !== prev);
-  if (passes > 2 || text.includes("<")) {
+  const text = stripValidatedMarkup(rest);
+  if (text.includes("<")) {
     failures.push("raw-lt");
   }
   if (!ESCAPED_TEXT.test(text)) {
     failures.push("unescaped");
   }
   return { ok: failures.length === 0, failures: [...new Set(failures)] };
+}
+
+const isAsciiLetter = (c) => (c >= 65 && c <= 90) || (c >= 97 && c <= 122);
+const isAsciiAlnum = (c) => isAsciiLetter(c) || (c >= 48 && c <= 57);
+const isWordChar = (c) => isAsciiAlnum(c) || c === 95;
+const isAsciiSpace = (c) => c === 32 || c === 9 || c === 10 || c === 13 || c === 12;
+
+function findStyleEnd(lower, start) {
+  let pos = lower.indexOf("</style", start);
+  while (pos !== -1) {
+    let cursor = pos + 7;
+    while (cursor < lower.length && isAsciiSpace(lower.charCodeAt(cursor))) cursor += 1;
+    if (lower[cursor] === ">") return { closeStart: pos, afterClose: cursor + 1 };
+    pos = lower.indexOf("</style", pos + 7);
+  }
+  return null;
+}
+
+function skipStyleElement(html, lower, lt) {
+  if (!lower.startsWith("<style", lt) || isWordChar(lower.charCodeAt(lt + 6))) return -1;
+  const openEnd = html.indexOf(">", lt + 6);
+  if (openEnd === -1) return -1;
+  const close = findStyleEnd(lower, openEnd + 1);
+  if (!close) return -1;
+  const body = html.slice(openEnd + 1, close.closeStart);
+  return styleRefused(body) || body.includes("<") ? -1 : close.afterClose;
+}
+
+function skipHtmlTag(html, lt) {
+  let pos = html[lt + 1] === "/" ? lt + 2 : lt + 1;
+  if (pos >= html.length || !isAsciiLetter(html.charCodeAt(pos))) return -1;
+  while (pos < html.length && isAsciiAlnum(html.charCodeAt(pos))) pos += 1;
+  if (pos < html.length && html[pos] === "_") return -1;
+  const gt = html.indexOf(">", pos);
+  if (gt === -1) return -1;
+  const nextLt = html.indexOf("<", pos);
+  return nextLt !== -1 && nextLt < gt ? -1 : gt + 1;
+}
+
+function advanceMarkupToken(html, lower, lt) {
+  if (html.startsWith("<!--", lt)) {
+    const end = html.indexOf("-->", lt + 4);
+    return end === -1 ? -1 : end + 3;
+  }
+  if (lower.startsWith("<!doctype html>", lt)) return lt + 15;
+  const afterStyle = skipStyleElement(html, lower, lt);
+  if (afterStyle !== -1) return afterStyle;
+  return skipHtmlTag(html, lt);
+}
+
+function stripValidatedMarkup(html) {
+  const lower = html.toLowerCase();
+  const parts = [];
+  let cursor = 0;
+  while (cursor < html.length) {
+    const lt = html.indexOf("<", cursor);
+    if (lt === -1) {
+      parts.push(html.slice(cursor));
+      break;
+    }
+    if (lt > cursor) parts.push(html.slice(cursor, lt));
+    const next = advanceMarkupToken(html, lower, lt);
+    if (next === -1) {
+      parts.push("<");
+      cursor = lt + 1;
+    } else {
+      cursor = next;
+    }
+  }
+  return parts.join("");
 }
 
 /** Resolve the view home under ${CLAUDE_PLUGIN_DATA}/views/ (v5), falling back to OS temp when unset. */
