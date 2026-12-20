@@ -92,10 +92,13 @@ EXTENSIONS = {
         ("markdown", "md markdown"),
         ("ruby", "rb rake gemspec"),
         ("java", "java"),
+        ("yaml", "yml yaml"),
+        ("hcl", "tf tfvars hcl"),
+        ("dockerfile", "dockerfile"),
     )
     for ext in exts.split()
 }
-BASENAMES = {"Gemfile": "ruby", "Rakefile": "ruby"}
+BASENAMES = {"Gemfile": "ruby", "Rakefile": "ruby", "Dockerfile": "dockerfile"}
 SHEBANGS = (
     # spellchecker:ignore-next-line
     (re.compile(r"\b(?:ba|k)?sh\b"), "shell"),
@@ -110,6 +113,8 @@ def kind_by_name(path: str) -> tuple[bool, str | None]:
     name = os.path.basename(path)
     if name in BASENAMES:
         return True, BASENAMES[name]
+    if name.startswith("Dockerfile."):
+        return True, "dockerfile"
     stem, dot, ext = name.rpartition(".")
     if dot and stem:
         return True, EXTENSIONS.get(ext.lower())
@@ -165,12 +170,12 @@ MULTILINE_QUOTES = {
     "ruby": ('"', "'"),
     "powershell": ('"', "'"),
 }
-HASH_KINDS = ("python", "shell", "ruby", "powershell")
-SLASH_KINDS = ("clike-js", "csharp", "go", "java")
+HASH_KINDS = ("python", "shell", "ruby", "powershell", "yaml", "hcl", "dockerfile")
+SLASH_KINDS = ("clike-js", "csharp", "go", "java", "hcl")
 
 
 def _no_escape(kind: str, quote: str) -> bool:
-    return (kind, quote) in (("shell", "'"), ("go", "`"))
+    return (kind, quote) in (("shell", "'"), ("go", "`"), ("yaml", "'"))
 
 
 def _close_string(line: str, i: int, quote: str, kind: str, out: list[str]) -> int:
@@ -330,10 +335,10 @@ def lex(line: str, kind: str, state: LexState) -> Line:
             continue
         if kind in HASH_KINDS and ch == "#":
             if (
-                kind == "shell"
+                kind in ("shell", "yaml")
                 and i > 0
                 and not line[i - 1].isspace()
-                and line[i - 1] not in ";|&("
+                and (kind == "yaml" or line[i - 1] not in ";|&(")
             ):
                 code.append(ch)
                 i += 1
@@ -396,8 +401,12 @@ SEMGREP_KINDS = (
     "java",
     "ruby",
     "powershell",
+    "yaml",
+    "hcl",
+    "dockerfile",
 )
 ALL_COMMENT_KINDS = (*SEMGREP_KINDS, "markdown")
+IAC_KINDS = ("yaml", "hcl", "dockerfile")
 
 COMMENT_MARKERS = (
     _m(
@@ -489,6 +498,30 @@ COMMENT_MARKERS = (
         names_rules=False,
         anywhere=True,
     ),
+    _m(
+        "zizmor",
+        ("yaml",),
+        r"zizmor\s*:\s*ignore\b",
+        r"\s*\[(?P<r>[^\]]*)\]",
+    ),
+    _m(
+        "checkov",
+        IAC_KINDS,
+        r"checkov\s*:\s*skip\b",
+        r"\s*=\s*(?P<r>[A-Za-z0-9_.\-]+(?:\s*,\s*[A-Za-z0-9_.\-]+)*)",
+    ),
+    _m(
+        "trivy",
+        IAC_KINDS,
+        r"trivy\s*:\s*ignore\b",
+        r"\s*:\s*(?P<r>[A-Za-z0-9_.\-]+(?:\s*,\s*[A-Za-z0-9_.\-]+)*)(?::exp:[0-9-]+)?",
+    ),
+    _m(
+        "tfsec",
+        ("hcl", "yaml"),
+        r"tfsec\s*:\s*ignore\b",
+        r"\s*:\s*(?P<r>[A-Za-z0-9_.\-]+(?:\s*,\s*[A-Za-z0-9_.\-]+)*)(?::exp:[0-9-]+)?",
+    ),
 )
 
 PRAGMA = re.compile(r"^\s*#\s*pragma\s+warning\s+disable\b")
@@ -510,7 +543,7 @@ ANY_MARKER = re.compile(
     r"|shellcheck\s+disable|pragma\s+warning|SuppressMessage|nolint"
     r"|markdownlint-disable|rubocop\s*:|SuppressWarnings"
     r"|(?:istanbul|c8)\s+ignore|pragma[:\s]?\s*no\s*(?:cover|branch)|Stryker\s+disable|nosec|nosemgrep"
-    r"|gitleaks:allow",
+    r"|gitleaks:allow|zizmor\s*:\s*ignore|checkov\s*:\s*skip|(?:trivy|tfsec)\s*:\s*ignore",
     re.IGNORECASE,
 )
 MARKER_LITERALS = {
@@ -532,6 +565,10 @@ MARKER_LITERALS = {
     "bandit": ("nosec",),
     "semgrep": ("nosemgrep",),
     "gitleaks": ("gitleaks:allow",),
+    "zizmor": ("zizmor",),
+    "checkov": ("checkov",),
+    "trivy": ("trivy",),
+    "tfsec": ("tfsec",),
 }
 CODE_LITERALS = {"csharp": ("pragma", "SuppressMessage"), "java": ("SuppressWarnings",)}
 

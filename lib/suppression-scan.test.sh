@@ -247,6 +247,61 @@ sec.py:11 bandit B105 yes
 sec.py:11 gitleaks - yes
 sec.sh:1 semgrep - no" "$out"
 
+CI_SEC="$TEST_TMPDIR/ci-sec"
+mkdir -p "$CI_SEC"
+putc() { printf '%s\n' "${@:2}" >"$CI_SEC/$1"; }
+putc ci.yml \
+  'jobs:' \
+  '  build:' \
+  '    steps:' \
+  '      - uses: actions/checkout@v4 # zizmor: ignore[artipacked]' \
+  '      - uses: actions/checkout@v4 # zizmor: ignore[unpinned-uses, artipacked] # pinned in template' \
+  '      # workflow dispatches a trusted internal reusable workflow' \
+  '      - uses: org/repo/.github/workflows/ci.yml@main # zizmor: ignore[unpinned-uses]' \
+  '      - run: echo "# zizmor: ignore[template-injection]"' \
+  '      - run: '\''# zizmor: ignore[template-injection]'\''' \
+  '      - name: checkov # checkov:skip=CKV_GHA_7:workflow_dispatch inputs validated in script' \
+  '      - name: checkov-bare # checkov:skip=CKV_GHA_7' \
+  '      - name: trivy-just # trivy:ignore:AVD-DS-0002 needed for root build' \
+  '      - name: trivy-exp-only # trivy:ignore:AVD-DS-0002:exp:2027-01-01' \
+  '      - name: trivy-exp-just # trivy:ignore:AVD-DS-0002:exp:2027-01-01 temporary while base updates'
+putc main.tf \
+  'resource "aws_s3_bucket" "b" {' \
+  '  # checkov:skip=CKV_AWS_20:public static assets bucket' \
+  '  # checkov:skip=CKV_AWS_21' \
+  '  # trivy:ignore:AVD-AWS-0086,AVD-AWS-0087' \
+  '  # bucket is intentionally public' \
+  '  # tfsec:ignore:aws-s3-enable-bucket-encryption' \
+  '  // tfsec:ignore:aws-s3-enable-versioning' \
+  '  acl = "# checkov:skip=CKV_AWS_20"' \
+  '}'
+putc Dockerfile \
+  'FROM alpine:3.20' \
+  '# trivy:ignore:AVD-DS-0002 # build stage requires root' \
+  '# checkov:skip=CKV_DOCKER_2' \
+  'RUN echo "# trivy:ignore:AVD-DS-0002"'
+putc notes.md \
+  '```yaml' \
+  '- uses: actions/checkout@v4 # zizmor: ignore[artipacked]' \
+  '```'
+out="$(cd "$CI_SEC" && "$PY" "$SCANNER" . | summarize)"
+assert_eq "CI and IaC security scanner markers are found with rules and justification, and none in strings or fences" \
+  "Dockerfile:2 trivy AVD-DS-0002 yes
+Dockerfile:3 checkov CKV_DOCKER_2 no
+ci.yml:4 zizmor artipacked no
+ci.yml:5 zizmor unpinned-uses,artipacked yes
+ci.yml:7 zizmor unpinned-uses yes
+ci.yml:10 checkov CKV_GHA_7 yes
+ci.yml:11 checkov CKV_GHA_7 no
+ci.yml:12 trivy AVD-DS-0002 yes
+ci.yml:13 trivy AVD-DS-0002 no
+ci.yml:14 trivy AVD-DS-0002 yes
+main.tf:2 checkov CKV_AWS_20 yes
+main.tf:3 checkov CKV_AWS_21 no
+main.tf:4 trivy AVD-AWS-0086,AVD-AWS-0087 no
+main.tf:6 tfsec aws-s3-enable-bucket-encryption yes
+main.tf:7 tfsec aws-s3-enable-versioning no" "$out"
+
 PRE="$TEST_TMPDIR/preceding"
 mkdir -p "$PRE"
 putp() { printf '%s\n' "${@:2}" >"$PRE/$1"; }

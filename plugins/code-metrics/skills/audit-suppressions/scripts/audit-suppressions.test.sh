@@ -342,5 +342,59 @@ assert_contains "the findings file counts the files not examined" "$(sed -n '/^#
 out="$(cd "$REPO" && bash "$SCRIPT")"
 assert_not_contains "a change whose files all have a kind draws no not-read line" "$out" "Not read"
 
+# --- --repo, --include-configs, --unattended, and candidate-handoff/v1 ---
+HREPO="$TMP/handoff-repo"
+mkdir -p "$HREPO/.github"
+ghr() { git -C "$HREPO" -c user.name=t -c user.email=t@example.invalid -c commit.gpgsign=false "$@"; }
+ghr init -q -b main
+printf '%s\n' \
+  'jobs:' \
+  '  ci:' \
+  '    steps:' \
+  '      - uses: actions/checkout@v4 # zizmor: ignore[artipacked]' \
+  '      - uses: actions/checkout@v4 # zizmor: ignore[unpinned-uses] # pinned in template' \
+  >"$HREPO/.github/ci.yml"
+printf '%s\n' \
+  'disable=SC2086' \
+  '# intentional split' \
+  'disable=SC2046' \
+  >"$HREPO/.shellcheckrc"
+ghr add -A
+ghr commit -q -m init
+
+# Run from an unrelated directory via --repo
+handoff_out="$TMP/handoff.json"
+(cd "$TMP" && bash "$SCRIPT" --repo "$HREPO" --all --include-configs --json --unattended >"$handoff_out")
+rc=$?
+assert_eq "--repo --all --include-configs --json --unattended exits 0" "0" "$rc"
+assert_eq "unattended leaves target repo clean" "" "$(git -C "$HREPO" status --porcelain)"
+assert_eq "candidate-handoff/v1 schema_version is set" "candidate-handoff/v1" \
+  "$("$PY" -c 'import json, sys; print(json.load(open(sys.argv[1]))["schema_version"])' "$handoff_out")"
+assert_eq "candidate-handoff/v1 carries both inline and config unjustified candidates" \
+  "config-exclusion,unjustified-suppression" \
+  "$("$PY" -c 'import json, sys; print(",".join(sorted({c["dimension"] for c in json.load(open(sys.argv[1]))["candidates"]})))' "$handoff_out")"
+
+ROOT_TOP="$(git -C "$SCRIPT_DIR" rev-parse --show-toplevel 2>/dev/null || true)"
+SCHEMA_PATH="$ROOT_TOP/docs/contracts/candidate-handoff/candidate-handoff.schema.json"
+if command -v check-jsonschema >/dev/null 2>&1 && [[ -f "$SCHEMA_PATH" ]]; then
+  if check-jsonschema --schemafile "$SCHEMA_PATH" "$handoff_out" >/dev/null 2>&1; then
+    pass "audit-suppressions --json --unattended validates against candidate-handoff.schema.json"
+  else
+    fail "audit-suppressions --json --unattended validates against candidate-handoff.schema.json" \
+      "$(check-jsonschema --schemafile "$SCHEMA_PATH" "$handoff_out" 2>&1)"
+  fi
+fi
+
+# Backward-compatible --json without --unattended keeps code-metrics/suppressions/v1
+compat_json="$(cd "$TMP" && bash "$SCRIPT" --repo "$HREPO" --all --include-configs --json)"
+assert_eq "--json --include-configs keeps code-metrics/suppressions/v1 schema" "code-metrics/suppressions/v1" \
+  "$(printf '%s' "$compat_json" | doc_field 'd["schema"]')"
+assert_eq "--json --include-configs includes config_exclusions count" "2" \
+  "$(printf '%s' "$compat_json" | doc_field 'd["counts"]["config_exclusions"]')"
+
+# --findings with --unattended is rejected
+(cd "$HREPO" && bash "$SCRIPT" --unattended --findings >/dev/null 2>&1)
+assert_eq "--findings with --unattended exits 2" "2" "$?"
+
 printf '%d cases, %d failed\n' "$CASE_NUM" "$FAILED"
 exit $((FAILED > 0 ? 1 : 0))

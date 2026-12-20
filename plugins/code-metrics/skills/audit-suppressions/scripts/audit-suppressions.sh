@@ -5,8 +5,11 @@ USAGE="$(
   cat <<'EOF'
 /code-metrics:audit-suppressions entry point: every lint and type-checker suppression in scope,
 with its rule ids, its reason, and whether it names a listed correctness rule.
-  audit-suppressions.sh [--json | --findings [--memory-dir <dir>]] [--all] [--base <ref>] [--config <resolved.json>] [<path>...]
-  --json                    print the document instead of the report
+  audit-suppressions.sh [--json | --findings [--memory-dir <dir>]] [--include-configs] [--unattended] [--repo <dir>] [--all] [--base <ref>] [--config <resolved.json>] [<path>...]
+  --json                    print the document (or candidate-handoff/v1 with --unattended) instead of the report
+  --include-configs         also audit linter/formatter/scanner config files for rule disables and path exclusions
+  --unattended              strictly read-only; writes no persisted report and emits candidate-handoff/v1 with --json
+  --repo <dir>              anchor the scan inside <dir> without writing to it
   --findings                also write a review-findings file and print its path
   --memory-dir <dir>        memory dir for --findings (default .work under the repository root)
   --all                     scan whole files, not only the lines the change adds
@@ -20,6 +23,7 @@ SCRIPT_DIR="$(cd "${BASH_SOURCE[0]%/*}" && pwd)"
 PLUGIN_ROOT="${CLAUDE_PLUGIN_ROOT:-$(cd "$SCRIPT_DIR/../../.." && pwd)}"
 DISPATCH="$PLUGIN_ROOT/scripts/dispatch.sh"
 SCANNER="$SCRIPT_DIR/suppression-scan.py"
+CONFIG_SCANNER="$SCRIPT_DIR/config-exclusion-scan.py"
 # shellcheck source=plugins/code-metrics/scripts/entry-common.sh
 source "$PLUGIN_ROOT/scripts/entry-common.sh"
 
@@ -30,6 +34,9 @@ die_usage() {
 
 JSON=0
 FINDINGS=0
+INCLUDE_CONFIGS=0
+UNATTENDED=0
+CM_REPO=""
 MEMORY_DIR=.work
 ARGS=()
 while [[ $# -gt 0 ]]; do
@@ -37,6 +44,19 @@ while [[ $# -gt 0 ]]; do
     --json)
       JSON=1
       shift
+      ;;
+    --include-configs)
+      INCLUDE_CONFIGS=1
+      shift
+      ;;
+    --unattended)
+      UNATTENDED=1
+      shift
+      ;;
+    --repo)
+      [[ $# -ge 2 && -n "$2" ]] || die_usage "--repo needs a directory path"
+      CM_REPO="$2"
+      shift 2
       ;;
     --findings)
       FINDINGS=1
@@ -62,6 +82,16 @@ while [[ $# -gt 0 ]]; do
   esac
 done
 
+if [[ "$UNATTENDED" -eq 1 && "$FINDINGS" -eq 1 ]]; then
+  die_usage "--findings writes a file and cannot be combined with --unattended"
+fi
+
+if [[ -n "$CM_REPO" ]]; then
+  cm_abs_forwarded_args ${ARGS[@]+"${ARGS[@]}"}
+  ARGS=(${CM_NORMALIZED_ARGS[@]+"${CM_NORMALIZED_ARGS[@]}"})
+  cm_enter_repo "$CM_REPO"
+fi
+
 BRANCH=""
 if [[ "$FINDINGS" -eq 1 ]]; then
   [[ "$JSON" -eq 0 ]] || die_usage "--findings prints the markdown report; drop --json"
@@ -76,8 +106,9 @@ source "$PLUGIN_ROOT/scripts/python-resolve.sh"
 if ! cm_resolve_python; then
   die_usage "Python ${CM_PYTHON_FLOOR}+ not found (tried python3, python, py -3); it is a required prerequisite"
 fi
+START_MS="$("${PY[@]}" -I -c 'import time; print(int(time.time() * 1000))')"
 
-cm_split_config "${ARGS[@]}"
+cm_split_config ${ARGS[@]+"${ARGS[@]}"}
 if [[ -z "$CM_CONFIG" ]]; then
   CM_CONFIG="$WORK/config.json"
   cm_resolve_config "$CM_CONFIG" || exit 2
@@ -123,6 +154,7 @@ cut -f2- "$WORK/languages" >"$WORK/scope"
 
 BASE_SHA=""
 SCAN_ARGS=(--paths-from "$WORK/scope")
+INLINE_SKIPPED_REASON=""
 if [[ "$MODE" == change ]]; then
   if [[ "$BASE" == auto ]]; then
     BASE="$(git symbolic-ref --quiet --short refs/remotes/origin/HEAD 2>/dev/null || true)"
@@ -134,12 +166,27 @@ if [[ "$MODE" == change ]]; then
         fi
       done
     fi
-    [[ -n "$BASE" ]] || die_usage "cannot find a default branch for the merge-base; pass --base <ref>"
+    if [[ -z "$BASE" ]]; then
+      if [[ "$UNATTENDED" -eq 1 && "$JSON" -eq 1 ]]; then
+        INLINE_SKIPPED_REASON="cannot find a default branch for the merge-base"
+      else
+        die_usage "cannot find a default branch for the merge-base; pass --base <ref>"
+      fi
+    fi
   fi
-  [[ "$BASE" != -* ]] || die_usage "a base ref must not start with '-': $BASE"
-  BASE_SHA="$(git merge-base HEAD "$BASE" 2>/dev/null || true)"
-  [[ -n "$BASE_SHA" ]] || die_usage "no merge-base between HEAD and $BASE; pass --base <ref>"
-  SCAN_ARGS+=(--diff "$BASE_SHA")
+  if [[ -z "$INLINE_SKIPPED_REASON" ]]; then
+    [[ "$BASE" != -* ]] || die_usage "a base ref must not start with '-': $BASE"
+    BASE_SHA="$(git merge-base HEAD "$BASE" 2>/dev/null || true)"
+    if [[ -z "$BASE_SHA" ]]; then
+      if [[ "$UNATTENDED" -eq 1 && "$JSON" -eq 1 ]]; then
+        INLINE_SKIPPED_REASON="no merge-base between HEAD and $BASE"
+      else
+        die_usage "no merge-base between HEAD and $BASE; pass --base <ref>"
+      fi
+    else
+      SCAN_ARGS+=(--diff "$BASE_SHA")
+    fi
+  fi
 fi
 
 "${PY[@]}" -I -c '
@@ -150,25 +197,32 @@ print("\n".join(str(r) for r in rules if str(r).strip()))
 ' "$CM_CONFIG" >"$WORK/rules" || exit 2
 SCAN_ARGS+=(--correctness-rules "$WORK/rules" --unread-to "$WORK/unread")
 
-if [[ -s "$WORK/scope" ]]; then
+if [[ -z "$INLINE_SKIPPED_REASON" && -s "$WORK/scope" ]]; then
   "${PY[@]}" "$SCANNER" "${SCAN_ARGS[@]}" >"$WORK/found.json" || exit 2
 else
   printf '[]\n' >"$WORK/found.json"
   : >"$WORK/unread"
 fi
 
+if [[ "$INCLUDE_CONFIGS" -eq 1 ]]; then
+  "${PY[@]}" "$CONFIG_SCANNER" --repo "$PWD" --json >"$WORK/configs.json" || exit 2
+else
+  printf '{"config_files":[],"counts":{"exclusions":0,"unjustified":0},"exclusions":[],"gaps":[]}\n' >"$WORK/configs.json"
+fi
+
 "${PY[@]}" -I -c '
 import datetime, json, sys
-config_path, found_path, mode, base, scope_path, unread_path = sys.argv[1:7]
+config_path, found_path, mode, base, scope_path, unread_path, configs_path, include_configs = sys.argv[1:9]
 config = json.load(open(config_path, encoding="utf-8"))
 found = json.load(open(found_path, encoding="utf-8"))
+configs = json.load(open(configs_path, encoding="utf-8"))
 with open(unread_path, encoding="utf-8", errors="replace") as handle:
     unread = [line.rstrip("\n") for line in handle if line.strip()]
 with open(scope_path, encoding="utf-8", errors="replace") as handle:
     files = sum(1 for line in handle if line.strip())
 rules = (config.get("suppressions") or {}).get("correctness_rules") or []
 layer = (config.get("_layers") or {}).get("suppressions.correctness_rules", "bundled default")
-print(json.dumps({
+doc = {
     "schema": "code-metrics/suppressions/v1",
     "skill": "audit-suppressions",
     "generated_at": datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
@@ -181,17 +235,138 @@ print(json.dumps({
     },
     "suppressions": found,
     "unread": unread,
+}
+if include_configs == "1":
+    doc["counts"]["config_exclusions"] = configs["counts"]["exclusions"]
+    doc["counts"]["config_exclusions_unjustified"] = configs["counts"]["unjustified"]
+    doc["config_files"] = configs["config_files"]
+    doc["config_exclusions"] = configs["exclusions"]
+print(json.dumps(doc, indent=2))
+' "$CM_CONFIG" "$WORK/found.json" "$MODE" "$BASE_SHA" "$WORK/scope" "$WORK/unread" "$WORK/configs.json" "$INCLUDE_CONFIGS" >"$WORK/report.json" || exit 2
+
+if [[ "$JSON" -eq 1 && "$UNATTENDED" -eq 1 ]]; then
+  "${PY[@]}" -I -c '
+import json, os, re, subprocess, sys, time
+
+report_path, configs_path, start_ms_str, include_configs, inline_gap, cwd = sys.argv[1:7]
+doc = json.load(open(report_path, encoding="utf-8"))
+configs = json.load(open(configs_path, encoding="utf-8"))
+
+def repo_identity(root):
+    try:
+        done = subprocess.run(
+            ["git", "-C", root, "remote", "get-url", "origin"],
+            capture_output=True, text=True, check=False,
+        )
+        if done.returncode == 0:
+            m = re.search(r"[:/]([^/:]+/[^/]+?)(?:\.git)?$", done.stdout.strip())
+            if m:
+                return m.group(1)
+    except OSError:
+        pass
+    try:
+        top = subprocess.run(
+            ["git", "-C", root, "rev-parse", "--show-toplevel"],
+            capture_output=True, text=True, check=False,
+        )
+        if top.returncode == 0 and top.stdout.strip():
+            return os.path.realpath(top.stdout.strip())
+    except OSError:
+        pass
+    return os.path.realpath(root)
+
+candidates = []
+gaps = []
+if inline_gap:
+    gaps.append({"code": "no-merge-base", "surface": "inline-suppressions", "detail": inline_gap})
+
+for r in doc.get("suppressions", []):
+    if r.get("justified"):
+        continue
+    rel = str(r["file"]).replace("\\", "/")
+    if rel.startswith("/") or rel == ".." or rel.startswith("../"):
+        rel = "."
+    rules_label = ",".join(r.get("rules") or []) or "unspecified"
+    missing = "reason" if not r.get("reason") else "rule-id"
+    candidates.append({
+        "id": "suppression:%s:%s:%d:%s" % (r["tool"], rel, r["line"], missing),
+        "dimension": "unjustified-suppression",
+        "summary": "Unjustified %s suppression (%s) in %s:%d" % (r["tool"], rules_label, rel, r["line"]),
+        "locations": [{"path": rel, "line": int(r["line"])}],
+        "evidence": "%s suppression of %s is missing %s." % (r["tool"], rules_label, missing),
+        "rung": 3,
+        "confidence": "medium-low",
+        "metrics": {
+            "tool": r["tool"],
+            "rules": r.get("rules") or [],
+            "justified": False,
+            "correctness": bool(r.get("correctness", False)),
+            "reason": r.get("reason"),
+        },
+        "size_hint": "S",
+        "human_gated": True,
+    })
+
+if include_configs == "1":
+    gaps.extend(configs.get("gaps") or [])
+    for e in configs.get("exclusions", []):
+        if e.get("justified"):
+            continue
+        rel = str(e["file"]).replace("\\", "/")
+        if rel.startswith("/") or rel == ".." or rel.startswith("../"):
+            rel = "."
+        rule_part = ",".join(e.get("rules") or []) or e.get("target") or "entry"
+        candidates.append({
+            "id": "config-exclusion:%s:%s:%d:%s:%s" % (e["tool"], rel, e["line"], e["kind"], rule_part),
+            "dimension": "config-exclusion",
+            "summary": "Unjustified %s %s (%s) in %s:%d" % (e["tool"], e["kind"], rule_part, rel, e["line"]),
+            "locations": [{"path": rel, "line": int(e["line"])}],
+            "evidence": "%s %s for %s has no adjacent comment explaining why it is excluded." % (e["tool"], e["kind"], rule_part),
+            "rung": 3,
+            "confidence": "medium-low",
+            "metrics": e,
+            "size_hint": "S",
+            "human_gated": True,
+        })
+
+if not gaps:
+    status = "ok"
+elif candidates or (inline_gap == "" and include_configs == "1"):
+    status = "partial"
+else:
+    status = "gap"
+if status == "gap":
+    candidates = []
+
+elapsed_ms = max(0, int(time.time() * 1000) - int(start_ms_str))
+print(json.dumps({
+    "schema_version": "candidate-handoff/v1",
+    "producer": {
+        "plugin": "code-metrics",
+        "skill": "audit-suppressions",
+        "script": "skills/audit-suppressions/scripts/audit-suppressions.sh",
+    },
+    "repo": repo_identity(cwd),
+    "status": status,
+    "elapsed_ms": elapsed_ms,
+    "candidates": candidates,
+    "gaps": gaps,
 }, indent=2))
-' "$CM_CONFIG" "$WORK/found.json" "$MODE" "$BASE_SHA" "$WORK/scope" "$WORK/unread" >"$WORK/report.json" || exit 2
+' "$WORK/report.json" "$WORK/configs.json" "$START_MS" "$INCLUDE_CONFIGS" "$INLINE_SKIPPED_REASON" "$PWD" || exit 2
+  exit 0
+fi
 
 if [[ "$JSON" -eq 1 ]]; then
   cat "$WORK/report.json"
   exit 0
 fi
 
-# shellcheck source=plugins/code-metrics/scripts/persist-report.sh
-source "$PLUGIN_ROOT/scripts/persist-report.sh"
-KEPT="$(cm_persist_report audit-suppressions "$WORK/report.json")" || KEPT=""
+KEPT=""
+if [[ "$UNATTENDED" -eq 0 ]]; then
+  # shellcheck source=plugins/code-metrics/scripts/persist-report.sh
+  source "$PLUGIN_ROOT/scripts/persist-report.sh"
+  KEPT="$(cm_persist_report audit-suppressions "$WORK/report.json")" || KEPT=""
+fi
 
 # shellcheck disable=SC2016 # the backticks are Markdown code spans in Python source, not substitutions
 "${PY[@]}" -I -c '
@@ -227,6 +402,18 @@ if rows:
             cell(r["reason"] or "-")))
     if len(rows) > CAP:
         print("\n%d more rows are in the document." % (len(rows) - CAP))
+cfg_rows = doc.get("config_exclusions")
+if cfg_rows is not None:
+    print("\n## Config exclusions (%d total, %d without a reason)\n" % (
+        counts.get("config_exclusions", 0), counts.get("config_exclusions_unjustified", 0)))
+    if cfg_rows:
+        print("| File | Line | Tool | Kind | Rules | Target | Justified | Reason |")
+        print("|---|---|---|---|---|---|---|---|")
+        for e in cfg_rows[:CAP]:
+            print("| %s | %d | %s | %s | %s | %s | %s | %s |" % (
+                cell(e["file"]), e["line"], e["tool"], e["kind"],
+                cell(", ".join(e["rules"]) or "-"), cell(e.get("target") or "-"),
+                "yes" if e["justified"] else "no", cell(e.get("reason") or "-")))
 unread = doc.get("unread") or []
 if unread:
     UNREAD_CAP = 50

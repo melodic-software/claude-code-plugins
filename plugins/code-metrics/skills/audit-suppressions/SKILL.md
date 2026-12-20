@@ -1,10 +1,10 @@
 ---
 # portability-ok: R6 kept-adapter operation - audit-suppressions.sh C# patterns
 description: "List lint/type/coverage/security suppression diff/tree: eslint-disable/@ts-expect-error/noqa/type: ignore/pylint/pyright/SuppressMessage/@SuppressWarnings/pragma/shellcheck/nolint/markdownlint/rubocop/istanbul/c8/coverage.py/Stryker/bandit/nosec/nosemgrep/gitleaks; rule/reason/justified/correctness, no gate. Use when 'which noqa have no reason', 'suppressions added in this change'. Not for size: /code-metrics:audit."
-argument-hint: "[--json|--findings [--memory-dir <dir>]] [--all] [--base <ref>] [<path>...] [--repo <repo> ...]"
+argument-hint: "[--json|--findings] [--include-configs] [--unattended] [--all] [--base <ref>] [--repo <r>] [<path>]"
 user-invocable: true
 disable-model-invocation: false
-allowed-tools: ["Bash(${CLAUDE_SKILL_DIR}/scripts/audit-suppressions.sh:*)", "Bash(python3 ${CLAUDE_SKILL_DIR}/scripts/suppression-scan.py:*)", "Bash(git branch --show-current:*)"]
+allowed-tools: ["Bash(${CLAUDE_SKILL_DIR}/scripts/audit-suppressions.sh:*)", "Bash(python3 ${CLAUDE_SKILL_DIR}/scripts/suppression-scan.py:*)", "Bash(python3 ${CLAUDE_SKILL_DIR}/scripts/config-exclusion-scan.py:*)", "Bash(git branch --show-current:*)"]
 shell: bash
 metadata:
   workflow-stage: anytime
@@ -22,7 +22,7 @@ Current branch: !`git branch --show-current 2>/dev/null || echo "unknown"`
 A suppression turns a linter or type checker off for one line, one block or one file. Three further
 classes switch off the evidence a quality bar rests on, and the scanner lists them the same way:
 coverage exclusions (istanbul, c8 and coverage.py), mutation-testing exclusions (Stryker) and
-security-scanner suppressions (Bandit, Semgrep and Gitleaks). This skill lists all of them so a reader can see how many there are, which explain themselves, and which switch off
+security-scanner suppressions (Bandit, Semgrep, Gitleaks, zizmor, Checkov, Trivy and tfsec). This skill lists all of them so a reader can see how many there are, which explain themselves, and which switch off
 a rule the team counts as correctness rather than style.
 It reports and stops: no pass or fail, and the report carries no severity (a `--findings` file
 carries the tier its rule's row sets, below). Whether a suppression should go is the reader's call.
@@ -53,8 +53,12 @@ span or a fenced code block in a Markdown file is not a suppression.
 "${CLAUDE_SKILL_DIR}/scripts/audit-suppressions.sh" --all              # every suppression in the tree
 "${CLAUDE_SKILL_DIR}/scripts/audit-suppressions.sh" src/ tools/build.sh # explicit paths, whole files
 "${CLAUDE_SKILL_DIR}/scripts/audit-suppressions.sh" --json --all        # the document instead of markdown
+"${CLAUDE_SKILL_DIR}/scripts/audit-suppressions.sh" --include-configs --all # inline suppressions plus config-level exclusions
+"${CLAUDE_SKILL_DIR}/scripts/audit-suppressions.sh" --repo <dir> --all --include-configs --json --unattended # candidate-handoff/v1 envelope
 "${CLAUDE_SKILL_DIR}/scripts/audit-suppressions.sh" --findings          # the report plus a findings file for /review:fanout fix
 ```
+
+Pass `--include-configs` to also run the companion Stage 1 config-exclusion scanner (`scripts/config-exclusion-scan.py`), which discovers the repository's linter, formatter, static-analysis, and security-scanner config files via git-tracked `.gitignore`-aware listing per `${CLAUDE_PLUGIN_ROOT}/reference/ecosystem-resolution.md` and extracts rule disables, per-file ignores, allowlists, and path exclusions with their adjacent-comment justification status. Pass `--repo <dir>` to anchor the scan inside `<dir>` without writing to it, and `--unattended` for strictly read-only execution (with `--json --unattended`, the script prints a `candidate-handoff/v1` JSON envelope instead of `code-metrics/suppressions/v1`, writing no persisted report and failing open into `gaps[]` on exit 0 when a prerequisite such as a merge-base is unavailable).
 
 Append `--user-file '${user_config.config_file}'` to every script call, exactly as written:
 it names the file holding your userConfig layer, and an empty or unsubstituted value means none
@@ -110,6 +114,24 @@ another skill can run it. Bare invocation and `--json` write no findings file.
 
 Whether a suppression goes or gets its reason is a human's call, so no row is auto-applicable: the
 fix pass surfaces the rows rather than applying them.
+
+## Stage 2 vetting
+
+When vetting surfaced inline suppressions or config-level exclusions in Stage 2 (interactive or
+delegated from a ranking consumer), keep the skill strictly read-only and verify each candidate
+against the repository's actual state before recommending removal or narrowing:
+
+- **Still triggers.** Check whether the suppressed rule or excluded path still exists and still
+  triggers in the named file or workflow. A suppression whose target code or rule moved away is
+  stale and removable.
+- **Scope narrowness.** Prefer narrower scope over broad disables: a file-wide or config-wide rule
+  disable (`disable: true`, whole-directory `exclude`, broad `per-file-ignores`) should be narrowed
+  to the smallest justified line or path when the rest of the tree is clean.
+- **Reason and expiry.** Verify that the adjacent comment names a concrete technical cause (not a
+  restatement of the rule id) and check whether any expiry date (`:exp:YYYY-MM-DD`) has passed.
+- **Security-scanner priority.** Surface unjustified CI and IaC security-scanner suppressions
+  (`zizmor`, `checkov`, `trivy`, `tfsec`, `bandit`, `semgrep`, `gitleaks`) and security config
+  exclusions ahead of style-only rules, leaving removal or justification decisions human-gated.
 
 ## Correctness rules
 
@@ -179,8 +201,12 @@ The marker catalog follows each tool's own directive syntax, read from these pag
   [Stryker, disable mutants](https://stryker-mutator.io/docs/stryker-js/disable-mutants/);
   [Bandit, suppressing individual lines](https://bandit.readthedocs.io/en/latest/config.html#suppressing-individual-lines);
   [Semgrep, ignore code through `nosemgrep`](https://docs.semgrep.dev/ignoring-files-folders-code);
-  [Gitleaks, inline allow](https://github.com/gitleaks/gitleaks#gitleaksallow).
-- **As of:** 2026-11-03.
+  [Gitleaks, inline allow](https://github.com/gitleaks/gitleaks#gitleaksallow);
+  [zizmor, ignoring findings](https://docs.zizmor.sh/configuration/#ignoring-findings);
+  [Checkov, suppressing and skipping policies](https://www.checkov.io/2.Basics/Suppressing%20and%20Skipping%20Policies.html);
+  [Trivy, ignoring findings](https://trivy.dev/latest/docs/configuration/filtering/#by-inline-comments);
+  [tfsec, ignoring warnings](https://aquasecurity.github.io/tfsec/latest/guides/configuration/ignores/).
+- **As of:** 2026-12-20.
 - **Recheck trigger:** a tool on the list adds a suppression form, a reason syntax, or a way to name
   a rule; or a team reports a real suppression the report missed.
 
