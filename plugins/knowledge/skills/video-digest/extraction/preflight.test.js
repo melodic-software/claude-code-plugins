@@ -88,9 +88,12 @@ describe("preflight.mjs", () => {
     },
   );
 
-  function stubYtDlp(optionalLibrariesLine) {
+  const ytDlpFixturesDir = path.join(import.meta.dirname, "acquisition", "fixtures");
+
+  function stubYtDlp(fixtureName) {
     const binDir = sandbox();
     const script = path.join(binDir, "yt-dlp");
+    const fixturePath = path.join(ytDlpFixturesDir, fixtureName);
     fs.writeFileSync(
       script,
       [
@@ -99,7 +102,9 @@ describe("preflight.mjs", () => {
         '  echo "2026.12.12"',
         "  exit 0",
         "fi",
-        `echo "${optionalLibrariesLine}" >&2`,
+        'while IFS= read -r line || [ -n "$line" ]; do',
+        '  printf \'%s\\n\' "$line" >&2',
+        `done < "${fixturePath}"`,
         "exit 2",
         "",
       ].join("\n"),
@@ -111,7 +116,7 @@ describe("preflight.mjs", () => {
   it.skipIf(process.platform === "win32")(
     "reports yt-dlp-ejs available when yt-dlp --verbose lists yt_dlp_ejs",
     () => {
-      const binDir = stubYtDlp("[debug] Optional libraries: sqlite3-3.55.0, yt_dlp_ejs-0.9.0");
+      const binDir = stubYtDlp("yt-dlp-verbose-ejs-available.txt");
       const result = runPreflight([], { PATH: binDir });
       expect(result.status).toBe(0);
       expect(result.stdout).toContain("yt-dlp: 2026.12.12");
@@ -122,7 +127,7 @@ describe("preflight.mjs", () => {
   it.skipIf(process.platform === "win32")(
     "reports yt-dlp-ejs missing with local-only remediation when absent from yt-dlp --verbose",
     () => {
-      const binDir = stubYtDlp("[debug] Optional libraries: sqlite3-3.55.0");
+      const binDir = stubYtDlp("yt-dlp-verbose-ejs-missing.txt");
       const result = runPreflight([], { PATH: binDir });
       expect(result.status).toBe(0);
       expect(result.stdout).toContain("yt-dlp-ejs: MISSING");

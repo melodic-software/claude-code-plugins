@@ -1,3 +1,6 @@
+import fs from "node:fs";
+import path from "node:path";
+
 import { describe, expect, it } from "vitest";
 
 import { acquireYouTubeMedia } from "./acquire.js";
@@ -9,18 +12,19 @@ import {
   parseYtDlpEjsProbe,
 } from "./yt-dlp-ejs.js";
 
+const FIXTURES_DIR = path.join(import.meta.dirname, "fixtures");
+const readFixture = (name) => fs.readFileSync(path.join(FIXTURES_DIR, name), "utf8");
+
 describe("yt-dlp EJS readiness and error classification", () => {
-  it("detects installed yt-dlp-ejs from yt-dlp --verbose optional libraries", () => {
-    const res = parseYtDlpEjsProbe(
-      "[debug] Optional libraries: sqlite3-3.55.0, yt_dlp_ejs-0.9.0\n[debug] JS runtimes: node-24.0.0\n",
-    );
+  it("detects installed yt-dlp-ejs from captured yt-dlp --verbose output", () => {
+    const res = parseYtDlpEjsProbe(readFixture("yt-dlp-verbose-ejs-available.txt"));
     expect(res.status).toBe("available");
     expect(res.version).toBe("yt_dlp_ejs-0.9.0");
     expect(res.message).toBe("available (yt_dlp_ejs-0.9.0)");
   });
 
   it("reports missing yt-dlp-ejs with strictly local remediation and never remote components", () => {
-    const res = parseYtDlpEjsProbe("[debug] Optional libraries: sqlite3-3.55.0\n");
+    const res = parseYtDlpEjsProbe(readFixture("yt-dlp-verbose-ejs-missing.txt"));
     expect(res.status).toBe("missing");
     expect(res.message).toContain("yt-dlp[default]");
     expect(res.message).toContain("yt-dlp-ejs");
@@ -29,7 +33,7 @@ describe("yt-dlp EJS readiness and error classification", () => {
   });
 
   it("reports unknown when optional libraries line is absent", () => {
-    const res = parseYtDlpEjsProbe("Usage: yt-dlp [OPTIONS] URL\n");
+    const res = parseYtDlpEjsProbe(readFixture("yt-dlp-no-url-usage.txt"));
     expect(res.status).toBe("unknown");
     expect(res.message).not.toContain("--remote-components");
   });
