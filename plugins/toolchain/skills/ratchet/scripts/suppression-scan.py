@@ -76,8 +76,14 @@ import subprocess
 import sys
 from concurrent.futures import ProcessPoolExecutor
 from concurrent.futures.process import BrokenProcessPool
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 from typing import Any
+
+_HERE = os.path.dirname(os.path.abspath(__file__))
+if _HERE not in sys.path:
+    sys.path.insert(0, _HERE)
+
+from suppression_lex import LexState, Line, Segment, lex  # noqa: E402 -- resolve sibling module under importlib loading
 
 MIN_PYTHON = (3, 11)
 
@@ -124,245 +130,6 @@ def kind_of(path: str, first_line: str) -> str | None:
             if pattern.search(first_line):
                 return kind
     return None
-
-
-@dataclass
-class Segment:
-    opener: str
-    text: str
-    doc: bool = False
-
-
-@dataclass
-class Line:
-    code: str
-    segments: list[Segment] = field(default_factory=list)
-
-
-@dataclass
-class LexState:
-    block: str | None = None
-    string: str | None = None
-    fence: str | None = None
-    doc: bool = False
-
-
-def _quotes(kind: str) -> tuple[str, ...]:
-    if kind == "python":
-        return ('"""', "'''", '"', "'")
-    if kind in ("clike-js", "go"):
-        return ("`", '"', "'")
-    if kind == "markdown":
-        return ()
-    return ('"', "'")
-
-
-MULTILINE_QUOTES = {
-    "python": ('"""', "'''"),
-    "clike-js": ("`",),
-    "go": ("`",),
-    "ruby": ('"', "'"),
-    "powershell": ('"', "'"),
-}
-HASH_KINDS = ("python", "shell", "ruby", "powershell", "yaml", "hcl", "dockerfile")
-SLASH_KINDS = ("clike-js", "csharp", "go", "java", "hcl")
-SCALAR_STARTERS = frozenset(":-[{,")
-
-
-def _opens_string(line: str, i: int, kind: str) -> bool:
-    if kind not in ("yaml", "dockerfile"):
-        return True
-    prefix = line[:i].rstrip()
-    return not prefix or prefix[-1] in SCALAR_STARTERS
-
-
-def _match_quote(line: str, i: int, quotes: tuple[str, ...], kind: str) -> str | None:
-    if not _opens_string(line, i, kind):
-        return None
-    return next((q for q in quotes if line.startswith(q, i)), None)
-
-
-def _no_escape(kind: str, quote: str) -> bool:
-    return (kind, quote) in (("shell", "'"), ("go", "`"), ("yaml", "'"))
-
-
-def _close_string(line: str, i: int, quote: str, kind: str, out: list[str]) -> int:
-    """Index just past the string's closer, or -1 when it stays open.
-
-    The string's contents reach `out` as spaces, so the code keeps the line's
-    column positions.
-    """
-    closer = re.compile(
-        re.escape(quote) if _no_escape(kind, quote) else r"\\|" + re.escape(quote)
-    )
-    while True:
-        found = closer.search(line, i)
-        if not found:
-            out.append(" " * (len(line) - i))
-            return -1
-        out.append(" " * (found.start() - i))
-        if found.group() == "\\":
-            escaped = line[found.start() : found.start() + 2]
-            out.append(" " * len(escaped))
-            i = found.start() + len(escaped)
-            continue
-        out.append(quote)
-        return found.end()
-
-
-def _special(kind: str) -> re.Pattern[str]:
-    """The characters that can start a string, a comment or an escape."""
-    chars = {q[0] for q in _quotes(kind)}
-    if kind in SLASH_KINDS:
-        chars.add("/")
-    if kind in HASH_KINDS:
-        chars |= {"#", "\\"}
-    if kind == "powershell":
-        chars.add("<")
-    return re.compile("[" + re.escape("".join(sorted(chars))) + "]")
-
-
-SPECIAL: dict[str, re.Pattern[str]] = {}
-MARKDOWN_SPECIAL = re.compile(r"`|<!--")
-
-
-def _markdown(line: str, state: LexState) -> Line:
-    stripped = line.lstrip()
-    fence = re.match(r"(`{3,}|~{3,})", stripped)
-    if state.fence:
-        if (
-            fence
-            and fence.group(1)[0] == state.fence[0]
-            and len(fence.group(1)) >= len(state.fence)
-        ):
-            state.fence = None
-        return Line("")
-    if fence:
-        state.fence = fence.group(1)
-        return Line("")
-    result = Line("")
-    i = 0
-    if state.block:
-        end = line.find("-->")
-        if end < 0:
-            result.segments.append(Segment("", line))
-            return result
-        result.segments.append(Segment("", line[:end]))
-        state.block = None
-        i = end + 3
-    while i < len(line):
-        found = MARKDOWN_SPECIAL.search(line, i)
-        if not found:
-            result.code += line[i:]
-            break
-        result.code += line[i : found.start()]
-        i = found.start()
-        if line[i] == "`":
-            run = "`" * (len(line[i:]) - len(line[i:].lstrip("`")))
-            close = line.find(run, i + len(run))
-            i = len(line) if close < 0 else close + len(run)
-            result.code += run
-            continue
-        if line.startswith("<!--", i):
-            end = line.find("-->", i + 4)
-            if end < 0:
-                result.segments.append(Segment("<!--", line[i + 4 :]))
-                state.block = "-->"
-                return result
-            result.segments.append(Segment("<!--", line[i + 4 : end]))
-            i = end + 3
-    return result
-
-
-def lex(line: str, kind: str, state: LexState) -> Line:
-    if kind == "markdown":
-        return _markdown(line, state)
-    quotes = _quotes(kind)
-    code: list[str] = []
-    result = Line("")
-    i = 0
-    if state.string:
-        end = _close_string(line, 0, state.string, kind, code)
-        if end < 0:
-            return Line("".join(code))
-        state.string = None
-        i = end
-    if state.block:
-        end = line.find(state.block)
-        if end < 0:
-            result.segments.append(Segment("", line, state.doc))
-            return result
-        result.segments.append(Segment("", line[:end], state.doc))
-        i = end + len(state.block)
-        state.block = None
-        state.doc = False
-    special = SPECIAL.get(kind) or SPECIAL.setdefault(kind, _special(kind))
-    while i < len(line):
-        found = special.search(line, i)
-        if not found:
-            code.append(line[i:])
-            break
-        code.append(line[i : found.start()])
-        i = found.start()
-        ch = line[i]
-        quote = _match_quote(line, i, quotes, kind)
-        if quote:
-            code.append(quote)
-            end = _close_string(line, i + len(quote), quote, kind, code)
-            if end < 0:
-                if quote in MULTILINE_QUOTES.get(kind, ()):
-                    state.string = quote
-                break
-            i = end
-            continue
-        if kind in SLASH_KINDS and line.startswith("//", i):
-            # `//nolint:x // reason` is one directive and one reason.
-            doc = line.startswith("///", i) and not line.startswith("////", i)
-            for part in re.split(r"(?<=\S)\s+//", line[i + 2 :]):
-                result.segments.append(Segment("//", part, doc))
-            break
-        if kind in SLASH_KINDS and line.startswith("/*", i):
-            end = line.find("*/", i + 2)
-            doc = line.startswith("/**", i) and end != i + 2
-            if end < 0:
-                result.segments.append(Segment("/*", line[i + 2 :], doc))
-                state.block = "*/"
-                state.doc = doc
-                break
-            result.segments.append(Segment("/*", line[i + 2 : end], doc))
-            i = end + 2
-            continue
-        if kind == "powershell" and line.startswith("<#", i):
-            end = line.find("#>", i + 2)
-            if end < 0:
-                result.segments.append(Segment("#", line[i + 2 :]))
-                state.block = "#>"
-                break
-            result.segments.append(Segment("#", line[i + 2 : end]))
-            i = end + 2
-            continue
-        if kind in HASH_KINDS and ch == "#":
-            if (
-                kind in ("shell", "yaml", "dockerfile")
-                and i > 0
-                and not line[i - 1].isspace()
-                and (kind in ("yaml", "dockerfile") or line[i - 1] not in ";|&(")
-            ):
-                code.append(ch)
-                i += 1
-                continue
-            for part in line[i + 1 :].split("#"):
-                result.segments.append(Segment("#", part))
-            break
-        if kind in HASH_KINDS and ch == "\\":
-            escaped = line[i : i + 2]
-            code.append(" " * len(escaped))
-            i += len(escaped)
-            continue
-        code.append(ch)
-        i += 1
-    result.code = "".join(code)
-    return result
 
 
 RULE_LIST = r"[^\s,]+(?:\s*,\s*[^\s,]+)*"
@@ -535,7 +302,7 @@ ANY_MARKER = re.compile(
     r"|gitleaks:allow|zizmor\s*:\s*ignore|checkov\s*:\s*skip|(?:trivy|tfsec)\s*:\s*ignore",
     re.IGNORECASE,
 )
-MARKER_LITERALS = {
+MARKER_LITERALS: dict[str, tuple[str, ...]] = {
     k: tuple(v.split("|"))
     for pair in (
         "eslint=eslint-disable typescript=@ts- ruff=noqa noqa=noqa mypy=ignore"
@@ -547,13 +314,16 @@ MARKER_LITERALS = {
     ).split()
     for k, v in (pair.split("="),)
 }
-CODE_LITERALS = {"csharp": ("pragma", "SuppressMessage"), "java": ("SuppressWarnings",)}
+CODE_LITERALS: dict[str, tuple[str, ...]] = {
+    "csharp": ("pragma", "SuppressMessage"),
+    "java": ("SuppressWarnings",),
+}
 
 
 def _kind_literals(kind: str) -> tuple[str, ...] | None:
     if kind == "powershell":
         return None
-    found = {
+    found: set[str] = {
         literal
         for m in COMMENT_MARKERS
         if kind in m.kinds
@@ -563,7 +333,9 @@ def _kind_literals(kind: str) -> tuple[str, ...] | None:
     return tuple(sorted(found))
 
 
-KIND_LITERALS = {kind: _kind_literals(kind) for kind in set(EXTENSIONS.values())}
+KIND_LITERALS: dict[str, tuple[str, ...] | None] = {
+    kind: _kind_literals(kind) for kind in set(EXTENSIONS.values())
+}
 
 
 TOOL_COMMENT = re.compile(

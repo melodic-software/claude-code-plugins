@@ -807,6 +807,8 @@ lib/telemetry-body-gate.sh plugins/harness-ops/skills/lanes/scripts/lib/telemetr
 lib/telemetry-body-gate.sh plugins/source-control/skills/babysit-loop/scripts/telemetry-body-gate.sh
 lib/suppression-scan.py plugins/code-metrics/skills/audit-suppressions/scripts/suppression-scan.py
 lib/suppression-scan.py plugins/toolchain/skills/ratchet/scripts/suppression-scan.py
+lib/suppression_lex.py plugins/code-metrics/skills/audit-suppressions/scripts/suppression_lex.py
+lib/suppression_lex.py plugins/toolchain/skills/ratchet/scripts/suppression_lex.py
 lib/installed.mjs plugins/user-experience/scripts/lib/installed.mjs
 lib/installed.mjs plugins/user-interface/scripts/lib/installed.mjs
 lib/setup-apply.mjs plugins/discipline/lib/setup-apply.mjs
