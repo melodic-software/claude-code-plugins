@@ -16,7 +16,6 @@ import {
   LEFTHOOK_NAMES,
   LIB_NAME,
   lefthookFile,
-  lefthookHook,
   lf,
   MANAGERS,
   markerText,
