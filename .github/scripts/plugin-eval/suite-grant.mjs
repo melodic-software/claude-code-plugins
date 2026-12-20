@@ -130,14 +130,35 @@ export function parseGrant(raw) {
     .filter(Boolean);
 }
 
-export function main(argv = process.argv.slice(2), stdin = () => readFileSync(0, "utf8"), log = console.log, error = console.error) {
+function parseGrantCliOptions(argv) {
   const options = { "--case": "", "--tags": "", "--grant": "", "--env-scrub": "true", "--dispatcher": "" };
   for (let i = 0; i < argv.length; i += 2) {
-    if (!Object.hasOwn(options, argv[i]) || i + 1 >= argv.length) {
-      error(USAGE);
-      return 2;
-    }
+    if (!Object.hasOwn(options, argv[i]) || i + 1 >= argv.length) return null;
     options[argv[i]] = argv[i + 1];
+  }
+  return options;
+}
+
+function reportGrantErrors({ missing, conflicts, error }) {
+  const contradictory = new Set(conflicts.filter((item) => item.own.length > 0).map((item) => item.case));
+  for (const item of missing.filter((entry) => !contradictory.has(entry.case))) {
+    error(`::error::allow-tools leaves out tools case ${item.case} declares in allowed_tools: ${item.tools.join(", ")}; leave allow-tools empty to grant every selected case's tools, or add these`);
+  }
+  for (const item of conflicts) {
+    if (item.own.length > 0) {
+      error(`::error::case ${item.case} carries the ${item.tag} tag but declares ${item.own.join(", ")} in its own allowed_tools, so no dispatch can run it; drop the tool or the tag from the case`);
+    } else {
+      error(`::error::case ${item.case} carries the ${item.tag} tag, so it must run with no shell tool, but this run grants ${item.shells.join(", ")} to every case; dispatch it alone with tag ${item.tag} and no shell in allow-tools`);
+    }
+  }
+  return missing.length > 0 || conflicts.length > 0;
+}
+
+export function main(argv = process.argv.slice(2), stdin = () => readFileSync(0, "utf8"), log = console.log, error = console.error) {
+  const options = parseGrantCliOptions(argv);
+  if (!options) {
+    error(USAGE);
+    return 2;
   }
   const caseDirs = stdin()
     .split("\n")
@@ -166,21 +187,7 @@ export function main(argv = process.argv.slice(2), stdin = () => readFileSync(0,
     }
     error(`::warning::CLAUDE_CODE_SUBPROCESS_ENV_SCRUB is off for this run; Bash subprocesses can see the Claude credentials. Dispatched by ${options["--dispatcher"]}.`);
   }
-  const conflicts = shellConflicts(selected, grant);
-  const contradictory = new Set(conflicts.filter((item) => item.own.length > 0).map((item) => item.case));
-  for (const item of missing.filter((entry) => !contradictory.has(entry.case))) {
-    error(`::error::allow-tools leaves out tools case ${item.case} declares in allowed_tools: ${item.tools.join(", ")}; leave allow-tools empty to grant every selected case's tools, or add these`);
-  }
-  for (const item of conflicts) {
-    if (item.own.length > 0) {
-      error(`::error::case ${item.case} carries the ${item.tag} tag but declares ${item.own.join(", ")} in its own allowed_tools, so no dispatch can run it; drop the tool or the tag from the case`);
-      continue;
-    }
-    error(`::error::case ${item.case} carries the ${item.tag} tag, so it must run with no shell tool, but this run grants ${item.shells.join(", ")} to every case; dispatch it alone with tag ${item.tag} and no shell in allow-tools`);
-  }
-  if (missing.length > 0 || conflicts.length > 0) {
-    return 1;
-  }
+  if (reportGrantErrors({ missing, conflicts: shellConflicts(selected, grant), error })) return 1;
   const bad = grant.find((tool) => /[,\n]/.test(tool) || tool.startsWith("-"));
   if (bad !== undefined) {
     error(`::error::suite-grant: the tool ${JSON.stringify(bad)} holds a comma or newline or starts with -`);

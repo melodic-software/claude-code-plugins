@@ -57,6 +57,96 @@ const comment = (changes = {}) => ({
   ...changes,
 });
 
+function worldActivityResponse(ctx, page) {
+  const label = page === 1 ? "activity" : `activity ${page}`;
+  ctx.reads.push(label);
+  if (ctx.fail === label) throw new Error("activity failed");
+  if (!Array.isArray(ctx.activity)) return ctx.activity;
+  const rows = ctx.activity.slice((page - 1) * 100, page * 100);
+  const link = ctx.activity.length > page * 100 ? `<https://api.github.com/repositories/1/activity?per_page=100&after=c${page + 1}>; rel="next"` : null;
+  return Object.defineProperty(rows, Symbol.for("github.link"), { value: link });
+}
+
+function worldSpecialRoute(ctx, path, headers) {
+  if (headers?.Accept === DIFF) {
+    const sha = /^\/repos\/owner\/repo\/compare\/[0-9a-f]{40}\.\.\.([0-9a-f]{40})$/.exec(path)?.[1];
+    ctx.reads.push(`diff ${sha}`);
+    if (!(sha in ctx.diffs)) throw new Error(`GET ${path} failed with status 404`);
+    return { hit: true, value: ctx.diffs[sha] };
+  }
+  if (path === "/repos/owner/repo/pulls/99") {
+    ctx.reads.push("pull 99");
+    return { hit: true, value: { changed_files: ctx.changed } };
+  }
+  const moves = /^\/repos\/owner\/repo\/activity\?ref=refs%2Fheads%2Ffix%2Fcost&direction=desc&per_page=100(?:&after=c([0-9]+))?$/.exec(path);
+  if (moves) return { hit: true, value: worldActivityResponse(ctx, Number(moves[1] ?? 1)) };
+  const listed = /^\/repos\/owner\/repo\/contents\/\.github\/workflows\?ref=([0-9a-f]{40})$/.exec(path)?.[1];
+  if (listed !== undefined) {
+    ctx.reads.push(`listing ${listed}`);
+    if (!(listed in ctx.listings)) throw new Error(`GET ${path} failed with status 404`);
+    return { hit: true, value: structuredClone(ctx.listings[listed]) };
+  }
+  if (path.startsWith("/repos/owner/repo/git/ref/heads/")) {
+    ctx.reads.push("ref");
+    if (ctx.fail === "ref") throw new Error("ref failed");
+    return { hit: true, value: { object: { sha: TIP } } };
+  }
+  const parent = new RegExp(`^/repos/owner/repo/compare/([0-9a-f]{40})\\.\\.\\.${TIP}$`).exec(path);
+  if (parent) {
+    ctx.reads.push(`base ${parent[1]}`);
+    return { hit: true, value: { status: parent[1] === MAIN ? "ahead" : "diverged" } };
+  }
+  return { hit: false };
+}
+
+function worldCompareResponse(ctx, compare) {
+  assert.equal(compare[1], TIP);
+  if (!(compare[2] in ctx.answers)) throw new Error("no such commit");
+  const answer = history(compare[2], ctx.answers[compare[2]]);
+  if (!Array.isArray(answer?.commits)) return answer;
+  const page = Number(compare[3] ?? 0);
+  return { ...answer, commits: page ? answer.commits.slice((page - 1) * 100, page * 100) : answer.commits.slice(0, 250) };
+}
+
+function worldReadLabel(method, path, body, match) {
+  if (body?.query === PULL_OPENED_QUERY) return "pull";
+  if (body?.query === COMMENT_EDITED_QUERY) return "edited";
+  if (match.listing) return `runs ${match.listing[1]}`;
+  if (match.jobs) return `jobs ${match.jobs[1]}`;
+  if (match.notes) return `notes ${match.notes[1]}`;
+  if (match.compare) return `compare ${match.compare[2]}${match.compare[3] ? ` page ${match.compare[3]}` : ""}`;
+  return `${method} ${path}`;
+}
+
+function worldFallbackResponse(ctx, read, body, match) {
+  if (match.listing) {
+    return { workflow_runs: ctx.runs.flatMap((run, i) => (run.lane === match.listing[1] ? [{ id: i + 1, head_sha: run.sha, created_at: run.created, head_repository: run.repo && { full_name: run.repo } }] : [])) };
+  }
+  if (match.jobs) {
+    const run = ctx.runs[Number(match.jobs[1]) - 1];
+    return { jobs: [{ id: Number(match.jobs[1]), name: run.job, completed_at: run.at }] };
+  }
+  if (match.notes) return ctx.runs[Number(match.notes[1]) - 1].notes;
+  if (match.compare) return worldCompareResponse(ctx, match.compare);
+  if (read === "pull") {
+    assert.deepEqual(body.variables, { owner: "owner", name: "repo", number: 99 });
+    return {
+      data: {
+        repository: {
+          pullRequest: { createdAt: ctx.created, baseRefName: ctx.base, headRefName: "fix/cost", closingIssuesReferences: { totalCount: ctx.closing.length, nodes: ctx.closing } },
+        },
+      },
+    };
+  }
+  if (read === "edited") {
+    assert.deepEqual(body.variables, { id: "IC_7" });
+    return { data: { node: ctx.node === undefined ? { lastEditedAt: null } : ctx.node } };
+  }
+  if (read === "GET /repos/owner/repo/issues/40") return ctx.target;
+  assert.equal(read, "GET /repos/owner/repo/issues/comments/7");
+  return ctx.row;
+}
+
 function world({
   row = comment(),
   closing = [{ number: 40, repository: { nameWithOwner: REPO } }],
@@ -74,108 +164,20 @@ function world({
 } = {}) {
   const reads = [];
   const answers = { ...Object.fromEntries(runs.map((run) => [run.sha, net(TF)])), ...compares };
+  const ctx = { reads, answers, row, node, created, closing, target, fail, runs, base, activity, listings, diffs, changed };
   const github = async (method, path, body, headers) => {
-    if (headers?.Accept === DIFF) {
-      const sha = /^\/repos\/owner\/repo\/compare\/[0-9a-f]{40}\.\.\.([0-9a-f]{40})$/.exec(path)?.[1];
-      reads.push(`diff ${sha}`);
-      if (!(sha in diffs)) throw new Error(`GET ${path} failed with status 404`);
-      return diffs[sha];
-    }
-    if (path === "/repos/owner/repo/pulls/99") {
-      reads.push("pull 99");
-      return { changed_files: changed };
-    }
-    const moves = /^\/repos\/owner\/repo\/activity\?ref=refs%2Fheads%2Ffix%2Fcost&direction=desc&per_page=100(?:&after=c([0-9]+))?$/.exec(path);
-    if (moves) {
-      const page = Number(moves[1] ?? 1);
-      reads.push(page === 1 ? "activity" : `activity ${page}`);
-      if (fail === (page === 1 ? "activity" : `activity ${page}`)) {
-        throw new Error("activity failed");
-      }
-      if (!Array.isArray(activity)) {
-        return activity;
-      }
-      const rows = activity.slice((page - 1) * 100, page * 100);
-      const link = activity.length > page * 100 ? `<https://api.github.com/repositories/1/activity?per_page=100&after=c${page + 1}>; rel="next"` : null;
-      return Object.defineProperty(rows, Symbol.for("github.link"), { value: link });
-    }
-    const listed = /^\/repos\/owner\/repo\/contents\/\.github\/workflows\?ref=([0-9a-f]{40})$/.exec(path)?.[1];
-    if (listed !== undefined) {
-      reads.push(`listing ${listed}`);
-      if (!(listed in listings)) throw new Error(`GET ${path} failed with status 404`);
-      return structuredClone(listings[listed]);
-    }
-    if (path.startsWith("/repos/owner/repo/git/ref/heads/")) {
-      reads.push("ref");
-      if (fail === "ref") throw new Error("ref failed");
-      return { object: { sha: TIP } };
-    }
-    const parent = new RegExp(`^/repos/owner/repo/compare/([0-9a-f]{40})\\.\\.\\.${TIP}$`).exec(path);
-    if (parent) {
-      reads.push(`base ${parent[1]}`);
-      return { status: parent[1] === MAIN ? "ahead" : "diverged" };
-    }
-    const compare = /^\/repos\/owner\/repo\/compare\/(.+)\.\.\.([0-9a-f]{40})(?:\?per_page=100&page=([0-9]+))?$/.exec(path);
-    const listing = /^\/repos\/owner\/repo\/actions\/workflows\/([a-z-]+\.yml)\/runs\?event=pull_request&branch=fix%2Fcost&per_page=100&page=1$/.exec(path);
-    const jobs = /^\/repos\/owner\/repo\/actions\/runs\/([0-9]+)\/jobs\?filter=all&per_page=100&page=1$/.exec(path);
-    const notes = /^\/repos\/owner\/repo\/check-runs\/([0-9]+)\/annotations\?per_page=100&page=1$/.exec(path);
-    const read =
-      body?.query === PULL_OPENED_QUERY
-        ? "pull"
-        : body?.query === COMMENT_EDITED_QUERY
-          ? "edited"
-          : listing
-            ? `runs ${listing[1]}`
-            : jobs
-              ? `jobs ${jobs[1]}`
-              : notes
-                ? `notes ${notes[1]}`
-                : compare
-                  ? `compare ${compare[2]}${compare[3] ? ` page ${compare[3]}` : ""}`
-                  : `${method} ${path}`;
+    const special = worldSpecialRoute(ctx, path, headers);
+    if (special.hit) return special.value;
+    const match = {
+      compare: /^\/repos\/owner\/repo\/compare\/(.+)\.\.\.([0-9a-f]{40})(?:\?per_page=100&page=([0-9]+))?$/.exec(path),
+      listing: /^\/repos\/owner\/repo\/actions\/workflows\/([a-z-]+\.yml)\/runs\?event=pull_request&branch=fix%2Fcost&per_page=100&page=1$/.exec(path),
+      jobs: /^\/repos\/owner\/repo\/actions\/runs\/([0-9]+)\/jobs\?filter=all&per_page=100&page=1$/.exec(path),
+      notes: /^\/repos\/owner\/repo\/check-runs\/([0-9]+)\/annotations\?per_page=100&page=1$/.exec(path),
+    };
+    const read = worldReadLabel(method, path, body, match);
     reads.push(read);
-    if (read === fail) {
-      throw new Error(`${read} failed`);
-    }
-    if (listing) {
-      return { workflow_runs: runs.flatMap((run, i) => (run.lane === listing[1] ? [{ id: i + 1, head_sha: run.sha, created_at: run.created, head_repository: run.repo && { full_name: run.repo } }] : [])) };
-    }
-    if (jobs) {
-      const run = runs[Number(jobs[1]) - 1];
-      return { jobs: [{ id: Number(jobs[1]), name: run.job, completed_at: run.at }] };
-    }
-    if (notes) {
-      return runs[Number(notes[1]) - 1].notes;
-    }
-    if (compare) {
-      assert.equal(compare[1], TIP);
-      if (!(compare[2] in answers)) {
-        throw new Error("no such commit");
-      }
-      const answer = history(compare[2], answers[compare[2]]);
-      if (!Array.isArray(answer?.commits)) return answer;
-      const page = Number(compare[3] ?? 0);
-      return { ...answer, commits: page ? answer.commits.slice((page - 1) * 100, page * 100) : answer.commits.slice(0, 250) };
-    }
-    if (read === "pull") {
-      assert.deepEqual(body.variables, { owner: "owner", name: "repo", number: 99 });
-      return {
-        data: {
-          repository: {
-            pullRequest: { createdAt: created, baseRefName: base, headRefName: "fix/cost", closingIssuesReferences: { totalCount: closing.length, nodes: closing } },
-          },
-        },
-      };
-    }
-    if (read === "edited") {
-      assert.deepEqual(body.variables, { id: "IC_7" });
-      return { data: { node: node === undefined ? { lastEditedAt: null } : node } };
-    }
-    if (read === "GET /repos/owner/repo/issues/40") {
-      return target;
-    }
-    assert.equal(read, "GET /repos/owner/repo/issues/comments/7");
-    return row;
+    if (read === fail) throw new Error(`${read} failed`);
+    return worldFallbackResponse(ctx, read, body, match);
   };
   return { github, reads };
 }
@@ -1317,58 +1319,80 @@ const UNGATED_CARRIES = new Set([
 const treeOf = (entries, extra = {}) => ({ truncated: false, tree: entries.map(([path, mode = "100644"]) => ({ path, mode, type: "blob", sha: "b".repeat(40) })), ...extra });
 const FILES_AT = [["docs/base.md"], [".github/actions/collect-base-activity/collect-base-activity.test.mjs"], [".github/actions/request-lane-token/live-config.test.mjs"], ["scripts/helper.sh"], ["scripts/lib.mjs"]];
 const trees = (head = treeOf(FILES_AT), base = treeOf(FILES_AT)) => ({ [HEAD]: head, [MB_HEAD]: base });
-const liftWorld = ({
-  reviews = [review("APPROVED", OLD)],
-  compares = { [OLD]: atOld(), [HEAD]: merged([HELD_PATCH]) },
-  across = ranges(),
-  modes = trees(),
-  base = "main",
-  defaultBranch = "main",
-  fork = false,
-  timeline = [],
-  bases = { [MAIN]: "ahead" },
-  tip = TIP,
-  changed = null,
-  events = [],
-  activity = [push(HEAD, "2026-10-27T23:32:00Z"), push(OLD, "2026-10-27T23:00:00Z")],
-  fail = "",
-  diffs = {},
-} = {}) => {
+function liftDiffAnswer(path, diffs) {
+  const [, from, head] = /^\/repos\/owner\/repo\/compare\/([0-9a-f]{40})\.\.\.([0-9a-f]{40})$/.exec(path) ?? [];
+  const key = from === TIP ? head : `${from}...${head}`;
+  if (key in diffs) return diffs[key];
+  throw new Error(`unexpected diff read ${path}`);
+}
+
+function liftPagedListAnswer(ctx, path) {
+  if (path.startsWith("/repos/owner/repo/pulls/99/reviews?")) return { hit: true, value: path.endsWith("page=1") ? ctx.reviews : [] };
+  if (path.startsWith("/repos/owner/repo/issues/99/events?")) return { hit: true, value: path.endsWith("page=1") ? ctx.events : [] };
+  if (path.startsWith("/repos/owner/repo/issues/99/timeline?")) return { hit: true, value: path.endsWith("page=1") ? ctx.timeline : [] };
+  if (path === "/repos/owner/repo/activity?ref=refs%2Fheads%2Ffix%2Fcost&direction=desc&per_page=100") return { hit: true, value: ctx.activity };
+  return { hit: false };
+}
+
+function liftStaticAnswer(ctx, path) {
+  if (path === "/repos/owner/repo/pulls/99") {
+    return { hit: true, value: { head: { sha: HEAD, ref: "fix/cost", repo: { full_name: ctx.fork ? "someone/repo" : REPO } }, base: { ref: ctx.base }, changed_files: ctx.changed ?? ctx.compares[HEAD]?.files?.length } };
+  }
+  if (path === "/repos/owner/repo") {
+    if (ctx.defaultBranch === null) throw new Error("the repository did not read");
+    return { hit: true, value: { full_name: REPO, default_branch: ctx.defaultBranch } };
+  }
+  if (path === `/repos/owner/repo/git/ref/heads/${ctx.base}`) {
+    return { hit: true, value: { ref: `refs/heads/${ctx.base}`, object: { type: "commit", sha: ctx.tip } } };
+  }
+  const tree = /^\/repos\/owner\/repo\/git\/trees\/([0-9a-f]{40})\?recursive=1$/.exec(path);
+  if (tree && tree[1] in ctx.modes) return { hit: true, value: ctx.modes[tree[1]] };
+  return liftPagedListAnswer(ctx, path);
+}
+
+function liftCompareAnswer(ctx, path, page) {
+  const cut = (answer) =>
+    Array.isArray(answer?.commits) ? { ...answer, commits: page ? answer.commits.slice((page - 1) * 100, page * 100) : answer.commits.slice(0, 250) } : answer;
+  const parent = new RegExp(`^/repos/owner/repo/compare/([0-9a-f]{40})\\.\\.\\.${TIP}$`).exec(path);
+  if (parent) return { status: ctx.bases[parent[1]] ?? "diverged" };
+  const compare = new RegExp(`^/repos/owner/repo/compare/${TIP}\\.\\.\\.([0-9a-f]{40})$`).exec(path);
+  if (compare && compare[1] in ctx.compares) return cut(ctx.compares[compare[1]]);
+  const range = /^\/repos\/owner\/repo\/compare\/([0-9a-f]{40}\.\.\.[0-9a-f]{40})$/.exec(path);
+  if (range && range[1] in ctx.across) return cut(ctx.across[range[1]]);
+  throw new Error(`unexpected read ${path}`);
+}
+
+const liftWorld = (ctx = {}) => {
+  const opts = {
+    reviews: [review("APPROVED", OLD)],
+    compares: { [OLD]: atOld(), [HEAD]: merged([HELD_PATCH]) },
+    across: ranges(),
+    modes: trees(),
+    base: "main",
+    defaultBranch: "main",
+    fork: false,
+    timeline: [],
+    bases: { [MAIN]: "ahead" },
+    tip: TIP,
+    changed: null,
+    events: [],
+    activity: [push(HEAD, "2026-10-27T23:32:00Z"), push(OLD, "2026-10-27T23:00:00Z")],
+    fail: "",
+    diffs: {},
+    ...ctx,
+  };
   const reads = [];
-  const github = async (method, path, body, headers = {}) => {
+  const github = async (method, path, _body, headers = {}) => {
     reads.push(headers.Accept === DIFF ? `diff ${path}` : path);
     assert.equal(method, "GET");
-    if (fail && path.includes(fail)) throw new Error(`${fail} failed`);
-    if (headers.Accept === DIFF) {
-      const [, from, head] = /^\/repos\/owner\/repo\/compare\/([0-9a-f]{40})\.\.\.([0-9a-f]{40})$/.exec(path) ?? [];
-      const key = from === TIP ? head : `${from}...${head}`;
-      if (key in diffs) return diffs[key];
-      throw new Error(`unexpected diff read ${path}`);
-    }
+    if (opts.fail && path.includes(opts.fail)) throw new Error(`${opts.fail} failed`);
+    if (headers.Accept === DIFF) return liftDiffAnswer(path, opts.diffs);
     const paged = /^(\/repos\/owner\/repo\/compare\/[^?]+)\?per_page=100&page=([0-9]+)$/.exec(path);
     const page = paged ? Number(paged[2]) : 0;
-    if (paged) path = paged[1];
-    const cut = (answer) =>
-      Array.isArray(answer?.commits) ? { ...answer, commits: page ? answer.commits.slice((page - 1) * 100, page * 100) : answer.commits.slice(0, 250) } : answer;
-    if (path === "/repos/owner/repo/pulls/99") return { head: { sha: HEAD, ref: "fix/cost", repo: { full_name: fork ? "someone/repo" : REPO } }, base: { ref: base }, changed_files: changed ?? compares[HEAD]?.files?.length };
-    if (path === "/repos/owner/repo") {
-      if (defaultBranch === null) throw new Error("the repository did not read");
-      return { full_name: REPO, default_branch: defaultBranch };
-    }
-    if (path === `/repos/owner/repo/git/ref/heads/${base}`) return { ref: `refs/heads/${base}`, object: { type: "commit", sha: tip } };
-    const tree = /^\/repos\/owner\/repo\/git\/trees\/([0-9a-f]{40})\?recursive=1$/.exec(path);
-    if (tree && tree[1] in modes) return modes[tree[1]];
-    if (path.startsWith("/repos/owner/repo/pulls/99/reviews?")) return path.endsWith("page=1") ? reviews : [];
-    if (path.startsWith("/repos/owner/repo/issues/99/events?")) return path.endsWith("page=1") ? events : [];
-    if (path.startsWith("/repos/owner/repo/issues/99/timeline?")) return path.endsWith("page=1") ? timeline : [];
-    if (path === "/repos/owner/repo/activity?ref=refs%2Fheads%2Ffix%2Fcost&direction=desc&per_page=100") return activity;
-    const parent = new RegExp(`^/repos/owner/repo/compare/([0-9a-f]{40})\\.\\.\\.${TIP}$`).exec(path);
-    if (parent) return { status: bases[parent[1]] ?? "diverged" };
-    const compare = new RegExp(`^/repos/owner/repo/compare/${TIP}\\.\\.\\.([0-9a-f]{40})$`).exec(path);
-    if (compare && compare[1] in compares) return cut(compares[compare[1]]);
-    const range = /^\/repos\/owner\/repo\/compare\/([0-9a-f]{40}\.\.\.[0-9a-f]{40})$/.exec(path);
-    if (range && range[1] in across) return cut(across[range[1]]);
-    throw new Error(`unexpected read ${path}`);
+    const targetPath = paged ? paged[1] : path;
+    const hit = liftStaticAnswer(opts, targetPath);
+    if (hit.hit) return hit.value;
+    return liftCompareAnswer(opts, targetPath, page);
   };
   return { github, reads };
 };

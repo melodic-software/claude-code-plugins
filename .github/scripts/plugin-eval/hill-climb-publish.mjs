@@ -38,23 +38,27 @@ export function fragmentOf(plugin, skill, branch, patch) {
 
 const rawLines = (raw) => raw.split("\n").filter((line) => line.startsWith(":"));
 
-export function diffRefusal(raw, { plugin, skill, fragment }, holdPath = changesHoldPath) {
+function diffLineRefusal(line, { plugin, skill, fragment }) {
+  const [meta, ...paths] = line.split("\t");
+  const [srcMode, dstMode] = meta.slice(1).split(" ");
+  if (paths.length !== 1) return { error: "a rename or copy" };
+  const [path] = paths;
+  if (path === fragment) {
+    return srcMode !== "000000" || dstMode !== "100644" ? { error: "the fragment is not one new regular file" } : { kind: "fragment" };
+  }
+  if (srcMode !== "100644" || dstMode !== "100644") return { error: "a change that is not an edit to a regular file" };
+  const refusal = pathRefusal(path, plugin, skill) ?? (path.endsWith(".md") ? null : "not a markdown file");
+  return refusal ? { error: `a path ${refusal}` } : { kind: "skill" };
+}
+
+export function diffRefusal(raw, target, holdPath = changesHoldPath) {
   let skillFiles = 0;
   let fragments = 0;
   for (const line of rawLines(raw)) {
-    const [meta, ...paths] = line.split("\t");
-    const [srcMode, dstMode] = meta.slice(1).split(" ");
-    if (paths.length !== 1) return "a rename or copy";
-    const [path] = paths;
-    if (path === fragment) {
-      if (srcMode !== "000000" || dstMode !== "100644") return "the fragment is not one new regular file";
-      fragments++;
-      continue;
-    }
-    if (srcMode !== "100644" || dstMode !== "100644") return "a change that is not an edit to a regular file";
-    const refusal = pathRefusal(path, plugin, skill) ?? (path.endsWith(".md") ? null : "not a markdown file");
-    if (refusal) return `a path ${refusal}`;
-    skillFiles++;
+    const check = diffLineRefusal(line, target);
+    if (check.error) return check.error;
+    if (check.kind === "fragment") fragments++;
+    else skillFiles++;
   }
   if (skillFiles === 0) return "no edit to the skill";
   if (fragments !== 1) return "no changelog fragment";

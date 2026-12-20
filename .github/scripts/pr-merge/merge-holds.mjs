@@ -732,6 +732,31 @@ export function unranHead(activity, ran, decided, at) {
   return gap ? `${gap.after} was pushed after the decided head with no run of every review lane before the decision` : null;
 }
 
+async function collectRunJobNotices({ read, repo, runId, checks, head, cutoff, notices }) {
+  for (const job of await pages(read, `/repos/${repo}/actions/runs/${runId}/jobs?filter=all`, "jobs")) {
+    if (checks.includes(job?.name) && Date.parse(job.completed_at) < cutoff) {
+      notices.push(...costNotices(await pages(read, `/repos/${repo}/check-runs/${job.id}/annotations`), head, job.completed_at));
+    }
+  }
+}
+
+async function collectLaneNotices({ read, repo, branch, base, cutoff, vetted, file, checks, notices }) {
+  const runs = await pages(read, `/repos/${repo}/actions/workflows/${file}/runs?event=pull_request&branch=${encodeURIComponent(branch)}`, "workflow_runs");
+  const heads = [];
+  for (const run of runs) {
+    if (run?.head_repository?.full_name !== repo || !(Date.parse(run.created_at) < cutoff)) continue;
+    const head = String(run.head_sha ?? "");
+    if (!isSha(head)) return null;
+    heads.push(head);
+    if (!vetted.has(head)) {
+      if ((await laneChangeIn(read, repo, await read("GET", `/repos/${repo}/compare/${base}...${head}`), head)) !== null) return null;
+      vetted.add(head);
+    }
+    await collectRunJobNotices({ read, repo, runId: run.id, checks, head, cutoff, notices });
+  }
+  return heads;
+}
+
 async function noticedHead(read, repo, branch, base, at) {
   const cutoff = Date.parse(at);
   if (!Number.isFinite(cutoff) || typeof branch !== "string" || !BRANCH.test(branch)) {
@@ -741,30 +766,9 @@ async function noticedHead(read, repo, branch, base, at) {
   const vetted = new Set();
   const ran = [];
   for (const [file, checks] of REVIEW_LANES) {
-    const runs = await pages(read, `/repos/${repo}/actions/workflows/${file}/runs?event=pull_request&branch=${encodeURIComponent(branch)}`, "workflow_runs");
-    const heads = [];
+    const heads = await collectLaneNotices({ read, repo, branch, base, cutoff, vetted, file, checks, notices });
+    if (heads === null) return null;
     ran.push(heads);
-    for (const run of runs) {
-      if (run?.head_repository?.full_name !== repo || !(Date.parse(run.created_at) < cutoff)) {
-        continue;
-      }
-      const head = String(run.head_sha ?? "");
-      if (!isSha(head)) {
-        return null;
-      }
-      heads.push(head);
-      if (!vetted.has(head)) {
-        if ((await laneChangeIn(read, repo, await read("GET", `/repos/${repo}/compare/${base}...${head}`), head)) !== null) {
-          return null;
-        }
-        vetted.add(head);
-      }
-      for (const job of await pages(read, `/repos/${repo}/actions/runs/${run.id}/jobs?filter=all`, "jobs")) {
-        if (checks.includes(job?.name) && Date.parse(job.completed_at) < cutoff) {
-          notices.push(...costNotices(await pages(read, `/repos/${repo}/check-runs/${job.id}/annotations`), head, job.completed_at));
-        }
-      }
-    }
   }
   const decided = decidedHead(notices, at);
   if (decided === null) {
@@ -862,8 +866,10 @@ export const wholeCommits = async (read, path, answer) =>
 const capDiffs = async (github, repo, ranges, compares) =>
   compares.some(needsDiff) ? Promise.all(ranges.map((range) => github("GET", `/repos/${repo}/compare/${range}`, undefined, { Accept: DIFF }))) : null;
 
-export function diffFiles(text) {
-  if (typeof text !== "string") return null;
+const DIFF_HEADER_RE =
+  /^(old mode|new mode|new file mode|deleted file mode|rename from|rename to|copy from|copy to|similarity index|dissimilarity index|index|---|\+\+\+|Binary files|GIT binary patch)(?: (.*))?$/;
+
+function splitDiffSections(text) {
   const lines = text.split("\n");
   if (lines.at(-1) === "") lines.pop();
   const sections = [];
@@ -872,44 +878,71 @@ export function diffFiles(text) {
     else if (sections.length) sections.at(-1).push(line);
     else return null;
   }
+  return sections;
+}
+
+function applyDiffPathHeader(key, value, sides) {
+  const path = value?.includes(" ") ? value.replace(/\t$/, "") : value;
+  const prefix = key === "---" ? "a/" : "b/";
+  if (path !== "/dev/null" && !path?.startsWith(prefix)) return false;
+  if (path !== "/dev/null") sides[key === "---" ? "old" : "new"] = path.slice(2);
+  return true;
+}
+
+function applyDiffRenameHeader(key, value, file, sides) {
+  if (!value || value.startsWith('"')) return false;
+  file.status = key.startsWith("rename") ? "renamed" : "copied";
+  sides[key.endsWith("from") ? "from" : "to"] = value;
+  return true;
+}
+
+function applyDiffHeaderLine(line, file, sides) {
+  const [, key, value] = DIFF_HEADER_RE.exec(line) ?? [];
+  if (key === undefined) return "invalid";
+  if (key.endsWith("mode")) file.modes.push(line);
+  if (key === "new file mode") file.status = "added";
+  if (key === "deleted file mode") file.status = "removed";
+  if (/^(rename|copy) /.test(key) && !applyDiffRenameHeader(key, value, file, sides)) return "invalid";
+  if ((key === "---" || key === "+++") && !applyDiffPathHeader(key, value, sides)) return "invalid";
+  return key === "Binary files" || key === "GIT binary patch" ? "binary" : "ok";
+}
+
+function symmetricDiffName(names) {
+  const half = (names.length - 5) / 2;
+  const same = names.slice(2, 2 + half);
+  return names === `a/${same} b/${same}` && !same.startsWith('"') ? same : undefined;
+}
+
+function parseDiffSection(names, rest) {
+  const file = { status: "modified", modes: [] };
+  const sides = {};
+  let at = 0;
+  let binary = false;
+  for (; at < rest.length && !rest[at].startsWith("@@"); at += 1) {
+    const kind = applyDiffHeaderLine(rest[at], file, sides);
+    if (kind === "invalid") return null;
+    if (kind === "binary") {
+      binary = true;
+      at = rest.length;
+    }
+  }
+  file.filename = sides.to ?? sides.new ?? sides.old ?? symmetricDiffName(names);
+  if (typeof file.filename !== "string") return null;
+  if (sides.from !== undefined) file.previous_filename = sides.from;
+  const hunks = binary ? [] : rest.slice(at);
+  if (!binary) file.patch = hunks.join("\n");
+  if (!hunks.length && file.status === "modified" && file.modes.length) file.status = "changed";
+  return file;
+}
+
+export function diffFiles(text) {
+  if (typeof text !== "string") return null;
+  const sections = splitDiffSections(text);
+  if (sections === null) return null;
   const files = [];
   for (const [names, ...rest] of sections) {
-    const file = { status: "modified", modes: [] };
-    const sides = {};
-    let at = 0;
-    for (; at < rest.length && !rest[at].startsWith("@@"); at += 1) {
-      const line = rest[at];
-      const [, key, value] = /^(old mode|new mode|new file mode|deleted file mode|rename from|rename to|copy from|copy to|similarity index|dissimilarity index|index|---|\+\+\+|Binary files|GIT binary patch)(?: (.*))?$/.exec(line) ?? [];
-      if (key === undefined) return null;
-      if (key.endsWith("mode")) file.modes.push(line);
-      if (key === "new file mode") file.status = "added";
-      if (key === "deleted file mode") file.status = "removed";
-      if (/^(rename|copy) /.test(key)) {
-        if (!value || value.startsWith('"')) return null;
-        file.status = key.startsWith("rename") ? "renamed" : "copied";
-        sides[key.endsWith("from") ? "from" : "to"] = value;
-      }
-      if (key === "---" || key === "+++") {
-        const path = value?.includes(" ") ? value.replace(/\t$/, "") : value;
-        const prefix = key === "---" ? "a/" : "b/";
-        if (path !== "/dev/null" && !path?.startsWith(prefix)) return null;
-        if (path !== "/dev/null") sides[key === "---" ? "old" : "new"] = path.slice(2);
-      }
-      if (key === "Binary files" || key === "GIT binary patch") {
-        at = rest.length;
-        file.binary = true;
-      }
-    }
-    const half = (names.length - 5) / 2;
-    const same = names.slice(2, 2 + half);
-    const symmetric = names === `a/${same} b/${same}` && !same.startsWith('"') ? same : undefined;
-    file.filename = sides.to ?? sides.new ?? sides.old ?? symmetric;
-    if (typeof file.filename !== "string") return null;
-    if (sides.from !== undefined) file.previous_filename = sides.from;
-    const hunks = file.binary ? [] : rest.slice(at);
-    if (!file.binary) file.patch = hunks.join("\n");
-    if (!hunks.length && file.status === "modified" && file.modes.length) file.status = "changed";
-    delete file.binary;
+    const file = parseDiffSection(names, rest);
+    if (file === null) return null;
     files.push(file);
   }
   return files;
@@ -1068,17 +1101,52 @@ export function liftsOf(reviews, humans, dismissed = new Map()) {
   });
 }
 
-export async function liftersOf(github, repo, number, head, ...rest) {
-  let humans;
-  let holdPaths;
-  let mainTip;
+function parseLiftersOptions(rest) {
   if (rest.length === 1 && !(rest[0] instanceof Set) && rest[0] && typeof rest[0] === "object") {
-    ({ humans, holdPaths, mainTip } = rest[0]);
-  } else {
-    let opts;
-    [humans, holdPaths, opts = {}] = rest;
-    ({ mainTip } = opts ?? {});
+    return { humans: rest[0].humans, holdPaths: rest[0].holdPaths, mainTip: rest[0].mainTip };
   }
+  const [humans, holdPaths, opts = {}] = rest;
+  return { humans, holdPaths, mainTip: opts?.mainTip };
+}
+
+function makeLiftReaders(github, repo) {
+  const compares = new Map();
+  const compare = async (range) => {
+    if (!compares.has(range)) compares.set(range, await github("GET", `/repos/${repo}/compare/${range}`));
+    return compares.get(range);
+  };
+  const whole = async (range) => wholeCommits((path) => github("GET", path), `/repos/${repo}/compare/${range}`, await compare(range));
+  const treeReads = new Map();
+  const tree = async (sha) => {
+    if (!treeReads.has(sha)) treeReads.set(sha, await github("GET", `/repos/${repo}/git/trees/${sha}?recursive=1`));
+    return treeReads.get(sha);
+  };
+  return { compare, whole, tree };
+}
+
+async function evaluateCarryLift({ github, repo, pull, head, tip, sha, dismissal, holdPaths, readers }) {
+  const sha40 = (value) => (isSha(value) ? value : null);
+  const [then, now] = [await readers.whole(`${tip}...${sha}`), await readers.whole(`${tip}...${head}`)];
+  const diffs = await capDiffs(github, repo, [`${tip}...${sha}`, `${tip}...${head}`], [then, now]);
+  const listed = diffs ? diffFiles(diffs[1])?.length : now?.files?.length;
+  if (!Array.isArray(now?.files) || listed !== pull.changed_files) return false;
+  const inBase = await baseParents(readers.compare, tip, then, now);
+  let [merges, based, trees, mergeDiffs] = [null, null, null, null];
+  const [from, to] = [sha40(then?.merge_base_commit?.sha), sha40(now?.merge_base_commit?.sha)];
+  if (baseMergesOnly(then, now, sha, inBase) && !sameNetChange(then, now, diffs) && from && to) {
+    [merges, based] = [await readers.whole(`${sha}...${head}`), await readers.whole(`${from}...${to}`)];
+    mergeDiffs = await capDiffs(github, repo, [`${sha}...${head}`, `${from}...${to}`], [merges, based]);
+    trees = [await readers.tree(head), await readers.tree(to)];
+  }
+  if (approvalCarry(then, now, sha, inBase, { merges, based, dismissal, trees, diffs, mergeDiffs })) return true;
+  if (holdPaths === undefined) return false;
+  if (merges === null) merges = await readers.whole(`${sha}...${head}`).catch(() => null);
+  if (mergeDiffs === null && merges !== null) mergeDiffs = await capDiffs(github, repo, [`${sha}...${head}`], [merges]).catch(() => null);
+  return approvalCarry(then, now, sha, inBase, { merges, based, dismissal, trees, holdPaths, diffs, mergeDiffs });
+}
+
+export async function liftersOf(github, repo, number, head, ...rest) {
+  const { humans, holdPaths, mainTip } = parseLiftersOptions(rest);
   try {
     const pull = await github("GET", `/repos/${repo}/pulls/${number}`);
     const base = pull?.base?.ref;
@@ -1090,48 +1158,14 @@ export async function liftersOf(github, repo, number, head, ...rest) {
     const lifts = liftsOf(reviews, humans, dismissed);
     const carrying = lifts.some(({ sha }) => sha !== head) && (await github("GET", `/repos/${repo}`))?.default_branch === base;
     const tip = carrying ? await baseTip(github, repo, base, mainTip) : null;
-    const compares = new Map();
-    const compare = async (range) => {
-      if (!compares.has(range)) compares.set(range, await github("GET", `/repos/${repo}/compare/${range}`));
-      return compares.get(range);
-    };
-    const whole = async (range) => wholeCommits((path) => github("GET", path), `/repos/${repo}/compare/${range}`, await compare(range));
-    const treeReads = new Map();
-    const tree = async (sha) => {
-      if (!treeReads.has(sha)) treeReads.set(sha, await github("GET", `/repos/${repo}/git/trees/${sha}?recursive=1`));
-      return treeReads.get(sha);
-    };
-    const sha40 = (value) => (isSha(value) ? value : null);
+    const readers = makeLiftReaders(github, repo);
     const lifters = new Set();
     for (const { login, sha, dismissal } of lifts) {
       if (sha === head) {
         if (dismissal === null) lifters.add(login);
-        continue;
-      }
-      if (!carrying) continue;
-      const [then, now] = [await whole(`${tip}...${sha}`), await whole(`${tip}...${head}`)];
-      const diffs = await capDiffs(github, repo, [`${tip}...${sha}`, `${tip}...${head}`], [then, now]);
-      const listed = diffs ? diffFiles(diffs[1])?.length : now?.files?.length;
-      if (!Array.isArray(now?.files) || listed !== pull.changed_files) continue;
-      const inBase = await baseParents(compare, tip, then, now);
-      let [merges, based, trees, mergeDiffs] = [null, null, null, null];
-      const [from, to] = [sha40(then?.merge_base_commit?.sha), sha40(now?.merge_base_commit?.sha)];
-      if (baseMergesOnly(then, now, sha, inBase) && !sameNetChange(then, now, diffs) && from && to) {
-        [merges, based] = [await whole(`${sha}...${head}`), await whole(`${from}...${to}`)];
-        mergeDiffs = await capDiffs(github, repo, [`${sha}...${head}`, `${from}...${to}`], [merges, based]);
-        trees = [await tree(head), await tree(to)];
-      }
-      if (approvalCarry(then, now, sha, inBase, { merges, based, dismissal, trees, diffs, mergeDiffs })) {
+      } else if (carrying && (await evaluateCarryLift({ github, repo, pull, head, tip, sha, dismissal, holdPaths, readers }))) {
         lifters.add(login);
-        continue;
       }
-      if (holdPaths !== undefined && merges === null) {
-        merges = await whole(`${sha}...${head}`).catch(() => null);
-      }
-      if (holdPaths !== undefined && mergeDiffs === null && merges !== null) {
-        mergeDiffs = await capDiffs(github, repo, [`${sha}...${head}`], [merges]).catch(() => null);
-      }
-      if (holdPaths !== undefined && approvalCarry(then, now, sha, inBase, { merges, based, dismissal, trees, holdPaths, diffs, mergeDiffs })) lifters.add(login);
     }
     return { lifters: [...lifters].sort() };
   } catch {
@@ -1179,22 +1213,96 @@ async function carries({ github, actions, repo, comment, head, base, branch, num
   }
 }
 
-export async function costDecision(github, repo, number, body, ...rest) {
-  let humans;
-  let head;
-  let actions = github;
-  let missing = null;
+function parseCostDecisionOptions(rest, github) {
   if (rest.length === 1 && !(rest[0] instanceof Set) && rest[0] && typeof rest[0] === "object") {
-    ({ humans, head, actions = github, missing = null } = rest[0]);
-  } else {
-    [humans, head, actions = github, missing = null] = rest;
+    const { humans, head, actions = github, missing = null } = rest[0];
+    return { humans, head, actions, missing };
   }
+  const [humans, head, actions = github, missing = null] = rest;
+  return { humans, head, actions, missing };
+}
+
+function linkedIssueOf(pull, body, repo) {
+  const closing = pull?.closingIssuesReferences;
+  const refs = closing?.totalCount === 0 ? refsIssue(body) : null;
+  if (refs !== null) return { issue: refs, refs, checked: false };
+  const sole =
+    closing?.totalCount === 1 &&
+    closing.nodes?.length === 1 &&
+    String(closing.nodes[0]?.repository?.nameWithOwner).toLowerCase() === repo.toLowerCase()
+      ? closing.nodes[0].number
+      : null;
+  return { issue: sole, refs: null, checked: true };
+}
+
+function isValidDecisionComment(comment, { target, number, opened, humans }) {
+  if (
+    !String(comment?.issue_url ?? "").endsWith(`/issues/${target}`) ||
+    comment.user?.type !== "User" ||
+    comment.performed_via_github_app != null ||
+    !humans.has(comment.user.id) ||
+    !DECISION_LINE.test(String(comment.body ?? "").trimStart())
+  ) {
+    return false;
+  }
+  return target === number || (Date.parse(comment.created_at) > opened && namesPull(comment.body, number));
+}
+
+async function readValidDecisionComment({ github, repo, target, commentId, number, opened, humans }) {
+  try {
+    const comment = await github("GET", `/repos/${repo}/issues/comments/${commentId}`);
+    if (!isValidDecisionComment(comment, { target, number, opened, humans })) return null;
+    const node = (await github("POST", "/graphql", { query: COMMENT_EDITED_QUERY, variables: { id: String(comment.node_id) } }))?.data?.node;
+    return unedited(node) ? comment : null;
+  } catch {
+    return null;
+  }
+}
+
+function pickNewestDecision(decisions) {
+  const at = (d) => {
+    const made = Date.parse(d.comment.created_at);
+    return Number.isNaN(made) ? -Infinity : made;
+  };
+  const newest = (own) => decisions.filter((d) => d.own === own).reduce((best, d) => (best === undefined || at(d) > at(best) ? d : best), undefined);
+  return newest(true) ?? newest(false);
+}
+
+async function verifyRefsIssue(github, repo, refs) {
+  try {
+    const read = await github("GET", `/repos/${repo}/issues/${refs}`);
+    return { ok: true, issue: read?.number === refs && read.pull_request == null ? refs : null };
+  } catch {
+    return { ok: false, issue: null };
+  }
+}
+
+async function collectDecisions({ github, repo, links, number, pull, body, humans }) {
+  const opened = Date.parse(pull?.createdAt);
+  let { issue, refs, checked } = linkedIssueOf(pull, body, repo);
+  const decisions = [];
+  for (const link of links) {
+    const target = Number(link[3]);
+    if (target !== number && target !== issue) continue;
+    if (target !== number && !checked) {
+      const verified = await verifyRefsIssue(github, repo, refs);
+      if (!verified.ok) return null;
+      issue = verified.issue;
+      checked = true;
+      if (issue === null) continue;
+    }
+    const comment = await readValidDecisionComment({ github, repo, target, commentId: link[4], number, opened, humans });
+    if (comment) decisions.push({ link: link[0], comment, own: target === number });
+  }
+  return decisions;
+}
+
+export async function costDecision(github, repo, number, body, ...rest) {
+  const { humans, head, actions, missing } = parseCostDecisionOptions(rest, github);
   const links = [...String(body ?? "").replaceAll(HTML_COMMENT, "").matchAll(DECISION_LINK)].filter(
     (link) => `${link[1]}/${link[2]}`.toLowerCase() === String(repo).toLowerCase(),
   );
-  if (!links.length) {
-    return null;
-  }
+  if (!links.length) return null;
   const [owner, name] = repo.split("/");
   let pull;
   try {
@@ -1202,58 +1310,9 @@ export async function costDecision(github, repo, number, body, ...rest) {
   } catch {
     return null;
   }
-  const opened = Date.parse(pull?.createdAt);
-  const closing = pull?.closingIssuesReferences;
-  const refs = closing?.totalCount === 0 ? refsIssue(body) : null;
-  let issue =
-    refs ??
-    (closing?.totalCount === 1 && closing.nodes?.length === 1 && String(closing.nodes[0]?.repository?.nameWithOwner).toLowerCase() === repo.toLowerCase()
-      ? closing.nodes[0].number
-      : null);
-  let checked = refs === null;
-  const decisions = [];
-  for (const link of links) {
-    const target = Number(link[3]);
-    if (target !== number && target !== issue) {
-      continue;
-    }
-    if (target !== number && !checked) {
-      try {
-        const read = await github("GET", `/repos/${repo}/issues/${refs}`);
-        issue = read?.number === refs && read.pull_request == null ? refs : null;
-      } catch {
-        return null;
-      }
-      checked = true;
-      if (issue === null) {
-        continue;
-      }
-    }
-    try {
-      const comment = await github("GET", `/repos/${repo}/issues/comments/${link[4]}`);
-      if (
-        !String(comment?.issue_url ?? "").endsWith(`/issues/${target}`) ||
-        comment.user?.type !== "User" ||
-        comment.performed_via_github_app != null ||
-        !humans.has(comment.user.id) ||
-        !DECISION_LINE.test(String(comment.body ?? "").trimStart()) ||
-        (target !== number && !(Date.parse(comment.created_at) > opened && namesPull(comment.body, number)))
-      ) {
-        continue;
-      }
-      const node = (await github("POST", "/graphql", { query: COMMENT_EDITED_QUERY, variables: { id: String(comment.node_id) } }))?.data?.node;
-      if (unedited(node)) {
-        decisions.push({ link: link[0], comment, own: target === number });
-      }
-    } catch {
-    }
-  }
-  const at = (d) => {
-    const made = Date.parse(d.comment.created_at);
-    return Number.isNaN(made) ? -Infinity : made;
-  };
-  const newest = (own) => decisions.filter((d) => d.own === own).reduce((best, d) => (best === undefined || at(d) > at(best) ? d : best), undefined);
-  const decision = newest(true) ?? newest(false);
+  const decisions = await collectDecisions({ github, repo, links, number, pull, body, humans });
+  if (decisions === null) return null;
+  const decision = pickNewestDecision(decisions);
   const gaps = decision ? decisionGaps(decision.comment.body) : [];
   missing?.push(...gaps);
   return decision && !gaps.length && (await carries({ github, actions, repo, comment: decision.comment, head, base: pull?.baseRefName, branch: pull?.headRefName, number })) ? decision.link : null;
@@ -1635,31 +1694,137 @@ export function verifyStateCli([number, statusFile] = []) {
   }
 }
 
-export async function main(argv = process.argv.slice(2), { env = process.env, github = fetchGitHub(env) } = {}) {
-  if (argv[0] === "lifters") {
-    return liftersCli(argv.slice(1));
-  }
-  if (argv[0] === "verify-state") {
-    return verifyStateCli(argv.slice(1));
-  }
-  if (argv[0] === "switches") {
-    return switchesCli(argv.slice(1));
-  }
+function parseMainArgs(argv) {
   const [number, bodyFile, discussionFile, filesFile, deniedFile, actorsFile, head, verdictsFile, linkFile, evidenceFile] = argv;
+  if (
+    !/^[1-9][0-9]*$/.test(String(number)) ||
+    !bodyFile ||
+    !discussionFile ||
+    !filesFile ||
+    !deniedFile ||
+    !actorsFile ||
+    !isSha(head)
+  ) {
+    throw new Error(
+      "usage: merge-holds.mjs <number> <body-file> <discussion-file> <files-file> <denied-paths-file> <trusted-actors-file> <head-sha> [<verdicts-file> <link-file> [<evidence-file>]]",
+    );
+  }
+  return { number, bodyFile, discussionFile, filesFile, deniedFile, actorsFile, head, verdictsFile, linkFile, evidenceFile };
+}
+
+function readEvidenceFile(evidenceFile) {
+  if (!evidenceFile) return undefined;
   try {
-    if (
-      !/^[1-9][0-9]*$/.test(String(number)) ||
-      !bodyFile ||
-      !discussionFile ||
-      !filesFile ||
-      !deniedFile ||
-      !actorsFile ||
-      !isSha(head)
-    ) {
-      throw new Error(
-        "usage: merge-holds.mjs <number> <body-file> <discussion-file> <files-file> <denied-paths-file> <trusted-actors-file> <head-sha> [<verdicts-file> <link-file> [<evidence-file>]]",
-      );
-    }
+    return JSON.parse(readFileSync(evidenceFile, "utf8"));
+  } catch {
+    return undefined;
+  }
+}
+
+function resolveUnverifiedReason(records, evidence, head, repo) {
+  const unverified = verdictHold(records, repo);
+  const refused = passRefusalOf(evidence, head);
+  if (refused === STALE) {
+    return `pr-verify's pass on this head is stale (${STALE}): its linked issue changed after pr-verify judged it`;
+  }
+  if (unverified && records.length === 0 && refused) {
+    return `pr-verify's reader refuses this head's pass (${refused})`;
+  }
+  return unverified;
+}
+
+function recordVerifierPassOutcome({ number, unverified, relinked, verifyLifters, lift, unlifted, verifier }) {
+  if (!unverified && !relinked) {
+    console.log(`#${number}: no verifier hold: pr-verify passed this head.`);
+  } else if (!unverified && verifyLifters.length === 0) {
+    unlifted(relinked);
+    verifier.push(`${relinked}; pr-verify does not judge this head again, so push a new head for it to judge, after which enable-auto-merge arms it again${lift}, then re-queue`);
+  } else if (verifyLifters.length) {
+    console.log(`#${number}: no verifier hold: ${verifyLifters.join(", ")} approved this head, which lifts '${unverified}'.`);
+  } else {
+    unlifted(unverified);
+    verifier.push(`${unverified}; wait for pr-verify to pass it, after which enable-auto-merge arms it again${lift}, then re-queue`);
+  }
+}
+
+function recordVerifierFailOutcome({ number, evidence, head, verifyLifters, lift, unlifted, verifier }) {
+  const failed = evidenceHold(evidence, head);
+  if (!failed) {
+    const { refusal } = evidence;
+    console.log(`#${number}: no pr-verify FAIL hold: ${refusal ? `the reader refuses this head only on its pass (${refusal})` : "the reader allows this head"}.`);
+  } else if (verifyLifters.length) {
+    console.log(`#${number}: no pr-verify FAIL hold: ${verifyLifters.join(", ")} approved this head, which lifts '${escape(failed)}'.`);
+  } else {
+    unlifted(failed);
+    verifier.push(`${failed}; push a new head for pr-verify to judge, after which enable-auto-merge arms it again${lift}, then re-queue`);
+  }
+}
+
+function evaluateVerifierHolds({ number, head, body, repo, env, verdictsFile, linkFile, evidenceFile, files, verifyLifters, unlifted }) {
+  const verifier = [];
+  if (!verdictsFile) return verifier;
+  if (baselineOnly(pullAuthor(env.BABYSIT_VERIFY_PULL), files, env.LANES_APP_ID, env.BASELINE_FILE)) {
+    console.log(`#${number}: no verifier hold: ${baselineNote(env.BASELINE_FILE)}.`);
+    console.log(`#${number}: no pr-verify FAIL hold: ${baselineNote(env.BASELINE_FILE)}.`);
+    return verifier;
+  }
+  const records = lines(verdictsFile).map((line) => JSON.parse(line));
+  const evidence = readEvidenceFile(evidenceFile);
+  const unverified = resolveUnverifiedReason(records, evidence, head, env.GITHUB_REPOSITORY);
+  const lift = verifyLifters.length ? `, or ${APPROVAL_LIFTS}` : "";
+  const relinked = unverified || verifyLifters.length ? null : linkFile ? linkOf(linkFile, body, repo) : "its issue link could not be checked against its verifier pass";
+  recordVerifierPassOutcome({ number, unverified, relinked, verifyLifters, lift, unlifted, verifier });
+  recordVerifierFailOutcome({ number, evidence, head, verifyLifters, lift, unlifted, verifier });
+  return verifier;
+}
+
+async function evaluatePinHold({ github, items, head, approved, pinHolds, number, verdictsFile }) {
+  const unpinned = verdictsFile ? pinHold(await withPinEdit(github, items), head) : null;
+  if (unpinned && approved.length) {
+    console.log(`#${number}: no pin hold: ${approved.join(", ")} approved this head, which lifts '${escape(unpinned)}'.`);
+  }
+  const pinHeld = unpinned !== null && approved.length === 0 && pinHolds;
+  if (unpinned !== null && approved.length === 0 && !pinHolds) {
+    console.log(pinOffNote(number, unpinned));
+  }
+  return { unpinned, pinHeld };
+}
+
+function dispatchSubcommand(argv) {
+  if (argv[0] === "lifters") return liftersCli(argv.slice(1));
+  if (argv[0] === "verify-state") return verifyStateCli(argv.slice(1));
+  if (argv[0] === "switches") return switchesCli(argv.slice(1));
+  return undefined;
+}
+
+async function evaluatePathHolds({ github, repo, number, head, files, holdPaths, approved, humans, decision, missing, pathHolds }) {
+  const skipped = pathHolds ? null : pathHoldKind(files, holdPaths);
+  if (skipped) console.log(`#${number}: path holds are off (merge.diff-check.path-holds), so nothing holds it for this: ${escape(skipped.reason)}.`);
+  const held = pathHold(files, holdPaths, pathHolds);
+  const lifted = !approved.length && held && Array.isArray(holdPaths) && isRepo(repo)
+    ? await liftersOf(github, repo, Number(number), head, { humans, holdPaths })
+    : { lifters: [] };
+  const lifters = approved.length ? approved : lifted.lifters;
+  const reasons = holds(files, holdPaths, { lifters, decision, pathHolds, missing });
+  const how = approved.length ? "approved this head" : "approved an earlier head whose every change since is a base merge";
+  if (held && lifters.length && Array.isArray(holdPaths)) {
+    console.log(`#${number}: ${lifters.join(", ")} ${how}, which lifts its hold path (${escape(held)}).`);
+  }
+  return reasons;
+}
+
+function logHoldResults({ number, reasons, verifier, pinHeld, unpinned }) {
+  for (const reason of reasons) console.log(`::error::#${number}: ${escape(reason)}.`);
+  if (pinHeld) console.log(`::error::#${number}: ${escape(unpinned)}.`);
+  for (const reason of verifier) console.log(`::error title=${VERIFIER_TITLE}::#${number}: ${escape(reason)}.`);
+  if (!reasons.length) console.log(`#${number}: no member veto and no hold path.`);
+}
+
+export async function main(argv = process.argv.slice(2), { env = process.env, github = fetchGitHub(env) } = {}) {
+  const sub = dispatchSubcommand(argv);
+  if (sub !== undefined) return sub;
+  try {
+    const { number, bodyFile, discussionFile, filesFile, deniedFile, actorsFile, head, verdictsFile, linkFile, evidenceFile } = parseMainArgs(argv);
     const items = lines(discussionFile).map((line) => fromRest(JSON.parse(line)));
     const changes = lines(filesFile).map((line) => changeOf(JSON.parse(line)));
     const files = changes.flatMap(({ path, previous }) => [path, ...(previous === null ? [] : [previous])]);
@@ -1670,9 +1835,7 @@ export async function main(argv = process.argv.slice(2), { env = process.env, gi
     const repo = String(env.GITHUB_REPOSITORY);
     const missing = [];
     const decision = costHold(files, null) && isRepo(repo) ? await costDecision(github, repo, Number(number), body, { humans, head, actions: github, missing }) : null;
-    if (decision) {
-      console.log(`#${number}: ${decision} records the owner's cost decision, which lifts its cost hold.`);
-    }
+    if (decision) console.log(`#${number}: ${decision} records the owner's cost decision, which lifts its cost hold.`);
     const pathHolds = switchOn(env.PATH_HOLDS);
     const pinHolds = switchOn(env.PIN_HOLDS);
     const verifyLifters = switchOn(env.VERIFY_APPROVAL_LIFT) ? approved : [];
@@ -1681,86 +1844,10 @@ export async function main(argv = process.argv.slice(2), { env = process.env, gi
         console.log(`#${number}: approval lifts are off (merge.verify-approval-lift), so ${approved.join(", ")}'s approval of this head lifts nothing: ${escape(reason)}.`);
       }
     };
-    const skipped = pathHolds ? null : pathHoldKind(files, holdPaths);
-    if (skipped) {
-      console.log(`#${number}: path holds are off (merge.diff-check.path-holds), so nothing holds it for this: ${escape(skipped.reason)}.`);
-    }
-    const held = pathHold(files, holdPaths, pathHolds);
-    let lifted = { lifters: [] };
-    if (!approved.length && held && Array.isArray(holdPaths) && isRepo(repo)) {
-      lifted = await liftersOf(github, repo, Number(number), head, { humans, holdPaths });
-    }
-    const lifters = approved.length ? approved : lifted.lifters;
-    const reasons = holds(files, holdPaths, { lifters, decision, pathHolds, missing });
-    const how = approved.length ? "approved this head" : "approved an earlier head whose every change since is a base merge";
-    if (held && lifters.length && Array.isArray(holdPaths)) {
-      console.log(`#${number}: ${lifters.join(", ")} ${how}, which lifts its hold path (${escape(held)}).`);
-    }
-    const verifier = [];
-    if (verdictsFile && baselineOnly(pullAuthor(env.BABYSIT_VERIFY_PULL), files, env.LANES_APP_ID, env.BASELINE_FILE)) {
-      console.log(`#${number}: no verifier hold: ${baselineNote(env.BASELINE_FILE)}.`);
-      console.log(`#${number}: no pr-verify FAIL hold: ${baselineNote(env.BASELINE_FILE)}.`);
-    } else if (verdictsFile) {
-      const records = lines(verdictsFile).map((line) => JSON.parse(line));
-      let unverified = verdictHold(records, env.GITHUB_REPOSITORY);
-      let evidence;
-      if (evidenceFile) {
-        try {
-          evidence = JSON.parse(readFileSync(evidenceFile, "utf8"));
-        } catch {
-          evidence = undefined;
-        }
-      }
-      const refused = passRefusalOf(evidence, head);
-      if (refused === STALE) {
-        unverified = `pr-verify's pass on this head is stale (${STALE}): its linked issue changed after pr-verify judged it`;
-      } else if (unverified && records.length === 0 && refused) {
-        unverified = `pr-verify's reader refuses this head's pass (${refused})`;
-      }
-      const lift = verifyLifters.length ? `, or ${APPROVAL_LIFTS}` : "";
-      const relinked = unverified || verifyLifters.length ? null : linkFile ? linkOf(linkFile, body, repo) : "its issue link could not be checked against its verifier pass";
-      if (!unverified && !relinked) {
-        console.log(`#${number}: no verifier hold: pr-verify passed this head.`);
-      } else if (!unverified && verifyLifters.length === 0) {
-        unlifted(relinked);
-        verifier.push(`${relinked}; pr-verify does not judge this head again, so push a new head for it to judge, after which enable-auto-merge arms it again${lift}, then re-queue`);
-      } else if (verifyLifters.length) {
-        console.log(`#${number}: no verifier hold: ${verifyLifters.join(", ")} approved this head, which lifts '${unverified}'.`);
-      } else {
-        unlifted(unverified);
-        verifier.push(`${unverified}; wait for pr-verify to pass it, after which enable-auto-merge arms it again${lift}, then re-queue`);
-      }
-      const failed = evidenceHold(evidence, head);
-      if (!failed) {
-        const { refusal } = evidence;
-        console.log(`#${number}: no pr-verify FAIL hold: ${refusal ? `the reader refuses this head only on its pass (${refusal})` : "the reader allows this head"}.`);
-      } else if (verifyLifters.length) {
-        console.log(`#${number}: no pr-verify FAIL hold: ${verifyLifters.join(", ")} approved this head, which lifts '${escape(failed)}'.`);
-      } else {
-        unlifted(failed);
-        verifier.push(`${failed}; push a new head for pr-verify to judge, after which enable-auto-merge arms it again${lift}, then re-queue`);
-      }
-    }
-    const unpinned = verdictsFile ? pinHold(await withPinEdit(github, items), head) : null;
-    if (unpinned && approved.length) {
-      console.log(`#${number}: no pin hold: ${approved.join(", ")} approved this head, which lifts '${escape(unpinned)}'.`);
-    }
-    const pinHeld = unpinned !== null && approved.length === 0 && pinHolds;
-    if (unpinned !== null && approved.length === 0 && !pinHolds) {
-      console.log(pinOffNote(number, unpinned));
-    }
-    for (const reason of reasons) {
-      console.log(`::error::#${number}: ${escape(reason)}.`);
-    }
-    if (pinHeld) {
-      console.log(`::error::#${number}: ${escape(unpinned)}.`);
-    }
-    for (const reason of verifier) {
-      console.log(`::error title=${VERIFIER_TITLE}::#${number}: ${escape(reason)}.`);
-    }
-    if (!reasons.length) {
-      console.log(`#${number}: no member veto and no hold path.`);
-    }
+    const reasons = await evaluatePathHolds({ github, repo, number, head, files, holdPaths, approved, humans, decision, missing, pathHolds });
+    const verifier = evaluateVerifierHolds({ number, head, body, repo, env, verdictsFile, linkFile, evidenceFile, files, verifyLifters, unlifted });
+    const { unpinned, pinHeld } = await evaluatePinHold({ github, items, head, approved, pinHolds, number, verdictsFile });
+    logHoldResults({ number, reasons, verifier, pinHeld, unpinned });
     return reasons.length || verifier.length || pinHeld ? 1 : 0;
   } catch (error) {
     console.log(`::error::merge-holds: ${String(error?.message ?? error).replaceAll(/[\r\n%]/g, " ")}`);

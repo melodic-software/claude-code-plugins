@@ -139,6 +139,81 @@ async function noteUnreported(call, repo, { log, run, unreported, summary }) {
   return { posted: false, summary: `${summary} Noted ${unreported.length} unreported red ${unreported.length === 1 ? "run" : "runs"} on #${log.number}.` };
 }
 
+async function buildRangeRows({ call, repo, env, run, runUrl, runs, base, verdict }) {
+  let range = null;
+  let commits = [];
+  if (base) {
+    const compare = await call("GET", `/repos/${repo}/compare/${base.sha}...${env.RUN_SHA}`);
+    commits = (compare?.commits ?? []).map((c) => ({
+      sha: c.sha,
+      parent: c.parents?.[0]?.sha,
+      message: c.commit?.message ?? "",
+      committedAt: c.commit?.committer?.date ?? "",
+    }));
+    range = firstParentRange(base.sha, env.RUN_SHA, commits, 25);
+  }
+  const statuses = { [env.RUN_SHA]: "red" };
+  const rows = [];
+  for (const sha of range ?? []) {
+    const commit = commits.find((c) => c.sha === sha);
+    const number = Number(/\(#(\d+)\)$/.exec(firstLine(commit.message))?.[1]) || null;
+    const own = newest(runs.filter((r) => r.head_sha === sha));
+    if (sha !== env.RUN_SHA) {
+      statuses[sha] = commitStatus(own && { conclusion: own.conclusion, ...(await attempts(call, repo, own)) }, verdict.checks);
+    }
+    rows.push({
+      sha,
+      number,
+      enqueuer: number ? await enqueuer(call, repo, number) : "",
+      status: statuses[sha],
+      evidence: sha === env.RUN_SHA ? `${runUrl}/attempts/${run.run_attempt}` : own && `${own.html_url} (${own.conclusion})`,
+    });
+  }
+  return { range, commits, statuses, rows };
+}
+
+async function decideCulpritRevert({ call, repo, attribution, rows, commits, agentIdentity, config, now, markers, canary, revertApplies, runUrl }) {
+  if (!attribution?.culprit) return { culprit: null, decision: null, revert: null };
+  const row = rows.find((r) => r.sha === attribution.culprit);
+  const commit = commits.find((c) => c.sha === attribution.culprit);
+  const pull = row.number ? await call("GET", `/repos/${repo}/pulls/${row.number}`) : null;
+  const culprit = {
+    sha: row.sha,
+    number: row.number,
+    enqueuer: row.enqueuer,
+    message: commit.message,
+    labels: (pull?.labels ?? []).map((l) => l.name),
+    mergedAt: pull?.merged_at ?? commit.committedAt,
+  };
+  const reverts = (await call("GET", `/repos/${repo}/issues?state=all&labels=auto-revert&sort=created&direction=desc&per_page=100`)) ?? [];
+  const ownReverts = reverts.filter((i) => i.pull_request && (i.user?.login ?? "").toLowerCase() === agentIdentity.toLowerCase());
+  const since = Date.parse(now) - DAY_MS;
+  const decided = markers.filter((m) => m.match[4] === "auto-revert");
+  const culpritTag = revertMarker(culprit.sha);
+  const decision = decide({
+    culprit,
+    agentIdentity,
+    config,
+    now,
+    revertsToday: countRevertsToday({ ownReverts, decided, since }),
+    culpritDecided: decided.some((m) => m.match[3] === culprit.sha) || ownReverts.some((i) => (i.body ?? "").includes(culpritTag)),
+    platformFault: canary ? `canary record #${canary.number} is open on a merge in the range` : null,
+    revertApplies: revertApplies(culprit.sha),
+  });
+  const revert = config.remedy === "rollback" ? plannedRevert(culprit, decision.decision, runUrl) : null;
+  return { culprit, decision, revert };
+}
+
+async function ensureLogIssueNumber(call, repo, log, config) {
+  if (log?.number) return log.number;
+  const created = await call("POST", `/repos/${repo}/issues`, {
+    title: config["dry-run"] ? "Red-main revert decisions (dry-run log)" : "Red-main revert decisions",
+    type: "Task",
+    body: `${LOG_MARKER}\n\nOne comment per confirmed red full run on main: the culprit file-demotion-issues.yml's report job pinned, the evidence runs, and the revert it opens (or would open in dry-run). A run that reports nothing notes any unreported reds here. docs/conventions/pr-pipeline/README.md, "Red main", states the rule.`,
+  });
+  return created.number;
+}
+
 export async function report(env, { call, sleep, clock, loadConfig, revertApplies }) {
   const repo = env.REPOSITORY;
   if (!/^[0-9a-f]{40}$/.test(env.RUN_SHA ?? "") || !/^[1-9][0-9]*$/.test(env.RUN_ID ?? "") || !Number.isFinite(Date.parse(env.RUN_CREATED))) {
@@ -166,36 +241,7 @@ export async function report(env, { call, sleep, clock, loadConfig, revertApplie
   const runs = await fullRuns(call, repo, env);
   const green = lastGreen(runs, env.RUN_SHA);
   const base = green ? { sha: green.head_sha, url: green.html_url } : null;
-  let range = null;
-  let commits = [];
-  if (base) {
-    const compare = await call("GET", `/repos/${repo}/compare/${base.sha}...${env.RUN_SHA}`);
-    commits = (compare?.commits ?? []).map((c) => ({
-      sha: c.sha,
-      parent: c.parents?.[0]?.sha,
-      message: c.commit?.message ?? "",
-      committedAt: c.commit?.committer?.date ?? "",
-    }));
-    range = firstParentRange(base.sha, env.RUN_SHA, commits, 25);
-  }
-
-  const statuses = { [env.RUN_SHA]: "red" };
-  const rows = [];
-  for (const sha of range ?? []) {
-    const commit = commits.find((c) => c.sha === sha);
-    const number = Number(/\(#(\d+)\)$/.exec(firstLine(commit.message))?.[1]) || null;
-    const own = newest(runs.filter((r) => r.head_sha === sha));
-    if (sha !== env.RUN_SHA) {
-      statuses[sha] = commitStatus(own && { conclusion: own.conclusion, ...(await attempts(call, repo, own)) }, verdict.checks);
-    }
-    rows.push({
-      sha,
-      number,
-      enqueuer: number ? await enqueuer(call, repo, number) : "",
-      status: statuses[sha],
-      evidence: sha === env.RUN_SHA ? `${runUrl}/attempts/${run.run_attempt}` : own && `${own.html_url} (${own.conclusion})`,
-    });
-  }
+  const { range, commits, statuses, rows } = await buildRangeRows({ call, repo, env, run, runUrl, runs, base, verdict });
 
   const issues = await botIssues(call, repo);
   const log = logIssue(issues);
@@ -213,52 +259,21 @@ export async function report(env, { call, sleep, clock, loadConfig, revertApplie
   }
 
   const attribution = range ? attribute(base.sha, range, statuses) : null;
-  let culprit = null;
-  let decision = null;
-  let revert = null;
-  if (attribution?.culprit) {
-    const row = rows.find((r) => r.sha === attribution.culprit);
-    const commit = commits.find((c) => c.sha === attribution.culprit);
-    const pull = row.number ? await call("GET", `/repos/${repo}/pulls/${row.number}`) : null;
-    culprit = {
-      sha: row.sha,
-      number: row.number,
-      enqueuer: row.enqueuer,
-      message: commit.message,
-      labels: (pull?.labels ?? []).map((l) => l.name),
-      mergedAt: pull?.merged_at ?? commit.committedAt,
-    };
-    const reverts = (await call("GET", `/repos/${repo}/issues?state=all&labels=auto-revert&sort=created&direction=desc&per_page=100`)) ?? [];
-    const ownReverts = reverts.filter(
-      (i) => i.pull_request && (i.user?.login ?? "").toLowerCase() === agentIdentity.toLowerCase(),
-    );
-    const since = Date.parse(now) - DAY_MS;
-    const decided = markers.filter((m) => m.match[4] === "auto-revert");
-    const culpritTag = revertMarker(culprit.sha);
-    decision = decide({
-      culprit,
-      agentIdentity,
-      config,
-      now,
-      revertsToday: countRevertsToday({ ownReverts, decided, since }),
-      culpritDecided:
-        decided.some((m) => m.match[3] === culprit.sha) ||
-        ownReverts.some((i) => (i.body ?? "").includes(culpritTag)),
-      platformFault: canary ? `canary record #${canary.number} is open on a merge in the range` : null,
-      revertApplies: revertApplies(culprit.sha),
-    });
-    revert = config.remedy === "rollback" ? plannedRevert(culprit, decision.decision, runUrl) : null;
-  }
-
-  let target = log?.number;
-  if (!target) {
-    const created = await call("POST", `/repos/${repo}/issues`, {
-      title: config["dry-run"] ? "Red-main revert decisions (dry-run log)" : "Red-main revert decisions",
-      type: "Task",
-      body: `${LOG_MARKER}\n\nOne comment per confirmed red full run on main: the culprit file-demotion-issues.yml's report job pinned, the evidence runs, and the revert it opens (or would open in dry-run). A run that reports nothing notes any unreported reds here. docs/conventions/pr-pipeline/README.md, "Red main", states the rule.`,
-    });
-    target = created.number;
-  }
+  const { culprit, decision, revert } = await decideCulpritRevert({
+    call,
+    repo,
+    attribution,
+    rows,
+    commits,
+    agentIdentity,
+    config,
+    now,
+    markers,
+    canary,
+    revertApplies,
+    runUrl,
+  });
+  const target = await ensureLogIssueNumber(call, repo, log, config);
 
   let revertPlan = null;
   if (!config["dry-run"] && decision?.decision === "auto-revert" && revert && culprit) {

@@ -81,54 +81,70 @@ export function nextMap({ previous = {}, runCache, listing, repo }) {
   return refs;
 }
 
+async function runReadMode({ repo, env, actions, download }) {
+  const client = actions ?? createGitHub({ token: env.ACTIONS_TOKEN, apiUrl: env.GITHUB_API_URL || undefined });
+  const fetcher =
+    download ??
+    ghDownload({ repo, token: env.ACTIONS_TOKEN, dir: env.RUNNER_TEMP, name: MAP_ARTIFACT, file: MAP_FILE, shared: env.PR_MERGE_READS_PATH });
+  const found = await readMap({
+    repo,
+    runId: String(env.GITHUB_RUN_ID),
+    actions: client,
+    download: fetcher,
+    shared: env.PR_MERGE_READS_PATH,
+    workflow: env.CARRY_WORKFLOW_PATH ?? "",
+  });
+  if (found === undefined) {
+    console.log("no earlier head-ref map; the gate downloads each untied FAIL");
+    return;
+  }
+  writeAtomic(env.HEAD_REFS_PATH, serialize(repo, found.refs));
+  console.log(`head-ref map of run ${found.run}: ${Object.keys(found.refs).length} artifacts`);
+}
+
+function readListing(path) {
+  if (!existsSync(path ?? "")) return undefined;
+  const listing = JSON.parse(readFileSync(path, "utf8"));
+  if (!Array.isArray(listing?.artifacts)) throw new Error("the saved artifact listing has an unexpected shape");
+  return listing;
+}
+
+function readPreviousMap(path, repo) {
+  if (!path || !existsSync(path)) return undefined;
+  try {
+    return parseMap(readFileSync(path, "utf8"), repo);
+  } catch (error) {
+    console.log(`::warning title=head-ref map::the map read before the gate is dropped: ${escapeCommand(error?.message ?? error)}`);
+    return undefined;
+  }
+}
+
+function runWriteMode({ repo, env }) {
+  const listing = readListing(env.BABYSIT_VERIFY_LISTING);
+  const previous = readPreviousMap(env.HEAD_REFS_PATH, repo);
+  if (listing === undefined && previous === undefined) {
+    console.log("no saved artifact listing and no head-ref map to carry");
+    return;
+  }
+  if (listing === undefined) {
+    writeAtomic(env.HEAD_REFS_OUT, serialize(repo, previous));
+    console.log(`no saved artifact listing; the head-ref map is carried as it is: ${Object.keys(previous).length} artifacts`);
+    return;
+  }
+  const runCache = existsSync(env.BABYSIT_RUN_CACHE ?? "") ? JSON.parse(readFileSync(env.BABYSIT_RUN_CACHE, "utf8")) : {};
+  const refs = nextMap({ previous, runCache, listing, repo });
+  writeAtomic(env.HEAD_REFS_OUT, serialize(repo, refs));
+  console.log(`head-ref map for the next run: ${Object.keys(refs).length} artifacts`);
+}
+
 export async function main({ mode = process.argv[2], env = process.env, actions, download } = {}) {
   const repo = env.GITHUB_REPOSITORY ?? "";
   try {
     if (!REPO.test(repo)) throw new Error("GITHUB_REPOSITORY is not owner/repo");
     if (mode === "read") {
-      actions ??= createGitHub({ token: env.ACTIONS_TOKEN, apiUrl: env.GITHUB_API_URL || undefined });
-      download ??= ghDownload({ repo, token: env.ACTIONS_TOKEN, dir: env.RUNNER_TEMP, name: MAP_ARTIFACT, file: MAP_FILE, shared: env.PR_MERGE_READS_PATH });
-      const found = await readMap({
-        repo,
-        runId: String(env.GITHUB_RUN_ID),
-        actions,
-        download,
-        shared: env.PR_MERGE_READS_PATH,
-        workflow: env.CARRY_WORKFLOW_PATH ?? "",
-      });
-      if (found === undefined) {
-        console.log("no earlier head-ref map; the gate downloads each untied FAIL");
-        return 0;
-      }
-      writeAtomic(env.HEAD_REFS_PATH, serialize(repo, found.refs));
-      console.log(`head-ref map of run ${found.run}: ${Object.keys(found.refs).length} artifacts`);
+      await runReadMode({ repo, env, actions, download });
     } else if (mode === "write") {
-      let listing;
-      if (existsSync(env.BABYSIT_VERIFY_LISTING ?? "")) {
-        listing = JSON.parse(readFileSync(env.BABYSIT_VERIFY_LISTING, "utf8"));
-        if (!Array.isArray(listing?.artifacts)) throw new Error("the saved artifact listing has an unexpected shape");
-      }
-      let previous;
-      if (env.HEAD_REFS_PATH && existsSync(env.HEAD_REFS_PATH)) {
-        try {
-          previous = parseMap(readFileSync(env.HEAD_REFS_PATH, "utf8"), repo);
-        } catch (error) {
-          console.log(`::warning title=head-ref map::the map read before the gate is dropped: ${escapeCommand(error?.message ?? error)}`);
-        }
-      }
-      if (listing === undefined && previous === undefined) {
-        console.log("no saved artifact listing and no head-ref map to carry");
-        return 0;
-      }
-      if (listing === undefined) {
-        writeAtomic(env.HEAD_REFS_OUT, serialize(repo, previous));
-        console.log(`no saved artifact listing; the head-ref map is carried as it is: ${Object.keys(previous).length} artifacts`);
-        return 0;
-      }
-      const runCache = existsSync(env.BABYSIT_RUN_CACHE ?? "") ? JSON.parse(readFileSync(env.BABYSIT_RUN_CACHE, "utf8")) : {};
-      const refs = nextMap({ previous, runCache, listing, repo });
-      writeAtomic(env.HEAD_REFS_OUT, serialize(repo, refs));
-      console.log(`head-ref map for the next run: ${Object.keys(refs).length} artifacts`);
+      runWriteMode({ repo, env });
     } else {
       throw new Error("the mode is read or write");
     }

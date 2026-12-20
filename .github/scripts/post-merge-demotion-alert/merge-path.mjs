@@ -117,6 +117,20 @@ const defaultGh = (args) =>
 const graphql = (gh, query, vars) =>
   JSON.parse(gh(["api", "graphql", "-f", `query=${query}`, ...Object.entries(vars).flatMap(([k, v]) => ["-f", `${k}=${v}`])]));
 
+function ensureLabelExists(gh, repo, l, ensured, log) {
+  if (ensured.has(l)) return;
+  ensured.add(l);
+  try {
+    gh(["api", `repos/${repo}/labels/${encodeURIComponent(l)}`]);
+  } catch {
+    try {
+      gh(["api", "-X", "POST", `repos/${repo}/labels`, "-f", `name=${l}`, "-f", `color=${LABEL_COLOR}`, "-f", "description=Post-merge accounting record (README.md, Merge paths)"]);
+    } catch {
+      log(`::warning::could not create the label ${l}; adding it anyway`);
+    }
+  }
+}
+
 export function label({ repo, merged, reverted, config, gh = defaultGh, log = console.log }) {
   const paths = resolvePaths(config.paths);
   const numbers = [...new Set([...merged, ...reverted])].sort((a, b) => a - b);
@@ -131,19 +145,7 @@ export function label({ repo, merged, reverted, config, gh = defaultGh, log = co
   let failed = 0;
   const ensured = new Set();
   for (const { number, labels } of plan) {
-    for (const l of labels) {
-      if (ensured.has(l)) continue;
-      ensured.add(l);
-      try {
-        gh(["api", `repos/${repo}/labels/${encodeURIComponent(l)}`]);
-      } catch {
-        try {
-          gh(["api", "-X", "POST", `repos/${repo}/labels`, "-f", `name=${l}`, "-f", `color=${LABEL_COLOR}`, "-f", "description=Post-merge accounting record (README.md, Merge paths)"]);
-        } catch {
-          log(`::warning::could not create the label ${l}; adding it anyway`);
-        }
-      }
-    }
+    for (const l of labels) ensureLabelExists(gh, repo, l, ensured, log);
     try {
       gh(["api", "-X", "POST", `repos/${repo}/issues/${number}/labels`, ...labels.flatMap((l) => ["-f", `labels[]=${l}`])]);
       log(`labeled #${number}: ${labels.join(", ")}`);
@@ -192,6 +194,27 @@ function search(gh, query, q) {
   }
 }
 
+function collectRevertedByRecord(revertRecords, url) {
+  const reverted = new Set();
+  for (const body of revertRecords) {
+    for (const line of body.split("\n")) {
+      if (!line.startsWith("- Reverted pull request: ")) continue;
+      for (const m of line.matchAll(url)) reverted.add(Number(m[1]));
+    }
+  }
+  return reverted;
+}
+
+function collectCitedFixes(merged, url) {
+  const cited = new Map();
+  for (const fix of merged.filter((pr) => FIX_TITLE.test(pr.title))) {
+    const refs = new Set([...fix.body.matchAll(/(?<![\w/])#([1-9][0-9]*)\b/g)].map((m) => Number(m[1])));
+    for (const m of fix.body.matchAll(url)) refs.add(Number(m[1]));
+    for (const n of refs) if (n !== fix.number) cited.set(n, [...(cited.get(n) ?? []), fix]);
+  }
+  return cited;
+}
+
 export function rollup({ repo, since, until, merged, revertRecords, identity }) {
   const end = new Date(`${until}T00:00:00Z`).getTime() + 86_400_000;
   const start = new Date(`${since}T00:00:00Z`).getTime();
@@ -199,19 +222,9 @@ export function rollup({ repo, since, until, merged, revertRecords, identity }) 
     const at = Date.parse(pr.mergedAt);
     return at >= start && at < end;
   });
-  const revertedByRecord = new Set();
   const url = new RegExp(`/${repo.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}/pull/([1-9][0-9]*)`, "g");
-  for (const body of revertRecords) {
-    for (const line of body.split("\n")) {
-      if (line.startsWith("- Reverted pull request: ")) for (const m of line.matchAll(url)) revertedByRecord.add(Number(m[1]));
-    }
-  }
-  const cited = new Map();
-  for (const fix of merged.filter((pr) => FIX_TITLE.test(pr.title))) {
-    const refs = new Set([...fix.body.matchAll(/(?<![\w/])#([1-9][0-9]*)\b/g)].map((m) => Number(m[1])));
-    for (const m of fix.body.matchAll(url)) refs.add(Number(m[1]));
-    for (const n of refs) if (n !== fix.number) cited.set(n, [...(cited.get(n) ?? []), fix]);
-  }
+  const revertedByRecord = collectRevertedByRecord(revertRecords, url);
+  const cited = collectCitedFixes(merged, url);
   const rows = {};
   for (const pr of inWindow) {
     const path = pr.labels.map(labelPath).find(Boolean) ?? pathOf(pr, { identity, paths: {} }) ?? OTHER;

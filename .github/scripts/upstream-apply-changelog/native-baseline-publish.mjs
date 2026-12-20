@@ -47,14 +47,8 @@ export function checkEntry({ path, type, mode }) {
   }
 }
 
-export async function pushBaseline(read, repository, { release, base, entry, content }) {
-  const branch = branchOf(release);
-  checkEntry(entry);
-  summaryOf(content, release);
-  if (!SHA.test(base ?? "")) throw new Error("invalid baseline base commit");
-  const repo = `/repos/${repository}`;
-  const { tree } = await read(`${repo}/git/commits/${base}`);
-  let directory = tree.sha;
+async function resolveBaselineBlobSha(read, repo, rootTreeSha) {
+  let directory = rootTreeSha;
   const parts = BASELINE.split("/");
   for (const [index, name] of parts.entries()) {
     const listing = await read(`${repo}/git/trees/${directory}`);
@@ -67,8 +61,29 @@ export async function pushBaseline(read, repository, { release, base, entry, con
     }
     directory = item.sha;
   }
+  return directory;
+}
 
-  const old = await read(`${repo}/git/blobs/${directory}`);
+async function verifyExistingBranchHead(read, repo, ref, base, nextTree) {
+  const head = ref.object.sha;
+  if (!SHA.test(head)) throw new Error("invalid existing baseline branch head");
+  const commit = await read(`${repo}/git/commits/${head}`);
+  if (commit.parents?.length !== 1 || commit.parents[0].sha !== base || commit.tree.sha !== nextTree) {
+    throw new Error("the release baseline branch already exists with different changes");
+  }
+  return head;
+}
+
+export async function pushBaseline(read, repository, { release, base, entry, content }) {
+  const branch = branchOf(release);
+  checkEntry(entry);
+  summaryOf(content, release);
+  if (!SHA.test(base ?? "")) throw new Error("invalid baseline base commit");
+  const repo = `/repos/${repository}`;
+  const { tree } = await read(`${repo}/git/commits/${base}`);
+  const blobSha = await resolveBaselineBlobSha(read, repo, tree.sha);
+
+  const old = await read(`${repo}/git/blobs/${blobSha}`);
   if (old.encoding !== "base64") throw new Error("unexpected baseline blob encoding");
   if (Buffer.from(old.content, "base64").toString("utf8") === content) return null;
 
@@ -78,15 +93,7 @@ export async function pushBaseline(read, repository, { release, base, entry, con
     base_tree: tree.sha,
     tree: [{ path: entry.path, type: entry.type, mode: entry.mode, content }],
   });
-  if (ref) {
-    const head = ref.object.sha;
-    if (!SHA.test(head)) throw new Error("invalid existing baseline branch head");
-    const commit = await read(`${repo}/git/commits/${head}`);
-    if (commit.parents?.length !== 1 || commit.parents[0].sha !== base || commit.tree.sha !== nextTree) {
-      throw new Error("the release baseline branch already exists with different changes");
-    }
-    return head;
-  }
+  if (ref) return verifyExistingBranchHead(read, repo, ref, base, nextTree);
   const commit = await post("commits", { message: titleOf(release), tree: nextTree, parents: [base] });
   await post("refs", { ref: `refs/heads/${branch}`, sha: commit.sha });
   return commit.sha;
