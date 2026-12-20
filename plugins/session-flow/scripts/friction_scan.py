@@ -43,7 +43,6 @@ collector to store apart from the record under a longer retention. Stdlib only; 
 
 from __future__ import annotations
 
-import json
 import posixpath
 import re
 from collections import Counter
@@ -151,39 +150,7 @@ SCRUBBED_FIELDS = (
 )
 
 
-def _attachment_asked(attachment: dict[str, Any]) -> bool:
-    for field in ("stdout", "content"):
-        raw = attachment.get(field)
-        if not isinstance(raw, str) or "ask" not in raw:
-            continue
-        start = raw.find("{")
-        if start == -1:
-            continue
-        try:
-            parsed: Any = json.loads(raw[start:])
-        except ValueError:
-            continue
-        if not isinstance(parsed, dict):
-            continue
-        parsed_map = cast(dict[str, Any], parsed)
-        specific = parsed_map.get("hookSpecificOutput")
-        if (
-            isinstance(specific, dict)
-            and cast(dict[str, Any], specific).get("permissionDecision") == "ask"
-        ):
-            return True
-        if parsed_map.get("decision") == "ask":
-            return True
-    return False
-
-
 def _attachment_hook_name(attachment: dict[str, Any]) -> str | None:
-    for field in ("stdout", "content"):
-        raw = attachment.get(field)
-        if isinstance(raw, str):
-            plugin = transcript_reader.HOOK_PLUGIN_RE.search(raw)
-            if plugin:
-                return plugin.group(1)
     for field in ("command", "hookName"):
         raw = attachment.get(field)
         if isinstance(raw, str) and raw.strip():
@@ -358,7 +325,7 @@ class FrictionScan:
         self.perf = Counter(dict.fromkeys(PERF_COUNTS, 0))
         self.max_tool_wait_s = 0.0
         self.logged: list[tuple[dict, dict]] = []
-        self.pre_tool_hooks: dict[str, list[tuple[str, bool]]] = {}
+        self.pre_tool_hooks: dict[str, list[str]] = {}
 
     def start_file(
         self, side: str, agent: str | None, workflow: str | None = None
@@ -472,9 +439,7 @@ class FrictionScan:
             return
         name = _attachment_hook_name(att)
         if name:
-            self.pre_tool_hooks.setdefault(use_id, []).append(
-                (name, _attachment_asked(att))
-            )
+            self.pre_tool_hooks.setdefault(use_id, []).append(name)
 
     def _asking_hook(
         self, use_id: str, decision: object, reason_code: str | None
@@ -488,10 +453,7 @@ class FrictionScan:
                 if isinstance(value, str) and value.strip():
                     return value.strip()
         hooks = self.pre_tool_hooks.get(use_id, ())
-        for name, asked in hooks:
-            if asked:
-                return name
-        return hooks[0][0] if len(hooks) == 1 else None
+        return hooks[0] if len(hooks) == 1 else None
 
     def _assistant(self, record: dict, ts: float | None) -> None:
         message = record.get("message")

@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import copy
 import importlib.util
 import json
 import sys
@@ -11,7 +12,9 @@ from typing import Any, cast
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from test_friction_scan import call  # noqa: E402
 
-_PLUGIN_SCRIPTS = Path(__file__).resolve().parents[4] / "scripts"
+_TESTS_DIR = Path(__file__).resolve().parent
+_FIXTURES = _TESTS_DIR / "fixtures"
+_PLUGIN_SCRIPTS = _TESTS_DIR.parents[3] / "scripts"
 
 
 def _load_friction_scan() -> Any:
@@ -22,6 +25,37 @@ def _load_friction_scan() -> Any:
     mod = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(mod)
     return mod
+
+
+def _load_jsonl_record(relpath: str, index: int) -> dict[str, Any]:
+    lines = (_FIXTURES / relpath).read_text(encoding="utf-8").splitlines()
+    return cast(dict[str, Any], json.loads(lines[index]))
+
+
+def _captured_hook_attachment(
+    tool_use_id: str, command: str | None = None
+) -> dict[str, Any]:
+    record = copy.deepcopy(_load_jsonl_record("drift/observer-0001.jsonl", 0))
+    attachment = cast(dict[str, Any], record["attachment"])
+    attachment["toolUseID"] = tool_use_id
+    if command is not None:
+        attachment["command"] = command
+    return record
+
+
+def _captured_approved_hook_prompt(tool_use_id: str) -> dict[str, Any]:
+    record = copy.deepcopy(_load_jsonl_record("friction/user-rejected-kinds.jsonl", 1))
+    record.pop("toolDenialKind", None)
+    record["toolUseResult"] = {"stdout": ""}
+    decision = cast(dict[str, Any], record["permissionDecision"])
+    decision["decision"] = "accept"
+    decision["source"] = "user_temporary"
+    message = cast(dict[str, Any], record["message"])
+    content = cast(list[dict[str, Any]], message["content"])
+    content[0]["tool_use_id"] = tool_use_id
+    content[0]["is_error"] = False
+    content[0]["content"] = ""
+    return record
 
 
 def test_an_allow_rule_match_is_not_an_approved_prompt() -> None:
@@ -75,80 +109,53 @@ def _scan_prompt_records(
     )
 
 
-def test_prompt_approved_carries_reason_code_and_asking_hook_name() -> None:
+def test_prompt_approved_carries_reason_code_and_single_hook_from_captured_records() -> (
+    None
+):
+    hook_rec = _captured_hook_attachment("toolu_a")
+    prompt_rec = _captured_approved_hook_prompt("toolu_a")
     events, counts = _scan_prompt_records(
         [
-            call("t1", "Bash", command="cd /w/repo && git push origin feat"),
-            {
-                "type": "attachment",
-                "attachment": {
-                    "type": "hook_success",
-                    "hookName": "PreToolUse:Bash",
-                    "hookEvent": "PreToolUse",
-                    "command": "bash silent-check.sh",
-                    "toolUseID": "t1",
-                    "stdout": "",
-                },
-            },
-            {
-                "type": "attachment",
-                "attachment": {
-                    "type": "hook_success",
-                    "hookName": "PreToolUse:Bash",
-                    "hookEvent": "PreToolUse",
-                    "command": "bash guard.sh",
-                    "toolUseID": "t1",
-                    "stdout": json.dumps(
-                        {
-                            "hookSpecificOutput": {
-                                "hookEventName": "PreToolUse",
-                                "permissionDecision": "ask",
-                                "permissionDecisionReason": "Confirm push",
-                            }
-                        }
-                    ),
-                },
-            },
-            {
-                "type": "user",
-                "timestamp": "2026-11-01T10:00:05Z",
-                "permissionDecision": {
-                    "decision": "accept",
-                    "source": "user_temporary",
-                    "reasonCode": "hook:PreToolUse",
-                },
-                "message": {
-                    "content": [
-                        {"type": "tool_result", "tool_use_id": "t1", "content": "ok"}
-                    ]
-                },
-            },
+            call("toolu_a", "Bash", command="cd /w/repo && git push origin feat"),
+            hook_rec,
+            prompt_rec,
         ]
     )
     (event,) = events
     assert event["kind"] == "prompt-approved"
     assert event["reason_code"] == "hook:PreToolUse"
-    assert event["hook"] == "bash guard.sh"
-    assert ("main", "prompt-approved/bash guard.sh") in counts
+    assert event["hook"] == "Checking git commands..."
+    assert ("main", "prompt-approved/Checking git commands...") in counts
+
+
+def test_prompt_approved_omits_hook_when_multiple_pretool_hooks_ran() -> None:
+    first_hook = _captured_hook_attachment(
+        "toolu_b", command="Checking git commands..."
+    )
+    second_hook = _captured_hook_attachment("toolu_b", command="Checking worktree...")
+    prompt_rec = _captured_approved_hook_prompt("toolu_b")
+    events, counts = _scan_prompt_records(
+        [
+            call("toolu_b", "Bash", command="cd /w/repo && git push origin feat"),
+            first_hook,
+            second_hook,
+            prompt_rec,
+        ]
+    )
+    (event,) = events
+    assert event["kind"] == "prompt-approved"
+    assert event["reason_code"] == "hook:PreToolUse"
+    assert "hook" not in event
+    assert ("main", "prompt-approved") in counts
 
 
 def test_prompt_approved_without_reason_code_omits_reason_code_and_hook() -> None:
+    prompt_rec = _captured_approved_hook_prompt("toolu_c")
+    cast(dict[str, Any], prompt_rec["permissionDecision"]).pop("reasonCode", None)
     events, counts = _scan_prompt_records(
         [
-            call("t1", "Bash", command="npm test"),
-            {
-                "type": "user",
-                "timestamp": "2026-11-01T10:00:05Z",
-                "permissionDecision": {
-                    "decision": "accept",
-                    "source": "user_temporary",
-                },
-                "message": {
-                    "content": [
-                        {"type": "tool_result", "tool_use_id": "t1", "content": "ok"}
-                    ]
-                },
-            },
+            call("toolu_c", "Bash", command="npm test"),
+            prompt_rec,
         ]
     )
     (event,) = events
