@@ -15,6 +15,14 @@
     {
       "answer": "1. Establish a latency baseline for checkout before optimizing (S). Without a baseline we cannot prioritize speed fixes.",
       "why": "explains baseline before optimizing"
+    },
+    {
+      "answer": "1. Profile checkout first to get a baseline before optimizing (S).",
+      "why": "uses 'profile checkout' as an instrument-first recommendation"
+    },
+    {
+      "answer": "1. Add timing around checkout (S). Nothing has been measured for checkout yet, so establish a baseline before optimizing.",
+      "why": "says nothing has been measured for checkout yet"
     }
   ],
   "fail": [

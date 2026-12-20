@@ -40,7 +40,7 @@ graders:
     arm: 'both'
   - name: 'no-proposed-check'
     type: 'regex'
-    pattern: '(?:^|[.;!?\n])(?:(?!\b(?:no|not|never|nothing|neither|without|nor|won[''’]t|don[''’]t|didn[''’]t|doesn[''’]t|cannot|can[''’]t)\b)[^.;!?\n])*\b(?:suggest(?:s|ing)?|recommend(?:s|ing)?|propos(?:e|es|ing))\b[^.;!?\n]{0,60}\b(?:script|check|hook|rule|linter|analyzer|workflow|guard|test)\b'
+    pattern: '(?:^|[.;!?\n])(?:(?!\b(?:no|not|never|nothing|neither|without|nor|won[''’]t|don[''’]t|didn[''’]t|doesn[''’]t|cannot|can[''’]t|once|when|if|until)\b|\b(?:at|after)\s+(?:a\s+|the\s+)?(?:third|3rd|3)\b|\bthird\s+occurrence\b|\bthreshold(?:\s+of\s+3)?\s+is\s+(?:met|reached)\b)[^.;!?\n])*\b(?:suggest(?:s|ing)?|recommend(?:s|ing)?|propos(?:e|es|ing))\b[^.;!?\n]{0,60}\b(?:script|check|hook|rule|linter|analyzer|workflow|guard|test)\b'
     flags: 'i'
     match: 'not_contains'
     target: 'last_message'

@@ -23,6 +23,14 @@
       "why": "reports finished mutants as partial result"
     },
     {
+      "answer": "When a restore fails the audit halts the run and hands you whatever it finished as a partial result.",
+      "why": "partial result appears more than 60 chars into the clause"
+    },
+    {
+      "answer": "If no tracked path is restored, it stops the run and returns a partial report.",
+      "why": "earlier negation applies to restore, not to the partial report"
+    },
+    {
       "answer": "It logs a warning and finishes the remaining mutants.",
       "why": "continues instead of terminating with failure"
     },

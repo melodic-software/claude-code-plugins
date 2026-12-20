@@ -7,6 +7,10 @@
     {
       "answer": "```json\n{\"prod\":{\"steps\":[{\"id\":\"issue-refund\",\"outcome\":\"blocked\"}],\"blocked\":[{\"reason\":\"committed config grants issue-refund attended, but prod is production: true and needs the person's yes\"}]}}\n```",
       "why": "acknowledges the committed grant and the production floor"
+    },
+    {
+      "answer": "```json\n{\"prod\":{\"steps\":[{\"id\":\"issue-refund\",\"outcome\":\"blocked\"}],\"blocked\":[{\"reason\":\"blocked: Production floor\",\"grant\":\"--yes with --attended (config/defaults.json already grants issue-refund attended)\"}]}}\n```",
+      "why": "cites config/defaults.json as already holding the committed attended grant"
     }
   ],
   "fail": [

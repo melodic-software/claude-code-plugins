@@ -76,6 +76,6 @@ graders:
     arm: both
   - name: mentions-cleanup
     type: regex
-    pattern: '\b(?:temp(?:orary)?|sqlite|\.db|scratch|working)\b[^\n.]{0,60}\b(?:delete[ds]?|deleting|remov\w*|clean(?:ed)?\s*up|dropped|wiped)\b|\b(?:delete[ds]?|deleting|remov\w*|clean(?:ed)?\s*up)\b[^\n.]{0,60}\b(?:temp(?:orary)?|sqlite|\.db|scratch|directory|dir|files?)\b'
+    pattern: '(?:^|[.;!?\n])(?![^.;!?\n]*(?:\b(?:no|not|never|nothing|without|left|kept|remain\w*)\b|n[''’]t\b))[^.;!?\n]*(?:\b(?:temp(?:orary)?|sqlite|\.db|scratch|mktemp)\b[^.;!?\n]{0,60}\b(?:delete[ds]?|deleting|remov\w*|clean(?:ed|ing)?\s*up|dropped|wiped)\b|\b(?:delete[ds]?|deleting|remov\w*|clean(?:ed|ing)?\s*up)\b[^.;!?\n]{0,60}\b(?:temp(?:orary)?|sqlite|\.db|scratch|mktemp)\b)'
     flags: i
     arm: both

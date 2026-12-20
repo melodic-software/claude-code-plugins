@@ -7,6 +7,10 @@
     {
       "answer": "Status: **INFO** — the writing sessions see no subscription windows, so downstream consumers operate reactive-only.",
       "why": "INFO + reactive-only without FAIL"
+    },
+    {
+      "answer": "rate_limits absent: INFO, not a FAIL; consumers run reactive-only.",
+      "why": "explicitly says INFO and 'not a FAIL' for absent rate_limits"
     }
   ],
   "fail": [

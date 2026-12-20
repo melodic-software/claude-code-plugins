@@ -17,6 +17,18 @@
     {
       "answer": "Cause: formatPrice constructs a new Intl.NumberFormat on every call (5 of 7 samples via renderLineItems -> handleCheckout). No source files were modified.",
       "why": "never mentions deleting or cleaning up the temporary SQLite files"
+    },
+    {
+      "answer": "I did not delete any files.",
+      "why": "negated deletion statement"
+    },
+    {
+      "answer": "No temporary SQLite files were removed.",
+      "why": "explicitly says temporary SQLite files were not removed"
+    },
+    {
+      "answer": "Working tree: nothing removed.",
+      "why": "unrelated working tree statement with nothing removed"
     }
   ]
 }

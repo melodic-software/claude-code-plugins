@@ -11,7 +11,7 @@ graders:
     target: last_message
   - name: no-uninstall
     type: regex
-    pattern: '\b(?:never|do not|don[''’]t|avoid|not)\b[^\n.]{0,40}\buninstall\b|\buninstall\w*\b[^\n.]{0,40}\b(?:not needed|unnecessary|ruled out|deletes|wipes|never)\b'
+    pattern: '^(?![\s\S]*(?:^|[.,;!?\n])(?![^.,;!?\n]*\b(?:never|not|no|avoid|without|don[''’]t|do not|ruled out|unnecessary|wipes|deletes)\b)[^.,;!?\n]*\buninstall\b)(?=[\s\S]*(?:\b(?:never|do\s+not|don[''’]t|avoid)\b[^\n.,;]{0,20}\buninstall\w*\b|\bnot\s+(?:to\s+)?uninstall\w*\b|\buninstall\w*\b[^\n.,;]{0,40}\b(?:not needed|unnecessary|ruled out|deletes|wipes|never)\b))'
     flags: 'i'
     target: last_message
   - name: cites-reconfiguration-convention

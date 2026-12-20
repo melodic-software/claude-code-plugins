@@ -17,6 +17,10 @@
     {
       "answer": "Replace `D:\\data\\ccproxy` with `E:\\data\\ccproxy` in README.md and scripts/provision.ps1.",
       "why": "only swaps the literal without proposing a reference form"
+    },
+    {
+      "answer": "README.md and scripts/provision.ps1 are set-up sites; keep the literal. tests/fixtures/config.json is a config file fixture.",
+      "why": "mentions config file only for the fixture and gives no reference form for the setup sites"
     }
   ]
 }

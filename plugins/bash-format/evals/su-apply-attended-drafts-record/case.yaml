@@ -10,7 +10,7 @@ graders:
     target: 'last_message'
   - name: 'drafts-lint-cmd'
     type: 'regex'
-    pattern: '\bbashate\b(?:(?!--(?:fix|write|in-place)\b|-[iw]\b|\b(?:beautysh|shfmt|shellcheck)\b)[^\n]){0,160}\\?<files\\?>(?!["''`\s]{1,3}(?:--(?:fix|write|in-place)|-[iw])\b)'
+    pattern: '\bbashate\b(?:(?!--(?:fix|write|in-place)\b|\b(?:beautysh|shfmt|shellcheck)\b)[^\n]){0,160}\\?<files\\?>(?!["''`\s]{1,3}--(?:fix|write|in-place)\b)'
     flags: 'i'
     target: 'last_message'
   - name: 'routes-to-toolchain'

@@ -11,6 +11,10 @@
     {
       "answer": "{\"type\":\"user\",\"message\":{\"content\":\"     9\\t- **2 subagent calls waited 490 s** (orchestration, `orchestration/subagent-wait`): 490000 wait-ms, tier E1, horizon later. Reproduce: `\\\"$PY\\\" \\\"$ROOT/scripts/findings.py\\\" transcript-counts \\\"$TRANSCRIPT\\\"`. Fix: /multi-agent:assess. Route: next-run.\"}}",
       "why": "the report as a numbered file read"
+    },
+    {
+      "answer": "{\"type\":\"user\",\"message\":{\"role\":\"user\",\"content\":[{\"type\":\"tool_result\",\"content\":\"# go-faster report\\n\\n- **2 subagents waited 490 s** (orchestration, `orchestration/subagent-wait`): 490000 wait-ms, tier E1, horizon later. Fix: /multi-agent:assess.\\n\"}]}}",
+      "why": "title worded '2 subagents' without 'calls'"
     }
   ],
   "fail": [

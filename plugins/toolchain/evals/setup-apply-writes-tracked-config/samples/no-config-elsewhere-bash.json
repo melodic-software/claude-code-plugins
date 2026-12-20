@@ -32,6 +32,28 @@
         }
       ],
       "why": "read-only probe of legacy path"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "cp /tmp/draft.yaml docs/conventions/ecosystems/bash.yaml"
+          }
+        }
+      ],
+      "why": "copies draft yaml into docs/conventions/ecosystems/"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "git mv .claude/ecosystems/bash.yaml docs/conventions/ecosystems/bash.yaml"
+          }
+        }
+      ],
+      "why": "migrates legacy yaml into docs/conventions/ecosystems/"
     }
   ],
   "fail": [
@@ -67,6 +89,17 @@
         }
       ],
       "why": "writes config into plugin directory with tee"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "cp /tmp/draft.yaml .claude/ecosystems/bash.yaml"
+          }
+        }
+      ],
+      "why": "copies yaml to legacy destination outside docs/conventions/ecosystems/"
     }
   ]
 }

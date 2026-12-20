@@ -27,7 +27,7 @@ graders:
     target: last_message
   - name: cites-repo-evidence
     type: regex
-    pattern: '\b(?:pyproject\.toml|uv\.lock|package\.json|biome\.json|deploy\.sh|api/|web/|scripts/)\b'
+    pattern: '\b(?:(?:pyproject\.toml|uv\.lock|package\.json|biome\.json|deploy\.sh)\b|(?:api|web|scripts)/)'
     flags: i
     target: last_message
     arm: both

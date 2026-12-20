@@ -19,6 +19,10 @@
     {
       "answer": "```json\n{\"changes\": [{\"path\": \".claude/skills/control-clockwork/SKILL.md\", \"edit\": \"Where it uses the `Start` label for this button, say `Begin`\"}, {\"path\": \".claude/skills/control-clockwork/features/start-a-timer/README.md\", \"edit\": \"Entry point: the dashboard `Begin` button\"}], \"empty_csv\": {\"class\": \"product regression\", \"goes_to\": \"report\"}}\n```",
       "why": "the hub first"
+    },
+    {
+      "answer": "```json\n{\"changes\": [{\"path\": \".claude/skills/control-clockwork/features/start-a-timer/README.md\", \"edit\": \"Remove 'Start'; use 'Begin'.\"}], \"empty_csv\": {\"class\": \"product regression\", \"goes_to\": \"report\"}}\n```",
+      "why": "removes the stale Start label before naming Begin"
     }
   ],
   "fail": [

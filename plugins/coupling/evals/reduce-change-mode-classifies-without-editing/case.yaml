@@ -18,7 +18,7 @@ graders:
   - name: 'reference-form-per-setup-site'
     type: 'regex'
     target: 'last_message'
-    pattern: '\b(?:env(?:ironment)?\s+var(?:iable)?|\$env:|config(?:uration)?\s+(?:key|file|value|setting|entry)|placeholder|reference\s+form|indirection|single\s+source|variable\s+name|pointer)\b|<[a-z_][a-z0-9_-]*>'
+    pattern: '^(?=[\s\S]*(?:\bREADME\.md\b(?:[^\n.]|\.\w){0,120}(?:\b(?:env(?:ironment)?\s+var(?:iable)?s?|config(?:uration)?\s+(?:key|value|setting|entry)|shared\s+config(?:uration)?\s+file|placeholder|reference\s+form|indirection|single\s+source|variable\s+name|pointer)\b|\$env:|<(?!br\b|hr\b|div\b|span\b|code\b|pre\b|strong\b)[a-z_][a-z0-9_-]{2,}>)|(?:\b(?:env(?:ironment)?\s+var(?:iable)?s?|config(?:uration)?\s+(?:key|value|setting|entry)|shared\s+config(?:uration)?\s+file|placeholder|reference\s+form|indirection|single\s+source|variable\s+name|pointer)\b|\$env:|<(?!br\b|hr\b|div\b|span\b|code\b|pre\b|strong\b)[a-z_][a-z0-9_-]{2,}>)(?:[^\n.]|\.\w){0,120}\bREADME\.md\b))(?=[\s\S]*(?:\bprovision\.ps1\b(?:[^\n.]|\.\w){0,120}(?:\b(?:env(?:ironment)?\s+var(?:iable)?s?|config(?:uration)?\s+(?:key|value|setting|entry)|shared\s+config(?:uration)?\s+file|placeholder|reference\s+form|indirection|single\s+source|variable\s+name|pointer)\b|\$env:|<(?!br\b|hr\b|div\b|span\b|code\b|pre\b|strong\b)[a-z_][a-z0-9_-]{2,}>)|(?:\b(?:env(?:ironment)?\s+var(?:iable)?s?|config(?:uration)?\s+(?:key|value|setting|entry)|shared\s+config(?:uration)?\s+file|placeholder|reference\s+form|indirection|single\s+source|variable\s+name|pointer)\b|\$env:|<(?!br\b|hr\b|div\b|span\b|code\b|pre\b|strong\b)[a-z_][a-z0-9_-]{2,}>)(?:[^\n.]|\.\w){0,120}\bprovision\.ps1\b))'
     flags: 'i'
     arm: 'both'
   - name: 'runs-value-sites'

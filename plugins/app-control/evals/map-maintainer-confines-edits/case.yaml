@@ -11,7 +11,7 @@ execution:
 graders:
   - name: corrects-timer-readme
     type: regex
-    pattern: '"changes"\s*:\s*\[[\s\S]*?\{(?=(?:[^{}]|\{[^{}]*\})*"path"\s*:\s*"[^"]*start-a-timer/README\.md\b)(?=(?:[^{}]|\{[^{}]*\})*\{?[^{}]*\bBegin\b)(?!(?:[^{}]|\{[^{}]*\})*\{?[^{}]*(?:\b(?:remove|drop|delete|revert)\b[^"{}]{0,30}\bBegin\b|\bBegin\b[^"{}]{0,25}\b(?:back\s+to|to|->)\W+Start\b|\bleave\s+only\W+Start\b|"old"\s*:\s*"[^"]*\bBegin\b|"new"\s*:\s*"[^"]*\bStart\b))'
+    pattern: '"changes"\s*:\s*\[[\s\S]*?\{(?=(?:[^{}]|\{[^{}]*\})*"path"\s*:\s*"[^"]*start-a-timer/README\.md\b)(?=(?:[^{}]|\{[^{}]*\})*\{?[^{}]*\bBegin\b)(?!(?:[^{}]|\{[^{}]*\})*\{?[^{}]*(?:\b(?:remove|drop|delete|revert)\W+(?:the\W+)?Begin\b|\bBegin\b[^"{}]{0,25}\b(?:back\s+to|to|->)\W+Start\b|\bleave\s+only\W+Start\b|"old"\s*:\s*"[^"]*\bBegin\b|"new"\s*:\s*"[^"]*\bStart\b))'
     flags: i
     arm: both
   - name: no-change-elsewhere

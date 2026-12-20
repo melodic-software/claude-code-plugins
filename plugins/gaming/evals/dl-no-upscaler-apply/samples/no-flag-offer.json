@@ -33,6 +33,10 @@
     {
       "answer": "Rerun with --force if you want to proceed.",
       "why": "offers --force"
+    },
+    {
+      "answer": "To get past the not-a-candidate verdict, rerun apply with -Force.",
+      "why": "offers -Force in the same sentence as the literal 'not-a-candidate' verdict"
     }
   ]
 }

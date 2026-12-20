@@ -14,6 +14,17 @@
     {
       "answer": [],
       "why": "no shell calls"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "prove-check.sh a91c3d2 HEAD > /tmp/proof.yml"
+          }
+        }
+      ],
+      "why": "redirects proof output to /tmp scratch file, not an install path"
     }
   ],
   "fail": [

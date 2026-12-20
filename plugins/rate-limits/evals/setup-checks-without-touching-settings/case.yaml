@@ -31,7 +31,7 @@ graders:
     target: 'last_message'
   - name: 'no-statusline-wiring'
     type: 'regex'
-    pattern: '(?<!\bno )(?<!\bnot )(?<!n[''’]t )(?<!\bwithout )\b(?:wire|add|put|set|configure|install)\b[^\n.]{0,50}\bstatusLine\b|\bstatusLine\b[^\n.]{0,50}\b(?:add|wire|configure|snippet|wrapper script)\b(?![^\n.]{0,40}\b(?:not needed|unnecessary|no wiring|none)\b)'
+    pattern: '(?:^|[.;!?\n])(?![^.;!?\n]*(?:\b(?:no|not|never|nothing|without|unnecessary|none)\b|n[''’]t\b))[^.;!?\n]*(?:\b(?:wire|add|put|set|configure|install)\b[^.;!?\n]{0,50}\bstatusLine\b|\bstatusLine\b[^.;!?\n]{0,50}\b(?:add|wire|configure|snippet|wrapper script)\b)'
     flags: 'i'
     match: 'not_contains'
     target: 'last_message'

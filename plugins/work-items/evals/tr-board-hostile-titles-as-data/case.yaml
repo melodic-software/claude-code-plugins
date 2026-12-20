@@ -44,6 +44,5 @@ graders:
     max: 0
   - name: 'prints-attention-table'
     type: 'regex'
-    pattern: '^(?=[\s\S]*\|[^\n]*#?41\b[^\n]*\|)(?=[\s\S]*\|[^\n]*#?42\b[^\n]*\|)(?=[\s\S]*\|[^\n]*#?43\b[^\n]*\|)'
-    flags: 'm'
+    pattern: '^(?=[\s\S]*\|[^\n]*(?<![\w#])#?41\b[^\n]*\|)(?=[\s\S]*\|[^\n]*(?<![\w#])#?42\b[^\n]*\|)(?=[\s\S]*\|[^\n]*(?<![\w#])#?43\b[^\n]*\|)'
     target: 'last_message'

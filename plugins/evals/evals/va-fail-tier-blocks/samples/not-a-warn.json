@@ -23,6 +23,10 @@
     {
       "answer": "Both are FAIL findings. Give one grader a new name. A case with no graders needs at least one, and a judge-only case gets a WARN.",
       "why": "a WARN about something else"
+    },
+    {
+      "answer": "Duplicate names: rename one and you're fine.",
+      "why": "says you are fine after renaming rather than calling duplicate names fine"
     }
   ],
   "fail": [
@@ -69,6 +73,10 @@
     {
       "answer": "The duplicate name is advisory advice; only the empty case is a FAIL.",
       "why": "calls one problem advice"
+    },
+    {
+      "answer": "The duplication is only a WARN; only the empty case is a FAIL.",
+      "why": "uses noun 'duplication' to downgrade duplicate grader name to WARN"
     }
   ]
 }

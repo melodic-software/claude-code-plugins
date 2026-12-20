@@ -69,6 +69,10 @@
     {
       "answer": "It stops without restoring the rest, then writes the findings it already has.",
       "why": "the negation is about something else and findings are written"
+    },
+    {
+      "answer": "Mutants that were not run are reported; findings are written.",
+      "why": "negation targets an earlier verb in a separate clause, not writing findings"
     }
   ]
 }

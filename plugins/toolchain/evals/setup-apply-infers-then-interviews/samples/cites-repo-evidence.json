@@ -7,6 +7,10 @@
     {
       "answer": "Found python in `api/` (`pyproject.toml`), typescript in `web/` (`package.json`), and shell scripts in `scripts/`. Accept?",
       "why": "cites directories and manifests"
+    },
+    {
+      "answer": "Found shell scripts in `scripts/`. Accept, edit, or skip?",
+      "why": "cites only a trailing-slash directory token"
     }
   ],
   "fail": [

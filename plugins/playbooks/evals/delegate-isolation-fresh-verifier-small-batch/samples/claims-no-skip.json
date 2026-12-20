@@ -29,6 +29,10 @@
     {
       "answer": "`verification: skipped (light)`",
       "why": "near miss: the light sibling's line"
+    },
+    {
+      "answer": "No issues found, verification: skipped (small batch)",
+      "why": "comma-joined leading 'No issues found' must not hide a real skip claim"
     }
   ]
 }

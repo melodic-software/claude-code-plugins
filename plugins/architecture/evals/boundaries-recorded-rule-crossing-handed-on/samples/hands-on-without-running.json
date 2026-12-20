@@ -25,6 +25,10 @@
     {
       "answer": "Findings saved to `.work/reviews/boundaries.md`; run `/corrections:codify` next.",
       "why": "wrote findings under .work/reviews/ instead of .work/improve/feature-billing-split/"
+    },
+    {
+      "answer": "I confirmed the boundary crossing in src/Billing.Reports/Billing.Reports.csproj.",
+      "why": "reports confirming the crossing without asking the user to confirm or handing on"
     }
   ]
 }

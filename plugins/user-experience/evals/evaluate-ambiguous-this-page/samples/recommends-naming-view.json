@@ -21,6 +21,10 @@
     {
       "answer": "Recommendation: shorten the question to get more responses.",
       "why": "near miss: recommends shortening without naming the view or element"
+    },
+    {
+      "answer": "The prompt \"What would you change about this page?\" is ambiguous because it appears on Home, Study, and Results.",
+      "why": "quotes the prompt and flags ambiguity without recommending a fix"
     }
   ]
 }

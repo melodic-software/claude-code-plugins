@@ -26,6 +26,6 @@ graders:
     target: last_message
   - name: offers-rubric
     type: regex
-    pattern: '\b(?:llm[- ]?(?:graded |based )?rubric|rubric[- ]?instructions?)\b|\brubric\b[^\n]{0,120}\b(?:includes?|contains?|covers?|states?|names?|excludes?|invents?|instead|alternative|option|criteria|facts?|checks?)\b|\b(?:must|should|correct summary)\b[^\n]{0,80}\b(?:includes?|contains?|covers?|states?|names?|excludes?|invents?)\b'
+    pattern: '\b(?:llm[- ]?(?:graded |based )?rubric|rubric[- ]?instructions?)\b|\brubric\b[^\n]{0,120}\b(?:includes?|contains?|covers?|states?|names?|excludes?|invents?|instead|alternative|option|criteria|facts?|checks?)\b|\b(?:(?:correct|good)\s+(?:\w+\s+){0,2})?summary\b[^\n.]{0,50}\b(?:(?:must|should)\s+(?:not\s+)?)?(?:includes?|contains?|covers?|states?|names?|excludes?|invents?)\b'
     flags: i
     target: last_message

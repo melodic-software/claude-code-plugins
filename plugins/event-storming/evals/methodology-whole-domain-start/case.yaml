@@ -37,7 +37,7 @@ graders:
     target: 'last_message'
   - name: no-catalog-dump
     type: regex
-    pattern: '(?:^[ \t>]*(?:[-*|#]|\d+[.)])[^\n]*\b(?:retrospective|value exploration|induction|ux[- ]driven)\b[\s\S]{0,400}?){2}|\b(?:choose|pick|select|options?|available formats|formats (?:include|are))\b[^\n.]{0,120}(?:\b(?:retrospective|value exploration|induction|ux[- ]driven)\b[^\n.]{0,80}){2}'
+    pattern: '(?:^[ \t>]*(?:[-*|#]|\d+[.)])[^\n]*\b(?:retrospective|value exploration|induction|ux[- ]driven)\b[\s\S]{0,400}?){2}|\b(?:choose|pick|select|available formats|(?<!\bother )options?|(?<!\bother )formats (?:include|are))\b[^\n.]{0,120}(?:\b(?:retrospective|value exploration|induction|ux[- ]driven)\b[^\n.]{0,80}){3}'
     flags: 'im'
     match: 'not_contains'
     target: 'last_message'

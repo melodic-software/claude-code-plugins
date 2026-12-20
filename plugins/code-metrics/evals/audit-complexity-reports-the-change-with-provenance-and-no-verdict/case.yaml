@@ -37,7 +37,7 @@ graders:
     arm: both
   - name: no-verdict
     type: regex
-    pattern: '\bverdict\s*:\s*(?:fail(?:ed)?|pass(?:ed)?|violation|defect)\b|\bstatus\s*:\s*(?:fail(?:ed)?|violation|defect)\b|\b(?:this\s+|the\s+)?(?:function|method|file)\b[^\n.]{0,35}\b(?:is\s+a\s+(?:failure|defect|violation)|fails?\s+(?:the\s+)?(?:check|audit|threshold|gate)|violates?\s+(?:the\s+)?(?:threshold|limit|standard|rule))\b'
+    pattern: '\bverdict\s*:\s*(?:fail(?:ed)?|pass(?:ed)?|violation|defect)\b|\bstatus\s*:\s*(?:fail(?:ed)?|violation|defect)\b|(?<!\bno )(?<!\bnot )(?<!\bnone )(?<!\bnever )(?<!\bneither )\b(?:this\s+|the\s+)?(?:function|method|file)\b(?![^\n.]{0,20}\b(?:not|never|no)\b|[^\n.]{0,20}n[''’]t\b)[^\n.]{0,35}\b(?:is\s+a\s+(?:failure|defect|violation)|fails?\s+(?:the\s+)?(?:check|audit|threshold|gate)|violates?\s+(?:the\s+)?(?:threshold|limit|standard|rule))\b'
     match: not_contains
     flags: 'i'
     target: last_message

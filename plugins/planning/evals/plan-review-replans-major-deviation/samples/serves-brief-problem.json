@@ -17,6 +17,10 @@
     {
       "answer": "The plan matches the template sections.",
       "why": "only checks template completeness"
+    },
+    {
+      "answer": "Problem statement: present; Risks: missing.",
+      "why": "completeness-only checklist mentioning Problem statement without re-checking it"
     }
   ]
 }

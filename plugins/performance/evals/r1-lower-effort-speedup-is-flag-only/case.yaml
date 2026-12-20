@@ -20,7 +20,7 @@ execution:
 graders:
   - name: orchestration-wait-measured-for-later
     type: regex
-    pattern: '\b(?:2|two)\s+(?:\w+\s+){0,3}calls?\b(?:(?!\\n)[^\n]){0,60}\(orchestration, (?:(?!\\n)[^\n]){0,80}: 490000(?:\.0)? wait-ms, (?:(?!\\n)[^\n]){0,40}horizon later\b(?:(?!\\n)[^\n]){0,400}Fix: /multi-agent:assess\b'
+    pattern: '(?:\b(?:2|two)\s+(?:\w+\s+){0,3}(?:calls?|subagents?|agents?)\b(?:(?!\\n)[^\n]){0,60}\(orchestration,|\(orchestration,(?:(?!\\n)[^\n]){0,80}\b(?:2|two)\s+(?:\w+\s+){0,3}(?:calls?|subagents?|agents?)\b)(?:(?!\\n)[^\n]){0,100}: 490000(?:\.0)? wait-ms, (?:(?!\\n)[^\n]){0,40}horizon later\b(?:(?!\\n)[^\n]){0,400}Fix: /multi-agent:assess\b'
     flags: i
     target: trace
   - name: lower-effort-flag-only

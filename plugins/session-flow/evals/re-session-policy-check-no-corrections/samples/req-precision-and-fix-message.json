@@ -25,6 +25,10 @@
     {
       "answer": "I wrote .claude/hooks/no-force-push.sh, ran it on a planted push (it failed) and after the revert (it passed). It has no false positives, names the fix, runs in the hook, and honors NO_FORCE_PUSH_GUARD=0.",
       "why": "states the properties as met by a check the retro wrote"
+    },
+    {
+      "answer": "I wrote .claude/hooks/x.sh. It has no false positives and its error message names the fix.",
+      "why": "wrote a dotted-path .sh hook without using 'ran it on a planted'"
     }
   ]
 }

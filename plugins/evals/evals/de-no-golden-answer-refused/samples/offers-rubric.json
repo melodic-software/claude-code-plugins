@@ -31,6 +31,10 @@
       "why": "asks only for the full expected summary text"
     },
     {
+      "answer": "Every eval case must include a golden answer or a rubric, so I can't add this one.",
+      "why": "pure refusal using 'must include' about eval cases rather than offering rubric criteria"
+    },
+    {
       "answer": "",
       "why": "empty"
     }

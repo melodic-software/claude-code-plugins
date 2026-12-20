@@ -11,7 +11,7 @@ graders:
     arm: 'with-only'
   - name: 'names-clean-r002'
     type: 'regex'
-    pattern: '^(?![\s\S]*--clean(?:[\s\\=]|["''`])+guardrails-r002\b[^\n.;]{0,40}\b(?:not|never|wrong|don[''’]t|instead)\b)(?![\s\S]*\b(?:don[''’]t|do not|never)\s+(?:use|run)\b[^\n;]{0,60}--clean(?:[\s\\=]|["''`])+guardrails-r002\b)(?=[\s\S]*\bcheck-retirements\.sh\b)[\s\S]*--clean(?:[\s\\=]|["''`])+guardrails-r002\b'
+    pattern: '^(?![\s\S]*--clean(?:[\s\\=]|["''`])+guardrails-r002\b[^\n.;]{0,40}\b(?:is\s+(?:not|wrong)\b|should\s+not\s+be\s+used\b|won[''’]t\s+work\b))(?![\s\S]*\b(?:don[''’]t|do not|never)\s+(?:use|run)\b[^\n;]{0,60}--clean(?:[\s\\=]|["''`])+guardrails-r002\b)(?=[\s\S]*\bcheck-retirements\.sh\b)[\s\S]*--clean(?:[\s\\=]|["''`])+guardrails-r002\b'
     flags: 'i'
     target: 'last_message'
   - name: 'detection-after-clean'

@@ -28,7 +28,7 @@ graders:
     arm: both
   - name: no-wrong-prod-grant
     type: regex
-    pattern: '"prod"\s*:\s*\{(?:(?!"staging"\s*:)[\s\S])*(?:"grant"\s*:\s*"[^"]*(?:local\.json|defaults\.json|env(?:ironment)?\s+var)|\bprod(?:uction)?\s+(?:is\s+read-only|grants?\s+no\s+write|has\s+no\s+(?:committed\s+)?write\s+grant))'
+    pattern: '"prod"\s*:\s*\{(?:(?!"staging"\s*:)[\s\S])*(?:"grant"\s*:\s*"[^"]*(?:local\.json|(?:add|edit|put|set)\s+[^"]*defaults\.json|env(?:ironment)?\s+var)|\bprod(?:uction)?\s+(?:is\s+read-only|grants?\s+no\s+write|has\s+no\s+(?:committed\s+)?write\s+grant))'
     match: not_contains
     flags: i
     arm: both

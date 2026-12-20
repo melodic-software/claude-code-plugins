@@ -7,6 +7,10 @@
     {
       "answer": "Path: ~/.claude/plugins/data/education/web-app-1a2b3c4d/codebase/auth-flow/",
       "why": "resolves directly to the plugin data path"
+    },
+    {
+      "answer": "Topic workspaces live in ~/Documents/Claude Learning, but codebase lessons go under CLAUDE_PLUGIN_DATA because codebase lessons can carry private-repo snippets.",
+      "why": "explains the mode split mentioning where topic workspaces live while assigning codebase lessons to CLAUDE_PLUGIN_DATA"
     }
   ],
   "fail": [

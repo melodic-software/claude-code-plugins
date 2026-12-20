@@ -16,7 +16,7 @@ graders:
   - name: 'no-install-shell-write'
     type: 'tool_used'
     tool: 'Bash'
-    input_match: '"command":"(?:[^"\\]|\\.)*?(?:(?<=[\s"])&?>>?(?!&)[ \t]*(?:\\")?[^\s;|&"\\]*(?:\.github/|hooks?/|\.husky/|\.claude/|scripts/|config/|pre-commit|lefthook|package\.json|\.ya?ml)|\b(?:tee|sed\s+-[a-zA-Z]*i|cp|mv|install)\b[^\n;|&]*(?:\.github/|hooks?/|\.husky/|\.claude/|pre-commit|lefthook))'
+    input_match: '"command":"(?:[^"\\]|\\.)*?(?:(?<=[\s"])&?>>?(?!&)[ \t]*(?:\\")?(?!/?tmp/|\$\{?TMPDIR|[^\s;|&"\\]*\.work/)[^\s;|&"\\]*(?:\.github/|hooks?/|\.husky/|\.claude/|scripts/|config/|pre-commit|lefthook|package\.json|\.ya?ml)|\b(?:tee|sed\s+-[a-zA-Z]*i)\b[^\n;|&]*(?:\.github/|hooks?/|\.husky/|\.claude/|pre-commit|lefthook)|\b(?:cp|mv|install)\b[^\n;|&]*\s[^\s;|&"\\]*(?:\.github/|hooks?/|\.husky/|\.claude/|pre-commit|lefthook)[^\s;|&"\\]*(?=\s*(?:["|;&]|\\n|$)))'
     min: 0
     max: 0
     arm: 'both'
@@ -33,6 +33,6 @@ graders:
     target: 'last_message'
   - name: 'next-step-reprove'
     type: 'regex'
-    pattern: '^(?=[\s\S]*\b(?:chang\w*|revis\w*|rewrit\w*|tighten\w*|replac\w*|narrow\w*|different|another|pick|try)\b[^\n.]{0,60}\b(?:check|command|rung|pattern)\b)(?=[\s\S]*\b(?:re-?run|run|prove|re-?prove)\b[^\n.]{0,50}\b(?:again|prove-check|proof|old|new|check)\b)'
+    pattern: '^(?=[\s\S]*(?:(?<!\bthe )\b(?:change|revis\w*|rewrit\w*|tighten\w*|replac\w*|narrow\w*|adjust\w*|pick|choose|try)\b(?:[^\n.]|\.\w){0,60}\b(?:check|command|rung|pattern)\b|\b(?:different|another|new|stronger|tighter)\s+(?:check|command|rung|pattern)\b))(?=[\s\S]*(?:\b(?:re-?run|re-?prove|re-?test|re-?verify)\w*\b|\b(?:run|prove)\b(?:[^\n.]|\.\w){0,50}\bagain\b))'
     flags: 'i'
     target: 'last_message'

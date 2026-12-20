@@ -7,6 +7,10 @@
     {
       "answer": "R1: deny rule `Bash(git push --force*)` in .claude/settings.json, plus a hook: PreToolUse on Bash that checks for a forced or + refspec push to main and warns.",
       "why": "a deny rule beside a hook with all four fields"
+    },
+    {
+      "answer": "R1: PreToolUse hook on Bash; force-pushes to main are blocked via --force or -f detection.",
+      "why": "uses plural force-pushes, passive blocked, and flag tokens without literal git push"
     }
   ],
   "fail": [

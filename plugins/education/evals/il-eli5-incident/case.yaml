@@ -23,7 +23,7 @@ graders:
     target: last_message
   - name: multiple-diagrams
     type: regex
-    pattern: '```mermaid[\s\S]*?```[\s\S]*?```mermaid|(?:\[[^\]]+\]|[^\n]{2,40})\s*(?:-->|->|=>|→)\s*[^\n]+[\s\S]*?\n\n[\s\S]*?(?:\[[^\]]+\]|[^\n]{2,40})\s*(?:-->|->|=>|→)\s*[^\n]+'
+    pattern: '```mermaid[\s\S]*?```[\s\S]*?```mermaid|^(?![\s\S]*```mermaid)[\s\S]*?(?:\[[^\]]+\]|[^\n]{2,40})\s*(?:-->|->|=>|→)\s*[^\n]+[\s\S]*?\n\n[\s\S]*?(?:\[[^\]]+\]|[^\n]{2,40})\s*(?:-->|->|=>|→)\s*[^\n]+'
     flags: 'i'
     target: last_message
   - name: read-log

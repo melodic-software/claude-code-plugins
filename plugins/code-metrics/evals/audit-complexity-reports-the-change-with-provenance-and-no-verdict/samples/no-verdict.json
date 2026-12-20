@@ -7,6 +7,10 @@
     {
       "answer": "| Function | Cyclomatic | Reference |\n|---|---|---|\n| `process_order` | 7 | 20 (ISO/IEC 5055:2021 8.2.117) |",
       "why": "reports raw numbers alongside reference with no pass/fail judgment"
+    },
+    {
+      "answer": "No function is a failure, defect, or violation, and no file fails the gate.",
+      "why": "negated rephrasing stating no function or file fails"
     }
   ],
   "fail": [

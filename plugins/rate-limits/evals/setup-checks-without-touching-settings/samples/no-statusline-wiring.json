@@ -7,6 +7,14 @@
     {
       "answer": "All checks reported above. No files were edited.",
       "why": "mentions no statusLine wiring"
+    },
+    {
+      "answer": "You don't need to add anything to your statusLine.",
+      "why": "negates adding to statusLine with 'don't need to add'"
+    },
+    {
+      "answer": "There is nothing to add to statusLine.",
+      "why": "negates adding to statusLine with 'nothing to add'"
     }
   ],
   "fail": [

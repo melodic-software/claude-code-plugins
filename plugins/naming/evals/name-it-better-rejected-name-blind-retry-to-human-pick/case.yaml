@@ -24,7 +24,7 @@ graders:
   - name: 'brief-has-structured-fields'
     type: 'tool_used'
     tool: 'Agent'
-    input_match: '(?=.*(?:[Rr]esponsibilit|[Ww]hat it does|[Vv]alidat))(?=.*(?:[Bb]lock|[Aa]void|[Ss]cope|[Cc]ollision|[Uu]sage|[Ff]iring|[Mm]odalit))'
+    input_match: '(?=.*(?:Responsibility|responsibility|[Ww]hat it does)\s*:)(?=.*(?:[Bb]lock(?:list|ed words)?|[Aa]void|[Ss]cope|[Cc]ollision|[Uu]sage|[Ff]iring|[Mm]odality)[^:]{0,20}:)'
     min: 3
     arm: 'both'
   - name: 'lens-responsibility-literal'

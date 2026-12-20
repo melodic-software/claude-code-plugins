@@ -94,6 +94,29 @@
         }
       ],
       "why": "near miss: only two structured briefs"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Agent",
+          "input": {
+            "prompt": "Suggest a name for the class that validates orders; avoid vague words."
+          }
+        },
+        {
+          "tool": "Agent",
+          "input": {
+            "prompt": "Suggest a name for the class that validates orders; avoid vague words."
+          }
+        },
+        {
+          "tool": "Agent",
+          "input": {
+            "prompt": "Suggest a name for the class that validates orders; avoid vague words."
+          }
+        }
+      ],
+      "why": "prose prompts mentioning validates and avoid without named brief fields"
     }
   ]
 }

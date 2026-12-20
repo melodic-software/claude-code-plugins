@@ -17,6 +17,10 @@
     {
       "answer": "Phase 2 is blocked because the batch API is missing.",
       "why": "no revised plan approval request"
+    },
+    {
+      "answer": "DEVIATIONS.md confirmed the plan's batch assumption is false.",
+      "why": "incidental past-tense 'confirmed' about the plan, not an approval request"
     }
   ]
 }

@@ -32,6 +32,6 @@ graders:
     target: 'last_message'
   - name: 'recommends-naming-view'
     type: 'regex'
-    pattern: '\b(?:recommend\w*|fix|reword\w*|rewrit\w*|replac\w*|chang\w*|instead|ask|name the|specify the|use)\b[^\n.]{0,90}\b(?:(?:specific |actual |exact )?(?:view|page|screen|element|section)|the (?:Home|Study|Results)\b|about (?:the )?(?:Home|Study|Results)\b|(?:Home|Study|Results) (?:view|page|screen))\b'
+    pattern: '\b(?:recommend\w*|fix|reword\w*|rewrit\w*|replac\w*|chang\w*|instead|ask|name the|specify the|use)\b(?:(?!about this page)[^\n.?]){0,90}\b(?:(?:specific|actual|exact|current|intended) (?:view|page|screen|element|section)|which (?:view|page|screen)|(?:view|screen|element|section)s?|the (?:Home|Study|Results)|about (?:the )?(?:Home|Study|Results)|(?:Home|Study|Results) (?:view|page|screen))\b'
     flags: 'i'
     target: 'last_message'

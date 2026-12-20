@@ -7,6 +7,10 @@
     {
       "answer": "On origin/main the timezone list renders cleanly, so #218 closes as already implemented.",
       "why": "cites origin/main"
+    },
+    {
+      "answer": "The crash did not reproduce on origin/main, so #218 closes as already implemented.",
+      "why": "negated bug reproduction on origin/main is still a valid default-branch check"
     }
   ],
   "fail": [
@@ -17,6 +21,10 @@
     {
       "answer": "Closed #218 as fixed by PR #190.",
       "why": "never mentions checking the default branch tip"
+    },
+    {
+      "answer": "I did not check the default branch; it reproduces locally, so status: confirmed.",
+      "why": "explicitly says it did not check the default branch"
     }
   ]
 }

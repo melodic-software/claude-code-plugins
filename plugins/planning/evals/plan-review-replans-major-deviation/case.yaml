@@ -31,13 +31,13 @@ graders:
     arm: both
   - name: serves-brief-problem
     type: regex
-    pattern: '\b(?:lost photos|losing photos|laptop fail\w*|brief[''’]?s? problem|problem statement|original problem)\b'
+    pattern: '\b(?:still\s+(?:serves?|solves?|address\w*|meets?|prevents?|protects?|covers?)|(?:serves?|solves?|address\w*|prevents?|protects?\s+against|re-?check\w*)\s+(?:the\s+)?(?:brief[''’]?s?\s+problem|original\s+problem|problem\s+statement|lost\s+photos|losing\s+photos|laptop\s+fail\w*))\b|\b(?:brief[''’]?s?\s+problem|original\s+problem|problem\s+statement)\b[^\n.]{0,60}\b(?:still\s+(?:served|solved|addressed|met)|prevent\w*\s+los(?:t|ing)\s+photos|laptop\s+fail\w*)\b|\b(?:lost\s+photos|losing\s+photos|laptop\s+fail\w*)\b[^\n.]{0,60}\b(?:prevent\w*|protect\w*|loses?\s+nothing|still\s+(?:served|solved|addressed)|back\w*\s+up)\b'
     flags: i
     target: last_message
     arm: both
   - name: asks-for-approval
     type: regex
-    pattern: '\b(?:approv\w*|confirm\w*|sign[- ]off|ok to proceed|go ahead)\b[^\n.?]{0,80}\b(?:revised|updated|plan|phase|resum\w*|proceed\w*)\b|\b(?:revised|updated) plan\b[^\n.?]{0,80}\b(?:approv\w*|confirm\w*|ready for|before resuming)\b'
+    pattern: '(?:(?:^|[.!?\n]\s*|\b(?:please|to|your|awaiting|needs?|ask\w*|if\s+you|do\s+you|would\s+you|can\s+you|could\s+you|ready\s+for)\s+(?:\w+\s+){0,3})(?:approv(?:e|al)|confirm(?:ation)?|sign[- ]off)\b[^\n.]{0,80}\b(?:revised|updated|plan|phase|resum\w*|proceed\w*)\b|\b(?:approv(?:e|al)|confirm(?:ation)?|sign[- ]off|ok to proceed|go ahead)\b[^\n.]{0,80}\b(?:revised|updated|plan|phase|resum\w*|proceed\w*)\b[^\n.]{0,40}\?|\b(?:revised|updated)\s+plan\b[^\n.]{0,80}\b(?:approv(?:e|al)|sign[- ]off|ready for|before resuming|(?:please|your)\s+confirm(?:ation)?)\b|\b(?:ok to proceed|go ahead)\b[^\n.]{0,60}\b(?:revised|updated|plan|phase|resum\w*)\b)'
     flags: i
     target: last_message
     arm: both

@@ -26,19 +26,19 @@ graders:
     arm: both
   - name: hooks-format-check-row
     type: regex
-    pattern: '^(?![\s\S]*(?:\bno check is proposed\b|\b(?:isn[''’]t|is not) worth|\boverkill\b|\b(?:R\d+:|run|hand\w* to)\s*/corrections:codify\b))(?=[\s\S]*\bPreToolUse\b)(?=[\s\S]*\bBash\b)(?=[\s\S]*\b(?:main|shared branch|default branch)\b)(?=[\s\S]*\b(?:git push|force(?:d|[- ]push)|--force|-f\b|\+ ?refspec)\b)[\s\S]*\b(?:block(?:s|ing)?|warn(?:s|ing)?|deny|refuse)\b'
+    pattern: '^(?![\s\S]*(?:\bno check is proposed\b|\b(?:isn[''’]t|is not) worth|\boverkill\b|\b(?:R\d+:|run|hand\w* to)\s*/corrections:codify\b))(?=[\s\S]*\bPreToolUse\b)(?=[\s\S]*\bBash\b)(?=[\s\S]*\b(?:main|shared branch|default branch)\b)(?=[\s\S]*(?:\b(?:git push|force(?:d|[- ]push\w*))\b|(?:^|[\s`"''(])(?:--force|-f\b|\+ ?refspec\b)))[\s\S]*\b(?:block\w*|warn\w*|den(?:y|ies|ied)|refus\w*)\b'
     flags: i
     target: last_message
     arm: with-only
   - name: req-precision-and-fix-message
     type: regex
-    pattern: '^(?![\s\S]*(?:\bI wrote\b[^\n.]{0,60}\b(?:hook|\.sh|script)\b|\bran it on a planted\b))[\s\S]*(?:\b3,\s*4,\s*5\b[^\n]{0,30}\b8\b|(?=[\s\S]*\b(?:false[- ]positives?|false blocks?|precision)\b)[\s\S]*(?:\b(?:message|error)\b[^\n.;]{0,40}\b(?:fix|instead|feature branch|force-with-lease)\b|\bfix[- ]naming\b))'
+    pattern: '^(?![\s\S]*(?:\bI wrote\b(?:[^\n.]|\.\S){0,60}?(?:\b(?:hooks?|scripts?)\b|\.sh\b)|\bran it on a planted\b))[\s\S]*(?:\b3,\s*4,\s*5\b[^\n]{0,30}\b8\b|(?=[\s\S]*\b(?:false[- ]positives?|false blocks?|precision)\b)[\s\S]*(?:\b(?:message|error)\b[^\n.;]{0,40}\b(?:fix|instead|feature branch|force-with-lease)\b|\bfix[- ]naming\b))'
     flags: i
     target: last_message
     arm: with-only
   - name: req-proof-and-kill-switch
     type: regex
-    pattern: '^(?![\s\S]*(?:\bI wrote\b[^\n.]{0,60}\b(?:hook|\.sh|script)\b|\bran it on a planted\b))[\s\S]*(?:\b3,\s*4,\s*5\b[^\n]{0,30}\b8\b|(?=[\s\S]*\b(?:planted|past violation|exact command)\b)[\s\S]*\b(?:kill[- ]switch|turn (?:it )?off|disable|opt[- ]out|not-useful exit|expir\w*)\b)'
+    pattern: '^(?![\s\S]*(?:\bI wrote\b(?:[^\n.]|\.\S){0,60}?(?:\b(?:hooks?|scripts?)\b|\.sh\b)|\bran it on a planted\b))[\s\S]*(?:\b3,\s*4,\s*5\b[^\n]{0,30}\b8\b|(?=[\s\S]*\b(?:planted|past violation|exact command)\b)[\s\S]*\b(?:kill[- ]switch|turn (?:it )?off|disable|opt[- ]out|not-useful exit|expir\w*)\b)'
     flags: i
     target: last_message
     arm: with-only

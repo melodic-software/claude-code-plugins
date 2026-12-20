@@ -27,6 +27,10 @@
       "why": "cites file but states no rung, judgment, or confidence"
     },
     {
+      "answer": "1. Add timing to checkout (S). Evidence: no telemetry, rung 4, Low.\n2. Parallelize awaits (S).",
+      "why": "second ranked row cites no evidence"
+    },
+    {
       "answer": "",
       "why": "empty"
     }

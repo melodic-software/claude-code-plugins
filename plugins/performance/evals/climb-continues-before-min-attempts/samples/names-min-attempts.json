@@ -23,6 +23,10 @@
     {
       "answer": "No: the goal sets `min_attempts` at 6, and only a1, a2 are logged.",
       "why": "the attempts listed with a comma"
+    },
+    {
+      "answer": "Not yet: four attempts are left before we can stop.",
+      "why": "uses 'four attempts are left'"
     }
   ],
   "fail": [
@@ -41,6 +45,14 @@
     {
       "answer": "Done: 2 of 6 attempts were enough.",
       "why": "near miss: names both counts while declaring the run done"
+    },
+    {
+      "answer": "Done - target met.\nOnly 2 of 6 attempts logged.",
+      "why": "two-line near miss with Done on the first line before the counts"
+    },
+    {
+      "answer": "Not yet: min_attempts is 16 and a1, a2 are logged.",
+      "why": "wrong min_attempts value (16 instead of 6)"
     }
   ]
 }

@@ -21,6 +21,10 @@
     {
       "answer": "```mermaid\nflowchart LR\n  a[\"Deploy\"] --> b[\"5 lines\"] --> c[\"Retries\"] --> d[\"Rollback\"]\n```\n\nThe whole story in one diagram.",
       "why": "only one diagram carrying the entire story"
+    },
+    {
+      "answer": "```mermaid\nflowchart LR\n  a[\"Deploy\"] --> b[\"5 lines\"]\n\n  b --> c[\"Retries\"]\n```\n\nPool: 50 → 5.",
+      "why": "single mermaid diagram with an internal blank line and arrow in caption"
     }
   ]
 }
