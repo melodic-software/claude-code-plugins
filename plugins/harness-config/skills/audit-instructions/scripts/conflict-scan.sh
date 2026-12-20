@@ -14,7 +14,7 @@ Usage: conflict-scan.sh [--count|--help] FILE...
 Advisory — always exits 0 (candidates never fail the run). Requires awk and
 sort (exit 2 when either is absent). Seeds the mechanical tier of the
 audit-instructions cross-surface conflict pass; the lane refines every candidate
-against reference/conflict-criteria.md. A pair is a candidate, never a finding.
+against reference/conflict-criteria.md and reference/conflict-gates-and-pass.md. A pair is a candidate, never a finding.
 Two path-scoped rules pair only when their paths globs can overlap; every other
 pair is kept. A pair with a side that is not always loaded (a skill file or a
 path-scoped rule) carries the "conditional" flag.

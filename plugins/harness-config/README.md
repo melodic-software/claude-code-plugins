@@ -130,7 +130,7 @@ findings route to the owning repository rather than being edited in place.
 
 Check I15 asks whether two surfaces contradict each other, which is a different unit of judgment
 from the other checks. A per-surface lane sees only one half of a pair, so I15 is answered by its own
-pass over the pair set, against `skills/audit-instructions/reference/conflict-criteria.md`. The `conflicts` scope runs that
+pass over the pair set, against `skills/audit-instructions/reference/conflict-criteria.md` and `conflict-gates-and-pass.md`. The `conflicts` scope runs that
 pass alone, so a scheduled hygiene routine can compose it on its own token budget.
 
 ```shell

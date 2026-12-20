@@ -1307,10 +1307,10 @@ a **pair**, so this row is answered by Phase B2 rather than by a per-surface lan
 - **Detect:** two instruction surfaces that both constrain the same decidable act and prescribe
   incompatible actions for at least one input firing both, with no resident text arbitrating between
   them. The unit of judgment is the pair, never one document read alone, which is why the
-  per-surface lanes are structurally blind to it. The five gates that make this checkable, the
-  residency table gate 1 resolves against, and the precedence table separating what the docs settle
-  from what they leave unresolved all live in
-  [conflict-criteria.md](conflict-criteria.md); that file is this row's adjudication procedure.
+  per-surface lanes are structurally blind to it. Gate 1's residency table is in
+  [conflict-criteria.md](conflict-criteria.md); the five gates and the precedence tables (settled vs
+  unresolved) are in [conflict-gates-and-pass.md](conflict-gates-and-pass.md) (this row's
+  adjudication procedure).
 - **Comparison set:** every pair drawn from the surfaces Phase A inventoried, including the ones it
   recorded as *skipped*, which are plugin-cache content, managed materializations, and org policy,
   since a contradiction is real whether or not this repository may edit either side. Resolve `@path` imports
@@ -1350,7 +1350,7 @@ a **pair**, so this row is answered by Phase B2 rather than by a per-surface lan
   drift, reported separately). Different observables sharing a keyword. The same verb over different
   objects. An absolute carrying its own exception beside a directive presupposing that exception. A
   pair one of whose sides already states which wins. The full set with worked instances is in
-  [conflict-criteria.md](conflict-criteria.md).
+  [conflict-gates-and-pass.md](conflict-gates-and-pass.md).
 - **Source:** memory, "Write effective instructions" (contradicting rules and an arbitrary pick),
   which is why an unarbitrated pair is a finding rather than a stylistic note. We also treat a
   conflict as taxing reasoning even when no arbitrary pick occurs (correlate with the
@@ -2827,7 +2827,7 @@ Tier `behavioral` · Authority `ANTHROPIC-DOCS` · Severity `warning` · Surface
 - **Must NOT flag:** the lane cases I15 applies to a pair, read inside one surface: a deference
   clause, a general rule with a narrower exception, different scopes of one topic, a scope
   declaration, disjoint conditions, and the same word with two referents. Each is listed with its
-  gate in the must-not-flag set of [conflict-criteria.md](conflict-criteria.md). Also a document
+  gate in the must-not-flag set of [conflict-gates-and-pass.md](conflict-gates-and-pass.md). Also a document
   *about* the pattern, on the audience test I8-b applies.
 - **Remediate:** quote both lines. Propose keeping one and removing or rewording the other where the
   surface's own text shows which is current; otherwise report the pair as `unresolved` and say what
