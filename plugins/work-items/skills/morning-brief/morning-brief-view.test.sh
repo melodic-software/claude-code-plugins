@@ -142,6 +142,42 @@ else
   fail "--branding-option passes userConfig branding into brief"
 fi
 
+mkdir -p "$TMP/src/views/subdir-keep"
+for i in $(seq -w 1 12); do
+  printf '<html>user %s</html>\n' "$i" >"$TMP/src/views/user-$i.html"
+done
+env -u CLAUDE_PLUGIN_DATA "$NODE_BIN" "$BUILDER" --out "$TMP/src/views/brief.html" <"$TMP/brief.txt" >/dev/null
+check "arbitrary --out .../src/views/brief.html does not prune siblings when CLAUDE_PLUGIN_DATA is unset" \
+  "$([[ -f "$TMP/src/views/user-01.html" && -d "$TMP/src/views/subdir-keep" && -f "$TMP/src/views/brief.html" ]] && echo 1 || echo 0)"
+
+mkdir -p "$TMP/pdata/views"
+for i in $(seq -w 1 12); do
+  printf '<html>old %s</html>\n' "$i" >"$TMP/pdata/views/old-$i.html"
+  touch -t "2024010100${i}" "$TMP/pdata/views/old-$i.html"
+done
+CLAUDE_PLUGIN_DATA="$TMP/pdata" "$NODE_BIN" "$BUILDER" --out "$TMP/src/views/brief.html" <"$TMP/brief.txt" >/dev/null
+check "arbitrary --out .../src/views/brief.html does not prune siblings when CLAUDE_PLUGIN_DATA is set elsewhere" \
+  "$([[ -f "$TMP/src/views/user-01.html" && -d "$TMP/src/views/subdir-keep" ]] && echo 1 || echo 0)"
+
+CLAUDE_PLUGIN_DATA="$TMP/pdata" "$NODE_BIN" "$BUILDER" --out "$TMP/pdata/views/brief-latest.html" <"$TMP/brief.txt" >/dev/null
+managed_count="$(find "$TMP/pdata/views" -maxdepth 1 -mindepth 1 | wc -l | tr -d ' ')"
+check "managed CLAUDE_PLUGIN_DATA/views prunes to keep 10 including current brief" \
+  "$([[ "$managed_count" == "10" && -f "$TMP/pdata/views/brief-latest.html" && ! -f "$TMP/pdata/views/old-01.html" ]] && echo 1 || echo 0)"
+
+printf 'untouched' >"$TMP/link-target.txt"
+ln -s "$TMP/link-target.txt" "$TMP/brief-link.html"
+link_rc=0
+env -u CLAUDE_PLUGIN_DATA "$NODE_BIN" "$BUILDER" --out "$TMP/brief-link.html" <"$TMP/brief.txt" >/dev/null 2>&1 || link_rc=$?
+check "symlinked --out file is refused without modifying target" \
+  "$([[ "$link_rc" -eq 2 && "$(<"$TMP/link-target.txt")" == "untouched" ]] && echo 1 || echo 0)"
+
+mkdir -p "$TMP/real-dir"
+ln -s "$TMP/real-dir" "$TMP/dir-link"
+dir_link_rc=0
+env -u CLAUDE_PLUGIN_DATA "$NODE_BIN" "$BUILDER" --out "$TMP/dir-link/brief.html" <"$TMP/brief.txt" >/dev/null 2>&1 || dir_link_rc=$?
+check "symlinked parent directory is refused without writing inside target" \
+  "$([[ "$dir_link_rc" -eq 2 && ! -e "$TMP/real-dir/brief.html" ]] && echo 1 || echo 0)"
+
 if [[ -z "$chrome" ]]; then
   echo "SKIP: browser check, no Chrome or Chromium found (set CHROME to run it)"
 else

@@ -49,6 +49,7 @@ plugin and reason.
 | Test-suite health | `/testing:audit` (if enabled) | Deterministic audit (omit LLM judge in Stage 1); absent -> `gap:` line |
 | Delivery and queue flow | `/work-items:measure-delivery` (if enabled), `/work-items:morning-brief` (if enabled) | Cycle-time and queue signals (pass `--unattended` only to probes declaring it, e.g. `delivery-metrics.sh`, `pr-cycle-time.mjs`); absent -> `gap:` line |
 | Startup context payload | `/context-budget:audit` (if enabled) | Pass `--measure-only` (writes nothing, installs nothing; exit 4 means SDK absent -> `gap:`); absent -> `gap:` line |
+| Instruction deterministic promotion | `/harness-config:audit-instructions` (if enabled) | Run deterministic-promotion Stage 1 lane (`instruction-inventory.py --promote --repo "<target-root>" --json --unattended`) emitting `candidate-handoff/v1` candidates (`dimension: "deterministic-promotion"`, `human_gated: true`); fold candidates unchanged into ranking and carry any `gaps[]`; when `harness-config` is absent or disabled, skip and record a `gap:` naming `harness-config` |
 
 ### Consuming `candidate-handoff/v1` envelopes and fallbacks
 

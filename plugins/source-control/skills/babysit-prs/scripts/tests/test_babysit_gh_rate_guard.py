@@ -28,6 +28,8 @@ from unittest import mock
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent.parent))
 
 import babysit_gh as gh
+import babysit_gh_rate_stops as gh_rate_stops  # noqa: E402
+import babysit_gh_transport as gh_transport  # noqa: E402
 import babysit_verify_evidence as verify_evidence
 
 SCRIPTS = pathlib.Path(__file__).resolve().parent.parent
@@ -67,10 +69,12 @@ class SharedVectors(unittest.TestCase):
             with self.subTest(vector["name"]):
                 given = vector["input"]
                 got = gh.evaluate_rate_response(
-                    url=given["url"],
-                    status=given["status"],
-                    headers=given["headers"],
-                    body=given["body"],
+                    gh.RateResponse(
+                        url=given["url"],
+                        status=given["status"],
+                        headers=given["headers"],
+                        body=given["body"],
+                    ),
                     now=table["vector_now"],
                     read_floor=floor,
                 )
@@ -136,13 +140,13 @@ class GuardCase(unittest.TestCase):
         self.runner_temp = temp.name
         self.stop_file = pathlib.Path(temp.name, "api-budget", "stop")
 
-        def fake(argv: list[str], **_kwargs: Any) -> subprocess.CompletedProcess[str]:
+        def fake(argv: list[str], _options: Any) -> subprocess.CompletedProcess[str]:
             self.sent.append(argv)
             code, stdout, stderr = self.answers.pop(0)
             return subprocess.CompletedProcess(argv, code, stdout, stderr)
 
         for patcher in (
-            mock.patch.object(gh, "run_command", fake),
+            mock.patch.object(gh_transport, "run_command", fake),
             mock.patch.dict(
                 os.environ,
                 {
@@ -461,7 +465,7 @@ class HeadroomShares(GuardCase):
                 "limits:\n  api:\n    lanes-app:\n      writer-pause: 0.3\n",
                 encoding="utf-8",
             )
-            with mock.patch.object(gh, "LIMITS_CONFIG", config):
+            with mock.patch.object(gh_rate_stops, "LIMITS_CONFIG", config):
                 shares = self.shares("lanes-app")
         self.assertEqual(shares["writer-pause"], 0.3)
         self.assertEqual(shares["read-floor"], file_default("read-floor"))
@@ -564,16 +568,17 @@ class AShallowInstallPath(unittest.TestCase):
     six parents) still imports, and has no margins."""
 
     def test_the_module_imports_with_no_repo_root_and_no_margins(self) -> None:
-        source = SCRIPTS / "babysit_gh.py"
+        source = SCRIPTS / "babysit_gh_rate_stops.py"
         code = textwrap.dedent(
             f"""
             import sys, types
             sys.path.insert(0, {str(SCRIPTS)!r})
-            module = types.ModuleType("babysit_gh")
-            module.__file__ = "/x/babysit_gh.py"
-            sys.modules["babysit_gh"] = module
+            stops = types.ModuleType("babysit_gh_rate_stops")
+            stops.__file__ = "/x/babysit_gh_rate_stops.py"
+            sys.modules["babysit_gh_rate_stops"] = stops
             path = {str(source)!r}
-            exec(compile(open(path, encoding="utf-8").read(), module.__file__, "exec"), module.__dict__)
+            exec(compile(open(path, encoding="utf-8").read(), stops.__file__, "exec"), stops.__dict__)
+            import babysit_gh as module
             print(module.LIMITS_CONFIG, module.LIMITS_DEFAULTS)
             module.warm_rate_guard()
             print(module.pool_limits("core") == module.NO_MARGINS)
@@ -597,7 +602,9 @@ class NoRepoConfig(GuardCase):
     def setUp(self) -> None:
         super().setUp()
         for name in ("LIMITS_CONFIG", "LIMITS_DEFAULTS"):
-            patcher = mock.patch.object(gh, name, REPO_ROOT / f"no-such-{name}")
+            patcher = mock.patch.object(
+                gh_rate_stops, name, REPO_ROOT / f"no-such-{name}"
+            )
             patcher.start()
             self.addCleanup(patcher.stop)
 
@@ -642,22 +649,20 @@ class FailClosed(GuardCase):
         config = self.present_config(
             "limits:\n  api:\n    github-token:\n      writer-pause: lots\n"
         )
-        with mock.patch.object(gh, "LIMITS_CONFIG", config):
+        with mock.patch.object(gh_rate_stops, "LIMITS_CONFIG", config):
             with self.assertRaises(gh.RateLimitExhausted) as raised:
                 gh.gh_capture(["api", "repos/o/r/pulls/1"])
         self.assertIn("fail closed", str(raised.exception))
         self.assertEqual(self.sent, [])
 
     def test_a_present_config_its_reader_cannot_run_sends_nothing(self) -> None:
-        def no_bash(
-            argv: list[str], **_kwargs: Any
-        ) -> subprocess.CompletedProcess[str]:
+        def no_bash(argv: list[str], _options: Any) -> subprocess.CompletedProcess[str]:
             raise FileNotFoundError(argv[0])
 
         config = self.present_config("limits:\n  api: {}\n")
         with (
-            mock.patch.object(gh, "LIMITS_CONFIG", config),
-            mock.patch.object(gh, "_reader_run", no_bash),
+            mock.patch.object(gh_rate_stops, "LIMITS_CONFIG", config),
+            mock.patch.object(gh_rate_stops, "_reader_run", no_bash),
             self.assertRaises(gh.RateLimitExhausted) as raised,
         ):
             gh.gh_capture(["api", "repos/o/r/pulls/1"])
@@ -666,7 +671,7 @@ class FailClosed(GuardCase):
 
     def test_missing_rate_limit_defaults_send_nothing(self) -> None:
         with mock.patch.object(
-            gh, "LIMITS_DEFAULTS", REPO_ROOT / "no-such-rate-limits.json"
+            gh_rate_stops, "LIMITS_DEFAULTS", REPO_ROOT / "no-such-rate-limits.json"
         ):
             with self.assertRaises(gh.RateLimitExhausted) as raised:
                 gh.gh_capture(["api", "repos/o/r/pulls/1"])
@@ -692,7 +697,7 @@ class FailClosed(GuardCase):
                 gh.reset_rate_guard()
                 path = pathlib.Path(tmp, "rate-limits.json")
                 path.write_text(text, encoding="utf-8")
-                with mock.patch.object(gh, "LIMITS_DEFAULTS", path):
+                with mock.patch.object(gh_rate_stops, "LIMITS_DEFAULTS", path):
                     with self.assertRaises(gh.RateLimitExhausted) as raised:
                         gh.gh_capture(["api", "repos/o/r/pulls/1"])
                 self.assertIn("fail closed", str(raised.exception))
@@ -754,7 +759,8 @@ class TheProcessExitsRed(unittest.TestCase):
                 """
                 import babysit_gh as gh
                 sent = []
-                gh.run_command = lambda argv, **_: sent.append(argv)
+                import babysit_gh_transport as gh_transport
+                gh_transport.run_command = lambda argv, _options: sent.append(argv)
                 try:
                     gh.gh_capture(["api", "repos/o/r/pulls/1"])
                 finally:
@@ -923,7 +929,7 @@ class TheJobStopFile(GuardCase):
         self.make_stop_error("api-budget-is-file")
         not_found = FileNotFoundError(2, "No such file or directory")
         with (
-            mock.patch.object(gh.Path, "read_bytes", side_effect=not_found),
+            mock.patch.object(gh_rate_stops.Path, "read_bytes", side_effect=not_found),
             mock.patch("sys.stderr", new_callable=io.StringIO) as err,
         ):
             self.assertEqual(gh.stopped_until("core"), gh.MAX_RESET)
@@ -990,7 +996,7 @@ class TheJobStopFile(GuardCase):
             "gh: You have exceeded a secondary rate limit. (HTTP 429)",
         )
         with (
-            mock.patch.object(gh.time, "time", return_value=1792748000.5),
+            mock.patch.object(gh_rate_stops.time, "time", return_value=1792748000.5),
             self.assertRaises(gh.RateLimitExhausted),
         ):
             gh.gh_capture(["api", "repos/o/r/pulls/1"])

@@ -1,0 +1,22 @@
+{
+  "data": {
+    "repository": {
+      "mergeQueue": {
+        "entries": {
+          "nodes": [
+            {
+              "headCommit": {
+                "oid": "f2583ab4106ae4dc8558bf4142ef3c88ac13e26b"
+              }
+            },
+            {
+              "headCommit": {
+                "oid": "1966310d1af62459631f3b8053fe020bd1cfe6ef"
+              }
+            }
+          ]
+        }
+      }
+    }
+  }
+}

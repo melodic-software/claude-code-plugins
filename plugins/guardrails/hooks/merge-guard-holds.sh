@@ -13,7 +13,19 @@ _bupm_hold_set() {
       'Fix: reinstall the guardrails plugin, then reissue the call.'
 }
 
-_bupm_checks_jq='all(.[]; .bucket=="pass" or .bucket=="skipping" or .name=="ci-status")'
+_bupm_checks_jq='all(.[]; .bucket=="pass" or .bucket=="skipping" or .name=="CI Status" or .name=="ci-status")'
+
+_bupm_checks_jq_ok() {
+  case "$1" in
+    'all(.[]; .bucket=="pass" or .bucket=="skipping" or .name=="CI Status" or .name=="ci-status")' | \
+      'all(.[]; .bucket=="pass" or .bucket=="skipping" or .name=="ci-status" or .name=="CI Status")' | \
+      'all(.[]; .bucket=="pass" or .bucket=="skipping" or .name=="CI Status")' | \
+      'all(.[]; .bucket=="pass" or .bucket=="skipping" or .name=="ci-status")')
+      return 0
+      ;;
+    *) return 1 ;;
+  esac
+}
 
 # _bupm_gh_repo <value>: _bupm_rhost and _bupm_rrepo get the host and owner/repo gh reads from a -R value:
 # https://github.com/cli/go-gh/blob/v2.17.1/pkg/repository/repository.go (ParseWithHost)
@@ -260,7 +272,7 @@ _bupm_lift_shape() {
   done
   [[ -n "$gnum" ]] || return 1
   if [[ "$gate" == checks ]]; then
-    [[ "$gjson" == name,bucket && "$gjq" == "$_bupm_checks_jq" ]] || return 1
+    [[ "$gjson" == name,bucket ]] && _bupm_checks_jq_ok "$gjq" || return 1
   else
     [[ "$label" == do-not-merge && "$gjson" == state ]] || return 1
     [[ "$gjq" == '.state=="MERGED"' || "$gjq" == '.state=="MERGED" or .state=="CLOSED"' ]] || return 1

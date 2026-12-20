@@ -1,6 +1,6 @@
 ---
 description: "Read-only slowness diagnostic that never 'fixes' (run before restart/delete): version, retention, bloat, hook/subagent fan-out, kernel-leak. Use when 'Claude Code is slow', 'typing lags', sluggish session, machine freezes, slow hooks, or too many subagents. Not for bugs (/harness-ops:known-issues) or stale files (/harness-ops:audit-install-state)."
-argument-hint: "[--unattended] [--root <path>] [--session-id <id>] [--note <fact>]"
+argument-hint: "[--unattended] [--repo <path>] [--json] [--root <path>] [--session-id <id>] [--note <fact>]"
 user-invocable: true
 disable-model-invocation: false
 metadata:
@@ -11,7 +11,7 @@ metadata:
 
 # Audit performance
 
-**Arguments.** `[--unattended] [--root <path>] [--session-id <id>] [--note <fact>]`. `--root` defaults to the first local transcript source's config dir (`transcript_sources_file` option), else `$CLAUDE_CONFIG_DIR`, else `~/.claude`. Pass current session id via `--session-id` when known and pass **one `--note` per fact** (repeat `--note` for each distinct operator fact; never merge multiple facts into one `--note`). Strip `--unattended` anywhere in arguments before parsing the rest: never pass it to the engine or read it as a root or `--note` value; under `--unattended`, omit `/doctor` and `/heapdump` suggestions and run neither. The bare word `unattended` is not this flag: stop and name `--unattended`.
+**Arguments.** `[--unattended] [--repo <path>] [--json] [--root <path>] [--session-id <id>] [--note <fact>]`. `--root` defaults to the first local source (`transcript_sources_file`), else `$CLAUDE_CONFIG_DIR`, else `~/.claude`; `--repo` aliases `--project-dir`. Pass `--session-id` when known and **one `--note` per fact** (repeat `--note` per fact; never merge facts). The engine accepts `--unattended`, `--repo`, and `--json` (strictly read-only; `--unattended --json` emits `candidate-handoff/v1` with `gaps[]` on empty/missing/unreadable roots and exits `0`); under `--unattended`, omit `/doctor` and `/heapdump` suggestions and run neither. The bare word `unattended` is not this flag: stop and name `--unattended`.
 
 ## Purpose
 
@@ -67,7 +67,7 @@ python3 "${CLAUDE_PLUGIN_ROOT}/skills/audit-performance/scripts/audit_performanc
 ```
 
 - `--sources-file`: `transcript_sources_file` option (`''` if literal `${user_config.…}`); config dir falls back to `$CLAUDE_CONFIG_DIR`, then `~/.claude`. Name any `header` gaps and their retry commands at the top of the report.
-- Always pass `--project-dir` when known (otherwise project-scope hooks are omitted and counts are a floor).
+- Always pass `--project-dir` (or `--repo`) when known (otherwise project-scope hooks are omitted and counts are a floor); `--unattended --repo <dir> --json` emits `candidate-handoff/v1` (exit `0`, flagging empty/missing/unreadable roots via `empty_root` and `gaps[]`).
 - Write output **outside** the install root. Python 3.11+ stdlib only. Report `timings_seconds` prominently.
 - Contended-host escape hatches (in order; name every flag passed): `--subprocess-timeout <seconds>` (spawn baseline only, default 20 s; timeouts are findings, not dropped), `--spawn-samples <n>`, `--population-gap 0`, `--skip-fan-out`, `--skip-processes`.
 - Pass **one `--note` per fact** (repeat `--note` separately for each known fact: what lagged, terminal count, session activity, Windows Defender / disk saturation; never combine facts into one `--note`) plus `--note-source`; `operator_context` marks omitted facts `absent`.

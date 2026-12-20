@@ -19,7 +19,7 @@ The deterministic companion scripts live in the plugin's `scripts/` directory:
 - `${CLAUDE_PLUGIN_ROOT}/scripts/fetch-all-pr-comments.sh <pr>`: fetches every comment from all
   3 GitHub API surfaces (issue-level, review-level, inline review comments) as one JSON array
   sorted by `created_at`, each object carrying `type` (`general` | `review` | `inline`),
-  `author`, `body`, `path`, `line`, `id`. Never select API surfaces by judgment: an agent
+  `author`, `body`, `path`, `line`, `id`; use the script rather than selecting API surfaces by judgment: an agent
   that picked `gh pr view --json comments,reviews` missed inline findings.
 - `${CLAUDE_PLUGIN_ROOT}/scripts/babysit-readiness-gate.sh <pr>`: mechanical under-decomposition
   gate (§2).
@@ -222,7 +222,7 @@ flow the PR's base repository takes `<owner>/<repo>`'s place, named explicitly.
 - [ ] D1. Read full finding context (parent comment body + surrounding findings)
 - [ ] D2. Explore referenced code on the PR branch
 - [ ] D3. **Validate the claim**. Verify against actual code before trusting. Research
-  non-trivial claims. Never implement a fix based solely on a bot's assertion. **Blast radius:**
+  non-trivial claims rather than implementing a fix based solely on a bot's assertion. **Blast radius:**
   when the fix would change a shared artifact (a reusable workflow or action, shared config, a
   published package), list its consumers and check the change against each before D4
 - [ ] D4. Classify with evidence: VALID (fix now) / VALID (defer) / INCORRECT / UNCERTAIN /
@@ -325,7 +325,7 @@ flow the PR's base repository takes `<owner>/<repo>`'s place, named explicitly.
     since one page can miss your reply, the newest item (page size and order: [GitHub, About
     pagination](https://docs.github.com/en/rest/using-the-rest-api/using-pagination-in-the-rest-api#about-pagination))
 - [ ] D6. Fix if VALID (fix now) → edit, `git add <specific-files>` (never `-A` or `.`),
-  commit. Do not push per finding: the round pushes once, after every VALID (fix now) finding in
+  commit, pushing once per round rather than per finding: the round pushes once, after every VALID (fix now) finding in
   it has its D6 commit and every reviewer on the head has finished, since each push starts a full
   CI run and cancels the one in flight. D7 and D7.5 for every finding in the round wait for that
   push and the check below

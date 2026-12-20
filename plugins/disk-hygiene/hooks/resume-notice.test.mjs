@@ -209,3 +209,18 @@ test('a malformed payload exits 0 and prints nothing', () => {
   assert.equal(r.status, 0)
   assert.equal(r.stdout, '')
 })
+
+test('SessionStart resume-notice row is async and emits a single-line JSON object', (t) => {
+  const row = hooksJson.hooks.SessionStart[0].hooks[0]
+  assert.equal(row.async, true)
+  const data = scratch(t)
+  mark(data, 'sess-async')
+  const r = spawnSync('node', [join(here, 'resume-notice.mjs'), '--marker-root', data], {
+    input: JSON.stringify({ session_id: 'sess-async', source: 'resume' }),
+    encoding: 'utf8',
+  })
+  assert.equal(r.status, 0, r.stderr)
+  const lines = r.stdout.trim().split('\n')
+  assert.equal(lines.length, 1, 'async SessionStart hook must emit a single line')
+  assert.equal(JSON.parse(lines[0]).hookSpecificOutput.additionalContext, NOTICE)
+})

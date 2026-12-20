@@ -54,6 +54,15 @@ const RAISED = {
   'identity-drift': () =>
     toolResult(stack({ driver: { answer: (sql, { batch }) => (batch && /THROW 51000/.test(sql) ? serverError(51000, 'not signed in as its own login') : undefined) } }), 'query', { sql: 'SELECT 1 AS n' }),
   'auth-failed': () => toolResult(stack({ driver: { connectError: { kind: 'login', number: 18456, message: 'Login failed.' } } }), 'query', { sql: 'SELECT 1 AS n' }),
+  'database-unavailable': () =>
+    toolResult(
+      stack({
+        driver: { connectError: { kind: 'login', number: 4060, message: 'Cannot open database "app".' } },
+        environments: { alpha: { retry: { maxRetries: 0 } } },
+      }),
+      'query',
+      { sql: 'SELECT 1 AS n' },
+    ),
   busy: async () => {
     const s = stack({ driver: onStatement(() => 'hang'), environments: { alpha: { connection: { poolMax: 1 }, limits: { maxQueue: 0, requestTimeoutMs: 300, lockTimeoutMs: 100 } } } });
     const holder = s.server.handle(call(1, 'query', { sql: 'SELECT 1 AS n' }));

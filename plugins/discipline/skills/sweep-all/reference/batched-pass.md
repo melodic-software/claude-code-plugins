@@ -34,9 +34,16 @@ unchanged and bind every member.
    [`inheritance-preflight.md`](inheritance-preflight.md), whose stamp opens
    that file. The forks read the live working tree. Do not isolate them
    (see Gotchas: isolation would hide the uncommitted work in flight, which is
-   usually the thing under audit). Their no-writes rule is trusted, not
-   enforced. See Gotchas, and treat a fork that wrote as untrusted output:
-   stop rather than correct on top of it. Instruct
+   usually the thing under audit). **Arm the structural write guard first:** before
+   dispatching the canary or any audit fork, run
+   `node "<plugin-root>/scripts/sweep-audit-guard.mjs" arm --cwd "$PWD" --data-dir "<plugin-data>"`
+   (passing `SKILL.md`'s substituted `${CLAUDE_PLUGIN_DATA}` explicitly so the Bash command and the
+   `PreToolUse` hook share the exact same marker directory) on the main
+   thread. While armed, `hooks/sweep-all-write-guard.mjs` structurally denies `Write`, `Edit`,
+   `NotebookEdit`, `MultiEdit`, and mutating `Bash`/`PowerShell` calls from any subagent
+   (`agent_id` present) targeting this working tree, and records the pre-audit working-tree
+   digest. If a fork somehow still mutated the tree (for example with the hook disabled), treat
+   the output as untrusted and stop rather than correct on top of it. Instruct
    each fork: answer the preflight's inheritance-proof question first, then
    load exactly this one corrector's
    `SKILL.md`, run shared-loop steps 1–2 only (re-anchor + self-audit), never
@@ -118,7 +125,12 @@ unchanged and bind every member.
    A member still unproven after its one retry is reported
    open, and the verified ledgers are kept and corrected. See the preflight's
    mid-fan-out rule; only a failed canary collapses the pass to the digest.
-2. **Collect** every ledger. Before step 3, a "clean (unconfirmed)"
+2. **Collect and verify-disarm** every ledger. Once all audit forks finish (or if the pass
+   degrades or aborts), run
+   `node "<plugin-root>/scripts/sweep-audit-guard.mjs" verify-and-disarm --cwd "$PWD" --data-dir "<plugin-data>"` on
+   the main thread to disarm the write guard before step 4 and verify the working tree digest is
+   unchanged (stop if exit 1: working tree mutated during the audit fan-out). Before step 3, a
+   "clean (unconfirmed)"
    ledger on load-bearing work gets the method doc's step 2 confirmation
    when that step's condition holds (a shallow audit or high stakes):
    one fresh-context (non-fork) subagent per corrector, under the level SKILL.md

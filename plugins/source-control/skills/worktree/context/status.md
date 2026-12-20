@@ -6,7 +6,7 @@ Full detail for `/source-control:worktree status`. SKILL.md carries the headline
 
 ## Data collection
 
-1. **Worktree list**: Run `bash "<scripts-dir>/lib/worktree-facts.sh" list <repo>`. Do not parse porcelain by hand. It prints a header and one TSV row per worktree: `path head branch bare linked locked lock_reason prunable`, with `-` for an empty column. `locked` is `yes` for a lock with no reason too.
+1. **Worktree list**: Run `bash "<scripts-dir>/lib/worktree-facts.sh" list <repo>` rather than parsing porcelain by hand. It prints a header and one TSV row per worktree: `path head branch bare linked locked lock_reason prunable`, with `-` for an empty column. `locked` is `yes` for a lock with no reason too.
 
    `git worktree list --porcelain` emits correct absolute paths for every layout (standard clone, bare-clone hub, `.claude/worktrees/`), so `status` and `audit` need no layout-specific detection here, unlike Smart Default, `create` and `cleanup`, which resolve the hub root (`git rev-parse --git-common-dir` ending in `.bare`) to build paths.
 

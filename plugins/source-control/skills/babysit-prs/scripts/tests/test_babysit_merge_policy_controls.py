@@ -4,12 +4,13 @@
 from __future__ import annotations
 
 import json
+import os
 import pathlib
 import shutil
 import subprocess
 import sys
 import unittest
-from datetime import timedelta
+from datetime import UTC, datetime, timedelta
 from typing import Any
 from unittest import mock
 
@@ -24,6 +25,8 @@ import babysit_merge_policy_fixtures as fixtures  # noqa: E402
 fixtures.clear_git_env()
 
 import babysit_merge_policy as policy  # noqa: E402
+import babysit_merge_policy_gh as policy_gh  # noqa: E402
+import babysit_merge_policy_shared as policy_shared  # noqa: E402
 from babysit_merge_policy_fixtures import (  # noqa: E402
     HUMANS,
     IDENTITY,
@@ -343,14 +346,14 @@ class LaneWritable(unittest.TestCase):
             target.write_text("[]", encoding="utf-8")
             with (
                 mock.patch.object(
-                    policy.os, "access", side_effect=lambda p, _m: p == root / "a"
+                    os, "access", side_effect=lambda p, _m: p == root / "a"
                 ),
-                mock.patch.object(policy.os, "getuid", return_value=-1, create=True),
+                mock.patch.object(os, "getuid", return_value=-1, create=True),
             ):
                 self.assertTrue(policy._lane_writable(target))
             with (
-                mock.patch.object(policy.os, "access", return_value=False),
-                mock.patch.object(policy.os, "getuid", return_value=-1, create=True),
+                mock.patch.object(os, "access", return_value=False),
+                mock.patch.object(os, "getuid", return_value=-1, create=True),
             ):
                 self.assertFalse(policy._lane_writable(target))
 
@@ -408,7 +411,7 @@ class RealResolver(unittest.TestCase):
             "stat: () => ({ uid: 0 }) });\n",
             encoding="utf-8",
         )
-        patcher = mock.patch.object(policy, "PROMOTION_RESOLVER", seam)
+        patcher = mock.patch.object(policy_shared, "PROMOTION_RESOLVER", seam)
         patcher.start()
         self.addCleanup(patcher.stop)
         self.ops = base / "ops"
@@ -488,7 +491,7 @@ class RealResolver(unittest.TestCase):
         options["promotion_evidence_max_age_hours"] = "24"
         self.settings.write_text(json.dumps(settings), encoding="utf-8")
         generated = (
-            (policy.datetime.now(policy.UTC) - age)
+            (datetime.now(UTC) - age)
             .isoformat(timespec="milliseconds")
             .replace("+00:00", "Z")
         )
@@ -500,7 +503,7 @@ class RealResolver(unittest.TestCase):
         return generated
 
     def test_a_demotion_restarts_the_window_at_its_creation(self) -> None:
-        start = policy.datetime(2026, 10, 11, 7, 0, 0, 500000, tzinfo=policy.UTC)
+        start = datetime(2026, 10, 11, 7, 0, 0, 500000, tzinfo=UTC)
         self.bound_and_sidecar(timedelta(hours=1))
         result = self.read(window_start=start)
         self.assertIsNone(result.reason)
@@ -518,7 +521,7 @@ class RealResolver(unittest.TestCase):
         )
 
     def test_a_re_earn_from_stale_evidence_promotes_nothing(self) -> None:
-        start = policy.datetime(2026, 10, 11, 7, 0, 0, tzinfo=policy.UTC)
+        start = datetime(2026, 10, 11, 7, 0, 0, tzinfo=UTC)
         generated = self.bound_and_sidecar(timedelta(hours=25))
         result = self.read(window_start=start)
         self.assertEqual(
@@ -549,7 +552,7 @@ class RealResolver(unittest.TestCase):
         )
 
     def test_the_resolver_itself_refuses_a_lane_writable_surface(self) -> None:
-        with mock.patch.object(policy, "PROMOTION_RESOLVER", self.resolver):
+        with mock.patch.object(policy_shared, "PROMOTION_RESOLVER", self.resolver):
             result = self.read()
         self.assertEqual(
             result.reason,
@@ -574,7 +577,7 @@ class ReadPromotion(unittest.TestCase):
             for o in policy.PROMOTION_OPTIONS
         }
 
-        def fake_run(argv: list[str], **_: Any) -> Any:
+        def fake_run(argv: list[str], _options: Any) -> Any:
             seen.append(argv)
             answer = payload or {
                 "failClosedReason": None,
@@ -589,7 +592,7 @@ class ReadPromotion(unittest.TestCase):
             "worktrees": lambda c: [],
             "writable": lambda p: False,
         }
-        with mock.patch.object(policy, "run_command", fake_run):
+        with mock.patch.object(policy_gh, "run_command", fake_run):
             result = policy.read_promotion(**(arguments | kwargs))
         return result, seen
 
@@ -613,12 +616,12 @@ class ReadPromotion(unittest.TestCase):
             "worktree /w/side\nHEAD def\ndetached\n",
             "",
         )
-        with mock.patch.object(policy, "run_command", return_value=proc):
+        with mock.patch.object(policy_gh, "run_command", return_value=proc):
             self.assertEqual(
                 policy.worktree_roots(pathlib.Path("/w/main")), ["/w/main", "/w/side"]
             )
         failed = subprocess.CompletedProcess([], 128, "", "not a git repository")
-        with mock.patch.object(policy, "run_command", return_value=failed):
+        with mock.patch.object(policy_gh, "run_command", return_value=failed):
             self.assertIsNone(policy.worktree_roots(pathlib.Path("/w/main")))
 
     def test_credential_roots_check_only_their_settings_file(self) -> None:

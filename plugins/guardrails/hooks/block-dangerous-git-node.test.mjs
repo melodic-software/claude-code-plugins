@@ -1,6 +1,6 @@
 // test-scope: plugins/guardrails/core/*.mjs
 // test-scope: plugins/guardrails/hooks/block-dangerous-git.mjs
-// test-scope: plugins/guardrails/hooks/abort-boundary.sh plugins/guardrails/hooks/block-dangerous-git.sh plugins/guardrails/hooks/guard-requires.sh plugins/guardrails/hooks/hook-bash-parse.sh plugins/guardrails/hooks/hook-git-parse.sh plugins/guardrails/hooks/hook-git.sh plugins/guardrails/hooks/hook-json.sh plugins/guardrails/hooks/hook-output.sh plugins/guardrails/hooks/hook-path.sh plugins/guardrails/hooks/hook-shell-words.sh plugins/guardrails/hooks/hook-stdin.sh plugins/guardrails/hooks/hook-telemetry.sh plugins/guardrails/hooks/refuse.sh
+// test-scope: plugins/guardrails/hooks/abort-boundary.sh plugins/guardrails/hooks/block-dangerous-git.sh plugins/guardrails/hooks/dangerous-git-local-source.sh plugins/guardrails/hooks/guard-requires.sh plugins/guardrails/hooks/hook-bash-parse.sh plugins/guardrails/hooks/hook-git-parse.sh plugins/guardrails/hooks/hook-git.sh plugins/guardrails/hooks/hook-json.sh plugins/guardrails/hooks/hook-output.sh plugins/guardrails/hooks/hook-path.sh plugins/guardrails/hooks/hook-shell-words.sh plugins/guardrails/hooks/hook-stdin.sh plugins/guardrails/hooks/hook-telemetry.sh plugins/guardrails/hooks/refuse.sh
 // test-scope: plugins/guardrails/lib/powershell/ps-command.sh
 import assert from "node:assert/strict";
 import { execFileSync, spawnSync } from "node:child_process";
@@ -79,12 +79,23 @@ describe("hooks/block-dangerous-git.mjs adapter and parity with block-dangerous-
 
     lps = path.join(workDir, "local-source");
     const git = (...args) => execFileSync("git", args, { env: cleanGitEnv, encoding: "utf8" });
-    for (const name of ["full", "shallow-blobless", "shallow", "blobless", "consumer"]) {
+    for (const name of [
+      "full",
+      "shallow-blobless",
+      "shallow",
+      "blobless",
+      "my clone",
+      "my full",
+      "consumer",
+      "consumer-fetchall",
+      "consumer-many",
+      "consumer-32",
+    ]) {
       const dir = path.join(lps, name);
       git("init", "-q", dir);
       git("-C", dir, "-c", "user.name=t", "-c", "user.email=t@example.invalid", "commit", "-q", "--allow-empty", "-m", "init");
     }
-    for (const name of ["shallow-blobless", "shallow"]) {
+    for (const name of ["shallow-blobless", "shallow", "my clone"]) {
       const dir = path.join(lps, name);
       writeFileSync(path.join(dir, ".git", "shallow"), git("-C", dir, "rev-parse", "HEAD"));
     }
@@ -100,6 +111,26 @@ describe("hooks/block-dangerous-git.mjs adapter and parity with block-dangerous-
     git("-C", consumer, "remote", "add", "origin", path.join(lps, "full"));
     git("-C", consumer, "remote", "add", "local", path.join(lps, "shallow-blobless"));
     git("-C", consumer, "remote", "add", "forge", FORGE_URL);
+    git("-C", consumer, "remote", "add", "rel", "../shallow-blobless");
+    git("-C", consumer, "remote", "add", "rel-full", "../full");
+    git("-C", consumer, "config", "remotes.grp", "forge local");
+    git("-C", consumer, "config", "remotes.safegrp", "forge origin");
+    mkdirSync(path.join(consumer, "sub", "deep"), { recursive: true });
+
+    const consumerFetchAll = path.join(lps, "consumer-fetchall");
+    git("-C", consumerFetchAll, "remote", "add", "origin", path.join(lps, "full"));
+    git("-C", consumerFetchAll, "remote", "add", "local", path.join(lps, "shallow-blobless"));
+    git("-C", consumerFetchAll, "remote", "add", "forge", FORGE_URL);
+    git("-C", consumerFetchAll, "config", "fetch.all", "true");
+
+    const consumerMany = path.join(lps, "consumer-many");
+    for (let i = 1; i <= 35; i++) {
+      git("-C", consumerMany, "remote", "add", `r${i}`, FORGE_URL);
+    }
+    const consumer32 = path.join(lps, "consumer-32");
+    for (let i = 1; i <= 32; i++) {
+      git("-C", consumer32, "remote", "add", `r${i}`, FORGE_URL);
+    }
   });
 
   after(() => {
@@ -205,15 +236,54 @@ describe("hooks/block-dangerous-git.mjs adapter and parity with block-dangerous-
       `git clone ${path.join(lps, "shallow")} ${dst}`,
       `git clone ${path.join(lps, "blobless")} ${dst}`,
       `git clone -b main ${sb} ${dst}`,
+      `git clone --dep 1 ${sb} ${dst}`,
+      `git clone --br main ${sb} ${dst}`,
+      `git clone file://${lps}/my%20clone ${dst}`,
+      `git clone file://localhost${lps}/my%20clone ${dst}`,
       `git -C ${lps} clone shallow-blobless dst`,
     ]) {
       const res = verdict(cmd);
       assert.equal(res.status, 2, `refused: ${cmd}`);
       assert.match(res.stderr, /Clone or fetch from the forge URL \(https:\/\/ or ssh:\/\/\) instead/);
     }
-    for (const cmd of ["git fetch local", "git pull local main", `git fetch ${sb} main`, "git fetch --all"]) {
+    for (const cmd of [
+      "git fetch local",
+      "git fetch --dep 1 local",
+      "git fetch --al",
+      "git fetch --mu forge local",
+      "git fetch -m forge local",
+      "git fetch grp",
+      "git fetch --multiple grp",
+      "git pull local main",
+      "git pull --str ours local main",
+      `git fetch ${sb} main`,
+      `git fetch file://${lps}/my%20clone main`,
+      "git fetch --all",
+    ]) {
       assert.equal(verdict(cmd, consumer).status, 2, `refused in the consumer: ${cmd}`);
     }
+    const consumerSub = path.join(consumer, "sub", "deep");
+    assert.equal(verdict("git fetch rel", consumerSub).status, 2, "relative remote URL from subdir refused");
+    assert.equal(verdict("git pull rel main", consumerSub).status, 2, "relative remote pull from subdir refused");
+    assert.equal(verdict(`git -C ${consumerSub} fetch rel`).status, 2, "-C subdir relative remote refused");
+    assert.equal(verdict("git fetch rel-full", consumerSub).status, 0, "relative full remote from subdir allowed");
+    const consumerFetchAll = path.join(lps, "consumer-fetchall");
+    assert.equal(verdict("git fetch", consumerFetchAll).status, 2, "fetch.all=true bare fetch refused");
+    assert.equal(verdict("git pull", consumerFetchAll).status, 2, "fetch.all=true bare pull refused");
+    assert.equal(verdict("git fetch --no-all", consumerFetchAll).status, 0, "fetch.all=true with --no-all allowed");
+    assert.equal(verdict("git fetch forge", consumerFetchAll).status, 0, "fetch.all=true with explicit forge allowed");
+    const consumerMany = path.join(lps, "consumer-many");
+    const manyRes = verdict("git fetch --all", consumerMany);
+    assert.equal(manyRes.status, 2, "fetch --all over 32 remotes refused");
+    assert.match(manyRes.stderr, /over 32 remotes/);
+    assert.equal(
+      verdict("git fetch --all", consumerMany, {
+        CLAUDE_PLUGIN_OPTION_BLOCK_DANGEROUS_GIT_ALLOW: "local-partial-source",
+      }).status,
+      0,
+      "over-cap fetch allowed with local-partial-source allow token",
+    );
+    assert.equal(verdict("git fetch --all", path.join(lps, "consumer-32")).status, 0, "32 clean remotes allowed");
     const fetchErr = verdict("git fetch local", consumer).stderr;
     assert.ok(
       fetchErr.includes(`git fetch reads from ${sb}, a local shallow and partial clone.`),
@@ -222,12 +292,13 @@ describe("hooks/block-dangerous-git.mjs adapter and parity with block-dangerous-
     for (const cmd of [
       `git clone ${path.join(lps, "full")} ${dst}`,
       `git clone --filter=blob:none file://${path.join(lps, "full")} ${dst}`,
+      `git clone file://${lps}/my%20full ${dst}`,
       `git clone ${FORGE_URL} ${dst}`,
       `git clone git@github.com:melodic-software/claude-code-plugins.git ${dst}`,
     ]) {
       assert.equal(verdict(cmd).status, 0, `allowed: ${cmd}`);
     }
-    for (const cmd of ["git fetch forge", "git fetch"]) {
+    for (const cmd of ["git fetch forge", "git fetch", "git fetch safegrp"]) {
       assert.equal(verdict(cmd, consumer).status, 0, `allowed in the consumer: ${cmd}`);
     }
     assert.equal(verdict(`git clone ${FORGE_URL} .`, sb).status, 0, "a forge clone into a shallow cwd is allowed");
@@ -270,6 +341,34 @@ describe("hooks/block-dangerous-git.mjs adapter and parity with block-dangerous-
       { cmd: `git fetch file://${lpsSb}`, cwd: lpsConsumer },
       { cmd: "git fetch", cwd: lpsConsumer },
       { cmd: "git fetch forge", cwd: lpsConsumer },
+      { cmd: `git clone --dep 1 ${lpsSb} ${lpsDst}` },
+      { cmd: `git clone --br main ${lpsSb} ${lpsDst}` },
+      { cmd: `git clone file://${lps}/my%20clone ${lpsDst}` },
+      { cmd: `git clone file://localhost${lps}/my%20clone ${lpsDst}` },
+      { cmd: `git clone file://${lps}/my%20full ${lpsDst}` },
+      { cmd: "git fetch --dep 1 local", cwd: lpsConsumer },
+      { cmd: "git fetch --al", cwd: lpsConsumer },
+      { cmd: "git fetch --mu forge local", cwd: lpsConsumer },
+      { cmd: "git fetch -m forge local", cwd: lpsConsumer },
+      { cmd: "git pull --str ours local main", cwd: lpsConsumer },
+      { cmd: "git fetch grp", cwd: lpsConsumer },
+      { cmd: "git fetch --multiple grp", cwd: lpsConsumer },
+      { cmd: "git fetch safegrp", cwd: lpsConsumer },
+      { cmd: "git fetch", cwd: path.join(lps, "consumer-fetchall") },
+      { cmd: "git pull", cwd: path.join(lps, "consumer-fetchall") },
+      { cmd: "git fetch --no-all", cwd: path.join(lps, "consumer-fetchall") },
+      { cmd: "git fetch forge", cwd: path.join(lps, "consumer-fetchall") },
+      { cmd: "git fetch --all", cwd: path.join(lps, "consumer-many") },
+      { cmd: "git fetch --all", cwd: path.join(lps, "consumer-32") },
+      {
+        cmd: "git fetch --all",
+        cwd: path.join(lps, "consumer-many"),
+        env: { CLAUDE_PLUGIN_OPTION_BLOCK_DANGEROUS_GIT_ALLOW: "local-partial-source" },
+      },
+      { cmd: "git fetch rel", cwd: path.join(lpsConsumer, "sub", "deep") },
+      { cmd: "git pull rel main", cwd: path.join(lpsConsumer, "sub", "deep") },
+      { cmd: `git -C ${path.join(lpsConsumer, "sub", "deep")} fetch rel` },
+      { cmd: "git fetch rel-full", cwd: path.join(lpsConsumer, "sub", "deep") },
       {
         cmd: "git fetch local",
         cwd: lpsConsumer,

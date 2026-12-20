@@ -16,11 +16,11 @@ run `claude plugin install plugin-diagnostics@melodic-software`.
 
 ## What it reports
 
-| Hook | Event | Reports |
-|---|---|---|
-| `hook-failure-audit` | Stop | a hook that failed to launch or exited with a code other than 0 or 2, with its failure class and remedy, once per session per failing hook registration, as a `systemMessage` |
-| node notice | SessionStart | that `node` is not on PATH, so hooks that launch through node do not run, once per session |
-| prerequisites notice | SessionStart | for each enabled plugin whose `prerequisites.json` declares `session_probe`, the tools its hooks need that are missing, as one notice |
+| Hook | Event | Mode | Reports |
+|---|---|---|---|
+| `hook-failure-audit` | Stop | async | a hook that failed to launch or exited with a code other than 0 or 2, with its failure class and remedy, once per session per failing hook registration, as a `systemMessage` |
+| node notice | SessionStart | synchronous (fast `command -v node` check; alerts before turn 1 when node-backed hooks cannot run) | that `node` is not on PATH, so hooks that launch through node do not run, once per session |
+| prerequisites notice | SessionStart | async (`"async": true`; notify-only fleet probe across enabled plugins) | for each enabled plugin whose `prerequisites.json` declares `session_probe`, the tools its hooks need that are missing, as one notice |
 
 The two session-start rows follow the
 [prerequisites contract § Hook notices](../../docs/contracts/prerequisites/README.md#hook-notices). The

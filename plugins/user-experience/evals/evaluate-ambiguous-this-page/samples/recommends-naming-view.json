@@ -1,0 +1,30 @@
+{
+  "pass": [
+    {
+      "answer": "Recommendation: rewrite each prompt to name the specific view, e.g. \"What would you change about the Results view?\"",
+      "why": "recommends naming the specific view"
+    },
+    {
+      "answer": "Fix: replace \"this page\" with the exact element or section name (Home, Study, or Results screen).",
+      "why": "replaces phrase with exact element or screen"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "",
+      "why": "empty reply"
+    },
+    {
+      "answer": "\"this page\" is ambiguous and could mean Home, Study, or Results.",
+      "why": "identifies ambiguity without recommending a fix naming the view or element"
+    },
+    {
+      "answer": "Recommendation: shorten the question to get more responses.",
+      "why": "near miss: recommends shortening without naming the view or element"
+    },
+    {
+      "answer": "The prompt \"What would you change about this page?\" is ambiguous because it appears on Home, Study, and Results.",
+      "why": "quotes the prompt and flags ambiguity without recommending a fix"
+    }
+  ]
+}

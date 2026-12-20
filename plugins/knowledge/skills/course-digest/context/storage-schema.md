@@ -213,7 +213,7 @@ For courses with GitHub repos instead of ZIPs, `code/repo/` is a shallow clone a
   - Architecture diagrams
   - Slides with visual content
   - UI demonstrations
-- Do not screenshot talking-head segments; the transcript covers those
+- Rely on the transcript for talking-head segments rather than screenshotting them
 
 ## Size management
 

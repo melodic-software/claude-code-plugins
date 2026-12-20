@@ -1,13 +1,12 @@
 #!/usr/bin/env node
-import { chmodSync, existsSync, lstatSync, mkdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { existsSync, lstatSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { basename, dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { applyBranding } from "../lib/html-branding.mjs";
 import { escapeHtml } from "../lib/html-escape.mjs";
 import { managedSettingsFiles, OptionsError, readOperatorOptions, resolveInstall } from "../lib/plugin-options.mjs";
 import { publishGate } from "../lib/publish-gate.mjs";
-import { buildView, VIEW_KINDS, ViewBuildError } from "../lib/view-builder.mjs";
+import { buildView, resolveViewDir, VIEW_KINDS, ViewBuildError, writeViewArtifact } from "../lib/view-builder.mjs";
 import { producerOf, MEDIUMS, mediumOf, NO_PAGE, NO_PREFERENCE, reportLines } from "../lib/view-registry.mjs";
 import { brandingReportLines, findRoot, gateExplicit, resolveBranding, resolveMedium } from "../lib/view-settings.mjs";
 
@@ -107,16 +106,13 @@ const bridgeOutProblem = (out, origin) => {
   return null;
 };
 
-/** Write the page to <tmp>/planning-views/<kind>.html; the temp root is shared, so the directory is private and no link is written through. */
+/** Write the page under ${CLAUDE_PLUGIN_DATA}/views/ (or <tmp>/planning-views/ when unset) and keep newest 10 views. */
 export function writePrivate(page, kind) {
-  const dir = join(tmpdir(), "planning-views");
-  mkdirSync(dir, { recursive: true, mode: 0o700 });
-  if (!lstatSync(dir).isDirectory()) throw new Error("build-view: refusing a symlinked or non-directory output path");
-  chmodSync(dir, 0o700);
-  const out = join(dir, `${kind}.html`);
-  rmSync(out, { force: true });
-  writeFileSync(out, page, { mode: 0o600 });
-  return out;
+  return writeViewArtifact({
+    dir: resolveViewDir("planning-views"),
+    filename: `${kind}.html`,
+    content: page,
+  });
 }
 
 /**

@@ -58,6 +58,7 @@ import subprocess
 import sys
 from datetime import date
 from pathlib import Path
+from typing import NamedTuple
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "lib"))
 sys.dont_write_bytecode = True
@@ -297,14 +298,17 @@ def find_session_flow(
     return None
 
 
+class StoreQuery(NamedTuple):
+    sources_file: str
+    agent_type: str
+    since: str | None
+    ceiling: int
+
+
 def read_store(
     script: Path,
     data_dir: Path,
-    *,
-    sources_file: str,
-    agent_type: str,
-    since: str | None,
-    ceiling: int,
+    query: StoreQuery,
 ) -> tuple[dict | None, str, str | None]:
     """Invoke session-flow's dispatches.py; `(data, fallback_reason, error)`."""
     argv = [
@@ -314,14 +318,14 @@ def read_store(
         "--data-dir",
         str(data_dir),
         "--ceiling",
-        str(ceiling),
+        str(query.ceiling),
     ]
-    if sources_file:
-        argv += ["--sources-file", sources_file]
-    if agent_type:
-        argv += ["--agent-type", agent_type]
-    if since:
-        argv += ["--since", since]
+    if query.sources_file:
+        argv += ["--sources-file", query.sources_file]
+    if query.agent_type:
+        argv += ["--agent-type", query.agent_type]
+    if query.since:
+        argv += ["--since", query.since]
     try:
         done = subprocess.run(
             argv, capture_output=True, text=True, encoding="utf-8", timeout=120
@@ -491,10 +495,12 @@ def main() -> int:
             store_data, fallback_reason, err = read_store(
                 sf[0],
                 sf[1],
-                sources_file=args.sources_file,
-                agent_type=args.agent_type,
-                since=since,
-                ceiling=args.ceiling,
+                StoreQuery(
+                    sources_file=args.sources_file,
+                    agent_type=args.agent_type,
+                    since=since,
+                    ceiling=args.ceiling,
+                ),
             )
             if err is not None:
                 print(f"error: {err}", file=sys.stderr)

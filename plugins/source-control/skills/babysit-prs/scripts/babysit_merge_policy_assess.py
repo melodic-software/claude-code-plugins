@@ -3,11 +3,20 @@
 from __future__ import annotations
 
 import contextlib
-import importlib
-import sys
-from types import ModuleType
 from typing import Any
 
+import babysit_merge_policy_adoption as _adoption
+import babysit_merge_policy_config as _config
+import babysit_merge_policy_controls as _controls
+import babysit_merge_policy_dependabot as _dependabot
+import babysit_merge_policy_eligibility as _eligibility
+import babysit_merge_policy_gh as _gh
+import babysit_merge_policy_issue_status as _issue_status
+import babysit_merge_policy_lane as _lane
+import babysit_merge_policy_queue as _queue
+import babysit_merge_policy_shared as _shared
+import babysit_merge_policy_standards as _standards
+import babysit_merge_policy_types as _types
 from babysit_merge_policy_assess_steps import (
     _AssessOptions,
     _AssessState,
@@ -18,38 +27,35 @@ from babysit_merge_policy_assess_steps import (
 )
 from babysit_merge_policy_shared import Promotion
 from babysit_merge_policy_types import UnattendedPolicy
-
-
-def _p() -> ModuleType:
-    return sys.modules.get("babysit_merge_policy") or importlib.import_module(
-        "babysit_merge_policy"
-    )
+from babysit_util import json_object
 
 
 def _read_lane_eligibility(state: _AssessState) -> Any:
     opts = state.opts
     trusted: tuple[tuple[int, ...], tuple[int, ...]] = ((), ())
     if state.config.adoption_idle_hours is not None:
-        with contextlib.suppress(_p().PolicyReadError, _p().StopReadError):
-            head = _p()._default_branch_config(state.repo, state.default).base_sha
-            skip = {_p()._login_key(state.inputs["identity"]), "dependabot"}
-            trusted = _p().trusted_actors(state.repo, head, exclude=skip)
+        with contextlib.suppress(_types.PolicyReadError, _types.StopReadError):
+            head = _config._default_branch_config(state.repo, state.default).base_sha
+            skip = {_gh._login_key(state.inputs["identity"]), "dependabot"}
+            trusted = _standards.trusted_actors(state.repo, head, exclude=skip)
     state.inputs["trusted_humans"] = trusted[1]
-    state.inputs["issue_holds"] = _p().issue_hold_labels(
+    state.inputs["issue_holds"] = _issue_status.issue_hold_labels(
         state.config, opts.hold_roles, opts.seam_hold_labels
     )
-    state.inputs["issue_status"] = _p().issue_status_reader(
+    state.inputs["issue_status"] = _issue_status.issue_status_reader(
         state.repo,
-        _p().with_hold_roles(
+        _issue_status.with_hold_roles(
             state.config.issue_status,
             opts.hold_roles,
             opts.hold_states,
-            _p().seam_unset_holds(state.config, opts.hold_roles, opts.seam_hold_labels),
+            _issue_status.seam_unset_holds(
+                state.config, opts.hold_roles, opts.seam_hold_labels
+            ),
         ),
         state.default,
     )
-    pr_head = str(_p().json_object(state.pr.get("head")).get("sha") or "")
-    return _p().lane_eligibility(
+    pr_head = str(json_object(state.pr.get("head")).get("sha") or "")
+    return _lane.lane_eligibility(
         state.repo,
         state.number,
         pr=state.pr,
@@ -59,12 +65,12 @@ def _read_lane_eligibility(state: _AssessState) -> Any:
         spec_from_body_ids=(*trusted[1], *state.config.spec_from_body_apps),
         human_gated=opts.human_gated,
         hold_labels=opts.hold_labels,
-        queued_at_head=lambda: _p().lane_queued_at_head(
+        queued_at_head=lambda: _adoption.lane_queued_at_head(
             state.repo, state.number, state.base_ref, state.inputs["identity"], pr_head
         ),
         adoption_human_ids=trusted[1],
-        ejected_enqueue=lambda: _p().ejected_enqueue(state.repo, state.number),
-        toggled_at_head=lambda: _p().lane_toggled_at_head(
+        ejected_enqueue=lambda: _adoption.ejected_enqueue(state.repo, state.number),
+        toggled_at_head=lambda: _adoption.lane_toggled_at_head(
             state.repo,
             state.number,
             state.inputs["identity"],
@@ -81,9 +87,9 @@ def _read_promotion_and_eligibility(
     state: _AssessState, rung: Any
 ) -> tuple[Promotion, Any, bool]:
     if state.dependabot_pr:
-        promo = _p().Promotion(None, "not-read-in-pr-merge-lane")
+        promo = _shared.Promotion(None, "not-read-in-pr-merge-lane")
         eligible = (
-            _p().dependabot_eligibility(
+            _dependabot.dependabot_eligibility(
                 state.repo,
                 state.number,
                 pr=state.pr,
@@ -92,7 +98,7 @@ def _read_promotion_and_eligibility(
                 branch=state.default,
             )
             if state.config.dependabot_mode != "off"
-            else _p().Eligibility(False, "dependabot-merge-off")
+            else _eligibility.Eligibility(False, "dependabot-merge-off")
         )
         state.details["dependabot"] = {
             "mode": state.config.dependabot_mode,
@@ -101,14 +107,14 @@ def _read_promotion_and_eligibility(
         }
         return promo, eligible, True
     if state.lane:
-        promo = _p().Promotion(None, "not-read-in-pr-merge-lane")
+        promo = _shared.Promotion(None, "not-read-in-pr-merge-lane")
         return promo, _read_lane_eligibility(state), True
     promo = (
         state.opts.promotion(state.demotion.newest_created)
         if state.opts.promotion is not None
-        else _p().Promotion(None, "promotion-unread")
+        else _shared.Promotion(None, "promotion-unread")
     )
-    eligible = _p().eligibility(state.repo, state.number, **state.readers)
+    eligible = _eligibility.eligibility(state.repo, state.number, **state.readers)
     return promo, eligible, promo.promoted(rung.rung)
 
 
@@ -124,8 +130,10 @@ def assess(repo: str, number: int, **kwargs: Any) -> UnattendedPolicy:
         halted = step(state)
         if halted is not None:
             return halted
-    cap = _p().rung_cap(repo, authority=opts.authority, lane_value=opts.lane_rung_cap)
-    rung = _p().effective_rung(
+    cap = _controls.rung_cap(
+        repo, authority=opts.authority, lane_value=opts.lane_rung_cap
+    )
+    rung = _config.effective_rung(
         config_rung=state.config.rung,
         loop_merge=state.config.loop_merge,
         cap=cap.value,
@@ -138,7 +146,7 @@ def assess(repo: str, number: int, **kwargs: Any) -> UnattendedPolicy:
     )
     if rung.rung == "off" and not state.dependabot_pr:
         state.inputs["rung"] = rung.rung
-        return _p().UnattendedPolicy(
+        return _types.UnattendedPolicy(
             f"rung-off:{rung.limited_by}",
             state.identity,
             state.details,
@@ -146,13 +154,13 @@ def assess(repo: str, number: int, **kwargs: Any) -> UnattendedPolicy:
             promoted=state.lane,
             inputs=state.inputs,
         )
-    flight_cap, cap_source = _p()._run_max_in_flight(
+    flight_cap, cap_source = _gh._run_max_in_flight(
         repo,
         state.default,
         state.head if isinstance(state.head, str) else None,
         state.config,
     )
-    flight = _p().in_flight(
+    flight = _queue.in_flight(
         repo,
         **state.readers,
         verified=state.gate.verified,
@@ -177,7 +185,7 @@ def assess(repo: str, number: int, **kwargs: Any) -> UnattendedPolicy:
         and flight.queued is not None
         and number not in flight.queued
     ):
-        return _p().UnattendedPolicy(
+        return _types.UnattendedPolicy(
             f"in-flight:{flight.reason}",
             state.identity,
             state.details,
@@ -221,7 +229,7 @@ def assess(repo: str, number: int, **kwargs: Any) -> UnattendedPolicy:
         *own,
     )
     reason = next((text for refused, text in refusals if refused), None)
-    return _p().UnattendedPolicy(
+    return _types.UnattendedPolicy(
         reason,
         state.identity,
         state.details,

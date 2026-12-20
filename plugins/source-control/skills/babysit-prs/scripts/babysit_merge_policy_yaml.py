@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import importlib
 import ntpath
 import os
 import posixpath
@@ -11,18 +10,14 @@ import sys
 import tempfile
 from collections.abc import Callable, Mapping
 from pathlib import Path
-from types import ModuleType
 from typing import Any
 
+import babysit_merge_policy_gh as _gh
+import babysit_merge_policy_models as _models
+import babysit_merge_policy_types as _types
 from babysit_merge_policy_models import IssueStatusConfig
-from diff_risk import FloorRows
-
-
-def _p() -> ModuleType:
-    return sys.modules.get("babysit_merge_policy") or importlib.import_module(
-        "babysit_merge_policy"
-    )
-
+from babysit_util import CommandOptions
+from diff_risk import FloorRows, floor_rows
 
 _SHELL_NAMES = frozenset({"bash.exe", "sh.exe", "bash", "sh"})
 
@@ -41,7 +36,7 @@ def _accept_bash(
     if not path or not exists(path):
         return False
     base = (ntpath if windows else posixpath).basename(path).lower()
-    return base in _p()._SHELL_NAMES and not (windows and _p()._is_wsl_relay(path))
+    return base in _SHELL_NAMES and not (windows and _is_wsl_relay(path))
 
 
 def _path_candidates(env: Mapping[str, str], windows: bool) -> list[str]:
@@ -73,7 +68,7 @@ def resolve_bash(
     windows = platform == "win32"
     if windows:
         configured = env.get("CLAUDE_CODE_GIT_BASH_PATH")
-        if _p()._accept_bash(configured, windows, exists):
+        if _accept_bash(configured, windows, exists):
             return configured
         roots = [env.get("ProgramFiles"), env.get("ProgramFiles(x86)")]
         if env.get("LOCALAPPDATA"):
@@ -84,23 +79,23 @@ def resolve_bash(
             if root
             for tail in (("bin",), ("usr", "bin"))
         ]
-        candidates += _p()._path_candidates(env, windows)
+        candidates += _path_candidates(env, windows)
     else:
         candidates = [
-            *_p()._path_candidates(env, windows),
+            *_path_candidates(env, windows),
             "/bin/bash",
             "/usr/bin/bash",
         ]
-    return next((c for c in candidates if _p()._accept_bash(c, windows, exists)), None)
+    return next((c for c in candidates if _accept_bash(c, windows, exists)), None)
 
 
 def _shared_bash(tool: str) -> str:
     """This host's `resolve_bash`; raises `PolicyReadError` naming the shared
     YAML `tool` when there is none."""
     platform = "win32" if os.name == "nt" else sys.platform
-    bash = _p().resolve_bash(os.environ, platform, lambda p: Path(p).is_file())
+    bash = resolve_bash(os.environ, platform, lambda p: Path(p).is_file())
     if bash is None:
-        raise _p().PolicyReadError(
+        raise _types.PolicyReadError(
             f"no usable bash found to run the shared YAML {tool}"
         )
     return bash
@@ -126,20 +121,20 @@ def _concern_values(
     never sticks.
     """
     if run is not None:
-        return _p()._read_concern_values(text, keys, run)
+        return _read_concern_values(text, keys, run)
     key = (
         text,
         tuple(keys),
-        str(_p().PARSER),
-        _p().run_command,
+        str(_types.PARSER),
+        _gh.run_command,
         tuple(sorted(os.environ.items())),
     )
-    found = _p()._CONCERN_ANSWERS.get(key)
+    found = _CONCERN_ANSWERS.get(key)
     if found is None:
-        found = _p()._read_concern_values(text, keys, _p().run_command)
+        found = _read_concern_values(text, keys, _gh.run_command)
         if found is None:
             return None
-        _p()._CONCERN_ANSWERS[key] = found
+        _CONCERN_ANSWERS[key] = found
     return {k: list(v) for k, v in found.items()}
 
 
@@ -167,26 +162,26 @@ def _read_concern_values(
     `_PARSE_AS_READER` gives the parser the script's own input, the document
     read by `$(<file)` through a here-string, so trailing newlines and NUL
     bytes reach yaml-subset.awk as they do there; any awk failure exits 3."""
-    bash = _p()._shared_bash("reader")
+    bash = _shared_bash("reader")
     if not keys:
         return {}
     with tempfile.TemporaryDirectory() as tmp:
         document = Path(tmp) / "concern.yaml"
         document.write_text(text, encoding="utf-8")
-        awk = str(_p().PARSER.with_name("yaml-subset.awk"))
+        awk = str(_types.PARSER.with_name("yaml-subset.awk"))
         try:
             proc = run(
-                [bash, "-c", _p()._PARSE_AS_READER, awk, str(document)],
-                allowed_executables=(bash,),
-                check=False,
-                binary=True,
+                [bash, "-c", _PARSE_AS_READER, awk, str(document)],
+                CommandOptions(allowed_executables=(bash,), check=False, binary=True),
             )
         except (RuntimeError, ValueError, OSError) as exc:
-            raise _p().PolicyReadError(f"the shared YAML reader failed: {exc}") from exc
+            raise _types.PolicyReadError(
+                f"the shared YAML reader failed: {exc}"
+            ) from exc
     if proc.returncode == 3:
         return None
     if proc.returncode != 0:
-        raise _p().PolicyReadError(
+        raise _types.PolicyReadError(
             f"the shared YAML reader exited {proc.returncode}: {proc.stderr.strip()}"
         )
     records = [line.partition(b"\t") for line in proc.stdout.split(b"\n")]
@@ -200,11 +195,13 @@ def _read_concern_values(
             raw = next(([value] for found, _, value in records if found == name), [])
         kept = [stripped for value in raw if (stripped := value.removesuffix(b"/"))]
         try:
-            lines = _p()._reader_lines(kept)
+            lines = _reader_lines(kept)
         except ValueError as exc:
-            raise _p().PolicyReadError(f"the shared YAML reader failed: {exc}") from exc
+            raise _types.PolicyReadError(
+                f"the shared YAML reader failed: {exc}"
+            ) from exc
         found = [line for line in lines if line]
-        if any(_p()._SEPARATOR.search(line) for line in found):
+        if any(_types._SEPARATOR.search(line) for line in found):
             return None
         values[key] = found
     return values
@@ -219,11 +216,9 @@ def floor_paths_in(text: str) -> FloorRows:
     prints scalar items alone. Raises `FloorRowError` on a row the floor
     cannot use, and `PolicyReadError` when the parser cannot run or rejects
     the document."""
-    if text not in _p()._FLOOR_ROWS:
-        _p()._FLOOR_ROWS[text] = _p().floor_rows(
-            _p()._records_below(text, _p().FLOOR_PATHS_KEY)
-        )
-    return _p()._FLOOR_ROWS[text]
+    if text not in _FLOOR_ROWS:
+        _FLOOR_ROWS[text] = floor_rows(_records_below(text, _types.FLOOR_PATHS_KEY))
+    return _FLOOR_ROWS[text]
 
 
 _ISSUE_STATUS: dict[str, IssueStatusConfig | None] = {}
@@ -236,13 +231,13 @@ def _issue_status_config(text: str) -> IssueStatusConfig | None:
     document cannot be read whole."""
     if "issue-status" not in text:
         return None
-    if text not in _p()._ISSUE_STATUS:
+    if text not in _ISSUE_STATUS:
         try:
-            rows = _p()._records_below(text, _p().ISSUE_STATUS_KEY)
-            _p()._ISSUE_STATUS[text] = _p()._issue_status_rows(rows) if rows else None
-        except _p().PolicyReadError as exc:
-            _p()._ISSUE_STATUS[text] = _p().IssueStatusConfig(0, (), (), (), str(exc))
-    return _p()._ISSUE_STATUS[text]
+            rows = _records_below(text, _models.ISSUE_STATUS_KEY)
+            _ISSUE_STATUS[text] = _issue_status_rows(rows) if rows else None
+        except _types.PolicyReadError as exc:
+            _ISSUE_STATUS[text] = _models.IssueStatusConfig(0, (), (), (), str(exc))
+    return _ISSUE_STATUS[text]
 
 
 def _status_items(rows: Mapping[str, str], prefix: str) -> dict[str, str]:
@@ -279,14 +274,18 @@ def _parse_status_options(
 def _parse_status_labels_and_order(
     rows: Mapping[str, str], states: list[str]
 ) -> tuple[tuple[tuple[str, tuple[str, ...]], ...], tuple[str, ...]]:
-    if {k.rsplit(".", 1)[0] for k in _status_items(rows, "labels.")} - set(states):
-        raise ValueError("labels names a state no option maps")
-    labels = tuple(
-        (state, tuple(row[""] for row in _status_listed(rows, f"labels.{state}.")))
-        for state in states
-    )
-    if not all(names for _, names in labels):
-        raise ValueError("labels gives a mapped state no label")
+    label_rows = _status_items(rows, "labels.")
+    if label_rows or "labels" in rows:
+        if {k.rsplit(".", 1)[0] for k in label_rows} - set(states):
+            raise ValueError("labels names a state no option maps")
+        labels = tuple(
+            (state, tuple(row[""] for row in _status_listed(rows, f"labels.{state}.")))
+            for state in states
+        )
+        if not all(names for _, names in labels):
+            raise ValueError("labels gives a mapped state no label")
+    else:
+        labels = tuple((state, (state,)) for state in states)
     order = tuple(row[""] for row in _status_listed(rows, "order."))
     if sorted(order) != sorted(states):
         raise ValueError("order must list every mapped state once")
@@ -306,7 +305,7 @@ def _parse_status_holds_and_ready(
     ready = rows.get("ready-state") or ""
     if ready and ready not in states:
         raise ValueError("ready-state names a state no option maps")
-    return holds or _p().HOLD_STATES, ready or _p().READY_STATE
+    return holds or _models.HOLD_STATES, ready or _models.READY_STATE
 
 
 def _issue_status_rows(rows: Mapping[str, str]) -> IssueStatusConfig:
@@ -330,8 +329,10 @@ def _issue_status_rows(rows: Mapping[str, str]) -> IssueStatusConfig:
         labels, order = _parse_status_labels_and_order(rows, states)
         holds, ready = _parse_status_holds_and_ready(rows, states)
     except ValueError as exc:
-        return _p().IssueStatusConfig(0, (), (), (), f"{_p().ISSUE_STATUS_KEY}: {exc}")
-    return _p().IssueStatusConfig(
+        return _models.IssueStatusConfig(
+            0, (), (), (), f"{_models.ISSUE_STATUS_KEY}: {exc}"
+        )
+    return _models.IssueStatusConfig(
         int(field_id),
         options,
         labels,
@@ -348,21 +349,22 @@ def yaml_records(text: str) -> dict[str, str]:
     """A YAML document's `lib/yaml-subset.awk` records: each scalar's dotted
     key to its value. Raises `PolicyReadError` when the parser cannot run or
     rejects the document."""
-    bash = _p()._shared_bash("parser")
+    bash = _shared_bash("parser")
     with tempfile.TemporaryDirectory() as tmp:
         document = Path(tmp) / "concern.yaml"
         try:
             document.write_text(text, encoding="utf-8")
-            proc = _p().run_command(
+            proc = _gh.run_command(
                 [bash, "-c", 'LC_ALL=C exec awk -f "$0" "$1"']
-                + [str(_p().PARSER.with_name("yaml-subset.awk")), str(document)],
-                allowed_executables=(bash,),
-                check=False,
+                + [str(_types.PARSER.with_name("yaml-subset.awk")), str(document)],
+                CommandOptions(allowed_executables=(bash,), check=False),
             )
         except (RuntimeError, ValueError, OSError) as exc:
-            raise _p().PolicyReadError(f"the shared YAML parser failed: {exc}") from exc
+            raise _types.PolicyReadError(
+                f"the shared YAML parser failed: {exc}"
+            ) from exc
     if proc.returncode != 0:
-        raise _p().PolicyReadError(f"the shared YAML parser exited {proc.returncode}")
+        raise _types.PolicyReadError(f"the shared YAML parser exited {proc.returncode}")
     pairs = (line.partition("\t") for line in proc.stdout.split("\n") if line)
     return {key: value for key, _, value in pairs}
 
@@ -372,7 +374,7 @@ def _records_below(text: str, key: str) -> dict[str, str]:
     follows `key.`."""
     return {
         k[len(key) + 1 :]: value
-        for k, value in _p().yaml_records(text).items()
+        for k, value in yaml_records(text).items()
         if k == key or k.startswith(f"{key}.")
     }
 

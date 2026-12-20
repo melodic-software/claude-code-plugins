@@ -7,6 +7,7 @@ import json
 import pathlib
 import sys
 import unittest
+from datetime import datetime
 from typing import Any
 from unittest import mock
 
@@ -21,6 +22,8 @@ import babysit_merge_policy_fixtures as fixtures  # noqa: E402
 fixtures.clear_git_env()
 
 import babysit_merge_policy as policy  # noqa: E402
+import babysit_merge_policy_config as policy_config  # noqa: E402
+import babysit_merge_policy_gh as policy_gh  # noqa: E402
 from babysit_merge_policy_fixtures import (  # noqa: E402
     CONFIG_SHA,
     DEMOTION_BODY,
@@ -123,7 +126,7 @@ class RecordLift(unittest.TestCase):
     green canary run there). Until then it holds."""
 
     def setUp(self) -> None:
-        patcher = mock.patch.object(policy, "pin_holds", return_value=True)
+        patcher = mock.patch.object(policy_config, "pin_holds", return_value=True)
         patcher.start()
         self.addCleanup(patcher.stop)
 
@@ -136,7 +139,7 @@ class RecordLift(unittest.TestCase):
 
     def lifted(self, result: Any, at: str) -> None:
         self.assertFalse(result.active, result.reason)
-        self.assertEqual(result.cleared_at, policy.datetime.fromisoformat(at))
+        self.assertEqual(result.cleared_at, datetime.fromisoformat(at))
 
     def test_a_merged_referencing_pull_request_lifts_a_revert_record(self) -> None:
         self.fake(REVERT_BODY, lift_answer([merged_pull()]))
@@ -238,7 +241,9 @@ class RecordLift(unittest.TestCase):
         for held in (True, False):
             with self.subTest(pin_hold=held):
                 self.fake(READ_BACK_BODY, lift_answer(pull=own))
-                with mock.patch.object(policy, "pin_holds", return_value=held) as read:
+                with mock.patch.object(
+                    policy_config, "pin_holds", return_value=held
+                ) as read:
                     result = read_demotion()
                 read.assert_called_once_with(REPO)
                 if held:
@@ -642,12 +647,12 @@ class DemotionChanged(unittest.TestCase):
             identity=IDENTITY,
             self_logins=frozenset(),
             lane_merges_only=True,
-            computed_at=policy.datetime.fromisoformat(self.OPENED),
+            computed_at=datetime.fromisoformat(self.OPENED),
             demotion=policy.Demotion(False, None, records),
-            floor=policy.datetime.fromisoformat(ENABLED_AT),
+            floor=datetime.fromisoformat(ENABLED_AT),
             gate=gate(),
         )
-        with mock.patch.object(policy, "_get", return_value=(200, [issue])):
+        with mock.patch.object(policy_gh, "_get", return_value=(200, [issue])):
             return policy._demotion_changed("owner", "repo", answer, IDENTITY)
 
     def filed(self, **fields: Any) -> dict[str, Any]:

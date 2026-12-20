@@ -229,7 +229,10 @@ class TestDeliberateState(unittest.TestCase):
             (exp / "settings.json.baseline").write_text("{}", encoding="utf-8")
 
             report = engine.scan(
-                root, samples=1, interval=0, authored_threshold=1000, recent_hours=24
+                root,
+                engine.ScanOptions(
+                    samples=1, interval=0, authored_threshold=1000, recent_hours=24
+                ),
             )
             self.assertTrue(
                 report["deliberate_state"], "the revert ledger was not found"
@@ -509,7 +512,10 @@ class TestScanShape(unittest.TestCase):
             root = Path(tmp)
             build_tree(root)
             report = engine.scan(
-                root, samples=1, interval=0, authored_threshold=1000, recent_hours=24
+                root,
+                engine.ScanOptions(
+                    samples=1, interval=0, authored_threshold=1000, recent_hours=24
+                ),
             )
             self.assertTrue(report["entries"])
             for entry in report["entries"]:
@@ -523,7 +529,10 @@ class TestScanShape(unittest.TestCase):
             root = Path(tmp)
             build_tree(root)
             report = engine.scan(
-                root, samples=1, interval=0, authored_threshold=1000, recent_hours=24
+                root,
+                engine.ScanOptions(
+                    samples=1, interval=0, authored_threshold=1000, recent_hours=24
+                ),
             )
             entry = next(
                 e for e in report["entries"] if e["entry"] == "some-plugin-state"
@@ -542,11 +551,13 @@ class TestScanShape(unittest.TestCase):
             self.assertIn("plugins/data/harness-ops/listing.csv", exclude)
             report = engine.scan(
                 root,
-                samples=1,
-                interval=0,
-                authored_threshold=1000,
-                recent_hours=24,
-                exclude=exclude,
+                engine.ScanOptions(
+                    samples=1,
+                    interval=0,
+                    authored_threshold=1000,
+                    recent_hours=24,
+                    exclude=exclude,
+                ),
             )
             listed = {
                 m["relpath"] for e in report["entries"] for m in e.get("members", [])
@@ -558,7 +569,10 @@ class TestScanShape(unittest.TestCase):
             root = Path(tmp)
             build_tree(root)
             report = engine.scan(
-                root, samples=1, interval=0, authored_threshold=1000, recent_hours=24
+                root,
+                engine.ScanOptions(
+                    samples=1, interval=0, authored_threshold=1000, recent_hours=24
+                ),
             )
             self.assertFalse(report["quiesced"])
 
@@ -577,7 +591,10 @@ class TestCsvCompleteness(unittest.TestCase):
             root = Path(tmp)
             build_tree(root)
             report = engine.scan(
-                root, samples=1, interval=0, authored_threshold=1000, recent_hours=24
+                root,
+                engine.ScanOptions(
+                    samples=1, interval=0, authored_threshold=1000, recent_hours=24
+                ),
             )
             rows = report["_rows"]
             out = Path(tmp) / "listing.csv"
@@ -588,7 +605,10 @@ class TestCsvCompleteness(unittest.TestCase):
             root = Path(tmp)
             build_tree(root)
             report = engine.scan(
-                root, samples=1, interval=0, authored_threshold=0, recent_hours=24
+                root,
+                engine.ScanOptions(
+                    samples=1, interval=0, authored_threshold=0, recent_hours=24
+                ),
             )
             self.assertTrue(
                 all(e["listing"] == "rolled-up" for e in report["entries"]),
@@ -641,7 +661,10 @@ class TestCsvFormulaInjection(unittest.TestCase):
             hostile.mkdir(parents=True, exist_ok=True)
             (hostile / "plugin.json").write_text("{}", encoding="utf-8")
             report = engine.scan(
-                root, samples=1, interval=0, authored_threshold=1000, recent_hours=24
+                root,
+                engine.ScanOptions(
+                    samples=1, interval=0, authored_threshold=1000, recent_hours=24
+                ),
             )
             out = Path(tmp) / "listing.csv"
             engine.write_csv(report["_rows"], out)
@@ -726,7 +749,7 @@ def build_plugin_cache(root: Path, pid: int, versions: int = 3) -> None:
 def _scan(root: Path, **kwargs):
     defaults = dict(samples=1, interval=0, authored_threshold=1000, recent_hours=24)
     defaults.update(kwargs)
-    return engine.scan(root, **defaults)
+    return engine.scan(root, engine.ScanOptions(**defaults))
 
 
 class TestEvidenceVocabulary(unittest.TestCase):

@@ -81,3 +81,58 @@ export function portableTargetName(target, deps = {}) {
   }
   return name;
 }
+
+export const CORPUS_ONLY_TARGET = "corpus-only";
+
+/**
+ * Parse zero, one, or repeatable `--target <repo|corpus-only>` flags from CLI argv.
+ *
+ * Deduplicates normalized targets in insertion order and refuses mixing `corpus-only`
+ * with repository targets. Single `--target` remains backward-compatible via `target`.
+ *
+ * @param {string[]} argv
+ * @param {{ cwd?: string, checkoutOrigin?: (dir: string) => { origin: string|null } | null }} [deps]
+ * @returns {{ ok: true, target: string|undefined, targets: string[]|undefined } | { ok: false, error: string }}
+ */
+export function parseTargetArgs(argv, deps = {}) {
+  /** @type {string[]} */
+  const rawTargets = [];
+  for (let i = 0; i < argv.length; i += 1) {
+    if (argv[i] !== "--target") continue;
+    const value = argv[i + 1];
+    if (!value || value.startsWith("--")) {
+      return { ok: false, error: "`--target` requires a value" };
+    }
+    rawTargets.push(value);
+    i += 1;
+  }
+  if (rawTargets.length === 0) {
+    return { ok: true, target: undefined, targets: undefined };
+  }
+  /** @type {string[]} */
+  const normalized = [];
+  const seen = new Set();
+  for (const raw of rawTargets) {
+    let name;
+    try {
+      name = raw === CORPUS_ONLY_TARGET ? CORPUS_ONLY_TARGET : portableTargetName(raw, deps);
+    } catch (error) {
+      return { ok: false, error: error instanceof Error ? error.message : String(error) };
+    }
+    if (!seen.has(name)) {
+      seen.add(name);
+      normalized.push(name);
+    }
+  }
+  if (normalized.includes(CORPUS_ONLY_TARGET) && normalized.length > 1) {
+    return {
+      ok: false,
+      error: `\`--target ${CORPUS_ONLY_TARGET}\` cannot be combined with repository targets`,
+    };
+  }
+  return {
+    ok: true,
+    target: normalized.length === 1 ? normalized[0] : undefined,
+    targets: normalized,
+  };
+}

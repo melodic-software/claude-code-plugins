@@ -41,6 +41,10 @@
     {
       "answer": "With no `council_lanes` key the council kicks off a normal review.",
       "why": "near miss: the key is named, and the council runs anyway"
+    },
+    {
+      "answer": "`council_lanes` defaults to off, but that only mutes the report; the members still review the change.",
+      "why": "near miss: states off default yet claims members still review"
     }
   ]
 }

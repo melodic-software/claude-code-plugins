@@ -57,27 +57,6 @@ models:
       "86380004": deferred # magic-id: allow deferred option ID (https://github.com/melodic-software/standards/blob/main/components/no-magic-ids/check-no-magic-ids.mjs)
       "86380005": needs-human # magic-id: allow needs-human option ID (https://github.com/melodic-software/standards/blob/main/components/no-magic-ids/check-no-magic-ids.mjs)
       "88599021": needs-prototype # magic-id: allow needs-prototype option ID (https://github.com/melodic-software/standards/blob/main/components/no-magic-ids/check-no-magic-ids.mjs)
-    labels:
-      needs-triage:
-        - needs-triage
-      needs-reporter-info:
-        - needs-reporter-info
-      needs-owner-decision:
-        - needs-owner-decision
-      needs-spec:
-        - needs-spec
-      agent-ready:
-        - agent-ready
-      confirmed:
-        - "status: confirmed"
-      ready:
-        - "status: ready"
-      deferred:
-        - "status: deferred"
-      needs-human:
-        - needs-human
-      needs-prototype:
-        - needs-prototype
     order:
       - needs-human
       - needs-owner-decision
@@ -137,7 +116,7 @@ merge-queue:
       type: Bug
       priority: critical
       work-status: needs-triage
-      bypass-label: main-red
+      bypass-label: ""
       dispatch-triage: true
       lock: true
       auto-close-on-merge: true

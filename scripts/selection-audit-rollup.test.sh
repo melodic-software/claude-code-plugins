@@ -226,6 +226,7 @@ case "$method:$path" in
     ;;
   POST:repos/*/issues)
     printf '%s' "$body" >"$state_dir/body.tmp"
+    printf '%s\n' "$input_payload" >"$state_dir/create-payload.json"
     jq --rawfile body "$state_dir/body.tmp" '.[0] | .number = 99 | .state = "open" | .state_reason = null | .body = $body | del(.pull_request)' "$fixture" >"$state_dir/issue.json"
     rm -f "$state_dir/body.tmp"
     if [[ -n "$jq_expr" ]]; then
@@ -233,6 +234,10 @@ case "$method:$path" in
     else
       cat "$state_dir/issue.json"
     fi
+    ;;
+  POST:repos/*/issues/*/labels)
+    printf '%s\n' "$input_payload" >"$state_dir/last-labels.json"
+    echo '[{"name":"recurring"}]'
     ;;
   POST:repos/*/issues/*/issue-field-values)
     echo '[{"issue_field_id":48484079}]'
@@ -298,8 +303,11 @@ rc=$?
 body1="$(jq -r '.body' "$GH_STATE/issue.json")"
 if [[ "$rc" -eq 0 && "$out" == *"Opened selection-audit rollup #99 (1 gap(s) across 1 suite(s))"* ]] &&
   grep -q 'issue-field-values' "$GH_STATE/calls.log" &&
+  [[ "$(jq -r '.title' "$GH_STATE/create-payload.json")" == "Resolve test-selection audit gaps" ]] &&
+  [[ "$(jq -c '.labels' "$GH_STATE/create-payload.json")" == '["recurring"]' ]] &&
+  [[ "$body1" == *'## Context'* && "$body1" == *'## Proposed work'* && "$body1" == *'## Acceptance criteria'* && "$body1" == *'## References'* ]] &&
   [[ "$body1" == *'suites/s1.test.sh'* && "$body1" == *'files/f1.json'* ]]; then
-  ok "rollup: opens Task issue with Work status needs-triage from real audit output and captured GitHub fixture"
+  ok "rollup: opens recurring Task issue with contract headings and Work status needs-triage from real audit output"
 else
   fail "rollup open: rc=$rc out=$out"
 fi
@@ -389,7 +397,7 @@ fi
 
 STUB_READS_S1="files/f1.json" STUB_READS_S2="files/f2.json" STUB_READS_S3="files/f3.json" \
   run_real_audit "$TMP_ROOT/r7" "0/1" "208" >/dev/null
-out="$(run_rollup "$TMP_ROOT/r7/selection-audit" 1600)"
+out="$(run_rollup "$TMP_ROOT/r7/selection-audit" 2000)"
 rc=$?
 body8="$(jq -r '.body' "$GH_STATE/issue.json")"
 if [[ "$rc" -eq 0 && "$body8" == *'omitted from the table above'* ]] &&
@@ -400,7 +408,7 @@ else
   fail "rollup display truncation: rc=$rc len=${#body8} body=$body8"
 fi
 
-run_rollup "$TMP_ROOT/r7/selection-audit" 1200 >/dev/null
+run_rollup "$TMP_ROOT/r7/selection-audit" 1600 >/dev/null
 body8_ov="$(jq -r '.body' "$GH_STATE/issue.json")"
 STUB_READS_S1="files/ok.json" STUB_READS_S2="files/ok.json" STUB_READS_S3="files/ok.json" \
   STUB_RC_S3=1 run_real_audit "$TMP_ROOT/r8-fail" "0/1" "209" >/dev/null

@@ -14,6 +14,7 @@ import time
 import unittest
 import shutil
 from pathlib import Path
+from typing import Any
 from unittest import mock
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
@@ -1791,7 +1792,9 @@ class TestPopulationTrend(unittest.TestCase):
     def test_a_rising_count_with_nothing_exiting_is_accumulation(self):
         first = [{"pid": 1, "name": "conhost.exe"}, {"pid": 2, "name": "conhost.exe"}]
         second = first + [{"pid": 3, "name": "conhost.exe"}]
-        result = engine.population_trend(first, second, 3.0, platform="darwin")
+        result = engine.population_trend(
+            first, second, 3.0, engine.KernelFilterOptions(platform="darwin")
+        )
         row = result["most_active"][0]
         self.assertEqual(row["verdict"], "accumulating")
         self.assertEqual(row["exited"], 0)
@@ -1799,7 +1802,9 @@ class TestPopulationTrend(unittest.TestCase):
     def test_a_flat_count_with_replaced_pids_is_churn(self):
         first = [{"pid": 1, "name": "bash.exe"}, {"pid": 2, "name": "bash.exe"}]
         second = [{"pid": 3, "name": "bash.exe"}, {"pid": 4, "name": "bash.exe"}]
-        result = engine.population_trend(first, second, 3.0, platform="darwin")
+        result = engine.population_trend(
+            first, second, 3.0, engine.KernelFilterOptions(platform="darwin")
+        )
         row = result["most_active"][0]
         self.assertEqual(row["verdict"], "churn")
         self.assertEqual(row["delta"], 0)
@@ -1808,16 +1813,18 @@ class TestPopulationTrend(unittest.TestCase):
 
     def test_an_unchanged_population_is_steady(self):
         sample = [{"pid": 1, "name": "node.exe"}]
-        result = engine.population_trend(sample, sample, 3.0, platform="darwin")
+        result = engine.population_trend(
+            sample, sample, 3.0, engine.KernelFilterOptions(platform="darwin")
+        )
         self.assertEqual(result["most_active"][0]["verdict"], "steady")
 
     def test_a_name_absent_from_the_first_sample_appeared_rather_than_accumulated(self):
         """One arrival of a name nothing was running seconds ago is not a leak."""
         first = [{"pid": 1, "name": "bash"}]
         second = first + [{"pid": 9, "name": "kworker/u64:3"}]
-        rows = engine.population_trend(first, second, 3.0, platform="darwin")[
-            "most_active"
-        ]
+        rows = engine.population_trend(
+            first, second, 3.0, engine.KernelFilterOptions(platform="darwin")
+        )["most_active"]
         arrived = next(r for r in rows if r["name"] == "kworker/u64:3")
         self.assertEqual(arrived["count_first"], 0)
         self.assertEqual(arrived["verdict"], "appeared")
@@ -1825,14 +1832,16 @@ class TestPopulationTrend(unittest.TestCase):
     def test_accumulation_still_requires_a_nonzero_first_sample(self):
         first = [{"pid": 1, "name": "conhost.exe"}, {"pid": 2, "name": "conhost.exe"}]
         second = first + [{"pid": 3, "name": "conhost.exe"}]
-        row = engine.population_trend(first, second, 3.0, platform="darwin")[
-            "most_active"
-        ][0]
+        row = engine.population_trend(
+            first, second, 3.0, engine.KernelFilterOptions(platform="darwin")
+        )["most_active"][0]
         self.assertEqual(row["verdict"], "accumulating")
         self.assertGreater(row["count_first"], 0)
 
     def test_the_note_explains_the_appeared_verdict(self):
-        note = engine.population_trend([], [], 3.0, platform="darwin")["note"]
+        note = engine.population_trend(
+            [], [], 3.0, engine.KernelFilterOptions(platform="darwin")
+        )["note"]
         self.assertIn("appeared", note)
 
 
@@ -1854,8 +1863,10 @@ class TestKernelThreadExclusion(unittest.TestCase):
             first,
             second,
             3.0,
-            platform="linux",
-            classify=lambda pid, proc_root=None: pid >= 100,
+            engine.KernelFilterOptions(
+                platform="linux",
+                classify=lambda pid, proc_root=None: pid >= 100,
+            ),
         )
         self.assertNotIn("kworker/0:2", [r["name"] for r in result["most_active"]])
         self.assertEqual(result["kernel_threads_excluded"], 1)
@@ -1867,8 +1878,10 @@ class TestKernelThreadExclusion(unittest.TestCase):
             first,
             second,
             3.0,
-            platform="linux",
-            classify=lambda pid, proc_root=None: False,
+            engine.KernelFilterOptions(
+                platform="linux",
+                classify=lambda pid, proc_root=None: False,
+            ),
         )
         self.assertIn("node", [r["name"] for r in result["most_active"]])
         self.assertEqual(result["kernel_threads_excluded"], 0)
@@ -1880,8 +1893,10 @@ class TestKernelThreadExclusion(unittest.TestCase):
             first,
             second,
             3.0,
-            platform="linux",
-            classify=lambda pid, proc_root=None: True if pid == 101 else None,
+            engine.KernelFilterOptions(
+                platform="linux",
+                classify=lambda pid, proc_root=None: True if pid == 101 else None,
+            ),
         )
         self.assertIn("kworker/0:2", [r["name"] for r in result["most_active"]])
         self.assertEqual(result["kernel_threads_excluded"], 0)
@@ -1896,7 +1911,11 @@ class TestKernelThreadExclusion(unittest.TestCase):
             return True
 
         result = engine.exclude_kernel_threads(
-            rows, pids, platform="linux", classify=classify, classify_cap=2
+            rows,
+            pids,
+            engine.KernelFilterOptions(
+                platform="linux", classify=classify, classify_cap=2
+            ),
         )
         self.assertEqual(len(seen), 2)
         self.assertEqual(result["reads"], 2)
@@ -1907,9 +1926,11 @@ class TestKernelThreadExclusion(unittest.TestCase):
         result = engine.exclude_kernel_threads(
             rows,
             pids,
-            platform="linux",
-            classify=lambda pid, proc_root=None: True,
-            classify_cap=2,
+            engine.KernelFilterOptions(
+                platform="linux",
+                classify=lambda pid, proc_root=None: True,
+                classify_cap=2,
+            ),
         )
         self.assertEqual([r["name"] for r in result["rows"]], ["kworker/1:0"])
         self.assertEqual(result["excluded"], 1)
@@ -1921,9 +1942,11 @@ class TestKernelThreadExclusion(unittest.TestCase):
         result = engine.exclude_kernel_threads(
             rows,
             pids,
-            platform="linux",
-            classify=lambda pid, proc_root=None: True,
-            classify_cap=2,
+            engine.KernelFilterOptions(
+                platform="linux",
+                classify=lambda pid, proc_root=None: True,
+                classify_cap=2,
+            ),
         )
         self.assertEqual([r["name"] for r in result["rows"]], ["kworker/0:2"])
         self.assertEqual(result["excluded"], 0)
@@ -1937,10 +1960,12 @@ class TestKernelThreadExclusion(unittest.TestCase):
         result = engine.exclude_kernel_threads(
             kernel + user,
             pids,
-            platform="linux",
-            classify=lambda pid, proc_root=None: pid < 3,
-            classify_cap=50,
-            keep=10,
+            engine.KernelFilterOptions(
+                platform="linux",
+                classify=lambda pid, proc_root=None: pid < 3,
+                classify_cap=50,
+                keep=10,
+            ),
         )
         self.assertEqual(
             [r["name"] for r in result["rows"]], [r["name"] for r in user[:10]]
@@ -1950,11 +1975,15 @@ class TestKernelThreadExclusion(unittest.TestCase):
 
     def test_off_linux_the_shortlist_is_still_capped(self):
         rows = [{"name": f"proc-{i}"} for i in range(12)]
-        result = engine.exclude_kernel_threads(rows, {}, platform="win32", keep=10)
+        result = engine.exclude_kernel_threads(
+            rows, {}, engine.KernelFilterOptions(platform="win32", keep=10)
+        )
         self.assertEqual(len(result["rows"]), 10)
 
     def test_off_linux_the_exclusion_is_null_with_a_reason_rather_than_zero(self):
-        result = engine.population_trend([], [], 3.0, platform="win32")
+        result = engine.population_trend(
+            [], [], 3.0, engine.KernelFilterOptions(platform="win32")
+        )
         self.assertIsNone(result["kernel_threads_excluded"])
         self.assertIn("Linux-only", result["kernel_thread_note"])
         self.assertEqual(result["kernel_thread_read_cap"], engine.KTHREAD_CLASSIFY_CAP)
@@ -2732,6 +2761,298 @@ class CollectionHeaderTest(unittest.TestCase):
         self.assertEqual(done.returncode, 0, done.stderr)
         self.assertEqual(done.stderr.count("not found"), 1, done.stderr)
         self.assertEqual(json.loads(done.stdout)["header"], [])
+
+
+class TestUnattendedRepoAndHandoff(unittest.TestCase):
+    def _run_cli(self, *args: str) -> subprocess.CompletedProcess[str]:
+        return subprocess.run(  # noqa: S603
+            [
+                sys.executable,
+                str(Path(engine.__file__).resolve()),
+                "--skip-processes",
+                "--population-gap",
+                "0",
+                *args,
+            ],
+            capture_output=True,
+            text=True,
+            encoding="utf-8",
+            timeout=120,
+            check=False,
+        )
+
+    def test_parser_accepts_unattended_json_and_repo_alias(self) -> None:
+        parser = engine.build_parser()
+        parsed = parser.parse_args(
+            ["--unattended", "--json", "--repo", "/tmp/example-repo"]  # noqa: S108
+        )
+        self.assertTrue(parsed.unattended)
+        self.assertTrue(parsed.json)
+        self.assertEqual(parsed.project_dir, Path("/tmp/example-repo"))  # noqa: S108
+
+    def test_assess_config_root_detects_missing_empty_and_populated(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            base = Path(tmp)
+            missing_empty, missing_gaps = engine.assess_config_root(base / "absent")
+            self.assertTrue(missing_empty)
+            self.assertEqual(missing_gaps[0]["code"], "config-root-missing")
+
+            empty_dir = base / "empty"
+            empty_dir.mkdir()
+            is_empty, empty_gaps = engine.assess_config_root(empty_dir)
+            self.assertTrue(is_empty)
+            self.assertEqual(empty_gaps[0]["code"], "config-root-empty")
+
+            populated = base / "populated"
+            write_settings(populated, {"cleanupPeriodDays": 30})
+            pop_empty, pop_gaps = engine.assess_config_root(populated)
+            self.assertFalse(pop_empty)
+            self.assertEqual(pop_gaps, [])
+
+    def test_unattended_json_flags_empty_root_as_gap_and_exits_zero(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            base = Path(tmp)
+            empty_root = base / "empty-claude"
+            empty_root.mkdir()
+            repo = base / "repo"
+            repo.mkdir()
+            done = self._run_cli(
+                "--unattended",
+                "--repo",
+                str(repo),
+                "--root",
+                str(empty_root),
+                "--skip-fan-out",
+                "--json",
+            )
+            self.assertEqual(done.returncode, 0, done.stderr)
+            envelope: dict[str, Any] = json.loads(done.stdout)
+            self.assertEqual(envelope["schema_version"], "candidate-handoff/v1")
+            self.assertEqual(envelope["producer"]["plugin"], "harness-ops")
+            self.assertEqual(envelope["producer"]["skill"], "audit-performance")
+            self.assertEqual(envelope["status"], "gap")
+            self.assertEqual(envelope["candidates"], [])
+            gap_codes: list[str] = [str(g["code"]) for g in envelope["gaps"]]
+            self.assertIn("config-root-empty", gap_codes)
+
+    def test_unattended_json_flags_missing_root_as_gap_and_exits_zero(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            base = Path(tmp)
+            repo = base / "repo"
+            repo.mkdir()
+            done = self._run_cli(
+                "--unattended",
+                "--repo",
+                str(repo),
+                "--root",
+                str(base / "no-such-root"),
+                "--skip-fan-out",
+                "--json",
+            )
+            self.assertEqual(done.returncode, 0, done.stderr)
+            envelope: dict[str, Any] = json.loads(done.stdout)
+            self.assertEqual(envelope["schema_version"], "candidate-handoff/v1")
+            self.assertEqual(envelope["status"], "gap")
+            self.assertEqual(envelope["candidates"], [])
+            gap_codes: list[str] = [str(g["code"]) for g in envelope["gaps"]]
+            self.assertIn("config-root-missing", gap_codes)
+
+    def test_plain_json_reports_empty_root_flag_and_gap(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            base = Path(tmp)
+            empty_root = base / "empty-claude"
+            empty_root.mkdir()
+            repo = base / "repo"
+            repo.mkdir()
+            done = self._run_cli(
+                "--repo",
+                str(repo),
+                "--root",
+                str(empty_root),
+                "--skip-fan-out",
+                "--json",
+            )
+            self.assertEqual(done.returncode, 0, done.stderr)
+            report: dict[str, Any] = json.loads(done.stdout)
+            self.assertTrue(report["empty_root"])
+            self.assertEqual(report["tree_census"]["total_files"], 0)
+            gap_codes: list[str] = [str(g["code"]) for g in report["gaps"]]
+            self.assertIn("config-root-empty", gap_codes)
+
+    def test_unattended_is_read_only_and_emits_hook_candidates(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            base = Path(tmp)
+            root = base / "claude"
+            write_settings(
+                root,
+                {
+                    "hooks": {
+                        "Stop": [
+                            {"hooks": [{"type": "command", "command": "bash stop.sh"}]}
+                        ]
+                    }
+                },
+            )
+            repo = base / "repo"
+            repo.mkdir()
+            diag = base / "diag"
+            done = self._run_cli(
+                "--unattended",
+                "--repo",
+                str(repo),
+                "--root",
+                str(root),
+                "--diagnostics-dir",
+                str(diag),
+                "--spawn-samples",
+                "1",
+                "--json",
+            )
+            self.assertEqual(done.returncode, 0, done.stderr)
+            self.assertFalse(diag.exists())
+            envelope: dict[str, Any] = json.loads(done.stdout)
+            self.assertEqual(envelope["schema_version"], "candidate-handoff/v1")
+            dimensions: list[str] = [
+                str(c["dimension"]) for c in envelope["candidates"]
+            ]
+            self.assertIn("hook-invocation-shape", dimensions)
+
+    def test_unreadable_repo_exits_nonzero_with_stderr(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            base = Path(tmp)
+            done = self._run_cli(
+                "--unattended",
+                "--repo",
+                str(base / "no-such-repo"),
+                "--root",
+                str(base),
+                "--skip-fan-out",
+                "--json",
+            )
+            self.assertEqual(done.returncode, 2)
+            self.assertEqual(done.stdout.strip(), "")
+            self.assertIn("not a readable directory", done.stderr)
+
+    def test_unattended_json_reports_sources_lookup_gap_when_projects_is_a_file(
+        self,
+    ) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            base = Path(tmp)
+            root = base / "claude"
+            write_settings(root, {"cleanupPeriodDays": 30})
+            (root / "projects").write_text("not a directory", encoding="utf-8")
+            repo = base / "repo"
+            repo.mkdir()
+            sources = base / "sources.json"
+            sources.write_text(
+                json.dumps(
+                    {
+                        "schema": "transcript-sources/v1",
+                        "sources": [
+                            {
+                                "name": "local-broken",
+                                "host": "local",
+                                "platform": "linux",
+                                "config_dir": str(root),
+                            }
+                        ],
+                    }
+                ),
+                encoding="utf-8",
+            )
+            done = self._run_cli(
+                "--unattended",
+                "--repo",
+                str(repo),
+                "--root",
+                str(root),
+                "--sources-file",
+                str(sources),
+                "--skip-fan-out",
+                "--json",
+            )
+            self.assertEqual(done.returncode, 0, done.stderr)
+            envelope: dict[str, Any] = json.loads(done.stdout)
+            self.assertEqual(envelope["schema_version"], "candidate-handoff/v1")
+            self.assertEqual(envelope["status"], "partial")
+            gap_codes: list[str] = [str(g["code"]) for g in envelope["gaps"]]
+            self.assertIn("sources-lookup-gap", gap_codes)
+            list_header_gaps = engine.build_handoff_gaps(
+                {"header": ["Gap: local-broken unreadable: projects is not a dir"]}
+            )
+            self.assertEqual(list_header_gaps[0]["code"], "sources-lookup-gap")
+
+    def test_distinct_hooks_with_same_event_and_finding_get_distinct_candidate_ids(
+        self,
+    ) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            base = Path(tmp)
+            root = base / "claude"
+            write_settings(
+                root,
+                {
+                    "hooks": {
+                        "Stop": [
+                            {
+                                "hooks": [
+                                    {"type": "command", "command": "bash first.sh"},
+                                    {"type": "command", "command": "bash third.sh"},
+                                ]
+                            }
+                        ]
+                    }
+                },
+            )
+            repo = base / "repo"
+            write_settings(
+                repo / ".claude",
+                {
+                    "hooks": {
+                        "Stop": [
+                            {
+                                "hooks": [
+                                    {"type": "command", "command": "bash second.sh"}
+                                ]
+                            }
+                        ]
+                    }
+                },
+            )
+            first_run = self._run_cli(
+                "--unattended",
+                "--repo",
+                str(repo),
+                "--root",
+                str(root),
+                "--spawn-samples",
+                "1",
+                "--json",
+            )
+            second_run = self._run_cli(
+                "--unattended",
+                "--repo",
+                str(repo),
+                "--root",
+                str(root),
+                "--spawn-samples",
+                "1",
+                "--json",
+            )
+            self.assertEqual(first_run.returncode, 0, first_run.stderr)
+            self.assertEqual(second_run.returncode, 0, second_run.stderr)
+            first_ids: list[str] = [
+                str(c["id"])
+                for c in json.loads(first_run.stdout)["candidates"]
+                if c["dimension"] == "hook-invocation-shape"
+            ]
+            second_ids: list[str] = [
+                str(c["id"])
+                for c in json.loads(second_run.stdout)["candidates"]
+                if c["dimension"] == "hook-invocation-shape"
+            ]
+            self.assertEqual(len(first_ids), 3)
+            self.assertEqual(len(set(first_ids)), 3)
+            self.assertEqual(sorted(first_ids), sorted(second_ids))
 
 
 if __name__ == "__main__":

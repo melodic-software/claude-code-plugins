@@ -125,7 +125,7 @@ rung is known and before any PR enters the merge-eligible set.
 | Cell bound promoted, no contrary in-epoch evidence | promoted | PRs proceed to the partition's other withholdings |
 
 Report the resolution source, each cell's bound→effective pair, and any fail-closed reason in the
-cycle-start config report. Never treat a demotion as a standing rung lower; it is telemetry-driven
+cycle-start config report, treating a demotion as a temporary per-rung override rather than a standing rung lower; it is telemetry-driven
 exclusion at the rungs that need the demoted cell only.
 
 ## Partition interaction

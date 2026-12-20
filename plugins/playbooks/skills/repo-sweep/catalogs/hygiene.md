@@ -93,6 +93,7 @@ call, changes where it reads focus areas from, or renames `in-place`; prefer the
 - args: sweep .
 - applies-when: repo has tracked markdown
 - checked: true
+- fleet-audit: true
 
 ### provenance
 
@@ -255,6 +256,7 @@ Project scope only.
 - args:
 - applies-when: repo has tracked markdown
 - checked: true
+- fleet-audit: true
 
 #### Notes
 
@@ -266,6 +268,7 @@ Accept its offered repo-wide tracked run rather than passing `.`.
 - args: identify
 - applies-when: repo has tracked markdown
 - checked: true
+- fleet-audit: true
 
 #### Notes
 
@@ -304,6 +307,7 @@ file path.
 - args: `<instruction roots>`
 - applies-when: repo has agent-instruction markdown
 - checked: true
+- fleet-audit: true
 
 #### Notes
 
@@ -315,6 +319,7 @@ Pass the instruction roots (CLAUDE.md, AGENTS.md, .claude/, skill directories), 
 - args: sweep
 - applies-when: repo ships skills
 - checked: true
+- fleet-audit: true
 
 ### file-names
 
@@ -353,6 +358,7 @@ Name each human-facing file explicitly. Never pass agent-instruction files.
 - args: audit `<markdown files>`
 - applies-when: repo has prose markdown the be-concise step did not cover
 - checked: false
+- fleet-audit: true
 
 #### Notes
 

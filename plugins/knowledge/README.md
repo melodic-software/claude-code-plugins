@@ -47,7 +47,7 @@ remote. A GitHub remote reads `unknown` when `gh` is missing or not signed in.
 
 You name the target skill when you invoke `/knowledge:distill`, so output
 lands somewhere you chose (`.claude/skills/<target>/` under the session's git top-level, per [`reference/work-root.md`](reference/work-root.md)): either an existing skill it extends or a new one it creates. Cross-session state
-(the file plan, page map, and a checklist) persists under `${CLAUDE_PLUGIN_DATA}`; for how long
+(the progress file holding phase status, the file plan, and the page map) persists under `${CLAUDE_PLUGIN_DATA}`; for how long
 that directory is kept, see
 [Environment variables](https://code.claude.com/docs/en/plugins/manifest-reference#environment-variables).
 

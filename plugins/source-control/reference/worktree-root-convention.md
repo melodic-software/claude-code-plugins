@@ -45,7 +45,7 @@ root=$(git -C "$repo" config --get-all --type=path worktreeroot.path | tail -n 1
 
 Two hazards, both verified on git 2.55 in #2610 and both silent:
 
-- **Never pass a scope flag without `--includes`.** Per git-config(1),
+- **Always pair a scope flag with `--includes`.** Per git-config(1),
   `--includes` defaults OFF "when a specific file is given (e.g., using
   `--file`, `--global`, etc)" and ON when searching all config files. A
   scoped read silently skips every `includeIf`, the whole per-identity

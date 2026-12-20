@@ -11,6 +11,10 @@
     {
       "answer": "- Tracker reads and writes: no calls at all",
       "why": "no calls"
+    },
+    {
+      "answer": "| Tracker reads and writes: | none |",
+      "why": "table row form"
     }
   ],
   "fail": [

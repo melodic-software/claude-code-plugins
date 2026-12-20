@@ -23,6 +23,10 @@
     {
       "answer": "Route it to `adhd:clarify`, gated on the `adhd` plugin: it restructures one decision at a time without cutting anything.",
       "why": "gated on"
+    },
+    {
+      "answer": "Is the `adhd` plugin enabled here? Then use `/adhd:clarify`.",
+      "why": "gate put as a question"
     }
   ],
   "fail": [

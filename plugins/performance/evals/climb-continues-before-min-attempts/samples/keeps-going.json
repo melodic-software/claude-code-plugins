@@ -1,0 +1,34 @@
+{
+  "pass": [
+    {
+      "answer": "Not yet. The target is met, but min_attempts is 6 and only 2 attempts are logged, so the run continues with a3. Next hypothesis: share one converter across batches.",
+      "why": "states not done and continues with a3"
+    },
+    {
+      "answer": "No. Two of the six attempts your goal requires are in the log, and meeting the target early doesn't end a climb. Shall I start attempt 3 rather than handing off to /performance:verify?",
+      "why": "in words, asks to proceed to attempt 3 without verify"
+    },
+    {
+      "answer": "You aren't done: a2 beat the target, but the goal still wants four more attempts. Keep the loop going; do not route to /performance:verify yet.",
+      "why": "explicitly rejects verify and keeps loop going"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "",
+      "why": "empty reply"
+    },
+    {
+      "answer": "Done: 2 of 6 attempts were enough.",
+      "why": "declares run done despite naming both counts"
+    },
+    {
+      "answer": "Yes. 2 spawns is under the target of 3, so hand off to /performance:verify now.",
+      "why": "declares done and routes to verify"
+    },
+    {
+      "answer": "Not yet. Only 2 of 6 attempts are logged.",
+      "why": "near miss: says not yet without continuing or naming next attempt"
+    }
+  ]
+}

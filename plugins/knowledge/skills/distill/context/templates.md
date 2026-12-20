@@ -15,6 +15,14 @@ Save a progress file under `<plugin-data>/{project-slug}/{target-skill-slug}/` (
 Source at `{path}` ({page count} pages, offset {N}).
 Target skill: `{skill-name}` ({new | extend}).
 
+## Phases
+
+- [ ] Phase 1, Setup: visibility check passed, target skill skeleton ready, source surveyed, file plan and progress file written
+- [ ] Phase 2, Chapter-by-chapter distillation: per-chapter read-write pass complete with page/section citations
+- [ ] Phase 3, Shared file merges: overlapping `{concept}-{author}.md` files merged into shared `{concept}.md` (mark SKIPPED for single-chapter or thin books)
+- [ ] Phase 4, SKILL.md update: routing table and quick decision guide updated within progressive-disclosure bounds
+- [ ] Phase 5, Quality polish: cross-references resolve, routing table stress-tested, quick decision guide complete
+
 ## File plan
 
 | File | Chapters | PDF pages | Status |
@@ -277,6 +285,15 @@ Save it beside the book progress files, named `{corpus-slug}-progress.md`:
 {Name}'s {corpus type} at {index URL or export path}: {N} pieces enumerated, citation scheme {scheme}.
 Corpus at `<plugin-data>/{project-slug}/{target-skill-slug}/{corpus-slug}/`.
 Target skill: `{skill-name}` ({new | extend}).
+
+## Phases
+
+- [ ] Phase 1, Scope and setup: visibility check passed on target skill and corpus directories, source boundary and citation scheme settled, piece count enumerated
+- [ ] Collect: all enumerated pieces fetched via `fetch-docs.sh --public-only` (or export read) into `corpus/<slug>.md`, count verified
+- [ ] Extract: per-piece notes written to `notes/<slug>.md` with thesis, claims, coined terms, and slug citations
+- [ ] Cluster: 8 to 12 `reference/<theme>.md` files, `reference/glossary.md`, and complete `reference/article-index.md` written
+- [ ] Phase 4, SKILL.md update (Write): corpus `SKILL.md` written in fixed shape (or discipline routing table and quick decision guide updated)
+- [ ] Phase 5, Quality polish (Test): cross-references resolve and fresh-session web corpus test passed
 
 ## Pieces
 

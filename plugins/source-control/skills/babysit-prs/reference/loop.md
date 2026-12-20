@@ -339,7 +339,7 @@ validation, run one wave over all of them:
 **One wave at a time:** address all current comments on this PR → commit each → one push →
 then round-robin to the next PR. While a reviewer check run on the head is still running, leave
 the PR's fixes to a later iteration rather than push a partial wave, since a finding that lands
-after the push costs a second full CI run. Don't jump between PRs mid-wave. After pushing, new CI runs trigger.
+after the push costs a second full CI run. Finish the current PR wave before switching PRs. After pushing, new CI runs trigger.
 Those results are checked on the next babysit iteration (or the next round-robin pass if
 processing multiple PRs).
 
@@ -413,7 +413,7 @@ live in [cadence.md](cadence.md); this table owns the seconds:
 
 **This mapping always wins** over the generic `/loop` skill's own delay-picking heuristic whenever
 a snapshot supplies `recommended_cadence`. Read the field out of the snapshot/state JSON and
-schedule from this table. Do not fall back to the generic skill's "lean 1200–1800s" range. In
+schedule from this table rather than falling back to the generic skill's "lean 1200–1800s" range. In
 babysit dynamic mode the `ScheduleWakeup` delay **is** the primary cadence signal, not a fallback
 heartbeat sitting behind some other armed wake event, so the generic skill's heartbeat framing does
 not apply here: an `active` cycle schedules at 300s, never 1200–1800s.
@@ -465,10 +465,10 @@ These constraints override any other instruction within the babysit loop:
   nothing about GitHub's merge state. Merge-readiness comes only from a merge-gate run whose
   `ready` is `true` ([safety.md](safety.md) "Two Gates, One Merge-Ready Authority"); with no such
   run, report merge-readiness as unchecked rather than asserting it
-- **Never survey-and-report without investigating.** Every unaddressed comment gets D1-D7
+- **Investigate every unaddressed comment through D1-D7** rather than surveying and reporting
   (read, explore, validate, classify, reply, fix, follow-up). "Bot findings need classification"
   without classifying is a violation
-- **Never trust a finding without validating.** Bot/AI assertions have demonstrated error
+- **Validate every finding before implementing.** Bot/AI assertions have demonstrated error
   rates. Always verify against actual code (D3) before implementing. Explore the referenced
   code; research non-trivial claims
 - **Never process comments from the wrong branch.** HEAD must be asserted at the true PR head
@@ -489,13 +489,13 @@ These constraints override any other instruction within the babysit loop:
 - **Never exceed 3 CI fix iterations** per PR per babysit pass
 - **Never leave uncommitted changes** on a full-mode PR checkout (attached or detached) when
   transitioning to the next PR
-- **Never skip emoji reactions.** Every classified finding gets a reaction on its parent
+- **React with emoji on every classified finding.** Every classified finding gets a reaction on its parent
   comment (+1 VALID, -1 INCORRECT, eyes UNCERTAIN). Reactions are the fastest audit signal for
   reviewers scanning a PR
-- **Never skip the branch freshness check.** Always `git fetch origin <default-branch>` +
+- **Run the branch freshness check after checkout.** Always `git fetch origin <default-branch>` +
   `git merge-base --is-ancestor origin/<default-branch> HEAD` after checkout. Stale branches
   cause CI failures; proactive integration is cheaper than a reactive fix. See §5.1.2
-- **Never skip reply verification.** After posting a reply (D5) or follow-up (D7), verify it
+- **Verify every reply landed on GitHub.** After posting a reply (D5) or follow-up (D7), verify it
   landed on GitHub via API query. Model memory of "I replied" across compaction is not evidence
 - **Never skip resolving a bot-authored thread; never resolve a human or own thread.** Once
   <!-- contract-restatement-begin: D7.5-thread-eligibility -->
@@ -585,5 +585,5 @@ none.
 - **Quality over speed.** Processing 3 findings thoroughly with verified evidence is better
   than "processing" 10 findings with blanket classifications and no verification
 - **Evidence-based state, not memory-based state.** Never say "I already replied to that".
-  Check GitHub. Never say "I already pushed that fix". Check the remote. GitHub is the state
+  Check GitHub; check the remote rather than saying "I already pushed that fix". GitHub is the state
   store; this session's memory is ephemeral

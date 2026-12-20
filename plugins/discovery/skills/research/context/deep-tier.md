@@ -36,7 +36,7 @@ its agents do at a usage limit is upstream's rule, read live at
 
 **Give each agent its own sub-slice**. `<memory_dir>/<slug>/<topic-slug>/`, assigned by this
 session in the dispatch envelope, never chosen by the worker (two workers choosing independently
-can choose the same one). **Do not name a sub-slice `git`.** Use a longer slug such as `git-perf`.
+can choose the same one). **Do not name a sub-slice `git`**; use a longer slug such as `git-perf`.
 The plain-command gate rule, and the probe it rests on, live in
 [`parent-contract.md`](../../../reference/parent-contract.md) ("How to invoke"). The memory root
 travels as its own envelope field, since a worker handed a nested sub-slice path cannot tell from
@@ -165,7 +165,7 @@ start at step 1.
 
 The workflow runs in the background. If it is interrupted, relaunch it with the same `args`; which
 agents return saved results is in
-[Resume after a pause](https://code.claude.com/docs/en/workflows#resume-after-a-pause). Do not re-run the research inline.
+[Resume after a pause](https://code.claude.com/docs/en/workflows#resume-after-a-pause), rather than re-running the research inline.
 
 **Researcher fallback.** When the availability gate fails, dispatch one `discovery:researcher` with
 the envelope above. With a single worker the slice field is the topic's own `<memory_dir>/<slug>/`;

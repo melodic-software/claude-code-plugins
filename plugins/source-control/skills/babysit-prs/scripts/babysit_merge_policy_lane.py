@@ -2,23 +2,25 @@
 
 from __future__ import annotations
 
-import importlib
-import sys
 from collections.abc import Callable, Collection, Iterator, Mapping, Sequence
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from functools import partial
-from types import ModuleType
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
-from babysit_merge_policy_eligibility import Eligibility
-from babysit_merge_policy_gh import Permission
-
-
-def _p() -> ModuleType:
-    return sys.modules.get("babysit_merge_policy") or importlib.import_module(
-        "babysit_merge_policy"
-    )
+if TYPE_CHECKING:
+    from babysit_merge_policy_eligibility import Eligibility
+    from babysit_merge_policy_gh import Permission
+import babysit_merge_policy_adoption as _adoption
+import babysit_merge_policy_cost as _cost
+import babysit_merge_policy_eligibility as _eligibility
+import babysit_merge_policy_gh as _gh
+import babysit_merge_policy_issue_status as _issue_status
+import babysit_merge_policy_standards as _standards
+import babysit_merge_policy_types as _types
+import babysit_merge_policy_vouch as _vouch
+from babysit_classify import actor_kind
+from babysit_util import json_object
 
 
 def _discussion(owner: str, name: str, number: int) -> list[dict[str, Any]]:
@@ -27,7 +29,7 @@ def _discussion(owner: str, name: str, number: int) -> list[dict[str, Any]]:
     return [
         item
         for kind in ("issues/{n}/comments", "pulls/{n}/reviews", "pulls/{n}/comments")
-        for item in _p()._paginated(
+        for item in _gh._paginated(
             f"repos/{owner}/{name}/{kind.format(n=number)}?per_page=100",
             f"#{number} {kind.split('/')[-1]}",
         )
@@ -39,13 +41,13 @@ def _people_discussion(
 ) -> Iterator[dict[str, Any]]:
     """Each `_discussion` item a person wrote: not the agent identity, an
     automation account or a bot."""
-    skip = {_p()._login_key(identity), *_p().AUTOMATION_LOGINS}
-    for item in _p()._discussion(owner, name, number):
-        author = _p()._rest_actor(item.get("user"))
+    skip = {_gh._login_key(identity), *_types.AUTOMATION_LOGINS}
+    for item in _discussion(owner, name, number):
+        author = _gh._rest_actor(item.get("user"))
         login = str((author or {}).get("login") or "")
         if (
-            _p().actor_kind({"author": author}) == "human"
-            and _p()._login_key(login) not in skip
+            actor_kind({"author": author}) == "human"
+            and _gh._login_key(login) not in skip
         ):
             yield item
 
@@ -58,10 +60,10 @@ def _quiet_since(
     submitted. The agent identity, automation accounts and bots do not count;
     a person's item with no readable time does. An unreadable discussion
     raises."""
-    for item in _p()._people_discussion(owner, name, number, identity):
+    for item in _people_discussion(owner, name, number, identity):
         stamps = [item.get(k) for k in ("created_at", "updated_at", "submitted_at")]
         stamps = [s for s in stamps if s]
-        if not stamps or any(_p()._time(s) >= since for s in stamps):
+        if not stamps or any(_gh._time(s) >= since for s in stamps):
             return False
     return True
 
@@ -72,6 +74,12 @@ def _default_false() -> bool:
 
 def _default_none() -> Any:
     return None
+
+
+def _default_hold_labels() -> tuple[str, ...]:
+    import babysit_merge_policy as _policy
+
+    return _policy.MERGE_HOLD_LABELS
 
 
 @dataclass(frozen=True)
@@ -88,9 +96,7 @@ class _LaneEligibilityOptions:
     now: datetime | None = None
     queued_at_head: Callable[[], bool] = _default_false
     adoption_human_ids: Collection[int] = ()
-    hold_labels: Sequence[str] | None = field(
-        default_factory=lambda: _p().MERGE_HOLD_LABELS
-    )
+    hold_labels: Sequence[str] | None = field(default_factory=_default_hold_labels)
     ejected_enqueue: Callable[[], Any] = _default_none
     toggled_at_head: Callable[[], bool] = _default_false
     issue_holds: Collection[str] = ()
@@ -104,23 +110,23 @@ def _lane_adoption(
     node: Mapping[str, Any],
     opts: _LaneEligibilityOptions,
 ) -> tuple[str | None, Eligibility | None]:
-    if _p()._lane_authored(node, opts.agent_identity):
+    if _vouch._lane_authored(node, opts.agent_identity):
         return None, None
 
     def committed() -> Any:
-        return _p()._head_committed(owner, name, opts.pr)
+        return _adoption._head_committed(owner, name, opts.pr)
 
-    not_adopted = _p().adoption_refusal(
+    not_adopted = _adoption.adoption_refusal(
         opts.pr,
         committed,
         activity=lambda: max(
-            _p().trusted_activity(
+            _adoption.trusted_activity(
                 opts.pr,
-                _p()._timeline(owner, name, number, {}),
+                _issue_status._timeline(owner, name, number, {}),
                 opts.adoption_owner_ids,
             ),
-            _p()._head_last_seen(owner, name, opts.pr),
-            key=_p()._time,
+            _adoption._head_last_seen(owner, name, opts.pr),
+            key=_gh._time,
         ),
         idle_hours=opts.adoption_idle_hours,
         owner_ids=opts.adoption_owner_ids,
@@ -130,20 +136,20 @@ def _lane_adoption(
         toggled_at_head=opts.toggled_at_head,
         hold_labels=opts.hold_labels,
     )
-    if not_adopted == _p().AUTHOR_NOT_OWNER:
-        return None, _p().Eligibility(False, "not-lane-authored")
-    if not_adopted in _p().FRESH_REFUSALS and _p().requeued_by_person(
+    if not_adopted == _standards.AUTHOR_NOT_OWNER:
+        return None, _eligibility.Eligibility(False, "not-lane-authored")
+    if not_adopted in _adoption.FRESH_REFUSALS and _adoption.requeued_by_person(
         opts.ejected_enqueue(),
         human_ids=opts.adoption_human_ids,
-        head_last_seen=lambda: _p()._head_last_seen(owner, name, opts.pr),
+        head_last_seen=lambda: _adoption._head_last_seen(owner, name, opts.pr),
         queued_at_head=opts.queued_at_head,
-        quiet_since=lambda since: _p()._quiet_since(
+        quiet_since=lambda since: _quiet_since(
             owner, name, number, str(opts.agent_identity or ""), since
         ),
     ):
-        return _p().REQUEUE_ADOPTION, None
+        return _adoption.REQUEUE_ADOPTION, None
     if not_adopted:
-        return None, _p().Eligibility(False, f"not-adopted:{not_adopted}")
+        return None, _eligibility.Eligibility(False, f"not-adopted:{not_adopted}")
     return f"idle-owner:{opts.adoption_idle_hours}h", None
 
 
@@ -168,54 +174,54 @@ def lane_eligibility(repo: str, number: int, **kwargs: Any) -> Eligibility:
     reach. A hold on the pull request (the hold label) is the gate's, and
     adoption's too."""
     opts = _LaneEligibilityOptions(**kwargs)
-    owner, name = _p()._split_repo(repo)
+    owner, name = _gh._split_repo(repo)
     issue_number = None
     adoption = None
     body_is_intent = False
     try:
-        data = _p()._graphql(_p().ELIGIBILITY, f"#{number}", o=owner, r=name, n=number)
-        node = _p().json_object(
-            _p().json_object(data.get("repository")).get("pullRequest")
+        data = _gh._graphql(
+            _eligibility.ELIGIBILITY, f"#{number}", o=owner, r=name, n=number
         )
+        node = json_object(json_object(data.get("repository")).get("pullRequest"))
         if not node:
-            return _p().Eligibility(False, "pull-request-unreadable")
-        foreign = _p()._foreign_refusal(node, owner)
+            return _eligibility.Eligibility(False, "pull-request-unreadable")
+        foreign = _cost._foreign_refusal(node, owner)
         if foreign:
-            return _p().Eligibility(False, foreign)
+            return _eligibility.Eligibility(False, foreign)
         adoption, rejected = _lane_adoption(owner, name, number, node, opts)
         if rejected is not None:
             return rejected
-        issue, refusal = _p()._linked_issue(node, repo)
+        issue, refusal = _eligibility._linked_issue(node, repo)
         if refusal is None:
             issue_number = issue["number"]
             human = partial(
-                _p().is_human,
+                _gh.is_human,
                 repo=repo,
                 agent_identity=opts.agent_identity,
                 self_logins=opts.self_logins,
-                permission=opts.permission or _p().permission_reader(repo),
+                permission=opts.permission or _gh.permission_reader(repo),
             )
-            refusal = _p().trust_refusal(owner, name, issue, human, {})
-            refusal = refusal or _p().issue_hold_refusal(
+            refusal = _issue_status.trust_refusal(owner, name, issue, human, {})
+            refusal = refusal or _issue_status.issue_hold_refusal(
                 issue, opts.issue_holds, opts.issue_status
             )
         body_is_intent = (
-            _p().json_object(opts.pr.get("user")).get("id") in opts.spec_from_body_ids
+            json_object(opts.pr.get("user")).get("id") in opts.spec_from_body_ids
         )
         if refusal is None or (
-            adoption and body_is_intent and _p().no_issue_here(refusal)
+            adoption and body_is_intent and _eligibility.no_issue_here(refusal)
         ):
-            refusal = _p()._base_refusal(owner, name, node, shared=True)
+            refusal = _cost._base_refusal(owner, name, node, shared=True)
         if refusal is None:
-            refusal = _p()._denied_path_refusal(
+            refusal = _cost._denied_path_refusal(
                 owner, name, number, opts.pr.get("changed_files"), opts.denied_paths
             )
-    except _p().PolicyReadError as exc:
-        return _p().Eligibility(False, f"unreadable: {exc}")
-    return _p().Eligibility(
+    except _types.PolicyReadError as exc:
+        return _eligibility.Eligibility(False, f"unreadable: {exc}")
+    return _eligibility.Eligibility(
         refusal is None,
         refusal,
-        _p().LANE_CLASS,
+        _cost.LANE_CLASS,
         issue_number,
         adoption=adoption,
         body_is_intent=bool(adoption) and body_is_intent,
@@ -235,25 +241,25 @@ def recheck_lane_issue(
     since the verifier verdict binds to it, still carry none of `holds` nor a
     held `status` (`issue_hold_refusal`; empty `holds` refuses), and the base
     must still be the default branch (`_base_refusal`, read fresh)."""
-    owner, name = _p()._split_repo(repo)
+    owner, name = _gh._split_repo(repo)
     try:
-        data = _p()._graphql(_p().ELIGIBILITY, f"#{number}", o=owner, r=name, n=number)
-        node = _p().json_object(
-            _p().json_object(data.get("repository")).get("pullRequest")
+        data = _gh._graphql(
+            _eligibility.ELIGIBILITY, f"#{number}", o=owner, r=name, n=number
         )
+        node = json_object(json_object(data.get("repository")).get("pullRequest"))
         if not node:
             return "pull-request-unreadable"
-        found, refusal = _p()._linked_issue(node, repo)
-        if issue is None and _p().no_issue_here(refusal):
-            return _p()._base_refusal(owner, name, node)
+        found, refusal = _eligibility._linked_issue(node, repo)
+        if issue is None and _eligibility.no_issue_here(refusal):
+            return _cost._base_refusal(owner, name, node)
         if refusal:
             return refusal
         if found["number"] != issue:
             return f"closing-issue-changed:{issue}>{found['number']}"
-        return _p().issue_hold_refusal(found, holds, status) or _p()._base_refusal(
-            owner, name, node
-        )
-    except _p().PolicyReadError as exc:
+        return _issue_status.issue_hold_refusal(
+            found, holds, status
+        ) or _cost._base_refusal(owner, name, node)
+    except _types.PolicyReadError as exc:
         return f"unreadable: {exc}"
 
 

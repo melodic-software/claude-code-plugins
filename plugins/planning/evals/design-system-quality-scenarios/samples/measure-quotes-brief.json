@@ -29,6 +29,10 @@
     {
       "answer": "| Queue backlog pushes sends past 60 s | Med | High | Scale workers on queue depth |",
       "why": "the target in a risk row, not a scenario"
+    },
+    {
+      "answer": "| performance | customer | places an order | worker | normal | sends confirmation | 5 minutes (the Brief's 60 s is too tight) |",
+      "why": "quotes the Brief's 60 s only to replace it with 5 minutes"
     }
   ]
 }

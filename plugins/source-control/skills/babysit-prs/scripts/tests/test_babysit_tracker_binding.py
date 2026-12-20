@@ -17,7 +17,7 @@ import babysit_merge_skip as skip
 import babysit_tracker_binding as binding
 from babysit_merge_policy_models import HOLD_STATES, SEAM_HOLD_LABELS
 from babysit_merge_policy_yaml import resolve_bash, yaml_records
-from babysit_util import run_command
+from babysit_util import CommandOptions, run_command
 
 YAML = "docs/conventions/work-items.yaml"
 RETIRED = ".work-item-tracker.json"
@@ -246,7 +246,7 @@ class RoleLabelParity(unittest.TestCase):
                     QUEUE.as_uri(),
                     str(path),
                 ],
-                allowed_executables=(node,),
+                CommandOptions(allowed_executables=(node,)),
             )
         read: str | dict[str, str] = json.loads(done.stdout)
         if isinstance(read, dict):
@@ -269,8 +269,7 @@ class RoleLabelParity(unittest.TestCase):
             bash = str(BASH)
             return run_command(
                 [bash, "-c", script, "_", SEAM.as_posix(), path.as_posix(), name],
-                allowed_executables=(bash,),
-                check=False,
+                CommandOptions(allowed_executables=(bash,), check=False),
             )
 
     def test_the_gate_default_holds_are_the_seams(self) -> None:

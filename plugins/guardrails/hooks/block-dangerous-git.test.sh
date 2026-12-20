@@ -2246,7 +2246,7 @@ lps_blobless() {
     bad "fixture: could not mark $1 a blobless partial clone"
   fi
 }
-for lps_name in full shallow-blobless shallow blobless promisor-only partialclone-only promisor-false consumer consumer-default; do
+for lps_name in full shallow-blobless shallow blobless promisor-only partialclone-only promisor-false "my clone" "my full" consumer consumer-default consumer-fetchall consumer-many consumer-32; do
   lps_repo "$LPS/$lps_name"
 done
 if ! { git -C "$LPS/partialclone-only" config core.repositoryformatversion 1 &&
@@ -2258,6 +2258,7 @@ lps_shallow "$LPS/shallow-blobless"
 lps_blobless "$LPS/shallow-blobless"
 lps_shallow "$LPS/shallow"
 lps_blobless "$LPS/blobless"
+lps_shallow "$LPS/my clone"
 git -C "$LPS/promisor-only" config remote.upstream.promisor true ||
   bad "fixture: could not set a promisor remote"
 [[ "$(git -C "$LPS/shallow-blobless" rev-parse --is-shallow-repository)" == true ]] ||
@@ -2267,9 +2268,26 @@ git -C "$LPS/promisor-only" config remote.upstream.promisor true ||
 if ! { git -C "$LPS/consumer" remote add origin "$LPS/full" &&
   git -C "$LPS/consumer" remote add local "$LPS/shallow-blobless" &&
   git -C "$LPS/consumer" remote add forge https://github.com/melodic-software/claude-code-plugins.git &&
-  git -C "$LPS/consumer-default" remote add origin "$LPS/shallow-blobless"; }; then
+  git -C "$LPS/consumer" remote add rel ../shallow-blobless &&
+  git -C "$LPS/consumer" remote add rel-full ../full &&
+  git -C "$LPS/consumer" config remotes.grp "forge local" &&
+  git -C "$LPS/consumer" config remotes.safegrp "forge origin" &&
+  mkdir -p "$LPS/consumer/sub/deep" &&
+  git -C "$LPS/consumer-default" remote add origin "$LPS/shallow-blobless" &&
+  git -C "$LPS/consumer-fetchall" remote add origin "$LPS/full" &&
+  git -C "$LPS/consumer-fetchall" remote add local "$LPS/shallow-blobless" &&
+  git -C "$LPS/consumer-fetchall" remote add forge https://github.com/melodic-software/claude-code-plugins.git &&
+  git -C "$LPS/consumer-fetchall" config fetch.all true; }; then
   bad "fixture: could not add the consumers' remotes"
 fi
+for ((lps_i = 1; lps_i <= 35; lps_i++)); do
+  git -C "$LPS/consumer-many" remote add "r$lps_i" https://github.com/melodic-software/claude-code-plugins.git ||
+    bad "fixture: could not add consumer-many remote r$lps_i"
+done
+for ((lps_i = 1; lps_i <= 32; lps_i++)); do
+  git -C "$LPS/consumer-32" remote add "r$lps_i" https://github.com/melodic-software/claude-code-plugins.git ||
+    bad "fixture: could not add consumer-32 remote r$lps_i"
+done
 SB="$LPS/shallow-blobless"
 FORGE=https://github.com/melodic-software/claude-code-plugins.git
 
@@ -2335,5 +2353,34 @@ err="$(run_stderr_in "$LPS/consumer" "shallow-only refusal names the kind" "git 
 assert_contains "shallow-only refusal: kind is shallow" "$err" "a local shallow clone."
 err="$(run_stderr_in "$LPS/consumer" "partial-only refusal names the kind" "git clone $LPS/blobless $LPS/dst" 2)"
 assert_contains "partial-only refusal: kind is partial" "$err" "a local partial clone."
+
+run "clone --dep 1 skips abbreviated value option to shallow source (refused)" "git clone --dep 1 $SB $LPS/dst" 2
+run "clone --br main skips abbreviated branch option to shallow source (refused)" "git clone --br main $SB $LPS/dst" 2
+run "clone from percent-encoded file:// URL to shallow repo (refused)" "git clone file://$LPS/my%20clone $LPS/dst" 2
+run "clone from percent-encoded file://localhost URL to shallow repo (refused)" "git clone file://localhost$LPS/my%20clone $LPS/dst" 2
+run "clone from percent-encoded file:// URL to full repo (allowed)" "git clone file://$LPS/my%20full $LPS/dst" 0
+run_in "$LPS/consumer" "fetch --dep 1 skips abbreviated depth to shallow remote (refused)" "git fetch --dep 1 local" 2
+run_in "$LPS/consumer" "fetch --al matches abbreviated --all (refused)" "git fetch --al" 2
+run_in "$LPS/consumer" "fetch --mu matches abbreviated --multiple (refused)" "git fetch --mu forge local" 2
+run_in "$LPS/consumer" "fetch -m matches short --multiple (refused)" "git fetch -m forge local" 2
+run_in "$LPS/consumer" "pull --str ours skips abbreviated strategy to shallow remote (refused)" "git pull --str ours local main" 2
+run_in "$LPS/consumer" "fetch <group> expands remotes.<group> to shallow remote (refused)" "git fetch grp" 2
+run_in "$LPS/consumer" "fetch --multiple <group> expands remotes.<group> (refused)" "git fetch --multiple grp" 2
+run_in "$LPS/consumer" "fetch <group> with only safe remotes (allowed)" "git fetch safegrp" 0
+run_in "$LPS/consumer" "fetch from percent-encoded file:// URL to shallow repo (refused)" "git fetch file://$LPS/my%20clone main" 2
+run_in "$LPS/consumer-fetchall" "fetch with fetch.all=true reaches shallow remote (refused)" "git fetch" 2
+run_in "$LPS/consumer-fetchall" "pull with fetch.all=true reaches shallow remote (refused)" "git pull" 2
+run_in "$LPS/consumer-fetchall" "fetch --no-all overrides fetch.all=true (allowed)" "git fetch --no-all" 0
+run_in "$LPS/consumer-fetchall" "fetch forge overrides fetch.all=true (allowed)" "git fetch forge" 0
+err="$(run_stderr_in "$LPS/consumer-many" "fetch --all over 32 remotes hits probe cap (refused)" "git fetch --all" 2)"
+assert_contains "over-cap refusal names the 32-remote cap" "$err" "spans over 32 remotes"
+assert_contains "over-cap refusal points at fetching one remote" "$err" "Fetch one remote by name instead"
+run_in "$LPS/consumer-many" "allow-list local-partial-source lifts over-cap refusal (allowed)" "git fetch --all" 0 \
+  CLAUDE_PLUGIN_OPTION_BLOCK_DANGEROUS_GIT_ALLOW=local-partial-source
+run_in "$LPS/consumer-32" "fetch --all with exactly 32 clean remotes passes (allowed)" "git fetch --all" 0
+run_in "$LPS/consumer/sub/deep" "fetch relative remote URL from subdir reaches shallow repo (refused)" "git fetch rel" 2
+run_in "$LPS/consumer/sub/deep" "pull relative remote URL from subdir reaches shallow repo (refused)" "git pull rel main" 2
+run "git -C subdir fetch relative remote URL reaches shallow repo (refused)" "git -C $LPS/consumer/sub/deep fetch rel" 2
+run_in "$LPS/consumer/sub/deep" "fetch relative remote URL to full repo from subdir passes (allowed)" "git fetch rel-full" 0
 
 report

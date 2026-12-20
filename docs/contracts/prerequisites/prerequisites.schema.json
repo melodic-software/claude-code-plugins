@@ -61,6 +61,13 @@
           "description": "Hints keyed by package manager (docs, brew, winget, apt, npm, ...). Never executed. Key order is not a preference."
         },
         "check": { "type": "string", "pattern": "^/[a-z0-9-]+:[a-z0-9-]+( [^\\n]+)?$" },
+        "platforms": {
+          "type": "array",
+          "minItems": 1,
+          "uniqueItems": true,
+          "items": { "enum": ["linux", "darwin", "win32"] },
+          "description": "Node process.platform values where this probe applies. On another platform, an optional entry reports unverified with its degrade text instead of running the probe; a required entry never downgrades to unverified."
+        },
         "when": {
           "type": "object",
           "additionalProperties": false,
@@ -151,7 +158,11 @@
                     "additionalProperties": false,
                     "required": ["args", "pattern"],
                     "properties": {
-                      "args": { "$ref": "#/$defs/names", "description": "The first item is the binary to run." },
+                      "any": {
+                        "$ref": "#/$defs/names",
+                        "description": "Optional candidate binary names to try on PATH in order; defaults to the first item of args."
+                      },
+                      "args": { "$ref": "#/$defs/names", "description": "The first item is the binary to run; ${CLAUDE_PLUGIN_ROOT}, ${CLAUDE_PLUGIN_DATA}, ${CLAUDE_PROJECT_DIR}, and ${user_config.<key>} expand at probe time." },
                       "pattern": { "$ref": "#/$defs/text" }
                     }
                   }
@@ -204,7 +215,13 @@
               "detect": {
                 "additionalProperties": false,
                 "required": ["name"],
-                "properties": { "name": { "type": "string", "pattern": "^[A-Za-z_]\\w*$" } }
+                "properties": {
+                  "name": { "type": "string", "pattern": "^[A-Za-z_]\\w*$" },
+                  "launcher_supplied": {
+                    "type": "boolean",
+                    "description": "True when a PATH launcher or secret wrapper may inject the variable at run time. When unset in the checker's environment, an optional entry reports unverified instead of missing; a required entry still fails as missing."
+                  }
+                }
               }
             }
           }

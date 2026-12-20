@@ -67,6 +67,21 @@ from babysit_merge_primitives import (
     human_gated_label,
 )
 from babysit_postmerge_models import PostMergeReadError
+import babysit_merge_policy_carry as policy_carry  # noqa: E402
+import babysit_merge_policy_config_read as policy_config_read  # noqa: E402
+import babysit_merge_policy_gh as policy_gh  # noqa: E402
+import babysit_merge_policy_history as policy_history  # noqa: E402
+import babysit_merge_policy_controls as policy_controls  # noqa: E402
+import babysit_merge_policy_demotion as policy_demotion  # noqa: E402
+import babysit_merge_policy_eligibility as policy_eligibility  # noqa: E402
+import babysit_merge_policy_files as policy_files  # noqa: E402
+import babysit_merge_policy_lane as policy_lane  # noqa: E402
+import babysit_merge_policy_queue as policy_queue  # noqa: E402
+import babysit_merge_policy_shared as policy_shared  # noqa: E402
+import babysit_merge_policy_standards as policy_standards  # noqa: E402
+import babysit_merge_policy_cost as policy_cost  # noqa: E402
+import babysit_merge_policy_dependabot as policy_dependabot  # noqa: E402
+import babysit_gh_transport as gh_transport  # noqa: E402
 
 HEAD = fixtures.HEAD
 BASE = "c" * 40
@@ -681,9 +696,11 @@ class ResolveWithoutMergeBlockIsInert(unittest.TestCase):
             raise AssertionError(f"unexpected gh call: {args}")
 
         with (
-            mock.patch.object(policy, "_history_checkouts", return_value=[]),
-            mock.patch.object(policy, "gh_capture", side_effect=fake_gh),
-            mock.patch.object(gh, "_run_gh", side_effect=AssertionError("gh call")),
+            mock.patch.object(policy_history, "_history_checkouts", return_value=[]),
+            mock.patch.object(policy_gh, "gh_capture", side_effect=fake_gh),
+            mock.patch.object(
+                gh_transport, "_run_gh", side_effect=AssertionError("gh call")
+            ),
             mock.patch.object(
                 subprocess, "run", side_effect=AssertionError("subprocess")
             ),
@@ -967,56 +984,74 @@ class Unattended(unittest.TestCase):
             argv += ["--merge", "--expected-head", HEAD]
         argv += list(flags)
         out = io.StringIO()
-        self._outer_get = policy._get
+        self._outer_get = policy_gh._get
         self._real_paginated = merge.fetch_paginated_api
         patches = [
             mock.patch.object(sys, "argv", argv),
-            mock.patch.object(policy, "_get", side_effect=self._get),
+            mock.patch.object(policy_gh, "_get", side_effect=self._get),
+            mock.patch.object(policy_gh, "pull_request", return_value=pr_record),
             mock.patch.object(policy, "pull_request", return_value=pr_record),
+            mock.patch.object(
+                policy_gh, "_default_branch", side_effect=self._default_branch
+            ),
             mock.patch.object(
                 policy, "_default_branch", side_effect=self._default_branch
             ),
             mock.patch.object(
+                policy_config_read, "read_config_at", side_effect=self._read_config_at
+            ),
+            mock.patch.object(
                 policy, "read_config_at", side_effect=self._read_config_at
             ),
-            mock.patch.object(policy, "read_acting_login", return_value=self.acting),
             mock.patch.object(
-                policy, "credential_refusal", return_value=self.credentials
+                policy_controls, "read_acting_login", return_value=self.acting
             ),
             mock.patch.object(
-                policy, "read_kill_switch", side_effect=lambda repo: kills.pop(0)
+                policy_controls, "credential_refusal", return_value=self.credentials
             ),
             mock.patch.object(
-                policy, "permission_reader", side_effect=self.permission_reader
+                policy_controls,
+                "read_kill_switch",
+                side_effect=lambda repo: kills.pop(0),
             ),
-            mock.patch.object(policy, "read_demotion", return_value=self.demotion),
+            mock.patch.object(
+                policy_gh, "permission_reader", side_effect=self.permission_reader
+            ),
+            mock.patch.object(
+                policy_demotion, "read_demotion", return_value=self.demotion
+            ),
             *(
                 []
                 if self.real_enabled_since
                 else [
                     mock.patch.object(
-                        policy,
+                        policy_history,
                         "enabled_since",
                         return_value=datetime(2026, 10, 1, tzinfo=UTC),
                     )
                 ]
             ),
             mock.patch.object(postmerge, "check", self.post_check),
-            mock.patch.object(policy, "read_rung_cap", self.read_cap),
-            mock.patch.object(policy, "in_flight", self.in_flight),
+            mock.patch.object(policy_controls, "read_rung_cap", self.read_cap),
+            mock.patch.object(policy_queue, "in_flight", self.in_flight),
             mock.patch.object(policy, "read_promotion", return_value=self.promotion),
-            mock.patch.object(policy, "eligibility", return_value=self.eligible),
+            mock.patch.object(
+                policy_shared, "read_promotion", return_value=self.promotion
+            ),
+            mock.patch.object(
+                policy_eligibility, "eligibility", return_value=self.eligible
+            ),
             *(
                 [
                     mock.patch.object(
-                        policy, "lane_eligibility", return_value=self.lane_eligible
+                        policy_lane, "lane_eligibility", return_value=self.lane_eligible
                     )
                 ]
                 if self.lane_eligible is not None
                 else []
             ),
             mock.patch.object(
-                policy,
+                policy_cost,
                 "_base_refusal",
                 side_effect=lambda *a, **k: self.base_reads.append(a) or self.base_now,
             ),
@@ -1034,6 +1069,11 @@ class Unattended(unittest.TestCase):
                 ]
             ),
             mock.patch.object(
+                policy_dependabot,
+                "dependabot_eligibility",
+                side_effect=self._dependabot_eligibility,
+            ),
+            mock.patch.object(
                 policy,
                 "dependabot_eligibility",
                 side_effect=self._dependabot_eligibility,
@@ -1049,6 +1089,13 @@ class Unattended(unittest.TestCase):
             ),
             mock.patch.object(merge, "_lane_evidence", side_effect=self._lane_evidence),
             mock.patch.object(
+                policy_standards,
+                "trusted_actors",
+                side_effect=lambda repo, ref, exclude=(): (
+                    self.trusted_refs.append(ref) or ((), self.trusted_humans)
+                ),
+            ),
+            mock.patch.object(
                 policy,
                 "trusted_actors",
                 side_effect=lambda repo, ref, exclude=(): (
@@ -1058,7 +1105,9 @@ class Unattended(unittest.TestCase):
             mock.patch.object(
                 merge, "fetch_paginated_api", side_effect=self._paginated
             ),
-            mock.patch.object(gh, "fetch_paginated_api", side_effect=self._paginated),
+            mock.patch.object(
+                gh_transport, "fetch_paginated_api", side_effect=self._paginated
+            ),
             mock.patch.object(
                 policy,
                 "recheck_opt_in",
@@ -1086,6 +1135,7 @@ class Unattended(unittest.TestCase):
                 side_effect=lambda repo: self.repo_default,
             ),
             mock.patch.object(policy, "base_tip", side_effect=self._base_tip),
+            mock.patch.object(policy_carry, "base_tip", side_effect=self._base_tip),
             mock.patch.object(merge, "read_merge_queue", return_value=self.queue),
             mock.patch.object(merge, "async_merge", self.async_merge),
             mock.patch.object(merge, "rerun_rate_limited_reviews", self.rerun),
@@ -1190,13 +1240,13 @@ class LaneMode(Unattended):
         ):
             with (
                 self.subTest(others=others),
-                mock.patch.object(policy, "foreign_paths", return_value=others),
+                mock.patch.object(policy_files, "foreign_paths", return_value=others),
             ):
                 _, out = self.lane()
                 self.assertEqual(out["unattended"]["risk"]["score"], score)
         self.lane_eligible = policy.Eligibility(True, None, "C2", 41)
         with mock.patch.object(
-            policy, "foreign_paths", side_effect=AssertionError("read")
+            policy_files, "foreign_paths", side_effect=AssertionError("read")
         ):
             _, out = self.lane()
         self.assertEqual(out["unattended"]["risk"]["score"], "HIGH")
@@ -1221,7 +1271,9 @@ class LaneMode(Unattended):
             self.pr_user, self.lanes = user, lanes
             with (
                 self.subTest(user=user["type"], lanes=lanes[1].bound),
-                mock.patch.object(policy, "foreign_paths", return_value=frozenset()),
+                mock.patch.object(
+                    policy_files, "foreign_paths", return_value=frozenset()
+                ),
             ):
                 _, out = self.lane()
                 risk = out["unattended"]["risk"]
@@ -1266,7 +1318,7 @@ class LaneMode(Unattended):
             tuple(dataclasses.replace(LOW_FILE, path=p) for p in (*own, *held)),
             True,
         )
-        with mock.patch.object(policy, "foreign_paths", return_value=frozenset()):
+        with mock.patch.object(policy_files, "foreign_paths", return_value=frozenset()):
             _, out = self.lane()
         scored = {
             path
@@ -1517,7 +1569,7 @@ class LaneMode(Unattended):
             }
         }
         patcher = mock.patch.object(
-            policy,
+            policy_gh,
             "_graphql",
             return_value={"repository": {"pullRequest": node}},
         )
@@ -1707,7 +1759,7 @@ class LaneMode(Unattended):
 
     def _command_at(self, now: float) -> None:
         self.now = now
-        util.run_command(["true"], allowed_executables=("true",))
+        util.run_command(["true"], util.CommandOptions(allowed_executables=("true",)))
 
     def test_a_read_past_the_candidate_deadline_stops_before_any_write(self) -> None:
         read_on: list[float] = []
@@ -2036,7 +2088,7 @@ class RungOffRefusesBeforeTheCandidateReads(Unattended):
         )
 
     def gate(self, *flags: str) -> tuple[int, dict[str, Any]]:
-        with mock.patch.object(policy, "lane_eligibility", self.read_lane_class):
+        with mock.patch.object(policy_lane, "lane_eligibility", self.read_lane_class):
             return self.lane(*flags)
 
     def evidence_reads(self) -> int:
@@ -2769,7 +2821,7 @@ class BaseConfigParseError(Unattended):
 
     def test_the_floor_is_read_from_the_default_branch_head_history(self) -> None:
         self.real_enabled_since = True
-        local = mock.patch.object(policy, "_local_history", return_value=None)
+        local = mock.patch.object(policy_history, "_local_history", return_value=None)
         local.start()
         self.addCleanup(local.stop)
         code, out = self.run_main()
@@ -3534,7 +3586,7 @@ class TheQueueSweepIsSharedPerRun(Unattended):
         with (
             mock.patch("babysit_run_cache.now", side_effect=lambda: clock[0]),
             mock.patch.object(
-                policy, "_get", return_value=(200, {"permission": "write"})
+                policy_gh, "_get", return_value=(200, {"permission": "write"})
             ),
         ):
             merge.run_cache.put("permission", f"owner/repo|{OPERATOR_LOGIN}", "write")
@@ -3630,7 +3682,7 @@ class FloorReadsCapabilityText(Unattended):
         policy._TEXT_AT.clear()
         self.addCleanup(policy._TEXT_AT.clear)
         with mock.patch.object(
-            policy, "_file_at", side_effect=lambda o, n, p, sha: texts[sha]
+            policy_config_read, "_file_at", side_effect=lambda o, n, p, sha: texts[sha]
         ):
             code, out = self.run_main(merge_flag=False)
         self.assertEqual(code, 0, out["blockers"])
@@ -3694,7 +3746,9 @@ class CostHold(Unattended):
                     for m in ("30", "45")
                 )
                 with mock.patch.object(
-                    policy, "_file_at", side_effect=lambda *_: next(sides, None)
+                    policy_config_read,
+                    "_file_at",
+                    side_effect=lambda *_: next(sides, None),
                 ):
                     read, out = self.run_with_decision(None)
                 codes = [r["code"] for r in out["risk"]["reasons"]]
@@ -3717,7 +3771,7 @@ class CostHold(Unattended):
         self.addCleanup(policy._TEXT_AT.clear)
         head = "jobs:\n  a:\n    runs-on: ubuntu-24.04\n"
         with mock.patch.object(
-            policy,
+            policy_config_read,
             "_file_at",
             side_effect=lambda o, n, p, sha: head if sha == HEAD else "jobs:\n",
         ):
@@ -3863,13 +3917,15 @@ class ReasonsComment(Unattended):
             "created_at": "2026-10-12T10:00:00Z",
         }
         lanes = merge.review_evidence.bind(
-            HEAD,
-            [running],
-            [],
-            [],
-            is_human=lambda actor: False,
-            changed_paths=(),
-            floor=merge.diff_risk.floor_for(),
+            merge.review_evidence.BindRequest(
+                head_sha=HEAD,
+                runs=[running],
+                comments=[],
+                threads=[],
+                is_human=lambda actor: False,
+                changed_paths=(),
+                floor=merge.diff_risk.floor_for(),
+            )
         )
         self.assertEqual(lanes[0].unbound_reason, "run-not-success")
         self.lanes = lanes
@@ -4050,7 +4106,7 @@ class ReasonsComment(Unattended):
             self.unlabeled("owner-person", "User", self.WRITTEN + timedelta(minutes=30))
         ]
         with mock.patch.object(
-            policy, "_default_branch_head", return_value=("main", head)
+            policy_gh, "_default_branch_head", return_value=("main", head)
         ):
             _, out = self.run_main()
         self.assertEqual(self.log, [self.LABEL])
@@ -4706,7 +4762,7 @@ class WholeReviewRequest(Unattended):
         self.eligible = policy.Eligibility(
             True, None, "C2", 40, adoption="idle-owner:24h"
         )
-        with mock.patch.object(policy, "foreign_paths", return_value=frozenset()):
+        with mock.patch.object(policy_files, "foreign_paths", return_value=frozenset()):
             _, out = self.run_main()
         self.assertIs(out["unattended"]["wholeReviewWanted"], True)
         self.assertEqual(self.log, ["risk-comment:POST", "toggle"])
@@ -4808,21 +4864,23 @@ class AttachEdits(unittest.TestCase):
             merge._attach_edits([edited], "#1")
         self.assertNotIn("edit", edited)
         lanes = merge.review_evidence.bind(
-            evidence_tests.S,
-            [
-                evidence_tests.whole(lane, evidence_tests.S)
-                for lane in evidence_tests.LANES
-            ],
-            [
-                {**marker, "edit": edited.get("edit")}
-                if "security" in marker["body"]
-                else marker
-                for marker in evidence_tests.both_markers()
-            ],
-            [],
-            is_human=evidence_tests.is_human,
-            changed_paths=(),
-            floor=merge.diff_risk.floor_for(),
+            merge.review_evidence.BindRequest(
+                head_sha=evidence_tests.S,
+                runs=[
+                    evidence_tests.whole(lane, evidence_tests.S)
+                    for lane in evidence_tests.LANES
+                ],
+                comments=[
+                    {**marker, "edit": edited.get("edit")}
+                    if "security" in marker["body"]
+                    else marker
+                    for marker in evidence_tests.both_markers()
+                ],
+                threads=[],
+                is_human=evidence_tests.is_human,
+                changed_paths=(),
+                floor=merge.diff_risk.floor_for(),
+            )
         )
         reasons = {lane.lane: lane.unbound_reason for lane in lanes}
         self.assertEqual(reasons["claude-security-review"], "comment-edited")
@@ -4879,17 +4937,19 @@ class HeadFileFailure(unittest.TestCase):
             ):
                 lanes = ev_tests.by_lane(
                     merge.review_evidence.bind(
-                        ev_tests.S,
-                        [
-                            ev_tests.whole("claude-review", ev_tests.S, n=1, k=1),
-                            ev_tests.whole("claude-security-review", ev_tests.S),
-                        ],
-                        ev_tests.both_markers(),
-                        threads,
-                        is_human=ev_tests.is_human,
-                        changed_paths=(),
-                        head_file=merge._head_file("owner/repo", ev_tests.S),
-                        floor=merge.diff_risk.floor_for(),
+                        merge.review_evidence.BindRequest(
+                            head_sha=ev_tests.S,
+                            runs=[
+                                ev_tests.whole("claude-review", ev_tests.S, n=1, k=1),
+                                ev_tests.whole("claude-security-review", ev_tests.S),
+                            ],
+                            comments=ev_tests.both_markers(),
+                            threads=threads,
+                            is_human=ev_tests.is_human,
+                            changed_paths=(),
+                            head_file=merge._head_file("owner/repo", ev_tests.S),
+                            floor=merge.diff_risk.floor_for(),
+                        )
                     )
                 )
             return lanes["claude-review"], [c.args[0][-1] for c in read.call_args_list]
@@ -4937,14 +4997,16 @@ class HeadFileFailure(unittest.TestCase):
         ) as capture:
             lanes = ev_tests.by_lane(
                 merge.review_evidence.bind(
-                    ev_tests.S,
-                    runs,
-                    [*ev_tests.both_markers(), newer],
-                    threads,
-                    is_human=ev_tests.is_human,
-                    changed_paths=(),
-                    head_file=merge._head_file("owner/repo", ev_tests.S),
-                    floor=merge.diff_risk.floor_for(),
+                    merge.review_evidence.BindRequest(
+                        head_sha=ev_tests.S,
+                        runs=runs,
+                        comments=[*ev_tests.both_markers(), newer],
+                        threads=threads,
+                        is_human=ev_tests.is_human,
+                        changed_paths=(),
+                        head_file=merge._head_file("owner/repo", ev_tests.S),
+                        floor=merge.diff_risk.floor_for(),
+                    )
                 )
             )
         self.assertTrue(lanes["claude-review"].bound)
@@ -5063,7 +5125,7 @@ class LaneEvidenceReadToken(unittest.TestCase):
         }
         with (
             mock.patch.dict("os.environ", environ, clear=True),
-            mock.patch.object(gh, "_run_gh", side_effect=fake_gh),
+            mock.patch.object(gh_transport, "_run_gh", side_effect=fake_gh),
             mock.patch.object(merge, "fetch_review_threads", return_value=[]),
         ):
             merge._lane_evidence(
@@ -5242,7 +5304,7 @@ class LaneEvidenceReadTokenOutage(unittest.TestCase):
         result: Any
         with (
             mock.patch.dict("os.environ", environ, clear=True),
-            mock.patch.object(gh, "_run_gh", side_effect=fake_gh),
+            mock.patch.object(gh_transport, "_run_gh", side_effect=fake_gh),
             mock.patch.object(merge, "fetch_review_threads", return_value=[]),
             contextlib.redirect_stderr(io.StringIO()),
         ):
@@ -5322,7 +5384,7 @@ class CandidateReadsOnce(unittest.TestCase):
 
         scope = gh.candidate_reads() if scoped else contextlib.nullcontext()
         with (
-            mock.patch.object(gh, "_run_gh", side_effect=fake_gh),
+            mock.patch.object(gh_transport, "_run_gh", side_effect=fake_gh),
             mock.patch.object(merge, "fetch_review_threads", return_value=[]),
             mock.patch.object(merge, "collect_lane_runs", return_value=[]),
             scope,
@@ -5380,8 +5442,8 @@ class CandidateReadsOnce(unittest.TestCase):
         rows = self.signed(*(f"{n:040x}" for n in range(250)))
         with (
             gh.candidate_reads(),
-            mock.patch.object(gh, "fetch_paginated_api", return_value=rows),
-            mock.patch.object(gh, "gh_json", return_value=260),
+            mock.patch.object(gh_transport, "fetch_paginated_api", return_value=rows),
+            mock.patch.object(gh_transport, "gh_json", return_value=260),
         ):
             gh.record_pull_request_total("owner/repo", PR, HEAD, 249)
             with self.assertRaisesRegex(RuntimeError, "walked 250 of 260"):
@@ -5392,7 +5454,9 @@ class CandidateReadsOnce(unittest.TestCase):
         with (
             gh.candidate_reads(),
             mock.patch.object(
-                gh, "fetch_paginated_api", side_effect=[rows, self.signed("d" * 40)]
+                gh_transport,
+                "fetch_paginated_api",
+                side_effect=[rows, self.signed("d" * 40)],
             ) as read,
         ):
             for head in (HEAD, HEAD, "d" * 40):
@@ -5400,7 +5464,7 @@ class CandidateReadsOnce(unittest.TestCase):
                     "owner/repo",
                     PR,
                     head,
-                    lambda: gh.fetch_paginated_api("commits", "label"),
+                    lambda: gh_transport.fetch_paginated_api("commits", "label"),
                 )
         self.assertEqual(read.call_count, 2)
 
@@ -5914,7 +5978,7 @@ class DependabotMajorEscalation(unittest.TestCase):
         stack = contextlib.ExitStack()
         stack.enter_context(
             mock.patch.object(
-                policy, "permission_reader", return_value=lambda _: "admin"
+                policy_gh, "permission_reader", return_value=lambda _: "admin"
             )
         )
         stack.enter_context(

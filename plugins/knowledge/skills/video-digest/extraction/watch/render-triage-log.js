@@ -11,6 +11,7 @@ import path from "node:path";
 import { isMainModule } from "@melodic/video-digestion/shared/main-module";
 import { writeStderr, writeStdout } from "@melodic/video-digestion/shared/terminal";
 
+import { escapeGfmTableCell } from "../lib/gfm-table.js";
 import { LANES, lanePath } from "../lib/slice-lanes.js";
 import { readLaneJson } from "../lib/watch-frame-index.js";
 import { frameMinuteLabel } from "../watching/timestamp-interleave.js";
@@ -42,7 +43,9 @@ export function renderTriageLog(sliceDir) {
       "| --- | --- | --- | --- |",
     );
     for (const cell of sheet.cells) {
-      lines.push(`| ${cell.cell} | ${cell.frame} | ${cell.verdict} | ${cell.note ?? ""} |`);
+      lines.push(
+        `| ${escapeGfmTableCell(cell.cell)} | ${escapeGfmTableCell(cell.frame)} | ${escapeGfmTableCell(cell.verdict)} | ${escapeGfmTableCell(cell.note)} |`,
+      );
     }
     lines.push("");
   }

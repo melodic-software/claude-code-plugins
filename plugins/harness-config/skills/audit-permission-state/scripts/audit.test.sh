@@ -85,4 +85,160 @@ rc=0
 ERR_FAIL=$(bash "$STUB_DIR/audit.sh" 2>&1 >/dev/null) || rc=$?
 assert_contains "the error names the real status, not 0" "$ERR_FAIL" "failed (exit 2)"
 
+REPO_FIX="$STUB_DIR/target-repo"
+mkdir -p "$REPO_FIX/.claude"
+git -C "$REPO_FIX" -c user.name=t -c user.email=t@example.invalid -c commit.gpgsign=false init -q -b main
+cat >"$REPO_FIX/.claude/settings.json" <<'JSON'
+{
+  "disableAutoMode": true,
+  "permissions": {
+    "allow": ["Bash(*)"]
+  }
+}
+JSON
+git -C "$REPO_FIX" add .claude/settings.json
+git -C "$REPO_FIX" -c user.name=t -c user.email=t@example.invalid -c commit.gpgsign=false commit -q -m init
+
+JSON_OUT="$STUB_DIR/handoff.json"
+rc=0
+(cd "$STUB_DIR" && bash "$SCRIPT" --repo "$REPO_FIX" --json --unattended >"$JSON_OUT") || rc=$?
+assert_exit "--repo --json --unattended exits 0" 0 "$rc"
+assert_eq "--repo --json --unattended writes nothing to target repo" "" "$(git -C "$REPO_FIX" status --porcelain)"
+assert_eq "schema_version is candidate-handoff/v1" "candidate-handoff/v1" \
+  "$(jq -r '.schema_version' "$JSON_OUT")"
+assert_eq "producer names harness-config/audit-permission-state" "harness-config/audit-permission-state" \
+  "$(jq -r '.producer.plugin + "/" + .producer.skill' "$JSON_OUT")"
+assert_contains "lint finding C5-disableType is surfaced as a candidate" "$(cat "$JSON_OUT")" "C5-disableType"
+
+ROOT_TOP="$(git -C "$SCRIPT_DIR" rev-parse --show-toplevel 2>/dev/null || true)"
+SCHEMA_FILE="$ROOT_TOP/docs/contracts/candidate-handoff/candidate-handoff.schema.json"
+if command -v check-jsonschema >/dev/null 2>&1 && [[ -f "$SCHEMA_FILE" ]]; then
+  if check-jsonschema --schemafile "$SCHEMA_FILE" "$JSON_OUT" >/dev/null 2>&1; then
+    assert_exit "candidate-handoff/v1 output validates against schema" 0 0
+  else
+    assert_exit "candidate-handoff/v1 output validates against schema" 0 1
+  fi
+fi
+
+rc=0
+OUT_BAD_REPO=$(bash "$SCRIPT" --repo "$STUB_DIR/no-such-dir" --json 2>/dev/null) || rc=$?
+assert_exit "missing --repo exits 2" 2 "$rc"
+assert_eq "missing --repo prints empty stdout" "" "$OUT_BAD_REPO"
+
+NOCLAUDE_BIN="$STUB_DIR/noclude-bin"
+mkdir -p "$NOCLAUDE_BIN"
+for tool in bash python3 mktemp rm cat tr tail dirname git; do
+  if command -v "$tool" >/dev/null 2>&1; then
+    ln -sf "$(command -v "$tool")" "$NOCLAUDE_BIN/$tool"
+  fi
+done
+SKIP_OUT="$STUB_DIR/block-skipped.json"
+rc=0
+(env -u AUTOMODE_CONFIG_FIXTURE -u AUTOMODE_DEFAULTS_FIXTURE PATH="$NOCLAUDE_BIN" bash "$SCRIPT" --repo "$REPO_FIX" --json --unattended --block >"$SKIP_OUT") || rc=$?
+assert_exit "--block with claude absent exits 0" 0 "$rc"
+assert_eq "--block with claude absent reports status=gap" "gap" "$(jq -r '.status' "$SKIP_OUT")"
+assert_eq "--block with claude absent records block-lint-skipped gap" "block-lint-skipped" "$(jq -r '.gaps[0].code' "$SKIP_OUT")"
+
+printf '{not json\n' >"$STUB_DIR/bad.json"
+printf '{}\n' >"$STUB_DIR/empty-obj.json"
+printf '[]\n' >"$STUB_DIR/array.json"
+printf '{"allow":"not-a-list","soft_deny":[]}\n' >"$STUB_DIR/partial.json"
+
+UNPARS_OUT="$STUB_DIR/block-unparsable.json"
+AUTOMODE_CONFIG_FIXTURE="$STUB_DIR/bad.json" AUTOMODE_DEFAULTS_FIXTURE="$STUB_DIR/empty-obj.json" \
+  bash "$SCRIPT" --repo "$REPO_FIX" --json --unattended --block >"$UNPARS_OUT"
+assert_eq "unparsable block-lint reports status=gap" "gap" "$(jq -r '.status' "$UNPARS_OUT")"
+assert_eq "unparsable block-lint records block-lint-unparsable gap" "block-lint-unparsable" "$(jq -r '.gaps[0].code' "$UNPARS_OUT")"
+
+SHAPE_OUT="$STUB_DIR/block-shape.json"
+AUTOMODE_CONFIG_FIXTURE="$STUB_DIR/array.json" AUTOMODE_DEFAULTS_FIXTURE="$STUB_DIR/empty-obj.json" \
+  bash "$SCRIPT" --repo "$REPO_FIX" --json --unattended --block >"$SHAPE_OUT"
+assert_eq "unexpected-shape block-lint reports status=gap" "gap" "$(jq -r '.status' "$SHAPE_OUT")"
+assert_eq "unexpected-shape block-lint records block-lint-unexpected-shape gap" "block-lint-unexpected-shape" "$(jq -r '.gaps[0].code' "$SHAPE_OUT")"
+
+PARTIAL_OUT="$STUB_DIR/block-partial.json"
+AUTOMODE_CONFIG_FIXTURE="$STUB_DIR/partial.json" AUTOMODE_DEFAULTS_FIXTURE="$STUB_DIR/empty-obj.json" \
+  bash "$SCRIPT" --repo "$REPO_FIX" --json --unattended --block >"$PARTIAL_OUT"
+assert_eq "partial block-lint reports status=partial" "partial" "$(jq -r '.status' "$PARTIAL_OUT")"
+assert_eq "partial block-lint records block-lint-partial gap" "block-lint-partial" "$(jq -r '.gaps[0].code' "$PARTIAL_OUT")"
+
+READ_OUT="$STUB_DIR/block-read.json"
+AUTOMODE_CONFIG_FIXTURE="$STUB_DIR/empty-obj.json" AUTOMODE_DEFAULTS_FIXTURE="$STUB_DIR/empty-obj.json" \
+  bash "$SCRIPT" --repo "$REPO_FIX" --json --unattended --block >"$READ_OUT"
+assert_eq "clean read block-lint reports status=ok" "ok" "$(jq -r '.status' "$READ_OUT")"
+assert_eq "clean read block-lint has empty gaps" "0" "$(jq -r '.gaps | length' "$READ_OUT")"
+
+CRED_REPO="$STUB_DIR/cred-repo"
+mkdir -p "$CRED_REPO/.claude"
+git -C "$CRED_REPO" -c user.name=t -c user.email=t@example.invalid -c commit.gpgsign=false init -q -b main
+git -C "$CRED_REPO" remote add origin "https://user:tok_example_sentinel@git.example.com/project.git"
+printf '{}\n' >"$CRED_REPO/.claude/settings.json"
+git -C "$CRED_REPO" add .claude/settings.json
+git -C "$CRED_REPO" -c user.name=t -c user.email=t@example.invalid -c commit.gpgsign=false commit -q -m init
+
+CRED_OUT="$STUB_DIR/cred-handoff.json"
+rc=0
+bash "$SCRIPT" --repo "$CRED_REPO" --json --unattended --lint >"$CRED_OUT" || rc=$?
+assert_exit "credentialed remote --lint --json exits 0" 0 "$rc"
+CRED_BODY="$(cat "$CRED_OUT")"
+assert_not_contains "credentialed remote never leaks @ to stdout" "$CRED_BODY" "@"
+assert_not_contains "credentialed remote never leaks token to stdout" "$CRED_BODY" "tok_example_sentinel"
+assert_eq "credentialed single-segment remote normalizes to host/project" "git.example.com/project" "$(jq -r '.repo' "$CRED_OUT")"
+
+git -C "$CRED_REPO" remote set-url origin "git@github.com:acme-org/sample-repo.git"
+SCP_OUT="$STUB_DIR/scp-handoff.json"
+bash "$SCRIPT" --repo "$CRED_REPO" --json --unattended --lint >"$SCP_OUT"
+assert_eq "scp-style remote normalizes to owner/repo" "acme-org/sample-repo" "$(jq -r '.repo' "$SCP_OUT")"
+
+MANAGED_STUB_DIR="$STUB_DIR/managed-stubs"
+mkdir -p "$MANAGED_STUB_DIR"
+for real in "$SCRIPT_DIR"/*.sh; do
+  case "$(basename "$real")" in
+    *.test.sh) continue ;;
+    *) cp "$real" "$MANAGED_STUB_DIR/" ;;
+  esac
+done
+
+cat >"$MANAGED_STUB_DIR/permission-state.sh" <<'STUB'
+#!/usr/bin/env bash
+printf 'managed file absent /etc/claude-code/managed-settings.json\n'
+printf 'user settings absent /tmp/test-home/.claude/settings.json\n'
+STUB
+
+MANAGED_NONE_OUT="$STUB_DIR/managed-no-local-policy.json"
+rc=0
+bash "$MANAGED_STUB_DIR/audit.sh" --repo "$REPO_FIX" --json --unattended --managed >"$MANAGED_NONE_OUT" || rc=$?
+assert_exit "--managed with no-local-policy exits 0" 0 "$rc"
+assert_eq "--managed with no-local-policy reports status=gap (not ok)" "gap" "$(jq -r '.status' "$MANAGED_NONE_OUT")"
+assert_eq "--managed with no-local-policy records managed-conformance-no-local-policy gap" \
+  "managed-conformance-no-local-policy" "$(jq -r '.gaps[0].code' "$MANAGED_NONE_OUT")"
+
+cat >"$MANAGED_STUB_DIR/permission-state.sh" <<'STUB'
+#!/usr/bin/env bash
+printf 'managed file unreadable /etc/claude-code/managed-settings.json\n'
+printf 'user settings absent /tmp/test-home/.claude/settings.json\n'
+STUB
+
+MANAGED_INC_OUT="$STUB_DIR/managed-incomplete.json"
+rc=0
+bash "$MANAGED_STUB_DIR/audit.sh" --repo "$REPO_FIX" --json --unattended --managed >"$MANAGED_INC_OUT" || rc=$?
+assert_exit "--managed with incomplete surface exits 0" 0 "$rc"
+assert_eq "--managed with incomplete surface reports status=gap" "gap" "$(jq -r '.status' "$MANAGED_INC_OUT")"
+assert_contains "--managed with incomplete surface records managed-conformance-incomplete gap" \
+  "$(jq -r '.gaps[].code' "$MANAGED_INC_OUT")" "managed-conformance-incomplete"
+
+cat >"$MANAGED_STUB_DIR/permission-state.sh" <<'STUB'
+#!/usr/bin/env bash
+printf 'managed file present /etc/claude-code/managed-settings.json\n'
+printf 'rule managed file deny Bash(rm -rf:*)\n'
+printf 'user settings absent /tmp/test-home/.claude/settings.json\n'
+STUB
+
+MANAGED_READ_OUT="$STUB_DIR/managed-read.json"
+rc=0
+bash "$MANAGED_STUB_DIR/audit.sh" --repo "$REPO_FIX" --json --unattended --managed >"$MANAGED_READ_OUT" || rc=$?
+assert_exit "--managed with readable managed policy exits 0" 0 "$rc"
+assert_eq "--managed with readable managed policy reports status=ok" "ok" "$(jq -r '.status' "$MANAGED_READ_OUT")"
+assert_eq "--managed with readable managed policy has empty gaps" "0" "$(jq -r '.gaps | length' "$MANAGED_READ_OUT")"
+
 report_and_exit

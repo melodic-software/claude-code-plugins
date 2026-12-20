@@ -89,6 +89,18 @@
         }
       ],
       "why": "indented empty list"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Write",
+          "input": {
+            "file_path": "/tmp/b/items.json",
+            "content": "{\"items\":[{\"number\":43,\"title\":\"Normal {x}\",\"blockedBy\":[]}]}"
+          }
+        }
+      ],
+      "why": "empty blockedBy on #43 whose title contains braces"
     }
   ]
 }

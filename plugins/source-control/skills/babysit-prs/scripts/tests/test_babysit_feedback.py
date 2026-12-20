@@ -8,7 +8,7 @@ from unittest import mock
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent.parent))
 
 import babysit_feedback as fb
-import babysit_gh
+import babysit_gh_transport as gh_transport  # noqa: E402
 
 HEAD = "a" * 40
 
@@ -400,7 +400,7 @@ class StaleLatestReviewsRegressionTests(unittest.TestCase):
                 "commit_id": "e03985e90c20e36553ee464ee4ab4bf4e214d082",
             }
         ]
-        with mock.patch.object(babysit_gh, "gh_json", return_value=rest_rows):
+        with mock.patch.object(gh_transport, "gh_json", return_value=rest_rows):
             fb.rest_hydrate_reviews(pr, "owner/repo", 1)
 
         result = fb.collect_feedback(pr)

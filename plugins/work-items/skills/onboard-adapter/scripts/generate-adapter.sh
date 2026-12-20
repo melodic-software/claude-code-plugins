@@ -13,7 +13,7 @@ SHEBANG='#!/usr/bin/env bash'
 
 readonly ADAPTER_VERBS=(
   create-item get-item claim renew-lease release reclaim link-blocks
-  add-sub-item list-items list-sub-items label-provenance set-fields set-native-status get-field-options get-statuses
+  add-sub-item list-items list-sub-items label-provenance set-fields set-labels set-native-status get-field-options get-statuses
   change-link add-recurrence put-artifact list-artifacts get-artifact link-relates unlink-relates list-relates capabilities
 )
 readonly FEATURE_KEYS=(cross_repo_edges sub_items leases labels)
@@ -355,6 +355,7 @@ usage_args_for() {
     add-sub-item) printf -- '<id> --parent <id>' ;;
     list-items) printf -- '[--state open|closed|all] [--repo <o>/<r>]' ;;
     list-sub-items) printf -- '<parent-id> [--state open|closed|all]' ;;
+    set-labels) printf -- '<id> [--add <a,b>] [--remove <c,d>]' ;;
     change-link) printf -- '(<id> | --branch-ref <ref>) [--repo <o>/<r>]' ;;
     add-recurrence) printf -- '<id> --source-link <url> --note <text>' ;;
     put-artifact) printf -- '<id> (--body-file <path> | --body <text> | --url <url>) [--name <name>] [--type generic|plan|embedded_html] [--artifact <number>]' ;;
@@ -378,6 +379,7 @@ mapping_note_for() {
     add-sub-item) printf 'Link the item as a child of --parent. Depth and per-parent ceilings are exit 7 with the ceiling named.' ;;
     list-items) printf 'Return raw candidates in the {items:[…]} envelope. Pagination is explicit: fetch up to limits.list_items_max from capabilities.json, never a client default — a silent truncation at some library default makes the frontier lie about what is available. Put --state in the provider query, never in a filter after the fetch, so the ceiling counts only matching items. Emit created_at on every item (CONTRACT.md "JSON output contract"), normalized with the seam lib'"'"'s wit_utc_ts jq helper.' ;;
     list-sub-items) printf 'Return the raw children of <parent-id> in the {items:[…]} envelope, each parent_id set to the container. Keep closed children — the closed-children invariant check needs them. A parent with no children is an empty array, never an error.' ;;
+    set-labels) printf 'Add and/or remove labels on an existing item, emitting {schema_version, id, added, removed, labels}. Used by core set-status when status-storage reports labels.' ;;
     change-link) printf 'Offline, never call the provider: emit the change-link object (CONTRACT.md "Change links") with wit_emit_change_link: closes (empty for null when a merge closes nothing on this provider), refs, branch_ref. With --branch-ref, qualify the branch token into an id, exit 2 when it cannot. Declare change_link.branch_pattern in the spec so the manifest carries the branch grammar.' ;;
     add-recurrence) printf 'Record the source link and the note on the item with wit_recurrence_marker, from the seam lib'"'"'s recurrence.sh. When the item already carries a marker for the same link (wit_recurrence_has_link), write nothing and emit recorded=false, exit 0.' ;;
     *) printf 'Emit this verb'"'"'s contract result shape.' ;;

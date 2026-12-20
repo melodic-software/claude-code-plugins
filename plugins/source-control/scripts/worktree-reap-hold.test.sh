@@ -6,7 +6,7 @@ unset GIT_DIR GIT_WORK_TREE GIT_CONFIG
 source "$(dirname "${BASH_SOURCE[0]}")/worktree-reap-test-fixtures.sh"
 
 IFS=$'\t' read -r REPO_HOLD _ORIGIN_HOLD <<<"$(mkrepo_with_origin)"
-printf '.work/\nnode_modules/\n__pycache__/\ndist/\nscratch/\n*.local\n.claude/settings.local.json\n' >"$REPO_HOLD/.gitignore"
+printf '.work/\ndrafts/\nnode_modules/\n__pycache__/\ndist/\nscratch/\n*.local\n.claude/settings.local.json\n' >"$REPO_HOLD/.gitignore"
 mkdir -p "$REPO_HOLD/docs/conventions"
 printf 'worktree_regenerable_folders:\n  - scratch\n  - "*"\n' >"$REPO_HOLD/docs/conventions/source-control.yaml"
 git -C "$REPO_HOLD" add .gitignore docs/conventions/source-control.yaml
@@ -29,11 +29,12 @@ hold_wt() {
   } >/dev/null 2>&1
   touch -d "@$OLD_TS" "$wt/.git"
 }
-for n in plan cp regen same unread recheck scratch; do hold_wt "$n"; done
-mkdir -p "$ROOT_HOLD/wt-plan/.work" "$ROOT_HOLD/wt-cp/.work" "$ROOT_HOLD/wt-regen/node_modules/x" \
-  "$ROOT_HOLD/wt-regen/pkg/__pycache__" "$ROOT_HOLD/wt-regen/dist" "$ROOT_HOLD/wt-regen/.claude" "$ROOT_HOLD/wt-recheck/.work"
-printf 'plan\n' >"$ROOT_HOLD/wt-plan/.work/PLAN.md"
-cp -p "$OLD_NOTE" "$ROOT_HOLD/wt-cp/.work/note.md"
+for n in plan cp regen same unread recheck scratch dotwork; do hold_wt "$n"; done
+mkdir -p "$ROOT_HOLD/wt-plan/drafts" "$ROOT_HOLD/wt-cp/drafts" "$ROOT_HOLD/wt-regen/node_modules/x" \
+  "$ROOT_HOLD/wt-regen/pkg/__pycache__" "$ROOT_HOLD/wt-regen/dist" "$ROOT_HOLD/wt-regen/.claude" \
+  "$ROOT_HOLD/wt-recheck/drafts" "$ROOT_HOLD/wt-dotwork/.work"
+printf 'plan\n' >"$ROOT_HOLD/wt-plan/drafts/PLAN.md"
+cp -p "$OLD_NOTE" "$ROOT_HOLD/wt-cp/drafts/note.md"
 printf 'dep\n' >"$ROOT_HOLD/wt-regen/node_modules/x/index.js"
 printf 'pyc\n' >"$ROOT_HOLD/wt-regen/pkg/__pycache__/m.pyc"
 printf 'bundle\n' >"$ROOT_HOLD/wt-regen/dist/app.js"
@@ -41,18 +42,24 @@ printf '{"permissions":{"allow":["Bash(ls)"]}}\n' >"$ROOT_HOLD/wt-regen/.claude/
 printf 'same\n' >"$ROOT_HOLD/wt-same/settings.local"
 mkdir -p "$ROOT_HOLD/wt-scratch/scratch"
 printf 'tmp\n' >"$ROOT_HOLD/wt-scratch/scratch/out.txt"
+printf 'dotwork plan\n' >"$ROOT_HOLD/wt-dotwork/.work/PLAN.md"
 
 HELD="$SCRIPT_DIR/worktree-held-files.sh"
-assert_eq "held files: a plan written after creation is listed" ".work/PLAN.md" "$(bash "$HELD" "$ROOT_HOLD/wt-plan")"
+assert_eq "held files: a plan written after creation is listed" "drafts/PLAN.md" "$(bash "$HELD" "$ROOT_HOLD/wt-plan")"
 held_rc=0
 bash "$HELD" "$ROOT_HOLD/wt-regen" >/dev/null 2>&1 || held_rc=$?
 assert_eq "held files: regenerable folders hold nothing" "0" "$held_rc"
 held_rc=0
+bash "$HELD" "$ROOT_HOLD/wt-dotwork" >/dev/null 2>&1 || held_rc=$?
+assert_eq "held files: .work counts as regenerable and holds nothing" "0" "$held_rc"
+assert_contains "held files: --print-regenerable includes .work" "$(bash "$HELD" --print-regenerable)" $'\n.work'
+assert_not_contains "held files: --print-archive-excluded keeps .work out of archive exclusions" "$(bash "$HELD" --print-archive-excluded)" ".work"
+held_rc=0
 bash "$HELD" "$REPO_HOLD" >/dev/null 2>&1 || held_rc=$?
 assert_eq "held files: a main checkout is a usage error" "2" "$held_rc"
-PLAN_CT="$(stat -c %Z "$ROOT_HOLD/wt-plan/.work/PLAN.md")" # portability-ok: ctime needs GNU stat, as worktree-held-files.sh does
+PLAN_CT="$(stat -c %Z "$ROOT_HOLD/wt-plan/drafts/PLAN.md")" # portability-ok: ctime needs GNU stat, as worktree-held-files.sh does
 assert_eq "held files: --newest-ctime ends the list with the newest held ctime" \
-  ".work/PLAN.md|# newest-ctime $PLAN_CT" "$(bash "$HELD" "$ROOT_HOLD/wt-plan" --newest-ctime | paste -sd '|')"
+  "drafts/PLAN.md|# newest-ctime $PLAN_CT" "$(bash "$HELD" "$ROOT_HOLD/wt-plan" --newest-ctime | paste -sd '|')"
 assert_eq "held files: --newest-ctime prints nothing when nothing is held" \
   "" "$(bash "$HELD" "$ROOT_HOLD/wt-regen" --newest-ctime)"
 held_rc=0
@@ -86,7 +93,7 @@ case "\$1" in
   */wt-recheck)
     printf x >>"$HOLD_COUNT"
     [[ "\$(wc -c <"$HOLD_COUNT")" -le 1 ]] && exit 0
-    printf '.work/late.md\n'; exit 1 ;;
+    printf 'drafts/late.md\n'; exit 1 ;;
 esac
 exec bash "$SCRIPT_DIR/worktree-held-files.sh" "\$@"
 EOF
@@ -105,6 +112,8 @@ assert_eq "hold: an unreadable creation time sends the worktree to review" \
   "review held-files-unreadable kept" "$(row "$RUN_HOLD" /wt-unread)"
 assert_eq "hold: a repository's worktree_regenerable_folders entry does not hold the worktree" \
   "remove landed would-remove" "$(row "$RUN_HOLD" /wt-scratch)"
+assert_eq "hold: .work in a merged worktree counts as regenerable and does not hold the worktree" \
+  "remove landed would-remove" "$(row "$RUN_HOLD" /wt-dotwork)"
 assert_eq "hold: a held row records the newest held file's age in days" "$(((NOW_TS - PLAN_CT) / 86400))" \
   "$(jq -rs '.[] | select(.type == "worktree" and (.path | endswith("/wt-plan"))) | .facts["worktree-held-files"].held_age_days' "$RUN_HOLD")"
 
@@ -114,9 +123,14 @@ assert_eq "hold: a file written between the check and the removal keeps the work
   "review held-files kept" "$(row "$RUN_HOLD2" /wt-recheck)"
 assert_dir_exists "hold: the rechecked worktree stays on disk" "$ROOT_HOLD/wt-recheck"
 assert_dir_exists "hold: a held worktree stays on disk" "$ROOT_HOLD/wt-plan"
+assert_eq "hold: merged worktree with .work is removed" "remove landed removed" "$(row "$RUN_HOLD2" /wt-dotwork)"
+assert_dir_absent "hold: merged worktree with .work is gone" "$ROOT_HOLD/wt-dotwork"
+DOTWORK_ARCHIVE="$(jq -rs '.[] | select(.type == "worktree" and (.path | endswith("/wt-dotwork"))) | .facts["worktree-reap"].recovery_archive' "$RUN_HOLD2")"
+assert_eq "hold: .work files in a removed merged worktree are archived into the recovery tarball" "dotwork plan" \
+  "$(tar -xzOf "$DOTWORK_ARCHIVE" .work/PLAN.md 2>/dev/null)"
 
 IFS=$'\t' read -r REPO_NM _ORIGIN_NM <<<"$(mkrepo_with_origin)"
-printf '*.env\n.work/\n' >"$REPO_NM/.gitignore"
+printf '*.env\ndrafts/\n' >"$REPO_NM/.gitignore"
 printf '*.env' >"$REPO_NM/.worktreeinclude"
 git -C "$REPO_NM" add .gitignore .worktreeinclude
 GIT_AUTHOR_DATE="@$OLD_TS +0000" GIT_COMMITTER_DATE="@$OLD_TS +0000" git -C "$REPO_NM" commit -qm include
@@ -133,8 +147,8 @@ commit_at "$WT_NM" nm.txt nm nm "$OLD_TS"
 } >/dev/null 2>&1
 touch -d "@$OLD_TS" "$WT_NM/.git"
 printf 'edited-env\n' >"$WT_NM/app.env"
-mkdir -p "$WT_NM/.work"
-printf 'note\n' >"$WT_NM/.work/note.md"
+mkdir -p "$WT_NM/drafts"
+printf 'note\n' >"$WT_NM/drafts/note.md"
 nm_run() {
   CLAUDE_CONFIG_DIR="$CFG" HOSTNAME="$HOST_NAME" WORKTREE_REAP_PROC_ROOT="$PROC_OK" WORKTREE_REAP_NOW="$NOW_TS" \
     bash "$REAP" --root "$ROOT_NM" --dry-run --no-log --no-pr-proof 2>&1
@@ -150,7 +164,7 @@ assert_contains "cache: a reused no-manifest row keeps its carried-file detail" 
 
 ROOT_AGE="$TEST_TMPDIR/root-age"
 mkdir -p "$ROOT_AGE"
-for n in aged recent big dist bigdist faildist; do
+for n in aged recent big bigdotwork dist bigdist faildist; do
   wt="$ROOT_AGE/wt-$n"
   git -C "$REPO_HOLD" worktree add -q -b "feat/age-$n" "$wt" origin/main >/dev/null 2>&1
   commit_at "$wt" "$n.txt" "$n" "$n" "$OLD_TS"
@@ -171,19 +185,22 @@ for b in feat/coll feat-coll; do
     git -C "$REPO_HOLD" push -q origin --delete "$b"
   } >/dev/null 2>&1
   touch -d "@$OLD_TS" "$wt/.git"
-  mkdir -p "$wt/.work"
-  printf '%s\n' "$b" >"$wt/.work/out.txt"
+  mkdir -p "$wt/drafts"
+  printf '%s\n' "$b" >"$wt/drafts/out.txt"
 done
-mkdir -p "$ROOT_AGE/wt-aged/.work" "$ROOT_AGE/wt-recent/.work" "$ROOT_AGE/wt-big/.work" "$ROOT_AGE/wt-dist/dist" "$ROOT_AGE/wt-dist/node_modules/x" \
-  "$ROOT_AGE/wt-dist/scratch"
-printf 'aged plan\n' >"$ROOT_AGE/wt-aged/.work/PLAN.md"
-printf 'recent plan\n' >"$ROOT_AGE/wt-recent/.work/PLAN.md"
-head -c 3000000 /dev/urandom >"$ROOT_AGE/wt-big/.work/blob.bin"
+mkdir -p "$ROOT_AGE/wt-aged/drafts" "$ROOT_AGE/wt-recent/drafts" "$ROOT_AGE/wt-big/drafts" "$ROOT_AGE/wt-bigdotwork/.work" "$ROOT_AGE/wt-dist/dist" "$ROOT_AGE/wt-dist/node_modules/x" \
+  "$ROOT_AGE/wt-dist/scratch" "$ROOT_AGE/wt-dist/.work"
+printf 'aged plan\n' >"$ROOT_AGE/wt-aged/drafts/PLAN.md"
+printf 'recent plan\n' >"$ROOT_AGE/wt-recent/drafts/PLAN.md"
+head -c 3000000 /dev/urandom >"$ROOT_AGE/wt-big/drafts/blob.bin"
+head -c 3000000 /dev/urandom >"$ROOT_AGE/wt-bigdotwork/.work/blob.bin"
 printf 'bundle\n' >"$ROOT_AGE/wt-dist/dist/app.js"
 printf 'dep\n' >"$ROOT_AGE/wt-dist/node_modules/x/index.js"
 printf 'scratch note\n' >"$ROOT_AGE/wt-dist/scratch/note.md"
-mkdir -p "$ROOT_AGE/wt-bigdist/dist"
+printf 'work note\n' >"$ROOT_AGE/wt-dist/.work/note.md"
+mkdir -p "$ROOT_AGE/wt-bigdist/dist" "$ROOT_AGE/wt-bigdist/.work"
 head -c 3000000 /dev/urandom >"$ROOT_AGE/wt-bigdist/dist/app.bin"
+printf 'keep work note\n' >"$ROOT_AGE/wt-bigdist/.work/note.md"
 mkdir -p "$ROOT_AGE/wt-faildist/dist"
 printf 'locked\n' >"$ROOT_AGE/wt-faildist/dist/locked.js"
 chmod 000 "$ROOT_AGE/wt-faildist/dist/locked.js"
@@ -209,7 +226,7 @@ assert_eq "age: an explicit worktree_held_release_days overrides worktree_stale_
 AGE_NOW=$(($(date +%s) + 8 * 86400))
 assert_eq "age: with worktree_held_release_days unset, changing worktree_stale_days changes the release age" \
   "remove aged would-remove" "$(row "$(CLAUDE_PLUGIN_OPTION_WORKTREE_STALE_DAYS=7 reap_age --dry-run)" /wt-recent)"
-printf 'recent plan, edited\n' >"$ROOT_AGE/wt-recent/.work/PLAN.md"
+printf 'recent plan, edited\n' >"$ROOT_AGE/wt-recent/drafts/PLAN.md"
 AGE_NOW=$(($(date +%s) + 31 * 86400))
 RUN_AGE_DRY="$(reap_age --dry-run)"
 assert_eq "age: held files all older than 14 days make the worktree a removal" \
@@ -220,6 +237,8 @@ assert_eq "age: the aged worktree is removed" "remove aged removed" "$(row "$RUN
 assert_dir_absent "age: the aged worktree is gone" "$ROOT_AGE/wt-aged"
 assert_eq "recovery: an archive over the size cap keeps the worktree" "keep archive-too-large kept" "$(row "$RUN_AGE" /wt-big)"
 assert_dir_exists "recovery: the worktree kept for its archive stays on disk" "$ROOT_AGE/wt-big"
+assert_eq "recovery: an oversized .work archive keeps the worktree rather than dropping .work" "keep archive-too-large kept" "$(row "$RUN_AGE" /wt-bigdotwork)"
+assert_dir_exists "recovery: the worktree with oversized .work stays on disk" "$ROOT_AGE/wt-bigdotwork"
 assert_eq "recovery: a landed worktree is removed after its archive" "remove landed removed" "$(row "$RUN_AGE" /wt-dist)"
 AGED_REF="$(jq -rs '.[] | select(.type == "worktree" and (.path | endswith("/wt-aged"))) | .facts["worktree-reap"].recovery_ref' "$RUN_AGE")"
 AGED_ARCHIVE="$(jq -rs '.[] | select(.type == "worktree" and (.path | endswith("/wt-aged"))) | .facts["worktree-reap"].recovery_archive' "$RUN_AGE")"
@@ -227,17 +246,19 @@ assert_eq "recovery: the ref keeps the removed worktree's commit" "$AGED_HEAD" "
 RESTORE="$TEST_TMPDIR/restore-aged"
 mkdir -p "$RESTORE"
 tar -xzf "$AGED_ARCHIVE" -C "$RESTORE"
-assert_eq "recovery: the archive restores the held file byte for byte" "aged plan" "$(cat "$RESTORE/.work/PLAN.md")"
+assert_eq "recovery: the archive restores the held file byte for byte" "aged plan" "$(cat "$RESTORE/drafts/PLAN.md")"
 assert_contains "recovery: the manifest names the worktree's HEAD" "$(cat "$RESTORE/MANIFEST.txt")" "head	$AGED_HEAD"
 DIST_ARCHIVE="$(jq -rs '.[] | select(.type == "worktree" and (.path | endswith("/wt-dist"))) | .facts["worktree-reap"].recovery_archive' "$RUN_AGE")"
 assert_eq "recovery: the archive keeps build output and leaves dependency caches out" "dist/app.js" \
-  "$(tar -tzf "$DIST_ARCHIVE" | grep -v -e MANIFEST.txt -e '/$' -e '^scratch/' | paste -sd ' ')"
+  "$(tar -tzf "$DIST_ARCHIVE" | grep -v -e MANIFEST.txt -e '/$' -e '^scratch/' -e '^\.work/' | paste -sd ' ')"
 assert_eq "recovery: the archive keeps a folder the repository names in worktree_regenerable_folders" "scratch note" \
   "$(tar -xzOf "$DIST_ARCHIVE" scratch/note.md 2>/dev/null)"
+assert_eq "recovery: the archive keeps .work files" "work note" \
+  "$(tar -xzOf "$DIST_ARCHIVE" .work/note.md 2>/dev/null)"
 BIGDIST_ARCHIVE="$(jq -rs '.[] | select(.type == "worktree" and (.path | endswith("/wt-bigdist"))) | .facts["worktree-reap"].recovery_archive' "$RUN_AGE")"
-assert_eq "recovery: build output that would pass the size cap is left out and the worktree is still removed" \
-  "remove landed removed|" \
-  "$(row "$RUN_AGE" /wt-bigdist)|$(tar -tzf "$BIGDIST_ARCHIVE" | grep -v -e MANIFEST.txt -e '/$' | paste -sd ' ')"
+assert_eq "recovery: build output that would pass the size cap is left out while .work stays archived" \
+  "remove landed removed|.work/note.md|keep work note" \
+  "$(row "$RUN_AGE" /wt-bigdist)|$(tar -tzf "$BIGDIST_ARCHIVE" | grep -v -e MANIFEST.txt -e '/$' | paste -sd ' ')|$(tar -xzOf "$BIGDIST_ARCHIVE" .work/note.md 2>/dev/null)"
 if [[ ! -r "$ROOT_AGE/wt-faildist/dist/locked.js" ]] 2>/dev/null; then
   assert_eq "recovery: an archive whose build output cannot be written is written again without it" \
     "remove landed removed" "$(row "$RUN_AGE" /wt-faildist)"
@@ -249,12 +270,12 @@ assert_dir_absent "recovery: an archive past 30 days is deleted" "$OLD_ARCHIVE"
 COLL_A="$(jq -rs '.[] | select(.type == "worktree" and (.path | endswith("/wt-feat_coll"))) | .facts["worktree-reap"].recovery_archive' "$RUN_AGE")"
 COLL_B="$(jq -rs '.[] | select(.type == "worktree" and (.path | endswith("/wt-feat-coll"))) | .facts["worktree-reap"].recovery_archive' "$RUN_AGE")"
 assert_eq "recovery: branches that slug alike get separate archives" "feat/coll|feat-coll" \
-  "$(tar -xzOf "$COLL_A" .work/out.txt)|$(tar -xzOf "$COLL_B" .work/out.txt)"
+  "$(tar -xzOf "$COLL_A" drafts/out.txt)|$(tar -xzOf "$COLL_B" drafts/out.txt)"
 assert_eq "recovery: the run line counts refs, archives and expiries" "7 7 true" \
   "$(tail -n 1 "$RUN_AGE" | jq -r '.recovery | "\(.refs) \(.archives) \(.expired_refs >= 1 and .expired_archives >= 1)"')"
 
 IFS=$'\t' read -r REPO_REL _ORIGIN_REL <<<"$(mkrepo_with_origin)"
-printf '.work/\n' >"$REPO_REL/.gitignore"
+printf 'drafts/\n' >"$REPO_REL/.gitignore"
 git -C "$REPO_REL" add .gitignore
 GIT_AUTHOR_DATE="@$OLD_TS +0000" GIT_COMMITTER_DATE="@$OLD_TS +0000" git -C "$REPO_REL" commit -qm ignore
 git -C "$REPO_REL" push -q origin main >/dev/null 2>&1
@@ -264,8 +285,8 @@ for n in rel touched edited; do
   git -C "$REPO_REL" worktree add -q --no-track -b "feat/rel-$n" "$ROOT_REL/wt-$n" origin/main >/dev/null 2>&1
   commit_at "$ROOT_REL/wt-$n" "$n.txt" "$n" "$n" "$OLD_TS"
   touch -d "@$OLD_TS" "$ROOT_REL/wt-$n/.git"
-  mkdir -p "$ROOT_REL/wt-$n/.work"
-  printf 'scratch\n' >"$ROOT_REL/wt-$n/.work/build.log"
+  mkdir -p "$ROOT_REL/wt-$n/drafts"
+  printf 'scratch\n' >"$ROOT_REL/wt-$n/drafts/build.log"
 done
 REL_HEAD="$(git -C "$ROOT_REL/wt-rel" rev-parse HEAD)"
 JUDGE_REL="$TEST_TMPDIR/judge-release"
@@ -285,7 +306,7 @@ CLAUDE_CONFIG_DIR="$CFG" WORKTREE_REVIEW_JUDGE="$JUDGE_REL" WORKTREE_REAP_NOW="$
   bash "$SCRIPT_DIR/worktree-review-lane.sh" --cap 5 >/dev/null 2>&1
 assert_eq "release: the lane wrote a release verdict for each stranded row" "3" \
   "$(grep -l '"verdict":"release"' "$XDG_STATE_HOME"/worktree-reap/verdicts/*.json | wc -l | tr -d ' ')"
-printf 'scratch, rebuilt later\n' >"$ROOT_REL/wt-touched/.work/build.log"
+printf 'scratch, rebuilt later\n' >"$ROOT_REL/wt-touched/drafts/build.log"
 printf 'edited\n' >>"$ROOT_REL/wt-edited/edited.txt"
 RUN_REL="$(reap_rel)"
 assert_eq "release: a cached review row with a release verdict is checked in full and removed as released" \

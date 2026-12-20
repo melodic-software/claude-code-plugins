@@ -114,6 +114,7 @@ import json
 import re
 import shutil
 import sys
+from dataclasses import dataclass
 from pathlib import Path
 
 MIN_PYTHON = (3, 8)
@@ -468,7 +469,16 @@ def command_samples(command, ran):
     )
 
 
-def deterministic(text, where, plugin, skill, skills, tools, slash_invoked, has_files):
+@dataclass(frozen=True)
+class SkillContext:
+    plugin: str
+    skill: str
+    tools: tuple = ALLOWED_TOOLS
+    skills: frozenset = frozenset()
+
+
+def deterministic(text, where, ctx, slash_invoked, has_files):
+    plugin, skill, skills, tools = ctx.plugin, ctx.skill, ctx.skills, ctx.tools
     found = SKILL_INVOKED.match(text)
     if found and not slash_invoked:
         name = own_skill(found.group(1), plugin, skills)
@@ -585,7 +595,8 @@ def sample_text(data):
     return json.dumps(data, indent=2, ensure_ascii=False) + "\n"
 
 
-def plan_case(plugin, skill, case, where, tools=ALLOWED_TOOLS, skills=()):
+def plan_case(ctx, case, where):
+    plugin, skill, tools = ctx.plugin, ctx.skill, ctx.tools
     notes = []
     name = case_dir_name(skill, case, where)
     prompt = case.get("prompt")
@@ -654,9 +665,7 @@ def plan_case(plugin, skill, case, where, tools=ALLOWED_TOOLS, skills=()):
     for grader, text in graders:
         mapped = None
         if criteria:
-            mapped = deterministic(
-                text, where, plugin, skill, skills, tools, slash_invoked, bool(files)
-            )
+            mapped = deterministic(text, where, ctx, slash_invoked, bool(files))
         yaml_lines.append("  - name: '%s'" % grader)
         if mapped:
             options, samples, forbids = mapped
@@ -725,12 +734,11 @@ def plan(plugin_dir):
             continue
         planned = []
         tools = skill_tools(plugin_dir, skill)
+        ctx = SkillContext(plugin=plugin, skill=skill, tools=tools, skills=skills)
         for number, case in enumerate(cases, start=1):
             where = "%s case %d" % (rel, number)
             try:
-                name, files, notes = plan_case(
-                    plugin, skill, case, where, tools, skills
-                )
+                name, files, notes = plan_case(ctx, case, where)
             except Refusal as error:
                 errors.append(str(error))
                 continue
