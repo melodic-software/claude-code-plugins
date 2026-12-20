@@ -413,7 +413,7 @@ else
   OUT=$(run guarded-append --run-dir "$GA_RUN" --record "$GA_NO_ATTEMPT" --epoch 2 2>&1) || rc=$?
   assert_exit "a finding without its attempt is refused, since assembly would drop it" 4 "$rc"
   assert_contains "and the refusal names the attempt" "$OUT" "attempt: {lane, ordinal}"
-  for ATTEMPT in '["skills",1]' '"skills"' '{"lane":"skills"}' '{"lane":"skills","ordinal":"1"}' '{"ordinal":1}' '{"lane":" ","ordinal":1}'; do
+  for ATTEMPT in '["skills",1]' '"skills"' '{"lane":"skills"}' '{"lane":"skills","ordinal":"1"}' '{"lane":"skills","ordinal":0}' '{"lane":"skills","ordinal":-1}' '{"ordinal":1}' '{"lane":" ","ordinal":1}'; do
     rc=0
     run guarded-append --run-dir "$GA_RUN" --record "{\"attempt\":$ATTEMPT,${GA_NO_ATTEMPT#\{}" --epoch 2 >/dev/null 2>&1 || rc=$?
     assert_exit "an attempt that is not a {lane, ordinal} object is refused: $ATTEMPT" 4 "$rc"
