@@ -294,7 +294,7 @@ probe exit2-infra 'echo "cannot compute the merge-base" >&2; exit 2' 'echo "orig
 assert_exit "an exit 2 with no test names records fail" 3 "$PROBE_RC"
 assert_contains "the refusal says the command could not run" "$PROBE_OUT" "exit 2 means the command could not run"
 
-REF="$SCRIPT_DIR/../reference/ready-for-review.md"
+REF="$SCRIPT_DIR/../reference/ready-for-review-publish.md"
 RUNNER=$(grep -oE 'rc=0; step\(\) \{ .*rc=1; \}; \};' "$REF" | head -n 1)
 # shellcheck disable=SC2016 # the literal runner text, not an expansion
 assert_contains "the ready reference prescribes the step runner" "$RUNNER" 'echo "FAIL $n (exit $r)"'

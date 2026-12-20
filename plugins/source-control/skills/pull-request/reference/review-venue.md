@@ -4,7 +4,7 @@ A change gets one AI review venue per lane. When the repository's CI review lane
 and is healthy, CI reviews the pull request and no local review runs for it. When the lane is
 absent or unhealthy, the local review runs and the report names it as that lane's stand-in. The
 `review_venue` setting can fix the venue instead. This file is the one statement of that rule;
-[prep.md](prep.md) §1.2, [ready-for-review.md](ready-for-review.md) §2.5.3 and any other skill
+[prep.md](prep.md) §1.2, [ready-for-review-publish.md](ready-for-review-publish.md) §2.5.3 and any other skill
 that reviews before or at the ready flip read the venue through it, never through a copy of its
 test.
 
@@ -91,7 +91,7 @@ An unread venue never skips a review; only `review_venue: ci` does.
 |---|---|
 | `code-review` | prep's one fresh-context review (§1.2) and the ready step's `code-review` |
 | `security-review` | the ready step's `security-review` |
-| `tests` | the ready step's `verify` suites ([ready-for-review.md](ready-for-review.md) §2.5.3) |
+| `tests` | the ready step's `verify` suites ([ready-for-review-publish.md](ready-for-review-publish.md) §2.5.3) |
 
 Under `auto`:
 
@@ -99,7 +99,7 @@ Under `auto`:
   covers it: <detail>`.
 - **`local`**, for a review lane: run the local step. Report it as `ran locally in place of the CI <lane> lane
   (<absent|failing|stale|unreadable>)`, or `ran locally, no CI <lane> lane` for `absent`.
-- **`tests`**: [ready-for-review.md](ready-for-review.md) §2.5.3 owns the skip, its
+- **`tests`**: [ready-for-review-publish.md](ready-for-review-publish.md) §2.5.3 owns the skip, its
   `--verify-local` and `review_venue: local` overrides and its report line.
 
 Under the other values, every review lane gets one report line, naming the setting's level:
