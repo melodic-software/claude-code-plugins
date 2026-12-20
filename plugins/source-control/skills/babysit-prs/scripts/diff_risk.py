@@ -70,7 +70,11 @@ line (a schedule runs billed minutes), a raised timeout (below) or an artifact
 quota); or that gains a runner value (head text against base text, and added
 inline `runs-on:` lines) that is not `_FREE_RUNNER` on a public repository,
 or any on another, counting the matrix values and input defaults and options
-a `runs-on` expression names. Only `RiskInput.cost_decision`, an owner
+a `runs-on` expression names, and the `with:` values a call to a reusable
+workflow adds for an input that names a runner or that the called workflow's
+`runs-on` reads, by its head text or, for a local workflow the change leaves,
+its base text (`RiskInput.called_texts`), and every value a call to a local
+workflow with neither passes. Only `RiskInput.cost_decision`, an owner
 decision the caller verified (`babysit_merge_policy.cost_decision`, which
 requires a verbatim owner quote, and an owner-decisions row link when
 `owner_decisions_record` is configured), clears
@@ -156,6 +160,7 @@ import re
 from collections import Counter
 from collections.abc import Callable, Iterable, Mapping
 from dataclasses import dataclass
+from dataclasses import field as _field
 from functools import lru_cache
 from typing import Any
 
@@ -220,6 +225,7 @@ class RiskInput:
     files_capped: bool = False
     base_sha: str | None = None
     floor_rows: FloorRows = ()
+    called_texts: tuple[tuple[str, str | None], ...] = ()
 
 
 @dataclass(frozen=True)
@@ -569,9 +575,12 @@ def _is_count(value: Any) -> bool:
 def _show(value: Any) -> str:
     """repr() for a detail string; a value repr() rejects (an int past Python's
     digit limit, say) is named by type, never formatted."""
-    if isinstance(value, int) and not isinstance(value, bool):
-        if not -MAX_COUNT <= value <= MAX_COUNT:
-            return "<int out of range>"
+    if (
+        isinstance(value, int)
+        and not isinstance(value, bool)
+        and not -MAX_COUNT <= value <= MAX_COUNT
+    ):
+        return "<int out of range>"
     try:
         return repr(value)
     except Exception:
@@ -869,7 +878,7 @@ def _high_path_reasons(
                 )
     review = [
         f"{f.path}: {', '.join(changes)}"
-        for f, raw in zip(files, raw_files)
+        for f, raw in zip(files, raw_files, strict=False)
         if is_manifest_path(f.path)
         and f.path not in inp.floor_exempt
         and (changes := _manifest_changes(f, raw))
@@ -922,7 +931,7 @@ def _actors_widened(f: _File, raw: Any) -> str | None:
 
 def _trust_gate_reasons(files: list[_File], raw_files: list[Any]) -> list[Reason]:
     found = []
-    for f, raw in zip(files, raw_files):
+    for f, raw in zip(files, raw_files, strict=False):
         if any(is_trusted_actors_path(p) for p in f.paths if p):
             why = _actors_widened(f, raw)
             if why:
@@ -1006,23 +1015,29 @@ def _flow_runners(text: str) -> list[str]:
 
 
 def _block_runners(block: list[tuple[str, bool]]) -> list[tuple[bool, str]]:
+    """Each runner value in an indented `runs-on` block. A `group:` or `labels:`
+    value runs on over a wrapped flow list or over the plain lines after its
+    key."""
     values: list[tuple[bool, str]] = []
-    for item, usual in block:
+    items = [item for item, _ in block]
+    i = 0
+    while i < len(block):
+        item, usual = block[i]
+        i += 1
         entry = _ENTRY.match(item)
         if item.startswith("- "):
             values.append((usual, _scalar(item[2:])))
-        elif entry and entry[2] == "group":
-            values.append(
-                (
-                    usual and item.startswith(f"{entry[2]}:"),
-                    "group:" + _scalar(entry[3] or ""),
-                )
-            )
-        elif entry and entry[2] == "labels":
-            values.append(
-                (usual and item.startswith(f"{entry[2]}:"), _scalar(entry[3] or ""))
-            )
-    items = [item for item, _ in block]
+        elif entry and entry[2] in ("group", "labels"):
+            value, i = _join_flow(entry[3] or "", items, i)
+            while (
+                not value.startswith("[")
+                and i < len(items)
+                and not (items[i].startswith("- ") or _ENTRY.match(items[i]))
+            ):
+                value += " " + items[i]
+                i += 1
+            value = ("group:" if entry[2] == "group" else "") + _scalar(value)
+            values.append((usual and item.startswith(f"{entry[2]}:"), value))
     if items and not any(i.startswith("- ") or _ENTRY.match(i) for i in items):
         values.append((False, _scalar(" ".join(items))))
     return values
@@ -1079,7 +1094,7 @@ def _runners(text: str) -> dict[str, list[str]]:
 
 
 _ENTRY = re.compile(r"""(['"]?)([^\s'":#{}\[\],]+)\1\s*:(?:\s+(.*))?$""")
-_FLOW_PAIR = re.compile(r"""(['"]?)([^\s'":#{}\[\],]+)\1\s*:\s*([^,{}]*)""")
+_FLOW_KEY = re.compile(r"""(['"]?)([^\s'":#{}\[\],]+)\1\s*:\s*""")
 _BLOCK_SCALAR = re.compile(r"[|>][0-9+-]*")
 _FLOW_START = re.compile(r"""(?:-\s+)*(?:(['"]?)[^\s'":#{}\[\],]+\1\s*:\s+)?[\[{]""")
 
@@ -1096,7 +1111,11 @@ def _join_flow(content: str, lines: list[str], i: int) -> tuple[str, int]:
     return content, i
 
 
-def _yaml_entries(text: str) -> list[tuple[tuple[str, ...], str]]:
+def _yaml_entries(
+    text: str, scalars: bool = False
+) -> list[tuple[tuple[str, ...], str]]:
+    """Each key's path and value. With `scalars`, a block scalar's value is
+    its text, folded to one line, and not its `|` or `>` marker."""
     entries: list[tuple[tuple[str, ...], str]] = []
     stack: list[tuple[int, str]] = []
     items: Counter[tuple[str, ...]] = Counter()
@@ -1144,17 +1163,154 @@ def _yaml_entries(text: str) -> list[tuple[tuple[str, ...], str]]:
             stack.append((indent, key))
             if value:
                 scalar_at = indent
+                entries[-1] = (
+                    path + (key,),
+                    _block_text(lines, i, indent) if scalars else value,
+                )
         elif value.startswith("{"):
             entries += _flow_pairs(path + (key,), value)
     return entries
 
 
+def _block_text(lines: list[str], start: int, indent: int) -> str:
+    """A block scalar's text from line `start` on, folded to one line: each
+    line indented more than `indent`, up to the first that is not."""
+    text: list[str] = []
+    for line in lines[start:]:
+        stripped = line.strip()
+        if stripped and len(line) - len(line.lstrip()) <= indent:
+            break
+        if stripped:
+            text.append(stripped)
+    return " ".join(text)
+
+
+def _flow_value(value: str) -> str:
+    value = value.strip()
+    if len(value) > 1 and value[0] == value[-1] == '"':
+        try:
+            return str(json.loads(value))
+        except ValueError:
+            return _scalar(value)
+    if len(value) > 1 and value[0] == value[-1] == "'":
+        return value[1:-1].replace("''", "'")
+    return _scalar(value)
+
+
+def _scan_quoted(text: str, i: int) -> int:
+    quote = text[i]
+    n = len(text)
+    i += 1
+    while i < n:
+        if quote == "'" and text[i] == "'":
+            if i + 1 < n and text[i + 1] == "'":
+                i += 2
+                continue
+            return i + 1
+        if quote == '"' and text[i] == "\\":
+            i += 2
+            continue
+        if quote == '"' and text[i] == '"':
+            return i + 1
+        i += 1
+    return n
+
+
+def _scan_expr(text: str, i: int) -> tuple[int, bool]:
+    close = text.find("}}", i + 3)
+    if close == -1:
+        return i + 3, True
+    if "\n" in text[i:close]:
+        return i + 3, False
+    return close + 2, False
+
+
+def _step_bracket(
+    text: str, i: int, brackets: int, braces: int
+) -> tuple[int, int, int] | None:
+    c = text[i]
+    if c in "'\"" and text[i - 1] in "[, \t\r\n":
+        return _scan_quoted(text, i), brackets, braces
+    if c == "[":
+        return i + 1, brackets + 1, braces
+    if c == "]":
+        return i + 1, brackets - 1, braces
+    if c == "{":
+        return i + 1, brackets, braces + 1
+    if c == "}":
+        if braces == 0:
+            return None
+        return i + 1, brackets, braces - 1
+    return i + 1, brackets, braces
+
+
+def _scan_flow_value(text: str, i: int, no_expr_close: bool) -> tuple[int, bool]:
+    n = len(text)
+    if i < n and text[i] in "'\"":
+        return _scan_quoted(text, i), no_expr_close
+    brackets = 0
+    braces = 0
+    while i < n:
+        if not no_expr_close and text.startswith("${{", i):
+            i, no_expr_close = _scan_expr(text, i)
+            continue
+        if brackets > 0:
+            stepped = _step_bracket(text, i, brackets, braces)
+            if stepped is None:
+                break
+            i, brackets, braces = stepped
+            continue
+        c = text[i]
+        if c == "[":
+            brackets = 1
+        elif c in ",{}":
+            break
+        i += 1
+    return i, no_expr_close
+
+
 def _flow_pairs(path: tuple[str, ...], text: str) -> list[tuple[tuple[str, ...], str]]:
-    return [(path + (k,), _scalar(v)) for _, k, v in _FLOW_PAIR.findall(text)]
+    out: list[tuple[tuple[str, ...], str]] = []
+    stack: list[tuple[str, ...]] = []
+    n = len(text)
+    i = 0
+    no_expr_close = False
+    while i < n:
+        ch = text[i]
+        if ch in " \t\r\n,":
+            i += 1
+            continue
+        if ch == "{":
+            stack.append(stack[-1] if stack else path)
+            i += 1
+            continue
+        if ch == "}":
+            if stack:
+                stack.pop()
+            i += 1
+            continue
+        m = _FLOW_KEY.match(text, i)
+        if not m:
+            while i < n and text[i] not in ",{}":
+                i += 1
+            continue
+        key = m[2]
+        i = m.end()
+        base = stack[-1] if stack else path
+        if i < n and text[i] == "{":
+            child = base + (key,)
+            out.append((child, ""))
+            stack.append(child)
+            i += 1
+            continue
+        start = i
+        i, no_expr_close = _scan_flow_value(text, i, no_expr_close)
+        out.append((base + (key,), _flow_value(text[start:i])))
+    return out
 
 
 _RUNNER_REF = re.compile(
-    r"\$\{\{\s*(?:fromJSON\(\s*)?(matrix|inputs)\.([\w-]+)\s*\)?\s*\}\}",
+    r"""\$\{\{\s*(?:fromJSON\(\s*)?(matrix|inputs)(?:\.([\w-]+)|\[\s*(''|'|\\"|")([\w-]+)\3\s*\])\s*\)?\s*\}\}""",
     re.IGNORECASE,
 )
 
@@ -1165,16 +1321,16 @@ def _referenced_runners(text: str, runners: list[str]) -> list[str]:
     scalar value of that matrix key (include entries too), and that input's
     default and options."""
     refs = {
-        (m[1].casefold(), m[2].casefold())
+        (m[1].casefold(), (m[2] or m[4]).casefold())
         for value in runners
         if (m := _RUNNER_REF.fullmatch(value))
     }
     if not refs:
         return []
     values: list[str] = []
-    for path, value in _yaml_entries(text):
+    for path, value in _yaml_entries(text, scalars=True):
         names = [p.casefold() for p in path]
-        if not value or not names or "{" in value:
+        if not value or not names or value.startswith("{"):
             continue
         item = names[-1].startswith("[")
         for kind, name in refs:
@@ -1222,6 +1378,131 @@ def _new_runners(raw: Any, added: list[str], public: bool) -> list[str]:
             elif not isinstance(head, str):
                 found.append("runs-on block in unread text")
     return sorted({v for v in found if not (public and _free(v))})
+
+
+_RUNNER_INPUT = re.compile(r"runner|runs[-_]on", re.IGNORECASE)
+_NOT_RUNNER = re.compile(
+    r"true|false|yes|no|on|off|null|~|-?[0-9]+(?:\.[0-9]+)?", re.IGNORECASE
+)
+_RUNNER_INPUT_LINE = re.compile(r"""\s*['"]?([\w-]+)['"]?\s*:\s*(\S.*)""")
+
+
+def _call_inputs(text: str) -> list[tuple[str, str, str]]:
+    """Each `with:` value of a job that calls a reusable workflow, as its
+    `uses:` target, input name and value."""
+    entries = [
+        (tuple(p.casefold() for p in path), path, v)
+        for path, v in _yaml_entries(text, scalars=True)
+    ]
+    uses = {
+        path[1]: value
+        for path, _, value in entries
+        if len(path) == 3 and path[0] == "jobs" and path[2] == "uses"
+    }
+    return [
+        (uses[path[1]], raw[3], value)
+        for path, raw, value in entries
+        if len(path) >= 4
+        and path[0] == "jobs"
+        and path[2] == "with"
+        and path[1] in uses
+        and value
+    ]
+
+
+_INPUT_REF = re.compile(
+    r"""\binputs(?:\.([\w-]+)|\[\s*(''|'|\\"|")([\w-]+)\2\s*\])""",
+    re.IGNORECASE,
+)
+
+
+def _runs_on_inputs(text: str) -> set[str]:
+    """The inputs a workflow's `runs-on` values read, in a list or a longer
+    expression too."""
+    return {
+        (m[1] or m[3]).casefold()
+        for values in _runners(text).values()
+        for value in values
+        for m in _INPUT_REF.finditer(value)
+    }
+
+
+_LOCAL_WORKFLOW = re.compile(r"\./(\.github/workflows/[^/]+\.ya?ml)")
+
+
+def _local_workflow(uses: str) -> str | None:
+    m = _LOCAL_WORKFLOW.fullmatch(uses.split("@", 1)[0])
+    return m[1] if m else None
+
+
+def called_workflows(files: Iterable[ChangedFile]) -> tuple[str, ...]:
+    """The local reusable workflows a changed workflow's base or head text
+    calls that the change leaves alone: the paths whose base text
+    `RiskInput.called_texts` carries."""
+    files = tuple(files)
+    changed = {p for f in files for p in (f.path, f.previous_path) if p}
+    called = {
+        path
+        for f in files
+        if is_workflow_path(f.path)
+        for text in _pair(f.contents) or ()
+        if isinstance(text, str)
+        for uses, _, _ in _call_inputs(text)
+        if (path := _local_workflow(uses))
+    }
+    return tuple(sorted(called - changed))
+
+
+def _runner_input_values(
+    text: str, texts: dict[str, str]
+) -> list[tuple[str, str, str]]:
+    """Each runner a call to a reusable workflow passes in `text`: the value of
+    an input that names a runner, or that the called workflow's `runs-on` reads
+    by its text in `texts`, every input of a local workflow `texts` lacks, and
+    the labels the expression values name, read in one pass of `text` under an
+    empty call and key. A call is named without its ref, so a repin changes
+    nothing."""
+    read: dict[str, set[str] | None] = {}
+    found: list[tuple[str, str, str]] = []
+    for uses, key, value in _call_inputs(text):
+        called = uses.split("@", 1)[0].removeprefix("./")
+        if called not in read:
+            local = uses.startswith("./") and called not in texts
+            read[called] = None if local else _runs_on_inputs(texts.get(called, ""))
+        reads = read[called]
+        if _NOT_RUNNER.fullmatch(value) or not (
+            reads is None or _RUNNER_INPUT.search(key) or key.casefold() in reads
+        ):
+            continue
+        found.append((called, key, value))
+    values = [value for _, _, value in found]
+    found += [("", "", label) for label in _referenced_runners(text, values)]
+    return found
+
+
+def _new_runner_inputs(
+    raw: Any, added: list[str], texts: dict[str, str], public: bool
+) -> list[str]:
+    """Runners calls to reusable workflows pass in the head and not the base;
+    in unread text, added lines whose key names a runner."""
+    base, head = _pair(getattr(raw, "contents", None)) or (None, None)
+    if not isinstance(head, str):
+        values = [
+            _scalar(m[2])
+            for line in added
+            if (m := _RUNNER_INPUT_LINE.fullmatch(line))
+            and _RUNNER_INPUT.search(m[1])
+            and not _RUNS_ON.match(line)
+        ]
+        return [
+            v for v in values if not (_NOT_RUNNER.fullmatch(v) or (public and _free(v)))
+        ]
+    before = Counter(_runner_input_values(base if isinstance(base, str) else "", texts))
+    found: list[str] = []
+    for _, key, label in Counter(_runner_input_values(head, texts)) - before:
+        if not (public and _free(label)):
+            found.append(f"{key}: {label}")
+    return found
 
 
 _SAFE_PIPELINE_LINE = re.compile(
@@ -1948,6 +2229,65 @@ def _text_gains(base: str | None, head: str) -> tuple[list[str], list[str]]:
 _Jobs = dict[str, tuple[set[str], str | None]]
 
 
+_UNREADABLE_YAML = object()
+
+
+def _strict_mapping(loader: Any, node: Any) -> dict[Any, Any]:
+    seen: dict[Any, Any] = {}
+    for key_node, value_node in node.value:
+        key = loader.construct_object(key_node, deep=True)
+        if str(key).casefold() in (str(k).casefold() for k in seen):
+            raise ValueError("repeated key")
+        seen[key] = loader.construct_object(value_node, deep=True)
+    return seen
+
+
+def _load_strict_workflow(text: str) -> Any:
+    yaml = _yaml()
+    if yaml is None:
+        return _UNREADABLE_YAML
+
+    class _Strict(yaml.SafeLoader):
+        pass
+
+    _Strict.add_constructor(
+        yaml.resolver.BaseResolver.DEFAULT_MAPPING_TAG, _strict_mapping
+    )
+    try:
+        for event in yaml.parse(text, Loader=_Strict):
+            if isinstance(event, yaml.AliasEvent) or getattr(event, "anchor", None):
+                return _UNREADABLE_YAML
+        return yaml.load(text, Loader=_Strict)  # noqa: S506 - SafeLoader subclass
+    except Exception:  # noqa: BLE001 - unreadable holds
+        return _UNREADABLE_YAML
+
+
+def _workflow_triggers(on: Any) -> set[str] | None:
+    if on is None:
+        return set()
+    if isinstance(on, str):
+        return {on}
+    if isinstance(on, (list, dict)):
+        return {str(t) for t in on}
+    return None
+
+
+def _perm_writes(perm: Any) -> set[str] | None:
+    if perm is None:
+        return None
+    if perm == "read-all" or perm == {}:
+        return set()
+    if perm == "write-all":
+        return {"*"}
+    if not isinstance(perm, dict):
+        return {"?"}
+    return {
+        str(scope).casefold()
+        for scope, level in perm.items()
+        if level not in ("read", "none")
+    }
+
+
 def _workflow_privileges(text: str | None) -> tuple[_Jobs, set[str]] | None:
     """(each job's write scopes and body, triggers) of workflow text, None
     when it does not read as one mapping with a `jobs` mapping and a readable
@@ -1958,63 +2298,20 @@ def _workflow_privileges(text: str | None) -> tuple[_Jobs, set[str]] | None:
     could read it otherwise."""
     if text is None:
         return {}, set()
-    yaml = _yaml()
-    if yaml is None:
-        return None
-
-    class _Strict(yaml.SafeLoader):
-        pass
-
-    def mapping(loader: Any, node: Any) -> dict[Any, Any]:
-        seen: dict[Any, Any] = {}
-        for key_node, value_node in node.value:
-            key = loader.construct_object(key_node, deep=True)
-            if str(key).casefold() in (str(k).casefold() for k in seen):
-                raise ValueError("repeated key")
-            seen[key] = loader.construct_object(value_node, deep=True)
-        return seen
-
-    _Strict.add_constructor(yaml.resolver.BaseResolver.DEFAULT_MAPPING_TAG, mapping)
-    try:
-        for event in yaml.parse(text, Loader=_Strict):
-            if isinstance(event, yaml.AliasEvent) or getattr(event, "anchor", None):
-                return None
-        data = yaml.load(text, Loader=_Strict)  # noqa: S506 - SafeLoader subclass
-    except Exception:  # noqa: BLE001 - unreadable holds
+    data = _load_strict_workflow(text)
+    if data is _UNREADABLE_YAML:
         return None
     if data is None:
         return {}, set()
     if not isinstance(data, dict) or not isinstance(data.get("jobs"), dict):
         return None
-    on = data.get("on", data.get(True))
-    if on is None:
-        triggers: set[str] = set()
-    elif isinstance(on, str):
-        triggers = {on}
-    elif isinstance(on, (list, dict)):
-        triggers = {str(t) for t in on}
-    else:
+    triggers = _workflow_triggers(data.get("on", data.get(True)))
+    if triggers is None:
         return None
-
-    def writes(perm: Any) -> set[str] | None:
-        if perm is None:
-            return None
-        if perm == "read-all" or perm == {}:
-            return set()
-        if perm == "write-all":
-            return {"*"}
-        if not isinstance(perm, dict):
-            return {"?"}
-        return {
-            str(scope).casefold()
-            for scope, level in perm.items()
-            if level not in ("read", "none")
-        }
-
-    top = writes(data.get("permissions"))
+    top = _perm_writes(data.get("permissions"))
     jobs: _Jobs = {}
     for name, job in data["jobs"].items():
-        own = writes(job.get("permissions")) if isinstance(job, dict) else {"?"}
+        own = _perm_writes(job.get("permissions")) if isinstance(job, dict) else {"?"}
         scopes = own if own is not None else top
         body = (
             repr({k: v for k, v in job.items() if k not in ("name", "permissions")})
@@ -2078,105 +2375,149 @@ def _text_secret_gains(raw: Any) -> list[str]:
     )
 
 
-def _cost_reasons(
-    inp: RiskInput, files: list[_File], raw_files: list[Any]
-) -> list[Reason]:
-    charges, spends, secrets, agents = [], [], [], []
-    widenings: list[str] = []
-    privileged: list[str] = []
-    secret_files: set[str] = set()
-    for f, raw in zip(files, raw_files):
-        patch = getattr(raw, "patch", None)
-        workflow = any(is_workflow_path(p) for p in f.paths)
-        if f.status != "removed" and workflow:
-            widened, triggers = _workflow_privilege_gains(f, raw, patch)
-            if widened:
-                widenings.append(f"{f.path}: {'; '.join(widened)}")
-            if triggers:
-                privileged.append(f"{f.path}: adds {', '.join(triggers)}")
-            gained = _text_secret_gains(raw)
-            if gained:
-                secrets.append(f"{f.path}: new secrets reference {', '.join(gained)}")
-                secret_files.add(f.path)
-        if any(glob_match(g, p) for g in COST_PATHS for p in f.paths):
-            charges.append(f"{f.path}: infrastructure as code")
-            continue
-        if inp.pulumi_dirs is None:
-            charges.append(
-                f"{f.path}: the base tree was not listed for Pulumi projects"
-            )
-            continue
-        if any(
-            p == d or not d or p.casefold().startswith(d.casefold() + "/")
-            for d in inp.pulumi_dirs or ()
-            for p in f.paths
-        ):
-            charges.append(f"{f.path}: in a Pulumi project")
-            continue
-        pipeline = any(glob_match(_PIPELINE_CONFIG, p) for p in f.paths)
-        if not (workflow or pipeline):
-            model_legs = _composite_model_legs(f, raw)
-            if model_legs:
-                agents.append(f"{f.path}: {'; '.join(model_legs)}")
-            continue
-        new, old = f.paths[0], f.paths[-1]
-        if new != old and not (
-            is_workflow_path(old) or glob_match(_PIPELINE_CONFIG, old)
-        ):
-            charges.append(f"{f.path}: renamed or copied from {old}")
-            continue
-        lines = _patch_lines(patch)
-        if lines is None:
-            charges.append(f"{f.path}: no patch to read")
-            continue
-        added, removed = lines
-        public = inp.public is True
-        charge: list[str] = []
-        spend: list[str] = []
-        if workflow:
-            if not public:
-                charge += [s.strip() for s in added if _COST_PRIVATE_LINE.search(s)]
-            secret = _patch_secret_gains(patch)
-            if secret and f.path not in secret_files:
-                secrets.append(f"{f.path}: new secrets reference {', '.join(secret)}")
-            agent = _new_model_legs(added, removed)
-            if agent:
-                agents.append(f"{f.path}: {'; '.join(agent)}")
-            if not public:
-                charge += _billed_timeouts(raw, added, removed)
-                charge += _raised_retention(added, removed)
-            charge += [f"runner {v}" for v in _new_runners(raw, added, public)]
-        else:
-            spend = _unsafe_pipeline_lines(patch)
+@dataclass
+class _CostBuckets:
+    charges: list[str] = _field(default_factory=list)
+    spends: list[str] = _field(default_factory=list)
+    secrets: list[str] = _field(default_factory=list)
+    agents: list[str] = _field(default_factory=list)
+    widenings: list[str] = _field(default_factory=list)
+    privileged: list[str] = _field(default_factory=list)
+    secret_files: set[str] = _field(default_factory=set)
+
+
+def _record_workflow_text_gains(
+    f: _File, raw: Any, patch: Any, buckets: _CostBuckets
+) -> None:
+    widened, triggers = _workflow_privilege_gains(f, raw, patch)
+    if widened:
+        buckets.widenings.append(f"{f.path}: {'; '.join(widened)}")
+    if triggers:
+        buckets.privileged.append(f"{f.path}: adds {', '.join(triggers)}")
+    gained = _text_secret_gains(raw)
+    if gained:
+        buckets.secrets.append(f"{f.path}: new secrets reference {', '.join(gained)}")
+        buckets.secret_files.add(f.path)
+
+
+def _inspect_workflow_patch(
+    f: _File, raw: Any, inp: RiskInput, texts: dict[str, str], buckets: _CostBuckets
+) -> list[str]:
+    patch = getattr(raw, "patch", None)
+    lines = _patch_lines(patch)
+    if lines is None or not isinstance(patch, str):
+        return []
+    added, removed = lines
+    public = inp.public is True
+    charge: list[str] = []
+    if not public:
+        charge += [s.strip() for s in added if _COST_PRIVATE_LINE.search(s)]
+    secret = _patch_secret_gains(patch)
+    if secret and f.path not in buckets.secret_files:
+        buckets.secrets.append(f"{f.path}: new secrets reference {', '.join(secret)}")
+    agent = _new_model_legs(added, removed)
+    if agent:
+        buckets.agents.append(f"{f.path}: {'; '.join(agent)}")
+    if not public:
+        charge += _billed_timeouts(raw, added, removed)
+        charge += _raised_retention(added, removed)
+    charge += [f"runner {v}" for v in _new_runners(raw, added, public)]
+    charge += [
+        f"runner input {v}" for v in _new_runner_inputs(raw, added, texts, public)
+    ]
+    return charge
+
+
+def _static_cost_charge(f: _File, inp: RiskInput) -> str | None:
+    if any(glob_match(g, p) for g in COST_PATHS for p in f.paths):
+        return f"{f.path}: infrastructure as code"
+    if inp.pulumi_dirs is None:
+        return f"{f.path}: the base tree was not listed for Pulumi projects"
+    if any(
+        p == d or not d or p.casefold().startswith(d.casefold() + "/")
+        for d in inp.pulumi_dirs or ()
+        for p in f.paths
+    ):
+        return f"{f.path}: in a Pulumi project"
+    return None
+
+
+def _inspect_cost_file(
+    f: _File, raw: Any, inp: RiskInput, texts: dict[str, str], buckets: _CostBuckets
+) -> None:
+    patch = getattr(raw, "patch", None)
+    workflow = any(is_workflow_path(p) for p in f.paths)
+    if f.status != "removed" and workflow:
+        _record_workflow_text_gains(f, raw, patch, buckets)
+    static_charge = _static_cost_charge(f, inp)
+    if static_charge is not None:
+        buckets.charges.append(static_charge)
+        return
+    pipeline = any(glob_match(_PIPELINE_CONFIG, p) for p in f.paths)
+    if not (workflow or pipeline):
+        model_legs = _composite_model_legs(f, raw)
+        if model_legs:
+            buckets.agents.append(f"{f.path}: {'; '.join(model_legs)}")
+        return
+    new, old = f.paths[0], f.paths[-1]
+    if new != old and not (is_workflow_path(old) or glob_match(_PIPELINE_CONFIG, old)):
+        buckets.charges.append(f"{f.path}: renamed or copied from {old}")
+        return
+    if not isinstance(patch, str) or _patch_lines(patch) is None:
+        buckets.charges.append(f"{f.path}: no patch to read")
+        return
+    if workflow:
+        charge = _inspect_workflow_patch(f, raw, inp, texts, buckets)
         if charge:
-            charges.append(f"{f.path}: {'; '.join(charge)}")
+            buckets.charges.append(f"{f.path}: {'; '.join(charge)}")
+    else:
+        spend = _unsafe_pipeline_lines(patch)
         if spend:
-            spends.append(f"{f.path}: {'; '.join(spend)}")
-    reasons = []
-    if charges and not inp.cost_decision:
+            buckets.spends.append(f"{f.path}: {'; '.join(spend)}")
+
+
+def _build_cost_reasons(inp: RiskInput, buckets: _CostBuckets) -> list[Reason]:
+    reasons: list[Reason] = []
+    if buckets.charges and not inp.cost_decision:
         hint = _decision_record_hint()
         row_clause = (
             f"link its row in the owner-decisions record ({hint}) and " if hint else ""
         )
-        detail = "; ".join(charges) + (
+        detail = "; ".join(buckets.charges) + (
             "; cite the owner's `**Decision recorded.** Cost:` comment on the "
             "closing issue or this pull request in the body to clear it; the "
             f"comment must {row_clause}"
             'quote the owner as `verbatim: "<his words>"`'
         )
         reasons.append(Reason(COST_CODE, Risk.HIGH, detail))
-    if spends:
-        detail = "; ".join(spends) + "; subscription or prepaid spend, reported only"
+    if buckets.spends:
+        detail = (
+            "; ".join(buckets.spends) + "; subscription or prepaid spend, reported only"
+        )
         reasons.append(Reason(COST_FINDING_CODE, Risk.MED, detail))
     for code, found in (
-        (SECRET_EXPOSURE_CODE, secrets),
-        (AGENT_SURFACE_CODE, agents),
-        (PERMISSION_WIDENING_CODE, widenings),
-        (PRIVILEGED_TRIGGER_CODE, privileged),
+        (SECRET_EXPOSURE_CODE, buckets.secrets),
+        (AGENT_SURFACE_CODE, buckets.agents),
+        (PERMISSION_WIDENING_CODE, buckets.widenings),
+        (PRIVILEGED_TRIGGER_CODE, buckets.privileged),
     ):
         if found:
             reasons.append(Reason(code, Risk.HIGH, "; ".join(found)))
     return reasons
+
+
+def _cost_reasons(
+    inp: RiskInput, files: list[_File], raw_files: list[Any]
+) -> list[Reason]:
+    buckets = _CostBuckets()
+    texts = {path: text for path, text in inp.called_texts if isinstance(text, str)}
+    for f, raw in zip(files, raw_files, strict=False):
+        pair = _pair(getattr(raw, "contents", None))
+        if pair is not None and isinstance(pair[1], str):
+            texts[f.path] = pair[1]
+    for f, raw in zip(files, raw_files, strict=False):
+        _inspect_cost_file(f, raw, inp, texts, buckets)
+    return _build_cost_reasons(inp, buckets)
 
 
 LONG_LINE_BYTES = 1800
@@ -2212,11 +2553,28 @@ def _unread_content(changed: Any) -> str | None:
     return "no patch, and its mode gains execute; a person reads it"
 
 
+def _unread_patch_reasons(files: list[_File], raw_files: list[Any]) -> list[Reason]:
+    unread: dict[str, str | None] = {}
+    for f, raw in zip(files, raw_files, strict=False):
+        if f.has_patch is False:
+            media = f.path.casefold().endswith(MEDIA_SUFFIXES)
+            read = getattr(raw, "diff_read", None) is True
+            unread[f.path] = unread.get(f.path) or (
+                None if media or read else _unread_content(raw)
+            )
+    return [
+        Reason(f"no-patch:{path}", Risk.MED, "no patch: line counts unknown")
+        if detail is None
+        else Reason(f"{UNREVIEWED_PATCH_PREFIX}{path}", Risk.HIGH, detail)
+        for path, detail in unread.items()
+    ]
+
+
 def _size_reasons(
     inp: RiskInput, files: list[_File] | None, raw_files: list[Any]
 ) -> list[Reason]:
-    reasons = []
-    incomplete = []
+    reasons: list[Reason] = []
+    incomplete: list[str] = []
     if files is None:
         incomplete.append(f"file listing unreadable: {_show(inp.files)}")
         files = []
@@ -2238,7 +2596,7 @@ def _size_reasons(
         reasons.append(
             Reason("lines-over", Risk.MED, f"limit unreadable: {_show(limit)}")
         )
-    elif lines > limit:
+    elif isinstance(limit, int) and lines > limit:
         reasons.append(Reason("lines-over", Risk.MED, f"{lines} > {limit}"))
     cap = inp.max_changed_files
     if cap is not None and not _is_count(cap):
@@ -2247,23 +2605,7 @@ def _size_reasons(
         )
     elif cap is not None and len(files) > cap:
         reasons.append(Reason("files-over", Risk.MED, f"{len(files)} > {cap}"))
-    unread: dict[str, str | None] = {}
-    for f, raw in zip(files, raw_files):
-        if f.has_patch is False:
-            media = f.path.casefold().endswith(MEDIA_SUFFIXES)
-            read = getattr(raw, "diff_read", None) is True
-            unread[f.path] = unread.get(f.path) or (
-                None if media or read else _unread_content(raw)
-            )
-    for path, detail in unread.items():
-        if detail is None:
-            reasons.append(
-                Reason(f"no-patch:{path}", Risk.MED, "no patch: line counts unknown")
-            )
-        else:
-            reasons.append(
-                Reason(f"{UNREVIEWED_PATCH_PREFIX}{path}", Risk.HIGH, detail)
-            )
+    reasons.extend(_unread_patch_reasons(files, raw_files))
     return reasons
 
 
@@ -2297,9 +2639,58 @@ def security_review_clean(raw_lanes: Any) -> bool:
     )
 
 
+def _unbound_lane_reasons(
+    name: str, lane: Any, finding_code: str, finding_severity: Risk
+) -> list[Reason]:
+    count = blocking(lane)
+    unbound_reason = getattr(lane, "unbound_reason", None)
+    bound = getattr(lane, "bound", None) is True
+    parts: list[str] = [] if bound else ["not bound"]
+    if isinstance(unbound_reason, str) and unbound_reason:
+        parts.append(unbound_reason)
+        if unbound_reason == RERUN_NOT_ALLOWED:
+            parts.append(RERUN_NOT_ALLOWED_FIX)
+    elif unbound_reason is not None:
+        parts.append(f"unbound_reason {_show(unbound_reason)}")
+    if bound and not _is_count(count):
+        parts.append(f"open_findings {_show(count)}")
+    reasons = [Reason(f"evidence-unbound:{name}", Risk.MED, ": ".join(parts))]
+    if name == _HOLDING_LANE and _is_count(count) and count > 0:
+        detail = f"{count} open, evidence unbound"
+        reasons.append(Reason(finding_code, finding_severity, detail))
+    return reasons
+
+
+def _one_lane_reasons(
+    name: str, finding_code: str, finding_severity: Risk, entries: list[Any]
+) -> list[Reason]:
+    if len(entries) != 1:
+        detail = "missing" if not entries else "more than one evidence entry"
+        return [Reason(f"evidence-unbound:{name}", Risk.MED, detail)]
+    lane = entries[0]
+    count = blocking(lane)
+    unbound_reason = getattr(lane, "unbound_reason", None)
+    bound = getattr(lane, "bound", None) is True
+    if not bound or unbound_reason is not None or not _is_count(count):
+        return _unbound_lane_reasons(name, lane, finding_code, finding_severity)
+    total = getattr(lane, "open_findings", None)
+    if name != _HOLDING_LANE:
+        seen = total if _is_count(total) else count
+        if isinstance(seen, int) and seen > 0:
+            return [Reason(finding_code, Risk.MED, f"{seen} open, reported only")]
+        return []
+    reasons: list[Reason] = []
+    if count > 0:
+        reasons.append(Reason(finding_code, finding_severity, f"{count} open"))
+    if _is_count(total) and total > count:
+        detail = f"{total - count} open below CRITICAL, reported only"
+        reasons.append(Reason(REPORTED_SECURITY_CODE, Risk.MED, detail))
+    return reasons
+
+
 def _lane_reasons(raw_lanes: Any) -> list[Reason]:
     lanes = _sequence(raw_lanes) or ()
-    reasons = []
+    reasons: list[Reason] = []
     names = [getattr(lane, "lane", None) for lane in lanes]
     unknown = [
         _show(name) for name in names if not (isinstance(name, str) and name in LANES)
@@ -2308,44 +2699,7 @@ def _lane_reasons(raw_lanes: Any) -> list[Reason]:
         reasons.append(Reason("evidence-unbound:unknown", Risk.MED, ", ".join(unknown)))
     for name, (finding_code, finding_severity) in LANES.items():
         entries = [lane for lane in lanes if getattr(lane, "lane", None) == name]
-        if len(entries) != 1:
-            detail = "missing" if not entries else "more than one evidence entry"
-            reasons.append(Reason(f"evidence-unbound:{name}", Risk.MED, detail))
-            continue
-        lane = entries[0]
-        count = blocking(lane)
-        unbound_reason = getattr(lane, "unbound_reason", None)
-        bound = getattr(lane, "bound", None) is True
-        if not bound or unbound_reason is not None or not _is_count(count):
-            parts = [] if bound else ["not bound"]
-            if isinstance(unbound_reason, str) and unbound_reason:
-                parts.append(unbound_reason)
-                if unbound_reason == RERUN_NOT_ALLOWED:
-                    parts.append(RERUN_NOT_ALLOWED_FIX)
-            elif unbound_reason is not None:
-                parts.append(f"unbound_reason {_show(unbound_reason)}")
-            if bound and not _is_count(count):
-                parts.append(f"open_findings {_show(count)}")
-            reasons.append(
-                Reason(f"evidence-unbound:{name}", Risk.MED, ": ".join(parts))
-            )
-            if name == _HOLDING_LANE and _is_count(count) and count > 0:
-                detail = f"{count} open, evidence unbound"
-                reasons.append(Reason(finding_code, finding_severity, detail))
-            continue
-        total = getattr(lane, "open_findings", None)
-        if name != _HOLDING_LANE:
-            seen = total if _is_count(total) else count
-            if seen > 0:
-                reasons.append(
-                    Reason(finding_code, Risk.MED, f"{seen} open, reported only")
-                )
-            continue
-        if count > 0:
-            reasons.append(Reason(finding_code, finding_severity, f"{count} open"))
-        if _is_count(total) and total > count:
-            detail = f"{total - count} open below CRITICAL, reported only"
-            reasons.append(Reason(REPORTED_SECURITY_CODE, Risk.MED, detail))
+        reasons.extend(_one_lane_reasons(name, finding_code, finding_severity, entries))
     return reasons
 
 

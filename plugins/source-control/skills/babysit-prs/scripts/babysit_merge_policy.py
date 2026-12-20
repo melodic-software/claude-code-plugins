@@ -215,6 +215,7 @@ from babysit_merge_policy_files import _text_at as _text_at
 from babysit_merge_policy_files import _tree_entries as _tree_entries
 from babysit_merge_policy_files import _tree_modes as _tree_modes
 from babysit_merge_policy_files import author_reviewed_paths as author_reviewed_paths
+from babysit_merge_policy_files import called_texts as called_texts
 from babysit_merge_policy_files import changed_files as changed_files
 from babysit_merge_policy_files import files_capped as files_capped
 from babysit_merge_policy_files import foreign_paths as foreign_paths

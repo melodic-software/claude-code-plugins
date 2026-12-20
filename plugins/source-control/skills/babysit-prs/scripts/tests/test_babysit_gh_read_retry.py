@@ -66,9 +66,9 @@ class RetryCase(unittest.TestCase):
             self.waits.append(seconds)
             self.now += seconds + self.oversleep
 
-        def fake(argv: list[str], **kwargs: Any) -> subprocess.CompletedProcess[str]:
+        def fake(argv: list[str], options: Any) -> subprocess.CompletedProcess[str]:
             self.sent.append(argv)
-            self.timeouts.append(kwargs["timeout_seconds"])
+            self.timeouts.append(options.timeout_seconds)
             code, stdout, stderr, seconds = self.answers.pop(0)
             self.now += seconds
             return subprocess.CompletedProcess(argv, code, stdout, stderr)

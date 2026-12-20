@@ -13,7 +13,7 @@ import subprocess
 import sys
 import time
 from collections.abc import Iterable, Mapping
-from dataclasses import KW_ONLY, dataclass
+from dataclasses import dataclass
 from typing import Any
 
 import babysit_gh_budget as _budget
@@ -85,23 +85,26 @@ def reset_rate_guard() -> None:
 
 
 @dataclass(frozen=True)
-class _RateEvalRequest:
-    _: KW_ONLY
+class RateResponse:
     url: str
     status: int | None
     headers: Mapping[str, Any]
     body: Any
-    now: float
-    read_floor: float
 
 
-def evaluate_rate_response(**kwargs: Any) -> dict[str, Any]:
+def evaluate_rate_response(
+    response: RateResponse,
+    *,
+    now: float,
+    read_floor: float,
+) -> dict[str, Any]:
     """One response against the decision table: `latched`, `low`, `pool`,
     `reset` (epoch seconds) and `reset_source`. `headers` are lowercase.
     `low` measures the header's remaining against `read_floor` of its limit."""
-    req = _RateEvalRequest(**kwargs)
-    url, status, headers = req.url, req.status, req.headers
-    body, now, read_floor = req.body, req.now, req.read_floor
+    url = response.url
+    status = response.status
+    headers = response.headers
+    body = response.body
     remaining = _int_header(headers, "x-ratelimit-remaining")
     limit = _int_header(headers, "x-ratelimit-limit")
     reset_header = _int_header(headers, "x-ratelimit-reset")
@@ -241,17 +244,18 @@ def _trip(
 
 
 @dataclass(frozen=True)
-class _GuardResponseRequest:
-    limits_pool: str
-    args: list[str]
+class _GuardResponseInput:
     proc: subprocess.CompletedProcess[Any]
     status: int | None
     headers: Mapping[str, str]
-    _: KW_ONLY
     binary: bool
 
 
-def _guard_response(*args: Any, **kwargs: Any) -> None:
+def _guard_response(
+    limits_pool: str,
+    args: list[str],
+    response: _GuardResponseInput,
+) -> None:
     """Record the response's headroom and trip the latch when it shows its
     pool exhausted. A rate-limited failure raises now; a success that spent
     the pool returns its answer, and the next call to the pool raises. Either
@@ -260,13 +264,14 @@ def _guard_response(*args: Any, **kwargs: Any) -> None:
 
     A non-`api` subcommand prints no headers, only gh's message: one naming a
     rate limit reads as a 403 carrying it, which latches every pool."""
-    req = _GuardResponseRequest(*args, **kwargs)
-    limits_pool, args_list, proc = req.limits_pool, req.args, req.proc
-    status, headers, binary = req.status, req.headers, req.binary
+    proc = response.proc
+    status = response.status
+    headers = response.headers
+    binary = response.binary
     limits = pool_limits(limits_pool)
     if isinstance(limits, str):
         raise RateLimitExhausted(ALL_POOLS, None, f"fail closed: {limits}")
-    url, body = _seam._endpoint(args_list), None
+    url, body = _seam._endpoint(args), None
     if proc.returncode != 0:
         text = "" if binary else proc.stdout
         try:
@@ -280,10 +285,7 @@ def _guard_response(*args: Any, **kwargs: Any) -> None:
         if not url and RATE_LIMIT_MESSAGE.search(proc.stderr or ""):
             status = status or 403
     reading = evaluate_rate_response(
-        url=url,
-        status=status,
-        headers=headers,
-        body=body,
+        RateResponse(url=url, status=status, headers=headers, body=body),
         now=time.time(),
         read_floor=limits["read-floor"],
     )
@@ -378,6 +380,8 @@ atexit.register(_exit_red_if_tripped)
 
 __all__ = (
     "RATE_LIMIT_EXIT",
+    "RateResponse",
+    "_GuardResponseInput",
     "_below",
     "_exit_red_if_tripped",
     "_floored",

@@ -235,7 +235,9 @@ def dependabot_eligibility(repo: str, number: int, **kwargs: Any) -> Eligibility
         title = str(opts.pr.get("title") or "")
         body = str(opts.pr.get("body") or "")
         head_ref = str(json_object(opts.pr.get("head")).get("ref") or "")
-        tier = dependabot.classify(title, body, head_ref, ci, commits)
+        tier = dependabot.classify(
+            title, body, head_ref, ci, dependabot.ClassifyContext(commits=commits)
+        )
         files = _commit_files(owner, name)
         refusal = dependabot.commits_refusal(commits, opts.agent_identity)
         if refusal:
@@ -253,8 +255,10 @@ def dependabot_eligibility(repo: str, number: int, **kwargs: Any) -> Eligibility
             body,
             head_ref,
             ci,
-            commits,
-            own=tuple(dependabot.own_globs(p) for p in policies),
+            dependabot.ClassifyContext(
+                commits=commits,
+                own=tuple(dependabot.own_globs(p) for p in policies),
+            ),
         )
         listed = _dependabot_files._review_only(
             repo, opts.pr, tier.updates, paths, policies

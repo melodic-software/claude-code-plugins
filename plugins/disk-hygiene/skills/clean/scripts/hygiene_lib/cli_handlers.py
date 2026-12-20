@@ -111,10 +111,12 @@ def handle_catalog_command(args: argparse.Namespace, snapshot: dict[str, Any]) -
     merged, report = investigated_catalog.sync_catalog(
         snapshot,
         load_json(json_path) if json_path.is_file() else None,
-        findings,
-        answers,
-        args.run_id,
-        positional=catalog_target_is_positional(snapshot),
+        investigated_catalog.SyncInputs(
+            findings=findings,
+            answers=answers,
+            run_id=args.run_id,
+            positional=catalog_target_is_positional(snapshot),
+        ),
     )
     write_text_atomic(json_path, json.dumps(merged, indent=2, sort_keys=True) + "\n")
     write_text_atomic(

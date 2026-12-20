@@ -31,6 +31,7 @@ from babysit_feedback import collect_feedback, human_stop_from_feedback
 from babysit_gh import compare_shows_behind, find_open_prs_for_head_ref
 from babysit_review_trigger import (
     DEFAULT_REVIEW_TRIGGER_CONFIG,
+    ReviewRequestSignals,
     ReviewTriggerConfig,
     classify_review_request,
     issue_comment_database_id,
@@ -409,18 +410,30 @@ def detect_attribution_drift(
     return {"detected": bool(evidence), "evidence": evidence}
 
 
+@dataclass(frozen=True)
+class ClassifyInputs:
+    inline_comments: list[dict[str, Any]] | None = None
+    review_evidence: list[dict[str, str]] | None = None
+    reaction_signals: list[dict[str, str]] | None = None
+    checks: dict[str, Any] | None = None
+
+
+DEFAULT_CLASSIFY_INPUTS = ClassifyInputs()
+
+
 def classify_pr(
     pr: dict[str, Any],
     previous: dict[str, Any] | None,
-    inline_comments: list[dict[str, Any]] | None,
     observed_at: str,
-    review_evidence: list[dict[str, str]] | None = None,
-    reaction_signals: list[dict[str, str]] | None = None,
-    config: ClassifyConfig = DEFAULT_CLASSIFY_CONFIG,
     *,
-    checks: dict[str, Any] | None = None,
+    inputs: ClassifyInputs = DEFAULT_CLASSIFY_INPUTS,
+    config: ClassifyConfig = DEFAULT_CLASSIFY_CONFIG,
 ) -> dict[str, Any]:
-    """`checks` is `classify_checks` of the PR's rollup when the caller already ran it."""
+    """`inputs.checks` is `classify_checks` of the PR's rollup when the caller already ran it."""
+    inline_comments = inputs.inline_comments
+    review_evidence = inputs.review_evidence
+    reaction_signals = inputs.reaction_signals
+    checks = inputs.checks
     quiet_recheck_seconds = validated_max_quiet_recheck_seconds(
         config.max_quiet_recheck_seconds
     )
@@ -474,12 +487,14 @@ def classify_pr(
         gate,
         prev,
         observed_at,
-        review_evidence,
-        reaction_signals,
-        bool(human_stop["required"]),
-        review_trigger_allowed=bool(mutation_policy["review_trigger_allowed"]),
-        branch_behind=branch_freshness["state"] == "behind",
-        config=config.review_trigger,
+        ReviewRequestSignals(
+            review_evidence=review_evidence,
+            reaction_signals=reaction_signals,
+            human_stop_required=bool(human_stop["required"]),
+            review_trigger_allowed=bool(mutation_policy["review_trigger_allowed"]),
+            branch_behind=branch_freshness["state"] == "behind",
+            config=config.review_trigger,
+        ),
     )
     foreign_activity = detect_foreign_activity(pr, prev, config)
     attribution_drift = detect_attribution_drift(pr, prev, config)

@@ -20,7 +20,7 @@ import babysit_merge_policy_types as _types
 import babysit_run_cache as run_cache
 from babysit_merge_policy_demotion import Demotion
 from babysit_merge_policy_queue import AutoMerge
-from babysit_util import is_json_array, json_array, json_object
+from babysit_util import CommandOptions, is_json_array, json_array, json_object
 
 PROMOTION_OPTIONS = (
     "promotion_evidence_binding",
@@ -138,8 +138,7 @@ def worktree_roots(checkout: Path) -> list[str] | None:
     try:
         proc = _gh.run_command(
             ["git", "-C", str(checkout), "worktree", "list", "--porcelain"],
-            allowed_executables=("git",),
-            check=False,
+            CommandOptions(allowed_executables=("git",), check=False),
         )
     except (RuntimeError, ValueError, OSError):
         return None
@@ -179,7 +178,9 @@ def read_promotion(
     if window_start is not None:
         argv += ["--window-start", _window_start(window_start)]
     try:
-        proc = _gh.run_command(argv, allowed_executables=("node",), check=False)
+        proc = _gh.run_command(
+            argv, CommandOptions(allowed_executables=("node",), check=False)
+        )
         result = json_object(json.loads(proc.stdout))
     except (RuntimeError, ValueError, OSError) as exc:
         return Promotion(None, f"resolver-failed: {exc}")

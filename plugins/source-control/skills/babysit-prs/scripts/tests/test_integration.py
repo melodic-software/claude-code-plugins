@@ -53,7 +53,10 @@ def classify(
     comments=(),
 ):
     return delta.classify_pr(
-        pr_view(repo, number, merge_state, comments), None, [], observed
+        pr_view(repo, number, merge_state, comments),
+        None,
+        observed,
+        inputs=delta.ClassifyInputs(inline_comments=[]),
     )
 
 
@@ -193,7 +196,11 @@ class FleetRunResolvesPolicyPerRepo(unittest.TestCase):
             view = pr_view(repo, number, comments=[self.BOT_APPROVAL])
             prs.append(
                 delta.classify_pr(
-                    view, None, [], "2026-07-17T10:00:00+00:00", None, None, config
+                    view,
+                    None,
+                    "2026-07-17T10:00:00+00:00",
+                    inputs=delta.ClassifyInputs(inline_comments=[]),
+                    config=config,
                 )
             )
         by_key = {pr["key"]: pr for pr in prs}

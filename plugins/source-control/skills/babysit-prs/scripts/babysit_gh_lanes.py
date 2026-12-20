@@ -194,30 +194,29 @@ def lane_binding_checker(
 
     return lane_binding.lane_checker(
         pr=number,
-        get_pull=lambda pr: json_object(
-            _api_read(f"repos/{repo}/pulls/{pr}", env_overrides)
-        ),
-        get_run=lambda run_id: json_object(
-            _api_read(f"repos/{repo}/actions/runs/{run_id}", env_overrides)
-        ),
-        list_artifacts=list_artifacts,
-        download=lambda artifact_id: _api_read(
-            f"repos/{repo}/actions/artifacts/{artifact_id}/zip", env_overrides, True
+        api=lane_binding.LaneBindingApi(
+            get_pull=lambda pr: json_object(
+                _api_read(f"repos/{repo}/pulls/{pr}", env_overrides)
+            ),
+            get_run=lambda run_id: json_object(
+                _api_read(f"repos/{repo}/actions/runs/{run_id}", env_overrides)
+            ),
+            list_artifacts=list_artifacts,
+            download=lambda artifact_id: _api_read(
+                f"repos/{repo}/actions/artifacts/{artifact_id}/zip", env_overrides, True
+            ),
         ),
         workflows=workflows,
     )
 
 
 @dataclass(frozen=True)
-class LaneRunsQuery:
-    """Parameters for collecting review-lane runs for one pull request."""
-
-    repo: str
-    number: int
-    head_ref: str
-    lanes: Iterable[tuple[str, tuple[str, ...]]]
+class LaneRunOptions:
     created_at: str = ""
     env_overrides: Mapping[str, str] | None = None
+
+
+DEFAULT_LANE_RUN_OPTIONS = LaneRunOptions()
 
 
 def _needs_job_annotations(
@@ -277,7 +276,13 @@ def _fetch_run_attempts(
     return latest, attempts
 
 
-def collect_lane_runs(*args: Any, **kwargs: Any) -> list[dict[str, Any]]:
+def collect_lane_runs(
+    repo: str,
+    number: int,
+    head_ref: str,
+    lanes: Iterable[tuple[str, tuple[str, ...]]],
+    options: LaneRunOptions = DEFAULT_LANE_RUN_OPTIONS,
+) -> list[dict[str, Any]]:
     """The `runs` input of `babysit_review_evidence.bind()` for one pull request.
 
     `lanes` gives each lane's (caller workflow path, status job names), as
@@ -313,9 +318,8 @@ def collect_lane_runs(*args: Any, **kwargs: Any) -> list[dict[str, Any]]:
     already holds the lanes App token. A carried entry the listing does not
     match, or that is malformed, is read again from GitHub.
     """
-    req = LaneRunsQuery(*args, **kwargs)
-    repo, number, head_ref = req.repo, req.number, req.head_ref
-    lanes, created_at, env = req.lanes, req.created_at, req.env_overrides
+    created_at = options.created_at
+    env = options.env_overrides
 
     def read_all(path: str) -> Any:
         args = ["api", path, "--paginate", "--slurp"]
@@ -381,12 +385,14 @@ def collect_lane_runs(*args: Any, **kwargs: Any) -> list[dict[str, Any]]:
 
 __all__ = (
     "CARRIED_LANE_RUN_SECTION",
+    "DEFAULT_LANE_RUN_OPTIONS",
     "LANE_ANNOTATION_FIELDS",
     "LANE_ATTEMPT_FIELDS",
     "LANE_JOB_FIELDS",
     "LANE_RUN_FORMAT",
     "LANE_RUN_SECTION",
     "RUN_SEARCH_CAP",
+    "LaneRunOptions",
     "_api_read",
     "_pick",
     "_slim_job",

@@ -35,7 +35,7 @@ from pathlib import Path
 from typing import Any
 
 import babysit_merge_policy as merge_policy
-from babysit_util import run_command
+from babysit_util import CommandOptions, run_command
 
 SHA_RE = re.compile(r"[0-9a-f]{40}")
 BRANCH_RE = re.compile(r"[A-Za-z0-9._/-]+")
@@ -104,9 +104,11 @@ def _fetch_commit(root: Path, sha: str) -> bool:
         proc = run_command(
             ["git", "-C", str(root), "fetch", "--quiet", "--no-tags"]
             + ["--no-write-fetch-head", "--no-recurse-submodules", "origin", sha],
-            allowed_executables=("git",),
-            check=False,
-            timeout_seconds=FETCH_TIMEOUT_SECONDS,
+            CommandOptions(
+                allowed_executables=("git",),
+                check=False,
+                timeout_seconds=FETCH_TIMEOUT_SECONDS,
+            ),
         )
     except (RuntimeError, ValueError, OSError):
         return False

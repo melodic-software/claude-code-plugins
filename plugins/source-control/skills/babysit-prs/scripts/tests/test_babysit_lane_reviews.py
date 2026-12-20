@@ -332,7 +332,7 @@ class AWholeReviewClearsTheHold(unittest.TestCase):
 
 
 @dataclasses.dataclass(frozen=True)
-class _CliOpts:
+class _CliSpec:
     head: str = HEAD
     rung: str | None = "C2"
     person: bool = False
@@ -346,17 +346,17 @@ class EvidenceCommandReadsTheRisk(unittest.TestCase):
         risk: str | None,
         **kwargs: Any,
     ) -> dict[str, object]:
-        opts = _CliOpts(**kwargs)
+        spec = _CliSpec(**kwargs)
         out = io.StringIO()
         argv = ["evidence", "--lane-reviews", "--repo", REPO, "--base-sha", BASE]
-        argv += ["--rung", opts.rung] if opts.rung is not None else []
+        argv += ["--rung", spec.rung] if spec.rung is not None else []
         with (
             mock.patch.object(
                 policy_config_read, "read_config_at", return_value=CONFIG
             ),
             mock.patch.object(policy, "with_default_branch", return_value=CONFIG),
             mock.patch.object(
-                policy, "pull_request", return_value=PR | {"head": {"sha": opts.head}}
+                policy, "pull_request", return_value=PR | {"head": {"sha": spec.head}}
             ),
             mock.patch.object(
                 ve.Reader, "evidence", lambda self, _n, _h, pr=None: evidence
@@ -364,7 +364,7 @@ class EvidenceCommandReadsTheRisk(unittest.TestCase):
             mock.patch.object(
                 ve,
                 "lane_risk_refusal",
-                return_value=risk and (risk, opts.person, opts.whole),
+                return_value=risk and (risk, spec.person, spec.whole),
             ) as read,
             contextlib.redirect_stdout(out),
         ):

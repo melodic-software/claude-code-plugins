@@ -349,11 +349,13 @@ def _whole_review_record(
     ):
         return kept, None
     lines, answer = bm.whole_review.request(
-        repo,
+        bm.whole_review.WholeReviewTarget(
+            repo,
+            head,
+            str(pr.get("node_id") or ""),
+            str(inputs.get("identity") or ""),
+        ),
         text,
-        head,
-        str(pr.get("node_id") or ""),
-        str(inputs.get("identity") or ""),
         bm._now(),
     )
     return bm.whole_review.with_records(body, lines), answer
@@ -384,14 +386,15 @@ def request_dependabot_rebase(
             f"repos/{repo}/pulls/{number}/commits?per_page=100", f"#{number} commits"
         )
         hold, body, why = bm.dependabot.rebase_request(
-            repo,
-            branch,
-            tip,
+            bm.dependabot.RebaseTarget(repo, branch, tip),
             comments,
             commits,
             lambda ep: bm.gh_json(["api", ep]),
-            identities=(str(inputs.get("identity") or ""),),
-            conflicting=json_object(inputs.get("pr")).get("mergeable_state") == "dirty",
+            bm.dependabot.RebaseOptions(
+                identities=(str(inputs.get("identity") or ""),),
+                conflicting=json_object(inputs.get("pr")).get("mergeable_state")
+                == "dirty",
+            ),
         )
         if body is None:
             inputs_read["rebase"] = why

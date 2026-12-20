@@ -40,12 +40,14 @@ from babysit_gh_budget import gh_call_kind as gh_call_kind
 from babysit_gh_budget import gh_call_summary as gh_call_summary
 from babysit_gh_budget import reset_gh_call_counts as reset_gh_call_counts
 from babysit_gh_lanes import CARRIED_LANE_RUN_SECTION as CARRIED_LANE_RUN_SECTION
+from babysit_gh_lanes import DEFAULT_LANE_RUN_OPTIONS as DEFAULT_LANE_RUN_OPTIONS
 from babysit_gh_lanes import LANE_ANNOTATION_FIELDS as LANE_ANNOTATION_FIELDS
 from babysit_gh_lanes import LANE_ATTEMPT_FIELDS as LANE_ATTEMPT_FIELDS
 from babysit_gh_lanes import LANE_JOB_FIELDS as LANE_JOB_FIELDS
 from babysit_gh_lanes import LANE_RUN_FORMAT as LANE_RUN_FORMAT
 from babysit_gh_lanes import LANE_RUN_SECTION as LANE_RUN_SECTION
 from babysit_gh_lanes import RUN_SEARCH_CAP as RUN_SEARCH_CAP
+from babysit_gh_lanes import LaneRunOptions as LaneRunOptions
 from babysit_gh_lanes import _api_read as _api_read
 from babysit_gh_lanes import _pick as _pick
 from babysit_gh_lanes import _slim_job as _slim_job
@@ -111,10 +113,12 @@ from babysit_gh_pulls import resolve_authors as resolve_authors
 from babysit_gh_pulls import rest_list_prs_for_repo as rest_list_prs_for_repo
 from babysit_gh_pulls import rest_list_repos_for_owner as rest_list_repos_for_owner
 from babysit_gh_rate_guard import RATE_LIMIT_EXIT as RATE_LIMIT_EXIT
+from babysit_gh_rate_guard import RateResponse as RateResponse
 from babysit_gh_rate_guard import _below as _below
 from babysit_gh_rate_guard import _exit_red_if_tripped as _exit_red_if_tripped
 from babysit_gh_rate_guard import _floored as _floored
 from babysit_gh_rate_guard import _guard_response as _guard_response
+from babysit_gh_rate_guard import _GuardResponseInput as _GuardResponseInput
 from babysit_gh_rate_guard import _headroom as _headroom
 from babysit_gh_rate_guard import _headroom_reset as _headroom_reset
 from babysit_gh_rate_guard import _limits as _limits

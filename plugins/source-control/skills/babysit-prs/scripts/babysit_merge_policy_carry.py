@@ -12,7 +12,7 @@ from typing import Any
 import babysit_merge_policy_diff as _diff
 import babysit_merge_policy_gh as _gh
 import babysit_merge_policy_types as _types
-from babysit_util import is_json_array, json_array, json_object
+from babysit_util import CommandOptions, is_json_array, json_array, json_object
 from diff_risk import Floor, glob_match
 
 
@@ -194,11 +194,13 @@ def listed_tip(owner: str, name: str, base: str) -> str | None:
         proc = _gh.run_command(
             ["git", "-c", "credential.helper=", "ls-remote"]
             + [f"https://github.com/{owner}/{name}", head, tag],
-            allowed_executables=("git",),
-            timeout_seconds=_gh.gh_timeout_seconds(),
-            check=False,
-            cwd=tempfile.gettempdir(),
-            env_overrides={"GIT_TERMINAL_PROMPT": "0"},
+            CommandOptions(
+                allowed_executables=("git",),
+                timeout_seconds=_gh.gh_timeout_seconds(),
+                check=False,
+                cwd=tempfile.gettempdir(),
+                env_overrides={"GIT_TERMINAL_PROMPT": "0"},
+            ),
         )
     except (RuntimeError, ValueError, OSError):
         return None

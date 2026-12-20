@@ -173,6 +173,7 @@ def build_and_score_risk(
         pulumi_dirs=d.policy.pulumi_dirs_at(req.repo, req.pr),
         base_sha=base.get("sha"),
         floor_rows=req.config.floor_paths,
+        called_texts=d.policy.called_texts(req.repo, req.pr, files),
         high_floor=req.config.high_path_floor,
         path_holds=req.config.path_holds,
         **lane_kwargs,

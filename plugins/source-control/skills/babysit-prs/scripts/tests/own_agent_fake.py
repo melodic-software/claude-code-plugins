@@ -11,6 +11,7 @@ import json
 import pathlib
 import subprocess
 import sys
+from dataclasses import dataclass
 from typing import Any
 from unittest import mock
 
@@ -104,6 +105,19 @@ def field_event(
     }
 
 
+@dataclass(frozen=True)
+class FakeGitHubState:
+    issue: dict[str, Any]
+    option: int | None
+    events: list[dict[str, Any]]
+    rules: dict[str, Any]
+    fail: str | None
+    config: str
+    comments: list[dict[str, Any]] | None = None
+    issue_events: list[dict[str, Any]] | None = None
+    briefed: list[dict[str, Any]] | None = None
+
+
 class FakeGitHub:
     """Answers the default branch, the trusted-actor list, admission's rules,
     the pipeline config, the issue, its field values and its field events. A
@@ -113,27 +127,16 @@ class FakeGitHub:
     binding: str | None = None
     config_absent = False
 
-    def __init__(
-        self,
-        issue: dict[str, Any],
-        option: int | None,
-        events: list[dict[str, Any]],
-        rules: dict[str, Any],
-        fail: str | None,
-        config: str,
-        comments: list[dict[str, Any]] | None = None,
-        issue_events: list[dict[str, Any]] | None = None,
-        briefed: list[dict[str, Any]] | None = None,
-    ):
-        self.briefed = briefed or []
-        self.comments = comments or []
-        self.issue_events = issue_events or []
-        self.issue = issue
-        self.option = option
-        self.events = events
-        self.rules = rules
-        self.fail = fail
-        self.config = config
+    def __init__(self, state: FakeGitHubState):
+        self.briefed = state.briefed or []
+        self.comments = state.comments or []
+        self.issue_events = state.issue_events or []
+        self.issue = state.issue
+        self.option = state.option
+        self.events = state.events
+        self.rules = state.rules
+        self.fail = state.fail
+        self.config = state.config
         self.reads: dict[str, int] = {}
         self.tokens: dict[str, Any] = {}
 
@@ -290,45 +293,53 @@ def recorded(author: dict[str, Any]) -> dict[str, Any]:
     }
 
 
-def judge(
-    *,
-    author: dict[str, Any] = APP,
-    editor: dict[str, Any] | None = None,
-    body: str = "## Done when\n\n- [ ] The thing is done.\n",
-    labels: list[str] | None = None,
-    labels_total: int | None = None,
-    option: int | None = SMALL,
-    events: list[dict[str, Any]] | None = None,
-    rules: dict[str, Any] | None = None,
-    fail: str | None = None,
-    config: str = CONFIG,
-    identity: str | None = IDENTITY,
-    comments: list[dict[str, Any]] | None = None,
-    issue_events: list[dict[str, Any]] | None = None,
-    briefed: list[dict[str, Any]] | None = None,
-) -> tuple[bool, FakeGitHub]:
-    names = ["source: improvement"] if labels is None else labels
+@dataclass(frozen=True)
+class _JudgeSpec:
+    author: dict[str, Any] | None = None
+    editor: dict[str, Any] | None = None
+    body: str = "## Done when\n\n- [ ] The thing is done.\n"
+    labels: list[str] | None = None
+    labels_total: int | None = None
+    option: int | None = SMALL
+    events: list[dict[str, Any]] | None = None
+    rules: dict[str, Any] | None = None
+    fail: str | None = None
+    config: str = CONFIG
+    identity: str | None = IDENTITY
+    comments: list[dict[str, Any]] | None = None
+    issue_events: list[dict[str, Any]] | None = None
+    briefed: list[dict[str, Any]] | None = None
+
+
+def judge(**kwargs: Any) -> tuple[bool, FakeGitHub]:
+    spec = _JudgeSpec(**kwargs)
+    author = APP if spec.author is None else spec.author
+    names = ["source: improvement"] if spec.labels is None else spec.labels
     issue = {
         "title": "Tidy the thing",
-        "body": body,
+        "body": spec.body,
         "author": author,
-        "lastEditedAt": EDITED if editor else None,
-        "editor": editor,
+        "lastEditedAt": EDITED if spec.editor else None,
+        "editor": spec.editor,
         "labels": {
-            "totalCount": len(names) if labels_total is None else labels_total,
+            "totalCount": len(names)
+            if spec.labels_total is None
+            else spec.labels_total,
             "nodes": [{"name": name} for name in names],
         },
     }
     fake = FakeGitHub(
-        issue,
-        option,
-        [field_event(APP)] if events is None else events,
-        {"task-list": "- [ ] "} if rules is None else rules,
-        fail,
-        config,
-        comments,
-        issue_events,
-        briefed,
+        FakeGitHubState(
+            issue=issue,
+            option=spec.option,
+            events=[field_event(APP)] if spec.events is None else spec.events,
+            rules={"task-list": "- [ ] "} if spec.rules is None else spec.rules,
+            fail=spec.fail,
+            config=spec.config,
+            comments=spec.comments,
+            issue_events=spec.issue_events,
+            briefed=spec.briefed,
+        )
     )
     with (
         mock.patch.dict("os.environ", {}, clear=False) as env,
@@ -337,7 +348,7 @@ def judge(
     ):
         env.pop("BABYSIT_RUN_CACHE", None)
         reader = ve.Reader(
-            REPO, "main", agent_identity=identity, actions_token="actions-token"
+            REPO, "main", agent_identity=spec.identity, actions_token="actions-token"
         )
         return reader._trusted_spec({"linked_issues": [recorded(author)]}), fake
 

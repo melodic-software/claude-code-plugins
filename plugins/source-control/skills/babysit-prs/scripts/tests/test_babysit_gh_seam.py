@@ -16,7 +16,6 @@ import sys
 import tempfile
 import unittest
 from types import SimpleNamespace
-from typing import Any
 from unittest import mock
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent.parent))
@@ -24,6 +23,7 @@ sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent.parent))
 import babysit_gh as gh
 import babysit_gh_seam as gh_seam  # noqa: E402
 import babysit_gh_transport as gh_transport  # noqa: E402
+from babysit_util import CommandOptions  # noqa: E402
 
 READ = ["api", "repos/acme/widgets/pulls/7"]
 SEAM = pathlib.Path(__file__).resolve().parents[4] / "lib" / "gh-reads.sh"
@@ -42,11 +42,13 @@ class SeamCase(unittest.TestCase):
     def setUp(self) -> None:
         gh.reset_rate_guard()
         self.addCleanup(gh.reset_rate_guard)
-        self.calls: list[tuple[list[str], dict[str, Any]]] = []
+        self.calls: list[tuple[list[str], CommandOptions]] = []
         self.answers: list[tuple[int, str, str]] = []
 
-        def fake(argv: list[str], **kwargs: Any) -> subprocess.CompletedProcess[str]:
-            self.calls.append((argv, kwargs))
+        def fake(
+            argv: list[str], options: CommandOptions
+        ) -> subprocess.CompletedProcess[str]:
+            self.calls.append((argv, options))
             code, stdout, stderr = self.answers.pop(0) if self.answers else (0, OK, "")
             return subprocess.CompletedProcess(argv, code, stdout, stderr)
 
@@ -66,18 +68,19 @@ class SeamCase(unittest.TestCase):
 class SeamPath(SeamCase):
     def test_runs_seam_path_agent_side(self) -> None:
         gh.gh_capture(READ)
-        argv, kwargs = self.calls[0]
+        argv, options = self.calls[0]
         self.assertEqual(argv[1], str(SEAM))
         self.assertEqual(argv[2:4], ["api", "-i"])
-        self.assertEqual(tuple(kwargs["allowed_executables"]), (argv[0],))
-        self.assertEqual(kwargs["env_overrides"]["GHX_TAG"], "babysit")
+        self.assertEqual(tuple(options.allowed_executables), (argv[0],))
+        assert options.env_overrides is not None
+        self.assertEqual(options.env_overrides["GHX_TAG"], "babysit")
 
     def test_seam_gets_ghx_bin_resolved_against_the_starting_directory(self) -> None:
         with mock.patch.dict(os.environ, {"GHX_BIN": "tools/ghx"}):
             gh.gh_capture(READ)
-        self.assertTrue(
-            self.calls[0][1]["env_overrides"]["GHX_BIN"].startswith(os.getcwd())
-        )
+        env_overrides = self.calls[0][1].env_overrides
+        assert env_overrides is not None
+        self.assertTrue(env_overrides["GHX_BIN"].startswith(os.getcwd()))
 
     def test_ghx_bin_follows_gh_sh(self) -> None:
         """A bare name or a rooted path stays as given; a relative path gets the
@@ -127,9 +130,9 @@ class SeamPath(SeamCase):
             mock.patch.dict(os.environ, {"RUNNER_TEMP": temp}),
         ):
             gh.gh_capture(READ)
-        argv, kwargs = self.calls[0]
+        argv, options = self.calls[0]
         self.assertEqual(argv[:2], ["gh", "api"])
-        self.assertEqual(tuple(kwargs["allowed_executables"]), ("gh",))
+        self.assertEqual(tuple(options.allowed_executables), ("gh",))
 
 
 class SeamCoolDown(SeamCase):
@@ -179,8 +182,9 @@ class SeamBash(SeamCase):
             mock.patch.dict(os.environ, {"GHX_BIN": "tools\\ghx.exe"}),
         ):
             gh.gh_capture(READ)
-        argv, kwargs = self.calls[-1]
-        bin_ = kwargs["env_overrides"]["GHX_BIN"]
+        argv, options = self.calls[-1]
+        assert options.env_overrides is not None
+        bin_ = options.env_overrides["GHX_BIN"]
         self.assertNotIn("\\", argv[1])
         self.assertTrue(bin_.endswith("/tools/ghx.exe") and "\\" not in bin_, bin_)
 

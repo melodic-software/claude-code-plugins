@@ -14,6 +14,7 @@ from typing import Any
 import diff_risk
 from babysit_gh import (
     GraphQLUnavailableError,
+    LaneRunOptions,
     main_review_critical,
     main_review_stop,
     pull_request_commits_once,
@@ -129,8 +130,10 @@ def lane_evidence(
         [bm.review_evidence.LANES[bm.review_evidence.SEVERITY_LANE]]
         if main
         else bm.review_evidence.LANES.values(),
-        str(req.pr.get("created_at") or ""),
-        read_env,
+        LaneRunOptions(
+            created_at=str(req.pr.get("created_at") or ""),
+            env_overrides=read_env,
+        ),
     )
 
     def human(actor: Any) -> bool:
@@ -157,18 +160,20 @@ def lane_evidence(
         floor=req.floor,
     )
     lanes = bm.review_evidence.bind(
-        head_sha,
-        runs,
-        comments,
-        threads,
-        is_human=human,
-        changed_paths=req.changed_paths,
-        retargeted_at=_retargeted_at(timeline),
-        head_file=head_file,
-        base_sha=base_sha,
-        main_reviews=main_reviews,
-        main_context=main_context,
-        floor=req.floor,
+        bm.review_evidence.BindRequest(
+            head_sha=head_sha,
+            runs=runs,
+            comments=comments,
+            threads=threads,
+            is_human=human,
+            changed_paths=req.changed_paths,
+            retargeted_at=_retargeted_at(timeline),
+            head_file=head_file,
+            base_sha=base_sha,
+            main_reviews=main_reviews,
+            main_context=main_context,
+            floor=req.floor,
+        )
     )
     return lanes, comments
 

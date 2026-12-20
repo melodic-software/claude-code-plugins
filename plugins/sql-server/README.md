@@ -125,8 +125,8 @@ allow-list need not name is `list_databases` on Azure SQL Database, which reads 
 `master` with fixed SQL that takes no caller input. Under `impersonated-reader` that read runs as
 `read.reader` too, so the call fails when that user does not exist in `master`. A refusal or a failed call comes back as a
 tool error (`isError: true`) whose text is the reason, then one JSON line holding a stable `code`
-from the table below, the `environment` when one was resolved, the `phase` for `busy`, `timeout`
-and `unreachable`, and a `next` step. `structuredContent` holds the same fields and the reason as
+from the table below, the `environment` when one was resolved, the `phase` for `busy`,
+`database-unavailable`, `timeout` and `unreachable`, and a `next` step. `structuredContent` holds the same fields and the reason as
 `message`. A `write` that does not commit carries its outcome as the code (see [Writes](#writes)),
 and `auditFailed: true` when the audit sink could not record that outcome.
 
@@ -144,6 +144,7 @@ and `auditFailed: true` when the audit sink could not record that outcome.
 | `config-widening` | apply_config writes only changes that narrow the config in force; a person makes a widening change in the config file by hand and restarts the server (an /mcp reconnect), and when the widening named is a hand edit already in the file and waiting for that restart, restarting first lets the narrowing change apply |
 | `database-not-allowed` | use a database the environment allows; describe_environments lists its names and patterns |
 | `database-required` | name the database in the database argument; describe_environments lists what the environment allows |
+| `database-unavailable` | the database does not exist, is unavailable, or cannot be opened by this login; check list_databases, or wait and retry if the database is temporarily unavailable |
 | `environment-closed` | a config change closed this environment, so it refuses every call until the next server start; an /mcp reconnect serves it from the config file again, and other environments are unaffected |
 | `environment-not-allowed` | use an environment from the allow-list; reaching another takes a registration a person makes |
 | `environment-required` | name one of the allowed environments in the environment argument; describe_environments lists them |
@@ -653,7 +654,8 @@ error retries once on a new connection after `retry.baseDelayMs` (with up to 20%
 its budget; a write never retries. After `breaker.failureThreshold` connect failures in a row an
 environment's breaker fails its calls at once with `unreachable` for `breaker.breakMs`, then lets
 one call try, doubling the break up to `breaker.maxBreakMs` while that call fails. A sign-in one
-database refuses (4060 cannot open database, 40613 database unavailable) leaves the breaker alone,
+database refuses (4060 cannot open database, 40613 database unavailable) reports
+`database-unavailable` and leaves the breaker alone,
 so a dropped database does not hold off reads of the others. `breaker.enabled: false` turns an
 environment's breaker off, so every call tries its connect however many failed before. Every session
 carries the application name `sql-server-plugin (agent session)`, or `connection.appName`, so a

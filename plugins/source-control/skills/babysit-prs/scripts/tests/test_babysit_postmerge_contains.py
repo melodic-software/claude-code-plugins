@@ -354,10 +354,10 @@ class FirstParentChain(unittest.TestCase):
         spawned: list[str] = []
         real = pm.run_command
 
-        def run(args: list[str], **kwargs: object) -> object:
+        def run(args: list[str], options: object) -> object:
             if "merge-base" in args:
                 spawned.append(" ".join(args[-2:]))
-            return real(args, **kwargs)
+            return real(args, options)
 
         for patcher in (
             mock.patch.object(pm, "gh_capture", ApiCompare(self.root)),

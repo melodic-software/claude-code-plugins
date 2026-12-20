@@ -20,7 +20,7 @@ make_repo() {
 
 # shellcheck source=lib/test-helpers.sh
 source "$SCRIPT_DIR/lib/test-helpers.sh"
-EXPECTED_CASES=348
+EXPECTED_CASES=399
 
 assert_eq() {
   if [[ "$2" == "$3" ]]; then pass "$1"; else fail "$1" "$3" "$2"; fi
@@ -1112,7 +1112,7 @@ make_failing_awk() {
   cat >"$1/awk" <<EOF
 #!/usr/bin/env bash
 for a in "\$@"; do
-  if [[ "\$a" == dir=* ]]; then
+  if [[ "\$a" == *scan.awk ]]; then
     n=\$(( \$(cat "$1/calls" 2>/dev/null || echo 0) + 1 ))
     echo "\$n" >"$1/calls"
     if [[ "\$n" -le $2 ]]; then
@@ -1606,6 +1606,287 @@ else
     skip "$name" 'no symlinks or no realpath here'
   done
 fi
+
+FM_ONLY="$TEST_TMPDIR/frontmatter-only.md"
+cat >"$FM_ONLY" <<EOF
+---
+name: em-dash-grader
+pattern: '...${EM}...'
+description: "In order to delve into a vibrant tapestry, it is worth noting."
+---
+# Clean body
+
+Plain prose with no tells.
+EOF
+out="$(bash "$DETECT" "$FM_ONLY" 2>&1)"
+assert_not_contains "frontmatter: pattern with em-dash and slop in YAML frontmatter yields zero findings" "$out" "Finding:"
+assert_contains "frontmatter: frontmatter-only slop reports 0 findings total" "$out" "Summary total: 0 findings across 1 files scanned"
+
+FM_PROSE="$TEST_TMPDIR/frontmatter-prose.md"
+cat >"$FM_PROSE" <<EOF
+---
+name: grader
+pattern: '...${EM}...'
+---
+# Real prose
+
+An em dash ${EM} after frontmatter must fire.
+Written in order to verify post-frontmatter wording.
+EOF
+out="$(bash "$DETECT" "$FM_PROSE" 2>&1)"
+assert_contains "frontmatter: real em-dash after frontmatter still fires at exact line" "$out" "Finding: rule=ai-slop/audit/rule-em-dash file=$FM_PROSE line=7 fired=zero-tolerance"
+assert_contains "frontmatter: real wording tell after frontmatter still fires at exact line" "$out" "Finding: rule=ai-slop/audit/rule-filler-phrases file=$FM_PROSE line=8 fired=filler phrase"
+assert_contains "frontmatter: only post-frontmatter em-dash counts" "$out" "rule=ai-slop/audit/rule-em-dash findings=1 "
+
+FM_DOTS="$TEST_TMPDIR/frontmatter-dots.md"
+cat >"$FM_DOTS" <<EOF
+---
+pattern: '...${EM}...'
+...
+Clean prose after dot-closed frontmatter.
+EOF
+out="$(bash "$DETECT" "$FM_DOTS" 2>&1)"
+assert_not_contains "frontmatter: closing ... delimiter skips YAML frontmatter" "$out" "Finding:"
+
+FM_CRLF="$TEST_TMPDIR/frontmatter-crlf.md"
+awk '{printf "%s\r\n", $0}' >"$FM_CRLF" <<EOF
+---
+pattern: '...${EM}...'
+---
+Prose ${EM} after CRLF frontmatter.
+EOF
+out="$(bash "$DETECT" "$FM_CRLF" 2>&1)"
+assert_contains "frontmatter: CRLF frontmatter skipped and prose after it fires at line 4" "$out" "rule-em-dash file=$FM_CRLF line=4 "
+assert_contains "frontmatter: CRLF frontmatter em-dash not double-counted" "$out" "rule=ai-slop/audit/rule-em-dash findings=1 "
+
+FM_UNCLOSED="$TEST_TMPDIR/frontmatter-unclosed.md"
+cat >"$FM_UNCLOSED" <<EOF
+---
+An em dash ${EM} after an unclosed leading horizontal rule must still fire.
+EOF
+out="$(bash "$DETECT" "$FM_UNCLOSED" 2>&1)"
+assert_contains "frontmatter: unclosed leading --- does not swallow prose" "$out" "Finding: rule=ai-slop/audit/rule-em-dash file=$FM_UNCLOSED line=2 "
+
+FM_MID="$TEST_TMPDIR/frontmatter-mid.md"
+cat >"$FM_MID" <<EOF
+# Heading
+
+---
+An em dash ${EM} between thematic breaks must fire.
+---
+EOF
+out="$(bash "$DETECT" "$FM_MID" 2>&1)"
+assert_contains "frontmatter: mid-file --- thematic breaks do not hide prose" "$out" "Finding: rule=ai-slop/audit/rule-em-dash file=$FM_MID line=4 "
+
+FM_REPO="$TEST_TMPDIR/fm-json-repo"
+make_repo "$FM_REPO"
+cp "$FM_ONLY" "$FM_REPO/fm-only.md"
+cp "$FM_PROSE" "$FM_REPO/fm-prose.md"
+git -C "$FM_REPO" add fm-only.md fm-prose.md
+fm_json="$(cd "$HOTHER" && bash "$DETECT" --repo "$FM_REPO" --json --unattended 2>/dev/null)"
+assert_handoff_valid "frontmatter --json: envelope validates" "$fm_json"
+assert_jq "frontmatter --json: only post-frontmatter findings emitted with exact line" "fm-prose.md:7,fm-prose.md:8" \
+  '[.candidates[] | "\(.locations[0].path):\(.locations[0].line)"] | join(",")' "$fm_json"
+
+EX_REPO="$TEST_TMPDIR/default-excl-repo"
+make_repo "$EX_REPO"
+mkdir -p "$EX_REPO/evals" "$EX_REPO/plugins/demo/evals/cases" "$EX_REPO/fixtures" "$EX_REPO/tests/fixtures/nested" "$EX_REPO/docs" "$EX_REPO/my-evals"
+printf 'Root eval %s dash.\n' "$EM" >"$EX_REPO/evals/root-case.md"
+printf 'Nested eval %s dash.\n' "$EM" >"$EX_REPO/plugins/demo/evals/cases/case.md"
+printf 'Root fixture %s dash.\n' "$EM" >"$EX_REPO/fixtures/root-fix.md"
+printf 'Nested fixture %s dash.\n' "$EM" >"$EX_REPO/tests/fixtures/nested/sample.md"
+printf 'Real prose %s dash.\n' "$EM" >"$EX_REPO/docs/guide.md"
+printf 'Near-miss dir %s dash.\n' "$EM" >"$EX_REPO/my-evals/note.md"
+git -C "$EX_REPO" add -A >/dev/null 2>&1
+
+out="$(CLAUDE_PROJECT_DIR="$EX_REPO" bash "$DETECT" --show-config 2>&1)"
+assert_contains "default excluded_paths: --show-config reports default globs" "$out" "Effective: excluded_paths=**/evals/** **/fixtures/** [layer: default]"
+
+out="$(cd "$HOTHER" && bash "$DETECT" --repo "$EX_REPO" 2>&1)"
+assert_not_contains "default excluded_paths: root evals/ yields zero findings" "$out" "Finding: rule=ai-slop/audit/rule-em-dash file=evals/root-case.md"
+assert_not_contains "default excluded_paths: nested evals/ yields zero findings" "$out" "Finding: rule=ai-slop/audit/rule-em-dash file=plugins/demo/evals/cases/case.md"
+assert_not_contains "default excluded_paths: root fixtures/ yields zero findings" "$out" "Finding: rule=ai-slop/audit/rule-em-dash file=fixtures/root-fix.md"
+assert_not_contains "default excluded_paths: nested fixtures/ yields zero findings" "$out" "Finding: rule=ai-slop/audit/rule-em-dash file=tests/fixtures/nested/sample.md"
+assert_contains "default excluded_paths: excluded evals/ path is declined as excluded-glob" "$out" "Declined: file=plugins/demo/evals/cases/case.md cause=excluded-glob"
+assert_contains "default excluded_paths: non-excluded docs/ prose still fires" "$out" "Finding: rule=ai-slop/audit/rule-em-dash file=docs/guide.md"
+assert_contains "default excluded_paths: near-miss my-evals/ dir still fires" "$out" "Finding: rule=ai-slop/audit/rule-em-dash file=my-evals/note.md"
+assert_contains "default excluded_paths: 2 scanned and 4 declined" "$out" "2 findings across 2 files scanned (4 files declined)"
+
+out="$(cd "$HOTHER" && bash "$DETECT" --repo "$EX_REPO" evals/root-case.md 2>&1)"
+assert_contains "default excluded_paths: relative root evals/ target is declined" "$out" "Declined: file=evals/root-case.md cause=excluded-glob"
+
+listed="$(cd "$HOTHER" && bash "$DETECT" --repo "$EX_REPO" --list-targets 2>/dev/null)"
+assert_not_contains "default excluded_paths: --list-targets omits evals/" "$listed" "evals/root-case.md"
+assert_not_contains "default excluded_paths: --list-targets omits fixtures/" "$listed" "fixtures/root-fix.md"
+
+mkdir -p "$EX_REPO/docs/conventions"
+printf 'excluded_paths: []\n' >"$EX_REPO/docs/conventions/ai-slop.yaml"
+out="$(cd "$HOTHER" && bash "$DETECT" --repo "$EX_REPO" 2>&1)"
+assert_contains "default excluded_paths override: empty excluded_paths re-includes evals/ and fixtures/" "$out" "6 findings across 6 files scanned (0 files declined)"
+assert_contains "default excluded_paths override: re-included evals/ fires" "$out" "Finding: rule=ai-slop/audit/rule-em-dash file=plugins/demo/evals/cases/case.md"
+assert_contains "default excluded_paths override: re-included fixtures/ fires" "$out" "Finding: rule=ai-slop/audit/rule-em-dash file=tests/fixtures/nested/sample.md"
+
+TMP_SPY_BIN="$TEST_TMPDIR/bin-mktemp-spy"
+TMP_WATCH="$TEST_TMPDIR/scan-tmpdir"
+mkdir -p "$TMP_SPY_BIN" "$TMP_WATCH"
+REAL_MKTEMP="$(command -v mktemp)"
+REAL_GREP="$(command -v grep)"
+cat >"$TMP_SPY_BIN/mktemp" <<EOF
+#!/usr/bin/env bash
+printf '%s\n' "\$*" >>"$TMP_SPY_BIN/mktemp_calls"
+exec "$REAL_MKTEMP" "\$@"
+EOF
+cat >"$TMP_SPY_BIN/grep" <<EOF
+#!/usr/bin/env bash
+for a in "\$@"; do
+  if [[ "\$a" == "-r" ]]; then
+    printf '1\n' >>"$TMP_SPY_BIN/grep_r_calls"
+    break
+  fi
+done
+exec "$REAL_GREP" "\$@"
+EOF
+chmod +x "$TMP_SPY_BIN/mktemp" "$TMP_SPY_BIN/grep"
+BATCH_REPO="$TEST_TMPDIR/batch-repo"
+make_repo "$BATCH_REPO"
+mkdir -p "$BATCH_REPO/docs"
+for i in $(seq 1 50); do
+  printf '# Doc %d\n\nClean prose line %d.\n' "$i" "$i" >"$BATCH_REPO/docs/doc-$i.md"
+done
+printf '# Slop\n\nAn em dash %s here.\n' "$EM" >"$BATCH_REPO/docs/slop.md"
+git -C "$BATCH_REPO" add docs
+batch_json="$(cd "$HOTHER" && TMPDIR="$TMP_WATCH" PATH="$TMP_SPY_BIN:$PATH" bash "$DETECT" --repo "$BATCH_REPO" --json --unattended 2>/dev/null)"
+batch_rc=$?
+mktemp_calls=0
+scan_dir_calls=0
+if [[ -f "$TMP_SPY_BIN/mktemp_calls" ]]; then
+  mktemp_calls="$(wc -l <"$TMP_SPY_BIN/mktemp_calls" | tr -d ' ')"
+  scan_dir_calls="$(grep -c 'ai-slop-detect' "$TMP_SPY_BIN/mktemp_calls" || true)"
+fi
+grep_r_calls=0
+if [[ -f "$TMP_SPY_BIN/grep_r_calls" ]]; then
+  grep_r_calls="$(wc -l <"$TMP_SPY_BIN/grep_r_calls" | tr -d ' ')"
+fi
+leftover_tmp="$(find "$TMP_WATCH" -mindepth 1 | wc -l | tr -d ' ')"
+assert_exit "single-pass batch: 51-file repo exits 0" 0 "$batch_rc"
+assert_handoff_valid "single-pass batch: JSON envelope validates" "$batch_json"
+assert_jq "single-pass batch: reports the one finding" "1" '.candidates | length' "$batch_json"
+assert_eq "single-pass batch: no per-file temp scan directory created" "0" "$scan_dir_calls"
+assert_eq "single-pass batch: no grep -r fan-out passes run" "0" "$grep_r_calls"
+if [[ "$mktemp_calls" -le 2 ]]; then
+  pass "single-pass batch: at most a handful of temp creations (mktemp calls=$mktemp_calls)"
+else
+  fail "single-pass batch: at most a handful of temp creations" "<= 2 mktemp calls" "$mktemp_calls"
+fi
+assert_eq "single-pass batch: no leftover files in TMPDIR" "0" "$leftover_tmp"
+
+OUTSIDE_SECRET="$TEST_TMPDIR/outside-secret.md"
+printf '# Secret\n\nSensitive em dash %s LEAKED_SECRET_TOKEN here.\n' "$EM" >"$OUTSIDE_SECRET"
+OUTROOT_REPO="$TEST_TMPDIR/out-of-root-git-repo"
+make_repo "$OUTROOT_REPO"
+printf '# Regular\n\nClean prose line.\n' >"$OUTROOT_REPO/a.md"
+ln -s "$OUTSIDE_SECRET" "$OUTROOT_REPO/link.md"
+git -C "$OUTROOT_REPO" add a.md link.md
+out_symlink="$(cd "$HOTHER" && bash "$DETECT" "$OUTROOT_REPO" 2>&1)"
+assert_not_contains "symlink guard: out-of-root symlink after regular file does not leak target" "$out_symlink" "LEAKED_SECRET_TOKEN"
+
+NESTED_PARENT="$TEST_TMPDIR/nested-outer-repo"
+make_repo "$NESTED_PARENT"
+NESTED_SUB="$NESTED_PARENT/sub"
+make_repo "$NESTED_SUB"
+printf '# Sub Regular\n\nClean prose.\n' >"$NESTED_SUB/a.md"
+ln -s "$OUTSIDE_SECRET" "$NESTED_SUB/link.md"
+git -C "$NESTED_SUB" add a.md link.md
+out_nested="$(cd "$HOTHER" && bash "$DETECT" "$NESTED_PARENT" 2>&1)"
+assert_not_contains "symlink guard: nested git repo symlink does not leak target" "$out_nested" "LEAKED_SECRET_TOKEN"
+
+FIXTURE_PARENT_REPO="$TEST_TMPDIR/fixtures/myrepo"
+make_repo "$FIXTURE_PARENT_REPO"
+mkdir -p "$FIXTURE_PARENT_REPO/docs"
+printf '# Guide\n\nAn em dash %s here.\n' "$EM" >"$FIXTURE_PARENT_REPO/docs/guide.md"
+git -C "$FIXTURE_PARENT_REPO" add docs/guide.md
+out_fixture_parent="$(cd "$HOTHER" && bash "$DETECT" --repo "$FIXTURE_PARENT_REPO" 2>&1)"
+rc_fixture_parent=$?
+assert_exit "default excluded_paths: repo under fixtures/ ancestor exits 0" 0 "$rc_fixture_parent"
+assert_contains "default excluded_paths: repo under fixtures/ ancestor still scans docs/guide.md" "$out_fixture_parent" "Finding: rule=ai-slop/audit/rule-em-dash file=docs/guide.md"
+
+UNMATCHED_REPO="$TEST_TMPDIR/unmatched-glob-repo"
+make_repo "$UNMATCHED_REPO"
+mkdir -p "$UNMATCHED_REPO/docs/[draft" "$UNMATCHED_REPO/docs/conventions"
+printf 'excluded_paths:\n  - "docs/[draft/*.md"\n' >"$UNMATCHED_REPO/docs/conventions/ai-slop.yaml"
+printf '# Draft\n\nAn em dash %s here.\n' "$EM" >"$UNMATCHED_REPO/docs/[draft/wip.md"
+printf '# Guide\n\nAn em dash %s here.\n' "$EM" >"$UNMATCHED_REPO/docs/guide.md"
+git -C "$UNMATCHED_REPO" add -A >/dev/null 2>&1
+out="$(cd "$HOTHER" && bash "$DETECT" --repo "$UNMATCHED_REPO" 2>&1)"
+rc=$?
+assert_exit "unmatched bracket glob: scan exits 0" 0 "$rc"
+assert_contains "unmatched bracket glob: literal [ path is declined" "$out" "Declined: file=docs/[draft/wip.md cause=excluded-glob"
+assert_contains "unmatched bracket glob: non-excluded file still reports finding" "$out" "Finding: rule=ai-slop/audit/rule-em-dash file=docs/guide.md"
+
+CI_ERE_REPO="$TEST_TMPDIR/ci-ere-repo"
+make_repo "$CI_ERE_REPO"
+mkdir -p "$CI_ERE_REPO/docs/conventions"
+printf 'phrase_add:\n  - "[[:upper:]]{4} magic"\n' >"$CI_ERE_REPO/docs/conventions/ai-slop.yaml"
+printf '# Case test\n\nLine with ABCD magic here.\nLine with abcd magic here.\nLine with 1234 magic here.\n' >"$CI_ERE_REPO/docs/sample.md"
+git -C "$CI_ERE_REPO" add -A >/dev/null 2>&1
+out="$(cd "$HOTHER" && bash "$DETECT" --repo "$CI_ERE_REPO" 2>&1)"
+rc=$?
+assert_exit "phrase_add [[:upper:]]: scan exits 0" 0 "$rc"
+assert_contains "phrase_add [[:upper:]]: matches uppercase ABCD magic" "$out" "Finding: rule=ai-slop/audit/rule-model-era-phrases file=docs/sample.md line=3"
+assert_contains "phrase_add [[:upper:]]: matches lowercase abcd magic" "$out" "Finding: rule=ai-slop/audit/rule-model-era-phrases file=docs/sample.md line=4"
+assert_not_contains "phrase_add [[:upper:]]: does not match digits 1234 magic" "$out" "line=5"
+
+BS_REPO="$TEST_TMPDIR/json-backslash-repo"
+make_repo "$BS_REPO"
+printf '# Windows paths\n\nPath C:\\Temp\\demo with \\"quoted\\" text %s check.\n' "$EM" >"$BS_REPO/win.md"
+git -C "$BS_REPO" add win.md
+bs_json="$(cd "$HOTHER" && bash "$DETECT" --repo "$BS_REPO" --json --unattended 2>/dev/null)"
+assert_handoff_valid "json_escape: backslash and quote excerpt produces valid handoff envelope" "$bs_json"
+assert_jq "json_escape: excerpt preserves literal backslashes and escaped quote" \
+  "Path C:\\Temp\\demo with \\\"quoted\\\" text ${EM} check." \
+  '.candidates[0].metrics.excerpt' "$bs_json"
+assert_jq "json_escape: evidence preserves literal Windows path" \
+  "true" \
+  '.candidates[0].evidence | contains("C:\\Temp\\demo")' "$bs_json"
+
+PARITY_REPO="$TEST_TMPDIR/glob-parity-repo"
+make_repo "$PARITY_REPO"
+mkdir -p "$PARITY_REPO/docs/conventions" "$PARITY_REPO/nested" "$PARITY_REPO/sub/nested" \
+  "$PARITY_REPO/docs/[draft" "$PARITY_REPO/abs" "$PARITY_REPO/keep"
+cat >"$PARITY_REPO/docs/conventions/ai-slop.yaml" <<EOF
+excluded_paths:
+  - "**/nested/**"
+  - "docs/doc-?.md"
+  - "docs/v[0-9].md"
+  - "docs/x[!0-9].md"
+  - "docs/c[[:digit:]].md"
+  - "docs/a+b(1).md"
+  - "docs/[draft/*.md"
+  - 'docs/lit\[1\].md'
+  - "${PARITY_REPO}/abs/*.md"
+EOF
+for rel in \
+  nested/a.md sub/nested/b.md \
+  docs/doc-1.md docs/doc-10.md \
+  docs/v3.md docs/va.md \
+  docs/xa.md docs/x5.md \
+  docs/c7.md docs/cz.md \
+  'docs/a+b(1).md' docs/aaab1.md \
+  'docs/[draft/wip.md' \
+  'docs/lit[1].md' docs/lit1.md \
+  abs/hit.md keep/ok.md; do
+  printf '# Title\n\nAn em dash %s here.\n' "$EM" >"$PARITY_REPO/$rel"
+done
+git -C "$PARITY_REPO" add -A >/dev/null 2>&1
+parity_listed="$(cd "$HOTHER" && bash "$DETECT" --repo "$PARITY_REPO" --list-targets 2>/dev/null | cut -f1 | LC_ALL=C sort)"
+parity_scan="$(cd "$HOTHER" && bash "$DETECT" --repo "$PARITY_REPO" 2>&1)"
+parity_scanned="$(printf '%s\n' "$parity_scan" | awk '/^Finding: / { for (i = 1; i <= NF; i++) if ($i ~ /^file=/) { sub(/^file=/, "", $i); print $i } }' | LC_ALL=C sort -u)"
+parity_declined="$(printf '%s\n' "$parity_scan" | awk '/^Declined: .* cause=excluded-glob$/ { for (i = 1; i <= NF; i++) if ($i ~ /^file=/) { sub(/^file=/, "", $i); print $i } }' | LC_ALL=C sort -u)"
+expected_parity_included="$(printf '%s\n' docs/aaab1.md docs/cz.md docs/doc-10.md docs/lit1.md docs/va.md docs/x5.md keep/ok.md | LC_ALL=C sort)"
+expected_parity_declined="$(printf '%s\n' abs/hit.md 'docs/[draft/wip.md' 'docs/a+b(1).md' docs/c7.md docs/doc-1.md 'docs/lit[1].md' docs/v3.md docs/xa.md nested/a.md sub/nested/b.md | LC_ALL=C sort)"
+assert_eq "glob parity: --list-targets (bash) and scan (awk) agree on included files" "$parity_listed" "$parity_scanned"
+assert_eq "glob parity: excluded set matches bash and awk globs" "$expected_parity_declined" "$parity_declined"
+assert_eq "glob parity: included set matches non-excluded files" "$expected_parity_included" "$parity_scanned"
 
 echo
 TOTAL=$((CASE_NUM + SKIPPED))

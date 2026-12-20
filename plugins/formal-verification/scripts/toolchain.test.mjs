@@ -6,7 +6,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
-import { download, install, javaMajor, release, within } from "./toolchain.mjs";
+import { download, inspectModelChecker, install, javaMajor, release, within } from "./toolchain.mjs";
 
 const here = fileURLToPath(new URL(".", import.meta.url));
 const toolchain = join(here, "toolchain.mjs");
@@ -280,6 +280,32 @@ test("download refuses a body over the size cap, by header and by bytes read", a
     /is larger than 10 bytes; nothing was kept/,
   );
   assert.deepEqual(readdirSync(dir), []);
+});
+
+test("check-jar checks only the model checker jar from --jar or --data-dir", () => {
+  const empty = fresh("empty");
+  const missing = run(toolchain, ["check-jar", "--data-dir", empty, "--jar", "${user_config.model_checker_jar}", "--project-dir", project()]);
+  assert.equal(missing.status, 1);
+  assert.match(missing.stdout, /^FAIL\tmodel-checker\t/);
+
+  const jar = join(fresh("jar"), "tla2tools.jar");
+  writeFileSync(jar, JAR);
+  const viaJar = run(toolchain, ["check-jar", "--data-dir", "", "--jar", jar, "--project-dir", ""]);
+  assert.equal(viaJar.status, 0, viaJar.stderr);
+  assert.equal(viaJar.stdout.trim(), `PASS\tmodel-checker\t${jar}`);
+
+  const data = fresh("data-jar");
+  const installed = join(data, "toolchain", "tla2tools-9.9.9.jar");
+  mkdirSync(join(data, "toolchain"), { recursive: true });
+  writeFileSync(installed, JAR);
+  const ok = inspectModelChecker({ dataDir: data, jar: null, settings: pinned, releases: releases() });
+  assert.equal(ok.status, "PASS");
+  assert.equal(ok.detail, installed);
+
+  writeFileSync(installed, "tampered");
+  const bad = inspectModelChecker({ dataDir: data, jar: null, settings: pinned, releases: releases() });
+  assert.equal(bad.status, "FAIL");
+  assert.match(bad.detail, /does not match the pinned sha256/);
 });
 
 test("download stops at its timeout", async () => {

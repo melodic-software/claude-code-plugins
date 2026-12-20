@@ -45,7 +45,8 @@ const labelNames = (labels) =>
 
 export function collapseStatus(labels, config) {
   const names = labelNames(labels);
-  return config.order.find((state) => config.labels[state].some((label) => names.has(fold(label)))) ?? config.order.at(-1);
+  const labelMap = config.labels ?? Object.fromEntries(Object.values(config.options).map((state) => [state, [state]]));
+  return config.order.find((state) => (labelMap[state] ?? []).some((label) => names.has(fold(label)))) ?? config.order.at(-1);
 }
 
 export function statusOption(state, config) {
@@ -153,19 +154,21 @@ export function checkStatus(config, dimensions) {
   if (twice !== undefined) {
     reject(` maps two options to \`${twice}\``);
   }
-  for (const state of Object.keys(config.labels)) {
-    if (!states.includes(state)) {
-      reject(`.labels names \`${state}\`, which no option maps`);
+  if (config.labels !== undefined) {
+    for (const state of Object.keys(config.labels)) {
+      if (!states.includes(state)) {
+        reject(`.labels names \`${state}\`, which no option maps`);
+      }
     }
-  }
-  const missing = states.find((state) => !(config.labels[state]?.length > 0));
-  if (missing !== undefined) {
-    reject(`.labels gives \`${missing}\` no label`);
-  }
-  const labels = states.flatMap((state) => config.labels[state].map(fold));
-  const shared = labels.find((label, i) => labels.indexOf(label) !== i);
-  if (shared !== undefined) {
-    reject(`.labels lists \`${shared}\` twice`);
+    const missing = states.find((state) => !(config.labels[state]?.length > 0));
+    if (missing !== undefined) {
+      reject(`.labels gives \`${missing}\` no label`);
+    }
+    const labels = states.flatMap((state) => config.labels[state].map(fold));
+    const shared = labels.find((label, i) => labels.indexOf(label) !== i);
+    if (shared !== undefined) {
+      reject(`.labels lists \`${shared}\` twice`);
+    }
   }
   const { order } = config;
   if (order.length !== states.length || states.some((state) => !order.includes(state))) {

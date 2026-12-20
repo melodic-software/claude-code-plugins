@@ -16,6 +16,7 @@ import babysit_merge_policy_gh as _gh
 import babysit_merge_policy_models as _models
 import babysit_merge_policy_types as _types
 from babysit_merge_policy_models import IssueStatusConfig
+from babysit_util import CommandOptions
 from diff_risk import FloorRows, floor_rows
 
 _SHELL_NAMES = frozenset({"bash.exe", "sh.exe", "bash", "sh"})
@@ -171,9 +172,7 @@ def _read_concern_values(
         try:
             proc = run(
                 [bash, "-c", _PARSE_AS_READER, awk, str(document)],
-                allowed_executables=(bash,),
-                check=False,
-                binary=True,
+                CommandOptions(allowed_executables=(bash,), check=False, binary=True),
             )
         except (RuntimeError, ValueError, OSError) as exc:
             raise _types.PolicyReadError(
@@ -275,14 +274,18 @@ def _parse_status_options(
 def _parse_status_labels_and_order(
     rows: Mapping[str, str], states: list[str]
 ) -> tuple[tuple[tuple[str, tuple[str, ...]], ...], tuple[str, ...]]:
-    if {k.rsplit(".", 1)[0] for k in _status_items(rows, "labels.")} - set(states):
-        raise ValueError("labels names a state no option maps")
-    labels = tuple(
-        (state, tuple(row[""] for row in _status_listed(rows, f"labels.{state}.")))
-        for state in states
-    )
-    if not all(names for _, names in labels):
-        raise ValueError("labels gives a mapped state no label")
+    label_rows = _status_items(rows, "labels.")
+    if label_rows or "labels" in rows:
+        if {k.rsplit(".", 1)[0] for k in label_rows} - set(states):
+            raise ValueError("labels names a state no option maps")
+        labels = tuple(
+            (state, tuple(row[""] for row in _status_listed(rows, f"labels.{state}.")))
+            for state in states
+        )
+        if not all(names for _, names in labels):
+            raise ValueError("labels gives a mapped state no label")
+    else:
+        labels = tuple((state, (state,)) for state in states)
     order = tuple(row[""] for row in _status_listed(rows, "order."))
     if sorted(order) != sorted(states):
         raise ValueError("order must list every mapped state once")
@@ -354,8 +357,7 @@ def yaml_records(text: str) -> dict[str, str]:
             proc = _gh.run_command(
                 [bash, "-c", 'LC_ALL=C exec awk -f "$0" "$1"']
                 + [str(_types.PARSER.with_name("yaml-subset.awk")), str(document)],
-                allowed_executables=(bash,),
-                check=False,
+                CommandOptions(allowed_executables=(bash,), check=False),
             )
         except (RuntimeError, ValueError, OSError) as exc:
             raise _types.PolicyReadError(

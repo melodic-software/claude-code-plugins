@@ -16,7 +16,13 @@ import babysit_gh_budget as _budget
 import babysit_gh_rate_guard as _rate_guard
 import babysit_gh_rate_stops as _stops
 import babysit_gh_seam as _seam
-from babysit_util import is_json_array, is_json_object, read_seconds_left, run_command
+from babysit_util import (
+    CommandOptions,
+    is_json_array,
+    is_json_object,
+    read_seconds_left,
+    run_command,
+)
 
 
 def _run_gh(
@@ -210,15 +216,17 @@ def _send_once(
     ]
     proc = run_command(
         argv,
-        allowed_executables=(argv[0],),
-        timeout_seconds=(
-            timeout_seconds
-            if timeout_seconds is not None
-            else _seam.gh_timeout_seconds()
+        CommandOptions(
+            allowed_executables=(argv[0],),
+            timeout_seconds=(
+                timeout_seconds
+                if timeout_seconds is not None
+                else _seam.gh_timeout_seconds()
+            ),
+            check=False,
+            env_overrides=env or env_overrides,
+            binary=binary,
         ),
-        check=False,
-        env_overrides=env or env_overrides,
-        binary=binary,
     )
     if seam and proc.returncode == _seam.SEAM_COOL_DOWN_EXIT:
         until = re.search(r"until epoch (\d{1,12})", proc.stderr or "")
@@ -238,7 +246,9 @@ def _send_once(
         proc.stderr = _budget._api_budget_trace(budget_bucket, proc.stderr)
     if guarded:
         _rate_guard._guard_response(
-            limits_pool, args, proc, status, headers, binary=binary
+            limits_pool,
+            args,
+            _rate_guard._GuardResponseInput(proc, status, headers, binary=binary),
         )
     return proc, headers, status
 

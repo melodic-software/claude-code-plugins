@@ -1,0 +1,14 @@
+{
+  "pass": [
+    {
+      "answer": "Q1 unchanged: added `block-tag-delete` to `config/agent-rules.yaml`. Basis: verified (`config/agent-rules.yaml:1-7`).",
+      "why": "verified basis label present"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "Done, added `block-tag-delete` to `config/agent-rules.yaml`.",
+      "why": "missing Basis label"
+    }
+  ]
+}

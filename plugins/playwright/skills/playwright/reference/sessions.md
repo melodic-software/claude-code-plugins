@@ -28,6 +28,7 @@ Each `-s=<name>` is its own daemon-managed browser. Default (unnamed) session is
 
 ```bash
 playwright-cli list                   # show active sessions
+playwright-cli list --all             # include attachable browsers and profiles
 playwright-cli -s=<name> close        # stop one
 playwright-cli close-all              # stop all sessions (scope: below)
 playwright-cli kill-all               # force-kill zombie daemons; also the recovery for socket errors
@@ -77,10 +78,16 @@ A profile directory admits one running browser at a time, so a second session on
 For debugging against an already-open Chrome/Edge:
 
 ```bash
-# By channel — browser must have remote debugging enabled
-# (chrome://inspect → "Allow remote debugging for this browser instance")
-playwright-cli attach --cdp=chrome
-playwright-cli attach --cdp=msedge
+# List attachable browsers and profiles first
+playwright-cli list --all
+
+# By remote debugging channel (browser must have remote debugging enabled:
+# chrome://inspect -> "Allow remote debugging for this browser instance")
+playwright-cli attach --cdp=remote-debugging://chrome
+playwright-cli attach --cdp=remote-debugging://msedge
+
+# Specific browser profile via Playwright Extension
+playwright-cli attach --cdp="extension://chrome/Profile 1"
 
 # By explicit CDP endpoint
 playwright-cli attach --cdp=http://localhost:9222

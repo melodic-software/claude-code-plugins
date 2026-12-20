@@ -11,6 +11,7 @@ import pathlib
 import subprocess
 import sys
 import unittest
+from dataclasses import dataclass
 from datetime import datetime, timedelta
 from typing import Any
 from unittest import mock
@@ -42,28 +43,33 @@ PULL = {
 TF = {"filename": "infra/main.tf", "status": "modified", "patch": "@@ -1 +1 @@\n-a\n+b"}
 
 
+@dataclass(frozen=True)
+class _RunSpec:
+    criteria: str = "cost"
+    lane: str = "pr-review-hosted.yml"
+    job: str | None = None
+    notice: str | None = None
+    created: str = "2026-10-22T10:30:00Z"
+    repo: str | None = REPO
+
+
 def _run(
     sha: str,
     at: str = "2026-10-22T11:00:00Z",
-    *,
-    criteria: str = "cost",
-    lane: str = "pr-review-hosted.yml",
-    job: str | None = None,
-    notice: str | None = None,
-    created: str = "2026-10-22T10:30:00Z",
-    repo: str | None = REPO,
+    **kwargs: Any,
 ) -> dict[str, Any]:
+    spec = _RunSpec(**kwargs)
     message = (
-        f"claude-lane-hold lane=claude-review sha={notice or sha} "
-        f"criteria={criteria} label=needs-human"
+        f"claude-lane-hold lane=claude-review sha={spec.notice or sha} "
+        f"criteria={spec.criteria} label=needs-human"
     )
     return {
-        "lane": lane,
+        "lane": spec.lane,
         "sha": sha,
         "at": at,
-        "job": job or CHECKS[lane],
-        "created": created,
-        "repo": repo,
+        "job": spec.job or CHECKS[spec.lane],
+        "created": spec.created,
+        "repo": spec.repo,
         "notes": [{"annotation_level": "notice", "message": message}],
     }
 
@@ -226,28 +232,33 @@ def _comment(**changes: Any) -> dict[str, Any]:
     } | changes
 
 
+@dataclass(frozen=True)
+class _DecideSpec:
+    body: str = f"Closes #40\n\nCost decision: {LINK}\n"
+    comment: dict[str, Any] | None = None
+    status: int = 200
+    permission: str = "admin"
+    edited: Any = None
+    issue: int | None = 40
+    node: Any = ...
+    created: Any = None
+    runs: list[dict[str, Any]] | None = None
+    compares: dict[str, Any] | None = None
+    unreadable: str = ""
+    pull: dict[str, Any] | None = None
+    head: str = HEAD
+    activity: Any = None
+
+
 class CostDecision(unittest.TestCase):
-    def decide(
-        self,
-        *,
-        body: str = f"Closes #40\n\nCost decision: {LINK}\n",
-        comment: dict[str, Any] | None = None,
-        status: int = 200,
-        permission: str = "admin",
-        edited: Any = None,
-        issue: int | None = 40,
-        node: Any = ...,
-        created: Any = None,
-        runs: list[dict[str, Any]] | None = None,
-        compares: dict[str, Any] | None = None,
-        unreadable: str = "",
-        pull: dict[str, Any] | None = None,
-        head: str = HEAD,
-        activity: Any = None,
-    ) -> str | None:
-        created = PR_CREATED if created is None else created
+    def decide(self, **kwargs: Any) -> str | None:
+        spec = _DecideSpec(**kwargs)
+        created = PR_CREATED if spec.created is None else spec.created
         self.lanes = lanes = Lanes(
-            [_run(HEAD)] if runs is None else runs, compares or {}, unreadable, activity
+            [_run(HEAD)] if spec.runs is None else spec.runs,
+            spec.compares or {},
+            spec.unreadable,
+            spec.activity,
         )
         self.reads = lanes.reads
 
@@ -255,9 +266,9 @@ class CostDecision(unittest.TestCase):
             if "/compare/" in endpoint or "/git/ref/" in endpoint:
                 return lanes.get(endpoint, env)
             self.reads.append(endpoint)
-            return status, comment if comment is not None else _comment()
+            return spec.status, spec.comment if spec.comment is not None else _comment()
 
-        answer = {"lastEditedAt": edited} if node is ... else node
+        answer = {"lastEditedAt": spec.edited} if spec.node is ... else spec.node
 
         def graphql(query: str, what: str, **variables: Any) -> dict[str, Any]:
             self.assertEqual(query, policy.COMMENT_EDITED)
@@ -271,11 +282,15 @@ class CostDecision(unittest.TestCase):
         ):
             return policy.cost_decision(
                 REPO,
-                (pull or PULL)
-                | {"body": body, "created_at": created}
-                | ({} if head == HEAD else {"head": {"sha": head, "ref": "fix/cost"}}),
-                issue,
-                permission=lambda login: permission,
+                (spec.pull or PULL)
+                | {"body": spec.body, "created_at": created}
+                | (
+                    {}
+                    if spec.head == HEAD
+                    else {"head": {"sha": spec.head, "ref": "fix/cost"}}
+                ),
+                spec.issue,
+                permission=lambda login: spec.permission,
                 agent_identity=IDENTITY,
                 self_logins=frozenset({"lane-operator"}),
             )

@@ -61,9 +61,9 @@ class AttemptCase(unittest.TestCase):
         self.addCleanup(tmp.cleanup)
         self.path = pathlib.Path(tmp.name) / "attempts.json"
 
-        def run_command(command: list[str], **kwargs: Any) -> Any:
+        def run_command(command: list[str], options: Any) -> Any:
             args = [a for i, a in enumerate(command[1:]) if (i, a) != (1, "-i")]
-            return self.gh(args, timeout_seconds=kwargs.get("timeout_seconds"))
+            return self.gh(args, timeout_seconds=options.timeout_seconds)
 
         patcher = mock.patch.object(
             gh_transport, "run_command", side_effect=run_command

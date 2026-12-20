@@ -18,6 +18,7 @@ from diff_risk import (
     MEDIA_SUFFIXES,
     ChangedFile,
     Floor,
+    called_workflows,
     glob_match,
     is_manifest_path,
     is_trusted_actors_path,
@@ -375,6 +376,29 @@ def with_contents(
     return tuple(read)
 
 
+def called_texts(
+    repo: str, pr: Mapping[str, Any], files: tuple[ChangedFile, ...]
+) -> tuple[tuple[str, str | None], ...]:
+    """`diff_risk.RiskInput.called_texts`: each local reusable workflow a
+    changed workflow calls that the pull request leaves alone, with its text
+    at the base SHA, or None when it could not be read."""
+    owner, name = _gh._split_repo(repo)
+    base = json_object(pr.get("base")).get("sha")
+    read: list[tuple[str, str | None]] = []
+    for path in called_workflows(files):
+        try:
+            if not (isinstance(base, str) and _types.SHA_RE.fullmatch(base)):
+                raise _types.PolicyReadError(
+                    "the pull request record names no base SHA"
+                )
+            read.append((path, _text_at(owner, name, path, base)))
+        except Exception as exc:
+            reason = f"{type(exc).__name__}: {exc}"
+            print(f"base text of {path!r}: {reason!r}", file=sys.stderr)
+            read.append((path, None))
+    return tuple(read)
+
+
 __all__ = (
     "_tree_entries",
     "_tree_modes",
@@ -393,4 +417,5 @@ __all__ = (
     "_TEXT_AT",
     "_text_at",
     "with_contents",
+    "called_texts",
 )

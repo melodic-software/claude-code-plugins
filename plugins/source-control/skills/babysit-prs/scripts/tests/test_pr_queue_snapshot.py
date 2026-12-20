@@ -232,7 +232,7 @@ class ApproveWithNitsClassification(unittest.TestCase):
 
     def _classify(self, body: str) -> dict[str, object]:
         return delta.classify_pr(
-            _pr_with_claude_review(body), None, None, OBS, config=self._CONFIG
+            _pr_with_claude_review(body), None, OBS, config=self._CONFIG
         )
 
     def test_approve_with_only_nits_is_not_blocking(self) -> None:

@@ -69,10 +69,12 @@ class SharedVectors(unittest.TestCase):
             with self.subTest(vector["name"]):
                 given = vector["input"]
                 got = gh.evaluate_rate_response(
-                    url=given["url"],
-                    status=given["status"],
-                    headers=given["headers"],
-                    body=given["body"],
+                    gh.RateResponse(
+                        url=given["url"],
+                        status=given["status"],
+                        headers=given["headers"],
+                        body=given["body"],
+                    ),
                     now=table["vector_now"],
                     read_floor=floor,
                 )
@@ -138,7 +140,7 @@ class GuardCase(unittest.TestCase):
         self.runner_temp = temp.name
         self.stop_file = pathlib.Path(temp.name, "api-budget", "stop")
 
-        def fake(argv: list[str], **_kwargs: Any) -> subprocess.CompletedProcess[str]:
+        def fake(argv: list[str], _options: Any) -> subprocess.CompletedProcess[str]:
             self.sent.append(argv)
             code, stdout, stderr = self.answers.pop(0)
             return subprocess.CompletedProcess(argv, code, stdout, stderr)
@@ -654,9 +656,7 @@ class FailClosed(GuardCase):
         self.assertEqual(self.sent, [])
 
     def test_a_present_config_its_reader_cannot_run_sends_nothing(self) -> None:
-        def no_bash(
-            argv: list[str], **_kwargs: Any
-        ) -> subprocess.CompletedProcess[str]:
+        def no_bash(argv: list[str], _options: Any) -> subprocess.CompletedProcess[str]:
             raise FileNotFoundError(argv[0])
 
         config = self.present_config("limits:\n  api: {}\n")
@@ -760,7 +760,7 @@ class TheProcessExitsRed(unittest.TestCase):
                 import babysit_gh as gh
                 sent = []
                 import babysit_gh_transport as gh_transport
-                gh_transport.run_command = lambda argv, **_: sent.append(argv)
+                gh_transport.run_command = lambda argv, _options: sent.append(argv)
                 try:
                     gh.gh_capture(["api", "repos/o/r/pulls/1"])
                 finally:

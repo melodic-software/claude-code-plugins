@@ -3077,15 +3077,18 @@ class ARefusalBelowTheReadFloorWaitsForTheReset(unittest.TestCase):
         low = [True]
 
         def run_command(
-            argv: list[str], **kwargs: Any
+            argv: list[str], options: Any
         ) -> subprocess.CompletedProcess[Any]:
             args = argv[1:]
             include = args[:2] == ["api", "-i"]
             if include:
                 args = ["api", *args[2:]]
-            kwargs.pop("allowed_executables", None)
-            kwargs.pop("check", None)
-            proc = fake(args, **kwargs)
+            proc = fake(
+                args,
+                timeout_seconds=options.timeout_seconds,
+                env_overrides=options.env_overrides,
+                binary=options.binary,
+            )
             if include and proc.returncode == 0:
                 remaining = "1" if low[0] else "4990"
                 block = (
@@ -7796,7 +7799,7 @@ class TheHeadRefMapSparesASweepItsDownloads(unittest.TestCase):
     def sweep(fake: FakeGitHub) -> dict[str, int]:
         import babysit_gh as gh
 
-        def answer(cmd: list[str], **kwargs: Any) -> Any:
+        def answer(cmd: list[str], options: Any) -> Any:
             args = [a for i, a in enumerate(cmd[1:]) if (i, a) != (1, "-i")]
             base, _, number = (args[1] if args[:1] == ["api"] else "").partition(
                 "&page="
@@ -7805,8 +7808,8 @@ class TheHeadRefMapSparesASweepItsDownloads(unittest.TestCase):
                 ["api", base, "--paginate", "--slurp"]
                 if number or base in paged
                 else args,
-                env_overrides=kwargs.get("env_overrides"),
-                binary=kwargs.get("binary"),
+                env_overrides=options.env_overrides,
+                binary=options.binary,
             )
             if not (number or base in paged) or proc.returncode != 0:
                 return proc
@@ -7924,7 +7927,7 @@ class APrMergeTickListsOnlyBeforeAnAllowOrAKeep(unittest.TestCase):
             self.upload(self.fake, "pr-review-cli-handoff", 3, self.clock[0])
         self.clock[0] = until
 
-    def answer(self, cmd: list[str], **kwargs: Any) -> Any:
+    def answer(self, cmd: list[str], options: Any) -> Any:
         """gh as GitHub answers it: `-i` adds the status, `Date` and `Link`;
         listing pages are 100 artifacts, newest id first."""
         headers = "-i" in cmd
@@ -7952,8 +7955,8 @@ class APrMergeTickListsOnlyBeforeAnAllowOrAKeep(unittest.TestCase):
         else:
             proc = self.fake(
                 args,
-                env_overrides=kwargs.get("env_overrides"),
-                binary=kwargs.get("binary"),
+                env_overrides=options.env_overrides,
+                binary=options.binary,
             )
         if not headers or proc.returncode != 0:
             return proc
