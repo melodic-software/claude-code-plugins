@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# test-scope: .claude/settings.json plugins/harness-ops/.claude-plugin/plugin.json
+# test-scope: plugins/harness-ops/.claude-plugin/plugin.json
 # test-scope: plugins/harness-ops/skills/plugins/scripts/question-groups.jq plugins/harness-ops/skills/plugins/scripts/verdict.jq
 # test-scope: plugins/harness-ops/skills/plugins/scripts/version.jq
 set -uo pipefail

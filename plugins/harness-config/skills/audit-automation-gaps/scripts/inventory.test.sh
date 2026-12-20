@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# test-scope: plugins/*/.mcp.json plugins/harness-config/skills/*/SKILL.md .claude/settings.json
+# test-scope: plugins/*/.mcp.json plugins/harness-config/skills/*/SKILL.md
 set -uo pipefail
 unset GIT_DIR GIT_WORK_TREE GIT_CONFIG GIT_INDEX_FILE
 export GIT_CONFIG_GLOBAL="${GIT_CONFIG_GLOBAL:-/dev/null}" GIT_CONFIG_NOSYSTEM=1
