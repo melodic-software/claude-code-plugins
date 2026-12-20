@@ -1,7 +1,7 @@
 name: On Triage Investigate
 
 on:
-  workflow_run:
+  workflow_run: # zizmor: ignore[dangerous-triggers] verify-trigger gates trusted main On Issue Triage runs before any checkout or secret use
     workflows: [On Issue Triage]
     types: [completed]
     branches: [main]
