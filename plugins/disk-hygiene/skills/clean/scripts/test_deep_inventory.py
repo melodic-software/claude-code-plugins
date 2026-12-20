@@ -191,8 +191,8 @@ class RunningPathsTest(TempTree):
             ("11", "/opt/tool/2.0/bin", "/srv"),
         ):
             (proc / pid).mkdir()
-            os.symlink(exe, proc / pid / "exe")
-            os.symlink(cwd, proc / pid / "cwd")
+            (proc / pid / "exe").symlink_to(exe)
+            (proc / pid / "cwd").symlink_to(cwd)
         (proc / "self-note").mkdir()
         self.assertEqual(
             di.running_paths(proc),
@@ -202,8 +202,8 @@ class RunningPathsTest(TempTree):
     def test_open_descriptors_count_as_use(self) -> None:
         proc = self.mkdir("proc")
         fd = self.mkdir("proc/10/fd")
-        os.symlink("/tmp/pytest-of-x/log", fd / "3")
-        os.symlink("socket:[123]", fd / "4")
+        (fd / "3").symlink_to("/tmp/pytest-of-x/log")
+        (fd / "4").symlink_to("socket:[123]")
         self.assertEqual(
             di.running_paths(proc), {"/tmp/pytest-of-x/log", "socket:[123]"}
         )
@@ -261,7 +261,7 @@ class SupersededVersionsTest(TempTree):
         parent = self.mkdir("share/claude/versions")
         (parent / "2.1.283").write_text("x", encoding="utf-8")
         (parent / "2.1.284").write_text("x", encoding="utf-8")
-        os.symlink(parent / "2.1.284", parent / "9.9.9")
+        (parent / "9.9.9").symlink_to(parent / "2.1.284")
         rows = by_name(di.superseded_versions([parent]))
         self.assertEqual(set(rows), {"2.1.283", "2.1.284"})
         self.assertEqual(rows["2.1.283"]["producer"], "claude")
@@ -277,7 +277,7 @@ class SupersededVersionsTest(TempTree):
 
     def test_a_symlink_beside_the_versions_keeps_the_one_it_names(self) -> None:
         alias = self.parent / "stable"
-        os.symlink(self.parent / "1.2.0", alias)
+        alias.symlink_to(self.parent / "1.2.0")
         rows = by_name(di.superseded_versions([self.parent], set()))
         self.assertEqual(rows["1.2.0"]["disposition"], "KEEP")
         self.assertEqual(rows["1.2.0"]["evidence"], {"symlink": str(alias)})
@@ -288,7 +288,7 @@ class SupersededVersionsTest(TempTree):
     def test_a_launcher_symlink_to_a_file_inside_a_version_keeps_it(self) -> None:
         launchers = self.mkdir("home/.local/bin")
         link = launchers / "codex"
-        os.symlink(self.parent / "1.9.0" / "bin", link)
+        link.symlink_to(self.parent / "1.9.0" / "bin")
         rows = by_name(di.superseded_versions([self.parent], None, [launchers]))
         self.assertEqual(rows["1.9.0"]["disposition"], "KEEP")
         self.assertEqual(rows["1.9.0"]["evidence"], {"symlink": str(link)})
@@ -572,9 +572,9 @@ class DanglingLinksTest(TempTree):
         home = self.mkdir("home")
         live = self.write("home/real.toml")
         trusted = self.mkdir("home/.local/state/mise/trusted-configs")
-        os.symlink(live, trusted / "ok")
-        os.symlink(self.root / "gone" / "mise.toml", trusted / "broken")
-        os.symlink(self.root / "gone", home / "loose")
+        (trusted / "ok").symlink_to(live)
+        (trusted / "broken").symlink_to(self.root / "gone" / "mise.toml")
+        (home / "loose").symlink_to(self.root / "gone")
         rows = self.walk(home)
         self.assertEqual(rows["ok"]["category"], "unclassified")
         self.assertEqual(rows["broken"]["producer"], "mise")
@@ -588,7 +588,7 @@ class DanglingLinksTest(TempTree):
     def test_a_link_to_a_directory_is_not_followed(self) -> None:
         root = self.mkdir("root")
         self.write("root/a/file.txt")
-        os.symlink(root, root / "a" / "loop")
+        (root / "a" / "loop").symlink_to(root)
         rows = di.inventory_rows(
             root,
             di.InventoryOptions(
@@ -609,7 +609,7 @@ class ReadOnlyTest(TempTree):
         self.mkdir("v/2.0.0")
         self.mkdir("claude/projects/-gone")
         self.mkdir("claude/plugins/cache/m/p/1.0.0")
-        os.symlink(self.root / "nowhere", self.root / "tmp" / "dangling")
+        (self.root / "tmp" / "dangling").symlink_to(self.root / "nowhere")
 
         def snapshot() -> list[tuple[str, float]]:
             return sorted(

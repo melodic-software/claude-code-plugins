@@ -62,6 +62,7 @@ import shutil
 import subprocess
 import sys
 from collections import Counter
+from pathlib import Path
 
 from adapter_paths import (
     AdapterVerbs,
@@ -74,7 +75,7 @@ from adapter_paths import (
 NAME = "type-coverage"
 MEASURE = "type_coverage"
 LANGUAGE = "typescript"
-LOCAL_BIN = os.path.join("node_modules", ".bin", "type-coverage")
+LOCAL_BIN = str(Path("node_modules") / ".bin" / "type-coverage")
 NO_TYPESCRIPT = "type-coverage needs a resolvable typescript (the probe found none)"
 PROGRAM_SCRIPT = """
 const ts = require('typescript');
@@ -89,14 +90,15 @@ console.log(JSON.stringify(program.getSourceFiles().map(f => f.fileName)));
 
 
 def resolve_binary() -> str | None:
-    if os.path.isfile(LOCAL_BIN) and os.access(LOCAL_BIN, os.X_OK):
-        return os.path.abspath(LOCAL_BIN)
+    local = Path(LOCAL_BIN)
+    if local.is_file() and os.access(local, os.X_OK):
+        return str(local.resolve())
     return shutil.which(NAME)
 
 
 def typescript_resolves() -> bool:
     """True when `typescript` resolves from the current directory."""
-    if os.path.isfile(os.path.join("node_modules", "typescript", "package.json")):
+    if (Path("node_modules") / "typescript" / "package.json").is_file():
         return True
     node = shutil.which("node")
     if not node:
@@ -132,7 +134,8 @@ def probe() -> int:
 
 
 def _key(path: str) -> str:
-    return os.path.normcase(os.path.abspath(path))
+    resolved = str(Path(path).absolute())
+    return resolved.lower() if os.name == "nt" else resolved
 
 
 def _under_node_modules(path: str) -> bool:

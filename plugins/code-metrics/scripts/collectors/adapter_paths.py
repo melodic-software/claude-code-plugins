@@ -26,12 +26,12 @@ lexically without touching whether it is absolute.
 
 from __future__ import annotations
 
-import os
 import re
 import shutil
 import subprocess
 import sys
 from collections.abc import Callable
+from pathlib import Path
 from typing import NamedTuple
 
 MIN_PYTHON = (3, 9)
@@ -68,12 +68,42 @@ def files_from(args: list[str]) -> list[str]:
             print(f"{PATHS_FROM} needs a file", file=sys.stderr)
             raise SystemExit(2)
         try:
-            with open(listing, encoding="utf-8", errors="surrogateescape") as handle:
+            with Path(listing).open(
+                encoding="utf-8", errors="surrogateescape"
+            ) as handle:
                 files.extend(line.rstrip("\n") for line in handle if line.strip())
         except OSError as exc:
             print(f"{PATHS_FROM}: {exc}", file=sys.stderr)
             raise SystemExit(2) from exc
     return files
+
+
+def _norm_segments(path: str) -> str:
+    is_abs = path.startswith("/")
+    parts: list[str] = []
+    for seg in path.split("/"):
+        if not seg or seg == ".":
+            continue
+        if seg == ".." and parts and parts[-1] != "..":
+            parts.pop()
+        elif seg != ".." or not is_abs:
+            parts.append(seg)
+    prefix = "/" if is_abs else ""
+    return prefix + "/".join(parts) if parts else (prefix or ".")
+
+
+def _relpath(target: Path, start: Path) -> str:
+    t_parts = target.absolute().parts
+    s_parts = start.absolute().parts
+    if t_parts[:1] != s_parts[:1]:
+        raise ValueError("paths are on different drives")
+    common = 0
+    for a, b in zip(t_parts, s_parts, strict=False):
+        if a != b:
+            break
+        common += 1
+    rel = ("..",) * (len(s_parts) - common) + t_parts[common:]
+    return "/".join(rel) if rel else "."
 
 
 def relative_to_cwd(path: str) -> str:
@@ -83,9 +113,10 @@ def relative_to_cwd(path: str) -> str:
     the tool spelled it rather than raising.
     """
     path = path.replace("\\", "/")
-    if os.path.isabs(path):
+    p = Path(path)
+    if p.is_absolute():
         try:
-            path = os.path.relpath(path, os.getcwd())
+            path = _relpath(p, Path.cwd())
         except ValueError:
             return path
     while path.startswith("./"):
@@ -94,11 +125,11 @@ def relative_to_cwd(path: str) -> str:
 
 
 def normalize(path: str) -> str:
-    """Forward slashes, no leading `./`, and `os.path.normpath` applied."""
+    """Forward slashes, no leading `./`, and collapsed path segments."""
     path = path.replace("\\", "/")
     while path.startswith("./"):
         path = path[2:]
-    return os.path.normpath(path).replace("\\", "/")
+    return _norm_segments(path)
 
 
 def match_path(location: str, wanted_norm: dict[str, str]) -> str | None:

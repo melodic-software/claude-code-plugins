@@ -437,7 +437,7 @@ def probe_effective(
         if managed_report is not None:
             return managed_report
     if settings_path is None:
-        return _unconfigured("No trusted user settings path resolved", Path(""), [])
+        return _unconfigured("No trusted user settings path resolved", Path(), [])
     return probe(settings_path, plugin_id)
 
 
