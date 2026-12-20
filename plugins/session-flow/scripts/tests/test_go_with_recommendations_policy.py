@@ -1,3 +1,4 @@
+# test-scope: plugins/session-flow/skills/go-with-recommendations/SKILL.md plugins/session-flow/README.md plugins/session-flow/output-styles/brain-fried.md
 from __future__ import annotations
 
 from pathlib import Path

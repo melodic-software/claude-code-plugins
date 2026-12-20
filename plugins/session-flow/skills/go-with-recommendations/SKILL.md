@@ -78,9 +78,9 @@ the report; the Stop hook keeps the report's script-owned blocks current.
 An accept with no exception naming the item never approves:
 
 - secret exposure or account compromise;
-- a permission or trust-boundary change that loosens or widens what agents can do — such as a new
+- a permission or trust-boundary change that loosens or widens what agents can do, such as a new
   allow rule, a removed deny or block rule, a loosened security control, or a change that widens
-  who or what can act — including a mixed change that both tightens and loosens;
+  who or what can act, including a mixed change that both tightens and loosens;
 - an action that could incur unapproved billable cost, judged against the person's own cost rules
   where they have written them, such as one the away report parked for that reason;
 - an action refused during an absence (an `R<n>` id in the away report's refused block waits for
@@ -89,9 +89,9 @@ An accept with no exception naming the item never approves:
 
 A bare accept approves, without holding them:
 
-- a purely restricting-only permission or rule change — a new deny or block rule, a removed allow
+- a purely restricting-only permission or rule change: a new deny or block rule, a removed allow
   rule, or a narrower scope or permission, with no loosening mixed in;
-- any other recommendation whose exact action and target the latest message named — including an
+- any other recommendation whose exact action and target the latest message named, including an
   action the permission system previously refused outside an absence: it is retried once in its
   plain documented shape (never wrapped or worked around), and if refused a second time it is
   reported verbatim and stopped.
