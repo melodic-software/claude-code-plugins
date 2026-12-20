@@ -11,8 +11,10 @@ import subprocess
 import sys
 import tempfile
 import uuid
+from dataclasses import dataclass
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
+from typing import Any
 
 HERE = Path(__file__).resolve().parent
 SCRIPTS = HERE.parent
@@ -460,17 +462,28 @@ def _ordinal(lines: list[str], body, text: str, what: str) -> int:
     return hits[0]
 
 
+@dataclass(frozen=True)
+class _Fill3Options:
+    lane: str
+    live: dict[str, Any]
+    script: Path
+    steer_count: int = 0
+    stated: bool = False
+
+
 def _fill_3(
     path: Path,
     pred: dict,
     hop: int,
-    lane: str,
-    live: dict,
-    script: Path,
-    steer_count: int = 0,
-    stated: bool = False,
+    opts: _Fill3Options,
 ) -> int:
     from save_point import AMENDMENT_RE
+
+    lane = opts.lane
+    live = opts.live
+    script = opts.script
+    steer_count = opts.steer_count
+    stated = opts.stated
 
     final = _final(pred, hop)
     date = _when(pred, hop)[:10]
@@ -810,7 +823,12 @@ def _build(
         _check_shape3_spec(pred, hops)
     standing_from = _standing_rules_hop(pred, case, shape, hops, arm)
     expected_fail = _expected_fail(pred, case, hops, arm)
-    live: dict = {"refs": {}, "open-questions": [], "decisions": [], "rolling": None}
+    live: dict[str, Any] = {
+        "refs": {},
+        "open-questions": [],
+        "decisions": [],
+        "rolling": None,
+    }
     memory = Path(memory_dir) if memory_dir else out_dir / ".work"
     (memory / "handoffs").mkdir(parents=True, exist_ok=True)
     ignore = memory / ".gitignore"
@@ -859,7 +877,16 @@ def _build(
         path = Path(made.stdout.strip())
         if shape >= 3:
             generated = _fill_3(
-                path, pred, hop, lane, live, script, rule_count, hop in expected_fail
+                path,
+                pred,
+                hop,
+                _Fill3Options(
+                    lane=lane,
+                    live=live,
+                    script=script,
+                    steer_count=rule_count,
+                    stated=hop in expected_fail,
+                ),
             )
         else:
             generated = _fill(path, pred, hop, width, lane)

@@ -3,6 +3,45 @@
 All notable changes to the `work-items` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [22.1.0] - 2026-12-20
+
+### Added
+
+- `work-item-tracker`: add core `set-status <id> <state>` verb that follows `status-storage` (writing the `Work status` field on `field` storage with no mirror label, or updating mapped status/hold labels on `labels` storage via `set-labels`), driven by `config.hold_states`, `config.hold_labels`, and `config.role_labels`.
+- `work-item-tracker`: add `set-labels` adapter verb for `github` and `local-markdown`.
+
+### Changed
+
+- Refactor functions exceeding `max-params` (5) to options objects (Part 1/2).
+
+- `/work-items:morning-brief`'s SKILL.md describes the confirmed empty agent-decided search, which `RECOMMENDED` line is shown for each issue and its source label, and the author label on telemetry rows.
+
+- Extract a table-driven section-source registry and `resolve_source` helper in `plugins/work-items/skills/morning-brief/scripts/lib/section-source.sh`, replacing per-section `NEEDS_LIVE_*` flags and duplicated fixture/GraphQL/REST fallback and validation blocks across `morning-brief.sh`.
+
+- Sync `work-loop/reference/paused-wait.md` from `lib/paused-wait.md` with `CLAUDE_CODE_DISABLE_ACCOUNT_DIALOG=1` guidance scoped strictly to explicit account-switch-aware `--bg` lanes.
+
+- Shared `prerequisites.mjs` synced where this plugin carries it: supports optional row `platforms`, optional `launcher_supplied` `env` rows, and probe path/option expansion (`${CLAUDE_PLUGIN_ROOT}`, `${CLAUDE_PLUGIN_DATA}`, `${CLAUDE_PROJECT_DIR}`, `${user_config.<key>}`) without downgrading required rows. No other change to this plugin.
+
+- `work-item-tracker`: unify the status-and-hold rule across `CONTRACT.md` and `reference/tracker-seam.md` so one single source of truth defines `Work status` vs label storage and hold transitions.
+
+- `morning-brief`: treat `models.issue-status.labels` as optional in `pr-pipeline.yaml`, defaulting each mapped state name to itself when omitted.
+
+- Rewrite unpaired imperative prohibitions in on-demand `work-items` reference, context, action, and adapter docs into positive or paired-positive phrasing while preserving guardrails and quoted trigger phrases.
+
+- Adopt Artifact protocol v5 for HTML views: write under `${CLAUDE_PLUGIN_DATA}/views/` (falling back to OS temp when unset) and prune older entries to keep the newest 10 without deleting the current run.
+
+- Sync `reference/target-scope.md` with opt-in `--sort-by activity` and `--top-active <N>` multi-repo activity ordering and shallow-clone fallback.
+
+### Fixed
+
+- `/work-items:morning-brief` confirms an empty search for open agent-decided issues against the issue listing before it says there are none, and reports `PARTIAL` without moving its bookmark when the listing does not agree.
+- `/work-items:morning-brief` says where a `RECOMMENDED` line comes from, the issue body or a comment and its author, and names the author of each lane telemetry comment. A line with text only before the marker is shown when no line has text after it.
+
+- **`work-loop`:** a `--single-pass` run is stated to end with no wakeup, and the admission gate says to read
+  `objection-window.md` and each candidate's comments before admitting.
+
+- `/work-items:work-loop`: the objection window check covers a candidate whose comments could not all be read. The cycle skips it and lists it as `objection window unread: #<item> (<reason>)`. It still counts as work in view for the no-progress streak, so a read that keeps failing while nothing else moves escalates.
+
 ## [22.0.3] - 2026-12-19
 
 ### Changed

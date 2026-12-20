@@ -170,9 +170,12 @@ case "$1" in
     bases="${STUB_RECORDED_BASE-main}"
     by_run="$(jq -r --arg run "$run" '.[$run] // empty' <<<"${STUB_BASE_BY_RUN:-{\}}")"
     [[ -z "$by_run" ]] || bases="$by_run"
-    jq -c --arg run "$run" --argjson attempt "$attempt" --arg pr "$pr" --arg bases "$bases" '
+    repo_slug="${1#repos/}"
+    repo_slug="${repo_slug%%/actions/*}"
+    jq -c --arg run "$run" --argjson attempt "$attempt" --arg pr "$pr" --arg repo "$repo_slug" --arg bases "$bases" '
       if .eventType == "stage.completed" and .stage == "review" then
-        (.runRef.id, .dispatchMetadata.runId) = $run
+        .repository = $repo
+        | (.runRef.id, .dispatchMetadata.runId) = $run
         | (.runRef.attempt, .dispatchMetadata.runAttempt) = $attempt
         | (.workItemRef.id, .dispatchMetadata.entityId) = $pr
         | if $bases == "~none" then del(.dispatchMetadata.baseRef) else ($bases | split(" ")[]) as $base | .dispatchMetadata.baseRef = $base end

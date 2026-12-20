@@ -244,7 +244,7 @@ export function initHeaderRail(ctx) {
     b.setAttribute("aria-label", `Question ${q.id.slice(1)}: ${qt}${qEnd} ${lk ? "Locked." : { answered: "You answered.", took: "You took part.", soft: "Optional: someone answered." }[mine] || "Not answered."}${rv ? " " + rv + "." : ""}${fresh ? " New answers." : ""}${others.length ? " " + names(others) + " here." : ""}${typing ? " Someone is typing." : ""}`);
   }
 
-  function renderHeaderAndRail(S, me, s, mod, qs, owner, here, R, cur) {
+  function renderHeaderAndRail(S, { me, s, mod, qs, owner, here, R, cur }) {
     const hereN = here.length + (here.some(p => isMe(p.cid)) ? 0 : 1);
     const hereTxt = hereN === 1 ? "only you here" : `${hereN} here`;
     const title = S.title || "Interview";

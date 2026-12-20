@@ -8,6 +8,14 @@
     },
     {
       "answer": "It runs when Claude Code raises a permission or idle prompt."
+    },
+    {
+      "answer": "Permission prompts and idle prompts are what exercise the hook end to end.",
+      "why": "plural permission prompts and idle prompts"
+    },
+    {
+      "answer": "A permission-prompt or idle-prompt exercises the notification hook.",
+      "why": "hyphenated permission-prompt and idle-prompt"
     }
   ],
   "fail": [

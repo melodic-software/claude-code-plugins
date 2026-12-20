@@ -131,9 +131,14 @@ expect "verify-test-scope does not borrow run_workflows" 0 "success success succ
 # shellcheck disable=SC2016 # a workflow literal to match, not a shell expansion
 for line in "&& needs.select-tests.outputs.run_check_tests == 'true' }}" \
   "&& needs.select-tests.outputs.run_workflows == 'true' }}" \
-  "&& needs.select-tests.outputs.run_selection == 'true' }}"; do
+  "&& needs.select-tests.outputs.run_selection == 'true' }}" \
+  "&& needs.select-tests.outputs.run_hook_budget_windows == 'true' }}"; do
   if grep -qF -- "$line" "$WORKFLOW"; then ok "the workflow carries '$line'"; else fail "the workflow lost '$line'"; fi
 done
+expect "check-hook-budget-windows skipped where run_hook_budget_windows is false passes" 0 "success success" \
+  '{"select-tests":{"result":"success","outputs":{"run_hook_budget_windows":"false"}},"check-hook-budget-windows":{"result":"skipped","outputs":{}}}'
+expect "check-hook-budget-windows skipped where run_hook_budget_windows is true stays skipped" 0 "success skipped" \
+  '{"select-tests":{"result":"success","outputs":{"run_hook_budget_windows":"true"}},"check-hook-budget-windows":{"result":"skipped","outputs":{}}}'
 # shellcheck disable=SC2016 # a workflow literal to match, not a shell expansion
 if grep -qF -- "      run_check_tests: \${{ steps.base.outputs.ref == '' }}" "$SELECT_WORKFLOW"; then
   ok "select-tests carries run_check_tests output"

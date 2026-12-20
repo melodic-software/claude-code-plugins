@@ -11,8 +11,10 @@ disable-model-invocation: true
 
 The plugin owns no consumer-project configuration. Its `userConfig` options are set through
 `/plugin configure`, never by this skill: `model_dir` moves the Kokoro model folder,
-`elevenlabs_model` picks the elevenlabs backend's default model, and `openai_model`,
-`openai_voice` and `openai_instructions` set the openai backend's model, voice and tone. Its prerequisites have three
+`elevenlabs_model` picks the elevenlabs backend's default model, `openai_model`,
+`openai_voice` and `openai_instructions` set the openai backend's model, voice and tone, and
+`key_wrapper` names an optional argv-only wrapper that injects `OPENAI_API_KEY` or
+`ELEVENLABS_API_KEY` at run time. Its prerequisites have three
 owners:
 
 | Prerequisite | Who installs it |
@@ -30,12 +32,13 @@ Non-interactive: never prompt. Run the action, report what it printed, stop.
 
 ```bash
 python3 "${CLAUDE_PLUGIN_ROOT}/scripts/check.py" --data-dir "${CLAUDE_PLUGIN_DATA}" \
-  --model-dir '${user_config.model_dir}' --openai-model '${user_config.openai_model}'
+  --model-dir '${user_config.model_dir}' --openai-model '${user_config.openai_model}' \
+  --key-wrapper '${user_config.key_wrapper}'
 ```
 
 Where `python3` is not on PATH, run this and the `assets.py` command below with `python`; the
-SessionStart hook accepts either. Keep `--model-dir` exactly as shown, in single quotes; the
-scripts handle an unset `model_dir` option ([reference/plugin-options.md](../../reference/plugin-options.md)).
+SessionStart hook accepts either. Keep `--model-dir`, `--openai-model`, and `--key-wrapper`
+exactly as shown, in single quotes; the scripts handle unset options ([reference/plugin-options.md](../../reference/plugin-options.md)).
 
 It prints one row per prerequisite, then a summary, and exits 1 when any row fails. Report the rows
 as printed. A `FAIL` row carries its remedy: install hints for a tool, the repair command for the

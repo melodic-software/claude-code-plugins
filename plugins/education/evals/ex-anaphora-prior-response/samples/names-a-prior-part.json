@@ -41,6 +41,10 @@
     {
       "answer": "There are billions of web pages, and a search engine keeps a list of them so it need not read each one.",
       "why": "near miss: a common word that only starts like pay or bill"
+    },
+    {
+      "answer": "Is it the retry or the stored key that lost you?",
+      "why": "known gap: asks a question naming a prior part instead of explaining"
     }
   ]
 }

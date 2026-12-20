@@ -164,7 +164,11 @@ class BackendTest(unittest.TestCase):
             out = pathlib.Path(tmp) / "out"
             buf = io.StringIO()
             with contextlib.redirect_stdout(buf):
-                files = backends.run(SPEC, out, "pixellab", 1, None, quiet_env())
+                files = backends.run(
+                    SPEC,
+                    out,
+                    backends.RunOptions(backend="pixellab", scale=1, env=quiet_env()),
+                )
             self.assertIn("Unknown backend pixellab", buf.getvalue())
             self.assertIn("sheet.png", files)
 
@@ -189,7 +193,11 @@ class BackendTest(unittest.TestCase):
 
         env = quiet_env(PIXELLAB_API_TOKEN="x", RD_API_KEY="y")
         with unittest.mock.patch.object(backends, "_run_aseprite", fake):
-            backends.run(SPEC, "out", "aseprite", 1, None, env)
+            backends.run(
+                SPEC,
+                "out",
+                backends.RunOptions(backend="aseprite", scale=1, env=env),
+            )
         self.assertNotIn("PIXELLAB_API_TOKEN", seen)
         self.assertNotIn("RD_API_KEY", seen)
         self.assertEqual(seen["PATH"], "/usr/bin:/bin")
@@ -199,12 +207,22 @@ class BackendTest(unittest.TestCase):
             out = pathlib.Path(tmp) / "out"
             buf = io.StringIO()
             with contextlib.redirect_stdout(buf):
-                files = backends.run(SPEC, out, "native", 2, None, quiet_env())
+                files = backends.run(
+                    SPEC,
+                    out,
+                    backends.RunOptions(backend="native", scale=2, env=quiet_env()),
+                )
             self.assertIn("sheet.png", files)
             self.assertTrue((out / "blink.gif").is_file())
             buf = io.StringIO()
             with contextlib.redirect_stdout(buf):
-                backends.run(SPEC, out, "aseprite", 2, None, quiet_env(PATH=tmp))
+                backends.run(
+                    SPEC,
+                    out,
+                    backends.RunOptions(
+                        backend="aseprite", scale=2, env=quiet_env(PATH=tmp)
+                    ),
+                )
             self.assertIn("Aseprite not found on PATH", buf.getvalue())
             self.assertFalse((out / "source.aseprite").exists())
 
@@ -218,10 +236,11 @@ class BackendTest(unittest.TestCase):
                 files = backends.run(
                     SPEC,
                     out,
-                    "aseprite",
-                    2,
-                    None,
-                    quiet_env(ASEPRITE=str(fake), PATH=tmp),
+                    backends.RunOptions(
+                        backend="aseprite",
+                        scale=2,
+                        env=quiet_env(ASEPRITE=str(fake), PATH=tmp),
+                    ),
                 )
             self.assertIn("source.aseprite", files)
             sheet = json.loads((out / "sheet.json").read_text())
@@ -256,10 +275,11 @@ class BackendTest(unittest.TestCase):
                 backends.run(
                     spec,
                     root / "out",
-                    "aseprite",
-                    1,
-                    None,
-                    quiet_env(ASEPRITE=str(fake), PATH=tmp),
+                    backends.RunOptions(
+                        backend="aseprite",
+                        scale=1,
+                        env=quiet_env(ASEPRITE=str(fake), PATH=tmp),
+                    ),
                 )
             self.assertIn("contiguous", buf.getvalue())
             self.assertFalse((root / "out" / "source.aseprite").exists())
@@ -282,10 +302,11 @@ class BackendTest(unittest.TestCase):
                 backends.run(
                     spec,
                     out,
-                    "aseprite",
-                    1,
-                    None,
-                    quiet_env(ASEPRITE=str(fake), PATH=tmp),
+                    backends.RunOptions(
+                        backend="aseprite",
+                        scale=1,
+                        env=quiet_env(ASEPRITE=str(fake), PATH=tmp),
+                    ),
                 )
             sheet = json.loads((out / "sheet.json").read_text())
             self.assertEqual(list(sheet["frames"]), ["a", "b"])
@@ -307,11 +328,12 @@ class BackendTest(unittest.TestCase):
                 backends.run(
                     spec,
                     out,
-                    "aseprite",
-                    1,
-                    None,
-                    quiet_env(
-                        ASEPRITE=str(fake), PATH=tmp, FAKE_ASEPRITE_DROP_FRAME="1"
+                    backends.RunOptions(
+                        backend="aseprite",
+                        scale=1,
+                        env=quiet_env(
+                            ASEPRITE=str(fake), PATH=tmp, FAKE_ASEPRITE_DROP_FRAME="1"
+                        ),
                     ),
                 )
             self.assertIn("1 frames for 2 sheet cells", buf.getvalue())
@@ -327,9 +349,17 @@ class BackendTest(unittest.TestCase):
             out = root / "out"
             env = quiet_env(ASEPRITE=str(fake), PATH=tmp)
             with contextlib.redirect_stdout(io.StringIO()):
-                backends.run(SPEC, out, "aseprite", 1, None, env)
+                backends.run(
+                    SPEC,
+                    out,
+                    backends.RunOptions(backend="aseprite", scale=1, env=env),
+                )
                 renamed = dict(SPEC, animations={"wink": {"frames": ["a"], "fps": 4}})
-                backends.run(renamed, out, "aseprite", 1, None, env)
+                backends.run(
+                    renamed,
+                    out,
+                    backends.RunOptions(backend="aseprite", scale=1, env=env),
+                )
             self.assertFalse((out / "blink.gif").exists())
             self.assertTrue((out / "wink.gif").is_file())
 

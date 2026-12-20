@@ -1,5 +1,38 @@
 # Changelog: session-flow plugin
 
+## [11.10.0] - 2026-12-20
+
+### Added
+
+- `audit-friction`: `aggregate()` now reports `perf.rate_limit_stops` summing `rate_limit.types` values per session (with overlap, record-vs-incident, and missing-`rateLimitType` caveats documented in `SKILL.md`).
+- `audit-friction`: `mine --by-start` drops sessions with a missing start or starting before `--since` so adjacent windows partition sessions without double-counting, while keeping default overlap selection unchanged.
+
+- Add `retirements.yaml` (`session-flow-r001` through `session-flow-r003`) and synced `lib/check-retirements.sh` to detect and clean legacy pre-plugin-data running-retro ledgers (`~/.work/running-retros`, `~/claude-fleet/.work/running-retros`, `D:\.work`) report-first behind explicit `--apply`.
+
+### Changed
+
+- Refactor functions exceeding `max-params` (5) to options objects (Part 1/2).
+
+- `/session-flow:go-with-recommendations` now lets a bare accept approve purely restricting-only permission or rule changes (a new deny or block rule, a removed allow rule, or a narrower scope with no loosening mixed in) and any recommendation whose exact action and target the latest message named (retrying a previously refused action once in its plain documented shape outside an absence, and reporting a second refusal verbatim without workaround), while keeping hard stops on secret exposure, account compromise, unapproved billable cost, loosening or widening security controls (including mixed tightening and loosening), away-refused actions (`R<n>`), and unnamed refused actions.
+- `brain-fried` output style now states explicit output-shape precedence: when a repository rule or skill defines a required output shape, that shape wins over the style's layout and two-option cap while keeping wording short and plain inside it.
+
+- Update `continue-in-background` (`SKILL.md` and `reference/denial-probe.md`) to note that since Claude Code v2.1.339, auto mode asks instead of refusing in more cases when its safety check cannot run, so a `--bg` session may wait on a prompt.
+
+- Shared `prerequisites.mjs` synced where this plugin carries it: supports optional row `platforms`, optional `launcher_supplied` `env` rows, and probe path/option expansion (`${CLAUDE_PLUGIN_ROOT}`, `${CLAUDE_PLUGIN_DATA}`, `${CLAUDE_PROJECT_DIR}`, `${user_config.<key>}`) without downgrading required rows. No other change to this plugin.
+
+- `hooks`: run the `SessionStart` `observer-catchup.sh` hook in the background (`"async": true`) and verify single-line or empty stdout in `observer-catchup.test.sh` (#20552, #20649).
+
+### Fixed
+
+- `audit-friction`: `cause_hint()` now classifies `prompt-approved` events by `reason_code` (`hook*` -> `hook-ask`, `safetyCheck` -> `safety-check`, `workingDir` -> `outside-working-dirs`, `classifier*` -> `classifier-ask`, `rule*` -> `ask-rule`, preserving prior heuristics when `reason_code` is absent), carries `reason_code` and the asking hook's name on `prompt-approved` events and into the `cause` group key, and documents routing in `reference/classes.md`. The collector digest changes; re-collect stored friction records so older records pick up `reason_code` and asking hook names.
+
+- `/session-flow:step-away` reports what Workflow agents did during the absence: their external actions and auto mode denials are listed with the main session's and its subagents', in time order.
+- The away Stop hook counts a change to the task file as progress, so a run that ticks one item without editing the report is held to the items still open.
+- The away report's "External actions" list recognizes more write commands (bundled `curl` flags, flags before a `gh` verb, `gh workflow run`, commands continued over several lines, package publishing, container image pushes, `ssh`, `scp`, `sftp` and `rsync` to a host) and says it comes from known command patterns.
+- The away report redacts the `-p` value of `sshpass`, `docker login`, `podman login`, `helm registry login`, `az login`, `oc login` and `cf login`, the `-b` and `--body` values of any `gh secret` command, a secret or token value given to `aws configure set`, the `--value` of an `az … secret set` command and of `aws ssm`, every `--secrets` pair of an `az … secret set` command up to the next flag, operator or line (or, for an escaped-quote value, its closing escaped quote), the `--secret-string`, `--secret-binary`, `--cli-input-json` and `--cli-input-yaml` of `aws secretsmanager` and `aws ssm`, the `--from-literal` of any `kubectl create` or `oc create` command, the `-u`, `-U`, `-E`, `--user`, `--cert`, `--pass`, `--tlspassword`, `--oauth2-bearer`, `--proxy-cert`, `--proxy-pass` and `--proxy-tlspassword` values of `curl`, and the value of `--proxy-user` or of a `--` flag whose name, in any case, ends after at most 31 other characters in `password`, `passwd`, `passphrase`, `token`, `otp`, `secret`, `key` or `credential`, singular or plural (such as `--api-key` or `--client-secret`). A value that starts with an escaped quote is hidden up to its closing escaped quote, across lines, or to the end of the command when there is none. A value that reaches `$(`, `${` or a backtick before its first space, or a double-quoted value holding one, is hidden to the end of the command, since only a shell parser can find where such a value closes. A flag name may be wrapped whole in single or double quotes.
+- The away report reads each transcript from where it ended when the absence started, and the helpers' transcripts oldest first. Reading and checking the commands stop after 20 seconds, and the "External actions" and refused lists then say they are incomplete and name each agent not read to the end. One command is read in its first and last 4,096 characters; an action found only at the end is listed with that end, with continued lines joined and leaving out a line, word, quote or expansion the limit may have cut, and a longer command is listed as one whose middle was not read, and one whose start holds a quote or expansion hidden into the middle is listed only by its start, as one whose middle was not read. Text past the first 4,096 characters is withheld from the report; what was read has every listed tool's credential flags hidden, since the word a flag needs may lie past the cut, and a URL login cut before its `@` is hidden too. The Stop hook no longer counts a change to the lists it writes itself as the run's progress.
+- `away.py check` fails "Needs you" when the section holds text but no top-level bullet, such as a numbered list or a plain paragraph, and the Stop note says how to write the section.
+
 ## [11.9.0] - 2026-12-19
 
 ### Changed

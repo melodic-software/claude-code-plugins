@@ -389,7 +389,7 @@ pack() {
 }
 
 pack bash 120 12 "$whole" 3 "$WORK/bash" scripts/run-plugin-tests-serial.txt "$trace_legs"
-pack python 180 9 0 1 "$WORK/python"
+pack python 180 4 0 3 "$WORK/python"
 tr ' ' '\n' <<<"$node_packages" | grep . >"$WORK/node"
 pack node 140 8 0 1 "$WORK/node"
 echo "node_packages=$node_packages"

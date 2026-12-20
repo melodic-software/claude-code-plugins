@@ -61,6 +61,7 @@ jobs:
       run_workflows: ${{ steps.detect.outputs.docs_only != 'true' && !contains(steps.match.outputs.skipped, ',workflows,') }}
       run_skill_checker: ${{ steps.detect.outputs.docs_only != 'true' && github.event.pull_request.draft != true && !contains(steps.match.outputs.skipped, ',skill_checker,') }}
       run_manifests: ${{ steps.detect.outputs.docs_only != 'true' && !contains(steps.match.outputs.skipped, ',manifests,') }}
+      run_hook_budget_windows: ${{ steps.detect.outputs.docs_only != 'true' && github.event.pull_request.draft != true && steps.hook_budget_scope.outputs.applies != 'false' }}
       lane_base: ${{ steps.base.outputs.ref }}
       standards_sha: ${{ steps.standards.outputs.sha }}
       bash_legs: ${{ steps.plan.outputs.bash_legs }}

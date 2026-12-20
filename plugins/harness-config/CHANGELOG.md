@@ -5,6 +5,39 @@ All notable changes to the `harness-config` plugin are documented here. Format f
 
 Versions 0.51.8 to 0.51.9 and 0.51.11 to 0.51.14 were reserved by parallel branches and never released.
 
+## [7.10.0] - 2026-12-20
+
+### Added
+
+- Add `--repo <dir>`, `--json`, and `--unattended` (`candidate-handoff/v1`) support to `audit-permission-state/scripts/audit.sh` and document them in `SKILL.md`.
+- Cut `audit-instructions` sweep cost and make Phase D subagent-safe: add `slice-catalog.py` (per-lane surface/model slicing and verifier check slicing), `lane-runs.sh verify-marker` / `verify-check` staleness detection, `reconcile-report.py` (scripted row counts and dropped-row detection), and main-session stdin persistence via `persist-report.sh --report -`.
+- Add read-only Stage 1 instruction and check inventory (`instruction-inventory.py`), deterministic-promotion mode (`--promote-deterministic`, `reference/deterministic-promotion.md`), and register `harness-config` in `docs/contracts/candidate-handoff/adopters/harness-config.md`.
+
+### Changed
+
+- Refactor functions exceeding `max-params` (5) to options objects (Part 1/2).
+
+- **`audit-instructions`: I8-a fires on `opus-5-5` and `fable-5-2` targets.** The instructed self-check removal carries forward from the Opus 5 guide to a more capable later model unless that model's guide speaks to verification instructions. It stays inert on `sonnet-5-5` and `haiku-5-5`, whose guides back a verification line.
+- **`audit-instructions`: I8-a never flags a runnable check behind a done claim.** A line that satisfies posture P13 is not a finding on any target. Criteria 1.36.0.
+
+- Update `audit/reference/required-permissions.md` with the Claude Code v2.1.341 sandbox credential-read default split (cached user login credentials denied by default on v2.1.341+; explicit `denyRead` or `credentials.files` still required on older clients and for custom/unlisted credential paths).
+
+- Shared `prerequisites.mjs` synced where this plugin carries it: supports optional row `platforms`, optional `launcher_supplied` `env` rows, and probe path/option expansion (`${CLAUDE_PLUGIN_ROOT}`, `${CLAUDE_PLUGIN_DATA}`, `${CLAUDE_PROJECT_DIR}`, `${user_config.<key>}`) without downgrading required rows. No other change to this plugin.
+
+- Sync shared `lib/check-retirements.sh` with machine-scope allowlist, containment checks, and explicit `--apply` support; no change to this plugin's retirement records.
+
+- Sync `reference/target-scope.md` with opt-in `--sort-by activity` and `--top-active <N>` multi-repo activity ordering and shallow-clone fallback.
+
+### Fixed
+
+- Hardening: `audit` uses one rule for which paths it does not look up, shared by `audit-engine.sh`, `check-hook-coverage.sh` and `check-plugin-drift.sh`. On Windows the rule recognizes more ways to write a network path and covers the hook files a plugin's manifest names. On macOS a `/net` or `/Network/Servers` path, and on Linux a `/net` path, now counts as a network path too, since autofs mounts a host named there, and so does a path through a link to the root: `/proc/<any>/root` or `/proc/<any>/cwd` on Linux, `/net` or `/Network/Servers` under `/Volumes/<any>` or `/System/Volumes/<any>` on macOS. A relative path is judged from both the folder as written and the folder it resolves to. A path it does not look up is reported as not checked, as before.
+- On Windows, `audit` reads a marketplace, plugin or MCP server whose name starts with a slash.
+- Hardening: the hook inventory table from `check-hook-coverage.sh` shows each control or format character as `?`, as `audit-engine.sh` does, and the run exits 2 if the table cannot be printed. The `--json` output is unchanged.
+- On Windows, `check-hook-coverage.sh` finds a plugin installed for this project when the project folder is given in Git Bash form such as `/c/repo`: it converts the folder to the drive-letter form the plugin registry records, such as `C:\repo`, whatever the drive letter's case.
+- `audit-pass` refuses a row to append whose `attempt.ordinal` is below 1, as its finding-identity reference now states.
+- `check-plugin-drift.sh` reads a directory marketplace at `/` from `/`, not from the project folder.
+- The README states that the scripts need `jq` 1.6 or later.
+
 ## [7.9.4] - 2026-12-19
 
 ### Changed

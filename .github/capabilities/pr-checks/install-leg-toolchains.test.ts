@@ -29,6 +29,8 @@ test("resolveLegNeeds reads string value for leg and rejects missing leg", () =>
 test("shouldMarkBrowserDownloaded differentiates bash vs python lanes and respects cache hit", () => {
   assert.equal(shouldMarkBrowserDownloaded("bash", "browser", ""), true);
   assert.equal(shouldMarkBrowserDownloaded("bash", "animation", "false"), true);
+  assert.equal(shouldMarkBrowserDownloaded("bash", "mediarender", "false"), true);
+  assert.equal(shouldMarkBrowserDownloaded("bash", "mediarender", "true"), false);
   assert.equal(shouldMarkBrowserDownloaded("bash", "browser", "true"), false);
   assert.equal(shouldMarkBrowserDownloaded("python", "animation", ""), true);
   assert.equal(shouldMarkBrowserDownloaded("python", "browser", ""), false);

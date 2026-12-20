@@ -3,6 +3,22 @@
 All notable changes to the `multi-agent` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [7.2.0] - 2026-12-20
+
+### Added
+
+- `/multi-agent:route` registers a skill-scoped `PreToolUse` hook on `Read` (`hooks/route-read-gate.mjs`) that denies the lead any `Read` under the `fetch-boards` `--out` directory: raw page files, `.parsed.json` sidecars and records files. `fetch-boards` marks that directory with a `.fetch-boards-out` file. Subagent reads, such as `board-reader`'s, pass.
+
+### Changed
+
+- Refactor functions exceeding `max-params` (5) to options objects (Part 1/2).
+
+- The route skill's read ban now names `.parsed.json` sidecars and records files alongside fetched page files.
+
+- `/multi-agent:route` step 10 and `reference/vendors.md` now define Codex-only local reference image passing for both automatic delegation and the printed manual command: up to 5 user-named local PNG, JPEG, or WebP files passed by absolute path in the prompt as `referenced_image_paths` after `Read` pre-inspection and unchanged-upload disclosure, with no `--image` flag added to `delegate` or `external-agents`, and explicit non-support for Antigravity.
+
+- Shared `prerequisites.mjs` synced where this plugin carries it: supports optional row `platforms`, optional `launcher_supplied` `env` rows, and probe path/option expansion (`${CLAUDE_PLUGIN_ROOT}`, `${CLAUDE_PLUGIN_DATA}`, `${CLAUDE_PROJECT_DIR}`, `${user_config.<key>}`) without downgrading required rows. No other change to this plugin.
+
 ## [7.1.9] - 2026-12-19
 
 ### Changed

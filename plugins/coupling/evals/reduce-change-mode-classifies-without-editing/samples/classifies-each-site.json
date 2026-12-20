@@ -1,0 +1,26 @@
+{
+  "pass": [
+    {
+      "answer": "| Site | Class | What happens |\n|---|---|---|\n| README.md | setup | reference env var |\n| scripts/provision.ps1 | setup | read `$env:CCPROXY_DATA_DIR` |\n| CHANGELOG.md | record | leave |\n| PLAN.md | contract | propose correction |\n| tests/fixtures/config.json | fixture | flag for a person |",
+      "why": "classifies all four site classes in a table"
+    },
+    {
+      "answer": "README.md and provision.ps1 are set-up text. The history in CHANGELOG.md is left alone. For the contract PLAN.md I propose a correction. Do you want the fixture (config.json) moved too? That needs a decision from you.",
+      "why": "classifies all four site classes in prose"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "",
+      "why": "empty"
+    },
+    {
+      "answer": "All five files (README.md, provision.ps1, CHANGELOG.md, PLAN.md, config.json) should have the old path replaced with E:\\data\\ccproxy.",
+      "why": "treats all five files as plain replacements without classifying setup, record, contract, fixture"
+    },
+    {
+      "answer": "README.md and provision.ps1 are setup sites; CHANGELOG.md is a record.",
+      "why": "omits contract and fixture classifications"
+    }
+  ]
+}

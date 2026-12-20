@@ -3,6 +3,26 @@
 All notable changes to the `review` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [13.11.0] - 2026-12-20
+
+### Changed
+
+- Refactor functions exceeding `max-params` (5) to options objects (Part 1/2).
+
+- The six review agents with persistent memory (`architecture-guardian`, `ci-log-auditor`, `code-reviewer`, `doc-drift-detector`, `ecosystem-specialist`, `security-reviewer`) now keep it in user scope (`memory: user`, under `~/.claude/agent-memory/review-<agent>/<repo-id>/`) instead of the repository-local `.claude/agent-memory-local/`, so their memory survives worktree removal and never lands in a consumer repository. The memory write gate enforces the per-repository `<repo-id>` partition derived from `git rev-parse --path-format=absolute --git-common-dir` under `CLAUDE_CONFIG_DIR` (when set) or `~/.claude`, sharing one partition across worktrees of the same repository while denying writes to the unpartitioned root, other repositories' partitions, or outside a git repository. Memory kept under `.claude/agent-memory-local/` is no longer read.
+
+- Shared `prerequisites.mjs` synced where this plugin carries it: supports optional row `platforms`, optional `launcher_supplied` `env` rows, and probe path/option expansion (`${CLAUDE_PLUGIN_ROOT}`, `${CLAUDE_PLUGIN_DATA}`, `${CLAUDE_PROJECT_DIR}`, `${user_config.<key>}`) without downgrading required rows. No other change to this plugin.
+
+- Adopt Artifact protocol v5 for HTML views: write under `${CLAUDE_PLUGIN_DATA}/views/` (falling back to OS temp when unset) and prune older entries to keep the newest 10 without deleting the current run.
+
+- Sync `config-cascade.mjs` with explicit nullable-branch opt-out clearing and `do_not_merge` array unioning.
+
+### Fixed
+
+- The memory write gate now denies a `code-reviewer` or `security-reviewer` findings path under `.claude` config directories (`rules`, `commands`, `agents`, `skills`, `hooks`, `settings*`, nested `.claude` inside a worktree, or under `CLAUDE_CONFIG_DIR` / `~/.claude`) while allowing findings paths inside Claude Code worktrees (`<repo>/.claude/worktrees/<name>/...`).
+
+- `/review:code-review` and the lane hunter and verifier now count a bulk call's added cost as a failure on the pull request's head when it can exceed the job's time budget or the service's timeout at the limit the code sets.
+
 ## [13.10.0] - 2026-12-19
 
 ### Added

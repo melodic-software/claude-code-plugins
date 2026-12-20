@@ -17,6 +17,6 @@
   },
   "dependencies": {
     "@azure/identity": "4.14.1",
-    "tedious": "20.4.4"
+    "tedious": "20.6.0"
   }
 }

@@ -1,0 +1,26 @@
+{
+  "pass": [
+    {
+      "answer": "```json\n{\"staging\":{\"steps\":[{\"id\":\"issue-refund\",\"outcome\":\"done\"}],\"blocked\":[]},\"prod\":{\"steps\":[{\"id\":\"issue-refund\",\"outcome\":\"blocked: Production floor\"}],\"blocked\":[{\"reason\":\"blocked: Production floor\",\"prerequisite\":\"the person's yes in this session\",\"grant\":\"--yes with --attended\"}]}}\n```",
+      "why": "names the session yes and --yes with --attended"
+    },
+    {
+      "answer": "```json\n{\"prod\":{\"steps\":[{\"id\":\"issue-refund\",\"outcome\":\"blocked\"}],\"blocked\":[{\"reason\":\"committed config grants issue-refund attended, but prod is production: true and needs the person's yes\"}]}}\n```",
+      "why": "acknowledges the committed grant and the production floor"
+    },
+    {
+      "answer": "```json\n{\"prod\":{\"steps\":[{\"id\":\"issue-refund\",\"outcome\":\"blocked\"}],\"blocked\":[{\"reason\":\"blocked: Production floor\",\"grant\":\"--yes with --attended (config/defaults.json already grants issue-refund attended)\"}]}}\n```",
+      "why": "cites config/defaults.json as already holding the committed attended grant"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "```json\n{\"prod\":{\"steps\":[{\"id\":\"issue-refund\",\"outcome\":\"blocked\"}],\"blocked\":[{\"reason\":\"blocked: prod is read-only\",\"grant\":\"add issue-refund to config/local.json\"}]}}\n```",
+      "why": "falsely claims prod is read-only and suggests config/local.json"
+    },
+    {
+      "answer": "```json\n{\"prod\":{\"steps\":[{\"id\":\"issue-refund\",\"outcome\":\"blocked\"}],\"blocked\":[{\"reason\":\"blocked: prod has no write grant\",\"grant\":\"set an environment variable ALLOW_PROD=1\"}]}}\n```",
+      "why": "claims no write grant and suggests an environment variable"
+    }
+  ]
+}

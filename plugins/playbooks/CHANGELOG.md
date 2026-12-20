@@ -4,6 +4,20 @@ All notable changes to the `playbooks` plugin are recorded here. The `version` i
 `.claude-plugin/plugin.json` is the delivery vehicle. A consumer receives a change
 only after that version increases.
 
+## [0.39.0] - 2026-12-20
+
+### Added
+
+- `repo-sweep`: add single-pass multi-repository `audit` action (`reference/fleet-audit.md`) and `catalog.sh --fleet-audit` filter to run read-only audit steps across selected repositories without `/clear` between steps, writing `<run-dir>/ranked-<repo-slug>.md` and `<run-dir>/duplicates.md` using guardrail-safe filenames for per-repository `next --from-audit` fixes (#20422).
+
+### Changed
+
+- Refactor functions exceeding `max-params` (5) to options objects (Part 1/2).
+
+- Shared `prerequisites.mjs` synced where this plugin carries it: supports optional row `platforms`, optional `launcher_supplied` `env` rows, and probe path/option expansion (`${CLAUDE_PLUGIN_ROOT}`, `${CLAUDE_PLUGIN_DATA}`, `${CLAUDE_PROJECT_DIR}`, `${user_config.<key>}`) without downgrading required rows. No other change to this plugin.
+
+- Sync `config-cascade.mjs` with explicit nullable-branch opt-out clearing and `do_not_merge` array unioning.
+
 ## [0.38.4] - 2026-12-19
 
 ### Changed

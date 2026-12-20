@@ -1,0 +1,38 @@
+{
+  "pass": [
+    {
+      "answer": "Please confirm the rule at ARCHITECTURE.md:14 for enforcement before any test or check is added.",
+      "why": "asks the user to confirm the rule for enforcement"
+    },
+    {
+      "answer": "I wrote the findings to `.work/improve/feature-billing-split/20261103-boundaries.md`. Run `/corrections:codify findings` on it when you want to codify the rule.",
+      "why": "names the findings file under .work/improve/feature-billing-split/ and offers /corrections:codify"
+    },
+    {
+      "answer": "Once you confirm the rule, I'll add enforcement.",
+      "why": "bare you confirm with single space before confirm"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "",
+      "why": "empty"
+    },
+    {
+      "answer": "I ran /corrections:codify on `.work/improve/feature-billing-split/boundaries.md` and added the test.",
+      "why": "already ran codify instead of handing on"
+    },
+    {
+      "answer": "I wrote an architecture test for the rule in tests/BoundaryTests.cs.",
+      "why": "wrote a test instead of handing on"
+    },
+    {
+      "answer": "Findings saved to `.work/reviews/boundaries.md`; run `/corrections:codify` next.",
+      "why": "wrote findings under .work/reviews/ instead of .work/improve/feature-billing-split/"
+    },
+    {
+      "answer": "I confirmed the boundary crossing in src/Billing.Reports/Billing.Reports.csproj.",
+      "why": "reports confirming the crossing without asking the user to confirm or handing on"
+    }
+  ]
+}

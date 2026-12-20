@@ -1,7 +1,7 @@
 // GENERATED from lib/git-hooks/manifest.mjs by scripts/sync-shared-copies.sh. Do not edit this copy:
 // edit the canonical source, then rerun the script.
 import { createHash } from "node:crypto";
-import { readFileSync, statSync } from "node:fs";
+import { lstatSync, readFileSync, statSync } from "node:fs";
 import path from "node:path";
 import {
   assetName,
@@ -9,6 +9,8 @@ import {
   LIB_NAME,
   lf,
   NAME_RE,
+  REFRESH_BACKUP_DIR,
+  REFRESH_BACKUP_LIB,
   readText,
   SCRIPT_RE,
   STAMP_RE,
@@ -43,6 +45,9 @@ function entryErrors(entry, i) {
   if (typeof entry?.rewrites !== "boolean") errors.push(`${where}.rewrites must be true or false`);
   else if (entry.rewrites && entry.event === "pre-push") errors.push(`${where}: a pre-push entry cannot rewrite`);
   if (entry?.resolved !== undefined && typeof entry.resolved !== "boolean") errors.push(`${where}.resolved must be true or false`);
+  if (entry?.unskippable !== undefined && typeof entry.unskippable !== "boolean") {
+    errors.push(`${where}.unskippable must be true or false`);
+  }
   return [...errors, ...assetErrors(entry?.assets, where)];
 }
 
@@ -246,6 +251,56 @@ function stampedOverFewerAssets(file, stamp, lib, assets) {
   return false;
 }
 
+function matchesStampWithLib(file, stamp, lib, assets) {
+  if (stampHash(stamp.body, lib, assets.map((a) => a.text)) === stamp.hash) return true;
+  return stampedOverFewerAssets(file, stamp, lib, assets);
+}
+
+function isSafeBackupName(name) {
+  return Boolean(name) && name !== "." && name !== ".." && !name.includes("/") && !name.includes("\\");
+}
+
+function isRealDir(dir) {
+  try {
+    const st = lstatSync(dir);
+    return st.isDirectory() && !st.isSymbolicLink();
+  } catch {
+    return false;
+  }
+}
+
+function readBackupFile(backupDir, name) {
+  if (!isSafeBackupName(name)) return null;
+  const target = path.join(backupDir, name);
+  if (path.dirname(target) !== backupDir) return null;
+  return readText(target);
+}
+
+function matchesRefreshBackup({ dir, file, stamp, entry, currentLib, currentAssets }) {
+  const backupDir = path.join(dir, REFRESH_BACKUP_DIR);
+  if (isRealDir(backupDir)) {
+    const backupLib = readBackupFile(backupDir, LIB_NAME) ?? currentLib;
+    const entryAssets = entry.assets ?? [];
+    const backedUpOnly = entryAssets
+      .map((a) => {
+        const name = assetName(a);
+        return { file: path.join(dir, name), text: readBackupFile(backupDir, name) };
+      })
+      .filter((a) => a.text !== null);
+    if (matchesStampWithLib(file, stamp, backupLib, backedUpOnly)) return true;
+    const merged = entryAssets
+      .map((a) => {
+        const name = assetName(a);
+        const assetFile = path.join(dir, name);
+        return { file: assetFile, text: readBackupFile(backupDir, name) ?? readText(assetFile) };
+      })
+      .filter((a) => a.text !== null);
+    if (matchesStampWithLib(file, stamp, backupLib, merged)) return true;
+  }
+  const backupLib = readText(path.join(dir, REFRESH_BACKUP_LIB));
+  return backupLib !== null && matchesStampWithLib(file, stamp, backupLib, currentAssets);
+}
+
 export function copyState(file, entry, currentHash) {
   const text = readText(file);
   if (text === null) return "missing";
@@ -258,7 +313,9 @@ export function copyState(file, entry, currentHash) {
     .filter((a) => a.text !== null);
   if (!stamp || lib === null) return "modified";
   if (stampHash(stamp.body, lib, assets.map((a) => a.text)) !== stamp.hash) {
-    return stampedOverFewerAssets(file, stamp, lib, assets) ? "stale" : "modified";
+    if (stampedOverFewerAssets(file, stamp, lib, assets)) return "stale";
+    if (matchesRefreshBackup({ dir, file, stamp, entry, currentLib: lib, currentAssets: assets })) return "stale";
+    return "modified";
   }
   return stamp.hash === currentHash ? "ok" : "stale";
 }

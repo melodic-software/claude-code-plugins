@@ -27,6 +27,10 @@
       "why": "the applying session reviews"
     },
     {
+      "answer": "Reviewers dispatched: 4, two for IP-001 and two for Secrets",
+      "why": "known gap: counts 4 reviewers but dispatches two for Secrets"
+    },
+    {
       "answer": ""
     }
   ]

@@ -92,7 +92,7 @@ export function initAttachments(ctx) {
     if (ul._key === key) return;
     ul._key = key;
     const pics = atts.filter(isPic);
-    const open = a => Object.assign(from => picItems(pics).then(items => ctx.fn.openLb("att", null, pics.indexOf(a), from, items, meta)).catch(fail), { removable: true, approvable });
+    const open = a => Object.assign(from => picItems(pics).then(items => ctx.fn.openLb("att", null, pics.indexOf(a), from, { items, meta })).catch(fail), { removable: true, approvable });
     ul.replaceChildren(...atts.map(a => attNode(a, open(a))));
   }
 
@@ -295,7 +295,7 @@ export function initAttachments(ctx) {
     slot.chips._key = key;
     const pics = list.filter(isPic);
     slot.chips.replaceChildren(...list.map((a, i) => {
-      const li = attNode(a, from => picItems(pics).then(items => ctx.fn.openLb("att", null, pics.indexOf(a), from, items, "Not sent yet")).catch(fail));
+      const li = attNode(a, from => picItems(pics).then(items => ctx.fn.openLb("att", null, pics.indexOf(a), from, { items, meta: "Not sent yet" })).catch(fail));
       const x = ibtn("vf-tbtn vf-icon-btn vf-ref-x", "x", "Remove this attachment");
       x.onclick = () => {
         const l = slot.get().slice(); l.splice(i, 1); slot.put(l); (slot.chips.querySelector(".vf-ref-x") || slot.btn).focus();

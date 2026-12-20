@@ -1,5 +1,21 @@
 # Changelog: docs-hygiene plugin
 
+## [5.2.0] - 2026-12-20
+
+### Added
+
+- Add consumer `exclude_paths` glob list to `schemas/docs-hygiene.schema.json`, `reference/config.md`, all six audit skills (`audit-noise`, `audit-derivability`, `extract-ssot`, `audit-encapsulation`, `audit-progressive-disclosure`, `compress`), and a shared `lib/exclude-paths.sh` loader wired into `audit-noise/scripts/detect.sh`, `audit-encapsulation/scripts/detect.sh`, and `compress/scripts/audit-scan.sh` with unit and scanner tests.
+
+### Changed
+
+- Refactor functions exceeding `max-params` (5) to options objects (Part 1/2).
+
+- Shared `prerequisites.mjs` synced where this plugin carries it: supports optional row `platforms`, optional `launcher_supplied` `env` rows, and probe path/option expansion (`${CLAUDE_PLUGIN_ROOT}`, `${CLAUDE_PLUGIN_DATA}`, `${CLAUDE_PROJECT_DIR}`, `${user_config.<key>}`) without downgrading required rows. No other change to this plugin.
+
+- Reword `agents/compare-labeler.md` frontmatter description to positive framing (`Written for /docs-hygiene:compress.`).
+
+- Sync `reference/target-scope.md` with opt-in `--sort-by activity` and `--top-active <N>` multi-repo activity ordering and shallow-clone fallback.
+
 ## [5.1.8] - 2026-12-19
 
 ### Changed

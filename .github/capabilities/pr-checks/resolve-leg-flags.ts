@@ -6,7 +6,20 @@ export interface LegFlags {
   readonly needsFfmpeg: boolean;
   readonly needsPlaywright: boolean;
   readonly needsLefthook: boolean;
+  readonly cacheScope: string;
   readonly needsRaw: string;
+}
+
+export function computeCacheScope(needsRaw: string): string {
+  const tokens = [
+    ...new Set(
+      needsRaw
+        .split(/[,\s]+/u)
+        .map((token) => token.trim().toLowerCase())
+        .filter((token) => token.length > 0 && token !== "none"),
+    ),
+  ].sort((a, b) => (a < b ? -1 : a > b ? 1 : 0));
+  return tokens.length > 0 ? tokens.join("-") : "base";
 }
 
 export function computeLegFlags(legPlanJson: string, legKey: string): LegFlags {
@@ -23,18 +36,23 @@ export function computeLegFlags(legPlanJson: string, legKey: string): LegFlags {
   const needsRaw = typeof entry === "string" ? entry : Array.isArray(entry) ? entry.join(",") : "";
   return {
     needsFfmpeg: needsRaw.includes("demovideo") || needsRaw.includes("mediarender"),
-    needsPlaywright: needsRaw.includes("animation") || needsRaw.includes("browser"),
+    needsPlaywright:
+      needsRaw.includes("animation") ||
+      needsRaw.includes("browser") ||
+      needsRaw.includes("mediarender"),
     needsLefthook: needsRaw.includes("lefthook"),
+    cacheScope: computeCacheScope(needsRaw),
     needsRaw,
   };
 }
 
 export function formatLegFlagsOutput(flags: LegFlags): string {
-  return [
+  return `${[
     `needs_ffmpeg=${flags.needsFfmpeg ? "true" : "false"}`,
     `needs_playwright=${flags.needsPlaywright ? "true" : "false"}`,
     `needs_lefthook=${flags.needsLefthook ? "true" : "false"}`,
-  ].join("\n") + "\n";
+    `cache_scope=${flags.cacheScope}`,
+  ].join("\n")}\n`;
 }
 
 export function main(): number {
@@ -53,7 +71,7 @@ export function main(): number {
     return 0;
   } catch (error) {
     const msg = error instanceof Error ? error.message : String(error);
-    console.log(`::error::${msg}`);
+    process.stderr.write(`::error::${msg}\n`);
     return 1;
   }
 }

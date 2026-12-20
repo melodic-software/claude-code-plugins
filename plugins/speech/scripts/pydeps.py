@@ -37,6 +37,14 @@ import sysconfig
 import time
 from pathlib import Path
 
+try:
+    from claude_config_dir import resolve_claude_config_dir
+except ModuleNotFoundError:
+    _LIB_DIR = str(Path(__file__).resolve().parent)
+    if _LIB_DIR not in sys.path:
+        sys.path.insert(0, _LIB_DIR)
+    from claude_config_dir import resolve_claude_config_dir
+
 
 def _version(text):
     major, minor = text.split(".")
@@ -98,7 +106,7 @@ def data_dir(flag=None):
     env = os.environ.get("CLAUDE_PLUGIN_DATA")
     if env and re.fullmatch(rf"{PLUGIN}(-.*)?", Path(env).name):
         return Path(env)
-    config = Path(os.environ.get("CLAUDE_CONFIG_DIR") or Path.home() / ".claude")
+    config = resolve_claude_config_dir()
     found = sorted((config / "plugins" / "data").glob(f"{PLUGIN}-*"))
     if len(found) != 1:
         raise Broken(

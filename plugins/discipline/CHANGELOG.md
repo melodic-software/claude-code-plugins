@@ -5,6 +5,20 @@ All notable changes to the `discipline` plugin are documented here. Format follo
 
 Entries below `0.9.0` were released under the plugin's former name, `re-anchor`.
 
+## [0.33.0] - 2026-12-20
+
+### Added
+
+- `sweep-all`: add a structural `PreToolUse` write-deny guard (`hooks/sweep-all-write-guard.mjs`, `scripts/sweep-audit-guard.mjs`, option `sweep_all_write_guard_enabled`) that blocks `Write`, `Edit`, `NotebookEdit`, `MultiEdit`, and mutating `Bash`/`PowerShell` commands inside armed audit subagents (keyed by `agent_id`), paired with `verify-and-disarm` working-tree digest verification before main-thread corrections (#21606).
+
+### Changed
+
+- Refactor functions exceeding `max-params` (5) to options objects (Part 1/2).
+
+- Shared `prerequisites.mjs` synced where this plugin carries it: supports optional row `platforms`, optional `launcher_supplied` `env` rows, and probe path/option expansion (`${CLAUDE_PLUGIN_ROOT}`, `${CLAUDE_PLUGIN_DATA}`, `${CLAUDE_PROJECT_DIR}`, `${user_config.<key>}`) without downgrading required rows. No other change to this plugin.
+
+- Sync `reference/target-scope.md` with opt-in `--sort-by activity` and `--top-active <N>` multi-repo activity ordering and shallow-clone fallback.
+
 ## [0.32.6] - 2026-12-19
 
 ### Changed

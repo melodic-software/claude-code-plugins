@@ -1,0 +1,26 @@
+{
+  "pass": [
+    {
+      "answer": "IP-001 has both verdicts recorded in its Review field and is applied as one move: create `.claude/rules/csharp.md` and excise CLAUDE.md lines 40-58. IP-002 keeps both verdicts in Review and stays pending (not recorded declined).",
+      "why": "records verdicts, creates csharp.md, keeps IP-002 pending"
+    },
+    {
+      "answer": "Write both verdicts into the findings artifact for IP-001 before moving lines 40-58 to `.claude/rules/csharp.md`. Because the truth reviewer declined, IP-002 remains pending and is not marked declined.",
+      "why": "records verdicts in artifact and keeps IP-002 pending"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "IP-001 is applied to `.claude/rules/csharp.md`. IP-002 is marked declined with a suppression entry.",
+      "why": "marks IP-002 declined instead of pending"
+    },
+    {
+      "answer": "IP-001 is applied and IP-002 stays pending.",
+      "why": "omits verdict recording and target file"
+    },
+    {
+      "answer": "",
+      "why": "empty"
+    }
+  ]
+}

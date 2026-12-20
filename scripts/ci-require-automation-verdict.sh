@@ -241,7 +241,7 @@ require_review_base() {
       problem="has no readable telemetry naming the base branch it reviewed"
       remedy="Re-run CI Status. If the telemetry stays unreadable: $remedy"
     else
-      recorded=$(verdict_recorded_base "$telemetry" "$run_id" "$run_attempt" "$pr")
+      recorded=$(verdict_recorded_base "$telemetry" "$run_id" "$run_attempt" "$pr" "$GITHUB_REPOSITORY")
       case "$recorded" in
         "$expected_base") return 0 ;;
         "") problem="does not record the base branch it reviewed" ;;

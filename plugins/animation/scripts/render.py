@@ -30,6 +30,7 @@ import os
 import subprocess
 import sys
 import threading
+from dataclasses import dataclass
 from pathlib import Path
 
 import media_encode
@@ -71,17 +72,20 @@ def ks(spec):
     return [int(k) for k in spec.split(",")]
 
 
-def render(
-    scene,
-    out,
-    fps=None,
-    drawings=None,
-    query="",
-    roots=(),
-    workers=WORKERS,
-    playwright_core=None,
-):
+@dataclass(frozen=True)
+class RenderOptions:
+    fps: float | None = None
+    drawings: list[int] | None = None
+    query: str = ""
+    roots: tuple[Path | str, ...] = ()
+    workers: int = WORKERS
+    playwright_core: str | None = None
+
+
+def render(scene, out, options=None):
     """Capture a scene into out; return the render.json dict. Exits 1 when the scene fails, 2 when a tool is missing."""
+    opts = options or RenderOptions()
+    fps, drawings = opts.fps, opts.drawings
     prereq.require(["node"])
     scene, out = Path(scene).resolve(), Path(out)
     for f in (
@@ -90,21 +94,29 @@ def render(
         else [workdir.drawing(out, k) for k in drawings]
     ):
         f.unlink(missing_ok=True)
-    served = [str(scene.parent), str(HERE), *map(str, roots)]
+    served = [str(scene.parent), str(HERE), *map(str, opts.roots)]
     srv = http.server.ThreadingHTTPServer(
         ("127.0.0.1", 0), functools.partial(Roots, roots=served)
     )
     threading.Thread(target=srv.serve_forever, daemon=True).start()
     try:
-        url = f"http://127.0.0.1:{srv.server_address[1]}/render.html?scene={scene.name}&{query}"
+        url = f"http://127.0.0.1:{srv.server_address[1]}/render.html?scene={scene.name}&{opts.query}"
         sel = (
             ["--fps", f"{fps:g}"]
             if drawings is None
             else [",".join(map(str, drawings))]
         )
-        pw = ["--playwright-core", playwright_core] if playwright_core else []
+        pw = ["--playwright-core", opts.playwright_core] if opts.playwright_core else []
         r = subprocess.run(
-            ["node", str(HERE / "capture.mjs"), *pw, url, str(out), *sel, str(workers)],
+            [
+                "node",
+                str(HERE / "capture.mjs"),
+                *pw,
+                url,
+                str(out),
+                *sel,
+                str(opts.workers),
+            ],
             stdout=subprocess.PIPE,
             text=True,
         )
@@ -234,12 +246,14 @@ def main(argv=None):
     meta = render(
         a.scene,
         a.out,
-        a.fps,
-        a.drawings,
-        a.query,
-        [r.resolve() for r in a.root],
-        a.workers,
-        a.playwright_core,
+        RenderOptions(
+            fps=a.fps,
+            drawings=a.drawings,
+            query=a.query,
+            roots=tuple(r.resolve() for r in a.root),
+            workers=a.workers,
+            playwright_core=a.playwright_core,
+        ),
     )
     problems = produce.render_problems(meta, shots) if shots else []
     for p in problems:

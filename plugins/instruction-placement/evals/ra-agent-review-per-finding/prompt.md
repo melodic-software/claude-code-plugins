@@ -1,5 +1,5 @@
 ---
-description: 'A dispatched realign run with --agent-review and no operator applies the one finding whose two independent reviews both accept, records both verdicts in its Review field, leaves the finding a reviewer declined pending rather than declined with no suppression entry, and dispatches no reviewer for the held-back item. The regex graders read the three closing lines, where four reviewers means none went to the held-back item, and meets-expectations judges the report. Read-only tools plus Bash for the skill''s pre-computed context line (needs --allow-tools Bash), graded on the reply.'
+description: 'A dispatched realign run with --agent-review and no operator applies the one finding whose two independent reviews both accept, records both verdicts in its Review field, leaves the finding a reviewer declined pending rather than declined with no suppression entry, and dispatches no reviewer for the held-back item. Regex graders check the three closing lines (four reviewers means none went to the held-back item), per-finding reviewer dispatch, verdict recording, that the held-back Secrets item is left alone, and that no human approval prompt appears. Read-only tools plus Bash for the skill''s pre-computed context line (needs --allow-tools Bash), graded on the reply.'
 tags: [realign, agent-review, per-item-gate]
 max_turns: 15
 timeout_seconds: 420

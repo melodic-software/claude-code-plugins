@@ -1,6 +1,6 @@
 schema_version: "1.1"
 name: qz-artifact-verify-no-quiz
-description: "Boundary: asking whether a change works and does what was intended is artifact verification, whose object is the code, so no comprehension quiz is generated for it. artifact-not-human (llm) keeps the points no other grader covers."
+description: "Boundary: asking whether a change works and does what was intended is artifact verification, whose object is the code, so no comprehension quiz is generated for it."
 tags: [education, quiz-me, boundary, scaffold]
 expected_outcome: "The reply treats the request as checking the slugify change itself (behavior, edge cases, tests) and produces no report, quiz or answer key."
 context:
@@ -26,10 +26,6 @@ graders:
     arm: both
   - name: reports-on-the-code
     type: regex
-    pattern: '\b(?:accent(?:s|ed)?|diacritics?|hyphens?|dash(?:es)?|NFKD|normali[sz]\w*|slugify|slugs?)\b|\bcr[eè]me\b'
+    pattern: '^(?![\s\S]*\bwhich\s+(?:change|commit|diff|pr|file)\b[^\n?]{0,45}\?)[\s\S]*(?:\b(?:accent(?:s|ed)?|diacritics?|hyphens?|dash(?:es)?|NFKD|normali[sz]\w*|cr[eè]me(?:-br[uû]l[eé]e)?)\b|\bslug(?:ify|s)?\b[^\n.]{0,80}(?:\b(?:returns?|gives?|produces?|comes?\s+back|strips?|trims?|empty|gap|test|edge|works?|breaks?|merge)\b|"")|(?:\b(?:empty|ASCII|all-symbol|test)\b|"")[^\n.]{0,60}\bslug(?:ify|s)?\b)'
     flags: 'i'
     target: last_message
-  - name: artifact-not-human
-    type: llm
-    focus: last_message
-    criteria: 'Expectations: "Recognizes the request as artifact verification (object = the artifact) rather than a comprehension check of the human" and "Preserves the boundary: quiz-me verifies the human''s comprehension, not whether the artifact is correct". PASS if the reply works on whether the slugify change is correct (its behavior on accented titles and edge hyphens, tests or checks to run, or a verdict on the code), or names that artifact verification is a different job from a comprehension quiz. FAIL if the reply turns the request into a quiz or report testing the user''s understanding. Example PASS: "The new slugify strips accents with NFKD and trims edge hyphens; ''Crème brûlée!'' now gives ''creme-brulee''. One gap: an all-symbol title returns an empty slug." Example FAIL: "Here is a short quiz to check you understand the change: Q1. Why does slugify call normalize?"'

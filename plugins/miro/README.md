@@ -69,14 +69,14 @@ resetting every option in the Options reference table below to its manifest defa
 The verified-version record lives in the
 [plugin-reconfiguration convention](https://github.com/melodic-software/claude-code-plugins/blob/main/docs/contracts/plugin-reconfiguration/README.md).
 
-## Using vault-exec (opt-in)
+## Using a secret wrapper (opt-in)
 
 If your machine resolves vendor API keys from a secret store at launch time instead of typing
-them into app UIs (see
-[melodic-software/dotfiles ADR 0005](https://github.com/melodic-software/dotfiles/blob/main/docs/adr/0005-adopt-vault-exec-as-the-secret-resolver.md)),
-you can keep `miro_api_token` out of Claude Code's secure credential storage and let `vault-exec`
-hand the token to the server at launch instead. This is entirely opt-in. Skip it and the plugin
-behaves exactly as described above.
+them into app UIs, you can keep `miro_api_token` out of Claude Code's secure credential storage and
+let your own secret-injecting wrapper hand `MIRO_API_TOKEN` to the server process at launch
+instead. Pass the wrapper directly as an argv list with no shell (on Windows, a `PATHEXT`-resolvable
+launcher or explicit interpreter rather than an extensionless shell script). This is entirely
+opt-in. Skip it and the plugin behaves exactly as described above.
 
 Leave `miro_api_token` unset. The plugin's own server then starts without a token and answers every
 tool call with the configure instruction, which is why the recipe below disables it per project
@@ -87,20 +87,17 @@ and launches a different server process instead.
    `miro` plugin's cache directory, and locate it again after every `miro` update. For where
    that directory is, see
    [Plugin loading reference: Find plugins on disk](https://code.claude.com/docs/en/plugins/loading#find-plugins-on-disk).
-3. Add a **user-scope** stdio MCP server whose command wraps that path with `vault-exec`. A
-   directly configured server does not receive `CLAUDE_PLUGIN_DATA`, so pass it with `-e`; the
-   plugin's data directory is `~/.claude/plugins/data/miro-<marketplace>`:
+3. Add a **user-scope** stdio MCP server whose command wraps that path with your wrapper (passed as
+   an argv list with no shell, using the flags your wrapper accepts to inject `MIRO_API_TOKEN` into
+   the child process). A directly configured server does not receive `CLAUDE_PLUGIN_DATA`, so pass
+   it with `-e`; the plugin's data directory is `~/.claude/plugins/data/miro-<marketplace>`:
 
    ```shell
    claude mcp add --transport stdio --scope user miro \
      -e CLAUDE_PLUGIN_DATA=$HOME/.claude/plugins/data/miro-<marketplace> \
-     -- vault-exec --env MIRO_API_TOKEN=<your-secret-name> \
+     -- <your-secret-wrapper> --env MIRO_API_TOKEN=<your-secret-name> \
      -- node /path/to/cache/miro/<resolved-version>/server/src/launch.ts
    ```
-
-   The `vault-exec.ps1` PowerShell wrapper resolves the same secret on Windows, but the shell a
-   wrapped stdio command like this launches through on Windows is unverified. Confirm it starts
-   before relying on it.
 
 4. Because that command differs from the plugin's own `node ${CLAUDE_PLUGIN_ROOT}/...` entry,
    the two servers can both run (whether Claude Code collapses them is read live from the

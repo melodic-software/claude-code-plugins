@@ -5,6 +5,16 @@ All notable changes to the `context-usage` plugin.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project
 adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [8.2.1] - 2026-12-20
+
+### Changed
+
+- Refactor functions exceeding `max-params` (5) to options objects (Part 1/2).
+
+- **The README warns about `zone_line_data` figures on Sonnet 5.5.** Beside the option, a note says that in an interactive Sonnet 5.5 session a line carrying `tokens` or `percent` reads as a countdown, which can lead the model to stop or trim its work early, and that no A/B run has measured how well the reassurance line offsets it. The option, its `zone` default and the lines it sends are unchanged.
+
+- Shared `prerequisites.mjs` synced where this plugin carries it: supports optional row `platforms`, optional `launcher_supplied` `env` rows, and probe path/option expansion (`${CLAUDE_PLUGIN_ROOT}`, `${CLAUDE_PLUGIN_DATA}`, `${CLAUDE_PROJECT_DIR}`, `${user_config.<key>}`) without downgrading required rows. No other change to this plugin.
+
 ## [8.2.0] - 2026-12-19
 
 ### Changed

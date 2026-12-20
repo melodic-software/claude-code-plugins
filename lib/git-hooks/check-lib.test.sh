@@ -781,5 +781,65 @@ expect "bash 3.2 lint catches what it guards" yes \
   "$(printf 'declare -A m=()\n' >"$WORK/bad.sh" && lint_32 "$WORK/bad.sh" >/dev/null && echo yes)"
 expect "function names are POSIX-safe (no ::)" "" "$(grep -nE '^[a-z_]+::' "$LIB")"
 
+mkdir -p "$WORK/bypass/bash-format" "$WORK/bypass/guardrails"
+cat >"$WORK/bypass/bash-format/format.sh" <<EOF
+#!/bin/sh
+. "$LIB" || exit 1
+checks_init pre-commit "\$@" || exit 0
+echo ran-formatter
+exit 1
+EOF
+cat >"$WORK/bypass/guardrails/pre-commit-content.sh" <<EOF
+#!/bin/sh
+. "$LIB" || exit 1
+CHECKS_NO_BYPASS=1
+checks_init pre-commit "\$@" || exit 0
+echo ran-guardrails-pre-commit
+exit 1
+EOF
+cat >"$WORK/bypass/guardrails/pre-push-content.sh" <<EOF
+#!/bin/sh
+. "$LIB" || exit 1
+CHECKS_NO_BYPASS=1
+checks_init pre-push "\$@" || exit 0
+echo ran-guardrails-pre-push
+exit 1
+EOF
+cat >"$WORK/bypass/bash-format/pre-commit-content.sh" <<EOF
+#!/bin/sh
+. "$LIB" || exit 1
+checks_init pre-commit "\$@" || exit 0
+echo ran-unmarked-same-basename
+exit 1
+EOF
+chmod +x "$WORK/bypass/bash-format/format.sh" "$WORK/bypass/bash-format/pre-commit-content.sh" "$WORK/bypass/guardrails/pre-commit-content.sh" "$WORK/bypass/guardrails/pre-push-content.sh"
+out="$(cd "$Q" && SKIP_PLUGIN_GIT_HOOKS=1 sh "$WORK/bypass/bash-format/format.sh" 2>&1)"
+expect "SKIP_PLUGIN_GIT_HOOKS=1: skips formatter via check-lib with stderr report and exit 0" \
+  "0|SKIPPED: bash-format-format (SKIP_PLUGIN_GIT_HOOKS=1)" "$?|$out"
+out="$(cd "$Q" && SKIP_PLUGIN_GIT_HOOKS=all sh "$WORK/bypass/bash-format/format.sh" 2>&1)"
+expect "SKIP_PLUGIN_GIT_HOOKS=all: skips formatter via check-lib with stderr report and exit 0" \
+  "0|SKIPPED: bash-format-format (SKIP_PLUGIN_GIT_HOOKS=all)" "$?|$out"
+out="$(cd "$Q" && SKIP_PLUGIN_GIT_HOOKS=bash-format-format sh "$WORK/bypass/bash-format/format.sh" 2>&1)"
+expect "SKIP_PLUGIN_GIT_HOOKS=<plugin>-<entry>: skips named formatter via check-lib" \
+  "0|SKIPPED: bash-format-format (SKIP_PLUGIN_GIT_HOOKS=bash-format-format)" "$?|$out"
+out="$(cd "$Q" && SKIP_PLUGIN_GIT_HOOKS="other,format" sh "$WORK/bypass/bash-format/format.sh" 2>&1)"
+expect "SKIP_PLUGIN_GIT_HOOKS=<list>: skips formatter when base name matches" \
+  "0|SKIPPED: bash-format-format (SKIP_PLUGIN_GIT_HOOKS=other,format)" "$?|$out"
+out="$(cd "$Q" && SKIP_PLUGIN_GIT_HOOKS=other-check sh "$WORK/bypass/bash-format/format.sh" 2>&1)"
+expect "SKIP_PLUGIN_GIT_HOOKS=<other>: runs formatter normally when name does not match" "1|ran-formatter" "$?|$out"
+out="$(cd "$Q" && SKIP_PLUGIN_GIT_HOOKS=1 sh "$WORK/bypass/bash-format/pre-commit-content.sh" 2>&1)"
+expect "SKIP_PLUGIN_GIT_HOOKS=1: bare pre-commit-content.sh filename without CHECKS_NO_BYPASS=1 is skipped" \
+  "0|SKIPPED: bash-format-pre-commit-content (SKIP_PLUGIN_GIT_HOOKS=1)" "$?|$out"
+out="$(cd "$Q" && sh "$WORK/bypass/bash-format/format.sh" 2>&1)"
+expect "SKIP_PLUGIN_GIT_HOOKS unset: runs formatter normally" "1|ran-formatter" "$?|$out"
+for skip_val in 1 all guardrails-pre-commit-content pre-commit-content; do
+  out="$(cd "$Q" && SKIP_PLUGIN_GIT_HOOKS="$skip_val" sh "$WORK/bypass/guardrails/pre-commit-content.sh" 2>&1)"
+  expect "SKIP_PLUGIN_GIT_HOOKS=$skip_val: never skips guardrails pre-commit-content" "1|ran-guardrails-pre-commit" "$?|$out"
+done
+for skip_val in 1 all guardrails-pre-push-content pre-push-content; do
+  out="$(cd "$Q" && SKIP_PLUGIN_GIT_HOOKS="$skip_val" sh "$WORK/bypass/guardrails/pre-push-content.sh" </dev/null 2>&1)"
+  expect "SKIP_PLUGIN_GIT_HOOKS=$skip_val: never skips guardrails pre-push-content" "1|ran-guardrails-pre-push" "$?|$out"
+done
+
 echo "check-lib: $PASS passed, $FAIL failed"
 ((FAIL == 0))

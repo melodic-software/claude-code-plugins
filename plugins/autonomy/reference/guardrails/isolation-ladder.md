@@ -108,6 +108,29 @@ the repository has no open issues and no open pull requests; the loop-lane conve
 "Permission modes" section (`docs/contracts/loop-lane/README.md`) names the paths and what stays
 required.
 
+A second marketplace exemption, granted by the owner on 2026-12-10, covers the session-flow
+hop-chain harness's live runs. Each live hop is a headless agent-CLI print-mode launch under the
+per-command OS sandbox, so the harness reaches `L1` and not `L2`:
+
+- **Paths:** the live hops of `plugins/session-flow/scripts/harness/hop_chain.py`, the runs that
+  launch the agent CLI. `--dry-run` and `--budget` launch nothing and need no exemption.
+- **Scope:** operator-started test runs of a plugin under test against the harness's own
+  throwaway fixture repository. No lane, schedule or queue dispatches it, and it acts on no
+  issue, pull request or other repository content.
+- **Risk boundary:** every shell command runs in the OS sandbox with no network host allowed and
+  no unsandboxed retry, and a hop refuses to start where the sandbox should exist but does not.
+  The sandbox and the file tools may not write the plugin under test or read stored credentials.
+  The hop runs `--permission-mode auto` with a fixed tool list, project setting sources only and
+  no MCP servers. Native Windows runs using `--allow-unsandboxed-windows` are excluded from this
+  exemption. File tools still execute on the host, which is the gap below `L2`.
+- **Still required:** no hop uses bypass mode or `--dangerously-skip-permissions`, and the hop
+  settings keep every control named in the risk boundary.
+- **Review trigger:** any change that loosens the hop settings or the launch arguments, or that
+  points live hops at content other than the harness fixture. The owner re-reviews the exemption
+  before such a change merges.
+- **Ends:** when live hops launch inside an `L2` boundary, or when the 2026-11-18 exemption ends.
+  The `L2` floor then applies to these runs again.
+
 ## Host platform surfaces
 
 A virtualization layer that by default can read, write and execute on its host adds no isolation

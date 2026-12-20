@@ -71,10 +71,31 @@ test("removing security: outside-actor starts apply-on-unlabel for any sender; r
   }
 });
 
+test("OWNER and MEMBER same-author activity is skipped across all five events; outsiders, collaborators, different-sender edits, and fork PRs are admitted", () => {
+  const repository = "melodic-software/claude-code-plugins";
+  const owner = { id: 1, type: "User" };
+  const member = { id: 2, type: "User" };
+  const outsider = { id: 3, type: "User" };
+  const ownRepo = { full_name: repository };
+  const forkRepo = { full_name: "stranger/claude-code-plugins" };
+
+  assert.equal(runsLabel({ action: "opened", sender: owner, issue: { user: owner, author_association: "OWNER" } }, repository, "issues"), false);
+  assert.equal(runsLabel({ action: "created", sender: member, issue: { user: outsider, author_association: "NONE" }, comment: { user: member, author_association: "MEMBER" } }, repository, "issue_comment"), false);
+  assert.equal(runsLabel({ action: "created", sender: outsider, issue: { user: owner, author_association: "OWNER" }, comment: { user: outsider, author_association: "NONE" } }, repository, "issue_comment"), true);
+  assert.equal(runsLabel({ action: "submitted", sender: owner, pull_request: { user: outsider, author_association: "NONE", head: { repo: ownRepo } }, review: { user: owner, author_association: "OWNER" } }, repository, "pull_request_review"), false);
+  assert.equal(runsLabel({ action: "submitted", sender: outsider, pull_request: { user: owner, author_association: "OWNER", head: { repo: ownRepo } }, review: { user: outsider, author_association: "NONE" } }, repository, "pull_request_review"), true);
+  assert.equal(runsLabel({ action: "created", sender: owner, pull_request: { user: owner, author_association: "OWNER", head: { repo: ownRepo } }, comment: { user: owner, author_association: "OWNER" } }, repository, "pull_request_review_comment"), false);
+  assert.equal(runsLabel({ action: "created", sender: outsider, pull_request: { user: owner, author_association: "OWNER", head: { repo: ownRepo } }, comment: { user: outsider, author_association: "NONE" } }, repository, "pull_request_review_comment"), true);
+  assert.equal(runsLabel({ action: "synchronize", sender: owner, pull_request: { user: owner, author_association: "OWNER", head: { repo: ownRepo } } }, repository, "pull_request_target"), false);
+  assert.equal(runsLabel({ action: "opened", sender: owner, pull_request: { user: owner, author_association: "OWNER", head: { repo: forkRepo } } }, repository, "pull_request_target"), true);
+  assert.equal(runsLabel({ action: "edited", sender: member, issue: { user: owner, author_association: "OWNER" } }, repository, "issues"), true);
+  assert.equal(runsLabel({ action: "opened", sender: outsider, issue: { user: outsider, author_association: "COLLABORATOR" } }, repository, "issues"), true);
+});
+
 test("intake-label-outside-actor-activity delegates to ci-workflows reusable with explicit runner, least privilege, and no secrets", () => {
   assert.match(text, /\npermissions: \{\}\n/);
   assert.match(text, /uses: melodic-software\/ci-workflows\/\.github\/workflows\/intake-label-outside-actor-activity\.yml@main/);
-  assert.match(text, /runner: ubuntu-24\.04/);
+  assert.match(text, /runner: ubuntu-slim/);
   assert.doesNotMatch(text, /fromJSON\(/);
   assert.doesNotMatch(text, /secrets\.|id-token|request-lane-token|create-github-app-token|claude-code-action|run-claude-cli/);
   const forkRead = "github.event.pull_request.head.repo.full_name != github.repository";

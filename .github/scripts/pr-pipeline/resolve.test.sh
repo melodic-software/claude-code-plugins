@@ -975,4 +975,92 @@ else
   fail "expected rerun-failed-jobs when passing review sits behind newer no-op twin, got: $(cat "$RERUN_LOG")"
 fi
 
+TELEMETRY_NO_WORKITEM_RAW="$FIX_DIR/telemetry-50628058903.jsonl"
+CAPTURED_PR="$(jq -rs '.[1].dispatchMetadata.entityId' "$TELEMETRY_NO_WORKITEM_RAW")"
+CAPTURED_RUN_ID="$(jq -rs '.[1].runRef.id' "$TELEMETRY_NO_WORKITEM_RAW")"
+PR_CAPTURED="$(jq --argjson pr "$CAPTURED_PR" '.number = $pr' "$PR_VALID" | write_json pr-captured.json)"
+RUN_CAPTURED="$(jq --argjson id "$CAPTURED_RUN_ID" --argjson pr "$CAPTURED_PR" '.id = $id | .pull_requests = [{"number": $pr}]' "$RUN_PASS" | write_json run-captured.json)"
+RUNS_CAPTURED="$(jq --argjson id "$CAPTURED_RUN_ID" --argjson pr "$CAPTURED_PR" '.workflow_runs[0] |= (.id = $id | .pull_requests = [{"number": $pr}])' "$RUNS_DISPATCH" | write_json runs-captured.json)"
+ARTIFACTS_CAPTURED="$(jq --arg name "automation-otel-review-${CAPTURED_PR}-${CAPTURED_RUN_ID}-1" --argjson id "$CAPTURED_RUN_ID" '
+  (.artifacts[] | select(.name == "automation-otel-review-21065-47405314875-1")) |= (.name = $name | .workflow_run.id = $id)
+' "$ARTIFACTS_VALID" | write_json artifacts-captured.json)"
+GQL_CAPTURED="$(jq --argjson pr "$CAPTURED_PR" '.data.repository.pullRequest.number = $pr' "$GQL_CLEAN_PASS" | write_json gql-captured.json)"
+
+ZIP_CAPTURED_NO_WORKITEM="$(make_telemetry_zip "$TELEMETRY_NO_WORKITEM_RAW" telemetry-captured-no-workitem.zip)"
+TELEMETRY_NO_WORKITEM_WRONG_PR="$(jq -c 'if .schemaVersion == 1 then .dispatchMetadata.entityId = "99999" else . end' "$TELEMETRY_NO_WORKITEM_RAW" | write_json telemetry-no-workitem-wrong-pr.jsonl)"
+TELEMETRY_NO_WORKITEM_WRONG_KIND="$(jq -c 'if .schemaVersion == 1 then .dispatchMetadata.entityKind = "issue" else . end' "$TELEMETRY_NO_WORKITEM_RAW" | write_json telemetry-no-workitem-wrong-kind.jsonl)"
+TELEMETRY_NO_WORKITEM_NO_BASE="$(jq -c 'if .schemaVersion == 1 then del(.dispatchMetadata.baseRef) else . end' "$TELEMETRY_NO_WORKITEM_RAW" | write_json telemetry-no-workitem-no-base.jsonl)"
+TELEMETRY_NO_WORKITEM_OTHER_BASE="$(jq -c 'if .schemaVersion == 1 then .dispatchMetadata.baseRef = "feat/parent" else . end' "$TELEMETRY_NO_WORKITEM_RAW" | write_json telemetry-no-workitem-other-base.jsonl)"
+TELEMETRY_NO_WORKITEM_WRONG_REF="$(jq -c 'if .schemaVersion == 1 then .workItemRef = {"provider":"github","id":"99999","url":"https://github.com/melodic-software/claude-code-plugins/pull/99999"} else . end' "$TELEMETRY_NO_WORKITEM_RAW" | write_json telemetry-no-workitem-wrong-ref.jsonl)"
+TELEMETRY_NO_WORKITEM_WRONG_REPO="$(jq -c 'if .schemaVersion == 1 then .repository = "other/repo" else . end' "$TELEMETRY_NO_WORKITEM_RAW" | write_json telemetry-no-workitem-wrong-repo.jsonl)"
+TELEMETRY_NO_WORKITEM_WRONG_SPAN_ID="$(jq -c 'if .resourceSpans then .resourceSpans[0].scopeSpans[0].spans[0].attributes |= map(if .key == "automation.entity.id" then .value.stringValue = "99999" else . end) else . end' "$TELEMETRY_NO_WORKITEM_RAW" | write_json telemetry-no-workitem-wrong-span-id.jsonl)"
+TELEMETRY_NO_WORKITEM_WRONG_SPAN_KIND="$(jq -c 'if .resourceSpans then .resourceSpans[0].scopeSpans[0].spans[0].attributes |= map(if .key == "automation.entity.kind" then .value.stringValue = "issue" else . end) else . end' "$TELEMETRY_NO_WORKITEM_RAW" | write_json telemetry-no-workitem-wrong-span-kind.jsonl)"
+TELEMETRY_NO_WORKITEM_WRONG_SPAN_REPO="$(jq -c 'if .resourceSpans then .resourceSpans[0].scopeSpans[0].spans[0].attributes |= map(if .key == "automation.repository" then .value.stringValue = "other/repo" else . end) else . end' "$TELEMETRY_NO_WORKITEM_RAW" | write_json telemetry-no-workitem-wrong-span-repo.jsonl)"
+
+ZIP_NO_WORKITEM_WRONG_PR="$(make_telemetry_zip "$TELEMETRY_NO_WORKITEM_WRONG_PR" telemetry-no-workitem-wrong-pr.zip)"
+ZIP_NO_WORKITEM_WRONG_KIND="$(make_telemetry_zip "$TELEMETRY_NO_WORKITEM_WRONG_KIND" telemetry-no-workitem-wrong-kind.zip)"
+ZIP_NO_WORKITEM_NO_BASE="$(make_telemetry_zip "$TELEMETRY_NO_WORKITEM_NO_BASE" telemetry-no-workitem-no-base.zip)"
+ZIP_NO_WORKITEM_OTHER_BASE="$(make_telemetry_zip "$TELEMETRY_NO_WORKITEM_OTHER_BASE" telemetry-no-workitem-other-base.zip)"
+ZIP_NO_WORKITEM_WRONG_REF="$(make_telemetry_zip "$TELEMETRY_NO_WORKITEM_WRONG_REF" telemetry-no-workitem-wrong-ref.zip)"
+ZIP_NO_WORKITEM_WRONG_REPO="$(make_telemetry_zip "$TELEMETRY_NO_WORKITEM_WRONG_REPO" telemetry-no-workitem-wrong-repo.zip)"
+ZIP_NO_WORKITEM_WRONG_SPAN_ID="$(make_telemetry_zip "$TELEMETRY_NO_WORKITEM_WRONG_SPAN_ID" telemetry-no-workitem-wrong-span-id.zip)"
+ZIP_NO_WORKITEM_WRONG_SPAN_KIND="$(make_telemetry_zip "$TELEMETRY_NO_WORKITEM_WRONG_SPAN_KIND" telemetry-no-workitem-wrong-span-kind.zip)"
+ZIP_NO_WORKITEM_WRONG_SPAN_REPO="$(make_telemetry_zip "$TELEMETRY_NO_WORKITEM_WRONG_SPAN_REPO" telemetry-no-workitem-wrong-span-repo.zip)"
+
+res="$(run_resolve resolve-merge.sh env MOCK_PR_FILE="$PR_CAPTURED" MOCK_RUN_FILE="$RUN_CAPTURED" MOCK_JOBS_FILE="$JOBS_PASS" MOCK_CHECKS_FILE="$CHECKS_PASS" MOCK_ARTIFACTS_FILE="$ARTIFACTS_CAPTURED" MOCK_ARTIFACT_ZIP_FILE="$ZIP_CAPTURED_NO_WORKITEM" \
+  EVENT_NAME=workflow_run WR_RUN_ID="$CAPTURED_RUN_ID" WR_RUN_PATH=.github/workflows/on-pull-request-review.yml WR_HEAD_REPO="$REPO" WR_HEAD_SHA="$SHA" WR_PR_NUMBER="$CAPTURED_PR" WR_CONCLUSION=success)"
+assert_has "$res" "pipeline-outcome=pass" "merge accepts captured PR-entity telemetry without workItemRef"
+assert_has "$res" "verify-hold=false" "merge clears verify-hold on captured PR-entity telemetry without workItemRef"
+assert_has "$res" "base-ref=main" "merge emits base-ref on captured PR-entity telemetry without workItemRef"
+
+res="$(run_resolve resolve-merge.sh env MOCK_PR_FILE="$PR_CAPTURED" MOCK_RUNS_FILE="$RUNS_CAPTURED" MOCK_JOBS_FILE="$JOBS_PASS" MOCK_CHECKS_FILE="$CHECKS_PASS" MOCK_ARTIFACTS_FILE="$ARTIFACTS_CAPTURED" MOCK_ARTIFACT_ZIP_FILE="$ZIP_CAPTURED_NO_WORKITEM" \
+  EVENT_NAME=workflow_dispatch INPUT_PR="$CAPTURED_PR")"
+assert_has "$res" "proceed=true" "merge workflow_dispatch proceeds on captured PR-entity telemetry without workItemRef"
+assert_has "$res" "pipeline-outcome=pass" "merge workflow_dispatch resolves pass on captured PR-entity telemetry without workItemRef"
+
+res="$(run_resolve resolve-unblock.sh env MOCK_GQL_FILE="$GQL_CAPTURED" MOCK_RUN_FILE="$RUN_CAPTURED" MOCK_JOBS_FILE="$JOBS_PASS" MOCK_CHECKS_FILE="$CHECKS_PASS" MOCK_ARTIFACTS_FILE="$ARTIFACTS_CAPTURED" MOCK_ARTIFACT_ZIP_FILE="$ZIP_CAPTURED_NO_WORKITEM" \
+  EVENT_NAME=workflow_run WR_RUN_ID="$CAPTURED_RUN_ID" WR_RUN_PATH=.github/workflows/on-pull-request-review.yml WR_EVENT=pull_request WR_CONCLUSION=success WR_HEAD_REPO="$REPO" WR_HEAD_SHA="$SHA" WR_PR_NUMBER="$CAPTURED_PR")"
+assert_has "$res" "proceed=false" "unblock skips clean pass on captured PR-entity telemetry without workItemRef"
+
+res="$(run_resolve resolve-merge.sh env MOCK_PR_FILE="$PR_CAPTURED" MOCK_RUN_FILE="$RUN_CAPTURED" MOCK_JOBS_FILE="$JOBS_PASS" MOCK_CHECKS_FILE="$CHECKS_PASS" MOCK_ARTIFACTS_FILE="$ARTIFACTS_CAPTURED" MOCK_ARTIFACT_ZIP_FILE="$ZIP_NO_WORKITEM_WRONG_PR" \
+  EVENT_NAME=workflow_run WR_RUN_ID="$CAPTURED_RUN_ID" WR_RUN_PATH=.github/workflows/on-pull-request-review.yml WR_HEAD_REPO="$REPO" WR_HEAD_SHA="$SHA" WR_PR_NUMBER="$CAPTURED_PR" WR_CONCLUSION=success)"
+assert_has "$res" "pipeline-outcome=hold" "merge fails closed when telemetry without workItemRef records another entityId"
+assert_has "$res" "verify-hold=true" "merge sets verify-hold=true when telemetry without workItemRef records another entityId"
+
+res="$(run_resolve resolve-merge.sh env MOCK_PR_FILE="$PR_CAPTURED" MOCK_RUN_FILE="$RUN_CAPTURED" MOCK_JOBS_FILE="$JOBS_PASS" MOCK_CHECKS_FILE="$CHECKS_PASS" MOCK_ARTIFACTS_FILE="$ARTIFACTS_CAPTURED" MOCK_ARTIFACT_ZIP_FILE="$ZIP_NO_WORKITEM_WRONG_KIND" \
+  EVENT_NAME=workflow_run WR_RUN_ID="$CAPTURED_RUN_ID" WR_RUN_PATH=.github/workflows/on-pull-request-review.yml WR_HEAD_REPO="$REPO" WR_HEAD_SHA="$SHA" WR_PR_NUMBER="$CAPTURED_PR" WR_CONCLUSION=success)"
+assert_has "$res" "pipeline-outcome=hold" "merge fails closed when telemetry without workItemRef has non-pr entityKind"
+assert_has "$res" "verify-hold=true" "merge sets verify-hold=true when telemetry without workItemRef has non-pr entityKind"
+
+res="$(run_resolve resolve-merge.sh env MOCK_PR_FILE="$PR_CAPTURED" MOCK_RUN_FILE="$RUN_CAPTURED" MOCK_JOBS_FILE="$JOBS_PASS" MOCK_CHECKS_FILE="$CHECKS_PASS" MOCK_ARTIFACTS_FILE="$ARTIFACTS_CAPTURED" MOCK_ARTIFACT_ZIP_FILE="$ZIP_NO_WORKITEM_NO_BASE" \
+  EVENT_NAME=workflow_run WR_RUN_ID="$CAPTURED_RUN_ID" WR_RUN_PATH=.github/workflows/on-pull-request-review.yml WR_HEAD_REPO="$REPO" WR_HEAD_SHA="$SHA" WR_PR_NUMBER="$CAPTURED_PR" WR_CONCLUSION=success)"
+assert_has "$res" "pipeline-outcome=hold" "merge holds telemetry without workItemRef when baseRef is missing"
+assert_has "$res" "verify-hold=true" "merge sets verify-hold=true on telemetry without workItemRef when baseRef is missing"
+assert_has "$(cat "$RESOLVE_STDERR")" "::notice::Review run $CAPTURED_RUN_ID does not record the base branch it checked; run a fresh review of #$CAPTURED_PR." "merge reports missing baseRef on telemetry without workItemRef"
+
+res="$(run_resolve resolve-merge.sh env MOCK_PR_FILE="$PR_CAPTURED" MOCK_RUN_FILE="$RUN_CAPTURED" MOCK_JOBS_FILE="$JOBS_PASS" MOCK_CHECKS_FILE="$CHECKS_PASS" MOCK_ARTIFACTS_FILE="$ARTIFACTS_CAPTURED" MOCK_ARTIFACT_ZIP_FILE="$ZIP_NO_WORKITEM_OTHER_BASE" \
+  EVENT_NAME=workflow_run WR_RUN_ID="$CAPTURED_RUN_ID" WR_RUN_PATH=.github/workflows/on-pull-request-review.yml WR_HEAD_REPO="$REPO" WR_HEAD_SHA="$SHA" WR_PR_NUMBER="$CAPTURED_PR" WR_CONCLUSION=success)"
+assert_has "$res" "pipeline-outcome=hold" "merge holds telemetry without workItemRef when baseRef mismatches"
+assert_has "$(cat "$RESOLVE_STDERR")" "::notice::Review run $CAPTURED_RUN_ID checked #$CAPTURED_PR against 'feat/parent', and its base branch is now 'main'; run a fresh review." "merge reports mismatched baseRef on telemetry without workItemRef"
+
+res="$(run_resolve resolve-merge.sh env MOCK_PR_FILE="$PR_CAPTURED" MOCK_RUN_FILE="$RUN_CAPTURED" MOCK_JOBS_FILE="$JOBS_PASS" MOCK_CHECKS_FILE="$CHECKS_PASS" MOCK_ARTIFACTS_FILE="$ARTIFACTS_CAPTURED" MOCK_ARTIFACT_ZIP_FILE="$ZIP_NO_WORKITEM_WRONG_REF" \
+  EVENT_NAME=workflow_run WR_RUN_ID="$CAPTURED_RUN_ID" WR_RUN_PATH=.github/workflows/on-pull-request-review.yml WR_HEAD_REPO="$REPO" WR_HEAD_SHA="$SHA" WR_PR_NUMBER="$CAPTURED_PR" WR_CONCLUSION=success)"
+assert_has "$res" "pipeline-outcome=hold" "merge fails closed when present workItemRef.id mismatches PR number"
+
+res="$(run_resolve resolve-merge.sh env MOCK_PR_FILE="$PR_CAPTURED" MOCK_RUN_FILE="$RUN_CAPTURED" MOCK_JOBS_FILE="$JOBS_PASS" MOCK_CHECKS_FILE="$CHECKS_PASS" MOCK_ARTIFACTS_FILE="$ARTIFACTS_CAPTURED" MOCK_ARTIFACT_ZIP_FILE="$ZIP_NO_WORKITEM_WRONG_REPO" \
+  EVENT_NAME=workflow_run WR_RUN_ID="$CAPTURED_RUN_ID" WR_RUN_PATH=.github/workflows/on-pull-request-review.yml WR_HEAD_REPO="$REPO" WR_HEAD_SHA="$SHA" WR_PR_NUMBER="$CAPTURED_PR" WR_CONCLUSION=success)"
+assert_has "$res" "pipeline-outcome=hold" "merge fails closed when lifecycle event repository mismatches"
+
+res="$(run_resolve resolve-merge.sh env MOCK_PR_FILE="$PR_CAPTURED" MOCK_RUN_FILE="$RUN_CAPTURED" MOCK_JOBS_FILE="$JOBS_PASS" MOCK_CHECKS_FILE="$CHECKS_PASS" MOCK_ARTIFACTS_FILE="$ARTIFACTS_CAPTURED" MOCK_ARTIFACT_ZIP_FILE="$ZIP_NO_WORKITEM_WRONG_SPAN_ID" \
+  EVENT_NAME=workflow_run WR_RUN_ID="$CAPTURED_RUN_ID" WR_RUN_PATH=.github/workflows/on-pull-request-review.yml WR_HEAD_REPO="$REPO" WR_HEAD_SHA="$SHA" WR_PR_NUMBER="$CAPTURED_PR" WR_CONCLUSION=success)"
+assert_has "$res" "pipeline-outcome=hold" "merge fails closed when span automation.entity.id mismatches PR number"
+
+res="$(run_resolve resolve-merge.sh env MOCK_PR_FILE="$PR_CAPTURED" MOCK_RUN_FILE="$RUN_CAPTURED" MOCK_JOBS_FILE="$JOBS_PASS" MOCK_CHECKS_FILE="$CHECKS_PASS" MOCK_ARTIFACTS_FILE="$ARTIFACTS_CAPTURED" MOCK_ARTIFACT_ZIP_FILE="$ZIP_NO_WORKITEM_WRONG_SPAN_KIND" \
+  EVENT_NAME=workflow_run WR_RUN_ID="$CAPTURED_RUN_ID" WR_RUN_PATH=.github/workflows/on-pull-request-review.yml WR_HEAD_REPO="$REPO" WR_HEAD_SHA="$SHA" WR_PR_NUMBER="$CAPTURED_PR" WR_CONCLUSION=success)"
+assert_has "$res" "pipeline-outcome=hold" "merge fails closed when span automation.entity.kind is not pr"
+
+res="$(run_resolve resolve-merge.sh env MOCK_PR_FILE="$PR_CAPTURED" MOCK_RUN_FILE="$RUN_CAPTURED" MOCK_JOBS_FILE="$JOBS_PASS" MOCK_CHECKS_FILE="$CHECKS_PASS" MOCK_ARTIFACTS_FILE="$ARTIFACTS_CAPTURED" MOCK_ARTIFACT_ZIP_FILE="$ZIP_NO_WORKITEM_WRONG_SPAN_REPO" \
+  EVENT_NAME=workflow_run WR_RUN_ID="$CAPTURED_RUN_ID" WR_RUN_PATH=.github/workflows/on-pull-request-review.yml WR_HEAD_REPO="$REPO" WR_HEAD_SHA="$SHA" WR_PR_NUMBER="$CAPTURED_PR" WR_CONCLUSION=success)"
+assert_has "$res" "pipeline-outcome=hold" "merge fails closed when span automation.repository mismatches"
+
 test_harness::report

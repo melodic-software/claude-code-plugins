@@ -14,7 +14,7 @@ jobs:
       github.event.pull_request.head.repo.id == github.repository_id &&
       !github.event.pull_request.draft &&
       !startsWith(github.event.pull_request.head.ref, 'gh-readonly-queue/') &&
-      github.event.review.state != 'approved'
+      github.event.review.state == 'changes_requested'
     concurrency:
       group: on-review-signal-${{ github.event.pull_request.number || github.run_id }}
       cancel-in-progress: false

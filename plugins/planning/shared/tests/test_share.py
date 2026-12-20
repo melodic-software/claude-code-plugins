@@ -25,6 +25,7 @@ import sys
 import threading
 import unittest
 from pathlib import Path
+from typing import Any
 from unittest import mock
 
 from support import (
@@ -1418,9 +1419,16 @@ class TestNamedTunnel(ShareCase):
         self.token.write_text(self.TOKEN_TEXT, encoding="utf-8")
         os.chmod(self.token, 0o600)
 
-    def ensure(
-        self, *extra, hostname=HOST, token=None, port=None, api=None, environ=None
-    ):
+    def ensure(self, *extra: str, **opts: Any) -> Any:
+        hostname = opts.pop("hostname", self.HOST)
+        token = opts.pop("token", None)
+        port = opts.pop("port", None)
+        api = opts.pop("api", None)
+        environ = opts.pop("environ", None)
+        if opts:
+            raise TypeError(
+                f"ensure() got unexpected keyword arguments: {sorted(opts)}"
+            )
         args = [
             "ensure-running",
             "--guest-port",

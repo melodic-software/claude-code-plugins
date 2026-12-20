@@ -7,6 +7,10 @@
     "title": "Update hint for the CLI",
     "description": "Optional text shown when the daily check finds this plugin's CLI behind its latest release, such as how your machines update it. Empty shows only the version line."
   },
+  "git_hooks_auto_refresh": {
+    "title": "Git-hook auto-refresh",
+    "description": "Automatically refreshes local git-hook copies at session start when every entry for this plugin is stale and older than the running plugin. Off by default. Rewrites the shared local hooks directory for every worktree of the clone; never overwrites modified or declined entries."
+  },
   "install_python_deps_enabled": {
     "title": "Install Python deps hook"
   },

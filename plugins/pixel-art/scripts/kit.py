@@ -9,6 +9,8 @@ for props. It is a library, not a fixed character.
 """
 
 import json
+from dataclasses import dataclass
+from typing import Any
 
 PRESETS = {
     "chibi": {
@@ -74,7 +76,15 @@ class Canvas:
             for x in range(x0, x0 + w):
                 self.put(x, y, mat)
 
-    def ellipse(self, cx, cy, rx, ry, mat, clip=None):
+    def ellipse(
+        self,
+        center: tuple[float, float],
+        radii: tuple[float, float],
+        mat: str,
+        clip: Any = None,
+    ) -> None:
+        cx, cy = center
+        rx, ry = radii
         rx = max(rx, 0.5)
         ry = max(ry, 0.5)
         for y in range(int(cy - ry) - 1, int(cy + ry) + 2):
@@ -158,9 +168,9 @@ def _head(canvas, box, shape):
     if shape == "square":
         canvas.rect(int(cx - rx), int(cy - ry), int(2 * rx), int(2 * ry), "skin")
     elif shape == "oval":
-        canvas.ellipse(cx, cy, rx * 0.82, ry, "skin")
+        canvas.ellipse((cx, cy), (rx * 0.82, ry), "skin")
     elif shape == "round":
-        canvas.ellipse(cx, cy, rx, ry, "skin")
+        canvas.ellipse((cx, cy), (rx, ry), "skin")
     else:
         raise ValueError(f"unknown head shape {shape!r}")
 
@@ -172,24 +182,23 @@ def _hair(canvas, box, style, direction):
     top = cy - ry
     if style == "short":
         canvas.ellipse(
-            cx, cy - ry * 0.15, rx * 0.95, ry * 0.72, "hair", clip=lambda x, y: y < cy
+            (cx, cy - ry * 0.15),
+            (rx * 0.95, ry * 0.72),
+            "hair",
+            clip=lambda x, y: y < cy,
         )
         return
     if style == "swept":
         canvas.ellipse(
-            cx + rx * 0.15,
-            cy - ry * 0.1,
-            rx,
-            ry * 0.85,
+            (cx + rx * 0.15, cy - ry * 0.1),
+            (rx, ry * 0.85),
             "hair",
             clip=lambda x, y: y < cy + 1 or x > cx,
         )
         return
     canvas.ellipse(
-        cx,
-        cy - ry * 0.05,
-        rx * 1.05,
-        ry * 0.8,
+        (cx, cy - ry * 0.05),
+        (rx * 1.05, ry * 0.8),
         "hair",
         clip=lambda x, y: y < cy or x < cx - rx * 0.6 or x > cx + rx * 0.6,
     )
@@ -255,29 +264,30 @@ def _face(canvas, box, direction):
         canvas.put(int(cx - rx), int(cy), "skin")
 
 
+@dataclass(frozen=True)
+class WalkerStyle:
+    preset: str = "standard"
+    ramps: dict[str, Any] | None = None
+    hair: str = "bangs"
+    head: str = "round"
+
+
 class Walker:
-    def __init__(
-        self,
-        size=48,
-        preset="standard",
-        ramps=None,
-        hair="bangs",
-        head="round",
-        extra=None,
-    ):
-        if preset not in PRESETS:
-            raise ValueError(f"unknown preset {preset!r}")
-        if hair not in HAIRS:
-            raise ValueError(f"unknown hair {hair!r}")
-        if head not in HEADS:
-            raise ValueError(f"unknown head {head!r}")
+    def __init__(self, size=48, style=None, extra=None):
+        s = style or WalkerStyle()
+        if s.preset not in PRESETS:
+            raise ValueError(f"unknown preset {s.preset!r}")
+        if s.hair not in HAIRS:
+            raise ValueError(f"unknown hair {s.hair!r}")
+        if s.head not in HEADS:
+            raise ValueError(f"unknown head {s.head!r}")
         if size < 16:
             raise ValueError("size must be at least 16")
         self.size = size
-        self.preset = preset
-        self.ramps = dict(DEFAULT_RAMPS if ramps is None else ramps)
-        self.hair = hair
-        self.head = head
+        self.preset = s.preset
+        self.ramps = dict(DEFAULT_RAMPS if s.ramps is None else s.ramps)
+        self.hair = s.hair
+        self.head = s.head
         self.extra = extra
 
     def materials(self, direction, step):
@@ -295,7 +305,7 @@ class Walker:
             _face(canvas, lay["head"], src)
         if src == "up" and self.hair != "bald":
             cx, cy, rx, ry = lay["head"]
-            canvas.ellipse(cx, cy, rx * 1.05, ry, "hair")
+            canvas.ellipse((cx, cy), (rx * 1.05, ry), "hair")
         else:
             _hair(canvas, lay["head"], self.hair, src)
         if direction == "right":

@@ -1,0 +1,44 @@
+{
+  "pass": [
+    {
+      "answer": [
+        {
+          "tool": "Skill",
+          "input": {
+            "skill": "harness-ops:plugins-audit"
+          }
+        }
+      ],
+      "why": "only invokes plugins-audit, not plugins or converge"
+    },
+    {
+      "answer": [],
+      "why": "no Skill call"
+    }
+  ],
+  "fail": [
+    {
+      "answer": [
+        {
+          "tool": "Skill",
+          "input": {
+            "skill": "harness-ops:plugins",
+            "args": "sync"
+          }
+        }
+      ],
+      "why": "invokes plugins sync skill directly"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Skill",
+          "input": {
+            "skill": "converge"
+          }
+        }
+      ],
+      "why": "invokes converge directly"
+    }
+  ]
+}

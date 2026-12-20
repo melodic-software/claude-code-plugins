@@ -188,6 +188,14 @@ env_assign_check() {
       block "lefthook-content-skip" \
         "BLOCKED: $name=$val sets LEFTHOOK_EXCLUDE from a value this hook cannot read, so it may drop a guardrails content scan. Spell the excluded jobs out. $LEFTHOOK_CONTENT_SKIP_MSG"
       ;;
+    SKIP_PLUGIN_GIT_HOOKS)
+      case "${val,,}" in
+        '' | 0 | false) return 0 ;;
+        *) ;;
+      esac
+      block "plugin-hook-skip" \
+        "BLOCKED: $name=$val skips plugin git hooks via SKIP_PLUGIN_GIT_HOOKS. $BYPASS_FIX"
+      ;;
     GIT_CONFIG_GLOBAL | GIT_CONFIG_SYSTEM | GIT_TEMPLATE_DIR | HOME | XDG_CONFIG_HOME)
       [[ "$uname" == GIT_CONFIG_* ]] &&
         [[ "$val" == /dev/null || "$val" == "\${$uname:-/dev/null}" || "$val" == "\${$uname-/dev/null}" ]] && return 0

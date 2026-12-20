@@ -12,7 +12,8 @@ HOSTILE = "<script>alert(1)</script>\"'&"
 class TemplatesTest(unittest.TestCase):
     def render(self, template, data):
         return tpl.page(
-            {"template": template, "data": data}, HOSTILE, HOSTILE, (1, 3), SIZE, 0.24
+            {"template": template, "data": data},
+            tpl.PageOptions(HOSTILE, HOSTILE, (1, 3), SIZE, 0.24),
         )
 
     def test_every_template_escapes_storyboard_text(self):
@@ -75,23 +76,13 @@ class TemplatesTest(unittest.TestCase):
             Path(d, "x.svg").write_text("<svg/>")
             out = tpl.page(
                 {"template": "screenshot", "data": {"image": "shot.png", "alt": "a"}},
-                "t",
-                "c",
-                (1, 1),
-                SIZE,
-                0.24,
-                base_dir=d,
+                tpl.PageOptions("t", "c", (1, 1), SIZE, 0.24, base_dir=d),
             )
             self.assertIn('src="data:image/png;base64,', out)
             with self.assertRaises(ValueError):
                 tpl.page(
                     {"template": "screenshot", "data": {"image": "x.svg"}},
-                    "t",
-                    "c",
-                    (1, 1),
-                    SIZE,
-                    0.24,
-                    base_dir=d,
+                    tpl.PageOptions("t", "c", (1, 1), SIZE, 0.24, base_dir=d),
                 )
             with tempfile.TemporaryDirectory() as other:
                 Path(other, "secret.png").write_bytes(b"\x89PNG\r\n")
@@ -99,12 +90,7 @@ class TemplatesTest(unittest.TestCase):
                 with self.assertRaisesRegex(ValueError, "outside"):
                     tpl.page(
                         {"template": "screenshot", "data": {"image": "link.png"}},
-                        "t",
-                        "c",
-                        (1, 1),
-                        SIZE,
-                        0.24,
-                        base_dir=d,
+                        tpl.PageOptions("t", "c", (1, 1), SIZE, 0.24, base_dir=d),
                     )
 
     def test_a_paged_list_keeps_only_its_slice_and_a_hunk_note_stays_on_the_last_frame(
@@ -131,27 +117,31 @@ class TemplatesTest(unittest.TestCase):
     def test_a_continuation_frame_says_so_and_an_unsplit_frame_does_not(self):
         moment = {"template": "also-changed", "data": {"files": [{"path": "a"}]}}
         self.assertIn(
-            ">part 1 of 3<", tpl.page(moment, "t", "c", (1, 1), SIZE, 0.24, part=(1, 3))
+            ">part 1 of 3<",
+            tpl.page(
+                moment, tpl.PageOptions("t", "c", (1, 1), SIZE, 0.24, part=(1, 3))
+            ),
         )
         self.assertIn(
             ">continued, part 2 of 3<",
-            tpl.page(moment, "t", "c", (1, 1), SIZE, 0.24, part=(2, 3)),
+            tpl.page(
+                moment, tpl.PageOptions("t", "c", (1, 1), SIZE, 0.24, part=(2, 3))
+            ),
         )
         for part in (None, (1, 1)):
             self.assertNotIn(
                 'class="part"',
-                tpl.page(moment, "t", "c", (1, 1), SIZE, 0.24, part=part),
+                tpl.page(
+                    moment, tpl.PageOptions("t", "c", (1, 1), SIZE, 0.24, part=part)
+                ),
             )
 
     def test_custom_stylesheet_replaces_bundled_and_cannot_close_style(self):
         out = tpl.page(
             {"template": "title", "data": {}},
-            "t",
-            "c",
-            (1, 1),
-            SIZE,
-            0.24,
-            stylesheet="body{}</style><b>",
+            tpl.PageOptions(
+                "t", "c", (1, 1), SIZE, 0.24, stylesheet="body{}</style><b>"
+            ),
         )
         self.assertIn("body{}<\\/style><b>", out)
         self.assertNotIn("--accent", out)
@@ -175,7 +165,10 @@ class TemplatesTest(unittest.TestCase):
 
     def test_frame_text_includes_keys_a_mistyped_field_would_render(self):
         moment = {"template": "diagram", "data": {"note": {"ghp_KEYTOKEN": 1}}}
-        self.assertIn("ghp_KEYTOKEN", tpl.page(moment, "t", "c", (1, 1), SIZE, 0.24))
+        self.assertIn(
+            "ghp_KEYTOKEN",
+            tpl.page(moment, tpl.PageOptions("t", "c", (1, 1), SIZE, 0.24)),
+        )
         self.assertIn("ghp_KEYTOKEN", tpl.frame_text(moment, "t", "c"))
 
     def test_frame_text_scans_a_nested_image_or_sidecar_value_the_frame_draws(self):
@@ -183,7 +176,8 @@ class TemplatesTest(unittest.TestCase):
             moment = {"template": "diagram", "data": {"note": {key: "ghp_NESTED"}}}
             with self.subTest(key=key):
                 self.assertIn(
-                    "ghp_NESTED", tpl.page(moment, "t", "c", (1, 1), SIZE, 0.24)
+                    "ghp_NESTED",
+                    tpl.page(moment, tpl.PageOptions("t", "c", (1, 1), SIZE, 0.24)),
                 )
                 self.assertIn("ghp_NESTED", tpl.frame_text(moment, "t", "c"))
 

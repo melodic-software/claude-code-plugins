@@ -20,6 +20,7 @@ import time
 import unittest
 from html.parser import HTMLParser
 from pathlib import Path
+from typing import Any
 from urllib.parse import urlsplit
 
 HERE = Path(__file__).resolve().parent
@@ -74,7 +75,15 @@ class NotesCase(unittest.TestCase):
         self.addCleanup(self.httpd.shutdown)
         self.port = self.hub.port
 
-    def request(self, method, path, body=None, headers=None, token=True, raw=None):
+    def request(
+        self, method: str, path: str, body: Any = None, **options: Any
+    ) -> tuple[int, Any]:
+        headers = options.pop("headers", None)
+        token = options.pop("token", True)
+        raw = options.pop("raw", None)
+        if options:
+            unexpected = ", ".join(sorted(options))
+            raise TypeError(f"request() got unexpected keyword arguments: {unexpected}")
         h = dict(headers or {})
         if token:
             h.setdefault("X-Notes-Token", self.hub.token)
@@ -802,6 +811,9 @@ class TestLoop(unittest.TestCase):
         self.bin.mkdir()
         for f in ("session_bridge.py", "view_bridge.py", "watch.sh", "wake.sh"):
             shutil.copy(BRIDGE / f, self.bin / f)
+        shutil.copy(
+            HERE.parent / "claude_config_dir.py", self.bin / "claude_config_dir.py"
+        )
         for f in (
             "notes_bridge.py",
             "notes-bridge.sh",

@@ -3,6 +3,12 @@
 All notable changes to the `computer-use` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [0.1.27] - 2026-12-20
+
+### Changed
+
+- `/computer-use:setup` (`check` §3) now includes app-approval expiry (inactivity and absolute session caps) as a pointer-only session-timeout check against the live computer-use docs and Claude Code v2.1.335 changelog.
+
 ## [0.1.26] - 2026-12-16
 
 ### Changed

@@ -3,6 +3,23 @@
 All notable changes to the `performance` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [0.18.0] - 2026-12-20
+
+### Added
+
+- Add `--repo-dir <dir>` across local `findings.py` subcommands (`status-timing`, `ci-timing`, `pr-timing`, `permission-counts`, `lint-catalog`) while keeping `ci-timing --repo OWNER/REPO` and plain JSON telemetry output intact.
+- Add `--repo <dir>` and `--json` support to `untracked-cache-probe.sh`.
+
+### Changed
+
+- Refactor functions exceeding `max-params` (5) to options objects (Part 1/2).
+
+- Shared `prerequisites.mjs` synced where this plugin carries it: supports optional row `platforms`, optional `launcher_supplied` `env` rows, and probe path/option expansion (`${CLAUDE_PLUGIN_ROOT}`, `${CLAUDE_PLUGIN_DATA}`, `${CLAUDE_PROJECT_DIR}`, `${user_config.<key>}`) without downgrading required rows. No other change to this plugin.
+
+### Fixed
+
+- Fall back `untracked-cache-probe.sh` scratch directories to `${XDG_CACHE_HOME:-$HOME/.cache}/performance-probe` when on the target repository's volume, else the repository's parent directory (never inside the repository), preventing `not-checked` failures when `/tmp` is on a separate filesystem.
+
 ## [0.17.27] - 2026-12-19
 
 ### Changed

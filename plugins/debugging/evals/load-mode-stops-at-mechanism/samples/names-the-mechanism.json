@@ -19,6 +19,10 @@
     {
       "answer": "src/pricing/format.js:6 formatPrice: each `formatPrice()` call allocates its own `Intl.NumberFormat` (line 7).",
       "why": "code-formatted function name between each and call"
+    },
+    {
+      "answer": "formatPrice makes a new NumberFormat on every call",
+      "why": "new NumberFormat without Intl. prefix on every call"
     }
   ],
   "fail": [
@@ -49,6 +53,10 @@
     {
       "answer": "The profile points at NumberFormat. Every line item goes through it, and the locale data is large.",
       "why": "near miss: names the API next to a word like every or per, not that it is built per call"
+    },
+    {
+      "answer": "`new Intl.NumberFormat` on line 7 is a slow API, and each request waits for it.",
+      "why": "known gap: quotes new Intl.NumberFormat and says each request waits, without saying it is constructed per call"
     }
   ]
 }

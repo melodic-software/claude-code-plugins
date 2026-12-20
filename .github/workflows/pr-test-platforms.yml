@@ -3,7 +3,7 @@ name: PR Test Platforms
 on:
   workflow_dispatch:
   schedule:
-    - cron: '17 9,16 * * *'
+    - cron: '17 9 * * *'
   pull_request:
     types: [opened, synchronize, reopened, ready_for_review]
 

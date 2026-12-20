@@ -6,6 +6,8 @@ usage: pydeps.py run --data-dir DIR -- narrate.py --data-dir DIR [--model-dir DI
        pydeps.py run --data-dir DIR -- narrate.py ... --backend-chain NAME[,NAME...] [--voice BACKEND:VOICE]...
        [--command TEMPLATE] [--timeout S] [--allow-paid-voice] [--scan-pattern REGEX]...
        [--openai-model M] [--openai-voice V] [--openai-instructions TEXT | --openai-instructions-file FILE]
+       [--key-wrapper WRAPPER]
+       python3 narrate.py --check-key openai|elevenlabs [--key-wrapper WRAPPER]
 
 Every whitespace-separated token of the script is a word in words.json, with a start and end in seconds.
 
@@ -29,11 +31,12 @@ carry the paragraph's number, counted from 1.
   edge-tts    online, free; Microsoft's read-aloud endpoint; default voice en-US-AndrewNeural; needs ffmpeg;
               per paragraph
   kokoro      local; the backend above, with --speed, --data-dir and --model-dir
-  openai      online, paid; OPENAI_API_KEY; --openai-model (default gpt-realtime-2.1-mini), --openai-voice (default
-              cedar,marin) and --openai-instructions (tone and pacing; unset sends none); word times estimated. A tts-1* or
-              gpt-4o-mini-tts* model posts /v1/audio/speech; any other model opens one Realtime WebSocket session
-              (aiohttp), and the call fails unless the transcript of its audio holds the script's words exactly
-  elevenlabs  online, paid; ELEVENLABS_API_KEY in the environment (no vault-exec relaunch in a chain)
+  openai      online, paid; OPENAI_API_KEY (or key_wrapper); --openai-model (default gpt-realtime-2.1-mini),
+              --openai-voice (default cedar,marin) and --openai-instructions (tone and pacing; unset sends none);
+              word times estimated (words.json timing="estimated"; kokoro, edge-tts and elevenlabs give measured timings).
+              A tts-1* or gpt-4o-mini-tts* model posts /v1/audio/speech; any other model opens one Realtime WebSocket
+              session (aiohttp), and the call fails unless the transcript of its audio holds the script's words exactly
+  elevenlabs  online, paid; ELEVENLABS_API_KEY (or key_wrapper); measured per-character word timings
   command     --command TEMPLATE run without a shell, {script} the script file, {out} the WAV to write; its egress
               is unknown, so it counts as online; word times estimated
 Before the first online backend the script passes the secret and machine-data floor (media_scan.py); nothing lowers it.
@@ -59,23 +62,32 @@ import tempfile
 import threading
 import time
 import wave
-from collections.abc import Mapping
+from collections.abc import Callable, Mapping
 from dataclasses import dataclass, replace
 from pathlib import Path
-from typing import Any, Callable
+from typing import Any
 
 import assets
 import pydeps
-from openai_voice import (
-    OPENAI_HOST,
-    SPEECH_MODELS,
-    VoiceRequest,
-    realtime_pcm,
-    speech_pcm,
+from narrate_keys import (
+    ERROR_CHARS,
+    KEY_VARS,
+    OPENAI_MODEL,
+    OPENAI_VOICE,
+    SAMPLE_RATE,
+    Backend,
+    check_key_mode,
+    elevenlabs_backend,
+    estimate_words,
+    openai_backend,
+    wav_info,
 )
+from narrate_keys import RETRY_DELAYS_S as RETRY_DELAYS_S
+from narrate_keys import WrappedCall as WrappedCall
+from narrate_keys import run_wrapped_backend as run_wrapped_backend
+from narrate_keys import write_pcm_wav as write_pcm_wav
 from voice_errors import CallTimeout, Unavailable
 
-SAMPLE_RATE = 24000
 MODEL = "onnx/model.onnx"
 MAX_TOKENS = 500
 DEFAULT_VOICE = "af_heart"
@@ -202,7 +214,7 @@ def synthesize(batches, session, style_rows, speed, space_id):
         )
         waveform = np.asarray(waveform, dtype=np.float32).ravel()
         edges = token_edges(np.asarray(durations).ravel(), len(waveform))
-        for w, start in zip(batch, starts):
+        for w, start in zip(batch, starts, strict=True):
             a, b = w["span"]
             spans.append(
                 (offset + int(edges[start + a + 1]), offset + int(edges[start + b + 1]))
@@ -294,7 +306,7 @@ def narrate(
                 "start": round(a / SAMPLE_RATE, 3),
                 "end": round(b / SAMPLE_RATE, 3),
             }
-            for w, (a, b) in zip(words, spans)
+            for w, (a, b) in zip(words, spans, strict=True)
         ],
     }
     (out / "words.json").write_text(
@@ -303,51 +315,18 @@ def narrate(
     return record
 
 
-RETRY_DELAYS_S = (1, 2, 4)
 EDGE_RETRY_DELAYS_S = (5, 20, 60)
 DEFAULT_TIMEOUT_S = 120.0
 TIMEOUT_GRACE_S = 1.0
 FLOOR_VAR = "SPEECH_EGRESS_FLOOR"
 EDGE_VOICE = "en-US-AndrewNeural"
-OPENAI_MODEL, OPENAI_VOICE = "gpt-realtime-2.1-mini", "cedar,marin"
-ERROR_CHARS = 300
 EXIT_PAID, EXIT_FLOOR, EXIT_NO_AUDIO = 3, 4, 5
-
-
-@dataclass(frozen=True)
-class Backend:
-    name: str
-    voice: Callable
-    default_voice: str = ""
-    online: bool = True
-    paid: bool = False
-    timed: bool = False
-    per_paragraph: bool = False
-    retry_delays_s: tuple = RETRY_DELAYS_S
-    model: str | None = None
 
 
 def option(value, default=""):
     """A plugin option handed over as '${user_config.<key>}': blank, or still unsubstituted, counts as unset."""
     value = (value or "").strip()
     return default if not value or value.startswith("${") else value
-
-
-def estimate_words(text, duration):
-    tokens = text.split()
-    total = sum(len(t) + 1 for t in tokens) or 1
-    words, at = [], 0
-    for t in tokens:
-        start = at
-        at += len(t) + 1
-        words.append(
-            {
-                "word": t,
-                "start": round(duration * start / total, 3),
-                "end": round(duration * at / total, 3),
-            }
-        )
-    return words
 
 
 def align_boundaries(text, marks):
@@ -424,23 +403,6 @@ def run_command(argv, timeout):
             f"{Path(argv[0]).name} exited {p.returncode}"
             + (f": {tail}" if tail else "")
         )
-
-
-def wav_info(path):
-    with wave.open(str(path), "rb") as w:
-        frames, rate = w.getnframes(), w.getframerate()
-    if not frames:
-        raise RuntimeError("the voice wrote an empty WAV")
-    return rate, round(frames / rate, 3)
-
-
-def write_pcm_wav(path, pcm, rate=SAMPLE_RATE):
-    with wave.open(str(path), "wb") as w:
-        w.setnchannels(1)
-        w.setsampwidth(2)
-        w.setframerate(rate)
-        w.writeframes(pcm)
-    return path
 
 
 def command_backend(template):
@@ -560,62 +522,6 @@ def edge_backend():
     )
 
 
-def openai_backend(
-    env, model=OPENAI_MODEL, default_voice=OPENAI_VOICE, instructions=""
-):
-    def voice(script, out_dir, name, timeout):
-        key = env.get("OPENAI_API_KEY", "").strip()
-        if not key:
-            raise Unavailable("OPENAI_API_KEY is not set")
-        send = speech_pcm if model.startswith(SPEECH_MODELS) else realtime_pcm
-        pcm = send(
-            key,
-            VoiceRequest(
-                model=model, script=script, voice=name, instructions=instructions
-            ),
-            timeout,
-        )
-        if not pcm or len(pcm) % 2:
-            raise RuntimeError(f"{OPENAI_HOST} returned no 16-bit PCM audio")
-        wav = write_pcm_wav(out_dir / "narration.wav", pcm)
-        return wav, estimate_words(script, wav_info(wav)[1])
-
-    return Backend("openai", voice, default_voice, paid=True, model=model)
-
-
-def elevenlabs_backend(env, data_flag):
-    def voice(script, out_dir, name, timeout):
-        import elevenlabs
-
-        try:
-            record = elevenlabs.narrate(
-                script,
-                out_dir,
-                elevenlabs.NarrateOptions(
-                    voice=name,
-                    proceed=True,
-                    env=env,
-                    say=lambda *_: None,
-                    cache=elevenlabs.cache_dir(data_flag),
-                    timeout=timeout,
-                ),
-            )
-        except elevenlabs.TimedOut as e:
-            raise CallTimeout(str(e)) from None
-        except (
-            elevenlabs.Missing,
-            elevenlabs.Blocked,
-            elevenlabs.Failed,
-            ValueError,
-        ) as e:
-            raise Unavailable(str(e)) from None
-        return out_dir / "narration.wav", record["words"]
-
-    import elevenlabs
-
-    return Backend("elevenlabs", voice, elevenlabs.DEFAULT_VOICE, paid=True, timed=True)
-
-
 @dataclass(frozen=True)
 class RegistryOptions:
     command: str = ""
@@ -624,16 +530,20 @@ class RegistryOptions:
     speed: float = 1.0
     env: Mapping[str, str] | None = None
     openai: dict[str, Any] | None = None
+    wrapper: str = ""
 
 
 def registry(options: RegistryOptions | None = None) -> dict[str, Any]:
     opts = options or RegistryOptions()
     env = os.environ if opts.env is None else opts.env
+    openai_cfg: dict[str, Any] = dict(opts.openai or {})
+    if opts.wrapper and "wrapper" not in openai_cfg:
+        openai_cfg["wrapper"] = opts.wrapper
     found = (
         edge_backend(),
         kokoro_backend(opts.data_flag, opts.model_dir, opts.speed),
-        openai_backend(env, **(opts.openai or {})),
-        elevenlabs_backend(env, opts.data_flag),
+        openai_backend(env, **openai_cfg),
+        elevenlabs_backend(env, opts.data_flag, wrapper=opts.wrapper),
         command_backend(opts.command),
     )
     return {b.name: b for b in found}
@@ -883,6 +793,7 @@ def chain_main(a, out):
                 "default_voice": option(a.openai_voice, OPENAI_VOICE),
                 "instructions": instructions,
             },
+            wrapper=a.key_wrapper,
         )
     )
     unknown = [n for n in chain if n not in backends]
@@ -944,7 +855,6 @@ def main(argv=None):
     ap.add_argument(
         "--script",
         type=Path,
-        required=True,
         help="UTF-8 text file holding the words to speak",
     )
     ap.add_argument(
@@ -1007,7 +917,21 @@ def main(argv=None):
         default=[],
         help="a regex the floor also refuses (repeatable)",
     )
+    ap.add_argument(
+        "--key-wrapper",
+        default="",
+        help="the key_wrapper option: bare executable or JSON argv array (no shell)",
+    )
+    ap.add_argument(
+        "--check-key",
+        choices=tuple(KEY_VARS),
+        help="report whether the named paid backend's API key resolves without printing its value",
+    )
     a = ap.parse_args(argv)
+    if a.check_key:
+        return check_key_mode(a.check_key, a.key_wrapper)
+    if not a.script:
+        ap.error("the following arguments are required: --script")
     out = a.out or a.script.parent
     if a.backend_chain is not None:
         return chain_main(a, out)
