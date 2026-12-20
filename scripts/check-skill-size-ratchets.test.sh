@@ -123,12 +123,34 @@ write_chars "$r5/plugins/demo/skills/alpha/SKILL.md" 24000
 write_chars "$r5/plugins/demo/skills/alpha/reference/shrunk.md" 60000
 printf 'router plugins/demo/skills/alpha/SKILL.md 7000\nspoke plugins/demo/skills/alpha/reference/shrunk.md 25000\n' \
   >"$r5/scripts/skill-size-ratchet-baseline.txt"
+out="$(run_check "$r5" --check)" && rc=0 || rc=$?
+if ((rc == 1)) &&
+  [[ "$out" == *"plugins/demo/skills/alpha/SKILL.md"* && "$out" == *"shrank from 7000 to 6000"* ]] &&
+  [[ "$out" == *"plugins/demo/skills/alpha/reference/shrunk.md"* && "$out" == *"shrank from 25000 to 22728"* ]] &&
+  [[ "$out" == *"--tighten-baseline"* ]]; then
+  ok "shrunk over-cap baselined files fail --check until baseline is tightened"
+else
+  bad "shrunk baselined files check" "rc=$rc out=$out"
+fi
 out="$(run_check "$r5" --tighten-baseline)" && rc=0 || rc=$?
 if ((rc == 0)) && grep -qx 'router plugins/demo/skills/alpha/SKILL.md 6000' "$r5/scripts/skill-size-ratchet-baseline.txt" &&
   grep -qx 'spoke plugins/demo/skills/alpha/reference/shrunk.md 22728' "$r5/scripts/skill-size-ratchet-baseline.txt"; then
   ok "--tighten-baseline lowers ceilings to current sizes"
 else
   bad "tighten baseline" "rc=$rc out=$out file=$(cat "$r5/scripts/skill-size-ratchet-baseline.txt")"
+fi
+out="$(run_check "$r5" --check)" && rc=0 || rc=$?
+if ((rc == 0)); then
+  ok "--check passes after --tighten-baseline locks in reduced ceilings"
+else
+  bad "post-tighten check" "rc=$rc out=$out"
+fi
+write_chars "$r5/plugins/demo/skills/alpha/SKILL.md" 26000
+out="$(run_check "$r5" --check)" && rc=0 || rc=$?
+if ((rc == 1)) && [[ "$out" == *"baseline allows 6000"* ]]; then
+  ok "regrowing past a tightened ceiling fails --check"
+else
+  bad "regrow after tighten" "rc=$rc out=$out"
 fi
 
 r6="$TMP_ROOT/r6"

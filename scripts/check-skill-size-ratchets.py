@@ -171,9 +171,8 @@ def _evaluate_measured(
     measured: dict[tuple[Kind, str], int],
     baseline: dict[tuple[Kind, str], int],
     exemptions: dict[str, str],
-) -> tuple[list[str], list[str]]:
+) -> list[str]:
     offenders: list[str] = []
-    tighten_notes: list[str] = []
     for (kind, rel), tokens in sorted(measured.items()):
         cap = cap_for(kind)
         if kind == "spoke" and rel in exemptions:
@@ -195,10 +194,11 @@ def _evaluate_measured(
                 "trim back to or below baseline"
             )
         elif tokens < ceiling:
-            tighten_notes.append(
-                f"{rel}: {kind} shrank from {ceiling} to {tokens} tokens (--tighten-baseline can lower ceiling)"
+            offenders.append(
+                f"{rel}: {kind} shrank from {ceiling} to {tokens} tokens (cap {cap}); "
+                "run --tighten-baseline to lower ceiling"
             )
-    return offenders, tighten_notes
+    return offenders
 
 
 def _evaluate_stale_baseline(
@@ -245,11 +245,11 @@ def evaluate(
     measured: dict[tuple[Kind, str], int],
     baseline: dict[tuple[Kind, str], int],
     exemptions: dict[str, str],
-) -> tuple[list[str], list[str]]:
-    offenders, tighten_notes = _evaluate_measured(measured, baseline, exemptions)
+) -> list[str]:
+    offenders = _evaluate_measured(measured, baseline, exemptions)
     offenders.extend(_evaluate_stale_baseline(measured, baseline, exemptions))
     offenders.extend(_evaluate_stale_exemptions(measured, exemptions))
-    return offenders, tighten_notes
+    return offenders
 
 
 def resolve_path(root: Path, env_var: str, default_rel: str) -> Path:
@@ -321,7 +321,7 @@ def main() -> int:
         )
         return 0
 
-    offenders, tighten_notes = evaluate(measured, baseline, exemptions)
+    offenders = evaluate(measured, baseline, exemptions)
     if offenders:
         for msg in offenders:
             print(msg, file=sys.stderr)
@@ -339,8 +339,6 @@ def main() -> int:
         f"check-skill-size-ratchets: {routers} router(s) and {spokes} spoke(s) checked; "
         f"0 regressions ({len(baseline)} baselined, {len(exemptions)} exempt)."
     )
-    for note in tighten_notes:
-        print(f"note: {note}")
     return 0
 
 
