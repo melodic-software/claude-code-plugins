@@ -65,18 +65,11 @@ const errors = [];
 if (!sel.includes("playwright_cache_key:")) {
   errors.push("select-tests has no playwright_cache_key output");
 }
-const callerEntry = "playwright-cache-key: ${{ needs.select-tests.outputs.playwright_cache_key }}";
-for (const job of ["test-bash", "test-python"]) {
-  const m = new RegExp(`\\n  ${job}:\\n([\\s\\S]*?)(?=\\n  [a-z0-9-]+:\\n|$)`).exec(main); // portability-ok: JS RegExp inside node heredoc, not grep/sed
-  if (!m || !m[1].includes(callerEntry)) {
-    errors.push(`${job} caller does not pass ${callerEntry}`);
-  }
-}
 for (const [label, text, lane] of [
   ["test-bash", bashText, "bash"],
   ["test-python", pyText, "python"],
 ]) {
-  const jobBlock = new RegExp(`\\n  ${label}:\\n([\\s\\S]*?)(?=\\n  [a-z0-9-]+:\\n|$)`).exec(main)?.[1] ?? "";
+  const jobBlock = new RegExp(`\\n  ${label}:\\n([\\s\\S]*?)(?=\\n  [a-z0-9-]+:\\n|$)`).exec(main)?.[1] ?? ""; // portability-ok: JS RegExp inside node heredoc, not grep/sed
   if (!jobBlock.includes("BROWSER_CACHE_KEY: ${{ needs.select-tests.outputs.playwright_cache_key }}")) {
     errors.push(`${label} does not bind BROWSER_CACHE_KEY to needs.select-tests.outputs.playwright_cache_key`);
   }

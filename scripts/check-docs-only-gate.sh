@@ -112,100 +112,84 @@ function expandCompositeSteps(jobLines) {
   for (let j = 0; j < jobLines.length; j += 1) {
     if (!/^      - /.test(jobLines[j])) continue;
     let end = j + 1;
-    while (end < jobLines.length && !/^      - /.test(jobLines[end]) && !/^    [A-Za-z_][A-Za-z0-9_-]*:/.test(jobLines[end])) {
-      end += 1;
-    }
+    while (end < jobLines.length && !/^      - /.test(jobLines[end]) && !/^    [A-Za-z_][A-Za-z0-9_-]*:/.test(jobLines[end])) end += 1;
     const block = jobLines.slice(j, end);
-    let stepId = null;
-    let actionRel = null;
+    let stepId = null, actionRel = null;
     for (const bl of block) {
       const idm = /^      (?:- |  )id:[ \t]*([A-Za-z0-9_-]+)[ \t]*$/.exec(bl);
       if (idm) stepId = idm[1];
       const um = /^      (?:- |  )uses:[ \t]*(?:\$\/|\.\/)(\.github\/actions\/pr-require-checks\/[A-Za-z0-9_.-]+)[ \t]*$/.exec(bl);
       if (um) actionRel = um[1];
     }
-    if (actionRel && stepId) {
-      const actionPath = path.join(repoRoot, actionRel, "action.yml");
-      if (fs.existsSync(actionPath)) {
-        const aLines = fs.readFileSync(actionPath, "utf8").split(/\r?\n/);
-        let inActOut = false;
-        let curOut = null;
-        for (const al of aLines) {
-          if (/^outputs:[ \t]*$/.test(al)) { inActOut = true; continue; }
-          if (inActOut && /^[^ \t#]/.test(al)) { inActOut = false; curOut = null; }
-          if (!inActOut) continue;
-          const om = /^  ([A-Za-z0-9_-]+):[ \t]*$/.exec(al);
-          if (om) { curOut = om[1]; continue; }
-          const vm = /^    value:[ \t]*(.+)$/.exec(al);
-          if (vm && curOut) actionOutputs.set(`${stepId}:${curOut}`, vm[1].trim());
-        }
+    const actionPath = actionRel && stepId ? path.join(repoRoot, actionRel, "action.yml") : null;
+    if (actionPath && fs.existsSync(actionPath)) {
+      let inActOut = false, curOut = null;
+      for (const al of fs.readFileSync(actionPath, "utf8").split(/\r?\n/)) {
+        if (/^outputs:[ \t]*$/.test(al)) { inActOut = true; continue; }
+        if (inActOut && /^[^ \t#]/.test(al)) { inActOut = false; curOut = null; }
+        if (!inActOut) continue;
+        const om = /^  ([A-Za-z0-9_-]+):[ \t]*$/.exec(al);
+        if (om) { curOut = om[1]; continue; }
+        const vm = /^    value:[ \t]*(.+)$/.exec(al);
+        if (vm && curOut) actionOutputs.set(`${stepId}:${curOut}`, vm[1].trim());
       }
     }
     j = end - 1;
   }
-
   for (let j = 0; j < jobLines.length; j += 1) {
     const jl = jobLines[j];
+    const flowOut = /^    outputs:[ \t]*\{(.*)\}[ \t]*$/.exec(jl);
+    if (flowOut) {
+      result.push("    outputs:");
+      for (const fm of flowOut[1].matchAll(/([A-Za-z0-9_-]+):[ \t]*['"]?(\$\{\{[^}]+\}\})['"]?/g)) {
+        const sm = /^\$\{\{[ \t]*steps\.([A-Za-z0-9_-]+)\.outputs\.([A-Za-z0-9_-]+)[ \t]*\}\}$/.exec(fm[2]);
+        result.push(`      ${fm[1]}: ${sm && actionOutputs.has(`${sm[1]}:${sm[2]}`) ? actionOutputs.get(`${sm[1]}:${sm[2]}`) : fm[2]}`);
+      }
+      continue;
+    }
     if (/^    outputs:[ \t]*$/.test(jl)) { inOutputs = true; result.push(jl); continue; }
     if (inOutputs && /^    [^ \t]/.test(jl)) inOutputs = false;
     if (inOutputs) {
       const om = /^(      ([A-Za-z0-9_-]+):[ \t]*)\$\{\{[ \t]*steps\.([A-Za-z0-9_-]+)\.outputs\.([A-Za-z0-9_-]+)[ \t]*\}\}[ \t]*$/.exec(jl);
-      if (om && actionOutputs.has(`${om[3]}:${om[4]}`)) {
-        result.push(`${om[1]}${actionOutputs.get(`${om[3]}:${om[4]}`)}`);
-        continue;
-      }
-      result.push(jl);
+      result.push(om && actionOutputs.has(`${om[3]}:${om[4]}`) ? `${om[1]}${actionOutputs.get(`${om[3]}:${om[4]}`)}` : jl);
       continue;
     }
-
     if (/^      - /.test(jl)) {
       let end = j + 1;
-      while (end < jobLines.length && !/^      - /.test(jobLines[end]) && !/^    [A-Za-z_][A-Za-z0-9_-]*:/.test(jobLines[end])) {
-        end += 1;
-      }
+      while (end < jobLines.length && !/^      - /.test(jobLines[end]) && !/^    [A-Za-z_][A-Za-z0-9_-]*:/.test(jobLines[end])) end += 1;
       const block = jobLines.slice(j, end);
       let actionRel = null;
       for (const bl of block) {
         const um = /^      (?:- |  )uses:[ \t]*(?:\$\/|\.\/)(\.github\/actions\/pr-require-checks\/[A-Za-z0-9_.-]+)[ \t]*$/.exec(bl);
         if (um) actionRel = um[1];
       }
-      if (actionRel) {
-        const actionPath = path.join(repoRoot, actionRel, "action.yml");
-        if (fs.existsSync(actionPath)) {
-          const inputMap = new Map();
-          let inWith = false;
-          for (const bl of block) {
-            const flowWith = /^        with:[ \t]*\{(.*)\}[ \t]*$/.exec(bl);
-            if (flowWith) {
-              for (const fm of flowWith[1].matchAll(/([A-Za-z0-9_-]+):[ \t]*['"]?\$\{\{[ \t]*([^}]+?)[ \t]*\}\}['"]?/g)) {
-                inputMap.set(fm[1], fm[2]);
-              }
-              continue;
-            }
-            if (/^        with:[ \t]*$/.test(bl)) { inWith = true; continue; }
-            if (inWith) {
-              if (/^        [^ \t]/.test(bl)) { inWith = false; continue; }
-              const wm = /^          ([A-Za-z0-9_-]+):[ \t]*['"]?\$\{\{[ \t]*([^}]+?)[ \t]*\}\}['"]?[ \t]*$/.exec(bl);
-              if (wm) inputMap.set(wm[1], wm[2]);
-            }
+      const actionPath = actionRel ? path.join(repoRoot, actionRel, "action.yml") : null;
+      if (actionPath && fs.existsSync(actionPath)) {
+        const inputMap = new Map();
+        let inWith = false;
+        for (const bl of block) {
+          const flowWith = /^        with:[ \t]*\{(.*)\}[ \t]*$/.exec(bl);
+          if (flowWith) {
+            for (const fm of flowWith[1].matchAll(/([A-Za-z0-9_-]+):[ \t]*['"]?\$\{\{[ \t]*([^}]+?)[ \t]*\}\}['"]?/g)) inputMap.set(fm[1], fm[2]);
+            continue;
           }
-          const aLines = fs.readFileSync(actionPath, "utf8").split(/\r?\n/);
-          let inSteps = false;
-          for (const al of aLines) {
-            if (!inSteps) {
-              if (/^  steps:[ \t]*$/.test(al)) inSteps = true;
-              continue;
-            }
-            if (/^[^ \t#]/.test(al)) break;
-            let rewritten = al === "" ? "" : `    ${al}`;
-            for (const [k, expr] of inputMap.entries()) {
-              rewritten = rewritten.replaceAll(`inputs.${k}`, expr);
-            }
-            result.push(rewritten);
+          if (/^        with:[ \t]*$/.test(bl)) { inWith = true; continue; }
+          if (inWith) {
+            if (/^        [^ \t]/.test(bl)) { inWith = false; continue; }
+            const wm = /^          ([A-Za-z0-9_-]+):[ \t]*['"]?\$\{\{[ \t]*([^}]+?)[ \t]*\}\}['"]?[ \t]*$/.exec(bl);
+            if (wm) inputMap.set(wm[1], wm[2]);
           }
-          j = end - 1;
-          continue;
         }
+        let inSteps = false;
+        for (const al of fs.readFileSync(actionPath, "utf8").split(/\r?\n/)) {
+          if (!inSteps) { if (/^  steps:[ \t]*$/.test(al)) inSteps = true; continue; }
+          if (/^[^ \t#]/.test(al)) break;
+          let rewritten = al === "" ? "" : `    ${al}`;
+          for (const [k, expr] of inputMap.entries()) rewritten = rewritten.replaceAll(`inputs.${k}`, expr);
+          result.push(rewritten);
+        }
+        j = end - 1;
+        continue;
       }
     }
     result.push(jl);
