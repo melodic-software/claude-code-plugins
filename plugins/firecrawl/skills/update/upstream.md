@@ -3,9 +3,9 @@
 
 # Firecrawl skill upstream sync state
 
-- Last sync: 2026-11-23
+- Last sync: 2026-12-20
 - Upstream URL: https://www.firecrawl.dev/agent-onboarding/SKILL.md
-- Upstream SHA256: 3a86fb3509cd33dc7ad507ea95837ac59f3a9c0153cd28f4a10f9881a742b667
+- Upstream SHA256: 4410bd6f337e27fc49d22c9ebbb75d3b49f41ae714df0cf287cf7bdc042ffdb6
 - CLI version at sync: 1.30.0
 - Previous CLI version (rollback target): 1.26.24
 - CLI npm URL: https://www.npmjs.com/package/firecrawl-cli
