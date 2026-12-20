@@ -188,6 +188,21 @@ def next_report_by(now: datetime, settings: Mapping[str, str]) -> datetime | Non
     return due if opens <= now else None
 
 
+def local_report_by(
+    settings: Mapping[str, str], now: datetime | None = None
+) -> datetime | None:
+    """Next report deadline as an aware instant in the machine-local zone.
+
+    The schedule runs on naive local wall-clock time, and only the final
+    deadline is made aware. ``astimezone()`` then applies the local zone rules
+    for the deadline's own date, so a DST change between now and the deadline
+    does not move the configured report time by an hour.
+    """
+    wall = (now or datetime.now().astimezone()).astimezone().replace(tzinfo=None)
+    due = next_report_by(wall, settings)
+    return due.astimezone() if due else None
+
+
 def parse_instant(value: str) -> datetime:
     parsed = datetime.fromisoformat(value.strip().replace("Z", "+00:00"))
     return parsed if parsed.tzinfo else parsed.astimezone()
@@ -632,8 +647,7 @@ def cmd_start(args: argparse.Namespace, paths: Paths) -> int:
     elif args.kind == "trip":
         report_by = None
     else:
-        due = next_report_by(datetime.now().astimezone(), settings)
-        report_by = due.astimezone() if due else None
+        report_by = local_report_by(settings)
     cwd = Path.cwd()
     task_file = str((cwd / args.task_file).resolve()) if args.task_file else None
     paths.dir.mkdir(mode=0o700, parents=True, exist_ok=True)

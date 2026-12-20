@@ -435,6 +435,23 @@ def test_report_by_day_off():
     )
 
 
+@pytest.mark.skipif(not hasattr(time, "tzset"), reason="needs time.tzset")
+def test_local_report_by_crosses_dst_change(monkeypatch: pytest.MonkeyPatch):
+    monkeypatch.setenv("TZ", "America/New_York")
+    time.tzset()
+    try:
+        # Saturday 2026-10-31 23:00 EDT; clocks fall back early Sunday morning.
+        now = datetime(2026, 11, 1, 3, 0, tzinfo=timezone.utc)
+        due = away.local_report_by(DEFAULTS, now)
+        assert due is not None
+        assert due.isoformat() == "2026-11-01T10:00:00-05:00", (
+            "the Sunday deadline keeps its 10:00 local time after the DST change"
+        )
+    finally:
+        monkeypatch.undo()
+        time.tzset()
+
+
 def test_report_by_daytime_until_back():
     assert (
         away.next_report_by(
