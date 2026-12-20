@@ -102,8 +102,6 @@ function fence_char(s) {
   return ""
 }
 
-# An ordered marker carries at most nine digits (CommonMark "Lists"), so a
-# longer run is a number in prose, not a list.
 function marker_len(s,   n) {
   if (s ~ /^[-*+]/) return 1
   n = 0
@@ -112,7 +110,6 @@ function marker_len(s,   n) {
   return 0
 }
 
-# Inline code spans and line ignore markers are control syntax, not prose.
 function stripped(s,   t) {
   t = s
   if (index(t, "`") > 0) gsub(/`[^`]*`/, "", t)
@@ -124,8 +121,6 @@ function stripped(s,   t) {
   return t
 }
 
-# Process one source line (raw, 1-based line number lno).
-# Returns 1 at a file-level marker, which declines the whole file.
 function line_step(raw, lno,   has_cmt, ind, rest, fc, fi, ml, sp) {
   has_cmt = (index(raw, "<!-- ") > 0)
   if (!has_cmt && !gen_line && fence == "" && !ignored && index(raw, "```") == 0 && index(raw, "~~~") == 0) {
@@ -194,7 +189,6 @@ function line_step(raw, lno,   has_cmt, ind, rest, fc, fi, ml, sp) {
   return 0
 }
 
-# Quotation exemption for one line; returns 1 and sets SQ_TXT when the row survives.
 function strip_quote_text(st, text, track_flag,   q, before, after) {
   if (text ~ /^[ ]?[ ]?[ ]?>/) {
     if (track_flag) quote_stripped_any = 1
@@ -342,8 +336,6 @@ function match_prule(idx, txt, lc_txt,   slug, target) {
   return (target ~ P_ERE[idx])
 }
 
-# Return 0 only when the rule is mathematically guaranteed to have zero matches
-# in blob (lines joined by \n). Anchored custom patterns always return 1.
 function blob_might_match(idx, blob, lc_blob,   slug) {
   slug = P_SLUG[idx]
   if (slug == "rule-em-dash") return (index(blob, EM_DASH) > 0)
@@ -367,7 +359,6 @@ function build_wording_combo(   i) {
   has_anchored_wording = 0
   for (i = 1; i <= n_prules; i++) {
     if (P_CLASS[i] != "wording" || DISABLED[P_SLUG[i]] || P_ERE[i] == "") continue
-    # Skip bounded-quantifier rules from the mega-combo; they have O(1) index() guards.
     if (P_SLUG[i] == "rule-negative-parallelism" || P_SLUG[i] == "rule-challenges-conclusion") continue
     if (!P_NO_ANCHOR[i] || !P_CI[i]) {
       has_anchored_wording = 1
@@ -606,7 +597,6 @@ function process_target(file,   rel, r, raw, ln, in_fm, fm_n, i, nx, nw, ndw, nh
   q_lc_blob = tolower(q_blob)
   w_lc_blob = quote_stripped_any ? tolower(w_blob) : q_lc_blob
 
-  # Heading rule: only learn mid-sentence names if at least one heading is a candidate.
   need_title = (!DISABLED["rule-title-case"] && !is_rule_allowed("rule-title-case", file, rel))
   nh = 0
   ndh = 0
