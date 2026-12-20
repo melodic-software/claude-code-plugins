@@ -8,6 +8,9 @@ import { fileURLToPath } from "node:url";
 
 import { parseArgs, rankRepositories, UsageError } from "./target-scope-activity.mjs";
 
+process.env.GIT_CONFIG_GLOBAL ??= "/dev/null";
+process.env.GIT_CONFIG_NOSYSTEM = "1";
+
 const TARGET_SCOPE_DOC = fileURLToPath(
   new URL("../../../reference/target-scope.md", import.meta.url),
 );
@@ -80,7 +83,7 @@ test("ranks repos by 30-day non-merge commits on origin/HEAD, excludes old commi
       { date: recent },
       { date: recent },
       { date: recent },
-      { date: recent, merge: true }, // adds 1 side non-merge commit + 1 merge commit (excluded) = 4 non-merge commits
+      { date: recent, merge: true },
     ]);
     const mid = makeRepoWithCommits(dir, "mid", [{ date: recent }, { date: recent }]);
 

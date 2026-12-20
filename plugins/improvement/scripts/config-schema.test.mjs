@@ -244,7 +244,6 @@ test("schema validates shared_owners and topology_boundaries and rejects malform
     assert.equal(resolved.values.shared_owners.standards_sync.manifest_path, "manifests/sync.yaml");
     assert.equal(resolved.values.topology_boundaries.do_not_merge.length, 1);
 
-    // Unknown role under shared_owners is rejected by config-cascade
     project.writeTeam("shared_owners:\n  unknown_role: example-org/repo\n");
     const badRole = readLayers({ plugin: "improvement", projectRoot: project.dir, schema });
     assert.ok(badRole.layers.find((l) => l.name === "team").errors.length > 0);
@@ -252,7 +251,6 @@ test("schema validates shared_owners and topology_boundaries and rejects malform
     project.cleanup();
   }
 
-  // Full JSON Schema 2020-12 checks when check-jsonschema is installed
   const probe = spawnSync("check-jsonschema", ["--version"], { encoding: "utf8" });
   if (probe.status !== 0) return;
 
