@@ -60,10 +60,11 @@ from __future__ import annotations
 
 import posixpath
 import re
+import shutil
 import subprocess
 import sys
 from fnmatch import fnmatchcase
-from functools import lru_cache
+from functools import cache
 from pathlib import Path
 
 # `from __future__ import annotations` needs Python 3.7:
@@ -102,7 +103,7 @@ def is_record(path: str) -> bool:
     return path.startswith(RECORD_PREFIXES) or Path(path).name in RECORD_NAMES
 
 
-@lru_cache(maxsize=None)
+@cache
 def line_count(path: Path) -> int:
     data = path.read_bytes()
     return data.count(b"\n") + (0 if not data or data.endswith(b"\n") else 1)
@@ -171,7 +172,7 @@ def read_rows(rel: str) -> list:
     return rows
 
 
-@lru_cache(maxsize=None)
+@cache
 def suffix_owners(tracked: frozenset) -> dict:
     owners = {}
     for rel in tracked:
@@ -224,7 +225,7 @@ def bare_citations(doc: str, tracked: frozenset) -> list:
     return hits
 
 
-def ratchet(tracked: frozenset) -> list:
+def _load_ratchet_config() -> tuple[list[str], dict[str, int], list[str]]:
     findings = []
     exempt = []
     for raw, fields, reason in read_rows(RATCHET_EXEMPT):
@@ -234,7 +235,7 @@ def ratchet(tracked: frozenset) -> list:
             )
         else:
             exempt.append(fields[0])
-    ceilings = {}
+    ceilings: dict[str, int] = {}
     for raw, fields, _ in read_rows(RATCHET_BASELINE):
         if len(fields) != 2 or not re.fullmatch(r"[1-9][0-9]*", fields[1]):
             findings.append(
@@ -242,6 +243,11 @@ def ratchet(tracked: frozenset) -> list:
             )
         else:
             ceilings[fields[0]] = int(fields[1])
+    return exempt, ceilings, findings
+
+
+def ratchet(tracked: frozenset) -> list:
+    exempt, ceilings, findings = _load_ratchet_config()
 
     docs = sorted(p for p in tracked if p.startswith("docs/") and p.endswith(".md"))
     findings.extend(
@@ -286,9 +292,10 @@ def ratchet(tracked: frozenset) -> list:
 
 
 def main() -> int:
+    git_bin = shutil.which("git") or "git"
     try:
-        listed = subprocess.run(
-            ["git", "-C", str(REPO_ROOT), "ls-files", "-z"],
+        listed = subprocess.run(  # noqa: S603  # fixed git ls-files against REPO_ROOT
+            [git_bin, "-C", str(REPO_ROOT), "ls-files", "-z"],
             check=True,
             capture_output=True,
         ).stdout.decode("utf-8")

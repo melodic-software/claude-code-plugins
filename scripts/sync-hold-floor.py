@@ -120,9 +120,15 @@ def path_holds() -> bool:
     bash = babysit_merge_policy.resolve_bash(os.environ, sys.platform, _is_file)
     if bash is None:
         raise SystemExit("sync-hold-floor: no usable bash found")
-    found = subprocess.run(
-        [bash, str(ROOT / "lib/parse-concern-value.sh"), "--strict"]
-        + [str(ROOT / PIPELINE), "merge.diff-check.path-holds", "false"],
+    found = subprocess.run(  # noqa: S603  # resolved bash running repo-owned parse-concern-value.sh
+        [
+            bash,
+            str(ROOT / "lib/parse-concern-value.sh"),
+            "--strict",
+            str(ROOT / PIPELINE),
+            "merge.diff-check.path-holds",
+            "false",
+        ],
         capture_output=True,
         text=True,
         check=False,
@@ -267,7 +273,7 @@ def main(argv: list[str]) -> int:
     stale = 0
     for path in BLOCKS:
         file = ROOT / path
-        with open(file, encoding="utf-8", newline="") as handle:
+        with file.open(encoding="utf-8", newline="") as handle:
             text = handle.read()
         want = generate(path, text)
         if want == text:
@@ -283,7 +289,7 @@ def main(argv: list[str]) -> int:
                 )
             )
         else:
-            with open(file, "w", encoding="utf-8", newline="") as handle:
+            with file.open("w", encoding="utf-8", newline="") as handle:
                 handle.write(want)
             print(f"sync-hold-floor: rewrote {path}")
     if check and stale:

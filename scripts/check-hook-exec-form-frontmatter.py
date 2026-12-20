@@ -194,7 +194,7 @@ def scan_node(node, path: str, offset: int, seen: set) -> None:
 
 def scan_file(path: str) -> None:
     try:
-        with open(path, encoding="utf-8", errors="strict") as handle:
+        with pathlib.Path(path).open(encoding="utf-8", errors="strict") as handle:
             text = handle.read()
     except (OSError, UnicodeDecodeError) as error:
         emit(
