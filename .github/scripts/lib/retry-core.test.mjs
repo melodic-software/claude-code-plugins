@@ -12,7 +12,6 @@ const quietLatch = () => createRateLimitLatch({ log: () => {}, fail: () => {}, l
 test("retry-fetch and github-client import shared predicates from retry-core and retryApi is removed", () => {
   assert.equal(retryFetchModule.isGraphQLRead, isGraphQLRead);
   assert.equal(retryFetchModule.networkError, networkFailure);
-  assert.equal(retryFetchModule.errorLabel, errorLabel);
   assert.equal(githubClient.graphqlQuery, isGraphQLRead);
   assert.equal(githubClient.networkFailure, networkFailure);
   assert.equal(githubClient.errorLabel, errorLabel);

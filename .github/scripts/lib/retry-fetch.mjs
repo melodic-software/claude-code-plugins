@@ -1,10 +1,10 @@
 import { recordFailure } from "../../actions/log-api-budget/rate-guard.mjs";
-import { errorLabel, isGraphQLRead, networkFailure, retryRequest } from "./retry-core.mjs";
+import { isGraphQLRead, networkFailure, retryRequest } from "./retry-core.mjs";
 
 const RETRY_CAPS_MS = [4000, 8000];
 const RATE_WAIT_BUDGET_MS = 60_000;
 
-export { errorLabel, isGraphQLRead, networkFailure as networkError, recordFailure };
+export { isGraphQLRead, networkFailure as networkError, recordFailure };
 
 /**
  * Wraps a fetch with the shared retry core using retryFetch's policy:

@@ -5,7 +5,7 @@ import { limitWaitMs, recordFailure, refusedForLimit, RESEND, SIGNALS } from "..
 const defaultSleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
 export const RESEND_ONCE = Symbol("resend a write once");
-export const WRITE_RETRY_DELAY_MS = 3000;
+const WRITE_RETRY_DELAY_MS = 3000;
 export const ATTEMPT_TIMEOUT_MS = 20_000;
 const DEFAULT_RATE_WAIT_BUDGET_MS = 60_000;
 
@@ -175,7 +175,7 @@ function isRetryStop({ failed, resendable, delay, spent, wait, retryBudgetMs }) 
 }
 
 function canResendWriteOnce({ outcome, resendable, init, attempt }) {
-  return outcome.failed && !resendable && init[RESEND_ONCE] === true && attempt === 0;
+  return outcome.failed && !resendable && Object.is(init[RESEND_ONCE], true) && attempt === 0;
 }
 
 async function waitBeforeRetry({ method, url, attempt, outcome, policy, state }) {
