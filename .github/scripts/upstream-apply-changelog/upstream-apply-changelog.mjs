@@ -53,7 +53,10 @@ const stopLine = (release, stop) =>
   "The release is marked done once this notice and any release batch issue are filed, so later runs do not take it again.";
 const ISSUE_TYPE = "Task";
 export const WORK_STATUS_FIELD_NAME = "Work status";
-export const DEFAULT_WORK_STATUS = "needs-owner-decision";
+export const DEFAULT_WORK_STATUS = "needs-triage";
+export const OWNER_DECISION_WORK_STATUS = "needs-owner-decision";
+const stopWorkStatus = (stop) => (stop === "hold-path" ? OWNER_DECISION_WORK_STATUS : DEFAULT_WORK_STATUS);
+const batchWorkStatus = (rows) => (rows.some((h) => routeOf(h) === "nomination") ? OWNER_DECISION_WORK_STATUS : DEFAULT_WORK_STATUS);
 const FIELD_API_VERSION = "2026-03-10";
 const keysIn = (body) => [...body.matchAll(/<!-- upstream-apply-changelog key=(\S+) -->/g)].map((m) => m[1]);
 const DRIFT_LINE = "Drift key: ";
@@ -341,15 +344,16 @@ async function fileStopNotice(api, repo, release, stop, getFieldId) {
   const q = encodeURIComponent(`repo:${repo} is:issue ${APP_AUTHOR} in:body "upstream-apply-changelog release=${release}"`);
   const found = await api(`/search/issues?q=${q}&per_page=20`);
   const issue = (found?.items ?? []).find((i) => i?.user?.login === LANES_APP_LOGIN && typeof i.body === "string" && i.body.includes(marker));
+  const status = stopWorkStatus(stop);
   if (issue) {
     if (issue.state === "open" && Number.isInteger(issue.number)) {
-      await ensureWorkStatus(api, repo, issue.number, DEFAULT_WORK_STATUS, await getFieldId());
+      await ensureWorkStatus(api, repo, issue.number, status, await getFieldId());
     }
     return `the stop notice #${issue.number} is already filed`;
   }
   const filed = await api(`/repos/${repo}/issues`, { method: "POST", body: stopIssue(release, stop) });
   checkFiled(filed);
-  const set = Number.isInteger(filed?.number) ? await setWorkStatus(api, repo, filed.number, DEFAULT_WORK_STATUS, await getFieldId()) : false;
+  const set = Number.isInteger(filed?.number) ? await setWorkStatus(api, repo, filed.number, status, await getFieldId()) : false;
   return set ? `filed the stop notice (${stop})` : `filed the stop notice (${stop}; work status not set)`;
 }
 
@@ -368,25 +372,30 @@ export async function fileHandoffs({ repo, release, handoffs: planned, stop = nu
   const { kept, skipped } = await withoutOpenDrift(api, repo, planned.filter((h) => routeOf(h) !== "log"));
   const open = kept.length ? await openKeys(api, repo, release) : new Map();
   const toFile = [];
-  const openIssueNumbers = new Set();
+  const openIssueStatuses = new Map();
   for (const h of kept) {
     if (open.has(h.key)) {
       const existingNumber = open.get(h.key);
-      if (Number.isInteger(existingNumber)) openIssueNumbers.add(existingNumber);
+      if (Number.isInteger(existingNumber)) {
+        const nextStatus = routeOf(h) === "nomination" ? OWNER_DECISION_WORK_STATUS : DEFAULT_WORK_STATUS;
+        if (openIssueStatuses.get(existingNumber) !== OWNER_DECISION_WORK_STATUS) {
+          openIssueStatuses.set(existingNumber, nextStatus);
+        }
+      }
       console.log(`${h.key}: already open in #${existingNumber}; not filed again`);
       continue;
     }
     toFile.push(h);
   }
-  for (const existingNumber of openIssueNumbers) {
-    await ensureWorkStatus(api, repo, existingNumber, DEFAULT_WORK_STATUS, await getFieldId());
+  for (const [existingNumber, status] of openIssueStatuses) {
+    await ensureWorkStatus(api, repo, existingNumber, status, await getFieldId());
   }
   let filed = 0;
   let statusSet = true;
   if (toFile.length) {
     const created = await api(`/repos/${repo}/issues`, { method: "POST", body: batchIssue(release, toFile, broken) });
     checkFiled(created);
-    statusSet = Number.isInteger(created?.number) ? await setWorkStatus(api, repo, created.number, DEFAULT_WORK_STATUS, await getFieldId()) : false;
+    statusSet = Number.isInteger(created?.number) ? await setWorkStatus(api, repo, created.number, batchWorkStatus(toFile), await getFieldId()) : false;
     filed = 1;
   }
   said.push(
