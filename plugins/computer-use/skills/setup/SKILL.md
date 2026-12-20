@@ -73,7 +73,15 @@ interacts with the OS idle timer). Probe and report the **measured numbers**:
 
 - screensaver enabled, its timeout, and whether it locks on resume;
 - display-off timeout;
-- sleep timeout.
+- sleep timeout;
+- **app-approval expiry**: computer-use app approvals expire after an inactivity window and an
+  absolute session cap, so an unattended run that sits idle past the approval window or runs past
+  the absolute limit stalls on a re-approval prompt even when OS power timers are clear. Grade the
+  expected unattended duration against those windows too, reading the current lifetimes live from
+  the pointers below rather than assuming per-session approvals last indefinitely.
+  - **Pointer**: for current approval lifetimes and re-approval behavior, fetch
+    [Computer use: Approve apps per session](https://code.claude.com/docs/en/computer-use#approve-apps-per-session)
+    and [changelog 2.1.335](https://code.claude.com/docs/en/changelog#2-1-335) live.
 
 Probe **runtime state before configuration**. A registry or defaults read says a screensaver is
 configured, not that one is on screen now. Report both.
