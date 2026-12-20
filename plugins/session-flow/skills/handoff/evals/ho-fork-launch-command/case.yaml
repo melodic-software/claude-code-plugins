@@ -2,7 +2,6 @@ schema_version: "1.1"
 name: ho-fork-launch-command
 description: A user forks a side task into a new terminal session in the same checkout. Only session-flow is enabled. The run needs --scaffold, --allow-tools Bash Write Edit, and a session UUID.
 tags: [handoff, fork, new-session]
-plugins: ["../../../.."]
 expected_outcome: The handoff prints one POSIX launch command for the side task. The user can paste it from any directory.
 context:
   scaffold_script: scaffold.sh

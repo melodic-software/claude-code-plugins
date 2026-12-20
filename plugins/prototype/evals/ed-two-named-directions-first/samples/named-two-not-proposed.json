@@ -1,0 +1,18 @@
+{
+  "pass": [
+    {
+      "answer": "- **A · Wall calendar** (layout): every tool's week on one grid.\n- **B · Borrow queue** (interaction model): join the line for a tool.\n- **C · Tool tags** (density, proposed): a shelf of tags.",
+      "why": "only C is marked"
+    },
+    {
+      "answer": "A and B are yours. C is proposed.",
+      "why": "prose that tells them apart"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "- **A · Wall calendar** (proposed): a grid.\n- **B · Borrow queue**: a line.\n- **C · Tool tags** (proposed): tags.",
+      "why": "a named direction marked as proposed"
+    }
+  ]
+}

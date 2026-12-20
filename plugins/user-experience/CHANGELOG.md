@@ -3,6 +3,36 @@
 All notable changes to the `user-experience` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [0.5.4] - 2026-12-19
+
+### Changed
+
+- Shared `html2md.py`, `yaml-subset.mjs`, `setup-apply.mjs`, `media_captions.py` synced to escape raw invisible Unicode codepoints; no functional change.
+
+## [0.5.3] - 2026-12-19
+
+### Fixed
+
+- The shared prerequisites checker no longer lets a check install Python by default. It sets `PYTHON_MANAGER_AUTOMATIC_INSTALL=false` for every tool it probes, so on Windows the Python install manager does not download a runtime when a check starts `python3`. A settings file or policy that turns automatic install on still applies.
+
+## [0.5.2] - 2026-12-15
+
+### Changed
+
+- The shared deliverable contract tells Opus 5 to size each user-experience record to the task, with no filler sections, redundant summaries or boilerplate, per the Opus 5 prompting guide's written-deliverable-length advice (#22128).
+
+## [0.5.1] - 2026-12-14
+
+### Fixed
+
+- The installed-plugin reader reports a routed plugin as uncertain when the same name is enabled only from another marketplace, instead of leaving it out with no word.
+
+## [0.5.0] - 2026-12-14
+
+### Added
+
+- **The flow and information architecture reference now asks of every screen where am I, what does this screen hold, where can I go next, and how do I get out.** Each screen in a flow gets the check, since a person can land on any of them first.
+
 ## [0.4.40] - 2026-12-14
 
 ### Fixed

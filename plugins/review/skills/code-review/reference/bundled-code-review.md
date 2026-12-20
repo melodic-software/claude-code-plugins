@@ -15,7 +15,7 @@ surfaces registry; this file is what the model reads.
 
 ## Why the verdict is complementary
 
-This skill is the review logic the `claude-review` reusable workflow runs in CI: the wrapper
+This skill is the review logic a CI workflow runs when it invokes this skill: the wrapper
 supplies the repository, PR number, and head SHA, installs the inline-comment server, and owns
 posting; this skill owns what to look for and scopes security out where a security lane exists.
 The bundled skill is a session-local review a developer runs before pushing, and its `--comment`

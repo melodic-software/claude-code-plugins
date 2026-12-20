@@ -7,8 +7,10 @@ SCRIPT="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/skill-version.sh"
 TMP="$(mktemp -d)"
 trap 'rm -rf "$TMP"' EXIT
 
-# shellcheck source=../../../lib/test-helpers.sh
-source "$(dirname "${BASH_SOURCE[0]}")/../../../lib/test-helpers.sh"
+_sd="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+# shellcheck source=plugins/playbooks/lib/test-helpers.sh
+source "${_sd%/*/*/*}/lib/test-helpers.sh"
+unset _sd
 
 gitf() { git -c user.name=fixture -c user.email=fixture@example.invalid -c commit.gpgsign=false -c core.hooksPath=/dev/null "$@"; }
 repo="$TMP/repo"

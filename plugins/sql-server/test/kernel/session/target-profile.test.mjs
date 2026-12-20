@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
-import { ALL_TRANSIENT_ERRORS, TARGET_PROFILES, targetProfile } from '../../../src/kernel/session/target-profile.mjs';
+import { ALL_TRANSIENT_ERRORS, TARGET_PROFILES, targetProfile } from '#src/kernel/session/target-profile.mjs';
 
 const ROW_KEYS = ['authTypes', 'basis', 'databaseSwitching', 'engineEdition', 'isolationNote', 'name', 'networkHints', 'strictEncryption', 'tested', 'transientErrors'];
 

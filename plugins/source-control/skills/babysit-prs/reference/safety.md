@@ -424,10 +424,12 @@ Two facts decide the invocation form:
   CLI also accepts `manual` as an alias wherever the value is typed
   ([permission modes](https://code.claude.com/docs/en/permission-modes#available-modes)). An
   uncovered wrapper call lands three ways:
-  - **`default` and `acceptEdits` prompt.** `acceptEdits` auto-approves file edits and common
-    filesystem commands (`mkdir`, `touch`, `mv`, `cp`, and others) that `bash` is not among; every
-    other Bash command outside the built-in read-only set still prompts. A per-call
-    permission prompt is expected behavior here, not a misconfiguration.
+  - **`default` and `acceptEdits` prompt.** `acceptEdits` auto-approves file edits and a built-in
+    set of filesystem commands that `bash` is not among (check the current set live at
+    [permission modes § Auto-approve file edits with acceptEdits mode](https://code.claude.com/docs/en/permission-modes#auto-approve-file-edits-with-acceptedits-mode)
+    and [changelog](https://code.claude.com/docs/en/changelog)); every other Bash command outside
+    the built-in read-only set still prompts. A per-call permission prompt is expected behavior
+    here, not a misconfiguration.
   - **`plan` prompts only on its no-classifier branch.** Plan mode still *runs* shell commands (it
     blocks source edits, not commands). When auto mode is available and `useAutoModeDuringPlan` is
     on, which is the default, the classifier reviews them "instead of prompting you"; in a session
@@ -461,8 +463,8 @@ Two facts decide the invocation form:
 **Verification record for this block.** The claims above are verified 2026-09-06 against Claude
 Code 2.1.263. The wrapper-strip list and the read-only carve-out come from
 [permissions](https://code.claude.com/docs/en/permissions#process-wrappers), which states that the
-list "is built in and is not configurable". The mode names, the `manual` alias from v2.1.200, the `acceptEdits`
-filesystem set, and the plan-mode branch on `useAutoModeDuringPlan` being on by default come from
+list "is built in and is not configurable". The mode names, the `manual` alias from v2.1.200, and
+the plan-mode branch on `useAutoModeDuringPlan` being on by default come from
 [permission modes](https://code.claude.com/docs/en/permission-modes#available-modes). The plugin
 `bin/` PATH claim rests on
 [anthropics/claude-code#68066](https://github.com/anthropics/claude-code/issues/68066), which
@@ -927,11 +929,12 @@ so it binds none. The lost-run reconciler still reruns no review run.
 
 - **Pointer**: the lane-outcome record contract in ci-workflows
   [`docs/lane-outcome.md`](https://github.com/melodic-software/ci-workflows/blob/main/docs/lane-outcome.md),
-  the publish-review failure line (`fail`) in ci-workflows
-  [`.github/actions/publish-review/publish.cjs`](https://github.com/melodic-software/ci-workflows/blob/main/.github/actions/publish-review/publish.cjs),
-  the `install-failed` class a failed `Isolate the runner` step reports in ci-workflows
-  [`pr-review-cli.yml`](https://github.com/melodic-software/ci-workflows/blob/main/.github/workflows/pr-review-cli.yml)
-  (ci-workflows [#893](https://github.com/melodic-software/ci-workflows/pull/893)),
+  the `report-lane-outcome` failure-class classifier and reporter in ci-workflows
+  [`.github/actions/report-lane-outcome/classify.cjs`](https://github.com/melodic-software/ci-workflows/blob/main/.github/actions/report-lane-outcome/classify.cjs)
+  and
+  [`.github/actions/report-lane-outcome/report.cjs`](https://github.com/melodic-software/ci-workflows/blob/main/.github/actions/report-lane-outcome/report.cjs)
+  (replacing retired `.github/actions/publish-review/publish.cjs` and `pr-review-cli.yml`,
+  ci-workflows [#893](https://github.com/melodic-software/ci-workflows/pull/893)),
   the rate-limit messages in GitHub's
   [rate limits for the REST API](https://docs.github.com/en/rest/using-the-rest-api/rate-limits-for-the-rest-api),
   and the session window under "What happens when you hit usage limits" in
@@ -950,8 +953,8 @@ pinned to a head on which that gap is closed: after the user approves the merge,
 (both AI review lanes passed on the pinned head, no unresolved thread, a merge-risk rating where
 required). It never arms at `ready`, disarms before any push, and re-arms only after the reviews
 pass on the new head. A repository's own merge pipeline can also arm its lane pull requests
-natively (claude-code-plugins: `factory-pr-pipeline-merge.yml`, through ci-workflows'
-`reconcile-auto-merge` action).
+natively (claude-code-plugins: `on-pull-request-merge.yml`, through ci-workflows'
+`merge-pull-request.yml` workflow).
 
 A push by a writer leaves an auto-merge armed (by a person, `/source-control:pull-request` or a
 merge pipeline), and the new head would merge on `CI Status` alone.

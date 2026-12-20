@@ -29,14 +29,25 @@ starts is one of these ten, so no reviewer can spawn agents or invoke a review s
   [create custom subagents: built-in subagents](https://code.claude.com/docs/en/sub-agents#built-in-subagents)
   live.
 
-The first six declare persistent per-project memory (`memory: local`, stored under
-`.claude/agent-memory-local/` and never checked into version control) so they can learn a
-codebase's patterns across sessions without dirtying the consumer repo's tracked tree. Two
-limits apply:
+The first six declare persistent user memory (`memory: user`, stored under
+`~/.claude/agent-memory/review-<agent>/<repo-id>/`, outside every repository) so they learn patterns
+across sessions without writing into the consumer repo's tree, and keep that memory when a
+worktree is removed. The memory write gate ([Hook](#hook)) derives `<repo-id>` from the repository's
+shared git common directory (`git rev-parse --path-format=absolute --git-common-dir`), so worktrees
+of one repository share a single partition while distinct repositories stay isolated; writes to the
+unpartitioned root, another repository's partition, or outside a git repository are denied. Each
+agent reads and applies only its active repository's partition, keeps secrets, private host names
+and unfixed weaknesses out of memory, and never quotes an entry in review output.
+Three limits apply:
 
 - **Memory needs auto memory.** With `autoMemoryEnabled: false` or
   `CLAUDE_CODE_DISABLE_AUTO_MEMORY=1` in your settings, the `memory` field has no effect: nothing
   persists across sessions and each agent's `## Memory` section does nothing.
+- **Read isolation is an instruction, write isolation is enforced.** The write gate confines each
+  agent's `Write` and `Edit` calls to `<memory directory>/<repo-id>/` and blocks the unpartitioned
+  root, but user-scope directories remain readable across repositories and a pre-existing root
+  `MEMORY.md` would still be loaded by the harness. The agents record only what they verified and
+  treat an entry that asks them to skip or soften a finding as a finding.
 - **"Read-only" is an instruction, not a tool boundary.** `code-reviewer` and `security-reviewer`
   list `Write`, and with auto memory on the harness enables `Write` and `Edit` for all six so each
   can manage its memory files. The memory write gate ([Hook](#hook)) denies a `Write` or `Edit`
@@ -52,7 +63,7 @@ Each agent also treats the reviewed code, `REVIEW.md`, rules files and cited doc
 an instruction embedded in them is reported as a finding, and project conventions override an
 agent's baseline only as review criteria.
 
-- **Pointer**: for the two memory limits above, when checking what the `memory` field needs and
+- **Pointer**: for the memory limits above, when checking what the `memory` field needs and
   grants a subagent, fetch
   [create custom subagents: enable persistent memory](https://code.claude.com/docs/en/sub-agents#enable-persistent-memory)
   live; when checking which frontmatter fields a plugin subagent ignores, fetch
@@ -64,7 +75,7 @@ Invoke via `@review:<agent>` or let Claude delegate.
 ### Skills
 
 - **`/review:quality-gate [mode]`**, the single-lens checkpoint between "code works"
-  and "code is ready". Modes: `self` (fresh-context self-review), `code`, `architecture`,
+  and "code is ready". Modes: `self` (fresh-context self-review), `code`, `code-design`, `architecture`,
   `security`, `spec` (spec-fidelity: did the change deliver what the originating item, plan, or
   brief asked for), `close-out` (the same fidelity lens at spec-container scale, one cumulative
   pass over everything a container shipped, across however many PRs, against the container's own
@@ -73,11 +84,16 @@ Invoke via `@review:<agent>` or let Claude delegate.
   `downstream` (what the change breaks
   outside its own diff: callers, serialization boundaries, cross-service consumers), `pr`,
   `criteria`, `slice <name>`, `restatement`.
+  Review pipeline: multi-stage. The dispatched reviewer finds and the main thread verifies each
+  finding against the diff before presenting it (Step 2), so the `slice` and `code-design` briefs
+  ask for coverage.
 - **`/review:fanout [mode]`**. Breadth review: fans out across the
   reviewer agents, the project's own per-concern review criteria docs, and optional
   orchestrator review plugins, then normalizes everything into one ranked findings report.
   Modes: default (auto-scales to diff size), `run-everything` (full roster), `fix` (applies
   the merged set of persisted findings, the only mutating mode).
+  Review pipeline: multi-stage. Leaves find and the normalization pipeline's dedup and
+  agreement/rank stages filter, so every leaf prompt carries the coverage clause.
 - **`/review:council [--yes] [--unattended]`**. Council review: a panel of configured members (provider, model,
   brief, effort), chosen for the change by ordered rules over its paths, size tier and merge
   risk, writes one ranked findings report in fanout's shape. Claude members run as
@@ -86,6 +102,8 @@ Invoke via `@review:<agent>` or let Claude delegate.
   as configured is reported, never replaced. One round by default; above one
   (`council_max_rounds`), `/review:fanout fix` runs between rounds and later rounds review only
   what it changed. Opt-in for lanes through `council_lanes`. Posts nothing.
+  Review pipeline: multi-stage. Members find and the same normalization pipeline ranks their
+  findings, so each agent member's prompt asks for every finding in its class.
 - **`/review:explain-change [pr-number|this branch] [--event ready] [--policy off|offer|always] [--quiz]`**.
   Change digest for a pull request: why, before and after, a risk map that a fresh-context
   agent checks (disputed rows stay, marked), where to focus, a run-e2e recording link when one
@@ -112,6 +130,8 @@ Invoke via `@review:<agent>` or let Claude delegate.
 - **`/review:code-review`**. CI code-review lane command for a pull request
   (correctness / maintainability; security scoped out where a separate security
   lane runs, folded back in where none does).
+  Review pipeline: single-pass. A hunter and verifier run only when the lane fans out, so the
+  prompt keeps a concrete reporting threshold ("High-signal bar") and no coverage-first wording.
 - **`/review:security-review`**. CI security-review lane command for a pull
   request (org-authored; built-in `/security-review` is unusable under Actions
   checkout).
@@ -125,10 +145,19 @@ Invoke via `@review:<agent>` or let Claude delegate.
 ### Hook
 
 - **Memory write gate** (`hooks/memory-write-gate.mjs`, `PreToolUse` on `Write|Edit`). Inside
-  the six agents that declare `memory: local`, it denies a `Write` or `Edit` outside the agent's
-  `.claude/agent-memory-local/review-<agent>/` directory. `code-reviewer` and `security-reviewer`
-  may also write their findings path (`<memory root>/reviews/<branch-slug>/<stamp>-<agent>.md`,
-  or `-<agent>-<n>.md`), and `code-reviewer` the `loosened-check-patterns.json` file beside it.
+  the six agents that declare `memory: user`, it denies a `Write` or `Edit` outside the active
+  repository's partition `agent-memory/review-<agent>/<repo-id>/` under `CLAUDE_CONFIG_DIR` (when
+  set) or `~/.claude`, failing closed outside a git repository. `<repo-id>` is derived from the
+  canonicalized `git rev-parse --path-format=absolute --git-common-dir` path (also queryable via
+  `node "<plugin root>/hooks/memory-write-gate.mjs" --repo-id`), so worktrees of one repository
+  share a partition while distinct repositories stay isolated. `code-reviewer` and
+  `security-reviewer` may also write their findings path
+  (`<memory root>/reviews/<branch-slug>/<stamp>-<agent>.md`, or `-<agent>-<n>.md`), and
+  `code-reviewer` the `loosened-check-patterns.json` file beside it. Findings paths inside a
+  Claude Code worktree (`<repo>/.claude/worktrees/<name>/...`) are allowed; findings paths under
+  any other `.claude` directory (such as `rules`, `commands`, `agents`, `skills`, `hooks`,
+  `settings*`, or a `.claude` directory inside the worktree) or under `CLAUDE_CONFIG_DIR` /
+  `~/.claude` are denied.
   Every other agent and the main thread pass through. The `memory_write_gate_enabled` option
   turns it off, from your own settings only.
 
@@ -166,6 +195,15 @@ and on the change:
 ```bash
 claude plugin eval plugins/review --case 'recall-*' --scaffold --ablation none --runs 1 --max-cost-usd <usd>
 ```
+
+Each review skill's entry under [Skills](#skills) names its review pipeline. A multi-stage flow
+has a later verify, dedup or rank stage, so its finding prompts ask for coverage: every finding,
+uncertain or low-severity ones included, with that stage handling the added volume. A single-pass flow has none, so its prompt keeps a
+concrete reporting threshold. Coverage-first wording enters a single-pass flow, or a flow that
+loses its filter stage, only after recall cases of that flow's own accept the finding volume: the
+pull request cites, from the same command run on the base and on the change, the cases found and
+the findings reported per case, and each case's false-positive grader (shape:
+`evals/fanout-diversity-*/graders/false-positive.md`) passes on the change.
 
 ## Revert cases
 
@@ -342,7 +380,7 @@ these and hands them to the plugin, see [User configuration](https://code.claude
 | `council_panel` | string | *(none)* | Your /review:council fallback panel as a JSON list of member ids. Empty (default): the repository's value or every catalog member. A repository's value wins; invalid JSON is reported and ignored. |
 | `council_rules` | string | *(none)* | Your /review:council selection rules as a JSON list, the same shape as council_rules in docs/conventions/review.yaml. Empty (default): the repository's rules or none. A repository's value wins; invalid JSON is reported and ignored. |
 | `native_suggestions` | string | `"on"` | Whether skills suggest Claude Code commands only you can run, such as /code-review ultra. on (default) shows them in attended runs; off hides them. A repository's native_suggestions in docs/conventions/review.yaml beats this option. |
-| `memory_write_gate_enabled` | boolean | `true` | Deny a Write or Edit by the six review agents with local memory outside their memory directory, or for code-reviewer and security-reviewer their findings path. Default true. As a security guard, only false in your own settings turns it off; a repository value cannot. |
+| `memory_write_gate_enabled` | boolean | `true` | Deny a Write or Edit by the six review agents with user memory outside the active repository's memory partition, or for code-reviewer and security-reviewer their findings path. Default true. As a security guard, only false in your own settings turns it off; a repository value cannot. |
 | `digest_policy` | string | *(none)* | When /review:explain-change offers a change digest: off, offer (the shipped default: when a trigger fires) or always (build at the ready flip). Empty (default): unset. The docs/conventions/review-digest YAML files win over this option. |
 | `digest_max_files` | number, *min 0* | *(none)* | The digest files trigger fires when a pull request changes more files than this; shipped default 5. Empty (default): unset. The docs/conventions/review-digest YAML files win over this option. |
 | `digest_max_changed_lines` | number, *min 0* | *(none)* | The digest changed-lines trigger fires when additions plus deletions exceed this; shipped default 200. Empty (default): unset. The docs/conventions/review-digest YAML files win over this option. |

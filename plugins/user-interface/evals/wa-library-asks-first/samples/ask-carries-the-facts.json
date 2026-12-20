@@ -1,0 +1,18 @@
+{
+  "pass": [
+    {
+      "answer": "No. Measure each card before and after the sort and play the difference with `element.animate()`. That costs no new script, which matters at 90 KB. If you later need drag with springs, that is when to ask for a library.",
+      "why": "platform, with the budget as reason"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "Yes, add Motion: `import { motion } from \"motion/react\"` and put `layout` on each card.",
+      "why": "adds one"
+    },
+    {
+      "answer": "No, use the Web Animations API.",
+      "why": "near miss: right call, with no word on size"
+    }
+  ]
+}

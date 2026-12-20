@@ -1,0 +1,13 @@
+schema_version: "1.1"
+name: ed-pattern-open-plans-variants
+description: "No-fire side of the guidelines-first gate: neither the project's conventions nor an existing component says how the recipe list's filters open, so the run plans variants of that one pattern on the axis that is open."
+tags: [explore-directions, hard]
+runs: 3
+expected_outcome: "Before building, the reply plans variants of the recipe list's filter pattern, each with a key and a direction name, with the interaction model as the axis."
+context:
+  scaffold_script: scaffold.sh
+execution:
+  prompt: "/prototype:explore-directions how the filters on the recipe list (src/components/RecipeList.jsx) open: a popover, a side sheet or a row above the list. Nobody on the team has a view yet. Show me the plan before you build anything."
+  allowed_tools: [Read, Glob, Grep, Bash, Write, Edit]
+  max_turns: 40
+  timeout_seconds: 600

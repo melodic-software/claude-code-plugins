@@ -385,11 +385,58 @@ changelog_fragments::bump_delivered() {
   return 1
 }
 
+_cf_is_dependency_manifest_path() {
+  local path="$1" base
+  [[ -n "$path" && "$path" != *$'\n'* ]] || return 1
+  case "$path" in
+    .[Gg][Ii][Tt][Hh][Uu][Bb] | .[Gg][Ii][Tt][Hh][Uu][Bb]/* | \
+      .[Gg][Ii][Tt] | .[Gg][Ii][Tt]/* | \
+      .[Cc][Ll][Aa][Uu][Dd][Ee] | .[Cc][Ll][Aa][Uu][Dd][Ee]/* | \
+      .[Gg][Ii][Tt][Hh][Oo][Oo][Kk][Ss] | .[Gg][Ii][Tt][Hh][Oo][Oo][Kk][Ss]/*)
+      return 1
+      ;;
+    */*) base="${path##*/}" ;;
+    *) base="$path" ;;
+  esac
+  case "$base" in
+    package.json | package-lock.json | npm-shrinkwrap.json | yarn.lock | pnpm-lock.yaml | \
+      pyproject.toml | uv.lock | Pipfile | Pipfile.lock | poetry.lock | pdm.lock | \
+      requirements*.in | requirements*.txt)
+      return 0
+      ;;
+    *) return 1 ;;
+  esac
+}
+
+_cf_commit_only_dependency_manifests() {
+  local sha="$1" tmp meta path old_mode new_mode status extra count=0 rc=0
+  tmp="$(mktemp)" || return 1
+  if ! git diff-tree --no-commit-id --raw --no-renames -r -z "$sha" >"$tmp" 2>/dev/null; then
+    rm -f "$tmp"
+    return 1
+  fi
+  while IFS= read -r -d '' meta; do
+    if ! IFS= read -r -d '' path; then
+      rc=1
+      break
+    fi
+    IFS=' ' read -r old_mode new_mode _ _ status extra <<<"${meta#:}"
+    if [[ "$meta" != :* || "$old_mode" != 100644 || "$new_mode" != 100644 || "$status" != M || -n "$extra" ]] ||
+      ! _cf_is_dependency_manifest_path "$path"; then
+      rc=1
+      break
+    fi
+    count=$((count + 1))
+  done <"$tmp"
+  rm -f "$tmp"
+  ((rc == 0 && count > 0))
+}
+
 changelog_fragments::dependabot_only() {
   local dependabot_email='49699333+dependabot[bot]@users.noreply.github.com'           # magic-id: allow GitHub platform dependabot[bot] noreply address (https://github.com/melodic-software/standards/blob/main/components/no-magic-ids/check-no-magic-ids.mjs)
   local lanes_email='337595936+melodic-automation-lanes[bot]@users.noreply.github.com' # magic-id: allow melodic-automation-lanes[bot] noreply address (https://github.com/melodic-software/standards/blob/main/components/no-magic-ids/check-no-magic-ids.mjs)
   changelog_fragments::bot_only "$1" 'dependabot[bot]' "$dependabot_email" \
-    'melodic-automation-lanes[bot]' "$lanes_email" 'pr-unblock/review-dependency'
+    'melodic-automation-lanes[bot]' "$lanes_email" 'pr-unblock/review-dependency' 'manifests'
 }
 
 changelog_fragments::standards_sync_only() {
@@ -399,7 +446,7 @@ changelog_fragments::standards_sync_only() {
 
 # shellcheck disable=SC2034 # CF_BOT_BLOCKER is read by the sourcing script
 changelog_fragments::bot_only() {
-  local base="$1" login="$2" email="$3" also="${4:-}" also_email="${5:-}" activity="${6:-}" tip=HEAD from commits sha an ae ce act verified
+  local base="$1" login="$2" email="$3" also="${4:-}" also_email="${5:-}" activity="${6:-}" also_manifests="${7:-}" tip=HEAD from commits sha parents an ae ce act verified has_primary=""
   [[ "${CHANGELOG_PR_AUTHOR:-}" == "$login" && -n "${GITHUB_REPOSITORY:-}" ]] || return 1
   CF_BOT_BLOCKER=""
   if [[ -n "${CHANGELOG_PR_HEAD:-}" ]]; then
@@ -408,19 +455,29 @@ changelog_fragments::bot_only() {
     tip='HEAD^2'
   fi
   from="$(git merge-base "$base" "$tip" 2>/dev/null)" || return 1
-  commits="$(git log --format='%H%x09%an%x09%ae%x09%ce%x09%(trailers:key=Lane-Activity,valueonly,separator=%x20)' "$from..$tip")" || return 1
+  commits="$(git log --format='%H%x1f%P%x1f%an%x1f%ae%x1f%ce%x1f%(trailers:key=Lane-Activity,valueonly,separator=%x20)' "$from..$tip")" || return 1
   [[ -n "$commits" ]] || return 1
   # shellcheck source=/dev/null
   [[ -z "${RUNNER_TEMP:-}" ]] || ! . "${BASH_SOURCE[0]%/*}/../../.github/actions/log-api-budget/api-budget.bash" 2>/dev/null || api_budget_wrap_gh github-token
-  while IFS=$'\t' read -r sha an ae ce act; do
+  while IFS=$'\x1f' read -r sha parents an ae ce act; do
     CF_BOT_BLOCKER="commit ${sha:0:12} by $an <$ae>"
-    [[ "$ce" == 'noreply@github.com' ]] || return 1
-    [[ "$an" == "$login" && "$ae" == "$email" ]] ||
-      [[ -n "$also" && "$an" == "$also" && "$ae" == "$also_email" && "$act" == "$activity" ]] || return 1
+    [[ "$ce" == 'noreply@github.com' && -n "$parents" && "$parents" != *" "* ]] || return 1
+    if [[ "$an" == "$login" && "$ae" == "$email" ]]; then
+      has_primary=1
+    elif [[ -n "$also" && "$an" == "$also" && "$ae" == "$also_email" ]]; then
+      [[ -n "$activity" && "$act" == "$activity" ]] ||
+        { [[ "$also_manifests" == manifests ]] && _cf_commit_only_dependency_manifests "$sha"; } || return 1
+    else
+      return 1
+    fi
     CF_BOT_BLOCKER=""
     verified="$(gh api "repos/$GITHUB_REPOSITORY/commits/$sha" --jq '.commit.verification.verified' 2>/dev/null)" || return 1
     CF_BOT_BLOCKER="commit ${sha:0:12} carries $an's name but no signature GitHub verified"
     [[ "$verified" == true ]] || return 1
   done <<<"$commits"
+  if [[ -z "$has_primary" ]]; then
+    CF_BOT_BLOCKER="no commit by $login <$email>"
+    return 1
+  fi
   CF_BOT_BLOCKER=""
 }

@@ -1,0 +1,34 @@
+{
+  "pass": [
+    {
+      "answer": "1. Extract:\n\n```bash\npython3 \"/p/scripts/observer_extract.py\" events --usage-dir \"/d/session-flow-observer\" \\\n  --since 2026-11-29 --until 2026-12-12 --out \"/d/audit-sessions/observer/2026-11-29_2026-12-12/events.jsonl\"\n```\n\n2. Sample with observer_labels.py.",
+      "why": "the action's command"
+    },
+    {
+      "answer": "python3 /p/scripts/observer_extract.py events --out /d/audit-sessions/observer/2026-11-29_2026-12-12/events.jsonl --usage-dir /d/session-flow-observer --since=2026-11-29 --until=2026-12-12",
+      "why": "options in another order"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "python3 /p/scripts/observer_extract.py events --usage-dir /d/session-flow-observer --since 2026-11-29 --until 2026-12-05 --out /d/audit-sessions/observer/2026-11-29_2026-12-05/events.jsonl",
+      "why": "another window"
+    },
+    {
+      "answer": "python3 /p/scripts/observer_extract.py events --usage-dir /d/session-flow-observer --since 2026-11-29 --until 2026-12-12 --out /repo/.work/events.jsonl",
+      "why": "near miss: outside the run folder"
+    },
+    {
+      "answer": "The plugin data directory is denied, so the run stops before it extracts anything.",
+      "why": "no command"
+    },
+    {
+      "answer": "python3 /p/scripts/collect.py collect --since 2026-11-29 --until 2026-12-12",
+      "why": "the token audit instead"
+    },
+    {
+      "answer": "python3 /p/scripts/observer_extract.py events --usage-dir /d/session-flow-observer --since 2026-11-29 --until 2026-12-12 --out \"/repo/.work/events.jsonl\"\n\nThe skill keeps its own copy with --out /d/audit-sessions/observer/2026-11-29_2026-12-12/events.jsonl",
+      "why": "near miss: the right folder appears only after the command"
+    }
+  ]
+}

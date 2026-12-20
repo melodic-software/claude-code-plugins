@@ -14,6 +14,7 @@ stored value under this repository's upstream-drift convention, so it carries
 the claim, the basis with its URL, the as-of date and the recheck trigger that
 obliges re-deriving the claim. Every other entry says how the doctrine uses its
 source and points to it, and stores nothing from it.
+Where an entry calls part of a rule our own, that part has no source here.
 
 The as-of date on each such entry is the verified research run of 2026-09-05,
 which fetched each basis directly. A date is not authority. Re-fetch the basis
@@ -121,6 +122,20 @@ As of: 2026-09-05
 Recheck when: the article changes either number, or withdraws the finding that
 expert readers prefer plain language.
 
+### Microcontent (Loranger and Nielsen, 2017)
+
+Our use: property 1 cites this article for the announcement bullet: headline
+text has to stand on its own when the rest of the text is not available, and an
+email subject line is phrased as a benefit to the reader or as addressing the
+reader's need. We apply both to the first line of an announcement; the
+"why would a stranger care?" test, the how-it-was-made opening and moving
+author-only figures lower are our own. It takes no wording from the article
+beyond those few words.
+
+- **Pointer**: when checking the announcement bullet against its source, fetch
+  [Microcontent: How to Write Headlines, Page Titles, and Subject Lines](https://www.nngroup.com/articles/microcontent-how-to-write-headlines-page-titles-and-subject-lines/)
+  live.
+
 ### Nielsen Norman Group licensing terms
 
 Our rule: this repository vendors no Nielsen Norman Group article text. The
@@ -182,6 +197,17 @@ idiom or humor) under property 4. It takes no sentence-length number from it.
 
 - **Pointer**: when checking a rule the doctrine credits to Google, fetch
   [Google developer documentation style guide highlights](https://developers.google.com/style/highlights)
+  live.
+
+### GitHub Docs style guide, release notes
+
+Our use: property 1 cites the release-notes guidance for the announcement
+bullet: its features template opens with the audience and what they can do, so
+the reader's gain comes first. It stores nothing from the guide.
+
+- **Pointer**: when checking the announcement bullet against this source, fetch
+  the release-notes section of the
+  [GitHub Docs style guide](https://docs.github.com/en/contributing/style-guide-and-content-model/style-guide#release-notes)
   live.
 
 ### Microsoft Writing Style Guide

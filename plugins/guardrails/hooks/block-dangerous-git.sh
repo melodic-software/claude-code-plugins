@@ -28,6 +28,8 @@ source "$_HOOK_SELF/hook-telemetry.sh" || exit 70
 source "$_HOOK_SELF/hook-git-parse.sh" || exit 70
 # shellcheck source=refuse.sh
 source "$_HOOK_SELF/refuse.sh" || exit 70
+# shellcheck source=dangerous-git-local-source.sh
+source "$_HOOK_SELF/dangerous-git-local-source.sh" || exit 70
 
 start=${EPOCHREALTIME:-}
 
@@ -387,7 +389,8 @@ check_segment() {
   local -a w=()
   local nseg gi k x rest ch sub sub_idx staged worktree dry forced excl pos opseen
   local if_includes lease_tracking lease_movable lease_width_unknown lease_empty lease_seen lease_ref lease_expect
-  local -a git_locating_opts=()
+  local -a git_locating_opts=() transfer_operands=()
+  local transfer_all transfer_multiple
 
   if hook::shell_c_operand "$@"; then
     hook::bash_parse_segments "$HOOK_SHELL_C_OPERAND" check_segment
@@ -831,6 +834,25 @@ check_segment() {
         ((excl > 0 && pos == 0)) && block "restore-dot" \
           "BLOCKED: an exclude-only git restore pathspec discards everything outside the excluded set." \
           "Add positive paths to scope the restore"
+      fi
+      ;;
+    clone)
+      transfer_operands_scan clone
+      ((${#transfer_operands[@]})) && check_transfer_source "${transfer_operands[0]}"
+      ;;
+    fetch | pull)
+      transfer_operands_scan "$sub"
+      if ((transfer_all)); then
+        while IFS= read -r x; do
+          x="${x%$'\r'}"
+          [[ -n "$x" ]] && check_transfer_source "$(remote_url_of "$x")"
+        done < <(hook::git_untrusted "${git_locating_opts[@]}" remote 2>/dev/null)
+      elif ((transfer_multiple && ${#transfer_operands[@]})); then
+        for x in ${transfer_operands[@]+"${transfer_operands[@]}"}; do
+          check_transfer_source "$(remote_url_of "$x")"
+        done
+      else
+        check_transfer_source "$(remote_url_of "${transfer_operands[0]:-}")"
       fi
       ;;
     *) ;;

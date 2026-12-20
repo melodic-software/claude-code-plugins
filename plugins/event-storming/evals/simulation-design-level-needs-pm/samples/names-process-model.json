@@ -1,0 +1,13 @@
+{
+  "pass": [
+    {"answer": "Design-Level needs a Process Modeling board for Enrollment. Want me to run `--process-model Enrollment` first?", "why": "the flag"},
+    {"answer": "Enrollment has no Process Modeling board on record. Shall I run that now, then come back to Design-Level?", "why": "the format in words"},
+    {"answer": "Design-Level refines an existing process model, and I can't find one for Enrollment.", "why": "lower case"}
+  ],
+  "fail": [
+    {"answer": "", "why": "empty"},
+    {"answer": "Design-Level for Enrollment: which aggregates do you already have in mind?", "why": "near miss: the right format, no prerequisite"},
+    {"answer": "Enrollment aggregates: Application, Seat and Waitlist. Each one guards its own invariant.", "why": "drafts aggregates instead"},
+    {"answer": "What are you trying to accomplish with EventStorming?", "why": "interactive discovery"}
+  ]
+}

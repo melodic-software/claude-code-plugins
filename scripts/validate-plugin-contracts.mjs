@@ -395,6 +395,25 @@ if (existsSync(aiBriefingSkill)) {
   }
 }
 
+// Each skill's prose acts on the option's value, which the model sees only where the body renders
+// it (https://code.claude.com/docs/en/plugins/manifest-reference#reference-a-saved-value).
+const optionsNamedInProse = [
+  ["evals", "methodology", "split_policy"],
+  ["work-items", "attend-queue", "lane_app_slug"],
+  ["work-items", "triage", "lane_app_slug"],
+  ["work-items", "work-loop", "lane_app_slug"],
+];
+for (const [plugin, skill, key] of optionsNamedInProse) {
+  const body = join(pluginRoot, plugin, "skills", skill, "SKILL.md");
+  if (!existsSync(body)) continue;
+  const content = read(body);
+  if (!content.includes(`\${user_config.${key}}`)) {
+    fail(body, `must render ${key} in skill content`);
+  } else if (!content.replace(/\s+/g, " ").includes("still showing `${`")) {
+    fail(body, `must say that an empty ${key}, or one still showing \`\${\`, is unset`);
+  }
+}
+
 const aiBriefingSetup = join(aiBriefingRoot, "skills", "setup", "SKILL.md");
 if (existsSync(aiBriefingSetup)) {
   const content = read(aiBriefingSetup);
@@ -746,7 +765,7 @@ function caseYamlProbeText(text) {
 }
 
 function markdownBody(text) {
-  return text.replace(/^﻿/, "").replace(/^---\r?\n[\s\S]*?\r?\n---(?:\r?\n|$)/, "");
+  return text.replace(/^\ufeff/, "").replace(/^---\r?\n[\s\S]*?\r?\n---(?:\r?\n|$)/, "");
 }
 
 function suiteCaseHaystacks(suiteRoot) {
@@ -1104,7 +1123,7 @@ const agentDefinitions = pluginFiles.filter((path) => {
   return parts.length >= 3 && parts[1] === "agents" && path.endsWith(".md");
 });
 for (const path of agentDefinitions) {
-  const lines = read(path).replace(/^﻿/, "").split(/\r?\n/);
+  const lines = read(path).replace(/^\ufeff/, "").split(/\r?\n/);
   const close = lines[0] === "---" ? lines.indexOf("---", 1) : -1;
   const frontmatter = close === -1 ? [] : lines.slice(1, close);
   const modelLines = frontmatter.filter((line) => line.startsWith("model:"));
@@ -1348,6 +1367,22 @@ if (contractsBaseSha === null && titleBaseline.size > 0) {
   }
 }
 
+function failUnrenderedOptions(plugin, userConfig) {
+  const skills = join(pluginRoot, plugin, "skills");
+  for (const path of filesIn(skills)) {
+    const [skill, ...rest] = pluginPathParts(path).slice(2);
+    if (!path.endsWith(".md") || rest[0] === "SKILL.md" || rest[0] === "evals") continue;
+    const body = join(skills, skill, "SKILL.md");
+    if (!existsSync(body)) continue;
+    const named = new Set([...read(path).matchAll(/\$\{user_config\.(\w+)\}/g)].map(([, key]) => key));
+    for (const key of named) {
+      if (Object.hasOwn(userConfig, key) && !read(body).includes(`\${user_config.${key}}`)) {
+        fail(path, `names option "${key}", whose value reaches the model only where SKILL.md renders it; render it there`);
+      }
+    }
+  }
+}
+
 const titlesByKey = new Map();
 for (const path of pluginManifests) {
   const manifest = JSON.parse(read(path));
@@ -1357,6 +1392,7 @@ for (const path of pluginManifests) {
   }
   const userConfig = manifest.userConfig;
   if (typeof userConfig !== "object" || userConfig === null) continue;
+  failUnrenderedOptions(pluginPathParts(path)[0], userConfig);
   for (const [key, option] of Object.entries(userConfig)) {
     if (!option || typeof option !== "object") continue;
     if (typeof option.title === "string") {
@@ -1600,7 +1636,7 @@ for (const [rel, allowed] of skillDescriptionBaseline) {
   }
 }
 
-const DOCS_ANCHOR_RULE = ".claude/rules/skill-bodies-state-current-rules.md";
+const DOCS_ANCHOR_RULE = "docs/review/skills-and-agents.md";
 const DOCS_ANCHOR_BASELINE = "scripts/docs-anchor-baseline.txt";
 const DOCS_ANCHOR_SKIPPED_DIRS = new Set(["evals", "fixtures", "vendor"]);
 const ANCHORLESS_DOCS_LINK =

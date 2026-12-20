@@ -5,20 +5,20 @@ set -uo pipefail
 NODE_THRESHOLD=40
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-# shellcheck source=../../../lib/dotnet-references.sh
-source "$SCRIPT_DIR/../../../lib/dotnet-references.sh"
-# shellcheck source=../../../lib/node-references.sh
-source "$SCRIPT_DIR/../../../lib/node-references.sh"
-# shellcheck source=../../../lib/go-references.sh
-source "$SCRIPT_DIR/../../../lib/go-references.sh"
-# shellcheck source=../../../lib/python-references.sh
-source "$SCRIPT_DIR/../../../lib/python-references.sh"
-# shellcheck source=../../../lib/rust-references.sh
-source "$SCRIPT_DIR/../../../lib/rust-references.sh"
-# shellcheck source=../../../lib/jvm-references.sh
-source "$SCRIPT_DIR/../../../lib/jvm-references.sh"
-# shellcheck source=../../../lib/json-escape.sh
-source "$SCRIPT_DIR/../../../lib/json-escape.sh"
+# shellcheck source=plugins/architecture/lib/dotnet-references.sh
+source "${SCRIPT_DIR%/*/*/*}/lib/dotnet-references.sh"
+# shellcheck source=plugins/architecture/lib/node-references.sh
+source "${SCRIPT_DIR%/*/*/*}/lib/node-references.sh"
+# shellcheck source=plugins/architecture/lib/go-references.sh
+source "${SCRIPT_DIR%/*/*/*}/lib/go-references.sh"
+# shellcheck source=plugins/architecture/lib/python-references.sh
+source "${SCRIPT_DIR%/*/*/*}/lib/python-references.sh"
+# shellcheck source=plugins/architecture/lib/rust-references.sh
+source "${SCRIPT_DIR%/*/*/*}/lib/rust-references.sh"
+# shellcheck source=plugins/architecture/lib/jvm-references.sh
+source "${SCRIPT_DIR%/*/*/*}/lib/jvm-references.sh"
+# shellcheck source=plugins/architecture/lib/json-escape.sh
+source "${SCRIPT_DIR%/*/*/*}/lib/json-escape.sh"
 
 usage() {
   cat <<'EOF'
@@ -51,35 +51,35 @@ out_file=""
 generated_on=""
 while [[ $# -gt 0 ]]; do
   case "$1" in
-  --out)
-    [[ $# -ge 2 ]] || die "--out needs a path" 2
-    out_file="$2"
-    shift 2
-    ;;
-  --out=*)
-    out_file="${1#--out=}"
-    shift
-    ;;
-  --generated-on)
-    [[ $# -ge 2 ]] || die "--generated-on needs a date" 2
-    generated_on="$2"
-    shift 2
-    ;;
-  --generated-on=*)
-    generated_on="${1#--generated-on=}"
-    shift
-    ;;
-  -*)
-    die "unknown argument: $1" 2
-    ;;
-  *)
-    if [[ -n "$raw_path" ]]; then
-      usage >&2
-      exit 2
-    fi
-    raw_path="$1"
-    shift
-    ;;
+    --out)
+      [[ $# -ge 2 ]] || die "--out needs a path" 2
+      out_file="$2"
+      shift 2
+      ;;
+    --out=*)
+      out_file="${1#--out=}"
+      shift
+      ;;
+    --generated-on)
+      [[ $# -ge 2 ]] || die "--generated-on needs a date" 2
+      generated_on="$2"
+      shift 2
+      ;;
+    --generated-on=*)
+      generated_on="${1#--generated-on=}"
+      shift
+      ;;
+    -*)
+      die "unknown argument: $1" 2
+      ;;
+    *)
+      if [[ -n "$raw_path" ]]; then
+        usage >&2
+        exit 2
+      fi
+      raw_path="$1"
+      shift
+      ;;
   esac
 done
 if [[ -z "$raw_path" ]]; then
@@ -92,8 +92,8 @@ normalize_within_root() {
   local -a stack=()
   rel="${raw//\\//}"
   case "$rel" in
-  [A-Za-z]:* | //* | /*) return 1 ;;
-  *) ;;
+    [A-Za-z]:* | //* | /*) return 1 ;;
+    *) ;;
   esac
   if [[ -z "$base" || "$base" == "." ]]; then
     combined="$rel"
@@ -105,12 +105,12 @@ normalize_within_root() {
   # shellcheck disable=SC2086
   for part in $combined; do
     case "$part" in
-    '' | '.') ;;
-    '..')
-      [[ ${#stack[@]} -gt 0 ]] || return 1
-      stack=("${stack[@]:0:${#stack[@]}-1}")
-      ;;
-    *) stack+=("$part") ;;
+      '' | '.') ;;
+      '..')
+        [[ ${#stack[@]} -gt 0 ]] || return 1
+        stack=("${stack[@]:0:${#stack[@]}-1}")
+        ;;
+      *) stack+=("$part") ;;
     esac
   done
   local out="" p
@@ -128,8 +128,8 @@ proj_name() {
 
 proj_dir_of() {
   case "$1" in
-  */*) printf '%s\n' "${1%/*}" ;;
-  *) printf '\n' ;;
+    */*) printf '%s\n' "${1%/*}" ;;
+    *) printf '\n' ;;
   esac
 }
 
@@ -314,28 +314,28 @@ declare -A OTHER=()
 for rel in "${files[@]+"${files[@]}"}"; do
   base="${rel##*/}"
   case "$base" in
-  *.csproj | *.fsproj) proj_files+=("$rel") ;;
-  *.sln | *.slnx) sln_files+=("$rel") ;;
-  Directory.Build.props | Directory.Build.targets)
-    msbuild_files+=("$rel")
-    BUILD_FILE[$rel]=1
-    ;;
-  *.props | *.targets) msbuild_files+=("$rel") ;;
-  global.json) has_global_json=1 ;;
-  package.json) node_files+=("$rel") ;;
-  pnpm-workspace.yaml) pnpm_files+=("$rel") ;;
-  pyproject.toml) py_files+=("$rel") ;;
-  requirements*.txt) req_files+=("$rel") ;;
-  setup.py) setup_files+=("$rel") ;;
-  go.mod) go_files+=("$rel") ;;
-  go.work) gowork_files+=("$rel") ;;
-  Cargo.toml) cargo_files+=("$rel") ;;
-  pom.xml) pom_files+=("$rel") ;;
-  build.gradle | build.gradle.kts) gradle_files+=("$rel") ;;
-  settings.gradle | settings.gradle.kts) settings_files+=("$rel") ;;
-  Gemfile) OTHER[ruby]="$rel" ;;
-  composer.json) OTHER[php]="$rel" ;;
-  *) ;;
+    *.csproj | *.fsproj) proj_files+=("$rel") ;;
+    *.sln | *.slnx) sln_files+=("$rel") ;;
+    Directory.Build.props | Directory.Build.targets)
+      msbuild_files+=("$rel")
+      BUILD_FILE[$rel]=1
+      ;;
+    *.props | *.targets) msbuild_files+=("$rel") ;;
+    global.json) has_global_json=1 ;;
+    package.json) node_files+=("$rel") ;;
+    pnpm-workspace.yaml) pnpm_files+=("$rel") ;;
+    pyproject.toml) py_files+=("$rel") ;;
+    requirements*.txt) req_files+=("$rel") ;;
+    setup.py) setup_files+=("$rel") ;;
+    go.mod) go_files+=("$rel") ;;
+    go.work) gowork_files+=("$rel") ;;
+    Cargo.toml) cargo_files+=("$rel") ;;
+    pom.xml) pom_files+=("$rel") ;;
+    build.gradle | build.gradle.kts) gradle_files+=("$rel") ;;
+    settings.gradle | settings.gradle.kts) settings_files+=("$rel") ;;
+    Gemfile) OTHER[ruby]="$rel" ;;
+    composer.json) OTHER[php]="$rel" ;;
+    *) ;;
   esac
 done
 
@@ -374,11 +374,11 @@ add_member_edges() {
   wdir="$(proj_dir_of "$rel")"
   while IFS=$'\t' read -r kind glob decl; do
     case "$kind" in
-    exclude)
-      if re="$(node_glob_regex "$glob")"; then excl+=("$re"); else add_unread_manifest "$rel" "$decl"; fi
-      ;;
-    member) mems+=("$glob"$'\x1f'"$decl") ;;
-    *) ;;
+      exclude)
+        if re="$(node_glob_regex "$glob")"; then excl+=("$re"); else add_unread_manifest "$rel" "$decl"; fi
+        ;;
+      member) mems+=("$glob"$'\x1f'"$decl") ;;
+      *) ;;
     esac
   done <<<"$records"
   for m in "${mems[@]+"${mems[@]}"}"; do
@@ -430,8 +430,8 @@ read_dotnet() {
       fi
       [[ -n "$dir" ]] || return 1
       case "$dir" in
-      */*) dir="${dir%/*}" ;;
-      *) dir="" ;;
+        */*) dir="${dir%/*}" ;;
+        *) dir="" ;;
       esac
     done
   }
@@ -448,22 +448,22 @@ read_dotnet() {
       rec_decl="${rec_rest#*$'\t'}"
       [[ -n "$rec_inc" ]] || continue
       case "$rec_kind" in
-      package)
-        add_node "pkg:$rec_inc" "$rec_inc" "" "package"
-        add_edge "$proj_rel" "pkg:$rec_inc" "package" "resolved" "$source_rel: $rec_decl"
-        ;;
-      project)
-        normalized=""
-        if normalized="$(normalize_within_root "$proj_dir" "$rec_inc")" &&
-          [[ -n "$normalized" && -f "$root/$normalized" ]]; then
-          [[ "$via" == "props" && "$normalized" == "$proj_rel" ]] && continue
-          add_node "$normalized" "$(proj_name "$normalized")" "$normalized" "project"
-          add_edge "$proj_rel" "$normalized" "project" "resolved" "$source_rel: $rec_decl"
-        else
-          add_edge "$proj_rel" "$rec_inc" "project" "unresolved" "$source_rel: $rec_decl"
-        fi
-        ;;
-      *) ;;
+        package)
+          add_node "pkg:$rec_inc" "$rec_inc" "" "package"
+          add_edge "$proj_rel" "pkg:$rec_inc" "package" "resolved" "$source_rel: $rec_decl"
+          ;;
+        project)
+          normalized=""
+          if normalized="$(normalize_within_root "$proj_dir" "$rec_inc")" &&
+            [[ -n "$normalized" && -f "$root/$normalized" ]]; then
+            [[ "$via" == "props" && "$normalized" == "$proj_rel" ]] && continue
+            add_node "$normalized" "$(proj_name "$normalized")" "$normalized" "project"
+            add_edge "$proj_rel" "$normalized" "project" "resolved" "$source_rel: $rec_decl"
+          else
+            add_edge "$proj_rel" "$rec_inc" "project" "unresolved" "$source_rel: $rec_decl"
+          fi
+          ;;
+        *) ;;
       esac
     done <<<"$records"
   }
@@ -527,13 +527,14 @@ read_node() {
   done
 
   read_ws_records() {
-    local src="$1" records="$2" base
+    local src="$1" records="$2" base ws_key
     base="$(proj_dir_of "$src")"
+    ws_key="${base:-.}"
     while IFS= read -r rec; do
       case "$rec" in
-      workspace$'\t'*) ws_decls[${base:-.}]+="$src"$'\t'"${rec#*$'\t'}"$'\n' ;;
-      unread$'\t'*) add_unread_manifest "$src" "${rec#*$'\t'}" ;;
-      *) ;;
+        workspace$'\t'*) ws_decls[$ws_key]+="$src"$'\t'"${rec#*$'\t'}"$'\n' ;;
+        unread$'\t'*) add_unread_manifest "$src" "${rec#*$'\t'}" ;;
+        *) ;;
       esac
     done <<<"$records"
   }
@@ -614,32 +615,32 @@ read_node() {
       spec="${rec%%$'\t'*}"
       decl="${rec#*$'\t'}"
       case "$spec" in
-      catalog:*)
-        add_unread_manifest "$rel" "$decl"
-        ;;
-      file:* | link:*)
-        add_path_edge "$rel" "$spec" "${spec#*:}" "$rel: $decl"
-        ;;
-      workspace:.* | workspace:/*)
-        add_path_edge "$rel" "$spec" "${spec#workspace:}" "$rel: $decl"
-        ;;
-      workspace:*)
-        want="$name"
-        [[ "${spec#workspace:}" == ?*@* ]] && want="${spec#workspace:}" && want="${want%@*}"
-        if target="$(member_named "$rel" "$want")"; then
-          add_edge "$rel" "$target" "project" "resolved" "$rel: $decl"
-        else
-          add_edge "$rel" "$want" "project" "unresolved" "$rel: $decl"
-        fi
-        ;;
-      *)
-        if target="$(member_named "$rel" "$name")"; then
-          add_edge "$rel" "$target" "project" "resolved" "$rel: $decl"
-        else
-          add_node "pkg:node:$name" "$name" "" "package"
-          add_edge "$rel" "pkg:node:$name" "package" "resolved" "$rel: $decl"
-        fi
-        ;;
+        catalog:*)
+          add_unread_manifest "$rel" "$decl"
+          ;;
+        file:* | link:*)
+          add_path_edge "$rel" "$spec" "${spec#*:}" "$rel: $decl"
+          ;;
+        workspace:.* | workspace:/*)
+          add_path_edge "$rel" "$spec" "${spec#workspace:}" "$rel: $decl"
+          ;;
+        workspace:*)
+          want="$name"
+          [[ "${spec#workspace:}" == ?*@* ]] && want="${spec#workspace:}" && want="${want%@*}"
+          if target="$(member_named "$rel" "$want")"; then
+            add_edge "$rel" "$target" "project" "resolved" "$rel: $decl"
+          else
+            add_edge "$rel" "$want" "project" "unresolved" "$rel: $decl"
+          fi
+          ;;
+        *)
+          if target="$(member_named "$rel" "$name")"; then
+            add_edge "$rel" "$target" "project" "resolved" "$rel: $decl"
+          else
+            add_node "pkg:node:$name" "$name" "" "package"
+            add_edge "$rel" "pkg:node:$name" "package" "resolved" "$rel: $decl"
+          fi
+          ;;
       esac
     done <<<"${pkg_recs[$rel]}"
   done
@@ -683,20 +684,20 @@ read_go() {
   for work in "${gowork_files[@]+"${gowork_files[@]}"}"; do
     while IFS= read -r rec; do
       case "$rec" in
-      unread$'\t'*) add_unread_manifest "$work" "${rec#*$'\t'}" ;;
-      use$'\t'*)
-        IFS=$'\t' read -r _ target decl <<<"$rec"
-        cand=""
-        if normalized="$(normalize_within_root "$(proj_dir_of "$work")" "$target")"; then
-          cand="${normalized:+$normalized/}go.mod"
-        fi
-        if [[ -n "$cand" && -n "${mod_recs[$cand]+x}" ]]; then
-          ws_members[$work]+="$cand$us$decl"$'\n'
-        else
-          add_unread_manifest "$work" "$decl"
-        fi
-        ;;
-      *) ;;
+        unread$'\t'*) add_unread_manifest "$work" "${rec#*$'\t'}" ;;
+        use$'\t'*)
+          IFS=$'\t' read -r _ target decl <<<"$rec"
+          cand=""
+          if normalized="$(normalize_within_root "$(proj_dir_of "$work")" "$target")"; then
+            cand="${normalized:+$normalized/}go.mod"
+          fi
+          if [[ -n "$cand" && -n "${mod_recs[$cand]+x}" ]]; then
+            ws_members[$work]+="$cand$us$decl"$'\n'
+          else
+            add_unread_manifest "$work" "$decl"
+          fi
+          ;;
+        *) ;;
       esac
     done <<<"$(go_work_records "$root/$work")"
   done
@@ -741,26 +742,30 @@ read_python() {
   for rel in "${setup_files[@]+"${setup_files[@]}"}"; do is_setup[$rel]=1; done
 
   py_owner() {
-    local pre
+    local pre k_py k_setup
     pre="$(proj_dir_of "$1")"
     pre="${pre:+$pre/}"
-    if [[ -n "${is_pyproject[${pre}pyproject.toml]+x}" ]]; then
-      printf '%s\n' "${pre}pyproject.toml"
-    elif [[ -n "${is_setup[${pre}setup.py]+x}" ]]; then
-      printf '%s\n' "${pre}setup.py"
+    k_py="${pre}pyproject.toml"
+    k_setup="${pre}setup.py"
+    if [[ -n "${is_pyproject[$k_py]+x}" ]]; then
+      printf '%s\n' "$k_py"
+    elif [[ -n "${is_setup[$k_setup]+x}" ]]; then
+      printf '%s\n' "$k_setup"
     else
       printf '%s\n' "$1"
     fi
   }
 
   py_target() {
-    local n
+    local n k_py k_setup
     n="$(normalize_within_root "$1" "$2")" || return 1
     n="${n:+$n/}"
-    if [[ -n "${is_pyproject[${n}pyproject.toml]+x}" ]]; then
-      printf '%s\n' "${n}pyproject.toml"
-    elif [[ -n "${is_setup[${n}setup.py]+x}" ]]; then
-      printf '%s\n' "${n}setup.py"
+    k_py="${n}pyproject.toml"
+    k_setup="${n}setup.py"
+    if [[ -n "${is_pyproject[$k_py]+x}" ]]; then
+      printf '%s\n' "$k_py"
+    elif [[ -n "${is_setup[$k_setup]+x}" ]]; then
+      printf '%s\n' "$k_setup"
     else
       return 1
     fi
@@ -796,12 +801,12 @@ read_python() {
     while IFS= read -r rec; do
       IFS=$'\t' read -r kind a b c <<<"$rec"
       case "$kind" in
-      path)
-        [[ -z "$c" ]] || named_path[$rel$us$c]=1
-        py_path_edge "$rel" "$rel" "$a" "$b"
-        ;;
-      unread) add_unread_manifest "$rel" "$a" ;;
-      *) ;;
+        path)
+          [[ -z "$c" ]] || named_path[$rel$us$c]=1
+          py_path_edge "$rel" "$rel" "$a" "$b"
+          ;;
+        unread) add_unread_manifest "$rel" "$a" ;;
+        *) ;;
       esac
     done <<<"${recs[$rel]}"
     while IFS= read -r rec; do
@@ -820,17 +825,17 @@ read_python() {
     while IFS= read -r rec; do
       IFS=$'\t' read -r kind a b c <<<"$rec"
       case "$kind" in
-      pkg) py_pkg_edge "$owner" "$a" "$file" "$b" ;;
-      path) py_path_edge "$owner" "$file" "$a" "$b" ;;
-      include)
-        if inc="$(normalize_within_root "$(proj_dir_of "$file")" "$a")" && [[ -f "$root/$inc" ]]; then
-          [[ -n "${seen[$inc]+x}" ]] || py_read_req "$inc" "$owner"
-        else
-          add_unread_manifest "$file" "$b"
-        fi
-        ;;
-      unread) add_unread_manifest "$file" "$a" ;;
-      *) ;;
+        pkg) py_pkg_edge "$owner" "$a" "$file" "$b" ;;
+        path) py_path_edge "$owner" "$file" "$a" "$b" ;;
+        include)
+          if inc="$(normalize_within_root "$(proj_dir_of "$file")" "$a")" && [[ -f "$root/$inc" ]]; then
+            [[ -n "${seen[$inc]+x}" ]] || py_read_req "$inc" "$owner"
+          else
+            add_unread_manifest "$file" "$b"
+          fi
+          ;;
+        unread) add_unread_manifest "$file" "$a" ;;
+        *) ;;
       esac
     done <<<"$(py_requirements_records "$root/$file")"
   }
@@ -850,12 +855,14 @@ read_rust() {
 
   rust_path_edge() {
     local n id
-    if n="$(normalize_within_root "$(proj_dir_of "$2")" "$3")" && [[ -n "${is_cargo[${n:+$n/}Cargo.toml]+x}" ]]; then
+    if n="$(normalize_within_root "$(proj_dir_of "$2")" "$3")"; then
       id="${n:+$n/}Cargo.toml"
-      [[ "$id" == "$1" ]] || add_edge "$1" "$id" "project" "resolved" "$4"
-    else
-      add_edge "$1" "$3" "project" "unresolved" "$4"
+      if [[ -n "${is_cargo[$id]+x}" ]]; then
+        [[ "$id" == "$1" ]] || add_edge "$1" "$id" "project" "resolved" "$4"
+        return
+      fi
     fi
+    add_edge "$1" "$3" "project" "unresolved" "$4"
   }
 
   rust_pkg_edge() {
@@ -872,18 +879,18 @@ read_rust() {
     while IFS= read -r rec; do
       IFS=$'\t' read -r kind a b c d <<<"$rec"
       case "$kind" in
-      workspace) has_ws[$rel]=1 ;;
-      path) rust_path_edge "$rel" "$rel" "$a" "$rel: $b" ;;
-      pkg) rust_pkg_edge "$rel" "$a" "$rel: $b" ;;
-      wpath) wdep[$rel$us$c]="p$us$a$us$b" ;;
-      wpkg) wdep[$rel$us$a]="k$us$b$us$c" ;;
-      unread) add_unread_manifest "$rel" "$a" ;;
-      *) ;;
+        workspace) has_ws[$rel]=1 ;;
+        path) rust_path_edge "$rel" "$rel" "$a" "$rel: $b" ;;
+        pkg) rust_pkg_edge "$rel" "$a" "$rel: $b" ;;
+        wpath) wdep[$rel$us$c]="p$us$a$us$b" ;;
+        wpkg) wdep[$rel$us$a]="k$us$b$us$c" ;;
+        unread) add_unread_manifest "$rel" "$a" ;;
+        *) ;;
       esac
     done <<<"${recs[$rel]}"
   done
 
-  local wroot cur entry
+  local wroot cur entry w_cand
   for rel in "${cargo_files[@]}"; do
     while IFS= read -r rec; do
       [[ "$rec" == inherit$'\t'* ]] || continue
@@ -891,8 +898,9 @@ read_rust() {
       wroot=""
       cur="$(proj_dir_of "$rel")"
       while :; do
-        if [[ -n "${has_ws[${cur:+$cur/}Cargo.toml]+x}" ]]; then
-          wroot="${cur:+$cur/}Cargo.toml"
+        w_cand="${cur:+$cur/}Cargo.toml"
+        if [[ -n "${has_ws[$w_cand]+x}" ]]; then
+          wroot="$w_cand"
           break
         fi
         [[ -n "$cur" ]] || break
@@ -923,39 +931,45 @@ has_jvm() { [[ ${#pom_files[@]} -gt 0 || ${#gradle_files[@]} -gt 0 || ${#setting
 
 read_jvm() {
   local -A is_pom=() gnode=() is_settings=()
-  local rel dir rec kind a b n cur sdir
+  local rel dir rec kind a b n cur sdir gkey
 
   gradle_edge() {
-    local p="${3#:}" t
+    local p="${3#:}" t tk
     p="${p//://}"
-    if t="$(normalize_within_root "$2" "$p")" && [[ -n "${gnode[/$t]+x}" ]]; then
-      [[ "${gnode[/$t]}" == "$1" ]] || add_edge "$1" "${gnode[/$t]}" "project" "resolved" "$4"
-    else
-      add_edge "$1" "$3" "project" "unresolved" "$4"
+    if t="$(normalize_within_root "$2" "$p")"; then
+      tk="/$t"
+      if [[ -n "${gnode[$tk]+x}" ]]; then
+        [[ "${gnode[$tk]}" == "$1" ]] || add_edge "$1" "${gnode[$tk]}" "project" "resolved" "$4"
+        return
+      fi
     fi
+    add_edge "$1" "$3" "project" "unresolved" "$4"
   }
 
   for rel in "${gradle_files[@]+"${gradle_files[@]}"}"; do
     dir="$(proj_dir_of "$rel")"
+    gkey="/$dir"
     add_project_node "$rel" ""
-    [[ -n "${gnode[/$dir]+x}" ]] || gnode[/$dir]="$rel"
+    [[ -n "${gnode[$gkey]+x}" ]] || gnode[$gkey]="$rel"
   done
   for rel in "${settings_files[@]+"${settings_files[@]}"}"; do
     dir="$(proj_dir_of "$rel")"
-    is_settings[/$dir]=1
-    if [[ -z "${gnode[/$dir]+x}" ]]; then
+    gkey="/$dir"
+    is_settings[$gkey]=1
+    if [[ -z "${gnode[$gkey]+x}" ]]; then
       add_project_node "$rel" ""
-      gnode[/$dir]="$rel"
+      gnode[$gkey]="$rel"
     fi
   done
 
   for rel in "${settings_files[@]+"${settings_files[@]}"}"; do
     dir="$(proj_dir_of "$rel")"
+    gkey="/$dir"
     while IFS=$'\t' read -r kind a b; do
       case "$kind" in
-      include) gradle_edge "${gnode[/$dir]}" "$dir" "$a" "$rel: $b" ;;
-      unread) add_unread_manifest "$rel" "$a" ;;
-      *) ;;
+        include) gradle_edge "${gnode[$gkey]}" "$dir" "$a" "$rel: $b" ;;
+        unread) add_unread_manifest "$rel" "$a" ;;
+        *) ;;
       esac
     done < <(jvm_settings_records "$root/$rel")
   done
@@ -965,26 +979,28 @@ read_jvm() {
     sdir=""
     cur="$dir"
     while :; do
-      if [[ -n "${is_settings[/$cur]+x}" ]]; then
+      gkey="/$cur"
+      if [[ -n "${is_settings[$gkey]+x}" ]]; then
         sdir="$cur"
         break
       fi
       [[ -n "$cur" ]] || break
       cur="$(proj_dir_of "$cur")"
     done
+    gkey="/$sdir"
     while IFS=$'\t' read -r kind a b; do
       case "$kind" in
-      project)
-        if [[ "$a" == :* && -z "${is_settings[/$sdir]+x}" ]]; then
-          add_edge "$rel" "$a" "project" "unresolved" "$rel: $b"
-        elif [[ "$a" == :* ]]; then
-          gradle_edge "$rel" "$sdir" "$a" "$rel: $b"
-        else
-          gradle_edge "$rel" "$dir" "$a" "$rel: $b"
-        fi
-        ;;
-      unread) add_unread_manifest "$rel" "$a" ;;
-      *) ;;
+        project)
+          if [[ "$a" == :* && -z "${is_settings[$gkey]+x}" ]]; then
+            add_edge "$rel" "$a" "project" "unresolved" "$rel: $b"
+          elif [[ "$a" == :* ]]; then
+            gradle_edge "$rel" "$sdir" "$a" "$rel: $b"
+          else
+            gradle_edge "$rel" "$dir" "$a" "$rel: $b"
+          fi
+          ;;
+        unread) add_unread_manifest "$rel" "$a" ;;
+        *) ;;
       esac
     done < <(jvm_build_records "$root/$rel")
   done
@@ -999,22 +1015,22 @@ read_jvm() {
     dir="$(proj_dir_of "$rel")"
     while IFS=$'\t' read -r kind a b; do
       case "$kind" in
-      module)
-        if [[ "$a" == *.xml && "${a##*/}" != pom.xml ]]; then
-          add_unread_manifest "$rel" "$b"
-        elif n="$(normalize_within_root "$dir" "$a")"; then
-          [[ "$a" == *.xml ]] || n="${n:+$n/}pom.xml"
-          if [[ -n "${is_pom[$n]+x}" ]]; then
-            [[ "$n" == "$rel" ]] || add_edge "$rel" "$n" "project" "resolved" "$rel: $b"
+        module)
+          if [[ "$a" == *.xml && "${a##*/}" != pom.xml ]]; then
+            add_unread_manifest "$rel" "$b"
+          elif n="$(normalize_within_root "$dir" "$a")"; then
+            [[ "$a" == *.xml ]] || n="${n:+$n/}pom.xml"
+            if [[ -n "${is_pom[$n]+x}" ]]; then
+              [[ "$n" == "$rel" ]] || add_edge "$rel" "$n" "project" "resolved" "$rel: $b"
+            else
+              add_edge "$rel" "$a" "project" "unresolved" "$rel: $b"
+            fi
           else
             add_edge "$rel" "$a" "project" "unresolved" "$rel: $b"
           fi
-        else
-          add_edge "$rel" "$a" "project" "unresolved" "$rel: $b"
-        fi
-        ;;
-      unread) add_unread_manifest "$rel" "$a" ;;
-      *) ;;
+          ;;
+        unread) add_unread_manifest "$rel" "$a" ;;
+        *) ;;
       esac
     done < <(jvm_pom_records "$root/$rel")
   done
@@ -1031,9 +1047,9 @@ done
 result="ok"
 message=""
 case "${#ecos_read[@]}" in
-0) ecosystem="unknown" ;;
-1) ecosystem="${ecos_read[0]}" ;;
-*) ecosystem="mixed" ;;
+  0) ecosystem="unknown" ;;
+  1) ecosystem="${ecos_read[0]}" ;;
+  *) ecosystem="mixed" ;;
 esac
 if [[ "$ecosystem" == "unknown" ]]; then
   result="unknown"

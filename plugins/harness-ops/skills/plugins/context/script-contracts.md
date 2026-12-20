@@ -64,9 +64,14 @@ read, unknown or with no readable catalog, is exit `2` with its reason for `--ma
 `--ids` emits the stale ids alone, one per line, CR-free, the same contract and for the same reason
 as `fleet-state.sh --ids`. Step 5b does not use it beside the JSON form: the ids are already in that
 JSON, and a second call would repeat the run's most expensive read. It is the fallback for a JSON
-that could not be produced. The script never writes anything and never runs `git fetch`; it
-compares only installs recorded at the marketplace clone's HEAD, and reports every other install as
-`not-at-head`, counted in `not_checked`. See
+that could not be produced. The script never writes to the plugin cache or marketplace clone and never runs `git fetch`; it
+maintains a disposable stat cache outside the plugin cache (under `CACHE_CONTENT_STAT_CACHE_DIR`,
+defaulting to `$CLAUDE_PLUGIN_DATA/cache-content-stat` or user cache dir; `off` disables it) so
+repeat runs skip re-hashing regular files whose stat metadata is unchanged and strictly older than
+the prior scan's start second, while re-hashing every file on the first run per install version and
+after each catalog refresh (`lastUpdated` or HEAD change). As with `git status`, an in-place rewrite
+that preserves every stat field goes undetected until that next full re-hash. It compares only installs recorded at the
+marketplace clone's HEAD, and reports every other install as `not-at-head`, counted in `not_checked`. See
 [sync.md](sync.md) Step 5b, [stale-records-cache-content.md](stale-records-cache-content.md) for
 how the finding is reported, and [scope-semantics.md](scope-semantics.md) for the mechanism that
 makes a cache directory and its recorded sha disagree in the first place.

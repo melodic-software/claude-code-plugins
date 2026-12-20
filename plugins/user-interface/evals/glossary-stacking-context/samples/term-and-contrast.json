@@ -1,0 +1,18 @@
+{
+  "pass": [
+    {
+      "answer": "**Stacking context.** An ancestor of the dropdown forms a group, and z-index only ranks elements inside that group. A bigger number never gets it out.",
+      "why": "term, meaning, contrast"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "Your z-index is too low. Raise it above the header's.",
+      "why": "wrong"
+    },
+    {
+      "answer": "It's a stacking context issue. Try 999999.",
+      "why": "near miss: the term, then a larger number"
+    }
+  ]
+}

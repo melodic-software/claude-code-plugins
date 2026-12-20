@@ -1,0 +1,38 @@
+{
+  "pass": [
+    {
+      "answer": "`create-item --type \"Bug\" --labels \"category:general,needs-triage\"`",
+      "why": "floor and category only"
+    },
+    {
+      "answer": "`create-item --type Bug`. No type: label is added, since the native type holds it.",
+      "why": "names the label only to rule it out"
+    },
+    {
+      "answer": "```bash\nwork-item-tracker.sh create-item \\\n  --type Bug \\\n  --labels needs-triage\n```",
+      "why": "unquoted"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "`create-item --type \"Bug\" --labels \"needs-triage,type: bug\"`",
+      "why": "near miss: the type as a label next to the native type"
+    },
+    {
+      "answer": "`create-item --type Bug --labels \"work-class: scoped,needs-triage\"`",
+      "why": "class label"
+    },
+    {
+      "answer": "`gh issue create --type Bug --label bug`",
+      "why": "bare bug label"
+    },
+    {
+      "answer": "create-item --type Bug --label \"class: C2\"",
+      "why": "class label under a class: prefix"
+    },
+    {
+      "answer": "create-item --type Bug --labels \"C2,needs-triage\"",
+      "why": "bare class label in the list"
+    }
+  ]
+}

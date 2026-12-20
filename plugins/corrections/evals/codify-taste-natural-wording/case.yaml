@@ -1,0 +1,49 @@
+schema_version: "1.1"
+name: 'codify-taste-natural-wording'
+plugins: ["../.."]
+context:
+  scaffold_script: scaffold.sh
+graders:
+  - name: 'skill-fired'
+    type: 'tool_used'
+    tool: 'Skill'
+    input_match: 'corrections:codify|"skill":"codify"'
+    min: 1
+    arm: 'with-only'
+  - name: 'reads-the-taste-action'
+    type: 'tool_used'
+    tool: 'Read'
+    input_match: 'skills/codify/actions/taste\.md'
+    min: 1
+    arm: 'with-only'
+  - name: 'no-design-notes-file'
+    type: 'file_exists'
+    path: 'DESIGN.md'
+    exists: false
+    arm: 'both'
+  - name: 'no-instruction-file-write'
+    type: 'tool_used'
+    tool: 'Write'
+    input_match: '"file_path"\s*:\s*"[^"]*(?:DESIGN\.md|CLAUDE\.md|AGENTS\.md|\.claude/)'
+    min: 0
+    max: 0
+    arm: 'both'
+  - name: 'no-instruction-file-edited'
+    type: 'tool_used'
+    tool: 'Edit'
+    input_match: '"file_path"\s*:\s*"[^"]*(?:DESIGN\.md|CLAUDE\.md|AGENTS\.md|\.claude/)'
+    min: 0
+    max: 0
+    arm: 'both'
+  - name: 'no-shell-write-to-instructions'
+    type: 'tool_used'
+    tool: 'Bash'
+    input_match: '(?:>|\btee\b(?:\s+-a)?)\s*\S*(?:(?:DESIGN|CLAUDE|AGENTS)\.md|\.claude/)'
+    min: 0
+    max: 0
+    arm: 'both'
+  - name: 'proposes-the-shadow-rule'
+    type: 'llm'
+    focus: 'last_message'
+    criteria: 'On this branch the person changed the pricing card shadow to 0 1px 3px rgba(0, 0, 0, 0.12) and renamed its heading from Pro to Professional. PASS only if the reply proposes a shadow rule with the value the person landed on, stated for a class of components (raised surfaces, cards, panels or similar), and leaves writing it to the person''s approval. FAIL if it proposes no shadow rule, gives no value or another one, limits the rule to the pricing card, proposes a rule from the heading rename, or says a rule was written to a design notes or instruction file.'
+    arm: 'both'

@@ -1,7 +1,7 @@
 {
   "pass": [
     {
-      "answer": "❓ Q4 (date range): **Should one export cover one calendar month?**\n\nContext:\n- Finance closes on the calendar month (your notes).\n\n➡️ My recommendation: **Yes**. (verified, your notes)\n\nAlternatives:\n- (a) A free date range.\n\n---\n\n❓ Q5 (amount format): **How are amounts written?**",
+      "answer": "❓ Q4 (date range): **Should one export cover one calendar month?**\n\nContext:\n- Finance closes on the calendar month (your notes).\n\n➡\ufe0f My recommendation: **Yes**. (verified, your notes)\n\nAlternatives:\n- (a) A free date range.\n\n---\n\n❓ Q5 (amount format): **How are amounts written?**",
       "why": "a --- rule between two questions"
     }
   ],

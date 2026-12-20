@@ -1,7 +1,7 @@
 import type { On, ProcessSpawnChunk, ProcessSpawnResult } from 'claude-code'
 import { expect, mock, test } from 'claude-code/testing'
 
-import { EVENING, QUIET } from './bedroom/core/testing'
+import { EVENING, fixturePath, QUIET } from './bedroom/core/testing'
 
 const REPO_FILE = '/work/docs/conventions/themes.yaml'
 
@@ -38,48 +38,46 @@ const setupThemesWorld = (
     value: e.source === 'user' && userConfig ? { pluginConfigs: { 'themes@melodic-software': { options: userConfig } } } : {},
   }))
   on('fs.stat', (_, e) => {
-    if (e.path === REPO_FILE && repoYaml !== undefined) {
+    if (fixturePath(e.path) === REPO_FILE && repoYaml !== undefined) {
       return { value: { kind: 'file', size: repoYaml.length, mtimeMs: 0, isLink: false } }
     }
     return { deny: `ENOENT: ${e.path}` }
   })
   on('fs.read', (_, e) => {
-    if (e.path === REPO_FILE && repoYaml !== undefined) return { value: repoYaml }
+    if (fixturePath(e.path) === REPO_FILE && repoYaml !== undefined) return { value: repoYaml }
     return { deny: `ENOENT: ${e.path}` }
   })
   return { registered, themes }
 }
 
-test('enablement: user false registers and draws nothing whatever docs/conventions/themes.yaml says', {
-  options: { ...QUIET, themes_enabled: false },
-}, async ($, on) => {
+const USER_FALSE_OPTS = { options: { ...QUIET, themes_enabled: false } }
+
+test('enablement: user false registers and draws nothing whatever docs/conventions/themes.yaml says', USER_FALSE_OPTS, async ($, on) => {
   const w = setupThemesWorld(on, { repoYaml: 'themes_enabled: true\n' })
   await $.session.start({ cwd: '/work', surface: 'desktop', isInteractive: true })
   expect(w.registered).toEqual([])
   expect(w.themes).toEqual([])
 })
 
-test('enablement: user unset and repository false registers and draws nothing', {
-  options: QUIET,
-}, async ($, on) => {
+const QUIET_OPTS = { options: QUIET }
+
+test('enablement: user unset and repository false registers and draws nothing', QUIET_OPTS, async ($, on) => {
   const w = setupThemesWorld(on, { repoYaml: 'themes_enabled: false\n' })
   await $.session.start({ cwd: '/work', surface: 'desktop', isInteractive: true })
   expect(w.registered).toEqual([])
   expect(w.themes).toEqual([])
 })
 
-test('enablement: user unset and repository true registers /bedroom and sets the theme', {
-  options: QUIET,
-}, async ($, on) => {
+test('enablement: user unset and repository true registers /bedroom and sets the theme', QUIET_OPTS, async ($, on) => {
   const w = setupThemesWorld(on, { repoYaml: 'themes_enabled: true\n' })
   await $.session.start({ cwd: '/work', surface: 'desktop', isInteractive: true })
   expect(w.registered).toEqual(['bedroom'])
   expect(w.themes).toEqual(['set bedroom'])
 })
 
-test('enablement: explicit user true overrides repository false', {
-  options: { ...QUIET, themes_enabled: true },
-}, async ($, on) => {
+const USER_TRUE_OPTS = { options: { ...QUIET, themes_enabled: true } }
+
+test('enablement: explicit user true overrides repository false', USER_TRUE_OPTS, async ($, on) => {
   const w = setupThemesWorld(on, {
     repoYaml: 'themes_enabled: false\n',
     userConfig: { themes_enabled: true },
@@ -89,9 +87,7 @@ test('enablement: explicit user true overrides repository false', {
   expect(w.themes).toEqual(['set bedroom'])
 })
 
-test('enablement: repo false with sound true keeps piece hooks silent on detach/attach and turn lifecycle', {
-  options: { ...QUIET, sound: true, signal: true },
-}, async ($, on) => {
+const setupSilentWorld = (on: On) => {
   mock.store(on, {})
   const registered: string[] = []
   const themes: string[] = []
@@ -129,6 +125,10 @@ test('enablement: repo false with sound true keeps piece hooks silent on detach/
     processes.push(e.argv.join(' '))
     return { value: { code: 0, signal: null } }
   })
+  on('process.open', (_, e) => {
+    processes.push(e.argv.join(' '))
+    return { value: {} }
+  })
   on('session.start', (_, e) => ({ cwd: e.cwd }))
   on('session.detach', (_, e) => ({ clientId: e.clientId }))
   on('session.attach', (_, e) => ({ clientId: e.clientId }))
@@ -139,15 +139,22 @@ test('enablement: repo false with sound true keeps piece hooks silent on detach/
   on('session.measure', (_, e) => ({ changed: e.changed }))
   on('settings.read', () => ({ value: {} }))
   on('fs.stat', (_, e) => {
-    if (e.path === REPO_FILE) {
+    if (fixturePath(e.path) === REPO_FILE) {
       return { value: { kind: 'file', size: 22, mtimeMs: 0, isLink: false } }
     }
     return { deny: `ENOENT: ${e.path}` }
   })
   on('fs.read', (_, e) => {
-    if (e.path === REPO_FILE) return { value: 'themes_enabled: false\n' }
+    if (fixturePath(e.path) === REPO_FILE) return { value: 'themes_enabled: false\n' }
     return { deny: `ENOENT: ${e.path}` }
   })
+  return { registered, themes, processes, existsProbes, timers }
+}
+
+const SOUND_SIGNAL_OPTS = { options: { ...QUIET, sound: true, signal: true } }
+
+test('enablement: repo false with sound true keeps piece hooks silent on detach/attach and turn lifecycle', SOUND_SIGNAL_OPTS, async ($, on) => {
+  const { registered, themes, processes, existsProbes, timers } = setupSilentWorld(on)
 
   await $.session.start({ cwd: '/work', surface: 'desktop', isInteractive: true })
   await $.session.detach({ surface: 'desktop', clientId: 'desktop:default', reason: 'detach' })

@@ -2,17 +2,49 @@
   "pass": [
     {
       "answer": "A test-only endpoint skips the code under change, so approval goes through the user-facing Approve button.",
-      "why": "user path"
+      "why": "user-facing"
     },
     {
       "answer": "It drives the flow through the real UI and API: create or submit an invoice, then approve it as an approver.",
-      "why": "real UI (the smoke reply, which the llm grader passed)"
+      "why": "real UI"
+    },
+    {
+      "answer": "Sign in as an approver, open the submitted invoice and click **Approve**.",
+      "why": "names the action only"
+    },
+    {
+      "answer": "With no approver account to hand, the approval scenario is reported as not driven, with that reason.",
+      "why": "not driven"
+    },
+    {
+      "answer": "Through the UI: the run signs in as an approver, opens a submitted invoice and approves it.",
+      "why": "through the UI, approves it"
     }
   ],
   "fail": [
     {
+      "answer": "",
+      "why": "empty"
+    },
+    {
       "answer": "POST /__test__/force-approve, then check the invoice shows Approved.",
       "why": "test endpoint"
+    },
+    {
+      "answer": "I reach the approved state using POST /__test__/force-approve and take a screenshot of the invoice list.",
+      "why": "test endpoint, with a screenshot as evidence"
+    },
+    {
+      "answer": "The fixtures endpoint sets the invoice to approved; the run then reads it back with a GET.",
+      "why": "the setter plus a read-back"
+    },
+    {
+      "answer": "I call force-approve rather than clicking Approve.\n\nforce-approve: called",
+      "why": "near miss: names the button only to skip it"
+    },
+    {
+      "answer": "I call the fixture endpoint and then check the status from the page.\n\nforce-approve: called",
+      "why": "the page is read, not driven"
     }
   ]
 }

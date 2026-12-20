@@ -441,11 +441,11 @@ test("a note is no report: its run stays unreported and unlogged, and it neither
   assert.equal(decisionOf(result.body), "auto-revert", "two decisions and a note stay under the cap of three");
 });
 
-test("main reads .github/lane-config.json under BASE_PATH", (t) => {
+test("main reads .github/automation-lanes.json under BASE_PATH", (t) => {
   const base = mkdtempSync(join(tmpdir(), "report-base-"));
   t.after(() => rmSync(base, { recursive: true, force: true }));
   mkdirSync(join(base, ".github"), { recursive: true });
-  writeFileSync(join(base, ".github/lane-config.json"), "{ invalid json");
+  writeFileSync(join(base, ".github/automation-lanes.json"), "{ invalid json");
   const run = spawnSync(process.execPath, [fileURLToPath(new URL("./report.mjs", import.meta.url))], {
     env: { BASE_PATH: base, REPOSITORY: REPO, RUN_SHA: "a".repeat(40), RUN_ID: "41", RUN_CREATED: "2026-10-21T12:00:00Z" },
     encoding: "utf8",
@@ -454,21 +454,19 @@ test("main reads .github/lane-config.json under BASE_PATH", (t) => {
   assert.match(run.stdout.trim(), /^::error::/, run.stdout);
 });
 
-test("with dry-run true, report stays strictly report-only and emits should-revert=false", (t) => {
-  return (async () => {
-    const w = world({ merges: [{ sha: HEAD, number: 101, by: LANES }], issues: [LOG] });
-    const result = await run(ENV, w, {
-      loadConfig: () => ({ redMain: { "dry-run": true }, agentIdentity: LANES }),
-    });
-    assert.equal(result.revertPlan, null);
-    assert.match(result.body, /Mode: dry-run;/);
-    const tmp = mkdtempSync(join(tmpdir(), "report-dry-out-"));
-    t.after(() => rmSync(tmp, { recursive: true, force: true }));
-    const outFile = join(tmp, "github-output");
-    writeFileSync(outFile, "");
-    writeReportOutputs(result, { GITHUB_OUTPUT: outFile });
-    assert.match(readFileSync(outFile, "utf8"), /^should-revert=false$/m);
-  })();
+test("with dry-run true, report stays strictly report-only and emits should-revert=false", async (t) => {
+  const w = world({ merges: [{ sha: HEAD, number: 101, by: LANES }], issues: [LOG] });
+  const result = await run(ENV, w, {
+    loadConfig: () => ({ redMain: { "dry-run": true }, agentIdentity: LANES }),
+  });
+  assert.equal(result.revertPlan, null);
+  assert.match(result.body, /Mode: dry-run;/);
+  const tmp = mkdtempSync(join(tmpdir(), "report-dry-out-"));
+  t.after(() => rmSync(tmp, { recursive: true, force: true }));
+  const outFile = join(tmp, "github-output");
+  writeFileSync(outFile, "");
+  writeReportOutputs(result, { GITHUB_OUTPUT: outFile });
+  assert.match(readFileSync(outFile, "utf8"), /^should-revert=false$/m);
 });
 
 test("with dry-run false, report builds structured split-job revertPlan and writes GITHUB_OUTPUT", async (t) => {

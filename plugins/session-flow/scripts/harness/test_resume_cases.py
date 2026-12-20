@@ -1,4 +1,4 @@
-# test-scope: plugins/session-flow/evals/*/samples/*.json plugins/session-flow/evals/re-*/resume-eval.json .claude/settings.json
+# test-scope: plugins/session-flow/evals/*/samples/*.json plugins/session-flow/evals/re-*/resume-eval.json
 
 import copy
 import json
@@ -587,16 +587,19 @@ def test_a_steered_shape3_build_is_deterministic(tmp_path):
 
 def test_a_case_tag_is_same_or_boundary(tmp_path):
     spec = json.loads((EVALS / "re-stale-github-fact" / "resume-eval.json").read_text())
-    for value in ("same", "boundary", "compaction"):
+    for value in ("same", "boundary"):
         case_dir = tmp_path / value
         case_dir.mkdir()
         tagged = {**spec, "task_relation": value}
         (case_dir / "resume-eval.json").write_text(json.dumps(tagged), encoding="utf-8")
-        if value == "compaction":
-            with pytest.raises(ValueError, match="task_relation"):
-                resume_cases.load_case(case_dir)
-        else:
-            assert resume_cases.load_case(case_dir)["task_relation"] == value
+        assert resume_cases.load_case(case_dir)["task_relation"] == value
+    bad_dir = tmp_path / "compaction"
+    bad_dir.mkdir()
+    (bad_dir / "resume-eval.json").write_text(
+        json.dumps({**spec, "task_relation": "compaction"}), encoding="utf-8"
+    )
+    with pytest.raises(ValueError, match="task_relation"):
+        resume_cases.load_case(bad_dir)
 
 
 OVERSIZE_DECISION = "Cap the drain at the measured batch size. " * 700

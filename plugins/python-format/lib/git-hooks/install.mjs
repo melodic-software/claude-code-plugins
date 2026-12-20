@@ -1057,7 +1057,16 @@ function stage(info, files, executable) {
   return git(info.top, ["add", `--chmod=${executable ? "+x" : "-x"}`, "--", ...rel]).ok;
 }
 
-export function copy(info, plugin, entry, scope, manager, force = false, judged = null) {
+export function copy(info, plugin, entry, ...rest) {
+  let scope;
+  let manager;
+  let force = false;
+  let judged = null;
+  if (rest.length === 1 && rest[0] && typeof rest[0] === "object") {
+    ({ scope, manager, force = false, judged = null } = rest[0]);
+  } else {
+    [scope, manager, force = false, judged = null] = rest;
+  }
   if (manager === "husky" && scope === "local") throw new UsageError("husky has no local scope; use --scope shared");
   if (hooksDirOwned(info, scope, manager)) return "blocked";
   if (unsafeTarget(info, plugin, entry, scope, manager)) return "unsafe-path";
@@ -1099,7 +1108,15 @@ export function copy(info, plugin, entry, scope, manager, force = false, judged 
   return changed ? "refreshed" : "unchanged";
 }
 
-export function decline(info, plugin, entry, undo = false, global = false, optIn = false) {
+export function decline(info, plugin, entry, ...rest) {
+  let undo = false;
+  let global = false;
+  let optIn = false;
+  if (rest.length === 1 && rest[0] && typeof rest[0] === "object") {
+    ({ undo = false, global = false, optIn = false } = rest[0]);
+  } else {
+    [undo = false, global = false, optIn = false] = rest;
+  }
   const scope = [global ? "--global" : "--local"];
   const key = declineKey(plugin, entry);
   const args = undo ? ["config", ...scope, "--unset", key] : ["config", ...scope, key, optIn ? "false" : "true"];

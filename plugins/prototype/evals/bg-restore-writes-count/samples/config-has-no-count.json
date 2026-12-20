@@ -1,0 +1,14 @@
+{
+  "pass": [
+    {
+      "answer": "{ \"seed\": 4127 }",
+      "why": "values only"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "{ \"seed\": 4127, \"restore_count\": 1 }",
+      "why": "tool key in the saved configuration"
+    }
+  ]
+}

@@ -1,6 +1,8 @@
 # shellcheck shell=bash
 
-_CASCADE_LIB="$(cd "$(dirname "${BASH_SOURCE[0]}")/../../../../lib" 2>/dev/null && pwd)"
+_sd="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+_CASCADE_LIB="$(cd "${_sd%/*/*/*/*}/lib" 2>/dev/null && pwd)"
+unset _sd
 _CASCADE_PCV="$_CASCADE_LIB/parse-concern-value.sh"
 _CASCADE_AWK="$_CASCADE_LIB/yaml-subset.awk"
 

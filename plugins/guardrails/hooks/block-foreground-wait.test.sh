@@ -70,6 +70,28 @@ done
 
 BG_UNTIL=$(payload 'until test -f x; do sleep 1; done' true)
 BG_WATCH=$(payload 'gh pr checks 42 --watch' true)
+NULL_WAIT='until test -f done; do read -r -t 5 line < <(tail -f /dev/null); done'
+NULL_REASON='BLOCKED: Following /dev/null'
+deny_with "$NULL_REASON" "a detached timer in background Bash" '' --payload "$(payload "$NULL_WAIT" true)"
+deny_with "$NULL_REASON" "a detached timer in Monitor" "$NULL_WAIT" --tool Monitor
+deny_with "$NULL_REASON" "a wrapper can time out before the follower" "timeout 30 bash -c '$NULL_WAIT'"
+deny_with "$NULL_REASON" "a literal login shell in Monitor" "bash -lc '$NULL_WAIT'" --tool Monitor
+deny_with "$NULL_REASON" "a follower after an assignment" 'LANG=C tail -f /dev/null'
+deny_with "$NULL_REASON" "a direct follower with an absolute path" '/usr/bin/tail --follow "/dev/null"'
+deny_with "$NULL_REASON" "a null follower takes priority over a watch" 'npm test --watch && tail -f /dev/null'
+allow "following a real log" 'tail -f output.log 2>/dev/null' --tool Monitor
+allow "a bounded probe" 'timeout 2 tail -f /dev/null'
+allow "a normal timer in Monitor" 'until test -f done; do sleep 5; done' --tool Monitor
+allow "a shell printing a command" "bash -c 'echo tail -f /dev/null'"
+allow "a comment in Bash" 'echo ready # tail -f /dev/null'
+allow "a real log and another operand" 'tail -f /dev/null output.log'
+allow "a different tool" 'tail -f /dev/null' --tool PowerShell
+allow "container arguments" 'docker run image tail -f /dev/null'
+allow "a documented command" 'printf "%s" "tail -f /dev/null"'
+allow "a script example in a heredoc" "cat <<'EOF'${NL}$NULL_WAIT${NL}EOF" --tool Monitor
+allow "a regular file ending in dev/null" 'tail -f ./dev/null'
+allow "a null follower with the guard disabled" 'tail -f /dev/null' \
+  -- CLAUDE_PLUGIN_OPTION_BLOCK_FOREGROUND_WAIT_ENABLED=false
 expect_both "until in the background" 0 --payload "$BG_UNTIL"
 expect_both "--watch in the background" 0 --payload "$BG_WATCH"
 expect_both "a Monitor call's own payload" 0 --payload "$(<"$HOOK_DIR/fixtures/monitor-until-payload.json")"
@@ -95,6 +117,7 @@ pre_payload() {
   jq -cn --arg c "$1" '{hook_event_name:"PreToolUse",tool_name:"Bash",tool_input:{command:$c,description:"wait",timeout:60000}}'
 }
 REWRITE_CTX='guardrails moved this wait to the background.'
+deny_with "$NULL_REASON" "a foreground leak must never be rewritten" '' --payload "$(pre_payload "$NULL_WAIT")"
 MPB_GATE="$HOOK_DIR/../../source-control/hooks/monitor-poll-background-gate.sh"
 rewrite() {
   local label="$1" command="$2" payload via moved
@@ -207,8 +230,9 @@ expect_both "kill switch off: allowed" 0 --command 'gh pr checks 42 --watch' \
   -- CLAUDE_PLUGIN_OPTION_BLOCK_FOREGROUND_WAIT_ENABLED=false
 
 guard_matchers() {
-  jq -r --arg e "$1" '.hooks[$e][] | select(any(.hooks[].args // [] | map(tostring) | join(" ");
-    contains(" block-foreground-wait.sh"))) | .matcher' "$HOOK_DIR/hooks.json" | sort | paste -sd ' ' -
+  jq -r --arg e "$1" '.hooks[$e][] | select(any(.hooks[];
+    ([.command // ""] + (.args // [])) | map(tostring) | join(" ") | contains(" block-foreground-wait.sh"))) | .matcher' \
+    "$HOOK_DIR/hooks.json" | sort | paste -sd ' ' -
 }
 assert_eq "hooks.json runs the guard on PreToolUse only through Bash|Monitor" "Bash|Monitor" \
   "$(guard_matchers PreToolUse)"
@@ -216,5 +240,78 @@ assert_eq "hooks.json runs the guard on injected skill commands" "Bash|PowerShel
   "$(guard_matchers PreSkillShellCommand)"
 assert_eq "plugin.json declares the kill switch, default on" "true" \
   "$(jq -r '.userConfig.block_foreground_wait_enabled.default' "$HOOK_DIR/../.claude-plugin/plugin.json")"
+
+BM_CMD=$(jq -r '.hooks.PreToolUse[] | select(.matcher == "Bash|Monitor") | .hooks[0].command' "$HOOK_DIR/hooks.json")
+BM_FAKE_ROOT="$TEST_TMPDIR/fake-root"
+mkdir -p "$BM_FAKE_ROOT/hooks"
+cat >"$BM_FAKE_ROOT/hooks/run-guards.sh" <<'EOF'
+#!/usr/bin/env bash
+printf 'invoked\n' >>"$BM_LOG"
+cat >/dev/null
+exit 0
+EOF
+chmod +x "$BM_FAKE_ROOT/hooks/run-guards.sh"
+for bm_sh in sh bash; do
+  : >"$TEST_TMPDIR/bm.log"
+  rc=0
+  CLAUDE_PLUGIN_ROOT="$BM_FAKE_ROOT" BM_LOG="$TEST_TMPDIR/bm.log" \
+    "$bm_sh" -c "$BM_CMD" <<<"$(pre_payload 'git status --short')" >/dev/null 2>&1 || rc=$?
+  assert_exit "Bash|Monitor front check ($bm_sh) allows benign command" 0 "$rc"
+  assert_eq "Bash|Monitor front check ($bm_sh) skips run-guards.sh on benign command" "0" "$(wc -l <"$TEST_TMPDIR/bm.log" | tr -d ' ')"
+
+  : >"$TEST_TMPDIR/bm.log"
+  rc=0
+  CLAUDE_PLUGIN_ROOT="$BM_FAKE_ROOT" BM_LOG="$TEST_TMPDIR/bm.log" \
+    "$bm_sh" -c "$BM_CMD" <<<"$(pre_payload 'until test -f x; do sleep 1; done')" >/dev/null 2>&1 || rc=$?
+  assert_exit "Bash|Monitor front check ($bm_sh) forwards until payload" 0 "$rc"
+  assert_eq "Bash|Monitor front check ($bm_sh) invokes run-guards.sh once on until" "1" "$(wc -l <"$TEST_TMPDIR/bm.log" | tr -d ' ')"
+
+  : >"$TEST_TMPDIR/bm.log"
+  rc=0
+  CLAUDE_PLUGIN_ROOT="$BM_FAKE_ROOT" BM_LOG="$TEST_TMPDIR/bm.log" \
+    "$bm_sh" -c "$BM_CMD" <<<"$(pre_payload 'npx jest --watch')" >/dev/null 2>&1 || rc=$?
+  assert_exit "Bash|Monitor front check ($bm_sh) forwards --watch payload" 0 "$rc"
+  assert_eq "Bash|Monitor front check ($bm_sh) invokes run-guards.sh once on --watch" "1" "$(wc -l <"$TEST_TMPDIR/bm.log" | tr -d ' ')"
+
+  : >"$TEST_TMPDIR/bm.log"
+  rc=0
+  CLAUDE_PLUGIN_ROOT="$BM_FAKE_ROOT" BM_LOG="$TEST_TMPDIR/bm.log" \
+    "$bm_sh" -c "$BM_CMD" <<<"$(pre_payload 'tail -f /dev/null')" >/dev/null 2>&1 || rc=$?
+  assert_exit "Bash|Monitor front check ($bm_sh) forwards /dev/null payload" 0 "$rc"
+  assert_eq "Bash|Monitor front check ($bm_sh) invokes run-guards.sh once on /dev/null" "1" "$(wc -l <"$TEST_TMPDIR/bm.log" | tr -d ' ')"
+done
+
+if command -v timeout >/dev/null 2>&1; then
+  BM_FIFO="$TEST_TMPDIR/open-pipe.fifo"
+  if mkfifo "$BM_FIFO" 2>/dev/null; then
+    : >"$TEST_TMPDIR/bm.log"
+    (
+      printf '%s\n' "$(pre_payload 'true')"
+      sleep 5
+    ) >"$BM_FIFO" &
+    bm_writer=$!
+    rc=0
+    CLAUDE_PLUGIN_ROOT="$BM_FAKE_ROOT" BM_LOG="$TEST_TMPDIR/bm.log" \
+      timeout 3 bash -c "$BM_CMD" <"$BM_FIFO" >/dev/null 2>&1 || rc=$?
+    kill "$bm_writer" 2>/dev/null || true
+    wait "$bm_writer" 2>/dev/null || true
+    assert_exit "Bash|Monitor front check finishes on open pipe (benign payload)" 0 "$rc"
+    assert_eq "Bash|Monitor front check skips run-guards.sh on open pipe benign payload" "0" "$(wc -l <"$TEST_TMPDIR/bm.log" | tr -d ' ')"
+
+    : >"$TEST_TMPDIR/bm.log"
+    (
+      printf '%s\n' "$(pre_payload 'until test -f x; do sleep 1; done')"
+      sleep 5
+    ) >"$BM_FIFO" &
+    bm_writer=$!
+    rc=0
+    CLAUDE_PLUGIN_ROOT="$BM_FAKE_ROOT" BM_LOG="$TEST_TMPDIR/bm.log" \
+      timeout 3 bash -c "$BM_CMD" <"$BM_FIFO" >/dev/null 2>&1 || rc=$?
+    kill "$bm_writer" 2>/dev/null || true
+    wait "$bm_writer" 2>/dev/null || true
+    assert_exit "Bash|Monitor front check finishes on open pipe (matching until payload)" 0 "$rc"
+    assert_eq "Bash|Monitor front check forwards open pipe matching until payload" "1" "$(wc -l <"$TEST_TMPDIR/bm.log" | tr -d ' ')"
+  fi
+fi
 
 report

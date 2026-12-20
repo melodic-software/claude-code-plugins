@@ -1,8 +1,10 @@
 # shellcheck shell=bash
 
-_CONFIG_LAYERS_LIB="$(cd "$(dirname "${BASH_SOURCE[0]}")/../../../../lib" 2>/dev/null && pwd)"
+_sd="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+_CONFIG_LAYERS_LIB="$(cd "${_sd%/*/*/*/*}/lib" 2>/dev/null && pwd)"
+unset _sd
 
-# shellcheck source=../../../../lib/config-root.sh
+# shellcheck source=plugins/ai-slop/lib/config-root.sh
 source "$_CONFIG_LAYERS_LIB/config-root.sh"
 
 resolve_config_layers() {

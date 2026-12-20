@@ -5,6 +5,12 @@ All notable changes to the `writing` plugin are documented here.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.6.0] - 2026-12-14
+
+### Changed
+
+- `/writing:be-concise` doctrine adds an announcement rule to property 1: text for readers outside the team opens with what the reader gets, tested by "why would a stranger care?", and author-only figures move lower rather than out. Its sources gain records for Nielsen Norman Group microcontent and the GitHub Docs release-notes guidance.
+
 ## [0.5.4] - 2026-12-14
 
 ### Changed

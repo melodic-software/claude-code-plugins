@@ -483,14 +483,13 @@ class LiveRepo:
 
 class TipMoved(unittest.TestCase):
     """The branch moved after the local clone was made: its live tip is not in
-    the clone, so every lane record's `_lane_sender` check asks whether its
-    run's head is on a tip only the compare API knows. Fixture: live main
+    the clone, so `contains(sha, ctx._branch_tip())` asks whether each run's
+    head is on a tip only the compare API knows. Fixture: live main
     m0..m19 with side commit s1 off m3; the clone is made at m19; then live
-    main gains n1 and n2. The verdict for each record must equal a
+    main gains n1 and n2. The verdict for each commit must equal a
     compare-only judgment."""
 
     REPO = "example-org/example-repo"
-    EVENTS = frozenset({"workflow_dispatch"})
 
     def setUp(self) -> None:
         self.tmp = tempfile.TemporaryDirectory()
@@ -511,16 +510,6 @@ class TipMoved(unittest.TestCase):
         self.n1 = commit(live, "n1")
         self.n2 = commit(live, "n2")
 
-    def record(self, sha: str) -> dict[str, object]:
-        return {
-            "path": pm.LANE_DISPATCH_WORKFLOW,
-            "event": "workflow_dispatch",
-            "head_branch": "main",
-            "repository": {"full_name": self.REPO},
-            "head_repository": {"full_name": self.REPO},
-            "head_sha": sha,
-        }
-
     def judge(
         self, shas: list[str], clones: list[pathlib.Path], api: LiveRepo
     ) -> list[bool]:
@@ -531,7 +520,7 @@ class TipMoved(unittest.TestCase):
             ctx = pm._Context(
                 owner="example-org", name="example-repo", identity="x", branch="main"
             )
-            return [ctx._lane_sender(self.record(s), self.EVENTS) for s in shas]
+            return [ctx.contains(s, ctx._branch_tip()) for s in shas]
 
     def compare_only(self, shas: list[str]) -> list[bool]:
         return self.judge(shas, [], LiveRepo(self.live))

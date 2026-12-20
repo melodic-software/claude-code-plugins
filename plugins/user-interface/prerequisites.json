@@ -12,7 +12,7 @@
           "node"
         ]
       },
-      "degrade": "Without node, detect.mjs cannot run: /user-interface:design reads the project's design files directly and checks routes against the session's own skill listing, as it does when installed is null.",
+      "degrade": "Without node, detect.mjs cannot run: /user-interface:design reads the project's design files directly and checks routes against the session's own skill listing, as it does when installed is null. count-raw-values.mjs cannot run either: design-system setup searches for raw values by hand and says the counts are an estimate.",
       "install": {
         "docs": "https://nodejs.org/en/download",
         "brew": "node",

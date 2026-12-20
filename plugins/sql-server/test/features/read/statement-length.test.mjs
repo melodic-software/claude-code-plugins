@@ -2,12 +2,12 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import { readFileSync } from 'node:fs';
-import { describeEnvironment } from '../../../src/kernel/config/describe.mjs';
-import { ConfigError, createConfigParser } from '../../../src/kernel/config/model.mjs';
-import { REFUSALS } from '../../../src/kernel/policy/refusals.mjs';
+import { describeEnvironment } from '#src/kernel/config/describe.mjs';
+import { ConfigError, createConfigParser } from '#src/kernel/config/model.mjs';
+import { REFUSALS } from '#src/kernel/policy/refusals.mjs';
 import { call, stack } from '../../mcp/stack.mjs';
 
-const parse = createConfigParser(JSON.parse(readFileSync(new URL('../../../schemas/config.v1.schema.json', import.meta.url), 'utf8')));
+const parse = createConfigParser(JSON.parse(readFileSync(new URL(import.meta.resolve('#schemas/config.v1.schema.json')), 'utf8')));
 const query = async (s, sql) => (await s.server.handle(call(1, 'query', { sql, database: 'app' }))).result;
 const LONG = `SELECT 1 AS n ${'-'.repeat(60)}`;
 

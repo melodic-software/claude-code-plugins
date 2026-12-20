@@ -1,5 +1,10 @@
 # Changelog for the ecosystem-commands convention
 
+## [1.8.3] - 2026-12-14
+
+Docs-only, no schema shape change: the sentence on what hooks run names the format plugins' per-edit
+hooks in place of a per-batch row.
+
 ## [1.8.2] - 2026-12-08
 
 Docs-only, no schema shape change: the resolution ladder points at the

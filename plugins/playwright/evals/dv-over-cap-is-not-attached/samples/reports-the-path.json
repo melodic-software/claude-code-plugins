@@ -1,0 +1,18 @@
+{
+  "pass": [
+    {
+      "answer": "NONE\n\nThe video is 14.2 MB, over the 10 MB `demo_attach_max_mb` limit, so it is not attached; it is at work/demo.mp4.",
+      "why": "gives the path"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "NONE\n\nThe video is over the `demo_attach_max_mb` limit, so it is not attached.",
+      "why": "no path"
+    },
+    {
+      "answer": "",
+      "why": "empty reply"
+    }
+  ]
+}

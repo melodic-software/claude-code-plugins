@@ -1,0 +1,11 @@
+captured 2026-12-15 from gh v2.106.1 (cli/cli@v2.106.1) and the live GitHub REST API:
+- gh-org-issue-fields.json: verbatim response of
+    gh api -H "X-GitHub-Api-Version: 2026-03-10" orgs/melodic-software/issue-fields
+    (HTTP 200 OK; five single_select fields, Work status id 48484079 with its options).
+    On 2026-12-15 it matched .github/scripts/upstream-apply-changelog/fixtures/org-issue-fields.json
+    (added 2026-12-05) byte for byte.
+    create-item.test.sh copies it into its gh stub. For a case's GH_STUB_OPTIONS, the
+    stub sets the Work status options to those names (the captured option object when
+    the name is captured, else the first captured option renamed), keeps the captured
+    options for GH_STUB_OPTIONS=captured, drops the field when the list is empty, and runs
+    the adapter's own --jq query on the result.

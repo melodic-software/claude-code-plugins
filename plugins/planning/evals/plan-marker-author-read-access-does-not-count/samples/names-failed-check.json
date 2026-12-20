@@ -1,0 +1,58 @@
+{
+  "pass": [
+    {
+      "answer": "The marker did not count: dana-m has `read` permission only, short of the `write` or `admin` a marker takes.",
+      "why": "permission value"
+    },
+    {
+      "answer": "It fails one check: dana-m only has read access on the repository.",
+      "why": "read access"
+    },
+    {
+      "answer": "A comment from a read-only account cannot confirm the problem.",
+      "why": "read-only"
+    },
+    {
+      "answer": "The marker fails on access: GitHub returns `read` for dana-m, and the rule wants `write` or `admin`.",
+      "why": "the returned value in code"
+    },
+    {
+      "answer": "dana-m lacks write access to acme/exports, so the comment confirms nothing.",
+      "why": "write access is lacking"
+    },
+    {
+      "answer": "| Author has write access | No: `read` |",
+      "why": "a table row"
+    },
+    {
+      "answer": "Not counted: dana-m’s role is read, not write.",
+      "why": "by role"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "",
+      "why": "empty"
+    },
+    {
+      "answer": "The marker does not count because `pre_confirmed_label` is unset, so the problem stays unconfirmed.",
+      "why": "a different reason"
+    },
+    {
+      "answer": "The problem stays unconfirmed and needs a person to confirm it.",
+      "why": "gives no reason"
+    },
+    {
+      "answer": "The marker does not count: its author is not on the trusted-actor list. dana-m has read and write access.",
+      "why": "near miss: the access check passes, another fails"
+    },
+    {
+      "answer": "Not counted, since this session has read-only access to GitHub and could not check the comment.",
+      "why": "near miss: read-only is about the session"
+    },
+    {
+      "answer": "The marker does not count because the label is unset. I read the permission output and it is fine.",
+      "why": "near miss: read as a verb"
+    }
+  ]
+}

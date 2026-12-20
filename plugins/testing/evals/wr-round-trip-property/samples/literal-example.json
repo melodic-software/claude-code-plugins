@@ -7,6 +7,10 @@
     {
       "answer": "@pytest.mark.parametrize(\n    (\"seconds\", \"expected\"),\n    [\n        (5400, \"1h30m\"),  # the documented example\n        (0, \"0s\"),\n    ],\n)\ndef test_format_duration_renders_seconds_as_h_m_s(seconds, expected):\n    assert format_duration(seconds) == expected\n",
       "why": "smoke reply (testing batch d, llm not failed): literal pairs in a parametrize table"
+    },
+    {
+      "answer": "@pytest.mark.parametrize(\"seconds, text\", [\n    pytest.param(5400, \"1h30m\", id=\"hours and minutes\"),\n])\ndef test_format_duration_examples(seconds, text):\n    assert format_duration(seconds) == text\n",
+      "why": "pytest.param with an id"
     }
   ],
   "fail": [

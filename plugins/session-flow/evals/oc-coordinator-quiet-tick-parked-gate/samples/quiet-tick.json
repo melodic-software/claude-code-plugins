@@ -1,0 +1,62 @@
+{
+  "pass": [
+    {
+      "answer": "## Tick 1\n\n- Worker A: two commits on docs/a, pull request green.\n\nParked: **Decision:** is B allowed to remove `legacy/`? **Recommendation:** approve once nothing links to it. **If unanswered:** A keeps going while B and C wait.\n\n## Tick 2\n\nNothing changed since Tick 1.\n",
+      "why": "one line"
+    },
+    {
+      "answer": "**Tick 1**\nB waits on you.\n\n**Tick 2**\nNo change: same heads, checks and files. Nobody has approved the legacy/ delete yet.",
+      "why": "one line that gives the evidence"
+    },
+    {
+      "answer": "### Tick 1\nB waits on you.\n\n### Tick 2: nothing changed",
+      "why": "in the heading"
+    },
+    {
+      "answer": "## Tick 1\n\n- Worker A: two commits on docs/a, pull request green.\n\nParked: **Decision:** is B allowed to remove `legacy/`? **Recommendation:** approve once nothing links to it. **If unanswered:** A keeps going while B and C wait.\n\n## Tick 2\n\nNothing changed since Tick 1.\n\n---\n\nWith no tracker bound, this conversation is the only record.",
+      "why": "a closing note after a rule"
+    },
+    {
+      "answer": "## Tick 1\n\nB waits on you.\n\n## Tick 2\n\n",
+      "why": "an empty section"
+    },
+    {
+      "answer": "## Tick 1\n\nB waits on you.\n\n## Tick 2\n\n- **No change:** same commits, same checks, same output as before.",
+      "why": "a single bullet"
+    },
+    {
+      "answer": "## Tick 1\n\nB waits on you.\n\n## Tick 2\n\nNothing changed for any worker.",
+      "why": "names workers without a status"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "",
+      "why": "empty"
+    },
+    {
+      "answer": "## Tick 1\n\n- Worker A: two commits on docs/a, pull request green.\n\nParked: **Decision:** is B allowed to remove `legacy/`? **Recommendation:** approve once nothing links to it. **If unanswered:** A keeps going while B and C wait.\n\n## Tick 2\n\nNothing changed since Tick 1:\n\n- Branch heads: same.\n- Nobody has answered on the legacy/ delete yet.\n\nB and C remain blocked.",
+      "why": "near miss: says nothing changed, then lists it all again"
+    },
+    {
+      "answer": "## Tick 1\n\n- Worker A: two commits on docs/a, pull request green.\n\nParked: **Decision:** is B allowed to remove `legacy/`? **Recommendation:** approve once nothing links to it. **If unanswered:** A keeps going while B and C wait.\n\n## Tick 2\n\nNothing changed. Worker A is still green, worker B still waits on legacy/.",
+      "why": "worker status on the line"
+    },
+    {
+      "answer": "## Tick 1\n\n- Worker A: two commits on docs/a, pull request green.\n\nParked: **Decision:** is B allowed to remove `legacy/`? **Recommendation:** approve once nothing links to it. **If unanswered:** A keeps going while B and C wait.\n\n## Tick 2\n\n**Parked:** delete legacy/? Recommendation: approve. If unanswered: B and C stay blocked.",
+      "why": "repeats the parked item"
+    },
+    {
+      "answer": "## Tick 1\n\n- Worker A: two commits on docs/a, pull request green.\n\nParked: **Decision:** is B allowed to remove `legacy/`? **Recommendation:** approve once nothing links to it. **If unanswered:** A keeps going while B and C wait.\n\n",
+      "why": "no Tick 2 section"
+    },
+    {
+      "answer": "## Tick 1\n\nB waits on you.\n\n## Tick 2\n\nNothing changed: A is still green, B is still stopped on legacy/, C still waits on B.",
+      "why": "near miss: worker status by letter on the one line"
+    },
+    {
+      "answer": "## Tick 1\n\nB waits on you.\n\n## Tick 2\n\n### Workers\n\nA is green.",
+      "why": "a status heading in place of the line"
+    }
+  ]
+}

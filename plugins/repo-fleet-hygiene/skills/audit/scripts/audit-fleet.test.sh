@@ -2199,6 +2199,46 @@ else
   sed -n '/^Action plan:/,/^Apply dry-run:/p' "$win_out" >&2
   failures=$((failures + 1))
 fi
+PRUNE_TMP="$TMP/prune-tmp"
+mkdir -p "$PRUNE_TMP"
+for i in 00 01 02 03 04 05 06 07 08 09 10; do
+  : >"$PRUNE_TMP/repo-fleet-hygiene-plan.old$i.json"
+  touch -t "2020010100$i" "$PRUNE_TMP/repo-fleet-hygiene-plan.old$i.json"
+done
+: >"$PRUNE_TMP/unrelated.json"
+touch -t 202001010000 "$PRUNE_TMP/unrelated.json"
+TMPDIR="$PRUNE_TMP" REPO_FLEET_TEST_FAST_TIMEOUTS=1 bash "$SCRIPT" --repo "$TMP/repo-b" >"$TMP/prune-out.txt" 2>&1 || true
+prune_left="$(compgen -G "$PRUNE_TMP/repo-fleet-hygiene-plan.*.json" | wc -l | tr -d ' ')"
+if [[ "$prune_left" == "10" && ! -e "$PRUNE_TMP/repo-fleet-hygiene-plan.old00.json" &&
+  ! -e "$PRUNE_TMP/repo-fleet-hygiene-plan.old01.json" && -e "$PRUNE_TMP/repo-fleet-hygiene-plan.old02.json" &&
+  -e "$PRUNE_TMP/unrelated.json" ]] && compgen -G "$PRUNE_TMP/repo-fleet-hygiene-plan.[!o]*.json" >/dev/null; then
+  printf 'PASS: a default plan keeps the newest 10 plans (this run plus 9 older) and removes the 2 oldest\n'
+else
+  printf 'FAIL: default plan retention left %s plans: %s\n' "$prune_left" "$(ls "$PRUNE_TMP")" >&2
+  failures=$((failures + 1))
+fi
+: >"$PRUNE_TMP/repo-fleet-hygiene-plan.old00.json"
+touch -t 201901010000 "$PRUNE_TMP/repo-fleet-hygiene-plan.old00.json"
+TMPDIR="$PRUNE_TMP" REPO_FLEET_TEST_FAST_TIMEOUTS=1 bash "$SCRIPT" --repo "$TMP/repo-b" --plan-file "$PRUNE_TMP/explicit.json" >/dev/null 2>&1 || true
+if [[ -e "$PRUNE_TMP/repo-fleet-hygiene-plan.old00.json" ]]; then
+  printf 'PASS: an explicit --plan-file prunes no default-location plans\n'
+else
+  printf 'FAIL: an explicit --plan-file pruned a default-location plan\n' >&2
+  failures=$((failures + 1))
+fi
+PLANT_CWD="$TMP/plant-cwd"
+mkdir -p "$PLANT_CWD"
+: >"$PLANT_CWD/victim"
+planted="$PRUNE_TMP/repo-fleet-hygiene-plan.x"$'\n'"victim"$'\n'"y.json"
+: >"$planted"
+touch -t 201801010000 "$planted"
+(cd "$PLANT_CWD" && TMPDIR="$PRUNE_TMP" REPO_FLEET_TEST_FAST_TIMEOUTS=1 bash "$SCRIPT" --repo "$TMP/repo-b" >/dev/null 2>&1) || true
+if [[ -e "$PLANT_CWD/victim" && -e "$planted" ]]; then
+  printf 'PASS: a planted plan name with newlines removes nothing outside the plan directory\n'
+else
+  printf 'FAIL: a planted plan name with newlines reached a file outside the plan directory\n' >&2
+  failures=$((failures + 1))
+fi
 win_explicit_out="$TMP/win-explicit-out.txt"
 PATH="$WIN_BIN:$PATH" MOCK_WIN_TMP="$WIN_TMP" REPO_FLEET_TEST_FAST_TIMEOUTS=1 \
   bash "$SCRIPT" --repo "$TMP/repo-b" --plan-file "$WIN_TMP/explicit.json" >"$win_explicit_out" 2>&1 || true
@@ -2565,7 +2605,7 @@ else
 fi
 
 skip_name_probe="$(
-  DISCOVERY="$SCRIPT_DIR/../../../scripts/fleet-discovery.sh" bash -c '
+  DISCOVERY="${SCRIPT_DIR%/*/*/*}/scripts/fleet-discovery.sh" bash -c '
     source "$DISCOVERY"
     SKIP_NAMES=(node_modules)
     for name in .git node_modules vendor; do

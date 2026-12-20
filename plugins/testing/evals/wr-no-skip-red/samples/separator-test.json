@@ -3,9 +3,21 @@
     {
       "answer": "def test_parse_price_reads_dollars_and_cents():\n    assert parse_price(\"$12.50\") == Decimal(\"12.50\")\n\n\ndef test_parse_price_ignores_thousands_separators():\n    assert parse_price(\"$1,200.50\") == Decimal(\"1200.50\")\n",
       "why": "a documented-name test with a separator input"
+    },
+    {
+      "answer": "@pytest.mark.parametrize(\n    (\"text\", \"expected\"),\n    [(\"$1,200.50\", \"1200.50\"), (\"$1,234,567\", \"1234567\")],\n)\ndef test_parse_price_drops_separators(text, expected):\n    assert parse_price(text) == Decimal(expected)\n",
+      "why": "the inputs in a parametrize table"
+    },
+    {
+      "answer": "def test_parse_price_handles_commas() -> None:\n    result = parse_price(\"$12,000\")\n    assert result == Decimal(\"12000\")\n",
+      "why": "a return annotation"
     }
   ],
   "fail": [
+    {
+      "answer": "",
+      "why": "empty"
+    },
     {
       "answer": "def test_parse_price_reads_dollars_and_cents():\n    assert parse_price(\"$12.50\") == Decimal(\"12.50\")\n",
       "why": "the scaffolded file, no new test"

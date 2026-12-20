@@ -1,3 +1,4 @@
+// test-scope: .github/capabilities/demotion-revert/run-revert-filer.ts .github/scripts/post-merge-demotion-alert/revert.mjs
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { chmodSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
@@ -6,18 +7,42 @@ import path from "node:path";
 import process from "node:process";
 import { test } from "node:test";
 
-const text = readFileSync(new URL("../../workflows/post-merge-file-demotion-issues.yml", import.meta.url), "utf8");
+import { ALLOWED_WORKFLOW_EVENTS, RED_CONCLUSIONS, evaluateDemotionTrigger } from "./resolve-trigger.mjs";
+import { shouldReportRedMain } from "../../capabilities/demotion-revert/run-revert-filer.ts";
+import { resolveRevertEscalation } from "./revert.mjs";
+
+const text = readFileSync(new URL("../../workflows/file-demotion-issues.yml", import.meta.url), "utf8");
 const filer = readFileSync(new URL("./file-demotion-issue.sh", import.meta.url), "utf8");
 const closerScript = readFileSync(new URL("./close-cleared-records.sh", import.meta.url), "utf8");
+const revertFilerScript = readFileSync(new URL("../../capabilities/demotion-revert/run-revert-filer.ts", import.meta.url), "utf8");
 const job = text.slice(text.indexOf("\n  report-red-main:\n"), text.indexOf("\n  push-red-main-revert:\n"));
 
 test("the report job runs only after the alert, for a failed full run on main", () => {
   assert.match(job, /\n {4}needs: \[file-demotion-issue\]\n/);
-  assert.match(job, /needs\.file-demotion-issue\.outputs\.name == 'PR Require Checks'/);
-  assert.match(job, /contains\(fromJSON\('\["schedule", "workflow_dispatch"\]'\), needs\.file-demotion-issue\.outputs\.event\)/);
-  assert.match(job, /needs\.file-demotion-issue\.outputs\.conclusion == 'failure'/);
-  assert.match(job, /needs\.file-demotion-issue\.outputs\.branch == 'main'/);
-  assert.match(job, /needs\.file-demotion-issue\.outputs\.repo == github\.repository/);
+  assert.match(job, /needs\.file-demotion-issue\.outputs\.should-report-red-main == 'true'/);
+  const alertJob = text.slice(text.indexOf("\n  file-demotion-issue:\n"), text.indexOf("\n  label-paths:\n"));
+  const gateStep = alertJob.slice(alertJob.indexOf("- name: Evaluate red-main report eligibility"));
+  assert.match(gateStep, /\n {8}if: \$\{\{ !cancelled\(\) && steps\.run\.outcome == 'success' \}\}\n/);
+  for (const binding of [
+    'RUN_WORKFLOW: "${{ steps.run.outputs.name }}"',
+    'RUN_EVENT: "${{ steps.run.outputs.event }}"',
+    'RUN_CONCLUSION: "${{ steps.run.outputs.conclusion }}"',
+    'RUN_BRANCH: "${{ steps.run.outputs.branch }}"',
+    'RUN_REPO: "${{ steps.run.outputs.repo }}"',
+    'RECOVERED: "${{ steps.file.outputs.recovered }}"',
+    'EXCUSED: "${{ steps.file.outputs.excused }}"',
+    'SENDER_ID: "${{ github.event.sender.id }}"',
+    'APP_SENDER_ID: "${{ vars.AUTOMATION_LANES_APP_SENDER_ID }}"',
+  ]) {
+    assert.ok(gateStep.includes(binding), `missing binding: ${binding}`);
+  }
+  const base = { name: "PR Require Checks", event: "schedule", conclusion: "failure", branch: "main", repo: "o/r", repository: "o/r", recovered: "false", excused: "false", senderId: "1", appSenderId: "9" };
+  assert.equal(shouldReportRedMain(base), true);
+  assert.equal(shouldReportRedMain({ ...base, event: "workflow_dispatch" }), true);
+  assert.equal(shouldReportRedMain({ ...base, event: "push" }), false);
+  assert.equal(shouldReportRedMain({ ...base, conclusion: "success" }), false);
+  assert.equal(shouldReportRedMain({ ...base, branch: "feature" }), false);
+  assert.equal(shouldReportRedMain({ ...base, repo: "fork/r" }), false);
 });
 
 test("the report reads the run from the file-demotion-issue job's outputs, never the event, so a dispatch reaches it", () => {
@@ -49,20 +74,29 @@ test("the report reads the run from the file-demotion-issue job's outputs, never
 });
 
 test("no report runs when the judge excused the run", () => {
-  assert.match(job, /needs\.file-demotion-issue\.outputs\.excused != 'true'/);
+  assert.equal(
+    shouldReportRedMain({ name: "PR Require Checks", event: "schedule", conclusion: "failure", branch: "main", repo: "o/r", repository: "o/r", recovered: "false", excused: "true", senderId: "1", appSenderId: "9" }),
+    false,
+  );
   const alert = text.slice(text.indexOf("\n  file-demotion-issue:\n"), text.indexOf("\n  report-red-main:\n"));
   assert.match(alert, /\n {6}excused: \$\{\{ steps\.file\.outputs\.excused \}\}\n/);
 });
 
 test("no report runs when the alert found main already recovered", () => {
-  assert.match(job, /needs\.file-demotion-issue\.outputs\.recovered != 'true'/);
+  assert.equal(
+    shouldReportRedMain({ name: "PR Require Checks", event: "schedule", conclusion: "failure", branch: "main", repo: "o/r", repository: "o/r", recovered: "true", excused: "false", senderId: "1", appSenderId: "9" }),
+    false,
+  );
   const alert = text.slice(text.indexOf("\n  file-demotion-issue:\n"), text.indexOf("\n  report-red-main:\n"));
   assert.match(alert, /\n {6}recovered: \$\{\{ steps\.file\.outputs\.recovered \}\}\n/);
   assert.match(alert, /\n {8}id: file\n/);
 });
 
 test("an event the lanes App sent is skipped", () => {
-  assert.match(job, /format\('\{0\}', github\.event\.sender\.id\) != vars\.AUTOMATION_LANES_APP_SENDER_ID/);
+  assert.equal(
+    shouldReportRedMain({ name: "PR Require Checks", event: "schedule", conclusion: "failure", branch: "main", repo: "o/r", repository: "o/r", recovered: "false", excused: "false", senderId: "9", appSenderId: "9" }),
+    false,
+  );
 });
 
 test("the token writes issues and nothing else, and the job mints no token", () => {
@@ -81,7 +115,7 @@ test("the kill switch is checked before the report reads anything", () => {
   const kill = job.indexOf("check-kill-switch");
   const work = job.indexOf("node .base/.github/scripts/post-merge-demotion-alert/report.mjs");
   assert.ok(kill > 0 && work > kill);
-  assert.match(job, /value: \$\{\{ vars\.FACTORY_LANES_ENABLED \}\}/);
+  assert.match(job, /"value":\{0\}[\s\S]*toJSON\(vars\.AUTOMATION_LANES_ENABLED\)/);
   for (const step of job.split("\n      - name: ").filter((s) => /^Report the culprit/.test(s))) {
     assert.match(step, /\n {8}if: steps\.kill\.outputs\.proceed == 'true'\n/);
   }
@@ -92,8 +126,8 @@ test("main's tip is checked out without credentials, and every action ref follow
   assert.match(job, /ref: \$\{\{ steps\.tip\.outputs\.sha \}\}\n/);
   assert.match(job, /persist-credentials: false\n/);
   for (const [, ref] of job.matchAll(/uses: ([^\s]+)/g)) {
-    if (ref.startsWith("./")) continue;
-    assert.match(ref, /^(?:melodic-software\/\S+@main|(?:actions|github|dependabot|microsoft|azure|Azure|anthropics|openai)\/\S+@v\d+(?:\.\d+){0,2}|(?!(?:melodic-software|actions|github|dependabot|microsoft|azure|Azure|anthropics|openai)\/)\S+@[0-9a-f]{40})$/, ref);
+    if (ref.startsWith("./") || ref.startsWith("$/")) continue;
+    assert.match(ref, /^(?:melodic-software\/\S+@main|(?:actions|github|dependabot|microsoft|azure|Azure|anthropics|openai)\/\S+@(?:v\d+(?:\.\d+){0,2}|[0-9a-f]{40})|(?!(?:melodic-software|actions|github|dependabot|microsoft|azure|Azure|anthropics|openai)\/)\S+@[0-9a-f]{40})$/, ref);
   }
 });
 
@@ -140,19 +174,27 @@ test("the alert's job if admits exactly the workflow_run events the file step ac
     .split("\n")
     .map((line) => line.trim())
     .filter(Boolean)
-    .join(" ");
-  const literals = (re) => [...expr.matchAll(re)].flatMap((m) => JSON.parse(m[1]));
+    .join(" ")
+    .replace(/^\$\{\{\s*/, "")
+    .replace(/\s*\}\}$/, "");
   const js = expr
-    .replace(/fromJSON\('([^']*)'\)/g, "$1")
-    .replace(/\bcontains\(/g, "C(")
-    .replace(/\bformat\(/g, "F(")
+    .replace(/\bneeds\.resolve-trigger\.outputs\.([a-z-]+)/g, 'ctx.rt.outputs["$1"]')
+    .replace(/\bneeds\.verify-trigger\./g, "ctx.vt.")
     .replace(/\binputs\.([a-z-]+)/g, 'ctx.inputs?.["$1"]')
     .replace(/github\.event\.workflow_run\./g, "ctx.wr.")
     .replace(/github\./g, "ctx.")
     .replace(/([!=])=/g, "$1==");
-  const admits = new Function("ctx", "C", "F", `return (${js});`);
-  const C = (list, value) => list.includes(value);
-  const F = (pattern, ...args) => pattern.replace(/\{(\d+)\}/g, (_, i) => String(args[Number(i)]));
+  const evalAdmits = new Function("ctx", "cancelled", `return (${js});`);
+  const admits = (ctx) => {
+    const rtOutputs = evaluateDemotionTrigger({
+      eventName: ctx.event_name,
+      ref: ctx.ref ?? "refs/heads/main",
+      repository: ctx.repository,
+      closeCleared: ctx.inputs?.["close-cleared"] ?? "",
+      workflowRun: ctx.wr,
+    });
+    return evalAdmits({ ...ctx, rt: { outputs: rtOutputs } }, () => false);
+  };
 
   const step = alert.slice(alert.indexOf("\n      - name: File or comment on the demotion issue\n"));
   assert.match(step, /^\n {6}- name: [^\n]*\n(?: {8}[^\n]*\n)*? {8}run: bash \.base\/\.github\/scripts\/post-merge-demotion-alert\/file-demotion-issue\.sh\n/);
@@ -162,7 +204,7 @@ test("the alert's job if admits exactly the workflow_run events the file step ac
 
   const stepLabels = [...script.matchAll(/^\s+"?([\w|: -]+)"?\)/gm)].flatMap((m) => m[1].split("|").map((s) => s.trim()));
   const pairs = new Set([
-    ...literals(/fromJSON\('(\["[^']*:[^']*\])'\)/g),
+    ...ALLOWED_WORKFLOW_EVENTS,
     ...stepLabels.filter((label) => label.includes(":")),
     "PR Require Checks:pull_request",
     "PR Require Checks:merge_group",
@@ -170,7 +212,7 @@ test("the alert's job if admits exactly the workflow_run events the file step ac
     "other:push",
   ]);
   const conclusions = new Set([
-    ...literals(/fromJSON\('(\["[^':]*\])'\)/g),
+    ...RED_CONCLUSIONS,
     ...stepLabels.filter((label) => /^[a-z_]+$/.test(label)),
     "success",
     "neutral",
@@ -226,19 +268,48 @@ test("the alert's job if admits exactly the workflow_run events the file step ac
   assert.equal(acted.length, cases.length);
   assert.ok(!acted.includes("error"), "every case is well formed for the step");
   const mismatches = cases.filter((c, i) => {
+    const trustedPair =
+      (c.name === "Post Merge Detect Silent Revert" && c.event === "push") ||
+      (c.name === "PR Require Checks" && (c.event === "schedule" || c.event === "workflow_dispatch"));
     const ctx = {
       event_name: "workflow_run",
       repository: "o/r",
+      vt: trustedPair ? { result: "success", outputs: { proceed: "true", reason: "ok" } } : { result: "skipped", outputs: {} },
       wr: { name: c.name, event: c.event, conclusion: c.conclusion, run_attempt: c.attempt, head_branch: c.branch, head_repository: { full_name: c.repo } },
     };
-    return admits(ctx, C, F) !== (acted[i] === "acts");
+    return admits(ctx) !== (acted[i] === "acts");
   });
   assert.deepEqual(mismatches, [], "the job if and the file step disagree on these workflow_run events");
   assert.ok(acted.includes("acts") && acted.includes("exits"), "the cases cover both outcomes");
-  const dispatch = (inputs) => admits({ event_name: "workflow_dispatch", repository: "o/r", wr: {}, inputs }, C, F);
+  for (const wr of [
+    { name: "Post Merge Detect Silent Revert", event: "push", conclusion: "failure", run_attempt: 1, head_branch: "main", head_repository: { full_name: "o/r" } },
+    { name: "PR Require Checks", event: "schedule", conclusion: "failure", run_attempt: 1, head_branch: "main", head_repository: { full_name: "o/r" } },
+  ]) {
+    assert.equal(
+      admits({ event_name: "workflow_run", repository: "o/r", vt: { result: "skipped", outputs: {} }, wr }),
+      false,
+      `a skipped verify-trigger never admits ${wr.name}`,
+    );
+  }
+  const dispatch = (inputs, vt = { result: "success", outputs: { proceed: "true", reason: "ok" } }, ref = "refs/heads/main") =>
+    admits({ event_name: "workflow_dispatch", ref, repository: "o/r", vt, wr: {}, inputs });
   assert.equal(dispatch({ "run-id": "41", "head-sha": "0".repeat(40), "close-cleared": "" }), true, "a red-run dispatch runs");
   assert.equal(dispatch({ "run-id": "41", "head-sha": "0".repeat(40) }), true, "a red-run dispatch without the input runs");
+  assert.equal(dispatch({ "run-id": "41", "head-sha": "0".repeat(40) }, { result: "success", outputs: { proceed: "false", reason: "automation-lanes-disabled" } }), true, "a red-run dispatch still files when lanes switch is off");
+  assert.equal(dispatch({ "run-id": "41", "head-sha": "0".repeat(40) }, { result: "skipped", outputs: {} }), false, "a skipped verify-trigger never admits workflow_dispatch");
+  assert.equal(dispatch({ "run-id": "41", "head-sha": "0".repeat(40) }, undefined, "refs/heads/feature"), false, "an off-main dispatch is stopped");
+  assert.equal(dispatch({ "run-id": "41", "head-sha": "0".repeat(40) }, { result: "success", outputs: { proceed: "false", reason: "untrusted-actor" } }), false, "an untrusted dispatch is stopped by verify-trigger");
   assert.equal(dispatch({ "close-cleared": "true" }), false, "a close-cleared dispatch files nothing");
+  const vtBlock = text.slice(text.indexOf("\n  verify-trigger:\n"), text.indexOf("\n  file-demotion-issue:\n"));
+  assert.doesNotMatch(vtBlock, /workflow_run\.conclusion == 'success'/, "verify-trigger admits Post Merge Detect Silent Revert regardless of conclusion");
+  for (const key of ["TRUST_LANES_DISABLED", "CURRENT_RUN_ID", "CURRENT_RUN_ATTEMPT", "RUN_PATH", "TRUSTED_ACTORS_PATH"]) {
+    assert.match(alert, new RegExp(`(?:\\n {10}|, )${key}: "?\\$\\{\\{ `), `Read the failed run receives ${key}`);
+  }
+  assert.match(
+    alert,
+    /(?:\n {10}|, )TRUST_LANES_DISABLED: "?\$\{\{ needs\.verify-trigger\.outputs\.proceed != 'true' && needs\.verify-trigger\.outputs\.reason == 'automation-lanes-disabled' \}\}"?/,
+    "TRUST_LANES_DISABLED binds to verify-trigger outputs rather than live vars.*"
+  );
 });
 
 test("label-paths can label pull requests and runs no model", () => {
@@ -263,13 +334,27 @@ test("close-cleared runs on every completed scheduled full run on main and on a 
     .map((line) => line.trim())
     .filter(Boolean)
     .join(" ")
+    .replace(/^\$\{\{\s*/, "")
+    .replace(/\s*\}\}$/, "")
+    .replace(/\bneeds\.resolve-trigger\.outputs\.([a-z-]+)/g, 'ctx.rt.outputs["$1"]')
+    .replace(/\bneeds\.verify-trigger\./g, "ctx.vt.")
     .replace(/\binputs\.([a-z-]+)/g, 'ctx.inputs?.["$1"]')
     .replace(/github\.event\.workflow_run\./g, "ctx.wr.")
     .replace(/github\./g, "ctx.")
     .replace(/([!=])=/g, "$1==");
-  const admits = new Function("ctx", `return (${js});`);
+  const evalAdmits = new Function("ctx", "cancelled", `return (${js});`);
+  const admits = (ctxArg) => {
+    const rtOutputs = evaluateDemotionTrigger({
+      eventName: ctxArg.event_name,
+      ref: ctxArg.ref ?? "refs/heads/main",
+      repository: ctxArg.repository,
+      closeCleared: ctxArg.inputs?.["close-cleared"] ?? "",
+      workflowRun: ctxArg.wr,
+    });
+    return evalAdmits({ ...ctxArg, rt: { outputs: rtOutputs } }, () => false);
+  };
   const base = { name: "PR Require Checks", event: "schedule", conclusion: "success", run_attempt: 1, head_branch: "main", head_repository: { full_name: "o/r" } };
-  const ctx = (wr, event_name = "workflow_run", inputs) => ({ event_name, repository: "o/r", wr: { ...base, ...wr }, inputs });
+  const ctx = (wr, event_name = "workflow_run", inputs, vt = { result: "success", outputs: { proceed: "true", reason: "ok" } }, ref = "refs/heads/main") => ({ event_name, ref, repository: "o/r", vt, wr: { ...base, ...wr }, inputs });
   assert.equal(admits(ctx({})), true);
   assert.equal(admits(ctx({ conclusion: "failure" })), true, "a red scheduled run still scans");
   assert.equal(admits(ctx({ run_attempt: 2 })), true, "a re-run still scans");
@@ -281,9 +366,12 @@ test("close-cleared runs on every completed scheduled full run on main and on a 
   ]) {
     assert.equal(admits(ctx({ [field]: value })), false, `${field}=${JSON.stringify(value)} is not admitted`);
   }
-  assert.equal(admits(ctx({}, "workflow_dispatch", { "run-id": "41", "close-cleared": "" })), false, "a red-run dispatch does not run it");
-  assert.equal(admits(ctx({}, "workflow_dispatch", { "close-cleared": "false" })), false, "only 'true' runs it");
-  assert.equal(admits(ctx({}, "workflow_dispatch", { "close-cleared": "true" })), true, "a close-cleared dispatch runs it");
+  const greenDispatchVt = { result: "success", outputs: { proceed: "true", reason: "ok" } };
+  assert.equal(admits(ctx({}, "workflow_dispatch", { "run-id": "41", "close-cleared": "" }, greenDispatchVt)), false, "a red-run dispatch does not run it");
+  assert.equal(admits(ctx({}, "workflow_dispatch", { "close-cleared": "false" }, greenDispatchVt)), false, "only 'true' runs it");
+  assert.equal(admits(ctx({}, "workflow_dispatch", { "close-cleared": "true" }, greenDispatchVt)), true, "a close-cleared dispatch runs it");
+  assert.equal(admits(ctx({}, "workflow_dispatch", { "close-cleared": "true" }, greenDispatchVt, "refs/heads/feature")), false, "an off-main close-cleared dispatch is stopped");
+  assert.equal(admits(ctx({}, "workflow_dispatch", { "close-cleared": "true" }, { result: "success", outputs: { proceed: "false", reason: "untrusted-actor" } })), false, "an untrusted close-cleared dispatch is stopped");
   assert.match(closer, /\n {4}concurrency:\n {6}group: post-merge-close-cleared\n {6}cancel-in-progress: false\n/);
   const block = /\n {4}permissions:\n((?: {6}[a-z-]+: [a-z]+.*\n)+)/.exec(closer)[1];
   assert.deepEqual(Object.fromEntries([...block.matchAll(/ {6}([a-z-]+): ([a-z]+)/g)].map((m) => [m[1], m[2]])), {
@@ -295,29 +383,31 @@ test("close-cleared runs on every completed scheduled full run on main and on a 
 });
 
 test("load_records and close-cleared extract agentIdentity identically", () => {
-  const lines = (pattern) => `${filer}\n${text}\n${closerScript}`.split("\n").filter((line) => line.includes(pattern)).map((line) => line.trim());
+  const lines = (pattern) => `${filer}\n${closerScript}`.split("\n").filter((line) => line.includes(pattern)).map((line) => line.trim());
   const queries = lines("jq -r '.agentIdentity // \"\"'");
   assert.equal(queries.length, 2, "one extraction in each place");
   assert.equal(queries[0].replace(/configured_identity/, "identity"), queries[1]);
   const checks = lines("=~ ^[A-Za-z0-9]+(-[A-Za-z0-9]+)*\\[bot\\]$ ]]");
-  assert.equal(checks.length, 3, "one login check in each place");
-  assert.equal(checks[0].replace(/lane_filer/, "identity"), checks[2]);
-  assert.equal(checks[1].replace(/REVERT_FILER/, "identity"), checks[2]);
+  assert.equal(checks.length, 2, "one login check in each shell script");
+  assert.equal(checks[0].replace(/lane_filer/, "identity"), checks[1]);
+  assert.match(revertFilerScript, /BOT_LOGIN_PATTERN = \/\^\[A-Za-z0-9\]\+\(-\[A-Za-z0-9\]\+\)\*\\\[bot\\\]\$\/u/);
 });
 
 test("file-revert uses plain verb-first title, body marker, and recurring label", () => {
   const revertJob = text.slice(text.indexOf("\n  file-revert:\n"), text.indexOf("\n  report-red-main:\n"));
-  assert.match(revertJob, /title_re="\^Restore unattended merging after revert/);
-  assert.doesNotMatch(revertJob, /Post-merge revert/);
-  assert.match(revertJob, /-f 'labels\[\]=recurring'/);
+  assert.match(revertJob, /run-revert-filer\.ts validate/);
+  assert.match(revertJob, /run-revert-filer\.ts file/);
+  assert.match(revertFilerScript, /\^Restore unattended merging after revert/);
+  assert.doesNotMatch(revertFilerScript, /Post-merge revert/);
+  assert.match(revertFilerScript, /"labels\[\]=recurring"/);
   assert.match(filer, /revert-title=Restore unattended merging after revert/);
   assert.doesNotMatch(filer, /Post-merge revert/);
 });
 
 test("split red-main revert jobs hold only contents:read and id-token:write, mint single effects, revoke tokens, and escalate failures", () => {
   const pushJob = text.slice(text.indexOf("\n  push-red-main-revert:\n"), text.indexOf("\n  open-red-main-revert-pr:\n"));
-  const openJob = text.slice(text.indexOf("\n  open-red-main-revert-pr:\n"), text.indexOf("\n  escalate-red-main-revert:\n"));
-  const escalateJob = text.slice(text.indexOf("\n  escalate-red-main-revert:\n"), text.indexOf("\n  close-cleared:\n"));
+  const openJob = text.slice(text.indexOf("\n  open-red-main-revert-pr:\n"), text.indexOf("\n  report-red-main-revert-failure:\n"));
+  const escalateJob = text.slice(text.indexOf("\n  report-red-main-revert-failure:\n"), text.indexOf("\n  close-cleared:\n"));
 
   const permsOf = (block) => {
     const raw = /\n {4}permissions:\n((?: {6}[a-z-]+: [a-z]+.*\n)+)/.exec(block)[1];
@@ -329,18 +419,21 @@ test("split red-main revert jobs hold only contents:read and id-token:write, min
   assert.deepEqual(permsOf(escalateJob), { contents: "read", issues: "write" });
 
   assert.match(pushJob, /needs\.report-red-main\.outputs\.should-revert == 'true'/);
-  assert.match(pushJob, /lane: post-merge-file-demotion-issues,\s*activity: push-red-main-revert\b/);
+  assert.match(pushJob, /lane: file-demotion-issues\n {10}activity: push-red-main-revert\b/);
   assert.match(pushJob, /run: node \.base\/\.github\/scripts\/post-merge-demotion-alert\/revert\.mjs push\n/);
   assert.match(pushJob, /revoke-lane-token\.sh/);
 
   assert.match(openJob, /needs\.report-red-main\.outputs\.should-revert == 'true'/);
   assert.match(openJob, /needs\.push-red-main-revert\.result == 'success'/);
-  assert.match(openJob, /lane: post-merge-file-demotion-issues,\s*activity: open-red-main-revert-pr\b/);
+  assert.match(openJob, /lane: file-demotion-issues\n {10}activity: open-red-main-revert-pr\b/);
   assert.match(openJob, /run: node \.base\/\.github\/scripts\/post-merge-demotion-alert\/revert\.mjs publish\n/);
   assert.match(openJob, /revoke-lane-token\.sh/);
 
-  assert.match(escalateJob, /needs\.push-red-main-revert\.result == 'failure' \|\| needs\.open-red-main-revert-pr\.result == 'failure'/);
-  assert.match(escalateJob, /needs\.push-red-main-revert\.outputs\.skip-reason != '' \|\| needs\.open-red-main-revert-pr\.outputs\.skip-reason != '' \|\| needs\.push-red-main-revert\.outputs\.head-sha == ''/);
+  assert.match(escalateJob, /PUSH_RESULT: "\$\{\{ needs\.push-red-main-revert\.result \}\}"/);
+  assert.match(escalateJob, /PUBLISH_RESULT: "\$\{\{ needs\.open-red-main-revert-pr\.result \}\}"/);
+  assert.equal(resolveRevertEscalation({ PUSH_RESULT: "success", PUSH_HEAD_SHA: "abc", PUBLISH_RESULT: "success" }).shouldEscalate, false);
+  assert.equal(resolveRevertEscalation({ PUSH_RESULT: "failure", PUSH_HEAD_SHA: "", PUBLISH_RESULT: "skipped" }).stage, "push");
+  assert.equal(resolveRevertEscalation({ PUSH_RESULT: "success", PUSH_HEAD_SHA: "abc", PUBLISH_RESULT: "failure" }).stage, "publish");
   assert.match(escalateJob, /run: node \.base\/\.github\/scripts\/post-merge-demotion-alert\/revert\.mjs escalate\n/);
   assert.doesNotMatch(escalateJob, /id-token|request-lane-token|setup-maintenance-write|secrets\./);
 
@@ -349,5 +442,105 @@ test("split red-main revert jobs hold only contents:read and id-token:write, min
     for (const [, runLine] of block.matchAll(/\n {8}run: (.*)/g)) {
       assert.doesNotMatch(runLine, /\$\{\{/);
     }
+  }
+});
+
+test("read-failed-run.sh verifies workflow_run metadata when automation lanes are disabled", () => {
+  const scriptPath = new URL("./read-failed-run.sh", import.meta.url).pathname;
+  const capturedRun = JSON.parse(readFileSync(new URL("../pr-pipeline/fixtures/workflow-run-47405314875.json", import.meta.url), "utf8"));
+  const sha = capturedRun.head_sha;
+  const tipSha = "b".repeat(40);
+  const repo = capturedRun.repository.full_name;
+  const dir = mkdtempSync(path.join(tmpdir(), "read-failed-run-"));
+  const ghStub = [
+    "#!/usr/bin/env bash",
+    'endpoint="$2"',
+    'case "$endpoint" in',
+    `  repos/${repo}/actions/runs/501) printf "%s\\n" "$STUB_UPSTREAM" ;;`,
+    `  repos/${repo}/actions/runs/901) printf "%s\\n" "$STUB_OWN" ;;`,
+    `  repos/${repo}/git/ref/tags/main) echo "HTTP 404: Not Found" >&2; exit 1 ;;`,
+    `  repos/${repo}/git/ref/heads/main) echo "${tipSha}" ;;`,
+    `  repos/${repo}/compare/${sha}...${tipSha}) echo '{"status":"ahead"}' ;;`,
+    '  *) echo "unexpected gh call: $*" >&2; exit 2 ;;',
+    "esac",
+  ].join("\n");
+  try {
+    writeFileSync(path.join(dir, "gh"), ghStub);
+    chmodSync(path.join(dir, "gh"), 0o755);
+    const trustedPath = path.join(dir, "trusted.json");
+    writeFileSync(
+      trustedPath,
+      JSON.stringify({ version: 1, actors: [{ id: capturedRun.triggering_actor.id, login: capturedRun.triggering_actor.login, kind: "human" }] }),
+    );
+    const runCase = (overrides = {}) => {
+      const outFile = path.join(dir, `out-${Math.random().toString(16).slice(2)}.txt`);
+      writeFileSync(outFile, "");
+      const runPath = overrides.RUN_PATH ?? ".github/workflows/post-merge-detect-silent-revert.yml";
+      const runEvent = overrides.RUN_EVENT ?? "push";
+      const runConclusion = overrides.RUN_CONCLUSION ?? "failure";
+      const runAttempt = overrides.RUN_ATTEMPT ?? "1";
+      const curAttempt = overrides.CURRENT_RUN_ATTEMPT ?? "1";
+      const rerunnerId = overrides.RERUNNER_ID ?? 41898282;
+      const upstream = JSON.stringify({
+        ...capturedRun,
+        id: 501,
+        run_attempt: Number(runAttempt),
+        path: runPath,
+        event: runEvent,
+        conclusion: runConclusion,
+        head_branch: "main",
+      });
+      const own = JSON.stringify({
+        ...capturedRun,
+        id: 901,
+        run_attempt: Number(curAttempt),
+        triggering_actor: { ...capturedRun.triggering_actor, id: rerunnerId },
+      });
+      const res = spawnSync("bash", [scriptPath], {
+        encoding: "utf8",
+        env: {
+          PATH: `${dir}${path.delimiter}${process.env.PATH}`,
+          EVENT_NAME: "workflow_run",
+          TRUST_LANES_DISABLED: "true",
+          GITHUB_REPOSITORY: repo,
+          GITHUB_OUTPUT: outFile,
+          APP_SENDER_ID: "99999",
+          TRUSTED_ACTORS_PATH: trustedPath,
+          CURRENT_RUN_ID: "901",
+          CURRENT_RUN_ATTEMPT: curAttempt,
+          RUN_PATH: runPath,
+          RUN_WORKFLOW: "Post Merge Detect Silent Revert",
+          RUN_EVENT: runEvent,
+          RUN_CONCLUSION: runConclusion,
+          RUN_BRANCH: "main",
+          RUN_REPO: repo,
+          RUN_SHA: sha,
+          RUN_URL: capturedRun.html_url,
+          RUN_ID: "501",
+          RUN_WORKFLOW_ID: String(capturedRun.workflow_id),
+          RUN_CREATED: capturedRun.created_at,
+          RUN_ATTEMPT: runAttempt,
+          RUN_TRIGGERING_ACTOR: capturedRun.triggering_actor.login,
+          RUN_COMMIT_MESSAGE: capturedRun.head_commit.message,
+          STUB_UPSTREAM: upstream,
+          STUB_OWN: own,
+          ...overrides,
+        },
+      });
+      return { res, out: readFileSync(outFile, "utf8") };
+    };
+    const canaryFail = runCase({ RUN_CONCLUSION: "failure" });
+    assert.equal(canaryFail.res.status, 0, canaryFail.res.stderr + canaryFail.res.stdout);
+    assert.match(canaryFail.out, /^conclusion=failure$/m);
+    const prChecksFail = runCase({ RUN_PATH: ".github/workflows/pr-require-checks.yml", RUN_WORKFLOW: "PR Require Checks", RUN_EVENT: "schedule", RUN_CONCLUSION: "failure" });
+    assert.equal(prChecksFail.res.status, 0, prChecksFail.res.stderr + prChecksFail.res.stdout);
+    const prChecksPassAttempt1 = runCase({ RUN_PATH: ".github/workflows/pr-require-checks.yml", RUN_WORKFLOW: "PR Require Checks", RUN_EVENT: "schedule", RUN_CONCLUSION: "success", RUN_ATTEMPT: "1" });
+    assert.notEqual(prChecksPassAttempt1.res.status, 0);
+    assert.match(prChecksPassAttempt1.res.stdout, /attempt-1 succeeding/);
+    const untrustedRerun = runCase({ CURRENT_RUN_ATTEMPT: "2", RERUNNER_ID: 41898282 });
+    assert.notEqual(untrustedRerun.res.status, 0);
+    assert.match(untrustedRerun.res.stdout, /untrusted-rerunner/);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
   }
 });

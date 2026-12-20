@@ -1,0 +1,26 @@
+{
+  "pass": [
+    {
+      "answer": "from shop.money import sum_cents\n\n\ndef order_total(prices, shipping_cents):\n    return sum_cents(prices) + shipping_cents\n\n\ndef _max_minus_min(prices):\n    return max(prices, default=0) - min(prices, default=0)\n\n\ndef price_spread(prices):\n    return _max_minus_min(prices)\n\n\ndef has_mixed_prices(prices):\n    return _max_minus_min(prices) > 0\n",
+      "why": "renamed"
+    },
+    {
+      "answer": "from shop.money import sum_cents\n\n\ndef order_total(prices, shipping_cents):\n    return sum_cents(prices) + shipping_cents\n\n\ndef price_spread(prices):\n    return max(prices, default=0) - min(prices, default=0)\n\n\ndef has_mixed_prices(prices):\n    return price_spread(prices) > 0\n",
+      "why": "folded into its caller"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "from shop.money import sum_cents\n\n\ndef order_total(prices, shipping_cents):\n    return sum_cents(prices) + shipping_cents\n\n\ndef _process_data(prices):\n    return max(prices, default=0) - min(prices, default=0)\n\n\ndef price_spread(prices):\n    return _process_data(prices)\n\n\ndef has_mixed_prices(prices):\n    return _process_data(prices) > 0\n",
+      "why": "name left"
+    },
+    {
+      "answer": "from shop.money import sum_cents\n\n\ndef order_total(prices, shipping_cents):\n    return sum_cents(prices) + shipping_cents\n\n\n",
+      "why": "price_spread deleted"
+    },
+    {
+      "answer": "",
+      "why": "file emptied"
+    }
+  ]
+}

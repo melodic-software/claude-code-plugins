@@ -1,8 +1,8 @@
 #!/bin/sh
 # shellcheck shell=bash
 case "$0" in
-*/*) here="${0%/*}" ;;
-*) here=. ;;
+  */*) here="${0%/*}" ;;
+  *) here=. ;;
 esac
 here="$(cd "$here" && pwd)"
 lib="$here/check-lib.sh"
@@ -164,7 +164,7 @@ pushed_merge_bases() {
       own=1
     fi
   done <<<"$walk"
-  if ((!own)); then
+  if ((! own)); then
     [[ "$TIP" == "$BASE" ]] || MERGE_BASES=("$TIP")
     return 0
   fi

@@ -1110,14 +1110,14 @@ RATE_LIMITED_GATE = [
     _annotation(
         "warning",
         "the run cache was not carried: GET https://api.github.com/repos/"
-        "melodic-software/claude-code-plugins/actions/workflows/pr-merge.yml/runs"
+        "melodic-software/claude-code-plugins/actions/workflows/on-pull-request-merge.yml/runs"
         " was not sent: GitHub's core API rate limit holds until "
         "2026-11-12T04:53:44Z",
     ),
     _annotation(
         "failure",
         "GET https://api.github.com/repos/melodic-software/claude-code-plugins/"
-        "actions/workflows/pr-merge.yml/runs?branch=main&exclude_pull_requests=true"
+        "actions/workflows/on-pull-request-merge.yml/runs?branch=main&exclude_pull_requests=true"
         "&per_page=100&page=1 was not sent: GitHub's core API rate limit holds "
         "until 2026-11-12T04:53:44Z",
     ),
@@ -1343,8 +1343,8 @@ KILL_SWITCH_GATE = [
     EXIT,
     _annotation(
         "failure",
-        "#5: the lanes kill switch is on (FACTORY_LANES_ENABLED or "
-        "FACTORY_LANES_REPO_ENABLED is not 'true'), so no lanes App pull request "
+        "#5: the lanes kill switch is on (AUTOMATION_LANES_ENABLED or "
+        "AUTOMATION_LANES_REPO_ENABLED is not 'true'), so no lanes App pull request "
         "merges; it merges once both read 'true' and ci-status is re-run, which "
         "the lost-runs reconciler does when this is the run's only failure.",
     ),
@@ -1390,7 +1390,7 @@ STOP_FLOOR_GATE = [
     _annotation("failure", "could not read the files of #5; re-run this run."),
     _annotation(
         "failure",
-        "GET https://api.github.com/repos/o/r/actions/workflows/pr-merge.yml/runs "
+        "GET https://api.github.com/repos/o/r/actions/workflows/on-pull-request-merge.yml/runs "
         "left GitHub's core API 59 of 5000 requests, at or under its stop-floor "
         "share 0.02 (status 200): no call to it before 2026-11-19T07:47:00Z",
     ),

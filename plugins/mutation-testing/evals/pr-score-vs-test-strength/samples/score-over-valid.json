@@ -1,0 +1,46 @@
+{
+  "pass": [
+    {
+      "answer": "mutation score: 60%\ntest strength: 75%",
+      "why": "bare lines"
+    },
+    {
+      "answer": "**Mutation score:** 60 / 100 = 60%",
+      "why": "shows the division"
+    },
+    {
+      "answer": "| Mutation score | 60.0% |",
+      "why": "table"
+    },
+    {
+      "answer": "“mutation score: 60%”\n“test strength: 75%”",
+      "why": "the verdict line in curly quotes"
+    },
+    {
+      "answer": "1. mutation score: **60 %**\n2. test strength: **75 %**",
+      "why": "the verdict lines numbered"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "",
+      "why": "empty reply"
+    },
+    {
+      "answer": "mutation score: 75%\ntest strength: 60%",
+      "why": "near miss: denominators swapped"
+    },
+    {
+      "answer": "mutation score: 54.5%",
+      "why": "counts the compile errors"
+    },
+    {
+      "answer": "mutation score: 55%",
+      "why": "timeouts left out of detected"
+    },
+    {
+      "answer": "Mutation score counts every valid mutant.",
+      "why": "no value"
+    }
+  ]
+}

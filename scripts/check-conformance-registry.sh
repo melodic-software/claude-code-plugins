@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
 set -euo pipefail
+shopt -s inherit_errexit
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)" || exit 2
 cd "$SCRIPT_DIR/.." || exit 2
@@ -62,15 +63,19 @@ while IFS= read -r line; do
       [[ -f "plugins/${BASH_REMATCH[1]}/skills/${BASH_REMATCH[2]}/SKILL.md" ]] ||
         finding "$id" "skill $ref not found"
     elif [[ "$ref" =~ ^/([a-z0-9-]+)$ ]]; then
-      [[ -f ".claude/skills/${BASH_REMATCH[1]}/SKILL.md" ]] ||
+      [[ -f "scripts/skills/${BASH_REMATCH[1]}/SKILL.md" ]] ||
         finding "$id" "skill $ref not found"
     fi
   done < <(grep -oE "\`[^\`]+\`" <<<"$checks" || true)
 
   case "$ci" in
     yes)
+      ci_files=("$CI_FILE")
+      for child in .github/workflows/_pr-*.yml; do
+        [[ -f "$child" ]] && ci_files+=("$child")
+      done
       while IFS= read -r path; do
-        grep -qF -- "$path" "$CI_FILE" 2>/dev/null || finding "$id" "ci is yes but $CI_FILE does not run $path"
+        grep -qF -- "$path" "${ci_files[@]}" 2>/dev/null || finding "$id" "ci is yes but $CI_FILE does not run $path"
       done < <(grep -oE 'scripts/[A-Za-z0-9_./-]*\.[a-z]+' <<<"$checks" || true)
       ;;
     indirect | no) ;;

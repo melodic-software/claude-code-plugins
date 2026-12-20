@@ -68,17 +68,22 @@ repeat every such line verbatim in the final summary. With `off`, write no such 
 
 ## Step 0: Route
 
+Before Step 1, Read the context file of every row that matches the task, and write.md first when
+a matched row says "after write.md". A row's guidance is only in its file, so a matched row whose
+file goes unread is not applied.
+
 | Signal | Context file |
 |--------|-------------|
 | Writing new tests, TDD, "test this code" | [context/write.md](context/write.md) |
 | "Where should this test go", new test project decision, fixture patterns | [context/organize.md](context/organize.md) |
 | Property, invariant or fuzz tests, for any target (a running UI included); parsers, serializers, pure transforms, collections or stateful classes; a shrunk counterexample to pin | [context/property.md](context/property.md), after write.md |
+| Three-layer verification (code, deterministic UI/TUI state machine, release exploration) | [context/property.md](context/property.md), after write.md |
 | An animation's or transition's duration, start or end value, jumps or reduced-motion behavior, in place of the property row when the scenario is fixed, not generated | [context/motion.md](context/motion.md), after write.md |
 | Replace, rewrite, migrate or port; pin legacy behavior before a refactor; approval, snapshot, golden master or old-versus-new tests | [context/characterization.md](context/characterization.md), after write.md |
 | `blind`, or acceptance tests a separate agent writes from the spec without reading the implementation | [context/blind-author.md](context/blind-author.md), after write.md |
 
-Read the relevant context file before proceeding. All draw on the consuming project's testing
-conventions for per-ecosystem naming, locations, and fixtures.
+All context files draw on the consuming project's testing conventions for per-ecosystem naming,
+locations, and fixtures.
 
 ## Step 1: Prerequisites
 

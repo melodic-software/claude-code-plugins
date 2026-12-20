@@ -11,7 +11,8 @@ Each `Baseline:` line links the live compat entry; never copy version numbers fr
 
 Contents: `content-grid-with-breakouts`, `intrinsic-grid`, `subgrid-rows-shared-across-cards`,
 `sidebar-that-wraps-on-its-own`, `container-queries-with-container-units`,
-`stack-layers-with-grid`, `safe-alignment`, `overflow-clip-over-hidden`.
+`stack-layers-with-grid`, `table-with-fixed-columns`, `safe-alignment`,
+`overflow-clip-over-hidden`.
 
 ## Content grid with breakouts: `content-grid-with-breakouts`
 
@@ -150,6 +151,8 @@ Rules:
   stretched sidebar has no room to stick.
 - A bare `img` or `video` as one side stretches to the row height and distorts. Set
   `align-items: start` on the container.
+- When both sides start with text, use `align-items: first baseline`; a media or sticky side keeps
+  `start`.
 
 ## Container queries with container units: `container-queries-with-container-units`
 
@@ -205,10 +208,60 @@ that swap.
 .stack > .badge { place-self: start end; }
 ```
 
+For a label that swaps, such as "Save" and "Saving…", put every label in one grid cell. The widest
+sets the width in every language, so nothing beside the button moves:
+
+```css
+.swap-label { display: inline-grid; }
+.swap-label > * { grid-area: 1 / 1; }
+.swap-label > [data-inactive] { visibility: hidden; }
+```
+
+For a pending spinner over a label that stays the same, keep the label in the flow and make it
+transparent:
+
+```css
+.button { display: inline-grid; }
+.button > * { grid-area: 1 / 1; }
+.button[data-pending] > .button-label { opacity: 0; }
+.button > .spinner { place-self: center; }
+```
+
 Rules:
 
 - A layer later in the DOM paints on top. Use `z-index` only to change that order.
 - Keep `position: absolute` for a layer that must not affect the container's size.
+- Hide an inactive label with `visibility: hidden`, so it leaves the accessible name too. Fade out
+  the only label with `opacity: 0`, which keeps the name.
+
+## Table with fixed columns: `table-with-fixed-columns`
+
+Why: the columns keep their widths when the rows change, where an automatic layout resizes all of
+them to fit the longest value on screen.
+
+Baseline: [`table-layout`](https://developer.mozilla.org/en-US/docs/Web/CSS/Reference/Properties/table-layout#browser_compatibility).
+
+Use it for a data table whose rows load, sort, filter or page.
+
+```html
+<table class="data">
+  <colgroup><col style="inline-size: 40%"><col><col style="inline-size: 8rem"></colgroup>
+</table>
+```
+
+```css
+.data {
+  table-layout: fixed;
+  inline-size: 100%;
+}
+```
+
+Rules:
+
+- Set a width on the table. Without one the fixed layout has no effect.
+- Columns with no width share what is left equally.
+- A value longer than its column now needs a wrap or a truncation
+  (`long-text-that-wraps-truncates-or-clamps`, `text-and-media.md`).
 
 ## Safe alignment: `safe-alignment`
 

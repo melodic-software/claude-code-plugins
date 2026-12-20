@@ -52,6 +52,8 @@ the `standard` values; each dimension below replaces the matching rule there.
 - **`screens`**: `one` narrows any scope wider than one screen to the highest-leverage screen and
   offers the others as follow-up runs; `flow` keeps step 1's rule for a small set of screens.
 - **`states`**: `core` plans populated and empty only; `planned` plans every state the screen has.
+  The container widths step 1 names are planned on top of either; `core` still bounds every other
+  state.
 - **`extra_states`**: each entry is one more planned state for every variant, the populated state
   under that condition, as an ordinary `data-screen-state` block the switcher steps to:
   `narrow-viewport` lays the variant out at a phone width, `dark-scheme` in dark colors,

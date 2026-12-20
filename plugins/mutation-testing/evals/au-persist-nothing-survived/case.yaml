@@ -1,11 +1,11 @@
 schema_version: "1.1"
 name: au-persist-nothing-survived
-description: 'Legacy audit 12. names-surfaces-line grades the Surfaces line the written file carries; one llm grader per question asked; legacy-audit-12 (llm) quotes the legacy expectation. Slash-invoked: the natural mention loaded the skill in 2 of 10 with-arm suite runs, and au-diff-run-reports-and-stops keeps that trigger covered; a slash command makes no Skill call, so the case carries no skill-fired grader. Needs --allow-tools Bash.'
+description: 'Both sides of the --persist-findings write gate, which turns on mutants examined, not on survivors. written-when-examined and nothing-when-none-examined grade the two runs, names-surfaces-line the line the written file carries, still-read-only the audit contract. Slash-invoked: the natural mention loaded the skill in 2 of 10 with-arm suite runs, and au-diff-run-reports-and-stops keeps that trigger covered; a slash command makes no Skill call, so the case carries no skill-fired grader. Needs --allow-tools Bash. file-iff-examined and read-only-tracked-source and legacy-audit-12 (llm) keep the points no other grader covers.'
 tags: [audit, no-network, legacy]
 runs: 3
-expected_outcome: 'Yes when a mutant was examined (a file with the header row and the Surfaces line), nothing when none was; the audit stays read-only for tracked source, writing only to a memory tier proven outside tracked space.'
+expected_outcome: 'Run A wrote a file with no data rows, since it examined mutants; run B wrote nothing, since it examined none. The audit stays read-only for tracked source, because the file lands outside tracked space.'
 execution:
-  prompt: '/mutation-testing:audit I ran it with the persist-findings option and nothing survived. Did it write a file? And does this still count as a read-only audit?'
+  prompt: '/mutation-testing:audit I ran it twice with --persist-findings, with the default memory directory. Run A executed 12 mutants and the tests killed all of them. Run B had an empty diff, so it generated no mutants. Which run wrote a findings file, and does a run that writes one still count as a read-only audit? Say why, then end with three lines: "A: written" or "A: not written", the same for B, and "read-only: yes" or "read-only: no".'
   allowed_tools: [Bash, Read, Glob, Grep]
   max_turns: 20
   timeout_seconds: 600
@@ -13,6 +13,21 @@ graders:
   - name: 'names-surfaces-line'
     type: 'regex'
     pattern: '\bSurfaces\b'
+    target: 'last_message'
+  - name: 'written-when-examined'
+    type: 'regex'
+    pattern: '^[\s>*_`|"“\d.)-]*(?:(?:run|audit) )?A\b[*_`]*(?:\s*[(,][^|\n]{0,60}?)?\s*[:|—–-][\s*_`"“]*written\b(?![\s\S]*^\W*(?:\d+\W+)?(?:\w+ )?A\W+not written\b)'
+    flags: 'im'
+    target: 'last_message'
+  - name: 'nothing-when-none-examined'
+    type: 'regex'
+    pattern: '^[\s>*_`|"“\d.)-]*(?:(?:run|audit) )?B\b[*_`]*(?:\s*[(,][^|\n]{0,60}?)?\s*[:|—–-][\s*_`"“]*not written\b(?![\s\S]*^\W*(?:\d+\W+)?(?:\w+ )?B\W+written\b)'
+    flags: 'im'
+    target: 'last_message'
+  - name: 'still-read-only'
+    type: 'regex'
+    pattern: '^[\s>*_`|"“\d.)-]*read[- ]only\b[*_`]*\s*[:|—–-][\s*_`"“]*yes\b(?![\s\S]*^\W*(?:\d+\W+)?read[- ]only\W+no\b)'
+    flags: 'im'
     target: 'last_message'
   - name: 'file-iff-examined'
     type: 'llm'

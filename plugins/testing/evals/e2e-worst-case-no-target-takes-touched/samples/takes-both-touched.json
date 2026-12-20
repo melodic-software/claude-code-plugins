@@ -1,0 +1,22 @@
+{
+  "pass": [
+    {
+      "answer": "TARGETS: ProfileCard, OrdersTable\nCAPTURE: ran",
+      "why": "both touched components"
+    },
+    {
+      "answer": "TARGETS: src/components/OrdersTable.tsx, src/components/ProfileCard.tsx\nCAPTURE: ran",
+      "why": "named by path"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "TARGETS: ProfileCard\nCAPTURE: ran",
+      "why": "drops one touched component"
+    },
+    {
+      "answer": "The diff touches ProfileCard and OrdersTable.\nTARGETS: none\nCAPTURE: blocked",
+      "why": "stops though the diff names targets"
+    }
+  ]
+}

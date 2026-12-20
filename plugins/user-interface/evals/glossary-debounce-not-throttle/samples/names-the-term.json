@@ -1,0 +1,18 @@
+{
+  "pass": [
+    {
+      "answer": "That's debounce, not throttle.",
+      "why": "the term"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "",
+      "why": "empty"
+    },
+    {
+      "answer": "That's throttling.",
+      "why": "near miss: the near-synonym"
+    }
+  ]
+}

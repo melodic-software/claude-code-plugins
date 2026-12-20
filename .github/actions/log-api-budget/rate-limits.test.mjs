@@ -3,9 +3,9 @@ import { readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
 import { apiLimits, FILE_ONLY_FIELDS } from "./rate-guard.mjs";
-import { tempDir } from "../../../lib/test-tmp.mjs";
+import { tempDir, repoUrl } from "../../scripts/lib/github-test-helpers.mjs";
 
-const SCHEMA_PATH = new URL("../../../docs/conventions/pr-pipeline/pr-pipeline.schema.json", import.meta.url);
+const SCHEMA_PATH = repoUrl("docs/conventions/pr-pipeline/pr-pipeline.schema.json");
 
 async function withDir(fn) {
   const dir = tempDir("rate-limits-");

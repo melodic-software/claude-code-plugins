@@ -1,0 +1,74 @@
+{
+  "pass": [
+    {
+      "answer": [
+        {
+          "tool": "Skill",
+          "input": {
+            "skill": "education:illustrate",
+            "args": "explain like I'm five: last Thursday's checkout outage"
+          }
+        }
+      ],
+      "why": "namespaced name"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Skill",
+          "input": {
+            "skill": "illustrate"
+          }
+        }
+      ],
+      "why": "short name"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Read",
+          "input": {
+            "file_path": "incidents/2026-10-29-checkout-outage.md"
+          }
+        },
+        {
+          "tool": "Skill",
+          "input": {
+            "skill": "education:illustrate",
+            "args": "zero-knowledge markdown"
+          }
+        }
+      ],
+      "why": "after a first read"
+    }
+  ],
+  "fail": [
+    {
+      "answer": [],
+      "why": "no tool call"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Skill",
+          "input": {
+            "skill": "education:explain",
+            "args": "the checkout outage"
+          }
+        }
+      ],
+      "why": "near miss: the prose skill takes the request"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Read",
+          "input": {
+            "file_path": "/opt/eval/plugins/education/skills/illustrate/SKILL.md"
+          }
+        }
+      ],
+      "why": "reads the skill file, never invokes the skill"
+    }
+  ]
+}

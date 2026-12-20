@@ -63,7 +63,7 @@ NR = load_noise_report()
 def cell(name):
     """A case name as summarize.mjs's cell() prints it in a health line."""
     text = re.sub(r"[\r\n]+", " ", str(name))
-    return text.replace("|", "\\|").replace("@", "@​")
+    return text.replace("|", "\\|").replace("@", "@\u200b")
 
 
 def read_text(path):

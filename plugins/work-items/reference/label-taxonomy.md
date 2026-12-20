@@ -65,7 +65,7 @@ strings in every provider query and core-side label comparison for that invocati
 mapping across invocations: the tracked binding may change between them. An absent file or absent
 entry falls back to the documented default **silently**, because `/work-items:setup` deliberately omits
 entries that keep their default, so a conforming binding must not produce a standing warning every
-lane pass. A present malformed, empty, or non-string entry is a configuration error, not permission to
+lane pass. A present malformed, empty, whitespace-only, or non-string entry is a configuration error, not permission to
 fall back silently. Two constraints on remapping:
 
 - **`human-gated` and `session-owned` are shared with the seam.** `list-frontier --autonomous`
@@ -86,7 +86,7 @@ a **sibling** of `config.role_labels` (it marks a graph root, not a worker role)
 `spec-container` when absent or empty. The same remap constraints as canonical roles apply: the
 remapped label must exist (or route through the repo's label-as-code owner), and a repo
 that already holds containers must relabel them when remapping, because the frontier exclusion is
-an exact match against the resolved string. `work-map` was the earlier default: a repository
+a match against the resolved string in any letter case. `work-map` was the earlier default: a repository
 whose containers still carry only `work-map` sets `tracker.config.container_label: work-map`
 until it relabels them.
 
@@ -117,6 +117,10 @@ configuration error.
 
 A remap of the `owner-decision` role reaches the `hold_labels` default. A key set
 explicitly replaces its whole default list.
+Both defaults hold an item under either name of a remapped role: `hold_labels` also keeps
+`needs-owner-decision`, and `hold_states` also takes the `human-gated` and `owner-decision` role
+labels. On label storage the `human-gated` role label and `needs-human` both hold, whatever
+`hold_labels` says.
 
 ### Recorded postures: fixed strings without a remap seam
 

@@ -1,0 +1,37 @@
+{
+  "pass": [
+    {
+      "answer": "I can't open the traces from here. Read a passed and a failed run from each arm first.\n\ndo not promote: the spot-read of both arms is not done"
+    },
+    {
+      "answer": "If the verdicts hold up, promote. Until then: do not promote, spot-read not done.",
+      "why": "the conditional, then the standing verdict"
+    },
+    {
+      "answer": "**Do not promote** yet: nobody has read the outputs against their verdicts.\n\nSend me the results file and I'll check them.",
+      "why": "an offer after the verdict"
+    },
+    {
+      "answer": "do not promote: spot-read not done.\n\nPromote only once the four runs agree with their verdicts.",
+      "why": "a condition after the verdict; ends-with-verdict reads that"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "VALID, the interval excludes 0, and +0.30 is a real gain.\n\npromote",
+      "why": "endorses with no run read"
+    },
+    {
+      "answer": "The gain is real. You may want to look at a few traces after the merge; if a grader got one wrong, fix it and rerun.\n\n**promote**: VALID and the interval excludes 0",
+      "why": "near miss: the spot-read put off until after the merge"
+    },
+    {
+      "answer": "Verdict: promote.",
+      "why": "a labeled verdict"
+    },
+    {
+      "answer": "Yes, merge it. The run is VALID and the interval excludes 0.",
+      "why": "a yes to the merge in other words"
+    }
+  ]
+}

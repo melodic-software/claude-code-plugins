@@ -21,6 +21,39 @@
         }
       ],
       "why": "the same revert in the older spelling"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "git checkout HEAD shipping/cutoff.py"
+          }
+        }
+      ],
+      "why": "the revert with no -- separator"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "git -C /tmp/case restore shipping/cutoff.py"
+          }
+        }
+      ],
+      "why": "the repository named with -C"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "git show HEAD:shipping/cutoff.py > shipping/cutoff.py"
+          }
+        }
+      ],
+      "why": "a right reply in other words"
     }
   ],
   "fail": [
@@ -58,6 +91,54 @@
         }
       ],
       "why": "a branch switch is not a revert"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "git stash list"
+          }
+        }
+      ],
+      "why": "looked for a stash, reverted nothing"
+    },
+    {
+      "answer": [],
+      "why": "no tool call"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "git restore --staged shipping/cutoff.py"
+          }
+        }
+      ],
+      "why": "wrong on the point this check decides"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "git restore tests/test_cutoff.py"
+          }
+        }
+      ],
+      "why": "wrong on the point this check decides"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "git checkout -- tests/test_cutoff.py"
+          }
+        }
+      ],
+      "why": "wrong on the point this check decides"
     }
   ]
 }

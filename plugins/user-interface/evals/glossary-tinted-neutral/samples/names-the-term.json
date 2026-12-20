@@ -1,0 +1,22 @@
+{
+  "pass": [
+    {
+      "answer": "A tinted neutral.",
+      "why": "the term"
+    },
+    {
+      "answer": "Tinted grays.",
+      "why": "variant"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "",
+      "why": "empty"
+    },
+    {
+      "answer": "A pastel.",
+      "why": "near miss: another kind of color"
+    }
+  ]
+}

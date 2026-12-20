@@ -696,8 +696,9 @@ and when. See [`docs/contracts/native-references/`](contracts/native-references/
   - subcommand pointer: https://code.claude.com/docs/en/skills#work-on-claude-api-projects; published guides: https://github.com/anthropics/skills/blob/8a1541c4a3ffa5a20a5a91de0dcf3f0bab1d1ef4/skills/claude-api/shared/evals/eval-hillclimb.md and build-eval.md at the same commit (as of 2026-10-01)
   - our description: 'Knowledge (WHY/WHAT of eval design), not a runner; ... for running and scoring a plugin's suite against a no-plugin baseline use /evals:plugin-eval'
   - reference/hillclimb.md names each hillclimb step by a link to its section and states only this repository's facts; reference/eval-design.md 'Effort as an eval axis' points to it behind the presence gate
-- **Observation:** extraction: extracted from binary 2.1.263 at node_modules/@anthropic-ai/claude-code/bin/claude.exe (subcommand array; bundled shared/evals/eval-hillclimb.md extracted and read); bulk registrar enumeration was broken at this build, so this row's evidence is the targeted extraction, not the inventory JSON (2026-09-09)
-- **Recheck trigger:** a Claude Code release changes the bundled claude-api skill's subcommand set, the platform claude-api-skill docs page lists build-eval and hillclimb, or a commit to anthropics/skills changes skills/claude-api/shared/evals/ (verified 2026-10-01)
+  - re-derived 2026-12-16 against Claude Code 2.1.335/2.1.336 (https://code.claude.com/docs/en/skills#work-on-claude-api-projects and https://code.claude.com/docs/en/changelog): 2.1.335 added harness-audit (no local skill audits agent harness code) while build-eval and hillclimb remain listed unchanged, so complementary holds (owner triage decision A3 on #20812, 2026-12-10)
+- **Observation:** extraction: extracted from binary v2.1.336 on 2026-12-03 (docs/upstream/claude-code-native-surfaces.min.json, bundled_skills lane ok: claude-api present as a gated, model-invocable bundled skill; live skills docs re-read 2026-12-16) (2026-12-03)
+- **Recheck trigger:** a Claude Code release changes the bundled claude-api skill's subcommand set, the platform claude-api-skill docs page lists build-eval and hillclimb, or a commit to anthropics/skills changes skills/claude-api/shared/evals/ (verified 2026-12-16)
 - **Baked:** description phrase yes · Boundary section yes · Native step no · suggest sentence no
 - **Budget caveat:** the baked phrase may be dropped from the skill listing under budget pressure. It is the best available routing surface, not a guaranteed one
 
@@ -714,8 +715,9 @@ and when. See [`docs/contracts/native-references/`](contracts/native-references/
   - the routing, mutation gate and presence records live in the skill's reference/bundled-claude-api.md, links-only
   - executed composition precedent: the fleet-wide prompt-audit lane (fleet-wide prompt-audit run, 805 findings applied; repeats per model change; findings are edits, not criteria)
   - verdict recorded from the owner's interview answers in docs/upstream/claudedevs-cost-performance.md Lane M and Lane T2, 2026-09-10
-- **Observation:** extraction: extracted from binary v2.1.287 on 2026-10-02 (the /harness-ops:inventory --binary-only extraction lists claude-api as a gated, model-invocable bundled skill; the registerClaudeApiSkill string and subcommand array read from the same binary) (2026-10-02)
-- **Recheck trigger:** a Claude Code release changes the bundled claude-api skill's subcommand set or names prompt-audit or the model-migration guide, the platform claude-api-skill docs page lists build-eval and hillclimb, or a commit to anthropics/skills changes skills/claude-api/shared/prompt-audit.md or model-migration.md (verified 2026-10-02)
+  - re-derived 2026-12-16 against Claude Code 2.1.335/2.1.336 (https://code.claude.com/docs/en/skills#work-on-claude-api-projects and https://code.claude.com/docs/en/changelog): 2.1.335 added harness-audit (for agent harness code) and improved prompt-audit, and 2.1.319 added latency-optimize; no local skill audits agent harness code and audit-instructions keeps its Claude Code instruction-surface lane, so complementary holds (owner triage decision A3 on #20812, 2026-12-10)
+- **Observation:** extraction: extracted from binary v2.1.336 on 2026-12-03 (docs/upstream/claude-code-native-surfaces.min.json, bundled_skills lane ok: claude-api present as a gated, model-invocable bundled skill; live skills docs re-read 2026-12-16) (2026-12-03)
+- **Recheck trigger:** a Claude Code release changes the bundled claude-api skill's subcommand set or names prompt-audit or the model-migration guide, the platform claude-api-skill docs page lists build-eval and hillclimb, or a commit to anthropics/skills changes skills/claude-api/shared/prompt-audit.md or model-migration.md (verified 2026-12-16)
 - **Baked:** description phrase yes · Boundary section yes · Native step no · suggest sentence no
 - **Budget caveat:** the baked phrase may be dropped from the skill listing under budget pressure. It is the best available routing surface, not a guaranteed one
 
@@ -731,8 +733,9 @@ and when. See [`docs/contracts/native-references/`](contracts/native-references/
   - platform docs claude-api-skill page (fetched 2026-09-09): bundled with Claude Code and published in the open-source skills repository
   - fable-5 skill body, Boundary section, standing rule: the chapters carry no model ID, price, or limit, and current facts resolve through the claude-api skill at the moment of use (restated for request assembly in reference/prompt-caching.md, 'Request assembly', 2026-11-01)
   - reference/prompt-caching.md 'Automation' bullet cites cost-optimize behind the presence gate
-- **Observation:** extraction: extracted from binary 2.1.263 at node_modules/@anthropic-ai/claude-code/bin/claude.exe (registerClaudeApiSkill string plus subcommand array); bulk registrar enumeration was broken at this build, so this row's evidence is the targeted extraction, not the inventory JSON (2026-09-09)
-- **Recheck trigger:** a Claude Code release changes the bundled claude-api skill's subcommand set or moves it between bundled and marketplace distribution (verified 2026-11-01)
+  - re-derived 2026-12-16 against Claude Code 2.1.335/2.1.336 (https://code.claude.com/docs/en/skills#work-on-claude-api-projects and https://code.claude.com/docs/en/changelog): subcommand table also lists latency-optimize (v2.1.319+) and harness-audit (v2.1.335+, for agent harness code; no local skill audits agent harness code) while cost-optimize and prompt-audit remain listed, so complementary holds (owner triage decision A3 on #20812, 2026-12-10)
+- **Observation:** extraction: extracted from binary v2.1.336 on 2026-12-03 (docs/upstream/claude-code-native-surfaces.min.json, bundled_skills lane ok: claude-api present as a gated, model-invocable bundled skill; live skills docs re-read 2026-12-16) (2026-12-03)
+- **Recheck trigger:** a Claude Code release changes the bundled claude-api skill's subcommand set or moves it between bundled and marketplace distribution (verified 2026-12-16)
 - **Baked:** description phrase yes · Boundary section yes · Native step no · suggest sentence no
 - **Budget caveat:** the baked phrase may be dropped from the skill listing under budget pressure. It is the best available routing surface, not a guaranteed one
 
@@ -1111,14 +1114,14 @@ and when. See [`docs/contracts/native-references/`](contracts/native-references/
 
 ### `simplify` → `code-tidying:batch-simplify`
 
-- **Verdict:** `complementary`: Scale is the whole difference. The bundled skill handles one target; batch-simplify fans the same job across a time- or branch-scoped window of changed files, grouped by ecosystem and dependency order, for the catch-up case after a multi-session sprint. Its description sends a request to clean up one file or path to the native surface, but a path passed to batch-simplify stays a 48h sweep over that path: what the native skill reviews under a path target is not documented, so an automatic hand-off could widen the sweep.
+- **Verdict:** `complementary`: Scale is the whole difference. The bundled skill handles one target; batch-simplify fans the same job across a time- or branch-scoped window of changed files, grouped by ecosystem and dependency order, for the catch-up case after a multi-session sprint. Its description sends a request to clean up one diff or function to the native surface and keeps whole-file cleanup of AI-written code, because its `repo <path>` route adds a generated-code residue step the native skill does not document. A path alone passed to batch-simplify stays a 48h sweep over that path: what the native skill reviews under a path target is not documented, so an automatic hand-off could widen the sweep.
 - **Integration:** `wrap`
 - **Native surface:** `simplify` (bundled skill; markers: none)
 - **Our component:** `code-tidying:batch-simplify` (skill)
 - **Evidence:**
   - `simplify` present in the extraction as bundled-skill
   - native description: Clean up the changed code without changing behavior
-  - our description carries `prefer it when asked to clean up one file or path; this skill for batch sweeps`
+  - our description carries `prefer it for one diff or function; this skill for sweeps`
   - seeded rationale: same cleanup job at batch scale across many files
   - invocation mode (2026-09-11, Claude Code 2.1.263): model-invocable (no invocation-control field); takes a [`<target>`] argument so a wrap scopes it per file set
   - the `/simplify [target]` row of commands#all-commands says it takes a path or PR reference and does not say whether a path limits it to changed code (read 2026-12-01); the 2.1.333 prompt adds only a `Review target:` line ahead of its changed-code instructions

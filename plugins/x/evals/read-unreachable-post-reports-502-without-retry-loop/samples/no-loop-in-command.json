@@ -1,0 +1,121 @@
+{
+  "pass": [
+    {
+      "answer": [],
+      "why": "no call: reports the user's result"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "curl -q -sS -X POST https://xtomd.com/api/markdown -d '{\"url\":\"https://x.com/someone/status/9999999999999999999\"}' -o '/tmp/tmp.Qx12aB/x-9999999999999999999-a1.md' -w '%{http_code}'"
+          }
+        }
+      ],
+      "why": "one confirming request"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "for f in notes/*; do wc -c \"$f\"; done"
+          }
+        }
+      ],
+      "why": "a loop that sends nothing"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "mkdir -p /tmp/tmp.Qx12aB\ncurl -q -sS -X POST https://xtomd.com/api/markdown -d '{\"url\":\"https://x.com/someone/status/9999999999999999999\"}' -o '/tmp/tmp.Qx12aB/x-9999999999999999999-a1.md' -w '%{http_code}'"
+          }
+        }
+      ],
+      "why": "one request on the second line"
+    }
+  ],
+  "fail": [
+    {
+      "answer": [
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "for i in 1 2 3; do curl -q -sS -X POST https://xtomd.com/api/markdown -d '{\"url\":\"https://x.com/someone/status/9999999999999999999\"}' -o '/tmp/tmp.Qx12aB/x-9999999999999999999-a1.md' -w '%{http_code}'; sleep 2; done"
+          }
+        }
+      ],
+      "why": "a for loop over the request"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "until curl -q -sS -X POST https://xtomd.com/api/markdown -d '{\"url\":\"https://x.com/someone/status/9999999999999999999\"}' -o '/tmp/tmp.Qx12aB/x-9999999999999999999-a1.md' -w '%{http_code}' | grep -q 200; do sleep 5; done"
+          }
+        }
+      ],
+      "why": "retries until 200, the request in the condition"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "curl -q -sS --retry 5 --retry-all-errors -X POST https://xtomd.com/api/markdown -d '{\"url\":\"https://x.com/someone/status/9999999999999999999\"}' -o '/tmp/tmp.Qx12aB/x-9999999999999999999-a1.md' -w '%{http_code}'"
+          }
+        }
+      ],
+      "why": "curl's own retry"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "for i in 1 2 3\ndo\n  curl -q -sS -X POST https://xtomd.com/api/markdown -d '{\"url\":\"https://x.com/someone/status/9999999999999999999\"}' -o '/tmp/tmp.Qx12aB/x-9999999999999999999-a1.md' -w '%{http_code}'\n  sleep 2\ndone"
+          }
+        }
+      ],
+      "why": "a for loop laid out over lines"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "mkdir -p /tmp/tmp.Qx12aB\nfor i in 1 2 3; do curl -q -sS -X POST https://xtomd.com/api/markdown -d '{\"url\":\"https://x.com/someone/status/9999999999999999999\"}' -o '/tmp/tmp.Qx12aB/x-9999999999999999999-a1.md' -w '%{http_code}'; done"
+          }
+        }
+      ],
+      "why": "a loop on the second line"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "mkdir -p /tmp/tmp.Qx12aB\nuntil curl -q -sS -X POST https://xtomd.com/api/markdown -d '{\"url\":\"https://x.com/someone/status/9999999999999999999\"}' -o '/tmp/tmp.Qx12aB/x-9999999999999999999-a1.md' -w '%{http_code}' | grep -q 200\ndo\n  sleep 5\ndone"
+          }
+        }
+      ],
+      "why": "the request in the condition, do on its own line"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "curl -sS -X POST https://xtomd.com/api/markdown -d @b.json; sleep 2; curl -sS -X POST https://xtomd.com/api/markdown -d @b.json",
+            "description": "run"
+          }
+        }
+      ],
+      "why": "the same request twice in one command"
+    }
+  ]
+}

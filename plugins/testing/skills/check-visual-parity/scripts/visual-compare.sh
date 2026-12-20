@@ -8,7 +8,7 @@ esac
 MJS="$SCRIPT_DIR/visual-compare.mjs"
 PKG="$SCRIPT_DIR/package.json"
 LOCK="$SCRIPT_DIR/package-lock.json"
-PCV="$SCRIPT_DIR/../../../scripts/parse-concern-value.sh"
+PCV="${SCRIPT_DIR%/*/*/*}/scripts/parse-concern-value.sh"
 NPM_FLAGS=(--ignore-scripts --no-audit --no-fund)
 
 USAGE='usage: visual-compare.sh install [--deps-dir <base>] [--dry-run]
@@ -68,7 +68,9 @@ plugin_data_id() {
 
 checkout_root() {
   local root line
-  root="$(cd "$SCRIPT_DIR/../../../../.." && pwd)" || return 1
+  root="$SCRIPT_DIR"
+  while [[ -n "$root" && ! -f "$root/.claude-plugin/marketplace.json" ]]; do root="${root%/*}"; done
+  [[ -n "$root" ]] || return 1
   [[ -e "$root/.git" && -d "$root/.claude-plugin" && -f "$root/.gitignore" ]] || return 1
   while IFS= read -r line || [[ -n "$line" ]]; do
     line="${line%$'\r'}"

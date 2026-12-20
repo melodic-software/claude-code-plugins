@@ -20,6 +20,7 @@ from pathlib import Path
 from harness.stub_harness import (
     SOURCES,
     TOOL_OUTPUT,
+    RunEnv,
     run_adapter,
     version_gate,
     write_stub,
@@ -52,7 +53,9 @@ def make_plugin(directory: Path) -> Path:
 def run(
     *args: str, path_prefix: Path | None = None, cwd: Path | None = None
 ) -> subprocess.CompletedProcess:
-    return run_adapter(SCRIPT, "sonarjs", *args, path_prefix=path_prefix, cwd=cwd)
+    return run_adapter(
+        SCRIPT, "sonarjs", *args, env_opts=RunEnv(path_prefix=path_prefix, cwd=cwd)
+    )
 
 
 class SonarjsAdapterTests(unittest.TestCase):

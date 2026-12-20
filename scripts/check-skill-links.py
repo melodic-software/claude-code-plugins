@@ -3,7 +3,7 @@
 Usage: python3 -I scripts/check-skill-links.py <repository root>
 
 Run through scripts/check-skill-links.sh. The rules are
-.claude/rules/skill-bodies-state-current-rules.md. Report-only: exit 0 whenever it ran.
+docs/review/skills-and-agents.md. Report-only: exit 0 whenever it ran.
 """
 
 import json

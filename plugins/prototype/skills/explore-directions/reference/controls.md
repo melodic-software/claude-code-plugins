@@ -19,6 +19,12 @@ Copy config and Reset controls all read it.
   when the manifest's `placement` says so because a variant occupies the top-right. Served through
   the notes host it draws nothing, and the dock's Controls tab shows the same controls. Write no
   panel of your own beside it.
+- **On a shared interview's live tier** ([shared-interview.md](shared-interview.md)), copy
+  [controls.js](../../../notes-bridge/controls.js) whole into the build folder as its own file and
+  load it with `<script src="controls.js">`, since the live server blocks inline script. The manifest
+  stays the same element in `index.html`: a JSON data block is never executed, so the server's policy
+  does not block it. The HTML snapshot tier carries no controls: the interview frames the snapshot,
+  and the runtime draws no panel in a frame.
 - **Each default fits its control.** Besides the schema, the runtime refuses the whole manifest by
   the rules the schema's description names, such as a default the control's own field cannot
   hold or two controls sharing an id.

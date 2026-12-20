@@ -7,8 +7,8 @@ set -uo pipefail
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 S="$SCRIPT_DIR/e2e-probe.sh"
 source "$SCRIPT_DIR/../tests/lib.sh"
-# shellcheck source=../../../lib/gh-seam-test-helpers.sh
-source "$SCRIPT_DIR/../../../lib/gh-seam-test-helpers.sh"
+# shellcheck source=plugins/work-items/lib/gh-seam-test-helpers.sh
+source "${SCRIPT_DIR%/*/*/*}/lib/gh-seam-test-helpers.sh"
 
 out="$(bash "$S" --help 2>/dev/null)"
 assert_eq "--help exit 0" "0" "$?"

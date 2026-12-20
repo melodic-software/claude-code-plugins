@@ -61,7 +61,7 @@
       "default": "repo"
     },
     "find_suppress_dismissed": {
-      "description": "Whether an unattended run suppresses candidates an operator dismissed before.",
+      "description": "Whether an unattended or interactive run suppresses candidates an operator dismissed before.",
       "type": "boolean",
       "default": true
     },

@@ -1,5 +1,4 @@
 #!/usr/bin/env bash
-# Stages the k36-cart-total project with tdd_refactor_step: on in the team layer.
 set -euo pipefail
 
 bash "$(dirname "${BASH_SOURCE[0]}")/../fixtures/cart-project.sh"

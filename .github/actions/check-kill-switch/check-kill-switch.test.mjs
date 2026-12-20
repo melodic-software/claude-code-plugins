@@ -6,9 +6,11 @@ import path from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 
-import { budgetStops, checkBudget, checkKillSwitch, deferGate, main, projectionGate, startGateShare, stopNotice, writeOutputs } from "./check-kill-switch.mjs";
+import { budgetStops, checkBudget, checkKillSwitch, deferGate, main, projectionGate, resolveKillSwitchEnv, startGateShare, stopNotice, writeOutputs } from "./check-kill-switch.mjs";
 import { readOutputs } from "./fixtures/read-outputs.mjs";
 import { tempDir } from "../../../lib/test-tmp.mjs";
+import { admits } from "../../scripts/lib/gate-expression.mjs";
+import { expandOptionsJson, workflowText } from "../../scripts/lib/workflow-text.mjs";
 import { WAIT_BUDGET_SECONDS } from "../log-api-budget/rate-guard.mjs";
 
 const SCRIPT = fileURLToPath(new URL("./check-kill-switch.mjs", import.meta.url));
@@ -410,10 +412,12 @@ test("CLI with a stop-notice still writes proceed=false and exits 0, so the job 
 test("every workflow stop-notice is one quoted line using only the {why}, {reason} and {cause} fields", () => {
   let count = 0;
   for (const name of readdirSync(WORKFLOWS).filter((file) => file.endsWith(".yml"))) {
-    for (const [line] of readFileSync(path.join(WORKFLOWS, name), "utf8").matchAll(/^ +stop-notice:.*$/gm)) {
+    for (const { step } of gatesIn(name)) {
+      const raw = gateInputs(step)["stop-notice"];
+      if (raw === undefined) continue;
       count += 1;
-      const value = /^ +stop-notice: "([^"$\\]+)"$/.exec(line)?.[1];
-      assert.ok(value, `${name}: ${line.trim()} is one double-quoted line`);
+      const value = unquote(raw);
+      assert.ok(value && !/["$\\\r\n]/.test(value), `${name}: ${raw} is one safe line`);
       assert.deepEqual([...value.matchAll(/\{([^}]*)\}/g)].map((m) => m[1]).filter((field) => !["why", "reason", "cause"].includes(field)), [], `${name}: ${value}`);
     }
   }
@@ -551,32 +555,38 @@ test("a failed budget read proceeds", async () => {
 });
 
 const GATES = {
-  "pr-run-plugin-evals.yml": { "compare-prepare": "switch", "compare-record": "switch" },
+  "file-demotion-issues.yml": { "report-red-main": "switch", "push-red-main-revert": "switch", "open-red-main-revert-pr": "switch" },
+  "measure-skill-edit.yml": { "check-inputs": "start", "push-branch": "switch", publish: "switch" },
+  "_measure-skill-edit-propose.yml": { "generate-edit": "switch" },
   "pr-run-plugin-evals-leg.yml": { "run-eval": "switch" },
-  "maintenance-delete-stale-branches.yml": { "select-stale-branches": "start", delete: "switch" },
-  "maintenance-file-recurring-issues.yml": { "file-recurring-issues": "start" },
-  "maintenance-measure-skill-edit.yml": { "check-inputs": "start", "generate-edit": "switch", "push-branch": "switch", publish: "switch" },
-  "maintenance-scan-architecture.yml": { gate: "start", "file-findings": "switch" },
-  "maintenance-scan-architecture-find-leg.yml": { leg: "switch" },
-  "maintenance-tidy-code-upkeep.yml": { "select-areas": "start", "sweep-areas": "switch", "sweep-areas-subscription": "switch", "sweep-areas-fallback": "switch", "push-branches": "switch", publish: "switch" },
-  "post-merge-file-demotion-issues.yml": { "report-red-main": "switch", "push-red-main-revert": "switch", "open-red-main-revert-pr": "switch" },
-  "post-merge-test-mutation.yml": { "check-range": "start" },
+  "pr-run-plugin-evals.yml": { "compare-prepare": "switch", "compare-record": "switch" },
   "upstream-apply-changelog.yml": {
-    "select-release": "start",
-    "apply-changelog": "switch",
-    "apply-changelog-subscription": "switch",
-    "apply-changelog-fallback": "switch",
-    "verify-env-scrub": "switch",
-    "verify-env-scrub-subscription": "switch",
-    "verify-env-scrub-fallback": "switch",
-    "check-claude-function-flags": "switch",
-    "check-native-surfaces": "switch",
     "push-native-baseline": "switch",
     "publish-native-baseline": "switch",
     "push-branches": "switch",
     publish: "switch",
   },
+  "_upstream-apply-changelog-select.yml": {
+    "select-release": "start",
+  },
+  "_upstream-apply-changelog-leg.yml": {
+    "apply-changelog": "switch",
+  },
+  "_upstream-apply-changelog-scrub.yml": {
+    "verify-env-scrub": "switch",
+  },
+  "_upstream-apply-changelog-native.yml": {
+    "check-claude-function-flags": "switch",
+    "check-native-surfaces": "switch",
+  },
 };
+
+test("bespoke workflows gate entry triggers via verify-trigger.yml@main", () => {
+  for (const file of ["upstream-apply-changelog.yml", "measure-skill-edit.yml", "file-demotion-issues.yml"]) {
+    const text = readFileSync(path.join(WORKFLOWS, file), "utf8");
+    assert.match(text, /uses: melodic-software\/ci-workflows\/\.github\/workflows\/verify-trigger\.yml@main/, file);
+  }
+});
 
 const DEFER_INPUTS = {};
 const FIRST_CALL = /^ {10}budget: \$\{\{ \(inputs\.leg-gate \|\| inputs\.start-gate && \(inputs\.fallback == '' \|\| inputs\.fallback == 'credit-stop' \|\| inputs\.fallback == 'no-key'\)\) && 'true' \|\| 'false' \}\}$/m;
@@ -617,6 +627,19 @@ const kindOf = (file, job, index) => {
   return Array.isArray(kind) ? kind[index] : kind;
 };
 
+function gateInputs(step) {
+  const match = /^( +)with:\n((?:\1 {2}.*\n?)+)/m.exec(step);
+  if (!match) return {};
+  const indent = match[1].length + 2;
+  const map = {};
+  for (const [, name, value] of match[2].matchAll(new RegExp(`^ {${indent}}([\\w-]+): (.*)$`, "gm"))) {
+    map[name] = value;
+  }
+  return expandOptionsJson(map);
+}
+
+const unquote = (value) => String(value ?? "").replace(/^["']|["']$/g, "");
+
 test("every gate in the workflows is classified, and only start gates read the budget", () => {
   const seen = new Set();
   for (const file of readdirSync(WORKFLOWS).filter((name) => name.endsWith(".yml"))) {
@@ -624,24 +647,30 @@ test("every gate in the workflows is classified, and only start gates read the b
       const kind = kindOf(file, job, index);
       assert.ok(kind, `${file} ${job}: a gate this test does not classify as start or switch`);
       seen.add(`${file} ${job} ${index}`);
+      const inputs = gateInputs(step);
       if (kind === "start") {
-        assert.match(step, /^ {10}budget: "true"$/m, `${file} ${job} starts new work`);
-        assert.doesNotMatch(step, /project:/, `${file} ${job}: the projection gate is the issue lane's alone`);
+        assert.equal(unquote(inputs.budget), "true", `${file} ${job} starts new work`);
+        assert.equal(inputs.project, undefined, `${file} ${job}: the projection gate is the issue lane's alone`);
       } else if (kind === "admission") {
-        assert.match(step, /^ {10}budget: "true"$/m, `${file} ${job} stops a budget-short run before its first API call`);
-        assert.match(step, /^ {10}project: "true"$/m, `${file} ${job} projects the window before its first API call`);
-        assert.doesNotMatch(step, /^ {10}(?:defer|wait-seconds|lane):/m, `${file} ${job} reads the budget once and never waits`);
+        assert.equal(unquote(inputs.budget), "true", `${file} ${job} stops a budget-short run before its first API call`);
+        assert.equal(unquote(inputs.project), "true", `${file} ${job} projects the window before its first API call`);
+        assert.equal(inputs.defer, undefined, `${file} ${job} reads the budget once and never waits`);
+        assert.equal(inputs["wait-seconds"], undefined, `${file} ${job} reads the budget once and never waits`);
+        assert.equal(inputs.lane, undefined, `${file} ${job} reads the budget once and never waits`);
       } else if (kind === "first-call") {
         assert.match(step, FIRST_CALL, `${file} ${job} starts new work on a starting caller's first call only`);
         assert.match(step, FIRST_CALL_PROJECT, `${file} ${job} projects the window on a starting caller's first call only`);
       } else if (kind === "defer") {
         assert.match(step, DEFER_INPUTS[file], `${file} ${job} defers only the runs a later run recovers`);
-        assert.match(step, /^ {10}resolved-config: \$\{\{ runner\.temp \}\}\/defer-config\.json$/m, `${file} ${job} reads the repository's override`);
-        assert.match(step, /^ {10}defer-job: [a-z0-9-]+$/m, `${file} ${job} names its horizon key`);
-        assert.doesNotMatch(step, /^ {10}defer-minutes:/m, `${file} ${job} reads its horizon from the config`);
-        assert.doesNotMatch(step, /budget:|project:/, `${file} ${job} reads no start-gate floor`);
+        assert.equal(unquote(inputs["resolved-config"]), "${{ runner.temp }}/defer-config.json", `${file} ${job} reads the repository's override`);
+        assert.match(unquote(inputs["defer-job"]), /^[a-z0-9-]+$/, `${file} ${job} names its horizon key`);
+        assert.equal(inputs["defer-minutes"], undefined, `${file} ${job} reads its horizon from the config`);
+        assert.equal(inputs.budget, undefined, `${file} ${job} reads no start-gate floor`);
+        assert.equal(inputs.project, undefined, `${file} ${job} reads no start-gate floor`);
       } else {
-        assert.doesNotMatch(step, /budget:|project:|^ {10}defer/m, `${file} ${job} checks the switches only`);
+        assert.equal(inputs.budget, undefined, `${file} ${job} checks the switches only`);
+        assert.equal(inputs.project, undefined, `${file} ${job} checks the switches only`);
+        assert.equal(inputs.defer, undefined, `${file} ${job} checks the switches only`);
       }
     }
   }
@@ -656,7 +685,8 @@ test("only defer gates defer, and no CI Status gate does", () => {
   const deferring = [];
   for (const file of readdirSync(WORKFLOWS).filter((name) => name.endsWith(".yml"))) {
     for (const { job, step } of gatesIn(file)) {
-      if (/^ {10}defer(?:-minutes)?:/m.test(step)) deferring.push(`${file} ${job}`);
+      const inputs = gateInputs(step);
+      if (inputs.defer !== undefined || inputs["defer-minutes"] !== undefined) deferring.push(`${file} ${job}`);
     }
   }
   const expected = Object.entries(GATES).flatMap(([file, jobs]) => Object.entries(jobs).filter(([, kind]) => kindsOf(kind).includes("defer")).map(([job]) => `${file} ${job}`));
@@ -702,7 +732,7 @@ const budgetJobs = () =>
 
 test("budget jobs are found", () => {
   const jobs = budgetJobs();
-  assert.ok(jobs.length >= 7, `${jobs.length} budget jobs`);
+  assert.ok(jobs.length >= 2, `${jobs.length} budget jobs`);
   for (const { file, job, steps } of jobs) {
     assert.ok(steps?.some((step) => KILL_STEP.test(step)), `${file} ${job}: its steps hold the gate`);
   }
@@ -772,13 +802,20 @@ test("the budget-stop reading of a step condition", () => {
 });
 
 test("every budget job checks out log-api-budget beside the gate", () => {
-  for (const { file, job, steps } of budgetJobs()) {
+  const jobs = budgetJobs();
+  assert.ok(jobs.length > 0, "at least one budget job exists");
+  for (const { file, job, steps } of jobs) {
     const gate = steps.find((step) => KILL_STEP.test(step));
+    if (/uses:\s*\$\/\.github\/actions\/check-kill-switch\b/.test(gate)) {
+      continue;
+    }
     const root = /uses:\s*\.\/(.*?)\.github\/actions\/check-kill-switch/.exec(gate)?.[1]?.replace(/\/$/, "") ?? "";
     const checkout = steps.find((step) => /uses: actions\/checkout@/.test(step) && (/^ {10}path: (.*)$/m.exec(step)?.[1]?.trim() ?? "") === root);
     assert.ok(checkout, `${file} ${job}: a checkout at "${root}" holds the gate`);
     const sparse = /^ {10}sparse-checkout: \|\n((?: {12}.*\n?)+)/m.exec(checkout)?.[1];
-    if (sparse === undefined) continue;
+    if (sparse === undefined) {
+      continue;
+    }
     const covers = sparse
       .split("\n")
       .map((entry) => entry.trim().replace(/^\//, "").replace(/\/\**$/, ""))
@@ -848,8 +885,8 @@ test("no remaining workflow gate passes wait-seconds", () => {
   const waiting = [];
   for (const file of readdirSync(WORKFLOWS).filter((name) => name.endsWith(".yml"))) {
     for (const [job, steps] of Object.entries(stepsByJob(file))) {
-      const gate = steps.find((step) => KILL_STEP.test(step) && /^ {10}wait-seconds:/m.test(step));
-      if (gate) waiting.push({ file, job, seconds: /^ {10}wait-seconds: "?(\d+)"?$/m.exec(gate)?.[1] });
+      const gate = steps.find((step) => KILL_STEP.test(step) && gateInputs(step)["wait-seconds"] !== undefined);
+      if (gate) waiting.push({ file, job, seconds: unquote(gateInputs(gate)["wait-seconds"]) });
     }
   }
   assert.deepEqual(waiting, []);
@@ -913,4 +950,54 @@ test("output values cannot inject a second output line", () => {
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
+});
+
+test("maintenance reusable callers enforce fail-closed kill switches before invoking remote workflows", () => {
+  for (const [name, job] of [
+    ["maintenance-delete-stale-branches.yml", "delete-stale-branches"],
+    ["maintenance-file-recurring-issues.yml", "file-recurring-issues"],
+  ]) {
+    const cond = workflowText(readFileSync(path.join(WORKFLOWS, name), "utf8")).jobIf(job);
+    assert.equal(admits(cond, { github: { ref: "refs/heads/main" }, vars: { AUTOMATION_LANES_ENABLED: "true", AUTOMATION_LANES_REPO_ENABLED: "true" } }), true, `${name} runs when main + both switches true`);
+    assert.equal(admits(cond, { github: { ref: "refs/heads/main" }, vars: { AUTOMATION_LANES_ENABLED: "true" } }), false, `${name} stops when repo switch unset`);
+    assert.equal(admits(cond, { github: { ref: "refs/heads/main" }, vars: { AUTOMATION_LANES_REPO_ENABLED: "true" } }), false, `${name} stops when org switch unset`);
+    assert.equal(admits(cond, { github: { ref: "refs/heads/main" }, vars: { AUTOMATION_LANES_ENABLED: "false", AUTOMATION_LANES_REPO_ENABLED: "true" } }), false, `${name} stops when org switch false`);
+    assert.equal(admits(cond, { github: { ref: "refs/heads/feat" }, vars: { AUTOMATION_LANES_ENABLED: "true", AUTOMATION_LANES_REPO_ENABLED: "true" } }), false, `${name} stops off main`);
+  }
+});
+
+test("options-json dual-read merges non-secret options, preserves explicit legacy precedence, and forbids token", () => {
+  const merged = resolveKillSwitchEnv({
+    BUDGET_CHECK: "false",
+    BASE_PATH: ".base",
+    OPTIONS_JSON: JSON.stringify({
+      value: "true",
+      "repo-value": "true",
+      budget: true,
+      "stop-notice": "stopped",
+      lane: "measure-skill-edit",
+      "base-path": ".custom",
+    }),
+  });
+  assert.equal(merged.KILL_SWITCH_VALUE, "true");
+  assert.equal(merged.REPO_KILL_SWITCH_VALUE, "true");
+  assert.equal(merged.BUDGET_CHECK, "true");
+  assert.equal(merged.STOP_NOTICE, "stopped");
+  assert.equal(merged.LANE, "measure-skill-edit");
+  assert.equal(merged.BASE_PATH, ".custom");
+
+  const legacyWins = resolveKillSwitchEnv({
+    KILL_SWITCH_VALUE: "false",
+    OPTIONS_JSON: JSON.stringify({ value: "true", "repo-value": "true" }),
+  });
+  assert.equal(legacyWins.KILL_SWITCH_VALUE, "false");
+  assert.equal(legacyWins.REPO_KILL_SWITCH_VALUE, "true");
+
+  assert.throws(() => resolveKillSwitchEnv({ OPTIONS_JSON: JSON.stringify({ token: "ghs_secret" }) }), /Secret input "token"/);
+  assert.throws(() => resolveKillSwitchEnv({ OPTIONS_JSON: "[]" }), /JSON object/);
+  assert.throws(() => resolveKillSwitchEnv({ OPTIONS_JSON: "not-json" }));
+
+  const cli = runCli({ OPTIONS_JSON: JSON.stringify({ value: "true", "repo-value": "true" }) });
+  assert.equal(cli.status, 0);
+  assert.deepEqual(cli.outputs, { proceed: "true", reason: "ok", cause: "ok", reset: "" });
 });

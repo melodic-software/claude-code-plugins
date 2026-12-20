@@ -32,7 +32,7 @@ Run every block below that waits (a `sleep` loop) in the background, with the Ba
 - [Merge after AI review](#merge-after-ai-review)
 - [Confirm queue entry](#confirm-queue-entry)
 - [Latest run on the default branch](#latest-run-on-the-default-branch)
-- [Delete the event subscriptions of a merged or closed PR](#delete-the-event-subscriptions-of-a-merged-or-closed-pr)
+- [Delete the event subscriptions of merged and closed PRs](#delete-the-event-subscriptions-of-merged-and-closed-prs)
 
 ## Re-check checks and comments before merge
 
@@ -413,14 +413,17 @@ gh run list -R <owner>/<repo> --branch "$DEFAULT_BRANCH" --limit 1 --json conclu
   --jq '.[0] | "\(.conclusion): \(.displayTitle)"'
 ```
 
-## Delete the event subscriptions of a merged or closed PR
+## Delete the event subscriptions of merged and closed PRs
 
-Once the PR reads `MERGED` or `CLOSED`, list the subscriptions whose resource is its URL:
+List the event subscriptions, on every repository, whose pull request is merged or closed:
 
 ```bash
-gh event subscription list --limit 100 --json id,resourceUrl \
-  --jq '.[] | select(.resourceUrl == "https://github.com/<owner>/<repo>/pull/<n>") | .id'
+bash "<skill-dir>/scripts/terminal-pr-subscriptions.sh"
 ```
+
+It prints one subscription ID per line and deletes nothing. It never prints the subscription of an
+open pull request or of one whose state did not read. When it exits non-zero, report its stderr
+line and go on: every subscription expires within 24 hours (`gh event subscription --help`).
 
 Delete each ID it prints with its own literal command, one per call, never a loop, script or
 variable, so the permission check sees each one:
@@ -429,5 +432,5 @@ variable, so the permission check sees each one:
 gh event subscription delete <id>
 ```
 
-Deleting stops only that PR's events and frees a place under the account's subscription limit; a
-subscription left in place expires on its own (`gh event subscription --help`).
+Deleting stops only that subscription's events and frees a place under the account's subscription
+limit.

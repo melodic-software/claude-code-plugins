@@ -574,8 +574,9 @@ for (const signal of ["SIGINT", "SIGTERM"] satisfies NodeJS.Signals[]) {
 const [dot, pid, signal, graph] = process.argv.slice(1);
 setTimeout(() => process.exit(1), 30_000).unref();
 const target = Number(String(pid).trim());
-if (!Number.isInteger(target) || target <= 0 || target === process.pid || target === process.ppid)
+if (!Number.isInteger(target) || target <= 0 || target === process.pid || target === process.ppid) {
   process.exit(1);
+}
 fs.open(dot, "w", (error, fd) => {
   process.kill(target, signal);
   fs.writeSync(fd, fs.readFileSync(graph));

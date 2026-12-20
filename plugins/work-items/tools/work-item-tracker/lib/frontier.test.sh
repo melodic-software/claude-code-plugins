@@ -42,8 +42,8 @@ REMAPPED='{
   ]
 }'
 IDS="$(frontier_ids true "do-not-auto-pick" <<<"$REMAPPED")"
-assert_eq "autonomous frontier drops the configured remap, not the stale default" \
-  "github:o/r#1,github:o/r#5" "$IDS"
+assert_eq "autonomous frontier drops the configured remap and the default human-gated label" \
+  "github:o/r#1" "$IDS"
 
 EMPTY='{"schema_version":"1.0","items":[]}'
 COUNT="$(frontier_count false <<<"$EMPTY")"
@@ -168,6 +168,41 @@ IDS="$(frontier_ids false <<<"$STATUS")"
 assert_eq "default frontier still surfaces needs-owner-decision, needs-info and needs-spec items" \
   "github:o/r#1,github:o/r#9,github:o/r#10,github:o/r#11" "$IDS"
 
+CASED='{"schema_version":"1.0","items":[
+  {"id":"github:o/r#1","state":"open","assignees":[],"labels":["agent-ready"],"blocked_by_count":0},
+  {"id":"github:o/r#2","state":"open","assignees":[],"labels":["Needs-Human"],"blocked_by_count":0},
+  {"id":"github:o/r#3","state":"open","assignees":[],"labels":["NEEDS-OWNER-DECISION"],"blocked_by_count":0},
+  {"id":"github:o/r#4","state":"open","assignees":[],"labels":["Provenance: Untrusted"],"blocked_by_count":0},
+  {"id":"github:o/r#5","state":"open","assignees":[],"labels":["Session-Owned"],"blocked_by_count":0}]}'
+IDS="$(frontier_ids true <<<"$CASED")"
+assert_eq "autonomous frontier drops hold labels in any letter case" "github:o/r#1" "$IDS"
+for auto in true false; do
+  for labels in '"needs-human"' 7 '{"needs-human":true}' '{"a":"needs-human"}'; do
+    if OUT="$(wit_filter_frontier "$auto" <<<'{"schema_version":"1.0","items":[
+      {"id":"github:o/r#1","state":"open","assignees":[],"labels":'"$labels"',"blocked_by_count":0}]}' 2>/dev/null)"; then
+      fail "frontier lists nothing when an adapter's labels are no list (autonomous $auto, $labels)" "failure" "$OUT"
+    else
+      pass "frontier lists nothing when an adapter's labels are no list (autonomous $auto, $labels)"
+    fi
+  done
+done
+IDS="$(WIT_WAYFIND_PREFIX=Map: frontier_ids false <<<'{"schema_version":"1.0","items":[
+  {"id":"github:o/r#1","state":"open","assignees":[],"labels":["a"],"blocked_by_count":0},
+  {"id":"github:o/r#2","state":"open","assignees":[],"labels":["map: task"],"blocked_by_count":0},
+  {"id":"github:o/r#3","state":"open","assignees":[],"labels":["MAP: task"],"blocked_by_count":0}]}')"
+assert_eq "frontier drops the wayfind prefix in any letter case" "github:o/r#1" "$IDS"
+IDS="$(WIT_SESSION_OWNED_LABEL=agent-session frontier_ids true <<<'{"schema_version":"1.0","items":[
+  {"id":"github:o/r#1","state":"open","assignees":[],"labels":["agent-ready"],"blocked_by_count":0},
+  {"id":"github:o/r#2","state":"open","assignees":[],"labels":["Agent-Session"],"blocked_by_count":0}]}')"
+assert_eq "autonomous frontier drops a remapped session-owned label in any letter case" "github:o/r#1" "$IDS"
+IDS="$(WIT_SESSION_OWNED_LABEL=Mine WIT_HOLD_LABELS_JSON='["On Hold"]' frontier_ids true Human-Review Spec-Map <<<'{"schema_version":"1.0","items":[
+  {"id":"github:o/r#1","state":"open","assignees":[],"labels":["agent-ready"],"blocked_by_count":0},
+  {"id":"github:o/r#2","state":"open","assignees":[],"labels":["mine"],"blocked_by_count":0},
+  {"id":"github:o/r#3","state":"open","assignees":[],"labels":["spec-map"],"blocked_by_count":0},
+  {"id":"github:o/r#4","state":"open","assignees":[],"labels":["on hold"],"blocked_by_count":0},
+  {"id":"github:o/r#5","state":"open","assignees":[],"labels":["human-review"],"blocked_by_count":0}]}')"
+assert_eq "autonomous frontier drops labels configured in another letter case" "github:o/r#1" "$IDS"
+
 SCOPED='{"schema_version":"1.0","items":[
   {"id":"github:o/r#7","state":"open","assignees":[],"labels":["work-class: scoped"],"blocked_by_count":0}]}'
 COUNT="$(frontier_count true <<<"$SCOPED")"
@@ -185,8 +220,8 @@ STATUSED='{"schema_version":"1.0","items":[
   {"id":"github:o/r#4","state":"open","assignees":[],"labels":["agent-ready"],"blocked_by_count":0,"status":"needs-spec"},
   {"id":"github:o/r#5","state":"open","assignees":[],"labels":[],"blocked_by_count":0,"status":"ready"},
   {"id":"github:o/r#6","state":"open","assignees":[],"labels":["needs-reporter-info"],"blocked_by_count":0,"status":"agent-ready"}]}'
-assert_eq "on field storage a field hold holds and a hold label holds nothing" \
-  "github:o/r#1,github:o/r#3,github:o/r#5,github:o/r#6" "$(frontier_ids true <<<"$STATUSED")"
+assert_eq "on field storage a field hold holds, and a hold label holds only when the field is unset" \
+  "github:o/r#1,github:o/r#5,github:o/r#6" "$(frontier_ids true <<<"$STATUSED")"
 assert_eq "the default frontier ignores status" "6" "$(frontier_count false <<<"$STATUSED")"
 
 MIRRORED='{"schema_version":"1.0","items":[
@@ -210,6 +245,23 @@ assert_eq "configured hold lists and wayfind prefix decide the autonomous fronti
   "github:o/r#1,github:o/r#3,github:o/r#6" \
   "$(WIT_HOLD_LABELS_JSON='["on hold"]' WIT_HOLD_STATES_JSON='["parked"]' \
     WIT_WAYFIND_PREFIX='map:' frontier_ids true <<<"$CONFIGURED")"
+
+GATED_FIELD='{"schema_version":"1.0","items":[
+  {"id":"github:o/r#1","state":"open","assignees":[],"labels":["needs-human","gated"],"blocked_by_count":0,"status":"agent-ready"}]}'
+assert_eq "on field storage neither human-gated name holds as a label" \
+  "github:o/r#1" "$(frontier_ids true gated <<<"$GATED_FIELD")"
+
+UNSET='{"schema_version":"1.0","items":[
+  {"id":"github:o/r#1","state":"open","assignees":[],"labels":["needs-human"],"blocked_by_count":0,"status":null},
+  {"id":"github:o/r#2","state":"open","assignees":[],"labels":["needs-spec"],"blocked_by_count":0,"status":null},
+  {"id":"github:o/r#3","state":"open","assignees":[],"labels":["agent-ready"],"blocked_by_count":0,"status":null}]}'
+assert_eq "an unset field status leaves the labels to decide the hold" \
+  "github:o/r#3" "$(frontier_ids true <<<"$UNSET")"
+UNSET_REMAPPED='{"schema_version":"1.0","items":[
+  {"id":"github:o/r#1","state":"open","assignees":[],"labels":["gated"],"blocked_by_count":0,"status":null},
+  {"id":"github:o/r#2","state":"open","assignees":[],"labels":["area: ci"],"blocked_by_count":0,"status":null}]}'
+assert_eq "an unset field status is held by the remapped human-gated label alone" \
+  "github:o/r#2" "$(frontier_ids true gated <<<"$UNSET_REMAPPED")"
 
 LABELED='{"schema_version":"1.0","truncated":true,"items":[
   {"id":"github:o/r#1","labels":["area: ci"]},

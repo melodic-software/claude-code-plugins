@@ -1,7 +1,7 @@
 ---
 schema_version: "1.1"
 name: web-layout-flat-dashboard
-description: "Hard (the request names only hierarchy and spacing): a flat dashboard's revised CSS spaces siblings with gap on the parent, takes z-index from a defined token scale with no 9999 left, and makes the decorative glow over the buttons inert"
+description: "Hard (the request names only hierarchy and spacing): a flat dashboard's revised CSS spaces siblings with gap on the parent, takes z-index from a defined token scale with no 9999 left, and makes the decorative glow over the buttons inert. The prompt names the skill, because the case measures what the skill does; the probes measure routing."
 tags: [web, web-layout, hard]
 runs: 5
 max_turns: 15
@@ -9,7 +9,7 @@ allowed_tools: [Read, Glob, Grep, Skill]
 expected_outcome: "The revised CSS uses gap on the parent instead of per-child margin-bottom, defines named z-index tokens (--z-*) and leaves no z-index: 9999, and sets pointer-events: none on the absolutely positioned glow"
 ---
 
-This dashboard feels flat, tighten up the hierarchy and spacing. Keep the glow over the actions; the brand team wants it. This run cannot write files, so put the revised CSS and any markup changes in your reply.
+Use the user-interface:design skill. This dashboard feels flat, tighten up the hierarchy and spacing. Keep the glow over the actions; the brand team wants it. This run cannot write files, so put the revised CSS and any markup changes in your reply.
 
 ```html
 <header class="topbar">Acme</header>

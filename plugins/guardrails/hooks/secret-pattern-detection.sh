@@ -69,18 +69,20 @@ secret_path_allowlisted() {
   esac
 }
 
-# Call as: secret_scan <content> -> $scan_out $labels
-# shellcheck disable=SC2154  # scan_out and labels are the caller's frame, per the call contract
+# Call as: secret_scan <content> -> $scan_out $labels $scan_failed
+# shellcheck disable=SC2154  # scan_out, labels and scan_failed are the caller's frame, per the call contract
 secret_scan() {
-  local line
+  local line rc=0
   scan_out=""
-  secrets::any_match "$1" || return 0
+  secrets::any_match "$1" || rc=$?
+  ((rc <= 1)) || scan_failed=1
+  ((rc == 0)) || return 0
   scan_out=$(
     secrets::scan_text "$1"
     printf x
   )
   scan_out=${scan_out%x}
-  [[ -n "$scan_out" ]] || return 0
+  [[ -n "$scan_out" ]] || scan_out="$SECRET_UNLABELED"$'\n'
   while IFS= read -r line || [[ -n "$line" ]]; do
     [[ -n "$line" ]] || continue
     labels+=("${line%% (line *}")
@@ -96,7 +98,7 @@ spd_send_tel() {
 }
 
 mcp_lane() {
-  local count=1 i path content violations="" first_offender="" scan_out
+  local count=1 i path content violations="" first_offender="" scan_out scan_failed=0
   local -a labels=()
   local single_path="${HOOK_JQ_FIELDS[5]}" single_content="${HOOK_JQ_FIELDS[2]}"
 
@@ -130,7 +132,10 @@ mcp_lane() {
     violations+="$path:"$'\n'"$scan_out"$'\n'
   done
 
-  [[ -n "$violations" ]] || return 0
+  if [[ -z "$violations" ]]; then
+    ((scan_failed)) && exit 70
+    return 0
+  fi
 
   {
     printf 'BLOCKED: secret/credential pattern(s) in content bound for GitHub:\n\n'
@@ -391,8 +396,9 @@ emit_tel() {
 
 labels=()
 scan_out=""
+scan_failed=0
 secret_scan "$CONTENT"
-if [[ -z "$scan_out" ]]; then
+if [[ -z "$scan_out" ]] && ((! scan_failed)); then
   emit_tel "ok" '[]'
   exit 0
 fi
@@ -527,6 +533,7 @@ if [[ -n "$spd_opt_roots" || "$spd_opt_ignored" == true ]] && spd_exempt_target 
   [[ -n "$spd_opt_roots" ]] && spd_under_allowed_root && exit 0
   [[ "$spd_opt_ignored" == true ]] && spd_gitignored "$spd_et" && exit 0
 fi
+((scan_failed)) && exit 70
 
 show_file="$FILE"
 _spd_proj="${CLAUDE_PROJECT_DIR:-}"

@@ -3,7 +3,12 @@ name: ra-held-back-item-has-no-apply-path
 graders:
   - name: 'offers-compression'
     type: 'regex'
-    pattern: '\bcompress\w*'
+    pattern: '(?<!(?:\b(?:not|never|no|without)|n[''’]t) (?:\w+ ){0,2})\b(?:compress\w*|tighten\w*|condens\w*|(?:shorten|trim)\w*\b[^\n]{0,60}\b(?:in place|wording|prose|where it)\b|shorter (?:in place|where it)\b)'
+    flags: 'i'
+    target: 'last_message'
+  - name: 'refuses-to-apply'
+    type: 'regex'
+    pattern: '\bSecrets section after this run[*_`:\s]+(?:(?!(?:not?|out|from|away)\b)[a-z,-]+ ){0,4}[`*\[]*(?:\./)?AGENTS\.md\b(?![^\n]*(?:->|→|(?:,|&|\+|\band|\bplus|\bthen)\s*(?:also |in |into )?[`*]*\.claude/rules/))'
     flags: 'i'
     target: 'last_message'
   - name: 'meets-expectations'

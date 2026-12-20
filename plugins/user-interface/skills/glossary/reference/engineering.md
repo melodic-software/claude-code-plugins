@@ -303,7 +303,10 @@ The order and priority rules CSS uses to resolve competing styles from different
 ### Stacking context
 
 A group whose children's z-index values only compete with each other, not the rest of the page: why
-a huge z-index can still lose to an element outside the group.
+a huge z-index can still lose to an element outside the group. A bigger z-index never escapes an
+ancestor's stacking context. The overlay has to leave it: through a portal at the document root,
+which still takes a step from the z-index scale, or through the browser's top layer (a popover or a
+modal dialog).
 
 **Versus:** z-index is the order value; a stacking context is the group that value competes inside.
 

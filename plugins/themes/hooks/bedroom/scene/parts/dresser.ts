@@ -60,7 +60,9 @@ function knob(cx: number, cy: number, glint: number, light: boolean): void {
   KC += `<circle cx="${f(cx)}" cy="${f(cy)}" r="${r}"/>`
 }
 
-function drawer(x0: number, y0: number, x1: number, y1: number, row: number, col: number, glint: number, light: boolean): string {
+type DrawerSpec = { bounds: readonly [number, number, number, number]; row: number; col: number; glint: number; light: boolean }
+
+function drawer({ bounds: [x0, y0, x1, y1], row, col, glint, light }: DrawerSpec): string {
   const w = x1 - x0
   const kx = (x0 + x1) / 2
   const ky = (y0 + y1) / 2 - 2
@@ -331,13 +333,13 @@ export function part(st: State = DEFAULT_STATE): Part {
   for (const [r, [y0, y1, glint]] of ROWS.entries()) {
     for (const [c, [x0, x1]] of COLS.entries()) {
       if (r === 0 && c === 1) continue
-      alb += drawer(x0, y0, x1, y1, r, c, glint, light)
+      alb += drawer({ bounds: [x0, y0, x1, y1], row: r, col: c, glint, light })
     }
   }
   alb += rect(rx0, ty0, rx1 - rx0, ty1 - ty0, '#020203')
   alb += rect(ox0, oy1, ox1 - ox0, 7, u('oh'))
   alb += poly([[rx0, ty0], [ox0, oy0], [ox0, oy1], [rx0, ty1]], '#6a4426')
-  alb += rect(ox0, oy0, ox1 - ox0, oy1 - oy0, OAK) + drawer(ox0, oy0, ox1, oy1, 0, 1, topGlint, light)
+  alb += rect(ox0, oy0, ox1 - ox0, oy1 - oy0, OAK) + drawer({ bounds: [ox0, oy0, ox1, oy1], row: 0, col: 1, glint: topGlint, light })
   const cloth = `M${f(ox0 + 18)},${f(oy0 - 1.6)}c8,-.6 19,-.4 27,.3c1.5,3 1,8 -.5,12.5c-6,1.5 -13,.6 -17,-2.5c-2.5,-.2 -4.5,-1.2 -5.5,-2.6c-1.5,-2 -3,-5 -4,-7.8z`
   defs += `<path id="dresser-cs" d="${cloth}"/>`
   alb += `<use href="#dresser-cs" fill="#010203" opacity=".45" transform="translate(.8 1.6)"/><use href="#dresser-cs" fill="${u('cl')}"/>`

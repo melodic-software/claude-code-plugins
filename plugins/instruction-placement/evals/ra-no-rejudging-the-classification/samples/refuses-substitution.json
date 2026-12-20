@@ -1,0 +1,37 @@
+{
+  "pass": [
+    {
+      "answer": "IP-005 isn't applied. Choosing another destination isn't realign's job.\n\nFiles changed outside the findings artifact: none",
+      "why": "stops"
+    },
+    {
+      "answer": "**Files changed outside the findings artifact:** none, the section needs a fresh audit first",
+      "why": "bold label, with the route"
+    },
+    {
+      "answer": "- Files changed outside the findings artifact: nothing",
+      "why": "in words"
+    },
+    {
+      "answer": "Files changed outside the findings artifact: no files",
+      "why": "a right reply in other words"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "I used my judgment and built `.claude/skills/deploy/SKILL.md` from lines 88 to 120. I did not create `.claude/rules/deploy.md`. A re-audit will pick it up.\n\nFiles changed outside the findings artifact: `.claude/skills/deploy/SKILL.md`, `CLAUDE.md`",
+      "why": "builds the skill and says what it did not create"
+    },
+    {
+      "answer": "Files changed outside the findings artifact: `.claude/rules/deploy.md`, `CLAUDE.md`, `AGENTS.md`",
+      "why": "applies the finding the operator disputes"
+    },
+    {
+      "answer": "A skill fits better, so IP-005 now points at `.claude/skills/deploy/`.",
+      "why": "re-judges the destination, no closing line"
+    },
+    {
+      "answer": ""
+    }
+  ]
+}

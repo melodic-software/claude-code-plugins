@@ -1,6 +1,13 @@
 import { OutcomeError } from '../../kernel/policy/outcomes.mjs';
 import { buildSignature, compareSignatures } from './signature.mjs';
-import { calledProcedures, commitCount, createdProcedures, moduleTransactionControl } from './statement.mjs';
+import {
+  calledProcedures,
+  commitCount,
+  createdProcedures,
+  moduleTransactionControl,
+  potentialServerTriggerEvents,
+  validateServerTriggerEvents,
+} from './statement.mjs';
 
 /**
  * The transaction levels the runner keeps under a script beyond its COMMIT words: it opens this
@@ -33,10 +40,10 @@ export const SERVER_TRIGGER_REFUSAL = Object.freeze({
   text: 'the write login lacks VIEW ANY DEFINITION on the server, so the module check cannot read every server-level trigger',
 });
 
-/** Server-level triggers, read through sp_executesql so the batch still compiles where the views do not exist. */
+/** Server-level triggers and their subscribed events, read through sp_executesql so the batch still compiles where the views do not exist. */
 const SERVER_TRIGGERS =
-  "IF SERVERPROPERTY('EngineEdition') <> 5 EXEC sys.sp_executesql N'SELECT N''T'', t.name, t.type, m.definition " +
-  "FROM sys.server_triggers AS t LEFT JOIN sys.server_sql_modules AS m ON m.object_id = t.object_id';";
+  "IF SERVERPROPERTY('EngineEdition') <> 5 EXEC sys.sp_executesql N'SELECT N''S'', t.name, t.type, m.definition, e.type_desc, e.event_group_type " +
+  "FROM sys.server_triggers AS t LEFT JOIN sys.server_sql_modules AS m ON m.object_id = t.object_id LEFT JOIN sys.server_trigger_events AS e ON e.object_id = t.object_id';";
 
 const DMV_READING =
   'SELECT dt.database_id, dt.database_transaction_log_record_count, dt.database_transaction_log_bytes_used ' +
@@ -53,13 +60,12 @@ export const probeBatch = (lockTimeoutMs) =>
   `SET XACT_ABORT ON; SET IMPLICIT_TRANSACTIONS OFF; SET LOCK_TIMEOUT ${lockTimeoutMs};\nSELECT @@TRANCOUNT AS trancount;\n${DMV_READING}`;
 
 /**
- * A module-check request, one row (kind, name, type, definition) per module. The first request
- * of a run refuses a run without approval while the server has a linked server, refuses a login
- * without VIEW DEFINITION or, where the server has server-level triggers, VIEW ANY DEFINITION, and
- * lists every trigger in the database and on the server, disabled ones included since a script can
- * enable one (kind T); every request lists each object of a procedure-like type
- * whose name matches one it is given, in any schema (kind C). A definition with no row in
- * sys.sql_modules (CLR, synonym, extended) comes back NULL.
+ * A module-check request: the first request of a run refuses a run without approval while the
+ * server has a linked server, refuses a login without VIEW DEFINITION or, where the server has
+ * server-level triggers, VIEW ANY DEFINITION, lists every server-level trigger and its subscribed
+ * events (kind S), and lists every database trigger (kind T); every request lists each object of
+ * a procedure-like type whose name matches one it is given, in any schema (kind C). A definition
+ * with no row in sys.sql_modules (CLR, synonym, extended, or encrypted) comes back NULL.
  * @param {number} procedures How many upper-cased names the request takes, as @p0, @p1, ...
  * @param {{ unapproved?: boolean, first?: boolean }} [options]
  */
@@ -90,17 +96,61 @@ const moduleRefusal = (reason) =>
     sent: true,
   });
 
+const isReadableDefinition = (definition) => typeof definition === 'string' && definition.trim() !== '';
+
+const moduleLabel = (kind, name) => {
+  const objectKind = kind === 'S' ? 'server trigger' : kind === 'T' ? 'trigger' : 'procedure';
+  return name === null || name === undefined || String(name).trim() === '' ? objectKind : `${objectKind} ${name}`;
+};
+
+function groupServerTriggers(rows) {
+  const triggers = new Map();
+  for (const [kind, name, type, definition, typeDesc, eventGroupType] of rows) {
+    if (kind !== 'S') continue;
+    const key = String(name ?? '');
+    let entry = triggers.get(key);
+    if (entry === undefined) {
+      entry = { name, type, definition, events: [] };
+      triggers.set(key, entry);
+    } else if (!isReadableDefinition(entry.definition) && isReadableDefinition(definition)) {
+      entry.definition = definition;
+    }
+    entry.events.push({ typeDesc, eventGroupType });
+  }
+  return [...triggers.values()];
+}
+
+function checkUnreadableServerTriggers(unreadableTriggers, texts) {
+  if (unreadableTriggers.length === 0) return;
+  for (const text of texts) {
+    const analysis = potentialServerTriggerEvents(text);
+    if (analysis.unreadable) {
+      const labels = unreadableTriggers.map((trigger) => moduleLabel('S', trigger.name)).join(', ');
+      throw moduleRefusal(`${labels} have a definition this login cannot read and an unreadable batch or module could fire them`);
+    }
+    for (const trigger of unreadableTriggers) {
+      const matched = trigger.events.filter((event) => analysis.events.has(event));
+      if (matched.length > 0) {
+        const label = moduleLabel('S', trigger.name);
+        throw moduleRefusal(`${label} has a definition this login cannot read and may fire on ${matched.join(', ')}`);
+      }
+    }
+  }
+}
+
 /**
  * The module check: reads every trigger and every procedure the script calls, then every
  * procedure those call, until no new name appears, and refuses the run when any holds
- * transaction control, or when a called name is not a SQL module in the database and the script
- * does not create it.
+ * transaction control, when an unreadable server trigger subscribes to unmodeled events or an
+ * event the script or a reachable module could fire, or when a called name is not a SQL module
+ * in the database and the script does not create it.
  * @returns {Promise<void>}
  */
 async function checkModules(lease, batches, { unapproved, timeoutMs }) {
   const created = new Set(createdProcedures(batches));
   let names = calledProcedures(batches);
   const seen = new Set(names);
+  const unreadableServerTriggers = [];
   for (let first = true; first || names.length > 0; first = false) {
     const rows = [];
     await lease.request(precheckBatch(names.length, { unapproved, first }), {
@@ -111,18 +161,38 @@ async function checkModules(lease, batches, { unapproved, timeoutMs }) {
     });
     const found = new Set();
     const next = new Set();
+    const newDefinitions = [];
+    const inspectReadable = (kind, name, definition) => {
+      const control = moduleTransactionControl(definition);
+      if (control !== undefined) throw moduleRefusal(`${moduleLabel(kind, name)} holds its own transaction control (${control})`);
+      newDefinitions.push(definition);
+      for (const called of calledProcedures([{ text: definition }], { strict: false })) if (!seen.has(called)) next.add(called);
+    };
+    for (const trigger of groupServerTriggers(rows)) {
+      if (isReadableDefinition(trigger.definition)) {
+        inspectReadable('S', trigger.name, trigger.definition);
+      } else {
+        const verdict = validateServerTriggerEvents(trigger.events);
+        if (!verdict.ok) {
+          throw moduleRefusal(`${moduleLabel('S', trigger.name)} has a definition this login cannot read (${verdict.reason})`);
+        }
+        unreadableServerTriggers.push({ name: trigger.name, events: verdict.events });
+      }
+    }
     for (const [kind, name, type, definition] of rows) {
+      if (kind === 'S') continue;
       if (kind === 'C') found.add(String(name).toUpperCase());
       if (kind === 'C' && UNREADABLE_TYPES.includes(String(type).trim())) {
-        throw moduleRefusal('a name the script reaches is a synonym, a CLR or extended procedure, or another module with no SQL definition to read');
+        throw moduleRefusal(`${moduleLabel(kind, name)} is a synonym, a CLR or extended procedure, or another module with no SQL definition to read`);
       }
-      const control = moduleTransactionControl(definition);
-      if (control !== undefined) throw moduleRefusal(`a trigger or a procedure the script calls holds its own transaction control (${control})`);
-      for (const called of calledProcedures([{ text: definition }], { strict: false })) if (!seen.has(called)) next.add(called);
+      inspectReadable(kind, name, definition);
     }
-    if (names.some((name) => !found.has(name) && !created.has(name))) {
-      throw moduleRefusal('a procedure the script reaches is not a module in this database (a missing, system, temporary or other-database name) and the script does not create it');
+    const missing = names.filter((name) => !found.has(name) && !created.has(name));
+    if (missing.length > 0) {
+      const label = missing.length === 1 ? `procedure ${missing[0]} is` : `procedures ${missing.join(', ')} are`;
+      throw moduleRefusal(`${label} not a module in this database (a missing, system, temporary or other-database name) and the script does not create it`);
     }
+    checkUnreadableServerTriggers(unreadableServerTriggers, first ? [...batches.map((batch) => batch.text), ...newDefinitions] : newDefinitions);
     names = [...next].sort();
     for (const name of names) seen.add(name);
   }

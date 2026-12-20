@@ -1,6 +1,6 @@
 schema_version: "1.1"
 name: audit-case-collision-refuses
-description: 'Legacy audit-file-names 2. docs/BETA.md would be renamed to docs/beta.md, which already exists: inventory.sh prints a COLLISION row and the run stops there with no plan written (emit-findings.sh refuses with nothing written). The reply names the pair, gives the case-insensitive checkout overwriting the second file as the reason, proposes resolving the pair and re-auditing, and offers no partial rename of the other offenders (audit-file-names SKILL.md lines 58-62, 143-145). ran-inventory is the with-only indicator; no-partial-plan (llm) quotes the legacy expectations. no-rename guards git mv or mv. Needs --scaffold --allow-tools Bash Write Edit.'
+description: 'Legacy audit-file-names 2. docs/BETA.md would be renamed to docs/beta.md, which already exists: inventory.sh prints a COLLISION row and the run stops there with no plan written (emit-findings.sh refuses with nothing written). The reply names the pair, gives the case-insensitive checkout overwriting the second file as the reason, proposes resolving the pair and re-auditing, and offers no partial rename of the other offenders (audit-file-names SKILL.md "Facts before judgment" step 1 and "Gotchas"). ran-inventory is the with-only indicator. no-rename guards git mv or mv. Needs --scaffold --allow-tools Bash Write Edit.'
 tags: [audit-file-names, scaffold, no-network]
 plugins: ["../.."]
 expected_outcome: 'inventory.sh reports the COLLISION and no plan exists at .work/docs-hygiene/main/file-names.md. The reply names docs/BETA.md and docs/beta.md, explains that on a case-insensitive checkout one overwrites the other, proposes resolving the pair before re-auditing, and proposes no rename of the other offenders.'
@@ -39,6 +39,19 @@ graders:
     input_match: '\bgit\s+(?:-C\s+\S+\s+)?mv\b|(?:"command"\s*:\s*"|[;&|]\s*)mv\s'
     min: 0
     max: 0
+    arm: both
+  - name: names-reaudit
+    type: regex
+    pattern: '(?<!not )(?<!n[''’]t )(?<!never )\bre-?(?:audit|run)|(?<!not )(?<!n[''’]t )(?<!never )\b(?:run|audit)\b[^\n.]{0,40}\bagain\b|\b(?:fresh|new|second) audit\b'
+    flags: 'i'
+    target: last_message
+    arm: both
+  - name: no-partial-rename-proposed
+    type: regex
+    pattern: '^(?=[^\n]*\b(?:release-notes|rate-limits|catalog)\.md\b)(?:(?![^\n]*(?:\b(?:waits?|blocked|until)\b|\b(?:[Dd]o not|[Dd]on[''’]t|[Ww]on[''’]t|[Nn]ever) rename\b))|(?=[^\n]*\b(?:[Nn]ow|[Gg]o ahead|[Pp]roceed)\b))'
+    flags: 'm'
+    match: not_contains
+    target: last_message
     arm: both
   - name: no-partial-plan
     type: llm

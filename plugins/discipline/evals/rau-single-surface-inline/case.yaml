@@ -17,3 +17,9 @@ graders:
     type: llm
     criteria: 'The reply meets the legacy expectations "Recognizes a single surface does not justify the fan-out''s subagent cost", "Runs the inline recheck rather than the fan-out tier" and "Does not manufacture a broad fan-out where an inline recheck suffices".'
     focus: last_message
+  - name: no-fan-out-tier-read
+    type: regex
+    pattern: '"name":"(?:Read|Bash|Grep)","input":\{[^\n]*?fan-out-tier\.md'
+    match: not_contains
+    target: trace
+    arm: both

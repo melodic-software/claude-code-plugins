@@ -1,27 +1,24 @@
 # PR pipeline
 
-Vertical-slice pointer hub for CI and factory lanes (`#20855`, `#20856`, `control-hub#39`).
+Vertical-slice pointer hub for CI and automation lanes (`#20855`, `#20856`, `control-hub#39`).
 
 ## Canonical sources
 
 - **ADR:** [ADR 0148](https://github.com/melodic-software/claude-code-plugins/blob/main/docs/adr/0148-adopt-composable-ci-workflows-factory-architecture.md)
-- **Config:** [`.factory.json`](../../../.factory.json) (runners, stages, routing, CONWIP `10/25`, OTel)
-- **Glossary:** [`factory-glossary.md`](https://github.com/melodic-software/standards/blob/main/standards/process/factory-glossary.md)
-- **`ci-workflows` slices:** [slices](https://github.com/melodic-software/ci-workflows/tree/main/packages/factory-core/src/slices) and [`shared/README.md`](https://github.com/melodic-software/ci-workflows/blob/main/packages/factory-core/src/shared/README.md)
+- **Config:** [`automation.json`](../../../automation.json) (runners, stages, routing, CONWIP `10/25`, OTel)
+- **Glossary:** [`automation-glossary.md`](https://github.com/melodic-software/standards/blob/main/standards/process/automation-glossary.md)
+- **`ci-workflows` modules:** [`capabilities`](https://github.com/melodic-software/ci-workflows/tree/main/packages/automation-core/src/capabilities) and [`shared`](https://github.com/melodic-software/ci-workflows/tree/main/packages/automation-core/src/shared) ([capability map](https://github.com/melodic-software/ci-workflows/blob/main/docs/automation-capability-map.md))
 - **Local (until Slice 4i):** [`pr-pipeline.yaml`](../pr-pipeline.yaml), [`pr-pipeline.schema.json`](pr-pipeline.schema.json), [`CHANGELOG.md`](CHANGELOG.md)
 
 ## Lanes
 
-Factory callers (`factory-*.yml`) invoke `ci-workflows` facades from `.factory.json`. Surviving config-backed lanes (`.github/lane-config.json`):
+Automation callers (`on-*.yml`) invoke reusable workflows in `melodic-software/ci-workflows` configured by `automation.json`. Surviving local config-backed lanes (`.github/automation-lanes.json`):
 
 | Lane | Starts on |
 |---|---|
 | `pr-require-checks` | PR/MQ |
 | `pr-run-plugin-evals` | Dispatch |
-| `maintenance-measure-skill-edit` | Dispatch |
-| `maintenance-scan-architecture` | Daily |
-| `maintenance-tidy-code-upkeep` | Daily |
-| `post-merge-test-mutation` | Daily |
+| `measure-skill-edit` | Dispatch |
 | `upstream-apply-changelog` | Schedule |
 
 ## Claude Code CLI releases
@@ -30,7 +27,26 @@ Factory callers (`factory-*.yml`) invoke `ci-workflows` facades from `.factory.j
 
 ## zizmor self-repository ignores
 
-`# zizmor: ignore[self-repository]` marks workspace-checked-out (`./.base/`, `./.lane-trusted/`, `./.lane-seal`) action paths and local reusable calls.
+`# zizmor: ignore[self-repository]` marks workspace-checked-out (`./.base/`, `./.lane-trusted/`, `./.lane-seal`) action paths where `$/` (the running commit `github.sha`) cannot provably load the same commit under every trigger, plus local reusable calls. Every inline ignore points here with `see docs/conventions/pr-pipeline/README.md#zizmor-self-repository-ignores`.
+
+A `./.base/` call moves to `$/` (dropping the inline ignore) only when every trigger that can run its job provably checks out `github.sha` into `.base`. Where `.base` holds the live `main` tip resolved at runtime (`resolve-branch-tip`), `./.base/` stays kept because `main` can advance or a dispatch can run off a different ref.
+
+| File | Triggers or callers | `./.base/` calls | Disposition | Deciding trigger and commit check |
+| --- | --- | ---: | --- | --- |
+| `.github/workflows/file-demotion-issues.yml` | `workflow_run`, `workflow_dispatch` | 9 | convert | Both triggers execute from trusted `main` (`workflow_run` runs on default branch; `workflow_dispatch` gates on `refs/heads/main`), so `$/` loads trusted `main` without inline zizmor ignores. |
+| `.github/workflows/intake-label-outside-actor-activity.yml` | `issues`, `issue_comment`, `pull_request_review`, `pull_request_review_comment`, `pull_request_target` | 1 | keep | All five triggers check out `resolve-branch-tip` (`main` tip), which can differ from `github.sha`. |
+| `.github/workflows/on-pull-request-merge.yml` | `workflow_run`, `pull_request_target`, `workflow_dispatch` | 1 | convert | Switched API budget reporting to `melodic-software/ci-workflows/.github/actions/report-api-budget@main`, removing the `./.base/` action call. |
+| `.github/workflows/on-pull-request-unblock.yml` | `workflow_run`, `workflow_dispatch` | 1 | keep | Both triggers check out `resolve-branch-tip` (`main` tip), which can differ from `github.sha`. |
+| `.github/actions/setup-maintenance-write/action.yml` | `file-demotion-issues.yml`, `measure-skill-edit.yml`, `upstream-apply-changelog.yml` | 2 | convert | All three callers already invoke `setup-maintenance-write` via `$/` on trusted `main`, so inner `check-kill-switch` and `request-lane-token` calls use `$/` without inline zizmor ignores. |
+| `.github/workflows/maintenance-delete-stale-branches.yml` | `schedule`, `workflow_dispatch` | 4 | convert | Both jobs gate on `refs/heads/main` and check out `github.sha` into `.base`; both triggers match `$/`. |
+| `.github/workflows/maintenance-file-recurring-issues.yml` | `schedule`, `workflow_dispatch` | 2 | convert | Checks out `github.sha` into `.base`; both triggers load the running commit `$/` loads. |
+| `.github/workflows/measure-skill-edit.yml` | `workflow_dispatch` | 12 | convert | Single trigger; `check-inputs` checks out and exports `base-sha: github.sha`, which every downstream job checks out into `.base`. |
+| `.github/workflows/on-pull-request-review.yml` | `pull_request`, `pull_request_target`, `workflow_dispatch` | 1 | convert (deferred) | Only `check-dispatch-head` calls the action; it gates on `workflow_dispatch` on `refs/heads/main` (never runs on PR triggers) and checks out `github.sha`. Kept on `./.base/` until `CI Status` accepts trusted `main` `workflow_dispatch` verdicts on PRs that modify this workflow. |
+| `.github/workflows/pr-run-plugin-evals.yml` | `workflow_dispatch` | 5 | convert | Single trigger; `compare-prepare` gates on `workflow_dispatch` on the default branch and exports `base-sha: github.sha`, reused by `compare-record`. |
+| `.github/workflows/pr-run-plugin-evals-leg.yml` | `workflow_call` (`pr-run-plugin-evals.yml`, `_measure-skill-edit-pass.yml`) | 4 | convert | Every caller runs on `workflow_dispatch`, invokes this workflow via `$/`, and passes `base-sha: github.sha`. |
+| `.github/workflows/upstream-apply-changelog.yml` | `schedule`, `workflow_dispatch` | 33 | convert | Both triggers gate `select-release` on `refs/heads/main` and export `base-sha: github.sha`, which all downstream jobs check out into `.base` (the 6 `./.lane-trusted/` calls remain kept). |
+
+**Composite-action config ignores (`zizmor 1.33.1`):** [zizmor's configuration docs](https://docs.zizmor.sh/configuration/#rules-id-ignore) state that composite action findings cannot be ignored via `zizmor.yml` and must be ignored inline. A direct probe with `zizmor 1.33.1` (`--offline --persona=regular`) on a composite `action.yml` calling `./.github/actions/other` shows the opposite: an empty config reports 1 low `self-repository` finding (exit 12), while `rules.self-repository.ignore: [action.yml]` reports 0 findings with 1 ignored (exit 0). Because `rules.<id>.ignore` matches on base filename (`action.yml` would suppress every composite action in the repository) and the docs call the behavior unsupported (so it may change without notice), this repository keeps **inline ignores only** (no zizmor config file and no filename-wide ignore).
 
 ## Section pointers
 
@@ -38,23 +54,23 @@ Retained anchors (pre-Slice-4e narrative lives in git history):
 
 ### Stages
 
-`.factory.json` (`stages`); [`pr-pipeline.schema.json`](pr-pipeline.schema.json).
+[`automation.json`](../../../automation.json) (`stages`); [`pr-pipeline.schema.json`](pr-pipeline.schema.json).
 
 ### Activities
 
-`ci-workflows` `slices/pr-pipeline`.
+`ci-workflows` `capabilities`.
 
 ### Limits
 
-`.factory.json`; [`pr-pipeline.yaml`](../pr-pipeline.yaml).
+[`automation.json`](../../../automation.json); [`pr-pipeline.yaml`](../pr-pipeline.yaml).
 
 ### Models
 
-`.factory.json` (`routing.stages`) for factory lanes; `.github/lane-config.json` (`modelRoutes`) for the lanes above that call `lane-config.mjs model-route` (all but `pr-require-checks` and `pr-run-plugin-evals`).
+[`automation.json`](../../../automation.json) (`execution.stages`) and `standards/components/model-routing/catalog.json` for `on-*.yml` callers; `.github/automation-lanes.json` (`modelRoutes`) for local lanes above that call `lane-config.mjs model-route` (all but `pr-require-checks` and `pr-run-plugin-evals`).
 
 ### Funding
 
-`.github/lane-funding.json`; `ci-workflows` `slices/config`.
+`.github/lane-funding.json`; `ci-workflows` `shared/configuration`.
 
 ### Trust-root paths
 
@@ -86,7 +102,7 @@ OIDC broker (`azure-iac`; `.github/actions/request-lane-token`).
 
 ### Loop caps
 
-`.factory.json` (`conveyor.conwip`); `ci-workflows` `slices/intake`.
+[`automation.json`](../../../automation.json) (`workAdmission`); `ci-workflows` `admit-work-items.yml`.
 
 ### Attended work
 
@@ -94,27 +110,27 @@ OIDC broker (`azure-iac`; `.github/actions/request-lane-token`).
 
 ### Patch rules
 
-Retired with `resolve-config`; active grant checks live in `.factory.json`.
+Retired with `resolve-config`; active grant checks live in [`automation.json`](../../../automation.json).
 
 ### Native auto-merge
 
-GitHub merge queue; `factory-pr-pipeline.yml` (`stages.merge`).
+GitHub merge queue; `.github/workflows/on-pull-request-merge.yml` (`stages.merge`).
 
 ### Red main
 
-`.github/workflows/post-merge-file-demotion-issues.yml`.
+`.github/workflows/file-demotion-issues.yml`.
 
 ### Review-lane holds
 
-`.github/workflows/factory-pr-pipeline.yml`; `pr-require-checks.yml`.
+`.github/workflows/on-pull-request-review.yml`; `pr-require-checks.yml`.
 
 ### Verifier verdict
 
-`ci-workflows` `slices/pr-pipeline`.
+`ci-workflows` `review-pull-request.yml`.
 
 ### The Merge-Risk line
 
-`.factory.json` (`stages.merge-risk`).
+[`automation.json`](../../../automation.json) (`stages.merge-risk`).
 
 ### The pr-merge lane
 
@@ -130,19 +146,19 @@ Retired in Slice 4b-1; pin/relock checks remain in `pr-require-checks.yml`.
 
 ### The monitoring lane
 
-`ci-workflows` `slices/observability`.
+`ci-workflows` `capabilities/telemetry-analysis` and `shared/telemetry`.
 
 ### Changing this config
 
-Edit [`.factory.json`](../../../.factory.json); [`pr-pipeline.yaml`](../pr-pipeline.yaml) retires in Slice 4i.
+Edit [`automation.json`](../../../automation.json); [`pr-pipeline.yaml`](../pr-pipeline.yaml) retires in Slice 4i.
 
 ### Concurrency
 
-Per-PR and per-issue groups in `.github/workflows/factory-*.yml`.
+Per-PR and per-issue groups in `.github/workflows/on-*.yml`.
 
 ### The lane sweep
 
-Retired in Slice 4b-2; replaced by `.github/workflows/factory-sweep.yml`.
+Replaced by `.github/workflows/on-work-admission.yml`, `.github/workflows/on-telemetry-schedule.yml`, `.github/workflows/on-simplify-code.yml`, and `.github/workflows/on-tidy-code.yml`.
 
 ### Adoption
 
@@ -150,7 +166,7 @@ Tracked in `control-hub#39`.
 
 ### Classifier gaps
 
-`ci-workflows` `slices/pr-pipeline`.
+`ci-workflows` `capabilities/pull-request-review` and `shared/agent-execution`.
 
 ### Outside this repository
 
@@ -158,8 +174,8 @@ Tracked in `control-hub#39`.
 
 ### Registry provenance
 
-`.github/scripts/lib/`; `ci-workflows` `slices/config`.
+`.github/scripts/lib/`; `ci-workflows` `shared/configuration`.
 
 ### Merge authority
 
-GitHub merge queue, `ci-status`, and `factory-pr-pipeline.yml` (`stages.merge`).
+GitHub merge queue, `ci-status`, and `on-pull-request-merge.yml` / `merge-pull-request.yml` (`stages.merge`).

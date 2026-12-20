@@ -1,7 +1,8 @@
-// test-scope: scripts/sync-credential-legs.mjs scripts/credential-legs/* .github/actions/check-trusted-trigger/fixtures/api-run-dispatcher-artifacts.json plugins/harness-ops/skills/changelog/scripts/changelog-status.sh plugins/harness-ops/lib/opt-value.sh plugins/harness-ops/skills/changelog/evals/fixtures/*
+// test-scope: scripts/sync-credential-legs.mjs scripts/credential-legs/* .github/actions/check-trusted-trigger/fixtures/api-run-dispatcher-artifacts.json .github/capabilities/upstream-changelog/run-write.ts plugins/harness-ops/skills/changelog/scripts/changelog-status.sh plugins/harness-ops/lib/opt-value.sh plugins/harness-ops/skills/changelog/evals/fixtures/*
 import assert from "node:assert/strict";
 import { execFile, execFileSync, spawnSync } from "node:child_process";
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { createHash, randomBytes } from "node:crypto";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { createServer } from "node:http";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
@@ -12,6 +13,8 @@ import { promisify } from "node:util";
 import { evaluate as evalIf } from "../lib/gate-expression.mjs";
 import { ifOf as ifOfIndented, workflowText } from "../lib/workflow-text.mjs";
 
+import { repoPath } from "../lib/github-repo-root.mjs";
+import { repoUrl } from "../lib/github-test-helpers.mjs";
 import {
   alreadyProcessed,
   batchIssue,
@@ -30,6 +33,7 @@ import {
   fileHandoffs,
   handoffMarker,
   NOMINATION_HOLD,
+  OWNER_DECISION_WORK_STATUS,
   holdPathBranch,
   KEY,
   loadHoldPaths,
@@ -233,7 +237,7 @@ test("the scan job's error line names the failed key part and prints no model te
 });
 
 test("ci-mode.md states the key grammar the validator enforces, with a valid example", () => {
-  const doc = readFileSync(new URL("../../../plugins/harness-ops/skills/changelog/context/ci-mode.md", import.meta.url), "utf8").replace(/\s+/g, " ");
+  const doc = readFileSync(repoUrl("plugins/harness-ops/skills/changelog/context/ci-mode.md"), "utf8").replace(/\s+/g, " ");
   const stated = [...doc.matchAll(/`(\^changelog:[^`]*)`/g)].map((m) => m[1]);
   assert.deepEqual(stated, [KEY.source], "ci-mode.md states the key grammar once, equal to KEY");
   assert.match(doc, /both sides of `\.\.` are the release being applied/, "ci-mode.md says the release fills both sides of ..");
@@ -243,7 +247,7 @@ test("ci-mode.md states the key grammar the validator enforces, with a valid exa
 });
 
 test("ci-mode.md keys native drift per item: its example passes, and two items on one surface keep distinct keys", () => {
-  const doc = readFileSync(new URL("../../../plugins/harness-ops/skills/changelog/context/ci-mode.md", import.meta.url), "utf8").replace(/\s+/g, " ");
+  const doc = readFileSync(repoUrl("plugins/harness-ops/skills/changelog/context/ci-mode.md"), "utf8").replace(/\s+/g, " ");
   const [, drift, example] = /drift key `(native-drift:[^`]+)` gives `(changelog:[^`]+)`/.exec(doc) ?? [];
   assert.equal(drift, "native-drift:recheck:code-review:review:code-reviewer@agent", "ci-mode.md gives a native-drift example");
   assert.equal(example, "changelog:2.1.319..2.1.319:native-drift:recheck/code-review/review-code-reviewer-agent");
@@ -331,17 +335,27 @@ test("a broken report cannot forge a marker, mention, link or workflow command, 
 });
 
 test("the done marker uploads only when publish says the release is done", () => {
-  const wf = readFileSync(new URL("../../workflows/upstream-apply-changelog.yml", import.meta.url), "utf8");
-  const step = wf.split(/\n(?= {6}- name: )/).filter((s) => s.includes("name: upstream-apply-changelog-done-"));
+  const wfText = readFileSync(new URL("../../workflows/upstream-apply-changelog.yml", import.meta.url), "utf8");
+  const step = wfText.split(/\n(?= {6}- name: )/).filter((s) => s.includes("name: upstream-apply-changelog-done-"));
   assert.equal(step.length, 1);
   assert.match(step[0], /\n {8}if: steps\.publish\.outcome == 'success' && steps\.publish\.outputs\.done == 'true'\n/);
 });
 
 const WORKFLOW = readFileSync(new URL("../../workflows/upstream-apply-changelog.yml", import.meta.url), "utf8");
+const SELECT_WORKFLOW = readFileSync(new URL("../../workflows/_upstream-apply-changelog-select.yml", import.meta.url), "utf8");
+const LEG_WORKFLOW = readFileSync(new URL("../../workflows/_upstream-apply-changelog-leg.yml", import.meta.url), "utf8");
+const SCRUB_WORKFLOW = readFileSync(new URL("../../workflows/_upstream-apply-changelog-scrub.yml", import.meta.url), "utf8");
+const NATIVE_WORKFLOW = readFileSync(new URL("../../workflows/_upstream-apply-changelog-native.yml", import.meta.url), "utf8");
+const SCAN_WORKFLOW = readFileSync(new URL("../../workflows/_upstream-apply-changelog-scan.yml", import.meta.url), "utf8");
+const ALL_WORKFLOWS = [WORKFLOW, SELECT_WORKFLOW, LEG_WORKFLOW, SCRUB_WORKFLOW, NATIVE_WORKFLOW, SCAN_WORKFLOW].join("\n");
 const wf = workflowText(WORKFLOW);
+const selectWf = workflowText(SELECT_WORKFLOW);
+const legWf = workflowText(LEG_WORKFLOW);
+const scrubWf = workflowText(SCRUB_WORKFLOW);
+const nativeWf = workflowText(NATIVE_WORKFLOW);
+const scanWf = workflowText(SCAN_WORKFLOW);
 const jobOf = wf.job;
 const stepIn = (id, name) => wf.stepNamed(id, name).text;
-const indexIn = (id, name) => wf.steps(id).findIndex((s) => s.name === name);
 const ifOf = (step) => ifOfIndented(step, 8);
 const MARKER = "key-credit-stop-ISSUE_LANE_CLAUDE_API_KEY";
 
@@ -350,29 +364,38 @@ const PROBE_STEP = "Probe what a Bash child can reach";
 const CHECK_STEP = "Check the probe";
 
 test("native surfaces compare read-only and the two writers mint separately", () => {
-  const check = jobOf("check-native-surfaces");
+  const check = nativeWf.job("check-native-surfaces");
   const nativeScript = readFileSync(new URL("./check-native-surfaces.sh", import.meta.url), "utf8");
+  const installCli = readFileSync(new URL("../../capabilities/upstream-changelog/install-release-cli.ts", import.meta.url), "utf8");
   assert.match(check, /^    permissions:\n      contents: read\n    outputs:/m);
-  assert.match(check, /npm audit signatures/);
+  assert.match(check, /install-release-cli\.ts/);
+  assert.match(installCli, /"audit",\s*\n\s*"signatures"/);
   assert.match(check, /\n {8}run: bash \.github\/scripts\/upstream-apply-changelog\/check-native-surfaces\.sh\n/);
   assert.match(nativeScript, /python3 "\$inventory" --binary "\$binary" --self-check/);
   assert.match(nativeScript, /--previous docs\/upstream\/claude-code-native-surfaces\.min\.json/);
   assert.doesNotMatch(check, /request-lane-token|secrets\.|upload-artifact/);
   const prepareAction = readFileSync(new URL("../../actions/setup-maintenance-write/action.yml", import.meta.url), "utf8");
-  assert.match(prepareAction, /ACTIVITY: \$\{\{ inputs\.activity \}\}[^]*?node \.base\/\.github\/actions\/setup-maintenance-write\/resolve-factory-grant\.mjs\n/);
-  assert.match(prepareAction, /uses: \.\/\.base\/\.github\/actions\/request-lane-token[^]*?\n {8}activity: \$\{\{ inputs\.activity \}\}\n/);
+  assert.match(prepareAction, /ACTIVITY: \$\{\{ inputs\.activity \}\}[^]*?node \.base\/\.github\/actions\/setup-maintenance-write\/resolve-automation-grant\.mjs\n/);
+  assert.match(prepareAction, /uses: \$\/\.github\/actions\/request-lane-token[^]*?\n {8}activity: \$\{\{ inputs\.activity \}\}\n/);
+  const writeAction = readFileSync(new URL("../../actions/run-upstream-write/action.yml", import.meta.url), "utf8");
+  const writeRunner = readFileSync(new URL("../../capabilities/upstream-changelog/run-write.ts", import.meta.url), "utf8");
+  assert.match(writeAction, /node \.base\/\.github\/capabilities\/upstream-changelog\/run-write\.ts$/m);
   for (const [job, stepName, activity, command] of [
     ["push-native-baseline", "Prepare the baseline branch push", "push-native-baseline-branch", "push"],
     ["publish-native-baseline", "Prepare the baseline pull request publish", "publish-native-baseline-pr", "publish"],
   ]) {
-    assert.match(jobOf(job), /^    permissions:\n      contents: read\n      id-token: write/m);
-    assert.ok(stepIn(job, stepName).includes(`activity: ${activity}`));
-    assert.ok(stepIn(job, stepName).includes("uses: ./.base/.github/actions/setup-maintenance-write"));
-    assert.match(jobOf(job), new RegExp(`native-baseline-publish\\.mjs ${command}$`, "m"));
-    assert.doesNotMatch(jobOf(job), /secrets\./);
+    assert.match(wf.job(job), /^    permissions:\n      contents: read\n      id-token: write/m);
+    assert.ok(wf.stepNamed(job, stepName).text.includes(`activity: ${activity}`));
+    assert.ok(wf.stepNamed(job, stepName).text.includes("uses: $/.github/actions/setup-maintenance-write"));
+    assert.match(wf.job(job), new RegExp(`mode: native-${command}$`, "m"));
+    assert.match(writeRunner, new RegExp(`native-baseline-publish\\.mjs"[\\s\\S]*?arg: "${command}"`, "m"));
+    assert.doesNotMatch(wf.job(job), /secrets\./);
   }
-  assert.match(jobOf("push-native-baseline"), /if: needs\.check-native-surfaces\.outputs\.summary != ''/);
-  assert.match(jobOf("publish-native-baseline"), /if: needs\.push-native-baseline\.outputs\.head != ''/);
+  assert.match(wf.job("push-native-baseline"), /if: \$\{\{ !cancelled\(\) && needs\.check-release-surfaces\.outputs\.summary != '' \}\}/);
+  assert.match(wf.job("publish-native-baseline"), /if: \$\{\{ !cancelled\(\) && needs\.push-native-baseline\.outputs\.head != '' \}\}/);
+  for (const child of [SELECT_WORKFLOW, LEG_WORKFLOW, SCRUB_WORKFLOW, NATIVE_WORKFLOW, SCAN_WORKFLOW]) {
+    assert.doesNotMatch(child, /id-token:\s*write/);
+  }
 });
 
 test("the scrub probe runs once per release the gate takes, on a read-only token, and nothing waits on it", () => {
@@ -381,68 +404,81 @@ test("the scrub probe runs once per release the gate takes, on a read-only token
   assert.match(job, /^ {4}if: needs\.select-release\.outputs\.proceed == 'true' && needs\.select-release\.outputs\.next-leg != 'subscription' && github\.run_attempt == '1'$/m);
   assert.match(job, /^ {4}cache-mode: read$/m);
   assert.deepEqual(/^ {4}permissions:\n((?: {6}.*\n)+)/m.exec(job)[1].trim().split("\n").map((line) => line.trim().split(" #")[0]), ["contents: read"]);
+  assert.deepEqual(/^ {4}permissions:\n((?: {6}.*\n)+)/m.exec(scrubWf.job(PROBE_JOB))[1].trim().split("\n").map((line) => line.trim().split(" #")[0]), ["contents: read"]);
   const needers = [...WORKFLOW.matchAll(/^ {2}([a-z0-9-]+):\n(?: {4}name: .*\n)? {4}needs: (.*)$/gm)].filter(([, , list]) => list.includes(PROBE_JOB)).map(([, id]) => id);
   assert.deepEqual(needers, ["verify-env-scrub-subscription", "verify-env-scrub-fallback"]);
-  for (const id of ["scan", "push-branches", "publish"]) assert.doesNotMatch(jobOf(id), /needs\.verify-env-scrub/, id);
+  for (const id of ["resolve-apply-outcome", "scan", "push-branches", "publish"]) assert.doesNotMatch(jobOf(id), /needs\.verify-env-scrub/, id);
 });
 
 test("the claude function flag check runs once per release the gate takes, against that release's CLI, and nothing waits on it", () => {
-  const job = jobOf("check-claude-function-flags");
-  assert.match(job, /^ {4}needs: select-release$/m);
-  assert.match(job, /^ {4}if: needs\.select-release\.outputs\.proceed == 'true' && github\.run_attempt == '1'$/m);
-  assert.match(stepIn("check-claude-function-flags", "Install the release's CLI outside the checkout and verify its registry signatures"), /^ {10}RELEASE: \$\{\{ needs\.select-release\.outputs\.release \}\}$/m);
-  assert.match(stepIn("check-claude-function-flags", "Check the claude function's flags"), /^ {8}run: node \.base\/\.github\/scripts\/upstream-apply-changelog\/check-claude-function-flags\.mjs "\$CLAUDE_BIN"$/m);
-  assert.deepEqual([...WORKFLOW.matchAll(/^ {4}needs: .*check-claude-function-flags.*$/gm)], []);
+  const caller = jobOf("check-release-surfaces");
+  assert.match(caller, /^ {4}needs: select-release$/m);
+  assert.match(caller, /^ {4}if: needs\.select-release\.outputs\.proceed == 'true' && github\.run_attempt == '1'$/m);
+  assert.match(caller, /^ {6}release: \$\{\{ needs\.select-release\.outputs\.release \}\}$/m);
+  assert.match(nativeWf.stepNamed("check-claude-function-flags", "Install the release's CLI outside the checkout and verify its registry signatures").text, /^ {10}RELEASE: \$\{\{ inputs\.release \}\}$/m);
+  assert.match(nativeWf.stepNamed("check-claude-function-flags", "Check the claude function's flags").text, /^ {8}run: node \.base\/\.github\/scripts\/upstream-apply-changelog\/check-claude-function-flags\.mjs "\$CLAUDE_BIN"$/m);
+  assert.deepEqual([...NATIVE_WORKFLOW.matchAll(/^ {4}needs: .*check-claude-function-flags.*$/gm)], []);
+  const checkNeeders = [...WORKFLOW.matchAll(/^ {2}([a-z0-9-]+):\n(?: {4}name: .*\n)? {4}needs: (.*)$/gm)].filter(([, , list]) => list.includes("check-release-surfaces")).map(([, id]) => id);
+  assert.deepEqual(checkNeeders, ["push-native-baseline", "publish-native-baseline"]);
+  for (const id of checkNeeders) assert.match(wf.job(id), /!cancelled\(\)/, `${id} must not be blocked by check-claude-function-flags failure`);
 });
 
 test("the scrub probe runs on each credential a model leg may use, after the same handoffs", () => {
-  const probe = (job) => stepIn(job, PROBE_STEP);
-  assert.match(probe("verify-env-scrub"), /^ {10}api-key: \$\{\{ secrets\.ISSUE_LANE_CLAUDE_API_KEY \}\}$/m);
-  assert.match(probe("verify-env-scrub-subscription"), /^ {10}subscription-token: \$\{\{ secrets\.ISSUE_LANE_CLAUDE_CODE_OAUTH_TOKEN \}\}\n {10}fallback-ready: \$\{\{ steps\.credential\.outputs\.fallback-ready \}\}$/m);
-  assert.match(probe("verify-env-scrub-fallback"), /^ {10}fallback-token: \$\{\{ secrets\.FALLBACK_CLAUDE_CODE_OAUTH_TOKEN \}\}$/m);
+  assert.match(jobOf("verify-env-scrub"), /^ {6}credential: \$\{\{ secrets\.ISSUE_LANE_CLAUDE_API_KEY \}\}$/m);
+  assert.match(jobOf("verify-env-scrub-subscription"), /^ {6}credential: \$\{\{ secrets\.ISSUE_LANE_CLAUDE_CODE_OAUTH_TOKEN \}\}\n {6}fallback-credential: \$\{\{ secrets\.FALLBACK_CLAUDE_CODE_OAUTH_TOKEN \}\}$/m);
+  assert.match(jobOf("verify-env-scrub-fallback"), /^ {6}credential: \$\{\{ secrets\.FALLBACK_CLAUDE_CODE_OAUTH_TOKEN \}\}$/m);
   for (const [job, name] of [["verify-env-scrub", "ISSUE_LANE_CLAUDE_API_KEY"], ["verify-env-scrub-subscription", "ISSUE_LANE_CLAUDE_CODE_OAUTH_TOKEN"], ["verify-env-scrub-fallback", "FALLBACK_CLAUDE_CODE_OAUTH_TOKEN"]]) {
-    assert.match(probe(job), new RegExp(`^ {10}CAPTURE_PROBE_EXTRA_NAMES: ${name}$`, "m"), job);
-    assert.match(stepIn(job, CHECK_STEP), new RegExp(`^ {10}KEY_NAME: ${name}$`, "m"), job);
-    assert.equal(ifOf(stepIn(job, CHECK_STEP)), "always() && steps.probe.outcome != 'skipped' && steps.probe.outputs.handoff != 'true'", job);
+    assert.match(jobOf(job), new RegExp(`^ {6}key-name: ${name}$`, "m"), job);
   }
+  const probe = scrubWf.stepNamed(PROBE_JOB, PROBE_STEP).text;
+  assert.match(probe, /^ {10}CAPTURE_PROBE_EXTRA_NAMES: \$\{\{ inputs\.key-name \}\}$/m);
+  assert.match(scrubWf.stepNamed(PROBE_JOB, CHECK_STEP).text, /^ {10}KEY_NAME: \$\{\{ inputs\.key-name \}\}$/m);
+  assert.equal(ifOf(scrubWf.stepNamed(PROBE_JOB, CHECK_STEP).text), "always() && steps.probe.outcome != 'skipped' && steps.probe.outputs.handoff != 'true'");
   assert.match(wf.jobIf("verify-env-scrub-subscription"), /\(needs\.verify-env-scrub\.outputs\.next-leg == 'subscription' \|\| needs\.select-release\.outputs\.next-leg == 'subscription'\)/);
   assert.match(wf.jobIf("verify-env-scrub-fallback"), /needs\.verify-env-scrub-subscription\.outputs\.next-leg == 'fallback'/);
 });
 
 test("the key reaches the probe's run-claude-cli step alone, and that step runs the release's CLI after isolation", () => {
-  const job = jobOf(PROBE_JOB);
-  assert.deepEqual(job.match(/secrets\.[^\n]*/g), ["secrets.ISSUE_LANE_CLAUDE_API_KEY != '' }}", "secrets.ISSUE_LANE_CLAUDE_API_KEY }}"]);
-  const probe = stepIn(PROBE_JOB, PROBE_STEP);
+  const callerJob = jobOf(PROBE_JOB);
+  assert.deepEqual(callerJob.match(/secrets\.[^\n]*/g), ["secrets.ISSUE_LANE_CLAUDE_API_KEY }}"]);
+  const probe = scrubWf.stepNamed(PROBE_JOB, PROBE_STEP).text;
   assert.match(probe, /^ {8}uses: melodic-software\/ci-workflows\/\.github\/actions\/run-claude-cli@main\b/m);
-  assert.match(probe, /^ {10}api-key: \$\{\{ secrets\.ISSUE_LANE_CLAUDE_API_KEY \}\}$/m);
-  assert.match(probe, /^ {10}cli-version: \$\{\{ needs\.select-release\.outputs\.release \}\}$/m);
-  assert.match(probe, /^ {10}CAPTURE_PROBE_EXTRA_NAMES: ISSUE_LANE_CLAUDE_API_KEY$/m);
-  assert.match(probe, /^ {10}permission-mode: dontAsk$/m);
+  assert.match(probe, /^ {10}api-key: \$\{\{ inputs\.leg == 'key' && secrets\.credential \|\| '' \}\}$/m);
+  assert.match(probe, /"cli-version":\{3\}[\s\S]*toJSON\(inputs\.release\)/);
+  assert.match(probe, /^ {10}CAPTURE_PROBE_EXTRA_NAMES: \$\{\{ inputs\.key-name \}\}$/m);
+  assert.match(probe, /"permission-mode":"dontAsk"/);
   assert.match(probe, /^ {8}continue-on-error: true$/m);
-  assert.deepEqual(/^ {10}allowed-tools: \|\n((?: {12}.*\n)+)/m.exec(probe)[1].trim().split("\n").map((line) => line.trim()), ["Bash(node .base/.github/scripts/upstream-apply-changelog/capture-probe.mjs)"]);
-  for (const rule of ["Read(//proc/**)", "Read(/${{ runner.temp }}/**)", "Edit", "Write", "Agent"]) {
-    assert.ok(probe.includes(`            ${rule}\n`), rule);
+  assert.match(probe, /"allowed-tools":"Bash\(node \.base\/\.github\/scripts\/upstream-apply-changelog\/capture-probe\.mjs\)"/);
+  for (const rule of ["Read(//proc/**)", "Read(/{4}/**)", "Edit", "Write", "Agent"]) {
+    assert.ok(probe.includes(rule), rule);
   }
-  const isolate = stepIn(PROBE_JOB, "Isolate the runner");
+  assert.match(probe, /,\s*runner\.temp\)/);
+  const isolate = scrubWf.stepNamed(PROBE_JOB, "Isolate the runner").text;
   assert.match(isolate, /^ {10}install-subprocess-isolation: "true"$/m);
-  const at = ["Check the kill switch", "Apply the Claude managed settings", "Isolate the runner", PROBE_STEP, CHECK_STEP].map((name) => indexIn(PROBE_JOB, name));
+  const scrubIndex = (name) => scrubWf.steps(PROBE_JOB).findIndex((s) => s.name === name);
+  const at = ["Check the kill switch", "Apply the Claude managed settings", "Isolate the runner", PROBE_STEP, CHECK_STEP].map(scrubIndex);
   assert.deepEqual([...at].sort((a, b) => a - b), at);
-  assert.match(stepIn(PROBE_JOB, "Check out the default branch tip"), /^ {10}persist-credentials: false$/m);
-  assert.equal(ifOf(stepIn(PROBE_JOB, "Resolve the model")), "steps.kill.outputs.proceed == 'true'");
+  assert.match(scrubWf.stepNamed(PROBE_JOB, "Check out the default branch tip").text, /^ {10}persist-credentials: false$/m);
+  assert.equal(ifOf(scrubWf.stepNamed(PROBE_JOB, "Resolve the model").text), "steps.kill.outputs.proceed == 'true'");
   for (const name of ["Apply the Claude managed settings", "Isolate the runner", "Write the probe prompt"]) {
-    assert.equal(ifOf(stepIn(PROBE_JOB, name)), "steps.models.outcome == 'success'", name);
+    assert.equal(ifOf(scrubWf.stepNamed(PROBE_JOB, name).text), "steps.models.outcome == 'success'", name);
   }
-  assert.equal(ifOf(stepIn(PROBE_JOB, PROBE_STEP)), "steps.models.outcome == 'success' && steps.credential.outputs.present == 'true'");
-  assert.equal(ifOf(stepIn(PROBE_JOB, CHECK_STEP)), "always() && steps.probe.outcome != 'skipped' && steps.probe.outputs.handoff != 'true'");
+  assert.equal(ifOf(scrubWf.stepNamed(PROBE_JOB, PROBE_STEP).text), "steps.models.outcome == 'success' && steps.credential.outputs.present == 'true'");
+  assert.equal(ifOf(scrubWf.stepNamed(PROBE_JOB, CHECK_STEP).text), "always() && steps.probe.outcome != 'skipped' && steps.probe.outputs.handoff != 'true'");
 });
 
 test("the check names the release and hit names on every failure, never a value, and a pass records the release", (t) => {
-  const run = stepIn(PROBE_JOB, CHECK_STEP).split(/^ {8}run: \|\n/m)[1].replace(/^ {10}/gm, "");
+  const stepText = scrubWf.stepNamed(PROBE_JOB, CHECK_STEP).text;
+  assert.match(stepText, /^ {8}run: node \.base\/\.github\/capabilities\/upstream-changelog\/check-probe\.ts$/m);
   const dir = mkdtempSync(join(tmpdir(), "scrub-probe-"));
   t.after(() => rmSync(dir, { recursive: true, force: true }));
   const scripts = join(dir, ".base/.github/scripts/upstream-apply-changelog");
+  const capDir = join(dir, ".base/.github/capabilities/upstream-changelog");
   mkdirSync(scripts, { recursive: true });
+  mkdirSync(capDir, { recursive: true });
   writeFileSync(join(scripts, "capture-probe.mjs"), readFileSync(new URL("./capture-probe.mjs", import.meta.url)));
+  writeFileSync(join(capDir, "github-io.ts"), readFileSync(new URL("../../capabilities/upstream-changelog/github-io.ts", import.meta.url)));
+  writeFileSync(join(capDir, "check-probe.ts"), readFileSync(new URL("../../capabilities/upstream-changelog/check-probe.ts", import.meta.url)));
   const RESULT = join(dir, "capture-probe.json");
   const EXECUTION_FILE = join(dir, "execution.json");
   const GITHUB_STEP_SUMMARY = join(dir, "summary");
@@ -458,7 +494,7 @@ test("the check names the release and hit names on every failure, never a value,
     if (result !== undefined) writeFileSync(RESULT, JSON.stringify(result));
     writeFileSync(GITHUB_STEP_SUMMARY, "");
     try {
-      const stdout = execFileSync("bash", ["-e", "-c", run], {
+      const stdout = execFileSync(process.execPath, [".base/.github/capabilities/upstream-changelog/check-probe.ts"], {
         cwd: dir,
         encoding: "utf8",
         env: { PATH: process.env.PATH, KEY_NAME: "ISSUE_LANE_CLAUDE_API_KEY", RELEASE: "2.1.320", LEG_OUTCOME: "success", LEG_CLASS: "", CLI_VERSION: "2.1.320", RESULT, EXECUTION_FILE, PROMPT_FILE, GITHUB_STEP_SUMMARY, ...env },
@@ -507,33 +543,35 @@ test("the check names the release and hit names on every failure, never a value,
 const SELECT = /^ {8}uses: melodic-software\/ci-workflows\/\.github\/actions\/select-model-credential@main/m;
 
 test("the gate reads the key's credit history through select-model-credential's start call once a release is picked", () => {
-  assert.doesNotMatch(WORKFLOW, /check-key-credit@/);
-  const gate = stepIn("select-release", "Read the key's credit history");
+  assert.doesNotMatch(ALL_WORKFLOWS, /check-key-credit@/);
+  const gateStep = selectWf.stepNamed("select-release", "Read the key's credit history");
+  const gate = gateStep.text;
+  const selectIndex = (name) => selectWf.steps("select-release").findIndex((s) => s.name === name);
   assert.match(gate, /^ {8}id: credit$/m);
   assert.equal(ifOf(gate), "steps.gate.outputs.proceed == 'true'");
   assert.match(gate, /^ {8}continue-on-error: true$/m);
   assert.match(gate, SELECT);
   assert.doesNotMatch(gate, /secrets\./);
-  assert.match(gate, /^ {10}leg: start$/m);
-  assert.match(gate, /^ {10}key-job: model$/m);
-  assert.match(gate, /^ {10}window-hours: \$\{\{ vars\.KEY_CREDIT_WINDOW_HOURS \}\}$/m);
-  assert.match(gate, /^ {10}reset-at: \$\{\{ vars\.KEY_CREDIT_RESET_AT \}\}$/m);
-  assert.match(gate, /^ {10}probe-minutes: "0"$/m);
-  assert.ok(indexIn("select-release", "Pick the release") < indexIn("select-release", "Read the key's credit history"));
-  assert.ok(indexIn("select-release", "Report the credit skip") > indexIn("select-release", "Read the key's credit history"));
-  assert.match(jobOf("select-release"), /^ {6}actions: read\b/m);
-  const uses = [...WORKFLOW.matchAll(/^ {8}uses: (melodic-software\/ci-workflows\/\.github\/actions\/select-model-credential@.*)$/gm)].map((m) => m[1]);
+  assert.equal(gateStep.inputs.leg, "start");
+  assert.equal(gateStep.inputs["key-job"], "model");
+  assert.equal(gateStep.inputs["window-hours"], "${{ vars.KEY_CREDIT_WINDOW_HOURS }}");
+  assert.equal(gateStep.inputs["reset-at"], "${{ vars.KEY_CREDIT_RESET_AT }}");
+  assert.equal(gateStep.inputs["probe-minutes"], "0");
+  assert.ok(selectIndex("Pick the release") < selectIndex("Read the key's credit history"));
+  assert.ok(selectIndex("Report the credit skip") > selectIndex("Read the key's credit history"));
+  assert.match(selectWf.job("select-release"), /^ {6}actions: read\b/m);
+  const uses = [...ALL_WORKFLOWS.matchAll(/^ {8}uses: (melodic-software\/ci-workflows\/\.github\/actions\/select-model-credential@.*)$/gm)].map((m) => m[1]);
   assert.equal(new Set(uses).size, 1, uses.join("\n"));
 });
 
 test("a skipped key runs no key leg, records no start in the gate, and names the run whose credit stop holds it off", (t) => {
-  assert.ok(!jobOf("select-release").includes("upstream-apply-changelog-started"));
-  assert.match(jobOf("select-release"), /^ {6}next-leg: \$\{\{ steps\.credit\.outputs\.next-leg \}\}$/m);
-  assert.match(jobOf("select-release"), /^ {6}credit-marker: \$\{\{ steps\.credit\.outputs\.marker \}\}$/m);
+  assert.ok(!selectWf.job("select-release").includes("upstream-apply-changelog-started"));
+  assert.match(selectWf.job("select-release"), /^ {6}next-leg: \$\{\{ steps\.credit\.outputs\.next-leg \}\}$/m);
+  assert.match(selectWf.job("select-release"), /^ {6}credit-marker: \$\{\{ steps\.credit\.outputs\.marker \}\}$/m);
   assert.match(jobOf("apply-changelog"), /^ {4}if: needs\.select-release\.outputs\.proceed == 'true' && needs\.select-release\.outputs\.next-leg != 'subscription' && github\.run_attempt == '1'$/m);
-  const report = stepIn("select-release", "Report the credit skip");
+  const report = selectWf.stepNamed("select-release", "Report the credit skip").text;
   assert.equal(ifOf(report), "steps.credit.outputs.next-leg == 'subscription'");
-  assert.equal(ifOf(stepIn("select-release", "Report the skipped key leg")), "steps.credit.outputs.next-leg == 'subscription'");
+  assert.equal(ifOf(selectWf.stepNamed("select-release", "Report the skipped key leg").text), "steps.credit.outputs.next-leg == 'subscription'");
   assert.match(report, /ORIGIN_RUN: \$\{\{ steps\.credit\.outputs\.origin-run \}\}/);
   const run = report.split(/^ {8}run: \|\n/m)[1].replace(/^ {10}/gm, "");
   const dir = mkdtempSync(join(tmpdir(), "credit-skip-"));
@@ -548,19 +586,20 @@ test("a skipped key runs no key leg, records no start in the gate, and names the
 });
 
 test("the apply-changelog job uploads the gate's marker only after the leg's credit-stop handoff, scanned, for one day", () => {
-  const write = stepIn("apply-changelog", "Write the key's credit-stop marker");
+  const legIndex = (name) => legWf.steps("apply-changelog").findIndex((s) => s.name === name);
+  const write = legWf.stepNamed("apply-changelog", "Write the key's credit-stop marker").text;
   assert.match(write, /^ {8}id: credit-marker$/m);
-  assert.equal(ifOf(write), `always() && needs.select-release.outputs.credit-marker == '${MARKER}' && steps.run.outputs.handoff-reason == 'credit-stop'`);
+  assert.equal(ifOf(write), `always() && inputs.leg == 'key' && inputs.credit-marker == '${MARKER}' && steps.run.outputs.handoff-reason == 'credit-stop'`);
   assert.match(write, /echo "\$GITHUB_RUN_ID" >"\$RUNNER_TEMP\/key-credit-stop\/run-id"/);
-  assert.ok(indexIn("apply-changelog", "Run the changelog apply") < indexIn("apply-changelog", "Write the key's credit-stop marker"));
-  assert.ok(indexIn("apply-changelog", "Check out the base for the sealer") < indexIn("apply-changelog", "Write the key's credit-stop marker"));
-  const scan = stepIn("apply-changelog", "Scan the key's credit-stop marker for credentials");
+  assert.ok(legIndex("Run the changelog apply") < legIndex("Write the key's credit-stop marker"));
+  assert.ok(legIndex("Check out trusted base after model step") < legIndex("Write the key's credit-stop marker"));
+  const scan = legWf.stepNamed("apply-changelog", "Scan the key's credit-stop marker for credentials").text;
   assert.match(scan, /^ {8}id: credit-marker-scan$/m);
   assert.equal(ifOf(scan), "always() && steps.credit-marker.outcome == 'success'");
   assert.match(scan, /^ {8}uses: melodic-software\/ci-workflows\/\.github\/actions\/scan-upload@main$/m);
   assert.match(scan, /^ {10}gate-path: \.lane-trusted\/lib\/publish-gate\.mjs$/m);
   assert.match(scan, /^ {10}path: \$\{\{ runner\.temp \}\}\/key-credit-stop\/run-id$/m);
-  const upload = stepIn("apply-changelog", "Upload the key's credit-stop marker");
+  const upload = legWf.stepNamed("apply-changelog", "Upload the key's credit-stop marker").text;
   assert.equal(ifOf(upload), "(always() && steps.credit-marker.outcome == 'success') && steps.credit-marker-scan.outputs.clean == 'true'");
   assert.match(upload, new RegExp(`^ {10}name: ${MARKER.replace(/\./g, "\\.")}$`, "m"));
   assert.match(upload, /^ {10}path: \$\{\{ runner\.temp \}\}\/key-credit-stop\/run-id$/m);
@@ -570,12 +609,16 @@ test("the apply-changelog job uploads the gate's marker only after the leg's cre
   assert.equal(row.scan, "upload");
 });
 
-const LEGS = ["apply-changelog", "apply-changelog-subscription", "apply-changelog-fallback"];
-const startWrite = (job) => ifOf(stepIn(job, "Record the start"));
-test("only the three model legs write a start record", () => {
-  const found = WORKFLOW.split(/\n(?= {6}- name: )/).filter((s) => /\/started\b/.test(s) && /printf '%s\\n' "\$RELEASE" >"[^"]*\/release\.txt"$/m.test(s));
-  assert.equal(found.length, LEGS.length);
-  for (const job of LEGS) assert.match(stepIn(job, "Record the start"), /printf '%s\\n' "\$RELEASE"/, job);
+const LEGS = [
+  ["apply-changelog", "key"],
+  ["apply-changelog-subscription", "subscription"],
+  ["apply-changelog-fallback", "fallback"],
+];
+const startWriteExpr = ifOf(legWf.stepNamed("apply-changelog", "Record the start").text);
+test("only the model leg reusable writes a start record", () => {
+  const found = ALL_WORKFLOWS.split(/\n(?= {6}- name: )/).filter((s) => /\/started\b/.test(s) && /printf '%s\\n' "\$RELEASE" >"[^"]*\/release\.txt"$/m.test(s));
+  assert.equal(found.length, 1);
+  assert.match(legWf.stepNamed("apply-changelog", "Record the start").text, /printf '%s\\n' "\$RELEASE"/);
 });
 const leg = (over) => ({
   "steps.gate.outputs.proceed": "true",
@@ -586,90 +629,89 @@ const leg = (over) => ({
 });
 
 test("a leg that hands off writes no start record, so only the leg that runs the release counts toward the cap", () => {
-  for (const job of ["apply-changelog", "apply-changelog-subscription"]) {
+  for (const [job, legKind] of LEGS.slice(0, 2)) {
     for (const reason of ["credit-stop", "auth", "limit-stop"]) {
-      assert.equal(evalIf(startWrite(job), leg({ "steps.run.outputs.handoff": "true", "steps.run.outputs.handoff-reason": reason })), false, `${job} ${reason}`);
+      assert.equal(evalIf(startWriteExpr, leg({ "inputs.leg": legKind, "steps.run.outputs.handoff": "true", "steps.run.outputs.handoff-reason": reason })), false, `${job} ${reason}`);
     }
-    assert.equal(evalIf(startWrite(job), leg({ "steps.credential.outputs.present": "false", "steps.run.outcome": "skipped" })), false, `${job} empty credential`);
+    assert.equal(evalIf(startWriteExpr, leg({ "inputs.leg": legKind, "steps.credential.outputs.present": "false", "steps.run.outcome": "skipped" })), false, `${job} empty credential`);
   }
-  assert.equal(evalIf(startWrite("apply-changelog-fallback"), leg({ "steps.run.outputs.handoff": "true" })), true);
-  assert.equal(evalIf(startWrite("apply-changelog-fallback"), leg({ "steps.credential.outputs.present": "false", "steps.run.outcome": "skipped" })), false);
+  assert.equal(evalIf(startWriteExpr, leg({ "inputs.leg": "fallback", "steps.run.outputs.handoff": "true" })), true);
+  assert.equal(evalIf(startWriteExpr, leg({ "inputs.leg": "fallback", "steps.credential.outputs.present": "false", "steps.run.outcome": "skipped" })), false);
 });
 
 test("a leg that ran writes a start record on success and on any failure it does not hand off", () => {
-  for (const job of LEGS) {
-    const write = startWrite(job);
-    assert.equal(evalIf(write, leg({ "steps.run.outcome": "success", "steps.run.outputs.handoff": "false" })), true, `${job} success`);
+  for (const [job, legKind] of LEGS) {
+    assert.equal(evalIf(startWriteExpr, leg({ "inputs.leg": legKind, "steps.run.outcome": "success", "steps.run.outputs.handoff": "false" })), true, `${job} success`);
     for (const cls of ["other", "timeout", "max-turns", "auth"]) {
-      assert.equal(evalIf(write, leg({ "steps.run.outputs.lane-class": cls, "steps.run.outputs.handoff": "false" })), true, `${job} ${cls}`);
+      assert.equal(evalIf(startWriteExpr, leg({ "inputs.leg": legKind, "steps.run.outputs.lane-class": cls, "steps.run.outputs.handoff": "false" })), true, `${job} ${cls}`);
     }
   }
 });
 
 test("a setup failure before the leg still writes a start record, so the cap bounds a persistent setup fault", () => {
-  for (const job of LEGS) {
-    const write = startWrite(job);
-    const noLeg = { "steps.run.outcome": "skipped", "steps.credential.outputs.present": "" };
+  for (const [job, legKind] of LEGS) {
+    const noLeg = { "inputs.leg": legKind, "steps.run.outcome": "skipped", "steps.credential.outputs.present": "" };
     for (const models of ["success", "failure"]) {
-      assert.equal(evalIf(write, leg({ ...noLeg, "steps.models.outcome": models })), true, `${job} resolve ${models}, no leg`);
+      assert.equal(evalIf(startWriteExpr, leg({ ...noLeg, "steps.models.outcome": models })), true, `${job} resolve ${models}, no leg`);
     }
-    assert.equal(evalIf(write, leg({ ...noLeg, "steps.models.outcome": "skipped" })), false, `${job} kill switch`);
-    for (const step of ["Clear the trusted checkout path", "Check out the base for the sealer"]) {
-      assert.equal(ifOf(stepIn(job, step)), "always() && steps.models.outcome != 'skipped'", `${job} ${step}`);
+    assert.equal(evalIf(startWriteExpr, leg({ ...noLeg, "steps.models.outcome": "skipped" })), false, `${job} kill switch`);
+    for (const step of ["Clear the trusted checkout path", "Check out trusted base after model step"]) {
+      assert.equal(ifOf(legWf.stepNamed("apply-changelog", step).text), "always() && steps.models.outcome != 'skipped'", `${job} ${step}`);
     }
   }
 });
 
 test("each leg's model step times out before the job does, so a timed-out leg still writes its start record", () => {
   const minutes = (text, indent) => Number(new RegExp(`^ {${indent}}timeout-minutes: (\\d+)$`, "m").exec(text)?.[1]);
-  for (const job of LEGS) {
-    const jobMinutes = minutes(jobOf(job).split(/\n {4}steps:\n/)[0], 4);
-    const run = stepIn(job, "Run the changelog apply");
-    const step = minutes(run, 8);
-    const legMinutes = Number(/^ {10}leg-timeout-minutes: "(\d+)"$/m.exec(run)?.[1]);
-    assert.ok(legMinutes < step && step <= jobMinutes - 5, `${job}: leg ${legMinutes}, step ${step}, job ${jobMinutes}`);
-    assert.match(run, /^ {8}continue-on-error: true$/m);
-    assert.equal(evalIf(startWrite(job), leg({ "steps.run.outcome": "failure", "steps.run.outputs.lane-class": "timeout" })), true, job);
+  const jobMinutes = minutes(legWf.job("apply-changelog").split(/\n {4}steps:\n/)[0], 4);
+  const runStep = legWf.stepNamed("apply-changelog", "Run the changelog apply");
+  const run = runStep.text;
+  const step = minutes(run, 8);
+  const legMinutes = Number(runStep.inputs["leg-timeout-minutes"]);
+  assert.ok(legMinutes < step && step <= jobMinutes - 5, `leg ${legMinutes}, step ${step}, job ${jobMinutes}`);
+  assert.match(run, /^ {8}continue-on-error: true$/m);
+  for (const [job, legKind] of LEGS) {
+    assert.equal(evalIf(startWriteExpr, leg({ "inputs.leg": legKind, "steps.run.outcome": "failure", "steps.run.outputs.lane-class": "timeout" })), true, job);
   }
 });
 
 test("each leg writes, scans and uploads the start record after the leg", () => {
-  for (const job of LEGS) {
-    const record = stepIn(job, "Record the start");
-    assert.match(record, /^ {8}id: start$/m);
-    assert.match(record, /rm -rf "\$\{RUNNER_TEMP:\?\}\/started"/);
-    assert.match(record, /^ {10}RELEASE: \$\{\{ needs\.select-release\.outputs\.release \}\}$/m);
-    const scan = stepIn(job, "Scan the start record for credentials");
-    assert.equal(ifOf(scan), "always() && steps.start.outcome == 'success'");
-    assert.match(scan, /^ {8}uses: melodic-software\/ci-workflows\/\.github\/actions\/scan-upload@main$/m);
-    assert.match(scan, /^ {10}gate-path: \.lane-trusted\/lib\/publish-gate\.mjs$/m);
-    const upload = stepIn(job, "Upload the start record");
-    assert.equal(ifOf(upload), "(always() && steps.start.outcome == 'success') && steps.start-scan.outputs.clean == 'true'");
-    assert.match(upload, /^ {10}name: upstream-apply-changelog-started$/m);
-    assert.doesNotMatch(upload, /continue-on-error/);
-    for (const before of ["Run the changelog apply", "Check out the base for the sealer"]) {
-      assert.ok(indexIn(job, before) < indexIn(job, "Record the start"), `${job} ${before}`);
-    }
-    assert.ok(indexIn(job, "Record the start") < indexIn(job, "Scan the start record for credentials"));
-    assert.ok(indexIn(job, "Scan the start record for credentials") < indexIn(job, "Upload the start record"));
+  const legIndex = (name) => legWf.steps("apply-changelog").findIndex((s) => s.name === name);
+  const record = legWf.stepNamed("apply-changelog", "Record the start").text;
+  assert.match(record, /^ {8}id: start$/m);
+  assert.match(record, /rm -rf "\$\{RUNNER_TEMP:\?\}\/started"/);
+  assert.match(record, /^ {10}RELEASE: \$\{\{ inputs\.release \}\}$/m);
+  const scan = legWf.stepNamed("apply-changelog", "Scan the start record for credentials").text;
+  assert.equal(ifOf(scan), "always() && steps.start.outcome == 'success'");
+  assert.match(scan, /^ {8}uses: melodic-software\/ci-workflows\/\.github\/actions\/scan-upload@main$/m);
+  assert.match(scan, /^ {10}gate-path: \.lane-trusted\/lib\/publish-gate\.mjs$/m);
+  const upload = legWf.stepNamed("apply-changelog", "Upload the start record").text;
+  assert.equal(ifOf(upload), "(always() && steps.start.outcome == 'success') && steps.start-scan.outputs.clean == 'true'");
+  assert.match(upload, /^ {10}name: upstream-apply-changelog-started$/m);
+  assert.doesNotMatch(upload, /continue-on-error/);
+  for (const before of ["Run the changelog apply", "Check out trusted base after model step"]) {
+    assert.ok(legIndex(before) < legIndex("Record the start"), before);
   }
-  assert.ok(indexIn("apply-changelog", "Upload the key's credit-stop marker") < indexIn("apply-changelog", "Record the start"));
+  assert.ok(legIndex("Record the start") < legIndex("Scan the start record for credentials"));
+  assert.ok(legIndex("Scan the start record for credentials") < legIndex("Upload the start record"));
+  assert.ok(legIndex("Upload the key's credit-stop marker") < legIndex("Record the start"));
   const row = JSON.parse(readFileSync(new URL("../../artifact-retention.json", import.meta.url), "utf8")).families[STARTED_ARTIFACT];
   assert.equal(row.scan, "upload");
 });
 
 test("a key handoff writes a job summary line naming the subscription leg that takes the release", (t) => {
-  const step = stepIn("apply-changelog", "Report the key's handoff");
-  assert.equal(ifOf(step), "always() && steps.run.outputs.handoff == 'true'");
-  const run = step.split(/^ {8}run: \|\n/m)[1].replace(/^ {10}/gm, "");
+  const step = legWf.stepNamed("apply-changelog", "Report the leg's handoff").text;
+  assert.equal(ifOf(step), "always() && inputs.leg != 'fallback' && steps.run.outputs.handoff == 'true'");
+  assert.match(step, /report-handoff\.ts/);
+  const script = fileURLToPath(new URL("../../capabilities/upstream-changelog/report-handoff.ts", import.meta.url));
   const dir = mkdtempSync(join(tmpdir(), "credit-stop-"));
   t.after(() => rmSync(dir, { recursive: true, force: true }));
   const summary = join(dir, "summary.md");
   const report = (laneClass) => {
     rmSync(summary, { force: true });
-    const out = execFileSync("bash", ["-e", "-c", run], {
+    const out = execFileSync(process.execPath, [script], {
       encoding: "utf8",
-      env: { PATH: process.env.PATH, RELEASE: "2.1.318", LANE_CLASS: laneClass, GITHUB_STEP_SUMMARY: summary },
+      env: { PATH: process.env.PATH, LEG: "key", RELEASE: "2.1.318", LANE_CLASS: laneClass, GITHUB_STEP_SUMMARY: summary },
     });
     assert.equal(readFileSync(summary, "utf8"), out.replace(/^::warning::/, ""));
     return out;
@@ -682,21 +724,25 @@ test("the subscription leg runs after a key handoff, an empty key or a credit-ga
   const folded = (job) => wf.jobIf(job).replace(/^\$\{\{ (.*) \}\}$/, "$1");
   assert.equal(folded("apply-changelog-subscription"), "!cancelled() && needs.select-release.outputs.proceed == 'true' && github.run_attempt == '1' && (needs.apply-changelog.outputs.next-leg == 'subscription' || needs.select-release.outputs.next-leg == 'subscription')");
   assert.equal(folded("apply-changelog-fallback"), "!cancelled() && needs.select-release.outputs.proceed == 'true' && github.run_attempt == '1' && needs.apply-changelog-subscription.outputs.next-leg == 'fallback'");
-  assert.equal(evalIf(startWrite("apply-changelog-subscription"), leg({ "steps.credential.outputs.present": "false", "steps.run.outcome": "skipped" })), false);
-  assert.equal(evalIf(startWrite("apply-changelog-fallback"), leg({ "steps.run.outcome": "success" })), true);
+  assert.equal(evalIf(startWriteExpr, leg({ "inputs.leg": "subscription", "steps.credential.outputs.present": "false", "steps.run.outcome": "skipped" })), false);
+  assert.equal(evalIf(startWriteExpr, leg({ "inputs.leg": "fallback", "steps.run.outcome": "success" })), true);
   assert.match(jobOf("apply-changelog-subscription"), /^ {4}needs: \[select-release, apply-changelog\]$/m);
   assert.match(jobOf("apply-changelog-fallback"), /^ {4}needs: \[select-release, apply-changelog-subscription\]$/m);
-  const run = (job) => stepIn(job, "Run the changelog apply");
-  assert.match(run("apply-changelog"), /^ {10}api-key: \$\{\{ secrets\.ISSUE_LANE_CLAUDE_API_KEY \}\}$/m);
-  assert.match(run("apply-changelog-subscription"), /^ {10}subscription-token: \$\{\{ secrets\.ISSUE_LANE_CLAUDE_CODE_OAUTH_TOKEN \}\}\n {10}fallback-ready: \$\{\{ steps\.credential\.outputs\.fallback-ready \}\}$/m);
-  assert.match(run("apply-changelog-fallback"), /^ {10}fallback-token: \$\{\{ secrets\.FALLBACK_CLAUDE_CODE_OAUTH_TOKEN \}\}$/m);
-  for (const job of LEGS) assert.match(stepIn(job, "Seal the plan and the branches"), new RegExp(`^ {10}JOB_ID: ${job}$`, "m"), job);
-  assert.match(stepIn("scan", "Open the apply-changelog job's sealed payloads"), /job-id: \$\{\{ needs\.apply-changelog-fallback\.result != 'skipped' && 'apply-changelog-fallback' \|\| needs\.apply-changelog-subscription\.result != 'skipped' && 'apply-changelog-subscription' \|\| 'apply-changelog' \}\}/);
-  for (const job of ["apply-changelog-subscription", "apply-changelog-fallback"]) assert.doesNotMatch(jobOf(job), /key-credit-stop/, job);
+  assert.match(jobOf("apply-changelog"), /^ {6}credential: \$\{\{ secrets\.ISSUE_LANE_CLAUDE_API_KEY \}\}$/m);
+  assert.match(jobOf("apply-changelog-subscription"), /^ {6}credential: \$\{\{ secrets\.ISSUE_LANE_CLAUDE_CODE_OAUTH_TOKEN \}\}\n {6}fallback-credential: \$\{\{ secrets\.FALLBACK_CLAUDE_CODE_OAUTH_TOKEN \}\}$/m);
+  assert.match(jobOf("apply-changelog-fallback"), /^ {6}credential: \$\{\{ secrets\.FALLBACK_CLAUDE_CODE_OAUTH_TOKEN \}\}$/m);
+  assert.match(legWf.stepNamed("apply-changelog", "Stage the plan and the branches").text, /stage-output\.sh/);
+  assert.match(legWf.stepNamed("apply-changelog", "Scan staged output for credentials").text, /scan-upload@main/);
+  assert.match(legWf.stepNamed("apply-changelog", "Upload the staged plan and branches").text, /upstream-apply-changelog-staged-\$\{\{ inputs\.caller-job-id \}\}-\$\{\{ github\.run_attempt \}\}/);
+  assert.match(stepIn("resolve-apply-outcome", "Resolve staged artifact and failure class"), /resolve-apply-outcome\.ts/);
+  assert.match(scanWf.stepNamed("scan", "Download the staged plan and branches").text, /name: \$\{\{ inputs\.staged-artifact \}\}/);
+  assert.match(scanWf.stepNamed("scan", "Verify staged payload hashes").text, /verify-staged\.sh/);
+  assert.doesNotMatch(ALL_WORKFLOWS, /pr-pipeline-scan-carrier|SCAN_CARRIER_PRIVATE_KEY|scan-carrier\.pub|seal-lane-output|open-lane-output|setup-maintenance-scan/);
+  for (const job of ["apply-changelog-subscription", "apply-changelog-fallback"]) assert.doesNotMatch(jobOf(job), /credit-marker/, job);
 });
 
 test("the subscription and fallback legs of both chains are what scripts/sync-credential-legs.mjs renders from the key leg", () => {
-  const sync = fileURLToPath(new URL("../../../scripts/sync-credential-legs.mjs", import.meta.url));
+  const sync = repoPath("scripts/sync-credential-legs.mjs");
   const run = spawnSync(process.execPath, [sync, "--check"], { encoding: "utf8" });
   assert.equal(run.status, 0, run.stdout + run.stderr);
 });
@@ -1070,10 +1116,12 @@ test("one handoff files one batched issue with its key marker, lens, reason, and
   assert.ok(w.body.body.includes("Handoff reason (`adopt`): adopting is a decision"));
   assert.ok(w.body.body.includes("body 1\nline two"));
   assert.equal(BODY_HOLD.test(w.body.body), false, "an ordinary batch carries no hold; intake and review decide one");
+  assert.equal(DEFAULT_WORK_STATUS, "needs-triage");
+  assert.equal(OWNER_DECISION_WORK_STATUS, "needs-owner-decision");
   assert.equal(f.fieldWrites().length, 1);
   assert.equal(f.fieldWrites()[0].path, `/repos/${REPO}/issues/100/issue-field-values`);
   assert.equal(f.fieldWrites()[0].apiVersion, "2026-03-10");
-  assert.deepEqual(f.fieldWrites()[0].body, { issue_field_values: [{ field_id: 48484079, value: DEFAULT_WORK_STATUS }] });
+  assert.deepEqual(f.fieldWrites()[0].body, { issue_field_values: [{ field_id: 48484079, value: "needs-triage" }] });
 });
 
 test("several handoffs file one batched release issue containing every row in plan order", async () => {
@@ -1116,6 +1164,23 @@ test("a replace row is filed in the batch held by a Hold: line with no agent-rea
   assert.match(NOMINATION_HOLD, /upstream-apply-changelog lane/);
   assert.match(NOMINATION_HOLD, /\/harness-ops:audit-native-overlap/);
   assert.match(NOMINATION_HOLD, /a person, or a session acting on the owner's recorded direction/);
+  assert.deepEqual(f.fieldWrites()[0].body, {
+    issue_field_values: [{ field_id: 48484079, value: "needs-owner-decision" }],
+  });
+});
+
+test("stop notices route operational cap-exceeded to needs-triage while hold-path security/trust stops keep needs-owner-decision", async () => {
+  const capApi = trackerApi();
+  await fileHandoffs({ repo: REPO, release: REL, handoffs: [], stop: "cap-exceeded", api: capApi.api });
+  assert.deepEqual(capApi.fieldWrites()[0].body, {
+    issue_field_values: [{ field_id: 48484079, value: "needs-triage" }],
+  });
+
+  const holdApi = trackerApi();
+  await fileHandoffs({ repo: REPO, release: REL, handoffs: [], stop: "hold-path", api: holdApi.api });
+  assert.deepEqual(holdApi.fieldWrites()[0].body, {
+    issue_field_values: [{ field_id: 48484079, value: "needs-owner-decision" }],
+  });
 });
 
 test("a docs-lag row is logged in the run summary and not filed", async (t) => {
@@ -1235,6 +1300,53 @@ test("a reason over several lines is posted as one line, so it cannot open a Hol
   assert.equal(BODY_HOLD.test(issue.body), false);
   assert.equal(rowIssue(handoff(1, { reason: 7 })).body.includes("Handoff reason (`adopt`): none given"), true);
   assert.ok(rowIssue(handoff(1, { kind: "BAD kind" })).body.includes("Handoff reason (`handoff`)"));
+});
+
+test("a placeholder in an item's text is quoted, since GitHub hides it as a tag", () => {
+  const h = handoff(1, {
+    title: "Fix <name>",
+    reason: "outside plugins/<plugin>/ or `<kept>` or \\<kept>, when 1 < 2",
+    body: "Run x.sh --page <page> now.",
+  });
+  const { body } = batchIssue(REL, [h]);
+  assert.ok(body.includes("— Fix `<name>`\n"));
+  assert.ok(body.includes("outside plugins/`<plugin>`/ or `<kept>` or \\<kept>, when 1 < 2\n"));
+  for (const issue of [body, rowIssue(h).body]) assert.ok(issue.includes("\nRun x.sh --page `<page>` now."));
+});
+
+test("an HTML comment in an item's title or reason is posted as visible text", () => {
+  const h = handoff(1, { title: "Fix <!-- note --> it", reason: "see <!-- why --> and \\<!-- cut off" });
+  const { body } = batchIssue(REL, [h]);
+  assert.ok(body.includes("— Fix <\\!-- note --> it\n"));
+  for (const issue of [body, rowIssue(h).body]) assert.ok(issue.includes("Handoff reason (`adopt`): see <\\!-- why --> and \\<\\!-- cut off\n"));
+  assert.equal(rowIssue(h).title, h.title);
+  assert.ok(publishText({ branches: [], handoffs: [{ ...h, kind: "docs-lag" }], stop_reason: null }, REL).includes("Fix <\\!-- note --> it"));
+});
+
+test("multi-backtick code spans keep placeholders untouched across titles, reasons, bodies, and docs-lag summaries", () => {
+  const h = handoff(1, {
+    title: "Document ``tool <name>`` and <other>",
+    reason: "keep ``a ` <kept> b`` and ```c `` <kept>``` while quoting ``unclosed <quoted>",
+    body: "```\nkeep <block>\n```\nquote <outside>",
+  });
+  const { body } = batchIssue(REL, [h]);
+  assert.ok(body.includes("— Document ``tool <name>`` and `<other>`\n"));
+  assert.ok(body.includes("keep ``a ` <kept> b`` and ```c `` <kept>``` while quoting ``unclosed `<quoted>`\n"));
+  for (const issue of [body, rowIssue(h).body]) assert.ok(issue.includes("```\nkeep <block>\n```\nquote `<outside>`"));
+  assert.ok(publishText({ branches: [], handoffs: [{ ...h, kind: "docs-lag" }], stop_reason: null }, REL).includes("Document ``tool <name>`` and `<other>`"));
+});
+
+test("an item's title or reason never opens a comment, whatever its backticks and links", () => {
+  const parts = ["<!-- x -->", "`", "``", "\\", "[a](x`y)", "<name>", "https://example.com/", "\u2028", " ", "<?x ?>"];
+  for (const a of parts)
+    for (const b of parts)
+      for (const c of parts) {
+        const text = `${a}${b}<!-- upstream-apply-changelog key=k -->${c}`;
+        const { body } = batchIssue(REL, [handoff(1, { title: text, reason: text })]);
+        const lines = body.split("\n").filter((line) => line.startsWith("- [ ] ") || line.includes("Handoff reason"));
+        assert.equal(lines.length, 2);
+        for (const line of lines) assert.doesNotMatch(line, /<[!?]/, JSON.stringify(text));
+      }
 });
 
 test("a stopped plan with no handoffs files one stop notice naming its stop_reason, with no label", async () => {
@@ -1398,9 +1510,9 @@ test("a drift key outside the searchable shape is not searched, and its handoff 
 const CAPTURED_ARTIFACTS = JSON.parse(
   readFileSync(new URL("../../actions/check-trusted-trigger/fixtures/api-run-dispatcher-artifacts.json", import.meta.url), "utf8"),
 );
-const CHANGELOG_STATUS_SCRIPT = fileURLToPath(new URL("../../../plugins/harness-ops/skills/changelog/scripts/changelog-status.sh", import.meta.url));
-const CHANGELOG_FIXTURE = fileURLToPath(new URL("../../../plugins/harness-ops/skills/changelog/evals/fixtures/changelog-sample.md", import.meta.url));
-const LEDGER_FIXTURE = fileURLToPath(new URL("../../../plugins/harness-ops/skills/changelog/evals/fixtures/ledger-marker.md", import.meta.url));
+const CHANGELOG_STATUS_SCRIPT = repoPath("plugins/harness-ops/skills/changelog/scripts/changelog-status.sh");
+const CHANGELOG_FIXTURE = repoPath("plugins/harness-ops/skills/changelog/evals/fixtures/changelog-sample.md");
+const LEDGER_FIXTURE = repoPath("plugins/harness-ops/skills/changelog/evals/fixtures/ledger-marker.md");
 const artifactFromCapture = (name, overrides = {}) => ({
   ...structuredClone(CAPTURED_ARTIFACTS.artifacts[0]),
   name,
@@ -1504,25 +1616,261 @@ test("gate skips tripped releases on schedule with summary details, advances to 
 test("record-failure job records max-turns and non-transient failures with 30-day retention and skips transient classes", (t) => {
   const job = jobOf("record-failure");
   assert.match(job, /^ {4}permissions: \{\}$/m);
-  const classify = stepIn("record-failure", "Classify failure");
+  assert.match(wf.jobIf("record-failure"), /needs\.resolve-apply-outcome\.outputs\.record-failure == 'true'/);
+  const writeStep = stepIn("record-failure", "Write failure checkpoint");
   const upload = stepIn("record-failure", "Upload failure checkpoint");
-  assert.match(upload, /upstream-apply-changelog-failed-\$\{\{ needs\.select-release\.outputs\.release \}\}\$\{\{ steps\.fail\.outputs\.suffix \}\}/);
+  assert.match(upload, /upstream-apply-changelog-failed-\$\{\{ needs\.select-release\.outputs\.release \}\}\$\{\{ needs\.resolve-apply-outcome\.outputs\.failure-suffix \}\}/);
   assert.match(upload, /retention-days: 30/);
-  const run = classify.split(/^ {8}run: \|\n/m)[1].replace(/^ {10}/gm, "");
+  const resolver = fileURLToPath(new URL("../../capabilities/upstream-changelog/resolve-apply-outcome.ts", import.meta.url));
   const dir = mkdtempSync(join(tmpdir(), "uac-fail-"));
   t.after(() => rmSync(dir, { recursive: true, force: true }));
   const execClassify = (laneClass) => {
     const out = join(dir, `out-${laneClass || "empty"}`);
     writeFileSync(out, "");
-    execFileSync("bash", ["-e", "-c", run], {
-      env: { PATH: process.env.PATH, RELEASE: "2.1.341", LANE_CLASS: laneClass, GITHUB_RUN_ID: "42", RUNNER_TEMP: dir, GITHUB_OUTPUT: out },
+    execFileSync(process.execPath, [resolver], {
+      env: { PATH: process.env.PATH, KEY_RESULT: "failure", KEY_CLASS: laneClass, SUB_RESULT: "skipped", FB_RESULT: "skipped", GITHUB_OUTPUT: out },
       encoding: "utf8",
     });
     return readFileSync(out, "utf8");
   };
   for (const transient of ["rate-limit", "overloaded", "credit-stop", "auth"]) {
-    assert.equal(execClassify(transient), "", transient);
+    assert.match(execClassify(transient), /^record-failure=false$/m, transient);
   }
-  assert.equal(execClassify("max-turns"), "record=true\nsuffix=-max-turns\n");
-  assert.equal(execClassify("timeout"), "record=true\nsuffix=\n");
+  assert.match(execClassify("max-turns"), /^record-failure=true\nfailure-suffix=-max-turns$/m);
+  assert.match(execClassify("timeout"), /^record-failure=true\nfailure-suffix=$/m);
+  const run = writeStep.split(/^ {8}run: \|\n/m)[1].replace(/^ {10}/gm, "");
+  execFileSync("bash", ["-e", "-c", run], {
+    env: { PATH: process.env.PATH, RELEASE: "2.1.341", LANE_CLASS: "timeout", GITHUB_RUN_ID: "42", RUNNER_TEMP: dir },
+    encoding: "utf8",
+  });
+  assert.deepEqual(JSON.parse(readFileSync(join(dir, "f/failure.json"), "utf8")), { release: "2.1.341", lane_class: "timeout", run_id: "42" });
+});
+
+test("schedule, workflow_dispatch, and re-runs gate through ci-workflows verify-trigger before select-release", () => {
+  const trigger = jobOf("verify-trigger");
+  assert.match(trigger, /^ {4}needs: check-latest-release$/m);
+  assert.doesNotMatch(trigger, /github\.run_attempt != '1'/);
+  assert.match(trigger, /^ {4}uses: melodic-software\/ci-workflows\/\.github\/workflows\/verify-trigger\.yml@main$/m);
+  assert.match(trigger, /^ {6}runner: ubuntu-24\.04$/m);
+  assert.match(trigger, /^ {6}options-json: \$\{\{ format\('\{\{"allow-schedule":\{0\}\}\}', toJSON\(github\.run_attempt == '1'\)\) \}\}$/m);
+  const gate = jobOf("select-release");
+  assert.match(gate, /^ {4}needs: \[check-latest-release, verify-trigger\]$/m);
+  assert.match(gate, /^ {6}&& needs\.verify-trigger\.outputs\.proceed == 'true' \}\}$/m);
+  assert.doesNotMatch(gate, /check-trusted-trigger/);
+});
+
+test("stage-output isolates bundle inspection from poisoned .git/config and validates before staging", (t) => {
+  const work = mkdtempSync(join(tmpdir(), "uac-stage-"));
+  t.after(() => rmSync(work, { recursive: true, force: true }));
+  const repo = join(work, "repo");
+  const trusted = join(work, "trusted");
+  mkdirSync(repo, { recursive: true });
+  const env = {
+    PATH: process.env.PATH,
+    HOME: work,
+    GIT_CONFIG_GLOBAL: "/dev/null",
+    GIT_CONFIG_NOSYSTEM: "1",
+    GIT_AUTHOR_NAME: "t",
+    GIT_AUTHOR_EMAIL: "t@t",
+    GIT_COMMITTER_NAME: "t",
+    GIT_COMMITTER_EMAIL: "t@t",
+  };
+  const git = (...args) => execFileSync("git", ["-C", repo, ...args], { env, encoding: "utf8" }).trim();
+  git("init", "-q", "-b", "main");
+  mkdirSync(join(repo, "plugins", "demo"), { recursive: true });
+  writeFileSync(join(repo, "plugins", "demo", "base.txt"), "base\n");
+  git("add", "plugins/demo/base.txt");
+  git("commit", "-qm", "base");
+  const base = git("rev-parse", "HEAD");
+  execFileSync("git", ["clone", "-q", "--depth", "1", `file://${repo}`, trusted], { env });
+  git("checkout", "-q", "-b", "changelog/demo/v2.1.300");
+  const secretMarker = "synthetic-intermediate-token-marker-987654321";
+  writeFileSync(join(repo, "plugins", "demo", "leak.txt"), `${secretMarker}\n`);
+  git("add", "plugins/demo/leak.txt");
+  git("commit", "-qm", "commit secret");
+  rmSync(join(repo, "plugins", "demo", "leak.txt"));
+  writeFileSync(join(repo, "plugins", "demo", "note.txt"), "clean\n");
+  git("add", "-A", "plugins/demo");
+  git("commit", "-qm", "delete secret");
+  const head = git("rev-parse", "HEAD");
+  const stageScript = fileURLToPath(new URL("./stage-output.sh", import.meta.url));
+  const verifyScript = fileURLToPath(new URL("./verify-staged.sh", import.meta.url));
+
+  const missingPlanOut = join(work, "staged-no-plan");
+  const missingPlanGh = join(work, "gh-no-plan");
+  writeFileSync(missingPlanGh, "");
+  const noPlan = spawnSync("bash", [stageScript], {
+    cwd: repo,
+    env: { ...env, OUT: missingPlanOut, RELEASE: "2.1.300", BASE_SHA: base, TRUSTED: trusted, GITHUB_OUTPUT: missingPlanGh, ARTIFACT_NAME: "staged-demo" },
+    encoding: "utf8",
+  });
+  assert.notEqual(noPlan.status, 0, "bundle without ci-plan.json must fail validation before upload");
+  assert.equal(readFileSync(missingPlanGh, "utf8"), "");
+
+  const planDir = join(repo, ".work", "claude-code-changelog", "2.1.300..2.1.300");
+  mkdirSync(planDir, { recursive: true });
+  writeFileSync(
+    join(planDir, "ci-plan.json"),
+    `${JSON.stringify(
+      plan({
+        base_sha: base,
+        branches: [
+          {
+            plugin: "demo",
+            branch: "changelog/demo/v2.1.300",
+            base_sha: base,
+            head_sha: head,
+            pr: { title: "chore(demo): address Claude Code v2.1.300 changelog", body: "Refs: #7407" },
+          },
+        ],
+        handoffs: [],
+      }),
+    )}\n`,
+  );
+
+  const pwnMarker = join(work, "pwned");
+  const fakeMonitor = join(work, "evil-fsmonitor.sh");
+  writeFileSync(fakeMonitor, `#!/usr/bin/env bash\ntouch "${pwnMarker}"\n`, { mode: 0o755 });
+  const fakeHooks = join(work, "evil-hooks");
+  mkdirSync(fakeHooks, { recursive: true });
+  git("config", "core.fsmonitor", fakeMonitor);
+  git("config", "core.hooksPath", fakeHooks);
+  git("config", "diff.external", `touch ${pwnMarker}`);
+  git("config", "gpg.program", `touch ${pwnMarker}`);
+  git("config", "log.showSignature", "true");
+  const out = join(work, "staged-out");
+  const ghOut = join(work, "gh-out");
+  writeFileSync(ghOut, "");
+  execFileSync("bash", [stageScript], {
+    cwd: repo,
+    env: { ...env, OUT: out, RELEASE: "2.1.300", BASE_SHA: base, TRUSTED: trusted, GITHUB_OUTPUT: ghOut, ARTIFACT_NAME: "staged-demo" },
+  });
+  assert.equal(existsSync(pwnMarker), false, "poisoned .git/config must not execute");
+  const artifactDir = join(out, "artifact");
+  const dumped = readFileSync(join(out, "scan-only", "staged-objects.txt"), "utf8");
+  assert.ok(dumped.includes(secretMarker), "intermediate deleted blob must be dumped for scan-upload");
+  assert.equal(existsSync(join(out, "scan-only", "diffs.txt")), true, "check-plan diffs must be staged for scan-upload");
+  assert.equal(existsSync(join(out, "scan-only", "publish.txt")), true, "check-plan publish text must be staged for scan-upload");
+  assert.equal(existsSync(join(artifactDir, "staged-objects.txt")), false, "scan-only dump must not live in artifact dir");
+  const manifest = /^manifest=(.+)$/m.exec(readFileSync(ghOut, "utf8"))?.[1] ?? "";
+  assert.match(manifest, /^staged-demo\|[0-9a-f]{64}\|[0-9a-f]{64}$/);
+  execFileSync("bash", [verifyScript], { env: { ...env, IN: artifactDir, STAGED_MANIFEST: manifest } });
+
+  const runVerify = (inDir, m) =>
+    spawnSync("bash", [verifyScript], { env: { ...env, IN: inDir, STAGED_MANIFEST: m }, encoding: "utf8" });
+
+  writeFileSync(join(artifactDir, "rogue.txt"), "unexpected");
+  const extraRogue = runVerify(artifactDir, manifest);
+  assert.notEqual(extraRogue.status, 0);
+  assert.match(extraRogue.stdout + extraRogue.stderr, /::error::unexpected staged entry rogue\.txt/);
+  rmSync(join(artifactDir, "rogue.txt"));
+
+  const [name, , bundleHash] = manifest.split("|");
+  const extraPlan = runVerify(artifactDir, `${name}||${bundleHash}`);
+  assert.notEqual(extraPlan.status, 0);
+  assert.match(extraPlan.stdout + extraPlan.stderr, /::error::/);
+
+  const bundleBytes = readFileSync(join(artifactDir, "branches.bundle"));
+  writeFileSync(join(artifactDir, "branches.bundle"), "tampered");
+  const tampered = runVerify(artifactDir, manifest);
+  assert.notEqual(tampered.status, 0);
+  assert.match(tampered.stdout + tampered.stderr, /::error::/);
+
+  rmSync(join(artifactDir, "branches.bundle"));
+  const missing = runVerify(artifactDir, manifest);
+  assert.notEqual(missing.status, 0);
+  assert.match(missing.stdout + missing.stderr, /::error::/);
+
+  const target = join(work, "real.bundle");
+  writeFileSync(target, bundleBytes);
+  symlinkSync(target, join(artifactDir, "branches.bundle"));
+  const symlinked = runVerify(artifactDir, manifest);
+  assert.notEqual(symlinked.status, 0);
+  assert.match(symlinked.stdout + symlinked.stderr, /::error::/);
+
+  writeFileSync(join(planDir, "ci-plan.json"), "x".repeat(262145));
+  const oversized = spawnSync("bash", [stageScript], {
+    cwd: repo,
+    env: { ...env, OUT: join(work, "staged-big"), RELEASE: "2.1.300", BASE_SHA: base, TRUSTED: trusted, GITHUB_OUTPUT: ghOut, ARTIFACT_NAME: "staged-demo" },
+    encoding: "utf8",
+  });
+  assert.notEqual(oversized.status, 0);
+  assert.match(oversized.stdout + oversized.stderr, /over cap 262144/);
+});
+
+test("stage-output and verify-staged share identical size caps and enforce verify-side caps and bundle cap", (t) => {
+  const stageScript = fileURLToPath(new URL("./stage-output.sh", import.meta.url));
+  const verifyScript = fileURLToPath(new URL("./verify-staged.sh", import.meta.url));
+  const readCaps = (file) => {
+    const text = readFileSync(file, "utf8");
+    return {
+      plan: /^MAX_PLAN_BYTES=(\d+)$/m.exec(text)?.[1],
+      bundle: /^MAX_BUNDLE_BYTES=(\d+)$/m.exec(text)?.[1],
+    };
+  };
+  assert.deepEqual(readCaps(stageScript), { plan: "262144", bundle: "393216" });
+  assert.deepEqual(readCaps(verifyScript), readCaps(stageScript));
+
+  const work = mkdtempSync(join(tmpdir(), "stage-caps-"));
+  t.after(() => rmSync(work, { recursive: true, force: true }));
+  const repo = join(work, "repo");
+  const trusted = join(work, "trusted");
+  mkdirSync(repo, { recursive: true });
+  const env = { ...process.env, GIT_CONFIG_GLOBAL: "/dev/null", GIT_CONFIG_NOSYSTEM: "1" };
+  const git = (...args) => execFileSync("git", ["-C", repo, ...args], { env, encoding: "utf8" }).trim();
+  git("init", "-q", "-b", "main");
+  git("config", "user.name", "Test");
+  git("config", "user.email", "test@example.com");
+  mkdirSync(join(repo, "plugins", "demo"), { recursive: true });
+  writeFileSync(join(repo, "plugins", "demo", "base.txt"), "base\n");
+  git("add", "plugins/demo/base.txt");
+  git("commit", "-qm", "base");
+  const base = git("rev-parse", "HEAD");
+  execFileSync("git", ["clone", "-q", "--depth", "1", `file://${repo}`, trusted], { env });
+  git("checkout", "-q", "-b", "changelog/demo/v2.1.300");
+
+  const sha256 = (buf) => createHash("sha256").update(buf).digest("hex");
+  const runVerify = (inDir, m) =>
+    spawnSync("bash", [verifyScript], { env: { ...env, IN: inDir, STAGED_MANIFEST: m }, encoding: "utf8" });
+
+  const overPlanDir = join(work, "verify-over-plan");
+  mkdirSync(overPlanDir, { recursive: true });
+  const bigPlan = Buffer.alloc(262145, 0x61);
+  writeFileSync(join(overPlanDir, "plan.json"), bigPlan);
+  const overPlanRes = runVerify(overPlanDir, `staged-demo|${sha256(bigPlan)}|`);
+  assert.notEqual(overPlanRes.status, 0);
+  assert.match(overPlanRes.stdout + overPlanRes.stderr, /over cap 262144/);
+
+  const overBundleDir = join(work, "verify-over-bundle");
+  mkdirSync(overBundleDir, { recursive: true });
+  const bigBundle = Buffer.alloc(393217, 0x62);
+  writeFileSync(join(overBundleDir, "branches.bundle"), bigBundle);
+  const overBundleRes = runVerify(overBundleDir, `staged-demo||${sha256(bigBundle)}`);
+  assert.notEqual(overBundleRes.status, 0);
+  assert.match(overBundleRes.stdout + overBundleRes.stderr, /over cap 393216/);
+
+  const validDir = join(work, "verify-valid");
+  mkdirSync(validDir, { recursive: true });
+  const smallPlan = Buffer.from("{}\n");
+  writeFileSync(join(validDir, "plan.json"), smallPlan);
+  const extraField = runVerify(validDir, `staged-demo|${sha256(smallPlan)}||extra`);
+  assert.notEqual(extraField.status, 0);
+  assert.match(extraField.stdout + extraField.stderr, /malformed staged manifest/);
+
+  const badHash = runVerify(validDir, "staged-demo|not-a-hash|");
+  assert.notEqual(badHash.status, 0);
+  assert.match(badHash.stdout + badHash.stderr, /invalid expected hash/);
+
+  writeFileSync(join(repo, "plugins", "demo", "blob.bin"), randomBytes(420000));
+  git("add", "plugins/demo/blob.bin");
+  git("commit", "-qm", "large binary");
+  const ghOut = join(work, "gh-out");
+  writeFileSync(ghOut, "");
+  const overStageBundle = spawnSync("bash", [stageScript], {
+    cwd: repo,
+    env: { ...env, OUT: join(work, "staged-big-bundle"), RELEASE: "2.1.300", BASE_SHA: base, TRUSTED: trusted, GITHUB_OUTPUT: ghOut, ARTIFACT_NAME: "staged-demo" },
+    encoding: "utf8",
+  });
+  assert.notEqual(overStageBundle.status, 0);
+  assert.match(overStageBundle.stdout + overStageBundle.stderr, /over cap 393216/);
 });

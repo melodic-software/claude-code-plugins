@@ -3,7 +3,8 @@ set -uo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 SUT="$ROOT/scripts/plugin-validate-exempt.mjs"
-EXEMPTIONS="$ROOT/scripts/plugin-validate-exemptions.json"
+EXEMPTIONS="$ROOT/scripts/fixtures/plugin-validate-exempt/exemptions.json"
+LIVE_EXEMPTIONS="$ROOT/scripts/plugin-validate-exemptions.json"
 CAPTURED="$ROOT/scripts/fixtures/plugin-validate-exempt/external-agents-strict.json"
 # shellcheck source=lib/test-harness.sh
 . "$ROOT/scripts/lib/test-harness.sh"
@@ -25,5 +26,9 @@ expect "a stale exemption fails" 1 external-agents "$(derive noWarning)"
 expect "another plugin gets no exemption" 1 other-plugin "$(derive asIs)"
 expect "a plugin with no exemption and no failures passes" 0 other-plugin "$(derive noWarning)"
 expect "unreadable input is a usage error" 2 external-agents "not json"
+
+rc=0
+node -e 'const f=JSON.parse(require("fs").readFileSync(process.argv[1],"utf8"));process.exit(Array.isArray(f.exemptions)?0:1)' "$LIVE_EXEMPTIONS" || rc=$?
+if [[ "$rc" -eq 0 ]]; then ok "the live exemptions file is readable"; else fail "the live exemptions file is not a readable exemptions list"; fi
 
 test_harness::report
