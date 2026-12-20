@@ -366,7 +366,7 @@ jobs:
         timeout-minutes: 2
         env:
           DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
-        run: node .base/plugins/formal-verification/scripts/check.mjs --project-dir "$GITHUB_WORKSPACE/formal-skills" --skills-dir .claude/skills --default-ref "refs/remotes/origin/$DEFAULT_BRANCH"
+        run: node .base/plugins/formal-verification/scripts/check.mjs --project-dir "$GITHUB_WORKSPACE/formal-skills" --skills-dir scripts/skills --default-ref "refs/remotes/origin/$DEFAULT_BRANCH"
       - name: Check out the base commit's hold config
         id: base_config
         if: ${{ !cancelled() && github.event_name == 'merge_group' }}

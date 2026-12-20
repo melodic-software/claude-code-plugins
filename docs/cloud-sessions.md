@@ -120,23 +120,12 @@ plus the cost model of
 - **Neither is for processes**: the cache keeps files, not running services
   ([Environment caching](https://code.claude.com/docs/en/cloud-environments#environment-caching)).
   Start databases or `docker compose` stacks per session (ask Claude, or start them from the hook).
-- **The setup script is the only pre-launch slot. Plugins require it, and it caches the
-  bootstrap's work**: the setup script runs after the repository is cloned and before the
-  session's Claude Code process starts, so a guarded line in the environment's setup script can
-  run this repo's bootstrap and bake its results into the cached snapshot. That drops
-  per-session hook time to the idempotent re-check (~3 s here). It is also
-  the only point where `claude plugin install` can land before the process reads its plugin
-  registry, which is what makes plugins live in a session at all (see the same-session limit
-  under [Plugins in sessions on this repo](#plugins-in-sessions-on-this-repo)):
-
-  ```bash
-  [ -f .claude/cloud-bootstrap.sh ] && CLAUDE_CODE_REMOTE=true bash .claude/cloud-bootstrap.sh || true
-  ```
-
-  The guard keeps it a no-op for repositories without the script, so the environment stays
-  generic, and this repo's ~40 s bootstrap fits comfortably inside the cache-build limit in the
-  [script requirements](https://code.claude.com/docs/en/cloud-environments#script-requirements). (How the cache interacts with sessions across *different* repos isn't documented;
-  the idempotent script makes either behavior safe.)
+- **The setup script is strictly toolchain-only and cached in the snapshot**: the setup script
+  runs before the session starts and installs static dev toolchains (`gh`, `shfmt`, `pwsh`, `.NET`,
+  `Node`, `vault-exec`, `pages-publish`) into the cached snapshot within the cache-build limit in
+  [script requirements](https://code.claude.com/docs/en/cloud-environments#script-requirements).
+  It writes no `~/.claude/settings.json`, installs no marketplace plugins, and invokes no repo
+  bootstrap script.
 
 ### One environment or several?
 
@@ -165,271 +154,22 @@ Code Best Practices" ([video](https://www.youtube.com/watch?v=vlfCjWuv4es)) reco
 work in a cloud session. Owner decision of 2026-11-12.
 
 The environment side stays generic (Default environment, **Full** network access, no variables,
-and the setup script from [cloud-fleet-setup.md](cloud-fleet-setup.md#step-1-the-shared-environment-claudeai-ui-one-time),
-which carries the guarded pre-launch bootstrap call from above). The repo side:
+and the toolchain-only setup script from
+[cloud-fleet-setup.md](cloud-fleet-setup.md#step-1-the-shared-environment-claudeai-ui-one-time)).
+The repo side:
 
-- [`.claude/cloud-bootstrap.sh`](../.claude/cloud-bootstrap.sh) is the bootstrap, with two
-  callers: the account environments' setup scripts run it (with `CLAUDE_CODE_REMOTE=true`)
-  after clone and before the session process launches, the only path that gets plugins loaded
-  at turn one, and the `SessionStart` hook registered in
-  [`.claude/settings.json`](../.claude/settings.json) (matcher `startup|resume`) re-runs the
-  same script per session start/resume as drift repair, since the environment cache can be as
-  old as its [expiry](https://code.claude.com/docs/en/cloud-environments#environment-caching). Cloud
-  VMs only; ~40 s on a fresh VM, ~3 s on re-runs. It provisions the tool inventory
-  [`pr-require-checks.yml`](../.github/workflows/pr-require-checks.yml) pins, reading in-repo manifests wherever one exists:
-
-| Tool | Pin source | Required? |
-|---|---|---|
-| Node | `.node-version` (via the VM's nvm) | required: CI pins a major the VM image doesn't ship |
-| claude CLI + Biome + markdownlint-cli2 | root `package-lock.json` (`npm ci`) | required: markdownlint stays repo-local so the `markdown-format` hook's `node_modules/.bin` probe (and a `~/.local/bin` symlink the bootstrap adds for PATH-based resolution) can see it; `npm -g` into the nvm prefix is invisible to hooks (#2739 / #2748) |
-| ruff, pytest, pyyaml | `.github/requirements-ci.txt` (hash-locked) | required: `--require-hashes` fails closed |
-| shellcheck, actionlint, typos, editorconfig-checker, gitleaks | pinned in the bootstrap (GitHub release binaries → `~/.local/bin`) | best effort: warns and continues |
-| check-jsonschema | pinned in the bootstrap (uv tool / pip `--user`) | best effort |
-| full git history + `origin/main` | `git fetch` | best effort: the base-ref diff gates need it |
-| the enabled plugin catalog | the snapshot's fleet list (`/opt/melodic-fleet-plugins.json`) overlaid with `enabledPlugins` in `.claude/settings.json` | best effort: a plugin that fails to install costs its skills, not the session |
-
-The bootstrap's startup `report_tool` resolves each binary under a **hook-safe PATH**
-(the process PATH with the nvm prefix stripped) and prints the resolved path, so an
-`npm -g` install that only the SessionStart shell can see cannot print false-green
-again. `CLAUDE_ENV_FILE` PATH repairs still reach subsequent Bash tool calls only.
-Hook processes inherit Claude Code's own environ, which includes `~/.local/bin` but
-not the nvm global prefix.
-
-Best-effort rather than required, deliberately: the plugin contract suites SKIP visibly when an
-optional tool is absent and CI remains the enforcing gate, while a required install failure stops
-the bootstrap and skips every later step without blocking the session: the environment setup
-script logs the failure and goes on, and a non-zero `SessionStart` exit is a
-[non-blocking error](https://code.claude.com/docs/en/hooks#exit-code-output) whose stdout never
-reaches the model. The bootstrap therefore prints one `cloud-bootstrap: FAILED` line on stdout
-naming the step, and under the `SessionStart` hook (where `CLAUDE_ENV_FILE` is set) exits 0 so
-the line reaches the model. Its warnings go to stdout for the same reason. GitHub release-asset downloads are additionally best-effort
-because the [GitHub proxy](https://code.claude.com/docs/en/cloud-environments#github-proxy)
-scopes its requests to the repositories attached to the session, so a release asset from
-another repository can be refused.
-
-Not installed at session start (install on demand when working in those areas): the plugin npm
-packages. `plugins/miro/server` and `scripts/ci-deps` are each an `npm ci` in their
-own directory, while the video-digest, course-digest, and ai-briefing suites install through
-their skills' entry scripts (`plugins/knowledge/skills/video-digest/scripts/run-tests.sh
-install`, `plugins/knowledge/skills/course-digest/scripts/run-tests.sh install`,
-`plugins/ai-briefing/skills/generate/scripts/run-tests.sh install`); the heavy ones pull
-Playwright. `lychee` is likewise on-demand. `gh` and `pwsh` are not the bootstrap's to install:
-they come from the VM image and the shared environment's setup script
-([cloud-fleet-setup.md](cloud-fleet-setup.md#step-1-the-shared-environment-claudeai-ui-one-time)).
+- Cloud environments run the shared toolchain-only setup script in
+  `melodic-software/standards` (`components/cloud-environment/setup.sh`); this repository ships no
+  repo-level `.claude/cloud-bootstrap.sh` or `.claude/settings.json` hook wiring.
+- On-demand plugin packages (`plugins/miro/server`, `scripts/ci-deps`, and the extraction/build
+  suites under `plugins/knowledge/` and `plugins/ai-briefing/`) are installed only when working in
+  those areas.
 
 ### Plugins in sessions on this repo
 
-Being the marketplace doesn't make this repo's plugins active in a session: plugins load only
-when a marketplace is registered, enabled, **and installed**. `.claude/settings.json` carries
-this repo's `enabledPlugins` deltas and declares no marketplace, the fleet list baked into the
-snapshot turns the catalog on, and the cloud bootstrap registers the marketplace and installs
-from the two together (see
-[Install and manage plugins](https://code.claude.com/docs/en/plugins/install) and
-[enabledPlugins](https://code.claude.com/docs/en/settings-reference#enabledplugins)):
-
-- The cloud bootstrap is the only place this checkout is registered as a `directory` marketplace
-  source, and it runs only in cloud sessions, so a cloud session exercises the plugin code on the
-  current branch rather than published `main`. Project settings declare no marketplace, so a
-  local session keeps the user's own registration of `melodic-software`; to test a branch's
-  plugin code locally, start Claude Code with `claude --plugin-dir ./plugins/<name>`. A cloud
-  snapshot can already carry a marketplace of the same name registered from GitHub and tracking
-  `main`; the bootstrap then never registers the checkout, every install resolves against that
-  clone, and the session runs `main`'s plugin code. The bootstrap detects this from
-  `plugin marketplace list --json`, brings the clone current, measures the refresh decision and
-  the health verdict against the clone's HEAD rather than the checkout's, and prints one
-  warning naming both commits, so a branch that changed a plugin knows its copy is not the one
-  being served.
-- **`skillListingBudgetFraction` is set to `0.04`, and what that buys depends on the live
-  model's context window and its bytes per token.** Claude Code caps the per-turn skill listing
-  at a fraction of the context window; the key and its default are in
-  [`skillListingBudgetFraction`](https://code.claude.com/docs/en/settings-reference#skilllistingbudgetfraction),
-  and what overflow drops is in
-  [Skill descriptions are cut short](https://code.claude.com/docs/en/skills#skill-descriptions-are-cut-short).
-  A skill whose description is dropped loses the keywords a request would have matched and goes
-  on not being invoked. The budget is `window_tokens x bytes_per_token x fraction`, and
-  bytes per token is 3 or 4 depending on the model.
-
-  Measured 2026-11-28 via `plugins/skill-quality/scripts/check-listing-budget.sh plugins/*/skills`:
-  all 284 listing-eligible skills in this repository total **94,918 characters** (271 non-disabled
-  skills total **90,710 characters**; the 15 plugins explicitly enabled in `.claude/settings.json`
-  total **21,970 characters** across 65 eligible skills). Earlier live probing (2026-11-05 on
-  Claude Code 2.1.318, `claude-opus-5-5` 1M window, `/harness-ops:audit-skill-visibility --installed
-  --context-window 1000000 --listing-capture <session transcript>`) confirmed 3 bytes per token
-  (89,974 chars against a 90,000 budget at `0.03`). At `0.04`:
-
-  | Context window | Budget at 3 bytes/token | Budget at 4 bytes/token | Against 94,918 (all 284 repo skills) |
-  | --- | --- | --- | --- |
-  | 200,000 | 24,000 chars | 32,000 chars | overflowing at either rate |
-  | 750,000 | 90,000 chars | 120,000 chars | fits at 4 (21% spare), overflows at 3 |
-  | 1,000,000 | 120,000 chars | 160,000 chars | fits, 21% spare at 3 / 41% spare at 4 |
-
-  `0.04` is the smallest step of 0.01 that keeps at least 20% headroom on the 1M/3 budget for
-  every listing-eligible skill in this repository (94,918 characters vs 120,000, 21% spare;
-  `0.03` yields 90,000, which overflows). A 200k-window session, including a subagent whose
-  listing is sized to its own window, still sheds descriptions at any fraction anyone would want
-  to pay for. Re-measure with `/harness-ops:audit-skill-visibility` rather than trusting this
-  table on a later `main`: the installed fleet also depends on each host's user-scope plugins.
-  Growth erodes the margin with no check failing: 102,000 characters (85% of 120,000) is where
-  15% headroom ends. A scheduled report-only CI step measures this repository's skills at the
-  configured fraction on a 750,000-token, 4-bytes-per-token basis (120,000 chars at `0.04`). It
-  does not cover a 3-bytes-per-token model, whose 90,000-character budget at 750,000 tokens all
-  284 repository skills exceed.
-- **A declared marketplace is gated on workspace trust, and cloud sessions arrive untrusted.**
-  [What runs before you trust a folder](https://code.claude.com/docs/en/permissions#what-runs-before-you-trust-a-folder)
-  groups `extraKnownMarketplaces` entries with the content that needs *this exact folder* trusted,
-  while hooks and the `env` block are used whether or not it is. Observed on 2026-08-15: a cloud
-  session on this repo had `projects["<repo-root>"].hasTrustDialogAccepted` set to `false` in
-  `~/.claude.json`, an empty `~/.claude/plugins/installed_plugins.json`, no plugin skill loaded
-  and every `/plugin` command unknown, while the same settings file's `env` block *had* applied.
-  That is exactly the split the table predicts.
-  [What carries over from your setup](https://code.claude.com/docs/en/cloud-environments#what-carries-over-from-your-setup)
-  now lists repo-declared plugins and marketplaces among what a cloud session does not install,
-  which matches what this repo observed. Hooks run untrusted, so a hook can repair the on-disk
-  state but not the running session; see the next bullet.
-- **A SessionStart install is never visible to the session that ran it.** Observed 2026-08-15 in
-  a cloud session on this repo: the hook completed `65 enabled, 65 newly installed, 0 failed`,
-  `~/.claude/plugins/installed_plugins.json` and user-scope `settings.json` were fully populated
-  with the whole catalog, yet the same session's plugin registry stayed empty: its first
-  message, a plugin slash command, returned "Unknown command", and a mid-session probe of the
-  skill registry resolved no plugin skill. The command/skill registry is built when the Claude
-  Code process starts, before SessionStart hook effects land, and is not re-read afterwards.
-  Whether a hook's
-  [`reloadSkills`](https://code.claude.com/docs/en/hooks#reload-skills-that-a-hook-installs)
-  output loads a plugin install in the same session is unprobed, so this repository does not count
-  on it. Neither `/plugin`
-  ([terminal-only commands](https://code.claude.com/docs/en/claude-code-on-the-web#manage-context))
-  nor `--plugin-dir` exists in cloud sessions to force one. On an
-  ephemeral VM the install cannot fix this, because every fresh session re-installs after its registry is
-  already built, so the hook alone can never produce a session with plugins loaded. What the
-  hook still buys is correct on-disk state for any process start that happens *after* it: a
-  resume (confirmed 2026-08-15: stopping and resuming the same session restarted the process,
-  which re-read the registry and loaded the full catalog, plugin skills resolving from the
-  first post-resume turn), and (the fix for turn one) the environment setup script
-  running this same bootstrap at cache-build time, before any session process launches: the
-  guarded one-liner in the
-  [setup-script lever above](#setup-script-vs-sessionstart-hook-decision-criteria), implemented
-  fleet-wide by the standards `cloud-environment` component that
-  [cloud-fleet-setup.md](cloud-fleet-setup.md)'s step-1 stub fetches. Whether the cached
-  snapshot's `~/.claude` actually reaches sessions is undocumented. After adding the line,
-  rebuild the cache (edit saves the script) and verify with a fresh session whose *first*
-  message is a plugin slash command.
-- **Harness residual: first-turn slash of just-installed plugins (#2733).** The "Unknown
-  command" outcome above is **not remediable inside any plugin in this repository**: the
-  command registry is a Claude Code harness property (built at process start, not re-read).
-  Track occurrences via `/harness-ops:known-issues` and, when reproducible on a fresh cloud
-  session after a confirmed pre-launch bootstrap, report upstream (`anthropics/claude-code`)
-  with the bootstrap log plus the first-turn transcript. In-session workarounds when a
-  first-turn slash returns `Unknown command:` (a) **resume** the session so the process
-  restarts and reloads the registry, or retry the slash on a later turn after a resume; (b)
-  **direct-file fallback**: read `plugins/<plugin>/skills/<skill>/SKILL.md` from the repo
-  working tree and follow it manually (note: this bypasses skill-load string substitutions
-  such as `${CLAUDE_EFFORT}`). Prefer fixing the environment so the setup-script path
-  pre-installs before process start; do not invent plugin-side registry hacks.
-- Whether being a `directory` source
-  ([its intended uses](https://code.claude.com/docs/en/settings-reference#extraknownmarketplaces))
-  compounds the symptom was never separated out: the trust gate alone accounts for it, and the
-  bootstrap makes the question moot.
-- The bootstrap therefore registers the checkout by absolute path and installs the enabled set
-  explicitly, for the benefit of the *next* process start, per the timing bullet above. It
-  never calls `claude plugin marketplace remove`, which deletes the marketplace's
-  entry from `.claude/settings.json` and would have the script mutate tracked config.
-- The bootstrap reconciles user-scope installs at SessionStart (and at cache build, through the
-  setup script); `/harness-ops:plugins` never detects or coordinates with it. Every `sync` and
-  `audit` re-derives the fleet from `installed_plugins.json` and the settings maps on the run, so
-  a bootstrap that ran a moment earlier shows up only as current state, never as a branch in the
-  skill.
-- On resume the bootstrap also repairs [same-version commit drift](migration-playbook.md#same-version-commit-drift-copied-installs):
-  because a directory-source cache is keyed by the semver in `plugin.json` rather than the commit, a
-  presence check alone would keep serving whichever commit installed first. The script compares the
-  `gitCommitSha` recorded at install time against `HEAD` and forces the documented
-  uninstall/install/enable cycle for the plugins whose own directory changed between the two, so
-  the usual resume stays cheap. Uncommitted edits are out of scope by design; test them in a local
-  session with `--plugin-dir` (above), which no cloud session has.
-- **Reading the summary line's `failed` count.** The refresh chain's tail step is nonzero on the
-  healthy path: `claude plugin install --scope user` already leaves the plugin enabled, unless the
-  catalog entry sets `defaultEnabled: false`, which the install honors, so the following
-  `claude plugin enable --scope user` exits 1 with `Plugin "<id>" is already enabled at user
-  scope`. So the script runs the chain for effect, does not count its exit status, and verifies
-  the end state once per run, over every plugin the fleet list plus this repo's `enabledPlugins`
-  deltas turn on rather than only the ones that run touched, since the plugins most likely to be
-  wrong are the ones it decided to skip. A plugin counts as failed when any of these holds:
-  - `claude plugin list --json` does not list it at user scope, or lists it there with `enabled`
-    anything other than the JSON boolean `true`, except a catalog entry marked
-    `defaultEnabled: false` whose user-scope record has `enabled` as the JSON boolean
-    `false` (a missing, null, or string `enabled` value still fails);
-  - its own directory under `plugins/` changed between the `gitCommitSha` recorded for the
-    user-scope install and `HEAD`, so the session would serve that plugin's older sources. A
-    recorded sha that merely differs from `HEAD` is not a failure: the check is
-    `git diff <recorded> HEAD -- plugins/<name>`, so unrelated commits since the install are
-    correctly ignored;
-  - the snapshot cannot be judged at all: no resolvable `HEAD` for the checkout, no registry
-    file, no recorded `gitCommitSha`, a `null` one, or a recorded commit this clone does not
-    have. Verification is deliberately fail-closed here, unlike the refresh decision that reuses
-    the same inputs and skips what it cannot judge.
-
-  Each failure is named on stderr with its reason and the summary line appends the failing ids
-  after the count. The leading count is `N declared` (ids the fleet list plus settings deltas
-  turn on), not `N enabled`, because a catalog `defaultEnabled: false` entry is declared and
-  installed without ever being enabled. So `0 failed` means every declared plugin was checked
-  and each one is installed at user scope, serving sources that match `HEAD`, and either enabled
-  there or (for a catalog-default-disabled id) explicitly JSON-`false` disabled; the one case
-  where nothing can be claimed, `claude plugin list --json` itself being unreadable, counts
-  every plugin as failed and says so in one line rather than one per plugin.
-- **Consumer repos** should declare the marketplace with a `github` source,
-  `{"source": "github", "repo": "melodic-software/claude-code-plugins"}`, since the `directory`
-  source is specific to this repo's cloud bootstrap, whose reason to exist is validating
-  in-flight plugin changes. Declaring it is necessary but, per the trust gate above, not sufficient in a
-  cloud session; verify in a fresh session and add the same bootstrap-plus-hook setup if the
-  catalog does not load.
-- This repo's cloud sessions install the plugins the catalog has on by default, plus this repo's
-  deltas. The shared environment's setup (`setup.sh` under `components/cloud-environment/` in
-  standards) derives the fleet list from this catalog at cache build, taking every entry whose
-  `defaultEnabled` is absent or `true`, writes it into the snapshot at
-  `/opt/melodic-fleet-plugins.json`, and installs it at user scope; `cloud-bootstrap.sh` reads
-  that snapshot copy overlaid with `.claude/settings.json`. **A plugin the catalog marks
-  `defaultEnabled: false` is not installed in this repo's cloud sessions** unless the committed
-  block opts it in, so a regression in one surfaces in CI and local use, not here. In the
-  committed `enabledPlugins` block, an explicit `false` opts out of an on-by-default plugin, and
-  `true` opts in to an off-by-default one. The block is project scope, so every key also sets that
-  plugin's state in every local session in this repo, whatever the user's own scope says; a key
-  that matches the catalog default changes nothing in the cloud and is there for that local
-  effect. The block used to mirror the
-  catalog, and a local session start in every checkout wrote one project-scope install record per
-  mirrored entry into the user's `installed_plugins.json` (#3688); the current block writes
-  none. The trade is context: every enabled plugin adds per-turn cost, so a *consumer* repo
-  should opt out of what it does not need rather than copying anything wholesale. The cloud
-  bootstrap provisions every tool the format and lint hooks (`markdown-format`,
-  `bash-format`, `javascript-format`, `spelling`, `actionlint`, `eol-normalizer`) shell out to,
-  on edit or at git pre-commit.
-- The `plugin-catalog-enablement-gate` CI lane holds the `enabledPlugins` block to the catalog:
-  every key for this marketplace must name a catalogued plugin, since a key that names nothing silently
-  no-ops, and keys stay in byte order. It also checks that `cloud-bootstrap.sh`'s hardcoded
-  `marketplace_name` still equals the `name` in `.claude-plugin/marketplace.json`, and that the
-  settings file declares no `extraKnownMarketplaces` entry under that name. The bootstrap
-  selects what it installs with `endswith("@" + $n)`, so a rename that updated the settings and
-  the catalog but not that constant would leave its install set empty while the lane stayed green
-  over it. The lane does not require a key per plugin: with the fleet list derived from the
-  catalog, every catalogued plugin is either on by default or recorded off there.
-  `harness-config`'s `check-plugin-drift.sh` cannot cover this repo: it diffs the catalog only
-  against the settings file's `enabledPlugins` keys, reports a plugin with no key as NEW (report
-  only), and checks no key order.
-- Entries are sorted alphabetically, one per line, so a single plugin can be flipped without
-  disturbing the rest. `playgrounds` is on, so the cloud bootstrap installs it like every key set
-  `true` here, but not its dependency, the first-party `playground` plugin on
-  `claude-plugins-official`, which the bootstrap does not register. The bootstrap lists a plugin as
-  failed in its summary when `claude plugin list` does not show it installed and enabled at user
-  scope; whether `playgrounds` passes that check without its dependency has not been checked in a
-  cloud session. A `failed` entry for it there is expected, since local sessions are where this repo
-  is worked on. Where the skill loads without its dependency, `/playgrounds:use` prints the install
-  commands (its "Step 3").
-  An off-by-default
-  plugin with no key here stays off; an operator who wants one turns it on with `/plugin enable`.
-  One off-by-default plugin bundles an MCP server that needs a `userConfig` credential this
-  environment has no reason to hold: `miro` (`miro_api_token`, no key here), set with
-  `/plugin configure`. The cloud bootstrap does not install it, so in a cloud session Miro is
-  reachable only as a claude.ai connector, when the account has connected one (see
-  [Documentation and search connectors](#documentation-and-search-connectors)), not through the
-  `miro` plugin's server. No lane stage calls Miro.
+This repository publishes its marketplace catalog in `.claude-plugin/marketplace.json` and ships no
+repo-level `.claude/settings.json` `enabledPlugins` overrides. Consumers enable plugins in their own
+user or project settings; the former `plugin-catalog-enablement` CI gate is retired.
 
 ### Documentation and search connectors
 
@@ -470,8 +210,8 @@ Agents do not add them.
 - **Perplexity.** Its connector bills tool calls to the API organization chosen at sign-in, not a
   consumer subscription ([Perplexity MCP server](https://docs.perplexity.ai/guides/mcp-server));
   the same cost rule applies to that organization's billing.
-- **No repository route.** The repository adds no `.mcp.json` and no `claude mcp add` in
-  `.claude/cloud-bootstrap.sh`.
+- **No repository route.** The repository adds no `.mcp.json` and no repo-level `claude mcp add`
+  hooks or bootstrap scripts.
 - **Untrusted input.** Stages that read untrusted input do not run on a cloud host: the lanes
   launcher refuses every cloud host for them, because the no-connector check has no deterministic
   form yet
@@ -518,19 +258,15 @@ owner's 2026-10-21 decision (no cloud sessions planned); reopen it when cloud se
 
 ### Maintenance caveats
 
-- Some bootstrap pin sources are materialized from `melodic-software/standards` (see the
+- Toolchain pin sources are materialized from `melodic-software/standards` (see the
   [sync manifest](https://github.com/melodic-software/standards/blob/main/distribution/sync-manifest.yml)).
-  Of the files the bootstrap reads, `.node-version` is in the
-  synced set (verified against the `chore: sync standards components` history on 2026-07-30), so
-  its Node pin updates arrive via sync. `.claude/settings.json` and the bootstrap script itself
-  are repo-owned.
+  `.node-version` is in the synced set, so its Node pin updates arrive via sync; cloud toolchain
+  fallback versions live in `melodic-software/standards` `components/cloud-environment/setup.sh`.
 - `.github/requirements-ci.txt` is hash-locked. The lockfile carries ABI-specific hashes for both
-  the CI interpreter (cp314 / 3.14) and the cloud VM system Python (cp311 / 3.11; #2657), so the
-  bootstrap always installs with `--require-hashes` and a digest mismatch stays fatal:
+  the CI interpreter (cp314 / 3.14) and the cloud VM system Python (cp311 / 3.11; #2657), so
+  installs always use `--require-hashes` and a digest mismatch stays fatal:
   no interpreter-mismatch skip, no unpinned fallback. Installs use `pip` rather than `uv`, whose
   PyPI fetches time out against the VM's egress proxy.
-- The bootstrap's own version pins exist only because those tools have no in-repo manifest; the
-  cloud proxy blocks the GitHub API and `releases/latest` redirects, so the script can't
-  self-resolve "latest". Each GitHub-release asset also carries a pinned SHA-256 the script
-  verifies before installing (mismatch refuses the install and warns). Bump pin and hash together
-  when the corresponding configs bump.
+- The shared `setup.sh` script pins GitHub-release binaries with SHA-256 checksums because the
+  cloud proxy blocks the GitHub API and `releases/latest` redirects. Bump pin and hash together
+  in `melodic-software/standards` when tool versions advance.

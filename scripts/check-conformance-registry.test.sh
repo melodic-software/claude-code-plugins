@@ -20,12 +20,12 @@ mk_tree() {
   fixture_tree::build "$1" --sut "$SUT_SRC" --label conformance-registry || return 1
   dir="${!1}"
   shift
-  mkdir -p "$dir/docs" "$dir/plugins/p/skills/s" "$dir/.claude/skills/local" "$dir/.github/workflows"
+  mkdir -p "$dir/docs" "$dir/plugins/p/skills/s" "$dir/scripts/skills/local" "$dir/.github/workflows"
   printf '# Owner\n\n## The rule\n\ntext\n\n### A subsection\n' >"$dir/docs/owner.md"
   printf '#!/usr/bin/env bash\n' >"$dir/scripts/existing.sh"
   printf '#!/usr/bin/env bash\n' >"$dir/scripts/not-in-ci.sh"
   printf -- '---\nname: s\n---\n' >"$dir/plugins/p/skills/s/SKILL.md"
-  printf -- '---\nname: local\n---\n' >"$dir/.claude/skills/local/SKILL.md"
+  printf -- '---\nname: local\n---\n' >"$dir/scripts/skills/local/SKILL.md"
   printf 'jobs:\n  x:\n    steps:\n      - run: scripts/existing.sh --check\n' >"$dir/.github/workflows/pr-require-checks.yml"
   {
     printf '# Conformance dimensions\n\n%s\n' "$HEADER"
