@@ -170,7 +170,7 @@ class Ranking(unittest.TestCase):
         self.assertGreaterEqual(rep["gated"]["generated"], 1)
 
     def test_override_exclusions_lifts_only_the_administrative_gate(self):
-        admin = os.path.normpath(".claude/hooks/guard.sh")
+        admin = str(Path(".claude/hooks/guard.sh"))
         default_paths = [r["path"] for r in json.loads(self.run_rank().stdout)["rows"]]
         self.assertNotIn(admin, default_paths)
 
@@ -182,8 +182,8 @@ class Ranking(unittest.TestCase):
         self.assertNotIn("CHANGELOG.md", lifted_paths)
 
     def test_allow_path_lifts_only_named_admin_files(self):
-        guard = os.path.normpath(".claude/hooks/guard.sh")
-        other = os.path.normpath(".claude/hooks/other.sh")
+        guard = str(Path(".claude/hooks/guard.sh"))
+        other = str(Path(".claude/hooks/other.sh"))
         default_paths = [r["path"] for r in json.loads(self.run_rank().stdout)["rows"]]
         self.assertNotIn(guard, default_paths)
         self.assertNotIn(other, default_paths)
@@ -223,7 +223,7 @@ class Ranking(unittest.TestCase):
             "See hot.sh. Also hot.sh-based and --hot.sh, but not my_hot.sh, hot.sh2, or hot.sh_x.\n"
         )
         commit(tmp, "init")
-        old = os.getcwd()
+        old = Path.cwd()
         os.chdir(tmp)
         try:
             got = mod.fan_in(["hot.sh"])
@@ -319,7 +319,7 @@ class Ranking(unittest.TestCase):
         from unittest import mock
 
         mod = load_script()
-        old = os.getcwd()
+        old = Path.cwd()
         os.chdir(self.repo)
         try:
             with mock.patch.object(mod.shutil, "which", return_value=None):
