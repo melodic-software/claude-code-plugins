@@ -211,6 +211,44 @@ describe("runWatchCli envelope consumption", () => {
     expect((await readWatchJson()).target).toBe("acme/widgets");
   });
 
+  it("records repeatable --target flags and accepts --target corpus-only", async () => {
+    vi.mocked(acquireMedia).mockResolvedValue({
+      success: true,
+      data: createAcquisitionEnvelope({ entries: [], metadata: METADATA, workDir: fixtureDir }),
+    });
+
+    const multiCode = await runWatchCli([
+      "node",
+      "run-watch.js",
+      URL,
+      "--target",
+      "standards",
+      "--target",
+      "ci-workflows",
+    ]);
+    expect(multiCode).toBe(0);
+    const multiState = await readWatchJson();
+    expect(multiState.target).toBeUndefined();
+    expect(multiState.targets).toEqual(["standards", "ci-workflows"]);
+
+    const corpusCode = await runWatchCli(["node", "run-watch.js", URL, "--target", "corpus-only"]);
+    expect(corpusCode).toBe(0);
+    const corpusState = await readWatchJson();
+    expect(corpusState.target).toBe("corpus-only");
+    expect(corpusState.targets).toBeUndefined();
+
+    const mixedCode = await runWatchCli([
+      "node",
+      "run-watch.js",
+      URL,
+      "--target",
+      "corpus-only",
+      "--target",
+      "standards",
+    ]);
+    expect(mixedCode).toBe(1);
+  });
+
   it("consumes a 0-entry envelope as a well-formed text-only slice", async () => {
     vi.mocked(acquireMedia).mockResolvedValue({
       success: true,

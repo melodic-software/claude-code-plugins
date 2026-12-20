@@ -23,6 +23,7 @@ import {
 import { selectCaptionFile } from "./select-caption.js";
 import { spawnYtDlpWithAuthFallback } from "./spawn-yt-dlp-with-auth-fallback.js";
 import { parseVideoMetadata } from "./video-metadata.js";
+import { formatYtDlpFailureMessage } from "./yt-dlp-ejs.js";
 
 /** @typedef {import('@melodic/video-digestion/shared/media-artifacts').MediaArtifacts} MediaArtifacts */
 /** @typedef {import('./video-metadata.js').VideoMetadata} VideoMetadata */
@@ -261,7 +262,7 @@ async function acquireFullStaged(deps, { url, workDir, videoId, source, download
     runAcquirePass(deps, url, workDir, { mode: "video-only", source, downloadSection }),
   );
   if (!videoPass.spawnResult.success) {
-    return failStaged(videoPass.detail || "yt-dlp video-only pass failed");
+    return failStaged(formatYtDlpFailureMessage(videoPass.detail, "yt-dlp video-only pass failed"));
   }
 
   let artifacts = resolveMediaArtifacts(videoPass.files, videoId);
@@ -362,7 +363,7 @@ export async function acquireYouTubeMedia(
         artifacts.metadataPath &&
         selectCaptionFile(artifacts.captionPaths, source.captionClass).success;
       if (!salvageable) {
-        return failVideo(single.detail || "yt-dlp failed");
+        return failVideo(formatYtDlpFailureMessage(single.detail, "yt-dlp failed"));
       }
       captionError = single.detail;
     }

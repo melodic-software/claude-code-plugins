@@ -169,7 +169,11 @@ function lookUp(refPath, sourceFile, map) {
         : `${splitInto.length === 1 ? "now under" : "split across"} ${splitInto.join(", ")} in this copy`;
     return { retired, note };
   }
-  if (bare.includes("/") && keys.some((key) => map.entries.has(path.posix.dirname(key)))) {
+  if (
+    !PLACEHOLDER.test(bare) &&
+    bare.includes("/") &&
+    keys.some((key) => map.entries.has(path.posix.dirname(key)))
+  ) {
     return { missing: true };
   }
   const frame = bare.includes("/") ? undefined : map.tempFrames.get(bare);
