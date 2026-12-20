@@ -27,8 +27,10 @@ import time
 import urllib.error
 import urllib.parse
 import urllib.request
+from dataclasses import dataclass
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
+from typing import Any
 
 import media_encode
 
@@ -366,7 +368,23 @@ def _mux_audio(webm, wav, seconds, work):
     return out.read_bytes()
 
 
-def capture_scene(scene, times, out_dir, record, scale, browser):
+@dataclass(frozen=True)
+class CaptureOptions:
+    times: list[float]
+    browser: str
+    record: float = 0
+    scale: int = 3
+
+
+def capture_scene(
+    scene: str | Path, out_dir: str | Path, options: CaptureOptions
+) -> dict[str, Any]:
+    times, record, scale, browser = (
+        options.times,
+        options.record,
+        options.scale,
+        options.browser,
+    )
     scene = Path(scene).resolve()
     out_dir = Path(out_dir)
     out_dir.mkdir(parents=True, exist_ok=True)
@@ -553,7 +571,11 @@ def main(argv=None):
         return 3
     try:
         manifest = capture_scene(
-            scene, times, args.out, args.record, args.scale, browser
+            scene,
+            args.out,
+            CaptureOptions(
+                times=times, record=args.record, scale=args.scale, browser=browser
+            ),
         )
     except (
         OSError,

@@ -1,6 +1,7 @@
 # test-scope: lib/ui-feedback/test_notes_bridge.py lib/ui-feedback/notes_bridge.py lib/session-bridge/session_bridge.py lib/session-bridge/view_bridge.py lib/claude_config_dir.py lib/ui-feedback/node_gate.py
 # test-scope: lib/ui-feedback/controls.js lib/ui-feedback/controls.schema.json lib/ui-feedback/fixtures/controls.json
 # test-scope: lib/ui-feedback/fixtures/notes.json lib/ui-feedback/note.schema.json lib/ui-feedback/proto-pin.js
+# test-scope: lib/ui-feedback/node_gate.py
 """Tests for editing and withdrawing a sent note through notes-bridge: an edit keeps the note's seq,
 a withdraw is logged as its own event, and status and the watcher drop a withdrawn note.
 

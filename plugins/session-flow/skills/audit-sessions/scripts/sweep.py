@@ -86,6 +86,7 @@ from collections import Counter
 from collections.abc import Callable
 from datetime import date, datetime, timezone
 from pathlib import Path
+from typing import NamedTuple
 
 _PLUGIN_SCRIPTS = str(Path(__file__).resolve().parents[3] / "scripts")
 if _PLUGIN_SCRIPTS not in sys.path:
@@ -93,7 +94,16 @@ if _PLUGIN_SCRIPTS not in sys.path:
 
 import census  # noqa: E402  (plugin-level scripts/census.py)
 import publish  # noqa: E402  (plugin-level scripts/publish.py)
+import sweep_render  # noqa: E402
 import transcript_sources  # noqa: E402  (plugin-level scripts/transcript_sources.py)
+from sweep_render import (  # noqa: E402
+    MAX_LISTED as MAX_LISTED,
+    evidence_key as _evidence_key,
+    evidence_list_md as evidence_list_md,
+    evidence_md as evidence_md,
+    judged_md as judged_md,
+    markdown_code as markdown_code,
+)
 
 SCHEMA = "audit-sessions.sweep/v1"
 TICKETS_SCHEMA = "audit-sessions.tickets/v1"
@@ -103,7 +113,6 @@ RULES_SCHEMA = "audit-sessions.sweep-rules/v1"
 PLACEHOLDERS = {"<suppressed>", "<too-long>"}
 BUNDLED_RULES = Path(__file__).resolve().parents[1] / "reference" / "sweep-rules.json"
 KEEP_REPORTS = 20
-MAX_LISTED = 5
 JUDGED_TITLE = "Judged (unranked)"
 JUDGED_NOTE = (
     "A model judged these turns, and no agreement figure against a labeled sample exists yet, so they are not ranked"
@@ -120,13 +129,21 @@ def _get(record: dict, *path: str) -> float | None:
     value: object = record
     for key in path:
         value = value.get(key) if isinstance(value, dict) else None
-    return value if isinstance(value, (int, float)) and not isinstance(value, bool) else None
+    return (
+        value
+        if isinstance(value, (int, float)) and not isinstance(value, bool)
+        else None
+    )
 
 
 def _denials(record: dict) -> int | None:
     tools = record.get("tools")
     kinds = tools.get("denials") if isinstance(tools, dict) else None
-    return sum(n for n in kinds.values() if isinstance(n, int)) if isinstance(kinds, dict) else None
+    return (
+        sum(n for n in kinds.values() if isinstance(n, int))
+        if isinstance(kinds, dict)
+        else None
+    )
 
 
 PER_SESSION = {
@@ -145,7 +162,11 @@ PER_SESSION = {
 
 def _write_5m_share(records: list[dict]) -> float | None:
     def total(ttl: str) -> float:
-        return sum(_get(r, "tokens", side, f"cache_creation_{ttl}") or 0 for r in records for side in ("main", "sub"))
+        return sum(
+            _get(r, "tokens", side, f"cache_creation_{ttl}") or 0
+            for r in records
+            for side in ("main", "sub")
+        )
 
     five, hour = total("5m"), total("1h")
     return five / (five + hour) if five + hour else None
@@ -163,7 +184,12 @@ def _churn(records: list[dict]) -> list[tuple[int, dict]]:
     for r in records:
         edits, prs, cwd = r.get("edits"), r.get("prs"), r.get("cwd")
         paths = edits.get("by_relpath") if isinstance(edits, dict) else None
-        if not isinstance(paths, dict) or not isinstance(prs, list) or len(prs) != 1 or not isinstance(prs[0], dict):
+        if (
+            not isinstance(paths, dict)
+            or not isinstance(prs, list)
+            or len(prs) != 1
+            or not isinstance(prs[0], dict)
+        ):
             continue
         repo, number = prs[0].get("repo"), prs[0].get("number")
         if not isinstance(repo, str) or not isinstance(number, int):
@@ -176,7 +202,16 @@ def _churn(records: list[dict]) -> list[tuple[int, dict]]:
                 counts[path] += n
                 sessions.setdefault(path, set()).add(r["session_id"])
     return [
-        (n, {"repo": repo, "number": number, "path": path, "edits": n, "sessions": sorted(sessions[path])})
+        (
+            n,
+            {
+                "repo": repo,
+                "number": number,
+                "path": path,
+                "edits": n,
+                "sessions": sorted(sessions[path]),
+            },
+        )
         for (repo, number), (counts, sessions) in tickets.items()
         for path, n in counts.items()
     ]
@@ -209,7 +244,11 @@ def load_rules(path: Path) -> dict:
     factor = rules.get("stale_p90_factor")
     if not isinstance(factor, (int, float)) or isinstance(factor, bool) or factor < 1:
         raise ValueError(f"{path}: stale_p90_factor must be a number of 1 or more")
-    unknown = [r.get("metric") for r in rules["rules"] if r.get("metric") not in {**PER_SESSION, **MACHINE_WIDE, **PER_TICKET}]
+    unknown = [
+        r.get("metric")
+        for r in rules["rules"]
+        if r.get("metric") not in {**PER_SESSION, **MACHINE_WIDE, **PER_TICKET}
+    ]
     if unknown:
         raise ValueError(f"{path}: no extractor for metrics {unknown}")
     return rules
@@ -219,7 +258,15 @@ def report_field_names(canaries: list[dict]) -> frozenset[str]:
     """The metric names and canary keys the report prints, each also without its `kind:` prefixes, so the
     publish redactor's secret rules leave them whole."""
     keys = [canary["key"] for canary in canaries]
-    return frozenset({*PER_SESSION, *MACHINE_WIDE, *PER_TICKET, *keys, *(key.rsplit(":", 1)[-1] for key in keys)})
+    return frozenset(
+        {
+            *PER_SESSION,
+            *MACHINE_WIDE,
+            *PER_TICKET,
+            *keys,
+            *(key.rsplit(":", 1)[-1] for key in keys),
+        }
+    )
 
 
 def p90(values: list[float]) -> float | None:
@@ -230,9 +277,15 @@ def p90(values: list[float]) -> float | None:
     return ordered[min(len(ordered) - 1, int(round(0.9 * (len(ordered) - 1))))]
 
 
-def baseline_stale(store_p90: float | None, threshold: float | None, factor: float) -> bool:
+def baseline_stale(
+    store_p90: float | None, threshold: float | None, factor: float
+) -> bool:
     """The rules file's recheck trigger: one-sided, so a threshold of 0 fires on any p90 above 0."""
-    return store_p90 is not None and threshold is not None and store_p90 > factor * threshold
+    return (
+        store_p90 is not None
+        and threshold is not None
+        and store_p90 > factor * threshold
+    )
 
 
 def in_window(record: dict, since: date | None, until: date | None) -> bool:
@@ -261,13 +314,35 @@ def impact(unit: str, excess: float) -> dict | None:
     return None
 
 
-def build_data(records, rules, drift, fed, scope, window, catalog, factor, population=None) -> dict:
+class SweepContext(NamedTuple):
+    rules: list[dict]
+    drift: dict
+    fed: set[str]
+    scope: str
+    window: dict
+    catalog: set[str] | None
+    factor: float
+    population: list[dict] | None = None
+
+
+def build_data(records: list[dict], ctx: SweepContext) -> dict:
+    rules, drift, fed = ctx.rules, ctx.drift, ctx.fed
+    scope, window, catalog = ctx.scope, ctx.window, ctx.catalog
+    factor, population = ctx.factor, ctx.population
     degraded = set(drift["degraded_metrics"])
     metrics, findings, unchecked = {}, [], []
     for rule in rules:
         metric, unit, threshold = rule["metric"], rule["unit"], rule["threshold"]
         if population is not None and metric not in PER_SESSION:
-            metrics[metric] = {"value": None, "unit": unit, "n": 0, "p90": None, "threshold": threshold, "baseline_stale": False, "not_applicable": True}
+            metrics[metric] = {
+                "value": None,
+                "unit": unit,
+                "n": 0,
+                "p90": None,
+                "threshold": threshold,
+                "baseline_stale": False,
+                "not_applicable": True,
+            }
             unchecked.append({"what": metric, "reason": NOT_APPLICABLE})
             continue
         if metric in MACHINE_WIDE:
@@ -277,32 +352,68 @@ def build_data(records, rules, drift, fed, scope, window, catalog, factor, popul
             if metric in PER_TICKET:
                 per = PER_TICKET[metric](records)
             else:
-                per = [(v, {"session_id": r["session_id"]}) for r in records if (v := PER_SESSION[metric](r)) is not None]
+                per = [
+                    (v, {"session_id": r["session_id"]})
+                    for r in records
+                    if (v := PER_SESSION[metric](r)) is not None
+                ]
             value, n = (statistics.median(v for v, _ in per) if per else None), len(per)
         if metric in degraded:
-            metrics[metric] = {"value": None, "unit": unit, "n": n, "p90": None, "threshold": threshold, "baseline_stale": False, "degraded": True}
-            unchecked.append({"what": metric, "reason": "unavailable: a drift canary feeding it is lost"})
+            metrics[metric] = {
+                "value": None,
+                "unit": unit,
+                "n": n,
+                "p90": None,
+                "threshold": threshold,
+                "baseline_stale": False,
+                "degraded": True,
+            }
+            unchecked.append(
+                {
+                    "what": metric,
+                    "reason": "unavailable: a drift canary feeding it is lost",
+                }
+            )
             continue
         if population is None:
             store_p90 = p90([v for v, _ in per])
         else:
-            store_p90 = p90([v for r in population if (v := PER_SESSION[metric](r)) is not None])
+            store_p90 = p90(
+                [v for r in population if (v := PER_SESSION[metric](r)) is not None]
+            )
         stale = baseline_stale(store_p90, threshold, factor)
-        metrics[metric] = {"value": value, "unit": unit, "n": n, "p90": store_p90, "threshold": threshold, "baseline_stale": stale}
+        metrics[metric] = {
+            "value": value,
+            "unit": unit,
+            "n": n,
+            "p90": store_p90,
+            "threshold": threshold,
+            "baseline_stale": stale,
+        }
         if metric not in fed:
-            unchecked.append({"what": metric, "reason": "drift not checked: no canary feeds this metric"})
+            unchecked.append(
+                {
+                    "what": metric,
+                    "reason": "drift not checked: no canary feeds this metric",
+                }
+            )
         if rule.get("caveat"):
             unchecked.append({"what": metric, "reason": rule["caveat"]})
         if threshold is None:
             reason = f"reported only, no threshold (basis measured on the reference machine, not this store): {rule['basis']}"
             unchecked.append({"what": metric, "reason": reason})
             continue
-        over = sorted(((v, e) for v, e in per if v > threshold), key=lambda p: (-p[0], *_evidence_key(p[1])))
+        over = sorted(
+            ((v, e) for v, e in per if v > threshold),
+            key=lambda p: (-p[0], *_evidence_key(p[1])),
+        )
         if not over:
             continue
         findings.append(
             {
-                "finding_id": hashlib.sha256(f"{rule['lens']}|{metric}|{scope}".encode()).hexdigest()[:16],
+                "finding_id": hashlib.sha256(
+                    f"{rule['lens']}|{metric}|{scope}".encode()
+                ).hexdigest()[:16],
                 "lens": rule["lens"],
                 "metric": metric,
                 "scope": scope,
@@ -316,191 +427,47 @@ def build_data(records, rules, drift, fed, scope, window, catalog, factor, popul
                 "suggested_skill": skill_label(rule["suggested_skill"], catalog),
                 "basis": f"sweep-rules.json:{metric}",
                 "degraded": False,
-                **(FINDING_DETAIL[metric](records, {e["session_id"] for _, e in over}) if metric in FINDING_DETAIL else {}),
+                **(
+                    FINDING_DETAIL[metric](records, {e["session_id"] for _, e in over})
+                    if metric in FINDING_DETAIL
+                    else {}
+                ),
             }
         )
     why: dict[str, list[str]] = {}
     for finding in findings:
         why.setdefault(finding["suggested_skill"], []).append(finding["metric"])
-    versions = sorted({v for r in records for v in r.get("cc_versions") or [] if isinstance(v, str)}, key=census.version_key)
+    versions = sorted(
+        {v for r in records for v in r.get("cc_versions") or [] if isinstance(v, str)},
+        key=census.version_key,
+    )
     return {
         "window": {**window, "sessions": len(records), "cc_versions": versions},
         "scope": scope,
         "stale_p90_factor": factor,
         "metrics": metrics,
         "findings": findings,
-        "drift": {k: drift[k] for k in ("window", "counts", "changes", "degraded_metrics")},
+        "drift": {
+            k: drift[k] for k in ("window", "counts", "changes", "degraded_metrics")
+        },
         "unchecked": unchecked,
-        "suggestions": [{"skill": s, "why": "findings on " + ", ".join(m)} for s, m in why.items()],
+        "suggestions": [
+            {"skill": s, "why": "findings on " + ", ".join(m)} for s, m in why.items()
+        ],
     }
 
 
-def markdown_code(text: str) -> str:
-    """One CommonMark code span whose contents cannot close it early.
-
-    Drift keys and model names come from session transcripts. A backtick or a
-    line break in one would end the span or the bullet. Line breaks become
-    spaces. The fence is one backtick longer than the longest backtick run in
-    the text, with a space of padding when that run is non-zero, which is the
-    code-span rule. Pointer: https://spec.commonmark.org/0.31.2/#code-spans
-    """
-    flat = " ".join(text.split())
-    longest = max(map(len, re.findall("`+", flat)), default=0)
-    fence = "`" * (longest + 1)
-    if longest:
-        return f"{fence} {flat} {fence}"
-    return f"{fence}{flat}{fence}"
-
-
 def drift_key_lines(changes: object) -> list[str]:
-    """One markdown bullet per drift change, class then key path.
-
-    The counts line names how many keys moved. These lines name them. A model
-    other than the all-models bucket is included so two rows for one key stay
-    distinct. No cap: a hidden key is the gap this report exists to close.
-    Only the census classes are emitted; the class word is ours, not the
-    transcript's.
-    """
-    if not isinstance(changes, list):
-        return []
-    order = {cls: index for index, cls in enumerate(census.CLASSES)}
-    rows: list[tuple[int, str, str, str, str]] = []
-    for change in changes:
-        if not isinstance(change, dict):
-            continue
-        key = change.get("key")
-        cls = change.get("class")
-        if not isinstance(key, str) or not key or cls not in order:
-            continue
-        model = change.get("model")
-        suffix = ""
-        if isinstance(model, str) and model and model != "*":
-            suffix = f" ({markdown_code(model)})"
-        rows.append((order[cls], key, str(model or ""), cls, suffix))
-    rows.sort()
-    return [f"- {cls}: {markdown_code(key)}{suffix}" for _, key, _, cls, suffix in rows]
-
-
-def _fmt(value: object) -> str:
-    if value is None:
-        return "n/a"
-    if isinstance(value, float):
-        return f"{value:.2f}" if abs(value) < 10 else f"{value:,.0f}"
-    return f"{value:,}" if isinstance(value, int) else str(value)
-
-
-def _evidence_key(e: dict) -> tuple:
-    return (e.get("repo", ""), e.get("number", 0), e.get("path", ""), e.get("session_id", ""))
-
-
-def evidence_md(e: dict) -> str:
-    if "session_id" in e:
-        return e["session_id"]
-    return f"{markdown_code(e['repo'])}#{e['number']} {markdown_code(e['path'])} ({e['edits']} edits: {', '.join(e['sessions'])})"
-
-
-def evidence_list_md(evidence: list[dict]) -> str:
-    text = ", ".join(evidence_md(e) for e in evidence[:MAX_LISTED])
-    more = len(evidence) - MAX_LISTED
-    if more > 0:
-        text += f", and {more} more (the JSON report lists all {len(evidence)})"
-    return text
-
-
-def judged_md(judged: dict) -> list[str]:
-    """The judged section; each excerpt and reason sits in one code span, so stored text opens no markdown."""
-    counts = judged["counts"]
-    lines = [
-        "",
-        f"## {judged['title']}",
-        "",
-        judged["note"],
-        "",
-        f"Candidates: {counts['candidates']}; judged a correction: {counts['correction']}; judged not a correction:"
-        f" {counts['not-correction']}; without a verdict: {counts['unjudged']}; verdicts matching no candidate:"
-        f" {counts['unmatched']}.",
-    ]
-    if judged["findings"]:
-        lines.append("")
-        lines += [
-            f"- {markdown_code(f['turn_id'])}: {markdown_code(f['excerpt'])} (reason: {markdown_code(f['reason'])})"
-            for f in judged["findings"]
-        ]
-    return lines
+    return sweep_render.drift_key_lines(changes, census.CLASSES)
 
 
 def render_md(data: dict) -> str:
-    window = data["window"]
-    span = f"{window['since'] or 'start'} to {window['until'] or 'now'}"
-    versions = ", ".join(window["cc_versions"]) or "none"
-    sessions = f"Sessions: {window['sessions']} ({span}); Claude Code {versions}"
-    if window.get("automated_set_aside"):
-        n = window["automated_set_aside"]
-        sessions += f"; {n} automated session{'s' * (n != 1)} set aside"
-    if window.get("unclassified"):
-        n = window["unclassified"]
-        sessions += f"; {n} session{'s' * (n != 1)} without an entrypoint kept"
-    if window.get("sessions_not_found"):
-        sessions += "; named but not in the store: " + ", ".join(markdown_code(s) for s in window["sessions_not_found"])
-    lines = [f"# Session audit ({data['scope']})", "", *transcript_sources.report_header_md(data.get("header") or []), sessions, ""]
-    lines += [
-        "## Metrics",
-        "",
-        "| Metric | Value | Statistic | Store p90 | Threshold | Unit | n |",
-        "|---|---|---|---|---|---|---|",
-    ]
-    for metric, row in data["metrics"].items():
-        if row.get("not_applicable"):
-            value = "not applicable"
-        else:
-            value = "unavailable (canary lost)" if row.get("degraded") else _fmt(row["value"])
-        store_p90 = _fmt(row.get("p90")) + (" (stale baseline)" if row.get("baseline_stale") else "")
-        lines.append(
-            f"| `{metric}` | {value} | {STATISTIC.get(metric, 'median')} | {store_p90} | {_fmt(row.get('threshold'))} | "
-            f"{row['unit']} | {row['n']} |"
-        )
-    stale = [metric for metric, row in data["metrics"].items() if row.get("baseline_stale")]
-    if stale:
-        lines += [
-            "",
-            f"Stale baseline: this store's p90 exceeds {_fmt(data['stale_p90_factor'])} times the shipped threshold for "
-            + ", ".join(f"`{m}`" for m in stale)
-            + ". The thresholds are a reference machine's baseline (`reference/sweep-rules.json`), so a finding on"
-            " these metrics may flag normal use here. Advisory: it does not change the exit code.",
-        ]
-    lines += ["", "## Findings", ""]
-    if data["findings"]:
-        lines += ["| Lens | Metric | Worst | Threshold | Over | Route | Suggested |", "|---|---|---|---|---|---|---|"]
-        for f in data["findings"]:
-            lines.append(
-                f"| {f['lens']} | `{f['metric']}` | {_fmt(f['value'])} {f['unit']} | {_fmt(f['threshold'])} | "
-                f"{len(f['evidence'])} | {f['route']} | {f['suggested_skill']} |"
-            )
-        lines += ["", f"Sessions, or linked PRs, over each threshold, worst {MAX_LISTED} first:", ""]
-        lines += [f"- `{f['metric']}`: " + evidence_list_md(f["evidence"]) for f in data["findings"]]
-        for f in data["findings"]:
-            if f.get("by_kind"):
-                kinds = ", ".join(f"{markdown_code(kind)} {n:,}" for kind, n in f["by_kind"].items())
-                lines += ["", f"`{f['metric']}` by kind over those sessions: {kinds}; dominant: {markdown_code(f['dominant_kind'])}."]
-    else:
-        lines.append("No session is over a threshold.")
-    if "judged" in data:
-        lines += judged_md(data["judged"])
-    drift = data["drift"]
-    counts = ", ".join(f"{n} {cls}" for cls, n in drift["counts"].items() if n) or "none"
-    lines += ["", "## Drift", "", f"Changes since the baseline versions: {counts}."]
-    named = drift_key_lines(drift.get("changes"))
-    if named:
-        lines.append("")
-        lines.extend(named)
-    if drift["degraded_metrics"]:
-        if named:
-            lines.append("")
-        lines.append("Unavailable metrics: " + ", ".join(f"`{m}`" for m in drift["degraded_metrics"]) + ".")
-    lines += ["", "## Unchecked", ""] + [f"- `{u['what']}`: {u['reason']}" for u in data["unchecked"]]
-    if data["suggestions"]:
-        lines += ["", "## Suggestions", ""] + [f"- {s['skill']}: {s['why']}" for s in data["suggestions"]]
-    return "\n".join(lines) + "\n"
+    return sweep_render.render_md(
+        data,
+        statistic=STATISTIC,
+        classes=census.CLASSES,
+        header_md=transcript_sources.report_header_md,
+    )
 
 
 def redacted_values(value: object, md_out: Callable[[str], str]) -> object:
@@ -514,13 +481,21 @@ def redacted_values(value: object, md_out: Callable[[str], str]) -> object:
     return value
 
 
-def write_report(data_dir: Path, key: str, envelope: dict, md_out: Callable[[str], str]) -> None:
+def write_report(
+    data_dir: Path, key: str, envelope: dict, md_out: Callable[[str], str]
+) -> None:
     reports = data_dir / "audit-sessions" / "reports" / Path(*key.split("/"))
     stamp = datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%S%fZ")
     md = md_out(render_md(envelope["data"]))
     published = {k: redacted_values(v, md_out) for k, v in envelope.items()}
-    if not (census.write_atomic(reports / f"{stamp}.json", published) and census.write_atomic(reports / f"{stamp}.md", md)):
-        print(f"sweep.py: report {stamp} not written: the target stayed locked", file=sys.stderr)
+    if not (
+        census.write_atomic(reports / f"{stamp}.json", published)
+        and census.write_atomic(reports / f"{stamp}.md", md)
+    ):
+        print(
+            f"sweep.py: report {stamp} not written: the target stayed locked",
+            file=sys.stderr,
+        )
         return
     for old in sorted(reports.glob("*.json"))[:-KEEP_REPORTS]:
         for path in (old, old.with_suffix(".md")):
@@ -552,14 +527,22 @@ def flagged_turns(records: list[dict]) -> tuple[list[dict], int]:
             text = turn.get("excerpt") if isinstance(turn, dict) else None
             if isinstance(text, str) and text:
                 idx, flags = turn.get("idx"), turn.get("flags")
-                index = idx if isinstance(idx, int) and not isinstance(idx, bool) else f"n{position}"
+                index = (
+                    idx
+                    if isinstance(idx, int) and not isinstance(idx, bool)
+                    else f"n{position}"
+                )
                 lines.append(
                     {
                         "turn_id": f"{record.get('session_id')}:{index}",
                         "project": project_of(record),
                         "session": record.get("session_id"),
-                        "started": start.get("start") if isinstance(start, dict) else None,
-                        "flags": [f for f in flags if isinstance(f, str)] if isinstance(flags, list) else [],
+                        "started": start.get("start")
+                        if isinstance(start, dict)
+                        else None,
+                        "flags": [f for f in flags if isinstance(f, str)]
+                        if isinstance(flags, list)
+                        else [],
                         "excerpt": text,
                     }
                 )
@@ -584,14 +567,22 @@ def history_turns(prompts: list[dict]) -> list[dict]:
 
 
 def print_turns(
-    records: list[dict], keys: tuple[str, ...], md_out: Callable[[str], str], prompts: list[dict] | None = None,
+    records: list[dict],
+    keys: tuple[str, ...],
+    md_out: Callable[[str], str],
+    prompts: list[dict] | None = None,
 ) -> int:
     """One JSON line per stored typed-turn excerpt, then per history-only prompt, each string through `md_out`."""
     turns, suppressed = flagged_turns(records)
     for turn in [*turns, *history_turns(prompts or [])]:
-        sys.stdout.write(json.dumps(redacted_values({key: turn[key] for key in keys}, md_out)) + "\n")
+        sys.stdout.write(
+            json.dumps(redacted_values({key: turn[key] for key in keys}, md_out)) + "\n"
+        )
     if suppressed:
-        print(f"sweep.py: {suppressed} records in scope hold no excerpts: redaction failed closed at collect", file=sys.stderr)
+        print(
+            f"sweep.py: {suppressed} records in scope hold no excerpts: redaction failed closed at collect",
+            file=sys.stderr,
+        )
         return 1
     return 0
 
@@ -603,19 +594,29 @@ def load_verdicts(path: Path) -> dict[str, dict]:
     verdicts: dict[str, dict] = {}
     for entry in entries:
         turn_id = entry.get("turn_id") if isinstance(entry, dict) else None
-        if not isinstance(turn_id, str) or entry.get("verdict") not in VERDICTS or not isinstance(entry.get("reason"), str):
-            raise ValueError(f"{path}: each verdict needs a string turn_id, a verdict of {' or '.join(VERDICTS)} and a string reason")
+        if (
+            not isinstance(turn_id, str)
+            or entry.get("verdict") not in VERDICTS
+            or not isinstance(entry.get("reason"), str)
+        ):
+            raise ValueError(
+                f"{path}: each verdict needs a string turn_id, a verdict of {' or '.join(VERDICTS)} and a string reason"
+            )
         if turn_id in verdicts:
             raise ValueError(f"{path}: two verdicts for one turn_id")
         verdicts[turn_id] = entry
     return verdicts
 
 
-def judged_section(turns: list[dict], verdicts: dict[str, dict], scope: str, catalog: set[str] | None) -> dict:
+def judged_section(
+    turns: list[dict], verdicts: dict[str, dict], scope: str, catalog: set[str] | None
+) -> dict:
     ids = {turn["turn_id"] for turn in turns}
     findings = [
         {
-            "finding_id": hashlib.sha256(f"correction|{turn['turn_id']}|{scope}".encode()).hexdigest()[:16],
+            "finding_id": hashlib.sha256(
+                f"correction|{turn['turn_id']}|{scope}".encode()
+            ).hexdigest()[:16],
             "lens": "correction",
             "turn_id": turn["turn_id"],
             "session_id": turn["session"],
@@ -658,8 +659,13 @@ def first_match(pattern: re.Pattern, texts: list[object]) -> str | None:
 
 def ticket_key(record: dict, pattern: re.Pattern) -> str | None:
     keys = record.get("link_keys") if isinstance(record.get("link_keys"), dict) else {}
-    branches = record.get("branches") if isinstance(record.get("branches"), list) else []
-    return first_match(pattern, [keys.get("custom_title"), keys.get("ai_title"), *branches, record.get("cwd")])
+    branches = (
+        record.get("branches") if isinstance(record.get("branches"), list) else []
+    )
+    return first_match(
+        pattern,
+        [keys.get("custom_title"), keys.get("ai_title"), *branches, record.get("cwd")],
+    )
 
 
 def ticket_row(key: str, members: list[dict]) -> dict:
@@ -677,11 +683,20 @@ def ticket_row(key: str, members: list[dict]) -> dict:
             gaps.append(round(max(0.0, start - latest)))
         latest = end if latest is None else max(latest, end)
     starts = [start for start, _, _ in timed if start is not None]
-    prs = {(p.get("repo"), p.get("number")) for r in members for p in r.get("prs") or [] if isinstance(p, dict)}
+    prs = {
+        (p.get("repo"), p.get("number"))
+        for r in members
+        for p in r.get("prs") or []
+        if isinstance(p, dict)
+    }
     return {
         "key": key,
         "sessions": [r["session_id"] for _, _, r in timed],
-        "output_tokens": sum(_get(r, "tokens", side, "output") or 0 for r in members for side in ("main", "sub")),
+        "output_tokens": sum(
+            _get(r, "tokens", side, "output") or 0
+            for r in members
+            for side in ("main", "sub")
+        ),
         "span_s": round(latest - min(starts)) if starts else None,
         "prs": len(prs),
         "gaps_s": gaps,
@@ -693,7 +708,11 @@ def ticket_data(records: list[dict], pattern: re.Pattern, branch: str | None) ->
     for r in records:
         if (key := ticket_key(r, pattern)) is not None:
             groups.setdefault(key, []).append(r)
-    data = {"pattern": pattern.pattern, "span_label": SPAN_LABEL, "unkeyed": len(records) - sum(map(len, groups.values()))}
+    data = {
+        "pattern": pattern.pattern,
+        "span_label": SPAN_LABEL,
+        "unkeyed": len(records) - sum(map(len, groups.values())),
+    }
     if branch is not None:
         data["branch_key"] = first_match(pattern, [branch])
         groups = {k: v for k, v in groups.items() if k == data["branch_key"]}
@@ -701,30 +720,8 @@ def ticket_data(records: list[dict], pattern: re.Pattern, branch: str | None) ->
     return data
 
 
-def _hours(seconds: float | None) -> str:
-    return "n/a" if seconds is None else f"{seconds / 3600:.1f}"
-
-
 def tickets_md(data: dict) -> str:
-    window = data["window"]
-    span = f"{window['since'] or 'start'} to {window['until'] or 'now'}"
-    lines = [
-        f"# Ticket rollup ({data['scope']})",
-        "",
-        *transcript_sources.report_header_md(data.get("header") or []),
-        f"Sessions: {window['sessions']} ({span}); {data['unkeyed']} with no key matching {markdown_code(data['pattern'])};"
-        f" {window['automated_set_aside']} automated set aside",
-    ]
-    if "branch_key" in data:
-        lines[-1] += "; branch key: " + (markdown_code(data["branch_key"]) if data["branch_key"] else "none")
-    lines += ["", f"Span runs from the first session's start to the last one's end: a {data['span_label']}.", ""]
-    if not data["tickets"]:
-        return "\n".join(lines + ["No session has a matching key."]) + "\n"
-    lines += ["| Key | Sessions | Output tokens | Span (h) | PRs | Gaps between sessions (h) |", "|---|---|---|---|---|---|"]
-    for t in data["tickets"]:
-        gaps = ", ".join(_hours(g) for g in t["gaps_s"]) or "none"
-        lines.append(f"| {markdown_code(t['key'])} | {len(t['sessions'])} | {_fmt(t['output_tokens'])} | {_hours(t['span_s'])} | {t['prs']} | {gaps} |")
-    return "\n".join(lines) + "\n"
+    return sweep_render.tickets_md(data, header_md=transcript_sources.report_header_md)
 
 
 def pr_matches(record: dict, repo: str, number: int, branch: str | None) -> list[str]:
@@ -735,16 +732,25 @@ def pr_matches(record: dict, repo: str, number: int, branch: str | None) -> list
     removed) still matches, or a merged PR's reaped worktrees would drop out.
     """
     identity = record.get("repo_identity")
-    if isinstance(identity, str) and not identity.casefold().endswith("/" + repo.casefold()):
+    if isinstance(identity, str) and not identity.casefold().endswith(
+        "/" + repo.casefold()
+    ):
         branch = None
     matched = []
     for side, suffix in (("", ""), ("_sub", "-sub")):
         links = record.get("prs" + side) or []
         if "pr" not in matched and any(
-            isinstance(p, dict) and p.get("number") == number and str(p.get("repo")).casefold() == repo.casefold() for p in links
+            isinstance(p, dict)
+            and p.get("number") == number
+            and str(p.get("repo")).casefold() == repo.casefold()
+            for p in links
         ):
             matched.append("pr" + suffix)
-        if "branch" not in matched and branch is not None and branch in (record.get("branches" + side) or []):
+        if (
+            "branch" not in matched
+            and branch is not None
+            and branch in (record.get("branches" + side) or [])
+        ):
             matched.append("branch" + suffix)
     return matched
 
@@ -754,40 +760,35 @@ def pr_data(records: list[dict], repo: str, number: int, branch: str | None) -> 
     for r in records:
         if matched := pr_matches(r, repo, number, branch):
             times = r.get("time") if isinstance(r.get("time"), dict) else {}
-            subagents = r.get("subagents") if isinstance(r.get("subagents"), dict) else {}
-            sessions.append({
-                "session_id": r["session_id"],
-                "class": census.session_class(r),
-                "start": times.get("start"),
-                "end": times.get("end"),
-                "matched_by": matched,
-                "subagents": subagents.get("count", 0),
-                "output_tokens": sum(_get(r, "tokens", side, "output") or 0 for side in ("main", "sub")),
-            })
-    sessions.sort(key=lambda s: (census.epoch(s["start"]) is None, census.epoch(s["start"]) or 0, s["session_id"]))
+            subagents = (
+                r.get("subagents") if isinstance(r.get("subagents"), dict) else {}
+            )
+            sessions.append(
+                {
+                    "session_id": r["session_id"],
+                    "class": census.session_class(r),
+                    "start": times.get("start"),
+                    "end": times.get("end"),
+                    "matched_by": matched,
+                    "subagents": subagents.get("count", 0),
+                    "output_tokens": sum(
+                        _get(r, "tokens", side, "output") or 0
+                        for side in ("main", "sub")
+                    ),
+                }
+            )
+    sessions.sort(
+        key=lambda s: (
+            census.epoch(s["start"]) is None,
+            census.epoch(s["start"]) or 0,
+            s["session_id"],
+        )
+    )
     return {"repo": repo, "number": number, "branch": branch, "sessions": sessions}
 
 
 def pr_md(data: dict) -> str:
-    window = data["window"]
-    span = f"{window['since'] or 'start'} to {window['until'] or 'now'}"
-    branch = markdown_code(data["branch"]) if data["branch"] else "not given"
-    lines = [
-        f"# Sessions on {markdown_code(data['repo'])} #{data['number']} ({data['scope']})",
-        "",
-        *transcript_sources.report_header_md(data.get("header") or []),
-        f"Sessions read: {window['sessions']} ({span}); head branch: {branch}",
-        "",
-    ]
-    if not data["sessions"]:
-        return "\n".join(lines + ["No session links this PR or ran on its branch."]) + "\n"
-    lines += ["| Session | Class | Start | Matched by | Subagents | Output tokens |", "|---|---|---|---|---|---|"]
-    for s in data["sessions"]:
-        lines.append(
-            f"| {markdown_code(s['session_id'])} | {s['class']} | {s['start'] or 'n/a'} | {', '.join(s['matched_by'])}"
-            f" | {s['subagents']} | {_fmt(s['output_tokens'])} |"
-        )
-    return "\n".join(lines) + "\n"
+    return sweep_render.pr_md(data, header_md=transcript_sources.report_header_md)
 
 
 def _pattern(value: str) -> re.Pattern:
@@ -802,43 +803,103 @@ def unpublished(text: str) -> str:
 
 
 def fail(summary: str, code: int) -> int:
-    print(json.dumps({"schema": SCHEMA, "status": "error", "summary": summary, "data": {}}, indent=2))
+    print(
+        json.dumps(
+            {"schema": SCHEMA, "status": "error", "summary": summary, "data": {}},
+            indent=2,
+        )
+    )
     return code
 
 
-def emit(fmt: str, status: str, summary: str, data: dict, code: int, md_out: Callable[[str], str]) -> int:
+def emit(fmt: str, envelope: dict, code: int, md_out: Callable[[str], str]) -> int:
     if fmt == "md":
-        sys.stdout.write(md_out(render_md(data)))
+        sys.stdout.write(md_out(render_md(envelope["data"])))
     else:
-        print(json.dumps({"schema": SCHEMA, "status": status, "summary": summary, "data": data}, indent=2))
+        print(json.dumps(envelope, indent=2))
     return code
 
 
 def main(argv: list[str] | None = None) -> int:
-    parser = argparse.ArgumentParser(description="Report session metrics and findings from the audit-sessions store.")
+    parser = argparse.ArgumentParser(
+        description="Report session metrics and findings from the audit-sessions store."
+    )
     parser.add_argument("--data-dir", required=True)
-    parser.add_argument("--since", type=date.fromisoformat, help="sessions starting on or after this UTC date")
-    parser.add_argument("--until", type=date.fromisoformat, help="sessions starting on or before this UTC date")
+    parser.add_argument(
+        "--since",
+        type=date.fromisoformat,
+        help="sessions starting on or after this UTC date",
+    )
+    parser.add_argument(
+        "--until",
+        type=date.fromisoformat,
+        help="sessions starting on or before this UTC date",
+    )
     parser.add_argument("--scope", choices=("machine", "project"), default="machine")
-    parser.add_argument("--state-key", help="lib/state-key.sh output; required with --scope project")
-    parser.add_argument("--catalog", nargs="+", action="extend", help="installed skills; others render (not installed)")
+    parser.add_argument(
+        "--state-key", help="lib/state-key.sh output; required with --scope project"
+    )
+    parser.add_argument(
+        "--catalog",
+        nargs="+",
+        action="extend",
+        help="installed skills; others render (not installed)",
+    )
     parser.add_argument("--canaries", default=str(census.BUNDLED_CANARIES))
-    parser.add_argument("--min-count", type=census._positive, default=census.DEFAULT_MIN_COUNT)
-    parser.add_argument("--versions", type=census._positive, default=census.DEFAULT_VERSIONS)
-    parser.add_argument("--session-floor", type=census._positive, default=census.DEFAULT_SESSION_FLOOR)
+    parser.add_argument(
+        "--min-count", type=census._positive, default=census.DEFAULT_MIN_COUNT
+    )
+    parser.add_argument(
+        "--versions", type=census._positive, default=census.DEFAULT_VERSIONS
+    )
+    parser.add_argument(
+        "--session-floor", type=census._positive, default=census.DEFAULT_SESSION_FLOOR
+    )
     parser.add_argument("--format", choices=("json", "md"), default="json")
     parser.add_argument("--write-report", action="store_true")
     mode = parser.add_mutually_exclusive_group()
-    mode.add_argument("--excerpts", action="store_true", help="print stored typed-turn excerpts as JSON lines")
-    mode.add_argument("--correction-candidates", action="store_true", help="print the excerpts with a turn_id for the judge")
-    mode.add_argument("--judged", help="the judge's verdict file, merged as a separate unranked section")
-    mode.add_argument("--tickets", type=_pattern, help="print a per-key rollup, keys matched by this regular expression")
-    mode.add_argument("--pr", type=census._positive, help="list the sessions that worked on this PR number")
+    mode.add_argument(
+        "--excerpts",
+        action="store_true",
+        help="print stored typed-turn excerpts as JSON lines",
+    )
+    mode.add_argument(
+        "--correction-candidates",
+        action="store_true",
+        help="print the excerpts with a turn_id for the judge",
+    )
+    mode.add_argument(
+        "--judged",
+        help="the judge's verdict file, merged as a separate unranked section",
+    )
+    mode.add_argument(
+        "--tickets",
+        type=_pattern,
+        help="print a per-key rollup, keys matched by this regular expression",
+    )
+    mode.add_argument(
+        "--pr",
+        type=census._positive,
+        help="list the sessions that worked on this PR number",
+    )
     parser.add_argument("--repo", help="with --pr, the PR's OWNER/REPO")
-    parser.add_argument("--branch", help="with --tickets, only the key this pattern matches in the branch name; with --pr, the PR's head branch")
-    parser.add_argument("--session", nargs="+", action="extend", help="only these session ids")
-    parser.add_argument("--sources-file", default="", help="the transcript_sources_file option, whose identifiers markdown redacts")
-    parser.add_argument("--redact-identifiers", default="", help="the redact_identifiers option: more names and paths markdown redacts")
+    parser.add_argument(
+        "--branch",
+        help="with --tickets, only the key this pattern matches in the branch name; with --pr, the PR's head branch",
+    )
+    parser.add_argument(
+        "--session", nargs="+", action="extend", help="only these session ids"
+    )
+    parser.add_argument(
+        "--sources-file",
+        default="",
+        help="the transcript_sources_file option, whose identifiers markdown redacts",
+    )
+    parser.add_argument(
+        "--redact-identifiers",
+        default="",
+        help="the redact_identifiers option: more names and paths markdown redacts",
+    )
     try:
         args = parser.parse_args(argv)
     except SystemExit as exc:
@@ -846,18 +907,26 @@ def main(argv: list[str] | None = None) -> int:
             raise
         return fail("bad arguments", 2)
     if args.judged is not None and args.write_report:
-        return fail("--judged findings quote excerpts, so --judged refuses --write-report", 2)
+        return fail(
+            "--judged findings quote excerpts, so --judged refuses --write-report", 2
+        )
     if args.session and args.write_report:
-        return fail("--session reports are not kept, so --session refuses --write-report", 2)
+        return fail(
+            "--session reports are not kept, so --session refuses --write-report", 2
+        )
     if args.tickets is not None and (args.session or args.write_report):
         return fail("--tickets refuses --session and --write-report", 2)
     if args.branch is not None and args.tickets is None and args.pr is None:
         return fail("--branch needs --tickets or --pr", 2)
     if args.pr is not None and (args.session or args.write_report):
         return fail("--pr refuses --session and --write-report", 2)
-    if (args.pr is None) != (args.repo is None) or (args.repo is not None and not REPO_RE.fullmatch(args.repo)):
+    if (args.pr is None) != (args.repo is None) or (
+        args.repo is not None and not REPO_RE.fullmatch(args.repo)
+    ):
         return fail("--pr and --repo OWNER/REPO go together", 2)
-    if args.scope == "project" and not (args.state_key and STATE_KEY_RE.fullmatch(args.state_key)):
+    if args.scope == "project" and not (
+        args.state_key and STATE_KEY_RE.fullmatch(args.state_key)
+    ):
         return fail("--scope project needs --state-key <identity>/<worktree>", 2)
     try:
         canaries = census.load_canaries(Path(args.canaries))["canaries"]
@@ -867,10 +936,18 @@ def main(argv: list[str] | None = None) -> int:
         return fail(str(exc), 2)
     md_out = unpublished
     sources = transcript_sources.load_reported(args.sources_file)
-    if args.format == "md" or args.write_report or args.excerpts or args.correction_candidates:
+    if (
+        args.format == "md"
+        or args.write_report
+        or args.excerpts
+        or args.correction_candidates
+    ):
         try:
             md_out = publish.publisher(
-                args.sources_file, args.redact_identifiers, sources=sources, allow=report_field_names(canaries)
+                args.sources_file,
+                args.redact_identifiers,
+                sources=sources,
+                allow=report_field_names(canaries),
             ).redact
         except publish.PublishError as exc:
             return fail(str(exc), 2)
@@ -904,29 +981,71 @@ def main(argv: list[str] | None = None) -> int:
             except OSError as exc:
                 return fail(str(exc), 2)
             prompts = [p for p in prompts if in_window(p, args.since, args.until)]
-        return print_turns([r for r in scoped if census.session_class(r) != "automated"], keys, md_out, prompts)
-    window = {"since": args.since and args.since.isoformat(), "until": args.until and args.until.isoformat()}
+        return print_turns(
+            [r for r in scoped if census.session_class(r) != "automated"],
+            keys,
+            md_out,
+            prompts,
+        )
+    window = {
+        "since": args.since and args.since.isoformat(),
+        "until": args.until and args.until.isoformat(),
+    }
     header = transcript_sources.store_header(census.store_dir(data_dir), sources)
     if args.tickets is not None:
         data = ticket_data(population, args.tickets, args.branch)
-        data.update(header=header, scope=scope, window={**window, "sessions": len(population), "automated_set_aside": len(scoped) - len(population)})
+        data.update(
+            header=header,
+            scope=scope,
+            window={
+                **window,
+                "sessions": len(population),
+                "automated_set_aside": len(scoped) - len(population),
+            },
+        )
         if args.format == "md":
             sys.stdout.write(md_out(tickets_md(data)))
         else:
             summary = f"{len(data['tickets'])} keys over {len(population)} sessions"
-            print(json.dumps({"schema": TICKETS_SCHEMA, "status": "pass", "summary": summary, "data": data}, indent=2))
+            print(
+                json.dumps(
+                    {
+                        "schema": TICKETS_SCHEMA,
+                        "status": "pass",
+                        "summary": summary,
+                        "data": data,
+                    },
+                    indent=2,
+                )
+            )
         return 0
     if args.pr is not None:
         data = pr_data(scoped, args.repo, args.pr, args.branch)
-        data.update(header=header, scope=scope, window={**window, "sessions": len(scoped)})
+        data.update(
+            header=header, scope=scope, window={**window, "sessions": len(scoped)}
+        )
         if args.format == "md":
             sys.stdout.write(md_out(pr_md(data)))
         else:
             summary = f"{len(data['sessions'])} of {len(scoped)} sessions worked on {args.repo}#{args.pr}"
-            print(json.dumps({"schema": PR_SCHEMA, "status": "pass", "summary": summary, "data": data}, indent=2))
+            print(
+                json.dumps(
+                    {
+                        "schema": PR_SCHEMA,
+                        "status": "pass",
+                        "summary": summary,
+                        "data": data,
+                    },
+                    indent=2,
+                )
+            )
         return 0
     drift = census.drift(
-        records, canaries, min_count=args.min_count, versions=args.versions, session_floor=args.session_floor
+        records,
+        canaries,
+        min_count=args.min_count,
+        versions=args.versions,
+        session_floor=args.session_floor,
     )
     stored = {r.get("session_id") for r in records}
     records = scoped
@@ -935,7 +1054,9 @@ def main(argv: list[str] | None = None) -> int:
         classes["automated"] = 0
     else:
         records = [r for r in records if census.session_class(r) != "automated"]
-    window.update(automated_set_aside=classes["automated"], unclassified=classes["unknown"])
+    window.update(
+        automated_set_aside=classes["automated"], unclassified=classes["unknown"]
+    )
     if named:
         window["session_ids"] = sorted(named)
         window["sessions_not_found"] = sorted(named - stored)
@@ -943,12 +1064,24 @@ def main(argv: list[str] | None = None) -> int:
     catalog = {name.lstrip("/") for name in args.catalog} if args.catalog else None
     factor = rules_file["stale_p90_factor"]
     data = build_data(
-        records, rules_file["rules"], drift, fed, scope, window, catalog, factor, population=population if named else None
+        records,
+        SweepContext(
+            rules=rules_file["rules"],
+            drift=drift,
+            fed=fed,
+            scope=scope,
+            window=window,
+            catalog=catalog,
+            factor=factor,
+            population=population if named else None,
+        ),
     )
     data["header"] = header
     summary = f"{len(records)} sessions, {len(data['findings'])} findings"
     if verdicts is not None:
-        data["judged"] = judged_section(flagged_turns(records)[0], verdicts, scope, catalog)
+        data["judged"] = judged_section(
+            flagged_turns(records)[0], verdicts, scope, catalog
+        )
         summary += f"; {len(data['judged']['findings'])} judged corrections (unranked)"
     if classes["automated"]:
         summary += f"; {classes['automated']} automated set aside"
@@ -956,9 +1089,10 @@ def main(argv: list[str] | None = None) -> int:
     if drift["degraded_metrics"]:
         status, code = "warning", 1
         summary += "; unavailable: " + ", ".join(drift["degraded_metrics"])
+    envelope = {"schema": SCHEMA, "status": status, "summary": summary, "data": data}
     if args.write_report:
-        write_report(data_dir, key, {"schema": SCHEMA, "status": status, "summary": summary, "data": data}, md_out)
-    return emit(args.format, status, summary, data, code, md_out)
+        write_report(data_dir, key, envelope, md_out)
+    return emit(args.format, envelope, code, md_out)
 
 
 if __name__ == "__main__":

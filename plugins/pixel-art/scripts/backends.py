@@ -11,6 +11,7 @@ and does not leave a partial sheet behind.
 """
 
 import argparse
+from dataclasses import dataclass
 import json
 import os
 import pathlib
@@ -218,31 +219,52 @@ def _run_aseprite(spec, out_dir, scale, spec_path, env):
         return written
 
 
-def ingest_png(image_path, palette_value, out_dir, width, height, scale, base_dir):
-    palette = palette_mod.resolve_palette(palette_value, base_dir)
+@dataclass(frozen=True)
+class IngestSpec:
+    palette: str
+    width: int
+    height: int
+    scale: int
+    base_dir: pathlib.Path
+
+
+@dataclass(frozen=True)
+class RunOptions:
+    backend: str | None = None
+    scale: int = 8
+    spec_path: pathlib.Path | None = None
+    env: dict | None = None
+
+
+def ingest_png(image_path, out_dir, spec):
+    palette = palette_mod.resolve_palette(spec.palette, spec.base_dir)
     _w, _h, rows = palette_mod.read_png(image_path)
-    frame = image_pipeline.frame_from_rgba(rows, palette, width, height, dither=False)
-    spec = {
+    frame = image_pipeline.frame_from_rgba(
+        rows, palette, spec.width, spec.height, dither=False
+    )
+    rendered_spec = {
         "palette": palette,
         "frames": {"image": frame},
         "animations": {"all": {"frames": ["image"], "fps": 8}},
     }
-    return render.render(spec, out_dir, scale, None)
+    return render.render(rendered_spec, out_dir, spec.scale, None)
 
 
-def run(spec, out_dir, backend, scale, spec_path, env):
+def run(spec, out_dir, options=None):
+    opts = options or RunOptions()
+    env = opts.env if opts.env is not None else os.environ.copy()
     out_dir = pathlib.Path(out_dir)
-    name = backend_name(backend, env)
+    name = backend_name(opts.backend, env)
     if name == "native":
-        return _native(spec, out_dir, scale, spec_path, None)
+        return _native(spec, out_dir, opts.scale, opts.spec_path, None)
     if name == "aseprite":
         local_env = {k: v for k, v in env.items() if k not in REMOVED_SERVICE_KEYS}
-        return _run_aseprite(spec, out_dir, scale, spec_path, local_env)
+        return _run_aseprite(spec, out_dir, opts.scale, opts.spec_path, local_env)
     return _native(
         spec,
         out_dir,
-        scale,
-        spec_path,
+        opts.scale,
+        opts.spec_path,
         f"Unknown backend {name}; rendered with the native backend",
     )
 
@@ -275,18 +297,29 @@ def main(argv=None):
             base = pathlib.Path.cwd()
             written = ingest_png(
                 args.ingest,
-                args.palette,
                 args.out,
-                args.width,
-                args.height,
-                args.scale,
-                base,
+                IngestSpec(
+                    palette=args.palette,
+                    width=args.width,
+                    height=args.height,
+                    scale=args.scale,
+                    base_dir=base,
+                ),
             )
         else:
             if args.spec is None:
                 raise RuntimeError("a spec path is required (or pass --ingest)")
             spec = json.loads(args.spec.read_text())
-            written = run(spec, args.out, args.backend, args.scale, args.spec, env)
+            written = run(
+                spec,
+                args.out,
+                RunOptions(
+                    backend=args.backend,
+                    scale=args.scale,
+                    spec_path=args.spec,
+                    env=env,
+                ),
+            )
     except (RuntimeError, ValueError, KeyError, OSError, json.JSONDecodeError) as exc:
         print(f"backends.py: {exc}", file=sys.stderr)
         return 2

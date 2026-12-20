@@ -475,7 +475,9 @@ def settle_as_the_link_appears(
     own = transcript_sources.SourceEntry(
         "local", "local", transcript_sources.local_platform(), str(root.parent)
     )
-    return collect_module.settle_v1(data_dir, writer, own, ["local"], 0, time.time())
+    return collect_module.settle_v1(
+        collect_module.V1SettleRequest(data_dir, writer, own, ["local"], 0, time.time())
+    )
 
 
 @pytest.mark.parametrize(

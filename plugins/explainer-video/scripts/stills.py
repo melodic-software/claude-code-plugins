@@ -31,6 +31,7 @@ import shutil
 import subprocess
 import sys
 import time
+from dataclasses import dataclass
 from pathlib import Path
 
 import media_captions
@@ -117,25 +118,46 @@ def place_screenshots(board, base, side, out):
     return entries
 
 
-def html(board, chapters, k, m, stylesheet, base, entries=None, part=None):
+@dataclass(frozen=True)
+class RenderContext:
+    board: dict
+    chapters: dict
+    stylesheet: str | None
+    base: Path
+
+
+@dataclass(frozen=True)
+class EncodeSpec:
+    audio: Path | None
+    srt: Path
+    ass: Path
+    stitcher: str | None
+
+
+def html(ctx, k, m, entries=None, part=None):
     if entries:
         m = media_templates.subset(m, *entries)
     return media_templates.page(
         m,
-        board.get("title", ""),
-        chapters[m["chapter"]],
-        (k, len(board["moments"])),
-        (FRAMES["width"], FRAMES["height"]),
-        BAND,
-        stylesheet,
-        base,
-        part=part,
+        media_templates.PageOptions(
+            board_title=ctx.board.get("title", ""),
+            chapter_title=ctx.chapters[m["chapter"]],
+            position=(k, len(ctx.board["moments"])),
+            size=(FRAMES["width"], FRAMES["height"]),
+            band=BAND,
+            stylesheet=ctx.stylesheet,
+            base_dir=ctx.base,
+            part=part,
+        ),
     )
 
 
 def paginate(board, chapters, stylesheet, base):
     import media_capture
 
+    ctx = RenderContext(
+        board=board, chapters=chapters, stylesheet=stylesheet, base=base
+    )
     jobs, at = [], []
     for k, m in enumerate(board["moments"], 1):
         total = media_templates.entries(m)
@@ -144,12 +166,9 @@ def paginate(board, chapters, stylesheet, base):
             jobs.append(
                 (
                     lambda a, b, k=k, m=m, total=total: html(
-                        board,
-                        chapters,
+                        ctx,
                         k,
                         m,
-                        stylesheet,
-                        base,
                         (a, b),
                         None if (a, b) == (0, total) else (2, total),
                     ),
@@ -160,7 +179,10 @@ def paginate(board, chapters, stylesheet, base):
     for i, cuts in zip(
         at,
         media_capture.paginate(
-            jobs, FRAMES["width"], FRAMES["height"], FRAMES["scale"], BAND
+            jobs,
+            media_capture.Viewport(
+                FRAMES["width"], FRAMES["height"], FRAMES["scale"], BAND
+            ),
         ),
     ):
         if len(cuts) > 1:
@@ -174,6 +196,9 @@ def frames_of(board, chapters, out, stylesheet, base):
     need it, so a manim-only user never downloads it), then try again."""
     import media_capture
 
+    ctx = RenderContext(
+        board=board, chapters=chapters, stylesheet=stylesheet, base=base
+    )
     folder = out / "frames"
     folder.mkdir(parents=True, exist_ok=True)
 
@@ -195,17 +220,14 @@ def frames_of(board, chapters, out, stylesheet, base):
                         "minimum": minimum(shown, board.get("title", "")),
                         "png": folder
                         / (f"m{k:03d}.png" if j == 1 else f"m{k:03d}-p{j}.png"),
-                        "html": html(
-                            board, chapters, k, m, stylesheet, base, entries, part
-                        ),
+                        "html": html(ctx, k, m, entries, part),
                     }
                 )
         shots = media_capture.capture_checked(
             [(f.pop("html"), f["png"]) for f in frames],
-            FRAMES["width"],
-            FRAMES["height"],
-            FRAMES["scale"],
-            BAND,
+            media_capture.Viewport(
+                FRAMES["width"], FRAMES["height"], FRAMES["scale"], BAND
+            ),
         )
         for f, (_, problems) in zip(frames, shots):
             f["problems"] = problems
@@ -320,28 +342,36 @@ def narration_audio(tl, ndir, out, steps):
     }
 
 
-def encode(frames, out, audio, srt, ass, stitcher, steps):
+def encode(frames, out, spec, steps):
     video = out / "video.mp4"
-    if stitcher:
-        spec = out / "stitch.json"
-        spec.write_text(
+    if spec.stitcher:
+        spec_path = out / "stitch.json"
+        spec_path.write_text(
             json.dumps(
                 {
                     "frames": [{"path": str(p), "seconds": s} for p, s in frames],
-                    "audio": str(audio) if audio else None,
-                    "captions_srt": str(srt),
-                    "captions_ass": str(ass),
+                    "audio": str(spec.audio) if spec.audio else None,
+                    "captions_srt": str(spec.srt),
+                    "captions_ass": str(spec.ass),
                 },
                 indent=2,
             )
             + "\n",
             encoding="utf-8",
         )
-        media_encode.stitcher(stitcher, [spec], video)
+        media_encode.stitcher(spec.stitcher, [spec_path], video)
         steps.append("stitcher")
     else:
         media_encode.stills(
-            frames, video, PROFILE, audio=audio, srt=srt, ass=ass, cwd=out / "frames"
+            frames,
+            video,
+            media_encode.StillsOptions(
+                profile=PROFILE,
+                audio=spec.audio,
+                srt=spec.srt,
+                ass=spec.ass,
+                cwd=out / "frames",
+            ),
         )
         steps.append(PROFILE)
     return video
@@ -552,10 +582,7 @@ def _run(argv):
         video = encode(
             [(f["png"], f["end"] - f["start"]) for f in frames],
             out,
-            audio,
-            srt,
-            ass,
-            stitcher,
+            EncodeSpec(audio=audio, srt=srt, ass=ass, stitcher=stitcher),
             steps,
         )
         info = media_verify.probe(video)

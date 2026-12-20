@@ -26,6 +26,8 @@ Outputs in --out:
 import argparse
 import json
 import pathlib
+from dataclasses import dataclass
+from typing import Any
 import re
 import struct
 import sys
@@ -148,8 +150,15 @@ def lzw_encode(indices, min_code_size):
     return bytes(out)
 
 
-def write_gif(path, width, height, colors, frames, delays_cs):
+def write_gif(
+    path: str | pathlib.Path,
+    size: tuple[int, int],
+    colors: Any,
+    frames: Any,
+    delays_cs: Any,
+) -> None:
     """colors: list of (r, g, b); index 0 of every frame is transparent. frames: flat index lists."""
+    width, height = size
     bits = 2
     while (1 << bits) < len(colors) + 1:
         bits += 1
@@ -173,7 +182,7 @@ def write_gif(path, width, height, colors, frames, delays_cs):
             data += bytes([len(block)]) + block
         data += b"\x00"
     data += b"\x3b"
-    path.write_bytes(bytes(data))
+    pathlib.Path(path).write_bytes(bytes(data))
 
 
 def frame_durations(anim):
@@ -222,7 +231,9 @@ def render(spec, out_dir, scale=8, spec_path=None):
         sheet_pixels(scale),
     )
 
-    animations = spec.get("animations") or {"all": {"frames": list(frames), "fps": 8}}
+    animations: dict[str, dict[str, Any]] = spec.get("animations") or {
+        "all": {"frames": list(frames), "fps": 8}
+    }
     previous = out_dir / "sheet.json"
     if previous.exists():
         for tag in (
@@ -245,7 +256,7 @@ def render(spec, out_dir, scale=8, spec_path=None):
         ]
         delays = [max(2, round(ms / 10)) for ms in frame_durations(anim)]
         write_gif(
-            out_dir / f"{name}.gif", w * scale, h * scale, gif_colors, flat, delays
+            out_dir / f"{name}.gif", (w * scale, h * scale), gif_colors, flat, delays
         )
 
     frame_meta = {}
@@ -290,11 +301,24 @@ def render(spec, out_dir, scale=8, spec_path=None):
     )
 
 
+@dataclass(frozen=True)
+class SnapOptions:
+    dither: bool = False
+    emit_frames: bool = False
+    base_dir: pathlib.Path | None = None
+
+
 def snap_image(
-    source, palette_value, out_path, dither=False, emit_frames=False, base_dir=None
-):
+    source: Any,
+    palette_value: Any,
+    out_path: str | pathlib.Path,
+    options: SnapOptions | None = None,
+) -> list[str]:
+    opts = options or SnapOptions()
     _width, _height, rows = palette_mod.read_png(source)
-    base = pathlib.Path(base_dir) if base_dir is not None else pathlib.Path.cwd()
+    base = (
+        pathlib.Path(opts.base_dir) if opts.base_dir is not None else pathlib.Path.cwd()
+    )
     resolved = palette_mod.resolve_palette(palette_value, base)
     if not isinstance(resolved, dict) or not resolved:
         raise ValueError("snap palette resolved to an empty object")
@@ -306,13 +330,13 @@ def snap_image(
         palette_mod.hex_rgb(color)
     out_path = pathlib.Path(out_path)
     out_path.parent.mkdir(parents=True, exist_ok=True)
-    if emit_frames:
-        frame = palette_mod.snap_frame_rows(rows, resolved, dither)
+    if opts.emit_frames:
+        frame = palette_mod.snap_frame_rows(rows, resolved, opts.dither)
         spec = {"palette": resolved, "frames": {"snap": frame}}
         out_path.write_text(json.dumps(spec, indent=2))
         return [out_path.name]
     _keys, colors = palette_mod.palette_colors(resolved)
-    snapped = palette_mod.snap_rgba(rows, colors, dither)
+    snapped = palette_mod.snap_rgba(rows, colors, opts.dither)
     write_png(out_path, len(snapped[0]), len(snapped), snapped)
     return [out_path.name]
 
@@ -350,7 +374,12 @@ def main(argv=None):
                 raise ValueError("pass either a spec or --snap, not both")
             if not args.palette:
                 raise ValueError("--snap requires --palette")
-            snap_image(args.snap, args.palette, args.out, args.dither, args.emit_frames)
+            snap_image(
+                args.snap,
+                args.palette,
+                args.out,
+                SnapOptions(dither=args.dither, emit_frames=args.emit_frames),
+            )
             print(args.out)
             return 0
         if args.spec is None:

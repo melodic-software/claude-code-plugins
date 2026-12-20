@@ -23,6 +23,7 @@ import sys
 import threading
 import time
 import unittest
+from typing import Any
 from unittest import mock
 
 from support import (
@@ -543,7 +544,10 @@ class TestTunnelSwitch(ServerCase):
 
     def switch(self):
         tunnel.ensure(
-            self.d, self.port, self.NAMED, str(self.token), verify=self.app.probe_tunnel
+            self.d,
+            self.port,
+            (self.NAMED, str(self.token)),
+            verify=self.app.probe_tunnel,
         )
         self.app.sync_tunnel(restart=False)
 
@@ -562,8 +566,7 @@ class TestTunnelSwitch(ServerCase):
                 tunnel.ensure(
                     self.d,
                     self.port,
-                    self.NAMED,
-                    str(self.token),
+                    (self.NAMED, str(self.token)),
                     verify=self.app.probe_tunnel,
                 )
         self.app.sync_tunnel(restart=False)
@@ -738,8 +741,7 @@ class TestTunnelSwitch(ServerCase):
                 rec = tunnel.ensure(
                     self.d,
                     self.port,
-                    self.NAMED,
-                    str(run_token),
+                    (self.NAMED, str(run_token)),
                     fields={"apiTokenFile": str(api)},
                 )
                 detached.stop(rec["pid"], rec["marker"], rec["processStart"])
@@ -4716,7 +4718,14 @@ class TestUploads(ServerCase):
             self.assertEqual((code, out["status"]), (200, "accepted"), out)
         return uid
 
-    def chunk_headers(self, who, uid, index, piece, data=DATA, sha=None, whole=None):
+    def chunk_headers(
+        self, who: Any, uid: str, index: int, piece: bytes, **opts: Any
+    ) -> dict[str, str]:
+        data = opts.pop("data", self.DATA)
+        sha = opts.pop("sha", None)
+        whole = opts.pop("whole", None)
+        if opts:
+            raise TypeError(f"unexpected options: {sorted(opts)}")
         total = -(-len(data) // self.CHUNK)
         h = {
             "Content-Type": "application/octet-stream",
@@ -4737,7 +4746,7 @@ class TestUploads(ServerCase):
             "POST",
             "/api/upload/chunk",
             raw=piece,
-            headers=self.chunk_headers(who, uid, index, piece, data, **kw),
+            headers=self.chunk_headers(who, uid, index, piece, data=data, **kw),
         )
 
     def mine(self, who, uid):

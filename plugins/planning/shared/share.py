@@ -23,17 +23,13 @@ On Windows `python share.py ...` runs without bash.
 
 from __future__ import annotations
 
-import argparse
 import base64
 import binascii
-import collections
 import contextlib
-import datetime
 import html
 import http.client
 import io
 import json
-import math
 import os
 import re
 import secrets
@@ -45,6 +41,7 @@ import sys
 import time
 import urllib.parse
 import webbrowser
+from dataclasses import dataclass
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
@@ -54,7 +51,26 @@ if str(HERE) not in sys.path:
 import cfdns  # noqa: E402  (beside this file; sys.path is set just above)
 import detached  # noqa: E402
 import session_bridge as bridge  # noqa: E402
+import share_summary  # noqa: E402
 import tunnel  # noqa: E402
+from share_summary import (  # noqa: E402
+    LOG as LOG,
+    LOG_TAIL as LOG_TAIL,
+    Parser as Parser,
+    browser as browser,
+    bucket_rank as bucket_rank,
+    cmd_logs as cmd_logs,
+    device as device,
+    entry_of as entry_of,
+    is_error as is_error,
+    log_lines as log_lines,
+    logged_at as logged_at,
+    rank as rank,
+    summarize as summarize,
+    summary_sections as summary_sections,
+    summary_text as summary_text,
+    tokens as tokens,
+)
 
 NAME = "shared"
 SECRETS = ".shared-secrets.json"
@@ -72,8 +88,6 @@ PORT_FREE_SECONDS = float(os.environ.get("SHARED_PORT_FREE_SECONDS") or 5.0)
 SERVER_MARKER = "python" if detached.WINDOWS else "server.py"
 OPEN_PAGE = ".owner-open-{}.html"
 OPEN_SECONDS = 30.0
-LOG = "server.log"
-LOG_TAIL = 200
 FORGET_PAGE = "import contextlib, os, sys, time\ntime.sleep(float(sys.argv[2]))\nwith contextlib.suppress(OSError):\n    os.unlink(sys.argv[1])\n"
 
 
@@ -90,7 +104,12 @@ def _digits(v):
 
 def emit(obj):
     """One JSON line; U+2028 and U+2029 escaped, since a reader splitting with str.splitlines() ends a line there."""
-    print(json.dumps(obj, ensure_ascii=False).replace("\u2028", "\\u2028").replace("\u2029", "\\u2029"), flush=True)
+    print(
+        json.dumps(obj, ensure_ascii=False)
+        .replace("\u2028", "\\u2028")
+        .replace("\u2029", "\\u2029"),
+        flush=True,
+    )
 
 
 def read_json(path):
@@ -150,7 +169,17 @@ def watch_command(d):
 
 def start_server(d, guest, control, *, defaults_file=None):
     nonce = secrets.token_hex(8)
-    cmd = detached.python(str(HERE / "server.py"), "--dir", str(d), "--guest-port", str(guest), "--control-port", str(control), "--nonce", nonce)
+    cmd = detached.python(
+        str(HERE / "server.py"),
+        "--dir",
+        str(d),
+        "--guest-port",
+        str(guest),
+        "--control-port",
+        str(control),
+        "--nonce",
+        nonce,
+    )
     if defaults_file:
         cmd += ["--defaults-file", str(Path(defaults_file).resolve())]
     proc = detached.spawn(cmd, log=d / SERVER_ERR, env=tunnel.child_env(), cwd=d)
@@ -161,9 +190,16 @@ def start_server(d, guest, control, *, defaults_file=None):
     if proc.poll() is None:
         proc.kill()
         proc.wait()
-        raise Refused(2, f"the server did not start within {START_SECONDS:.0f} s (data dir {d})")
+        raise Refused(
+            2, f"the server did not start within {START_SECONDS:.0f} s (data dir {d})"
+        )
     try:
-        why = (d / SERVER_ERR).read_text(encoding="utf-8", errors="replace").strip().splitlines()[-1]
+        why = (
+            (d / SERVER_ERR)
+            .read_text(encoding="utf-8", errors="replace")
+            .strip()
+            .splitlines()[-1]
+        )
     except (OSError, IndexError):
         why = f"exit {proc.returncode}"
     raise Refused(1 if proc.returncode == 1 else 2, f"the server did not start: {why}")
@@ -207,9 +243,15 @@ def wait_ports_free(*ports, seconds=None):
             break
         time.sleep(min(0.05, remaining))
     if len(busy) == 1:
-        raise Refused(2, f"port {busy[0]} is still busy after {timeout:g} s: the server cannot restart there")
+        raise Refused(
+            2,
+            f"port {busy[0]} is still busy after {timeout:g} s: the server cannot restart there",
+        )
     names = ", ".join(str(p) for p in busy)
-    raise Refused(2, f"ports {names} are still busy after {timeout:g} s: the server cannot restart there")
+    raise Refused(
+        2,
+        f"ports {names} are still busy after {timeout:g} s: the server cannot restart there",
+    )
 
 
 def wait_public(s, want, seconds=SYNC_SECONDS):
@@ -241,17 +283,33 @@ def open_link(d, url):
     opener = os.environ.get("SHARED_BROWSER")
     try:
         if opener:
-            return subprocess.run([opener, page.as_uri()], check=False, timeout=30, stdout=subprocess.DEVNULL).returncode == 0
+            return (
+                subprocess.run(
+                    [opener, page.as_uri()],
+                    check=False,
+                    timeout=30,
+                    stdout=subprocess.DEVNULL,
+                ).returncode
+                == 0
+            )
         return webbrowser.open(page.as_uri())
     finally:
         seconds = os.environ.get("SHARED_OPEN_SECONDS") or str(OPEN_SECONDS)
-        detached.release(detached.spawn(detached.python("-c", FORGET_PAGE, str(page), seconds), cwd=d))
+        detached.release(
+            detached.spawn(
+                detached.python("-c", FORGET_PAGE, str(page), seconds), cwd=d
+            )
+        )
 
 
 def report(d, s, rec, resumed, *, opened=None):
     st = status_of(s)
     url = guest_url(rec["url"] if rec else "", st.get("guestKey"))
-    before = (d / REPORTED).read_text(encoding="utf-8").strip() if (d / REPORTED).exists() else ""
+    before = (
+        (d / REPORTED).read_text(encoding="utf-8").strip()
+        if (d / REPORTED).exists()
+        else ""
+    )
     if url:
         detached.write_private(d / REPORTED, url + "\n")
     out = {
@@ -270,7 +328,13 @@ def report(d, s, rec, resumed, *, opened=None):
 
 
 def tunnel_check(s, url):
-    code, body = call(s, "POST", "/api/tunnel-check", {"url": url}, timeout=float(os.environ.get("SHARED_PROBE_SECONDS") or 30) + 30)
+    code, body = call(
+        s,
+        "POST",
+        "/api/tunnel-check",
+        {"url": url},
+        timeout=float(os.environ.get("SHARED_PROBE_SECONDS") or 30) + 30,
+    )
     if code != 200:
         return f"the tunnel check was refused: HTTP {code} {body.get('error', '')}"
     return None if body.get("ok") else body.get("error") or "the tunnel check failed"
@@ -285,20 +349,39 @@ def named_config(d, a):
     if a.tunnel_hostname is None:
         rec = tunnel.read(d) or {}
         hostname, token_file = tunnel.config(rec)
-        api_file = a.tunnel_api_token_file if a.tunnel_api_token_file is not None else rec.get("apiTokenFile") or ""
+        api_file = (
+            a.tunnel_api_token_file
+            if a.tunnel_api_token_file is not None
+            else rec.get("apiTokenFile") or ""
+        )
     else:
-        hostname, token_file, api_file = a.tunnel_hostname.strip().lower(), a.tunnel_token_file or "", a.tunnel_api_token_file or ""
+        hostname, token_file, api_file = (
+            a.tunnel_hostname.strip().lower(),
+            a.tunnel_token_file or "",
+            a.tunnel_api_token_file or "",
+        )
     if not hostname:
         return "", "", "", None
     problem = tunnel.hostname_problem(hostname)
     if problem:
         raise Refused(1, f"refused: {problem}")
     if a.adopt_tunnel:
-        raise Refused(1, "--adopt-tunnel records a quick tunnel; leave out --tunnel-hostname with it")
+        raise Refused(
+            1,
+            "--adopt-tunnel records a quick tunnel; leave out --tunnel-hostname with it",
+        )
     if api_file.startswith("${user_config."):
         api_file = ""
-    token_file, api_file = (os.path.normpath(os.path.expanduser(f)) if f.startswith("~") else f for f in (token_file, api_file))
-    why = tunnel.token_file_problem(token_file) or (api_file and tunnel.token_file_problem(api_file, "tunnel API token file", "tunnel_api_token_file"))
+    token_file, api_file = (
+        os.path.normpath(os.path.expanduser(f)) if f.startswith("~") else f
+        for f in (token_file, api_file)
+    )
+    why = tunnel.token_file_problem(token_file) or (
+        api_file
+        and tunnel.token_file_problem(
+            api_file, "tunnel API token file", "tunnel_api_token_file"
+        )
+    )
     return hostname, token_file, api_file, why or None
 
 
@@ -307,8 +390,12 @@ def lease_target(hostname):
     http origin instead, with the same Host."""
     origin = urllib.parse.urlsplit(os.environ.get("SHARED_LEASE_ORIGIN") or "")
     if origin.scheme == "http" and origin.hostname in ("127.0.0.1", "localhost"):
-        return http.client.HTTPConnection(origin.hostname, origin.port or 80, timeout=LEASE_SECONDS)
-    return http.client.HTTPSConnection(hostname, 443, timeout=LEASE_SECONDS, context=ssl.create_default_context())
+        return http.client.HTTPConnection(
+            origin.hostname, origin.port or 80, timeout=LEASE_SECONDS
+        )
+    return http.client.HTTPSConnection(
+        hostname, 443, timeout=LEASE_SECONDS, context=ssl.create_default_context()
+    )
 
 
 NO_CONNECTOR = re.compile(r"\berror(?: code)?:? 1033\b", re.IGNORECASE)
@@ -327,11 +414,18 @@ def link_holder(hostname):
     any other answer, and any failure to ask (DNS, a refused connection, a timeout, TLS), counts as held but uncertain."""
     conn = lease_target(hostname)
     try:
-        conn.request("GET", f"/api/tunnel-probe/{secrets.token_hex(16)}", headers={"Host": hostname})
+        conn.request(
+            "GET",
+            f"/api/tunnel-probe/{secrets.token_hex(16)}",
+            headers={"Host": hostname},
+        )
         resp = conn.getresponse()
         status, body = resp.status, resp.read(65536)
     except (OSError, http.client.HTTPException) as exc:
-        return f"whether another machine serves https://{hostname} cannot be told ({str(exc) or type(exc).__name__})", False
+        return (
+            f"whether another machine serves https://{hostname} cannot be told ({str(exc) or type(exc).__name__})",
+            False,
+        )
     finally:
         conn.close()
     if no_connector(status, body):
@@ -342,7 +436,10 @@ def link_holder(hostname):
         held = False
     if held:
         return f"another interview session already serves https://{hostname}", True
-    return f"https://{hostname} answers HTTP {status}, which does not show the link free", False
+    return (
+        f"https://{hostname} answers HTTP {status}, which does not show the link free",
+        False,
+    )
 
 
 def run_token_ids(token_file):
@@ -351,12 +448,26 @@ def run_token_ids(token_file):
     as of 2026-10-28; recheck when a cloudflared release changes either). The secret is never kept; errors never quote
     the token."""
     try:
-        doc = json.loads(base64.b64decode(Path(token_file).read_text(encoding="utf-8").strip(), validate=True))
+        doc = json.loads(
+            base64.b64decode(
+                Path(token_file).read_text(encoding="utf-8").strip(), validate=True
+            )
+        )
     except (OSError, ValueError, binascii.Error):
         doc = None
-    account, tunnel_id = (doc.get("a"), doc.get("t")) if isinstance(doc, dict) else (None, None)
-    if not (isinstance(account, str) and cfdns.ID.fullmatch(account) and isinstance(tunnel_id, str) and cfdns.UUID.fullmatch(tunnel_id)):
-        raise cfdns.Refused(1, f"the tunnel token file {token_file} does not hold a run token naming its account and tunnel")
+    account, tunnel_id = (
+        (doc.get("a"), doc.get("t")) if isinstance(doc, dict) else (None, None)
+    )
+    if not (
+        isinstance(account, str)
+        and cfdns.ID.fullmatch(account)
+        and isinstance(tunnel_id, str)
+        and cfdns.UUID.fullmatch(tunnel_id)
+    ):
+        raise cfdns.Refused(
+            1,
+            f"the tunnel token file {token_file} does not hold a run token naming its account and tunnel",
+        )
     return account, tunnel_id
 
 
@@ -368,13 +479,24 @@ def routed(config, hostname, port):
     """The tunnel configuration with <hostname>'s rule (one with no path) sending to this port and everything else kept:
     a missing rule goes in before the catch-all, and a catch-all 404 is added when there is none."""
     rules = [dict(r) if isinstance(r, dict) else r for r in config.get("ingress") or []]
-    ours = [r for r in rules if isinstance(r, dict) and str(r.get("hostname") or "").lower() == hostname and not r.get("path")]
+    ours = [
+        r
+        for r in rules
+        if isinstance(r, dict)
+        and str(r.get("hostname") or "").lower() == hostname
+        and not r.get("path")
+    ]
     for r in ours:
         r["service"] = service(port)
     if not ours:
         last = rules[-1] if rules else None
-        catch_all = isinstance(last, dict) and not last.get("hostname") and not last.get("path")
-        rules.insert(len(rules) - 1 if catch_all else len(rules), {"hostname": hostname, "service": service(port)})
+        catch_all = (
+            isinstance(last, dict) and not last.get("hostname") and not last.get("path")
+        )
+        rules.insert(
+            len(rules) - 1 if catch_all else len(rules),
+            {"hostname": hostname, "service": service(port)},
+        )
         if not catch_all:
             rules.append({"service": "http_status:404"})
     return {**config, "ingress": rules}
@@ -391,9 +513,22 @@ def others_up(token, base, mine, ours_up):
     another machine). With none known while ours runs, one connector is taken as ours. Each item's `id` and its conns'
     `client_id` name the connector (the connections list reference, cfdns.py's docstring)."""
     result, _ = cfdns.request(token, "GET", base + "/connections")
-    up = [c for c in result or [] if isinstance(c, dict) and any(isinstance(x, dict) for x in c.get("conns") or [])]
+    up = [
+        c
+        for c in result or []
+        if isinstance(c, dict)
+        and any(isinstance(x, dict) for x in c.get("conns") or [])
+    ]
     if mine:
-        return [c for c in up if not mine & ({c.get("id")} | {x.get("client_id") for x in c["conns"] if isinstance(x, dict)})]
+        return [
+            c
+            for c in up
+            if not mine
+            & (
+                {c.get("id")}
+                | {x.get("client_id") for x in c["conns"] if isinstance(x, dict)}
+            )
+        ]
     return up[1:] if ours_up else up
 
 
@@ -412,57 +547,78 @@ def ours(*recs):
     return {r["connector"] for r in recs if r and r.get("connector")}
 
 
-def route(hostname, token_file, api_file, port, own=None, before=None):
+@dataclass(frozen=True)
+class NamedTunnel:
+    hostname: str
+    token_file: str
+    api_file: str = ""
+
+
+def route(named: NamedTunnel, port, own=None, before=None):
     """Before this machine runs the named tunnel: refuse when another machine's connector is connected, then point
     <hostname>'s ingress rule at this guest port, keeping the rest of the tunnel's configuration (GET, merge, and a PUT
     only on a change). `own`: this session's running cloudflared record for the tunnel; `before`: its last record for
     it, running or not. (why not, certain) or (None, True); an API failure is uncertain."""
     try:
-        token, base = tunnel_api(token_file, api_file)
+        token, base = tunnel_api(named.token_file, named.api_file)
         others = others_up(token, base, ours(own, before), bool(own))
         if others:
             return crowded(len(others)), True
         config = remote_config(token, base)
-        merged = routed(config, hostname, port)
+        merged = routed(config, named.hostname, port)
         if merged != config:
-            cfdns.request(token, "PUT", base + "/configurations", body={"config": merged})
+            cfdns.request(
+                token, "PUT", base + "/configurations", body={"config": merged}
+            )
     except cfdns.Refused as exc:
         return f"its route could not be set to port {port}: {exc}", False
     return None, True
 
 
-def confirm(hostname, token_file, api_file, port, rec, before=None):
+def confirm(named: NamedTunnel, port, rec, before=None):
     """After this machine started the named tunnel (`rec`): no other connector came up meanwhile and <hostname>'s rule
     still names this port, so of two machines that started together neither keeps serving on the other's route.
     (why not, certain) or (None, True). With no Connector ID in its log, any connector listed could be another
     machine's, so the answer is uncertain. A machine that connects or writes the route after this check is not seen
     (README "The lease")."""
     try:
-        token, base = tunnel_api(token_file, api_file)
+        token, base = tunnel_api(named.token_file, named.api_file)
         mine = ours(rec, before)
         if not mine and others_up(token, base, mine, False):
-            return "its cloudflared logged no Connector ID, so another machine's connector cannot be told from its own", False
+            return (
+                "its cloudflared logged no Connector ID, so another machine's connector cannot be told from its own",
+                False,
+            )
         others = others_up(token, base, mine, True)
         if others:
             return f"{crowded(len(others))} as it started here", True
-        rules = [r for r in remote_config(token, base).get("ingress") or [] if isinstance(r, dict) and str(r.get("hostname") or "").lower() == hostname and not r.get("path")]
+        rules = [
+            r
+            for r in remote_config(token, base).get("ingress") or []
+            if isinstance(r, dict)
+            and str(r.get("hostname") or "").lower() == named.hostname
+            and not r.get("path")
+        ]
         if [r.get("service") for r in rules] != [service(port)]:
             names = ", ".join(str(r.get("service")) for r in rules) or "nothing"
-            return f"its route names {names}, not port {port}: another machine set it", True
+            return (
+                f"its route names {names}, not port {port}: another machine set it",
+                True,
+            )
     except cfdns.Refused as exc:
         return f"its connectors and route could not be checked: {exc}", False
     return None, True
 
 
-def lease(hostname, token_file, api_file, port, own=None, before=None):
+def lease(named: NamedTunnel, port, own=None, before=None):
     """Whether this machine may start the named tunnel to `port` now: the link probe (skipped while `own`, this session's
     cloudflared record for it, still runs), then with an API token file the connectors and the route. (why not,
     certain) or (None, True)."""
     if not own:
-        why, sure = link_holder(hostname)
+        why, sure = link_holder(named.hostname)
         if why:
             return why, sure
-    return route(hostname, token_file, api_file, port, own, before) if api_file else (None, True)
+    return route(named, port, own, before) if named.api_file else (None, True)
 
 
 def creation(d, a, resumed):
@@ -475,17 +631,27 @@ def creation(d, a, resumed):
     src = Path(a.defaults_file) if a.defaults_file else d / "defaults.json"
     defaults = (read_json(src) or {}) if src.exists() else {}
     port = a.guest_port if a.guest_port is not None else defaults.get("guestPort")
-    adopt = a.adopt_tunnel or ([defaults["adoptTunnel"].get("pid"), defaults["adoptTunnel"].get("url")] if isinstance(defaults.get("adoptTunnel"), dict) else None)
-    if port is not None and (isinstance(port, bool) or not isinstance(port, int) or not 0 < port < 65536):
+    adopt = a.adopt_tunnel or (
+        [defaults["adoptTunnel"].get("pid"), defaults["adoptTunnel"].get("url")]
+        if isinstance(defaults.get("adoptTunnel"), dict)
+        else None
+    )
+    if port is not None and (
+        isinstance(port, bool) or not isinstance(port, int) or not 0 < port < 65536
+    ):
         raise Refused(1, f"the guest port must be a port number, got {port!r}")
     if adopt is None:
         return port, None
     try:
         pid, url = int(adopt[0]), str(adopt[1]).rstrip("/")
     except (TypeError, ValueError) as exc:
-        raise Refused(1, f"--adopt-tunnel takes a process id and a URL, got {adopt!r}") from exc
+        raise Refused(
+            1, f"--adopt-tunnel takes a process id and a URL, got {adopt!r}"
+        ) from exc
     if port is None:
-        raise Refused(1, "--adopt-tunnel needs --guest-port, the port that cloudflared points at")
+        raise Refused(
+            1, "--adopt-tunnel needs --guest-port, the port that cloudflared points at"
+        )
     if not tunnel.URL.fullmatch(url):
         raise Refused(1, f"--adopt-tunnel: {url} is not a trycloudflare.com address")
     why = tunnel.adoptable(pid, port)
@@ -495,22 +661,33 @@ def creation(d, a, resumed):
 
 
 def ended_session(d):
-    return (((read_json(d / "state.json") or {}).get("session") or {}).get("phase") or {}).get("kind") == "ended"
+    return (
+        ((read_json(d / "state.json") or {}).get("session") or {}).get("phase") or {}
+    ).get("kind") == "ended"
 
 
 def kept_notice(ports):
     for port in sorted(set(ports)):
-        print(f"the server on port {port} that a live prototype showed keeps running: it is yours, so stop it yourself when you are done", file=sys.stderr)
+        print(
+            f"the server on port {port} that a live prototype showed keeps running: it is yours, so stop it yourself when you are done",
+            file=sys.stderr,
+        )
 
 
 def end_lives(d, s, lid=None):
     ended, ports = [], []
     if s is not None:
-        code, body = call(s, "POST", "/api/live/stop", {} if lid is None else {"id": lid})
+        code, body = call(
+            s, "POST", "/api/live/stop", {} if lid is None else {"id": lid}
+        )
         if code == 200:
             ended, ports = body.get("ended", []), body.get("keptPorts", [])
         elif lid is not None:
-            raise Refused(1, f"live-stop refused: {body.get('error', '')}: {body.get('message', '')}", {"ok": False, **body})
+            raise Refused(
+                1,
+                f"live-stop refused: {body.get('error', '')}: {body.get('message', '')}",
+                {"ok": False, **body},
+            )
     records = tunnel.live_records(d)
     for path, rec in records:
         if (lid is None or rec["id"] == lid) and "endedAt" not in rec:
@@ -518,7 +695,11 @@ def end_lives(d, s, lid=None):
             ended.append(rec["id"])
             if "server" not in rec and isinstance(rec.get("port"), int):
                 ports.append(rec["port"])
-    if lid is not None and s is None and not any(rec["id"] == lid for _, rec in records):
+    if (
+        lid is not None
+        and s is None
+        and not any(rec["id"] == lid for _, rec in records)
+    ):
         raise Refused(1, f"no live prototype {lid} in this session")
     return sorted(set(ended)), ports
 
@@ -540,7 +721,10 @@ def bring_up(d, a):
         own = tunnel.alive(d) if before else None
         settled = bool(own and fallback)
         if settled:
-            print(f"named tunnel {hostname}: {fallback}; its running tunnel keeps serving this session", file=sys.stderr)
+            print(
+                f"named tunnel {hostname}: {fallback}; its running tunnel keeps serving this session",
+                file=sys.stderr,
+            )
             hostname, token_file = tunnel.config(own)
             api_file, fallback = own.get("apiTokenFile") or "", None
         if hostname and not fallback and not own:
@@ -554,7 +738,10 @@ def bring_up(d, a):
         if fixed and wanted is None and not ports.get("guest"):
             wanted = NAMED_PORT
         if wanted is not None and resumed and ports.get("guest") not in (None, wanted):
-            raise Refused(1, f"this session's guest port is {ports['guest']}; --guest-port applies only when a session is created")
+            raise Refused(
+                1,
+                f"this session's guest port is {ports['guest']}; --guest-port applies only when a session is created",
+            )
         s = live(d)
         stale = s and bridge.stale_build(s)
         if stale:
@@ -563,15 +750,28 @@ def bring_up(d, a):
             print(f"restarted the {NAME} server: {stale}", file=sys.stderr)
         if s is None:
             over = ended_session(d)
-            for rec in tunnel.sweep_live(d, every=over, reason="session-ended" if over else "failed"):
-                print(f"live prototype {rec['id']}: nothing of it was running any more, so it has ended", file=sys.stderr)
+            for rec in tunnel.sweep_live(
+                d, every=over, reason="session-ended" if over else "failed"
+            ):
+                print(
+                    f"live prototype {rec['id']}: nothing of it was running any more, so it has ended",
+                    file=sys.stderr,
+                )
             if wanted is not None and not bridge.port_free(wanted):
-                raise Refused(2, f"port {wanted} is busy: the guest listener cannot start there")
+                raise Refused(
+                    2, f"port {wanted} is busy: the guest listener cannot start there"
+                )
             guest = wanted if wanted is not None else ports.get("guest") or 0
             if wanted is None and guest and not bridge.port_free(guest):
                 if fixed:
-                    raise Refused(2, f"port {guest} is busy: the named tunnel's ingress rule points there, so the guest listener cannot move")
-                print(f"port {guest} is busy: the guest link moves to a new port", file=sys.stderr)
+                    raise Refused(
+                        2,
+                        f"port {guest} is busy: the named tunnel's ingress rule points there, so the guest listener cannot move",
+                    )
+                print(
+                    f"port {guest} is busy: the guest link moves to a new port",
+                    file=sys.stderr,
+                )
                 guest = 0
             control = ports.get("control") or bridge.kept_port(d, NAME) or 0
             if control and not bridge.port_free(control):
@@ -589,16 +789,33 @@ def bring_up(d, a):
                 raise
         port = (bridge.ping(s["port"]) or {}).get("guestPort")
         if type(port) is not int:
-            raise Refused(2, "the server did not name its guest port; run ensure-running again")
+            raise Refused(
+                2, "the server did not name its guest port; run ensure-running again"
+            )
         if api_file and not settled and not (own and own.get("port") == port):
-            fallback = route(hostname, token_file, api_file, port, own, before)[0]
+            fallback = route(
+                NamedTunnel(hostname, token_file, api_file), port, own, before
+            )[0]
             if fallback:
                 hostname, token_file = "", ""
         rec, down, kept = None, None, None
         try:
-            rec = tunnel.ensure(d, port, hostname, token_file, verify=lambda url: tunnel_check(s, url), fields={"apiTokenFile": api_file} if hostname else None)
-            if hostname and api_file and not settled and not (own and own.get("pid") == rec["pid"]):
-                fallback = confirm(hostname, token_file, api_file, port, rec, before)[0]
+            rec = tunnel.ensure(
+                d,
+                port,
+                (hostname, token_file),
+                verify=lambda url: tunnel_check(s, url),
+                fields={"apiTokenFile": api_file} if hostname else None,
+            )
+            if (
+                hostname
+                and api_file
+                and not settled
+                and not (own and own.get("pid") == rec["pid"])
+            ):
+                fallback = confirm(
+                    NamedTunnel(hostname, token_file, api_file), port, rec, before
+                )[0]
                 if fallback:
                     hostname = ""
                     rec = tunnel.fall_back(d, port)
@@ -606,9 +823,15 @@ def bring_up(d, a):
             down = str(exc)
             rec = kept = tunnel.alive(d)
         if fallback:
-            print(f"named tunnel {requested}: {fallback}; a quick tunnel serves this session instead", file=sys.stderr)
+            print(
+                f"named tunnel {requested}: {fallback}; a quick tunnel serves this session instead",
+                file=sys.stderr,
+            )
         if fixed and hostname:
-            print(f"named tunnel {hostname}: its ingress rule must name http://127.0.0.1:{port}; set tunnel_api_token_file to have it set for you", file=sys.stderr)
+            print(
+                f"named tunnel {hostname}: its ingress rule must name http://127.0.0.1:{port}; set tunnel_api_token_file to have it set for you",
+                file=sys.stderr,
+            )
         if rec:
             wait_public(s, rec["url"])
         bridge.set_wait_timeout(d, NAME, bridge.WAIT_DEFAULT)
@@ -653,7 +876,10 @@ def cmd_stop(d, a):
         if not a.keep_tunnel and tunnel.stop(d):
             stopped.append("tunnel")
         if adopted and not a.keep_tunnel:
-            print(f"the adopted cloudflared (pid {adopted['pid']}) keeps running; end that process yourself to close its link", file=sys.stderr)
+            print(
+                f"the adopted cloudflared (pid {adopted['pid']}) keeps running; end that process yourself to close its link",
+                file=sys.stderr,
+            )
     kept_notice(ports)
     return {"ok": True, "stopped": stopped, **({"lives": lives} if lives else {})}
 
@@ -705,7 +931,9 @@ def cmd_status(d, a):
             "running": False,
             "tunnel": kind(rec) if rec else ("down" if tunnel.read(d) else "off"),
             "guestUrl": guest_url(rec["url"] if rec else "", session.get("guestKey")),
-            "round": {"n": last["n"], "status": last["status"]["kind"]} if last else None,
+            "round": {"n": last["n"], "status": last["status"]["kind"]}
+            if last
+            else None,
             "intro": bool(session.get("intro")),
             **dict.fromkeys(("people", "queue", "unhandled", "lease")),
             "lives": stopped_lives(d, doc),
@@ -716,7 +944,10 @@ def cmd_status(d, a):
         "running": True,
         "tunnel": st["tunnel"],
         "guestUrl": guest_url(st["publicUrl"], st["guestKey"]),
-        **{k: st[k] for k in ("round", "intro", "people", "queue", "unhandled", "lease")},
+        **{
+            k: st[k]
+            for k in ("round", "intro", "people", "queue", "unhandled", "lease")
+        },
         "lives": st.get("lives", []),
     }
 
@@ -726,8 +957,17 @@ def stopped_lives(d, doc):
     out = []
     for e in doc.get("lives") or []:
         rec = records.get(e.get("id")) or {}
-        running = "endedAt" not in rec and (tunnel.tunnel_running(rec) or tunnel.server_running(rec))
-        out.append({"id": e.get("id"), "label": e.get("label"), "status": (e.get("status") or {}).get("kind"), "processes": "running" if running else "stopped"})
+        running = "endedAt" not in rec and (
+            tunnel.tunnel_running(rec) or tunnel.server_running(rec)
+        )
+        out.append(
+            {
+                "id": e.get("id"),
+                "label": e.get("label"),
+                "status": (e.get("status") or {}).get("kind"),
+                "processes": "running" if running else "stopped",
+            }
+        )
     return out
 
 
@@ -784,9 +1024,15 @@ def cmd_apply(d, a):
         doc = json.loads(raw)
     except ValueError as exc:
         raise Refused(1, f"{f} is not JSON: {exc}") from exc
-    code, body = call(s, "POST", "/api/ops", json.dumps(doc).encode("utf-8"), timeout=60)
+    code, body = call(
+        s, "POST", "/api/ops", json.dumps(doc).encode("utf-8"), timeout=60
+    )
     if code != 200:
-        raise Refused(1, f"apply refused: {body.get('error')}: {body.get('message', '')}", {"ok": False, **body})
+        raise Refused(
+            1,
+            f"apply refused: {body.get('error')}: {body.get('message', '')}",
+            {"ok": False, **body},
+        )
     f.unlink(missing_ok=True)
     return {"ok": True, "results": body.get("results", [])}
 
@@ -802,290 +1048,22 @@ def cmd_lease(d, a):
     return {"lease": bridge.watcher_lease(d, NAME)}
 
 
-def is_error(line):
-    """A request entry with a 4xx or 5xx status, or a client entry, a fault (README "Logs"). The fields before any
-    free text never hold a space, so they split on spaces."""
-    parts = line.split(" ", 7)
-    if len(parts) > 3 and parts[3] == "client":
-        return True
-    return len(parts) > 6 and parts[3] == "request" and parts[6][:8] in {"status=4", "status=5"}
-
-
-def logged_at(line):
-    try:
-        return datetime.datetime.strptime(line[:19], "%Y-%m-%d %H:%M:%S")
-    except ValueError:
-        return None
-
-
-def log_lines(d):
-    """Every line of server.log and its rotated files, oldest first."""
-    rotated = sorted((f for f in d.glob(LOG + ".*") if _digits(f.suffix[1:])), key=lambda f: int(f.suffix[1:]), reverse=True)
-    lines = []
-    for f in [*rotated, d / LOG]:
-        with contextlib.suppress(OSError):
-            lines += [line for line in f.read_text(encoding="utf-8", errors="replace").split("\n") if line]
-    return lines
-
-
-def cmd_logs(d, a):
-    """The newest LOG_TAIL lines of server.log and its rotated files, oldest first, or with --summary what they add up
-    to (summarize); it needs no running server."""
-    lines = log_lines(d)
-    if a.since is not None:
-        cut = datetime.datetime.now() - datetime.timedelta(minutes=a.since)
-        lines = [line for line in lines if (logged_at(line) or cut) >= cut]
-    if a.summary:
-        out = summarize(lines)
-        return {"ok": True, **out} if a.json else summary_text(out)
-    if a.errors:
-        lines = [line for line in lines if is_error(line)]
-    return {"ok": True, "lines": lines[-LOG_TAIL:]}
-
-
-FIELD = re.compile(r' (\w+)=(?:"([^"]*)"|(\S*))')
-ESCAPE = re.compile(r"\\x([0-9a-f]{2})|\\u([0-9a-f]{4})")
-LAT_EDGES = (100, 200, 300, 500, 750, 1000, 1500, 2000, 3000, 5000, 10000)
-SLOW_GAP = 10000
-TOP = 10
-
-
-def entry_of(line):
-    parts = line.split(" ", 4)
-    if len(parts) < 4:
-        return None, {}
-    unescape = lambda v: ESCAPE.sub(lambda m: chr(int(m[1] or m[2], 16)), v)  # noqa: E731
-    return parts[3], {m[1]: unescape(m[2] if m[2] is not None else m[3]) for m in FIELD.finditer(" " + (parts[4] if len(parts) > 4 else ""))}
-
-
-def tokens(message):
-    return dict(t.split("=", 1) for t in message.split(" ") if "=" in t)
-
-
-def rank(values, q):
-    s = sorted(values)
-    return s[max(0, math.ceil(q * len(s)) - 1)] if s else None
-
-
-def bucket_rank(counts, q):
-    need, seen = math.ceil(q * sum(counts)), 0
-    for edge, n in zip((*LAT_EDGES, None), counts):
-        seen += n
-        if seen >= need:
-            return edge
-    return None
-
-
-def device(ua):
-    """The device class of a page's `ua` ("<browser> <device>", web/core.js ua())."""
-    return (ua or "").split(" ")[-1] or "unknown"
-
-
-def browser(ua):
-    words = (ua or "").split(" ")
-    return words[0] if len(words) > 1 and words[0] else "unknown"
-
-
-def summarize(lines):
-    """Counts from server.log lines: error fingerprints, refusals, network failures and unanswered actions, action
-    latency and rollbacks, reconnect gaps, layout anomalies, INP and LCP, feature use and rage and dead taps by component,
-    and how many summaries there were (from the summary-batch entries). The owner's own pages are left out of the
-    timings, which a page on the owner's machine would skew."""
-    faults, refusals, server_ms, repeats, repeat_at = {}, collections.Counter(), collections.defaultdict(list), collections.Counter(), {}
-    lat, rollbacks, gaps, vitals = collections.defaultdict(lambda: [0] * (len(LAT_EDGES) + 1)), collections.Counter(), [], {}
-    sm = {"count": 0, "batches": 0, "pages": 0, "ownerPages": 0, "dropped": 0}
-    pages, taps = set(), {k: collections.Counter() for k in ("use", "rage", "dead")}
-
-    def count(key, n, at):
-        kind, _, name = key.partition(":")
-        if kind == "rep" and name:
-            repeats[name] += n
-            repeat_at[name] = max(repeat_at.get(name, ""), at)
-        elif kind in taps and name:
-            taps[kind][name] += n
-
-    def fold(message, ua, at):
-        t = tokens(message)
-        sm["count"] += 1
-        pv = t.get("pv") or f"summary{sm['count']}"
-        pages.add(pv)
-        for k, v in t.items():
-            if k.startswith("rep:") and _digits(v):
-                count(k, int(v), at)
-        if t.get("owner") == "1":
-            sm["ownerPages"] += pv not in vitals
-            vitals.setdefault(pv, {"owner": True})
-            return
-        v = vitals.setdefault(pv, {"device": device(ua)})
-        for k, val in t.items():
-            if k.startswith("lat:"):
-                for i, n in enumerate(val.split(",")[: len(LAT_EDGES) + 1]):
-                    lat[k[4:]][i] += int(n) if _digits(n) else 0
-            elif k.startswith("rb:") and _digits(val):
-                rollbacks[k[3:]] += int(val)
-            elif k == "gap":
-                gaps.extend((int(g), v["device"]) for g in val.split(",") if _digits(g))
-            elif k in ("inp", "lcp", "vitals"):
-                v[k] = val
-
-    for line in lines:
-        kind, f = entry_of(line)
-        if kind == "request":
-            status = int(f.get("status", "0") or 0)
-            if 400 <= status < 500 and f.get("code"):
-                refusals[(f.get("route"), f["code"])] += 1
-            if f.get("method") == "POST" and f.get("pid") not in (None, "host") and status < 500:
-                server_ms[f.get("route")].append(float(f.get("ms") or 0))
-        elif kind == "summary-batch":
-            try:
-                items = json.loads(line.split(" data=", 1)[1])
-            except (IndexError, ValueError):
-                continue
-            sm["batches"] += 1
-            sm["dropped"] += int(f.get("dropped", "0")) if _digits(f.get("dropped", "")) else 0
-            with contextlib.suppress(ValueError):
-                counts = json.loads(f.get("counts") or "{}")
-                for k, n in counts.items() if isinstance(counts, dict) else ():
-                    if type(n) is int and n > 0:
-                        count(k, n, line[:19])
-            for item in items if isinstance(items, list) else []:
-                if isinstance(item, list) and len(item) == 2 and all(isinstance(x, str) for x in item):
-                    fold(*item, line[:19])
-        elif kind == "client" and f.get("kind") in ("error", "rejection", "api", "layout"):
-            if f["kind"] == "layout" and not f.get("message", "").startswith("anomaly="):
-                continue
-            fp = f.get("fp") or "|".join((f["kind"], f.get("message", ""), f.get("source", ""), f.get("route", "") if f["kind"] == "api" else ""))
-            g = faults.setdefault(fp, {"fp": f.get("fp", ""), "kind": f["kind"], "message": f.get("message", ""), "source": f.get("source", ""), "route": f.get("route", ""), "code": f.get("code", ""),
-                                       "count": 0, "firstSeen": line[:19], "lastSeen": line[:19], "devices": collections.Counter(), "browsers": collections.Counter()})
-            g["count"] += 1
-            g["firstSeen"], g["lastSeen"] = min(g["firstSeen"], line[:19]), max(g["lastSeen"], line[:19])
-            g["devices"][device(f.get("ua"))] += 1
-            g["browsers"][browser(f.get("ua"))] += 1
-    for g in faults.values():
-        if g["fp"]:
-            g["count"] += repeats.pop(g["fp"], 0)
-            g["lastSeen"] = max(g["lastSeen"], repeat_at.get(g["fp"], ""))
-        g["devices"], g["browsers"] = dict(g["devices"]), dict(g["browsers"])
-    group = lambda kinds: sorted((g for g in faults.values() if g["kind"] in kinds), key=lambda g: -g["count"])  # noqa: E731
-    routes = {}
-    for route, counts in sorted(lat.items()):
-        n = sum(counts)
-        ms = server_ms.get(route, [])
-        routes[route] = {"actions": n, "p50Ms": bucket_rank(counts, 0.5), "p95Ms": bucket_rank(counts, 0.95), "rollbacks": rollbacks[route],
-                         "rollbackRate": round(rollbacks[route] / n, 4) if n else None, "serverP50Ms": rank(ms, 0.5), "serverP95Ms": rank(ms, 0.95)}
-    acts = sum(r["actions"] for r in routes.values())
-    timed = [v for v in vitals.values() if not v.get("owner")]
-
-    def vital(name):
-        vals = [(int(v[name].split(":")[0]), v["device"]) for v in timed if _digits(v.get(name, "").split(":")[0])]
-        by = {dev: rank([x for x, d in vals if d == dev], 0.75) for dev in sorted({d for _, d in vals})}
-        return {"p75Ms": rank([x for x, _ in vals], 0.75), "pages": len(vals), "byDevice": by, "missing": sum(1 for v in timed if v.get(name) == "missing" or v.get("vitals") == "missing")}
-
-    anomalies = collections.Counter()
-    for g in group(("layout",)):
-        t = tokens(g["message"])
-        for dev, n in g["devices"].items():
-            anomalies[(t.get("anomaly", ""), t.get("at", ""), dev)] += n
-        if g["count"] > sum(g["devices"].values()):
-            anomalies[(t.get("anomaly", ""), t.get("at", ""), next(iter(g["devices"])))] += g["count"] - sum(g["devices"].values())
-    return {
-        "errors": [{k: g[k] for k in ("fp", "kind", "message", "source", "count", "firstSeen", "lastSeen", "devices", "browsers")} for g in group(("error", "rejection"))][:TOP],
-        "refusals": [{"route": r, "code": c, "count": n} for (r, c), n in refusals.most_common()],
-        "network": [{"route": g["route"], "code": g["code"], "count": g["count"]} for g in group(("api",))],
-        "latency": routes,
-        "rollbacks": {"count": sum(rollbacks.values()), "actions": acts, "rate": round(sum(rollbacks.values()) / acts, 4) if acts else None},
-        "reconnect": {"count": len(gaps), "over10s": sum(1 for g, _ in gaps if g > SLOW_GAP), "worstMs": max((g for g, _ in gaps), default=None),
-                      "byDevice": dict(collections.Counter(d for _, d in gaps))},
-        "layout": [{"anomaly": a, "at": at, "device": dev, "count": n} for (a, at, dev), n in anomalies.most_common()],
-        "inp": vital("inp"),
-        "lcp": vital("lcp"),
-        "features": {k: [{"component": c, "count": n} for c, n in sorted(v.items(), key=lambda x: (-x[1], x[0]))] for k, v in taps.items()},
-        "summaries": {**sm, "pages": len(pages)},
-        "repeatsUnmatched": sum(repeats.values()),
-    }
-
-
-def summary_sections(s):
-    """summarize's counts as sections for a person to read: [{title, lines}], with an empty title for lines that stand
-    alone. summary_text prints them; the owner's Host Health panel shows them (README "Logs")."""
-    ms = lambda v: "over 10 s" if v is None else f"{v} ms"  # noqa: E731
-    pct = lambda r: "-" if r is None else f"{r * 100:.1f}%"  # noqa: E731
-    devs = lambda d: ", ".join(f"{k} {n}" for k, n in sorted(d.items()))  # noqa: E731
-    sec = lambda title, lines: {"title": title, "lines": lines or ["none"]}  # noqa: E731
-    sm, rb, rc = s["summaries"], s["rollbacks"], s["reconnect"]
-    out = [sec("", [f"Summaries: {sm['count']} in {sm['batches']} batches from {sm['pages']} page views ({sm['ownerPages']} of them the owner's, left out of the timings)."
-                    + (f" {sm['dropped']} more did not fit in their batch." if sm["dropped"] else "")]),
-           sec("Top errors:", [f"{g['count']}x {g['kind']}: {g['message'][:120]} {g['source']} ({devs(g['devices'])}; {devs(g['browsers'])}), first {g['firstSeen']}, last {g['lastSeen']}"
-                               for g in s["errors"]]),
-           sec("Refusals by route and code (the server's own entries):", [f"{r['route']} {r['code']}: {r['count']}" for r in s["refusals"]]),
-           sec("Network failures and unanswered actions:", [f"{r['route']} {r['code']}: {r['count']}" for r in s["network"]]),
-           sec("Action latency, tap to answer (p50 and p95 as the upper edge of their bucket), with the server's own time:",
-               [f"{route}: {r['actions']} actions, p50 up to {ms(r['p50Ms'])}, p95 up to {ms(r['p95Ms'])}; server p50 {r['serverP50Ms']} ms, p95 {r['serverP95Ms']} ms; "
-                f"rollbacks {r['rollbacks']} ({pct(r['rollbackRate'])})" for route, r in s["latency"].items()])]
-    out[-1]["lines"].append(f"Rollback rate: {rb['count']} of {rb['actions']} actions ({pct(rb['rate'])})")
-    out += [sec("", [f"Reconnect gaps after the page shows again: {rc['count']}, {rc['over10s']} over 10 s, worst {'-' if rc['worstMs'] is None else ms(rc['worstMs'])} ({devs(rc['byDevice'])})"]),
-            sec("Layout anomalies by device:", [f"{a['anomaly']} at {a['at']}, {a['device']}: {a['count']}" for a in s["layout"]]),
-            sec("", [f"{name.upper()} p75: {'-' if s[name]['p75Ms'] is None else str(s[name]['p75Ms']) + ' ms'} over {s[name]['pages']} page views ({devs(s[name]['byDevice'])}); API missing on {s[name]['missing']}"
-                     for name in ("inp", "lcp")])]
-    for k, title in (("use", "Feature use, taps by component:"), ("rage", "Rage taps (three quick taps on one control) by component:"),
-                     ("dead", "Dead taps (a tap that changed nothing on the page) by component:")):
-        out.append(sec(title, [f"{x['component']}: {x['count']}" for x in s["features"][k]]))
-    if s["repeatsUnmatched"]:
-        out.append(sec("", [f"Repeats whose first entry is no longer in the log: {s['repeatsUnmatched']}"]))
-    return out
-
-
-def summary_text(s):
-    return "\n\n".join("\n".join([x["title"], *(f"  {line}" for line in x["lines"])] if x["title"] else x["lines"]) for x in summary_sections(s))
-
-
-class Parser(argparse.ArgumentParser):
-    def error(self, message):
-        self.print_usage(sys.stderr)
-        self.exit(1, f"{self.prog}: error: {message}\n")
-
-
 def parser():
-    p = Parser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    p.add_argument("--dir", help="the session's data dir (every command but list)")
-    sub = p.add_subparsers(dest="cmd", required=True)
-    s = sub.add_parser("ensure-running")
-    s.add_argument("--open", action="store_true", help="open the owner's link in the default browser")
-    s.add_argument("--defaults-file", help="settings for a new session: {\"settings\": {...}}")
-    s.add_argument("--guest-port", type=int, help="the guest listener's port, chosen when the session is created")
-    s.add_argument("--adopt-tunnel", nargs=2, metavar=("PID", "URL"), help="record a running cloudflared to the guest port as the tunnel")
-    s.add_argument("--tunnel-hostname", help="run the named tunnel at this hostname (the tunnel_hostname option); empty: a quick tunnel; left out: the recorded tunnel's kind")
-    s.add_argument("--tunnel-token-file", help="the named tunnel's token file, an absolute path or one starting with ~/ (the tunnel_token_file option); cloudflared runs from it, and with"
-        " --tunnel-api-token-file share.py reads its account and tunnel ids")
-    s.add_argument("--tunnel-api-token-file", help="a Cloudflare API token file, an absolute path or one starting with ~/ (the tunnel_api_token_file option): checks the tunnel's connectors and sets its route to this session's guest port")
-    s.set_defaults(fn=cmd_ensure_running)
-    s = sub.add_parser("stop")
-    s.add_argument("--keep-tunnel", action="store_true", help="keep the tunnel and the guest link")
-    s.set_defaults(fn=cmd_stop)
-    s = sub.add_parser("live-stop")
-    s.add_argument("id", help="the live prototype, like L1")
-    s.set_defaults(fn=cmd_live_stop)
-    sub.add_parser("restart").set_defaults(fn=cmd_restart)
-    sub.add_parser("status").set_defaults(fn=cmd_status)
-    s = sub.add_parser("url")
-    s.add_argument("--owner", action="store_true", help="print the owner's link (a credential)")
-    s.set_defaults(fn=cmd_url)
-    s = sub.add_parser("list")
-    s.add_argument("--root", required=True, help="the memory dir to search")
-    s.set_defaults(fn=cmd_list)
-    s = sub.add_parser("apply")
-    s.add_argument("--file", required=True, help="ops JSON; deleted once it applies")
-    s.set_defaults(fn=cmd_apply)
-    s = sub.add_parser("lease")
-    s.add_argument("--release", action="store_true")
-    s.set_defaults(fn=cmd_lease)
-    s = sub.add_parser("logs")
-    s.add_argument("--errors", action="store_true", help="only refusals (4xx), server errors (5xx) and the pages' error reports")
-    s.add_argument("--since", type=float, metavar="MINUTES", help="only the last MINUTES minutes")
-    s.add_argument("--summary", action="store_true", help="what the pages' telemetry adds up to, as plain text")
-    s.add_argument("--json", action="store_true", help="with --summary: the counts as one JSON line")
-    s.set_defaults(fn=cmd_logs)
-    return p
+    return share_summary.build_parser(
+        __doc__,
+        {
+            "ensure-running": cmd_ensure_running,
+            "stop": cmd_stop,
+            "live-stop": cmd_live_stop,
+            "restart": cmd_restart,
+            "status": cmd_status,
+            "url": cmd_url,
+            "list": cmd_list,
+            "apply": cmd_apply,
+            "lease": cmd_lease,
+            "logs": cmd_logs,
+        },
+    )
 
 
 def main(argv=None):
