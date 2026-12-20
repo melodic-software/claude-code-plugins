@@ -5,7 +5,7 @@ Usage:
     python3 -I scripts/check-skill-size-ratchets.py [--check | --write-baseline | --tighten-baseline]
 
 Two caps are enforced:
-  1. Router cap (plugins/*/skills/*/SKILL.md): 5,000 tokens measured at 4 chars/token
+  1. Router cap (tracked plugins/*/skills/*/SKILL.md): 5,000 tokens measured at 4 chars/token
      rounded up, matching plugins/skill-quality/scripts/check-skill.sh.
   2. Single-Read-page spoke cap (tracked .md under plugins/*/skills/** excluding
      SKILL.md, and plugins/*/reference/**): 20,000 estimated tokens at 2.64 bytes/token
@@ -27,6 +27,7 @@ from __future__ import annotations
 import argparse
 import os
 import re
+import subprocess
 import sys
 from pathlib import Path
 from typing import Literal, NoReturn
@@ -71,25 +72,49 @@ def measure_spoke_tokens(path: Path) -> int:
     )
 
 
-def scan_repo(root: Path) -> dict[tuple[Kind, str], int]:
-    measured: dict[tuple[Kind, str], int] = {}
+def _list_plugin_markdown(root: Path) -> list[Path]:
     plugins_dir = root / "plugins"
     if not plugins_dir.is_dir():
-        return measured
+        return []
+    if not (root / ".git").exists():
+        return sorted(plugins_dir.rglob("*.md"))
+    try:
+        listed = subprocess.run(
+            ["git", "-C", str(root), "ls-files", "-z", "--", "plugins/"],
+            capture_output=True,
+            check=False,
+        )
+    except OSError as err:
+        die(f"cannot run git ls-files under {root}: {err}")
+    if listed.returncode != 0:
+        stderr = listed.stderr.decode("utf-8", errors="replace").strip()
+        die(f"git ls-files failed under {root}: {stderr}")
+    raw = listed.stdout.decode("utf-8", errors="surrogateescape")
+    return [root / rel for rel in sorted(raw.split("\0")) if rel.endswith(".md")]
 
-    for skill_md in sorted(plugins_dir.glob("*/skills/*/SKILL.md")):
-        if not skill_md.is_file():
-            continue
-        rel = skill_md.relative_to(root).as_posix()
-        measured[("router", rel)] = measure_router_tokens(skill_md)
 
-    for md_path in sorted(plugins_dir.rglob("*.md")):
+def scan_repo(root: Path) -> dict[tuple[Kind, str], int]:
+    measured: dict[tuple[Kind, str], int] = {}
+    for md_path in _list_plugin_markdown(root):
         if not md_path.is_file():
             continue
         rel = md_path.relative_to(root).as_posix()
         parts = rel.split("/")
-        in_skills = len(parts) >= 5 and parts[2] == "skills" and parts[-1] != "SKILL.md"
-        in_ref = len(parts) >= 4 and parts[2] == "reference"
+        if (
+            len(parts) == 5
+            and parts[0] == "plugins"
+            and parts[2] == "skills"
+            and parts[4] == "SKILL.md"
+        ):
+            measured[("router", rel)] = measure_router_tokens(md_path)
+            continue
+        in_skills = (
+            len(parts) >= 5
+            and parts[0] == "plugins"
+            and parts[2] == "skills"
+            and parts[-1] != "SKILL.md"
+        )
+        in_ref = len(parts) >= 4 and parts[0] == "plugins" and parts[2] == "reference"
         if not (in_skills or in_ref):
             continue
         measured[("spoke", rel)] = measure_spoke_tokens(md_path)
@@ -158,6 +183,7 @@ def format_baseline(entries: dict[tuple[Kind, str], int]) -> str:
         "# and skill/reference spokes (> 20,000 est tokens at 2.64 B/tok, calibrated on create.md).\n"
         "# Upstream Read-page pointer: https://code.claude.com/docs/en/tools-reference#large-files\n"
         "# As of: 2026-12-13; recheck when Claude Code changes Read per-call limits.\n"
+        "# Follow-up tracking: #19337 (router trimming), #21825 (spoke splitting).\n"
         "# Format: <router|spoke> <repo-relative-path> <ceiling-tokens>\n"
         "# Regenerate only to shrink (--tighten-baseline); never add rows or raise ceilings.\n"
     )

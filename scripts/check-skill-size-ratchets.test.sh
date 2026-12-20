@@ -6,6 +6,8 @@ SELF_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)" || exit 2
 ROOT="$(cd "$SELF_DIR/.." && pwd)" || exit 2
 # shellcheck source=lib/test-harness.sh
 . "$SELF_DIR/lib/test-harness.sh" || exit 2
+# shellcheck source=test-git-helpers.sh
+. "$SELF_DIR/test-git-helpers.sh" || exit 2
 
 TMP_ROOT="$(mktemp -d)" || exit 2
 trap 'rm -rf "$TMP_ROOT"' EXIT
@@ -190,6 +192,33 @@ if ((rc == 2)); then
   ok "malformed baseline row exits 2"
 else
   bad "malformed baseline" "rc=$rc out=$out"
+fi
+
+r8="$TMP_ROOT/r8"
+make_repo "$r8"
+git_init_test_repo "$r8"
+write_chars "$r8/plugins/demo/skills/alpha/SKILL.md" 100
+write_chars "$r8/plugins/demo/skills/alpha/reference/tracked.md" 100
+git_test_config "$r8" add plugins/demo/skills/alpha/SKILL.md plugins/demo/skills/alpha/reference/tracked.md
+write_chars "$r8/plugins/demo/skills/alpha/reference/untracked-draft.md" 60000
+out="$(run_check "$r8" --check)" && rc=0 || rc=$?
+if ((rc == 0)); then
+  ok "untracked over-cap markdown is ignored in a git work tree"
+else
+  bad "untracked ignored in git tree" "rc=$rc out=$out"
+fi
+out="$(run_check "$r8" --write-baseline)" && rc=0 || rc=$?
+if ((rc == 0)) && ! grep -q 'untracked-draft.md' "$r8/scripts/skill-size-ratchet-baseline.txt"; then
+  ok "--write-baseline excludes untracked markdown in a git work tree"
+else
+  bad "write-baseline excludes untracked" "rc=$rc out=$out file=$(cat "$r8/scripts/skill-size-ratchet-baseline.txt")"
+fi
+write_chars "$r8/plugins/demo/skills/alpha/reference/tracked.md" 52801
+out="$(run_check "$r8" --check)" && rc=0 || rc=$?
+if ((rc == 1)) && [[ "$out" == *"plugins/demo/skills/alpha/reference/tracked.md"* ]]; then
+  ok "tracked over-cap spoke still fails in a git work tree"
+else
+  bad "tracked over-cap in git tree" "rc=$rc out=$out"
 fi
 
 test_harness::report
