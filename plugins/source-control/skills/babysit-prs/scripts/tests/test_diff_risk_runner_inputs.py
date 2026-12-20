@@ -9,12 +9,11 @@ from typing import Any
 from unittest import mock
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent.parent))
-sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
 
 import diff_risk
-import test_diff_risk
-import test_diff_risk_cost
 from diff_risk import COST_CODE
+
+from tests import test_diff_risk, test_diff_risk_cost
 
 _risk: Any = diff_risk
 _base: Any = test_diff_risk
