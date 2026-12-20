@@ -188,9 +188,10 @@ anon_repo() {
 declare -A FETCHED=()
 anon_fetch() {
   anon_repo "$1" "$2"
-  [[ -z "${FETCHED[$1/$2@$3]:-}" ]] || return 0
+  local key="$1/$2@$3"
+  [[ -z "${FETCHED[$key]:-}" ]] || return 0
   if anon_git -C "$ANON_REPO" fetch -q --no-tags --depth=1 --filter=blob:none "$GIT_BASE/$1/$2.git" "$3" 2>"$GIT_TMP/err"; then
-    FETCHED[$1/$2@$3]=1
+    FETCHED[$key]=1
     return 0
   fi
   grep -q 'not our ref' "$GIT_TMP/err" && return 1
