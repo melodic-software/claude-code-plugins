@@ -301,7 +301,8 @@ leftovers: declared relative subpaths under `${CLAUDE_PLUGIN_DATA}` (`scope: plu
 exact-path legacy ledger directories (`scope: machine-ledger`: `~/.work/running-retros`,
 `~/claude-fleet/.work/running-retros`, `D:\.work`). Machine-scope records always run report-first
 and require explicit `--apply` for removal, with containment checks rejecting traversal, symlinks,
-home roots, and drive roots. Arbitrary `~/.claude/` config files (context-usage, rate-limits,
+home roots, and drive roots; `machine-ledger` records also skip (and refuse `--clean`) when the
+parent directory of `.work` is a Git checkout, preserving live repository observer ledgers. Arbitrary `~/.claude/` config files (context-usage, rate-limits,
 machine-health) stay outside this contract and keep their own detection (ADR 0018, decision 6). The twin status-line tees whose drift that decision
 named are retired, and installs that still wire one are no longer supported, so neither guard
 detects them.

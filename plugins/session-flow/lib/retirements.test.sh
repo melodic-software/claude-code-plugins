@@ -59,6 +59,43 @@ RC=$?
 assert_eq "re-run detection is clean" 0 "$RC"
 assert_eq "no rows remain" "" "$OUT"
 
+GIT_MHOME="$TEST_TMPDIR/git-fleet-home"
+mkdir -p "$GIT_MHOME/claude-fleet/.work/running-retros" "$GIT_MHOME/.work/running-retros"
+git -C "$GIT_MHOME/claude-fleet" init -q
+printf 'active\n' >"$GIT_MHOME/claude-fleet/.work/running-retros/live.md"
+printf 'legacy\n' >"$GIT_MHOME/.work/running-retros/old.md"
+
+ERR_FILE="$TEST_TMPDIR/git-fleet.err"
+OUT="$(bash "$HELPER" --manifest "$MANIFEST" --root "$ROOT" --home "$GIT_MHOME" --drive-d "$MDRIVE" 2>"$ERR_FILE")"
+RC=$?
+assert_eq "detect still exits 1 for legacy ~/.work ledger while skipping git checkout" 1 "$RC"
+assert_eq "session-flow-r002 is omitted when ~/claude-fleet is a Git checkout" \
+  "session-flow-r001" \
+  "$(awk -F'\t' '{ printf "%s%s", (NR > 1 ? "|" : ""), $1 }' <<<"$OUT")"
+if grep -Fq "session-flow-r002: skipped:" "$ERR_FILE"; then
+  pass "stderr notes session-flow-r002 skipped for live Git checkout"
+else
+  fail "stderr notes session-flow-r002 skipped for live Git checkout" "$(cat "$ERR_FILE")"
+fi
+
+OUT="$(bash "$HELPER" --manifest "$MANIFEST" --root "$ROOT" --home "$GIT_MHOME" --drive-d "$MDRIVE" --clean session-flow-r002 --apply 2>/dev/null)"
+RC=$?
+assert_eq "targeted --clean session-flow-r002 --apply refuses when ~/claude-fleet is a Git checkout" 2 "$RC"
+
+OUT="$(bash "$HELPER" --manifest "$MANIFEST" --root "$ROOT" --home "$GIT_MHOME" --drive-d "$MDRIVE" --apply 2>/dev/null)"
+RC=$?
+assert_eq "batch --apply removes only legacy ~/.work ledger and preserves Git checkout ledger" 0 "$RC"
+if [[ ! -e "$GIT_MHOME/.work/running-retros" && -f "$GIT_MHOME/claude-fleet/.work/running-retros/live.md" ]]; then
+  pass "active Git checkout ledger under ~/claude-fleet/.work/running-retros preserved"
+else
+  fail "active Git checkout ledger under ~/claude-fleet/.work/running-retros preserved" "unexpected filesystem state"
+fi
+
+OUT="$(bash "$HELPER" --manifest "$MANIFEST" --root "$ROOT" --home "$GIT_MHOME" --drive-d "$MDRIVE" 2>/dev/null)"
+RC=$?
+assert_eq "re-run detection exits 0 when only live Git checkout ledger remains" 0 "$RC"
+assert_eq "no rows remain for live Git checkout ledger" "" "$OUT"
+
 if [[ "$FAILED" -eq 0 ]]; then
   printf '\nAll %d checks passed.\n' "$COUNT"
   exit 0

@@ -791,4 +791,28 @@ OUT="$(CLAUDE_PLUGIN_DATA="" bash "$SCRIPT" --manifest "$m_pd" --root "$r" --cle
 RC=$?
 assert_exit "case 30: unset CLAUDE_PLUGIN_DATA exits 2 on --clean --apply" 2 "$RC"
 
+git_fleet_home="$TEST_TMPDIR/git-fleet-home"
+mkdir -p "$git_fleet_home/claude-fleet/.work/running-retros"
+if command -v git >/dev/null 2>&1; then
+  git -C "$git_fleet_home/claude-fleet" init -q 2>/dev/null
+else
+  mkdir -p "$git_fleet_home/claude-fleet/.git"
+fi
+printf 'live\n' >"$git_fleet_home/claude-fleet/.work/running-retros/live.md"
+m_gf="$TEST_TMPDIR/git-fleet.yaml"
+good_record fx-r001 dir "${T}/claude-fleet/.work/running-retros" delete 'scope: machine-ledger' | manifest "$m_gf"
+run --manifest "$m_gf" --root "$r" --home "$git_fleet_home"
+assert_exit "case 31: machine-ledger under a Git checkout exits 0 on detect" 0 "$RC"
+assert_eq "case 31: no row emitted for live Git checkout ledger" "" "$OUT"
+assert_contains "case 31: stderr notes Git checkout skip" "$ERR" "fx-r001: skipped:"
+run --manifest "$m_gf" --root "$r" --home "$git_fleet_home" --clean fx-r001 --apply
+assert_exit "case 31: --clean --apply refuses live Git checkout ledger (exit 2)" 2 "$RC"
+run --manifest "$m_gf" --root "$r" --home "$git_fleet_home" --apply
+assert_exit "case 31: batch --apply finds nothing to remove (exit 1)" 1 "$RC"
+if [[ -f "$git_fleet_home/claude-fleet/.work/running-retros/live.md" ]]; then
+  pass "case 31: live Git checkout ledger remains intact"
+else
+  fail "case 31: live Git checkout ledger remains intact" "deleted"
+fi
+
 report_and_exit

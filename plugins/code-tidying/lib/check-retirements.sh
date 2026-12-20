@@ -503,13 +503,39 @@ is_bare_drive_root() {
   esac
 }
 
+is_git_checkout() {
+  local dir="$1" real_dir top common
+  [[ -d "$dir" ]] || return 1
+  [[ -e "$dir/.git" ]] && return 0
+  real_dir=$(CDPATH='' cd -- "$dir" 2>/dev/null && pwd -P) || return 1
+  if command -v git >/dev/null 2>&1; then
+    top=$(env -u GIT_DIR -u GIT_WORK_TREE git -C "$real_dir" rev-parse --show-toplevel 2>/dev/null | tr -d '\r') || top=""
+    if [[ -n "$top" ]]; then
+      top=$(CDPATH='' cd -- "$top" 2>/dev/null && pwd -P) || top=""
+      [[ "$top" == "$real_dir" ]] && return 0
+    fi
+    common=$(env -u GIT_DIR -u GIT_WORK_TREE git -C "$real_dir" rev-parse --git-common-dir 2>/dev/null | tr -d '\r') || common=""
+    if [[ -n "$common" ]]; then
+      case "$common" in
+        /* | [A-Za-z]:*) ;;
+        *) common="$real_dir/$common" ;;
+      esac
+      if [[ "$common" == */.git ]]; then
+        common=$(CDPATH='' cd -- "${common%/.git}" 2>/dev/null && pwd -P) || common=""
+        [[ "$common" == "$real_dir" ]] && return 0
+      fi
+    fi
+  fi
+  return 1
+}
+
 R_BASE=""
 R_TARGET=""
 R_SKIP_REASON=""
 R_CONT_ERR=""
 
 resolve_record_target() {
-  local i="$1" scope path real_pd real_mh real_dd rel
+  local i="$1" scope path real_pd real_mh real_dd rel ledger_parent
   scope="${REC_SCOPE[$i]}"
   path="${REC_PATH[$i]}"
   R_BASE=""
@@ -557,6 +583,15 @@ resolve_record_target() {
           return 2
         fi
         rel="${path#\~/}"
+        if [[ "$path" == "$LEDGER_FLEET_WORK" ]]; then
+          ledger_parent="$real_mh/claude-fleet"
+        else
+          ledger_parent="$real_mh"
+        fi
+        if is_git_checkout "$ledger_parent"; then
+          R_SKIP_REASON="skipped: parent directory is a Git checkout (live repository ledger)"
+          return 1
+        fi
         R_BASE="$real_mh"
         R_TARGET="$real_mh/$rel"
         return 0
@@ -573,6 +608,10 @@ resolve_record_target() {
         if [[ "$real_dd" == "/" ]] || { [[ -n "$real_machine_home" ]] && [[ "$real_dd" == "$real_machine_home" ]]; }; then
           R_CONT_ERR="refusing drive-D root '$DRIVE_D_DIR' — resolves to forbidden root ($real_dd)"
           return 2
+        fi
+        if is_git_checkout "$real_dd"; then
+          R_SKIP_REASON="skipped: parent directory is a Git checkout (live repository ledger)"
+          return 1
         fi
         R_BASE="$real_dd"
         R_TARGET="$real_dd/.work"
