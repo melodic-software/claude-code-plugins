@@ -191,25 +191,21 @@ def tool_result(
     }
 
 
+def _bash(tool_id: str, command: str) -> ToolCall:
+    return ToolCall(tool_id, "Bash", {"command": command})
+
+
 MAIN_TRANSCRIPT = [
     tool_use(
-        "a0",
-        "2000-01-01T00:00:00Z",
-        ToolCall("t0", "Bash", {"command": "git push origin before-the-absence"}),
+        "a0", "2000-01-01T00:00:00Z", _bash("t0", "git push origin before-the-absence")
     ),
     tool_use(
         "a1",
         "2099-01-01T00:00:01Z",
-        ToolCall(
-            "t1",
-            "Bash",
-            {"command": "gh pr create --title 'Add widget' --body 'Adds it.'"},
-        ),
+        _bash("t1", "gh pr create --title 'Add widget' --body 'Adds it.'"),
     ),
     tool_result("u1", "2099-01-01T00:00:02Z", "t1", "https://example.invalid/pull/1"),
-    tool_use(
-        "a2", "2099-01-01T00:00:03Z", ToolCall("t2", "Bash", {"command": "ls -la src"})
-    ),
+    tool_use("a2", "2099-01-01T00:00:03Z", _bash("t2", "ls -la src")),
     tool_use(
         "a3",
         "2099-01-01T00:00:04Z",
@@ -218,9 +214,7 @@ MAIN_TRANSCRIPT = [
     tool_use(
         "a4",
         "2099-01-01T00:00:05Z",
-        ToolCall(
-            "t4", "Bash", {"command": "curl -X POST https://example.invalid/api/deploy"}
-        ),
+        _bash("t4", "curl -X POST https://example.invalid/api/deploy"),
     ),
     tool_result(
         "u4",
@@ -235,9 +229,7 @@ MAIN_TRANSCRIPT = [
         },
     ),
     tool_use(
-        "a5",
-        "2099-01-01T00:00:07Z",
-        ToolCall("t5", "Bash", {"command": "git -C repo branch askme-main"}),
+        "a5", "2099-01-01T00:00:07Z", _bash("t5", "git -C repo branch askme-main")
     ),
     tool_result(
         "u5",
@@ -256,7 +248,7 @@ SUBAGENT_TRANSCRIPT = [
     tool_use(
         "s1",
         "2099-01-01T00:01:00Z",
-        ToolCall("st1", "Bash", {"command": "git push origin feat-from-subagent"}),
+        _bash("st1", "git push origin feat-from-subagent"),
         isSidechain=True,
     ),
     tool_use(
