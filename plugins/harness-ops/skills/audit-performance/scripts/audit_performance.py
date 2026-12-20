@@ -1860,11 +1860,24 @@ def classify_hooks(entries: list[dict]) -> dict:
             buckets["other"].append(entry)
         findings = invocation_shape(entry)
         if findings:
+            entry_map: dict[str, Any] = cast(dict[str, Any], entry)
+            event_str = str(entry_map.get("event") or "unknown")
+            source_val: Any = entry_map.get("source")
+            matcher_val: Any = entry_map.get("matcher")
+            hook_key = "\x00".join(
+                (
+                    event_str,
+                    str(source_val or ""),
+                    str(matcher_val or ""),
+                    command_key(entry),
+                )
+            ).encode("utf-8")
             shape_findings.append(
                 {
                     "event": event,
-                    "matcher": entry.get("matcher"),
-                    "source": entry.get("source"),
+                    "matcher": matcher_val,
+                    "source": source_val,
+                    "hook_id": hashlib.sha256(hook_key).hexdigest()[:12],
                     "findings": findings,
                 }
             )
@@ -2433,8 +2446,10 @@ def assess_config_root(root: Path) -> tuple[bool, list[dict[str, str]]]:
 
 def _hook_shape_candidate(row: dict[str, Any], finding: str) -> dict[str, Any]:
     event = str(row.get("event") or "unknown")
-    command = str(row.get("command") or "")
-    key = "\x00".join((event, command, finding)).encode("utf-8")
+    source = str(row.get("source") or "")
+    matcher = str(row.get("matcher") or "")
+    hook_identity = str(row.get("hook_id") or row.get("command") or "")
+    key = "\x00".join((event, source, matcher, hook_identity, finding)).encode("utf-8")
     digest = hashlib.sha256(key).hexdigest()[:8]
     return {
         "id": f"hook-invocation-shape:{event.lower()}:{finding}:{digest}",
@@ -2602,10 +2617,31 @@ def build_handoff_gaps(report: dict[str, Any]) -> list[dict[str, str]]:
     proc_err = proc_block.get("error")
     if proc_err:
         add_gap("process-table-unavailable", "processes", str(proc_err))
-    header: dict[str, Any] = report.get("header") or {}
-    for item in list(header.get("gaps") or []):
-        detail = item if isinstance(item, str) else json.dumps(item, sort_keys=True)
-        add_gap("sources-lookup-gap", "transcript-sources", detail)
+    lookup_gaps: Any = report.get("lookup_gaps")
+    if isinstance(lookup_gaps, list) and lookup_gaps:
+        for raw in cast(list[Any], lookup_gaps):
+            if isinstance(raw, dict):
+                raw_dict = cast(dict[str, Any], raw)
+                source = str(raw_dict.get("source") or "transcript-sources")
+                kind = str(raw_dict.get("kind") or "unreadable")
+                detail = str(raw_dict.get("detail") or f"{source}: {kind}")
+                add_gap("sources-lookup-gap", f"transcript-sources:{source}", detail)
+            else:
+                add_gap("sources-lookup-gap", "transcript-sources", str(raw))
+    else:
+        header: Any = report.get("header")
+        if isinstance(header, list):
+            for entry in cast(list[Any], header):
+                text = str(entry)
+                if text.startswith("Gap:"):
+                    add_gap("sources-lookup-gap", "transcript-sources", text)
+        elif isinstance(header, dict):
+            header_dict = cast(dict[str, Any], header)
+            for item in list(header_dict.get("gaps") or []):
+                detail = (
+                    item if isinstance(item, str) else json.dumps(item, sort_keys=True)
+                )
+                add_gap("sources-lookup-gap", "transcript-sources", detail)
     return gaps
 
 
@@ -2742,6 +2778,21 @@ def _populate_report(
         )
 
 
+def _serialize_lookup_gaps(raw_gaps: Any) -> list[dict[str, str]]:
+    if not isinstance(raw_gaps, (list, tuple)):
+        return []
+    result: list[dict[str, str]] = []
+    for item in cast(list[Any], list(raw_gaps)):
+        result.append(
+            {
+                "source": str(getattr(item, "source", "") or "transcript-sources"),
+                "kind": str(getattr(item, "kind", "") or "unreadable"),
+                "detail": str(getattr(item, "detail", "") or ""),
+            }
+        )
+    return result
+
+
 def main() -> int:
     started_at = time.perf_counter()
     args = build_parser().parse_args()
@@ -2785,8 +2836,10 @@ def main() -> int:
         else transcript_sources.first_local_config_dir(lookup.sources)
     ).resolve()
     empty_root, root_gaps = assess_config_root(root)
+    lookup_any: Any = lookup
     report: dict[str, Any] = {
-        "header": lookup.header,
+        "header": lookup_any.header,
+        "lookup_gaps": _serialize_lookup_gaps(lookup_any.gaps),
         "generated_at": utc_now().isoformat(timespec="seconds"),
         "root": str(root),
         "empty_root": empty_root,

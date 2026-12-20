@@ -2905,6 +2905,127 @@ class TestUnattendedRepoAndHandoff(unittest.TestCase):
             self.assertEqual(done.stdout.strip(), "")
             self.assertIn("not a readable directory", done.stderr)
 
+    def test_unattended_json_reports_sources_lookup_gap_when_projects_is_a_file(
+        self,
+    ) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            base = Path(tmp)
+            root = base / "claude"
+            write_settings(root, {"cleanupPeriodDays": 30})
+            (root / "projects").write_text("not a directory", encoding="utf-8")
+            repo = base / "repo"
+            repo.mkdir()
+            sources = base / "sources.json"
+            sources.write_text(
+                json.dumps(
+                    {
+                        "schema": "transcript-sources/v1",
+                        "sources": [
+                            {
+                                "name": "local-broken",
+                                "host": "local",
+                                "platform": "linux",
+                                "config_dir": str(root),
+                            }
+                        ],
+                    }
+                ),
+                encoding="utf-8",
+            )
+            done = self._run_cli(
+                "--unattended",
+                "--repo",
+                str(repo),
+                "--root",
+                str(root),
+                "--sources-file",
+                str(sources),
+                "--skip-fan-out",
+                "--json",
+            )
+            self.assertEqual(done.returncode, 0, done.stderr)
+            envelope: dict[str, Any] = json.loads(done.stdout)
+            self.assertEqual(envelope["schema_version"], "candidate-handoff/v1")
+            self.assertEqual(envelope["status"], "partial")
+            gap_codes: list[str] = [str(g["code"]) for g in envelope["gaps"]]
+            self.assertIn("sources-lookup-gap", gap_codes)
+            list_header_gaps = engine.build_handoff_gaps(
+                {"header": ["Gap: local-broken unreadable: projects is not a dir"]}
+            )
+            self.assertEqual(list_header_gaps[0]["code"], "sources-lookup-gap")
+
+    def test_distinct_hooks_with_same_event_and_finding_get_distinct_candidate_ids(
+        self,
+    ) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            base = Path(tmp)
+            root = base / "claude"
+            write_settings(
+                root,
+                {
+                    "hooks": {
+                        "Stop": [
+                            {
+                                "hooks": [
+                                    {"type": "command", "command": "bash first.sh"},
+                                    {"type": "command", "command": "bash third.sh"},
+                                ]
+                            }
+                        ]
+                    }
+                },
+            )
+            repo = base / "repo"
+            write_settings(
+                repo / ".claude",
+                {
+                    "hooks": {
+                        "Stop": [
+                            {
+                                "hooks": [
+                                    {"type": "command", "command": "bash second.sh"}
+                                ]
+                            }
+                        ]
+                    }
+                },
+            )
+            first_run = self._run_cli(
+                "--unattended",
+                "--repo",
+                str(repo),
+                "--root",
+                str(root),
+                "--spawn-samples",
+                "1",
+                "--json",
+            )
+            second_run = self._run_cli(
+                "--unattended",
+                "--repo",
+                str(repo),
+                "--root",
+                str(root),
+                "--spawn-samples",
+                "1",
+                "--json",
+            )
+            self.assertEqual(first_run.returncode, 0, first_run.stderr)
+            self.assertEqual(second_run.returncode, 0, second_run.stderr)
+            first_ids: list[str] = [
+                str(c["id"])
+                for c in json.loads(first_run.stdout)["candidates"]
+                if c["dimension"] == "hook-invocation-shape"
+            ]
+            second_ids: list[str] = [
+                str(c["id"])
+                for c in json.loads(second_run.stdout)["candidates"]
+                if c["dimension"] == "hook-invocation-shape"
+            ]
+            self.assertEqual(len(first_ids), 3)
+            self.assertEqual(len(set(first_ids)), 3)
+            self.assertEqual(sorted(first_ids), sorted(second_ids))
+
 
 if __name__ == "__main__":
     unittest.main()
