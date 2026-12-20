@@ -3,6 +3,12 @@
 All notable changes to the `architecture` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [7.3.1] - 2026-12-20
+
+### Fixed
+
+- Reuse linear `stripValidatedMarkup` from `html-escape.mjs` in `deepening-report.mjs` HTML validation and synced shared `html-escape.mjs`, `view-builder.mjs`, and `prerequisites.mjs`.
+
 ## [7.3.0] - 2026-12-20
 
 ### Changed
