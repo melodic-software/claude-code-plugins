@@ -11,6 +11,7 @@ import {
   realpathSync,
   rmSync,
   symlinkSync,
+  utimesSync,
   writeFileSync,
 } from "node:fs";
 import { request } from "node:http";
@@ -1308,6 +1309,46 @@ describe("builder", () => {
     const hand = join(scratch, "hand.html");
     writeFileSync(hand, "<!doctype html><html><head></head><body><script>x()</script></body></html>");
     assert.equal(spawnSync(process.execPath, [BUILDER, "--check", hand], { encoding: "utf8" }).status, 1);
+  });
+  test("CLAUDE_PLUGIN_DATA writes under views/, prunes old run dirs to 10, and spares live view-bridge dirs", () => {
+    const pdata = join(scratch, "digest-plugin-data");
+    const views = join(pdata, "views");
+    mkdirSync(views, { recursive: true });
+    const baseSec = 1_700_000_000;
+    for (let i = 1; i <= 12; i += 1) {
+      const sub = join(views, `explain-change-old-${String(i).padStart(2, "0")}`);
+      mkdirSync(sub, { recursive: true });
+      writeFileSync(join(sub, "digest.html"), `<html>${i}</html>`);
+      const t = new Date((baseSec + i * 10) * 1000);
+      utimesSync(sub, t, t);
+    }
+    const liveServer = join(views, "live-bridge-dir");
+    mkdirSync(liveServer, { recursive: true });
+    writeFileSync(join(liveServer, ".view-session.json"), '{"port":8765}');
+    const oldTime = new Date((baseSec - 1000) * 1000);
+    utimesSync(liveServer, oldTime, oldTime);
+
+    const out = spawnSync(process.execPath, [BUILDER], {
+      input: JSON.stringify(hostile),
+      encoding: "utf8",
+      cwd: scratch,
+      env: { ...process.env, CLAUDE_PLUGIN_DATA: pdata },
+    });
+    assert.equal(out.status, 0, out.stderr);
+    const page = out.stdout.trim();
+    assert.equal(dirname(dirname(page)), realpathSync(views));
+    assert.ok(existsSync(page));
+    assert.ok(existsSync(liveServer), "view-bridge dir holding .view-session.json is never pruned");
+    assert.ok(!existsSync(join(views, "explain-change-old-01")));
+    assert.ok(!existsSync(join(views, "explain-change-old-03")));
+    assert.ok(existsSync(join(views, "explain-change-old-04")));
+    const remaining = readdirSync(views).filter((name) => name !== "live-bridge-dir");
+    assert.equal(remaining.length, 10);
+  });
+  test("SKILL.md places view-bridge server data dirs under CLAUDE_PLUGIN_DATA/view-servers/", () => {
+    const skillText = readFileSync(join(SKILL, "SKILL.md"), "utf8");
+    assert.match(skillText, /\$\{CLAUDE_PLUGIN_DATA\}\/view-servers\//);
+    assert.doesNotMatch(skillText, /Start the view server on a new data dir under `\$\{CLAUDE_PLUGIN_DATA\}\/views\//);
   });
 });
 

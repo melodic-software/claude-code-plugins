@@ -1,5 +1,7 @@
 #!/usr/bin/env bash
 # test-scope: plugins/harness-ops/skills/observability/SKILL.md
+# test-scope: plugins/harness-ops/skills/observability/otel/handoff.sh
+# test-scope: docs/contracts/candidate-handoff/candidate-handoff.schema.json
 
 set -uo pipefail
 unset GIT_DIR GIT_WORK_TREE GIT_CONFIG CC_OTEL_STORE
@@ -234,6 +236,54 @@ assert_eq "an extra argument exits 3" "3" "$?"
 
 bash "$SCRIPT" --help >/dev/null 2>&1
 assert_eq "--help exits 0" "0" "$?"
+
+REPO_ROOT="${SCRIPT_DIR%/*/*/*/*/*}"
+SCHEMA="$REPO_ROOT/docs/contracts/candidate-handoff/candidate-handoff.schema.json"
+validate_schema() {
+  local label="$1" payload="$2"
+  if ! command -v check-jsonschema >/dev/null 2>&1 || [[ ! -f "$SCHEMA" ]]; then
+    return 0
+  fi
+  local tf="$TMP/schema-check.json"
+  printf '%s\n' "$payload" >"$tf"
+  if check-jsonschema --schemafile "$SCHEMA" "$tf" >/dev/null 2>&1; then
+    pass "$label (candidate-handoff/v1 schema valid)"
+  else
+    fail "$label (candidate-handoff/v1 schema valid)" "schema valid" "$(check-jsonschema --schemafile "$SCHEMA" "$tf" 2>&1)"
+  fi
+}
+
+unset CC_OTEL_STORE STUB_GIT_TOPLEVEL
+out="$(bash "$SCRIPT" --repo "$WIRED" --json 2>/dev/null)"
+assert_eq "--repo --json exits 0" "0" "$?"
+assert_contains "--repo --json reports cc-logs present" '"cc-logs.json":{"present":true' "$out"
+assert_contains "--repo --json reports hot_total_bytes" '"hot_total_bytes":15' "$out"
+
+out="$(bash "$SCRIPT" --repo "$BARE" --json --unattended 2>/dev/null)"
+assert_eq "--repo --json --unattended on absent store exits 0" "0" "$?"
+assert_contains "absent store envelope has schema_version" '"schema_version":"candidate-handoff/v1"' "$out"
+assert_contains "absent store envelope has status gap" '"status":"gap"' "$out"
+assert_contains "absent store envelope reports otel-store-absent gap" '"code":"otel-store-absent"' "$out"
+validate_schema "absent store envelope" "$out"
+
+out="$(bash "$SCRIPT" --repo "$WIRED" --json --unattended 2>/dev/null)"
+assert_eq "--repo --json --unattended on partial store exits 0" "0" "$?"
+assert_contains "partial store envelope has status partial" '"status":"partial"' "$out"
+assert_contains "partial store envelope reports otel-file-absent gap" '"code":"otel-file-absent"' "$out"
+validate_schema "partial store envelope" "$out"
+
+FULL="$TMP/full-repo"
+mkdir -p "$FULL/.claude/observability/otel"
+printf 'a' >"$FULL/.claude/observability/otel/cc-logs.json"
+printf 'b' >"$FULL/.claude/observability/otel/cc-metrics.json"
+printf 'c' >"$FULL/.claude/observability/otel/cc-traces.json"
+out="$(OSTYPE=linux-gnu bash "$SCRIPT" --repo "$FULL" --json --unattended 2>/dev/null)"
+assert_eq "--repo --json --unattended on complete store exits 0" "0" "$?"
+assert_contains "complete store envelope has status ok" '"status":"ok"' "$out"
+validate_schema "complete store envelope" "$out"
+
+bash "$SCRIPT" --repo "$TMP/does-not-exist" --json --unattended >/dev/null 2>&1
+assert_eq "unreadable --repo exits 3" "3" "$?"
 
 if [[ $FAILED -eq 0 ]]; then
   printf '\nAll %d cases passed.\n' "$CASE_NUM"

@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { spawnSync } from "node:child_process";
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -11,6 +12,10 @@ const SCHEMA_PATH = fileURLToPath(new URL("../schemas/improvement.schema.json", 
 const MANIFEST_PATH = fileURLToPath(new URL("../.claude-plugin/plugin.json", import.meta.url));
 const SETUP_SKILL_PATH = fileURLToPath(new URL("../skills/setup/SKILL.md", import.meta.url));
 const FIND_SKILL_PATH = fileURLToPath(new URL("../skills/find/SKILL.md", import.meta.url));
+const TOPOLOGY_CONTEXT_PATH = fileURLToPath(
+  new URL("../skills/find/context/cross-repo-topology.md", import.meta.url),
+);
+const CONFIG_REF_PATH = fileURLToPath(new URL("../reference/config.md", import.meta.url));
 
 const schema = JSON.parse(readFileSync(SCHEMA_PATH, "utf8"));
 const manifest = JSON.parse(readFileSync(MANIFEST_PATH, "utf8"));
@@ -202,5 +207,266 @@ test("plugin.json userConfig keys stay aligned with improvement.schema.json boun
       findSkill.includes(`\${user_config.${optionKey}}`),
       `skills/find/SKILL.md must reference \${user_config.${optionKey}}`,
     );
+  }
+});
+
+test("schema validates shared_owners and topology_boundaries and rejects malformed owner/repo or escaping manifest_path", () => {
+  assert.ok(Object.hasOwn(schema.properties, "shared_owners"));
+  assert.ok(Object.hasOwn(schema.properties, "topology_boundaries"));
+
+  const project = makeProject();
+  try {
+    project.writeTeam(
+      [
+        "shared_owners:",
+        "  standards_sync:",
+        "    repo: example-org/standards",
+        "    manifest_path: manifests/sync.yaml",
+        "  shared_ci: example-org/shared-ci",
+        "  shared_packages: example-org/shared-packages",
+        "  cross_repo_hub: example-org/hub",
+        "  governance_iac: example-org/iac",
+        "topology_boundaries:",
+        "  do_not_merge:",
+        "    - repos:",
+        "        - example-org/public-sdk",
+        "        - example-org/private-billing",
+        '      reason: "Keep public and private boundaries separate."',
+      ].join("\n") + "\n",
+    );
+    const resolved = resolve({
+      plugin: "improvement",
+      projectRoot: project.dir,
+      schema,
+      defaults: DEFAULTS,
+    });
+    assert.deepEqual(resolved.layers.flatMap((layer) => layer.errors), []);
+    assert.equal(resolved.values.shared_owners.shared_ci, "example-org/shared-ci");
+    assert.equal(resolved.values.shared_owners.standards_sync.manifest_path, "manifests/sync.yaml");
+    assert.equal(resolved.values.topology_boundaries.do_not_merge.length, 1);
+
+    project.writeTeam("shared_owners:\n  unknown_role: example-org/repo\n");
+    const badRole = readLayers({ plugin: "improvement", projectRoot: project.dir, schema });
+    assert.ok(badRole.layers.find((l) => l.name === "team").errors.length > 0);
+  } finally {
+    project.cleanup();
+  }
+
+  const probe = spawnSync("check-jsonschema", ["--version"], { encoding: "utf8" });
+  if (probe.status !== 0) return;
+
+  const tmp = mkdtempSync(join(tmpdir(), "improvement-jsonschema-"));
+  try {
+    const checkDoc = (name, obj) => {
+      const p = join(tmp, `${name}.json`);
+      writeFileSync(p, JSON.stringify(obj), "utf8");
+      return spawnSync("check-jsonschema", ["--schemafile", SCHEMA_PATH, p], { encoding: "utf8" });
+    };
+
+    assert.equal(checkDoc("zero-config", {}).status, 0, "empty object is valid");
+    assert.equal(
+      checkDoc("valid-full", {
+        shared_owners: {
+          standards_sync: { repo: "acme/standards", manifest_path: "sync/manifest.yaml" },
+          shared_ci: "acme/ci",
+          shared_packages: null,
+          cross_repo_hub: {},
+          governance_iac: "acme/iac",
+        },
+        topology_boundaries: {
+          do_not_merge: [
+            { repos: ["acme/public-a", "acme/private-b"], reason: "visibility boundary" },
+          ],
+        },
+      }).status,
+      0,
+      "valid shared_owners + opt-outs + topology_boundaries validate",
+    );
+    assert.notEqual(
+      checkDoc("bad-owner-repo", { shared_owners: { shared_ci: "not-a-repo" } }).status,
+      0,
+      "repo without owner/name slash is rejected",
+    );
+    assert.notEqual(
+      checkDoc("parent-traversal", {
+        shared_owners: { standards_sync: { repo: "acme/standards", manifest_path: "../escape.yaml" } },
+      }).status,
+      0,
+      "manifest_path with .. traversal is rejected",
+    );
+    assert.notEqual(
+      checkDoc("abs-manifest-path", {
+        shared_owners: { standards_sync: { repo: "acme/standards", manifest_path: "/etc/passwd" } },
+      }).status,
+      0,
+      "absolute manifest_path is rejected",
+    );
+    assert.notEqual(
+      checkDoc("single-repo-boundary", {
+        topology_boundaries: { do_not_merge: [{ repos: ["acme/only-one"], reason: "invalid" }] },
+      }).status,
+      0,
+      "do_not_merge with fewer than 2 repos is rejected",
+    );
+  } finally {
+    rmSync(tmp, { recursive: true, force: true });
+  }
+});
+
+test("cross-repo-topology context defines 2+-repo gate, standards_repository fallback, opt-out precedence, 7 fail-closed veto gates, and human_gated routing", () => {
+  const text = readFileSync(TOPOLOGY_CONTEXT_PATH, "utf8");
+  const configRef = readFileSync(CONFIG_REF_PATH, "utf8");
+  assert.match(text, /two or more repositories/i);
+  assert.match(text, /standards_repository/);
+  assert.match(text, /explicit opt-out/i);
+  assert.match(text, /only\s+when\s+`shared_owners\.standards_sync`\s+is\s+absent/i);
+  assert.match(text, /never.*opted out/is);
+  assert.match(configRef, /explicit opt-out suppresses/i);
+  assert.match(text, /visibility-unknown/);
+  assert.match(text, /fail closed/i);
+  assert.match(text, /do_not_merge/);
+  assert.match(text, /cross_repo_hub/);
+  assert.match(text, /human_gated:\s*true/);
+  assert.ok(findSkill.includes("context/cross-repo-topology.md"));
+});
+
+test("standards_sync opt-out forms clear inherited team repo and topology_boundaries.do_not_merge unions across team and local layers", () => {
+  const project = makeProject();
+  try {
+    const absent = resolve({
+      plugin: "improvement",
+      projectRoot: project.dir,
+      schema,
+      defaults: DEFAULTS,
+    });
+    assert.deepEqual(absent.layers.flatMap((l) => l.errors), []);
+    assert.equal(absent.values.shared_owners, undefined);
+
+    project.writeTeam(
+      [
+        "shared_owners:",
+        "  standards_sync:",
+        "    repo: example-org/standards",
+        "    manifest_path: manifests/sync.yaml",
+        "  shared_ci: example-org/shared-ci",
+        "topology_boundaries:",
+        "  do_not_merge:",
+        "    - repos:",
+        "        - example-org/public-sdk",
+        "        - example-org/private-billing",
+        '      reason: "team boundary"',
+      ].join("\n") + "\n",
+    );
+
+    project.writeLocal("shared_owners:\n  standards_sync: null\n");
+    const optedNull = resolve({
+      plugin: "improvement",
+      projectRoot: project.dir,
+      schema,
+      defaults: DEFAULTS,
+    });
+    assert.deepEqual(optedNull.layers.flatMap((l) => l.errors), []);
+    assert.equal(optedNull.values.shared_owners.standards_sync, null);
+    assert.equal(optedNull.provenance["shared_owners.standards_sync"], "local");
+    assert.equal(optedNull.provenance["shared_owners.standards_sync.repo"], undefined);
+    assert.equal(optedNull.values.shared_owners.shared_ci, "example-org/shared-ci");
+
+    project.writeLocal("shared_owners:\n  standards_sync:\n");
+    const optedEmptyBody = resolve({
+      plugin: "improvement",
+      projectRoot: project.dir,
+      schema,
+      defaults: DEFAULTS,
+    });
+    assert.deepEqual(optedEmptyBody.layers.flatMap((l) => l.errors), []);
+    assert.equal(optedEmptyBody.values.shared_owners.standards_sync, null);
+    assert.equal(optedEmptyBody.provenance["shared_owners.standards_sync"], "local");
+    assert.equal(optedEmptyBody.provenance["shared_owners.standards_sync.repo"], undefined);
+
+    const emptyObjProject = makeProject();
+    try {
+      const optedEmptyObject = resolve({
+        plugin: "improvement",
+        projectRoot: emptyObjProject.dir,
+        schema,
+        defaults: { ...DEFAULTS, shared_owners: { standards_sync: {} } },
+      });
+      assert.deepEqual(optedEmptyObject.layers.flatMap((l) => l.errors), []);
+      assert.deepEqual(optedEmptyObject.values.shared_owners.standards_sync, {});
+      assert.equal(optedEmptyObject.provenance["shared_owners.standards_sync"], "defaults");
+      assert.equal(optedEmptyObject.provenance["shared_owners.standards_sync.repo"], undefined);
+    } finally {
+      emptyObjProject.cleanup();
+    }
+
+    project.writeLocal(
+      [
+        "shared_owners:",
+        "  standards_sync:",
+        "    repo: null",
+        "topology_boundaries:",
+        "  do_not_merge:",
+        "    - repos:",
+        "        - example-org/docs",
+        "        - example-org/runtime",
+        '      reason: "local boundary"',
+      ].join("\n") + "\n",
+    );
+    const optedOutAndUnioned = resolve({
+      plugin: "improvement",
+      projectRoot: project.dir,
+      schema,
+      defaults: DEFAULTS,
+    });
+    assert.deepEqual(optedOutAndUnioned.layers.flatMap((l) => l.errors), []);
+    assert.equal(optedOutAndUnioned.values.shared_owners.standards_sync.repo, null);
+    assert.equal(optedOutAndUnioned.provenance["shared_owners.standards_sync.repo"], "local");
+    assert.deepEqual(optedOutAndUnioned.values.topology_boundaries.do_not_merge, [
+      {
+        repos: ["example-org/public-sdk", "example-org/private-billing"],
+        reason: "team boundary",
+      },
+      {
+        repos: ["example-org/docs", "example-org/runtime"],
+        reason: "local boundary",
+      },
+    ]);
+    assert.deepEqual(optedOutAndUnioned.provenance["topology_boundaries.do_not_merge"], ["team", "local"]);
+
+    project.writeLocal("topology_boundaries:\n  do_not_merge: []\n");
+    const emptyLocalBoundary = resolve({
+      plugin: "improvement",
+      projectRoot: project.dir,
+      schema,
+      defaults: DEFAULTS,
+    });
+    assert.deepEqual(emptyLocalBoundary.layers.flatMap((l) => l.errors), []);
+    assert.deepEqual(emptyLocalBoundary.values.topology_boundaries.do_not_merge, [
+      {
+        repos: ["example-org/public-sdk", "example-org/private-billing"],
+        reason: "team boundary",
+      },
+    ]);
+  } finally {
+    project.cleanup();
+  }
+
+  const probe = spawnSync("check-jsonschema", ["--version"], { encoding: "utf8" });
+  if (probe.status !== 0) return;
+
+  const tmp = mkdtempSync(join(tmpdir(), "improvement-optout-"));
+  try {
+    for (const [name, value] of [
+      ["optout-null", null],
+      ["optout-empty", {}],
+      ["optout-repo-null", { repo: null }],
+    ]) {
+      const p = join(tmp, `${name}.json`);
+      writeFileSync(p, JSON.stringify({ shared_owners: { standards_sync: value } }), "utf8");
+      const res = spawnSync("check-jsonschema", ["--schemafile", SCHEMA_PATH, p], { encoding: "utf8" });
+      assert.equal(res.status, 0, `${name} validates against schema: ${res.stderr}`);
+    }
+  } finally {
+    rmSync(tmp, { recursive: true, force: true });
   }
 });

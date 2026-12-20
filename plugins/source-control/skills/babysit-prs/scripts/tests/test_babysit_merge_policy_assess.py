@@ -9,6 +9,7 @@ import pathlib
 import subprocess
 import sys
 import unittest
+from datetime import datetime
 from typing import Any
 from unittest import mock
 
@@ -23,6 +24,14 @@ import babysit_merge_policy_fixtures as fixtures  # noqa: E402
 fixtures.clear_git_env()
 
 import babysit_merge_policy as policy  # noqa: E402
+import babysit_merge_policy_config as policy_config  # noqa: E402
+import babysit_merge_policy_controls as policy_controls  # noqa: E402
+import babysit_merge_policy_demotion as policy_demotion  # noqa: E402
+import babysit_merge_policy_dependabot as policy_dependabot  # noqa: E402
+import babysit_merge_policy_eligibility as policy_eligibility  # noqa: E402
+import babysit_merge_policy_gh as policy_gh  # noqa: E402
+import babysit_merge_policy_lane as policy_lane  # noqa: E402
+import babysit_merge_policy_queue as policy_queue  # noqa: E402
 import babysit_postmerge  # noqa: E402
 from babysit_merge_policy_fixtures import (  # noqa: E402
     ENABLED_AT,
@@ -350,7 +359,7 @@ class Assess(fixtures.AssessMixin, unittest.TestCase):
         note = "merge.diff-check.c2-contradictions is retired and has no effect"
         tighten = policy.with_default_branch
         with mock.patch.object(
-            policy,
+            policy_config,
             "with_default_branch",
             lambda *a, **k: dataclasses.replace(tighten(*a, **k), notes=(note,)),
         ):
@@ -362,9 +371,9 @@ class Assess(fixtures.AssessMixin, unittest.TestCase):
         gh.rest[f"repos/{REPO}/pulls/1"].update(state="closed", merged=True)
         later = mock.Mock(side_effect=AssertionError("read after the refusal"))
         with (
-            mock.patch.object(policy, "read_demotion", later),
-            mock.patch.object(policy, "in_flight", later),
-            mock.patch.object(policy, "eligibility", later),
+            mock.patch.object(policy_demotion, "read_demotion", later),
+            mock.patch.object(policy_queue, "in_flight", later),
+            mock.patch.object(policy_eligibility, "eligibility", later),
         ):
             result = self.assess(
                 post_merge=later, promotion=later, stop_when_closed=True
@@ -429,16 +438,18 @@ class Assess(fixtures.AssessMixin, unittest.TestCase):
         ineligible = policy.Eligibility(False, "fork")
         with (
             mock.patch.object(
-                policy, "in_flight", return_value=policy.InFlight(False, "x")
+                policy_queue, "in_flight", return_value=policy.InFlight(False, "x")
             ) as flight,
-            mock.patch.object(policy, "eligibility", return_value=ineligible),
+            mock.patch.object(
+                policy_eligibility, "eligibility", return_value=ineligible
+            ),
         ):
             result = self.assess(
                 post_merge=lambda floor, who: (
                     seen.append((floor, who)) or gate(verified=verified)
                 )
             )
-        floor = policy.datetime.fromisoformat(ENABLED_AT)
+        floor = datetime.fromisoformat(ENABLED_AT)
         self.assertEqual(seen, [(floor, IDENTITY)])
         self.assertEqual(flight.call_args.kwargs["branch"], "trunk")
         self.assertEqual(flight.call_args.kwargs["merged_since"], floor)
@@ -451,10 +462,10 @@ class Assess(fixtures.AssessMixin, unittest.TestCase):
         later = mock.Mock(side_effect=AssertionError("read after the refusal"))
         flight = policy.InFlight(False, "identity-entry-queued:#3", frozenset({3}))
         with (
-            mock.patch.object(policy, "in_flight", return_value=flight),
-            mock.patch.object(policy, "eligibility", later),
-            mock.patch.object(policy, "lane_eligibility", later),
-            mock.patch.object(policy, "dependabot_eligibility", later),
+            mock.patch.object(policy_queue, "in_flight", return_value=flight),
+            mock.patch.object(policy_eligibility, "eligibility", later),
+            mock.patch.object(policy_lane, "lane_eligibility", later),
+            mock.patch.object(policy_dependabot, "dependabot_eligibility", later),
         ):
             result = self.assess(post_merge=lambda floor, who: gate(), promotion=later)
         later.assert_not_called()
@@ -467,11 +478,15 @@ class Assess(fixtures.AssessMixin, unittest.TestCase):
         flight = policy.InFlight(False, "x", frozenset({3}))
         later = mock.Mock(side_effect=AssertionError("read after the rung refusal"))
         with (
-            mock.patch.object(policy, "in_flight", return_value=flight) as counted,
             mock.patch.object(
-                policy, "rung_cap", return_value=policy.RungCap("off", "cap-set")
+                policy_queue, "in_flight", return_value=flight
+            ) as counted,
+            mock.patch.object(
+                policy_controls,
+                "rung_cap",
+                return_value=policy.RungCap("off", "cap-set"),
             ),
-            mock.patch.object(policy, "eligibility", later),
+            mock.patch.object(policy_eligibility, "eligibility", later),
         ):
             result = self.assess(post_merge=lambda floor, who: gate(), promotion=later)
         self.assertEqual(result.reason, "rung-off:rungCap")
@@ -487,9 +502,9 @@ class Assess(fixtures.AssessMixin, unittest.TestCase):
         for queued in (None, frozenset({1, 3}), frozenset({3})):
             flight = policy.InFlight(False, "identity-entry-queued:#3", queued)
             with (
-                mock.patch.object(policy, "in_flight", return_value=flight),
+                mock.patch.object(policy_queue, "in_flight", return_value=flight),
                 mock.patch.object(
-                    policy, "eligibility", return_value=ineligible
+                    policy_eligibility, "eligibility", return_value=ineligible
                 ) as read,
             ):
                 result = self.assess(
@@ -516,10 +531,10 @@ class Assess(fixtures.AssessMixin, unittest.TestCase):
 
     def test_a_human_clear_of_a_demotion_record_restarts_the_floor(self) -> None:
         self.readable()
-        cleared = policy.datetime.fromisoformat("2026-10-11T08:00:00Z")
+        cleared = datetime.fromisoformat("2026-10-11T08:00:00Z")
         seen: list[Any] = []
         with mock.patch.object(
-            policy,
+            policy_demotion,
             "read_demotion",
             return_value=policy.Demotion(False, None, (9,), cleared, cleared),
         ):
@@ -528,7 +543,7 @@ class Assess(fixtures.AssessMixin, unittest.TestCase):
 
     def test_a_post_merge_refusal_stops_before_any_later_read(self) -> None:
         self.readable()
-        with mock.patch.object(policy, "in_flight") as flight:
+        with mock.patch.object(policy_queue, "in_flight") as flight:
             result = self.assess(post_merge=lambda floor, who: gate("failure:#7"))
         self.assertEqual(result.reason, "post-merge:failure:#7")
         self.assertIs(result.enabled, False)
@@ -594,7 +609,7 @@ class Assess(fixtures.AssessMixin, unittest.TestCase):
 
     def at_rung(self, rung: str) -> Any:
         at = policy.EffectiveRung(rung, {"merge.rung": rung}, None)
-        return mock.patch.object(policy, "effective_rung", return_value=at)
+        return mock.patch.object(policy_config, "effective_rung", return_value=at)
 
     def test_the_rung_names_the_promotion_cells_it_needs(self) -> None:
         only_c2 = policy.Promotion(
@@ -697,7 +712,7 @@ class Assess(fixtures.AssessMixin, unittest.TestCase):
                     with (
                         self.at_rung(rung),
                         mock.patch.object(
-                            policy,
+                            policy_queue,
                             "in_flight",
                             return_value=policy.InFlight(True, None),
                         ),
@@ -737,7 +752,7 @@ class Assess(fixtures.AssessMixin, unittest.TestCase):
             }
         }
         with mock.patch.object(
-            policy, "in_flight", return_value=policy.InFlight(True, None)
+            policy_queue, "in_flight", return_value=policy.InFlight(True, None)
         ):
             result = self.assess(
                 post_merge=lambda floor, who: gate(), promotion=lambda s: PROMOTED
@@ -756,10 +771,10 @@ class Assess(fixtures.AssessMixin, unittest.TestCase):
     def test_the_demotion_window_start_reaches_the_promotion_read(self) -> None:
         self.readable()
         self.all_clear()
-        created = policy.datetime.fromisoformat("2026-10-11T07:00:00Z")
+        created = datetime.fromisoformat("2026-10-11T07:00:00Z")
         seen: list[Any] = []
         with mock.patch.object(
-            policy,
+            policy_demotion,
             "read_demotion",
             return_value=policy.Demotion(False, None, (9,), created, created),
         ):
@@ -780,13 +795,13 @@ class Assess(fixtures.AssessMixin, unittest.TestCase):
     def test_after_a_demotion_the_rung_waits_for_re_ratified_evidence(self) -> None:
         self.readable()
         self.all_clear()
-        created = policy.datetime.fromisoformat("2026-10-11T07:00:00Z")
+        created = datetime.fromisoformat("2026-10-11T07:00:00Z")
         options = {
             o: {"value": f"/opt/p/{o}", "scope": "managed", "file": "/etc/m.json"}
             for o in policy.PROMOTION_OPTIONS
         }
         argvs: list[list[str]] = []
-        real = policy.run_command
+        real = policy_gh.run_command
 
         def resolver(effective: str) -> Any:
             answer = {
@@ -812,14 +827,14 @@ class Assess(fixtures.AssessMixin, unittest.TestCase):
             )
 
         demotion = policy.Demotion(False, None, (9,), created, created)
-        with mock.patch.object(policy, "read_demotion", return_value=demotion):
+        with mock.patch.object(policy_demotion, "read_demotion", return_value=demotion):
             for effective, reason in (
                 ("unpromoted", "promotion-unqualified:C2"),
                 ("promoted", None),
             ):
                 with (
                     self.subTest(effective=effective),
-                    mock.patch.object(policy, "run_command", resolver(effective)),
+                    mock.patch.object(policy_gh, "run_command", resolver(effective)),
                 ):
                     result = self.assess(
                         post_merge=lambda floor, who: gate(), promotion=promotion

@@ -18,6 +18,7 @@ from unittest import mock
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent.parent))
 
 import babysit_gh as gh
+import babysit_gh_transport as gh_transport  # noqa: E402
 
 FIXTURE = (
     pathlib.Path(__file__).resolve().parent
@@ -84,7 +85,7 @@ class LaneAttemptReuseTests(unittest.TestCase):
                 raise RuntimeError(f"gh: Not Found (HTTP 404) {args[1]}")
             return answers[args[1]]
 
-        with mock.patch.object(gh, "gh_json", side_effect=fake):
+        with mock.patch.object(gh_transport, "gh_json", side_effect=fake):
             return gh.collect_lane_runs(
                 self.REPO, number, run["head_branch"], self.LANES
             )

@@ -46,8 +46,8 @@ session name.
 
 ## Peer list at session start
 
-A SessionStart hook adds the live Claude Code sessions on every fleet lane to the session's
-context on startup, resume, `/clear`, compaction and fork, at no model-turn cost. It reads
+An async (`"async": true`, notify-only background) SessionStart hook adds the live Claude Code sessions on every fleet lane to the session's
+context on startup, resume, `/clear`, compaction and fork, at no model-turn cost and without blocking session startup. It reads
 `~/.config/fleet/fleet.json` (contract: [fleet-manifest](../../docs/contracts/fleet-manifest/README.md))
 and runs each lane's `claude agents --json`: on this lane directly, through WSL interop or
 `wsl.exe -d <distro> --exec`, or over ssh in batch mode with strict host keys and no forwarding. The ssh client is the one

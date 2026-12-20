@@ -817,7 +817,7 @@ Each layer is optional, and **fall-through is per key, not per file**. A key abs
 is unresolved even when some layer exists: a personal override contributing only `trailer_policy`
 leaves `subject_pattern` as unresolved as no file at all. Each unresolved key falls through
 independently to the repo's own `CLAUDE.md`/rules/commit-msg hook, then the bundled Conventional
-Commits default. Never gate that fall-through on file presence.
+Commits default, applying that fall-through unconditionally rather than gating it on file presence.
 
 ## Merge semantics: per-key override
 

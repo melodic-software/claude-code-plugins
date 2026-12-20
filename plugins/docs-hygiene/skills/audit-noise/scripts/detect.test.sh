@@ -1435,6 +1435,34 @@ assert_contains "directory expansion discovers SKILL.md.tmpl" "$tmpl_dir_out" "S
 assert_not_contains "SKILL.md.tmpl routes ticket-pr-residue like SKILL.md" \
   "$tmpl_dir_out" "Finding shape: ticket-pr-residue"
 
+EXCL_REPO="$TEST_TMPDIR/exclude-paths-repo"
+init_fixture_repo "$EXCL_REPO"
+mkdir -p "$EXCL_REPO/docs/conventions" "$EXCL_REPO/vendor/nested" "$EXCL_REPO/docs/guides"
+cat >"$EXCL_REPO/docs/conventions/docs-hygiene.yaml" <<'EOF'
+exclude_paths:
+  - "vendor/**"
+  - "**/*.generated.md"
+  - "ROOT-MIRROR.md"
+EOF
+printf '# vendor\n\nEmpirically observed in vendored corpus.\n' >"$EXCL_REPO/vendor/nested/corpus.md"
+printf '# gen\n\nEmpirically observed in generated file.\n' >"$EXCL_REPO/docs/guides/api.generated.md"
+printf '# root\n\nEmpirically observed in root mirror.\n' >"$EXCL_REPO/ROOT-MIRROR.md"
+printf '# keep\n\nEmpirically observed in audited guide.\n' >"$EXCL_REPO/docs/guides/keep.md"
+
+excl_out="$(cd "$EXCL_REPO" && bash "$DETECT" "$EXCL_REPO" 2>/dev/null)"
+assert_not_contains "exclude_paths drops vendor/** from audit-noise scan" "$excl_out" "vendor/nested/corpus.md"
+assert_not_contains "exclude_paths drops **/*.generated.md from audit-noise scan" "$excl_out" "api.generated.md"
+assert_not_contains "exclude_paths drops root file from audit-noise scan" "$excl_out" "ROOT-MIRROR.md"
+assert_contains "non-excluded file is still scanned by audit-noise" "$excl_out" "docs/guides/keep.md"
+
+excl_only_out="$(cd "$EXCL_REPO" && bash "$DETECT" vendor/nested/corpus.md 2>/dev/null)"
+assert_contains "all targets excluded emits status: no-targets" "$excl_only_out" "status: no-targets"
+assert_contains "all targets excluded reports files=0" "$excl_only_out" "Summary total: files=0"
+
+excl_sub_out="$(cd "$EXCL_REPO/docs/guides" && bash "$DETECT" ../../vendor/nested/corpus.md keep.md 2>/dev/null)"
+assert_not_contains "exclude_paths drops ../ traversal into vendor/** when invoked from a subdirectory" "$excl_sub_out" "vendor/nested/corpus.md"
+assert_contains "subdirectory invocation still scans non-excluded target" "$excl_sub_out" "docs/guides/keep.md"
+
 if [[ "$FAILED" -eq 0 ]]; then
   printf '\nAll %d checks passed (%d skipped).\n' "$CASE_NUM" "$SKIPPED"
   exit 0

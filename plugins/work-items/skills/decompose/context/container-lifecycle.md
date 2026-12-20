@@ -45,7 +45,7 @@ coordination provider instead of publishing a spec that cannot travel.
   "The shape line"). No inflation, the Brief as approved is the spec. Exactly four additions
   are admitted beside it and nothing else: the load-bearing assumptions table, the `## Testing decisions` section, the inlined
   design artifact block(s) and their provenance notes specified immediately below, and the shape
-  line with its integration-branch sibling. Do not otherwise expand the Brief into a "long,
+  line with its integration-branch sibling, keeping the Brief concise rather than expanding it into a "long,
   extensive" document for the tracker's benefit.
 
   **The design artifact, a stated exception to the rule above.** One design session stands
@@ -123,8 +123,8 @@ produces the verdict; **this ritual owns the close**, a `missing` or `wrong` fin
 stated criterion keeps the container open and becomes a new item or a re-decompose. Close with a
 comment linking the shipping PRs and reporting the dossier branches (below). The drift doctrine: a **closed**
 container leaves the active views but stays findable, so no spec sits in the repo or the open
-tracker for future agents to trust over the code. Never leave a shipped container open as
-documentation, and never edit a closed container into a living doc. Follow-up work is a new
+tracker for future agents to trust over the code; close shipped containers rather than leaving them open as
+documentation or editing a closed container into a living doc. Follow-up work is a new
 item (or a new container).
 
 **Dossier branches go with the close.** A container that stays open deletes nothing. Once the

@@ -577,7 +577,7 @@ pages-publish <file> --visibility public|private [--id <id>]
 pages-publish --delete <id> --visibility public|private
 ```
 
-- `<file>` must be a regular file under the OS temp directory and carry a builder stamp,
+- `<file>` must be a regular file under `${CLAUDE_PLUGIN_DATA}/views/` (or the OS temp directory when plugin data is unset) and carry a builder stamp,
   `<!-- rv-gen:<name> sha256:<64 hex> -->`; otherwise exit 3.
 - It scans the bytes it will send: a credential-shaped line exits 4 with no network call and
   names the pattern label and line on stderr, never the match; a machine path or hostname forces

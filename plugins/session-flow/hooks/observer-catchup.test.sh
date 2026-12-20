@@ -77,5 +77,25 @@ assert_ledger "a session outside a repository keeps its ledger in plugin data" "
 assert_ledger "a host without git keeps the ledger in plugin data" "$TMP/plain" "/data/artifacts/running-retros" \
   'git() { return 127; };'
 
+async_flag="$("$JQ" -r '.hooks.SessionStart[0].hooks[0].async // false' "$HOOK_DIR/hooks.json")"
+if [[ "$async_flag" == "true" ]]; then
+  pass=$((pass + 1))
+  echo "ok   hooks.json registers SessionStart observer-catchup with async: true"
+else
+  fail=$((fail + 1))
+  echo "FAIL hooks.json SessionStart async: want true, got '$async_flag'"
+fi
+
+catchup_out="$(env GIT_CEILING_DIRECTORIES="$TMP" CLAUDE_PLUGIN_OPTION_OBSERVER_ENABLED=true CLAUDE_CODE_SESSION_ATTENDED=1 \
+  CLAUDE_CODE_ENTRYPOINT=cli CLAUDE_PLUGIN_DATA="$TMP/data" CLAUDE_PROJECT_DIR="$TMP/repo" \
+  bash "$STUB/hooks/observer-catchup.sh" <<<'{"source":"startup","transcript_path":"/t.jsonl","session_id":"s-async"}')"
+if [[ -z "$catchup_out" ]] || { [[ "$catchup_out" != *$'\n'* ]] && printf '%s' "$catchup_out" | "$JQ" -e 'type == "object"' >/dev/null 2>&1; }; then
+  pass=$((pass + 1))
+  echo "ok   observer-catchup stdout is empty or a single-line JSON object"
+else
+  fail=$((fail + 1))
+  echo "FAIL observer-catchup stdout must be empty or a single-line JSON object, got: '$catchup_out'"
+fi
+
 echo "observer-catchup: $pass passed, $fail failed"
 ((fail == 0))

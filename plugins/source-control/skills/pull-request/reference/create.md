@@ -204,7 +204,7 @@ returns the issue's body as `ISSUE_BODY` (empty when the issue is not open), whi
 and intent line uses when no plan is found. On a triangular flow, set `REPO` to the base repository
 before this read.
 
-**Single-issue branch:** the parser returns `N` from `<type>/<N>-<slug>` (and `chore/routine-issue-<N>-<slug>` for cloud routines). When the issue read confirms the issue exists with state `OPEN`, `${CLOSES_LINE}` becomes `Closes #N`; missing, closed, or otherwise not open falls through to the orphan-PR prompt. Never ship a stale or unverified keyword.
+**Single-issue branch:** the parser returns `N` from `<type>/<N>-<slug>` (and `chore/routine-issue-<N>-<slug>` for cloud routines). When the issue read confirms the issue exists with state `OPEN`, `${CLOSES_LINE}` becomes `Closes #N`; missing, closed, or otherwise not open falls through to the orphan-PR prompt, shipping only verified open-issue keywords.
 
 **Sandboxed sessions: run this check over REST.** The CLI's issue read routes through GitHub's GraphQL API, so where the GitHub proxy refuses that read it fails with `HTTP 403` whatever the credentials. The default block swallows that 403 and leaves `ISSUE_STATE` empty, reporting a live, open issue as "missing or not open" and dropping the `Closes #N` line §2.4.2.1 gates on. Substitute the REST issue read, which reports `state` in lower case and returns the body as well ([GitHub](../../../reference/providers/github/pull-request/create.md#issue-state-over-rest), with the evidence and its recheck trigger).
 
@@ -244,7 +244,7 @@ and every item of an issue whose read failed or came back empty, counts as not d
 with an item not delivered moves from `${CLOSES_LINE}` to its own `Refs: #N` line (on the
 tracker-bound path, the item's `refs` text from `/work-items:track link`), and §2.4.1 lists the
 undelivered items under `## Remaining`. When an issue moved, run the siblings step again with the
-issues still closed. Never write `does not close #N` (see "Linkage scaffolds" below). pr-verify
+issues still closed; omit closing keywords for remaining issues rather than writing `does not close #N` (see "Linkage scaffolds" below). pr-verify
 still judges the claim after the PR opens; this check keeps the body from claiming more than the
 diff delivers.
 

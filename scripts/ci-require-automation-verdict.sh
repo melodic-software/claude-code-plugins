@@ -379,13 +379,14 @@ verify_dispatch_artifacts() {
     echo otel_not_pass
     return 0
   fi
-  otel_ok=$(jq -rs --arg run_id "$run_id" --arg attempt "$run_attempt" --arg pr "$pr" '
+  otel_ok=$(jq -rs --arg run_id "$run_id" --arg attempt "$run_attempt" --arg pr "$pr" --arg repo "$GITHUB_REPOSITORY" '
     (any(.[];
       .schemaVersion == 1
       and .eventType == "stage.completed"
       and .stage == "review"
       and .status == "completed"
-      and ((.workItemRef.id // "") | tostring) == $pr
+      and (.repository // "") == $repo
+      and (.workItemRef == null or ((.workItemRef.id // "") | tostring) == $pr)
       and ((.runRef.id // "") | tostring) == $run_id
       and ((.runRef.attempt // "") | tostring) == $attempt
       and .dispatchMetadata.capability == "pull-request-review"
@@ -400,6 +401,10 @@ verify_dispatch_artifacts() {
       and (($attrs[] | select(.key == "automation.capability") | .value.stringValue) == "pull-request-review")
       and (($attrs[] | select(.key == "automation.status") | .value.stringValue) == "pass")
       and (($attrs[] | select(.key == "cicd.pipeline.run.id") | .value.stringValue) == $run_id)
+      and ([$attrs[] | select(.key == "automation.entity.kind") | .value.stringValue] as $ekinds
+        | ($ekinds | length) == 0 or (($ekinds | length) == 1 and $ekinds[0] == "pr"))
+      and ([$attrs[] | select(.key == "automation.entity.id") | .value.stringValue] as $eids
+        | ($eids | length) == 0 or (($eids | length) == 1 and $eids[0] == $pr))
       and ((.resourceSpans[0].scopeSpans[0].spans[0].status.code // 0) == 1)))
     | tostring
   ' "$tmp_dir/otel/telemetry.jsonl" 2>/dev/null || echo false)

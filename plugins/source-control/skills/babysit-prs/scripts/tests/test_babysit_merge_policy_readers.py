@@ -38,6 +38,11 @@ os.environ.setdefault("GIT_CONFIG_GLOBAL", os.devnull)
 os.environ["GIT_CONFIG_NOSYSTEM"] = "1"
 
 import babysit_merge_policy as policy  # noqa: E402
+import babysit_merge_policy_config as policy_config  # noqa: E402
+import babysit_merge_policy_config_read as policy_config_read  # noqa: E402
+import babysit_merge_policy_gh as policy_gh  # noqa: E402
+import babysit_merge_policy_standards as policy_standards  # noqa: E402
+import babysit_merge_policy_yaml as policy_yaml  # noqa: E402
 from babysit_merge_policy_fixtures import (  # noqa: E402
     IDENTITY,
     MAIN_SHA,
@@ -64,7 +69,7 @@ class ConcernValuesAnswers(unittest.TestCase):
     def setUp(self) -> None:
         self.argvs: list[list[str]] = []
         self.fail = False
-        real = policy.run_command
+        real = policy_gh.run_command
 
         def counting(argv: list[str], options: Any) -> Any:
             self.argvs.append(argv)
@@ -72,7 +77,7 @@ class ConcernValuesAnswers(unittest.TestCase):
                 raise OSError("reader unavailable")
             return real(argv, options)
 
-        patcher = mock.patch.object(policy, "run_command", counting)
+        patcher = mock.patch.object(policy_gh, "run_command", counting)
         patcher.start()
         self.addCleanup(patcher.stop)
 
@@ -96,7 +101,7 @@ class ConcernValuesAnswers(unittest.TestCase):
         text = "merge:\n  rung: rejected-once\n"
         answers = iter([None, {"merge.rung": ["rejected-once"]}])
         with mock.patch.object(
-            policy, "_read_concern_values", lambda *_: next(answers)
+            policy_yaml, "_read_concern_values", lambda *_: next(answers)
         ):
             self.assertIsNone(policy._concern_values(text, keys))
             self.assertEqual(
@@ -118,8 +123,8 @@ class ConcernValuesAnswers(unittest.TestCase):
     def test_a_given_runner_reads_every_time(self) -> None:
         keys = [("merge.rung", False)]
         text = "merge:\n  rung: given\n"
-        policy._concern_values(text, keys, run=policy.run_command)
-        policy._concern_values(text, keys, run=policy.run_command)
+        policy._concern_values(text, keys, run=policy_gh.run_command)
+        policy._concern_values(text, keys, run=policy_gh.run_command)
         self.assertEqual(len(self.argvs), 2)
 
 
@@ -208,7 +213,7 @@ class ConcernValuesMatchTheSharedReader(unittest.TestCase):
                 self.assertNotIsInstance(expected, str, "the reader itself failed")
                 outcomes.add("rejected" if expected is None else "read")
                 self.assertEqual(
-                    policy._read_concern_values(text, keys, policy.run_command),
+                    policy._read_concern_values(text, keys, policy_gh.run_command),
                     expected,
                 )
         self.assertEqual(outcomes, {"read", "rejected"})
@@ -241,7 +246,7 @@ class FileContents(unittest.TestCase):
                 raise found
             return found
 
-        with mock.patch.object(policy, "_file_at", side_effect=file_at):
+        with mock.patch.object(policy_config_read, "_file_at", side_effect=file_at):
             out = policy.with_contents("o/r", self.PR, tuple(files))
         return out, calls
 
@@ -320,7 +325,7 @@ class FileContents(unittest.TestCase):
             return found
 
         policy_mod: Any = policy
-        with mock.patch.object(policy, "_file_at", side_effect=file_at):
+        with mock.patch.object(policy_config_read, "_file_at", side_effect=file_at):
             out: Any = policy_mod.called_texts("o/r", self.PR, (caller,))
             no_base: Any = policy_mod.called_texts("o/r", {"base": {}}, (caller,))
         self.assertEqual(
@@ -412,9 +417,9 @@ class LaneIdentity(unittest.TestCase):
         )
         main = policy.PipelineConfig(MAIN_SHA, "C2", None, main_id, None, (), None)
         with (
-            mock.patch.object(policy, "config_at", return_value=base) as at,
+            mock.patch.object(policy_config, "config_at", return_value=base) as at,
             mock.patch.object(
-                policy,
+                policy_config,
                 "_default_branch_config",
                 side_effect=policy.PolicyReadError("head unreadable")
                 if main_raises
@@ -630,13 +635,13 @@ class StandardsFromTheJobCheckout(unittest.TestCase):
         return f"repos/{STANDARDS_REPO}/contents/{path}?ref={sha}"
 
     def test_the_list_at_the_checkout_head_reads_no_contents(self) -> None:
-        policy._STANDARDS_SHA[STANDARDS_REPO] = self.sha
+        policy_standards._STANDARDS_SHA[STANDARDS_REPO] = self.sha
         text = policy.standards_file(STANDARDS_REPO, policy.STANDARDS_TRUSTED_ACTORS)
         self.assertEqual(text, self.LISTED)
         self.assertEqual(self.gh.calls, [])
 
     def test_a_crlf_file_reads_byte_for_byte_as_the_contents_api_reads_it(self) -> None:
-        policy._STANDARDS_SHA[STANDARDS_REPO] = self.sha
+        policy_standards._STANDARDS_SHA[STANDARDS_REPO] = self.sha
         local = policy.standards_file(STANDARDS_REPO, self.CRLF_PATH)
         self.assertEqual(self.gh.calls, [])
         endpoint = self.contents(self.CRLF_PATH, self.sha)
@@ -654,7 +659,7 @@ class StandardsFromTheJobCheckout(unittest.TestCase):
         self.assertEqual(blob, committed)
 
     def test_a_file_the_checkout_lacks_reads_the_contents_api(self) -> None:
-        policy._STANDARDS_SHA[STANDARDS_REPO] = self.sha
+        policy_standards._STANDARDS_SHA[STANDARDS_REPO] = self.sha
         endpoint = self.contents("components/other.json", self.sha)
         self.gh.rest[endpoint] = file_payload("{}\n")
         self.assertEqual(
@@ -663,7 +668,7 @@ class StandardsFromTheJobCheckout(unittest.TestCase):
         self.assertEqual(self.gh.calls, [["api", endpoint]])
 
     def test_another_standards_commit_reads_the_contents_api(self) -> None:
-        policy._STANDARDS_SHA[STANDARDS_REPO] = STANDARDS_SHA
+        policy_standards._STANDARDS_SHA[STANDARDS_REPO] = STANDARDS_SHA
         endpoint = self.contents(policy.STANDARDS_TRUSTED_ACTORS, STANDARDS_SHA)
         self.gh.rest[endpoint] = file_payload('{"version": 1, "actors": []}\n')
         text = policy.standards_file(STANDARDS_REPO, policy.STANDARDS_TRUSTED_ACTORS)
@@ -671,7 +676,7 @@ class StandardsFromTheJobCheckout(unittest.TestCase):
         self.assertEqual(self.gh.calls, [["api", endpoint]])
 
     def test_no_standards_checkout_reads_the_contents_api(self) -> None:
-        policy._STANDARDS_SHA[STANDARDS_REPO] = self.sha
+        policy_standards._STANDARDS_SHA[STANDARDS_REPO] = self.sha
         endpoint = self.contents(policy.STANDARDS_TRUSTED_ACTORS, self.sha)
         self.gh.rest[endpoint] = file_payload(self.LISTED)
         with mock.patch.dict(os.environ, {policy.STANDARDS_CHECKOUT_ENV: ""}):
@@ -822,7 +827,7 @@ class ListedBaseTip(unittest.TestCase):
         return self.answer
 
     def tip(self, base: str = "main") -> str:
-        with mock.patch.object(policy, "run_command", self.run_git):
+        with mock.patch.object(policy_gh, "run_command", self.run_git):
             return policy.base_tip("owner", "repo", base)
 
     def reads(self) -> int:

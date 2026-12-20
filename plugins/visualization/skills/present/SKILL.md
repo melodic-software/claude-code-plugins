@@ -64,8 +64,9 @@ names no parameter beyond the two above and reads the rest from the quickstart r
 ## 4. Write the deck locally, then gate it
 
 The type's instructions say how to write `project/deck.json` and one `project/slides/<id>.html` per
-slide. Before the type's own create call, write those files under a fresh folder in the session's
-scratchpad or the OS temp directory, never inside a working tree. Deck content is data in the type's
+slide. Before the type's own create call, write those files under a fresh run folder in
+`${CLAUDE_PLUGIN_DATA}/views/` (falling back to OS temp when unset), keeping the newest 10 view folders
+and never writing inside a working tree. Deck content is data in the type's
 store: write no script and no `<x-embed>`. The title in `deck.json` is plain text on one line. A
 **K2** deck also takes no link, inline SVG, or image from its source, and its text goes in as
 escaped text (`&amp;`, `&lt;`, `&gt;`): plain text and layout elements, with `class`, `style` and

@@ -268,7 +268,7 @@ exits 4, and nothing is written:
   append-only artifact.
 - `record` is `start`, `finding`, `note`, `supersession` or `terminator`. Assembly skips any other
   row, so one is refused instead of going missing from the report.
-- A row to append carries `attempt` as an object, `{"lane": <lane id>, "ordinal": <integer>}`, except
+- A row to append carries `attempt` as an object, `{"lane": <lane id>, "ordinal": <integer of 1 or more>}`, except
   a `supersession`, which names its own lane. Assembly keeps one attempt per lane and drops a row
   with no `attempt`, or with one that is empty, `0` or `false`. It also reads a `[lane, ordinal]` pair,
   and gives any other value that is not an object the row's `lane` and ordinal 0, but no writer emits
@@ -335,4 +335,4 @@ reason in plain words. The report lists the reason, and `--resume` runs the lane
 | 1.11 | A delegate returning one non-pairwise claim at *n* sites yields *n* findings, each with one site and its own `finding_id`, all carrying one `group`. Fixing one site removes exactly that finding and leaves the other *n*-1 ids and their suppressions unchanged. |
 | 1.12 | `group` is unchanged by adding, removing, or fixing any site, and changing or dropping `group` leaves every `finding_id` unchanged. |
 | 1.13 | A record with `identity` absent or `null`, with three or more sites, with two sites and no pairwise-claim declaration, with an anchor outside the `s:` / `e:<12hex>:<8hex>` grammar, or with a `finding_id/v1` that disagrees with its own constituents, is refused by the emitter guard and never reaches the partial artifact. The guard sits **on** the append path, so refusal is the only way such a record fails to be written. |
-| 1.13a | A record whose `record` is missing or is not one of the five kinds, or that spells one key two ways with different values, or that is appended without a `{lane, ordinal}` `attempt` and is not a `supersession`, is refused the same way. |
+| 1.13a | A record whose `record` is missing or is not one of the five kinds, or that spells one key two ways with different values, or that is appended without a `{lane, ordinal}` `attempt` whose ordinal is 1 or more and is not a `supersession`, is refused the same way. |

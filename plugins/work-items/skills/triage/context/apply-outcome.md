@@ -38,7 +38,7 @@ For a PR, the outcome addresses the attached code explicitly: adopt the diff (br
 
 **Signature clusters.** When step 1 found a signature cluster, the parent takes its outcome from the table above. Each other member takes the Duplicate row with the parent as the surviving item, never the autonomous-eligible role label. Before closing a member, record its sighting on the parent. When the member's URL is `http` or `https` (the GitHub adapter), run `add-recurrence <parent> --source-link <member URL> --note "seen again: #<member> <one-line symptom>"`, so a later pass over the same member writes nothing new. `add-recurrence` refuses any other link, so for a `file://` member (the local-markdown adapter) append `Seen again: <member path>: <one-line symptom>` to the parent's body instead, once per member path. A member is never linked to the parent by a `blocked-by` edge: the parent's close would then promote the member to `agent-ready`.
 
-**Umbrella-fold routing (atomic).** When routing folds a member into an umbrella, treat the fold as **one indivisible sequence** per the Title section of [`reference/issue-conventions.md`](../../../reference/issue-conventions.md). Do not advance to the next item until every step completes:
+**Umbrella-fold routing (atomic).** When routing folds a member into an umbrella, treat the fold as **one indivisible sequence** per the Title section of [`reference/issue-conventions.md`](../../../reference/issue-conventions.md), completing every step before advancing to the next item:
 
 1. **Item-side membership comment**, on the folded item via the adapter's comment operation, stating membership in the umbrella.
 2. **Umbrella-side membership comment**, on the umbrella issue via the adapter's comment operation, matching the item-side claim (a second comment on a different item, not an optional follow-up).
@@ -156,7 +156,7 @@ These labels this skill writes come from the live label set and are never invent
 **Preflight.** Before the edit that would apply any of them, check that it exists in the repository
 (adapter: "List labels"). When it is absent, stop without mutating
 anything, not even the other labels of that edit, and report it as a provisioning gap for the
-repository's label-as-code owner, or for a person to create in the tracker. Never fall back to a
+repository's label-as-code owner, or for a person to create in the tracker rather than falling back to a
 different label. On field storage step 3 writes no `status: confirmed`, and `needs-spec` is a Work status value, so
 the preflight skips both and the field write's option read stands in for it.
 

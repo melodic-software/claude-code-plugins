@@ -257,6 +257,13 @@ if [[ ! -r "$RESOLVE_SCOPES_LIB" ]]; then
 fi
 # shellcheck source=plugins/harness-config/lib/resolve-scopes.sh
 source "$RESOLVE_SCOPES_LIB"
+PRINTABLE_LIB="$PLUGIN_ROOT/lib/printable.sh"
+if [[ ! -r "$PRINTABLE_LIB" ]]; then
+  echo "ERROR: cannot read $PRINTABLE_LIB; the plugin's shared printable-text library is missing" >&2
+  exit 2
+fi
+# shellcheck source=plugins/harness-config/lib/printable.sh
+source "$PRINTABLE_LIB"
 
 FETCH_DOCS="$PLUGIN_ROOT/scripts/fetch-docs.sh"
 if [[ ! -r "$FETCH_DOCS" ]]; then
@@ -363,7 +370,7 @@ SCOPES_JSON="$(jq -cn '$ARGS.positional as $a | [range(0; $a | length; 3) | {lab
 jqf() {
   local f="$1"
   shift
-  tr -d '\r' <"$f" | jqs "$@"
+  tr -d '\r' <"$f" | MSYS2_ARG_CONV_EXCL='*' jqs "$@"
 }
 
 JQ_LF=()
@@ -373,7 +380,11 @@ case "${OSTYPE:-}" in
 esac
 ejq() { MSYS2_ARG_CONV_EXCL='*' jq ${JQ_LF[@]+"${JQ_LF[@]}"} "$@" 2>/dev/null; }
 
-network_path() { [[ "$1" == [/\\][/\\]* ]]; }
+mcp_command_on_network() {
+  scopes::network_path "$1" "$PWD" && return 0
+  scopes::network_path "./$1" "$PROJECT_ROOT" && return 0
+  [[ "$1" == *..\\* ]] && scopes::network_path "$1" /
+}
 
 windows_shim_on_path() {
   local ext
@@ -1157,22 +1168,22 @@ COVERAGE_JSON='[]'
 while IFS=$'\t' read -r pkey pstatus ppath; do
   [[ -n "$pkey" && "$pstatus" == "OK" && -n "$ppath" ]] || continue
   ppath="${ppath//\\//}"
-  manifest="$ppath/hooks/coverage.json"
+  manifest="${ppath%/}/hooks/coverage.json"
   [[ -f "$manifest" ]] || continue
   if ! jq empty "$manifest" 2>/dev/null; then
     row D coverage-manifest finding warning "plugin:$pkey" "invalid-json:hooks/coverage.json" "coverage manifest is not valid JSON; no narrowing taken from it" hooks/coverage.json
     continue
   fi
-  entries="$(jqs -c --arg p "$pkey" '(.coverage // [])[] | select(.event=="PreToolUse" and (.decision // "block")=="block") | {plugin:$p,hook:.hook,matcher:(.matcher // ""),patterns:(.patterns // []),levers:(.levers // [])}' "$manifest")"
+  entries="$(MSYS2_ARG_CONV_EXCL='*' jqs -c --arg p "$pkey" '(.coverage // [])[] | select(.event=="PreToolUse" and (.decision // "block")=="block") | {plugin:$p,hook:.hook,matcher:(.matcher // ""),patterns:(.patterns // []),levers:(.levers // [])}' <"$manifest")"
   [[ -n "$entries" ]] || continue
   while IFS= read -r entry; do
     [[ -n "$entry" ]] || continue
-    COVERAGE_JSON="$(jq -c --argjson e "$entry" '. + [$e]' <<<"$COVERAGE_JSON")"
+    COVERAGE_JSON="$(MSYS2_ARG_CONV_EXCL='*' jq -c --argjson e "$entry" '. + [$e]' <<<"$COVERAGE_JSON")"
     m_hook="$(jqs -r '.hook' <<<"$entry")"
     m_matcher="$(jqs -r '.matcher' <<<"$entry")"
     m_base="${m_hook##*/}"
     live_match=0
-    [[ -n "$m_base" ]] && live_match="$(jqs -r --arg s "plugin:$pkey" --arg m "$m_matcher" --arg h "$m_base" \
+    [[ -n "$m_base" ]] && live_match="$(MSYS2_ARG_CONV_EXCL='*' jqs -r --arg s "plugin:$pkey" --arg m "$m_matcher" --arg h "$m_base" \
       '[.hooks[]? | select(.source==$s and .event=="PreToolUse" and .matcher==$m and (([.command] + ((.args // []) | if type == "array" then . else [.] end)) | map(tostring) | any(contains($h))))] | length' <<<"$INVENTORY_JSON")"
     if [[ "${live_match:-0}" == "0" ]]; then
       row D coverage-manifest finding warning "plugin:$pkey" "manifest-hook-not-inventoried:$m_hook:$m_matcher" "coverage.json names $m_hook on PreToolUse/$m_matcher, but no enumerated hook of this plugin matches; no narrowing taken from this entry" hooks/coverage.json
@@ -1298,10 +1309,10 @@ if [[ $MCP_OK -eq 1 ]]; then
       cmd="$(jqf "$MCP" -r --arg s "$srv" '.mcpServers[$s].command // empty')"
       if [[ -z "$cmd" ]]; then
         row C server-command finding error "$SURF_MCP" "missing-command:$srv" "stdio server $srv declares no command" "/mcpServers/$srv/command"
-      elif network_path "$cmd"; then
+      elif mcp_command_on_network "$cmd"; then
         row C server-command skip none "$SURF_MCP" "network-path:$srv" "the command $srv declares is a network path, so this engine did not check that it exists" -
       elif [[ "$cmd" == /* || "$cmd" == ./* || "$cmd" == ../* ]]; then
-        if [[ -f "$cmd" || -f "$PROJECT_ROOT/$cmd" ]]; then
+        if [[ -f "$cmd" || -f "$PROJECT_ROOT/./$cmd" ]]; then
           row C server-command ok none "$SURF_MCP" "command-resolves:$srv" "the command $srv declares exists" -
         else
           row C server-command finding error "$SURF_MCP" "command-missing:$srv" "the command $srv declares does not exist" "/mcpServers/$srv/command"
@@ -1488,7 +1499,7 @@ while IFS=$'\t' read -r src event matcher cmd timeout htype hif hargs; do
     row D hook-path skip none "$surface" "shell-assignment:$event:$cmd_ref" "the command opens with a shell variable assignment, not a path; this engine does not path-check it" -
     continue
   fi
-  if network_path "$first"; then
+  if scopes::network_path "$first" "$PWD"; then
     row D hook-path skip none "$surface" "network-path:$event:$cmd_ref" "the command's program is a network path, so this engine did not check that it exists" -
     continue
   fi
@@ -1647,7 +1658,7 @@ if [[ -n "$E_CTX" ]]; then
   for ((j = 0; j + 1 < ${#NUL_FIELDS[@]}; j += 2)); do
     di="${NUL_FIELDS[j]}"
     dpath="${NUL_FIELDS[j + 1]//\\//}"
-    manifest="$dpath/.claude-plugin/plugin.json"
+    manifest="${dpath%/}/.claude-plugin/plugin.json"
     if [[ -z "$dpath" ]]; then
       DEP_RECS+="{\"i\":$di,\"deps\":null,\"why\":\"no install path resolved in the plugin inventory\"}"$'\n'
     elif [[ ! -e "$manifest" ]]; then
@@ -2202,8 +2213,6 @@ if [[ -n "$OUT" ]]; then
       '. as [$f,$s] | {schemaVersion:1,producer:"harness-config/audit-engine/1",target:$root,lane:"harness-config/audit",findings:$f,suppressed:$s}' >"$OUT"
 fi
 
-JQ_PRINTABLE='def printable: . as $s | [range(0; length; 500) as $i | $s[$i:$i + 500] | gsub("[\\p{Cc}\\p{Cf}]"; "?")] | add // "";
-'
 if [[ "$MODE" == "json" ]]; then
   jq '.' <<<"$DOC"
 else

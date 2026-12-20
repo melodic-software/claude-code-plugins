@@ -38,7 +38,7 @@ Work in batches of 10 to 15 sources per pass and write one note per source to `n
 - **A one-line thesis that is a claim, not a topic.** "Startups die of demoralization, not events" is a thesis. "About startup failure" is a table of contents. The thesis line is what the article index is built from, and a topic there tells the agent nothing about what the person argued.
 - **Three to eight claims**, each with the reasoning the author gives and the concrete thing attached to it: the number, the story, the example, the coined phrase. A claim without its why gets applied blindly; a claim without its example reads as generic advice.
 - **Coined terms** the piece introduces, defined in one line each. A term is coined if they named it or use an existing word in their own sense.
-- **Short quotable phrases**, 25 words or fewer. Never a paragraph. The skill distills; it does not reproduce.
+- **Short quotable phrases**, 25 words or fewer rather than whole paragraphs. The skill distills; it does not reproduce.
 - **Every bullet ends with the slug.** No exceptions. A claim without a source can't be checked, and unsourced claims are where the person's views quietly blur into the model's.
 
 Extract positions, not summaries. Cut the throat-clearing and keep the argument. If the piece contradicts an earlier one, note the date; you'll need it in the next phase. Mark each note DONE in the progress file as you write it.
@@ -49,7 +49,7 @@ After every note exists, and not before:
 
 - **Group the claims into 8 to 12 themes**, named by the question a reader brings ("pricing", "fundraising", "writing"), never by the author's chronology or by the site's own categories. Fewer than 8 and the files get too long to load for one question; more than 12 and the agent can't pick.
 - **One reference file per theme**, 40 to 100 lines so the target skill can load one theme whole without pulling in the others (skeleton in [context/templates.md](../context/templates.md) "Theme reference"), shaped as: a short intro paragraph, H2 sections, and bullets of the form **bold claim**, reasoning, concrete example, citations. End with a "Key source articles" line. The bullets are the unit the agent quotes from, so each one has to stand alone.
-- **Contradictions stay visible.** When the person changed their mind, keep both positions with dates and say which is later. Never average them into a position nobody held.
+- **Contradictions stay visible.** When the person changed their mind, keep both positions with dates and say which is later rather than averaging them into a position nobody held.
 - **`reference/glossary.md`**: every coined term, alphabetical, one line each, with its slug ("Glossary line" in the templates). This is the file that lets the skill answer "what did they mean by X" without opening a theme file.
 - **`reference/article-index.md`**: every source, grouped by theme, as `slug`, **title**, one-line thesis ("Article index line" in the templates). Complete, not selected. If the count here doesn't match the collect count, a note is missing.
 

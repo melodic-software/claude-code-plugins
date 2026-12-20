@@ -77,7 +77,14 @@ never combined with `&&` or other commands in one call. The record for these sha
 1. State the override, when there is one, as your own instruction: you will stay on this branch,
    open no PR, and leave committing to repo-sweep. Never append it to the skill's arguments.
    Follow the notes the same way.
-2. Invoke each skill in the entry's `skill` list, in order, via the Skill tool, passing only the
+2. **Pre-audited findings (`--from-audit <run-dir>`):** when invoked with `--from-audit <run-dir>`
+   and the step is covered by `<run-dir>/ranked-<repo-slug>.md` (and `<run-dir>/duplicates.md` for
+   cross-repository clusters), read those files (plus `<run-dir>/repos/<repo-slug>/audit-<id>.md`
+   when present) instead of re-running the read-only audit skill. Verify each cited file and line
+   against the current worktree before proposing edits, note any drift since the audit's
+   `origin/HEAD` SHA in `<run-dir>/manifest.json`, and proceed directly to step 3 with those
+   findings (recording the step's skill version from `S/skill-version.sh` in section 4). Otherwise,
+   invoke each skill in the entry's `skill` list, in order, via the Skill tool, passing only the
    entry's `args`. Skills in one entry share the session: the first one's findings feed the next.
    **Tidy multi-area:** when the `tidy` entry's resolved `args` is a comma-separated list or
    `all`, invoke `/code-tidying:tidy` once per focus area (strip whitespace; `all` expands to every

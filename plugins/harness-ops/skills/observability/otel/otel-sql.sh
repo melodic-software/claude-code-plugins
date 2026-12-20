@@ -13,5 +13,19 @@ sql_path() {
 }
 
 otel_store_to() {
-  printf -v "$1" '%s' "${CC_OTEL_STORE:-$(git rev-parse --show-toplevel 2>/dev/null || pwd)/.claude/observability/otel}"
+  local repo_dir="${2:-}" root=""
+  if [[ -n "${CC_OTEL_STORE:-}" ]]; then
+    printf -v "$1" '%s' "$CC_OTEL_STORE"
+    return 0
+  fi
+  if [[ -n "$repo_dir" ]]; then
+    root="$(git -C "$repo_dir" rev-parse --show-toplevel 2>/dev/null | tr -d '\r' || true)"
+    if [[ -z "$root" ]]; then
+      root="$(cd "$repo_dir" 2>/dev/null && pwd -P)"
+    fi
+    printf -v "$1" '%s' "${root:-$repo_dir}/.claude/observability/otel"
+  else
+    root="$(git rev-parse --show-toplevel 2>/dev/null | tr -d '\r' || true)"
+    printf -v "$1" '%s' "${root:-$PWD}/.claude/observability/otel"
+  fi
 }

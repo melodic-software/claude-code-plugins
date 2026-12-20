@@ -120,7 +120,7 @@ bash "<remedy>" "<path>" ["<path>" ...]
 
 **Substitute `<remedy>` with the resolved absolute path** to
 `scripts/reap-orphaned-plugin-records.sh` before presenting this, and pass only the confirmed
-paths, in the order to reap them. Do not emit
+paths, in the order to reap them, using the resolved path rather than emitting
 `${CLAUDE_PLUGIN_ROOT}` here: that variable is set for the tooling that runs this skill, not in the
 user's shell, so a pasted command carrying it expands to `/scripts/…` and exits 127. Pointer:
 [plugin manifest reference: where each variable resolves](https://code.claude.com/docs/en/plugins/manifest-reference#where-each-variable-resolves).
