@@ -82,7 +82,7 @@
         },
         "vulture": {
           "enabled": true,
-          "mode": "auto"
+          "mode": "enforcing"
         },
         "yamllint": {
           "enabled": true,

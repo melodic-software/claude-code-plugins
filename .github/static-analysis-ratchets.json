@@ -9,8 +9,8 @@
       "mode": "auto"
     },
     "vulture": {
-      "maxFindings": 4,
-      "mode": "auto"
+      "maxFindings": 0,
+      "mode": "enforcing"
     },
     "yamllint": {
       "maxFindings": 0,
