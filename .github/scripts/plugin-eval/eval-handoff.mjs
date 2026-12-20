@@ -239,18 +239,20 @@ function mergeUsage(target, source) {
   return merged;
 }
 
+function addModelUsage(target, modelUsage) {
+  if (!modelUsage || typeof modelUsage !== "object" || Array.isArray(modelUsage)) return false;
+  let sawModel = false;
+  for (const entry of Object.values(modelUsage)) {
+    if (mergeUsage(target, readUsageObject(entry))) sawModel = true;
+  }
+  return sawModel;
+}
+
 export function extractMessagesUsage(messages) {
   if (!Array.isArray(messages)) return null;
   const total = {};
   const lastResult = messages.findLast((m) => m?.type === "result");
-  const modelUsage = lastResult?.modelUsage;
-  if (modelUsage && typeof modelUsage === "object" && !Array.isArray(modelUsage)) {
-    let sawModel = false;
-    for (const entry of Object.values(modelUsage)) {
-      if (mergeUsage(total, readUsageObject(entry))) sawModel = true;
-    }
-    if (sawModel) return total;
-  }
+  if (addModelUsage(total, lastResult?.modelUsage)) return total;
   if (mergeUsage(total, readUsageObject(lastResult?.usage))) return total;
   let sawAssistant = false;
   for (const m of messages) {
