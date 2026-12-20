@@ -147,7 +147,6 @@ nearest_existing_dir() {
   [[ -d "$p" ]] && printf '%s' "$p"
 }
 
-# Resolve physical path for an existing or non-existing path without creating it.
 resolve_phys_path() {
   local suffix="" cur="$1" prev="" base=""
   while [[ -n "$cur" && ! -d "$cur" ]]; do
@@ -172,7 +171,6 @@ is_inside_repo() {
   [[ "$dir_phys/" == "$repo_phys/"* ]]
 }
 
-# Try an automatic scratch root candidate. Sets ROOT and SCRATCH_VOLUME on success.
 try_auto_candidate() {
   local cand="$1" allow_mkdir="$2"
   cand="$(strip_trailing_slashes "$cand")"

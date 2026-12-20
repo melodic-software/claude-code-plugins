@@ -143,6 +143,7 @@ from contextlib import contextmanager
 from datetime import datetime, timezone
 from collections.abc import Callable, Iterator, Sequence
 from pathlib import Path
+from typing import NamedTuple
 from types import ModuleType
 from typing import NoReturn
 
@@ -1581,19 +1582,30 @@ def run_minutes(runs: list[dict], command: str) -> dict:
     }
 
 
+class CiTimingRequest(NamedTuple):
+    runs: int
+    job_runs: int
+    top: int
+    window_hours: float
+    now: float
+
+
+class WorkflowGroup(NamedTuple):
+    name: str
+    listed: list[dict]
+    cost: dict
+    file: tuple[str, Declared] | None
+
+
 def ci_timing(
     repo: str,
-    runs: int,
-    job_runs: int,
-    top: int,
-    window_hours: float,
-    now: float,
+    request: CiTimingRequest,
     repo_dir: Path | None = None,
 ) -> dict:
-    since = iso((now - window_hours * 3600) // 60 * 60)
+    since = iso((request.now - request.window_hours * 3600) // 60 * 60)
     listed, list_line = gh_list(
         ["run", "list", "--repo", repo, "--created", f">={since}"]
-        + ["--limit", str(runs), "--status", "completed", "--json", RUN_FIELDS]
+        + ["--limit", str(request.runs), "--status", "completed", "--json", RUN_FIELDS]
     )
     groups: dict[str, tuple[str, list[dict]]] = {}
     for run in listed:
@@ -1613,20 +1625,25 @@ def ci_timing(
         ),
         key=lambda g: (-g[2]["value"], -len(g[1]), g[0]),
     )
-    files = workflow_timeouts(repo_dir) if costed[:top] else {}
+    files = workflow_timeouts(repo_dir) if costed[: request.top] else {}
     workflows = [
-        workflow_timing(repo, label, group, job_runs, list_line, cost, files.get(label))
-        for label, group, cost in costed[:top]
+        workflow_timing(
+            repo,
+            WorkflowGroup(label, group, cost, files.get(label)),
+            request.job_runs,
+            list_line,
+        )
+        for label, group, cost in costed[: request.top]
     ]
     created = [t for r in listed if (t := parse_ts(r.get("createdAt"))) is not None]
     return {
         "repo": repo,
         "runs_listed": len(listed),
         "window": {
-            "hours": whole(window_hours),
+            "hours": whole(request.window_hours),
             "since": since,
             "covered_from": iso(min(created)) if created else None,
-            "truncated": len(listed) >= runs,
+            "truncated": len(listed) >= request.runs,
         },
         "cost_ranking": [
             {
@@ -1643,13 +1660,11 @@ def ci_timing(
 
 def workflow_timing(
     repo: str,
-    name: str,
-    listed: list[dict],
+    group: WorkflowGroup,
     job_runs: int,
     list_line: str,
-    cost: dict,
-    file: tuple[str, Declared] | None,
 ) -> dict:
+    name, listed, cost, file = group
     outcomes: dict[str, int] = {}
     for run in listed:
         outcome = inert(str(run.get("conclusion") or "unknown"))
@@ -1828,11 +1843,13 @@ def cmd_ci_timing(args: argparse.Namespace) -> int:
     return print_gh_report(
         lambda: ci_timing(
             args.repo,
-            args.runs,
-            args.job_runs,
-            args.top,
-            args.window_hours,
-            now,
+            CiTimingRequest(
+                args.runs,
+                args.job_runs,
+                args.top,
+                args.window_hours,
+                now,
+            ),
             repo_dir=repo_dir,
         )
     )

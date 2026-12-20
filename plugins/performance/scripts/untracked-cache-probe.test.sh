@@ -155,7 +155,6 @@ assert_eq "git never ran for a root that is the repository" "0" "$(grep -c '^det
 assert_eq "the repository's status is unchanged by a root that is the repository" "$status_before" "$(git -C "$REPO" status --porcelain --untracked-files=all)"
 assert_eq "the repository's index is unchanged by a root that is the repository" "$index_before" "$(index_hash "$REPO")"
 
-# Same-volume fallback: TMPDIR on VOLB, XDG_CACHE_HOME on VOLA -> uses $XDG_CACHE_HOME/performance-probe.
 XDG_SAME="$WORK/xdg-same"
 mkdir -p "$XDG_SAME"
 FALLBACK_SHIM="$WORK/shim-fallback"
@@ -181,7 +180,6 @@ assert_contains "XDG fallback uses performance-probe dir" "xdg-same/performance-
 assert_eq "XDG fallback leaves no leftover dirs" "0" "$(left_in "$XDG_SAME/performance-probe")"
 assert_eq "nothing created in cross-volume TMPDIR" "0" "$(left_in "$ROOT")"
 
-# Same-volume fallback: both TMPDIR (VOLB) and XDG_CACHE_HOME (VOLC) off-volume -> falls back to repo parent.
 XDG_OTHER="$WORK/xdg-other"
 mkdir -p "$XDG_OTHER"
 capture from "$REPO" env PATH="$FALLBACK_SHIM:$PATH" TMPDIR="$ROOT" XDG_CACHE_HOME="$XDG_OTHER" bash "$PROBE"
@@ -193,7 +191,6 @@ assert_contains "repo-parent fallback runs in parent dir, outside repo" "$(basen
 assert_not_contains "repo-parent fallback never writes inside repo" "$REPO/untracked-cache-probe." "$(line detail)"
 assert_eq "repo-parent fallback leaves no leftover dirs" "0" "$(left_in "$WORK")"
 
-# XDG_CACHE_HOME inside the repo must never be used; falls back to repo parent.
 capture from "$REPO" env PATH="$FALLBACK_SHIM:$PATH" TMPDIR="$ROOT" XDG_CACHE_HOME="$REPO/.cache" bash "$PROBE"
 case "$RUN_RC:$(line result)" in
   0:supported | 1:unsupported) pass "inside-repo XDG_CACHE_HOME is skipped for repo parent ($RUN_RC)" ;;
@@ -202,7 +199,6 @@ esac
 assert_eq "inside-repo XDG_CACHE_HOME is never created" "absent" "$([[ -e "$REPO/.cache" ]] && echo present || echo absent)"
 assert_eq "repo-parent fallback after inside-repo XDG leaves no leftover dirs" "0" "$(left_in "$WORK")"
 
-# --repo <dir> and --json from outside the repository.
 capture from "$WORK/plain" env PATH="$FALLBACK_SHIM:$PATH" TMPDIR="$ROOT" XDG_CACHE_HOME="$XDG_SAME" bash "$PROBE" --repo "$REPO" --json
 case "$RUN_RC" in
   0 | 1) pass "--repo --json succeeds from outside the repository ($RUN_RC)" ;;
