@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import math
 import os
 import posixpath
 import shutil
@@ -17,8 +18,9 @@ import sys
 import tempfile
 import venv
 from collections import Counter
+from collections.abc import Callable
 from pathlib import Path
-from typing import NoReturn, cast
+from typing import NamedTuple, NoReturn, cast
 
 PYRIGHT_VERSION = "1.1.414"
 RUFF_STRICT_SELECT = "F,E,W,I,N,B,C4,SIM,S,ASYNC,DTZ,RET,TID,PIE,PERF,LOG,G,PLE,PLW1514,FIX,ERA,C901,PLR0913"
@@ -54,6 +56,21 @@ BIOME_BASELINED_CATEGORIES = frozenset(f"lint/{r}" for r in BIOME_BASELINED_RULE
 PYRIGHT_IGNORED_IMPORT_RULES = frozenset(
     {"reportMissingImports", "reportMissingModuleSource"}
 )
+RATCHET_COUNTER_NAMES = {
+    "ruff": "ruff-violations",
+    "biome": "biome-violations",
+}
+RATCHET_LINTER_EXTENSIONS = {
+    "ruff": frozenset({".py"}),
+    "biome": frozenset({".js", ".mjs", ".cjs", ".ts", ".tsx", ".jsx"}),
+}
+
+
+class Diagnostic(NamedTuple):
+    path: str
+    line: int | None
+    code: str
+    message: str
 
 
 def fail(message: str) -> NoReturn:
@@ -102,34 +119,47 @@ def parse_json(raw: str, label: str) -> object:
         fail(f"invalid {label} JSON output: {error}")
 
 
-def measure_ruff(root: Path) -> Counter[str]:
+def _extract_int(mapping: object, key: str) -> int | None:
+    if not isinstance(mapping, dict):
+        return None
+    value = cast(dict[str, object], mapping).get(key)
+    if isinstance(value, int) and not isinstance(value, bool):
+        return value
+    return None
+
+
+def collect_ruff_diagnostics(
+    root: Path,
+    targets: list[str] | None = None,
+) -> list[Diagnostic]:
     run_ruff = root / "scripts" / "run-ruff.sh"
     if not run_ruff.is_file():
         fail(f"missing pinned Ruff wrapper at {run_ruff}")
-    result = run_tool(
-        [
-            "bash",
-            str(run_ruff),
-            "check",
-            "--no-cache",
-            "--preview",
-            "--config",
-            "lint.explicit-preview-rules=true",
-            "--select",
-            RUFF_STRICT_SELECT,
-            "--ignore",
-            "E501",
-            "--output-format=json",
-            ".",
-        ],
-        root,
-    )
+    cmd = [
+        "bash",
+        str(run_ruff),
+        "check",
+        "--no-cache",
+        "--preview",
+        "--config",
+        "lint.explicit-preview-rules=true",
+        "--select",
+        RUFF_STRICT_SELECT,
+        "--ignore",
+        "E501",
+        "--output-format=json",
+    ]
+    if targets is None:
+        cmd.append(".")
+    else:
+        cmd.extend(["--force-exclude", "--", *targets])
+    result = run_tool(cmd, root)
     if result.returncode not in (0, 1):
         fail(f"ruff exited {result.returncode}: {result.stderr.strip()}")
     items = parse_json(result.stdout or "[]", "ruff")
     if not isinstance(items, list):
         fail("ruff JSON output is not a list")
-    counts: Counter[str] = Counter()
+    diagnostics: list[Diagnostic] = []
     for raw_item in cast(list[object], items):
         if not isinstance(raw_item, dict):
             fail("ruff diagnostic entry is not an object")
@@ -137,8 +167,15 @@ def measure_ruff(root: Path) -> Counter[str]:
         filename = item.get("filename")
         if not isinstance(filename, str) or not filename:
             fail("ruff diagnostic entry missing filename")
-        counts[rel_posix(filename, root)] += 1
-    return counts
+        code = str(item.get("code") or item.get("name") or "ruff")
+        message = str(item.get("message") or "")
+        line = _extract_int(item.get("location"), "row")
+        diagnostics.append(Diagnostic(rel_posix(filename, root), line, code, message))
+    return diagnostics
+
+
+def measure_ruff(root: Path) -> Counter[str]:
+    return Counter(diag.path for diag in collect_ruff_diagnostics(root))
 
 
 def pinned_biome_version(root: Path) -> str:
@@ -182,19 +219,22 @@ def resolve_biome(root: Path) -> str:
     )
 
 
-def measure_biome(root: Path) -> Counter[str]:
+def collect_biome_diagnostics(
+    root: Path,
+    targets: list[str] | None = None,
+) -> list[Diagnostic]:
     biome_bin = resolve_biome(root)
     only_flags = [f"--only={rule}" for rule in BIOME_BASELINED_RULES]
-    result = run_tool(
-        [
-            biome_bin,
-            "lint",
-            "--reporter=json",
-            "--max-diagnostics=none",
-            *only_flags,
-        ],
-        root,
-    )
+    cmd = [
+        biome_bin,
+        "lint",
+        "--reporter=json",
+        "--max-diagnostics=none",
+        *only_flags,
+    ]
+    if targets is not None:
+        cmd.extend(["--no-errors-on-unmatched", *targets])
+    result = run_tool(cmd, root)
     if result.returncode not in (0, 1):
         fail(f"biome exited {result.returncode}: {result.stderr.strip()}")
     payload = parse_json(result.stdout, "biome")
@@ -204,7 +244,7 @@ def measure_biome(root: Path) -> Counter[str]:
     raw_diags = payload_map.get("diagnostics")
     if not isinstance(raw_diags, list):
         fail("biome JSON output missing diagnostics list")
-    counts: Counter[str] = Counter()
+    diagnostics: list[Diagnostic] = []
     for raw_diag in cast(list[object], raw_diags):
         if not isinstance(raw_diag, dict):
             continue
@@ -225,8 +265,20 @@ def measure_biome(root: Path) -> Counter[str]:
         )
         if not isinstance(raw_path, str) or not raw_path:
             fail(f"biome diagnostic missing path for {category}")
-        counts[rel_posix(raw_path, root)] += 1
-    return counts
+        start = (
+            cast(dict[str, object], location).get("start")
+            if isinstance(location, dict)
+            else None
+        )
+        line = _extract_int(start, "line")
+        code = category.removeprefix("lint/") or "biome"
+        message = str(diag.get("message") or diag.get("description") or "")
+        diagnostics.append(Diagnostic(rel_posix(raw_path, root), line, code, message))
+    return diagnostics
+
+
+def measure_biome(root: Path) -> Counter[str]:
+    return Counter(diag.path for diag in collect_biome_diagnostics(root))
 
 
 def resolve_pyright() -> tuple[list[str], dict[str, str]]:
@@ -299,15 +351,150 @@ MEASURERS = {
     "biome": measure_biome,
     "pyright": measure_pyright,
 }
+COLLECTORS: dict[str, Callable[[Path, list[str] | None], list[Diagnostic]]] = {
+    "ruff": collect_ruff_diagnostics,
+    "biome": collect_biome_diagnostics,
+}
+
+
+def filter_target_files(
+    root: Path,
+    raw_paths: list[str],
+    extensions: frozenset[str],
+) -> list[str]:
+    matched: set[str] = set()
+    for raw in raw_paths:
+        if not raw:
+            continue
+        rel = rel_posix(raw, root)
+        if (
+            not rel
+            or rel in (".", "..")
+            or rel.startswith("../")
+            or posixpath.isabs(rel)
+        ):
+            continue
+        if Path(rel).suffix.lower() not in extensions:
+            continue
+        if (root / rel).is_file():
+            matched.add(rel)
+    return sorted(matched)
+
+
+def _parse_ceilings_map(raw_ceilings: object, label: str) -> dict[str, int | float]:
+    if not isinstance(raw_ceilings, dict):
+        fail(f"{label} ceilings is not an object")
+    ceilings: dict[str, int | float] = {}
+    for file_path, value in cast(dict[object, object], raw_ceilings).items():
+        if (
+            not isinstance(file_path, str)
+            or not isinstance(value, (int, float))
+            or isinstance(value, bool)
+            or not math.isfinite(value)
+            or value < 0
+        ):
+            fail(f"{label} ceiling for {file_path!r} is invalid")
+        ceilings[file_path] = value
+    return ceilings
+
+
+def load_ceilings(ratchet_path: Path, counter_name: str) -> dict[str, int | float]:
+    try:
+        raw = ratchet_path.read_text(encoding="utf-8")
+    except OSError as error:
+        fail(f"cannot read ratchet file {ratchet_path}: {error}")
+    payload = parse_json(raw, str(ratchet_path))
+    if not isinstance(payload, dict):
+        fail(f"{ratchet_path} is not a JSON object")
+    raw_counters = cast(dict[str, object], payload).get("counters")
+    if not isinstance(raw_counters, list):
+        fail(f"{ratchet_path} missing counters list")
+    for raw_counter in cast(list[object], raw_counters):
+        if not isinstance(raw_counter, dict):
+            continue
+        counter = cast(dict[str, object], raw_counter)
+        if counter.get("name") == counter_name:
+            return _parse_ceilings_map(
+                counter.get("ceilings"), f"{ratchet_path} ({counter_name})"
+            )
+    fail(f"{ratchet_path} missing counter {counter_name!r}")
+
+
+def _format_diagnostic(diag: Diagnostic) -> str:
+    loc = f"{diag.path}:{diag.line}" if diag.line is not None else diag.path
+    if diag.message:
+        return f"  {loc} {diag.code}: {diag.message}"
+    return f"  {loc} {diag.code}"
+
+
+def check_ratchet(
+    linter: str,
+    root: Path,
+    ratchet_path: Path,
+    raw_paths: list[str],
+) -> int:
+    if linter not in RATCHET_COUNTER_NAMES:
+        supported = ", ".join(sorted(RATCHET_COUNTER_NAMES))
+        fail(f"--check-ratchet is only supported for {supported}")
+    targets = filter_target_files(root, raw_paths, RATCHET_LINTER_EXTENSIONS[linter])
+    if not targets:
+        return 0
+    resolved_ratchet = (
+        ratchet_path if ratchet_path.is_absolute() else root / ratchet_path
+    )
+    counter_name = RATCHET_COUNTER_NAMES[linter]
+    ceilings = load_ceilings(resolved_ratchet, counter_name)
+    diagnostics = COLLECTORS[linter](root, targets)
+    target_set = set(targets)
+    by_file: dict[str, list[Diagnostic]] = {}
+    for diag in diagnostics:
+        if diag.path in target_set:
+            by_file.setdefault(diag.path, []).append(diag)
+    failed = False
+    for path in targets:
+        file_diags = by_file.get(path, [])
+        actual = len(file_diags)
+        ceiling = ceilings.get(path, 0)
+        if actual > ceiling:
+            failed = True
+            print(
+                f"ABOVE  {counter_name}: {path} violations={actual} > ceiling {ceiling}",
+                file=sys.stderr,
+            )
+            for diag in file_diags:
+                print(_format_diagnostic(diag), file=sys.stderr)
+    return 1 if failed else 0
+
+
+def _read_null_paths() -> list[str]:
+    raw = sys.stdin.buffer.read()
+    return [
+        entry.decode("utf-8", errors="surrogateescape")
+        for entry in raw.split(b"\0")
+        if entry
+    ]
 
 
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("linter", choices=sorted(MEASURERS))
     parser.add_argument("--root", type=Path, default=Path.cwd())
+    parser.add_argument("--check-ratchet", type=Path, default=None)
+    parser.add_argument("--files", nargs="*", default=[])
+    parser.add_argument("--files-from-null", action="store_true")
     args = parser.parse_args(argv)
     linter = cast(str, args.linter)
     root = cast(Path, args.root).resolve()
+    ratchet_path = cast(Path | None, args.check_ratchet)
+    file_args = cast(list[str], args.files)
+    from_null = cast(bool, args.files_from_null)
+    if ratchet_path is not None:
+        raw_paths = list(file_args)
+        if from_null:
+            raw_paths.extend(_read_null_paths())
+        return check_ratchet(linter, root, ratchet_path, raw_paths)
+    if file_args or from_null:
+        fail("--files and --files-from-null require --check-ratchet")
     counts = MEASURERS[linter](root)
     for path in sorted(counts):
         if counts[path] > 0:

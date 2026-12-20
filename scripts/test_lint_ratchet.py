@@ -3,7 +3,10 @@
 
 from __future__ import annotations
 
+import contextlib
 import importlib.util
+import io
+import json
 import subprocess
 import tempfile
 import unittest
@@ -116,6 +119,395 @@ class LintRatchetTest(unittest.TestCase):
                 counts = lint_ratchet.measure_pyright(root)
             self.assertEqual(counts, {"scripts/x.py": 2, "lib/y.py": 1})
             self.assertIn("--pythonpath", run.call_args.args[0])
+
+
+class CheckRatchetTest(unittest.TestCase):
+    def _write_ratchets(
+        self,
+        root: Path,
+        ruff_ceilings: dict[str, int] | None = None,
+        biome_ceilings: dict[str, int] | None = None,
+    ) -> Path:
+        ratchet_path = root / ".github" / "lint-ratchets.json"
+        ratchet_path.parent.mkdir(parents=True, exist_ok=True)
+        payload = {
+            "break_glass": False,
+            "counters": [
+                {
+                    "name": "ruff-violations",
+                    "command": "python3 scripts/lint-ratchet.py ruff",
+                    "field": "violations",
+                    "goal": "ruff goal",
+                    "ceilings": ruff_ceilings or {},
+                },
+                {
+                    "name": "biome-violations",
+                    "command": "python3 scripts/lint-ratchet.py biome",
+                    "field": "violations",
+                    "goal": "biome goal",
+                    "ceilings": biome_ceilings or {},
+                },
+            ],
+        }
+        ratchet_path.write_text(json.dumps(payload), encoding="utf-8")
+        return ratchet_path
+
+    def _write_ruff_wrapper(self, root: Path) -> Path:
+        wrapper = root / "scripts" / "run-ruff.sh"
+        wrapper.parent.mkdir(parents=True, exist_ok=True)
+        wrapper.write_text("#!/usr/bin/env bash\n", encoding="utf-8")
+        return wrapper
+
+    def _run_main(
+        self,
+        argv: list[str],
+        stdin_bytes: bytes | None = None,
+    ) -> tuple[int, str, str]:
+        stdout = io.StringIO()
+        stderr = io.StringIO()
+        with (
+            contextlib.redirect_stdout(stdout),
+            contextlib.redirect_stderr(stderr),
+        ):
+            if stdin_bytes is not None:
+                fake_stdin = io.TextIOWrapper(io.BytesIO(stdin_bytes), encoding="utf-8")
+                with mock.patch("sys.stdin", fake_stdin):
+                    try:
+                        rc = lint_ratchet.main(argv)
+                    except SystemExit as exc:
+                        rc = exc.code if isinstance(exc.code, int) else 1
+            else:
+                try:
+                    rc = lint_ratchet.main(argv)
+                except SystemExit as exc:
+                    rc = exc.code if isinstance(exc.code, int) else 1
+        return rc, stdout.getvalue(), stderr.getvalue()
+
+    def test_check_ratchet_ruff_new_file_clean_and_violating(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp).resolve()
+            self._write_ruff_wrapper(root)
+            ratchet_path = self._write_ratchets(root)
+            target = root / "scripts" / "fresh.py"
+            target.write_text("x = 1\n", encoding="utf-8")
+
+            clean = subprocess.CompletedProcess([], 0, stdout="[]", stderr="")
+            with mock.patch.object(lint_ratchet, "run_tool", return_value=clean) as run:
+                rc, out, err = self._run_main(
+                    [
+                        "ruff",
+                        "--root",
+                        str(root),
+                        "--check-ratchet",
+                        str(ratchet_path),
+                        "--files",
+                        "scripts/fresh.py",
+                    ]
+                )
+            self.assertEqual((rc, out, err), (0, "", ""))
+            self.assertIn("--force-exclude", run.call_args.args[0])
+            self.assertIn("scripts/fresh.py", run.call_args.args[0])
+
+            violation = json.dumps(
+                [
+                    {
+                        "filename": str(target),
+                        "code": "S603",
+                        "location": {"row": 12, "column": 5},
+                        "message": "`subprocess` call: check for untrusted input",
+                    }
+                ]
+            )
+            bad = subprocess.CompletedProcess([], 1, stdout=violation, stderr="")
+            with mock.patch.object(lint_ratchet, "run_tool", return_value=bad):
+                rc, out, err = self._run_main(
+                    [
+                        "ruff",
+                        "--root",
+                        str(root),
+                        "--check-ratchet",
+                        str(ratchet_path),
+                        "--files",
+                        "scripts/fresh.py",
+                    ]
+                )
+            self.assertEqual(rc, 1)
+            self.assertEqual(out, "")
+            self.assertIn("scripts/fresh.py", err)
+            self.assertIn("violations=1 > ceiling 0", err)
+            self.assertIn("S603", err)
+            self.assertIn(":12", err)
+
+    def test_check_ratchet_ruff_baselined_ceilings(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp).resolve()
+            self._write_ruff_wrapper(root)
+            ratchet_path = self._write_ratchets(
+                root, ruff_ceilings={"scripts/legacy.py": 2}
+            )
+            target = root / "scripts" / "legacy.py"
+            target.write_text("x = 1\n", encoding="utf-8")
+
+            def make_diags(count: int) -> subprocess.CompletedProcess[str]:
+                items = [
+                    {
+                        "filename": "scripts/legacy.py",
+                        "code": f"S60{i}",
+                        "location": {"row": 10 + i, "column": 1},
+                        "message": f"issue {i}",
+                    }
+                    for i in range(count)
+                ]
+                return subprocess.CompletedProcess(
+                    [], 1 if count else 0, stdout=json.dumps(items), stderr=""
+                )
+
+            argv = [
+                "ruff",
+                "--root",
+                str(root),
+                "--check-ratchet",
+                str(ratchet_path),
+                "--files",
+                "scripts/legacy.py",
+            ]
+            with mock.patch.object(
+                lint_ratchet, "run_tool", return_value=make_diags(2)
+            ):
+                rc, _, err = self._run_main(argv)
+            self.assertEqual((rc, err), (0, ""))
+
+            with mock.patch.object(
+                lint_ratchet, "run_tool", return_value=make_diags(1)
+            ):
+                rc, _, err = self._run_main(argv)
+            self.assertEqual((rc, err), (0, ""))
+
+            with mock.patch.object(
+                lint_ratchet, "run_tool", return_value=make_diags(3)
+            ):
+                rc, _, err = self._run_main(argv)
+            self.assertEqual(rc, 1)
+            self.assertIn("violations=3 > ceiling 2", err)
+            self.assertIn("S602", err)
+            self.assertIn(":12", err)
+
+    def test_check_ratchet_ruff_skips_deleted_and_non_matching(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp).resolve()
+            ratchet_path = self._write_ratchets(root)
+            readme = root / "README.md"
+            readme.write_text("# hi\n", encoding="utf-8")
+            with mock.patch.object(lint_ratchet, "run_tool") as run:
+                rc, out, err = self._run_main(
+                    [
+                        "ruff",
+                        "--root",
+                        str(root),
+                        "--check-ratchet",
+                        str(ratchet_path),
+                        "--files",
+                        "README.md",
+                        "scripts/deleted.py",
+                        "scripts/app.mjs",
+                    ]
+                )
+            self.assertEqual((rc, out, err), (0, "", ""))
+            run.assert_not_called()
+
+    def test_check_ratchet_ruff_files_from_null(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp).resolve()
+            self._write_ruff_wrapper(root)
+            ratchet_path = self._write_ratchets(root)
+            target = root / "scripts" / "nul_target.py"
+            target.write_text("x = 1\n", encoding="utf-8")
+            violation = json.dumps(
+                [
+                    {
+                        "filename": "scripts/nul_target.py",
+                        "code": "C901",
+                        "location": {"row": 5, "column": 1},
+                        "message": "too complex",
+                    }
+                ]
+            )
+            bad = subprocess.CompletedProcess([], 1, stdout=violation, stderr="")
+            with mock.patch.object(lint_ratchet, "run_tool", return_value=bad):
+                rc, _, err = self._run_main(
+                    [
+                        "ruff",
+                        "--root",
+                        str(root),
+                        "--check-ratchet",
+                        str(ratchet_path),
+                        "--files-from-null",
+                    ],
+                    stdin_bytes=b"scripts/deleted.py\0scripts/nul_target.py\0README.md\0",
+                )
+            self.assertEqual(rc, 1)
+            self.assertIn("scripts/nul_target.py:5 C901", err)
+
+    def test_check_ratchet_biome_new_baselined_and_skipped(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp).resolve()
+            ratchet_path = self._write_ratchets(
+                root, biome_ceilings={"scripts/legacy.mjs": 2}
+            )
+            (root / "scripts").mkdir(parents=True, exist_ok=True)
+            (root / "scripts" / "fresh.mjs").write_text(
+                "const x = 1;\n", encoding="utf-8"
+            )
+            (root / "scripts" / "legacy.mjs").write_text(
+                "let y = 1;\n", encoding="utf-8"
+            )
+
+            clean = subprocess.CompletedProcess(
+                [], 0, stdout='{"diagnostics": []}', stderr=""
+            )
+            with (
+                mock.patch.object(
+                    lint_ratchet, "resolve_biome", return_value="/usr/bin/biome"
+                ),
+                mock.patch.object(lint_ratchet, "run_tool", return_value=clean) as run,
+            ):
+                rc, out, err = self._run_main(
+                    [
+                        "biome",
+                        "--root",
+                        str(root),
+                        "--check-ratchet",
+                        str(ratchet_path),
+                        "--files",
+                        "scripts/fresh.mjs",
+                    ]
+                )
+            self.assertEqual((rc, out, err), (0, "", ""))
+            self.assertIn("--no-errors-on-unmatched", run.call_args.args[0])
+            self.assertIn("scripts/fresh.mjs", run.call_args.args[0])
+
+            def make_biome(path: str, count: int) -> subprocess.CompletedProcess[str]:
+                diags = [
+                    {
+                        "category": "lint/style/useConst",
+                        "severity": "error",
+                        "message": "Use const instead of let.",
+                        "location": {
+                            "path": path,
+                            "start": {"line": 4 + i, "column": 1},
+                        },
+                    }
+                    for i in range(count)
+                ]
+                return subprocess.CompletedProcess(
+                    [],
+                    1 if count else 0,
+                    stdout=json.dumps({"diagnostics": diags}),
+                    stderr="",
+                )
+
+            with (
+                mock.patch.object(
+                    lint_ratchet, "resolve_biome", return_value="/usr/bin/biome"
+                ),
+                mock.patch.object(
+                    lint_ratchet,
+                    "run_tool",
+                    return_value=make_biome("scripts/fresh.mjs", 1),
+                ),
+            ):
+                rc, _, err = self._run_main(
+                    [
+                        "biome",
+                        "--root",
+                        str(root),
+                        "--check-ratchet",
+                        str(ratchet_path),
+                        "--files",
+                        "scripts/fresh.mjs",
+                    ]
+                )
+            self.assertEqual(rc, 1)
+            self.assertIn("violations=1 > ceiling 0", err)
+            self.assertIn("style/useConst", err)
+            self.assertIn(":4", err)
+
+            legacy_argv = [
+                "biome",
+                "--root",
+                str(root),
+                "--check-ratchet",
+                str(ratchet_path),
+                "--files",
+                "scripts/legacy.mjs",
+            ]
+            for count, want_rc in ((2, 0), (1, 0), (3, 1)):
+                with (
+                    mock.patch.object(
+                        lint_ratchet, "resolve_biome", return_value="/usr/bin/biome"
+                    ),
+                    mock.patch.object(
+                        lint_ratchet,
+                        "run_tool",
+                        return_value=make_biome("scripts/legacy.mjs", count),
+                    ),
+                ):
+                    rc, _, err = self._run_main(legacy_argv)
+                self.assertEqual(rc, want_rc, err)
+
+            with (
+                mock.patch.object(lint_ratchet, "resolve_biome") as resolve,
+                mock.patch.object(lint_ratchet, "run_tool") as run,
+            ):
+                rc, out, err = self._run_main(
+                    [
+                        "biome",
+                        "--root",
+                        str(root),
+                        "--check-ratchet",
+                        str(ratchet_path),
+                        "--files",
+                        "scripts/deleted.mjs",
+                        "scripts/other.py",
+                    ]
+                )
+            self.assertEqual((rc, out, err), (0, "", ""))
+            resolve.assert_not_called()
+            run.assert_not_called()
+
+    def test_check_ratchet_config_and_tool_errors_exit_2(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp).resolve()
+            (root / "scripts").mkdir(parents=True, exist_ok=True)
+            (root / "scripts" / "a.py").write_text("x = 1\n", encoding="utf-8")
+            rc, _, err = self._run_main(
+                [
+                    "ruff",
+                    "--root",
+                    str(root),
+                    "--check-ratchet",
+                    str(root / "missing.json"),
+                    "--files",
+                    "scripts/a.py",
+                ]
+            )
+            self.assertEqual(rc, 2)
+            self.assertIn("lint-ratchet:", err)
+
+            ratchet_path = self._write_ratchets(root)
+            rc, _, err = self._run_main(
+                [
+                    "pyright",
+                    "--root",
+                    str(root),
+                    "--check-ratchet",
+                    str(ratchet_path),
+                    "--files",
+                    "scripts/a.py",
+                ]
+            )
+            self.assertEqual(rc, 2)
+            self.assertIn("lint-ratchet:", err)
 
 
 if __name__ == "__main__":
