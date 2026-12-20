@@ -10,6 +10,7 @@ import sys
 import uuid
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
+from typing import Any
 
 import pytest
 
@@ -104,7 +105,7 @@ def friction_published(tmp_path: Path, *args: str) -> subprocess.CompletedProces
     )
 
 
-def data_of(result: subprocess.CompletedProcess[str]) -> dict:
+def data_of(result: subprocess.CompletedProcess[str]) -> dict[str, Any]:
     return json.loads(result.stdout)["data"]
 
 
@@ -267,7 +268,7 @@ def test_aggregate_groups_next_tools_per_key_and_side():
     assert list(rows[("sub", "denied/hook/g/BLOCKED")]["next_tool"]) == ["Edit"]
 
 
-def load_friction_module():
+def load_friction_module() -> Any:
     import importlib.util
 
     spec = importlib.util.spec_from_file_location(
@@ -606,22 +607,203 @@ def test_cause_maps_events_to_rules(store, tmp_path):
 
 
 def test_cause_hint_names_an_observer_flag_not_an_unmatched_rule():
-    sys.path.insert(0, str(SCRIPTS))
-    import friction as friction_module
-
+    friction_module = load_friction_module()
     assert (
-        friction_module.cause_hint("denied", "observer", set(), [], False) == "observer"
+        friction_module.cause_hint({"kind": "denied", "cause": "observer"}, [])
+        == "observer"
     )
 
 
 def test_cause_hint_names_a_cancelled_call_a_person_interruption():
-    sys.path.insert(0, str(SCRIPTS))
-    import friction as friction_module
-
+    friction_module = load_friction_module()
     assert (
-        friction_module.cause_hint("denied", "cancelled", set(), [], False)
+        friction_module.cause_hint({"kind": "denied", "cause": "cancelled"}, [])
         == "person-interrupted"
     )
+
+
+@pytest.mark.parametrize(
+    ("reason_code", "flags", "matched", "expected"),
+    [
+        ("hook:PreToolUse", ["cd-prefix"], [], "hook-ask"),
+        ("hook:PermissionRequest", [], [{"kind": "allow"}], "hook-ask"),
+        ("safetyCheck", ["compound"], [], "safety-check"),
+        ("workingDir", [], [], "outside-working-dirs"),
+        ("classifier:ask", [], [], "classifier-ask"),
+        ("rule:ask", [], [], "ask-rule"),
+        (None, ["cd-prefix"], [], "shape-defeats-prefix-rules"),
+        (None, [], [], "no-allow-rule"),
+        (None, [], [{"kind": "allow"}], "allow-rule-now-matches"),
+        (None, [], [{"kind": "ask"}], "ask-rule"),
+    ],
+)
+def test_cause_hint_classifies_prompt_approved_reason_codes(
+    reason_code: str | None,
+    flags: list[str],
+    matched: list[dict[str, Any]],
+    expected: str,
+) -> None:
+    friction_module = load_friction_module()
+    event: dict[str, Any] = {"kind": "prompt-approved", "flags": flags}
+    assert (
+        friction_module.cause_hint(event, matched, reason_code=reason_code) == expected
+    )
+
+
+def test_cause_groups_hook_ask_prompts_by_asking_hook_name(tmp_path: Path) -> None:
+    mined = tmp_path / "friction.json"
+    mined.write_text(
+        json.dumps(
+            {
+                "schema": "audit-friction.mine/v1",
+                "data": {
+                    "events": [
+                        {
+                            "session_id": "s1",
+                            "side": "main",
+                            "kind": "prompt-approved",
+                            "tool": "Bash",
+                            "shape": "git push",
+                            "flags": ["cd-prefix"],
+                            "reason_code": "hook:PreToolUse",
+                            "hook": "guardrails",
+                        },
+                        {
+                            "session_id": "s2",
+                            "side": "main",
+                            "kind": "prompt-approved",
+                            "tool": "Bash",
+                            "shape": "git push",
+                            "flags": ["cd-prefix"],
+                            "reason_code": "hook:PreToolUse",
+                            "hook": "disk-hygiene",
+                        },
+                        {
+                            "session_id": "s3",
+                            "side": "main",
+                            "kind": "prompt-approved",
+                            "tool": "Bash",
+                            "shape": "git push",
+                            "flags": ["cd-prefix"],
+                        },
+                    ]
+                },
+            }
+        ),
+        encoding="utf-8",
+    )
+    result = friction("cause", "--friction", str(mined))
+    assert result.returncode == 1, result.stdout + result.stderr
+    groups: list[dict[str, Any]] = data_of(result)["groups"]
+    got = {(g["hint"], g["reason_or_hook"], g["count"]) for g in groups}
+    assert got == {
+        ("hook-ask", "guardrails", 1),
+        ("hook-ask", "disk-hygiene", 1),
+        ("shape-defeats-prefix-rules", None, 1),
+    }
+
+
+def test_aggregate_sums_rate_limit_stops_beside_usage_limit_notices() -> None:
+    module = load_friction_module()
+    records: list[dict[str, Any]] = [
+        {
+            "session_id": "s1",
+            "rate_limit": {
+                "types": {"five_hour": 2, "seven_day": 1},
+                "usage_limit_notices": 1,
+            },
+        },
+        {"session_id": "s2"},
+    ]
+    perf: dict[str, int] = module.aggregate(records)["perf"]
+    assert perf["rate_limit_stops"] == 3
+    assert perf["usage_limit_notices"] == 1
+
+
+def test_mine_by_start_partitions_adjacent_windows_without_double_counting(
+    tmp_path: Path,
+) -> None:
+    data_dir = tmp_path / "data"
+    proj_dir = data_dir / "audit-sessions" / "store" / "v2" / "local" / "p-demo"
+    proj_dir.mkdir(parents=True)
+    for sid, start, end in (
+        ("s-span", "2026-09-07T23:00:00Z", "2026-09-08T01:00:00Z"),
+        ("s-boundary", "2026-09-08T00:00:00Z", "2026-09-08T00:30:00Z"),
+        ("s-nostart", None, "2026-09-08T02:00:00Z"),
+    ):
+        (proj_dir / f"{sid}.json").write_text(
+            json.dumps(
+                {
+                    "schema": "session-record/v2",
+                    "session_id": sid,
+                    "time": {"start": start, "end": end, "active_s": 600},
+                    "friction": {
+                        "counts": {"main": {"prompt-approved": 1}},
+                        "events": [
+                            {
+                                "kind": "prompt-approved",
+                                "side": "main",
+                                "tool": "Bash",
+                                "shape": "npm test",
+                                "flags": [],
+                            }
+                        ],
+                    },
+                }
+            ),
+            encoding="utf-8",
+        )
+    w1_default = data_of(
+        friction(
+            "mine",
+            "--data-dir",
+            str(data_dir),
+            "--since",
+            "2026-09-01",
+            "--until",
+            "2026-09-07",
+        )
+    )
+    w2_default = data_of(
+        friction(
+            "mine",
+            "--data-dir",
+            str(data_dir),
+            "--since",
+            "2026-09-08",
+            "--until",
+            "2026-09-14",
+        )
+    )
+    assert (w1_default["sessions"], w2_default["sessions"]) == (2, 3)
+
+    w1_by_start = data_of(
+        friction(
+            "mine",
+            "--data-dir",
+            str(data_dir),
+            "--since",
+            "2026-09-01",
+            "--until",
+            "2026-09-07",
+            "--by-start",
+        )
+    )
+    w2_by_start = data_of(
+        friction(
+            "mine",
+            "--data-dir",
+            str(data_dir),
+            "--since",
+            "2026-09-08",
+            "--until",
+            "2026-09-14",
+            "--by-start",
+        )
+    )
+    assert (w1_by_start["sessions"], w2_by_start["sessions"]) == (1, 1)
+    assert [e["session_id"] for e in w1_by_start["events"]] == ["s-span"]
+    assert [e["session_id"] for e in w2_by_start["events"]] == ["s-boundary"]
 
 
 def test_cause_without_merge_input_warns(store, tmp_path):

@@ -41,10 +41,12 @@ collector to store apart from the record under a longer retention. Stdlib only; 
 
 from __future__ import annotations
 
+import json
 import posixpath
 import re
 from collections import Counter
 from datetime import datetime, timezone
+from typing import Any, cast
 
 import transcript_reader
 from transcript_values import AUTOMATED_ENTRYPOINTS, epoch
@@ -141,9 +143,50 @@ SCRUBBED_FIELDS = (
     "agent",
     "source",
     "reason_type",
+    "reason_code",
     "next_tool",
     "tool_use_id",
 )
+
+
+def _attachment_asked(attachment: dict[str, Any]) -> bool:
+    for field in ("stdout", "content"):
+        raw = attachment.get(field)
+        if not isinstance(raw, str) or "ask" not in raw:
+            continue
+        start = raw.find("{")
+        if start == -1:
+            continue
+        try:
+            parsed: Any = json.loads(raw[start:])
+        except ValueError:
+            continue
+        if not isinstance(parsed, dict):
+            continue
+        parsed_map = cast(dict[str, Any], parsed)
+        specific = parsed_map.get("hookSpecificOutput")
+        if (
+            isinstance(specific, dict)
+            and cast(dict[str, Any], specific).get("permissionDecision") == "ask"
+        ):
+            return True
+        if parsed_map.get("decision") == "ask":
+            return True
+    return False
+
+
+def _attachment_hook_name(attachment: dict[str, Any]) -> str | None:
+    for field in ("stdout", "content"):
+        raw = attachment.get(field)
+        if isinstance(raw, str):
+            plugin = transcript_reader.HOOK_PLUGIN_RE.search(raw)
+            if plugin:
+                return plugin.group(1)
+    for field in ("command", "hookName"):
+        raw = attachment.get(field)
+        if isinstance(raw, str) and raw.strip():
+            return raw.strip()
+    return None
 
 
 def _errored(record: dict) -> bool:
@@ -313,6 +356,7 @@ class FrictionScan:
         self.perf = Counter(dict.fromkeys(PERF_COUNTS, 0))
         self.max_tool_wait_s = 0.0
         self.logged: list[tuple[dict, dict]] = []
+        self.pre_tool_hooks: dict[str, list[tuple[str, bool]]] = {}
 
     def start_file(
         self, side: str, agent: str | None, workflow: str | None = None
@@ -364,6 +408,8 @@ class FrictionScan:
             self._assistant(record, ts)
         elif kind == "user":
             self._user(record, ts)
+        elif kind == "attachment":
+            self._attachment(record)
         elif kind == "system" and record.get("subtype") == "agents_killed":
             self._event("interrupt", ts)
         elif kind == "result":
@@ -404,6 +450,46 @@ class FrictionScan:
                         },
                     )
                 )
+
+    def _attachment(self, record: dict[str, Any]) -> None:
+        attachment: Any = record.get("attachment")
+        if not isinstance(attachment, dict):
+            return
+        att = cast(dict[str, Any], attachment)
+        if att.get("type") not in ("hook_success", "hook_non_blocking_error"):
+            return
+        use_id = att.get("toolUseID")
+        if not isinstance(use_id, str) or not use_id:
+            return
+        hook_event = att.get("hookEvent")
+        hook_name = att.get("hookName")
+        is_pre = hook_event == "PreToolUse" or (
+            isinstance(hook_name, str) and hook_name.startswith("PreToolUse")
+        )
+        if not is_pre:
+            return
+        name = _attachment_hook_name(att)
+        if name:
+            self.pre_tool_hooks.setdefault(use_id, []).append(
+                (name, _attachment_asked(att))
+            )
+
+    def _asking_hook(
+        self, use_id: str, decision: object, reason_code: str | None
+    ) -> str | None:
+        if not reason_code or not reason_code.startswith("hook"):
+            return None
+        if isinstance(decision, dict):
+            dec = cast(dict[str, Any], decision)
+            for field in ("hook", "hookName"):
+                value = dec.get(field)
+                if isinstance(value, str) and value.strip():
+                    return value.strip()
+        hooks = self.pre_tool_hooks.get(use_id, ())
+        for name, asked in hooks:
+            if asked:
+                return name
+        return hooks[0][0] if len(hooks) == 1 else None
 
     def _assistant(self, record: dict, ts: float | None) -> None:
         message = record.get("message")
@@ -572,6 +658,8 @@ class FrictionScan:
             and permission["reason_type"] != "rule"
             and self._first(use_id, "prompt-approved")
         ):
+            reason_code = code if isinstance(code, str) else None
+            hook = self._asking_hook(use_id, decision, reason_code)
             event = self._event(
                 "prompt-approved",
                 ts,
@@ -581,6 +669,8 @@ class FrictionScan:
                 flags=flags,
                 target=target,
                 source=permission["source"],
+                **({"reason_code": reason_code} if reason_code else {}),
+                **({"hook": hook} if hook else {}),
             )
             self.logged.append((event, extras))
 

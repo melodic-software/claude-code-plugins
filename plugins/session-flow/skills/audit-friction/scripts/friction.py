@@ -2,7 +2,7 @@
 # -*- coding: utf-8 -*-
 """Deterministic steps of /session-flow:audit-friction, over the audit-sessions store.
 
-    friction.py mine --data-dir D [--since YYYY-MM-DD] [--until YYYY-MM-DD] [--days N] [--project TEXT]
+    friction.py mine --data-dir D [--since YYYY-MM-DD] [--until YYYY-MM-DD] [--days N] [--by-start] [--project TEXT]
                      [--session ID ...] [--source DIR ...] [--save-baseline] [--out FILE] [--format json|md]
                      [--retention-days N] [--excerpt-chars N] [--excerpt-words N] [--lock-name NAME]
     friction.py cause --friction FILE [--merge FILE] [--out FILE] [--format json|md]
@@ -44,7 +44,7 @@ from collections import Counter, defaultdict
 from collections.abc import Callable
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
-from typing import Any
+from typing import Any, NamedTuple
 
 SKILL_DIR = Path(__file__).resolve().parents[1]
 COLLECTOR = SKILL_DIR.parents[1] / "scripts"
@@ -87,6 +87,21 @@ RULE_SPEC = re.compile(r"^([\w*.-]+)(?:\((.*)\))?$", re.S)
 SHAPE_FLAGS_MISS = frozenset(
     {"cd-prefix", "env-prefix", "compound", "substitution", "heredoc", "multiline"}
 )
+PROMPT_REASON_HINTS = (
+    ("hook", "hook-ask"),
+    ("safetyCheck", "safety-check"),
+    ("workingDir", "outside-working-dirs"),
+    ("classifier", "classifier-ask"),
+    ("rule", "ask-rule"),
+)
+
+
+class SelectionWindow(NamedTuple):
+    since: float
+    until: float
+    project: str | None = None
+    sessions: frozenset[str] | set[str] = frozenset()
+    by_start: bool = False
 
 
 def unpublished(text: str) -> str:
@@ -175,22 +190,25 @@ def stored_roots(records: list[dict], skip: set[str]) -> list[dict]:
     ]
 
 
-def selected(
-    record: dict, since: float, until: float, project: str | None, sessions: set[str]
-) -> bool:
-    if sessions and record.get("session_id") not in sessions:
+def selected(record: dict[str, Any], window: SelectionWindow) -> bool:
+    if window.sessions and record.get("session_id") not in window.sessions:
         return False
-    block = record.get("time")
-    if not isinstance(block, dict):
-        block = {}
+    raw_block: Any = record.get("time")
+    block: dict[str, Any] = raw_block if isinstance(raw_block, dict) else {}
     start, end = _ts(block.get("start")), _ts(block.get("end"))
-    if end is None or end < since or (start is not None and start >= until):
+    if (
+        end is None
+        or end < window.since
+        or (start is not None and start >= window.until)
+    ):
         return False
-    if project:
+    if window.by_start and (start is None or start < window.since):
+        return False
+    if window.project:
         haystack = " ".join(
             str(record.get(k) or "") for k in ("repo_identity", "cwd")
         ).lower()
-        return project.lower() in haystack
+        return window.project.lower() in haystack
     return True
 
 
@@ -218,9 +236,10 @@ def aggregate(records: list[dict]) -> dict:
         friction = record.get("friction")
         active_s += (record.get("time") or {}).get("active_s") or 0
         turns += (record.get("human") or {}).get("turns") or 0
-        perf["usage_limit_notices"] += (record.get("rate_limit") or {}).get(
-            "usage_limit_notices"
-        ) or 0
+        rate_limit: dict[str, Any] = record.get("rate_limit") or {}
+        perf["usage_limit_notices"] += rate_limit.get("usage_limit_notices") or 0
+        rate_limit_types: dict[str, int] = rate_limit.get("types") or {}
+        perf["rate_limit_stops"] += sum(rate_limit_types.values())
         stop_hooks = record.get("stop_hooks") or {}
         perf["stop_hook_wait_ms"] += stop_hooks.get("wait_ms_total") or 0
         perf["stop_hook_ms"] += stop_hooks.get("ms_total") or 0
@@ -429,16 +448,20 @@ def cmd_mine(args: argparse.Namespace, md_out: Callable[[str], str]) -> int:
         if s["status"] != "error"
     ]
     wanted: set[str] = set(args.session or ())
-    chosen = [
-        r
-        for r in records
-        if selected(r, since.timestamp(), until.timestamp(), args.project, wanted)
-    ]
+    window_filter = SelectionWindow(
+        since.timestamp(),
+        until.timestamp(),
+        args.project,
+        wanted,
+        bool(args.by_start),
+    )
+    chosen = [r for r in records if selected(r, window_filter)]
     unmined = sum(1 for r in chosen if not isinstance(r.get("friction"), dict))
     data = {
         "window": {
             "since": since.strftime("%Y-%m-%d"),
             "until": (until - timedelta(seconds=1)).strftime("%Y-%m-%d"),
+            "by_start": bool(args.by_start),
             "project": args.project,
             "sessions_filter": sorted(wanted),
         },
@@ -525,24 +548,31 @@ def rule_matches(rule: dict, tool: str | None, text: str | None) -> bool:
     return fnmatch.fnmatchcase(text, spec)
 
 
+def _prompt_cause_hint(
+    flags: set[str], kinds: set[str], reason_code: str | None
+) -> str:
+    if isinstance(reason_code, str) and reason_code:
+        for prefix, hint in PROMPT_REASON_HINTS:
+            if reason_code.startswith(prefix):
+                return hint
+    if "ask" in kinds:
+        return "ask-rule"
+    if "allow" in kinds:
+        return "allow-rule-now-matches"
+    return "shape-defeats-prefix-rules" if flags & SHAPE_FLAGS_MISS else "no-allow-rule"
+
+
 def cause_hint(
-    kind: str,
-    cause: str | None,
-    flags: set[str],
+    event: dict[str, Any],
     matched: list[dict[str, Any]],
-    no_host: bool,
+    reason_code: str | None = None,
 ) -> str:
     kinds = {m["kind"] for m in matched}
-    if kind == "prompt-approved":
-        if "ask" in kinds:
-            return "ask-rule"
-        if "allow" in kinds:
-            return "allow-rule-now-matches"
-        return (
-            "shape-defeats-prefix-rules"
-            if flags & SHAPE_FLAGS_MISS
-            else "no-allow-rule"
-        )
+    if event["kind"] == "prompt-approved":
+        code = reason_code if reason_code is not None else event.get("reason_code")
+        flags = set(event.get("flags") or ())
+        return _prompt_cause_hint(flags, kinds, code)
+    cause = event.get("cause")
     if cause in ("classifier", "hook", "observer"):
         return cause
     if cause == "user-rejected":
@@ -552,7 +582,11 @@ def cause_hint(
     if "deny" in kinds:
         return "deny-rule"
     if "ask" in kinds:
-        return "ask-without-prompt-host" if no_host else "ask-rule"
+        return (
+            "ask-without-prompt-host"
+            if bool(event.get("no_prompt_host"))
+            else "ask-rule"
+        )
     return "rule-unmatched"
 
 
@@ -573,17 +607,16 @@ def cmd_cause(args: argparse.Namespace, md_out: Callable[[str], str]) -> int:
         text = event.get("excerpt") or event.get("shape")
         matched = [r for r in rules if rule_matches(r, event.get("tool"), text)]
         flags = set(event.get("flags") or [])
-        hint = cause_hint(
-            event["kind"],
-            event.get("cause"),
-            flags,
-            matched,
-            bool(event.get("no_prompt_host")),
+        hint = cause_hint(event, matched, reason_code=event.get("reason_code"))
+        reason_or_hook = (
+            event.get("hook")
+            if event.get("cause") == "hook" or hint == "hook-ask"
+            else event.get("reason")
         )
         key = (
             event["kind"],
             event.get("cause"),
-            event.get("reason") if event.get("cause") != "hook" else event.get("hook"),
+            reason_or_hook,
             event.get("tool"),
             event.get("shape"),
             hint,
@@ -813,6 +846,11 @@ def main(argv: list[str] | None = None) -> int:
     mine.add_argument("--since")
     mine.add_argument("--until")
     mine.add_argument("--days", type=census._positive, default=7)
+    mine.add_argument(
+        "--by-start",
+        action="store_true",
+        help="keep only sessions whose start timestamp falls within the window",
+    )
     mine.add_argument("--project")
     mine.add_argument("--session", nargs="+", action="extend")
     mine.add_argument("--source", nargs="+", action="extend")
