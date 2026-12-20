@@ -63,6 +63,7 @@ import re
 import subprocess
 import sys
 from collections import Counter
+from typing import Any
 
 import pathfix
 
@@ -89,7 +90,8 @@ def resolve(value: str) -> pathlib.Path:
 def resolve_token(name: str, bindings: dict[str, object]) -> object:
     if name.startswith("var:"):
         variables = bindings.get("__vars__")
-        assert isinstance(variables, dict)
+        if not isinstance(variables, dict):
+            raise HarnessError("internal error: config `vars` must be an object")
         key = name[4:]
         if key not in variables:
             raise HarnessError(
@@ -207,6 +209,138 @@ def run_one(argv: list[str], stdin: str | None, timeout: int) -> tuple[int, str,
     return completed.returncode, completed.stdout, completed.stderr
 
 
+def _load_differential_config(
+    raw_config: str,
+) -> tuple[
+    dict[str, Any],
+    list[Any],
+    dict[str, list[object]],
+    dict[str, Any],
+    Any,
+    int,
+]:
+    config_path = resolve(raw_config)
+    if not config_path.is_file():
+        raise HarnessError(pathfix.spellings_message("the config", raw_config))
+    try:
+        config: dict[str, Any] = json.loads(config_path.read_text(encoding="utf-8"))
+    except json.JSONDecodeError as error:
+        raise HarnessError(f"{config_path} is not valid JSON: {error}") from None
+    argv_template: Any = config.get("argv")
+    if not isinstance(argv_template, list) or not argv_template:
+        raise HarnessError("config `argv` must be a non-empty list")
+    raw_matrix: dict[str, Any] = config.get("matrix") or {}
+    matrix: dict[str, list[object]] = {}
+    for dimension, values in raw_matrix.items():
+        if not isinstance(values, list) or not values:
+            raise HarnessError(
+                f"matrix dimension {dimension!r} must be a non-empty list"
+            )
+        matrix[dimension] = values
+    variables: dict[str, Any] = config.get("vars") or {}
+    stdin_template: Any = config.get("stdin_json")
+    timeout = int(config.get("timeout", 120))
+    return config, argv_template, matrix, variables, stdin_template, timeout
+
+
+def _build_corpus(
+    config: dict[str, Any], harvest_from: str | None, limit: int
+) -> list[str]:
+    corpus: list[str] = []
+    if harvest_from:
+        harvest: Any = config.get("harvest") or {}
+        if not isinstance(harvest, dict):
+            raise HarnessError("config `harvest` must be an object")
+        helpers: set[str] = {str(h) for h in (harvest.get("helpers") or [])}
+        if not helpers:
+            raise HarnessError(
+                "--harvest-from was given but config `harvest.helpers` is empty, so the "
+                "harvest would silently contribute nothing."
+            )
+        suite_path = resolve(harvest_from)
+        if not suite_path.is_file():
+            raise HarnessError(
+                pathfix.spellings_message("the harvest suite", harvest_from)
+            )
+        harvested = harvest_from_suite(
+            suite_path, helpers, int(harvest.get("arg_index", 0))
+        )
+        if not harvested:
+            raise HarnessError(
+                f"--harvest-from {harvest_from} yielded no literals for helpers "
+                f"{sorted(helpers)}. An empty harvest that passed would claim coverage "
+                f"the corpus does not have."
+            )
+        corpus.extend(harvested)
+    raw_corpus: Any = config.get("corpus") or []
+    if isinstance(raw_corpus, list):
+        corpus.extend(str(item) for item in raw_corpus)
+    corpus = list(dict.fromkeys(corpus))
+    if not corpus:
+        raise HarnessError("the corpus is empty; there is nothing to compare")
+    return corpus[:limit] if limit > 0 else corpus
+
+
+def _report_differential_results(
+    counts: tuple[int, int, int, int],
+    results: dict[str, list[tuple[int, str]]],
+    disclosures: list[str],
+    mismatches: list[str],
+) -> int:
+    n_corpus, n_combos, checked, stderr_differences = counts
+    distinct = {label: len(set(rows)) for label, rows in results.items()}
+    codes = {
+        label: dict(Counter(code for code, _ in rows))
+        for label, rows in results.items()
+    }
+
+    print(f"corpus items         : {n_corpus}")
+    print(f"matrix combinations  : {n_combos}")
+    print(f"invocations compared : {checked} (x2 arms = {checked * 2} runs)")
+    print(
+        f"distinct results     : baseline={distinct['baseline']} candidate={distinct['candidate']}"
+    )
+    print(
+        f"exit codes           : baseline={codes['baseline']} candidate={codes['candidate']}"
+    )
+
+    never_exercised = all(
+        not out and code != 0 for rows in results.values() for code, out in rows
+    ) and distinct == {"baseline": 1, "candidate": 1}
+    if never_exercised:
+        raise HarnessError(
+            "every invocation in BOTH arms produced empty stdout and the same non-zero exit "
+            "code. That is not parity, it is a harness that never exercised the subject, and "
+            "it is the shape that reads as a clean, confident, wrong verdict."
+        )
+
+    if disclosures:
+        print(f"\nSELF-DISCLOSURE: {len(disclosures)}")
+        for entry in disclosures[:10]:
+            print(entry)
+        raise HarnessError(
+            "an arm printed its own path, so byte-identical stdout is not a valid bar here: "
+            "the arms can differ purely by living at different paths. Place the two copies in "
+            "one directory, or normalize the disclosed path, then re-run."
+        )
+
+    if mismatches:
+        print(f"\nMISMATCHES: {len(mismatches)}")
+        for entry in mismatches:
+            print(entry)
+        return 1
+
+    print("\nPARITY: byte-identical stdout and exit code on every invocation.")
+    if stderr_differences:
+        print(
+            f"SCOPE: stderr differed on {stderr_differences} of {checked} invocations and is "
+            f"NOT part of the parity bar. Diagnostics carry timings and paths that two copies "
+            f"legitimately differ on. This verdict covers stdout and the exit code; if stderr "
+            f"is behavior for this subject, it is UNVERIFIED here."
+        )
+    return 0
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--baseline", required=True)
@@ -233,56 +367,10 @@ def main() -> int:
             f"comparison it never made."
         )
 
-    config_path = resolve(args.config)
-    if not config_path.is_file():
-        raise HarnessError(pathfix.spellings_message("the config", args.config))
-    try:
-        config = json.loads(config_path.read_text(encoding="utf-8"))
-    except json.JSONDecodeError as error:
-        raise HarnessError(f"{config_path} is not valid JSON: {error}") from None
-    argv_template = config.get("argv")
-    if not isinstance(argv_template, list) or not argv_template:
-        raise HarnessError("config `argv` must be a non-empty list")
-    matrix: dict[str, list[object]] = config.get("matrix") or {}
-    for dimension, values in matrix.items():
-        if not isinstance(values, list) or not values:
-            raise HarnessError(
-                f"matrix dimension {dimension!r} must be a non-empty list"
-            )
-    variables = config.get("vars") or {}
-    stdin_template = config.get("stdin_json")
-    timeout = int(config.get("timeout", 120))
-
-    corpus: list[str] = []
-    if args.harvest_from:
-        harvest = config.get("harvest") or {}
-        helpers = set(harvest.get("helpers") or [])
-        if not helpers:
-            raise HarnessError(
-                "--harvest-from was given but config `harvest.helpers` is empty, so the "
-                "harvest would silently contribute nothing."
-            )
-        suite_path = resolve(args.harvest_from)
-        if not suite_path.is_file():
-            raise HarnessError(
-                pathfix.spellings_message("the harvest suite", args.harvest_from)
-            )
-        harvested = harvest_from_suite(
-            suite_path, helpers, int(harvest.get("arg_index", 0))
-        )
-        if not harvested:
-            raise HarnessError(
-                f"--harvest-from {args.harvest_from} yielded no literals for helpers "
-                f"{sorted(helpers)}. An empty harvest that passed would claim coverage "
-                f"the corpus does not have."
-            )
-        corpus.extend(harvested)
-    corpus.extend(config.get("corpus") or [])
-    corpus = list(dict.fromkeys(corpus))
-    if not corpus:
-        raise HarnessError("the corpus is empty; there is nothing to compare")
-    if args.limit > 0:
-        corpus = corpus[: args.limit]
+    config, argv_template, matrix, variables, stdin_template, timeout = (
+        _load_differential_config(args.config)
+    )
+    corpus = _build_corpus(config, args.harvest_from, args.limit)
 
     dimensions = sorted(matrix)
     combinations = [
@@ -349,57 +437,12 @@ def main() -> int:
                     f"    candidate rc={cand_code} out={cand_out.strip()!r}"
                 )
 
-    distinct = {label: len(set(rows)) for label, rows in results.items()}
-    codes = {
-        label: dict(Counter(code for code, _ in rows))
-        for label, rows in results.items()
-    }
-
-    print(f"corpus items         : {len(corpus)}")
-    print(f"matrix combinations  : {len(combinations)}")
-    print(f"invocations compared : {checked} (x2 arms = {checked * 2} runs)")
-    print(
-        f"distinct results     : baseline={distinct['baseline']} candidate={distinct['candidate']}"
+    return _report_differential_results(
+        (len(corpus), len(combinations), checked, stderr_differences),
+        results,
+        disclosures,
+        mismatches,
     )
-    print(
-        f"exit codes           : baseline={codes['baseline']} candidate={codes['candidate']}"
-    )
-
-    never_exercised = all(
-        not out and code != 0 for rows in results.values() for code, out in rows
-    ) and distinct == {"baseline": 1, "candidate": 1}
-    if never_exercised:
-        raise HarnessError(
-            "every invocation in BOTH arms produced empty stdout and the same non-zero exit "
-            "code. That is not parity, it is a harness that never exercised the subject, and "
-            "it is the shape that reads as a clean, confident, wrong verdict."
-        )
-
-    if disclosures:
-        print(f"\nSELF-DISCLOSURE: {len(disclosures)}")
-        for entry in disclosures[:10]:
-            print(entry)
-        raise HarnessError(
-            "an arm printed its own path, so byte-identical stdout is not a valid bar here: "
-            "the arms can differ purely by living at different paths. Place the two copies in "
-            "one directory, or normalize the disclosed path, then re-run."
-        )
-
-    if mismatches:
-        print(f"\nMISMATCHES: {len(mismatches)}")
-        for entry in mismatches:
-            print(entry)
-        return 1
-
-    print("\nPARITY: byte-identical stdout and exit code on every invocation.")
-    if stderr_differences:
-        print(
-            f"SCOPE: stderr differed on {stderr_differences} of {checked} invocations and is "
-            f"NOT part of the parity bar. Diagnostics carry timings and paths that two copies "
-            f"legitimately differ on. This verdict covers stdout and the exit code; if stderr "
-            f"is behavior for this subject, it is UNVERIFIED here."
-        )
-    return 0
 
 
 if __name__ == "__main__":

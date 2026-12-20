@@ -64,8 +64,9 @@ import sys
 import time
 from collections import Counter, defaultdict
 from concurrent.futures import ThreadPoolExecutor
-from functools import lru_cache
+from functools import cache
 from pathlib import Path
+from typing import Any
 
 EXIT_NOT_GIT = 1
 EXIT_USAGE = 2
@@ -77,16 +78,36 @@ ADMIN = re.compile(
 )
 CENSUS = Path(__file__).with_name("comment-census.py")
 CODE_EXTS_FILE = Path(__file__).with_name("code-extensions.txt")
-FAN_IN_EXTS = frozenset("sh py ts tsx js mjs cs yml yaml toml json md ps1".split())
+FAN_IN_EXTS = frozenset(
+    [
+        "sh",
+        "py",
+        "ts",
+        "tsx",
+        "js",
+        "mjs",
+        "cs",
+        "yml",
+        "yaml",
+        "toml",
+        "json",
+        "md",
+        "ps1",
+    ]
+)
 FAN_IN_GLOBS = [f"*.{e}" for e in sorted(FAN_IN_EXTS)]
 _SIMPLE_DOTTED_RE = re.compile(r"^[A-Za-z0-9_][A-Za-z0-9_.-]*\.[A-Za-z0-9_]+$")
 _ERE_META_RE = re.compile(r"([.^$*+?{}\[\]\\|()])")
 _SEP_RE = re.compile(r"[.-]")
 
 
+def _git_bin() -> str:
+    return shutil.which("git") or "git"
+
+
 def git(*args: str, input: str | None = None) -> str:
-    return subprocess.run(
-        ["git", *args], input=input, capture_output=True, text=True, check=False
+    return subprocess.run(  # noqa: S603
+        [_git_bin(), *args], input=input, capture_output=True, text=True, check=False
     ).stdout
 
 
@@ -125,7 +146,7 @@ def generated_paths(paths: list[str]) -> set[str]:
 
 def census_records() -> tuple[dict[str, dict], dict]:
     if shutil.which("scc") is not None:
-        proc = subprocess.run(
+        proc = subprocess.run(  # noqa: S603
             [
                 sys.executable,
                 str(CENSUS),
@@ -143,10 +164,8 @@ def census_records() -> tuple[dict[str, dict], dict]:
         if proc.returncode == 0:
             rep = json.loads(proc.stdout)
             if not rep["files"] or rep["sources"].get("lines") == "scc":
-                return {os.path.normpath(r["path"]): r for r in rep["files"]}, rep[
-                    "sources"
-                ]
-    proc = subprocess.run(
+                return {str(Path(r["path"])): r for r in rep["files"]}, rep["sources"]
+    proc = subprocess.run(  # noqa: S603
         [sys.executable, str(CENSUS), ".", "--json", "--top", "0"],
         capture_output=True,
         text=True,
@@ -156,7 +175,7 @@ def census_records() -> tuple[dict[str, dict], dict]:
         print(proc.stderr, file=sys.stderr, end="")
         raise SystemExit(proc.returncode)
     rep = json.loads(proc.stdout)
-    return {os.path.normpath(r["path"]): r for r in rep["files"]}, rep["sources"]
+    return {str(Path(r["path"])): r for r in rep["files"]}, rep["sources"]
 
 
 def _parse_numstat(
@@ -181,10 +200,29 @@ def _parse_numstat(
         parts = line.split("\t")
         if len(parts) != 3 or parts[0] == "-":
             continue
-        added, deleted, path = int(parts[0]), int(parts[1]), os.path.normpath(parts[2])
+        added, deleted, path = int(parts[0]), int(parts[1]), str(Path(parts[2]))
         weighted[path] += w * (added + deleted)
         raw[path] += added + deleted
         authors[path][author] += 1
+    return weighted, raw, authors
+
+
+def _merge_numstat_chunks(
+    chunks: list[str], half_life_days: float, now: float
+) -> tuple[dict[str, float], dict[str, float], dict[str, dict[str, int]]]:
+    weighted: dict[str, float] = defaultdict(float)
+    raw: dict[str, float] = defaultdict(float)
+    authors: dict[str, dict[str, int]] = defaultdict(lambda: defaultdict(int))
+    for chunk_log in chunks:
+        cw, cr, ca = _parse_numstat(chunk_log, half_life_days, now)
+        for p, val in cw.items():
+            weighted[p] += val
+        for p, val in cr.items():
+            raw[p] += val
+        for p, auth_map in ca.items():
+            dest = authors[p]
+            for a, cnt in auth_map.items():
+                dest[a] += cnt
     return weighted, raw, authors
 
 
@@ -212,7 +250,7 @@ def churn_inputs(
         return {}, {}, {}
 
     base_cmd = [
-        "git",
+        _git_bin(),
         "diff-tree",
         "-r",
         "--stdin",
@@ -227,7 +265,7 @@ def churn_inputs(
         base_cmd.extend(["--", *pathspecs])
 
     def run_slice(commit_slice: list[str]) -> str:
-        return subprocess.run(
+        return subprocess.run(  # noqa: S603
             base_cmd,
             input="\n".join(commit_slice) + "\n",
             capture_output=True,
@@ -240,21 +278,9 @@ def churn_inputs(
 
     workers = min(8, os.cpu_count() or 4)
     slices = [revs[i::workers] for i in range(workers) if revs[i::workers]]
-    weighted: dict[str, float] = defaultdict(float)
-    raw: dict[str, float] = defaultdict(float)
-    authors: dict[str, dict[str, int]] = defaultdict(lambda: defaultdict(int))
     with ThreadPoolExecutor(max_workers=len(slices)) as pool:
-        for chunk_log in pool.map(run_slice, slices):
-            cw, cr, ca = _parse_numstat(chunk_log, half_life_days, now)
-            for p, val in cw.items():
-                weighted[p] += val
-            for p, val in cr.items():
-                raw[p] += val
-            for p, auth_map in ca.items():
-                dest = authors[p]
-                for a, cnt in auth_map.items():
-                    dest[a] += cnt
-    return weighted, raw, authors
+        chunks = list(pool.map(run_slice, slices))
+    return _merge_numstat_chunks(chunks, half_life_days, now)
 
 
 def _ere_escape(s: str) -> str:
@@ -289,9 +315,9 @@ def _grep_fan_in_tokens(exts: set[str], fixed: set[str]) -> list[str]:
     if not branches:
         return []
     pattern = "(" + "|".join(branches) + ")" if len(branches) > 1 else branches[0]
-    proc = subprocess.run(
+    proc = subprocess.run(  # noqa: S603
         [
-            "git",
+            _git_bin(),
             "-c",
             "color.ui=false",
             "-c",
@@ -319,12 +345,12 @@ def fan_in(
     *,
     prefetched: tuple[set[str], set[str], list[str]] | None = None,
 ) -> dict[str, int]:
-    names = sorted({os.path.basename(p) for p in paths})
+    names = sorted({Path(p).name for p in paths})
     if not names:
         return {}
     dotted_names = {n for n in names if _SIMPLE_DOTTED_RE.match(n)}
     fixed_names = {n for n in names if n not in dotted_names}
-    self_name_by_posix = {p.replace(os.sep, "/"): os.path.basename(p) for p in paths}
+    self_name_by_posix = {p.replace(os.sep, "/"): Path(p).name for p in paths}
 
     needed_exts = {n.rsplit(".", 1)[1] for n in dotted_names}
     ere_fixed = {n for n in fixed_names if "." not in n and n[0].isalnum()}
@@ -353,9 +379,9 @@ def fan_in(
             counts[tok] += 1
 
     if other_fixed:
-        proc = subprocess.run(
+        proc = subprocess.run(  # noqa: S603
             [
-                "git",
+                _git_bin(),
                 "-c",
                 "color.ui=false",
                 "-c",
@@ -382,10 +408,10 @@ def fan_in(
             if sep and tok != self_name_by_posix.get(path):
                 counts[tok] += 1
 
-    return {p: counts[os.path.basename(p)] for p in paths}
+    return {p: counts[Path(p).name] for p in paths}
 
 
-@lru_cache(maxsize=None)
+@cache
 def _census():
     """Load comment-census once so drift lines match the census."""
     import importlib.util
@@ -405,7 +431,7 @@ def comment_line_numbers(path: str) -> set[int]:
         return set()
     try:
         census = _census()
-    except Exception:  # noqa: BLE001 - census import failed; no comment lines to report
+    except Exception:
         return set()
     src = Path(path).read_text(encoding="utf-8", errors="replace")
     lexer = census.lexer_for(path, src)
@@ -414,7 +440,7 @@ def comment_line_numbers(path: str) -> set[int]:
     line, out = 1, set()
     try:
         stream = census.tokens(src, lexer)
-    except Exception:  # noqa: BLE001 - an unreadable file has no comment lines to report
+    except Exception:
         return set()
     for tok, text in stream:
         if census.is_comment_token(tok) and text.strip():
@@ -499,9 +525,9 @@ def main(argv: list[str] | None = None) -> int:
         )
         return EXIT_USAGE
 
-    old_cwd = os.getcwd()
+    old_cwd = Path.cwd()
     if args.repo is not None:
-        if not os.path.isdir(args.repo):
+        if not Path(args.repo).is_dir():
             print(
                 f"rank-comment-targets: --repo is not a directory: {args.repo}",
                 file=sys.stderr,
@@ -553,27 +579,15 @@ def _filter_candidates(
 
 def _is_shebang_file(path: str) -> bool:
     try:
-        with open(path, "rb") as fh:
+        with Path(path).open("rb") as fh:
             return fh.read(2) == b"#!"
     except OSError:
         return False
 
 
-def _run_in_repo(args: argparse.Namespace) -> int:
-    if (
-        subprocess.run(
-            ["git", "rev-parse", "--is-inside-work-tree"],
-            capture_output=True,
-            check=False,
-        ).returncode
-        != 0
-    ):
-        return EXIT_NOT_GIT
-
-    shallow = git("rev-parse", "--is-shallow-repository").strip() == "true"
-    tracked = [os.path.normpath(p) for p in git("ls-files", "-z").split("\0") if p]
-    now = time.time()
-
+def _collect_prefetch_specs(
+    tracked: list[str], args: argparse.Namespace, shallow: bool
+) -> tuple[set[str], set[str], list[str]]:
     code_exts = (
         {
             "." + line.strip().lower()
@@ -591,8 +605,9 @@ def _run_in_repo(args: argparse.Namespace) -> int:
     seen_ext: set[str] = set()
     no_ext: list[str] = []
     for p in tracked:
-        base = os.path.basename(p)
-        ext = os.path.splitext(base)[1]
+        path_obj = Path(p)
+        base = path_obj.name
+        ext = path_obj.suffix
         if ext:
             if not code_exts or ext.lower() in code_exts:
                 seen_ext.add(f"*{ext}")
@@ -605,42 +620,136 @@ def _run_in_repo(args: argparse.Namespace) -> int:
     if not shallow:
         churn_specs.extend(sorted(seen_ext))
         churn_specs.extend(sorted(no_ext))
+    return prefetch_exts, prefetch_fixed, churn_specs
 
-    if shallow:
-        with ThreadPoolExecutor(max_workers=2) as pool:
-            census_fut = pool.submit(census_records)
-            grep_fut = pool.submit(_grep_fan_in_tokens, prefetch_exts, prefetch_fixed)
-            records, sources = census_fut.result()
-            gated, by_hash, canonical, rows = _filter_candidates(
-                tracked,
-                records,
-                args.allow_path,
-                args.override_exclusions,
-                args.min_lines,
+
+def _score_inputs(
+    inputs: dict[str, dict[str, float]], canonical: dict[str, int], shallow: bool
+) -> list[dict[str, Any]]:
+    def norm(key: str) -> dict[str, float]:
+        return rank_norm({p: v[key] for p, v in inputs.items()})
+
+    r_cpl, r_fin, r_churn, r_own, r_res = (
+        norm(k)
+        for k in (
+            "churn_per_line",
+            "fan_in",
+            "churn",
+            "owner_diffusion",
+            "residual_comment_lines",
+        )
+    )
+    scored: list[dict[str, Any]] = []
+    for p, v in inputs.items():
+        if shallow:
+            exposure = r_fin[p]
+        else:
+            exposure = (
+                0.45 * r_cpl[p] + 0.30 * r_fin[p] + 0.15 * r_churn[p] + 0.10 * r_own[p]
             )
-            weighted, raw, authors = {}, {}, {}
-            fin = fan_in(
-                rows, prefetched=(prefetch_exts, prefetch_fixed, grep_fut.result())
-            )
+        payload = r_res[p] if v["comment_lines"] > 0 else 0.0
+        score = (exposure**0.65) * (payload**0.35) if payload > 0 else 0.0
+        scored.append(
+            {
+                "path": p,
+                "score": round(score, 4),
+                "instances": canonical[p],
+                **{k: round(x, 3) for k, x in v.items()},
+            }
+        )
+    scored.sort(key=lambda r: (-r["score"], r["path"]))
+    return scored
+
+
+def _attach_drift(top: list[dict[str, Any]], drift_top: int) -> None:
+    drift_rows = top[:drift_top]
+    if len(drift_rows) <= 1:
+        for row in drift_rows:
+            d = drift_days(row["path"])
+            row["comment_age_vs_code_days"] = None if d is None else round(d, 1)
     else:
-        with ThreadPoolExecutor(max_workers=3) as pool:
-            census_fut = pool.submit(census_records)
-            grep_fut = pool.submit(_grep_fan_in_tokens, prefetch_exts, prefetch_fixed)
-            churn_fut = pool.submit(
+        with ThreadPoolExecutor(max_workers=min(8, len(drift_rows))) as pool:
+            drifts = list(pool.map(drift_days, [r["path"] for r in drift_rows]))
+        for row, d in zip(drift_rows, drifts, strict=True):
+            row["comment_age_vs_code_days"] = None if d is None else round(d, 1)
+
+
+def _print_table(
+    top: list[dict[str, Any]],
+    sources: dict[str, Any],
+    gated: dict[str, int],
+    n_candidates: int,
+    shallow: bool,
+) -> None:
+    print(
+        "READING ORDER, NOT EVIDENCE: a rank says look here first; it never says a comment is wrong."
+    )
+    if shallow:
+        print(
+            "shallow clone: no usable history, ranking by fan-in and comment payload only"
+        )
+    print(
+        f"layers: lines={sources.get('lines')} bytes={sources.get('bytes') or 'n/a'} complexity={sources.get('complexity') or 'n/a'}"
+    )
+    print(
+        "gated out: "
+        + ", ".join(f"{k}={v}" for k, v in sorted(gated.items()))
+        + f"; candidates={n_candidates}"
+    )
+    print()
+    print(
+        "rank\tscore\tinst\tcomment_lines\tlines\tchurn\tfan_in\towners\tresidual\tdrift_days\tpath"
+    )
+    for i, r in enumerate(top, 1):
+        drift = r.get("comment_age_vs_code_days")
+        drift_s = "" if drift is None else f"{drift:+.0f}"
+        print(
+            f"{i}\t{r['score']:.3f}\t{r['instances']}\t{int(r['comment_lines'])}\t{int(r['lines'])}\t{r['churn']:.1f}\t{int(r['fan_in'])}\t{r['owner_diffusion']:.2f}\t{r['residual_comment_lines']:.0f}\t{drift_s}\t{r['path']}"
+        )
+
+
+def _run_in_repo(args: argparse.Namespace) -> int:
+    if (
+        subprocess.run(  # noqa: S603
+            [_git_bin(), "rev-parse", "--is-inside-work-tree"],
+            capture_output=True,
+            check=False,
+        ).returncode
+        != 0
+    ):
+        return EXIT_NOT_GIT
+
+    shallow = git("rev-parse", "--is-shallow-repository").strip() == "true"
+    tracked = [str(Path(p)) for p in git("ls-files", "-z").split("\0") if p]
+    now = time.time()
+    prefetch_exts, prefetch_fixed, churn_specs = _collect_prefetch_specs(
+        tracked, args, shallow
+    )
+
+    with ThreadPoolExecutor(max_workers=2 if shallow else 3) as pool:
+        census_fut = pool.submit(census_records)
+        grep_fut = pool.submit(_grep_fan_in_tokens, prefetch_exts, prefetch_fixed)
+        churn_fut = (
+            None
+            if shallow
+            else pool.submit(
                 churn_inputs, args.window_months, args.half_life_days, now, churn_specs
             )
-            records, sources = census_fut.result()
-            gated, by_hash, canonical, rows = _filter_candidates(
-                tracked,
-                records,
-                args.allow_path,
-                args.override_exclusions,
-                args.min_lines,
-            )
-            fin = fan_in(
-                rows, prefetched=(prefetch_exts, prefetch_fixed, grep_fut.result())
-            )
-            weighted, raw, authors = churn_fut.result()
+        )
+        records, sources = census_fut.result()
+        gated, by_hash, canonical, rows = _filter_candidates(
+            tracked,
+            records,
+            args.allow_path,
+            args.override_exclusions,
+            args.min_lines,
+        )
+        fin = fan_in(
+            rows, prefetched=(prefetch_exts, prefetch_fixed, grep_fut.result())
+        )
+        weighted, raw, authors = (
+            ({}, {}, {}) if churn_fut is None else churn_fut.result()
+        )
 
     ratio_by_lang: dict[str, list[float]] = defaultdict(list)
     for p in rows:
@@ -676,49 +785,9 @@ def _run_in_repo(args: argparse.Namespace) -> int:
             "lines": float(lines),
         }
 
-    def norm(key):
-        return rank_norm({p: v[key] for p, v in inputs.items()})
-
-    r_cpl, r_fin, r_churn, r_own, r_res = (
-        norm(k)
-        for k in (
-            "churn_per_line",
-            "fan_in",
-            "churn",
-            "owner_diffusion",
-            "residual_comment_lines",
-        )
-    )
-    scored = []
-    for p, v in inputs.items():
-        if shallow:
-            exposure = r_fin[p]
-        else:
-            exposure = (
-                0.45 * r_cpl[p] + 0.30 * r_fin[p] + 0.15 * r_churn[p] + 0.10 * r_own[p]
-            )
-        payload = r_res[p] if v["comment_lines"] > 0 else 0.0
-        score = (exposure**0.65) * (payload**0.35) if payload > 0 else 0.0
-        scored.append(
-            {
-                "path": p,
-                "score": round(score, 4),
-                "instances": canonical[p],
-                **{k: round(x, 3) for k, x in v.items()},
-            }
-        )
-    scored.sort(key=lambda r: (-r["score"], r["path"]))
+    scored = _score_inputs(inputs, canonical, shallow)
     top = scored[: args.top] if args.top else scored
-    drift_rows = top[: args.drift_top]
-    if len(drift_rows) <= 1:
-        for row in drift_rows:
-            d = drift_days(row["path"])
-            row["comment_age_vs_code_days"] = None if d is None else round(d, 1)
-    else:
-        with ThreadPoolExecutor(max_workers=min(8, len(drift_rows))) as pool:
-            drifts = list(pool.map(drift_days, [r["path"] for r in drift_rows]))
-        for row, d in zip(drift_rows, drifts, strict=True):
-            row["comment_age_vs_code_days"] = None if d is None else round(d, 1)
+    _attach_drift(top, args.drift_top)
 
     report = {
         "reading_order_not_evidence": True,
@@ -731,31 +800,7 @@ def _run_in_repo(args: argparse.Namespace) -> int:
     if args.json:
         print(json.dumps(report, indent=1, sort_keys=True))
         return 0
-    print(
-        "READING ORDER, NOT EVIDENCE: a rank says look here first; it never says a comment is wrong."
-    )
-    if shallow:
-        print(
-            "shallow clone: no usable history, ranking by fan-in and comment payload only"
-        )
-    print(
-        f"layers: lines={sources.get('lines')} bytes={sources.get('bytes') or 'n/a'} complexity={sources.get('complexity') or 'n/a'}"
-    )
-    print(
-        "gated out: "
-        + ", ".join(f"{k}={v}" for k, v in sorted(gated.items()))
-        + f"; candidates={len(rows)}"
-    )
-    print()
-    print(
-        "rank\tscore\tinst\tcomment_lines\tlines\tchurn\tfan_in\towners\tresidual\tdrift_days\tpath"
-    )
-    for i, r in enumerate(top, 1):
-        drift = r.get("comment_age_vs_code_days")
-        drift_s = "" if drift is None else f"{drift:+.0f}"
-        print(
-            f"{i}\t{r['score']:.3f}\t{r['instances']}\t{int(r['comment_lines'])}\t{int(r['lines'])}\t{r['churn']:.1f}\t{int(r['fan_in'])}\t{r['owner_diffusion']:.2f}\t{r['residual_comment_lines']:.0f}\t{drift_s}\t{r['path']}"
-        )
+    _print_table(top, sources, gated, len(rows), shallow)
     return 0
 
 

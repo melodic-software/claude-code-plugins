@@ -28,7 +28,8 @@ except ImportError:
     np = None
 
 VOCAB = {
-    c: i for i, c in enumerate(' ,.!?;:—…"()“”abcdefghijklmnopqrstuvwxyzˈ', start=1)
+    c: i
+    for i, c in enumerate(' ,.!?;:—…"()“”abcdefghijklmnopqrstuvwxyz\u02c8', start=1)
 }
 
 
@@ -133,7 +134,7 @@ class MissingPrerequisites(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             script = Path(tmp) / "script.txt"
             script.write_text("Hello.", encoding="utf-8")
-            r = subprocess.run(
+            r = subprocess.run(  # noqa: S603
                 [
                     sys.executable,
                     str(HERE / "narrate.py"),
@@ -150,7 +151,7 @@ class MissingPrerequisites(unittest.TestCase):
 
     def test_no_espeak_ng_on_path_names_the_check(self):
         real = shutil.which
-        narrate.shutil.which = lambda name: None
+        narrate.shutil.which = lambda _name: None
         try:
             with self.assertRaises(narrate.Missing) as e:
                 narrate.espeak_phonemizer("en-us")
@@ -163,7 +164,7 @@ class MissingPrerequisites(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             script = Path(tmp) / "script.txt"
             script.write_text("Hello.", encoding="utf-8")
-            r = subprocess.run(
+            r = subprocess.run(  # noqa: S603
                 [
                     sys.executable,
                     str(HERE / "narrate.py"),
@@ -192,7 +193,7 @@ class EndToEnd(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             script = Path(tmp) / "script.txt"
             script.write_text(text, encoding="utf-8")
-            r = subprocess.run(
+            r = subprocess.run(  # noqa: S603
                 [
                     sys.executable,
                     str(HERE / "pydeps.py"),

@@ -45,6 +45,7 @@ import fnmatch
 import re
 import sys
 from pathlib import Path
+from typing import Any
 
 USAGE = (
     __doc__
@@ -86,8 +87,11 @@ DASH = re.compile(r"^-(?:\s+(.*))?$")
 INF = float("inf")
 
 
-class Ungradeable(Exception):
+class UngradeableError(Exception):
     pass
+
+
+Ungradeable = UngradeableError
 
 
 def scalar(raw: str | None) -> str | None:
@@ -163,80 +167,94 @@ def put(mapping: dict, key: str, value: str | None, where: str) -> None:
     mapping[key] = value
 
 
-def parse_claims(path: Path, lines: list[str]) -> list[dict]:
+class _ClaimsParser:
+    def __init__(self, path: Path) -> None:
+        self.path = path
+        self.claims: list[dict[str, Any]] = []
+        self.claim: dict[str, Any] | None = None
+        self.source: dict[str, Any] | None = None
+        self.claim_dash = self.claim_key = self.source_dash = self.source_key = -1
+        self.in_sources = False
+
+    def _handle_dash(self, line: str, ind: int, rest: str, where: str) -> None:
+        key_col = len(line) - len(rest)
+        item = KEY.match(rest)
+        if self.claim is None or ind <= self.claim_dash:
+            if self.claim is not None and ind != self.claim_dash:
+                raise UngradeableError(f"{where}: claims item at an unexpected indent")
+            if not item or item.group(1) != "claim":
+                raise UngradeableError(
+                    f"{where}: claims item does not start with claim:"
+                )
+            self.claim = {"claim": scalar(item.group(2)), "sources": []}
+            self.claims.append(self.claim)
+            self.claim_dash, self.claim_key = ind, key_col
+            self.source, self.in_sources, self.source_dash = None, False, -1
+            return
+        if self.in_sources and (self.source is None or ind <= self.source_dash):
+            if self.source is not None and ind != self.source_dash:
+                raise UngradeableError(f"{where}: sources item at an unexpected indent")
+            if not item or item.group(1) != "url":
+                raise UngradeableError(
+                    f"{where}: sources item does not start with url:"
+                )
+            self.source = {"url": scalar(item.group(2))}
+            self.claim["sources"].append(self.source)
+            self.source_dash, self.source_key = ind, key_col
+
+    def _handle_key(self, body: str, ind: int, where: str) -> None:
+        if self.claim is None:
+            raise UngradeableError(f"{where}: content before the first claims item")
+        item = KEY.match(body)
+        if self.source is not None and ind > self.source_dash:
+            if ind == self.source_key and item:
+                put(self.source, item.group(1), scalar(item.group(2)), where)
+            elif ind < self.source_key:
+                raise UngradeableError(f"{where}: source key at an unexpected indent")
+            return
+        if ind > self.claim_key:
+            return
+        if ind < self.claim_key or not item:
+            raise UngradeableError(f"{where}: claim key at an unexpected indent")
+        key = item.group(1)
+        self.source = None
+        self.in_sources = key == "sources"
+        if self.in_sources:
+            put(self.claim, "sources:", None, where)
+            self.source_dash = -1
+            if scalar(item.group(2)) not in (None, "[]"):
+                raise UngradeableError(f"{where}: sources: expected a block list")
+        else:
+            put(self.claim, key, scalar(item.group(2)), where)
+
+    def feed(self, lines: list[str], start: int) -> list[dict[str, Any]]:
+        for n, line in enumerate(lines[start + 1 :], start=start + 2):
+            body = line.strip()
+            if not body or body.startswith("#"):
+                continue
+            ind = indent(line)
+            dash = DASH.match(body)
+            if ind == 0 and not dash:
+                break
+            where = f"{self.path}: front matter line {n}"
+            if dash:
+                self._handle_dash(line, ind, dash.group(1) or "", where)
+            else:
+                self._handle_key(body, ind, where)
+        return self.claims
+
+
+def parse_claims(path: Path, lines: list[str]) -> list[dict[str, Any]]:
     found = top_level(lines, "claims", str(path))
     if found is None:
-        raise Ungradeable(f"{path}: front matter has no claims: key")
+        raise UngradeableError(f"{path}: front matter has no claims: key")
     start, inline = found
     value = scalar(inline)
     if value == "[]":
         return []
     if value is not None:
-        raise Ungradeable(f"{path}: claims: expected a block list, got {value}")
-
-    claims: list[dict] = []
-    claim: dict | None = None
-    source: dict | None = None
-    claim_dash = claim_key = source_dash = source_key = -1
-    in_sources = False
-    for n, line in enumerate(lines[start + 1 :], start=start + 2):
-        body = line.strip()
-        if not body or body.startswith("#"):
-            continue
-        ind = indent(line)
-        dash = DASH.match(body)
-        if ind == 0 and not dash:
-            break
-        where = f"{path}: front matter line {n}"
-        if dash:
-            rest = dash.group(1) or ""
-            key_col = len(line) - len(rest)
-            item = KEY.match(rest)
-            if claim is None or ind <= claim_dash:
-                if claim is not None and ind != claim_dash:
-                    raise Ungradeable(f"{where}: claims item at an unexpected indent")
-                if not item or item.group(1) != "claim":
-                    raise Ungradeable(
-                        f"{where}: claims item does not start with claim:"
-                    )
-                claim = {"claim": scalar(item.group(2)), "sources": []}
-                claims.append(claim)
-                claim_dash, claim_key = ind, key_col
-                source, in_sources, source_dash = None, False, -1
-                continue
-            if in_sources and (source is None or ind <= source_dash):
-                if source is not None and ind != source_dash:
-                    raise Ungradeable(f"{where}: sources item at an unexpected indent")
-                if not item or item.group(1) != "url":
-                    raise Ungradeable(f"{where}: sources item does not start with url:")
-                source = {"url": scalar(item.group(2))}
-                claim["sources"].append(source)
-                source_dash, source_key = ind, key_col
-            continue
-        if claim is None:
-            raise Ungradeable(f"{where}: content before the first claims item")
-        item = KEY.match(body)
-        if source is not None and ind > source_dash:
-            if ind == source_key and item:
-                put(source, item.group(1), scalar(item.group(2)), where)
-            elif ind < source_key:
-                raise Ungradeable(f"{where}: source key at an unexpected indent")
-            continue
-        if ind > claim_key:
-            continue
-        if ind < claim_key or not item:
-            raise Ungradeable(f"{where}: claim key at an unexpected indent")
-        key = item.group(1)
-        source = None
-        in_sources = key == "sources"
-        if in_sources:
-            put(claim, "sources:", None, where)
-            source_dash = -1
-            if scalar(item.group(2)) not in (None, "[]"):
-                raise Ungradeable(f"{where}: sources: expected a block list")
-        else:
-            put(claim, key, scalar(item.group(2)), where)
-    return claims
+        raise UngradeableError(f"{path}: claims: expected a block list, got {value}")
+    return _ClaimsParser(path).feed(lines, start)
 
 
 def version(text: str) -> tuple[int, ...]:
@@ -302,19 +320,106 @@ def mode_value(raw: str | None, where: str) -> str:
     return raw
 
 
+def _check_dated_by(src: dict[str, Any], at: str) -> list[str]:
+    if "dated_by" not in src:
+        return []
+    method = src["dated_by"]
+    if method is None or not method.strip():
+        return [f"{at}: dated_by is empty"]
+    if SERVE_TIME.match(method.strip()) or SERVE_TIME_PART.search(method):
+        return [
+            f"{at}: dated_by {method} is a serve-time header, not a publication date"
+        ]
+    return []
+
+
+def _grade_source(
+    src: dict[str, Any],
+    claim: dict[str, Any],
+    at: str,
+    mode: str,
+    today: datetime.date,
+) -> tuple[list[str], bool]:
+    violations: list[str] = []
+    claim_at = applies_to(claim.get("applies_to"))
+    is_gap = claim.get("confidence") in GAP_CONFIDENCE
+    role, stored = src.get("role"), src.get("standing")
+    date = published(src.get("published"), today)
+    src_at = applies_to(src.get("applies_to"))
+    if date is None:
+        violations.append(
+            f"{at}: published missing, invalid or in the future: {src.get('published')}"
+        )
+    if src_at is None:
+        violations.append(
+            f"{at}: applies_to missing or unparsable: {src.get('applies_to')}"
+        )
+    violations.extend(_check_dated_by(src, at))
+    if stored not in ("current", "historical"):
+        violations.append(f"{at}: standing must be current or historical: {stored}")
+    if role not in ("primary", "corroborator"):
+        violations.append(f"{at}: role must be primary or corroborator: {role}")
+
+    derived = None
+    if claim_at is not None and src_at is not None and date is not None:
+        dated_ok = date == "dated" or (
+            claim_at[0] == "vi" and role == "corroborator" and mode != "publish"
+        )
+        derived = "current" if (covers(src_at, claim_at) and dated_ok) else "historical"
+        if stored in ("current", "historical") and stored != derived:
+            violations.append(
+                f"{at}: standing is {stored} but derives {derived} "
+                f"(source {src.get('applies_to')}, published {src.get('published')}, "
+                f"claim {claim.get('applies_to')}, evidence_use {mode})"
+            )
+    is_historical = (derived or stored) == "historical"
+    if role == "primary" and not is_gap:
+        if date != "dated":
+            violations.append(f"{at}: primary source must be dated")
+        elif "historical" in (stored, derived):
+            violations.append(f"{at}: primary source must be current")
+    return violations, is_historical
+
+
+def _grade_claim(
+    claim: dict[str, Any], here: str, mode: str, today: datetime.date
+) -> tuple[list[str], int, int]:
+    violations: list[str] = []
+    if applies_to(claim.get("applies_to")) is None:
+        violations.append(
+            f"{here}: applies_to missing or unparsable: {claim.get('applies_to')}"
+        )
+    is_gap = claim.get("confidence") in GAP_CONFIDENCE
+    primaries = sum(s.get("role") == "primary" for s in claim["sources"])
+    if not is_gap and primaries != 1:
+        violations.append(
+            f"{here}: expected exactly one primary source, found {primaries}"
+        )
+    n_sources = n_historical = 0
+    for s_no, src in enumerate(claim["sources"], start=1):
+        n_sources += 1
+        src_violations, hist = _grade_source(
+            src, claim, f"{here}: source {s_no}", mode, today
+        )
+        violations.extend(src_violations)
+        if hist:
+            n_historical += 1
+    return violations, n_sources, n_historical
+
+
 def grade(slice_dir: Path, expected: str | None) -> tuple[int, str]:
     if not slice_dir.is_dir():
-        raise Ungradeable(f"slice directory not found: {slice_dir}")
+        raise UngradeableError(f"slice directory not found: {slice_dir}")
     index = slice_dir / "RESEARCH.md"
     if not index.is_file():
-        raise Ungradeable(f"no index: {index}")
+        raise UngradeableError(f"no index: {index}")
     sidecars = sorted(
         p
         for p in slice_dir.iterdir()
         if fnmatch.fnmatchcase(p.name, "RESEARCH-*.md") and p.is_file()
     )
     if not sidecars:
-        raise Ungradeable(f"no RESEARCH-*.md sidecar in {slice_dir}")
+        raise UngradeableError(f"no RESEARCH-*.md sidecar in {slice_dir}")
 
     violations: list[str] = []
     index_lines = front_matter(index, required=False) or []
@@ -329,77 +434,15 @@ def grade(slice_dir: Path, expected: str | None) -> tuple[int, str]:
     today = datetime.datetime.now(tz=datetime.timezone.utc).date()
     n_claims = n_sources = n_historical = 0
     for sidecar in sidecars:
-        claims = parse_claims(sidecar, front_matter(sidecar, required=True))
+        claims = parse_claims(sidecar, front_matter(sidecar, required=True) or [])
         for c_no, claim in enumerate(claims, start=1):
             n_claims += 1
-            here = f"{sidecar}: claim {c_no}"
-            claim_at = applies_to(claim.get("applies_to"))
-            if claim_at is None:
-                violations.append(
-                    f"{here}: applies_to missing or unparsable: {claim.get('applies_to')}"
-                )
-            is_gap = claim.get("confidence") in GAP_CONFIDENCE
-            primaries = sum(s.get("role") == "primary" for s in claim["sources"])
-            if not is_gap and primaries != 1:
-                violations.append(
-                    f"{here}: expected exactly one primary source, found {primaries}"
-                )
-            for s_no, src in enumerate(claim["sources"], start=1):
-                n_sources += 1
-                at = f"{here}: source {s_no}"
-                role, stored = src.get("role"), src.get("standing")
-                date = published(src.get("published"), today)
-                src_at = applies_to(src.get("applies_to"))
-                if date is None:
-                    violations.append(
-                        f"{at}: published missing, invalid or in the future: {src.get('published')}"
-                    )
-                if src_at is None:
-                    violations.append(
-                        f"{at}: applies_to missing or unparsable: {src.get('applies_to')}"
-                    )
-                if "dated_by" in src:
-                    method = src["dated_by"]
-                    if method is None or not method.strip():
-                        violations.append(f"{at}: dated_by is empty")
-                    elif SERVE_TIME.match(method.strip()) or SERVE_TIME_PART.search(
-                        method
-                    ):
-                        violations.append(
-                            f"{at}: dated_by {method} is a serve-time header, "
-                            "not a publication date"
-                        )
-                if stored not in ("current", "historical"):
-                    violations.append(
-                        f"{at}: standing must be current or historical: {stored}"
-                    )
-                if role not in ("primary", "corroborator"):
-                    violations.append(
-                        f"{at}: role must be primary or corroborator: {role}"
-                    )
-
-                derived = None
-                if claim_at is not None and src_at is not None and date is not None:
-                    dated_ok = date == "dated" or (
-                        claim_at[0] == "vi"
-                        and role == "corroborator"
-                        and mode != "publish"
-                    )
-                    current = covers(src_at, claim_at) and dated_ok
-                    derived = "current" if current else "historical"
-                    if stored in ("current", "historical") and stored != derived:
-                        violations.append(
-                            f"{at}: standing is {stored} but derives {derived} "
-                            f"(source {src.get('applies_to')}, published {src.get('published')}, "
-                            f"claim {claim.get('applies_to')}, evidence_use {mode})"
-                        )
-                if (derived or stored) == "historical":
-                    n_historical += 1
-                if role == "primary" and not is_gap:
-                    if date != "dated":
-                        violations.append(f"{at}: primary source must be dated")
-                    elif "historical" in (stored, derived):
-                        violations.append(f"{at}: primary source must be current")
+            c_violations, c_sources, c_hist = _grade_claim(
+                claim, f"{sidecar}: claim {c_no}", mode, today
+            )
+            violations.extend(c_violations)
+            n_sources += c_sources
+            n_historical += c_hist
 
     counts = f"evidence_use={mode} claims={n_claims} sources={n_sources} historical={n_historical}"
     for line in violations:
