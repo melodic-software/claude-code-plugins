@@ -4,6 +4,7 @@ import {
   lstatSync,
   mkdirSync,
   mkdtempSync,
+  readdirSync,
   readFileSync,
   renameSync,
   rmSync,
@@ -156,11 +157,42 @@ function writeAtomically(dir, name, text) {
   renameSync(part, join(dir, name));
 }
 
+const RETAIN_MS = 30 * 24 * 60 * 60 * 1000;
+
+function olderThanRetention(path, now) {
+  return now - lstatSync(path).mtimeMs > RETAIN_MS;
+}
+
+function prune(repo, now = Date.now()) {
+  let entries;
+  try {
+    entries = readdirSync(repo.store, { withFileTypes: true });
+  } catch {
+    return;
+  }
+  for (const entry of entries) {
+    if (!entry.isDirectory()) continue;
+    const dir = join(repo.store, entry.name);
+    try {
+      if (entry.name === "sessions") {
+        for (const name of readdirSync(dir)) {
+          const file = join(dir, name);
+          if (olderThanRetention(file, now)) rmSync(file, { force: true });
+        }
+      } else if (olderThanRetention(dir, now) && !results(repo, entry.name).some((r) => r.verdict === "FAIL")) {
+        rmSync(dir, { recursive: true, force: true });
+      }
+    } catch {
+    }
+  }
+}
+
 export function record(repo, tree, skill, line) {
   if (!SKILLS.includes(skill)) throw new Error(`skill must be one of ${SKILLS.join(", ")}`);
   const clean = sanitize(line);
   if (verdictOf(clean) === null) throw new Error(`not an Overall line: ${clean}`);
   writeAtomically(join(repo.store, tree), skill, `${clean}\n`);
+  prune(repo);
   return clean;
 }
 

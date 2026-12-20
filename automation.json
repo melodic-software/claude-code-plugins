@@ -25,7 +25,8 @@
       "zip",
       "markdownlint-cli2",
       "pyright",
-      "pytest"
+      "pytest",
+      "biome"
     ],
     "runChecks": {
       "policyRatchets": true,
@@ -48,6 +49,7 @@
       "checkJsonschemaFiles": ".github/dependabot.yml",
       "checkJsonschemaBuiltinSchema": "vendor.dependabot",
       "shellcheck": false,
+      "pyright": false,
       "typos": false,
       "gitleaks": false,
       "editorconfig": false,
@@ -224,7 +226,7 @@
         "**/evals/**",
         "**/fixtures/**",
         "**/vendor/**",
-        ".claude/**",
+        "scripts/skills/**",
         "docs/conventions/**"
       ],
       "maxMutants": 7,

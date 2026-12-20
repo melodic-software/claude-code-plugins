@@ -131,16 +131,19 @@ plugins/*/hooks/register.tsx
 plugins/*/hooks/*.test.ts
 plugins/context-usage/hooks/zone.ts
 
-# Session-local working docs and this checkout's own Claude Code configuration
-# prose. Ships to no one; the hooks under .claude/hooks/ are NOT covered by
-# this line — they carry their own *.test.sh and are selected normally.
+# Session-local working docs. Ships to no one.
 .work/*
 
 # A project control skill's config/.gitignore, which the app-control contract
 # requires to hold `local.json`. Git alone consumes it; no CI lane validates it.
 # Its check is `/app-control:map create`'s `git check-ignore -v` report, an
 # on-demand step, not a CI one.
-.claude/skills/control-*/config/.gitignore
+scripts/skills/control-*/config/.gitignore
+
+# Formal-verification area specs, TLA+ models, cfg files, and view adapters.
+# Covered by the formal-verification contract check in
+# .github/workflows/pr-require-checks.yml (plugins/formal-verification/scripts/check.mjs).
+scripts/skills/formal-*/*
 
 # Repository top-level prose and licensing, already covered by *.md above; the
 # bare LICENSE files (the root one and a plugin's own notice) have no extension,
@@ -206,7 +209,9 @@ plugins/testing/skills/audit/evals/judge-calibration/sweep/*
 # it against its schema. Listed one by one because `*` crosses `/`:
 # docs/conventions/*.yaml would also match the example YAML under convention
 # folders, which no lane reads.
+docs/conventions/bugs.yaml
 docs/conventions/code-metrics.yaml
+docs/conventions/formal-verification.yaml
 docs/conventions/mutation-testing.yaml
 docs/conventions/pr-pipeline.yaml
 docs/conventions/source-control.yaml

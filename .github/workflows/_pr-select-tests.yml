@@ -247,7 +247,7 @@ jobs:
         env:
           SUITES: ${{ steps.suites.outputs.list }}
           PER_SHARD: 8
-          MAX_SHARDS: 12
+          MAX_SHARDS: 16
         run: |
           bash .github/scripts/pr-require-checks/shard-toolchains.sh
       - name: Plan the test lanes

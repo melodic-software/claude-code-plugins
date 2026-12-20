@@ -15,34 +15,84 @@ so an interrupted or tampered download never looks present.
 """
 
 import argparse
+import contextlib
 import hashlib
 import json
 import os
+import re
+import shutil
 import sys
+import time
 import urllib.request
 from pathlib import Path
+from typing import Any, TextIO
 
 import pydeps
 
 MANIFEST = Path(__file__).resolve().parent / "kokoro-assets.json"
 CHUNK = 1 << 20
+UNUSED_S = 7 * 24 * 3600
+USED_MARK = ".last-used"
+PIN_NAME = re.compile(r"kokoro-[0-9a-f]{12}(?:\.retired-\d+)?")
 
 
 def manifest(path=MANIFEST):
     return json.loads(Path(path).read_text(encoding="utf-8"))
 
 
-def models_root(data, model_dir=None):
+def models_root(data: str | Path, model_dir: str | None = None) -> tuple[Path, str]:
     """(folder, source): the model_dir option when set, else <data>/models."""
     if model_dir and model_dir.strip() and not model_dir.startswith("${"):
         return Path(model_dir.strip()).expanduser(), "model_dir option"
     return Path(data) / "models", "plugin data directory"
 
 
-def assets_dir(data, m=None, model_dir=None):
-    """<models root>/kokoro-<first 12 of the revision>: a new pin downloads beside the old set."""
+def assets_dir(
+    data: str | Path, m: dict[str, Any] | None = None, model_dir: str | None = None
+) -> Path:
+    """<models root>/kokoro-<first 12 of the revision>: a new pin downloads beside the old set, and a completed fetch
+    into the plugin data directory removes sets no narration has used for UNUSED_S."""
     m = m or manifest()
     return models_root(data, model_dir)[0] / f"kokoro-{m['revision'][:12]}"
+
+
+def mark_used(root: Path) -> None:
+    with contextlib.suppress(OSError):
+        (root / USED_MARK).touch()
+
+
+def _last_used(path: Path) -> float:
+    """A pin with no mark came from a version that never writes one and may still be in use: mark it now, so it
+    ages from first sight rather than from its download."""
+    mark = path / USED_MARK
+    if not mark.exists():
+        mark.touch()
+        return time.time()
+    return mark.stat().st_mtime
+
+
+def drop_unused_pins(root: Path) -> None:
+    """Remove the kokoro-<revision> siblings of root unused for UNUSED_S. Each is renamed aside first, so a set another
+    process holds open (a locked file on Windows) stays whole and a later fetch retries it."""
+    cutoff = time.time() - UNUSED_S
+    try:
+        siblings = list(root.parent.iterdir())
+    except OSError:
+        return
+    for path in siblings:
+        if path == root or not PIN_NAME.fullmatch(path.name):
+            continue
+        if ".retired-" in path.name:
+            shutil.rmtree(path, ignore_errors=True)
+            continue
+        try:
+            if _last_used(path) >= cutoff:
+                continue
+            retired = path.with_name(f"{path.name}.retired-{os.getpid()}")
+            os.rename(path, retired)
+        except OSError:
+            continue
+        shutil.rmtree(retired, ignore_errors=True)
 
 
 def missing(data, m=None, model_dir=None):
@@ -61,7 +111,12 @@ def voices(m=None):
     return sorted(Path(rel).stem for rel in m["files"] if rel.startswith("voices/"))
 
 
-def fetch(data, m=None, log=sys.stderr, model_dir=None):
+def fetch(
+    data: str | Path,
+    m: dict[str, Any] | None = None,
+    log: TextIO = sys.stderr,
+    model_dir: str | None = None,
+) -> None:
     """Download each missing file; raise RuntimeError naming the first file that fails or does not match its hash."""
     m = m or manifest()
     root = assets_dir(data, m, model_dir)
@@ -95,6 +150,10 @@ def fetch(data, m=None, log=sys.stderr, model_dir=None):
             raise RuntimeError(f"{rel}: download from {url} failed: {e}") from e
         finally:
             partial.unlink(missing_ok=True)
+    if root.is_dir():
+        mark_used(root)
+    if models_root(data, model_dir)[1] == "plugin data directory":
+        drop_unused_pins(root)
 
 
 def main(argv=None):

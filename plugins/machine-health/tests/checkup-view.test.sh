@@ -138,7 +138,7 @@ const latestPath = `${work}/latest.json`;
 const views = `${work}/views`;
 mkdirSync(views);
 const notesFile = `discovery-${stamp}.md`;
-writeFileSync(latestPath, `﻿${JSON.stringify({ ...latest, discovery_path: `D:\\Reports\\reports\\${notesFile}` })}`);
+writeFileSync(latestPath, `\ufeff${JSON.stringify({ ...latest, discovery_path: `D:\\Reports\\reports\\${notesFile}` })}`);
 const args = ["--latest", latestPath, "--views-dir", views, "--run-stamp", stamp, "--remediations", "restart-stopped-service,clear-temp-files", "--report", "decision-report.md"];
 const runBuilder = (argv) => spawnSync("node", [builder, ...argv], { encoding: "utf8", timeout: 60000 });
 const run = runBuilder(args);

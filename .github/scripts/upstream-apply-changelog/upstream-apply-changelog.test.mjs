@@ -33,6 +33,7 @@ import {
   fileHandoffs,
   handoffMarker,
   NOMINATION_HOLD,
+  OWNER_DECISION_WORK_STATUS,
   holdPathBranch,
   KEY,
   loadHoldPaths,
@@ -1115,10 +1116,12 @@ test("one handoff files one batched issue with its key marker, lens, reason, and
   assert.ok(w.body.body.includes("Handoff reason (`adopt`): adopting is a decision"));
   assert.ok(w.body.body.includes("body 1\nline two"));
   assert.equal(BODY_HOLD.test(w.body.body), false, "an ordinary batch carries no hold; intake and review decide one");
+  assert.equal(DEFAULT_WORK_STATUS, "needs-triage");
+  assert.equal(OWNER_DECISION_WORK_STATUS, "needs-owner-decision");
   assert.equal(f.fieldWrites().length, 1);
   assert.equal(f.fieldWrites()[0].path, `/repos/${REPO}/issues/100/issue-field-values`);
   assert.equal(f.fieldWrites()[0].apiVersion, "2026-03-10");
-  assert.deepEqual(f.fieldWrites()[0].body, { issue_field_values: [{ field_id: 48484079, value: DEFAULT_WORK_STATUS }] });
+  assert.deepEqual(f.fieldWrites()[0].body, { issue_field_values: [{ field_id: 48484079, value: "needs-triage" }] });
 });
 
 test("several handoffs file one batched release issue containing every row in plan order", async () => {
@@ -1161,6 +1164,23 @@ test("a replace row is filed in the batch held by a Hold: line with no agent-rea
   assert.match(NOMINATION_HOLD, /upstream-apply-changelog lane/);
   assert.match(NOMINATION_HOLD, /\/harness-ops:audit-native-overlap/);
   assert.match(NOMINATION_HOLD, /a person, or a session acting on the owner's recorded direction/);
+  assert.deepEqual(f.fieldWrites()[0].body, {
+    issue_field_values: [{ field_id: 48484079, value: "needs-owner-decision" }],
+  });
+});
+
+test("stop notices route operational cap-exceeded to needs-triage while hold-path security/trust stops keep needs-owner-decision", async () => {
+  const capApi = trackerApi();
+  await fileHandoffs({ repo: REPO, release: REL, handoffs: [], stop: "cap-exceeded", api: capApi.api });
+  assert.deepEqual(capApi.fieldWrites()[0].body, {
+    issue_field_values: [{ field_id: 48484079, value: "needs-triage" }],
+  });
+
+  const holdApi = trackerApi();
+  await fileHandoffs({ repo: REPO, release: REL, handoffs: [], stop: "hold-path", api: holdApi.api });
+  assert.deepEqual(holdApi.fieldWrites()[0].body, {
+    issue_field_values: [{ field_id: 48484079, value: "needs-owner-decision" }],
+  });
 });
 
 test("a docs-lag row is logged in the run summary and not filed", async (t) => {

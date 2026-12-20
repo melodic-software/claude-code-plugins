@@ -8,8 +8,10 @@ unset GIT_DIR GIT_WORK_TREE GIT_CONFIG CLAUDE_PROJECT_DIR
 export GIT_CONFIG_GLOBAL="${GIT_CONFIG_GLOBAL:-/dev/null}" GIT_CONFIG_NOSYSTEM=1
 
 SETUP="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/setup.sh"
-# shellcheck source=../../../lib/test-pass-fail.sh
-source "$(dirname "$SETUP")/../../../lib/test-pass-fail.sh"
+_sd="$(dirname "$SETUP")"
+# shellcheck source=plugins/testing/lib/test-pass-fail.sh
+source "${_sd%/*/*/*}/lib/test-pass-fail.sh"
+unset _sd
 assert_contains() { if [[ "$2" == *"$3"* ]]; then pass "$1"; else fail "$1" "expected to contain: $3"; fi; }
 assert_not_contains() { if [[ "$2" != *"$3"* ]]; then pass "$1"; else fail "$1" "expected not to contain: $3"; fi; }
 assert_line() { if grep -Eq "$3" <<<"$2"; then pass "$1"; else fail "$1" "no line matches: $3"; fi; }

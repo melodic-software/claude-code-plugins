@@ -8,6 +8,8 @@ unset GIT_DIR GIT_WORK_TREE GIT_INDEX_FILE GIT_CONFIG CLAUDECODE AI_AGENT
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 CHECK="$HERE/lint.sh"
 PLUGIN="$(cd "$HERE/.." && pwd)"
+# shellcheck source=../lib/real-tool.sh
+source "$PLUGIN/lib/real-tool.sh"
 if ! command -v actionlint >/dev/null 2>&1; then
   echo "SKIP: actionlint not on PATH -- lint entry tests skipped"
   exit 0
@@ -301,7 +303,7 @@ expect "the record's linter never ran" no "$([[ -e "$WORK/stublint-ran" ]] && ec
 NOLINT="$WORK/nolint"
 mkdir -p "$NOLINT"
 for t in git bash sed awk cat mktemp rm dirname grep tr; do
-  ln -s "$(command -v "$t")" "$NOLINT/$t"
+  ln -s "$(real_tool::path "$t")" "$NOLINT/$t"
 done
 INSTALL_HINT='the kjanat/actionlint v1.17.0 release asset, checked against its checksums file: https://github.com/kjanat/actionlint/releases/tag/v1.17.0'
 new_repo

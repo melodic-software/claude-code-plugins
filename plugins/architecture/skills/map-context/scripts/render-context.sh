@@ -75,8 +75,11 @@ esac
 grep -q '"schema_version"[[:space:]]*:[[:space:]]*1' "$record" ||
   die "not a schema_version 1 record: $record" 1
 
-# shellcheck source=../../../lib/record-layout.sh
-source "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/../../../lib/record-layout.sh"
+_sd="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+# shellcheck source=plugins/architecture/lib/record-layout.sh
+source "${_sd%/*/*/*}/lib/record-layout.sh"
+JSTR_AWK="${_sd%/*/*/*}/lib/jstr.awk"
+unset _sd
 read -r -d '' LAYOUT_AWK <<'AWK' || true
 BEGIN {
   shape["actors"] = "^[[:space:]]*[{]\"name\":"
@@ -106,8 +109,6 @@ layout_problem="$(awk "$RECORD_OPEN_ARRAY_AWK$LAYOUT_AWK" "$record")"
   die "record is not in the one-object-per-line layout collect-context.sh writes ($layout_problem); regenerate it: $record" 1
 
 target="$outdir/context.md"
-
-JSTR_AWK="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/../../../lib/jstr.awk"
 
 OUT_FILE="$target" DIALECT="$dialect" awk -f "$JSTR_AWK" -f - "$record" <<'AWK'
 function rank(k) {

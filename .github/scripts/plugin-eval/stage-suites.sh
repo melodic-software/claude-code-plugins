@@ -49,12 +49,8 @@ while IFS= read -r plugin; do
     echo "::error::$plugin/$eval_dir does not pass validate-cases.py, so no eval runs"
     exit 1
   fi
-  if [[ "${RUN_STAGE_HOOKS:-}" == true ]] && [[ -f "$dir/$eval_dir/stage.sh" ]]; then
-    echo "== stage $plugin/$eval_dir"
-    if ! bash "$dir/$eval_dir/stage.sh"; then
-      echo "::error::$plugin/$eval_dir/stage.sh failed, so no eval runs"
-      exit 1
-    fi
+  if [[ "${RUN_STAGE_HOOKS:-}" == true ]]; then
+    bash .base/.github/scripts/plugin-eval/run-stage-hook.sh "$dir" "$eval_dir" "$plugin"
   fi
   if [[ "$DETERMINISTIC" == true ]]; then
     args=()

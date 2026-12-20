@@ -363,7 +363,7 @@ check(
   [...longTitle].length === 80 && longTitle.startsWith("a b xxx") && longTitle.endsWith("…"),
   longTitle,
 );
-check("a title drops bidi overrides and zero-width marks", titleOf(buildView({ profile: "interactive", template, data: sample, title: "a‮b​c" })) === "abc");
+check("a title drops bidi overrides and zero-width marks", titleOf(buildView({ profile: "interactive", template, data: sample, title: "a\u202eb\u200bc" })) === "abc");
 check("a title that is not a string is refused", (failuresOf(() => buildView({ profile: "interactive", template, data: sample, title: 7 })) ?? []).includes("title"));
 const untitled = template.replace(/<title>[^<]*<\/title>/, "");
 check(

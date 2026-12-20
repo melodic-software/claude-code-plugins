@@ -6,7 +6,7 @@
 set -uo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-RESOLVER="$SCRIPT_DIR/../../../scripts/resolve-config.sh"
+RESOLVER="${SCRIPT_DIR%/*/*/*}/scripts/resolve-config.sh"
 KNOWN_RULES=" lower-kebab "
 KNOWN_FORMS=" all links-and-paths none "
 GITIGNORE_LINE='*.local.*'

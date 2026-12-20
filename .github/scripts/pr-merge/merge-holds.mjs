@@ -927,7 +927,21 @@ export function baseMergesOnly(then, now, from, inBase = new Set()) {
   );
 }
 
-export function baseMergeCarry(then, now, from, inBase = [], diffs = null, changed = undefined) {
+export function baseMergeCarry(then, now, from, ...rest) {
+  let inBase = [];
+  let diffs = null;
+  let changed;
+  if (
+    rest.length === 1 &&
+    !Array.isArray(rest[0]) &&
+    rest[0] &&
+    typeof rest[0] === "object" &&
+    ("inBase" in rest[0] || "diffs" in rest[0] || "changed" in rest[0])
+  ) {
+    ({ inBase = [], diffs = null, changed } = rest[0]);
+  } else {
+    [inBase = [], diffs = null, changed] = rest;
+  }
   const whole = diffs === null || (Array.isArray(diffs) && Number.isInteger(changed) && diffFiles(diffs[1])?.length === changed);
   return whole && baseMergesOnly(then, now, from, new Set(inBase)) && sameNetChange(then, now, diffs);
 }
@@ -956,7 +970,24 @@ function sameModes(merges, trees) {
   });
 }
 
-export function approvalCarry(then, now, from, inBase, merges, based, dismissal = null, trees = null, holdPaths = undefined, diffs = null, mergeDiffs = null) {
+export function approvalCarry(then, now, from, inBase, ...rest) {
+  let merges;
+  let based;
+  let dismissal = null;
+  let trees = null;
+  let holdPaths;
+  let diffs = null;
+  let mergeDiffs = null;
+  if (
+    rest.length === 1 &&
+    rest[0] &&
+    typeof rest[0] === "object" &&
+    ("merges" in rest[0] || "based" in rest[0] || "holdPaths" in rest[0] || "diffs" in rest[0])
+  ) {
+    ({ merges, based, dismissal = null, trees = null, holdPaths, diffs = null, mergeDiffs = null } = rest[0]);
+  } else {
+    [merges, based, dismissal = null, trees = null, holdPaths, diffs = null, mergeDiffs = null] = rest;
+  }
   const pushed = (commits) => dismissal === null || (commits ?? []).some((c) => c?.sha === dismissal);
   const merged = baseMergesOnly(then, now, from, new Set(inBase)) && pushed(newCommits(then, now)) && (sameNetChange(then, now, diffs) || exactBaseCarry(merges, based, trees, mergeDiffs));
   return merged || (holdPaths !== undefined && ungatedSince(merges, holdPaths, mergeDiffs?.[0] ?? null) && pushed(listedCommits(merges)));
@@ -1025,7 +1056,17 @@ export function liftsOf(reviews, humans, dismissed = new Map()) {
   });
 }
 
-export async function liftersOf(github, repo, number, head, humans, holdPaths = undefined, { mainTip } = {}) {
+export async function liftersOf(github, repo, number, head, ...rest) {
+  let humans;
+  let holdPaths;
+  let mainTip;
+  if (rest.length === 1 && !(rest[0] instanceof Set) && rest[0] && typeof rest[0] === "object") {
+    ({ humans, holdPaths, mainTip } = rest[0]);
+  } else {
+    let opts;
+    [humans, holdPaths, opts = {}] = rest;
+    ({ mainTip } = opts ?? {});
+  }
   try {
     const pull = await github("GET", `/repos/${repo}/pulls/${number}`);
     const base = pull?.base?.ref;
@@ -1068,7 +1109,7 @@ export async function liftersOf(github, repo, number, head, humans, holdPaths = 
         mergeDiffs = await capDiffs(github, repo, [`${sha}...${head}`, `${from}...${to}`], [merges, based]);
         trees = [await tree(head), await tree(to)];
       }
-      if (approvalCarry(then, now, sha, inBase, merges, based, dismissal, trees, undefined, diffs, mergeDiffs)) {
+      if (approvalCarry(then, now, sha, inBase, { merges, based, dismissal, trees, diffs, mergeDiffs })) {
         lifters.add(login);
         continue;
       }
@@ -1078,7 +1119,7 @@ export async function liftersOf(github, repo, number, head, humans, holdPaths = 
       if (holdPaths !== undefined && mergeDiffs === null && merges !== null) {
         mergeDiffs = await capDiffs(github, repo, [`${sha}...${head}`], [merges]).catch(() => null);
       }
-      if (holdPaths !== undefined && approvalCarry(then, now, sha, inBase, merges, based, dismissal, trees, holdPaths, diffs, mergeDiffs)) lifters.add(login);
+      if (holdPaths !== undefined && approvalCarry(then, now, sha, inBase, { merges, based, dismissal, trees, holdPaths, diffs, mergeDiffs })) lifters.add(login);
     }
     return { lifters: [...lifters].sort() };
   } catch {
@@ -1101,7 +1142,7 @@ async function pages(github, path, key = null) {
   }
 }
 
-async function carries(github, actions, repo, comment, head, base, branch, number) {
+async function carries({ github, actions, repo, comment, head, base, branch, number }) {
   try {
     if (typeof base !== "string" || !BRANCH.test(base)) {
       return false;
@@ -1120,13 +1161,22 @@ async function carries(github, actions, repo, comment, head, base, branch, numbe
     const now = await whole(`${tip}...${head}`);
     const diffs = await capDiffs(github, repo, [`${tip}...${decided}`, `${tip}...${head}`], [then, now]);
     const changed = diffs ? (await github("GET", `/repos/${repo}/pulls/${number}`))?.changed_files : undefined;
-    return baseMergeCarry(then, now, decided, await baseParents(compare, tip, then, now), diffs, changed);
+    return baseMergeCarry(then, now, decided, { inBase: await baseParents(compare, tip, then, now), diffs, changed });
   } catch {
     return false;
   }
 }
 
-export async function costDecision(github, repo, number, body, humans, head, actions = github, missing = null) {
+export async function costDecision(github, repo, number, body, ...rest) {
+  let humans;
+  let head;
+  let actions = github;
+  let missing = null;
+  if (rest.length === 1 && !(rest[0] instanceof Set) && rest[0] && typeof rest[0] === "object") {
+    ({ humans, head, actions = github, missing = null } = rest[0]);
+  } else {
+    [humans, head, actions = github, missing = null] = rest;
+  }
   const links = [...String(body ?? "").replaceAll(HTML_COMMENT, "").matchAll(DECISION_LINK)].filter(
     (link) => `${link[1]}/${link[2]}`.toLowerCase() === String(repo).toLowerCase(),
   );
@@ -1194,7 +1244,7 @@ export async function costDecision(github, repo, number, body, humans, head, act
   const decision = newest(true) ?? newest(false);
   const gaps = decision ? decisionGaps(decision.comment.body) : [];
   missing?.push(...gaps);
-  return decision && !gaps.length && (await carries(github, actions, repo, decision.comment, head, pull?.baseRefName, pull?.headRefName, number)) ? decision.link : null;
+  return decision && !gaps.length && (await carries({ github, actions, repo, comment: decision.comment, head, base: pull?.baseRefName, branch: pull?.headRefName, number })) ? decision.link : null;
 }
 
 const fetchGitHub = (env) => async (method, path, body, headers = {}) => {
@@ -1240,7 +1290,16 @@ export function pathLifters(items, humans, head) {
     .sort();
 }
 
-export function holds(files, holdPaths, lifters = [], decision = null, pathHolds = true, missing = []) {
+export function holds(files, holdPaths, ...rest) {
+  let lifters = [];
+  let decision = null;
+  let pathHolds = true;
+  let missing = [];
+  if (rest.length === 1 && !Array.isArray(rest[0]) && rest[0] && typeof rest[0] === "object") {
+    ({ lifters = [], decision = null, pathHolds = true, missing = [] } = rest[0]);
+  } else {
+    [lifters = [], decision = null, pathHolds = true, missing = []] = rest;
+  }
   const reasons = [];
   const pathReason = pathHold(files, holdPaths, pathHolds);
   const readable = Array.isArray(files) && Array.isArray(holdPaths);
@@ -1598,7 +1657,7 @@ export async function main(argv = process.argv.slice(2), { env = process.env, gi
     const body = readFileSync(bodyFile, "utf8");
     const repo = String(env.GITHUB_REPOSITORY);
     const missing = [];
-    const decision = costHold(files, null) && isRepo(repo) ? await costDecision(github, repo, Number(number), body, humans, head, github, missing) : null;
+    const decision = costHold(files, null) && isRepo(repo) ? await costDecision(github, repo, Number(number), body, { humans, head, actions: github, missing }) : null;
     if (decision) {
       console.log(`#${number}: ${decision} records the owner's cost decision, which lifts its cost hold.`);
     }
@@ -1617,10 +1676,10 @@ export async function main(argv = process.argv.slice(2), { env = process.env, gi
     const held = pathHold(files, holdPaths, pathHolds);
     let lifted = { lifters: [] };
     if (!approved.length && held && Array.isArray(holdPaths) && isRepo(repo)) {
-      lifted = await liftersOf(github, repo, Number(number), head, humans, holdPaths);
+      lifted = await liftersOf(github, repo, Number(number), head, { humans, holdPaths });
     }
     const lifters = approved.length ? approved : lifted.lifters;
-    const reasons = holds(files, holdPaths, lifters, decision, pathHolds, missing);
+    const reasons = holds(files, holdPaths, { lifters, decision, pathHolds, missing });
     const how = approved.length ? "approved this head" : "approved an earlier head whose every change since is a base merge";
     if (held && lifters.length && Array.isArray(holdPaths)) {
       console.log(`#${number}: ${lifters.join(", ")} ${how}, which lifts its hold path (${escape(held)}).`);

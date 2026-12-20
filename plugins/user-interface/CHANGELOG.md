@@ -3,6 +3,40 @@
 All notable changes to the `user-interface` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [0.31.4] - 2026-12-19
+
+### Changed
+
+- Shared `html2md.py`, `yaml-subset.mjs`, `setup-apply.mjs`, `media_captions.py` synced to escape raw invisible Unicode codepoints; no functional change.
+
+### Fixed
+
+- When `detect.mjs` cannot run as written, the audit, design, write-css and write-animation skills follow one rule in `reference/values.md` "No resolver" and keep running every later step: with no Write tool, detect runs without `--user-config`; with no shell or no `node`, only the team settings file at `docs/conventions/user-interface.yaml` is read, as data, schema keys other than `routing`, only when Glob lists it (so never through a symlink), and none when the project is `$HOME`, an ancestor of it, or outside git, or its convention home is declined, elsewhere or malformed. Hand-applied userConfig values are checked against the schema like the resolver does, and count as set for "Which value wins". Before, runs dropped the rest of the procedure or used the shipped defaults alone.
+- With `--fix`, the audit applies changes only with the Edit tool.
+- The audit lists its concerns and asks which to run for code with no interface in it, instead of declining or reviewing it another way.
+- With `--fix`, findings that change the same lines each get their own numbered diff.
+- The unattended `interruptions` sub-mode still reports each surface and what the code predicts, marked not tested.
+
+- **`/user-interface:design` writes new colors in oklch when the user describes another method.** With no existing tokens or scale in that format, the color guidance now keeps oklch and says in one line why, instead of following a described HSL or RGB habit.
+
+## [0.31.3] - 2026-12-19
+
+### Fixed
+
+- The audit checks a target as both a revision and a path before any other step, and when it is both, asks for `<rev> --` or `-- <path>` and stops, instead of picking one reading and reviewing it. It also rejects `launch` with a concern or sub-mode before any other step.
+
+## [0.31.2] - 2026-12-19
+
+### Fixed
+
+- The shared prerequisites checker no longer lets a check install Python by default. It sets `PYTHON_MANAGER_AUTOMATIC_INSTALL=false` for every tool it probes, so on Windows the Python install manager does not download a runtime when a check starts `python3`. A settings file or policy that turns automatic install on still applies.
+
+- **`/user-interface:audit <concern>` keeps other concerns' defects out of its report.** A defect outside the concern you named no longer gets a row, list or note of its own. The verdict names its concern as one worth a later pass, with no file, value or fix, because that concern's rules were not read in this pass. A `removal` pass that keeps an animation because it hides a layout shift gives that shift as the reason for the Keep.
+- **`audit`, `write-animation`, `write-css`, `design` and `setup` read the plugin's own files with the Read tool.** A read through a compound shell command could be denied, which left the skill without its defaults.
+- **The `audit-tree-motion-concern-only` eval grades a one-concern report by the same rule.** Its `motion-only` judge accepts a mention of any length that only names other areas, and fails a named non-motion defect, file, value or fix. It counts missing `prefers-reduced-motion` handling as a motion finding, and fails a report that leaves out the animation in `menu.css`.
+
+- **`/user-interface:audit` names concerns beside the verdict by id only.** Outside `launch`, the verdict names the concern that ran and any concern left for a later pass, with no defect, file, value or fix for the ones left.
+
 ## [0.31.1] - 2026-12-16
 
 ### Fixed

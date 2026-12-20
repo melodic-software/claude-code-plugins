@@ -4,6 +4,9 @@
 - Date: 2026-11-06
 - Amends: [ADR 0071](0071-start-pr-unblock-from-a-push-to-main-dispatcher-checked-at-the-gate-and-the-broker.md):
   the gate and the broker accept one more dispatcher event, for one dispatched workflow
+- Superseded in part by [#22464](https://github.com/melodic-software/claude-code-plugins/pull/22464):
+  check-trusted-trigger no longer accepts the `pull_request_target` dispatcher event, since no
+  workflow passed the inputs that enabled it.
 - Related: [#13717](https://github.com/melodic-software/claude-code-plugins/issues/13717); owner
   decision Q12, [2026-11-06](https://github.com/melodic-software/claude-code-plugins/issues/13717#issuecomment-6694392754)
 

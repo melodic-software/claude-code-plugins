@@ -2,7 +2,7 @@
 # Exit codes:
 #   0  it stands
 #   1  it does not, or it did not read
-# REQUIRE_HOLD=true also requires the do-not-merge label, so no lane merges the pull request while a compare run's arms run.
+# REQUIRE_HOLD=true also requires either draft state or the do-not-merge label, so no lane merges the pull request while a compare run's arms run.
 set -euo pipefail
 : "${PR:=}" "${HEAD_SHA:=}" "${DEFAULT_BRANCH:=}" "${GITHUB_REPOSITORY:=}"
 [[ -z "${RUNNER_TEMP:-}" ]] || ! . "${BASH_SOURCE[0]%/*}/../../actions/log-api-budget/api-budget.bash" 2>/dev/null || api_budget_wrap_gh github-token
@@ -122,7 +122,7 @@ for attempt in 1 2; do
 
   if [[ $status -eq 0 && ($http_status == 2[0-9][0-9] || -z $http_status) ]]; then
     set +e
-    fields=$(jq -r '[.state, .head.repo.full_name, .base.ref, .head.sha, (any(.labels[]?; .name == "do-not-merge") | tostring)] | @tsv' "$body" 2>>"$err")
+    fields=$(jq -r '[.state, .head.repo.full_name, .base.ref, .head.sha, (((.draft // false) == true) or any(.labels[]?; .name == "do-not-merge") | tostring)] | @tsv' "$body" 2>>"$err")
     jq_status=$?
     set -e
     if [[ $jq_status -eq 0 && -n $fields ]]; then
@@ -182,7 +182,7 @@ if [[ $head != "$HEAD_SHA" ]]; then
   exit 1
 fi
 if [[ ${REQUIRE_HOLD:-} == true && $held != true ]]; then
-  echo "::error::pull request #$PR carries no do-not-merge label; add the eval hold before dispatching a compare run, so no lane merges it while the arms run (docs/review/evals.md)"
+  echo "::error::pull request #$PR is neither a draft nor carries a do-not-merge label; mark it draft or add the eval hold before dispatching a compare run, so no lane merges it while the arms run (docs/review/evals.md)"
   exit 1
 fi
 echo "pull request #$PR stands at $HEAD_SHA"

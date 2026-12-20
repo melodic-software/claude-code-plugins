@@ -5,11 +5,11 @@ set -uo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 RESOLVER="${SCRIPT_DIR}/resolve-remote.sh"
-CONVENTION_KEY="${SCRIPT_DIR}/../../../lib/convention-key.sh"
-# shellcheck source=../../../lib/github-remote.sh
-source "${SCRIPT_DIR}/../../../lib/github-remote.sh"
-# shellcheck source=../../../lib/gh.sh
-source "${SCRIPT_DIR}/../../../lib/gh.sh"
+CONVENTION_KEY="${SCRIPT_DIR%/*/*/*}/lib/convention-key.sh"
+# shellcheck source=plugins/source-control/lib/github-remote.sh
+source "${SCRIPT_DIR%/*/*/*}/lib/github-remote.sh"
+# shellcheck source=plugins/source-control/lib/gh.sh
+source "${SCRIPT_DIR%/*/*/*}/lib/gh.sh"
 
 DIR=""
 BRANCH=""
@@ -196,7 +196,7 @@ if [[ "$ACTING" == *"[bot]" ]]; then
   fi
   TARGET=(--branch "$BRANCH")
   [[ -z "$PR" ]] || TARGET=(--pr "$PR")
-  exec bash "${SCRIPT_DIR}/../../../scripts/lane-push.sh" --dir "$SRC_DIR" --login "$IDENTITY" --repo "$BASE_REPO" "${TARGET[@]}"
+  exec bash "${SCRIPT_DIR%/*/*/*}/scripts/lane-push.sh" --dir "$SRC_DIR" --login "$IDENTITY" --repo "$BASE_REPO" "${TARGET[@]}"
 fi
 
 if [[ -n "$PRE_PUSH" && -z "$BRANCH" ]]; then
@@ -315,7 +315,7 @@ sync_stale_base() {
     return 0
   }
   [[ "$base" != "$(cd "$wd" && remote_default "$remote")" ]] || flags=()
-  out=$(bash "$SCRIPT_DIR/../../../scripts/stale-base-overlap.sh" ${flags[@]+"${flags[@]}"} "$wd" "$ref")
+  out=$(bash "${SCRIPT_DIR%/*/*/*}/scripts/stale-base-overlap.sh" ${flags[@]+"${flags[@]}"} "$wd" "$ref")
   case "$out" in
     yes) ;;
     no) return 0 ;;

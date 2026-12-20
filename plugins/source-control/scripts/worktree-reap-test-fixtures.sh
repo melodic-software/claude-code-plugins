@@ -105,3 +105,39 @@ run_reap() {
     bash "$REAP" --no-log --no-pr-proof "$@" >/dev/null 2>&1
   latest_run
 }
+
+path_without() {
+  local farm="$1" d f n real_py="" real_jq=""
+  local -a dirs files
+  local -A req_skip=() skip=() have=()
+  shift
+  for n in "$@"; do
+    req_skip[$n]=1
+    skip[$n]=1
+  done
+  skip[python3]=1
+  skip[python]=1
+  skip[jq]=1
+  mkdir -p "$farm"
+  IFS=: read -ra dirs <<<"$PATH"
+  for d in "${dirs[@]}"; do
+    files=()
+    for f in "$d"/*; do
+      n="${f##*/}"
+      n="${n,,}"
+      n="${n%.exe}"
+      [[ -f "$f" && -x "$f" && -z "${skip[$n]+x}" && -z "${have[$n]+x}" ]] || continue
+      have[$n]=1
+      files+=("$f")
+    done
+    ((${#files[@]})) && ln -s "${files[@]}" "$farm/"
+  done
+  if [[ -z "${req_skip[python3]+x}" ]] && real_py="$(command -v python3 2>/dev/null)" && [[ -n "$real_py" ]]; then
+    printf '#!/usr/bin/env bash\nexec %q "$@"\n' "$real_py" >"$farm/python3"
+    chmod +x "$farm/python3"
+  fi
+  if [[ -z "${req_skip[jq]+x}" ]] && real_jq="$(command -v jq 2>/dev/null)" && [[ -n "$real_jq" ]]; then
+    printf '#!/usr/bin/env bash\nexec %q "$@"\n' "$real_jq" >"$farm/jq"
+    chmod +x "$farm/jq"
+  fi
+}

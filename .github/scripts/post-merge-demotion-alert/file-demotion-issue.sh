@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # shellcheck disable=SC1091,SC2154,SC2310,SC2311 # the step env sets the inputs and main's checkout holds the sourced files; a function called in a condition runs without set -e on purpose
 set -e
-[[ -z "${RUNNER_TEMP:-}" ]] || ! . "${BASH_SOURCE[0]%/*}/../../../.github/actions/log-api-budget/api-budget.bash" 2>/dev/null || api_budget_wrap_gh github-token
+# shellcheck source=../../actions/log-api-budget/api-budget.bash
+[[ -z "${RUNNER_TEMP:-}" ]] || ! . "${BASH_SOURCE[0]%/*}/../../actions/log-api-budget/api-budget.bash" 2>/dev/null || api_budget_wrap_gh github-token
 . .base/.github/scripts/post-merge-demotion-alert/handoff.bash
 handoff_failed=''
 if [[ "$RETRY_OUTCOME" == failure ]]; then
@@ -668,7 +669,7 @@ elif [[ "$signal" == canary ]]; then
 fi
 if [[ -z "$lane" ]]; then
   not_lane='No merge in it was put in the merge queue by the lanes App, so the lane is NOT demoted and keeps merging'
-  canary_hold="$not_lane. A canary failure files no fix issue, so this record keeps Work status needs-human"
+  canary_hold="$not_lane. A canary failure files no fix issue, so this record keeps Work status needs-triage"
   rung="$not_lane; the fix issues fix main."
   if [[ "$signal" == canary && -n "$canary_block" ]]; then
     rung="$canary_hold until it lifts. $canary_lift"
@@ -713,8 +714,8 @@ $pr_line- $sha_label: \`$RUN_SHA\`
 $canary_block}"
 record="$(file_issue Bug -f title="$title" -f body="$body")"
 if [[ "$signal" == canary || -n "$fix_over" ]]; then
-  if [[ ! "$record" =~ ^[1-9][0-9]*$ ]] || ! set_fields "$record" needs-human critical; then
-    echo "::error::record '$record' was filed without Work status needs-human"
+  if [[ ! "$record" =~ ^[1-9][0-9]*$ ]] || ! set_fields "$record" needs-triage critical; then
+    echo "::error::record '$record' was filed without Work status needs-triage"
     exit 1
   fi
 elif [[ ! "$record" =~ ^[1-9][0-9]*$ ]] || ! set_fields "$record" needs-triage critical small low known; then

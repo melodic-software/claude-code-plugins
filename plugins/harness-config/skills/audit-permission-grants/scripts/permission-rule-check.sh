@@ -121,7 +121,7 @@ canonical_path() {
 PLUGIN_ROOT="${CLAUDE_PLUGIN_ROOT:-$(cd "${BASH_SOURCE[0]%/*}/../../.." && pwd)}"
 
 if ! command -v jq >/dev/null 2>&1; then
-  # shellcheck source=../../../lib/jq-install-hint.sh
+  # shellcheck source=plugins/harness-config/lib/jq-install-hint.sh
   if [[ -r "$PLUGIN_ROOT/lib/jq-install-hint.sh" ]] && source "$PLUGIN_ROOT/lib/jq-install-hint.sh"; then
     jqhint::missing_message permission-rule-check.sh "${OSTYPE:-}" >&2
   else
@@ -190,7 +190,7 @@ if [[ ! -r "$PATTERNS_LIB" ]]; then
   echo "ERROR: cannot read $PATTERNS_LIB — the plugin's shared permission-pattern library is missing" >&2
   exit 2
 fi
-# shellcheck source=../../../lib/permission-patterns.sh
+# shellcheck source=plugins/harness-config/lib/permission-patterns.sh
 source "$PATTERNS_LIB"
 
 _sl='/'

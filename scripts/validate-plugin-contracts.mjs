@@ -765,7 +765,7 @@ function caseYamlProbeText(text) {
 }
 
 function markdownBody(text) {
-  return text.replace(/^﻿/, "").replace(/^---\r?\n[\s\S]*?\r?\n---(?:\r?\n|$)/, "");
+  return text.replace(/^\ufeff/, "").replace(/^---\r?\n[\s\S]*?\r?\n---(?:\r?\n|$)/, "");
 }
 
 function suiteCaseHaystacks(suiteRoot) {
@@ -1123,7 +1123,7 @@ const agentDefinitions = pluginFiles.filter((path) => {
   return parts.length >= 3 && parts[1] === "agents" && path.endsWith(".md");
 });
 for (const path of agentDefinitions) {
-  const lines = read(path).replace(/^﻿/, "").split(/\r?\n/);
+  const lines = read(path).replace(/^\ufeff/, "").split(/\r?\n/);
   const close = lines[0] === "---" ? lines.indexOf("---", 1) : -1;
   const frontmatter = close === -1 ? [] : lines.slice(1, close);
   const modelLines = frontmatter.filter((line) => line.startsWith("model:"));
@@ -1636,7 +1636,7 @@ for (const [rel, allowed] of skillDescriptionBaseline) {
   }
 }
 
-const DOCS_ANCHOR_RULE = ".claude/rules/skill-bodies-state-current-rules.md";
+const DOCS_ANCHOR_RULE = "docs/review/skills-and-agents.md";
 const DOCS_ANCHOR_BASELINE = "scripts/docs-anchor-baseline.txt";
 const DOCS_ANCHOR_SKIPPED_DIRS = new Set(["evals", "fixtures", "vendor"]);
 const ANCHORLESS_DOCS_LINK =

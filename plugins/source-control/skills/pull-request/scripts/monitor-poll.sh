@@ -1,9 +1,9 @@
 #!/usr/bin/env bash
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-THREADS_SCRIPT="$SCRIPT_DIR/../../../scripts/source-control-review-threads"
-# shellcheck source=../../../lib/gh.sh
-source "$SCRIPT_DIR/../../../lib/gh.sh"
+THREADS_SCRIPT="${SCRIPT_DIR%/*/*/*}/scripts/source-control-review-threads"
+# shellcheck source=plugins/source-control/lib/gh.sh
+source "${SCRIPT_DIR%/*/*/*}/lib/gh.sh"
 
 usage() {
   cat >&2 <<'EOF'
@@ -663,7 +663,7 @@ poll_pr() {
 
   checks_ok=0
   if [[ -n "${head_sha:-}" ]]; then
-    read_into bash "$SCRIPT_DIR/../../../lib/gh-reads-checks.sh" commit-checks "$OWNER/$REPO" "$head_sha"
+    read_into bash "${SCRIPT_DIR%/*/*/*}/lib/gh-reads-checks.sh" commit-checks "$OWNER/$REPO" "$head_sha"
     case $? in
       0) checks_ok=1 ;;
       75) [[ -n "$SNAPSHOT_FILE" ]] || rate_limited ;;

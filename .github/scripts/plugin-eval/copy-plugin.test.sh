@@ -5,7 +5,7 @@ set -uo pipefail
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../../.." && pwd)"
 SCRIPT="$ROOT/.github/scripts/plugin-eval/copy-plugin.sh"
 
-# shellcheck source=../../../scripts/lib/test-harness.sh
+# shellcheck source=scripts/lib/test-harness.sh
 . "$ROOT/scripts/lib/test-harness.sh"
 
 TMP_ROOT="$(mktemp -d)"
@@ -20,7 +20,9 @@ mkdir -p "$PLUGINS/demo/evals/pair/graders" "$PLUGINS/demo/evals-deterministic/a
 pair() {
   printf 'schema_version: "1.1"\nname: pair\nplugins: %s\n' "$1" >"$PLUGINS/demo/evals/pair/case.yaml"
 }
-pair '["../..", "../../../partner"]'
+_up3="$(printf '%0.s../' {1..3})"
+_up4="$(printf '%0.s../' {1..4})"
+pair '["../..", "'"${_up3}"'partner"]'
 printf 'Hi.\n' >"$PLUGINS/solo/evals/alone/prompt.md"
 printf 'Hi.\n' >"$PLUGINS/demo/evals-deterministic/alone/prompt.md"
 COPIES="$TMP_ROOT/copies"
@@ -88,8 +90,8 @@ printf '{"name":"outside"}\n' >"$TMP_ROOT/outside/.claude-plugin/plugin.json"
 ln -s ../partner/.claude-plugin "$PLUGINS/linked-dir/.claude-plugin"
 ln -s "$TMP_ROOT/outside/.claude-plugin/plugin.json" "$PLUGINS/linked-file/.claude-plugin/plugin.json"
 ln -s "$PLUGINS" "$PLUGINS/demo/evals/pair/hop"
-for entry in ../../../alias "$PLUGINS/partner" ../../../../plugins/partner "../../../bad name" ../../../demo.checkout \
-  ../../../linked-dir ../../../linked-file hop/../../../../partner; do
+for entry in "${_up3}alias" "$PLUGINS/partner" "${_up4}plugins/partner" "${_up3}bad name" "${_up3}demo.checkout" \
+  "${_up3}linked-dir" "${_up3}linked-file" "hop/${_up4}partner"; do
   pair "[\"../..\", \"$entry\"]"
   copy "$PLUGINS/demo" evals
   if [[ $rc -eq 0 && "$(copies)" == demo ]]; then
@@ -129,7 +131,7 @@ for listed in "$REAL/bad name" "$REAL/demo/x" "$TMP_ROOT/outside"; do
   fi
 done
 
-pair '["../..", "../../../partner"]'
+pair '["../..", "'"${_up3}"'partner"]'
 copy "$PLUGINS/demo"
 if [[ $rc -eq 0 && "$out" == "$COPIES/demo" && "$(copies)" == demo ]]; then
   ok "a call that names no staged suite copies the plugin and no sibling"

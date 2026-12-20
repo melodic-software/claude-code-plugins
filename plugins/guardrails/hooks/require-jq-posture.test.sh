@@ -60,7 +60,13 @@ for base in "${FAIL_OPEN[@]}"; do
 done
 ok "no advisory hook adopted the fail-closed gate (${#FAIL_OPEN[@]} checked)"
 
-POSTURE_DOC="$(cat "$HOOK_DIR/../../../docs/contracts/prerequisites/README.md")"
+_repo_root="$HOOK_DIR"
+while [[ -n "$_repo_root" && ! -f "$_repo_root/.claude-plugin/marketplace.json" ]]; do _repo_root="${_repo_root%/*}"; done
+[[ -n "$_repo_root" ]] || {
+  echo 'cannot locate repo root (.claude-plugin/marketplace.json)' >&2
+  exit 2
+}
+POSTURE_DOC="$(cat "$_repo_root/docs/contracts/prerequisites/README.md")"
 for needle in "### The jq gate: two postures" "hook::require_jq_blocking" "MAX_COMMAND_LEN" "require-jq-posture.test.sh"; do
   assert_contains "the prerequisites contract's posture section mentions '$needle'" "$POSTURE_DOC" "$needle"
 done

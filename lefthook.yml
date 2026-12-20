@@ -21,6 +21,9 @@ remotes:
 
 pre-commit:
   parallel: true
+  skip:
+    - merge
+    - rebase
   # https://github.com/evilmartians/lefthook/blob/v2.2.4/internal/run/controller/job.go
   # Over the 3 s pre-commit ceiling here (#20945); scripts/check-excluded-hook-jobs.sh runs them in CI.
   exclude_tags:

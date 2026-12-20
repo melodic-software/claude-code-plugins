@@ -33,6 +33,17 @@ tool="${HOOK_JQ_FIELDS[0]}" call="${HOOK_JQ_FIELDS[1]}"
 testing::data_dir
 mkdir -p "$DATA/marks" 2>/dev/null
 if [[ -n "$call" ]] && ! (set -o noclobber && : >"$DATA/marks/weaken-$call") 2>/dev/null; then exit 0; fi
+today=""
+# printf %(fmt)T needs bash 4.2: https://tiswww.case.edu/php/chet/bash/NEWS
+printf -v today '%(%Y%m%d)T' -1 2>/dev/null || today=""
+[[ -n "$today" ]] || today=$(date +%Y%m%d 2>/dev/null) || today=""
+prune_stamp="$DATA/marks/.pruned-$today"
+if [[ ! -e "$prune_stamp" ]] && : 2>/dev/null >"$prune_stamp"; then
+  find "$DATA/marks" -maxdepth 1 -type f -name 'weaken-*' -mtime +7 -delete 2>/dev/null
+  for stamp in "$DATA/marks"/.pruned-*; do
+    [[ "$stamp" == "$prune_stamp" ]] || rm -f -- "$stamp"
+  done
+fi
 
 work="$(mktemp -d)" || exit 0
 trap 'rm -rf "$work"' EXIT
@@ -56,7 +67,9 @@ testing::run_scanner "$limit" "$work/out" --file "$FILE" --inventory "$old" --in
 if ((SCAN_RC != 0)); then
   why="scanner exited $SCAN_RC"
   ((SCAN_RC > 128)) && why="scanner timed out after ${limit}s"
-  printf '%s test-weaken: %s: %s\n' "$(date -u +%FT%TZ)" "$FILE" "$why" >>"$DATA/test-weaken.log"
+  log="$DATA/test-weaken.log"
+  if [[ -f "$log" ]] && (($(wc -c <"$log") > 1048576)); then mv -f -- "$log" "$log.1" 2>/dev/null; fi
+  printf '%s test-weaken: %s: %s\n' "$(date -u +%FT%TZ)" "$FILE" "$why" >>"$log"
   printf 'test-weaken: %s: %s\n' "$FILE" "$why" >&2
   hook::finish error findings array '[]'
 fi
