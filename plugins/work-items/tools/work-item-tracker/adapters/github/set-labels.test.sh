@@ -6,7 +6,12 @@ unset GIT_DIR GIT_WORK_TREE GIT_CONFIG
 TMP_ROOT="$(mktemp -d)"
 trap 'rm -rf "$TMP_ROOT"' EXIT
 S="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/set-labels.sh"
-source "$(dirname "$S")/../../lib/verb-test-helpers.sh"
+PLUGIN_ROOT="$(dirname "$S")"
+while [[ "$PLUGIN_ROOT" != "/" && ! -f "$PLUGIN_ROOT/.claude-plugin/plugin.json" ]]; do
+  PLUGIN_ROOT="$(dirname "$PLUGIN_ROOT")"
+done
+# shellcheck source=plugins/work-items/tools/work-item-tracker/lib/verb-test-helpers.sh
+source "$PLUGIN_ROOT/tools/work-item-tracker/lib/verb-test-helpers.sh"
 
 assert_help "$S"
 assert_usage_error "$S"
@@ -19,7 +24,7 @@ command -v jq >/dev/null 2>&1 || skip_suite "jq not on PATH"
 STUB="$TMP_ROOT/bin"
 LOG="$TMP_ROOT/gh.log"
 BODY="$TMP_ROOT/body.json"
-ISSUES_FIXTURE="$(dirname "$S")/../../../../skills/morning-brief/fixtures/rest-open-issues.json"
+ISSUES_FIXTURE="$PLUGIN_ROOT/skills/morning-brief/fixtures/rest-open-issues.json"
 [[ -f "$ISSUES_FIXTURE" ]] || {
   printf 'missing fixture: %s\n' "$ISSUES_FIXTURE" >&2
   exit 1
