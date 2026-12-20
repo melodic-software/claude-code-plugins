@@ -14,14 +14,30 @@ playwright-cli route "**/api/users" --body='[{"id":1,"name":"Alice"}]' --content
 # Add/modify headers
 playwright-cli route "**/api/data" --body='{"ok":true}' --header="X-Custom: value"
 
+# Serve body from file (content-type inferred from extension)
+playwright-cli route "**/api/users" --body-file=users.json
+
 # Strip headers (e.g., anonymize requests)
 playwright-cli route "**/*" --remove-header=cookie,authorization
 
-# Inspect/manage routes
+# Abort requests (optional error code: failed, timedout, connectionrefused, internetdisconnected, ...)
+playwright-cli route "**/analytics/**" --abort
+playwright-cli route "**/api/slow" --abort=timedout
+
+# Restrict to one resource type (document, stylesheet, image, script, xhr, fetch, ...)
+playwright-cli route "**/api/**" --resource-type=fetch --status=500
+
+# Add CORS Access-Control-Allow-Origin header, or proxy to an upstream URL
+playwright-cli route "https://api.example.com/**" --allow-origin="*"
+playwright-cli route "https://cdn.example.com/app.js" --upstream=http://localhost:3000/app.js
+
+# Inspect/manage routes (route-list reports hit counts and last errors)
 playwright-cli route-list
 playwright-cli unroute "**/*.jpg"    # remove one
 playwright-cli unroute               # remove all
 ```
+
+`--abort`, `--body`, `--body-file`, and `--upstream` are mutually exclusive.
 
 ## URL patterns
 
