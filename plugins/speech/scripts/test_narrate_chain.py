@@ -359,7 +359,7 @@ class FakeAiohttp(types.ModuleType):
             async def __aexit__(self, *exc):
                 return False
 
-            def ws_connect(self, url, headers, max_msg_size):
+            def ws_connect(self, url, headers, **_kwargs):
                 fake.urls.append(url)
                 fake.headers.append(headers)
                 return Socket()
@@ -656,7 +656,7 @@ class EdgePerParagraph(unittest.TestCase):
         requests = self.requests
 
         class Communicate:
-            def __init__(self, text, voice, boundary, receive_timeout):
+            def __init__(self, text, _voice, **_kwargs):
                 requests.append(text)
                 self.text = text
 

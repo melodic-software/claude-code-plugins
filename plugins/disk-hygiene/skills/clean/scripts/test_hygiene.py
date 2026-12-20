@@ -7284,7 +7284,7 @@ class LeastObservableEnginePathTests(unittest.TestCase):
             def __enter__(self):
                 return self
 
-            def __exit__(self, *exc_info):
+            def __exit__(self, *_exc_info):
                 return False
 
         def open_key(root, key_path):
