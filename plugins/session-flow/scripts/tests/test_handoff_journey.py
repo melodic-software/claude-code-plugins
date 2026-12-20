@@ -79,8 +79,9 @@ def shrink(tmp_path: Path, paths: list[Path]) -> subprocess.CompletedProcess[str
     for path in paths:
         edit(path, "None. No command waits on the user.", "None. PR #7 shipped it.")
     for base, dirs, files in os.walk(paths[0].parent):
+        base_path = Path(base)
         for name in (*dirs, *files):
-            os.utime(os.path.join(base, name), (stamp, stamp))
+            os.utime(base_path / name, (stamp, stamp))
     for k, path in enumerate(paths):
         os.utime(path, (stamp + k * 86400, stamp + k * 86400))
     state = tmp_path / "links.json"

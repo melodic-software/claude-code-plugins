@@ -265,7 +265,7 @@ def _clear_readonly(func, path, _error):  # noqa: ANN001 - shutil callback signa
     handler serves both.
     """
     try:
-        os.chmod(path, stat.S_IWRITE)
+        Path(path).chmod(stat.S_IWRITE)
         func(path)
     except OSError:
         pass
@@ -1060,7 +1060,7 @@ def plugin_digest(root: Path) -> str:
             path = base / name
             digest.update(path.relative_to(root).as_posix().encode("utf-8") + b"\0")
             if path.is_symlink():
-                digest.update(b"link:" + os.readlink(path).encode("utf-8"))
+                digest.update(b"link:" + str(path.readlink()).encode("utf-8"))
             elif path.is_file():
                 digest.update(path.read_bytes())
             digest.update(b"\0")
@@ -1393,7 +1393,7 @@ def cleanup(session_ids: list[str], projects_root: Path, fixtures: list[Path]) -
             continue
         for hit in transcript_paths(session_id, projects_root):
             with contextlib.suppress(OSError):
-                os.remove(hit)
+                Path(hit).unlink()
         for path in projects_root.glob(f"*/{session_id}"):
             if path.is_dir():
                 rmtree(path)
@@ -1401,7 +1401,7 @@ def cleanup(session_ids: list[str], projects_root: Path, fixtures: list[Path]) -
         rmtree(fixture)
         for side_file in hop_side_files(fixture):
             with contextlib.suppress(OSError):
-                os.remove(side_file)
+                Path(side_file).unlink()
 
 
 def report(outcome: ChainOutcome) -> int:
