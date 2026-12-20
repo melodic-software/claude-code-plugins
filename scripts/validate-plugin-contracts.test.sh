@@ -2316,4 +2316,66 @@ showing \`\${\`: unset)." \
   done
 done
 
+# Machine-scope retirement allowlist checks (#22557)
+reset_fixture
+write_canonical_helper
+make_plugin alpha ""
+write_setup_skill alpha "[check|apply]" <<<'Uses check-retirements.sh.'
+sync_helper alpha
+write_evals alpha alpha-r001 alpha-r002
+write_manifest alpha <<'YAML'
+---
+id: alpha-r001
+retired: 2026-12-18
+plugin_version: 1.1.0
+scope: plugin-data
+kind: dir
+path: verdicts
+action: delete
+note: "allowlisted plugin-data dir"
+---
+id: alpha-r002
+retired: 2026-12-18
+plugin_version: 1.1.0
+scope: machine-ledger
+kind: dir
+path: 'D:\.work'
+action: delete
+note: "allowlisted legacy ledger dir"
+YAML
+out="$(run_fixture)"
+if [[ -z "$(retirement_failure_lines)" ]]; then
+  ok "allowlisted plugin-data and machine-ledger retirement records pass validation"
+else
+  fail "allowlisted machine-scope records should pass: $(retirement_failure_lines)"
+fi
+
+write_manifest alpha <<'YAML'
+---
+id: alpha-r001
+retired: 2026-12-18
+plugin_version: 1.1.0
+scope: plugin-data
+kind: dir
+path: "../escape"
+action: delete
+note: "bad traversal"
+---
+id: alpha-r002
+retired: 2026-12-18
+plugin_version: 1.1.0
+scope: machine-ledger
+kind: dir
+path: "~"
+action: delete
+note: "bad home root"
+YAML
+out="$(run_fixture)"
+if grep -q 'scope plugin-data must be in the declared allowlist' <<<"$out" &&
+  grep -q 'scope machine-ledger must be in the declared allowlist' <<<"$out"; then
+  ok "disallowed traversal and home-root machine-scope retirement records fail validation"
+else
+  fail "disallowed machine-scope records should fail: $out"
+fi
+
 test_harness::report
