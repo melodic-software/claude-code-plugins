@@ -725,6 +725,12 @@ assert_contains "released local-markdown item returns to autonomous frontier" "$
 SS_GH_BIN="$TEST_TMPDIR/ss-gh-bin"
 SS_GH_LOG="$TEST_TMPDIR/ss-gh.log"
 SS_GH_BODY="$TEST_TMPDIR/ss-gh.body"
+SS_GH_FIELDS_FIXTURE="$SCRIPT_DIR/adapters/github/fixtures/gh-org-issue-fields.json"
+SS_GH_ISSUES_FIXTURE="$SCRIPT_DIR/../../skills/morning-brief/fixtures/rest-open-issues.json"
+[[ -f "$SS_GH_FIELDS_FIXTURE" && -f "$SS_GH_ISSUES_FIXTURE" ]] || {
+  printf 'missing captured fixtures\n' >&2
+  exit 1
+}
 mkdir -p "$SS_GH_BIN"
 cat >"$SS_GH_BIN/gh" <<'EOF'
 #!/usr/bin/env bash
@@ -732,19 +738,24 @@ printf '%s\n' "$*" >>"$SS_GH_LOG"
 case "$*" in
   *"orgs/"*"/issue-fields"*)
     if [[ "${SS_GH_MODE:-field}" == "field" ]]; then
-      printf '%s\n' '[{"data_type":"single_select","id":48484079,"name":"Work status","options":[{"id":10,"name":"needs-triage"},{"id":11,"name":"needs-human"},{"id":12,"name":"needs-owner-decision"},{"id":13,"name":"agent-ready"}]}]'
+      cat "$SS_GH_FIELDS_FIXTURE"
     else
-      printf '%s\n' '[{"data_type":"single_select","id":15462270,"name":"Size","options":[{"id":1,"name":"small"}]}]'
+      jq -c 'map(select(.name != "Work status"))' "$SS_GH_FIELDS_FIXTURE"
     fi
     exit 0
     ;;
   *"/issue-field-values"*)
     cat >"$SS_GH_BODY"
-    printf '[]\n'
+    jq -c '[.[] | .issue_field_values // [] | .[] | select(.issue_field_name == "Work status")]' "$SS_GH_ISSUES_FIXTURE"
     exit 0
     ;;
   *"/labels?per_page=100"*)
-    printf '%s\n' '[{"name":"agent-ready"},{"name":"area: ci"}]'
+    names="${SS_GH_LABELS:-agent-ready,area: ci}"
+    jq -c --arg names "$names" '
+      ([.[] | .labels[]][0]) as $tmpl
+      | [($names | split(",")[] | select(length > 0)) as $n
+         | $tmpl + {name: $n, url: ("https://api.github.com/repos/o/r/labels/" + ($n | @uri))}]
+    ' "$SS_GH_ISSUES_FIXTURE"
     exit 0
     ;;
   *"--method DELETE"*"/labels/"*)
@@ -752,7 +763,11 @@ case "$*" in
     ;;
   *"--method POST"*"/labels"*)
     cat >"$SS_GH_BODY"
-    printf '[]\n'
+    jq -c --slurpfile body "$SS_GH_BODY" '
+      ([.[] | .labels[]][0]) as $tmpl
+      | [$body[0].labels[] as $n
+         | $tmpl + {name: $n, url: ("https://api.github.com/repos/o/r/labels/" + ($n | @uri))}]
+    ' "$SS_GH_ISSUES_FIXTURE"
     exit 0
     ;;
 esac
@@ -766,26 +781,33 @@ printf '%s\n' '{"schema_version":"1.0","provider":"github","config":{"lease_ttl_
 
 : >"$SS_GH_LOG"
 : >"$SS_GH_BODY"
-OUT="$(SS_GH_MODE=field SS_GH_LOG="$SS_GH_LOG" SS_GH_BODY="$SS_GH_BODY" PATH="$SS_GH_BIN:$PATH" WIT_WRITE_SPACING_S=0 \
+OUT="$(SS_GH_MODE=field SS_GH_LOG="$SS_GH_LOG" SS_GH_BODY="$SS_GH_BODY" \
+  SS_GH_FIELDS_FIXTURE="$SS_GH_FIELDS_FIXTURE" SS_GH_ISSUES_FIXTURE="$SS_GH_ISSUES_FIXTURE" \
+  PATH="$SS_GH_BIN:$PATH" WIT_WRITE_SPACING_S=0 \
   WORK_ITEM_TRACKER_BINDING="$SS_GH_BINDING" WIT_ADAPTERS_DIR="$SCRIPT_DIR/adapters" \
   bash "$DISPATCHER" set-status "github:o/r#77" owner-decision)"
 assert_eq "set-status github field storage → exit 0" "0" "$?"
 assert_eq "set-status github field storage reports field" "field" "$(jq -r '.storage' <<<"$OUT")"
 assert_eq "set-status github field storage resolves owner-decision" "needs-owner-decision" "$(jq -r '.state' <<<"$OUT")"
+assert_eq "set-status github field storage uses captured option_id" "84879218" "$(jq -r '.option_id' <<<"$OUT")"
 assert_eq "set-status github field storage marks held:true" "true" "$(jq -r '.held' <<<"$OUT")"
 assert_eq "set-status github field storage writes zero labels" "null" "$(jq -r '.label' <<<"$OUT")"
 assert_eq "set-status github field storage POSTs Work status field" \
   '{"issue_field_values":[{"field_id":48484079,"value":"needs-owner-decision"}]}' "$(jq -c . "$SS_GH_BODY")"
 assert_not_contains "set-status github field storage never calls /labels" "$(<"$SS_GH_LOG")" "/labels"
 
-SS_GH_MODE=field SS_GH_LOG="$SS_GH_LOG" SS_GH_BODY="$SS_GH_BODY" PATH="$SS_GH_BIN:$PATH" WIT_WRITE_SPACING_S=0 \
+SS_GH_MODE=field SS_GH_LOG="$SS_GH_LOG" SS_GH_BODY="$SS_GH_BODY" \
+  SS_GH_FIELDS_FIXTURE="$SS_GH_FIELDS_FIXTURE" SS_GH_ISSUES_FIXTURE="$SS_GH_ISSUES_FIXTURE" \
+  PATH="$SS_GH_BIN:$PATH" WIT_WRITE_SPACING_S=0 \
   WORK_ITEM_TRACKER_BINDING="$SS_GH_BINDING" WIT_ADAPTERS_DIR="$SCRIPT_DIR/adapters" \
   bash "$DISPATCHER" set-status "github:o/r#77" nonexistent-state >/dev/null 2>&1
 assert_eq "set-status github field storage unknown option → exit 5" "5" "$?"
 
 : >"$SS_GH_LOG"
 : >"$SS_GH_BODY"
-OUT="$(SS_GH_MODE=labels SS_GH_LOG="$SS_GH_LOG" SS_GH_BODY="$SS_GH_BODY" PATH="$SS_GH_BIN:$PATH" WIT_WRITE_SPACING_S=0 \
+OUT="$(SS_GH_MODE=labels SS_GH_LOG="$SS_GH_LOG" SS_GH_BODY="$SS_GH_BODY" \
+  SS_GH_FIELDS_FIXTURE="$SS_GH_FIELDS_FIXTURE" SS_GH_ISSUES_FIXTURE="$SS_GH_ISSUES_FIXTURE" \
+  PATH="$SS_GH_BIN:$PATH" WIT_WRITE_SPACING_S=0 \
   WORK_ITEM_TRACKER_BINDING="$SS_GH_BINDING" WIT_ADAPTERS_DIR="$SCRIPT_DIR/adapters" \
   bash "$DISPATCHER" set-status "github:o/r#77" needs-human)"
 assert_eq "set-status github labels fallback → exit 0" "0" "$?"

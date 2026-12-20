@@ -52,6 +52,13 @@ to_add="$(jq -c --argjson cur "$current_json" --argjson add "$add_json" '
   | [$add[] | select((ascii_downcase as $a | ($cur_lc | index($a)) == null))]
 ' <<<'null')" || exit "$EX_INTERNAL"
 
+added='[]'
+if [[ "$to_add" != "[]" ]]; then
+  add_body="$(jq -cn --argjson labels "$to_add" '{labels: $labels}')" || exit "$EX_INTERNAL"
+  wit_run_gh write api --method POST "repos/$WIT_ID_OWNER/$WIT_ID_REPO/issues/$WIT_ID_NUMBER/labels" --input - <<<"$add_body"
+  added="$to_add"
+fi
+
 removed='[]'
 while IFS= read -r label; do
   [[ -n "$label" ]] || continue
@@ -63,13 +70,6 @@ while IFS= read -r label; do
     exit "$(wit_map_gh_error "$WIT_GH_ERR")"
   fi
 done < <(jq -r '.[]' <<<"$to_remove")
-
-added='[]'
-if [[ "$to_add" != "[]" ]]; then
-  add_body="$(jq -cn --argjson labels "$to_add" '{labels: $labels}')" || exit "$EX_INTERNAL"
-  wit_run_gh write api --method POST "repos/$WIT_ID_OWNER/$WIT_ID_REPO/issues/$WIT_ID_NUMBER/labels" --input - <<<"$add_body"
-  added="$to_add"
-fi
 
 final_labels="$(jq -cn --argjson cur "$current_json" --argjson rem "$removed" --argjson add "$added" '
   ($rem | map(ascii_downcase)) as $rem_lc
