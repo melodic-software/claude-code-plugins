@@ -1,11 +1,18 @@
 import { EventEmitter } from 'node:events';
+import { readFileSync } from 'node:fs';
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
+import { fileURLToPath } from 'node:url';
+import pkg from '#package' with { type: 'json' };
 import { createFakeClock } from '../../src/adapters/clock/fake.mjs';
 import { systemClock } from '../../src/adapters/clock/system.mjs';
 import { createFakeDriver } from '../../src/adapters/driver/fake.mjs';
 import { classifyConnectError, classifyRequestError, createTediousDriver, selectLoginErrorNumber, tediousConfig } from '../../src/adapters/driver/tedious.mjs';
 import { DRIVER_CONNECTION, PORTS } from '../../src/kernel/ports/ports.mjs';
+
+const TEDIOUS_LOGIN_CAPTURE = JSON.parse(
+  readFileSync(fileURLToPath(new URL('./fixtures/tedious-login-errors.json', import.meta.url)), 'utf8'),
+);
 
 const TARGET = {
   server: 'db.example.test',
@@ -127,46 +134,79 @@ describe('the tedious options', () => {
     assert.deepEqual([fallbackNum.kind, fallbackNum.number], ['login', 4060]);
   });
 
-  it('tedious connect errorMessage ordering preserves 4060/40613/40501 over generic 18456 in either order', async () => {
+  it('tedious connect errorMessage replay preserves captured database-refusal numbers over generic 18456', async () => {
+    assert.equal(TEDIOUS_LOGIN_CAPTURE.producer, `tedious@${pkg.dependencies.tedious}`);
+
+    for (const scenario of TEDIOUS_LOGIN_CAPTURE.scenarios) {
+      const replay = (errorMessages) => {
+        class CapturedConnection extends EventEmitter {
+          connect(callback) {
+            setImmediate(() => {
+              for (const token of errorMessages) this.emit('errorMessage', { ...token });
+              const err = Object.assign(new Error(scenario.connectError.message), {
+                name: scenario.connectError.name,
+                code: scenario.connectError.code,
+              });
+              callback(err);
+            });
+          }
+
+          close() {
+            setImmediate(() => this.emit('end'));
+          }
+        }
+        return createTediousDriver({ load: async () => ({ Connection: CapturedConnection, Request: class {}, TYPES: {} }) });
+      };
+
+      const capturedDriver = replay(scenario.errorMessages);
+      await assert.rejects(capturedDriver.open(TARGET), (error) => {
+        assert.equal(error.kind, 'login');
+        assert.equal(error.code, scenario.connectError.code);
+        assert.equal(error.message, scenario.connectError.message);
+        assert.equal(error.number, scenario.expectedNumber, scenario.name);
+        return true;
+      });
+
+      if (scenario.errorMessages.length > 1) {
+        const reversedDriver = replay([...scenario.errorMessages].reverse());
+        await assert.rejects(reversedDriver.open(TARGET), (error) => {
+          assert.equal(error.kind, 'login');
+          assert.equal(error.code, scenario.connectError.code);
+          assert.equal(error.number, scenario.expectedNumber, `${scenario.name} (reversed)`);
+          return true;
+        });
+      }
+    }
+
     assert.equal(selectLoginErrorNumber(undefined, 4060), 4060);
     assert.equal(selectLoginErrorNumber(4060, 18456), 4060);
     assert.equal(selectLoginErrorNumber(18456, 4060), 4060);
     assert.equal(selectLoginErrorNumber(18456, 40613), 40613);
+    assert.equal(selectLoginErrorNumber(18456, 40501), 40501);
     assert.equal(selectLoginErrorNumber(18456, 18456), 18456);
     assert.equal(selectLoginErrorNumber(undefined, undefined), undefined);
 
-    const cases = [
-      { events: [4060, 18456], expected: 4060 },
-      { events: [18456, 4060], expected: 4060 },
-      { events: [40613, 18456], expected: 40613 },
-      { events: [18456, 40613], expected: 40613 },
-      { events: [40501, 18456], expected: 40501 },
-      { events: [18456, 40501], expected: 40501 },
-      { events: [18456], expected: 18456 },
-      { events: [undefined, 4060], expected: 4060 },
-    ];
-
-    for (const { events, expected } of cases) {
-      class OrderingConnection extends EventEmitter {
-        connect(callback) {
-          setImmediate(() => {
-            for (const number of events) this.emit('errorMessage', number === undefined ? {} : { number });
-            callback(Object.assign(new Error("Login failed for user 'reader'."), { code: 'ELOGIN' }));
-          });
-        }
-
-        close() {
-          setImmediate(() => this.emit('end'));
-        }
+    const blankFirstToken = TEDIOUS_LOGIN_CAPTURE.scenarios[0];
+    class MissingNumberConnection extends EventEmitter {
+      connect(callback) {
+        setImmediate(() => {
+          this.emit('errorMessage', {});
+          this.emit('errorMessage', { ...blankFirstToken.errorMessages[0] });
+          callback(Object.assign(new Error(blankFirstToken.connectError.message), { code: blankFirstToken.connectError.code }));
+        });
       }
-      const driver = createTediousDriver({ load: async () => ({ Connection: OrderingConnection, Request: class {}, TYPES: {} }) });
-      await assert.rejects(driver.open(TARGET), (error) => {
-        assert.equal(error.kind, 'login');
-        assert.equal(error.code, 'ELOGIN');
-        assert.equal(error.number, expected, `events=${JSON.stringify(events)}`);
-        return true;
-      });
+
+      close() {
+        setImmediate(() => this.emit('end'));
+      }
     }
+    const driver = createTediousDriver({ load: async () => ({ Connection: MissingNumberConnection, Request: class {}, TYPES: {} }) });
+    await assert.rejects(driver.open(TARGET), (error) => {
+      assert.equal(error.kind, 'login');
+      assert.equal(error.code, 'ELOGIN');
+      assert.equal(error.number, 4060);
+      return true;
+    });
   });
 
   it('a request that loses its socket after it is sent is classified closed, not a server error', () => {
