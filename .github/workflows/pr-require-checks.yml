@@ -142,8 +142,8 @@ jobs:
     name: PR Audit Workflows
     needs: [select-tests]
     if: ${{ !(github.event.pull_request.head.repo.full_name == github.repository && contains(',labeled:false,unlabeled:false,edited:false,', format(',{0}:{1},', github.event.action, github.event.changes.base != null))) && github.event.pull_request.draft != true && needs.select-tests.outputs.run_workflows == 'true' }}
-    permissions: { contents: read, security-events: write }
-    uses: melodic-software/ci-workflows/.github/workflows/audit-workflows.yml@main
+    permissions: { contents: read }
+    uses: melodic-software/ci-workflows/.github/workflows/pr-audit-workflows.yml@main
     with: { runner: ubuntu-24.04, paths: ., fail-on-severity: low }
 
   lint-shell:
