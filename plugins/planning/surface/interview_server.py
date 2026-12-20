@@ -45,6 +45,8 @@ from session_bridge import (
 )
 from yaml_subset import parse as parse_yaml
 
+__all__ = ["MAX_STREAMS", "PING_SECONDS"]
+
 HERE = Path(__file__).resolve().parent
 SCHEMA_VERSION = "1.0"
 EMPTY_RESPONSES = {
