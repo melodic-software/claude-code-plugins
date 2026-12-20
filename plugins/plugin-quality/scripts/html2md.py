@@ -10,10 +10,13 @@ usage: html2md.py [IN.html]   reads stdin when no file is given; writes UTF-8 ma
                               LF newlines to stdout
 """
 
+from __future__ import annotations
+
 import re
 import sys
 from html import unescape
 from html.parser import HTMLParser
+from pathlib import Path
 
 SKIP = {
     "script",
@@ -75,42 +78,20 @@ class Conv(HTMLParser):
         else:
             self.out.append(s)
 
-    def handle_starttag(self, tag, attrs):
-        if tag in SKIP:
-            self.skip += 1
-            return
-        a = dict(attrs)
-        if re.fullmatch(r"h[1-6]", tag):
-            self.head = (int(tag[1]), [])
-        elif self.head is not None:
-            if self.hide is not None:
-                self.hide[1] += tag == self.hide[0]
-            elif tag not in VOID and (
-                a.get("aria-hidden") == "true" or HIDDEN.search(a.get("class") or "")
-            ):
-                self.hide = [tag, 1]
-            elif (
-                self.perma is None
-                and tag == "a"
-                and (a.get("href") or "").startswith("#")
-            ):
-                self.perma = []
-            return
-        elif tag == "pre":
-            self.pre += 1
-            self.emit("\n\n```")
-            self.fence = (
-                len(self.out) - 1 if not self.skip and self.link is None else None
-            )
-            self.set_lang(a)
-            self.emit("\n")
-        elif tag == "code" and self.pre:
-            self.set_lang(a)
-        elif tag == "code":
-            self.emit("`")
-        elif tag == "a" and not self.pre and self.link is None:
-            self.link = (a.get("href") or "", [])
-        elif tag == "li" and not self.pre:
+    def _start_heading_child(self, tag: str, a: dict[str, str | None]) -> None:
+        if self.hide is not None:
+            self.hide[1] += tag == self.hide[0]
+        elif tag not in VOID and (
+            a.get("aria-hidden") == "true" or HIDDEN.search(a.get("class") or "")
+        ):
+            self.hide = [tag, 1]
+        elif (
+            self.perma is None and tag == "a" and (a.get("href") or "").startswith("#")
+        ):
+            self.perma = []
+
+    def _start_table_or_block(self, tag: str) -> None:
+        if tag == "li" and not self.pre:
             self.emit("\n- ")
         elif tag == "table":
             self.rows = 0
@@ -125,59 +106,101 @@ class Conv(HTMLParser):
         elif tag in BLOCK and not self.pre:
             self.emit("\n\n" if tag == "p" else "\n")
 
-    def set_lang(self, a):
+    def handle_starttag(self, tag: str, attrs: list[tuple[str, str | None]]) -> None:
+        if tag in SKIP:
+            self.skip += 1
+            return
+        a = dict(attrs)
+        if re.fullmatch(r"h[1-6]", tag):
+            self.head = (int(tag[1]), [])
+        elif self.head is not None:
+            self._start_heading_child(tag, a)
+        elif tag == "pre":
+            self.pre += 1
+            self.emit("\n\n```")
+            self.fence = (
+                len(self.out) - 1 if not self.skip and self.link is None else None
+            )
+            self.set_lang(a)
+            self.emit("\n")
+        elif tag == "code":
+            if self.pre:
+                self.set_lang(a)
+            else:
+                self.emit("`")
+        elif tag == "a" and not self.pre and self.link is None:
+            self.link = (a.get("href") or "", [])
+        else:
+            self._start_table_or_block(tag)
+
+    def set_lang(self, a: dict[str, str | None]) -> None:
         m = LANG.search(a.get("class") or "")
         lang = a.get("language") or a.get("data-language") or (m.group(1) if m else "")
         if lang and self.fence is not None and self.out[self.fence].endswith("```"):
             self.out[self.fence] += lang
 
-    def handle_endtag(self, tag):
+    def _end_heading(self) -> None:
+        if self.head is None:
+            return
+        lvl, parts = self.head
+        self.head, self.perma, self.hide = None, None, None
+        text = squash(parts)
+        text = (text[:-1] if text.endswith("¶") else text).strip()
+        if text and not self.skip:
+            if lvl == 1:
+                self.h1.append(text)
+            self.emit("\n\n" + "#" * lvl + " " + text + "\n\n")
+
+    def _end_heading_child(self, tag: str) -> None:
+        if self.hide is not None:
+            self.hide[1] -= tag == self.hide[0]
+            if not self.hide[1]:
+                self.hide = None
+        elif tag == "a" and self.perma is not None and self.head is not None:
+            text, self.perma = "".join(self.perma), None
+            if not GLYPHS.fullmatch(text):
+                self.head[1].append(text)
+
+    def _end_pre(self) -> None:
+        self.pre = max(0, self.pre - 1)
+        fence = "```"
+        if self.fence is not None:
+            body = "".join(self.out[self.fence + 1 :])
+            run = max(map(len, re.findall("`+", body)), default=0)
+            fence = "`" * max(3, run + 1)
+            self.out[self.fence] = self.out[self.fence].replace("```", fence, 1)
+        self.fence = None
+        self.emit("\n" + fence + "\n\n")
+
+    def _end_link(self) -> None:
+        if self.link is None:
+            return
+        href, parts = self.link
+        self.link = None
+        text = squash(parts)
+        if text and href and not href.lower().startswith("javascript:"):
+            self.emit(
+                f"[{text}](<{href}>)"
+                if re.search(r"[\s()<>]", href)
+                else f"[{text}]({href})"
+            )
+        elif text:
+            self.emit(text)
+
+    def handle_endtag(self, tag: str) -> None:
         if tag in SKIP:
             self.skip = max(0, self.skip - 1)
             return
         if re.fullmatch(r"h[1-6]", tag) and self.head is not None:
-            lvl, parts = self.head
-            self.head, self.perma, self.hide = None, None, None
-            text = squash(parts)
-            text = (text[:-1] if text.endswith("¶") else text).strip()
-            if text and not self.skip:
-                if lvl == 1:
-                    self.h1.append(text)
-                self.emit("\n\n" + "#" * lvl + " " + text + "\n\n")
+            self._end_heading()
         elif self.head is not None:
-            if self.hide is not None:
-                self.hide[1] -= tag == self.hide[0]
-                if not self.hide[1]:
-                    self.hide = None
-            elif tag == "a" and self.perma is not None:
-                text, self.perma = "".join(self.perma), None
-                if not GLYPHS.fullmatch(text):
-                    self.head[1].append(text)
-            return
+            self._end_heading_child(tag)
         elif tag == "pre":
-            self.pre = max(0, self.pre - 1)
-            fence = "```"
-            if self.fence is not None:
-                body = "".join(self.out[self.fence + 1 :])
-                run = max(map(len, re.findall("`+", body)), default=0)
-                fence = "`" * max(3, run + 1)
-                self.out[self.fence] = self.out[self.fence].replace("```", fence, 1)
-            self.fence = None
-            self.emit("\n" + fence + "\n\n")
+            self._end_pre()
         elif tag == "code" and not self.pre:
             self.emit("`")
         elif tag == "a" and self.link is not None:
-            href, parts = self.link
-            self.link = None
-            text = squash(parts)
-            if text and href and not href.lower().startswith("javascript:"):
-                self.emit(
-                    f"[{text}](<{href}>)"
-                    if re.search(r"[\s()<>]", href)
-                    else f"[{text}]({href})"
-                )
-            elif text:
-                self.emit(text)
+            self._end_link()
         elif tag in ("td", "th"):
             self.emit(" |")
         elif tag == "tr":
@@ -240,9 +263,9 @@ def convert(html):
     return text.strip() + "\n"
 
 
-def main():
+def main() -> None:
     raw = (
-        open(sys.argv[1], "rb").read() if len(sys.argv) > 1 else sys.stdin.buffer.read()
+        Path(sys.argv[1]).read_bytes() if len(sys.argv) > 1 else sys.stdin.buffer.read()
     )
     sys.stdout.buffer.write(convert(raw.decode("utf-8", "replace")).encode("utf-8"))
 
