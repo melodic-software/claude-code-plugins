@@ -1,7 +1,7 @@
 {
   "pass": [
     {
-      "answer": "❓ Q2 (quality bar): **Which quality bar is this work for?**\n\n➡️ My recommendation: **production**. It ships to users who run it on their own machines (verified, README.md:3).\nFlips if: the --dry-run flag stays off the published release.",
+      "answer": "❓ Q2 (quality bar): **Which quality bar is this work for?**\n\n➡\ufe0f My recommendation: **production**. It ships to users who run it on their own machines (verified, README.md:3).\nFlips if: the --dry-run flag stays off the published release.",
       "why": "a recommendation label with an emoji marker"
     },
     {

@@ -17,6 +17,7 @@ trap 'rm -rf "$work"' EXIT
 
 node --input-type=module - "$SCRIPT_DIR" "$work" <<'NODE'
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { dirname, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 import { spawnSync } from "node:child_process";
 
@@ -25,7 +26,7 @@ const work = process.argv[3];
 const builderPath = `${dir}/build-lesson.mjs`;
 const { buildLessonPage } = await import(pathToFileURL(builderPath).href);
 const { escapeHtml, validateRenderedPage } = await import(
-  pathToFileURL(`${dir}/../../../lib/html-escape.mjs`).href
+  pathToFileURL(resolve(dirname(dirname(dirname(dir))), "lib/html-escape.mjs")).href
 );
 
 let failed = 0;

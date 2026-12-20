@@ -2,14 +2,14 @@
 # POSIX sh until check-lib.sh, sourced first, has it running under bash.
 # shellcheck shell=bash
 case "$0" in
-*/*) here="${0%/*}" ;;
-*) here=. ;;
+  */*) here="${0%/*}" ;;
+  *) here=. ;;
 esac
 here="$(cd "$here" && pwd)" || exit 1
 lib="$here/check-lib.sh"
 # shellcheck disable=SC2292 # still POSIX sh: no [[ ]]
 [ -f "$lib" ] || lib="$here/../lib/git-hooks/check-lib.sh"
-# shellcheck source=../../../lib/git-hooks/check-lib.sh
+# shellcheck source=lib/git-hooks/check-lib.sh
 . "$lib" || exit 1
 set -uo pipefail
 

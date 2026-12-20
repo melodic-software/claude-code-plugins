@@ -272,7 +272,7 @@ test('one turn-start append carries full notes for now and next items first, the
   const [sent] = deliveries(step(s, started('t2', 9_000), o).effects)
   expect(sent).toMatchObject({ queued: 2, digest: 1, oldestMs: 8_000, route: 'next', about: { category: 'request' } })
   expect(sent!.text.startsWith(`${noteFor(ASK, 'plugin', AUTO_NOTE)}\n\nThe session-flow observer`)).toBe(true)
-  expect(sent!.text).toContain('\n1. process: Pinged @​team in the PR.')
+  expect(sent!.text).toContain('\n1. process: Pinged @\u200bteam in the PR.')
 })
 
 test('a finding with no urgency line takes its category ceiling: at idle a decision finding submits, a request finding queues; mid-turn both append', () => {

@@ -713,7 +713,7 @@ assert_contains "case 31: the WARN names the skill entry's value" "$out" "max"
 assert_eq "case 31: no PASS line for either invalid key" "0" "$(printf '%s\n' "$out" | grep -c '^PASS verification')"
 assert_contains "case 31: proof_level keeps its PASS line" "$out" "PASS proof_level: live"
 
-VERSION="$(sed -n 's/^ *"version": "\(.*\)",*$/\1/p' "$SCRIPT_DIR/../../../.claude-plugin/plugin.json")"
+VERSION="$(sed -n 's/^ *"version": "\(.*\)",*$/\1/p' "${SCRIPT_DIR%/*/*/*}/.claude-plugin/plugin.json")"
 R="$(new_root record-chosen)"
 out="$(run --root "$R" proof_level=live)"
 assert_eq "the file records written_against and a chosen entry" "written_against: verification@$VERSION" "$(grep '^written_against: ' "$(yaml_of "$R")")"

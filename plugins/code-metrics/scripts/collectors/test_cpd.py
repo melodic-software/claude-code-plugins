@@ -16,7 +16,13 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from harness.stub_harness import TOOL_OUTPUT, run_adapter, version_gate, write_stub
+from harness.stub_harness import (
+    TOOL_OUTPUT,
+    RunEnv,
+    run_adapter,
+    version_gate,
+    write_stub,
+)
 
 SCRIPT_DIR = Path(__file__).resolve().parent
 SCRIPT = SCRIPT_DIR / "cpd.py"
@@ -43,7 +49,10 @@ def run(
     *args: str, path_prefix: Path | None = None, env_extra: dict | None = None
 ) -> subprocess.CompletedProcess:
     return run_adapter(
-        SCRIPT, "cpd", *args, path_prefix=path_prefix, env_extra=env_extra
+        SCRIPT,
+        "cpd",
+        *args,
+        env_opts=RunEnv(path_prefix=path_prefix, env_extra=env_extra),
     )
 
 

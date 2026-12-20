@@ -7,8 +7,8 @@ SCRIPT="$SCRIPT_DIR/ready-wait.sh"
 TEST_TMPDIR="$(mktemp -d)"
 trap 'rm -rf "$TEST_TMPDIR"' EXIT
 
-# shellcheck source=../../../scripts/test-helpers.sh
-source "$SCRIPT_DIR/../../../scripts/test-helpers.sh"
+# shellcheck source=plugins/source-control/scripts/test-helpers.sh
+source "${SCRIPT_DIR%/*/*/*}/scripts/test-helpers.sh"
 
 SHA=1111111111111111111111111111111111111111
 OTHER=2222222222222222222222222222222222222222

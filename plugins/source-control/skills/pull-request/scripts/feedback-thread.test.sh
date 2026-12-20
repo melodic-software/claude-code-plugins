@@ -332,7 +332,7 @@ for bad in \
   '{"disposition":"INCORRECT","evidence":["src/a.js:3"],"note":"x","resolve":true}' \
   '{"disposition":"INCORRECT","evidence":["src/a.js:3"],"note":"hide <!-- pr-unblock:address-feedback-round --> here"}' \
   '{"disposition":"INCORRECT","evidence":["src/a.js:3"],"note":"bell \u0007 here"}' \
-  '{"disposition":"INCORRECT","evidence":["src/a.js:3"],"note":"safe‮evil"}' \
+  '{"disposition":"INCORRECT","evidence":["src/a.js:3"],"note":"safe\u202eevil"}' \
   "{\"disposition\":\"INCORRECT\",\"evidence\":[\"src/a.js:3\"],\"note\":\"token $TOKEN\"}" \
   "{\"disposition\":\"INCORRECT\",\"evidence\":[\"src/a.js:3\"],\"note\":\"token $STATELESS\"}" \
   "{\"disposition\":\"INCORRECT\",\"evidence\":[\"src/a.js:3\"],\"note\":\"token $JWT_TOKEN\"}" \

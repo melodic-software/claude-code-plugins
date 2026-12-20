@@ -3,8 +3,8 @@
 set -uo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-# shellcheck source=../../../lib/gh.sh
-source "$SCRIPT_DIR/../../../lib/gh.sh"
+# shellcheck source=plugins/source-control/lib/gh.sh
+source "${SCRIPT_DIR%/*/*/*}/lib/gh.sh"
 RUN_ID=""
 JOB_ID=""
 CHECKOUT=""

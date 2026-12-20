@@ -1463,7 +1463,13 @@ assert_not_contains "emit chunked: a rule that fired in one chunk is not called 
 assert_contains "emit chunked: the declined-file row survives" "$ccontent" "Declined: file=vendor/x.md cause=excluded-glob"
 assert_contains "emit chunked: the finding row from the first chunk is present" "$ccontent" "a.md:3"
 
-HANDOFF_SCHEMA="$SCRIPT_DIR/../../../../../docs/contracts/candidate-handoff/candidate-handoff.schema.json"
+_repo_root="$SCRIPT_DIR"
+while [[ -n "$_repo_root" && ! -f "$_repo_root/.claude-plugin/marketplace.json" ]]; do _repo_root="${_repo_root%/*}"; done
+[[ -n "$_repo_root" ]] || {
+  echo 'cannot locate repo root (.claude-plugin/marketplace.json)' >&2
+  exit 2
+}
+HANDOFF_SCHEMA="$_repo_root/docs/contracts/candidate-handoff/candidate-handoff.schema.json"
 validator="${CHECK_JSONSCHEMA_BIN:-check-jsonschema}"
 assert_handoff_valid() {
   local file="$TEST_TMPDIR/envelope-$CASE_NUM.json" verdict

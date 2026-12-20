@@ -116,7 +116,7 @@ def srt(cues):
 def _ass_text(text):
     """Braces open override blocks and a backslash starts a tag: escape the braces, and keep a backslash literal by
     a word joiner after it."""
-    return text.replace("\\", "\\⁠").replace("{", "\\{").replace("}", "\\}")
+    return text.replace("\\", "\\\u2060").replace("{", "\\{").replace("}", "\\}")
 
 
 def ass(cues, width, height, band, font="DejaVu Sans"):

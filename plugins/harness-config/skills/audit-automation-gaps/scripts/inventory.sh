@@ -74,7 +74,7 @@ plugin_root="${CLAUDE_PLUGIN_ROOT:-$(cd "${BASH_SOURCE[0]%/*}/../../.." && pwd)}
 managed_lib="$plugin_root/lib/managed-scope.sh"
 have_managed_lib=0
 if [[ -r "$managed_lib" ]]; then
-  # shellcheck source=../../../lib/managed-scope.sh
+  # shellcheck source=plugins/harness-config/lib/managed-scope.sh
   source "$managed_lib" && have_managed_lib=1
 fi
 

@@ -3,7 +3,7 @@ description: "Pull request explainer: a markdown digest of one PR (why, before a
 argument-hint: "[pr-number|this branch] [--event ready] [--policy off|offer|always] [--quiz]"
 user-invocable: true
 disable-model-invocation: false
-allowed-tools: ["Bash(${CLAUDE_SKILL_DIR}/scripts/digest-policy.mjs:*)", "Bash(\"${CLAUDE_SKILL_DIR}/scripts/digest-policy.mjs\":*)", "Bash(${CLAUDE_SKILL_DIR}/scripts/build-digest.mjs:*)", "Bash(\"${CLAUDE_SKILL_DIR}/scripts/build-digest.mjs\":*)", "Bash(${CLAUDE_SKILL_DIR}/scripts/publish-hosted.mjs:*)", "Bash(\"${CLAUDE_SKILL_DIR}/scripts/publish-hosted.mjs\":*)", "Read", "Write", "Glob", "Grep"]
+allowed-tools: ["Bash(${CLAUDE_SKILL_DIR}/scripts/digest-policy.mjs:*)", "Bash(\"${CLAUDE_SKILL_DIR}/scripts/digest-policy.mjs\":*)", "Bash(${CLAUDE_SKILL_DIR}/scripts/build-digest.mjs:*)", "Bash(\"${CLAUDE_SKILL_DIR}/scripts/build-digest.mjs\":*)", "Bash(${CLAUDE_SKILL_DIR}/scripts/publish-hosted.mjs:*)", "Bash(\"${CLAUDE_SKILL_DIR}/scripts/publish-hosted.mjs\":*)", "Bash(${CLAUDE_SKILL_DIR}/scripts/publish-pr-artifact.mjs:*)", "Bash(\"${CLAUDE_SKILL_DIR}/scripts/publish-pr-artifact.mjs\":*)", "Read", "Write", "Glob", "Grep"]
 shell: bash
 metadata:
   workflow-stage: review
@@ -103,7 +103,13 @@ The script reads the repository, host and pull request number from the pull requ
 - Exit 4: say "refused: credential-shaped content", give the path and the `reason`, and keep the file. No layer overrides this.
 - Any other exit, `pages-publish` missing included: keep the page as a file and give the path and the `reason`.
 
-When `medium` is `pr-artifact` (or when additive Pull Request Artifact publishing is requested and `GH_ARTIFACTS_DISABLED` is not `"true"`), run `--publish-gate` first: publish only when the gate permits leaving the machine (never bypassing a credential refusal). Publish via the shared Pull Request Artifacts adapter (`gh_pr_artifact_publish`, defaulting to Markdown unless the target host's sandboxed iframe has been verified for interactive HTML, anchored to `<headRefOid>`). Because Pull Request Artifacts is per-user opt-in preview and per-actor scoped, treat this as additive alongside the local/hosted digest and degrade gracefully with a warning if `github/gh-pr-artifact` or the preview is unavailable.
+When `medium` is `pr-artifact` (or when additive Pull Request Artifact publishing is requested and `GH_ARTIFACTS_DISABLED` is not `"true"`), run:
+
+```bash
+"${CLAUDE_SKILL_DIR}/scripts/publish-pr-artifact.mjs" <page> --facts <dir>/facts.json [--name pr-change-explainer] [--commit <headRefOid>] [--type embedded_html|generic] [--source-repo <owner/repo>]...
+```
+
+Pass `--source-repo` for every other repository whose issue or content the page draws on. The script gates source visibility before anything leaves the machine: it looks up the pull request repository's visibility and the strictest visibility over linked issues, `issue-*.json` files beside the facts, and `--source-repo`, and refuses with exit 4 (keep the page as a file) when either is unknown, when any source is more restricted than the pull request's repository, or when a page for a `PUBLIC` repository names a machine path or hostname. It also validates self-contained HTML pages (refusing connected `127.0.0.1` views with exit 2), scans raw and embedded JSON strings for credentials (refusing with exit 4, never bypassing a credential hit), honors `GH_ARTIFACTS_DISABLED=true`, and degrades gracefully if `github/gh-pr-artifact` or the preview is unavailable. GitHub's `embedded_html` PR Artifact preview runs inside a sandboxed iframe (`sandbox="allow-scripts"`, opaque `origin=null`, CSP `connect-src 'none'`), so self-contained interactive digests execute cleanly alongside Markdown (`--type generic`). Because Pull Request Artifacts is per-user opt-in preview and per-actor scoped, treat it as additive alongside the local/hosted digest.
 
 ### Answer the reader's questions from the page
 

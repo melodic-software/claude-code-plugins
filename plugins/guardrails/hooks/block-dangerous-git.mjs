@@ -65,7 +65,7 @@ function readStdinBounded(idleMs) {
   });
 }
 
-function emitTelemetry(status, form, toolName, command, payload, startMs, env) {
+function emitTelemetry(status, form, { toolName, command, payload, startMs, env }) {
   const sinkRaw = env.HOOK_TELEMETRY_SINK;
   if (!sinkRaw || sinkRaw.startsWith("@")) return;
   const isAbs = sinkRaw.startsWith("/") || /^[A-Za-z]:[/\\]/.test(sinkRaw);
@@ -191,19 +191,11 @@ async function readHookPayload(env) {
 function respondWithVerdict(verdict, ctx) {
   for (const w of verdict.warnings) process.stderr.write(`${w}\n`);
   if (verdict.decision === "allow") {
-    emitTelemetry("ok", "", ctx.toolName, ctx.command, ctx.payload, ctx.startMs, ctx.env);
+    emitTelemetry("ok", "", ctx);
     process.exit(0);
   }
   if (verdict.form) {
-    emitTelemetry(
-      "blocked",
-      verdict.form,
-      ctx.toolName,
-      ctx.command,
-      ctx.payload,
-      ctx.startMs,
-      ctx.env,
-    );
+    emitTelemetry("blocked", verdict.form, ctx);
   }
   process.stderr.write(`${verdict.reason}\n`);
   if (!isHardStructuralRule(verdict.ruleId)) {

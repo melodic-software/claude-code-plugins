@@ -30,7 +30,7 @@ async page => {
   const card = (id, re, yes = true) => page.waitForFunction(([q, r, y]) => { const el = document.querySelector('.rail-list .qbtn[data-q="' + q + '"]'); return !!el && new RegExp(r).test(el.textContent) === y; }, [id, re, yes], {timeout: 10000}).then(() => true).catch(() => false);
   const armed = async () => (await page.textContent(".choice.armed").catch(() => "")) || "";
   const focused = async () => page.evaluate(() => document.activeElement.id || document.activeElement.tagName);
-  const Q_MARK = "❓", R_MARK = "➡️";
+  const Q_MARK = "❓", R_MARK = "➡\ufe0f";
   const recHead = async () => page.evaluate(() => { const h = [...document.querySelectorAll("#dscroll section.blk > h4")].find(x => /Recommendation/.test(x.textContent)); return h ? h.textContent : ""; });
   const openAssumptions = s => {
     let n = 0;

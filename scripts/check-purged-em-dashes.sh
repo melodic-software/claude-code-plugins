@@ -16,7 +16,10 @@ ROOT="$(pwd)"
 ALLOWLIST="${EM_DASH_PURGED_PATHS:-scripts/em-dash-purged-paths.txt}"
 SLOP_CONFIG="${EM_DASH_SLOP_CONFIG:-docs/conventions/ai-slop.yaml}"
 DETECT="${EM_DASH_DETECT:-plugins/ai-slop/skills/audit/scripts/detect.sh}"
-PARSE_YAML="$(dirname "$DETECT")/../../../lib/parse-concern-value.sh"
+if ! _detect_dir="$(cd "$(dirname "$DETECT")" 2>/dev/null && pwd)"; then
+  _detect_dir="$(dirname "$DETECT")"
+fi
+PARSE_YAML="${_detect_dir%/*/*/*}/lib/parse-concern-value.sh"
 
 MODE=check
 case "${1-}" in

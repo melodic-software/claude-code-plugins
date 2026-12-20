@@ -101,7 +101,7 @@ if [[ ! -r "$RESOLVE_SCOPES_LIB" ]]; then
   echo "ERROR: cannot read $RESOLVE_SCOPES_LIB; the plugin's shared scope-resolution library is missing" >&2
   exit 2
 fi
-# shellcheck source=../../../lib/resolve-scopes.sh
+# shellcheck source=plugins/harness-config/lib/resolve-scopes.sh
 # shellcheck disable=SC1091
 source "$RESOLVE_SCOPES_LIB"
 PRINTABLE_LIB="$PLUGIN_ROOT/lib/printable.sh"
@@ -147,7 +147,7 @@ MANAGED_SCOPE_LIB="$PLUGIN_ROOT/lib/managed-scope.sh"
 MANAGED_NOTE=""
 MANAGED_PRESENT=false
 if [[ -r "$MANAGED_SCOPE_LIB" ]]; then
-  # shellcheck source=../../../lib/managed-scope.sh
+  # shellcheck source=plugins/harness-config/lib/managed-scope.sh
   # shellcheck disable=SC1091
   source "$MANAGED_SCOPE_LIB"
   MANAGED_FILE="$(mscope::base_file "${HOOK_COVERAGE_MANAGED_JSON:-}")"

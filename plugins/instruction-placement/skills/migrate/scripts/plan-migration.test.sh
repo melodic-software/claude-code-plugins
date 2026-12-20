@@ -4,8 +4,8 @@ set -uo pipefail
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 SCRIPT="$SCRIPT_DIR/plan-migration.sh"
 
-# shellcheck source=../../../lib/migrate-test-helpers.sh
-source "$SCRIPT_DIR/../../../lib/migrate-test-helpers.sh"
+# shellcheck source=plugins/instruction-placement/lib/migrate-test-helpers.sh
+source "${SCRIPT_DIR%/*/*/*}/lib/migrate-test-helpers.sh"
 
 TMP="$(mktemp -d)"
 trap 'rm -rf "$TMP"; rm -f "${UNKNOWN_COMMANDS:-}"' EXIT

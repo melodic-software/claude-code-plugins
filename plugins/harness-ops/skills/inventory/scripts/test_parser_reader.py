@@ -24,6 +24,7 @@ import stat
 import subprocess
 import sys
 import tempfile
+import time
 import unittest
 from unittest import mock
 
@@ -340,6 +341,61 @@ class TestFailClosed(unittest.TestCase):
         self.assertFalse(stale.exists())
         self.assertTrue(fresh.exists())
         self.assertTrue(other.exists())
+
+    def _installed_with_siblings(self) -> tuple[pathlib.Path, dict[str, pathlib.Path]]:
+        target = self.dir / "inventory-parser" / "000000000000"
+        for name in pr.REQUIRED_PACKAGES:
+            pkg = target / "node_modules" / name
+            pkg.mkdir(parents=True)
+            (pkg / "package.json").write_text("{}")
+        dirs = {
+            name: target.with_name(name)
+            for name in (
+                "aaaaaaaaaaaa",
+                "bbbbbbbbbbbb",
+                "cccccccccccc.partial-9",
+                "dddddddddddd",
+                "notes",
+            )
+        }
+        month_ago = time.time() - 30 * 86400
+        for name, d in dirs.items():
+            (d / "node_modules").mkdir(parents=True)
+            if name in ("aaaaaaaaaaaa", "bbbbbbbbbbbb"):
+                (d / pr.USED_MARK).touch()
+            if name != "bbbbbbbbbbbb":
+                for p in (d / pr.USED_MARK, d / "node_modules", d):
+                    if p.exists():
+                        os.utime(p, (month_ago, month_ago))
+        os.utime(target, (month_ago, month_ago))
+        return target, dirs
+
+    def test_sibling_installs_unused_for_over_a_week_are_removed(self) -> None:
+        target, dirs = self._installed_with_siblings()
+        with mock.patch.object(pr.shutil, "which", return_value=None):
+            self.assertFalse(pr.ensure_installed(target))
+        self.assertEqual(
+            sorted(p.name for p in target.parent.iterdir()),
+            ["000000000000", "bbbbbbbbbbbb", "dddddddddddd", "notes"],
+            "a month-unused install and a dead partial go; a recent install, an "
+            "unmarked install, a foreign name and the active install stay",
+        )
+        self.assertTrue(
+            (dirs["dddddddddddd"] / pr.USED_MARK).exists(),
+            "an install an older version left unmarked is marked on first sight",
+        )
+
+    def test_a_sibling_install_that_cannot_be_moved_is_left(self) -> None:
+        target, dirs = self._installed_with_siblings()
+        locked = PermissionError(32, "in use by another process")
+        with (
+            mock.patch.object(pr.shutil, "which", return_value=None),
+            mock.patch.object(pr.os, "rename", side_effect=locked),
+        ):
+            self.assertFalse(pr.ensure_installed(target))
+        self.assertTrue(
+            dirs["aaaaaaaaaaaa"].exists(), "a locked install should be skipped"
+        )
 
     @needs_node
     def test_a_helper_that_cannot_load_its_packages_is_broken(self) -> None:

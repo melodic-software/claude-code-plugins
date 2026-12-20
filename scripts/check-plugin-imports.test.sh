@@ -64,7 +64,8 @@ expect_crossing "a dirname-of-self anchor fails" "$A/a.sh:2" plugins/beta/lib/x.
 tree "$A/a.sh" '. "${BASH_SOURCE%/*}/../../beta/lib/x.sh"'
 expect_crossing "a BASH_SOURCE%/* anchor fails" "$A/a.sh:1" plugins/beta/lib/x.sh
 
-tree "$A/a.sh" 'HELPER="$SCRIPT_DIR/../../../plugins/beta/lib/x.sh"'
+_up3="$(printf '%0.s../' {1..3})"
+tree "$A/a.sh" "HELPER=\"\$SCRIPT_DIR/${_up3}plugins/beta/lib/x.sh\""
 expect_crossing "a climb to the repository root and back into plugins/beta fails" "$A/a.sh:1" plugins/beta/lib/x.sh
 
 tree "$A/a.mjs" $'import { x } from "../../beta/lib/x.mjs";\nconst y = await import("../../beta/lib/y.mjs");\nconst z = require("../../beta/lib/z.cjs");'
@@ -145,7 +146,9 @@ tree "$A/run" $'#!/usr/bin/env bash\nsource "$SCRIPT_DIR/../../beta/lib/x.sh"' "
 expect_crossing "an extensionless #! script is read" "$A/run:2" plugins/beta/lib/x.sh
 if [[ $ERR != *"$A/notes"* ]]; then ok "an extensionless file with no #! is not read"; else bad "an extensionless file with no #! is not read" "$ERR"; fi
 
-tree "$A/a.sh" $'source "$SCRIPT_DIR/../lib/x.sh"\ncat "$SCRIPT_DIR/../../../docs/x.md"\ncat "$SCRIPT_DIR/../../gamma/x.sh"'
+tree "$A/a.sh" "source \"\$SCRIPT_DIR/../lib/x.sh\"
+cat \"\$SCRIPT_DIR/${_up3}docs/x.md\"
+cat \"\$SCRIPT_DIR/../../gamma/x.sh\""
 expect_pass "a path inside the own plugin, outside plugins/, or into no plugin passes"
 
 tree "$A/a.sh" 'source "$SCRIPT_DIR/../../beta/lib/x.sh"'

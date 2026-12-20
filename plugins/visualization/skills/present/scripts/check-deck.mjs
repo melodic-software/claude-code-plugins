@@ -151,7 +151,7 @@ export function deckFiles(root) {
 export function titleRefusal(title) {
   if (typeof title !== "string" || title.trim() === "") return "deck.json has no title string";
   if (title.length > 200) return "the deck title is longer than 200 characters";
-  if (/[\u0000-\u001f\u007f<>‪-‮⁦-⁩]/.test(title)) return "the deck title holds a control character, < or >";
+  if (/[\u0000-\u001f\u007f<>\u202a-\u202e\u2066-\u2069]/.test(title)) return "the deck title holds a control character, < or >";
   return null;
 }
 

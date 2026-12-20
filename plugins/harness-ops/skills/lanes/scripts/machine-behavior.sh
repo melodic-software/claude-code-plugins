@@ -5,8 +5,10 @@
 #   4  prerequisite missing (jq) or the repo could not be resolved
 
 set -uo pipefail
-# shellcheck source=../../../lib/gh.sh
-. "$(dirname "${BASH_SOURCE[0]}")/../../../lib/gh.sh"
+_sd="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+# shellcheck source=plugins/harness-ops/lib/gh.sh
+. "${_sd%/*/*/*}/lib/gh.sh"
+unset _sd
 
 jq() { command jq "$@" | tr -d '\r'; }
 

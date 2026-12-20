@@ -18,6 +18,7 @@ from pathlib import Path
 from harness.stub_harness import (
     SOURCES,
     TOOL_OUTPUT,
+    RunEnv,
     run_adapter,
     version_gate,
     write_stub,
@@ -44,7 +45,10 @@ def run(
     env_extra: dict[str, str] | None = None,
 ) -> subprocess.CompletedProcess:
     return run_adapter(
-        SCRIPT, "scc", *args, path_prefix=path_prefix, env_extra=env_extra
+        SCRIPT,
+        "scc",
+        *args,
+        env_opts=RunEnv(path_prefix=path_prefix, env_extra=env_extra),
     )
 
 

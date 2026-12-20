@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# test-scope: .claude/settings.json plugins/harness-ops/.claude-plugin/plugin.json
+# test-scope: plugins/harness-ops/.claude-plugin/plugin.json
 # test-scope: plugins/harness-ops/skills/plugins/scripts/question-groups.jq plugins/harness-ops/skills/plugins/scripts/verdict.jq
 # test-scope: plugins/harness-ops/skills/plugins/scripts/version.jq
 set -uo pipefail
@@ -1041,8 +1041,20 @@ case_noop_and_self_update() {
   write "$case_dir/catalog/market1.json" '{"plugins": [{"name": "alpha", "source": "alpha"}, {"name": "delta", "source": "delta"}]}'
   write "$case_dir/user_settings.json" '{"enabledPlugins": {}}'
   setup_case "$case_dir"
+  for n in 01 02 03 04 05 06 07 08 09 10 11 12 13 14 15 16 17 18 19 20 21; do
+    mkdir -p "$case_dir/journal/20200101T0000${n}Z.abc${n}x"
+  done
+  mkdir -p "$case_dir/journal/notes"
   EXTRA_ENV=(CLAUDE_PROJECT_DIR="$case_dir" CLAUDE_STUB_NOOP_ID=delta@market1)
   out=$(run_sync "$case_dir" --marketplace market1 --install-new none --journal-root "$case_dir/journal")
+  assert_eq "journal retention: the newest 20 run directories are kept" "20" \
+    "$(find "$case_dir/journal" -mindepth 1 -maxdepth 1 -type d -name '[0-9]*T*Z.*' | wc -l | tr -d ' ')"
+  assert_eq "journal retention: the two oldest are removed" "absent absent" \
+    "$([[ -e "$case_dir/journal/20200101T000001Z.abc01x" ]] && echo present || echo absent) $([[ -e "$case_dir/journal/20200101T000002Z.abc02x" ]] && echo present || echo absent)"
+  assert_eq "journal retention: this run's directory and the next oldest stay" "present present" \
+    "$([[ -d "$(jq -r '.run_dir' <<<"$out")" ]] && echo present || echo absent) $([[ -d "$case_dir/journal/20200101T000003Z.abc03x" ]] && echo present || echo absent)"
+  assert_eq "journal retention: a directory of another shape stays" "present" \
+    "$([[ -d "$case_dir/journal/notes" ]] && echo present || echo absent)"
   assert_eq "no-op update: the in-repo sweep called the CLI for the record" "1" \
     "$(grep -c 'plugin update delta@market1' "$case_dir/claude.log")"
   assert_eq "no-op update: an already-current id is NOT an updated row" "0" \

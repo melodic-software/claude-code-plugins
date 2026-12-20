@@ -54,8 +54,10 @@ if ((unattended)); then
 fi
 
 fallback="; rank co-change from version-control history instead"
-# shellcheck source=../../../lib/gh.sh
-. "$(dirname "${BASH_SOURCE[0]}")/../../../lib/gh.sh"
+_sd="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+# shellcheck source=plugins/coupling/lib/gh.sh
+. "${_sd%/*/*/*}/lib/gh.sh"
+unset _sd
 gh_present || die "gh not found$fallback"
 for tool in jq git; do
   command -v "$tool" >/dev/null 2>&1 || die "$tool not found$fallback"

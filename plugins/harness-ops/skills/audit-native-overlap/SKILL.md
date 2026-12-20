@@ -38,7 +38,7 @@ Not an availability oracle (never asserts a native surface is present in a sessi
 
    ```bash
    python3 "${CLAUDE_PLUGIN_ROOT}/skills/inventory/scripts/inventory.py" \
-     --deps-dir "${CLAUDE_PLUGIN_DATA}" --binary-only --out ./claude-inventory.json
+     --deps-dir "${CLAUDE_PLUGIN_DATA}" --binary-only --out "${CLAUDE_PLUGIN_DATA}/claude-inventory.json"
    ```
 
    Consumer asserts `schema == 1` and presence-checks `builtin_commands`, `bundled_skills`, `plugin_backed`, `integrity` (missing key = **broken**, never worked around).
@@ -50,11 +50,11 @@ Not an availability oracle (never asserts a native surface is present in a sessi
 `scripts/overlap.py` (Python 3.11+ stdlib only; exits `0` ok, `1` broken, `3` degraded [passing], `2` argparse usage error):
 
 ```bash
-python3 "${CLAUDE_PLUGIN_ROOT}/skills/audit-native-overlap/scripts/overlap.py" detect --inventory ./claude-inventory.json --out ./overlap-candidates.json
+python3 "${CLAUDE_PLUGIN_ROOT}/skills/audit-native-overlap/scripts/overlap.py" detect --inventory "${CLAUDE_PLUGIN_DATA}/claude-inventory.json" --out "${CLAUDE_PLUGIN_DATA}/overlap-candidates.json"
 python3 "${CLAUDE_PLUGIN_ROOT}/skills/audit-native-overlap/scripts/overlap.py" generate   # --check diffs
 python3 "${CLAUDE_PLUGIN_ROOT}/skills/audit-native-overlap/scripts/overlap.py" self-check
 python3 "${CLAUDE_PLUGIN_ROOT}/skills/audit-native-overlap/scripts/overlap.py" dismiss \
-  --inventory ./claude-inventory.json --native rename --component naming:name-it-better --reason "shared word only: ..."
+  --inventory "${CLAUDE_PLUGIN_DATA}/claude-inventory.json" --native rename --component naming:name-it-better --reason "shared word only: ..."
 ```
 
 Options: `--repo` (default cwd), `--store`, `--view`, `--pairs`, `--threshold` (default `0.30`; `0.25` for recall-first), `--top-k` (default `3`; `0` disables discovery). Tests: `scripts/overlap.test.sh`.

@@ -170,6 +170,12 @@ jobs:
           artifact-ids: ${{ steps.opts.outputs.edit-artifact-id }}
           path: ${{ runner.temp }}/edit
 
+      - name: Run the suite's stage hook
+        if: steps.credential.outputs.present == 'true' && inputs.mode == 'pass' && steps.opts.outputs.probes != 'true'
+        env:
+          DIR: .base/plugins/${{ steps.opts.outputs.plugin }}
+        run: bash .base/.github/scripts/plugin-eval/run-stage-hook.sh "$DIR"
+
       - name: Apply the edit
         if: steps.credential.outputs.present == 'true' && inputs.mode == 'pass' && steps.opts.outputs.edit-artifact-id != ''
         env:

@@ -114,7 +114,8 @@ paint").
 - **`interruptions`**: whether each animation survives being broken into. It drives the running app,
   so [frame-capture.md](frame-capture.md) "Capturing it here" sets its terms: name the exact command
   and run it only after the user's yes, on an app that command launched, with seeded or test data;
-  with no one present to answer, do not run it. That yes is why `animation.cleanup_order` does not
+  with no one present to answer, do not run it: still do step 1 and report each surface with what
+  the code predicts, marked not tested, and list the live run as not run. That yes is why `animation.cleanup_order` does not
   accept it: run it on its own.
   1. From code, list every surface in scope that opens, closes, moves or switches.
   2. Interrupt each one partway: close it while it opens, open it while it closes, pick a third tab

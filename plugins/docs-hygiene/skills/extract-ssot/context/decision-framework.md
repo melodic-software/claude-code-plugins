@@ -211,10 +211,10 @@ Each example is generic, pattern-shaped, not tied to one specific extraction. Su
 **6-test gate:**
 
 1. ✅ Rule of Three: 5+ instances
-2. ⚠️ Namable: yes, but the unit is procedural (verbs), not categorical (nouns)
+2. ⚠ Namable: yes, but the unit is procedural (verbs), not categorical (nouns)
 3. ✅ Stable: workflow shape stable across variants
 4. ✅ Self-contained: given params at invocation
-5. ⚠️ Bounded: body pushes against the line cap if all variants are captured inline; needs progressive disclosure to `context/`
+5. ⚠ Bounded: body pushes against the line cap if all variants are captured inline; needs progressive disclosure to `context/`
 6. ✅ One level deep
 
 **Output:** new skill at `.claude/skills/<name>/SKILL.md` with an action menu, not a rule file. The skill body holds the orchestration shape; longer reference content goes to `context/`. Callers refactor to `/<skill-name>` invocations with per-instance params.

@@ -3,6 +3,40 @@
 All notable changes to the `review` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [13.10.0] - 2026-12-19
+
+### Added
+
+- Add credential-gated `publish-pr-artifact.mjs` for `explain-change` supporting self-contained interactive `embedded_html` and Markdown Pull Request Artifacts.
+
+### Changed
+
+- Shared `html2md.py`, `yaml-subset.mjs`, `setup-apply.mjs`, `media_captions.py` synced to escape raw invisible Unicode codepoints; no functional change.
+
+### Fixed
+
+- `revert-cases.sh materialize` now fetches every case's blobs in one batch in a blobless clone or checkout, including those made by actions/checkout, and retries that fetch up to 3 times. Before, current git left the setting it looked for unset, so it fetched each blob over its own connection, and one intermittent network timeout failed the eval legs' stage hook.
+
+- The standards reader now keeps at most two commit checkouts of each subscribed standards repository in its cache: the one in use and the most recently used other. Older checkouts are pruned after each read, so the cache no longer grows with every new commit. When a pinned ref moves and its earlier checkout was pruned, the reader says so instead of reporting the whole index as drift.
+
+## [13.9.0] - 2026-12-19
+
+### Added
+
+- `explain-change` compares linked closing issues (with PR body fallback) against observable behavioral diff changes under an optional **Intent vs behavioral diff** section (`SKILL.md`, `build-digest.mjs`, and `digest.html`), flagging requirement status, gaps, and out-of-intent behavior (#22162).
+
+- Add additive Pull Request Artifacts (`pr-artifact`) publish target to `explain-change`.
+
+### Changed
+
+- Update `/review:security-review` verdict gate and merge workflow references to `scripts/ci-require-automation-verdict.sh` and `.github/workflows/on-pull-request-merge.yml`, and refresh security/revert eval fixtures off legacy Wave 1-2 identifiers (`#22292`).
+
+### Fixed
+
+- The shared prerequisites checker no longer lets a check install Python by default. It sets `PYTHON_MANAGER_AUTOMATIC_INSTALL=false` for every tool it probes, so on Windows the Python install manager does not download a runtime when a check starts `python3`. A settings file or policy that turns automatic install on still applies.
+
+- `lib/publish-gate.mjs`: the publish gate also flags a secret assigned to a name that ends in a key word, such as `api_token`, `sessionToken`, `testApiKey` or `CRM_TOKEN`, when the quoted value looks random (Shannon entropy above 3.5, not letters and separators only). It is handled like the existing password or secret assignment: a hosted or artifact page stays local, and the leak scan warns on a plain assignment and blocks one hidden by markup or escapes.
+
 ## [13.8.17] - 2026-12-16
 
 ### Fixed

@@ -3,7 +3,9 @@ set -euo pipefail
 src=${1:?usage: copy-plugin.sh <plugin-dir> [<staged suite dir, relative to the plugin dir>]}
 suite=${2:-}
 root=${PLUGIN_COPY_ROOT:-$HOME/.ep}
-validator="$(dirname "${BASH_SOURCE[0]}")/../../../plugins/evals/skills/validate/scripts/validate-cases.py"
+_sd="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+validator="${_sd%/*/*/*}/plugins/evals/skills/validate/scripts/validate-cases.py"
+unset _sd
 if [[ ! -d "$src" ]]; then
   echo "::error::$src is not a directory" >&2
   exit 1

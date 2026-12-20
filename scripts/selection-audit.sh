@@ -11,6 +11,8 @@ SELECTOR="${SELECTION_AUDIT_SELECTOR:-scripts/affected-tests.sh}"
 CHANGE_SHAPE="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)/plugins/code-tidying/skills/remove-comments/scripts/change-shape.sh"
 # shellcheck source=scripts/lib/pytest-python.sh
 source "$(dirname "${BASH_SOURCE[0]}")/lib/pytest-python.sh"
+# shellcheck source=scripts/lib/suite-shards.sh
+source "$(dirname "${BASH_SOURCE[0]}")/lib/suite-shards.sh"
 SUMMARY_ROWS=200
 
 usage() {
@@ -239,17 +241,17 @@ cmd_trace() {
   fallback_corpus >"$out/fallback" || die "cannot derive the suites pr-require-checks.yml's UNMAPPED fallback runs"
   local named=${#suites[@]}
   if ((named == 0)); then
-    mapfile -t suites < <(traceable <"$out/tracked" | grep -v '\.test\.mjs$' | awk -v i="$i" -v n="$n" '(NR - 1) % n == i')
+    mapfile -t suites < <(traceable <"$out/tracked" | grep -v '\.test\.mjs$')
+    ((${#suites[@]})) || die "no suites to trace"
   fi
-  ((${#suites[@]})) || die "no suites to trace"
-  if [[ -f scripts/suite-seconds.txt ]]; then
-    mapfile -t suites < <(printf '%s\n' "${suites[@]}" |
-      awk 'NR == FNR { if (!/^#/) s[$1] = $2; next } { print ($0 in s ? s[$0] : 0) "\t" $0 }' scripts/suite-seconds.txt - |
-      sort -s -t $'\t' -k1,1nr | cut -f2-)
-  fi
-  if ((named > 0 && n > 1)); then
-    mapfile -t suites < <(printf '%s\n' "${suites[@]}" | awk -v i="$i" -v n="$n" '(NR - 1) % n == i')
-    ((${#suites[@]})) || die "shard $shard holds none of the $named suite(s) named"
+  mapfile -t suites < <(printf '%s\n' "${suites[@]}" |
+    suite_shards::assign "$n" "scripts/suite-seconds.txt" |
+    awk -F '\t' -v i="$i" '$1 == i { print $2 }')
+  if ((${#suites[@]} == 0)); then
+    if ((named > 0)); then
+      die "shard $shard holds none of the $named suite(s) named"
+    fi
+    die "no suites to trace"
   fi
 
   AUDIT_UNMAPPED_FLAG="$(unmapped_flag)"
@@ -257,8 +259,9 @@ cmd_trace() {
   if grep -q '\.py$' < <(printf '%s\n' "${suites[@]}"); then
     AUDIT_PYTHON="$(pytest_python::resolve)"
   fi
-  export AUDIT_DEADLINE=0 AUDIT_SELECT_GRACE=$((budget * 2 / 5)) AUDIT_UNMAPPED_FLAG AUDIT_PYTHON
-  ((budget > 0)) && AUDIT_DEADLINE=$(($(date +%s) + budget * 3 / 5))
+  local trace_budget=$((budget * 4 / 5))
+  export AUDIT_DEADLINE=0 AUDIT_SELECT_GRACE=$((budget - trace_budget)) AUDIT_UNMAPPED_FLAG AUDIT_PYTHON
+  ((budget > 0)) && AUDIT_DEADLINE=$(($(date +%s) + trace_budget))
   export -f trace_one select_one select_chunk reads
   export ROOT SELECTOR
 
@@ -393,13 +396,23 @@ replay_rows() {
   done
 }
 
+REPLAY_ROOT=""
+replay_cleanup() {
+  [[ -n "$REPLAY_ROOT" ]] || return 0
+  [[ -e "$REPLAY_ROOT/wt" ]] && git worktree remove --force "$REPLAY_ROOT/wt" 2>/dev/null
+  rm -rf "$REPLAY_ROOT"
+  REPLAY_ROOT=""
+}
+
 replay_report() {
   local suite="$1" good="$2" bad="$3" report="$4" wt rows selected total errors
-  wt="$(mktemp -d "${TMPDIR:-/tmp}/selection-replay.XXXXXX")/wt"
+  REPLAY_ROOT="$(mktemp -d "${TMPDIR:-/tmp}/selection-replay.XXXXXX")" || die "cannot create a replay directory"
+  trap replay_cleanup EXIT
+  wt="$REPLAY_ROOT/wt"
   git worktree add -q --detach "$wt" "$bad" || die "cannot add a worktree at $bad"
   rows="$(replay_rows "$suite" "$good" "$bad" "$wt")"
-  git worktree remove --force "$wt"
-  rm -rf "$(dirname "$wt")"
+  replay_cleanup
+  trap - EXIT
   total=$(printf '%s' "$rows" | grep -c . || true)
   selected=$(printf '%s\n' "$rows" | grep -c $'\tselected' || true)
   errors=$(printf '%s\n' "$rows" | grep -c $'\terror:' || true)

@@ -5134,7 +5134,7 @@ class TestDigest(SessionCase):
         )
 
     def test_one_persons_combined_reactions_each_count_in_the_digest(self):
-        """Endorsement reads 👍 and ❤️: one person who gives both counts in each, beside their 💡."""
+        """Endorsement reads 👍 and ❤: one person who gives both counts in each, beside their 💡."""
         self.open_round(text_q("Q1", purpose="gather"))
         self.act(
             "answer", self.ann, {"qid": "Q1", "text": "Address form", "view": "focus"}
@@ -8016,7 +8016,9 @@ class TestChatReactions(SessionCase):
         listed = app.split("const CHAT_EMOJI = [", 1)[1].split("]", 1)[0]
         self.assertEqual(json.loads("[" + listed + "]"), list(session.CHAT_EMOJI))
         self.assertGreaterEqual(len(session.CHAT_EMOJI), 80)
-        self.assertEqual(session.CHAT_EMOJI[:6], ("👍", "👎", "😂", "❤️", "🎉", "😮"))
+        self.assertEqual(
+            session.CHAT_EMOJI[:6], ("👍", "👎", "😂", "❤\ufe0f", "🎉", "😮")
+        )
 
     def test_the_page_names_the_servers_own_option_id_once(self):
         web = SHARED / "web"

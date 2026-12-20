@@ -255,7 +255,7 @@ if [[ ! -r "$RESOLVE_SCOPES_LIB" ]]; then
   echo "ERROR: cannot read $RESOLVE_SCOPES_LIB; the plugin's shared scope-resolution library is missing" >&2
   exit 2
 fi
-# shellcheck source=../../../lib/resolve-scopes.sh
+# shellcheck source=plugins/harness-config/lib/resolve-scopes.sh
 source "$RESOLVE_SCOPES_LIB"
 PRINTABLE_LIB="$PLUGIN_ROOT/lib/printable.sh"
 if [[ ! -r "$PRINTABLE_LIB" ]]; then
@@ -472,10 +472,11 @@ FACT_JQ="$FIELDS_JQ"'
    f(has("disableDeepLinkRegistration")),
    f(when("disableDeepLinkRegistration"; .disableDeepLinkRegistration | tostring))] | fields'
 load_facts() {
-  local file="$1" i=0 name vals=()
+  local file="$1" i=0 name k vals=()
   read_fields vals < <(tr -d '\r' <"$file" | ejq -j "$FACT_JQ")
   for name in "${FACT_NAMES[@]}"; do
-    FACT["$file:$name"]="${vals[i]:-}"
+    k="$file:$name"
+    FACT[$k]="${vals[i]:-}"
     i=$((i + 1))
   done
 }
@@ -865,17 +866,20 @@ if [[ $PROJECT_OK -eq 1 ]]; then
   else
     row A schema-present ok none "$SURF_SETTINGS" "present:\$schema" "\$schema present and pointing at the published schema" -
   fi
-  if [[ "${FACT["$SETTINGS:has_mcp"]:-}" == "true" ]]; then
+  fact_key="$SETTINGS:has_mcp"
+  if [[ "${FACT[$fact_key]:-}" == "true" ]]; then
     row A mcp-in-settings finding error "$SURF_SETTINGS" "misplaced-key:mcpServers" "mcpServers belongs in .mcp.json, not settings.json" /mcpServers
   else
     row A mcp-in-settings ok none "$SURF_SETTINGS" "absent:mcpServers" "no mcpServers key in settings.json" -
   fi
 fi
 if [[ $LOCAL_OK -eq 1 ]]; then
-  if [[ "${FACT["$LOCAL:has_mcp"]:-}" == "true" ]]; then
+  fact_key="$LOCAL:has_mcp"
+  if [[ "${FACT[$fact_key]:-}" == "true" ]]; then
     row A mcp-in-local finding error "$SURF_LOCAL" "misplaced-key:mcpServers" "mcpServers belongs in .mcp.json, not settings.local.json" /mcpServers
   fi
-  if [[ "${FACT["$LOCAL:has_hooks"]:-}" == "true" ]]; then
+  fact_key="$LOCAL:has_hooks"
+  if [[ "${FACT[$fact_key]:-}" == "true" ]]; then
     row A hooks-in-local finding info "$SURF_LOCAL" "personal-key:hooks" "hooks in settings.local.json are personal, not team configuration" /hooks
   fi
 fi
@@ -1265,6 +1269,7 @@ if [[ $PROJECT_OK -eq 1 && ${#BASELINE_ORDER[@]} -gt 0 ]]; then
     fi
     row B "baseline-$fam" finding "$sev" "$SURF_SETTINGS" "missing-pattern:$pat" "not in permissions.$target and no coverage manifest names it; narrowings 1 and 2 (a documented exemption or hook convention) are the model's to check$lane_note" "/permissions/$target"
   done
+  fact_key="$SETTINGS:broad_allow"
   while IFS= read -r a; do
     [[ -n "$a" ]] || continue
     case "$a" in
@@ -1273,9 +1278,10 @@ if [[ $PROJECT_OK -eq 1 && ${#BASELINE_ORDER[@]} -gt 0 ]]; then
         ;;
       *) ;;
     esac
-  done <<<"${FACT["$SETTINGS:broad_allow"]:-}"
+  done <<<"${FACT[$fact_key]:-}"
   for want in "git commit" "git fetch" "git stash"; do
-    if [[ "${FACT["$SETTINGS:allow_${want#git }"]:-}" == "true" ]]; then
+    fact_key="$SETTINGS:allow_${want#git }"
+    if [[ "${FACT[$fact_key]:-}" == "true" ]]; then
       row B allow-completeness ok none "$SURF_SETTINGS" "present-allow:$want" "an allow rule for $want exists" -
     else
       row B allow-completeness finding info "$SURF_SETTINGS" "missing-allow:$want" "no allow rule for $want; under auto mode the classifier decides it, so this is a convenience, never a gap" /permissions/allow
@@ -1283,7 +1289,8 @@ if [[ $PROJECT_OK -eq 1 && ${#BASELINE_ORDER[@]} -gt 0 ]]; then
   done
 fi
 if [[ $LOCAL_OK -eq 1 ]]; then
-  local_deny="${FACT["$LOCAL:local_deny"]:-}"
+  fact_key="$LOCAL:local_deny"
+  local_deny="${FACT[$fact_key]:-}"
   if [[ "${local_deny:-0}" != "0" ]]; then
     row B deny-in-local finding error "$SURF_LOCAL" "misplaced-rules:permissions.deny" "$local_deny deny rule(s) in settings.local.json, where they are ignored; move them to settings.json" /permissions/deny
   else
@@ -1979,7 +1986,8 @@ documented_value() {
   fi
 }
 
-MC="${PAGE_FILE["model-config"]:-}"
+mc_key="model-config"
+MC="${PAGE_FILE[$mc_key]:-}"
 MC_CHAINS=""
 [[ -n "$MC" ]] && MC_CHAINS="$(awk '
   /^[[:space:]]*```/ { fence = !fence; next }
@@ -2010,19 +2018,25 @@ fallback_cap() {
 
 check_h() {
   local file="$1" surface="$2"
-  local raw dedup cap mix enforce avail_len req policy key
+  local raw dedup cap mix enforce avail_len req policy key k k2
   for policy in has_denied=deniedModels has_match=availableModelsMatch; do
     key="${policy#*=}"
-    if [[ "${FACT["$file:${policy%%=*}"]:-}" == "true" ]]; then
+    k="$file:${policy%%=*}"
+    if [[ "${FACT[$k]:-}" == "true" ]]; then
       row H managed-only-model-policy finding warning "$surface" "$key-outside-managed" "$key is set outside managed settings, where Claude Code ignores it, so this model policy is not in force" "/$key"
     fi
   done
-  if [[ "${FACT["$file:has_effort"]:-}" == "true" ]]; then
-    documented_value H effort-level effortLevel "${FACT["$file:effort"]:-}" "$surface"
+  k="$file:has_effort"
+  if [[ "${FACT[$k]:-}" == "true" ]]; then
+    k2="$file:effort"
+    documented_value H effort-level effortLevel "${FACT[$k2]:-}" "$surface"
   fi
-  if [[ "${FACT["$file:has_fallback"]:-}" == "true" ]]; then
-    raw="${FACT["$file:fb_raw"]:-}"
-    dedup="${FACT["$file:fb_dedup"]:-}"
+  k="$file:has_fallback"
+  if [[ "${FACT[$k]:-}" == "true" ]]; then
+    k="$file:fb_raw"
+    raw="${FACT[$k]:-}"
+    k="$file:fb_dedup"
+    dedup="${FACT[$k]:-}"
     cap="$(fallback_cap)"
     if [[ -n "$MC_UNREAD_WHY" ]]; then
       row H fallback-chain not-inspectable none "$surface" "fallbackModel-cap" "$MC_UNREAD_WHY; how many fallback models the chain keeps is not known" -
@@ -2037,16 +2051,20 @@ check_h() {
       fi
     fi
   fi
-  if [[ "${FACT["$file:has_avail"]:-}" == "true" ]]; then
-    mix="${FACT["$file:avail_mix"]:-}"
+  k="$file:has_avail"
+  if [[ "${FACT[$k]:-}" == "true" ]]; then
+    k="$file:avail_mix"
+    mix="${FACT[$k]:-}"
     if [[ -n "$mix" ]]; then
       row H available-models finding warning "$surface" "availableModels-wildcard-mix:$mix" "a family wildcard ($mix) sits beside a specific model of the same family; the specific entry disables the wildcard" /availableModels
     fi
-    avail_len="${FACT["$file:avail_len"]:-}"
+    k="$file:avail_len"
+    avail_len="${FACT[$k]:-}"
   else
     avail_len=0
   fi
-  enforce="${FACT["$file:enforce"]:-}"
+  k="$file:enforce"
+  enforce="${FACT[$k]:-}"
   if [[ "$enforce" == "true" && "${avail_len:-0}" -eq 0 ]]; then
     req="${SR_REQUIRES[enforceAvailableModels]:-}"
     if [[ -z "$SR" ]]; then
@@ -2067,9 +2085,11 @@ check_h() {
 progress I "deep-link registration"
 
 check_i() {
-  local file="$1" surface="$2"
-  if [[ "${FACT["$file:has_deep"]:-}" == "true" ]]; then
-    documented_value I deep-link-value disableDeepLinkRegistration "${FACT["$file:deep"]:-}" "$surface"
+  local file="$1" surface="$2" k k2
+  k="$file:has_deep"
+  if [[ "${FACT[$k]:-}" == "true" ]]; then
+    k2="$file:deep"
+    documented_value I deep-link-value disableDeepLinkRegistration "${FACT[$k2]:-}" "$surface"
   fi
 }
 [[ $PROJECT_OK -eq 1 ]] && check_i "$SETTINGS" "$SURF_SETTINGS"

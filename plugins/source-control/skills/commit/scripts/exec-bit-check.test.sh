@@ -6,8 +6,8 @@ HELPER="$SCRIPT_DIR/exec-bit-check.sh"
 
 FAILED=0
 CASE_NUM=0
-# shellcheck source=../../../scripts/test-helpers.sh
-source "$SCRIPT_DIR/../../../scripts/test-helpers.sh"
+# shellcheck source=plugins/source-control/scripts/test-helpers.sh
+source "${SCRIPT_DIR%/*/*/*}/scripts/test-helpers.sh"
 
 command -v git >/dev/null 2>&1 || skip_suite "git not available"
 [[ -f "$HELPER" ]] || skip_suite "exec-bit-check.sh not found at $HELPER"
