@@ -17,6 +17,7 @@ import babysit_feedback as feedback
 import babysit_gh as gh
 from repo_config_fake import RepoConfigFake
 import pr_queue_snapshot as snapshot
+import babysit_gh_reviews as gh_reviews  # noqa: E402
 
 
 def _advisory_error(key="owner/repo#1"):
@@ -440,7 +441,9 @@ class SinglePrScopeClassifierConsumptionTests(unittest.TestCase):
                 ),
                 mock.patch.object(gh, "view_pr", return_value=pr),
                 mock.patch.object(gh, "fetch_issue_comments", return_value=comments),
-                mock.patch.object(gh, "fetch_pull_request_reviews", return_value=[]),
+                mock.patch.object(
+                    gh_reviews, "fetch_pull_request_reviews", return_value=[]
+                ),
                 mock.patch.object(
                     gh, "fetch_unresolved_review_comments", return_value=[]
                 ),
@@ -549,7 +552,9 @@ class PerRepoPolicyTests(unittest.TestCase):
                 mock.patch.object(
                     gh, "fetch_issue_comments", return_value=[self.APPROVAL]
                 ),
-                mock.patch.object(gh, "fetch_pull_request_reviews", return_value=[]),
+                mock.patch.object(
+                    gh_reviews, "fetch_pull_request_reviews", return_value=[]
+                ),
                 mock.patch.object(
                     gh, "fetch_unresolved_review_comments", return_value=[]
                 ),

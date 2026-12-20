@@ -22,6 +22,8 @@ import babysit_merge_policy_fixtures as fixtures  # noqa: E402
 fixtures.clear_git_env()
 
 import babysit_merge_policy as policy  # noqa: E402
+import babysit_merge_policy_files as policy_files  # noqa: E402
+import babysit_merge_policy_gh as policy_gh  # noqa: E402
 from babysit_merge_policy_fixtures import (  # noqa: E402
     FRESH,
     HEAD,
@@ -634,8 +636,8 @@ class ForeignPaths(unittest.TestCase):
             return (200, {"files": files[sha]}) if sha in files else (502, None)
 
         with (
-            mock.patch.object(policy, "_paginated", return_value=commits),
-            mock.patch.object(policy, "_get", side_effect=get),
+            mock.patch.object(policy_gh, "_paginated", return_value=commits),
+            mock.patch.object(policy_gh, "_get", side_effect=get),
         ):
             return policy.foreign_paths(REPO, pr or owner_pr(), self.CHANGED)
 
@@ -696,9 +698,11 @@ class ForeignPaths(unittest.TestCase):
         for commit, files, expected in cases:
             with (
                 self.subTest(commit=commit["sha"], parents=len(commit["parents"])),
-                mock.patch.object(policy, "_paginated", return_value=[commit]),
+                mock.patch.object(policy_gh, "_paginated", return_value=[commit]),
                 mock.patch.object(
-                    policy, "_get", return_value=(200, {"files": files[commit["sha"]]})
+                    policy_gh,
+                    "_get",
+                    return_value=(200, {"files": files[commit["sha"]]}),
                 ),
             ):
                 self.assertEqual(
@@ -749,7 +753,9 @@ class ForeignPaths(unittest.TestCase):
         ):
             with (
                 self.subTest(author=user["login"]),
-                mock.patch.object(policy, "foreign_paths", return_value=frozenset()),
+                mock.patch.object(
+                    policy_files, "foreign_paths", return_value=frozenset()
+                ),
             ):
                 self.assertEqual(
                     policy.own_paths(
@@ -757,7 +763,7 @@ class ForeignPaths(unittest.TestCase):
                     ),
                     own,
                 )
-        with mock.patch.object(policy, "foreign_paths", return_value=None):
+        with mock.patch.object(policy_files, "foreign_paths", return_value=None):
             self.assertEqual(
                 policy.own_paths(REPO, owner_pr(), changed, floor=REPO_FLOOR),
                 frozenset(),
@@ -778,7 +784,7 @@ class ForeignPaths(unittest.TestCase):
             }
         )
         user = {"login": "claude[bot]", "id": 209825114, "type": "Bot"}
-        with mock.patch.object(policy, "foreign_paths", return_value=frozenset()):
+        with mock.patch.object(policy_files, "foreign_paths", return_value=frozenset()):
             self.assertEqual(
                 policy.own_paths(
                     REPO,
@@ -805,7 +811,7 @@ class ForeignPaths(unittest.TestCase):
         self.assertIsNone(self.paths([lane], {"l1": [{"filename": "x"}] * 300}))
         self.assertIsNone(self.paths([self.commit("a", OWNER_ID)] * 250, {}))
         with mock.patch.object(
-            policy, "_paginated", side_effect=policy.PolicyReadError("502")
+            policy_gh, "_paginated", side_effect=policy.PolicyReadError("502")
         ):
             self.assertIsNone(policy.foreign_paths(REPO, owner_pr(), self.CHANGED))
 
@@ -825,7 +831,7 @@ class AuthorReviewedPaths(unittest.TestCase):
         self, user=None, others=frozenset(), humans=(OWNER_ID,), verified=True
     ):
         pr = owner_pr() if user is None else owner_pr(user=user)
-        with mock.patch.object(policy, "foreign_paths", return_value=others):
+        with mock.patch.object(policy_files, "foreign_paths", return_value=others):
             return policy.author_reviewed_paths(
                 REPO, pr, self.CHANGED, humans, verified, REPO_FLOOR
             )
@@ -858,7 +864,7 @@ class AuthorReviewedPaths(unittest.TestCase):
             ".github/actions/request-lane-token/mint.mjs",
             ".github/actions/request-lane-token/policy.json",
         }
-        with mock.patch.object(policy, "foreign_paths", return_value=frozenset()):
+        with mock.patch.object(policy_files, "foreign_paths", return_value=frozenset()):
             reviewed = policy.author_reviewed_paths(
                 REPO,
                 owner_pr(),

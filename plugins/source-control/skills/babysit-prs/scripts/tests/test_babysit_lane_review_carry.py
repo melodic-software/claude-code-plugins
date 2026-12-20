@@ -13,6 +13,9 @@ from unittest import mock
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent.parent))
 
 import babysit_merge_policy as policy  # noqa: E402
+import babysit_merge_policy_carry as policy_carry  # noqa: E402
+import babysit_merge_policy_config_read as policy_config_read  # noqa: E402
+import babysit_merge_policy_gh as policy_gh  # noqa: E402
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
 from capped_compare import docs_diff  # noqa: E402
@@ -253,7 +256,7 @@ def carried(head_files: list[dict[str, object]], **opts: Any) -> list[str]:
 
     rows = [approval()] if opts.get("reviews") is None else opts["reviews"]
     hold_paths = opts.get("hold_paths")
-    with mock.patch.object(policy, "_get", side_effect=get):
+    with mock.patch.object(policy_gh, "_get", side_effect=get):
         if not any(r.get("state") == "DISMISSED" for r in rows):
             return policy.carried_lifters(
                 REPO,
@@ -263,7 +266,7 @@ def carried(head_files: list[dict[str, object]], **opts: Any) -> list[str]:
                 hold_paths,
                 floor=policy.floor_for(FLOOR_ROWS),
             )
-        with mock.patch.object(policy, "_paginated", side_effect=paginated):
+        with mock.patch.object(policy_gh, "_paginated", side_effect=paginated):
             return policy.carried_lifters(
                 REPO,
                 fx.pr,
@@ -374,7 +377,7 @@ class ALiftCarriesOverABaseMerge(unittest.TestCase):
             with (
                 self.subTest(name),
                 mock.patch.object(
-                    policy,
+                    policy_carry,
                     "_cap_diffs",
                     side_effect=lambda o, n, specs, cs, d=diffs: (
                         d if len(specs) == 2 and specs[0].startswith(OLD) else None
@@ -383,7 +386,7 @@ class ALiftCarriesOverABaseMerge(unittest.TestCase):
             ):
                 self.assertEqual(carried([HELD_PATCH, SHARED_HEAD], **case), lifted)
         with mock.patch.object(
-            policy, "_cap_diffs", side_effect=lambda o, n, specs, cs: None
+            policy_carry, "_cap_diffs", side_effect=lambda o, n, specs, cs: None
         ):
             self.assertEqual(
                 carried([HELD_PATCH, SHARED_HEAD], **case), [], "no diff read"
@@ -430,7 +433,7 @@ class ALiftCarriesOverABaseMerge(unittest.TestCase):
         ):
             with (
                 self.subTest(name),
-                mock.patch.object(policy, "_cap_diffs", side_effect=read(answer)),
+                mock.patch.object(policy_carry, "_cap_diffs", side_effect=read(answer)),
             ):
                 self.assertEqual(
                     carried(
@@ -588,7 +591,7 @@ class ALiftCarriesOverABaseMerge(unittest.TestCase):
         for answer in ((404, None), (200, {"object": {"sha": "main"}})):
             with (
                 self.subTest(answer),
-                mock.patch.object(policy, "_get", return_value=answer),
+                mock.patch.object(policy_gh, "_get", return_value=answer),
             ):
                 self.assertEqual(
                     policy.carried_lifters(
@@ -605,8 +608,10 @@ class ALiftCarriesOverABaseMerge(unittest.TestCase):
         """The owner's decision on #10596: no issue event, push history or
         tracker config is read, so a label removal cannot lift a hold path."""
         with (
-            mock.patch.object(policy, "_paginated", side_effect=AssertionError),
-            mock.patch.object(policy, "_file_at", side_effect=AssertionError),
+            mock.patch.object(policy_gh, "_paginated", side_effect=AssertionError),
+            mock.patch.object(
+                policy_config_read, "_file_at", side_effect=AssertionError
+            ),
         ):
             self.assertEqual(carried([HELD_PATCH], reviews=[]), [])
 

@@ -28,6 +28,7 @@ sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent.parent))
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
 
 import babysit_gh as gh
+import babysit_gh_transport as gh_transport  # noqa: E402
 import babysit_review_evidence as review_evidence
 import diff_risk
 
@@ -138,7 +139,7 @@ class LaneRunCarryTests(unittest.TestCase):
         env = {"BABYSIT_RUN_CACHE": str(cache)} if cache else {}
         with (
             mock.patch.dict("os.environ", env),
-            mock.patch.object(gh, "gh_json", side_effect=fake),
+            mock.patch.object(gh_transport, "gh_json", side_effect=fake),
         ):
             if not cache:
                 os.environ.pop("BABYSIT_RUN_CACHE", None)

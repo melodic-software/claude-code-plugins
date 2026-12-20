@@ -3,23 +3,34 @@
 from __future__ import annotations
 
 import contextlib
-import importlib
-import sys
 from collections.abc import Callable, Collection, Sequence
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from datetime import UTC, datetime
-from types import ModuleType
 from typing import Any
 
+import babysit_merge_policy_carry as _carry
+import babysit_merge_policy_config as _config
+import babysit_merge_policy_config_read as _config_read
+import babysit_merge_policy_controls as _controls
+import babysit_merge_policy_demotion as _demotion
+import babysit_merge_policy_dependabot_files as _dependabot_files
+import babysit_merge_policy_gh as _gh
+import babysit_merge_policy_history as _history
+import babysit_merge_policy_models as _models
+import babysit_merge_policy_room as _room
+import babysit_merge_policy_shared as _shared
+import babysit_merge_policy_types as _types
+import babysit_run_cache as run_cache
 from babysit_merge_policy_models import LOCAL_BABYSIT
 from babysit_merge_policy_shared import PostMergeGate, Promotion, SharedPostMerge
 from babysit_merge_policy_types import UnattendedPolicy
+from babysit_util import json_object
 
 
-def _p() -> ModuleType:
-    return sys.modules.get("babysit_merge_policy") or importlib.import_module(
-        "babysit_merge_policy"
-    )
+def _default_hold_labels() -> tuple[str, ...]:
+    import babysit_merge_policy as _policy
+
+    return _policy.MERGE_HOLD_LABELS
 
 
 @dataclass(frozen=True)
@@ -39,9 +50,7 @@ class _AssessOptions:
     seam_hold_labels: Collection[str] | None = None
     stop_when_closed: bool = False
     runs_unchanged: Callable[[SharedPostMerge, str], bool] | None = None
-    hold_labels: Sequence[str] | None = field(
-        default_factory=lambda: _p().MERGE_HOLD_LABELS
-    )
+    hold_labels: Sequence[str] | None = field(default_factory=_default_hold_labels)
 
 
 @dataclass
@@ -72,34 +81,36 @@ class _AssessState:
 def _resolve_acting_login(acting_login: str | None, held: str) -> str | None:
     if acting_login is not None:
         return acting_login
-    cached = _p().run_cache.get("acting-login", held, None)
+    cached = run_cache.get("acting-login", held, None)
     if isinstance(cached, str):
         return cached
     try:
-        login = _p().read_acting_login()
-        _p().run_cache.put("acting-login", held, login)
+        login = _controls.read_acting_login()
+        run_cache.put("acting-login", held, login)
         return login
-    except _p().PolicyReadError:
+    except _types.PolicyReadError:
         return None
 
 
 def _init_assess_state(repo: str, number: int, opts: _AssessOptions) -> _AssessState:
-    pr = _p().pull_request(repo, number)
-    base_ref = str(_p().json_object(pr.get("base")).get("ref"))
-    base_sha = str(_p().json_object(pr.get("base")).get("sha"))
-    config = _p().read_config_at(repo, base_sha)
+    pr = _gh.pull_request(repo, number)
+    base_ref = str(json_object(pr.get("base")).get("ref"))
+    base_sha = str(json_object(pr.get("base")).get("sha"))
+    config = _config_read.read_config_at(repo, base_sha)
     fallback = None
     if config.error == "config-parse-error":
-        config = _p()._default_branch_config(repo)
+        config = _config._default_branch_config(repo)
         fallback = (
-            f"{_p().CONFIG_PATH} at {base_sha}: config-parse-error; "
+            f"{_types.CONFIG_PATH} at {base_sha}: config-parse-error; "
             f"read at the default branch head {config.base_sha}"
         )
     if config.error:
-        raise _p().PolicyReadError(f"{_p().CONFIG_PATH} at {base_sha}: {config.error}")
+        raise _types.PolicyReadError(
+            f"{_types.CONFIG_PATH} at {base_sha}: {config.error}"
+        )
     identity = config.agent_identity
-    lane = opts.authority == _p().PR_MERGE
-    dependabot_pr = lane and _p().is_dependabot_pull_request(pr)
+    lane = opts.authority == _models.PR_MERGE
+    dependabot_pr = lane and _dependabot_files.is_dependabot_pull_request(pr)
     report_only = (
         config.dependabot_mode != "enforce" if dependabot_pr else config.report_only
     )
@@ -112,8 +123,8 @@ def _init_assess_state(repo: str, number: int, opts: _AssessOptions) -> _AssessS
         "branch": base_ref,
         "authority": opts.authority,
     }
-    stopped = _p().UnattendedPolicy(
-        _p().AUTHORITY_UNCONFIGURED, identity, details, enabled=False, inputs=inputs
+    stopped = _types.UnattendedPolicy(
+        _types.AUTHORITY_UNCONFIGURED, identity, details, enabled=False, inputs=inputs
     )
     return _AssessState(
         repo=repo,
@@ -135,54 +146,56 @@ def _init_assess_state(repo: str, number: int, opts: _AssessOptions) -> _AssessS
 
 def _check_identity_and_switch(state: _AssessState) -> UnattendedPolicy | None:
     opts = state.opts
-    if _p().enabled_authority(state.config) != opts.authority:
+    if _models.enabled_authority(state.config) != opts.authority:
         return state.stopped
-    held = _p().run_cache.credentials()
+    held = run_cache.credentials()
     acting_login = _resolve_acting_login(opts.acting_login, held)
-    resolved = _p().resolve_identity(state.identity, acting_login, opts.self_logins)
+    resolved = _controls.resolve_identity(
+        state.identity, acting_login, opts.self_logins
+    )
     state.details["identity"] = resolved.login
     if resolved.reason or resolved.login is None:
-        return _p().replace(state.stopped, reason=resolved.reason)
+        return replace(state.stopped, reason=resolved.reason)
     passed = f"{held}|{resolved.login.casefold()}"
     credentials = (
         None
-        if _p().run_cache.get("identity-only", passed, None) is True
-        else _p().credential_refusal(resolved.login)
+        if run_cache.get("identity-only", passed, None) is True
+        else _controls.credential_refusal(resolved.login)
     )
     if credentials is None:
-        _p().run_cache.put("identity-only", passed, True)
+        run_cache.put("identity-only", passed, True)
     state.details["credentials"] = credentials or "identity-only"
     if credentials:
-        return _p().replace(state.stopped, reason=f"credentials:{credentials}")
+        return replace(state.stopped, reason=f"credentials:{credentials}")
     state.login = resolved.login
     state.inputs["identity"] = resolved.login
     state.inputs["lane_kill_switch"] = opts.lane_kill_switch
-    kill = _p().kill_switch(
+    kill = _controls.kill_switch(
         state.repo, authority=opts.authority, lane_value=opts.lane_kill_switch
     )
     state.details["killSwitch"] = {"proceed": kill.proceed, "reason": kill.reason}
     if not kill.proceed:
-        return _p().replace(state.stopped, reason=f"kill-switch:{kill.reason}")
+        return replace(state.stopped, reason=f"kill-switch:{kill.reason}")
     return None
 
 
 def _check_default_branch_config(state: _AssessState) -> UnattendedPolicy | None:
     opts = state.opts
     try:
-        default = _p()._default_branch(state.repo, shared=True)
-    except _p().PolicyReadError:
-        return _p().replace(state.stopped, reason=_p().DEFAULT_BRANCH_UNREADABLE)
+        default = _gh._default_branch(state.repo, shared=True)
+    except _types.PolicyReadError:
+        return replace(state.stopped, reason=_types.DEFAULT_BRANCH_UNREADABLE)
     state.default = default
     if state.base_ref != default:
         state.inputs["own_refusal"] = f"base-not-default:{state.base_ref}"
-        return _p().replace(state.stopped, reason=state.inputs["own_refusal"])
+        return replace(state.stopped, reason=state.inputs["own_refusal"])
     try:
-        state.config = state.inputs["config"] = _p().with_default_branch(
+        state.config = state.inputs["config"] = _config.with_default_branch(
             state.repo, state.config, default
         )
-    except _p().StopReadError as exc:
+    except _types.StopReadError as exc:
         state.details["defaultBranchConfig"] = str(exc)
-        return _p().replace(state.stopped, reason=exc.reason)
+        return replace(state.stopped, reason=exc.reason)
     state.details["reportOnly"] = (
         state.config.dependabot_mode != "enforce"
         if state.dependabot_pr
@@ -190,9 +203,9 @@ def _check_default_branch_config(state: _AssessState) -> UnattendedPolicy | None
     )
     if state.config.notes:
         state.details["configNotes"] = list(state.config.notes)
-    if _p().enabled_authority(state.config) != opts.authority:
-        return _p().replace(state.stopped, reason=_p().AUTHORITY_DIFFERS)
-    permission = _p().permission_reader(state.repo)
+    if _models.enabled_authority(state.config) != opts.authority:
+        return replace(state.stopped, reason=_config.AUTHORITY_DIFFERS)
+    permission = _gh.permission_reader(state.repo)
     state.readers = {
         "agent_identity": state.identity,
         "self_logins": opts.self_logins,
@@ -204,7 +217,7 @@ def _check_default_branch_config(state: _AssessState) -> UnattendedPolicy | None
         and state.pr.get("state") == "closed"
         and state.pr.get("merged") is True
     ):
-        return _p().replace(state.stopped, reason=_p().not_open_refusal("MERGED"))
+        return replace(state.stopped, reason=_shared.not_open_refusal("MERGED"))
     return None
 
 
@@ -215,7 +228,7 @@ def _resolve_shared_reuse(
     share = opts.share
     if opts.shared is None:
         return None, share
-    unusable = _p().shared_refusal(
+    unusable = _shared.shared_refusal(
         state.repo,
         opts.shared,
         branch=state.default,
@@ -225,7 +238,7 @@ def _resolve_shared_reuse(
         lane=state.lane,
         authority=opts.authority,
     )
-    if _p()._kept_unverified(
+    if _room._kept_unverified(
         state.repo,
         state.default,
         state.login,
@@ -237,7 +250,7 @@ def _resolve_shared_reuse(
         state.details["postMergeShared"] = "kept:unverified-stale"
     else:
         state.details["postMergeShared"] = f"unused:{unusable}" if unusable else "used"
-    if unusable in _p().SHARED_BINDING_REFUSALS:
+    if unusable in _shared.SHARED_BINDING_REFUSALS:
         share = None
     return (None if unusable else opts.shared), share
 
@@ -251,17 +264,17 @@ def _publish_shared(
     if not (
         share is not None
         and isinstance(state.head, str)
-        and _p().SHA_RE.fullmatch(state.head)
+        and _types.SHA_RE.fullmatch(state.head)
         and state.gate.report.get("readable") is True
     ):
         return
     try:
-        config_sha = _p().newest_config_commit(state.repo, state.history_sha)
-    except _p().PolicyReadError:
+        config_sha = _shared.newest_config_commit(state.repo, state.history_sha)
+    except _types.PolicyReadError:
         config_sha = None
-    if config_sha:
+    if config_sha and state.floor is not None:
         share(
-            _p().SharedPostMerge(
+            _shared.SharedPostMerge(
                 main_sha=state.head,
                 config_sha=config_sha,
                 identity=state.login,
@@ -279,12 +292,14 @@ def _publish_shared(
 def _check_post_merge(state: _AssessState) -> UnattendedPolicy | None:
     reuse, share = _resolve_shared_reuse(state)
     computed_at = datetime.now(UTC)
-    owner, name = _p()._split_repo(state.repo)
+    owner, name = _gh._split_repo(state.repo)
     if share is not None and reuse is None:
-        with contextlib.suppress(_p().PolicyReadError):
-            state.head = _p().base_tip(owner, name, state.default)
+        with contextlib.suppress(_types.PolicyReadError):
+            state.head = _carry.base_tip(owner, name, state.default)
     state.demotion = (
-        reuse.demotion if reuse else _p().read_demotion(state.repo, **state.readers)
+        reuse.demotion
+        if reuse
+        else _demotion.read_demotion(state.repo, **state.readers)
     )
     state.details["demotion"] = {
         "active": state.demotion.active,
@@ -296,24 +311,22 @@ def _check_post_merge(state: _AssessState) -> UnattendedPolicy | None:
         state.floor, state.gate = reuse.floor, reuse.gate
     else:
         try:
-            policy_floor = _p().merged_since_floor(
+            policy_floor = _history.merged_since_floor(
                 state.repo, state.history_sha, state.demotion, state.opts.authority
             )
-        except _p().PolicyReadError as exc:
-            return _p().replace(
-                state.stopped, reason=f"post-merge:floor-unreadable: {exc}"
-            )
+        except _types.PolicyReadError as exc:
+            return replace(state.stopped, reason=f"post-merge:floor-unreadable: {exc}")
         state.gate = (
             state.opts.post_merge(policy_floor, state.login)
             if state.opts.post_merge is not None
-            else _p().PostMergeGate("unchecked", {}, None)
+            else _shared.PostMergeGate("unchecked", {}, None)
         )
         state.floor = state.gate.floor_from(policy_floor)
     state.details["mergedSince"] = state.floor.isoformat()
     state.details["postMerge"] = dict(state.gate.report)
     _publish_shared(state, share, computed_at, policy_floor)
     if state.gate.refusal:
-        return _p().replace(state.stopped, reason=f"post-merge:{state.gate.refusal}")
+        return replace(state.stopped, reason=f"post-merge:{state.gate.refusal}")
     return None
 
 

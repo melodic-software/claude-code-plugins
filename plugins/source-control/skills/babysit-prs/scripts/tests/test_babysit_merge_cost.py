@@ -6,6 +6,7 @@ every change since is a base merge (owner decisions Q17 c and Q18 d on
 
 from __future__ import annotations
 
+import os
 import pathlib
 import subprocess
 import sys
@@ -17,8 +18,10 @@ from unittest import mock
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent.parent))
 
-import babysit_gh
+import babysit_gh_transport as gh_transport  # noqa: E402
 import babysit_merge_policy as policy
+import babysit_merge_policy_files as policy_files  # noqa: E402
+import babysit_merge_policy_gh as policy_gh  # noqa: E402
 
 REPO = "owner/repo"
 LINK = "https://github.com/owner/repo/issues/40#issuecomment-7"
@@ -272,10 +275,10 @@ class CostDecision(unittest.TestCase):
             return {"node": answer}
 
         with (
-            mock.patch.object(policy, "_get", side_effect=get),
-            mock.patch.object(policy, "_get_pages", side_effect=lanes.get_pages),
-            mock.patch.object(policy, "_paginated", side_effect=lanes.paginated),
-            mock.patch.object(policy, "_graphql", side_effect=graphql),
+            mock.patch.object(policy_gh, "_get", side_effect=get),
+            mock.patch.object(policy_gh, "_get_pages", side_effect=lanes.get_pages),
+            mock.patch.object(policy_gh, "_paginated", side_effect=lanes.paginated),
+            mock.patch.object(policy_gh, "_graphql", side_effect=graphql),
         ):
             return policy.cost_decision(
                 REPO,
@@ -779,7 +782,7 @@ class CostDecision(unittest.TestCase):
             )
             return subprocess.CompletedProcess(args, 0, body, ""), link
 
-        with mock.patch.object(babysit_gh, "_send", side_effect=send):
+        with mock.patch.object(gh_transport, "_send", side_effect=send):
             try:
                 result: Any = policy._get_pages(self.ENDPOINT)
             except policy.PolicyReadError as exc:
@@ -873,10 +876,10 @@ class CostDecision(unittest.TestCase):
         self.assertIsNone(policy.unran_head(again, [[OLD], [OLD]], OLD, at))
 
     def test_the_lane_reads_take_the_actions_token_when_set(self) -> None:
-        with mock.patch.dict(policy.os.environ, {policy.ACTIONS_TOKEN_ENV: "job"}):
+        with mock.patch.dict(os.environ, {policy.ACTIONS_TOKEN_ENV: "job"}):
             self.assertEqual(self.decide(), LINK)
         self.assertEqual(self.lanes.envs, [{"GH_TOKEN": "job"}] * 5)
-        with mock.patch.dict(policy.os.environ, {policy.ACTIONS_TOKEN_ENV: ""}):
+        with mock.patch.dict(os.environ, {policy.ACTIONS_TOKEN_ENV: ""}):
             self.assertEqual(self.decide(), LINK)
         self.assertEqual(self.lanes.envs, [None] * 5)
 
@@ -950,11 +953,11 @@ class CostDecision(unittest.TestCase):
                 return 200, rows[endpoint.rsplit("/", 1)[1]]
 
             with (
-                mock.patch.object(policy, "_get", side_effect=get),
-                mock.patch.object(policy, "_get_pages", side_effect=lanes.get_pages),
-                mock.patch.object(policy, "_paginated", side_effect=lanes.paginated),
+                mock.patch.object(policy_gh, "_get", side_effect=get),
+                mock.patch.object(policy_gh, "_get_pages", side_effect=lanes.get_pages),
+                mock.patch.object(policy_gh, "_paginated", side_effect=lanes.paginated),
                 mock.patch.object(
-                    policy, "_graphql", return_value={"node": {"lastEditedAt": None}}
+                    policy_gh, "_graphql", return_value={"node": {"lastEditedAt": None}}
                 ),
             ):
                 return policy.cost_decision(
@@ -987,8 +990,8 @@ class CostDecision(unittest.TestCase):
             raise policy.PolicyReadError("permission unreadable")
 
         with (
-            mock.patch.object(policy, "_get", return_value=(200, _comment())),
-            mock.patch.object(policy, "_graphql") as graphql,
+            mock.patch.object(policy_gh, "_get", return_value=(200, _comment())),
+            mock.patch.object(policy_gh, "_graphql") as graphql,
         ):
             decision = policy.cost_decision(
                 REPO,
@@ -1014,13 +1017,13 @@ class PulumiDirs(unittest.TestCase):
             "a.md": "100644",
             "b/Pulumi.prod.yml": "100644",
         }
-        with mock.patch.object(policy, "_tree_modes", return_value=tree):
+        with mock.patch.object(policy_files, "_tree_modes", return_value=tree):
             self.assertEqual(
                 policy.pulumi_dirs_at(REPO, self.PR), ("", "infra/x", "stack", "web")
             )
 
     def test_an_unlisted_tree_is_unknown(self) -> None:
-        with mock.patch.object(policy, "_tree_modes", return_value=None):
+        with mock.patch.object(policy_files, "_tree_modes", return_value=None):
             self.assertIsNone(policy.pulumi_dirs_at(REPO, self.PR))
         self.assertIsNone(policy.pulumi_dirs_at(REPO, {"base": {}}))
 

@@ -29,6 +29,9 @@ sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent.parent))
 
 import babysit_merge  # noqa: E402
 import babysit_merge_policy as policy  # noqa: E402
+import babysit_merge_policy_config_read as policy_config_read  # noqa: E402
+import babysit_merge_policy_files as policy_files  # noqa: E402
+import babysit_risk_gate as risk_gate  # noqa: E402
 import babysit_verify_evidence as ve  # noqa: E402
 from diff_risk import ChangedFile, LaneEvidence  # noqa: E402
 
@@ -143,13 +146,13 @@ def scored(
             return_value=None if read else list(reviews),
         ),
         mock.patch.object(policy, "changed_files", return_value=(files, True)),
-        mock.patch.object(policy, "with_contents", side_effect=lambda repo, pr, f: f),
+        mock.patch.object(policy, "with_contents", side_effect=_passthrough_files),
         mock.patch.object(policy, "pulumi_dirs_at", return_value=()),
         mock.patch.object(policy, "permission_reader", return_value=lambda login: None),
         mock.patch.object(policy, "cost_decision", return_value=None),
         mock.patch.object(
-            babysit_merge,
-            "_lane_evidence",
+            risk_gate,
+            "lane_evidence",
             side_effect=effect,
             return_value=None if effect else (evidence, []),
         ),
@@ -171,6 +174,10 @@ def review(
         "commit_id": sha,
         "submitted_at": at,
     }
+
+
+def _passthrough_files(_repo: Any, _pr: Any, files: Any) -> Any:
+    return files
 
 
 class ATrustedApprovalLiftsAHighPath(unittest.TestCase):
@@ -344,13 +351,15 @@ class EvidenceCommandReadsTheRisk(unittest.TestCase):
         argv = ["evidence", "--lane-reviews", "--repo", REPO, "--base-sha", BASE]
         argv += ["--rung", spec.rung] if spec.rung is not None else []
         with (
-            mock.patch.object(policy, "read_config_at", return_value=CONFIG),
+            mock.patch.object(
+                policy_config_read, "read_config_at", return_value=CONFIG
+            ),
             mock.patch.object(policy, "with_default_branch", return_value=CONFIG),
             mock.patch.object(
                 policy, "pull_request", return_value=PR | {"head": {"sha": spec.head}}
             ),
             mock.patch.object(
-                ve.Reader, "evidence", lambda self, n, h, pr=None: evidence
+                ve.Reader, "evidence", lambda self, _n, _h, pr=None: evidence
             ),
             mock.patch.object(
                 ve,
@@ -448,7 +457,9 @@ class EvidenceCommandReadsTheQueueEjections(unittest.TestCase):
         argv += ["--base-sha", BASE, "--rung", "C2", "41", HEAD]
         effect = queue if isinstance(queue, Exception) else None
         with (
-            mock.patch.object(policy, "read_config_at", return_value=CONFIG),
+            mock.patch.object(
+                policy_config_read, "read_config_at", return_value=CONFIG
+            ),
             mock.patch.object(policy, "with_default_branch", return_value=CONFIG),
             mock.patch.object(policy, "pull_request", return_value=PR),
             mock.patch.object(
@@ -592,6 +603,190 @@ class EvidenceCommandReadsTheQueueEjections(unittest.TestCase):
             self.assertRaises(SystemExit),
         ):
             ve.main([*argv, "41", HEAD])
+
+
+@dataclasses.dataclass(frozen=True)
+class _ParityCase:
+    pr: dict[str, object]
+    files: tuple[ChangedFile, ...]
+    config: policy.PipelineConfig
+    evidence: tuple[LaneEvidence, ...] | Exception
+    adoption: bool = False
+    body_is_intent: bool = True
+    humans: frozenset[int] = frozenset()
+    self_logins: frozenset[str] = frozenset()
+    cost_decision_value: dict[str, object] | None = None
+    foreign: frozenset[str] = frozenset()
+
+
+class LaneReviewsMatchesMergeGate(unittest.TestCase):
+    """Parity between `ve.lane_risk_refusal` and `babysit_merge.score_unattended`
+    through the shared `babysit_risk_gate` input builder and cost rescore."""
+
+    def _run_both(
+        self,
+        **kwargs: Any,
+    ) -> tuple[bool, bool, list[dict[str, object]]]:
+        case = _ParityCase(**kwargs)
+        effect = case.evidence if isinstance(case.evidence, Exception) else None
+        cost_calls: list[dict[str, object]] = []
+
+        def fake_cost_decision(
+            repo: str,
+            _pr_arg: object,
+            issue: object,
+            **cost_kwargs: object,
+        ) -> dict[str, object] | None:
+            cost_calls.append({"repo": repo, "issue": issue, **cost_kwargs})
+            return case.cost_decision_value
+
+        eligibility = policy.Eligibility(
+            eligible=True,
+            reason=None,
+            issue=7,
+            adoption=case.adoption,
+            body_is_intent=case.body_is_intent,
+        )
+        gate_policy = policy.UnattendedPolicy(
+            reason=None,
+            agent_identity=case.config.agent_identity,
+            details={},
+            enabled=True,
+            inputs={
+                "pr": case.pr,
+                "config": case.config,
+                "eligibility": eligibility,
+                "identity": case.config.agent_identity,
+                "permission": lambda _login: None,
+                "trusted_humans": case.humans,
+                "authority": policy.PR_MERGE,
+                "branch": "main",
+            },
+        )
+        fake_reader = mock.Mock()
+        fake_reader.saved = False
+        fake_reader.evidence.return_value = ve.Evidence(None, HEAD, (), 0)
+        with (
+            mock.patch.object(ve, "fetch_paginated_api", return_value=[]),
+            mock.patch.object(policy, "changed_files", return_value=(case.files, True)),
+            mock.patch.object(
+                policy, "with_contents", side_effect=lambda _repo, _pr_a, f: f
+            ),
+            mock.patch.object(policy, "pulumi_dirs_at", return_value=()),
+            mock.patch.object(
+                policy, "permission_reader", return_value=lambda _login: None
+            ),
+            mock.patch.object(policy_files, "foreign_paths", return_value=case.foreign),
+            mock.patch.object(policy, "cost_decision", side_effect=fake_cost_decision),
+            mock.patch.object(
+                risk_gate,
+                "lane_evidence",
+                side_effect=effect,
+                return_value=None if effect else (case.evidence, []),
+            ),
+            mock.patch.object(
+                babysit_merge,
+                "_lane_evidence",
+                side_effect=effect,
+                return_value=None if effect else (case.evidence, []),
+            ),
+            mock.patch.object(ve, "verdict_exemption", return_value=None),
+            mock.patch.object(ve, "configured_reader", return_value=fake_reader),
+        ):
+            reader_held = ve.lane_risk_refusal(
+                REPO,
+                41,
+                case.pr,
+                case.config,
+                7,
+                humans=lambda: case.humans,
+                self_logins=case.self_logins,
+                adoption=case.adoption,
+                body_is_intent=case.body_is_intent,
+                verified=case.config.require_verifier_verdict,
+            )
+            gate_result = babysit_merge.score_unattended(
+                REPO, 41, gate_policy, case.self_logins
+            )
+        return (reader_held is not None, gate_result.reason is not None, cost_calls)
+
+    def test_parity_for_plain_and_denied_paths(self) -> None:
+        cfg = dataclasses.replace(CONFIG, denied_paths=("secret/**",))
+        denied = dataclasses.replace(DOC, path="secret/token.txt")
+        for label, files, want_hold in (
+            ("plain doc", (DOC,), False),
+            ("denied path", (DOC, denied), True),
+        ):
+            with self.subTest(label):
+                r_hold, g_hold, _ = self._run_both(
+                    pr=PR, files=files, config=cfg, evidence=lanes()
+                )
+                self.assertEqual((r_hold, g_hold), (want_hold, want_hold))
+
+    def test_parity_for_own_path_adoption_exemption(self) -> None:
+        cfg = dataclasses.replace(CONFIG, denied_paths=("docs/**",))
+        r_hold, g_hold, _ = self._run_both(
+            pr=PR,
+            files=(DOC,),
+            config=cfg,
+            evidence=lanes(),
+            adoption=True,
+            body_is_intent=True,
+        )
+        self.assertEqual((r_hold, g_hold), (False, False))
+
+    def test_parity_for_author_reviewed_gate_exemption(self) -> None:
+        pr_human = {
+            **PR,
+            "user": {"id": 5, "login": "owner", "type": "User"},
+        }
+        gate_file = dataclasses.replace(
+            DOC, path=".github/scripts/pr-merge/lane-records.mjs"
+        )
+        cfg = dataclasses.replace(FLOOR_ON, require_verifier_verdict=True)
+        r_hold, g_hold, _ = self._run_both(
+            pr=pr_human,
+            files=(gate_file,),
+            config=cfg,
+            evidence=lanes(),
+            humans=TRUSTED,
+        )
+        self.assertEqual((r_hold, g_hold), (False, False))
+        r_untrusted, g_untrusted, _ = self._run_both(
+            pr=pr_human,
+            files=(gate_file,),
+            config=cfg,
+            evidence=lanes(),
+            humans=frozenset(),
+        )
+        self.assertEqual((r_untrusted, g_untrusted), (True, True))
+
+    def test_parity_for_cost_decision_and_self_logins(self) -> None:
+        decision = {
+            "url": "https://github.com/example-org/example-repo/issues/7#issuecomment-1",
+            "author": "owner",
+            "text": "approve cost",
+        }
+        selves = frozenset({"agent-lanes[bot]"})
+        r_hold, g_hold, calls = self._run_both(
+            pr=PR,
+            files=(COST,),
+            config=CONFIG,
+            evidence=lanes(),
+            self_logins=selves,
+            cost_decision_value=decision,
+        )
+        self.assertEqual((r_hold, g_hold), (False, False))
+        self.assertEqual(len(calls), 2)
+        self.assertEqual(calls[0]["self_logins"], selves)
+        self.assertEqual(calls[1]["self_logins"], selves)
+
+    def test_parity_for_head_pusher_unproven(self) -> None:
+        unproven = babysit_merge.HeadPusherUnproven("head-pusher-unproven:abc")
+        r_hold, g_hold, _ = self._run_both(
+            pr=PR, files=(DOC,), config=CONFIG, evidence=unproven
+        )
+        self.assertEqual((r_hold, g_hold), (True, True))
 
 
 if __name__ == "__main__":

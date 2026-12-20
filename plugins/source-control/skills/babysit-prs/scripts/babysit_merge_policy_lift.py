@@ -3,25 +3,23 @@
 from __future__ import annotations
 
 import hashlib
-import importlib
 import json
 import re
-import sys
 from collections import Counter
 from collections.abc import Callable, Iterable
 from dataclasses import dataclass
 from datetime import datetime, timedelta
-from types import ModuleType
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
-from babysit_merge_policy_green_main import _GreenMain
-
-
-def _p() -> ModuleType:
-    return sys.modules.get("babysit_merge_policy") or importlib.import_module(
-        "babysit_merge_policy"
-    )
-
+if TYPE_CHECKING:
+    from babysit_merge_policy_green_main import _GreenMain
+import babysit_merge_policy_demotion as _demotion
+import babysit_merge_policy_dependabot_files as _dependabot_files
+import babysit_merge_policy_gh as _gh
+import babysit_merge_policy_green_main as _green_main
+import babysit_merge_policy_queue as _queue
+import babysit_merge_policy_types as _types
+from babysit_util import is_json_object, json_array, json_object
 
 LIFT_BLOCK = re.compile(r"^<!-- lift-content v1 (\{.*\}) -->$")
 
@@ -69,32 +67,32 @@ def lift_block(lines: Iterable[tuple[str, bytes]]) -> str | None:
     for path, line in lines:
         if not path or any(ord(ch) < 32 for ch in path):
             return None
-        paths.setdefault(path, Counter())[_p().line_hash(line)] += 1
+        paths.setdefault(path, Counter())[line_hash(line)] += 1
     text = json.dumps(
         {"paths": {p: dict(sorted(c.items())) for p, c in sorted(paths.items())}},
         separators=(",", ":"),
         ensure_ascii=True,
     ).replace(">", "\\u003e")
     block = f"<!-- lift-content v1 {text} -->"
-    return block if len(block) <= _p().LIFT_BLOCK_LIMIT else None
+    return block if len(block) <= LIFT_BLOCK_LIMIT else None
 
 
 def read_lift_block(text: Any) -> dict[str, dict[str, int]] | None:
     """The paths of the first well-formed lift block line in `text`, or None."""
     for line in str(text or "").split("\n"):
-        match = _p().LIFT_BLOCK.match(line.rstrip("\r"))
+        match = LIFT_BLOCK.match(line.rstrip("\r"))
         if not match:
             continue
         try:
             paths = json.loads(match[1]).get("paths")
         except (ValueError, AttributeError):
             return None
-        if not _p().is_json_object(paths) or not all(
+        if not is_json_object(paths) or not all(
             isinstance(p, str)
             and p
-            and _p().is_json_object(c)
+            and is_json_object(c)
             and all(
-                _p().LIFT_HASH.fullmatch(h) and type(n) is int and n > 0
+                LIFT_HASH.fullmatch(h) and type(n) is int and n > 0
                 for h, n in c.items()
             )
             for p, c in paths.items()
@@ -110,9 +108,7 @@ def _line_counts(text: str | None) -> Counter[str]:
     lines = (text or "").split("\n")
     if lines[-1] == "":
         lines.pop()
-    return Counter(
-        _p().line_hash(line.encode("utf-8", "surrogateescape")) for line in lines
-    )
+    return Counter(line_hash(line.encode("utf-8", "surrogateescape")) for line in lines)
 
 
 def _content_present(
@@ -125,11 +121,11 @@ def _content_present(
     common one, is no restore. A file missing at `ref` is not present, one
     missing at `base` held nothing; a failed read raises."""
     for path, wanted in paths.items():
-        text = _p()._raw_at(owner, name, path, ref)
+        text = _dependabot_files._raw_at(owner, name, path, ref)
         if text is None:
             return False
-        have = _p()._line_counts(text)
-        left = _p()._line_counts(_p()._raw_at(owner, name, path, base))
+        have = _line_counts(text)
+        left = _line_counts(_dependabot_files._raw_at(owner, name, path, base))
         if any(have[h] < left[h] + n for h, n in wanted.items()):
             return False
     return True
@@ -137,21 +133,21 @@ def _content_present(
 
 def _canary_green_at(owner: str, name: str, sha: str) -> bool:
     """Whether a canary push run on main at `sha` passed."""
-    status, answer = _p()._get(_p().CANARY_RUNS.format(owner, name, sha))
+    status, answer = _gh._get(CANARY_RUNS.format(owner, name, sha))
     if status != 200:
-        raise _p().PolicyReadError(f"canary runs at {sha}: {status}")
+        raise _types.PolicyReadError(f"canary runs at {sha}: {status}")
     return any(
         run.get("conclusion") == "success"
         and run.get("event") == "push"
         and run.get("head_sha") == sha
         and run.get("head_branch") == "main"
         and str(
-            _p().json_object(run.get("head_repository")).get("full_name") or ""
+            json_object(run.get("head_repository")).get("full_name") or ""
         ).casefold()
         == f"{owner}/{name}".casefold()
         for run in map(
-            _p().json_object,
-            _p().json_array(_p().json_object(answer).get("workflow_runs")),
+            json_object,
+            json_array(json_object(answer).get("workflow_runs")),
         )
     )
 
@@ -160,8 +156,8 @@ def _acknowledged(owner: str, name: str, ref: str) -> set[str]:
     """The commits `ACK_PATH` at `ref` clears as `scripts/check-silent-revert.sh`'s
     `ack_reason` reads it: each row's first field, a full SHA. A file absent
     at `ref` clears none; a failed read raises."""
-    text = _p()._raw_at(owner, name, _p().ACK_PATH, ref) or ""
-    return {m[1] for line in text.split("\n") if (m := _p().ACK_ROW.match(line))}
+    text = _dependabot_files._raw_at(owner, name, ACK_PATH, ref) or ""
+    return {m[1] for line in text.split("\n") if (m := ACK_ROW.match(line))}
 
 
 def _acknowledged_since(
@@ -171,29 +167,29 @@ def _acknowledged_since(
     commit before `created` cleared none, so each row reached main at or
     after the record; else None. A failed read raises."""
     owner, name, tip = green.owner, green.name, green.main_tip()
-    if not culprits <= _p()._acknowledged(owner, name, tip):
+    if not culprits <= _acknowledged(owner, name, tip):
         return None
-    until = _p()._stamp(created - timedelta(seconds=1))
-    commits = _p().json_array(
+    until = _gh._stamp(created - timedelta(seconds=1))
+    commits = json_array(
         green._read(f"repos/{owner}/{name}/commits?sha={tip}&until={until}&per_page=1")
     )
-    before = str(_p().json_object(commits[0]).get("sha") or "") if commits else ""
-    if not _p().SHA_RE.fullmatch(before):
-        raise _p().PolicyReadError(f"main before {until} names no commit")
-    return None if culprits & _p()._acknowledged(owner, name, before) else tip
+    before = str(json_object(commits[0]).get("sha") or "") if commits else ""
+    if not _types.SHA_RE.fullmatch(before):
+        raise _types.PolicyReadError(f"main before {until} names no commit")
+    return None if culprits & _acknowledged(owner, name, before) else tip
 
 
 def _filer_bodies(comments: dict[str, Any], identity: str | None) -> list[str]:
     """The bodies of a filer's (`github-actions[bot]` or the agent identity)
     unedited comments among the record's first 100, oldest first; none when
     it has more."""
-    if _p().json_object(comments.get("pageInfo")).get("hasNextPage") is not False:
+    if json_object(comments.get("pageInfo")).get("hasNextPage") is not False:
         return []
-    filers = {_p().DEMOTION_FILER, str(identity or "").strip().casefold()} - {""}
+    filers = {_types.DEMOTION_FILER, str(identity or "").strip().casefold()} - {""}
     return [
         str(comment.get("body") or "")
-        for comment in map(_p().json_object, _p().json_array(comments.get("nodes")))
-        if _p().actor_key(comment.get("author")) in filers
+        for comment in map(json_object, json_array(comments.get("nodes")))
+        if _queue.actor_key(comment.get("author")) in filers
         and not comment.get("lastEditedAt")
     ]
 
@@ -228,11 +224,9 @@ class _LiftContext:
 def _resolve_lift_block(signal: str, body: str, notes: list[str]) -> tuple[bool, Any]:
     if signal == "read-back":
         return True, None
-    block = _p().read_lift_block(body)
+    block = read_lift_block(body)
     if block is None and signal == "canary":
-        block = next(
-            (p for n in notes if (p := _p().read_lift_block(n)) is not None), None
-        )
+        block = next((p for n in notes if (p := read_lift_block(n)) is not None), None)
         if block is None:
             return False, None
     return True, block
@@ -247,7 +241,7 @@ def _direct_content_lift(
         (
             m[1]
             for n in notes
-            if (m := _p().LIFT_EVIDENCE.match(n.split("\n", 1)[0].rstrip()))
+            if (m := LIFT_EVIDENCE.match(n.split("\n", 1)[0].rstrip()))
         ),
         None,
     )
@@ -258,20 +252,20 @@ def _direct_content_lift(
         and (pinned == ctx.sha or ctx.green.ahead(ctx.sha, pinned))
     ):
         ref = pinned
-    if _p()._content_present(ctx.green.owner, ctx.green.name, block, ref, ctx.sha):
-        return _p().Lift(ctx.created, f"the deleted content is on main at {ref}", ref)
+    if _content_present(ctx.green.owner, ctx.green.name, block, ref, ctx.sha):
+        return Lift(ctx.created, f"the deleted content is on main at {ref}", ref)
     return None
 
 
 def _qualifying_reference_merge(
     ctx: _LiftContext, node: dict[str, Any]
 ) -> tuple[datetime, str, Any] | None:
-    pull = _p().json_object(node.get("source"))
-    oid = str(_p().json_object(pull.get("mergeCommit")).get("oid") or "")
+    pull = json_object(node.get("source"))
+    oid = str(json_object(pull.get("mergeCommit")).get("oid") or "")
     expected_repo = f"{ctx.green.owner}/{ctx.green.name}".casefold()
     actor = node.get("actor")
     trusted_actor = ctx.human(actor) or bool(
-        ctx.identity and _p().actor_key(actor) == ctx.identity.strip().casefold()
+        ctx.identity and _queue.actor_key(actor) == ctx.identity.strip().casefold()
     )
     if (
         pull.get("__typename") != "PullRequest"
@@ -279,23 +273,25 @@ def _qualifying_reference_merge(
         or "main"
         not in (
             pull.get("baseRefName"),
-            _p().json_object(pull.get("stack")).get("baseRefName"),
+            json_object(pull.get("stack")).get("baseRefName"),
         )
         or str(
-            _p().json_object(pull.get("repository")).get("nameWithOwner") or ""
+            json_object(pull.get("repository")).get("nameWithOwner") or ""
         ).casefold()
         != expected_repo
-        or not _p().SHA_RE.fullmatch(oid)
-        or _p()._time(pull.get("mergedAt")) <= ctx.created
-        or _p()._time(node.get("referencedAt")) > _p()._time(pull.get("mergedAt"))
+        or not _types.SHA_RE.fullmatch(oid)
+        or _gh._time(pull.get("mergedAt")) <= ctx.created
+        or _gh._time(node.get("referencedAt")) > _gh._time(pull.get("mergedAt"))
         or not trusted_actor
         or (
             ctx.signal == "read-back"
-            and not _p()._read_back_holds(pull, ctx.identity, ctx.green.holds_pins())
+            and not _green_main._read_back_holds(
+                pull, ctx.identity, ctx.green.holds_pins()
+            )
         )
     ):
         return None
-    return _p()._time(pull.get("mergedAt")), oid, pull.get("number")
+    return _gh._time(pull.get("mergedAt")), oid, pull.get("number")
 
 
 def _reference_merge_lift(
@@ -304,23 +300,23 @@ def _reference_merge_lift(
     timeline: dict[str, Any],
     block: Any,
 ) -> Lift | None:
-    if _p().json_object(timeline.get("pageInfo")).get("hasNextPage") is not False:
-        raise _p().PolicyReadError(f"issue #{issue_number}: more than 100 references")
+    if json_object(timeline.get("pageInfo")).get("hasNextPage") is not False:
+        raise _types.PolicyReadError(f"issue #{issue_number}: more than 100 references")
     merges = [
         found
-        for node in map(_p().json_object, _p().json_array(timeline.get("nodes")))
+        for node in map(json_object, json_array(timeline.get("nodes")))
         if (found := _qualifying_reference_merge(ctx, node)) is not None
     ]
     for merged_at, oid, pr in sorted(merges):
         if not ctx.green.on_main(oid):
             continue
         if ctx.signal == "canary" and not (
-            _p()._content_present(ctx.green.owner, ctx.green.name, block, oid, ctx.sha)
+            _content_present(ctx.green.owner, ctx.green.name, block, oid, ctx.sha)
             if block
-            else _p()._canary_green_at(ctx.green.owner, ctx.green.name, oid)
+            else _canary_green_at(ctx.green.owner, ctx.green.name, oid)
         ):
             continue
-        return _p().Lift(merged_at, f"pull request #{pr} merged at {oid}")
+        return Lift(merged_at, f"pull request #{pr} merged at {oid}")
     return None
 
 
@@ -358,65 +354,63 @@ def _lift(
     body or a filer's unedited comment and no acknowledged culprit, or no such
     evidence; a failed read, or more than 100 references, raises."""
     body = str(issue.get("body") or "").lstrip()
-    marker = _p().liftable_record(body.split("\n", 1)[0].rstrip())
-    if marker is None or _p()._edits_refusal(issue, human):
+    marker = _demotion.liftable_record(body.split("\n", 1)[0].rstrip())
+    if marker is None or _demotion._edits_refusal(issue, human):
         return None
     sha, signal = marker
-    created = _p()._time(issue.get("createdAt"))
+    created = _gh._time(issue.get("createdAt"))
     culprits = {
         c
         for line in body.split("\n")
         if line.startswith("- Pull request: ")
-        for c in _p().RECORD_CULPRIT.findall(line)
+        for c in RECORD_CULPRIT.findall(line)
     }
     if signal == "canary" and culprits:
-        tip = _p()._acknowledged_since(green, culprits, created)
+        tip = _acknowledged_since(green, culprits, created)
         if tip:
-            return _p().Lift(
-                created, f"{_p().ACK_PATH} acknowledges its culprit at {tip}"
-            )
+            return Lift(created, f"{ACK_PATH} acknowledges its culprit at {tip}")
     number = (
         next(
             (
                 int(m[1])
                 for line in body.split("\n")
-                if (m := _p().RECORD_PULL.match(line.rstrip()))
+                if (m := RECORD_PULL.match(line.rstrip()))
             ),
             None,
         )
         if signal == "read-back"
         else None
     )
-    data = _p().json_object(
-        _p()
-        ._graphql(
-            _p()._lift_query(number is not None),
+    import babysit_merge_policy as _policy
+
+    data = json_object(
+        _gh._graphql(
+            _policy.lift_query(number is not None),
             f"issue #{issue.get('number')} references",
             o=green.owner,
             r=green.name,
             n=issue.get("number"),
             p=number,
-        )
-        .get("repository")
+        ).get("repository")
     )
-    record = _p().json_object(data.get("issue"))
-    notes = _p()._filer_bodies(_p().json_object(record.get("comments")), identity)
+    record = json_object(data.get("issue"))
+    notes = _filer_bodies(json_object(record.get("comments")), identity)
     valid_block, block = _resolve_lift_block(signal, body, notes)
     if not valid_block:
         return None
-    own = _p().json_object(data.get("pullRequest"))
+    own = json_object(data.get("pullRequest"))
     if (
         number is not None
         and own.get("number") == number
-        and _p().json_object(own.get("mergeCommit")).get("oid") == sha
-        and _p()._read_back_holds(own, identity, green.holds_pins())
+        and json_object(own.get("mergeCommit")).get("oid") == sha
+        and _green_main._read_back_holds(own, identity, green.holds_pins())
     ):
-        return _p().Lift(created, f"pull request #{number} reads back")
+        return Lift(created, f"pull request #{number} reads back")
     ctx = _LiftContext(sha, signal, created, human, green, identity)
     direct = _direct_content_lift(ctx, block, notes)
     if direct is not None:
         return direct
-    timeline = _p().json_object(record.get("timelineItems"))
+    timeline = json_object(record.get("timelineItems"))
     return _reference_merge_lift(ctx, issue.get("number"), timeline, block)
 
 
@@ -427,7 +421,7 @@ def _lifted_at(
     identity: str | None,
 ) -> datetime | None:
     """`_lift`'s clear time, or None."""
-    lift = _p()._lift(issue, human, green, identity)
+    lift = _lift(issue, human, green, identity)
     return lift.at if lift else None
 
 

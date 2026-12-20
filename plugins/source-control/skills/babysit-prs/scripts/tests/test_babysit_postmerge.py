@@ -50,6 +50,8 @@ del _leaked_git_var
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent.parent))
 
 import babysit_postmerge as pm  # noqa: E402  (follows the git-env clear above)
+import babysit_merge_policy_gh as policy_gh  # noqa: E402
+import babysit_merge_policy_history as policy_history  # noqa: E402
 
 FIXTURES = pathlib.Path(__file__).resolve().parent / "fixtures" / "postmerge"
 REPO = "example-org/example-repo"
@@ -68,7 +70,9 @@ RUN_URL = f"https://github.com/{REPO}/actions/runs"
 AGAIN = "The post-merge check found this failure again: "
 
 
-_NO_HOST_CLONE = mock.patch.object(pm.policy, "_history_checkouts", return_value=[])
+_NO_HOST_CLONE = mock.patch.object(
+    policy_history, "_history_checkouts", return_value=[]
+)
 
 
 def setUpModule() -> None:
@@ -527,7 +531,7 @@ class CheckCase(unittest.TestCase):
         pm._default_branches.clear()
         self.addCleanup(pm._default_branches.clear)
         self.gh = FakeGh()
-        for module in (pm, pm.policy):
+        for module in (pm, policy_gh):
             patcher = mock.patch.object(module, "gh_capture", self.gh)
             patcher.start()
             self.addCleanup(patcher.stop)
