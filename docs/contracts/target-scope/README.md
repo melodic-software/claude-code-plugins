@@ -34,6 +34,8 @@ everywhere.
 | `--owner <owner>` | Every local clone whose origin is `<owner>/*` |
 | `--fleet` | Every local clone (`ghq list -p`) plus the dotfiles source (`chezmoi source-path`) |
 | `--skip <entry>` | Drops a repository from any form above; repeatable |
+| `--sort-by activity` | Opt-in: orders the resolved multi-repo set by 30-day non-merge commit count on `origin/HEAD`, descending |
+| `--top-active <N>` | Opt-in: implies `--sort-by activity` and keeps only the `<N>` most active repositories (`<N>` is a positive integer) |
 
 A request in words ("across all our repos", "in api and web") maps to the same forms; say which
 form it became before the run starts.
@@ -50,6 +52,26 @@ form it became before the run starts.
   its working tree, unless the repository is the session's own checkout and the skill reads the
   working tree there. Another session's main checkout can be dirty or behind.
 - **Count first**: state the number of repositories, and list them, before any fan-out.
+
+### Activity ordering and `--top-active`
+
+Activity ordering is **opt-in**: bare `--repo`, `--repos-from`, `--owner`, and `--fleet` runs
+preserve their existing input order so wave scheduling stays backward-compatible. Pass
+`--sort-by activity` or `--top-active <N>` when high-churn repositories should lead the waves:
+
+- **Metric**: count non-merge commits reachable from `origin/HEAD` in the last 30 days using
+  `git -C <root> rev-list --count --no-merges --since="30 days ago" origin/HEAD`, sorting in
+  descending order with ties broken stably by input order.
+- **Truncation (`--top-active <N>`)**: implies `--sort-by activity` and keeps only the first `<N>`
+  repositories from the ordered list (`<N>` must be a positive integer; any non-integer or `< 1`
+  value is a usage error).
+- **Shallow-clone and unreadable-history fallback**: before counting, check
+  `git -C <root> rev-parse --is-shallow-repository`. When a clone is shallow (`true`) or
+  `origin/HEAD` cannot be resolved or counted, do not fail the run: keep those repositories in
+  their original input order **after** all ranked repositories and record an explicit `gap:` line
+  naming each repository and reason (for example `history-shallow` or `origin-head-unreadable`).
+  When `--top-active <N>` truncates the list, ranked repositories fill slots ahead of unranked
+  fallbacks.
 
 ## Fan-out
 

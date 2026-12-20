@@ -85,6 +85,13 @@ refinements and one ceiling.**
 - **`evidence_sources`** merges **per source name**: a later layer's entry for source X
   replaces X only. A later layer declaring a source name with an empty body is an explicit
   opt-out that removes the inherited source (reported as removed, not broken).
+- **`shared_owners`** merges **per role name** (`standards_sync`, `shared_ci`, `shared_packages`,
+  `cross_repo_hub`, `governance_iac`): a later layer replaces only the roles it names, and setting a
+  role to `null` or `{}` explicitly opts out of an inherited role. When `shared_owners.standards_sync.repo`
+  is unset, `/improvement:find` falls back to `standards_repository` from
+  `docs/conventions/source-control.yaml` (one owner per value).
+- **`topology_boundaries.do_not_merge`** **unions** across layers: a personal layer may add
+  `do_not_merge` entries and never weakens or removes entries declared in the team layer.
 
 Wholesale replacement of an earlier layer is forbidden.
 
@@ -115,6 +122,20 @@ evidence_sources:
     kind: metrics
     scope: production web tier
     hints: start with request failure rate and p95 latency
+shared_owners:
+  standards_sync:
+    repo: example-org/standards
+    manifest_path: manifests/sync.yaml
+  shared_ci: example-org/shared-workflows
+  shared_packages: example-org/shared-libs
+  cross_repo_hub: example-org/engineering-hub
+  governance_iac: example-org/forge-iac
+topology_boundaries:
+  do_not_merge:
+    - repos:
+        - example-org/public-sdk
+        - example-org/private-billing
+      reason: Public SDK and private billing must keep separate trust and visibility boundaries.
 ```
 
 ## Keys
@@ -134,6 +155,8 @@ evidence_sources:
 | `find_stage2_lane_cap` | integer (`1` to `10`) | `3` | Maximum total number of Stage 2 owning-skill subagent dispatches per `/improvement:find` run (applies to both interactive and unattended runs), unless `--deep` or `--dimension` overrides. A value outside `1` to `10` or not an integer is malformed: that layer's value is ignored and reported. |
 | `publish_posture` | `pr` \| `local` | `pr` | How `/improvement:improve` publishes its fix, in every mode. `pr`: it creates `<type>/improve-<slug>` when needed, pushes it and opens a PR. `local`: it commits on a new local branch and reports the branch and commit, and never pushes or opens a PR; on the default branch, an interactive run asks for a branch or worktree instead of creating one. Any other value is malformed: that layer's value is ignored and reported. |
 | `evidence_sources` | mapping of named source declarations | `{}` | Tier 2 application-telemetry declarations, one entry per source (sub-keys below). Empty or absent means Tier 2 is an evidence gap. |
+| `shared_owners` | mapping of optional role owners (`standards_sync`, `shared_ci`, `shared_packages`, `cross_repo_hub`, `governance_iac`) | `{}` | Org-agnostic capability owners used during 2+-repo cross-repo reuse and topology synthesis. Each repo value must be `<owner>/<repo>` (or `null`/`{}` to opt out). `standards_sync` holds optional `repo` and confined relative `manifest_path` (no leading `/`, drive letter, `\\`, or `..`) and falls back to `standards_repository` in `docs/conventions/source-control.yaml` when unset. |
+| `topology_boundaries` | object with `do_not_merge` list of `{repos, reason}` | `{}` | Explicit repository boundary constraints checked during 2+-repo synthesis. Each `do_not_merge` entry requires at least two `<owner>/<repo>` values and a non-empty `reason`. Unioned across layers so personal config can only add constraints, never weaken team ones. |
 
 `find_stage2_lane_cap` applies to both interactive and unattended runs (overridden per run by
 `--deep` or `--dimension`). The run cap, size band, scope, dismissed-candidate, and

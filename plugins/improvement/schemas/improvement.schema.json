@@ -109,6 +109,98 @@
         ]
       },
       "default": {}
+    },
+    "shared_owners": {
+      "description": "Optional org-agnostic capability role owners for cross-repo graduation and topology routing. Merged per role name across layers; null or {} opts out of an inherited role.",
+      "type": "object",
+      "additionalProperties": false,
+      "default": {},
+      "properties": {
+        "standards_sync": {
+          "description": "Repository and confined relative manifest path owning synced physical-presence standards/configs. When unset, falls back to standards_repository in docs/conventions/source-control.yaml.",
+          "type": ["object", "null"],
+          "additionalProperties": false,
+          "properties": {
+            "repo": {
+              "type": ["string", "null"],
+              "pattern": "^[A-Za-z0-9._-]+/[A-Za-z0-9._-]+$",
+              "description": "Owning repository in owner/repo form."
+            },
+            "manifest_path": {
+              "type": ["string", "null"],
+              "minLength": 1,
+              "pattern": "^[^/]",
+              "not": { "pattern": "(^|/)\\.\\.(/|$)|\\\\|^[A-Za-z]:" },
+              "description": "Confined relative path (no leading slash, drive letter, backslash, or ..) to the sync manifest inside the owning repository."
+            }
+          }
+        },
+        "shared_ci": {
+          "description": "Repository owning shared reusable CI workflows and actions (owner/repo), or null/{} to opt out.",
+          "oneOf": [
+            { "type": "null" },
+            { "type": "object", "additionalProperties": false, "maxProperties": 0 },
+            { "type": "string", "pattern": "^[A-Za-z0-9._-]+/[A-Za-z0-9._-]+$" }
+          ]
+        },
+        "shared_packages": {
+          "description": "Repository owning shared reusable libraries or packages (owner/repo), or null/{} to opt out.",
+          "oneOf": [
+            { "type": "null" },
+            { "type": "object", "additionalProperties": false, "maxProperties": 0 },
+            { "type": "string", "pattern": "^[A-Za-z0-9._-]+/[A-Za-z0-9._-]+$" }
+          ]
+        },
+        "cross_repo_hub": {
+          "description": "Repository where human-gated multi-owner topology proposals are filed (owner/repo), or null/{} to stay report-only.",
+          "oneOf": [
+            { "type": "null" },
+            { "type": "object", "additionalProperties": false, "maxProperties": 0 },
+            { "type": "string", "pattern": "^[A-Za-z0-9._-]+/[A-Za-z0-9._-]+$" }
+          ]
+        },
+        "governance_iac": {
+          "description": "Repository owning forge/organization governance IaC policies (owner/repo), or null/{} to opt out.",
+          "oneOf": [
+            { "type": "null" },
+            { "type": "object", "additionalProperties": false, "maxProperties": 0 },
+            { "type": "string", "pattern": "^[A-Za-z0-9._-]+/[A-Za-z0-9._-]+$" }
+          ]
+        }
+      }
+    },
+    "topology_boundaries": {
+      "description": "Optional repository topology constraints evaluated during 2+-repo synthesis. Unioned across layers; personal layers may add constraints and never weaken team constraints.",
+      "type": "object",
+      "additionalProperties": false,
+      "default": {},
+      "properties": {
+        "do_not_merge": {
+          "description": "Pairs or groups of repositories that must never be merged or combined, each with a rationale.",
+          "type": "array",
+          "default": [],
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["repos", "reason"],
+            "properties": {
+              "repos": {
+                "type": "array",
+                "minItems": 2,
+                "uniqueItems": true,
+                "items": {
+                  "type": "string",
+                  "pattern": "^[A-Za-z0-9._-]+/[A-Za-z0-9._-]+$"
+                }
+              },
+              "reason": {
+                "type": "string",
+                "minLength": 1
+              }
+            }
+          }
+        }
+      }
     }
   }
 }
