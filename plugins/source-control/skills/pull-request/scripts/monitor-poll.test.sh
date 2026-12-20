@@ -203,6 +203,13 @@ case "$*" in
   [[ -n "${STUB_CASE:-}" ]] && head_sha=$(jq -r .sha "$FIXTURES/$STUB_CASE/status-1.json")
   reply '{"state":"open","merged":'"$merged"',"head":{"sha":"'"$head_sha"'"}}'
   ;;
+*/issues/[0-9]*/comments*)
+  if [[ -n "${STUB_ISSUE_COMMENTS_FILE:-}" && -f "$STUB_ISSUE_COMMENTS_FILE" ]]; then
+    reply "$(cat "$STUB_ISSUE_COMMENTS_FILE")"
+  else
+    reply '[]'
+  fi
+  ;;
 *) reply '[]' ;;
 esac
 exit 0
@@ -806,8 +813,71 @@ assert_exit "--until-settled threads: exits 0 immediately on thread count change
 assert_contains "--until-settled threads: emits REVIEW-THREADS line" "$out" "REVIEW-THREADS unresolved=1"
 
 out=$(STUB_MERGE_AT=99 STUB_B=completed STUB_C=completed run_poll --no-events --until-settled)
-assert_exit "--until-settled already-settled: exits 0 on first poll without hanging" 0 "$?"
-assert_eq "--until-settled already-settled: only one poll performed" "1" "$(cat "$TEST_TMPDIR/count")"
+assert_exit "--until-settled already-settled: exits 0 after confirming settled across 2 polls" 0 "$?"
+assert_eq "--until-settled already-settled: two consecutive settled polls performed" "2" "$(cat "$TEST_TMPDIR/count")"
+assert_contains "--until-settled already-settled: prints SETTLED summary with pass/fail counts" "$out" \
+  "SETTLED 1111111111111111111111111111111111111111 pass=3 fail=0"
+
+out=$(STUB_MERGE_AT=99 STUB_B=completed STUB_B_CONCLUSION='"failure"' STUB_C=completed run_poll --no-events --until-settled)
+assert_exit "--until-settled already-settled with failure: exits 0" 0 "$?"
+assert_contains "--until-settled already-settled with failure: reports fail=1 in SETTLED summary" "$out" \
+  "SETTLED 1111111111111111111111111111111111111111 pass=2 fail=1"
+
+SETC="$TEST_TMPDIR/until-settled-codex-clean"
+mkdir -p "$SETC"
+echo '[]' >"$SETC/comments"
+echo in_progress >"$SETC/c"
+(cd "$OUTSIDE" && PATH="$STUB_DIR:$PATH" \
+  GH_STUB_COUNT="$SETC/count" \
+  STUB_THREADS_COUNT="$SETC/tcount" \
+  STUB_ISSUE_COMMENTS_FILE="$SETC/comments" \
+  STUB_MERGE_AT=99 \
+  STUB_B=completed \
+  STUB_C_FILE="$SETC/c" \
+  timeout 15 bash "$POLL" --pr 5 --no-events --interval 1 --until-settled --checkout "$CHECKOUT" >"$SETC/out" 2>&1) &
+mp_pid=$!
+wait_count "$SETC/tcount" 1
+cat >"$SETC/comments" <<'JSON'
+[{"id":901,"user":{"login":"chatgpt-codex-connector[bot]"},"updated_at":"2099-01-01T00:00:00Z","body":"<!-- codex-review-state:v1 {\"code_review\":{\"has_any_findings\":false,\"has_unresolved_findings\":false,\"status\":\"completed\"},\"security_review\":{\"has_any_findings\":null,\"has_unresolved_findings\":null,\"status\":null}} -->"}]
+JSON
+wait_count "$SETC/count" 2
+sleep 0.3
+if kill -0 "$mp_pid" 2>/dev/null; then
+  still_running=yes
+else
+  still_running=no
+fi
+assert_eq "--until-settled: clean zero-finding Codex summary does not wake early while c is pending" "yes" "$still_running"
+echo completed >"$SETC/c"
+wait "$mp_pid"
+rc=$?
+out=$(cat "$SETC/out")
+assert_exit "--until-settled: exits 0 after clean Codex summary once c settles" 0 "$rc"
+assert_contains "--until-settled: clean Codex summary is still printed" "$out" "COMMENT chatgpt-codex-connector[bot] #901"
+assert_contains "--until-settled: prints SETTLED line after c finishes" "$out" "SETTLED 1111111111111111111111111111111111111111 pass=3 fail=0"
+
+SETD="$TEST_TMPDIR/until-settled-codex-findings"
+mkdir -p "$SETD"
+echo '[]' >"$SETD/comments"
+(cd "$OUTSIDE" && PATH="$STUB_DIR:$PATH" \
+  GH_STUB_COUNT="$SETD/count" \
+  STUB_THREADS_COUNT="$SETD/tcount" \
+  STUB_ISSUE_COMMENTS_FILE="$SETD/comments" \
+  STUB_MERGE_AT=99 \
+  STUB_B=completed \
+  STUB_C=in_progress \
+  timeout 15 bash "$POLL" --pr 5 --no-events --interval 1 --until-settled --checkout "$CHECKOUT" >"$SETD/out" 2>&1) &
+mp_pid=$!
+wait_count "$SETD/tcount" 1
+cat >"$SETD/comments" <<'JSON'
+[{"id":902,"user":{"login":"chatgpt-codex-connector[bot]"},"updated_at":"2099-01-01T00:00:00Z","body":"<!-- codex-review-state:v1 {\"code_review\":{\"has_any_findings\":true,\"has_unresolved_findings\":true,\"status\":\"completed\"}} -->"}]
+JSON
+wait "$mp_pid"
+rc=$?
+out=$(cat "$SETD/out")
+assert_exit "--until-settled: Codex summary with findings wakes immediately while c is pending" 0 "$rc"
+assert_contains "--until-settled: prints Codex findings comment" "$out" "COMMENT chatgpt-codex-connector[bot] #902"
+assert_not_contains "--until-settled: did not print SETTLED on urgent comment wake" "$out" "SETTLED "
 
 EVMR="$TEST_TMPDIR/ev-multi-race"
 mkdir -p "$EVMR"
