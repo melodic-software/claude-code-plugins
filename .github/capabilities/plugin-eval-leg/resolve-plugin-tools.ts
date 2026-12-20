@@ -14,7 +14,11 @@ export interface RequiredPluginTools {
   readonly typos: boolean;
 }
 
-const FFMPEG_PLUGINS = ["plugins/explainer-video", "plugins/knowledge"] as const;
+const FFMPEG_PLUGINS = [
+  "plugins/explainer-video",
+  "plugins/knowledge",
+  "plugins/playwright",
+] as const;
 const SHFMT_PLUGINS = [
   "plugins/guardrails",
   "plugins/repo-hygiene",

@@ -56,8 +56,9 @@ playwright-cli goto "https://example.com/?a=1^&b=2"        # cmd.exe: caret-esca
 playwright-cli snapshot --filename=<artifacts>/after-x.yml
 playwright-cli snapshot                        # no path: writes .playwright-cli/page-<ts>.yml under CWD
 playwright-cli snapshot --depth=4              # limit depth for efficiency
-playwright-cli snapshot e34                    # partial — one element
+playwright-cli snapshot e34                    # partial: one element
 playwright-cli eval "document.title"           # JS on page
+playwright-cli eval "document.body.innerText" --format=string --filename=<artifacts>/page.txt
 playwright-cli eval "el => el.id" e7           # JS on an element by ref
 playwright-cli find "Sign in"                  # search a large snapshot for text, with surrounding context
 playwright-cli find --regex "Sign (in|up)"
@@ -99,6 +100,7 @@ playwright-cli screenshot --filename=<artifacts>/evidence.png
 playwright-cli screenshot e5 --filename=<artifacts>/e5.png   # element-scoped
 playwright-cli screenshot                      # no path: writes .playwright-cli/page-<ts>.png under CWD
 playwright-cli screenshot --hires              # higher pixel density, larger file
+playwright-cli screenshot --omit-background    # transparent background
 playwright-cli pdf --filename=<artifacts>/page.pdf
 ```
 
@@ -145,7 +147,7 @@ playwright-cli webmcp-call search --params '{"query":"cats"}'
 Use the global `--raw` flag to pipe a command's output into other tools, and only from commands that return a value (`eval`, `snapshot`, `cookie-get`), not from actions such as `click`.
 
 ```bash
-playwright-cli --raw eval "JSON.stringify(performance.timing)" | jq '.loadEventEnd'
+playwright-cli --raw eval "performance.timing" | jq '.loadEventEnd'
 playwright-cli --raw snapshot > before.yml
 playwright-cli click e5
 playwright-cli --raw snapshot > after.yml
@@ -153,7 +155,7 @@ diff before.yml after.yml
 TOKEN=$(playwright-cli --raw cookie-get session_id)
 ```
 
-- **Pointer**: what `--raw` keeps, the "Raw output" section of `vendor/SKILL.md`. Probe: under 0.1.25, `--raw snapshot` printed the snapshot YAML and `--raw click` printed a snapshot link. **As of**: 2026-11-22. **Recheck trigger**: the frontmatter `upstream-version` moves.
+- **Pointer**: what `--raw` keeps, the "Raw output" section of `vendor/SKILL.md`. Probe: under 0.1.27, `--raw eval` emits JSON without manual `JSON.stringify`, `--raw snapshot` prints snapshot YAML, and incremental snapshots emit diffs against revision `rN`. **As of**: 2026-12-20. **Recheck trigger**: the frontmatter `upstream-version` moves.
 
 ## Open parameters
 
@@ -165,9 +167,11 @@ playwright-cli open --profile=/path/to/profile
 playwright-cli open --config=cli.config.json
 playwright-cli open --mobile                   # generic mobile device (Pixel 10 / iPhone 17); lighter pages, cheaper snapshots
 playwright-cli open --device="iPhone 15"       # specific device profile
-playwright-cli attach --cdp=chrome             # attach to running Chrome
+playwright-cli list --all                      # list browsers and profiles available to attach
+playwright-cli attach --cdp=remote-debugging://chrome  # attach to running Chrome with remote debugging
+playwright-cli attach --cdp="extension://chrome/Profile 1"  # attach to specific browser profile
 playwright-cli attach --cdp=http://localhost:9222
-playwright-cli attach --extension=chrome       # user's browser via Playwright Extension
+playwright-cli attach --extension=chrome       # user's default profile via Playwright Extension
 ```
 
 Session isolation with `-s=<name>`: see [sessions.md](sessions.md). `--headed` on Windows: see [windows-quirks.md](windows-quirks.md).
