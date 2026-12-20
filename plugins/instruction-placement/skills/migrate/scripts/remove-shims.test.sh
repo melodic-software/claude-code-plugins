@@ -148,6 +148,7 @@ OUT=$(bash "$SCRIPT" --help) || rc=$?
 assert_eq "--help exits 0" 0 "$rc"
 assert_contains "--help prints usage" "$OUT" "Usage:"
 assert_contains "--help says root and nested come out together" "$OUT" "together or not at all"
+assert_contains "--help documents --effort" "$OUT" "--effort"
 
 rc=0
 bash "$SCRIPT" --confirm >/dev/null 2>&1 || rc=$?
@@ -160,6 +161,15 @@ assert_eq "outside a git repository exits 2" 2 "$rc"
 rc=0
 bash "$SCRIPT" --root "$TMP" --bogus >/dev/null 2>&1 || rc=$?
 assert_eq "an unknown argument exits 2" 2 "$rc"
+
+rc=0
+ERR=$(bash "$SCRIPT" --root "$TMP" --effort bogus 2>&1 >/dev/null) || rc=$?
+assert_eq "an invalid --effort exits 2" 2 "$rc"
+assert_contains "an invalid --effort prints a clear stderr error" "$ERR" "--effort"
+
+rc=0
+bash "$SCRIPT" --root "$TMP" --effort >/dev/null 2>&1 || rc=$?
+assert_eq "a missing --effort value exits 2" 2 "$rc"
 
 NOLIB="$TMP/nolib/skills/migrate/scripts"
 mkdir -p "$NOLIB" "$TMP/nolib-repo"
@@ -585,6 +595,84 @@ OUT=$(bash "$SCRIPT" --root "$READY" --confirm --installed-plugins "$TMP/install
   --claude-bin "$TMP/bin/claude-met" "${CHECK_ARGS[@]}") || rc=$?
 assert_eq "a de-shimmed repository exits 0" 0 "$rc"
 assert_contains "and says there is nothing to remove" "$OUT" "Nothing to remove"
+
+cat >"$TMP/bin/claude-ver" <<EOF
+#!/usr/bin/env bash
+if [[ "\${1:-}" == "--version" ]]; then
+  printf 'version\n' >>"$TMP/ver-calls.log"
+  printf '%s\n' "\${STUB_VERSION:-2.1.353 (Claude Code)}"
+  exit "\${STUB_VERSION_RC:-0}"
+fi
+printf '%s\n' "\$*" >>"$TMP/effort-args.log"
+case " \$* " in
+*" --tools Write "*) echo hello >sub/canary.txt; cat AGENTS.md ;;
+*) cat AGENTS.md ;;
+esac
+EOF
+chmod +x "$TMP/bin/claude-ver"
+
+VER_CHECK_ARGS=("${CHECK_ARGS[@]:0:${#CHECK_ARGS[@]}-1}" "$TMP/bin/claude-ver")
+
+EFF_DEFAULT="$TMP/eff-default"
+build_ready_repo "$EFF_DEFAULT"
+: >"$TMP/effort-args.log"
+: >"$TMP/ver-calls.log"
+rc=0
+OUT=$(
+  unset CLAUDE_CODE_EFFORT_LEVEL
+  bash "$SCRIPT" --root "$EFF_DEFAULT" --confirm \
+    --installed-plugins "$TMP/installed-current.json" --claude-bin "$TMP/bin/claude-ver" \
+    "${VER_CHECK_ARGS[@]}"
+) || rc=$?
+assert_eq "default invocation without --effort exits 0" 0 "$rc"
+assert_not_contains "default invocation omits --effort from claude -p argv" \
+  "$(cat "$TMP/effort-args.log")" "--effort"
+assert_contains "default invocation logs effort=unset and cli_version" "$OUT" \
+  "effort=unset cli_version=2.1.353"
+assert_eq "claude --version is captured once by cutover-check and once by remove-shims" "2" \
+  "$(wc -l <"$TMP/ver-calls.log" | tr -d ' ')"
+
+EFF_ENV="$TMP/eff-env"
+build_ready_repo "$EFF_ENV"
+: >"$TMP/effort-args.log"
+rc=0
+OUT=$(CLAUDE_CODE_EFFORT_LEVEL=medium bash "$SCRIPT" --root "$EFF_ENV" --confirm \
+  --installed-plugins "$TMP/installed-current.json" --claude-bin "$TMP/bin/claude-ver" \
+  "${VER_CHECK_ARGS[@]}") || rc=$?
+assert_eq "env effort invocation exits 0" 0 "$rc"
+assert_not_contains "env effort invocation does not force --effort on claude -p argv" \
+  "$(cat "$TMP/effort-args.log")" "--effort"
+assert_contains "env effort logs resolved CLAUDE_CODE_EFFORT_LEVEL" "$OUT" \
+  "effort=medium cli_version=2.1.353"
+
+EFF_LOW="$TMP/eff-low"
+build_ready_repo "$EFF_LOW"
+: >"$TMP/effort-args.log"
+: >"$TMP/ver-calls.log"
+rc=0
+OUT=$(CLAUDE_CODE_EFFORT_LEVEL=high bash "$SCRIPT" --root "$EFF_LOW" --confirm --effort low \
+  --installed-plugins "$TMP/installed-current.json" --claude-bin "$TMP/bin/claude-ver" \
+  "${VER_CHECK_ARGS[@]}") || rc=$?
+assert_eq "--effort low invocation exits 0" 0 "$rc"
+assert_contains "--effort low passes --effort low to claude -p" \
+  "$(cat "$TMP/effort-args.log")" "--effort low"
+assert_eq "every claude -p call receives --effort low" "0" \
+  "$(grep -cv -- '--effort low' "$TMP/effort-args.log" || true)"
+assert_contains "--effort low logs effort=low over env" "$OUT" \
+  "effort=low cli_version=2.1.353"
+
+EFF_NOVER="$TMP/eff-nover"
+build_ready_repo "$EFF_NOVER"
+rc=0
+OUT=$(
+  unset CLAUDE_CODE_EFFORT_LEVEL
+  STUB_VERSION_RC=1 bash "$SCRIPT" --root "$EFF_NOVER" \
+    --confirm --installed-plugins "$TMP/installed-current.json" --claude-bin "$TMP/bin/claude-ver" \
+    "${VER_CHECK_ARGS[@]}"
+) || rc=$?
+assert_eq "failing --version still exits 0" 0 "$rc"
+assert_contains "failing --version falls back to cli_version=unknown" "$OUT" \
+  "effort=unset cli_version=unknown"
 
 [[ -s "$UNKNOWN_COMMANDS" ]] && FAILED=$((FAILED + $(wc -l <"$UNKNOWN_COMMANDS")))
 
