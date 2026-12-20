@@ -77,13 +77,26 @@ the report; the Stop hook keeps the report's script-owned blocks current.
 
 An accept with no exception naming the item never approves:
 
-- an action the permission system or an away hook refused;
-- a permission or trust-boundary change, such as a new allow rule, a loosened security control or
-  a change to who or what can act;
-- an action that could cost money, judged against the person's own cost rules where they have
-  written them, such as one the away report parked for that reason.
+- secret exposure or account compromise;
+- a permission or trust-boundary change that loosens or widens what agents can do — such as a new
+  allow rule, a removed deny or block rule, a loosened security control, or a change that widens
+  who or what can act — including a mixed change that both tightens and loosens;
+- an action that could incur unapproved billable cost, judged against the person's own cost rules
+  where they have written them, such as one the away report parked for that reason;
+- an action refused during an absence (an `R<n>` id in the away report's refused block waits for
+  the person's return, as step 2 states), or a previously refused action whose exact action and
+  target the latest message did not name.
 
-List each such item as still waiting on the person, with what it unblocks; an exception that names
+A bare accept approves, without holding them:
+
+- a purely restricting-only permission or rule change — a new deny or block rule, a removed allow
+  rule, or a narrower scope or permission, with no loosening mixed in;
+- any other recommendation whose exact action and target the latest message named — including an
+  action the permission system previously refused outside an absence: it is retried once in its
+  plain documented shape (never wrapped or worked around), and if refused a second time it is
+  reported verbatim and stopped.
+
+List each held item as still waiting on the person, with what it unblocks; an exception that names
 it is the go-ahead, except for a refused action during an absence.
 
 ## Next
