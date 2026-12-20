@@ -88,7 +88,7 @@ describe("checkUrlReachability", () => {
       ],
       {
         fetchImpl,
-        shouldSkip: async (u) => u.includes("x.com"),
+        shouldSkip: async (u) => new URL(u).hostname === "x.com",
         timeoutMs: 1000,
       },
     );
@@ -97,7 +97,7 @@ describe("checkUrlReachability", () => {
       "https://broken.example/missing [404]",
       "https://timeout.example/down [0]",
     ]);
-    assert.ok(!calls.some(([, u]) => u.includes("x.com")));
+    assert.ok(!calls.some(([, u]) => new URL(u).hostname === "x.com"));
     assert.ok(
       calls.some(
         ([m, u]) => m === "HEAD" && u === "https://get-only.example/page",
@@ -133,14 +133,15 @@ describe("checkUrlReachability", () => {
       ["https://pub.example/go", "https://pub.example/ssrf"],
       {
         fetchImpl,
-        shouldSkip: async (u) => u.includes("127.0.0.1"),
+        shouldSkip: async (u) => new URL(u).hostname === "127.0.0.1",
         timeoutMs: 1000,
       },
     );
 
     assert.deepEqual(result.broken, []);
-    assert.ok(visited.includes("https://pub.example/final"));
-    assert.ok(!visited.includes("http://127.0.0.1/secret"));
+    const visitedSet = new Set(visited);
+    assert.ok(visitedSet.has("https://pub.example/final"));
+    assert.ok(!visitedSet.has("http://127.0.0.1/secret"));
   });
 
   it("checks links extracted from an HTML file via checkHtmlLinks", async () => {
@@ -153,7 +154,7 @@ describe("checkUrlReachability", () => {
       );
       const res = await checkHtmlLinks(htmlPath, {
         fetchImpl: async (url) =>
-          new Response(null, { status: url.includes("good") ? 200 : 500 }),
+          new Response(null, { status: url === "https://good.example/" ? 200 : 500 }),
         shouldSkip: async () => false,
       });
       assert.deepEqual(res.broken, ["https://bad.example/ [500]"]);
