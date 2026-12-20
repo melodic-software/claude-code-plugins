@@ -16,6 +16,7 @@ from collections.abc import Iterable, Mapping
 from dataclasses import KW_ONLY, dataclass
 from typing import Any
 
+import babysit_gh_budget as _budget
 import babysit_gh_rate_stops as _stops
 import babysit_gh_seam as _seam
 from babysit_gh_rate_stops import (
@@ -363,6 +364,8 @@ def _exit_red_if_tripped() -> None:
     if _tripped or _trip_reported:
         if _tripped:
             _report_trip(next(iter(_tripped.values())))
+        with contextlib.suppress(OSError, ValueError):
+            _budget._emit_gh_call_summary()
         with contextlib.suppress(OSError, ValueError):
             sys.stdout.flush()
         os._exit(RATE_LIMIT_EXIT)

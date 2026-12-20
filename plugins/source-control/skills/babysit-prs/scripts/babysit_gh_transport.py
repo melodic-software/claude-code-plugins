@@ -141,7 +141,8 @@ def _send(
         now = _seam._retry_clock()
         if min(deadline - now, read_seconds_left()) - wait < now - began:
             return proc, headers
-        kind = _budget.gh_call_kind(args, env_overrides)
+        has_override = bool(env_overrides and "GH_TOKEN" in env_overrides)
+        kind = _budget._gh_call_kind(args, has_override=has_override)
         print(
             f"babysit-gh retry: {kind} answered HTTP "
             f"{status} on attempt {attempt} of {_seam.READ_ATTEMPTS}; "
@@ -189,11 +190,12 @@ def _send_once(
             f"{' '.join(['gh', *args[:2]])} not sent: the {limits_pool} pool "
             f"{_stops.READ_FLOOR_REFUSAL}"
         )
-    kind = _budget.gh_call_kind(args, env_overrides)
+    has_override = bool(env_overrides and "GH_TOKEN" in env_overrides)
+    kind = _budget._gh_call_kind(args, has_override=has_override)
     _budget._gh_call_counts[kind] = _budget._gh_call_counts.get(kind, 0) + 1
     include = not binary and _budget._includes_headers(args)
-    token = _budget._api_budget_token(env_overrides)
-    traced = guarded and not include and token is not None
+    budget_bucket = _budget._api_budget_bucket(has_override)
+    traced = guarded and not include and budget_bucket is not None
     seam = _seam._seam_argv() if guarded else None
     env = dict(env_overrides or {})
     if traced:
@@ -228,12 +230,12 @@ def _send_once(
     status, headers = None, {}
     if include:
         status, headers, proc.stdout = _budget._split_headers(proc.stdout)
-        if token and status is not None:
+        if budget_bucket and status is not None:
             _budget._api_budget_write(
-                token, status, headers, _budget.api_route(_seam._endpoint(args))
+                budget_bucket, status, headers, _budget.api_route(_seam._endpoint(args))
             )
-    elif traced and token:
-        proc.stderr = _budget._api_budget_trace(token, proc.stderr)
+    elif traced and budget_bucket:
+        proc.stderr = _budget._api_budget_trace(budget_bucket, proc.stderr)
     if guarded:
         _rate_guard._guard_response(
             limits_pool, args, proc, status, headers, binary=binary

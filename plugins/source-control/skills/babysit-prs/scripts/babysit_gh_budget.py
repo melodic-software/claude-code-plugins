@@ -26,15 +26,20 @@ _ROUTE_WORDS = frozenset(
     | {"stacks", "status", "timeline", "trees", "update-branch", "user"}
     | {"users", "variables", "workflows", "zip"}
 )
+_ROUTE_WORD_MAP = {word: word for word in _ROUTE_WORDS}
 _REST_IS_VALUE_WORDS = frozenset({"contents", "heads"})
 _VALUE_AFTER_WORDS = frozenset({"orgs", "users", "branches", "commits", "compare"})
+_HTTP_METHODS = {
+    method: method for method in ("GET", "POST", "PUT", "PATCH", "DELETE", "HEAD")
+}
 _gh_call_counts: dict[str, int] = {}
+_summary_emitted = False
 
 
-def gh_call_kind(args: list[str], env_overrides: Mapping[str, str] | None) -> str:
-    """The counter key for one gh invocation: token, then endpoint kind.
+def _gh_call_kind(args: list[str], *, has_override: bool) -> str:
+    """The counter key for one gh invocation: scope, then endpoint kind.
 
-    The token is `override` when the call carries its own `GH_TOKEN`, else
+    The scope is `override` when the call carries its own `GH_TOKEN`, else
     `default`. An `api` call is `graphql` or its HTTP method and route template:
     `gh api` sends GET, or POST once a body flag is given, unless `-X` names one.
     Every segment that is not one of `_ROUTE_WORDS`, the owner and repository
@@ -44,9 +49,9 @@ def gh_call_kind(args: list[str], env_overrides: Mapping[str, str] | None) -> st
     or other value reaches the log. `+paginate` marks a key whose invocations
     each make one HTTP request per page. Any other subcommand is `gh <sub> <verb>`.
     """
-    token = "override" if env_overrides and "GH_TOKEN" in env_overrides else "default"
+    scope = "override" if has_override else "default"
     if not args or args[0] != "api":
-        return f"{token} gh {' '.join(args[:2])}"
+        return f"{scope} gh {' '.join(args[:2])}"
     method = ""
     has_body = paginate = False
     endpoint = None
@@ -56,7 +61,8 @@ def gh_call_kind(args: list[str], env_overrides: Mapping[str, str] | None) -> st
         if arg.startswith("-") and flag in _GH_API_VALUE_FLAGS:
             value = value if has_value else next(rest, "")
             if flag in ("-X", "--method"):
-                method = value.upper()
+                upper = value.upper()
+                method = _HTTP_METHODS.get(upper, upper)
             has_body = has_body or flag in _GH_API_BODY_FLAGS
         elif arg == "--paginate":
             paginate = True
@@ -64,19 +70,27 @@ def gh_call_kind(args: list[str], env_overrides: Mapping[str, str] | None) -> st
             endpoint = arg
     suffix = "+paginate" if paginate else ""
     if endpoint == "graphql":
-        return f"{token} graphql{suffix}"
+        return f"{scope} graphql{suffix}"
     segments = (endpoint or "").split("?", 1)[0].strip("/").split("/")
     route: list[str] = []
     for index, segment in enumerate(segments):
         owned = (segments[0] == "repos" and index in (1, 2)) or (
             index > 0 and segments[index - 1] in _VALUE_AFTER_WORDS
         )
-        route.append(segment if segment in _ROUTE_WORDS and not owned else "{}")
+        canonical = _ROUTE_WORD_MAP.get(segment)
+        route.append(canonical if canonical is not None and not owned else "{}")
         if segment in _REST_IS_VALUE_WORDS and not owned:
             route += ["{}"] if index < len(segments) - 1 else []
             break
     method = method or ("POST" if has_body else "GET")
-    return f"{token} {method} {'/'.join(route)}{suffix}"
+    return f"{scope} {method} {'/'.join(route)}{suffix}"
+
+
+def gh_call_kind(args: list[str], env_overrides: Mapping[str, str] | None) -> str:
+    """The counter key for one gh invocation: scope, then endpoint kind."""
+    return _gh_call_kind(
+        args, has_override=bool(env_overrides and "GH_TOKEN" in env_overrides)
+    )
 
 
 def gh_call_counts() -> dict[str, int]:
@@ -85,7 +99,9 @@ def gh_call_counts() -> dict[str, int]:
 
 
 def reset_gh_call_counts() -> None:
+    global _summary_emitted
     _gh_call_counts.clear()
+    _summary_emitted = False
 
 
 def gh_call_summary() -> str | None:
@@ -102,16 +118,22 @@ def gh_call_summary() -> str | None:
 
 
 def _emit_gh_call_summary() -> None:
+    global _summary_emitted
+    if _summary_emitted:
+        return
     line = gh_call_summary()
     if line is not None:
+        _summary_emitted = True
         print(line, file=sys.stderr, flush=True)
 
 
+def _budget_bucket_name(has_override: bool) -> str:
+    env_name = "API_BUDGET_OVERRIDE_TOKEN" if has_override else "API_BUDGET_TOKEN"
+    return os.environ.get(env_name, "")
+
+
 def _budget_token_name(env_overrides: Mapping[str, str] | None) -> str:
-    own = bool(env_overrides and "GH_TOKEN" in env_overrides)
-    return os.environ.get(
-        "API_BUDGET_OVERRIDE_TOKEN" if own else "API_BUDGET_TOKEN", ""
-    )
+    return _budget_bucket_name(bool(env_overrides and "GH_TOKEN" in env_overrides))
 
 
 _API_BUDGET_SKIP_FLAGS = frozenset(
@@ -136,11 +158,16 @@ def _includes_headers(args: list[str]) -> bool:
     )
 
 
-def _api_budget_token(env_overrides: Mapping[str, str] | None) -> str | None:
-    name = _budget_token_name(env_overrides)
-    if not os.environ.get("RUNNER_TEMP") or not _API_BUDGET_NAME.fullmatch(name):
+def _api_budget_bucket(has_override: bool) -> str | None:
+    label = _budget_bucket_name(has_override)
+    match = _API_BUDGET_NAME.fullmatch(label)
+    if not os.environ.get("RUNNER_TEMP") or match is None:
         return None
-    return name
+    return match.group(0)
+
+
+def _api_budget_token(env_overrides: Mapping[str, str] | None) -> str | None:
+    return _api_budget_bucket(bool(env_overrides and "GH_TOKEN" in env_overrides))
 
 
 def _split_headers(stdout: str) -> tuple[int | None, dict[str, str], str]:
@@ -164,23 +191,26 @@ def _split_headers(stdout: str) -> tuple[int | None, dict[str, str], str]:
 
 
 def _api_budget_write(
-    token: str, status: int, headers: Mapping[str, str], route: str = "other"
+    bucket: str, status: int, headers: Mapping[str, str], route: str = "other"
 ) -> None:
     readings = {
-        key.removeprefix("x-ratelimit-"): value
-        for key, value in headers.items()
-        if key.startswith("x-ratelimit-")
+        header_name.removeprefix("x-ratelimit-"): value
+        for header_name, value in headers.items()
+        if header_name.startswith("x-ratelimit-")
     }
-    _api_budget_append(token, [_api_budget_line(str(status), readings, route)])
+    _api_budget_append(bucket, [_api_budget_line(str(status), readings, route)])
 
 
-def _api_budget_append(token: str, lines: Iterable[str]) -> None:
-    """Append lines to the token's file under $RUNNER_TEMP/api-budget. Never
+def _api_budget_append(bucket: str, lines: Iterable[str]) -> None:
+    """Append lines to the bucket's file under $RUNNER_TEMP/api-budget. Never
     raises: lines that cannot be written are dropped."""
+    match = _API_BUDGET_NAME.fullmatch(bucket)
+    if match is None:
+        return
     try:
         path = os.path.join(os.environ["RUNNER_TEMP"], "api-budget")
         os.makedirs(path, exist_ok=True)
-        with open(os.path.join(path, token), "a", encoding="utf-8") as handle:
+        with open(os.path.join(path, match.group(0)), "a", encoding="utf-8") as handle:
             handle.writelines(lines)
     except OSError:
         pass
@@ -189,10 +219,10 @@ def _api_budget_append(token: str, lines: Iterable[str]) -> None:
 def _api_budget_line(
     status: str, headers: Mapping[str, str], route: str = "other"
 ) -> str:
-    values = [
-        headers[key] if pattern.fullmatch(headers.get(key, "")) else "na"
-        for key, pattern in _API_BUDGET_VALUES.items()
-    ]
+    values: list[str] = []
+    for field, pattern in _API_BUDGET_VALUES.items():
+        match = pattern.fullmatch(headers.get(field, ""))
+        values.append(match.group(0) if match is not None else "na")
     return f"{status} {' '.join(values)} {route}\n"
 
 
@@ -200,9 +230,9 @@ _TRACE_API_URL = re.compile(r"https://((api|uploads)\.github\.com|[^/]+/api)/")
 _TRACE_DROP = re.compile(r"\* (Using proxy|Skipping TLS verification): |\[git[] ]")
 
 
-def _api_budget_trace(token: str, stderr: str) -> str:
+def _api_budget_trace(bucket: str, stderr: str) -> str:
     """stderr without what GH_DEBUG=1 adds, after appending one `request`
-    line per API request to the token's file. Never raises on the write."""
+    line per API request to the bucket's file. Never raises on the write."""
     kept: list[str] = []
     routes: list[str] = []
     open_requests = 0
@@ -224,7 +254,7 @@ def _api_budget_trace(token: str, stderr: str) -> str:
             kept.append(line)
             last = line
     if routes:
-        _api_budget_append(token, [f"request {route}\n" for route in routes])
+        _api_budget_append(bucket, [f"request {route}\n" for route in routes])
     text = "\n".join(kept)
     return text + "\n" if text and stderr.endswith("\n") else text
 
@@ -309,6 +339,7 @@ REST_PATH_WORDS = frozenset(
         "notifications",
     }
 )
+_REST_PATH_WORD_MAP = {word: word for word in REST_PATH_WORDS}
 _ROUTE_TAIL = frozenset(
     {"contents", "ref", "refs", "matching-refs", "readme", "compare", "trees"}
 )
@@ -366,8 +397,8 @@ def api_route(url: str) -> str:
         elif index == 1 and segments[0] == "repos" and len(segments) >= 3:
             out.append("{repo}")
             index += 1
-        elif seg in REST_PATH_WORDS and seg not in ("api", "v3", "graphql"):
-            out.append(seg)
+        elif seg in _REST_PATH_WORD_MAP and seg not in ("api", "v3", "graphql"):
+            out.append(_REST_PATH_WORD_MAP[seg])
             tail, name = seg in _ROUTE_TAIL, seg in _ROUTE_NAME
         else:
             out.append(_route_placeholder(seg))
@@ -402,13 +433,16 @@ __all__ = (
     "_TRACE_DROP",
     "_VALUE_AFTER_WORDS",
     "_api_budget_append",
+    "_api_budget_bucket",
     "_api_budget_line",
     "_api_budget_token",
     "_api_budget_trace",
     "_api_budget_write",
+    "_budget_bucket_name",
     "_budget_token_name",
     "_emit_gh_call_summary",
     "_gh_call_counts",
+    "_gh_call_kind",
     "_includes_headers",
     "_split_headers",
     "api_route",

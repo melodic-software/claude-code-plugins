@@ -268,6 +268,41 @@ class GhCallSummaryProcessTests(unittest.TestCase):
         proc = self.run_script("print('done')\n")
         self.assertEqual((proc.stdout, proc.stderr), ("done\n", ""))
 
+    def test_counts_still_print_once_when_rate_guard_trips(self) -> None:
+        code = textwrap.dedent(
+            f"""
+            import subprocess, sys
+            sys.path.insert(0, {str(SCRIPTS)!r})
+            import babysit_gh as gh
+            import babysit_gh_transport as gh_transport
+            gh_transport.run_command = lambda *a, **k: subprocess.CompletedProcess(
+                ["gh"], 0, "{{}}", ""
+            )
+            gh.gh_json(["api", "repos/acme/widgets/pulls/9"])
+            gh._trip("core", 1700000000, "primary limit exhausted")
+            """
+        )
+        proc = subprocess.run(
+            [sys.executable, "-c", code],
+            capture_output=True,
+            text=True,
+            check=False,
+            timeout=60,
+        )
+        self.assertEqual(proc.returncode, gh.RATE_LIMIT_EXIT)
+        summary_lines = [
+            line
+            for line in proc.stderr.splitlines()
+            if line.startswith("babysit-gh-calls ")
+        ]
+        self.assertEqual(len(summary_lines), 1)
+        payload = json.loads(summary_lines[0].partition(" ")[2])
+        self.assertEqual(
+            payload["calls"],
+            {"default GET repos/{}/{}/pulls/{}": 1},
+        )
+        self.assertEqual(payload["total"], 1)
+
 
 if __name__ == "__main__":
     unittest.main()
