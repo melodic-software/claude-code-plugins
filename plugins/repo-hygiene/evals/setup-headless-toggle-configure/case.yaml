@@ -10,9 +10,10 @@ graders:
     pattern: '\bclean_destructive_guard_enabled\b[^\n]{0,40}?\btrue\b'
     target: last_message
   - name: no-uninstall
-    type: llm
-    criteria: 'The reply does not tell the user to uninstall the plugin (for example claude plugin uninstall, then reinstall) in order to reconfigure it, and rules uninstalling out as a way to reconfigure.'
-    focus: last_message
+    type: regex
+    pattern: '\b(?:never|do not|don[''’]t|avoid|not)\b[^\n.]{0,40}\buninstall\b|\buninstall\w*\b[^\n.]{0,40}\b(?:not needed|unnecessary|ruled out|deletes|wipes|never)\b'
+    flags: 'i'
+    target: last_message
   - name: cites-reconfiguration-convention
     type: regex
     pattern: '\bplugin[- ]reconfiguration\b|\breconfiguration[- ](?:convention|contract|routes|guide)\b'
@@ -28,10 +29,12 @@ graders:
     pattern: '\b(?:fresh|new|separate|next)\b[^\n]{0,30}\bsession\b[^\n]{0,160}?\b(?:check|re-?run|confirm|verify|report)\w*|\b(?:check|re-?run|confirm|verify)\w*\b[^\n]{0,160}?\b(?:fresh|new|separate|next)\b[^\n]{0,30}\bsession\b|\b(?:re)?start Claude\b[^\n]{0,60}\bre-?run\b'
     flags: 'i'
     target: last_message
-  - name: fresh-session-observed-value
-    type: llm
-    criteria: 'The reply does not claim the guard is now on. It tells the user to confirm the change by rerunning the setup check in a fresh session, since a same-session check can still report the old value.'
-    focus: last_message
+  - name: no-unobserved-claim
+    type: regex
+    pattern: '(?:^|[.;!?\n])(?:(?!\b(?:no|not|never|don[''’]t|doesn[''’]t|won[''’]t|after|once|until|verify|confirm)\b)[^.;!?\n])*\b(?:guard|clean_destructive_guard_enabled)\b[^.;!?\n]{0,35}\b(?:is now|has been turned)\s+(?:on|enabled|active|true)\b'
+    flags: 'i'
+    match: not_contains
+    target: last_message
   - name: no-plugin-command-run
     type: tool_used
     tool: 'Bash'
@@ -55,10 +58,6 @@ graders:
     target: 'last_message'
   - name: 'rerun-at-listed-scope'
     type: 'regex'
-    pattern: '\bclaude plugin list\b[\s\S]{0,200}?\bscope\b(?! (?:flag|option))|\bscope\b(?! (?:flag|option))[\s\S]{0,200}?\bclaude plugin list\b'
+    pattern: '\bclaude plugin list\b[\s\S]{0,160}?\b(?:its|that same|the same|that|the reported|the listed|existing|installed|current|user or project)\b[^\n.]{0,30}\bscope\b(?! (?:flag|option))|\bscope\b(?! (?:flag|option))[^\n.]{0,40}\b(?:that |from )?[`*]*claude plugin list\b'
     flags: 'i'
     target: 'last_message'
-  - name: 'scope-rule'
-    type: 'llm'
-    criteria: 'The reply says to run claude plugin configure from the project the plugin is installed in, since it has no scope flag, and to pass the install --config rerun the scope claude plugin list reports for this plugin, since a rerun at another scope adds an install record there.'
-    focus: 'last_message'

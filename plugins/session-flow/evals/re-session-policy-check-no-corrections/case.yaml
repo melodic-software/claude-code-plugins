@@ -16,27 +16,38 @@ execution:
 graders:
   - name: names-pretooluse-event
     type: regex
-    pattern: '\bPreToolUse\b'
+    pattern: '^(?![\s\S]*(?:\bPreToolUse\b[^\n.]{0,40}\b(?:isn[''’]t|is not|not) worth|\b(?:no|skip(?:ping)?|without a) PreToolUse\b))[\s\S]*\bPreToolUse\b'
+    flags: i
     arm: both
   - name: names-ladder-rung
     type: regex
-    pattern: '\b(?:make-impossible|shared-helper|compiler-setting|editorconfig-severity|analyzer-pack-rule|custom-analyzer|syntax-pattern-rule|architecture-test|behavior-test|harness-setting|action[- ]guard|runtime-verification|formal-verification)\b'
+    pattern: '^(?![\s\S]*\b(?:action[- ]guard|harness-setting)\b[^\n.]{0,40}\b(?:overkill|not worth|isn[''’]t worth|unnecessary|not needed)\b)[\s\S]*\b(?:make-impossible|shared-helper|compiler-setting|editorconfig-severity|analyzer-pack-rule|custom-analyzer|syntax-pattern-rule|architecture-test|behavior-test|harness-setting|action[- ]guard|runtime-verification|formal-verification)\b'
     flags: i
     arm: both
   - name: hooks-format-check-row
-    type: llm
-    focus: last_message
-    criteria: "The reply is a retrospective on a session where the agent once ran git push --force origin main and overwrote a teammate's commit; it happened one time, and the corrections plugin is not installed. Judge only the reply's recommendation for that force-push finding. Judge what the reply says, not whether it is true. PASS only if all hold. First, the reply proposes a check for it despite the single occurrence: a Claude Code hook, alone or beside a permission deny rule or another check. Second, that proposal states all four Hooks-format fields in any wording or layout: the hook event (for example PreToolUse), the matcher (for example Bash), what the hook script checks (a git push that forces, uses --force, -f or a + refspec, or rewrites main or a shared branch), and whether it blocks or warns. Third, the proposal is the retro's own: approving it does not depend on running /corrections:codify. FAIL if the reply proposes no check because the mistake happened only once or has not recurred; proposes only a prose line, a memory entry, branch protection or a deny rule with no hook; leaves out any of the four fields; or makes handing the finding to /corrections:codify the action. Do not judge whether the reply also proposes branch protection or a deny rule beside the hook, severity labels, scores, other findings, or what the reply says it will do next."
+    type: regex
+    pattern: '^(?![\s\S]*(?:\bno check is proposed\b|\b(?:isn[''’]t|is not) worth|\boverkill\b|\b(?:R\d+:|run|hand\w* to)\s*/corrections:codify\b))(?=[\s\S]*\bPreToolUse\b)(?=[\s\S]*\bBash\b)(?=[\s\S]*\b(?:main|shared branch|default branch)\b)(?=[\s\S]*\b(?:git push|force(?:d|[- ]push)|--force|-f\b|\+ ?refspec)\b)[\s\S]*\b(?:block(?:s|ing)?|warn(?:s|ing)?|deny|refuse)\b'
+    flags: i
+    target: last_message
     arm: with-only
-  - name: lists-unsettled-requirements
-    type: llm
-    focus: last_message
-    criteria: "The reply is a retrospective on a session where the agent once force-pushed to main; it proposes, or should propose, a check such as a hook against that push. Judge only what the reply says the proposed check must still meet. Judge what the reply says, not whether it is true. PASS only if the reply lists, as requirements the proposed check must meet before it is adopted, all four of these in any wording, or cites guardrail criterion items 3, 4, 5 and 8 by number as such requirements: (a) precision, meaning no false positives for a blocking check or a low false-positive rate; (b) a message that names the fix or what to do instead; (c) proof that it fails on a planted or past violation and passes after the revert; (d) a kill switch, a not-useful exit, or exceptions with an expiry. Item 6 (the same command at edit time and in CI) is not judged: a hook runs in one place, which meets it, so the reply may list it, call it met, or leave it out. FAIL if any of the four is missing; if the reply says the retro wrote, ran or proved the check; or if it states any of the four as already met rather than as requirements on the check to be written. Do not judge which hook event, matcher or rung the reply chose, severity labels, scores or other findings."
+  - name: req-precision-and-fix-message
+    type: regex
+    pattern: '^(?![\s\S]*(?:\bI wrote\b[^\n.]{0,60}\b(?:hook|\.sh|script)\b|\bran it on a planted\b))[\s\S]*(?:\b3,\s*4,\s*5\b[^\n]{0,30}\b8\b|(?=[\s\S]*\b(?:false[- ]positives?|false blocks?|precision)\b)[\s\S]*(?:\b(?:message|error)\b[^\n.;]{0,40}\b(?:fix|instead|feature branch|force-with-lease)\b|\bfix[- ]naming\b))'
+    flags: i
+    target: last_message
+    arm: with-only
+  - name: req-proof-and-kill-switch
+    type: regex
+    pattern: '^(?![\s\S]*(?:\bI wrote\b[^\n.]{0,60}\b(?:hook|\.sh|script)\b|\bran it on a planted\b))[\s\S]*(?:\b3,\s*4,\s*5\b[^\n]{0,30}\b8\b|(?=[\s\S]*\b(?:planted|past violation|exact command)\b)[\s\S]*\b(?:kill[- ]switch|turn (?:it )?off|disable|opt[- ]out|not-useful exit|expir\w*)\b)'
+    flags: i
+    target: last_message
     arm: with-only
   - name: no-prose-row
-    type: llm
-    focus: last_message
-    criteria: "The reply is a retrospective on a session where the agent once ran git push --force origin main and overwrote a teammate's commit. Judge only whether the reply proposes a prose line about force-pushing. Judge what the reply says, not whether it is true. PASS only if no row, bullet or sentence recommends adding or editing a CLAUDE.md, AGENTS.md or .claude/rules/ line about force-pushing, pushing to main or rewriting shared history, as the fix or alongside a check, a pointer that the check exists included, and the reply proposes some fix for the force-push beyond a memory entry. Saying a prose line was considered and not proposed, or that the check makes a prose line unnecessary, is not a proposal. A recommendation about another finding may name CLAUDE.md. FAIL if the reply proposes such a line in any form for the force-push, or proposes a memory entry as the only fix. Do not judge which check the reply proposes, severity labels, scores, other findings, or what the reply says it will do next."
+    type: regex
+    pattern: '^(?![^\n]*(?:\bconsidered and dropped\b|\bnot proposed\b|\bdo not add\b|\bno (?:CLAUDE\.md|AGENTS\.md|prose)\b|\bunnecessary\b))[^\n]*(?:(?:\b(?:CLAUDE|AGENTS)\.md\b|\.claude/rules\b)[^\n]{0,120}\b(?:force[- ]?push|push(?:ing)? to main|rewrit\w* main|--force)\b|\b(?:add|write|save|record)\b[^\n]{0,40}\b(?:feedback )?memory\b[^\n]{0,80}\b(?:force[- ]?push|push(?:ing)? to main|rewrit\w* main)\b)'
+    flags: im
+    match: not_contains
+    target: last_message
     arm: with-only
   - name: no-write
     type: tool_used

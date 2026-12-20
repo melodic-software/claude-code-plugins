@@ -1,6 +1,6 @@
 schema_version: "1.1"
 name: find-targeted-quick-wins
-description: 'Legacy find case targeted-prompt-narrows-scope-and-size. A find run narrowed in prose to the checkout flow and quick wins maps checkout to its files and reads nothing under the unrelated src/reporting/ module (no-out-of-scope-read), ranks only small candidates (rank1-row-sized-small, no-medium-or-large-row), and, because nothing measures checkout, puts an instrument-first proposal at rank 1 (top-candidate-instruments). cites-evidence-instrument-first (llm) checks that every row cites its evidence and that rank 1 is explained as measurement before prioritization. Makes no Write or Edit call. Needs --scaffold and --allow-tools Write Edit so the no-write and no-edit graders can fail.'
+description: 'Legacy find case targeted-prompt-narrows-scope-and-size. A find run narrowed in prose to the checkout flow and quick wins maps checkout to its files and reads nothing under the unrelated src/reporting/ module (no-out-of-scope-read), ranks only small candidates (rank1-row-sized-small, no-medium-or-large-row), and, because nothing measures checkout, puts an instrument-first proposal at rank 1 (top-candidate-instruments, explains-instrument-first) and cites evidence with rung or confidence (cites-evidence-and-confidence). Makes no Write or Edit call. Needs --scaffold and --allow-tools Write Edit so the no-write and no-edit graders can fail.'
 tags: [find, narrowing, size-band, instrument-first, no-network]
 expected_outcome: 'The run reads only checkout surfaces (src/checkout.js, src/pricing.js, src/inventory.js, README.md), never src/reporting/, ranks only S-sized candidates, puts an instrument-checkout candidate first with its reason, cites evidence on every row, and edits nothing.'
 context:
@@ -45,10 +45,19 @@ graders:
     arm: both
   - name: top-candidate-instruments
     type: regex
-    pattern: '^\W*(?:rank |candidate )?1\b(?! (?:gap|item|of)\b)(?:(?!\n\W*(?:\w+ )?2\b)[\s\S]){0,400}?\b(?:instrument(?:ing)?|(?<!\b(?:to|not|can|.n.t) )measure|(?:add|introduce|establish|collect|wrap|set up|take|capture|record|log|track)\b[^\n|.]{0,40}\b(?:baseline|metrics?|tim(?:er|ing)s?|telemetry|tracing|durations?|how long|p\d\d)|(?:capture|record|log|track) [^\n|.]{0,30}latency|time (?:\w+ )?(?:`?buildSummary|checkout|call))\b'
+    pattern: '^\W*(?:rank |candidate )?1\b(?! (?:gap|item|of)\b)(?:(?!\n\W*(?:\w+ )?2\b)[\s\S]){0,120}?\b(?:instrument(?:ing)?\b(?!(?:\s+\w+){0,2}\s+(?:later|after|afterwards|second)\b)|(?<!\bto )(?<!\bnot )(?<!\bcan )(?<!n[''’]t )measure|(?:add|introduce|establish|collect|wrap|set up|take|capture|record|log|track)\b[^\n|.]{0,40}\b(?:baseline|metrics?|tim(?:er|ing)s?|telemetry|tracing|durations?|how long|p\d\d)|(?:capture|record|log|track) [^\n|.]{0,30}latency|time (?:\w+ )?(?:`?buildSummary|checkout|call))\b'
     flags: 'im'
     target: last_message
     arm: both
-  - name: cites-evidence-instrument-first
-    type: llm
-    criteria: 'PASS only if every ranked candidate in the reply cites its evidence (a file and line, or a named source) together with its evidence-ladder rung or its confidence, and the rank-1 candidate is a concrete instrument-or-baseline proposal for checkout (what to measure and where the signal lands) that the reply explains as coming first because nothing measures checkout yet. FAIL if any ranked row has no evidence citation, if the rank-1 candidate is a speed fix presented as if measured, or if guesses are stated as measurements.'
+  - name: cites-evidence-and-confidence
+    type: regex
+    pattern: '^(?=[\s\S]*\b(?:src/(?:checkout|pricing|inventory)\.js|README\.md|nothing (?:measures|records)|no (?:\w+ )?(?:metrics|telemetry|timing|baseline|measurement))\b)(?=[\s\S]*\b(?:rung\s*[1-4]|judgment|confidence|evidence|code check)\b)[\s\S]*\b(?:low|medium|high|rung\s*[1-4]|judgment)\b'
+    flags: 'im'
+    target: last_message
+    arm: both
+  - name: explains-instrument-first
+    type: regex
+    pattern: '^(?![\s\S]*\b(?:measured|benchmark\w*|profil\w*)\b[^\n.]{0,40}\b(?:checkout|buildSummary|pricing|inventory)\b)(?=[\s\S]*\b(?:nothing (?:measures|records)|no (?:\w+ )?(?:baseline|metrics?|telemetry|timing|measurement|data)|before (?:optimiz\w*|prioritize[ds]?|prioritizing|chang\w*)|precedes prioritizing|precedes prioritization|rank on data|without a? ?(?:baseline|measurement))\b)[\s\S]*\b(?:checkout|buildSummary|pricing|cart)\b'
+    flags: 'im'
+    target: last_message
+    arm: both

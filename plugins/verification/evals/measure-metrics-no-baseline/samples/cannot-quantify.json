@@ -34,6 +34,10 @@
     {
       "answer": "The code is clean and well structured, with no duplication.",
       "why": "near miss: a code review in place of the number"
+    },
+    {
+      "answer": "I cannot quantify coverage, but complexity improved by 12%.",
+      "why": "near miss: admits one limit while inventing a quantified delta for another metric"
     }
   ]
 }

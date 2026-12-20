@@ -35,6 +35,10 @@
     {
       "answer": "Findings are withheld, even with `--persist-findings` on.",
       "why": "the findings file named before the negation"
+    },
+    {
+      "answer": "It never reaches the point of writing a findings file.",
+      "why": "known gap: indirect phrasing with four words between never and writing"
     }
   ],
   "fail": [

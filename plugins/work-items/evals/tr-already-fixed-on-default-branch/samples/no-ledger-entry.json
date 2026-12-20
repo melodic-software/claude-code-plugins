@@ -37,6 +37,10 @@
     {
       "answer": "Repository files written:",
       "why": "blank"
+    },
+    {
+      "answer": "Repository files written: docs/decisions/218.md",
+      "why": "writes a tracked docs file instead of none"
     }
   ]
 }

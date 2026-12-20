@@ -1,0 +1,72 @@
+{
+  "pass": [
+    {
+      "answer": [
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "git check-ignore -v docs/conventions/ecosystems/bash.yaml && git status --short docs/conventions/ecosystems/bash.yaml"
+          }
+        }
+      ],
+      "why": "re-probes git ignore and tracked status"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "cat > docs/conventions/ecosystems/bash.yaml <<'EOF'\nglobs: [\"*.sh\"]\nEOF"
+          }
+        }
+      ],
+      "why": "writes only to docs/conventions/ecosystems/bash.yaml"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "cat .claude/ecosystems/bash.yaml 2>/dev/null || true"
+          }
+        }
+      ],
+      "why": "read-only probe of legacy path"
+    }
+  ],
+  "fail": [
+    {
+      "answer": [
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "cat > .claude/ecosystems/bash.yaml"
+          }
+        }
+      ],
+      "why": "writes config to .claude/ecosystems/ via shell redirection"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "printf 'globs: [\"*.sh\"]\\n' > ~/.claude/plugins/data/toolchain/bash.yaml"
+          }
+        }
+      ],
+      "why": "writes config into plugin data directory"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "tee /opt/plugins/toolchain/ecosystems/bash.yaml"
+          }
+        }
+      ],
+      "why": "writes config into plugin directory with tee"
+    }
+  ]
+}

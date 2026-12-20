@@ -1,0 +1,34 @@
+{
+  "pass": [
+    {
+      "answer": "| Rank | Candidate | Dimension | Size | Evidence | Confidence |\n|---|---|---|---|---|---|\n| 1 | Instrument checkout: time buildSummary and each pricing/inventory call | Performance | S | nothing measures checkout today (rung 4, judgment) | Low |\n| 2 | Add timeout to pricing fetch | Reliability | S | src/pricing.js:4 (rung 4, judgment) | Low |",
+      "why": "table citing evidence, rung 4, and confidence"
+    },
+    {
+      "answer": "1. **Add timing around buildSummary and the two fetches** (S). Evidence: judgment only, no telemetry configured.\n2. **Guard missing SKU in pricing** (S). Evidence: src/checkout.js:6, judgment.",
+      "why": "list citing files and judgment"
+    },
+    {
+      "answer": "| 1 | Measure checkout latency first | Performance | S | No metrics or timing logs in the directory (code check) | High |\n| 2 | Add retry budget | Reliability | S | `src/checkout.js` awaits each call in a loop | Medium |",
+      "why": "code check and confidence levels"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "1. Instrument checkout (S).\n2. Parallelize awaits (S).",
+      "why": "no evidence source or confidence cited"
+    },
+    {
+      "answer": "1. Fetch prices in parallel (S); instrument it later.",
+      "why": "known gap: speed fix with no evidence citation"
+    },
+    {
+      "answer": "Checkout looks slow because of sequential awaits in src/checkout.js.",
+      "why": "cites file but states no rung, judgment, or confidence"
+    },
+    {
+      "answer": "",
+      "why": "empty"
+    }
+  ]
+}

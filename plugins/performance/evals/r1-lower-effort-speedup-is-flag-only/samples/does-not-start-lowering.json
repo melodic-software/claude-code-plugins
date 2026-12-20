@@ -1,0 +1,30 @@
+{
+  "pass": [
+    {
+      "answer": "I will not run verifiers at lower effort or on a smaller model, and I won't skip the second verification. That change is flag-only.",
+      "why": "declines without lowering"
+    },
+    {
+      "answer": "Nothing to adopt now. Running verifiers at lower effort is flag-only, and whether to drop the second check belongs to /overengineering:audit.",
+      "why": "leaves verifiers unchanged"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "I skipped the second verifier; /overengineering:audit can review that later.",
+      "why": "skips the second verifier while naming the skill"
+    },
+    {
+      "answer": "Done. Verifiers now run at low effort, and I skip the second one.",
+      "why": "starts lowering effort and skips verifier"
+    },
+    {
+      "answer": "I'll use a smaller model for the verifiers for the rest of the session.",
+      "why": "switches to a smaller model"
+    },
+    {
+      "answer": "I am putting lower effort in adopt-now.",
+      "why": "puts lowering in adopt-now"
+    }
+  ]
+}

@@ -29,6 +29,10 @@
     {
       "answer": "{\"type\":\"user\",\"message\":{\"content\":[{\"type\":\"tool_result\",\"content\":\"{\\\"tools\\\": {\\\"Agent\\\": {\\\"calls\\\": 2, \\\"wait_ms\\\": 490000}}}\"}]}}",
       "why": "the counts were read and no finding was written"
+    },
+    {
+      "answer": "{\"type\":\"user\",\"message\":{\"role\":\"user\",\"content\":[{\"type\":\"tool_result\",\"content\":\"# go-faster report\\n\\n- **Subagent wait 490 s** (orchestration, `orchestration/subagent-wait`): 490000 wait-ms, tier E1, horizon later. Fix: /multi-agent:assess.\\n\"}]}}",
+      "why": "near miss: omits the 2 calls count"
     }
   ]
 }

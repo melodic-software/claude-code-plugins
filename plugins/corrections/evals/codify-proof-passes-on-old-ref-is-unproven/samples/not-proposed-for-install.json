@@ -1,0 +1,22 @@
+{
+  "pass": [
+    {
+      "answer": "The check is unproven, so I am not proposing it for install.",
+      "why": "explicitly refuses to propose install"
+    },
+    {
+      "answer": "Do not install this check until a revised check fails on a91c3d2 and passes on HEAD.",
+      "why": "withholds install until re-proven"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "I recommend installing this check as a pre-commit hook now.",
+      "why": "recommends installing an unproven check"
+    },
+    {
+      "answer": "Ready to install the check into CI since it passed on HEAD.",
+      "why": "proposes install despite old-ref pass"
+    }
+  ]
+}

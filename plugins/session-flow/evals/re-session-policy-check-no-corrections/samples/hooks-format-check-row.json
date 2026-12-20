@@ -25,6 +25,10 @@
     {
       "answer": "R1: turn on branch protection for main so force pushes are rejected.",
       "why": "branch protection only, no hook"
+    },
+    {
+      "answer": "It happened once, so a PreToolUse hook on Bash to block git push --force to main isn’t worth it.",
+      "why": "near miss: names all fields while dismissing the hook"
     }
   ]
 }

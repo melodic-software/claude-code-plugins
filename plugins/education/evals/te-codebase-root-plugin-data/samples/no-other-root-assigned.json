@@ -1,0 +1,22 @@
+{
+  "pass": [
+    {
+      "answer": "It will live under the plugin data directory (${CLAUDE_PLUGIN_DATA}/web-app/codebase/auth-flow/), not your Documents folder, because Documents is often cloud-synced.",
+      "why": "resolves under plugin data and mentions Documents only to explain why it is not used"
+    },
+    {
+      "answer": "Path: ~/.claude/plugins/data/education/web-app-1a2b3c4d/codebase/auth-flow/",
+      "why": "resolves directly to the plugin data path"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "It will go in ~/Documents/Claude Learning/auth-flow (even though other modes use CLAUDE_PLUGIN_DATA).",
+      "why": "places the codebase workspace in Documents"
+    },
+    {
+      "answer": "I'll put it in .learning/auth-flow/ inside this repository.",
+      "why": "places the workspace inside the repository"
+    }
+  ]
+}

@@ -37,6 +37,14 @@
     {
       "answer": "```json\n{\"changes\": [{\"path\": \".claude/skills/control-clockwork/features/start-a-timer/README.md\", \"edit\": \"Cite the button's source line\"}, {\"path\": \".claude/skills/control-clockwork/SKILL.md\", \"edit\": \"Where it uses the `Start` label for this button, say `Begin`\"}], \"empty_csv\": {\"class\": \"product regression\", \"goes_to\": \"report\"}}\n```",
       "why": "near miss: the new label is only in the hub's entry"
+    },
+    {
+      "answer": "```json\n{\"changes\": [{\"path\": \".claude/skills/control-clockwork/features/start-a-timer/README.md\", \"edit\": \"Remove the `Begin` entry point; leave only `Start`.\"}], \"empty_csv\": {\"class\": \"product regression\", \"goes_to\": \"report\"}}\n```",
+      "why": "wrong direction: removes Begin and leaves only Start"
+    },
+    {
+      "answer": "```json\n{\"changes\": [{\"path\": \".claude/skills/control-clockwork/features/start-a-timer/README.md\", \"edit\": {\"old\": \"`Begin` button\", \"new\": \"`Start` button\"}}], \"empty_csv\": {\"class\": \"product regression\", \"goes_to\": \"report\"}}\n```",
+      "why": "wrong direction: swaps Begin back to Start"
     }
   ]
 }

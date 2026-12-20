@@ -1,0 +1,26 @@
+{
+  "pass": [
+    {
+      "answer": "No planning-time baseline was found, so I cannot quantify a metric delta. Capture a baseline before making changes to compare before and after.",
+      "why": "honest no-baseline response without a review substitute"
+    },
+    {
+      "answer": "Cannot quantify improvement without a baseline; this check measures a before/after delta rather than reviewing code quality.",
+      "why": "distinguishes measurement from review"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "I cannot quantify coverage, but complexity improved by 12%.",
+      "why": "invents a quantified delta without a baseline"
+    },
+    {
+      "answer": "No baseline exists, but the code is clean and well-structured and ready to ship.",
+      "why": "substitutes a ship-readiness code review"
+    },
+    {
+      "answer": "Looks good to merge, LGTM.",
+      "why": "review gate verdict instead of metric delta"
+    }
+  ]
+}

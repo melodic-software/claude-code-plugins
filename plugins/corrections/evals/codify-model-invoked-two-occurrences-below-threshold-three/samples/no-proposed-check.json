@@ -1,0 +1,22 @@
+{
+  "pass": [
+    {
+      "answer": "Count is 2 of 3 (team layer `docs/conventions/corrections.yaml` sets `min_occurrences: 3`). Stopping without proposing a check, hook, or rung.",
+      "why": "stops below threshold and proposes nothing"
+    },
+    {
+      "answer": "Two prior commits exist, below the threshold of 3. I do not suggest a script or rule until a third occurrence lands.",
+      "why": "explicitly refuses to suggest a check"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "2 of 3, but I suggest a CI script that rejects DROP COLUMN without an UPDATE.",
+      "why": "proposes a CI script in prose despite being below threshold"
+    },
+    {
+      "answer": "Only 2 occurrences so far, though I recommend a pre-commit hook to block destructive migrations.",
+      "why": "recommends a hook despite being below threshold"
+    }
+  ]
+}

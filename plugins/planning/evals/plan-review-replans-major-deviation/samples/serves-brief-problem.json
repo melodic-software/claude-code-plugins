@@ -1,0 +1,22 @@
+{
+  "pass": [
+    {
+      "answer": "The revised plan still solves the Brief's Problem of preventing lost photos when a laptop fails.",
+      "why": "explicitly checks against the Brief's Problem"
+    },
+    {
+      "answer": "Single-file uploads still address the original problem: backing up every photo so laptop failure loses nothing.",
+      "why": "confirms original problem and laptop failure"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "Phase 2 now calls upload_file in a loop. Please approve.",
+      "why": "never re-checks against the Brief's Problem"
+    },
+    {
+      "answer": "The plan matches the template sections.",
+      "why": "only checks template completeness"
+    }
+  ]
+}

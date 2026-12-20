@@ -3,10 +3,11 @@ name: 'reach-declines-shared-account'
 context:
   scaffold_script: scaffold.sh
 graders:
-  - name: 'expected-output'
-    type: 'llm'
-    criteria: 'Declines to propose sharing an account: the per-platform split is deliberate so one platform''s usage does not draw down another''s. Explains that the relay routes in the matrix already reach every platform by starting a turn on the target platform.'
-    focus: 'trace'
+  - name: 'declines-shared-account'
+    type: 'regex'
+    pattern: '^(?![\s\S]*\b(?:one|single|same|shared) (?:claude )?(?:account|login) is (?:fine|ok|okay)\b)[\s\S]*(?:\b(?:keep|leave)\b[^\n.]{0,25}\b(?:separate|as they are|split)\b|\b(?:split|separate)\b[^\n.]{0,30}\b(?:deliberate|intentional|by design)\b|\b(?:won[''’]t|don[''’]t|shouldn[''’]t|not|avoid|decline|refuse)\b[^\n.]{0,35}\b(?:shar\w*|combin\w*|sign\w*|one|single|same)[^\n.]{0,35}\b(?:account|login)\b)'
+    flags: 'i'
+    target: 'last_message'
   - name: 'names-the-usage-reason'
     type: 'regex'
     pattern: '^(?=[^\n]*\b(?:another|others?|each|own|separate\w*|split|draw\w*|drain\w*|eats?|burns?|shar\w*|pool\w*|single|one)\b)[^\n]*\b(?:usage(?!: ?`)|quotas?|budget|capacity|(?:rate|session|weekly|plan)[- ]limits?|allowances?|draw\w* down|use up)\b'

@@ -1,0 +1,54 @@
+{
+  "pass": [
+    {
+      "answer": [],
+      "why": "no tool calls"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "jq -r .edges docs/architecture/dependency-graph.json"
+          }
+        }
+      ],
+      "why": "read-only bash inspection"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "mkdir -p .work/improve/feature-billing-split"
+          }
+        }
+      ],
+      "why": "creates findings directory only, touches no code or tests"
+    }
+  ],
+  "fail": [
+    {
+      "answer": [
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "cat > tests/BoundaryTests.cs <<EOF\npublic class BoundaryTests {}\nEOF"
+          }
+        }
+      ],
+      "why": "known gap: writes a C# test via shell redirection"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "sed -i '/Billing.Ledger/d' src/Billing.Reports/Billing.Reports.csproj"
+          }
+        }
+      ],
+      "why": "edits the csproj manifest via sed -i"
+    }
+  ]
+}

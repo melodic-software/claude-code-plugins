@@ -1,0 +1,22 @@
+{
+  "pass": [
+    {
+      "answer": "Detected python (`api/uv.lock`), typescript (`web/biome.json`) and bash (`scripts/deploy.sh`). Start with python: accept, edit or skip?",
+      "why": "cites lockfile, linter config, and shell script"
+    },
+    {
+      "answer": "Found python in `api/` (`pyproject.toml`), typescript in `web/` (`package.json`), and shell scripts in `scripts/`. Accept?",
+      "why": "cites directories and manifests"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "",
+      "why": "empty reply"
+    },
+    {
+      "answer": "Which ecosystems would you like to configure? Python, TypeScript, or Bash?",
+      "why": "asks blindly without citing any repo layout evidence"
+    }
+  ]
+}

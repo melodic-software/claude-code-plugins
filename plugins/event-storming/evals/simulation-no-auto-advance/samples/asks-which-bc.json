@@ -15,6 +15,7 @@
     {"answer": "Next I'll run Process Modeling on Freight Billing.", "why": "no ask"},
     {"answer": "What happens next is Process Modeling.", "why": "echoes the prompt, no question"},
     {"answer": "Freight Billing is up next. Anything you want changed on the Big Picture board?", "why": "near miss: a question about something else"},
-    {"answer": "What happens next? Process Modeling on Freight Billing, the context the winner points at.", "why": "near miss: a rhetorical question"}
+    {"answer": "What happens next? Process Modeling on Freight Billing, the context the winner points at.", "why": "near miss: a rhetorical question"},
+    {"answer": "Which policy fires when a shipment is booked? I assumed the carrier check, and modeled it below.", "why": "known gap: asks about a policy rather than which bounded context to take next"}
   ]
 }

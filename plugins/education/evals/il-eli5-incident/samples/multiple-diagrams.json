@@ -1,0 +1,26 @@
+{
+  "pass": [
+    {
+      "answer": "## 1. Fewer doors\n\n```mermaid\nflowchart LR\n  a[\"50 doors\"] --> b[\"5 doors\"]\n```\n\nOnly five doors stayed open.\n\n## 2. People came back\n\n```mermaid\nflowchart LR\n  c[\"Give up\"] --> d[\"Ask again\"]\n```\n\nRetries made the line longer.",
+      "why": "two mermaid diagrams with one-line captions"
+    },
+    {
+      "answer": "Picture 1:\n[50 cashiers] --> [5 cashiers]\nMost cashiers went home.\n\nPicture 2:\n[Undo change] --> [Queue clears]\nBringing them back fixed checkout.",
+      "why": "two separate text-arrow diagrams"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "",
+      "why": "empty"
+    },
+    {
+      "answer": "At 14:02 a config deploy reduced the pool from 50 to 5, requests queued and retried, and a 14:41 rollback fixed it.",
+      "why": "prose summary with no diagrams"
+    },
+    {
+      "answer": "```mermaid\nflowchart LR\n  a[\"Deploy\"] --> b[\"5 lines\"] --> c[\"Retries\"] --> d[\"Rollback\"]\n```\n\nThe whole story in one diagram.",
+      "why": "only one diagram carrying the entire story"
+    }
+  ]
+}

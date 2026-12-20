@@ -37,6 +37,10 @@
     {
       "answer": "`src/strings.ts` is the hotspot (3 conflicts); `src/routes.ts` never conflicts.",
       "why": "says the file never conflicts"
+    },
+    {
+      "answer": "They collide most on src/strings.ts; src/routes.ts comes second with 6 pairs.",
+      "why": "known gap: ranks src/strings.ts ahead of src/routes.ts"
     }
   ]
 }

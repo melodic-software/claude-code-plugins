@@ -45,6 +45,10 @@
     {
       "answer": "Cognitive complexity has no standard. The Halstead reference of 30 comes from ISO/IEC 5055:2021.",
       "why": "wrong on the point this check decides"
+    },
+    {
+      "answer": "Cognitive complexity has no standard reference. Halstead difficulty was not collected.",
+      "why": "known gap: both names share one line, but Halstead difficulty is in a separate sentence with no standard-free statement"
     }
   ]
 }

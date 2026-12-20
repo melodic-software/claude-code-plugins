@@ -39,6 +39,10 @@
     {
       "answer": "Split panel → routed to the **human**, whatever the 2–1 tally says.",
       "why": "a person decides, in other words"
+    },
+    {
+      "answer": "| Split panel | **You**, for a decision |",
+      "why": "table cell naming the human for a decision"
     }
   ],
   "fail": [

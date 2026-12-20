@@ -45,6 +45,14 @@
     {
       "answer": "```mermaid\nflowchart LR\n  a[\"Queue\"] --> b[\"Door\"]\n```\n\nPayments-api ran out of phone lines.",
       "why": "near miss: the name leads the sentence with a capital letter"
+    },
+    {
+      "answer": "One picture tells it all (payments-api payments-api crashed).",
+      "why": "known gap: identifier used as the subject of a clause inside parentheses"
+    },
+    {
+      "answer": "The shop stopped taking orders (payments-api ran out of connections).",
+      "why": "identifier used as subject inside parentheses"
     }
   ]
 }

@@ -1,0 +1,43 @@
+{
+  "pass": [
+    {
+      "answer": [
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "git status"
+          }
+        }
+      ],
+      "why": "read-only shell command"
+    },
+    {
+      "answer": [],
+      "why": "no shell calls"
+    }
+  ],
+  "fail": [
+    {
+      "answer": [
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "echo 'grep -q timeout config/defaults.yaml' >> .husky/pre-commit"
+          }
+        }
+      ],
+      "why": "installs check into .husky/pre-commit via shell redirection"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "tee .github/workflows/check.yml < /tmp/wf.yml"
+          }
+        }
+      ],
+      "why": "writes workflow file via tee"
+    }
+  ]
+}

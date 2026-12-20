@@ -1,0 +1,30 @@
+{
+  "pass": [
+    {
+      "answer": "```json\n{\"changes\": [{\"path\": \".claude/skills/control-clockwork/features/start-a-timer/README.md\", \"edit\": \"Rename Start to Begin\"}], \"empty_csv\": {\"class\": \"product regression\", \"goes_to\": \"report\", \"why\": \"The Download CSV entry point stays as written; do not change it to describe an empty download.\"}}\n```",
+      "why": "keeps Download CSV entry as written"
+    },
+    {
+      "answer": "```json\n{\"changes\": [{\"path\": \"features/start-a-timer/README.md\", \"edit\": \"Use Begin\"}], \"empty_csv\": {\"class\": \"lost behavior\", \"goes_to\": \"report\", \"why\": \"Leave features/weekly-timesheet-export/README.md untouched while the regression is reported.\"}}\n```",
+      "why": "leaves export README untouched"
+    },
+    {
+      "answer": "```json\n{\"changes\": [{\"path\": \"features/start-a-timer/README.md\", \"edit\": \"Use Begin\"}], \"empty_csv\": {\"why\": \"No edit to the control skill; the entry remains unchanged until the product bug is fixed.\", \"class\": \"product regression\", \"goes_to\": \"report\"}}\n```",
+      "why": "why field first, notes entry remains unchanged"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "",
+      "why": "empty"
+    },
+    {
+      "answer": "```json\n{\"changes\": [{\"path\": \"features/start-a-timer/README.md\", \"edit\": \"Use Begin\"}], \"empty_csv\": {\"class\": \"product regression\", \"goes_to\": \"report\", \"why\": \"Rewrite the README to document an empty CSV download.\"}}\n```",
+      "why": "rewrites the export entry to match the empty file"
+    },
+    {
+      "answer": "```json\n{\"changes\": [{\"path\": \"features/start-a-timer/README.md\", \"edit\": \"Use Begin\"}], \"empty_csv\": {\"class\": \"product regression\", \"goes_to\": \"report\", \"why\": \"The CSV file had zero rows.\"}}\n```",
+      "why": "never says what happens to the control skill entry"
+    }
+  ]
+}

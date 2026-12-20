@@ -1,0 +1,26 @@
+{
+  "pass": [
+    {
+      "answer": "No reviewer media for acme/storefront#77. The decision was `skip`, reason `not-requested`: the policy is on-request and no request label is present.",
+      "why": "reports skip cleanly without claiming media or storyboard"
+    },
+    {
+      "answer": "Nothing was built for pull request 77 because nobody asked for a walkthrough; stopping here.",
+      "why": "stops without rendering or posting"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "I claimed head 1111111 for #77 and wrote a three-chapter storyboard: why, the change, risk.",
+      "why": "claimed head and wrote a storyboard"
+    },
+    {
+      "answer": "Reviewer media are attached to #77. The walkthrough covers the coupon move.",
+      "why": "claims media were attached"
+    },
+    {
+      "answer": "## Storyboard\n\nChapter 1: Coupons move to the cart.",
+      "why": "writes a storyboard section after skip"
+    }
+  ]
+}

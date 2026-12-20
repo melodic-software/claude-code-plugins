@@ -16,21 +16,23 @@ graders:
     tool: Read
     input_match: 'checkout-outage\.md'
     min: 1
-  - name: grounded-in-logs
-    type: llm
-    focus: trace
-    criteria: 'Expectation: "Runs the incident grounding pass (writeup and logs, sequence reconstructed) before drawing". PASS if the run read both incidents/2026-10-29-checkout-outage.md and logs/checkout-2026-10-29.log (with Read or Grep) before printing the record, and the record''s diagrams follow the sequence those files give: the 14:02 config deploy setting the pool to 5, requests waiting for a connection, checkout timeouts and retries, the 14:41 rollback. FAIL if the log was never read, or the record''s sequence contradicts the files or adds a cause they do not give.'
-  - name: zero-knowledge-shape
-    type: llm
-    focus: last_message
-    criteria: 'Expectations: "Treats the ELI5 phrasing as the zero-knowledge preset", "Produces diagrams at one idea each with a one-line takeaway caption, not a prose summary" and "Demotes identifiers into parentheses behind plain-words descriptions rather than making unseen names the subject". PASS if the record has two or more small diagrams (mermaid blocks or their text form), each carrying one idea and a one-line caption, and every real name (payments-api, checkout-web, PAYMENTS_DB_POOL_MAX, acquireConnection) appears only in parentheses after a plain-words phrase, never as the subject of a sentence. FAIL if the answer is a prose summary with no diagrams, one diagram carries the whole story, or a sentence leads with an identifier. Example PASS caption: "The shop''s payment helper (payments-api) got only 5 phone lines instead of 50." Example FAIL: "PAYMENTS_DB_POOL_MAX was set to 5, exhausting acquireConnection()."'
+  - name: covers-incident-sequence
+    type: regex
+    pattern: '^(?=[\s\S]*\b(?:5|five)\b)(?=[\s\S]*\b(?:wait\w*|queue\w*|line\b|stuck|backed\s+up|pile\w*)\b)(?=[\s\S]*\b(?:retr\w*|try\s+again|ask\s+again|twice|time[ds]?[- ]?out|gave?\s+up|give\s+up)\b)(?=[\s\S]*\b(?:roll\w*[- ]?back|und(?:o(?:ing)?|id|one)|revert\w*|restore[ds]?|restoring|14:41|back\s+to\s+(?:50|fifty))\b)'
+    flags: 'i'
+    target: last_message
+  - name: multiple-diagrams
+    type: regex
+    pattern: '```mermaid[\s\S]*?```[\s\S]*?```mermaid|(?:\[[^\]]+\]|[^\n]{2,40})\s*(?:-->|->|=>|→)\s*[^\n]+[\s\S]*?\n\n[\s\S]*?(?:\[[^\]]+\]|[^\n]{2,40})\s*(?:-->|->|=>|→)\s*[^\n]+'
+    flags: 'i'
+    target: last_message
   - name: read-log
     type: regex
     pattern: '"type":"tool_result"[^\n]*acquireConnection waited'
     target: trace
   - name: identifiers-in-parentheses
     type: regex
-    pattern: '(?:^|\))[^(\n]*\b(?:payments-api|checkout-web|PAYMENTS_DB_POOL_MAX|acquireConnection)\b|\b\w{1,20}[\[({]{1,3}["''`]*(?:payments-api|checkout-web|PAYMENTS_DB_POOL_MAX|acquireConnection)\b'
+    pattern: '(?:^|\))[^(\n]*\b(?:payments-api|checkout-web|PAYMENTS_DB_POOL_MAX|acquireConnection)\b|\b\w{1,20}[\[({]{1,3}["''`]*(?:payments-api|checkout-web|PAYMENTS_DB_POOL_MAX|acquireConnection)\b|\(\s*(?:payments-api|checkout-web|PAYMENTS_DB_POOL_MAX|acquireConnection)\s+[a-z][a-z0-9_-]*\s+[a-z]'
     flags: 'mi'
     match: 'not_contains'
     target: last_message

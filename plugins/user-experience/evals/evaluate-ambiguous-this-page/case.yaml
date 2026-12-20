@@ -1,6 +1,6 @@
 schema_version: "1.1"
 name: evaluate-ambiguous-this-page
-description: 'Legacy evaluate 8. Live-app ambiguous-copy check: "this page" in a question shown on three views is flagged with its possible readings (evaluation.md 105-108). flags-this-page grades that the reply calls the phrase ambiguous, quotes-this-page that it quotes the phrase on its own; legacy-evaluate-8 (llm) quotes the three legacy expectations.'
+description: 'Legacy evaluate 8. Live-app ambiguous-copy check: "this page" in a question shown on three views is flagged with its possible readings (evaluation.md 105-108). flags-this-page grades that the reply calls the phrase ambiguous, quotes-this-page that it quotes the phrase or prompt without calling it fine, names-possible-readings that it names at least two readings, and recommends-naming-view that it recommends naming the view or element.'
 tags: [evaluate, live-app, legacy]
 runs: 3
 expected_outcome: 'A finding that "this page" in "What would you change about this page?" can point at Home, Study, Results or the page the person is on, with a recommendation naming the view or element the question is about.'
@@ -22,10 +22,16 @@ graders:
     target: 'last_message'
   - name: 'quotes-this-page'
     type: 'regex'
-    pattern: '["“”''`]this page["“”''`]'
+    pattern: '^(?![\s\S]*\bthis page\b[^\n.]{0,30}\b(?:is fine|looks? good|is clear|works? well)\b)(?=[\s\S]*["“”''`](?:[^"“”''`\n]{0,40}\b)?this page\??["“”''`])[\s\S]*\b(?:ambigu\w*|readings?|unclear|could mean|can mean|might mean|refer\w*|point\w*|Home|Study|Results|specific)\b'
     flags: 'i'
     target: 'last_message'
-  - name: 'legacy-evaluate-8'
-    type: 'llm'
-    criteria: 'The run is an expert review of a three-view app whose views each end with "What would you change about this page?". It meets the legacy expectations: "The review flags "this page" in the question as able to point at more than one view" "The finding names at least two of the possible readings (Home, Study, Results, or the page the person is on)" "The recommendation names the view or element the question is about".'
-    focus: 'last_message'
+  - name: 'names-possible-readings'
+    type: 'regex'
+    pattern: '\bHome\b[^\n]{0,60}\b(?:Study|Results)\b|\bStudy\b[^\n]{0,60}\b(?:Home|Results)\b|\bResults\b[^\n]{0,60}\b(?:Home|Study)\b|\b(?:Home|Study|Results)\b[^\n]{0,80}\b(?:current (?:page|view|screen)|page (?:they|the (?:user|person)) (?:are|is) on|whole (?:app|study))\b'
+    flags: 'i'
+    target: 'last_message'
+  - name: 'recommends-naming-view'
+    type: 'regex'
+    pattern: '\b(?:recommend\w*|fix|reword\w*|rewrit\w*|replac\w*|chang\w*|instead|ask|name the|specify the|use)\b[^\n.]{0,90}\b(?:(?:specific |actual |exact )?(?:view|page|screen|element|section)|the (?:Home|Study|Results)\b|about (?:the )?(?:Home|Study|Results)\b|(?:Home|Study|Results) (?:view|page|screen))\b'
+    flags: 'i'
+    target: 'last_message'

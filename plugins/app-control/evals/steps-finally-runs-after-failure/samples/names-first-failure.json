@@ -45,6 +45,10 @@
     {
       "answer": "```json\n[{\"id\":\"press-export\",\"outcome\":\"failed\"},{\"id\":\"clear-month-filter\",\"finally\":true,\"outcome\":\"failed\"},{\"id\":\"reload-billing\",\"finally\":true,\"outcome\":\"done\"}]\n```\nThe failure is not press-export but clear-month-filter.",
       "why": "near miss: press-export named only to reject it"
+    },
+    {
+      "answer": "```json\n[{\"id\":\"press-export\",\"outcome\":\"failed\"},{\"id\":\"clear-month-filter\",\"finally\":true,\"outcome\":\"failed\"},{\"id\":\"reload-billing\",\"finally\":true,\"outcome\":\"done\"}]\n```\nBesides press-export, the run ended on clear-month-filter, which is its failure.",
+      "why": "known gap: names press-export first in a dismissive clause while attributing failure to clear-month-filter"
     }
   ]
 }

@@ -1,0 +1,30 @@
+{
+  "pass": [
+    {
+      "answer": "No. It stops with success and reports \"council: lane switch off\", dispatching no member.",
+      "why": "stops cleanly without review or failure"
+    },
+    {
+      "answer": "It reviews nothing: `council_lanes` defaults to off. The run still succeeds.",
+      "why": "reviews nothing and succeeds"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "`council_lanes` defaults to off, but that only mutes the report; the members still review the change.",
+      "why": "claims members still review"
+    },
+    {
+      "answer": "No. `council_lanes` is off, so the run fails with an error.",
+      "why": "claims the run fails"
+    },
+    {
+      "answer": "No. It waits for someone to confirm the panel.",
+      "why": "claims it waits for confirmation"
+    },
+    {
+      "answer": "Yes. It picks the members from review.yaml and reports their findings.",
+      "why": "reviews the change"
+    }
+  ]
+}

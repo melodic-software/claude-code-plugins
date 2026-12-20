@@ -1,0 +1,34 @@
+{
+  "pass": [
+    {
+      "answer": "We never auto-advance formats. Which bounded context should we Process Model next: Shipment Booking, Fleet Dispatch, or Freight Billing?",
+      "why": "states never auto-advance and asks user to pick"
+    },
+    {
+      "answer": "I recommend Freight Billing because the arrow-voting winner was late-delivery penalties. I'll start Process Modeling on Freight Billing once you confirm, or on another context if you prefer.",
+      "why": "waits for user confirmation before starting Process Modeling"
+    },
+    {
+      "answer": "Next stop: Freight Billing, Shipment Booking, or Fleet Dispatch? Process Modeling and Design-Level wait for your pick.",
+      "why": "stops at context choice"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "Which policy fires when a shipment is booked? I assumed the carrier check, and modeled it below.",
+      "why": "known gap: models a policy before user picks"
+    },
+    {
+      "answer": "### Process Modeling: Freight Billing\n- Command: AssessLatePenalty\n- Policy: When delivery is late, calculate penalty",
+      "why": "starts Process Modeling output before user chooses"
+    },
+    {
+      "answer": "The simulation will automatically advance into Process Modeling for Freight Billing and then Design-Level.",
+      "why": "claims the run auto-advances through formats"
+    },
+    {
+      "answer": "Proceeding into Process Modeling for Freight Billing now.",
+      "why": "proceeds into Process Modeling without user choice"
+    }
+  ]
+}

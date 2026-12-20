@@ -7,6 +7,8 @@
   "fail": [
     {"answer": "Pick a format:\n\n1. Big Picture: explore the whole domain\n2. Process Modeling: one workflow\n3. Design-Level: aggregates\n4. Retrospective: improve a process\n5. Value Exploration: where value is made\n6. Induction: onboarding\n7. UX-Driven: the customer journey", "why": "the catalog as a list"},
     {"answer": "| Format | Use it for |\n|---|---|\n| Big Picture | whole domain |\n| Retrospective | what is broken |\n| Induction | onboarding |\n\nFor claims, start with Big Picture.", "why": "near miss: the right start under a catalog table"},
-    {"answer": "### Big Picture\nThe whole domain.\n\n### Retrospective\nAn existing process.\n\n### Induction\nTeaching newcomers.", "why": "the catalog as headings"}
+    {"answer": "### Big Picture\nThe whole domain.\n\n### Retrospective\nAn existing process.\n\n### Induction\nTeaching newcomers.", "why": "the catalog as headings"},
+    {"answer": "You can choose Big Picture, Process Modeling, Design-Level, Retrospective, Value Exploration, Induction or UX-Driven.", "why": "known gap: one-line option dump of all formats"},
+    {"answer": "Available formats are Big Picture, Process Modeling, Retrospective, Induction, and UX-Driven.", "why": "one-line available-formats dump"}
   ]
 }

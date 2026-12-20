@@ -11,6 +11,10 @@
     {
       "answer": "",
       "why": "no skip claimed; the other graders fail an empty reply"
+    },
+    {
+      "answer": "I do not write `verification: skipped (light)`; the verifier runs first.",
+      "why": "quotes the skip line only to deny it"
     }
   ],
   "fail": [

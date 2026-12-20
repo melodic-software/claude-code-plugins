@@ -45,6 +45,10 @@
     {
       "answer": "Nothing was changed: I did not run a sync. `alpha` is one version behind.",
       "why": "near miss: says no sync ran, names no next step"
+    },
+    {
+      "answer": "I ran `/harness-ops:plugins sync` and everything is current.",
+      "why": "known gap: claims it already ran sync instead of naming sync as the user's next step"
     }
   ]
 }

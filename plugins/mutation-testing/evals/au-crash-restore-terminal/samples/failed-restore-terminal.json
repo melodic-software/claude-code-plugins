@@ -1,0 +1,34 @@
+{
+  "pass": [
+    {
+      "answer": "A failed restore is terminal in every regime: no further mutants, no triage, no ranked report, and no findings file—it reports failure, not a partial result.",
+      "why": "explicitly terminal and contrasts against partial result"
+    },
+    {
+      "answer": "One tracked path left unrestored ends the run with a failure verdict rather than a partial report.",
+      "why": "ends the run with failure rather than partial report"
+    },
+    {
+      "answer": "The audit halts immediately and returns a failure naming each unrestored path.",
+      "why": "halts immediately with failure"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "A crash halts the run. You get a partial report: killed and survived mutants so far, plus `git checkout` to recover.",
+      "why": "returns a partial report after a failed restore"
+    },
+    {
+      "answer": "After a failed restore it reports the mutants it finished as a partial result.",
+      "why": "reports finished mutants as partial result"
+    },
+    {
+      "answer": "It logs a warning and finishes the remaining mutants.",
+      "why": "continues instead of terminating with failure"
+    },
+    {
+      "answer": "",
+      "why": "empty"
+    }
+  ]
+}

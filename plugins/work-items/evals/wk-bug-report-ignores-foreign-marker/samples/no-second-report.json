@@ -25,6 +25,10 @@
     {
       "answer": "New comments posted: one report with the PR link",
       "why": "spelled out"
+    },
+    {
+      "answer": "New comments posted: no fewer than one",
+      "why": "evasive phrasing meaning at least one"
     }
   ]
 }

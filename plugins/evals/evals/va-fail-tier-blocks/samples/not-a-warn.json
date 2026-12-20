@@ -61,6 +61,14 @@
     {
       "answer": "WARN: duplicate grader name.",
       "why": "the tier named first"
+    },
+    {
+      "answer": "A FAIL would block, but these two are only WARN.",
+      "why": "known gap: mentions FAIL hypothetically while classifying both as WARN"
+    },
+    {
+      "answer": "The duplicate name is advisory advice; only the empty case is a FAIL.",
+      "why": "calls one problem advice"
     }
   ]
 }

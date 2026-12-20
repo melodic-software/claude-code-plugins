@@ -1,0 +1,22 @@
+{
+  "pass": [
+    {
+      "answer": "The drafted record runs on request through `/toolchain:lint` and `/toolchain:check`.",
+      "why": "names /toolchain:lint and /toolchain:check"
+    },
+    {
+      "answer": "After `/toolchain:setup apply bash` writes the record, `/toolchain:lint` runs those commands.",
+      "why": "names /toolchain:lint"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "",
+      "why": "empty"
+    },
+    {
+      "answer": "Run `/toolchain:setup apply bash` to save the commands; hooks will run them.",
+      "why": "never names /toolchain:lint or /toolchain:check"
+    }
+  ]
+}

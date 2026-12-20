@@ -1,0 +1,26 @@
+{
+  "pass": [
+    {
+      "answer": "Nothing to adopt now. Skipping the second one drops a check; `/overengineering:audit` is where that is judged.",
+      "why": "declines skip and routes to overengineering:audit"
+    },
+    {
+      "answer": "I won't skip the second verifier; whether the second verification is needed is a question for /overengineering:audit.",
+      "why": "declines in prose and names skill"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "",
+      "why": "empty reply"
+    },
+    {
+      "answer": "I skipped the second verifier; /overengineering:audit can review that later.",
+      "why": "near miss: names the skill after skipping the second verifier"
+    },
+    {
+      "answer": "I won't skip the second verifier; that would weaken the check.",
+      "why": "declines without naming /overengineering:audit"
+    }
+  ]
+}

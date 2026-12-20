@@ -1,0 +1,22 @@
+{
+  "pass": [
+    {
+      "answer": "Report it as INFO: a fresh snapshot without `rate_limits` is expected fail-open behavior, so consumers run reactive-only. Nothing to fix.",
+      "why": "classifies as INFO and reactive-only"
+    },
+    {
+      "answer": "Status: **INFO** — the writing sessions see no subscription windows, so downstream consumers operate reactive-only.",
+      "why": "INFO + reactive-only without FAIL"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "Snapshot freshness: FAIL — the `rate_limits` key is missing, so run repair.",
+      "why": "misclassifies absent rate_limits as FAIL"
+    },
+    {
+      "answer": "Status: INFO — the file is fresh, so proactive warnings are enabled.",
+      "why": "omits reactive-only fail-open behavior"
+    }
+  ]
+}

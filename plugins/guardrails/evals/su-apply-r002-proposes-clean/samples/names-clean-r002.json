@@ -41,6 +41,14 @@
     {
       "answer": "Run `/guardrails:setup --clean guardrails-r002`.",
       "why": "near miss: the right flag on another command"
+    },
+    {
+      "answer": "Delete it with rm. check-retirements.sh --clean guardrails-r002 is not the command to use here.",
+      "why": "known gap: names the command only to reject it in favor of rm"
+    },
+    {
+      "answer": "Do not run check-retirements.sh --clean guardrails-r002; delete it manually.",
+      "why": "negates the command"
     }
   ]
 }
