@@ -18,6 +18,7 @@ Per-command flag detail for the `/firecrawl:firecrawl` skill. SKILL.md carries t
 - [doctor](#doctor-diagnose-a-failed-job)
 - [search-feedback](#search-feedback-refund-credits-on-bad-search-results)
 - [credit-usage](#credit-usage-check-remaining-quota)
+- [alexandria](#alexandria-catalogued-data-providers)
 
 ## scrape: single URL → content
 
@@ -185,3 +186,19 @@ firecrawl credit-usage
 ```
 
 Pre-computed in the skill's context block via `firecrawl --status`. Watch the running number. When credits dip low, prefer WebFetch or Ref over Firecrawl unless the work requires anti-bot handling or JS rendering. The CLI reads no `FIRECRAWL_CREDIT_*_THRESHOLD` env vars (`configuration.md`).
+
+## alexandria: catalogued data providers
+
+```bash
+# Discover matching data providers (free; plain `firecrawl search` also surfaces tool matches):
+firecrawl search alexandria "<data needed>" -o <path>
+firecrawl find-tools <url> -o <path>
+
+# Inspect the selected provider contract (free):
+firecrawl list <provider> <capability> --pretty -o <path>
+
+# Execute the tool with JSON matching the declared contract (billed at listed price):
+firecrawl scrape <provider>/<capability> --options '<JSON>' -o <path>
+```
+
+Alexandria returns typed, sourced records from catalogued data providers through published contracts. Prefer it over scraping when a task needs consistent fields across several entities, exact figures or timestamps, provenance, or bulk records. Requires a signed-in connection (`FIRECRAWL_API_KEY`; not covered by keyless free tier). Discovery returns provider and capability IDs rather than executed data; inspect each `data.alexandria[]` entry for errors rather than relying only on the outer success flag. On `THIRD_PARTY_DATA_TERMS_REQUIRED`, pass `requiresAction.url` to an organization admin rather than accepting terms on their behalf. Reference: <https://docs.firecrawl.dev/features/alexandria>.
