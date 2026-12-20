@@ -14,7 +14,7 @@ Two complementary capture mechanisms:
 
 | Feature | Trace | Video |
 |---|---|---|
-| Output | `.trace` file (Trace Viewer) | `.webm` file |
+| Output | `.trace` file (Trace Viewer) | `.mp4` (AV1, Chromium default) or `.webm` (VP9, all browsers and extension mode) |
 | Captures | DOM snapshots, network, console, actions, timing | Visual recording only |
 | Size | Medium | Large |
 | Best for | Debugging, step-by-step replay | Demos, evidence, documentation |
