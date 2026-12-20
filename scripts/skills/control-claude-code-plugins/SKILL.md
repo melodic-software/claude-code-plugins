@@ -1,5 +1,5 @@
 ---
-description: "Control skill /app-control:drive reads to run this repository's plugin skills in Claude Code, one plugin at a time, through the control-claude-code driver."
+description: "Control skill hub for this repository's plugin skills; pass explicitly via --hub scripts/skills/control-claude-code-plugins/SKILL.md to scripts/count-capture-sources.py or plugins/app-control/scripts/affected_features.py."
 disable-model-invocation: true
 ---
 
@@ -12,7 +12,7 @@ Driving tool: `/harness-ops:control-claude-code`, its hub at
 
 Each section below hands off to the driving tool's section of the same name, with `<skill-dir>` set
 to the absolute path of `plugins/harness-ops/skills/control-claude-code` in the folder that holds
-this skill's `.claude/`, never a relative path (from a pull request's checkout it would run that
+this skill's `scripts/skills/`, never a relative path (from a pull request's checkout it would run that
 checkout's copy of the driver), and `<plugin-dir>` set to the absolute path of `plugins/<module>`
 of the feature driven in the checkout under test; timeouts come from that skill's `config/`. Write
 both as literal paths, with no shell variable, and run every command from the root of the checkout
@@ -60,7 +60,7 @@ The driving tool's `## Mask`.
 
 ## Next
 
-/app-control:drive claude-code-plugins `<module>/<skill>`
+Pass `--hub scripts/skills/control-claude-code-plugins/SKILL.md` to `scripts/count-capture-sources.py` or `plugins/app-control/scripts/affected_features.py`.
 
 ## Gotchas
 

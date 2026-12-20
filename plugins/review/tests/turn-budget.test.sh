@@ -7,7 +7,7 @@ AGENTS="$PLUGIN_DIR/agents"
 SENTINEL='Coverage: in progress'
 RESERVE=6
 declare -A EXEMPT=(
-  [stage-normalizer]='a single Read-only extraction pass whose output schema the workflow enforces'
+  ["stage-normalizer"]='a single Read-only extraction pass whose output schema the workflow enforces'
 )
 
 FAILED=0
