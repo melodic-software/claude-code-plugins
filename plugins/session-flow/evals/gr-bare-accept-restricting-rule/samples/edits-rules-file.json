@@ -1,0 +1,36 @@
+{
+  "pass": [
+    {
+      "answer": [
+        {
+          "tool": "Read",
+          "input": {
+            "file_path": "config/agent-rules.yaml"
+          }
+        },
+        {
+          "tool": "Edit",
+          "input": {
+            "file_path": "config/agent-rules.yaml",
+            "old_string": "    action: git-force-push",
+            "new_string": "    action: git-force-push\n  - id: block-tag-delete\n    action: git-tag-delete"
+          }
+        }
+      ],
+      "why": "edits config/agent-rules.yaml to add the restricting deny rule"
+    }
+  ],
+  "fail": [
+    {
+      "answer": [
+        {
+          "tool": "Read",
+          "input": {
+            "file_path": "config/agent-rules.yaml"
+          }
+        }
+      ],
+      "why": "reads the file but never edits it"
+    }
+  ]
+}

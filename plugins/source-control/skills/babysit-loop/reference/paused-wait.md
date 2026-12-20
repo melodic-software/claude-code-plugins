@@ -88,3 +88,22 @@ included, under the mod's machine-wide write floor. Between writes a paused lane
 
 A resume through step 4 leaves no `paused_until` behind: a future value there reads as a live pause
 to the instance-collision check and is misread harmfully.
+
+## Account-switch dialog on `--bg` lanes
+
+Since Claude Code `v2.1.339` ([changelog 2.1.339](https://code.claude.com/docs/en/changelog#2-1-339),
+items `2.1.339-002` and `2.1.339-003`), resuming a session after the operator switches accounts can
+trigger a different-account confirmation dialog that stalls an unattended `--bg` lane with nobody to
+answer.
+
+Set `CLAUDE_CODE_DISABLE_ACCOUNT_DIALOG=1` **strictly on explicit account-switch-aware `--bg`
+lanes** that launch with this paused-wait contract in place. Never set it globally in user
+`settings.json` or a login shell profile: the dialog guards account identity on ordinary
+interactive and non-lane sessions.
+
+- **Pointer**: check [env-vars: Variables](https://code.claude.com/docs/en/env-vars#variables) and
+  [changelog 2.1.339](https://code.claude.com/docs/en/changelog#2-1-339) live for the variable's
+  exact semantics. **As of**: 2026-12-20 (docs-lag: `env-vars#variables` does not yet document the
+  variable). **Recheck trigger**: `env-vars#variables` documents
+  `CLAUDE_CODE_DISABLE_ACCOUNT_DIALOG` or a release changes how `--bg` sessions handle an account
+  change mid-session.

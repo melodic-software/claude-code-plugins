@@ -16,7 +16,10 @@ Claude Code has four argument mechanisms and no parser:
   text still arrives.
 - **`$ARGUMENTS[N]` and its shorthand `$N`** are 0-based: `$0` is the first argument, not the
   skill name. They use shell-style quoting, and a `$N` with no argument at its position stays in
-  the content as literal text.
+  the content as literal text. Since Claude Code `v2.1.347`, the `$N` shorthand matches only a
+  single digit (`$0` through `$9`) and stays literal when immediately preceded by one or two
+  uppercase letters (such as `ID$1`); multi-digit forms such as `$10` stay literal text, so use
+  `$ARGUMENTS[N]` for index 10 and above.
 - **`$name`** comes from the `arguments:` frontmatter field. "Names map to argument positions in
   order", so a name is a positional alias, not a keyword. A named placeholder with no matching
   argument expands to an empty string.
@@ -125,7 +128,7 @@ pages were read through the raw `.md` channel, with the slug checked against
 
 | Claim | Basis | As of | Recheck |
 |---|---|---|---|
-| The four mechanisms, 0-based `$N`, shell-style quoting, the `ARGUMENTS:` append, the empty expansion of an unbound `$name`, the literal `$N` for a missing position, and the `\$` escape | <https://code.claude.com/docs/en/skills#available-string-substitutions> and [#pass-arguments-to-skills](https://code.claude.com/docs/en/skills#pass-arguments-to-skills) (`skills.md`, 120,554 bytes, SHA-256 `86137b6232cd54722549525729d1888717d5ee0eed6312a9a089097b2cadc181`) | 2026-09-28 | Either section changes, or a release note names skill argument substitution |
+| The four mechanisms, 0-based `$N`, single-digit `$N` shorthand (`$0`–`$9`; `$ARGUMENTS[N]` for 10+; `$N` after uppercase letters kept literal), shell-style quoting, the `ARGUMENTS:` append, the empty expansion of an unbound `$name`, the literal `$N` for a missing position, and the `\$` escape | <https://code.claude.com/docs/en/skills#available-string-substitutions> and [#pass-arguments-to-skills](https://code.claude.com/docs/en/skills#pass-arguments-to-skills) (`skills.md`, 120,554 bytes, SHA-256 `86137b6232cd54722549525729d1888717d5ee0eed6312a9a089097b2cadc181`), plus [changelog 2.1.347](https://code.claude.com/docs/en/changelog#2-1-347) (`2.1.347-028`, `2.1.347-069`) for the single-digit and uppercase-prefix rules (docs-lag: `skills.md` does not yet state them) | 2026-12-20 | Either section changes, `skills.md` documents the one-digit rule, or a release note changes skill argument substitution |
 | `argument-hint` is autocomplete display only; `arguments` names map to positions in order; no flag parser, validation, or completion is documented | [skills#frontmatter-reference](https://code.claude.com/docs/en/skills#frontmatter-reference), same fetch. The absence claim is scoped to `skills.md` and `commands.md` | 2026-09-28 | Either row changes, or either page adds argument validation or typed arguments |
 | Stacked skills each receive the trailing text | [skills#pass-arguments-to-skills](https://code.claude.com/docs/en/skills#pass-arguments-to-skills) and <https://code.claude.com/docs/en/commands> ("Up to six skills can be chained") | 2026-09-28 | The stacking paragraph changes |
 | The `/review` hint is a mode slot, then flags, then one subject slot | [commands § All commands](https://code.claude.com/docs/en/commands#all-commands); the legend and bracket notation are the [argument-hint convention](../argument-hint/README.md#notation)'s record | 2026-10-11 | The `/review` row drops its mode slot or takes more than one subject, or the argument-hint Notation record changes its legend claim |

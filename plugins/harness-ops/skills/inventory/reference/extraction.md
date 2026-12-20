@@ -24,8 +24,10 @@ become the source and the binary read the cross-check.
 
 ## Shape of the artifact
 
-The shipped executable is a Bun standalone build: a native container with the JavaScript bundle
-appended. Two layouts have been observed:
+Through `2.1.338`, the shipped executable was a Bun standalone build: a native container with the
+JavaScript bundle appended. From `2.1.339` ([changelog 2.1.339](https://code.claude.com/docs/en/changelog#2-1-339),
+item `2.1.339-051`), every platform's binary is compiled ahead of time in Bun AOT format
+(`BUNAOT01`) with no embedded JavaScript source bundle. Three layouts have been observed:
 
 | Layout | Observed on | Readable source |
 |---|---|---|
@@ -33,6 +35,14 @@ appended. Two layouts have been observed:
 | Fragmented bytecode | 2.1.263 (ELF, Linux) | ~3,200 printable runs from 256 bytes to several MB, scattered through ~214 MB after the first `// @bun` marker |
 | Fragmented bytecode | 2.1.284 (ELF, Linux) | ~4,200 runs joining to ~45 MB, ~243 MB file; registrar `ps` by ESM export |
 | Fragmented bytecode | 2.1.318 (ELF, Linux) | ~6,000 runs joining to ~59 MB, ~338 MB file; 43 whole modules under 256 bytes, each one exported constant |
+| Bun AOT (`BUNAOT01`) | 2.1.339+ (verified 2026-12-20 on 2.1.353 ELF Linux) | none: no appended JS source bundle; `binary_bundle.py` detects `BUNAOT01` and fails closed with `BROKEN: binary uses Bun AOT format (BUNAOT01) with no embedded JS source bundle` |
+
+- **Probe**: `python3 plugins/harness-ops/skills/inventory/scripts/inventory.py --binary-only --self-check`
+  on Claude Code `2.1.353` (`2026-12-20`, Linux): exited `1` with
+  `BROKEN: binary uses Bun AOT format (BUNAOT01) with no embedded JS source bundle`.
+  **Recheck trigger**: a release changes the binary container format or restores an extractable JS
+  bundle, or `docs/en/commands.md` reaches zero undocumented built-in names so the docs lane
+  replaces binary extraction.
 
 In the fragmented layout the registrations sit in small runs (the `doctor` registration in about
 1.3 KB), the hoisted name constants sit megabytes ahead of the calls that use them, and the export

@@ -98,6 +98,7 @@ dispose_and_exit() {
 }
 
 TAIL_BYTES="${HOOK_FAILURE_AUDIT_TAIL_BYTES:-2000000}"
+[[ "$TAIL_BYTES" =~ ^[0-9]+$ ]] || TAIL_BYTES=2000000
 
 NEEDLE='"hook_non_blocking_error"'
 RECORDS=""
@@ -112,22 +113,27 @@ scan_lines() {
 }
 
 warm_read() {
-  local LC_ALL=C window body complete line
-  { window=$(tail -c "+$((CURSOR - 1))" -- "$TRANSCRIPT"); } 2>/dev/null
-  SCANNED=$CURSOR
-  if [[ "$window" != ?$'\n'* ]]; then
-    [[ ${#window} == 1 ]]
-    return
+  local LC_ALL=C window="" body complete line
+  local cap=$((TAIL_BYTES + 3)) read_rc=0
+  if hook::read_supports_nchars; then
+    { IFS= read -r -N "$cap" window < <(tail -c "+$((CURSOR - 1))" -- "$TRANSCRIPT"); } 2>/dev/null || read_rc=$?
+  else
+    { IFS= read -r -d '' -n "$cap" window < <(tail -c "+$((CURSOR - 1))" -- "$TRANSCRIPT"); } 2>/dev/null || read_rc=$?
   fi
+  ((read_rc != 0 && ${#window} < cap)) || return 1
+  SCANNED=$CURSOR
+  [[ "$window" == ?$'\n'* ]] || return 1
   body="${window:2}"
   if [[ "$body" == *$'\n'* ]]; then
     complete="${body%$'\n'*}"
     SCANNED=$((CURSOR + ${#complete} + 1))
+  else
+    return 0
   fi
-  [[ "$body" == *"$NEEDLE"* ]] || return 0
+  [[ "$complete" == *"$NEEDLE"* ]] || return 0
   local IFS=$'\n'
   set -f
-  for line in $body; do
+  for line in $complete; do
     [[ "$line" == *"$NEEDLE"* ]] && RECORDS+="$line"$'\n'
   done
   set +f

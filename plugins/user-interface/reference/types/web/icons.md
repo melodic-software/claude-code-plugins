@@ -253,7 +253,9 @@ renders at. Items 2, 4, 5, 6 and 9 are judged by looking at the screen, so their
     - where the subject sits and where the empty space goes, when text will be laid over the image
       (item 6);
     - no extra text, no logos and no trademarks in the picture;
-    - each reference image named by its number and what it is for, when the request has any;
+    - each reference image named by its number and what it is for, when the request has any (when
+      routing to an outside agent, follow `/multi-agent:route` (if enabled) step 10 for
+      pre-inspection, unchanged-upload disclosure, and Codex-only absolute-path passing);
     - no words the interface needs: those stay live text over or beside the image, so a person can
       resize them and a screen reader can read them;
     - an original scene.
