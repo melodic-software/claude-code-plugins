@@ -57,20 +57,26 @@ if [[ "$active_json" == "[]" ]]; then
   exit 0
 fi
 
-if ! runs_json="$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/$TARGET_WORKFLOW/runs?event=merge_group&per_page=100")"; then
-  echo "::notice::reap-merge-group-zombies: could not list merge_group runs for $TARGET_WORKFLOW; skipping."
-  exit 0
-fi
+all_runs="[]"
+for st in queued in_progress waiting pending; do
+  if ! page_json="$(gh api --paginate "repos/$GITHUB_REPOSITORY/actions/workflows/$TARGET_WORKFLOW/runs?event=merge_group&status=$st&per_page=100")"; then
+    echo "::notice::reap-merge-group-zombies: could not list $st merge_group runs for $TARGET_WORKFLOW; skipping."
+    exit 0
+  fi
+  st_runs="$(jq -cs '[.[].workflow_runs // [] | .[]]' <<<"$page_json")"
+  all_runs="$(jq -cn --argjson a "$all_runs" --argjson b "$st_runs" '$a + $b')"
+done
 
 cutoff_epoch=$((NOW_EPOCH - MIN_AGE_SECONDS))
 mapfile -t zombies < <(
-  jq -r --argjson active "$active_json" --argjson cutoff "$cutoff_epoch" '
-    (.workflow_runs // [])[]
+  jq -r --arg base "$BASE_BRANCH" --argjson active "$active_json" --argjson cutoff "$cutoff_epoch" '
+    unique_by(.id)[]
     | select(.status == "queued" or .status == "in_progress" or .status == "waiting" or .status == "pending")
+    | select((.head_branch // "") | startswith("gh-readonly-queue/" + $base + "/"))
     | select((.head_sha // "") as $sha | ($active | index($sha)) == null)
     | select(((.created_at // "") | try fromdateiso8601 catch ($cutoff + 1)) <= $cutoff)
     | "\(.id)\t\(.head_sha)\t\(.status)"
-  ' <<<"$runs_json"
+  ' <<<"$all_runs"
 )
 
 if ((${#zombies[@]} == 0)); then

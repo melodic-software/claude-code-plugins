@@ -1,9 +1,11 @@
 #!/usr/bin/env bash
-# test-scope: .github/scripts/pr-require-checks/reap-merge-group-zombies.sh .github/workflows/pr-require-checks.yml
+# test-scope: .github/scripts/pr-require-checks/reap-merge-group-zombies.sh .github/scripts/pr-require-checks/fixtures/* .github/workflows/pr-require-checks.yml
 set -euo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 REAPER="$SCRIPT_DIR/reap-merge-group-zombies.sh"
+FIXTURE_QUEUE="$SCRIPT_DIR/fixtures/merge-queue-sample.json"
+FIXTURE_RUNS="$SCRIPT_DIR/fixtures/workflow-runs-sample.json"
 
 TMP="$(mktemp -d)"
 trap 'rm -rf "$TMP"' EXIT
@@ -29,7 +31,7 @@ set -euo pipefail
 printf '%s\n' "$*" >>"$FAKE_GH_LOG"
 args=()
 for a in "$@"; do
-  [[ "$a" == "--include" || "$a" == "-i" ]] && continue
+  [[ "$a" == "--include" || "$a" == "-i" || "$a" == "--paginate" ]] && continue
   args+=("$a")
 done
 set -- "${args[@]}"
@@ -44,7 +46,13 @@ if [[ "${1:-}" == "api" && "${2:-}" == repos/*/actions/workflows/*/runs* ]]; the
   if [[ -n "${FAKE_RUNS_FAIL:-}" ]]; then
     exit 1
   fi
-  cat "$FAKE_RUNS_FILE"
+  status="${2#*status=}"
+  status="${status%%&*}"
+  if [[ -f "$FAKE_RUNS_DIR/$status.ndjson" ]]; then
+    cat "$FAKE_RUNS_DIR/$status.ndjson"
+  else
+    printf '{"total_count":0,"workflow_runs":[]}\n'
+  fi
   exit 0
 fi
 if [[ "${1:-}" == "api" && "${2:-}" == "--method" && "${3:-}" == "POST" && "${4:-}" == repos/*/actions/runs/*/cancel ]]; then
@@ -61,13 +69,24 @@ exit 2
 EOF
 chmod +x "$SHIM/gh"
 
+make_run() {
+  local id="$1" sha="$2" status="$3" created="$4" branch="$5"
+  jq -c --argjson id "$id" --arg sha "$sha" --arg status "$status" --arg created "$created" --arg branch "$branch" '
+    .workflow_runs[0]
+    | .id = $id
+    | .head_sha = $sha
+    | .status = $status
+    | .created_at = $created
+    | .head_branch = $branch
+  ' "$FIXTURE_RUNS"
+}
+
 run_case() {
-  local name="$1" gql="$2" runs="$3"
+  local name="$1" gql="$2" runs_dir="$3"
   shift 3
   local case_dir="$TMP/$name"
   mkdir -p "$case_dir"
   printf '%s\n' "$gql" >"$case_dir/gql.json"
-  printf '%s\n' "$runs" >"$case_dir/runs.json"
   : >"$case_dir/gh.log"
   : >"$case_dir/cancel.log"
   local rc=0 out
@@ -77,7 +96,7 @@ run_case() {
       NOW_EPOCH="1700000100" \
       MIN_AGE_SECONDS="20" \
       FAKE_GQL_FILE="$case_dir/gql.json" \
-      FAKE_RUNS_FILE="$case_dir/runs.json" \
+      FAKE_RUNS_DIR="$runs_dir" \
       FAKE_GH_LOG="$case_dir/gh.log" \
       FAKE_CANCEL_LOG="$case_dir/cancel.log" \
       "$@" \
@@ -89,39 +108,50 @@ run_case() {
   LAST_GH_LOG="$case_dir/gh.log"
 }
 
-GQL_ACTIVE='{"data":{"repository":{"mergeQueue":{"entries":{"nodes":[{"headCommit":{"oid":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"}},{"headCommit":null}]}}}}}'
-RUNS_MIXED='{"workflow_runs":[
-  {"id":101,"head_sha":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","status":"in_progress","created_at":"2023-11-14T22:10:00Z"},
-  {"id":102,"head_sha":"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb","status":"queued","created_at":"2023-11-14T22:10:00Z"},
-  {"id":103,"head_sha":"cccccccccccccccccccccccccccccccccccccccc","status":"in_progress","created_at":"2023-11-14T22:14:30Z"},
-  {"id":104,"head_sha":"dddddddddddddddddddddddddddddddddddddddd","status":"queued","created_at":"2023-11-14T22:14:55Z"},
-  {"id":105,"head_sha":"eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee","status":"completed","created_at":"2023-11-14T22:10:00Z"},
-  {"id":106,"head_sha":"ffffffffffffffffffffffffffffffffffffffff","status":"queued","created_at":"2023-11-14T22:10:00Z"}
-]}'
+ACTIVE_SHA="$(jq -r '.data.repository.mergeQueue.entries.nodes[0].headCommit.oid' "$FIXTURE_QUEUE")"
+GQL_ACTIVE="$(jq -c '.data.repository.mergeQueue.entries.nodes |= [.[0], {"headCommit": null}]' "$FIXTURE_QUEUE")"
+GQL_EMPTY="$(jq -c '.data.repository.mergeQueue = null' "$FIXTURE_QUEUE")"
 
-run_case "mixed" "$GQL_ACTIVE" "$RUNS_MIXED" \
+MIXED_DIR="$TMP/mixed-runs"
+mkdir -p "$MIXED_DIR"
+r101="$(make_run 101 "$ACTIVE_SHA" "in_progress" "2023-11-14T22:10:00Z" "gh-readonly-queue/main/pr-1-aaa")"
+r102="$(make_run 102 "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb" "queued" "2023-11-14T22:10:00Z" "gh-readonly-queue/main/pr-2-bbb")"
+r103="$(make_run 103 "cccccccccccccccccccccccccccccccccccccccc" "in_progress" "2023-11-14T22:14:30Z" "gh-readonly-queue/main/pr-3-ccc")"
+r104="$(make_run 104 "dddddddddddddddddddddddddddddddddddddddd" "queued" "2023-11-14T22:14:55Z" "gh-readonly-queue/main/pr-4-ddd")"
+r105="$(make_run 105 "eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee" "queued" "2023-11-14T22:10:00Z" "gh-readonly-queue/release/pr-5-eee")"
+r106="$(make_run 106 "ffffffffffffffffffffffffffffffffffffffff" "queued" "2023-11-14T22:10:00Z" "gh-readonly-queue/main/pr-6-fff")"
+r107="$(make_run 107 "1111111111111111111111111111111111111111" "queued" "2023-11-14T22:09:00Z" "gh-readonly-queue/main/pr-7-111")"
+
+{
+  jq -cn --argjson r2 "$r102" --argjson r4 "$r104" --argjson r5 "$r105" --argjson r6 "$r106" '{"total_count":5,"workflow_runs":[$r2,$r4,$r5,$r6]}'
+  jq -cn --argjson r7 "$r107" '{"total_count":5,"workflow_runs":[$r7]}'
+} >"$MIXED_DIR/queued.ndjson"
+jq -cn --argjson r1 "$r101" --argjson r3 "$r103" '{"total_count":2,"workflow_runs":[$r1,$r3]}' >"$MIXED_DIR/in_progress.ndjson"
+
+run_case "mixed" "$GQL_ACTIVE" "$MIXED_DIR" \
   BASE_BRANCH="refs/heads/main" \
   CURRENT_HEAD_SHA="ffffffffffffffffffffffffffffffffffffffff"
 assert_eq "mixed: exit 0" "0" "$LAST_RC"
-assert_eq "mixed: cancels only 102 and 103" "102,103" "$LAST_CANCELS"
+assert_eq "mixed: cancels only main zombies across pages (102, 103, 107), sparing active, young, current, and release-branch runs" "102,103,107" "$LAST_CANCELS"
 assert_eq "mixed: strips refs/heads/ from BASE_BRANCH" "yes" "$(grep -q 'branch=main' "$LAST_GH_LOG" && echo yes || echo no)"
+assert_eq "mixed: passes --paginate when listing runs" "yes" "$(grep -q -- '--paginate' "$LAST_GH_LOG" && echo yes || echo no)"
 
-run_case "cancel-partial-fail" "$GQL_ACTIVE" "$RUNS_MIXED" \
+run_case "cancel-partial-fail" "$GQL_ACTIVE" "$MIXED_DIR" \
   CURRENT_HEAD_SHA="ffffffffffffffffffffffffffffffffffffffff" \
   FAKE_FAIL_CANCEL_ID="102"
 assert_eq "cancel-partial-fail: exit 0" "0" "$LAST_RC"
-assert_eq "cancel-partial-fail: attempts both 102 and 103" "102,103" "$LAST_CANCELS"
-assert_eq "cancel-partial-fail: reports 1 reaped" "yes" "$(grep -q 'Reaped 1 superseded' <<<"$LAST_OUT" && echo yes || echo no)"
+assert_eq "cancel-partial-fail: attempts 102, 103, and 107" "102,103,107" "$LAST_CANCELS"
+assert_eq "cancel-partial-fail: reports 2 reaped" "yes" "$(grep -q 'Reaped 2 superseded' <<<"$LAST_OUT" && echo yes || echo no)"
 
-run_case "gql-fail" "{}" "$RUNS_MIXED" FAKE_GQL_FAIL="1"
+run_case "gql-fail" "{}" "$MIXED_DIR" FAKE_GQL_FAIL="1"
 assert_eq "gql-fail: exit 0" "0" "$LAST_RC"
 assert_eq "gql-fail: cancels nothing" "" "$LAST_CANCELS"
 
-run_case "empty-queue" '{"data":{"repository":{"mergeQueue":null}}}' "$RUNS_MIXED"
+run_case "empty-queue" "$GQL_EMPTY" "$MIXED_DIR"
 assert_eq "empty-queue: exit 0" "0" "$LAST_RC"
 assert_eq "empty-queue: cancels nothing" "" "$LAST_CANCELS"
 
-run_case "runs-fail" "$GQL_ACTIVE" "{}" FAKE_RUNS_FAIL="1"
+run_case "runs-fail" "$GQL_ACTIVE" "$MIXED_DIR" FAKE_RUNS_FAIL="1"
 assert_eq "runs-fail: exit 0" "0" "$LAST_RC"
 assert_eq "runs-fail: cancels nothing" "" "$LAST_CANCELS"
 
