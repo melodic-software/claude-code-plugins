@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# test-scope: lib/suppression-scan.py plugins/code-metrics/scripts/dispatch.sh plugins/code-metrics/scripts/resolve-config.py plugins/code-metrics/scripts/yaml_subset.py
+# test-scope: lib/suppression-scan.py lib/suppression_lex.py plugins/code-metrics/scripts/dispatch.sh plugins/code-metrics/scripts/resolve-config.py plugins/code-metrics/scripts/yaml_subset.py
 # shellcheck disable=SC2016 # `$(...)` and backticks here are fixture text, never expanded
 set -uo pipefail
 unset GIT_DIR GIT_WORK_TREE GIT_CONFIG
@@ -341,6 +341,125 @@ assert_contains "the findings file counts the files not examined" "$(sed -n '/^#
   'Not examined: 2 files the scanner has no file kind for.'
 out="$(cd "$REPO" && bash "$SCRIPT")"
 assert_not_contains "a change whose files all have a kind draws no not-read line" "$out" "Not read"
+
+HREPO="$TMP/handoff-repo"
+mkdir -p "$HREPO/.github"
+ghr() { git -C "$HREPO" -c user.name=t -c user.email=t@example.invalid -c commit.gpgsign=false "$@"; }
+ghr init -q -b main
+printf '%s\n' \
+  'jobs:' \
+  '  ci:' \
+  '    steps:' \
+  '      - uses: actions/checkout@v4 # zizmor: ignore[artipacked]' \
+  '      - uses: actions/checkout@v4 # zizmor: ignore[unpinned-uses] # pinned in template' \
+  >"$HREPO/.github/ci.yml"
+printf '%s\n' \
+  'disable=SC2086' \
+  '# intentional split' \
+  'disable=SC2046' \
+  >"$HREPO/.shellcheckrc"
+ghr add -A
+ghr commit -q -m init
+
+handoff_out="$TMP/handoff.json"
+(cd "$TMP" && bash "$SCRIPT" --repo "$HREPO" --all --include-configs --json --unattended >"$handoff_out")
+rc=$?
+assert_eq "--repo --all --include-configs --json --unattended exits 0" "0" "$rc"
+assert_eq "unattended leaves target repo clean" "" "$(git -C "$HREPO" status --porcelain)"
+assert_eq "candidate-handoff/v1 schema_version is set" "candidate-handoff/v1" \
+  "$("$PY" -c 'import json, sys; print(json.load(open(sys.argv[1]))["schema_version"])' "$handoff_out")"
+assert_eq "candidate-handoff/v1 carries both inline and config unjustified candidates" \
+  "config-exclusion,unjustified-suppression" \
+  "$("$PY" -c 'import json, sys; print(",".join(sorted({c["dimension"] for c in json.load(open(sys.argv[1]))["candidates"]})))' "$handoff_out")"
+
+ROOT_TOP="$(git -C "$SCRIPT_DIR" rev-parse --show-toplevel 2>/dev/null || true)"
+SCHEMA_PATH="$ROOT_TOP/docs/contracts/candidate-handoff/candidate-handoff.schema.json"
+if command -v check-jsonschema >/dev/null 2>&1 && [[ -f "$SCHEMA_PATH" ]]; then
+  if check-jsonschema --schemafile "$SCHEMA_PATH" "$handoff_out" >/dev/null 2>&1; then
+    pass "audit-suppressions --json --unattended validates against candidate-handoff.schema.json"
+  else
+    fail "audit-suppressions --json --unattended validates against candidate-handoff.schema.json" \
+      "$(check-jsonschema --schemafile "$SCHEMA_PATH" "$handoff_out" 2>&1)"
+  fi
+fi
+
+compat_json="$(cd "$TMP" && bash "$SCRIPT" --repo "$HREPO" --all --include-configs --json)"
+assert_eq "--json --include-configs keeps code-metrics/suppressions/v1 schema" "code-metrics/suppressions/v1" \
+  "$(printf '%s' "$compat_json" | doc_field 'd["schema"]')"
+assert_eq "--json --include-configs includes config_exclusions count" "2" \
+  "$(printf '%s' "$compat_json" | doc_field 'd["counts"]["config_exclusions"]')"
+
+(cd "$HREPO" && bash "$SCRIPT" --unattended --findings >/dev/null 2>&1)
+assert_eq "--findings with --unattended exits 2" "2" "$?"
+
+TREPO="$TMP/topic-only-repo"
+mkdir -p "$TREPO"
+gt() { git -C "$TREPO" -c user.name=t -c user.email=t@example.invalid -c commit.gpgsign=false "$@"; }
+gt init -q -b topic
+printf '%s\n' 'x = 1  # noqa' >"$TREPO/app.py"
+printf '%s\n' 'disable=SC2086' >"$TREPO/.shellcheckrc"
+gt add -A
+gt commit -q -m topic-only
+
+topic_cfg_out="$TMP/topic-cfg-handoff.json"
+(cd "$TMP" && bash "$SCRIPT" --repo "$TREPO" --include-configs --json --unattended >"$topic_cfg_out")
+rc=$?
+assert_eq "topic-only change mode with --include-configs --json --unattended exits 0" "0" "$rc"
+assert_eq "topic-only change mode with --include-configs emits partial status, no-merge-base gap, and config candidate" \
+  "candidate-handoff/v1|partial|no-merge-base:inline-suppressions|config-exclusion:.shellcheckrc:1" \
+  "$("$PY" -c '
+import json, sys
+d = json.load(open(sys.argv[1]))
+gaps = ",".join("%s:%s" % (g["code"], g["surface"]) for g in d["gaps"])
+cands = ",".join("%s:%s:%d" % (c["dimension"], c["locations"][0]["path"], c["locations"][0]["line"]) for c in d["candidates"])
+print("%s|%s|%s|%s" % (d["schema_version"], d["status"], gaps, cands))
+' "$topic_cfg_out")"
+
+topic_gap_out="$TMP/topic-gap-handoff.json"
+(cd "$TMP" && bash "$SCRIPT" --repo "$TREPO" --json --unattended >"$topic_gap_out")
+rc=$?
+assert_eq "topic-only change mode without --include-configs exits 0 with gap envelope" "0" "$rc"
+assert_eq "topic-only change mode without --include-configs emits gap status with empty candidates" \
+  "candidate-handoff/v1|gap|no-merge-base:inline-suppressions|0" \
+  "$("$PY" -c '
+import json, sys
+d = json.load(open(sys.argv[1]))
+gaps = ",".join("%s:%s" % (g["code"], g["surface"]) for g in d["gaps"])
+print("%s|%s|%s|%d" % (d["schema_version"], d["status"], gaps, len(d["candidates"])))
+' "$topic_gap_out")"
+
+TCLEAN="$TMP/topic-only-clean-configs"
+mkdir -p "$TCLEAN"
+gtc() { git -C "$TCLEAN" -c user.name=t -c user.email=t@example.invalid -c commit.gpgsign=false "$@"; }
+gtc init -q -b topic
+printf '%s\n' 'x = 1  # noqa' >"$TCLEAN/app.py"
+printf '%s\n' '# intentional word splitting' 'disable=SC2086' >"$TCLEAN/.shellcheckrc"
+gtc add -A
+gtc commit -q -m topic-clean-configs
+
+topic_clean_cfg_out="$TMP/topic-clean-cfg-handoff.json"
+(cd "$TMP" && bash "$SCRIPT" --repo "$TCLEAN" --include-configs --json --unattended >"$topic_clean_cfg_out")
+rc=$?
+assert_eq "topic-only change mode with --include-configs and 0 unjustified config exclusions exits 0" "0" "$rc"
+assert_eq "topic-only change mode with --include-configs and 0 unjustified config exclusions emits partial status" \
+  "candidate-handoff/v1|partial|no-merge-base:inline-suppressions|0" \
+  "$("$PY" -c '
+import json, sys
+d = json.load(open(sys.argv[1]))
+gaps = ",".join("%s:%s" % (g["code"], g["surface"]) for g in d["gaps"])
+print("%s|%s|%s|%d" % (d["schema_version"], d["status"], gaps, len(d["candidates"])))
+' "$topic_clean_cfg_out")"
+
+if command -v check-jsonschema >/dev/null 2>&1 && [[ -f "$SCHEMA_PATH" ]]; then
+  if check-jsonschema --schemafile "$SCHEMA_PATH" "$topic_cfg_out" >/dev/null 2>&1 &&
+    check-jsonschema --schemafile "$SCHEMA_PATH" "$topic_gap_out" >/dev/null 2>&1 &&
+    check-jsonschema --schemafile "$SCHEMA_PATH" "$topic_clean_cfg_out" >/dev/null 2>&1; then
+    pass "topic-only gap and partial envelopes validate against candidate-handoff.schema.json"
+  else
+    fail "topic-only gap and partial envelopes validate against candidate-handoff.schema.json" \
+      "$(check-jsonschema --schemafile "$SCHEMA_PATH" "$topic_cfg_out" "$topic_gap_out" "$topic_clean_cfg_out" 2>&1)"
+  fi
+fi
 
 printf '%d cases, %d failed\n' "$CASE_NUM" "$FAILED"
 exit $((FAILED > 0 ? 1 : 0))
