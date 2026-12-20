@@ -27,9 +27,14 @@ needs judgment comes back to you as a `decisions[]` item, which you reason about
 your own edit tools.
 
 1. **Scope.** Use the argument when given. Otherwise, when the user is present, ask: `local` (this
-   clone only, nothing committed) or `shared` (committed for the team, so every teammate and agent
-   gets it). When nobody can answer, use `local`.
-2. **Plan.** For `local`, run `node "<install>" plan --scope local`. For `shared`, run
+   clone only, nothing committed), `shared` (committed for the team, so every teammate and agent
+   gets it), or `machine` (installed once in `~/.config/git/plugin-hooks` via global
+   `core.hooksPath` chaining each repository's own hooks first, without adding files to any
+   repository). When nobody can answer, use `local`.
+2. **Plan.** For `local`, run `node "<install>" plan --scope local`. For `machine`, run
+   `node "<install>" plan --scope machine` (read-only; global `core.hooksPath` is written only by
+   an explicit `copy --scope machine`, and `uninstall --scope machine` restores the prior global
+   `core.hooksPath`). For `shared`, run
    `plan --scope remote` first: with lefthook, or no hook manager yet, the committed `lefthook.yml`
    gets one `remotes:` entry naming the marketplace's root `lefthook-remote.yml`, which fetches
    every plugin's hooks from its main branch, so nothing is copied and no refresh is ever
@@ -99,4 +104,5 @@ owns.
 | `missing-tool` | Report `install` as the way to get the tool; never install it yourself. |
 | `no-ci-rerun` | Tell the user no CI workflow in this repository runs `tool`, so a skipped or human-passed commit is not re-checked anywhere. |
 | `hooks-path-owned` | `core.hooksPath` points the local hooks dir at another tool's directory (`dir`), so nothing was written. Offer `scope=shared` through that manager, or ask before changing `core.hooksPath`. |
+| `machine-hooks-path` | Machine-wide install will store any prior global `core.hooksPath` and point global `core.hooksPath` at the shared chaining wrapper directory (`~/.config/git/plugin-hooks`). Only applied on explicit `copy --scope machine`; `uninstall --scope machine` restores the prior value. |
 | `manager-conflict` | Show `evidence` and ask which manager carries the entry; rerun `plan` with `--manager`. |

@@ -476,5 +476,14 @@ expect "pre-push blocks a planted token with color.diff=always and custom diff p
   "1|colored.md:2: secret or credential pattern: GitHub PAT (commit $(short HEAD))" \
   "$(head -1 <<<"$(new_push)")"
 
+new_repo
+commit_text bypass.md $'token='"$FAKE_GHP"$'\n' "planted token for bypass test"
+for skip_val in 1 all guardrails-pre-push-content pre-push-content; do
+  out="$(SKIP_PLUGIN_GIT_HOOKS="$skip_val" new_push)"
+  expect "SKIP_PLUGIN_GIT_HOOKS=$skip_val cannot bypass pre-push-content" \
+    "1|bypass.md:1: secret or credential pattern: GitHub PAT (commit $(short HEAD))" \
+    "$(head -1 <<<"$out")"
+done
+
 echo "pre-push-content: $PASS passed, $FAIL failed"
 ((FAIL == 0))
