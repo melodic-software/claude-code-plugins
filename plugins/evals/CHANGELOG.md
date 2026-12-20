@@ -1,5 +1,19 @@
 # Changelog: evals
 
+## [0.37.1] - 2026-12-20
+
+### Changed
+
+- Refactor functions exceeding `max-params` (5) to options objects (Part 1/2).
+
+- Shared `prerequisites.mjs` synced where this plugin carries it: supports optional row `platforms`, optional `launcher_supplied` `env` rows, and probe path/option expansion (`${CLAUDE_PLUGIN_ROOT}`, `${CLAUDE_PLUGIN_DATA}`, `${CLAUDE_PROJECT_DIR}`, `${user_config.<key>}`) without downgrading required rows. No other change to this plugin.
+
+- Extract Bash word/path parsing (`shell_words.py`, `bash_reads.py`, `bash_paths.py`) and permission-denial classification (`validity_case.py`, `denial_sandbox.py`, `denial_matchers.py`, `denial_extract.py`, `denial_report.py`, `validity_denials.py`) out of `run-validity.py` into focused sibling modules with dedicated unit tests.
+
+### Fixed
+
+- Treat a with-arm denied read-only Bash command under the plugin directory as a warning in `run-validity.py` when a later `Read` call in the same trace succeeds on every read file path.
+
 ## [0.37.0] - 2026-12-19
 
 ### Added

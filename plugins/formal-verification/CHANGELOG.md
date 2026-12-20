@@ -3,6 +3,17 @@
 All notable changes to the `formal-verification` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [0.4.12] - 2026-12-20
+
+### Changed
+
+- Refactor functions exceeding `max-params` (5) to options objects (Part 1/2).
+
+- Updated `tla2tools` in `prerequisites.json` and added `scripts/toolchain.mjs check-jar` so the probe checks the jar installed in the plugin data directory or named by `model_checker_jar`.
+- Synced shared `lib/prerequisites.mjs` to support platform-scoped probes, launcher-supplied `env` rows, and probe path/option expansion.
+
+- Sync `config-cascade.mjs` with explicit nullable-branch opt-out clearing and `do_not_merge` array unioning.
+
 ## [0.4.11] - 2026-12-19
 
 ### Changed

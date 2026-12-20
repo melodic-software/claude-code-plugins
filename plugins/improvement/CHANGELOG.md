@@ -3,6 +3,20 @@
 All notable changes to the `improvement` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [1.5.0] - 2026-12-20
+
+### Added
+
+- Wire `/harness-config:audit-instructions` deterministic-promotion mode (`instruction-inventory.py --promote --repo <root> --json --unattended`) as a presence-gated Stage 1 `candidate-handoff/v1` lane in `/improvement:find` (`context/delegation-funnel.md`), skipping with a recorded `gap:` when `harness-config` is disabled.
+
+- Add opt-in `--sort-by activity` and `--top-active <N>` multi-repo targeting helper (`target-scope-activity.mjs`) with 30-day non-merge commit ranking on `origin/HEAD` and shallow-clone fallback, synced in `reference/target-scope.md`.
+- Add optional org-agnostic `shared_owners` and `topology_boundaries.do_not_merge` configuration to `improvement.schema.json`, `reference/config.md`, and `/improvement:setup`.
+- Add conditional 2+-repo "Cross-repo reuse & topology" synthesis rubric (`skills/find/context/cross-repo-topology.md`) with 7 fail-closed visibility and trust-boundary veto gates.
+
+### Changed
+
+- Sync shared `lib/check-retirements.sh` with machine-scope allowlist, containment checks, and explicit `--apply` support; no change to this plugin's retirement records.
+
 ## [1.4.7] - 2026-12-19
 
 ### Changed
