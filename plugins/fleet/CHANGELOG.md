@@ -3,6 +3,12 @@
 All notable changes to the `fleet` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [0.7.8] - 2026-12-20
+
+### Changed
+
+- `hooks`: run the `SessionStart` `peer-list.mjs` hook in the background (`"async": true`) and verify single-line JSON output in `peer-list.test.mjs` (#20552, #20649).
+
 ## [0.7.7] - 2026-12-16
 
 ### Changed
