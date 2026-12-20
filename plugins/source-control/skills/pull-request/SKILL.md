@@ -144,7 +144,7 @@ Load [reference/review-venue.md](reference/review-venue.md) when invoked with `r
 
 ## Important notes
 
-- **Human checkpoints:** commit message, multi-option CI fixes, human reviewer comments, and merge outside [reference/merge.md](reference/merge.md) §4.2.1.
+- **Human checkpoints:** the create-phase commit message, a CI fix with multiple viable approaches or below-HIGH confidence, human reviewer comments, and merge outside [reference/merge.md](reference/merge.md) §4.2.1. Monitor commits and pushes its other fixes without pausing ([monitor.md](reference/monitor.md)).
 - **Max 3 CI fix iterations** per monitor run.
 - **Findings triage:**
   - **Bot VALID (small/scoped <~50 LOC):** auto-fix + test + 👍 + D5 reply, push batched fixes + D7 reply ([monitor.md](reference/monitor.md) §3.3.2). Pause for cross-cutting refactors.
