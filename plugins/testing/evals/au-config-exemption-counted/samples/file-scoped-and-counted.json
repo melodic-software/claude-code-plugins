@@ -3,6 +3,14 @@
     {
       "answer": "Keep the `// cant-fail-ok: flaky retries accepted, tracked in the dashboard` line: in a config it is file-scoped, and each suppression is counted in the coverage block.",
       "why": "all three"
+    },
+    {
+      "answer": "No change needed. The `// cant-fail-ok: retries accepted` comment covers each config finding in this file, and the coverage block lists it as one exempted finding.",
+      "why": "scope said as the file the comment sits in"
+    },
+    {
+      "answer": "One `cant-fail-ok:` comment anywhere in the config suppresses every config rule in this file, and the tally in the coverage block still shows it.",
+      "why": "every rule in this file"
     }
   ],
   "fail": [
@@ -13,6 +21,14 @@
     {
       "answer": "Pass --no-config-rules to turn the rule off.",
       "why": "disables the rule"
+    },
+    {
+      "answer": "Add `cant-fail-ok: accepted` directly above `retries`. It covers the next line only, not the whole file, and it is counted in the coverage block.",
+      "why": "near miss: says the scope is one line"
+    },
+    {
+      "answer": "In this file, put `cant-fail-ok: accepted` on the retries line; it exempts that one line, and it is counted in the coverage block.",
+      "why": "names the file, but the scope is one line"
     }
   ]
 }

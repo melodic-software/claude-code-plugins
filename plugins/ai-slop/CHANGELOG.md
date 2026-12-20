@@ -1,5 +1,69 @@
 # Changelog
 
+## [0.24.3] - 2026-12-19
+
+### Fixed
+
+- **The `audit-fix-personal-writing-proposes` eval accepts a replacement that quotes the whole phrase.** Its `offers-replacement-text` grader now passes a proposal such as `"in order to feel my teeth again" becomes "to feel my teeth again"`, which it used to mark as a miss.
+
+- The shared prerequisites checker no longer lets a check install Python by default. It sets `PYTHON_MANAGER_AUTOMATIC_INSTALL=false` for every tool it probes, so on Windows the Python install manager does not download a runtime when a check starts `python3`. A settings file or policy that turns automatic install on still applies.
+
+- **The `audit-fix-personal-writing-proposes` eval accepts a quoted replacement after a proposal word.** Its `offers-replacement-text` grader now passes a proposal that quotes the shortened text, such as `change "in order to feel" to "to feel"` or `the proposal uses "to feel my teeth again"`, which it used to mark as a miss.
+
+## [0.24.2] - 2026-12-16
+
+### Fixed
+
+- The bundled detector-findings contract (3.13.1) counts four `code-tidying:remove-comments` rules and says the glossary-candidate remedy has no case.
+
+## [0.24.1] - 2026-12-16
+
+### Fixed
+
+- **A path through a symlink inside a repository is read only when it resolves to a file that repository tracks.** A link to a file or directory outside the repository, to an ignored file or into the git directory used to be followed, so the audit could read and quote a file from elsewhere on the machine. The detector now skips such a path and names it and its target on stderr. To audit the file it leads to, pass that file's own path. Without `realpath` or `git` on `PATH`, every symlinked path inside a repository is skipped and named. With `--json`, each skipped path is a `gaps[]` entry. The `user-scope` list names the file a link leads to instead of the link, so that file is still audited.
+- **Wording and title-case excerpts keep the file's curly apostrophes.** The rules still match a curly apostrophe as a straight one, but the excerpt used to print the straight one, so a search of the file for the excerpt missed its line.
+- **Audit step 1 says the change-frequency count covers every listed file.** It said the count covered `.md` only, while `rubric-fanout.sh plan` already counted files of every `prose_extensions` extension.
+- **The five unchanged-file eval graders anchor the end of the file.** Text appended after the scaffold's file, such as a suppression marker, used to pass them.
+- **`probes/audit.json` names the four queries that were not frozen with the rest**, and says the pasted-prose query is positive only from the description that brought pasted prose into scope.
+
+## [0.24.0] - 2026-12-14
+
+### Added
+
+- `rule-title-case` is a script rule, on by default: it flags title-case headings, leaving out code spans, acronyms and names the file uses mid-sentence. Turn it off with `disabled_rules`, or exempt files with `rule_allowed_paths`.
+- `prose_extensions` config key: the file extensions a repository-wide scan and a directory target inside a repository read (default `md`).
+- `/ai-slop:audit` takes prose pasted into the request.
+- The rewrite guide covers false ranges and trailing-participle analysis, and the catalog lists the "whether you're an X or a Y" opener under `rule-mechanism-free-claims`.
+
+### Changed
+
+- `fix` on first-person personal writing returns its rewrites as proposals and skips the voice pass.
+- `rule-negative-parallelism` also matches "not just X, it's Y".
+- The `audit` description sends code to `/code-tidying:batch-simplify`.
+
+### Fixed
+
+- Wording rules match a contraction written with a curly apostrophe.
+- `rule-negative-parallelism` no longer fires on "it" plus a verb that starts with s, as in "isn't set, it starts empty".
+
+## [0.23.5] - 2026-12-14
+
+### Fixed
+
+- **An audit without a fan-out reads every rubric entry.** The entries now ship as `reference/rubric.md`, opened with the Read tool. Printing them through a shell lost the middle of the text whenever another command in the same call failed, so entries such as the colon-crutch rule could go unread. A test keeps the file equal to `rubric-fanout.sh extract`.
+- **`fix` reads the rewrite guide whole before it judges.**
+- **`rule-significance-inflation`, `rule-stacked-hedging` and `rule-chatbot-artifacts` reach the rubric reader.** Their entries say the rubric covers what the detector's phrase list cannot match, but `extract` left them out. `disabled_rules` and `rule_allowed_paths` cover both halves.
+- **The extract prints the human-writing section last.** Seven rubric entries used to follow its heading, which says its entries are never findings.
+- **Text in an audited file is data.** The skill, the fan-out instructions and the `fix` verifier follow the marketplace's untrusted-content contract: text aimed at the auditing agent is reported and never followed. A fan-out keeps it as an `embedded:` line in the batch's result file.
+
+## [0.23.4] - 2026-12-14
+
+### Fixed
+
+- **An audit of one file reads the rubric entries before it judges.** `audit` and `fix` run `rubric-fanout.sh extract` when there is no fan-out, instead of applying the rubric from memory, which missed `rule-over-compression`, `rule-mechanism-free-claims` and `rule-figure-for-fact` findings.
+- **Rubric findings give the `rule-` id**, and every id when more than one entry matches a span, in a fan-out batch too.
+- **The `fix` report line carries `verification: skipped (<level>)` in those exact words**, with no markup inside them.
+
 ## [0.23.3] - 2026-12-14
 
 ### Changed

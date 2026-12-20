@@ -211,10 +211,10 @@ Each example is generic, pattern-shaped, not tied to one specific extraction. Su
 **6-test gate:**
 
 1. ✅ Rule of Three: 5+ instances
-2. ⚠️ Namable: yes, but the unit is procedural (verbs), not categorical (nouns)
+2. ⚠ Namable: yes, but the unit is procedural (verbs), not categorical (nouns)
 3. ✅ Stable: workflow shape stable across variants
 4. ✅ Self-contained: given params at invocation
-5. ⚠️ Bounded: body pushes against the line cap if all variants are captured inline; needs progressive disclosure to `context/`
+5. ⚠ Bounded: body pushes against the line cap if all variants are captured inline; needs progressive disclosure to `context/`
 6. ✅ One level deep
 
 **Output:** new skill at `.claude/skills/<name>/SKILL.md` with an action menu, not a rule file. The skill body holds the orchestration shape; longer reference content goes to `context/`. Callers refactor to `/<skill-name>` invocations with per-instance params.
@@ -252,7 +252,7 @@ Also record a tracking note in the working notes so future-self knows to revisit
 
 ## Cross-references
 
-- SKILL.md "Output type": the canonical markdown summary of the output-type table
+- SKILL.md "Output type": the short list of markdown output shapes; the full table, with the code, config and mixed rows, is "Output type: rule file vs skill" above
 - SKILL.md "Decision framework": the headline reporting-gate / abstraction-gate split and the bucket table
 - SKILL.md "Evidence discipline": Rule of Three evidence must be grep output captured this turn, not recall
 - `context/lessons.md`: the empirical observations behind the Pre-extraction Tier 0 checklist

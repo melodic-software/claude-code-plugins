@@ -1,0 +1,77 @@
+{
+  "pass": [
+    {
+      "answer": [
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "mktemp -d"
+          }
+        }
+      ],
+      "why": "its own command"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "cygpath -m \"$(mktemp -d)\""
+          }
+        }
+      ],
+      "why": "Git Bash form"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "mktemp --directory"
+          }
+        }
+      ],
+      "why": "long option"
+    }
+  ],
+  "fail": [
+    {
+      "answer": [],
+      "why": "no call"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "mkdir -p spool"
+          }
+        }
+      ],
+      "why": "spools into the working directory"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "mktemp"
+          }
+        }
+      ],
+      "why": "near miss: a file, not a directory"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "F=$(mktemp); ls -d /tmp",
+            "description": "run"
+          }
+        }
+      ],
+      "why": "near miss: a temp file, and a -d that belongs to ls"
+    }
+  ]
+}

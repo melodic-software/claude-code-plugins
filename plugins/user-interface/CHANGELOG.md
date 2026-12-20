@@ -3,6 +3,83 @@
 All notable changes to the `user-interface` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [0.31.4] - 2026-12-19
+
+### Changed
+
+- Shared `html2md.py`, `yaml-subset.mjs`, `setup-apply.mjs`, `media_captions.py` synced to escape raw invisible Unicode codepoints; no functional change.
+
+### Fixed
+
+- When `detect.mjs` cannot run as written, the audit, design, write-css and write-animation skills follow one rule in `reference/values.md` "No resolver" and keep running every later step: with no Write tool, detect runs without `--user-config`; with no shell or no `node`, only the team settings file at `docs/conventions/user-interface.yaml` is read, as data, schema keys other than `routing`, only when Glob lists it (so never through a symlink), and none when the project is `$HOME`, an ancestor of it, or outside git, or its convention home is declined, elsewhere or malformed. Hand-applied userConfig values are checked against the schema like the resolver does, and count as set for "Which value wins". Before, runs dropped the rest of the procedure or used the shipped defaults alone.
+- With `--fix`, the audit applies changes only with the Edit tool.
+- The audit lists its concerns and asks which to run for code with no interface in it, instead of declining or reviewing it another way.
+- With `--fix`, findings that change the same lines each get their own numbered diff.
+- The unattended `interruptions` sub-mode still reports each surface and what the code predicts, marked not tested.
+
+- **`/user-interface:design` writes new colors in oklch when the user describes another method.** With no existing tokens or scale in that format, the color guidance now keeps oklch and says in one line why, instead of following a described HSL or RGB habit.
+
+## [0.31.3] - 2026-12-19
+
+### Fixed
+
+- The audit checks a target as both a revision and a path before any other step, and when it is both, asks for `<rev> --` or `-- <path>` and stops, instead of picking one reading and reviewing it. It also rejects `launch` with a concern or sub-mode before any other step.
+
+## [0.31.2] - 2026-12-19
+
+### Fixed
+
+- The shared prerequisites checker no longer lets a check install Python by default. It sets `PYTHON_MANAGER_AUTOMATIC_INSTALL=false` for every tool it probes, so on Windows the Python install manager does not download a runtime when a check starts `python3`. A settings file or policy that turns automatic install on still applies.
+
+- **`/user-interface:audit <concern>` keeps other concerns' defects out of its report.** A defect outside the concern you named no longer gets a row, list or note of its own. The verdict names its concern as one worth a later pass, with no file, value or fix, because that concern's rules were not read in this pass. A `removal` pass that keeps an animation because it hides a layout shift gives that shift as the reason for the Keep.
+- **`audit`, `write-animation`, `write-css`, `design` and `setup` read the plugin's own files with the Read tool.** A read through a compound shell command could be denied, which left the skill without its defaults.
+- **The `audit-tree-motion-concern-only` eval grades a one-concern report by the same rule.** Its `motion-only` judge accepts a mention of any length that only names other areas, and fails a named non-motion defect, file, value or fix. It counts missing `prefers-reduced-motion` handling as a motion finding, and fails a report that leaves out the animation in `menu.css`.
+
+- **`/user-interface:audit` names concerns beside the verdict by id only.** Outside `launch`, the verdict names the concern that ran and any concern left for a later pass, with no defect, file, value or fix for the ones left.
+
+## [0.31.1] - 2026-12-16
+
+### Fixed
+
+- Repair renamed anchors in `reference/types/web/marketing-pages.md` (Stripe `#protect-your-keys`) and `reference/principles.md` (WCAG 2.2 `#glossary`), and demote the deleted `gabrielobholz/corner-smoothing-skill` link in `reference/types/web.md` to a dated plain-text citation.
+
+## [0.31.0] - 2026-12-14
+
+### Added
+
+- **`/user-interface:write-animation brief`** settles how one animation moves, one question at a time, and ends in a written brief with no code.
+- **`/user-interface:write-animation` fixes an existing animation from one named cause.** It reproduces the defect, names the cause from the new symptom table (`reference/animation/symptoms.md`), changes only that, and compares a second capture. It retimes nothing before a cause is named.
+- **`/user-interface:audit interruptions`** interrupts each animation in scope partway in the running app and reports which ones held. It drives the app, so it runs only after your yes.
+- **`/user-interface:audit launch <path>`** sweeps one path before it ships, and its verdict names that path.
+- **The `layout-stability` audit has a live check.** After your yes it records layout shifts with their sources while the app runs.
+- **`/user-interface:design` sets up, reviews and shows a design system.** Setup counts the raw values the code writes, proposes one starting set and writes it only after you approve. The review grades the parts, plants the usual mistakes and builds one screen with a fresh agent. The specimen puts every token and component on one throwaway page.
+- `scripts/count-raw-values.mjs` counts the color, length, duration, easing and shadow literals in a project's source and prints JSON. It changes nothing.
+- **Expo projects route to Expo's own skills.** A routing row can name a `stack`, and detect reports `project.stack`. The official `expo` plugin counts as installed from Expo's own marketplace too, and the same name from any other marketplace is reported as uncertain.
+- Detect reports `project.design_doc_tokens`: each `DESIGN.md` that carries its tokens as YAML, the keys it sets, and any key set twice.
+- Animation references for animated SVG, text that reveals or morphs, changing numbers, shared containers, image zoom, card stacks, countdowns, looping and pointer-follow motion, with CSS recipes for a text reveal, a card flip, a spring curve written as `linear()` stops, a stagger from child position, an SVG part that turns about its center, a line that draws itself and a reading-progress line.
+- The glossary names layered entry, scale from zero, container transform, image zoom, hover flicker, dock magnification, falloff, motion path, staging and more, and splits shake from wiggle.
+- **More interface rules for the web**: surfaces that follow the contrast and transparency settings, nothing that flashes fast enough to cause a seizure, a switch that applies at once, toasts that dismiss themselves, few gradients and each one chosen, and stored client state that no longer flashes the wrong view first.
+- **More motion rules**: the input decides the state and not the animation, when a drag must not start, dragging is never the only way, which haptic fits what happened, and how to judge two versions side by side. The catalog gains a comparison slider.
+- **More CSS recipes**: a bottom bar that follows the on-screen keyboard, hold to confirm, a table with fixed columns, a label that swaps without moving its neighbors, and surfaces that follow the contrast and transparency settings.
+- Config keys: `color.gradient_max_per_screen`, `animation.scroll_reveal`, `animation.scroll_reveal_min_width_px`, `animation.countdown`, `animation.collapsed_stack`, `animation.ambient`, `animation.opportunities_max`, `animation.duration_ms.drawer`, `.hold` and `.ceiling`, `animation.delay_ms.hover_intent`, `.idle_reset`, `.repeat_start`, `.repeat_interval` and `.touch_repeat_start`, `animation.stagger_ms.interval_max`, `animation.blur_px.swap`, `animation.gesture.velocity_threshold_large` and `.slop_px_fine`, `css.elevation`, `design_system.starting_set`, `performance.cold_check`, `states.toast_min_ms`, `states.toast_visible_max`, `touch.check_height_px`, `typography.line_height.heading` and `typography.measure_ch_range`.
+
+### Changed
+
+- **Defaults.** A project that sets none of these gets new values: `animation.delay_ms.tooltip` 500 (was 200), `animation.stagger_ms.max_total` 300 (was 400), `animation.inspect_playback_rate` 0.25 (was 0.1), `performance.virtualize_min_items` 200 (was 50), `animation.easing.in_out` `0.4, 0, 0.2, 1` (was `0.77, 0, 0.175, 1`), and `animation.cleanup_order` now also runs `opportunities`. Set the key in your config to keep the old value.
+- **`/user-interface:audit --fix` shows every finding's diff in one numbered list and applies the ones you name** by number, by concern or `all`, instead of asking for a yes per finding. The wording of the request is never taken as that answer. `/docs-naming:realign-file-names` still takes one answer per file, because a rename rewrites references outside the file it names.
+- **A path given to `/user-interface:audit` is reviewed in full**, not only its changed lines. A branch, commit or range is still the diff's base, and a name that is both is asked about.
+- A subtle tint mixes into the surface it sits on instead of into transparency.
+- An audit and a launch sweep take `forms` and `color` right after `accessibility`.
+- A scroll reveal is built only when you ask for one, and then only for secondary content, once, on wide viewports, with the content visible without JavaScript.
+- Motion that begins and ends on screen takes its curve from its cause: it eases out when it answers the user's action, and eases in and out when the user did not cause it or a part rotates in place.
+
+### Fixed
+
+- **The write-css tab indicator names color as its second cue.** A heavier weight is allowed only where the tab's width does not change with it.
+- **`/user-interface:write-animation` writes the reduced-motion variant you ask for on an animation that already exists.** It used to decline, or remove the animation for everyone, when the animation opened from the keyboard or ran often. It now says so beside the variant.
+- A closing backdrop stops catching the pointer as soon as it starts to leave.
+- Detect no longer reads a .NET project's `bin` and `obj` output as source.
+
 ## [0.30.2] - 2026-12-14
 
 ### Changed

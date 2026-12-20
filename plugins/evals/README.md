@@ -53,6 +53,15 @@ This repository converts
 `skills/plugin-eval/scripts/convert-evals-json.py <plugin-dir>` converts one plugin's `evals.json`
 cases into its `evals/` suite and removes the converted files.
 
+## Long-task measurement set
+
+[`long-tasks/`](long-tasks/README.md) holds four long agentic tasks with scripted pass checks and a
+stdlib Python runner around `claude -p`, for decisions `claude plugin eval` cannot host: an effort,
+prompt or model change measured on this fleet's own work. Each run records input, output and
+thinking tokens, the `/usage` figures, wall time, pass or fail, lead-agent waits on subagents, and
+which instruction files, plugins and skills loaded; `compare.py` pairs two arms and states the
+noise margin. `/evals:plugin-eval long-tasks` runs it, and its results stay in `.work/`.
+
 ## Shared grader matchers
 
 A `regex` or `tool_used` grader is static text in `case.yaml`, so the binary cannot call a helper

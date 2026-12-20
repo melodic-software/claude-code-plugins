@@ -3,15 +3,15 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { describe, it } from 'node:test';
 import { isDeepStrictEqual } from 'node:util';
-import { effectiveSettings } from '../../../src/kernel/config/defaults.mjs';
-import { mergeDefaults } from '../../../src/kernel/config/merge.mjs';
-import { ConfigError, createConfigParser } from '../../../src/kernel/config/model.mjs';
-import { bindRegistration, bindReload } from '../../../src/kernel/config/registration.mjs';
-import { classifyConfigDiff, planReload } from '../../../src/kernel/policy/config-diff.mjs';
-import { writeMustNameDatabase } from '../../../src/kernel/policy/engine.mjs';
-import { compileAllowList, isPattern } from '../../../src/kernel/policy/patterns.mjs';
+import { effectiveSettings } from '#src/kernel/config/defaults.mjs';
+import { mergeDefaults } from '#src/kernel/config/merge.mjs';
+import { ConfigError, createConfigParser } from '#src/kernel/config/model.mjs';
+import { bindRegistration, bindReload } from '#src/kernel/config/registration.mjs';
+import { classifyConfigDiff, planReload } from '#src/kernel/policy/config-diff.mjs';
+import { writeMustNameDatabase } from '#src/kernel/policy/engine.mjs';
+import { compileAllowList, isPattern } from '#src/kernel/policy/patterns.mjs';
 
-const schema = JSON.parse(readFileSync(new URL('../../../schemas/config.v1.schema.json', import.meta.url), 'utf8'));
+const schema = JSON.parse(readFileSync(new URL(import.meta.resolve('#schemas/config.v1.schema.json')), 'utf8'));
 const parse = createConfigParser(schema);
 /** The first problem the parser finds in a config, or undefined. */
 const validate = (config) => {

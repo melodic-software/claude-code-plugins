@@ -27,14 +27,17 @@ self="${0##*/}"
 remote="${1:-origin}"
 zero=0000000000000000000000000000000000000000
 hook_budget_ms=3000
+default_deadline_ms=1500
 budget_ms="${PRE_PUSH_BRANCH_CHECKS_DEADLINE_MS:-}"
 if [[ "$budget_ms" =~ ^[0-9]+$ ]]; then
   budget_ms=$((10#$budget_ms))
+  deadline_ms=$budget_ms
   budget_text="the ${budget_ms} ms deadline"
 else
   [[ -z "$budget_ms" ]] ||
     echo "$self: PRE_PUSH_BRANCH_CHECKS_DEADLINE_MS=$budget_ms is not a whole number of ms, so it is ignored." >&2
   budget_ms=$hook_budget_ms
+  deadline_ms=$default_deadline_ms
   budget_text="the ${budget_ms} ms hook budget"
 fi
 started="${EPOCHREALTIME:-}"
@@ -209,10 +212,11 @@ watchdog=""
 cleanup() {
   ((BASHPID == $$)) || return 0
   local p
-  for p in "${pids[@]}" "$watchdog"; do
+  for p in "${pids[@]}"; do
     [[ -z "$p" ]] || kill -TERM -- "-$p" 2>/dev/null
   done
-  wait
+  [[ -z "$watchdog" ]] || kill -KILL -- "-$watchdog" 2>/dev/null
+  wait 2>/dev/null
   rm -rf "$work"
   report_time
 }
@@ -249,7 +253,7 @@ for i in "${!names[@]}"; do
   pids[i]=$!
 done
 if [[ -n "$started" ]]; then
-  left=$((budget_ms - $(since_ms "$started")))
+  left=$((deadline_ms - $(since_ms "$started")))
   ((left > 0)) || left=0
   printf -v left '%d.%03d' $((left / 1000)) $((left % 1000))
   {
@@ -279,13 +283,13 @@ for i in "${!names[@]}"; do
       } >&2
       blocked=1
       ;;
-    over) echo "$self: ${names[i]} is left to CI (over $budget_text)." >&2 ;;
+    over) echo "$self: ${names[i]} is left to CI (over the $deadline_ms ms deadline)." >&2 ;;
     *) echo "$self: ${names[i]} could not run (exit $rc); left to CI." >&2 ;;
   esac
 done
 if [[ -n "$watchdog" ]]; then
-  kill -TERM -- "-$watchdog" 2>/dev/null
-  wait "$watchdog"
+  kill -KILL -- "-$watchdog" 2>/dev/null
+  wait "$watchdog" 2>/dev/null
   watchdog=""
 fi
 ((blocked == 0)) || echo "$self: commit the fixes above and push again." >&2

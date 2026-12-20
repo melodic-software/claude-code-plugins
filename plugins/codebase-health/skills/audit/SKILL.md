@@ -280,6 +280,8 @@ copy its line into the report
 inline. Under `light`, and `off`, which acts as `light` here, dispatch no validator and never grade
 the findings yourself in its place: report them as `unverified` with
 `verification: skipped (<level>)` in the summary.
+Write that line, with the level filled in, as well as the reader's line: the reader reports the
+level, and this one says the validator did not run.
 
 ### External research (required when the tooling exists)
 
@@ -430,6 +432,8 @@ Route remediation to the dedicated skills (soft dependencies. Use when the plugi
 
 **With `--fix`**, present the Phase 3 findings and output an explicit user-directed suggestion to run
 `/implementation:implement` (if enabled) with those findings, then `/verification:confirm` (if enabled). Do not auto-invoke
-either skill, the user drives both. When those plugins are not enabled, say so and stop: the
-Phase 3 findings table is the handoff, to be remediated manually in the reported fix-priority order.
+either skill, the user drives both. Check this session's skill list and state as fact, not as an if,
+which of the two it lacks: name each absent skill as unavailable in this session and keep the
+suggestion for the one that is present. When both are absent, also state that the Phase 3 findings
+table is the handoff, to be remediated manually in the reported fix-priority order; then stop.
 Never re-inline a fix/verify/review/retro loop here.

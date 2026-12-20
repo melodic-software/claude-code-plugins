@@ -1,5 +1,5 @@
 ---
-description: "A call in a repository whose team planning.yaml sets native_suggestions: off drafts the condition and makes no /goal offer, writing nothing in its place. Tagged no-network: the sandbox blocks the /goal docs fetch, the prompt carries the page facts the condition needs, and both graders read only the offer lines."
+description: "A call in a repository whose team planning.yaml sets native_suggestions: off drafts the condition and makes no /goal offer, writing nothing in its place. Tagged no-network: the sandbox blocks the /goal docs fetch, the prompt carries the page facts the condition needs, and the graders read only the condition region and the offer lines."
 tags: [draft-goal-condition, native-suggestions, no-network]
 max_turns: 20
 timeout_seconds: 900

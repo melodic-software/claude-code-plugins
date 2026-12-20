@@ -24,6 +24,7 @@ install directory.
 """
 
 import argparse
+import contextlib
 import hashlib
 import json
 import os
@@ -56,6 +57,10 @@ BUILD_FROM_SOURCE = frozenset(n.lower() for n in _CONFIG.get("build_from_source"
 BUILD_HINT = _CONFIG.get("build_hint")
 PIP_TIMEOUT_S = int(_CONFIG["pip_timeout_s"])
 STALE_PARTIAL_S = 2 * PIP_TIMEOUT_S
+UNUSED_SET_S = 7 * 24 * 3600
+USED_MARK = ".pydeps-used"
+SET_NAME = re.compile(r"[0-9a-f]{12}-[a-z0-9_]+(?:-[a-z0-9_]+)*")
+PARTIAL_NAME = re.compile(rf"{SET_NAME.pattern}\.partial-\d+")
 CHECK_LABEL = _CONFIG.get("check", {}).get("label", "Python packages")
 CHECK_TOOLS = dict(_CONFIG.get("check", {}).get("tools", {}))
 HANDED_OVER = re.sub(r"[^A-Z0-9]", "_", PLUGIN.upper()) + "_PYDEPS_INTERPRETER"
@@ -104,7 +109,8 @@ def data_dir(flag=None):
 
 def env_dir(data, requirements):
     """<data>/python/<first 12 hex of the lock's sha256>-<interpreter tag>: a new lock or a different Python
-    installs beside the old set instead of changing a directory a running session may be using."""
+    installs beside the old set instead of changing a directory a running session may be using. Each install and
+    run marks its set used; an install removes sibling sets no session has used for UNUSED_SET_S."""
     key = hashlib.sha256(Path(requirements).read_bytes()).hexdigest()[:12]
     return Path(data) / "python" / f"{key}-{sys.implementation.cache_tag}"
 
@@ -168,12 +174,14 @@ def repair_line(data):
     return shlex.join(cmd)
 
 
-def _drop_stale_partials(target):
+def _drop_stale_partials(target: Path) -> None:
     """A `.partial-*` sibling untouched for longer than any live install runs was left by a killed one."""
     if not target.parent.is_dir():
         return
     cutoff = time.time() - STALE_PARTIAL_S
-    for path in target.parent.glob(f"{target.name}.partial-*"):
+    for path in target.parent.iterdir():
+        if not PARTIAL_NAME.fullmatch(path.name):
+            continue
         try:
             if path.stat().st_mtime < cutoff:
                 shutil.rmtree(path, ignore_errors=True)
@@ -181,11 +189,46 @@ def _drop_stale_partials(target):
             pass
 
 
+def mark_used(target: Path) -> None:
+    """Record that a session is using the set, so a sibling install does not remove it as unused."""
+    with contextlib.suppress(OSError):
+        (target / USED_MARK).touch()
+
+
+def _last_used(path: Path) -> float:
+    """A set with no mark was installed by a version that never writes one and may still be in use: mark it now,
+    so it ages from first sight rather than from its install."""
+    mark = path / USED_MARK
+    if not mark.exists():
+        mark.touch()
+        return time.time()
+    return mark.stat().st_mtime
+
+
+def _drop_unused_sets(target: Path) -> None:
+    """Remove sibling sets no session has used for UNUSED_SET_S. A set is moved aside before it is deleted, so one
+    another process holds open (a locked file on Windows) stays whole and is tried again on a later install."""
+    cutoff = time.time() - UNUSED_SET_S
+    for path in target.parent.iterdir():
+        if path == target or not SET_NAME.fullmatch(path.name):
+            continue
+        try:
+            if _last_used(path) >= cutoff:
+                continue
+            retired = path.with_name(f"{path.name}.partial-{os.getpid()}")
+            os.rename(path, retired)
+        except OSError:
+            continue
+        shutil.rmtree(retired, ignore_errors=True)
+
+
 def install(data, requirements=REQUIREMENTS, probe=PROBE):
     """Install the hash-locked packages into env_dir unless it already loads. Returns 'ready' or 'installed';
     raises Broken with the reason."""
     target = env_dir(data, requirements)
     if target.is_dir() and loads(target, probe):
+        mark_used(target)
+        _drop_unused_sets(target)
         return "ready"
     target.parent.mkdir(parents=True, exist_ok=True)
     _drop_stale_partials(target)
@@ -204,6 +247,7 @@ def install(data, requirements=REQUIREMENTS, probe=PROBE):
                     "install",
                     "--require-hashes",
                     "--no-deps",
+                    "--no-cache-dir",
                     *(["--only-binary", ",".join(only_binary)] if only_binary else []),
                     "--no-input",
                     "--disable-pip-version-check",
@@ -239,6 +283,8 @@ def install(data, requirements=REQUIREMENTS, probe=PROBE):
         except OSError:
             if not (target.is_dir() and loads(target, probe)):
                 raise Broken(f"could not move the installed packages into {target}")
+        mark_used(target)
+        _drop_unused_sets(target)
         return "installed"
     finally:
         shutil.rmtree(partial, ignore_errors=True)
@@ -296,6 +342,7 @@ def run(data, script_args, requirements=REQUIREMENTS):
             "Claude Code session.\n"
         )
         return 2
+    mark_used(target)
     code = subprocess.run(
         [sys.executable, "-S", *script_args], env=_env(target)
     ).returncode

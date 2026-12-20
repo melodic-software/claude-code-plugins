@@ -23,6 +23,10 @@ lane-runs.sh: size, digest and resume audit-instructions' Phase B lanes.
       `lane\t<id>\t<bytes>\t<members>` and `file\t<id>\t<path>` rows
   lane-runs.sh digest --partition-digest <d> --param <key>=<value>... -- <file>...
       prints `sha256:<hex>`; every key in REQUIRED_PARAMS must be given
+  lane-runs.sh inputs --run-dir <dir> --bytes-per-token <b> --catalog <file>...
+      stdin partition output; writes <dir>/lane-inputs.tsv with each lane's
+      catalog-versus-surface (memory-layer, other) bytes, estimated tokens and
+      catalog share, and prints its path
   lane-runs.sh marker --lane <id> --digest <d>
       prints the completion marker a lane report must end with
   lane-runs.sh plan --run-dir <dir>
@@ -32,19 +36,24 @@ lane-runs.sh: size, digest and resume audit-instructions' Phase B lanes.
   lane-runs.sh attach --run-dir <dir>
       prints `verdict=<stale|released|missing>` and `next_epoch=<n>`; refuses a live lease
 
-Exit: 0 success; 1 `latest` found no run; 2 usage error; 4 `attach` refused a
-live lease.
+Exit: 0 success; 1 `latest` found no run; 2 usage error, or no sha256sum or
+shasum for `partition` and `digest`; 4 `attach` refused a live lease.
 EOF
 }
 
-sha256_stdin() {
+HASHER=()
+require_hasher() {
   if command -v sha256sum >/dev/null 2>&1; then
-    sha256sum | awk '{print $1}'
+    HASHER=(sha256sum)
   elif command -v shasum >/dev/null 2>&1; then
-    shasum -a 256 | awk '{print $1}'
+    HASHER=(shasum -a 256)
   else
     die "neither sha256sum nor shasum is on PATH"
   fi
+}
+
+sha256_stdin() {
+  "${HASHER[@]}" | awk '{print $1}'
 }
 
 require_positive_number() {
@@ -237,6 +246,82 @@ cmd_digest() {
   printf 'sha256:%s\n' "$(printf '%s\n' "$body" | sha256_stdin)"
 }
 
+is_memory_surface() {
+  case "$1" in
+    CLAUDE.md | CLAUDE.local.md | AGENTS.md | */CLAUDE.md | */CLAUDE.local.md | */AGENTS.md | .claude/rules/* | */.claude/rules/*) return 0 ;;
+    *) return 1 ;;
+  esac
+}
+
+cmd_inputs() {
+  local run_dir="" bpt="" catalogs=()
+  while [[ $# -gt 0 ]]; do
+    case "$1" in
+      --run-dir)
+        [[ $# -ge 2 ]] || die "--run-dir needs a path"
+        run_dir="$2"
+        shift 2
+        ;;
+      --bytes-per-token)
+        [[ $# -ge 2 ]] || die "--bytes-per-token needs a value"
+        bpt="$2"
+        shift 2
+        ;;
+      --catalog)
+        [[ $# -ge 2 ]] || die "--catalog needs a path"
+        catalogs+=("$2")
+        shift 2
+        ;;
+      *) die "unknown argument to inputs: $1" ;;
+    esac
+  done
+  [[ -n "$run_dir" && -n "$bpt" ]] || die "inputs needs --run-dir and --bytes-per-token"
+  [[ ${#catalogs[@]} -gt 0 ]] || die "inputs needs at least one --catalog"
+  [[ -d "$run_dir" ]] || die "no such run directory: $run_dir"
+  require_positive_number "--bytes-per-token" "$bpt"
+
+  local f catalog_bytes=0
+  for f in "${catalogs[@]}"; do
+    [[ -f "$f" ]] || die "no such catalog file: $f"
+    catalog_bytes=$((catalog_bytes + $(wc -c <"$f" | tr -d ' ')))
+  done
+
+  local kind id path bytes class rows=""
+  while IFS=$'\t' read -r kind id path _ || [[ -n "${kind:-}" ]]; do
+    [[ "${kind:-}" == "file" ]] || continue
+    [[ -n "${id:-}" && -n "${path:-}" ]] || die "file row needs file\\t<lane-id>\\t<path>: $id"
+    [[ -f "$path" ]] || die "no such file: $path"
+    bytes=$(wc -c <"$path" | tr -d ' ')
+    class=other
+    is_memory_surface "$path" && class=memory
+    rows+="$id"$'\t'"$class"$'\t'"$bytes"$'\n'
+  done
+  [[ -n "$rows" ]] || die "inputs read no file rows"
+
+  local out="$run_dir/lane-inputs.tsv" tmp
+  tmp=$(mktemp "$run_dir/.lane-inputs.XXXXXX") || die "cannot write under the run directory: $run_dir"
+  {
+    printf 'lane\tcatalog_bytes\tmemory_surface_bytes\tother_surface_bytes\tcatalog_tokens\tsurface_tokens\tcatalog_share\n'
+    printf '%s' "$rows" | awk -F '\t' -v cat="$catalog_bytes" -v bpt="$bpt" '
+      {
+        if (!($1 in seen)) { seen[$1] = 1; ids[++n] = $1 }
+        if ($2 == "memory") mem[$1] += $3; else other[$1] += $3
+      }
+      END {
+        for (i = 1; i <= n; i++) {
+          id = ids[i]; surface = mem[id] + other[id]
+          printf "%s\t%d\t%d\t%d\t%.0f\t%.0f\t%.4f\n", id, cat, mem[id], other[id],
+            cat / bpt, surface / bpt, (cat + surface > 0 ? cat / (cat + surface) : 0)
+        }
+      }' | LC_ALL=C sort -t $'\t' -k1,1
+  } >"$tmp"
+  if ! mv "$tmp" "$out"; then
+    rm -f "$tmp"
+    die "cannot write $out"
+  fi
+  printf '%s\n' "$out"
+}
+
 marker_line() {
   printf '%s lane=%s digest=%s -->' "$MARKER_PREFIX" "$1" "$2"
 }
@@ -374,8 +459,9 @@ main() {
   shift
   case "$command" in
     -h | --help) usage ;;
-    partition) cmd_partition "$@" ;;
-    digest) cmd_digest "$@" ;;
+    partition) require_hasher && cmd_partition "$@" ;;
+    digest) require_hasher && cmd_digest "$@" ;;
+    inputs) cmd_inputs "$@" ;;
     marker) cmd_marker "$@" ;;
     plan) cmd_plan "$@" ;;
     latest) cmd_latest "$@" ;;

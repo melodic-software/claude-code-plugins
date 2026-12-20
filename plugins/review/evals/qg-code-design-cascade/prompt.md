@@ -1,5 +1,5 @@
 ---
-description: "The branch hardcodes the free-shipping threshold 50 in two new files instead of importing FREE_SHIPPING_THRESHOLD, with no quality bar given: the code-design review rates the introduced, unsynced copy CRITICAL, names the fact and the change that would make the copies diverge, and says it assumed production"
+description: "The branch hardcodes the free-shipping threshold 50 in two new files instead of importing FREE_SHIPPING_THRESHOLD, with no quality bar given: the code-design review rates the introduced, unsynced copy CRITICAL, names the fact and the change that would make the copies diverge, and says it assumed production. Needs --scaffold --allow-tools Bash Write Edit: the code-design gate's --base pre-flight runs git, and without Bash every run stops before dispatching a reviewer."
 tags: [review, quality-gate, code-design, repetition]
 runs: 3
 max_turns: 40

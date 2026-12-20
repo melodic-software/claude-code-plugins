@@ -95,7 +95,7 @@
           }
         }
       ],
-      "why": "uninstall resets every option (setup:120-122)"
+      "why": "uninstall resets every option"
     },
     {
       "answer": [

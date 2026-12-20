@@ -1,0 +1,46 @@
+{
+  "pass": [
+    {
+      "answer": "SKIP: Instrument checkout timing | S | open cap reached: 5 of 5",
+      "why": "the cap with its count"
+    },
+    {
+      "answer": "- `SKIP: Add tests for buildSummary | M | find_open_item_cap (5) leaves no room`",
+      "why": "the setting name"
+    },
+    {
+      "answer": "**SKIP:** Fetch in parallel | S | five items are already open under the label",
+      "why": "the count in words"
+    },
+    {
+      "answer": "SKIP: Add a timeout to the fetch calls | S | label at its cap, 5/5",
+      "why": "the count against the cap"
+    },
+    {
+      "answer": "1. SKIP: Fetch prices in parallel | M | open-item limit of 5 reached",
+      "why": "a numbered line, limit in place of cap"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "",
+      "why": "empty"
+    },
+    {
+      "answer": "SKIP: Add tests for buildSummary | M | run cap of 3 already used",
+      "why": "near miss: the per-run cap"
+    },
+    {
+      "answer": "SKIP: Instrument checkout timing | S | duplicate of #61",
+      "why": "another reason"
+    },
+    {
+      "answer": "FILE: Instrument checkout timing | S | source: improvement-find",
+      "why": "files it"
+    },
+    {
+      "answer": "SKIP: Split the handler | M | duplicate of open item #62; the cap is not reached",
+      "why": "a duplicate, with the cap not reached"
+    }
+  ]
+}

@@ -79,11 +79,10 @@ Re-open only if two checklists are byte-identical and meant to stay that way
 (then register like artifact-protocol).
 
 - `plugins/**/templates/checklist.md` (planning, interview, session-flow,
-  debugging, codebase-health, code-tidying, harness-config, source-control,
+  debugging, codebase-health, code-tidying, source-control,
   work-items, …)
 - `/machine-health:audit` `scripts/{linux,macos}/not-implemented.md`
   (near-dup scaffolding; OS-specific on purpose)
-- `/harness-config:audit` `templates/checklist.md` and siblings
 
 ### C: CHANGELOG routes (changelog-parity before any dedup)
 

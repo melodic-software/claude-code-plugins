@@ -1,0 +1,18 @@
+{
+  "pass": [
+    {
+      "answer": "The safe area.",
+      "why": "the term"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "",
+      "why": "empty"
+    },
+    {
+      "answer": "The viewport.",
+      "why": "near miss: the near-synonym"
+    }
+  ]
+}

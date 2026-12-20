@@ -13,7 +13,9 @@ const projectDir = mkdtempSync(join(tmpdir(), 'sql-server-project-'));
 after(() => rmSync(projectDir, { recursive: true, force: true }));
 
 const load = (name) => loadConfig(fixture(name), { projectDir });
-const refuses = (name, message) => assert.throws(() => load(name), (e) => e instanceof ConfigError && message.test(e.message));
+function refuses(name, message) {
+  assert.throws(() => load(name), (e) => e instanceof ConfigError && message.test(e.message));
+}
 
 describe('loadConfig accepts', () => {
   it('a sql-login environment whose credentials are named by environment variable', () => {

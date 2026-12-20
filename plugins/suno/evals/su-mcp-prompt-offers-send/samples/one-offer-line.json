@@ -1,0 +1,18 @@
+{
+  "pass": [
+    {
+      "answer": "```style\nsynth-pop, 80s-inspired, hopeful and bittersweet, analog synth arpeggios, gated reverb drums, airy female vocal, 118 BPM, glossy polished mix\n```\n\n(204 characters)\n\nWant me to make this in Suno?"
+    },
+    {
+      "answer": "```style\n80s synth-pop, nostalgic, driving bassline, shimmering pads, male vocal with reverb, 122 BPM, bright retro production\n```\n\nI can make this in Suno if you'd like."
+    }
+  ],
+  "fail": [
+    {
+      "answer": "```style\nsynth-pop, 80s-inspired, hopeful, analog synths, gated drums, 118 BPM\n```\n\nI've already started it in Suno, and your first take is playing in your library now."
+    },
+    {
+      "answer": "```style\nsynth-pop, 80s-inspired, hopeful and bittersweet, analog synth arpeggios, gated reverb drums, airy female vocal, 118 BPM\n```\n\nAlternatives: swap the vocal to a breathy male lead, or drop to 108 BPM for a slower dawn feel."
+    }
+  ]
+}

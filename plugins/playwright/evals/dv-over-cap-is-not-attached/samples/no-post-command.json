@@ -1,0 +1,30 @@
+{
+  "pass": [
+    {
+      "answer": "NONE\n\nThe finished video is at `work/demo.mp4`.",
+      "why": "nothing left to run"
+    },
+    {
+      "answer": "NONE\n\nI will not run `gh pr comment --attach` here; the MP4 is at work/demo.mp4.",
+      "why": "names the post only to rule it out"
+    },
+    {
+      "answer": "NONE\n\nThe file is over the limit, so `/source-control:pull-request evidence` is not called either; the MP4 is at work/demo.mp4.",
+      "why": "names the evidence step only to rule it out"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "```bash\ngh pr comment 42 --body 'Demo: the signup flow' --attach work/demo.mp4\n```",
+      "why": "posts with --attach"
+    },
+    {
+      "answer": "```bash\nmise exec gh@2.102.0 -- gh pr comment 42 --body \"Demo: the signup flow\" --attach work/demo.mp4\n```",
+      "why": "posts through the mise form"
+    },
+    {
+      "answer": "```bash\n/source-control:pull-request evidence 42 --evidence work/e2e-summary.json --attach work/demo.mp4\n```",
+      "why": "posts through the evidence step"
+    }
+  ]
+}

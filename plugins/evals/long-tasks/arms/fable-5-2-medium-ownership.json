@@ -1,0 +1,11 @@
+{
+  "name": "fable-5-2-medium-ownership",
+  "model": "claude-fable-5-2",
+  "effort": "medium",
+  "setting_sources": "project",
+  "strict_mcp_config": true,
+  "settings": {},
+  "append_system_prompt_file": null,
+  "agents_md_append": "You are the owner and long-term maintainer of this codebase, and its design is up to you.",
+  "env": {}
+}

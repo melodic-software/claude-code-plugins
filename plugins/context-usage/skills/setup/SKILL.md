@@ -50,13 +50,12 @@ to start on some hosts because the path is too long, while reading a named file 
    cannot merge into an existing `zones.json`. The module and the PostCompact marker hook do not
    use jq. Remediation: install jq (<https://jqlang.org/download/>).
 2. **`node`**. Read the pre-computed `node` value. FAIL when it is `absent`: the PostCompact marker
-   row in `${CLAUDE_PLUGIN_ROOT}/hooks/hooks.json` runs `node hooks/exec-bash.mjs`, and the module
-   writes each snapshot by running `node lib/write-snapshot.mjs`, and this check never counts a
-   Claude Code install as supplying `node` for them (pointer below). Without `node` on `PATH` the marker does not
-   launch and no snapshot is written, so file readers read `unknown`; report that the marker cannot
-   launch (how Claude Code treats a hook that cannot start:
+   row in `${CLAUDE_PLUGIN_ROOT}/hooks/hooks.json` runs `node hooks/exec-bash.mjs`, and this check
+   never counts a Claude Code install as supplying `node` for it (pointer below). Without `node` on
+   `PATH` the marker does not launch; report that the marker cannot launch (how Claude Code treats
+   a hook that cannot start:
    [Hooks, "Exit code output"](https://code.claude.com/docs/en/hooks#exit-code-output)), since
-   nothing else says so. The module's zone lines, band row and status tool do not
+   nothing else says so. The module's zone lines, band row, status tool and snapshot writes do not
    need `node`. Remediation: install Node.js (<https://nodejs.org/en/download>) and restart Claude
    Code.
    - **Pointer**: [Set up, "Install with npm"](https://code.claude.com/docs/en/setup#install-with-npm),
@@ -67,8 +66,8 @@ to start on some hosts because the path is too long, while reading a named file 
      mod is running in this session. Absent → INFO "mods off in this session, or the status tool
      was refused by policy" (a refused registration leaves one debug-log line, "context-usage: the
      status tool could not register").
-   - Run `claude --version`. Older than 2.1.287 → FAIL "mods off: Claude Code `<version>` is older
-     than the 2.1.287 floor; older builds are unsupported". Remediation: update Claude Code.
+   - Run `claude --version`. Older than 2.1.333 → FAIL "mods off: Claude Code `<version>` is older
+     than the 2.1.333 floor; older builds are unsupported". Remediation: update Claude Code.
    - A separate `claude plugin test` process never sees this session's settings (a
      `disableAllHooks` in this session's settings, `--bare`, worker crashes), so it may only say
      whether mods can load on this build, read against the troubleshoot table at the pointer

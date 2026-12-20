@@ -6,8 +6,11 @@ import {
   commitCount,
   createdProcedures,
   moduleTransactionControl,
+  potentialServerTriggerEvents,
   SCRIPT_RULES,
+  SERVER_TRIGGER_EVENTS,
   splitScript,
+  validateServerTriggerEvents,
 } from '../../../src/features/scripts/statement.mjs';
 
 
@@ -93,9 +96,9 @@ describe('splitScript refuses', () => {
     splitRefusal('SELECT "open', 'script-unterminated');
     splitRefusal('SELECT 1 /* outer /* inner */ still open', 'script-unterminated');
   });
-  it('a leading byte order mark', () => splitRefusal('﻿SELECT 1', 'script-bom'));
+  it('a leading byte order mark', () => splitRefusal('\ufeffSELECT 1', 'script-bom'));
   it('a Unicode bidirectional control character in a comment or a string literal (CVE-2021-42574)', () => {
-    for (const control of ['‮', '⁦', '‏', '؜']) {
+    for (const control of ['\u202e', '\u2066', '\u200f', '\u061c']) {
       splitRefusal(`SELECT 1; -- ${control} note\nDELETE FROM dbo.t`, 'script-bidi-control');
       splitRefusal(`SELECT N'${control}x'`, 'script-bidi-control');
     }
@@ -109,7 +112,7 @@ describe('splitScript refuses', () => {
 describe('whole-script refusals', () => {
   it('carry batch 0', () => {
     for (const [text, maxBytes] of [
-      ['﻿SELECT 1', MAX],
+      ['\ufeffSELECT 1', MAX],
       ["SELECT N'\ud800'", MAX],
       ['SELECT 1', 2],
       ['-- note\n', MAX],
@@ -821,5 +824,123 @@ describe('what the runner reads from accepted batches', () => {
     assert.equal(moduleTransactionControl('CREATE PROCEDURE dbo.p AS DECLARE @rc int; EXEC @rc = other_db..q'), 'a cross-database call');
     assert.equal(moduleTransactionControl('CREATE TRIGGER dbo.tr ON dbo.t AFTER UPDATE AS EXECUTE [other_db].[dbo].[q]'), 'a cross-database call');
     assert.equal(moduleTransactionControl('CREATE TRIGGER dbo.tr ON dbo.t AFTER UPDATE AS SELECT a FROM other_db.dbo.t'), undefined);
+  });
+});
+
+describe('server trigger event validation and matching', () => {
+  it('models the 30 atomic server trigger events and rejects missing, grouped, broad or unknown events', () => {
+    assert.equal(SERVER_TRIGGER_EVENTS.length, 30);
+    assert.deepEqual(validateServerTriggerEvents(SERVER_TRIGGER_EVENTS.map((typeDesc) => ({ typeDesc, eventGroupType: null }))), {
+      ok: true,
+      events: [...SERVER_TRIGGER_EVENTS].sort(),
+    });
+    assert.deepEqual(validateServerTriggerEvents([{ typeDesc: ' grant_database ', eventGroupType: null }]), {
+      ok: true,
+      events: ['GRANT_DATABASE'],
+    });
+    for (const [label, events, reasonPattern] of [
+      ['empty rows', [], /no event rows/],
+      ['null type_desc', [{ typeDesc: null, eventGroupType: null }], /missing event type/],
+      ['blank type_desc', [{ typeDesc: '  ', eventGroupType: null }], /missing event type/],
+      ['non-null event_group_type', [{ typeDesc: 'CREATE_TABLE', eventGroupType: 10018 }], /event group 10018/],
+      ['DDL_DATABASE_LEVEL_EVENTS', [{ typeDesc: 'DDL_DATABASE_LEVEL_EVENTS', eventGroupType: null }], /unmodeled event DDL_DATABASE_LEVEL_EVENTS/],
+      ['DDL_SERVER_LEVEL_EVENTS', [{ typeDesc: 'DDL_SERVER_LEVEL_EVENTS', eventGroupType: null }], /unmodeled event DDL_SERVER_LEVEL_EVENTS/],
+      ['DDL_EVENTS', [{ typeDesc: 'DDL_EVENTS', eventGroupType: null }], /unmodeled event DDL_EVENTS/],
+      ['LOGON', [{ typeDesc: 'LOGON', eventGroupType: null }], /unmodeled event LOGON/],
+      ['unmodeled atomic event CREATE_TABLE', [{ typeDesc: 'CREATE_TABLE', eventGroupType: null }], /unmodeled event CREATE_TABLE/],
+      [
+        'mixed valid and invalid event',
+        [
+          { typeDesc: 'GRANT_DATABASE', eventGroupType: null },
+          { typeDesc: 'DROP_ROLE_MEMBER', eventGroupType: null },
+        ],
+        /unmodeled event DROP_ROLE_MEMBER/,
+      ],
+    ]) {
+      const verdict = validateServerTriggerEvents(events);
+      assert.equal(verdict.ok, false, label);
+      assert.match(verdict.reason, reasonPattern, label);
+    }
+  });
+
+  it('matches no modeled event on routine DDL and DML, ignoring comments, strings and delimited identifiers', () => {
+    const routine = [
+      'CREATE OR ALTER PROCEDURE dbo.usp_sync (@database sysname, @login sysname, @audit int) AS BEGIN SET NOCOUNT ON; UPDATE dbo.t SET a = 1; END;',
+      'CREATE OR ALTER FUNCTION dbo.fn_x (@a int) RETURNS int AS BEGIN RETURN @a; END;',
+      'CREATE TABLE dbo.t (id int NOT NULL, [grant] bit, [login] nvarchar(50), [database] sysname, [credential] nvarchar(50));',
+      'CREATE NONCLUSTERED INDEX ix_t ON dbo.t (id);',
+      "CREATE TRIGGER dbo.tr_t ON dbo.t AFTER INSERT AS INSERT INTO dbo.log (msg) VALUES ('GRANT SELECT; ALTER ROLE x ADD MEMBER y');",
+      'INSERT INTO dbo.t (id) VALUES (1); UPDATE dbo.t SET id = 2; DELETE FROM dbo.t WHERE id = 2; SELECT 1;',
+      'CREATE USER u WITHOUT LOGIN; ALTER USER u WITH LOGIN = l;',
+      'ALTER ROLE db_owner DROP MEMBER u; ALTER ROLE db_owner WITH NAME = r2;',
+      "SELECT 'CREATE LOGIN x; DROP DATABASE y; REVOKE ALL; DENY SELECT' AS sql_text -- GRANT ALL\n/* ALTER SERVER ROLE sysadmin ADD MEMBER u; EXEC sp_addrolemember */",
+      'SELECT [GRANT], "DENY", [REVOKE], [ALTER] FROM dbo.t;',
+    ];
+    for (const sql of routine) {
+      const res = potentialServerTriggerEvents(sql);
+      assert.equal(res.unreadable, false, sql);
+      assert.deepEqual([...res.events], [], sql);
+    }
+  });
+
+  it('conservatively matches every modeled statement, comment-separated keyword and legacy system procedure', () => {
+    const cases = [
+      ['CREATE DATABASE app2;', ['CREATE_DATABASE']],
+      ['CREATE /* c */ OR /* c */ ALTER DATABASE app2;', ['CREATE_DATABASE', 'ALTER_DATABASE']],
+      ['ALTER DATABASE app2 SET RECOVERY FULL;', ['ALTER_DATABASE']],
+      ['DROP DATABASE IF EXISTS app2;', ['DROP_DATABASE']],
+      ["CREATE LOGIN l WITH PASSWORD = N'p';", ['CREATE_LOGIN']],
+      ['ALTER LOGIN l ENABLE;', ['ALTER_LOGIN']],
+      ['DROP LOGIN l;', ['DROP_LOGIN']],
+      ['CREATE SERVER ROLE sr;', ['CREATE_SERVER_ROLE']],
+      ['ALTER SERVER ROLE sr ADD MEMBER l;', ['ALTER_SERVER_ROLE', 'ADD_SERVER_ROLE_MEMBER', 'DROP_SERVER_ROLE_MEMBER']],
+      ['ALTER SERVER ROLE sr DROP MEMBER l;', ['ALTER_SERVER_ROLE', 'ADD_SERVER_ROLE_MEMBER', 'DROP_SERVER_ROLE_MEMBER']],
+      ['DROP SERVER ROLE sr;', ['DROP_SERVER_ROLE']],
+      ["CREATE CREDENTIAL c WITH IDENTITY = N'i';", ['CREATE_CREDENTIAL']],
+      ["CREATE DATABASE SCOPED CREDENTIAL c WITH IDENTITY = N'i';", ['CREATE_CREDENTIAL']],
+      ["CREATE SERVER AUDIT a TO FILE (FILEPATH = N'/tmp');", ['CREATE_SERVER_AUDIT']],
+      ['ALTER SERVER AUDIT a WITH (STATE = ON);', ['ALTER_SERVER_AUDIT']],
+      ['DROP SERVER AUDIT a;', ['DROP_SERVER_AUDIT']],
+      ['CREATE SERVER AUDIT SPECIFICATION s FOR SERVER AUDIT a;', ['CREATE_SERVER_AUDIT_SPECIFICATION']],
+      ['ALTER SERVER AUDIT SPECIFICATION s WITH (STATE = ON);', ['ALTER_SERVER_AUDIT_SPECIFICATION']],
+      ['DROP SERVER AUDIT SPECIFICATION s;', ['DROP_SERVER_AUDIT_SPECIFICATION']],
+      ['CREATE DATABASE AUDIT SPECIFICATION s FOR SERVER AUDIT a;', ['CREATE_DATABASE_AUDIT_SPECIFICATION']],
+      ['ALTER DATABASE AUDIT SPECIFICATION s WITH (STATE = ON);', ['ALTER_DATABASE_AUDIT_SPECIFICATION']],
+      ['DROP DATABASE AUDIT SPECIFICATION s;', ['DROP_DATABASE_AUDIT_SPECIFICATION']],
+      ['CREATE EVENT SESSION e ON SERVER ADD EVENT sqlserver.sql_batch_completed;', ['CREATE_EVENT_SESSION']],
+      ['ALTER EVENT SESSION e ON SERVER STATE = START;', ['ALTER_EVENT_SESSION']],
+      ['DROP EVENT SESSION e ON SERVER;', ['DROP_EVENT_SESSION']],
+      ['GRANT SELECT ON dbo.t TO app_user;', ['GRANT_SERVER', 'GRANT_DATABASE']],
+      ['REVOKE SELECT ON dbo.t FROM app_user;', ['REVOKE_SERVER', 'REVOKE_DATABASE']],
+      ['DENY SELECT ON dbo.t TO app_user;', ['DENY_SERVER', 'GRANT_DATABASE']],
+      ['ALTER /* c */ ROLE [db_owner] ADD MEMBER [app_user];', ['ADD_ROLE_MEMBER']],
+      ["EXEC [sys].[sp_addrolemember ] N'db_owner', N'app_user';", ['ADD_ROLE_MEMBER']],
+      ["CREATE PROCEDURE dbo.p AS sp_addrolemember N'db_owner', N'app_user';", ['ADD_ROLE_MEMBER']],
+      ["EXEC dbo.sp_addsrvrolemember N'l', N'sysadmin';", ['ADD_SERVER_ROLE_MEMBER']],
+      ["EXEC sys.sp_dropsrvrolemember N'l', N'sysadmin';", ['DROP_SERVER_ROLE_MEMBER']],
+    ];
+    for (const [sql, expected] of cases) {
+      const res = potentialServerTriggerEvents(sql);
+      assert.equal(res.unreadable, false, sql);
+      assert.deepEqual([...res.events].sort(), [...expected].sort(), sql);
+    }
+  });
+
+  it('fails closed when tokenization refuses malformed SQL or non-string input', () => {
+    for (const bad of [null, undefined, "SELECT 'unterminated", 'SELECT /* open']) {
+      assert.deepEqual(potentialServerTriggerEvents(bad), { unreadable: true }, String(bad));
+    }
+  });
+
+  it('keeps existing BATCH_RULES behavior unchanged when server triggers are checked at runtime', () => {
+    for (const sql of [
+      'GRANT SELECT ON dbo.t TO app_user;',
+      'REVOKE SELECT ON dbo.t FROM app_user;',
+      'DENY SELECT ON dbo.t TO app_user;',
+      'ALTER ROLE db_datareader ADD MEMBER app_user;',
+    ]) {
+      assert.equal(check(sql).ok, true, sql);
+    }
+    assert.equal(check('CREATE DATABASE AUDIT SPECIFICATION s FOR SERVER AUDIT a;').rule, 'not-in-transaction');
   });
 });

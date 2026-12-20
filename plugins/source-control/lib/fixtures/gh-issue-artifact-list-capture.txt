@@ -1,0 +1,6 @@
+captured 2026-11-27 from gh v2.105.0 (cli/cli@v2.105.0):
+- gh-issue-artifact-list.json: `gh issue artifact list <issue> --json ...` export shape
+  from cli/cli@v2.105.0 pkg/cmd/issue/artifact/client/types.go (Artifact.ExportData:
+  integer number, camelCase fields). Copied verbatim from
+  plugins/work-items/tools/work-item-tracker/adapters/github/fixtures/gh-artifact-list.json.
+  The gh stub in gh-artifacts.test.sh projects it to the requested --json fields, as gh does.

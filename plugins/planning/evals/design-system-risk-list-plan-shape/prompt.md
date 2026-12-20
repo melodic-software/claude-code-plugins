@@ -1,5 +1,5 @@
 ---
-description: "System-scope design on a production Brief with two quality requirements and no stated peak load: design-threads.md records a Risks thread whose rows use /planning:plan's risk-table columns (Risk | Likelihood | Impact | Mitigation), each Likelihood and Impact Low, Med or High and each mitigation a decision, check or phase"
+description: "System-scope design on a production Brief with two quality requirements and no stated peak load: design-threads.md records a Risks thread whose rows use /planning:plan's risk-table columns (Risk | Likelihood | Impact | Mitigation), each Likelihood and Impact Low, Med or High, with no mitigation that is only generic advice. risks-judge (llm) keeps the points no other grader covers."
 tags: [design, system-scope, risks, scaffold, no-network]
 runs: 3
 max_turns: 30

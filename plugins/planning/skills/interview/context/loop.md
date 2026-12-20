@@ -3,6 +3,7 @@
 ## Contents
 
 - [Step 1. Survey before you ask](#step-1-survey-before-you-ask)
+- [Ledger claim](#ledger-claim)
 - [Engineering defaults: standards, intent, quality requirements](#engineering-defaults-standards-intent-quality-requirements)
 - [Step 1.5. Auto-detect: gap analysis without asking](#step-15-auto-detect-gap-analysis-without-asking)
 - [Step 2. Drive the decision tree](#step-2-drive-the-decision-tree)
@@ -30,10 +31,20 @@ Classify the domain from what the survey shows before anything Brief-related. Th
 
 Survey output is a one-paragraph summary in your reply: "Here is what I see in the repo about this task." Then transition to Step 1.5 (auto-detect) or Step 2 (Q&A loop), per the action.
 
+## Ledger claim
+
+SKILL.md "Emit checklist" `round.sh init` exits non-zero. Exit 1: another session owns the ledger,
+stdout `owner=<host>|<session>|<started> same-host=<yes|no> age-min=<n>`. Owner live in ListAgents,
+or `age-min` under 120 on either host: defer in one line naming host and session, saying "take it
+over" runs `--takeover`. Otherwise run `--takeover`. Exit 2: name the error in one line.
+
 ## Engineering defaults: standards, intent, quality requirements
 
 Engineering sessions only; a general session and the `scope` action skip this section. Each rule
 names the stumble it answers.
+
+**Resume.** On resuming a prior Brief, resolve the surface again through `<plugin-root>` and run
+`round.sh --dir '<memory_dir>/<topic-slug>/interview-surface' doctor --ledger <ledger>`.
 
 **Under `ask_when: stop-list`** (the interactive terminal lane; unattended and `lock` runs keep
 their own rules below), once the quality bar is stated, the questions this section and round 1
@@ -437,7 +448,7 @@ The rule is also surface-agnostic: it reads the register, so it does not care wh
 The ladder, in order:
 
 1. **Facts stay facts.** Resolve from the environment exactly as always; this path changes nothing about the self-answer gate, except that a fact behind access the run lacks is `blocked` and named, never offered or waited on ("Self-answer gate").
-2. **Codebase-resolvable or unambiguous-conventional decisions** resolve as they would interactively. Record the row `answered` with the basis in the resolution field, marked `auto-resolved (unattended)`, and end its answer, before any tag tail, with `; decided-by: agent`; the confirmation recap gives each its own Decided line ([`confirm.md`](confirm.md) "The confirmation's parts, in order", part 3). The `auto-resolved (unattended)` marker belongs to this path only: an attended `ask_when: stop-list` row takes the resolution shape of SKILL.md's first Gate. `- Q4 | answered | round 2 | Retry ceiling? | auto-resolved (unattended): 3, the sender's current config value; decided-by: agent; topic:: retry ceiling`.
+2. **Codebase-resolvable or unambiguous-conventional decisions** resolve as they would interactively. Record the row `answered` with the basis in the resolution field, marked `auto-resolved (unattended)`, and end its answer, before any tag tail, with `; decided-by: agent`; the confirmation recap gives each its own Decided line ([`confirm.md`](confirm.md) "The confirmation's parts, in order", part 3). The `auto-resolved (unattended)` marker belongs to this path only: an attended `ask_when: stop-list` row's resolution reads `<answer> (<fact>, <source>); decided-by: agent; topic:: <topic>`. `- Q4 | answered | round 2 | Retry ceiling? | auto-resolved (unattended): 3, the sender's current config value; decided-by: agent; topic:: retry ceiling`.
 3. **A decision that is genuinely the user's**, with real tradeoffs and no codebase answer, is never assumed, because the user owns decisions. Record the row `blocked`, write the question into the Brief's `### Deferred questions` led by its `Q<N>` id and tagged **arbiter: USER-RESERVED**, and name it as a blocker in the run's output.
 4. **Never idle-wait.** A run with nobody to answer stops on its blockers rather than holding the lane.
 5. **The confirmation gate cannot be satisfied unattended.** Report the contract as unconfirmed with its blocker list; absence of objection is not confirmation.

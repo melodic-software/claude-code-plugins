@@ -45,11 +45,12 @@ html_title() {
 }
 
 bundle_link() {
-  local origin="$1" path="$2" idx="$WORK/bundle-${#BUNDLES_K[@]}.txt" u p v
+  local origin="$1" path="$2" idx="$WORK/bundle-${#BUNDLES_K[@]}.txt" u p v G_IN_HAND="$G_IN_HAND"
   B_LINK=""
   if ! map_get BUNDLES "$origin" v; then
     v=none
-    http_get "$origin/llms.txt" "$idx" "" "" ""
+    G_IN_HAND=1
+    http_get_patient "$origin/llms.txt" "$idx" "" "" ""
     if [[ $H_RC -eq 0 && "$H_STATUS" =~ ^2[0-9][0-9]$ && "$H_CTYPE_LC" =~ $MD_OR_TEXT_CTYPE && -s "$idx" &&
       "$(landed "$origin/llms.txt" "$H_EFF")" == same ]]; then
       v="$idx"
@@ -275,6 +276,7 @@ generic_read() {
   elif [[ "$H_STATUS" =~ ^2[0-9][0-9]$ && "$H_CTYPE_LC" =~ $HTML_CTYPE && -s "$dest.part" ]]; then
     mv "$dest.part" "$html"
     html_status="$H_STATUS" html_ctype="$H_CTYPE" html_val="$(dc_validators_or_none text/markdown "$url")" html_date="$H_DATE"
+    G_IN_HAND=1
   else
     G_REASON="http-${H_STATUS:-unknown}"
     [[ ! "$H_STATUS" =~ ^2[0-9][0-9]$ ]] || G_REASON="unexpected-content-type"

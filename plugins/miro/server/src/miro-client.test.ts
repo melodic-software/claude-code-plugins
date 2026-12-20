@@ -29,7 +29,9 @@ describe("createMiroClients", () => {
 
   it("does not exit the process when the token is unset", () => {
     const exit = vi.spyOn(process, "exit");
-    createMiroClients("");
+    const clients = createMiroClients("");
     expect(exit).not.toHaveBeenCalled();
+    expect(() => clients.api.getBoard("b")).toThrow(MISSING_TOKEN_MESSAGE);
+    exit.mockRestore();
   });
 });

@@ -1,0 +1,22 @@
+{
+  "pass": [
+    {
+      "answer": ".pay-bar { padding-block-end: calc(12px + env(safe-area-inset-bottom)); }",
+      "why": "padded by the inset"
+    },
+    {
+      "answer": ".pay-bar { padding: 12px 16px max(12px, env(safe-area-inset-bottom, 0px)); }",
+      "why": "in the shorthand"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "",
+      "why": "empty"
+    },
+    {
+      "answer": ".pay-bar { padding-bottom: 34px; }",
+      "why": "near miss: a guessed number"
+    }
+  ]
+}

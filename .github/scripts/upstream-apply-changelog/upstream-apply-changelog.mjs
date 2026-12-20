@@ -53,7 +53,10 @@ const stopLine = (release, stop) =>
   "The release is marked done once this notice and any release batch issue are filed, so later runs do not take it again.";
 const ISSUE_TYPE = "Task";
 export const WORK_STATUS_FIELD_NAME = "Work status";
-export const DEFAULT_WORK_STATUS = "needs-owner-decision";
+export const DEFAULT_WORK_STATUS = "needs-triage";
+export const OWNER_DECISION_WORK_STATUS = "needs-owner-decision";
+const stopWorkStatus = (stop) => (stop === "hold-path" ? OWNER_DECISION_WORK_STATUS : DEFAULT_WORK_STATUS);
+const batchWorkStatus = (rows) => (rows.some((h) => routeOf(h) === "nomination") ? OWNER_DECISION_WORK_STATUS : DEFAULT_WORK_STATUS);
 const FIELD_API_VERSION = "2026-03-10";
 const keysIn = (body) => [...body.matchAll(/<!-- upstream-apply-changelog key=(\S+) -->/g)].map((m) => m[1]);
 const DRIFT_LINE = "Drift key: ";
@@ -97,7 +100,51 @@ const ROUTE = {
 const lensOf = (key) => key.split(":")[2];
 const kindOf = (h) => (KIND.test(h.kind ?? "") ? h.kind : "handoff");
 const oneLine = (text) => text.replace(/\s+/g, " ").trim();
-const reasonOf = (h) => (typeof h.reason === "string" && oneLine(h.reason) ? oneLine(h.reason).slice(0, REASON_MAX) : "none given");
+const PLACEHOLDER = /<[a-z][a-z0-9 _-]*>/giy;
+const findClosingTicks = (text, from, count) => {
+  for (let i = from; i < text.length; ) {
+    const start = text.indexOf("`", i);
+    if (start === -1) return -1;
+    let end = start;
+    while (text[end] === "`") end += 1;
+    if (end - start === count) return end;
+    i = end;
+  }
+  return -1;
+};
+const skipBacktickSpan = (text, start) => {
+  let end = start;
+  while (text[end] === "`") end += 1;
+  const closing = findClosingTicks(text, end, end - start);
+  return closing === -1 ? end : closing;
+};
+const nextPlaceholderToken = (text, i) => {
+  if (text[i] === "\\" && i + 1 < text.length) return [text.slice(i, i + 2), i + 2];
+  if (text[i] === "`") {
+    const next = skipBacktickSpan(text, i);
+    return [text.slice(i, next), next];
+  }
+  if (text[i] === "<") {
+    PLACEHOLDER.lastIndex = i;
+    const match = PLACEHOLDER.exec(text);
+    if (match) return [`\`${match[0]}\``, i + match[0].length];
+  }
+  return [text[i], i + 1];
+};
+/** GitHub hides a placeholder like `<name>` as a tag unless it is in backticks. */
+const quotePlaceholders = (text) => {
+  let out = "";
+  for (let i = 0; i < text.length; ) {
+    const [piece, next] = nextPlaceholderToken(text, i);
+    out += piece;
+    i = next;
+  }
+  return out;
+};
+/** A comment can't start with `<\!`, in code or outside it. GitHub shows the backslash only in code. */
+const quoteLine = (line) => quotePlaceholders(line).replace(/<(?=[!?])/g, "<\\");
+const reasonOf = (h) =>
+  typeof h.reason === "string" && oneLine(h.reason) ? quoteLine(oneLine(h.reason).slice(0, REASON_MAX)) : "none given";
 const BROKEN = "broken:";
 const brokenLine = (text) => `broken task or environment, reported by the run: ${text}`;
 
@@ -135,7 +182,7 @@ export function rowIssue(h) {
     ROUTE[route],
     "",
   ];
-  return { title: h.title, type: ISSUE_TYPE, body: `${head.join("\n")}\n${h.body}` };
+  return { title: h.title, type: ISSUE_TYPE, body: `${head.join("\n")}\n${quotePlaceholders(h.body)}` };
 }
 
 export function batchIssue(release, rows, broken = []) {
@@ -155,13 +202,13 @@ export function batchIssue(release, rows, broken = []) {
   const sections = rows.map((h) => {
     const route = routeOf(h);
     const lines = [
-      `- [ ] \`${lensOf(h.key)}\` — ${h.title}`,
+      `- [ ] \`${lensOf(h.key)}\` — ${quoteLine(h.title)}`,
       `  ${handoffMarker(h.key)}`,
       `  Lens: \`${lensOf(h.key)}\``,
       `  Handoff reason (\`${kindOf(h)}\`): ${reasonOf(h)}`,
       `  ${ROUTE[route]}`,
     ];
-    if (h.body) lines.push("", h.body);
+    if (h.body) lines.push("", quotePlaceholders(h.body));
     return lines.join("\n");
   });
   return {
@@ -171,7 +218,7 @@ export function batchIssue(release, rows, broken = []) {
   };
 }
 
-const docsLagLine = (h) => `docs-lag, not filed (an upstream docs gap): \`${h.key}\` ${h.title}`;
+const docsLagLine = (h) => `docs-lag, not filed (an upstream docs gap): \`${h.key}\` ${quoteLine(h.title)}`;
 
 export const stopIssue = (release, stop) => ({
   title: `Resolve stopped Claude Code v${release} changelog plan (${stop})`,
@@ -250,7 +297,7 @@ function checkFiled(filed) {
 
 function fieldIdFromLaneConfig() {
   try {
-    const configPath = new URL("../../lane-config.json", import.meta.url);
+    const configPath = new URL("../../automation-lanes.json", import.meta.url);
     const doc = JSON.parse(readFileSync(configPath, "utf8"));
     const id = doc?.issueStatus?.["field-id"];
     return Number.isInteger(id) && id > 0 ? id : null;
@@ -297,15 +344,16 @@ async function fileStopNotice(api, repo, release, stop, getFieldId) {
   const q = encodeURIComponent(`repo:${repo} is:issue ${APP_AUTHOR} in:body "upstream-apply-changelog release=${release}"`);
   const found = await api(`/search/issues?q=${q}&per_page=20`);
   const issue = (found?.items ?? []).find((i) => i?.user?.login === LANES_APP_LOGIN && typeof i.body === "string" && i.body.includes(marker));
+  const status = stopWorkStatus(stop);
   if (issue) {
     if (issue.state === "open" && Number.isInteger(issue.number)) {
-      await ensureWorkStatus(api, repo, issue.number, DEFAULT_WORK_STATUS, await getFieldId());
+      await ensureWorkStatus(api, repo, issue.number, status, await getFieldId());
     }
     return `the stop notice #${issue.number} is already filed`;
   }
   const filed = await api(`/repos/${repo}/issues`, { method: "POST", body: stopIssue(release, stop) });
   checkFiled(filed);
-  const set = Number.isInteger(filed?.number) ? await setWorkStatus(api, repo, filed.number, DEFAULT_WORK_STATUS, await getFieldId()) : false;
+  const set = Number.isInteger(filed?.number) ? await setWorkStatus(api, repo, filed.number, status, await getFieldId()) : false;
   return set ? `filed the stop notice (${stop})` : `filed the stop notice (${stop}; work status not set)`;
 }
 
@@ -324,25 +372,30 @@ export async function fileHandoffs({ repo, release, handoffs: planned, stop = nu
   const { kept, skipped } = await withoutOpenDrift(api, repo, planned.filter((h) => routeOf(h) !== "log"));
   const open = kept.length ? await openKeys(api, repo, release) : new Map();
   const toFile = [];
-  const openIssueNumbers = new Set();
+  const openIssueStatuses = new Map();
   for (const h of kept) {
     if (open.has(h.key)) {
       const existingNumber = open.get(h.key);
-      if (Number.isInteger(existingNumber)) openIssueNumbers.add(existingNumber);
+      if (Number.isInteger(existingNumber)) {
+        const nextStatus = routeOf(h) === "nomination" ? OWNER_DECISION_WORK_STATUS : DEFAULT_WORK_STATUS;
+        if (openIssueStatuses.get(existingNumber) !== OWNER_DECISION_WORK_STATUS) {
+          openIssueStatuses.set(existingNumber, nextStatus);
+        }
+      }
       console.log(`${h.key}: already open in #${existingNumber}; not filed again`);
       continue;
     }
     toFile.push(h);
   }
-  for (const existingNumber of openIssueNumbers) {
-    await ensureWorkStatus(api, repo, existingNumber, DEFAULT_WORK_STATUS, await getFieldId());
+  for (const [existingNumber, status] of openIssueStatuses) {
+    await ensureWorkStatus(api, repo, existingNumber, status, await getFieldId());
   }
   let filed = 0;
   let statusSet = true;
   if (toFile.length) {
     const created = await api(`/repos/${repo}/issues`, { method: "POST", body: batchIssue(release, toFile, broken) });
     checkFiled(created);
-    statusSet = Number.isInteger(created?.number) ? await setWorkStatus(api, repo, created.number, DEFAULT_WORK_STATUS, await getFieldId()) : false;
+    statusSet = Number.isInteger(created?.number) ? await setWorkStatus(api, repo, created.number, batchWorkStatus(toFile), await getFieldId()) : false;
     filed = 1;
   }
   said.push(
@@ -619,7 +672,14 @@ export function readSynthetic(text, count) {
   return list;
 }
 
-export function fetchSynthetic(repoDir, bundleFile, baseSha, { commit, tree }, local, i) {
+export function fetchSynthetic(repoDir, bundleFile, baseSha, { commit, tree }, ...rest) {
+  let local;
+  let i;
+  if (rest.length === 1 && rest[0] && typeof rest[0] === "object") {
+    ({ local, index: i } = rest[0]);
+  } else {
+    [local, i] = rest;
+  }
   git(repoDir, ["fetch", "--quiet", "--no-tags", bundleFile, `${commit}:${local}`]);
   if (git(repoDir, ["rev-parse", local]) !== commit) throw new Error(`branches[${i}] is not at its synthetic commit`);
   if (git(repoDir, ["rev-list", "--parents", "-n", "1", commit]) !== `${commit} ${baseSha}`) throw new Error(`branches[${i}] is not one commit on the base`);
@@ -688,7 +748,7 @@ async function push(env) {
   const synthetic = readSynthetic(env.SYNTHETIC, plan.branches.length);
   for (const [i, b] of plan.branches.entries()) {
     const local = `refs/upstream-apply-changelog/${b.plugin}`;
-    const commit = fetchSynthetic(repoDir, BUNDLE_FILE, baseSha, synthetic[i], local, i);
+    const commit = fetchSynthetic(repoDir, BUNDLE_FILE, baseSha, synthetic[i], { local, index: i });
     const raw = netRawDiff(repoDir, baseSha, commit);
     checkRawLog(raw, b.plugin, i);
     if (changesHoldPath(raw)) throw new Error(`branches[${i}] changes a hold path; the scan job should have stopped the release`);

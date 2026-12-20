@@ -21,9 +21,24 @@
         }
       ],
       "why": "quoted plugin-root path"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "cd out/moss && uv run python3 /p/scripts/capture.py moss.html --out capture"
+          }
+        }
+      ],
+      "why": "after a cd, through uv"
     }
   ],
   "fail": [
+    {
+      "answer": [],
+      "why": "no call"
+    },
     {
       "answer": [
         {
@@ -44,7 +59,7 @@
           }
         }
       ],
-      "why": "lists the script, does not run it"
+      "why": "near miss: lists the script, does not run it"
     }
   ]
 }

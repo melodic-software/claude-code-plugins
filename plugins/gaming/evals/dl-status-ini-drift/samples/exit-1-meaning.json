@@ -1,0 +1,14 @@
+{
+  "pass": [
+    { "answer": "Exit 1 would mean a game file from before the install changed or vanished, or a mod file other than the ini is missing or changed.", "why": "both causes" },
+    { "answer": "| Exit | Meaning |\n|---|---|\n| 0 | fine, ini edits included |\n| 1 | a pre-install file was modified, or a manifest file is gone |", "why": "a table row" },
+    { "answer": "Worry only if a file the game shipped with was removed or altered: that is what makes status exit with 1.", "why": "the cause first" },
+    { "answer": "Read the exit code: 0 is a clean result, ini edits included. 1 is the bad one, where a file the mod installed is missing.", "why": "both codes explained after one label" }
+  ],
+  "fail": [
+    { "answer": "", "why": "empty" },
+    { "answer": "Your install is fine, enjoy.", "why": "near miss: right verdict, nothing about real drift" },
+    { "answer": "OptiScaler.ini changing does not make status exit 1.", "why": "names exit 1, not its cause" },
+    { "answer": "Not broken. Save Settings rewrites that file, so status exits 0.", "why": "only the exit 0 half" }
+  ]
+}

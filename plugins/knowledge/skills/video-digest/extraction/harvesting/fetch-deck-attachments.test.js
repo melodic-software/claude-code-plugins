@@ -337,7 +337,9 @@ describe("fetchDeckAttachments", () => {
 });
 
 describe("httpsTransport", () => {
-  it("connects to the pinned address and gives up on a stalled server", { timeout: 5000 }, async () => {
+  const stalledTimeout = { timeout: 5000 };
+
+  it("connects to the pinned address and gives up on a stalled server", stalledTimeout, async () => {
     const sockets = [];
     const server = net.createServer((socket) => sockets.push(socket));
     await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
@@ -374,15 +376,25 @@ describe("httpsTransport headers", () => {
 
 describe("pinnedLookup", () => {
   it("answers every lookup with the vetted address", () => {
-    const callback = vi.fn();
+    /** @type {unknown[]} */
+    let received = [];
+    const callback = vi.fn((...args) => {
+      received = args;
+    });
     pinnedLookup("93.184.216.34")("rebind.example", {}, callback);
     expect(callback).toHaveBeenCalledWith(null, "93.184.216.34", 4);
+    expect(received).toEqual([null, "93.184.216.34", 4]);
   });
 
   it("answers an all-records lookup with only the vetted address", () => {
-    const callback = vi.fn();
+    /** @type {unknown[]} */
+    let received = [];
+    const callback = vi.fn((...args) => {
+      received = args;
+    });
     pinnedLookup("2606:4700:4700::1111")("rebind.example", { all: true }, callback);
     expect(callback).toHaveBeenCalledWith(null, [{ address: "2606:4700:4700::1111", family: 6 }]);
+    expect(received).toEqual([null, [{ address: "2606:4700:4700::1111", family: 6 }]]);
   });
 });
 

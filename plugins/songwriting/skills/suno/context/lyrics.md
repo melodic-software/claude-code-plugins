@@ -101,7 +101,7 @@ Tension building
 
 The global style prompt sets the song's character. Per-section overrides in the Lyrics field direct **dynamics, instrumentation and production section by section**, which is how a song gets verse-chorus contrast, a stripped bridge and a bigger final chorus.
 
-**Confidence:** MEDIUM, community-attested, v5-era, not re-verified on v6 ([Blake Crosley's guide](https://blakecrosley.com/guides/suno#parameterized-metatags) for the colon form; [HookGenius v6 guide](https://hookgenius.app/learn/suno-v6-guide/) for the pipe form). No help article documents the override form.
+**Confidence:** colon form MEDIUM, community-attested, v5-era, not re-verified on v6; pipe form LOW-MEDIUM, one v6-era source ([Blake Crosley's guide](https://blakecrosley.com/guides/suno#parameterized-metatags) for the colon form; [HookGenius v6 guide](https://hookgenius.app/learn/suno-v6-guide/) for the pipe form). No help article documents the override form.
 
 ### Syntax
 
@@ -223,7 +223,7 @@ Suno phrases at line breaks: each line ending marks a melodic boundary, so "one 
 
 **The fix lives at the prompt layer, not in the lyric.** Join the lines that should sing as one phrase in the **Suno lyrics field**; the page lyric keeps its artistic lineation. These are two artifacts, the song and the Suno input, and only the second one changes. Nothing here asks a writer to un-write a line.
 
-**Basis.** The line-break mechanism carries its MEDIUM rung and is not rated down. The failure edge and the join fix are `writer-observed, single session (2026-08-12), n=1, not externally corroborated`: one v5.5 session, one section, fixed on regeneration, not re-observed on v6. What would settle it: the same section joined and un-joined across several generations each, plus one external report of the same edge. Diagnosis and fix steps: [troubleshoot.md](troubleshoot.md#short-line-edge-choppy-delivery-too-much-pause-between-lines) "Short-line edge".
+**Basis.** The line-break mechanism carries its MEDIUM rung and is not rated down. The failure edge and the join fix are `writer-observed, single session (2026-08-12), n=1, not externally corroborated`: one v5.5 session, one section, fixed on regeneration, not re-observed on v6. A v6 community test (Emix v6 review, section 3) found that splitting lines into short fragments did not change vocal timing, so the edge is CONTESTED on v6. What would settle it: the same section joined and un-joined across several generations each, plus one external report of the same edge. Diagnosis and fix steps: [troubleshoot.md](troubleshoot.md#short-line-edge-choppy-delivery-too-much-pause-between-lines) "Short-line edge".
 
 ## Hallucinated-lyrics prevention
 
@@ -264,9 +264,9 @@ Suno phrases at line breaks: each line ending marks a melodic boundary, so "one 
 Community guidance, untested on v6:
 
 - **The lyric's language sets the sung language.** MEDIUM ([Blake Crosley's guide](https://blakecrosley.com/guides/suno#language-and-multilingual-vocals); [Skyloop pronunciation guide](https://skylooprecords.com/en/suno/pronunciation/)).
-- **Prefer one language per section when code-switching**, and let the section boundary mark the switch. Mixing languages within a line, or a language tag such as `[Spanish]`, is an experiment that needs more takes, not a reliable control. MEDIUM ([Jack Righteous pronunciation guide](https://jackrighteous.com/blogs/guides-using-suno-ai-music-creation/suno-v5-multilingual-english-pronunciation-guide) "Start with one-language sections"; [Skyloop pronunciation guide](https://skylooprecords.com/en/suno/pronunciation/); [sunomarket](https://sunomarket.com/blog/suno-songs-other-languages#faq) "Can I mix two languages in one song?").
+- **Prefer one language per section when code-switching**, and let the section boundary mark the switch. Mixing languages within a line, or a language tag such as `[Spanish]`, is an experiment that needs more takes, not a reliable control. MEDIUM ([Jack Righteous pronunciation guide](https://jackrighteous.com/blogs/guides-using-suno-ai-music-creation/suno-v5-multilingual-english-pronunciation-guide) "Start with one-language sections"; [Skyloop pronunciation guide](https://skylooprecords.com/en/suno/pronunciation/); [sunomarket](https://sunomarket.com/blog/suno-songs-other-languages#can-one-suno-song-mix-two-languages) "Can one Suno song mix two languages?").
 - **An extension can drift language or dialect.** LOW-MEDIUM (one community post and one Extend guide, pre-v6). **Ours:** restate the intended language in the new lyrics and review the continuation before building on it.
-- **Keep standard diacritics** rather than stripping them defensively. Community reports support accented characters in lyrics, with one older dissent. LOW-MEDIUM ([MixingMusic Spanish guide](https://mixingmusic.ai/en/blog/ai-songs-in-spanish-pronunciation-tips) "Keep the accent marks"; [sunomarket](https://sunomarket.com/blog/suno-songs-other-languages#spelling-and-phrasing-tricks-that-fix-pronunciation)). No docs page covers how the fields handle diacritics.
+- **Keep standard diacritics** rather than stripping them defensively. Community reports support accented characters in lyrics, with one older dissent. LOW-MEDIUM ([MixingMusic Spanish guide](https://mixingmusic.ai/en/blog/ai-songs-in-spanish-pronunciation-tips) "Keep the accent marks"; [sunomarket](https://sunomarket.com/blog/suno-songs-other-languages#why-does-suno-mispronounce-a-word-in-another-language)). No docs page covers how the fields handle diacritics.
 - **A stress mark can repair a word that keeps coming out with the wrong stress**: add the accent on that word and regenerate. A repair to try, not a guarantee. LOW-MEDIUM (the same two guides).
 
 ## Best practices

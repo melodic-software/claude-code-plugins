@@ -2,10 +2,10 @@
 # portability-scope: the open pull requests and their files are read through gh; the branch's own files are local git.
 set -uo pipefail
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-# shellcheck source=../../../lib/gh.sh
-source "$HERE/../../../lib/gh.sh"
-# shellcheck source=../../../lib/github-remote.sh
-source "$HERE/../../../lib/github-remote.sh"
+# shellcheck source=plugins/source-control/lib/gh.sh
+source "${HERE%/*/*/*}/lib/gh.sh"
+# shellcheck source=plugins/source-control/lib/github-remote.sh
+source "${HERE%/*/*/*}/lib/github-remote.sh"
 
 LIMIT=1000
 
@@ -77,10 +77,11 @@ trap 'rm -f "$ERR_FILE"' EXIT
 GH_READS_NOTICE='^gh-reads: '
 
 error_reason() {
-  local first=""
-  first=$(grep -v -m 1 "$GH_READS_NOTICE" "$ERR_FILE") || IFS= read -r first <"$ERR_FILE"
-  first=${first%$'\r'}
-  printf '%s' "${first:+: $first}"
+  local reason=""
+  reason=$(grep -v -m 1 -e "$GH_READS_NOTICE" -e '^[[:space:]]*$' "$ERR_FILE") ||
+    reason=$(grep "$GH_READS_NOTICE" "$ERR_FILE" | tail -n 1)
+  reason=${reason%$'\r'}
+  printf '%s' "${reason:+: $reason}"
 }
 
 OPEN=$(gh pr list --state open --limit "$LIMIT" \

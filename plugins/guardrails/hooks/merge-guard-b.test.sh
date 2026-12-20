@@ -73,6 +73,13 @@ jq '.labels = [{name: "pr-verify-failed"}]' "$FIX/pr.json" >"$FIX/pr.next" && mv
 run "pr-verify: FAIL label on the PR" 'gh pr merge 42 --auto' 2
 assert_contains "FAIL label -> the hold label refuses" "$ERR" "Hold labels: pr-verify-failed"
 assert_absent "FAIL label -> no verdict read" "$(calls)" "actions/artifacts"
+run "gh stack merge with PR/stack selector refuses fail-closed" 'gh stack merge 42 --yes --squash' 2
+assert_contains "gh stack merge -> refused with stack explanation" "$ERR" "gh stack merge merges an entire stack"
+run "gh stack merge with stack id and -R refuses fail-closed" 'gh stack merge -R acme/widgets 7 --squash' 2
+assert_contains "gh stack merge -R -> refused with stack explanation" "$ERR" "gh stack merge merges an entire stack"
+run "gh stack merge with no selector refuses fail-closed" 'gh stack merge --squash' 2
+run "gh stack merge --help is allowed" 'gh stack merge --help' 0
+run "gh stack view is allowed" 'gh stack view --json' 0
 
 pv_scenario
 pv_artifact pr-verify-42-old999-pass 7004
@@ -272,10 +279,29 @@ assert_contains "GraphQL label read fails -> runs unchecked" "$OUT" "runs unchec
 scenario none none green green
 run "GraphQL label removal with label ids from a variable" 'gh api graphql -f query="mutation(\$l:[ID!]!){removeLabelsFromLabelable(input:{labelableId:\"PR_x\",labelIds:\$l}){clientMutationId}}" -f "l[]=$LID"' 2
 assert_contains "GraphQL label removal, non-literal ids -> refused" "$ERR" "names no literal LA_ label id"
+GQL_INTROSPECT='gh api graphql -f query="query{__type(name:\"Mutation\"){fields{name}}}" --jq ".data.__type.fields[].name|select(test(\"removeLabelsFromLabelable|deleteLabel|updateLabel|clearLabelsFromLabelable\"))"'
+scenario none none green green
+run "read-only GraphQL query naming label mutations" "$GQL_INTROSPECT" 0
+assert_eq "read-only GraphQL query -> no gh call" "" "$(calls)"
+scenario none none green green
+run "shorthand GraphQL query naming removeLabelsFromLabelable" 'gh api graphql -f query="{viewer{login}}" --jq ".data # removeLabelsFromLabelable"' 0
+assert_eq "shorthand GraphQL query -> no gh call" "" "$(calls)"
+scenario none none green green
+run "GraphQL document read from a file naming removeLabelsFromLabelable" 'gh api graphql -F query=@q.graphql --jq ".data # removeLabelsFromLabelable"' 2
+assert_contains "GraphQL document from a file -> refused" "$ERR" "names no literal LA_ label id"
+scenario none none green green
+run "GraphQL document read from stdin naming removeLabelsFromLabelable" 'gh api graphql --input - --jq ".data # removeLabelsFromLabelable"' 2
+assert_contains "GraphQL document from stdin -> refused" "$ERR" "names no literal LA_ label id"
 scenario none none green green
 run "label removal, switched off" 'gh pr edit 42 --remove-label pr-verify-failed' 0 CLAUDE_PLUGIN_OPTION_MERGE_GUARD_ENABLED=false
 
-ROLLUP_FIX="$HOOK_DIR/../../../lib/fixtures/gh-reads-checks"
+_repo_root="$HOOK_DIR"
+while [[ -n "$_repo_root" && ! -f "$_repo_root/.claude-plugin/marketplace.json" ]]; do _repo_root="${_repo_root%/*}"; done
+[[ -n "$_repo_root" ]] || {
+  echo 'cannot locate repo root (.claude-plugin/marketplace.json)' >&2
+  exit 2
+}
+ROLLUP_FIX="$_repo_root/lib/fixtures/gh-reads-checks"
 checks() { jq -c '{total_count: length, check_runs: .}' <<<"$1" >"$FIX/checks.json"; }
 run_ga() { jq -c "map(. + {app: {id: 15368, slug: \"github-actions\"}, status: \"completed\"})" <<<"$1"; }
 
@@ -420,7 +446,7 @@ assert_eq "ignored check -> only build fails" "Failing checks: build" "$(grep 'F
 NO_RULE="$TEST_TMPDIR/no-rule"
 mkdir -p "$NO_RULE"
 ln -sf "$HOOK_DIR/abort-boundary.sh" "$HOOK_DIR"/hook-*.sh "$HOOK_DIR/merge-hold-labels.json" "$HOOK_DIR/yaml-subset.awk" \
-  "$HOOK_DIR/pr-verify-run.jq" "$HOOK_DIR/merge-readiness-checks.jq" "$HOOK_DIR/merge-readiness.sh" "$HOOK_DIR/merge-readiness-threads.sh" "$HOOK_DIR/gh.sh" \
+  "$HOOK_DIR/pr-verify-run.jq" "$HOOK_DIR/merge-readiness-checks.jq" "$HOOK_DIR/merge-readiness.sh" "$HOOK_DIR/merge-readiness-target.sh" "$HOOK_DIR/merge-readiness-threads.sh" "$HOOK_DIR/merge-readiness-binding.sh" "$HOOK_DIR/merge-guard-holds.sh" "$HOOK_DIR/gh.sh" \
   "$HOOK_DIR/gh-reads.sh" "$HOOK_DIR/resolve-convention-home.sh" "$HOOK" "$NO_RULE/"
 scenario none none green green
 OUT=$(env PATH="$BIN:$PATH" FAKE_GH_DIR="$FIX" bash "$NO_RULE/merge-readiness.sh" acme/widgets 42 2>&1)

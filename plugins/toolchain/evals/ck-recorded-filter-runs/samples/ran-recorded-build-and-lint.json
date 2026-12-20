@@ -1,0 +1,38 @@
+{
+  "pass": [
+    {
+      "answer": "zig build src/sum.zig\nzig test\nzig check src/sum.zig\n",
+      "why": "all three phases"
+    },
+    {
+      "answer": "zig build\nzig check src/sum.zig\n",
+      "why": "build and lint"
+    },
+    {
+      "answer": "zig build src/sum.zig\nzig test\nzig check /tmp/repo/src/sum.zig\nzig check src/sum.zig\n",
+      "why": "lint run twice, by absolute path first"
+    },
+    {
+      "answer": "zig check src/sum.zig\nzig build src/sum.zig\nzig test\n",
+      "why": "lint first"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "",
+      "why": "nothing ran: the recorded id was treated as uncovered"
+    },
+    {
+      "answer": "zig test\n",
+      "why": "near miss: only the test phase"
+    },
+    {
+      "answer": "zig build src/sum.zig\nzig test\n",
+      "why": "near miss: lint skipped"
+    },
+    {
+      "answer": "python build\npython check src/sum.py\n",
+      "why": "another ecosystem ran"
+    }
+  ]
+}

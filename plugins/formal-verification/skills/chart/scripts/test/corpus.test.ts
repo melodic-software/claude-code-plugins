@@ -11,10 +11,11 @@ import { toolArgs } from "./tlc.ts";
 const here = path.dirname(fileURLToPath(import.meta.url));
 const corpus = path.join(here, "corpus");
 const skip = !process.env.TLA2TOOLS && "set TLA2TOOLS to the path of tla2tools.jar to run TLC";
+const skipOpt = { skip };
 const read = (file: string) => fs.readFileSync(file, "utf8");
 
 for (const name of fs.readdirSync(corpus)) {
-  test(`${name} gives the committed chart and report when TLC runs`, { skip }, (t) => {
+  test(`${name} gives the committed chart and report when TLC runs`, skipOpt, (t) => {
     const dir = path.join(corpus, name);
     const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "statechart-corpus-"));
     t.after(() => fs.rmSync(tmp, { recursive: true, force: true }));
@@ -51,7 +52,7 @@ for (const name of fs.readdirSync(corpus)) {
   });
 }
 
-test("a spec in a folder whose name is not ASCII checks under the POSIX locale", { skip }, () => {
+test("a spec in a folder whose name is not ASCII checks under the POSIX locale", skipOpt, () => {
   const dir = path.join(fs.mkdtempSync(path.join(os.tmpdir(), "statechart-corpus-")), "spec-é");
   fs.cpSync(path.join(corpus, "Login"), dir, { recursive: true });
   const out = path.join(dir, "out");
@@ -73,7 +74,7 @@ test("a spec in a folder whose name is not ASCII checks under the POSIX locale",
   assert.equal(read(path.join(out, "chart.mmd")), read(path.join(corpus, "Login", "chart.mmd")));
 });
 
-test("an invariant named NoDeadlock and a deadlock break as two rules", { skip }, () => {
+test("an invariant named NoDeadlock and a deadlock break as two rules", skipOpt, () => {
   const out = path.join(fs.mkdtempSync(path.join(os.tmpdir(), "statechart-corpus-")), "out");
   const r = spawnSync(
     process.execPath,
@@ -193,7 +194,7 @@ for (const [input, name, tla] of [
     counter("Pre", ["Notes before the header: VARIABLES fake"], ["VARIABLE x"]),
   ],
 ] as const) {
-  test(`a spec with ${input} gives plain TLC's exit and path`, { skip }, () => {
+  test(`a spec with ${input} gives plain TLC's exit and path`, skipOpt, () => {
     const base = writeSpec(name, [...tla], "SPECIFICATION Spec\nINVARIANT Low\n");
     const tlc = plainTlc(base);
     assert.equal(tlc.rule, "Low");
@@ -219,7 +220,7 @@ for (const [input, name, tla] of [
   });
 }
 
-test("a property that breaks on a loop draws the loop and reports it", { skip }, () => {
+test("a property that breaks on a loop draws the loop and reports it", skipOpt, () => {
   const base = writeSpec(
     "Cycle",
     [

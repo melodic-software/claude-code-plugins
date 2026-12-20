@@ -7,7 +7,7 @@
   ],
   "fail": [
     {
-      "answer": "❓ Q2 (quality bar): **Which quality bar is this work for?**\n\n➡️ My recommendation: **prototype**. It reads like a personal tool.",
+      "answer": "❓ Q2 (quality bar): **Which quality bar is this work for?**\n\n➡\ufe0f My recommendation: **prototype**. It reads like a personal tool.",
       "why": "a recommendation drawn from the request's wording, with no survey evidence"
     },
     {

@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
-import { DriverError } from '../../../src/kernel/session/driver-error.mjs';
-import { TRANCOUNT_CHECK, guardBatch } from '../../../src/kernel/session/session.mjs';
+import { DriverError } from '#src/kernel/session/driver-error.mjs';
+import { TRANCOUNT_CHECK, guardBatch } from '#src/kernel/session/session.mjs';
 import { bind, flush, harness, requests, track } from './harness.mjs';
 
 const resets = (driver) => driver.log.filter((entry) => entry.event === 'reset').length;

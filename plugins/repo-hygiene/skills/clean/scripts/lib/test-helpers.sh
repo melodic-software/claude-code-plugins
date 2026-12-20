@@ -3,6 +3,11 @@
 [[ -n "${_CLEAN_TEST_HELPERS_LOADED:-}" ]] && return 0
 readonly _CLEAN_TEST_HELPERS_LOADED=1
 
+_sd="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+# shellcheck source=plugins/repo-hygiene/lib/gh-seam-test-helpers.sh
+source "${_sd%/*/*/*/*}/lib/gh-seam-test-helpers.sh"
+unset _sd
+
 unset GIT_DIR GIT_WORK_TREE GIT_INDEX_FILE GIT_COMMON_DIR GIT_PREFIX GIT_OBJECT_DIRECTORY GIT_CONFIG
 export GIT_CONFIG_GLOBAL="${GIT_CONFIG_GLOBAL:-/dev/null}" GIT_CONFIG_NOSYSTEM=1
 

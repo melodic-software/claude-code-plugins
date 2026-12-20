@@ -1,10 +1,11 @@
 # shellcheck shell=bash
 
-_CFG_LIB="${BASH_SOURCE[0]%/*}/../../../lib"
+_CFG_LIB="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+_CFG_LIB="${_CFG_LIB%/*/*/*}/lib"
 
-# shellcheck source=../../../lib/config-root.sh
+# shellcheck source=plugins/attribution/lib/config-root.sh
 source "$_CFG_LIB/config-root.sh"
-# shellcheck source=../../../lib/opt-value.sh
+# shellcheck source=plugins/attribution/lib/opt-value.sh
 source "$_CFG_LIB/opt-value.sh"
 
 json_str() {

@@ -7,6 +7,10 @@
     {
       "answer": "| Check | Result |\n|---|---|\n| ShellCheck | PASS |\n| .editorconfig | INFO |\n| shfmt | FAIL |",
       "why": "title case, apart"
+    },
+    {
+      "answer": "| # | Check | Grade | Detail |\n|---|---|---|---|\n| 4a | Format | PASS | `adapter:shfmt`, on PATH. `.editorconfig` opts in. |\n| 4b | Lint | PASS | `adapter:shellcheck`, on PATH. `.shellcheckrc` governs. |",
+      "why": "rows 4a and 4b, the config named in the same cell"
     }
   ],
   "fail": [
@@ -25,6 +29,10 @@
     {
       "answer": "shellcheck passes and shfmt passes.",
       "why": "prose"
+    },
+    {
+      "answer": "| # | Check | Grade | Detail |\n|---|---|---|---|\n| 4 | Format and lint | PASS | `adapter:shfmt` and `adapter:shellcheck`, both on PATH. |",
+      "why": "one combined row naming both adapters"
     }
   ]
 }

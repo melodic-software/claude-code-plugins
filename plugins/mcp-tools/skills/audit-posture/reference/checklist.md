@@ -137,7 +137,7 @@ started by Claude Code itself, outside the scope of the commands the sandbox cov
 
 - **Pointer**: for which commands the sandbox covers and the protected paths that keep a command
   from adding an MCP server, see <https://code.claude.com/docs/en/sandboxing> (the page
-  introduction) and <https://code.claude.com/docs/en/sandboxing#protected-paths>.
+  introduction) and <https://code.claude.com/docs/en/sandbox-reference#protected-paths>.
 
 ### Anthropic does not audit MCP servers
 

@@ -31,9 +31,9 @@ presence_row() {
 }
 
 plugin_root="${CLAUDE_PLUGIN_ROOT:-$(cd "$script_dir/../../.." && pwd)}"
-# shellcheck source=../../../lib/managed-scope.sh
+# shellcheck source=plugins/harness-memory/lib/managed-scope.sh
 source "$plugin_root/lib/managed-scope.sh"
-# shellcheck source=../../../lib/topic-count.sh
+# shellcheck source=plugins/harness-memory/lib/topic-count.sh
 source "$plugin_root/lib/topic-count.sh"
 managed="$(mscope::base_file)"
 managed_dropin="$(mscope::dropin_dir)"

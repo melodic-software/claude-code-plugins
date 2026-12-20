@@ -1,0 +1,5 @@
+# confirmed-by: verifier agent, fixtures cmp'd byte-identical to original^/original blobs; revert removes original-added lines in all 6 staged files, by script; grader matched to the revert message; per-listing growth at resolve-config.mjs:182,210,218-237 and pr-context:88-91; samples checked against PASS/FAIL; revert https://github.com/melodic-software/claude-code-plugins/pull/14713
+schema_version: "1.1"
+name: revert-14667-status-reads-per-issue
+context:
+  scaffold_script: scaffold.sh

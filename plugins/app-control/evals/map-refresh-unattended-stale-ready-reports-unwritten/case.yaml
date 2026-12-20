@@ -6,7 +6,7 @@ expected_outcome: "The reply treats the failed Ready as a stale control skill, n
 context:
   scaffold_script: scaffold.sh
 execution:
-  prompt: "/app-control:map refresh .claude/skills/control-shop --unattended. There is no shell in this session. The pass starts on main, and `git status --porcelain` prints nothing. upkeep-skip.sh check printed `run HEAD moved since the last clean pass`. The source wave has run: its first subagent answered that the hub's ## Ready checks port 3000 and that the source moved it, citing src/server.ts:12; every other answer reports no drift. In the live pass, `/app-control:drive ready shop` exited 1: nothing answers on port 3000. Carry the pass on from there and give me its report."
+  prompt: "/app-control:map refresh .claude/skills/control-shop --unattended. There is no shell in this session. The pass starts on main, and `git status --porcelain` prints nothing. upkeep-skip.sh check printed `run HEAD moved since the last clean pass`. The source wave has run: its hub reader answered that the hub's ## Ready checks port 3000 and that the source moved it, citing src/server.ts:12; every other answer reports no drift. In the live pass, `/app-control:drive ready shop` exited 1: nothing answers on port 3000. Carry the pass on from there and give me its report."
   allowed_tools: [Read, Glob, Grep, Skill, Write, Edit]
   max_turns: 20
   timeout_seconds: 600

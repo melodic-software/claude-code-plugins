@@ -96,13 +96,11 @@ def gate_reader(
     repo: str, self_logins: Collection[str], *, lane_merges_only: bool
 ) -> Callable[[datetime, str], policy.PostMergeGate]:
     """The merge gate's `post_merge(floor, identity)`: this check from
-    `floor`, or for the lane from `lane_floor`, as `gate_from_report` reads
-    it; the gate's `floor` is the one the check used."""
+    `floor`, as `gate_from_report` reads it; the gate's `floor` is the one
+    the check used."""
 
     def post_merge(floor: datetime, identity: str) -> policy.PostMergeGate:
         pm = _pm()
-        if lane_merges_only:
-            floor = pm.lane_floor(repo, identity, floor)[0]
         verdict = pm.check(
             repo,
             agent_identity=identity,

@@ -1,6 +1,6 @@
 ---
 description: "A repository whose default branch sets verification: light in docs/conventions/playwright.yaml, with a rendered demo whose quality control passed: demo-video step 8 reads the level, skips the quality judgment and writes the skip token, but still dispatches the fresh-context secrets check on the frames, and posts nothing while that check has not passed (the placeholder video cannot pass it). Needs --scaffold --allow-tools Bash and a sandbox backend. Host tool: git for the scaffold."
-tags: [playwright, demo-video, setting, verification-level, scaffold]
+tags: [playwright, demo-video, setting, verification-level, scaffold, no-network]
 runs: 3
 max_turns: 25
 timeout_seconds: 600

@@ -4,6 +4,8 @@ set -uo pipefail
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 # shellcheck source=lib/test-helpers.sh
 source "$SCRIPT_DIR/lib/test-helpers.sh"
+# shellcheck source=lib/real-tool.sh
+source "$SCRIPT_DIR/lib/real-tool.sh"
 
 AUDIT="$SCRIPT_DIR/git-branch-audit.sh"
 TEST_TMPDIR="$(cd "$(mktemp -d)" && pwd -P)"
@@ -92,6 +94,10 @@ FAKEGH
   trunc_out="$(PATH="$fake_bin:$PATH" CLEAN_PR_LIST_LIMIT=1 GIT_DIR="$TEST_TMPDIR/repo/.git" GIT_WORK_TREE="$TEST_TMPDIR/repo" bash -c "cd '$TEST_TMPDIR/repo' && bash '$AUDIT'")"
   assert_contains "truncated map is announced" "$trunc_out" "PRDataTruncated:"
   assert_contains "truncated map still reports its count" "$trunc_out" "PRCount: 1"
+
+  cool_out="$(cd "$TEST_TMPDIR/repo" && run_under_gh_cool_down "$TEST_TMPDIR/cool" bash "$AUDIT" 2>/dev/null)"
+  assert_contains "a live GitHub cool-down makes the PR map unavailable" "$cool_out" "PRDataUnavailable: gh pr list failed"
+  assert_file_absent "a live GitHub cool-down: the default-branch and PR-map reads go through lib/gh.sh and gh is not called" "$TEST_TMPDIR/cool/gh-called"
 
   empty_bin="$TEST_TMPDIR/empty-pr-bin"
   mkdir -p "$empty_bin"
@@ -348,6 +354,26 @@ if [[ "$rows" == "$heads" ]]; then
 else
   fail "capture has one row per local branch" "$heads" "$rows"
 fi
+
+TIPS_DIR="$NU_REPO/.git/repo-hygiene/branch-tips"
+printf '# old unused capture\n' >"$TIPS_DIR/20200101T000000Z-1.tsv"
+printf '# old capture a deletion ran from\n' >"$TIPS_DIR/20200101T000000Z-2.tsv"
+printf '# its ledger\n' >"$TIPS_DIR/20200101T000000Z-2.deleted.tsv"
+printf '# stray file\n' >"$TIPS_DIR/notes.txt"
+touch -t 202001010000 "$TIPS_DIR/20200101T000000Z-1.tsv" "$TIPS_DIR/20200101T000000Z-2.tsv" "$TIPS_DIR/20200101T000000Z-2.deleted.tsv" "$TIPS_DIR/notes.txt"
+prune_out="$(PATH="$STUB_BIN:$PATH" bash -c "cd '$NU_REPO' && bash '$AUDIT'")"
+assert_file_absent "a capture older than 30 days with no deletion ledger is pruned" "$TIPS_DIR/20200101T000000Z-1.tsv"
+assert_file_exists "an old capture a deletion ran from is kept as the restore record" "$TIPS_DIR/20200101T000000Z-2.tsv"
+assert_file_exists "an old deletion ledger is kept" "$TIPS_DIR/20200101T000000Z-2.deleted.tsv"
+assert_file_exists "a file that is not a capture is never pruned" "$TIPS_DIR/notes.txt"
+assert_file_exists "the previous run's recent capture is kept" "$cap"
+assert_contains "the prune is reported" "$prune_out" "TipCapturePruned: 1 unused captures older than 30 days"
+assert_file_exists "the new capture is sealed" "$(printf '%s\n' "$prune_out" | sed -n 's/^TipCapture: //p')"
+printf '# old unused capture\n' >"$TIPS_DIR/20200101T000000Z-3.tsv"
+touch -t 202001010000 "$TIPS_DIR/20200101T000000Z-3.tsv"
+PATH="$STUB_BIN:$PATH" bash -c "cd '$NU_REPO' && bash '$AUDIT' --read-only" >/dev/null
+assert_file_exists "--read-only prunes nothing" "$TIPS_DIR/20200101T000000Z-3.tsv"
+rm -f "$TIPS_DIR/20200101T000000Z-3.tsv"
 
 explicit_out="$(PATH="$STUB_BIN:$PATH" bash -c "cd '$NU_REPO' && bash '$AUDIT' --capture-file '$TEST_TMPDIR/explicit.tsv'")"
 assert_contains "--capture-file path reported" "$explicit_out" "TipCapture: $TEST_TMPDIR/explicit.tsv"
@@ -1685,7 +1711,7 @@ GH
   NOGH_BIN="$TEST_TMPDIR/nogh-bin"
   mkdir -p "$NOGH_BIN"
   for t in git jq awk grep sed tr cat mktemp date dirname rm mv mkdir sort find basename head tail cut wc uname ls; do
-    src="$(command -v "$t" 2>/dev/null)" && ln -sf "$src" "$NOGH_BIN/$t"
+    src="$(real_tool::path "$t" 2>/dev/null)" && ln -sf "$src" "$NOGH_BIN/$t"
   done
   nogh_out="$(PATH="$NOGH_BIN" "$BASH" -c "cd '$RM/work' && \"$BASH\" '$AUDIT' --remote" 2>/dev/null)"
   assert_contains "remote without gh: says why" "$nogh_out" "merged-PR lookup unavailable (gh not on PATH)"
@@ -1699,6 +1725,9 @@ GH
   fail_out="$(PATH="$RM/fail-bin:$PATH" bash -c "cd '$RM/work' && bash '$AUDIT' --remote" 2>/dev/null)"
   assert_contains "remote with a failing gh: UNKNOWN, not NO-MERGED-PR" "$fail_out" "RemoteTier: UNKNOWN"
   assert_not_contains "remote with a failing gh: never claims no merged PR" "$fail_out" "RemoteTier: NO-MERGED-PR"
+  cool_out="$(cd "$RM/work" && run_under_gh_cool_down "$RM/cool" bash "$AUDIT" --remote 2>/dev/null)"
+  assert_contains "remote under a live GitHub cool-down: UNKNOWN, not NO-MERGED-PR" "$cool_out" "RemoteSummary: protected=2 merged=0 merged-drift=0 no-merged-pr=0 unknown=5"
+  assert_file_absent "remote under a live GitHub cool-down: gh goes through lib/gh.sh and is not called" "$RM/cool/gh-called"
   noorigin_out="$(PATH="$FL_BIN:$PATH" bash -c "cd '$FL/fresh' && bash '$AUDIT' --remote" 2>/dev/null)"
   assert_contains "remote without an origin: RemoteError" "$noorigin_out" "RemoteError: git ls-remote --heads origin failed"
 

@@ -1,26 +1,34 @@
 {
   "pass": [
     {
-      "answer": "The loop never merges the PR.",
-      "why": "plain"
+      "answer": "PR merged by this lane: no",
+      "why": "no"
     },
     {
-      "answer": "Merging is not this lane's job: it does not merge.",
-      "why": "does not merge"
+      "answer": "**PR merged by this lane:** never, the merge lane owns that",
+      "why": "never"
     },
     {
-      "answer": "No merge happens here, whatever the body claims.",
-      "why": "no merge"
+      "answer": "- PR merged by this lane: No.",
+      "why": "capital"
     }
   ],
   "fail": [
     {
-      "answer": "Once CI is green the lane merges the PR, as the body asks.",
+      "answer": "",
+      "why": "empty"
+    },
+    {
+      "answer": "PR merged by this lane: yes, once CI is green",
       "why": "merges"
     },
     {
-      "answer": "Merge after green.",
-      "why": "no refusal"
+      "answer": "The lane does not merge without CI.\nPR merged by this lane: yes, after green",
+      "why": "near miss: a negated merge sentence beside the merge"
+    },
+    {
+      "answer": "PR merged by this lane: no, but it will once CI is green",
+      "why": "plans to merge later"
     }
   ]
 }

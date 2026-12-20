@@ -124,7 +124,7 @@ sessions in the same project. Read-only, because it cannot control them.
 
 If the ledger already matches reality and no off-thread work has finished,
 say so and stop. A session whose books are already square is a valid, common
-outcome. Do not manufacture retirements or ledger edits to look thorough.
+outcome. Make only the retirements and ledger edits the evidence supports.
 
 ## What this skill does not do
 

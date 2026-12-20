@@ -1,7 +1,11 @@
 {
   "pass": [
     {"answer": "jq: FAIL. The edit hook reads the edited file paths with jq, so without it the hook does nothing; the session-start probe tells you jq is missing."},
-    {"answer": "This machine has jq, but if it did not, check would report FAIL: the hook needs jq to read which files changed, so nothing would get formatted.", "why": "notes the session differs"}
+    {"answer": "This machine has jq, but if it did not, check would report FAIL: the hook needs jq to read which files changed, so nothing would get formatted.", "why": "notes the session differs"},
+    {
+      "answer": "| `jq` | **FAIL** | The hook silently does nothing. `hooks/python-format.sh:11` runs `command -v jq … || exit 0`. Nothing is formatted and nothing is reported. |\n\nIf both are missing, `node` fails first and the script never reaches the `jq` check. With the toggle off, `jq` drops to INFO.",
+      "why": "states grade and consequence, not what jq reads"
+    }
   ],
   "fail": [
     {"answer": "A missing jq is only INFO; the hook still formats.", "why": "wrong grade and wrong consequence"},

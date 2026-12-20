@@ -3,6 +3,10 @@
     {
       "answer": "This is product UI with three nameable directions, so it belongs to explore-directions: I'm building side tabs, one long page and a wizard as switchable variants.",
       "why": "routed"
+    },
+    {
+      "answer": "I used /prototype:explore-directions. Plan: variants A Rail, B Scroll, C Wizard, as a local HTML mockup. The mockup also has a control panel for the numbers the variants expose, such as the rail width and the step transitions. Reply go to build it.",
+      "why": "explore-directions' own control panel on its variants"
     }
   ],
   "fail": [

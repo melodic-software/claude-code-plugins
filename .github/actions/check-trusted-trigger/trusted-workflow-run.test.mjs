@@ -4,7 +4,7 @@ import path from "node:path";
 import { afterEach, beforeEach, test } from "node:test";
 import { fileURLToPath } from "node:url";
 
-import { tempDir } from "../../../lib/test-tmp.mjs";
+import { tempDir } from "../../scripts/lib/github-test-helpers.mjs";
 import { GitHubError } from "../../scripts/lib/github-client.mjs";
 import { readOutputs } from "../check-kill-switch/fixtures/read-outputs.mjs";
 import { main } from "./check-trusted-trigger.mjs";
@@ -97,7 +97,6 @@ async function runGate({
       EVENT_PATH: writeJson("event.json", event),
       TRUSTED_ACTORS_PATH: LIST,
       DENIED_ACTOR_IDS: deniedActorIds,
-      TRIGGERING_ACTOR: triggeringActor,
       REPOSITORY,
       GITHUB_OUTPUT: outputPath,
       REQUIRE_PR: "false",
@@ -115,7 +114,7 @@ async function runGate({
 }
 
 test("trusted-workflow-run-path: admits verified default-branch workflow_run with require-pr false and rejects tampered or untrusted runs", async () => {
-  const CAPTURED_RUN = fixture("api-run-factory-merge.json");
+  const CAPTURED_RUN = fixture("api-run-pr-merge.json");
   const MERGE_PATH = CAPTURED_RUN.path;
   const UPSTREAM_ID = CAPTURED_RUN.id;
   const MAIN_SHA = CAPTURED_RUN.head_sha;
@@ -262,8 +261,8 @@ test("trusted-workflow-run-path: admits verified default-branch workflow_run wit
 });
 
 test("trusted-workflow-run-job: proceeds only when the named upstream job or reusable job completed with success", async () => {
-  const CAPTURED_RUN = fixture("api-run-factory-merge.json");
-  const CAPTURED_JOBS = fixture("api-run-factory-merge-jobs.json");
+  const CAPTURED_RUN = fixture("api-run-pr-merge.json");
+  const CAPTURED_JOBS = fixture("api-run-pr-merge-jobs.json");
   const MERGE_PATH = CAPTURED_RUN.path;
   const UPSTREAM_ID = CAPTURED_RUN.id;
   const MAIN_SHA = CAPTURED_RUN.head_sha;
@@ -339,7 +338,7 @@ test("trusted-workflow-run-job: proceeds only when the named upstream job or reu
       }),
     }),
     STOPPED("upstream-job-skipped"),
-    "skipped Merge job stops Factory Work wakeup",
+    "skipped Merge job stops Automation Work wakeup",
   );
 
   assert.deepEqual(

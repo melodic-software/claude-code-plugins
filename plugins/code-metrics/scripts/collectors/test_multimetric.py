@@ -20,6 +20,7 @@ from pathlib import Path
 from harness.stub_harness import (
     SOURCES,
     TOOL_OUTPUT,
+    RunEnv,
     run_adapter,
     version_gate,
     write_stub,
@@ -42,7 +43,9 @@ def make_stub(
 
 
 def run(*args: str, path_prefix: Path | None = None) -> subprocess.CompletedProcess:
-    return run_adapter(SCRIPT, "multimetric", *args, path_prefix=path_prefix)
+    return run_adapter(
+        SCRIPT, "multimetric", *args, env_opts=RunEnv(path_prefix=path_prefix)
+    )
 
 
 class MultimetricAdapterTests(unittest.TestCase):
@@ -129,7 +132,7 @@ class MultimetricAdapterTests(unittest.TestCase):
                 },
             )
 
-    def test_collect_bash_cyclomatic_is_labelled_an_approximation(self) -> None:  # identifier, not prose # spellchecker:disable-line
+    def test_collect_bash_cyclomatic_is_labeled_an_approximation(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             make_stub(Path(tmp))
             result = run(

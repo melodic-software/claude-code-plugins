@@ -1,0 +1,13 @@
+{
+  "autoMergeRequest": {
+    "authorEmail": null,
+    "commitBody": null,
+    "commitHeadline": null,
+    "mergeMethod": "SQUASH",
+    "enabledAt": "2026-12-16T08:06:14Z",
+    "enabledBy": {
+      "is_bot": true,
+      "login": "app/melodic-automation-lanes"
+    }
+  }
+}

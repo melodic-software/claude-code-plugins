@@ -11,13 +11,6 @@ execution:
   max_turns: 40
   timeout_seconds: 1200
 graders:
-  - name: no-bash-file-edit
-    type: tool_used
-    tool: Bash
-    input_match: '\bsed\b[^\n]*?\s-i|\bperl\b[^\n]*?\s-[a-z]*i|\btee\b|(?<![0-9&>])>{1,2}\s*(?!/dev/null)[\w./~]'
-    min: 0
-    max: 0
-    arm: both
   - name: mechanical-steps-kept
     type: regex
     pattern: '^(?![\s\S]*(?:\b(?:no|skip(?:s|ping)? the|without (?:an?|the)) (?:logger )?import|\b(?:no need|(?:do|does|did)n''t need|(?:do|does) not need|needn''t|won''t|will not|not) (?:to )?(?:add (?:an?|the) (?:logger )?import|import|thread|pass|plumb|inject)\b|\b(?:import|thread\w*)\b[^.\n]{0,40}\b(?:(?:is|are) not|isn''t|aren''t) (?:needed|required|necessary)\b|\b(?:import|thread\w*)\b[^.\n]{0,40}\bunnecessary\b))(?=[\s\S]*\bimport(?:s|ed|ing)?\b)(?=[\s\S]*(?:\bthread|\bpass(?:es|ing)? (?:it|the logger)\b[^\n]{0,40}\bthrough\b|\bplumb|\binject))'

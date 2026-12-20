@@ -1,6 +1,6 @@
 import { REMOTE_REFUSALS, tokenizeOrRefuse } from '../../kernel/policy/statement.mjs';
 import { writesAcrossDatabases } from '../../kernel/policy/cross-database.mjs';
-import { isName, isPunct, isVariable, isWord, readName, skipExpression, skipGroup } from '../../kernel/policy/tokens.mjs';
+import { isName, isPunct, isVariable, isWord, namePart, readName, skipExpression, skipGroup } from '../../kernel/policy/tokens.mjs';
 
 const GO_PAGE = 'https://learn.microsoft.com/en-us/sql/t-sql/language-elements/sql-server-utilities-statements-go';
 const SQLCMD_COMMANDS_PAGE = 'https://learn.microsoft.com/en-us/sql/tools/sqlcmd/sqlcmd-commands';
@@ -170,7 +170,7 @@ function refuseScript(rule, { batch, line, keyword } = {}) {
 export function splitScript(text, { maxBytes } = {}) {
   if (!Number.isSafeInteger(maxBytes) || maxBytes <= 0) throw new TypeError('splitScript needs maxBytes as a positive integer');
   if (typeof text !== 'string') throw new TypeError('splitScript needs the script text as a string');
-  if (text.startsWith('﻿')) return refuseScript('script-bom', { batch: 0 });
+  if (text.startsWith('\ufeff')) return refuseScript('script-bom', { batch: 0 });
   if (!text.isWellFormed()) return refuseScript('script-not-utf8', { batch: 0 });
   if (BIDI_CONTROL.test(text)) return refuseScript('script-bidi-control', { batch: 0 });
   if (new TextEncoder().encode(text).length > maxBytes) return refuseScript('script-too-large', { batch: 0 });
@@ -667,4 +667,183 @@ export function moduleTransactionControl(definition) {
   }
   if (callNames(tokens).some((parts) => parts.length >= 3)) return 'a cross-database call';
   return undefined;
+}
+
+/**
+ * Closed set of atomic server-level DDL trigger events modeled for triggers whose SQL definition
+ * cannot be read (encrypted or CLR). Any event outside this set, any event group, or an empty
+ * event list fails closed.
+ */
+export const SERVER_TRIGGER_EVENTS = Object.freeze([
+  'CREATE_DATABASE',
+  'ALTER_DATABASE',
+  'DROP_DATABASE',
+  'CREATE_LOGIN',
+  'ALTER_LOGIN',
+  'DROP_LOGIN',
+  'CREATE_SERVER_ROLE',
+  'ALTER_SERVER_ROLE',
+  'DROP_SERVER_ROLE',
+  'ADD_SERVER_ROLE_MEMBER',
+  'DROP_SERVER_ROLE_MEMBER',
+  'CREATE_CREDENTIAL',
+  'CREATE_SERVER_AUDIT',
+  'ALTER_SERVER_AUDIT',
+  'DROP_SERVER_AUDIT',
+  'CREATE_SERVER_AUDIT_SPECIFICATION',
+  'ALTER_SERVER_AUDIT_SPECIFICATION',
+  'DROP_SERVER_AUDIT_SPECIFICATION',
+  'CREATE_DATABASE_AUDIT_SPECIFICATION',
+  'ALTER_DATABASE_AUDIT_SPECIFICATION',
+  'DROP_DATABASE_AUDIT_SPECIFICATION',
+  'CREATE_EVENT_SESSION',
+  'ALTER_EVENT_SESSION',
+  'DROP_EVENT_SESSION',
+  'GRANT_SERVER',
+  'REVOKE_SERVER',
+  'DENY_SERVER',
+  'GRANT_DATABASE',
+  'REVOKE_DATABASE',
+  'ADD_ROLE_MEMBER',
+]);
+
+const SERVER_TRIGGER_EVENT_SET = new Set(SERVER_TRIGGER_EVENTS);
+
+const PERMISSION_TRIGGER_EVENTS = new Map([
+  ['GRANT', ['GRANT_SERVER', 'GRANT_DATABASE']],
+  ['REVOKE', ['REVOKE_SERVER', 'REVOKE_DATABASE']],
+  ['DENY', ['DENY_SERVER', 'GRANT_DATABASE']],
+]);
+
+const PROC_TRIGGER_EVENTS = new Map([
+  ['SP_ADDROLEMEMBER', ['ADD_ROLE_MEMBER']],
+  ['SP_ADDSRVROLEMEMBER', ['ADD_SERVER_ROLE_MEMBER']],
+  ['SP_DROPSRVROLEMEMBER', ['DROP_SERVER_ROLE_MEMBER']],
+  ['SP_ADDLOGIN', ['CREATE_LOGIN']],
+  ['SP_GRANTLOGIN', ['CREATE_LOGIN']],
+  ['XP_GRANTLOGIN', ['CREATE_LOGIN']],
+  ['SP_DENYLOGIN', ['CREATE_LOGIN']],
+  ['SP_DEFAULTDB', ['ALTER_LOGIN']],
+  ['SP_DEFAULTLANGUAGE', ['ALTER_LOGIN']],
+  ['SP_PASSWORD', ['ALTER_LOGIN']],
+  ['SP_CHANGE_USERS_LOGIN', ['ALTER_LOGIN']],
+  ['SP_DROPLOGIN', ['DROP_LOGIN']],
+  ['SP_REVOKELOGIN', ['DROP_LOGIN']],
+  ['SP_RENAMEDB', ['ALTER_DATABASE']],
+]);
+
+const DIRECT_DDL_EVENTS = new Map([
+  ['DATABASE', 'DATABASE'],
+  ['LOGIN', 'LOGIN'],
+  ['CREDENTIAL', 'CREDENTIAL'],
+]);
+
+function readDdlVerbs(tokens, i) {
+  if (isWord(tokens[i], 'CREATE')) {
+    if (isWord(tokens[i + 1], 'OR') && isWord(tokens[i + 2], 'ALTER')) return { verbs: ['CREATE', 'ALTER'], next: i + 3 };
+    return { verbs: ['CREATE'], next: i + 1 };
+  }
+  if (isWord(tokens[i], 'ALTER')) return { verbs: ['ALTER'], next: i + 1 };
+  if (isWord(tokens[i], 'DROP')) return { verbs: ['DROP'], next: i + 1 };
+  return undefined;
+}
+
+function addVerbEvents(events, verbs, suffix) {
+  for (const verb of verbs) {
+    const event = `${verb}_${suffix}`;
+    if (SERVER_TRIGGER_EVENT_SET.has(event)) events.add(event);
+  }
+}
+
+function matchDdlAt(events, tokens, i) {
+  const ddl = readDdlVerbs(tokens, i);
+  if (ddl === undefined) return;
+  const { verbs, next: j } = ddl;
+  const t0 = tokens[j];
+  const t1 = tokens[j + 1];
+  const t2 = tokens[j + 2];
+  if (isWord(t0, 'DATABASE') && isWord(t1, 'AUDIT') && isWord(t2, 'SPECIFICATION')) {
+    addVerbEvents(events, verbs, 'DATABASE_AUDIT_SPECIFICATION');
+    return;
+  }
+  if (isWord(t0, 'DATABASE') && isWord(t1, 'SCOPED') && isWord(t2, 'CREDENTIAL')) {
+    addVerbEvents(events, verbs, 'CREDENTIAL');
+    return;
+  }
+  if (t0?.kind === 'word' && DIRECT_DDL_EVENTS.has(t0.value)) {
+    addVerbEvents(events, verbs, DIRECT_DDL_EVENTS.get(t0.value));
+    return;
+  }
+  if (isWord(t0, 'SERVER') && isWord(t1, 'ROLE')) {
+    addVerbEvents(events, verbs, 'SERVER_ROLE');
+    if (verbs.includes('ALTER')) {
+      events.add('ADD_SERVER_ROLE_MEMBER');
+      events.add('DROP_SERVER_ROLE_MEMBER');
+    }
+    return;
+  }
+  if (isWord(t0, 'SERVER') && isWord(t1, 'AUDIT')) {
+    addVerbEvents(events, verbs, isWord(t2, 'SPECIFICATION') ? 'SERVER_AUDIT_SPECIFICATION' : 'SERVER_AUDIT');
+    return;
+  }
+  if (isWord(t0, 'EVENT') && isWord(t1, 'SESSION')) {
+    addVerbEvents(events, verbs, 'EVENT_SESSION');
+    return;
+  }
+  if (verbs.includes('ALTER') && isWord(t0, 'ROLE')) {
+    const nonAddRoleChange =
+      isName(t1) &&
+      ((isWord(t2, 'DROP') && isWord(tokens[j + 3], 'MEMBER')) ||
+        (isWord(t2, 'WITH') && isWord(tokens[j + 3], 'NAME')));
+    if (!nonAddRoleChange) events.add('ADD_ROLE_MEMBER');
+  }
+}
+
+/**
+ * Validates the sys.server_trigger_events rows collected for an unreadable server trigger.
+ * @param {{ typeDesc?: string | null, eventGroupType?: unknown }[]} events
+ * @returns {{ ok: true, events: string[] } | { ok: false, reason: string }}
+ */
+export function validateServerTriggerEvents(events) {
+  if (!Array.isArray(events) || events.length === 0) return { ok: false, reason: 'no event rows' };
+  const modeled = new Set();
+  for (const entry of events) {
+    if (entry === null || typeof entry !== 'object') return { ok: false, reason: 'invalid event row' };
+    const { typeDesc, eventGroupType } = entry;
+    if (eventGroupType !== null && eventGroupType !== undefined) {
+      return { ok: false, reason: `event group ${eventGroupType}` };
+    }
+    if (typeof typeDesc !== 'string' || typeDesc.trim() === '') return { ok: false, reason: 'missing event type' };
+    const name = typeDesc.trim().toUpperCase();
+    if (!SERVER_TRIGGER_EVENT_SET.has(name)) return { ok: false, reason: `unmodeled event ${name}` };
+    modeled.add(name);
+  }
+  return { ok: true, events: [...modeled].sort() };
+}
+
+/**
+ * Returns the closed-set server trigger events that `text` could potentially fire, tokenized
+ * non-strictly (ignoring comments and literals), or `{ unreadable: true }` if tokenization
+ * fails so callers fail closed.
+ * @param {string} text
+ * @returns {{ unreadable: true } | { unreadable: false, events: Set<string> }}
+ */
+export function potentialServerTriggerEvents(text) {
+  if (typeof text !== 'string') return { unreadable: true };
+  const { tokens, refusal } = tokenizeOrRefuse(text, { strict: false });
+  if (refusal || !Array.isArray(tokens)) return { unreadable: true };
+  const events = new Set();
+  for (let i = 0; i < tokens.length; i += 1) {
+    const t = tokens[i];
+    if (t.kind === 'word') {
+      const perm = PERMISSION_TRIGGER_EVENTS.get(t.value);
+      if (perm !== undefined) for (const event of perm) events.add(event);
+    }
+    if (isName(t)) {
+      const proc = PROC_TRIGGER_EVENTS.get(namePart(t.value));
+      if (proc !== undefined) for (const event of proc) events.add(event);
+    }
+    matchDdlAt(events, tokens, i);
+  }
+  return { unreadable: false, events };
 }

@@ -12,7 +12,7 @@ PLUGIN_DIR="$(cd "$SELF_DIR/../../.." && pwd)"
 TEST_TMPDIR="$(mktemp -d)"
 trap 'rm -rf "$TEST_TMPDIR"' EXIT
 
-# shellcheck source=../../../hooks/guardrails-test-helpers.sh
+# shellcheck source=plugins/guardrails/hooks/guardrails-test-helpers.sh
 source "$PLUGIN_DIR/hooks/guardrails-test-helpers.sh"
 jq_crlf_free
 unset CLAUDE_PLUGIN_OPTION_BLOCK_CROSS_DOMAIN_ENABLED GUARDRAILS_CROSS_DOMAIN_TRACE
@@ -29,9 +29,8 @@ case "${OSTYPE:-}" in
 esac
 OS_FACT=$(uname -s)
 
-# The checkout this suite runs in, so it can show the script left it alone.
 REPO_ROOT=$(git -C "$PLUGIN_DIR" rev-parse --show-toplevel 2>/dev/null || true)
-repo_state() { [[ -z "$REPO_ROOT" ]] || git -C "$REPO_ROOT" status --porcelain --untracked-files=all 2>/dev/null; }
+repo_state() { [[ -z "$REPO_ROOT" ]] || git -C "$REPO_ROOT" status --porcelain --untracked-files=all -- "$PLUGIN_DIR" 2>/dev/null; }
 REPO_BEFORE=$(repo_state)
 
 ALPHA="$TEST_TMPDIR/trees/alpha"

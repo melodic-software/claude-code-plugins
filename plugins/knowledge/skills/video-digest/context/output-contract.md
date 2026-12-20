@@ -154,7 +154,7 @@ slice is graded on the source, research, and recommendations lanes alone.
 | `key-frames/coverage-plan.json` | key-frames | yes | METADATA | script (`write-watching-manifest.js`; dynamic sampling plan) |
 | `key-frames/sheet-frame-index.json` | key-frames | yes | METADATA | script (`export-sheet-frame-index.js`) |
 | `key-frames/vision-plan.md` | key-frames | yes | DELIVERABLE | agent (content class + segments + triage scope) |
-| `key-frames/triage/batches/sheet_NNN.json` | key-frames | yes | DELIVERABLE | agent (per-sheet vision verdicts; one subagent per sheet) |
+| `key-frames/triage/batches/sheet_NNN.json` | key-frames | yes | DELIVERABLE | agent (per-sheet vision verdicts) |
 | `key-frames/triage/manifest.json` | key-frames | yes | METADATA | script (`merge-triage-json.js` over batches) |
 | `key-frames/frame-triage-log.md` | key-frames | yes | METADATA | script (`render-triage-log.js` from manifest) |
 | `key-frames/visual-frames.md` | key-frames | yes | METADATA | script (`rebuild-visual-frames.js`; pass-2 detail log) |

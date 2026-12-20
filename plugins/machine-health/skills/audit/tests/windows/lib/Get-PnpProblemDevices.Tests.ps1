@@ -31,13 +31,14 @@ Describe 'Get-PnpProblemDevice' -Tag 'lib' {
 
     It 'passes enum-devices and problem as two argv entries' {
         Mock Invoke-NativeCommand { New-PnpNativeResult } -ParameterFilter { $Name -eq 'pnputil' }
-        $null = Get-PnpProblemDevice
+        $result = @(Get-PnpProblemDevice)
         Should -Invoke Invoke-NativeCommand -Times 1 -ParameterFilter {
             $Name -eq 'pnputil' -and
             @($ArgumentList).Count -eq 2 -and
             @($ArgumentList)[0] -eq '/enum-devices' -and
             @($ArgumentList)[1] -eq '/problem'
         }
+        $result.Count | Should -Be 0
     }
 
     It 'ignores pnputil preamble banner when no devices have problems (regression)' {

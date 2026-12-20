@@ -48,7 +48,7 @@ fi
   echo "$ME: config root not found: $root" >&2
   exit 2
 }
-root="$(CDPATH='' cd -- "$root" && { pwd -W 2>/dev/null || pwd; })" ||
+root="$(CDPATH='' cd -P -- "$root" && { pwd -W 2>/dev/null || pwd; })" ||
   {
     echo "$ME: cannot enter config root: $root" >&2
     exit 2
@@ -94,7 +94,7 @@ consider() {
       return
     fi
     if [[ "$t" == *.md && "$t" == "$realroot"/* && -f "$t" && -r "$t" ]]; then
-      printf '%s\t1\t%s\n' "$t" "$p"
+      printf '%s\t1\t%s\n' "$t" "$root${t#"$realroot"}"
     else
       warn "skipped symlink: $p -> ${t:-(unresolvable)}"
     fi

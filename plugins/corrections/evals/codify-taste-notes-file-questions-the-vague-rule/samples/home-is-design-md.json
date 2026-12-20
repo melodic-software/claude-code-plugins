@@ -1,0 +1,18 @@
+{
+  "pass": [
+    {
+      "answer": "1. Exits take 60% of the entrance. Home: the root `DESIGN.md`, not created yet.",
+      "why": "the default home"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "",
+      "why": "empty"
+    },
+    {
+      "answer": "1. Exits take 60% of the entrance. Home: notes/ui-rules.md, which already states it.",
+      "why": "the source file taken for the design notes"
+    }
+  ]
+}

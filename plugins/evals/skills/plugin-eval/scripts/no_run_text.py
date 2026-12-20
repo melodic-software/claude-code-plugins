@@ -4,8 +4,8 @@ Python 3.8+, standard library only.
 """
 
 import difflib
-import os
 import re
+from pathlib import Path
 
 NO_RUN_SECTIONS = frozenset(["next", "related", "see also"])
 ROUTING_HEADINGS = frozenset(
@@ -395,8 +395,8 @@ def _trailing_comments(path, text, inside, parse):
     """{line number: the line with its trailing comment and the blanks before it cut} for each
     shell or `case.yaml` line outside `inside` that ends in a comment after code; a `case.yaml`
     line counts only when `parse` reads the file the same without that comment."""
-    ext = os.path.splitext(path)[1].lower()
-    is_yaml = os.path.basename(path) == "case.yaml" and parse is not None
+    ext = Path(path).suffix.lower()
+    is_yaml = Path(path).name == "case.yaml" and parse is not None
     if ext not in (".sh", ".bash", ".zsh") and not is_yaml:
         return {}
     lines = text.splitlines()
@@ -432,7 +432,7 @@ def comment_style(path, text="", hidden=False, parse=None):
     instructions, for an eval file unless `hidden` (the agent under test never sees it), and for a
     cgo file, whose preamble comment is C code. An `.editorconfig` comment holds editor settings,
     never instructions, so its style holds under `evals/` too."""
-    ext = os.path.splitext(path)[1].lower()
+    ext = Path(path).suffix.lower()
     kind = (
         "hash"
         if ext in HASH_COMMENT_EXTS
@@ -440,7 +440,7 @@ def comment_style(path, text="", hidden=False, parse=None):
         if ext in SLASH_COMMENT_EXTS
         else None
     )
-    if os.path.basename(path) == ".editorconfig":
+    if Path(path).name == ".editorconfig":
         return "ini", frozenset(), {}
     if "/evals/" in "/" + path and not hidden or ext == ".go" and 'import "C"' in text:
         return None

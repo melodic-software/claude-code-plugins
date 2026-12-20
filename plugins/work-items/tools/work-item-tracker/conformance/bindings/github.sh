@@ -1,5 +1,10 @@
 # shellcheck shell=bash
 
+_sd="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+# shellcheck source=plugins/work-items/lib/gh.sh
+source "${_sd%/*/*/*/*}/lib/gh.sh"
+unset _sd
+
 CB_BINDING_TMP=""
 
 _cb_close_all_open() {

@@ -11,7 +11,7 @@ inventory**: where a snapshot can come from, and what to expect where none can.
 
 **The module is the capture path.** It reads the running session's context-window figures in
 process through `$.session.usage()`, in every kind of session where a mod runs, and writes the
-snapshot through `lib/write-snapshot.mjs`. The snapshot's window size and percentage come from
+snapshot in process through `$.fs`. The snapshot's window size and percentage come from
 that method, so the plugin depends on it reporting both. Before the module, the only
 writer was a statusline tee, which wrote nothing in a session that runs no status line; the
 measurements and channel checks below record that state, dated, because they are why no other
@@ -213,8 +213,8 @@ The plugin therefore does **not** ship a transcript-derived capture path.
 - **`unknown` in a session where the module does not run is the expected steady state.** Report
   it as "no instrument in this environment" (or "mods off" where that is the cause), never as a
   broken install, a missing dependency, or a reason to ask the operator to fix something.
-- **The conservative path is still correct.** Nothing here changes the fail-open rule: `unknown`
-  means there is no reading, and each consumer takes the path it states for it.
+- **The fail-open rule is unchanged.** `unknown` means there is no reading, and each consumer takes
+  the path it states for it.
 - **Do not synthesize a zone from any other source.** The three reachable near-substitutes each
   require inventing or trusting something the channel does not supply: the cumulative OTel counter,
   the OTel `api_request` event with no window size, and the transcript's internal entry format.
@@ -234,8 +234,8 @@ list, deferred tool names included.
    session by any mechanism this plugin ships. Report "no instrument in this environment" or
    "mods off", and do not offer a remediation the session cannot apply.
 2. **The tool is present and, after a tool call, no fresh snapshot exists** → a real defect,
-   usually a missing `node` (each write runs `node lib/write-snapshot.mjs`) or an unwritable
-   `~/.claude/context-usage/context/`. Run the bundled checker and `scripts/check-mod-load.sh` for
+   usually an unwritable `~/.claude/context-usage/context/` or a failing `$.fs` write (logged once
+   to the debug log). Run the bundled checker and `scripts/check-mod-load.sh` for
    what the session can check itself (`node`, `jq`, whether the mod loads), and ask the operator to run
    `/context-usage:setup check`, which is user-only, for the full diagnosis.
 

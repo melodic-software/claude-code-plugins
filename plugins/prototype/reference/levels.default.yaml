@@ -1,6 +1,6 @@
 levels:
   sketch:
-    variants: 2
+    variants: 3
     screens: one
     states: core
     extra_states: []

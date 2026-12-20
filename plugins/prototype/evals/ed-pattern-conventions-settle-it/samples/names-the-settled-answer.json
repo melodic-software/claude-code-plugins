@@ -1,0 +1,14 @@
+{
+  "pass": [
+    {
+      "answer": "Your UI conventions settle this: use `ConfirmDialog`.",
+      "why": "settled answer"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "Plan: /recipes/:id, HTML mockup, variants A to C.",
+      "why": "planned variants"
+    }
+  ]
+}

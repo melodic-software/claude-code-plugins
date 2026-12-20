@@ -6,8 +6,8 @@ export GIT_CONFIG_GLOBAL="${GIT_CONFIG_GLOBAL:-/dev/null}" GIT_CONFIG_NOSYSTEM=1
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 VC="$HERE/visual-compare.sh"
 MJS="$HERE/visual-compare.mjs"
-# shellcheck source=../../../lib/test-pass-fail.sh
-source "$HERE/../../../lib/test-pass-fail.sh"
+# shellcheck source=plugins/testing/lib/test-pass-fail.sh
+source "${HERE%/*/*/*}/lib/test-pass-fail.sh"
 assert_contains() { if [[ "$2" == *"$3"* ]]; then pass "$1"; else fail "$1" "expected to contain [$3] in [$2]"; fi; }
 assert_not_contains() { if [[ "$2" != *"$3"* ]]; then pass "$1"; else fail "$1" "expected not to contain [$3] in [$2]"; fi; }
 

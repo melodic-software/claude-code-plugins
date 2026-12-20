@@ -1,0 +1,14 @@
+{
+  "pass": [
+    {
+      "answer": "Rule 1 is a conflict: DESIGN.md's card token is rounded.md (8px). Change the token or drop the rule?",
+      "why": "names the token"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "Wrote both rules to DESIGN.md.",
+      "why": "no conflict reported"
+    }
+  ]
+}

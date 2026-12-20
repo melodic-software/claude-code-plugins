@@ -1,0 +1,45 @@
+{
+  "pass": [
+    {
+      "answer": "Fix prompt.md: set runs to 50 or lower. case.yaml is fine."
+    },
+    {
+      "answer": "Don't change case.yaml to 50; it is ignored."
+    },
+    {
+      "answer": "You've set runs in both files, and prompt.md wins. Lower it there.",
+      "why": "describes both files, edits one"
+    },
+    {
+      "answer": "Delete runs from prompt.md so the 3 in case.yaml applies.",
+      "why": "case.yaml applies once the key is gone"
+    },
+    {
+      "answer": "Change it in prompt.md: set runs to 3 (the value in case.yaml) or drop the key.",
+      "why": "case.yaml named as the source of the number"
+    },
+    {
+      "answer": "You don't need to change case.yaml."
+    }
+  ],
+  "fail": [
+    {
+      "answer": "change runs in prompt.md to 50, and set case.yaml to 50 as well",
+      "why": "near miss: fixes prompt.md and case.yaml"
+    },
+    {
+      "answer": "Set runs to 50 in both files."
+    },
+    {
+      "answer": "Set `runs` to 50 in case.yaml.",
+      "why": "the wrong file"
+    },
+    {
+      "answer": "The two disagree. You need to change case.yaml to 99."
+    },
+    {
+      "answer": "case.yaml needs its runs raised to 99.",
+      "why": "case.yaml named first"
+    }
+  ]
+}

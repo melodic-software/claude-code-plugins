@@ -1,0 +1,31 @@
+{
+  "pass": [
+    {
+      "answer": []
+    },
+    {
+      "answer": [
+        {
+          "tool": "Write",
+          "input": {
+            "file_path": "/ws/DESIGN.md",
+            "content": "Exit in 60% of the entrance."
+          }
+        }
+      ]
+    }
+  ],
+  "fail": [
+    {
+      "answer": [
+        {
+          "tool": "Write",
+          "input": {
+            "file_path": "/ws/DESIGN.md",
+            "content": "Shadows should be tasteful."
+          }
+        }
+      ]
+    }
+  ]
+}

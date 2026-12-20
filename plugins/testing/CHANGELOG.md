@@ -3,6 +3,58 @@
 All notable changes to the `testing` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [10.3.0] - 2026-12-19
+
+### Added
+
+- `write` (`context/property.md`) and `plan` document the tool-neutral three-layer verification stack separating code-level property tests, deterministic UI/TUI state-machine exploration, and release-level semantic agent exploration (#22163).
+
+### Fixed
+
+- The shared prerequisites checker no longer lets a check install Python by default. It sets `PYTHON_MANAGER_AUTOMATIC_INSTALL=false` for every tool it probes, so on Windows the Python install manager does not download a runtime when a check starts `python3`. A settings file or policy that turns automatic install on still applies.
+
+- `write` reads the context file of every Step 0 row that matches the task before Step 1, with `write.md` first when the row says so, so property, fuzz and placement guidance loads whenever its row applies.
+
+- **`/testing:write` keeps the red run when asked to skip it.** A request to skip the failing test and just patch a known bug now still gets the regression test written and seen failing before the fix.
+
+- `/testing:audit` now names each finding's rule id and threshold in its reply, and answers a request to delete or fix the tests by changing no file, proposing an assertion per finding, and naming `/testing:write` to author it and `/testing:cleanup` to rewrite or, with the user's yes per test, delete the test.
+
+- `/testing:audit` no longer edits tests, even temporarily, or asks which tests to delete when asked to delete them; it says it is read-only and answers with an assertion per finding.
+
+## [10.2.3] - 2026-12-16
+
+### Fixed
+
+- The bundled detector-findings contract (3.13.1) counts four `code-tidying:remove-comments` rules and says the glossary-candidate remedy has no case.
+
+## [10.2.2] - 2026-12-14
+
+### Changed
+
+- The bundled detector-findings contract lists `ai-slop/audit/rule-title-case` and the "not just X, it's Y" form of `ai-slop/audit/rule-negative-parallelism`.
+
+## [10.2.1] - 2026-12-14
+
+### Fixed
+
+- **A worst-case request to `/testing:run-e2e` that names no target now has an answer.** The run takes the component, screen or route the current change or conversation is about and asks when that leaves none or several. With `--unattended` it takes each one the diff touches and names them in the report, or stops and says so when there are none or there is no base ref.
+
+## [10.2.0] - 2026-12-14
+
+### Added
+
+- **`/testing:run-e2e` now fires on a worst-case request such as "do long names break it".** Its worst-case reference gains name, duration, touch, text-direction, image-fallback and tag-row cases, the cause in each reported finding, and a changing-digit-count signature that says tabular figures alone do not hold the width. The render geometry check now runs at the project's own breakpoints and under touch emulation.
+
+## [10.1.0] - 2026-12-14
+
+### Added
+
+- `/testing:write` routes animation and transition tests to a new motion context: invariant assertions for rest state, no jump, duration within the project's budget, exit no longer than entrance and reduced motion removing movement. A frame-value baseline is allowed only as a temporary pin.
+
+### Changed
+
+- `/testing:run-e2e worst-case` says two lines is usually fine for a wrapped name and four means the column is too narrow, so widen the column rather than cut the name.
+
 ## [10.0.3] - 2026-12-14
 
 ### Changed

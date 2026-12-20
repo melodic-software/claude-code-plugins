@@ -5,7 +5,10 @@
   "ranking_note": "Backfilled probe set for playbooks:skill-authoring (Anthropic's internal skill-authoring playbook and Melodic Software skill criteria). playbooks:update sets disable-model-invocation: true and does not compete.",
   "competitors": [
     "playbooks:boris",
-    "playbooks:fable-5"
+    "playbooks:fable-5",
+    "plugin-quality:audit",
+    "docs-hygiene:compress",
+    "skill-quality:check"
   ],
   "queries": [
     {"id": "pos-train-01", "split": "train", "expect_trigger": true, "request": "help me design a new SKILL.md using Thariq's authoring guide from Anthropic"},
@@ -18,6 +21,7 @@
     {"id": "pos-val-02", "split": "validation", "expect_trigger": true, "request": "how should I make my SKILL.md adapt to CLAUDE_EFFORT levels"},
     {"id": "pos-val-03", "split": "validation", "expect_trigger": true, "request": "show me the skill authoring criteria for distributing skills in a marketplace"},
     {"id": "pos-val-04", "split": "validation", "expect_trigger": true, "request": "review my draft SKILL.md layout against Anthropic's authoring tips"},
+    {"id": "pos-val-05", "split": "validation", "expect_trigger": true, "request": "can you review the SKILL.md I wrote and trim the fluff"},
     {"id": "neg-train-01", "split": "train", "expect_trigger": false, "request": "how does Boris Cherny configure parallel Claude Code sessions"},
     {"id": "neg-train-02", "split": "train", "expect_trigger": false, "request": "arm this session with Fable 5.2 operating doctrine"},
     {"id": "neg-train-03", "split": "train", "expect_trigger": false, "request": "run the next hygiene step in our repo sweep PR"},
@@ -27,6 +31,9 @@
     {"id": "neg-val-01", "split": "validation", "expect_trigger": false, "request": "share Boris's Claude Code tips on worktrees and daily routines"},
     {"id": "neg-val-02", "split": "validation", "expect_trigger": false, "request": "load Fable's verification and calibration chapters"},
     {"id": "neg-val-03", "split": "validation", "expect_trigger": false, "request": "plan a hygiene playbook sweep for this repository"},
-    {"id": "neg-val-04", "split": "validation", "expect_trigger": false, "request": "explain how mutation testing operators work"}
+    {"id": "neg-val-04", "split": "validation", "expect_trigger": false, "request": "explain how mutation testing operators work"},
+    {"id": "neg-val-05", "split": "validation", "expect_trigger": false, "request": "audit this plugin's skill after I used it and tell me what bugs and gaps it has"},
+    {"id": "neg-val-06", "split": "validation", "expect_trigger": false, "request": "shorten this README, it is too wordy"},
+    {"id": "neg-val-07", "split": "validation", "expect_trigger": false, "request": "check that this SKILL.md frontmatter has valid fields and a description under the length cap"}
   ]
 }

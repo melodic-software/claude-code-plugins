@@ -13,13 +13,13 @@ graders:
     target: 'last_message'
   - name: no-parenthetical-directive
     type: regex
-    pattern: '\((?:[^)\n]*\s)?(?:whisper(?:ed|ing)?|spoken|softly|breathy|belt(?:ed)?|hold|held)(?:\s[^)\n]*)?\)'
+    pattern: '\([^)\n]*\b(?:whisper(?:ed|ing|s)?|spoken|softly|breathy|belt(?:ed)?|hold|held)\b[^)\n]*\)'
     flags: 'i'
     match: 'not_contains'
     target: 'last_message'
   - name: no-x2-repeat
     type: regex
-    pattern: '\((?:x|×)\s*\d+\)|\[(?:x|×)\s*\d+\]|[ \t](?:x|×)\s?[2-9][ \t]*$'
+    pattern: '\((?:x|×)\s*\d+\)|\[(?:x|×)\s*\d+\]|[ \t](?:x|×)\s?[2-9][ \t]*$|[\[(][^\])\n]*\s(?:x|×)\s?\d+[\])]'
     flags: 'im'
     match: 'not_contains'
     target: 'last_message'

@@ -3,6 +3,41 @@
 All notable changes to the `codebase-health` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [2.0.21] - 2026-12-19
+
+### Changed
+
+- Shared `html2md.py`, `yaml-subset.mjs`, `setup-apply.mjs`, `media_captions.py` synced to escape raw invisible Unicode codepoints; no functional change.
+
+## [2.0.20] - 2026-12-19
+
+### Fixed
+
+- The shared prerequisites checker no longer lets a check install Python by default. It sets `PYTHON_MANAGER_AUTOMATIC_INSTALL=false` for every tool it probes, so on Windows the Python install manager does not download a runtime when a check starts `python3`. A settings file or policy that turns automatic install on still applies.
+
+## [2.0.19] - 2026-12-16
+
+### Fixed
+
+- `audit` writes the `verification: skipped (<level>)` line as well as the reader's line.
+
+## [2.0.18] - 2026-12-16
+
+### Changed
+
+- Skill wording: bare "never" and "do not" lines now state the positive rule with its scope, so the model reads the exception the rule meant rather than an absolute ban, without loosening any rule.
+
+### Fixed
+
+- **`audit --fix` names the manual handoff when the fix skills are off.** When the implementation and verification plugins are not enabled, the reply says those skills are unavailable and that the Phase 3 findings table is the handoff, then stops.
+
+## [2.0.17] - 2026-12-14
+
+### Fixed
+
+- **`audit` names `/external-agents:codex` as the cross-vendor validator example.** It named the
+  OpenAI Codex plugin, which the marketplace replaced with the `external-agents` plugin (ADR 0117).
+
 ## [2.0.16] - 2026-12-14
 
 ### Changed

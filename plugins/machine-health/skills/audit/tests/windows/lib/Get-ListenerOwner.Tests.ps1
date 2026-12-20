@@ -76,8 +76,8 @@ Describe 'ConvertTo-ExecutablePath' -Tag 'lib' {
     }
 
     It 'expands environment variables' {
-        ConvertTo-ExecutablePath -CommandLine '%SystemRoot%\system32\svchost.exe -k x' |
-            Should -Be (Join-Path $env:SystemRoot 'system32\svchost.exe')
+        $resolved = ConvertTo-ExecutablePath -CommandLine '%SystemRoot%\system32\svchost.exe -k x'
+        $resolved | Should -Be (Join-Path $env:SystemRoot 'system32\svchost.exe')
     }
 }
 
@@ -190,13 +190,17 @@ Describe 'Get-ListenerOwner' -Tag 'lib' {
     }
 
     It 'runs netsh by its absolute path' {
-        $null = Get-ListenerOwner
+        $result = Get-ListenerOwner
         Should -Invoke Invoke-NativeCommand -ParameterFilter { $Name -eq (Join-Path $env:SystemRoot 'System32\netsh.exe') }
+        $result.ReadState | Should -Be 'ok'
+        (Get-ByPort $result)['tcp/5357'].HttpSys | Should -BeTrue
     }
 
     It 'checks each unique binary signature once' {
-        $null = Get-ListenerOwner
+        $result = Get-ListenerOwner
         Should -Invoke Get-AuthenticodeSignature -Times 4 -Exactly
+        $result.ReadState | Should -Be 'ok'
+        @($result.Listeners | Where-Object SignatureStatus -eq 'Valid').Count | Should -Be 5
     }
 
     It 'reports a signature read failure as UnknownError, not Valid' {

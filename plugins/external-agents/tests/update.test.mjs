@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { dirname, join } from "node:path";
+import { delimiter, dirname, join } from "node:path";
 import { after, describe, test } from "node:test";
 import { fileURLToPath } from "node:url";
 import { openBreaker, readBreaker } from "../scripts/lib/breaker.mjs";
@@ -279,6 +279,35 @@ describe("the config reference read", () => {
     const env = pageEnv("page-read", { "learn-chatgpt-com/docs/config-file/config-reference.md": referenceText });
     assert.equal(readCachedPage(REFERENCE, env), referenceText);
     assert.ok(existsSync(join(scratch, "page-read", "cache")), "the read is stored in the docs cache");
+  });
+
+  function limitedEnv(name, status, pages) {
+    const env = pageEnv(name, pages);
+    if (pages) readCachedPage(REFERENCE, env);
+    const bin = join(scratch, name, "bin");
+    mkdirSync(bin, { recursive: true });
+    const curl = join(bin, "curl");
+    writeFileSync(curl, `#!/usr/bin/env bash
+while [[ $# -gt 1 ]]; do
+  [[ "$1" != -D ]] || printf 'HTTP/1.1 ${status} X\\r\\nRetry-After: 20\\r\\n\\r\\n' >"$2"
+  shift
+done
+printf '${status} %s text/plain' "$1"
+`);
+    chmodSync(curl, 0o755);
+    const { FETCH_DOCS_FIXTURE_DIR: _unset, ...live } = env;
+    const path = Object.keys(live).find((key) => key.toUpperCase() === "PATH") ?? "PATH";
+    const tomorrow = String(Math.floor(Date.now() / 1000) + 2 * 86_400);
+    return { ...live, [path]: `${bin}${delimiter}${live[path]}`, DOCS_CACHE_NOW: tomorrow, DOCS_CACHE_TTL_SECONDS: "86400" };
+  }
+
+  test("a rate-limited page throws http-429, not the read's own timeout", () => {
+    assert.throws(() => readCachedPage(REFERENCE, limitedEnv("page-429", 429)), /http-429/);
+  });
+
+  test("a 503 with Retry-After still reaches the stale cached copy", () => {
+    const env = limitedEnv("page-503", 503, { "learn-chatgpt-com/docs/config-file/config-reference.md": referenceText });
+    assert.equal(readCachedPage(REFERENCE, env), referenceText);
   });
 
   test("a page fetch-docs.sh leaves unread throws with its reason", () => {

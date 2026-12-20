@@ -1,8 +1,8 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { describe, it } from 'node:test';
-import { ConfigError, createConfigParser } from '../../../src/kernel/config/model.mjs';
-import { isLoopback, validateSemantics } from '../../../src/kernel/config/semantics.mjs';
+import { ConfigError, createConfigParser } from '#src/kernel/config/model.mjs';
+import { isLoopback, validateSemantics } from '#src/kernel/config/semantics.mjs';
 
 const READER = { type: 'sql-login', user: { env: 'R_USER' }, password: { env: 'R_PASSWORD' } };
 const WRITER = { type: 'sql-login', user: { env: 'W_USER' }, password: { env: 'W_PASSWORD' } };
@@ -157,7 +157,7 @@ describe('isLoopback', () => {
 });
 
 describe('expect names a server name, an engine edition, or both', () => {
-  const parse = createConfigParser(JSON.parse(readFileSync(new URL('../../../schemas/config.v1.schema.json', import.meta.url), 'utf8')));
+  const parse = createConfigParser(JSON.parse(readFileSync(new URL(import.meta.resolve('#schemas/config.v1.schema.json')), 'utf8')));
   const writable = (expect) => config({ expect, write: { auth: WRITER, mode: 'approve' }, scripts: { mode: 'approve' } });
   for (const expect of [{ serverName: 'alpha-host' }, { engineEdition: 3 }, { serverName: 'alpha-host', engineEdition: 3 }]) {
     it(`${JSON.stringify(expect)} loads and satisfies every rule that requires expect`, () => {

@@ -124,20 +124,21 @@ EOF
   fi
   gaps="$(cat "$TMP_ROOT/out/gaps.tsv" 2>/dev/null)"
   want=$'suites/reader.test.sh\tdata/hidden.txt\tselects no suite\nsuites/zz-outside.test.sh\tdata/unmapped.txt\tunmapped: the fallback corpus does not run this suite'
-  if [[ "$rc" -eq 1 ]]; then
-    ok "trace: exits 1 on a gap"
+  if [[ "$rc" -eq 2 ]]; then
+    ok "trace: exits 2 when a selector error occurs, even alongside gaps"
   else
-    fail "trace: exit $rc, want 1: $(cat "$TMP_ROOT/trace.log")"
+    fail "trace: exit $rc, want 2 (selector error on data/broken.txt): $(cat "$TMP_ROOT/trace.log")"
   fi
   if [[ "$gaps" == "$want" ]]; then
     ok "trace: gaps are the read that selects no suite, the unmapped-to-suite read and the unmapped read of a suite the fallback does not run (mapped, recorded no-suite, fallback-run, unchecked, untracked, self, root toolchain files and nested .gitignore/.gitattributes are not)"
   else
     fail "trace: gaps.tsv [$gaps] want [$want]"
   fi
-  if grep -q '2 gap(s) in 2 suite(s)' "$TMP_ROOT/summary.md" 2>/dev/null; then
-    ok "trace: the report reaches the step summary"
+  if grep -q '2 gap(s) in 2 suite(s)' "$TMP_ROOT/summary.md" 2>/dev/null &&
+    grep -q '\*\*Trace error\*\*: 1 file(s)' "$TMP_ROOT/summary.md" 2>/dev/null; then
+    ok "trace: the gap count and trace error both reach the step summary"
   else
-    fail "trace: no gap count in the step summary"
+    fail "trace: missing gap count or trace error in step summary: $(cat "$TMP_ROOT/summary.md" 2>/dev/null)"
   fi
   if grep -qxF $'data/broken.txt\tnot checked: selector exit 3' "$TMP_ROOT/out/verdicts.tsv" 2>/dev/null &&
     grep -q '; 1 not checked against the selector' "$TMP_ROOT/out/report.md"; then
@@ -150,6 +151,37 @@ EOF
   else
     fail "trace: suites.tsv [$(cat "$TMP_ROOT/out/suites.tsv")]"
   fi
+
+  rc=0
+  (cd "$t" && SELECTION_AUDIT_SELECTOR="$TMP_ROOT/stub-selector.sh" GITHUB_STEP_SUMMARY="$TMP_ROOT/summary-gaps.md" \
+    bash "$AUDIT" trace --out "$TMP_ROOT/out-gaps-only" suites/zz-outside.test.sh) >"$TMP_ROOT/trace-gaps.log" 2>&1 || rc=$?
+  if [[ "$rc" -eq 1 ]] && grep -q '1 gap(s) in 1 suite(s)' "$TMP_ROOT/summary-gaps.md" 2>/dev/null &&
+    ! grep -q '\*\*Trace error\*\*' "$TMP_ROOT/summary-gaps.md" 2>/dev/null; then
+    ok "trace: gaps only (no selector error) exits 1 and reports gaps without a trace error"
+  else
+    fail "trace: gaps only exit $rc, want 1: $(cat "$TMP_ROOT/trace-gaps.log")"
+  fi
+
+  printf '%s\n' '#!/usr/bin/env bash' 'cat data/broken.txt' >"$t/suites/broken-only.test.sh"
+  git -C "$t" add suites/broken-only.test.sh && git -C "$t" commit -qm "add broken-only suite"
+  rc=0
+  (cd "$t" && SELECTION_AUDIT_SELECTOR="$TMP_ROOT/stub-selector.sh" \
+    bash "$AUDIT" trace --out "$TMP_ROOT/out-err-only" suites/broken-only.test.sh) >"$TMP_ROOT/trace-err.log" 2>&1 || rc=$?
+  if [[ "$rc" -eq 2 && ! -s "$TMP_ROOT/out-err-only/gaps.tsv" ]] &&
+    grep -q '\*\*Trace error\*\*: 1 file(s)' "$TMP_ROOT/out-err-only/report.md"; then
+    ok "trace: selector error with zero gaps exits 2 as a trace error"
+  else
+    fail "trace: selector-error-only exit $rc, want 2: $(cat "$TMP_ROOT/trace-err.log")"
+  fi
+  rc=0
+  (cd "$t" && SELECTION_AUDIT_SELECTOR="$TMP_ROOT/stub-selector.sh" \
+    bash "$AUDIT" trace --strict --out "$TMP_ROOT/out-strict-err" suites/broken-only.test.sh) >/dev/null 2>&1 || rc=$?
+  if [[ "$rc" -eq 1 ]]; then
+    ok "trace --strict: selector error preserves exit 1 for the PR scope gate"
+  else
+    fail "trace --strict: selector error exit $rc, want 1"
+  fi
+  git -C "$t" reset -q --hard HEAD~1
 
   rc=0
   (cd "$t" && SELECTION_AUDIT_SELECTOR="$TMP_ROOT/stub-selector.sh" \
@@ -286,6 +318,78 @@ EOF
     fail "trace --shard over 197 suites in 12 legs: $legs_total rows, $legs_unique distinct, want 197 of each"
   fi
 
+  lpt="$TMP_ROOT/lpt-repo"
+  git_repo "$lpt"
+  mkdir -p "$lpt/suites" "$lpt/scripts"
+  for sname in heavy med-a med-b small mid u1 u2 u3 u4; do
+    printf '%s\n' '#!/usr/bin/env bash' 'true' >"$lpt/suites/$sname.test.sh"
+  done
+  printf '%s\n' \
+    'suites/heavy.test.sh 90' \
+    'suites/med-a.test.sh 60' \
+    'suites/med-b.test.sh 20' \
+    'suites/small.test.sh 5' \
+    'suites/mid.test.sh 40' >"$lpt/scripts/suite-seconds.txt"
+  ci_fallback "$lpt" suites/heavy.test.sh
+  git -C "$lpt" add -A && git -C "$lpt" commit -qm base
+  (cd "$lpt" && bash "$AUDIT" trace --budget 1 --shard 0/2 --out "$TMP_ROOT/lpt-0" \
+    suites/small.test.sh suites/heavy.test.sh suites/med-a.test.sh suites/med-b.test.sh) >/dev/null 2>&1
+  (cd "$lpt" && bash "$AUDIT" trace --budget 1 --shard 1/2 --out "$TMP_ROOT/lpt-1" \
+    suites/small.test.sh suites/heavy.test.sh suites/med-a.test.sh suites/med-b.test.sh) >/dev/null 2>&1
+  lpt0="$(cut -f1 "$TMP_ROOT/lpt-0/suites.tsv")"
+  lpt1="$(cut -f1 "$TMP_ROOT/lpt-1/suites.tsv")"
+  if [[ "$lpt0" == "suites/heavy.test.sh" && "$lpt1" == $'suites/med-a.test.sh\nsuites/med-b.test.sh\nsuites/small.test.sh' ]]; then
+    ok "trace --shard: LPT packs smaller suites onto the lighter shard instead of alternating by stride"
+  else
+    fail "trace --shard LPT balance: shard0=[$lpt0] shard1=[$lpt1]"
+  fi
+  (cd "$lpt" && bash "$AUDIT" trace --budget 1 --shard 0/2 --out "$TMP_ROOT/lpt-unlisted-0" \
+    suites/mid.test.sh suites/u1.test.sh suites/u2.test.sh suites/u3.test.sh suites/u4.test.sh) >/dev/null 2>&1
+  (cd "$lpt" && bash "$AUDIT" trace --budget 1 --shard 1/2 --out "$TMP_ROOT/lpt-unlisted-1" \
+    suites/mid.test.sh suites/u1.test.sh suites/u2.test.sh suites/u3.test.sh suites/u4.test.sh) >/dev/null 2>&1
+  ul0="$(cut -f1 "$TMP_ROOT/lpt-unlisted-0/suites.tsv")"
+  ul1="$(cut -f1 "$TMP_ROOT/lpt-unlisted-1/suites.tsv")"
+  if [[ "$ul0" == $'suites/mid.test.sh\nsuites/u4.test.sh' && "$ul1" == $'suites/u1.test.sh\nsuites/u2.test.sh\nsuites/u3.test.sh' ]]; then
+    ok "trace --shard: unlisted suites get positive default weight (15s) and balance across shards"
+  else
+    fail "trace --shard unlisted weight: shard0=[$ul0] shard1=[$ul1]"
+  fi
+
+  mkdir -p "$TMP_ROOT/cutoff-bin"
+  cat >"$TMP_ROOT/cutoff-bin/date" <<'EOF'
+#!/usr/bin/env bash
+if [[ "${1:-}" == "+%s" ]]; then
+  n=0
+  [[ -f "$STUB_DATE_STATE" ]] && read -r n <"$STUB_DATE_STATE"
+  n=$((n + 1))
+  printf '%s\n' "$n" >"$STUB_DATE_STATE"
+  if ((n == 1)); then
+    echo 1000
+  else
+    echo "${STUB_DATE_SECOND:?}"
+  fi
+  exit 0
+fi
+exec /usr/bin/date "$@"
+EOF
+  chmod +x "$TMP_ROOT/cutoff-bin/date"
+  rm -f "$TMP_ROOT/cutoff-state"
+  rc=0
+  (cd "$lpt" && PATH="$TMP_ROOT/cutoff-bin:$PATH" STUB_DATE_STATE="$TMP_ROOT/cutoff-state" STUB_DATE_SECOND=1070 \
+    SELECTION_AUDIT_SELECTOR="$TMP_ROOT/stub-changed.sh" \
+    bash "$AUDIT" trace --strict --budget 100 --out "$TMP_ROOT/cutoff-in" suites/small.test.sh) >/dev/null 2>&1 || rc=$?
+  rm -f "$TMP_ROOT/cutoff-state"
+  rc_past=0
+  (cd "$lpt" && PATH="$TMP_ROOT/cutoff-bin:$PATH" STUB_DATE_STATE="$TMP_ROOT/cutoff-state" STUB_DATE_SECOND=1080 \
+    SELECTION_AUDIT_SELECTOR="$TMP_ROOT/stub-changed.sh" \
+    bash "$AUDIT" trace --strict --budget 100 --out "$TMP_ROOT/cutoff-past" suites/small.test.sh) >/dev/null 2>&1 || rc_past=$?
+  if [[ "$rc" -eq 0 ]] && grep -q $'^suites/small\.test\.sh\t0\t' "$TMP_ROOT/cutoff-in/suites.tsv" &&
+    [[ "$rc_past" -eq 1 ]] && grep -q $'^suites/small\.test\.sh\tnot-traced\t' "$TMP_ROOT/cutoff-past/suites.tsv"; then
+    ok "trace --budget: tracing cutoff is 4/5 of budget (70/100 traces; 80/100 stops before selector grace)"
+  else
+    fail "trace --budget 4/5 cutoff: in_rc=$rc in=[$(cat "$TMP_ROOT/cutoff-in/suites.tsv" 2>/dev/null)] past_rc=$rc_past past=[$(cat "$TMP_ROOT/cutoff-past/suites.tsv" 2>/dev/null)]"
+  fi
+
   s="$TMP_ROOT/stale-repo"
   git_repo "$s"
   mkdir -p "$s/suites" "$s/data"
@@ -324,6 +428,98 @@ if [[ "$got" == "$want" ]] && grep -qF '1 suite(s) left out: their change is com
   ok "changed: a comment-only change is left out and counted; a removed test-scope: line, a code change and an unparsable file stay listed"
 else
   fail "changed comment-only: got [$got] want [$want], stderr [$(cat "$TMP_ROOT/changed.err")]"
+fi
+
+m="$TMP_ROOT/selected-repo"
+git_repo "$m"
+mkdir -p "$m/lib" "$m/data" "$m/suites" "$m/scripts"
+printf '%s\n' '#!/usr/bin/env bash' 'cat data/known.txt >/dev/null' >"$m/lib/helper.sh"
+echo known >"$m/data/known.txt"
+echo secret >"$m/data/undeclared.txt"
+echo gone >"$m/data/gone.txt"
+printf '%s\n' '#!/usr/bin/env bash' 'bash lib/helper.sh' >"$m/suites/app.test.sh"
+printf '%s\n' '#!/usr/bin/env bash' 'true' >"$m/suites/deleted-watcher.test.sh"
+printf '%s\n' '#!/usr/bin/env bash' '# keep comment' 'true' >"$m/suites/comment.test.sh"
+printf '%s\n' '#!/usr/bin/env bash' 'true' >"$m/suites/wrapped.test.sh"
+printf '%s\n' 'export const ok = true;' >"$m/suites/wrapped.test.mjs"
+printf '%s\n' '#!/usr/bin/env bash' 'true' >"$m/suites/removed.test.sh"
+ci_fallback "$m" suites/app.test.sh
+cat >"$m/scripts/stub-selector.sh" <<'EOF'
+#!/usr/bin/env bash
+for arg in "$@"; do
+  case "$arg" in
+    lib/helper.sh)
+      echo suites/app.test.sh
+      echo suites/wrapped.test.mjs
+      echo suites/removed.test.sh
+      echo scripts/selection-audit.test.sh
+      ;;
+    data/known.txt) echo suites/app.test.sh ;;
+    data/gone.txt) echo suites/deleted-watcher.test.sh ;;
+    suites/comment.test.sh) echo suites/comment.test.sh ;;
+    lib/also-comment.sh) echo suites/comment.test.sh ;;
+    lib/boom.sh) exit 3 ;;
+  esac
+done
+exit 0
+EOF
+git -C "$m" add -A && git -C "$m" commit -qm base
+sel_base="$(git -C "$m" rev-parse HEAD)"
+
+printf '%s\n' '#!/usr/bin/env bash' '# updated comment only' 'true' >"$m/suites/comment.test.sh"
+git -C "$m" add -A && git -C "$m" commit -qm "comment only"
+got="$(cd "$m" && SELECTION_AUDIT_SELECTOR="$m/scripts/stub-selector.sh" bash "$AUDIT" changed --base "$sel_base" --include-selected 2>"$TMP_ROOT/sel-comment.err")"
+if [[ -z "$got" ]] && grep -qF '1 suite(s) left out: their change is comment-only' "$TMP_ROOT/sel-comment.err"; then
+  ok "changed --include-selected: a comment-only suite diff stays skipped and is not re-selected"
+else
+  fail "changed --include-selected comment-only: got [$got], stderr [$(cat "$TMP_ROOT/sel-comment.err")]"
+fi
+
+echo ok >"$m/lib/also-comment.sh"
+git -C "$m" add -A && git -C "$m" commit -qm "also select comment suite"
+got="$(cd "$m" && SELECTION_AUDIT_SELECTOR="$m/scripts/stub-selector.sh" bash "$AUDIT" changed --base "$sel_base" --include-selected 2>"$TMP_ROOT/sel-both.err")"
+if [[ "$got" == "suites/comment.test.sh" ]] && ! grep -qF 'left out' "$TMP_ROOT/sel-both.err"; then
+  ok "changed --include-selected: a comment-only suite also selected by a changed module is included without counting as skipped"
+else
+  fail "changed --include-selected comment+module: got [$got], stderr [$(cat "$TMP_ROOT/sel-both.err")]"
+fi
+
+mod_base="$(git -C "$m" rev-parse HEAD)"
+printf '%s\n' '#!/usr/bin/env bash' 'cat data/known.txt data/undeclared.txt >/dev/null' >"$m/lib/helper.sh"
+git -C "$m" rm -q suites/removed.test.sh data/gone.txt
+git -C "$m" add -A && git -C "$m" commit -qm "helper reads undeclared file"
+only_changed="$(cd "$m" && SELECTION_AUDIT_SELECTOR="$m/scripts/stub-selector.sh" bash "$AUDIT" changed --base "$mod_base")"
+with_selected="$(cd "$m" && SELECTION_AUDIT_SELECTOR="$m/scripts/stub-selector.sh" bash "$AUDIT" changed --base "$mod_base" --include-selected)"
+want_selected=$'suites/app.test.sh\nsuites/deleted-watcher.test.sh\nsuites/wrapped.test.sh'
+if [[ -z "$only_changed" && "$with_selected" == "$want_selected" ]]; then
+  ok "changed --include-selected: selects unchanged importing suites, normalizes sibling .test.mjs to .test.sh, and drops deleted or untraceable suites"
+else
+  fail "changed --include-selected module: only_changed=[$only_changed] with_selected=[$with_selected] want=[$want_selected]"
+fi
+
+if strace -qq -o /dev/null -e trace=openat true >/dev/null 2>&1; then
+  mapfile -t selected_suites <<<"$with_selected"
+  rc=0
+  (cd "$m" && SELECTION_AUDIT_SELECTOR="$m/scripts/stub-selector.sh" \
+    bash "$AUDIT" trace --strict --out "$TMP_ROOT/out-selected" "${selected_suites[@]}") >/dev/null 2>&1 || rc=$?
+  sel_gaps="$(cat "$TMP_ROOT/out-selected/gaps.tsv" 2>/dev/null)"
+  want_gap=$'suites/app.test.sh\tdata/undeclared.txt\tselects no suite'
+  if [[ "$rc" -eq 1 && "$sel_gaps" == "$want_gap" ]]; then
+    ok "changed --include-selected + trace --strict: changing an imported module to read an undeclared file fails trace naming that gap"
+  else
+    fail "changed --include-selected + trace --strict: exit $rc, gaps=[$sel_gaps], want=[$want_gap]"
+  fi
+fi
+
+boom_base="$(git -C "$m" rev-parse HEAD)"
+echo boom >"$m/lib/boom.sh"
+git -C "$m" add -A && git -C "$m" commit -qm "selector error"
+rc=0
+(cd "$m" && SELECTION_AUDIT_SELECTOR="$m/scripts/stub-selector.sh" bash "$AUDIT" changed --base "$boom_base" --include-selected) >/dev/null 2>&1 || rc=$?
+if [[ "$rc" -eq 2 ]]; then
+  ok "changed --include-selected: a non-zero selector exit fails with exit 2"
+else
+  fail "changed --include-selected selector error: exit $rc, want 2"
 fi
 
 r="$TMP_ROOT/replay-repo"
@@ -390,6 +586,40 @@ if [[ -z "$(git -C "$r" worktree list | sed 1d)" ]]; then
   ok "replay: removes its worktree"
 else
   fail "replay left a worktree: $(git -C "$r" worktree list)"
+fi
+
+stall_base="$(git -C "$r" rev-parse HEAD)"
+cat >"$r/scripts/affected-tests.sh" <<'EOF'
+#!/usr/bin/env bash
+# Stub selector: signals that the replay reached it, then stalls until released.
+cd / || exit 1
+: >"${REPLAY_STALLED:?}"
+for _ in $(seq 1 200); do
+  [[ -e "${REPLAY_RELEASE:?}" ]] && break
+  sleep 0.05
+done
+exit 0
+EOF
+git -C "$r" add -A && git -C "$r" commit -qm "stall the selector"
+replay_leak="$TMP_ROOT/replay-leak"
+mkdir -p "$replay_leak"
+(cd "$r" && TMPDIR="$replay_leak" REPLAY_STALLED="$TMP_ROOT/replay-stalled" REPLAY_RELEASE="$TMP_ROOT/replay-release" \
+  exec bash "$AUDIT" replay --suite suites/x.test.sh --good "$stall_base" --bad HEAD --out "$TMP_ROOT/rp-stall") >/dev/null 2>&1 &
+replay_pid=$!
+for _ in $(seq 1 200); do
+  [[ -e "$TMP_ROOT/replay-stalled" ]] && break
+  sleep 0.05
+done
+stalled=no
+[[ -e "$TMP_ROOT/replay-stalled" ]] && stalled=yes
+kill -TERM "$replay_pid" 2>/dev/null
+wait "$replay_pid" 2>/dev/null
+: >"$TMP_ROOT/replay-release"
+leftover="$(ls -A "$replay_leak")"
+if [[ "$stalled" == yes && -z "$leftover" && -z "$(git -C "$r" worktree list | sed 1d)" ]]; then
+  ok "replay: terminated mid-replay, it removes its worktree and replay directory"
+else
+  fail "replay terminated mid-replay left state: stalled=$stalled dir=${leftover:-<none>} worktrees=$(git -C "$r" worktree list | sed 1d)"
 fi
 
 # shellcheck disable=SC2016 # workflow text, written literally

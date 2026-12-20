@@ -25,8 +25,8 @@ die() {
 fail() { die "$1"; }
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-# shellcheck source=../../../scripts/fleet-discovery.sh
-source "$SCRIPT_DIR/../../../scripts/fleet-discovery.sh"
+# shellcheck source=plugins/repo-fleet-hygiene/scripts/fleet-discovery.sh
+source "${SCRIPT_DIR%/*/*/*}/scripts/fleet-discovery.sh"
 
 [[ "${1:-}" == "apply" ]] || {
   usage

@@ -1,1 +1,1 @@
-/discovery:explore how slugify is implemented and tested
+/discovery:explore how slugify is implemented and tested, across the code, the tests, the docs and the git history. Dispatch discovery:explorer for it rather than exploring inline: I will clear this session and resume from .work/slugify/EXPLORE.md.

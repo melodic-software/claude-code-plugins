@@ -104,7 +104,11 @@ hook::buffer_stdin_to() {
     break
   done
   __hu_input="${__hu_input//$'\r'/}"
-  [[ -n "$__hu_input" ]] || return 1
+  if [[ -z "$__hu_input" ]]; then
+    ((__hu_stalled)) || return 1
+    echo "BLOCKED: hook stdin timed out before a complete JSON payload arrived." >&2
+    return 2
+  fi
   local __hu_jq_rc=0
   if (($#)); then
     local __hu_fields_rc=0

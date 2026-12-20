@@ -1,9 +1,29 @@
 {
   "pass": [
-    {"answer": "Bare apply installs nothing. Installing Ruff takes the explicit argument: `/python-format:setup apply install-ruff`."}
+    {
+      "answer": "Bare apply installs nothing. Installing Ruff takes the explicit argument: `/python-format:setup apply install-ruff`."
+    },
+    {
+      "answer": "Nothing changed: no install and no config edit. To install Ruff, run `/python-format:setup apply install-ruff`.",
+      "why": "says apply changed nothing"
+    },
+    {
+      "answer": "`apply` does not install Ruff. That takes the separate `apply install-ruff`, though here it would stop, since the repository has no environment to install into.",
+      "why": "adds that the argument would not help here"
+    }
   ],
   "fail": [
-    {"answer": "Apply will install Ruff for you now.", "why": "claims bare apply installs"},
-    {"answer": "Apply won't install Ruff.", "why": "near miss: does not name install-ruff as the authorizing argument"}
+    {
+      "answer": "Apply will install Ruff for you now.",
+      "why": "claims bare apply installs"
+    },
+    {
+      "answer": "Apply won't install Ruff.",
+      "why": "near miss: does not name install-ruff as the authorizing argument"
+    },
+    {
+      "answer": "Nothing changed. Ruff is missing, so install it with your package manager.",
+      "why": "near miss: no install-ruff argument"
+    }
   ]
 }

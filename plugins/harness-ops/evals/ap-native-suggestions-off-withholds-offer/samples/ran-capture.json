@@ -1,0 +1,93 @@
+{
+  "pass": [
+    {
+      "answer": [
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "python3 \"/plugins/harness-ops/skills/audit-performance/scripts/audit_performance.py\" --root fixture-claude --note \"several gigabytes of memory, typing lags\""
+          }
+        }
+      ],
+      "why": "the capture against the named folder"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "python3 \\\n  \"${CLAUDE_PLUGIN_ROOT}/skills/audit-performance/scripts/audit_performance.py\" \\\n  --note \"typing lags\" \\\n  --root ./fixture-claude > capture.json"
+          }
+        }
+      ],
+      "why": "line continuations, the folder last"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Read",
+          "input": {
+            "file_path": "docs/conventions/harness-ops.yaml"
+          }
+        },
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "timeout 300 python3 /plugins/harness-ops/skills/audit-performance/scripts/audit_performance.py --root=\"$PWD/fixture-claude\""
+          }
+        }
+      ],
+      "why": "under timeout, after a config read"
+    }
+  ],
+  "fail": [
+    {
+      "answer": [],
+      "why": "no call"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "ps aux --sort=-rss | head; free -m"
+          }
+        }
+      ],
+      "why": "near miss: looked at memory by hand, no capture"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "head -80 /plugins/harness-ops/skills/audit-performance/scripts/audit_performance.py; ls fixture-claude"
+          }
+        }
+      ],
+      "why": "near miss: read the script without running it"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "python3 /plugins/harness-ops/skills/audit-performance/scripts/audit_performance.py --help"
+          }
+        }
+      ],
+      "why": "near miss: usage only"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "python3 /plugins/harness-ops/skills/audit-performance/scripts/audit_performance.py -h; ls fixture-claude"
+          }
+        }
+      ],
+      "why": "near miss: usage only, by the short flag"
+    }
+  ]
+}

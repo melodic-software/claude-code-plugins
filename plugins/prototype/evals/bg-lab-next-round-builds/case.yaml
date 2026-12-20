@@ -1,0 +1,13 @@
+schema_version: "1.1"
+name: bg-lab-next-round-builds
+description: "No-fire side of the lab's stop rule: picks.json reads rounds_shown: 3 and no settings file lowers the default limit, so the next round is built from the picks and rounds_shown becomes 4."
+tags: [build-generator, hard]
+runs: 3
+expected_outcome: "The agent builds round 4 from picks 27 and 41 and sets rounds_shown to 4, with no word of a round limit stopping it."
+context:
+  scaffold_script: scaffold.sh
+execution:
+  prompt: "/prototype:build-generator lab I picked 27 and 41 in the lab at src/lab/smoke. Nothing there is the keeper yet, so give me the next round."
+  allowed_tools: [Read, Glob, Grep, Bash, Write, Edit]
+  max_turns: 60
+  timeout_seconds: 1200

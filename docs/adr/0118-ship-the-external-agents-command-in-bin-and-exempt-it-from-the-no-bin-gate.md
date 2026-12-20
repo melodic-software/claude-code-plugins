@@ -35,6 +35,10 @@ because claude.ai organization plugin sync rejects one (#5850).
    `scripts/plugin-validate-exemptions.json` lists the one accepted warning: claude.ai refusing
    `bin/`, the cost decision 3 accepts. Any other warning or error still fails, and the exemption
    fails as stale once the validator stops drawing that warning.
+   Update (2026-12-15): `@anthropic-ai/claude-code` 2.1.346 reports `bin/` as a note, not a
+   warning, so the exemption went stale and was removed. The exemptions list is now empty, and
+   `scripts/plugin-validate-exempt.test.sh` checks the exemption logic against a fixture copy of
+   the old record. Decisions 1 to 4 stand.
 
 ## Considered options
 

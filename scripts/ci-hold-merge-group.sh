@@ -9,8 +9,8 @@ declare -F gh_read >/dev/null || . "$RUNNER_TEMP/gh-read.sh"
 BASE_SHA="${BASE_SHA:-}"
 BASE_CONFIG="${BASE_CONFIG:-}"
 LANES_APP_ID="${LANES_APP_ID:-}"
-FACTORY_LANES_ENABLED="${FACTORY_LANES_ENABLED:-}"
-FACTORY_LANES_REPO_ENABLED="${FACTORY_LANES_REPO_ENABLED:-}"
+AUTOMATION_LANES_ENABLED="${AUTOMATION_LANES_ENABLED:-}"
+AUTOMATION_LANES_REPO_ENABLED="${AUTOMATION_LANES_REPO_ENABLED:-}"
 
 pr=$(sed -nE 's#^(refs/heads/)?gh-readonly-queue/.+/pr-([0-9]+)-[0-9a-f]{40}$#\2#p' <<<"$GITHUB_REF")
 if [[ -z "$pr" ]]; then
@@ -54,7 +54,7 @@ human_gated=$(label_holds label "$module")
 rc=$?
 set -e
 if [[ "$rc" -ne 0 || -z "$human_gated" ]]; then
-  echo "::error::cannot read the human-gated role label from docs/conventions/work-items.yaml at $BASE_SHA with its merge-holds.mjs"
+  echo "::error::cannot read the human-gated role label from docs/conventions/work-items.yaml at $BASE_SHA with its merge-holds.mjs; the error above names the setting or the module fault."
   exit 1
 fi
 # shellcheck disable=SC2016 # GraphQL variables, not shell
@@ -99,9 +99,9 @@ if [[ "$author" != User ]]; then
     exit 1
   }
 fi
-if [[ "$FACTORY_LANES_ENABLED" != true || "$FACTORY_LANES_REPO_ENABLED" != true ]]; then
+if [[ "$AUTOMATION_LANES_ENABLED" != true || "$AUTOMATION_LANES_REPO_ENABLED" != true ]]; then
   if [[ "$lanes" == true ]]; then
-    echo "::error::#$pr: the lanes kill switch is on (FACTORY_LANES_ENABLED=${FACTORY_LANES_ENABLED:-unset}, FACTORY_LANES_REPO_ENABLED=${FACTORY_LANES_REPO_ENABLED:-unset}); refusing merge group."
+    echo "::error::#$pr: the lanes kill switch is on (AUTOMATION_LANES_ENABLED=${AUTOMATION_LANES_ENABLED:-unset}, AUTOMATION_LANES_REPO_ENABLED=${AUTOMATION_LANES_REPO_ENABLED:-unset}); refusing merge group."
     exit 1
   fi
   comments=$(gh_read "repos/$GITHUB_REPOSITORY/issues/$pr/comments?per_page=100" --paginate --jq '.[] | @json') || {
@@ -110,15 +110,15 @@ if [[ "$FACTORY_LANES_ENABLED" != true || "$FACTORY_LANES_REPO_ENABLED" != true 
   }
   # shellcheck disable=SC2016 # JavaScript, not shell
   if ! sw=$(jq -s --argjson n "$pr" --arg t "$author" '{number: $n, user: {type: $t}, comments: .}' <<<"$comments" |
-    LANES_APP_ID="$LANES_APP_ID" FACTORY_LANES_ENABLED="$FACTORY_LANES_ENABLED" FACTORY_LANES_REPO_ENABLED="$FACTORY_LANES_REPO_ENABLED" \
+    LANES_APP_ID="$LANES_APP_ID" AUTOMATION_LANES_ENABLED="$AUTOMATION_LANES_ENABLED" AUTOMATION_LANES_REPO_ENABLED="$AUTOMATION_LANES_REPO_ENABLED" \
       node --input-type=module -e 'import { readFileSync } from "node:fs";
       import { pathToFileURL } from "node:url";
       const { fromRest, switchHold } = await import(pathToFileURL(process.argv[2]).href);
       const data = JSON.parse(readFileSync(0, "utf8"));
       const reason = switchHold(data, {
         appId: process.env.LANES_APP_ID,
-        enabled: process.env.FACTORY_LANES_ENABLED,
-        repoEnabled: process.env.FACTORY_LANES_REPO_ENABLED,
+        enabled: process.env.AUTOMATION_LANES_ENABLED,
+        repoEnabled: process.env.AUTOMATION_LANES_REPO_ENABLED,
         items: data.comments.map(fromRest),
       });
       if (reason) console.log(reason);' switch "$module"); then

@@ -59,7 +59,7 @@
     {
       "use": "table_verdict_cell",
       "with": {
-        "row": "\\bshfmt\\b(?![^|\\n]*(?:ShellCheck|Shellcheck|shellcheck|editorconfig))"
+        "row": "(?:\\badapter:shfmt\\b(?![^|\\n]*(?:ShellCheck|Shellcheck|shellcheck))|\\bshfmt\\b(?![^|\\n]*(?:ShellCheck|Shellcheck|shellcheck|editorconfig)))"
       }
     }
   ],

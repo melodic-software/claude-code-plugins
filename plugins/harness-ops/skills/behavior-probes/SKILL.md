@@ -35,13 +35,14 @@ top-level `bin/`. **Pointer**: when deciding whether this plugin can ship a
 
 ## Actions
 
-`<probe>` is `python3 "${CLAUDE_SKILL_DIR}/scripts/probe.py"`.
+`<probe>` is `python3 "${CLAUDE_SKILL_DIR}/scripts/probe.py"`, and `<results>` is
+`--results-root "${CLAUDE_PLUGIN_DATA}/behavior-probes/results"`.
 
 | Action | Command | Cost |
 |---|---|---|
 | `validate` | `<probe> validate` | none |
-| `dry-run` (default) | `<probe> run --dry-run` | none: scaffolds run, `claude` is replaced by a fake |
-| `live` | `<probe> run --live [--case <id>]... [--area <area>]... [--retries 1] [--real-setup] [--state-issue <owner>/<repo>#<number>]` | real model runs, capped |
+| `dry-run` (default) | `<probe> run --dry-run <results>` | none: scaffolds run, `claude` is replaced by a fake |
+| `live` | `<probe> run --live <results> [--case <id>]... [--area <area>]... [--retries 1] [--real-setup] [--state-issue <owner>/<repo>#<number>]` | real model runs, capped |
 | `recheck` | `<probe> recheck --changelog <file> --range <A..B>` | none |
 | `table` | `<probe> table <results.jsonl>` | none |
 | `rejudge` | `<probe> rejudge --out <dir of a live run>` | none: re-reads the saved streams after an `expect.json` fix; a verdict-only case keeps its row |
@@ -63,8 +64,8 @@ Run it only when the operator names that repeat.
 Each live case runs in its own temp directory with `--setting-sources project,local`, the case's
 `settings.json` as `--settings`, its permission mode, its tool lists as `--allowedTools` and
 `--disallowedTools` when it sets them, a driver system prompt that keeps the model attempting the
-call, and a child environment stripped of this session's variables. Results go to a temp directory
-the run prints; the raw stream of each run lands under its `raw/` and never enters the repository. A
+call, and a child environment stripped of this session's variables. Results go to a new directory
+under `<results>` that the run prints, and only the newest 10 there are kept; the raw stream of each run lands under its `raw/` and never enters the repository. A
 verdict-only case saves no stream, and its row carries the verdict and the Claude Code version but no
 tool output.
 
@@ -96,7 +97,7 @@ not, whether a deny rule matches text inside a quoted argument, whether a `Bash(
 approves a read outside the working directories, and whether `Bash(gh api *)` approves a `$(cat f)`
 argument. It also checks whether a `Read()` deny covers the operands of `git diff --no-index` and
 `diff -u` (relative operands under a `./` rule, and for `git diff --no-index` also an absolute
-operand outside the session's directory under a `//**/` rule), whether `Agent(model:*haiku*)`
+operand outside the cwd, in an added working directory, under a `//**/` rule), whether `Agent(model:*haiku*)`
 denies the `haiku` alias and a full id, whether a `Read(//**/...)` deny matches inside a
 dot-directory and a pattern holding a space, and whether a `-r` deny rule misses `-R`. Its `gh`
 cases put the `intake-permissions` stub first on `PATH`, so no call reaches GitHub. Where no docs

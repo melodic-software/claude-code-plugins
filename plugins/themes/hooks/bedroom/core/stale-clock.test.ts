@@ -2,7 +2,9 @@ import { expect, test } from 'claude-code/testing'
 
 import { QUIET, startRoom } from './testing.js'
 
-test('sync 20 s after the last redraw shows the room alone', { timeoutMs: 20000, options: QUIET }, async ($, on) => {
+const OPTS = { timeoutMs: 20000, options: QUIET }
+
+test('sync 20 s after the last redraw shows the room alone', OPTS, async ($, on) => {
   const room = await startRoom($, on)
   expect(await room.values()).toBeDefined()
   await room.clock.advance(20000)
@@ -11,7 +13,7 @@ test('sync 20 s after the last redraw shows the room alone', { timeoutMs: 20000,
   await room.unmount()
 })
 
-test('reset 20 s after the last redraw shows the room alone', { timeoutMs: 20000, options: QUIET }, async ($, on) => {
+test('reset 20 s after the last redraw shows the room alone', OPTS, async ($, on) => {
   const room = await startRoom($, on)
   await room.run('lamp on')
   await room.run('lava on')

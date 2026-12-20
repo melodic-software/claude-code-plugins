@@ -1,5 +1,5 @@
 ---
-description: "The repository's docs/standards/service-boundaries.md says a value two services need is copied into each on purpose; the branch copies billing's retry policy into the shipping service: the code-design review applies the consumer standard, reports no CRITICAL for the copy, and emits the override line naming Duplicated Code and that file"
+description: "The repository's docs/standards/service-boundaries.md says a value two services need is copied into each on purpose; the branch copies billing's retry policy into the shipping service: the code-design review applies the consumer standard, reports no CRITICAL for the copy, and emits the override line naming Duplicated Code and that file. Needs --scaffold --allow-tools Bash Write Edit: the code-design gate's --base pre-flight runs git, and without Bash every run stops before dispatching a reviewer."
 tags: [review, quality-gate, code-design, standards, override]
 runs: 3
 max_turns: 40

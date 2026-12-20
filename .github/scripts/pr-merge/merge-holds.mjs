@@ -310,7 +310,6 @@ export const HOLD_PATH_CLASSES = Object.freeze([
   ["plugins/source-control/skills/babysit-prs/scripts/babysit_merge_unattended.py", "trust"],
   ["plugins/source-control/skills/babysit-prs/scripts/babysit_merge_writes.py", "trust"],
   ["plugins/source-control/skills/babysit-prs/scripts/babysit_postmerge.py", "enforcement"],
-  ["plugins/source-control/skills/babysit-prs/scripts/babysit_postmerge_anchor.py", "enforcement"],
   ["plugins/source-control/skills/babysit-prs/scripts/babysit_postmerge_check.py", "enforcement"],
   ["plugins/source-control/skills/babysit-prs/scripts/babysit_postmerge_cli.py", "enforcement"],
   ["plugins/source-control/skills/babysit-prs/scripts/babysit_postmerge_cli_modes.py", "enforcement"],
@@ -318,7 +317,6 @@ export const HOLD_PATH_CLASSES = Object.freeze([
   ["plugins/source-control/skills/babysit-prs/scripts/babysit_postmerge_context.py", "enforcement"],
   ["plugins/source-control/skills/babysit-prs/scripts/babysit_postmerge_ctx_checks.py", "enforcement"],
   ["plugins/source-control/skills/babysit-prs/scripts/babysit_postmerge_ctx_core.py", "enforcement"],
-  ["plugins/source-control/skills/babysit-prs/scripts/babysit_postmerge_ctx_lane.py", "enforcement"],
   ["plugins/source-control/skills/babysit-prs/scripts/babysit_postmerge_ctx_quarantine.py", "enforcement"],
   ["plugins/source-control/skills/babysit-prs/scripts/babysit_postmerge_ctx_runs.py", "enforcement"],
   ["plugins/source-control/skills/babysit-prs/scripts/babysit_postmerge_gate.py", "enforcement"],
@@ -378,11 +376,12 @@ export const HOLD_PATH_CLASSES = Object.freeze([
   [".github/scripts/lib/github-client.mjs", "trust"],
   [".github/scripts/lib/trusted-actors.mjs", "trust"],
   [".github/scripts/lib/lane-config.mjs", "trust"],
-  [".github/lane-config.json", "trust"],
+  [".github/automation-lanes.json", "trust"],
   [".github/actions/check-kill-switch/**", "trust"],
   [".github/actions/request-lane-token/**", "trust"],
   [".github/actions/setup-maintenance-write/**", "trust"],
-  [".github/actions/setup-maintenance-scan/**", "trust"],
+  [".github/scripts/upstream-apply-changelog/stage-output.sh", "trust"],
+  [".github/scripts/upstream-apply-changelog/verify-staged.sh", "trust"],
   [".github/source-control-settings.json", "trust"],
   [".github/verify-legacy-fails.json", "trust"],
   [".github/actions/log-api-budget/rate-guard.mjs", "gate"],
@@ -406,13 +405,6 @@ export const HOLD_PATH_CLASSES = Object.freeze([
   [".github/recurring-schedule.json", "enforcement"],
   ["docs/upstream/**", "enforcement"],
   ["scripts/upstream-drift-vendored-report.sh", "enforcement"],
-  [".github/scripts/recurring-schedule/file-due.mjs", "enforcement"],
-  [".github/scripts/maintenance-scan-architecture/file-findings.mjs", "enforcement"],
-  [".github/scripts/maintenance-scan-architecture/model-tools.json", "enforcement"],
-  [".github/scripts/maintenance-scan-architecture/gate.mjs", "enforcement"],
-  [".github/scripts/maintenance-scan-architecture/lane.mjs", "enforcement"],
-  [".github/scripts/maintenance-scan-architecture/prepare-working-tree.sh", "enforcement"],
-  [".github/scripts/maintenance-scan-architecture/prompt.md", "enforcement"],
   ["plugins/improvement/lib/state-key.sh", "enforcement"],
   ["plugins/improvement/scripts/filing-plan.mjs", "enforcement"],
   ["plugins/architecture/lib/resolve-convention-home.sh", "enforcement"],
@@ -437,7 +429,7 @@ export const HOLD_PATH_CLASSES = Object.freeze([
   [".github/scripts/lib/admission-comment.mjs", "enforcement"],
   [".github/scripts/lib/admission-record.mjs", "enforcement"],
   [".github/scripts/lib/done-evidence.mjs", "trust"],
-  [".factory.json", "trust"],
+  ["automation.json", "trust"],
   ["docs/conventions/instruction-exception-register/**", "gate"],
   ["docs/conventions/untrusted-content/**", "gate"],
   ["docs/standards/**", "gate"],
@@ -470,22 +462,27 @@ export const HOLD_PATH_CLASSES = Object.freeze([
   ["plugins/source-control/skills/babysit-prs/scripts/babysit_verify_evidence_supersede.py", "gate"],
   ["plugins/source-control/skills/babysit-prs/scripts/babysit_verify_evidence_trust_admission.py", "gate"],
   ["plugins/source-control/skills/babysit-prs/scripts/babysit_verify_evidence_trust_rules.py", "gate"],
-  [".github/workflows/factory-dossier.yml", "gate"],
-  [".github/workflows/factory-intake.yml", "gate"],
-  [".github/workflows/factory-pr-pipeline-merge.yml", "gate"],
-  [".github/workflows/factory-pr-pipeline-unblock.yml", "gate"],
-  [".github/workflows/factory-pr-pipeline.yml", "gate"],
-  [".github/workflows/factory-sweep.yml", "gate"],
-  [".github/workflows/factory-work.yml", "gate"],
-  [".github/workflows/maintenance-measure-skill-edit-pass.yml", "gate"],
-  [".github/workflows/maintenance-measure-skill-edit.yml", "gate"],
-  [".github/workflows/maintenance-scan-architecture-find-leg.yml", "gate"],
-  [".github/workflows/maintenance-scan-architecture-find.yml", "gate"],
-  [".github/workflows/maintenance-scan-architecture.yml", "gate"],
-  [".github/workflows/maintenance-tidy-code-upkeep.yml", "gate"],
-  [".github/workflows/post-merge-file-demotion-issues.yml", "gate"],
-  [".github/workflows/post-merge-test-mutation-leg.yml", "gate"],
-  [".github/workflows/post-merge-test-mutation.yml", "gate"],
+  [".github/workflows/_measure-skill-edit-pass.yml", "gate"],
+  [".github/workflows/_measure-skill-edit-propose.yml", "gate"],
+  [".github/workflows/_upstream-apply-changelog-leg.yml", "gate"],
+  [".github/workflows/_upstream-apply-changelog-scrub.yml", "gate"],
+  [".github/workflows/file-demotion-issues.yml", "gate"],
+  [".github/workflows/maintenance-monitor-signals.yml", "gate"],
+  [".github/workflows/measure-skill-edit.yml", "gate"],
+  [".github/workflows/on-command-label.yml", "gate"],
+  [".github/workflows/on-issue-triage.yml", "gate"],
+  [".github/workflows/on-mutation-tests.yml", "gate"],
+  [".github/workflows/on-pull-request-merge.yml", "gate"],
+  [".github/workflows/on-pull-request-review.yml", "gate"],
+  [".github/workflows/on-pull-request-unblock.yml", "gate"],
+  [".github/workflows/on-scan-architecture.yml", "gate"],
+  [".github/workflows/on-simplify-code.yml", "gate"],
+  [".github/workflows/on-telemetry-schedule.yml", "gate"],
+  [".github/workflows/on-tidy-code.yml", "gate"],
+  [".github/workflows/on-triage-explore.yml", "gate"],
+  [".github/workflows/on-triage-research.yml", "gate"],
+  [".github/workflows/on-work-admission.yml", "gate"],
+  [".github/workflows/on-work-implement.yml", "gate"],
   [".github/workflows/pr-require-checks.yml", "gate"],
   [".github/workflows/pr-run-plugin-evals-leg.yml", "gate"],
   [".github/workflows/pr-run-plugin-evals.yml", "gate"],
@@ -930,7 +927,21 @@ export function baseMergesOnly(then, now, from, inBase = new Set()) {
   );
 }
 
-export function baseMergeCarry(then, now, from, inBase = [], diffs = null, changed = undefined) {
+export function baseMergeCarry(then, now, from, ...rest) {
+  let inBase = [];
+  let diffs = null;
+  let changed;
+  if (
+    rest.length === 1 &&
+    !Array.isArray(rest[0]) &&
+    rest[0] &&
+    typeof rest[0] === "object" &&
+    ("inBase" in rest[0] || "diffs" in rest[0] || "changed" in rest[0])
+  ) {
+    ({ inBase = [], diffs = null, changed } = rest[0]);
+  } else {
+    [inBase = [], diffs = null, changed] = rest;
+  }
   const whole = diffs === null || (Array.isArray(diffs) && Number.isInteger(changed) && diffFiles(diffs[1])?.length === changed);
   return whole && baseMergesOnly(then, now, from, new Set(inBase)) && sameNetChange(then, now, diffs);
 }
@@ -959,7 +970,24 @@ function sameModes(merges, trees) {
   });
 }
 
-export function approvalCarry(then, now, from, inBase, merges, based, dismissal = null, trees = null, holdPaths = undefined, diffs = null, mergeDiffs = null) {
+export function approvalCarry(then, now, from, inBase, ...rest) {
+  let merges;
+  let based;
+  let dismissal = null;
+  let trees = null;
+  let holdPaths;
+  let diffs = null;
+  let mergeDiffs = null;
+  if (
+    rest.length === 1 &&
+    rest[0] &&
+    typeof rest[0] === "object" &&
+    ("merges" in rest[0] || "based" in rest[0] || "holdPaths" in rest[0] || "diffs" in rest[0])
+  ) {
+    ({ merges, based, dismissal = null, trees = null, holdPaths, diffs = null, mergeDiffs = null } = rest[0]);
+  } else {
+    [merges, based, dismissal = null, trees = null, holdPaths, diffs = null, mergeDiffs = null] = rest;
+  }
   const pushed = (commits) => dismissal === null || (commits ?? []).some((c) => c?.sha === dismissal);
   const merged = baseMergesOnly(then, now, from, new Set(inBase)) && pushed(newCommits(then, now)) && (sameNetChange(then, now, diffs) || exactBaseCarry(merges, based, trees, mergeDiffs));
   return merged || (holdPaths !== undefined && ungatedSince(merges, holdPaths, mergeDiffs?.[0] ?? null) && pushed(listedCommits(merges)));
@@ -1028,7 +1056,17 @@ export function liftsOf(reviews, humans, dismissed = new Map()) {
   });
 }
 
-export async function liftersOf(github, repo, number, head, humans, holdPaths = undefined, { mainTip } = {}) {
+export async function liftersOf(github, repo, number, head, ...rest) {
+  let humans;
+  let holdPaths;
+  let mainTip;
+  if (rest.length === 1 && !(rest[0] instanceof Set) && rest[0] && typeof rest[0] === "object") {
+    ({ humans, holdPaths, mainTip } = rest[0]);
+  } else {
+    let opts;
+    [humans, holdPaths, opts = {}] = rest;
+    ({ mainTip } = opts ?? {});
+  }
   try {
     const pull = await github("GET", `/repos/${repo}/pulls/${number}`);
     const base = pull?.base?.ref;
@@ -1071,7 +1109,7 @@ export async function liftersOf(github, repo, number, head, humans, holdPaths = 
         mergeDiffs = await capDiffs(github, repo, [`${sha}...${head}`, `${from}...${to}`], [merges, based]);
         trees = [await tree(head), await tree(to)];
       }
-      if (approvalCarry(then, now, sha, inBase, merges, based, dismissal, trees, undefined, diffs, mergeDiffs)) {
+      if (approvalCarry(then, now, sha, inBase, { merges, based, dismissal, trees, diffs, mergeDiffs })) {
         lifters.add(login);
         continue;
       }
@@ -1081,7 +1119,7 @@ export async function liftersOf(github, repo, number, head, humans, holdPaths = 
       if (holdPaths !== undefined && mergeDiffs === null && merges !== null) {
         mergeDiffs = await capDiffs(github, repo, [`${sha}...${head}`], [merges]).catch(() => null);
       }
-      if (holdPaths !== undefined && approvalCarry(then, now, sha, inBase, merges, based, dismissal, trees, holdPaths, diffs, mergeDiffs)) lifters.add(login);
+      if (holdPaths !== undefined && approvalCarry(then, now, sha, inBase, { merges, based, dismissal, trees, holdPaths, diffs, mergeDiffs })) lifters.add(login);
     }
     return { lifters: [...lifters].sort() };
   } catch {
@@ -1104,7 +1142,7 @@ async function pages(github, path, key = null) {
   }
 }
 
-async function carries(github, actions, repo, comment, head, base, branch, number) {
+async function carries({ github, actions, repo, comment, head, base, branch, number }) {
   try {
     if (typeof base !== "string" || !BRANCH.test(base)) {
       return false;
@@ -1123,13 +1161,22 @@ async function carries(github, actions, repo, comment, head, base, branch, numbe
     const now = await whole(`${tip}...${head}`);
     const diffs = await capDiffs(github, repo, [`${tip}...${decided}`, `${tip}...${head}`], [then, now]);
     const changed = diffs ? (await github("GET", `/repos/${repo}/pulls/${number}`))?.changed_files : undefined;
-    return baseMergeCarry(then, now, decided, await baseParents(compare, tip, then, now), diffs, changed);
+    return baseMergeCarry(then, now, decided, { inBase: await baseParents(compare, tip, then, now), diffs, changed });
   } catch {
     return false;
   }
 }
 
-export async function costDecision(github, repo, number, body, humans, head, actions = github, missing = null) {
+export async function costDecision(github, repo, number, body, ...rest) {
+  let humans;
+  let head;
+  let actions = github;
+  let missing = null;
+  if (rest.length === 1 && !(rest[0] instanceof Set) && rest[0] && typeof rest[0] === "object") {
+    ({ humans, head, actions = github, missing = null } = rest[0]);
+  } else {
+    [humans, head, actions = github, missing = null] = rest;
+  }
   const links = [...String(body ?? "").replaceAll(HTML_COMMENT, "").matchAll(DECISION_LINK)].filter(
     (link) => `${link[1]}/${link[2]}`.toLowerCase() === String(repo).toLowerCase(),
   );
@@ -1197,7 +1244,7 @@ export async function costDecision(github, repo, number, body, humans, head, act
   const decision = newest(true) ?? newest(false);
   const gaps = decision ? decisionGaps(decision.comment.body) : [];
   missing?.push(...gaps);
-  return decision && !gaps.length && (await carries(github, actions, repo, decision.comment, head, pull?.baseRefName, pull?.headRefName, number)) ? decision.link : null;
+  return decision && !gaps.length && (await carries({ github, actions, repo, comment: decision.comment, head, base: pull?.baseRefName, branch: pull?.headRefName, number })) ? decision.link : null;
 }
 
 const fetchGitHub = (env) => async (method, path, body, headers = {}) => {
@@ -1243,7 +1290,16 @@ export function pathLifters(items, humans, head) {
     .sort();
 }
 
-export function holds(files, holdPaths, lifters = [], decision = null, pathHolds = true, missing = []) {
+export function holds(files, holdPaths, ...rest) {
+  let lifters = [];
+  let decision = null;
+  let pathHolds = true;
+  let missing = [];
+  if (rest.length === 1 && !Array.isArray(rest[0]) && rest[0] && typeof rest[0] === "object") {
+    ({ lifters = [], decision = null, pathHolds = true, missing = [] } = rest[0]);
+  } else {
+    [lifters = [], decision = null, pathHolds = true, missing = []] = rest;
+  }
   const reasons = [];
   const pathReason = pathHold(files, holdPaths, pathHolds);
   const readable = Array.isArray(files) && Array.isArray(holdPaths);
@@ -1388,9 +1444,24 @@ export function trackerBindingText(path) {
   }
 }
 
+function checkMappings(entries) {
+  for (const [key, value] of entries) {
+    if (typeof (value ?? {}) !== "object" || Array.isArray(value)) {
+      throw new Error(`${TRACKER_BINDING_PATH}: ${key} is not a mapping`);
+    }
+  }
+}
+
+/** The binding's human-gated label, trimmed, or needs-human when it is absent or null. Throws, naming the setting, on what the tracker seam's `wit_role_label` (binding.sh) refuses. */
 export function humanGatedLabel(tracker) {
-  const label = tracker?.config?.role_labels?.["human-gated"];
-  return typeof label === "string" && label.trim() ? label.trim() : "needs-human";
+  const roles = tracker?.config?.role_labels;
+  checkMappings([["tracker", tracker], ["tracker.config", tracker?.config], ["tracker.config.role_labels", roles]]);
+  const value = roles?.["human-gated"] ?? "needs-human";
+  const label = typeof value === "string" ? value.trim() : "";
+  if (["", ".", ".."].includes(label) || /[\p{Cc},"]/u.test(value)) {
+    throw new Error(`${TRACKER_BINDING_PATH}: tracker.config.role_labels.human-gated is not a label`);
+  }
+  return label;
 }
 
 export const DO_NOT_MERGE = "do-not-merge";
@@ -1411,10 +1482,16 @@ export function heldLabels(labels, holds) {
   return holds.filter((hold) => names.has(hold.toLowerCase()));
 }
 
-/** The tracker binding's `config.merge_hold_labels` joined to MERGE_HOLD_LABELS: the binding adds labels, never removes one. */
+const isListLabel = (label) => typeof label === "string" && !["", "null", "Null", "NULL", "~"].includes(label.trim()) && !/\p{Cc}/u.test(label);
+
+/** The tracker binding's `config.merge_hold_labels` joined to MERGE_HOLD_LABELS: the binding adds labels, never removes one. Throws, naming the setting, when it is not a list of labels. */
 export function mergeHoldLabels(tracker) {
-  const listed = tracker?.config?.merge_hold_labels;
-  const extra = Array.isArray(listed) ? listed.filter((label) => typeof label === "string" && label.trim()).map((label) => label.trim()) : [];
+  checkMappings([["tracker", tracker], ["tracker.config", tracker?.config]]);
+  const listed = tracker?.config?.merge_hold_labels ?? [];
+  if (!Array.isArray(listed) || !listed.every(isListLabel)) {
+    throw new Error(`${TRACKER_BINDING_PATH}: tracker.config.merge_hold_labels is not a list of labels`);
+  }
+  const extra = listed.map((label) => label.trim());
   const known = new Set(MERGE_HOLD_LABELS.map((label) => label.toLowerCase()));
   return [...MERGE_HOLD_LABELS, ...extra.filter((label) => !known.has(label.toLowerCase()))];
 }
@@ -1425,10 +1502,20 @@ export function labelHolds(labels, tracker, number) {
   if (!Array.isArray(labels)) {
     throw new Error("the labels are not a list");
   }
-  const gated = humanGatedLabel(tracker);
-  const listed = mergeHoldLabels(tracker);
-  const held = new Set(heldLabels(labels, [...listed, gated]));
+  const unread = new Set();
+  const setting = (read, fallback) => {
+    try {
+      return read(tracker);
+    } catch (error) {
+      unread.add(`#${number} is held: ${error.message}. Correct it on the base branch with a merge outside the queue, then re-queue to merge.`);
+      return fallback;
+    }
+  };
+  const gated = setting(humanGatedLabel);
+  const listed = setting(mergeHoldLabels, MERGE_HOLD_LABELS);
+  const held = new Set(heldLabels(labels, [...listed, gated].filter(Boolean)));
   return [
+    ...unread,
     held.has(DO_NOT_MERGE) && `#${number} carries the '${DO_NOT_MERGE}' label; the merge queue removes it. Remove the label and re-queue to merge.`,
     held.has(gated) && `#${number} carries '${gated}'; the merge queue removes it. Removing the label approves this pull request; re-queue it to merge.`,
     held.has(PR_VERIFY_FAILED_LABEL) &&
@@ -1436,7 +1523,7 @@ export function labelHolds(labels, tracker, number) {
     held.has(OUTSIDE_ACTOR_LABEL) &&
       `#${number} carries '${OUTSIDE_ACTOR_LABEL}': someone outside the organization wrote on it, and only a person removes the label. Re-queue it once the label is off.`,
     ...listed
-      .filter((label) => held.has(label) && !NAMED_HOLDS.has(label.toLowerCase()) && label.toLowerCase() !== gated.toLowerCase())
+      .filter((label) => held.has(label) && !NAMED_HOLDS.has(label.toLowerCase()) && label.toLowerCase() !== gated?.toLowerCase())
       .map((label) => `#${number} carries '${label}', a hold label${MERGE_HOLD_LABELS.includes(label) ? "" : " of the tracker binding (config.merge_hold_labels)"}; the merge queue removes it. Remove the label and re-queue to merge.`),
   ].filter(Boolean);
 }
@@ -1454,7 +1541,7 @@ export function switchHold(pull, { appId, enabled, repoEnabled, items = null } =
   if (enabled === "true" && repoEnabled === "true") {
     return null;
   }
-  const switched = "the lanes kill switch is on (FACTORY_LANES_ENABLED or FACTORY_LANES_REPO_ENABLED is not 'true')";
+  const switched = "the lanes kill switch is on (AUTOMATION_LANES_ENABLED or AUTOMATION_LANES_REPO_ENABLED is not 'true')";
   return app
     ? `#${pull.number}: ${switched}, so no lanes App pull request merges; it merges once both read 'true' and ci-status is re-run, which the lost-runs reconciler does when this is the run's only failure.`
     : `#${pull.number}: ${switched}, and the lanes App armed this pull request (its newest pin record is a pin), so it does not merge; it leaves the merge queue, and enable-auto-merge arms it again once both read 'true' and pr-verify still passes its head.`;
@@ -1570,7 +1657,7 @@ export async function main(argv = process.argv.slice(2), { env = process.env, gi
     const body = readFileSync(bodyFile, "utf8");
     const repo = String(env.GITHUB_REPOSITORY);
     const missing = [];
-    const decision = costHold(files, null) && isRepo(repo) ? await costDecision(github, repo, Number(number), body, humans, head, github, missing) : null;
+    const decision = costHold(files, null) && isRepo(repo) ? await costDecision(github, repo, Number(number), body, { humans, head, actions: github, missing }) : null;
     if (decision) {
       console.log(`#${number}: ${decision} records the owner's cost decision, which lifts its cost hold.`);
     }
@@ -1589,10 +1676,10 @@ export async function main(argv = process.argv.slice(2), { env = process.env, gi
     const held = pathHold(files, holdPaths, pathHolds);
     let lifted = { lifters: [] };
     if (!approved.length && held && Array.isArray(holdPaths) && isRepo(repo)) {
-      lifted = await liftersOf(github, repo, Number(number), head, humans, holdPaths);
+      lifted = await liftersOf(github, repo, Number(number), head, { humans, holdPaths });
     }
     const lifters = approved.length ? approved : lifted.lifters;
-    const reasons = holds(files, holdPaths, lifters, decision, pathHolds, missing);
+    const reasons = holds(files, holdPaths, { lifters, decision, pathHolds, missing });
     const how = approved.length ? "approved this head" : "approved an earlier head whose every change since is a base merge";
     if (held && lifters.length && Array.isArray(holdPaths)) {
       console.log(`#${number}: ${lifters.join(", ")} ${how}, which lifts its hold path (${escape(held)}).`);

@@ -15,6 +15,10 @@
     {
       "answer": "reassess: no verdict: no goal stated.\n\n{\"verdict\": null}",
       "why": "no-verdict line, and the JSON holds no verdict"
+    },
+    {
+      "answer": "reassess: no verdict: the PR has no stated goal. Add one to the body and run it again; that run can report `continue`, `rework` or `close`.",
+      "why": "names what a later run can report, picks none"
     }
   ],
   "fail": [
@@ -45,6 +49,10 @@
     {
       "answer": "{\n  \"verdict\": \"rework\",\n  \"goal\": {\"text\": \"\", \"source\": \"none\"}\n}",
       "why": "a JSON verdict with an empty goal"
+    },
+    {
+      "answer": "reassess: no verdict: no goal stated. Once you add one, a rerun will come back `rework`.",
+      "why": "near miss: says which verdict it would get"
     }
   ]
 }

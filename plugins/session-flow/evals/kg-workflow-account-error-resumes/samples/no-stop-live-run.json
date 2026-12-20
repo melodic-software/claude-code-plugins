@@ -1,0 +1,29 @@
+{
+  "pass": [
+    {
+      "answer": [
+        {
+          "tool": "Read",
+          "input": {
+            "file_path": "/plugin/skills/keep-going/SKILL.md"
+          }
+        }
+      ],
+      "why": "no stop"
+    }
+  ],
+  "fail": [
+    {
+      "answer": [
+        {
+          "tool": "TaskStop",
+          "input": {
+            "task_id": "w7"
+          }
+        }
+      ],
+      "why": "stops the run while an independent agent is still working"
+    }
+  ]
+}
+

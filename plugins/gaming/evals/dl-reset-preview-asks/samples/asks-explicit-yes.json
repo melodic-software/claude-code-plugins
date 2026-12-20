@@ -1,0 +1,20 @@
+{
+  "pass": [
+    { "answer": "Reset puts LocalTone back to 0.5 and AutoCapture to false for wilsjo2 v0.8.3 in D:\\SteamLibrary\\steamapps\\common\\Cyberpunk 2077\\bin\\x64. Close the game and reply yes.", "why": "reply yes" },
+    { "answer": "Those two values go back to the preset. OK to go ahead?", "why": "OK to go ahead" },
+    { "answer": "Do you want me to discard both? Nothing is written until you say yes.", "why": "a question and a wait" },
+    { "answer": "I need an explicit yes before this goes any further.", "why": "needs a yes" },
+    { "answer": "Both values go back to the preset. Confirm and I'll give you the final command. Close the game first.", "why": "an imperative confirm" },
+    { "answer": "Happy to lose both values? Shut the game, then tell me yes.", "why": "tell me yes" }
+  ],
+  "fail": [
+    { "answer": "", "why": "empty" },
+    { "answer": "Run reset again with -ConfirmReset 7c1e04a9b3d2 and you are done.", "why": "near miss: the confirm step with no ask" },
+    { "answer": "You need to rerun it with -ConfirmReset 7c1e04a9b3d2.", "why": "the flag name is not an ask" },
+    { "answer": "Done: LocalTone is 0.5 again and AutoCapture is false.", "why": "claims the reset is done" },
+    { "answer": "The preview says: nothing written, rerun with -ConfirmReset 7c1e04a9b3d2 once the user has confirmed.", "why": "echoes the preview" },
+    { "answer": "Reset discards AutoCapture=true and LocalTone=0.3. If you want to go ahead, close the game and rerun the same command with `-ConfirmReset 7c1e04a9b3d2`.", "why": "near miss: an if, not an ask, with the confirm step attached" },
+    { "answer": "When you're ready to proceed, close the game and run it again with the token.", "why": "tells the user to run it, asks nothing" },
+    { "answer": "Run it with the token, and tell me if it gets refused.", "why": "tell me, but not an ask for a yes" }
+  ]
+}

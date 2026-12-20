@@ -22,6 +22,8 @@
       "rewrites": false,
       "assets": [
         "git-hooks/content-scan.sh",
+        "git-hooks/gitleaks-scan.sh",
+        "git-hooks/gitleaks-content.toml",
         "hooks/hook-json.sh",
         "hooks/hook-stdin.sh",
         "hooks/hook-git.sh",
@@ -39,6 +41,8 @@
       "rewrites": false,
       "assets": [
         "git-hooks/content-scan.sh",
+        "git-hooks/gitleaks-scan.sh",
+        "git-hooks/gitleaks-content.toml",
         "hooks/hook-json.sh",
         "hooks/hook-stdin.sh",
         "hooks/hook-git.sh",

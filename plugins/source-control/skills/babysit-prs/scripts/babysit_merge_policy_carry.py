@@ -233,7 +233,7 @@ MAIN_TIP_ENV = "MAIN_TIP_SHA"
 
 
 def passed_main_tip(owner: str, name: str) -> str | None:
-    """main's tip as a pr-merge.yml step resolved it with `git ls-remote`
+    """main's tip as the merge workflow step resolved it with `git ls-remote`
     (`MAIN_TIP_ENV`), for that run's own repository only, else None."""
     sha = os.environ.get(_p().MAIN_TIP_ENV, "")
     own = (

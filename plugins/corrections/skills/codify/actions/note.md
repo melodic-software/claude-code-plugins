@@ -32,8 +32,11 @@ occurrence needs its own source.
 
 ## 2. Write the row to a file
 
-Write the row with the Write tool to `.work/codify/notes/<UTC-timestamp>.jsonl`, which the skill's
-write grant covers. On the first write, check that `.work/codify/` holds a `.gitignore` containing
+Resolve the repository root with `git rev-parse --show-toplevel`. When it prints nothing, the
+working directory is outside a repository: write no file, show the row in the report, and say the
+note needs a repository. Otherwise write the row with the Write tool to
+`<root>/.work/codify/notes/<UTC-timestamp>.jsonl`, which the skill's write grant covers. On the
+first write, check that `.work/codify/` holds a `.gitignore` containing
 `*` and create it (announced) when absent; never edit the repository's own `.gitignore`.
 
 ## 3. Append

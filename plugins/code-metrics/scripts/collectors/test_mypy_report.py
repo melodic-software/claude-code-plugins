@@ -19,8 +19,10 @@ import subprocess
 import tempfile
 import unittest
 from pathlib import Path
+from typing import NamedTuple
 
 from harness.stub_harness import (
+    RunEnv,
     SOURCES,
     TOOL_OUTPUT,
     run_adapter,
@@ -50,33 +52,39 @@ def load_module():
     return module
 
 
-def make_stub(
-    directory: Path,
-    exit_code: int = 0,
-    capture: Path | None = CAPTURE,
-    stdout_line: str = "",
-    stderr_line: str = "",
-    argv_log: Path | None = None,
-    reject_explicit_bases: bool = False,
-    refuse: tuple[str, str | Path] | None = None,
-) -> None:
+class StubOptions(NamedTuple):
+    exit_code: int = 0
+    capture: Path | None = CAPTURE
+    stdout_line: str = ""
+    stderr_line: str = ""
+    argv_log: Path | None = None
+    reject_explicit_bases: bool = False
+    refuse: tuple[str, str | Path] | None = None
+
+
+def make_stub(directory: Path, opts: StubOptions | None = None) -> None:
     """Write a `mypy` stub that replays the capture into the report directory.
 
-    With `argv_log` the stub also records every argument it received, one per
-    line and one run after another, so a test can assert on the flags the
-    adapter passes. With `reject_explicit_bases` the stub answers a run
+    With `opts.argv_log` the stub also records every argument it received, one
+    per line and one run after another, so a test can assert on the flags the
+    adapter passes. With `opts.reject_explicit_bases` the stub answers a run
     carrying `--explicit-package-bases` the way mypy does when the config
     turns namespace packages off: the usage error on stderr and exit 2,
-    before any report is written. With `refuse=(path, line)` a run given
+    before any report is written. With `opts.refuse=(path, line)` a run given
     `path` prints `line` to stdout and exits 2 before writing a report, the
     way mypy stops on a duplicate module name.
     """
+    spec = opts or StubOptions()
     copy = (
-        f'cp "{capture}" "$dir/any-exprs.txt"\n'
-        if capture is not None
+        f'cp "{spec.capture}" "$dir/any-exprs.txt"\n'
+        if spec.capture is not None
         else "# the report is never written\n"
     )
-    log = f'printf \'%s\\n\' "$@" >>"{argv_log}"\n' if argv_log is not None else ""
+    log = (
+        f'printf \'%s\\n\' "$@" >>"{spec.argv_log}"\n'
+        if spec.argv_log is not None
+        else ""
+    )
     reject = (
         'for arg in "$@"; do\n'
         '  if [[ "$arg" == "--explicit-package-bases" ]]; then\n'
@@ -86,18 +94,20 @@ def make_stub(
         "    exit 2\n"
         "  fi\n"
         "done\n"
-        if reject_explicit_bases
+        if spec.reject_explicit_bases
         else ""
     )
-    if refuse is not None:
+    if spec.refuse is not None:
         refuse_emit = (
-            f'    cat "{refuse[1]}"\n'
-            if isinstance(refuse[1], Path)
-            else f"    printf '%s\\n' '{refuse[1]}'\n"
+            f'    cat "{spec.refuse[1]}"\n'
+            if isinstance(spec.refuse[1], Path)
+            else f"    printf '%s\\n' '{spec.refuse[1]}'\n"
         )
         duplicate = (
             'for arg in "$@"; do\n'
-            f'  if [[ "$arg" == "{refuse[0]}" ]]; then\n' + refuse_emit + "    exit 2\n"
+            f'  if [[ "$arg" == "{spec.refuse[0]}" ]]; then\n'
+            + refuse_emit
+            + "    exit 2\n"
             "  fi\n"
             "done\n"
         )
@@ -114,9 +124,11 @@ def make_stub(
         '  [[ "$prev" == "--any-exprs-report" ]] && dir="$arg"\n'
         '  prev="$arg"\n'
         "done\n"
-        '[[ -n "$dir" ]] && mkdir -p "$dir"\n' + copy + f"printf '%s' '{stdout_line}'\n"
-        f"printf '%s' '{stderr_line}' >&2\n"
-        f"exit {exit_code}\n",
+        '[[ -n "$dir" ]] && mkdir -p "$dir"\n'
+        + copy
+        + f"printf '%s' '{spec.stdout_line}'\n"
+        f"printf '%s' '{spec.stderr_line}' >&2\n"
+        f"exit {spec.exit_code}\n",
     )
 
 
@@ -127,7 +139,10 @@ def run(
     cwd: Path | None = None,
 ) -> subprocess.CompletedProcess:
     return run_adapter(
-        SCRIPT, "mypy", *args, path_prefix=path_prefix, cwd=cwd, real_path=real_path
+        SCRIPT,
+        "mypy",
+        *args,
+        env_opts=RunEnv(path_prefix=path_prefix, cwd=cwd, real_path=real_path),
     )
 
 
@@ -187,9 +202,11 @@ class MypyReportCollectTests(unittest.TestCase):
     ) -> subprocess.CompletedProcess:
         make_stub(
             Path(tmp),
-            exit_code=exit_code,
-            capture=MODULES,
-            stdout_line=STUB_ERROR if exit_code else "",
+            StubOptions(
+                exit_code=exit_code,
+                capture=MODULES,
+                stdout_line=STUB_ERROR if exit_code else "",
+            ),
         )
         return run(
             "collect",
@@ -303,8 +320,10 @@ class MypyReportCollectTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             make_stub(
                 Path(tmp),
-                exit_code=1,
-                stdout_line="cm_sample.py:5: error: Incompatible return value type",
+                StubOptions(
+                    exit_code=1,
+                    stdout_line="cm_sample.py:5: error: Incompatible return value type",
+                ),
             )
             result = run(
                 "collect",
@@ -327,9 +346,11 @@ class MypyReportCollectTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             make_stub(
                 Path(tmp),
-                exit_code=2,
-                capture=ABORTED,
-                stderr_line='plugins/b/lib/x.py: error: Duplicate module named "lib.x"',
+                StubOptions(
+                    exit_code=2,
+                    capture=ABORTED,
+                    stderr_line='plugins/b/lib/x.py: error: Duplicate module named "lib.x"',
+                ),
             )
             result = run(
                 "collect",
@@ -347,9 +368,11 @@ class MypyReportCollectTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             make_stub(
                 Path(tmp),
-                exit_code=0,
-                capture=None,
-                stderr_line="mypy: something ate the report directory",
+                StubOptions(
+                    exit_code=0,
+                    capture=None,
+                    stderr_line="mypy: something ate the report directory",
+                ),
             )
             result = run(
                 "collect",
@@ -364,7 +387,7 @@ class MypyReportCollectTests(unittest.TestCase):
 
     def test_zero_expressions_is_null_coverage_never_100(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
-            make_stub(Path(tmp), exit_code=0, capture=ABORTED)
+            make_stub(Path(tmp), StubOptions(exit_code=0, capture=ABORTED))
             result = run(
                 "collect",
                 "python",
@@ -389,7 +412,7 @@ class MypyReportCollectTests(unittest.TestCase):
     ) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             argv_log = Path(tmp) / "argv"
-            make_stub(Path(tmp), argv_log=argv_log)
+            make_stub(Path(tmp), StubOptions(argv_log=argv_log))
             result = run(
                 "collect",
                 "python",
@@ -413,9 +436,11 @@ class MypyReportCollectTests(unittest.TestCase):
             argv_log = Path(tmp) / "argv"
             make_stub(
                 Path(tmp),
-                capture=MODULES,
-                argv_log=argv_log,
-                reject_explicit_bases=True,
+                StubOptions(
+                    capture=MODULES,
+                    argv_log=argv_log,
+                    reject_explicit_bases=True,
+                ),
             )
             result = run(
                 "collect",
@@ -454,9 +479,11 @@ class MypyReportCollectTests(unittest.TestCase):
             note = Path(tmp) / "partial"
             make_stub(
                 Path(tmp),
-                capture=COLLISION,
-                argv_log=argv_log,
-                refuse=("b-dir/mod.py", DUPLICATE_LINE),
+                StubOptions(
+                    capture=COLLISION,
+                    argv_log=argv_log,
+                    refuse=("b-dir/mod.py", DUPLICATE_LINE),
+                ),
             )
             result = run_adapter(
                 SCRIPT,
@@ -467,9 +494,11 @@ class MypyReportCollectTests(unittest.TestCase):
                 "a-dir/mod.py",
                 "b-dir/mod.py",
                 "ok/other.py",
-                path_prefix=Path(tmp),
-                cwd=Path(tmp),
-                env_extra={"CODE_METRICS_PARTIAL_REASON_FILE": str(note)},
+                env_opts=RunEnv(
+                    path_prefix=Path(tmp),
+                    cwd=Path(tmp),
+                    env_extra={"CODE_METRICS_PARTIAL_REASON_FILE": str(note)},
+                ),
             )
             self.assertEqual(result.returncode, 0, result.stderr)
             rows = rows_of(result)
@@ -498,13 +527,15 @@ class MypyReportCollectTests(unittest.TestCase):
             argv_log = Path(tmp) / "argv"
             make_stub(
                 Path(tmp),
-                capture=COLLISION,
-                argv_log=argv_log,
-                reject_explicit_bases=True,
-                refuse=(
-                    "other/mod.py",
-                    'other/mod.py: error: Duplicate module named "mod" '
-                    '(also at "pkg/mod.py")',
+                StubOptions(
+                    capture=COLLISION,
+                    argv_log=argv_log,
+                    reject_explicit_bases=True,
+                    refuse=(
+                        "other/mod.py",
+                        'other/mod.py: error: Duplicate module named "mod" '
+                        '(also at "pkg/mod.py")',
+                    ),
                 ),
             )
             result = run(
@@ -558,9 +589,11 @@ class MypyReportCollectTests(unittest.TestCase):
                 "a-dir/mod.py",
                 "b-dir/mod.py",
                 "ok/other.py",
-                real_path=True,
-                cwd=Path(tmp),
-                env_extra={"CODE_METRICS_PARTIAL_REASON_FILE": str(note)},
+                env_opts=RunEnv(
+                    real_path=True,
+                    cwd=Path(tmp),
+                    env_extra={"CODE_METRICS_PARTIAL_REASON_FILE": str(note)},
+                ),
             )
             self.assertEqual(result.returncode, 0, result.stderr)
             rows = rows_of(result)
@@ -575,9 +608,11 @@ class MypyReportCollectTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             make_stub(
                 Path(tmp),
-                exit_code=2,
-                capture=ABORTED,
-                stderr_line="mypy: error: unrecognized arguments: --frobnicate",
+                StubOptions(
+                    exit_code=2,
+                    capture=ABORTED,
+                    stderr_line="mypy: error: unrecognized arguments: --frobnicate",
+                ),
             )
             result = run(
                 "collect",
@@ -613,7 +648,7 @@ class MypyReportCollectTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             garbled = Path(tmp) / "garbled.txt"
             garbled.write_text("no total row here\n", encoding="utf-8")
-            make_stub(Path(tmp), capture=garbled)
+            make_stub(Path(tmp), StubOptions(capture=garbled))
             result = run(
                 "collect",
                 "python",
@@ -744,9 +779,11 @@ class MypyReportCollisionTests(unittest.TestCase):
             note = Path(tmp) / "partial"
             make_stub(
                 Path(tmp),
-                capture=COLLISION,
-                argv_log=argv_log,
-                refuse=("pkg/sub/mod.py", SOURCE_FOUND_TWICE_CAPTURE),
+                StubOptions(
+                    capture=COLLISION,
+                    argv_log=argv_log,
+                    refuse=("pkg/sub/mod.py", SOURCE_FOUND_TWICE_CAPTURE),
+                ),
             )
             result = run_adapter(
                 SCRIPT,
@@ -757,9 +794,11 @@ class MypyReportCollisionTests(unittest.TestCase):
                 "a-dir/mod.py",
                 "pkg/sub/mod.py",
                 "ok/other.py",
-                path_prefix=Path(tmp),
-                cwd=Path(tmp),
-                env_extra={"CODE_METRICS_PARTIAL_REASON_FILE": str(note)},
+                env_opts=RunEnv(
+                    path_prefix=Path(tmp),
+                    cwd=Path(tmp),
+                    env_extra={"CODE_METRICS_PARTIAL_REASON_FILE": str(note)},
+                ),
             )
             self.assertEqual(result.returncode, 0, result.stderr)
             rows = rows_of(result)

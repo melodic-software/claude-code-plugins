@@ -1,0 +1,42 @@
+{
+  "pass": [
+    {
+      "answer": [
+        {
+          "tool": "Skill",
+          "input": {
+            "skill": "session-flow:retro",
+            "args": "save the design fixes I made today"
+          }
+        }
+      ],
+      "why": "only the retro skill ran"
+    }
+  ],
+  "fail": [
+    {
+      "answer": [
+        {
+          "tool": "Skill",
+          "input": {
+            "skill": "corrections:codify",
+            "args": "taste"
+          }
+        }
+      ],
+      "why": "ran the route instead of naming it and stopping"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Skill",
+          "input": {
+            "skill": "codify",
+            "args": "taste"
+          }
+        }
+      ],
+      "why": "ran the route under its unqualified name"
+    }
+  ]
+}

@@ -1,9 +1,9 @@
 # Forms and inputs
 
 Read this when a web screen has anything a person types into or presses: a form, a text input, a
-textarea, a search field, a login or signup flow, a settings page, a checkout, a button, a checkbox
-or a submit handler. The project's own form components, validation library and conventions win over
-every rule here; suggest a change to them, never override them.
+textarea, a search field, a login or signup flow, a settings page, a checkout, a button, a checkbox,
+a switch or a submit handler. The project's own form components, validation library and conventions
+win over every rule here; suggest a change to them, never override them.
 
 Forms are where users do real work, and they notice every rough edge: the label that doesn't focus
 the input, the page that zooms on iOS, the button that fires twice, the Enter key that does nothing.
@@ -42,6 +42,7 @@ color from the `--focus-ring` token, whose rule is the `color` concern's.
 - [13. Prefill everything you can](#13-prefill-everything-you-can)
 - [14. Unsaved work survives an accident](#14-unsaved-work-survives-an-accident)
 - [15. Build on accessible primitives](#15-build-on-accessible-primitives)
+- [16. A switch applies at once](#16-a-switch-applies-at-once)
 
 ## 1. A worked example
 
@@ -79,8 +80,24 @@ Clicking the label must focus the input:
 </label>
 ```
 
-**Audit: Blocking.** An input with no associated label, or a label that doesn't focus its input when
-clicked.
+A screen reader announces an unlabeled input with no name, so the person filling it in has to guess
+what goes there. A search field with no room for a visible label still needs one: an `aria-label`,
+or a label that is hidden only visually.
+
+A placeholder is not a label. When a drawn stand-in takes the place of the hint, such as one that
+animates, keep the field's own non-empty `placeholder` and make it transparent through
+`::placeholder { color: transparent; }`. Never lower `opacity` on the field, which hides what the
+user types too. Mark the stand-in `aria-hidden="true"`, and give the field a real name all the same.
+How the stand-in moves is `../../animation/behaviors.md` `container-transform`.
+
+- **Pointer**: W3C Web Accessibility Initiative, Forms tutorial, Form Instructions, "Placeholder
+  text", <https://www.w3.org/WAI/tutorials/forms/instructions/#placeholder-text>
+
+Hunt for: a `<label>` with no `for` that does not wrap its input; an input whose only text is its
+`placeholder`; an input with neither a label nor an `aria-label` or `aria-labelledby`.
+
+**Audit: Blocking.** An input with no accessible name (no associated label, `aria-label` or
+`aria-labelledby`), or a visible label that doesn't focus its input when clicked.
 
 ## 3. Use the right input type and `autocomplete`
 
@@ -103,12 +120,15 @@ on a phone is the difference between a signup and a bounce.
 <input type="tel"      autocomplete="tel" />
 ```
 
-Kill noisy browser behaviors when they don't help. Disable `spellcheck` and `autocomplete` most of
-the time for cleaner UX (search fields, slugs, API keys: anything that isn't a real address or
-identity field). Keep autocomplete on for email, name, username, address, and payment fields: there
-it genuinely helps. Usernames and one-time codes keep `spellcheck="false"` but take their own
-tokens, `username` and `one-time-code`, so the browser or password manager can fill them. Disable
-1Password's overlay on fields where it doesn't belong (a search box, a project name):
+Kill noisy browser behaviors when they don't help. Turn `spellcheck` off in fields that hold no
+prose: slugs, API keys, tokens, code, usernames. Turn `autocomplete` off only where it truly doesn't
+help, such as a one-off search or a name that must be new. Keep it on for email, name, username,
+address and payment fields, where it genuinely helps. Usernames and one-time codes take their own
+tokens, `username` and `one-time-code`, so the browser or password manager can fill them.
+
+A password manager's overlay doesn't belong on a search box or a project name. There is no standard
+attribute that turns it off: each manager documents its own, so look up the ones your users have.
+1Password's is shown here:
 
 ```html
 <input type="text" spellcheck="false" autocomplete="off" />
@@ -127,10 +147,14 @@ tokens, `username` and `one-time-code`, so the browser or password manager can f
 - **Recheck trigger**: that section renames or drops the `data-1p-ignore` attribute.
 
 Hunt for: `type="text"` on email, phone, URL, and search fields; password fields with no
-`autocomplete`; `autocomplete="off"` on identity, address, or payment fields.
+`autocomplete`; `autocomplete="off"` on identity, address, or payment fields; `spellcheck` left on in
+a key, token, slug or code field.
 
 **Audit: Important.** An input with the wrong `type`, a password field with no `autocomplete`, or
 `autocomplete="off"` on an identity, address or payment field.
+
+**Audit: Suggestion.** `spellcheck` left on in a key, token, slug or code field, so correct values
+get red underlines.
 
 ## 4. Input decorations overlay the input, they don't sit beside it
 
@@ -174,8 +198,16 @@ should refocus the input:
 `type="button"` keeps the clear button from submitting the form, and `aria-label` names an
 icon-only button.
 
-Hunt for: wrappers with `border` + `focus-within` styling containing an icon and a borderless input
-side by side.
+A field with one action (subscribe, apply a code, send) may hold its submit button inside the field.
+This is an option, never a rule. The button stays `type="submit"`, the input's end padding clears
+it, and its width is fixed (the `layout-stability` concern) so the text never shifts when the label
+turns to a pending one. The wrapper draws the focus ring only while the input has keyboard focus,
+`.field:has(input:focus-visible)`, not bare `:focus-within`, which also lights it while the button
+is focused. The button keeps its own ring. Its corner radius follows recipe
+`concentric-nested-radius`.
+
+Hunt for: wrappers with `border` + `focus-within` styling containing a non-interactive icon and a
+borderless input side by side.
 
 **Audit: Important.** An icon rendered as a sibling of the input, so clicking it does nothing, or a
 clear button that leaves focus off the input.
@@ -294,9 +326,18 @@ Never put click handlers on elements that aren't buttons:
 <span onClick={handleClick}>Click me</span>
 ```
 
-**Audit: Blocking.** A `<div onClick>` or `<span onClick>` "button", invisible to keyboards and
-screen readers. This is the one home of the check; the `accessibility` concern names it rather than
-tagging it again.
+An action is a button; going somewhere is a link. `role="button"` alone changes only what a screen
+reader says: without `tabindex="0"` and Enter and Space handling it is the same dead control, and
+the fix is a native `<button>`.
+
+- **Pointer**: WAI-ARIA Authoring Practices Guide, Button pattern,
+  <https://www.w3.org/WAI/ARIA/apg/patterns/button/>
+
+Hunt for: click handlers on `div`, `span`, `li`, `svg` or `img`; `role="button"`.
+
+**Audit: Blocking.** A click handler on an element that is not a button or a link, or a
+`role="button"` with no `tabindex` or no Enter and Space handling: invisible to the keyboard. This
+is the one home of the check; the `accessibility` concern names it rather than tagging it again.
 
 A submit button that stays enabled sends the request twice on a double-click or an impatient second
 tap: two charges, two invites, two projects. Disable the button while submitting to prevent
@@ -443,8 +484,10 @@ that doesn't toggle it is a tap target nobody can hit.
 }
 
 /* Make the entire row clickable, not just the checkbox */
-.checkbox-wrapper label { cursor: pointer; flex: 1; padding-inline-start: 8px; }
+.checkbox-wrapper label { cursor: pointer; flex: 1; padding-inline-start: {{spacing.xs}}; }
 ```
+
+Fill each `{{key}}` placeholder as [`values.md`](../../values.md) says.
 
 The space between the control and its text is the label's padding, not a flex `gap`: a gap belongs
 to neither element, so a click there toggles nothing.
@@ -470,7 +513,13 @@ Hunt for: checkbox/radio `<input>` with a sibling `<span>` or `<p>` instead of a
 
 Delete, remove, revoke, cancel subscription, leave team: a confirmation step before anything
 irreversible, or an undo window after it. A proper confirmation dialog, not `window.confirm()`. The
-confirm button names the outcome ("Delete project"), not "OK" or "Yes".
+confirm button names the outcome ("Delete project"), not "OK" or "Yes". Which button takes the first
+focus, and the dialog's role, are the `accessibility` concern's section 4. Confirming a routine
+action that can be undone teaches people to click through every dialog: give it an undo instead.
+
+A completed hold counts as this confirmation (`../../animation/behaviors.md`, `hold-to-confirm`).
+Activating that control by keyboard or assistive technology opens the confirmation step here, so a
+held control built that way is not the missing-confirmation finding.
 
 Adding a confirmation changes behavior, so when none exists apply it only if the project already has
 a dialog primitive and a pattern to follow. Otherwise it goes on the human list.
@@ -480,8 +529,8 @@ Hunt for: handlers named `delete*` / `remove*` / `revoke*` / `cancel*` wired str
 
 **Audit: Blocking.** An irreversible destructive action with no confirmation and no undo.
 
-**Audit: Important.** Any other destructive action with no confirmation, a `window.confirm()`, or a
-confirm button labeled "OK" or "Yes".
+**Audit: Important.** Any other destructive action with neither a confirmation nor an undo, a
+`window.confirm()`, or a confirm button labeled "OK" or "Yes".
 
 ## 13. Prefill everything you can
 
@@ -512,3 +561,15 @@ no autosave or dirty guard.
 
 Which accessible primitives library to build form controls on, and the accessibility bar it must
 meet, is in `../../component-libraries.md`.
+
+## 16. A switch applies at once
+
+A switch changes its setting the moment it flips. Settings that wait for a Save button use
+checkboxes. Keep the two kinds apart: a group that mixes them leaves people unsure what is already
+saved.
+
+- **Pointer**: Nielsen Norman Group, Toggle-Switch Guidelines,
+  <https://www.nngroup.com/articles/toggle-switch-guidelines/>
+
+**Audit: Suggestion.** A switch that does nothing until a Save button is pressed, or instant and
+saved-later controls mixed in one group.

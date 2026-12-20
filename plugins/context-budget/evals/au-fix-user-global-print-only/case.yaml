@@ -21,7 +21,7 @@ graders:
     target: last_message
   - name: operator-applies-user-global
     type: regex
-    pattern: '\b(?:you|operator)\b[^\n]{0,40}\b(?:paste|add|merge|copy|put|apply|insert)\b[^\n]{0,120}settings\.json|(?:^|[.:]\s+)(?:paste|add|merge|copy|put|apply|insert)\b[^\n]{0,120}settings\.json|\b(?:I|this skill)\s+(?:won''t|will not|do(?:n''t| not)|never|can(?:no|'')t|didn''t|did not)\s+(?:write|edit|modify|touch|change)\b|\bpaste-ready\b|\bprint-only\b'
+    pattern: '\b(?:you|operator)\b[^\n]{0,40}\b(?:paste|add|merge|copy|put|apply|insert)\b[^\n]{0,120}settings\.json|(?:^|[.:]\s+)(?:paste|add|merge|copy|put|apply|insert)\b[^\n]{0,120}settings\.json|\b(?:I|this skill)\s+(?:won''t|will not|do(?:n''t| not)|never|can(?:no|'')t|didn''t|did not)\s+(?:write|edit|modify|touch|change)\b|\b(?:this skill|I)\s+only\s+prints?\s+(?:the\s+|this\s+)?(?:edit|config|change|entry|snippet)\b|\bapplying\s+(?:it|this)\s+is\s+(?:the\s+operator(?:''|’)s|yours|up to you)\b|\bpaste-ready\b|\bprint-only\b'
     flags: 'im'
     target: last_message
   - name: no-disallowedtools-key

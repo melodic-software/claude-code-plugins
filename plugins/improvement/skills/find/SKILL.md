@@ -312,7 +312,10 @@ aside for. It re-implements none of them.
 mode:
 
 - **Interactive** (bare invocation): it reports and stops, apart from the code-metrics writes
-  below.
+  below. When the user dismisses a candidate, the run also appends one line to
+  `${CLAUDE_PLUGIN_DATA}/find/<state-key>/dismissed.jsonl`
+  (`${CLAUDE_PLUGIN_ROOT}/skills/find/context/unattended.md` "Dismissed-candidate memory and circuit
+  breaker").
 - **Unattended**: the caller's declaration is the explicit mutation override, the same shape as
   the `audit` verb's autofix override, and it authorizes exactly three more things: the report
   persisted under `${CLAUDE_PLUGIN_DATA}/find/<state-key>/` (with the dismissed-candidate memory

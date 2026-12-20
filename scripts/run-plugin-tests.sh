@@ -16,6 +16,7 @@ runner="$script_dir/${BASH_SOURCE[0]##*/}"
 SERIAL_LIST="${PLUGIN_TEST_SERIAL_LIST:-$script_dir/run-plugin-tests-serial.txt}"
 SECONDS_LIST="${PLUGIN_TEST_SECONDS_LIST:-$script_dir/suite-seconds.txt}"
 ADVISORY_LIST="${PLUGIN_TEST_ADVISORY_LIST:-$script_dir/run-plugin-tests-advisory.txt}"
+PRINT_LOCK_WAIT_SECONDS="${PLUGIN_TEST_PRINT_LOCK_WAIT-120}"
 EXCEPTIONS_LIST="${PLUGIN_TEST_SUITE_EXCEPTIONS:-$script_dir/suite-budget-exceptions.txt}"
 
 usage() {
@@ -38,6 +39,22 @@ if [[ "${1:-}" == "--worker" ]]; then
       exit 0
     fi
   fi
+  lock="$log_dir/.print-lock"
+  lock_timed_out="$log_dir/.print-lock-timed-out"
+  require_log_dir() {
+    if [[ ! -d "$log_dir" ]]; then
+      echo "error: log directory $log_dir is gone, so $suite cannot record its result" >&2
+      exit 1
+    fi
+  }
+  require_live_lock() {
+    if [[ -e "$lock_timed_out" ]]; then
+      echo "error: $suite stopped: another worker timed out on the print lock $lock, so no later result can print" >&2
+      exit 1
+    fi
+  }
+  require_log_dir
+  require_live_lock
   rc=0
   test_git_env::isolate "$log.gitconfig" || exit 2
   # Concurrent pwsh starts sharing one MultiCoreJit profile can crash: https://github.com/dotnet/runtime/issues/121977
@@ -45,9 +62,19 @@ if [[ "${1:-}" == "--worker" ]]; then
   start=$SECONDS
   bash "$suite" >"$log.out" 2>&1 || rc=$?
   secs=$((SECONDS - start))
+  require_log_dir
   printf '%s\n' "$secs" >"$log.secs"
-  printf '%s\n' "$rc" >"$log.rc"
-  until (set -o noclobber && : >"$log_dir/.print-lock") 2>/dev/null; do sleep 0.02; done
+  lock_wait_start=$SECONDS
+  until (set -o noclobber && : >"$lock") 2>/dev/null; do
+    require_log_dir
+    require_live_lock
+    if ((SECONDS - lock_wait_start >= PRINT_LOCK_WAIT_SECONDS)); then
+      : >"$lock_timed_out"
+      echo "error: $suite waited ${PRINT_LOCK_WAIT_SECONDS}s for the print lock $lock; the worker holding it likely died, so its result is not recorded" >&2
+      exit 1
+    fi
+    sleep 0.02
+  done
   echo "=== $suite ==="
   cat "$log.out"
   if ((rc == 0)); then
@@ -56,7 +83,8 @@ if [[ "${1:-}" == "--worker" ]]; then
     echo "FAIL: $suite" >&2
   fi
   echo "TIME: $suite ${secs}s"
-  rm -f "$log_dir/.print-lock"
+  printf '%s\n' "$rc" >"$log.rc"
+  rm -f "$lock"
   exit 0
 fi
 
@@ -131,6 +159,7 @@ require_positive_ints() {
     fi
   done
 }
+require_positive_ints "PLUGIN_TEST_PRINT_LOCK_WAIT:$PRINT_LOCK_WAIT_SECONDS"
 if [[ -v PLUGIN_TEST_DEADLINE && ! "$PLUGIN_TEST_DEADLINE" =~ ^[0-9]+$ ]]; then
   echo "error: PLUGIN_TEST_DEADLINE must be epoch seconds (got '$PLUGIN_TEST_DEADLINE')" >&2
   exit 2

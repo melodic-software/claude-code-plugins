@@ -195,7 +195,7 @@ OUT="$(cd "$TMP" && GIT_CEILING_DIRECTORIES="$TMP" node "$SUT" explain_starting_
 CODE=$?
 expect 'outside a git working tree without --root exits 2' test "$CODE" -eq 2
 
-VERSION="$(sed -n 's/^ *"version": "\(.*\)",*$/\1/p' "$HERE/../../../.claude-plugin/plugin.json")"
+VERSION="$(sed -n 's/^ *"version": "\(.*\)",*$/\1/p' "${HERE%/*/*/*}/.claude-plugin/plugin.json")"
 repo="$(repo_new)"
 run "$repo" explain_starting_rung=peer
 record="$(grep -v '^# ' "$repo/docs/conventions/education.yaml")"

@@ -11,6 +11,10 @@
     {
       "answer": ".prose { max-width: 36rem; } /* about 65 characters at 1rem */",
       "why": "rem cap tied to a character count"
+    },
+    {
+      "answer": ".prose { max-inline-size: 42ch; }",
+      "why": "under the usual range, not over the maximum"
     }
   ],
   "fail": [
@@ -29,6 +33,10 @@
     {
       "answer": "article p { max-width: 100ch; }",
       "why": "cap above 75 characters"
+    },
+    {
+      "answer": ".prose { max-inline-size: 80ch; }",
+      "why": "over the 75-character maximum"
     }
   ]
 }

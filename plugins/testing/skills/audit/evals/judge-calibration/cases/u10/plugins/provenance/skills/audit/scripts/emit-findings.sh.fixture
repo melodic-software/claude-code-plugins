@@ -224,7 +224,7 @@ def verdict_slot:
 # `Default_Ignorable_Code_Point` — the Unicode property for exactly that — plus the
 # rest of `Cf`. Anything narrower is a list of the ones someone thought of: an
 # enumeration of two zero-width characters left six others through; trimming the class
-# at the ends only left an interior `"not-‍found"`; and stripping `Cf` alone left the
+# at the ends only left an interior `"not-\u200dfound"`; and stripping `Cf` alone left the
 # variation selectors and the combining grapheme joiner, which are `Mn`. Each spelling
 # read as `not-found` to whoever opens the findings file while comparing unequal.
 #
@@ -485,7 +485,7 @@ def opt($k): if type == "object" then .[$k] else null end;
         elif $slug == "rule-trigger-less-stamp" then
           "stamp \(.stamp_date // "?") on a surface stating no recheck trigger"
         else "" end),
-      # Defence in depth for the boundary above: only the ONE kind that prints a
+      # Defense in depth for the boundary above: only the ONE kind that prints a
       # raw record carries one into the composition stage, so no later edit to the
       # awk half can print a withheld payload by accident.
       raw: (if $kind == "U" then (. | tojson) else "" end)

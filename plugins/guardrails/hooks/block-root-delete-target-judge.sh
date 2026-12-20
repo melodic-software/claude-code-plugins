@@ -271,7 +271,8 @@ rdt_judge_pending() {
     jdr="${RDT_RES[$jd]}"
     x="${jdc#"$t"/jobs/}"
     [[ "$jdc" == "$t"/jobs/?* && "$x" != */* && "$x" != . && "$x" != .. && "$c" == "$jdc"/tmp && ! -L "$jd" ]] &&
-      [[ -O "$jdr" && -f "$jdr/state.json" && ! -L "$jdr/state.json" ]] && RDT_JSPC="$c"
+      [[ -O "$jdr" && -f "$jdr/state.json" && ! -L "$jdr/state.json" ]] && rdt_job_session "$jdr/state.json" &&
+      RDT_JSPC="$c"
   fi
   RDT_TREEC=""
   if [[ -n "$tree" ]]; then

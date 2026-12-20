@@ -204,8 +204,12 @@ class AdoptIdleOwnerPullRequests(fixtures.AdoptOwnerMixin, unittest.TestCase):
             "hold-label:awaiting-owner",
         )
         pr = owner_pr(labels=[{"name": "needs-human"}])
-        self.assertIsNone(self.refusal(pr, human_gated="awaiting-owner"))
+        self.assertEqual(
+            self.refusal(pr, human_gated="awaiting-owner"), "hold-label:needs-human"
+        )
         self.assertEqual(self.refusal(pr), "hold-label:needs-human")
+        pr = owner_pr(labels=[{"name": "needs-review"}])
+        self.assertIsNone(self.refusal(pr, human_gated="awaiting-owner"))
 
     def test_an_unresolved_human_gated_label_is_not_adopted(self) -> None:
         self.assertEqual(self.refusal(human_gated=None), "human-gated-label-unresolved")

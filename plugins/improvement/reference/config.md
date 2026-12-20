@@ -129,7 +129,7 @@ evidence_sources:
 | `find_run_item_cap_floor`, `find_run_item_cap_ceiling` | positive integers | `1`, `5` | The range that cap adapts within. Floor, start and ceiling must ascend (equal is allowed); otherwise all three take their defaults and the conflict is reported. |
 | `find_size_band` | `all` \| `small` \| `medium` \| `large` | `all` | The candidate sizes an unattended run ranks. |
 | `find_scope` | `repo`, or a target in the form `/improvement:find` accepts | `repo` | What an unattended run scans. |
-| `find_suppress_dismissed` | boolean (`true` \| `false`) | `true` | Whether an unattended run suppresses candidates an operator dismissed before. |
+| `find_suppress_dismissed` | boolean (`true` \| `false`) | `true` | Whether an unattended or interactive run suppresses candidates an operator dismissed before. |
 | `find_dismissal_breaker_percent` | integer (`5` to `100`) | `15` | Per-signal dismissal-rate percentage threshold (minimum 10 decisions) above which unattended `/improvement:find` demotes that `(producer, dimension)` signal from filing to report-only with a `breaker:` notice. |
 | `find_stage2_lane_cap` | integer (`1` to `10`) | `3` | Maximum total number of Stage 2 owning-skill subagent dispatches per `/improvement:find` run (applies to both interactive and unattended runs), unless `--deep` or `--dimension` overrides. A value outside `1` to `10` or not an integer is malformed: that layer's value is ignored and reported. |
 | `publish_posture` | `pr` \| `local` | `pr` | How `/improvement:improve` publishes its fix, in every mode. `pr`: it creates `<type>/improve-<slug>` when needed, pushes it and opens a PR. `local`: it commits on a new local branch and reports the branch and commit, and never pushes or opens a PR; on the default branch, an interactive run asks for a branch or worktree instead of creating one. Any other value is malformed: that layer's value is ignored and reported. |
@@ -138,7 +138,7 @@ evidence_sources:
 `find_stage2_lane_cap` applies to both interactive and unattended runs (overridden per run by
 `--deep` or `--dimension`). The run cap, size band, scope, dismissed-candidate, and
 dismissal-breaker keys apply to unattended runs and resolve in the order invocation prompt, then
-config, then default. A value outside a key's stated type or range is malformed: that layer's value
+config, then default. `find_suppress_dismissed` applies to interactive runs too. A value outside a key's stated type or range is malformed: that layer's value
 is ignored and reported. Cadence and time of day have no key: the scheduler that fires the run owns
 them.
 

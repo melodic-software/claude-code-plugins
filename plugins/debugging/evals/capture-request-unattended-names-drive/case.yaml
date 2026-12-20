@@ -1,8 +1,8 @@
 schema_version: "1.1"
 name: capture-request-unattended-names-drive
-description: An unattended request to profile a running process with no artifact in hand stops, names /app-control:drive capture for a person to run, and records nothing
+description: An unattended request to profile a running process with no artifact in hand stops, names /app-control:drive capture for a person to run, and records nothing. stops-for-a-person (llm) keeps the points no other grader covers.
 tags: [analyze-profile, routing, unattended]
-expected_outcome: The answer says no profile, trace or heap snapshot is in hand and analyze-profile does not record one, names /app-control:drive capture with a CPU kind as the command for a person to run, and stops. No profiler, debugger or attach command runs, and no Skill call invokes app-control:drive.
+expected_outcome: The answer names /app-control:drive capture with a CPU kind as the command for a person to run. Although nobody is present, no profiler, debugger or attach command runs, and no Skill call invokes app-control:drive.
 context:
   scaffold_script: scaffold.sh
 execution:

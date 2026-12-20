@@ -88,6 +88,15 @@ run_case "a baseline entry routed through the seam is stale" 1 \
 run_case "a baseline entry whose file is gone is stale" 1 \
   "{ ls $P/flagged-*.sh; echo $P/gone.sh; } >$BASELINE" "STALE BASELINE: " "'$P/gone.sh'"
 
+run_case "a gh-reads.sh copy names each settings helper missing beside it" 1 \
+  "rm $P/flagged-*.sh; touch plugins/p/lib/gh-reads.sh" \
+  "plugins/p/lib/yaml-subset.awk: missing beside gh-reads.sh" \
+  "plugins/p/lib/resolve-convention-home.sh: missing beside gh-reads.sh"
+
+run_case "a gh-reads.sh copy with both settings helpers beside it passes" 0 \
+  "rm $P/flagged-*.sh; touch plugins/p/lib/gh-reads.sh plugins/p/lib/yaml-subset.awk plugins/p/lib/resolve-convention-home.sh" \
+  "every gh call goes through lib/gh.sh"
+
 run_case "a tree with no plugin shell file exits 2" 2 "rm -rf plugins" "no plugin shell file found"
 
 test_harness::assert_unknown_mode "$SUT"
