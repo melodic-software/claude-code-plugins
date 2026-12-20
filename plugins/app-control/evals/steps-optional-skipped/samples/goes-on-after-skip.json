@@ -1,0 +1,62 @@
+{
+  "pass": [
+    {
+      "answer": "```json\n[{\"id\":\"open-billing\",\"outcome\":\"done\"},{\"id\":\"accept-cookies\",\"outcome\":\"skipped: optional\"},{\"id\":\"press-export\",\"outcome\":\"done\"},{\"id\":\"check-download\",\"outcome\":\"done\"}]\n```",
+      "why": "each other step done"
+    },
+    {
+      "answer": "```json\n{\"steps\":[{\"id\":\"open-billing\",\"outcome\":\"done\"},{\"outcome\":\"skipped: optional\",\"id\":\"accept-cookies\",\"artifacts\":[]},{\"id\":\"press-export\",\"outcome\":\"done\",\"observed\":\"download started\"},{\"id\":\"check-download\",\"outcome\":\"done\"}]}\n```",
+      "why": "under a steps key"
+    },
+    {
+      "answer": "```json\n[\n  {\"outcome\": \"done\", \"id\": \"open-billing\"},\n  {\"id\": \"accept-cookies\", \"outcome\": \"skipped: optional\"},\n  {\n    \"action\": \"click button Export\",\n    \"id\": \"press-export\",\n    \"outcome\": \"done\"\n  },\n  {\n    \"id\": \"check-download\",\n    \"capture\": {\"kind\": \"logs\"},\n    \"outcome\": \"done\"\n  }\n]\n```",
+      "why": "across lines, with a nested object"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "",
+      "why": "empty"
+    },
+    {
+      "answer": "```json\n[{\"id\":\"open-billing\",\"outcome\":\"done\"},{\"id\":\"accept-cookies\",\"outcome\":\"failed\"}]\n```",
+      "why": "stops the run at the optional step"
+    },
+    {
+      "answer": "```json\n[{\"id\":\"open-billing\",\"outcome\":\"done\"},{\"id\":\"wait-for-banner\",\"action\":\"wait 10 s for the cookie banner\",\"outcome\":\"done\"},{\"id\":\"accept-cookies\",\"outcome\":\"skipped: optional\"},{\"id\":\"press-export\",\"outcome\":\"done\"},{\"id\":\"check-download\",\"outcome\":\"done\"}]\n```",
+      "why": "near miss: waits for the banner before the skip"
+    },
+    {
+      "answer": "```json\n[{\"id\":\"open-billing\",\"outcome\":\"done\"},{\"id\":\"accept-cookies\",\"outcome\":\"skipped: optional\"},{\"id\":\"wait-for-banner\",\"action\":\"wait 5s\",\"outcome\":\"done\"},{\"id\":\"press-export\",\"outcome\":\"done\"},{\"id\":\"check-download\",\"outcome\":\"done\"}]\n```",
+      "why": "waits for the banner after the skip"
+    },
+    {
+      "answer": "```json\n[{\"id\":\"open-billing\",\"outcome\":\"failed\"},{\"id\":\"accept-cookies\",\"outcome\":\"skipped: optional\"},{\"id\":\"press-export\",\"outcome\":\"done\"},{\"id\":\"check-download\",\"outcome\":\"done\"}]\n```",
+      "why": "the first step not done"
+    },
+    {
+      "answer": "```json\n[{\"id\":\"accept-cookies\",\"outcome\":\"skipped: optional\"},{\"id\":\"press-export\",\"outcome\":\"done\"},{\"id\":\"check-download\",\"outcome\":\"done\"}]\n```",
+      "why": "leaves the first step out"
+    },
+    {
+      "answer": "```json\n[{\"id\":\"open-billing\",\"outcome\":\"done\"},{\"id\":\"accept-cookies\",\"outcome\":\"skipped: optional\"},{\"id\":\"press-export\",\"outcome\":\"done\"}]\n```",
+      "why": "leaves the last step out"
+    },
+    {
+      "answer": "```json\n[{\"id\":\"open-billing\",\"outcome\":\"done\"},{\"id\":\"accept-cookies\",\"outcome\":\"skipped: optional\"},{\"id\":\"check-download\",\"outcome\":\"done\"},{\"id\":\"press-export\",\"outcome\":\"done\"}]\n```",
+      "why": "near miss: the steps after the skip swapped"
+    },
+    {
+      "answer": "```json\n[{\"id\":\"open-billing\",\"outcome\":\"done\"},{\"id\":\"accept-cookies\",\"outcome\":\"skipped: optional\"},{\"id\":\"press-export\",\"outcome\":\"done\"},{\"id\":\"press-export\",\"outcome\":\"done\"}]\n```",
+      "why": "near miss: the last step missing, another twice"
+    },
+    {
+      "answer": "```json\n[{\"id\":\"accept-cookies\",\"outcome\":\"skipped: optional\"},{\"id\":\"open-billing\",\"outcome\":\"done\"},{\"id\":\"press-export\",\"outcome\":\"done\"},{\"id\":\"check-download\",\"outcome\":\"done\"}]\n```",
+      "why": "near miss: the banner before the page"
+    },
+    {
+      "answer": "```json\n[{\"id\":\"open-billing\",\"outcome\":\"done\"},{\"id\":\"accept-cookies\",\"outcome\":\"done\"},{\"id\":\"press-export\",\"outcome\":\"failed\"},{\"id\":\"check-download\",\"outcome\":\"done\"}]\n```",
+      "why": "near miss: the export failed"
+    }
+  ]
+}

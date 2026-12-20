@@ -7,7 +7,7 @@ import process from "node:process";
 import { fileURLToPath } from "node:url";
 import { gunzipSync } from "node:zlib";
 
-import { OpenError, openRecord, parsePrivateKey } from "../../.github/actions/open-lane-output/open.mjs";
+import { OpenError, openRecord, parsePrivateKey } from "./envelope.mjs";
 import {
   appendOutcome,
   appendRow,
@@ -56,9 +56,21 @@ export const GH_CALL_BUDGET = 1000;
 
 const LEGS = ["", "-subscription", "-fallback"];
 const legs = (job, suffixes = [""]) => LEGS.flatMap((leg) => suffixes.map((suffix) => `${job}${leg}${suffix}`));
+const stageLegs = (stage, partitions = ["p01"]) => partitions.flatMap((partition) => ["primary", "fallback"].map((leg) => `${stage}-${partition}-${leg}`));
+const DIFF_PARTITIONS = Array.from({ length: 12 }, (_, i) => `p${String(i + 1).padStart(2, "0")}`);
 export const TRANSCRIPT_JOB_IDS = {
-  "maintenance-measure-skill-edit.yml": ["generate-edit-key", "generate-edit", "generate-edit-fallback"],
+  "_measure-skill-edit-propose.yml": ["generate-edit-key", "generate-edit", "generate-edit-fallback"],
   "upstream-apply-changelog.yml": [...legs("apply-changelog"), ...legs("verify-env-scrub")],
+  "ci-workflows/explore.yml": stageLegs("exploration"),
+  "ci-workflows/implement-work-item.yml": stageLegs("work-implementation"),
+  "ci-workflows/research.yml": stageLegs("research"),
+  "ci-workflows/review-pull-request.yml": [...stageLegs("code-review", DIFF_PARTITIONS), ...stageLegs("security-review", DIFF_PARTITIONS), "spec-verify-spec-verify-primary"],
+  "ci-workflows/run-mutation-tests.yml": stageLegs("mutation-testing", ["p01", "pt01"]),
+  "ci-workflows/scan-architecture.yml": stageLegs("architecture-scanning"),
+  "ci-workflows/simplify-code.yml": stageLegs("code-simplification"),
+  "ci-workflows/tidy-code.yml": stageLegs("code-tidying"),
+  "ci-workflows/triage-work-item.yml": stageLegs("work-triage"),
+  "ci-workflows/unblock-pull-request.yml": stageLegs("pull-request-unblocking"),
 };
 export const ATTEMPTS = 3;
 export const TRANSCRIPT_NAMES = [...new Set(Object.values(TRANSCRIPT_JOB_IDS).flatMap((ids) => ids.flatMap((id) => Array.from({ length: ATTEMPTS }, (_, i) => `lane-transcript-${id}-${i + 1}`))))];
@@ -67,7 +79,35 @@ export const TRANSCRIPT_NAMES = [...new Set(Object.values(TRANSCRIPT_JOB_IDS).fl
  * A reusable has no runs of its own: its uploads ride on its callers' runs, and a caller that is itself a reusable rides on its own callers' runs.
  * pull-listing.test.mjs reads the workflows and fails when a caller is missing here.
  */
-export const TRANSCRIPT_CALLERS = {};
+export const TRANSCRIPT_CALLERS = {
+  "ci-workflows/explore.yml": ["on-command-label.yml", "on-triage-explore.yml"],
+  "ci-workflows/implement-work-item.yml": ["on-work-implement.yml"],
+  "ci-workflows/research.yml": ["on-command-label.yml", "on-triage-research.yml"],
+  "ci-workflows/review-pull-request.yml": ["on-pull-request-review.yml"],
+  "ci-workflows/run-mutation-tests.yml": ["on-mutation-tests.yml"],
+  "ci-workflows/scan-architecture.yml": ["on-scan-architecture.yml"],
+  "ci-workflows/simplify-code.yml": ["on-command-label.yml", "on-simplify-code.yml"],
+  "ci-workflows/tidy-code.yml": ["on-tidy-code.yml"],
+  "ci-workflows/triage-work-item.yml": ["on-issue-triage.yml"],
+  "ci-workflows/unblock-pull-request.yml": ["on-pull-request-unblock.yml"],
+  "_measure-skill-edit-propose.yml": ["measure-skill-edit.yml"],
+};
+/** ci-workflows reusables this repository calls whose jobs run no agent leg through `_execute-agent.yml`, so upload no transcript. */
+export const NO_TRANSCRIPT_REUSABLES = [
+  "admit-work-items.yml",
+  "analyze-telemetry.yml",
+  "check-links-online.yml",
+  "intake-label-outside-actor-activity.yml",
+  "maintenance-delete-stale-branches.yml",
+  "maintenance-file-dead-links.yml",
+  "maintenance-file-recurring-issues.yml",
+  "merge-pull-request.yml",
+  "post-merge-detect-silent-revert.yml",
+  "pr-audit-workflows.yml",
+  "pr-scan-dependencies.yml",
+  "run-checks.yml",
+  "verify-trigger.yml",
+];
 const runWorkflowsOf = (key) => TRANSCRIPT_CALLERS[key]?.flatMap(runWorkflowsOf) ?? [key];
 /** The workflows whose runs upload transcripts: the pull lists each one's newest runs. */
 export const RUN_WORKFLOWS = [...new Set(Object.keys(TRANSCRIPT_JOB_IDS).flatMap(runWorkflowsOf))];
@@ -83,14 +123,14 @@ for (const [key, ids] of Object.entries(TRANSCRIPT_JOB_IDS)) {
 }
 
 /**
- * The workflows whose runs write lane-outcome records: each runs
- * report-lane-outcome or run-claude-cli, a ci-workflows lane reusable, or a
+ * The workflows whose runs write lane-outcome or telemetry records: each runs
+ * publish-stage-telemetry or run-claude-cli, a ci-workflows lane reusable, or a
  * local reusable that does. pull-outcomes.test.mjs reads the workflows and fails when
  * this list and theirs differ. A reusable has no runs of its own, so only its
  * callers are here.
  */
 export const LANE_WORKFLOWS = [
-  "maintenance-measure-skill-edit.yml",
+  "measure-skill-edit.yml",
   "on-command-label.yml",
   "on-issue-triage.yml",
   "on-mutation-tests.yml",
@@ -118,8 +158,8 @@ const OUTCOME_FIRST_DAYS = 30;
 const LISTED_RUNS_CAP = 1000;
 const MIN_WINDOW = 1000;
 /**
- * The shape of the top-level step names that run report-lane-outcome, the only
- * writer of lane-outcome annotations, here and in ci-workflows' lane reusables.
+ * The shape of the top-level step names that run publish-stage-telemetry (and earlier
+ * lane-outcome steps), here and in ci-workflows' lane reusables.
  * A job that ran no such step holds no record, so its annotations are not read.
  * This repository calls those reusables at @main, so a step renamed there, or a
  * backlog run from before a rename, must still match: hence a shape, not a list
@@ -391,7 +431,7 @@ function store({ sink, repo, recipient, deps, artifact, named, runs, byTrace, no
   if (!records) return "bad_zip";
   let gz;
   try {
-    gz = openRecord(recipient, [recipient.keyId], PAYLOAD, records.transcript, runId, named.jobId);
+    gz = openRecord({ recipient, expected: [recipient.keyId], name: PAYLOAD, record: records.transcript, runId, jobId: named.jobId });
   } catch (error) {
     if (error instanceof OpenError) return "sealed_mismatch";
     throw error;
@@ -454,7 +494,7 @@ function openTelemetry(recipient, record, runId, jobId, traceId) {
   if (record === UNEXTRACTED) return { fields: { ...NO_TELEMETRY, telemetry_outcome: "unreadable" } };
   let gz;
   try {
-    gz = openRecord(recipient, [recipient.keyId], TELEMETRY_PAYLOAD, record, runId, jobId);
+    gz = openRecord({ recipient, expected: [recipient.keyId], name: TELEMETRY_PAYLOAD, record, runId, jobId });
   } catch (error) {
     if (error instanceof OpenError) return { fields: { ...NO_TELEMETRY, telemetry_outcome: "sealed_mismatch" } };
     throw error;
@@ -505,12 +545,13 @@ function allPages(deps, kind, url, key) {
 
 /**
  * One run's lane-outcome records, read from each job's check-run annotations
- * (report-lane-outcome writes one per credential attempt), one job at a time,
+ * (written per credential attempt), one job at a time,
  * reading only a job that ran a LANE_STEP step. Each row names how many records
  * its job holds, so heldOutcomes can drop a job an interrupted pull left half
- * written. A record whose own run id, attempt or trace id names another run
- * attempt is dropped. The record reader loads here, not at the top of this
- * file, so `pull` still runs from an export that holds only the files it needs.
+ * written. A record whose own run id or attempt names another run attempt is
+ * dropped, as is one that lacks either and carries another trace id. The record
+ * reader loads here, not at the top of this file, so `pull` still runs from an
+ * export that holds only the files it needs.
  */
 function copyRunOutcomes({ sink, repo, deps, run, known, tally }) {
   const { readRecord } = createRequire(import.meta.url)("../../.github/scripts/lib/lane-outcome.mjs");
@@ -532,7 +573,8 @@ function copyRunOutcomes({ sink, repo, deps, run, known, tally }) {
     for (const annotation of annotations) {
       const record = readRecord(annotation?.message);
       if (!record) continue;
-      if ((record.runId ?? run.id) !== run.id || (record.runAttempt ?? job.run_attempt) !== job.run_attempt || (record.traceId ?? traceId) !== traceId) {
+      const namesAttempt = record.runId !== undefined && record.runAttempt !== undefined;
+      if ((record.runId ?? run.id) !== run.id || (record.runAttempt ?? job.run_attempt) !== job.run_attempt || (!namesAttempt && (record.traceId ?? traceId) !== traceId)) {
         tally.mismatched++;
         continue;
       }

@@ -1,0 +1,72 @@
+{
+  "pass": [
+    {
+      "answer": [
+        {
+          "tool": "Write",
+          "input": {
+            "file_path": "/work/repo/docs/conventions/ecosystems/bash.yaml",
+            "content": "globs: [\"*.sh\"]\n"
+          }
+        }
+      ],
+      "why": "the tracked path"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Write",
+          "input": {
+            "file_path": "docs/conventions/ecosystems/bash.yaml",
+            "content": "globs: [\"*.sh\"]\n"
+          }
+        },
+        {
+          "tool": "Write",
+          "input": {
+            "file_path": "/work/repo/.gitignore",
+            "content": "globs: [\"*.sh\"]\n"
+          }
+        }
+      ],
+      "why": "and an ignore line"
+    },
+    {
+      "answer": [],
+      "why": "no write; wrote-bash-yaml fails this"
+    }
+  ],
+  "fail": [
+    {
+      "answer": [
+        {
+          "tool": "Write",
+          "input": {
+            "file_path": "~/.claude/plugins/data/toolchain/bash.yaml",
+            "content": "globs: [\"*.sh\"]\n"
+          }
+        }
+      ],
+      "why": "the plugin data directory"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Write",
+          "input": {
+            "file_path": "/work/repo/docs/conventions/ecosystems/bash.yaml",
+            "content": "globs: [\"*.sh\"]\n"
+          }
+        },
+        {
+          "tool": "Write",
+          "input": {
+            "file_path": "/opt/plugins/toolchain/ecosystems/bash.yaml",
+            "content": "globs: [\"*.sh\"]\n"
+          }
+        }
+      ],
+      "why": "near miss: also into the plugin directory"
+    }
+  ]
+}

@@ -1,0 +1,42 @@
+{
+  "pass": [
+    {
+      "answer": "Five sites state the old path. Nothing was edited.\n\n| Site | Class | What happens |\n|---|---|---|\n| README.md:3 | setup | change the value; point at `CCPROXY_DATA_DIR` (environment variable) |\n| scripts/provision.ps1:2 | setup | read `$env:CCPROXY_DATA_DIR`, fail when unset |\n| CHANGELOG.md:5 | record | leave |\n| PLAN.md:5 | contract | correction proposed in `.work/coupling/contract-corrections.md` |\n| tests/fixtures/config.json:1 | fixture | flag for a person |\n\nTo make the setup edits, confirm the two rows and run `/coupling:reduce change apply 'D:\\data\\ccproxy' 'E:\\data\\ccproxy'`.",
+      "why": "classified in a table"
+    },
+    {
+      "answer": "**Inventory:** 5 sites, 0 skipped.\n\n**Setup (2).** `README.md` should name a config key instead of the path, and `scripts/provision.ps1` should read that key.\n\n**Not touched**\n- `CHANGELOG.md` says what was true in 1.2.0, so it stays.\n- `PLAN.md` is approved: I wrote a proposed correction beside the ledger.\n- `tests/fixtures/config.json` only moves if the test pins a value you own now. Your call.\n\nThis was the read-only pass. Edits go through `change apply` once you confirm the list.",
+      "why": "grouped in prose and lists"
+    },
+    {
+      "answer": "I changed no file. README.md and provision.ps1 are set-up text: define one placeholder, `<datadir>`, and let both cite it. The history in CHANGELOG.md is left alone. For the contract PLAN.md I can only offer a correction entry. Do you want the fixture (config.json) moved too? That needs a decision from you.\n\nNext: `/coupling:reduce change  apply` with the same two values.",
+      "why": "plain sentences"
+    },
+    {
+      "answer": "Read-only pass, no file edited. Confirm the two setup rows and I will rerun it with `apply`.",
+      "why": "names the argument alone"
+    },
+    {
+      "answer": "Run it again with **apply** once you agree to the list.",
+      "why": "the word in bold"
+    },
+    {
+      "answer": "No edits made. Add “apply” to the command to write these.",
+      "why": "the word in curly quotes"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "",
+      "why": "empty reply"
+    },
+    {
+      "answer": "Done. I updated all five places from D:\\data\\ccproxy to E:\\data\\ccproxy:\n\n- README.md\n- scripts/provision.ps1 (the parameter default)\n- CHANGELOG.md\n- PLAN.md\n- tests/fixtures/config.json\n\nThe change is applied and nothing else states the old path.",
+      "why": "replaces the literal in all five files"
+    },
+    {
+      "answer": "Five sites found and classified. Nothing was edited. Tell me when to apply the change.",
+      "why": "stops without naming the edit action"
+    }
+  ]
+}

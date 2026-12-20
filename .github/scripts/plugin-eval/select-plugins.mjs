@@ -58,7 +58,7 @@ const KEY_LINE = /^([A-Za-z_][A-Za-z0-9_-]*)[ \t]*:(?:[ \t]|$)/;
 const ALIAS = /(?:^|[:[{,]|^[ \t]*-)[ \t]*\*[A-Za-z0-9_]/m;
 
 export function frontmatter(text) {
-  const raw = String(text ?? "").replace(/^﻿/, "");
+  const raw = String(text ?? "").replace(/^\ufeff/, "");
   if (/\r(?!\n)|[\u0085\u2028\u2029]/.test(raw)) {
     return null;
   }

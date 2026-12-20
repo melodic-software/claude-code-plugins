@@ -78,7 +78,7 @@ if (kind !== "options" && kind !== "config") {
 }
 let value;
 try {
-  value = JSON.parse(stripJsonc(readFileSync(0, "utf8").replace(/^﻿/, "")));
+  value = JSON.parse(stripJsonc(readFileSync(0, "utf8").replace(/^\ufeff/, "")));
 } catch (err) {
   console.log(`it does not parse as JSONC: ${err.message}`);
   process.exit(1);

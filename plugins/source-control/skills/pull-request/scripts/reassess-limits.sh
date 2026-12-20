@@ -10,9 +10,9 @@
 set -uo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-# shellcheck source=../../../lib/gh.sh
-source "$SCRIPT_DIR/../../../lib/gh.sh"
-CLAIM="$SCRIPT_DIR/../../../scripts/worktree-claim.sh"
+# shellcheck source=plugins/source-control/lib/gh.sh
+source "${SCRIPT_DIR%/*/*/*}/lib/gh.sh"
+CLAIM="${SCRIPT_DIR%/*/*/*}/scripts/worktree-claim.sh"
 STANDARDS_SYNC_LABEL=standards-sync
 
 die() {

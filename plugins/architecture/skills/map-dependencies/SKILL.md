@@ -15,7 +15,8 @@ metadata:
 
 The current repository is the default subject. Collect its root with one Bash call,
 `git rev-parse --show-toplevel`. Treat a failure as an unknown root and ask for a path.
-Do not walk the working directory for nested repositories.
+Map only the repository at the resolved root, without searching the working directory for
+nested repositories; map a nested repository only when the user names its path.
 
 ## Purpose
 

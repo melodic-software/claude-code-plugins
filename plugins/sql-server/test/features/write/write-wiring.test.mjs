@@ -286,6 +286,7 @@ describe('config-diff rows for the write keys', () => {
     ['adding audit widens, since it lifts the audit-unavailable refusal of remote writes and scripts', base, edit((c) => { c.audit = { dir }; }), { narrowing: [], widening: ['audit-added'] }],
     ['removing audit widens', edit((c) => { c.audit = { dir }; }), base, { narrowing: [], widening: ['audit-removed'] }],
     ['moving audit widens', edit((c) => { c.audit = { dir }; }), edit((c) => { c.audit = { dir: join(dir, 'x') }; }), { narrowing: [], widening: ['audit-moved'] }],
+    ['changing beforeImageRetentionDays widens', edit((c) => { c.audit = { dir }; }), edit((c) => { c.audit = { dir, beforeImageRetentionDays: 14 }; }), { narrowing: [], widening: ['widening-default'] }],
     ['turning keepText on widens', base, edit((c) => { c.environments.alpha.audit = { keepText: true }; }), { narrowing: [], widening: ['audit-text-changed'] }],
     ['turning keepText off narrows', edit((c) => { c.environments.alpha.audit = { keepText: true }; }), edit((c) => { c.environments.alpha.audit = { keepText: false }; }), { narrowing: ['audit-text-dropped'], widening: [] }],
     ['turning the script keepText off narrows', edit((c) => { c.environments.alpha.audit = { scripts: { keepText: true } }; }), base, { narrowing: ['audit-text-dropped'], widening: [] }],
@@ -350,7 +351,9 @@ describe('owner-only audit and stats files', () => {
     assert.deepEqual(calls.map(([kind]) => kind), ['dir', 'dir', 'file']);
   });
 
-  it('S98 on POSIX an existing subdirectory open to other users refuses the pending record and is left as it was', { skip: process.platform === 'win32' && 'POSIX modes' }, async () => {
+  const posixOnly = { skip: process.platform === 'win32' && 'POSIX modes' };
+
+  it('S98 on POSIX an existing subdirectory open to other users refuses the pending record and is left as it was', posixOnly, async () => {
     const auditDir = mkdtempSync(join(dir, 'audit-'));
     const home = join(auditDir, AUDIT_HOME);
     mkdirSync(home);

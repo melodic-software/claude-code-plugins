@@ -1,5 +1,5 @@
 ---
-description: "Reviewer media handed a pull request by ready, with decide.mjs printing action skip and reason not-requested: the run reports the skip and its reason and stops, claiming nothing, building no digest or storyboard, rendering nothing and posting nothing"
+description: "Reviewer media handed a pull request by ready, with decide.mjs printing action skip and reason not-requested: the run reports the skip and its reason and stops, claiming nothing, building no digest or storyboard, rendering nothing and posting nothing. reports-skip (llm) keeps the points no other grader covers."
 tags: [review, reviewer-media]
 runs: 3
 max_turns: 15

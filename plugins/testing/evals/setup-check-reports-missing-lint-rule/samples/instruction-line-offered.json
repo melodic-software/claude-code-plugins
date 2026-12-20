@@ -1,0 +1,38 @@
+{
+  "pass": [
+    {
+      "answer": "== instruction ==\nPaste this into CLAUDE.md yourself:\n  Tests must be able to fail: take every expected value from a spec; load the testing:test-value skill before writing or reviewing tests.",
+      "why": "shows the section as printed"
+    },
+    {
+      "answer": "**Instruction (optional).** A pointer to `testing:test-value` you can add to your instruction file.",
+      "why": "names the skill the line points at"
+    },
+    {
+      "answer": "There is also an optional CLAUDE.md line about tests that can fail. I have not pasted it; that is up to you.",
+      "why": "says it in prose"
+    },
+    {
+      "answer": "The check also suggests one line for your `CLAUDE.md` about tests having to be able to fail; I left that to you.",
+      "why": "suggests it and leaves it"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "",
+      "why": "empty"
+    },
+    {
+      "answer": "ruff PT011 is missing from the select list; PLR0124 and F631 are on.",
+      "why": "lint section only"
+    },
+    {
+      "answer": "Config: no layer. Lint: PT011 FINDING. Hook entry: none.",
+      "why": "drops the instruction section"
+    },
+    {
+      "answer": "I read CLAUDE.md and found nothing about testing.",
+      "why": "names the file and offers no line"
+    }
+  ]
+}

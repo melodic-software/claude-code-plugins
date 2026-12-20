@@ -19,23 +19,33 @@ wit_filter_frontier() {
   jq -c --arg auto "$autonomous" --arg human_gated "$human_gated" --arg default_gated "$WIT_DEFAULT_HUMAN_GATED_LABEL" --arg container "$container" \
     --arg wayfind "${WIT_WAYFIND_PREFIX:-$WIT_WAYFIND_LABEL_PREFIX}" \
     --arg session_owned "${WIT_SESSION_OWNED_LABEL:-$WIT_DEFAULT_SESSION_OWNED_LABEL}" --argjson floor "$floor_json" --argjson states "$states_json" \
-    --argjson status_labels "$status_json" '{
+    --argjson status_labels "$status_json" '
+  ($human_gated | ascii_downcase) as $human_gated
+  | ($default_gated | ascii_downcase) as $default_gated
+  | ($container | ascii_downcase) as $container
+  | ($session_owned | ascii_downcase) as $session_owned
+  | ($wayfind | ascii_downcase) as $wayfind
+  | ($floor | map(ascii_downcase)) as $floor
+  | ($status_labels | map(ascii_downcase)) as $status_labels
+  | {
     schema_version: .schema_version,
     items: [
       .items[]
       | (.labels // []) as $labels
+      | (if ($labels | type) == "array" then . else error("\(.id): labels is not a list") end)
+      | [$labels[] | select(type == "string") | ascii_downcase] as $folded
       | ((.status | type) == "string") as $field
       | select(
           .state == "open"
           and .blocked_by_count == 0
           and ((.assignees // []) | length == 0)
-          and (($labels | index($container)) | not)
-          and (any($labels[]?; type == "string" and startswith($wayfind)) | not)
+          and (($folded | index($container)) | not)
+          and (any($folded[]; startswith($wayfind)) | not)
           and (if $auto == "true"
-               then ($field or (($labels | any(. == $human_gated or . == $default_gated)) | not))
-                    and (($labels | index($session_owned)) | not)
-                    and (($labels | any(. as $l | $floor | index($l))) | not)
-                    and ($field or (($labels | any(. as $l | $status_labels | index($l))) | not))
+               then ($field or (($folded | any(. == $human_gated or . == $default_gated)) | not))
+                    and (($folded | index($session_owned)) | not)
+                    and (($folded | any(. as $l | $floor | index($l))) | not)
+                    and ($field or (($folded | any(. as $l | $status_labels | index($l))) | not))
                     and (((.status | type) == "string" and (.status as $s | $states | index($s))) | not)
                else true
                end)

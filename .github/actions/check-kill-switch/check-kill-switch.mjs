@@ -10,6 +10,45 @@ export { budgetStops, deferGate, projectionGate, startGateShare } from "./budget
 
 const READ_TIMEOUT_MS = 10_000;
 
+const OPTION_SPECS = [
+  ["value", "KILL_SWITCH_VALUE", ""],
+  ["repo-value", "REPO_KILL_SWITCH_VALUE", ""],
+  ["budget", "BUDGET_CHECK", "false"],
+  ["project", "PROJECT_CHECK", "false"],
+  ["defer", "DEFER_CHECK", "false"],
+  ["defer-minutes", "DEFER_MINUTES", ""],
+  ["defer-job", "DEFER_JOB", ""],
+  ["resolved-config", "RESOLVED_CONFIG", ""],
+  ["wait-seconds", "WAIT_SECONDS", ""],
+  ["stop-notice", "STOP_NOTICE", ""],
+  ["lane", "LANE", ""],
+  ["base-path", "BASE_PATH", ".base"],
+  ["standards-path", "STANDARDS_DIR", ""],
+  ["force", "FORCE", "false"],
+  ["done-job", "DONE_JOB", ""],
+];
+
+export function resolveKillSwitchEnv(rawEnv) {
+  const raw = String(rawEnv.OPTIONS_JSON ?? "").trim();
+  if (!raw || raw === "{}") return rawEnv;
+  const parsed = JSON.parse(raw);
+  if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) {
+    throw new Error("options-json must be a JSON object");
+  }
+  if (Object.hasOwn(parsed, "token")) {
+    throw new Error('Secret input "token" must be passed as a dedicated input, not via options-json');
+  }
+  const merged = { ...rawEnv };
+  for (const [key, envVar, defaultValue] of OPTION_SPECS) {
+    const legacy = rawEnv[envVar] ?? "";
+    if (legacy !== "" && legacy !== defaultValue) continue;
+    if (Object.hasOwn(parsed, key) && parsed[key] !== undefined && parsed[key] !== null) {
+      merged[envVar] = String(parsed[key]);
+    }
+  }
+  return merged;
+}
+
 export function checkKillSwitch(value, repoValue) {
   return value === "true" && repoValue === "true"
     ? { proceed: "true", reason: "ok", cause: "ok" }
@@ -136,9 +175,10 @@ async function laneCall(env) {
 }
 
 export async function main(
-  env = process.env,
+  rawEnv = process.env,
   { fetchImpl = fetch, now = Date.now, log = (line) => console.log(line), rateLimits, sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms)), call } = {},
 ) {
+  const env = resolveKillSwitchEnv(rawEnv);
   const policy = budgetPolicy({ resolvedPath: env.RESOLVED_CONFIG ?? "", defaultsPath: rateLimits, log });
   let result = { ...checkKillSwitch(env.KILL_SWITCH_VALUE, env.REPO_KILL_SWITCH_VALUE), reset: "" };
   const lane = result.proceed === "true" && env.LANE ? await readLane(env, log) : null;

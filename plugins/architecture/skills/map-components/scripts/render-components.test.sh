@@ -5,12 +5,13 @@ unset GIT_DIR GIT_WORK_TREE GIT_CONFIG
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 SCRIPT="$SCRIPT_DIR/render-components.sh"
 COLLECT="$SCRIPT_DIR/../../map-dependencies/scripts/dependency-graph.sh"
-source "$SCRIPT_DIR/../../../lib/likec4-golden.sh"
+# shellcheck source=plugins/architecture/lib/likec4-golden.sh
+source "${SCRIPT_DIR%/*/*/*}/lib/likec4-golden.sh"
 TEST_TMPDIR="$(mktemp -d)"
 trap 'rm -rf "$TEST_TMPDIR"' EXIT
 
-# shellcheck source=../../../lib/test-helpers.sh
-source "$SCRIPT_DIR/../../../lib/test-helpers.sh"
+# shellcheck source=plugins/architecture/lib/test-helpers.sh
+source "${SCRIPT_DIR%/*/*/*}/lib/test-helpers.sh"
 
 render() {
   local dir="$TEST_TMPDIR/$1"

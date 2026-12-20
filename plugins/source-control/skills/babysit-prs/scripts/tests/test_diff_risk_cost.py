@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import hashlib
 import pathlib
 import sys
 import time
@@ -10,6 +11,7 @@ sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent.parent))
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
 
 import diff_risk
+import diff_risk_reference as reference
 from diff_risk import (
     AGENT_SURFACE_CODE,
     COST_CODE,
@@ -18,6 +20,7 @@ from diff_risk import (
     PRIVILEGED_TRIGGER_CODE,
     SECRET_EXPOSURE_CODE,
     Risk,
+    RiskResult,
     holding,
     holds,
     person_reasons,
@@ -58,7 +61,7 @@ class _Finding(unittest.TestCase):
         self.assertNotIn(COST_CODE, codes)
         self.assertNotIn(COST_FINDING_CODE, codes)
 
-    def assertSecurityHold(self, result, code):
+    def assertSecurityHold(self, result: RiskResult, code: str) -> None:
         """A credential or agent-surface change: a person's hold, never cost."""
         codes = _codes(result)
         self.assertIn(code, codes)
@@ -393,6 +396,331 @@ class ReviewFindings(_Finding):
         )
         wf = _file(WORKFLOW, patch=patch, contents=("", head))
         self.assertIn(COST_CODE, _codes(_cost([wf], public=True)))
+
+    _RUNNER_FORMS = (
+        '  build:\n    "runs-on": {}\n    steps: []\n',
+        "  build:\n    'runs-on': {}\n    steps: []\n",
+        "  build: {{runs-on: {}, steps: []}}\n",
+        '  build: {{"runs-on": {}, "steps": []}}\n',
+        "  build: {{steps: [], runs-on: {}}}\n",
+        "  build: {{steps: [],\n    runs-on: {}}}\n",
+    )
+
+    def _form(self, form: str, value: str, public: bool, read: bool = True):
+        body = form.format(value)
+        added = _patch(*(f"+{line}" for line in body.splitlines()))
+        contents = ("", f"jobs:\n{body}") if read else None
+        wf = _file(WORKFLOW, patch=added, contents=contents)
+        return _codes(_cost([wf], public=public))
+
+    def test_a_runner_holds_however_its_key_is_written(self):
+        for form in self._RUNNER_FORMS:
+            for value in ("big-runner", "[gpu-a100]", "{group: larger-runners}"):
+                for read in (True, False):
+                    with self.subTest(form=form, value=value, read=read):
+                        self.assertIn(COST_CODE, self._form(form, value, True, read))
+            with self.subTest(form=form, public=False):
+                self.assertIn(COST_CODE, self._form(form, "ubuntu-24.04", False))
+
+    def test_a_free_runner_under_a_quoted_or_flow_key_does_not_hold(self):
+        for form in self._RUNNER_FORMS[:-1]:
+            for value in ("ubuntu-24.04", "[self-hosted, gpu-a100]"):
+                with self.subTest(form=form, value=value):
+                    self.assertNotIn(COST_CODE, self._form(form, value, True))
+
+    def test_a_flow_runner_in_a_comment_does_not_hold(self):
+        line = "# build: {runs-on: big-runner}"
+        wf = _file(WORKFLOW, patch=_patch(f"+{line}"), contents=("", f"{line}\n"))
+        self.assertNotIn(COST_CODE, _codes(_cost([wf], public=True)))
+
+    def test_a_block_runner_under_a_quoted_key_holds(self):
+        lines = ('    "runs-on":', "      group: larger-runners")
+        head = "jobs:\n  build:\n" + "\n".join(lines) + "\n    steps: []\n"
+        added = _patch(*(f"+{line}" for line in lines))
+        for contents in (("", head), None):
+            with self.subTest(contents=contents):
+                wf = _file(WORKFLOW, patch=added, contents=contents)
+                self.assertIn(COST_CODE, _codes(_cost([wf], public=True)))
+
+    def test_a_model_action_holds_however_its_key_is_written(self):
+        name = "anthropics/claude-code-action@v1"
+        for line in (
+            f'+      - "uses": {name}',
+            f"+      - 'uses': {name}",
+            f"+      - {{uses: {name}}}",
+            f'+      - {{"uses": "{name}"}}',
+        ):
+            with self.subTest(line=line):
+                wf = _file(WORKFLOW, patch=_patch(line), contents=("", "jobs: {}\n"))
+                self.assertSecurityHold(_cost([wf], public=True), AGENT_SURFACE_CODE)
+
+    def test_a_quoted_local_uses_has_its_timeouts_read(self):
+        base = 'jobs:\n  a:\n    "uses": ./.github/workflows/leg.yml\n    with:\n'
+        old, new = ("      leg-timeout-minutes: 30", "      leg-timeout-minutes: 90")
+        wf = _file(
+            WORKFLOW,
+            patch=_patch(f"-{old}", f"+{new}"),
+            contents=(f"{base}{old}\n", f"{base}{new}\n"),
+        )
+        self.assertIn(COST_CODE, _codes(_cost([wf], public=False)))
+
+    def test_a_raised_retention_holds_however_its_key_is_written(self):
+        for line in (
+            '+          "retention-days": 120',
+            "+        with: {name: logs, retention-days: 120}",
+        ):
+            with self.subTest(line=line):
+                wf = _file(WORKFLOW, patch=_patch(line), contents=("", "jobs: {}\n"))
+                self.assertIn(COST_CODE, _codes(_cost([wf], public=False)))
+
+    def _change(self, base: str, head: str, public: bool = True) -> RiskResult:
+        patch = _patch(
+            *(f"-{line}" for line in base.splitlines()),
+            *(f"+{line}" for line in head.splitlines()),
+        )
+        wf = _file(
+            WORKFLOW,
+            patch=patch,
+            contents=(f"jobs:\n{base}", f"jobs:\n{head}"),
+        )
+        return _cost([wf], public=public)
+
+    def test_a_block_runner_holds_however_its_value_is_laid_out(self):
+        for value in (
+            "\n    - big-runner",
+            "\n      - big-runner",
+            "\n# a note\n      - big-runner",
+            "\n\n      # a note\n      - big-runner",
+            "\n      big-runner",
+            "\n      [big-runner]",
+            "\n      {group: larger-runners}",
+            '\n      "group": larger-runners\n      labels: ubuntu-24.04',
+            "\n      group: larger-runners",
+            "\n      'labels': big-runner",
+            " >-\n      big-runner",
+        ):
+            for key in ("runs-on", '"runs-on"'):
+                with self.subTest(value=value, key=key):
+                    head = f"  a:\n    {key}:{value}\n    steps: []\n"
+                    self.assertIn(COST_CODE, _codes(self._change("", head)))
+
+    def test_a_free_block_runner_does_not_hold(self):
+        for value in (
+            "\n    - ubuntu-24.04",
+            "\n      # a note\n      - self-hosted",
+            "\n      ubuntu-24.04",
+            "\n      [self-hosted, gpu-a100]",
+            "\n      type: string\n      description: >-\n        The runner label.",
+        ):
+            with self.subTest(value=value):
+                head = f"  a:\n    runs-on:{value}\n    steps: []\n"
+                self.assertNotIn(COST_CODE, _codes(self._change("", head)))
+
+    def test_a_step_after_a_list_item_runner_key_is_not_a_runner(self):
+        head = "  a:\n    include:\n    - runs-on:\n    - other: value\n"
+        self.assertNotIn(COST_CODE, _codes(self._change("", head)))
+
+    def test_an_edit_to_a_folded_runner_holds(self):
+        job = "  a:\n    runs-on: >-\n      {}\n    steps: []\n"
+        changed = self._change(job.format("small"), job.format("big-runner"))
+        self.assertIn(COST_CODE, _codes(changed))
+
+    def test_a_flow_runner_that_cannot_be_read_holds(self):
+        for job in (
+            '  a: {runs-on: {group: "${{ vars.GROUP }}"}, steps: []}\n',
+            "  a: {runs-on: [\"${{ matrix['os'] }}\"], steps: []}\n",
+        ):
+            with self.subTest(job=job):
+                self.assertIn(COST_CODE, _codes(self._change("", job)))
+
+    def test_a_hash_inside_quotes_does_not_hide_a_flow_runner(self):
+        job = '  a: {name: "Build #1", runs-on: big-runner, steps: []}\n'
+        self.assertIn(COST_CODE, _codes(self._change("", job)))
+
+    def test_a_comment_after_a_flow_mapping_is_not_a_runner(self):
+        job = "  a: {steps: []} # was {runs-on: big-runner}\n"
+        self.assertNotIn(COST_CODE, _codes(self._change("", job)))
+
+    def test_text_in_a_script_does_not_cancel_a_new_runner(self):
+        block = "  b:\n    runs-on:\n      - big-runner\n    steps: []\n"
+        for script in (
+            """      - run: |\n          echo '{"runs-on": "big-runner"}'\n""",
+            "      - run: |\n          runs-on:\n          - big-runner\n",
+            "      - run: |\n          runs-on: # one\n            - big-runner\n",
+            '      - run: |\n          runs-on":\n            - big-runner\n',
+            '      - run: |\n          {\n            "runs-on": "big-runner"\n          }\n',
+        ):
+            with self.subTest(script=script):
+                base = f"  a:\n    steps:\n{script}"
+                self.assertIn(COST_CODE, _codes(self._change(base, block)))
+
+    def test_a_group_spelled_with_a_space_in_a_script_does_not_cancel_a_new_group(self):
+        script = "      - run: |\n          runs-on:\n            group : big\n"
+        block = "  b:\n    runs-on:\n      group: big\n    steps: []\n"
+        base = f"  a:\n    steps:\n{script}"
+        self.assertIn(COST_CODE, _codes(self._change(base, block)))
+
+    def test_text_in_a_script_does_not_cancel_a_model_step_or_a_retention(self):
+        step = "      - uses: anthropics/claude-code-action@v1\n"
+        script = '          "uses": "anthropics/claude-code-action@v1"\n'
+        self.assertSecurityHold(self._change(script, step), AGENT_SURFACE_CODE)
+        new, old = (
+            "          retention-days: 365\n",
+            '          "retention-days": 365\n',
+        )
+        self.assertIn(COST_CODE, _codes(self._change(old, new, False)))
+
+    def test_a_quote_in_a_tag_does_not_hide_the_next_line(self):
+        text = 'jobs: !t\' {a: {name: "x\n  # y", permissions: {contents: write}}}\n'
+        self.assertIn(
+            "contents: write", "\n".join(diff_risk._code_lines(text.split("\n")))
+        )
+
+    def test_a_comment_beside_the_runner_key_does_not_hide_its_list(self):
+        job = "  a:\n    runs-on: # pick one\n      - {}\n    steps: []\n"
+        base, head = job.format("ubuntu-24.04"), job.format("big-runner")
+        wf = _file(
+            WORKFLOW,
+            patch=_patch("-      - ubuntu-24.04", "+      - big-runner"),
+            contents=(base, head),
+        )
+        self.assertIn(COST_CODE, _codes(_cost([wf], public=True)))
+
+    def test_a_runner_on_its_own_line_of_a_flow_mapping_counts_once(self):
+        flow = "  a: {{\n    steps: [],\n    runs-on: {}\n  }}\n"
+        block = "  {}:\n    runs-on:\n      - big-runner\n    steps: []\n"
+        changed = self._change(
+            flow.format("big-runner"), block.format("a") + block.format("b")
+        )
+        self.assertIn(COST_CODE, _codes(changed))
+
+    def test_an_unchanged_flow_runner_does_not_hold(self):
+        job = "  a: {{name: {}, runs-on: big-runner, steps: []}}\n"
+        base, head = job.format("old") + "  b: {}\n", job.format("old") + "  c: {}\n"
+        wf = _file(
+            WORKFLOW, patch=_patch("-  b: {}", "+  c: {}"), contents=(base, head)
+        )
+        self.assertNotIn(COST_CODE, _codes(_cost([wf], public=True)))
+
+    def test_a_comma_before_a_free_runner_does_not_hold(self):
+        head = (
+            "  a:\n    name: Build, test,\n    runs-on: ubuntu-24.04\n    steps: []\n"
+        )
+        self.assertNotIn(COST_CODE, _codes(self._change("", head)))
+
+    def test_a_removed_comment_does_not_cancel_a_retention(self):
+        step = "        with: {name: logs, retention-days: 365}\n"
+        for new in (step, "          retention-days: 365\n"):
+            for old in (
+                f"        # {step.strip()}\n",
+                "        # retention-days: 365\n",
+            ):
+                with self.subTest(old=old, new=new):
+                    self.assertIn(COST_CODE, _codes(self._change(old, new, False)))
+
+    def test_a_retention_written_another_way_is_still_compared(self):
+        flow = "        with: {{name: {}, retention-days: 365}}\n"
+        plain = '          "retention-days": 365\n'
+        for old, new in (
+            (flow.format("a"), flow.format("b")),
+            (plain, flow.format("a")),
+            (plain.replace('"', ""), plain),
+        ):
+            with self.subTest(old=old, new=new):
+                self.assertNotIn(COST_CODE, _codes(self._change(old, new, False)))
+
+    def test_every_retention_on_a_line_is_read(self):
+        new = "        x: [{retention-days: 7}, {retention-days: 400}]\n"
+        self.assertIn(COST_CODE, _codes(self._change("", new, False)))
+
+    def test_a_commented_retention_does_not_hold(self):
+        new = "        # with: {name: logs, retention-days: 365}\n"
+        self.assertNotIn(COST_CODE, _codes(self._change("", new, False)))
+
+    def test_a_model_step_taken_out_of_a_comment_holds(self):
+        for key in ("uses", '"uses"'):
+            live = f"      - {key}: anthropics/claude-code-action@v1\n"
+            with self.subTest(key=key):
+                changed = self._change(f"      # {live.strip()}\n", live)
+                self.assertSecurityHold(changed, AGENT_SURFACE_CODE)
+
+    def test_a_reworded_comment_about_a_model_package_does_not_hold(self):
+        note = "      # {} @anthropic-ai/claude-code\n"
+        changed = self._change(note.format("uses"), note.format("runs"))
+        self.assertNotIn(AGENT_SURFACE_CODE, _codes(changed))
+
+    def test_a_model_step_after_a_nested_uses_key_holds(self):
+        line = "      - {name: uses:a,uses: anthropics/claude-code-action@v1}"
+        self.assertEqual(
+            diff_risk._new_model_legs([line], []),
+            ["new model leg anthropics/claude-code-action"],
+        )
+        self.assertSecurityHold(self._change("", line + "\n"), AGENT_SURFACE_CODE)
+
+    def test_an_over_long_retention_value_holds_with_its_reason(self):
+        line = "        retention-days: " + "9" * 5000
+        self.assertEqual(
+            diff_risk._raised_retention([line], []),
+            ["retention raised to a 5000-digit value"],
+        )
+        self.assertIn(COST_CODE, _codes(self._change("", line + "\n", False)))
+
+    def test_leading_zeros_do_not_lengthen_a_retention_value(self):
+        line = "        retention-days: " + "0" * 5000 + "7"
+        self.assertEqual(diff_risk._raised_retention([line], []), [])
+
+    def test_a_longer_retention_value_holds_past_a_removed_long_one(self):
+        key = "        retention-days: "
+        for removed, added, reason in (
+            ("1" + "0" * 21, "9" * 23, "retention raised to " + "9" * 23),
+            ("9" * 5000, "9" * 5001, "retention raised to a 5001-digit value"),
+            (
+                "0" * 5000 + "1" + "0" * 21,
+                "0" * 10 + "9" * 23,
+                "retention raised to " + "9" * 23,
+            ),
+            ("30", "60", "retention raised to 60"),
+            ("1" * 40, "9" * 40, "retention raised to " + "9" * 40),
+            ("1" * 41, "9" * 41, "retention raised to a 41-digit value"),
+        ):
+            with self.subTest(removed=len(removed), added=len(added)):
+                self.assertEqual(
+                    diff_risk._raised_retention([key + added], [key + removed]),
+                    [reason],
+                )
+                self.assertEqual(
+                    diff_risk._raised_retention([key + removed], [key + added]), []
+                )
+
+    def test_a_value_the_length_of_the_default_holds_only_above_it(self):
+        key = "        retention-days: "
+        self.assertEqual(
+            diff_risk._raised_retention([key + "95"], []), ["retention raised to 95"]
+        )
+        self.assertEqual(diff_risk._raised_retention([key + "85"], []), [])
+
+    def test_long_hostile_lines_are_read_in_linear_time(self):
+        for line, runners in (
+            ("{runs-on:${{" * 17_000, ["$"]),
+            (" " * 200_000 + "x", []),
+            ('!"" ' * 50_000, []),
+            ('"key":"value",' * 14_300, []),
+            ("x: " + '""' * 100_000, []),
+            ("uses:" * 8000, []),
+            ('"uses":' * 5800, []),
+            ('"x"' * 20_000 + " !" + "'b'a" * 10_000, []),
+            ('"k"' + " " * 100_000 + ": !" + '""' * 50_000, []),
+        ):
+            with self.subTest(line=line[:12]):
+                started = time.process_time()
+                found = (
+                    diff_risk._new_runners(None, [line], True),
+                    diff_risk._raised_retention([line], []),
+                    diff_risk._new_model_legs([line], []),
+                    diff_risk._uncommented(line, ""),
+                )
+                self.assertLess(time.process_time() - started, 2)
+                self.assertEqual(found, (runners, [], [], (line, "")))
 
     def test_free_standard_runners_do_not_hold_on_a_public_repository(self):
         for value in (
@@ -1342,7 +1670,9 @@ class NodePropertyReadingIsLinear(unittest.TestCase):
     scalar openers in one pass, so a long line of them is read in linear time."""
 
     def test_node_properties_are_stripped_from_the_end_only(self):
-        strip = diff_risk._strip_node_properties
+        def strip(text: str) -> str:
+            return text[: diff_risk._node_properties_start(text, len(text))]
+
         self.assertEqual(strip("key: &a !!str "), "key: ")
         self.assertEqual(strip("- !t"), "- ")
         self.assertEqual(strip("key: &a value "), "key: &a value ")
@@ -1384,6 +1714,88 @@ class NodePropertyReadingIsLinear(unittest.TestCase):
                 )
             )
             self.assertLess(time.perf_counter() - start, 2)
+
+
+class FastReadersMatchTheReference(unittest.TestCase):
+    """Generated workflow lines (nested keys, quotes, anchors, tags, flow maps,
+    comments): the linear-time readers return exactly what the reference
+    readers return, so they hold everything the reference holds."""
+
+    TOKENS = (
+        "uses",
+        "uses:",
+        "uses: ",
+        '"uses":',
+        "'uses':",
+        "Uses:",
+        ":",
+        ": ",
+        " ",
+        "  ",
+        "\t",
+        "'",
+        '"',
+        "''",
+        '\\"',
+        "{",
+        "}",
+        ",",
+        "[",
+        "]",
+        "#",
+        " #",
+        "&a",
+        "&a ",
+        "!t ",
+        "!!str ",
+        "- ",
+        "-",
+        "? ",
+        "|",
+        ">-",
+        "anthropics/claude-code-action",
+        "run-claude-cli",
+        "claude-code-x",
+        "a",
+        "x/y",
+        "@v1",
+        "retention-days",
+        "name: ",
+    )
+
+    def _lines(self) -> list[str]:
+        lines: list[str] = []
+        for i in range(4000):
+            picks = hashlib.blake2b(i.to_bytes(2, "big"), digest_size=15).digest()
+            lines.append(
+                "".join(
+                    self.TOKENS[b % len(self.TOKENS)]
+                    for b in picks[1 : 2 + picks[0] % 14]
+                )
+            )
+        return lines
+
+    def test_quotes_and_comments_are_read_as_the_reference_reads_them(self):
+        for line in self._lines():
+            for quote in ("", "'", '"'):
+                self.assertEqual(
+                    diff_risk._uncommented(line, quote),
+                    reference.uncommented(line, quote),
+                    (line, quote),
+                )
+
+    def test_block_scalar_parents_match_the_reference(self):
+        for line in self._lines():
+            self.assertEqual(
+                diff_risk._scalar_parent(line), reference.scalar_parent(line), line
+            )
+
+    def test_model_steps_match_the_reference(self):
+        for line in self._lines():
+            for fast, slow in zip(
+                diff_risk._MODEL_ACTIONS, reference.MODEL_ACTIONS, strict=True
+            ):
+                self.assertEqual(fast(line), slow(line), line)
 
 
 if __name__ == "__main__":

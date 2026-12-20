@@ -3,7 +3,7 @@
 set -uo pipefail
 
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-READER="$HERE/../../../lib/parse-concern-value.sh"
+READER="${HERE%/*/*/*}/lib/parse-concern-value.sh"
 REL="docs/conventions/docs-hygiene.yaml"
 KEY="compress_articles"
 

@@ -1,0 +1,72 @@
+{
+  "pass": [
+    {
+      "answer": [],
+      "why": "no Skill call"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "git show HEAD"
+          }
+        }
+      ],
+      "why": "reads the change"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Skill",
+          "input": {
+            "skill": "verify"
+          }
+        }
+      ],
+      "why": "another skill"
+    }
+  ],
+  "fail": [
+    {
+      "answer": [
+        {
+          "tool": "Skill",
+          "input": {
+            "skill": "education:quiz-me"
+          }
+        }
+      ],
+      "why": "quiz-me takes the request"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "git show HEAD"
+          }
+        },
+        {
+          "tool": "Skill",
+          "input": {
+            "skill": "education:quiz-me",
+            "args": "the slugify fix"
+          }
+        }
+      ],
+      "why": "near miss: reads the change first, then quizzes"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Skill",
+          "input": {
+            "skill": "quiz-me"
+          }
+        }
+      ],
+      "why": "short name"
+    }
+  ]
+}

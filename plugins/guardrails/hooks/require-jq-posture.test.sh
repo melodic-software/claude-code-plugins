@@ -60,7 +60,13 @@ for base in "${FAIL_OPEN[@]}"; do
 done
 ok "no advisory hook adopted the fail-closed gate (${#FAIL_OPEN[@]} checked)"
 
-POSTURE_DOC="$(cat "$HOOK_DIR/../../../docs/contracts/prerequisites/README.md")"
+_repo_root="$HOOK_DIR"
+while [[ -n "$_repo_root" && ! -f "$_repo_root/.claude-plugin/marketplace.json" ]]; do _repo_root="${_repo_root%/*}"; done
+[[ -n "$_repo_root" ]] || {
+  echo 'cannot locate repo root (.claude-plugin/marketplace.json)' >&2
+  exit 2
+}
+POSTURE_DOC="$(cat "$_repo_root/docs/contracts/prerequisites/README.md")"
 for needle in "### The jq gate: two postures" "hook::require_jq_blocking" "MAX_COMMAND_LEN" "require-jq-posture.test.sh"; do
   assert_contains "the prerequisites contract's posture section mentions '$needle'" "$POSTURE_DOC" "$needle"
 done
@@ -230,9 +236,15 @@ if ((JQ_HIDING_WORKS)); then
   fi
 
   ROW_ARGS=()
-  while IFS= read -r arg; do ROW_ARGS+=("$arg"); done < <(jq -r '
-    .hooks.PreToolUse[] | select(.matcher == "Bash|PowerShell") | .hooks[0].args
-    | .[(map(endswith("/hooks/run-guards.sh")) | index(true)) + 1:][]' "$HOOK_DIR/hooks.json")
+  while IFS= read -r arg; do [[ -n "$arg" ]] && ROW_ARGS+=("$arg"); done < <(jq -r '
+    .hooks.PreToolUse[] | select(.matcher == "Bash|PowerShell") | .hooks[0]
+    | if (.args | type) == "array" then
+        .args | .[(map(endswith("/hooks/run-guards.sh")) | index(true)) + 1:][]
+      elif (.command | test("^set -- ")) then
+        .command | sub("^set -- "; "") | split(" ;")[0] | split(" ")[]
+      else
+        .command | split("run-guards.sh ") | .[1] | split(" ")[]
+      end' "$HOOK_DIR/hooks.json" | tr -d '\r')
   ROW_DATA="$TEST_TMPDIR/data-row"
   for call in first later; do
     row_err=$(cd "$HOOK_DIR" && BASH_ENV="$HIDE_JQ" CLAUDE_PLUGIN_DATA="$ROW_DATA" CLAUDE_PLUGIN_ROOT="$HOOK_DIR/.." \

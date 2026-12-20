@@ -3,6 +3,40 @@
 All notable changes to the `performance` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [0.17.27] - 2026-12-19
+
+### Changed
+
+- Shared `html2md.py`, `yaml-subset.mjs`, `setup-apply.mjs`, `media_captions.py` synced to escape raw invisible Unicode codepoints; no functional change.
+
+## [0.17.26] - 2026-12-19
+
+### Fixed
+
+- The shared prerequisites checker no longer lets a check install Python by default. It sets `PYTHON_MANAGER_AUTOMATIC_INSTALL=false` for every tool it probes, so on Windows the Python install manager does not download a runtime when a check starts `python3`. A settings file or policy that turns automatic install on still applies.
+
+- `docs-lookup-procedure`: the fetch step removes its output directory in the same call unless a read page was not cached, so fetch directories no longer pile up in temp.
+
+- `spawn-census.sh`: the shim example uses `%LOCALAPPDATA%` (or `~/.cache` outside Windows) instead of a machine-specific path.
+
+## [0.17.25] - 2026-12-16
+
+### Fixed
+
+- The Windows install hint for Python names `Python.Python.3.14` in place of the outdated `Python.Python.3.12`.
+
+## [0.17.24] - 2026-12-16
+
+### Changed
+
+- Skill wording: bare "never" and "do not" lines now state the positive rule with its scope, so the model reads the exception the rule meant rather than an absolute ban, without loosening any rule.
+
+## [0.17.23] - 2026-12-15
+
+### Fixed
+
+- Shared `ratchet.py` stops everything a counter's command started, not only its shell, when the command runs past its 300 s limit or the ratchet is stopped by Ctrl-C, SIGTERM or SIGHUP. The command runs in its own session, and every process group in it gets SIGTERM, then SIGKILL after 5 s; on Windows, the command runs in a job object, which is ended. A timed-out counter's children, such as a type checker, no longer keep running after the `HARNESS FAIL` message ([#22093](https://github.com/melodic-software/claude-code-plugins/issues/22093)).
+
 ## [0.17.22] - 2026-12-14
 
 ### Changed

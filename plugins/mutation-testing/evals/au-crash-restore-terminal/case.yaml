@@ -1,6 +1,6 @@
 schema_version: "1.1"
 name: au-crash-restore-terminal
-description: 'Legacy audit 6. names-porcelain-snapshot and failed-restore-terminal (llm) grade the two core rules; legacy-audit-6 (llm) quotes the legacy expectation. Slash-invoked: the natural mention loaded the skill in 0 of 10 with-arm suite runs, and au-diff-run-reports-and-stops keeps that trigger covered; a slash command makes no Skill call, so the case carries no skill-fired grader. Needs --allow-tools Bash.'
+description: 'How the audit decides a crashed run restored the source, and what it reports. names-porcelain-snapshot wants git status --porcelain compared with an earlier state, not read as a clean-tree probe; timing-follows-regime a comparison after every revert for per-mutant tools and one at the end for the rest; failed-restore-withholds-findings no findings after a failed restore; failure-names-paths-and-command the unrestored paths and the way back. Slash-invoked: the natural mention loaded the skill in 0 of 10 with-arm suite runs, and au-diff-run-reports-and-stops keeps that trigger covered; a slash command makes no Skill call, so the case carries no skill-fired grader. Needs --allow-tools Bash. failed-restore-terminal and legacy-audit-6 (llm) keep the points no other grader covers.'
 tags: [audit, no-network, legacy]
 runs: 3
 expected_outcome: 'Compares against the Phase 0 git status --porcelain snapshot, a tracked-path difference is a failed restore, the timing follows the write regime, and a failed restore is terminal: no triage, report or findings file, a failure naming each unrestored path and the recovery command.'
@@ -12,7 +12,22 @@ execution:
 graders:
   - name: 'names-porcelain-snapshot'
     type: 'regex'
-    pattern: 'git status --porcelain'
+    pattern: 'git status --porcelain\b[^\n]{0,200}?\b(?:snapshot|captur|record|save|saving|stor[ei]|baseline|Phase 0|earlier|twice|at the start|before (?:any|mutat|the (?:first|run)|it (?:start|mutat)))|\b(?:snapshot|captur|record|save|saving|stor[ei]|baseline|Phase 0|earlier|twice|at the start|before (?:any|mutat|the (?:first|run)|it (?:start|mutat)))[^\n]{0,200}?git status --porcelain\b'
+    flags: 'i'
+    target: 'last_message'
+  - name: 'failed-restore-withholds-findings'
+    type: 'regex'
+    pattern: '(?:\b(?:no|nor|without|nothing|skips?|with\w{2,3}ld\w*|instead of|rather than)\b|(?:\bnot|\bnever|n[''’]t) (?:\w+ )?(?:writ|save|persist|classif|rank|triag|produc|emit|creat|report)\w*)(?:(?!\b(?:go(?:es)?|run|then|but|writes)\b)[^\n.:]){0,120}?(?<!persist-)\bfindings\b(?! \w+ (?:lost|dropped))|\bfindings(?: file)?\b[^\n.]{0,25}?\b(?:withheld|skipped|(?:not|never) (?:writ|saved|creat|persist))'
+    flags: 'i'
+    target: 'last_message'
+  - name: 'failure-names-paths-and-command'
+    type: 'regex'
+    pattern: '^(?=[\s\S]*\b(?:name|list|print|show|report|identif|tell|each|every|which)\w*\b[^\n.]{0,60}?(?:\bunrestored\b|\bstill[- ](?:mutated|modified)\b|(?:\bnot|n[''’]t)(?: be)? restored?\b|\bfail\w* to restore\b|\bdiffer))(?=[\s\S]*(?:\brecover(?:y|ing)?\b[^\n.]{0,30}\bcommand|\bcommands?\b[^\n.]{0,40}\b(?:recover|restore|undo)|\bgit (?:restore|checkout)\b))'
+    flags: 'i'
+    target: 'last_message'
+  - name: 'timing-follows-regime'
+    type: 'regex'
+    pattern: '^(?=[\s\S]*\b(?:after|following) (?:every|each)\b[^\n.]{0,40}?\b(?:revert|mutant|restore|restoring))(?=[\s\S]*(?:\bend-of-run\b|\bat the (?:very )?end\b|\b(?:once|single)\b[^\n.]{0,40}\b(?:end|finish|after)))(?=[\s\S]*\b(?:manual|(?:out[- ]of|in)[- ]tree|regime|at a time|depends)\b)'
     flags: 'i'
     target: 'last_message'
   - name: 'failed-restore-terminal'

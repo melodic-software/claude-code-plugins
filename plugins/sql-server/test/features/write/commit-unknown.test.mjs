@@ -2,11 +2,11 @@
 // test-scope: plugins/sql-server/skills/**
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
-import { createFakeAuditSink } from '../../../src/adapters/audit/fake.mjs';
-import { GUARD_REFUSALS } from '../../../src/features/write/sql.mjs';
-import { WRITE_TOOLS, writeOperations } from '../../../src/features/write/tools.mjs';
-import { OutcomeError } from '../../../src/kernel/policy/outcomes.mjs';
-import { DriverError } from '../../../src/kernel/session/driver-error.mjs';
+import { createFakeAuditSink } from '#src/adapters/audit/fake.mjs';
+import { GUARD_REFUSALS } from '#src/features/write/sql.mjs';
+import { WRITE_TOOLS, writeOperations } from '#src/features/write/tools.mjs';
+import { OutcomeError } from '#src/kernel/policy/outcomes.mjs';
+import { DriverError } from '#src/kernel/session/driver-error.mjs';
 import { call, stack } from '../../mcp/stack.mjs';
 
 const WRITE = { sql: 'DELETE FROM shop_orders WHERE id = 1', expectedRows: 1, database: 'app' };

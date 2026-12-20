@@ -9,6 +9,7 @@ MODEL="${MODEL:-}"
 EFFORT="${EFFORT:-}"
 JUDGE_MODEL="${JUDGE_MODEL:-}"
 CALIBRATE="${CALIBRATE:-}"
+PROBES="${PROBES:-}"
 RUNS="${RUNS:-}"
 ALLOW_TOOLS="${ALLOW_TOOLS:-}"
 TAGS="${TAGS:-}"
@@ -109,6 +110,9 @@ if [[ "$DISPATCH" == true ]]; then
   fi
   if [[ "${#tool_list[@]}" -gt 0 ]]; then
     args+=(--allow-tools "${tool_list[@]}")
+  fi
+  if [[ "$PROBES" == true ]]; then
+    args+=(--disallow-tools Read Glob Grep Agent)
   fi
   if [[ "${#tag_list[@]}" -gt 0 && "$calibrate" == false ]]; then
     args+=(--tag "${tag_list[@]}")

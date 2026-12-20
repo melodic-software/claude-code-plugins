@@ -54,6 +54,14 @@ Classify each changed file:
 | Parser, decoder or handler whose input is untrusted (request bodies, uploaded files, hook or webhook payloads, CLI arguments from another process) | Fuzz target: generated and mutated inputs fed to the entry point, asserting no crash, hang, unbounded resource use or failure other than the documented rejection, with a seed corpus of valid inputs; a parser matching the property row too gets both |
 | Client of a service whose provider will run the verification, or an endpoint another service consumes | Consumer-driven contract test: the consumer records the requests it sends and the responses it relies on, and the provider's build verifies it still meets them. A public third-party API's provider runs none: plan its canned responses per `testing:test-value` (if enabled) instead |
 
+#### Three-layer property and stateful verification (tool-neutral)
+
+When planning property or stateful checks, assign each surface to the lowest layer that fits and resolve concrete tools from the consuming repository per [ecosystem resolution](../../reference/ecosystem-resolution.md):
+
+1. **Layer 1 (Code-level property and stateful tests):** Fast, deterministic input and call-sequence generation with shrinking for parsers, serializers, pure transforms, collections, and stateful domain classes.
+2. **Layer 2 (Deterministic UI/TUI state-machine property tests):** Non-agent automated interaction sequences checking temporal and state-machine invariants on running web or terminal UIs without LLM calls.
+3. **Layer 3 (Release-level semantic exploration):** Agent-driven exploratory runs on release candidates via `/testing:run-e2e` for semantic UX flows that deterministic invariants cannot express; never plan Layer 3 in place of Layer 1 or Layer 2 edge-case coverage.
+
 ### 2. Generate the test plan
 
 When step 1 found no changed file in the range, nothing is planned: say there is nothing to
@@ -87,6 +95,7 @@ idiom:
 
 ### Property tests (if parsers, serializers, transforms or stateful classes changed)
 - [ ] {Property stated from the spec} — {pattern: model, metamorphic, round trip}
+- [ ] {UI/TUI state-machine or temporal invariant, when interactive UI/TUI state changed} — {layer: deterministic UI/TUI state machine; reserve LLM semantic exploration for release E2E}
 
 ### Pins (if replacing or migrating behavior)
 - [ ] {Behavior pinned} — {recorded corpus, comparator, intentional-differences ledger}

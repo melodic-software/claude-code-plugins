@@ -589,6 +589,155 @@ run_dependabot "--check-required does not exempt a pin sync carrying the lanes A
 rm -rf "$f"
 
 base_fixture f alpha
+mkdir -p "$f/.git/stub" "$f/lib/media-render" "$f/plugins/alpha/scripts"
+printf 'playwright==1.65.1\n' >"$f/lib/media-render/requirements.in"
+printf 'playwright==1.65.1\n' >"$f/lib/media-render/requirements.txt"
+printf 'playwright==1.65.1\n' >"$f/plugins/alpha/requirements.in"
+printf 'playwright==1.65.1\n' >"$f/plugins/alpha/requirements.txt"
+printf '{"name":"alpha","dependencies":{"zod":"1.0.0"}}\n' >"$f/plugins/alpha/package.json"
+printf '{"lockfileVersion":3}\n' >"$f/plugins/alpha/package-lock.json"
+printf 'print(1)\n' >"$f/plugins/alpha/scripts/render.py"
+printf 'from setuptools import setup\n' >"$f/plugins/alpha/setup.py"
+mkdir -p "$f/.github"
+printf 'ruff==0.1.0\n' >"$f/.github/requirements-ci.txt"
+commit "$f" "seed manifests and scripts"
+cat >"$f/.git/stub/gh" <<'EOF'
+#!/usr/bin/env bash
+if [[ -n "${GH_UNVERIFIED_SHA:-}" && "$*" == *"$GH_UNVERIFIED_SHA"* ]]; then
+  printf 'false\n'
+  exit 0
+fi
+printf '%s\n' "$GH_ANSWER"
+exit "${GH_RC:-0}"
+EOF
+chmod +x "$f/.git/stub/gh"
+lanes_web_commit() {
+  bot_commit "$f" "$1" 'melodic-automation-lanes[bot]' '337595936+melodic-automation-lanes[bot]@users.noreply.github.com'
+}
+git_test_config "$f" checkout -qb dependabot/pip
+printf 'playwright==1.65.2\n' >"$f/plugins/alpha/requirements.in"
+printf 'playwright==1.65.2\n' >"$f/plugins/alpha/requirements.txt"
+dependabot_commit "$f" "build(deps): bump playwright in /plugins/alpha"
+run_dependabot "--check-required exempts a pure verified Dependabot manifest update" 0 "Dependabot-only change to plugins/alpha/" 'dependabot[bot]' true 0
+git_test_config "$f" checkout -q -B dependabot/pip main
+printf 'playwright==1.65.2\n' >"$f/lib/media-render/requirements.in"
+printf 'playwright==1.65.2\n' >"$f/lib/media-render/requirements.txt"
+dependabot_commit "$f" "build(deps): bump playwright in /lib/media-render"
+dep_shared_head="$(git -C "$f" rev-parse HEAD)"
+
+git_test_config "$f" checkout -q -B dependabot/pip "$dep_shared_head"
+printf 'playwright==1.65.2\n' >"$f/plugins/alpha/requirements.in"
+printf 'playwright==1.65.2\n' >"$f/plugins/alpha/requirements.txt"
+lanes_web_commit "chore(deps): relock plugins/alpha to playwright 1.65.2 [dependabot skip]"
+lockstep_head="$(git -C "$f" rev-parse HEAD)"
+run_dependabot "--check-required exempts a Dependabot PR with a verified lanes lockstep requirements sync" 0 "Dependabot-only change to plugins/alpha/" 'dependabot[bot]' true 0
+out="$(cd "$f" && PATH="$f/.git/stub:$PATH" GH_ANSWER=true GH_UNVERIFIED_SHA="$lockstep_head" \
+  CHANGELOG_PR_AUTHOR='dependabot[bot]' GITHUB_REPOSITORY=melodic-software/claude-code-plugins \
+  bash scripts/check-changelog-fragments.sh --check-required main 2>&1)"
+if [[ $? -eq 1 && "$out" == *"no signature GitHub verified"* ]]; then
+  ok "--check-required fails closed when the lanes lockstep commit itself is unverified"
+else
+  fail "unverified lanes lockstep commit: $out"
+fi
+run_dependabot "--check-required does not exempt a lanes lockstep commit on a PR another author opened" 1 "MISSING FRAGMENT" 'melodic-automation-lanes[bot]' true 0
+
+git_test_config "$f" checkout -q main
+git_test_config "$f" checkout -qb queue-lockstep
+git_test_config "$f" merge -q --squash dependabot/pip
+commit "$f" "build(deps): bump playwright (#22417)"
+out="$(cd "$f" && PATH="$f/.git/stub:$PATH" GH_ANSWER=true CHANGELOG_PR_AUTHOR='dependabot[bot]' \
+  CHANGELOG_PR_HEAD="$lockstep_head" GITHUB_REPOSITORY=melodic-software/claude-code-plugins \
+  bash scripts/check-changelog-fragments.sh --check-required 'HEAD^1' 2>&1)"
+if [[ $? -eq 0 && "$out" == *"Dependabot-only change to plugins/alpha/"* ]]; then
+  ok "--check-required exempts a queued Dependabot PR carrying a verified lanes lockstep sync"
+else
+  fail "queued lockstep PR: $out"
+fi
+
+git_test_config "$f" checkout -q -B dependabot/pip "$dep_shared_head"
+printf 'playwright==1.65.2\n' >"$f/plugins/alpha/requirements.in"
+printf 'playwright==1.65.2\n' >"$f/plugins/alpha/requirements.txt"
+lanes_web_commit $'fix(deps): sync plugins/alpha requirements [dependabot skip]\n\nLane-Activity: pr-unblock/fix-ci'
+run_dependabot "--check-required exempts a verified lanes lockstep requirements sync regardless of Lane-Activity" 0 "Dependabot-only change to plugins/alpha/" 'dependabot[bot]' true 0
+
+git_test_config "$f" checkout -q -B dependabot/pip "$dep_shared_head"
+printf '{"name":"alpha","dependencies":{"zod":"1.0.1"}}\n' >"$f/plugins/alpha/package.json"
+printf '{"lockfileVersion":3,"rev":2}\n' >"$f/plugins/alpha/package-lock.json"
+lanes_web_commit "chore(deps): sync plugins/alpha npm lockfile [dependabot skip]"
+run_dependabot "--check-required exempts a Dependabot PR with a verified lanes npm manifest/lockfile sync" 0 "Dependabot-only change to plugins/alpha/" 'dependabot[bot]' true 0
+
+git_test_config "$f" checkout -q -B dependabot/pip "$dep_shared_head"
+printf 'print(2)\n' >"$f/plugins/alpha/scripts/render.py"
+lanes_web_commit "fix(alpha): adapt render script"
+run_dependabot "--check-required fails closed when a lanes commit touches non-manifest plugin code" 1 "not Dependabot's alone (commit" 'dependabot[bot]' true 0
+
+git_test_config "$f" checkout -q -B dependabot/pip "$dep_shared_head"
+printf 'playwright==1.65.2\n' >"$f/plugins/alpha/requirements.txt"
+printf 'print(2)\n' >"$f/plugins/alpha/scripts/render.py"
+lanes_web_commit "chore(deps): relock and adapt render script"
+run_dependabot "--check-required fails closed when a lanes commit mixes manifests with plugin code" 1 "not Dependabot's alone (commit" 'dependabot[bot]' true 0
+
+git_test_config "$f" checkout -q -B dependabot/pip "$dep_shared_head"
+printf 'playwright==1.65.2\n' >"$f/plugins/alpha/requirements.txt"
+printf 'ruff==0.2.0\n' >"$f/.github/requirements-ci.txt"
+lanes_web_commit "chore(deps): sync requirements including .github"
+run_dependabot "--check-required fails closed when a lanes manifest commit touches .github/" 1 "not Dependabot's alone (commit" 'dependabot[bot]' true 0
+
+git_test_config "$f" checkout -q -B dependabot/pip "$dep_shared_head"
+printf 'playwright==1.65.2\n' >"$f/plugins/alpha/requirements.txt"
+printf 'from setuptools import setup\nsetup()\n' >"$f/plugins/alpha/setup.py"
+lanes_web_commit "chore(deps): edit setup.py alongside requirements"
+run_dependabot "--check-required fails closed when a lanes commit touches setup.py" 1 "not Dependabot's alone (commit" 'dependabot[bot]' true 0
+
+git_test_config "$f" checkout -q -B dependabot/pip "$dep_shared_head"
+chmod +x "$f/plugins/alpha/requirements.txt"
+printf 'playwright==1.65.2\n' >"$f/plugins/alpha/requirements.txt"
+lanes_web_commit "chore(deps): chmod +x requirements.txt"
+run_dependabot "--check-required fails closed when a lanes manifest commit changes file mode to executable" 1 "not Dependabot's alone (commit" 'dependabot[bot]' true 0
+
+git_test_config "$f" checkout -q -B dependabot/pip "$dep_shared_head"
+rm -f "$f/plugins/alpha/requirements.txt"
+ln -s requirements.in "$f/plugins/alpha/requirements.txt"
+lanes_web_commit "chore(deps): replace requirements.txt with symlink"
+run_dependabot "--check-required fails closed when a lanes manifest commit turns a manifest into a symlink" 1 "not Dependabot's alone (commit" 'dependabot[bot]' true 0
+
+git_test_config "$f" checkout -q -B dependabot/pip "$dep_shared_head"
+printf 'playwright==1.65.2\n' >"$f/plugins/alpha/requirements-extra.txt"
+lanes_web_commit "chore(deps): add new requirements file"
+run_dependabot "--check-required fails closed when a lanes manifest commit adds a new file instead of modifying" 1 "not Dependabot's alone (commit" 'dependabot[bot]' true 0
+
+git_test_config "$f" checkout -q -B dependabot/pip "$dep_shared_head"
+rm -f "$f/plugins/alpha/requirements.txt"
+lanes_web_commit "chore(deps): delete requirements.txt"
+run_dependabot "--check-required fails closed when a lanes manifest commit deletes a manifest" 1 "not Dependabot's alone (commit" 'dependabot[bot]' true 0
+
+git_test_config "$f" checkout -q -B dependabot/pip "$dep_shared_head"
+printf 'playwright==1.65.2\n' >"$f/plugins/alpha/requirements.in"
+GIT_AUTHOR_NAME='melodic-automation-lanes[bot]' GIT_AUTHOR_EMAIL='337595936+melodic-automation-lanes[bot]@users.noreply.github.com' \
+  commit "$f" "chore(deps): local non-GitHub-committed lockstep"
+run_dependabot "--check-required fails closed when a lanes lockstep commit was not committed by GitHub" 1 "not Dependabot's alone (commit" 'dependabot[bot]' true 0
+
+git_test_config "$f" checkout -q -B dependabot/pip "$dep_shared_head"
+printf 'playwright==1.65.2\n' >"$f/plugins/alpha/requirements.in"
+bot_commit "$f" "chore(deps): human lockstep" 'Kyle Sexton' '153232337+kyle-sexton@users.noreply.github.com'
+run_dependabot "--check-required fails closed when another author pushes a lockstep manifest commit" 1 "not Dependabot's alone (commit" 'dependabot[bot]' true 0
+
+git_test_config "$f" checkout -q -B dependabot/pip main
+printf 'playwright==1.65.2\n' >"$f/plugins/alpha/requirements.in"
+lanes_web_commit "chore(deps): lanes-only commit with no dependabot commit"
+run_dependabot "--check-required fails closed when a Dependabot PR carries zero Dependabot commits" 1 "no commit by dependabot[bot]" 'dependabot[bot]' true 0
+
+git_test_config "$f" checkout -q main
+printf 'unrelated\n' >"$f/plugins/beta/skills/b.md"
+commit "$f" "main moves on"
+git_test_config "$f" checkout -q -B dependabot/pip "$lockstep_head"
+GIT_AUTHOR_NAME='melodic-automation-lanes[bot]' GIT_AUTHOR_EMAIL='337595936+melodic-automation-lanes[bot]@users.noreply.github.com' \
+  GIT_COMMITTER_NAME=GitHub GIT_COMMITTER_EMAIL=noreply@github.com \
+  git_test_config "$f" merge -q --no-ff --no-edit main
+run_dependabot "--check-required fails closed when the lanes App merges base into a Dependabot PR" 1 "not Dependabot's alone (commit" 'dependabot[bot]' true 0
+rm -rf "$f"
+
+base_fixture f alpha
 mkdir -p "$f/.git/stub"
 # shellcheck disable=SC2016  # the stub expands these when it runs
 printf '#!/usr/bin/env bash\nprintf "%%s\\n" "$GH_ANSWER"\nexit "${GH_RC:-0}"\n' >"$f/.git/stub/gh"

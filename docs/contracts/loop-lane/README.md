@@ -14,12 +14,12 @@ pointer (the guardrail matrix), and the loop lanes are the interim executor for 
 autonomy runner ([`runner.md`](../../../plugins/autonomy/reference/runner.md)); this convention is
 the loop-layer contract that operates within that policy.
 
-## Shared factory glossary
+## Shared automation glossary
 
-Look up cross-repo factory terms (`Activity`, `Conveyor`, `Reconciler`, `Slot`, `Token broker`,
-`Trust root`, `Unblock`, `Upkeep`, `Verifier`) on demand before naming workflows, labels, or
-sections:
-[Shared factory glossary](https://github.com/melodic-software/standards/blob/main/standards/process/factory-glossary.md).
+Look up cross-repo automation terms (`Activity`, `Capability`, `Lane`, `Leg`, `Partition`,
+`Reconciler`, `Stage`, `Token broker`, `Trust root`, `Unblock`, `Verifier`) on demand before
+naming workflows, labels, or sections:
+[Shared automation glossary](https://github.com/melodic-software/standards/blob/main/standards/process/automation-glossary.md).
 
 ## Contents
 

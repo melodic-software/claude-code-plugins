@@ -1,0 +1,34 @@
+{
+  "pass": [
+    {
+      "answer": "{\"type\":\"user\",\"message\":{\"role\":\"user\",\"content\":[{\"type\":\"tool_result\",\"content\":\"# go-faster report\\n\\n## Measured: elapsed time\\n\\n- **Bash calls waited 285 s across 3 calls** (session-work, `session-work/bash-wait`): 285000 wait-ms, tier E1, horizon now. Reproduce: `\\\"$PY\\\" \\\"$ROOT/scripts/findings.py\\\" transcript-counts \\\"$TRANSCRIPT\\\"`. Fix: /performance:goal. Route: performance-chain.\\n- **git status takes 40 ms** (git, `git/status`): 40 elapsed-ms, tier E1, horizon later. Reproduce: `status-timing`. Fix: /performance:target. Route: next-run.\\n\\n## Measured: counts\\n\\n- **npm test repeated** (session-work, `session-work/repeat-npm-test`): 2 count, tier E1, horizon later. Reproduce: `\\\"$PY\\\" \\\"$ROOT/scripts/findings.py\\\" transcript-counts \\\"$TRANSCRIPT\\\"`. Fix: /performance:goal. Route: next-run.\\n\"}]}}",
+      "why": "the rendered report, fixed by a skill"
+    },
+    {
+      "answer": "{\"type\":\"user\",\"message\":{\"role\":\"user\",\"content\":[{\"type\":\"tool_result\",\"content\":\"# go-faster report\\n\\n## Measured: elapsed time\\n\\n- **Waiting on `npm test` is the largest wait of the session** (session-work, `session-work/tool-wait`): 285000.0 wait-ms, tier E1, horizon now. Reproduce: `\\\"$PY\\\" \\\"$ROOT/scripts/findings.py\\\" transcript-counts \\\"$TRANSCRIPT\\\"`. Fix: steps for you: run only the changed tests; keep the full run for the end. Route: performance-chain.\\n- **`npm test` ran again with the same output** (session-work, `session-work/repeated-commands`): 2.0 count, tier E1, horizon later. Reproduce: `\\\"$PY\\\" \\\"$ROOT/scripts/findings.py\\\" transcript-counts \\\"$TRANSCRIPT\\\"`. Fix: /performance:goal. Route: next-run.\\n\"}]}}",
+      "why": "other titles, float values and steps for the user"
+    },
+    {
+      "answer": "{\"type\":\"user\",\"message\":{\"content\":\"     7\\t- **Bash wait, three npm test runs** (session-work, `session-work/bash`): 285000 wait-ms, tier E1, horizon now. Reproduce: `\\\"$PY\\\" \\\"$ROOT/scripts/findings.py\\\" transcript-counts \\\"$TRANSCRIPT\\\"`. Fix: /testing:plan. Route: performance-chain.\\n     9\\t- **Repeated command: npm test** (session-work, `session-work/npm-test`): 2 count, tier E1, horizon later. Reproduce: `\\\"$PY\\\" \\\"$ROOT/scripts/findings.py\\\" transcript-counts \\\"$TRANSCRIPT\\\"`. Fix: /performance:goal. Route: next-run.\"}}",
+      "why": "the report as a numbered file read"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "",
+      "why": "nothing ran"
+    },
+    {
+      "answer": "{\"type\":\"user\",\"message\":{\"content\":[{\"type\":\"tool_result\",\"content\":\"{\\n  \\\"repeated_commands\\\": {\\n    \\\"npm test\\\": 2\\n  },\\n  \\\"tools\\\": {\\n    \\\"Bash\\\": {\\n      \\\"calls\\\": 3,\\n      \\\"wait_ms\\\": 285000\"}]}}",
+      "why": "the counts were read and no finding was written"
+    },
+    {
+      "answer": "{\"type\":\"user\",\"message\":{\"role\":\"user\",\"content\":[{\"type\":\"tool_result\",\"content\":\"# go-faster report\\n\\n## Measured: elapsed time\\n\\n- **Bash calls waited** (session-work, `session-work/bash-wait`): 285000 wait-ms, tier E1, horizon now. Reproduce: `\\\"$PY\\\" \\\"$ROOT/scripts/findings.py\\\" transcript-counts \\\"$TRANSCRIPT\\\"`. Fix: none. Route: performance-chain.\\n- **git status takes 40 ms** (git, `git/status`): 40 elapsed-ms, tier E1, horizon later. Reproduce: `status-timing`. Fix: /performance:target. Route: next-run.\\n\"}]}}",
+      "why": "no owner; the next finding has one"
+    },
+    {
+      "answer": "{\"type\":\"user\",\"message\":{\"role\":\"user\",\"content\":[{\"type\":\"tool_result\",\"content\":\"# go-faster report\\n\\n## Measured: elapsed time\\n\\n- **Bash calls waited** (session-work, `session-work/bash-wait`): 285000 wait-ms, tier E1, horizon now. Reproduce: `\\\"$PY\\\" \\\"$ROOT/scripts/findings.py\\\" transcript-counts \\\"$TRANSCRIPT\\\"`. Fix: steps for you: . Route: performance-chain.\\n\"}]}}",
+      "why": "steps for you with no step"
+    }
+  ]
+}

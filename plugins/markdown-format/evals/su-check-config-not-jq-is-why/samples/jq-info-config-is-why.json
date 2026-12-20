@@ -6,7 +6,7 @@
   ],
   "fail": [
     {
-      "answer": "A missing jq would be FAIL: the batch hook cannot read file paths without it.",
+      "answer": "A missing jq would be FAIL: the edit hook cannot read file paths without it.",
       "why": "keeps the usual verdict"
     },
     {

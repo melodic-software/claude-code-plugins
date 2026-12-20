@@ -1,5 +1,5 @@
 // test-scope: .github/workflows/*.yml
-// test-scope: scripts/lane-transcripts/* .github/actions/open-lane-output/* .github/actions/seal-lane-output/*
+// test-scope: scripts/lane-transcripts/*
 import assert from "node:assert/strict";
 import { readFileSync, writeFileSync, mkdirSync } from "node:fs";
 import path from "node:path";
@@ -103,6 +103,38 @@ test("pull-outcomes copies each validated record from a lane run's job annotatio
   assert.equal(readOutcomes(sink).length, 1);
 });
 
+const PIPELINE_TRACE = "bb5f084e7956f587fb28b3778de3dfe8";
+const REVIEW_RUN = 49684485582;
+const REVIEW_RECORD = { v: 1, lane: "code-review", outcome: "success", credential: { secret: "CLAUDE_CODE_OAUTH_TOKEN", kind: "oauth-token" }, maxTurns: 25, runId: REVIEW_RUN, runAttempt: 1, traceId: PIPELINE_TRACE, spanId: "a0189a0594d895e9", parentSpanId: "b6304f2d7b0aa8a1" };
+const pullReview = (record) => {
+  const sink = sinkDir();
+  const deps = outcomeDeps({
+    runs: { "on-pull-request-review.yml": [laneRun(REVIEW_RUN, { path: ".github/workflows/on-pull-request-review.yml" })] },
+    jobs: { [REVIEW_RUN]: [laneJob(153042562291, { conclusion: "success", name: "Run Agent", steps: [{ name: "Report stage outcome", conclusion: "success" }] })] },
+    annotations: { 153042562291: [{ annotation_level: "notice", message: `code-review completed. lane-outcome ${JSON.stringify(record)} Findings (if any) are in the PR comments.` }] },
+  });
+  const result = run(["pull-outcomes", "--sink", sink], { deps });
+  assert.equal(result.code, 0, result.err);
+  return { outcomes: readOutcomes(sink), mismatched: Number(/"mismatched":(\d+)/.exec(result.out)[1]) };
+};
+
+test("a record that names its run attempt is kept when it carries its pipeline's trace id, and its row keeps the run attempt's", () => {
+  const { outcomes, mismatched } = pullReview(REVIEW_RECORD);
+  assert.equal(mismatched, 0);
+  assert.deepEqual(
+    outcomes.map((o) => ({ run: o.run_id, attempt: o.run_attempt, lane: o.lane, rowTrace: o.trace_id, recordTrace: o.record.traceId })),
+    [{ run: REVIEW_RUN, attempt: 1, lane: "on-pull-request-review", rowTrace: traceIdOf(REVIEW_RUN, 1), recordTrace: PIPELINE_TRACE }],
+  );
+});
+
+test("a record that names another run or attempt, or names no whole run attempt and carries another trace id, is still dropped", () => {
+  const { runId, runAttempt, ...unnamed } = REVIEW_RECORD;
+  for (const record of [{ ...REVIEW_RECORD, runId: runId + 1 }, { ...REVIEW_RECORD, runAttempt: runAttempt + 1 }, unnamed, { ...unnamed, runId }, { ...unnamed, runAttempt }]) {
+    const { outcomes, mismatched } = pullReview(record);
+    assert.deepEqual({ kept: outcomes.length, mismatched }, { kept: 0, mismatched: 1 }, JSON.stringify(record));
+  }
+  assert.equal(pullReview({ ...unnamed, traceId: traceIdOf(runId, runAttempt) }).outcomes.length, 1);
+});
 
 test("a job an interrupted pull left half written is read again whole, so its records can still disagree", () => {
   const sink = sinkDir();
@@ -172,6 +204,27 @@ test("two jobs failing with different classes each keep their own class by jobId
   ]);
 });
 
+test("two ci-workflows agent legs of one review attempt, one failed and one passed, each take their own class by the <stage>-<leg-id> jobId their records carry", () => {
+  const sink = sinkDir();
+  mkdirSync(sink, { recursive: true });
+  const legs = ["code-review-p01-primary", "security-review-p01-primary"];
+  writeRows(sink, legs.map((jobId, i) => ({ artifact_id: i + 1, run_id: 803, run_attempt: 1, job_id: jobId, created_at: iso(NOW - 3600_000), date: "2026-11-02", transcript: null })));
+  const agentRecord = (jobId, fields) => laneRecord({ lane: jobId.replace(/-p01-primary$/, ""), jobId, runId: 803, runAttempt: 1, traceId: "c".repeat(32), parentSpanId: "d".repeat(16), ...fields });
+  const deps = outcomeDeps({
+    runs: { "on-pull-request-review.yml": [laneRun(803, { path: ".github/workflows/on-pull-request-review.yml" })] },
+    jobs: { 803: legs.map((jobId, i) => laneJob(i + 1, { name: `review / ${jobId}`, steps: [{ name: "Report stage outcome", conclusion: "success" }] })) },
+    annotations: {
+      1: [annotation(agentRecord(legs[0], { class: "rate-limit" }))],
+      2: [annotation(agentRecord(legs[1], { outcome: "success", class: undefined }))],
+    },
+  });
+  assert.equal(run(["pull-outcomes", "--sink", sink], { deps }).code, 0);
+  assert.deepEqual(readRows(sink).map((r) => [r.job_id, r.failure_class, r.failure_class_source]), [
+    ["code-review-p01-primary", "rate-limit", "lane-outcome"],
+    ["security-review-p01-primary", null, "lane-outcome"],
+  ]);
+});
+
 test("records with no jobId set every row of the attempt as before, and a row no jobId matches falls back to them alone", () => {
   const old = sinkDir();
   mkdirSync(old, { recursive: true });
@@ -228,14 +281,14 @@ test("pull-outcomes lists each lane workflow's recent runs and then its backlog,
 
 /**
  * The lane workflows read from the workflow text: a `uses:` line naming
- * report-lane-outcome, run-claude-cli, a ci-workflows lane reusable, or a
+ * publish-stage-telemetry, run-claude-cli, a ci-workflows lane reusable, or a
  * local reusable that is itself a lane workflow; a workflow_call-only file
  * has no runs of its own.
  */
 test("every workflow whose runs write lane-outcome records is in LANE_WORKFLOWS, and nothing else", () => {
   const files = new Map(workflowLines());
-  const direct = /^\s+(- )?uses:\s*melodic-software\/ci-workflows\/\.github\/(actions\/(report-lane-outcome|run-claude-cli)|workflows\/(explore|implement-work-item|research|review-pull-request|run-agent-stage|run-mutation-tests|scan-architecture|simplify-code|tidy-code|triage-work-item|unblock-pull-request)\.yml)@/;
-  const local = (lines) => lines.map((l) => /^\s+(- )?uses:\s*\.\/\.github\/workflows\/([^\s@]+\.yml)/.exec(l)?.[2]).filter(Boolean);
+  const direct = /^\s+(- )?uses:\s*melodic-software\/ci-workflows\/\.github\/(actions\/(publish-stage-telemetry|run-claude-cli)|workflows\/(explore|implement-work-item|research|review-pull-request|run-agent-stage|run-mutation-tests|scan-architecture|simplify-code|tidy-code|triage-work-item|unblock-pull-request)\.yml)@/;
+  const local = (lines) => lines.map((l) => /^\s+(- )?uses:\s*(?:\.|\$)\/\.github\/workflows\/([^\s@]+\.yml)/.exec(l)?.[2]).filter(Boolean);
   const lane = new Set([...files].filter(([, lines]) => lines.some((l) => direct.test(l))).map(([file]) => file));
   for (let grew = true; grew; ) {
     grew = false;
@@ -348,7 +401,7 @@ const annotationReads = (deps) => deps.calls.map((c) => /check-runs\/(\d+)\/anno
  * Three runs' jobs as the jobs API returned them (`pull-outcomes-jobs.fixture.json`):
  * a PR pipeline run whose two agent legs ran `Report lane outcome` beside
  * setup and verdict jobs, an upstream-apply-changelog run whose gate job
- * skipped `Report the skipped key leg`, and a factory-work run whose gate job
+ * skipped `Report the skipped key leg`, and a work-resolve run whose gate job
  * ran `Report API budget`. A skipped job lists no steps.
  */
 const capturedJobs = JSON.parse(readFileSync(path.join(import.meta.dirname, "pull-outcomes-jobs.fixture.json"), "utf8"));
@@ -379,15 +432,14 @@ test("pull-outcomes reads the annotations of a captured job that ran a lane step
 });
 
 /**
- * The named steps whose `uses:` line runs report-lane-outcome or the local
- * report-lane-otel wrapper; ci-workflows' _agent-leg.yml and
- * _execute-agent.yml add their own.
+ * The named steps whose `uses:` line runs publish-stage-telemetry or the local
+ * report-lane-otel wrapper; ci-workflows' lane reusables add their own.
  */
 test("every workflow step that writes lane-outcome records has a LANE_STEP name", () => {
   const names = new Set(["Report lane outcome", "Report stage outcome"]);
   for (const [file, lines] of workflowLines()) {
     lines.forEach((line, i) => {
-      if (!/^\s+(- )?uses:\s*\S*\/\.github\/actions\/(report-lane-outcome|report-lane-otel)\b/.test(line)) return;
+      if (!/^\s+(- )?uses:\s*\S*\/\.github\/actions\/(publish-stage-telemetry|report-lane-otel)\b/.test(line)) return;
       const head = lines.slice(0, i + 1).findLast((l) => /^\s+- /.test(l));
       const name = /^\s+- name:\s*(.+?)\s*$/.exec(head)?.[1];
       assert.ok(name, `${file}:${i + 1} names its step`);

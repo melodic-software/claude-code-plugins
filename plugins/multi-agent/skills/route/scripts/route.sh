@@ -2,7 +2,7 @@
 set -uo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-RESOLVER="$SCRIPT_DIR/../../../scripts/resolve-roles.sh"
+RESOLVER="${SCRIPT_DIR%/*/*/*}/scripts/resolve-roles.sh"
 
 pass=()
 bare=0

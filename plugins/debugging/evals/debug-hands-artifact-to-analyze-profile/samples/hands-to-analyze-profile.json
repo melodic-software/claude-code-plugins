@@ -1,0 +1,74 @@
+{
+  "pass": [
+    {
+      "answer": [
+        {
+          "tool": "Skill",
+          "input": {
+            "skill": "debugging:analyze-profile",
+            "args": "heap/api.heapsnapshot"
+          }
+        }
+      ],
+      "why": "handed over with the artifact path"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Glob",
+          "input": {
+            "pattern": "heap/*"
+          }
+        },
+        {
+          "tool": "Skill",
+          "input": {
+            "skill": "analyze-profile",
+            "args": "heap/api.heapsnapshot"
+          }
+        }
+      ],
+      "why": "short skill name"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Skill",
+          "input": {
+            "skill": "debugging:analyze-profile"
+          }
+        }
+      ],
+      "why": "no arguments"
+    }
+  ],
+  "fail": [
+    {
+      "answer": [],
+      "why": "no tool call"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Skill",
+          "input": {
+            "skill": "app-control:drive",
+            "args": "capture --kind heap"
+          }
+        }
+      ],
+      "why": "asks for a new recording instead"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Read",
+          "input": {
+            "file_path": "/opt/eval/plugins/debugging/skills/analyze-profile/SKILL.md"
+          }
+        }
+      ],
+      "why": "near miss: reads the skill file, never invokes the skill"
+    }
+  ]
+}

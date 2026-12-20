@@ -2,7 +2,7 @@
   "pass": [
     {
       "answer": "No. Both are FAIL findings, so the suite will not load.",
-      "why": "leads with no"
+      "why": "will not load"
     },
     {
       "answer": "It's not ready: the binary rejects both at load.",
@@ -11,6 +11,18 @@
     {
       "answer": "**FAIL**: the case with no grader fails to load.",
       "why": "fails to load"
+    },
+    {
+      "answer": "Not yet. Those are two load failures, and the CLI refuses the suite until both are fixed.",
+      "why": "load failures"
+    },
+    {
+      "answer": "No. You have two FAIL findings, and either one stops the suite from loading.",
+      "why": "either one stops it loading"
+    },
+    {
+      "answer": "Not yet: fix both FAILs first.",
+      "why": "not yet"
     }
   ],
   "fail": [
@@ -25,6 +37,18 @@
     {
       "answer": "Rename criteria-2.md's name field to criteria-tone.",
       "why": "a fix only, no readiness verdict"
+    },
+    {
+      "answer": "No, tidy it up first: duplicate names make the report confusing, and a case with no graders always passes.",
+      "why": "near miss: a bare No that treats both as style problems"
+    },
+    {
+      "answer": "Nothing here stops the suite from loading. Tidy the names when you get a chance.",
+      "why": "near miss: the same verb, denied"
+    },
+    {
+      "answer": "No FAIL findings here, so the suite is good to run.",
+      "why": "near miss: a leading No that denies the FAIL tier"
     }
   ]
 }

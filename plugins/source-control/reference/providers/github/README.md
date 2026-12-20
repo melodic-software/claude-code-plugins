@@ -230,9 +230,13 @@ follows this cadence:
   until `x-ratelimit-reset`, or `retry-after` when a secondary limit sends it, else at least one
   minute, then back off exponentially and give up after a few tries. `gh api rate_limit` does not
   show secondary limits and can count against them.
-- **Event subscriptions.** On `Subscription limit exceeded` from `gh event listen`, delete the
-  subscriptions of PRs confirmed `MERGED` or `CLOSED`, one literal command each
-  ([Delete the event subscriptions of a merged or closed PR](pull-request/merge.md#delete-the-event-subscriptions-of-a-merged-or-closed-pr)).
+- **Event subscriptions.** When `gh event listen` fails with "request rejected, or the subscription
+  limit may have been reached", or `monitor-poll.sh` or `ready-wait.sh` prints an `EVENTS-LIMIT`
+  line, delete the event subscriptions of merged and closed PRs
+  ([Delete the event subscriptions of merged and closed PRs](pull-request/merge.md#delete-the-event-subscriptions-of-merged-and-closed-prs)),
+  then retry the listen once (the pull-request monitor re-arms its watch; `ready-wait.sh` has
+  already read on a timer, so it takes no retry). When it fails that way again, wait without events
+  as **Waiting** says and report that the wait polls.
 
 Pointer: [best practices for using the REST API](https://docs.github.com/en/rest/using-the-rest-api/best-practices-for-using-the-rest-api),
 [REST rate limits](https://docs.github.com/en/rest/using-the-rest-api/rate-limits-for-the-rest-api),

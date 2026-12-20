@@ -21,8 +21,10 @@ import subprocess
 import tempfile
 import unittest
 from pathlib import Path
+from typing import NamedTuple
 
 from harness.stub_harness import (
+    RunEnv,
     REPO_ROOT,
     TOOL_OUTPUT,
     run_adapter,
@@ -38,38 +40,44 @@ ALPHA = f"{CLUSTER}/alpha/shared/shared-utils.sh"
 BETA = f"{CLUSTER}/beta/shared/shared-utils.sh"
 
 
-def make_stub(
-    directory: Path,
-    version_line: str = "jscpd 5.2.0",
-    capture: Path = CAPTURE,
-    exit_code: int = 0,
-    argv_log: Path | None = None,
-    max_args: int | None = None,
-) -> None:
+class StubOptions(NamedTuple):
+    version_line: str = "jscpd 5.2.0"
+    capture: Path = CAPTURE
+    exit_code: int = 0
+    argv_log: Path | None = None
+    max_args: int | None = None
+
+
+def make_stub(directory: Path, opts: StubOptions | None = None) -> None:
     """A fake jscpd that writes the capture into `--output`.
 
-    `argv_log` receives the argument vector, then the `--config` file the
-    adapter passed (it carries the file list). With `max_args`, the stub
+    `opts.argv_log` receives the argument vector, then the `--config` file the
+    adapter passed (it carries the file list). With `opts.max_args`, the stub
     behaves as jscpd did past the Windows command-line limit: more arguments
     than that and it writes no report, prints nothing, and exits 9.
     """
-    log = f'printf \'%s\\n\' "$*" >>"{argv_log}"\n' if argv_log else ""
+    spec = opts or StubOptions()
+    log = f'printf \'%s\\n\' "$*" >>"{spec.argv_log}"\n' if spec.argv_log else ""
     too_long = (
-        f"if [[ $# -gt {max_args} ]]; then exit 9; fi\n" if max_args is not None else ""
+        f"if [[ $# -gt {spec.max_args} ]]; then exit 9; fi\n"
+        if spec.max_args is not None
+        else ""
     )
     show_config = (
-        f'[[ -n "$config" ]] && cat "$config" >>"{argv_log}"\n' if argv_log else ""
+        f'[[ -n "$config" ]] && cat "$config" >>"{spec.argv_log}"\n'
+        if spec.argv_log
+        else ""
     )
     write_stub(
         directory / "jscpd",
-        version_gate(version_line) + too_long + log + "out='' config=''\n"
+        version_gate(spec.version_line) + too_long + log + "out='' config=''\n"
         "while [[ $# -gt 0 ]]; do\n"
         '  if [[ "$1" == "--output" ]]; then out="$2"; shift 2; continue; fi\n'
         '  if [[ "$1" == "--config" ]]; then config="$2"; shift 2; continue; fi\n'
         "  shift\n"
         "done\n" + show_config + 'mkdir -p "$out"\n'
-        f'cp "{capture}" "$out/jscpd-report.json"\n'
-        f"exit {exit_code}\n",
+        f'cp "{spec.capture}" "$out/jscpd-report.json"\n'
+        f"exit {spec.exit_code}\n",
     )
 
 
@@ -77,7 +85,10 @@ def run(
     *args: str, path_prefix: Path | None = None, env_extra: dict | None = None
 ) -> subprocess.CompletedProcess:
     return run_adapter(
-        SCRIPT, "jscpd", *args, path_prefix=path_prefix, env_extra=env_extra
+        SCRIPT,
+        "jscpd",
+        *args,
+        env_opts=RunEnv(path_prefix=path_prefix, env_extra=env_extra),
     )
 
 
@@ -116,7 +127,7 @@ class JscpdAdapterTests(unittest.TestCase):
 
     def test_a_reporting_exit_code_from_jscpd_is_not_a_failure(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
-            make_stub(Path(tmp), exit_code=1)
+            make_stub(Path(tmp), StubOptions(exit_code=1))
             result = run(
                 "collect", "bash", "duplication", ALPHA, BETA, path_prefix=Path(tmp)
             )
@@ -151,7 +162,7 @@ class JscpdAdapterTests(unittest.TestCase):
                 ),
                 encoding="utf-8",
             )
-            make_stub(Path(tmp), capture=absolute)
+            make_stub(Path(tmp), StubOptions(capture=absolute))
             result = run(
                 "collect", "bash", "duplication", ALPHA, BETA, path_prefix=Path(tmp)
             )
@@ -162,7 +173,7 @@ class JscpdAdapterTests(unittest.TestCase):
     def test_the_configured_tunables_reach_the_command_line(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             log = Path(tmp) / "argv.log"
-            make_stub(Path(tmp), argv_log=log)
+            make_stub(Path(tmp), StubOptions(argv_log=log))
             result = run(
                 "collect",
                 "bash",
@@ -189,7 +200,7 @@ class JscpdAdapterTests(unittest.TestCase):
                 f"{CLUSTER}/missing/copy-{index:04d}.sh" for index in range(1000)
             ]
             listing.write_text("\n".join(files) + "\n", encoding="utf-8")
-            make_stub(Path(tmp), argv_log=log, max_args=40)
+            make_stub(Path(tmp), StubOptions(argv_log=log, max_args=40))
             result = run(
                 "collect",
                 "bash",
@@ -238,7 +249,7 @@ class JscpdAdapterTests(unittest.TestCase):
         for version in ("jscpd 4.3.0", "jscpd 5.2.0"):
             with tempfile.TemporaryDirectory() as tmp:
                 log = Path(tmp) / "argv.log"
-                make_stub(Path(tmp), version_line=version, argv_log=log)
+                make_stub(Path(tmp), StubOptions(version_line=version, argv_log=log))
                 result = run(
                     "collect",
                     "bash",
@@ -259,7 +270,7 @@ class JscpdAdapterTests(unittest.TestCase):
     def test_a_zero_cap_means_no_cap_and_is_never_passed(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             log = Path(tmp) / "argv.log"
-            make_stub(Path(tmp), version_line="jscpd 4.3.0", argv_log=log)
+            make_stub(Path(tmp), StubOptions(version_line="jscpd 4.3.0", argv_log=log))
             result = run(
                 "collect",
                 "bash",
@@ -281,7 +292,7 @@ class JscpdAdapterTests(unittest.TestCase):
     def test_the_size_grammar_uses_binary_multipliers(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             log = Path(tmp) / "argv.log"
-            make_stub(Path(tmp), argv_log=log)
+            make_stub(Path(tmp), StubOptions(argv_log=log))
             result = run(
                 "collect",
                 "bash",
@@ -304,7 +315,7 @@ class JscpdAdapterTests(unittest.TestCase):
             note = Path(tmp) / "partial"
             big = Path(tmp) / "big.sh"
             big.write_text("echo line\n" * 100, encoding="utf-8")
-            make_stub(Path(tmp), argv_log=log)
+            make_stub(Path(tmp), StubOptions(argv_log=log))
             result = run(
                 "collect",
                 "bash",
@@ -331,7 +342,7 @@ class JscpdAdapterTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             log = Path(tmp) / "argv.log"
             note = Path(tmp) / "partial"
-            make_stub(Path(tmp), argv_log=log)
+            make_stub(Path(tmp), StubOptions(argv_log=log))
             result = run(
                 "collect",
                 "bash",
@@ -377,7 +388,7 @@ class JscpdAdapterTests(unittest.TestCase):
             listing.write_bytes(
                 ALPHA.encode() + b"\n" + b"src/bad-\xff.sh\n" + BETA.encode() + b"\n"
             )
-            make_stub(Path(tmp), argv_log=log)
+            make_stub(Path(tmp), StubOptions(argv_log=log))
             result = run(
                 "collect",
                 "bash",
@@ -405,7 +416,7 @@ class JscpdAdapterTests(unittest.TestCase):
             log = Path(tmp) / "argv.log"
             listing = Path(tmp) / "paths.txt"
             listing.write_bytes(b"bad-\xfe.sh\n")
-            make_stub(Path(tmp), argv_log=log)
+            make_stub(Path(tmp), StubOptions(argv_log=log))
             result = run(
                 "collect",
                 "bash",

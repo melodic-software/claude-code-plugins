@@ -162,6 +162,9 @@ class TestMarkdown(unittest.TestCase):
         data = b"# A\nbody with no trailing newline"
         m = extract(data)
         assert_partition(self, m, data)
+        self.assertEqual(len(m["nodes"]), 1)
+        self.assertEqual(m["nodes"][0]["title"], "A")
+        self.assertEqual(m["nodes"][0]["end_byte"], len(data))
 
     def test_atx_trailing_hashes_stripped(self):
         data = b"# Title ##\nbody\n"
@@ -231,7 +234,9 @@ class TestOpaqueAndErrors(unittest.TestCase):
             self.assertIn(b"not node-extractable", proc.stderr)
 
     def test_missing_file_fails_loudly(self):
-        run_cli([os.path.join(HERE, "does-not-exist.md")], expect_code=2)
+        proc = run_cli([os.path.join(HERE, "does-not-exist.md")], expect_code=2)
+        self.assertEqual(proc.returncode, 2)
+        self.assertTrue(proc.stderr.strip())
 
     def test_format_override(self):
         data = b"# heading\nbody\n"

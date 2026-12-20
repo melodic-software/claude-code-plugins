@@ -1,11 +1,11 @@
 import { randomBytes } from 'node:crypto';
 import { existsSync, readFileSync, realpathSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { basename, dirname, isAbsolute, join, relative, resolve, sep } from 'node:path';
-import { parseConfigBytes } from '../../../src/adapters/config/file.mjs';
-import { approvalOptOutProblems } from '../../../src/kernel/config/registration.mjs';
-import { ConfigError } from '../../../src/kernel/config/model.mjs';
-import { classifyConfigDiff } from '../../../src/kernel/policy/config-diff.mjs';
-import { fileFingerprint } from '../../../src/kernel/session/config-fingerprint.mjs';
+import { parseConfigBytes } from '#src/adapters/config/file.mjs';
+import { approvalOptOutProblems } from '#src/kernel/config/registration.mjs';
+import { ConfigError } from '#src/kernel/config/model.mjs';
+import { classifyConfigDiff } from '#src/kernel/policy/config-diff.mjs';
+import { fileFingerprint } from '#src/kernel/session/config-fingerprint.mjs';
 import { serverLaunchPath } from './install.mjs';
 import { registrationArgv } from './launch-command.mjs';
 

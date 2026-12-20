@@ -5,8 +5,10 @@ SCRIPT="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/tick.sh"
 TMP="$(mktemp -d)"
 trap 'rm -rf "$TMP"' EXIT
 
-# shellcheck source=../../../lib/test-helpers.sh
-source "$(dirname "${BASH_SOURCE[0]}")/../../../lib/test-helpers.sh"
+_sd="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+# shellcheck source=plugins/playbooks/lib/test-helpers.sh
+source "${_sd%/*/*/*}/lib/test-helpers.sh"
+unset _sd
 
 mkdir -p "$TMP/bin"
 cat >"$TMP/bin/gh" <<'EOF'

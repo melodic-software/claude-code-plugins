@@ -10,7 +10,7 @@ metadata:
 
 # CI code review (`/review:code-review`)
 
-Org-owned review logic for the `claude-review` reusable workflow. The lane's
+Org-owned review logic for a CI workflow that invokes this skill as its review lane. The lane's
 workflow wrapper supplies `REPO` / `PR NUMBER` /
 `HEAD SHA` and the reporting mechanics (the inline-comment MCP server it grants,
 and any verdict comment its trusted publish step writes). This skill grants no
@@ -30,12 +30,12 @@ open pull request:
   its own triggers. Pointer: before telling anyone it is available or how it is enabled, fetch
   [availability](https://code.claude.com/docs/en/code-review#availability) and
   [set up](https://code.claude.com/docs/en/code-review#set-up-and-use-code-review) live.
-- **This skill (marketplace plugin).** The review logic the `claude-review` reusable workflow runs
-  in CI. The wrapper supplies the target and owns posting; this skill owns what to look for.
+- **This skill (marketplace plugin).** The review logic a CI workflow runs when it invokes this
+  skill. The wrapper supplies the target and owns posting; this skill owns what to look for.
 
 **Routing.** This skill runs where a CI workflow invokes it and on the operator's seat when a repository's mandatory-skill map names it. In a session, when the bundled
 `code-review` skill resolves, prefer it for a local review before pushing; prefer this lane's
-criteria when the question is what the CI review will flag. The two do not chain: the wrapper
+criteria when the question is what a CI lane that runs this skill will flag. The two do not chain: the wrapper
 never invokes the bundled skill, and a session review never posts through this lane.
 
 **Mutation gate.** `--fix` and `--comment` mutate the tree or the PR, and the managed service
@@ -305,7 +305,10 @@ Read it from the file at head, or count it from the hunk header
 line, counted from `a` over context and `-` lines. When a finding is one of several of the same
 class in the diff, name the class and each place it occurs, so the fix covers every instance.
 A field, flag or limit added to a call that fetches many items costs the server that work for
-each item: weigh it at the call's stated limit against the job's time budget and the service's timeout.
+each item. Weigh it at the limit the code at head sets, or at the service's maximum when the code sets
+none, never at the count an author's run happened to fetch, against the job's time budget and the
+service's timeout. A cost that can exceed either one at that limit counts as failing on the PR head as it
+stands: report it, naming the limit, the work per item and the budget or timeout it exceeds.
 Exclude:
 
 - Anything a linter, formatter, typechecker, or trivial static check catches

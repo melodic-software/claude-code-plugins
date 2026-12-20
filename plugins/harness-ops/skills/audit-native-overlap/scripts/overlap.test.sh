@@ -2,8 +2,8 @@
 set -uo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-# shellcheck source=../../../lib/python-probe.sh
-source "$SCRIPT_DIR/../../../lib/python-probe.sh"
+# shellcheck source=plugins/harness-ops/lib/python-probe.sh
+source "${SCRIPT_DIR%/*/*/*}/lib/python-probe.sh"
 ENGINE="$SCRIPT_DIR/overlap.py"
 SUITE="$SCRIPT_DIR/test_overlap.py"
 

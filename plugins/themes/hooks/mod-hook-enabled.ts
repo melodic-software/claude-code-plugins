@@ -84,14 +84,19 @@ export function parseRepoBoolean(text: string, key: string): ParseResult {
   return { status: 'absent' }
 }
 
+export interface ExtractPluginOptionParams {
+  readonly plugin: string
+  readonly key: string
+  readonly installId: string | null
+  readonly sourceLabel: string
+  readonly log: ModEnablementLog
+}
+
 export function extractPluginOption(
   settings: unknown,
-  plugin: string,
-  key: string,
-  installId: string | null,
-  sourceLabel: string,
-  log: ModEnablementLog,
+  params: ExtractPluginOptionParams,
 ): ParseResult {
+  const { plugin, key, installId, sourceLabel, log } = params
   if (!isObject(settings) || !isObject(settings.pluginConfigs)) return { status: 'absent' }
   const values = new Set<string>()
   for (const [entryKey, entry] of Object.entries(settings.pluginConfigs)) {
@@ -308,7 +313,13 @@ export async function resolveModHookEnabled(
   ] as const) {
     if (settings === undefined) continue
     const label = `pluginConfigs["${entryLabel}"] in ${source} settings`
-    const parsed = extractPluginOption(settings, spec.plugin, spec.key, installId, label, emit)
+    const parsed = extractPluginOption(settings, {
+      plugin: spec.plugin,
+      key: spec.key,
+      installId,
+      sourceLabel: label,
+      log: emit,
+    })
     if (parsed.status === 'value') return parsed.value
     if (parsed.status === 'invalid') emit(droppedMessage(spec.key, parsed.raw, label))
   }

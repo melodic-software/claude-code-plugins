@@ -4,6 +4,8 @@ set -uo pipefail
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 # shellcheck source=lib/test-helpers.sh
 source "$SCRIPT_DIR/lib/test-helpers.sh"
+# shellcheck source=lib/real-tool.sh
+source "$SCRIPT_DIR/lib/real-tool.sh"
 
 AUDIT="$SCRIPT_DIR/git-branch-audit.sh"
 TEST_TMPDIR="$(cd "$(mktemp -d)" && pwd -P)"
@@ -352,6 +354,26 @@ if [[ "$rows" == "$heads" ]]; then
 else
   fail "capture has one row per local branch" "$heads" "$rows"
 fi
+
+TIPS_DIR="$NU_REPO/.git/repo-hygiene/branch-tips"
+printf '# old unused capture\n' >"$TIPS_DIR/20200101T000000Z-1.tsv"
+printf '# old capture a deletion ran from\n' >"$TIPS_DIR/20200101T000000Z-2.tsv"
+printf '# its ledger\n' >"$TIPS_DIR/20200101T000000Z-2.deleted.tsv"
+printf '# stray file\n' >"$TIPS_DIR/notes.txt"
+touch -t 202001010000 "$TIPS_DIR/20200101T000000Z-1.tsv" "$TIPS_DIR/20200101T000000Z-2.tsv" "$TIPS_DIR/20200101T000000Z-2.deleted.tsv" "$TIPS_DIR/notes.txt"
+prune_out="$(PATH="$STUB_BIN:$PATH" bash -c "cd '$NU_REPO' && bash '$AUDIT'")"
+assert_file_absent "a capture older than 30 days with no deletion ledger is pruned" "$TIPS_DIR/20200101T000000Z-1.tsv"
+assert_file_exists "an old capture a deletion ran from is kept as the restore record" "$TIPS_DIR/20200101T000000Z-2.tsv"
+assert_file_exists "an old deletion ledger is kept" "$TIPS_DIR/20200101T000000Z-2.deleted.tsv"
+assert_file_exists "a file that is not a capture is never pruned" "$TIPS_DIR/notes.txt"
+assert_file_exists "the previous run's recent capture is kept" "$cap"
+assert_contains "the prune is reported" "$prune_out" "TipCapturePruned: 1 unused captures older than 30 days"
+assert_file_exists "the new capture is sealed" "$(printf '%s\n' "$prune_out" | sed -n 's/^TipCapture: //p')"
+printf '# old unused capture\n' >"$TIPS_DIR/20200101T000000Z-3.tsv"
+touch -t 202001010000 "$TIPS_DIR/20200101T000000Z-3.tsv"
+PATH="$STUB_BIN:$PATH" bash -c "cd '$NU_REPO' && bash '$AUDIT' --read-only" >/dev/null
+assert_file_exists "--read-only prunes nothing" "$TIPS_DIR/20200101T000000Z-3.tsv"
+rm -f "$TIPS_DIR/20200101T000000Z-3.tsv"
 
 explicit_out="$(PATH="$STUB_BIN:$PATH" bash -c "cd '$NU_REPO' && bash '$AUDIT' --capture-file '$TEST_TMPDIR/explicit.tsv'")"
 assert_contains "--capture-file path reported" "$explicit_out" "TipCapture: $TEST_TMPDIR/explicit.tsv"
@@ -1689,7 +1711,7 @@ GH
   NOGH_BIN="$TEST_TMPDIR/nogh-bin"
   mkdir -p "$NOGH_BIN"
   for t in git jq awk grep sed tr cat mktemp date dirname rm mv mkdir sort find basename head tail cut wc uname ls; do
-    src="$(command -v "$t" 2>/dev/null)" && ln -sf "$src" "$NOGH_BIN/$t"
+    src="$(real_tool::path "$t" 2>/dev/null)" && ln -sf "$src" "$NOGH_BIN/$t"
   done
   nogh_out="$(PATH="$NOGH_BIN" "$BASH" -c "cd '$RM/work' && \"$BASH\" '$AUDIT' --remote" 2>/dev/null)"
   assert_contains "remote without gh: says why" "$nogh_out" "merged-PR lookup unavailable (gh not on PATH)"

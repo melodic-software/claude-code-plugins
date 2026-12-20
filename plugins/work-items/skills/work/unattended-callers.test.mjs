@@ -2,9 +2,10 @@
 // test-scope: plugins/source-control/skills/babysit-prs/SKILL.md plugins/source-control/skills/pull-request/SKILL.md plugins/testing/skills/fix-failing/SKILL.md
 import assert from "node:assert/strict";
 import { existsSync, readFileSync } from "node:fs";
+import { REPO_ROOT_URL } from "#lib/repo-root.mjs";
 import { test } from "node:test";
 
-const ROOT = new URL("../../../../", import.meta.url);
+const ROOT = REPO_ROOT_URL;
 const read = (path) => readFileSync(new URL(path, ROOT), "utf8");
 
 const WORK = "plugins/work-items/skills/work/SKILL.md";

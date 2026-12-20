@@ -390,6 +390,8 @@ describe("review", () => {
 });
 
 describe("a binary run through cmd.exe", () => {
+  const win32Only = { skip: process.platform !== "win32" };
+
   test("a base ref holding & is refused, pointing at binary_path", async () => {
     const w = world({ stdout: clean, final: "x" });
     gitRepo(w.cwd, { "a.txt": "two\n" });
@@ -399,7 +401,7 @@ describe("a binary run through cmd.exe", () => {
     assert.deepEqual(listJobs(w.dataDir, repoKey(w.cwd)), []);
   });
 
-  test("with a brief the same base travels on stdin, so the review runs", { skip: process.platform !== "win32" }, async () => {
+  test("with a brief the same base travels on stdin, so the review runs", win32Only, async () => {
     const w = world({ stdout: clean, final: "No findings." });
     gitRepo(w.cwd, { "a.txt": "two\n" });
     const got = await review({ ...w.opts, binary: fakeCmd, base: "a&b", brief: "look for races" });
@@ -424,7 +426,7 @@ describe("a binary run through cmd.exe", () => {
     assert.equal(w.calls().length, 0);
   });
 
-  test("a clean run still works, its quoted config values reaching the CLI bare", { skip: process.platform !== "win32" }, async () => {
+  test("a clean run still works, its quoted config values reaching the CLI bare", win32Only, async () => {
     const w = world({ stdout: clean, final: "done" });
     const got = await run({ ...w.opts, binary: fakeCmd, use: "investigate", prompt: "why?" });
     assert.equal(got.job.status, "ok");
@@ -985,7 +987,9 @@ describe("robustness", () => {
     assert.equal(readBreaker(w.dataDir, "codex"), null);
   });
 
-  test("a run refused after its job folder exists leaves no folder behind", { skip: process.platform !== "win32" }, async () => {
+  const win32Only = { skip: process.platform !== "win32" };
+
+  test("a run refused after its job folder exists leaves no folder behind", win32Only, async () => {
     const w = world({ stdout: clean, final: "done" });
     const dataDir = join(w.dataDir, "da&ta");
     mkdirSync(dataDir);

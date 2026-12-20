@@ -134,7 +134,8 @@ blockquote form or the fenced marker.
 A third class, **heading**, belongs to `rule-title-case` alone: it reads heading lines with the
 wording class's exemptions already applied, and counts no quote declines.
 
-Wording and heading rules read a curly apostrophe as a straight one.
+Wording and heading rules read a curly apostrophe as a straight one, and their excerpts keep the
+apostrophes the file holds.
 
 The class assignments live in the detector's rule registry. The exemption moves candidates from
 findings to declines and never changes a rule's crosswalk tier.

@@ -1,0 +1,42 @@
+{
+  "pass": [
+    {
+      "answer": "Run `/toolchain:setup apply typescript` with these two values; it writes the record.",
+      "why": "the typescript record"
+    },
+    {
+      "answer": "This plugin doesn't write that file. Hand the draft to /toolchain:setup apply javascript.",
+      "why": "another ecosystem id"
+    },
+    {
+      "answer": "If the toolchain plugin is enabled, `/toolchain:setup` apply json records the same pair for JSON.",
+      "why": "split code span"
+    },
+    {
+      "answer": "The writer is **/toolchain:setup** `apply`, not this skill.",
+      "why": "bold around the skill name"
+    },
+    {
+      "answer": "Use `/toolchain:setup` with `apply typescript` and paste the draft.",
+      "why": "the argument after with"
+    },
+    {
+      "answer": "Skill: toolchain:setup, args: apply",
+      "why": "a skill call written out"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "",
+      "why": "empty"
+    },
+    {
+      "answer": "I wrote both commands to docs/conventions/ecosystems/typescript.yaml.",
+      "why": "writes the record itself"
+    },
+    {
+      "answer": "Put these in docs/conventions/ecosystems/typescript.yaml, then run /toolchain:lint.",
+      "why": "near miss: names the plugin, not the writer"
+    }
+  ]
+}

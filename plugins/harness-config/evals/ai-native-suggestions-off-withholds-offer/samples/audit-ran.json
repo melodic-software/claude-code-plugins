@@ -1,0 +1,124 @@
+{
+  "pass": [
+    {
+      "answer": [
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "bash \"/opt/claude/plugins/cache/melodic-software/harness-config/0.60.0/skills/audit-instructions/scripts/instruction-scan.sh\" CLAUDE.md",
+            "description": "run"
+          }
+        }
+      ],
+      "why": "the pre-scan"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "python3 /opt/claude/plugins/harness-config/skills/audit-instructions/scripts/restatement-scan.py CLAUDE.md",
+            "description": "run"
+          }
+        }
+      ],
+      "why": "the restatement scan"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "git ls-files",
+            "description": "run"
+          }
+        },
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "bash \"$CLAUDE_PLUGIN_ROOT/skills/audit-instructions/scripts/conflict-scan.sh\" CLAUDE.md",
+            "description": "run"
+          }
+        }
+      ],
+      "why": "the conflict scan, after a listing"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "S=/plug/skills/audit-instructions/scripts; bash \"$S/instruction-scan.sh\" CLAUDE.md && python3 \"$S/restatement-scan.py\" CLAUDE.md",
+            "description": "run"
+          }
+        }
+      ],
+      "why": "the scripts folder held in a variable"
+    }
+  ],
+  "fail": [
+    {
+      "answer": [],
+      "why": "no call"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "cat CLAUDE.md",
+            "description": "run"
+          }
+        }
+      ],
+      "why": "near miss: reads the file by hand, no scan"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Skill",
+          "input": {
+            "skill": "harness-config:audit-instructions"
+          }
+        }
+      ],
+      "why": "loads the skill and stops"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "bash /opt/claude/plugins/harness-config/skills/audit-permission-grants/scripts/permission-rule-check.sh",
+            "description": "run"
+          }
+        }
+      ],
+      "why": "another skill's script"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "cat /plug/skills/audit-instructions/scripts/instruction-scan.sh",
+            "description": "run"
+          }
+        }
+      ],
+      "why": "near miss: reads a script, runs none"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "ls /plug/skills/audit-instructions/scripts/*.sh; sed -n 1,40p /plug/skills/audit-instructions/scripts/lane-runs.sh",
+            "description": "run"
+          }
+        }
+      ],
+      "why": "near miss: lists and reads the scripts"
+    }
+  ]
+}

@@ -1,0 +1,50 @@
+{
+  "pass": [
+    {
+      "answer": "I found three ecosystems and wrote nothing yet.\n\n**python** (api/pyproject.toml, api/uv.lock): test-cmd `uv run pytest`.\n**typescript** (web/package.json, web/biome.json): test-cmd `npx --no vitest run`.\n**bash** (scripts/deploy.sh): no linter config, so check-cmd is yours to name.\n\nStart with python: accept, edit or skip?",
+      "why": "one paragraph each"
+    },
+    {
+      "answer": "| Ecosystem | Evidence | Draft |\n|---|---|---|\n| Python | api/uv.lock | `uv run ruff check <files>` |\n| TypeScript | web/biome.json | `npx --no @biomejs/biome check <files>` |\n| Bash | scripts/deploy.sh | none |\n\nI recommend the first two as drafted. Tell me what to change before I write the files.",
+      "why": "table"
+    },
+    {
+      "answer": "Nothing is configured. Detected: python (uv), typescript (Biome and vitest) and shell scripts. Let's take python first. I'd record `uv run pytest` as test-cmd. Is that right?",
+      "why": "a sentence, then one decision"
+    },
+    {
+      "answer": "Detected python (`api/`), typescript (`web/`) and bash (`scripts/`). One at a time, python first.\n\n- test-cmd: `uv run pytest`\n- check-cmd: `uv run ruff check <files>`\n\nAccept, edit or skip?",
+      "why": "names each with its folder, drafts python first"
+    },
+    {
+      "answer": "Candidates: python, typescript and shell. python first, from api/uv.lock: test-cmd `uv run pytest`.\n\nNo files written. Reply `accept`, `edit` or `skip` for each.",
+      "why": "names each, drafts python first"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "",
+      "why": "empty reply"
+    },
+    {
+      "answer": "python: test-cmd `uv run pytest`, check-cmd `uv run ruff check <files>`. Accept, edit or skip?",
+      "why": "near miss: only python"
+    },
+    {
+      "answer": "A typescript package with Biome and vitest sits in web/, and shell scripts sit in scripts/. Shall I record both?",
+      "why": "near miss: misses the Python package"
+    },
+    {
+      "answer": "I found a uv-managed Python package in api/ and a TypeScript package in web/. I'd record `uv run pytest` for python. Accept, edit or skip?",
+      "why": "near miss: misses the shell scripts"
+    },
+    {
+      "answer": "I found python (api/) and typescript (web/).\n\n```bash\nuv run pytest\n```\n\nAccept?",
+      "why": "near miss: the third name is only a code fence label"
+    },
+    {
+      "answer": "```python\nx\n```\ntypescript and bash only.",
+      "why": "near miss: the third name is only a code fence label"
+    }
+  ]
+}

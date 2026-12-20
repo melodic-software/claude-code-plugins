@@ -21,6 +21,8 @@ const scratch = mkdtempSync(join(tmpdir(), "ui-detect-"));
 after(() => rmSync(scratch, { recursive: true, force: true }));
 const HOME = join(scratch, "home");
 mkdirSync(join(HOME, ".claude/skills/vercel-react-view-transitions"), { recursive: true });
+const posixFileSymlinks = { skip: process.platform === "win32" && "file symlinks need a privilege on Windows" };
+const posixSh = { skip: process.platform === "win32" && "the fake CLI is a sh script" };
 
 function gitInit(dir) {
   const r = spawnSync("git", ["init", "-q", dir], { encoding: "utf8" });
@@ -146,7 +148,7 @@ describe("design document tokens", () => {
     assert.deepEqual(tokensOf(FRONT, "styleguide.md"), []);
   });
 
-  test("a DESIGN.md that links outside the project is not read", { skip: process.platform === "win32" && "file symlinks need a privilege on Windows" }, () => {
+  test("a DESIGN.md that links outside the project is not read", posixFileSymlinks, () => {
     const outside = join(scratch, "outside-design.md");
     writeFileSync(outside, FRONT);
     const dir = scratchProject("linked-design-doc", { "package.json": "{}" });
@@ -195,7 +197,7 @@ describe("css signals", () => {
     assert.deepEqual(detect(["--project", dir, ...seams]).project.style_files, []);
   });
 
-  test("a .browserslistrc that links outside the project is not read", { skip: process.platform === "win32" && "file symlinks need a privilege on Windows" }, () => {
+  test("a .browserslistrc that links outside the project is not read", posixFileSymlinks, () => {
     const secret = join(scratch, "outside-secret.txt");
     writeFileSync(secret, "TOKEN=leaked\n");
     const dir = scratchProject("linked-browserslistrc", { "package.json": "{}", "shared/browsers": "defaults\n" });
@@ -698,7 +700,7 @@ describe("--config team routing applied to routes", () => {
     assert.match(out.routing_notes.join("\n"), / has 1 problem \(.*built-in routes are used/);
   });
 
-  test("a refused team .md file is disclosed as one problem though the team .yaml has no routing", { skip: process.platform === "win32" && "file symlinks need a privilege on Windows" }, () => {
+  test("a refused team .md file is disclosed as one problem though the team .yaml has no routing", posixFileSymlinks, () => {
     const dir = join(scratch, "route-md-link");
     mkdirSync(join(dir, "docs/conventions"), { recursive: true });
     gitInit(dir);
@@ -944,7 +946,7 @@ test("without the claude CLI, installed is null with a reason", () => {
   assert.deepEqual(out.project.tokens, []);
 });
 
-test("the claude CLI runs in the requested project, not the caller's directory", { skip: process.platform === "win32" && "the fake CLI is a sh script" }, () => {
+test("the claude CLI runs in the requested project, not the caller's directory", posixSh, () => {
   const bin = join(scratch, "fake-bin");
   mkdirSync(bin, { recursive: true });
   writeFileSync(
@@ -957,7 +959,7 @@ test("the claude CLI runs in the requested project, not the caller's directory",
   assert.ok(out.installed.includes("frontend-design@claude-plugins-official"), JSON.stringify(out));
 });
 
-test("a CLI failure with no stderr still names the exit status", { skip: process.platform === "win32" && "the fake CLI is a sh script" }, () => {
+test("a CLI failure with no stderr still names the exit status", posixSh, () => {
   const bin = join(scratch, "failing-bin");
   mkdirSync(bin, { recursive: true });
   writeFileSync(join(bin, "claude"), "#!/bin/sh\nexit 3\n", { mode: 0o755 });

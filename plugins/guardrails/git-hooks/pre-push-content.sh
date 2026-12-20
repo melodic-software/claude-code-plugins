@@ -1,8 +1,8 @@
 #!/bin/sh
 # shellcheck shell=bash
 case "$0" in
-*/*) here="${0%/*}" ;;
-*) here=. ;;
+  */*) here="${0%/*}" ;;
+  *) here=. ;;
 esac
 lib="$here/check-lib.sh"
 # shellcheck disable=SC2292 # still POSIX sh: no [[ ]]
@@ -24,8 +24,6 @@ blocking="$CHECKS_TMP/blocking"
 : >"$blocking"
 
 if [[ "$CHECKS_MODE" == worktree ]]; then
-  checks_changed_lines
-  checks_changed_lines --skip-reindent "$CHECKS_TMP/path-ranges"
   content_scan "$blocking"
   content_report "$blocking" 'the change (use a placeholder, an environment variable or a portable path)'
 fi

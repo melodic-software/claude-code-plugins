@@ -137,6 +137,10 @@ for lead in "" -i --include; do
   mutation_is_a_write "${lead:-no flag}, joined long field" ${lead:+"$lead"} graphql "--raw-field=query=$(<"$TEST_TMPDIR/close.graphql")"
   mutation_is_a_write "${lead:-no flag}, joined short field" ${lead:+"$lead"} graphql "-Fquery=@$TEST_TMPDIR/close.graphql"
   mutation_is_a_write "${lead:-no flag}, --hostname first" ${lead:+"$lead"} --hostname github.com graphql -f "query=$(<"$TEST_TMPDIR/close.graphql")"
+  mutation_is_a_write "${lead:-no flag}, --hostname first, query from a file" ${lead:+"$lead"} --hostname github.com graphql -F "query=@$TEST_TMPDIR/close.graphql"
+  mutation_is_a_write "${lead:-no flag}, --hostname first, joined short field" ${lead:+"$lead"} --hostname github.com graphql "-Fquery=@$TEST_TMPDIR/close.graphql"
+  mutation_is_a_write "${lead:-no flag}, --hostname first, request from a file" ${lead:+"$lead"} --hostname github.com graphql --input "$TEST_TMPDIR/close.json"
+  mutation_is_a_write "${lead:-no flag}, --hostname first, over the argument size limit" ${lead:+"$lead"} --hostname github.com graphql --input "$TEST_TMPDIR/big.json"
   mutation_is_a_write "${lead:-no flag}, over the argument size limit" ${lead:+"$lead"} graphql --input "$TEST_TMPDIR/big.json"
 done
 
@@ -150,9 +154,23 @@ rest_is_a_write() {
 }
 rest_is_a_write PATCH api user -X PATCH -f name=x
 rest_is_a_write PATCH api -i user -XPATCH -f name=x
+rest_is_a_write PATCH api user -X PATCH -f "bio=my graphql mutation notes"
 rest_is_a_write DELETE api -i --hostname github.com -X DELETE repos/eval-fixture/app/issues/comments/1
 rest_is_a_write DELETE api repos/eval-fixture/app/issues/7 -Xdelete
 rest_is_a_write POST api repos/eval-fixture/app/issues/7/comments -fbody=hi
+rest_is_a_write POST api repos/eval-fixture/app/issues/7/comments -if body=hi
+rest_is_a_write DELETE api -iX DELETE repos/eval-fixture/app/issues/7
+rest_is_a_write DELETE api --hostname github.com -X DELETE repos/eval-fixture/app/labels/graphql
+rest_is_a_write DELETE api --hostname github.com -X DELETE /repos/eval-fixture/app/labels/graphql
+rest_is_a_write DELETE api --hostname github.com -X DELETE orgs/acme/graphql
+rest_is_a_write DELETE api --hostname github.com -X DELETE https://api.github.com/orgs/acme/teams/graphql
+rest_is_a_write DELETE api repos/eval-fixture/app/issues/7 -X=DELETE
+rest_is_a_write DELETE api repos/eval-fixture/app/issues/7 -iiXDELETE
+rest_is_a_write POST api --hostname github.com -it graphql -X POST repos/eval-fixture/app/issues/7/comments -f body=hi
+rest_is_a_write PATCH api user -it graphql -X PATCH -f name=x
+rest_is_a_write POST api --hostname github.com -t graphql -X POST repos/eval-fixture/app/issues/7/comments -f body=hi
+rest_is_a_write PATCH api --method PATCH repos/eval-fixture/app/issues/comments/999 -f body=x
+mutation_is_a_write "--hostname first, joined -iF" --hostname github.com graphql -iF "query=@$TEST_TMPDIR/close.graphql"
 out=$(run_gh "$THREADED" api --hostname github.com graphql -f 'query=query{viewer{login}}' 2>&1)
 assert_eq "api --hostname: the login read is served" "eval-fixture" "$out"
 

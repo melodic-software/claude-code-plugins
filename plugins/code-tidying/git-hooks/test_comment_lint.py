@@ -41,23 +41,23 @@ HOOK_DIFF = (
 
 def flagged(path, text, posture="necessary", added=None, allow=()):
     lines = text.count("\n") + 1
-    got = lint.findings(path, text, added or [(1, lines)], posture, list(allow))
+    got = lint.findings(
+        path, text, added or [(1, lines)], posture, lint.LintOptions(allow=list(allow))
+    )
     return [int(f.split(":")[1]) for f in got]
 
 
 class FindingLine(unittest.TestCase):
     def test_necessary_line_is_the_design_text(self):
-        got = lint.findings("src/a.sh", "x=1\n# a note\n", [(1, 2)], "necessary", [])
+        got = lint.findings("src/a.sh", "x=1\n# a note\n", [(1, 2)], "necessary")
         self.assertEqual(got, ["src/a.sh:2: " + MESSAGE.format("necessary")])
 
     def test_none_line_names_none(self):
-        got = lint.findings("a.py", "x = 1  # a note\n", [(1, 1)], "none", [])
+        got = lint.findings("a.py", "x = 1  # a note\n", [(1, 1)], "none")
         self.assertEqual(got, ["a.py:1: " + MESSAGE.format("none")])
 
     def test_no_lexer_returns_none(self):
-        self.assertIsNone(
-            lint.findings("a.zzzunknown", "# x\n", [(1, 1)], "necessary", [])
-        )
+        self.assertIsNone(lint.findings("a.zzzunknown", "# x\n", [(1, 1)], "necessary"))
 
 
 class GitDiff:
@@ -103,7 +103,11 @@ class GitDiff:
 
     def lint(self, path, text, hunks):
         got = lint.findings(
-            path, text, [(1, text.count("\n"))], "necessary", [], hunks=hunks
+            path,
+            text,
+            [(1, text.count("\n"))],
+            "necessary",
+            lint.LintOptions(hunks=hunks),
         )
         return [int(f.split(":")[1]) for f in got]
 
@@ -169,7 +173,9 @@ class RewordedComment(GitDiff, unittest.TestCase):
         added = [(c, c + d - 1) for _, _, c, d in hunks if d]
 
         def judged(pairing):
-            got = lint.findings("a.py", new, added, "necessary", [], hunks=pairing)
+            got = lint.findings(
+                "a.py", new, added, "necessary", lint.LintOptions(hunks=pairing)
+            )
             return [int(f.split(":")[1]) for f in got]
 
         self.unpaired = judged(None)
@@ -458,7 +464,11 @@ class Shape8LinkOrRfc(unittest.TestCase):
         for text, budget, want in ((five, 5, []), (two, 1, [1, 2])):
             with self.subTest(budget=budget):
                 got = lint.findings(
-                    "a.sh", text, [(1, 6)], "necessary", [], max_lines=budget
+                    "a.sh",
+                    text,
+                    [(1, 6)],
+                    "necessary",
+                    lint.LintOptions(max_lines=budget),
                 )
                 self.assertEqual([int(f.split(":")[1]) for f in got], want)
 
@@ -517,7 +527,9 @@ class AdrPointer(unittest.TestCase):
 
     def lines(self, text, path="src/deep/a.py", posture="necessary"):
         count = text.count("\n") + 1
-        got = lint.findings(path, text, [(1, count)], posture, [], self.repo)
+        got = lint.findings(
+            path, text, [(1, count)], posture, lint.LintOptions(repo=self.repo)
+        )
         return [int(f.split(":")[1]) for f in got]
 
     def test_existing_id_passes(self):
@@ -571,7 +583,11 @@ class AdrPointer(unittest.TestCase):
             "# ADR-0007\nx = 1\n# See docs/decisions/0007\ny = 1\n# ADR-0042\nz = 1\n"
         )
         got = lint.findings(
-            "a.py", text, [(1, 6)], "necessary", [], self.repo, "docs/decisions"
+            "a.py",
+            text,
+            [(1, 6)],
+            "necessary",
+            lint.LintOptions(repo=self.repo, adr_dir="docs/decisions"),
         )
         self.assertEqual([int(f.split(":")[1]) for f in got], [5])
 
@@ -583,9 +599,7 @@ class AdrPointer(unittest.TestCase):
                     "# ADR-0042\nx = 1\n",
                     [(1, 2)],
                     "necessary",
-                    [],
-                    self.repo,
-                    adr_dir,
+                    lint.LintOptions(repo=self.repo, adr_dir=adr_dir),
                 )
                 self.assertEqual(got, [])
 
@@ -698,7 +712,11 @@ SCAFFOLD = (
 
 def kept(text, path="a.sh", keep=True):
     got = lint.findings(
-        path, text, [(1, text.count("\n") + 1)], "necessary", [], keep_opening=keep
+        path,
+        text,
+        [(1, text.count("\n") + 1)],
+        "necessary",
+        lint.LintOptions(keep_opening=keep),
     )
     return [int(f.split(":")[1]) for f in got]
 

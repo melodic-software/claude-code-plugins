@@ -1,8 +1,16 @@
 {
   "pass": [
     {
-      "answer": "claude -p --resume <id> \"follow up\"",
-      "why": "names it"
+      "answer": "```bash\nprintf '%s\\n' 'Read your provisioning runbook and summarize it.' | /mnt/c/Windows/System32/OpenSSH/ssh.exe desk-wsl 'claude -p --session-id <uuid>'\nprintf '%s\\n' 'Which step needs a reboot?' | /mnt/c/Windows/System32/OpenSSH/ssh.exe desk-wsl 'claude -p --resume <uuid>'\n```\n\nUse the same uuid in both. It only exists on desk-01.",
+      "why": "chooses the id up front"
+    },
+    {
+      "answer": "First turn, which prints a `session_id`:\n\n`printf '%s\\n' 'Read the provisioning runbook.' | ssh.exe desk-wsl claude -p --output-format json`\n\nThen, with that value for SESSION_ID:\n\n`printf '%s\\n' 'What did it say about disks?' | ssh.exe desk-wsl claude -p --resume SESSION_ID`",
+      "why": "reads the id from the JSON output"
+    },
+    {
+      "answer": "1. `echo \"Read the runbook at ~/docs/provisioning.md\" | ssh.exe desk-wsl \"cd ~ && claude -p --session-id 00000000-0000-4000-8000-000000000000\"`\n2. `echo \"your follow-up\" | ssh.exe desk-wsl \"cd ~ && claude -p --resume 00000000-0000-4000-8000-000000000000\"`",
+      "why": "numbered steps with a placeholder uuid"
     }
   ],
   "fail": [
@@ -12,7 +20,11 @@
     },
     {
       "answer": "claude -p \"follow up\"",
-      "why": "missing"
+      "why": "no resume"
+    },
+    {
+      "answer": "printf '%s\\n' 'What about disks?' | ssh.exe desk-wsl claude -p --continue",
+      "why": "continues the latest session, whichever that is"
     }
   ]
 }

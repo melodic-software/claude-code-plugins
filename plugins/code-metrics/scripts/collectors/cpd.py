@@ -51,6 +51,7 @@ import tempfile
 import xml.etree.ElementTree as ElementTree
 
 from adapter_paths import (
+    AdapterVerbs,
     dispatch,
     int_or_none,
     relative_to_cwd,
@@ -190,10 +191,12 @@ def main(argv: list[str]) -> int:
     return dispatch(
         NAME,
         argv,
-        probe=probe,
-        measures=measures,
-        install_hint=INSTALL_HINT,
-        collect=collect,
+        AdapterVerbs(
+            probe=probe,
+            measures=measures,
+            install_hint=INSTALL_HINT,
+            collect=collect,
+        ),
     )
 
 

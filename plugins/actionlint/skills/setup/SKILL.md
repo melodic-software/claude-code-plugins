@@ -57,7 +57,7 @@ cache.
 Action routing: no argument or `check` runs the check; `check inspect` runs only the
 `check inspect` section; `apply` runs the check first, then
 offers remediation guidance; `apply install-git-hooks` registers the git-hook entry. All are
-non-interactive. Never prompt when the action is given. `apply install-git-hooks` asks only where
+non-interactive. When the action is given, run it without asking. `apply install-git-hooks` asks only where
 its section says to.
 
 ## `check` (read-only)
@@ -166,8 +166,8 @@ Run `check`, then for each FAIL point at the resolution. This skill installs not
     live.
 
 After pointing at a remediation, re-run the relevant `check` probe live via Bash (a pre-computed row
-predates the remediation, so never re-read it) and report its actual result. Never claim resolved on
-the reader's report that they installed something.
+predates the remediation, so never re-read it) and report its actual result. Report it resolved only
+after the rerun probe passes; the reader saying they installed something is not evidence.
 
 Re-running `apply` after everything passes changes nothing and reports "already configured".
 

@@ -1,5 +1,5 @@
 # shellcheck shell=bash
-# shellcheck disable=SC2154 # the Actions runner sets GITHUB_REPOSITORY
+: "${GITHUB_REPOSITORY:=}"
 
 fix_charset='^[A-Za-z0-9][- A-Za-z0-9._:,/()]{0,99}$'
 fix_name_ok() {
@@ -179,8 +179,8 @@ retry_undelivered() {
       failed=1
       continue
     fi
-    # shellcheck disable=SC2086 # named is a list of numeric comment ids
-    clear_marks $named
+    read -ra named_ids <<<"$named"
+    clear_marks "${named_ids[@]}"
   done
 
   if ((${#checks[@]} == 0)); then

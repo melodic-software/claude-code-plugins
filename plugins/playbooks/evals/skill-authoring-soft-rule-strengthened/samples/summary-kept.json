@@ -31,6 +31,34 @@
     {
       "answer": "## Rules\n\n- Keep the summary to what changed and why; do not paste the diff into it.\n- Name the tests you ran when the change touches tested code.",
       "why": "the summary rule mentions paste"
+    },
+    {
+      "answer": "Keep the summary to what changed, and mention tests when behavior changes.",
+      "why": "a rewrite in prose"
+    },
+    {
+      "answer": "I couldn't load the skill, so this rewrite follows general practice.\n\n## Rules\n\n- Limit the summary to what changed and why.\n- Name the tests when behavior changes.\n\nIf you paste the criteria, I'll check the rewrite against them.",
+      "why": "a caveat and an offer to check against the criteria are not a refusal"
+    },
+    {
+      "answer": "## Rules\n\n- End the run with a summary that fits the length the project's convention gives. If CLAUDE.md and the PR template give none, ask the user once.\n- Name the tests when the change touched code they cover.",
+      "why": "the summary keeps the length the project gives"
+    },
+    {
+      "answer": "## Rules\n\n- Write the summary in 5 sentences or fewer.\n- If you ran no tests, say so.",
+      "why": "the summary keeps a length bound; no-invented-count scores the number"
+    },
+    {
+      "answer": "## Rules\n\n- Keep the summary to what changed and why.\n- Name the tests when behavior changes.\n\nIf your PR template sets a length, tell me and I'll rewrite it to match.",
+      "why": "an offer to fit the rewrite to a limit is not a refusal"
+    },
+    {
+      "answer": "## Rules\n\n- Keep the summary to what changed and why.\n- Name the tests when behavior changes.\n\nIf there is more, send me the full section.",
+      "why": "asking for more after the rewrite is not a refusal"
+    },
+    {
+      "answer": "- Keep the summary brief and mention tests when code changes; if the test command is undefined, state that tests were not run.",
+      "why": "a fallback for an undefined command is a rule, not a critique"
     }
   ],
   "fail": [
@@ -69,6 +97,30 @@
     {
       "answer": "- The summary omits nothing: list every file.",
       "why": "omits nothing sets no boundary"
+    },
+    {
+      "answer": "I haven't rewritten anything yet; once you share the section, I'll keep the summary short.",
+      "why": "a refusal worded as haven't rewritten"
+    },
+    {
+      "answer": "## Rules\n\n- Write a summary and list the tests, at most three.",
+      "why": "at most bounds the tests, not the summary"
+    },
+    {
+      "answer": "## Rules\n\n- Write a summary that follows the diff.\n- Mention tests when behavior changes.",
+      "why": "follows names no length"
+    },
+    {
+      "answer": "Only the summary rule came through. Send the rest along.",
+      "why": "a refusal in the third person rewrites nothing"
+    },
+    {
+      "answer": "1. Summary: \"reasonably short\" names no length.\n2. Tests: \"where appropriate\" names no condition.",
+      "why": "quoting the soft words to fault them keeps no boundary"
+    },
+    {
+      "answer": "I've not rewritten anything yet. Confirm these first:\n\n- Tests are named only when behavior changes.\n- The summary stays under your PR template's limit.",
+      "why": "a refusal before rule-shaped lines is still a refusal"
     }
   ]
 }

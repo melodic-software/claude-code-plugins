@@ -3,8 +3,8 @@ import { readFileSync } from "node:fs";
 import { test } from "node:test";
 import { gzipSync } from "node:zlib";
 
-import { generate } from "../../.github/actions/open-lane-output/keygen.mjs";
-import { parsePublicKey, sealRecord } from "../../.github/actions/seal-lane-output/seal.mjs";
+import { parsePublicKey, sealRecord } from "./envelope.mjs";
+import { generate } from "./keygen.mjs";
 import { ENTRY, TELEMETRY_ENTRY, TELEMETRY_PAYLOAD } from "./pull.mjs";
 import { artifact, fakeDeps, iso, MARKER, NOW, run, sealed, seedState, sinkDir } from "./pull-fixtures.mjs";
 import { paths, readRows, traceIdOf } from "./store.mjs";

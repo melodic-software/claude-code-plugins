@@ -106,7 +106,7 @@ ROOTS_CACHE=""
 cache_slug="${PWD//[^A-Za-z0-9._-]/_}"
 ((${#cache_slug} > 200)) && cache_slug="${cache_slug: -200}"
 [[ -n "$data_root" && -d "$data_root" ]] && ROOTS_CACHE="$data_root/session-end-roots.$cache_slug.cache"
-ROOTS_CACHE_KEY="v1"$'\t'"${HOME:-}"$'\t'"${GIT_CONFIG_GLOBAL-}"$'\t'"${XDG_CONFIG_HOME-}"$'\t'"$PWD"
+ROOTS_CACHE_KEY="v2"$'\t'"${HOME:-}"$'\t'"${GIT_CONFIG_GLOBAL-}"$'\t'"${XDG_CONFIG_HOME-}"$'\t'"$PWD"
 ROOTS_CACHE_TTL=86400
 
 roots_cache_load() {

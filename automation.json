@@ -25,8 +25,37 @@
       "zip",
       "markdownlint-cli2",
       "pyright",
-      "pytest"
+      "pytest",
+      "biome"
     ],
+    "runChecks": {
+      "policyRatchets": true,
+      "commentLint": true,
+      "maxFileLines": true,
+      "biome": true,
+      "ruff": true,
+      "golangci": true,
+      "knip": true,
+      "vulture": true,
+      "astGrep": true,
+      "osvScanner": true,
+      "markdown": true,
+      "markdownExtraGlobs": ".changes/**/*.md",
+      "actionlint": true,
+      "execBit": true,
+      "eolRenormalize": true,
+      "lycheeOffline": false,
+      "checkJsonschema": true,
+      "checkJsonschemaFiles": ".github/dependabot.yml",
+      "checkJsonschemaBuiltinSchema": "vendor.dependabot",
+      "shellcheck": false,
+      "pyright": false,
+      "typos": false,
+      "gitleaks": false,
+      "editorconfig": false,
+      "machineSpecificPaths": false,
+      "commentHygiene": false
+    },
     "ratchets": {
       "maxInlineRunLines": 25,
       "maxParams": 5,
@@ -43,6 +72,9 @@
     "trustedBots": ["claude", "chatgpt-codex-connector"]
   },
   "execution": {
+    "policy": {
+      "blockedCapabilityTiers": ["fast"]
+    },
     "defaultHarness": "claude-code",
     "harnesses": ["claude-code", "codex-cli", "gemini-cli"],
     "stages": {
@@ -155,7 +187,7 @@
       "mode": "enforcing",
       "escalateOn": ["findings"]
     },
-    "specVerify": {
+    "spec-verify": {
       "enabled": true,
       "mode": "advisory",
       "skipPaths": ["docs/**", "**/*.md"]
@@ -174,8 +206,8 @@
     "code-simplification": { "enabled": true },
     "code-tidying": { "enabled": true },
     "telemetry-analysis": { "enabled": true },
-    "scanArchitecture": { "enabled": true },
-    "mutationTesting": {
+    "architecture-scanning": { "enabled": true },
+    "mutation-testing": {
       "enabled": true,
       "setupCommand": "bash scripts/setup-env.sh",
       "coveringTestCommand": "f=$(git diff --name-only HEAD | head -n 1); test -n \"$f\" || exit 0; bash scripts/run-covering-tests.sh \"$f\"; rc=$?; test \"$rc\" -eq 2 && exit 0; exit \"$rc\"",
@@ -194,7 +226,7 @@
         "**/evals/**",
         "**/fixtures/**",
         "**/vendor/**",
-        ".claude/**",
+        "scripts/skills/**",
         "docs/conventions/**"
       ],
       "maxMutants": 7,
@@ -416,7 +448,7 @@
         "publish-native-baseline-pr": { "enabled": true, "effect": "pull-request-write" }
       }
     },
-    "maintenance-measure-skill-edit": {
+    "measure-skill-edit": {
       "enabled": true,
       "allowedEffects": ["branch-push", "pull-request-write"],
       "activities": {
@@ -424,7 +456,7 @@
         "publish-skill-edit-pr": { "enabled": true, "effect": "pull-request-write" }
       }
     },
-    "post-merge-file-demotion-issues": {
+    "file-demotion-issues": {
       "enabled": true,
       "allowedEffects": ["branch-push", "pull-request-write"],
       "activities": {

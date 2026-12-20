@@ -108,7 +108,7 @@ leads, and the review checklist below checks only what was built.
   and fill changes alter only how the element is drawn. A number that updates in place gets tabular
   digits in a fixed-width slot. Sources:
   [post](https://x.com/gabriell_lab/status/2081021694441914372),
-  [corner-smoothing-skill](https://github.com/gabrielobholz/corner-smoothing-skill) (MIT).
+  `gabrielobholz/corner-smoothing-skill` (MIT; GitHub repository returned 404 as of 2026-12-16; recheck when the repository returns or moves).
 - **Layout changes keep each element's identity.** Give items stable keys and tween position, size
   and radius. Size changes through a scale transform, and the text and other children inside are
   counter-scaled, so they move with the box and never look stretched

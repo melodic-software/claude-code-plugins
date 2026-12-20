@@ -14,8 +14,8 @@ trap 'rm -rf "$TMP"' EXIT
 while IFS= read -r v; do unset "$v"; done < <(compgen -e DOCS_CACHE_)
 export DOCS_CACHE_DIR="$TMP/cache" XDG_CONFIG_HOME="$TMP/config"
 
-# shellcheck source=../../../lib/test-helpers.sh
-source "$SCRIPT_DIR/../../../lib/test-helpers.sh"
+# shellcheck source=plugins/harness-ops/lib/test-helpers.sh
+source "${SCRIPT_DIR%/*/*/*}/lib/test-helpers.sh"
 fail() {
   CASE_NUM=$((CASE_NUM + 1))
   printf 'FAIL: [%d] %s\n      expected: %q\n      got:      %q\n' "$CASE_NUM" "$1" "$2" "$3" >&2
@@ -248,7 +248,7 @@ assert_contains "current format: the last release ends at end of file" "$OUT" "r
 run_in "$EMPTY" --ledger "$LEDGER" --changelog "$CURRENT" --range 0.2.26..2.1.308
 assert_contains "current format: an explicit range across both eras" "$OUT" "range: 0.2.26..2.1.308 (2 releases, 4 core items)"
 
-PARSER="$SCRIPT_DIR/../../../scripts/changelog-releases.sh"
+PARSER="${SCRIPT_DIR%/*/*/*}/scripts/changelog-releases.sh"
 OUT="$(bash "$PARSER" --blocks 2.1.308 "$CURRENT")"
 assert_eq "slice current: one release, marker to last line" "$(printf '%s\n' '**2.1.308**' '' 'October 22, 2026' '' '* Bug fixes and reliability improvements' '')" "$OUT"
 OUT="$(bash "$PARSER" --blocks v2.1.260..2.1.261 "$CHANGELOG" | grep -c '^<Update label=')"

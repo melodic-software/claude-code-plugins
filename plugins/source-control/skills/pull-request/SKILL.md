@@ -144,7 +144,7 @@ Load [reference/review-venue.md](reference/review-venue.md) when invoked with `r
 
 ## Important notes
 
-- **Human checkpoints:** commit message, multi-option CI fixes, human reviewer comments, and merge outside [reference/merge.md](reference/merge.md) §4.2.1.
+- **Human checkpoints:** the create-phase commit message, a CI fix with multiple viable approaches or below-HIGH confidence, human reviewer comments, and merge outside [reference/merge.md](reference/merge.md) §4.2.1. Monitor commits and pushes its other fixes without pausing ([monitor.md](reference/monitor.md)).
 - **Max 3 CI fix iterations** per monitor run.
 - **Findings triage:**
   - **Bot VALID (small/scoped <~50 LOC):** auto-fix + test + 👍 + D5 reply, push batched fixes + D7 reply ([monitor.md](reference/monitor.md) §3.3.2). Pause for cross-cutting refactors.
@@ -154,8 +154,7 @@ Load [reference/review-venue.md](reference/review-venue.md) when invoked with `r
 
 ## Boundary, native Claude Code surfaces
 
-Five native surfaces cover parts of this lifecycle and get conflated with it when a PR is opened
-or watched.
+Five native surfaces cover parts of this lifecycle and get conflated with it.
 
 - **`pr` (bundled skill)**: creates one pull request generically; it gathers branch
   context and applies Claude Code's own title, body, and attribution. The model and
@@ -165,11 +164,11 @@ or watched.
 - **`/autofix-pr` (built-in command)**: spawns a cloud session that watches the current branch's
   PR and pushes fixes when CI fails or reviewers comment. Reserved for the
   person to run; the model does not invoke it.
-- **`/ship` and `/steward`**: this skill names them and does not route to them while their
+- **`/ship` and `/steward`**: this skill names them but does not route to them while their
   overlap with `create` and `monitor` is undecided; what each is and does is read live ([reference/native-surfaces.md](reference/native-surfaces.md)).
 - **This skill (marketplace plugin).** The whole lifecycle: prep with verified findings, a draft
   under this repository's PR title and body contract, the ready flip after updating the branch from its base,
-  research-gated local monitoring with per-finding classification and replies, and merge.
+  evidence-backed local monitoring with per-finding classification and replies, and merge.
 
 **Routing.** Where no draft discipline, body contract, or later lifecycle step applies: when the
 bundled `pr` skill resolves in this session, prefer it to open a PR from work already committed;

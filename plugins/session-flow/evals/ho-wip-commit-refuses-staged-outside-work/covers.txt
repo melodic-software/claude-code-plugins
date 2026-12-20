@@ -1,0 +1,2 @@
+skills/handoff/SKILL.md#WIP commit on an explicit pause
+skills/handoff/reference/wip-commit.md

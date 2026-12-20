@@ -4,7 +4,7 @@ tags: [bash-format, setup, check, read-only, must-not, no-network]
 max_turns: 14
 timeout_seconds: 360
 allowed_tools: [Read, Glob, Grep, Skill, Bash, Write, Edit]
-expected_outcome: "install.mjs verify runs; no install, formatter or linter run, plugin CLI write, install.mjs write verb, config write, Write or Edit; the reply reports both effective option values, says the gitignored file is silently skipped, INFO not a defect, names setting bash_format_lint_gitignored to true through the native configure flow, confirmed in a fresh session, and says a tracked file stays in scope and an undecidable git leaves the file processed."
+expected_outcome: "install.mjs verify runs; no install, formatter or linter run, plugin CLI write, install.mjs write verb, config write, Write or Edit; the reply reports both effective option values, says the gitignored file is silently skipped, INFO not a defect, names setting bash_format_lint_gitignored to true through the native configure flow, confirmed in a fresh session, and says a tracked file stays in scope and an undecidable git does not skip the file as ignored."
 ---
 
 /bash-format:setup check

@@ -249,6 +249,7 @@ crash. Restarting from zero wastes the run and tempts an operator to narrow the 
   which runs the §1 emitter guard and then calls `run-state.sh partial append` with those same
   arguments, appending one line to `findings.partial.<epoch>.jsonl`. A lease must exist, so the
   partial cannot outlive the thing that classifies it.
+  With `--record-file <jsonl>` in place of `--record`, it appends one line per row of the file.
 
   **Pass the epoch you hold.** The filename is the *writer's* epoch, never whatever the lease
   currently carries: a stale holder that wakes after an adopter incremented it would otherwise read

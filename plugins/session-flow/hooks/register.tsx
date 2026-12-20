@@ -64,7 +64,8 @@ const appendTo = async ($: EngineInterface, path: string, text: string) => {
 }
 const mainCheckout = async ($: EngineInterface, dir: string) => {
   const r = await $.process.run(['git', 'rev-parse', '--path-format=absolute', '--git-common-dir'], { cwd: dir, timeoutMs: 10_000 }).catch(() => undefined)
-  const common = r?.exitCode === 0 ? r.stdout.trim() : ''
+  if (r === undefined || r.exitCode !== 0) return undefined
+  const common = r.stdout.trim()
   return /[\\/]\.git$/.test(common) ? common.replace(/[\\/]\.git$/, '') : dir
 }
 const repoRoot = async ($: EngineInterface, dir: string) => {
@@ -461,14 +462,16 @@ export const register: Register = (on, options) => {
     const result = await next(e)
     if (!e.isInteractive || (await $.env.get('SESSION_FLOW_OBSERVER_ANALYSIS'))) return result
     const env = await $.process.hookEnv()
+    if (!env.CLAUDE_PLUGIN_DATA) return result
     st.dataDir = `${env.CLAUDE_PLUGIN_DATA}/session-flow-observer`
     st.projectDir = env.CLAUDE_PROJECT_DIR || e.cwd
     st.repoDir = await repoRoot($, st.projectDir)
     if (opts.harnessCheck) st.platform = (await $.session.info().catch(() => undefined))?.platform ?? 'unknown'
     st.sid = ''
     await syncSession($)
-    st.mainDir = await mainCheckout($, env.CLAUDE_PROJECT_DIR || e.cwd)
-    st.ledgerDir = `${st.mainDir}/.work/running-retros`
+    const checkout = await mainCheckout($, st.projectDir)
+    st.mainDir = checkout ?? st.projectDir
+    st.ledgerDir = `${checkout === undefined ? `${env.CLAUDE_PLUGIN_DATA}/artifacts` : `${checkout}/.work`}/running-retros`
     if (opts.collisionCheck) {
       st.ghRepo = await originSlug($, st.mainDir)
       await join($)

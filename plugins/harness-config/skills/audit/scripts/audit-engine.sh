@@ -28,8 +28,8 @@ audit-engine.sh — decide every deterministic audit row and emit the result.
 Usage:
   audit-engine.sh [--json | --table] [--out <findings.json>] [--docs-dir <dir>]
                   [--debug-log <file>] [--user-suppressions <file>] [--help]
-  audit-engine.sh anchor --excerpt <text>
-  audit-engine.sh finding-id --check <id> --claim <claim> --site <surface> <anchor> [--site ...]
+  audit-engine.sh anchor --excerpt <text> | --excerpt-file <file>
+  audit-engine.sh finding-id --check <id> --claim <claim> | --claim-file <file> --site <surface> <anchor> [--site ...]
 
   --json        emit the full engine document on stdout (default)
   --table       emit a human-readable summary instead
@@ -42,6 +42,9 @@ Usage:
                 the file the audit_pass_suppressions_file userConfig option names, the
                 suppression record's userConfig layer; empty or an unsubstituted
                 ${user_config.*} placeholder means the option is unset
+  --excerpt-file, --claim-file
+                read the value from a file, so text quoted from an audited file is never
+                typed into a command; line breaks at its end are dropped
 
 Exit: 0 no error-severity finding; 1 at least one; 2 fatal.
 EOF
@@ -85,18 +88,17 @@ sha256_to() {
 ANCHOR_SENTINEL=6e340b9c
 
 anchor_to() {
-  local rest="$2" line norm="" e
-  while :; do
-    line="${rest%%$'\n'*}"
-    while [[ "$line" == *[[:space:]] ]]; do line="${line%[[:space:]]}"; done
+  local line norm="" breaks="" e
+  while IFS= read -r line || [[ -n "$line" ]]; do
     line="${line//[[:space:]]/ }"
     while [[ "$line" == *"  "* ]]; do line="${line//  / }"; done
-    norm+="$line"
-    [[ "$rest" == *$'\n'* ]] || break
-    rest="${rest#*$'\n'}"
-    norm+=$'\n'
-  done
-  while [[ "$norm" == *$'\n' ]]; do norm="${norm%$'\n'}"; done
+    line="${line% }"
+    if [[ -n "$line" ]]; then
+      norm+="$breaks$line"
+      breaks=""
+    fi
+    breaks+=$'\n'
+  done <<<"$2"
   sha256_to e "$norm"
   printf -v "$1" 'e:%s:%s' "${e:0:12}" "$ANCHOR_SENTINEL"
 }
@@ -129,18 +131,22 @@ if [[ "${1:-}" == "anchor" ]]; then
   ex=""
   while [[ $# -gt 0 ]]; do
     case "$1" in
-    --excerpt)
-      ex="$2"
-      shift 2
-      ;;
-    *)
-      echo "ERROR: unknown argument: $1" >&2
-      exit 2
-      ;;
+      --excerpt)
+        ex="$2"
+        shift 2
+        ;;
+      --excerpt-file)
+        ex="$(<"$2")" || exit 2
+        shift 2
+        ;;
+      *)
+        echo "ERROR: unknown argument: $1" >&2
+        exit 2
+        ;;
     esac
   done
   [[ -n "$ex" ]] || {
-    echo "ERROR: --excerpt required" >&2
+    echo "ERROR: --excerpt or --excerpt-file required, and not empty" >&2
     exit 2
   }
   anchor_to ex "$ex"
@@ -154,26 +160,30 @@ if [[ "${1:-}" == "finding-id" ]]; then
   sites=()
   while [[ $# -gt 0 ]]; do
     case "$1" in
-    --check)
-      check="$2"
-      shift 2
-      ;;
-    --claim)
-      claim="$2"
-      shift 2
-      ;;
-    --site)
-      sites+=("$2" "$3")
-      shift 3
-      ;;
-    *)
-      echo "ERROR: unknown argument: $1" >&2
-      exit 2
-      ;;
+      --check)
+        check="$2"
+        shift 2
+        ;;
+      --claim)
+        claim="$2"
+        shift 2
+        ;;
+      --claim-file)
+        claim="$(<"$2")" || exit 2
+        shift 2
+        ;;
+      --site)
+        sites+=("$2" "$3")
+        shift 3
+        ;;
+      *)
+        echo "ERROR: unknown argument: $1" >&2
+        exit 2
+        ;;
     esac
   done
   [[ -n "$check" && -n "$claim" && ${#sites[@]} -ge 2 ]] || {
-    echo "ERROR: --check, --claim and at least one --site are required" >&2
+    echo "ERROR: --check, --claim or --claim-file, and at least one --site are required" >&2
     exit 2
   }
   finding_id_to fid "$check" "$claim" "${sites[@]}"
@@ -188,43 +198,43 @@ DEBUG_LOG_ARG=""
 USER_SUPPRESSIONS_ARG=""
 while [[ $# -gt 0 ]]; do
   case "$1" in
-  -h | --help)
-    usage
-    exit 0
-    ;;
-  --json)
-    MODE=json
-    shift
-    ;;
-  --table)
-    MODE=table
-    shift
-    ;;
-  --out)
-    OUT="${2:-}"
-    [[ -n "$OUT" ]] || {
-      echo "ERROR: --out needs a path" >&2
+    -h | --help)
+      usage
+      exit 0
+      ;;
+    --json)
+      MODE=json
+      shift
+      ;;
+    --table)
+      MODE=table
+      shift
+      ;;
+    --out)
+      OUT="${2:-}"
+      [[ -n "$OUT" ]] || {
+        echo "ERROR: --out needs a path" >&2
+        exit 2
+      }
+      shift 2
+      ;;
+    --docs-dir)
+      DOCS_DIR="${2:-}"
+      shift 2
+      ;;
+    --debug-log)
+      DEBUG_LOG_ARG="${2:-}"
+      shift 2
+      ;;
+    --user-suppressions)
+      USER_SUPPRESSIONS_ARG="${2:-}"
+      shift $(($# > 1 ? 2 : 1))
+      ;;
+    *)
+      echo "ERROR: unknown argument: $1" >&2
+      usage >&2
       exit 2
-    }
-    shift 2
-    ;;
-  --docs-dir)
-    DOCS_DIR="${2:-}"
-    shift 2
-    ;;
-  --debug-log)
-    DEBUG_LOG_ARG="${2:-}"
-    shift 2
-    ;;
-  --user-suppressions)
-    USER_SUPPRESSIONS_ARG="${2:-}"
-    shift $(($# > 1 ? 2 : 1))
-    ;;
-  *)
-    echo "ERROR: unknown argument: $1" >&2
-    usage >&2
-    exit 2
-    ;;
+      ;;
   esac
 done
 
@@ -245,7 +255,7 @@ if [[ ! -r "$RESOLVE_SCOPES_LIB" ]]; then
   echo "ERROR: cannot read $RESOLVE_SCOPES_LIB; the plugin's shared scope-resolution library is missing" >&2
   exit 2
 fi
-# shellcheck source=../../../lib/resolve-scopes.sh
+# shellcheck source=plugins/harness-config/lib/resolve-scopes.sh
 source "$RESOLVE_SCOPES_LIB"
 
 FETCH_DOCS="$PLUGIN_ROOT/scripts/fetch-docs.sh"
@@ -358,16 +368,18 @@ jqf() {
 
 JQ_LF=()
 case "${OSTYPE:-}" in
-msys* | cygwin*) JQ_LF=(-b) ;;
-*) ;;
+  msys* | cygwin*) JQ_LF=(-b) ;;
+  *) ;;
 esac
 ejq() { MSYS2_ARG_CONV_EXCL='*' jq ${JQ_LF[@]+"${JQ_LF[@]}"} "$@" 2>/dev/null; }
+
+network_path() { [[ "$1" == [/\\][/\\]* ]]; }
 
 windows_shim_on_path() {
   local ext
   case "${OSTYPE:-}" in
-  msys* | cygwin*) ;;
-  *) return 1 ;;
+    msys* | cygwin*) ;;
+    *) return 1 ;;
   esac
   for ext in cmd bat exe; do
     command -v "$1.$ext" >/dev/null 2>&1 && return 0
@@ -398,23 +410,23 @@ e_scope() {
 }
 
 case "${SCOPE_STATE[project]}" in
-unreadable)
-  row A settings-readable not-inspectable none "$SURF_SETTINGS" scope-unreadable "present but unreadable (sandbox denyRead or filesystem permissions); no row about this file is decidable" -
-  ;;
-invalid)
-  row A settings-valid-json finding error "$SURF_SETTINGS" invalid-json "settings.json is not valid JSON; every other row about it is undecidable" -
-  ;;
-*) ;;
+  unreadable)
+    row A settings-readable not-inspectable none "$SURF_SETTINGS" scope-unreadable "present but unreadable (sandbox denyRead or filesystem permissions); no row about this file is decidable" -
+    ;;
+  invalid)
+    row A settings-valid-json finding error "$SURF_SETTINGS" invalid-json "settings.json is not valid JSON; every other row about it is undecidable" -
+    ;;
+  *) ;;
 esac
 case "${SCOPE_STATE[local]}" in
-unreadable) row A local-readable not-inspectable none "$SURF_LOCAL" scope-unreadable "present but unreadable; reported as not inspectable, never as clean" - ;;
-invalid) row A local-valid-json finding error "$SURF_LOCAL" invalid-json "settings.local.json is not valid JSON" - ;;
-*) ;;
+  unreadable) row A local-readable not-inspectable none "$SURF_LOCAL" scope-unreadable "present but unreadable; reported as not inspectable, never as clean" - ;;
+  invalid) row A local-valid-json finding error "$SURF_LOCAL" invalid-json "settings.local.json is not valid JSON" - ;;
+  *) ;;
 esac
 case "${SCOPE_STATE[mcp]}" in
-unreadable) row C mcp-readable not-inspectable none "$SURF_MCP" scope-unreadable "present but unreadable" - ;;
-invalid) row C mcp-valid-json finding error "$SURF_MCP" invalid-json ".mcp.json is not valid JSON" - ;;
-*) ;;
+  unreadable) row C mcp-readable not-inspectable none "$SURF_MCP" scope-unreadable "present but unreadable" - ;;
+  invalid) row C mcp-valid-json finding error "$SURF_MCP" invalid-json ".mcp.json is not valid JSON" - ;;
+  *) ;;
 esac
 
 PROJECT_OK=0
@@ -449,10 +461,11 @@ FACT_JQ="$FIELDS_JQ"'
    f(has("disableDeepLinkRegistration")),
    f(when("disableDeepLinkRegistration"; .disableDeepLinkRegistration | tostring))] | fields'
 load_facts() {
-  local file="$1" i=0 name vals=()
+  local file="$1" i=0 name k vals=()
   read_fields vals < <(tr -d '\r' <"$file" | ejq -j "$FACT_JQ")
   for name in "${FACT_NAMES[@]}"; do
-    FACT[$file:$name]="${vals[i]:-}"
+    k="$file:$name"
+    FACT[$k]="${vals[i]:-}"
     i=$((i + 1))
   done
 }
@@ -554,18 +567,18 @@ load_suppression_entries() {
     fi
     SUPPRESSION_ENTRIES+=("$layer$US$source$US$id$US$check$US$claim$US$reason$US$date")
     case "$layer" in
-    team)
-      TEAM_IDS[$id]=1
-      SUPPRESS_REASON[$id]="$reason"
-      SUPPRESS_DATE[$id]="$date"
-      SUPPRESS_LAYER[$id]="$layer"
-      SUPPRESS_SOURCE[$id]="$source"
-      ;;
-    *)
-      if [[ -z "${TEAM_IDS[$id]:-}" ]]; then
-        PERSONAL_ONLY+=("$layer:$id ($check, $claim) personal-only, not applied")
-      fi
-      ;;
+      team)
+        TEAM_IDS[$id]=1
+        SUPPRESS_REASON[$id]="$reason"
+        SUPPRESS_DATE[$id]="$date"
+        SUPPRESS_LAYER[$id]="$layer"
+        SUPPRESS_SOURCE[$id]="$source"
+        ;;
+      *)
+        if [[ -z "${TEAM_IDS[$id]:-}" ]]; then
+          PERSONAL_ONLY+=("$layer:$id ($check, $claim) personal-only, not applied")
+        fi
+        ;;
     esac
   done
 }
@@ -838,21 +851,24 @@ if [[ $PROJECT_OK -eq 1 ]]; then
   if [[ -z "$schema" ]]; then
     row A schema-present finding warning "$SURF_SETTINGS" "missing-key:\$schema" "no \$schema key; editors lose autocomplete and inline validation" '$schema'
   elif [[ "$schema" != "$SCHEMA_URL" ]]; then
-    row A schema-url finding warning "$SURF_SETTINGS" "wrong-value:\$schema" "\$schema is $schema, not $SCHEMA_URL" '$schema'
+    row A schema-url finding warning "$SURF_SETTINGS" "wrong-value:\$schema" "\$schema is not the published schema, $SCHEMA_URL" '$schema'
   else
     row A schema-present ok none "$SURF_SETTINGS" "present:\$schema" "\$schema present and pointing at the published schema" -
   fi
-  if [[ "${FACT[$SETTINGS:has_mcp]:-}" == "true" ]]; then
+  fact_key="$SETTINGS:has_mcp"
+  if [[ "${FACT[$fact_key]:-}" == "true" ]]; then
     row A mcp-in-settings finding error "$SURF_SETTINGS" "misplaced-key:mcpServers" "mcpServers belongs in .mcp.json, not settings.json" /mcpServers
   else
     row A mcp-in-settings ok none "$SURF_SETTINGS" "absent:mcpServers" "no mcpServers key in settings.json" -
   fi
 fi
 if [[ $LOCAL_OK -eq 1 ]]; then
-  if [[ "${FACT[$LOCAL:has_mcp]:-}" == "true" ]]; then
+  fact_key="$LOCAL:has_mcp"
+  if [[ "${FACT[$fact_key]:-}" == "true" ]]; then
     row A mcp-in-local finding error "$SURF_LOCAL" "misplaced-key:mcpServers" "mcpServers belongs in .mcp.json, not settings.local.json" /mcpServers
   fi
-  if [[ "${FACT[$LOCAL:has_hooks]:-}" == "true" ]]; then
+  fact_key="$LOCAL:has_hooks"
+  if [[ "${FACT[$fact_key]:-}" == "true" ]]; then
     row A hooks-in-local finding info "$SURF_LOCAL" "personal-key:hooks" "hooks in settings.local.json are personal, not team configuration" /hooks
   fi
 fi
@@ -967,10 +983,10 @@ cr_match() {
   CR_WHY=""
   [[ "$CR_STATE" == ok && "$k" == "$leaf" ]] || return 1
   case "$surface" in
-  "$SURF_USER") scope=user ;;
-  "$SURF_SETTINGS") scope=project ;;
-  "$SURF_LOCAL") scope=local ;;
-  *) return 1 ;;
+    "$SURF_USER") scope=user ;;
+    "$SURF_SETTINGS") scope=project ;;
+    "$SURF_LOCAL") scope=local ;;
+    *) return 1 ;;
   esac
   has="${BIN_HAS[$leaf]:-}"
   if [[ "$BIN_SEARCH" == "searched" && "$has" == "no" ]]; then
@@ -1167,9 +1183,9 @@ while IFS=$'\t' read -r pkey pstatus ppath; do
       [[ -n "$pat" ]] || continue
       tool="${pat%%(*}"
       case "|$m_matcher|" in
-      *"|$tool|"*) ;;
-      *"*"*) ;;
-      *) continue ;;
+        *"|$tool|"*) ;;
+        *"*"*) ;;
+        *) continue ;;
       esac
       COVERED_BY[$pat]="$pkey $m_hook (levers: ${levers:-none})"
     done < <(jqs -r '.patterns[]?' <<<"$entry")
@@ -1199,10 +1215,10 @@ if [[ -z "$lane_rung" && "$lane_adopted" == "1" ]]; then
   lane_file="$SC_TEAM_YAML_REL"
 fi
 case "$lane_rung" in
-c2-mechanical | c3-autonomous | full-autonomy)
-  UNATTENDED_LANE="$lane_source in the team-tracked $lane_file declares an unattended-push lane"
-  ;;
-*) ;;
+  c2-mechanical | c3-autonomous | full-autonomy)
+    UNATTENDED_LANE="$lane_source in the team-tracked $lane_file declares an unattended-push lane"
+    ;;
+  *) ;;
 esac
 ASK_BLOCKS_LANES="an ask rule prompts even in auto mode and is auto-denied under dontAsk, so it blocks an unattended lane's pushes"
 ASK_AUTO_MODE_ALT="if this repository runs auto-mode or unattended sessions, deny the risky push spellings (the destructive-bash-deny rows) or leave pushes to the auto-mode classifier instead of this ask rule"
@@ -1242,17 +1258,19 @@ if [[ $PROJECT_OK -eq 1 && ${#BASELINE_ORDER[@]} -gt 0 ]]; then
     fi
     row B "baseline-$fam" finding "$sev" "$SURF_SETTINGS" "missing-pattern:$pat" "not in permissions.$target and no coverage manifest names it; narrowings 1 and 2 (a documented exemption or hook convention) are the model's to check$lane_note" "/permissions/$target"
   done
+  fact_key="$SETTINGS:broad_allow"
   while IFS= read -r a; do
     [[ -n "$a" ]] || continue
     case "$a" in
-    "Bash(git *)" | "Bash(git:*)")
-      row B broad-allow finding warning "$SURF_SETTINGS" "broad-allow:$a" "a blanket git allow; split it into the operations the workflow needs" /permissions/allow
-      ;;
-    *) ;;
+      "Bash(git *)" | "Bash(git:*)")
+        row B broad-allow finding warning "$SURF_SETTINGS" "broad-allow:$a" "a blanket git allow; split it into the operations the workflow needs" /permissions/allow
+        ;;
+      *) ;;
     esac
-  done <<<"${FACT[$SETTINGS:broad_allow]:-}"
+  done <<<"${FACT[$fact_key]:-}"
   for want in "git commit" "git fetch" "git stash"; do
-    if [[ "${FACT[$SETTINGS:allow_${want#git }]:-}" == "true" ]]; then
+    fact_key="$SETTINGS:allow_${want#git }"
+    if [[ "${FACT[$fact_key]:-}" == "true" ]]; then
       row B allow-completeness ok none "$SURF_SETTINGS" "present-allow:$want" "an allow rule for $want exists" -
     else
       row B allow-completeness finding info "$SURF_SETTINGS" "missing-allow:$want" "no allow rule for $want; under auto mode the classifier decides it, so this is a convenience, never a gap" /permissions/allow
@@ -1260,7 +1278,8 @@ if [[ $PROJECT_OK -eq 1 && ${#BASELINE_ORDER[@]} -gt 0 ]]; then
   done
 fi
 if [[ $LOCAL_OK -eq 1 ]]; then
-  local_deny="${FACT[$LOCAL:local_deny]:-}"
+  fact_key="$LOCAL:local_deny"
+  local_deny="${FACT[$fact_key]:-}"
   if [[ "${local_deny:-0}" != "0" ]]; then
     row B deny-in-local finding error "$SURF_LOCAL" "misplaced-rules:permissions.deny" "$local_deny deny rule(s) in settings.local.json, where they are ignored; move them to settings.json" /permissions/deny
   else
@@ -1279,23 +1298,25 @@ if [[ $MCP_OK -eq 1 ]]; then
       cmd="$(jqf "$MCP" -r --arg s "$srv" '.mcpServers[$s].command // empty')"
       if [[ -z "$cmd" ]]; then
         row C server-command finding error "$SURF_MCP" "missing-command:$srv" "stdio server $srv declares no command" "/mcpServers/$srv/command"
+      elif network_path "$cmd"; then
+        row C server-command skip none "$SURF_MCP" "network-path:$srv" "the command $srv declares is a network path, so this engine did not check that it exists" -
       elif [[ "$cmd" == /* || "$cmd" == ./* || "$cmd" == ../* ]]; then
         if [[ -f "$cmd" || -f "$PROJECT_ROOT/$cmd" ]]; then
-          row C server-command ok none "$SURF_MCP" "command-resolves:$srv" "$cmd exists" -
+          row C server-command ok none "$SURF_MCP" "command-resolves:$srv" "the command $srv declares exists" -
         else
-          row C server-command finding error "$SURF_MCP" "command-missing:$srv" "$cmd does not exist" "/mcpServers/$srv/command"
+          row C server-command finding error "$SURF_MCP" "command-missing:$srv" "the command $srv declares does not exist" "/mcpServers/$srv/command"
         fi
       elif command -v "$cmd" >/dev/null 2>&1 || windows_shim_on_path "$cmd"; then
-        row C server-command ok none "$SURF_MCP" "command-resolves:$srv" "$cmd is on PATH" -
+        row C server-command ok none "$SURF_MCP" "command-resolves:$srv" "the command $srv declares is on PATH" -
       else
-        row C server-command finding error "$SURF_MCP" "command-missing:$srv" "$cmd is not on PATH here" "/mcpServers/$srv/command"
+        row C server-command finding error "$SURF_MCP" "command-missing:$srv" "the command $srv declares is not on PATH here" "/mcpServers/$srv/command"
       fi
     else
       url="$(jqf "$MCP" -r --arg s "$srv" '.mcpServers[$s].url // empty')"
       if [[ "$url" =~ ^https?://[^[:space:]]+$ ]]; then
-        row C server-url ok none "$SURF_MCP" "url-wellformed:$srv" "$url" -
+        row C server-url ok none "$SURF_MCP" "url-wellformed:$srv" "$srv declares a well-formed http(s) URL" -
       else
-        row C server-url finding warning "$SURF_MCP" "url-malformed:$srv" "${url:-<no url>} is not a well-formed http(s) URL" "/mcpServers/$srv/url"
+        row C server-url finding warning "$SURF_MCP" "url-malformed:$srv" "$srv declares $([[ -n "$url" ]] && echo "a url that is not a well-formed http(s) URL" || echo "no url")" "/mcpServers/$srv/url"
       fi
     fi
     bare="$(jqf "$MCP" -r --arg s "$srv" '(.mcpServers[$s].env // {}) | to_entries[] | select(.value | tostring | test("\\$[A-Za-z_]")) | .key')"
@@ -1340,7 +1361,7 @@ resolve_hook_path() {
         [[ $depth -eq 0 && $bt -eq 0 ]] || tok+="$c"
         continue
       fi
-      if [[ -z "$q" && ( "$c" == '"' || "$c" == "'" ) ]]; then
+      if [[ -z "$q" && ("$c" == '"' || "$c" == "'") ]]; then
         q="$c"
         [[ $depth -eq 0 && $bt -eq 0 ]] || tok+="$c"
         continue
@@ -1366,7 +1387,7 @@ resolve_hook_path() {
           q=""
         fi
       fi
-      if [[ -z "$q" && $depth -eq 0 && $bt -eq 0 && ( -z "$c" || "$c" == [[:space:]] ) ]]; then
+      if [[ -z "$q" && $depth -eq 0 && $bt -eq 0 && (-z "$c" || "$c" == [[:space:]]) ]]; then
         [[ -n "$tok" ]] || continue
         [[ "$tok" =~ $ASSIGN_RE ]] || break
         HOOK_ASSIGNED=1
@@ -1467,19 +1488,23 @@ while IFS=$'\t' read -r src event matcher cmd timeout htype hif hargs; do
     row D hook-path skip none "$surface" "shell-assignment:$event:$cmd_ref" "the command opens with a shell variable assignment, not a path; this engine does not path-check it" -
     continue
   fi
+  if network_path "$first"; then
+    row D hook-path skip none "$surface" "network-path:$event:$cmd_ref" "the command's program is a network path, so this engine did not check that it exists" -
+    continue
+  fi
   case "$first" in
-  */*)
-    if [[ "$first" == *'$'* ]]; then
-      row D hook-path skip none "$surface" "unexpanded-placeholder:$cmd_ref" "first token still carries a placeholder this engine cannot expand; the model resolves it" -
-    elif [[ ! -e "$first" ]]; then
-      row D hook-path finding error "$surface" "hook-path-missing:$event:$cmd_ref" "$first_shown does not exist" "$event/$matcher/$cmd"
-    elif [[ ! -r "$first" ]]; then
-      row D hook-path finding error "$surface" "hook-path-unreadable:$event:$cmd_ref" "$first_shown is not readable" "$event/$matcher/$cmd"
-    else
-      row D hook-path ok none "$surface" "hook-path-resolves:$event:$cmd_ref" "$first_shown exists and is readable" -
-    fi
-    ;;
-  *) ;;
+    */*)
+      if [[ "$first" == *'$'* ]]; then
+        row D hook-path skip none "$surface" "unexpanded-placeholder:$cmd_ref" "first token still carries a placeholder this engine cannot expand; the model resolves it" -
+      elif [[ ! -e "$first" ]]; then
+        row D hook-path finding error "$surface" "hook-path-missing:$event:$cmd_ref" "$first_shown does not exist" "$event/$matcher/$cmd"
+      elif [[ ! -r "$first" ]]; then
+        row D hook-path finding error "$surface" "hook-path-unreadable:$event:$cmd_ref" "$first_shown is not readable" "$event/$matcher/$cmd"
+      else
+        row D hook-path ok none "$surface" "hook-path-resolves:$event:$cmd_ref" "$first_shown exists and is readable" -
+      fi
+      ;;
+    *) ;;
   esac
 done <<<"$INV_HOOKS"
 
@@ -1519,24 +1544,24 @@ declare -A SURF_BY_SCOPE=([project]="$SURF_SETTINGS" [local]="$SURF_LOCAL" [user
 MANAGED_SCOPE="${INV_F[4]:-}"
 for key in prependPlugins appendPlugins disableSideloadFlags allowManagedModsOnly allowModsToOverrideDenyRules; do
   case "$key" in
-  prependPlugins | appendPlugins)
-    honored="managed user"
-    [[ "$MANAGED_SCOPE" == true ]] && honored="managed"
-    meaning="orders the organization's mods around users' mods; user scope counts only on a machine with no managed settings, for a user not signed in with a Team or Enterprise plan"
-    ;;
-  disableSideloadFlags)
-    honored="managed"
-    meaning="when true, rejects --plugin-dir, --plugin-url, --agents and --mcp-config at startup, so no mod loads from a directory"
-    ;;
-  allowManagedModsOnly)
-    honored="managed"
-    meaning="a built-in guard option under pluginConfigs[\"cc-plugin-sec-default@builtin\"].options; when true, only the organization's mods and built-in mods load; users' settings hooks keep running"
-    ;;
-  allowModsToOverrideDenyRules)
-    honored="managed"
-    meaning="a built-in guard option; when true, a user's mod may approve a tool call a deny rule refuses, so permissions.deny is no longer the last word"
-    ;;
-  *) ;;
+    prependPlugins | appendPlugins)
+      honored="managed user"
+      [[ "$MANAGED_SCOPE" == true ]] && honored="managed"
+      meaning="orders the organization's mods around users' mods; user scope counts only on a machine with no managed settings, for a user not signed in with a Team or Enterprise plan"
+      ;;
+    disableSideloadFlags)
+      honored="managed"
+      meaning="when true, rejects --plugin-dir, --plugin-url, --agents and --mcp-config at startup, so no mod loads from a directory"
+      ;;
+    allowManagedModsOnly)
+      honored="managed"
+      meaning="a built-in guard option under pluginConfigs[\"cc-plugin-sec-default@builtin\"].options; when true, only the organization's mods and built-in mods load; users' settings hooks keep running"
+      ;;
+    allowModsToOverrideDenyRules)
+      honored="managed"
+      meaning="a built-in guard option; when true, a user's mod may approve a tool call a deny rule refuses, so permissions.deny is no longer the last word"
+      ;;
+    *) ;;
   esac
   set_rows="${INV_MOD[$key]}"
   if [[ -z "$set_rows" ]]; then
@@ -1553,9 +1578,9 @@ for key in prependPlugins appendPlugins disableSideloadFlags allowManagedModsOnl
   done <<<"$set_rows"
 done
 case "$INVENTORY_STATE" in
-complete) row D hook-inventory ok none "settings" "inventory:complete" "every enabled plugin resolved and every hook source parsed" - ;;
-partial) row D hook-inventory skip none "settings" "inventory:partial" "some plugin or hook config could not be read; families those could cover stay conditional" - ;;
-*) row D hook-inventory skip none "settings" "inventory:none" "no hook inventory was taken" - ;;
+  complete) row D hook-inventory ok none "settings" "inventory:complete" "every enabled plugin resolved and every hook source parsed" - ;;
+  partial) row D hook-inventory skip none "settings" "inventory:partial" "some plugin or hook config could not be read; families those could cover stay conditional" - ;;
+  *) row D hook-inventory skip none "settings" "inventory:none" "no hook inventory was taken" - ;;
 esac
 while IFS=$'\t' read -r mk count example_loaded example_cached; do
   [[ -n "$mk" ]] || continue
@@ -1950,7 +1975,8 @@ documented_value() {
   fi
 }
 
-MC="${PAGE_FILE[model-config]:-}"
+mc_key="model-config"
+MC="${PAGE_FILE[$mc_key]:-}"
 MC_CHAINS=""
 [[ -n "$MC" ]] && MC_CHAINS="$(awk '
   /^[[:space:]]*```/ { fence = !fence; next }
@@ -1973,27 +1999,33 @@ fallback_cap() {
   t="${t,,}"
   [[ "$t" =~ (at\ most|up\ to|no\ more\ than|caps\ chains\ at)\ ([0-9]+|one|two|three|four|five|six|seven|eight|nine|ten)(\ [a-z]+){0,2}\ models ]] || return 0
   case "${BASH_REMATCH[2]}" in
-  one) echo 1 ;; two) echo 2 ;; three) echo 3 ;; four) echo 4 ;; five) echo 5 ;;
-  six) echo 6 ;; seven) echo 7 ;; eight) echo 8 ;; nine) echo 9 ;; ten) echo 10 ;;
-  *) echo "${BASH_REMATCH[2]}" ;;
+    one) echo 1 ;; two) echo 2 ;; three) echo 3 ;; four) echo 4 ;; five) echo 5 ;;
+    six) echo 6 ;; seven) echo 7 ;; eight) echo 8 ;; nine) echo 9 ;; ten) echo 10 ;;
+    *) echo "${BASH_REMATCH[2]}" ;;
   esac
 }
 
 check_h() {
   local file="$1" surface="$2"
-  local raw dedup cap mix enforce avail_len req policy key
+  local raw dedup cap mix enforce avail_len req policy key k k2
   for policy in has_denied=deniedModels has_match=availableModelsMatch; do
     key="${policy#*=}"
-    if [[ "${FACT[$file:${policy%%=*}]:-}" == "true" ]]; then
+    k="$file:${policy%%=*}"
+    if [[ "${FACT[$k]:-}" == "true" ]]; then
       row H managed-only-model-policy finding warning "$surface" "$key-outside-managed" "$key is set outside managed settings, where Claude Code ignores it, so this model policy is not in force" "/$key"
     fi
   done
-  if [[ "${FACT[$file:has_effort]:-}" == "true" ]]; then
-    documented_value H effort-level effortLevel "${FACT[$file:effort]:-}" "$surface"
+  k="$file:has_effort"
+  if [[ "${FACT[$k]:-}" == "true" ]]; then
+    k2="$file:effort"
+    documented_value H effort-level effortLevel "${FACT[$k2]:-}" "$surface"
   fi
-  if [[ "${FACT[$file:has_fallback]:-}" == "true" ]]; then
-    raw="${FACT[$file:fb_raw]:-}"
-    dedup="${FACT[$file:fb_dedup]:-}"
+  k="$file:has_fallback"
+  if [[ "${FACT[$k]:-}" == "true" ]]; then
+    k="$file:fb_raw"
+    raw="${FACT[$k]:-}"
+    k="$file:fb_dedup"
+    dedup="${FACT[$k]:-}"
     cap="$(fallback_cap)"
     if [[ -n "$MC_UNREAD_WHY" ]]; then
       row H fallback-chain not-inspectable none "$surface" "fallbackModel-cap" "$MC_UNREAD_WHY; how many fallback models the chain keeps is not known" -
@@ -2008,16 +2040,20 @@ check_h() {
       fi
     fi
   fi
-  if [[ "${FACT[$file:has_avail]:-}" == "true" ]]; then
-    mix="${FACT[$file:avail_mix]:-}"
+  k="$file:has_avail"
+  if [[ "${FACT[$k]:-}" == "true" ]]; then
+    k="$file:avail_mix"
+    mix="${FACT[$k]:-}"
     if [[ -n "$mix" ]]; then
       row H available-models finding warning "$surface" "availableModels-wildcard-mix:$mix" "a family wildcard ($mix) sits beside a specific model of the same family; the specific entry disables the wildcard" /availableModels
     fi
-    avail_len="${FACT[$file:avail_len]:-}"
+    k="$file:avail_len"
+    avail_len="${FACT[$k]:-}"
   else
     avail_len=0
   fi
-  enforce="${FACT[$file:enforce]:-}"
+  k="$file:enforce"
+  enforce="${FACT[$k]:-}"
   if [[ "$enforce" == "true" && "${avail_len:-0}" -eq 0 ]]; then
     req="${SR_REQUIRES[enforceAvailableModels]:-}"
     if [[ -z "$SR" ]]; then
@@ -2038,9 +2074,11 @@ check_h() {
 progress I "deep-link registration"
 
 check_i() {
-  local file="$1" surface="$2"
-  if [[ "${FACT[$file:has_deep]:-}" == "true" ]]; then
-    documented_value I deep-link-value disableDeepLinkRegistration "${FACT[$file:deep]:-}" "$surface"
+  local file="$1" surface="$2" k k2
+  k="$file:has_deep"
+  if [[ "${FACT[$k]:-}" == "true" ]]; then
+    k2="$file:deep"
+    documented_value I deep-link-value disableDeepLinkRegistration "${FACT[$k2]:-}" "$surface"
   fi
 }
 [[ $PROJECT_OK -eq 1 ]] && check_i "$SETTINGS" "$SURF_SETTINGS"
@@ -2124,7 +2162,7 @@ if [[ ${#REC[@]} -gt 0 ]]; then
            + (if .kind == "row" then {} else {anchor, finding_id} end)
            + (if .kind == "suppressed" then {suppressed: {reason, date, layer, source}} else {} end)),
           finding: (if .kind == "finding" then
-            {finding_id, identity: {check, claim, sites: [{surface, "anchor/v1": .anchor}]}, severity, category, detail,
+            {record: "finding", finding_id, identity: {check, claim, sites: [{surface, "anchor/v1": .anchor}]}, severity, category, detail,
              lane: "harness-config/audit", tier: "derived"} else null end)}] as $all
     | [$all[].row], [$all[] | .finding | select(. != null)], [$all[] | select(.kind == "suppressed") | .row]')
 fi
@@ -2164,12 +2202,15 @@ if [[ -n "$OUT" ]]; then
       '. as [$f,$s] | {schemaVersion:1,producer:"harness-config/audit-engine/1",target:$root,lane:"harness-config/audit",findings:$f,suppressed:$s}' >"$OUT"
 fi
 
+JQ_PRINTABLE='def printable: . as $s | [range(0; length; 500) as $i | $s[$i:$i + 500] | gsub("[\\p{Cc}\\p{Cf}]"; "?")] | add // "";
+'
 if [[ "$MODE" == "json" ]]; then
   jq '.' <<<"$DOC"
 else
+  DOC="$(jq "$JQ_PRINTABLE"'walk(if type == "string" then printable else . end)' <<<"$DOC")"
   echo "Audit engine"
   echo "============"
-  echo "Project root: $PROJECT_ROOT"
+  jq -r '"Project root: \(.project_root)"' <<<"$DOC"
   jq -r '.scopes[] | "  \(.label): \(.state) (\(.path))"' <<<"$DOC"
   jq -r '.claude_version | "Claude Code: \(.version // "unreadable") (\(.state); --version printed \"\(.raw)\")"' <<<"$DOC"
   echo "Docs read this run:"
@@ -2194,7 +2235,7 @@ else
   jq -r '.rows[] | select(.status=="skip" or .status=="not-inspectable") | "  \(.category) \(.check | sub("^harness-config/audit/"; "")): \(.detail)"' <<<"$DOC"
   echo
   jq -r '.skill_listing | if .measured then "Skill listing: measured from \(.log); overflow=\(.overflow)" else "Skill listing: not measured" end' <<<"$DOC"
-  [[ -n "$OUT" ]] && echo "Findings written to: $OUT"
+  [[ -n "$OUT" ]] && jq -rn --arg out "$OUT" "$JQ_PRINTABLE"'"Findings written to: \($out | printable)"'
 fi
 
 [[ $ERROR_COUNT -eq 0 ]] && exit 0

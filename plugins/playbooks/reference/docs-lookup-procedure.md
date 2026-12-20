@@ -20,13 +20,18 @@ directory and what you write into the cache stay what this procedure sets.
 
 ```bash
 out="$(mktemp -d)"
-printf '%s\n' "$out"
 bash "<scripts>/fetch-docs.sh" --cache --profile <profile> --out "$out" <slug-or-url>
+cat "$out/manifest.json"
+jq -e 'any(.pages[]; .state == "read" and .cache_key == null)' "$out/manifest.json" && printf 'kept: %s\n' "$out" || rm -rf "$out"
 ```
+
+Run the block as one Bash call, unchanged: it prints the manifest and removes `$out` in the same
+call, since every later step reads the cache by `<ref>`. It keeps `$out` and prints
+`kept: <path>` only when a read page was not cached, because that page's file is the only copy.
 
 - `<profile>`: `anthropic` for a code.claude.com docs page (a slug such as `hooks` or its URL),
   `platform` for a platform.claude.com page, `generic` for any other https URL.
-- Read `"$out/manifest.json"`, one record per page. Only `state: read` means the page arrived
+- Read the printed manifest, one record per page. Only `state: read` means the page arrived
   whole; an `unread` page has a `reason` and no file, and you report it unread, never answer from
   memory in its place.
 - Record `url`, `validated`, `age_seconds`, `format` and `cache_key` for your answer's
@@ -45,11 +50,11 @@ bash "<scripts>/fetch-docs.sh" --cache --profile <profile> --out "$out" <slug-or
   again.
 - A record with `quarantined: true` has its summaries and notes withheld; read the page itself.
 - `cache_key` null (the record's `cache_error` says why) means nothing was cached: work from the
-  page file with `map --file` and `slice --file` below, and skip summaries and notes.
-- `$out` is yours to remove: when the lookup ends, at whatever step it stops, run
-  `rm -rf <out>` with the literal path step 1 printed (a later Bash call does not keep `$out`).
-  The cache keeps the page, so nothing a later step reads by `<ref>` is lost. If the permission
-  rules refuse the removal, say so and go on.
+  page file under the `kept:` path with `map --file` and `slice --file` below, and skip summaries
+  and notes.
+- A `kept:` path is yours to remove: when the lookup ends, at whatever step it stops, run
+  `rm -rf <out>` with that literal path (a later Bash call does not keep `$out`). If the
+  permission rules refuse the removal, name the path in your answer as left behind.
 
 ## 2. Read the page or its map
 

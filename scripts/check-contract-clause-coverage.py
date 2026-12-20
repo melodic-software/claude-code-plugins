@@ -332,14 +332,20 @@ def _missing_qualifiers(clause: Clause, spans: list[Span]):
                 yield span, qualifier
 
 
+@dataclass(frozen=True)
+class DocumentContext:
+    path: str
+    text: str
+    lines: list[str]
+    all_spans: list[Span]
+
+
 def check_clause(
     clause: Clause,
-    path: str,
-    text: str,
-    lines: list[str],
-    all_spans: list[Span],
+    doc: DocumentContext,
     report: Report,
 ) -> None:
+    path, text, lines, all_spans = doc.path, doc.text, doc.lines, doc.all_spans
     spans = [s for s in all_spans if s.clause_id == clause.id]
 
     if path == clause.canonical:
@@ -446,8 +452,11 @@ def run(root: Path, registry_path: Path, excludes: tuple[str, ...]) -> Report:
         lines = text.splitlines()
         flat_text, _ = flatten(list(enumerate(lines, start=1)))
         all_spans = collect_spans(path, lines, known)
+        doc = DocumentContext(
+            path=path, text=flat_text, lines=lines, all_spans=all_spans
+        )
         for clause in clauses:
-            check_clause(clause, path, flat_text, lines, all_spans, report)
+            check_clause(clause, doc, report)
 
     return report
 

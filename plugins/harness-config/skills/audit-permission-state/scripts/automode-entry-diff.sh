@@ -51,7 +51,7 @@ if [[ ! -r "$PATTERNS_LIB" ]]; then
   echo "ERROR: cannot read $PATTERNS_LIB — the shared drop vocabulary is missing, so the drop set cannot be classified" >&2
   exit 2
 fi
-# shellcheck source=../../../lib/permission-patterns.sh
+# shellcheck source=plugins/harness-config/lib/permission-patterns.sh
 source "$PATTERNS_LIB"
 
 if [[ -t 0 ]]; then

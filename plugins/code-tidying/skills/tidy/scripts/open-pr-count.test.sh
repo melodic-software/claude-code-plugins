@@ -5,8 +5,8 @@ export GIT_CONFIG_GLOBAL="${GIT_CONFIG_GLOBAL:-/dev/null}" GIT_CONFIG_NOSYSTEM=1
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 SCRIPT="$SCRIPT_DIR/open-pr-count.sh"
-# shellcheck source=../../../lib/gh-seam-test-helpers.sh
-source "$SCRIPT_DIR/../../../lib/gh-seam-test-helpers.sh"
+# shellcheck source=plugins/code-tidying/lib/gh-seam-test-helpers.sh
+source "${SCRIPT_DIR%/*/*/*}/lib/gh-seam-test-helpers.sh"
 TEST_TMPDIR="$(mktemp -d)"
 trap 'rm -rf "$TEST_TMPDIR"' EXIT
 
@@ -96,7 +96,7 @@ run_at() {
 }
 
 repo="$(new_repo set2 docs/conventions)"
-printf 'upkeep_max_open: 2\n' >"$repo/docs/conventions/code-tidying.yaml"
+printf 'tidy_max_open: 2\n' >"$repo/docs/conventions/code-tidying.yaml"
 out="$(run_at "$repo" count2)"
 assert_contains "setting 2, 2 open: throttled" "$out" "Throttle active: yes"
 assert_contains "setting 2 names the team layer" "$out" "Throttle limit: 2, team"
@@ -111,17 +111,28 @@ out="$(run_at "$repo" count2)"
 assert_contains "no file, 2 open: not throttled" "$out" "Throttle active: no"
 
 repo="$(new_repo invalid docs/conventions)"
-printf 'upkeep_max_open: 0\n' >"$repo/docs/conventions/code-tidying.yaml"
+printf 'tidy_max_open: 0\n' >"$repo/docs/conventions/code-tidying.yaml"
 out="$(run_at "$repo" count2)"
 assert_contains "invalid value falls to the default" "$out" "Throttle active: no"
-assert_contains "invalid value is named" "$out" "docs/conventions/code-tidying.yaml upkeep_max_open: 0 is not valid"
+assert_contains "invalid value is named" "$out" "docs/conventions/code-tidying.yaml tidy_max_open: 0 is not valid"
 
 repo="$(new_repo bound team/rules)"
 # shellcheck disable=SC2016 # literal backticks: the pointer line's grammar.
 printf '<!-- BEGIN GENERATED: convention-home -->\nConventions live in `team/rules`.\n<!-- END GENERATED: convention-home -->\n' >"$repo/AGENTS.md"
-printf 'upkeep_max_open: 1\n' >"$repo/team/rules/code-tidying.yaml"
+printf 'tidy_max_open: 1\n' >"$repo/team/rules/code-tidying.yaml"
 out="$(run_at "$repo" count1)"
 assert_contains "the bound home is read" "$out" "Throttle active: yes"
+
+repo="$(new_repo retired docs/conventions)"
+printf 'upkeep_max_open: 1\n' >"$repo/docs/conventions/code-tidying.yaml"
+out="$(run_at "$repo" count2)"
+assert_contains "retired upkeep_max_open is ignored (falls to default)" "$out" "Throttle limit: 3, default"
+assert_contains "retired upkeep_max_open does not throttle at 2" "$out" "Throttle active: no"
+
+tidy_out=$(bash "$SCRIPT_DIR/tidy-setting.sh" upkeep_max_open 2>&1)
+rc=$?
+assert_exit "tidy-setting.sh rejects retired upkeep_max_open" 2 "$rc"
+assert_contains "tidy-setting.sh usage names tidy_max_open" "$tidy_out" "tidy-setting: usage: tidy-setting.sh tidy_max_open"
 
 if [[ "$FAILED" -eq 0 ]]; then
   printf '\nAll %d checks passed.\n' "$CASE_NUM"

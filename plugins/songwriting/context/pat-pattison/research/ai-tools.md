@@ -33,7 +33,8 @@ External tools come in to verify, expand, or fill specific gaps.
 ## Datamuse: vocabulary breadth + verification
 
 `scripts/datamuse.sh` is a bash + curl + jq wrapper around
-<https://api.datamuse.com/words>. Free, no auth, no key.
+<https://api.datamuse.com/words>. Datamuse requires an API key in every request from
+2027-02-01; the script reads it from `DATAMUSE_API_KEY` (see the plugin README's Configuration).
 
 **Where Datamuse shines:**
 
@@ -79,6 +80,16 @@ LIMIT=50 bash "${CLAUDE_PLUGIN_ROOT}/context/pat-pattison/scripts/datamuse.sh" n
 ```
 
 Output is TSV: `word\tscore\tnumSyllables\ttags`. Higher score = stronger match.
+
+### When Datamuse is unavailable
+
+Exit 3 means the API key is missing once Datamuse requires one, or is malformed. Exit 4 means the
+request failed (`curl` or `jq` missing, a transport or HTTP error, or an unparsable reply). Either
+way the script prints one line to stderr and nothing to stdout. Datamuse never blocks the work:
+
+- **Syllable counts:** count by hand and label each count `hand count (datamuse exit <code>: <stderr line>)`.
+- **Breadth, family, semantic field:** continue with internal generation and name the gap the same
+  way, `datamuse unavailable (exit <code>: <stderr line>)`.
 
 ### Worked example: supplementing internal generation
 

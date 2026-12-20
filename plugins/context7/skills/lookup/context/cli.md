@@ -136,6 +136,8 @@ MSYS_NO_PATHCONV=1 ctx7 docs /reactjs/react.dev "hooks" | sed 's/\x1b\[[0-9;]*m/
 # Dump to disk (keeps context clean; echo the path in the same call — the docs
 # output is redirected, so the path is the only thing the next Read can go on)
 OUT=$(mktemp "${TMPDIR:-/tmp}/ctx7-XXXXXX"); echo "$OUT"; MSYS_NO_PATHCONV=1 ctx7 docs /vercel/next.js "app router" > "$OUT"
+# Then Read it, and remove it by the printed path once read: rm -f <that path>.
+# The file is yours: remove it even when the lookup stops early.
 
 # Extract library IDs from a search
 ctx7 library react "hooks" --json | jq -r '.[0].id'

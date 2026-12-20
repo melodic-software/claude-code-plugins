@@ -264,8 +264,10 @@ out="$(cd "$same_skill_anchor_repo" && bash "$SCRIPT" 2>/dev/null)"
 assert_exit "same-skill anchors → exit 0" 0 "$?"
 assert_silent "same-skill anchors emit nothing" "$out"
 
+_up3="$(printf '%0.s../' {1..3})"
+_up4="$(printf '%0.s../' {1..4})"
 dotdot_skills_repo="$(fixture_repo "plugins/harness-config/skills/audit/SKILL.md" \
-  "see ../../../../harness-memory/skills/audit/reference/criteria.md")"
+  "see ${_up4}harness-memory/skills/audit/reference/criteria.md")"
 mkdir -p "$dotdot_skills_repo/.claude/rules"
 printf 'clean\n' >"$dotdot_skills_repo/.claude/rules/clean.md"
 out="$(cd "$dotdot_skills_repo" && bash "$SCRIPT" 2>/dev/null)"
@@ -381,14 +383,14 @@ assert_exit "raw URL scripts/ cite → exit 1" 1 "$?"
 assert_contains "raw URL scripts/ cite emitted" "$out" "plugins/beta/skills/foo/scripts/"
 
 dotdot_cross_repo="$(fixture_repo "plugins/alpha/skills/a/SKILL.md" \
-  "see ../../../beta/skills/foo/SKILL.md and ../../../beta/skills/foo/scripts/run.sh")"
+  "see ${_up3}beta/skills/foo/SKILL.md and ${_up3}beta/skills/foo/scripts/run.sh")"
 out="$(cd "$dotdot_cross_repo" && bash "$SCRIPT" 2>/dev/null)"
 assert_exit "../ cross-plugin SKILL.md and scripts/ cites → exit 1" 1 "$?"
-assert_contains "../ cross-plugin SKILL.md cite emitted" "$out" "../../../beta/skills/foo/SKILL.md"
+assert_contains "../ cross-plugin SKILL.md cite emitted" "$out" "${_up3}beta/skills/foo/SKILL.md"
 assert_contains "../ cross-plugin scripts/ cite emitted" "$out" "skills/foo/scripts/"
 
 dotdot_same_repo="$(fixture_repo "plugins/alpha/skills/a/SKILL.md" \
-  "see ../../../alpha/skills/foo/SKILL.md and ../../../alpha/skills/foo/scripts/run.sh")"
+  "see ${_up3}alpha/skills/foo/SKILL.md and ${_up3}alpha/skills/foo/scripts/run.sh")"
 out="$(cd "$dotdot_same_repo" && bash "$SCRIPT" 2>/dev/null)"
 assert_exit "../ same-plugin SKILL.md and scripts/ cites → exit 0" 0 "$?"
 assert_silent "../ same-plugin cites emit nothing" "$out"
@@ -447,10 +449,10 @@ out="$(cd "$noreason_repo" && bash "$SCRIPT" --allowlist missing.tsv 2>&1)"
 assert_exit "missing --allowlist file → exit 2" 2 "$?"
 
 dotdot_plugins_repo="$(fixture_repo "plugins/alpha/skills/a/SKILL.md" \
-  "see ../../../../plugins/beta/skills/foo/SKILL.md")"
+  "see ${_up4}plugins/beta/skills/foo/SKILL.md")"
 out="$(cd "$dotdot_plugins_repo" && bash "$SCRIPT" 2>/dev/null)"
 assert_exit "../plugins/ cross-plugin SKILL.md cite → exit 1" 1 "$?"
-assert_contains "../plugins/ cite emitted once" "$out" "../../../../plugins/beta/skills/foo/SKILL.md"
+assert_contains "../plugins/ cite emitted once" "$out" "${_up4}plugins/beta/skills/foo/SKILL.md"
 
 dot_id_repo="$(fixture_repo "docs/guide.md" "Enable foo@acme-market.")"
 mkdir -p "$dot_id_repo/.claude-plugin"

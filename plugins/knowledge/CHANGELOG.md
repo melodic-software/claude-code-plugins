@@ -4,6 +4,47 @@ All notable changes to the `knowledge` plugin are recorded here. The `version` i
 `.claude-plugin/plugin.json` is the delivery vehicle. A consumer receives a change
 only after that version increases.
 
+## [3.8.7] - 2026-12-19
+
+### Changed
+
+- Shared `html2md.py`, `yaml-subset.mjs`, `setup-apply.mjs`, `media_captions.py` synced to escape raw invisible Unicode codepoints; no functional change.
+
+- **chore(deps-dev): bump @types/node from 26.6.11 to 26.6.12 in /plugins/knowledge/skills/video-digest/extraction in the npm-minor-patch group across 1 directory** (#22413).
+  - `@types/node` 26.6.11→26.6.12
+
+## [3.8.6] - 2026-12-19
+
+### Fixed
+
+- The shared prerequisites checker no longer lets a check install Python by default. It sets `PYTHON_MANAGER_AUTOMATIC_INSTALL=false` for every tool it probes, so on Windows the Python install manager does not download a runtime when a check starts `python3`. A settings file or policy that turns automatic install on still applies.
+
+- `docs-lookup-procedure`: the fetch step removes its output directory in the same call unless a read page was not cached, so fetch directories no longer pile up in temp.
+
+## [3.8.5] - 2026-12-16
+
+### Changed
+
+- Skill wording: bare "never" and "do not" lines now state the positive rule with its scope, so the model reads the exception the rule meant rather than an absolute ban, without loosening any rule.
+
+## [3.8.4] - 2026-12-16
+
+### Changed
+
+- **`docpage-digest`: the Anthropic docs queue drops the ten prompting pages already digested.** The eight per-model prompting guides and the general and Sonnet 5.5 migration guides leave the best-practices links list, whose intro now covers only pages not yet digested; the Haiku 5.5 release-notes entry points to the profile's thinking-off ruling.
+
+## [3.8.3] - 2026-12-16
+
+### Changed
+
+- **`docpage-digest`: the Anthropic docs profile records two more graduation rules and one tag ruling.** Harness-facing artifacts follow Claude Code's thinking-off section over the Haiku 5.5 pages, whose thinking-off rows stay `api-only`; the Mythos models are named in scope only and kept out of harness-facing artifacts. The general migration guide's support line stays `cc-applicable` with the `unverified-inference` marker.
+
+## [3.8.2] - 2026-12-15
+
+### Fixed
+
+- **`docpage-digest` batch path: digest agents are requested on the model the profile maps the page to, except Haiku.** The workflow passes a mapped alias or pinned model ID, Fable included, as the per-call model of every digest agent of the page, instead of only `opus` or `sonnet`. A Haiku mapping is never passed: the page ends `unverified: model-haiku-denied` before its digests and needs a session run on Haiku. It then checks each digest agent's own report of its model and stops the page before its pin and verifiers with `unverified: model-mismatch` when any reports another model; a dated pinned ID matches the same ID reported without its date suffix. The check reads the agent's self-report, not run metadata. A mapping that is not a model alias or model ID now ends the page `unverified: model-mapping-dropped` before its digests, instead of digesting on the role-map model and claiming the page, and `fable` is now accepted as a model alias. Slices verified by earlier runs keep their status.
+
 ## [3.8.1] - 2026-12-15
 
 ### Fixed

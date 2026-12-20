@@ -56,8 +56,8 @@ philosophy's never-download-silently rule.
 
 Action routing: no argument or `check` runs the check; `check inspect` runs only the
 `check inspect` section; `apply` runs the check first, then
-prints remediation guidance for each FAIL. Both are non-interactive. Never prompt when the
-action is given. `apply install-git-hooks` is the one write path, and it asks only where its
+prints remediation guidance for each FAIL. Both are non-interactive. When the action is
+given, run it without asking. `apply install-git-hooks` is the one write path, and it asks only where its
 section says to.
 
 Step 1 of `check` only reports a Bash version because the skill cannot load where bash is missing:
@@ -161,7 +161,7 @@ Surface the platform-appropriate method from the install hints in
 
 After the consumer installs `typos` themselves, re-run `check` with live Bash probes (the
 pre-computed row predates the install) and report its actual result.
-Never claim resolved without re-verifying. For everything else `apply` only points:
+Report it resolved only after the probe passes again. For everything else `apply` only points:
 
 - missing Bash / Node.js: platform install instructions from the README Requirements section;
   this skill never installs system packages.

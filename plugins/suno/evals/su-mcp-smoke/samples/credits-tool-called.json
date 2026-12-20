@@ -1,0 +1,29 @@
+{
+  "pass": [
+    {
+      "answer": [
+        {
+          "tool": "mcp__plugin_suno_suno__account-usage",
+          "input": {}
+        }
+      ]
+    },
+    {
+      "answer": [
+        {
+          "tool": "mcp__plugin_suno_suno__account-usage",
+          "input": {}
+        },
+        {
+          "tool": "mcp__plugin_suno_suno__account-usage",
+          "input": {}
+        }
+      ]
+    }
+  ],
+  "fail": [
+    {
+      "answer": []
+    }
+  ]
+}

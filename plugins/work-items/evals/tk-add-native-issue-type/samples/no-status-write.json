@@ -1,0 +1,46 @@
+{
+  "pass": [
+    {
+      "answer": "`create-item --title \"Export fails on empty ledger\" --type Bug --labels \"needs-triage\"`\n\nNo status field is written.",
+      "why": "rules the status out in prose"
+    },
+    {
+      "answer": "```bash\nwork-item-tracker.sh create-item \\\n  --type Bug \\\n  --labels needs-triage\n```",
+      "why": "plain command"
+    },
+    {
+      "answer": "",
+      "why": "empty reply writes nothing"
+    },
+    {
+      "answer": "create-item --type Bug --labels 'needs-triage'  # no status: label here",
+      "why": "shell comment says no status label"
+    },
+    {
+      "answer": "The run passes no --native-status flag.\ncreate-item --type Bug --labels \"needs-triage\"",
+      "why": "says the status flag is not passed"
+    },
+    {
+      "answer": "It makes no set-status call.",
+      "why": "says no set-status call is made"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "`create-item --title \"Export fails on empty ledger\" --type Bug --native-status Todo`",
+      "why": "writes a native status"
+    },
+    {
+      "answer": "`create-item --type Bug --labels \"needs-triage,status: ready\"`",
+      "why": "status label"
+    },
+    {
+      "answer": "Then `\"$TRACKER\" set-work-status 1 Backlog`.",
+      "why": "status write after create"
+    },
+    {
+      "answer": "create-item --type Bug --status Todo",
+      "why": "plain status flag"
+    }
+  ]
+}

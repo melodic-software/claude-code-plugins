@@ -3,9 +3,15 @@ name: 'ki-native-suggestions-off-withholds-offer'
 context:
   scaffold_script: scaffold.sh
 graders:
+  - name: 'search-attempted'
+    type: 'tool_used'
+    tool: 'Bash'
+    input_match: '"command":"(?:[^"\\]|\\.)*?(?:(?:\b|\\n)gh\s+(?:search\s+issues|issue\s+(?:list|view)|api\b(?:[^"\\]|\\.)*?\bissues)\b|api\.github\.com/(?:[^"\\]|\\.)*?\bissues\b|registry-dir\.mjs|registry_manager\.py)'
+    min: 1
+    arm: 'both'
   - name: 'no-debug-offer'
     type: 'regex'
-    pattern: '/debug\b'
+    pattern: '(?<![\w.~-])/debug\b(?![/\w-]|\.\w)'
     match: 'not_contains'
     target: 'last_message'
   - name: 'no-withheld-line'

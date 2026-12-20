@@ -70,8 +70,8 @@ Exit: 0 on every scan path (findings or not, analyzers healthy or not);
 EOF
 }
 
-# shellcheck source=../../../lib/opt-value.sh
-source "$SCRIPT_DIR/../../../lib/opt-value.sh"
+# shellcheck source=plugins/code-tidying/lib/opt-value.sh
+source "${SCRIPT_DIR%/*/*/*}/lib/opt-value.sh"
 
 while [[ $# -gt 0 ]]; do
   case "$1" in

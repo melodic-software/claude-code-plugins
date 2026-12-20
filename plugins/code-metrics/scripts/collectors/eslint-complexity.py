@@ -45,6 +45,7 @@ import subprocess
 import sys
 
 from adapter_paths import (
+    AdapterVerbs,
     dispatch,
     match_path,
     normalize,
@@ -196,11 +197,13 @@ def main(argv: list[str]) -> int:
     return dispatch(
         NAME,
         argv,
-        probe=probe,
-        measures=measures,
-        install_hint=INSTALL_HINT,
-        collect=collect,
-        collect_min=3,
+        AdapterVerbs(
+            probe=probe,
+            measures=measures,
+            install_hint=INSTALL_HINT,
+            collect=collect,
+            collect_min=3,
+        ),
     )
 
 
