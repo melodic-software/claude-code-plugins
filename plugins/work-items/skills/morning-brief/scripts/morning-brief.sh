@@ -707,7 +707,10 @@ status_model() {
     jq -R -n -c '
       reduce (inputs | split("\t") | select(.[0] | startswith("models.issue-status.")))
         as $r ({}; setpath($r[0] | ltrimstr("models.issue-status.") | split("."); $r[1]))
-      | if has("field-id") then .labels |= map_values([to_entries[] | .value])
+      | if has("field-id") then
+          (if has("labels") then .labels |= map_values([to_entries[] | .value])
+           elif (.options | type == "object") then .labels = (.options | to_entries | map({key: .value, value: [.value]}) | from_entries)
+           else . end)
           | reduce ("hold-states", "order") as $k (.; if has($k) then .[$k] |= [to_entries[] | .value] else . end)
         else null end
     ' "$WORK/pipeline.flat" >"$WORK/status.model"

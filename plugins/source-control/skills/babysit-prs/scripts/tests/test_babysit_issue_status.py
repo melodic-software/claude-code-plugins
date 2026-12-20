@@ -760,7 +760,8 @@ class TheStatusLabels(unittest.TestCase):
     Expected values are the JS reader's output for the same inputs."""
 
     def test_the_field_decides_as_statusLabels_does(self) -> None:
-        config = live_config()
+        explicit = policy._issue_status_config(SMALL)
+        assert explicit is not None and explicit.error is None
         for state, names, want in (
             (None, ["status: ready", "bug"], ["bug"]),
             ("confirmed", ["status: ready"], ["status: confirmed"]),
@@ -768,7 +769,6 @@ class TheStatusLabels(unittest.TestCase):
             ("needs-spec", ["needs-human"], ["needs-spec"]),
             ("confirmed", ["bug"], ["bug", "status: confirmed"]),
             ("needs-triage", ["bug"], ["bug", "needs-triage"]),
-            ("agent-ready", ["status: ready", "agent-ready"], ["agent-ready"]),
             (
                 "ready",
                 ["Status: Confirmed", "needs-human"],
@@ -776,7 +776,19 @@ class TheStatusLabels(unittest.TestCase):
             ),
             ("ready", ["status: ready"], ["status: ready"]),
         ):
-            with self.subTest(state=state, names=names):
+            with self.subTest(config="explicit", state=state, names=names):
+                self.assertEqual(
+                    policy.status_label_names(state, names, explicit), want
+                )
+        config = live_config()
+        for state, names, want in (
+            (None, ["ready", "bug"], ["bug"]),
+            ("confirmed", ["ready"], ["confirmed"]),
+            ("needs-spec", ["needs-human"], ["needs-spec"]),
+            ("agent-ready", ["ready", "agent-ready"], ["agent-ready"]),
+            ("ready", ["Confirmed", "needs-human"], ["ready"]),
+        ):
+            with self.subTest(config="live", state=state, names=names):
                 self.assertEqual(policy.status_label_names(state, names, config), want)
         self.assertEqual(policy.status_label_names("needs-spec", ["x"], None), ["x"])
 

@@ -236,7 +236,7 @@
     "enabled": true,
     "lowWater": 10,
     "highWater": 25,
-    "bypassTags": ["main-red", "upstream-changelog"]
+    "bypassTags": []
   },
   "investigation": {
     "enabled": true,

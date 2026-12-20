@@ -279,14 +279,18 @@ def _parse_status_options(
 def _parse_status_labels_and_order(
     rows: Mapping[str, str], states: list[str]
 ) -> tuple[tuple[tuple[str, tuple[str, ...]], ...], tuple[str, ...]]:
-    if {k.rsplit(".", 1)[0] for k in _status_items(rows, "labels.")} - set(states):
-        raise ValueError("labels names a state no option maps")
-    labels = tuple(
-        (state, tuple(row[""] for row in _status_listed(rows, f"labels.{state}.")))
-        for state in states
-    )
-    if not all(names for _, names in labels):
-        raise ValueError("labels gives a mapped state no label")
+    label_rows = _status_items(rows, "labels.")
+    if label_rows or "labels" in rows:
+        if {k.rsplit(".", 1)[0] for k in label_rows} - set(states):
+            raise ValueError("labels names a state no option maps")
+        labels = tuple(
+            (state, tuple(row[""] for row in _status_listed(rows, f"labels.{state}.")))
+            for state in states
+        )
+        if not all(names for _, names in labels):
+            raise ValueError("labels gives a mapped state no label")
+    else:
+        labels = tuple((state, (state,)) for state in states)
     order = tuple(row[""] for row in _status_listed(rows, "order."))
     if sorted(order) != sorted(states):
         raise ValueError("order must list every mapped state once")
