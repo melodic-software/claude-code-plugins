@@ -71,7 +71,7 @@ while IFS= read -r line; do
   case "$ci" in
     yes)
       ci_files=("$CI_FILE")
-      for child in .github/workflows/_pr-*.yml; do
+      for child in .github/actions/pr-require-checks/*/action.yml; do
         [[ -f "$child" ]] && ci_files+=("$child")
       done
       while IFS= read -r path; do

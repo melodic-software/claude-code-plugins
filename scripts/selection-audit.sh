@@ -66,7 +66,7 @@ reads() {
 
 gate_workflow() { if [[ -f .github/workflows/ci.yml ]]; then echo .github/workflows/ci.yml; else echo .github/workflows/pr-require-checks.yml; fi; }
 
-planned() { grep -qE 'scripts/plan-test-lanes\.sh|\.github/capabilities/pr-checks/plan-test-lanes\.ts' "$(gate_workflow)" .github/workflows/_pr-select-tests.yml 2>/dev/null; }
+planned() { grep -qE 'scripts/plan-test-lanes\.sh|\.github/capabilities/pr-checks/plan-test-lanes\.ts' "$(gate_workflow)" .github/actions/pr-require-checks/select-tests/action.yml 2>/dev/null; }
 
 unmapped_flag() { if planned; then echo --unmapped-corpus; else echo --allow-unmapped; fi; }
 

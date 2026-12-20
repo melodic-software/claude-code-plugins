@@ -1,4 +1,4 @@
-name: On Triage Research
+name: On Triage Investigate
 
 on:
   workflow_run:
@@ -8,14 +8,17 @@ on:
   workflow_dispatch:
     inputs:
       issue-number:
-        description: Positive integer issue number to research.
+        description: Positive integer issue number to investigate.
         required: true
         type: string
       command-label:
-        description: Command label triggering research.
+        description: Command label triggering exploration or research.
         required: false
-        type: string
-        default: needs-research
+        type: choice
+        default: needs-exploration
+        options:
+          - needs-exploration
+          - needs-research
 
 permissions: {}
 
@@ -70,9 +73,9 @@ jobs:
         id: emit
         env:
           EVENT_NAME: ${{ github.event_name }}
-          EXPECTED_LABEL: needs-research
+          EXPECTED_LABELS: needs-exploration,needs-research
           INPUT_ISSUE: ${{ inputs['issue-number'] }}
-          INPUT_LABEL: ${{ inputs['command-label'] || 'needs-research' }}
+          INPUT_LABEL: ${{ inputs['command-label'] || 'needs-exploration' }}
           HANDOFF_OK: ${{ steps.handoff.outputs['should-invoke'] }}
           HANDOFF_ISSUE: ${{ steps.handoff.outputs['issue-number'] }}
           HANDOFF_LABEL: ${{ steps.handoff.outputs['command-label'] }}
@@ -80,12 +83,42 @@ jobs:
           GATE_TRACE: ${{ needs.verify-trigger.outputs.traceparent }}
         run: node .github/capabilities/triage-handoff/validate-handoff.ts
 
+  explore:
+    name: Explore
+    needs: [verify-trigger, resolve-handoff]
+    if: >-
+      !cancelled() &&
+      needs.resolve-handoff.outputs['should-invoke'] == 'true' &&
+      needs.resolve-handoff.outputs['command-label'] == 'needs-exploration' &&
+      needs.resolve-handoff.outputs['issue-number'] != ''
+    concurrency:
+      group: on-triage-explore-${{ needs.resolve-handoff.outputs['issue-number'] }}
+      cancel-in-progress: false
+    cache-mode: none
+    permissions:
+      contents: read
+      id-token: write
+      issues: write
+    uses: melodic-software/ci-workflows/.github/workflows/explore.yml@main
+    with:
+      agent-runner: ubuntu-24.04
+      control-runner: ubuntu-slim
+      issue-number: ${{ needs.resolve-handoff.outputs['issue-number'] }}
+      options-json: ${{ format('{{"command-label":{0},"role":"automations","config-path":"automation.json","broker-url":{1},"broker-audience":{2},"traceparent":{3}}}', toJSON(needs.resolve-handoff.outputs['command-label']), toJSON(vars.LANES_BROKER_URL), toJSON(vars.LANES_BROKER_AUDIENCE), toJSON(needs.resolve-handoff.outputs.traceparent)) }}
+    secrets:
+      CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.AUTOMATIONS_CLAUDE_CODE_OAUTH_TOKEN }}
+      FALLBACK_CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.FALLBACK_CLAUDE_CODE_OAUTH_TOKEN }}
+      CUSTOM_AGENT_TOKEN: ${{ secrets.CUSTOM_AGENT_TOKEN }}
+      GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+      OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
+
   research:
     name: Research
     needs: [verify-trigger, resolve-handoff]
     if: >-
       !cancelled() &&
       needs.resolve-handoff.outputs['should-invoke'] == 'true' &&
+      needs.resolve-handoff.outputs['command-label'] == 'needs-research' &&
       needs.resolve-handoff.outputs['issue-number'] != ''
     concurrency:
       group: on-triage-research-${{ needs.resolve-handoff.outputs['issue-number'] }}

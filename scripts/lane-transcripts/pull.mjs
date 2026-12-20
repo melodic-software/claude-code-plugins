@@ -80,9 +80,9 @@ export const TRANSCRIPT_NAMES = [...new Set(Object.values(TRANSCRIPT_JOB_IDS).fl
  * pull-listing.test.mjs reads the workflows and fails when a caller is missing here.
  */
 export const TRANSCRIPT_CALLERS = {
-  "ci-workflows/explore.yml": ["on-command-label.yml", "on-triage-explore.yml"],
+  "ci-workflows/explore.yml": ["on-command-label.yml", "on-triage-investigate.yml"],
   "ci-workflows/implement-work-item.yml": ["on-work-implement.yml"],
-  "ci-workflows/research.yml": ["on-command-label.yml", "on-triage-research.yml"],
+  "ci-workflows/research.yml": ["on-command-label.yml", "on-triage-investigate.yml"],
   "ci-workflows/review-pull-request.yml": ["on-pull-request-review.yml"],
   "ci-workflows/run-mutation-tests.yml": ["on-mutation-tests.yml"],
   "ci-workflows/scan-architecture.yml": ["on-scan-architecture.yml"],
@@ -139,8 +139,7 @@ export const LANE_WORKFLOWS = [
   "on-scan-architecture.yml",
   "on-simplify-code.yml",
   "on-tidy-code.yml",
-  "on-triage-explore.yml",
-  "on-triage-research.yml",
+  "on-triage-investigate.yml",
   "on-work-implement.yml",
   "pr-run-plugin-evals.yml",
   "upstream-apply-changelog.yml",

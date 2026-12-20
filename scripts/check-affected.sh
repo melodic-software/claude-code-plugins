@@ -349,7 +349,7 @@ else
 fi
 
 hygiene_workflow=.github/workflows/pr-require-checks.yml
-[[ -f .github/workflows/_pr-lint-repo.yml ]] && hygiene_workflow=.github/workflows/_pr-lint-repo.yml
+[[ -f .github/actions/pr-require-checks/lint-repo/action.yml ]] && hygiene_workflow=.github/actions/pr-require-checks/lint-repo/action.yml
 step_input() {
   awk -v id="$1" -v key="$2" -v q="'" '
     function words(s, a, n, i) { n = split(s, a, " "); for (i = 1; i <= n; i++) { print a[i]; got = 1 } }

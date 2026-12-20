@@ -1,10 +1,10 @@
 #!/usr/bin/env bash
-# test-scope: .github/workflows/pr-require-checks.yml .github/workflows/_pr-select-tests.yml .github/capabilities/pr-checks/mark-lanes.sh
+# test-scope: .github/workflows/pr-require-checks.yml .github/actions/pr-require-checks/select-tests/action.yml .github/capabilities/pr-checks/mark-lanes.sh
 set -uo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 WORKFLOW="$ROOT/.github/workflows/pr-require-checks.yml"
-SELECT_WORKFLOW="$ROOT/.github/workflows/_pr-select-tests.yml"
+SELECT_WORKFLOW="$ROOT/.github/actions/pr-require-checks/select-tests/action.yml"
 MARK_LANES_SCRIPT="$ROOT/.github/capabilities/pr-checks/mark-lanes.sh"
 SUT="$ROOT/scripts/merge-group-scope.sh"
 
@@ -208,15 +208,15 @@ if [[ "$step" == *"if: github.event_name == 'merge_group'"* && "$step" == *"cont
 else
   fail "the step lost its merge_group condition or continue-on-error: $step"
 fi
-step_id="$(sed -n 's/^        id: //p' <<<"$step")"
+step_id="$(sed -n 's/^    id: //p' <<<"$step")"
 if [[ -n "$step_id" ]] && ! grep -qE "steps\.$step_id([^A-Za-z0-9_]|$)" "$SELECT_WORKFLOW" "$WORKFLOW" && ! grep -q GITHUB_OUTPUT "$TMP_ROOT/body.sh"; then
   ok "nothing reads the step and it writes no output, so no job skips on it"
 else
   fail "the step can feed a gate (id '$step_id'): $(grep -nE "steps\.${step_id:-none}([^A-Za-z0-9_]|$)" "$SELECT_WORKFLOW" "$WORKFLOW")"
 fi
-order="$(grep -nE "^  select-tests:$|^      - name: (Plan the test lanes|$NAME|Log the API budget at the end)$" "$SELECT_WORKFLOW" | cut -d: -f1 | head -4 | paste -sd' ')"
-read -r job_line plan_line step_line log_line <<<"$order"
-if [[ -n "${log_line:-}" && "$job_line" -lt "$plan_line" && "$plan_line" -lt "$step_line" && "$step_line" -lt "$log_line" ]]; then
+order="$(grep -nE "^  - name: (Plan the test lanes|$NAME)$" "$SELECT_WORKFLOW" | cut -d: -f1 | head -2 | paste -sd' ')"
+read -r plan_line step_line <<<"$order"
+if [[ -n "${step_line:-}" && "$plan_line" -lt "$step_line" ]]; then
   ok "the step sits in select-tests after the plan it reads"
 else
   fail "the step is not in select-tests after the plan (lines: $order)"

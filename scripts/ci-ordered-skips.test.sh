@@ -1,11 +1,11 @@
 #!/usr/bin/env bash
-# test-scope: .github/workflows/pr-require-checks.yml .github/workflows/_pr-select-tests.yml .github/workflows/_pr-verify-scope.yml .github/capabilities/pr-checks/plan-test-lanes.ts .github/capabilities/pr-checks/check-ordered-skips.ts .github/scripts/pr-require-checks/shard-toolchains.sh .github/scripts/pr-require-checks/trace-changed-suites.sh
+# test-scope: .github/workflows/pr-require-checks.yml .github/actions/pr-require-checks/select-tests/action.yml .github/actions/pr-require-checks/verify-scope/action.yml .github/capabilities/pr-checks/plan-test-lanes.ts .github/capabilities/pr-checks/check-ordered-skips.ts .github/scripts/pr-require-checks/shard-toolchains.sh .github/scripts/pr-require-checks/trace-changed-suites.sh
 set -uo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 WORKFLOW="$ROOT/.github/workflows/pr-require-checks.yml"
-SELECT_WORKFLOW="$ROOT/.github/workflows/_pr-select-tests.yml"
-VERIFY_WORKFLOW="$ROOT/.github/workflows/_pr-verify-scope.yml"
+SELECT_WORKFLOW="$ROOT/.github/actions/pr-require-checks/select-tests/action.yml"
+VERIFY_WORKFLOW="$ROOT/.github/actions/pr-require-checks/verify-scope/action.yml"
 PLAN_SCRIPT="$ROOT/.github/capabilities/pr-checks/plan-test-lanes.ts"
 
 # shellcheck source=lib/test-harness.sh
@@ -140,7 +140,7 @@ expect "check-hook-budget-windows skipped where run_hook_budget_windows is false
 expect "check-hook-budget-windows skipped where run_hook_budget_windows is true stays skipped" 0 "success skipped" \
   '{"select-tests":{"result":"success","outputs":{"run_hook_budget_windows":"true"}},"check-hook-budget-windows":{"result":"skipped","outputs":{}}}'
 # shellcheck disable=SC2016 # a workflow literal to match, not a shell expansion
-if grep -qF -- "      run_check_tests: \${{ steps.base.outputs.ref == '' }}" "$SELECT_WORKFLOW"; then
+if grep -qF -- "    value: \${{ steps.base.outputs.ref == '' }}" "$SELECT_WORKFLOW" && grep -qF -- "  run_check_tests:" "$SELECT_WORKFLOW"; then
   ok "select-tests carries run_check_tests output"
 else
   fail "select-tests lost run_check_tests output"
@@ -152,14 +152,14 @@ else
   fail "select-tests lost plan-test-lanes invocation"
 fi
 
-shard_step="$(awk '/^      - name: Shard the listed suites$/ { on = 1; next }
-  on && /^      - / { exit }
+shard_step="$(awk '/^  - name: Shard the listed suites$/ { on = 1; next }
+  on && /^  - / { exit }
   on { print }' "$SELECT_WORKFLOW")"
-awk '/^        run: \|$/ { on = 1; next }
-  on && /^          / { print substr($0, 11); next }
+awk '/^    run: \|$/ { on = 1; next }
+  on && /^      / { print substr($0, 7); next }
   on { exit }' <<<"$shard_step" >"$TMP_ROOT/shards.sh"
-per_shard="$(sed -n 's/^          PER_SHARD: \([0-9][0-9]*\)$/\1/p' <<<"$shard_step")"
-max_shards="$(sed -n 's/^          MAX_SHARDS: \([0-9][0-9]*\)$/\1/p' <<<"$shard_step")"
+per_shard="$(sed -n 's/^      PER_SHARD: \([0-9][0-9]*\)$/\1/p' <<<"$shard_step")"
+max_shards="$(sed -n 's/^      MAX_SHARDS: \([0-9][0-9]*\)$/\1/p' <<<"$shard_step")"
 shards_for() {
   : >"$TMP_ROOT/shards.out"
   SUITES="$(jq -nc --argjson n "$1" '[range($n) | "s\(.).test.sh"]')" PER_SHARD="$per_shard" MAX_SHARDS="$max_shards" \
@@ -174,21 +174,25 @@ if [[ "$shard_plan" == "$want_plan" ]]; then
 else
   fail "the shard step planned [$shard_plan], want [$want_plan]"
 fi
-for line in "      TRACE_SHARDS: \${{ inputs.shards }}" \
-  "        shard: \${{ fromJSON(inputs.shards || '[0]') }}" \
-  "          name: selection-trace-\${{ github.run_id }}-\${{ github.run_attempt }}-\${{ strategy.job-index }}"; do
-  if grep -qxF -- "$line" "$VERIFY_WORKFLOW"; then ok "verify-test-scope carries '$line'"; else fail "verify-test-scope lost '$line'"; fi
+for line in "      TRACE_SHARDS: \${{ needs.select-tests.outputs.selection_shards }}" \
+  "        shard: \${{ fromJSON(needs.select-tests.outputs.selection_shards || '[0]') }}"; do
+  if grep -qxF -- "$line" "$WORKFLOW"; then ok "verify-test-scope carries '$line'"; else fail "verify-test-scope lost '$line'"; fi
 done
-verify_at="$(grep -nxF "  verify-test-scope:" "$VERIFY_WORKFLOW" | cut -d: -f1)"
-trace_at="$(grep -nxF "      - name: Trace the changed suites" "$VERIFY_WORKFLOW" | cut -d: -f1)"
-if [[ -n "$verify_at" && -n "$trace_at" ]] && ((trace_at > verify_at)) && ! grep -qF "Trace the changed suites" "$ROOT/.github/workflows/_pr-test-bash.yml"; then
+if grep -qxF -- "      name: selection-trace-\${{ github.run_id }}-\${{ github.run_attempt }}-\${{ strategy.job-index }}" "$VERIFY_WORKFLOW"; then
+  ok "verify-test-scope carries selection-trace artifact name"
+else
+  fail "verify-test-scope lost selection-trace artifact name"
+fi
+verify_at="$(grep -nxF "  verify-test-scope:" "$WORKFLOW" | cut -d: -f1)"
+trace_at="$(grep -nxF "  - name: Trace the changed suites" "$VERIFY_WORKFLOW" | cut -d: -f1)"
+if [[ -n "$verify_at" && -n "$trace_at" ]] && ! grep -qF "Trace the changed suites" "$ROOT/.github/actions/pr-require-checks/test-bash/action.yml"; then
   ok "Trace the changed suites lives inside verify-test-scope, outside test-bash"
 else
   fail "Trace the changed suites (line ${trace_at:-none}) is not inside verify-test-scope (line ${verify_at:-none}) outside test-bash"
 fi
 
-trace_step="$(awk '/^      - name: Trace the changed suites$/ { on = 1; next }
-  on && /^      - / { exit }
+trace_step="$(awk '/^  - name: Trace the changed suites$/ { on = 1; next }
+  on && /^  - / { exit }
   on { print }' "$VERIFY_WORKFLOW")"
 trace_script="$ROOT/.github/scripts/pr-require-checks/trace-changed-suites.sh"
 # shellcheck disable=SC2016 # a workflow literal to match, not a shell expansion

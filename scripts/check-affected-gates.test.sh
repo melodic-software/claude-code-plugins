@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# test-scope: scripts/run-lint-repo-hygiene.sh scripts/run-lint-shell-hygiene.sh scripts/run-check-plugins-hygiene.sh scripts/run-check-skills-hygiene.sh .github/workflows/pr-require-checks.yml .github/workflows/_pr-*.yml automation.json
+# test-scope: scripts/run-lint-repo-hygiene.sh scripts/run-lint-shell-hygiene.sh scripts/run-check-plugins-hygiene.sh scripts/run-check-skills-hygiene.sh .github/workflows/pr-require-checks.yml .github/actions/pr-require-checks/*/action.yml automation.json
 # The fixture gate rows hold literal `${{ steps.<id>.outcome }}` text, never shell expansions.
 # shellcheck disable=SC2016
 set -uo pipefail
@@ -17,15 +17,15 @@ workflow_gates() {
   local -a wfs=("$wf")
   if [[ "$wf" == "$WORKFLOW" ]]; then
     local wf_dir="${wf%/*}" child
-    for child in "$wf_dir"/_pr-*.yml; do
+    for child in "$wf_dir"/../actions/pr-require-checks/*/action.yml; do
       [[ -f "$child" ]] && wfs+=("$child")
     done
   fi
   {
     awk -v jobs='lint-repo lint-shell check-plugins check-skills' '
       BEGIN { n = split(jobs, a, " "); for (i = 1; i <= n; i++) want[a[i]] = 1 }
-      FNR == 1 { injobs = 0; on = 0 }
-      /^[^ #]/ { injobs = ($0 ~ /^jobs:/); next }
+      FNR == 1 { injobs = 0; on = (FILENAME ~ /\/(lint-repo|lint-shell|check-plugins|check-skills)\/action\.yml$/) }
+      /^[^ #]/ { if (FILENAME !~ /\/action\.yml$/) { injobs = ($0 ~ /^jobs:/); } next }
       injobs && /^  [A-Za-z0-9_-]+:[ \t]*$/ { name = $1; sub(/:$/, "", name); on = (name in want); next }
       on && /^ +[a-z0-9-]+=\$\{\{/ { g = $1; sub(/=.*/, "", g); print g }
       on && /^ +HYGIENE_OUTCOME_[A-Z0-9_]+:[ \t]*\$\{\{/ {

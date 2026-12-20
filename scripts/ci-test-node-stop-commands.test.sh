@@ -1,13 +1,13 @@
 #!/usr/bin/env bash
-# test-scope: .github/workflows/pr-require-checks.yml .github/workflows/_pr-select-tests.yml .github/workflows/_pr-test-bash.yml .github/workflows/_pr-test-python.yml .github/workflows/_pr-test-node.yml .github/capabilities/pr-checks/run-outside-node-packages.ts .github/capabilities/pr-checks/resolve-leg-flags.ts .github/capabilities/pr-checks/install-leg-toolchains.ts
+# test-scope: .github/workflows/pr-require-checks.yml .github/actions/pr-require-checks/select-tests/action.yml .github/actions/pr-require-checks/test-bash/action.yml .github/actions/pr-require-checks/test-python/action.yml .github/actions/pr-require-checks/test-node/action.yml .github/capabilities/pr-checks/run-outside-node-packages.ts .github/capabilities/pr-checks/resolve-leg-flags.ts .github/capabilities/pr-checks/install-leg-toolchains.ts
 set -uo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 WORKFLOW="$ROOT/.github/workflows/pr-require-checks.yml"
-SELECT_WF="$ROOT/.github/workflows/_pr-select-tests.yml"
-BASH_WF="$ROOT/.github/workflows/_pr-test-bash.yml"
-PYTHON_WF="$ROOT/.github/workflows/_pr-test-python.yml"
-NODE_WF="$ROOT/.github/workflows/_pr-test-node.yml"
+SELECT_WF="$ROOT/.github/actions/pr-require-checks/select-tests/action.yml"
+BASH_WF="$ROOT/.github/actions/pr-require-checks/test-bash/action.yml"
+PYTHON_WF="$ROOT/.github/actions/pr-require-checks/test-python/action.yml"
+NODE_WF="$ROOT/.github/actions/pr-require-checks/test-node/action.yml"
 OUTSIDE_SCRIPT="$ROOT/.github/capabilities/pr-checks/run-outside-node-packages.ts"
 FLAGS_SCRIPT="$ROOT/.github/capabilities/pr-checks/resolve-leg-flags.ts"
 TOOLCHAINS_SCRIPT="$ROOT/.github/capabilities/pr-checks/install-leg-toolchains.ts"
@@ -20,7 +20,7 @@ if out=$(
 const fs = require("node:fs");
 const [nodeWf, scriptPath, stepName, command] = process.argv.slice(2);
 const wf = fs.readFileSync(nodeWf, "utf8");
-const m = new RegExp(`- name: ${stepName}\\n\\s+run:\\s*([^\\n]+)`).exec(wf); // portability-ok: JS RegExp inside node heredoc, not grep/sed
+const m = new RegExp(`- name: ${stepName}\\n(?:\\s+shell:\\s*bash\\n)?\\s+run:\\s*([^\\n]+)`).exec(wf); // portability-ok: JS RegExp inside node heredoc, not grep/sed
 if (!m) {
   console.error(`no test-node step named ${stepName}`);
   process.exit(1);
@@ -76,8 +76,9 @@ for (const [label, text, lane] of [
   ["test-bash", bashText, "bash"],
   ["test-python", pyText, "python"],
 ]) {
-  if (!text.includes("BROWSER_CACHE_KEY: ${{ inputs.playwright-cache-key }}")) {
-    errors.push(`${label} does not bind BROWSER_CACHE_KEY to inputs.playwright-cache-key`);
+  const jobBlock = new RegExp(`\\n  ${label}:\\n([\\s\\S]*?)(?=\\n  [a-z0-9-]+:\\n|$)`).exec(main)?.[1] ?? "";
+  if (!jobBlock.includes("BROWSER_CACHE_KEY: ${{ needs.select-tests.outputs.playwright_cache_key }}")) {
+    errors.push(`${label} does not bind BROWSER_CACHE_KEY to needs.select-tests.outputs.playwright_cache_key`);
   }
   if (!text.includes("key: ${{ env.BROWSER_CACHE_KEY }}")) {
     errors.push(`${label} does not restore Playwright under env.BROWSER_CACHE_KEY`);

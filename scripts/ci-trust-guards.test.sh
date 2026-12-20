@@ -1,17 +1,18 @@
 #!/usr/bin/env bash
-# test-scope: .github/workflows/pr-require-checks.yml .github/workflows/_pr-*.yml .github/scripts/pr-require-checks/resolve-queued-pr.sh
+# test-scope: .github/workflows/pr-require-checks.yml .github/actions/pr-require-checks/*/action.yml .github/scripts/pr-require-checks/resolve-queued-pr.sh
 set -uo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 WORKFLOW="${1:-$ROOT/.github/workflows/pr-require-checks.yml}"
 WORKFLOWS=("$WORKFLOW")
 if [[ -z "${1:-}" ]]; then
-  for child in "$ROOT"/.github/workflows/_pr-*.yml; do
+  for child in "$ROOT"/.github/actions/pr-require-checks/*/action.yml; do
     [[ -f "$child" ]] && WORKFLOWS+=("$child")
   done
 fi
-PLUGINS_WORKFLOW="${1:-$ROOT/.github/workflows/_pr-check-plugins.yml}"
-[[ -f "$PLUGINS_WORKFLOW" ]] || PLUGINS_WORKFLOW="$WORKFLOW"
+PLUGINS_WORKFLOW="$WORKFLOW"
+PLUGINS_ACTION="${1:-$ROOT/.github/actions/pr-require-checks/check-plugins/action.yml}"
+[[ -f "$PLUGINS_ACTION" ]] || PLUGINS_ACTION="$WORKFLOW"
 
 # shellcheck source=lib/test-harness.sh
 . "$ROOT/scripts/lib/test-harness.sh"
@@ -91,7 +92,7 @@ fi
 
 # shellcheck disable=SC2016 # jq program to match, not shell
 queued_pr_script="$ROOT/.github/scripts/pr-require-checks/resolve-queued-pr.sh"
-if grep -qF "bash .github/scripts/pr-require-checks/resolve-queued-pr.sh" "$PLUGINS_WORKFLOW" &&
+if grep -qF "bash .github/scripts/pr-require-checks/resolve-queued-pr.sh" "$PLUGINS_ACTION" &&
   grep -qF "head_ref=\"\$(jq -r --arg repo \"\$GITHUB_REPOSITORY\" 'if .head.repo.full_name == \$repo then .head.ref else \"\" end' <<<\"\$pr\")\"" "$queued_pr_script"; then
   ok "a queued pull request's head branch counts only from this repository, never a fork's same-named branch"
 else

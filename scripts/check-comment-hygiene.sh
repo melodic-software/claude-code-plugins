@@ -12,7 +12,7 @@ pin_rev="$1"
 shift
 
 WORKFLOW=.github/workflows/pr-require-checks.yml
-LINT_WORKFLOW=.github/workflows/_pr-lint-repo.yml
+LINT_WORKFLOW=.github/actions/pr-require-checks/lint-repo/action.yml
 ACTION_PATH=.github/actions/check-comment-markers
 raw_base="${CHECK_COMMENT_HYGIENE_RAW_BASE:-https://raw.githubusercontent.com/melodic-software/ci-workflows}"
 

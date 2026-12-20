@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# test-scope: .github/workflows/pr-require-checks.yml .github/workflows/_pr-lint-repo.yml .github/workflows/_pr-lint-shell.yml .github/workflows/_pr-check-plugins.yml .github/workflows/_pr-check-skills.yml scripts/aggregate-hygiene-results.sh
+# test-scope: .github/workflows/pr-require-checks.yml .github/actions/pr-require-checks/lint-repo/action.yml .github/actions/pr-require-checks/lint-shell/action.yml .github/actions/pr-require-checks/check-plugins/action.yml .github/actions/pr-require-checks/check-skills/action.yml scripts/aggregate-hygiene-results.sh
 set -uo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
@@ -83,7 +83,7 @@ if [[ -z "$reader" ]]; then
   bad 'the workflow wiring check needs python3 with PyYAML (.github/requirements-ci.txt)'
 else
   wiring=$(
-    "$reader" - "$WORKFLOW" "$ROOT/.github/workflows/_pr-lint-repo.yml" "$ROOT/.github/workflows/_pr-lint-shell.yml" "$ROOT/.github/workflows/_pr-check-plugins.yml" "$ROOT/.github/workflows/_pr-check-skills.yml" <<'PY' 2>&1
+    "$reader" - "$WORKFLOW" "$ROOT/.github/actions/pr-require-checks/lint-repo/action.yml" "$ROOT/.github/actions/pr-require-checks/lint-shell/action.yml" "$ROOT/.github/actions/pr-require-checks/check-plugins/action.yml" "$ROOT/.github/actions/pr-require-checks/check-skills/action.yml" <<'PY' 2>&1
 import re
 import sys
 
@@ -92,9 +92,18 @@ import yaml
 row = re.compile(r"^\s*([A-Za-z0-9._-]+)=\$\{\{.*\bsteps\.([A-Za-z0-9_-]+)\.outcome\s*\}\}\s*$")  # portability-ok: Python re in a heredoc, not grep or sed
 problems = []
 jobs = 0
+main_doc = yaml.safe_load(open(sys.argv[1]))
+main_jobs = main_doc.get("jobs") or {}
 for wf_path in sys.argv[1:]:
   doc = yaml.safe_load(open(wf_path))
-  for job_id, job in doc["jobs"].items():
+  if "jobs" in doc:
+    entries = list(doc["jobs"].items())
+  else:
+    import os
+    action_id = os.path.basename(os.path.dirname(wf_path))
+    caller_job = main_jobs.get(action_id) or {}
+    entries = [(action_id, {"steps": (doc.get("runs") or {}).get("steps") or [], "permissions": caller_job.get("permissions") or {}})]
+  for job_id, job in entries:
     steps = job.get("steps") or []
     aggregators = [s for s in steps if str(s.get("run", "")).strip() == "scripts/aggregate-hygiene-results.sh"]
     if not aggregators:

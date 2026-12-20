@@ -273,6 +273,79 @@ while IFS= read -r child_rel; do
   parsed+=$'\n'"$child_parsed"
 done < <(sed -nE 's#^    uses:[[:space:]]*(\$/|\./)\.github/workflows/(_[A-Za-z0-9_.-]+\.ya?ml)[[:space:]]*$#\2#p' "$WORKFLOW")
 
+while IFS=$'\t' read -r parent_job action_rel; do
+  [[ -n "$action_rel" ]] || continue
+  action_file="${action_rel}/action.yml"
+  [[ -f "$action_file" ]] || continue
+  action_parsed="$(
+    awk -v job="$parent_job" '
+      function trim(s) { sub(/^[[:blank:]]+/, "", s); sub(/[[:blank:]]+$/, "", s); return s }
+      function indent_of(s,   t) { t = s; sub(/[^[:blank:]].*$/, "", t); return length(t) }
+      function key_indent(s,   i) { i = indent_of(s); if (substr(s, i + 1, 2) == "- ") { return i + 2 } return i }
+      function uncommented(s,   l) {
+        l = trim(s)
+        if (substr(l, 1, 1) == "#") { return "" }
+        sub(/[[:blank:]]+#.*$/, "", l)
+        return l
+      }
+      function scan_scalar(   l, id, rest) {
+        l = trim($0)
+        if (l !~ /steps\.[A-Za-z_][A-Za-z0-9_-]*\.outcome/) { return }
+        if (l ~ /^[A-Za-z0-9_-]+=[$][{][{] .*steps\.[A-Za-z_][A-Za-z0-9_-]*\.outcome [}][}]$/) {
+          match(l, /steps\.[A-Za-z_][A-Za-z0-9_-]*\.outcome [}][}]$/)
+          id = substr(l, RSTART + 6, RLENGTH - 6 - 11)
+          rest = substr(l, 1, RSTART - 1)
+          if (rest ~ /steps\./) { print "ERR feed row in job " job " reads more than one step: " l; return }
+          print "FEED " job " " id
+          return
+        }
+        print "ERR step outcome read in job " job " in a shape this gate does not model: " l
+      }
+      BEGIN { insteps = 0; step = 100; scalar_key = -1; scalar_body = -1 }
+      scalar_key >= 0 {
+        if ($0 ~ /^[[:blank:]]*$/) { next }
+        if (indent_of($0) > scalar_key && (scalar_body < 0 || indent_of($0) >= scalar_body)) {
+          if (scalar_body < 0) { scalar_body = indent_of($0) }
+          scan_scalar()
+          next
+        }
+        scalar_key = -1; scalar_body = -1
+      }
+      !insteps && /^  steps:[[:blank:]]*$/ { insteps = 1; next }
+      !insteps { next }
+      /^[^[:blank:]#]/ { insteps = 0; next }
+      /^  - / { step++ }
+      step > 100 {
+        if ($0 ~ /^  - name:/) { nm = $0; sub(/^  - name:[[:blank:]]*/, "", nm); print "STEPNAME " job " " step " " uncommented(nm) }
+        if ($0 ~ /^    id:/) { sid = $0; sub(/^    id:[[:blank:]]*/, "", sid); print "STEPID " job " " step " " uncommented(sid) }
+        if ($0 ~ /^    continue-on-error:/) {
+          coe = $0; sub(/^    continue-on-error:[[:blank:]]*/, "", coe); coe = uncommented(coe)
+          if (coe == "true") { print "COE " job " " step }
+          else if (coe != "false") { print "ERR continue-on-error in job " job " step " step " is not a literal true/false: " coe }
+        }
+        if ($0 ~ /^[[:blank:]]+HYGIENE_OUTCOME_[A-Za-z0-9_]+:[[:blank:]]*\$\{\{.*steps\.[A-Za-z_][A-Za-z0-9_-]*\.outcome/) {
+          l = trim($0); match(l, /steps\.[A-Za-z_][A-Za-z0-9_-]*\.outcome/)
+          id = substr(l, RSTART + 6, RLENGTH - 6 - 8); print "FEED " job " " id
+        }
+        if (uncommented($0) ~ /:[[:blank:]]*[|>][-+0-9]*$/) { scalar_key = key_indent($0) }
+      }
+    ' "$action_file"
+  )" || {
+    echo "check-lane-coverage: failed to read $action_file" >&2
+    exit 2
+  }
+  parsed+=$'\n'"$action_parsed"
+done < <(
+  awk '
+    /^jobs:[[:blank:]]*$/ { injobs = 1; next }
+    injobs && /^[^[:blank:]#]/ { injobs = 0 }
+    injobs && /^  [A-Za-z_][A-Za-z0-9_-]*:[[:blank:]]*(#.*)?$/ { job = $1; sub(/:.*/, "", job); next }
+    injobs && job != "" && /^        uses:[[:blank:]]*(\$\/|\.\/)\.github\/actions\/pr-require-checks\/[A-Za-z0-9_.-]+[[:blank:]]*$/ {
+      rel = $2; sub(/^(\$\/|\.\/)/, "", rel); print job "\t" rel
+    }
+  ' "$WORKFLOW"
+)
+
 records() { grep "^$1 " <<<"$parsed" || true; }
 
 shape_errors="$(records ERR)"

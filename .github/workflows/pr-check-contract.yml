@@ -1,0 +1,28 @@
+name: PR Check Contract
+
+on:
+  pull_request:
+    types: [opened, synchronize, reopened, ready_for_review, edited, labeled, unlabeled]
+  merge_group:
+    types: [checks_requested]
+
+permissions: {}
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: true
+
+jobs:
+  pr-check-contract:
+    name: PR Check Contract
+    runs-on: ubuntu-slim
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      pull-requests: write
+    steps:
+      - name: Check pull-request contract
+        uses: melodic-software/ci-workflows/.github/actions/pr-require-checks/check-pr-contract@main
+        with:
+          draft: allow
+          options-json: '{"exempt-authors":"dependabot[bot],melodic-release[bot]"}'

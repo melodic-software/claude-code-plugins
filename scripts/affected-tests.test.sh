@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# test-scope: scripts/affected-tests* .github/workflows/pr-require-checks.yml .github/workflows/_pr-test-bash.yml .github/capabilities/pr-checks/run-bash-leg.ts
+# test-scope: scripts/affected-tests* .github/workflows/pr-require-checks.yml .github/actions/pr-require-checks/test-bash/action.yml .github/capabilities/pr-checks/run-bash-leg.ts
 set -uo pipefail
 
 TMP_ROOT="$(mktemp -d)"
@@ -1241,7 +1241,7 @@ else
 fi
 rm -rf "$repo3"
 
-live_ci="$REPO_ROOT/.github/workflows/_pr-test-bash.yml"
+live_ci="$REPO_ROOT/.github/actions/pr-require-checks/test-bash/action.yml"
 bash_leg_script="$REPO_ROOT/.github/capabilities/pr-checks/run-bash-leg.ts"
 test_bash_block="$(awk '
   /^  [A-Za-z_][A-Za-z0-9_-]*:[[:blank:]]*(#.*)?$/ {
