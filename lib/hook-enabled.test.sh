@@ -320,4 +320,46 @@ check "a plugin name with a slash is a usage error" 2 'hook-enabled: plugin name
 check "a missing argument is a usage error" 2 "hook-enabled: usage: hook_enabled::resolve [--security] [--git-hook] [--root DIR] [--home DIR] <plugin> <key> <true|false>" -- demo demo_enabled
 check "--root with no value is a usage error" 2 "hook-enabled: --root requires a value" -- demo demo_enabled true --root
 
+if ! command -v node >/dev/null 2>&1; then
+  echo "SKIP: node not on PATH; install-path fixture conformance did not run"
+else
+  install_rows="$work/install-path-rows"
+  node --input-type=module - "$HERE/plugin-install-path.fixtures.mjs" >"$install_rows" <<'NODE'
+import { pathToFileURL } from "node:url";
+const { default: cases } = await import(pathToFileURL(process.argv[2]).href);
+const out = [];
+for (const c of cases) {
+  out.push(c.name, c.path, c.id ?? "", c.settingsFile ?? "");
+}
+process.stdout.write(out.map((f) => `${f}\0`).join(""));
+NODE
+  install_count=0
+  while IFS= read -r -d '' fx_name && IFS= read -r -d '' fx_path && IFS= read -r -d '' want_id && IFS= read -r -d '' want_settings; do
+    install_count=$((install_count + 1))
+    # shellcheck disable=SC2016
+    got="$(bash -c '
+      . "$1" || exit 2
+      id="" file=""
+      if hook_enabled::_install_to id file "$2"; then
+        printf "0\t%s\t%s" "$id" "$file"
+      else
+        printf "1\t\t"
+      fi
+    ' _ "$HERE/hook-enabled.sh" "$fx_path")"
+    want_rc=1
+    [[ -n "$want_id" ]] && want_rc=0
+    want="$want_rc"$'\t'"$want_id"$'\t'"$want_settings"
+    if [[ "$got" == "$want" ]]; then
+      echo "PASS: install-path fixture: $fx_name"
+    else
+      echo "FAIL: install-path fixture: $fx_name (got '$got', want '$want')" >&2
+      fails=1
+    fi
+  done <"$install_rows"
+  if ((install_count == 0)); then
+    echo "FAIL: install-path fixture: no cases read" >&2
+    fails=1
+  fi
+fi
+
 exit "$fails"

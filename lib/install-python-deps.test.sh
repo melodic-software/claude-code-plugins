@@ -70,7 +70,7 @@ new_plugin() {
   local root="$WORK/$1"
   mkdir -p "$root/hooks" "$root/scripts"
   cp "$LIB_DIR/install-python-deps.sh" "$LIB_DIR/hook-output.sh" "$LIB_DIR/hook-json.sh" "$LIB_DIR/hook-telemetry.sh" "$LIB_DIR/hook-enabled.sh" "$root/hooks/"
-  cp "$LIB_DIR/pydeps.py" "$root/scripts/"
+  cp "$LIB_DIR/pydeps.py" "$LIB_DIR/claude_config_dir.py" "$root/scripts/"
   printf "PYDEPS_PLUGIN='fixture'\nPYDEPS_PYTHONS='3.12 or later'\nPYDEPS_USERS='/fixture:run'\nPYDEPS_PACKAGES='Python packages'\n" >"$root/hooks/install-python-deps.conf"
   printf '{"plugin": "fixture", "python_min": "3.12", "allow_free_threaded": true, "probe": ["fakedeps"], "pip_timeout_s": 240}\n' >"$root/scripts/pydeps.json"
   printf 'fakedeps==1.0 \\\n    --hash=sha256:%s\n' "$2" >"$root/requirements.txt"

@@ -22,9 +22,18 @@ import datetime as dt
 import fnmatch
 import json
 import os
+import sys
 from collections.abc import Callable, Iterable, Mapping
 from pathlib import Path, PurePosixPath
 from typing import Any, NamedTuple, Protocol, runtime_checkable
+
+try:
+    from claude_config_dir import resolve_claude_config_dir
+except ModuleNotFoundError:
+    _LIB_DIR = str(Path(__file__).resolve().parent)
+    if _LIB_DIR not in sys.path:
+        sys.path.insert(0, _LIB_DIR)
+    from claude_config_dir import resolve_claude_config_dir
 
 INSTALLED_PLUGINS = "plugins/installed_plugins.json"
 
@@ -163,14 +172,7 @@ def resolve_claude_dir(
     home: Path | None = None,
 ) -> Path:
     """Resolve the Claude Code config directory: explicit > CLAUDE_CONFIG_DIR > ~/.claude."""
-    if explicit is not None and str(explicit):
-        return Path(explicit).expanduser()
-    mapping = os.environ if env is None else env
-    env_dir = mapping.get("CLAUDE_CONFIG_DIR")
-    if env_dir:
-        return Path(env_dir).expanduser()
-    base = Path.home() if home is None else home
-    return base / ".claude"
+    return resolve_claude_config_dir(explicit, env=env, home=home)
 
 
 @runtime_checkable
