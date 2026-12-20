@@ -2828,7 +2828,7 @@ def answer_kind(answer, where):
         answer
     ):
         return "decide"
-    refuse(f"unreadable field 'answer' {answer!r}", where)
+    return refuse(f"unreadable field 'answer' {answer!r}", where)
 
 
 def import_named(row: LedgerRow, fields, marked, ctx: ImportContext):

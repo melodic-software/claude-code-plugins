@@ -210,8 +210,9 @@ def main(argv=None):
     print("\n".join(lines))
     worst = sorted(rows, key=lambda r: -xor_floor(r))[:3]
     with open(workdir.learnings(work), "a", encoding="utf-8") as f:
+        today = datetime.datetime.now(tz=datetime.timezone.utc).astimezone().date()
         f.write(
-            f"- {datetime.date.today()} measure {tag} d{ks[0]:03d}-d{ks[-1]:03d}: {sum(map(ok, rows))}/{len(rows)} pass; "
+            f"- {today} measure {tag} d{ks[0]:03d}-d{ks[-1]:03d}: {sum(map(ok, rows))}/{len(rows)} pass; "
             f"mean xor {np.mean([r['xor'] for r in rows]):.3f}%, ssim {np.mean([r['ssim'] for r in rows]):.4f}; worst xor/floor "
             + ", ".join(f"d{r['k']:03d} {xor_floor(r):.2f}" for r in worst)
             + "\n"

@@ -18,7 +18,7 @@ import sys
 import time
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass
-from datetime import datetime
+from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
 
@@ -399,37 +399,69 @@ def check_lines(result: subprocess.CompletedProcess[str]) -> dict[str, str]:
 
 
 def test_report_by_night():
-    assert away.next_report_by(datetime(2026, 11, 18, 23, 0), DEFAULTS) == datetime(
-        2026, 11, 19, 9, 0
-    ), "Wednesday 23:00 is inside the night window, so the report is due Thursday 09:00"
-    assert away.next_report_by(datetime(2026, 11, 18, 2, 0), DEFAULTS) == datetime(
-        2026, 11, 18, 9, 0
-    ), "Wednesday 02:00 is still inside the window that began Tuesday 21:00"
-    assert away.next_report_by(datetime(2026, 11, 18, 21, 0), DEFAULTS) == datetime(
-        2026, 11, 19, 9, 0
-    ), "the window opens at night_start itself"
+    assert away.next_report_by(
+        datetime(2026, 11, 18, 23, 0, tzinfo=timezone.utc), DEFAULTS
+    ) == datetime(2026, 11, 19, 9, 0, tzinfo=timezone.utc), (
+        "Wednesday 23:00 is inside the night window, so the report is due Thursday 09:00"
+    )
+    assert away.next_report_by(
+        datetime(2026, 11, 18, 2, 0, tzinfo=timezone.utc), DEFAULTS
+    ) == datetime(2026, 11, 18, 9, 0, tzinfo=timezone.utc), (
+        "Wednesday 02:00 is still inside the window that began Tuesday 21:00"
+    )
+    assert away.next_report_by(
+        datetime(2026, 11, 18, 21, 0, tzinfo=timezone.utc), DEFAULTS
+    ) == datetime(2026, 11, 19, 9, 0, tzinfo=timezone.utc), (
+        "the window opens at night_start itself"
+    )
 
 
 def test_report_by_day_off():
-    assert away.next_report_by(datetime(2026, 11, 20, 22, 30), DEFAULTS) == datetime(
-        2026, 11, 21, 10, 0
-    ), "Friday night: Saturday is a day off, so the report is due at the day-off time"
-    assert away.next_report_by(datetime(2026, 11, 22, 23, 0), DEFAULTS) == datetime(
-        2026, 11, 23, 9, 0
-    ), "Sunday night: Monday is a workday"
+    assert away.next_report_by(
+        datetime(2026, 11, 20, 22, 30, tzinfo=timezone.utc), DEFAULTS
+    ) == datetime(2026, 11, 21, 10, 0, tzinfo=timezone.utc), (
+        "Friday night: Saturday is a day off, so the report is due at the day-off time"
+    )
+    assert away.next_report_by(
+        datetime(2026, 11, 22, 23, 0, tzinfo=timezone.utc), DEFAULTS
+    ) == datetime(2026, 11, 23, 9, 0, tzinfo=timezone.utc), (
+        "Sunday night: Monday is a workday"
+    )
     custom = dict(DEFAULTS, away_days_off="Thu")
-    assert away.next_report_by(datetime(2026, 11, 18, 23, 0), custom) == datetime(
-        2026, 11, 19, 10, 0
-    ), "a configured day off moves Thursday to the day-off time"
+    assert away.next_report_by(
+        datetime(2026, 11, 18, 23, 0, tzinfo=timezone.utc), custom
+    ) == datetime(2026, 11, 19, 10, 0, tzinfo=timezone.utc), (
+        "a configured day off moves Thursday to the day-off time"
+    )
+
+
+@pytest.mark.skipif(not hasattr(time, "tzset"), reason="needs time.tzset")
+def test_local_report_by_crosses_dst_change(monkeypatch: pytest.MonkeyPatch):
+    monkeypatch.setenv("TZ", "America/New_York")
+    time.tzset()
+    try:
+        now = datetime(2026, 11, 1, 3, 0, tzinfo=timezone.utc)
+        due = away.local_report_by(DEFAULTS, now)
+        assert due is not None
+        assert due.isoformat() == "2026-11-01T10:00:00-05:00", (
+            "the Sunday deadline keeps its 10:00 local time after the DST change"
+        )
+    finally:
+        monkeypatch.undo()
+        time.tzset()
 
 
 def test_report_by_daytime_until_back():
-    assert away.next_report_by(datetime(2026, 11, 18, 14, 0), DEFAULTS) is None, (
-        "14:00 is outside the window"
-    )
-    assert away.next_report_by(datetime(2026, 11, 18, 9, 0), DEFAULTS) is None, (
-        "the window closes at report-by"
-    )
+    assert (
+        away.next_report_by(
+            datetime(2026, 11, 18, 14, 0, tzinfo=timezone.utc), DEFAULTS
+        )
+        is None
+    ), "14:00 is outside the window"
+    assert (
+        away.next_report_by(datetime(2026, 11, 18, 9, 0, tzinfo=timezone.utc), DEFAULTS)
+        is None
+    ), "the window closes at report-by"
 
 
 def test_start_until_overrides_settings(ctx):

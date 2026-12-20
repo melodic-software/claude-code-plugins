@@ -3888,8 +3888,7 @@ class TestInstructionFiles(unittest.TestCase):
 
     @unittest.skipUnless(os.name == "posix", "needs a filesystem that takes raw bytes")
     def test_a_non_utf8_path_drops_only_itself(self) -> None:
-        # spellchecker:ignore-next-line
-        odd = os.path.join(os.fsencode(self.repo), b"caf\xe9")
+        odd = os.path.join(os.fsencode(self.repo), b"latin1-\xe9")
         try:
             os.makedirs(odd)
         except OSError as exc:
@@ -3899,8 +3898,7 @@ class TestInstructionFiles(unittest.TestCase):
         paths = [e["path"] for e in self.run_from(self.repo, self.make_home("home-a"))]
         self.assertIn("billing/CLAUDE.md", paths)
         self.assertIn(".claude/rules/api.md", paths)
-        # spellchecker:ignore-next-line
-        self.assertFalse(any(p.startswith("caf") for p in paths), paths)
+        self.assertFalse(any(p.startswith("latin1-") for p in paths), paths)
 
     def test_managed_policy_claude_md_is_listed_under_a_symbolic_prefix(self) -> None:
         self.write(
