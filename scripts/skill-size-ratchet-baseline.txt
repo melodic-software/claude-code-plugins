@@ -103,8 +103,6 @@ spoke plugins/harness-ops/skills/behavior-probes/records.md 23734
 spoke plugins/harness-ops/skills/inventory/reference/extraction.md 25732
 spoke plugins/harness-ops/skills/plugins/context/sync.md 31334
 spoke plugins/performance/reference/techniques.md 24037
-spoke plugins/planning/skills/interview/context/loop.md 32476
-spoke plugins/planning/skills/interview/context/surface.md 32958
 spoke plugins/plugin-profiles/reference/scenarios.md 20171
 spoke plugins/session-flow/reference/observer.md 25474
 spoke plugins/session-flow/reference/save-point.md 26839
