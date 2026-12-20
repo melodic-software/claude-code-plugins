@@ -8,6 +8,7 @@ import os
 import re
 import sys
 from collections.abc import Iterable, Mapping
+from pathlib import Path
 
 GH_CALLS_PREFIX = "babysit-gh-calls"
 _GH_API_VALUE_FLAGS = frozenset(
@@ -155,7 +156,7 @@ def gh_call_summary() -> str | None:
         return None
     payload = {
         "unit": "gh invocations",
-        "script": os.path.basename(sys.argv[0]) if sys.argv else "",
+        "script": Path(sys.argv[0]).name if sys.argv else "",
         "total": sum(_gh_call_counts.values()),
         "calls": dict(sorted(_gh_call_counts.items())),
     }
@@ -253,9 +254,9 @@ def _api_budget_append(bucket: str, lines: Iterable[str]) -> None:
     if match is None:
         return
     try:
-        path = os.path.join(os.environ["RUNNER_TEMP"], "api-budget")
-        os.makedirs(path, exist_ok=True)
-        with open(os.path.join(path, match.group(0)), "a", encoding="utf-8") as handle:
+        path = Path(os.environ["RUNNER_TEMP"]) / "api-budget"
+        path.mkdir(parents=True, exist_ok=True)
+        with (path / match.group(0)).open("a", encoding="utf-8") as handle:
             handle.writelines(lines)
     except OSError:
         pass

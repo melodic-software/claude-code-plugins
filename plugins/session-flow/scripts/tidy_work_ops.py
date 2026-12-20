@@ -230,7 +230,7 @@ def _guard(label: str, root: Path) -> Guard:
 def _refusal(dst: Path) -> str | None:
     if dst.parent.is_symlink() or (dst.parent.exists() and not dst.parent.is_dir()):
         return f"{dst.parent.as_posix()} is not a plain directory"
-    if os.path.lexists(dst):
+    if dst.is_symlink() or dst.exists():
         return f"target exists: {dst.as_posix()}"
     return None
 

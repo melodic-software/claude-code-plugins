@@ -45,8 +45,9 @@ def age(path: Path, days: float) -> None:
     stamp = time.time() - days * DAY
     if path.is_dir():
         for base, dirs, files in os.walk(path):
+            base_path = Path(base)
             for name in (*dirs, *files):
-                os.utime(os.path.join(base, name), (stamp, stamp))
+                os.utime(base_path / name, (stamp, stamp))
     os.utime(path, (stamp, stamp))
 
 

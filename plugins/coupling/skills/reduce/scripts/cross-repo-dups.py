@@ -50,10 +50,10 @@ import argparse
 import collections
 import difflib
 import json
-import os
 import re
 import subprocess
 import sys
+from pathlib import Path
 
 SKIP_PATH = re.compile(
     r"(^|/)(evals?|fixtures?|tests?|__tests__|test-data|testdata|__snapshots__|snapshots|vendor|node_modules)/",
@@ -184,7 +184,7 @@ def label_for(path: str) -> str:
         m = re.search(r"[:/]([^/:]+/[^/]+?)(\.git)?/?$", out.decode().strip())
         if m:
             return m.group(1)
-    return os.path.basename(os.path.abspath(path))
+    return Path(path).resolve().name
 
 
 def resolve_ref(path: str, ref: str | None) -> tuple[str | None, str | None]:
@@ -214,7 +214,7 @@ def load_managed(
     any_repo: set[str] = set()
     per_repo: set[tuple[str, str]] = set()
     for f in files:
-        with open(f, encoding="utf-8") as fh:
+        with Path(f).open(encoding="utf-8") as fh:
             for line in fh:
                 line = line.split("#", 1)[0].strip()
                 if not line:
@@ -281,7 +281,7 @@ def main() -> int:
                 if line.strip() and not line.startswith("#")
             ]
         else:
-            with open(a.repos_from, encoding="utf-8") as fh:
+            with Path(a.repos_from).open(encoding="utf-8") as fh:
                 specs += [
                     line.strip()
                     for line in fh
@@ -294,7 +294,7 @@ def main() -> int:
         label, sep, path = spec.partition("=")
         if not sep:
             label, path = None, spec
-        if not os.path.isdir(path):
+        if not Path(path).is_dir():
             records.append(
                 {"kind": "skip", "label": label or path, "reason": "not a directory"}
             )
@@ -359,7 +359,7 @@ def main() -> int:
         by_name: dict[str, list[tuple[str, str, str]]] = collections.defaultdict(list)
         for sha, label, name in rows:
             by_blob[sha].append((label, name))
-            base = os.path.basename(name)
+            base = Path(name).name
             if base not in NAMES_EVERY_REPO_OWNS:
                 by_name[base].append((sha, label, name))
 

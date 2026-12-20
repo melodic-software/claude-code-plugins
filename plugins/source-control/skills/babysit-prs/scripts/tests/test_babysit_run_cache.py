@@ -2,7 +2,6 @@ from __future__ import annotations
 
 import errno
 import json
-import os
 import pathlib
 import sys
 import tempfile
@@ -48,7 +47,7 @@ class ParsesOncePerProcess(unittest.TestCase):
         """Another gate process's write: a new file renamed into place."""
         tmp = self.path.with_name("other.tmp")
         tmp.write_text(json.dumps(data), encoding="utf-8")
-        os.replace(tmp, self.path)
+        tmp.replace(self.path)
 
     def test_gets_and_puts_parse_the_file_once(self) -> None:
         self.other_process_writes({})
