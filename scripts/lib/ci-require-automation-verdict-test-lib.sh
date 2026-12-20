@@ -21,12 +21,14 @@ NAME='Require review pull request verdict on this head'
 step="$(ci_step::read "$WORKFLOW" "$NAME" "$TMP_ROOT/body.sh")" || ci_step::abort "$WORKFLOW" "$NAME"
 
 mkdir -p "$TMP_ROOT/standards/components/dependabot-policy" "$TMP_ROOT/standards/components/trusted-actors"
-cat >"$TMP_ROOT/standards/components/trusted-actors/trusted-actors.json" <<'EOF'
+TEST_OWNER_ACTOR_ID=153232337 # magic-id: allow test fixture trusted actor ID
+TEST_BOT_ACTOR_ID=337595936   # magic-id: allow test fixture trusted actor ID
+cat >"$TMP_ROOT/standards/components/trusted-actors/trusted-actors.json" <<EOF
 {
   "version": 1,
   "actors": [
-    { "id": 153232337, "login": "kyle-sexton", "kind": "human" },
-    { "id": 337595936, "login": "melodic-automation-lanes[bot]", "kind": "bot" }
+    { "id": ${TEST_OWNER_ACTOR_ID}, "login": "kyle-sexton", "kind": "human" },
+    { "id": ${TEST_BOT_ACTOR_ID}, "login": "melodic-automation-lanes[bot]", "kind": "bot" }
   ]
 }
 EOF
@@ -232,8 +234,9 @@ run_case() {
   : >"$TMP_ROOT/sleep.log"
   rm -f "$TMP_ROOT/pr-files.json"
   if [[ ${CASE_LARGE_FILES:-} == true ]]; then
-    if ! jq -c '.[0].patch = ("x" * 2200000) | .[:1], .[1:]' <<<"${CASE_FILES-[]}" >"$TMP_ROOT/pr-files.json" ||
-      [[ $(wc -c <"$TMP_ROOT/pr-files.json") -lt 2200000 ]]; then
+    local large_patch_bytes=$((2200 * 1000))
+    if ! jq -c --argjson n "$large_patch_bytes" '.[0].patch = ("x" * $n) | .[:1], .[1:]' <<<"${CASE_FILES-[]}" >"$TMP_ROOT/pr-files.json" ||
+      [[ $(wc -c <"$TMP_ROOT/pr-files.json") -lt $large_patch_bytes ]]; then
       fail "$label: missing large file pages"
       return
     fi
