@@ -99,6 +99,22 @@ ROOT="$(git rev-parse --show-toplevel 2>/dev/null)" || {
 }
 cd "$ROOT" || exit 2
 
+MAIN_ROOT="$ROOT"
+if _common_dir="$(git rev-parse --path-format=absolute --git-common-dir 2>/dev/null)" && [[ "${_common_dir##*/}" == .git ]]; then
+  MAIN_ROOT="${_common_dir%/*}"
+fi
+
+resolve_node_bin() {
+  local name="$1"
+  if [[ -x "$ROOT/node_modules/.bin/$name" ]]; then
+    printf '%s\n' "$ROOT/node_modules/.bin/$name"
+  elif [[ "$MAIN_ROOT" != "$ROOT" && -x "$MAIN_ROOT/node_modules/.bin/$name" ]]; then
+    printf '%s\n' "$MAIN_ROOT/node_modules/.bin/$name"
+  elif command -v "$name" >/dev/null 2>&1; then
+    command -v "$name"
+  fi
+}
+
 now_ms() {
   if [[ -n "${EPOCHREALTIME:-}" ]]; then
     printf '%s' $((${EPOCHREALTIME//[!0-9]/} / 1000))
@@ -382,6 +398,9 @@ fi
 ((${#py_files[@]})) && register_check "ruff-format" "ruff format ${py_files[*]}"
 ((${#py_files[@]})) && register_check "ruff-lint" "ruff check --fix ${py_files[*]}"
 ((${#js_files[@]})) && register_check "biome" "biome check --write ${js_files[*]}"
+if ((${#js_files[@]})) && [[ -f "$ROOT/plugins/javascript-format/git-hooks/lint.sh" ]]; then
+  register_check "js-lint" "sh plugins/javascript-format/git-hooks/lint.sh --worktree"
+fi
 ((${#md_files[@]})) && register_check "markdownlint" "markdownlint-cli2 --fix ${md_files[*]}"
 ((${#md_files[@]})) && register_check "lychee-offline" "lychee --offline ${md_files[*]}"
 ((${#go_files[@]})) && register_check "goimports" "goimports -w ${go_files[*]}"
@@ -537,6 +556,54 @@ run_cant_fail_scan() {
   return "$worst"
 }
 
+run_js_lint() {
+  local bin="" bin_dir="" run_path="$PATH" rc=0
+  bin="$(resolve_node_bin biome)"
+  if [[ -z "$bin" ]]; then
+    printf 'SKIP tool missing: biome\n'
+    return 3
+  fi
+  bin_dir="${bin%/*}"
+  [[ -n "$bin_dir" && "$bin_dir" != "$bin" ]] && run_path="$bin_dir:$PATH"
+  if ((staged)); then
+    PATH="$run_path" sh "$ROOT/plugins/javascript-format/git-hooks/lint.sh" || rc=$?
+    return "$rc"
+  fi
+  if [[ -n "$mb" && "$(git rev-parse HEAD 2>/dev/null || true)" != "$mb" ]]; then
+    local scratch="" tree="" p="" cfg_path="" branch_rc=0
+    scratch="$(mktemp -d "${TMPDIR:-/tmp}/pre-pr-js-lint.XXXXXX")" || return 2
+    tree="$scratch/head"
+    if git -C "$ROOT" worktree add --quiet --no-checkout --detach "$tree" HEAD 2>/dev/null; then
+      git -C "$tree" read-tree HEAD &&
+        git -C "$tree" reset --quiet --soft "$mb" || branch_rc=$?
+      if ((branch_rc == 0)); then
+        while IFS= read -r -d '' cfg_path; do
+          git -C "$tree" checkout-index -f -q -- "$cfg_path" 2>/dev/null || true
+        done < <(git -C "$tree" ls-files -z -- ':(glob)**/biome.json' ':(glob)**/biome.jsonc' 2>/dev/null)
+        while IFS= read -r -d '' p; do
+          case "$p" in
+            *.ts | *.tsx | *.js | *.jsx | *.mjs | *.cjs | *.mts | *.cts | *.json | *.jsonc)
+              git -C "$tree" checkout-index -f -q -- "$p" 2>/dev/null || true
+              ;;
+            *) ;;
+          esac
+        done < <(git -C "$tree" diff --cached --name-only --diff-filter=ACMR -z 2>/dev/null)
+        (cd "$tree" && PATH="$run_path" sh "$ROOT/plugins/javascript-format/git-hooks/lint.sh") || branch_rc=$?
+      fi
+      git -C "$ROOT" worktree remove --force "$tree" 2>/dev/null || true
+      git -C "$ROOT" worktree prune 2>/dev/null || true
+    else
+      branch_rc=2
+    fi
+    rm -rf "${scratch:?}"
+    ((branch_rc == 0)) || rc=$branch_rc
+  fi
+  if ((rc == 0)); then
+    PATH="$run_path" sh "$ROOT/plugins/javascript-format/git-hooks/lint.sh" --worktree || rc=$?
+  fi
+  return "$rc"
+}
+
 run_one() {
   local name="$1" out="$2" rc=0 cfg="" bin="" msg=""
   case "$name" in
@@ -601,22 +668,19 @@ run_one() {
       run_ruff check --no-cache "${py_files[@]}" >"$out" 2>&1 || rc=$?
       ;;
     biome)
-      if [[ -x "$ROOT/node_modules/.bin/biome" ]]; then
-        bin="$ROOT/node_modules/.bin/biome"
-      elif command -v biome >/dev/null 2>&1; then
-        bin="$(command -v biome)"
-      else
+      bin="$(resolve_node_bin biome)"
+      if [[ -z "$bin" ]]; then
         printf 'SKIP tool missing: biome\n' >"$out"
         return 3
       fi
       "$bin" check --no-errors-on-unmatched "${js_files[@]}" >"$out" 2>&1 || rc=$?
       ;;
+    js-lint)
+      run_js_lint >"$out" 2>&1 || rc=$?
+      ;;
     markdownlint)
-      if [[ -x "$ROOT/node_modules/.bin/markdownlint-cli2" ]]; then
-        bin="$ROOT/node_modules/.bin/markdownlint-cli2"
-      elif command -v markdownlint-cli2 >/dev/null 2>&1; then
-        bin="$(command -v markdownlint-cli2)"
-      else
+      bin="$(resolve_node_bin markdownlint-cli2)"
+      if [[ -z "$bin" ]]; then
         printf 'SKIP tool missing: markdownlint-cli2\n' >"$out"
         return 3
       fi
