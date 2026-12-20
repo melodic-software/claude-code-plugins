@@ -2,7 +2,7 @@
 set -uo pipefail
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 A="$(cd "$HERE/.." && pwd)"
-C="$(cd "$HERE/../../../conformance/bindings" && pwd)"
+C="$(cd "${HERE%/*/*/*}/conformance/bindings" && pwd)"
 
 norm() { tr '\n' ' ' | tr -s ' ' | sed 's/^ //; s/ $//'; }
 

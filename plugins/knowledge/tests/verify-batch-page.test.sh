@@ -6,4 +6,4 @@ SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 # shellcheck source=../skills/docpage-digest/scripts/gate-test-lib.sh
 source "$SCRIPT_DIR/../skills/docpage-digest/scripts/gate-test-lib.sh"
 
-gate_test::run_suite "$SCRIPT_DIR/../skills/docpage-digest/scripts" ../../../tests/test_verify_batch_page.py
+gate_test::run_suite "$SCRIPT_DIR/../skills/docpage-digest/scripts" "$SCRIPT_DIR/test_verify_batch_page.py"

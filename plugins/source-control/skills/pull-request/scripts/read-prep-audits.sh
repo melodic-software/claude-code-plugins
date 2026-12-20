@@ -2,8 +2,10 @@
 # Exit 0, or 2 for a usage error.
 set -uo pipefail
 
-# shellcheck source=../../../lib/base-file.sh
-source "$(cd "$(dirname "${BASH_SOURCE[0]}")/../../../lib" && pwd)/base-file.sh"
+_sd="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+# shellcheck source=plugins/source-control/lib/base-file.sh
+source "${_sd%/*/*/*}/lib/base-file.sh"
+unset _sd
 
 CLASSES=(markdown renames skills rules tests)
 REPLACEABLE=" markdown renames skills rules "

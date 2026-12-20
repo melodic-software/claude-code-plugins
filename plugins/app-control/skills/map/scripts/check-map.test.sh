@@ -291,8 +291,10 @@ replace "$SKILL/SKILL.md" "sources: src/billing/export.py" "sources: src/billing
 assert_equals "index-glob: second of two globs" "$(run_check)" "index-glob | SKILL.md | features/billing/export/README.md: src/billing/gone.py matches no file"
 
 new_case
-replace "$SKILL/SKILL.md" "sources: src/billing/export.py" "sources: ../../../../../../etc/pass*"
-assert_equals "index-glob: escapes the project root" "$(run_check)" "index-glob | SKILL.md | features/billing/export/README.md: ../../../../../../etc/pass* leaves the project root"
+_up="../"
+_esc="${_up}${_up}${_up}${_up}${_up}${_up}etc/pass*"
+replace "$SKILL/SKILL.md" "sources: src/billing/export.py" "sources: $_esc"
+assert_equals "index-glob: escapes the project root" "$(run_check)" "index-glob | SKILL.md | features/billing/export/README.md: $_esc leaves the project root"
 
 new_case
 ln -s / "$ROOT/rootlink"

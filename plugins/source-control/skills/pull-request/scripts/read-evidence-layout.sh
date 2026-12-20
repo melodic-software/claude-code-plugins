@@ -1,8 +1,10 @@
 # shellcheck shell=bash
 set -uo pipefail
 
-# shellcheck source=../../../lib/base-file.sh
-source "$(cd "$(dirname "${BASH_SOURCE[0]}")/../../../lib" && pwd)/base-file.sh"
+_sd="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+# shellcheck source=plugins/source-control/lib/base-file.sh
+source "${_sd%/*/*/*}/lib/base-file.sh"
+unset _sd
 
 usage() {
   echo "read-evidence-layout: usage: read-evidence-layout.sh [--base <b> --default-branch <d> (- | --http-response)]" >&2

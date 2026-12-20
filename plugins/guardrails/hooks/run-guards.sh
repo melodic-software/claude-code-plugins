@@ -831,9 +831,15 @@ run_guards::settle_rewrite() {
   RUN_GUARDS_REWRITE_REFUSAL="${refusals[0]}"
 }
 
+run_guards::reap_guard_scratch() {
+  declare -F _mg_bg_reap >/dev/null || return 0
+  _mg_bg_reap
+}
+
 run_guards::finish() {
   RUN_GUARDS_CUR=-1
   _GAB_CONTINUE=""
+  run_guards::reap_guard_scratch
   # shellcheck disable=SC2031  # each process reads its own: the fork in run_guards::run_rest sets the subshell's
   if ((RUN_GUARDS_REPORT)); then
     local __rg_doc

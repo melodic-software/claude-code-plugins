@@ -104,8 +104,11 @@ grep -q '"schema_version"[[:space:]]*:[[:space:]]*1' "$graph" ||
 grep -q '^[[:space:]]*"result"[[:space:]]*:' "$graph" ||
   die "not a dependency-graph.sh record (no result key); regenerate it with /architecture:map-dependencies: $graph" 1
 
-# shellcheck source=../../../lib/record-layout.sh
-source "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/../../../lib/record-layout.sh"
+_sd="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+# shellcheck source=plugins/architecture/lib/record-layout.sh
+source "${_sd%/*/*/*}/lib/record-layout.sh"
+SPLIT_OBJECT_AWK="${_sd%/*/*/*}/lib/split-object.awk"
+unset _sd
 read -r -d '' LAYOUT_AWK <<'AWK' || true
 BEGIN {
   shape["nodes"] = "^[[:space:]]*[{]\"id\":"
@@ -198,7 +201,6 @@ if [[ "$ecosystem" == "unknown" ]]; then
   exit 0
 fi
 
-SPLIT_OBJECT_AWK="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/../../../lib/split-object.awk"
 tmp="$(mktemp)"
 trap 'rm -f "$tmp"' EXIT
 

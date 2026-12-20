@@ -3,19 +3,19 @@
 set -uo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-# shellcheck source=../../../lib/dotnet-references.sh
-source "$SCRIPT_DIR/../../../lib/dotnet-references.sh"
-REDACT_AWK="$SCRIPT_DIR/../../../lib/redact-connection.awk"
-ASSIGN_AWK="$SCRIPT_DIR/../../../lib/config-assignments.awk"
-# shellcheck source=../../../lib/family-records.sh
-source "$SCRIPT_DIR/../../../lib/family-records.sh"
-# shellcheck source=../../../lib/github-remote.sh
-source "$SCRIPT_DIR/../../../lib/github-remote.sh"
-# shellcheck source=../../../lib/json-escape.sh
-source "$SCRIPT_DIR/../../../lib/json-escape.sh"
-# shellcheck source=../../../lib/record-layout.sh
-source "$SCRIPT_DIR/../../../lib/record-layout.sh"
-JSTR_AWK="$(<"$SCRIPT_DIR/../../../lib/jstr.awk")"$'\n'
+# shellcheck source=plugins/architecture/lib/dotnet-references.sh
+source "${SCRIPT_DIR%/*/*/*}/lib/dotnet-references.sh"
+REDACT_AWK="${SCRIPT_DIR%/*/*/*}/lib/redact-connection.awk"
+ASSIGN_AWK="${SCRIPT_DIR%/*/*/*}/lib/config-assignments.awk"
+# shellcheck source=plugins/architecture/lib/family-records.sh
+source "${SCRIPT_DIR%/*/*/*}/lib/family-records.sh"
+# shellcheck source=plugins/architecture/lib/github-remote.sh
+source "${SCRIPT_DIR%/*/*/*}/lib/github-remote.sh"
+# shellcheck source=plugins/architecture/lib/json-escape.sh
+source "${SCRIPT_DIR%/*/*/*}/lib/json-escape.sh"
+# shellcheck source=plugins/architecture/lib/record-layout.sh
+source "${SCRIPT_DIR%/*/*/*}/lib/record-layout.sh"
+JSTR_AWK="$(<"${SCRIPT_DIR%/*/*/*}/lib/jstr.awk")"$'\n'
 
 usage() {
   cat <<'EOF'

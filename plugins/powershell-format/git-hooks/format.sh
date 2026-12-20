@@ -2,18 +2,18 @@
 # POSIX sh until check-lib.sh, sourced first, has it running under bash.
 # shellcheck shell=bash
 case "$0" in
-*/*) here="${0%/*}" ;;
-*) here=. ;;
+  */*) here="${0%/*}" ;;
+  *) here=. ;;
 esac
 lib="$here/check-lib.sh"
 # shellcheck disable=SC2292 # still POSIX sh: no [[ ]]
 [ -f "$lib" ] || lib="$here/../lib/git-hooks/check-lib.sh"
-# shellcheck source=../../../lib/git-hooks/check-lib.sh
+# shellcheck source=lib/git-hooks/check-lib.sh
 . "$lib" || exit 1
 set -uo pipefail
 rt="$here/resolve-tool.sh"
 [[ -f "$rt" ]] || rt="$here/../lib/git-hooks/resolve-tool.sh"
-# shellcheck source=../../../lib/git-hooks/resolve-tool.sh
+# shellcheck source=lib/git-hooks/resolve-tool.sh
 . "$rt" || exit 1
 # shellcheck source=adapters.sh
 . "$here/adapters.sh" || exit 1
@@ -50,9 +50,9 @@ for ((i = 0; i < RT_GN; i++)); do
   rt_use "$i"
   rt_require
   case $? in
-  0) runs[i]=1 ;;
-  2) runs[i]=0 failed=1 ;;
-  *) runs[i]=0 ;;
+    0) runs[i]=1 ;;
+    2) runs[i]=0 failed=1 ;;
+    *) runs[i]=0 ;;
   esac
 done
 
@@ -106,21 +106,21 @@ for ((i = 0; i < RT_GN; i++)); do
   ((st[0])) && exit 1
   rc=${st[1]}
   case $rc in
-  0)
-    psf_stuck_rules "$out"
-    written+=("${present[@]}")
-    ;;
-  3)
-    psf_module_missing
-    (($? == 2)) && failed=1
-    break
-    ;;
-  6) psf_trust_notice "$out" formatting ;;
-  *)
-    psf_broken "$out" Invoke-Formatter
-    failed=1
-    written+=("${present[@]}")
-    ;;
+    0)
+      psf_stuck_rules "$out"
+      written+=("${present[@]}")
+      ;;
+    3)
+      psf_module_missing
+      (($? == 2)) && failed=1
+      break
+      ;;
+    6) psf_trust_notice "$out" formatting ;;
+    *)
+      psf_broken "$out" Invoke-Formatter
+      failed=1
+      written+=("${present[@]}")
+      ;;
   esac
 done
 ((${#written[@]})) && { checks_restage "${written[@]}" || failed=1; }

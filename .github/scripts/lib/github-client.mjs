@@ -113,9 +113,8 @@ async function brokenBody(response) {
  * request a rate limit refused is sent again, inside the same 3 attempts, once
  * the latch waits out the reset.
  */
-export function retryServerErrors(
-  fetchImpl,
-  {
+export function retryServerErrors(fetchImpl, options = {}) {
+  const {
     sleep = defaultSleep,
     random = Math.random,
     log = (line) => console.log(line),
@@ -124,8 +123,7 @@ export function retryServerErrors(
     latch = rateLimitLatch,
     resendLimited = false,
     floorGraceMs = 0,
-  } = {},
-) {
+  } = options;
   fetchImpl = latch.guard(fetchImpl, { sleep, floorGraceMs });
   let spent = 0;
   return async function send(url, init = {}) {

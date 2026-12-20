@@ -341,7 +341,7 @@ readarray -t summary < <(jq -r --arg repo "$repo" --argjson aids "$trusted_actor
     $pr.headRefOid // "",
     ((($pr.author.databaseId // 0) as $id | ($aids | index($id)) != null) | tostring),
     ($pr.labels.pageInfo.hasNextPage | tostring),
-    ([$pr.labels.nodes[]?.name | ascii_downcase | select(. == "needs-human" or . == "needs-owner-decision" or . == "security: outside-actor" or . == "do-not-merge" or . == "wip")] | length | tostring),
+    ([$pr.labels.nodes[]?.name | ascii_downcase | select(. == "needs-human" or . == "needs-session" or . == "needs-owner-decision" or . == "security: outside-actor" or . == "do-not-merge" or . == "wip")] | length | tostring),
     ($pr.files.pageInfo.hasNextPage | tostring),
     ([($pr.reviewThreads.nodes // [])[] | select(.isResolved == false and ((.comments.nodes[0].author.databaseId // 0) as $id | ($fids | index($id)) != null))] | length | tostring),
     ($pr.reviewThreads.pageInfo.hasNextPage // false | tostring),

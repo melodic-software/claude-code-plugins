@@ -2,7 +2,8 @@
 set -uo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-REPO_ROOT="$(cd "$SCRIPT_DIR/../../../../.." && pwd)"
+REPO_ROOT="$SCRIPT_DIR"
+while [[ -n "$REPO_ROOT" && ! -f "$REPO_ROOT/.claude-plugin/marketplace.json" ]]; do REPO_ROOT="${REPO_ROOT%/*}"; done
 
 host_path() { cygpath -m "$1" 2>/dev/null || printf '%s' "$1"; }
 SCRIPT="$(host_path "$SCRIPT_DIR/cross-repo-cochange.py")"

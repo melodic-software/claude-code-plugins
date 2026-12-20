@@ -218,16 +218,24 @@ cp "$WORK/history.tsv" "$case_dir/fixtures/history.tsv"
 expect "$?" "materialize restores the case once its rows match"
 
 g config uploadpack.allowFilter true
-git clone -q --no-local --filter=blob:none "file://$REPO" "$WORK/blobless"
+git init -q "$WORK/blobless"
+git -C "$WORK/blobless" remote add origin "file://$REPO"
+git -C "$WORK/blobless" fetch -q --filter=blob:none origin '+refs/heads/*:refs/remotes/origin/*'
 missing="$(git -C "$WORK/blobless" rev-list --objects --all --missing=print | grep -c '^?')"
-expect "$((missing == 0))" "the blobless clone starts without historical blobs"
-mkdir -p "$WORK/blobless/plugins/x/evals/revert-2-add-x/fixtures"
+expect "$((missing == 0))" "the blobless checkout starts without historical blobs"
+expect "$(($(git -C "$WORK/blobless" config --get extensions.partialClone | grep -c .) != 0))" \
+  "the blobless checkout, like one actions/checkout makes, leaves extensions.partialClone unset"
+mkdir -p "$WORK/blobless/plugins/x/evals/revert-2-add-x/fixtures" "$WORK/flaky"
 cp "$CASES" "$WORK/blobless/plugins/x/evals/"
 cp "$case_dir/fixtures/history.tsv" "$WORK/blobless/plugins/x/evals/revert-2-add-x/fixtures/"
-(cd "$WORK" && bash "$WORK/blobless/plugins/x/evals/revert-cases.sh" materialize revert-2-add-x)
-expect "$?" "materialize exits 0 in a blobless clone"
+printf '#!/usr/bin/env bash\nif [[ " $* " == *" fetch "* ]]; then\n  echo fetch >>"%s"\n  if [[ ! -e "%s" ]]; then touch "%s"; echo "fatal: SSL connection timeout" >&2; exit 128; fi\nfi\nexec "%s" "$@"\n' \
+  "$WORK/fetches" "$WORK/failed-once" "$WORK/failed-once" "$(command -v git)" >"$WORK/flaky/git"
+chmod +x "$WORK/flaky/git"
+(cd "$WORK" && PATH="$WORK/flaky:$PATH" GIT_NO_LAZY_FETCH=1 bash "$WORK/blobless/plugins/x/evals/revert-cases.sh" materialize revert-2-add-x)
+expect "$?" "materialize exits 0 in a blobless checkout whose first fetch fails"
 g show "$B^:app.sh" | cmp -s - "$WORK/blobless/plugins/x/evals/revert-2-add-x/fixtures/base/app.sh.txt"
-expect "$?" "materialize fetches a missing blob from the clone's remote"
+expect "$?" "materialize fetches the missing blobs from the checkout's promisor remote with no lazy fetch"
+expect "$(same "$(cat "$WORK/fetches")" $'fetch\nfetch')" "materialize fetches every blob in one batch, retrying it once after a failure"
 
 jq '.data.repository.pullRequest.mergedAt = "2026-10-07T20:30:00Z"
   | .data.repository.pullRequest.closingIssuesReferences.nodes[0] |= (.timelineItems.nodes = [{createdAt: "2026-10-08T00:00:00Z", previousTitle: .title}] | .title = "a later title")' \

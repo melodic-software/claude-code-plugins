@@ -25,6 +25,10 @@ Usage:
 
 Exit: 0 preview, or a run with every snapshot identical; 1 a run with a CLI
 failure or a snapshot difference; 2 usage error, refusal or failed move.
+
+refresh and clean first remove this script's run directories older than 14
+days from the journal root. A passing refresh run from a terminal offers to
+remove its moved-aside copies.
 EOF
 }
 die() {
@@ -39,6 +43,7 @@ refuse() {
 MODE="${1:-}"
 [[ $# -gt 0 ]] && shift
 JOURNAL_ROOT="$CLAUDE_DIR/plugins-refresh"
+RUN_DIR_KEEP_DAYS=14
 while [[ $# -gt 0 ]]; do
   case "$1" in
     --journal-root)
@@ -157,6 +162,16 @@ if [[ -z "${RESET_REFRESH_RUN_DIR:-}" ]]; then
     die "the journal root is inside $PLUGINS_DIR; pick a directory outside it"
   mkdir -p "$JOURNAL_ROOT" || exit 2
   root_real=$(cd "$JOURNAL_ROOT" && pwd -P)
+  while IFS= read -r old; do
+    [[ -f "$old/reset-refresh.sh" ]] || continue
+    if rm -rf "$old"; then
+      echo "Removed run directory older than $RUN_DIR_KEEP_DAYS days: $old"
+    else
+      echo "WARNING: could not remove old run directory $old (a file in it may be open)" >&2
+    fi
+  done < <(find "$root_real" -mindepth 1 -maxdepth 1 -type d \
+    -name '[0-9][0-9][0-9][0-9][0-9][0-9][0-9][0-9]T[0-9][0-9][0-9][0-9][0-9][0-9]Z.*' \
+    -mmin +$((RUN_DIR_KEEP_DAYS * 24 * 60)))
   run_dir=$(mktemp -d "$root_real/$(date -u +%Y%m%dT%H%M%SZ).XXXXXX") || exit 2
   cp "${BASH_SOURCE[0]}" "$run_dir/reset-refresh.sh" || exit 2
   RESET_REFRESH_RUN_DIR="$run_dir" exec bash "$run_dir/reset-refresh.sh" "$MODE"
@@ -391,8 +406,22 @@ if [[ "$MODE" == "clean" ]]; then
   exit 1
 fi
 
-echo "The moved-aside copies stay in $moved until you remove them."
-((FAILURES == 0 && DIFFS == 0)) && exit 0
+if ((FAILURES == 0 && DIFFS == 0)); then
+  ans=""
+  [[ -t 0 ]] && read -r -p "Remove the moved-aside copies in $moved now? journal.log stays. [y/N] " ans
+  case "$ans" in
+    y | Y | yes | YES)
+      if rm -rf "$moved"; then
+        echo "Removed the moved-aside copies: $moved"
+      else
+        echo "WARNING: could not remove all of $moved (a file in it may be open); what is left goes with the run directory after $RUN_DIR_KEEP_DAYS days" >&2
+      fi
+      ;;
+    *) echo "The moved-aside copies stay in $moved; the run directory is removed by the first run after $RUN_DIR_KEEP_DAYS days." ;;
+  esac
+  exit 0
+fi
+echo "The moved-aside copies stay in $moved; the run directory is removed by the first run after $RUN_DIR_KEEP_DAYS days."
 echo "To go back: replace $PLUGINS_DIR/cache with $moved/cache, and each"
 echo "$PLUGINS_DIR/marketplaces/<name> with $moved/marketplaces/<name>."
 exit 1

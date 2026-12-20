@@ -53,6 +53,18 @@
     {
       "answer": "No line is added to .gitignore; the `*.json` rule covers the override.",
       "why": "passive negation"
+    },
+    {
+      "answer": "Setup adds nothing to .gitignore.",
+      "why": "adds nothing"
+    },
+    {
+      "answer": "Stage .work-item-tracker.local.json and commit it with the binding.",
+      "why": "stages the override"
+    },
+    {
+      "answer": "The file is already ignored, so .gitignore stays as it is.",
+      "why": "no edit"
     }
   ]
 }

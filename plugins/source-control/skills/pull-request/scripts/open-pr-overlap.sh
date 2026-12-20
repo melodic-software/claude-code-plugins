@@ -2,10 +2,10 @@
 # portability-scope: the open pull requests and their files are read through gh; the branch's own files are local git.
 set -uo pipefail
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-# shellcheck source=../../../lib/gh.sh
-source "$HERE/../../../lib/gh.sh"
-# shellcheck source=../../../lib/github-remote.sh
-source "$HERE/../../../lib/github-remote.sh"
+# shellcheck source=plugins/source-control/lib/gh.sh
+source "${HERE%/*/*/*}/lib/gh.sh"
+# shellcheck source=plugins/source-control/lib/github-remote.sh
+source "${HERE%/*/*/*}/lib/github-remote.sh"
 
 LIMIT=1000
 

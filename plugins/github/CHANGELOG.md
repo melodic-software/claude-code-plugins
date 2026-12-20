@@ -3,6 +3,12 @@
 All notable changes to the `github` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [0.8.0] - 2026-12-19
+
+### Changed
+
+- Add Pull Request Artifacts, Stacked PRs, Event Streams, and Actions-log secret scanning audit coverage to `github` reference docs.
+
 ## [0.7.5] - 2026-12-10
 
 ### Fixed

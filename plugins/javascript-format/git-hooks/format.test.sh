@@ -11,6 +11,8 @@ unset GIT_DIR GIT_WORK_TREE GIT_CONFIG GIT_INDEX_FILE CLAUDECODE AI_AGENT BIOME_
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 CHECK="$HERE/format.sh"
 PLUGIN="$(cd "$HERE/.." && pwd)"
+# shellcheck source=../lib/real-tool.sh
+source "$PLUGIN/lib/real-tool.sh"
 REAL_BIOME="${BIOME_TEST_BIN:-$(command -v biome)}"
 if [[ -z "$REAL_BIOME" ]]; then
   echo "SKIP: biome not on PATH and BIOME_TEST_BIN unset -- format tests skipped"
@@ -227,7 +229,7 @@ expect "--worktree: the file keeps its bytes" "export const a=1" "$(cat "$REPO/a
 NOBIOME="$WORK/nobiome"
 mkdir -p "$NOBIOME"
 for t in git bash sh sed awk cat mktemp rm dirname grep tr env head; do
-  ln -s "$(command -v "$t")" "$NOBIOME/$t"
+  ln -s "$(real_tool::path "$t")" "$NOBIOME/$t"
 done
 INSTALL_HINT="npm i -D @biomejs/biome, or another method at https://biomejs.dev/guides/getting-started/"
 new_repo

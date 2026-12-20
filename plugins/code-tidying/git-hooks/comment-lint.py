@@ -7,6 +7,7 @@ import re
 import subprocess
 import sys
 from pathlib import Path
+from typing import NamedTuple
 
 USAGE = """\
 Judge the comments a change adds against a comment posture.
@@ -316,20 +317,50 @@ def _adr_pointer(text: str, path: str, repo: Path | None, adr_dir: str) -> bool:
     return False
 
 
-def _passes(
-    n,
-    lines,
-    run_of,
-    block_of,
-    source,
-    posture,
-    lexer_name,
-    path="",
-    repo=None,
-    adr_dir=ADR_DIR,
-    max_lines=CLASS_C_MAX_LINES,
-    bodies=(1,),
-) -> bool:
+class _FileLayout(NamedTuple):
+    lines: list[_Line]
+    run_of: dict[int, list[int]]
+    block_of: dict[int, list[int]]
+    source: list[str]
+    lexer_name: str
+    bodies: list[int] | tuple[int, ...] = (1,)
+
+
+class _PassPolicy(NamedTuple):
+    posture: str
+    path: str = ""
+    repo: Path | None = None
+    adr_dir: str = ADR_DIR
+    max_lines: int = CLASS_C_MAX_LINES
+
+
+class _BaseDiff(NamedTuple):
+    span_of: dict
+    base: list[_Line]
+    base_runs: dict
+
+
+class LintOptions(NamedTuple):
+    allow: list[str] | tuple[str, ...] = ()
+    repo: Path | None = None
+    adr_dir: str = ADR_DIR
+    max_lines: int = CLASS_C_MAX_LINES
+    hunks: list | None = None
+    keep_opening: bool = False
+
+
+def _passes(n: int, layout: _FileLayout, policy: _PassPolicy) -> bool:
+    lines = layout.lines
+    run_of = layout.run_of
+    block_of = layout.block_of
+    source = layout.source
+    lexer_name = layout.lexer_name
+    bodies = layout.bodies
+    posture = policy.posture
+    path = policy.path
+    repo = policy.repo
+    adr_dir = policy.adr_dir
+    max_lines = policy.max_lines
     ln = lines[n]
     text = ln.comment
     run = run_of.get(n, [n])
@@ -599,19 +630,17 @@ def _reworded(
     n: int,
     lines: list[_Line],
     run_of: dict,
-    span_of: dict,
-    base: list[_Line],
-    base_runs: dict,
+    diff: _BaseDiff,
 ) -> bool:
     """Whether line n's full-line comment run rewrites one base comment run of its hunk without growing (pairing: USAGE)."""
-    span = span_of.get(n)
+    span = diff.span_of.get(n)
     if span is None or lines[n].code:
         return False
     c, d, a, k = span
     if k == d:
-        olds = _comment_runs(base, base_runs, a + n - c, a + n - c + 1)
+        olds = _comment_runs(diff.base, diff.base_runs, a + n - c, a + n - c + 1)
         return len(olds) == 1 and len(run_of[n]) <= len(olds[0])
-    olds = _comment_runs(base, base_runs, a, a + k)
+    olds = _comment_runs(diff.base, diff.base_runs, a, a + k)
     news = _comment_runs(lines, run_of, c, c + d)
     if len(olds) != 1 or len(news) != 1:
         return False
@@ -623,14 +652,10 @@ def findings(
     text: str,
     added,
     posture: str,
-    allow: list[str],
-    repo: Path | None = None,
-    adr_dir: str = ADR_DIR,
-    max_lines: int = CLASS_C_MAX_LINES,
-    hunks: list | None = None,
-    keep_opening: bool = False,
+    options: LintOptions | None = None,
 ):
     """The finding lines for the comments on <added> lines of <path>; None when no lexer reads it."""
+    opts = options or LintOptions()
     lexer, tokens = _lex(path, text)
     if lexer is None:
         return None
@@ -644,14 +669,30 @@ def findings(
     run_of = _runs(lines)
     block_of = _paragraphs(lines, run_of)
     span_of, base, base_runs = {}, [], {}
-    found = _base(text.split("\n"), hunks) if hunks else None
+    found = _base(text.split("\n"), opts.hunks) if opts.hunks else None
     if found:
         old, span_of = found
         base = _layout(_CENSUS.tokens("\n".join(old), lexer), len(old))
         base_runs = _runs(base)
+    diff = _BaseDiff(span_of=span_of, base=base, base_runs=base_runs)
+    layout = _FileLayout(
+        lines=lines,
+        run_of=run_of,
+        block_of=block_of,
+        source=source,
+        lexer_name=lexer.name,
+        bodies=bodies,
+    )
+    policy = _PassPolicy(
+        posture=posture,
+        path=path,
+        repo=opts.repo,
+        adr_dir=opts.adr_dir,
+        max_lines=opts.max_lines,
+    )
     opening = (
         set().union(*(_opening(lines, run_of, source, body) for body in bodies))
-        if keep_opening
+        if opts.keep_opening
         else set()
     )
     candidates = []
@@ -661,30 +702,17 @@ def findings(
                 not lines[n].comment
                 or n in opening
                 or _same_trailing(n, lines, span_of, base)
-                or _reworded(n, lines, run_of, span_of, base, base_runs)
+                or _reworded(n, lines, run_of, diff)
             ):
                 continue
             if lexer.name == "PowerShell" and _inside_word(
                 source[n - 1] if n - 1 < len(source) else "", lines[n].comment
             ):
                 continue
-            if not _passes(
-                n,
-                lines,
-                run_of,
-                block_of,
-                source,
-                posture,
-                lexer.name,
-                path,
-                repo,
-                adr_dir,
-                max_lines,
-                bodies,
-            ):
+            if not _passes(n, layout, policy):
                 candidates.append(n)
     candidates = sorted(set(candidates))
-    kept = _allowed([lines[n].comment for n in candidates], allow)
+    kept = _allowed([lines[n].comment for n in candidates], list(opts.allow))
     return [
         f"{path}:{n}: {MESSAGE.format(posture)}"
         for i, n in enumerate(candidates)
@@ -745,12 +773,14 @@ def main(argv: list[str]) -> int:
                 text,
                 ranges.get(path, []),
                 args.posture,
-                allow,
-                args.records,
-                args.adr_dir,
-                args.class_c_max_lines,
-                hunks.get(path),
-                path in keep,
+                LintOptions(
+                    allow=allow,
+                    repo=args.records,
+                    adr_dir=args.adr_dir,
+                    max_lines=args.class_c_max_lines,
+                    hunks=hunks.get(path),
+                    keep_opening=path in keep,
+                ),
             )
         except ValueError as err:
             print(

@@ -5,8 +5,8 @@ set -euo pipefail
 here=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 skill=$(cd "$here/.." && pwd)
 bridge=$(cd "$skill/../../notes-bridge" && pwd)
-# shellcheck source=../../../lib/browser-test-helpers.sh
-source "$here/../../../lib/browser-test-helpers.sh"
+# shellcheck source=plugins/prototype/lib/browser-test-helpers.sh
+source "${here%/*/*/*}/lib/browser-test-helpers.sh"
 browser_setup ed-controls edc playwright-cli node python3 curl
 
 page() {
@@ -40,7 +40,7 @@ registry = json.dumps(json.load(open(fixtures, encoding="utf-8"))["registry"])
 for k, v in {"PORT": port, "FILE": "file://" + page, "WANT": want, "REGISTRY": registry}.items():
     text = text.replace(f"__{k}__", v)
 open(dst, "w", encoding="utf-8").write(text)
-' "$1" "$tmp/$2.js" "$port" "$d/explore-directions.html" "${3:-}" "$skill/../../../../lib/ui-feedback/fixtures/controls.json"
+' "$1" "$tmp/$2.js" "$port" "$d/explore-directions.html" "${3:-}" "${skill%/*/*/*/*}/lib/ui-feedback/fixtures/controls.json"
   while IFS= read -r line; do
     n=$((n + 1))
     case "$line" in

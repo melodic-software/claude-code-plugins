@@ -3,6 +3,8 @@ set -uo pipefail
 HOOK_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 REPO_ROOT="$(cd "$HOOK_DIR/../../.." && pwd)"
 SUT="$HOOK_DIR/cloud-shfmt.sh"
+# shellcheck source=../lib/real-tool.sh
+source "$HOOK_DIR/../lib/real-tool.sh"
 PASS=0 FAIL=0
 ok() {
   PASS=$((PASS + 1))
@@ -18,7 +20,7 @@ trap 'rm -rf "${T:?}"' EXIT
 BIN="$T/bin"
 mkdir -p "$BIN"
 for t in bash mktemp rm sha256sum install mkdir uname env cat; do
-  ln -s "$(type -P "$t")" "$BIN/$t"
+  ln -s "$(real_tool::path "$t")" "$BIN/$t"
 done
 cat >"$BIN/curl" <<'EOF'
 #!/usr/bin/env bash

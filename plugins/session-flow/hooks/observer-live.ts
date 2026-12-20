@@ -316,7 +316,7 @@ export const CONTEXT_REASSURANCE =
 
 const isContextAppend = (f: Finding) => f.category === 'harness' && f.urgency === 'next'
 
-const unmention = (l: string) => l.replace(/@/g, '@​')
+const unmention = (l: string) => l.replace(/@/g, '@\u200b')
 
 export const noteFor = (f: Finding, voice: 'person' | 'plugin' = 'person', lead = voice === 'person' ? PERSON_NOTE : AUTO_NOTE) =>
   [...(voice === 'plugin' && isContextAppend(f) ? [CONTEXT_NOTE, ...(f.autoCompact ? [CONTEXT_REASSURANCE] : [])] : [lead]), ...detailLines(f).map(l => `> ${l}`)].map(unmention).join('\n')

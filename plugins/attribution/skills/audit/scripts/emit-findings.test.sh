@@ -820,25 +820,25 @@ assert_not_contains "a deeply wrapped verdict leaks no payload" "$DW_BODY" "DEEP
 assert_contains "a deeply wrapped verdict is counted" "$DW_BODY" "1 judgment"
 
 write_report tier-invisible-zwsp.json '{
-  "findings": [{"tier": "​not-found﻿", "file": "x.md", "note": "INVIS-ZWSP",
+  "findings": [{"tier": "\u200bnot-found\ufeff", "file": "x.md", "note": "INVIS-ZWSP",
                 "searched": ["https://z.example/u"]}]
 }'
 write_report tier-invisible-zwnj.json '{
-  "findings": [{"tier": "‌not-found", "file": "x.md", "note": "INVIS-ZWNJ",
+  "findings": [{"tier": "\u200cnot-found", "file": "x.md", "note": "INVIS-ZWNJ",
                 "searched": ["https://z.example/u"]}]
 }'
 write_report tier-invisible-wj.json '{
-  "findings": [{"tier": "⁠llm-suspected", "file": "x.md", "note": "INVIS-WJ"}]
+  "findings": [{"tier": "\u2060llm-suspected", "file": "x.md", "note": "INVIS-WJ"}]
 }'
 write_report tier-invisible-lrm.json '{
-  "findings": [{"tier": "‎llm-suspected‏", "file": "x.md", "note": "INVIS-LRM"}]
+  "findings": [{"tier": "\u200ellm-suspected\u200f", "file": "x.md", "note": "INVIS-LRM"}]
 }'
 write_report tier-invisible-shy.json '{
   "findings": [{"tier": "­not-found", "file": "x.md", "note": "INVIS-SHY",
                 "searched": ["https://z.example/u"]}]
 }'
 write_report tier-invisible-mixed.json '{
-  "findings": [{"tier": "​not-found⁠", "file": "x.md", "note": "INVIS-MIXED",
+  "findings": [{"tier": "\u200bnot-found\u2060", "file": "x.md", "note": "INVIS-MIXED",
                 "searched": ["https://z.example/u"]}]
 }'
 write_report tier-invisible-nbsp.json '{
@@ -846,15 +846,15 @@ write_report tier-invisible-nbsp.json '{
                 "searched": ["https://z.example/u"]}]
 }'
 write_report tier-invisible-interior.json '{
-  "findings": [{"tier": "not-‍found", "file": "x.md", "note": "INVIS-INTERIOR",
+  "findings": [{"tier": "not-\u200dfound", "file": "x.md", "note": "INVIS-INTERIOR",
                 "searched": ["https://z.example/u"]}]
 }'
 write_report tier-invisible-interior2.json '{
-  "findings": [{"verdict": {"tier": "source-fetched-​similar"}, "file": "x.md",
+  "findings": [{"verdict": {"tier": "source-fetched-\u200bsimilar"}, "file": "x.md",
                 "note": "INVIS-INTERIOR2"}]
 }'
 write_report tier-invisible-vs16.json '{
-  "findings": [{"tier": "not-found️", "file": "x.md", "note": "INVIS-VS16",
+  "findings": [{"tier": "not-found\ufe0f", "file": "x.md", "note": "INVIS-VS16",
                 "searched": ["https://z.example/u"]}]
 }'
 write_report tier-invisible-cgj.json '{
@@ -934,7 +934,7 @@ done
 
 write_report record-invisible-wrapped.json '{
   "counts": {"files": 2},
-  "findings": [["llm-suspected️", "WRAPINVISCANARY"]]
+  "findings": [["llm-suspected\ufe0f", "WRAPINVISCANARY"]]
 }'
 RIW="$OUTDIR/record-invisible-wrapped.md"
 run --report "$REPORTS/record-invisible-wrapped.json" --out "$RIW" >/dev/null 2>&1

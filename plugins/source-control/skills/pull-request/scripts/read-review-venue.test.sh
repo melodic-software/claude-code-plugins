@@ -7,8 +7,8 @@ SCRIPT="$SCRIPT_DIR/read-review-venue.sh"
 TEST_TMPDIR="$(mktemp -d)"
 trap 'rm -rf "$TEST_TMPDIR"' EXIT
 
-# shellcheck source=../../../scripts/test-helpers.sh
-source "$SCRIPT_DIR/../../../scripts/test-helpers.sh"
+# shellcheck source=plugins/source-control/scripts/test-helpers.sh
+source "${SCRIPT_DIR%/*/*/*}/scripts/test-helpers.sh"
 
 REPO_LEVEL='repository (docs/conventions/source-control.yaml at main)'
 ERR="$TEST_TMPDIR/stderr"

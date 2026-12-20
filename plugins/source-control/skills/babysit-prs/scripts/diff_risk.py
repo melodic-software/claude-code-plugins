@@ -1502,20 +1502,42 @@ _IF_BLOCK = re.compile(
 )
 # A model leg: a run-claude-cli or claude-code-* action or image, a `model_leg_actions` name, or
 # the Claude Code npm package on a run line: https://github.com/melodic-software/claude-code-plugins/blob/main/docs/contracts/hook-config-delivery/README.md
-_MODEL_NAMES = (
+MODEL_NAMES = (
     "".join(f"{re.escape(name)}|" for name in merge_settings.load().model_leg_actions)
     + r"run-claude-cli|claude-code[\w-]*"
 )
 _MODEL_ACTION_NAME = re.compile(
-    rf"{_MODEL_NAMES}|@anthropic-ai/claude-code", re.IGNORECASE
+    rf"{MODEL_NAMES}|@anthropic-ai/claude-code", re.IGNORECASE
 )
-_MODEL_ACTIONS = tuple(
-    re.compile(
-        rf"\buses{quote}\s*:\s*['\"]?([^@\s'\"]*(?:{_MODEL_NAMES})[^@\s'\"]*)",
-        re.IGNORECASE,
-    )
+_MODEL_NAME = re.compile(MODEL_NAMES, re.IGNORECASE)
+_USES_VALUES = tuple(
+    re.compile(rf"\buses{quote}\s*:\s*['\"]?([^@\s'\"]+)", re.IGNORECASE)
     for quote in ("", "['\"]")
 )
+_USES_WORD = re.compile(r"\buses\b", re.IGNORECASE)
+
+
+def _model_actions(uses: re.Pattern[str]) -> Callable[[str], list[str]]:
+    """Each `uses` value that names a model. A value without one can still end
+    in a nested `uses` key whose own value runs on past it, so the search goes
+    on from the last such key in the value: `{name: uses:a,uses: <model>}`."""
+
+    def find(line: str) -> list[str]:
+        found: list[str] = []
+        pos = 0
+        while m := uses.search(line, pos):
+            if _MODEL_NAME.search(m[1]):
+                found.append(m[1])
+                pos = m.end()
+                continue
+            nested = list(_USES_WORD.finditer(line, m.start(1), m.end(1)))
+            pos = nested[-1].start() if nested else m.end()
+        return found
+
+    return find
+
+
+_MODEL_ACTIONS = tuple(_model_actions(uses) for uses in _USES_VALUES)
 _MODEL_PACKAGE = re.compile(r"@anthropic-ai/claude-code\b", re.IGNORECASE)
 _LOCAL_USES = re.compile(r"\buses['\"]?\s*:\s*['\"]?([.$]/[^\s'\"#]+)", re.IGNORECASE)
 _ACTIONS = (".github/actions/**/action.yml", ".github/actions/**/action.yaml")
@@ -1735,16 +1757,16 @@ def _new_model_legs(added: list[str], removed: list[str]) -> list[str]:
         [line for line in lines if not line.lstrip().startswith("#")]
         for lines in (added, removed)
     ]
-    kinds = (("leg", _MODEL_ACTIONS), ("package run", (_MODEL_PACKAGE,)))
+    kinds = (("leg", _MODEL_ACTIONS), ("package run", (_MODEL_PACKAGE.findall,)))
     return [
         f"new model {what} {n}"
-        for what, patterns in kinds
+        for what, finders in kinds
         for n in sorted(
             {
                 n
-                for pattern in patterns
+                for find in finders
                 for sides in ((added, removed), code)
-                for n in _net_added(pattern.findall, *sides)
+                for n in _net_added(find, *sides)
             }
         )
     ]
@@ -1908,21 +1930,36 @@ def _raised_retention(added: list[str], removed: list[str]) -> list[str]:
     held against the free quota. A removed value under a quoted key or in a
     flow mapping never excuses an added one under a plain key."""
     raised: list[str] = []
-    old: list[int] = []
+    old: list[tuple[int, str]] = []
+    sides = [
+        [code for line in lines for code in _code_lines([line])]
+        for lines in (added, removed)
+    ]
     for pattern in _RETENTIONS:
         new, gone = (
-            [
-                int(n)
-                for line in lines
-                for code in _code_lines([line])
-                for n in pattern.findall(code)
-            ]
-            for lines in (added, removed)
+            [_magnitude(n) for code in lines for n in pattern.findall(code)]
+            for lines in sides
         )
         old += gone
-        top = max(old, default=DEFAULT_ARTIFACT_RETENTION_DAYS)
-        raised += [f"retention raised to {n}" for n in new if n > top]
+        top = max(old, default=_magnitude(str(DEFAULT_ARTIFACT_RETENTION_DAYS)))
+        raised += [
+            f"retention raised to {digits if size <= _DIGITS_SHOWN_IN_A_REASON else f'a {size}-digit value'}"
+            for size, digits in new
+            if (size, digits) > top
+        ]
     return raised
+
+
+_DIGITS_SHOWN_IN_A_REASON = 40
+
+
+def _magnitude(text: str) -> tuple[int, str]:
+    """A whole number's digits, ordered by length and then by digit, so any
+    length compares exactly; Python refuses to read one of more than 4,300
+    digits as an integer:
+    https://docs.python.org/3/library/stdtypes.html#int-max-str-digits"""
+    digits = text.lstrip("0") or "0"
+    return len(digits), digits
 
 
 PERMISSION_WIDENING_CODE = "permission-widening-review"
@@ -2015,19 +2052,25 @@ def _opens_block_scalar(line: str) -> bool:
         pos = start
 
 
-def _strip_node_properties(text: str) -> str:
-    """`text` without the tag and anchor a YAML node may end it with."""
-    cut = pos = len(text)
+def _node_properties_start(text: str, end: int) -> int:
+    """Where the tag and anchor a YAML node may end `text[:end]` with start."""
+    cut = pos = end
     for _ in range(2):
-        while pos and text[pos - 1].isspace():
-            pos -= 1
+        pos = _rstripped_end(text, pos)
         start = pos
         while start and not text[start - 1].isspace():
             start -= 1
         if not start or text[start] not in "&!":
             break
         cut = pos = start
-    return text[:cut]
+    return cut
+
+
+def _rstripped_end(text: str, end: int) -> int:
+    """The length of `text[:end].rstrip()`, read without copying the text."""
+    while end and text[end - 1].isspace():
+        end -= 1
+    return end
 
 
 def _uncommented(line: str, quote: str) -> tuple[str, str]:
@@ -2041,6 +2084,7 @@ def _uncommented(line: str, quote: str) -> tuple[str, str]:
     it never hides the rest."""
     carry = bool(quote)
     i = word = 0
+    word_carry = (-1, False)
     while i < len(line):
         c = line[i]
         if quote == '"' and c == "\\":
@@ -2055,19 +2099,13 @@ def _uncommented(line: str, quote: str) -> tuple[str, str]:
         elif c == "#" and i and line[i - 1] in " \t":
             return line[: i - 1], ""
         elif c in "'\"":
-            head = line[:i]
             if word and (word == i or line[word] in "&!"):
-                head = _strip_node_properties(line[:word])
-            before = head.rstrip()
-            carry = (
-                not before
-                or before[-1] in "[{,"
-                or (before[-1] in ":-?" and len(before) < len(head))
-                or (
-                    before[-1] == ":"
-                    and before[:-1].rstrip()[-1:] in ("'", '"', "]", "}")
-                )
-            )
+                if word_carry[0] != word:
+                    start = _node_properties_start(line, word)
+                    word_carry = (word, _quote_can_open(line, start))
+                carry = word_carry[1]
+            else:
+                carry = _quote_can_open(line, i)
             quote = c
         if line[i : i + 1].isspace():
             word = i + 1
@@ -2075,13 +2113,28 @@ def _uncommented(line: str, quote: str) -> tuple[str, str]:
     return line, quote if carry else ""
 
 
+def _quote_can_open(line: str, head: int) -> bool:
+    """Whether a quote after `line[:head]` opens a quoted scalar."""
+    before = _rstripped_end(line, head)
+    last = line[before - 1] if before else ""
+    key = _rstripped_end(line, before - 1) if last == ":" else 0
+    return (
+        not before
+        or last in "[{,"
+        or (last in ":-?" and before < head)
+        or (key > 0 and line[key - 1] in "'\"]}")
+    )
+
+
 def _scalar_parent(line: str) -> int:
-    rest = line.lstrip()
-    dash = len(line) - len(rest)
-    while rest == "-" or rest.startswith("- "):
-        dash = len(line) - len(rest)
-        rest = rest[1:].lstrip()
-    return dash if rest[:1] in ("|", ">", "&", "!") else len(line) - len(rest)
+    end = len(line)
+    pos = dash = end - len(line.lstrip())
+    while line[pos : pos + 1] == "-" and line[pos + 1 : pos + 2] in ("", " "):
+        dash = pos
+        pos += 1
+        while pos < end and line[pos].isspace():
+            pos += 1
+    return dash if line[pos : pos + 1] in ("|", ">", "&", "!") else pos
 
 
 def _code_lines(lines: list[str]) -> list[str]:

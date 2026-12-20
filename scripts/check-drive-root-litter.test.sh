@@ -202,6 +202,31 @@ else
   fail "both classes should be reported together: rc=$RC out=$OUT"
 fi
 
+mkdir -p "$TMP/scratch/c/data" "$TMP/scratch/d/.work/running-retros" "$TMP/scratch/d/.config"
+run msys "$TMP/scratch"
+if ((RC == 1)) && grep -q "$TMP/scratch/d/.work" <<<"$OUT"; then
+  ok "a drive-root .work scratch directory fails and is named (exit 1)"
+else
+  fail "drive-root .work should fail with exit 1: rc=$RC out=$OUT"
+fi
+if ! grep -q "$TMP/scratch/d/.config" <<<"$OUT"; then
+  ok "an ordinary dot-directory at a drive root is not reported"
+else
+  fail "non-sink dot-directory reported as litter: $OUT"
+fi
+if grep -qi 'working directory was a drive root' <<<"$OUT"; then
+  ok "the failure explains how scratch lands at a drive root"
+else
+  fail "failure output should explain the drive-root working directory: $OUT"
+fi
+OUT="$(OSTYPE=msys DRIVE_ROOT_LITTER_MOUNT_ROOT="$TMP/scratch" DRIVE_ROOT_LITTER_IGNORE_SINKS=.work bash "$SUT" 2>&1)"
+RC=$?
+if ((RC == 0)) && grep -q 'no drive-root litter found' <<<"$OUT"; then
+  ok "DRIVE_ROOT_LITTER_IGNORE_SINKS=.work exempts a deliberate drive-root .work"
+else
+  fail ".work opt-out should pass: rc=$RC out=$OUT"
+fi
+
 run msys "$TMP/clean" --check
 if ((RC == 2)) && grep -q 'usage' <<<"$OUT"; then
   ok "an unexpected argument is a usage error (exit 2)"

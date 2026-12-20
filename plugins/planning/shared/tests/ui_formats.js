@@ -234,7 +234,7 @@ async function main() {
     await go(gus, "Q6", "What worries you about the new checkout?");
     await until(gus, () => [...document.querySelectorAll(".vf-alist .vf-card")].some(x => /Losing the saved card/.test(x.textContent)));
     const gatherCard = gus.locator(".vf-alist .vf-card", { hasText: "Losing the saved card" });
-    ok("a gather answer offers 👍 👎 ❤️ 💡", (await gatherCard.locator(".vf-react .vf-react-g").allTextContents()).join(" ") === "👍 👎 ❤️ 💡");
+    ok("a gather answer offers 👍 👎 ❤\ufe0f 💡", (await gatherCard.locator(".vf-react .vf-react-g").allTextContents()).join(" ") === "👍 👎 ❤\ufe0f 💡");
     await gatherCard.locator('.vf-react[data-r="down"]').click();
     ok("👎 reaches the server", await server(() => window.Core.snapshot()?.cards?.Q6?.find(c => c.ref === "p:host")?.reactions?.down === 1));
 

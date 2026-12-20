@@ -53,7 +53,22 @@ CURSOR_FILE=""
 CURSOR=0
 if [[ -n "${CLAUDE_PLUGIN_DATA:-}" ]]; then
   MARKER_DIR="${CLAUDE_PLUGIN_DATA}/hook-failure-audit"
-  if [[ -d "$MARKER_DIR" ]] || mkdir -p "$MARKER_DIR" 2>/dev/null; then
+  TODAY=""
+  # printf %(fmt)T needs bash 4.2: https://tiswww.case.edu/php/chet/bash/NEWS
+  printf -v TODAY '%(%Y%m%d)T' -1 2>/dev/null || TODAY=""
+  [[ -n "$TODAY" ]] || TODAY=$(date +%Y%m%d 2>/dev/null) || TODAY=""
+  PRUNE_STAMP="$MARKER_DIR/.pruned-$TODAY"
+  if [[ -d "$MARKER_DIR" ]]; then
+    if [[ ! -e "$PRUNE_STAMP" ]] && : 2>/dev/null >"$PRUNE_STAMP"; then
+      find "$MARKER_DIR" -type f -mtime +7 -delete 2>/dev/null
+      for STAMP in "$MARKER_DIR"/.pruned-*; do
+        [[ "$STAMP" == "$PRUNE_STAMP" ]] || rm -f -- "$STAMP"
+      done
+    fi
+  elif mkdir -p "$MARKER_DIR" 2>/dev/null; then
+    : 2>/dev/null >"$PRUNE_STAMP"
+  fi
+  if [[ -d "$MARKER_DIR" ]]; then
     CURSOR_FILE="$MARKER_DIR/${SESSION}.cursor"
     CURSOR_BYTES=""
     CURSOR_PATH=""
@@ -185,7 +200,6 @@ SUMMARY=$(printf '%s' "$RECORDS" |
 MARKER=""
 WARNED=""
 if [[ -n "$MARKER_DIR" ]]; then
-  find "$MARKER_DIR" -type f -mtime +7 -delete 2>/dev/null
   MARKER="$MARKER_DIR/${SESSION}"
   [[ -f "$MARKER" ]] && { WARNED=$(<"$MARKER"); } 2>/dev/null
 fi

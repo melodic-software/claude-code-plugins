@@ -1,10 +1,10 @@
 #!/usr/bin/env bash
-# test-scope: plugins/harness-ops/skills/behavior-probes/cases/* plugins/harness-ops/scripts/changelog-releases.sh
+# test-scope: plugins/harness-ops/skills/behavior-probes/cases/* plugins/harness-ops/scripts/changelog-releases.sh plugins/harness-ops/skills/behavior-probes/scripts/fixtures/* plugins/harness-ops/skills/behavior-probes/scripts/node_gate.py
 set -uo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-# shellcheck source=../../../lib/python-probe.sh
-source "$SCRIPT_DIR/../../../lib/python-probe.sh"
+# shellcheck source=plugins/harness-ops/lib/python-probe.sh
+source "${SCRIPT_DIR%/*/*/*}/lib/python-probe.sh"
 ENGINE="$SCRIPT_DIR/probe.py"
 SUITE="$SCRIPT_DIR/test_probe.py"
 

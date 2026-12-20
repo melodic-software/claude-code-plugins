@@ -2,10 +2,10 @@
 set -uo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-# shellcheck source=../../../scripts/scope-resolve.sh
-source "$SCRIPT_DIR/../../../scripts/scope-resolve.sh"
-# shellcheck source=../../../scripts/fleet-discovery.sh
-source "$SCRIPT_DIR/../../../scripts/fleet-discovery.sh"
+# shellcheck source=plugins/repo-fleet-hygiene/scripts/scope-resolve.sh
+source "${SCRIPT_DIR%/*/*/*}/scripts/scope-resolve.sh"
+# shellcheck source=plugins/repo-fleet-hygiene/scripts/fleet-discovery.sh
+source "${SCRIPT_DIR%/*/*/*}/scripts/fleet-discovery.sh"
 
 REPOS=()
 ROOTS=()

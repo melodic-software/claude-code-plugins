@@ -1,7 +1,7 @@
 #!/bin/sh
 case "$0" in
-*/*) here="${0%/*}" ;;
-*) here=. ;;
+  */*) here="${0%/*}" ;;
+  *) here=. ;;
 esac
 lib="$here/check-lib.sh"
 # shellcheck disable=SC2292 # still POSIX sh: no [[ ]]
@@ -84,17 +84,17 @@ checks_bash_run "$settings" --lint . |
     { print > (d "/settings") }'
 level="$(setting comment_lint)"
 case "$level" in
-report | block) ;;
-*)
-  awk -F '\t' '$1 == "comment_lint" && $2 == "invalid" { print "code-tidying: comment_lint " $3 "; the comment lint did not run" }' \
-    "$CHECKS_TMP/settings" >&2
-  exit 0
-  ;;
+  report | block) ;;
+  *)
+    awk -F '\t' '$1 == "comment_lint" && $2 == "invalid" { print "code-tidying: comment_lint " $3 "; the comment lint did not run" }' \
+      "$CHECKS_TMP/settings" >&2
+    exit 0
+    ;;
 esac
 case "$(setting comment_posture)" in
-none) posture=none ;;
-explanatory | strict | balanced | conservative) exit 0 ;;
-*) posture=necessary ;;
+  none) posture=none ;;
+  explanatory | strict | balanced | conservative) exit 0 ;;
+  *) posture=necessary ;;
 esac
 
 checks_require_tool python3 "python 3 from https://www.python.org/downloads/ or the system package manager, then python3 -m pip install pygments"

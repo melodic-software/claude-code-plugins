@@ -95,14 +95,10 @@ yaml_value() {
     -e "s/^\"\(.*\)\"$/\1/" -e "s/^'\(.*\)'$/\1/"
 }
 
-CACHE="${ORG_STANDARDS_CACHE:-${XDG_CACHE_HOME:-${HOME:+$HOME/.cache}}}"
-[[ -z "$CACHE" ]] || [[ -n "${ORG_STANDARDS_CACHE:-}" ]] || CACHE="$CACHE/claude-code-plugins/org-standards"
-[[ -z "$CACHE" ]] || [[ "$CACHE" == /* ]] || CACHE="$PWD/$CACHE"
-need_cache() {
-  [[ -n "$CACHE" ]] || die "no cache directory: set HOME, XDG_CACHE_HOME or ORG_STANDARDS_CACHE"
-  as_is "$CACHE" || die "the cache directory $CACHE holds a control character or invalid UTF-8"
-}
-STATE="$CACHE/.state"
+[[ -f "$HERE/org-standards-checkout.sh" ]] || die "org-standards-checkout.sh is missing beside $0"
+# shellcheck source=org-standards-checkout.sh
+source "$HERE/org-standards-checkout.sh"
+
 lower() { printf '%s' "$1" | tr '[:upper:]' '[:lower:]'; }
 
 GIT_TIMEOUT=${ORG_STANDARDS_GIT_TIMEOUT:-60}
@@ -119,30 +115,8 @@ checkout_git() {
   shift
   GIT_LFS_SKIP_SMUDGE=1 net_git -C "$dir" "$@"
 }
-cache_git() { mkdir -p "$CACHE" && GIT_CEILING_DIRECTORIES="${CACHE%/*}" git -C "$CACHE" "$@"; }
-clear_links() {
-  local p=$1 chain=() link
-  while [[ "$p" == "$CACHE"/* ]]; do
-    chain=("$p" ${chain[@]+"${chain[@]}"})
-    p=${p%/*}
-  done
-  for link in ${chain[@]+"${chain[@]}"}; do
-    [[ -L "$link" ]] || continue
-    note "$link is a symbolic link; removed, so the entry is built inside the cache"
-    rm -f -- "$link" || return 1
-  done
-}
-place() {
-  local tmp=$1 dest=$2 leaf
-  mv -T "$tmp" "$dest" 2>/dev/null && return 0
-  leaf=$(basename "$tmp")
-  if [[ ! -e "$dest" ]] && mv "$tmp" "$dest" 2>/dev/null && [[ -e "$dest/$leaf" ]]; then
-    rm -rf "${dest:?}/$leaf"
-  fi
-  [[ ! -e "$tmp" ]] || rm -rf "${tmp:?}"
-}
+
 REPO_RE='^[A-Za-z0-9][A-Za-z0-9-]*/[A-Za-z0-9._-]*[A-Za-z0-9_-][A-Za-z0-9._-]*$'
-SHA_RE='^[0-9a-f]{40}([0-9a-f]{24})?$'
 
 org_dir() {
   if [[ -n "${STANDARDS_DIR:-}" ]]; then
@@ -236,7 +210,10 @@ phys() {
 KEPT_BASE="" BASE_PHYS=""
 phys_base() {
   [[ -n "$BASE_PHYS" && "$1" == "$KEPT_BASE" ]] && return 0
-  BASE_PHYS=$(phys "$1") || { BASE_PHYS=""; return 1; }
+  BASE_PHYS=$(phys "$1") || {
+    BASE_PHYS=""
+    return 1
+  }
   KEPT_BASE=$1
 }
 
@@ -274,11 +251,17 @@ trim() {
 path_problem() {
   local seg segs trimmed
   trim "$1"
-  [[ "$trimmed" != /* ]] || { printf 'is absolute'; return 0; }
+  [[ "$trimmed" != /* ]] || {
+    printf 'is absolute'
+    return 0
+  }
   IFS=/ read -ra segs <<<"$1"
   for seg in ${segs[@]+"${segs[@]}"}; do
     trim "$seg"
-    [[ "$trimmed" != .. ]] || { printf "has a '..' segment"; return 0; }
+    [[ "$trimmed" != .. ]] || {
+      printf "has a '..' segment"
+      return 0
+    }
   done
   [[ "$1" =~ ^[A-Za-z0-9._@+/\ -]*$ ]] && return 1
   printf 'is not a relative forward-slash path'
@@ -648,113 +631,6 @@ version_lt() {
   awk -v a="$1" -v b="$2" 'BEGIN { n = split(a, x, "."); split(b, y, "."); for (i = 1; i <= 3; i++) if (x[i] + 0 != y[i] + 0) exit !(x[i] + 0 < y[i] + 0); exit 1 }'
 }
 
-layer_checkout() {
-  local repo=$1 sha=$2 verify=$3 dest tmp peeled="$STATE/$1@$2.commit" commit=""
-  [[ -f "$peeled" ]] && read -r commit <"$peeled" || true
-  [[ "$commit" =~ $SHA_RE ]] && sha=$commit
-  dest="$CACHE/$repo@$sha"
-  clear_links "$dest" || return 4
-  [[ -d "$dest/.git" ]] && {
-    printf '%s\n' "$dest"
-    return 0
-  }
-  mkdir -p "$(dirname "$dest")"
-  tmp=$(mktemp -d "$(dirname "$dest")/.build.XXXXXX")
-  if ! { cache_git init -q "$tmp" && git -C "$tmp" remote add origin "${ORG_STANDARDS_GIT_BASE:-https://github.com}/$repo.git"; }; then
-    rm -rf "${tmp:?}"
-    return 4
-  fi
-  if [[ "$verify" -eq 1 ]]; then
-    if ! net_git -C "$tmp" fetch --quiet --filter=blob:none --no-tags origin \
-      '+refs/heads/*:refs/remotes/origin/*' '+refs/tags/*:refs/tags/*'; then
-      rm -rf "${tmp:?}"
-      return 4
-    fi
-    if ! commit=$(GIT_NO_LAZY_FETCH=1 git -C "$tmp" rev-parse --verify --quiet "$sha^{commit}" 2>/dev/null) ||
-      [[ -z "$(GIT_NO_LAZY_FETCH=1 git -C "$tmp" for-each-ref --count=1 --contains "$commit" 2>/dev/null)" ]]; then
-      rm -rf "${tmp:?}"
-      return 6
-    fi
-    if [[ "$commit" != "$sha" ]]; then
-      printf '%s\n' "$commit" | write_atomic "$peeled"
-      sha=$commit
-      dest="$CACHE/$repo@$sha"
-      clear_links "$dest" || {
-        rm -rf "${tmp:?}"
-        return 4
-      }
-      [[ ! -d "$dest/.git" ]] || {
-        rm -rf "${tmp:?}"
-        printf '%s\n' "$dest"
-        return 0
-      }
-    fi
-  elif ! net_git -C "$tmp" fetch --quiet --depth=1 origin "$sha"; then
-    rm -rf "${tmp:?}"
-    return 4
-  fi
-  if ! checkout_git "$tmp" -c core.symlinks=false -c advice.detachedHead=false checkout --quiet --detach "$sha" >/dev/null 2>&1; then
-    rm -rf "${tmp:?}"
-    return 4
-  fi
-  place "$tmp" "$dest"
-  [[ -d "$dest/.git" ]] && printf '%s\n' "$dest"
-}
-
-no_link_below_cache() {
-  local p=$1
-  while [[ "$p" != "$CACHE" && "$p" != / && "$p" != . ]]; do
-    [[ ! -L "$p" ]] || {
-      note "$p is a symbolic link; not written"
-      return 1
-    }
-    p=$(dirname "$p")
-  done
-}
-
-write_atomic() {
-  local dir tmpf
-  dir=$(dirname "$1")
-  [[ "$1" == "$STATE"/* ]] || {
-    note "$1 is outside the reader's state; not written"
-    return 1
-  }
-  no_link_below_cache "$1" || return 1
-  mkdir -p "$dir" 2>/dev/null || true
-  no_link_below_cache "$1" || return 1
-  tmpf=$(mktemp "$dir/.tmp.XXXXXX") || return 1
-  cat >"$tmpf" && mv -f "$tmpf" "$1" && return 0
-  rm -f "$tmpf"
-  return 1
-}
-
-live_sha() {
-  local repo=$1 stamp sha now at=0
-  stamp="$STATE/$repo@main"
-  now=$(date +%s)
-  if [[ -f "$stamp" ]]; then read -r sha at <"$stamp" || true; fi
-  [[ "${sha:-}" =~ $SHA_RE && "$at" =~ ^[0-9]+$ ]] || {
-    sha=""
-    at=0
-  }
-  if [[ -n "${sha:-}" ]] && [[ $((now - at)) -lt "${ORG_STANDARDS_TTL:-3600}" ]] && [[ -d "$CACHE/$repo@$sha/.git" ]]; then
-    printf '%s\n' "$sha"
-    return 0
-  fi
-  local fresh
-  mkdir -p "$CACHE"
-  fresh=$(net_git -C "$CACHE" ls-remote "${ORG_STANDARDS_GIT_BASE:-https://github.com}/$repo.git" refs/heads/main | awk 'NR == 1 { print $1 }') || fresh=""
-  [[ "$fresh" =~ $SHA_RE ]] || fresh=""
-  if [[ -z "$fresh" ]]; then
-    [[ -n "${sha:-}" ]] && [[ -d "$CACHE/$repo@$sha/.git" ]] || return 4
-    note "refreshing $repo failed; using its main as cached at ${sha:0:12}"
-    printf '%s\n' "$sha"
-    return 0
-  fi
-  printf '%s %s\n' "$fresh" "$now" | write_atomic "$stamp"
-  printf '%s\n' "$fresh"
-}
-
 subscription() {
   local file=$1 line=$2 repo=$3 ref=$4 topics=$5 trusted=$6
   local at="$file:$line" owner sha dir status=0 last k old t ids said=""
@@ -798,7 +674,9 @@ subscription() {
   last=""
   [[ -f "$laststate" ]] && read -r last <"$laststate" || true
   [[ "$last" =~ $SHA_RE ]] || last=""
-  if [[ -n "$last" ]] && [[ "$last" != "$sha" ]] && clear_links "$CACHE/$repo@$last"; then
+  if [[ -n "$last" && "$last" != "$sha" && ! -d "$CACHE/$repo@$last/.git" ]]; then
+    note "$at: $repo moved from ${last:0:12} to ${sha:0:12}; its earlier checkout was pruned, so no index diff or drift report"
+  elif [[ -n "$last" ]] && [[ "$last" != "$sha" ]] && clear_links "$CACHE/$repo@$last"; then
     for k in 0 1; do
       old=$(concern_ok "$CACHE/$repo@$last" 2>/dev/null && index_of "$CACHE/$repo@$last" "${keys[k]}" 2>/dev/null) || old=""
       [[ -n "$old${idx[k]}" ]] || continue
@@ -814,6 +692,7 @@ subscription() {
     done
   fi
   [[ "$last" == "$sha" ]] || printf '%s\n' "$sha" | write_atomic "$laststate" || true
+  prune_checkouts "$repo" "$dir"
   if [[ -n "$topics" ]]; then
     ids=$(for k in 0 1; do [[ -z "${idx[k]}" ]] || surfaces "${idx[k]}" | cut -f1; done)
     for t in $topics; do

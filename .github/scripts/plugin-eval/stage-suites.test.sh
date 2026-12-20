@@ -6,7 +6,7 @@ ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../../.." && pwd)"
 SCRIPT="$ROOT/.github/scripts/plugin-eval/stage-suites.sh"
 FIXTURE="$ROOT/plugins/evals/skills/plugin-eval/scripts/fixtures/calibrate-judge/suite"
 
-# shellcheck source=../../../scripts/lib/test-harness.sh
+# shellcheck source=scripts/lib/test-harness.sh
 . "$ROOT/scripts/lib/test-harness.sh"
 
 TMP_ROOT="$(mktemp -d)"
@@ -90,10 +90,11 @@ ln -s "$ROOT" "$SIB/.base"
 printf '{"name":"demo"}\n' >"$SIB/plugins/demo/.claude-plugin/plugin.json"
 printf '{"name":"partner"}\n' >"$SIB/plugins/partner/.claude-plugin/plugin.json"
 cp -R "$FIXTURE/capital-city" "$SIB/plugins/demo/evals/"
-cat >"$SIB/plugins/demo/evals/capital-city/prompt.md" <<'EOF'
+_up3="$(printf '%0.s../' {1..3})"
+cat >"$SIB/plugins/demo/evals/capital-city/prompt.md" <<EOF
 ---
 description: Fixture case for calibrate-judge.py that loads a sibling plugin
-plugins: ["../..", "../../../partner"]
+plugins: ["../..", "${_up3}partner"]
 runs: 3
 max_turns: 10
 allowed_tools: [Read, Skill]

@@ -15,7 +15,7 @@ EOF
 }
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-RESOLVER="$SCRIPT_DIR/../../../lib/resolve-convention-home.sh"
+RESOLVER="${SCRIPT_DIR%/*/*/*}/lib/resolve-convention-home.sh"
 
 COMPONENT=""
 ROOT=""

@@ -321,7 +321,8 @@ write_rule "$r_alias" ".claude/rules/ts.md" "src/*.ts"
 commit_all "$r_alias" base
 base_alias="$(git -C "$r_alias" rev-parse HEAD)"
 
-ln -s "../../../../.claude/rules/ts.md" "$r_alias/packages/foo/.claude/rules/ts.md"
+_up="../"
+ln -s "${_up}${_up}${_up}${_up}.claude/rules/ts.md" "$r_alias/packages/foo/.claude/rules/ts.md"
 git -C "$r_alias" add packages/foo/.claude/rules/ts.md
 out="$(bash "$SCRIPT" --staged --root "$r_alias" 2>&1)"
 rc=$?

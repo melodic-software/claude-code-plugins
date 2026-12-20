@@ -183,6 +183,11 @@ env_assign_check() {
       return 0
       ;;
     GIT_CONFIG_PARAMETERS) config_params_judge "$val" || return 0 ;;
+    LEFTHOOK_EXCLUDE)
+      [[ "$val" == *[\$\`]* ]] || return 0
+      block "lefthook-content-skip" \
+        "BLOCKED: $name=$val sets LEFTHOOK_EXCLUDE from a value this hook cannot read, so it may drop a guardrails content scan. Spell the excluded jobs out. $LEFTHOOK_CONTENT_SKIP_MSG"
+      ;;
     GIT_CONFIG_GLOBAL | GIT_CONFIG_SYSTEM | GIT_TEMPLATE_DIR | HOME | XDG_CONFIG_HOME)
       [[ "$uname" == GIT_CONFIG_* ]] &&
         [[ "$val" == /dev/null || "$val" == "\${$uname:-/dev/null}" || "$val" == "\${$uname-/dev/null}" ]] && return 0

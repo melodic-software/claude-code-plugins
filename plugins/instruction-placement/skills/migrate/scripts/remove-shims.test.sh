@@ -4,7 +4,7 @@ set -uo pipefail
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 SCRIPT="$SCRIPT_DIR/remove-shims.sh"
 REAL_SOURCES="$SCRIPT_DIR/../reference/sources.md"
-VERSION_LIB="$SCRIPT_DIR/../../../scripts/lib/version.sh"
+VERSION_LIB="${SCRIPT_DIR%/*/*/*}/scripts/lib/version.sh"
 
 make_stub() {
   mkdir -p "$1/skills/migrate/scripts" "$1/skills/migrate/reference" "$1/scripts/lib"
@@ -12,8 +12,8 @@ make_stub() {
   printf '%s' "$1/skills/migrate"
 }
 
-# shellcheck source=../../../lib/migrate-test-helpers.sh
-source "$SCRIPT_DIR/../../../lib/migrate-test-helpers.sh"
+# shellcheck source=plugins/instruction-placement/lib/migrate-test-helpers.sh
+source "${SCRIPT_DIR%/*/*/*}/lib/migrate-test-helpers.sh"
 
 TMP="$(mktemp -d)"
 trap 'rm -rf "$TMP"; rm -f "${UNKNOWN_COMMANDS:-}"' EXIT

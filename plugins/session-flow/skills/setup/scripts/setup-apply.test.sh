@@ -372,7 +372,7 @@ OUT="$(cd "$WORKROOT" && GIT_CEILING_DIRECTORIES="$WORKROOT" node "$SUT" worker_
 CODE=$?
 assert_true 'outside a git working tree without --root exits 2' code_is 2
 
-VERSION="$(sed -n 's/^ *"version": "\(.*\)",*$/\1/p' "$SCRIPT_DIR/../../../.claude-plugin/plugin.json")"
+VERSION="$(sed -n 's/^ *"version": "\(.*\)",*$/\1/p' "${SCRIPT_DIR%/*/*/*}/.claude-plugin/plugin.json")"
 repo="$(new_repo)"
 run "$repo" worker_continuation=respawn
 record="$(grep -v '^# ' "$repo/docs/conventions/session-flow.yaml")"

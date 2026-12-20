@@ -5,6 +5,10 @@ set -uo pipefail
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 TEMPLATE="$SCRIPT_DIR/template.ps1"
 TEST_TMPDIR="$(mktemp -d)"
+if command -v cygpath >/dev/null 2>&1; then
+  TEST_TMPDIR="$(cygpath -m "$TEST_TMPDIR")"
+  TEMPLATE="$(cygpath -m "$TEMPLATE")"
+fi
 trap 'rm -rf "$TEST_TMPDIR"' EXIT
 
 FAILED=0
@@ -30,6 +34,13 @@ run_pwsh() {
   code=$?
   printf '%s' "$code"
 }
+
+code="$(run_pwsh scratch "Test-Path -LiteralPath '$TEST_TMPDIR' -PathType Container")"
+if [[ "$code" == 0 && "$(tr -d '\r' <"$TEST_TMPDIR/scratch.out")" == True ]]; then
+  pass "pwsh resolves the test scratch path to the directory bash created"
+else
+  fail "pwsh resolves the test scratch path to the directory bash created" "code=$code out=$(cat "$TEST_TMPDIR/scratch.out")"
+fi
 
 code="$(run_pwsh marker "
   \$env:WIZARD_INSIDE_MARKER = 'Ubuntu-26.04'
