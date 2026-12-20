@@ -62,7 +62,7 @@ def main() -> int:
     try:
         sys.stdin.read()
         text = context_text()
-    except Exception:  # noqa: BLE001 - a failed hint must never block the command
+    except Exception:
         return 0
     print(
         json.dumps(

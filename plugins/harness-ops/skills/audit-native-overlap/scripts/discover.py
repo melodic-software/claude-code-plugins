@@ -34,8 +34,9 @@ from __future__ import annotations
 import math
 import re
 from collections import Counter
+from collections.abc import Iterable
 from dataclasses import dataclass, field
-from typing import Any, Iterable
+from typing import Any
 
 DEFAULT_THRESHOLD = 0.30
 DEFAULT_TOP_K = 3
@@ -44,18 +45,146 @@ PLUGIN_NAME_CREDIT = 0.5
 SINGLE_TOKEN_FACTOR = 0.7
 
 STOPWORDS = frozenset(
-    """
-    a about after all also an and any are as at be been before but by can
-    could do does doing each either every for from get gets give given go
-    has have how i if in into is it its it's just let like make makes may me
-    more most my need no none not now of off on one only or other our out
-    over own per please same see set should show so some such than that the
-    their them then there these they this those through to too under up us
-    use used uses using very via want was we what when where whether which
-    while who why will with without would yet you your
-    claude code skill skills plugin plugins built builtin bundled native
-    command commands invoke invoked invocation user users model setup
-    """.split()
+    [
+        "a",
+        "about",
+        "after",
+        "all",
+        "also",
+        "an",
+        "and",
+        "any",
+        "are",
+        "as",
+        "at",
+        "be",
+        "been",
+        "before",
+        "but",
+        "by",
+        "can",
+        "could",
+        "do",
+        "does",
+        "doing",
+        "each",
+        "either",
+        "every",
+        "for",
+        "from",
+        "get",
+        "gets",
+        "give",
+        "given",
+        "go",
+        "has",
+        "have",
+        "how",
+        "i",
+        "if",
+        "in",
+        "into",
+        "is",
+        "it",
+        "its",
+        "it's",
+        "just",
+        "let",
+        "like",
+        "make",
+        "makes",
+        "may",
+        "me",
+        "more",
+        "most",
+        "my",
+        "need",
+        "no",
+        "none",
+        "not",
+        "now",
+        "of",
+        "off",
+        "on",
+        "one",
+        "only",
+        "or",
+        "other",
+        "our",
+        "out",
+        "over",
+        "own",
+        "per",
+        "please",
+        "same",
+        "see",
+        "set",
+        "should",
+        "show",
+        "so",
+        "some",
+        "such",
+        "than",
+        "that",
+        "the",
+        "their",
+        "them",
+        "then",
+        "there",
+        "these",
+        "they",
+        "this",
+        "those",
+        "through",
+        "to",
+        "too",
+        "under",
+        "up",
+        "us",
+        "use",
+        "used",
+        "uses",
+        "using",
+        "very",
+        "via",
+        "want",
+        "was",
+        "we",
+        "what",
+        "when",
+        "where",
+        "whether",
+        "which",
+        "while",
+        "who",
+        "why",
+        "will",
+        "with",
+        "without",
+        "would",
+        "yet",
+        "you",
+        "your",
+        "claude",
+        "code",
+        "skill",
+        "skills",
+        "plugin",
+        "plugins",
+        "built",
+        "builtin",
+        "bundled",
+        "native",
+        "command",
+        "commands",
+        "invoke",
+        "invoked",
+        "invocation",
+        "user",
+        "users",
+        "model",
+        "setup",
+    ]
 )
 ABBREVIATIONS: dict[str, tuple[str, ...]] = {
     "pr": ("pull", "request"),
@@ -156,7 +285,7 @@ class Surface:
     @classmethod
     def build(
         cls, name: str, klass: str, lane: str, registrations: list[dict[str, Any]]
-    ) -> "Surface":
+    ) -> Surface:
         aliases = sorted(
             {
                 a
@@ -192,7 +321,7 @@ class Component:
     description: str = ""
 
     @classmethod
-    def build(cls, plugin: str, name: str, kind: str, description: str) -> "Component":
+    def build(cls, plugin: str, name: str, kind: str, description: str) -> Component:
         bag = _bag((name, 3.0), (plugin, 1.0), (description, 1.0))
         return cls(
             plugin,

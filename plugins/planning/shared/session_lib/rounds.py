@@ -42,11 +42,8 @@ class RoundsMixin:
                 status=status,
             )
         who, _ = ROUND_TRANSITIONS[(status, action)]
-        if (
-            who == "claude"
-            and actor is not CLAUDE
-            or who != "claude"
-            and actor is CLAUDE
+        if (who == "claude" and actor is not CLAUDE) or (
+            who != "claude" and actor is CLAUDE
         ):
             raise DomainError(403, "owner-only", f"{action} is not available here.")
         if who == "owner":
