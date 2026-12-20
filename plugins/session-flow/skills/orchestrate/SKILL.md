@@ -54,7 +54,7 @@ Discipline: trigger-evaluation is mandatory; the action stays calibrated (delega
 
 ## Export modes (handoff / worker). Paste-ready brief
 
-Emit between two full-width bare `─` (U+2500) dashed rails with nothing else between them (no code fence live; commentary goes outside rails; on markdown surfaces per [Markdown surfaces](../../reference/save-point.md#markdown-surfaces), use a fenced `text` block instead):
+Emit between two full-width bare `─` (U+2500) dashed rails with nothing else between them (no code fence live; commentary goes outside rails; on markdown surfaces per [Markdown surfaces](../../reference/save-point-resume.md#markdown-surfaces), use a fenced `text` block instead):
 
 ```text
 ──────────────────────────────────────────────────────────

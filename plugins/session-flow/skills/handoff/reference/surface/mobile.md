@@ -5,7 +5,7 @@ Read only when the `surface` probe resolves `mobile`. The output order and every
 lines, and the prompt's prose wraps to 38 characters.
 
 - **Prompt**: `save_point.py emit --format mobile` (or `amend --format mobile`), pasted verbatim
-  ([engine doc, "Markdown surfaces"](../../../../reference/save-point.md#markdown-surfaces)). On the
+  ([engine doc, "Markdown surfaces"](../../../../reference/save-point-resume.md#markdown-surfaces)). On the
   prompt-only path, each region prints as a fenced `text` block under the markdown copy lines,
   its prose lines wrapped to 38 characters by the same rule, the `@` path, any URL and each
   remaining-work line kept whole.

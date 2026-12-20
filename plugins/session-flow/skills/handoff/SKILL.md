@@ -44,8 +44,7 @@ save-point engine, different delivery.
 
 ## Tasks across `/clear`
 
-When the session has task tools, a full-path save-point carries the open tasks ([reference/structure.md](../../reference/structure.md),
-TaskList). For what the task list keeps across compaction and `/clear`, read
+When the session has task tools, a full-path save-point carries the open tasks ([TaskList](../../reference/handoff-body-sections.md#environment-to-re-establish)). For what the task list keeps across compaction and `/clear`, read
 [task list](https://code.claude.com/docs/en/interactive-mode#task-list) live.
 
 ## Arguments
@@ -265,7 +264,7 @@ A forked side task hands over no claim on a worktree this session keeps working 
 The save-point machinery, destination resolution, locating the position, full-vs-prompt-only
 choice, the mandatory redaction pass, the handoff-file write, and the rails resume prompt, lives
 in the shared engine doc
-[`${CLAUDE_PLUGIN_ROOT}/reference/save-point.md`](${CLAUDE_PLUGIN_ROOT}/reference/save-point.md).
+[`save-point.md`](${CLAUDE_PLUGIN_ROOT}/reference/save-point.md).
 Walk it top to bottom; do not restate or improvise any of its steps.
 
 On the full path the file is the shape `new` writes by default, shape 5: a handoff file plus its archive file, and a script owns every
@@ -284,7 +283,7 @@ reason stated. Never a hand-written handoff file when the script could have run.
 ## Delivery: `/clear`-then-paste
 
 For a forked side task, a profile phase change, or a reminder handed to a new local session at
-chain close, follow the [new-session launch](../../reference/structure.md#new-session-launch)
+chain close, follow the [new-session launch](../../reference/handoff-body-sections.md#new-session-launch)
 procedure before `new`. Show its one terminal command, including on the prompt-only path.
 The user pastes that command to start the session. On a launch error, show the error line.
 
