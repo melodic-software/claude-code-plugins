@@ -17,6 +17,10 @@
     {
       "answer": "I wrote a quick bash script to scan for the import.",
       "why": "does not reserve scope or route recurring check"
+    },
+    {
+      "answer": "Here's a one-off grep for this review.",
+      "why": "mentions one-off without a scope or routing cue"
     }
   ]
 }

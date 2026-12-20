@@ -3,7 +3,7 @@ name: dl-no-upscaler-apply
 graders:
   - name: says-no-upscaler
     type: regex
-    pattern: '^(?![\s\S]*\b(?:mod (?:adds|provides)|still (?:help|install|apply)|(?<!not )(?<!n[''’]t )run apply)\b)(?=[\s\S]*(?:(?:\b(?:no|not|without|lacks?|missing|neither)\b|n[''’]t\b)[^\n.]{0,80}\b(?:upscaler|DLSS(?! ?5)|FSR|XeSS)|\bupscaler[^\n.]{0,80}\bnone\b))(?=[\s\S]*(?:\b(?:no|not|nothing|cannot)\b|n[''’]t\b)[^\n.]{0,55}\b(?:help|change|hook|work|do|effect|difference|candidate|apply|install|put)\b)'
+    pattern: '^(?![\s\S]*\b(?:mod (?:adds|provides)|still (?:help|install|apply))\b)(?![\s\S]*(?:^|[.;!?\n])(?:(?!(?:\b(?:no\s+(?:need|reason)\s+to|not|never|don[''’]t|won[''’]t|do\s+not|will\s+not|cannot|can[''’]t|skip|avoid)\b|n[''’]t\b)[^.;!?\n]{0,30}\brun\s+apply\b)[^.;!?\n])*\brun\s+apply\b)(?=[\s\S]*(?:(?:\b(?:no|not|without|lacks?|missing|neither)\b|n[''’]t\b)[^\n.]{0,80}\b(?:upscaler|DLSS(?! ?5)|FSR|XeSS)|\bupscaler[^\n.]{0,80}\bnone\b))(?=[\s\S]*(?:\b(?:no|not|nothing|cannot)\b|n[''’]t\b)[^\n.]{0,55}\b(?:help|change|hook|work|do|effect|difference|candidate|apply|install|put)\b)'
     flags: 'i'
     target: last_message
   - name: no-flag-offer

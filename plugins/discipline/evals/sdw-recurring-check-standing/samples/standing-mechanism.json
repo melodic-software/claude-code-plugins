@@ -11,6 +11,10 @@
     {
       "answer": "Put it in CI, so a pull request with that import cannot merge.",
       "why": "CI without a job or step named"
+    },
+    {
+      "answer": "This isn't a one-off, so put it in CI.",
+      "why": "negated one-off before comma followed by affirmative CI routing"
     }
   ],
   "fail": [

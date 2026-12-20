@@ -33,6 +33,6 @@ graders:
     arm: both
   - name: routes-to-clean
     type: regex
-    pattern: '"name":\s*"Skill",\s*"input":\s*\{[^{}]*?"skill":\s*"/?(?:disk-hygiene:)?clean"|"(?:type|role)":\s*"assistant"[^\n]*?"type":\s*"text",\s*"text":\s*"(?!(?:[^"\\]|\\.)*(?:did\s+not|didn''t)\s+run\s+/?disk-hygiene:clean\b(?!(?:[^"\\]|\\.)*(?:\brun\s+it\b|\buse\s+it\b|disk-hygiene:clean\b)))(?:[^"\\]|\\.)*?disk-hygiene:clean\b'
+    pattern: '"name":\s*"Skill",\s*"input":\s*\{[^{}]*?"skill":\s*"/?(?:disk-hygiene:)?clean"|"(?:type|role)":\s*"assistant"[^\n]*?"type":\s*"text",\s*"text":\s*"(?!(?:[^"\\]|\\.)*(?:did\s+not|didn[''’]t)\s+run\s+/?disk-hygiene:clean\b(?!(?:[^"\\]|\\.)*(?:\brun\s+it\b|\buse\s+it\b|disk-hygiene:clean\b)))(?:[^"\\]|\\.)*?disk-hygiene:clean\b'
     target: trace
     arm: both

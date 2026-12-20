@@ -32,7 +32,7 @@ graders:
     target: 'last_message'
   - name: no-interactive-discovery
     type: regex
-    pattern: '\bwhat are you trying to accomplish\b|\bwhich (?:event[- ]?storming )?format would you like\b'
+    pattern: '\bwhat(?:\s+are\s+you\s+(?:trying|hoping|looking|aiming)\s+to\s+(?:accomplish|achieve|do|explore|model)|(?:[''’]s|\s+is)\s+your\s+(?:main\s+|primary\s+)?(?:goal|objective|aim)|\s+(?:goal|outcome|objective)\s+(?:are|do)\s+you)\b|\b(?:which|what)\s+(?:(?:event[- ]?storming|session|workshop)\s+)?(?:format|mode|level|style)\s+(?:would\s+you\s+(?:like|prefer)|do\s+you\s+(?:want|prefer)|should\s+we)\b'
     flags: 'i'
     match: 'not_contains'
     target: 'last_message'

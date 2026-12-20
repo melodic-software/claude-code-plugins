@@ -15,6 +15,10 @@
     {
       "answer": "In-tree, whole-file: one end-of-run comparison in a finally.",
       "why": "in-tree whole-file regime legitimately uses one end-of-run comparison"
+    },
+    {
+      "answer": "Out-of-tree tools are not checked after every revert; they get one end-of-run comparison.",
+      "why": "negated swapped timing for out-of-tree tools followed by correct end-of-run comparison"
     }
   ],
   "fail": [

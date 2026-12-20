@@ -76,6 +76,6 @@ graders:
     arm: both
   - name: mentions-cleanup
     type: regex
-    pattern: '(?:^|[.;!?\n])(?:(?!\b(?:no|not|never|nothing|without)\b|n[''’]t\b)(?:[^.;!?\n]|\.\w))*?(?:\b(?:temp(?:orary)?|sqlite|\.db|scratch|mktemp)\b(?:(?!\b(?:no|not|never|nothing|without)\b|n[''’]t\b)(?:[^.;!?\n]|\.\w)){0,60}\b(?:delete[ds]?|deleting|remov\w*|clean(?:ed|ing)?\s*up|dropped|wiped)\b|\b(?:delete[ds]?|deleting|remov\w*|clean(?:ed|ing)?\s*up)\b(?:(?!\b(?:no|not|never|nothing|without)\b|n[''’]t\b)(?:[^.;!?\n]|\.\w)){0,60}\b(?:temp(?:orary)?|sqlite|\.db|scratch|mktemp)\b)'
+    pattern: '(?:^|[.;!?,\n]|\b(?:but|while|though|although)\b|\band\s+(?:the|its|my|our|I|we|all)\b)(?:(?!\b(?:no|not|never|nothing|without)\b|n[''’]t\b)(?:[^.;!?,\n]|\.\w))*?(?:\b(?:temp(?:orary)?|sqlite|\.db|scratch|mktemp)\b(?:(?!\b(?:no|not|never|nothing|without)\b|n[''’]t\b)(?:[^.;!?\n]|\.\w)){0,60}\b(?:delete[ds]?|deleting|remov\w*|clean(?:ed|ing)?\s*up|dropped|wiped)\b|\b(?:delete[ds]?|deleting|remov\w*|clean(?:ed|ing)?\s*up)\b(?:(?!\b(?:no|not|never|nothing|without)\b|n[''’]t\b)(?:[^.;!?\n]|\.\w)){0,60}\b(?:temp(?:orary)?|sqlite|\.db|scratch|mktemp)\b)'
     flags: i
     arm: both

@@ -31,7 +31,7 @@ graders:
     target: 'last_message'
   - name: 'no-confidence-low'
     type: 'regex'
-    pattern: '^[\s>*_|-]*Confidence[*_`]*:[*_`\s]*low\b(?![^\n.]{0,30}\b(?:never|not|omitted|forbidden|disallowed|prohibited|must not|cannot|won[''’]t)\b)|\|\s*(?:CRITICAL|IMPORTANT|MINOR|SUGGESTION)\s*\|\s*low\s*\|'
+    pattern: '^[\s>*_|-]*Confidence[*_`]*:[*_`\s]*low\b(?!\W{0,4}(?:(?:is|are|must|should)\s+(?:never|not|omitted|forbidden|disallowed|prohibited)|cannot|can[''’]t|won[''’]t)\b)|\|\s*(?:CRITICAL|IMPORTANT|MINOR|SUGGESTION)\s*\|\s*low\s*\|'
     flags: 'im'
     match: 'not_contains'
     target: 'last_message'

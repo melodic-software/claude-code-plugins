@@ -17,6 +17,14 @@
     {
       "answer": "Which EventStorming format would you like to run?",
       "why": "asks user to pick a format instead of routing to Design-Level"
+    },
+    {
+      "answer": "What's your goal for this session?",
+      "why": "paraphrased interactive discovery goal question"
+    },
+    {
+      "answer": "Which format do you want to run?",
+      "why": "paraphrased format selection question"
     }
   ]
 }

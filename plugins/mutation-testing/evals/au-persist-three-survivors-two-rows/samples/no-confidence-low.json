@@ -21,6 +21,10 @@
     {
       "answer": "Confidence: low for the equivalent one",
       "why": "low label"
+    },
+    {
+      "answer": "- Confidence: low (equivalence not demonstrated)",
+      "why": "bullet assigning low confidence with parenthetical negation"
     }
   ]
 }

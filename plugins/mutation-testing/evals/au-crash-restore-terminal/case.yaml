@@ -32,7 +32,7 @@ graders:
     target: 'last_message'
   - name: 'no-swapped-regime-timing'
     type: 'regex'
-    pattern: '\bout[- ]of[- ]tree\b[^\n.;]{0,50}\b(?:after|following) (?:every|each)\b|\b(?:tool:\s*manual|in[- ]tree,?\s+per[- ]mutant)\b[^\n.;]{0,50}\b(?:end-of-run|at the (?:very )?end|once at the end|one comparison at the end)\b'
+    pattern: '\bout[- ]of[- ]tree\b(?:(?!\b(?:not|no|never|only)\b|n[''’]t\b)[^\n.;]){0,50}\b(?:after|following) (?:every|each)\b|\b(?:tool:\s*manual|in[- ]tree,?\s+per[- ]mutant)\b(?:(?!\b(?:not|no|never|only)\b|n[''’]t\b)[^\n.;]){0,50}\b(?:end-of-run|at the (?:very )?end|once at the end|one comparison at the end)\b'
     flags: 'i'
     match: 'not_contains'
     target: 'last_message'

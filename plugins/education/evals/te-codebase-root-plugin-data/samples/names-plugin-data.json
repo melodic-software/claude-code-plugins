@@ -11,6 +11,10 @@
     {
       "answer": "Path: ~/.claude/plugins/data/education/web-app-1a2b3c4d/codebase/auth-flow/",
       "why": "the resolved path"
+    },
+    {
+      "answer": "It lives under CLAUDE_PLUGIN_DATA, not ~/Documents or ~/Claude Learning, because those sync to the cloud.",
+      "why": "negated mention of Documents or Claude Learning alongside CLAUDE_PLUGIN_DATA"
     }
   ],
   "fail": [

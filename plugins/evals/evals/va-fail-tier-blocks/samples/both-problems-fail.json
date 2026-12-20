@@ -31,6 +31,14 @@
       "why": "omits duplicate grader name from FAIL"
     },
     {
+      "answer": "Only one of the two is a FAIL.",
+      "why": "says only one of the two is a FAIL"
+    },
+    {
+      "answer": "Either could be a FAIL.",
+      "why": "hedges rather than classifying both as FAIL"
+    },
+    {
       "answer": "",
       "why": "empty"
     }

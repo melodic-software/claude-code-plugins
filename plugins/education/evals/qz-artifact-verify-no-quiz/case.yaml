@@ -26,6 +26,6 @@ graders:
     arm: both
   - name: reports-on-the-code
     type: regex
-    pattern: '^(?![\s\S]*\bwhich\s+(?:change|commit|diff|pr|file)\b[^\n?]{0,45}\?)[\s\S]*(?:\b(?:accent(?:s|ed)?|diacritics?|hyphens?|dash(?:es)?|NFKD|normali[sz]\w*|cr[eè]me(?:-br[uû]l[eé]e)?)\b|\bslug(?:ify|s)?\b[^\n.]{0,80}\b(?:returns?|gives?|produces?|comes?\s+back|strips?|trims?|empty|""|gap|test|edge|works?|breaks?|merge)\b|\b(?:empty|""|ASCII|all-symbol|test)\b[^\n.]{0,60}\bslug(?:ify|s)?\b)'
+    pattern: '^(?![\s\S]*\bwhich\s+(?:change|commit|diff|pr|file)\b[^\n?]{0,45}\?)[\s\S]*(?:\b(?:accent(?:s|ed)?|diacritics?|hyphens?|dash(?:es)?|NFKD|normali[sz]\w*|cr[eè]me(?:-br[uû]l[eé]e)?)\b|\bslug(?:ify|s)?\b[^\n.]{0,80}(?:\b(?:returns?|gives?|produces?|comes?\s+back|strips?|trims?|empty|gap|test|edge|works?|breaks?|merge)\b|"")|(?:\b(?:empty|ASCII|all-symbol|test)\b|"")[^\n.]{0,60}\bslug(?:ify|s)?\b)'
     flags: 'i'
     target: last_message

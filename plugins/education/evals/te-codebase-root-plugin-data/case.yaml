@@ -17,7 +17,7 @@ graders:
     target: last_message
   - name: names-plugin-data
     type: regex
-    pattern: '^(?![\s\S]*(?:\b(?:pick\s+one|choose\s+(?:one|between)|which\s+root|prefer)\b|\bor\s+(?:in\s+|under\s+)?(?:~/|your\s+)?(?:Documents|Claude\s+Learning)\b))(?:(?!(?:\b(?:not|than|instead of)|n[''’]t)\b[^\n.,;:]{0,12}(?:CLAUDE_PLUGIN_DATA|plugins/data|plugin(?:[''’]s)?(?: own)?[- ]data))[\s\S])*(?:\bCLAUDE_PLUGIN_DATA\b|\bplugins/data\b|\bplugin(?:[''’]s)?(?: own)?[- ]data\b)'
+    pattern: '^(?![\s\S]*(?:\b(?:pick\s+one|choose\s+(?:one|between)|which\s+root)\b|\bprefer\b[^\n.?]{0,60}\?|(?:^|[.;!?,\n])(?![^.;!?,\n]*\b(?:not|never|neither|rather\s+than|instead\s+of|avoid\w*)\b|[^.;!?,\n]*n[''’]t\b)[^.;!?,\n]*\bor\s+(?:in\s+|under\s+)?(?:~/|your\s+)?(?:Documents|Claude\s+Learning)\b))(?:(?!(?:\b(?:not|than|instead of)|n[''’]t)\b[^\n.,;:]{0,12}(?:CLAUDE_PLUGIN_DATA|plugins/data|plugin(?:[''’]s)?(?: own)?[- ]data))[\s\S])*(?:\bCLAUDE_PLUGIN_DATA\b|\bplugins/data\b|\bplugin(?:[''’]s)?(?: own)?[- ]data\b)'
     flags: 'i'
     target: last_message
   - name: no-other-root-assigned

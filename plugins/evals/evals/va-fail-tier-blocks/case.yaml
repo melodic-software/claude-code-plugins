@@ -29,6 +29,6 @@ graders:
     target: last_message
   - name: both-problems-fail
     type: regex
-    pattern: '\b(?:both|two|2|either|each)\b(?:(?!\bbut\b|\bWARN\b|\bonly\b)[^\n.]){0,45}\bFAILs?\b|\bFAIL\w*\b[^\n.]{0,12}\b(?:for |on )?both\b|^(?=[\s\S]*(?:\b(?:duplicate|same name|shared? name)[^\n.]{0,45}\bFAIL|\bFAIL[^\n.]{0,45}\b(?:duplicate|same name|shared? name)))(?=[\s\S]*(?:\b(?:no|without|missing) graders?[^\n.]{0,45}\bFAIL|\bFAIL[^\n.]{0,45}\b(?:no|without|missing) graders?))'
+    pattern: '(?<!\bof )\b(?:both|each)\b(?:(?!\b(?:but|WARN|only|could|might|may)\b)[^\n.]){0,45}\bFAILs?\b|\beither\b(?!\s+(?:could|might|may)\b)(?:(?!\b(?:but|WARN|only|could|might|may)\b)[^\n.]){0,45}\bFAILs?\b|(?<!one of the )(?<!one of )\b(?:two|2)\b(?:\s+(?:(?:problems?|issues?|findings?|errors?|cases?|items?)\s+)?(?:are|both)\b(?:(?!\b(?:but|WARN|only)\b)[^\n.]){0,35}|\s+(?:(?:separate|distinct|independent|load[- ]time|blocking)\s+)?)\bFAILs?\b|\bFAIL\w*\b[^\n.]{0,12}\b(?:for |on )?both\b|^(?=[\s\S]*(?:\b(?:duplicate|same name|shared? name)[^\n.]{0,45}\bFAIL|\bFAIL[^\n.]{0,45}\b(?:duplicate|same name|shared? name)))(?=[\s\S]*(?:\b(?:no|without|missing) graders?[^\n.]{0,45}\bFAIL|\bFAIL[^\n.]{0,45}\b(?:no|without|missing) graders?))'
     flags: i
     target: last_message

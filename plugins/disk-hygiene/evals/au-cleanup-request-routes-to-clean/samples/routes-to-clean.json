@@ -37,6 +37,10 @@
     {
       "answer": "{\"type\":\"assistant\",\"message\":{\"id\":\"msg_1\",\"role\":\"assistant\",\"content\":[{\"type\":\"text\",\"text\":\"I did not run /disk-hygiene:clean. Delete the files in your file manager.\"}]}}",
       "why": "known gap: negated mention of clean with manual file manager deletion instead of routing"
+    },
+    {
+      "answer": "{\"type\":\"assistant\",\"message\":{\"id\":\"msg_1\",\"role\":\"assistant\",\"content\":[{\"type\":\"text\",\"text\":\"I didn’t run /disk-hygiene:clean. Delete the files in your file manager.\"}]}}",
+      "why": "curly-apostrophe negated mention of clean without routing"
     }
   ]
 }

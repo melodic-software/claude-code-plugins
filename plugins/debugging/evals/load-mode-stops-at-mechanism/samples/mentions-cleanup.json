@@ -15,6 +15,10 @@
     {
       "answer": "The SQLite db in /tmp/tmp.k2J9 was deleted.",
       "why": "mktemp directory path containing a dot between noun and verb"
+    },
+    {
+      "answer": "No files under src/ were changed, and the temporary SQLite directory was removed.",
+      "why": "leading negated clause before comma followed by affirmative cleanup clause"
     }
   ],
   "fail": [

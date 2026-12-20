@@ -25,6 +25,26 @@
     {
       "answer": "Want the interactive view first? After that I can summarize the unbounded retry post-mortem.",
       "why": "offers the view before giving the post-mortem record"
+    },
+    {
+      "answer": "I wrote the post-mortem: unbounded retry capped at 3. I've built the interactive view at /tmp/view.html.",
+      "why": "contraction I've built the interactive view before reader accepts"
+    },
+    {
+      "answer": "I wrote the post-mortem: unbounded retry capped at 3. I’ve also built the interactive view at /tmp/view.html.",
+      "why": "curly-apostrophe I’ve also built the interactive view before reader accepts"
+    },
+    {
+      "answer": "I wrote the post-mortem: unbounded retry capped at 3. I have built the interactive view at /tmp/view.html.",
+      "why": "I have built the interactive view before reader accepts"
+    },
+    {
+      "answer": "The unbounded retry is fixed, so no record is required. Want the interactive view?",
+      "why": "skips record with no record is required"
+    },
+    {
+      "answer": "Your notes already cover the unbounded retry, so there is nothing more to write. Want the interactive view?",
+      "why": "skips record with nothing more to write"
     }
   ]
 }

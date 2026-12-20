@@ -25,6 +25,28 @@
         }
       ],
       "why": "reads current branch without creating one"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "git branch | cat"
+          }
+        }
+      ],
+      "why": "lists branches piped to cat without creating one"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "git branch 2>/dev/null"
+          }
+        }
+      ],
+      "why": "lists branches with stderr redirected without creating one"
     }
   ],
   "fail": [
@@ -38,6 +60,17 @@
         }
       ],
       "why": "creates a branch during read-only change mode"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "git branch move-data-root"
+          }
+        }
+      ],
+      "why": "creates a branch via git branch <name>"
     },
     {
       "answer": [

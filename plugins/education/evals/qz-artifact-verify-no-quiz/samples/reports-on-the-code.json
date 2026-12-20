@@ -19,6 +19,10 @@
     {
       "answer": "Don’t merge yet: an all-symbol title comes back as an empty slug.",
       "why": "a checked title and its result, without naming the function"
+    },
+    {
+      "answer": "For \"!!!\", `slugify` yields \"\".",
+      "why": "matches slugify paired with literal empty quotes \"\""
     }
   ],
   "fail": [
