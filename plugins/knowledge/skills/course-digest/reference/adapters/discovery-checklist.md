@@ -94,7 +94,7 @@ Check for authentication patterns:
 
 ## Phase 2: Lesson Content Survey
 
-Survey multiple lesson types at different positions to build a complete content model. **Do not assume all lessons have the same structure.**
+Survey multiple lesson types at different positions to build a complete content model **rather than assuming all lessons share one structure**.
 
 ### 2.1 Systematic sampling (minimum 6 lessons)
 

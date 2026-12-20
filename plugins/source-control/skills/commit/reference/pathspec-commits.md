@@ -72,8 +72,8 @@ do not reach for the pathspec form for that path.** Options, in order of prefere
    regression, and the repair is a follow-up commit made with the plain form, not another
    pathspec commit.
 
-Never assume the mode survived. `git ls-tree HEAD -- <path>` is the only authority on what was
-recorded; the index entry is not.
+Verify the recorded mode with `git ls-tree HEAD -- <path>` rather than assuming it survived;
+`git ls-tree` is the only authority on what was recorded, not the index entry.
 
 ## Safety preconditions, all required before offering this path
 

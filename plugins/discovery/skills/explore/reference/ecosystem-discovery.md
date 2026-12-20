@@ -26,7 +26,7 @@ a declared requirement, not the installed version. The installed-version probe r
 record or the repository's instructions state its command; otherwise it is a gap.
 
 When a key does not resolve, skip the probe that needs it and name the key, what was read, and any
-tied candidates as a gap in the artifact. Never substitute a list or command shipped with the
+tied candidates as a gap in the artifact instead of substituting a list or command shipped with the
 skill.
 
 ## Compose the toolchain seam

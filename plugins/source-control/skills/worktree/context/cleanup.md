@@ -117,7 +117,7 @@ reading before any removal, on a directory the removal leaves in place: the work
 each candidate (the candidate's parent directory), one `df -Pk '<worktree-root>'` per distinct
 filesystem among those roots. Single-quote each root so the shell expands nothing: the configured
 root may hold `$` or a backtick. A root containing a single quote never goes into a command: report
-it and omit its reading. Never point `df` at a candidate's own directory: it is gone after Step 5,
+it and omit its reading. Point `df` at the parent or worktree root rather than a candidate's own directory: it is gone after Step 5,
 and `df` on a missing path exits non-zero. `-P` keeps each filesystem on one line, `-k` reports
 1024-byte blocks, and the `Available` column is the number to keep. Note which roots you read,
 because Step 5 runs the identical commands. In PowerShell, `(Get-PSDrive -Name <letter>).Free` for
@@ -356,7 +356,7 @@ On explicit confirmation that the owner is done, first re-run `bash "<scripts-di
 confirmed-dirty tree). The unlock is a separate deliberate act naming the lock, so no flag
 silently answers a question it was not asked.
 
-Do not swallow stderr with `2>/dev/null`. A failed removal must surface so Step 5 can report it honestly.
+Keep stderr visible without `2>/dev/null` so a failed removal surfaces and Step 5 reports it honestly.
 
 ### Step 4b: Branch + current-worktree deletion (run inline on POSIX, emit on Windows or a hook block)
 

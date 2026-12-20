@@ -506,6 +506,30 @@ assert_not_contains "outside git → node_modules/ stays skipped" "$out" "node_m
 
 assert_contains "--help names the allowlist" "$help_out" "--allowlist"
 assert_contains "--help names the marketplace id check" "$help_out" "marketplace"
+assert_contains "--help names exclude_paths" "$help_out" "exclude_paths"
+
+excl_enc_repo="$(new_fixture_repo)"
+mkdir -p "$excl_enc_repo/docs/conventions" "$excl_enc_repo/mirrors/sub" "$excl_enc_repo/docs"
+cat >"$excl_enc_repo/docs/conventions/docs-hygiene.yaml" <<'EOF'
+exclude_paths:
+  - "mirrors/**"
+  - "**/*.generated.md"
+  - "ROOT-SKIP.md"
+EOF
+printf 'see .claude/skills/foo/reference/bar.md\n' >"$excl_enc_repo/mirrors/sub/doc.md"
+printf 'see .claude/skills/foo/reference/bar.md\n' >"$excl_enc_repo/docs/auto.generated.md"
+printf 'see .claude/skills/foo/reference/bar.md\n' >"$excl_enc_repo/ROOT-SKIP.md"
+out="$(cd "$excl_enc_repo" && bash "$SCRIPT" 2>/dev/null)"
+assert_exit "exclude_paths drops all excluded cites → exit 0" 0 "$?"
+assert_silent "exclude_paths emits nothing when all citing files excluded" "$out"
+
+printf 'see .claude/skills/foo/reference/bar.md\n' >"$excl_enc_repo/docs/real.md"
+out="$(cd "$excl_enc_repo" && bash "$SCRIPT" 2>/dev/null)"
+assert_exit "non-excluded citing file still flags → exit 1" 1 "$?"
+assert_contains "non-excluded file emitted" "$out" "docs/real.md"
+assert_not_contains "excluded mirrors/** file stays dropped" "$out" "mirrors/sub/doc.md"
+assert_not_contains "excluded **/*.generated.md stays dropped" "$out" "docs/auto.generated.md"
+assert_not_contains "excluded root file stays dropped" "$out" "ROOT-SKIP.md"
 
 if [[ "$FAILED" -ne 0 ]]; then
   exit 1

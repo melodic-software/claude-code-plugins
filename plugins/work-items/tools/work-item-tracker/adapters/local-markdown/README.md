@@ -40,8 +40,8 @@ The store is working-tree files, so items, leases, and ids are confined to the
 tree that holds those files. Branch visibility, worktree copies vs a shared
 absolute store, number races, and why this adapter is never a coordination
 surface are CONTRACT.md's "Branch, worktree, and lease confinement"
-subsection under "local-markdown adapter". Do not treat this README as a
-second copy of that fact set.
+subsection under "local-markdown adapter", which is the sole source of truth rather than
+treating this README as a second copy of that fact set.
 
 ## List / frontier
 
