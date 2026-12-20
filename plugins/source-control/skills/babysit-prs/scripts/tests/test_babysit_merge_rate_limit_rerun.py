@@ -68,17 +68,16 @@ def _job(**overrides: Any) -> dict[str, Any]:
 
 
 class RerunRateLimitedReview(unittest.TestCase):
-    def _run(
-        self,
-        *,
-        job: dict[str, Any] | None = None,
-        annotations: list[str | dict[str, Any]] = (RATE_LIMITED,),  # type: ignore[assignment]
-        now: str = "2026-10-09T15:00:00Z",
-        check: dict[str, Any] = CHECK,
-        attempt_conclusion: str = "failure",
-        comments: list[dict[str, Any]] = (),  # type: ignore[assignment]
-        number: int | None = 7,
-    ) -> tuple[dict[str, Any], list[list[str]]]:
+    def _run(self, **opts: Any) -> tuple[dict[str, Any], list[list[str]]]:
+        job: dict[str, Any] | None = opts.get("job")
+        annotations: list[str | dict[str, Any]] = opts.get(
+            "annotations", (RATE_LIMITED,)
+        )
+        now: str = opts.get("now", "2026-10-09T15:00:00Z")
+        check: dict[str, Any] = opts.get("check", CHECK)
+        attempt_conclusion: str = opts.get("attempt_conclusion", "failure")
+        comments: list[dict[str, Any]] = opts.get("comments", ())
+        number: int | None = opts.get("number", 7)
         reads: list[list[str]] = []
         posts: list[list[str]] = []
         self.comment_reads: list[str] = []

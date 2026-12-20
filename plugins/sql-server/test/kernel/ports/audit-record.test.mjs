@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
-import { AuditUnavailableError, beforeImageRecord, outcomeRecord, pendingRecord, textDroppedRecord } from '../../../src/kernel/ports/audit-record.mjs';
+import { AuditUnavailableError, beforeImageRecord, outcomeRecord, pendingRecord, textDroppedRecord } from '#src/kernel/ports/audit-record.mjs';
 
 describe('text-dropped record', () => {
   const FINGERPRINT = `sha256:${'a'.repeat(64)}`;

@@ -4,9 +4,9 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { after, describe, it } from 'node:test';
 import { fileURLToPath } from 'node:url';
-import { createFileConfigSource, loadConfig } from '../../../src/adapters/config/file.mjs';
-import { ConfigError } from '../../../src/kernel/config/model.mjs';
-import { compileSchema } from '../../../src/kernel/config/schema-validate.mjs';
+import { createFileConfigSource, loadConfig } from '#src/adapters/config/file.mjs';
+import { ConfigError } from '#src/kernel/config/model.mjs';
+import { compileSchema } from '#src/kernel/config/schema-validate.mjs';
 
 const fixture = (name) => fileURLToPath(new URL(`../../fixtures/${name}`, import.meta.url));
 const projectDir = mkdtempSync(join(tmpdir(), 'sql-server-project-'));
@@ -179,7 +179,7 @@ describe('compileSchema', () => {
 });
 
 describe('a schema error names the fix', () => {
-  const validate = compileSchema(JSON.parse(readFileSync(new URL('../../../schemas/config.v1.schema.json', import.meta.url), 'utf8')));
+  const validate = compileSchema(JSON.parse(readFileSync(new URL(import.meta.resolve('#schemas/config.v1.schema.json')), 'utf8')));
   const environment = { server: 'localhost', databases: ['app'], auth: { type: 'entra-default' } };
   const config = (top, fields = {}) => ({ schemaVersion: 1, ...top, environments: { alpha: { ...environment, ...fields } } });
 

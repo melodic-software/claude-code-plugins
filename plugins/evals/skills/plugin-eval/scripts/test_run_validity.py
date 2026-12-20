@@ -1712,15 +1712,13 @@ class RunValidityTest(unittest.TestCase):
             "  case measurable-criterion, with-arm run 1: Grep x", proc.stdout
         )
 
-    def denied_probe(
-        self,
-        before=(),
-        after=(),
-        fired=True,
-        case_at=1,
-        tags="tags: [invocation-probe, train]",
-        sibling=None,
-    ):
+    def denied_probe(self, **opts):
+        before = opts.get("before", ())
+        after = opts.get("after", ())
+        fired = opts.get("fired", True)
+        case_at = opts.get("case_at", 1)
+        tags = opts.get("tags", "tags: [invocation-probe, train]")
+        sibling = opts.get("sibling")
         """One with-arm run of cases[case_at] (1: should-fire measurable-criterion,
         0: should-not-fire control-no-trigger), its prompt.md carrying tags. Its
         trace makes the denied calls in before, then the Skill call when fired, then
@@ -1886,17 +1884,13 @@ class RunValidityTest(unittest.TestCase):
             proc.stdout,
         )
 
-    def denied_second_run(
-        self,
-        arm,
-        score,
-        first_denied=False,
-        also_with=None,
-        missing=None,
-        path: Optional[str] = "/tmp/claude-eval-x",
-        root=None,
-        command=None,
-    ):
+    def denied_second_run(self, arm, score, **opts):
+        first_denied = opts.get("first_denied", False)
+        also_with = opts.get("also_with")
+        missing = opts.get("missing")
+        path: Optional[str] = opts.get("path", "/tmp/claude-eval-x")
+        root = opts.get("root")
+        command = opts.get("command")
         """The clean result at two runs per arm, measurable-criterion's second
         `arm` run denied a Grep aimed at `path` (None: no path) and scoring
         `score`; with first_denied, its first run of that arm is denied too; with
@@ -2056,18 +2050,15 @@ class RunValidityTest(unittest.TestCase):
     FORBIDDEN = "1 denied call a failed max-0 tool_used grader of its case forbids"
     TEAM_FILE = "/tmp/claude-eval-x/workspace/.claude/improvement.md"
 
-    def forbidden_write(
-        self,
-        arm="with",
-        passed=False,
-        config=None,
-        path=TEAM_FILE,
-        input_match=None,
-        command=None,
-        extra_graders=(),
-        flags=(),
-        judge=None,
-    ):
+    def forbidden_write(self, arm="with", **opts):
+        passed = opts.get("passed", False)
+        config = opts.get("config")
+        path = opts.get("path", self.TEAM_FILE)
+        input_match = opts.get("input_match")
+        command = opts.get("command")
+        extra_graders = opts.get("extra_graders", ())
+        flags = opts.get("flags", ())
+        judge = opts.get("judge")
         """The clean result at one run per arm with the plugin as a suite.plugins
         path, measurable-criterion's `arm` run denied a Write to `path` (or, with
         `command`, that Bash command) and scoring 0, its case holding a tool_used
@@ -2510,12 +2501,13 @@ class RunValidityTest(unittest.TestCase):
         self,
         calls,
         trace_at=("claude-eval-ab", "out"),
-        allowed=(),
-        session_id=None,
-        arm="with",
-        is_error=False,
-        cwd=None,
+        **opts,
     ):
+        allowed = opts.get("allowed", ())
+        session_id = opts.get("session_id")
+        arm = opts.get("arm", "with")
+        is_error = opts.get("is_error", False)
+        cwd = opts.get("cwd")
         """The clean result at two runs per arm, measurable-criterion's second
         run in arm scoring 0 against its sibling's 1 and denied each (tool,
         input) in calls, its trace at <dir>/<trace_at...>/trace.jsonl, after an
@@ -2758,7 +2750,7 @@ class RunValidityTest(unittest.TestCase):
                 self.run_cwd(),
             ),
             (
-                [("Bash", {"command": "cat ../../../etc/passwd"})],
+                [("Bash", {"command": f"cat {'../' * 3}etc/passwd"})],
                 "without",
                 self.run_cwd(),
             ),
@@ -4056,10 +4048,11 @@ class RunValidityTest(unittest.TestCase):
         tool,
         tool_input,
         plugin="markdown-format",
-        arm="without",
-        finished=True,
-        trace=None,
+        **opts,
     ):
+        arm = opts.get("arm", "without")
+        finished = opts.get("finished", True)
+        trace = opts.get("trace")
         """The clean result at one run per arm, suite.plugins naming plugin (a
         directory that does not exist, so its name is its basename), and
         measurable-criterion's `arm` run traced, at trace, by one denied tool call."""

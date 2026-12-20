@@ -1,10 +1,22 @@
 #!/usr/bin/env node
 import { existsSync, lstatSync, readdirSync, readFileSync, realpathSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
-import { fileURLToPath } from "node:url";
-import { publishGate } from "../../../lib/publish-gate.mjs";
-import { mediumOf, reportLines } from "../../../lib/view-registry.mjs";
-import { findRoot, gateExplicit, resolveMedium } from "../../../lib/view-settings.mjs";
+import { fileURLToPath, pathToFileURL } from "node:url";
+
+function findPluginRoot(fromUrl) {
+  let dir = dirname(fileURLToPath(fromUrl));
+  while (!existsSync(join(dir, ".claude-plugin", "plugin.json"))) {
+    const parent = dirname(dir);
+    if (parent === dir) throw new Error(`Could not locate plugin root from ${fromUrl}`);
+    dir = parent;
+  }
+  return dir;
+}
+const PLUGIN_ROOT = findPluginRoot(import.meta.url);
+const pluginUrl = (rel) => pathToFileURL(join(PLUGIN_ROOT, rel)).href;
+const { publishGate } = await import(pluginUrl("lib/publish-gate.mjs"));
+const { mediumOf, reportLines } = await import(pluginUrl("lib/view-registry.mjs"));
+const { findRoot, gateExplicit, resolveMedium } = await import(pluginUrl("lib/view-settings.mjs"));
 
 const UNPARSED = "markup the gate cannot parse cleanly";
 const TAGS = new Set(

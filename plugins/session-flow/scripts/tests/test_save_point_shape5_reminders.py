@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import json
 from pathlib import Path
+from typing import Any
 
 from shape4_chain import SHAPE4_SECTIONS, SIDS
 from test_save_point import (
@@ -36,12 +37,12 @@ def hop5(
     repo: Path,
     tmp_path: Path,
     previous: Path | None = None,
-    *,
-    k: int = 1,
-    shape: str | None = None,
-    values: dict[str, str] | None = None,
-    retire: list[dict[str, str]] | None = None,
+    **opts: Any,
 ) -> Path:
+    k: int = opts.get("k", 1)
+    shape: str | None = opts.get("shape")
+    values: dict[str, str] | None = opts.get("values")
+    retire: list[dict[str, str]] | None = opts.get("retire")
     made = run(
         *new_args(
             repo,

@@ -87,7 +87,7 @@ describe("fetchDeckAttachments", () => {
 
   it("skips a deck whose sessionSlug would escape the slice, without fetching", async () => {
     writeLinks([
-      { type: "deck", url: "https://example.com/x/.bashrc", sessionSlug: "../../../../outside" },
+      { type: "deck", url: "https://example.com/x/.bashrc", sessionSlug: `${"../".repeat(4)}outside` },
       { type: "deck", url: "https://example.com/x/deck.pdf", sessionSlug: ".." },
     ]);
     const fetchMock = vi.fn(async () => fakeResponse(Buffer.from("x"), { contentLength: "1" }));

@@ -8,11 +8,11 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { PassThrough } from 'node:stream';
 import { after, describe, it } from 'node:test';
-import { createFakeClock } from '../../../src/adapters/clock/fake.mjs';
-import { SOFT_EXIT_CODE, createCommandSecretProvider } from '../../../src/adapters/secret/command.mjs';
-import { createSecretCache } from '../../../src/adapters/secret/cache.mjs';
-import { systemClock } from '../../../src/adapters/clock/system.mjs';
-import { createSecretProviders } from '../../../src/main.mjs';
+import { createFakeClock } from '#src/adapters/clock/fake.mjs';
+import { SOFT_EXIT_CODE, createCommandSecretProvider } from '#src/adapters/secret/command.mjs';
+import { createSecretCache } from '#src/adapters/secret/cache.mjs';
+import { systemClock } from '#src/adapters/clock/system.mjs';
+import { createSecretProviders } from '#src/main.mjs';
 
 const WIN = process.platform === 'win32';
 const LABEL = 'environments.alpha.auth.password';

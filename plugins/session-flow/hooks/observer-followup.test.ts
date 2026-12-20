@@ -94,17 +94,15 @@ const duringObserverTurn = (o: Options) =>
 
 test('a deferred batch with a now card at an observer turn\'s end takes the counted follow-up path under observer_followup_turns, and queues past it', () => {
   const deferred: Finding = { finding: 'Pushed before the tests ran.', category: 'process', rule: 'R', evidence: 'E' }
-  for (const turns of [1, 0]) {
-    const o = opts({ observer_defer_kinds: 'process', observer_followup_turns: turns })
-    const end = play(duringObserverTurn(o), [...check('t2', deferred), { kind: 'turn-completed', main: true, turnId: 't2', isAborted: false }], o)
-    if (turns === 1) {
-      expect(deliveries(end.effects)).toEqual([expect.objectContaining({ delivery: 'submit', held: 1, text: noteFor(deferred, 'plugin', AUTO_NOTE) })])
-      expect(end.state).toMatchObject({ followups: 1, queued: [] })
-    } else {
-      expect(deliveries(end.effects)).toEqual([])
-      expect(end.state.queued.map(c => c.finding)).toEqual([deferred])
-    }
-  }
+  const withBudgetOpts = opts({ observer_defer_kinds: 'process', observer_followup_turns: 1 })
+  const withBudgetEnd = play(duringObserverTurn(withBudgetOpts), [...check('t2', deferred), { kind: 'turn-completed', main: true, turnId: 't2', isAborted: false }], withBudgetOpts)
+  expect(deliveries(withBudgetEnd.effects)).toEqual([expect.objectContaining({ delivery: 'submit', held: 1, text: noteFor(deferred, 'plugin', AUTO_NOTE) })])
+  expect(withBudgetEnd.state).toMatchObject({ followups: 1, queued: [] })
+
+  const exhaustedOpts = opts({ observer_defer_kinds: 'process', observer_followup_turns: 0 })
+  const exhaustedEnd = play(duringObserverTurn(exhaustedOpts), [...check('t2', deferred), { kind: 'turn-completed', main: true, turnId: 't2', isAborted: false }], exhaustedOpts)
+  expect(deliveries(exhaustedEnd.effects)).toEqual([])
+  expect(exhaustedEnd.state.queued.map(c => c.finding)).toEqual([deferred])
 })
 
 test('a deferred batch without a now card at an observer turn\'s end queues, and the follow-up turn\'s start carries it', () => {

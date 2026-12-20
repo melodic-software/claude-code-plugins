@@ -7,6 +7,7 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
+import { repoPath } from "../lib/github-repo-root.mjs";
 
 import { LOAD_COMMAND_FAILED, loadFailed, summarize, verdicts } from "./summarize.mjs";
 
@@ -80,7 +81,7 @@ const READ = { type: "assistant", message: { content: [{ type: "tool_use", id: "
 const answer = (content) => ({ type: "user", message: { content: [{ type: "tool_result", tool_use_id: "t1", content }] } });
 const REFUSED = 'Shell command permission check failed for pattern "!`date -u`": Permission to use Bash has been denied.';
 const FAILED = 'Shell command failed for pattern "!`date -u`": [stderr]';
-const EVAL_SCRIPTS = join(HERE, "../../../plugins/evals/skills/plugin-eval/scripts");
+const EVAL_SCRIPTS = repoPath("plugins/evals/skills/plugin-eval/scripts");
 const RECORDED = readFileSync(join(EVAL_SCRIPTS, "fixtures/run-validity/traces/IF6xuu.jsonl"), "utf8").split("\n").filter(Boolean).map((line) => JSON.parse(line));
 /** Runs `body` under python3 with `module` loaded from the evals plugin's script and `data` from stdin. */
 const python = (script, body, data) => {
