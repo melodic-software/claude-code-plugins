@@ -1,9 +1,8 @@
 import { createHash } from "node:crypto";
 import { mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { rateLimitLatch, refusedForLimit, RESEND, SERVER_RETRY_BUDGET_MS } from "../../actions/log-api-budget/rate-guard.mjs";
-
-const defaultSleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+import { rateLimitLatch, SERVER_RETRY_BUDGET_MS } from "../../actions/log-api-budget/rate-guard.mjs";
+import { ATTEMPT_TIMEOUT_MS, brokenBody, errorLabel, isGraphQLRead, networkFailure, RESEND_ONCE, retryRequest } from "./retry-core.mjs";
 
 /** A call GitHub answered non-2xx: `status`, and `detail`, responseDetail's line, apart from the message. */
 export class GitHubError extends Error {
@@ -33,43 +32,10 @@ export async function responseDetail(response) {
 /** The annotation suffix for a thrown error's responseDetail, or "". */
 export const detailSuffix = (error) => (typeof error?.detail === "string" && error.detail ? ` [${error.detail}]` : "");
 
-/**
- * Marks a write that leaves the same state when GitHub applies it twice; the
- * caller says why at the call. retryServerErrors sends it again once,
- * WRITE_RETRY_DELAY_MS later, on a 5xx or a network failure, never times it
- * out, and returns a 403, 429 or any other 4xx at once.
- */
-export const RESEND_ONCE = Symbol("resend a write once");
-const WRITE_RETRY_DELAY_MS = 3000;
 const SERVER_RETRY_DELAYS_MS = [2000, 4000];
-const ATTEMPT_TIMEOUT_MS = 20_000;
-/**
- * A GraphQL query: a POST to /graphql whose document starts with `query` or
- * `{` past any `#` comments, holds no `mutation` or `subscription` word
- * anywhere in the raw text, and whose request names no operationName.
- */
-export const graphqlQuery = (url, init) => {
-  if (!String(url).endsWith("/graphql") || typeof init.body !== "string") {
-    return false;
-  }
-  try {
-    const request = JSON.parse(init.body);
-    const query = request?.query;
-    return (
-      typeof query === "string" &&
-      request.operationName === undefined &&
-      /^(query\b|\{)/.test(query.replace(/#[^\n]*/g, "").trim()) &&
-      !/\b(mutation|subscription)\b/.test(query)
-    );
-  } catch {
-    return false;
-  }
-};
-export const networkFailure = (error) =>
-  error?.name === "TimeoutError" ||
-  error?.name === "AbortError" ||
-  (error?.name === "TypeError" && error.message === "fetch failed") ||
-  typeof error?.cause?.code === "string";
+
+export { errorLabel, isGraphQLRead as graphqlQuery, networkFailure, RESEND_ONCE };
+
 /**
  * A GitHub fault: a 5xx or 429, a call the rate guard refused (RateLimitStop),
  * or a request that got no answer. What the call did is unknown, not wrong, so
@@ -79,27 +45,7 @@ export const isFault = (error) =>
   (error?.name === "GitHubError" && (error.status >= 500 || error.status === 429)) ||
   error?.name === "RateLimitStop" ||
   networkFailure(error);
-/** An error's name and cause code, never its message: undici puts a whole header value, the token included, in some messages. */
-export const errorLabel = (error) =>
-  [error?.name ?? "Error", typeof error?.cause?.code === "string" ? error.cause.code : null].filter(Boolean).join(" ");
-async function brokenBody(response) {
-  if (response.status !== 200) {
-    return false;
-  }
-  const text = await response.clone().text();
-  if (text === "") {
-    return true;
-  }
-  if (!/json/i.test(response.headers.get("content-type") ?? "")) {
-    return false;
-  }
-  try {
-    JSON.parse(text);
-    return false;
-  } catch {
-    return true;
-  }
-}
+
 /**
  * Wraps a fetch so every attempt goes through the rate guard's latch, and an
  * idempotent request (a GET, or a GraphQL query) has each attempt aborted
@@ -113,94 +59,30 @@ async function brokenBody(response) {
  * request a rate limit refused is sent again, inside the same 3 attempts, once
  * the latch waits out the reset.
  */
-function buildAttemptSignal(initSignal, idempotent, attemptTimeoutMs) {
-  const timeout = idempotent ? AbortSignal.timeout(attemptTimeoutMs) : undefined;
-  return timeout && initSignal ? AbortSignal.any([initSignal, timeout]) : (timeout ?? initSignal);
-}
-
-async function runSingleAttempt({ fetchImpl, url, init, signal, resend, idempotent }) {
-  try {
-    const response = await fetchImpl(url, { ...init, signal, [RESEND]: resend });
-    const broken = idempotent && (await brokenBody(response));
-    return { response, error: undefined, broken };
-  } catch (thrown) {
-    return { response: undefined, error: thrown, broken: false };
-  }
-}
-
-function retryFailureReason(error, response, broken) {
-  if (error !== undefined) return `failed (${errorLabel(error)})`;
-  if (broken) return `answered ${response.status} with an empty or unparsable body`;
-  return `answered ${response.status}`;
-}
-
-function isRetryableFailure({ error, response, broken, limited, signal }) {
-  if (error !== undefined) return networkFailure(error) && !signal?.aborted;
-  return response.status >= 500 || broken || limited;
-}
-
-async function waitWriteResendOnce({ method, url, error, response, log, sleep }) {
-  await response?.body?.cancel().catch(() => {});
-  const what = error !== undefined ? `failed (${errorLabel(error)})` : `answered ${response.status}`;
-  log(`::warning::${method} ${url} ${what}; sending it again in ${WRITE_RETRY_DELAY_MS} ms (it is safe to send twice; retry 1 of 1)`);
-  await sleep(WRITE_RETRY_DELAY_MS);
-}
-
-function isRetryLimitReached({ failed, idempotent, delay, spent, wait }) {
-  return !failed || !idempotent || delay === undefined || spent + wait > SERVER_RETRY_BUDGET_MS;
-}
-
-async function evaluateAttemptOutcome({ url, init, method, idempotent, attempt, fetchImpl, latch, now, random, resendLimited, attemptTimeoutMs, budget }) {
-  const signal = buildAttemptSignal(init.signal, idempotent, attemptTimeoutMs);
-  const started = now();
-  const delay = SERVER_RETRY_DELAYS_MS[attempt];
-  const resend = resendLimited && idempotent && delay !== undefined && budget.spent <= SERVER_RETRY_BUDGET_MS;
-  const { response, error, broken } = await runSingleAttempt({ fetchImpl, url, init, signal, resend, idempotent });
-  const limited = resend && error === undefined && latch.waits(url) && (await refusedForLimit(response));
-  const failed = isRetryableFailure({ error, response, broken, limited, signal: init.signal });
-  if (failed && !limited) budget.spent += now() - started;
-  const wait = delay === undefined || limited ? 0 : Math.round(random() * delay);
-  return { response, error, broken, limited, failed, delay, wait, method };
-}
-
-async function runRetryLoop({ url, init, fetchImpl, sleep, random, log, now, attemptTimeoutMs, latch, resendLimited, budget }) {
-  const method = init.method ?? "GET";
-  const idempotent = method === "GET" || (method === "POST" && graphqlQuery(url, init));
-  for (let attempt = 0; ; attempt += 1) {
-    await latch.waitOut(url, method, sleep);
-    const outcome = await evaluateAttemptOutcome({ url, init, method, idempotent, attempt, fetchImpl, latch, now, random, resendLimited, attemptTimeoutMs, budget });
-    if (outcome.failed && !idempotent && init[RESEND_ONCE] === true && attempt === 0) {
-      await waitWriteResendOnce({ method, url, error: outcome.error, response: outcome.response, log, sleep });
-      continue;
-    }
-    if (isRetryLimitReached({ failed: outcome.failed, idempotent, delay: outcome.delay, spent: budget.spent, wait: outcome.wait })) {
-      if (outcome.error !== undefined) throw outcome.error;
-      return outcome.response;
-    }
-    await outcome.response?.body?.cancel().catch(() => {});
-    if (outcome.limited) continue;
-    log(`::warning::${method} ${url} ${retryFailureReason(outcome.error, outcome.response, outcome.broken)}; sending it again in ${outcome.wait} ms (retry ${attempt + 1} of ${SERVER_RETRY_DELAYS_MS.length})`);
-    budget.spent += outcome.wait;
-    await sleep(outcome.wait);
-  }
-}
-
 export function retryServerErrors(fetchImpl, options = {}) {
   const {
-    sleep = defaultSleep,
-    random = Math.random,
-    log = (line) => console.log(line),
-    now = () => Date.now(),
+    sleep,
+    random,
+    log,
+    now,
     attemptTimeoutMs = ATTEMPT_TIMEOUT_MS,
     latch = rateLimitLatch,
     resendLimited = false,
     floorGraceMs = 0,
   } = options;
-  const guarded = latch.guard(fetchImpl, { sleep, floorGraceMs });
-  const budget = { spent: 0 };
-  return function send(url, init = {}) {
-    return runRetryLoop({ url, init, fetchImpl: guarded, sleep, random, log, now, attemptTimeoutMs, latch, resendLimited, budget });
-  };
+  return retryRequest(fetchImpl, {
+    delaysMs: SERVER_RETRY_DELAYS_MS,
+    attemptTimeoutMs,
+    checkBrokenBody: true,
+    retryBudgetMs: SERVER_RETRY_BUDGET_MS,
+    latch,
+    resendLimited,
+    floorGraceMs,
+    sleep,
+    random,
+    log,
+    now,
+  });
 }
 
 /**
