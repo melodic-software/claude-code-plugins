@@ -330,7 +330,7 @@ test("cross-repo-topology context defines 2+-repo gate, standards_repository fal
   assert.ok(findSkill.includes("context/cross-repo-topology.md"));
 });
 
-test("standards_sync opt-out forms validate and repo: null overrides inherited team repo without errors", () => {
+test("standards_sync opt-out forms clear inherited team repo and topology_boundaries.do_not_merge unions across team and local layers", () => {
   const project = makeProject();
   try {
     const absent = resolve({
@@ -342,25 +342,111 @@ test("standards_sync opt-out forms validate and repo: null overrides inherited t
     assert.deepEqual(absent.layers.flatMap((l) => l.errors), []);
     assert.equal(absent.values.shared_owners, undefined);
 
-    project.writeTeam("shared_owners:\n  standards_sync:\n    repo: example-org/standards\n");
-    project.writeLocal("shared_owners:\n  standards_sync: null\n");
-    const nullLayer = readLayers({
-      plugin: "improvement",
-      projectRoot: project.dir,
-      schema,
-    });
-    assert.deepEqual(nullLayer.layers.flatMap((l) => l.errors), []);
+    project.writeTeam(
+      [
+        "shared_owners:",
+        "  standards_sync:",
+        "    repo: example-org/standards",
+        "    manifest_path: manifests/sync.yaml",
+        "  shared_ci: example-org/shared-ci",
+        "topology_boundaries:",
+        "  do_not_merge:",
+        "    - repos:",
+        "        - example-org/public-sdk",
+        "        - example-org/private-billing",
+        '      reason: "team boundary"',
+      ].join("\n") + "\n",
+    );
 
-    project.writeLocal("shared_owners:\n  standards_sync:\n    repo: null\n");
-    const optedOutRepoNull = resolve({
+    project.writeLocal("shared_owners:\n  standards_sync: null\n");
+    const optedNull = resolve({
       plugin: "improvement",
       projectRoot: project.dir,
       schema,
       defaults: DEFAULTS,
     });
-    assert.deepEqual(optedOutRepoNull.layers.flatMap((l) => l.errors), []);
-    assert.equal(optedOutRepoNull.values.shared_owners.standards_sync.repo, null);
-    assert.equal(optedOutRepoNull.provenance["shared_owners.standards_sync.repo"], "local");
+    assert.deepEqual(optedNull.layers.flatMap((l) => l.errors), []);
+    assert.equal(optedNull.values.shared_owners.standards_sync, null);
+    assert.equal(optedNull.provenance["shared_owners.standards_sync"], "local");
+    assert.equal(optedNull.provenance["shared_owners.standards_sync.repo"], undefined);
+    assert.equal(optedNull.values.shared_owners.shared_ci, "example-org/shared-ci");
+
+    project.writeLocal("shared_owners:\n  standards_sync:\n");
+    const optedEmptyBody = resolve({
+      plugin: "improvement",
+      projectRoot: project.dir,
+      schema,
+      defaults: DEFAULTS,
+    });
+    assert.deepEqual(optedEmptyBody.layers.flatMap((l) => l.errors), []);
+    assert.equal(optedEmptyBody.values.shared_owners.standards_sync, null);
+    assert.equal(optedEmptyBody.provenance["shared_owners.standards_sync"], "local");
+    assert.equal(optedEmptyBody.provenance["shared_owners.standards_sync.repo"], undefined);
+
+    const emptyObjProject = makeProject();
+    try {
+      const optedEmptyObject = resolve({
+        plugin: "improvement",
+        projectRoot: emptyObjProject.dir,
+        schema,
+        defaults: { ...DEFAULTS, shared_owners: { standards_sync: {} } },
+      });
+      assert.deepEqual(optedEmptyObject.layers.flatMap((l) => l.errors), []);
+      assert.deepEqual(optedEmptyObject.values.shared_owners.standards_sync, {});
+      assert.equal(optedEmptyObject.provenance["shared_owners.standards_sync"], "defaults");
+      assert.equal(optedEmptyObject.provenance["shared_owners.standards_sync.repo"], undefined);
+    } finally {
+      emptyObjProject.cleanup();
+    }
+
+    project.writeLocal(
+      [
+        "shared_owners:",
+        "  standards_sync:",
+        "    repo: null",
+        "topology_boundaries:",
+        "  do_not_merge:",
+        "    - repos:",
+        "        - example-org/docs",
+        "        - example-org/runtime",
+        '      reason: "local boundary"',
+      ].join("\n") + "\n",
+    );
+    const optedOutAndUnioned = resolve({
+      plugin: "improvement",
+      projectRoot: project.dir,
+      schema,
+      defaults: DEFAULTS,
+    });
+    assert.deepEqual(optedOutAndUnioned.layers.flatMap((l) => l.errors), []);
+    assert.equal(optedOutAndUnioned.values.shared_owners.standards_sync.repo, null);
+    assert.equal(optedOutAndUnioned.provenance["shared_owners.standards_sync.repo"], "local");
+    assert.deepEqual(optedOutAndUnioned.values.topology_boundaries.do_not_merge, [
+      {
+        repos: ["example-org/public-sdk", "example-org/private-billing"],
+        reason: "team boundary",
+      },
+      {
+        repos: ["example-org/docs", "example-org/runtime"],
+        reason: "local boundary",
+      },
+    ]);
+    assert.deepEqual(optedOutAndUnioned.provenance["topology_boundaries.do_not_merge"], ["team", "local"]);
+
+    project.writeLocal("topology_boundaries:\n  do_not_merge: []\n");
+    const emptyLocalBoundary = resolve({
+      plugin: "improvement",
+      projectRoot: project.dir,
+      schema,
+      defaults: DEFAULTS,
+    });
+    assert.deepEqual(emptyLocalBoundary.layers.flatMap((l) => l.errors), []);
+    assert.deepEqual(emptyLocalBoundary.values.topology_boundaries.do_not_merge, [
+      {
+        repos: ["example-org/public-sdk", "example-org/private-billing"],
+        reason: "team boundary",
+      },
+    ]);
   } finally {
     project.cleanup();
   }

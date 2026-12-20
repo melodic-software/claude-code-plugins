@@ -59,7 +59,9 @@ export function parseArgs(argv) {
       opts.since = value;
     } else if (arg === "--ref") {
       const value = argv[++i];
-      if (!value) throw new UsageError("--ref needs a value");
+      if (!value || value.startsWith("-")) {
+        throw new UsageError("--ref needs a revision name not starting with '-'");
+      }
       opts.ref = value;
     } else {
       throw new UsageError(`unknown option: ${arg}`);
@@ -79,14 +81,17 @@ function runGit(root, args) {
 export function measureRepoActivity(repoPath, options = {}) {
   const since = options.since ?? DEFAULT_SINCE;
   const ref = options.ref ?? DEFAULT_REF;
+  if (typeof ref !== "string" || ref.length === 0 || ref.startsWith("-")) {
+    throw new UsageError("--ref needs a revision name not starting with '-'");
+  }
   const absRoot = resolve(repoPath);
   if (!existsSync(absRoot) || !statSync(absRoot).isDirectory()) {
     return {
       repo: repoPath,
-      commits_30d: null,
+      commits_in_window: null,
       ranked: false,
       gap: {
-        code: "origin-head-unreadable",
+        code: "repo-path-missing",
         surface: repoPath,
         detail: `directory does not exist: ${repoPath}`,
       },
@@ -97,7 +102,7 @@ export function measureRepoActivity(repoPath, options = {}) {
   if (shallow.status !== 0) {
     return {
       repo: repoPath,
-      commits_30d: null,
+      commits_in_window: null,
       ranked: false,
       gap: {
         code: "origin-head-unreadable",
@@ -109,7 +114,7 @@ export function measureRepoActivity(repoPath, options = {}) {
   if (shallow.stdout.trim() === "true") {
     return {
       repo: repoPath,
-      commits_30d: null,
+      commits_in_window: null,
       ranked: false,
       gap: {
         code: "history-shallow",
@@ -124,12 +129,13 @@ export function measureRepoActivity(repoPath, options = {}) {
     "--count",
     "--no-merges",
     `--since=${since}`,
+    "--end-of-options",
     ref,
   ]);
   if (count.status !== 0 || !/^[0-9]+$/.test(count.stdout.trim())) {
     return {
       repo: repoPath,
-      commits_30d: null,
+      commits_in_window: null,
       ranked: false,
       gap: {
         code: "origin-head-unreadable",
@@ -141,13 +147,14 @@ export function measureRepoActivity(repoPath, options = {}) {
 
   return {
     repo: repoPath,
-    commits_30d: Number.parseInt(count.stdout.trim(), 10),
+    commits_in_window: Number.parseInt(count.stdout.trim(), 10),
     ranked: true,
     gap: null,
   };
 }
 
 export function rankRepositories(repos, options = {}) {
+  const since = options.since ?? DEFAULT_SINCE;
   const sortBy = options.sortBy ?? null;
   const topActive = options.topActive ?? null;
   if (topActive !== null && (!Number.isInteger(topActive) || topActive < 1)) {
@@ -156,7 +163,8 @@ export function rankRepositories(repos, options = {}) {
   const activeSort = sortBy === "activity" || topActive !== null;
   if (!activeSort) {
     return {
-      ordered: repos.map((repo) => ({ repo, commits_30d: null, ranked: false })),
+      since,
+      ordered: repos.map((repo) => ({ repo, commits_in_window: null, ranked: false })),
       gaps: [],
     };
   }
@@ -167,7 +175,7 @@ export function rankRepositories(repos, options = {}) {
   }));
   const ranked = measured
     .filter((entry) => entry.ranked)
-    .sort((a, b) => b.commits_30d - a.commits_30d || a.index - b.index);
+    .sort((a, b) => b.commits_in_window - a.commits_in_window || a.index - b.index);
   const fallback = measured
     .filter((entry) => !entry.ranked)
     .sort((a, b) => a.index - b.index);
@@ -177,9 +185,10 @@ export function rankRepositories(repos, options = {}) {
   const gaps = measured.filter((entry) => entry.gap !== null).map((entry) => entry.gap);
 
   return {
-    ordered: sliced.map(({ repo, commits_30d, ranked: isRanked }) => ({
+    since,
+    ordered: sliced.map(({ repo, commits_in_window, ranked: isRanked }) => ({
       repo,
-      commits_30d,
+      commits_in_window,
       ranked: isRanked,
     })),
     gaps,
@@ -200,7 +209,7 @@ function main(argv) {
       console.log(JSON.stringify(result, null, 2));
     } else {
       for (const entry of result.ordered) {
-        const suffix = entry.ranked ? `\t${entry.commits_30d}` : "\tunranked";
+        const suffix = entry.ranked ? `\t${entry.commits_in_window}` : "\tunranked";
         console.log(`${entry.repo}${suffix}`);
       }
       for (const gap of result.gaps) {

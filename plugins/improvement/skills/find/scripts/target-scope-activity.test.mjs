@@ -6,7 +6,7 @@ import { dirname, join } from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 
-import { parseArgs, rankRepositories, UsageError } from "./target-scope-activity.mjs";
+import { measureRepoActivity, parseArgs, rankRepositories, UsageError } from "./target-scope-activity.mjs";
 
 process.env.GIT_CONFIG_GLOBAL ??= "/dev/null";
 process.env.GIT_CONFIG_NOSYSTEM = "1";
@@ -109,8 +109,9 @@ test("ranks repos by 30-day non-merge commits on origin/HEAD, excludes old commi
     );
 
     const sorted = rankRepositories([low, high, mid], { sortBy: "activity" });
+    assert.equal(sorted.since, "30 days ago");
     assert.deepEqual(
-      sorted.ordered.map((r) => [r.repo, r.commits_30d]),
+      sorted.ordered.map((r) => [r.repo, r.commits_in_window]),
       [
         [high, 4],
         [mid, 2],
@@ -118,6 +119,16 @@ test("ranks repos by 30-day non-merge commits on origin/HEAD, excludes old commi
       ],
     );
     assert.deepEqual(sorted.gaps, []);
+
+    const customWindow = rankRepositories([low, high], { sortBy: "activity", since: "7 days ago" });
+    assert.equal(customWindow.since, "7 days ago");
+    assert.deepEqual(
+      customWindow.ordered.map((r) => [r.repo, r.commits_in_window]),
+      [
+        [high, 4],
+        [low, 1],
+      ],
+    );
 
     const truncated = rankRepositories([low, high, mid], { topActive: 2 });
     assert.deepEqual(
@@ -142,41 +153,48 @@ test("shallow clone and unreadable origin/HEAD fall back cleanly after ranked re
     const fullRepo = makeRepoWithCommits(dir, "full-second", [{ date: recent }]);
     const bareDir = join(dir, "not-a-repo");
     mkdirSync(bareDir);
+    const missingDir = join(dir, "does-not-exist");
 
-    const res = rankRepositories([shallowRepo, bareDir, fullRepo], { sortBy: "activity" });
+    const res = rankRepositories([shallowRepo, bareDir, missingDir, fullRepo], { sortBy: "activity" });
     assert.deepEqual(
       res.ordered.map((r) => r.repo),
-      [fullRepo, shallowRepo, bareDir],
+      [fullRepo, shallowRepo, bareDir, missingDir],
       "ranked repo leads; unranked fallbacks keep input order after ranked repos",
     );
     assert.equal(res.ordered[0].ranked, true);
     assert.equal(res.ordered[1].ranked, false);
     assert.equal(res.ordered[2].ranked, false);
+    assert.equal(res.ordered[3].ranked, false);
     assert.deepEqual(
       res.gaps.map((g) => g.code),
-      ["history-shallow", "origin-head-unreadable"],
+      ["history-shallow", "origin-head-unreadable", "repo-path-missing"],
     );
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
 });
 
-test("parseArgs validates --top-active and --sort-by", () => {
+test("parseArgs and measureRepoActivity validate --top-active, --sort-by, and --ref", () => {
   assert.throws(() => parseArgs(["--top-active", "0"]), UsageError);
   assert.throws(() => parseArgs(["--top-active", "-3"]), UsageError);
   assert.throws(() => parseArgs(["--top-active", "abc"]), UsageError);
   assert.throws(() => parseArgs(["--sort-by", "name"]), UsageError);
+  assert.throws(() => parseArgs(["--ref", "--output=/tmp/evil"]), UsageError);
+  assert.throws(() => parseArgs(["--ref", "-n"]), UsageError);
+  assert.throws(() => measureRepoActivity("/tmp", { ref: "--output=/tmp/evil" }), UsageError);
 
-  const ok = parseArgs(["--repo", "/tmp/a", "--top-active", "5", "--json"]);
+  const ok = parseArgs(["--repo", "/tmp/a", "--top-active", "5", "--ref", "origin/main", "--json"]);
   assert.equal(ok.topActive, 5);
   assert.equal(ok.sortBy, "activity");
+  assert.equal(ok.ref, "origin/main");
   assert.equal(ok.json, true);
 });
 
-test("synced target-scope reference documents --top-active, --sort-by activity, and shallow-clone fallback", () => {
+test("synced target-scope reference documents --top-active, --sort-by activity, and fallback gap codes", () => {
   const doc = readFileSync(TARGET_SCOPE_DOC, "utf8");
   assert.match(doc, /--top-active <N>/);
   assert.match(doc, /--sort-by activity/);
   assert.match(doc, /--is-shallow-repository/);
   assert.match(doc, /--no-merges/);
+  assert.match(doc, /repo-path-missing/);
 });

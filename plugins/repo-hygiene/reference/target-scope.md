@@ -72,7 +72,8 @@ preserve their existing input order so wave scheduling stays backward-compatible
   `git -C <root> rev-parse --is-shallow-repository`. When a clone is shallow (`true`) or
   `origin/HEAD` cannot be resolved or counted, do not fail the run: keep those repositories in
   their original input order **after** all ranked repositories and record an explicit `gap:` line
-  naming each repository and reason (for example `history-shallow` or `origin-head-unreadable`).
+  naming each repository and reason (for example `history-shallow`, `origin-head-unreadable`, or
+  `repo-path-missing`).
   When `--top-active <N>` truncates the list, ranked repositories fill slots ahead of unranked
   fallbacks.
 
