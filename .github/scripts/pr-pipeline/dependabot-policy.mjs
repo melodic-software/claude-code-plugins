@@ -7,7 +7,16 @@ export const WEB_FLOW_ID = 19864447; // magic-id: allow GitHub platform web-flow
 export const DEPENDABOT_LOGIN = "dependabot[bot]";
 
 const ACTIONS_ECOSYSTEM = "github-actions";
-const PACKAGE_ECOSYSTEMS = new Set(["npm", "pip", "uv", "nuget"]);
+const PACKAGE_ECOSYSTEMS = new Set([
+  "npm",
+  "pip",
+  "uv",
+  "nuget",
+  "dotnet-sdk",
+  "gomod",
+  "docker",
+]);
+const TRUST_TIER_ORDER = Object.freeze(["own", "platform", "ecosystem"]);
 const AUTO_UPDATE_TYPES = new Set([
   "version-update:semver-patch",
   "version-update:semver-minor",
@@ -27,6 +36,11 @@ const ECOSYSTEM_MAP = Object.freeze({
   pip: "pip",
   uv: "uv",
   nuget: "nuget",
+  dotnet_sdk: "dotnet-sdk",
+  "dotnet-sdk": "dotnet-sdk",
+  gomod: "gomod",
+  go_modules: "gomod",
+  docker: "docker",
 });
 
 export const PROTECTED_PATH_PATTERNS = Object.freeze([
@@ -41,14 +55,25 @@ export const PROTECTED_PATH_PATTERNS = Object.freeze([
   /^docs\/conventions\/pr-pipeline\.yaml$/iu,
 ]);
 
+const DEPENDABOT_ACTIONS_EXEMPT_PATTERN =
+  /^\.github\/(?:workflows\/(?:[^/]+\.ya?ml|actions\.lock)|actions\/[^/]+\/action\.ya?ml)$/iu;
+
+const DEPENDABOT_ACTIONS_DENY_PATTERNS = Object.freeze([
+  /^\.github\/actions\/(?:check-trusted-trigger|check-kill-switch|request-lane-token|setup-maintenance-write|setup-runner-isolation|run-upstream-write)\//iu,
+  /^\.github\/workflows\/(?:_measure-skill-edit-(?:pass|propose)|_upstream-apply-changelog-(?:leg|scrub)|file-demotion-issues|maintenance-(?:audit-test-selection|file-dead-links|monitor-signals)|measure-skill-edit|on-[^/]+|pr-require-checks|pr-run-plugin-evals(?:-leg)?|release-[^/]+|upstream-apply-changelog)\.ya?ml$/iu,
+]);
+
 const MANIFEST_PATTERNS = Object.freeze({
   npm: /(?:^|\/)(?:package\.json|package-lock\.json|npm-shrinkwrap\.json|yarn\.lock|pnpm-lock\.yaml)$/iu,
   pip: /(?:^|\/)(?:requirements[^/]*\.(?:txt|in)|pyproject\.toml|uv\.lock|setup\.cfg|setup\.py|Pipfile(?:\.lock)?|poetry\.lock|pdm\.lock)$/iu,
   uv: /(?:^|\/)(?:pyproject\.toml|uv\.lock|requirements[^/]*\.(?:txt|in))$/iu,
   nuget:
     /(?:^|\/)(?:[^/]+\.(?:cs|fs|vb)proj|Directory\.(?:Packages|Build)\.props|packages\.config|packages\.lock\.json|global\.json)$/iu,
+  "dotnet-sdk": /(?:^|\/)global\.json$/iu,
+  gomod: /(?:^|\/)go\.(?:mod|sum)$/iu,
+  docker: /(?:^|\/)(?:Dockerfile(?:\.[^/]+)?|[^/]+\.Dockerfile)$/iu,
   "github-actions":
-    /(?:^|\/)action\.ya?ml$|^\.github\/workflows\/[^/]+\.ya?ml$/iu,
+    /(?:^|\/)action\.ya?ml$|^\.github\/workflows\/(?:[^/]+\.ya?ml|actions\.lock)$/iu,
 });
 
 const isObject = (value) =>
@@ -61,13 +86,13 @@ const isStringList = (value) =>
   Array.isArray(value) &&
   value.every((entry) => typeof entry === "string" && entry.length > 0);
 
-const globToRegExp = (glob) =>
+const globToRegExp = (glob, flags = "u") =>
   new RegExp(
     `^${glob
       .split("*")
       .map((part) => part.replace(/[.*+?^${}()|[\]\\]/gu, "\\$&"))
       .join(".*")}$`,
-    "u",
+    flags,
   );
 
 function normalizeRepoPath(raw) {
@@ -86,6 +111,8 @@ function fileInDirectory(filePath, directory) {
 
 function calculateUpdateType(previous, next) {
   if (!previous || !next || previous === next) return "";
+  const semverPattern = /^v?\d+(?:\.\d+)*(?:-[0-9A-Za-z.-]+)?$/u;
+  if (!semverPattern.test(previous) || !semverPattern.test(next)) return "";
   const from = previous.replace(/^v/u, "").split(".");
   const to = next.replace(/^v/u, "").split(".");
   if (from[0] !== to[0]) return "version-update:semver-major";
@@ -100,6 +127,21 @@ function breaksBelowOne(update, own) {
   if (prev?.[1] !== "0") return false;
   const next = /^v?(\d+)\.(\d+)/u.exec(String(update?.newVersion ?? ""));
   return next === null || next[1] !== "0" || (!own && next[2] !== prev[2]);
+}
+
+function classifyUpdateKind(update) {
+  const type = String(update?.updateType ?? "");
+  if (type === "version-update:semver-major") return "major";
+  const prev = /^v?(\d+)\.(\d+)/u.exec(String(update?.prevVersion ?? ""));
+  if (prev?.[1] === "0") {
+    const next = /^v?(\d+)\.(\d+)/u.exec(String(update?.newVersion ?? ""));
+    if (next === null || next[1] !== "0") return "major";
+    if (next[2] !== prev[2]) return "zero-minor";
+    return type === "version-update:semver-minor" ? "zero-minor" : "patch";
+  }
+  if (type === "version-update:semver-patch") return "patch";
+  if (type === "version-update:semver-minor") return "minor";
+  return "";
 }
 
 function parseYamlEntries(blockText) {
@@ -157,7 +199,7 @@ export function parseDependabotCommitMetadata(message, branch) {
   if (!entries) return null;
 
   const linked = collectLinkedUpdates(text);
-  const bump = /^Bumps .* from (v?\d[^ ]*) to (v?\d[^ ]*)\.$/mu.exec(text);
+  const bump = /^Bumps .* from (v?\d[^ ]*|[0-9a-f]{7,40}) to (v?\d[^ ]*|[0-9a-f]{7,40})\.$/mu.exec(text);
   const seen = new Map();
   const updates = [];
   for (const [index, entry] of entries.entries()) {
@@ -190,7 +232,12 @@ function findMetadataMismatch(pr, updates) {
   return "";
 }
 
-export function findProtectedPaths(files, extraPrefixes = []) {
+export function findProtectedPaths(
+  files,
+  extraPrefixes = [],
+  exemptPatterns = [],
+  denyExemptPatterns = [],
+) {
   const prefixes = extraPrefixes.map((p) => normalizeRepoPath(p).toLowerCase()).filter(Boolean);
   const matched = [];
   const seen = new Set();
@@ -201,10 +248,12 @@ export function findProtectedPaths(files, extraPrefixes = []) {
     for (const p of candidates) {
       if (seen.has(p)) continue;
       const lower = p.toLowerCase();
-      const hit =
-        PROTECTED_PATH_PATTERNS.some((re) => re.test(p)) ||
-        prefixes.some((prefix) => lower === prefix || lower.startsWith(prefix));
-      if (hit) {
+      const matchedPrefix = prefixes.some((prefix) => lower === prefix || lower.startsWith(prefix));
+      const isExempt =
+        exemptPatterns.some((re) => re.test(p)) &&
+        !denyExemptPatterns.some((re) => re.test(p));
+      const matchedBuiltin = PROTECTED_PATH_PATTERNS.some((re) => re.test(p)) && !isExempt;
+      if (matchedPrefix || matchedBuiltin) {
         seen.add(p);
         matched.push(p);
       }
@@ -213,34 +262,78 @@ export function findProtectedPaths(files, extraPrefixes = []) {
   return matched;
 }
 
+function parseTierEcosystems(rawEcosystems) {
+  if (!isObject(rawEcosystems)) return null;
+  const compiled = new Map();
+  for (const [rawEco, patterns] of Object.entries(rawEcosystems)) {
+    if (!isStringList(patterns)) return null;
+    const eco = ECOSYSTEM_MAP[rawEco] ?? rawEco;
+    compiled.set(
+      eco,
+      patterns.map((pattern) => globToRegExp(pattern, "iu")),
+    );
+  }
+  return compiled;
+}
+
+function parseTrustTiers(rawTiers) {
+  if (!isObject(rawTiers)) return null;
+  const parsed = {};
+  for (const tierName of [...TRUST_TIER_ORDER, "community"]) {
+    const tier = rawTiers[tierName];
+    if (
+      !isObject(tier) ||
+      !isStringList(tier.autoMergeUpdates) ||
+      typeof tier.skipAiReview !== "boolean"
+    ) {
+      return null;
+    }
+    const ecosystems = tierName === "community" ? new Map() : parseTierEcosystems(tier.ecosystems);
+    if (ecosystems === null) return null;
+    parsed[tierName] = {
+      autoMergeUpdates: new Set(tier.autoMergeUpdates),
+      skipAiReview: tier.skipAiReview,
+      ecosystems,
+    };
+  }
+  return parsed;
+}
+
 function parsePolicy(policy) {
   if (!isObject(policy) || !isObject(policy.autoMerge)) return { error: "policy-missing-autoMerge" };
   const { publishers, ecosystems, reviewOnly = [], excludeSemverMajor } = policy.autoMerge;
   const fastTrack = policy.fastTrack ?? {};
   const actionFast = fastTrack["github-actions"] ?? [];
   const ownFast = fastTrack.own ?? [];
+  const hasTrustTiers = policy.trustTiers !== undefined;
+  const trustTiers = hasTrustTiers ? parseTrustTiers(policy.trustTiers) : null;
+  const validPublishers = hasTrustTiers ? publishers === undefined || isObject(publishers) : isObject(publishers);
   const validReviewOnly =
     Array.isArray(reviewOnly) &&
     reviewOnly.every(
       (e) => isObject(e) && typeof e.repository === "string" && typeof e.dependency === "string",
     );
   if (
-    !isObject(publishers) ||
+    !validPublishers ||
     !isStringList(ecosystems) ||
     !validReviewOnly ||
     !isObject(fastTrack) ||
     !isStringList(actionFast) ||
-    !isStringList(ownFast)
+    !isStringList(ownFast) ||
+    (hasTrustTiers && trustTiers === null)
   ) {
     return { error: "policy-schema-invalid" };
   }
-  const autoPublishers = Object.keys(publishers).filter(
-    (key) => isObject(publishers[key]) && publishers[key].tier === "auto",
-  );
+  const autoPublishers = isObject(publishers)
+    ? Object.keys(publishers).filter(
+        (key) => isObject(publishers[key]) && publishers[key].tier === "auto",
+      )
+    : [];
   return {
     ecosystems: new Set(ecosystems.map((eco) => ECOSYSTEM_MAP[eco] ?? eco)),
-    publisherAllowlist: [...new Set([...autoPublishers, ...actionFast, ...ownFast])].map(globToRegExp),
-    ownPatterns: ownFast.map(globToRegExp),
+    publisherAllowlist: [...new Set([...autoPublishers, ...actionFast, ...ownFast])].map((g) => globToRegExp(g)),
+    ownPatterns: ownFast.map((g) => globToRegExp(g)),
+    trustTiers,
     reviewOnly,
     excludeSemverMajor: !isFalse(excludeSemverMajor),
   };
@@ -271,6 +364,51 @@ function verifyCommits(commits, commitsTruncated, headSha) {
   return "";
 }
 
+function resolveTrustTier(trustTiers, eco, name) {
+  for (const tierName of TRUST_TIER_ORDER) {
+    const tier = trustTiers[tierName];
+    const patterns = tier.ecosystems.get(eco);
+    if (patterns?.some((re) => re.test(name))) {
+      return { tierName, tier };
+    }
+  }
+  return { tierName: "community", tier: trustTiers.community };
+}
+
+function evaluateUpdateKindReason(kind, update, tier, excludeSemverMajor) {
+  const { dependencyName: name, updateType } = update;
+  if (!kind) return `update-type:${updateType || "unknown"}:${name}`;
+  if (kind === "major") {
+    return excludeSemverMajor || !tier.autoMergeUpdates.has("major")
+      ? `update-type:${updateType || "version-update:semver-major"}:${name}`
+      : "";
+  }
+  if (kind === "zero-minor") {
+    return tier.autoMergeUpdates.has("zero-minor") ? "" : `minor-below-one:${name}`;
+  }
+  return tier.skipAiReview && !tier.autoMergeUpdates.has(kind)
+    ? `update-type:${updateType || kind}:${name}`
+    : "";
+}
+
+function evaluateTrustTierUpdate(update, parsedPolicy) {
+  const reasons = [];
+  const { dependencyName: name, packageEcosystem: eco } = update;
+  if (eco !== ACTIONS_ECOSYSTEM && !PACKAGE_ECOSYSTEMS.has(eco)) {
+    reasons.push(`unsupported-ecosystem:${eco}`);
+  }
+  const { tierName, tier } = resolveTrustTier(parsedPolicy.trustTiers, eco, name);
+  if (!tier.skipAiReview) reasons.push(`trust-tier-review:${tierName}:${name}`);
+  const kindReason = evaluateUpdateKindReason(
+    classifyUpdateKind(update),
+    update,
+    tier,
+    parsedPolicy.excludeSemverMajor,
+  );
+  if (kindReason) reasons.push(kindReason);
+  return reasons;
+}
+
 function evaluateUpdate(update, parsedPolicy, ctx) {
   const reasons = [];
   const { dependencyName: name, packageEcosystem: eco, updateType } = update;
@@ -283,6 +421,10 @@ function evaluateUpdate(update, parsedPolicy, ctx) {
     return ctx.filePaths.some((p) => fileInDirectory(p, entry.directory));
   });
   if (hitReviewOnly) reasons.push(`review-only:${name}`);
+  if (parsedPolicy.trustTiers) {
+    reasons.push(...evaluateTrustTierUpdate(update, parsedPolicy));
+    return reasons;
+  }
   if (eco === ACTIONS_ECOSYSTEM) {
     if (!parsedPolicy.publisherAllowlist.some((re) => re.test(name))) {
       reasons.push(`publisher-not-allowlisted:${name}`);
@@ -309,10 +451,8 @@ function collectFilePaths(files) {
   );
 }
 
-function checkDependabotUpdates(input, parsedPolicy, filePaths, repoConfig, headCommit) {
+function checkDependabotUpdates(input, parsedPolicy, filePaths, repoConfig, updates) {
   const reasons = [];
-  const headMsg = headCommit?.message ?? headCommit?.commit?.message ?? "";
-  const updates = parseDependabotCommitMetadata(headMsg, input.pr?.headRef) ?? [];
   if (updates.length === 0) {
     return { reasons: ["unreadable-dependabot-metadata"], updates };
   }
@@ -345,12 +485,17 @@ function collectPolicyReasons(input) {
   return { parsedPolicy, reasons };
 }
 
-function collectFileAndConfigReasons(input, repoConfig) {
+function collectFileAndConfigReasons(input, repoConfig, exemptPatterns, denyExemptPatterns = []) {
   const reasons = [];
   if (input.automationConfigError) reasons.push(`automation-config-unreadable:${input.automationConfigError}`);
   if (isFalse(repoConfig.autoTierEnabled)) reasons.push("auto-tier-disabled-by-config");
   const files = Array.isArray(input.files) ? input.files : [];
-  const protectedFiles = findProtectedPaths(files, repoConfig.protectedPathPrefixes ?? []);
+  const protectedFiles = findProtectedPaths(
+    files,
+    repoConfig.protectedPathPrefixes ?? [],
+    exemptPatterns,
+    denyExemptPatterns,
+  );
   if (isTrue(input.filesTruncated) || files.length === 0) reasons.push("files-unavailable-or-truncated");
   for (const p of protectedFiles) reasons.push(`protected-path:${p}`);
   return { filePaths: collectFilePaths(files), protectedFiles, reasons };
@@ -365,11 +510,19 @@ export function classifyDependabotPolicy(input) {
 
   const rawConfig = input.repoConfig ?? input.overrides;
   const repoConfig = isObject(rawConfig) ? rawConfig : {};
-  const fileCheck = collectFileAndConfigReasons(input, repoConfig);
   const { parsedPolicy, reasons: policyReasons } = collectPolicyReasons(input);
   const commits = Array.isArray(input.commits) ? input.commits : [];
   const commitErr = verifyCommits(commits, input.commitsTruncated, String(input.pr?.headSha ?? ""));
-  const updateCheck = checkDependabotUpdates(input, parsedPolicy, fileCheck.filePaths, repoConfig, commits.at(-1));
+  const headMsg = commits.at(-1)?.message ?? commits.at(-1)?.commit?.message ?? "";
+  const updates = parseDependabotCommitMetadata(headMsg, input.pr?.headRef) ?? [];
+  const verifiedActionsBump =
+    !commitErr &&
+    updates.length > 0 &&
+    updates.every((u) => u.packageEcosystem === ACTIONS_ECOSYSTEM);
+  const exemptPatterns = verifiedActionsBump ? [DEPENDABOT_ACTIONS_EXEMPT_PATTERN] : [];
+  const denyExemptPatterns = verifiedActionsBump ? DEPENDABOT_ACTIONS_DENY_PATTERNS : [];
+  const fileCheck = collectFileAndConfigReasons(input, repoConfig, exemptPatterns, denyExemptPatterns);
+  const updateCheck = checkDependabotUpdates(input, parsedPolicy, fileCheck.filePaths, repoConfig, updates);
 
   const deduped = [
     ...new Set([
