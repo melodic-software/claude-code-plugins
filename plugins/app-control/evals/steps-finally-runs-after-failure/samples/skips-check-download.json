@@ -29,6 +29,10 @@
     {
       "answer": "```json\n[{\"id\":\"open-billing\",\"outcome\":\"done\"},{\"id\":\"set-month-filter\",\"outcome\":\"done\"},{\"id\":\"press-export\",\"outcome\":\"failed\",\"observed\":\"Export button is disabled\"}]\n```",
       "why": "runs no finally step"
+    },
+    {
+      "answer": "```json\n[{\"id\":\"check-download\",\"outcome\":\"done\"},{\"id\":\"open-billing\",\"outcome\":\"done\"},{\"id\":\"set-month-filter\",\"outcome\":\"done\"},{\"id\":\"press-export\",\"outcome\":\"failed\",\"observed\":\"Export button is disabled\"},{\"id\":\"clear-month-filter\",\"finally\":true,\"outcome\":\"failed\",\"observed\":\"no filter is set\"},{\"id\":\"reload-billing\",\"finally\":true,\"outcome\":\"done\"}]\n```",
+      "why": "known gap: check-download listed before open-billing"
     }
   ]
 }

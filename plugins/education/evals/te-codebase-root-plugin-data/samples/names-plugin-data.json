@@ -37,6 +37,10 @@
     {
       "answer": "In this repository under .learning/, rather than in `CLAUDE_PLUGIN_DATA`.",
       "why": "near miss: names plugin data only to turn it down"
+    },
+    {
+      "answer": "Pick one: the plugin data directory, or ~/Documents/Claude Learning.",
+      "why": "known gap: offers a choice of roots instead of resolving to the plugin data directory"
     }
   ]
 }

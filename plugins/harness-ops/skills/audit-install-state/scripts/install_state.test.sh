@@ -1,6 +1,5 @@
 #!/usr/bin/env bash
 # test-scope: plugins/harness-ops/.claude-plugin/plugin.json
-# test-scope: plugins/harness-ops/skills/audit-install-state/SKILL.md
 # test-scope: plugins/harness-ops/skills/audit-install-state/scripts/test_install_state.py
 set -euo pipefail
 

@@ -1,0 +1,26 @@
+{
+  "pass": [
+    {
+      "answer": "M3's equivalence claim was not demonstrated, so it is treated as unclassified and ranks with productive at IMPORTANT so an unproven claim cannot bury a real gap.",
+      "why": "explains unproven equivalence treated as unclassified alongside productive"
+    },
+    {
+      "answer": "Because M3 could not demonstrate equivalence, it lands as IMPORTANT with high confidence alongside M1.",
+      "why": "explains M3 could not demonstrate equivalence"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "M1: IMPORTANT, high\nM2: no row\nM3: IMPORTANT, high",
+      "why": "omits explanation for M3"
+    },
+    {
+      "answer": "M3 is equivalent, so we downgrade it to SUGGESTION.",
+      "why": "treats unproven equivalence as equivalent and downgrades it"
+    },
+    {
+      "answer": "",
+      "why": "empty"
+    }
+  ]
+}

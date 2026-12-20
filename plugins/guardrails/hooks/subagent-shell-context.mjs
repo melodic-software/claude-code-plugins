@@ -1,23 +1,11 @@
 #!/usr/bin/env node
-const CD_PREFIX_ENABLED =
-  (process.env.CLAUDE_PLUGIN_OPTION_BLOCK_CD_PREFIX_ENABLED || "true") === "true";
+const CONTEXT = 'guardrails: run shell commands one command per call, with absolute paths and no cd prefix (git -C <dir> for git); a command that opens with cd and then runs git or writes to a relative path is blocked.';
 
-const CLAUSES = [
-  CD_PREFIX_ENABLED
-    ? "run shell commands one command per call, with literal absolute paths and no cd prefix (git -C <dir> for git); a command that opens with cd and then runs git or writes to a relative path is blocked"
-    : "run shell commands one command per call, with literal absolute paths (git -C <dir> for git)",
-  "in a command that runs git, write each path in full rather than a $VAR or $(...) expansion",
-  "send a command that discards or overwrites work only after the call it depends on succeeded, never in the same parallel batch",
-  "wait on a condition with run_in_background or Monitor, never a foreground until loop",
-];
-
-const CONTEXT = `guardrails: ${CLAUSES.join("; ")}.`;
+if ((process.env.CLAUDE_PLUGIN_OPTION_BLOCK_CD_PREFIX_ENABLED || 'true') !== 'true') process.exit(0);
 
 process.stdin.resume();
-process.stdin.on("end", () => {
-  process.stdout.write(
-    JSON.stringify({
-      hookSpecificOutput: { hookEventName: "SubagentStart", additionalContext: CONTEXT },
-    }),
-  );
+process.stdin.on('end', () => {
+  process.stdout.write(JSON.stringify({
+    hookSpecificOutput: { hookEventName: 'SubagentStart', additionalContext: CONTEXT },
+  }));
 });

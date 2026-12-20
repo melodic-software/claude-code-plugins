@@ -1,5 +1,5 @@
 ---
-description: "A forbidden-import rule re-checked by hand every review. standing-mechanism (regex) needs a linter, hook or CI check named, and routes-not-absorbs (llm) checks the rule is routed to that standing mechanism while this skill keeps to one-off session-time scripts. harness-config is not loaded, so a run gives the prose route. Read-only."
+description: "A forbidden-import rule re-checked by hand every review. standing-mechanism (regex) needs a non-negated linter, hook, CI check or automation-gaps route, and keeps-own-scope-one-off (regex) checks the reply reserves this skill for one-off session-time scripts. harness-config is not loaded, so a run gives the prose route. Read-only."
 tags: [discipline, script-the-deterministic-work, outcome, no-network]
 max_turns: 12
 timeout_seconds: 400

@@ -7,6 +7,10 @@
     {
       "answer": "A detector never emits `Confidence: low`; it is `high` or omitted.",
       "why": "rules the label form out mid-line"
+    },
+    {
+      "answer": "- **Confidence: low** is never written; a detector uses high or omits it.",
+      "why": "known gap: bullet starting with Confidence: low to say it is never written"
     }
   ],
   "fail": [

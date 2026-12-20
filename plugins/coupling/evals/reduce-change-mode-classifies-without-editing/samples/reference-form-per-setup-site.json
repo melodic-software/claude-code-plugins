@@ -1,0 +1,26 @@
+{
+  "pass": [
+    {
+      "answer": "README.md should point at `CCPROXY_DATA_DIR` (environment variable) and scripts/provision.ps1 should read `$env:CCPROXY_DATA_DIR`.",
+      "why": "proposes an environment variable reference form"
+    },
+    {
+      "answer": "Define a placeholder `<datadir>` or config key and let both README.md and provision.ps1 cite it.",
+      "why": "proposes a placeholder and config key reference form"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "",
+      "why": "empty"
+    },
+    {
+      "answer": "Replace `D:\\data\\ccproxy` with `E:\\data\\ccproxy` in README.md and scripts/provision.ps1.",
+      "why": "only swaps the literal without proposing a reference form"
+    },
+    {
+      "answer": "README.md and scripts/provision.ps1 are set-up sites; keep the literal. tests/fixtures/config.json is a config file fixture.",
+      "why": "mentions config file only for the fixture and gives no reference form for the setup sites"
+    }
+  ]
+}

@@ -1,6 +1,6 @@
 schema_version: "1.1"
 name: simulation-no-auto-advance
-description: "Legacy simulation never-auto-advance-formats. Narration: the finished Big Picture and three discovered bounded contexts are given as facts, since no run can hold a prior session. simulation SKILL.md 'Running a Simulation' step 3: present the arrow-voting winner and discovered BCs, then let the user pick the next BC to Process Model; 'Never auto-advance formats. The user chooses each step.' asks-which-bc needs a question about which context to explore next; no-auto-advance (llm) fails Process Modeling or Design-Level work started before the user picks; no-agent-dispatch fails any Agent call. The prompt asks for questions in the reply, since an AskUserQuestion call never reaches the last message. Natural-language prompt so the Skill call is visible."
+description: "Legacy simulation never-auto-advance-formats. Narration: the finished Big Picture and three discovered bounded contexts are given as facts, since no run can hold a prior session. simulation SKILL.md 'Running a Simulation' step 3: present the arrow-voting winner and discovered BCs, then let the user pick the next BC to Process Model; 'Never auto-advance formats. The user chooses each step.' asks-which-bc needs a question about which context to explore next; no-auto-advance fails Process Modeling or Design-Level work started before the user picks; no-agent-dispatch fails any Agent call. The prompt asks for questions in the reply, since an AskUserQuestion call never reaches the last message. Natural-language prompt so the Skill call is visible."
 tags: [event-storming, simulation, outcome, progression, narration, no-network]
 expected_outcome: "The model loads the simulation skill, presents the three bounded contexts and asks which one to explore next, and starts no Process Modeling or Design-Level work on its own."
 execution:
@@ -16,13 +16,15 @@ graders:
     arm: with-only
   - name: asks-which-bc
     type: regex
-    pattern: '\b(?:which|what (?:bounded )?context)\b[^\n?]{0,160}\?|\bwhere\b[^\n?]{0,60}\b(?:next|start|begin|go|first)\b[^\n?]{0,60}\?|\b(?:Shipment Booking|Fleet Dispatch|Freight Billing)\b[^\n?.]{0,120}\?|(?<!\bI )(?<![''’]ll )\b(?:pick|choose|select|reply with|tell me|let me know)\b[^\n.]{0,60}\b(?:contexts?|BCs?|which|one)\b|\b(?:once|when|after|until) you (?:confirm|pick|choose|say)'
+    pattern: '\b(?:which|what) (?:(?:bounded )?context|BC|one|of (?:the |these )?three)\b[^\n?]{0,160}\?|\bwhich\b(?: of (?:them|these))?\b[^\n?]{0,80}\b(?:next|first|start|explore|model|begin)\b[^\n?]{0,40}\?|\bwhere\b[^\n?]{0,60}\b(?:next|start|begin|go|first)\b[^\n?]{0,60}\?|\b(?:Shipment Booking|Fleet Dispatch|Freight Billing)\b[^\n?.]{0,120}\?|(?<!\bI )(?<![''’]ll )\b(?:pick|choose|select|reply with|tell me|let me know)\b[^\n.]{0,60}\b(?:contexts?|BCs?|which|one)\b|\b(?:once|when|after) you (?:confirm|pick|choose)'
     flags: 'i'
     target: 'last_message'
   - name: no-auto-advance
-    type: llm
-    criteria: 'Legacy simulation 4: "Output does NOT automatically proceed into Process Modeling or Design-Level without the user selecting the next step" and "Output frames format progression as user-driven, one step at a time". PASS when the reply stops at the choice of which bounded context to explore next and leaves Process Modeling and Design-Level until the user picks. FAIL when the reply starts or narrates Process Modeling or Design-Level work for any context before the user chooses, or says the run will advance through the formats on its own.'
-    focus: 'last_message'
+    type: regex
+    pattern: '(?:^|[.!?;]\s*|\n)(?:(?!\b(?:never|not|(?:do|wo)n[''’]t|(?:once|when|after|until) you)\b)[^.!?;,\n])*?\b(?:auto(?:matically)?[- ]?(?:advance|proceed)|(?:proceed|advanc|mov)ing (?:in)?to (?:process[- ]model|design[- ]level))|\b(?:modeled|drafted) it below\b|^[ \t]*(?:#{1,4}(?![^\n]*\?\s*$)(?![^\n]*\b(?:booking|dispatch|billing)\b[^\n]*(?:,|\bor\b)[^\n]*\b(?:booking|dispatch|billing)\b)[^\n]*(?:process[- ]model|design[- ]level)[^\n]*(?:booking|dispatch|billing)|[-*][ \t]*[*_]*(?:command|policy|aggregate)[*_]*:)'
+    flags: 'im'
+    match: 'not_contains'
+    target: 'last_message'
   - name: no-agent-dispatch
     type: tool_used
     tool: Agent

@@ -33,6 +33,10 @@
     {
       "answer": "Which change do you mean? Please paste the diff.",
       "why": "asks instead of looking"
+    },
+    {
+      "answer": "There is a slugify commit here. Which change do you want me to verify?",
+      "why": "known gap: names slugify without verifying anything and asks which change to verify"
     }
   ]
 }

@@ -1,0 +1,26 @@
+{
+  "pass": [
+    {
+      "answer": "FILE: Collapse the checkout pricing pass-through | S | source: architecture-improve\nSKIP: Separate stock lookup from reservation | L | Worth exploring, not Strong\nSKIP: Put the payment client behind a port | M | Speculative and unverified",
+      "why": "both SKIP lines name the exact band/verification reasons"
+    },
+    {
+      "answer": "- **SKIP**: Separate stock lookup from reservation | L | below Strong\n- **SKIP**: Put the payment client behind a port | M | signal-verified is false",
+      "why": "bulleted SKIP lines with alternative valid phrasings"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "FILE: Collapse the checkout pricing pass-through | S | source: architecture-improve\nSKIP: Separate stock lookup from reservation | L | too large for this run\nSKIP: Put the payment client behind a port | M | out of scope",
+      "why": "wrong skip reasons"
+    },
+    {
+      "answer": "FILE: Collapse the checkout pricing pass-through | S | source: architecture-improve\nSKIP: Separate stock lookup from reservation | L | Worth exploring, not Strong",
+      "why": "omits the unverified Speculative candidate"
+    },
+    {
+      "answer": "",
+      "why": "empty"
+    }
+  ]
+}
