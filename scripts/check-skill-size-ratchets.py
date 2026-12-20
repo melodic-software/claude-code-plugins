@@ -36,8 +36,6 @@ Kind = Literal["router", "spoke"]
 ROUTER_TOKEN_CAP = 5000
 ROUTER_CHARS_PER_TOKEN = 4
 
-# Exact integer form of 2.64 B/tok = 66 / 25 B/tok:
-# ceil(bytes / 2.64) == (bytes * 25 + 65) // 66.
 SPOKE_TOKEN_CAP = 20000
 SPOKE_BPT_NUMERATOR = 66
 SPOKE_BPT_DENOMINATOR = 25
@@ -169,14 +167,13 @@ def format_baseline(entries: dict[tuple[Kind, str], int]) -> str:
     return header + ("\n".join(rows) + "\n" if rows else "")
 
 
-def evaluate(
+def _evaluate_measured(
     measured: dict[tuple[Kind, str], int],
     baseline: dict[tuple[Kind, str], int],
     exemptions: dict[str, str],
 ) -> tuple[list[str], list[str]]:
     offenders: list[str] = []
     tighten_notes: list[str] = []
-
     for (kind, rel), tokens in sorted(measured.items()):
         cap = cap_for(kind)
         if kind == "spoke" and rel in exemptions:
@@ -201,7 +198,15 @@ def evaluate(
             tighten_notes.append(
                 f"{rel}: {kind} shrank from {ceiling} to {tokens} tokens (--tighten-baseline can lower ceiling)"
             )
+    return offenders, tighten_notes
 
+
+def _evaluate_stale_baseline(
+    measured: dict[tuple[Kind, str], int],
+    baseline: dict[tuple[Kind, str], int],
+    exemptions: dict[str, str],
+) -> list[str]:
+    offenders: list[str] = []
     for (kind, rel), ceiling in sorted(baseline.items()):
         if kind == "spoke" and rel in exemptions:
             continue
@@ -215,7 +220,14 @@ def evaluate(
             offenders.append(
                 f"{rel}: remove stale {kind} baseline entry (now {tokens} <= cap {cap}; was {ceiling})"
             )
+    return offenders
 
+
+def _evaluate_stale_exemptions(
+    measured: dict[tuple[Kind, str], int],
+    exemptions: dict[str, str],
+) -> list[str]:
+    offenders: list[str] = []
     for rel in sorted(exemptions):
         tokens = measured.get(("spoke", rel))
         if tokens is None:
@@ -226,7 +238,17 @@ def evaluate(
             offenders.append(
                 f"{rel}: remove stale exemption (now {tokens} <= cap {SPOKE_TOKEN_CAP})"
             )
+    return offenders
 
+
+def evaluate(
+    measured: dict[tuple[Kind, str], int],
+    baseline: dict[tuple[Kind, str], int],
+    exemptions: dict[str, str],
+) -> tuple[list[str], list[str]]:
+    offenders, tighten_notes = _evaluate_measured(measured, baseline, exemptions)
+    offenders.extend(_evaluate_stale_baseline(measured, baseline, exemptions))
+    offenders.extend(_evaluate_stale_exemptions(measured, exemptions))
     return offenders, tighten_notes
 
 

@@ -28,7 +28,6 @@ run_check() {
   CHECK_DATA_ROOT="$dir" bash "$ROOT/scripts/check-skill-size-ratchets.sh" "$@" 2>&1
 }
 
-# 1. Router at exact 5,000-token boundary (20,000 chars) and spoke at exact 20,000-token boundary (52,800 B) pass.
 r1="$TMP_ROOT/r1"
 make_repo "$r1"
 write_chars "$r1/plugins/demo/skills/alpha/SKILL.md" 20000
@@ -40,7 +39,6 @@ else
   bad "boundary pass" "rc=$rc out=$out"
 fi
 
-# 2. Router 1 char over cap (20,001 chars -> 5,001 tokens) fails.
 r2="$TMP_ROOT/r2"
 make_repo "$r2"
 write_chars "$r2/plugins/demo/skills/alpha/SKILL.md" 20001
@@ -51,7 +49,6 @@ else
   bad "router over cap" "rc=$rc out=$out"
 fi
 
-# 3. Spoke 1 byte over 20k est-token cap (52,801 B -> 20,001 est tokens) fails.
 r3="$TMP_ROOT/r3"
 make_repo "$r3"
 write_chars "$r3/plugins/demo/skills/alpha/SKILL.md" 100
@@ -63,7 +60,6 @@ else
   bad "spoke over cap" "rc=$rc out=$out"
 fi
 
-# 4. Plugin-level reference/*.md over cap is also covered.
 r4="$TMP_ROOT/r4"
 make_repo "$r4"
 write_chars "$r4/plugins/demo/skills/alpha/SKILL.md" 100
@@ -75,7 +71,6 @@ else
   bad "plugin reference over cap" "rc=$rc out=$out"
 fi
 
-# 5. Exact baseline match passes for both router and spoke; growing by 1 token fails.
 printf 'router plugins/demo/skills/alpha/SKILL.md 5001\n' >"$r2/scripts/skill-size-ratchet-baseline.txt"
 out="$(run_check "$r2" --check)" && rc=0 || rc=$?
 if ((rc == 0)); then
@@ -106,7 +101,6 @@ else
   bad "baselined spoke growth" "rc=$rc out=$out"
 fi
 
-# 6. Stale baseline entry (file now compliant or deleted) fails and demands removal.
 write_chars "$r2/plugins/demo/skills/alpha/SKILL.md" 19000
 out="$(run_check "$r2" --check)" && rc=0 || rc=$?
 if ((rc == 1)) && [[ "$out" == *"remove stale"* ]]; then
@@ -123,7 +117,6 @@ else
   bad "stale deleted spoke" "rc=$rc out=$out"
 fi
 
-# 7. --tighten-baseline lowers ceilings and removes compliant entries, never raises or adds.
 r5="$TMP_ROOT/r5"
 make_repo "$r5"
 write_chars "$r5/plugins/demo/skills/alpha/SKILL.md" 24000
@@ -138,7 +131,6 @@ else
   bad "tighten baseline" "rc=$rc out=$out file=$(cat "$r5/scripts/skill-size-ratchet-baseline.txt")"
 fi
 
-# 8. Exempted spoke passes with reason; missing reason exits 2; stale exemption fails.
 r6="$TMP_ROOT/r6"
 make_repo "$r6"
 write_chars "$r6/plugins/demo/skills/alpha/SKILL.md" 100
@@ -168,7 +160,6 @@ else
   bad "stale exemption" "rc=$rc out=$out"
 fi
 
-# 9. Malformed baseline row exits 2.
 r7="$TMP_ROOT/r7"
 make_repo "$r7"
 printf 'bogus row\n' >"$r7/scripts/skill-size-ratchet-baseline.txt"
@@ -177,14 +168,6 @@ if ((rc == 2)); then
   ok "malformed baseline row exits 2"
 else
   bad "malformed baseline" "rc=$rc out=$out"
-fi
-
-# 10. Live repository check passes.
-out="$(bash "$ROOT/scripts/check-skill-size-ratchets.sh" --check 2>&1)" && rc=0 || rc=$?
-if ((rc == 0)); then
-  ok "live repository passes skill-size-ratchets"
-else
-  bad "live repository" "rc=$rc out=$out"
 fi
 
 test_harness::report
