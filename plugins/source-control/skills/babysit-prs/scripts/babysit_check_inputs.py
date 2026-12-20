@@ -102,8 +102,18 @@ def _has_commit(root: Path, sha: str) -> bool:
 def _fetch_commit(root: Path, sha: str) -> bool:
     try:
         proc = run_command(
-            ["git", "-C", str(root), "fetch", "--quiet", "--no-tags"]
-            + ["--no-write-fetch-head", "--no-recurse-submodules", "origin", sha],
+            [
+                "git",
+                "-C",
+                str(root),
+                "fetch",
+                "--quiet",
+                "--no-tags",
+                "--no-write-fetch-head",
+                "--no-recurse-submodules",
+                "origin",
+                sha,
+            ],
             CommandOptions(
                 allowed_executables=("git",),
                 check=False,
@@ -143,6 +153,29 @@ def _carried_sources(
     return _diff_names(root, base, tip, carried) if carried else []
 
 
+def _resolve_merge_base(
+    head: str, branch: str, roots: Iterable[Path] | None
+) -> tuple[Path, str, str] | dict[str, Any]:
+    if not SHA_RE.fullmatch(head) or not BRANCH_RE.fullmatch(branch):
+        return {"state": "unknown", "reason": "the head or base is not a plain name"}
+    found = _full_history_clone(
+        merge_policy._history_checkouts() if roots is None else roots,
+        f"refs/remotes/origin/{branch}",
+    )
+    if found is None:
+        return {
+            "state": "unknown",
+            "reason": f"no full-history clone of origin/{branch}",
+        }
+    root, tip = found
+    if not _has_commit(root, head) and not _fetch_commit(root, head):
+        return {"state": "unknown", "reason": f"head {head} could not be fetched"}
+    base = (_git(root, "merge-base", head, tip) or "").strip()
+    if not SHA_RE.fullmatch(base):
+        return {"state": "unknown", "reason": "no merge base with the base tip"}
+    return root, base, tip
+
+
 def changed_since_merge_base(
     paths: Sequence[str],
     head: str,
@@ -167,23 +200,10 @@ def changed_since_merge_base(
     """
     if not paths and not extra:
         return {"state": "off"}
-    if not SHA_RE.fullmatch(head) or not BRANCH_RE.fullmatch(branch):
-        return {"state": "unknown", "reason": "the head or base is not a plain name"}
-    found = _full_history_clone(
-        merge_policy._history_checkouts() if roots is None else roots,
-        f"refs/remotes/origin/{branch}",
-    )
-    if found is None:
-        return {
-            "state": "unknown",
-            "reason": f"no full-history clone of origin/{branch}",
-        }
-    root, tip = found
-    if not _has_commit(root, head) and not _fetch_commit(root, head):
-        return {"state": "unknown", "reason": f"head {head} could not be fetched"}
-    base = (_git(root, "merge-base", head, tip) or "").strip()
-    if not SHA_RE.fullmatch(base):
-        return {"state": "unknown", "reason": "no merge base with the base tip"}
+    resolved = _resolve_merge_base(head, branch, roots)
+    if isinstance(resolved, dict):
+        return resolved
+    root, base, tip = resolved
 
     def listed(pathspecs: Sequence[str]) -> list[str] | None:
         return _diff_names(root, base, tip, pathspecs) if pathspecs else []

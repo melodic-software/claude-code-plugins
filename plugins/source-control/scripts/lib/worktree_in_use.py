@@ -443,6 +443,24 @@ def _scan_agy_db(
     return None
 
 
+def _scan_agy_conversation_entry(
+    entry: Path,
+    wt_base: Path,
+    cutoff: int,
+    paths: set[str],
+    conv_roots: set[str],
+) -> str | None:
+    try:
+        if entry.stat().st_mtime >= cutoff:
+            add_path(paths, str(wt_base / entry.stem))
+            add_path(conv_roots, str(wt_base / entry.stem))
+    except OSError as exc:
+        if exc.errno == errno.ENOENT:
+            return None
+        return f"unreadable conversation {entry}: {exc}"
+    return None
+
+
 def _scan_agy_conversations(
     conv_dir: Path,
     wt_base: Path,
@@ -455,14 +473,9 @@ def _scan_agy_conversations(
     if not os.access(conv_dir, os.R_OK | os.X_OK):
         return f"unreadable directory: {conv_dir}"
     for entry in conv_dir.glob("*.pb"):
-        try:
-            if entry.stat().st_mtime >= cutoff:
-                add_path(paths, str(wt_base / entry.stem))
-                add_path(conv_roots, str(wt_base / entry.stem))
-        except OSError as exc:
-            if exc.errno == errno.ENOENT:
-                continue
-            return f"unreadable conversation {entry}: {exc}"
+        err = _scan_agy_conversation_entry(entry, wt_base, cutoff, paths, conv_roots)
+        if err is not None:
+            return err
     return None
 
 

@@ -181,7 +181,7 @@ def parse_list(data: bytes) -> dict[Path, set[bytes]]:
 
 def internal_file_link(link: Path, root: Path) -> bool:
     try:
-        raw = os.readlink(link)
+        raw = os.readlink(link)  # noqa: PTH115 -- Path.readlink() normalizes trailing '/' and '/.'
         target = Path(raw)
         if target.is_absolute() or raw.endswith(("/", "/.")) or target.name == "..":
             return False
@@ -229,7 +229,7 @@ class Inventory:
         if self.bash is not None:
             cwd = os.environ["SYSTEMROOT"]
             env.update(SYSTEMROOT=cwd, USERPROFILE=os.environ["HOME"])
-        result = subprocess.run(
+        result = subprocess.run(  # noqa: S603 -- trusted internal git/bash argv
             args,
             cwd=cwd,
             env=env,
@@ -360,6 +360,17 @@ class Inventory:
                 )
             )
 
+    def _inspect_store(self, common: Path, observed: dict[Path, Path | None]) -> None:
+        try:
+            self.inspect(common, observed)
+        except (
+            OSError,
+            IncompleteError,
+            RuntimeError,
+            subprocess.TimeoutExpired,
+        ) as error:
+            self.issue(error)
+
     def collect(self) -> None:
         raw = self.run(
             self.bash or "bash",
@@ -390,15 +401,7 @@ class Inventory:
             except (OSError, IncompleteError, RuntimeError) as error:
                 self.issue(error)
         for common, observed in self.stores.items():
-            try:
-                self.inspect(common, observed)
-            except (
-                OSError,
-                IncompleteError,
-                RuntimeError,
-                subprocess.TimeoutExpired,
-            ) as error:
-                self.issue(error)
+            self._inspect_store(common, observed)
         if self.bash is not None:
             return
         for root in self.roots:

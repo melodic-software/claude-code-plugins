@@ -376,6 +376,17 @@ def with_contents(
     return tuple(read)
 
 
+def _read_called_text(owner: str, name: str, path: str, base: Any) -> str | None:
+    try:
+        if not (isinstance(base, str) and _types.SHA_RE.fullmatch(base)):
+            raise _types.PolicyReadError("the pull request record names no base SHA")
+        return _text_at(owner, name, path, base)
+    except Exception as exc:
+        reason = f"{type(exc).__name__}: {exc}"
+        print(f"base text of {path!r}: {reason!r}", file=sys.stderr)
+        return None
+
+
 def called_texts(
     repo: str, pr: Mapping[str, Any], files: tuple[ChangedFile, ...]
 ) -> tuple[tuple[str, str | None], ...]:
@@ -384,38 +395,29 @@ def called_texts(
     at the base SHA, or None when it could not be read."""
     owner, name = _gh._split_repo(repo)
     base = json_object(pr.get("base")).get("sha")
-    read: list[tuple[str, str | None]] = []
-    for path in called_workflows(files):
-        try:
-            if not (isinstance(base, str) and _types.SHA_RE.fullmatch(base)):
-                raise _types.PolicyReadError(
-                    "the pull request record names no base SHA"
-                )
-            read.append((path, _text_at(owner, name, path, base)))
-        except Exception as exc:
-            reason = f"{type(exc).__name__}: {exc}"
-            print(f"base text of {path!r}: {reason!r}", file=sys.stderr)
-            read.append((path, None))
-    return tuple(read)
+    return tuple(
+        (path, _read_called_text(owner, name, path, base))
+        for path in called_workflows(files)
+    )
 
 
 __all__ = (
+    "EMPTY_TREE",
+    "FILES_API_CAP",
+    "MODEL_APP_OWN",
+    "WEB_FLOW_ID",
+    "_TEXT_AT",
+    "_changed_files",
+    "_diff_read",
+    "_own_commit",
+    "_text_at",
     "_tree_entries",
     "_tree_modes",
-    "_changed_files",
-    "EMPTY_TREE",
-    "_diff_read",
-    "FILES_API_CAP",
-    "files_capped",
-    "changed_files",
-    "WEB_FLOW_ID",
-    "_own_commit",
-    "foreign_paths",
-    "MODEL_APP_OWN",
-    "own_paths",
     "author_reviewed_paths",
-    "_TEXT_AT",
-    "_text_at",
-    "with_contents",
     "called_texts",
+    "changed_files",
+    "files_capped",
+    "foreign_paths",
+    "own_paths",
+    "with_contents",
 )

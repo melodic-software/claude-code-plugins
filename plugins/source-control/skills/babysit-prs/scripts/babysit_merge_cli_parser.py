@@ -254,7 +254,7 @@ def build_cli_parser() -> argparse.ArgumentParser:
 
 def _validate_settle_and_tier(
     args: argparse.Namespace, refuse: Callable[..., int]
-) -> AutopilotMergeTierConfig | None | int:
+) -> AutopilotMergeTierConfig | int | None:
     bm = _bm()
     if args.review_bot_logins is not None or args.review_settle_minutes is not None:
         missing = [

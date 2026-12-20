@@ -393,18 +393,18 @@ def _same_modes(merges: Any, trees: Any) -> bool:
 
 
 __all__ = (
-    "same_net_change",
-    "diff_covers",
     "COMPARE_FILES",
-    "needs_diff",
     "_DIFF_HEADER",
-    "diff_files",
     "_listed_commits",
     "_new_commits",
     "_parent_shas",
-    "merged_parents",
-    "base_merges_only",
-    "base_merge_carry",
-    "exact_base_carry",
     "_same_modes",
+    "base_merge_carry",
+    "base_merges_only",
+    "diff_covers",
+    "diff_files",
+    "exact_base_carry",
+    "merged_parents",
+    "needs_diff",
+    "same_net_change",
 )

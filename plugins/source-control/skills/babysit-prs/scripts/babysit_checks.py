@@ -68,7 +68,7 @@ def rollup_buckets(row_lists: list[list[dict[str, str]]]) -> list[dict[int, str]
                 f"({CHECK_ROLLUP_RULE.name}); install jq"
             )
         try:
-            proc = subprocess.run(
+            proc = subprocess.run(  # noqa: S603 -- trusted resolved jq binary + bundled rule file
                 [jq, "-c", "-f", str(CHECK_ROLLUP_RULE)],
                 input="\n".join(todo),
                 capture_output=True,
