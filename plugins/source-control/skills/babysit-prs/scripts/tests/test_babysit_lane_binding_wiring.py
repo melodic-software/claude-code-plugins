@@ -12,12 +12,16 @@ from unittest import mock
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent.parent))
 
+from tests import test_babysit_lane_binding as lb_tests
+from tests import test_babysit_review_evidence as ev_tests
+from tests.test_babysit_review_evidence import S, UNEDITED, Base, thread, whole
+
 import babysit_lane_binding as lb
 import babysit_merge as merge
+import babysit_merge_evidence as merge_ev
+import babysit_merge_evidence_edits as merge_ev_edits
 import babysit_review_evidence as ev
-import test_babysit_lane_binding as lb_tests
-import test_babysit_review_evidence as ev_tests
-from test_babysit_review_evidence import S, UNEDITED, Base, thread, whole
+import babysit_verify_evidence_constants as ve_const
 
 SEC = "claude-security-review"
 ACTIONS = {"__typename": "Bot", "login": "github-actions"}
@@ -145,7 +149,7 @@ class AttachTests(unittest.TestCase):
         self.api = lb_tests.FakeActions({lb_tests.RUN: lb_tests.lane_run(entries)})
 
     def attach(self, comments: list[dict[str, Any]], threads: Any = ()) -> None:
-        merge._attach_lane_bindings(self.api.checker(), comments, threads)
+        merge_ev_edits._attach_lane_bindings(self.api.checker(), comments, threads)
 
     def test_a_listed_comment_is_accepted_and_an_unlisted_one_rejected(self) -> None:
         comments = [
@@ -209,22 +213,23 @@ class LaneEvidenceReadTests(unittest.TestCase):
         def paginated(endpoint: str, label: str, **_: Any) -> list[dict[str, Any]]:
             return comments if "/comments?" in endpoint else []
 
+        def _write_permission(_login: str) -> str:
+            return "write"
+
         with (
-            mock.patch.dict(
-                "os.environ", {merge.verify_evidence.TOKEN_ENV: "job-token"}
-            ),
+            mock.patch.dict("os.environ", {ve_const.TOKEN_ENV: "job-token"}),
             mock.patch.object(merge, "fetch_paginated_api", side_effect=paginated),
             mock.patch.object(merge, "fetch_review_threads", return_value=[]),
             mock.patch.object(merge, "collect_lane_runs", return_value=[]),
             mock.patch.object(merge, "lane_binding_checker", checker),
         ):
-            return merge._lane_evidence(
+            return merge_ev._lane_evidence(
                 "owner/repo",
                 7,
                 pr,
                 "agent",
                 frozenset(),
-                lambda login: "write",
+                _write_permission,
                 (),
                 merge.diff_risk.floor_for(),
             )
@@ -233,7 +238,7 @@ class LaneEvidenceReadTests(unittest.TestCase):
         comment = summary(binding("summary"))
 
         def failing(*_: Any) -> Any:
-            def check(view: Any) -> bool:
+            def check(_view: Any) -> bool:
                 raise RuntimeError("artifact download failed")
 
             return check
@@ -243,7 +248,10 @@ class LaneEvidenceReadTests(unittest.TestCase):
         bind.assert_not_called()
 
     def test_the_checker_reads_with_the_verdict_readers_token(self) -> None:
-        factory = mock.Mock(return_value=lambda view: True)
+        def _always_true(_view: Any) -> bool:
+            return True
+
+        factory = mock.Mock(return_value=_always_true)
         comment = summary(binding("summary"))
         _, comments = self.read([comment], factory)
         repo, number, workflows, env = factory.call_args.args
@@ -264,7 +272,7 @@ class RetargetedAtTests(unittest.TestCase):
 
     def test_never_retargeted(self) -> None:
         self.assertIsNone(
-            merge._retargeted_at([self.event("2026-01-02T00:00:00Z", "renamed")])
+            merge_ev._retargeted_at([self.event("2026-01-02T00:00:00Z", "renamed")])
         )
 
     def test_the_newest_of_several_retargets(self) -> None:
@@ -273,7 +281,7 @@ class RetargetedAtTests(unittest.TestCase):
             self.event("2026-01-04T00:00:00Z", "renamed"),
             self.event("2026-01-02T00:00:00Z"),
         ]
-        self.assertEqual(merge._retargeted_at(timeline), "2026-01-03T00:00:00Z")
+        self.assertEqual(merge_ev._retargeted_at(timeline), "2026-01-03T00:00:00Z")
 
     def test_github_retargets_when_the_base_branch_is_deleted(self) -> None:
         captured = json.loads(
@@ -285,21 +293,21 @@ class RetargetedAtTests(unittest.TestCase):
             ).read_text(encoding="utf-8")
         )
         retarget = captured[0]
-        self.assertEqual(merge._retargeted_at(captured), retarget["created_at"])
+        self.assertEqual(merge_ev._retargeted_at(captured), retarget["created_at"])
         failed = {
             **retarget,
             "event": "automatic_base_change_failed",
             "created_at": "2026-12-15T18:40:00Z",
         }
         self.assertEqual(
-            merge._retargeted_at([*captured, failed]), retarget["created_at"]
+            merge_ev._retargeted_at([*captured, failed]), retarget["created_at"]
         )
 
     def test_an_unreadable_time_unbinds(self) -> None:
         for at in (None, "soon"):
             with self.subTest(at=at):
                 timeline = [self.event("2026-01-02T00:00:00Z"), self.event(at)]
-                at_value = merge._retargeted_at(timeline)
+                at_value = merge_ev._retargeted_at(timeline)
                 self.assertEqual(at_value, "")
                 lanes = ev.bind(
                     S,
