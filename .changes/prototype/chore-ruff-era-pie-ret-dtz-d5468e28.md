@@ -1,5 +1,7 @@
 ---
-bump: none
+bump: patch
 ---
 
-No release needed (internal lint): satisfy canonical Ruff ERA, PIE, RET, and DTZ rules without user-facing behavior change.
+### Changed
+
+- Sync `session_bridge.py` with canonical Ruff `RET` return-statement cleanups.
