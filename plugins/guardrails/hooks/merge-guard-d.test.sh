@@ -11,7 +11,7 @@ source "$(dirname "${BASH_SOURCE[0]}")/merge-guard-fixtures.sh"
 
 CAPTURED="$HOOK_DIR/fixtures"
 FLAG_FIRST="$CAPTURED/merge-guard-flag-first.cases.jsonl"
-CHECKS_JQ='all(.[]; .bucket=="pass" or .bucket=="skipping" or .name=="ci-status")'
+CHECKS_JQ='all(.[]; .bucket=="pass" or .bucket=="skipping" or .name=="CI Status" or .name=="ci-status")'
 GATE="gh pr checks 42 -R acme/widgets --json name,bucket --jq '$CHECKS_JQ' | grep -qx true"
 
 cases_valid() {
@@ -306,6 +306,8 @@ for c in 'gh pr edit 42 --remove-label do-not-merge' 'gh pr edit 42 -R acme/widg
   'curl -X DELETE https://api.github.com/repos/acme/widgets/issues/42/labels/do-not-merge' \
   'gh pr checks 42 -R acme/widgets; gh pr edit 42 -R acme/widgets --remove-label needs-human' \
   "gh pr checks 42 -R acme/widgets --json name,bucket --jq 'true' | grep -qx true && gh pr edit 42 -R acme/widgets --remove-label needs-human" \
+  "gh pr checks 42 -R acme/widgets --json name,bucket --jq 'all(.[]; .bucket==\"pass\" or .bucket==\"skipping\" or .name==\"CI Status\" or .name==\"other\")' | grep -qx true && gh pr edit 42 -R acme/widgets --remove-label do-not-merge" \
+  "gh pr checks 42 -R acme/widgets --json name,bucket --jq 'all(.[]; .bucket==\"pass\" or .bucket==\"skipping\" or .name==\"Tests\")' | grep -qx true && gh pr edit 42 -R acme/widgets --remove-label do-not-merge" \
   "gh pr checks 41 -R acme/widgets --json name,bucket --jq '$CHECKS_JQ' | grep -qx true && gh pr edit 42 -R acme/widgets --remove-label needs-human" \
   "$GATE || gh pr edit 42 -R acme/widgets --remove-label needs-human" \
   "$GATE && gh pr edit 42 -R acme/widgets --remove-label needs-human --add-label ok" \
@@ -407,6 +409,9 @@ for c in "$GATE && gh pr edit 42 -R acme/widgets --remove-label needs-human" \
   "$GATE && gh pr edit 42 -R acme/widgets --remove-label do-not-merge" \
   "$GATE && gh api -X DELETE repos/acme/widgets/issues/42/labels/needs-human" \
   "gh pr checks 42 --json name,bucket --jq '$CHECKS_JQ' | grep -qx true && gh pr edit 42 --remove-label do-not-merge" \
+  "gh pr checks 42 --json name,bucket --jq 'all(.[]; .bucket==\"pass\" or .bucket==\"skipping\" or .name==\"ci-status\" or .name==\"CI Status\")' | grep -qx true && gh pr edit 42 --remove-label do-not-merge" \
+  "gh pr checks 42 --json name,bucket --jq 'all(.[]; .bucket==\"pass\" or .bucket==\"skipping\" or .name==\"CI Status\")' | grep -qx true && gh pr edit 42 --remove-label do-not-merge" \
+  "gh pr checks 42 --json name,bucket --jq 'all(.[]; .bucket==\"pass\" or .bucket==\"skipping\" or .name==\"ci-status\")' | grep -qx true && gh pr edit 42 --remove-label do-not-merge" \
   "gh pr view 40 -R acme/widgets --json state --jq '.state==\"MERGED\"' | grep -qx true && gh pr edit 42 -R acme/widgets --remove-label do-not-merge" \
   "gh pr view 40 -R acme/widgets --json state --jq '.state==\"MERGED\" or .state==\"CLOSED\"' | grep -qx true && gh pr edit 42 -R acme/widgets --remove-label do-not-merge" \
   'gh pr edit 42 --add-label do-not-merge' 'gh pr edit 42 --remove-label bug' \
@@ -581,6 +586,14 @@ scenario none none green green
 run "a lone lift prints both guarded forms" 'gh pr edit 42 -R acme/widgets --remove-label needs-human' 2
 assert_contains "a lone lift -> prints the checks-guard lift" "$ERR" "gh pr checks 42 -R acme/widgets --json name,bucket --jq '$CHECKS_JQ' | grep -qx true && gh pr edit 42 -R acme/widgets --remove-label <label>"
 assert_contains "a lone lift -> prints the merged-state lift" "$ERR" "gh pr view <M> -R acme/widgets --json state --jq '.state==\"MERGED\"' | grep -qx true && gh pr edit 42 -R acme/widgets --remove-label do-not-merge"
+assert_eq "checks jq passes when only CI Status fails" "true" \
+  "$(jq -r "$CHECKS_JQ" <<<'[{"name":"Tests","bucket":"pass"},{"name":"Lint","bucket":"skipping"},{"name":"CI Status","bucket":"fail"}]')"
+assert_eq "checks jq passes when only ci-status fails" "true" \
+  "$(jq -r "$CHECKS_JQ" <<<'[{"name":"Tests","bucket":"pass"},{"name":"ci-status","bucket":"fail"}]')"
+assert_eq "checks jq fails when another check fails" "false" \
+  "$(jq -r "$CHECKS_JQ" <<<'[{"name":"Tests","bucket":"fail"},{"name":"CI Status","bucket":"fail"}]')"
+assert_eq "checks jq fails when another check is pending" "false" \
+  "$(jq -r "$CHECKS_JQ" <<<'[{"name":"Tests","bucket":"pending"},{"name":"CI Status","bucket":"fail"}]')"
 
 MR5='repos/o/r/pulls/5/merge'
 refused "a REST merge route held in a variable" "X='$MR5'; gh api -X PUT \"\$X\"" "the route \$X is not literal, and the command holds a merge route"

@@ -91,6 +91,11 @@ runs: under `light` and `off` its fix flow dispatches no semantic-diff subagent.
 or `--show-config`, so a branch cannot lower them
 ([verification level](../../docs/contracts/verification-level/README.md)).
 
+`excluded_paths` defaults to `["**/evals/**", "**/fixtures/**"]`, keeping eval suites and test
+fixtures out of prose scans unless a repository overrides the key. Setting `excluded_paths` in a
+config layer replaces the default list whole; setting `excluded_paths: []` clears it and scans
+those paths too.
+
 `prose_extensions` lists the file extensions, without the dot, that a repository-wide scan and a
 directory target inside a repository read; the default is `md`, and an empty list keeps it. A
 directory outside a repository is read for `md` only. Every file is read as markdown, so
@@ -124,10 +129,15 @@ rule (a density verdict especially, which no line marker can quiet). A later lay
 rule's globs at a time, and an explicit `[]` for a rule clears it. `em_dash_allowed_paths`
 is the older spelling of the same thing for `rule-em-dash` and stays supported.
 
-Every path-list key takes shell case-match globs, matched against the absolute path and the
-repo-relative path: `*` and `**` both cross `/` (there is no gitignore-style single-level
-`*`), so `docs/*.md` also matches `docs/guides/deep.md`. Spell the glob for the subtree you
+Every path-list key takes shell case-match globs: globs starting with `/` match the absolute path,
+and all other globs match the repo-relative path. `*` and `**` both cross `/` (there is no
+gitignore-style single-level `*`), so `docs/*.md` also matches `docs/guides/deep.md`, and a leading
+`**/` matches both at the repository root and in subdirectories. Spell the glob for the subtree you
 mean, not the directory level.
+
+Leading YAML frontmatter (`---` on line 1 closed by `---` or `...`) is skipped before prose slop
+checks run, so metadata patterns and frontmatter fields do not trigger prose findings. An unclosed
+leading `---` is treated as ordinary markdown so prose below it stays scanned.
 
 In-file opt-outs: `<!-- ai-slop-ignore -->` on a line exempts that line;
 `<!-- ai-slop-ignore-start -->` and `<!-- ai-slop-ignore-end -->` fence a block;

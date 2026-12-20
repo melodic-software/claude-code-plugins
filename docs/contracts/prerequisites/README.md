@@ -63,7 +63,7 @@ file and every reader in the same change, and this document changes with it.
 }
 ```
 
-Every entry carries the first seven fields; `check` and `when` are optional:
+Every entry carries the first seven fields; `check`, `platforms` and `when` are optional:
 
 | Field | Meaning |
 | --- | --- |
@@ -75,6 +75,7 @@ Every entry carries the first seven fields; `check` and `when` are optional:
 | `degrade` | What stops working without it, and what still works. The checker prints it. |
 | `install` | Hints keyed by package manager or `docs`. The checker prints them and never runs them. Key order is not a preference. |
 | `check` | Optional. A skill a person runs to re-check, such as `/harness-ops:prerequisites`. `check` mode and `report` print it; hook notices never do ([Hook notices](#hook-notices)). |
+| `platforms` | Optional. Non-empty list of unique Node `process.platform` values (`linux`, `darwin`, `win32`) where this probe runs. On any other platform, an optional entry reports `unverified` with its `degrade` text instead of running the probe; a `required` entry never downgrades to `unverified`. |
 | `when` | Optional. `{ "config_any": [...] }`: the entry is needed only where one of these configs is found. An item is a config, or `{ "file": <config>, "pattern" }` where the file's text must also match the regular expression. A config is either a file name, found in the project directory (`CLAUDE_PROJECT_DIR`, else the working directory), a directory above it, or anywhere git tracks it in that directory's repository; or a path from the repository root, matched against tracked files, where `*` and `?` match within a segment and a whole `**` segment matches any depth, the root included (`**/.github/workflows/*.yml`). No segment is `.` or `..`, a path never starts with `/`, and a bare name has no wildcard. Where none is found, `probe` stays silent about the entry and `check` reports it `INFO`. Tracked files come from one `git ls-files` per run, only when no name is found by the upward walk and the project directory is inside a repository; when git is missing, fails or runs past two seconds, the entry counts as needed. Untracked files below the project directory do not count. A hook plugin sets `when` on a tool only one of its adapters runs, so a repository that never adopted that tool hears nothing about it. |
 
 `need` and `for` together give the absence class. `required` for `plugin` means the plugin cannot
@@ -84,10 +85,10 @@ at its entry point. `optional` means the scope continues with a reduced result a
 | `kind` | `detect` | Resolves when |
 | --- | --- | --- |
 | `cli`, `runtime` | `any` (names, first match wins), optional `local_bin` (paths tried upward from the working directory, up to eight levels), optional `version` (`args`, a `pattern` whose first group is the version, `min`, optional exclusive ceiling `below`, optional `latest` release source), optional `reject_store_alias` (`true` skips Windows `WindowsApps` directories, so a Microsoft Store App Execution Alias never counts) | A name is on `PATH` or a `local_bin` path is executable, and the version is at least `min` and, when `below` is set, under it. A runtime lists its ladder in `any`, such as `["python3", "python", "py"]`. On Windows a Store App Execution Alias counts as found, except the Python install stub, unless the entry sets `reject_store_alias`. |
-| `system-lib` | `probe`: `args` (the first item is the binary) and `pattern` | The probe output matches the pattern, for example `ffmpeg -encoders` listing `libx264`. |
+| `system-lib` | `probe`: `args` (the first item is the binary; `${CLAUDE_PLUGIN_ROOT}`, `${CLAUDE_PLUGIN_DATA}`, `${CLAUDE_PROJECT_DIR}`, and `${user_config.<key>}` expand at probe time), optional `any` (candidate binary names tried on `PATH` in order), and `pattern` | The probe output matches the pattern, for example `ffmpeg -encoders` listing `libx264`. |
 | `python-pkg` | `any` (interpreters) and `import` (a module name) | The first interpreter found imports the module on its own, or, when the plugin commits `requirements.txt`, any listed interpreter on PATH imports it from the set its install hook put in the plugin data directory for that interpreter ([on-demand dependencies, Rule P3](../on-demand-dependencies/README.md#rule-p3-install-into-the-plugin-data-directory-keyed-by-lock-and-interpreter-spec)), imported the way the plugin's launcher runs it. When only that set could hold the module and the data directory is unknown (no `--data-dir`, no `CLAUDE_PLUGIN_DATA`), the entry reports `unverified`. |
 | `node-pkg` | `module` and `paths` (relative to the plugin root, or starting with `${CLAUDE_PLUGIN_ROOT}` or `${CLAUDE_PLUGIN_DATA}`) | `<path>/<module>/package.json` exists under one of the paths. |
-| `env` | `name` | The variable is set and not empty. The value is never printed. |
+| `env` | `name`, optional `launcher_supplied` (boolean) | The variable is set and not empty. The value is never printed. When `launcher_supplied` is `true` and the variable is unset, an optional entry reports `unverified` noting a launcher may supply it; a `required` entry still reports `missing`. |
 | `mcp` | `server` | Only the agent can tell, from its tool list. The checker reports `agent-check` and never fails on it. |
 
 A version floor compares dotted numbers numerically, so `2.10` is newer than `2.9`. When the
