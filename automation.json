@@ -49,6 +49,7 @@
       "checkJsonschemaFiles": ".github/dependabot.yml",
       "checkJsonschemaBuiltinSchema": "vendor.dependabot",
       "shellcheck": false,
+      "pyright": false,
       "typos": false,
       "gitleaks": false,
       "editorconfig": false,
