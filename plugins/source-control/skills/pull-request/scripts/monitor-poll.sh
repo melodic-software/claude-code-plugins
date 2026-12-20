@@ -712,7 +712,7 @@ poll_pr() {
     prev_checks=$(grep -vxF -f <(cut -f1 <<<"$held" | grep .) <<<"$cur_checks")
     baselined=1
     outage_check
-    if [[ -n "$rows" && -z "$held" ]] && ! cut -f2 <<<"$rows" | grep -q ': pending$'; then
+    if [[ -n "$rows" && -z "$held" ]] && ! grep -q ': pending$' < <(cut -f2 <<<"$rows"); then
       settled=1
     fi
   fi
