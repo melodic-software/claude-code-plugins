@@ -1,11 +1,10 @@
 #!/usr/bin/env node
-import { chmodSync, lstatSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
-import { join, resolve } from "node:path";
+import { readFileSync } from "node:fs";
+import { resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { escapeHtml } from "../lib/html-escape.mjs";
 import { managedSettingsFiles, OptionsError, readOperatorOptions, resolveInstall } from "../lib/plugin-options.mjs";
-import { buildView, ViewBuildError } from "../lib/view-builder.mjs";
+import { buildView, resolveViewDir, ViewBuildError, writeViewArtifact } from "../lib/view-builder.mjs";
 import { findRoot, resolveBranding } from "../lib/view-settings.mjs";
 
 const PLUGIN_ROOT = resolve(fileURLToPath(new URL("..", import.meta.url)));
@@ -101,14 +100,11 @@ try {
     template: applyBranding(rawTemplate, tokensCss, branding),
     data,
   });
-  const dir = join(tmpdir(), "discovery-views");
-  mkdirSync(dir, { recursive: true, mode: 0o700 });
-  if (!lstatSync(dir).isDirectory())
-    throw new Error("build-view: refusing a symlinked or non-directory output path");
-  chmodSync(dir, 0o700);
-  const out = join(dir, "blindspot.html");
-  rmSync(out, { force: true });
-  writeFileSync(out, page, { mode: 0o600 });
+  const out = writeViewArtifact({
+    dir: resolveViewDir("discovery-views"),
+    filename: "blindspot.html",
+    content: page,
+  });
   console.log(out);
 } catch (err) {
   console.error(err instanceof SyntaxError ? "build-view: stdin is not JSON" : err.message);
