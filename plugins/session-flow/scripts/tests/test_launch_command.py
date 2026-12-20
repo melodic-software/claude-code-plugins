@@ -12,7 +12,6 @@ import sys
 from pathlib import Path
 
 import pytest
-
 from test_save_point import (
     COPY_LINE,
     HOP1,

@@ -7,9 +7,8 @@ import subprocess
 import sys
 from pathlib import Path
 
-import pytest
-
 import publish
+import pytest
 from conftest import PLUGIN_SCRIPTS
 
 

@@ -29,7 +29,6 @@ from pathlib import Path, PureWindowsPath
 from urllib.parse import quote
 
 from question_shape import restates, withheld
-from yaml_subset import parse as parse_yaml
 from session_bridge import (
     MAX_STREAMS,  # noqa: F401  # the stream limits, read through this module by its tests
     NO_WINDOW,
@@ -44,6 +43,7 @@ from session_bridge import (
     serve,
     session_files,
 )
+from yaml_subset import parse as parse_yaml
 
 HERE = Path(__file__).resolve().parent
 SCHEMA_VERSION = "1.0"

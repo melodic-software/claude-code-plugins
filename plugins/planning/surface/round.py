@@ -141,7 +141,6 @@ HERE = Path(__file__).resolve().parent
 sys.dont_write_bytecode = True
 sys.path.insert(0, str(HERE))
 import exporters  # noqa: E402
-from question_shape import restates  # noqa: E402
 import schema  # noqa: E402
 import session_bridge as bridge  # noqa: E402
 from interview_server import (  # noqa: E402
@@ -152,7 +151,6 @@ from interview_server import (  # noqa: E402
     chain_end,
     check_alt,
     derive_states,
-    unchecked_constraints,
     is_handled,
     load_json,
     open_prereqs,
@@ -161,21 +159,9 @@ from interview_server import (  # noqa: E402
     release_user_holds,  # noqa: F401
     repo_root,  # noqa: F401
     save_json,  # noqa: F401
+    unchecked_constraints,
 )
-from round_inspect import (  # noqa: E402
-    cmd_status,
-    effective,  # noqa: F401
-    newest_round,
-    percentile,  # noqa: F401
-    print_latency,  # noqa: F401
-    seconds,  # noqa: F401
-    unhandled_events,
-)
-from round_validate import (  # noqa: E402
-    LEDGER_VERSION,  # noqa: F401
-    cmd_doctor,
-    cmd_validate,
-)
+from question_shape import restates  # noqa: E402
 from round_citations import (  # noqa: E402
     CITATION,  # noqa: F401
     LINK_FORMATTERS,  # noqa: F401
@@ -206,6 +192,15 @@ from round_fmt import (  # noqa: E402
     name_first_bare,  # noqa: F401
     plain_emphasis,  # noqa: F401
     round_codes,  # noqa: F401
+)
+from round_inspect import (  # noqa: E402
+    cmd_status,
+    effective,  # noqa: F401
+    newest_round,
+    percentile,  # noqa: F401
+    print_latency,  # noqa: F401
+    seconds,  # noqa: F401
+    unhandled_events,
 )
 from round_ledger import (  # noqa: E402
     cmd_export,
@@ -350,6 +345,11 @@ from round_store import (  # noqa: E402
     sidecar_lock,
     warn,
     write_text,  # noqa: F401
+)
+from round_validate import (  # noqa: E402
+    LEDGER_VERSION,  # noqa: F401
+    cmd_doctor,
+    cmd_validate,
 )
 from server_lifecycle import (  # noqa: E402
     clear_finished,  # noqa: F401
