@@ -3,6 +3,14 @@
 All notable changes to the `naming` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [0.7.14] - 2026-12-14
+
+### Changed
+
+- **`name-it-better`: generators and judges have a return shape.** Generators return one candidate per line as `name: one-line rationale tied to its lens`, and each tournament judge returns, per pairing, the winner and the settled criterion that decided it.
+
+- **Fewer, sharper eval cases.** Removes 1 eval case that repeated another case's contract, ran a design experiment, or could not tell a working skill from a broken one ([what a case must earn](../../docs/review/evals.md#what-a-case-must-earn)).
+
 ## [0.7.13] - 2026-12-03
 
 ### Changed

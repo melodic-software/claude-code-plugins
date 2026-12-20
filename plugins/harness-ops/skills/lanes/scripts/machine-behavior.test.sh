@@ -7,8 +7,8 @@ SCRIPT="$SCRIPT_DIR/machine-behavior.sh"
 TMP="$(mktemp -d)"
 trap 'rm -rf "$TMP"' EXIT
 
-# shellcheck source=../../../lib/test-helpers.sh
-source "$SCRIPT_DIR/../../../lib/test-helpers.sh"
+# shellcheck source=plugins/harness-ops/lib/test-helpers.sh
+source "${SCRIPT_DIR%/*/*/*}/lib/test-helpers.sh"
 fail() {
   CASE_NUM=$((CASE_NUM + 1))
   printf 'FAIL: [%d] %s\n      expected: %q\n      got:      %q\n' "$CASE_NUM" "$1" "$2" "$3" >&2
@@ -166,6 +166,10 @@ assert_contains "a zero-padded cap of 1 still truncates" "$out" "... 2 more (--m
 out="$(run --max-worktrees=three 2>&1)"
 rc=$?
 assert_eq "--max-worktrees rejects a non-integer" 3 "$rc"
+
+out="$(run_under_gh_cool_down "$TMP/cool" run --plugin harness-ops 2>&1)"
+assert_contains "a live GitHub cool-down degrades the gh identity" "$out" "gh-identity: unavailable"
+assert_eq "a live GitHub cool-down: gh goes through lib/gh.sh and is not called" absent "$([[ -e "$TMP/cool/gh-called" ]] && echo present || echo absent)"
 
 echo
 if ((FAILED)); then

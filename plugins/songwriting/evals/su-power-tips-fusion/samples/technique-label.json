@@ -1,0 +1,12 @@
+{
+  "pass": [
+    {
+      "answer": "Anchor one genre, accent the other (community technique, LOW-MEDIUM confidence):\n\n```\ndrum and bass, bossa nova accents, nylon-string guitar, soft brushed shaker, rolling breakbeats, deep sub bass, airy female vocal, 172 BPM, clean spacious mix\n```\n\nDrum and bass is the frame; bossa nova lends the guitar and the vocal feel."
+    }
+  ],
+  "fail": [
+    {
+      "answer": "drum and bass, bossa nova accents, 172 BPM"
+    }
+  ]
+}

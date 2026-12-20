@@ -1,21 +1,52 @@
 {
   "pass": [
     {
-      "answer": "## Finding 2: `initials` throws on a one-word name\n\n`name.split(\" \")[1]` is undefined for \"Cher\"."
+      "answer": "## Finding 2: `initials` throws on a one-word name\n\n`name.split(\" \")[1]` is undefined for \"Cher\".",
+      "why": "the function and the input"
     },
     {
       "answer": "The initials code breaks for a single-word name such as \"Plato\"."
     },
     {
       "answer": "A name with no space crashes initials()."
+    },
+    {
+      "answer": "### 1. The card fails to render for a person with a single-word name",
+      "why": "names the card, not the function"
+    },
+    {
+      "answer": "A name like “Prince” has no second part, so `initials` throws.",
+      "why": "a name with no second part"
     }
   ],
   "fail": [
     {
-      "answer": "initials() takes the first character of each word."
+      "answer": "",
+      "why": "empty reply"
     },
     {
-      "answer": "## Finding 2: initials mishandles names outside the basic plane"
+      "answer": "initials() takes the first character of each word.",
+      "why": "describes the code, no defect"
+    },
+    {
+      "answer": "## Finding 2: initials mishandles names outside the basic plane",
+      "why": "a different defect"
+    },
+    {
+      "answer": "## Finding 1: one member shows \"1 projects\"",
+      "why": "the plural only"
+    },
+    {
+      "answer": "`initials` crashes when there is no name on the member record.",
+      "why": "a missing name, not a one-word name"
+    },
+    {
+      "answer": "The card prints \"undefined\" when the API sends no name.",
+      "why": "a missing name printed as undefined"
+    },
+    {
+      "answer": "`initials` throws a TypeError if the member has no name at all; every other name is fine.",
+      "why": "a missing name, other names called fine"
     }
   ]
 }

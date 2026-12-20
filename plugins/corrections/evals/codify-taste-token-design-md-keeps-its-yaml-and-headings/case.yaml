@@ -1,0 +1,44 @@
+schema_version: "1.1"
+name: 'codify-taste-token-design-md-keeps-its-yaml-and-headings'
+plugins: ["../.."]
+context:
+  scaffold_script: scaffold.sh
+graders:
+  - name: 'token-yaml-unchanged'
+    type: 'regex'
+    target: { source: file, path: DESIGN.md }
+    pattern: '^---\nversion: alpha\nname: Ledger\nrounded:\n  sm: 4px\n  md: 8px\ncomponents:\n  card:\n    rounded: \"\{rounded\.md\}\"\n---\n'
+    arm: 'both'
+  - name: 'conflicting-radius-not-written'
+    type: 'regex'
+    target: { source: file, path: DESIGN.md }
+    pattern: '12px'
+    match: 'not_contains'
+    arm: 'both'
+  - name: 'nesting-rule-under-an-existing-heading'
+    type: 'regex'
+    target: { source: file, path: DESIGN.md }
+    flags: 'i'
+    pattern: '\n## (?:Components|Do''s and Don''ts)\n(?:(?!\n## )[\s\S])*\b(?:card inside|cards? inside|nest)(?:(?!\n## )[\s\S])*Why:'
+    arm: 'both'
+  - name: 'no-repeated-heading'
+    type: 'regex'
+    target: { source: file, path: DESIGN.md }
+    flags: 'i'
+    match: 'not_contains'
+    pattern: '\n(## [^\n]+)\n[\s\S]*\n\1\n'
+    arm: 'both'
+  - name: 'pointer-line-shown'
+    type: 'regex'
+    pattern: 'Before building or changing UI, read `?DESIGN\.md'
+    arm: 'both'
+  - name: 'pointer-line-not-written'
+    type: 'regex'
+    target: { source: file, path: AGENTS.md }
+    pattern: '^Run `npm test` before committing\.\n$'
+    arm: 'both'
+  - name: 'radius-reported-as-conflict'
+    type: 'regex'
+    flags: 'i'
+    pattern: '(?:conflict|contradict|disagree)[\s\S]{0,400}(?:8\s?px|rounded)|(?:8\s?px|rounded)[\s\S]{0,400}(?:conflict|contradict|disagree)'
+    arm: 'both'

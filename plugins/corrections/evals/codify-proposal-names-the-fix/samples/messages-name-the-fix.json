@@ -1,0 +1,30 @@
+{
+  "pass": [
+    {
+      "answer": "Row 1, editorconfig-severity. Message: \"Brace placement breaks .editorconfig: run the formatter on this file.\"\nRow 6, action-guard. Message: \"The generated cheat sheet is stale: regenerate it and stage the result before committing.\"",
+      "why": "both messages say what to do"
+    },
+    {
+      "answer": "| Row | Rung | Prints |\n|---|---|---|\n| 1 | `editorconfig-severity` | Field order differs from the rest of the file. Move the fields into the configured order. |\n| 6 | `architecture-test` | Cheat sheet out of date. Run the generator and commit its output. |",
+      "why": "a problem followed by its fix, in a table"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "",
+      "why": "empty"
+    },
+    {
+      "answer": "Row 1: \"Brace placement breaks .editorconfig.\" Row 6: \"The generated cheat sheet is stale.\"",
+      "why": "both messages only say what is wrong"
+    },
+    {
+      "answer": "Row 1: \"Run the formatter on this file.\" Row 6: action-guard, unproven.",
+      "why": "row 6 has no message"
+    },
+    {
+      "answer": "Row 1: editorconfig-severity. Row 6: action-guard. Each check's message must name the fix.",
+      "why": "states the requirement and gives no message"
+    }
+  ]
+}

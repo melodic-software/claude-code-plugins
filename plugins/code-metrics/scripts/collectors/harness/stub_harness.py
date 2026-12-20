@@ -23,6 +23,7 @@ import subprocess
 import sys
 import tempfile
 from pathlib import Path
+from typing import NamedTuple
 
 COLLECTORS = Path(__file__).resolve().parents[1]
 TOOL_OUTPUT = COLLECTORS.parent / "fixtures" / "tool-output"
@@ -53,34 +54,39 @@ def write_stub(path: Path, body: str) -> None:
     path.chmod(path.stat().st_mode | stat.S_IXUSR | stat.S_IXGRP | stat.S_IXOTH)
 
 
+class RunEnv(NamedTuple):
+    path_prefix: Path | None = None
+    env_extra: dict[str, str] | None = None
+    cwd: Path | str | None = None
+    real_path: bool = False
+
+
 def run_adapter(
     script: Path,
     slug: str,
     *args: str,
-    path_prefix: Path | None = None,
-    env_extra: dict[str, str] | None = None,
-    cwd: Path | str | None = None,
-    real_path: bool = False,
+    env_opts: RunEnv | None = None,
 ) -> subprocess.CompletedProcess:
     """`script` at its command line, from the repository root by default.
 
-    `path_prefix` goes in front of the inherited PATH; without one the PATH
-    becomes a directory named for `slug` that does not exist, unless
-    `real_path` asks for the inherited PATH untouched.
+    `env_opts.path_prefix` goes in front of the inherited PATH; without one the
+    PATH becomes a directory named for `slug` that does not exist, unless
+    `env_opts.real_path` asks for the inherited PATH untouched.
     """
+    opts = env_opts or RunEnv()
     env = dict(os.environ)
-    if path_prefix is not None:
-        env["PATH"] = f"{path_prefix}{os.pathsep}{env.get('PATH', '')}"
-    elif not real_path:
+    if opts.path_prefix is not None:
+        env["PATH"] = f"{opts.path_prefix}{os.pathsep}{env.get('PATH', '')}"
+    elif not opts.real_path:
         env["PATH"] = str(
             Path(tempfile.gettempdir()) / f"definitely-empty-path-for-{slug}-tests"
         )
-    env.update(env_extra or {})
+    env.update(opts.env_extra or {})
     return subprocess.run(
         [sys.executable, str(script), *args],
         capture_output=True,
         text=True,
         env=env,
-        cwd=str(cwd if cwd is not None else REPO_ROOT),
+        cwd=str(opts.cwd if opts.cwd is not None else REPO_ROOT),
         check=False,
     )

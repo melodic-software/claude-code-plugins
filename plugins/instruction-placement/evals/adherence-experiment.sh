@@ -73,7 +73,9 @@ while [[ $# -gt 0 ]]; do
 done
 
 if [[ -z "$CLAUDE_BIN" ]]; then
-  for c in "$(dirname "${BASH_SOURCE[0]}")/../../../node_modules/.bin/claude" \
+  _repo_root="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+  while [[ -n "$_repo_root" && ! -f "$_repo_root/.claude-plugin/marketplace.json" ]]; do _repo_root="${_repo_root%/*}"; done
+  for c in "$_repo_root/node_modules/.bin/claude" \
     "$(command -v claude 2>/dev/null || true)"; do
     [[ -n "$c" && -x "$c" ]] && "$c" --version >/dev/null 2>&1 && {
       CLAUDE_BIN="$c"

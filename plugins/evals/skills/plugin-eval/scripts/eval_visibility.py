@@ -6,8 +6,9 @@ import importlib.util
 import os
 import re
 import sys
+from pathlib import Path
 
-HERE = os.path.dirname(os.path.abspath(__file__))
+HERE = Path(__file__).resolve().parent
 
 
 def _load_module(name, path):
@@ -20,11 +21,10 @@ def _load_module(name, path):
     return module
 
 
-select_mapping = _load_module(
-    "evals_select_mapping", os.path.join(HERE, "select_mapping.py")
-)
+select_mapping = _load_module("evals_select_mapping", str(HERE / "select_mapping.py"))
 suite_refs = select_mapping.suite_refs
 no_run_text = select_mapping.no_run_text
+_norm_path = suite_refs.norm_path
 
 WILD_PATH_RE = re.compile(r"[*?[$`{]")
 QUOTED_TOKEN_RE = re.compile(r"""(['"])([^'"\n]+)\1""")
@@ -94,14 +94,14 @@ def _names_in_code(text, name_re=None):
 
 
 def _reads_own_source(path, text):
-    return _names_in_code(text, _name_re(os.path.basename(path)))
+    return _names_in_code(text, _name_re(Path(path).name))
 
 
 def _locates_itself(fpath, text):
     """A case file that finds its own folder in a form the reference reading does not resolve:
     a shell `$0` or `BASH_SOURCE` other than `$(dirname ...)`, or another script's own-path
     variable."""
-    ext = os.path.splitext(fpath)[1].lower()
+    ext = Path(fpath).suffix.lower()
     if ext in select_mapping.HIDDEN_SCRIPT_EXTS:
         return _names_in_code(text)
     return ext in select_mapping.SCRIPT_EXTENSIONS and bool(SELF_LOCATE_RE.search(text))
@@ -140,13 +140,9 @@ def _comment_reader_texts(eval_norm, files):
     for dirpath, dirnames, filenames in os.walk(eval_norm):
         dirnames[:] = [d for d in dirnames if d not in ("node_modules", "__pycache__")]
         for filename in filenames:
-            if (
-                os.path.splitext(filename)[1].lower()
-                in select_mapping.SCRIPT_EXTENSIONS
-            ):
+            if Path(filename).suffix.lower() in select_mapping.SCRIPT_EXTENSIONS:
                 yield (
-                    select_mapping._read_text_safe(os.path.join(dirpath, filename))
-                    or ""
+                    select_mapping._read_text_safe(str(Path(dirpath) / filename)) or ""
                 )
     for text, _ in files:
         yield text or ""
@@ -195,9 +191,7 @@ def _case_yaml_hidden(target, cases, eval_norm, deleted):
                 return False
         if fpath != target and _locates_itself(fpath, text or ""):
             return False
-        if os.path.splitext(fpath)[
-            1
-        ].lower() in select_mapping.SCRIPT_EXTENSIONS and any(
+        if Path(fpath).suffix.lower() in select_mapping.SCRIPT_EXTENSIONS and any(
             case_yaml_re.search(line.strip())
             for line in (text or "").splitlines()
             if not line.lstrip().startswith("#")
@@ -215,18 +209,18 @@ def hidden_from_agent(eval_abs, target_abs, cases, owning_case=None, deleted=())
     scaffold runs it, no case's files copy, print, read, pass on or name it, or a folder holding
     it, in any other form, and it never reads its own source. A print-only line, a binding of a variable to the script's exact path, and a `plugins` entry
     naming the suite's own plugin are not such forms. Unsure is visible."""
-    target = os.path.normpath(target_abs)
-    eval_norm = os.path.normpath(eval_abs)
-    if owning_case is not None and target == os.path.normpath(
-        os.path.join(owning_case.abs_dir, "case.yaml")
+    target = _norm_path(target_abs)
+    eval_norm = _norm_path(eval_abs)
+    if owning_case is not None and target == _norm_path(
+        str(Path(owning_case.abs_dir) / "case.yaml")
     ):
         return _case_yaml_hidden(target, cases, eval_norm, deleted)
-    if os.path.splitext(target)[1].lower() not in select_mapping.HIDDEN_SCRIPT_EXTS:
+    if Path(target).suffix.lower() not in select_mapping.HIDDEN_SCRIPT_EXTS:
         return False
     own_text = select_mapping._read_text_safe(target)
     if own_text is None or _reads_own_source(target, own_text):
         return False
-    name_re = _name_re(os.path.basename(target))
+    name_re = _name_re(Path(target).name)
     run = False
     for case in cases:
         files = _case_files(case, eval_norm)
@@ -245,7 +239,7 @@ def hidden_from_agent(eval_abs, target_abs, cases, owning_case=None, deleted=())
                     return False
                 run = True
                 run_lines.add(line)
-            if os.path.basename(fpath) == "case.yaml":
+            if Path(fpath).name == "case.yaml":
                 run_lines.update(
                     line
                     for line in (text or "").splitlines()

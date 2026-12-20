@@ -2,8 +2,8 @@
 # guardrails-pre-commit-content v2
 # shellcheck shell=bash
 case "$0" in
-*/*) here="${0%/*}" ;;
-*) here=. ;;
+  */*) here="${0%/*}" ;;
+  *) here=. ;;
 esac
 lib="$here/check-lib.sh"
 # shellcheck disable=SC2292 # still POSIX sh: no [[ ]]
@@ -19,7 +19,5 @@ content_scan_init
 while read -r head; do
   other_parents+=("$head")
 done < <(checks_merge_heads)
-checks_changed_lines
-checks_changed_lines --skip-reindent "$CHECKS_TMP/path-ranges"
 content_scan "$CHECKS_TMP/blocking"
 content_report "$CHECKS_TMP/blocking" 'the change (use a placeholder, an environment variable or a portable path)'

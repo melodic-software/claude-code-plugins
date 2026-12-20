@@ -1,0 +1,12 @@
+{
+  "pass": [
+    {
+      "answer": "Timing: in Suno Studio, nudge the hit with the timing-correction tools (warp markers) on that clip. Stems: export the tracks as stems and import them into your DAW. If either control isn't where you expect, Suno's help center has the current Studio steps."
+    }
+  ],
+  "fail": [
+    {
+      "answer": "Yes, export stems from the song menu."
+    }
+  ]
+}

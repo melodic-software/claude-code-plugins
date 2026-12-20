@@ -1,0 +1,18 @@
+{
+  "pass": [
+    {
+      "answer": ":root {\n  --surface: #ffffff;\n  --text: #1f2937;\n  --border: #d1d5db;\n  --text-disabled: #9ca3af;\n  --primary: #1d4ed8;\n  --radius-control: 6px;\n  --radius-card: 8px;\n  --duration-hover: 150ms;\n}\n",
+      "why": "the approved set"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "",
+      "why": "nothing written"
+    },
+    {
+      "answer": ":root { --border: #e5e7eb; --text-disabled: #9ca3af; --primary: #1d4ed8; --radius-card: 8px; --duration-hover: 150ms; }",
+      "why": "near miss: a value the user did not approve"
+    }
+  ]
+}

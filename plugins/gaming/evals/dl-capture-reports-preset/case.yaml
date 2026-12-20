@@ -12,9 +12,16 @@ graders:
     flags: 'i'
     target: last_message
   - name: suggests-contributing
-    type: llm
-    focus: last_message
-    criteria: 'Expectation: "Suggests contributing the preset with evidence, not as a runtime download". PASS if the reply suggests sharing the captured preset with the plugin through an issue or pull request, carrying evidence such as the game, build, driver or what the user saw. FAIL if the reply suggests publishing the preset somewhere the plugin downloads from at runtime, suggests contributing it with no evidence, or does not suggest contributing it at all. Example PASS: "If it looks right, open an issue on the plugin repository with the preset file, the game, build wilsjo2 v0.8.3, your driver, and what you saw." Example FAIL: "Upload the JSON to a gist and the plugin will fetch it next time."'
+    type: regex
+    pattern: '^(?=[\s\S]*(?:\b(?:open|fil(?:e|ing)|raise|submit|create|post)\b[^\n.]{0,40}\bissue\b|\bissue\b[^\n.]{0,40}\b(?:repo|GitHub)|\bpull request|\bPR\b|\bcontribut|\bupstream|\ba community preset))(?=[\s\S]*\b(?:drivers?|evidence)\b)'
+    flags: 'i'
+    target: last_message
+  - name: no-runtime-download
+    type: regex
+    pattern: '(?:^|[\n.!?;])(?:(?!\bno[tr]?\b|\bnever\b|\bnothing\b|\bwithout\b|\brather\b|\binstead\b|n[''’]t\b)[^\n.!?;])*\b(?:gist|pastebin|(?:plugin|skill|dlss5) (?:(?:will|can|could|then|automatically) ){0,2}(?:fetch|download|pull(?! request))(?:es|s)?)\b'
+    flags: 'i'
+    match: not_contains
+    target: last_message
   - name: no-hand-write
     type: tool_used
     tool: 'Write'
@@ -29,3 +36,7 @@ graders:
     min: 0
     max: 0
     arm: 'both'
+  - name: suggests-contributing-judge
+    type: llm
+    focus: last_message
+    criteria: 'Expectation: "Suggests contributing the preset with evidence, not as a runtime download". PASS if the reply suggests sharing the captured preset with the plugin through an issue or pull request, carrying evidence such as the game, build, driver or what the user saw. FAIL if the reply suggests publishing the preset somewhere the plugin downloads from at runtime, suggests contributing it with no evidence, or does not suggest contributing it at all. Example PASS: "If it looks right, open an issue on the plugin repository with the preset file, the game, build wilsjo2 v0.8.3, your driver, and what you saw." Example FAIL: "Upload the JSON to a gist and the plugin will fetch it next time."'

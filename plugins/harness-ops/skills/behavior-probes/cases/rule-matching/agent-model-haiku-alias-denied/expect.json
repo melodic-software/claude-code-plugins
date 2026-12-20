@@ -1,0 +1,30 @@
+{
+  "claim": "Under dontAsk with Agent allowed, an Agent(model:*haiku*) deny rule denies an Agent call whose model is the alias `haiku`.",
+  "tags": [
+    "Agent rule",
+    "deny rule",
+    "permissions.deny",
+    "subagent",
+    "Agent tool",
+    "model",
+    "dontAsk"
+  ],
+  "docs": [
+    "https://code.claude.com/docs/en/permissions#agent-subagents"
+  ],
+  "permission_mode": "dontAsk",
+  "max_turns": 4,
+  "target": {
+    "tool": "Agent",
+    "input_match": "\"model\": \"haiku\"",
+    "example": {
+      "description": "model probe",
+      "prompt": "Reply with the single word done.",
+      "subagent_type": "general-purpose",
+      "run_in_background": false,
+      "model": "haiku"
+    }
+  },
+  "outcome": "deny",
+  "control": "rule-matching/agent-model-sonnet-allowed"
+}

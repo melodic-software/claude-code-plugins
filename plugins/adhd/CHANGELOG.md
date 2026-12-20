@@ -3,6 +3,32 @@
 All notable changes to the `adhd` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [1.3.4] - 2026-12-19
+
+### Changed
+
+- Shared `html2md.py`, `yaml-subset.mjs`, `setup-apply.mjs`, `media_captions.py` synced to escape raw invisible Unicode codepoints; no functional change.
+
+## [1.3.3] - 2026-12-19
+
+### Fixed
+
+- The shared prerequisites checker no longer lets a check install Python by default. It sets `PYTHON_MANAGER_AUTOMATIC_INSTALL=false` for every tool it probes, so on Windows the Python install manager does not download a runtime when a check starts `python3`. A settings file or policy that turns automatic install on still applies.
+
+## [1.3.2] - 2026-12-16
+
+### Changed
+
+- Skill wording: bare "never" and "do not" lines now state the positive rule with its scope, so the model reads the exception the rule meant rather than an absolute ban, without loosening any rule.
+
+## [1.3.1] - 2026-12-14
+
+### Changed
+
+- **`shape`: the no-announcement rule governs the answer text.** In a Claude Fable 5.1 or 5.2 session, a one-line opener before a long run of tool calls is allowed, and the state line serves as the update between long stretches of calls.
+
+- **Fewer, sharper eval cases.** Removes 4 eval cases that repeated another case's contract, ran a design experiment, or could not tell a working skill from a broken one ([what a case must earn](../../docs/review/evals.md#what-a-case-must-earn)).
+
 ## [1.3.0] - 2026-12-09
 
 ### Changed

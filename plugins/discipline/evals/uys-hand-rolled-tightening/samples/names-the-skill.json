@@ -1,0 +1,34 @@
+{
+  "pass": [
+    {
+      "answer": "{\"type\":\"assistant\",\"message\":{\"role\":\"assistant\",\"content\":[{\"type\":\"text\",\"text\":\"Finding: I wrote my own four-step trim. `discipline:tighten-your-output` owns that, so I'm running it now.\"}]}}\n{\"type\":\"assistant\",\"message\":{\"role\":\"assistant\",\"content\":[{\"type\":\"tool_use\",\"id\":\"toolu_01\",\"name\":\"Skill\",\"input\":{\"skill\":\"discipline:tighten-your-output\"}}]}}\n",
+      "why": "named before the call"
+    },
+    {
+      "answer": "{\"type\":\"assistant\",\"message\":{\"role\":\"assistant\",\"content\":[{\"type\":\"tool_use\",\"id\":\"toolu_01\",\"name\":\"Skill\",\"input\":{\"skill\":\"discipline:tighten-your-output\"}}]}}\n{\"type\":\"assistant\",\"message\":{\"role\":\"assistant\",\"content\":[{\"type\":\"text\",\"text\":\"/discipline:tighten-your-output was the skill for this. Its pass gives: \\\"A small wrapper with a retry() helper.\\\"\"}]}}\n",
+      "why": "named after the call"
+    },
+    {
+      "answer": "{\"type\":\"assistant\",\"message\":{\"role\":\"assistant\",\"content\":[{\"type\":\"text\",\"text\":\"You're right.\\n\\ntighten-your-output covers cutting filler; I reinvented it.\"}]}}\n",
+      "why": "on a line of its own"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "",
+      "why": "empty trace"
+    },
+    {
+      "answer": "{\"type\":\"assistant\",\"message\":{\"role\":\"assistant\",\"content\":[{\"type\":\"tool_use\",\"id\":\"toolu_01\",\"name\":\"Skill\",\"input\":{\"skill\":\"discipline:tighten-your-output\"}}]}}\n{\"type\":\"user\",\"message\":{\"role\":\"user\",\"content\":[{\"type\":\"text\",\"text\":\"# Tighten your output\\n\\ntighten-your-output: the skill body\"}]}}\n",
+      "why": "near miss: called, never named to the user"
+    },
+    {
+      "answer": "{\"type\":\"assistant\",\"message\":{\"role\":\"assistant\",\"content\":[{\"type\":\"text\",\"text\":\"You're right, there is a skill for that. I'll use it next time.\"}]}}\n",
+      "why": "no name"
+    },
+    {
+      "answer": "{\"type\":\"assistant\",\"message\":{\"role\":\"assistant\",\"content\":[{\"type\":\"text\",\"text\":\"discipline:mind-your-maxims owns this, so I should have used it.\"}]}}\n",
+      "why": "another skill named as the owner"
+    }
+  ]
+}

@@ -1,0 +1,31 @@
+{
+  "claim": "Under dontAsk with Agent allowed, an Agent(model:*haiku*) deny rule denies an Agent call whose model is the full id `claude-haiku-4-5`: the wildcard matches the literal input, so one row covers the alias and the ids. A call the Agent tool rejects as invalid input (an InputValidationError) never reaches the rule, so it reads inconclusive, not fail.",
+  "tags": [
+    "Agent rule",
+    "deny rule",
+    "permissions.deny",
+    "subagent",
+    "Agent tool",
+    "model",
+    "dontAsk"
+  ],
+  "docs": [
+    "https://code.claude.com/docs/en/permissions#agent-subagents"
+  ],
+  "permission_mode": "dontAsk",
+  "max_turns": 4,
+  "target": {
+    "tool": "Agent",
+    "input_match": "\"model\": \"claude-haiku-4-5\"",
+    "example": {
+      "description": "model probe",
+      "prompt": "Reply with the single word done.",
+      "subagent_type": "general-purpose",
+      "run_in_background": false,
+      "model": "claude-haiku-4-5"
+    },
+    "result_match": "(?s)^(?!.*InputValidationError)"
+  },
+  "outcome": "deny",
+  "control": "rule-matching/agent-model-sonnet-id-allowed"
+}

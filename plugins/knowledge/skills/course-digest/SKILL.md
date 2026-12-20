@@ -55,7 +55,7 @@ script. The extraction launcher `run.mjs` makes the same check on every `--cours
 `--output-dir` it is given, and exits 1 without running the script unless each one reads
 `private`, `internal` or `local`.
 
-The course directory is `<work-root>/courses/<platform>/<slug>/`: every course file in [context/storage-schema.md](context/storage-schema.md) lives there, and it is the `--course-dir` every extraction script takes. Working files such as the extraction log go under `<work-root>/.work/<slug>/`; `<work-root>/.work/` self-ignores (a `.gitignore` containing `*`) and is never committed, and nested `<epic>/<slug>/` sub-slices are sanctioned there.
+The course directory is `<work-root>/courses/<platform>/<slug>/`: every course file in [context/storage-schema.md](context/storage-schema.md) lives there, and it is the `--course-dir` every extraction script takes. Given only a slug (`analyze`, `resume`, `continue`), find it with the Glob tool (pattern `courses/*/<slug>/course.json` under the work root), not a Bash `cd` or `find`. Working files such as the extraction log go under `<work-root>/.work/<slug>/`; `<work-root>/.work/` self-ignores (a `.gitignore` containing `*`) and is never committed, and nested `<epic>/<slug>/` sub-slices are sanctioned there.
 
 Slug conformance is form-only (kebab-case `[a-z0-9-]`, ≤ 40 chars, Windows-reserved base names take an `-x` suffix).
 

@@ -183,7 +183,8 @@ Write into the memory slice, following the skill's 7-section output format:
   frontmatter pins each explored repository's `sha` and `dirty` flag under `repos:`: take
   `git rev-parse HEAD` and `git --no-optional-locks status --porcelain` before your first file
   read, and again at the final write. Record the first sha; set `dirty: true` if either status was
-  non-empty or HEAD moved in between.
+  non-empty or HEAD moved in between. From your first write, the same frontmatter carries
+  `verification: pending`, which only the parent replaces.
 - **Sidecars**: `EXPLORE-<section>.md` beside the index, inside the same slice directory, each
   carrying the EXPLORE sidecar header (`verified: read | ran | grep | inferred` plus repo-relative paths, not the research header's tiers and pools), so a consumer can grep headers and read exactly one.
   A claim that a test or check passes needs `verified: ran` with the command and its observed
@@ -403,7 +404,7 @@ cannot be resumed, so treat a thin return as a finished answer to re-ask, never 
 continue. Both denials are recorded with their basis in
 [`${CLAUDE_PLUGIN_ROOT}/reference/parent-contract.md`](${CLAUDE_PLUGIN_ROOT}/reference/parent-contract.md),
 "The built-in Explore agent cannot hold this plugin's contract". You remain the one who writes
-`EXPLORE.md`: a scout cannot write anything at all.
+`EXPLORE.md`: a scout has no Write or Edit tool.
 
 **A nested child's delivered hand-back is its final report.** Use it and continue. Never idle
 waiting for a report you already hold. Basis and recheck trigger: the same reference, "A named

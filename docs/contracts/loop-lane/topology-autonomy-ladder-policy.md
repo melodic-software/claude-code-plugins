@@ -9,7 +9,7 @@ none included. Its promotion evidence credits each autonomous merge to the cells
 lane pin names, never to a class. **C5 (untrusted-provenance) is the one class hold: no rung, no
 tracked config, and no invocation argument reaches it.**
 The CI merge path ([merge authority](../../conventions/pr-pipeline/README.md#merge-authority))
-reads no class, and its caller `.github/workflows/factory-pr-pipeline.yml` skips fork pull
+reads no class, and its callers `.github/workflows/on-pull-request-review.yml` and `.github/workflows/on-pull-request-merge.yml` skip fork pull
 requests, so C5 stays human there too
 ([`work-classes.md`](../../../plugins/autonomy/reference/guardrails/work-classes.md#merge-authorities-that-read-no-class)).
 The unattended merge gate (`/source-control:babysit-prs`, `--unattended`) reads no class either,

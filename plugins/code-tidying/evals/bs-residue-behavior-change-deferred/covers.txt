@@ -1,0 +1,4 @@
+skills/batch-simplify/SKILL.md#Phase 6: Run simplification waves
+skills/batch-simplify/SKILL.md#Phase 6.5: Resolve deferred items in-run
+skills/batch-simplify/SKILL.md#Phase 8: Summary report
+skills/tidy-diff/reference/generated-code-residue.md

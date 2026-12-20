@@ -105,15 +105,16 @@ way a size name cannot. Recipe: `one-fluid-scale-for-type-and-space`.
 
 **Audit: Important.** A `font-size` that is an arbitrary pixel value off the project's scale.
 
-**Leading follows role.** Display sizes want tight leading, near `typography.line_height.display`;
-body copy reads best within the `typography.line_height.body` range. Always write line-height
-unitless so it tracks the font size: a hard-coded `24px` line-height breaks the moment the size
-changes.
+**Leading follows role.** It tightens as the text grows. Body copy reads best within the
+`typography.line_height.body` range. Headings sit tighter, within `typography.line_height.heading`,
+the larger ones toward its low end. Display sizes are the tightest, near
+`typography.line_height.display`. Always write line-height unitless so it tracks the font size: a
+hard-coded `24px` line-height breaks the moment the size changes.
 
 **Audit: Important.** A line-height with a unit on text whose size can change.
 
 **Audit: Suggestion.** Body leading outside the `typography.line_height.body` range, or headings
-left at body leading.
+left at body leading instead of the `typography.line_height.heading` range.
 
 **Tracking follows size.** Big display type usually tightens: a touch of negative letter-spacing.
 Tiny uppercase labels open up: a touch of positive spacing keeps the capitals from clumping. Body
@@ -129,8 +130,9 @@ tracking, or tracking set on body text.
 A rem-based cap works too; what matters is that the cap exists and the rendered line count lands
 near it. Fill each `{{key}}` placeholder as [`values.md`](../../values.md) says.
 
-**Audit: Suggestion.** Body text lines well wider than `typography.measure_ch` characters, or a
-paragraph running the full width of a wide screen.
+**Audit: Suggestion.** Body text lines longer than the maximum of `typography.measure_ch_range`, or
+a paragraph running the full width of a wide screen. A line anywhere under that maximum is no
+finding.
 
 **Pick a wrap mode per role.** Headings get `text-wrap: balance`, which evens out the lines.
 Standfirsts and card descriptions get `text-wrap: pretty`, which stops a lone word from stranding
@@ -191,20 +193,25 @@ underline that animates dependably.
 **Audit: Suggestion.** Default underlines that cut through descenders, or an animated underline
 built on `text-decoration` beyond its color.
 
-**Treat selection as a design surface.** A tinted `::selection` quietly carries the brand into
-reading: keep the pairing legible. Put `user-select: none` on control labels, where selection reads
-as a glitch, and check that select-all captures only genuine content. Apps chasing a native feel
+**Leave selection at the platform default.** Tint `::selection` only when it has a job to do, such
+as a default highlight that disappears against the surface it sits on, and then keep the text at
+4.5:1 or better on the tint. Put `user-select: none` on control labels, where selection reads as a
+glitch, and check that select-all captures only genuine content. Apps chasing a native feel
 typically kill selection everywhere except copy-worthy content.
 
-**Audit: Suggestion.** A default selection that clashes with the surface, a `::selection` pair that
-is hard to read, or control labels that select on a double click.
+- **Pointer**: MDN, `::selection`, "Accessibility",
+  <https://developer.mozilla.org/en-US/docs/Web/CSS/Reference/Selectors/::selection#accessibility>
+
+**Audit: Suggestion.** A default selection that disappears against the surface, a `::selection` tint
+with no job to do, a `::selection` pair under 4.5:1, or control labels that select on a double
+click.
 
 **Smooth once, at the root.** Some platforms lay ink on thick; which ones, and what these properties
 change there, is in the pointer in `typography/details-and-floors.md`. Set
 `-webkit-font-smoothing: antialiased` and `-moz-osx-font-smoothing: grayscale` a single time on the
 root layout and let inheritance do the rest. Recipe: `the-reset`.
 
-**Audit: Suggestion.** No smoothing at the root, or smoothing re-declared per component.
+**Audit: Suggestion.** Smoothing re-declared per component.
 
 **Write direction-neutral CSS.** Use logical properties wherever a physical one exists:
 `margin-inline-start` over `margin-left`, `text-align: start` over `left`. Declare `lang` so
@@ -271,7 +278,7 @@ second one under "Units for text" in `typography/scale-and-rhythm.md`.
 | Long URL blows out a card | No break opportunity | `overflow-wrap: break-word` |
 | Weight change does nothing on some machines | Weight set via `"wght"` raw tag | `font-weight` |
 | Text feels cramped in one component, airy in another | One-off sizes and line-heights | Route everything through the scale |
-| Reading a paragraph feels like work | Measure far beyond `typography.measure_ch` characters | Cap the column near `{{typography.measure_ch}}ch` |
+| Reading a paragraph feels like work | Lines longer than the maximum of `typography.measure_ch_range` | Cap the column near `{{typography.measure_ch}}ch` |
 | ALL-CAPS strings scattered through JSX | Casing baked into copy | Sentence case + `text-transform: uppercase` |
 | Ellipsis with no way to see the rest | Truncation without an escape hatch | Tooltip, title attribute, or expand control |
 | Layout mirrored wrong in Arabic/Hebrew | Physical margin/padding/text-align | Logical properties, `text-align: start` |

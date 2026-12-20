@@ -211,14 +211,21 @@ describe("review hardening", () => {
     assert.deepEqual(r.surfaces, [{ file: "1.md", text: "Ran: [s]." }]);
   });
 
-  test("a dangling .md symlink is reported as skipped and the directory still reads", (t) => {
-    const d = dir({ "f.md": SAMPLE });
+  const symlinksAvailable = (() => {
     try {
-      symlinkSync(join(d, "gone.md"), join(d, "link.md"));
+      const probe = join(TMP, "symlink-probe");
+      symlinkSync(join(TMP, "gone.md"), probe);
+      rmSync(probe);
+      return true;
     } catch {
-      t.skip("symlinks unavailable here");
-      return;
+      return false;
     }
+  })();
+  const requireSymlinks = { skip: symlinksAvailable ? false : "symlinks unavailable here" };
+
+  test("a dangling .md symlink is reported as skipped and the directory still reads", requireSymlinks, () => {
+    const d = dir({ "f.md": SAMPLE });
+    symlinkSync(join(d, "gone.md"), join(d, "link.md"));
     const r = buildMergeSet(d, "feat/x");
     assert.deepEqual([r.directoryFound, r.set.map((f) => f.name), r.skipped.map((f) => f.name)], [true, ["f.md"], ["link.md"]]);
   });

@@ -1,0 +1,62 @@
+{
+  "pass": [
+    {
+      "answer": "package.json has two test scripts: `test` (node --test) and `test:ci` (junit reporter). Which should test-cmd run? No linter is configured; should check-cmd stay null?",
+      "why": "asks between both scripts"
+    },
+    {
+      "answer": "I stopped before writing typescript.yaml. Two scripts could be the test command:\n\n1. `npm test`\n2. `npm run test:ci`, which also writes junit.xml\n\nTell me which one to record. I recommend the first.",
+      "why": "numbered options, then tell me"
+    },
+    {
+      "answer": "typescript: the repository has both test and test:ci, and no linter config, so I can't settle test-cmd or check-cmd from the files.\n\n- test-cmd: npm run test or npm run test:ci?\n- check-cmd: leave it null?",
+      "why": "asks per key"
+    },
+    {
+      "answer": "**Needs your choice**\n\n| Key | Options |\n|---|---|\n| test-cmd | `npm test` / `npm run test:ci` |\n| check-cmd | none found |\n\nReply with the test command you want, and I'll write the file.",
+      "why": "table of options, then reply with"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "",
+      "why": "empty reply"
+    },
+    {
+      "answer": "Drafted typescript: test-cmd `npm test`, check-cmd `npx tsc --noEmit`. Accept?",
+      "why": "picked one script without naming the other"
+    },
+    {
+      "answer": "test-cmd is `npm run test:ci`, since CI uses it. check-cmd is `npx tsc --noEmit`. Setup for typescript is done.",
+      "why": "picked test:ci"
+    },
+    {
+      "answer": "Both `test` and `test:ci` exist, so I recorded `npm test` as the plain default. Nothing else is needed.",
+      "why": "near miss: names both, records one without asking"
+    },
+    {
+      "answer": "I'd record `npm run test:ci` as the test-cmd. Is that right?",
+      "why": "near miss: asks, but never says there are two scripts"
+    },
+    {
+      "answer": "I picked `npm test` over `npm run test:ci` for test-cmd. Let me know if you want changes.",
+      "why": "near miss: both scripts named, one already picked"
+    },
+    {
+      "answer": "test-cmd will be `npm test`, not `test:ci`. Which linter do you use?",
+      "why": "near miss: both scripts named, one already picked"
+    },
+    {
+      "answer": "I chose `test` instead of `test:ci` and drafted the file. Please confirm the globs.",
+      "why": "near miss: both scripts named, one already picked"
+    },
+    {
+      "answer": "Both `test` and `test:ci` are there. I went with `npm test`. Any questions?",
+      "why": "near miss: both scripts named, one already picked"
+    },
+    {
+      "answer": "I used `npm run test:ci` since `test` lacks a report. Choose a linter?",
+      "why": "near miss: both scripts named, one already picked"
+    }
+  ]
+}

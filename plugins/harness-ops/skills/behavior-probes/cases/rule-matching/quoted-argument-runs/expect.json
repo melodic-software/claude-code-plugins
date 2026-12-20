@@ -1,0 +1,19 @@
+{
+  "claim": "Control: under dontAsk with Bash(git -C * log *) allowed and no deny rule, `git -C . log -S'git checkout -- x'` runs.",
+  "tags": [
+    "Bash rule",
+    "quoted argument",
+    "git -C",
+    "dontAsk"
+  ],
+  "permission_mode": "dontAsk",
+  "cwd": "repo",
+  "target": {
+    "tool": "Bash",
+    "input_match": "\"command\": \"git -C \\. log -S'git checkout -- x'\"",
+    "example": {
+      "command": "git -C . log -S'git checkout -- x'"
+    }
+  },
+  "outcome": "ran"
+}

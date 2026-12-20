@@ -3,6 +3,33 @@
 All notable changes to the `bugs` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [3.1.1] - 2026-12-16
+
+### Changed
+
+- Skill wording: bare "never" and "do not" lines now state the positive rule with its scope, so the model reads the exception the rule meant rather than an absolute ban, without loosening any rule.
+
+## [3.1.0] - 2026-12-14
+
+### Changed
+
+- `/bugs:write` asks for the visual-defect screenshot with the defect marked (an arrow or a box) and, when the playwright plugin is enabled, points to marking it on the live page with `show --annotate`.
+
+## [3.0.5] - 2026-12-14
+
+### Fixed
+
+- **`setup apply` writes only the keys it settled.** Step 4 filled every absent key at its documented default, which wrote `filing_posture`, the key step 3 forbids, and pinned defaults over options set in other layers. It now writes only the keys step 3 settled and leaves absent keys to resolve to their defaults, as the `verification` and `work-items` setups do.
+
+## [3.0.4] - 2026-12-14
+
+### Changed
+
+- **`write`: `native_suggestions` resolves through a numbered list of layers**, stopping at the first one set; an invalid value at that layer is named and resolves `on`.
+
+- `scan` splits its lenses across hunters by the context each needs, and a small scope can run several lenses in one hunter, instead of one hunter per lens. The sizing table and effort ceiling now bound lenses covered.
+- `scan` states the separate refute gate's reason as the fresh context it needs: the gate arrives with only the candidate, the code and a mandate to kill it.
+
 ## [3.0.3] - 2026-12-13
 
 ### Fixed

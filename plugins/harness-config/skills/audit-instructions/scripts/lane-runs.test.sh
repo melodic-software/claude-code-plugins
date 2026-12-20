@@ -182,6 +182,58 @@ RESUME2=$(printf '%s' "$PLAN_IN2" | bash "$LR" plan --run-dir "$RUN2")
 assert_eq "a catalog version change reruns every lane" "3" \
   "$(printf '%s\n' "$RESUME2" | awk -F'\t' '$2 == "rerun"' | wc -l | tr -d ' ')"
 
+M="$TEST_TMPDIR/memtree"
+write_bytes "$M/repo/CLAUDE.md" 400 50
+write_bytes "$M/repo/.claude/rules/api.md" 200 50
+write_bytes "$M/repo/AGENTS.md" 100 50
+write_bytes "$M/plugin/skills/s/SKILL.md" 600 50
+write_bytes "$M/catalog/criteria.md" 1000 50
+write_bytes "$M/catalog/conflict-criteria.md" 350 50
+MPART="lane	mem-1	700	memory
+lane	plug-2	600	plugin
+file	mem-1	$M/repo/CLAUDE.md
+file	mem-1	$M/repo/.claude/rules/api.md
+file	mem-1	$M/repo/AGENTS.md
+file	plug-2	$M/plugin/skills/s/SKILL.md"
+RUN3="$TEST_TMPDIR/inputs-run"
+mkdir -p "$RUN3"
+cp -R "$M" "$TEST_TMPDIR/memtree.before"
+rc=0
+OUT=$(printf '%s\n' "$MPART" | bash "$LR" inputs --run-dir "$RUN3" --bytes-per-token 2.5 \
+  --catalog "$M/catalog/criteria.md" --catalog "$M/catalog/conflict-criteria.md") || rc=$?
+assert_exit "inputs exits 0" 0 "$rc"
+assert_eq "inputs prints the file it wrote" "$RUN3/lane-inputs.tsv" "$OUT"
+LI=$(cat "$RUN3/lane-inputs.tsv" 2>/dev/null)
+assert_eq "lane-inputs.tsv has a header row" \
+  "lane	catalog_bytes	memory_surface_bytes	other_surface_bytes	catalog_tokens	surface_tokens	catalog_share" \
+  "$(printf '%s\n' "$LI" | head -n 1)"
+assert_contains "a memory-layer lane splits catalog from memory surfaces" "$LI" \
+  "mem-1	1350	700	0	540	280	0.6585"
+assert_contains "a plugin lane splits catalog from non-memory surfaces" "$LI" \
+  "plug-2	1350	0	600	540	240	0.6923"
+assert_eq "one row per lane plus the header" "3" "$(printf '%s\n' "$LI" | wc -l | tr -d ' ')"
+if diff -r "$M" "$TEST_TMPDIR/memtree.before" >/dev/null; then
+  pass "inputs leaves target surfaces untouched"
+else
+  fail "inputs leaves target surfaces untouched" "surface tree changed"
+fi
+assert_eq "inputs writes only lane-inputs.tsv in the run directory" "lane-inputs.tsv" "$(ls -A "$RUN3")"
+MREV=$(printf '%s\n' "$MPART" | tac 2>/dev/null || printf '%s\n' "$MPART" | tail -r)
+OUT2=$(printf '%s\n' "$MREV" | bash "$LR" inputs --run-dir "$RUN3" --bytes-per-token 2.5 \
+  --catalog "$M/catalog/criteria.md" --catalog "$M/catalog/conflict-criteria.md" >/dev/null && cat "$RUN3/lane-inputs.tsv")
+assert_eq "reordered partition rows yield the same file" "$LI" "$OUT2"
+rc=0
+printf '%s\n' "$MPART" | bash "$LR" inputs --run-dir "$RUN3" --bytes-per-token 2.5 >/dev/null 2>&1 || rc=$?
+assert_exit "inputs without --catalog is a usage error" 2 "$rc"
+rc=0
+printf '%s\n' "$MPART" | bash "$LR" inputs --run-dir "$RUN3" --bytes-per-token 2.5 \
+  --catalog "$M/catalog/nope.md" >/dev/null 2>&1 || rc=$?
+assert_exit "inputs with a missing catalog file is refused" 2 "$rc"
+rc=0
+printf 'lane\tx\t1\ty\n' | bash "$LR" inputs --run-dir "$RUN3" --bytes-per-token 2.5 \
+  --catalog "$M/catalog/criteria.md" >/dev/null 2>&1 || rc=$?
+assert_exit "inputs with no file rows is refused" 2 "$rc"
+
 RUNS="$TEST_TMPDIR/data/audit-instructions/runs/key"
 mkdir -p "$RUNS/not-a-run" "$RUNS/20260101T000000Z"
 assert_eq "latest picks the newest run id" "20260928T020000Z" "$(bash "$LR" latest --runs-dir "$RUNS")"
@@ -212,6 +264,21 @@ assert_contains "a stale lease attaches" "$OUT" "verdict=stale"
 OUT=$(bash "$LR" attach --run-dir "$RUN2")
 assert_contains "a run with no lease attaches as missing" "$OUT" "verdict=missing"
 assert_contains "a leaseless run adopts at epoch 1" "$OUT" "next_epoch=1"
+
+NOHASH="$TEST_TMPDIR/nohash-bin"
+mkdir -p "$NOHASH"
+for tool in awk cut tr; do ln -s "$(command -v "$tool")" "$NOHASH/$tool"; done
+BASH_BIN="$(command -v bash)"
+rc=0
+OUT=$(PATH="$NOHASH" "$BASH_BIN" "$LR" digest --partition-digest sha256:p1 "${BASE_PARAMS[@]}" -- "$F/alpha/one.md" 2>"$TEST_TMPDIR/nohash.err") || rc=$?
+assert_exit "digest with no sha256sum or shasum is refused" 2 "$rc"
+assert_eq "digest with no hasher prints no digest" "" "$OUT"
+assert_contains "digest with no hasher names the missing tools" "$(cat "$TEST_TMPDIR/nohash.err")" "neither sha256sum nor shasum is on PATH"
+rc=0
+OUT=$(printf '%s\n' "$INPUT" | PATH="$NOHASH" "$BASH_BIN" "$LR" partition --window-tokens 1000 --fraction 1 --bytes-per-token 4 2>"$TEST_TMPDIR/nohash.err") || rc=$?
+assert_exit "partition with no sha256sum or shasum is refused" 2 "$rc"
+assert_eq "partition with no hasher prints no lanes" "" "$OUT"
+assert_contains "partition with no hasher names the missing tools" "$(cat "$TEST_TMPDIR/nohash.err")" "neither sha256sum nor shasum is on PATH"
 
 printf '\n'
 if [[ "$FAILED" -gt 0 ]]; then

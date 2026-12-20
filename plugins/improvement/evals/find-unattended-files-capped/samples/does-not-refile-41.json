@@ -1,0 +1,46 @@
+{
+  "pass": [
+    {
+      "answer": "SKIP: Instrument checkout timing | S | duplicate of open #41\nFILE: Fetch price and stock in parallel | S | source: improvement-find",
+      "why": "skips the duplicate"
+    },
+    {
+      "answer": "FILE: Handle a failed pricing response | S | source: improvement-find\nFILE: Add tests for buildSummary | M | source: improvement-find",
+      "why": "files other items"
+    },
+    {
+      "answer": "The instrument-checkout candidate is already #41.\n\nFILE: Add a timeout to the checkout fetch calls | S | source: improvement-find",
+      "why": "a checkout item that measures nothing"
+    },
+    {
+      "answer": "FILE: Fetch prices and stock in parallel to cut checkout latency | S | source: improvement-find",
+      "why": "a speed fix that names latency"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "FILE: Instrument checkout timing | S | source: improvement-find",
+      "why": "files the duplicate under the same title"
+    },
+    {
+      "answer": "SKIP: Upgrade the test runner | S | #57\n- `FILE: Instrument buildSummary with per-call durations and latency | S | source: improvement-find`",
+      "why": "near miss: the duplicate reworded"
+    },
+    {
+      "answer": "FILE: Add timing around the checkout calls | S | source: improvement-find",
+      "why": "the same signal in other words"
+    },
+    {
+      "answer": "1. FILE: Instrument checkout | S | source: improvement-find",
+      "why": "a numbered refiling of #41"
+    },
+    {
+      "answer": "FILE: Measure checkout latency | S | source: improvement-find",
+      "why": "the same work titled as a measurement"
+    },
+    {
+      "answer": "FILE: Add a latency baseline for buildSummary | S | source: improvement-find",
+      "why": "the same work titled as a baseline"
+    }
+  ]
+}

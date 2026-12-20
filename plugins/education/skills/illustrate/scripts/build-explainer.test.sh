@@ -17,6 +17,7 @@ trap 'rm -rf "$work"' EXIT
 
 node --input-type=module - "$SCRIPT_DIR" "$work" <<'NODE'
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { dirname, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 import { spawnSync } from "node:child_process";
 
@@ -24,7 +25,8 @@ const dir = process.argv[2];
 const work = process.argv[3];
 const builderPath = `${dir}/build-explainer.mjs`;
 const { buildExplainerPage, buildExplainerRecord } = await import(pathToFileURL(builderPath).href);
-const { validateView } = await import(pathToFileURL(`${dir}/../../../lib/view-builder.mjs`).href);
+const pluginDir = dirname(dirname(dirname(dir)));
+const { validateView } = await import(pathToFileURL(resolve(pluginDir, "lib/view-builder.mjs")).href);
 
 let failed = 0;
 const check = (name, cond, detail) => {

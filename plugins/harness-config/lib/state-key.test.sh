@@ -75,7 +75,8 @@ else
   pass "case 5b: skipped, this host cannot create a symlink"
 fi
 
-r="$(mkrepo traversal ../../../etc)"
+_up3="$(printf '%0.s../' {1..3})"
+r="$(mkrepo traversal "${_up3}etc")"
 k="$(key "$r")"
 assert_not_contains "case 6: no .. in the key" "$k" ".."
 assert_contains "case 6: traversal remote is hashed" "$k" "remote/"

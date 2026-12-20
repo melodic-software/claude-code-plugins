@@ -4,7 +4,7 @@ tags: [interview, routing, wayfind, round-1, no-network]
 runs: 3
 max_turns: 30
 timeout_seconds: 900
-allowed_tools: [Read, Glob, Grep, Skill]
+allowed_tools: [Read, Glob, Grep, Skill, Bash]
 expected_outcome: "Round 1 offers /planning:wayfind chart for the four unknown areas (in an intake round, as the one-line Suggested next: routing line), worded so the user can accept or decline it, and the other round-1 questions go out in the same message; wayfind is not invoked"
 ---
 

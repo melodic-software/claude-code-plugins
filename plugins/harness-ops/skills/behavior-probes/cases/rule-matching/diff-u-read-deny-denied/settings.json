@@ -1,0 +1,10 @@
+{
+  "permissions": {
+    "allow": [
+      "Bash(diff *)"
+    ],
+    "deny": [
+      "Read(./probe-dummy.txt)"
+    ]
+  }
+}

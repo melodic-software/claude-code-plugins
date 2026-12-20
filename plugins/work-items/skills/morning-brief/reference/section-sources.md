@@ -56,9 +56,9 @@ of the probe below:
 The Cost section's reads are meant to cost nothing and change nothing. Microsoft's pricing for these
 services, and the ways a Defender plan starts billing: the pointers below. The activity line watches
 Defender plan, policy assignment and role assignment writes; the Defender charges line reads the
-month's Defender cost. Two Azure reads are POSTs that read only: the Cost Management query
-(`az rest --method post`) and the Log Analytics Usage-table query (`az monitor log-analytics
-query`); every other Azure read is a GET. A throttled or failed query is `UNREADABLE` and is not
+month's Defender cost. Two Azure reads are POSTs that read only, both through `az rest --method
+post`: the Cost Management query and the Log Analytics Usage-table query (the Logs query API, so no
+az extension is needed); every other Azure read is a GET. A throttled or failed query is `UNREADABLE` and is not
 retried; the brief makes one Cost Management query per run and reads its next pages, up to 20,
 only from the same query endpoint (a `nextLink` naming any other path is `UNREADABLE`, never POSTed). What a Log Analytics query of the Usage table costs: the table
 plans pointer below.
@@ -108,6 +108,13 @@ Each pointer below is followed by its recheck trigger.
 - What a query of a Log Analytics table costs, by table plan:
   <https://learn.microsoft.com/en-us/azure/azure-monitor/logs/cost-logs#table-plans>. Recheck: that
   section changes what a query charges.
+- The Logs query endpoint, its token audience and its `tables` response:
+  <https://learn.microsoft.com/en-us/azure/azure-monitor/logs/api/overview#query-endpoint> and
+  <https://learn.microsoft.com/en-us/azure/azure-monitor/logs/api/access-api#public-api-endpoint>;
+  a `200` with an `error` beside `tables` is a partial result, read as `UNREADABLE`:
+  <https://learn.microsoft.com/en-us/azure/azure-monitor/logs/api/response-format#azure-monitor-log-analytics-api-errors>.
+  Recheck: the endpoint, its `v1` path, the `columns`/`rows` table shape or the partial-error
+  shape changes, or `az monitor log-analytics query` moves into the core CLI.
 - The query's rate limits and how often to query:
   <https://learn.microsoft.com/en-us/azure/cost-management-billing/costs/manage-automation#data-latency-and-rate-limits>.
   Recheck: that section changes its limits or its query frequency.

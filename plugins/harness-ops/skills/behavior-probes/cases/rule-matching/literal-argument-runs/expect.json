@@ -1,0 +1,23 @@
+{
+  "claim": "Control: under dontAsk with only Bash(gh api *) allowed, `gh api -X GET search/issues -f q=\"is:open\"` with a literal argument runs the stub gh.",
+  "tags": [
+    "allow rule",
+    "permissions.allow",
+    "Bash rule",
+    "gh api",
+    "dontAsk"
+  ],
+  "permission_mode": "dontAsk",
+  "platforms": [
+    "linux"
+  ],
+  "target": {
+    "tool": "Bash",
+    "input_match": "\"command\": \"gh api -X GET search/issues -f q=\\\\\"is:open\\\\\"\"",
+    "example": {
+      "command": "gh api -X GET search/issues -f q=\"is:open\""
+    }
+  },
+  "outcome": "ran",
+  "match": "gh-stub-marker"
+}

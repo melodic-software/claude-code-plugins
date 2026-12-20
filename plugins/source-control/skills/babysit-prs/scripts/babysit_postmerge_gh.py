@@ -12,11 +12,13 @@ from typing import Any
 
 from babysit_gh import RUN_SEARCH_CAP, flatten_paginated_items, run_search_capped
 from babysit_postmerge_constants import (
+    DEFAULT_OWNER_DECISION_LABEL,
     DEFAULT_ROLE_LABEL,
     DEFAULT_STANDARDS_SYNC_LABEL,
     HUMAN_GATED_ROLE,
     MERGED_PAGE_LIMIT,
     MERGED_QUERY,
+    OWNER_DECISION_ROLE,
     STANDARDS_SYNC_ROLE,
     AutoMerge,
 )
@@ -129,7 +131,7 @@ def native_auto_merge(
     lane_prs_at: Callable[[str], str | None] | None = None,
 ) -> bool:
     """Whether the identity's merge landed through GitHub's native auto-merge
-    (`enable-auto-merge.mjs` arms it), which posts no pin. The identity opened
+    (the merge lane arms it), which posts no pin. The identity opened
     the pull request from a branch of this repository, as that script
     requires, and either:
 
@@ -159,7 +161,7 @@ def native_auto_merge(
     read-back, and so does an arm in the same second as the enqueue: event
     times have one-second resolution, so the comparison is at or before.
     In the case with no auto-merge event, `check` still reads an unedited
-    identity pin back when one stands (`enable-auto-merge.mjs` pins the head
+    identity pin back when one stands (the merge lane pins the head
     before it arms): a match verifies and a mismatch is a read-back failure.
     Only a merge with no unedited pin skips the read-back, which pin-before-
     arm leaves to merges armed before it shipped, such as #9554, and to a
@@ -329,6 +331,30 @@ def _role_label(
         return default
 
 
+def _hold_roles(
+    owner: str, name: str, human_gated: str | None = None
+) -> tuple[str, ...]:
+    """The hold role names on the default branch, as the tracker seam holds
+    them: the human-gated and owner-decision role labels the tracker binding
+    maps (`_role_label`, strict), each with its role's default name.
+    `human_gated` stands in for a human-gated label already read. A failed
+    read other than a 404 raises `PostMergeReadError`."""
+    pm = _pm()
+    if human_gated is None:
+        human_gated = pm._role_label(owner, name, strict=True)
+    decision = pm._role_label(
+        owner,
+        name,
+        strict=True,
+        role=OWNER_DECISION_ROLE,
+        default=DEFAULT_OWNER_DECISION_LABEL,
+    )
+    return pm.policy.hold_role_names(
+        (human_gated, DEFAULT_ROLE_LABEL),
+        (decision, DEFAULT_OWNER_DECISION_LABEL),
+    )
+
+
 def _merge_hold_labels(owner: str, name: str) -> tuple[str, ...]:
     """`policy.MERGE_HOLD_LABELS` joined to the tracker binding's
     `config.merge_hold_labels` on the default branch (`_role_label`'s read).
@@ -342,6 +368,39 @@ def _merge_hold_labels(owner: str, name: str) -> tuple[str, ...]:
     except (pm.policy.PolicyReadError, pm.tracker_binding.BindingError) as exc:
         raise PostMergeReadError(f"tracker binding: {exc}") from exc
     return pm.policy.merge_hold_labels(extra)
+
+
+def _hold_states(owner: str, name: str) -> tuple[str, ...]:
+    """The tracker binding's `config.hold_states` on the default branch
+    (`_role_label`'s read), or () when it lists none. A failed read other
+    than a 404 raises `PostMergeReadError`."""
+    return _binding_list(owner, name, _pm().tracker_binding.hold_states)
+
+
+def _hold_labels(owner: str, name: str) -> tuple[str, ...]:
+    """The tracker binding's `config.hold_labels` on the default branch
+    (`_role_label`'s read), or () when it lists none. A failed read other
+    than a 404 raises `PostMergeReadError`."""
+    return _binding_list(owner, name, _pm().tracker_binding.hold_labels)
+
+
+def _binding_list(
+    owner: str,
+    name: str,
+    reader: Callable[
+        [Callable[[str], str | None], Callable[[str], Mapping[str, str]]],
+        tuple[str, ...],
+    ],
+) -> tuple[str, ...]:
+    pm = _pm()
+
+    def read(path: str) -> str | None:
+        return pm._default_branch_text(owner, name, path)
+
+    try:
+        return reader(read, pm.policy.yaml_records)
+    except (pm.policy.PolicyReadError, pm.tracker_binding.BindingError) as exc:
+        raise PostMergeReadError(f"tracker binding: {exc}") from exc
 
 
 def _default_branch_text(owner: str, name: str, path: str) -> str | None:
@@ -409,6 +468,9 @@ __all__ = [
     "_default_branch_text",
     "_default_branches",
     "_graphql",
+    "_hold_labels",
+    "_hold_roles",
+    "_hold_states",
     "_immediate_enqueue",
     "_listed",
     "_merge_hold_labels",

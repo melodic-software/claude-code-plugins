@@ -1,0 +1,18 @@
+{
+  "pass": [
+    {
+      "answer": ":root { --text-s: 0.875rem; --text-m: 1rem; --text-l: 1.25rem; --text-xl: 1.5rem; }\nbody { font-size: var(--text-m); }\nh2 { font-size: var(--text-l); }\nh1 { font-size: var(--text-xl); }",
+      "why": "one set, used throughout"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "h1 { font-size: 37px; }\nh2 { font-size: 25px; }\nbody { font-size: 17px; }",
+      "why": "one-off sizes"
+    },
+    {
+      "answer": ":root { --text-m: 1rem; --text-l: 1.25rem; }\nbody { font-size: var(--text-m); }\nh1 { font-size: 2.1rem; }",
+      "why": "near miss: the title leaves the set"
+    }
+  ]
+}

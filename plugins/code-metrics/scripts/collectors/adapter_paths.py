@@ -32,6 +32,7 @@ import shutil
 import subprocess
 import sys
 from collections.abc import Callable
+from typing import NamedTuple
 
 MIN_PYTHON = (3, 9)
 PATHS_FROM = "--paths-from"
@@ -161,21 +162,24 @@ def path_probe(name: str) -> int:
     return 0
 
 
+class AdapterVerbs(NamedTuple):
+    probe: Callable[[], int]
+    measures: Callable[[], None]
+    install_hint: str
+    collect: Callable[[str, str, list[str]], int]
+    collect_min: int = 2
+
+
 def dispatch(
     name: str,
     argv: list[str],
-    *,
-    probe: Callable[[], int],
-    measures: Callable[[], None],
-    install_hint: str,
-    collect: Callable[[str, str, list[str]], int],
-    collect_min: int = 2,
+    verbs: AdapterVerbs,
 ) -> int:
     """Run the adapter contract's verb ladder for the adapter called `name`.
 
-    `collect_min` is how many arguments after `collect` the adapter demands
-    before it prints its usage line; the adapters do not agree on the figure
-    and each keeps the one it has.
+    `verbs.collect_min` is how many arguments after `collect` the adapter
+    demands before it prints its usage line; the adapters do not agree on the
+    figure and each keeps the one it has.
     """
     script = f"{name}.py"
     if not argv:
@@ -186,20 +190,20 @@ def dispatch(
         return 2
     verb, rest = argv[0], argv[1:]
     if verb == "probe":
-        return probe()
+        return verbs.probe()
     if verb == "measures":
-        measures()
+        verbs.measures()
         return 0
     if verb == "install_hint":
-        print(install_hint)
+        print(verbs.install_hint)
         return 0
     if verb == "collect":
-        if len(rest) < collect_min:
+        if len(rest) < verbs.collect_min:
             print(
                 f"usage: {script} collect <language> <measure> <file>...",
                 file=sys.stderr,
             )
             return 2
-        return collect(rest[0], rest[1], files_from(rest[2:]))
+        return verbs.collect(rest[0], rest[1], files_from(rest[2:]))
     print(f"{script}: unknown verb {verb}", file=sys.stderr)
     return 2

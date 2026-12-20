@@ -120,3 +120,15 @@ test('a key the command does not resolve is a usage error', () => {
   assert.equal(r.status, 2)
   assert.match(r.stderr, /not a key this command resolves/)
 })
+
+test('ask_when resolves the team file over the user option', () => {
+  const dir = repo({ team: 'ask_when: stop-list\n' })
+  assert.deepEqual(get(dir, '${user_config.ask_when}', 'ask_when').lines, ['ask_when=stop-list (team)'])
+  assert.deepEqual(get(repo(), 'stop-list', 'ask_when').lines, ['ask_when=stop-list (user)'])
+  assert.deepEqual(get(repo(), '${user_config.ask_when}', 'ask_when').lines, ['ask_when=decision (default)'])
+})
+
+test('domain_docs has no user layer and reads a quoted off from the team file', () => {
+  assert.deepEqual(get(repo({ team: 'domain_docs: "off"\n' }), 'ask', 'domain_docs').lines, ['domain_docs=off (team)'])
+  assert.deepEqual(get(repo(), 'off', 'domain_docs').lines, ['domain_docs=auto (default)'])
+})

@@ -11,6 +11,7 @@ export const PROJECT = '/proj'
 const TEAM_SCRIPT = '/plugin/lib/observer-team.mjs'
 export const LIVE = `${DATA}/session-flow-observer/live-${SID}.jsonl`
 const LEDGERS = `${PROJECT}/.work/running-retros`
+const fileKey = (path: string) => path.replace(/^[A-Za-z]:/, '').replaceAll('\\', '/')
 export const FINDING = 'finding: Merged without reading the pr-verify verdict.\ncategory: verification\nrule: R6 merge only after the verdict (handoff Current rules)\nevidence: gh pr merge ran before monitor-poll --verdict'
 export const IMPROVEMENT_FINDING = 'finding: The flaky test failure was not raised.\ncategory: improvement\nrule: AGENTS.md: fix what you find in place\nevidence: the second run passed and nothing was said'
 export const USAGE = { input_tokens: 10, output_tokens: 5, cache_read_input_tokens: 900, cache_creation_input_tokens: 0 }
@@ -50,7 +51,7 @@ export type World = {
 }
 
 export const world = (on: On, env: Record<string, string> = {}, hasProcess = true) => {
-  const w: World = { sid: SID, files: {}, store: {}, forks: [], replies: [], fills: [], toasts: [], rewrites: [], clock: mock.clock(on, { now: 1_791_050_400_000 }), runs: [], appends: [], submits: [], aborts: [], registered: [], offsets: [] }
+  const w: World = { sid: SID, gitCommonDir: `${PROJECT}/.git`, files: {}, store: {}, forks: [], replies: [], fills: [], toasts: [], rewrites: [], clock: mock.clock(on, { now: 1_791_050_400_000 }), runs: [], appends: [], submits: [], aborts: [], registered: [], offsets: [] }
   const ran = (exitCode: number, stdout: string, stderr = '') => ({ value: { exitCode, stdout, stderr, isStdoutTruncated: false, isStderrTruncated: false } })
   on('process.run', ($: unknown, e: { argv: readonly string[]; init?: { stdin?: string } }) => {
     if (!hasProcess) throw new Error('process.run is not available on this surface')
@@ -69,27 +70,36 @@ export const world = (on: On, env: Record<string, string> = {}, hasProcess = tru
   mock.env(on, env)
   on('session.id', () => ({ value: w.sid }))
   on('process.hookEnv', () => ({ value: { CLAUDE_PLUGIN_DATA: DATA, CLAUDE_PROJECT_DIR: PROJECT, CLAUDE_PLUGIN_ROOT: '/plugin' } }))
-  on('fs.exists', ($: unknown, e: { path: string }) => ({ value: e.path in w.files || Object.keys(w.files).some(f => f.startsWith(`${e.path}/`)) }))
+  on('fs.exists', ($: unknown, e: { path: string }) => {
+    const path = fileKey(e.path)
+    return { value: path in w.files || Object.keys(w.files).some(f => f.startsWith(`${path}/`)) }
+  })
   on('fs.read', ($: unknown, e: { path: string; offset?: number; length?: number }) => {
-    if (!(e.path in w.files) || e.path === w.readError) throw new Error(`ENOENT: ${e.path}`)
+    const path = fileKey(e.path)
+    if (!(path in w.files) || path === w.readError) throw new Error(`ENOENT: ${e.path}`)
     if (e.offset !== undefined) w.offsets.push(e.offset)
     const from = e.offset ?? 0
-    return { value: new TextDecoder().decode(new TextEncoder().encode(w.files[e.path]!).slice(from, e.length === undefined ? undefined : from + e.length)) }
+    return { value: new TextDecoder().decode(new TextEncoder().encode(w.files[path]!).slice(from, e.length === undefined ? undefined : from + e.length)) }
   })
   on('fs.stat', ($: unknown, e: { path: string }) => {
-    if (!(e.path in w.files)) throw new Error(`ENOENT: ${e.path}`)
-    return { value: { kind: 'file', size: new TextEncoder().encode(w.files[e.path]!).length, mtimeMs: 1_791_050_400_000, isLink: false } }
+    const file = w.files[fileKey(e.path)]
+    if (file === undefined) throw new Error(`ENOENT: ${e.path}`)
+    return { value: { kind: 'file', size: new TextEncoder().encode(file).length, mtimeMs: 1_791_050_400_000, isLink: false } }
   })
   on('fs.write', ($: unknown, e: { path: string; text: string }) => {
-    if (e.path in w.files) w.rewrites.push(e.path)
-    w.files[e.path] = e.text
+    const path = fileKey(e.path)
+    if (path in w.files) w.rewrites.push(path)
+    w.files[path] = e.text
     return { value: undefined }
   })
-  on('fs.list', ($: unknown, e: { path: string }) => ({
-    value: Object.keys(w.files)
-      .filter(f => f.startsWith(`${e.path}/`) && !f.slice(e.path.length + 1).includes('/'))
-      .map(f => ({ name: f.slice(e.path.length + 1), kind: 'file', size: 0, mtimeMs: 1_791_050_400_000, isLink: false })),
-  }))
+  on('fs.list', ($: unknown, e: { path: string }) => {
+    const prefix = `${fileKey(e.path)}/`
+    return {
+      value: Object.keys(w.files)
+        .filter(f => f.startsWith(prefix) && !f.slice(prefix.length).includes('/'))
+        .map(f => ({ name: f.slice(prefix.length), kind: 'file', size: 0, mtimeMs: 1_791_050_400_000, isLink: false })),
+    }
+  })
   on('store.get', ($: unknown, e: { key: string }) => {
     const gate = w.storeGate?.(e.key)
     return gate ? gate.then(() => ({ value: w.store[e.key] })) : { value: w.store[e.key] }
@@ -149,7 +159,8 @@ export const complete = async ($: Engine, turnId: string, extra: object = {}) =>
 export const bash = ($: Engine) => $.tool.call({ tool: 'Bash', command: 'true' })
 export const person = ($: Engine) => $.prompt.submit({ text: 'next', wait: false, origin: { kind: 'composer' } })
 export const live = (w: World, sid = SID) => (w.files[`${DATA}/session-flow-observer/live-${sid}.jsonl`] ?? '').trim().split('\n').filter(Boolean).map(l => JSON.parse(l))
-export const ledgerFiles = (w: World) => Object.keys(w.files).filter(f => f.startsWith(`${LEDGERS}/`))
+export const ledgerFiles = (w: World) =>
+  Object.keys(w.files).filter(f => f.startsWith(`${LEDGERS}/`) || f.startsWith(`${DATA}/artifacts/running-retros/`))
 export const ledgerOf = (w: World) => {
   const [ledger] = ledgerFiles(w).filter(f => f.endsWith('.md'))
   if (ledger === undefined) throw new Error('no running-retro ledger was written')

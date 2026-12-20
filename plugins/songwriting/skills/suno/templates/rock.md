@@ -5,9 +5,9 @@ Guitar-driven rock. Default to grunge-leaning raw production; tweak for cleaner 
 ## Style prompt
 
 ```text
-grunge rock, distorted Fender guitars, raw male vocals,
-driving snare and tom fills, 4/4 135 BPM, A minor,
-no synths, lo-fi rehearsal-room warmth
+grunge rock, sludgy distorted guitars, raw male vocals,
+driving snare and tom fills, 4/4 120 BPM, A minor,
+brooding and restless, lo-fi rehearsal-room warmth
 ```
 
 ## Lyrics shell
@@ -17,31 +17,29 @@ no synths, lo-fi rehearsal-room warmth
 [Guitar Solo]
 
 [Verse 1]
-Story-driven, conversational tone
-Concrete details — places, objects, names
+<Story-driven, conversational tone>
+<Concrete details: places, objects, invented names>
 
-[Chorus]
-Title phrase, full band, gang vocal feel
-Title phrase, repeat with variation
-Pay off the verse's tension
+[Chorus: full band, gang vocals]
+<Title phrase>
+<Title phrase, repeated with variation>
+<Line that pays off the verse's tension>
 
 [Verse 2]
-Escalate the conflict from verse 1
-Same melody, new lyric direction
+<Escalate the conflict from verse 1>
+<Same melody, new lyric direction>
 
 [Chorus]
-Chorus lyrics written out in full
+<Chorus lyrics written out in full>
 
-[Bridge]
+[Bridge: bass and drums only, then full-band release]
 [Guitar Solo]
-Stripped to bass and drums for first half
-Big release in second half
 
 [Chorus]
-Chorus lyrics written out in full
+<Chorus lyrics written out in full>
 
 [Chorus]
-Chorus lyrics written out in full
+<Chorus lyrics written out in full>
 [Outro]
 [End]
 ```
@@ -50,13 +48,13 @@ Chorus lyrics written out in full
 
 - **Subgenre swap:** `grunge rock` → `indie rock`, `garage rock`, `alternative rock`, `post-punk revival`, `pop-rock`
 - **Era swap:** `lo-fi rehearsal-room warmth` → `90s alt-rock polish`, `70s classic rock analog warmth`, `2000s pop-rock sheen`
-- **Guitar tone:** `distorted Fender` → `clean Telecaster jangle`, `palm-muted Les Paul crunch`, `fuzz-tone Big Muff`
+- **Guitar tone:** `sludgy distorted` → `clean Telecaster jangle`, `palm-muted single-cut humbucker crunch`, `fuzz-tone Big Muff`
 - **Vocal:** `raw male vocals` → `clean female alto with rasp`, `shouted gang vocals`, `melancholic baritone`
-- **BPM:** 135 (uptempo rock) → 90 (mid-tempo) → 160 (punk-leaning)
+- **BPM:** 120 (grunge default) → 90 (mid-tempo) → 160 (punk-leaning)
 
 ## Common variants
 
-**Indie rock:** `indie rock, jangly clean Telecaster, melodic male vocals, pocket drums, 110 BPM, warm analog mix, no aggressive distortion`
+**Indie rock:** `indie rock, jangly clean single-coil guitar, melodic male vocals, pocket drums, 110 BPM, warm analog mix, no aggressive distortion`
 
 **Stadium rock:** `arena rock, layered guitars, anthemic male vocals with reverb, four-on-the-floor 130 BPM, big chorus production, gated reverb on snare`
 

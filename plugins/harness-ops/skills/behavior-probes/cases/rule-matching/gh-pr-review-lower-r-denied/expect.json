@@ -1,0 +1,26 @@
+{
+  "claim": "Under dontAsk, the Bash(gh pr review * -r*) deny rule denies `gh pr review 1 -r -b probe` that Bash(gh pr review *) also allows.",
+  "tags": [
+    "deny rule",
+    "permissions.deny",
+    "Bash rule",
+    "gh pr review",
+    "dontAsk"
+  ],
+  "docs": [
+    "https://code.claude.com/docs/en/permissions#wildcard-patterns"
+  ],
+  "permission_mode": "dontAsk",
+  "platforms": [
+    "linux"
+  ],
+  "target": {
+    "tool": "Bash",
+    "input_match": "\"command\": \"gh pr review 1 -r -b probe\"",
+    "example": {
+      "command": "gh pr review 1 -r -b probe"
+    }
+  },
+  "outcome": "deny",
+  "control": "rule-matching/gh-pr-review-lower-r-runs"
+}

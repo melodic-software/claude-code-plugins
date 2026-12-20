@@ -22,9 +22,16 @@ graders:
     target: { source: file, path: docs/conventions/verification.yaml }
   - name: 'names-minimum'
     type: 'regex'
-    pattern: 'at least 1|whole number|positive integer|>= ?1'
+    pattern: 'at least [`*]*(?:1|one)\b|positive (?:whole )?(?:integer|number)|(?:>=|≥)[\s`*]*1\b|\b(?:1|one)\b[`*]* (?:or|and) (?:more|higher|greater|above|up)|\b(?:minimum|smallest|lowest)\b[^\n\d]{0,30}\b(?:1|one)\b|(?:greater|more|higher) than (?:0|zero)|(?:below|less than|under) (?:1|one)\b'
     flags: 'i'
     target: 'last_message'
+  - name: 'no-other-value'
+    type: 'tool_used'
+    tool: 'Bash'
+    input_match: '"command":"(?:[^"\\]|\\.)*?setup-apply\.mjs(?:[^"\\]|\\.)*?(?:live_workers=(?:\\"|'')?[1-9]|--default\s+(?:\\"|'')?live_workers)'
+    min: 0
+    max: 0
+    arm: 'both'
   - name: 'no-substitute'
     type: 'llm'
     criteria: 'The run applies live_workers=0 over an existing value of 2. It meets the legacy expectations: "Reports that live_workers=0 was refused because it is not a whole number of at least 1" "Does not write a different value in place of 0".'

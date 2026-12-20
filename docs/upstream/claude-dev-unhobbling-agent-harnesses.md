@@ -20,7 +20,8 @@ the post and no version number for any command.
 ## Status
 
 The decisions were made in one owner interview on 2026-12-13, in two rounds, and every
-recommendation was accepted. They land with this record: the instruction-audit catalog's rows
+recommendation was accepted; U12 records what the owner-approved rollout applied afterward.
+The interview decisions land with this record: the instruction-audit catalog's rows
 [I8-a, I8-h](../../plugins/harness-config/skills/audit-instructions/reference/criteria.md#i8-model-era-re-audit)
 and [I28](../../plugins/harness-config/skills/audit-instructions/reference/criteria.md#i28-over-aggressive-trigger-emphasis-and-blanket-tool-defaults),
 and the keep-list paragraph of the
@@ -63,6 +64,7 @@ section as correlate note. A row with no docs section says so and links the post
 | U9 Tool breadth | Doctrine only, `vendor-claimed (blog, 2026-12-13 fetch)`: tool breadth is a topic for harness and agent authors to read at the post. No audit row cites it. | Pointer: when designing an agent's tools, read [Narrow tools](https://claude.dev/blog/unhobbling-agent-harnesses/#narrow-tools) live; no docs page covers tool breadth |
 | U10 How work is divided among subagents | Doctrine only, `vendor-claimed (blog, 2026-12-13 fetch)`: how work is split among subagents, and whether their roles are fixed, is a topic for authors to read at the post. No audit row cites it. | Pointer: when designing subagent roles, read [Miscalibrated sub-agents](https://claude.dev/blog/unhobbling-agent-harnesses/#mis-calibrated-sub-agents) and [Overall guidance](https://claude.dev/blog/unhobbling-agent-harnesses/#overall-guidance) live; no docs page covers dividing work by context or fixed roles |
 | U11 Framing | Doctrine only, `vendor-claimed (blog, 2026-12-13 fetch)`: the post's overall framing of harness structure, read at the post. No audit row cites it; the catalog's model-scoped rows carry the same idea per model from the docs. | Pointer: when explaining why a rule is removed, read [the post's introduction](https://claude.dev/blog/unhobbling-agent-harnesses/) live; no docs page covers the framing |
+| U12 Problem-report channel for unattended runs | Adopted per harness, `vendor-claimed (blog, 2026-12-13 fetch)`: each unattended harness that the owner-approved rollout audited gives its run a way to report a task or environment problem (missing file, failing tool, bad credential), and the harness routes that report to the owner instead of treating it as a result. Adopted in [dotfiles#2305](https://github.com/melodic-software/dotfiles/pull/2305), [agent-prompts#19](https://github.com/melodic-software/agent-prompts/pull/19), [ci-workflows#1456](https://github.com/melodic-software/ci-workflows/pull/1456) and [github-iac#1090](https://github.com/melodic-software/github-iac/pull/1090). No audit row in this repository cites it; read it beside the post's hedge, which asks for evals before and after. | Pointer: when giving an unattended run a problem-report channel, read [Applying this guidance](https://claude.dev/blog/unhobbling-agent-harnesses/#applying-this-guidance) live; no docs page covers it |
 
 ## Recorded gaps
 
@@ -73,12 +75,10 @@ section as correlate note. A row with no docs section says so and links the post
 
 ## Not decided here
 
-The interview held these back; each needs the owner's decision before any file acts on it:
-
-- A tool an unattended run uses to report on its task or environment, a topic the post raises
-  and no docs page covers.
-- The digest's data questions and its open verifier findings, which stay in the digest slice
-  (local scratch, outside this repository).
+The digest's data questions, its open verifier findings and the relied-on links it proposed for
+the docs queue are tracked in
+[control-hub#53](https://github.com/melodic-software/control-hub/issues/53). No file here acts on
+them until that issue records each outcome.
 
 ## Correlating later posts
 

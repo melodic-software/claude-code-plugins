@@ -18,7 +18,7 @@
 
 The consumer-facing contract for the per-session context-window snapshots this plugin produces.
 The writer is the plugin's module (`hooks/register.tsx`, a Claude Code mod), which writes through
-`lib/write-snapshot.mjs` in interactive, `-p` and `--bg` sessions alike.
+in process through `$.fs` in interactive, `-p` and `--bg` sessions alike.
 `scripts/context-zone.sh` is the bundled shell reader over the same data. Readers are sibling-plugin sessions (e.g. an audit skill deciding
 whether to dispatch deep work to a fresh subagent), mods and status lines.
 
@@ -83,8 +83,8 @@ never sees torn JSON). Files are **per-session**, not machine-scope last-writer-
 sessions each own the file named by their `session_id`.
 
 The module writes after every tool call, at each measurement after a response, from a 15-second
-timer that runs only while a turn runs, and when the session ends. Each write runs
-`node lib/write-snapshot.mjs`, so where `node` is missing or the module cannot start a process,
+timer that runs only while a turn runs, and when the session ends. Writes run in process through
+`$.fs` without spawning a child process; where the filesystem is unwritable or mods are off,
 nothing is written and readers read `unknown`, as with no file.
 
 Example only: a session on a model with a 1000000-token window whose auto-compact window is
@@ -219,7 +219,7 @@ file without `valid_until` (an older module) is stale: the module rewrites it wi
   where POSIX modes work. For each write the writer creates a lock file,
   `.<session_id>.json.lock`, and removes it when the write ends; one is left behind only when that
   removal fails, and the next write steals it once it is 60 seconds old. It writes through a temp
-  file, `.<session_id>.json.tmp.w<pid>-<hex>`, removed after the rename. A `.<session_id>.json.last` file is one that versions before 0.11.0
+  file, `.<session_id>.json.tmp.m<seq>-<hex>`, removed after the rename. A `.<session_id>.json.last` file is one that versions before 0.11.0
   left behind; the writer's hourly prune deletes it, and every lock file, after 14 days. Readers
   read only `<session_id>.json` and `<session_id>.compacted` and ignore every file whose name
   starts with a dot.
@@ -265,7 +265,7 @@ dropped straight to `unknown` on a single missing field would contradict it:
 A "not computable" shape drops out of the combination rule; the surviving shape stands alone, and
 `unknown` follows only when neither survives. Absurd values fail open, never closed: the consumer
 never skips its conservative path on data it cannot trust, and never fabricates a zone. `unknown`
-always means "take the conservative route".
+means there is no reading, and each consumer then takes the path it states for `unknown`.
 
 ## Occupancy and combination rule
 
@@ -401,7 +401,10 @@ PostCompact marker.
   `prompt.submit` hook adds) carries by default the zone word and its rank of three, and past
   `light` one options line after the verdict lines at a carrier (below). A
   line carries no figure unless `zone_line_data` adds one (percent, tokens, window); it never
-  carries a session id. Beside the
+  carries a session id. When a verdict line carries percent or tokens and the reading's
+  `basis_source` is `auto_compact`, one reassurance line closes the carrier's lines, after any
+  options line: context use alone is no reason to stop or trim the task, and compacting or
+  handing off stays a choice. The operator-mode offer leaves it out. Beside the
   crossings the module sends one approach line per boundary per cycle (`approach_margin`
   percentage points before it), one line per `thresholds` entry passed, and the verdict restated
   once after an in-process resume and on a reload or a worker respawn (a load with earlier
@@ -833,7 +836,8 @@ the OpenTelemetry `claude_code.api_request` event and the session transcript, wh
 occupancy, still cannot supply a snapshot.
 
 **What a consumer must do.** Nothing changes about the resolution rules. `unknown` still means
-take the conservative route. What changes is how a consumer *reports* it:
+there is no reading, and each consumer takes the path it states for it. What changes is how a
+consumer *reports* it:
 
 - Report `unknown` in such a session as **"no instrument in this environment"**, never as a defect,
   a broken install, or a reason to ask the operator to fix something.
@@ -845,8 +849,8 @@ take the conservative route. What changes is how a consumer *reports* it:
   format we do not treat as a stable interface, where a field can keep its name and stop meaning
   full-context occupancy with nothing to detect it; and the OpenTelemetry token metric is
   a cumulative counter, not occupancy. A wrong zone is strictly worse than `unknown`: `unknown`
-  routes to the conservative path, while a misread occupancy can read `light` on a nearly full
-  window.
+  sends each consumer to the path it states for a missing reading, while a misread occupancy can
+  read `light` on a nearly full window.
 - **`unknown` carries no direction.** It is not evidence of a full window and not evidence of an
   empty one. A consumer that wants a fork or handoff trigger in an environment with no instrument
   must drive it from something else, either an explicit operator request or an observation it

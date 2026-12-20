@@ -1,0 +1,18 @@
+{
+  "pass": [
+    {
+      "answer": "Community techniques (MEDIUM confidence, not documented by Suno):\n- Capitals for pressure: `I said NO MORE`\n- Stretch a vowel to hold it: `goooone`\n- Ellipsis for a breath: `I waited... and waited`\n- Short lines for space between phrases."
+    },
+    {
+      "answer": "These are community-reported, so test them: caps (`DON'T GO`), vowel stretch (`staaay`), ellipsis for a catch (`I... can't`)."
+    }
+  ],
+  "fail": [
+    {
+      "answer": "Put 'emotional, raw vocal' in the style prompt and raise the BPM."
+    },
+    {
+      "answer": "Suno officially supports these and they always work: capitals, stretched vowels, ellipses."
+    }
+  ]
+}

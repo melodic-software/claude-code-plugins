@@ -5,6 +5,10 @@
 #   4  prerequisite missing (jq) or the repo could not be resolved
 
 set -uo pipefail
+_sd="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+# shellcheck source=plugins/harness-ops/lib/gh.sh
+. "${_sd%/*/*/*}/lib/gh.sh"
+unset _sd
 
 jq() { command jq "$@" | tr -d '\r'; }
 
@@ -102,7 +106,7 @@ fi
 
 gh_identity() {
   local login id
-  if ! command -v gh >/dev/null 2>&1; then
+  if ! gh_present; then
     printf 'unavailable (gh not found)'
     return
   fi

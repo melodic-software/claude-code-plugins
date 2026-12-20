@@ -17,6 +17,7 @@ from unittest import mock
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent.parent))
 
 import babysit_postmerge as postmerge
+import babysit_tracker_binding as tracker_binding
 import babysit_verify_evidence as ve
 
 GITHUB_ROOT = pathlib.Path(__file__).resolve().parents[6] / ".github"
@@ -105,7 +106,11 @@ def field_event(
 class FakeGitHub:
     """Answers the default branch, the trusted-actor list, admission's rules,
     the pipeline config, the issue, its field values and its field events. A
-    name in `fail` answers that read with a server error."""
+    name in `fail` answers that read with a server error; with `config_absent`
+    the pipeline config is not on the default branch."""
+
+    binding: str | None = None
+    config_absent = False
 
     def __init__(
         self,
@@ -150,6 +155,22 @@ class FakeGitHub:
             return subprocess.CompletedProcess(args, 1, "", "gh: boom (HTTP 502)")
         return subprocess.CompletedProcess(args, 0, json.dumps(answer), "")
 
+    def field_values(self) -> list[dict[str, Any]]:
+        """Each field's value the events leave, as `issueFieldValues` nodes."""
+        values: dict[object, str] = {}
+        for event in self.events:
+            issue_field: dict[str, Any] = event.get("issueField") or {}
+            field: object = issue_field.get("fullDatabaseId")
+            value = event.get("newValue", event.get("value"))
+            if event["__typename"] == "IssueFieldRemovedEvent":
+                values.pop(field, None)
+            elif isinstance(value, str):
+                values[field] = value
+        return [
+            {"name": value, "field": {"fullDatabaseId": field}}
+            for field, value in values.items()
+        ]
+
     def __call__(
         self, args: list[str], **kwargs: Any
     ) -> subprocess.CompletedProcess[str]:
@@ -188,7 +209,10 @@ class FakeGitHub:
                 }
                 return self.served("comment-page", args, kwargs, answer)
             if f"query={ve.merge_policy.ISSUE_STATUS_QUERY}" in args:
-                nodes = {"timelineItems": {"nodes": self.events}}
+                nodes = {
+                    "issueFieldValues": {"nodes": self.field_values()},
+                    "timelineItems": {"nodes": self.events},
+                }
                 answer = {"data": {"repository": {"issue": nodes}}}
                 return self.served("events", args, kwargs, answer)
             raise AssertionError(f"unexpected query: {args}")
@@ -213,16 +237,38 @@ class FakeGitHub:
             "api",
             f"repos/{REPO}/contents/{ve.merge_policy.CONFIG_PATH}?ref={MAIN_TIP}",
         ]:
+            if self.config_absent:
+                return subprocess.CompletedProcess(
+                    args, 1, "", "gh: Not Found (HTTP 404)"
+                )
             content = base64.b64encode(self.config.encode()).decode()
             answer = {"type": "file", "encoding": "base64", "content": content}
             return self.served("config", args, kwargs, answer)
+        if self.config_absent and args == [
+            "api",
+            f"repos/{REPO}/contents?ref={MAIN_TIP}",
+        ]:
+            return ok([])
         for a in args:
             if a.startswith(f"repos/{REPO}/contents/{ve.ADMISSION_RULES_PATH}?"):
                 return self.served("rules", args, kwargs, self.rules)
             if a.startswith(f"repos/{REPO}/contents/{ve.TRUSTED_ACTORS_PATH}?"):
-                return ok(ACTORS)
+                if "Accept: application/vnd.github.raw" in args:
+                    return ok(ACTORS)
+                content = base64.b64encode(json.dumps(ACTORS).encode()).decode()
+                return ok({"type": "file", "encoding": "base64", "content": content})
             if a.startswith(f"repos/{REPO}/contents/{ve.RECURRING_SCHEDULE_PATH}?"):
                 return ok({"items": []})
+        if f"repos/{REPO}/contents/{tracker_binding.YAML_PATH}" in args:
+            if self.fail == "binding":
+                return subprocess.CompletedProcess(
+                    args, 1, "", "gh: Server Error (HTTP 502)"
+                )
+            if self.binding is None:
+                return subprocess.CompletedProcess(
+                    args, 1, "", "gh: Not Found (HTTP 404)"
+                )
+            return subprocess.CompletedProcess(args, 0, self.binding, "")
         team = f"repos/{REPO}/contents/{ve.merge_policy.repo_config.YAML_CONFIG_PATH}?"
         if any(a.startswith(team) for a in args):
             return subprocess.CompletedProcess(args, 1, "", "gh: Not Found (HTTP 404)")

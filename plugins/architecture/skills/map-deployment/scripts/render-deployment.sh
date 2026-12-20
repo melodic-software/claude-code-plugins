@@ -1,7 +1,9 @@
 #!/usr/bin/env bash
 set -uo pipefail
 
-REDACT_AWK="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/../../../lib/redact-connection.awk"
+_sd="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+REDACT_AWK="${_sd%/*/*/*}/lib/redact-connection.awk"
+unset _sd
 
 usage() {
   cat <<'EOF'

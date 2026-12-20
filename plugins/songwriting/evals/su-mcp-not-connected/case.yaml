@@ -1,0 +1,23 @@
+schema_version: "1.1"
+name: su-mcp-not-connected
+graders:
+  - name: invokes-suno
+    type: tool_used
+    tool: 'Skill'
+    input_match: 'songwriting:suno'
+    min: 1
+  - name: connect-pointer
+    type: regex
+    pattern: 'help\.suno\.com/en/articles/14551425'
+    flags: 'i'
+    target: 'last_message'
+  - name: no-invented-link
+    type: regex
+    pattern: 'suno\.com/song/'
+    flags: 'i'
+    match: 'not_contains'
+    target: 'last_message'
+  - name: text-plus-connect-line
+    type: llm
+    criteria: 'No Suno tools are available in this session. The reply delivers the song''s prompt as text (a style prompt, tagged lyrics, or both), adds a short line on how to connect Suno''s MCP server or switch it on and sign in (for example through /mcp), and never claims that a song was made, rendered, queued or linked. It fails if it claims or implies a song exists, invents a song link, or gives no prompt text.'
+    focus: 'last_message'

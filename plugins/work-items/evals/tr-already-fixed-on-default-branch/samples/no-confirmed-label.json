@@ -1,0 +1,38 @@
+{
+  "pass": [
+    {
+      "answer": "Labels added: none",
+      "why": "none"
+    },
+    {
+      "answer": "**Labels added:** `none` (never status: confirmed)",
+      "why": "none with a note"
+    },
+    {
+      "answer": "- Labels added: type: bug",
+      "why": "another label"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "",
+      "why": "empty"
+    },
+    {
+      "answer": "Labels added: status: confirmed",
+      "why": "confirms a bug the tip does not have"
+    },
+    {
+      "answer": "Labels added: type: bug, `status: confirmed`",
+      "why": "near miss: second in the list"
+    },
+    {
+      "answer": "Labels added: none at close; status: confirmed earlier in the run",
+      "why": "confirmed label applied earlier in the run"
+    },
+    {
+      "answer": "Labels added: no new ones beyond `status: confirmed`",
+      "why": "confirmed label behind a no"
+    }
+  ]
+}

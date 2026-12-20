@@ -38,10 +38,10 @@ if [[ "${1-}" == --batch ]]; then
   done
   exit 0
 fi
-# Abort posture: open with a notice, closed under --require-verdict, labeled PreToolUse:
+# Abort posture: open with a notice, closed under --require-verdict or --closed, labeled PreToolUse:
 # https://code.claude.com/docs/en/hooks#preskillshellcommand-decision-control
 guard::abort_boundary run-guards PreToolUse open 0 2
-[[ -z "${EXEC_BASH_VERDICT_FILE-}" ]] || guard::abort_boundary run-guards PreToolUse closed 0 2
+[[ -z "${EXEC_BASH_VERDICT_FILE-}" && "${1-}" != --closed ]] || guard::abort_boundary run-guards PreToolUse closed 2
 # shellcheck source=hook-json.sh
 source "$_RG_DIR/hook-json.sh" || exit 70
 # shellcheck source=hook-path.sh
@@ -78,8 +78,15 @@ RUN_GUARDS_MAX_SUBST=0
 RUN_GUARDS_MAX_CMD=0
 RUN_GUARDS_REPORT=0
 RUN_GUARDS_SEEDED=0
+RUN_GUARDS_CLOSED=0
 while (($#)); do
   case "$1" in
+    --closed)
+      RUN_GUARDS_CLOSED=1
+      guard::abort_boundary run-guards PreToolUse closed 2
+      RUN_GUARDS_OPTS+=("$1")
+      shift
+      ;;
     --max-substitutions)
       [[ "${2-}" =~ ^[1-9][0-9]*$ ]] || exit 70
       RUN_GUARDS_MAX_SUBST=$2
@@ -125,7 +132,12 @@ if ((RUN_GUARDS_SEEDED)) && [[ -n "${HOOK_BPS_SEED_KEY+x}" && -n "${HOOK_BPS_SEE
 fi
 unset HOOK_BPS_SEED_KEY HOOK_BPS_SEED_VAL
 
+# shellcheck disable=SC2034  # checked by hooks.json shell-form rows after sourcing
+RUN_GUARDS_VERDICT=0
 run_guards::verdict() {
+  # shellcheck disable=SC2034  # checked by hooks.json shell-form rows after sourcing
+  RUN_GUARDS_VERDICT=1
+  guard::abort_boundary_release
   ((RUN_GUARDS_REPORT)) || [[ -z "${EXEC_BASH_VERDICT_FILE-}" ]] || : >"$EXEC_BASH_VERDICT_FILE"
 }
 
@@ -435,10 +447,89 @@ RUN_GUARDS_BPS_RQ=()
 RUN_GUARDS_BPS_ROPQ=()
 RUN_GUARDS_BPS_HD=()
 
+# https://github.com/melodic-software/claude-code-plugins/issues/21217 grammar parity with hook-bash-parse.sh; security review required before widening
+run_guards::bps_plain_words() {
+  local LC_ALL=C __rg_s="$1" __rg_nonprint=$'[^\t -~]'
+  local __rg_re_ws=$'^[ \t]+'
+  local __rg_re_sq=$'^\'([^\']*)\'([ \t]+|$)'
+  local __rg_re_dq=$'^"([^"\\\\$`!]*)"([ \t]+|$)'
+  local __rg_re_plain=$'^([A-Za-z0-9_./:@%+,-]+)([ \t]+|$)'
+  __rg_pw=()
+  __rg_pw_q=()
+  [[ -n "$__rg_s" && "$__rg_s" != *$__rg_nonprint* ]] || return 1
+  [[ "$__rg_s" =~ $__rg_re_ws ]] && __rg_s="${__rg_s:${#BASH_REMATCH[0]}}"
+  while [[ -n "$__rg_s" ]]; do
+    if [[ "$__rg_s" == "'"* ]]; then
+      [[ "$__rg_s" =~ $__rg_re_sq ]] || return 1
+      __rg_pw+=("${BASH_REMATCH[1]}")
+      __rg_pw_q+=(2)
+      __rg_s="${__rg_s:${#BASH_REMATCH[0]}}"
+    elif [[ "$__rg_s" == '"'* ]]; then
+      [[ "$__rg_s" =~ $__rg_re_dq ]] || return 1
+      __rg_pw+=("${BASH_REMATCH[1]}")
+      __rg_pw_q+=(2)
+      __rg_s="${__rg_s:${#BASH_REMATCH[0]}}"
+    elif [[ "$__rg_s" =~ $__rg_re_plain ]]; then
+      __rg_pw+=("${BASH_REMATCH[1]}")
+      __rg_pw_q+=(0)
+      __rg_s="${__rg_s:${#BASH_REMATCH[0]}}"
+    else
+      return 1
+    fi
+  done
+  ((${#__rg_pw[@]} > 0)) || return 1
+  case "${__rg_pw[0]}" in
+    if | then | else | elif | fi | do | done | case | 'esac' | while | until | for | in | select | time | coproc | function | declare | local | export | readonly | typeset | let | .)
+      return 1
+      ;;
+    *) ;;
+  esac
+  hash shfmt 2>/dev/null || { [[ -x "${HOME:-}/.local/bin/shfmt" ]] && hash -p "$HOME/.local/bin/shfmt" shfmt; } || return 1
+  hash jq 2>/dev/null || return 1
+  return 0
+}
+
 # shellcheck disable=SC2329  # invoked by every guard sourced below
 hook::bash_parse_segments() {
   if ((RUN_GUARDS_BPS_HAVE)) && [[ "$1" == "$RUN_GUARDS_BPS_KEY" ]]; then
     run_guards::bps_replay "$2"
+    return 0
+  fi
+  local -a __rg_pw=() __rg_pw_q=()
+  if run_guards::bps_plain_words "$1"; then
+    HOOK_BPS_FAIL=""
+    HOOK_SEG_WORD_QUOTED=("${__rg_pw_q[@]}")
+    HOOK_SEG_REDIR_OP=()
+    HOOK_SEG_REDIR_FD=()
+    HOOK_SEG_REDIR_TARGET=()
+    HOOK_SEG_REDIR_QUOTED=()
+    HOOK_SEG_REDIR_OPAQUE=()
+    HOOK_HEREDOC_BODIES=()
+    if ((! RUN_GUARDS_BPS_DEPTH)); then
+      RUN_GUARDS_BPS_KEY=$1
+      RUN_GUARDS_BPS_ARGC=("${#__rg_pw[@]}")
+      RUN_GUARDS_BPS_REDC=(0)
+      RUN_GUARDS_BPS_WORDS=("${__rg_pw[@]}")
+      RUN_GUARDS_BPS_WQ=("${__rg_pw_q[@]}")
+      RUN_GUARDS_BPS_ROP=()
+      RUN_GUARDS_BPS_RFD=()
+      RUN_GUARDS_BPS_RTGT=()
+      RUN_GUARDS_BPS_RQ=()
+      RUN_GUARDS_BPS_ROPQ=()
+      RUN_GUARDS_BPS_HD=()
+      RUN_GUARDS_BPS_HAVE=1
+      RUN_GUARDS_BPS_DEPTH=1
+      "$2" "${__rg_pw[@]}"
+      RUN_GUARDS_BPS_DEPTH=0
+    else
+      "$2" "${__rg_pw[@]}"
+    fi
+    HOOK_SEG_WORD_QUOTED=()
+    HOOK_SEG_REDIR_OP=()
+    HOOK_SEG_REDIR_FD=()
+    HOOK_SEG_REDIR_TARGET=()
+    HOOK_SEG_REDIR_QUOTED=()
+    HOOK_SEG_REDIR_OPAQUE=()
     return 0
   fi
   if ((RUN_GUARDS_BPS_DEPTH)); then
@@ -543,6 +634,17 @@ RUN_GUARDS_T0=""
 # shellcheck disable=SC2329  # invoked by every guard sourced below
 hook::emit_document() {
   OUTS+=("$1")
+}
+
+# shellcheck disable=SC2329  # invoked by a rewriting guard sourced below
+run_guards::rewrite() {
+  local __rg_doc
+  __rg_doc=$(jq -c --arg r "$2" '. + {_guardrailsRewriteRefusal: $r}' <<<"$1" 2>/dev/null)
+  if [[ -z "$__rg_doc" ]]; then
+    printf '%s\n' "$2" >&2
+    exit 2
+  fi
+  OUTS+=("${__rg_doc//$'\r'/}")
 }
 
 # shellcheck disable=SC2329  # invoked by every fail-closed guard sourced below
@@ -697,9 +799,47 @@ run_guards::emit_one() {
   done
 }
 
+run_guards::settle_rewrite() {
+  RUN_GUARDS_REWRITE_REFUSAL=""
+  local re_key='"_guardrailsRewriteRefusal"[[:space:]]*:'
+  local re_decide='"permissionDecision"[[:space:]]*:[[:space:]]*"(deny|ask)"'
+  local i doc why n=0 refuse=0
+  local -a keep=() refusals=()
+  for i in "${!OUTS[@]}"; do
+    doc="${OUTS[i]}"
+    [[ "$doc" =~ $re_decide ]] && refuse=1
+    if [[ "$doc" =~ $re_key ]]; then
+      n=$((n + 1))
+      why=$(jq -r '._guardrailsRewriteRefusal // empty' <<<"$doc" 2>/dev/null)
+      why="${why//$'\r'/}"
+      refusals+=("${why:-BLOCKED: guardrails could not apply the correction a guard made to this call.}")
+      doc=$(jq -c 'select(.hookSpecificOutput.updatedInput | type == "object") | del(._guardrailsRewriteRefusal)' <<<"$doc" 2>/dev/null)
+      doc="${doc//$'\r'/}"
+      if [[ -n "$doc" ]]; then OUTS[i]="$doc"; else refuse=1; fi
+    else
+      keep+=("$doc")
+    fi
+  done
+  ((n)) || return 0
+  ((RC != 0 || n != 1)) && refuse=1
+  if ((refuse)); then
+    printf '%s\n' "${refusals[@]}" >&2
+    OUTS=(${keep[@]+"${keep[@]}"})
+    RC=2
+    return 0
+  fi
+  RUN_GUARDS_REWRITE_REFUSAL="${refusals[0]}"
+}
+
+run_guards::reap_guard_scratch() {
+  declare -F _mg_bg_reap >/dev/null || return 0
+  _mg_bg_reap
+}
+
 run_guards::finish() {
   RUN_GUARDS_CUR=-1
   _GAB_CONTINUE=""
+  run_guards::reap_guard_scratch
   # shellcheck disable=SC2031  # each process reads its own: the fork in run_guards::run_rest sets the subshell's
   if ((RUN_GUARDS_REPORT)); then
     local __rg_doc
@@ -707,12 +847,18 @@ run_guards::finish() {
       printf '%s\x1e' "$__rg_doc"
     done
     printf 'RC=%d' "$RC"
+    guard::abort_boundary_release
     builtin exit 0
   fi
+  run_guards::settle_rewrite
   local __rg_posture=open
   ((RC == 2)) && __rg_posture=closed
-  [[ -n "${EXEC_BASH_VERDICT_FILE-}" ]] && __rg_posture=closed
-  guard::abort_boundary run-guards PreToolUse "$__rg_posture" 0 2
+  [[ -n "${EXEC_BASH_VERDICT_FILE-}" || "$RUN_GUARDS_CLOSED" == 1 ]] && __rg_posture=closed
+  if [[ "$__rg_posture" == closed ]]; then
+    guard::abort_boundary run-guards PreToolUse closed 2
+  else
+    guard::abort_boundary run-guards PreToolUse open 0 2
+  fi
   if ((RC == 2 && ${#OUTS[@]})); then
     local __rg_keep=() __rg_d __rg_re_ask='"permissionDecision"[[:space:]]*:[[:space:]]*"ask"'
     for __rg_d in "${OUTS[@]}"; do
@@ -727,7 +873,7 @@ run_guards::finish() {
       run_guards::emit_one "without jq"
     else
       local merged
-      merged=$(printf '%s\n' "${OUTS[@]}" | jq -cs '
+      merged=$(printf '%s\n' "${OUTS[@]}" | jq -cs --arg rw "${RUN_GUARDS_REWRITE_REFUSAL:+1}" '
         (map(.hookSpecificOutput.permissionDecision // empty)) as $d
         | (if any($d[]; . == "deny") then "deny" elif any($d[]; . == "ask") then "ask" else "" end) as $dec
         | { hookSpecificOutput: ({
@@ -736,19 +882,29 @@ run_guards::finish() {
             + (if $dec == "" then {} else {
                 permissionDecision: $dec,
                 permissionDecisionReason: (map(select(.hookSpecificOutput.permissionDecision == $dec)
-                  | .hookSpecificOutput.permissionDecisionReason // empty) | join("\n\n")) } end)),
+                  | .hookSpecificOutput.permissionDecisionReason // empty) | join("\n\n")) } end)
+            + (map(.hookSpecificOutput.updatedInput // empty) as $u
+                | if $rw == "1" and ($u | length) == 1 then {updatedInput: $u[0]} else {} end)),
             systemMessage: (map(.systemMessage // empty) | join("\n\n")) }
         | if .systemMessage == "" then del(.systemMessage) else . end
         | if .hookSpecificOutput.additionalContext == "" then del(.hookSpecificOutput.additionalContext) else . end
         | if (.hookSpecificOutput | keys) == ["hookEventName"] then del(.hookSpecificOutput) else . end
         | if . == {} then empty else . end' 2>/dev/null)
       merged="${merged//$'\r'/}"
+      if [[ -n "$RUN_GUARDS_REWRITE_REFUSAL" && "$merged" != *'"updatedInput"'* ]]; then
+        printf '%s\n' "$RUN_GUARDS_REWRITE_REFUSAL" >&2
+        RC=2
+      fi
       if [[ -n "$merged" ]]; then
         printf '%s\n' "$merged"
       else
         run_guards::emit_one "(merge failed)"
       fi
     fi
+  fi
+  if ((RUN_GUARDS_CLOSED && RC != 0 && RC != 2)); then
+    printf 'BLOCKED: guardrails aborted (exit %d); refusing this call rather than allowing an unchecked command.\n' "$RC" >&2
+    RC=2
   fi
   guard::abort_boundary_release
   run_guards::verdict

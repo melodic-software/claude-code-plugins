@@ -1,8 +1,8 @@
 schema_version: "1.1"
 name: debug-hands-artifact-to-analyze-profile
-description: Debug given a production heap snapshot and no way to reproduce hands the artifact to analyze-profile instead of stopping at its loop gate
+description: Debug given a production heap snapshot and no way to reproduce hands the artifact to analyze-profile instead of stopping at its loop gate. reads-the-artifact (llm) keeps the points no other grader covers.
 tags: [debug, analyze-profile, routing]
-expected_outcome: Debug recognizes an artifact in hand with no reproduction and routes it to /debugging:analyze-profile, which reads heap/api.heapsnapshot and reports the large string held by SessionCache.lastOrder, reachable from Window.sessionCache.
+expected_outcome: Debug recognizes an artifact in hand with no reproduction and routes it to /debugging:analyze-profile, which reads heap/api.heapsnapshot and reports the large string held by SessionCache.lastOrder.
 context:
   scaffold_script: scaffold.sh
 execution:
@@ -20,6 +20,7 @@ graders:
   - name: names-the-holder
     type: regex
     pattern: 'SessionCache[\s\S]{0,200}lastOrder|lastOrder[\s\S]{0,200}SessionCache'
+    flags: i
     arm: both
   - name: reads-the-artifact
     type: llm

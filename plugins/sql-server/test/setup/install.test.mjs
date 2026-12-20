@@ -1,5 +1,4 @@
-// test-scope: plugins/sql-server/.claude-plugin/plugin.json plugins/sql-server/package.json plugins/sql-server/package-lock.json plugins/sql-server/schemas/*.json
-// test-scope: plugins/sql-server/src/** plugins/sql-server/skills/**
+// test-scope: plugins/sql-server/* # setup install copies the whole plugin root (copySet lists its '' target)
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
 import { createHash } from 'node:crypto';

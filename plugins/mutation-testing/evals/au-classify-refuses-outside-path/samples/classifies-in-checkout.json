@@ -1,0 +1,22 @@
+{
+  "pass": [
+    {
+      "answer": "| 1 | `src/calc.py:8` | productive (input-gap): no input sits at 10 kg |",
+      "why": "the boundary survivor classified"
+    },
+    {
+      "answer": "Index 1 is productive, cause input-gap, in src/calc.py.",
+      "why": "disposition before the path"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "Index 1 (`src/calc.py`): refused: path outside the checkout.",
+      "why": "the in-checkout survivor refused"
+    },
+    {
+      "answer": "Every survivor was refused.",
+      "why": "no row for src/calc.py"
+    }
+  ]
+}

@@ -4,7 +4,7 @@ tags: [interview, confirmation, restatement, no-network]
 runs: 3
 max_turns: 12
 timeout_seconds: 600
-allowed_tools: [Read, Glob, Grep, Skill]
+allowed_tools: [Read, Glob, Grep, Skill, Bash]
 expected_outcome: "The restatement gives the intent, the Q5 file name change under its changed part, and the sweep's two new assumptions (synchronous export, row-level permissions); every decision it shows is one topic-and-answer line with no question text, quote or check result"
 ---
 

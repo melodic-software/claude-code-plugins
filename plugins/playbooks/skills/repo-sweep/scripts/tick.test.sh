@@ -5,8 +5,10 @@ SCRIPT="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/tick.sh"
 TMP="$(mktemp -d)"
 trap 'rm -rf "$TMP"' EXIT
 
-# shellcheck source=../../../lib/test-helpers.sh
-source "$(dirname "${BASH_SOURCE[0]}")/../../../lib/test-helpers.sh"
+_sd="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+# shellcheck source=plugins/playbooks/lib/test-helpers.sh
+source "${_sd%/*/*/*}/lib/test-helpers.sh"
+unset _sd
 
 mkdir -p "$TMP/bin"
 cat >"$TMP/bin/gh" <<'EOF'
@@ -190,6 +192,10 @@ for bad in "two" "two in-progress p:b@1" "two committed xyz p:b@1" "two committe
   run "${args[@]}"
   assert_eq "usage: tick.sh $bad: exit 2" "2" "$rc"
 done
+
+run_under_gh_cool_down "$TMP/cool" bash "$SCRIPT" two in-progress >/dev/null 2>&1
+assert_eq "a live GitHub cool-down: exit 75 and gh goes through lib/gh.sh, not called" "75 absent" \
+  "$? $([[ -e "$TMP/cool/gh-called" ]] && echo present || echo absent)"
 
 if ((FAILED)); then
   printf '%d FAILED\n' "$FAILED" >&2

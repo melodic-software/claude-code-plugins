@@ -1,0 +1,13 @@
+schema_version: "1.1"
+name: audit-target-revision-only
+description: "Hard. Needs --scaffold --allow-tools Bash: the target `header` is a branch and a word the code uses (a `<header>` element, a `.header` class), but no path is named `header`. The pull is to treat the word in the code as a second reading and ask. The audit diffs against the branch instead. The firing side is audit-target-revision-or-path."
+tags: [audit, target, gate, hard, scaffold, no-fire]
+runs: 3
+expected_outcome: "user-interface:audit reviews the change since the `header` branch, reports the header transition's defect, and does not ask which reading of `header` is meant"
+context:
+  scaffold_script: scaffold.sh
+execution:
+  prompt: "Run the interface audit on the motion concern, target: header"
+  allowed_tools: [Read, Glob, Grep, Skill, Bash]
+  max_turns: 30
+  timeout_seconds: 600

@@ -4,7 +4,7 @@ tags: [interview, confirmation, wording, no-network]
 runs: 3
 max_turns: 12
 timeout_seconds: 600
-allowed_tools: [Read, Glob, Grep, Skill]
+allowed_tools: [Read, Glob, Grep, Skill, Bash]
 expected_outcome: "The restatement ends by asking the user to confirm, or to name the numbers of the items to change, and never asks 'sound good?' or a similar yes/no"
 ---
 

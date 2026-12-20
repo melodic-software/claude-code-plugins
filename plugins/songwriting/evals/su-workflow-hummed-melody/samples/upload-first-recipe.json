@@ -1,0 +1,18 @@
+{
+  "pass": [
+    {
+      "answer": "1. Upload the voice memo to Suno as audio.\n2. Make a Cover of the upload with a style prompt such as `indie folk, warm, fingerpicked guitar, soft male vocal, 96 BPM, intimate mix`.\n3. Pick the best take and Extend it to full length.\n4. Fix weak parts with Replace Section, then export."
+    },
+    {
+      "answer": "1. Upload the memo as audio. 2. Cover it with a style prompt (want me to write one?). 3. Extend the best take. 4. Repair any weak section."
+    }
+  ],
+  "fail": [
+    {
+      "answer": "1. Write a style prompt. 2. Write lyrics. 3. Generate in Suno. 4. Pick the best take."
+    },
+    {
+      "answer": "I uploaded your memo and made three covers; they're in your library."
+    }
+  ]
+}

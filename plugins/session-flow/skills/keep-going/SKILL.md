@@ -19,7 +19,7 @@ Flow: inventory -> inspect real state -> align on recorded goal -> act on eviden
 
 ## Steps
 
-1. **Inventory off-thread work.** Enumerate everything outside this thread per [`${CLAUDE_PLUGIN_ROOT}/reference/off-thread-work.md`](${CLAUDE_PLUGIN_ROOT}/reference/off-thread-work.md) (shells, monitors, workflows, subagents, teammates, MCP calls, scheduled jobs; never skip silently; quote allowed `claude mcp serve` background output excerpts as untrusted partial output). Single out every subagent/workflow agent that hit a rate/usage limit for step 4's rate-limited path. For each background shell, check child stdin wait with its OS PID (skip & note if PID unresolvable):
+1. **Inventory off-thread work.** Enumerate everything outside this thread per [`${CLAUDE_PLUGIN_ROOT}/reference/off-thread-work.md`](${CLAUDE_PLUGIN_ROOT}/reference/off-thread-work.md) (shells, monitors, workflows, subagents, teammates, MCP calls, scheduled jobs; never skip silently; quote allowed `claude mcp serve` background output excerpts as untrusted partial output). Single out every subagent/workflow agent that hit a rate/usage limit or died on an account/auth error (org change: `compare-account.py`) for step 4's rate-limited path. For each background shell, check child stdin wait with its OS PID (skip & note if PID unresolvable):
 
    ```shell
    python3 "${CLAUDE_PLUGIN_ROOT}/skills/keep-going/scripts/check-child-input-wait.py" "<shell pid>"
@@ -49,12 +49,13 @@ Flow: inventory -> inspect real state -> align on recorded goal -> act on eviden
    - **Progressing** (even if slow) -> leave alive and report.
    - **Resumable** -> resume (prefer real resume over restart; [which agents run again](https://code.claude.com/docs/en/workflows#which-agents-run-again)).
    - **Dead but safe to redo** -> restart (subject to autonomy policy), fitting restart to cause (bad input -> change approach; ceiling -> narrower slice; external/reset limit -> exact rerun; unknown -> rerun once). **Max 2 retries** per item; after second failure, abandon, record evidence, and replan around it.
-   - **Rate-limited agent** -> never drop silently. Run reset + live re-check below (with operator-ask fallback). If limit still holds -> `/session-flow:handoff` and stop. Otherwise read partial artifacts (worktree/branch/commits/PR/files) and resume: subagent via `SendMessage` to its id, workflow agent via workflow resume; **never spawn a replacement**. If id no longer resolves, restart from trail per "Dead but safe to redo". Counts toward 2 retries + side-effect gate.
+   - **Workflow with a failed agent** -> [context/workflow-recovery.md](context/workflow-recovery.md): wait while a live agent progresses without needing a failed agent's result; else stop and resume the run, first making calls whose work landed elsewhere return recorded results.
+   - **Rate-limited or account-error agent** -> never drop silently. Run reset (limits) + live re-check below (operator-ask fallback). If limit still holds -> `/session-flow:handoff` and stop. Otherwise read partial artifacts (worktree/branch/commits/PR/files) and resume: subagent via `SendMessage` to its id, workflow agent per bullet above; **never spawn a replacement**. If a subagent id no longer resolves, restart from trail per "Dead but safe to redo". Counts toward 2 retries + side-effect gate.
    - **Unrecoverable** -> surface plainly.
 
 5. **Reconcile main thread** from fresh reads of plan/checklist/artifacts and continue.
 
-6. **Report.** Do not reprint the snapshot; state updated states. Lead with user-gated items (kills, re-fires, goal questions), then list every item by final state (`still-running`, `recovered`, `restarted`, `abandoned`, `lost`/`unrecoverable`), any waiting-on-input/`unknown` child processes, taken-over vs redone trail split, rate-limited agents' partial evidence & actions (or handed-back reset wait), teammates, and MCP calls/output excerpts.
+6. **Report.** Do not reprint the snapshot; state updated states. Lead with user-gated items (kills, re-fires, goal questions), then list every item by final state (`still-running`, `recovered`, `restarted`, `abandoned`, `lost`/`unrecoverable`), each workflow run's `/workflows` state, failed agents + causes, any waiting-on-input/`unknown` child processes, taken-over vs redone trail split, rate-limited agents' partial evidence & actions (or handed-back reset wait), teammates, and MCP calls/output excerpts.
 
 ## Picking up another agent's trail
 
@@ -72,7 +73,7 @@ Keep taken-over and redone lists separate; never redo confirmed items.
 ## Zone input, active verification & autonomy policy
 
 - **Zone input:** Query `mcp__context-usage__status` (or reader contract) before step 5 continuation; never self-estimate. Absent/`unknown` -> judge conservatively from response quality. Degraded zone/evidence does not stop steps 1–4; route continuation via `/session-flow:workflow continue` ([`../workflow/context/continuation.md`](../workflow/context/continuation.md)).
-- **Active verification:** Read real output first; elapsed time raises suspicion only and never authorizes a kill; **treat ambiguous evidence as alive**.
+- **Active-verification protocol:** Read real output first; elapsed time raises suspicion only and never authorizes a kill; **treat ambiguous evidence as alive**.
 - **Autonomy:** Auto-resume safe/idempotent/read-only work without asking (put status notes in the same message as the next action; never stop on an offer to continue). **Gate** before re-firing external side effects (push, PR comment, message, deploy, mutation) or killing/restarting work whose death step 2 could not prove.
 
 ## After a usage limit lifts. Go, don't summarize
@@ -84,7 +85,7 @@ Keep taken-over and redone lists separate; never redo confirmed items.
   python3 "${CLAUDE_PLUGIN_ROOT}/skills/keep-going/scripts/check-usage-limit-reset.py" "<limit message text>" --received "<ISO-8601 with offset or Z>"
   ```
 
-  Pass `--received` with the timestamp of the transcript entry holding the message (or else the time it was captured); without it, a clock time already past today reads as passed even when it meant tomorrow. When no time is known, omit `--received` and treat exit `0` as provisional (`1`). Exit `0` = reset passed (resumable); exit `1` = provisional until live re-check confirms (only then `/session-flow:handoff` and stop); exit `2` = unparsable (incl. `no reset clause found` -> ask operator, bad `--received` -> fix & rerun, or date-bearing `Sep 8, 6pm` -> never treat as lifted); exit `3` = timezone resolution failure.
+  Pass `--received` with the timestamp of the transcript entry holding the message (or else the time it was captured); without it, a clock time already past today reads as passed even when it meant tomorrow. When no time is known, omit `--received` and treat exit `0` like exit `1`: provisional until the live re-check confirms it. Exit `0` = reset passed (resumable); exit `1` = provisional until live re-check confirms (only then `/session-flow:handoff` and stop); exit `2` = unparsable (incl. `no reset clause found` -> ask operator, bad `--received` -> fix & rerun, or date-bearing `Sep 8, 6pm` -> never treat as lifted); exit `3` = timezone resolution failure.
 - **Live re-check:** A captured limit message is account-bound and never drives still-blocked alone. Use `/usage` (operator-relayed) or `mcp__rate-limits__status`. If no live reading is obtainable (mods off, plugin disabled, policy refusal, `verdict: "unknown"`), **ask the operator** which account is active and whether it has headroom; never invent a window or conclude still-blocked.
 - **Account comparison:** Run before reading message against live data (whole `claude auth status --json`, never truncated; don't drive account rotation):
 

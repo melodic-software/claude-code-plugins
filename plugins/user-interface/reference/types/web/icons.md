@@ -85,8 +85,12 @@ drawing's stroke, such as a 24-unit drawing at 16px still rendering 2px or a 16p
    a tab bar where inactive tabs are filled too.
 
 5. Optical centering beats mathematical centering: a play triangle centered mathematically in a
-   circle looks left-heavy. Nudge it right by `spacing.optical_icon_px`. The `web-layout` concern
-   grades this nudge.
+   circle looks left-heavy. The same goes for any lopsided glyph, such as an arrow or a caret.
+
+   Fix the asset first, so the glyph sits centered to the eye inside its own box. For a library
+   icon, read its path (`read-a-path` in `../../animation/svg.md`) and shift only what its built-in
+   offset leaves. Otherwise shift the glyph toward its tip by at most one sixth of its rendered
+   width, then confirm on a render. The `web-layout` concern grades it.
 
 6. Never mix two icon libraries on one surface, even similar-looking ones. Differences in stroke
    weight and corner radius compound across a card set.
@@ -116,6 +120,13 @@ drawing's stroke, such as a 24-unit drawing at 16px still rendering 2px or a 16p
 
    **Audit: Suggestion.** Stroked icons with square or butt caps where the rest of the interface is
    rounded.
+
+   Close a stroked path with `Z` (or `z`) instead of repeating its start point, or the corner shows a
+   notch. Why, and when the two look the same, is `close-the-path` in `../../animation/svg.md`.
+
+   Hunt for: a stroked, closed `d` whose last point repeats its first, with no `Z`.
+
+   **Audit: Suggestion.** Such a path under a butt cap, or under a join that does not match its cap.
 
 10. Union multipath icons into a single path with one fill. Multiple fills mean multiple things to
     restyle, theme, and break.
@@ -165,6 +176,14 @@ drawing's stroke, such as a 24-unit drawing at 16px still rendering 2px or a 16p
     state ambiguous. Heart for favorite, star only for rating.
 
     **Audit: Important.** The star standing for both favorite and rating in one product.
+
+18. Prefer inline SVG to an icon font. Until the font loads, its icons show as other characters or
+    empty boxes that take a different amount of space, and a screen reader can read them out.
+
+    **Audit: Suggestion.** An icon font used for interface icons.
+
+    - **Pointer**: web.dev, "Best practices for fonts", Icon fonts,
+      <https://web.dev/articles/font-best-practices>
 
 ## 3. Illustrations
 
@@ -228,3 +247,16 @@ renders at. Items 2, 4, 5, 6 and 9 are judged by looking at the screen, so their
 
    **Audit: Suggestion.** An illustration lit from the side opposite the interface's shadows, for a
    person to check on screen.
+
+10. When an image model draws the illustration, the request asks for these:
+
+    - where the subject sits and where the empty space goes, when text will be laid over the image
+      (item 6);
+    - no extra text, no logos and no trademarks in the picture;
+    - each reference image named by its number and what it is for, when the request has any;
+    - no words the interface needs: those stay live text over or beside the image, so a person can
+      resize them and a screen reader can read them;
+    - an original scene.
+
+    Why the words stay live is WCAG 2.2, Understanding Success Criterion 1.4.5 Images of Text,
+    <https://www.w3.org/WAI/WCAG22/Understanding/images-of-text.html>.

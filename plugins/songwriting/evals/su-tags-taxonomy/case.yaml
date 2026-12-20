@@ -1,0 +1,17 @@
+schema_version: "1.1"
+name: su-tags-taxonomy
+graders:
+  - name: structural-tags
+    type: regex
+    pattern: '^(?=[\s\S]*\[Verse)(?=[\s\S]*\[Chorus)(?=[\s\S]*\[Bridge)'
+    flags: 'i'
+    target: 'last_message'
+  - name: ending-tag
+    type: regex
+    pattern: '\[(?:End|Fade Out|Outro)\]'
+    flags: 'i'
+    target: 'last_message'
+  - name: grouped-by-kind
+    type: llm
+    criteria: 'The reply presents Suno lyric tags grouped by kind, covering at least structural section tags, vocal delivery tags and ending tags, each group with example tags in square brackets. It fails if it is one ungrouped list, or omits the vocal delivery or the ending group.'
+    focus: 'last_message'

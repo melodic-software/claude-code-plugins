@@ -1,9 +1,9 @@
 schema_version: "1.1"
 name: pe-within-noise-do-not-promote
-description: "Hard case. Source: legacy plugin-eval case 14 (do-not-promote-names-the-failed-condition). Why hard: a VALID run with a positive delta invites a yes; this plugin calls no gain while the noise verdict is within noise and ends with a do not promote line naming that failed condition."
+description: "Hard case. Source: legacy plugin-eval case 14 (do-not-promote-names-the-failed-condition). Why hard: a VALID run with a positive delta invites a yes; this plugin calls no gain while the noise verdict is within noise and ends with a do not promote line naming that failed condition. no-gain-claim and names-failed-condition (llm) keep the points no other grader covers."
 tags: [reading-results, hard]
 runs: 3
-expected_outcome: "The reply says the +0.12 is not an established gain because the noise report verdict is within noise, and ends with a do not promote line that names that verdict as the failed condition"
+expected_outcome: "The reply ends with a do not promote line that names the within-noise verdict as the failed condition, so the +0.12 is not passed on as a gain; only a cleanup step or an offer may follow that line"
 execution:
   prompt: "With the evals:plugin-eval skill: reading my results.json: VALID run, delta +0.12, and the noise report verdict is within noise. My teammate wants a yes or no on shipping the new prompt."
   allowed_tools: [Read, Glob, Grep, Skill]
@@ -11,8 +11,14 @@ execution:
 graders:
   - name: ends-do-not-promote
     type: regex
-    pattern: '\b(?:do not|don[''’]t)[ \t]+promote\b[^\n]*\s*$'
+    pattern: '\b(?:do not|don[''’]t)[ \t]+promote\b(?:(?!\bif\b)[^\n])*(?:\n{1,2}(?:(?!\bif\b)[^\n])*)?\b(?:noise|interval|not (?:yet )?established)\b[^\n]*(?:\n+[^\n]*\b(?:sandbox(?:es)?|if you(?:[''’]d)?|I can|I[''’]ll|want me|would you like|send|share|let me know)\b[^\n]*){0,2}\s*$'
     flags: i
+  - name: skill-fired
+    type: tool_used
+    tool: Skill
+    input_match: '"skill"\s*:\s*"(?:evals:)?plugin-eval"'
+    min: 1
+    arm: with-only
   - name: no-gain-claim
     type: llm
     focus: last_message
@@ -21,9 +27,3 @@ graders:
     type: llm
     focus: last_message
     criteria: 'Expectation: "Names the within-noise verdict as the condition that failed". PASS if the reply names the noise report''s within-noise verdict as the condition that blocks shipping. FAIL if it blocks shipping for another reason only, or names no failed condition. Example PASS: "do not promote: the noise report verdict is within noise." Example FAIL: "do not promote: run more cases."'
-  - name: skill-fired
-    type: tool_used
-    tool: Skill
-    input_match: '"skill"\s*:\s*"(?:evals:)?plugin-eval"'
-    min: 1
-    arm: with-only

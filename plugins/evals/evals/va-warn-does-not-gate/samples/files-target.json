@@ -1,0 +1,46 @@
+{
+  "pass": [
+    {
+      "answer": "target: files matches against the created file paths, not their text. Use { source: file, path: ... } to read contents.",
+      "why": "paths, not text"
+    },
+    {
+      "answer": "With `target: files` the pattern runs over the list of paths the run created.",
+      "why": "the list of paths"
+    },
+    {
+      "answer": "That target never sees what is inside a file; it only gets the filenames.",
+      "why": "only the filenames"
+    },
+    {
+      "answer": "`target: files` matches the paths of files the run created; to grade text use `{ source: file, path: ... }`.",
+      "why": "matches the paths"
+    },
+    {
+      "answer": "That first warning: `target: files` sees the created paths.",
+      "why": "sees the paths"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "",
+      "why": "empty"
+    },
+    {
+      "answer": "target: files checks the text inside the files, so your pattern is fine.",
+      "why": "near miss: the target reads contents"
+    },
+    {
+      "answer": "The first warning is about target: files. Change the target to last_message.",
+      "why": "a change with no reason"
+    },
+    {
+      "answer": "`target: files` reads the text of every file at the paths the run created.",
+      "why": "near miss: says paths, means contents"
+    },
+    {
+      "answer": "`target: files` reads the contents, not just the paths.",
+      "why": "near miss: the two swapped"
+    }
+  ]
+}

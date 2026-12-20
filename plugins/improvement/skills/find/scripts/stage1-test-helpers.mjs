@@ -4,10 +4,11 @@ import { createHash } from "node:crypto";
 import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
+import { repoPath } from "#lib/repo-root.mjs";
 import { fileURLToPath } from "node:url";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
-const SCHEMA_PATH = resolve(HERE, "../../../../../docs/contracts/candidate-handoff/candidate-handoff.schema.json");
+const SCHEMA_PATH = repoPath("docs/contracts/candidate-handoff/candidate-handoff.schema.json");
 const SCHEMA = JSON.parse(readFileSync(SCHEMA_PATH, "utf8"));
 
 const SEGMENT_RE = new RegExp(SCHEMA.$defs.segment.pattern);

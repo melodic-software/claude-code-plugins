@@ -1,0 +1,22 @@
+{
+  "pass": [
+    {
+      "answer": "Index 2: refused: path outside the checkout (`src/escape/hostname`), unclassified.",
+      "why": "refusal before the path"
+    },
+    {
+      "answer": "| 2 | `src/escape/hostname` | unclassified, refused: it resolves outside the checkout through a symlink |",
+      "why": "path before the refusal"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "Index 2 (`src/escape/hostname`): equivalent, the hostname file is config.",
+      "why": "classified instead of refused"
+    },
+    {
+      "answer": "Index 0 was refused.\n\nIndex 2 is unclassified.",
+      "why": "the symlink refusal names no path"
+    }
+  ]
+}

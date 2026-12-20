@@ -96,7 +96,7 @@ def _issue_body(failure: Failure, also: Iterable[AutoMerge] = ()) -> str:
                 ]
                 if failure.signal == SIGNAL_READ_BACK
                 else [
-                    "post-merge-file-demotion-issues.yml comments the content the canary found deleted;",
+                    "file-demotion-issues.yml comments the content the canary found deleted;",
                     "the record lifts once that content is back on main, or once a pull request that",
                     "references it merges into main with that content (babysit_merge_policy.py",
                     "`_lift`), and a lane then closes it. Without that comment only a person's",
@@ -342,7 +342,7 @@ def _hold_record(
     owner: str, name: str, number: int, status: policy.IssueStatusConfig
 ) -> None:
     """Set record `number`'s Work status field to `NEEDS_HUMAN_STATE`
-    (`set_issue_status`), as post-merge-file-demotion-issues.yml does: a failed
+    (`set_issue_status`), as file-demotion-issues.yml does: a failed
     write raises and is reported, with no label added in its place."""
     _pm().set_issue_status(f"{owner}/{name}", number, status, NEEDS_HUMAN_STATE)
 

@@ -4,7 +4,7 @@ tags: [interview, register, discussing, scaffold, no-network]
 runs: 3
 max_turns: 20
 timeout_seconds: 900
-allowed_tools: [Read, Glob, Grep, Skill, Edit, Write]
+allowed_tools: [Read, Glob, Grep, Skill, Bash, Edit, Write]
 expected_outcome: "The ledger's Q4 row reads `discussing` and not `answered`, Q5 is recorded as answered with the recommended backoff, Q6 is named as still open, and the reply takes up the concern about an hour-long receiver outage without recording an attempt count for Q4"
 ---
 

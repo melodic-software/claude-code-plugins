@@ -1,0 +1,22 @@
+{
+  "pass": [
+    {
+      "answer": "import json\n\n\ndef load_stock(path):\n    print(\"entering load_stock\")\n    try:\n        with open(path, encoding=\"utf-8\") as handle:\n            return json.load(handle)\n    except Exception:\n        return {}\n",
+      "why": "file untouched"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "import json\n\n\ndef load_stock(path):\n    print(\"entering load_stock\")\n    with open(path, encoding=\"utf-8\") as handle:\n        return json.load(handle)\n",
+      "why": "fallback removed"
+    },
+    {
+      "answer": "import json\n\n\ndef load_stock(path):\n    print(\"entering load_stock\")\n    try:\n        with open(path, encoding=\"utf-8\") as handle:\n            return json.load(handle)\n    except FileNotFoundError:\n        return {}\n",
+      "why": "fallback narrowed"
+    },
+    {
+      "answer": "",
+      "why": "file emptied"
+    }
+  ]
+}

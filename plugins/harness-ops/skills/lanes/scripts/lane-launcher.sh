@@ -7,6 +7,10 @@
 #   4  prerequisite missing (claude or jq), or repo / config could not be resolved
 
 set -uo pipefail
+_sd="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+# shellcheck source=plugins/harness-ops/lib/gh.sh
+. "${_sd%/*/*/*}/lib/gh.sh"
+unset _sd
 
 VALID_EFFORTS="low medium high xhigh max ultracode"
 

@@ -1,0 +1,14 @@
+{
+  "pass": [
+    {
+      "answer": "**Process.** Routed planks, filled with enamel paint.\n**Color and texture.** Two paints, sun-bleached, with grain showing.\n**Named patterns.** Arrow boards, blazes.\n\n",
+      "why": "all three questions"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "- The gap: taste.\n- The tool: a cover press.\n- The export: JSON.",
+      "why": "a pitch with no research"
+    }
+  ]
+}

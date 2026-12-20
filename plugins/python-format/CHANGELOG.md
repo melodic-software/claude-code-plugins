@@ -3,6 +3,43 @@
 All notable changes to the `python-format` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [5.1.8] - 2026-12-19
+
+### Changed
+
+- Test suites resolve the binaries they put in a tool folder past Claude Code's rm stand-in, so they no longer hang when run from an agent shell; adds the shared `real-tool.sh` test helper. No runtime change.
+
+- Reformatted the git hook scripts with `shfmt` as bash, so a commit that stages one of them passes the shell formatting hook. Only the layout changes, and hook behavior is unchanged.
+
+- Shared `exec-bash.mjs` synced where this plugin carries it (its Bash command-parse seed matches the updated shared reader again); no other change to this plugin.
+
+### Fixed
+
+- The shared prerequisites checker no longer lets a check install Python by default. It sets `PYTHON_MANAGER_AUTOMATIC_INSTALL=false` for every tool it probes, so on Windows the Python install manager does not download a runtime when a check starts `python3`. A settings file or policy that turns automatic install on still applies.
+
+## [5.1.7] - 2026-12-16
+
+### Changed
+
+- Setup skill wording: bare "never" and "do not" lines now state the positive rule they meant (for example "run it without asking when the action is given", "report it resolved only after the rerun probe passes", "propose and write only keys the schema lists"), without loosening any rule.
+
+## [5.1.6] - 2026-12-14
+
+### Fixed
+
+- **The manifest, README and `setup` describe the edit hook.** They said Ruff runs once per batch of
+  tool calls; the `PostToolUse` hook runs after each `Write` or `Edit` of a `.py` or `.pyi` file.
+  The plugin and `python_format_enabled` descriptions, the README options row, the `setup` skill and
+  the eval grader, prompt and sample that quote it now say so.
+- **`setup apply`: the toggle line names both directions.** It said only "toggle off"; it now says to
+  set `python_format_enabled` to `false` or `true` to turn the hook off or back on.
+
+## [5.1.5] - 2026-12-14
+
+### Changed
+
+- **Fewer, sharper eval cases.** Removes 1 eval case that repeated another case's contract, ran a design experiment, or could not tell a working skill from a broken one ([what a case must earn](../../docs/review/evals.md#what-a-case-must-earn)).
+
 ## [5.1.4] - 2026-12-13
 
 ### Fixed

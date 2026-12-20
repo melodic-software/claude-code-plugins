@@ -79,7 +79,7 @@
       "install": {
         "docs": "https://www.python.org/downloads/",
         "brew": "python",
-        "winget": "Python.Python.3.12",
+        "winget": "Python.Python.3.14",
         "apt": "python3"
       }
     },

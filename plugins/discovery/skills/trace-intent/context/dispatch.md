@@ -103,9 +103,9 @@ supply that the run did not have. That is a different envelope, not a retry of t
 
 ## Any non-zero exit halts the workflow
 
-A gate that could not run at all is a **FAIL, never a skip**. An invocation that is denied, prompts
-and is declined, or errors out halts exactly as a non-zero exit does; do not fall back to reading the
-directory. Do not proceed to planning, a decision, or an edit on an intent trace that did not
+A gate that could not run at all is a **FAIL, never a skip**. A gate or pre-dispatch baseline
+invocation that is denied, prompts and is declined, or errors out halts exactly as a non-zero exit
+does; do not fall back to reading the directory. Do not proceed to planning, a decision, or an edit on an intent trace that did not
 happen. Proceeding is the damage a silently-empty return causes; the missing artifact is only how it
 starts.
 

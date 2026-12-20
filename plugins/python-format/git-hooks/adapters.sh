@@ -12,9 +12,9 @@ PF_INSTALL='pip install ruff, or another method at https://docs.astral.sh/ruff/i
 
 rt_wants() {
   case "$1" in
-  .githooks/*) return 1 ;;
-  *.py | *.pyi) return 0 ;;
-  *) return 1 ;;
+    .githooks/*) return 1 ;;
+    *.py | *.pyi) return 0 ;;
+    *) return 1 ;;
   esac
 }
 
@@ -85,10 +85,10 @@ rt_adapter() {
   RT_CONFIGS=".ruff.toml ruff.toml pyproject.toml"
   # shellcheck disable=SC2016 # the command text sh -c expands, with RT_BIN and the files
   case "$1" in
-  format)
-    RT_SCRIPT='"$RT_BIN" check --fix-only --fixable I --no-unsafe-fixes --force-exclude --no-cache --quiet -- "$@"; "$RT_BIN" format --force-exclude --no-cache --quiet -- "$@"'
-    ;;
-  *) RT_SCRIPT='"$RT_BIN" check --no-fix --output-format concise --force-exclude --no-cache --quiet -- "$@"' ;;
+    format)
+      RT_SCRIPT='"$RT_BIN" check --fix-only --fixable I --no-unsafe-fixes --force-exclude --no-cache --quiet -- "$@"; "$RT_BIN" format --force-exclude --no-cache --quiet -- "$@"'
+      ;;
+    *) RT_SCRIPT='"$RT_BIN" check --no-fix --output-format concise --force-exclude --no-cache --quiet -- "$@"' ;;
   esac
 }
 

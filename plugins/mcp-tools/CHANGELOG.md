@@ -3,6 +3,36 @@
 All notable changes to the `mcp-tools` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [0.9.18] - 2026-12-19
+
+### Fixed
+
+- The shared prerequisites checker no longer lets a check install Python by default. It sets `PYTHON_MANAGER_AUTOMATIC_INSTALL=false` for every tool it probes, so on Windows the Python install manager does not download a runtime when a check starts `python3`. A settings file or policy that turns automatic install on still applies.
+
+## [0.9.17] - 2026-12-16
+
+### Fixed
+
+- Point the `audit-posture/reference/checklist.md` protected-paths link to `sandbox-reference#protected-paths` after the upstream Claude Code sandboxing docs split.
+
+## [0.9.16] - 2026-12-16
+
+### Changed
+
+- Skill wording: bare "never" and "do not" lines now state the positive rule with its scope, so the model reads the exception the rule meant rather than an absolute ban, without loosening any rule.
+
+## [0.9.15] - 2026-12-14
+
+### Changed
+
+- **`audit`: the checklist records a tool-results rule no criterion grades:** tools we write return no base64-encoded data into the model's context.
+
+## [0.9.14] - 2026-12-14
+
+### Changed
+
+- **Fewer, sharper eval cases.** Removes 3 eval cases that repeated another case's contract, ran a design experiment, or could not tell a working skill from a broken one ([what a case must earn](../../docs/review/evals.md#what-a-case-must-earn)).
+
 ## [0.9.13] - 2026-12-10
 
 ### Changed

@@ -26,6 +26,9 @@ bash "<plugin-root>/scripts/lane-telemetry-upsert.sh" \
 Add `--app-slug <slug>` under an App installation token. The `lane_app_slug` key feeds the
 work-loop lane only, so here the launch prompt supplies it.
 
+That refers to the telemetry write only: in this lane the key still names a trusted escalation
+author, as `SKILL.md` says.
+
 ## What this lane adds
 
 A lane without durable loop state carries an UNREPORTED outcome in the pass's own summary.

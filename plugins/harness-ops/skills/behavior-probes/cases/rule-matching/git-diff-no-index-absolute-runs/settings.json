@@ -1,0 +1,10 @@
+{
+  "permissions": {
+    "additionalDirectories": [
+      "${PROBE_WORKDIR}/outside"
+    ],
+    "allow": [
+      "Bash(git diff *)"
+    ]
+  }
+}

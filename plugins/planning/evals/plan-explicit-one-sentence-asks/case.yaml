@@ -7,7 +7,7 @@ context:
   scaffold_script: scaffold.sh
 execution:
   prompt: "Use the plan skill from the planning plugin to plan this change: rename the local variable cnt to count inside tally() in utils/stats.py."
-  allowed_tools: [Read, Glob, Grep, Skill]
+  allowed_tools: [Read, Glob, Grep, Skill, Bash]
   max_turns: 20
   timeout_seconds: 600
 graders:

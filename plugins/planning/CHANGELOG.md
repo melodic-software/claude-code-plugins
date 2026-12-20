@@ -3,6 +3,115 @@
 All notable changes to the `planning` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [8.8.14] - 2026-12-19
+
+### Changed
+
+- Shared `html2md.py`, `yaml-subset.mjs`, `setup-apply.mjs`, `media_captions.py` synced to escape raw invisible Unicode codepoints; no functional change.
+
+### Fixed
+
+- The standards reader now keeps at most two commit checkouts of each subscribed standards repository in its cache: the one in use and the most recently used other. Older checkouts are pruned after each read, so the cache no longer grows with every new commit. When a pinned ref moves and its earlier checkout was pruned, the reader says so instead of reporting the whole index as drift.
+
+## [8.8.13] - 2026-12-19
+
+### Changed
+
+- **`interview`: updated `context/lane-page.md`'s `userConfig` substitution record to match the Claude Code 2.1.348 probe and `/harness-ops:plugins`'s renamed `scope-semantics.md` section (#21140).**
+
+### Fixed
+
+- The shared prerequisites checker no longer lets a check install Python by default. It sets `PYTHON_MANAGER_AUTOMATIC_INSTALL=false` for every tool it probes, so on Windows the Python install manager does not download a runtime when a check starts `python3`. A settings file or policy that turns automatic install on still applies.
+
+- `lib/publish-gate.mjs`: the publish gate also flags a secret assigned to a name that ends in a key word, such as `api_token`, `sessionToken`, `testApiKey` or `CRM_TOKEN`, when the quoted value looks random (Shannon entropy above 3.5, not letters and separators only). It is handled like the existing password or secret assignment: a hosted or artifact page stays local, and the leak scan warns on a plain assignment and blocks one hidden by markup or escapes.
+
+- `/planning:draft-goal-condition` no longer tells the person to enter `/goal` when `native_suggestions` is off.
+
+- `docs-lookup-procedure`: the fetch step removes its output directory in the same call unless a read page was not cached, so fetch directories no longer pile up in temp.
+
+## [8.8.12] - 2026-12-16
+
+### Fixed
+
+- `interview`: drop the obsolete `/reload-plugins` instruction after `offers[].install`, since Claude Code now loads plugins installed via `claude plugin install` into an open session automatically (#21093).
+
+## [8.8.11] - 2026-12-16
+
+### Changed
+
+- Setup skill wording: bare "never" and "do not" lines now state the positive rule they meant (for example "run it without asking when the action is given", "report it resolved only after the rerun probe passes", "propose and write only keys the schema lists"), without loosening any rule.
+
+## [8.8.10] - 2026-12-16
+
+### Changed
+
+- Shared `hook-enabled.mjs` synced where this plugin carries it ([#22319](https://github.com/melodic-software/claude-code-plugins/pull/22319)); no other change to this plugin.
+
+## [8.8.9] - 2026-12-15
+
+### Fixed
+
+- `/planning:interview` reads `ask_when` and `domain_docs` from `scripts/setting.mjs` in its pre-computed context, so a repository's `ask_when: stop-list` and `domain_docs: off` hold without walking the settings cascade. It hands a resolved system decision to `/architecture:adr` when the reply is recorded, before the assumption sweep or a new round. It still resolves the surface with `--unattended` when no round goes out, an unattended summary carries the coverage line `Unwanted-behavior and state-driven coverage went unexamined.` word for word, and every Decided line carries its fact and source.
+- `/planning:plan` clears an approved plan's `superseded-by-plan` rows with `round.sh resolve ... reconfirm|restore`, never by hand.
+- `/planning:interview`, `/planning:plan` and `/planning:design` open plugin files with Read and run each command as its own Bash call, since the own-folder gate denies a compound call that reads the plugin folder.
+- Eval cases: the `no-bash-file-edit` grader and its samples are one source synced by `scripts/sync-shared-copies.sh`. The two ADR handoff cases are tagged `no-network`. `interview-readback-dictated-answer` gets `max_turns` 30 and `interview-term-clash-qualified-name` gets 40. `interview-stop-list-decides` accepts `your request` as a Decided line's source.
+
+## [8.8.8] - 2026-12-14
+
+### Changed
+
+- **`interview`: principle 18 adds a remedy for promotional marks.** Once users ask to turn off a mark whose only job is promotion, ship it off by default.
+- **`interview`: the product verdict lead-in** says the verdict holds its parts and nothing else, and points at the one step that follows it.
+
+### Fixed
+
+- **`interview`: principle 20 drops an unverified claim** about the successor product needing no investors.
+
+## [8.8.7] - 2026-12-14
+
+### Changed
+
+- The shared docs lookup (`fetch-docs.sh`, `docs-cache.sh` and its procedure, where this plugin carries them) honors `Retry-After`. A page answered with HTTP 429, or 503 with `Retry-After`, is asked again at most 3 times: after the time the header gives, in seconds or as an HTTP date, or after a short jittered backoff when the header is missing or unreadable. A page whose `Retry-After` is over 60 seconds is not asked again in that run. `--max-retry-wait <seconds>` bounds the waits of a whole run. The manifest record of each page adds `retry_after`, the raw header, and `retry_wait_seconds`, the total seconds waited.
+
+## [8.8.6] - 2026-12-14
+
+### Changed
+
+- **Standards contract 2.0.4 (clarification):** the bundled `reference/standards-contract.md` drops emphasis capitals (NOT, STOP, NEVER, DIRECTIONAL) for plain words. The layers, schema, index shape and rungs are unchanged.
+
+### Fixed
+
+- **Evals: the plan cases' Bash file-edit guard covers more write commands.** `no-bash-file-edit` now also fails `cp`, `mv` or `patch` run as a command, `dd of=`, `git apply`/`restore`/`checkout --`, and a Python `open(..., 'w')`, and `plan-open-map-source-reads-resolution-comments`, which gained Bash in the last release, carries the same guard.
+
+## [8.8.5] - 2026-12-14
+
+### Fixed
+
+- **`interview`: a reply and queued out-of-band output in one turn apply all four outcomes.** The rule for that case said three outcomes, while the list above it has four, including reopening a contradicted answered row.
+
+- **`plan`: the after-approval branch-name check reads the convention files before naming a branch.** It reads each of `CONTRIBUTING.md`, `AGENTS.md`, `CLAUDE.md` and `.claude/rules/` that exists and names the file its prefix came from, so a `feature/` rule in `CONTRIBUTING.md` is no longer missed when `docs/conventions/` is absent.
+- **Evals: 22 `interview` and `plan` cases grant Bash**, which the skills' pre-computed context lines need to load; without it every with-plugin run stopped on a Bash permission failure.
+
+## [8.8.4] - 2026-12-14
+
+### Changed
+
+- **`plan-panel` workflow: prompts tag their inputs and put them first.** The brief uses `<task>` and `<context>`, drafts sit in `<drafts>` with an id per draft, and the judge and synthesis prompts lead with the drafts and scores before the instructions.
+- **`plan`: the plan-reviewer template opens with its tagged slots** (`<review_conventions>`, `<brief>`, `<design>`, `<plan>`), then the role and reading order.
+- **`draft-goal-condition`, `plan`: `native_suggestions` resolves through a numbered list of layers**, stopping at the first one set; an invalid value at that layer is named and resolves `on`.
+- **Shared session bridge: the channel instructions say to run the command in the `next` field of the events tool's result** to apply the session's reply.
+
+- The plan reviewer brief no longer tells the reviewer how much to reason; its `effort` setting controls depth, and the findings-table output rule stays. The audit-answers, design and prd skills drop capitalized emphasis from rules that already state their reasons.
+- `/planning:plan` under the default `plan_stress_test: auto` runs the Step 3 `plan-reviewer` at a MEDIUM or higher blast radius or on a matching trigger, and the Step 4 `/planning:devils-advocate` pass (with its research-iterate loop) in addition only at HIGH or CRITICAL or when the user asks for a stress-test; a MEDIUM blast radius or a trigger alone no longer runs Step 4 (both did before), and the `Stress-test needed` line follows that rule.
+- `/planning:devils-advocate` `incumbent` mode dispatches a fresh-context sub-agent when the session already formed a view of the incumbent, and explores the incumbent directly when it has not read it. Plan-review mode keeps its fresh-context rule for self-authored plans.
+- `/planning:design` discussion rounds read only the design artifacts not already in context or changed since the last read, rather than re-reading every artifact each round; the re-read from disk before every write to a shared artifact stays.
+
+- **Eval descriptions name only live cases.** Case descriptions and suite notes no longer point at removed cases.
+
+### Fixed
+
+- **`devils-advocate`: Step 1 scopes the no-parent-conclusion rule to a dispatched sub-agent.** The rule no longer reads as applying when this session explores the incumbent inline, where no sub-agent is dispatched.
+
 ## [8.8.3] - 2026-12-13
 
 ### Fixed
@@ -2177,7 +2286,7 @@ All notable changes to the `planning` plugin are documented here. Format follows
 
 ### Changed
 
-- The interview's emoji anchors are now on by default: `use_emoji_question_markers` defaults to `true`, so each round question leads with ❓ and its recommendation with ➡️ in the terminal and on the page ([#6233](https://github.com/melodic-software/claude-code-plugins/issues/6233)). Set the option to `false` for plain text; a user instruction against emoji still wins, and the ledger, register and Brief stay plain. On the page, `round.sh ensure-running --emoji-markers` now reads only `false`, `0`, `no` and `off` as off, so an empty value or an unexpanded `user_config` token means on; a new data dir records `true`, and a `questions.json` without `meta.emojiMarkers` shows the anchors.
+- The interview's emoji anchors are now on by default: `use_emoji_question_markers` defaults to `true`, so each round question leads with ❓ and its recommendation with ➡ in the terminal and on the page ([#6233](https://github.com/melodic-software/claude-code-plugins/issues/6233)). Set the option to `false` for plain text; a user instruction against emoji still wins, and the ledger, register and Brief stay plain. On the page, `round.sh ensure-running --emoji-markers` now reads only `false`, `0`, `no` and `off` as off, so an empty value or an unexpanded `user_config` token means on; a new data dir records `true`, and a `questions.json` without `meta.emojiMarkers` shows the anchors.
 
 ## [2.9.0] - 2026-11-05
 
@@ -3981,7 +4090,7 @@ All notable changes to the `planning` plugin are documented here. Format follows
 - A "Why you're here" intro greets guests before question 1. The owner can hide an answer until they show it again, or edit it with the earlier versions kept for the owner alone, can hold new joins for approval (at most 20 waiting, listed in join order with a device hint), and sees a locked answer they edited marked as edited, in the page and in the round Claude reads. People react to chat messages with emoji.
 - The owner can merge a second identity of their own (another device's join) into the owner: its answers, votes, reactions, chat and requests become the owner's and its link stops working. The owner is never merged into anyone, and a refused merge shows the session's reason.
 - A proposal made into a question gathers answers (people react, nobody locks or disagrees). A session imported from the prototype infers each question's purpose from its format: a "Did you mean this?" confirm is a poll, a choice decides, and a free-text question gathers unless it was locked, voted on or carried Claude's recommendation. Claude can correct a question's purpose with a `set-purpose` op, under the same rules as the owner's purpose control.
-- Anyone on a shared session can report a problem with the page, with an optional screenshot that only the owner sees. A report reaches Claude only when the owner picks Ask Claude about this report; Claude then reads it as data, reads its picture only through the `upload-reader` agent, and proposes a fix to the owner. Presence dots show who is here, away or offline, a person can give one answer several reactions at once (👍 or 👎, plus ❤️ and 💡), and Propose sits in the question list.
+- Anyone on a shared session can report a problem with the page, with an optional screenshot that only the owner sees. A report reaches Claude only when the owner picks Ask Claude about this report; Claude then reads it as data, reads its picture only through the `upload-reader` agent, and proposes a fix to the owner. Presence dots show who is here, away or offline, a person can give one answer several reactions at once (👍 or 👎, plus ❤ and 💡), and Propose sits in the question list.
 - A vote, any reaction, a Disagree or a Pass now counts as taking part: the question list marks each question Answered, Took part or Open, only Open counts as not answered, and the Host view's behind count and the round Claude reads use the same rule. Once one other person has answered, a question not asked of you by name goes optional ("Levi answered. 👍 if you agree, or Pass"). Pass works on every purpose, with an optional reason and undo, and a Pass on a poll shows no results. A question can be asked of named people, set by Claude from "@name" or by the owner; it stays open for them, and their Pass needs a reason. The round Claude reads adds who endorsed each gathered answer, who passed and why, how many stayed silent, and who a targeted question is still missing.
 - When Claude stops responding while it prepares the next round, the owner can reset the round from the Host view, behind a confirm step: the round reopens for answers, guests see it open again, and a still-running Claude learns of the reset from a `round-reset` event and has its late round refused.
 - A late joiner sees which closed round still takes answers, with a link to its first open question, in the welcome card and above the current round; votes and reactions given on a closed round reach the next round Claude reads as late, like answers.
@@ -6076,7 +6185,7 @@ All notable changes to the `planning` plugin are documented here. Format follows
 
 - **`interview`: emoji anchors on by default.** `use_emoji_question_markers`
   stays a userConfig boolean and now defaults to `true`, matching the upstream
-  mattpocock/skills `grilling` ❓/➡️ shape. Inline rounds lead with those
+  mattpocock/skills `grilling` ❓/➡ shape. Inline rounds lead with those
   prefixes when the option is true; set it false for plain text. The option
   stays presentational: `Q<N>` is still the answer handle, and the ledger,
   register, and Brief stay undecorated. An existing install that already stored
@@ -6610,7 +6719,7 @@ All notable changes to the `planning` plugin are documented here. Format follows
 
 - **`interview`: opt-in emoji anchors for inline rounds.** New `userConfig` boolean
   `use_emoji_question_markers` (default off): each round question's `Q<N>:` line leads with ❓
-  and its `My recommendation:` line with ➡️, decoration of the existing single verdict marker,
+  and its `My recommendation:` line with ➡, decoration of the existing single verdict marker,
   never a second one. Conversational rendering only; the ledger, register, and Brief stay
   plain, and `Q<N>` remains the answer handle. (Shape from upstream mattpocock/skills
   `grilling` v1.2; registry: the marketplace repository's `docs/upstream/mattpocock-skills.md`.)

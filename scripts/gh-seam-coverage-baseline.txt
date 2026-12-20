@@ -1,0 +1,13 @@
+# Plugin shell scripts scripts/check-gh-seam-coverage.sh lets match a direct gh
+# call without sourcing their plugin's lib/gh.sh. One repo-relative path per
+# line; a `#` starts a comment. The check fails on an entry whose file is gone
+# or no longer matches, so the list only shrinks. Route a new gh call through
+# lib/gh.sh instead of adding it here.
+
+# Matches that make no GitHub call.
+plugins/harness-ops/skills/behavior-probes/cases/lib/bot-thread-repo.sh
+plugins/plugin-quality/skills/audit/scripts/collect-standards.sh
+plugins/work-items/tools/work-item-tracker/lib/gh-version.sh
+
+# Copied into the user's repository and run there, where the plugin's lib/ does not exist.
+plugins/wizard/skills/generate/template.sh

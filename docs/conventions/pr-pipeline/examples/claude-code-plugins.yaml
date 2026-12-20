@@ -111,8 +111,8 @@ activities:
     inputs: [pr, head-sha]
 
 lanes:
-  pr-refine:
-    stage: refine
+  pr-simplify:
+    stage: polish
     slots:
       - activity: simplify
       - activity: apply-patch

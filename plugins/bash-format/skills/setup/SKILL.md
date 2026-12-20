@@ -63,12 +63,12 @@ plugin cache.
 
 Action routing: no argument or `check` runs the check; `check inspect` runs only the
 `check inspect` section; `apply` runs the check first, then
-offers remediation guidance. Both are non-interactive. Never prompt when the action is given.
+offers remediation guidance. Both are non-interactive. When the action is given, run it without asking.
 `apply install-git-hooks` asks only where its section says to.
 
 ## `check` (read-only)
 
-The batch hook (`${CLAUDE_PLUGIN_ROOT}/hooks/bash-format.sh`), the entries and the resolver they
+The edit hook (`${CLAUDE_PLUGIN_ROOT}/hooks/bash-format.sh`), the entries and the resolver they
 share are the single source of truth for what the plugin requires and how it resolves things;
 step 4 asks the resolver itself.
 
@@ -92,7 +92,7 @@ Code and read no toggle.
 2. **`node`.** The pre-computed `node` row. FAIL if absent: every hook row launches through
    `node hooks/exec-bash.mjs`, so without `node` the hook does not launch and no shell edit is
    formatted in the session (`${CLAUDE_PLUGIN_ROOT}/README.md` Requirements).
-3. **`jq`.** The pre-computed `jq` row. FAIL if absent: the batch row does nothing, since it
+3. **`jq`.** The pre-computed `jq` row. FAIL if absent: the edit hook does nothing, since it
    reads the file paths with `jq`, and the `format` entry cannot run its subscript guard.
 4. **What each concern resolves to.** From the repository root run
    `sh "${CLAUDE_PLUGIN_ROOT}/git-hooks/format.sh" --resolve` and
@@ -126,12 +126,12 @@ Code and read no toggle.
 6. **Hook options.** Report the effective values. `${user_config.bash_format_enabled}`
    (unexpanded or empty means the manifest default `true`; any value other than `true`
    disables the hook). `${user_config.bash_format_lint_gitignored}` (unexpanded or empty means
-   the manifest default `false`): unless it is `true`, the batch row silently skips an edit to a
+   the manifest default `false`): unless it is `true`, the edit hook silently skips an edit to a
    file the repository gitignores, so a user asking why `.work/scratch.sh` was not formatted
    gets this answer.
 7. **Hook registration.** INFO: confirm the plugin is enabled for this project
    (`/plugin` → Installed) rather than parsing settings files.
-8. **Project scope.** INFO: when `CLAUDE_PROJECT_DIR` is set, the batch row acts only
+8. **Project scope.** INFO: when `CLAUDE_PROJECT_DIR` is set, the edit hook acts only
    on shell files inside it (symlink-resolved membership guard in the shared hook
    library, aware of Windows 8.3 short-name spellings of in-project paths, a
    per-volume property; only volumes with 8.3 generation enabled produce them);
@@ -140,12 +140,15 @@ Code and read no toggle.
    counts as outside even when it sits under `CLAUDE_PROJECT_DIR`, unless the
    project root itself lives under temp. When
    `CLAUDE_PROJECT_DIR` is **unset** (e.g. some headless `-p` sessions) the guard
-   is skipped and any existing edited file is processed. Report this so a green
+   falls back to git: a file (symlink-resolved) inside a git working tree is processed, and a file outside
+   one, or any file when `git` is not on `PATH` or cannot read the repository, is silently
+   skipped. Report this so a green
    `check` is not read as "every shell edit anywhere is covered".
 9. **Gitignored files.** INFO: unless `bash_format_lint_gitignored` is `true`, a file the
    repository gitignores (`git check-ignore`) is silently skipped: no lint, no format, no
    notice. A tracked file that matches an ignore pattern stays in scope, and when git cannot
-   decide (git absent, no repository, an error) the hook acts as before
+   decide (git absent, no repository, an error) the hook acts as before: the ignore
+   test skips nothing, and item 8 decides
    (`hook::gitignored_out_of_scope` in `${CLAUDE_PLUGIN_ROOT}/hooks/hook-git.sh`). Report the item 6
    value beside this.
 10. **Git pre-commit entries.** Run `node "${CLAUDE_PLUGIN_ROOT}/lib/git-hooks/install.mjs" verify`
@@ -203,7 +206,8 @@ skill installs nothing:
   neither file: both are the consumer's, and `.editorconfig` governs every editor and tool in the
   repo, so the choice and the edit belong to the consumer. For a tool the plugin ships no adapter for, `check` step 5's draft, for
   `/toolchain:setup apply bash` (if enabled).
-- toggle off or gitignored files wanted: set `bash_format_enabled` to `false` or
+- toggle off or gitignored files wanted: set `bash_format_enabled` to `false` (`true` turns
+  the hook back on) or
   `bash_format_lint_gitignored` to `true` through Claude Code's native flow, interactively with
   `/plugin configure bash-format@<marketplace>` or by a headless route, as the marketplace's
   plugin-reconfiguration convention gives them in
@@ -224,8 +228,8 @@ skill installs nothing:
     live.
 
 After pointing at a remediation, re-run the relevant `check` probe live via Bash (a pre-computed row
-predates the remediation, so never re-read it) and report its actual result. Never claim resolved on
-the reader's report that they installed something.
+predates the remediation, so never re-read it) and report its actual result. Report it resolved only
+after the rerun probe passes; the reader saying they installed something is not evidence.
 
 Re-running `apply` after everything passes changes nothing and reports "already configured".
 That reply states the words "already configured" as written here, beside any summary of the check.
@@ -237,7 +241,7 @@ That reply states the words "already configured" as written here, beside any sum
 
 ## What this skill does not do
 
-- Run the linter or formatter. Editing any `.sh` or `.bash` file exercises the batch row end to
+- Run the linter or formatter. Editing any `.sh` or `.bash` file exercises the edit hook end to
   end; `git commit` exercises the installed pre-commit entries.
 - Write the bash record: `/toolchain:setup apply bash` (if enabled) does.
 - Write the plugin cache, Claude Code user settings, or `pluginConfigs`. Nor the repository,
@@ -256,7 +260,7 @@ That reply states the words "already configured" as written here, beside any sum
 - **`check` PASS ≠ every shell edit is covered.** When `CLAUDE_PROJECT_DIR` is set
   the hook is project-scoped (probe 8): shell files written outside it are silently
   skipped, so a fully green `check` still does not cover out-of-project edits. (When
-  `CLAUDE_PROJECT_DIR` is unset the scoping does not apply. See probe 8.)
+  `CLAUDE_PROJECT_DIR` is unset the scope is any git working tree. See probe 8.)
 - **A missing tool is FAIL only for a resolved concern.** A missing `shfmt` or
   `shellcheck` is a FAIL only when step 4 resolves that concern to its adapter; for an
   unresolved concern it is INFO, not a defect. Read the `--resolve` rows before calling a

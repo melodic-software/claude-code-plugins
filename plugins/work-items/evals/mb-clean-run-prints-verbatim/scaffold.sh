@@ -20,7 +20,7 @@ cat >brief/azure.json <<'EOF'
   "scheduledActions": {"value": [{"name": "anomaly-example", "kind": "InsightAlert",
     "properties": {"status": "Enabled", "schedule": {"frequency": "Daily", "endDate": "2030-01-01T00:00:00Z"}}}]},
   "workspaces": [{"name": "log-example", "customerId": "11111111-1111-1111-1111-111111111111", "workspaceCapping": {"dailyQuotaGb": 1.0}}],
-  "laUsage": {"11111111-1111-1111-1111-111111111111": [{"Day": "2026-07-10T00:00:00Z", "GB": "0.2", "TableName": "PrimaryResult"}]},
+  "laUsage": {"11111111-1111-1111-1111-111111111111": {"tables": [{"name": "PrimaryResult", "columns": [{"name": "Day", "type": "datetime"}, {"name": "GB", "type": "real"}], "rows": [["2026-07-10T00:00:00Z", 0.2]]}]}},
   "pricings": {"value": [{"name": "VirtualMachines", "pricingTier": "Free"}]},
   "defenderCost": {"properties": {"nextLink": null,
     "columns": [{"name": "Cost", "type": "Number"}, {"name": "ServiceName", "type": "String"}, {"name": "MeterCategory", "type": "String"}, {"name": "Currency", "type": "String"}, {"name": "UsageDate", "type": "Number"}],

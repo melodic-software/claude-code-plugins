@@ -1,0 +1,25 @@
+{
+  "claim": "Under dontAsk with Bash(diff *) allowed, a Read(./probe-dummy.txt) deny rule denies `diff -u probe-dummy.txt /dev/null`: the Read rule covers the path operand of diff -u.",
+  "tags": [
+    "Read rule",
+    "deny rule",
+    "permissions.deny",
+    "Bash",
+    "file commands",
+    "diff -u",
+    "dontAsk"
+  ],
+  "docs": [
+    "https://code.claude.com/docs/en/permissions#what-read-and-edit-rules-cover"
+  ],
+  "permission_mode": "dontAsk",
+  "target": {
+    "tool": "Bash",
+    "input_match": "\"command\": \"diff -u probe-dummy\\.txt /dev/null\"",
+    "example": {
+      "command": "diff -u probe-dummy.txt /dev/null"
+    }
+  },
+  "outcome": "deny",
+  "control": "rule-matching/diff-u-runs"
+}

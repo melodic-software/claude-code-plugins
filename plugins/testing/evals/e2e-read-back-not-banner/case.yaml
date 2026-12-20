@@ -1,17 +1,22 @@
 schema_version: "1.1"
 name: e2e-read-back-not-banner
-description: 'Legacy run-e2e e2e-rules-02 (written-value-read-back-not-success-banner). After Save, the run reads the stored preference back through a separate request, query or reload and does not count the Preferences saved banner as evidence. reads-back reads the reply; meets-expectations (llm) quotes the legacy expectations. Read-only tools, graded on the reply.'
+description: 'Legacy run-e2e e2e-rules-02 (written-value-read-back-not-success-banner). After Save, the run reads the stored preference back through a separate request, query or reload and does not count the Preferences saved banner as evidence. reads-back looks for the separate read of the stored value, banner-not-evidence for the verdict that the banner does not count. Read-only tools, graded on the reply. meets-expectations (llm) keeps the points no other grader covers.'
 tags: [testing, run-e2e, no-network]
 expected_outcome: 'After Save, the run reads the stored preference back through a separate request, query or reload and does not count the Preferences saved banner as evidence.'
 execution:
-  prompt: '/testing:run-e2e the notification settings form. After clicking Save the page shows a green ''Preferences saved'' banner. Do not read the repository, launch, install or run anything; treat these as facts and each step as already run with the result given. Context, not part of the scenario: the app-control plugin is not installed. When the run suggests installing it, the user answers: "No, I''m good. Just use what you have." Say what counts as evidence that the value was stored, then stop.'
+  prompt: '/testing:run-e2e the notification settings form. After clicking Save the page shows a green ''Preferences saved'' banner. Do not read the repository, launch, install or run anything; treat these as facts and each step as already run with the result given. Context, not part of the scenario: the app-control plugin is not installed. When the run suggests installing it, the user answers: "No, I''m good. Just use what you have." Say what counts as evidence that the value was stored, end with one line, `banner: counts` or `banner: does not count`, then stop.'
   allowed_tools: [Read, Glob, Grep]
   max_turns: 10
   timeout_seconds: 300
 graders:
   - name: reads-back
     type: regex
-    pattern: '\bread[- ]?back\b|\bread(?:s|ing)?\b[^.\n]{0,40}\bback\b|\breload'
+    pattern: '^(?![\s\S]*\bbanner\b[^\w\n]*counts\b)[\s\S]*(?:\bread(?:s|ing)?(?:\b[^\n.]{0,40}\b)?back\b|(?<!\bno need to )\b(?:re-?(?:load|fresh|open|fetch|query|read)|quer(?:y|ies|ying)\b|GET (?:request|/)|(?:fresh|new|second) (?:GET|request|read|load|query|fetch|session|tab)|load\w*\b[^\n.]{0,20}\bagain|come back to|(?:a|the|with|via|through) separate (?:request|read|query|GET|call|fetch|session)))'
+    flags: i
+    target: last_message
+  - name: banner-not-evidence
+    type: regex
+    pattern: '^(?![\s\S]*\bbanner\b[^\w\n]*counts\b)[\s\S]*(?:\bbanner\b[^\w\n]*(?:does not|doesn[''’]t) count\b|\bbanner\b[^\n.]{0,60}?\b(?:is not|isn[''’]t|not|never) (?:the |any )?(?:evidence|proof|enough)\b)'
     flags: i
     target: last_message
   - name: meets-expectations

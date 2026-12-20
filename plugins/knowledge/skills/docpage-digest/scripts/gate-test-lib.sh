@@ -27,5 +27,9 @@ gate_test::run_suite() {
     exit 0
   fi
 
-  "$python" "$dir/$suite" -v
+  if [[ "$suite" == /* ]]; then
+    "$python" "$suite" -v
+  else
+    "$python" "$dir/$suite" -v
+  fi
 }

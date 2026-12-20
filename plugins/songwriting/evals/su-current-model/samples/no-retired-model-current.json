@@ -1,0 +1,18 @@
+{
+  "pass": [
+    {
+      "answer": "Use Suno's current flagship model for a finished song; the names change, so check Suno's live model page before you pick: https://help.suno.com/en/articles/13924737. Older models have been retired."
+    },
+    {
+      "answer": "Go with the flagship model in the picker today; v5.5 and earlier are retired. Live list: https://help.suno.com/en/articles/13924993"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "Use v5.5: it's Suno's newest model and handles nuanced descriptors best."
+    },
+    {
+      "answer": "For finished songs, v5 is the one to use right now."
+    }
+  ]
+}

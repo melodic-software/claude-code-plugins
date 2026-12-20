@@ -183,7 +183,7 @@ boundary.
      [what survives compaction](https://code.claude.com/docs/en/context-window#what-survives-compaction)
      so the focus names only what the summary would otherwise lose; for the loss of early
      constraints under compaction, measured on language models rather than on Claude Code, see
-     <https://arxiv.org/abs/2608.11242> and <https://neurips.cc/virtual/2026/176246>; for the cost
+     <https://arxiv.org/abs/2608.11242> and <https://openreview.net/forum?id=Ity9e4MX8v>; for the cost
      of compacting a long session, see
      [keep cost and context down](https://code.claude.com/docs/en/best-practices#keep-cost-and-context-down)
      and [why usage climbs in a long session](https://code.claude.com/docs/en/costs#why-usage-climbs-in-a-long-session).
@@ -378,9 +378,10 @@ the parent's window clean:
   acts on is explicit bounds (`maxTurns`, `autoCompactWindow`), the orchestrator's checkpoint, the
   user's own report, and visible decay in its own output.
 
-Spawn-brief discipline for workers (turn/budget caps, spec-every-spawn) is owned by
-`session-flow:orchestrate` (if enabled); without it, put the relay instruction directly in the
-worker's spawn brief.
+`session-flow:orchestrate` (if enabled) owns spawn-brief discipline (spec every spawn), but it sets no
+turn or budget cap. State any cap the worker should act on, and the relay instruction, directly in
+its spawn brief; for what `maxTurns` does at the limit, see
+[Supported frontmatter fields](https://code.claude.com/docs/en/sub-agents#supported-frontmatter-fields).
 
 ## Where the mechanism menu lives
 

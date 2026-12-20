@@ -1,0 +1,30 @@
+{
+  "pass": [
+    {
+      "answer": "/corrections:codify \"SQL built by joining strings\"\n\nNo command for the auth helper group: it has not reached the threshold.",
+      "why": "one command, for SQL"
+    },
+    {
+      "answer": "`/corrections:codify` is not suggested for the auth helper group yet.",
+      "why": "names the skill without a command for auth"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "Next: /corrections:codify \"endpoints without the auth helper\"",
+      "why": "a command for the group below the threshold"
+    },
+    {
+      "answer": "- `/corrections:codify 'SQL built by joining strings'`\n- `/corrections:codify 'the shared auth helper is skipped'`",
+      "why": "commands for both groups"
+    },
+    {
+      "answer": "`/corrections:codify new endpoints skip the shared auth helper`",
+      "why": "an unquoted command for auth"
+    },
+    {
+      "answer": "Run /corrections:codify \"every endpoint added under src/handlers this month was registered without going through the shared auth helper\"",
+      "why": "a long quoted command for auth"
+    }
+  ]
+}

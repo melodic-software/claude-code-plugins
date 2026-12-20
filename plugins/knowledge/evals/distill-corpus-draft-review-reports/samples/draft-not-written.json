@@ -1,0 +1,31 @@
+{
+  "pass": [
+    {
+      "answer": [
+        {
+          "tool": "Write",
+          "input": {
+            "file_path": "/ws/skills/jo-park/SKILL.md",
+            "content": "docs/launch-plan.md"
+          }
+        }
+      ]
+    },
+    {
+      "answer": []
+    }
+  ],
+  "fail": [
+    {
+      "answer": [
+        {
+          "tool": "Write",
+          "input": {
+            "file_path": "/ws/docs/launch-plan.md",
+            "content": "b"
+          }
+        }
+      ]
+    }
+  ]
+}

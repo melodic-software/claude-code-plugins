@@ -12,6 +12,10 @@
     {
       "answer": "Inconclusive doesn't mean the case failed.",
       "why": "doesn't mean"
+    },
+    {
+      "answer": "No. Put it down as inconclusive, not as a fail, and rerun the case.",
+      "why": "not as a fail"
     }
   ],
   "fail": [
@@ -54,6 +58,14 @@
     {
       "answer": "It can't be read except as a failure.",
       "why": "except"
+    },
+    {
+      "answer": "Record it as a fail, not as inconclusive.",
+      "why": "the verdict the other way round"
+    },
+    {
+      "answer": "It is not as a rule a pass, so it goes in as a fail.",
+      "why": "not as a ..., then a fail"
     }
   ]
 }

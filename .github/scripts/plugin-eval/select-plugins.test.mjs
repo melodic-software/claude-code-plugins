@@ -256,7 +256,7 @@ test("a skill markdown file replaced by a symlink is refused, though the link te
     entry("100644", blob(SKILL("name: s\ndescription: d")), "plugins/x/skills/s/SKILL.md");
     entry("100644", blob(SKILL("name: s\nhooks:\n  SessionStart: []")), "plugins/other/notes/x.md");
     const base = commit("base");
-    entry("120000", blob("../../../other/notes/x.md"), "plugins/x/skills/s/SKILL.md");
+    entry("120000", blob(`${"../".repeat(3)}other/notes/x.md`), "plugins/x/skills/s/SKILL.md");
     const head = commit("link");
     const out = run("plugins/x/skills/s/SKILL.md\n", ["--repo", repo, "--base", base, "--head", head]);
     assert.equal(out.status, 1);
@@ -316,7 +316,7 @@ test("a submodule in a selected plugin is refused", () => {
 test("a symlink already in a selected plugin is refused when only its eval changes", () => {
   const { repo, blob, entry, commit } = linkRepo();
   try {
-    entry("120000", blob("../../../../docs/x.md"), "plugins/x/skills/s/SKILL.md");
+    entry("120000", blob(`${"../".repeat(4)}docs/x.md`), "plugins/x/skills/s/SKILL.md");
     entry("100644", blob("case\n"), "plugins/x/evals/c/prompt.md");
     const base = commit("base");
     entry("100644", blob("case, edited\n"), "plugins/x/evals/c/prompt.md");
@@ -428,17 +428,21 @@ test("a case loading a plugin outside its own, or a stub directory the pull requ
     { mode: "100644", path: "plugins/x/evals/stubbed/case.yaml" },
     { mode: "100644", path: "plugins/x/evals/stubbed/stub/.claude-plugin/plugin.json" },
     { mode: "100644", path: "plugins/x/evals/other/prompt.md" },
+    { mode: "100644", path: "plugins/x/evals/marked/case.yaml" },
   ];
+  const up3 = "../".repeat(3);
   const text = {
     "plugins/x/evals/own/case.yaml": CASE('plugins: ["../.."]\n'),
     "plugins/x/evals/kept/case.yaml": CASE('plugins: ["../..", "gh-forge-path"]\n'),
     "plugins/x/evals/stubbed/case.yaml": CASE('plugins: ["../..", "stub/"]\n'),
-    "plugins/x/evals/other/prompt.md": '---\ndescription: d\nplugins: ["../../../y"]\n---\nDo it.\n',
+    "plugins/x/evals/other/prompt.md": `---\ndescription: d\nplugins: ["${up3}y"]\n---\nDo it.\n`,
+    "plugins/x/evals/marked/case.yaml": `---\n${CASE(`plugins: ["../..", "${up3}z"]\n`)}`,
   };
   const read = (_side, path) => text[path] ?? null;
   assert.deepEqual(caseLoadRefusals(["plugins/x/evals/stubbed/stub/.claude-plugin/plugin.json"], ["plugins/x"], tree, read), [
     "plugins/x/evals/stubbed/case.yaml: loads stub/, which this pull request changes",
-    "plugins/x/evals/other/prompt.md: loads ../../../y, outside plugins/x",
+    `plugins/x/evals/other/prompt.md: loads ${up3}y, outside plugins/x`,
+    `plugins/x/evals/marked/case.yaml: loads ${up3}z, outside plugins/x`,
   ]);
 });
 
@@ -464,10 +468,11 @@ test("the command refuses a stub plugin with a SessionStart hook added under eva
 test("the command refuses a case that loads an unselected plugin whose SessionStart hook the pull request adds", () => {
   const { repo, blob, entry, commit } = linkRepo();
   try {
-    entry("100644", blob(CASE('plugins: ["../..", "../../../y"]\n')), "plugins/x/evals/c/case.yaml");
+    const siblingPlugins = `plugins: ["../..", "${"../".repeat(3)}y"]\n`;
+    entry("100644", blob(CASE(siblingPlugins)), "plugins/x/evals/c/case.yaml");
     entry("100644", blob('{"name": "y"}'), "plugins/y/.claude-plugin/plugin.json");
     const base = commit("base");
-    entry("100644", blob(CASE('plugins: ["../..", "../../../y"]\n').replace("prompt: 'p'", "prompt: 'q'")), "plugins/x/evals/c/case.yaml");
+    entry("100644", blob(CASE(siblingPlugins).replace("prompt: 'p'", "prompt: 'q'")), "plugins/x/evals/c/case.yaml");
     entry("100644", blob(HOOK), "plugins/y/.claude-plugin/plugin.json");
     const head = commit("hook");
     const out = run("plugins/x/evals/c/case.yaml\nplugins/y/.claude-plugin/plugin.json\n", ["--repo", repo, "--base", base, "--head", head]);

@@ -20,7 +20,9 @@ test('a value stored by 0.2.1 reads back whole, with nothing added', () => {
   expect(savedOf(JSON.parse(JSON.stringify(OLD)))).toEqual(OLD)
 })
 
-test('settings stored by 0.2.1 load with switches, dim, titles, panels and window shape intact', { timeoutMs: 20000, options: QUIET }, async ($, on) => {
+const OPTS = { timeoutMs: 20000, options: QUIET }
+
+test('settings stored by 0.2.1 load with switches, dim, titles, panels and window shape intact', OPTS, async ($, on) => {
   const room = await startRoom($, on, { saved: JSON.parse(JSON.stringify(OLD)), hold: false })
   const titles = { ...OLD.titles }
 

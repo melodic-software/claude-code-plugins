@@ -81,8 +81,8 @@ export PATH="$SHIM:$PATH"
 PLUGIN="$WORKDIR/plugin"
 mkdir -p "$PLUGIN/skills/pull-request/scripts" "$PLUGIN/skills/babysit-prs/scripts" "$PLUGIN/scripts" "$PLUGIN/lib"
 cp -p "${SCRIPT_DIR}/push-branch.sh" "$RESOLVER" "$PLUGIN/skills/pull-request/scripts/"
-cp -p "${SCRIPT_DIR}/../../../lib/convention-key.sh" "${SCRIPT_DIR}/../../../lib/yaml-subset.awk" "${SCRIPT_DIR}/../../../lib/github-remote.sh" "${SCRIPT_DIR}/../../../lib/gh.sh" "$PLUGIN/lib/"
-cp -p "${SCRIPT_DIR}/../../../scripts/lane-push.sh" "${SCRIPT_DIR}/../../../scripts/stale-base-overlap.sh" "$PLUGIN/scripts/"
+cp -p "${SCRIPT_DIR%/*/*/*}/lib/convention-key.sh" "${SCRIPT_DIR%/*/*/*}/lib/yaml-subset.awk" "${SCRIPT_DIR%/*/*/*}/lib/github-remote.sh" "${SCRIPT_DIR%/*/*/*}/lib/gh.sh" "$PLUGIN/lib/"
+cp -p "${SCRIPT_DIR%/*/*/*}/scripts/lane-push.sh" "${SCRIPT_DIR%/*/*/*}/scripts/stale-base-overlap.sh" "$PLUGIN/scripts/"
 cat >"$PLUGIN/skills/babysit-prs/scripts/babysit-postmerge.sh" <<EOF
 #!/usr/bin/env bash
 printf '%s\n' "\$@" >"$LOG/preflight.argv"
@@ -867,7 +867,7 @@ check "--preflight in a lane: lane-push.sh did not run" "$(lane_dest)" "NONE"
 if command -v python3 >/dev/null 2>&1 && command -v jq >/dev/null 2>&1; then
   cp -p "${SCRIPT_DIR}/media.py" "$PLUGIN/skills/pull-request/scripts/"
   mkdir -p "$PLUGIN/tools/reviewer-media"
-  cp -Rp "${SCRIPT_DIR}/../../../tools/reviewer-media/lib" "$PLUGIN/tools/reviewer-media/"
+  cp -Rp "${SCRIPT_DIR%/*/*/*}/tools/reviewer-media/lib" "$PLUGIN/tools/reviewer-media/"
   MEDIA="$WORKDIR/media"
   mkdir -p "$MEDIA/bin"
   cat >"$MEDIA/bin/gh" <<EOF

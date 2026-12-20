@@ -3,6 +3,145 @@
 All notable changes to the `harness-ops` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [13.4.8] - 2026-12-19
+
+### Changed
+
+- Shared `html2md.py`, `yaml-subset.mjs`, `setup-apply.mjs`, `media_captions.py` synced to escape raw invisible Unicode codepoints; no functional change.
+
+- **bump the npm-minor-patch group across 1 directory with 2 updates** (#22410).
+  - `acorn` 8.19.0→8.19.2
+  - `eslint-scope` 9.1.2→9.1.3
+
+## [13.4.7] - 2026-12-19
+
+### Changed
+
+- **`plugins`: `cache-content-check.sh` uses a disposable per-marketplace stat cache to skip re-hashing unchanged files on repeat runs** ([#20468](https://github.com/melodic-software/claude-code-plugins/issues/20468)). Regular files whose `(size, mtime, ctime, inode, mode)` match a prior verified run and whose `mtime` and `ctime` are strictly older than that scan's start second (racy-git protection) reuse their verified blob hash instead of entering the `git hash-object --stdin-paths` batch. Every file is re-hashed on the first run per install `(installPath, version, gitCommitSha, source_dir)` and after each catalog refresh (`known_marketplaces.json` `lastUpdated` or clone HEAD change). Plugin cache directories remain strictly read-only (`CACHE_CONTENT_STAT_CACHE_DIR=off` disables caching).
+
+- **`plugins`: updated `userConfig` unset-key substitution records from the Claude Code 2.1.348 probe (#21140).** Unset keys with a manifest `default` substitute that default into skill content (`ask`, empty string `""`, `false`/`true`), while unset keys without a `default` leave the literal `${user_config.<key>}` placeholder; `sync-run.sh` accepts both the substituted defaults and the literal-token fallback kept for older releases, with a unit test covering substituted defaults (`skills/plugins/SKILL.md`, `context/scope-semantics.md`, `context/sync.md`, `context/sync-install-enable.md`, `scripts/sync-run.test.sh`).
+
+- Shared `gh.sh` synced with `com.github.pull_request.comment.created.v1` in `GH_PR_EVENT_TYPES`; no other change to this plugin.
+
+- Test suites resolve the binaries they put in a tool folder past Claude Code's rm stand-in, so they no longer hang when run from an agent shell; adds the shared `real-tool.sh` test helper. No runtime change.
+
+### Fixed
+
+- Declare node_gate.py in test_inventory_under_parser.py test-scope header.
+
+- The shared prerequisites checker no longer lets a check install Python by default. It sets `PYTHON_MANAGER_AUTOMATIC_INSTALL=false` for every tool it probes, so on Windows the Python install manager does not download a runtime when a check starts `python3`. A settings file or policy that turns automatic install on still applies.
+
+- `lib/publish-gate.mjs`: the publish gate also flags a secret assigned to a name that ends in a key word, such as `api_token`, `sessionToken`, `testApiKey` or `CRM_TOKEN`, when the quoted value looks random (Shannon entropy above 3.5, not letters and separators only). The telemetry body gate refuses such a body, as it already refuses a password or secret assignment.
+
+- `inventory`, `audit-native-overlap`: write `claude-inventory.json` and `overlap-candidates.json` under plugin data, not the working directory.
+- `plugins`: `reset-refresh.sh` deletes its own run directories older than 14 days and offers to remove `moved/` after a passing terminal run; `sync-run.sh` keeps the newest 20 journals.
+- `behavior-probes`: results default under plugin data via `--results-root`, keeping the newest 10.
+- `control-claude-code`, `inventory`: remove lockfile-hash installs left unused.
+
+## [13.4.6] - 2026-12-16
+
+### Fixed
+
+- `plugins`: record `cli_version` in `sync-run.sh` digests (`digest-contract.json`), gate install-only reload suppression on Claude Code >= 2.1.337 in `scripts/verdict.jq` (keeping conservative reload guidance on older/unknown CLIs and never requesting a reload for disabled-by-default installs alone), and update `context/scope-semantics.md`, `context/sync.md`, and `scripts/render-report.jq` with live upstream pointers (#21091, #21092).
+
+## [13.4.5] - 2026-12-16
+
+### Fixed
+
+- `behavior-probes`: scope Record 24's `InstructionsLoaded` note in `records.md` to the measured 2.1.323 build and point live to `hooks#instructionsloaded` (#21666).
+
+## [13.4.4] - 2026-12-16
+
+### Fixed
+
+- `control-claude-code`: update `## Mask` and re-capture `driver/fixtures/` for Claude Code 2.1.348 so `Estimated cost:`, `/usage` progress bars containing the `┃` pace marker, `continue automatically at` reset times, and spend-limit amounts are masked on captured screens (#21096).
+
+## [13.4.3] - 2026-12-16
+
+### Fixed
+
+- The Windows install hint for Python names `Python.Python.3.14` in place of the outdated `Python.Python.3.12`.
+
+## [13.4.2] - 2026-12-16
+
+### Changed
+
+- Skill wording: bare "never" and "do not" lines now state the positive rule with its scope (boundary rules, nested repositories, competing hypotheses, scan exit 2, OTEL divergence, design-smell candidates), without loosening any rule.
+
+## [13.4.1] - 2026-12-16
+
+### Fixed
+
+- On Linux and macOS, when a run passes its timeout, `behavior-probes` now sends SIGTERM and waits up to 10 seconds before SIGKILL, so Claude Code can end the commands it started.
+- An interrupt such as Ctrl-C now stops the running probe the same way, instead of leaving it to go on until its turn and budget caps.
+
+## [13.4.0] - 2026-12-15
+
+### Added
+
+- **`observability` reports refusals by category.** The scope report gains a "Refusals by category" table over every documented `stop_details.category` value (`cyber`, `cryptanalysis`, `bio`, `frontier_llm`, `reasoning_extraction`, `general_harms`, `null`), read from session transcripts, where the API's category arrives as sent; a value outside that list reads `uncategorized`. An OTEL query over Claude Code's `api_refusal` event also counts a categorized refusal sent without its category as `withheld` and counts server-side fallback hops apart; the report reads which categories that event carries from the [monitoring page](https://code.claude.com/docs/en/monitoring-usage#api-refusal-event).
+
+## [13.3.5] - 2026-12-15
+
+### Fixed
+
+- observability: the skill reads its context files by path instead of searching the plugin directory, and its context table names the section on guardrails `cli-flag-verify` catches and when that check runs.
+
+## [13.3.4] - 2026-12-14
+
+### Removed
+
+- **`observability`:** the rate-limit velocity section and severity rules in the report format. No action computes them.
+
+## [13.3.3] - 2026-12-14
+
+### Changed
+
+- The shared docs lookup (`fetch-docs.sh`, `docs-cache.sh` and its procedure, where this plugin carries them) honors `Retry-After`. A page answered with HTTP 429, or 503 with `Retry-After`, is asked again at most 3 times: after the time the header gives, in seconds or as an HTTP date, or after a short jittered backoff when the header is missing or unreadable. A page whose `Retry-After` is over 60 seconds is not asked again in that run. `--max-retry-wait <seconds>` bounds the waits of a whole run. The manifest record of each page adds `retry_after`, the raw header, and `retry_wait_seconds`, the total seconds waited.
+- The docs check of `/harness-ops:inventory` waits at most 60 seconds for a rate limit in each page read, inside its 300-second limit.
+
+## [13.3.2] - 2026-12-14
+
+### Fixed
+
+- **`behavior-probes`: the `rule-matching` summary names where the absolute operand sits.** It now says the `git diff --no-index` pair covers an absolute operand outside the cwd, in an added working directory, matching the cases. It said "outside the session's directory", which read as if a path outside every working directory was covered.
+
+## [13.3.1] - 2026-12-14
+
+### Fixed
+
+- **A `gh` call whose `--repo` is a URL waits for the right cool-down.** The shared gh seam (`gh-reads.sh`) read the host of `https://github.com/<owner>/<repo>` as `https:`, so it checked a cool-down file that never exists and sent the call while github.com's rate-limit cool-down was active. It now reads the URL's host, and drops a leading `www.` from a URL or a `HOST/OWNER/REPO` value, as gh does.
+
+## [13.3.0] - 2026-12-14
+
+### Added
+
+- **Behavior-probe cases for permission-rule matching.** A new `rule-matching` area holds paired cases for whole-line matching on a piped line, matching inside a quoted argument, an allow rule against a read outside the working directories, a `$(cat f)` argument, `Read()` denies over `git diff --no-index` and `diff -u` operands (including an absolute `git diff --no-index` operand outside the cwd, in an added working directory, under a `//**/` rule), `Agent(model:*haiku*)` against an alias and a full id, `Read(//**/...)` inside a dot-directory and with a space, and Bash case-sensitivity of a `-r` deny rule. Two `hooks` cases check whether SubagentStart context reaches Agent-tool subagents and Workflow agents. A `transcript-grep` case's optional `requires` lists regexes some transcript line must match, else the case reads `inconclusive`; the Workflow case uses it so a run that ends before a completion notification with an inline result from a finished agent arrives is never read as a fail. They run dry by default; no live run is recorded yet.
+
+### Changed
+
+- **`lanes`: the lane scripts reach GitHub through the shared gh seam.** `telemetry-upsert.sh`, `lane-launcher.sh`, `restart-consumer.sh` and `machine-behavior.sh` source `lib/gh.sh`, so outside CI every gh call is written to the call log and held while the machine-wide rate-limit cool-down is active (exit 75, gh not called). A held call fails the way a failed gh read already fails in that script: the upsert and the restart consumer stop before writing, the launcher refuses the cloud session, and the machine-behavior report shows the gh identity as unavailable.
+
+### Fixed
+
+- **`audit-performance`: the escape-hatch line says `--subprocess-timeout` governs the spawn baseline only**, matching the script's help text; the `claude --version` and `ps` probes keep their own limit.
+
+## [13.2.15] - 2026-12-14
+
+### Changed
+
+- **`audit-install-state`, `audit-skill-visibility`, `changelog`, `known-issues`: `native_suggestions` resolves through a numbered list of layers**, stopping at the first one set; an invalid value at that layer is named and resolves `on`.
+
+- `changelog` `diff` and `apply` delegate exploring and research to subagents only when a range has independent release or feature clusters large enough to repay a subagent's start-up reading, and otherwise work them in the session, in place of one explorer per fifty-item release cluster and one researcher per feature cluster. The citation rule and the level-gated local verifier are unchanged.
+
+- **Fewer, sharper eval cases.** Removes 1 eval case that repeated another case's contract, ran a design experiment, or could not tell a working skill from a broken one ([what a case must earn](../../docs/review/evals.md#what-a-case-must-earn)).
+
+### Fixed
+
+- **`changelog`, `known-issues`: an action word in the free-text argument is read as text.** The unfinished sentence about bare words now ends: read it as the range or text (`changelog`) or the action's subject (`known-issues`), like any word.
+
+- **A probe killed at its timeout reads `inconclusive`.** The live runner records the timeout in the saved stream, so the run and a later `rejudge` both report it as inconclusive instead of judging the cut-short output, where a `transcript-grep` case read `fail`.
+
 ## [13.2.14] - 2026-12-13
 
 ### Fixed

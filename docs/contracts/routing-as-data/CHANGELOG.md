@@ -4,6 +4,13 @@ Notable changes to the routing-as-data contract (SemVer). Changing a required ro
 rule, the team-file operations or the degradation rule is a major bump; additive guidance is a minor
 bump; docs-only clarification is a patch.
 
+## [3.0.0] - 2026-12-13
+
+- Detection, breaking: a qualified `detect` also counts as installed through an id the detector's
+  `vendorCopies` map lists for it, and a plugin of the same name from another marketplace is
+  reported in `uncertain` even when the detecting plugin's own marketplace resolves.
+- Plugin-own fields: `user-interface` adds `stack`.
+
 ## [2.0.1] - 2026-11-11
 
 - The metadata-precedence pointer no longer carries an as-of date or recheck trigger, per the

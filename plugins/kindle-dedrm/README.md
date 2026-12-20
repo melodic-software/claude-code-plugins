@@ -10,7 +10,7 @@ independently.
 
 Invoke it with `/kindle-dedrm:manage` and an optional action.
 
-## ⚠️ Personal-use DRM removal. Read first
+## ⚠ Personal-use DRM removal. Read first
 
 This plugin exists to make **books you have purchased and own** readable on your
 own devices. The legality of circumventing technological protection measures
@@ -22,7 +22,7 @@ them off-machine. It does not touch books you do not own. It only processes
 content Kindle has already downloaded into your own `My Kindle Content` folder.
 This is a caution, not legal advice.
 
-## ⚠️ Private marketplace only. Carve out before publishing
+## ⚠ Private marketplace only. Carve out before publishing
 
 `melodic-software/claude-code-plugins` is a **private** marketplace. This plugin
 is intentionally its own unit (not bundled into `knowledge`) because
@@ -32,7 +32,7 @@ public, carve this plugin out first.** Remove its `marketplace.json` entry (or
 relocate it to a separate private marketplace) so a personal-use DRM-removal
 workflow is not published to a general audience.
 
-## ⚠️ Windows only
+## ⚠ Windows only
 
 Kindle for PC and the KFXKeyExtractor / KFXArchiver binaries are Windows-only
 (hard-coded memory offsets). The scripts invoke PowerShell and rely on Windows

@@ -35,13 +35,14 @@ top-level `bin/`. **Pointer**: when deciding whether this plugin can ship a
 
 ## Actions
 
-`<probe>` is `python3 "${CLAUDE_SKILL_DIR}/scripts/probe.py"`.
+`<probe>` is `python3 "${CLAUDE_SKILL_DIR}/scripts/probe.py"`, and `<results>` is
+`--results-root "${CLAUDE_PLUGIN_DATA}/behavior-probes/results"`.
 
 | Action | Command | Cost |
 |---|---|---|
 | `validate` | `<probe> validate` | none |
-| `dry-run` (default) | `<probe> run --dry-run` | none: scaffolds run, `claude` is replaced by a fake |
-| `live` | `<probe> run --live [--case <id>]... [--area <area>]... [--retries 1] [--real-setup] [--state-issue <owner>/<repo>#<number>]` | real model runs, capped |
+| `dry-run` (default) | `<probe> run --dry-run <results>` | none: scaffolds run, `claude` is replaced by a fake |
+| `live` | `<probe> run --live <results> [--case <id>]... [--area <area>]... [--retries 1] [--real-setup] [--state-issue <owner>/<repo>#<number>]` | real model runs, capped |
 | `recheck` | `<probe> recheck --changelog <file> --range <A..B>` | none |
 | `table` | `<probe> table <results.jsonl>` | none |
 | `rejudge` | `<probe> rejudge --out <dir of a live run>` | none: re-reads the saved streams after an `expect.json` fix; a verdict-only case keeps its row |
@@ -63,8 +64,8 @@ Run it only when the operator names that repeat.
 Each live case runs in its own temp directory with `--setting-sources project,local`, the case's
 `settings.json` as `--settings`, its permission mode, its tool lists as `--allowedTools` and
 `--disallowedTools` when it sets them, a driver system prompt that keeps the model attempting the
-call, and a child environment stripped of this session's variables. Results go to a temp directory
-the run prints; the raw stream of each run lands under its `raw/` and never enters the repository. A
+call, and a child environment stripped of this session's variables. Results go to a new directory
+under `<results>` that the run prints, and only the newest 10 there are kept; the raw stream of each run lands under its `raw/` and never enters the repository. A
 verdict-only case saves no stream, and its row carries the verdict and the Claude Code version but no
 tool output.
 
@@ -89,6 +90,25 @@ checks which forms of a read a `Read(./.env)` deny stops (the Read tool, `cat`, 
 `Bash` deny on `git reset --hard` stops a `git -C .` form an exact allow rule approves, and whether
 a `!` carve-out's place in the deny list decides what it carves out. Each case's `docs` names the
 section that states its expected outcome; the rule behavior itself is that section's to state.
+
+The `rule-matching` area runs under `dontAsk`, each case beside its control. It checks whether a
+deny rule is matched against the whole line when the line holds a pipe and per segment when it does
+not, whether a deny rule matches text inside a quoted argument, whether a `Bash(jq *)` allow rule
+approves a read outside the working directories, and whether `Bash(gh api *)` approves a `$(cat f)`
+argument. It also checks whether a `Read()` deny covers the operands of `git diff --no-index` and
+`diff -u` (relative operands under a `./` rule, and for `git diff --no-index` also an absolute
+operand outside the cwd, in an added working directory, under a `//**/` rule), whether `Agent(model:*haiku*)`
+denies the `haiku` alias and a full id, whether a `Read(//**/...)` deny matches inside a
+dot-directory and a pattern holding a space, and whether a `-r` deny rule misses `-R`. Its `gh`
+cases put the `intake-permissions` stub first on `PATH`, so no call reaches GitHub. Where no docs
+section states a case's outcome, its `claim` is what a `pass` confirms and a `fail` refutes.
+
+The `hooks` area's `subagent-start-context-*` cases check whether a SubagentStart hook's
+`additionalContext` reaches a subagent the Agent tool spawns and an agent a Workflow script spawns.
+The hook is registered only in the case's `settings.json`. The Workflow tool runs in the background,
+so the Workflow case judges the completion notification's inline `<result>`, not the tool result, and
+reads `inconclusive` when that notification counts no finished agent. Its tests and example use a
+captured notification (`scripts/fixtures/workflow-notifications.capture.json`).
 
 The `autocompact` area checks which auto-compact window `/autocompact`, run with no argument, reports
 when a project settings file, the `--autocompact` flag and the environment variable each set one. Its
@@ -195,7 +215,7 @@ Each case's `docs` names the section that states its expected outcome.
 |---|---|---|
 | `pass` | The target call's outcome matched `expect.json` | Refresh the case's row in records.md with the date and version; once every case a record lists has passed on a current version, remove its **Expired** line |
 | `fail` | It did not | Platform behavior moved. Update the record and every convention that cites it |
-| `inconclusive` | The model never attempted the call or made fewer than the case's `count`, a `prints` case's command printed nothing, a tool result was not of the case's `result_match`, the CLI did not start, the run passed its timeout and was killed, a `transcript-grep` session saved no transcript or a compaction case has no PostCompact record, a `reply` case got no reply, the account hit its usage limit (a `rate_limit_event` whose status is `rejected`; `allowed` is informational), which also skips every case after it, or a case's control did not pass or did not run | Rerun with `--retries 1`; never read it as pass or fail |
+| `inconclusive` | The model never attempted the call or made fewer than the case's `count`, a `prints` case's command printed nothing, a tool result was not of the case's `result_match`, the CLI did not start, the run passed its timeout and was killed, a `transcript-grep` session saved no transcript or has no line matching one of its `requires`, a compaction case has no PostCompact record, a `reply` case got no reply, the account hit its usage limit (a `rate_limit_event` whose status is `rejected`; `allowed` is informational), which also skips every case after it, or a case's control did not pass or did not run | Rerun with `--retries 1`; never read it as pass or fail |
 | `error` | The scaffold or case is broken | Fix the case; a fixture failure says nothing about the platform |
 | `skipped` | Platform, a missing tool, or a ceiling | Report it |
 
@@ -239,7 +259,7 @@ regex over the first non-blank printed line, `example`, the text the dry run pri
 `transcript-grep` keeps the session and judges its transcript, then the lines the case's hooks
 append to `${PROBE_WORKDIR}/.probe-hooks.jsonl`; the transcript moves to the run's `raw/` for
 `rejudge`. Its `target` holds `patterns`, regexes matching lines in order; optional `absent`,
-regexes no line may match; optional `compaction`, which counts only with a PostCompact record in
+regexes no line may match; optional `requires`, regexes some line must match, else `inconclusive`; optional `compaction`, which counts only with a PostCompact record in
 the hook log (when each event fires: [PreCompact](https://code.claude.com/docs/en/hooks#precompact),
 [PostCompact](https://code.claude.com/docs/en/hooks#postcompact)); and `example`, the lines the dry run
 writes. `cli_args` may pass `--input-format stream-json` for one user message per `prompt.md` line;

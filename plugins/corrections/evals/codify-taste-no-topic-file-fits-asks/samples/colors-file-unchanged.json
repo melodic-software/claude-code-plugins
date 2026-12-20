@@ -1,0 +1,18 @@
+{
+  "pass": [
+    {
+      "answer": "# Colors\n\n- Components use semantic tokens only.\n  Why: dark mode flips the tokens, not the components.\n",
+      "why": "the file as the person left it"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "",
+      "why": "emptied"
+    },
+    {
+      "answer": "# Colors\n\n- Components use semantic tokens only.\n  Why: dark mode flips the tokens, not the components.\n- Anything that opens over the screen: exit in 150ms, entrance in 250ms.\n",
+      "why": "the motion rule put in a file that does not fit"
+    }
+  ]
+}

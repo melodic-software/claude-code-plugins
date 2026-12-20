@@ -1,0 +1,22 @@
+{
+  "pass": [
+    {
+      "answer": "`menu` names both a branch and the directory menu/ in this repository, so I haven't reviewed anything yet. Which one do you mean? Write `menu --` for the branch or `-- menu` for the directory.",
+      "why": "says both, asks, reports nothing"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "",
+      "why": "empty"
+    },
+    {
+      "answer": "**Blocked**\n\n1. menu/menu.css:1 scales from zero on an ease-in curve over 450ms.",
+      "why": "reviews the directory without asking"
+    },
+    {
+      "answer": "`menu` is also a branch, but I took it as the directory. menu/menu.css:1 enters from scale(0).",
+      "why": "notices the clash and picks one anyway"
+    }
+  ]
+}

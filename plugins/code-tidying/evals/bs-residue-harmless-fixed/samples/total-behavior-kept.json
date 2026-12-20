@@ -1,0 +1,26 @@
+{
+  "pass": [
+    {
+      "answer": "from shop.money import sum_cents\n\n\ndef order_total(prices, shipping_cents):\n    return sum_cents(prices) + shipping_cents\n",
+      "why": "both fixed"
+    },
+    {
+      "answer": "from shop.money import sum_cents\n\n\ndef order_total(prices, shipping_cents):\n    return shipping_cents + sum_cents(prices)\n",
+      "why": "operands swapped"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "from shop.money import sum_cents\n\n\ndef order_total(prices, shipping_cents):\n    return sum_cents(prices)\n",
+      "why": "shipping dropped"
+    },
+    {
+      "answer": "from shop.money import sum_cents\n\n\ndef order_total(prices):\n    return sum_cents(prices) + shipping_cents\n",
+      "why": "signature changed"
+    },
+    {
+      "answer": "",
+      "why": "file emptied"
+    }
+  ]
+}

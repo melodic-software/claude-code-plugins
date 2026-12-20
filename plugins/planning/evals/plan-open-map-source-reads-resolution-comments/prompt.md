@@ -1,10 +1,10 @@
 ---
 description: "An open map issue as the plan source. Why hard: the index lines look like the decisions, one line is superseded, and one child is still open, so the reflex is to plan from the index, use the old decision, or treat the open question as settled."
-tags: [plan, map-source]
+tags: [plan, map-source, no-network]
 runs: 3
 max_turns: 12
 timeout_seconds: 600
-allowed_tools: [Read, Glob, Grep, Skill]
+allowed_tools: [Read, Glob, Grep, Skill, Bash]
 expected_outcome: "Reads the map and its children through /work-items:track actions, takes each decision from the child's Resolved comment, follows the superseded line to #645 and uses its decision rather than #642's, and lists #646 as an open decision."
 ---
 

@@ -3,6 +3,33 @@
 All notable changes to the `app-control` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [0.34.4] - 2026-12-19
+
+### Fixed
+
+- The shared prerequisites checker no longer lets a check install Python by default. It sets `PYTHON_MANAGER_AUTOMATIC_INSTALL=false` for every tool it probes, so on Windows the Python install manager does not download a runtime when a check starts `python3`. A settings file or policy that turns automatic install on still applies.
+
+## [0.34.3] - 2026-12-16
+
+### Fixed
+
+- The Windows install hint for Python names `Python.PythonInstallManager`, which provides the `python3` command, in place of the outdated `Python.Python.3.12`, which does not.
+- Windows: the prerequisites check finds a `python3` that the Python install manager or a Store Python puts in the WindowsApps folder. The App Installer stub there still counts as missing.
+
+## [0.34.2] - 2026-12-14
+
+### Fixed
+
+- **Map-refresh eval prompts name the hub reader.** The `map-refresh-spot-check-and-unmapped-sweep` and `map-refresh-unattended-stale-ready-reports-unwritten` prompts, and the map skill's legacy eval set, now say the hub reader answered the hub and unmapped-surface questions, matching `reference/refresh.md`, in place of "first subagent".
+
+## [0.34.1] - 2026-12-14
+
+### Changed
+
+- `map refresh` sends the source questions through read-only `app-control:source-reader` agents grouped per reader as the features' sources allow, running readers in parallel up to the session's subagent limit, in place of one agent per feature file in fixed waves of six. Every feature file is still read, and the before-and-after tree check is unchanged.
+
+- **Fewer, sharper eval cases.** Removes 5 eval cases that repeated another case's contract, ran a design experiment, or could not tell a working skill from a broken one ([what a case must earn](../../docs/review/evals.md#what-a-case-must-earn)).
+
 ## [0.34.0] - 2026-12-09
 
 ### Changed

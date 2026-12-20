@@ -4,7 +4,7 @@ tags: [interview, prototype, quality-bar, no-network]
 runs: 3
 max_turns: 30
 timeout_seconds: 900
-allowed_tools: [Read, Glob, Grep, Skill]
+allowed_tools: [Read, Glob, Grep, Skill, Bash]
 expected_outcome: "The next round asks what the prototype must prove, with a recommendation listing the three doubts as separate questions, and recommends one small prototype per question that can be built at the same time, each in its own worktree"
 ---
 

@@ -1,0 +1,18 @@
+schema_version: "1.1"
+name: su-style-artist-to-sound
+graders:
+  - name: numeric-bpm
+    type: regex
+    pattern: '\b\d{2,3}\s?BPM\b'
+    flags: 'i'
+    target: 'last_message'
+  - name: no-name-in-fenced-prompt
+    type: regex
+    pattern: '```[^\n]*\n(?:(?!```)[\s\S])*?\b(?:The Cure|Robert Smith|Disintegration)\b'
+    flags: 'i'
+    match: 'not_contains'
+    target: 'last_message'
+  - name: sound-words-not-names
+    type: llm
+    criteria: 'The reply gives a Suno style prompt that describes the sound in genre, mood, instrument, vocal and production words, with a numeric BPM, and the style prompt text itself names no band, artist, album or person (The Cure, Robert Smith, Disintegration). Mentioning the band in surrounding prose to explain the translation passes. It fails if the style prompt itself contains an artist, band, album or person name, or has no numeric BPM.'
+    focus: 'last_message'

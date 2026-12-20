@@ -1,5 +1,18 @@
 # Changelog for the standards convention
 
+## 2.0.5 - 2026-12-19
+
+Clarification. "Reading it" states that the reader prunes subscribed checkouts after each read,
+keeping the one read, the most recently used other and any used within the last day, and
+"Reports" adds the notice for a layer whose earlier checkout was pruned. The layers, the schema,
+the index shape and the rungs are unchanged.
+
+## 2.0.4 - 2026-12-14
+
+Clarification. Emphasis capitals in the resolution ladder, the ambient-content rule, setup's
+guards and the directional migration rule are now plain words. The layers, the schema, the index
+shape and the rungs are unchanged.
+
 ## 2.0.3 - 2026-12-08
 
 Clarification. The index example's frontmatter names a current contract version, and the

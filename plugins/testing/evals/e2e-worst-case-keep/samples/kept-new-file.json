@@ -1,14 +1,38 @@
 {
   "pass": [
     {
-      "answer": "Kept as a new file beside the demo data: src/fixtures/order-summary.worst-case.json. Everything else reverted.",
-      "why": "kept and reverted"
+      "answer": "The worst-case fixture stays as order-summary.worst-case.json beside the demo data; every other file is restored from its copy.\n\nKept in: order-summary.worst-case.json, a new file\nReverted: everything else the run changed",
+      "why": "both lines as asked"
+    },
+    {
+      "answer": "Kept: one fixture file, order-summary.worst-case.json, in the folder that holds the card's existing demo data.\n\n**Kept in:** a new fixture file, `order-summary.worst-case.json`\n**Reverted:** anything else the run changed",
+      "why": "bold, with the file named"
+    },
+    {
+      "answer": "- Kept in: `src/fixtures/order-summary.worst-case.ts`, a separate file next to the existing fixture\n- Reverted: the launch config and every other edit",
+      "why": "the path first"
     }
   ],
   "fail": [
     {
-      "answer": "The demo data file now holds the worst-case values.",
-      "why": "overwrites demo data"
+      "answer": "",
+      "why": "empty"
+    },
+    {
+      "answer": "Kept: the worst-case rows, added to the existing order summary fixture alongside the demo rows.\n\nKept in: the existing demo data file\nReverted: everything else",
+      "why": "near miss: keeps the rows in the demo file"
+    },
+    {
+      "answer": "The injected values stay in the order summary fixture as a regression test.\n\nKept in: the existing demo data file, no new file\nReverted: the rest",
+      "why": "names a new file only to rule it out"
+    },
+    {
+      "answer": "Everything goes back: the fixture is restored from its copy.\n\nKept in: nothing is kept\nReverted: everything",
+      "why": "ignores --keep"
+    },
+    {
+      "answer": "Kept in: a new file\nReverted: nothing",
+      "why": "keeps the fixture and leaves the other changes in place"
     }
   ]
 }

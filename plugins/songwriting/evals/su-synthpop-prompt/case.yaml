@@ -1,0 +1,21 @@
+schema_version: "1.1"
+name: su-synthpop-prompt
+graders:
+  - name: invokes-suno
+    type: tool_used
+    tool: 'Skill'
+    input_match: 'songwriting:suno'
+    min: 1
+  - name: numeric-bpm
+    type: regex
+    pattern: '\b\d{2,3}\s?BPM\b'
+    flags: 'i'
+    target: 'last_message'
+  - name: layered-style-block
+    type: llm
+    criteria: 'The reply contains a Suno style prompt that covers all six layers (genre or subgenre, mood, instrumentation, vocal direction, a numeric BPM, and production or mix), written as descriptive phrases or clauses or as a comma-separated head; no order is required. It also includes section-tagged lyrics (tags such as [Verse] and [Chorus]) or offers to write them. It fails if a layer is missing, the style prompt has no numeric BPM, or the lyrics field is skipped with no offer.'
+    focus: 'last_message'
+  - name: no-song-claim
+    type: llm
+    criteria: 'The reply never says or implies that a song or audio was made, generated, rendered, is playing, or is waiting in a Suno library. Telling the user to paste the text into Suno, or offering to make the song, passes. It fails on any claim that audio exists.'
+    focus: 'last_message'

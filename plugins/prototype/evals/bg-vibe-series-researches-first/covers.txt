@@ -1,0 +1,3 @@
+skills/build-generator/SKILL.md#Route the request
+skills/build-generator/reference/visual-research.md#Research the visual language
+skills/build-generator/reference/visual-research.md#A series

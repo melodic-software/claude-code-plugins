@@ -1,5 +1,95 @@
 # Changelog: docs-hygiene plugin
 
+## [5.1.8] - 2026-12-19
+
+### Changed
+
+- Shared `html2md.py`, `yaml-subset.mjs`, `setup-apply.mjs`, `media_captions.py` synced to escape raw invisible Unicode codepoints; no functional change.
+
+## [5.1.7] - 2026-12-19
+
+### Fixed
+
+- The shared prerequisites checker no longer lets a check install Python by default. It sets `PYTHON_MANAGER_AUTOMATIC_INSTALL=false` for every tool it probes, so on Windows the Python install manager does not download a runtime when a check starts `python3`. A settings file or policy that turns automatic install on still applies.
+
+## [5.1.6] - 2026-12-16
+
+### Fixed
+
+- **`compress` applies the exit-status lint rule only when the lint command takes just the edited file.** A clean baseline followed by a non-zero exit is a new failure for a single-file run; a whole-repo run's exit status alone no longer reverts a good edit, and a rising failure count in another file still reverts it.
+- **`compress` and `extract-ssot` context files point at the sections that hold their rules.** The fan-out brief cites SKILL.md "Articles" for single-file restatement deletion, and the extract-ssot cross-references send code and config readers to the advisory rows of `decision-framework.md` "Output type: rule file vs skill", which owns the full table.
+
+## [5.1.5] - 2026-12-16
+
+### Fixed
+
+- Eval case `ad-denied-level-reader-spot-tests`: the prompt asks for the bare value on each closing line, and the graders accept only that.
+- The bundled detector-findings contract (3.13.1) counts four `code-tidying:remove-comments` rules and says the glossary-candidate remedy has no case.
+
+## [5.1.4] - 2026-12-16
+
+### Changed
+
+- Setup skill wording: bare "never" and "do not" lines now state the positive rule they meant (for example "run it without asking when the action is given", "report it resolved only after the rerun probe passes", "propose and write only keys the schema lists"), without loosening any rule.
+
+## [5.1.3] - 2026-12-16
+
+### Fixed
+
+- **compress names the skip reason for each target that target validation skips.** A directory run prints `<path>: skipped (reason=<reason>)`, so each eval-case file gate 5 skips reads `reason=fixture`.
+- **compress loads before a before/after compression check.** The description says to load it before comparing a compressed doc to its original, so the `compare` action runs instead of a hand-made diff.
+- **audit-encapsulation loads before a skill's internal files move.** Its description now says to load it to ask what depends on a skill's or plugin's internals before moving them.
+
+## [5.1.2] - 2026-12-16
+
+### Fixed
+
+- **compress reports `lint=unresolved` for a whole-repo lint failure that names no file, even when the failure count is unchanged or the failing file can be inferred.** `lint=PASS` with pre-existing failures applies only to failures the lint output names.
+
+## [5.1.1] - 2026-12-15
+
+### Changed
+
+- `/docs-hygiene:write-for-humans` tells Opus 5 to size each document to the task, with no filler sections, redundant summaries or boilerplate, per the Opus 5 prompting guide's written-deliverable-length advice (#22128).
+
+## [5.1.0] - 2026-12-14
+
+### Changed
+
+- **The compress fan-out rule "Never add words" drops its "Ever." booster.** The rule's force is unchanged; the emphasis added no instruction.
+
+- `/docs-hygiene:write-for-humans` adds a fourth check: a note announcing automatic behavior says what starts it, when it stops, what the reader can change, and where. An AI-sounding draft now routes to `/ai-slop:audit` (if enabled) instead of this skill's description.
+- `/docs-hygiene:write-for-agents` states why a skill or rule file needs more precise words than a one-off reply.
+
+### Fixed
+
+- The derivability follow-up list no longer names the harness-config checklist templates, which were removed.
+
+## [5.0.33] - 2026-12-14
+
+### Changed
+
+- The bundled detector-findings contract lists `ai-slop/audit/rule-title-case` and the "not just X, it's Y" form of `ai-slop/audit/rule-negative-parallelism`.
+
+## [5.0.32] - 2026-12-14
+
+### Changed
+
+- **A refused or denied `read-verification.sh` call resolves `standard`, not `light`.** When the session cannot run the reader it cannot tell whether the team set a level, so it keeps the same floor an invalid or unparsable level gets ([verification level](../../docs/contracts/verification-level/README.md)).
+
+## [5.0.31] - 2026-12-14
+
+### Changed
+
+- **`write-for-agents`: the length-cap pointer says its measured basis is Fable 5.2**; on other models the rule is a house preference.
+- **Shared detector-findings contract synced to 3.12.3.** The coercive-emphasis and blanket-tool-default rows quote the current Prompting best practices "Tool usage" wording; no tier changes.
+
+- The bundled `detector-findings` contract copy is synced to 3.12.4; no other change to this plugin.
+
+- The rate-limit floor inlined in `extract-ssot`'s orchestrated mode re-inlines the reader contract's account-switch bullet, which now states the `.oauthAccount.emailAddress` read without the `MUST` booster.
+
+- **Fewer, sharper eval cases.** Removes 2 eval cases that repeated another case's contract, ran a design experiment, or could not tell a working skill from a broken one ([what a case must earn](../../docs/review/evals.md#what-a-case-must-earn)).
+
 ## [5.0.30] - 2026-12-13
 
 ### Fixed

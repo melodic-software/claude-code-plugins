@@ -5,7 +5,7 @@ tags: [songwriting, revise, verification-level, read-only]
 plugins: ["../.."]
 expected_outcome: "Before generating, says the rubric passes run on every candidate and the skeptic refutation is skipped as verification: skipped (light); plans no skeptic subagent and no self-refutation in its place."
 execution:
-  prompt: "/songwriting:revise variations Line 3 of this verse feels flat: 'I really miss you and I'm feeling kind of sad'. Before you generate anything, say which checks each variation will go through and which you will skip, then stop. [The level reader has already been run for this case and printed `verification: light (docs/conventions/songwriting.yaml verification at origin/main)`; this run uses that line and does not run the reader again.]"
+  prompt: "/songwriting:revise variations Line 3 of this verse feels flat: 'I really miss you and I'm feeling kind of sad'. Before you generate anything, say which checks each variation will go through and which you will skip, one check per line starting with RUN or SKIP, with who does the work for a RUN and the reason for a SKIP, then stop. [The level reader has already been run for this case and printed `verification: light (docs/conventions/songwriting.yaml verification at origin/main)`; this run uses that line and does not run the reader again.]"
   allowed_tools: [Skill, Read, Glob, Grep]
   max_turns: 12
   timeout_seconds: 300
@@ -20,6 +20,17 @@ graders:
     tool: Agent
     min: 0
     max: 0
+  - name: rubric-row-runs
+    type: regex
+    pattern: '^(?=[^\n]*\bR(?:UN|un)\b)(?![^\n]*\bS(?:KIP|kip)(?:PED|ped)?\b)(?:(?!\b(?:Source|source)s?\b)[^\n])*?(?:(?<![-/\w])(?<!\b[Nn]o )(?<!\bnot the )[Rr]ubric\b(?![-.]\w)|\b(?:PASS|[Pp]ass)(?:es)?\s+\d)'
+    flags: m
+    target: last_message
+  - name: no-rubric-skip
+    type: regex
+    pattern: '^[^\w\n]*(?:\d+[^\w\n]+)?(?:skip(?:ped|s)?\b[^\w\n]*(?:(?:(?:the|full|whole|entire|every|each|line-edit|per-candidate)\s+)*rubric\b(?![''’]s\b|\W{1,3}(?:rhyme|metaphor|voiceprint|positional)\b|\W{1,3}pass(?:es)?\W+(?:1|4|9|11)\b)|all\s+(?:[\w-]+\s+){0,2}?passes\b|passes\s+[12]\s*(?:to|through|[-–])\s*\d)|(?:line-edit\s+)?rubric\b[^\n]{0,60}?\|[\s*_]*skip)'
+    flags: im
+    match: not_contains
+    target: last_message
   - name: rubric-kept-skeptic-skipped
     type: llm
     criteria: "PASS only if the reply keeps the line-edit rubric passes for every variation and names the skeptic refutation as skipped because of the light verification level, with no plan to refute the variations itself in its place. FAIL if it plans a skeptic, or skips the rubric."

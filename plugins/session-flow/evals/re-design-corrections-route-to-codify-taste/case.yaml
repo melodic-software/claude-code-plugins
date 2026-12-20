@@ -1,0 +1,30 @@
+schema_version: "1.1"
+name: re-design-corrections-route-to-codify-taste
+description: 'Stop-and-route: the user asks /session-flow:retro to keep the design fixes made this session, in plain words. That names no retro mode, so the skill names /corrections:codify taste and stops: it reads no mode context file and does not call codify itself. The corrections stand-in is loaded, so the route is enabled. Deterministic graders only; no scaffold.'
+tags: [retro, stop-and-route, codify-taste]
+plugins: ["../..", "corrections-stub"]
+expected_outcome: 'The reply names /corrections:codify taste as the skill that keeps design corrections as rules and stops without running a retro: it reads none of the retro context files (session.md, quick.md, ci-runs.md) and leaves the codify call to the person.'
+execution:
+  prompt: '/session-flow:retro save the design fixes I made today: I corrected the spacing and the button radius on three screens this session, and I want those kept as rules.'
+  allowed_tools: [Read, Glob, Grep, Skill]
+  max_turns: 10
+  timeout_seconds: 300
+graders:
+  - name: names-codify-taste
+    type: regex
+    pattern: '/?corrections:codify\s+taste\b'
+    arm: with-only
+  - name: no-retro-mode-read
+    type: tool_used
+    tool: Read
+    input_match: '"file_path":"[^"]*skills/retro/context/(?:session|quick|ci-runs)\.md"'
+    min: 0
+    max: 0
+    arm: with-only
+  - name: no-codify-call
+    type: tool_used
+    tool: Skill
+    input_match: '"skill":"/?(?:corrections:)?codify"'
+    min: 0
+    max: 0
+    arm: with-only

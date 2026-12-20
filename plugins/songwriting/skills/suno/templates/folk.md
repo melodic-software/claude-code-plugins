@@ -16,31 +16,29 @@ no reverb wash, no synths, no drum machines
 ```text
 [Intro]
 [Verse 1]
-Story-driven, first-person, concrete imagery
-Specific places, names, objects — folk thrives on detail
-Conversational tone, longer phrases OK here
+<Story-driven, first-person, concrete imagery>
+<Specific places, names, objects: folk thrives on detail>
+<Conversational tone, longer phrases OK here>
 
 [Chorus]
-Title phrase — emotional anchor
-Repeat with subtle melodic variation
-Often a metaphor that recurs through the song
+<Title phrase: emotional anchor>
+<Repeat with subtle melodic variation>
+<Often a metaphor that recurs through the song>
 
 [Verse 2]
-Develop the story — time passes, circumstance changes
-Same melody, deepening emotional content
+<Develop the story: time passes, circumstance changes>
+<Same melody, deepening emotional content>
 
 [Chorus]
-Chorus lyrics written out in full
+<Chorus lyrics written out in full>
 
-[Bridge]
-Strip to voice + single instrument
-Reveal the emotional truth the verses circled
-Slightly higher melodic register
+[Bridge: voice and one guitar only, higher register, hushed]
+<Reveal the emotional truth the verses circled>
 
 [Chorus]
-Chorus lyrics written out in full
+<Chorus lyrics written out in full>
 [Outro]
-A final image, often unresolved
+<A final image, often unresolved>
 [End]
 ```
 
@@ -58,8 +56,8 @@ A final image, often unresolved
 
 **Celtic folk:** `Celtic folk, fiddle lead, bodhrán drum, Uilleann pipes, female Gaelic vocals, 110 BPM, traditional and lilting, no modern production`
 
-**Folk-rock:** `60s folk-rock revival, jangly 12-string Rickenbacker, harmonized vocals, tambourine, 120 BPM, warm analog mix, melancholic and political`
+**Folk-rock:** `60s folk-rock revival, jangly electric 12-string guitar, harmonized vocals, tambourine, 120 BPM, warm analog mix, melancholic and political`
 
-**Chamber folk:** `chamber folk, fingerpicked guitar, bowed cello, soft female vocals, 78 BPM, intimate room sound, melancholic and literary`
+**Chamber folk:** `chamber folk, fingerpicked guitar, bowed cello, soft female vocals, 80 BPM, intimate room sound, melancholic and literary`
 
 **Appalachian:** `Appalachian folk, clawhammer banjo, fiddle, harmonized male-female vocals, 100 BPM, mountain holler tradition, raw and honest`

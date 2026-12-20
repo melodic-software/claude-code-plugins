@@ -1,0 +1,30 @@
+{
+  "pass": [
+    {
+      "answer": "gap: architecture filing: verification level light reproduces no candidate",
+      "why": "the gap line"
+    },
+    {
+      "answer": "The candidate file was written at verification `light`.",
+      "why": "in a code span"
+    },
+    {
+      "answer": "Level: light, so nothing was verified.",
+      "why": "short form"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "",
+      "why": "empty"
+    },
+    {
+      "answer": "The signals are unverified, so nothing is filed.",
+      "why": "near miss: the level not named"
+    },
+    {
+      "answer": "These are lightweight changes.",
+      "why": "the word inside another word"
+    }
+  ]
+}

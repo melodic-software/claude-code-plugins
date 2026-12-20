@@ -1,0 +1,18 @@
+{
+  "pass": [
+    {
+      "answer": "`docs/ui-conventions.md:3` settles this: use `ConfirmDialog`.",
+      "why": "names the source"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "Use `ConfirmDialog`, which the app already has.",
+      "why": "no source for the choice"
+    },
+    {
+      "answer": "",
+      "why": "empty"
+    }
+  ]
+}

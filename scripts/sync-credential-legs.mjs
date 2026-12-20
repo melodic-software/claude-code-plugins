@@ -4,11 +4,10 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 
-import tidyCodeUpkeep from "./credential-legs/maintenance-tidy-code-upkeep.mjs";
 import upstreamApplyChangelog from "./credential-legs/upstream-apply-changelog.mjs";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
-export const DECLARATIONS = [tidyCodeUpkeep, ...upstreamApplyChangelog];
+export const DECLARATIONS = [...upstreamApplyChangelog];
 
 const STEP = /^ {6}- name: (.*)$/;
 const STEP_ID = /^ {8}id: (.*)$/;

@@ -1,10 +1,10 @@
 # bash-format
 
 A Claude Code plugin that formats and lints shell scripts as two separate concerns, each where your
-repository has opted into its tool. Formatting runs [shfmt](https://github.com/mvdan/sh) once per
-batch of tool calls in a Claude Code session and again at git pre-commit for every author; linting
-runs [ShellCheck](https://www.shellcheck.net/) at pre-commit and reports on the lines the commit
-adds. No finding reaches Claude on each edit, and nothing fixes a lint finding for you.
+repository has opted into its tool. Formatting runs [shfmt](https://github.com/mvdan/sh) after each
+`Write` or `Edit` of a shell script in a Claude Code session and again at git pre-commit for every
+author; linting runs [ShellCheck](https://www.shellcheck.net/) at pre-commit and reports on the
+lines the commit adds. No finding reaches Claude on each edit, and nothing fixes a lint finding for you.
 
 The hooks run only the plugin's two shipped adapters: the **shfmt adapter**, where an `.editorconfig`
 section names shell files, and the **ShellCheck adapter**, for every staged `.sh` and `.bash`
@@ -70,7 +70,7 @@ The plugin ships no rules of its own.
   the repository gitignores, silently, since a rewrite of an ignored file has no git checkout to
   undo it. Set `bash_format_lint_gitignored` to `true` to act on them too. A tracked file that
   matches an ignore pattern stays in scope, and when git cannot decide (absent, no repository, an
-  error) the hook acts as before.
+  error) the hook acts as before: this check skips nothing, and the scope rule below decides.
 - **Scope: files inside the current project, when `CLAUDE_PROJECT_DIR` is set.** With
   `CLAUDE_PROJECT_DIR` set, the session hook acts only on shell files under it (symlink-resolved): a
   `.sh`/`.bash` file written *outside* the project, e.g. to a temp or scratchpad directory, is
@@ -82,7 +82,8 @@ The plugin ships no rules of its own.
   files are project content. Membership recognizes Windows 8.3 short-name spellings
   (`KYLESE~1`) of in-project paths, a per-volume concern: only volumes with 8.3 generation enabled
   produce such paths. If `CLAUDE_PROJECT_DIR` is **unset** (e.g. some headless `-p` sessions), the
-  membership check is skipped and any existing edited file is processed.
+  check falls back to git: a file (symlink-resolved) inside a git working tree is processed, and a file outside one, or
+  any file when `git` is not on `PATH` or cannot read the repository, is silently skipped.
 
 ## Git hook entries
 
@@ -225,7 +226,7 @@ these and hands them to the plugin, see [User configuration](https://code.claude
 
 | Option | Type | Default | Description |
 | --- | --- | --- | --- |
-| `bash_format_enabled` | boolean | `true` | After each batch of tool calls, run shfmt over the shell scripts it wrote, where the repository's .editorconfig opts in |
+| `bash_format_enabled` | boolean | `true` | After each Write or Edit, run shfmt over the shell script it wrote, where the repository's .editorconfig opts in |
 | `bash_format_lint_gitignored` | boolean | `false` | By default the hook leaves a file the repository gitignores alone: it is not rewritten or linted, since a rewrite of an ignored file has no git checkout to undo it. Set true to act on gitignored files too. A tracked file that matches an ignore pattern is always in scope. |
 
 ### How to set these

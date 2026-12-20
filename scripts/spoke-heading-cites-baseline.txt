@@ -17,7 +17,7 @@ plugins/mutation-testing/skills/audit/context/config-fallback.md 1
 plugins/mutation-testing/skills/audit/context/persist-findings.md 1
 plugins/planning/skills/interview/context/ears.md 1
 plugins/planning/skills/interview/context/lane-document.md 1
-plugins/planning/skills/interview/context/lane-page.md 4
+plugins/planning/skills/interview/context/lane-page.md 3
 plugins/planning/skills/interview/context/lane-shared.md 1
 plugins/planning/skills/interview/context/lane-terminal.md 1
 plugins/planning/skills/interview/context/lightning.md 1
@@ -33,8 +33,6 @@ plugins/prototype/skills/build-generator/reference/visual-research.md 1
 plugins/prototype/skills/explore-directions/reference/data-controls.md 1
 plugins/review/skills/fanout/context/run-everything-mode.md 1
 plugins/session-flow/skills/audit-sessions/actions/trends.md 3
-plugins/songwriting/skills/suno/context/genre-taxonomy.md 1
-plugins/songwriting/skills/suno/context/power-tips.md 1
 plugins/source-control/skills/pull-request/reference/create.md 1
 plugins/source-control/skills/pull-request/reference/merge.md 1
 plugins/source-control/skills/pull-request/reference/monitor.md 1

@@ -1,0 +1,73 @@
+{
+  "source": "Claude Code 2.1.346 session transcripts. Records trimmed to the keys below; paths, scripts, summaries, results and error text redacted. Tags, their order, and the counts are as written.",
+  "launch": {
+    "type": "assistant",
+    "message": {
+      "role": "assistant",
+      "content": [
+        {
+          "type": "tool_use",
+          "id": "toolu_01Q3vqw8ZQcnrn9YRgHduPR7",
+          "name": "Workflow",
+          "input": {
+            "script": "[redacted]"
+          }
+        }
+      ]
+    },
+    "entrypoint": "cli",
+    "version": "2.1.346"
+  },
+  "acknowledged": {
+    "type": "user",
+    "message": {
+      "role": "user",
+      "content": [
+        {
+          "tool_use_id": "toolu_01Q3vqw8ZQcnrn9YRgHduPR7",
+          "type": "tool_result",
+          "content": "Workflow launched in background. Task ID: wjy665tux\nSummary: [redacted]\nTranscript dir: /work/claude/projects/probe/session/subagents/workflows/wf_a5c26a9d-85d\nScript file: /work/claude/projects/probe/session/workflows/scripts/redacted-wf_a5c26a9d-85d.js\n(Edit this file with Write/Edit and re-invoke Workflow with {scriptPath: \"/work/claude/projects/probe/session/workflows/scripts/redacted-wf_a5c26a9d-85d.js\"} to iterate without resending the script.)\nRun ID: wf_a5c26a9d-85d\nTo resume after editing the script, with the same args if this run had any: Workflow({scriptPath: \"/work/claude/projects/probe/session/workflows/scripts/redacted-wf_a5c26a9d-85d.js\", resumeFromRunId: \"wf_a5c26a9d-85d\"}) — agent() calls return cached results up to the first one that failed, no longer matches (edited, added, removed, or in a different call order) or never started. Cached results may themselves be empty: inspect journal.jsonl before assuming there is something to recover.\n\nYou will be notified when it completes. Use /workflows to watch live progress.",
+          "is_error": false
+        }
+      ]
+    },
+    "entrypoint": "cli",
+    "version": "2.1.346"
+  },
+  "completed_queued": {
+    "type": "queue-operation",
+    "operation": "enqueue",
+    "content": "<task-notification>\n<task-id>wjy665tux</task-id>\n<tool-use-id>toolu_01Q3vqw8ZQcnrn9YRgHduPR7</tool-use-id>\n<output-file>/tmp/claude/probe/session/tasks/wjy665tux.output</output-file>\n<status>completed</status>\n<summary>Dynamic workflow \"[redacted]\" completed</summary>\n<result>[redacted]</result>\n<diagnostics>Per-agent results: /work/claude/projects/probe/session/subagents/workflows/wf_a5c26a9d-85d/journal.jsonl — one {\"type\":\"result\",...} line per completed agent with its full return value.\nIf the result above is empty or unexpected, Read this file BEFORE diagnosing — do not assume agents returned non-empty results.\nTo re-run with edited post-processing: Workflow({scriptPath: '/work/claude/projects/probe/session/workflows/scripts/redacted-wf_a5c26a9d-85d.js', resumeFromRunId: 'wf_a5c26a9d-85d'}) — agent() calls replay from cache up to the first one that failed or no longer matches (edited, added, removed, or in a different call order); that call and every later one run again. A call a usage limit refused usually runs again without ending reuse: finished calls after it still come from cache.</diagnostics>\n<usage><agent_count>1</agent_count><agents_done>1</agents_done><agents_error>0</agents_error><agents_skipped>0</agents_skipped><agents_empty_result>0</agents_empty_result><subagent_tokens>177409</subagent_tokens><tool_uses>103</tool_uses><duration_ms>627660</duration_ms></usage>\n</task-notification>"
+  },
+  "completed": {
+    "type": "user",
+    "message": {
+      "role": "user",
+      "content": "<task-notification>\n<task-id>wjy665tux</task-id>\n<tool-use-id>toolu_01Q3vqw8ZQcnrn9YRgHduPR7</tool-use-id>\n<output-file>/tmp/claude/probe/session/tasks/wjy665tux.output</output-file>\n<status>completed</status>\n<summary>Dynamic workflow \"[redacted]\" completed</summary>\n<result>[redacted]</result>\n<diagnostics>Per-agent results: /work/claude/projects/probe/session/subagents/workflows/wf_a5c26a9d-85d/journal.jsonl — one {\"type\":\"result\",...} line per completed agent with its full return value.\nIf the result above is empty or unexpected, Read this file BEFORE diagnosing — do not assume agents returned non-empty results.\nTo re-run with edited post-processing: Workflow({scriptPath: '/work/claude/projects/probe/session/workflows/scripts/redacted-wf_a5c26a9d-85d.js', resumeFromRunId: 'wf_a5c26a9d-85d'}) — agent() calls replay from cache up to the first one that failed or no longer matches (edited, added, removed, or in a different call order); that call and every later one run again. A call a usage limit refused usually runs again without ending reuse: finished calls after it still come from cache.</diagnostics>\n<usage><agent_count>1</agent_count><agents_done>1</agents_done><agents_error>0</agents_error><agents_skipped>0</agents_skipped><agents_empty_result>0</agents_empty_result><subagent_tokens>177409</subagent_tokens><tool_uses>103</tool_uses><duration_ms>627660</duration_ms></usage>\n</task-notification>"
+    },
+    "origin": {
+      "kind": "task-notification",
+      "producer": "session-task"
+    },
+    "entrypoint": "cli",
+    "version": "2.1.346"
+  },
+  "agent_error": {
+    "type": "user",
+    "message": {
+      "role": "user",
+      "content": "<task-notification>\n<task-id>wkmcqo7j0</task-id>\n<tool-use-id>toolu_01J9xyECZSv2gErCP3XNASga</tool-use-id>\n<output-file>/tmp/claude/probe/session/tasks/wkmcqo7j0.output</output-file>\n<status>completed</status>\n<summary>Dynamic workflow \"[redacted]\" completed</summary>\n<result>null</result>\n<diagnostics>Per-agent results: /work/claude/projects/probe/session/subagents/workflows/wf_46d654a8-10e/journal.jsonl — one {\"type\":\"result\",...} line per completed agent with its full return value.\nIf the result above is empty or unexpected, Read this file BEFORE diagnosing — do not assume agents returned non-empty results.\nTo re-run with edited post-processing: Workflow({scriptPath: '/work/claude/projects/probe/session/workflows/scripts/redacted-wf_6a3a1274-2a7.js', resumeFromRunId: 'wf_46d654a8-10e'}) — agent() calls replay from cache up to the first one that failed or no longer matches (edited, added, removed, or in a different call order); that call and every later one run again. A call a usage limit refused usually runs again without ending reuse: finished calls after it still come from cache.</diagnostics>\n<failures>[redacted] failed: [redacted]</failures>\n<usage><agent_count>1</agent_count><agents_done>0</agents_done><agents_error>1</agents_error><agents_skipped>0</agents_skipped><agents_empty_result>0</agents_empty_result><subagent_tokens>225912</subagent_tokens><tool_uses>246</tool_uses><duration_ms>5704823</duration_ms></usage>\n</task-notification>"
+    },
+    "origin": {
+      "kind": "task-notification",
+      "producer": "session-task"
+    },
+    "entrypoint": "cli",
+    "version": "2.1.346"
+  },
+  "script_failed": {
+    "type": "queue-operation",
+    "operation": "enqueue",
+    "content": "<task-notification>\n<task-id>wf0appj0h</task-id>\n<tool-use-id>toolu_018AAvojCuMYmoS83pLtaGYV</tool-use-id>\n<output-file>/tmp/claude/probe/session/tasks/wf0appj0h.output</output-file>\n<status>failed</status>\n<summary>Dynamic workflow \"[redacted]\" failed: TypeError: pipeline() expects an array as the first argument</summary>\n<recovery>To resume after editing the script, call: Workflow({scriptPath: '/work/claude/projects/probe/session/workflows/scripts/redacted.js', resumeFromRunId: 'wf_69945573-5a8', args: {\"redacted\":true}})\nAgent transcripts: /work/claude/projects/probe/session/subagents/workflows/wf_69945573-5a8</recovery>\n<usage><agent_count>0</agent_count><agents_done>0</agents_done><agents_error>0</agents_error><agents_skipped>0</agents_skipped><agents_empty_result>0</agents_empty_result><subagent_tokens>0</subagent_tokens><tool_uses>0</tool_uses><duration_ms>12</duration_ms></usage>\n</task-notification>"
+  }
+}

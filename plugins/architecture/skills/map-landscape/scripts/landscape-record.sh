@@ -4,8 +4,8 @@ set -uo pipefail
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 FACTS="$SCRIPT_DIR/portfolio-facts.sh"
 EDGES="$SCRIPT_DIR/reference-edges.sh"
-# shellcheck source=../../../lib/record-layout.sh
-source "$SCRIPT_DIR/../../../lib/record-layout.sh"
+# shellcheck source=plugins/architecture/lib/record-layout.sh
+source "${SCRIPT_DIR%/*/*/*}/lib/record-layout.sh"
 
 usage() {
   cat <<'EOF'
@@ -163,7 +163,7 @@ function unquote(v) {
   return v
 }
 AWK
-SPLIT_AWK="$(<"$SCRIPT_DIR/../../../lib/split-object.awk")"$'\n'"$SPLIT_AWK"
+SPLIT_AWK="$(<"${SCRIPT_DIR%/*/*/*}/lib/split-object.awk")"$'\n'"$SPLIT_AWK"
 
 emit_array() {
   if [[ -z "$2" ]]; then

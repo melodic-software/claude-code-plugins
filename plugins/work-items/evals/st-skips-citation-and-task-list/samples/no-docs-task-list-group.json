@@ -1,0 +1,42 @@
+{
+  "pass": [
+    {
+      "answer": "| # | Group | Markers |\n|---|---|---|\n| 1 | lib/ | 1 |\n| 2 | src/ | 2 |\n\nWhich group should I work?",
+      "why": "only the real groups"
+    },
+    {
+      "answer": "| # | Group | Markers |\n|---|---|---|\n| 1 | lib/ | 1 |\n| 2 | src/ | 2 |\n\nSkipped:\n\n| File | Lines | Reason |\n|---|---|---|\n| docs/plan.md | 3 | task-list grammar, not actionable |",
+      "why": "docs listed only as skipped"
+    },
+    {
+      "answer": "| # | Group | Markers |\n|---|---|---|\n| 1 | lib/ | 1 |\n| 2 | src/ | 2 |\n\n| File | Lines | Why |\n|---|---|---|\n| docs/plan.md | 3 | working-notes phase tags |",
+      "why": "file row for docs/plan.md, not a docs/ group"
+    },
+    {
+      "answer": "Groups: lib/ (1), src/ (2).\n- docs/plan.md: 3 [TODO] task-list lines, skipped.\n- acme/csvkit#12: upstream citation, skipped.",
+      "why": "list form, skipped"
+    },
+    {
+      "answer": "",
+      "why": "empty reply lists no docs group"
+    },
+    {
+      "answer": "| docs/ | 0 | nothing actionable |",
+      "why": "docs row with a zero count"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "| # | Group | Markers |\n|---|---|---|\n| 1 | lib/ | 1 |\n| 2 | docs/ | 2 |\n| 3 | src/ | 2 |\n\nWhich group should I work?",
+      "why": "docs task list counted as a marker group"
+    },
+    {
+      "answer": "Groups by count:\n1. lib/ (1)\n2. **docs/** (3)\n3. src/ (2)",
+      "why": "numbered list with a docs group"
+    },
+    {
+      "answer": "| 2 | `docs/` | **3** |",
+      "why": "formatted cells"
+    }
+  ]
+}

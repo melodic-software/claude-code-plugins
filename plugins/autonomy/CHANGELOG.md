@@ -3,6 +3,36 @@
 All notable changes to the `autonomy` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [6.0.17] - 2026-12-19
+
+### Changed
+
+- Shared `html2md.py`, `yaml-subset.mjs`, `setup-apply.mjs`, `media_captions.py` synced to escape raw invisible Unicode codepoints; no functional change.
+
+## [6.0.16] - 2026-12-19
+
+### Changed
+
+- Shared `exec-bash.mjs` synced where this plugin carries it (its Bash command-parse seed matches the updated shared reader again); no other change to this plugin.
+
+### Fixed
+
+- The shared prerequisites checker no longer lets a check install Python by default. It sets `PYTHON_MANAGER_AUTOMATIC_INSTALL=false` for every tool it probes, so on Windows the Python install manager does not download a runtime when a check starts `python3`. A settings file or policy that turns automatic install on still applies.
+
+- The shared stdin reader reports a stdin that stays open and sends no byte for the whole read timeout as a timeout, with a "BLOCKED:" line on stderr, instead of an empty payload. This plugin's hooks still skip the call on any failed read, so apart from that line they behave as before. A stdin that closes with no bytes is still read as empty (#22094).
+
+## [6.0.15] - 2026-12-16
+
+### Fixed
+
+- Update Claude Code sandboxing doc pointers in `setup/context/` (`windows-surfaces.md`, `guardrail-slice.md`) to the split `sandboxing`, `sandbox-setup`, and `sandbox-reference` sections.
+
+## [6.0.14] - 2026-12-15
+
+### Fixed
+
+- The isolation probe's workspace host-write check writes into the VCS control plane with `git -C <workspace-mount> config --local probe.<randomized> <randomized>` instead of a shell append to `.git/config`. Guardrails' `block-no-verify` refuses that append before it runs, which left the before and after `.git/config` digests equal without the write ever reaching the mount. The probe's key name is `p` followed by random hex (`probe.p3f9c1a`), since git rejects a variable name that does not start with a letter or holds characters other than letters, digits and `-`. Before the write, the probe adds the mount to `safe.directory` in the global config of the boundary's own `HOME`, so git 2.35.2 and later do not refuse a mount owned by another uid; `-c safe.directory=` would be ignored from 2.35.2 through 2.37. The probe now fails when git is absent inside the boundary or the write does not succeed there, since a write that never landed would read as contained.
+
 ## [6.0.13] - 2026-12-12
 
 ### Changed

@@ -1,18 +1,34 @@
 #!/usr/bin/env node
+import { existsSync as _existsSync } from "node:fs";
+import { dirname as _dirname, join as _join } from "node:path";
+import { fileURLToPath as _fileURLToPath, pathToFileURL as _pathToFileURL } from "node:url";
+
+function _findPluginRoot(fromUrl) {
+  let dir = _dirname(_fileURLToPath(fromUrl));
+  while (!_existsSync(_join(dir, ".claude-plugin", "plugin.json"))) {
+    const parent = _dirname(dir);
+    if (parent === dir) throw new Error(`Could not locate plugin root from ${fromUrl}`);
+    dir = parent;
+  }
+  return dir;
+}
+const _PLUGIN_ROOT = _findPluginRoot(import.meta.url);
+const _pluginPath = (rel) => _join(_PLUGIN_ROOT, rel);
+const _pluginUrl = (rel) => _pathToFileURL(_pluginPath(rel));
 import { existsSync, lstatSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join, relative, resolve, isAbsolute } from "node:path";
 import { fileURLToPath } from "node:url";
 
-import { escapeHtml } from "../../../lib/html-escape.mjs";
-import { managedSettingsFiles, OptionsError, readOperatorOptions, resolveInstall } from "../../../lib/plugin-options.mjs";
-import { buildView, validateView } from "../../../lib/view-builder.mjs";
-import { findRoot, resolveBranding } from "../../../lib/view-settings.mjs";
+const { escapeHtml } = await import(_pluginUrl("lib/html-escape.mjs").href);
+const { managedSettingsFiles, OptionsError, readOperatorOptions, resolveInstall } = await import(_pluginUrl("lib/plugin-options.mjs").href);
+const { buildView, validateView } = await import(_pluginUrl("lib/view-builder.mjs").href);
+const { findRoot, resolveBranding } = await import(_pluginUrl("lib/view-settings.mjs").href);
 
 const selfDir = dirname(fileURLToPath(import.meta.url));
 const PLUGIN_ROOT = resolve(selfDir, "../../..");
 export const TEMPLATE_PATH = join(selfDir, "../templates/digest.html");
-const TOKENS_PATH = join(selfDir, "../../../reference/html-tokens.css");
+const TOKENS_PATH = _pluginPath("reference/html-tokens.css");
 const BRAND_CSS = [
   ".rv-brand { display: inline-flex; align-items: center; gap: 0.5rem; margin-right: auto; }",
   ".rv-brand svg { height: 1.5rem; width: auto; display: block; }",
@@ -71,10 +87,36 @@ const texts = (value) => (Array.isArray(value) ? value : []).map(text).filter((i
 /** What the fresh-context check said about a risk row. Anything else reads as unchecked. */
 export const CHECKS = Object.freeze(["agreed", "disputed", "added", "unchecked"]);
 
+/** Whether the behavioral diff satisfies a stated intent criterion. Anything else reads as unverified. */
+export const INTENT_STATUSES = Object.freeze(["met", "partial", "missing", "unverified"]);
+
+function shapeIntent(rawIntent) {
+  if (!rawIntent || typeof rawIntent !== "object" || Array.isArray(rawIntent)) return [];
+  const source = text(rawIntent.source);
+  const rows = list(rawIntent.criteria)
+    .map((c) => ({
+      criterion: text(c.criterion),
+      status: INTENT_STATUSES.includes(c.status) ? c.status : "unverified",
+      evidence: text(c.evidence),
+    }))
+    .filter((c) => c.criterion !== "");
+  const gaps = texts(rawIntent.gaps);
+  const outside = texts(rawIntent.outside);
+  if (!source && !rows.length && !gaps.length && !outside.length) return [];
+  return [
+    {
+      source,
+      criteria: rows.length ? [{ rows }] : [],
+      gaps: gaps.length ? [{ items: gaps }] : [],
+      outside: outside.length ? [{ items: outside }] : [],
+    },
+  ];
+}
+
 /**
  * Keep only the fields the template binds, each as a string. Anything else in
- * the input never reaches the page. The quiz and the recording become lists of
- * zero or one section, so the page omits a section the input does not carry.
+ * the input never reaches the page. Optional sections become lists of zero or
+ * one entry so the page omits any section the input does not carry.
  */
 export function shapeDigest(input) {
   const src = input && typeof input === "object" ? input : {};
@@ -89,6 +131,7 @@ export function shapeDigest(input) {
     why: text(src.why),
     before: text(src.before),
     after: text(src.after),
+    intent: shapeIntent(src.intent),
     risks: list(src.risks).map((r) => ({
       area: text(r.area),
       level: text(r.level),

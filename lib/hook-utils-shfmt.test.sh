@@ -279,12 +279,133 @@ stub_shfmt "$d" 'kill -KILL $PPID'
 reason_is 'a lost exit status is not called a timeout' "shfmt's exit status never reached its reader" "$d"
 reason_is 'a lost exit status names status 254' 'inside the 5 s bound (status 254)' "$d"
 refused_with 'refused when the exit status never reaches the reader' "$d"
+d=$(stub_dir slow-jq timeout sleep cat)
+stub_shfmt "$d" 'cat >/dev/null; exit 1'
+printf '#!%s\ncat >/dev/null; sleep 1.5\n' "$BASH_BIN" >"$d/jq"
+chmod +x "$d/jq"
+reason_is 'a failed parse that used the whole bound reads no cause' 'shfmt rejected it but the parse used the whole 1 s bound' "$d" 1
+d=$(stub_dir no-timeout sleep cat jq)
+stub_shfmt "$d" 'cat >/dev/null
+case " $* " in
+  *" --to-json "*) sleep 0.2; exit 1 ;;
+  *" zsh "*) exit 0 ;;
+  *) sleep 1.2; echo "<standard input>:1:1: not bash" >&2; exit 1 ;;
+esac'
+out=$("$BASH_BIN" -c "$reader_child" -- "$_T_ROOT" 1 "$d" 2>&1)
+if [[ "$out" == *'shfmt rejects it as bash: <standard input>:1:1: not bash'* && "$out" != *'parses as zsh'* ]]; then
+  ok 'with no timeout command, a bash re-read that uses the rest of the bound skips the zsh probe'
+else
+  fail "a bash re-read past the bound with no timeout command: [$out]"
+fi
 # shellcheck disable=SC2016  # the child shell expands these
-out=$("$BASH_BIN" -c 'source "$1/lib/hook-bash-parse.sh"; hook::bash_parse_segments_shfmt "cat <<E; echo x" :' -- "$_T_ROOT" 2>&1)
-if [[ "$out" == *'shfmt rejects it as bash: '*'unclosed here-document'* ]]; then
+out=$("$BASH_BIN" -c 'source "$1/lib/hook-bash-parse.sh"; hook::bash_parse_segments_shfmt "echo x; fi" :' -- "$_T_ROOT" 2>&1)
+if [[ "$out" == *'shfmt rejects it as bash: '*'can only be used to end an'* ]]; then
   ok 'the refusal quotes the syntax error shfmt reports'
 else
   fail "the refusal for a syntax error: [$out]"
+fi
+# shellcheck disable=SC2016  # the child shell expands these
+out=$("$BASH_BIN" -c 'source "$1/lib/hook-bash-parse.sh"; hook::bash_parse_segments_shfmt "cat <<E; echo x" :; echo "rc=$?"' -- "$_T_ROOT" 2>&1)
+if [[ "$out" == *'got no parse ('*'unclosed here-document'* || "$out" == *'got no parse (a here-doc with no closing delimiter line'* ]] &&
+  [[ "$out" != *'rc='* ]]; then
+  ok 'a here-doc with no closing line is refused on every shfmt version'
+else
+  fail "a here-doc with no closing line: [$out]"
+fi
+reader_refuses() {
+  local out
+  # shellcheck disable=SC2016  # the child shell expands these
+  out=$("$BASH_BIN" -c 'source "$1/lib/hook-bash-parse.sh"; hook::bash_parse_segments_shfmt "$2" :; echo "rc=$?"' -- "$_T_ROOT" "$2" 2>&1)
+  if [[ "$out" == *"got no parse ($3"* && "$out" != *'rc='* ]]; then
+    ok "$1"
+  else
+    fail "$1: [$out]"
+  fi
+}
+reader_refuses 'a CRLF here-doc shfmt closes but whose delimiter line never matches is refused by the reader' \
+  $'cat <<EOF\r\nhi\r\nEOF\r\n' 'a here-doc with no closing delimiter line'
+reader_refuses 'a here-doc opened in a regex-group substitution, text after it, is refused' \
+  $'[[ x =~ k=($(: <<E)) ]]\necho HIT >&2\nE' 'a here-doc whose text starts after the substitution'
+reader_refuses 'a here-doc opened in a bare regex-group substitution, text after it, is refused' \
+  $'[[ x =~ ($(: <<E)) ]]\necho HIT >&2\nE' 'a here-doc whose text starts after the substitution'
+reader_refuses 'a here-doc opened in a command substitution, text after it, is refused' \
+  $'echo $(: <<E)\necho HIT >&2\nE' 'a here-doc whose text starts after the substitution'
+reader_refuses 'a here-doc opened in a process substitution, text after it, is refused' \
+  $'cat <(: <<E)\necho HIT >&2\nE' 'a here-doc whose text starts after the substitution'
+reader_refuses 'a here-doc shfmt reads as empty but whose closing line comes later is refused' \
+  $'cat <<E; [[ x =~ k=(<(:>w\n:)) ]]\necho HIT >&2\nE' 'a here-doc whose text bash and shfmt may start on different lines'
+reader_refuses 'a double-quoted delimiter with a backslash escape is refused' \
+  $': <<"E\\$"\nE$\necho HIT >&2\nE\\$' 'a here-doc delimiter with a backslash inside double quotes'
+# Bash runs `echo HIT` in each of these, while shfmt reads that line as here-doc text.
+# shellcheck disable=SC2016  # the substitutions are the command text under test
+hd_line_split=(
+  'a backslash-newline in a regex-group substitution' $'[[ x =~ ($(: <<E \\\n)) ]]\necho HIT >&2\nE'
+  'a backslash-newline in a command substitution' $'x=$(: <<E \\\n)\necho HIT >&2\nE'
+  'a backslash-newline straight after the delimiter' $'[[ x =~ k=($(: <<E\\\n)) ]]\necho HIT >&2\nE'
+  'a double-quoted newline in the substitution' $'[[ x =~ k=($(: <<E "a\nb")) ]]\necho HIT >&2\nE'
+  'a single-quoted newline in the substitution' $'[[ x =~ k=($(: <<E \'a\nb\')) ]]\necho HIT >&2\nE'
+  'a nested substitution holding a newline' $'[[ x =~ k=($(: <<E $(\n))) ]]\necho HIT >&2\nE'
+  'a <<- here-doc and a backslash-newline' $'[[ x =~ k=($(: <<-E \\\n)) ]]\necho HIT >&2\n\tE'
+  'two here-docs and a backslash-newline' $'[[ x =~ k=($(: <<E <<F \\\n)) ]]\necho HIT >&2\nE\nF'
+  'backticks inside the substitution and a backslash-newline' $'[[ x =~ k=($(echo `echo a` <<E \\\n)) ]]\necho HIT >&2\nE'
+  'a newline in a later regex group' $'cat <<true; [[ x =~ (a\nb) ]]\ntrue\necho HIT >&2\ntrue'
+  'a process substitution spanning a newline in a later regex group' $'cat <<true; [[ x =~ k=(<(:\n:)) ]]\ntrue\necho HIT >&2\ntrue'
+  'a command substitution spanning a newline in a later regex group' $'cat <<E; [[ x =~ ($(:\n)) ]]\nE\necho HIT >&2\nE'
+  'a bare newline in a later regex group' $'cat <<E; [[ x =~ (\n) ]]\nE\necho HIT >&2\nE'
+  'a later regex group spanning a newline, closing line first' $'cat <<E; [[ x =~ k=(<(:>w\n:)) ]]\nE\necho HIT >&2\nE'
+)
+for ((i = 0; i < ${#hd_line_split[@]}; i += 2)); do
+  reader_refuses "a here-doc with ${hd_line_split[i]} on its operator line is refused" \
+    "${hd_line_split[i + 1]}" 'a here-doc whose text bash and shfmt may start on different lines'
+done
+hd_header_split=(
+  'a backslash-newline inside a while header' $'cat <<E | while \\\nread -r l; do :; done\nx\nE\necho HIT >&2\nE'
+  'a backslash-newline before do' $'cat <<E | while read -r l; \\\ndo :; done\nx\nE\necho HIT >&2\nE'
+  'a backslash-newline before then' $'if cat <<E; \\\nthen :; fi\nx\nE\necho HIT >&2\nE'
+  'a backslash-newline inside a brace group' $'cat <<E | { \\\n:; }\nx\nE\necho HIT >&2\nE'
+  'a quoted newline in a while header' $'cat <<E | while [ "x\ny" ]; do break; done\nx\nE\necho HIT >&2\nE'
+)
+for ((i = 0; i < ${#hd_header_split[@]}; i += 2)); do
+  reader_refuses "a here-doc with ${hd_header_split[i]} on its operator line is refused" \
+    "${hd_header_split[i + 1]}" 'a here-doc whose text bash and shfmt may start on different lines'
+done
+# shellcheck disable=SC2016  # literal $ in the commands and expected segments
+hd_header_open=(
+  'a pipe into while' $'cat <<\'EOF\' | while read -r l; do\nbody\nEOF\necho "got:$l"; done' '<cat><read -r l><echo got:$l>'
+  'a pipe into until' $'cat <<E | until ! read -r l; do\nbody\nE\necho "got:$l"; done' '<cat><read -r l><echo got:$l>'
+  'a pipe into for' $'cat <<E | for i in 1; do\nbody\nE\nsed s/^/got:/; done' '<cat><for i in 1><sed s/^/got:/>'
+  'a pipe into a brace group' $'cat <<E | {\nbody\nE\nread -r l; echo "got:$l"; }' '<cat><read -r l><echo got:$l>'
+  'a pipe into case' $'cat <<E | case x in\nbody\nE\nx) sed s/^/got:/ ;; esac' '<cat><case x in><sed s/^/got:/>'
+  'a function opened after it' $'cat <<E; f() {\nbody\nE\necho got:f; }; f' '<cat><echo got:f><f>'
+  'an if nested in a while' $'cat <<E | while read -r l; do if true; then\nbody\nE\necho "got:$l"; fi; done' '<cat><read -r l><true><echo got:$l>'
+)
+for ((i = 0; i < ${#hd_header_open[@]}; i += 3)); do
+  # shellcheck disable=SC2016  # the child shell expands these
+  out=$("$BASH_BIN" -c 'source "$1/lib/hook-bash-parse.sh"; cb() { printf "<%s>" "$*"; }; hook::bash_parse_segments_shfmt "$2" cb; echo " rc=$?"' -- "$_T_ROOT" \
+    "${hd_header_open[i + 1]}" 2>&1)
+  if [[ "$out" == "${hd_header_open[i + 2]} rc=0" ]]; then
+    ok "a here-doc with ${hd_header_open[i]} on its operator line parses: bash and shfmt both start its text on the next line"
+  else
+    fail "a here-doc with ${hd_header_open[i]} on its operator line: [$out]"
+  fi
+done
+# shellcheck disable=SC2016  # the child shell expands these
+out=$("$BASH_BIN" -c 'source "$1/lib/hook-bash-parse.sh"; cb() { printf "<%s>" "$*"; }; hook::bash_parse_segments_shfmt "$2" cb; echo " rc=$?"' -- "$_T_ROOT" \
+  $'echo $((1<<2)); cat <<C <<D\nC\nd\nD\ncat <<A <<B\na\nA\nb\nB\necho OK' 2>&1)
+# shellcheck disable=SC2016  # a literal $(( in the expected segment
+if [[ "$out" == '<echo $((1<<2))><cat><cat><echo OK> rc=0' ]]; then
+  ok 'a shift before a here-doc, and two here-docs on one line, still parse'
+else
+  fail "a shift before a here-doc and stacked here-docs: [$out]"
+fi
+# shellcheck disable=SC2016  # the child shell expands these
+out=$("$BASH_BIN" -c 'source "$1/lib/hook-bash-parse.sh"; cb() { printf "<%s>" "$*"; }; hook::bash_parse_segments_shfmt "$2" cb; echo " rc=$?"' -- "$_T_ROOT" \
+  $'x=$(cat <<"E"\nhi\nE\n); echo $(echo $((3<<1)))' 2>&1)
+# shellcheck disable=SC2016  # a literal $(( in the expected segment
+if [[ "$out" == *'<echo $((3<<1))> rc=0' ]]; then
+  ok 'a here-doc whose text sits inside its substitution, and a shift inside one, still parse'
+else
+  fail "a here-doc inside its substitution: [$out]"
 fi
 hint_is() {
   local out
@@ -292,16 +413,73 @@ hint_is() {
   out=$("$BASH_BIN" -c 'source "$1/lib/hook-bash-parse.sh"; hook::bash_parse_segments_shfmt "$2" :' -- "$_T_ROOT" "$2" 2>&1)
   if [[ "$out" == *"$3"* ]]; then ok "$1"; else fail "$1: [$3] not in [$out]"; fi
 }
-hint_is 'an unescaped find group names the cause' 'find . ( -name a -o -name b ) -print' "escape find's grouping parentheses as \\( and \\)"
+no_find_hint() {
+  local out
+  # shellcheck disable=SC2016  # the child shell expands these
+  out=$(env "${@:3}" "$BASH_BIN" -c 'source "$1/lib/hook-bash-parse.sh"; hook::bash_parse_segments_shfmt "$2" :' -- "$_T_ROOT" "$2" 2>&1)
+  if [[ "$out" == *'shfmt rejects it as bash'* && "$out" != *grouping* ]]; then ok "$1"; else fail "$1: [$out]"; fi
+}
+find_hint="escape find's grouping parentheses as \\( and \\)"
+hint_is 'an unescaped find group names the cause' 'find . ( -name a -o -name b ) -print' "$find_hint"
+hint_is 'a find group on a later line names the cause' $'cd /tmp\nfind . ( -name a -o -name b )' "$find_hint"
+hint_is 'a find group on a continued line names the cause' $'find . -type f \\\n  ( -name a -o -name b ) -print' "$find_hint"
+hint_is "a find group after find's own \\; names the cause" 'find . -name x -exec rm {} \; -o ( -name y )' "$find_hint"
+hint_is 'a find group after a quoted ; names the cause' "find . -exec sh -c 'a; b' \\; -o ( -name y )" "$find_hint"
+hint_is 'a find group after a 2>&1 redirect names the cause' 'find . -name x 2>&1 ( -name y )' "$find_hint"
+hint_is 'a find group after a &> redirect names the cause' 'find . -name x &>/dev/null ( -name y )' "$find_hint"
+hint_is 'a find group after a double-quoted ; names the cause' 'find . -exec sh -c "a; b" \; -o ( -name y )' "$find_hint"
+hint_is 'an apostrophe in a comment above does not hide a find group' $'# don\'t\nfind . -name \'a\' ( -o -name b )' "$find_hint"
+hint_is 'an apostrophe in a here-document body above does not hide a find group' $'cat <<\'EOF\'\nit\'s\nEOF\nfind . -name \'a*\' ( -o -name b )' "$find_hint"
+hint_is 'a find group after a quote that opened on an earlier line names the cause' $'git commit -m \'a\nb\' && find . ( -name x )' "$find_hint"
 hint_is 'an unclosed single quote names the usual cause' "echo 'it's here'" 'an apostrophe inside single quotes'
 # shellcheck disable=SC2016  # the backtick is the command text under test
 hint_is 'an unclosed double quote names the usual cause' 'echo "a `b' 'a backtick inside double quotes'
+no_find_hint 'a stray ( outside find gets no find hint' 'echo ( x )'
+no_find_hint 'a stray ( in a later command than find gets no find hint' 'ls find f; echo a ( x )'
+no_find_hint 'a stray ( piped into find gets no find hint' 'echo a ( x ) | find . -name y'
+no_find_hint 'a stray ( on a line after a find gets no find hint' $'find . -name x\necho a ( x )'
+# shellcheck disable=SC2016  # the command text under test
+no_find_hint 'a stray ( after a find substitution gets no find hint' 'echo $(find . -name a) ( x )'
 # shellcheck disable=SC2016  # the child shell expands these
-out=$("$BASH_BIN" -c 'source "$1/lib/hook-bash-parse.sh"; hook::bash_parse_segments_shfmt "echo ( x )" :' -- "$_T_ROOT" 2>&1)
-if [[ "$out" == *'shfmt rejects it as bash'* && "$out" != *grouping* ]]; then
-  ok 'a stray ( outside find gets no find hint'
+hint_timer='source "$1/lib/hook-bash-parse.sh"; c=$(cat); err=$(printf %s "$c" | shfmt -ln bash 2>&1 >/dev/null); HOOK_BPS_FAIL=; t0=$EPOCHREALTIME; hook::_bps_syntax_hint "$c" "${err%%"$2"*}"; printf "%s %s" $(((10#${EPOCHREALTIME//[!0-9]/} - 10#${t0//[!0-9]/}) / 1000)) "$HOOK_BPS_FAIL"'
+hint_to=()
+command -v timeout >/dev/null 2>&1 && hint_to=(timeout 20)
+hint_within() {
+  local out ms
+  out=$(printf %s "$2" | ${hint_to[@]+"${hint_to[@]}"} "$BASH_BIN" -c "$hint_timer" -- "$_T_ROOT" $'\n' 2>&1)
+  ms=${out%% *}
+  if [[ "$ms" =~ ^[0-9]+$ ]] && ((ms < 1000)) && [[ "$out" == *"$3"* ]]; then ok "$1 ($ms ms)"; else fail "$1: [$out]"; fi
+}
+printf -v row '%300s' ''
+row=${row// /"'' "}
+big=''
+for ((i = 0; i < 110; i++)); do big+=$row$'\n'; done
+hint_within 'a find group under 100 KB of earlier lines gets its hint in under 1 s' "${big}find . ( -name x )" "$find_hint"
+hint_within 'a find group continued from 100 KB of lines is read in under 1 s' "${big//$'\n'/$'\\\n'}find . ( -name x )" ''
+line=${big//$'\n'/}
+printf -v pad '%2041s' ''
+hint_is 'a find group 2048 bytes into its line names the cause' "${pad}find . ( -name x )" "$find_hint"
+no_find_hint 'a find group past 2048 bytes into its line gets no find hint' " ${pad}find . ( -name x )"
+hint_within 'a find group after 16 KB on its own line is read in under 1 s' "${line:0:16200}find . ( -name x )" ''
+printf -v cont '%200000s' ''
+hint_within 'a find group continued from 200,000 short lines stops its walk at 2 KB in under 1 s' "${cont// /$'\\\n'}find . ( -name x )" ''
+utf8=''
+for loc in C.UTF-8 en_US.UTF-8; do
+  # shellcheck disable=SC2016  # the child shell expands these
+  [[ $(env LC_ALL="$loc" "$BASH_BIN" -c 's=$1; printf %s "${#s}"' -- $'\xc3\xa9' 2>/dev/null) == 1 ]] && utf8=$loc && break
+done
+if [[ -n "$utf8" ]]; then
+  no_find_hint "shfmt's byte column places a ( after multibyte text in a $utf8 locale" \
+    $'echo \xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9 ( find x y z )' LC_ALL="$utf8"
 else
-  fail "a stray ( outside find: [$out]"
+  fail 'no UTF-8 locale (C.UTF-8 or en_US.UTF-8) to test byte columns in'
+fi
+# shellcheck disable=SC2016  # the child shell expands these
+out=$("$BASH_BIN" -c 'source "$1/lib/hook-bash-parse.sh"; hook::bash_parse_segments_shfmt "find . -name x; ls . (a|b)*" :' -- "$_T_ROOT" 2>&1)
+if [[ "$out" == *'parses as zsh'* && "$out" != *grouping* ]]; then
+  ok 'a zsh glob after a find command still gets the zsh probe'
+else
+  fail "a zsh glob after a find command: [$out]"
 fi
 bound_is() {
   local desc=$1 want=$2 got
@@ -523,8 +701,12 @@ GD="$_T_ROOT/plugins/guardrails/hooks"
     'cd /tmp; x[1]=2 echo hi' 'cd /tmp; x=2 echo hi'
   refuses_at 'an sh -c operand re-parsed from a callback' "$GIT_GUARD" Bash \
     "bash -c 'x[1]=2 git status'" "bash -c 'x=2 git status'"
-  refuses_at "a git ! alias re-parsed from a callback" "$GD/block-no-verify.sh" Bash \
-    "git -c 'alias.st=!x[1]=2 git status' st" "git -c 'alias.st=!x=2 git status' st"
+  refuses_at "an sh -c operand re-parsed from block-no-verify's callback" "$GD/block-no-verify.sh" Bash \
+    "bash -c 'x[1]=2 git status'" "bash -c 'x=2 git status'"
+  refuses_at "a git alias body re-parsed from block-no-verify's alias callback" "$GD/block-no-verify.sh" Bash \
+    "git -c 'alias.st=status \"' st" "git -c 'alias.st=status' st"
+  guard_blocks "an alias body re-parsed by block-no-verify runs commit --no-verify" "$GD/block-no-verify.sh" \
+    "git -c 'alias.ci=commit --no-verify' ci -m x"
   refuses_at 'the PowerShell reduction parsed by a guard' "$GD/block-convention-violation.sh" PowerShell \
     'x[1]=2 git status' 'x=2 git status'
   refuses_at 'the shared library entry (github-post)' "$GD/block-github-post-content.sh" Bash \

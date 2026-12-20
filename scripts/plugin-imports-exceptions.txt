@@ -12,3 +12,4 @@ plugins/guardrails/hooks/coverage-manifest.test.sh harness-config 2026-11-16 agr
 plugins/review/tests/explain-change-chrome.test.sh visualization 2026-11-16 agreement gate: the chrome tokens inlined in the digest template must match the reference page
 plugins/session-flow/scripts/harness/test_resume_eval.py evals 2026-11-19 agreement gate: the resume-eval report's interval and case-drop share must match the noise-report.py its result files are compared with
 plugins/discovery/scripts/turns-to-complete.test.sh session-flow 2026-11-27 integration: turns-to-complete is tested against session-flow's real dispatches.py over a store populated by collect.py
+plugins/guardrails/hooks/block-foreground-wait.test.sh source-control 2026-12-13 agreement gate: a wait block-foreground-wait moves to the background must pass the real monitor-poll-background-gate, and a monitor-poll.sh wait it keeps must be one that gate refuses once moved

@@ -26,7 +26,9 @@ const qmask = (id: string, q: number): string =>
     [0.76, '#fff'],
   ]) + `<mask id="room-${id}"><rect width="1600" height="1000" fill="url(#room-${id}g)"/></mask>`
 
-function tile(id: string, size: number, freq: string, oct: number, seed: number, rgb: string, k: number, pt = ''): string {
+type TileSpec = { id: string; size: number; freq: string; oct: number; seed: number; rgb: string; k: number; pt?: string }
+
+function tile({ id, size, freq, oct, seed, rgb, k, pt = '' }: TileSpec): string {
   const h = f2(k / 2)
   const [r, g, b] = rgb.split(' ')
   return (
@@ -276,11 +278,11 @@ export function part(state: State = DEFAULT_STATE): Part {
           [0.78, '#020309', 0.28],
           [1, '#020309', 0.62],
         ], 'translate(800 500) scale(1 .64) translate(-800 -500)') +
-    tile('stipple', 200, '.6', 2, 4, L6 ? '.28 .35 .6' : '.12 .14 .23', 1.8) +
-    tile('pop', 128, '.75', 2, 9, L6 ? '.32 .31 .32' : '.12 .13 .2', 3) +
-    tile('pile', 200, '.6 1.2', 2, 2, L6 ? '.3 .27 .25' : '.12 .13 .2', 3, 'scale(1 .9)') +
-    tile('mot', 256, '.03125 .0625', 3, 7, L6 ? '.28 .25 .23' : '.1 .11 .17', 3) +
-    tile('grain', 128, '.75', 2, 5, '.75 .77 .85', 3.2) +
+    tile({ id: 'stipple', size: 200, freq: '.6', oct: 2, seed: 4, rgb: L6 ? '.28 .35 .6' : '.12 .14 .23', k: 1.8 }) +
+    tile({ id: 'pop', size: 128, freq: '.75', oct: 2, seed: 9, rgb: L6 ? '.32 .31 .32' : '.12 .13 .2', k: 3 }) +
+    tile({ id: 'pile', size: 200, freq: '.6 1.2', oct: 2, seed: 2, rgb: L6 ? '.3 .27 .25' : '.12 .13 .2', k: 3, pt: 'scale(1 .9)' }) +
+    tile({ id: 'mot', size: 256, freq: '.03125 .0625', oct: 3, seed: 7, rgb: L6 ? '.28 .25 .23' : '.1 .11 .17', k: 3 }) +
+    tile({ id: 'grain', size: 128, freq: '.75', oct: 2, seed: 5, rgb: '.75 .77 .85', k: 3.2 }) +
     lin('felt', 262, 130, 499, 175, L6
       ? [
           [0, '#1f5a34'],
@@ -307,7 +309,7 @@ export function part(state: State = DEFAULT_STATE): Part {
         [1, '#2a3256', 0],
       ])
   }
-  if (L6) defs += tile('wg', 256, '.35 .006', 2, 3, '.4 .28 .18', 2) + '<pattern id="room-wg2" href="#room-wg" patternTransform="translate(5 0)"/>'
+  if (L6) defs += tile({ id: 'wg', size: 256, freq: '.35 .006', oct: 2, seed: 3, rgb: '.4 .28 .18', k: 2 }) + '<pattern id="room-wg2" href="#room-wg" patternTransform="translate(5 0)"/>'
 
   let body = rect(0, 0, 1600, 1000, 'url(#room-wall)')
   body += rect(0, CEILING_Y - 4, 1600, 74, 'url(#room-cao)')

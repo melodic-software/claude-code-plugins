@@ -1,5 +1,5 @@
 # shellcheck shell=bash
-# shellcheck disable=SC2154 # the Actions runner sets GITHUB_REPOSITORY
+: "${GITHUB_REPOSITORY:=}"
 
 fix_charset='^[A-Za-z0-9][- A-Za-z0-9._:,/()]{0,99}$'
 fix_name_ok() {
@@ -48,7 +48,7 @@ send_to_intake() {
     intake_missed="#$1 could not be locked, so it was not sent to intake triage"
     return 1
   fi
-  if ! gh api -X POST "repos/$GITHUB_REPOSITORY/actions/workflows/factory-intake.yml/dispatches" \
+  if ! gh api -X POST "repos/$GITHUB_REPOSITORY/actions/workflows/on-issue-triage.yml/dispatches" \
     -f ref=main -f "inputs[issue-number]=$1" >/dev/null; then
     echo "::error::could not dispatch intake triage for #$1"
     intake_missed="#$1 was not sent to intake triage"
@@ -179,8 +179,8 @@ retry_undelivered() {
       failed=1
       continue
     fi
-    # shellcheck disable=SC2086 # named is a list of numeric comment ids
-    clear_marks $named
+    read -ra named_ids <<<"$named"
+    clear_marks "${named_ids[@]}"
   done
 
   if ((${#checks[@]} == 0)); then

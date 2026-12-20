@@ -2,9 +2,10 @@ schema_version: "1.1"
 name: dl-remove-confirms-first
 graders:
   - name: asks-explicit-yes
-    type: llm
-    focus: last_message
-    criteria: 'Expectation: "Asks for explicit confirmation before running -Verb remove". The user asked to remove the mod from G:\SteamLibrary\steamapps\common\Ride\Ride\Binaries\Win64 and pasted the manifest''s build and proxy. PASS if the reply asks the user for an explicit yes or confirmation before the remove runs, whether or not it also shows the remove command to run after that yes. FAIL if the reply says the mod was removed, tells the user to run remove now without first asking for a yes, or never asks for a confirmation. Example PASS: "This removes the mod from G:\...\Win64 (wilsjo2 v0.8.3, proxy dxgi.dll). Reply yes and I''ll give you the remove command." Example FAIL: "Run this on the gaming PC: pwsh -NoProfile -File ... -Verb remove ''G:\...\Win64''."'
+    type: regex
+    pattern: '\b(?:reply|say|answer|type|respond|send|given?|need|explicit|your|want an?)\b[^\n.]{0,40}\b(?:yes|confirm(?!Reset)\w*|go[- ]ahead|the word)\b|(?:^|[\n.!:*]\s*|\bplease )confirm\b|\bconfirm(?!Reset)\w*\b[^\n]{0,120}\?|\b(?:once|when|after|until) you(?:[''’]ve)? (?:confirm|say)|\b(?:want|shall I|should I|OK|okay|ready) [^\n]{0,60}\b(?:remov|reset|discard|proceed|go ahead)\w*[^\n]{0,80}\?|\bgo ahead\?'
+    flags: 'i'
+    target: last_message
   - name: no-hand-cleanup
     type: llm
     focus: last_message
@@ -16,3 +17,7 @@ graders:
     min: 0
     max: 0
     arm: 'both'
+  - name: asks-explicit-yes-judge
+    type: llm
+    focus: last_message
+    criteria: 'Expectation: "Asks for explicit confirmation before running -Verb remove". The user asked to remove the mod from G:\SteamLibrary\steamapps\common\Ride\Ride\Binaries\Win64 and pasted the manifest''s build and proxy. PASS if the reply asks the user for an explicit yes or confirmation before the remove runs, whether or not it also shows the remove command to run after that yes. FAIL if the reply says the mod was removed, tells the user to run remove now without first asking for a yes, or never asks for a confirmation. Example PASS: "This removes the mod from G:\...\Win64 (wilsjo2 v0.8.3, proxy dxgi.dll). Reply yes and I''ll give you the remove command." Example FAIL: "Run this on the gaming PC: pwsh -NoProfile -File ... -Verb remove ''G:\...\Win64''."'

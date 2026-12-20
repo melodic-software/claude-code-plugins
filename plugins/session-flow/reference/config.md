@@ -17,7 +17,7 @@ session) and `retro_offer` (`offer` or `off`, default `offer`: under `off`,
 | `worker_continuation` | `resume`, `respawn` | `resume` | `/session-flow:orchestrate` (priming addendum only; export modes omit it) | repository file over user option over default |
 | `wip_commit` | an unquoted `true` or `false` | `false` | `/session-flow:handoff` ("WIP commit on an explicit pause") | repository file over user option over default |
 | `retro_lenses` | `1`, `3` (an unquoted `3` is valid) | `1` | `/session-flow:retro` session mode (Phase 2, "Review lenses"; `3` runs three parallel lens subagents merged before scoring) | repository file over user option over default |
-| `implementation_route` | `local`, `factory` | `local` | `/session-flow:workflow` (default mode step 3, after decompose; `factory` hands published items to the repository's factory lanes, except one that needs a local dependency) | repository file over user option over default |
+| `implementation_route` | `local`, `automation` | `local` | `/session-flow:workflow` (default mode step 3, after decompose; `automation` hands published items to the repository's automation lanes, except one that needs a local dependency) | repository file over user option over default |
 | `transcript_scope` | `worktree`, `repo`, `all` | `worktree` | `/session-flow:find-handoff` (step 2, the transcript scan); `/session-flow:recall` (Steps 2 and 3) | narrowest wins (`worktree` < `repo` < `all`); an unset user option counts as `worktree` |
 | `recall_report_kinds` | comma-separated issue types or labels | `Bug` | `/session-flow:recall` (Steps 2 and 5, the Still reported section) | repository file over user option over default |
 | `recall_doc_paths` | comma-separated git pathspecs | `*.md` | `/session-flow:recall` (Steps 2 and 5, the postmortem search) | repository file over user option over default |
@@ -62,7 +62,7 @@ empty value as unset. The hooks read the same keys from their environment as
 tracked changes, and only when the user asks in this session to pause. A handoff another skill
 calls, one a hook suggests, one at a phase boundary and one run under `orchestrator` commit
 authority never commit. The skill refuses the commit, and says why in the save-point, during a
-merge, rebase, cherry-pick or revert, on a detached HEAD, on the default branch, and over a
+merge, rebase, cherry-pick or revert, on a detached HEAD, on the default branch, with a file outside the work staged, and over a
 partially staged path. It never skips commit hooks and never pushes. `false` keeps the handoff
 from committing anything.
 
@@ -89,10 +89,17 @@ resume paste injects `resume.md` again.
 `agent_brief_check_enabled` turns the agent brief-check hook on or off. Before each `Agent` spawn,
 `hooks/agent-brief-check.mjs` reads `tool_input.prompt` and, when it finds no cue for one or more
 brief parts `/session-flow:orchestrate` imperative 2 asks for, adds one advisory note naming them.
-Its cues are keyword matches, so a part can be present in other words and still be named. It never
-denies a spawn, and a non-`Agent` call passes untouched. With `HOOK_TELEMETRY_SINK` set, each
-verdict sends one [hook-telemetry](../../../docs/contracts/hook-telemetry/README.md) envelope
-(`hook` `agent-brief-check`) carrying the missing part ids and the prompt length, never the prompt.
+Its cues are keyword matches, so a part can be present in other words and still be named. It adds
+no note when `tool_input.subagent_type` names a plugin agent (`<plugin>:<agent>`) and the prompt is
+a labeled envelope: every non-blank line is a bare one-line `Label: value` field, at least three
+of them. A bulleted, bold, fenced or wrapped line counts as prose. The hook treats such a prompt as
+a contract dispatch whose agent definition carries the outcome gate, stop rules and return shape,
+as discovery's dispatch envelopes do; it cannot read the agent's definition to confirm that.
+Built-in agent types and prose prompts are always checked. It never denies a spawn, and a non-`Agent` call passes untouched. With
+`HOOK_TELEMETRY_SINK` set, each verdict sends one
+[hook-telemetry](../../../docs/contracts/hook-telemetry/README.md) envelope (`hook`
+`agent-brief-check`) carrying the missing part ids and the prompt length, never the prompt, plus
+`skipped: labeled-envelope` when the envelope rule withheld the note.
 The hook resolves the key through `lib/hook-enabled.mjs`.
 
 `resume` keeps a worker across related units, as imperative 4 of the orchestration brief says.

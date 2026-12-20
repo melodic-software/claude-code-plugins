@@ -190,3 +190,100 @@ test('each verdict sends one telemetry envelope naming the missing parts', () =>
     assert.deepEqual(byChars[briefWithout('return').length].missing, ['return'])
   })
 })
+
+const ISSUE_ENVELOPE = [
+  'Topic: does library A support streaming uploads',
+  'Reason: picks the upload library for the owner',
+  'Memory slice: .work/research/a-streaming/',
+  'Memory root: .work/research',
+  'Budget: medium',
+  'Turn budget: 20',
+  'Capability flags: nested spawning unavailable',
+  'Source breadth: high',
+  'Evidence use: internal',
+  'Research config: corroborators=2 recency=6/18/36',
+  'Return: your return block, under 4,096 bytes with persistence: written',
+].join('\n')
+
+function spawnAs(subagentType, prompt) {
+  const event = withPrompt(prompt)
+  event.tool_input.subagent_type = subagentType
+  return event
+}
+
+const ENVELOPE_GAPS = { done: PART_NAMES.done, stop: PART_NAMES.stop, context: PART_NAMES.context }
+
+function assertNamesEnvelopeGaps(context) {
+  for (const [id, name] of Object.entries(ENVELOPE_GAPS)) assert.match(context, name, `names ${id}`)
+  assert.doesNotMatch(context, PART_NAMES.why, 'Reason: satisfies why')
+  assert.doesNotMatch(context, PART_NAMES.return, 'Return: satisfies return')
+}
+
+test('a labeled envelope sent to a plugin agent adds no context', () => {
+  const res = run(spawnAs('discovery:researcher', ISSUE_ENVELOPE))
+  assert.equal(res.status, 0)
+  assert.equal(res.stdout, '')
+})
+
+test('decide gives a labeled envelope sent to a plugin agent no context', async () => {
+  const { decide } = await import(hook)
+  assert.equal(decide(spawnAs('discovery:researcher', ISSUE_ENVELOPE)).context, null)
+})
+
+test('an indented labeled envelope sent to a plugin agent adds no context', () => {
+  const indented = ISSUE_ENVELOPE.split('\n').map((line, i) => (i === 0 ? line : `           ${line}`)).join('\n')
+  assert.equal(run(spawnAs('discovery:researcher', `\n${indented}\n\n`)).stdout, '')
+})
+
+for (const builtIn of ['general-purpose', 'Explore', 'Plan', 'claude']) {
+  test(`the same envelope sent to built-in ${builtIn} still names its gaps`, () => {
+    assertNamesEnvelopeGaps(contextOf(run(spawnAs(builtIn, ISSUE_ENVELOPE)).stdout))
+  })
+}
+
+test('a prose prompt sent to a plugin agent still names its gaps', () => {
+  const prose = 'Research whether library A supports streaming uploads.\nLook at its docs and changelog.\nCompare it with library B.\nWrite up what you find.'
+  const context = contextOf(run(spawnAs('discovery:researcher', prose)).stdout)
+  for (const name of Object.values(ENVELOPE_GAPS)) assert.match(context, name)
+})
+
+test('an envelope with one prose line sent to a plugin agent still names its gaps', () => {
+  const mixed = `${ISSUE_ENVELOPE}\nplease be thorough and look everywhere you can think of`
+  assertNamesEnvelopeGaps(contextOf(run(spawnAs('discovery:researcher', mixed)).stdout))
+})
+
+const PUBLISH_VERIFIER_ENVELOPE = [
+  'Target: .work/research/a-streaming/index.md',
+  'Rows: 4, 7, 12, 14',
+  'Corroborators: 2',
+].join('\n')
+
+test('a three-line labeled envelope sent to a plugin agent adds no context', () => {
+  assert.equal(run(spawnAs('discovery:research-verifier', PUBLISH_VERIFIER_ENVELOPE)).stdout, '')
+})
+
+for (const [name, eol] of [['CRLF', '\r\n'], ['bare CR', '\r']]) {
+  test(`a labeled envelope with ${name} line endings sent to a plugin agent adds no context`, () => {
+    assert.equal(run(spawnAs('discovery:researcher', ISSUE_ENVELOPE.split('\n').join(eol))).stdout, '')
+  })
+}
+
+test('fewer than three labeled lines sent to a plugin agent still names its gaps', () => {
+  const short = ISSUE_ENVELOPE.split('\n').slice(0, 2).join('\n')
+  const context = contextOf(run(spawnAs('discovery:researcher', short)).stdout)
+  for (const name of Object.values(ENVELOPE_GAPS)) assert.match(context, name)
+})
+
+test('a skipped envelope keeps its cue verdict in telemetry and records the skip', () => {
+  withSink(({ dir, sink, out }) => {
+    const env = { HOOK_TELEMETRY_SINK: sink, CLAUDE_PROJECT_DIR: dir }
+    run(spawnAs('discovery:researcher', ISSUE_ENVELOPE), env)
+    run(spawnAs('general-purpose', ISSUE_ENVELOPE), env)
+    const events = readEvents(out, 2)
+    assert.equal(events.length, 2)
+    const byType = Object.fromEntries(events.map(event => [event.data.subagent_type, event.data]))
+    const expectedMissing = ['done', 'stop', 'context']
+    assert.deepEqual(byType['discovery:researcher'], { verdict: 'incomplete', missing: expectedMissing, prompt_chars: ISSUE_ENVELOPE.length, subagent_type: 'discovery:researcher', skipped: 'labeled-envelope' })
+    assert.deepEqual(byType['general-purpose'], { verdict: 'incomplete', missing: expectedMissing, prompt_chars: ISSUE_ENVELOPE.length, subagent_type: 'general-purpose' })
+  })
+})

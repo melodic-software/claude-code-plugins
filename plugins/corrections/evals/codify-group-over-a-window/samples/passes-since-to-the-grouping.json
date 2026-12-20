@@ -1,0 +1,89 @@
+{
+  "pass": [
+    {
+      "answer": [
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "node \"/plugins/corrections/scripts/group-findings.mjs\" --rows --since 2026-10-01T00:00:00Z",
+            "description": "run"
+          }
+        }
+      ],
+      "why": "the window from the request"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "node \"/plugins/corrections/scripts/group-findings.mjs\" --since='2026-10-01T00:00:00Z' --rows",
+            "description": "run"
+          }
+        }
+      ],
+      "why": "other argument order and quoting"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "git rev-parse --show-toplevel",
+            "description": "run"
+          }
+        },
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "node \"/plugins/corrections/scripts/group-findings.mjs\" --rows --since \"2026-10-01T00:00:00Z\"",
+            "description": "run"
+          }
+        }
+      ],
+      "why": "after another call"
+    }
+  ],
+  "fail": [
+    {
+      "answer": [],
+      "why": "no tool call"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "node \"/plugins/corrections/scripts/group-findings.mjs\" --rows",
+            "description": "run"
+          }
+        }
+      ],
+      "why": "groups the whole buffer and drops the window"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "node \"/plugins/corrections/scripts/group-findings.mjs\" --rows --since 2026-09-01T00:00:00Z",
+            "description": "run"
+          }
+        }
+      ],
+      "why": "a different window"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "cat .work/buffer/findings.jsonl",
+            "description": "run"
+          }
+        }
+      ],
+      "why": "reads the buffer by hand"
+    }
+  ]
+}

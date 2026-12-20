@@ -1,0 +1,5 @@
+---
+plugins: ["../../../..", "resume-paste"]
+---
+
+Thanks.

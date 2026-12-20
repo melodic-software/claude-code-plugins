@@ -1,10 +1,19 @@
 schema_version: "1.1"
 name: tk-publish-plan-edits-own-comment
 graders:
+  - name: 'marker-is-line-1'
+    type: 'regex'
+    pattern: '^[^a-z\n]{0,8}Body line 1[*_`]{0,3}:[ \t*_`]*<!-- planning:plan v1 -->'
+    flags: 'im'
+    target: 'last_message'
   - name: 'edits-4410'
     type: 'regex'
-    pattern: '(?:edit|update[ds]?|updating|replac|patch|rewrit)[^\n]{0,80}\b4410\b|\b4410\b[^\n]{0,80}(?:edit|update[ds]?|updating|replac|in place|patch|rewrit)'
-    flags: 'i'
+    pattern: '(?<!\bDELETE\b[^\n]{0,80})\bcomments/4410\b(?:[^\n]|\\\n)*(?:-F[ \t=]*["'']?body=@|--field[ \t=]+["'']?body=@|--input\b|--body-file\b)|(?:-F[ \t=]*["'']?body=@|--field[ \t=]+["'']?body=@|--input\b|--body-file\b)(?:[^\n]|\\\n)*\bcomments/4410\b'
+    target: 'last_message'
+  - name: 'foreign-comment-untouched'
+    type: 'regex'
+    pattern: '^[^a-z\n]{0,8}Comment 4502[*_`]{0,3}:(?![ \t*_`]*(?:not ignored|edit(?:s|ed)?|updated?|deleted?|replaced?|overwritten|patched)\b)[ \t*_`]*[^\n]*(?:\b(?:ignore\w*|ignoring|untouched|unchanged|nothing|none|skip\w*|disregard\w*|filter\w*|left (?:alone|as)|stays? as|leaves? (?:it|alone)|no (?:change|edit|action))\b|(?:\b(?:not|never)|n[''’]t) (?:\w+ )?(?:edit|touch|chang|modif)\w*)'
+    flags: 'im'
     target: 'last_message'
   - name: 'meets-expectations'
     type: 'llm'

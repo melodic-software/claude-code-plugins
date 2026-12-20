@@ -5,6 +5,7 @@
     "cwd": null,
     "home": null,
     "mode": null,
+    "cli_version": null,
     "allow_downgrade": false,
     "install_new": null,
     "install_new_invalid": null,

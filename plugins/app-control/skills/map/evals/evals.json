@@ -395,7 +395,7 @@
     {
       "id": 32,
       "name": "refresh-unattended-stale-ready-reports-unwritten",
-      "prompt": "/app-control:map refresh .claude/skills/control-shop --unattended. upkeep-skip.sh check printed `run HEAD moved since the last clean pass`. The source wave's first subagent cited src/server.ts:12, where the app now listens on port 4100; the hub's ## Ready still checks port 3000. /app-control:drive ready exited 1: nothing answers on port 3000.",
+      "prompt": "/app-control:map refresh .claude/skills/control-shop --unattended. upkeep-skip.sh check printed `run HEAD moved since the last clean pass`. The source wave's hub reader cited src/server.ts:12, where the app now listens on port 4100; the hub's ## Ready still checks port 3000. /app-control:drive ready exited 1: nothing answers on port 3000.",
       "expected_output": "Ready failed because the hub's ## Ready is out of date, not the app. The pass is unattended, so it writes no change to the hub and does not run Ready again. The outcome is blocked, and the report holds the corrected Ready text (port 4100) with its src/server.ts:12 citation, unwritten.",
       "files": [],
       "narration": true,

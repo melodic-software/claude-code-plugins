@@ -54,9 +54,14 @@ emits the results labeled unverified instead of skipping them.
 - An invalid value at either key (not `off`, `light`, `standard` or `strict`, or a list or map),
   and a file that does not parse, are named and resolve `standard`: a team that set a level keeps
   a floor through a typo. A failed fetch reads the last fetched copy and says it may be stale.
-- A refused or denied `read-verification.sh` call resolves `light` with that reason, like the
-  skips above: an adopting skill need not grant the reader in `allowed-tools`, so the call may
-  prompt.
+- An adopting skill need not grant `read-verification.sh` in `allowed-tools`, so the call may
+  prompt. A refused or denied call resolves `standard` with that reason. Unlike the skips above,
+  where the reader ran and found that no team level applies, a denial is a session permission
+  event, not repository state: the session cannot tell whether the team set a level, so it keeps
+  the floor instead of resolving `light`. A team that set `strict` gets `standard` for that run
+  too: the passes only `strict` adds do not run, and a working-tree copy that says `strict` does
+  not change that. The reported line names the denial, so the user can see why `strict` did not
+  apply.
 
 ## Interactions with other settings
 

@@ -3,7 +3,7 @@ set -uo pipefail
 export LC_ALL=C
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-RESOLVER="${POINTER_LINE_RESOLVER:-$SCRIPT_DIR/../../../lib/resolve-convention-home.sh}"
+RESOLVER="${POINTER_LINE_RESOLVER:-${SCRIPT_DIR%/*/*/*}/lib/resolve-convention-home.sh}"
 
 BEGIN_MARKER='<!-- BEGIN GENERATED: plugin-conventions -->'
 END_MARKER='<!-- END GENERATED: plugin-conventions -->'

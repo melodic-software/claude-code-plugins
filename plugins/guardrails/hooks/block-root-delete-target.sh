@@ -124,6 +124,14 @@ rdt_read_scratchpad_to() {
   fi
 }
 
+# shellcheck disable=SC2329  # invoked by rdt_job_session; kept here for guard_reads projection
+rdt_read_session_id_to() {
+  printf -v "$1" '%s' ""
+  if hook::jq_fields "$INPUT" '.session_id' && ((HOOK_JQ_FIELDS_NUL == 0)); then
+    printf -v "$1" '%s' "${HOOK_JQ_FIELDS[0]:-}"
+  fi
+}
+
 # shellcheck disable=SC2329  # invoked by rdt_winmap_all; kept here for silent-skip-exemptions.txt
 rdt_winmap_run() {
   command -v cygpath >/dev/null 2>&1 || return 0

@@ -134,4 +134,39 @@ else
   skip_case "cannot create a dangling file symlink on this host"
 fi
 
+nested_repo="$repo/sub-nested-repo"
+mkdir -p "$nested_repo"
+git -C "$nested_repo" init -q -b main >/dev/null 2>&1
+git -C "$nested_repo" config user.email t@t.t
+git -C "$nested_repo" config user.name t
+git -C "$nested_repo" config commit.gpgsign false
+printf 'nested payload\n' >"$nested_repo/inside.txt"
+git -C "$nested_repo" add inside.txt
+git -C "$nested_repo" commit -qm nested >/dev/null 2>&1
+write feat/nested-repo
+assert_exit "recovery_write handles a nested git repository without tar entry-count mismatch" 0 "$?"
+assert_eq "recovery archive preserves files inside the nested git repository" "nested payload" \
+  "$(tar -xzOf "$RECOVERY_ARCHIVE" sub-nested-repo/inside.txt 2>/dev/null)"
+rm -rf -- "$nested_repo"
+
+printf 'original\n' >"$repo/tracked.txt"
+printf 'doomed\n' >"$repo/deleted.txt"
+git -C "$repo" add tracked.txt deleted.txt
+git -C "$repo" commit -qm tracked >/dev/null 2>&1
+head="$(git -C "$repo" rev-parse HEAD)"
+printf 'edited\n' >"$repo/tracked.txt"
+printf 'staged\n' >"$repo/staged.txt"
+git -C "$repo" add staged.txt
+rm -- "$repo/deleted.txt"
+write feat/tracked-edits
+assert_exit "recovery_write archives a worktree with tracked edits" 0 "$?"
+assert_eq "recovery archive holds the edited contents of a tracked file" "edited" \
+  "$(tar -xzOf "$RECOVERY_ARCHIVE" tracked.txt 2>/dev/null)"
+assert_eq "recovery archive holds a staged new file" "staged" \
+  "$(tar -xzOf "$RECOVERY_ARCHIVE" staged.txt 2>/dev/null)"
+assert_contains "TRACKED.patch records the tracked deletion" \
+  "$(tar -xzOf "$RECOVERY_ARCHIVE" TRACKED.patch 2>/dev/null)" "deleted file mode"
+assert_contains "INDEX.patch records the staged state" \
+  "$(tar -xzOf "$RECOVERY_ARCHIVE" INDEX.patch 2>/dev/null)" "+staged"
+
 [[ $FAILED -eq 0 ]]

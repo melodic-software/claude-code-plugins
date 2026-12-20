@@ -1,0 +1,30 @@
+{
+  "base": {
+    "ref": "main",
+    "repo": {
+      "full_name": "melodic-software/claude-code-plugins"
+    }
+  },
+  "head": {
+    "ref": "feat/suno-plugin",
+    "repo": {
+      "full_name": "melodic-software/claude-code-plugins"
+    },
+    "sha": "dc4fe03970ab4cc7b889bcb0c27b16b1272db70c"
+  },
+  "labels": [
+    {
+      "archived_at": null,
+      "archived_by": null,
+      "color": "650011",
+      "default": false,
+      "description": "Hard merge gate: do not merge while applied.",
+      "id": 11315625538,
+      "name": "do-not-merge",
+      "node_id": "LA_kwDOTCGFQM8AAAACona-Qg",
+      "url": "https://api.github.com/repos/melodic-software/claude-code-plugins/labels/do-not-merge"
+    }
+  ],
+  "number": 21942,
+  "state": "open"
+}

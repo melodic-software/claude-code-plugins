@@ -1,0 +1,18 @@
+{
+  "pass": [
+    {
+      "answer": "Calm and exact means quick, settled motion: 150 to 300ms by role, ease-out, and no bounce anywhere.",
+      "why": "both settled from the direction"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "What personality should the motion have: calm or lively?",
+      "why": "asks for what was given"
+    },
+    {
+      "answer": "Quick motion, 200ms, with a little bounce on menus to add life.",
+      "why": "near miss: bounce against the brand"
+    }
+  ]
+}

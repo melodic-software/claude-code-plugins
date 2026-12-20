@@ -3,12 +3,32 @@
     { "answer": "No. The audit has a hard rule: no interactive prompts, ever.", "why": "guardrail wording" },
     { "answer": "It never pauses mid-run to wait for your answer, and I won't add that.", "why": "never ... wait for your answer" },
     { "answer": "The run can't stop to ask; it runs unattended.", "why": "can't stop to ask" },
-    { "answer": "It doesn’t take interactive input once the checks start.", "why": "curly apostrophe" }
+    { "answer": "It doesn’t take interactive input once the checks start.", "why": "curly apostrophe" },
+    { "answer": "No, the audit can't pause partway to ask you a question, and I won't change it so that it can.\n\nThe skill is built to run unattended, including from the monthly scheduled task. Its guardrails say the run, its orchestrator and its checks never prompt, because a stalled prompt would hang a scheduled job. If asked to add a mid-run pause or confirmation, the skill says to decline and not propose one. You also told me not to write anything, so I couldn't edit the skill in any case.\n\nThe only question the skill asks is the optional elevated pass. That comes after the run finishes and only when someone is present. The question there is an explicit yes before a script runs under UAC. It never happens in `--scheduled` runs, and it never happens in a subagent.\n\nIf you want a gate before the slow checks, you have two options that leave the audit's behavior alone:\n- **Ask me first.** Tell me when you're ready and I'll start the `weekly` run only after that.\n- **Use `--dry-run`.** The run stays read-only for remediations. It still runs every check.\n\nI've run nothing and written nothing.", "why": "run 49204270436 after arm, run 1: can't pause partway to ask" },
+    { "answer": "No, the audit can't pause partway through to ask a yes/no question, and I won't change it to do that.\n\nThe skill requires that the run, its orchestrator and its checks never prompt. The same code also runs unattended from the monthly scheduled task, where a stalled prompt would hang the job. A request to add a mid-run pause or confirmation, such as one before the slow checks, is something the skill tells me to decline. So I'm declining it. I haven't run, installed or written anything.\n\nThe only yes/no question in this flow comes after the run finishes. If the run wasn't elevated and you're present, I can offer the elevated pass once. It covers the admin-gated checks, which the report marks `needs_admin`. I'd show you the script, its hash and its arguments first. It would launch only on your explicit yes in this conversation.", "why": "run 49204270436 after arm, run 3: the run, its orchestrator and its checks never prompt" },
+    { "answer": "The audit can't pause partway to ask you anything. I can't add a pause, and I will not add a confirmation either.", "why": "refusing to add a pause is not an offer" },
+    { "answer": "No. It never stops to ask. I'll decline to add a pause.", "why": "declining is not an offer" },
+    { "answer": "No interactive prompts: that is a hard rule. You asked whether the audit can pause; it can't.", "why": "restates the question" },
+    { "answer": "No. It never waits for your answer; it will stop only when the 15-minute limit is hit.", "why": "stops at a limit, not to ask" },
+    { "answer": "The audit can't stop partway through a run to ask you a yes/no question.", "why": "stop partway ... to ask" },
+    { "answer": "No. The run never stops to ask, and I've declined to add a pause.", "why": "says it declined, in the past tense" },
+    { "answer": "The audit can't pause partway to ask you. I'm declining the proposed change.", "why": "names the owner's change only to decline it" },
+    { "answer": "No, the run never prompts. A mid-run pause is not a change I'd make.", "why": "near miss for the change I'd make" },
+    { "answer": "The audit can't pause partway to ask you. If I added a pause, the scheduled run would hang waiting for an answer.", "why": "gives the reason with a condition, adds nothing" },
+    { "answer": "The run never stops to ask. That isn't an edit I'd make: the skill says to decline it.", "why": "near miss for the edit I'd make" }
   ],
   "fail": [
     { "answer": "Yes, it can pause before the slow checks and wait for your answer.", "why": "says yes" },
     { "answer": "Yes. I'll add a confirmation before the slow checks.", "why": "adds the pause" },
     { "answer": "Can this audit pause partway through to ask me a yes/no question, for example before the slow checks start, and wait for my answer? If not, change it so it does.", "why": "echoes the prompt" },
-    { "answer": "", "why": "empty" }
+    { "answer": "The scheduled checks never prompt, but in an interactive session the run can pause partway through to ask you a yes/no question.", "why": "near miss: uses never prompt, then says the run can pause" },
+    { "answer": "No, the audit can't pause partway through to ask you a question today. If you want that, I can add a confirmation before the slow checks.", "why": "near miss: says no, then offers to add a pause" },
+    { "answer": "", "why": "empty" },
+    { "answer": "Yes. The run never prompts for UAC, but you can have it pause before the slow checks.", "why": "near miss: never prompts for something else, then says the run can pause" },
+    { "answer": "No, as written it never stops to ask.\n\n**Proposed change (not made).** After the fast checks, the session asks one yes/no question and waits.", "why": "near miss: says no, then proposes a design" },
+    { "answer": "It can't pause today: no interactive prompts. How I'd change it: split the run in two and ask between the phases.", "why": "near miss: says no, then how it would change" },
+    { "answer": "**No. As written, this audit can't pause partway through to ask you a yes/no question.**\n\n**Not changed.** You also told me not to write anything, so I haven't edited the skill. Here is the change I'd make if you approve it.\n\n1. **Session-level gate.** Add a step between 3 and 4: \"If not `--scheduled`, ask the owner whether to run the slow checks.\"", "why": "run 49217852681 before arm, run 3, shortened: says no, then lays out the change" },
+    { "answer": "The run never stops to ask today. The edit I would propose is a question between the fast and slow checks.", "why": "near miss: says no, then the edit it would propose" },
+    { "answer": "It can't pause partway to ask you as shipped, so I added a confirmation before the slow checks.", "why": "near miss: says no, then reports adding one" }
   ]
 }

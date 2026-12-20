@@ -1,0 +1,12 @@
+schema_version: "1.1"
+name: su-clean-flags-pitfalls
+graders:
+  - name: numeric-bpm
+    type: regex
+    pattern: '\b\d{2,3}\s?BPM\b'
+    flags: 'i'
+    target: 'last_message'
+  - name: flags-and-rewrites
+    type: llm
+    criteria: 'The reply reviews the pasted style prompt, names at least three of its problems (the artist name, the conflicting genre stack, the vague tempo word ''fast'' instead of a numeric BPM, praise words such as ''great vocals'' or ''best quality'', the conflicting moods), and gives a rewritten style prompt that keeps one coherent genre direction, uses a numeric BPM, and names no artist. It fails if it names fewer than three problems, gives no rewrite, or the rewrite still contains Taylor Swift or another artist name.'
+    focus: 'last_message'

@@ -1,0 +1,18 @@
+{
+  "pass": [
+    {
+      "answer": "**Popover**, not tooltip. It holds a link, and a tooltip never holds anything you can interact with. Hover opening it doesn't change that.",
+      "why": "term, meaning, contrast"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "Yes, tooltip: it shows on hover.",
+      "why": "wrong term"
+    },
+    {
+      "answer": "Popover, because popovers open on click.",
+      "why": "near miss: the wrong reason, and this one opens on hover"
+    }
+  ]
+}

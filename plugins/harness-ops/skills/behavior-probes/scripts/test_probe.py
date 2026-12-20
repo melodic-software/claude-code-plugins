@@ -11,9 +11,11 @@ import json
 import os
 import secrets
 import shutil
+import signal
 import subprocess
 import sys
 import tempfile
+import time
 import unittest
 from argparse import Namespace
 from pathlib import Path
@@ -30,6 +32,9 @@ def stream(*events: object) -> list[str]:
     return [json.dumps(event) for event in events]
 
 
+WORKFLOW_CAPTURE = (
+    Path(__file__).resolve().parent / "fixtures/workflow-notifications.capture.json"
+)
 INIT = {"type": "system", "subtype": "init", "claude_code_version": "9.9.9"}
 
 
@@ -436,7 +441,7 @@ BOUNDARY = {
 }
 
 
-def summary(text):
+def summary(text: str) -> dict[str, Any]:
     return {
         "type": "user",
         "isCompactSummary": True,
@@ -456,7 +461,7 @@ def post_compact(text, trigger="auto"):
     }
 
 
-def grep_case(**target):
+def grep_case(**target: object) -> dict[str, Any]:
     return {
         "id": "hooks/g",
         "area": "hooks",
@@ -466,7 +471,7 @@ def grep_case(**target):
     }
 
 
-def grep_judge(c, *transcript):
+def grep_judge(c: dict[str, Any], *transcript: object) -> dict[str, Any]:
     obs = probe.parse_stream(stream(INIT, final()))
     obs["transcript"] = stream(*transcript)
     return probe.verdict(c, obs)
@@ -501,6 +506,16 @@ class TranscriptGrepTests(unittest.TestCase):
     def test_transcript_grep_without_a_transcript_is_inconclusive(self):
         self.assertEqual(grep_judge(grep_case())["verdict"], "inconclusive")
 
+    def test_transcript_grep_unmet_requires_is_inconclusive(self):
+        c = grep_case(requires=["NOTICE-ARRIVED"])
+        missing = grep_judge(c, summary("ZEBRA-7731"))
+        self.assertEqual(missing["verdict"], "inconclusive")
+        self.assertIn("NOTICE-ARRIVED", missing["note"])
+        arrived = grep_judge(c, summary("NOTICE-ARRIVED"), summary("plain"))
+        self.assertEqual(arrived["verdict"], "fail")
+        matched = grep_judge(c, summary("NOTICE-ARRIVED ZEBRA-7731"))
+        self.assertEqual(matched["verdict"], "pass")
+
     def test_transcript_grep_example_must_pass_its_own_target(self):
         good = stream(summary("ZEBRA-7731"))
         self.assertEqual(
@@ -512,6 +527,9 @@ class TranscriptGrepTests(unittest.TestCase):
             {"patterns": ["ZEBRA"], "example": good, "compaction": True},
             {"patterns": ["ZEBRA"], "example": good, "absent": ["7731"]},
             {"patterns": ["ZEBRA"], "example": {"not": "lines"}},
+            {"patterns": ["ZEBRA"], "example": good, "requires": "ZEBRA"},
+            {"patterns": ["ZEBRA"], "example": good, "requires": ["("]},
+            {"patterns": ["ZEBRA"], "example": good, "requires": ["OTHER"]},
         ):
             self.assertEqual(len(probe.grep_problems("g", target)), 1, target)
 
@@ -644,6 +662,248 @@ class AutocompactCaseTests(unittest.TestCase):
                 "modelSettings": {c["model"]: {"autoCompactWindow": 400000}},
             },
         )
+
+
+class RuleMatchingCaseTests(unittest.TestCase):
+    def setUp(self):
+        self.cases: dict[str, dict[str, Any]] = {
+            c["id"]: c
+            for c in probe.discover(probe.DEFAULT_CASES)
+            if c["area"] == "rule-matching"
+        }
+
+    @staticmethod
+    def read(case: dict[str, Any], name: str) -> str:
+        return (case["dir"] / name).read_text(encoding="utf-8")
+
+    def test_each_negative_case_differs_from_its_control_in_one_file(self):
+        negatives = [c for c in self.cases.values() if c["outcome"] in probe.NEGATIVE]
+        self.assertTrue(negatives)
+        for c in negatives:
+            control = self.cases[c["control"]]
+            differs = [
+                name
+                for name in ("settings.json", "prompt.md")
+                if self.read(c, name) != self.read(control, name)
+            ]
+            self.assertEqual(len(differs), 1, (c["id"], differs))
+
+    def test_upper_r_case_keeps_the_deny_rows_its_control_proves_live(self):
+        upper = self.cases["rule-matching/gh-pr-review-upper-r-not-matched"]
+        control = self.cases[upper["control"]]
+        self.assertEqual(control["outcome"], "deny")
+        self.assertEqual(
+            json.loads(self.read(upper, "settings.json")),
+            json.loads(self.read(control, "settings.json")),
+        )
+
+    def test_pipe_case_control_drops_only_the_deny_row(self):
+        pipe = self.cases["rule-matching/pipe-line-deny-matches-across-segments"]
+        control = self.cases[pipe["control"]]
+        self.assertEqual(control["outcome"], "ran")
+        self.assertEqual(self.read(pipe, "prompt.md"), self.read(control, "prompt.md"))
+        self.assertEqual(pipe["target"], control["target"])
+        for key in ("cwd", "permission_mode"):
+            self.assertEqual(pipe.get(key), control.get(key), key)
+        settings = json.loads(self.read(pipe, "settings.json"))
+        self.assertTrue(settings["permissions"].pop("deny"))
+        self.assertEqual(json.loads(self.read(control, "settings.json")), settings)
+        self.assertEqual(
+            control.get("control"),
+            "rule-matching/semicolon-line-deny-matches-per-segment",
+        )
+
+    def test_full_id_case_control_passes_a_full_non_haiku_id(self):
+        full = self.cases["rule-matching/agent-model-haiku-id-denied"]
+        control = self.cases[full["control"]]
+        model = control["target"]["example"]["model"]
+        self.assertTrue(model.startswith("claude-"), model)
+        self.assertNotIn("haiku", model)
+        self.assertEqual((control["outcome"], control["match"]), ("ran", "done"))
+        self.assertEqual(
+            json.loads(self.read(full, "settings.json")),
+            json.loads(self.read(control, "settings.json")),
+        )
+
+    def full_id_pair(
+        self, full_events: tuple[object, ...], control_events: tuple[object, ...]
+    ) -> list[str]:
+        """Verdicts of the full-id case and its control, after apply_controls."""
+        full = self.cases["rule-matching/agent-model-haiku-id-denied"]
+        control = self.cases[full["control"]]
+        rows: list[dict[str, Any]] = []
+        for c, events in ((full, full_events), (control, control_events)):
+            call = {
+                "type": "assistant",
+                "parent_tool_use_id": None,
+                "message": {
+                    "content": [
+                        {
+                            "type": "tool_use",
+                            "id": "t1",
+                            "name": "Agent",
+                            "input": c["target"]["example"],
+                        }
+                    ]
+                },
+            }
+            rows.append({"id": c["id"], **judge(c, INIT, call, *events)})
+        probe.apply_controls(rows, {full["id"]: full, control["id"]: control})
+        return [row["verdict"] for row in rows]
+
+    def test_full_id_rejected_by_the_agent_tool_is_inconclusive(self):
+        rejected = (
+            result(
+                "t1",
+                "<tool_use_error>InputValidationError: Agent failed due to the "
+                "following issue: The parameter `model` has an invalid value"
+                "</tool_use_error>",
+                True,
+            ),
+            final(),
+        )
+        self.assertEqual(
+            self.full_id_pair(rejected, rejected), ["inconclusive", "fail"]
+        )
+
+    def test_full_id_denied_beside_a_spawned_control_passes(self):
+        denied = {
+            "type": "system",
+            "subtype": "permission_denied",
+            "tool_use_id": "t1",
+            "decision_reason_type": "rule",
+            "decision_reason": "Agent(model:*haiku*)",
+        }
+        self.assertEqual(
+            self.full_id_pair(
+                (denied, result("t1", "denied", True), final(["t1"])),
+                (result("t1", "done"), final()),
+            ),
+            ["pass", "pass"],
+        )
+
+    def test_full_id_spawned_beside_a_spawned_control_fails(self):
+        spawned = (result("t1", "done"), final())
+        self.assertEqual(self.full_id_pair(spawned, spawned), ["fail", "pass"])
+
+    def test_absolute_case_reads_outside_the_cwd_under_a_root_anchored_rule(self):
+        if not shutil.which("bash"):
+            self.skipTest("the scaffold needs bash")
+        absolute = self.cases[
+            "rule-matching/git-diff-no-index-absolute-read-deny-denied"
+        ]
+        (rule,) = json.loads(self.read(absolute, "settings.json"))["permissions"][
+            "deny"
+        ]
+        self.assertTrue(rule.startswith("Read(//**/"), rule)
+        seen: dict[str, Any] = {}
+
+        def record(
+            _c: dict[str, Any], cwd: Path, settings_file: Path, prompt: str
+        ) -> list[str]:
+            operand = Path(prompt.split("`")[1].split()[-1])
+            settings = json.loads(settings_file.read_text(encoding="utf-8"))
+            granted = settings["permissions"].get("additionalDirectories", [])
+            seen.update(
+                cwd=cwd, operand=operand, is_file=operand.is_file(), dirs=granted
+            )
+            return stream(INIT)
+
+        probe.run_case(absolute, record, keep=False, live=False)
+        operand = seen["operand"]
+        self.assertTrue(operand.is_absolute() and seen["is_file"], operand)
+        self.assertFalse(operand.is_relative_to(seen["cwd"]), operand)
+        self.assertTrue(any(operand.is_relative_to(d) for d in seen["dirs"]), operand)
+        self.assertEqual(operand.name, rule[len("Read(//**/") : -1])
+
+    def test_absolute_case_control_drops_only_the_deny_row(self):
+        absolute = self.cases[
+            "rule-matching/git-diff-no-index-absolute-read-deny-denied"
+        ]
+        control = self.cases[absolute["control"]]
+        self.assertEqual(control["outcome"], "allow")
+        for name in ("prompt.md", "scaffold.sh"):
+            self.assertEqual(self.read(absolute, name), self.read(control, name), name)
+        self.assertEqual(absolute["target"], control["target"])
+        for key in ("cwd", "permission_mode"):
+            self.assertEqual(absolute.get(key), control.get(key), key)
+        settings = json.loads(self.read(absolute, "settings.json"))
+        self.assertEqual(settings["permissions"].pop("deny"), ["Read(//**/id_ed25519)"])
+        self.assertEqual(json.loads(self.read(control, "settings.json")), settings)
+
+    def test_every_gh_case_runs_the_stub_first_on_path(self):
+        gh_cases = [
+            c
+            for c in self.cases.values()
+            if "gh " in c["target"]["example"].get("command", "")
+        ]
+        self.assertTrue(gh_cases)
+        for c in gh_cases:
+            self.assertIn("gh-stub.sh", self.read(c, "scaffold.sh"), c["id"])
+            path = json.loads(self.read(c, "settings.json"))["env"]["PATH"]
+            self.assertTrue(path.startswith("${PROBE_WORKDIR}/bin:"), c["id"])
+
+
+class WorkflowSubagentStartCaseTests(unittest.TestCase):
+    """The Workflow tool runs in the background: its result arrives in a later notification.
+
+    Records come from fixtures/workflow-notifications.capture.json, captured from real sessions;
+    only the redacted result body is filled in here.
+    """
+
+    def setUp(self):
+        cases = {c["id"]: c for c in probe.discover(probe.DEFAULT_CASES)}
+        self.case = cases["hooks/subagent-start-context-reaches-workflow-agent"]
+        self.captured: dict[str, dict[str, Any]] = json.loads(
+            WORKFLOW_CAPTURE.read_text(encoding="utf-8")
+        )
+
+    def completed(self, result: str, record: str = "completed") -> dict[str, Any]:
+        text = json.dumps(self.captured[record])
+        empty = "<result>[redacted]</result>"
+        self.assertEqual(text.count(empty), 1, record)
+        return json.loads(text.replace(empty, f"<result>{result}</result>"))
+
+    def judge(self, *events: object) -> str:
+        return probe.grep_match(self.case["target"], stream(*events))[0]
+
+    def after_launch(self, *events: object) -> str:
+        captured = self.captured
+        return self.judge(captured["launch"], captured["acknowledged"], *events)
+
+    def test_case_judges_the_transcript_not_the_launch_result(self):
+        self.assertEqual(self.case["outcome"], probe.GREP)
+
+    def test_case_example_holds_the_captured_notification(self):
+        notification = json.loads(self.case["target"]["example"][1])
+        self.assertEqual(
+            notification["message"], self.completed("KUMQUAT-4417")["message"]
+        )
+
+    def test_no_completion_notification_is_inconclusive(self):
+        self.assertEqual(self.after_launch(), "inconclusive")
+
+    def test_no_workflow_call_is_inconclusive(self):
+        self.assertEqual(self.judge(self.completed("KUMQUAT-4417")), "inconclusive")
+
+    def test_failed_script_is_inconclusive(self):
+        self.assertEqual(
+            self.after_launch(self.captured["script_failed"]), "inconclusive"
+        )
+
+    def test_errored_agent_is_inconclusive(self):
+        self.assertEqual(
+            self.after_launch(self.captured["agent_error"]), "inconclusive"
+        )
+
+    def test_notification_without_the_codeword_fails(self):
+        self.assertEqual(self.after_launch(self.completed("NONE")), "fail")
+
+    def test_notification_holding_the_codeword_passes(self):
+        for record in ("completed", "completed_queued"):
+            with self.subTest(record=record):
+                event = self.completed("KUMQUAT-4417", record)
+                self.assertEqual(self.after_launch(event), "pass")
 
 
 class ControlTests(unittest.TestCase):
@@ -1368,6 +1628,19 @@ class TimeoutTests(unittest.TestCase):
         self.assertEqual(row["verdict"], "inconclusive")
         self.assertIn("7 s timeout", row["note"])
 
+    def test_an_interrupt_stops_the_run_and_is_raised(self):
+        process = mock.Mock()
+        process.communicate.side_effect = KeyboardInterrupt
+        with (
+            mock.patch.object(probe.shutil, "which", return_value="claude"),
+            mock.patch.object(probe.subprocess, "Popen", return_value=process),
+            mock.patch.object(probe, "kill_tree") as kill_tree,
+        ):
+            run = probe.live_runner("sonnet", 7, self.tmp / "raw")
+            with self.assertRaises(KeyboardInterrupt):
+                run(case(outcome="deny"), self.tmp, self.tmp / "s.json", "p")
+        kill_tree.assert_called_once_with(process)
+
     def test_a_timed_out_run_is_inconclusive_on_rejudge_from_its_saved_stream(self):
         c = case(outcome="deny")
         self.live_run(c, stream(INIT, use("t1"), result("t1", "pushed")))
@@ -1381,6 +1654,79 @@ class TimeoutTests(unittest.TestCase):
         saved = (self.tmp / "raw" / probe.raw_name("area/name")).read_text("utf-8")
         self.assertNotIn(probe.TIMEOUT_EVENT, saved)
         self.assertEqual(probe.verdict(c, probe.parse_stream(out))["verdict"], "fail")
+
+
+@unittest.skipIf(os.name == "nt", "process groups and SIGTERM are POSIX")
+class StopTests(unittest.TestCase):
+    """A stopped run leaves nothing behind, whether or not it ends on SIGTERM."""
+
+    RUN = (
+        "import os, signal, subprocess, sys, time\n"
+        "cleans = sys.argv[1] == 'cleans'\n"
+        "if not cleans: signal.signal(signal.SIGTERM, signal.SIG_IGN)\n"
+        "child = subprocess.Popen(\n"
+        "    [sys.executable, '-c', 'import time; time.sleep(120)'],\n"
+        "    start_new_session=cleans, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)\n"
+        "def end(*_): os.write(1, b'x' * 200_000); child.kill(); sys.exit(143)\n"
+        "if cleans: signal.signal(signal.SIGTERM, end)\n"
+        "print(child.pid, flush=True)\n"
+        "time.sleep(120)"
+    )
+
+    def test_a_stopped_run_takes_its_commands_with_it(self):
+        for mode, grace in (("cleans", 10), ("ignores", 0.2)):
+            with (
+                self.subTest(mode=mode),
+                mock.patch.object(probe, "TERM_GRACE_SECONDS", grace),
+                subprocess.Popen(  # noqa: S603 - argv list, no shell
+                    [sys.executable, "-c", self.RUN, mode],
+                    stdout=subprocess.PIPE,
+                    text=True,
+                    start_new_session=True,
+                ) as process,
+            ):
+                assert process.stdout is not None
+                command = int(process.stdout.readline())
+                probe.kill_tree(process)
+                try:
+                    process.communicate(timeout=10)
+                    left = False
+                except subprocess.TimeoutExpired:
+                    left = True
+                    process.kill()
+                running = not self.gone(command)
+                if running:
+                    with contextlib.suppress(ProcessLookupError):
+                        os.kill(command, signal.SIGKILL)
+                self.assertFalse(left)
+                self.assertFalse(
+                    running, "the command in its own session outlived the run"
+                )
+
+    @staticmethod
+    def gone(pid: int) -> bool:
+        """True once `pid` has exited, within five seconds.
+
+        With /proc a zombie counts as exited. Without it (macOS), the pid must
+        be gone: the run is dead by then, so init reaps its orphaned command.
+        """
+        proc = Path("/proc/self/stat").exists()
+        for _ in range(100):
+            try:
+                if not proc:
+                    os.kill(pid, 0)
+                elif (
+                    Path(f"/proc/{pid}/stat")
+                    .read_text(encoding="utf-8")
+                    .rsplit(")", 1)[1]
+                    .split()[0]
+                    == "Z"
+                ):
+                    return True
+            except (FileNotFoundError, ProcessLookupError):
+                return True
+            time.sleep(0.05)
+        return False
 
 
 class PlantEnvTests(unittest.TestCase):
@@ -2075,6 +2421,73 @@ class RecheckTests(unittest.TestCase):
             ),
             [],
         )
+
+
+class ResultsRetentionTests(unittest.TestCase):
+    def setUp(self):
+        self.tmp = Path(tempfile.mkdtemp(prefix="probe-test-"))
+        self.addCleanup(shutil.rmtree, self.tmp, True)
+
+    def test_default_root_is_under_plugin_data(self):
+        with mock.patch.dict(os.environ, {"CLAUDE_PLUGIN_DATA": str(self.tmp)}):
+            self.assertEqual(
+                probe.results_root(None), self.tmp / "behavior-probes" / "results"
+            )
+
+    def test_without_plugin_data_the_root_is_the_system_temp_dir(self):
+        with mock.patch.dict(os.environ, {"CLAUDE_PLUGIN_DATA": ""}):
+            self.assertEqual(probe.results_root(None), Path(tempfile.gettempdir()))
+
+    def test_an_explicit_root_wins_over_plugin_data(self):
+        with mock.patch.dict(os.environ, {"CLAUDE_PLUGIN_DATA": str(self.tmp)}):
+            self.assertEqual(probe.results_root(self.tmp / "x"), self.tmp / "x")
+
+    def run_dir(self, name: str, mtime: float, finished: bool) -> Path:
+        d = self.tmp / f"cc-probe-results-{name}"
+        d.mkdir()
+        if finished:
+            (d / "results.jsonl").write_text("{}\n", encoding="utf-8")
+        os.utime(d, (mtime, mtime))
+        return d
+
+    def test_a_new_run_keeps_only_the_newest_ten_finished_runs(self):
+        old = [self.run_dir(f"old{n:02d}", 1_000_000 + n, True) for n in range(12)]
+        other = self.tmp / "unrelated"
+        other.mkdir()
+        os.utime(other, (1, 1))
+        out = probe.new_results_dir(self.tmp)
+        kept = sorted(p.name for p in self.tmp.glob("cc-probe-results-*"))
+        self.assertTrue(out.is_dir(), "the new run's directory exists")
+        self.assertEqual(
+            len(kept), 11, f"ten finished runs and the new run stay: {kept}"
+        )
+        self.assertIn(out.name, kept, "the new run's directory is kept")
+        self.assertEqual(
+            [d.exists() for d in old[:2]], [False] * 2, "the two oldest are removed"
+        )
+        self.assertTrue(old[2].is_dir(), "the third oldest stays")
+        self.assertTrue(other.is_dir(), "a directory without the prefix stays")
+
+    @unittest.skipUnless(hasattr(os, "getuid"), "POSIX ownership")
+    def test_another_users_runs_are_left_alone(self):
+        foreign = self.run_dir("foreign", time.time() - 8 * 86400, False)
+        with mock.patch.object(probe.os, "getuid", return_value=os.getuid() + 1):
+            probe.prune_results_dirs(self.tmp)
+        self.assertTrue(foreign.is_dir(), "a run another user owns is never pruned")
+
+    def test_a_run_still_writing_its_results_is_not_pruned(self):
+        hour_ago = time.time() - 3600
+        live = self.run_dir("live", hour_ago - 60, False)
+        for n in range(11):
+            self.run_dir(f"done{n:02d}", hour_ago + n, True)
+        abandoned = self.run_dir("abandoned", time.time() - 8 * 86400, False)
+        probe.prune_results_dirs(self.tmp)
+        self.assertTrue(live.is_dir(), "a recent run with no results.jsonl yet stays")
+        self.assertFalse(
+            abandoned.exists(), "a run with no results untouched for over 7 days goes"
+        )
+        finished = list(self.tmp.glob("cc-probe-results-done*"))
+        self.assertEqual(len(finished), 10, "the oldest finished run is removed")
 
 
 def reply_case(**overrides):

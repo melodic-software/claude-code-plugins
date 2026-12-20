@@ -133,6 +133,14 @@ except the pointer swap that **Cutting text** exempts ([Measurement](#measuremen
   tracer bullet, a loop that goes red) over a spelled-out description. Keep a chosen term only
   when a with-and-without comparison (`/evals:plugin-eval --baseline`) shows it moves behavior.
   The doctrine lives in `/docs-hygiene:write-for-agents` ("Leading words").
+- **Word each rule precisely.** A soft word in a rule the skill needs ("reasonably", "where
+  appropriate") is replaced by the condition or boundary it stands for, or by a number only where
+  the requirement itself fixes one; the rule is not cut for being soft. How:
+  `/docs-hygiene:write-for-agents` (if enabled), "Be strict with precise words" and "The no-op test".
+- **Take taste values from the project or the person.** A value set by taste (a duration, an
+  easing, a size) is written into a skill only when the project or the person gives it, with its
+  reason. When neither does, the skill says where to read the value or whom to ask. Why: an
+  invented value reads as the project's own decision and gets copied as one.
 - **Contract sections stay explicit.** A section that defines a contract (an argument grammar,
   mode selection, when to ask instead of proceed, a stop or destructive-action gate) keeps each
   rule and its reason. Tighten its prose only with an eval case behind every edge the cut
@@ -328,6 +336,14 @@ pointer to its live upstream section, as the
 [upstream-pointer rule](https://github.com/melodic-software/claude-code-plugins/blob/main/.claude/rules/skill-bodies-state-current-rules.md)
 requires, needs no eval run; a removed sentence giving a reason the skill acts on still does, or it
 stays. A cut to a description also re-measures triggering on the probes (steps 3 and 4).
+
+For a skill run on Claude Fable (the Fable 5 guide says skills written for earlier models can be
+too prescriptive), judge removing older prescriptive text by a blinded ablation: the comparator above
+plus the eval run, for each candidate skill. Step 6 stays the ship bar. Edit a skill only in a
+reviewed change, never mid-task from the session that is using it.
+
+- **Pointer**: see [Fable 5 guide, recommended scaffolding
+  changes](https://platform.claude.com/docs/en/build-with-claude/prompt-engineering/prompting-claude-fable-5#recommended-scaffolding-changes).
 
 **Re-auditing shipped skills.** On each model release, re-audit every shipped skill against this
 page on the new model, since a line the previous model needed may now fail the deletion test. Each

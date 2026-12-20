@@ -2,8 +2,15 @@
 # test-scope: plugins/planning/skills/plan/SKILL.md plugins/planning/scripts/org-standards.sh plugins/planning/reference/standards-contract.md lib/standards-loader-test-helpers.sh
 set -uo pipefail
 
-# shellcheck source=../../../lib/standards-loader-test-helpers.sh
-source "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/../../../lib/standards-loader-test-helpers.sh"
+_repo_root="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+while [[ -n "$_repo_root" && ! -f "$_repo_root/.claude-plugin/marketplace.json" ]]; do _repo_root="${_repo_root%/*}"; done
+[[ -n "$_repo_root" ]] || {
+  echo 'cannot locate repo root (.claude-plugin/marketplace.json)' >&2
+  exit 2
+}
+# shellcheck source=lib/standards-loader-test-helpers.sh
+source "$_repo_root/lib/standards-loader-test-helpers.sh"
+unset _repo_root
 
 check_stage planning skills/plan/SKILL.md
 finish

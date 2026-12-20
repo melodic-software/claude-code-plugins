@@ -53,16 +53,14 @@ export function recordFailure({ method, url, status, dir = process.env.RUNNER_TE
 const label = (error) =>
   [error?.name ?? "Error", typeof error?.cause?.code === "string" ? error.cause.code : null].filter(Boolean).join(" ");
 
-export function retryFetch(
-  fetchImpl,
-  {
+export function retryFetch(fetchImpl, options = {}) {
+  const {
     sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms)),
     random = Math.random,
     log = (line) => console.log(line),
     now = Date.now,
     failureDir,
-  } = {},
-) {
+  } = options;
   let rateWaited = 0;
   const counted = Boolean(fetchImpl?.[Symbol.for("api-budget.counted")]);
   return async function send(url, { safeToResend = false, ...init } = {}) {

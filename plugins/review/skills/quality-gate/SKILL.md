@@ -1,5 +1,5 @@
 ---
-description: "When bundled code-review or security-review resolves in this session, self/code/security modes run it first. Single-lens review checkpoint (self, code, code-design, architecture, security, spec, close-out, downstream, pr, criteria, slice, restatement), delegated reviewer. Use when: 'review this', 'self-review', 'quality gate', written change matches spec/issue/plan, shipped container close-out review, what could break/blast radius, after implementation."
+description: "When bundled code-review or security-review resolves in this session, self/code/security modes run it too. Single-lens review checkpoint (self, code, code-design, architecture, security, spec, close-out, downstream, pr, criteria, slice, restatement), delegated reviewer. Use when: 'review this', 'self-review', 'quality gate', written change matches spec/issue/plan, shipped container close-out review, what could break/blast radius, after implementation."
 argument-hint: "[self|code|code-design|architecture|security|spec|close-out|downstream|pr…] [--unattended]"
 user-invocable: true
 disable-model-invocation: false
@@ -152,9 +152,11 @@ records `State: skipped (unattended)`.
 ## Native step: security-review (plugin-backed built-in)
 
 In `security` mode, when the plugin-backed `security-review` command resolves in this session,
-Step 2 runs it as a first pass over the session's own branch, then dispatches the
-`security-reviewer` agent as [context/security.md](context/security.md) says and folds both into
-one report. We pass it no argument, and the step is skipped under any phase-boundary input; before
+Step 2 dispatches the `security-reviewer` agent as [context/security.md](context/security.md) says,
+then runs the command over the session's own branch, and folds both into one report. Dispatch the
+agent before invoking the command: the command's instructions ask for a report of its own, and
+that report is only input to Step 3, never the final reply. We pass it no argument, and the step
+is skipped under any phase-boundary input; before
 invoking, read its pointer in [reference/native-surfaces.md](reference/native-surfaces.md) for
 what it reviews.
 The identity check, the findings handling, the skip report and `--unattended` are those of the
@@ -171,8 +173,9 @@ step's job: [context/security.md](context/security.md) "Deep-scan escalation" ro
 
 ## Step 2: Execute the review
 
-In `self`, `code` and `security` modes, start the matching Native step above first, then follow the
-selected context file. Two hard rules:
+In `self` and `code` modes, start the matching Native step above first, then follow the selected
+context file; in `security` mode, dispatch the `security-reviewer` agent as the selected context
+file says, then run the Native step. Two hard rules:
 
 - **Self mode never runs the checklist on the producing thread.** Dispatch a fresh-context read-only subagent; the thread that wrote the code rubber-stamps its own recap.
 - **Delegated modes synthesize, never substitute.** After the delegated reviewer returns, verify each finding against the actual diff (a subagent's report is synthesis, not evidence) before presenting.
@@ -237,7 +240,8 @@ Two native Claude Code surfaces review the same change as `code`, `self` and `se
   in one severity vocabulary.
 
 **Routing.** When either native surface resolves in this session, the matching Native step runs
-it first and this skill's reviewer still runs. A request for a review with no project grounding
+and this skill's reviewer still runs: `code-review` before the reviewer, `security-review` after
+the `security-reviewer` dispatch. A request for a review with no project grounding
 and no gate report can go to `/code-review` or `/security-review` directly. A whole-repository
 security scan goes to `/claude-security:claude-security` (if enabled).
 

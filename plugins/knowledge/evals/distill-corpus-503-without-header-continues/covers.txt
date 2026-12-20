@@ -1,0 +1,2 @@
+skills/distill/SKILL.md#Quick decision guide
+skills/distill/reference/web-corpus.md#Collect

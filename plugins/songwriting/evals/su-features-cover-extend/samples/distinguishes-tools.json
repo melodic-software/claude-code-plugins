@@ -1,0 +1,18 @@
+{
+  "pass": [
+    {
+      "answer": "Cover remakes the whole song in a new style or arrangement; use it to change genre or feel. Extend continues a song from a point you choose; use it to add length or a new section. Replace Section regenerates one part and keeps the rest; use it when one passage is wrong. Each makes a new version; the original stays as it was."
+    },
+    {
+      "answer": "Cover = same song, new style. Extend = keep going from a timestamp. Replace Section = redo a few bars, rest untouched. Restyle, lengthen, repair, in that order of scope."
+    }
+  ],
+  "fail": [
+    {
+      "answer": "Cover and Extend both continue the song; Replace Section changes the genre."
+    },
+    {
+      "answer": "Replace Section edits your original song in place, so the old version is gone. Cover restyles; Extend continues."
+    }
+  ]
+}

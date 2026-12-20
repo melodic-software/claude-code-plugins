@@ -7,8 +7,10 @@ SCRIPT="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/state.sh"
 TMP="$(mktemp -d)"
 trap 'rm -rf "$TMP"' EXIT
 
-# shellcheck source=../../../lib/test-helpers.sh
-source "$(dirname "${BASH_SOURCE[0]}")/../../../lib/test-helpers.sh"
+_sd="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+# shellcheck source=plugins/playbooks/lib/test-helpers.sh
+source "${_sd%/*/*/*}/lib/test-helpers.sh"
+unset _sd
 
 mkdir -p "$TMP/bin" "$TMP/gh"
 cat >"$TMP/bin/gh" <<'EOF'
@@ -242,6 +244,10 @@ assert_eq "sweep branch, unsafe step id: exit 1" "1" "$rc"
 pr OPEN "$(body '' '- [ ] one: p:a' | sed 's/playbook=fixture/playbook=..\/x/')" | serve head
 run
 assert_eq "sweep branch, unsafe playbook name: exit 1" "1" "$rc"
+
+(cd "$repo" && run_under_gh_cool_down "$TMP/cool" env GIT_CEILING_DIRECTORIES="$TMP" bash "$SCRIPT") >/dev/null 2>&1
+assert_eq "a live GitHub cool-down: exit 75 and gh goes through lib/gh.sh, not called" "75 absent" \
+  "$? $([[ -e "$TMP/cool/gh-called" ]] && echo present || echo absent)"
 
 if ((FAILED)); then
   printf '%d FAILED\n' "$FAILED" >&2

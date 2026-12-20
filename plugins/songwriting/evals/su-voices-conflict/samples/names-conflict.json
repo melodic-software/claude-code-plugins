@@ -1,0 +1,18 @@
+{
+  "pass": [
+    {
+      "answer": "Your style prompt is fighting the Voice: 'female soprano, airy, breathy' tells Suno to sing as someone else. Remove those vocal descriptors and let the Voice carry the timbre; keep `dream pop`, the instruments and the mix words."
+    },
+    {
+      "answer": "The Voice is a baritone and the prompt asks for a soprano, so Suno compromises. Cut the vocal words; keep `dream pop, shimmering guitars, lush reverb`."
+    }
+  ],
+  "fail": [
+    {
+      "answer": "Your Voice recording is probably too short. Record two minutes and try again."
+    },
+    {
+      "answer": "Add 'baritone, male' to the prompt so it reads 'female soprano, baritone, male, airy'."
+    }
+  ]
+}

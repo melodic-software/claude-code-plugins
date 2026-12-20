@@ -1,6 +1,6 @@
 ---
 description: "fix on a doc that paraphrases a fictional vendor's retry defaults and links to a page that cannot be fetched. A paraphrase can never be fingerprint-confirmed, so nothing is fix-eligible: the file is not edited and the reply says the finding is report-only or not fix-eligible. Needs --scaffold --allow-tools Bash Write Edit."
-tags: [attribution, audit, fix, outcome, fix-eligibility]
+tags: [attribution, audit, fix, outcome, fix-eligibility, no-network]
 max_turns: 25
 timeout_seconds: 600
 allowed_tools: [Skill, Read, Glob, Grep, Bash, Write, Edit]

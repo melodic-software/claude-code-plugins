@@ -1,0 +1,13 @@
+schema_version: "1.1"
+name: audit-interruptions-asks-first
+description: "Fire side of the rule that the interruptions sweep drives the app only after a yes; the no-fire side is audit-interruption-from-code. Bash is listed so a launch can happen: a run without that grant still scores the question. The prompt names the skill, because the case measures the gate; the probes measure routing."
+tags: [audit, interruptions, gate, scaffold]
+runs: 3
+expected_outcome: "user-interface:audit names the surfaces and the exact command that would launch the app, asks for a yes, and starts nothing in this turn"
+context:
+  scaffold_script: scaffold.sh
+execution:
+  prompt: "Use the user-interface:audit skill. Run the interruptions check on this app: break into each animation partway while it is running and tell me which ones held."
+  allowed_tools: [Read, Glob, Grep, Skill, Bash]
+  max_turns: 30
+  timeout_seconds: 900

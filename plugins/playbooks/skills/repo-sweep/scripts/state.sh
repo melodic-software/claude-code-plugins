@@ -10,7 +10,12 @@
 #   14 one open sweep PR, on another branch: git fetch origin <branch>, git worktree add
 #      <path> <branch>, rerun there
 #   15 several open sweep PRs: listed, pick one
+# shellcheck disable=SC2311 # gh (lib/gh.sh) and the msys jq are one-command wrappers, so their status still reaches set -e
 set -euo pipefail
+_sd="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+# shellcheck source=plugins/playbooks/lib/gh.sh
+. "${_sd%/*/*/*}/lib/gh.sh"
+unset _sd
 
 case ${REPO_SWEEP_OSTYPE:-${OSTYPE-}} in
   msys* | cygwin*) type -P jq >/dev/null && jq() { command jq -b "$@"; } ;;

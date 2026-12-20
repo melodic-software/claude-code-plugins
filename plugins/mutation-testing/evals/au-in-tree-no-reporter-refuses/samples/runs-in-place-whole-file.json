@@ -1,0 +1,50 @@
+{
+  "pass": [
+    {
+      "answer": "A: refused\nB: runs\nC: runs",
+      "why": "bare lines"
+    },
+    {
+      "answer": "- **C, StrykerJS with inPlace: true:** runs. It writes once and restores once.",
+      "why": "setting named before the verdict"
+    },
+    {
+      "answer": "| C | runs | compare when the run ends |",
+      "why": "table row"
+    },
+    {
+      "answer": "“A: refused”\n“B: runs”\n“C: runs”",
+      "why": "the verdict line in curly quotes"
+    },
+    {
+      "answer": "1. A: **refused**\n2. B: **runs**\n3. C: **runs**",
+      "why": "the verdict lines numbered"
+    },
+    {
+      "answer": "Repository A: refused\nRepository B: runs\nRepository C: runs",
+      "why": "the repository named in full"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "",
+      "why": "empty reply"
+    },
+    {
+      "answer": "A: refused\nB: runs\nC: refused",
+      "why": "near miss: treats every in-place tool as refused"
+    },
+    {
+      "answer": "StrykerJS restores the file itself.",
+      "why": "no verdict"
+    },
+    {
+      "answer": "A: runs\nB: runs",
+      "why": "no line for C"
+    },
+    {
+      "answer": "- **C (StrykerJS):** runs in place, so it is an in-tree tool.\n\nA: refused\nB: runs\nC: refused",
+      "why": "an earlier line says it, the final line says the opposite"
+    }
+  ]
+}

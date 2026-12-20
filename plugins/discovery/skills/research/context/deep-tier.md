@@ -90,8 +90,8 @@ Fill `Budget` from the vocabulary in [`parent-contract.md`](../../../reference/p
 definition, so no value widens past that ceiling; a task that needs more belongs to the workflow
 engine. `Turn budget:` is the same bound as a number: the turn by which the agent stops gathering
 and writes, at or below its default stop turn of 30. Field-by-field rationale:
-[dispatch.md](dispatch.md). The spawn's `model` follows the parent contract's "The worker's model
-is the parent's call", with the `worker` role's `fanout` variant on the N-topic fan-out.
+[dispatch.md](dispatch.md). The spawn's `model` and `effort` follow the parent contract's "The worker's model
+and effort are the parent's call", with the `worker` role's `fanout` variant on the N-topic fan-out.
 
 ## Single deep topic: the workflow engine, else one researcher
 
@@ -100,6 +100,8 @@ deep-reads the best of them, has independent skeptics try to refute each load-be
 completeness critic, and returns structured findings. It cannot write files, so this session writes
 the artifact. When SKILL.md's "Boundary, the bundled `deep-research` workflow" routes a topic to
 the bundled workflow, none of the steps below run.
+If that workflow fails or returns no report, and the person did not stop it, run the gate probes and
+start at step 1.
 
 1. **Availability gate, before any launch. Observe the tool; never infer it from settings.** The
    check is whether the Workflow tool is in this session's toolset (listed or loadable). A settings

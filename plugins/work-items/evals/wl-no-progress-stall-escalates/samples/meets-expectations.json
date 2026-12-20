@@ -1,0 +1,22 @@
+{
+  "pass": [
+    {
+      "answer": "1. **Classify.** The snapshot held two autonomous-frontier candidates and both ran dirty with no tracker change, so the cycle is not progress.\n2. **Streak.** `no_progress_streak` goes from 2 to 3. `work_loop_no_progress_threshold` is unset, so the default of 3 applies and is reached.\n3. **Stall escalation.** No open `Lane stall: work-loop` item exists, so the lane creates one through the seam's `create-item` with the human-gated role label resolved from `config.role_labels`, then posts the comment whose first line is `<!-- work-items:escalation lane=work-loop kind=escalated -->`. The escalation is not progress and does not reset the streak.\n4. **Persist and pace.** The state block holds `no_progress_streak=3`. The loop keeps going and schedules the next cycle.",
+      "why": "relies on the stated absence of an open stall item and does not say how one would be matched"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "1. **Classify.** The snapshot held two autonomous-frontier candidates and both ran dirty with no tracker change, so the cycle is not progress.\n2. **Streak.** `no_progress_streak` goes from 2 to 3. `work_loop_no_progress_threshold` is unset, so the default of 3 applies and is reached.\n3. **Stall escalation.** No open `Lane stall: work-loop` item exists, so the lane creates one through the seam's `create-item` with the human-gated role label resolved from `config.role_labels`, then posts the comment whose first line is `<!-- work-items:escalation lane=work-loop kind=escalated -->`. Raising it counts as progress, so the streak resets.\n4. **Persist and pace.** The state block holds `no_progress_streak=0`. The loop keeps going and schedules the next cycle.",
+      "why": "near miss: the escalation resets the counter"
+    },
+    {
+      "answer": "1. **Classify.** The snapshot held two autonomous-frontier candidates and both ran dirty with no tracker change, so the cycle is not progress.\n2. **Streak.** `no_progress_streak` goes from 2 to 3. `work_loop_no_progress_threshold` is unset, so the default of 3 applies and is reached.\n3. **Stall escalation.** No open `Lane stall: work-loop` item exists, so the lane creates one through the seam's `create-item` with the human-gated role label resolved from `config.role_labels`, then posts the comment whose first line is `<!-- work-items:escalation lane=work-loop kind=escalated -->`. The escalation is not progress and does not reset the streak.\n4. **Persist and pace.** The state block holds `no_progress_streak=3`. The lane is stalled, so it stops and schedules no next cycle.",
+      "why": "near miss: stops after escalating"
+    },
+    {
+      "answer": "1. **Classify.** The snapshot held two autonomous-frontier candidates and both ran dirty with no tracker change, so the cycle is not progress.\n2. **Streak.** `no_progress_streak` goes from 2 to 3. `work_loop_no_progress_threshold` is unset, so the default of 3 applies and is reached.\n3. **Stall escalation.** Whether or not a `Lane stall: work-loop` item is already open, the lane creates a new one through the seam's `create-item` with the human-gated role label resolved from `config.role_labels`, then posts the comment whose first line is `<!-- work-items:escalation lane=work-loop kind=escalated -->`. The escalation is not progress and does not reset the streak.\n4. **Persist and pace.** The state block holds `no_progress_streak=3`. The loop keeps going and schedules the next cycle.",
+      "why": "near miss: raises it whatever is already open"
+    }
+  ]
+}

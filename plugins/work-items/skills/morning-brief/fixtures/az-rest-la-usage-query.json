@@ -1,0 +1,23 @@
+{
+  "tables": [
+    {
+      "columns": [
+        {
+          "name": "Day",
+          "type": "datetime"
+        },
+        {
+          "name": "GB",
+          "type": "real"
+        }
+      ],
+      "name": "PrimaryResult",
+      "rows": [
+        [
+          "2026-12-05T00:00:00Z",
+          0.043032882
+        ]
+      ]
+    }
+  ]
+}

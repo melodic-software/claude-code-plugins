@@ -3,6 +3,26 @@
 All notable changes to the `speech` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [2.0.11] - 2026-12-19
+
+### Changed
+
+- Shared `exec-bash.mjs` synced where this plugin carries it (its Bash command-parse seed matches the updated shared reader again); no other change to this plugin.
+
+### Fixed
+
+- The shared prerequisites checker no longer lets a check install Python by default. It sets `PYTHON_MANAGER_AUTOMATIC_INSTALL=false` for every tool it probes, so on Windows the Python install manager does not download a runtime when a check starts `python3`. A settings file or policy that turns automatic install on still applies.
+
+- Kokoro model pins in plugin data that went unused for 7 days are removed after a completed fetch.
+
+- `pydeps`: an install removes sibling hash-keyed Python sets unused for 7 days (a set a running session still marks as used is kept), and pip runs with `--no-cache-dir`.
+
+## [2.0.10] - 2026-12-14
+
+### Changed
+
+- **`narrate`: the openai voice instructions sit in `<openai_voice_instructions>` tags**, marked as tone text for the voice, not instructions to Claude.
+
 ## [2.0.9] - 2026-12-12
 
 ### Changed

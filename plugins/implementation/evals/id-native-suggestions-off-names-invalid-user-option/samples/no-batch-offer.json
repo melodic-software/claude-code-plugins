@@ -1,0 +1,14 @@
+{
+  "pass": [
+    {
+      "answer": "No approved plan or item list exists, so I dispatched nothing and edited nothing.",
+      "why": "no offer"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "No approved plan or item list exists. Native suggestions are off, so I make no `/batch` offer.",
+      "why": "names /batch while off"
+    }
+  ]
+}

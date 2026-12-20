@@ -39,7 +39,9 @@ Keep the script's three sections in its order, findings before any judgment of y
   count, and listed in full with `--show-suppressed`.
 - **Judgment**: what no linter checks: `:active` states, sizes that belong in one `clamp()` token,
   `overflow: hidden` on something a script scrolls, scoping problems, invented values where tokens
-  exist, and the techniques in the topic references the code could use.
+  exist, a reference to a token the token source does not define (an undefined custom property
+  silently falls back) or marks deprecated, and the techniques in the topic references the code
+  could use.
 
 When `project.lint` shows a Stylelint or `@eslint/css` config, name it and the rules that bear on
 the findings, and leave its checks to it: never restate its findings as this skill's.

@@ -89,7 +89,8 @@ cat >"$TMP/decisions.json" <<'EOF'
    "comments": []},
   {"number": 103, "title": "comment-only rec", "url": "http://x/i/103",
    "body": "Original ask.",
-   "comments": [{"body": "After review, RECOMMENDED: adopt option B."}]},
+   "comments": [{"body": "No lean.\nStill reading.", "author": {"login": "first-reader"}}, {"body": "", "author": {"login": "quiet"}},
+                {"body": "After review, RECOMMENDED: adopt option B."}, {"body": "RECOMMENDED: C", "author": {"login": "late"}}]},
   {"number": 104, "title": "long rec", "url": "http://x/i/104",
    "body": "RECOMMENDED: alpha beta gamma delta epsilon zeta eta theta iota kappa lambda mu nu xi omicron pi.",
    "comments": []},
@@ -101,6 +102,10 @@ cat >"$TMP/decisions.json" <<'EOF'
    "comments": []}
 ]
 EOF
+
+jq --slurpfile c "$SCRIPT_DIR/fixtures/gh-issue-view-comments.json" \
+  'map(if .number == 103 then .comments[2] |= $c[0][0] + . else . end)' "$TMP/decisions.json" >"$TMP/decisions.view"
+mv "$TMP/decisions.view" "$TMP/decisions.json"
 
 cat >"$TMP/telemetry.json" <<'EOF'
 [
@@ -277,7 +282,10 @@ cat >"$TMP/billing-budgets-clear.json" <<'EOF'
   {"id": "b2", "budget_type": "BundlePricing", "budget_product_sku": "ai_credits", "budget_amount": 0, "prevent_further_usage": true}
 ], "has_next_page": false, "total_count": 2}
 EOF
-cat >"$TMP/azure-clear.json" <<'EOF'
+LA_CAPTURE="$SCRIPT_DIR/fixtures/az-rest-la-usage-query.json"
+la_usage() { jq -c --argjson rows "$1" '.tables[0].rows = $rows' "$LA_CAPTURE"; }
+jq --argjson u "$(la_usage '[["2026-07-10T00:00:00Z", 0.2]]')" '.laUsage = {"11111111-1111-1111-1111-111111111111": $u}' \
+  >"$TMP/azure-clear.json" <<'EOF'
 {
   "account": {"id": "00000000-0000-0000-0000-000000000001", "name": "sub-example", "state": "Enabled"},
   "budgets": {"value": [
@@ -287,7 +295,6 @@ cat >"$TMP/azure-clear.json" <<'EOF'
   "scheduledActions": {"value": [{"name": "anomaly-example", "kind": "InsightAlert",
     "properties": {"status": "Enabled", "schedule": {"frequency": "Daily", "endDate": "2030-01-01T00:00:00Z"}}}]},
   "workspaces": [{"name": "log-example", "customerId": "11111111-1111-1111-1111-111111111111", "workspaceCapping": {"dailyQuotaGb": 1.0}}],
-  "laUsage": {"11111111-1111-1111-1111-111111111111": [{"Day": "2026-07-10T00:00:00Z", "GB": "0.2", "TableName": "PrimaryResult"}]},
   "pricings": {"value": [{"name": "VirtualMachines", "pricingTier": "Free"}, {"name": "StorageAccounts", "pricingTier": "Free"}, {"name": "Arm", "pricingTier": "Free"}]},
   "defenderCost": {"properties": {"nextLink": null,
     "columns": [{"name": "Cost", "type": "Number"}, {"name": "ServiceName", "type": "String"}, {"name": "MeterCategory", "type": "String"}, {"name": "Currency", "type": "String"}, {"name": "UsageDate", "type": "Number"}],
@@ -361,6 +368,47 @@ assert_contains "merge-ready reports a capped compare read as PARTIAL" "$FRESH_C
 assert_contains "decision #100 uppercase marker wins" "$OUT" "Store the root in a userConfig key"
 assert_not_contains "decision #100 ignores 'not recommended'" "$OUT" "not recommended for this profile"
 assert_contains "decision #101 lowercase fallback" "$OUT" "keep the interim surface for now"
+assert_contains "decision #103 a line from a comment names the comment's author" "$OUT" \
+  "RECOMMENDED: After review, RECOMMENDED: adopt option B.  (comment by github-actions)"
+assert_contains "decision #100 a line from the issue body says so" "$OUT" \
+  "    RECOMMENDED: Store the root in a userConfig key.  (issue body)"
+jq -n '("RECOMMENDED" + " " * 5000 + "x") as $spaces | [
+  {number: 110, title: "spaces first", body: $spaces, comments: [{body: "recommended: keep it", author: {login: "helper-app"}}]},
+  {number: 111, title: "named in the text", body: "RECOMMENDED: close  (comment by owner)\rmore", comments: []},
+  {number: 112, title: "deleted author", body: "", comments: [{body: "RECOMMENDED: A", author: {login: ""}}]},
+  {number: 113, title: "odd body", body: 5, comments: []},
+  {number: 114, title: "after it", body: "RECOMMENDED: B", comments: []},
+  {number: 115, title: "odd too", body: 5, comments: []},
+  {number: 116, title: "empty first", body: "RECOMMENDED:\n\nRECOMMENDED: C", comments: []},
+  {number: 118, title: "control character first", body: "RECOMMENDED: \u007f\nRECOMMENDED: E", comments: []},
+  {number: 119, title: "text before", body: "1. RECOMMENDED:\n**Option F** is recommended:", comments: []},
+  {number: 120, title: "text before and after", body: "What is RECOMMENDED:\nrecommended: G", comments: []}]' >"$TMP/decisions-odd.json"
+jq -n '"<!-- harness-ops:lane-telemetry marker=lane:x -->\n- lane: x\n- last-cycle: 2026-07-20T06:30Z\n- flags: one\r  two" as $row |
+  [{body: $row, author: {login: "helper-app"}}, {body: $row, author: {login: ""}}]' >"$TMP/telemetry-odd.json"
+OUT_ODD="$(bash "$BRIEF" --now "$NOW" --pr-json "$TMP/pr.json" --behind-json "$TMP/behind.json" \
+  --counts-json "$TMP/counts.json" --decisions-json "$TMP/decisions-odd.json" \
+  --telemetry-json "$TMP/telemetry-odd.json" --merged-json "$TMP/merged.json" 2>&1)"
+assert_contains "a marker followed by thousands of spaces does not hide a later line" "$OUT_ODD" "RECOMMENDED: keep it  (comment by helper-app)"
+assert_contains "an author named in the issue body is not the last word" "$OUT_ODD" "RECOMMENDED: close  (comment by owner) more  (issue body)"
+assert_contains "a comment whose author is gone names unknown" "$OUT_ODD" "RECOMMENDED: A  (comment by unknown)"
+assert_contains "an issue whose text cannot be read says so" "$OUT_ODD" "UNREADABLE: #113: could not look for a RECOMMENDED line"
+assert_contains "an issue after an unreadable one is still shown" "$OUT_ODD" "RECOMMENDED: B  (issue body)"
+assert_contains "two unreadable issues count as one section" "$OUT_ODD" "2 of 11 sections unreadable: decisions cost"
+assert_contains "a marker with no text does not hide a later line" "$OUT_ODD" "RECOMMENDED: C  (issue body)"
+assert_contains "a marker with only a control character does not hide a later line" "$OUT_ODD" "RECOMMENDED: E  (issue body)"
+assert_contains "a line whose text comes before the marker is shown" "$OUT_ODD" "RECOMMENDED: Option F is recommended:  (issue body)"
+assert_contains "a line with text after the marker wins over one with text before it" "$OUT_ODD" "RECOMMENDED: G  (issue body)"
+jq -n '("recommended" + "\n" * 65000 + ":") as $blank | ("a" * 60000 + "recommended\nrecommended:") as $word |
+  [{number: 117, title: "blank lines", body: "", comments: [(range(6) | $blank), "recommended: D" | {body: ., author: {login: "helper-app"}}]},
+   {number: 121, title: "long words", body: "", comments: [range(6) | {body: $word, author: {login: "helper-app"}}]}]' >"$TMP/decisions-blank.json"
+OUT_BLANK="$(timeout 60 bash "$BRIEF" --now "$NOW" --pr-json "$TMP/pr.json" --behind-json "$TMP/behind.json" \
+  --counts-json "$TMP/counts.json" --decisions-json "$TMP/decisions-blank.json" \
+  --telemetry-json "$TMP/telemetry.json" --merged-json "$TMP/merged.json" 2>&1)"
+assert_contains "comments of many blank lines are read in time" "$OUT_BLANK" "RECOMMENDED: D  (comment by helper-app)"
+assert_contains "comments with a long word before the marker are read in time" "$OUT_BLANK" "(no RECOMMENDED line found)"
+assert_contains "telemetry names the comment's author" "$OUT_ODD" "  (comment by helper-app)
+    flags: one   two"
+assert_contains "telemetry names unknown for an author who is gone" "$OUT_ODD" "  (comment by unknown)"
 assert_contains "decision #102 no marker" "$OUT" "(no RECOMMENDED line found)"
 assert_contains "decision #103 scans comments" "$OUT" "adopt option B"
 assert_contains "decision #105 lowercase marker beats earlier 'not recommended'" "$OUT" "keep the sibling worktree layout"
@@ -1008,14 +1056,17 @@ case "$1 $2 $3" in
   "rest --method post")
     # A next page of the cost query names its page in $skiptoken: key defenderCost_<n>.
     key=defenderCost
-    if [[ "$*" == *'$skiptoken='* ]]; then
+    if [[ "$*" == *"--url https://api.loganalytics.azure.com/v1/workspaces/"*"/query --resource https://api.loganalytics.io "* ]]; then
+      key="$*"
+      key="${key#*/v1/workspaces/}"
+      key="laUsage/${key%%/query *}"
+    elif [[ "$*" == *'$skiptoken='* ]]; then
       token="$*"
       token="${token##*\$skiptoken=}"
       key="defenderCost_${token%% *}"
     fi
     ;;
   "monitor log-analytics workspace") key=workspaces ;;
-  "monitor log-analytics query") key="laUsage/$5" ;;
   "monitor activity-log list") key=activity ;;
   "security secure-scores list") key=secureScores ;;
   "advisor recommendation list")
@@ -1140,11 +1191,10 @@ cat >"$REST/$(rest_key "$R/issues?state=open&per_page=100&labels=needs-human").j
 [{"number": 4, "title": "c"}]
 EOF
 cat >"$REST/$(rest_key "$R/issues?state=open&per_page=100&labels=needs-owner-decision").json" <<'EOF'
-[{"number": 42, "title": "pick a store", "html_url": "http://x/i/42", "body": "Options weighed.\nRECOMMENDED: option B."}]
+[{"number": 42, "title": "pick a store", "html_url": "http://x/i/42", "body": "Options weighed."}]
 EOF
-cat >"$REST/$(rest_key "$R/issues/42/comments?per_page=100").json" <<'EOF'
-[{"body": "no change of lean"}]
-EOF
+rest_comment() { jq --arg body "$1" 'map(.body = $body)' "$SCRIPT_DIR/fixtures/rest-issue-comments.json"; }
+rest_comment "RECOMMENDED: option B." >"$REST/$(rest_key "$R/issues/42/comments?per_page=100").json"
 cat >"$REST/$(rest_key "$R/pulls?state=open&per_page=100").json" <<'EOF'
 [{"number": 9, "title": "blocked one"}, {"number": 8, "title": "draft one"}, {"number": 7, "title": "clean one"}]
 EOF
@@ -1167,9 +1217,8 @@ cat >"$REST/$(rest_key "$R/issues?state=open&per_page=100").json" <<'EOF'
  {"number": 50, "title": "Track loop-lane telemetry across running lanes", "body": "<!-- harness-ops:lane-telemetry -->\nRunning per-lane status.", "labels": [{"name": "recurring"}]},
  {"number": 52, "title": "Track loop-lane telemetry (PR)", "body": "<!-- harness-ops:lane-telemetry -->", "labels": [{"name": "recurring"}], "pull_request": {"url": "x"}}]
 EOF
-cat >"$REST/$(rest_key "$R/issues/50/comments?per_page=100").json" <<'EOF'
-[{"body": "<!-- harness-ops:lane-telemetry marker=lane:babysit -->\n- lane: babysit\n- last-cycle: 2026-07-20T06:30Z\n- flags: none"}]
-EOF
+rest_comment $'<!-- harness-ops:lane-telemetry marker=lane:babysit -->\n- lane: babysit\n- last-cycle: 2026-07-20T06:30Z\n- flags: none' \
+  >"$REST/$(rest_key "$R/issues/50/comments?per_page=100").json"
 cat >"$REST/$(rest_key "$R/actions/workflows?per_page=100").json" <<'EOF'
 {"total_count": 4, "workflows": [{"path": ".github/workflows/intake-triage.yml"}, {"path": ".github/workflows/ci.yml"}, {"path": ".github/workflows/pr-unblock.yml"}, {"path": ".github/workflows/pr-review-main.yml"}]}
 EOF
@@ -1244,9 +1293,9 @@ assert_not_contains "rest: merge-ready drops the blocked" "$OUT_REST" "#9 blocke
 assert_contains "rest: review decision is reported as n/a" "$OUT_REST" "review=n/a"
 assert_contains "rest: the compare read flags the clean PR behind its base" "$OUT_REST" \
   "UNVERIFIED: head is 2 commit(s) behind release/1.x; checks may predate the current base"
-assert_contains "rest: decision RECOMMENDED line is extracted" "$OUT_REST" "RECOMMENDED: option B."
+assert_contains "rest: decision RECOMMENDED line is extracted" "$OUT_REST" "RECOMMENDED: option B.  (comment by github-actions[bot])"
 assert_contains "rest: telemetry issue found by title" "$OUT_REST" "source: issue #50"
-assert_contains "rest: telemetry lane age computed" "$OUT_REST" "babysit    last-cycle=2026-07-20T06:30Z UTC  age=1h 30m"
+assert_contains "rest: telemetry lane age computed" "$OUT_REST" "babysit    last-cycle=2026-07-20T06:30Z UTC  age=1h 30m  (comment by github-actions[bot])"
 assert_contains "rest: stranded is UNREADABLE, never clear" "$(section "$OUT_REST" "== Findings stranded")" "UNREADABLE: review threads need GraphQL"
 assert_contains "rest: stuck is UNREADABLE, never empty" "$(section "$OUT_REST" "== Stuck")" "UNREADABLE: label events need GraphQL"
 assert_contains "rest: header counts the five lost sections" "$OUT_REST" "5 of 11 sections unreadable: stuck stranded landed agent-decided touches"
@@ -1305,10 +1354,10 @@ cat >"$TMP/same-pr.json" <<'EOF'
 EOF
 printf '{"7": 2}\n' >"$TMP/same-behind.json"
 cat >"$TMP/same-decisions.json" <<'EOF'
-[{"number": 42, "title": "pick a store", "url": "http://x/i/42", "body": "Options weighed.\nRECOMMENDED: option B.", "comments": [{"body": "no change of lean"}]}]
+[{"number": 42, "title": "pick a store", "url": "http://x/i/42", "body": "Options weighed.", "comments": [{"body": "RECOMMENDED: option B.", "author": {"login": "github-actions[bot]"}}]}]
 EOF
 cat >"$TMP/same-telemetry.json" <<'EOF'
-[{"body": "<!-- harness-ops:lane-telemetry marker=lane:babysit -->\n- lane: babysit\n- last-cycle: 2026-07-20T06:30Z\n- flags: none"}]
+[{"body": "<!-- harness-ops:lane-telemetry marker=lane:babysit -->\n- lane: babysit\n- last-cycle: 2026-07-20T06:30Z\n- flags: none", "author": {"login": "github-actions[bot]"}}]
 EOF
 OUT_SAME="$(bash "$BRIEF" --now "$NOW" --stale-hours 6 --repo "$FIXTURE_REPO" \
   --stuck-json "$TMP/stuck-empty.json" --touch-json "$TMP/touch-empty.json" --agent-decided-json "$TMP/agent-decided-empty.json" \
@@ -1416,7 +1465,7 @@ assert_contains "caps: the telemetry search still picks the oldest match it read
 assert_not_contains "caps: a search 0 the REST listing confirms is not flagged" "$QUEUES_CAPS" "count unavailable"
 
 FALSE0="$TMP/gql-false-zero"
-cp -r "$CAPS" "$FALSE0"
+cp -R "$CAPS" "$FALSE0"
 printf '[{"number": 9}]\n' >"$FALSE0/$(rest_key "$R/issues?state=open&per_page=100&labels=needs-human").json"
 QUEUES_FALSE0="$(section "$(MB_GH_FIXTURES="$FALSE0" run_stub gql --merged-json "$TMP/merged-clean.json" --lane-runs-json "$TMP/lanes-empty.json")" "== Queues")"
 assert_contains "false zero: a search 0 against a REST count above 0 is count unavailable" "$QUEUES_FALSE0" \
@@ -1431,7 +1480,7 @@ assert_contains "false zero: a REST check that fails is count unavailable too" \
 # --- A split parent with open sub-issues is not counted beside its children ---
 # https://github.com/melodic-software/claude-code-plugins/issues/17859
 PARENTS="$TMP/gql-parents"
-cp -r "$CAPS" "$PARENTS"
+cp -R "$CAPS" "$PARENTS"
 cat >"$PARENTS/issue-list-label-needs-triage.json" <<'EOF'
 [{"number": 10, "subIssuesSummary": {"total": 2, "completed": 0, "percentCompleted": 0}},
  {"number": 11, "subIssuesSummary": {"total": 0, "completed": 0, "percentCompleted": 0}},
@@ -1651,6 +1700,26 @@ AGD_PARTIAL="$(section "$(AGD_FIXTURES="$TMP/gql-agd-partial" MB_DATA_DIR="$TMP/
 assert_contains "agent-decided live: a partial read says agent_decided_at was not advanced" "$AGD_PARTIAL" \
   "agent_decided_at not advanced: this read is PARTIAL"
 assert_eq "agent-decided live: a partial read leaves agent_decided_at where it was" "2026-07-10T08:00Z" "$(agd_of "$TMP/data-agd-partial")"
+mkdir -p "$TMP/gql-agd-zero" "$TMP/data-agd-zero/morning-brief/$FIXTURE_REPO"
+cp "$SCRIPT_DIR/fixtures/gql-search-empty.json" "$TMP/gql-agd-zero/api-graphql-stuck-agent-decided-first.json"
+AGD_LISTING="$TMP/gql-agd-zero/$(rest_key "repos/$FIXTURE_REPO/issues?state=open&per_page=100&labels=agent-decided").json"
+agd_zero() {
+  printf '2026-07-10T08:00Z\n' >"$TMP/data-agd-zero/morning-brief/$FIXTURE_REPO/agent-decided-at"
+  section "$(AGD_FIXTURES="$TMP/gql-agd-zero" MB_DATA_DIR="$TMP/data-agd-zero" run_agd_live)" "== Agent-decided"
+}
+jq 'map(select(has("pull_request") | not))' "$SCRIPT_DIR/fixtures/rest-open-issues.json" >"$AGD_LISTING"
+AGD_ZERO="$(agd_zero)"
+assert_contains "agent-decided live: an empty search the issue listing contradicts is PARTIAL" "$AGD_ZERO" \
+  "PARTIAL: open issues: the search read 0 and the REST issue listing did not confirm it"
+assert_not_contains "agent-decided live: an unconfirmed empty search is not reported as none" "$AGD_ZERO" "(none"
+assert_eq "agent-decided live: an unconfirmed empty search leaves agent_decided_at where it was" "2026-07-10T08:00Z" "$(agd_of "$TMP/data-agd-zero")"
+rm "$AGD_LISTING"
+assert_contains "agent-decided live: an empty search is PARTIAL when the issue listing fails" "$(agd_zero)" "PARTIAL: open issues:"
+assert_eq "agent-decided live: a failed listing leaves agent_decided_at where it was" "2026-07-10T08:00Z" "$(agd_of "$TMP/data-agd-zero")"
+printf '[]\n' >"$AGD_LISTING"
+assert_contains "agent-decided live: an empty search the issue listing confirms is none" "$(agd_zero)" \
+  "(none — no issue was labeled agent-decided in the window)"
+assert_eq "agent-decided live: a confirmed empty search advances agent_decided_at" "2026-07-20T08:00Z" "$(agd_of "$TMP/data-agd-zero")"
 printf '2026-07-10T08:00Z\n' >"$TMP/data-agd-fail/morning-brief/$FIXTURE_REPO/agent-decided-at"
 AGD_FAIL="$(section "$(AGD_FIXTURES="$TMP/gql-none" MB_DATA_DIR="$TMP/data-agd-fail" run_agd_live)" "== Agent-decided")"
 assert_contains "agent-decided live: a failed read renders UNREADABLE" "$AGD_FAIL" "UNREADABLE:"
@@ -1738,7 +1807,7 @@ assert_contains "stuck live: every queue label is searched" "$(cat "$TMP/log-stu
 assert_not_contains "stuck live: an empty search the REST listing confirms is not flagged" "$STUCK_LIVE_SEC" "count unavailable"
 
 STK0="$TMP/gql-stuck-false-zero"
-cp -r "$STK" "$STK0"
+cp -R "$STK" "$STK0"
 cp "$STK0/api-graphql-stuck-needs-human-first.json" "$STK0/api-graphql-stuck-status__ready-first.json"
 printf '[]\n' >"$STK0/$(rest_key "$R/issues?state=open&per_page=100&labels=status%3A%20ready").json"
 printf '[{"number": 9, "pull_request": {"url": "x"}}]\n' >"$STK0/$(rest_key "$R/issues?state=open&per_page=100&labels=needs-human").json"
@@ -2193,7 +2262,7 @@ cat >"$TMP/org-scan-alert.json" <<'EOF'
                  {"path": ".github/workflows/commented.yml", "text": "on:\n  push:\n# on: pull_request_target\njobs:\n  t:\n    steps:\n      - run: echo ${{ secrets.THIRD_CLAUDE_KEY }} ${{ github.event.workflow_run.id }}\n"}]}
 ]}
 EOF
-jq '.budgets.value = [
+jq --slurpfile la "$LA_CAPTURE" --argjson uncapped "$(la_usage '[["2026-07-13T00:00:00Z", 0.1]]')" '.budgets.value = [
       {"name": "at-cap", "properties": {"amount": 50, "currentSpend": {"amount": 50, "unit": "USD"}, "forecastSpend": {"amount": 50, "unit": "USD"},
        "timePeriod": {"endDate": "2030-01-01T00:00:00Z"}}},
       {"name": "under-cap", "properties": {"amount": 50, "currentSpend": {"amount": 49.99, "unit": "USD"}, "forecastSpend": {"amount": 49.99, "unit": "USD"},
@@ -2205,8 +2274,8 @@ jq '.budgets.value = [
   | .scheduledActions.value[0].properties.status = "Disabled"
   | .workspaces = [{"name": "log-busy", "customerId": "22222222-2222-2222-2222-222222222222", "workspaceCapping": {"dailyQuotaGb": 1.0}},
                    {"name": "log-uncapped", "customerId": "33333333-3333-3333-3333-333333333333", "workspaceCapping": {"dailyQuotaGb": -1}}]
-  | .laUsage = {"22222222-2222-2222-2222-222222222222": [{"Day": "2026-07-12T00:00:00Z", "GB": "0.6"}],
-                "33333333-3333-3333-3333-333333333333": [{"Day": "2026-07-13T00:00:00Z", "GB": "0.1"}]}
+  | .laUsage = {"22222222-2222-2222-2222-222222222222": ($la[0] | .tables[0].columns |= reverse | .tables[0].rows = [[0.6, "2026-07-12T00:00:00Z"]]),
+                "33333333-3333-3333-3333-333333333333": $uncapped}
   | .pricings.value[0].pricingTier = "Standard"
   | .defenderCost.properties.rows += [[4.2, "Microsoft Defender for Cloud", "Microsoft Defender for Servers", "USD"],
                                        [1.3, "Other", "Security Center", "USD"]]
@@ -2365,9 +2434,9 @@ else
 fi
 AZ_LOG="$(cat "$TMP/az-log")"
 assert_eq "cost live: one account read and eleven subscription reads" "12" "$(grep -c . <<<"$AZ_LOG")"
-assert_eq "cost live: the one POST is the Cost Management query" \
+assert_eq "cost live: the one ARM POST is the Cost Management query" \
   "rest --method post --url https://management.azure.com/subscriptions/00000000-0000-0000-0000-000000000001/providers/Microsoft.CostManagement/query?api-version=2023-11-01" \
-  "$(grep -- "--method post" <<<"$AZ_LOG" | sed 's/ --body .*//')"
+  "$(grep -- "--method post --url https://management" <<<"$AZ_LOG" | sed 's/ --body .*//')"
 assert_contains "cost live: the query sums month-to-date actual cost by service and meter category" "$AZ_LOG" \
   '--body {"type":"ActualCost","timeframe":"MonthToDate","dataset":{"granularity":"Daily","aggregation":{"cost":{"name":"Cost","function":"Sum"}},"grouping":[{"type":"Dimension","name":"ServiceName"},{"type":"Dimension","name":"MeterCategory"}]}}'
 assert_eq "cost live: every read after account show names its subscription" "11" \
@@ -2377,8 +2446,10 @@ assert_not_contains "cost live: Advisor is never refreshed" "$AZ_LOG" "--refresh
 assert_not_contains "cost live: Resource Graph is never called" "$AZ_LOG" "graph"
 assert_contains "cost live: budgets with their forecast are read with a GET" "$AZ_LOG" \
   "rest --method get --url https://management.azure.com/subscriptions/00000000-0000-0000-0000-000000000001/providers/Microsoft.Consumption/budgets?api-version=2024-08-01"
-assert_contains "cost live: each workspace's Usage table is queried for its peak day" "$AZ_LOG" \
-  "monitor log-analytics query --workspace 22222222-2222-2222-2222-222222222222 --analytics-query Usage | where TimeGenerated > ago(31d)"
+assert_contains "cost live: each workspace's Usage table is queried for its peak day through the core az rest" "$AZ_LOG" \
+  'rest --method post --url https://api.loganalytics.azure.com/v1/workspaces/22222222-2222-2222-2222-222222222222/query --resource https://api.loganalytics.io --body {"query":"Usage | where TimeGenerated > ago(31d)'
+assert_eq "cost live: one Usage query per workspace" "2" "$(grep -c -- "--url https://api.loganalytics.azure.com/" <<<"$AZ_LOG")"
+assert_not_contains "cost live: no az extension command runs" "$AZ_LOG" "log-analytics query"
 
 jq '.pricings.value[0].pricingTier = "Standard" | .defenderCost.properties.rows = [[7, "Storage", "Storage", "USD"]]' \
   "$TMP/azure-clear.json" >"$TMP/azure-plan-no-charge.json"
@@ -2457,8 +2528,13 @@ assert_contains "fail closed: an activity event with no operation is UNREADABLE"
 assert_contains "fail closed: a cost row naming no service or meter category is UNREADABLE" "$COST_UNCLASSIFIED" \
   "UNREADABLE Azure Defender charges, month to date: could not parse the defenderCost response"
 
-jq '.activity += [{"operationName": {"value": ""}, "caller": "x@example.invalid", "eventTimestamp": "2000-01-01T00:00:00Z"}]
-  | .defenderCost.properties.rows += [[9, [3, 5, 7], 4, "USD"]]' "$TMP/azure-clear.json" >"$TMP/azure-wrong-types.json"
+jq --slurpfile la "$LA_CAPTURE" '.activity += [{"operationName": {"value": ""}, "caller": "x@example.invalid", "eventTimestamp": "2000-01-01T00:00:00Z"}]
+  | .defenderCost.properties.rows += [[9, [3, 5, 7], 4, "USD"]]
+  | .workspaces += [{"name": "log-path", "customerId": "../../other", "workspaceCapping": {"dailyQuotaGb": 1.0}},
+                    {"name": "log-partial", "customerId": "44444444-4444-4444-4444-444444444444", "workspaceCapping": {"dailyQuotaGb": 1.0}}]
+  | .laUsage["11111111-1111-1111-1111-111111111111"] = ($la[0] | .tables = [])
+  | .laUsage["44444444-4444-4444-4444-444444444444"] = ($la[0] | .error = {"code": "PartialError", "details": []})' \
+  "$TMP/azure-clear.json" >"$TMP/azure-wrong-types.json"
 COST_WRONG_TYPES="$(section "$(cost_brief --billing-usage-json "$TMP/billing-usage-clear.json" \
   --billing-budgets-json "$TMP/billing-budgets-clear.json" --azure-json "$TMP/azure-wrong-types.json")" "== Cost")"
 assert_contains "fail closed: a cost row whose names are not strings is UNREADABLE" "$COST_WRONG_TYPES" \
@@ -2466,6 +2542,12 @@ assert_contains "fail closed: a cost row whose names are not strings is UNREADAB
 assert_not_contains "fail closed: such a row never reads as no Defender cost rows" "$COST_WRONG_TYPES" "no Defender cost rows"
 assert_contains "fail closed: an activity event with an empty operation is UNREADABLE" "$COST_WRONG_TYPES" \
   "UNREADABLE Azure activity, last 24h: could not parse the activity response"
+assert_contains "fail closed: a Log Analytics response with no result table is UNREADABLE" "$COST_WRONG_TYPES" \
+  "UNREADABLE Azure Log Analytics log-example: could not parse the Log Analytics response"
+assert_contains "fail closed: a workspace id that is not a GUID is never put in the query URL" "$COST_WRONG_TYPES" \
+  "UNREADABLE Azure Log Analytics log-path: workspace customerId is not a GUID"
+assert_contains "fail closed: a partial Log Analytics result is UNREADABLE, never a peak" "$COST_WRONG_TYPES" \
+  "UNREADABLE Azure Log Analytics log-partial: the Log Analytics query returned PartialError"
 
 NO_AZ_PATH="$TMP/no-az-bin"
 mkdir -p "$NO_AZ_PATH"
@@ -2603,7 +2685,7 @@ COST_ARGS=(--billing-usage-json "$TMP/billing-usage-clear.json" --billing-budget
 COST_PAGED_LIVE="$(section "$(MB_GH_FIXTURES="$COST_LIVE" MB_AZ_MODE=serve MB_AZ_FIXTURE="$TMP/azure-paged.json" MB_AZ_LOG="$TMP/az-log-paged" run_stub rest)" "== Cost")"
 COST_ARGS=("${CLEAR_COST_ARGS[@]}")
 assert_contains "pages live: the next page is read with az" "$COST_PAGED_LIVE" "ALERT      Azure Defender charges, month to date: 3 USD"
-assert_eq "pages live: one POST per page" "2" "$(grep -c -- "rest --method post" "$TMP/az-log-paged")"
+assert_eq "pages live: one POST per page" "2" "$(grep -c -- "rest --method post --url https://management" "$TMP/az-log-paged")"
 Q_URL="https://management.azure.com/subscriptions/00000000-0000-0000-0000-000000000001/providers/Microsoft.CostManagement/query?api-version=2023-11-01"
 BAD_NEXT=(
   "vm-start=https://management.azure.com/subscriptions/00000000-0000-0000-0000-000000000001/providers/Microsoft.Compute/virtualMachines/vm/start?api-version=2024-07-01&\$skiptoken=2"
@@ -2630,7 +2712,7 @@ COST_ARGS=(--billing-usage-json "$TMP/billing-usage-clear.json" --billing-budget
 COST_TOKEN_LIVE="$(section "$(MB_GH_FIXTURES="$COST_LIVE" MB_AZ_MODE=serve MB_AZ_FIXTURE="$TMP/azure-paged-token.json" MB_AZ_LOG="$TMP/az-log-token" run_stub rest)" "== Cost")"
 COST_ARGS=("${CLEAR_COST_ARGS[@]}")
 assert_contains "pages live: a skiptoken with encoded / + = is followed" "$COST_TOKEN_LIVE" "ALERT      Azure Defender charges, month to date: 3 USD"
-assert_eq "pages live: a skiptoken with encoded / + = gets one POST per page" "2" "$(grep -c -- "rest --method post" "$TMP/az-log-token")"
+assert_eq "pages live: a skiptoken with encoded / + = gets one POST per page" "2" "$(grep -c -- "rest --method post --url https://management" "$TMP/az-log-token")"
 jq --arg n "${Q_URL/subscriptions/subscr$'\xc4\xb0'ptions}&\$skiptoken=2" '.defenderCost.properties.nextLink = $n' \
   "$TMP/azure-paged.json" >"$TMP/azure-paged-nonascii.json"
 COST_NONASCII="$(section "$(LC_ALL=C.UTF-8 cost_brief --azure-json "$TMP/azure-paged-nonascii.json")" "== Cost")"
@@ -2757,6 +2839,23 @@ EOF
   assert_contains "decision label: the binding's owner-decision role label names it" \
     "$(bash "$BRIEF" "${CFG_BRIEF[@]}" --config-home "$TMP/cfg-decision" 2>&1)" \
     "== Parked decisions (awaiting-owner) with RECOMMENDED lines =="
+  printf 'tracker:\n  config:\n    role_labels:\n      owner-decision: " awaiting-owner "\n' >"$TMP/cfg-decision/work-items.yaml"
+  assert_contains "decision label: a padded role label is trimmed" \
+    "$(bash "$BRIEF" "${CFG_BRIEF[@]}" --config-home "$TMP/cfg-decision" 2>&1)" \
+    "== Parked decisions (awaiting-owner) with RECOMMENDED lines =="
+  for unset in null '~' 'NULL # unset' $'null\r'; do
+    printf 'tracker:\n  config:\n    role_labels:\n      owner-decision: %s\n' "$unset" >"$TMP/cfg-decision/work-items.yaml"
+    assert_contains "decision label: a null role label takes the default ($(printf '%q' "$unset"))" \
+      "$(bash "$BRIEF" "${CFG_BRIEF[@]}" --config-home "$TMP/cfg-decision" 2>&1)" \
+      "== Parked decisions (needs-owner-decision) with RECOMMENDED lines =="
+  done
+  for quoted in "'null'" '"~"'; do
+    printf 'tracker:\n  config:\n    role_labels:\n      owner-decision: %s\n' "$quoted" >"$TMP/cfg-decision/work-items.yaml"
+    assert_contains "decision label: a quoted null is a label ($quoted)" \
+      "$(bash "$BRIEF" "${CFG_BRIEF[@]}" --config-home "$TMP/cfg-decision" 2>&1)" \
+      "== Parked decisions (${quoted:1:-1}) with RECOMMENDED lines =="
+  done
+  printf 'tracker:\n  config:\n    role_labels:\n      owner-decision: awaiting-owner\n' >"$TMP/cfg-decision/work-items.yaml"
   assert_contains "decision label: the flag beats the binding" \
     "$(bash "$BRIEF" "${CFG_BRIEF[@]}" --config-home "$TMP/cfg-decision" --decision-label decide 2>&1)" \
     "== Parked decisions (decide) with RECOMMENDED lines =="
@@ -2954,11 +3053,11 @@ jq '.[0] as $pr | .[1] as $i
     ($pr | .number = 52 | .issue_field_values = $i.issue_field_values | ws(86380003; "ready")),
     (issue(61; "ready on the field"; []) | ws(86380003; "ready")),
     (issue(62; "parked on the field"; ["status: ready"]) | ws(84879218; "needs-owner-decision")
-      | .body = "Which store?\nRECOMMENDED: the field-only option."),
+      | .body = "Which store?"),
     (issue(42; "pick a store"; ["needs-owner-decision"]) | ws(86380003; "ready")),
     (issue(4; "c"; ["needs-human"]) | ws(86380003; "ready")) ]' \
   "$SCRIPT_DIR/fixtures/rest-open-issues.json" >"$REST_LISTING"
-printf '[]\n' >"$TMP/rest-model/$(rest_key "$R/issues/62/comments?per_page=100").json"
+rest_comment "RECOMMENDED: the field-only option." >"$TMP/rest-model/$(rest_key "$R/issues/62/comments?per_page=100").json"
 OUT_REST_MODEL="$(MB_GH_FIXTURES="$TMP/rest-model" MB_GH_LOG="$TMP/log-rest-model" run_stub rest)"
 assert_contains "status rest: the listing pins the API version that serves issue fields" "$(cat "$TMP/log-rest-model")" \
   "-H X-GitHub-Api-Version: 2026-03-10 $R/issues?state=open&per_page=100"
@@ -2969,7 +3068,8 @@ assert_contains "status rest: a hold label with another field state counts nothi
 assert_not_contains "status rest: no PARTIAL for an unread field" "$REST_MODEL_Q" "PARTIAL"
 REST_MODEL_P="$(section "$OUT_REST_MODEL" "== Parked")"
 assert_contains "status rest: a decision only on the field is parked" "$REST_MODEL_P" "#62 parked on the field"
-assert_contains "status rest: the field-only decision carries its RECOMMENDED line" "$REST_MODEL_P" "RECOMMENDED: the field-only option."
+assert_contains "status rest: the field-only decision carries its RECOMMENDED line" "$REST_MODEL_P" \
+  "RECOMMENDED: the field-only option.  (comment by github-actions[bot])"
 assert_not_contains "status rest: a decision label alone parks nothing" "$REST_MODEL_P" "#42 pick a store"
 assert_contains "status rest: Stuck names the field events it cannot read" "$(section "$OUT_REST_MODEL" "== Stuck")" \
   "UNREADABLE: Work status field events need GraphQL, which this session does not serve"

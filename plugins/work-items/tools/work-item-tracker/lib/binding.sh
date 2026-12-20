@@ -6,11 +6,12 @@ _WIT_BINDING_LIB_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 # shellcheck source=labels.sh
 source "$_WIT_BINDING_LIB_DIR/labels.sh"
 
-WIT_YAML_PARSER="$_WIT_BINDING_LIB_DIR/../../../skills/triage/scripts/yaml-subset.awk"
-WIT_HOME_RESOLVER="$_WIT_BINDING_LIB_DIR/../../../lib/resolve-convention-home.sh"
+WIT_YAML_PARSER="${_WIT_BINDING_LIB_DIR%/*/*/*}/skills/triage/scripts/yaml-subset.awk"
+WIT_HOME_RESOLVER="${_WIT_BINDING_LIB_DIR%/*/*/*}/lib/resolve-convention-home.sh"
 readonly WIT_DEFAULT_CONVENTION_HOME="docs/conventions"
 readonly WIT_LEGACY_BINDING=".work-item-tracker.json"
 readonly WIT_YAML_EMPTY_SEQ=$'\002[]'
+readonly WIT_YAML_NULL=$'\002null'
 
 wit_project_root() {
   if [[ -n "${CLAUDE_PROJECT_DIR:-}" ]]; then
@@ -58,12 +59,12 @@ wit_wayfind_labels() {
      human_gated: $gated, human_gated_source: layer($b.config.role_labels["human-gated"])}'
 }
 
-wit_yaml_mark_empty_seqs() {
+wit_yaml_mark_literals() {
   if [[ -z "${1:-}" ]]; then
     cat
     return
   fi
-  LC_ALL=C awk -v marker="$1" '
+  LC_ALL=C awk -v marker="$1" -v nullmarker="$2" '
     BEGIN {
       key = "([A-Za-z0-9_-]+|\"([^\"\\\\]|\\\\.)*\"|\047([^\047]|\047\047)*\047)"
       lead = "^ *((- +)?" key "[ \t]*:[ \t]+|- +)"
@@ -71,15 +72,20 @@ wit_yaml_mark_empty_seqs() {
     {
       sub(/\r$/, "")
       if (NR == 1) sub(/^\357\273\277/, "")
-      if (match($0, lead) && substr($0, RLENGTH + 1) ~ /^\[[ \t]*\][ \t]*(#.*)?$/)
-        $0 = substr($0, 1, RLENGTH) "\"" marker "\""
+      if (match($0, lead)) {
+        value = substr($0, RLENGTH + 1)
+        if (value ~ /^\[[ \t]*\][ \t]*(#.*)?$/)
+          $0 = substr($0, 1, RLENGTH) "\"" marker "\""
+        else if (value ~ /^(null|Null|NULL|~)([ \t]+#.*|[ \t]*)$/)
+          $0 = substr($0, 1, RLENGTH) "\"" nullmarker "\""
+      }
       print
     }'
 }
 
 wit_yaml_records() {
   local records
-  if ! records="$({ wit_yaml_mark_empty_seqs "${2:-}" | LC_ALL=C awk -f "$WIT_YAML_PARSER"; } <"$1")"; then
+  if ! records="$({ wit_yaml_mark_literals "${2:-}" "${3:-}" | LC_ALL=C awk -f "$WIT_YAML_PARSER"; } <"$1")"; then
     printf 'work-item-tracker: %s: line %s\n' "$1" \
       "$(awk -F '\t' '$1 == "error" { print $2 ": " $3 }' <<<"$records" | tail -n 1)" >&2
     return 1
@@ -95,12 +101,12 @@ wit_yaml_has_binding() {
 
 wit_yaml_binding_json() {
   local records json bad
-  records="$(wit_yaml_records "$1" "$WIT_YAML_EMPTY_SEQ")" || return 1
-  json="$(jq -R -n -c --arg emptyseq "$WIT_YAML_EMPTY_SEQ" '
+  records="$(wit_yaml_records "$1" "$WIT_YAML_EMPTY_SEQ" "$WIT_YAML_NULL")" || return 1
+  json="$(jq -R -n -c --arg emptyseq "$WIT_YAML_EMPTY_SEQ" --arg nullmark "$WIT_YAML_NULL" '
     [inputs | select(startswith("tracker.") or startswith("tracker\t"))
       | split("\t") as $f
       | {path: ($f[0] | split(".")[1:] | map(if test("^(0|[1-9][0-9]*)$") then tonumber else . end)),
-         value: ($f[1:] | join("\t") | if . == $emptyseq then [] else . end)}]
+         value: ($f[1:] | join("\t") | if . == $emptyseq then [] elif . == $nullmark then null else . end)}]
     | reduce .[] as $r ({}; setpath($r.path; $r.value))' <<<"$records")" || return 1
   bad="$(jq -r 'if type != "object" then "tracker"
     else keys_unsorted - ["schema_version", "provider", "config", "docs"] | map("tracker." + .) | join(", ") end' <<<"$json")"
@@ -147,7 +153,7 @@ wit_no_binding_reason() {
     0) ;;
     2)
       printf 'no binding: %sthe plugin is missing its shared copies %s or %s; reinstall the work-items plugin\n' "$legacy" \
-        "${WIT_HOME_RESOLVER#"$_WIT_BINDING_LIB_DIR/../../../"}" "${WIT_YAML_PARSER#"$_WIT_BINDING_LIB_DIR/../../../"}"
+        "${WIT_HOME_RESOLVER#"${_WIT_BINDING_LIB_DIR%/*/*/*}/"}" "${WIT_YAML_PARSER#"${_WIT_BINDING_LIB_DIR%/*/*/*}/"}"
       return 0
       ;;
     3)
@@ -227,7 +233,11 @@ wit_role_label() {
   jq -e '.config.role_labels | . == null or type == "object"' <<<"$json" >/dev/null 2>&1 ||
     wit_invalid "$path" config.role_labels "$(jq -c '.config.role_labels' <<<"$json" 2>/dev/null)" || return 1
   jq -r -e --arg role "$role" --arg default "$4" '.config.role_labels[$role]
-    | if . == null then $default elif type == "string" and length > 0 then . else error("not a label") end' \
+    | if type == "string" and (test("[[:cntrl:]]") | not) then gsub("^[[:space:]]+|[[:space:]]+$"; "") else . end
+    | if . == null then $default
+      elif type == "string" and test("[^[:space:]]") and (test("[[:cntrl:]]") | not)
+        and . != "." and . != ".." and (contains(",") | not) and (contains("\"") | not) then .
+      else error("not a label") end' \
     <<<"$json" 2>/dev/null ||
     wit_invalid "$path" "config.role_labels.$role" "$(jq -c --arg role "$role" '.config.role_labels[$role]' <<<"$json" 2>/dev/null)"
 }
@@ -235,23 +245,41 @@ wit_role_label() {
 wit_config_list() {
   jq -c -e --arg k "$2" --argjson default "$3" '.config[$k]
     | if . == null or . == [] then $default
-      elif type == "array" and all(.[]; type == "string" and length > 0) then .
+      elif type == "array" and all(.[]; type == "string" and test("[^[:space:]]") and (test("[[:cntrl:]]") | not)
+          and (test("^[[:space:]]*(null|Null|NULL|~)[[:space:]]*$") | not)) then map(gsub("^[[:space:]]+|[[:space:]]+$"; ""))
       else false end' <<<"$1" 2>/dev/null
 }
 
 wit_config_text() {
   local value
-  value="$(jq -r -e --arg k "$2" '.config[$k]
-    | if . == null then "" elif type == "string" then . else error("not a string") end' <<<"$1" 2>/dev/null)" ||
+  value="$(jq -r -e --arg k "$2" --arg trim "${4:-^[[:space:]]+}" '.config[$k]
+    | if . == null then "" elif type == "string" and (. == "" or (test("[^[:space:]]") and (test("[[:cntrl:]]") | not))) then gsub($trim; "")
+      else error("not a label") end' <<<"$1" 2>/dev/null)" ||
     return 1
   printf '%s\n' "${value:-$3}"
 }
 
-wit_with_owner_decision() {
-  local label="$1"
-  shift
-  jq -n -c --arg from "$WIT_DEFAULT_OWNER_DECISION_LABEL" --arg to "$label" \
-    '$ARGS.positional | map(if . == $from then $to else . end)' --args "$@"
+wit_with_role_names() {
+  local names
+  names="$(printf '%s\n' "$@" | jq -R . | jq -sc .)" || return 1
+  jq -c --argjson names "$names" '. + (reduce $names[] as $n ([]; if any(.[]; . == $n) then . else . + [$n] end) - .)'
+}
+
+wit_default_list() {
+  local list
+  list="$("$@")" && [[ -n "$list" ]] || {
+    printf 'work-item-tracker: could not build the default hold lists\n' >&2
+    return 1
+  }
+  printf '%s\n' "$list"
+}
+
+wit_default_hold_labels_with() {
+  wit_default_hold_labels_json | wit_with_role_names "$@"
+}
+
+wit_default_hold_states_with() {
+  wit_default_hold_states_json | wit_with_role_names "$@"
 }
 
 wit_invalid() {
@@ -278,7 +306,7 @@ wit_storage_root() {
 
 wit_read_binding() {
   local path="$1" json version provider ttl storage human_gated autonomous_eligible recurring_maintenance container minutes
-  local owner_decision hold_labels hold_states wayfind session_owned
+  local owner_decision hold_labels hold_states wayfind session_owned default_labels default_states
   json="$(wit_effective_binding_json "$path")" || return 1
   version="$(jq -r '.schema_version // empty' <<<"$json")"
   [[ "$version" == 1.* ]] || {
@@ -311,21 +339,21 @@ wit_read_binding() {
   human_gated="$(wit_role_label "$path" "$json" "human-gated" "$WIT_DEFAULT_HUMAN_GATED_LABEL")" || return 1
   autonomous_eligible="$(wit_role_label "$path" "$json" "autonomous-eligible" "$WIT_DEFAULT_AUTONOMOUS_ELIGIBLE_LABEL")" || return 1
   recurring_maintenance="$(wit_role_label "$path" "$json" "recurring-maintenance" "$WIT_DEFAULT_RECURRING_MAINTENANCE_LABEL")" || return 1
-  container="$(wit_config_text "$json" container_label "$WIT_DEFAULT_CONTAINER_LABEL")" ||
+  container="$(wit_config_text "$json" container_label "$WIT_DEFAULT_CONTAINER_LABEL" '^[[:space:]]+|[[:space:]]+$')" ||
     {
       wit_invalid "$path" config.container_label "$(jq -c '.config.container_label' <<<"$json")"
       return 1
     }
   owner_decision="$(wit_role_label "$path" "$json" "owner-decision" "$WIT_DEFAULT_OWNER_DECISION_LABEL")" || return 1
   session_owned="$(wit_role_label "$path" "$json" "session-owned" "$WIT_DEFAULT_SESSION_OWNED_LABEL")" || return 1
-  hold_labels="$(wit_config_list "$json" hold_labels \
-    "$(wit_with_owner_decision "$owner_decision" "${WIT_HUMAN_FLOOR_STATUS_LABELS[@]}")")" ||
+  default_labels="$(wit_default_list wit_default_hold_labels_with "$owner_decision")" || return 1
+  default_states="$(wit_default_list wit_default_hold_states_with "$human_gated" "$owner_decision")" || return 1
+  hold_labels="$(wit_config_list "$json" hold_labels "$default_labels")" ||
     {
       wit_invalid "$path" config.hold_labels "$(jq -c '.config.hold_labels' <<<"$json")"
       return 1
     }
-  hold_states="$(wit_config_list "$json" hold_states \
-    "$(jq -n -c '$ARGS.positional' --args "${WIT_HUMAN_FLOOR_STATUS_STATES[@]}")")" ||
+  hold_states="$(wit_config_list "$json" hold_states "$default_states")" ||
     {
       wit_invalid "$path" config.hold_states "$(jq -c '.config.hold_states' <<<"$json")"
       return 1

@@ -46,7 +46,7 @@ describe('fileFingerprint', () => {
 describe('environmentFingerprint', () => {
   it('differs per file encoding but not per parsed environment for BOM and CRLF variants', () => {
     const text = readFileSync(new URL('../../fixtures/valid-sql-login.json', import.meta.url), 'utf8').replaceAll('\r\n', '\n');
-    const variants = [text, `﻿${text}`, text.replaceAll('\n', '\r\n')].map((variant) => Buffer.from(variant, 'utf8'));
+    const variants = [text, `\ufeff${text}`, text.replaceAll('\n', '\r\n')].map((variant) => Buffer.from(variant, 'utf8'));
     assert.equal(new Set(variants.map(fileFingerprint)).size, 3);
     const prints = variants.map((bytes) => environmentFingerprint(parse(parseConfigText(bytes.toString('utf8'), 'fixture')), 'local'));
     assert.equal(new Set(prints).size, 1, prints.join('\n'));

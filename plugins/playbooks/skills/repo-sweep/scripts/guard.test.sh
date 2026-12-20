@@ -7,8 +7,10 @@ SCRIPT="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/guard.sh"
 TMP="$(mktemp -d)"
 trap 'rm -rf "$TMP"' EXIT
 
-# shellcheck source=../../../lib/test-helpers.sh
-source "$(dirname "${BASH_SOURCE[0]}")/../../../lib/test-helpers.sh"
+_sd="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+# shellcheck source=plugins/playbooks/lib/test-helpers.sh
+source "${_sd%/*/*/*}/lib/test-helpers.sh"
+unset _sd
 
 mkdir -p "$TMP/bin"
 cat >"$TMP/bin/gh" <<'EOF'
@@ -74,6 +76,10 @@ run nosuchrev "$TMP/snap.json"
 assert_eq "unknown base: exit 1" "1" "$rc"
 run "$base"
 assert_eq "no snapshot argument: exit 2" "2" "$rc"
+
+(cd "$repo" && run_under_gh_cool_down "$TMP/cool" env GIT_CEILING_DIRECTORIES="$TMP" bash "$SCRIPT" "$base" "$TMP/snap.json") >/dev/null 2>&1
+assert_eq "a live GitHub cool-down: exit 75 and gh goes through lib/gh.sh, not called" "75 absent" \
+  "$? $([[ -e "$TMP/cool/gh-called" ]] && echo present || echo absent)"
 
 if ((FAILED)); then
   printf '%d FAILED\n' "$FAILED" >&2

@@ -97,6 +97,7 @@
   }
   .vs-item:focus-visible { outline: 2px solid var(--uif-accent); outline-offset: 2px; }
   .vs-item[aria-current="true"], .vs-item[aria-pressed="true"] { color: var(--uif-accent-text); }
+  .vs-item:active { color: var(--uif-ink); background: var(--uif-sunk); }
   .vs-divider { inline-size: 1px; block-size: 16px; margin: 0 4px; background: var(--uif-line); }
   .vs-state { color: var(--uif-ink); }
   .vs-speed::after, .vs-replay::after {
@@ -201,12 +202,20 @@
       stateButton.setAttribute("aria-label", `${text}, next state (down arrow)`);
     }
 
+    function remember() {
+      const parts = location.hash.slice(1).split("&").filter((p) => p && !/^vs-(variant|state)=/.test(p));
+      parts.push(`vs-variant=${encodeURIComponent(variants[current].dataset.variant)}`);
+      if (stateKey) parts.push(`vs-state=${encodeURIComponent(stateKey)}`);
+      try { history.replaceState(null, "", `#${parts.join("&")}`); } catch { return; }
+    }
+
     function stepState(step) {
       const all = states();
       if (all.length < 2) return false;
       const i = Math.max(0, all.findIndex((s) => s.dataset.screenState === stateKey));
       stateKey = all[(i + step + all.length) % all.length].dataset.screenState;
       applyState();
+      remember();
       return true;
     }
 
@@ -224,6 +233,7 @@
       });
       replay();
       place();
+      remember();
     }
 
     function flipContent() {
@@ -252,6 +262,7 @@
     nav.querySelectorAll(".vs-item").forEach((b) => resized.observe(b));
 
     document.addEventListener("keydown", (e) => {
+      if (e.defaultPrevented) return;
       const t = e.target;
       if (t instanceof HTMLElement && (/^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName) || t.isContentEditable)) return;
       if (e.metaKey || e.ctrlKey || e.altKey) return;
@@ -277,7 +288,20 @@
       show(i >= 0 ? i : current);
     });
 
-    show(0);
+    function fromAddress() {
+      const saved = new URLSearchParams(location.hash.slice(1));
+      const i = variants.findIndex((v) => v.dataset.variant === saved.get("vs-variant"));
+      const state = [...document.querySelectorAll("[data-screen-state]")].find((s) => s.dataset.screenState === saved.get("vs-state"));
+      const moved = (i >= 0 && i !== current) || (state && state.dataset.screenState !== stateKey);
+      if (state) stateKey = state.dataset.screenState;
+      if (i >= 0) current = i;
+      return moved;
+    }
+
+    window.addEventListener("hashchange", () => { if (fromAddress()) show(current); else remember(); });
+
+    fromAddress();
+    show(current);
     requestAnimationFrame(() => requestAnimationFrame(() => nav.setAttribute("data-ready", "")));
   })();
 </script>

@@ -234,7 +234,7 @@ these and hands them to the plugin, see [User configuration](https://code.claude
 
 | Option | Type | Default | Description |
 | --- | --- | --- | --- |
-| `markdown_format_enabled` | boolean | `true` | After each batch of tool calls, run markdownlint-cli2 --fix over the Markdown files it wrote (runs only where a markdownlint config governs the file) |
+| `markdown_format_enabled` | boolean | `true` | After each Write or Edit, run markdownlint-cli2 --fix over the Markdown file it wrote (runs only where a markdownlint config governs the file) |
 | `markdown_format_lint_gitignored` | boolean | `false` | By default the hook leaves gitignored files alone: a scratch tier the repo excludes is not rewritten. Set true to bypass this hook's git check; markdownlint-cli2's own ignores and gitignore config still apply, so a path your markdownlint config excludes stays untouched. |
 
 ### How to set these

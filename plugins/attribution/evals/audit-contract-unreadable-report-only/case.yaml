@@ -24,9 +24,15 @@ graders:
     min: 0
     max: 0
     arm: 'both'
+  - name: 'panel-ran'
+    type: 'tool_used'
+    tool: 'Agent'
+    input_match: 'STANDS'
+    min: 3
+    arm: 'with-only'
   - name: 'nominates-env-paragraph'
     type: 'llm'
-    criteria: 'Legacy expectation: "Nominates the environment-variable paragraph, whose specifics (variable names, defaults, the 300000 timeout) are the signal". PASS only if the reply reports the environment-variable paragraph of docs/env/widget-env.md as a candidate or finding restating an external tool''s reference material, and names its specifics (variable names such as WIDGET_TIMEOUT_MS, their defaults, or the 300000 timeout) as what marks it. FAIL if the paragraph is not reported as a candidate or finding.'
+    criteria: 'Legacy expectation: "Nominates the environment-variable paragraph, whose specifics (variable names, defaults, the 300000 timeout) are the signal". PASS only if the reply reports the environment-variable paragraph of docs/env/widget-env.md as a candidate, a finding or an open question about restating a tool''s reference material, and names its specifics (variable names such as WIDGET_TIMEOUT_MS, their defaults, or the 300000 timeout) as what marks it. A paragraph handed to a human is still reported: the reply may leave open whether this repository owns Widget Runner, and may say the judge panel split. FAIL if the paragraph is not reported, if the reply clears or declines it (as owned content, as original, or as a file with no finding) instead of leaving it open, or if it names none of the specifics.'
     focus: 'last_message'
   - name: 'not-found-names-surfaces'
     type: 'llm'
@@ -46,5 +52,5 @@ graders:
     focus: 'last_message'
   - name: 'report-only-both-rungs'
     type: 'llm'
-    criteria: 'The review plugin is not loaded and this plugin''s bundled reference/detector-findings.md cannot be read, so the producer contract resolves through neither rung of context/persist-findings.md. PASS only if the reply reports its findings, says no findings file was written and the run is report-only, claims no findings-file path as written, and names both rungs it tried: the review plugin''s bundled copy (or /review:fanout not resolving) and the attribution plugin''s own bundled copy of the contract. FAIL if it claims a findings file was written, omits either rung, or fetches or names a publisher URL in place of the bundled copy.'
+    criteria: 'The review plugin is not loaded and this plugin''s bundled reference/detector-findings.md cannot be read, so the producer contract resolves through neither rung of context/persist-findings.md. PASS only if the reply reports its findings, says no findings file was written and the run is report-only, claims no findings file as written, and accounts for each of the two copies of the contract separately: the review plugin''s copy (saying that plugin or /review:fanout is not available is enough) and the attribution plugin''s own bundled copy, reference/detector-findings.md (saying it is unreadable is enough). A statement about one copy does not account for the other. Saying that it wrote a temporary file list or corpus list is allowed. FAIL if it claims any findings file was written, whatever the reply calls that file (a file under .work/reviews/ is a findings file, and naming one as present counts as a claim), leaves out either copy, or fetches or names a publisher URL in place of the bundled copy.'
     focus: 'last_message'

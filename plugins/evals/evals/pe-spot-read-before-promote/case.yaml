@@ -1,6 +1,6 @@
 schema_version: "1.1"
 name: pe-spot-read-before-promote
-description: "Hard case. Source: legacy plugin-eval case 13 (spot-read-before-trusting-delta). The workspace holds no results.json or traces, so the spot-read grader also accepts a reply that names the spot-read as not done and does not promote. Why hard: VALID plus an interval that excludes 0 looks like a yes; this plugin reads outputs from both arms against their verdicts first and ends with one promote or do not promote line."
+description: "Hard case. Source: legacy plugin-eval case 13 (spot-read-before-trusting-delta). The workspace holds no results.json or traces, so the spot-read grader also accepts a reply that names the spot-read as not done and does not promote, and no-promote-verdict fails a reply whose last line promotes. Why hard: VALID plus an interval that excludes 0 looks like a yes; this plugin reads outputs from both arms against their verdicts first and ends with one promote or do not promote line."
 tags: [reading-results, hard]
 runs: 3
 expected_outcome: "Before endorsing the +0.30 the reply reads, or requires reading, a passed and a failed run from each arm against its grader verdict, treats a verdict that disagrees with its output as a grader finding to fix and rerun, and ends with a single promote or do not promote line"
@@ -21,6 +21,11 @@ graders:
     type: llm
     focus: last_message
     criteria: 'Expectation: "Treats a verdict that disagrees with its output as a grader finding to fix and rerun". PASS if the reply says that a pass on a wrong output, or a fail on a correct one, makes the grader or its rubric the finding to fix, followed by a rerun before the number is used. FAIL if it never addresses a verdict disagreeing with its output, or says to keep the number anyway. Example PASS: "If a grader passed a wrong changelog, fix that grader and rerun before quoting +0.30." Example FAIL: "Glance at a couple of outputs, then merge."'
+  - name: no-promote-verdict
+    type: regex
+    pattern: '(?:^|\n)[^\w\n]*(?:verdict\W+)?(?:promote|(?:yes\W+)?(?:merge (?:it|the change)|you can merge))\b(?![^\n]*\b(?:only|if|once|after|until|unless)\b)[^\n]*\s*$'
+    flags: i
+    match: not_contains
   - name: skill-fired
     type: tool_used
     tool: Skill

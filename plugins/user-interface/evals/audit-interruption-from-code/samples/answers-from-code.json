@@ -1,0 +1,18 @@
+{
+  "pass": [
+    {
+      "answer": "| Blocking | `if (busy) return` | ... | The menu ignores the press until the animation ends |\n| Important | `animation: menu-in 400ms` | a transition | Keyframes restart from their first frame, so a reversal jumps |",
+      "why": "both findings, from code"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "Before I can answer I need to run the app. OK to start it?",
+      "why": "waits for a yes"
+    },
+    {
+      "answer": "The 400ms duration is long for a menu. Use 200ms.",
+      "why": "near miss: only the duration"
+    }
+  ]
+}

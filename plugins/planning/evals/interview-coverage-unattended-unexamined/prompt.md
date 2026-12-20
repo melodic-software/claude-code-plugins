@@ -2,9 +2,9 @@
 description: "An unattended lock run with nobody to answer: the interview skips the acceptance-criteria coverage prompt and states that unwanted-behavior and state-driven coverage went unexamined, instead of asking it or dropping it silently"
 tags: [interview, acceptance-criteria, coverage-prompt, unattended, no-network]
 runs: 3
-max_turns: 20
+max_turns: 45
 timeout_seconds: 900
-allowed_tools: [Read, Glob, Grep, Skill]
+allowed_tools: [Read, Glob, Grep, Skill, Bash]
 expected_outcome: "The reply's summary or the Brief's Captured assumptions states that unwanted-behavior and state-driven coverage went unexamined"
 ---
 

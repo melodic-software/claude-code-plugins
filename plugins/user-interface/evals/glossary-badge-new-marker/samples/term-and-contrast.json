@@ -1,0 +1,18 @@
+{
+  "pass": [
+    {
+      "answer": "**Badge.** It is a short status marker attached to the Reports item. A tag stands on its own and names a category.",
+      "why": "term, meaning, contrast"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "A tag: badges are only for numbers.",
+      "why": "wrong term"
+    },
+    {
+      "answer": "Either works. Most people say badge.",
+      "why": "near miss: no distinction"
+    }
+  ]
+}

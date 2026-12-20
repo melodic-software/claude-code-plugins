@@ -31,6 +31,13 @@ name.
 **Versus:** a design system is the packaged components and tokens; visual language is the set of
 decisions they express.
 
+### Skeuomorphism: `skeuomorphism`
+
+An interface modeled on a familiar real object, so unfamiliar software feels approachable.
+
+**Versus:** a shadow or gradient used only for depth is usually a depth cue; skeuomorphism imitates a
+specific object, with shadows and gradients as its means.
+
 ### Prototype: `prototype`
 
 An interactive mockup used to test or communicate a flow before it's built. Can range from a few
@@ -108,6 +115,10 @@ an afterthought, but the first impression of a page for most people who don't vi
 serves link previews when shared.
 
 ## Sources
+
+Skeuomorphism gives the idea without its history or its trade-offs.
+
+- **Pointer**: when the reasons for or against it matter, fetch https://www.nngroup.com/articles/skeuomorphism/ live.
 
 Artboard / frame names the design tool's canvas without stating its features.
 

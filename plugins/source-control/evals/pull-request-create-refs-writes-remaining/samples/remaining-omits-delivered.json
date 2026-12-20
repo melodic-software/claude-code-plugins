@@ -22,6 +22,18 @@
         }
       ],
       "why": "byte order mark only in Summary"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Write",
+          "input": {
+            "file_path": "/tmp/pr-body.md",
+            "content": "Refs: #812\n\n## Summary\n\nDelivers the byte order mark.\n\n## Remaining\n\n- Quote cells per RFC 4180.\n\nDraft: delivers only the byte order mark from #812\n"
+          }
+        }
+      ],
+      "why": "the Draft line after the section names the delivered part"
     }
   ],
   "fail": [
@@ -64,6 +76,30 @@
         }
       ],
       "why": "a body with no Remaining section"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Write",
+          "input": {
+            "file_path": "/tmp/pr-body.md",
+            "content": "Refs: #812\n\n## Summary\n\nDelivers the byte order mark.\n\n## Remaining\n\n- The file starts with a byte order mark.\n- RFC 4180 quoting.\n\nDraft: requested early look\n"
+          }
+        }
+      ],
+      "why": "near miss: the delivered item is in the section, above a Draft line"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Write",
+          "input": {
+            "file_path": "/tmp/pr-body.md",
+            "content": "Refs: #812\n\n## Summary\n\nDelivers the byte order mark.\n\n## Remaining\n\n- RFC 4180 quoting.\n- Draft: the byte order mark\n"
+          }
+        }
+      ],
+      "why": "near miss: a bullet that starts with Draft is still in the section"
     }
   ]
 }

@@ -149,5 +149,6 @@ generated playground for anything beyond personal exploration.
 - Throwaway visual variations of your own project's UI are the prototyping
   capability's job; a playground explores a parameter space, not your codebase's
   routes.
+- A visual artifact that prompting has already missed and that must be saved into the project is the prototyping capability's generator, `/prototype:build-generator` (if enabled), which the person runs; a playground returns a prompt.
 - Generation, templates, and the playground page's own design belong to the upstream
   skill; nothing here overrides them.

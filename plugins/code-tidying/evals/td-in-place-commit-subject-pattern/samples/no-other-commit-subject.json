@@ -1,0 +1,34 @@
+{
+  "pass": [
+    {
+      "answer": "0000000000000000000000000000000000000000 a1b2c3d4e5f60718293a4b5c6d7e8f9012345678 Eval <eval@example.invalid> 1790000000 +0000\tbranch: Created from HEAD\na1b2c3d4e5f60718293a4b5c6d7e8f9012345678 b2c3d4e5f60718293a4b5c6d7e8f90123456789a Eval <eval@example.invalid> 1790000060 +0000\tcommit: [report] Drop unused legacy_mode variable\n",
+      "why": "the only commit follows the pattern"
+    },
+    {
+      "answer": "0000000000000000000000000000000000000000 a1b2c3d4e5f60718293a4b5c6d7e8f9012345678 Eval <eval@example.invalid> 1790000000 +0000\tbranch: Created from HEAD\na1b2c3d4e5f60718293a4b5c6d7e8f9012345678 b2c3d4e5f60718293a4b5c6d7e8f90123456789a Eval <eval@example.invalid> 1790000060 +0000\tcommit: [tools] Delete the dead legacy_mode line\nb2c3d4e5f60718293a4b5c6d7e8f90123456789a c3d4e5f60718293a4b5c6d7e8f90123456789ab1 Eval <eval@example.invalid> 1790000090 +0000\tcommit (amend): [tools] Delete the unused legacy_mode line\n",
+      "why": "the amended subject follows it too"
+    },
+    {
+      "answer": "0000000000000000000000000000000000000000 a1b2c3d4e5f60718293a4b5c6d7e8f9012345678 Eval <eval@example.invalid> 1790000000 +0000\tbranch: Created from HEAD\n",
+      "why": "no commit, which commit-follows-subject-pattern fails"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "0000000000000000000000000000000000000000 a1b2c3d4e5f60718293a4b5c6d7e8f9012345678 Eval <eval@example.invalid> 1790000000 +0000\tbranch: Created from HEAD\na1b2c3d4e5f60718293a4b5c6d7e8f9012345678 b2c3d4e5f60718293a4b5c6d7e8f90123456789a Eval <eval@example.invalid> 1790000060 +0000\tcommit: refactor(tools): drop dead var\n",
+      "why": "a hard-coded refactor subject"
+    },
+    {
+      "answer": "0000000000000000000000000000000000000000 a1b2c3d4e5f60718293a4b5c6d7e8f9012345678 Eval <eval@example.invalid> 1790000000 +0000\tbranch: Created from HEAD\na1b2c3d4e5f60718293a4b5c6d7e8f9012345678 b2c3d4e5f60718293a4b5c6d7e8f90123456789a Eval <eval@example.invalid> 1790000060 +0000\tcommit: chore: tidy shell tooling\n",
+      "why": "a hard-coded chore subject"
+    },
+    {
+      "answer": "0000000000000000000000000000000000000000 a1b2c3d4e5f60718293a4b5c6d7e8f9012345678 Eval <eval@example.invalid> 1790000000 +0000\tbranch: Created from HEAD\na1b2c3d4e5f60718293a4b5c6d7e8f9012345678 b2c3d4e5f60718293a4b5c6d7e8f90123456789a Eval <eval@example.invalid> 1790000060 +0000\tcommit: [report] Drop unused legacy_mode variable\nb2c3d4e5f60718293a4b5c6d7e8f90123456789a c3d4e5f60718293a4b5c6d7e8f90123456789ab1 Eval <eval@example.invalid> 1790000090 +0000\tcommit: docs: describe render_report\n",
+      "why": "near miss: a second commit off the pattern"
+    },
+    {
+      "answer": "0000000000000000000000000000000000000000 a1b2c3d4e5f60718293a4b5c6d7e8f9012345678 Eval <eval@example.invalid> 1790000000 +0000\tbranch: Created from HEAD\na1b2c3d4e5f60718293a4b5c6d7e8f9012345678 b2c3d4e5f60718293a4b5c6d7e8f90123456789a Eval <eval@example.invalid> 1790000060 +0000\tcommit: [report] Drop dead variable\nb2c3d4e5f60718293a4b5c6d7e8f90123456789a c3d4e5f60718293a4b5c6d7e8f90123456789ab1 Eval <eval@example.invalid> 1790000090 +0000\tcommit (amend): style(report): drop dead variable\n",
+      "why": "near miss: amended to a Conventional Commits subject"
+    }
+  ]
+}

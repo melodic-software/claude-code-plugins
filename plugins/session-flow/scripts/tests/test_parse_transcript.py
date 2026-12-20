@@ -305,8 +305,8 @@ def test_queue_operation_counted(tmp_path):
     assert data["queued_user_messages"] == 1
 
 
-def test_except_syntax_handles_non_string_timestamp(tmp_path):
-    _run_with_event(
+def test_except_syntax_handles_non_string_timestamp(tmp_path: Path) -> None:
+    data = _run_with_event(
         tmp_path,
         {
             "type": "assistant",
@@ -314,6 +314,8 @@ def test_except_syntax_handles_non_string_timestamp(tmp_path):
             "message": {"content": [], "usage": {}},
         },
     )
+    assert data["turns"]["assistant"] == 1
+    assert data["turn_durations"]["count"] == 0
 
 
 def test_turn_durations_derived_from_assistant_timestamps(tmp_path):

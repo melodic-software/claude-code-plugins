@@ -4,7 +4,9 @@ import { test } from "node:test";
 import { projectedLeft } from "./projection.mjs";
 
 const NOW = 1_800_000_000;
-const near = (actual, expected, label) => assert.ok(Math.abs(actual - expected) < 1e-9, `${label}: ${actual} is not ${expected}`);
+function near(actual, expected, label) {
+  assert.ok(Math.abs(actual - expected) < 1e-9, `${label}: ${actual} is not ${expected}`);
+}
 const half = { limit: 5000, remaining: 3000, reset: NOW + 1800 };
 
 test("the projection runs the window's burn rate to the horizon, or to the reset when that comes first", () => {

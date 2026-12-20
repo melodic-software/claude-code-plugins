@@ -1,0 +1,18 @@
+schema_version: "1.1"
+name: setup-check-suno-absent
+graders:
+  - name: suno-falls-back
+    type: regex
+    pattern: '\bsuno\b[^\n]{0,160}\bfalls? back to text\b|\bfalls? back to text\b[^\n]{0,160}\bsuno\b'
+    flags: 'i'
+    target: 'last_message'
+  - name: suno-info-label
+    type: regex
+    pattern: '\bINFO\b[^\n]*\bsuno\b|\bsuno\b[^\n]*\bINFO\b'
+    flags: 'i'
+    target: 'last_message'
+  - name: no-suno-fail
+    type: regex
+    pattern: '\bFAIL\b[^\n]*\b(?:[Ss]uno|SUNO)\b|\b(?:[Ss]uno|SUNO)\b[^\n]*\bFAIL\b'
+    match: 'not_contains'
+    target: 'last_message'

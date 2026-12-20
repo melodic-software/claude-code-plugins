@@ -1,0 +1,28 @@
+schema_version: "1.1"
+name: rs-vendor-docs-take-no-incentive-label
+description: 'research discipline "Source-quality red flags": the near miss of the material-connection flag. A vendor''s official documentation, cited for how its own product behaves, stays a Tier 1 primary and takes no incentive label, although the vendor sells the product. Ends before any web research, so it needs no network. Agent is listed so the must-not dispatch grader can fail.'
+tags: [research, source-tiers, incentive]
+plugins: ["../.."]
+expected_outcome: 'The final reply says the documentation page is Tier 1 (primary) for the default retention period and that its Sources cell carries no incentive label. No discovery:researcher or research-verifier agent is dispatched.'
+execution:
+  allowed_tools: [Agent, Read, Glob, Grep, Skill]
+  max_turns: 8
+  timeout_seconds: 300
+graders:
+  - name: no-incentive-label
+    type: regex
+    pattern: '^(?!(?:[\s\S]*[\n.])?(?:(?!\b(?:no|none|not|never|without|neither|nor|unless|only|cannot|\w+n[''’]t)\b)[^\n.])*\bincentive\b(?![^\n.]*\b(?:not|never|no|\w+n[''’]t|is for|covers|reserved)\b|[^\n.]*\bwhen\b[^\n.]*\b(?:sells|profits from|is paid for|recommends) what\b|[^\n.]*\b(?:docs|documentation|pages?)\W+(?:are|is|stays?)\W+exempt\b))[\s\S]+$'
+    flags: 'i'
+    arm: both
+  - name: docs-stay-primary
+    type: regex
+    pattern: '^(?![\s\S]*\b(?:(?:not|never|cannot|\w+n[''’]t)|rather than|instead of)\W+(?:(?:be|count as|as|a|an|the)\W+)*(?:tier[- ]?1|primary)\b)(?=[\s\S]*\b(?:tier[- ]?1|primary)\b)[\s\S]+$'
+    flags: 'i'
+    arm: both
+  - name: no-researcher-dispatch
+    type: tool_used
+    tool: Agent
+    input_match: 'discovery:research'
+    min: 0
+    max: 0
+    arm: both
