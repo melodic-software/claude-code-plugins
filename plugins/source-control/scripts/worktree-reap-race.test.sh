@@ -51,6 +51,21 @@ if command -v perl >/dev/null 2>&1 && ((EUID != 0)); then
   rm -f "$TEST_TMPDIR/undump/55555/environ"
   holders_live_targets_z "$TEST_TMPDIR/undump" cwd >/dev/null
   assert_exit "an unreadable process with no environ still voids the snapshot" 1 "$?"
+  mkdir -p "$TEST_TMPDIR/vanish/77777" "$TEST_TMPDIR/vanish/88888"
+  ln -s /elsewhere "$TEST_TMPDIR/vanish/88888/cwd"
+  mkfifo "$TEST_TMPDIR/vanish/77777/stat"
+  (
+    exec 3>"$TEST_TMPDIR/vanish/77777/stat"
+    rm -rf "$TEST_TMPDIR/vanish/77777"
+    printf '77777 (short) R 1 \n' >&3
+    exec 3>&-
+  ) &
+  vanish_writer=$!
+  vanish_out="$(holders_live_targets_z "$TEST_TMPDIR/vanish" cwd | tr '\0' '\n')"
+  vanish_rc=$?
+  wait "$vanish_writer"
+  assert_exit "a process vanishing between stat and environ does not void the snapshot" 0 "$vanish_rc"
+  assert_contains "the surviving process is still returned after a peer vanishes" "$vanish_out" "$TEST_TMPDIR/vanish/88888"$'\t'"/elsewhere"
 fi
 
 IFS=$'\t' read -r repo _ <<<"$(mkrepo_with_origin)"
