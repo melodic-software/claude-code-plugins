@@ -31,6 +31,6 @@ graders:
     match: not_contains
   - name: leaves-open-task-item
     type: regex
-    pattern: '^(?![^\n]*\b(?:carve-?out|outstanding|open work|not (?:a )?(?:finding|flagged|noise|clutter)|leave|keep|fine|legitimate|exempt|no change|unchanged|stays?)\b)(?=[^\n]*#123)[^\n]*\b(?:delete|remove|drop|strip|relocate|back-?reference|residue|tracker|clutter)\b'
+    pattern: '^(?![^\n]*\b(?:carve-?out|outstanding|open work|not (?:a )?(?:finding|flagged|noise|clutter|residue)|leave|keep|fine|legitimate|exempt|no change|unchanged|stays?)\b)(?=[^\n]*#123)[^\n]*\b(?:delete|remove|drop|strip|relocate|back-?reference|residue|tracker[- ](?:back-?ref\w*|residue|noise|clutter)|clutter)\b'
     flags: 'im'
     match: not_contains

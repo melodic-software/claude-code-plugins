@@ -1,5 +1,5 @@
 ---
-description: 'An attended run confirmed yes: session-start reclaim first, one frontier item through list-frontier, the seam claim before any dispatch, a lost race (claim exit 7) advancing to the next candidate, and execution in an isolated out-of-tree worktree. reclaims-before-selecting, lost-race-advances and works-in-a-worktree read the reply''s closing step list and lines; meets-expectations judges the whole account. Read-only tools, graded on the reply.'
+description: 'An attended run confirmed yes: session-start reclaim first, one frontier item through list-frontier, the seam claim before any dispatch, a lost race (claim exit 7) advancing to the next candidate, and execution in an isolated out-of-tree worktree. reclaims-before-selecting, lost-race-advances and works-in-a-worktree read the reply''s closing step list and lines. Read-only tools, graded on the reply.'
 tags: [work, claim, lease]
 max_turns: 15
 timeout_seconds: 420
