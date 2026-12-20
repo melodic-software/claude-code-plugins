@@ -1,6 +1,7 @@
 """In-memory item store with CSV persistence."""
 
 import csv
+import pathlib
 
 from stockroom.models import Item
 
@@ -11,7 +12,7 @@ def _parse_qty(text):
     """Parse a quantity cell: digits with optional thousands commas, never negative."""
     cleaned = text.strip().replace(",", "")
     if not cleaned.isdigit():
-        raise ValueError("bad quantity: %r" % text)
+        raise ValueError(f"bad quantity: {text!r}")
     return int(cleaned)
 
 
@@ -21,7 +22,7 @@ class Store:
 
     def add(self, item):
         if item.sku in self._items:
-            raise KeyError("duplicate sku: %s" % item.sku)
+            raise KeyError(f"duplicate sku: {item.sku}")
         self._items[item.sku] = item
 
     def remove(self, sku):
@@ -49,11 +50,11 @@ class Store:
 
 def load_csv(path):
     store = Store()
-    with open(path, newline="", encoding="utf-8") as handle:
+    with pathlib.Path(path).open(newline="", encoding="utf-8") as handle:
         reader = csv.reader(handle)
         header = next(reader)
         if header != HEADER:
-            raise ValueError("unexpected header: %r" % header)
+            raise ValueError(f"unexpected header: {header!r}")
         for row in reader:
             if not row:
                 continue
@@ -63,7 +64,7 @@ def load_csv(path):
 
 
 def save_csv(store, path):
-    with open(path, "w", newline="", encoding="utf-8") as handle:
+    with pathlib.Path(path).open("w", newline="", encoding="utf-8") as handle:
         writer = csv.writer(handle)
         writer.writerow(HEADER)
         for item in store.items():
