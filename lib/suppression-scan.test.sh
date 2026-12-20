@@ -264,7 +264,8 @@ putc ci.yml \
   '      - name: checkov-bare # checkov:skip=CKV_GHA_7' \
   '      - name: trivy-just # trivy:ignore:AVD-DS-0002 needed for root build' \
   '      - name: trivy-exp-only # trivy:ignore:AVD-DS-0002:exp:2027-01-01' \
-  '      - name: trivy-exp-just # trivy:ignore:AVD-DS-0002:exp:2027-01-01 temporary while base updates'
+  '      - name: trivy-exp-just # trivy:ignore:AVD-DS-0002:exp:2027-01-01 temporary while base updates' \
+  "      - run: echo it's done # zizmor: ignore[template-injection]"
 putc main.tf \
   'resource "aws_s3_bucket" "b" {' \
   '  # checkov:skip=CKV_AWS_20:public static assets bucket' \
@@ -279,7 +280,8 @@ putc Dockerfile \
   'FROM alpine:3.20' \
   '# trivy:ignore:AVD-DS-0002 # build stage requires root' \
   '# checkov:skip=CKV_DOCKER_2' \
-  'RUN echo "# trivy:ignore:AVD-DS-0002"'
+  'RUN echo "# trivy:ignore:AVD-DS-0002"' \
+  "RUN echo it's done # trivy:ignore:AVD-DS-0002"
 putc notes.md \
   '```yaml' \
   '- uses: actions/checkout@v4 # zizmor: ignore[artipacked]' \
@@ -288,6 +290,7 @@ out="$(cd "$CI_SEC" && "$PY" "$SCANNER" . | summarize)"
 assert_eq "CI and IaC security scanner markers are found with rules and justification, and none in strings or fences" \
   "Dockerfile:2 trivy AVD-DS-0002 yes
 Dockerfile:3 checkov CKV_DOCKER_2 no
+Dockerfile:5 trivy AVD-DS-0002 no
 ci.yml:4 zizmor artipacked no
 ci.yml:5 zizmor unpinned-uses,artipacked yes
 ci.yml:7 zizmor unpinned-uses yes
@@ -296,6 +299,7 @@ ci.yml:11 checkov CKV_GHA_7 no
 ci.yml:12 trivy AVD-DS-0002 yes
 ci.yml:13 trivy AVD-DS-0002 no
 ci.yml:14 trivy AVD-DS-0002 yes
+ci.yml:15 zizmor template-injection no
 main.tf:2 checkov CKV_AWS_20 yes
 main.tf:3 checkov CKV_AWS_21 no
 main.tf:4 trivy AVD-AWS-0086,AVD-AWS-0087 no

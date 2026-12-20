@@ -194,5 +194,87 @@ print(floor(sys.argv[1]), floor(sys.argv[2]))
 ' "$SCANNER" "$PLUGIN_ROOT/scripts/report.py")"
 assert_eq "config-exclusion-scan.py matches report.py Python 3.9 floor" "(3, 9) (3, 9)" "$floor_pair"
 
+SYM_OUTSIDE="$TMP/outside-secret.txt"
+printf '%s\n' 'OUTSIDE_SECRET_SENTINEL_99123' >"$SYM_OUTSIDE"
+SYM_REPO="$TMP/symlink-repo"
+mkdir -p "$SYM_REPO"
+gsym() { git -C "$SYM_REPO" -c user.name=t -c user.email=t@example.invalid -c commit.gpgsign=false "$@"; }
+gsym init -q -b main
+ln -s "$SYM_OUTSIDE" "$SYM_REPO/.gitleaksignore"
+gsym add .gitleaksignore
+gsym commit -q -m "add symlinked config"
+
+sym_out="$(python3 "$SCANNER" --repo "$SYM_REPO" --json)"
+rc=$?
+assert_eq "symlinked config scan exits 0" "0" "$rc"
+if [[ "$sym_out" == *"OUTSIDE_SECRET_SENTINEL_99123"* ]]; then
+  fail "symlinked config target contents never leak into output" "sentinel appeared in output"
+else
+  pass "symlinked config target contents never leak into output"
+fi
+sym_gaps="$(printf '%s' "$sym_out" | python3 -c '
+import json, sys
+doc = json.load(sys.stdin)
+print(",".join("%s:%s" % (g["code"], g["surface"]) for g in doc["gaps"]))
+print(len(doc["exclusions"]))
+')"
+assert_eq "symlinked config records symlinked-config gap and emits 0 exclusions" \
+  "symlinked-config:.gitleaksignore
+0" "$sym_gaps"
+
+INI_REPO="$TMP/ini-repo"
+mkdir -p "$INI_REPO"
+printf '%s\n' \
+  '[options.packages.find]' \
+  'exclude = tests' \
+  '' \
+  '[mypy]' \
+  'disable_error_code = attr-defined' \
+  '' \
+  '[flake8]' \
+  '# legacy line length' \
+  'extend-ignore = E501' \
+  >"$INI_REPO/setup.cfg"
+printf '%s\n' \
+  '[MESSAGES CONTROL]' \
+  'disable =' \
+  '    missing-module-docstring,' \
+  '    # callback signature fixed by framework' \
+  '    unused-argument,' \
+  '    broad-except  # boundary handler logs and retries' \
+  >"$INI_REPO/.pylintrc"
+printf '%s\n' \
+  '[flake8]' \
+  'extend-ignore =' \
+  '    E203,' \
+  '    # long URLs in generated docs' \
+  '    E501' \
+  'per-file-ignores =' \
+  '    tests/*: S101, E501' \
+  '    # CLI entrypoint prints directly' \
+  '    scripts/cli.py: T201' \
+  >"$INI_REPO/.flake8"
+
+ini_summary="$(python3 "$SCANNER" --repo "$INI_REPO" --json | python3 -c '
+import json, sys
+doc = json.load(sys.stdin)
+for e in doc["exclusions"]:
+    rules = ",".join(e["rules"]) or "-"
+    target = e["target"] or "-"
+    just = "yes" if e["justified"] else "no"
+    print("%s:%d %s %s %s %s %s" % (e["file"], e["line"], e["tool"], e["kind"], rules, target, just))
+')"
+assert_eq "INI section routing in setup.cfg and multi-line continuations in .pylintrc/.flake8 preserve tools and line numbers" \
+  ".flake8:3 flake8 rule-disable E203 - no
+.flake8:5 flake8 rule-disable E501 - yes
+.flake8:7 flake8 per-file-ignore S101,E501 tests/* no
+.flake8:9 flake8 per-file-ignore T201 scripts/cli.py yes
+.pylintrc:3 pylint rule-disable missing-module-docstring - no
+.pylintrc:5 pylint rule-disable unused-argument - yes
+.pylintrc:6 pylint rule-disable broad-except - yes
+setup.cfg:5 mypy rule-disable attr-defined - no
+setup.cfg:9 flake8 rule-disable E501 - yes" \
+  "$ini_summary"
+
 printf '%d cases, %d failed\n' "$CASE_NUM" "$FAILED"
 exit $((FAILED > 0 ? 1 : 0))

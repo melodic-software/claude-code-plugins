@@ -338,7 +338,7 @@ if include_configs == "1":
 
 if not gaps:
     status = "ok"
-elif candidates or (inline_gap == "" and include_configs == "1"):
+elif candidates or include_configs == "1":
     status = "partial"
 else:
     status = "gap"

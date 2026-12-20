@@ -31,51 +31,30 @@ PRUNE_DIRS = frozenset(
     {".git", "node_modules", ".venv", "venv", "target", "dist", "build", "__pycache__"}
 )
 
+_CONFIG_TABLE = (
+    "shellcheck:rc:.shellcheckrc"
+    " zizmor:yaml:zizmor.yml,zizmor.yaml"
+    " ruff:toml:ruff.toml,.ruff.toml pyproject:toml:pyproject.toml"
+    " typos:toml:typos.toml,_typos.toml,.typos.toml"
+    " gitleaks:toml:.gitleaks.toml,gitleaks.toml"
+    " markdownlint:yaml:.markdownlint.yaml,.markdownlint.yml,.markdownlint-cli2.yaml,.markdownlint-cli2.yml"
+    " markdownlint:jsonc:.markdownlint.json,.markdownlint.jsonc,.markdownlint-cli2.jsonc"
+    " biome:jsonc:biome.json,biome.jsonc"
+    " eslint:jsonc:.eslintrc.json eslint:yaml:.eslintrc.yml,.eslintrc.yaml"
+    " pyright:jsonc:pyrightconfig.json"
+    " golangci-lint:yaml:.golangci.yml,.golangci.yaml"
+    " rubocop:yaml:.rubocop.yml checkov:yaml:.checkov.yaml,.checkov.yml"
+    " trivy:yaml:.trivy.yaml,.trivy.yml,.trivyignore.yaml,.trivyignore.yml"
+    " editorconfig:ini:.editorconfig flake8:ini:.flake8"
+    " ini-multi:ini:setup.cfg,tox.ini mypy:ini:mypy.ini,.mypy.ini pylint:ini:.pylintrc"
+    " eslint:ignore:.eslintignore prettier:ignore:.prettierignore"
+    " trivy:ignore:.trivyignore gitleaks:ignore:.gitleaksignore semgrep:ignore:.semgrepignore"
+)
 CONFIG_TOOL_BY_NAME: dict[str, tuple[str, str]] = {
-    ".shellcheckrc": ("shellcheck", "rc"),
-    "zizmor.yml": ("zizmor", "yaml"),
-    "zizmor.yaml": ("zizmor", "yaml"),
-    "ruff.toml": ("ruff", "toml"),
-    ".ruff.toml": ("ruff", "toml"),
-    "pyproject.toml": ("pyproject", "toml"),
-    "typos.toml": ("typos", "toml"),
-    "_typos.toml": ("typos", "toml"),
-    ".typos.toml": ("typos", "toml"),
-    ".gitleaks.toml": ("gitleaks", "toml"),
-    "gitleaks.toml": ("gitleaks", "toml"),
-    ".markdownlint.yaml": ("markdownlint", "yaml"),
-    ".markdownlint.yml": ("markdownlint", "yaml"),
-    ".markdownlint-cli2.yaml": ("markdownlint", "yaml"),
-    ".markdownlint-cli2.yml": ("markdownlint", "yaml"),
-    ".markdownlint.json": ("markdownlint", "jsonc"),
-    ".markdownlint.jsonc": ("markdownlint", "jsonc"),
-    ".markdownlint-cli2.jsonc": ("markdownlint", "jsonc"),
-    "biome.json": ("biome", "jsonc"),
-    "biome.jsonc": ("biome", "jsonc"),
-    ".eslintrc.json": ("eslint", "jsonc"),
-    ".eslintrc.yml": ("eslint", "yaml"),
-    ".eslintrc.yaml": ("eslint", "yaml"),
-    "pyrightconfig.json": ("pyright", "jsonc"),
-    ".golangci.yml": ("golangci-lint", "yaml"),
-    ".golangci.yaml": ("golangci-lint", "yaml"),
-    ".rubocop.yml": ("rubocop", "yaml"),
-    ".checkov.yaml": ("checkov", "yaml"),
-    ".checkov.yml": ("checkov", "yaml"),
-    ".trivy.yaml": ("trivy", "yaml"),
-    ".trivy.yml": ("trivy", "yaml"),
-    ".trivyignore.yaml": ("trivy", "yaml"),
-    ".trivyignore.yml": ("trivy", "yaml"),
-    ".editorconfig": ("editorconfig", "ini"),
-    ".flake8": ("flake8", "ini"),
-    "setup.cfg": ("flake8", "ini"),
-    "mypy.ini": ("mypy", "ini"),
-    ".mypy.ini": ("mypy", "ini"),
-    ".pylintrc": ("pylint", "ini"),
-    ".eslintignore": ("eslint", "ignore"),
-    ".prettierignore": ("prettier", "ignore"),
-    ".trivyignore": ("trivy", "ignore"),
-    ".gitleaksignore": ("gitleaks", "ignore"),
-    ".semgrepignore": ("semgrep", "ignore"),
+    name: (tool, fmt)
+    for entry in _CONFIG_TABLE.split()
+    for tool, fmt, names in (entry.split(":"),)
+    for name in names.split(",")
 }
 
 SEPARATORS = " \t:-/#*,;.>" + chr(0x2013) + chr(0x2014)
@@ -115,6 +94,16 @@ class _LineSite:
     tool: str
     reason: str | None
 
+    def record(
+        self,
+        kind: str,
+        rules: list[str] | None = None,
+        target: str | None = None,
+    ) -> ExclusionRecord:
+        return ExclusionRecord(
+            self.rel, self.line_no, self.tool, kind, rules or [], target, self.reason
+        )
+
 
 @dataclass(frozen=True)
 class _ScanTarget:
@@ -149,7 +138,7 @@ def _clean_reason(text: str) -> str | None:
     return cleaned if re.search(r"[^\W\d_]", cleaned) else None
 
 
-def _hash_inline_comment(line: str) -> str | None:
+def _hash_comment_index(line: str) -> int:
     in_single = False
     in_double = False
     escaped = False
@@ -172,100 +161,56 @@ def _hash_inline_comment(line: str) -> str | None:
             and not in_double
             and (idx == 0 or line[idx - 1].isspace())
         ):
-            return _clean_reason(line[idx + 1 :])
-    return None
+            return idx
+    return -1
+
+
+def _hash_inline_comment(line: str) -> str | None:
+    idx = _hash_comment_index(line)
+    return _clean_reason(line[idx + 1 :]) if idx >= 0 else None
 
 
 def _slash_inline_comment(line: str) -> str | None:
     in_double = False
     escaped = False
-    i = 0
-    while i < len(line):
-        ch = line[i]
+    for i, ch in enumerate(line):
         if escaped:
             escaped = False
-            i += 1
-            continue
-        if ch == "\\" and in_double:
+        elif ch == "\\" and in_double:
             escaped = True
-            i += 1
-            continue
-        if ch == '"':
+        elif ch == '"':
             in_double = not in_double
-            i += 1
-            continue
-        if not in_double and line.startswith("//", i):
+        elif not in_double and line.startswith("//", i):
             return _clean_reason(line[i + 2 :])
-        if not in_double and line.startswith("/*", i):
+        elif not in_double and line.startswith("/*", i):
             end = line.find("*/", i + 2)
-            body = line[i + 2 : end] if end >= 0 else line[i + 2 :]
-            return _clean_reason(body)
-        i += 1
+            return _clean_reason(line[i + 2 : end] if end >= 0 else line[i + 2 :])
     return None
 
 
 def _preceding_comment(lines: list[str], index: int, style: str) -> str | None:
+    prefix, strip_ch = ("#", "#") if style == "hash" else ("//", "/")
     collected: list[str] = []
     pos = index - 1
     while pos >= 0:
         stripped = lines[pos].strip()
-        if not stripped:
+        if not stripped or not stripped.startswith(prefix):
             break
-        if style == "hash" and stripped.startswith("#"):
-            text = _clean_reason(stripped.lstrip("#"))
-            if text:
-                collected.append(text)
-            pos -= 1
-            continue
-        if style == "slash" and stripped.startswith("//"):
-            text = _clean_reason(stripped.lstrip("/"))
-            if text:
-                collected.append(text)
-            pos -= 1
-            continue
-        break
-    if not collected:
-        return None
-    collected.reverse()
-    return " ".join(collected)
+        text = _clean_reason(stripped.lstrip(strip_ch))
+        if text:
+            collected.append(text)
+        pos -= 1
+    return " ".join(reversed(collected)) if collected else None
 
 
 def _reason_at(lines: list[str], index: int, style: str) -> str | None:
-    inline = (
-        _slash_inline_comment(lines[index])
-        if style == "slash"
-        else _hash_inline_comment(lines[index])
-    )
-    if inline:
-        return inline
-    return _preceding_comment(lines, index, style)
+    fn = _slash_inline_comment if style == "slash" else _hash_inline_comment
+    return fn(lines[index]) or _preceding_comment(lines, index, style)
 
 
 def _strip_hash_comment(line: str) -> str:
-    in_single = False
-    in_double = False
-    escaped = False
-    for idx, ch in enumerate(line):
-        if escaped:
-            escaped = False
-            continue
-        if ch == "\\" and in_double:
-            escaped = True
-            continue
-        if ch == "'" and not in_double:
-            in_single = not in_single
-            continue
-        if ch == '"' and not in_single:
-            in_double = not in_double
-            continue
-        if (
-            ch == "#"
-            and not in_single
-            and not in_double
-            and (idx == 0 or line[idx - 1].isspace())
-        ):
-            return line[:idx]
-    return line
+    idx = _hash_comment_index(line)
+    return line[:idx] if idx >= 0 else line
 
 
 def _extract_quoted_items(text: str) -> list[str]:
@@ -285,17 +230,8 @@ def _scan_rc(rel: str, tool: str, lines: list[str]) -> list[ExclusionRecord]:
             r.strip() for r in re.split(r"[\s,]+", match.group(1).strip()) if r.strip()
         ]
         if rules:
-            records.append(
-                ExclusionRecord(
-                    rel,
-                    idx + 1,
-                    tool,
-                    "rule-disable",
-                    rules,
-                    None,
-                    _reason_at(lines, idx, "hash"),
-                )
-            )
+            site = _LineSite(rel, idx + 1, tool, _reason_at(lines, idx, "hash"))
+            records.append(site.record("rule-disable", rules))
     return records
 
 
@@ -308,86 +244,110 @@ def _scan_ignore_file(rel: str, tool: str, lines: list[str]) -> list[ExclusionRe
         entry = _strip_hash_comment(raw).strip()
         if not entry:
             continue
+        site = _LineSite(rel, idx + 1, tool, _reason_at(lines, idx, "hash"))
         if tool == "trivy" and re.match(
             r"^(?:CVE|GHSA|AVD|DS|KSV|AWS|GCP|AZU)-", entry, re.IGNORECASE
         ):
-            records.append(
-                ExclusionRecord(
-                    rel,
-                    idx + 1,
-                    tool,
-                    "rule-disable",
-                    [entry],
-                    None,
-                    _reason_at(lines, idx, "hash"),
-                )
-            )
+            records.append(site.record("rule-disable", [entry]))
         else:
-            records.append(
-                ExclusionRecord(
-                    rel,
-                    idx + 1,
-                    tool,
-                    "path-exclusion",
-                    [],
-                    entry,
-                    _reason_at(lines, idx, "hash"),
-                )
-            )
+            records.append(site.record("path-exclusion", target=entry))
     return records
 
 
-def _scan_ini(rel: str, tool: str, lines: list[str]) -> list[ExclusionRecord]:
+def _ini_section_tool(section: str, default_tool: str) -> str | None:
+    if default_tool != "ini-multi":
+        return default_tool
+    sec = section.strip().lower()
+    if sec == "flake8":
+        return "flake8"
+    if sec.startswith("mypy"):
+        return "mypy"
+    if sec.startswith("pylint") or sec == "messages control":
+        return "pylint"
+    return None
+
+
+def _ini_key_kind(key: str) -> str | None:
+    if key in ("ignore", "extend-ignore", "disable", "disable_error_code"):
+        return "rule-disable"
+    if key in ("exclude", "ignore-paths"):
+        return "path-exclusion"
+    if key == "per-file-ignores":
+        return "per-file-ignore"
+    return None
+
+
+def _ini_value_records(site: _LineSite, kind: str, val: str) -> list[ExclusionRecord]:
+    if kind == "rule-disable":
+        rules = [r.strip() for r in re.split(r"[\s,]+", val) if r.strip()]
+        return [site.record(kind, rules)] if rules else []
+    if kind == "path-exclusion":
+        targets = [t.strip() for t in re.split(r"[\s,]+", val) if t.strip()]
+        return [site.record(kind, target=target) for target in targets]
+    if kind == "per-file-ignore":
+        target, sep, rest = val.partition(":")
+        target = target.strip()
+        rules = [r.strip() for r in re.split(r"[\s,]+", rest.strip()) if r.strip()]
+        return [site.record(kind, rules, target)] if sep and target and rules else []
+    return []
+
+
+def _scan_editorconfig(rel: str, lines: list[str]) -> list[ExclusionRecord]:
     records: list[ExclusionRecord] = []
     for idx, raw in enumerate(lines):
         code = _strip_hash_comment(raw).strip()
         if not code or code.startswith("["):
             continue
-        if tool == "editorconfig":
-            match = re.match(
-                r"^dotnet_diagnostic\.([A-Za-z0-9_.-]+)\.severity\s*=\s*none\b",
-                code,
-                re.IGNORECASE,
+        match = re.match(
+            r"^dotnet_diagnostic\.([A-Za-z0-9_.-]+)\.severity\s*=\s*none\b",
+            code,
+            re.IGNORECASE,
+        )
+        if match:
+            site = _LineSite(
+                rel, idx + 1, "editorconfig", _reason_at(lines, idx, "hash")
             )
-            if match:
-                records.append(
-                    ExclusionRecord(
-                        rel,
-                        idx + 1,
-                        tool,
-                        "rule-disable",
-                        [match.group(1)],
-                        None,
-                        _reason_at(lines, idx, "hash"),
-                    )
-                )
+            records.append(site.record("rule-disable", [match.group(1)]))
+    return records
+
+
+def _scan_ini(rel: str, default_tool: str, lines: list[str]) -> list[ExclusionRecord]:
+    if default_tool == "editorconfig":
+        return _scan_editorconfig(rel, lines)
+    records: list[ExclusionRecord] = []
+    section = ""
+    active: tuple[str, str, str | None] | None = None
+    for idx, raw in enumerate(lines):
+        code = _strip_hash_comment(raw).strip()
+        if not code:
             continue
-        match = re.match(r"^([A-Za-z0-9_.-]+)\s*=\s*(.+)$", code)
-        if not match:
+        sec_match = re.match(r"^\[([^\]]+)\]$", code)
+        if sec_match:
+            section = sec_match.group(1).strip()
+            active = None
             continue
-        key, val = match.group(1).lower(), match.group(2).strip()
-        if key in ("ignore", "extend-ignore", "disable", "disable_error_code"):
-            rules = [r.strip() for r in re.split(r"[\s,]+", val) if r.strip()]
-            if rules:
-                records.append(
-                    ExclusionRecord(
-                        rel,
-                        idx + 1,
-                        tool,
-                        "rule-disable",
-                        rules,
-                        None,
-                        _reason_at(lines, idx, "hash"),
-                    )
-                )
-        elif key in ("exclude", "ignore-paths"):
-            targets = [t.strip() for t in re.split(r"[\s,]+", val) if t.strip()]
-            reason = _reason_at(lines, idx, "hash")
+        tool = _ini_section_tool(section, default_tool)
+        if tool is None:
+            active = None
+            continue
+        if raw[0] in (" ", "\t"):
+            if active is not None:
+                kind, active_tool, hdr_reason = active
+                reason = _reason_at(lines, idx, "hash") or hdr_reason
+                site = _LineSite(rel, idx + 1, active_tool, reason)
+                records.extend(_ini_value_records(site, kind, code))
+            continue
+        active = None
+        match = re.match(r"^([A-Za-z0-9_.-]+)\s*=\s*(.*)$", code)
+        kind = _ini_key_kind(match.group(1).lower()) if match else None
+        if not match or kind is None:
+            continue
+        reason = _reason_at(lines, idx, "hash")
+        active = (kind, tool, reason)
+        val = match.group(2).strip()
+        if val:
             records.extend(
-                ExclusionRecord(
-                    rel, idx + 1, tool, "path-exclusion", [], target, reason
-                )
-                for target in targets
+                _ini_value_records(_LineSite(rel, idx + 1, tool, reason), kind, val)
             )
     return records
 
@@ -428,16 +388,8 @@ def _toml_item_records(
     site: _LineSite, kind: str, items: list[str]
 ) -> list[ExclusionRecord]:
     if kind == "rule-disable":
-        return [
-            ExclusionRecord(
-                site.rel, site.line_no, site.tool, kind, [item], None, site.reason
-            )
-            for item in items
-        ]
-    return [
-        ExclusionRecord(site.rel, site.line_no, site.tool, kind, [], item, site.reason)
-        for item in items
-    ]
+        return [site.record(kind, [item]) for item in items]
+    return [site.record(kind, target=item) for item in items]
 
 
 def _scan_toml_kv(
@@ -457,34 +409,14 @@ def _scan_toml_kv(
     site = _LineSite(target.rel, idx + 1, target.tool, reason)
     if target.tool == "pyright" and key.startswith("report"):
         if val in ('"none"', "'none'", "false"):
-            return [
-                ExclusionRecord(
-                    site.rel,
-                    site.line_no,
-                    site.tool,
-                    "rule-disable",
-                    [key],
-                    None,
-                    reason,
-                )
-            ], None
+            return [site.record("rule-disable", [key])], None
         return [], None
     items = _extract_quoted_items(val)
     if val.startswith("[") and "]" not in val:
         return _toml_item_records(site, kind, items), (kind, target.tool, reason)
     if kind == "rule-disable" and items:
-        return [
-            ExclusionRecord(
-                site.rel, site.line_no, site.tool, kind, items, None, reason
-            )
-        ], None
-    return (
-        [
-            ExclusionRecord(site.rel, site.line_no, site.tool, kind, [], item, reason)
-            for item in items
-        ],
-        None,
-    )
+        return [site.record(kind, items)], None
+    return [site.record(kind, target=item) for item in items], None
 
 
 def _scan_toml(rel: str, default_tool: str, lines: list[str]) -> list[ExclusionRecord]:
@@ -522,15 +454,12 @@ def _scan_toml(rel: str, default_tool: str, lines: list[str]) -> list[ExclusionR
         if section.endswith(("per-file-ignores", "extend-per-file-ignores")):
             pf_match = re.match(r'^["\']([^"\']+)["\']\s*=\s*(.+)$', code)
             if pf_match:
+                site = _LineSite(rel, idx + 1, tool, _reason_at(lines, idx, "hash"))
                 records.append(
-                    ExclusionRecord(
-                        rel,
-                        idx + 1,
-                        tool,
+                    site.record(
                         "per-file-ignore",
                         _extract_quoted_items(pf_match.group(2)),
                         pf_match.group(1),
-                        _reason_at(lines, idx, "hash"),
                     )
                 )
             continue
@@ -548,28 +477,30 @@ def _inline_yaml_list(val: str) -> list[str]:
     return [v.strip().strip("\"'") for v in val.strip("[]").split(",") if v.strip()]
 
 
+_YAML_PATH_KEYS = frozenset(
+    {
+        "exclude-dirs",
+        "exclude-files",
+        "skip-path",
+        "skip-dirs",
+        "skip-files",
+        "ignorePatterns",
+    }
+)
+
+
 def _scan_yaml_list_item(
     site: _LineSite,
     item: str,
     list_ctx: tuple[int, str, str | None, str | None],
 ) -> ExclusionRecord:
     _, kind, rule_name, hdr_reason = list_ctx
-    reason = site.reason or hdr_reason
+    merged = _LineSite(site.rel, site.line_no, site.tool, site.reason or hdr_reason)
     if kind == "rule-disable":
-        return ExclusionRecord(
-            site.rel, site.line_no, site.tool, kind, [item], None, reason
-        )
+        return merged.record(kind, [item])
     if kind == "per-file-ignore":
-        return ExclusionRecord(
-            site.rel,
-            site.line_no,
-            site.tool,
-            kind,
-            [rule_name] if rule_name else [],
-            item,
-            reason,
-        )
-    return ExclusionRecord(site.rel, site.line_no, site.tool, kind, [], item, reason)
+        return merged.record(kind, [rule_name] if rule_name else [], item)
+    return merged.record(kind, target=item)
 
 
 def _scan_yaml_zizmor(
@@ -580,29 +511,11 @@ def _scan_yaml_zizmor(
     rule = kv.parent_keys[-1]
     site = kv.site
     if kv.key == "disable" and kv.val.lower() == "true":
-        return [
-            ExclusionRecord(
-                site.rel,
-                site.line_no,
-                "zizmor",
-                "rule-disable",
-                [rule],
-                None,
-                site.reason,
-            )
-        ], None
+        return [site.record("rule-disable", [rule])], None
     if kv.key == "ignore":
         if kv.val.startswith("["):
             return [
-                ExclusionRecord(
-                    site.rel,
-                    site.line_no,
-                    "zizmor",
-                    "per-file-ignore",
-                    [rule],
-                    item,
-                    site.reason,
-                )
+                site.record("per-file-ignore", [rule], item)
                 for item in _inline_yaml_list(kv.val)
             ], None
         if not kv.val:
@@ -619,15 +532,7 @@ def _scan_yaml_kv(
     if site.tool == "markdownlint":
         if kv.key == "ignores" and kv.val.startswith("["):
             return [
-                ExclusionRecord(
-                    site.rel,
-                    site.line_no,
-                    site.tool,
-                    "path-exclusion",
-                    [],
-                    item,
-                    site.reason,
-                )
+                site.record("path-exclusion", target=item)
                 for item in _inline_yaml_list(kv.val)
             ], None
         if kv.key == "ignores" and not kv.val:
@@ -635,48 +540,17 @@ def _scan_yaml_kv(
         if kv.val.lower() == "false" and (
             re.match(r"^MD\d{3}$", kv.key) or "config" in kv.parent_keys
         ):
-            return [
-                ExclusionRecord(
-                    site.rel,
-                    site.line_no,
-                    site.tool,
-                    "rule-disable",
-                    [kv.key],
-                    None,
-                    site.reason,
-                )
-            ], None
+            return [site.record("rule-disable", [kv.key])], None
         return [], None
     if site.tool == "rubocop":
         if kv.key == "Enabled" and kv.val.lower() == "false" and kv.parent_keys:
-            return [
-                ExclusionRecord(
-                    site.rel,
-                    site.line_no,
-                    site.tool,
-                    "rule-disable",
-                    [kv.parent_keys[-1]],
-                    None,
-                    site.reason,
-                )
-            ], None
+            return [site.record("rule-disable", [kv.parent_keys[-1]])], None
         if kv.key == "Exclude" and not kv.val:
             return [], (kv.indent, "path-exclusion", None, site.reason)
         return [], None
     if kv.key in ("disable", "skip-check") and not kv.val:
         return [], (kv.indent, "rule-disable", None, site.reason)
-    if (
-        kv.key
-        in (
-            "exclude-dirs",
-            "exclude-files",
-            "skip-path",
-            "skip-dirs",
-            "skip-files",
-            "ignorePatterns",
-        )
-        and not kv.val
-    ):
+    if kv.key in _YAML_PATH_KEYS and not kv.val:
         return [], (kv.indent, "path-exclusion", None, site.reason)
     return [], None
 
@@ -763,17 +637,7 @@ def _jsonc_off_record(
         or (site.tool == "eslint" and val in ('"off"', "0"))
         or (site.tool == "pyright" and rule_id.startswith("report"))
     )
-    if is_md or is_other:
-        return ExclusionRecord(
-            site.rel,
-            site.line_no,
-            site.tool,
-            "rule-disable",
-            [rule_id],
-            None,
-            site.reason,
-        )
-    return None
+    return site.record("rule-disable", [rule_id]) if is_md or is_other else None
 
 
 def _jsonc_rule_disable(
@@ -788,24 +652,14 @@ def _jsonc_rule_disable(
         and val_node[1]
         and _jsonc_scalar_off_token(val_node[1][0]) in ('"off"', "0")
     ):
-        return ExclusionRecord(
-            site.rel, site.line_no, site.tool, "rule-disable", [key], None, site.reason
-        )
+        return site.record("rule-disable", [key])
     if site.tool == "biome" and val_node[0] == "object" and key != "level":
         level_off = any(
             ck == "level" and _jsonc_scalar_off_token(cv) == '"off"'
             for ck, _, cv in val_node[1]
         )
         if level_off:
-            return ExclusionRecord(
-                site.rel,
-                site.line_no,
-                site.tool,
-                "rule-disable",
-                [key],
-                None,
-                site.reason,
-            )
+            return site.record("rule-disable", [key])
     return None
 
 
@@ -823,12 +677,13 @@ def _walk_jsonc_paths(
         if mode == "biome-includes" and not elem_val.startswith("!"):
             continue
         target = elem_val.lstrip("!") if mode == "biome-includes" else elem_val
-        elem_reason = _reason_at(ctx.lines, elem_line - 1, "slash") or reason
-        ctx.records.append(
-            ExclusionRecord(
-                ctx.rel, elem_line, ctx.tool, "path-exclusion", [], target, elem_reason
-            )
+        site = _LineSite(
+            ctx.rel,
+            elem_line,
+            ctx.tool,
+            _reason_at(ctx.lines, elem_line - 1, "slash") or reason,
         )
+        ctx.records.append(site.record("path-exclusion", target=target))
 
 
 def _walk_jsonc(ctx: _JsoncWalk, node: tuple[str, Any, int]) -> None:
@@ -870,36 +725,48 @@ def _scan_jsonc(
     return records, None
 
 
-def _discover_config_files(root: Path) -> list[str]:
+def _run_git(git_bin: str, root: Path, args: list[str]) -> bytes | None:
+    try:
+        done = subprocess.run(  # noqa: S603
+            [git_bin, "-C", str(root), *args], capture_output=True, check=False
+        )
+    except OSError:
+        return None
+    return done.stdout if done.returncode == 0 else None
+
+
+def _git_discover_configs(
+    git_bin: str, root: Path
+) -> tuple[list[str], set[str]] | None:
+    staged = _run_git(git_bin, root, ["ls-files", "-z", "-s"])
+    others = _run_git(
+        git_bin, root, ["ls-files", "-z", "--others", "--exclude-standard"]
+    )
+    if staged is None or others is None:
+        return None
+    paths: set[str] = set()
+    symlinks: set[str] = set()
+    for entry in staged.decode("utf-8", "surrogateescape").split("\0"):
+        if not entry or "\t" not in entry:
+            continue
+        meta, rel = entry.split("\t", 1)
+        if os.path.basename(rel) not in CONFIG_TOOL_BY_NAME:
+            continue
+        paths.add(rel)
+        if meta.split(" ", 1)[0] == "120000":
+            symlinks.add(rel)
+    for rel in others.decode("utf-8", "surrogateescape").split("\0"):
+        if rel and os.path.basename(rel) in CONFIG_TOOL_BY_NAME:
+            paths.add(rel)
+    return sorted(paths), symlinks
+
+
+def _discover_config_files(root: Path) -> tuple[list[str], set[str]]:
     git_bin = shutil.which("git")
     if git_bin:
-        try:
-            done = subprocess.run(  # noqa: S603
-                [
-                    git_bin,
-                    "-C",
-                    str(root),
-                    "ls-files",
-                    "-z",
-                    "--cached",
-                    "--others",
-                    "--exclude-standard",
-                ],
-                capture_output=True,
-                check=False,
-            )
-            if done.returncode == 0:
-                raw_paths = [
-                    p
-                    for p in done.stdout.decode("utf-8", "surrogateescape").split("\0")
-                    if p
-                ]
-                return sorted(
-                    p for p in raw_paths if os.path.basename(p) in CONFIG_TOOL_BY_NAME
-                )
-        except OSError:
-            pass
-
+        git_found = _git_discover_configs(git_bin, root)
+        if git_found is not None:
+            return git_found
     found: list[str] = []
     for dirpath, dirs, names in os.walk(root):
         dirs[:] = sorted(d for d in dirs if d not in PRUNE_DIRS)
@@ -909,44 +776,81 @@ def _discover_config_files(root: Path) -> list[str]:
                     os.sep, "/"
                 )
                 found.append(rel)
-    return sorted(found)
+    return sorted(found), set()
+
+
+def _resolve_safe_config(
+    root: Path, resolved_root: Path, rel: str, git_symlinks: set[str]
+) -> tuple[Path | None, dict[str, str] | None]:
+    full = root / rel
+    if rel in git_symlinks or full.is_symlink():
+        return None, {
+            "code": "symlinked-config",
+            "surface": rel,
+            "detail": "skipped symlinked config file",
+        }
+    try:
+        resolved_full = full.resolve()
+    except OSError as exc:
+        return None, {"code": "unreadable-config", "surface": rel, "detail": str(exc)}
+    if not resolved_full.is_relative_to(resolved_root):
+        return None, {
+            "code": "symlinked-config",
+            "surface": rel,
+            "detail": "skipped config path resolving outside repository root",
+        }
+    return (resolved_full if resolved_full.is_file() else None), None
+
+
+_LINE_SCANNERS = {
+    "rc": _scan_rc,
+    "ignore": _scan_ignore_file,
+    "ini": _scan_ini,
+    "toml": _scan_toml,
+    "yaml": _scan_yaml,
+}
+
+
+def _scan_config_content(
+    rel: str, tool: str, fmt: str, text: str
+) -> tuple[list[ExclusionRecord], dict[str, str] | None]:
+    lines = text.splitlines()
+    if fmt == "jsonc":
+        return _scan_jsonc(rel, tool, text, lines)
+    scanner = _LINE_SCANNERS.get(fmt)
+    return (scanner(rel, tool, lines), None) if scanner is not None else ([], None)
 
 
 def scan_repo_configs(
     root: Path,
 ) -> tuple[list[str], list[ExclusionRecord], list[dict[str, str]]]:
-    config_files = _discover_config_files(root)
+    resolved_root = root.resolve()
+    discovered, git_symlinks = _discover_config_files(root)
+    config_files: list[str] = []
     records: list[ExclusionRecord] = []
     gaps: list[dict[str, str]] = []
-    for rel in config_files:
-        name = os.path.basename(rel)
-        tool, fmt = CONFIG_TOOL_BY_NAME[name]
-        full = root / rel
-        if not full.is_file():
+    for rel in discovered:
+        tool, fmt = CONFIG_TOOL_BY_NAME[os.path.basename(rel)]
+        safe_path, path_gap = _resolve_safe_config(
+            root, resolved_root, rel, git_symlinks
+        )
+        if path_gap is not None:
+            gaps.append(path_gap)
             continue
+        if safe_path is None:
+            continue
+        config_files.append(rel)
         try:
-            text = full.read_text(encoding="utf-8", errors="replace")
+            text = safe_path.read_text(encoding="utf-8", errors="replace")
         except OSError as exc:
             gaps.append(
                 {"code": "unreadable-config", "surface": rel, "detail": str(exc)}
             )
             continue
-        lines = text.splitlines()
-        if fmt == "rc":
-            records.extend(_scan_rc(rel, tool, lines))
-        elif fmt == "ignore":
-            records.extend(_scan_ignore_file(rel, tool, lines))
-        elif fmt == "ini":
-            records.extend(_scan_ini(rel, tool, lines))
-        elif fmt == "toml":
-            records.extend(_scan_toml(rel, tool, lines))
-        elif fmt == "yaml":
-            records.extend(_scan_yaml(rel, tool, lines))
-        elif fmt == "jsonc":
-            jsonc_records, jsonc_gap = _scan_jsonc(rel, tool, text, lines)
-            records.extend(jsonc_records)
-            if jsonc_gap is not None:
-                gaps.append(jsonc_gap)
+        file_records, scan_gap = _scan_config_content(rel, tool, fmt, text)
+        records.extend(file_records)
+        if scan_gap is not None:
+            gaps.append(scan_gap)
     records.sort(
         key=lambda r: (
             r.file,
@@ -962,21 +866,13 @@ def scan_repo_configs(
 
 def resolve_repo_identity(root: Path) -> str:
     git_bin = shutil.which("git")
-    if git_bin:
-        try:
-            done = subprocess.run(  # noqa: S603
-                [git_bin, "-C", str(root), "remote", "get-url", "origin"],
-                capture_output=True,
-                text=True,
-                check=False,
-            )
-            if done.returncode == 0:
-                url = done.stdout.strip()
-                match = re.search(r"[:/]([^/:]+/[^/]+?)(?:\.git)?$", url)
-                if match:
-                    return match.group(1)
-        except OSError:
-            pass
+    raw = _run_git(git_bin, root, ["remote", "get-url", "origin"]) if git_bin else None
+    if raw is not None:
+        match = re.search(
+            r"[:/]([^/:]+/[^/]+?)(?:\.git)?$", raw.decode("utf-8", "replace").strip()
+        )
+        if match:
+            return match.group(1)
     return str(root.resolve())
 
 

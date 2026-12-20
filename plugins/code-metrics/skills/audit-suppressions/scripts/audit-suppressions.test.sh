@@ -428,13 +428,36 @@ gaps = ",".join("%s:%s" % (g["code"], g["surface"]) for g in d["gaps"])
 print("%s|%s|%s|%d" % (d["schema_version"], d["status"], gaps, len(d["candidates"])))
 ' "$topic_gap_out")"
 
+TCLEAN="$TMP/topic-only-clean-configs"
+mkdir -p "$TCLEAN"
+gtc() { git -C "$TCLEAN" -c user.name=t -c user.email=t@example.invalid -c commit.gpgsign=false "$@"; }
+gtc init -q -b topic
+printf '%s\n' 'x = 1  # noqa' >"$TCLEAN/app.py"
+printf '%s\n' '# intentional word splitting' 'disable=SC2086' >"$TCLEAN/.shellcheckrc"
+gtc add -A
+gtc commit -q -m topic-clean-configs
+
+topic_clean_cfg_out="$TMP/topic-clean-cfg-handoff.json"
+(cd "$TMP" && bash "$SCRIPT" --repo "$TCLEAN" --include-configs --json --unattended >"$topic_clean_cfg_out")
+rc=$?
+assert_eq "topic-only change mode with --include-configs and 0 unjustified config exclusions exits 0" "0" "$rc"
+assert_eq "topic-only change mode with --include-configs and 0 unjustified config exclusions emits partial status" \
+  "candidate-handoff/v1|partial|no-merge-base:inline-suppressions|0" \
+  "$("$PY" -c '
+import json, sys
+d = json.load(open(sys.argv[1]))
+gaps = ",".join("%s:%s" % (g["code"], g["surface"]) for g in d["gaps"])
+print("%s|%s|%s|%d" % (d["schema_version"], d["status"], gaps, len(d["candidates"])))
+' "$topic_clean_cfg_out")"
+
 if command -v check-jsonschema >/dev/null 2>&1 && [[ -f "$SCHEMA_PATH" ]]; then
   if check-jsonschema --schemafile "$SCHEMA_PATH" "$topic_cfg_out" >/dev/null 2>&1 &&
-    check-jsonschema --schemafile "$SCHEMA_PATH" "$topic_gap_out" >/dev/null 2>&1; then
+    check-jsonschema --schemafile "$SCHEMA_PATH" "$topic_gap_out" >/dev/null 2>&1 &&
+    check-jsonschema --schemafile "$SCHEMA_PATH" "$topic_clean_cfg_out" >/dev/null 2>&1; then
     pass "topic-only gap and partial envelopes validate against candidate-handoff.schema.json"
   else
     fail "topic-only gap and partial envelopes validate against candidate-handoff.schema.json" \
-      "$(check-jsonschema --schemafile "$SCHEMA_PATH" "$topic_cfg_out" "$topic_gap_out" 2>&1)"
+      "$(check-jsonschema --schemafile "$SCHEMA_PATH" "$topic_cfg_out" "$topic_gap_out" "$topic_clean_cfg_out" 2>&1)"
   fi
 fi
 

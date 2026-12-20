@@ -164,6 +164,20 @@ MULTILINE_QUOTES = {
 }
 HASH_KINDS = ("python", "shell", "ruby", "powershell", "yaml", "hcl", "dockerfile")
 SLASH_KINDS = ("clike-js", "csharp", "go", "java", "hcl")
+SCALAR_STARTERS = frozenset(":-[{,")
+
+
+def _opens_string(line: str, i: int, kind: str) -> bool:
+    if kind not in ("yaml", "dockerfile"):
+        return True
+    prefix = line[:i].rstrip()
+    return not prefix or prefix[-1] in SCALAR_STARTERS
+
+
+def _match_quote(line: str, i: int, quotes: tuple[str, ...], kind: str) -> str | None:
+    if not _opens_string(line, i, kind):
+        return None
+    return next((q for q in quotes if line.startswith(q, i)), None)
 
 
 def _no_escape(kind: str, quote: str) -> bool:
@@ -289,7 +303,7 @@ def lex(line: str, kind: str, state: LexState) -> Line:
         code.append(line[i : found.start()])
         i = found.start()
         ch = line[i]
-        quote = next((q for q in quotes if line.startswith(q, i)), None)
+        quote = _match_quote(line, i, quotes, kind)
         if quote:
             code.append(quote)
             end = _close_string(line, i + len(quote), quote, kind, code)
@@ -327,10 +341,10 @@ def lex(line: str, kind: str, state: LexState) -> Line:
             continue
         if kind in HASH_KINDS and ch == "#":
             if (
-                kind in ("shell", "yaml")
+                kind in ("shell", "yaml", "dockerfile")
                 and i > 0
                 and not line[i - 1].isspace()
-                and (kind == "yaml" or line[i - 1] not in ";|&(")
+                and (kind in ("yaml", "dockerfile") or line[i - 1] not in ";|&(")
             ):
                 code.append(ch)
                 i += 1
