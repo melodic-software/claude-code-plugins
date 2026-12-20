@@ -67,6 +67,7 @@ from pathlib import Path
 from adapter_paths import (
     AdapterVerbs,
     dispatch,
+    normalize,
     require_python,
     version_or_unknown,
     version_output,
@@ -134,7 +135,7 @@ def probe() -> int:
 
 
 def _key(path: str) -> str:
-    resolved = str(Path(path).absolute())
+    resolved = normalize(str(Path(path).absolute()))
     return resolved.lower() if os.name == "nt" else resolved
 
 

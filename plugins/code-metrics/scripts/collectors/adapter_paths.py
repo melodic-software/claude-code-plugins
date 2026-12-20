@@ -98,9 +98,11 @@ def _relpath(target: Path, start: Path) -> str:
     if t_parts[:1] != s_parts[:1]:
         raise ValueError("paths are on different drives")
     common = 0
-    for a, b in zip(t_parts, s_parts, strict=False):
-        if a != b:
-            break
+    while (
+        common < len(t_parts)
+        and common < len(s_parts)
+        and t_parts[common] == s_parts[common]
+    ):
         common += 1
     rel = ("..",) * (len(s_parts) - common) + t_parts[common:]
     return "/".join(rel) if rel else "."
