@@ -57,7 +57,7 @@ def cap_for(kind: Kind) -> int:
 
 def measure_router_tokens(path: Path) -> int:
     try:
-        chars = len(path.read_text(encoding="utf-8"))
+        chars = len(path.read_bytes().decode("utf-8"))
     except (OSError, UnicodeDecodeError) as err:
         die(f"cannot read {path}: {err}")
     return (chars + ROUTER_CHARS_PER_TOKEN - 1) // ROUTER_CHARS_PER_TOKEN

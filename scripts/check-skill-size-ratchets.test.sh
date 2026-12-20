@@ -221,4 +221,15 @@ else
   bad "tracked over-cap in git tree" "rc=$rc out=$out"
 fi
 
+r9="$TMP_ROOT/r9"
+make_repo "$r9"
+python3 -c 'import pathlib, sys; pathlib.Path(sys.argv[1]).write_bytes(b"a" * 19999 + b"\r\n")' \
+  "$r9/plugins/demo/skills/alpha/SKILL.md"
+out="$(run_check "$r9" --check)" && rc=0 || rc=$?
+if ((rc == 1)) && [[ "$out" == *"5001"* ]]; then
+  ok "router counts raw CRLF code points to match check-skill.sh"
+else
+  bad "router CRLF code points" "rc=$rc out=$out"
+fi
+
 test_harness::report
