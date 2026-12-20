@@ -4,6 +4,8 @@ set -uo pipefail
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 # shellcheck source=lib/binding.sh
 source "$SCRIPT_DIR/lib/binding.sh"
+# shellcheck source=lib/id.sh
+source "$SCRIPT_DIR/lib/id.sh"
 # shellcheck source=lib/json.sh
 source "$SCRIPT_DIR/lib/json.sh"
 # shellcheck source=lib/frontier.sh
@@ -57,7 +59,9 @@ Verbs:
   list-frontier [--autonomous] [--parent <container-id>] [--repo <owner>/<repo>] [--label <name>]
   label-provenance <id> --label <name> [--label <name> ...]
   set-fields <id> --field <field-id>=<option-id> [--field <field-id>=<option-id> ...]
+  set-labels <id> [--add <a,b>] [--remove <c,d>]
   set-native-status <id> --status <name>
+  set-status <id> <state>
   get-field-options --field <name-or-id> [--repo <owner>/<repo>]
   get-statuses --field <name> <id>...
   status-storage [--repo <owner>/<repo>]
@@ -183,6 +187,122 @@ wit_attach_statuses() {
   jq -c --argjson s "$statuses" '.items |= map(.id as $id | if ($id | type) == "string" and ($s | has($id)) then .status = $s[$id] else . end)' <<<"$envelope"
 }
 
+wit_set_status() {
+  local adapter_dir="$1" manifest="$2" id="$3" state="$4"
+  local repo_args=() field_out field_rc field_id match_json option_id resolved_state held
+  local target_label remove_csv set_out set_rc hold_states_json hold_labels_json
+
+  wit_parse_id "$id" || fail_usage
+  [[ -n "$state" && "$state" != -* && "$state" != *,* && "$state" != *\"* ]] || fail_usage
+  [[ ! "$state" =~ [[:cntrl:]] ]] || fail_usage
+
+  if [[ "$WIT_ID_PROVIDER" == "github" ]]; then
+    repo_args=(--repo "$WIT_ID_OWNER/$WIT_ID_REPO")
+  fi
+
+  if ! wit_detect_status_storage "$adapter_dir" "$manifest" "${repo_args[@]+"${repo_args[@]}"}"; then
+    printf '%s\n' "$WIT_STATUS_ERR" >&2
+    return "$WIT_STATUS_RC"
+  fi
+
+  hold_states_json="$(wit_hold_states_json)" || return 1
+  hold_labels_json="${WIT_HOLD_LABELS_JSON:-$(wit_default_hold_labels_json)}"
+
+  if [[ "$WIT_STATUS_STORAGE" == "field" ]]; then
+    if [[ "$(jq -r '.verbs["set-fields"] // false' "$manifest")" != "true" ]]; then
+      printf "work-item-tracker: verb 'set-fields' unsupported by provider '%s' (capabilities.json)\n" \
+        "$WIT_PROVIDER" >&2
+      return "$EX_CAPABILITY"
+    fi
+    field_out="$(bash "$adapter_dir/get-field-options.sh" --field "$WIT_STATUS_FIELD" "${repo_args[@]+"${repo_args[@]}"}")"
+    field_rc=$?
+    ((field_rc == 0)) || return "$field_rc"
+    field_id="$(jq -r '.field_id // empty' <<<"$field_out")"
+    [[ "$field_id" =~ ^[1-9][0-9]*$ ]] || {
+      printf "work-item-tracker: set-status: '%s' field id unavailable\n" "$WIT_STATUS_FIELD" >&2
+      return "$EX_NOT_FOUND"
+    }
+    match_json="$(jq -c --arg state "$state" \
+      --arg gated "$WIT_HUMAN_GATED_LABEL" --arg def_gated "$WIT_DEFAULT_HUMAN_GATED_LABEL" \
+      --arg owner "$WIT_OWNER_DECISION_LABEL" --arg def_owner "$WIT_DEFAULT_OWNER_DECISION_LABEL" \
+      --arg ready "$WIT_AUTONOMOUS_ELIGIBLE_LABEL" --arg def_ready "$WIT_DEFAULT_AUTONOMOUS_ELIGIBLE_LABEL" '
+      (.options // []) as $opts
+      | ($state | ltrimstr("status: ")) as $plain
+      | ($state | ascii_downcase) as $s_lc
+      | ($plain | ascii_downcase) as $p_lc
+      | ([
+          $state, $plain
+        ] + (if $s_lc == "human-gated" or $p_lc == ($gated | ascii_downcase) or $p_lc == ($def_gated | ascii_downcase)
+             then [$gated, $def_gated]
+             elif $s_lc == "owner-decision" or $p_lc == ($owner | ascii_downcase) or $p_lc == ($def_owner | ascii_downcase)
+             then [$owner, $def_owner]
+             elif $s_lc == "autonomous-eligible" or $p_lc == ($ready | ascii_downcase) or $p_lc == ($def_ready | ascii_downcase)
+             then [$ready, $def_ready]
+             else [] end)) as $candidates
+      | ([ $candidates[] as $c | $opts[] | select(.name == $c) ] | first)
+        // ([ $candidates[] as $c | $opts[] | select((.name | ascii_downcase) == ($c | ascii_downcase)) ] | first)
+        // null
+    ' <<<"$field_out")" || return 1
+    if [[ "$match_json" == "null" ]]; then
+      printf "work-item-tracker: set-status: '%s' is not an option of '%s' (available: %s)\n" \
+        "$state" "$WIT_STATUS_FIELD" "$(jq -r '[.options[].name] | join(", ")' <<<"$field_out")" >&2
+      return "$EX_NOT_FOUND"
+    fi
+    option_id="$(jq -r '.id' <<<"$match_json")"
+    resolved_state="$(jq -r '.name' <<<"$match_json")"
+    bash "$adapter_dir/set-fields.sh" "$id" --field "${field_id}=${option_id}" >/dev/null || return $?
+    held="$(jq -cn --arg s "$resolved_state" --argjson holds "$hold_states_json" '($holds | index($s)) != null')" || return 1
+    jq -nc --arg sv "$WIT_SCHEMA_VERSION" --arg id "$id" --arg state "$resolved_state" \
+      --arg field "$WIT_STATUS_FIELD" --argjson fid "$field_id" --argjson oid "$option_id" --argjson held "$held" \
+      '{schema_version: $sv, id: $id, storage: "field", state: $state, field: $field,
+        field_id: $fid, option_id: $oid, held: $held, label: null, removed_labels: []}'
+    return 0
+  fi
+
+  if [[ "$(jq -r '.verbs["set-labels"] // false' "$manifest")" != "true" ]]; then
+    printf "work-item-tracker: verb 'set-labels' unsupported by provider '%s' (capabilities.json)\n" \
+      "$WIT_PROVIDER" >&2
+    return "$EX_CAPABILITY"
+  fi
+
+  target_label="$(jq -rn --arg state "$state" \
+    --arg gated "$WIT_HUMAN_GATED_LABEL" --arg def_gated "$WIT_DEFAULT_HUMAN_GATED_LABEL" \
+    --arg owner "$WIT_OWNER_DECISION_LABEL" --arg def_owner "$WIT_DEFAULT_OWNER_DECISION_LABEL" \
+    --arg ready "$WIT_AUTONOMOUS_ELIGIBLE_LABEL" --arg def_ready "$WIT_DEFAULT_AUTONOMOUS_ELIGIBLE_LABEL" '
+    ($state | ascii_downcase) as $lc
+    | if $lc == "human-gated" or $lc == ($def_gated | ascii_downcase) then $gated
+      elif $lc == "owner-decision" or $lc == ($def_owner | ascii_downcase) then $owner
+      elif $lc == "autonomous-eligible" or $lc == ($def_ready | ascii_downcase) then $ready
+      else $state end
+  ')" || return 1
+
+  remove_csv="$(jq -rn --arg target "$target_label" --argjson holds "$hold_labels_json" \
+    --arg gated "$WIT_HUMAN_GATED_LABEL" --arg def_gated "$WIT_DEFAULT_HUMAN_GATED_LABEL" \
+    --arg owner "$WIT_OWNER_DECISION_LABEL" --arg def_owner "$WIT_DEFAULT_OWNER_DECISION_LABEL" \
+    --arg ready "$WIT_AUTONOMOUS_ELIGIBLE_LABEL" --arg def_ready "$WIT_DEFAULT_AUTONOMOUS_ELIGIBLE_LABEL" '
+    ($target | ascii_downcase) as $t_lc
+    | ($holds + [$gated, $def_gated, $owner, $def_owner, $ready, $def_ready,
+        "needs-triage", "confirmed", "ready", "deferred", "needs-prototype",
+        "status: confirmed", "status: ready", "status: deferred"])
+    | map(select((ascii_downcase) != $t_lc))
+    | unique | join(",")
+  ')" || return 1
+
+  set_out="$(bash "$adapter_dir/set-labels.sh" "$id" --add "$target_label" --remove "$remove_csv")"
+  set_rc=$?
+  ((set_rc == 0)) || return "$set_rc"
+  set_out="$(printf '%s\n' "$set_out" | wit_strip_cr)"
+  held="$(jq -cn --arg label "$target_label" --argjson holds "$hold_labels_json" \
+    --arg gated "$WIT_HUMAN_GATED_LABEL" --arg def_gated "$WIT_DEFAULT_HUMAN_GATED_LABEL" '
+    ($label | ascii_downcase) as $l_lc
+    | (($holds + [$gated, $def_gated]) | map(ascii_downcase) | index($l_lc)) != null
+  ')" || return 1
+  jq -nc --arg sv "$WIT_SCHEMA_VERSION" --arg id "$id" --arg state "$target_label" \
+    --argjson held "$held" --argjson removed "$(jq -c '.removed // []' <<<"$set_out")" \
+    '{schema_version: $sv, id: $id, storage: "labels", state: $state, field: null,
+      field_id: null, option_id: null, held: $held, label: $state, removed_labels: $removed}'
+}
+
 main() {
   local verb="${1:-}"
   if [[ "$verb" == "--help" || "$verb" == "-h" ]]; then
@@ -227,8 +347,8 @@ main() {
 
   local adapter_verb="$verb"
   case "$verb" in
-    create-item | get-item | claim | renew-lease | release | reclaim | link-blocks | add-sub-item | list-sub-items | label-provenance | set-fields | set-native-status | get-field-options | get-statuses | change-link | add-recurrence | put-artifact | list-artifacts | get-artifact | link-relates | unlink-relates | list-relates | capabilities) ;;
-    list-items | status-storage) ;;
+    create-item | get-item | claim | renew-lease | release | reclaim | link-blocks | add-sub-item | list-sub-items | label-provenance | set-fields | set-labels | set-native-status | get-field-options | get-statuses | change-link | add-recurrence | put-artifact | list-artifacts | get-artifact | link-relates | unlink-relates | list-relates | capabilities) ;;
+    list-items | status-storage | set-status) ;;
     list-frontier)
       adapter_verb="list-items"
       local a
@@ -302,6 +422,16 @@ main() {
       --arg reason "$WIT_STATUS_REASON" '{schema_version: $sv, storage: $storage,
         field: (if $storage == "field" then $field else null end), reason: $reason}'
     exit 0
+  fi
+
+  if [[ "$verb" == "set-status" ]]; then
+    if [[ "${1:-}" == "--help" || "${1:-}" == "-h" ]]; then
+      printf 'usage: set-status <id> <state>\n'
+      exit 0
+    fi
+    (($# == 2)) || fail_usage
+    wit_set_status "$adapter_dir" "$manifest" "$1" "$2"
+    exit $?
   fi
 
   if [[ "$(jq -r --arg v "$adapter_verb" '.verbs[$v] // false' "$manifest")" != "true" ]]; then
