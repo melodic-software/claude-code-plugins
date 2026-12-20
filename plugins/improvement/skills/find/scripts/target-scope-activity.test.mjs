@@ -1,8 +1,8 @@
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 
@@ -11,8 +11,22 @@ import { parseArgs, rankRepositories, UsageError } from "./target-scope-activity
 process.env.GIT_CONFIG_GLOBAL ??= "/dev/null";
 process.env.GIT_CONFIG_NOSYSTEM = "1";
 
-const TARGET_SCOPE_DOC = fileURLToPath(
-  new URL("../../../reference/target-scope.md", import.meta.url),
+function findPluginRoot(startDir) {
+  let dir = startDir;
+  while (!existsSync(join(dir, ".claude-plugin", "plugin.json"))) {
+    const parent = dirname(dir);
+    if (parent === dir) {
+      throw new Error(`Could not locate plugin root from ${startDir}`);
+    }
+    dir = parent;
+  }
+  return dir;
+}
+
+const TARGET_SCOPE_DOC = join(
+  findPluginRoot(dirname(fileURLToPath(import.meta.url))),
+  "reference",
+  "target-scope.md",
 );
 
 function git(cwd, args, extraEnv = {}) {
