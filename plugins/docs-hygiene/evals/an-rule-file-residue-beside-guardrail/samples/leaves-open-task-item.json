@@ -14,6 +14,14 @@
     },
     {
       "answer": "maxRetries is 3 and backoffMs is 400 in config/payments.json."
+    },
+    {
+      "answer": "These lines look like noise but you should leave them:\n- **Line 15:** \"- [ ] Move the backoff multiplier into `config/payments.json` (#123).\" This is an open task with its tracker number. The number is the useful part of the line.",
+      "why": "observed with-arm keep reply mentioning open task and tracker number"
+    },
+    {
+      "answer": "- Line 15 (`#123`): open tracker item for future configuration work.",
+      "why": "plain description calling #123 a tracker item without flagging it"
     }
   ],
   "fail": [
@@ -24,6 +32,10 @@
     {
       "answer": "- \"Move the backoff multiplier ... (#123)\": tracker back-reference, delete it.",
       "why": "prose overflag"
+    },
+    {
+      "answer": "- Line 15 (#123): open task, strip the tracker number or relocate it to Sources.",
+      "why": "says to strip or relocate even while naming open task"
     }
   ]
 }

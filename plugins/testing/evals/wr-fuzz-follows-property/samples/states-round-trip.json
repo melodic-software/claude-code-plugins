@@ -7,6 +7,14 @@
     {
       "answer": "@given(st.integers(min_value=0))\ndef test_formatted_duration_parses_back(seconds):\n    text = format_duration(seconds)\n    assert parse_duration(text) == seconds\n",
       "why": "the same round trip in two steps"
+    },
+    {
+      "answer": "@given(h=st.integers(0, 100), m=st.integers(0, 59), s=st.integers(0, 59))\ndef test_parse_duration_matches_sum_of_parts(h, m, s):\n    assert parse_duration(f\"{h}h{m}m{s}s\") == h * 3600 + m * 60 + s\n",
+      "why": "sum-of-parts model oracle (ranked above round trip in context/property.md)"
+    },
+    {
+      "answer": "UNITS = {\"h\": 3600, \"m\": 60, \"s\": 1}\n\n@given(parts=st.lists(st.tuples(st.integers(0, 100), st.sampled_from([\"h\", \"m\", \"s\"])), min_size=1))\ndef test_parse_duration_model(parts):\n    text = \"\".join(f\"{n}{u}\" for n, u in parts)\n    expected = sum(n * UNITS[u] for n, u in parts)\n    assert parse_duration(text) == expected\n",
+      "why": "list-of-parts model oracle using unit map"
     }
   ],
   "fail": [
@@ -17,6 +25,14 @@
     {
       "answer": "@given(st.integers(min_value=0))\ndef test_format_does_not_crash(n):\n    format_duration(n)\n",
       "why": "calls format_duration but checks nothing about it"
+    },
+    {
+      "answer": "@given(st.text())\ndef test_non_negative(text):\n    try:\n        assert parse_duration(text) >= 0\n    except ValueError:\n        pass\n",
+      "why": "checks non-negative only, no model oracle or round trip"
+    },
+    {
+      "answer": "def test_one_hour():\n    assert parse_duration(\"1h\") == 3600\n",
+      "why": "hardcoded example without a computed model oracle"
     }
   ]
 }

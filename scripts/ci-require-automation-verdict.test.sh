@@ -21,7 +21,23 @@ else
   fail "step condition or fail-closed policy drifted"
 fi
 
-mkdir -p "$TMP_ROOT/standards/components/dependabot-policy"
+std_step="$(awk '/- name: Check out the run'\''s standards commit/{found=1} found{print; if (/uses:/) exit}' "$WORKFLOW")"
+if [[ "$std_step" == *"github.event_name == 'merge_group'"* && "$std_step" == *"github.event_name == 'pull_request'"* && "$std_step" == *"github.event.pull_request.draft != true"* ]]; then
+  ok "standards checkout runs on both merge_group and non-draft pull_request"
+else
+  fail "standards checkout condition drifted: $std_step"
+fi
+
+mkdir -p "$TMP_ROOT/standards/components/dependabot-policy" "$TMP_ROOT/standards/components/trusted-actors"
+cat >"$TMP_ROOT/standards/components/trusted-actors/trusted-actors.json" <<'EOF'
+{
+  "version": 1,
+  "actors": [
+    { "id": 153232337, "login": "kyle-sexton", "kind": "human" },
+    { "id": 337595936, "login": "melodic-automation-lanes[bot]", "kind": "bot" }
+  ]
+}
+EOF
 cat >"$TMP_ROOT/standards/components/dependabot-policy/policy.json" <<'EOF'
 {
   "schemaVersion": 2,
@@ -59,32 +75,72 @@ gh_read() {
       fi
       ;;
     repos/*/actions/workflows/on-pull-request-review.yml/runs*)
-      [[ "${STUB_FAIL:-}" != runs ]] || return 1
-      printf '%s\n' "$STUB_RUNS"
+      if [[ "$endpoint" == *"event=workflow_dispatch"* ]]; then
+        [[ "${STUB_FAIL:-}" != dispatch_runs && "$*" == *--paginate* ]] || return 1
+        printf '%s\n' "${STUB_DISPATCH_RUNS:-$STUB_RUNS}"
+      else
+        [[ "${STUB_FAIL:-}" != runs ]] || return 1
+        printf '%s\n' "$STUB_RUNS"
+      fi
+      ;;
+    repos/*/issues/*/comments*)
+      [[ "${STUB_FAIL:-}" != comments && "$*" == *--paginate* ]] || return 1
+      printf '%s\n' "${STUB_COMMENTS:-[]}"
       ;;
     repos/*/actions/runs/*/artifacts*)
       [[ "${STUB_FAIL:-}" != artifacts && "$*" == *--paginate* ]] || return 1
+      local run_id="${endpoint#repos/*/actions/runs/}"
+      run_id="${run_id%%/*}"
+      if [[ -n "${STUB_ARTIFACTS_BY_RUN:-}" ]]; then
+        [[ "${STUB_FAIL_ARTIFACT_RUN:-}" != "$run_id" ]] || return 1
+        jq -c --arg rid "$run_id" '.[$rid] // {"artifacts":[]}' <<<"$STUB_ARTIFACTS_BY_RUN"
+        return 0
+      fi
       if [[ -n "${STUB_ARTIFACTS:-}" ]]; then
         printf '%s\n' "$STUB_ARTIFACTS"
         return 0
       fi
-      local run_id="${endpoint#repos/*/actions/runs/}"
-      run_id="${run_id%%/*}"
-      jq -c --argjson id "$run_id" --arg pr "${STUB_ARTIFACT_PR:-$pr}" '
-        {artifacts: [first(.workflow_runs // [] | .[] | select(.id == $id and .run_attempt != null))
+      local d_runs="${STUB_DISPATCH_RUNS:-}"
+      [[ -n "$d_runs" ]] || d_runs='{"workflow_runs":[]}'
+      jq -sc --argjson id "$run_id" --arg pr "${STUB_ARTIFACT_PR:-$pr}" '
+        {artifacts: [first(.[] | .workflow_runs // [] | .[] | select(.id == $id and .run_attempt != null))
           | {name: "automation-otel-review-\($pr)-\($id)-\(.run_attempt)", expired: false, workflow_run: {id: $id}}]}
-      ' <<<"$STUB_RUNS"
+      ' <<<"${STUB_RUNS}"$'\n'"$d_runs"
       ;;
     repos/*/check-suites/*/check-runs*)
-      [[ "${STUB_FAIL:-}" != checks ]] || return 1
-      if [[ -n "${STUB_CHECKS_BY_SUITE:-}" ]]; then
-        local suite_num="${endpoint#*check-suites/}"
-        suite_num="${suite_num%%/check-runs*}"
-        [[ "${STUB_FAIL_SUITE:-}" != "$suite_num" ]] || return 1
-        jq -c --arg sid "$suite_num" '.[$sid] // {"check_runs":[]}' <<<"$STUB_CHECKS_BY_SUITE"
+      if [[ "$endpoint" == *"Verify%20Trigger"* ]]; then
+        [[ "${STUB_FAIL:-}" != verify_trigger ]] || return 1
+        local vt_checks="${STUB_VERIFY_TRIGGER_CHECKS:-}"
+        [[ -n "$vt_checks" ]] || vt_checks='{"check_runs":[]}'
+        printf '%s\n' "$vt_checks"
       else
-        printf '%s\n' "$STUB_CHECKS"
+        [[ "${STUB_FAIL:-}" != checks ]] || return 1
+        if [[ -n "${STUB_CHECKS_BY_SUITE:-}" ]]; then
+          local suite_num="${endpoint#*check-suites/}"
+          suite_num="${suite_num%%/check-runs*}"
+          [[ "${STUB_FAIL_SUITE:-}" != "$suite_num" ]] || return 1
+          jq -c --arg sid "$suite_num" '.[$sid] // {"check_runs":[]}' <<<"$STUB_CHECKS_BY_SUITE"
+        else
+          printf '%s\n' "$STUB_CHECKS"
+        fi
       fi
+      ;;
+    *) return 1 ;;
+  esac
+}
+download_run_artifact() {
+  local run_id="$1" artifact_name="$2" dest_dir="$3"
+  printf 'download %s %s\n' "$run_id" "$artifact_name" >>"$STUB_LOG"
+  mkdir -p "$dest_dir"
+  case "$artifact_name" in
+    automation-pr-context-*)
+      [[ "${STUB_FAIL_DOWNLOAD:-}" != ctx ]] || return 1
+      [[ -z "${STUB_CTX_SUMMARY:-}" ]] || printf '%s\n' "$STUB_CTX_SUMMARY" >"$dest_dir/partition-summary.json"
+      ;;
+    automation-otel-review-*)
+      [[ "${STUB_FAIL_DOWNLOAD:-}" != otel ]] || return 1
+      [[ -z "${STUB_OTEL_TELEMETRY:-}" ]] || printf '%s\n' "$STUB_OTEL_TELEMETRY" >"$dest_dir/telemetry.jsonl"
+      [[ -z "${STUB_OTEL_ROLLUP:-}" ]] || printf '%s\n' "$STUB_OTEL_ROLLUP" >"$dest_dir/rollup.jsonl"
       ;;
     *) return 1 ;;
   esac
@@ -194,9 +250,14 @@ run_case() {
     STUB_PULL_SHA="${CASE_PULL_SHA-$HEAD}" STUB_PULL_REPO="${CASE_PULL_REPO-o/r}" \
     STUB_PULL_AUTHOR="${CASE_PULL_AUTHOR-kyle-sexton}" STUB_PULL_CHANGED="${CASE_CHANGED-1}" STUB_FILES="${CASE_FILES-[]}" \
     STUB_PR_DETAIL="${CASE_PR_DETAIL-$DEP_PR_AUTO}" STUB_COMMITS="${CASE_COMMITS-$DEP_COMMITS_AUTO}" \
-    STUB_FAIL="${CASE_FAIL:-}" STUB_RUNS="$runs_json" STUB_CHECKS="${CASE_CHECKS-$GOOD_CHECKS}" \
+    STUB_FAIL="${CASE_FAIL:-}" STUB_RUNS="$runs_json" STUB_DISPATCH_RUNS="${CASE_DISPATCH_RUNS:-}" \
+    STUB_CHECKS="${CASE_CHECKS-$GOOD_CHECKS}" STUB_VERIFY_TRIGGER_CHECKS="${CASE_VERIFY_TRIGGER_CHECKS:-}" \
     STUB_CHECKS_BY_SUITE="${CASE_CHECKS_BY_SUITE:-}" STUB_FAIL_SUITE="${CASE_FAIL_SUITE:-}" \
-    STUB_ARTIFACTS="${CASE_ARTIFACTS:-}" STUB_ARTIFACT_PR="${CASE_ARTIFACT_PR:-}" \
+    STUB_ARTIFACTS="${CASE_ARTIFACTS:-}" STUB_ARTIFACTS_BY_RUN="${CASE_ARTIFACTS_BY_RUN:-}" \
+    STUB_FAIL_ARTIFACT_RUN="${CASE_FAIL_ARTIFACT_RUN:-}" STUB_ARTIFACT_PR="${CASE_ARTIFACT_PR:-}" \
+    STUB_COMMENTS="${CASE_COMMENTS:-[]}" LANES_APP_ID="${CASE_LANES_APP_ID:-}" \
+    STUB_CTX_SUMMARY="${CASE_CTX_SUMMARY:-}" STUB_OTEL_TELEMETRY="${CASE_OTEL_TELEMETRY:-}" \
+    STUB_OTEL_ROLLUP="${CASE_OTEL_ROLLUP:-}" STUB_FAIL_DOWNLOAD="${CASE_FAIL_DOWNLOAD:-}" \
     bash -e "$TMP_ROOT/body.sh" 2>&1)" && rc=0 || rc=$?
   if [[ "$rc" -ne "$want_rc" ]]; then
     fail "$label: expected rc=$want_rc got rc=$rc out='$out'"
@@ -491,7 +552,16 @@ else
 fi
 CASE_REPO="$CAPTURED_REVIEW_REPO" CASE_HEAD_REPO="$CAPTURED_REVIEW_REPO" CASE_HEAD="$CAPTURED_REVIEW_HEAD" CASE_PR="$CAPTURED_REVIEW_PR" \
   CASE_CHECKS_BY_SUITE='{"505":'"$GOOD_CHECKS"',"525":'"$EMPTY_CHECKS"'}' run_case "dual-event no-op twin never falls back past newer in-progress opposite-event run" 1 pull_request "$DUAL_EVENT_NOOP_NEWER_TWIN_IN_PROGRESS" \
-  "status='missing'"
+  "is in_progress ($CAPTURED_REVIEW_RUN_BASE_URL/20) and did not complete with success yet"
+DUAL_EVENT_QUEUED_WITH_NOOP_TWIN="$(captured_review_variants 15:505:pull_request:queued:null 25:525:pull_request_target:completed:success)"
+CASE_REPO="$CAPTURED_REVIEW_REPO" CASE_HEAD_REPO="$CAPTURED_REVIEW_REPO" CASE_HEAD="$CAPTURED_REVIEW_HEAD" CASE_PR="$CAPTURED_REVIEW_PR" \
+  CASE_CHECKS_BY_SUITE='{"525":'"$EMPTY_CHECKS"'}' run_case "dual-event no-op completed twin reports queued opposite-event run instead of missing verdict" 1 pull_request "$DUAL_EVENT_QUEUED_WITH_NOOP_TWIN" \
+  "is queued ($CAPTURED_REVIEW_RUN_BASE_URL/15) and did not complete with success yet"
+if [[ ! -s "$TMP_ROOT/sleep.log" ]]; then
+  ok "queued twin behind completed no-op twin triggers zero sleep calls"
+else
+  fail "expected zero sleep calls for queued twin behind no-op twin, got: $(cat "$TMP_ROOT/sleep.log")"
+fi
 CASE_REPO="$CAPTURED_REVIEW_REPO" CASE_HEAD_REPO="$CAPTURED_REVIEW_REPO" CASE_HEAD="$CAPTURED_REVIEW_HEAD" CASE_PR="$CAPTURED_REVIEW_PR" \
   CASE_CHECKS_BY_SUITE='{"505":'"$GOOD_CHECKS"',"525":'"$EMPTY_CHECKS"'}' run_case "dual-event no-op twin with null check_suite_id fails closed" 1 pull_request "$DUAL_EVENT_NOOP_TWIN_NULL_SUITE" \
   "status='missing'"
@@ -597,5 +667,357 @@ if [[ ! -s "$TMP_ROOT/sleep.log" ]]; then
 else
   fail "expected zero sleep calls for in-progress review run, got: $(cat "$TMP_ROOT/sleep.log")"
 fi
+
+MAIN_TIP="cccccccccccccccccccccccccccccccccccccccc"
+DISPATCH_REF_WF='[{"path":"melodic-software/ci-workflows/.github/workflows/verify-trigger.yml@main","ref":"refs/heads/main"},{"path":"melodic-software/ci-workflows/.github/workflows/review-pull-request.yml@main","ref":"refs/heads/main"}]'
+DISPATCH_ACTOR='{"id":153232337,"login":"kyle-sexton","type":"User"}'
+DISPATCH_UNTRUSTED_ACTOR='{"id":999999,"login":"intruder","type":"User"}'
+DISPATCH_BOT_ACTOR='{"id":337595936,"login":"melodic-automation-lanes[bot]","type":"Bot"}'
+DISPATCH_RUN='{"workflow_runs":[{"id":100,"check_suite_id":600,"run_attempt":1,"path":".github/workflows/on-pull-request-review.yml","head_branch":"main","head_sha":"'"$MAIN_TIP"'","head_repository":{"full_name":"o/r"},"event":"workflow_dispatch","pull_requests":[],"referenced_workflows":'"$DISPATCH_REF_WF"',"status":"completed","conclusion":"success","actor":'"$DISPATCH_ACTOR"',"triggering_actor":'"$DISPATCH_ACTOR"',"html_url":"https://github.com/o/r/actions/runs/100"}]}'
+DISPATCH_VERIFY_PASS='{"check_runs":[{"id":910,"name":"Verify Trigger / Verify Trigger","app":{"slug":"github-actions"},"status":"completed","conclusion":"success","started_at":"2026-12-19T10:00:00Z","completed_at":"2026-12-19T10:00:05Z"}]}'
+DISPATCH_VERIFY_FAIL='{"check_runs":[{"id":910,"name":"Verify Trigger / Verify Trigger","app":{"slug":"github-actions"},"status":"completed","conclusion":"failure","started_at":"2026-12-19T10:00:00Z","completed_at":"2026-12-19T10:00:05Z"}]}'
+DISPATCH_VERIFY_FOREIGN='{"check_runs":[{"id":910,"name":"Verify Trigger / Verify Trigger","app":{"slug":"third-party-app"},"status":"completed","conclusion":"success","started_at":"2026-12-19T10:00:00Z","completed_at":"2026-12-19T10:00:05Z"}]}'
+DISPATCH_VERDICT_PASS='{"check_runs":[{"id":920,"name":"Review Pull Request / Publish Pipeline Verdict","app":{"slug":"github-actions"},"status":"completed","conclusion":"success","started_at":"2026-12-19T10:01:00Z","completed_at":"2026-12-19T10:01:30Z"}]}'
+DISPATCH_VERDICT_NO_TS='{"check_runs":[{"id":920,"name":"Review Pull Request / Publish Pipeline Verdict","app":{"slug":"github-actions"},"status":"completed","conclusion":"success"}]}'
+
+make_verdict_comment() {
+  local id="$1" actor="$2" updated="$3" body="$4"
+  local login="${actor%%|*}" rest="${actor#*|}"
+  local uid="${rest%%|*}" utype="${rest#*|}"
+  jq -nc --argjson id "$id" --arg login "$login" --argjson uid "$uid" --arg utype "$utype" --arg updated "$updated" --arg body "$body" \
+    '[{id: $id, user: {login: $login, id: $uid, type: $utype}, created_at: $updated, updated_at: $updated, body: $body}]'
+}
+
+LANES_BOT_ACTOR='melodic-automation-lanes[bot]|337595936|Bot'
+GHA_BOT_ACTOR='github-actions[bot]|41898282|Bot'
+DISPATCH_COMMENT_BODY=$'<!-- automation-review-pull-request -->\n<!-- automation-review-pull-request:v1 sha='"$HEAD"$' outcome=pass code=pass code_findings=0 code_provenance=none security=pass security_findings=0 security_provenance=none -->\n### Pull Request Review Passed'
+DISPATCH_COMMENT_LANES="$(make_verdict_comment 700 "$LANES_BOT_ACTOR" "2026-12-19T10:01:15Z" "$DISPATCH_COMMENT_BODY")"
+DISPATCH_COMMENT_GHA="$(make_verdict_comment 701 "$GHA_BOT_ACTOR" "2026-12-19T10:01:15Z" "$DISPATCH_COMMENT_BODY")"
+DISPATCH_COMMENT_SEC_SKIP="$(make_verdict_comment 702 "$LANES_BOT_ACTOR" "2026-12-19T10:01:15Z" $'<!-- automation-review-pull-request -->\n<!-- automation-review-pull-request:v1 sha='"$HEAD"$' outcome=pass code=pass code_findings=0 code_provenance=none security=skip security_findings=0 security_provenance=none -->\n### Pull Request Review Passed')"
+DISPATCH_COMMENT_DEGRADED="$(make_verdict_comment 703 "$LANES_BOT_ACTOR" "2026-12-19T10:01:15Z" $'<!-- automation-review-pull-request -->\n<!-- automation-review-pull-request:v1 sha='"$HEAD"$' outcome=pass code=skip code_findings=0 code_provenance=degraded-deterministic security=skip security_findings=0 security_provenance=degraded-deterministic -->\n### Pull Request Review Passed')"
+DISPATCH_COMMENT_PLUS_UNTRUSTED="$(jq -c '. + [{id: 799, user: {login: "intruder", id: 999999, type: "User"}, created_at: "2026-12-19T10:05:00Z", updated_at: "2026-12-19T10:05:00Z", body: "<!-- automation-review-pull-request -->\n<!-- automation-review-pull-request:v1 sha='"$HEAD"$' outcome=fail code=fail security=fail -->"}]' <<<"$DISPATCH_COMMENT_LANES")"
+
+TRUSTED_STANDARDS="$TMP_ROOT/standards-trusted"
+mkdir -p "$TRUSTED_STANDARDS/components/trusted-actors"
+cat >"$TRUSTED_STANDARDS/components/trusted-actors/trusted-actors.json" <<'EOF'
+{
+  "version": 1,
+  "actors": [
+    { "id": 153232337, "login": "kyle-sexton", "kind": "human" },
+    { "id": 337595936, "login": "melodic-automation-lanes[bot]", "kind": "bot" }
+  ]
+}
+EOF
+
+CASE_DISPATCH_RUNS="$DISPATCH_RUN" CASE_CHECKS="$DISPATCH_VERDICT_PASS" CASE_VERIFY_TRIGGER_CHECKS="$DISPATCH_VERIFY_PASS" CASE_COMMENTS="$DISPATCH_COMMENT_LANES" \
+  run_case "workflow_dispatch on main passes on pull_request when no pull_request run exists" 0 pull_request "$EMPTY_RUNS" \
+  "workflow_dispatch Publish Pipeline Verdict passed (https://github.com/o/r/actions/runs/100)"
+if [[ ! -s "$TMP_ROOT/sleep.log" ]]; then
+  ok "passing workflow_dispatch on empty pull_request runs triggers zero sleep calls"
+else
+  fail "expected zero sleep calls for passing workflow_dispatch, got: $(cat "$TMP_ROOT/sleep.log")"
+fi
+
+CASE_DISPATCH_RUNS="$DISPATCH_RUN" CASE_CHECKS_BY_SUITE='{"501":'"$FAILED_CHECKS"',"600":'"$DISPATCH_VERDICT_PASS"'}' CASE_VERIFY_TRIGGER_CHECKS="$DISPATCH_VERIFY_PASS" CASE_COMMENTS="$DISPATCH_COMMENT_LANES" \
+  run_case "newer workflow_dispatch on main passes after failed pull_request run" 0 pull_request "$FAILED_RUN" \
+  "workflow_dispatch Publish Pipeline Verdict passed (https://github.com/o/r/actions/runs/100)"
+
+CASE_STANDARDS="$TRUSTED_STANDARDS" CASE_DISPATCH_RUNS="$DISPATCH_RUN" CASE_CHECKS_BY_SUITE='{"501":'"$FAILED_CHECKS"',"600":'"$DISPATCH_VERDICT_PASS"'}' CASE_VERIFY_TRIGGER_CHECKS="$DISPATCH_VERIFY_PASS" CASE_COMMENTS="$DISPATCH_COMMENT_LANES" \
+  run_case "workflow_dispatch on main passes in merge_group with trusted-actors verification" 0 merge_group "$FAILED_RUN" \
+  "workflow_dispatch Publish Pipeline Verdict passed (https://github.com/o/r/actions/runs/100)"
+
+CASE_DISPATCH_RUNS="$DISPATCH_RUN" CASE_CHECKS="$DISPATCH_VERDICT_PASS" CASE_VERIFY_TRIGGER_CHECKS="$DISPATCH_VERIFY_PASS" CASE_COMMENTS="$DISPATCH_COMMENT_GHA" \
+  run_case "workflow_dispatch fails closed on github-actions[bot] verdict comment" 1 pull_request "$EMPTY_RUNS" \
+  "no trusted verdict comment on #42"
+
+DISPATCH_ARTS_FRESH='{"artifacts":[{"name":"automation-otel-review-42-100-1","expired":false,"workflow_run":{"id":100}},{"name":"automation-pr-context-42-1","expired":false,"workflow_run":{"id":100}},{"name":"automation-otel-code-review-p01-primary-1","expired":false,"workflow_run":{"id":100}},{"name":"automation-otel-security-review-p01-primary-1","expired":false,"workflow_run":{"id":100}}]}'
+DISPATCH_ARTS_CODE_ONLY='{"artifacts":[{"name":"automation-otel-review-42-100-1","expired":false,"workflow_run":{"id":100}},{"name":"automation-pr-context-42-1","expired":false,"workflow_run":{"id":100}},{"name":"automation-otel-code-review-p01-primary-1","expired":false,"workflow_run":{"id":100}}]}'
+DISPATCH_ARTS_EXPIRED_CTX='{"artifacts":[{"name":"automation-otel-review-42-100-1","expired":false,"workflow_run":{"id":100}},{"name":"automation-pr-context-42-1","expired":true,"workflow_run":{"id":100}}]}'
+DISPATCH_ARTS_OTHER_CTX='{"artifacts":[{"name":"automation-otel-review-42-100-1","expired":false,"workflow_run":{"id":100}},{"name":"automation-pr-context-999-1","expired":false,"workflow_run":{"id":100}}]}'
+CTX_SUMMARY_VALID='{"schema_version":1,"pr_number":42,"head_sha":"'"$HEAD"'","tier":1,"coverage_mode":"full","partition_count":1,"deduped_summary":{"pure_renames":[],"copies_unchanged":[],"generated_media":[],"binaries":[],"submodules":[]},"partitions":[{"id":"01","partitionId":"partition-01","partitionMode":"full","diffFile":"pr.diff","byteLength":1015,"fileCount":1,"requiredFilesReviewed":[".github/workflows/on-pull-request-review.yml"]}]}'
+CTX_SUMMARY_WRONG_SHA="$(jq -c --arg sha "$BASE" '.head_sha = $sha' <<<"$CTX_SUMMARY_VALID")"
+CTX_SUMMARY_WRONG_PR="$(jq -c '.pr_number = 999' <<<"$CTX_SUMMARY_VALID")"
+OTEL_TELEM_PASS=$'{"resourceSpans":[{"resource":{"attributes":[{"key":"service.name","value":{"stringValue":"automation-core"}}]},"scopeSpans":[{"scope":{"name":"automation-core","version":"1.0.0"},"spans":[{"traceId":"5eb03cd36b3b2d6ba6af80df55de9393","spanId":"136367b87aa8fce8","parentSpanId":"136367b87aa8fce8","name":"automation.review.pull-request-review","kind":3,"startTimeUnixNano":"1797719652106000000","endTimeUnixNano":"1797719652106000000","attributes":[{"key":"automation.stage","value":{"stringValue":"review"}},{"key":"automation.harness","value":{"stringValue":"claude-code"}},{"key":"automation.provider","value":{"stringValue":"anthropic"}},{"key":"automation.work_type","value":{"stringValue":"review"}},{"key":"automation.capability_tier","value":{"stringValue":"balanced"}},{"key":"automation.routing_enforcement","value":{"stringValue":"catalog-enforced"}},{"key":"automation.stop_reason","value":{"stringValue":"completed"}},{"key":"automation.status","value":{"stringValue":"pass"}},{"key":"automation.turns_used","value":{"intValue":"0"}},{"key":"automation.duration_ms","value":{"intValue":"0"}},{"key":"cicd.pipeline.run.id","value":{"stringValue":"100"}},{"key":"gen_ai.system","value":{"stringValue":"anthropic"}},{"key":"gen_ai.request.model","value":{"stringValue":"unknown"}},{"key":"gen_ai.usage.input_tokens","value":{"intValue":"0"}},{"key":"gen_ai.usage.output_tokens","value":{"intValue":"0"}},{"key":"automation.capability","value":{"stringValue":"pull-request-review"}}],"status":{"code":1}}]}]}]}\n{"schemaVersion":1,"eventId":"43b9c8e5293039e46cd9936a","eventType":"stage.completed","timestamp":"2026-12-19T22:34:12.106Z","traceparent":"00-5eb03cd36b3b2d6ba6af80df55de9393-136367b87aa8fce8-01","repository":"o/r","stage":"review","status":"completed","workItemRef":{"provider":"github","id":"42","url":"https://github.com/o/r/pull/42"},"runRef":{"id":"100","url":"https://github.com/o/r/actions/runs/100","runner":"Linux","attempt":1},"deepLinks":[],"dispatchMetadata":{"capability":"pull-request-review","outcome":"success","entityKind":"pr","entityId":"42","baseRef":"main","runId":"100","runAttempt":1}}'
+OTEL_TELEM_FAIL="${OTEL_TELEM_PASS//\"outcome\":\"success\"/\"outcome\":\"failure\"}"
+OTEL_ROLLUP_PASS='{"windowStartIso":"2026-12-19T22:34:12.106Z","windowEndIso":"2026-12-19T22:34:12.106Z","runsTotal":2,"passCount":2,"failCount":0,"skipCount":0,"holdCount":0}'
+OTEL_ROLLUP_SINGLE='{"windowStartIso":"2026-12-19T22:34:12.106Z","windowEndIso":"2026-12-19T22:34:12.106Z","runsTotal":1,"passCount":1,"failCount":0,"skipCount":0,"holdCount":0}'
+OTEL_ROLLUP_HOLD='{"windowStartIso":"2026-12-19T22:34:12.106Z","windowEndIso":"2026-12-19T22:34:12.106Z","runsTotal":2,"passCount":1,"failCount":0,"skipCount":0,"holdCount":1}'
+
+CASE_DISPATCH_RUNS="$DISPATCH_RUN" CASE_ARTIFACTS="$DISPATCH_ARTS_FRESH" CASE_CTX_SUMMARY="$CTX_SUMMARY_VALID" CASE_OTEL_TELEMETRY="$OTEL_TELEM_PASS" CASE_OTEL_ROLLUP="$OTEL_ROLLUP_PASS" CASE_CHECKS="$DISPATCH_VERDICT_PASS" CASE_VERIFY_TRIGGER_CHECKS="$DISPATCH_VERIFY_PASS" CASE_COMMENTS='[]' \
+  run_case "workflow_dispatch clean first-pass passes with no PR comment via immutable context and telemetry artifacts" 0 pull_request "$EMPTY_RUNS" \
+  "workflow_dispatch Publish Pipeline Verdict passed (https://github.com/o/r/actions/runs/100)"
+CASE_STANDARDS="$TRUSTED_STANDARDS" CASE_DISPATCH_RUNS="$DISPATCH_RUN" CASE_ARTIFACTS="$DISPATCH_ARTS_FRESH" CASE_CTX_SUMMARY="$CTX_SUMMARY_VALID" CASE_OTEL_TELEMETRY="$OTEL_TELEM_PASS" CASE_OTEL_ROLLUP="$OTEL_ROLLUP_PASS" CASE_CHECKS="$DISPATCH_VERDICT_PASS" CASE_VERIFY_TRIGGER_CHECKS="$DISPATCH_VERIFY_PASS" CASE_COMMENTS='[]' \
+  run_case "workflow_dispatch clean first-pass passes in merge_group with no PR comment" 0 merge_group "$EMPTY_RUNS" \
+  "workflow_dispatch Publish Pipeline Verdict passed (https://github.com/o/r/actions/runs/100)"
+CASE_DISPATCH_RUNS="$DISPATCH_RUN" CASE_ARTIFACTS="$DISPATCH_ARTS_CODE_ONLY" CASE_CTX_SUMMARY="$CTX_SUMMARY_VALID" CASE_OTEL_TELEMETRY="$OTEL_TELEM_PASS" CASE_OTEL_ROLLUP="$OTEL_ROLLUP_PASS" CASE_CHECKS="$DISPATCH_VERDICT_PASS" CASE_VERIFY_TRIGGER_CHECKS="$DISPATCH_VERIFY_PASS" CASE_COMMENTS='[]' \
+  run_case "workflow_dispatch fails closed on partial-stage run missing security-review lane artifact" 1 pull_request "$EMPTY_RUNS" \
+  "did not run both code-review and security-review stages"
+CASE_DISPATCH_RUNS="$DISPATCH_RUN" CASE_ARTIFACTS="$DISPATCH_ARTS_FRESH" CASE_CTX_SUMMARY="$CTX_SUMMARY_VALID" CASE_OTEL_TELEMETRY="$OTEL_TELEM_PASS" CASE_OTEL_ROLLUP="$OTEL_ROLLUP_SINGLE" CASE_CHECKS="$DISPATCH_VERDICT_PASS" CASE_VERIFY_TRIGGER_CHECKS="$DISPATCH_VERIFY_PASS" CASE_COMMENTS='[]' \
+  run_case "workflow_dispatch fails closed when rollup records fewer than two review lanes" 1 pull_request "$EMPTY_RUNS" \
+  "review telemetry artifact did not record a passing outcome"
+CASE_DISPATCH_RUNS="$DISPATCH_RUN" CASE_ARTIFACTS="$DISPATCH_ARTS_FRESH" CASE_CTX_SUMMARY="$CTX_SUMMARY_VALID" CASE_OTEL_TELEMETRY="$OTEL_TELEM_PASS" CASE_OTEL_ROLLUP="$OTEL_ROLLUP_HOLD" CASE_CHECKS="$DISPATCH_VERDICT_PASS" CASE_VERIFY_TRIGGER_CHECKS="$DISPATCH_VERIFY_PASS" CASE_COMMENTS='[]' \
+  run_case "workflow_dispatch fails closed when rollup records a held lane" 1 pull_request "$EMPTY_RUNS" \
+  "review telemetry artifact did not record a passing outcome"
+CASE_STANDARDS="" CASE_DISPATCH_RUNS="$DISPATCH_RUN" CASE_ARTIFACTS="$DISPATCH_ARTS_FRESH" CASE_CTX_SUMMARY="$CTX_SUMMARY_VALID" CASE_OTEL_TELEMETRY="$OTEL_TELEM_PASS" CASE_OTEL_ROLLUP="$OTEL_ROLLUP_PASS" CASE_CHECKS="$DISPATCH_VERDICT_PASS" CASE_VERIFY_TRIGGER_CHECKS="$DISPATCH_VERIFY_PASS" CASE_COMMENTS='[]' \
+  run_case "workflow_dispatch fails closed when STANDARDS_DIR is unset" 1 pull_request "$EMPTY_RUNS" \
+  "trusted-actors.json is unavailable"
+CASE_STANDARDS="$TMP_ROOT/no-trusted-actors" CASE_DISPATCH_RUNS="$DISPATCH_RUN" CASE_ARTIFACTS="$DISPATCH_ARTS_FRESH" CASE_CTX_SUMMARY="$CTX_SUMMARY_VALID" CASE_OTEL_TELEMETRY="$OTEL_TELEM_PASS" CASE_OTEL_ROLLUP="$OTEL_ROLLUP_PASS" CASE_CHECKS="$DISPATCH_VERDICT_PASS" CASE_VERIFY_TRIGGER_CHECKS="$DISPATCH_VERIFY_PASS" CASE_COMMENTS='[]' \
+  run_case "workflow_dispatch fails closed when trusted-actors.json is missing" 1 pull_request "$EMPTY_RUNS" \
+  "trusted-actors.json is unavailable"
+CASE_DISPATCH_RUNS="$DISPATCH_RUN" CASE_ARTIFACTS="$DISPATCH_ARTS_EXPIRED_CTX" CASE_CHECKS="$DISPATCH_VERDICT_PASS" CASE_VERIFY_TRIGGER_CHECKS="$DISPATCH_VERIFY_PASS" CASE_COMMENTS="$DISPATCH_COMMENT_LANES" \
+  run_case "workflow_dispatch with expired context artifact falls back to trusted melodic-automation-lanes[bot] comment" 0 pull_request "$EMPTY_RUNS" \
+  "workflow_dispatch Publish Pipeline Verdict passed"
+CASE_DISPATCH_RUNS="$DISPATCH_RUN" CASE_ARTIFACTS="$DISPATCH_ARTS_FRESH" CASE_CTX_SUMMARY="$CTX_SUMMARY_WRONG_SHA" CASE_OTEL_TELEMETRY="$OTEL_TELEM_PASS" CASE_CHECKS="$DISPATCH_VERDICT_PASS" CASE_VERIFY_TRIGGER_CHECKS="$DISPATCH_VERIFY_PASS" CASE_COMMENTS='[]' \
+  run_case "workflow_dispatch fails closed when context artifact head_sha does not match" 1 pull_request "$EMPTY_RUNS" \
+  "context artifact does not match $HEAD"
+CASE_DISPATCH_RUNS="$DISPATCH_RUN" CASE_ARTIFACTS="$DISPATCH_ARTS_FRESH" CASE_CTX_SUMMARY="$CTX_SUMMARY_WRONG_PR" CASE_OTEL_TELEMETRY="$OTEL_TELEM_PASS" CASE_CHECKS="$DISPATCH_VERDICT_PASS" CASE_VERIFY_TRIGGER_CHECKS="$DISPATCH_VERIFY_PASS" CASE_COMMENTS='[]' \
+  run_case "workflow_dispatch fails closed when context artifact pr_number does not match" 1 pull_request "$EMPTY_RUNS" \
+  "context artifact does not match #42"
+CASE_DISPATCH_RUNS="$DISPATCH_RUN" CASE_ARTIFACTS="$DISPATCH_ARTS_OTHER_CTX" CASE_CHECKS="$DISPATCH_VERDICT_PASS" CASE_VERIFY_TRIGGER_CHECKS="$DISPATCH_VERIFY_PASS" CASE_COMMENTS="$DISPATCH_COMMENT_LANES" \
+  run_case "workflow_dispatch fails closed when run holds another PR context artifact" 1 pull_request "$EMPTY_RUNS" \
+  "holds the context record of another pull request"
+CASE_DISPATCH_RUNS="$DISPATCH_RUN" CASE_ARTIFACTS="$DISPATCH_ARTS_FRESH" CASE_CTX_SUMMARY='not json' CASE_OTEL_TELEMETRY="$OTEL_TELEM_PASS" CASE_CHECKS="$DISPATCH_VERDICT_PASS" CASE_VERIFY_TRIGGER_CHECKS="$DISPATCH_VERIFY_PASS" CASE_COMMENTS='[]' \
+  run_case "workflow_dispatch fails closed when context artifact partition-summary.json is malformed" 1 pull_request "$EMPTY_RUNS" \
+  "partition-summary.json is malformed"
+CASE_DISPATCH_RUNS="$DISPATCH_RUN" CASE_ARTIFACTS="$DISPATCH_ARTS_FRESH" CASE_FAIL_DOWNLOAD=ctx CASE_CHECKS="$DISPATCH_VERDICT_PASS" CASE_VERIFY_TRIGGER_CHECKS="$DISPATCH_VERIFY_PASS" CASE_COMMENTS='[]' \
+  run_case "workflow_dispatch fails closed when context artifact download fails" 1 pull_request "$EMPTY_RUNS" \
+  "could not download review artifacts"
+CASE_DISPATCH_RUNS="$DISPATCH_RUN" CASE_ARTIFACTS="$DISPATCH_ARTS_FRESH" CASE_CTX_SUMMARY="$CTX_SUMMARY_VALID" CASE_FAIL_DOWNLOAD=otel CASE_CHECKS="$DISPATCH_VERDICT_PASS" CASE_VERIFY_TRIGGER_CHECKS="$DISPATCH_VERIFY_PASS" CASE_COMMENTS='[]' \
+  run_case "workflow_dispatch fails closed when telemetry artifact download fails" 1 pull_request "$EMPTY_RUNS" \
+  "could not download review artifacts"
+CASE_DISPATCH_RUNS="$DISPATCH_RUN" CASE_ARTIFACTS="$DISPATCH_ARTS_FRESH" CASE_CTX_SUMMARY="$CTX_SUMMARY_VALID" CASE_OTEL_TELEMETRY="$OTEL_TELEM_FAIL" CASE_CHECKS="$DISPATCH_VERDICT_PASS" CASE_VERIFY_TRIGGER_CHECKS="$DISPATCH_VERIFY_PASS" CASE_COMMENTS='[]' \
+  run_case "workflow_dispatch fails closed when telemetry artifact records non-pass outcome (e.g. kill-switch skip)" 1 pull_request "$EMPTY_RUNS" \
+  "review telemetry artifact did not record a passing outcome"
+
+CASE_DISPATCH_RUNS="$DISPATCH_RUN" CASE_CHECKS="$DISPATCH_VERDICT_PASS" CASE_VERIFY_TRIGGER_CHECKS="$DISPATCH_VERIFY_PASS" CASE_COMMENTS="$DISPATCH_COMMENT_SEC_SKIP" \
+  run_case "workflow_dispatch fails closed when comment records security=skip without deterministic provenance" 1 pull_request "$EMPTY_RUNS" \
+  "did not record a passing review"
+
+DISPATCH_NEWER_IN_PROGRESS="$(jq -c '.workflow_runs += [(.workflow_runs[0] | .id = 160 | .check_suite_id = 660 | .status = "in_progress" | .conclusion = null | .html_url = "https://github.com/o/r/actions/runs/160")]' <<<"$DISPATCH_RUN")"
+DISPATCH_ARTS_NEWER_CTX_ONLY='{"160":{"artifacts":[{"name":"automation-pr-context-42-1","expired":false,"workflow_run":{"id":160}}]},"100":{"artifacts":[{"name":"automation-otel-review-42-100-1","expired":false,"workflow_run":{"id":100}},{"name":"automation-pr-context-42-1","expired":false,"workflow_run":{"id":100}},{"name":"automation-otel-code-review-p01-primary-1","expired":false,"workflow_run":{"id":100}},{"name":"automation-otel-security-review-p01-primary-1","expired":false,"workflow_run":{"id":100}}]}}'
+CASE_DISPATCH_RUNS="$DISPATCH_NEWER_IN_PROGRESS" CASE_ARTIFACTS_BY_RUN="$DISPATCH_ARTS_NEWER_CTX_ONLY" CASE_CTX_SUMMARY="$CTX_SUMMARY_VALID" CASE_OTEL_TELEMETRY="$OTEL_TELEM_PASS" CASE_OTEL_ROLLUP="$OTEL_ROLLUP_PASS" CASE_CHECKS_BY_SUITE='{"600":'"$DISPATCH_VERDICT_PASS"'}' CASE_VERIFY_TRIGGER_CHECKS="$DISPATCH_VERIFY_PASS" CASE_COMMENTS='[]' \
+  run_case "newer in-progress workflow_dispatch with context artifact blocks older passing dispatch run" 1 pull_request "$EMPTY_RUNS" \
+  "workflow_dispatch run (https://github.com/o/r/actions/runs/160) is in_progress"
+
+DISPATCH_NEWER_EARLY_FAIL="$(jq -c '.workflow_runs += [(.workflow_runs[0] | .id = 160 | .check_suite_id = 660 | .status = "completed" | .conclusion = "failure" | .html_url = "https://github.com/o/r/actions/runs/160")]' <<<"$DISPATCH_RUN")"
+CASE_DISPATCH_RUNS="$DISPATCH_NEWER_EARLY_FAIL" CASE_ARTIFACTS_BY_RUN="$DISPATCH_ARTS_NEWER_CTX_ONLY" CASE_CTX_SUMMARY="$CTX_SUMMARY_VALID" CASE_OTEL_TELEMETRY="$OTEL_TELEM_PASS" CASE_OTEL_ROLLUP="$OTEL_ROLLUP_PASS" CASE_CHECKS_BY_SUITE='{"600":'"$DISPATCH_VERDICT_PASS"'}' CASE_VERIFY_TRIGGER_CHECKS="$DISPATCH_VERIFY_PASS" CASE_COMMENTS='[]' \
+  run_case "newer early-failed workflow_dispatch with context artifact blocks older passing dispatch run" 1 pull_request "$EMPTY_RUNS" \
+  "workflow_dispatch run (https://github.com/o/r/actions/runs/160) completed with conclusion 'failure'"
+
+DISPATCH_PAGINATED_RUNS="$(jq -c '.workflow_runs = [(.workflow_runs[0] | .id = 150 | .check_suite_id = 650 | .html_url = "https://github.com/o/r/actions/runs/150")]' <<<"$DISPATCH_RUN")"$'\n'"$DISPATCH_RUN"
+CASE_DISPATCH_RUNS="$DISPATCH_PAGINATED_RUNS" CASE_ARTIFACTS_BY_RUN='{"150":{"artifacts":[{"name":"automation-otel-review-999-150-1","expired":false,"workflow_run":{"id":150}}]},"100":{"artifacts":[{"name":"automation-otel-review-42-100-1","expired":false,"workflow_run":{"id":100}}]}}' CASE_CHECKS_BY_SUITE='{"600":'"$DISPATCH_VERDICT_PASS"'}' CASE_VERIFY_TRIGGER_CHECKS="$DISPATCH_VERIFY_PASS" CASE_COMMENTS="$DISPATCH_COMMENT_LANES" \
+  run_case "workflow_dispatch finds passing run on page 2 of paginated runs response" 0 pull_request "$EMPTY_RUNS" \
+  "workflow_dispatch Publish Pipeline Verdict passed (https://github.com/o/r/actions/runs/100)"
+
+CASE_DISPATCH_RUNS="$DISPATCH_RUN" CASE_CHECKS="$DISPATCH_VERDICT_PASS" CASE_VERIFY_TRIGGER_CHECKS="$DISPATCH_VERIFY_PASS" CASE_COMMENTS="$DISPATCH_COMMENT_DEGRADED" \
+  run_case "workflow_dispatch on main passes on degraded-deterministic code provenance" 0 pull_request "$EMPTY_RUNS" \
+  "workflow_dispatch Publish Pipeline Verdict passed"
+
+DISPATCH_WITH_NEWER_OTHER_PR="$(jq -c '.workflow_runs += [(.workflow_runs[0] | .id = 150 | .check_suite_id = 650 | .html_url = "https://github.com/o/r/actions/runs/150")]' <<<"$DISPATCH_RUN")"
+DISPATCH_ARTIFACTS_TWO_PRS='{"150":{"artifacts":[{"name":"automation-otel-review-999-150-1","expired":false,"workflow_run":{"id":150}}]},"100":{"artifacts":[{"name":"automation-otel-review-42-100-1","expired":false,"workflow_run":{"id":100}}]}}'
+CASE_DISPATCH_RUNS="$DISPATCH_WITH_NEWER_OTHER_PR" CASE_ARTIFACTS_BY_RUN="$DISPATCH_ARTIFACTS_TWO_PRS" CASE_CHECKS_BY_SUITE='{"600":'"$DISPATCH_VERDICT_PASS"'}' CASE_VERIFY_TRIGGER_CHECKS="$DISPATCH_VERIFY_PASS" CASE_COMMENTS="$DISPATCH_COMMENT_LANES" \
+  run_case "workflow_dispatch skips newer dispatch run for another PR and accepts passing run for this PR" 0 pull_request "$EMPTY_RUNS" \
+  "workflow_dispatch Publish Pipeline Verdict passed (https://github.com/o/r/actions/runs/100)"
+
+DISPATCH_WITH_21_NEWER_OTHER_PRS="$(jq -c '
+  .workflow_runs[0] as $base
+  | .workflow_runs = ([$base] + [range(101; 122) as $id | $base | .id = $id | .check_suite_id = ($id + 500) | .html_url = "https://github.com/o/r/actions/runs/\($id)"])
+' <<<"$DISPATCH_RUN")"
+DISPATCH_ARTIFACTS_22_RUNS="$(jq -nc '
+  ([range(101; 122) as $id | {key: ($id | tostring), value: {artifacts: [{name: "automation-otel-review-999-\($id)-1", expired: false, workflow_run: {id: $id}}]}}]
+   + [{key: "100", value: {artifacts: [{name: "automation-otel-review-42-100-1", expired: false, workflow_run: {id: 100}}]}}])
+  | from_entries
+')"
+CASE_DISPATCH_RUNS="$DISPATCH_WITH_21_NEWER_OTHER_PRS" CASE_ARTIFACTS_BY_RUN="$DISPATCH_ARTIFACTS_22_RUNS" CASE_CHECKS_BY_SUITE='{"600":'"$DISPATCH_VERDICT_PASS"'}' CASE_VERIFY_TRIGGER_CHECKS="$DISPATCH_VERIFY_PASS" CASE_COMMENTS="$DISPATCH_COMMENT_LANES" \
+  run_case "workflow_dispatch scans past more than 20 newer dispatch runs for other PRs" 0 pull_request "$EMPTY_RUNS" \
+  "workflow_dispatch Publish Pipeline Verdict passed (https://github.com/o/r/actions/runs/100)"
+
+NEWER_NOOP_PR_RUN="$(jq -c '.workflow_runs[0].id = 250 | .workflow_runs[0].check_suite_id = 550' <<<"$GOOD_RUN")"
+CASE_DISPATCH_RUNS="$DISPATCH_RUN" CASE_CHECKS_BY_SUITE='{"550":'"$EMPTY_CHECKS"',"600":'"$DISPATCH_VERDICT_PASS"'}' CASE_VERIFY_TRIGGER_CHECKS="$DISPATCH_VERIFY_PASS" CASE_COMMENTS="$DISPATCH_COMMENT_LANES" \
+  run_case "newer verdictless no-op pull_request run does not shadow passing workflow_dispatch run" 0 pull_request "$NEWER_NOOP_PR_RUN" \
+  "workflow_dispatch Publish Pipeline Verdict passed (https://github.com/o/r/actions/runs/100)"
+
+CASE_DISPATCH_RUNS="$DISPATCH_RUN" CASE_CHECKS="$DISPATCH_VERDICT_PASS" CASE_VERIFY_TRIGGER_CHECKS="$DISPATCH_VERIFY_PASS" CASE_COMMENTS="$DISPATCH_COMMENT_PLUS_UNTRUSTED" \
+  run_case "untrusted user comment after valid bot verdict comment does not shadow workflow_dispatch pass" 0 pull_request "$EMPTY_RUNS" \
+  "workflow_dispatch Publish Pipeline Verdict passed"
+
+DISPATCH_COMMENTS_PAGINATED=$'[{"id":650,"user":{"login":"kyle-sexton","id":153232337,"type":"User"},"updated_at":"2026-12-19T10:00:00Z","body":"lgtm"}]\n'"$DISPATCH_COMMENT_LANES"
+CASE_DISPATCH_RUNS="$DISPATCH_RUN" CASE_CHECKS="$DISPATCH_VERDICT_PASS" CASE_VERIFY_TRIGGER_CHECKS="$DISPATCH_VERIFY_PASS" CASE_COMMENTS="$DISPATCH_COMMENTS_PAGINATED" \
+  run_case "workflow_dispatch passes when trusted verdict comment is on page 2 of paginated PR comments" 0 pull_request "$EMPTY_RUNS" \
+  "workflow_dispatch Publish Pipeline Verdict passed"
+
+CASE_DISPATCH_RUNS="$DISPATCH_RUN" CASE_ARTIFACT_PR=999 CASE_CHECKS="$DISPATCH_VERDICT_PASS" CASE_VERIFY_TRIGGER_CHECKS="$DISPATCH_VERIFY_PASS" CASE_COMMENTS="$DISPATCH_COMMENT_LANES" \
+  run_case "workflow_dispatch fails closed when run holds another PR review record" 1 pull_request "$EMPTY_RUNS" \
+  "no .github/workflows/on-pull-request-review.yml run started"
+
+DISPATCH_COMMENT_WRONG_SHA="$(make_verdict_comment 704 "$LANES_BOT_ACTOR" "2026-12-19T10:01:15Z" $'<!-- automation-review-pull-request -->\n<!-- automation-review-pull-request:v1 sha='"$BASE"$' outcome=pass code=pass code_findings=0 code_provenance=none security=pass security_findings=0 security_provenance=none -->')"
+CASE_DISPATCH_RUNS="$DISPATCH_RUN" CASE_CHECKS="$DISPATCH_VERDICT_PASS" CASE_VERIFY_TRIGGER_CHECKS="$DISPATCH_VERIFY_PASS" CASE_COMMENTS="$DISPATCH_COMMENT_WRONG_SHA" \
+  run_case "workflow_dispatch fails closed when verdict comment records wrong head SHA" 1 pull_request "$EMPTY_RUNS" \
+  "verdict comment on #42 does not match $HEAD"
+
+DISPATCH_NON_MAIN="$(jq -c '.workflow_runs[0].head_branch = "feat/evil"' <<<"$DISPATCH_RUN")"
+CASE_DISPATCH_RUNS="$DISPATCH_NON_MAIN" CASE_CHECKS="$DISPATCH_VERDICT_PASS" CASE_VERIFY_TRIGGER_CHECKS="$DISPATCH_VERIFY_PASS" CASE_COMMENTS="$DISPATCH_COMMENT_LANES" \
+  run_case "workflow_dispatch on non-main branch fails closed" 1 pull_request "$EMPTY_RUNS" \
+  "no .github/workflows/on-pull-request-review.yml run started"
+
+DISPATCH_FORK_REPO="$(jq -c '.workflow_runs[0].head_repository.full_name = "evil/r"' <<<"$DISPATCH_RUN")"
+CASE_DISPATCH_RUNS="$DISPATCH_FORK_REPO" CASE_CHECKS="$DISPATCH_VERDICT_PASS" CASE_VERIFY_TRIGGER_CHECKS="$DISPATCH_VERIFY_PASS" CASE_COMMENTS="$DISPATCH_COMMENT_LANES" \
+  run_case "workflow_dispatch from fork head_repository fails closed" 1 pull_request "$EMPTY_RUNS" \
+  "no .github/workflows/on-pull-request-review.yml run started"
+
+DISPATCH_SPOOF_REVIEW_WF="$(jq -c '.workflow_runs[0].referenced_workflows = [{"path":"melodic-software/ci-workflows/.github/workflows/verify-trigger.yml@main","ref":"refs/heads/main"},{"path":"evil/ci-workflows/.github/workflows/review-pull-request.yml@main","ref":"refs/heads/main"}]' <<<"$DISPATCH_RUN")"
+CASE_DISPATCH_RUNS="$DISPATCH_SPOOF_REVIEW_WF" CASE_CHECKS="$DISPATCH_VERDICT_PASS" CASE_VERIFY_TRIGGER_CHECKS="$DISPATCH_VERIFY_PASS" CASE_COMMENTS="$DISPATCH_COMMENT_LANES" \
+  run_case "workflow_dispatch with spoofed review-pull-request referenced_workflows fails closed" 1 pull_request "$EMPTY_RUNS" \
+  "no .github/workflows/on-pull-request-review.yml run started"
+
+DISPATCH_NO_VERIFY_WF="$(jq -c '.workflow_runs[0].referenced_workflows = [{"path":"melodic-software/ci-workflows/.github/workflows/review-pull-request.yml@main","ref":"refs/heads/main"}]' <<<"$DISPATCH_RUN")"
+CASE_DISPATCH_RUNS="$DISPATCH_NO_VERIFY_WF" CASE_CHECKS="$DISPATCH_VERDICT_PASS" CASE_VERIFY_TRIGGER_CHECKS="$DISPATCH_VERIFY_PASS" CASE_COMMENTS="$DISPATCH_COMMENT_LANES" \
+  run_case "workflow_dispatch without verify-trigger.yml@main referenced_workflows fails closed" 1 pull_request "$EMPTY_RUNS" \
+  "no .github/workflows/on-pull-request-review.yml run started"
+
+CASE_DISPATCH_RUNS="$DISPATCH_RUN" CASE_CHECKS="$FAILED_CHECKS" CASE_VERIFY_TRIGGER_CHECKS="$DISPATCH_VERIFY_PASS" CASE_COMMENTS="$DISPATCH_COMMENT_LANES" \
+  run_case "workflow_dispatch fails closed when Publish Pipeline Verdict failed" 1 pull_request "$EMPTY_RUNS" \
+  "did not execute a passing 'Review Pull Request / Publish Pipeline Verdict' job"
+
+CASE_DISPATCH_RUNS="$DISPATCH_RUN" CASE_CHECKS="$EMPTY_CHECKS" CASE_VERIFY_TRIGGER_CHECKS="$DISPATCH_VERIFY_PASS" CASE_COMMENTS="$DISPATCH_COMMENT_LANES" \
+  run_case "workflow_dispatch fails closed when Publish Pipeline Verdict is missing" 1 pull_request "$EMPTY_RUNS" \
+  "did not execute a passing 'Review Pull Request / Publish Pipeline Verdict' job"
+
+CASE_DISPATCH_RUNS="$DISPATCH_RUN" CASE_CHECKS="$FOREIGN_CHECKS" CASE_VERIFY_TRIGGER_CHECKS="$DISPATCH_VERIFY_PASS" CASE_COMMENTS="$DISPATCH_COMMENT_LANES" \
+  run_case "workflow_dispatch fails closed when Publish Pipeline Verdict is from foreign app" 1 pull_request "$EMPTY_RUNS" \
+  "did not execute a passing 'Review Pull Request / Publish Pipeline Verdict' job"
+
+CASE_DISPATCH_RUNS="$DISPATCH_RUN" CASE_CHECKS="$DISPATCH_VERDICT_PASS" CASE_VERIFY_TRIGGER_CHECKS="$DISPATCH_VERIFY_FAIL" CASE_COMMENTS="$DISPATCH_COMMENT_LANES" \
+  run_case "workflow_dispatch fails closed when Verify Trigger failed" 1 pull_request "$EMPTY_RUNS" \
+  "did not execute a passing 'Verify Trigger / Verify Trigger' job"
+
+CASE_DISPATCH_RUNS="$DISPATCH_RUN" CASE_CHECKS="$DISPATCH_VERDICT_PASS" CASE_VERIFY_TRIGGER_CHECKS="$EMPTY_CHECKS" CASE_COMMENTS="$DISPATCH_COMMENT_LANES" \
+  run_case "workflow_dispatch fails closed when Verify Trigger is missing (e.g. tag ref)" 1 pull_request "$EMPTY_RUNS" \
+  "did not execute a passing 'Verify Trigger / Verify Trigger' job"
+
+CASE_DISPATCH_RUNS="$DISPATCH_RUN" CASE_CHECKS="$DISPATCH_VERDICT_PASS" CASE_VERIFY_TRIGGER_CHECKS="$DISPATCH_VERIFY_FOREIGN" CASE_COMMENTS="$DISPATCH_COMMENT_LANES" \
+  run_case "workflow_dispatch fails closed when Verify Trigger is from foreign app" 1 pull_request "$EMPTY_RUNS" \
+  "did not execute a passing 'Verify Trigger / Verify Trigger' job"
+
+DISPATCH_BOT_RUN="$(jq -c --argjson bot "$DISPATCH_BOT_ACTOR" '.workflow_runs[0].actor = $bot | .workflow_runs[0].triggering_actor = $bot' <<<"$DISPATCH_RUN")"
+CASE_DISPATCH_RUNS="$DISPATCH_BOT_RUN" CASE_CHECKS="$DISPATCH_VERDICT_PASS" CASE_VERIFY_TRIGGER_CHECKS="$DISPATCH_VERIFY_PASS" CASE_COMMENTS="$DISPATCH_COMMENT_LANES" \
+  run_case "workflow_dispatch fails closed when actor is a bot" 1 pull_request "$EMPTY_RUNS" \
+  "untrusted actor"
+
+DISPATCH_UNTRUSTED_HUMAN_RUN="$(jq -c --argjson u "$DISPATCH_UNTRUSTED_ACTOR" '.workflow_runs[0].actor = $u | .workflow_runs[0].triggering_actor = $u' <<<"$DISPATCH_RUN")"
+CASE_STANDARDS="$TRUSTED_STANDARDS" CASE_DISPATCH_RUNS="$DISPATCH_UNTRUSTED_HUMAN_RUN" CASE_CHECKS="$DISPATCH_VERDICT_PASS" CASE_VERIFY_TRIGGER_CHECKS="$DISPATCH_VERIFY_PASS" CASE_COMMENTS="$DISPATCH_COMMENT_LANES" \
+  run_case "workflow_dispatch fails closed when actor is not in trusted-actors.json" 1 merge_group "$EMPTY_RUNS" \
+  "untrusted actor"
+
+DISPATCH_UNTRUSTED_RERUNNER="$(jq -c --argjson u "$DISPATCH_UNTRUSTED_ACTOR" '.workflow_runs[0].triggering_actor = $u' <<<"$DISPATCH_RUN")"
+CASE_STANDARDS="$TRUSTED_STANDARDS" CASE_DISPATCH_RUNS="$DISPATCH_UNTRUSTED_RERUNNER" CASE_CHECKS="$DISPATCH_VERDICT_PASS" CASE_VERIFY_TRIGGER_CHECKS="$DISPATCH_VERIFY_PASS" CASE_COMMENTS="$DISPATCH_COMMENT_LANES" \
+  run_case "workflow_dispatch fails closed when triggering_actor is not in trusted-actors.json" 1 merge_group "$EMPTY_RUNS" \
+  "untrusted actor"
+
+DISPATCH_COMMENT_HUMAN="$(make_verdict_comment 705 "kyle-sexton|153232337|User" "2026-12-19T10:01:15Z" "$DISPATCH_COMMENT_BODY")"
+CASE_DISPATCH_RUNS="$DISPATCH_RUN" CASE_CHECKS="$DISPATCH_VERDICT_PASS" CASE_VERIFY_TRIGGER_CHECKS="$DISPATCH_VERIFY_PASS" CASE_COMMENTS="$DISPATCH_COMMENT_HUMAN" \
+  run_case "workflow_dispatch fails closed on human-authored verdict comment" 1 pull_request "$EMPTY_RUNS" \
+  "no trusted verdict comment on #42"
+
+DISPATCH_COMMENT_OTHER_BOT="$(make_verdict_comment 706 "melodic-ai[bot]|288071998|Bot" "2026-12-19T10:01:15Z" "$DISPATCH_COMMENT_BODY")"
+CASE_DISPATCH_RUNS="$DISPATCH_RUN" CASE_CHECKS="$DISPATCH_VERDICT_PASS" CASE_VERIFY_TRIGGER_CHECKS="$DISPATCH_VERIFY_PASS" CASE_COMMENTS="$DISPATCH_COMMENT_OTHER_BOT" \
+  run_case "workflow_dispatch fails closed on untrusted bot verdict comment" 1 pull_request "$EMPTY_RUNS" \
+  "no trusted verdict comment on #42"
+
+DISPATCH_COMMENT_SPOOF_LANES_ID="$(make_verdict_comment 707 "melodic-automation-lanes[bot]|999999|Bot" "2026-12-19T10:01:15Z" "$DISPATCH_COMMENT_BODY")"
+CASE_DISPATCH_RUNS="$DISPATCH_RUN" CASE_CHECKS="$DISPATCH_VERDICT_PASS" CASE_VERIFY_TRIGGER_CHECKS="$DISPATCH_VERIFY_PASS" CASE_COMMENTS="$DISPATCH_COMMENT_SPOOF_LANES_ID" \
+  run_case "workflow_dispatch fails closed on spoofed melodic-automation-lanes[bot] user ID" 1 pull_request "$EMPTY_RUNS" \
+  "no trusted verdict comment on #42"
+
+DISPATCH_COMMENT_SPOOF_GHA_TYPE="$(make_verdict_comment 708 "github-actions[bot]|41898282|User" "2026-12-19T10:01:15Z" "$DISPATCH_COMMENT_BODY")"
+CASE_DISPATCH_RUNS="$DISPATCH_RUN" CASE_CHECKS="$DISPATCH_VERDICT_PASS" CASE_VERIFY_TRIGGER_CHECKS="$DISPATCH_VERIFY_PASS" CASE_COMMENTS="$DISPATCH_COMMENT_SPOOF_GHA_TYPE" \
+  run_case "workflow_dispatch fails closed when verdict comment user type is not Bot" 1 pull_request "$EMPTY_RUNS" \
+  "no trusted verdict comment on #42"
+
+DISPATCH_COMMENT_STALE="$(make_verdict_comment 709 "$LANES_BOT_ACTOR" "2026-12-19T09:59:00Z" "$DISPATCH_COMMENT_BODY")"
+CASE_DISPATCH_RUNS="$DISPATCH_RUN" CASE_CHECKS="$DISPATCH_VERDICT_PASS" CASE_VERIFY_TRIGGER_CHECKS="$DISPATCH_VERIFY_PASS" CASE_COMMENTS="$DISPATCH_COMMENT_STALE" \
+  run_case "workflow_dispatch fails closed when verdict comment predates Publish Pipeline Verdict" 1 pull_request "$EMPTY_RUNS" \
+  "stale"
+
+DISPATCH_COMMENT_TAMPERED_AFTER="$(make_verdict_comment 710 "$LANES_BOT_ACTOR" "2026-12-19T10:05:00Z" "$DISPATCH_COMMENT_BODY")"
+CASE_DISPATCH_RUNS="$DISPATCH_RUN" CASE_CHECKS="$DISPATCH_VERDICT_PASS" CASE_VERIFY_TRIGGER_CHECKS="$DISPATCH_VERIFY_PASS" CASE_COMMENTS="$DISPATCH_COMMENT_TAMPERED_AFTER" \
+  run_case "workflow_dispatch fails closed when verdict comment was edited after Publish Pipeline Verdict" 1 pull_request "$EMPTY_RUNS" \
+  "tampered"
+
+DISPATCH_COMMENT_QUOTED="$(make_verdict_comment 711 "$LANES_BOT_ACTOR" "2026-12-19T10:01:15Z" $'> <!-- automation-review-pull-request -->\n<!-- automation-review-pull-request:v1 sha='"$HEAD"$' outcome=pass code=pass security=pass -->')"
+CASE_DISPATCH_RUNS="$DISPATCH_RUN" CASE_CHECKS="$DISPATCH_VERDICT_PASS" CASE_VERIFY_TRIGGER_CHECKS="$DISPATCH_VERIFY_PASS" CASE_COMMENTS="$DISPATCH_COMMENT_QUOTED" \
+  run_case "workflow_dispatch fails closed on quoted verdict marker" 1 pull_request "$EMPTY_RUNS" \
+  "no trusted verdict comment on #42"
+
+DISPATCH_COMMENT_DUP_KEY="$(make_verdict_comment 712 "$LANES_BOT_ACTOR" "2026-12-19T10:01:15Z" $'<!-- automation-review-pull-request -->\n<!-- automation-review-pull-request:v1 sha='"$BASE"$' sha='"$HEAD"$' outcome=pass code=pass security=pass -->')"
+CASE_DISPATCH_RUNS="$DISPATCH_RUN" CASE_CHECKS="$DISPATCH_VERDICT_PASS" CASE_VERIFY_TRIGGER_CHECKS="$DISPATCH_VERIFY_PASS" CASE_COMMENTS="$DISPATCH_COMMENT_DUP_KEY" \
+  run_case "workflow_dispatch fails closed on duplicate metadata keys in verdict comment" 1 pull_request "$EMPTY_RUNS" \
+  "tampered"
+
+DISPATCH_COMMENT_NO_META="$(make_verdict_comment 713 "$LANES_BOT_ACTOR" "2026-12-19T10:01:15Z" $'<!-- automation-review-pull-request -->\n### Pull Request Review Passed')"
+CASE_DISPATCH_RUNS="$DISPATCH_RUN" CASE_CHECKS="$DISPATCH_VERDICT_PASS" CASE_VERIFY_TRIGGER_CHECKS="$DISPATCH_VERIFY_PASS" CASE_COMMENTS="$DISPATCH_COMMENT_NO_META" \
+  run_case "workflow_dispatch fails closed when verdict comment lacks v1 metadata line" 1 pull_request "$EMPTY_RUNS" \
+  "tampered"
+
+DISPATCH_COMMENT_HOLD="$(make_verdict_comment 714 "$LANES_BOT_ACTOR" "2026-12-19T10:01:15Z" $'<!-- automation-review-pull-request -->\n<!-- automation-review-pull-request:v1 sha='"$HEAD"$' outcome=hold code=pass code_provenance=none security=hold security_provenance=none -->')"
+CASE_DISPATCH_RUNS="$DISPATCH_RUN" CASE_CHECKS="$DISPATCH_VERDICT_PASS" CASE_VERIFY_TRIGGER_CHECKS="$DISPATCH_VERIFY_PASS" CASE_COMMENTS="$DISPATCH_COMMENT_HOLD" \
+  run_case "workflow_dispatch fails closed when verdict comment outcome is hold" 1 pull_request "$EMPTY_RUNS" \
+  "did not record a passing review"
+
+DISPATCH_COMMENT_CODE_SKIP_NONE="$(make_verdict_comment 715 "$LANES_BOT_ACTOR" "2026-12-19T10:01:15Z" $'<!-- automation-review-pull-request -->\n<!-- automation-review-pull-request:v1 sha='"$HEAD"$' outcome=pass code=skip code_provenance=none security=pass security_provenance=none -->')"
+CASE_DISPATCH_RUNS="$DISPATCH_RUN" CASE_CHECKS="$DISPATCH_VERDICT_PASS" CASE_VERIFY_TRIGGER_CHECKS="$DISPATCH_VERIFY_PASS" CASE_COMMENTS="$DISPATCH_COMMENT_CODE_SKIP_NONE" \
+  run_case "workflow_dispatch fails closed when code-review was skipped without degradation" 1 pull_request "$EMPTY_RUNS" \
+  "did not record a passing review"
+
+DISPATCH_COMMENT_SEC_FAIL="$(make_verdict_comment 716 "$LANES_BOT_ACTOR" "2026-12-19T10:01:15Z" $'<!-- automation-review-pull-request -->\n<!-- automation-review-pull-request:v1 sha='"$HEAD"$' outcome=pass code=pass code_provenance=none security=fail security_provenance=none -->')"
+CASE_DISPATCH_RUNS="$DISPATCH_RUN" CASE_CHECKS="$DISPATCH_VERDICT_PASS" CASE_VERIFY_TRIGGER_CHECKS="$DISPATCH_VERIFY_PASS" CASE_COMMENTS="$DISPATCH_COMMENT_SEC_FAIL" \
+  run_case "workflow_dispatch fails closed when security-review verdict in comment is fail" 1 pull_request "$EMPTY_RUNS" \
+  "did not record a passing review"
+
+CASE_DISPATCH_RUNS="$DISPATCH_RUN" CASE_CHECKS="$DISPATCH_VERDICT_PASS" CASE_VERIFY_TRIGGER_CHECKS="$DISPATCH_VERIFY_PASS" CASE_COMMENTS='[]' \
+  run_case "workflow_dispatch fails closed when PR has no sticky verdict comment" 1 pull_request "$EMPTY_RUNS" \
+  "no trusted verdict comment on #42"
+
+CASE_DISPATCH_RUNS="$DISPATCH_RUN" CASE_CHECKS="$DISPATCH_VERDICT_NO_TS" CASE_VERIFY_TRIGGER_CHECKS="$DISPATCH_VERIFY_PASS" CASE_COMMENTS="$DISPATCH_COMMENT_LANES" \
+  run_case "workflow_dispatch fails closed when Publish Pipeline Verdict lacks timestamps" 1 pull_request "$EMPTY_RUNS" \
+  "tampered"
+
+OLDER_DISPATCH_RUN="$(jq -c '.workflow_runs[0].id = 5 | .workflow_runs[0].html_url = "https://github.com/o/r/actions/runs/5"' <<<"$DISPATCH_RUN")"
+CASE_DISPATCH_RUNS="$OLDER_DISPATCH_RUN" CASE_CHECKS_BY_SUITE='{"501":'"$FAILED_CHECKS"',"600":'"$DISPATCH_VERDICT_PASS"'}' CASE_VERIFY_TRIGGER_CHECKS="$DISPATCH_VERIFY_PASS" CASE_COMMENTS="$DISPATCH_COMMENT_LANES" \
+  run_case "older passing workflow_dispatch never overrides newer failed pull_request run" 1 pull_request "$FAILED_RUN" \
+  "conclusion='failure'"
+
+DISPATCH_PASS_THEN_FAIL="$(jq -c '.workflow_runs += [(.workflow_runs[0] | .id = 200 | .check_suite_id = 700 | .conclusion = "failure" | .html_url = "https://github.com/o/r/actions/runs/200")]' <<<"$DISPATCH_RUN")"
+DISPATCH_ARTIFACTS_SAME_PR='{"200":{"artifacts":[{"name":"automation-otel-review-42-200-1","expired":false,"workflow_run":{"id":200}}]},"100":{"artifacts":[{"name":"automation-otel-review-42-100-1","expired":false,"workflow_run":{"id":100}}]}}'
+CASE_DISPATCH_RUNS="$DISPATCH_PASS_THEN_FAIL" CASE_ARTIFACTS_BY_RUN="$DISPATCH_ARTIFACTS_SAME_PR" CASE_CHECKS_BY_SUITE='{"600":'"$DISPATCH_VERDICT_PASS"',"700":'"$FAILED_CHECKS"'}' CASE_VERIFY_TRIGGER_CHECKS="$DISPATCH_VERIFY_PASS" CASE_COMMENTS="$DISPATCH_COMMENT_LANES" \
+  run_case "older passing workflow_dispatch never overrides newer failed workflow_dispatch for same PR" 1 pull_request "$EMPTY_RUNS" \
+  "completed with conclusion 'failure'"
+
+CASE_FAIL=dispatch_runs run_case "workflow_dispatch runs read failure fails closed" 1 pull_request "$EMPTY_RUNS" \
+  "could not read On Pull Request Review workflow_dispatch runs"
+
+CASE_DISPATCH_RUNS="$DISPATCH_RUN" CASE_FAIL=verify_trigger CASE_CHECKS="$DISPATCH_VERDICT_PASS" CASE_COMMENTS="$DISPATCH_COMMENT_LANES" \
+  run_case "workflow_dispatch Verify Trigger check-run read failure fails closed" 1 pull_request "$EMPTY_RUNS" \
+  "could not read Verify Trigger check run"
+
+CASE_DISPATCH_RUNS="$DISPATCH_RUN" CASE_FAIL=comments CASE_CHECKS="$DISPATCH_VERDICT_PASS" CASE_VERIFY_TRIGGER_CHECKS="$DISPATCH_VERIFY_PASS" \
+  run_case "workflow_dispatch PR comments read failure fails closed" 1 pull_request "$EMPTY_RUNS" \
+  "could not read PR #42 comments"
+
+CASE_DISPATCH_RUNS="$DISPATCH_RUN" CASE_CHECKS="$DISPATCH_VERDICT_PASS" CASE_VERIFY_TRIGGER_CHECKS="$DISPATCH_VERIFY_PASS" CASE_COMMENTS='not json' \
+  run_case "workflow_dispatch malformed PR comments JSON fails closed" 1 pull_request "$EMPTY_RUNS" \
+  "could not parse PR #42 comments"
+
+CASE_DISPATCH_RUNS="$DISPATCH_RUN" CASE_CHECKS="$DISPATCH_VERDICT_PASS" CASE_VERIFY_TRIGGER_CHECKS="$DISPATCH_VERIFY_PASS" CASE_COMMENTS=$'[]\n{"error":"bad"}' \
+  run_case "workflow_dispatch non-array paginated PR comments page fails closed" 1 pull_request "$EMPTY_RUNS" \
+  "could not parse PR #42 comments"
+
+CASE_STANDARDS="$TRUSTED_STANDARDS" CASE_DISPATCH_RUNS="$DISPATCH_RUN" CASE_CHECKS="$DISPATCH_VERDICT_PASS" CASE_VERIFY_TRIGGER_CHECKS="$DISPATCH_VERIFY_PASS" CASE_COMMENTS="$DISPATCH_COMMENT_WRONG_SHA" \
+  run_case "workflow_dispatch fails closed in merge_group when verdict comment records wrong head SHA" 1 merge_group "$EMPTY_RUNS" \
+  "verdict comment on #42 does not match $HEAD"
+
+CASE_DISPATCH_RUNS="$DISPATCH_RUN" CASE_ARTIFACTS_BY_RUN='{}' CASE_FAIL_ARTIFACT_RUN=100 CASE_CHECKS="$DISPATCH_VERDICT_PASS" CASE_VERIFY_TRIGGER_CHECKS="$DISPATCH_VERIFY_PASS" CASE_COMMENTS="$DISPATCH_COMMENT_LANES" \
+  run_case "workflow_dispatch artifact read failure fails closed" 1 pull_request "$EMPTY_RUNS" \
+  "could not read the review record of workflow_dispatch run"
 
 test_harness::report

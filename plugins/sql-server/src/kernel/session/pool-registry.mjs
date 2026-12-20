@@ -312,6 +312,7 @@ export function createPoolRegistry({ driver, clock, log = () => {}, limits = {},
     const message = `${environment}: ${error?.message ?? 'the connection failed'}`;
     switch (error?.kind) {
       case 'login':
+        if (DATABASE_REFUSALS.has(error.number)) return new OutcomeError(message, { code: 'database-unavailable', phase: 'connect', environment, cause: error });
         if (TRANSIENT.has(error.number)) return new OutcomeError(message, { code: 'unreachable', phase: 'connect', environment, cause: error });
         return new OutcomeError(message, { code: 'auth-failed', phase: 'connect', environment, cause: error });
       case 'tls':

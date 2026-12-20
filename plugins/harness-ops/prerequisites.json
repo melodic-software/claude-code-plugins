@@ -87,6 +87,9 @@
       "id": "noto-sans-symbols-2",
       "kind": "system-lib",
       "need": "optional",
+      "platforms": [
+        "linux"
+      ],
       "for": [
         "skill:control-claude-code"
       ],
