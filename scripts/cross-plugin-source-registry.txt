@@ -882,6 +882,30 @@ lib/git-hooks/install.mjs
 lib/git-hooks/install.mjs -> plugins/*/lib/git-hooks/install.mjs
 
 # Dedicated check: scripts/sync-shared-copies.sh --check. Canonical:
+# lib/git-hooks/common.mjs.
+lib/git-hooks/common.mjs
+
+# Dedicated check: scripts/sync-shared-copies.sh --check.
+# Cluster line for the duplication audit: the root canonical and the copies.
+lib/git-hooks/common.mjs -> plugins/*/lib/git-hooks/common.mjs
+
+# Dedicated check: scripts/sync-shared-copies.sh --check. Canonical:
+# lib/git-hooks/manifest.mjs.
+lib/git-hooks/manifest.mjs
+
+# Dedicated check: scripts/sync-shared-copies.sh --check.
+# Cluster line for the duplication audit: the root canonical and the copies.
+lib/git-hooks/manifest.mjs -> plugins/*/lib/git-hooks/manifest.mjs
+
+# Dedicated check: scripts/sync-shared-copies.sh --check. Canonical:
+# lib/git-hooks/retirement.mjs.
+lib/git-hooks/retirement.mjs
+
+# Dedicated check: scripts/sync-shared-copies.sh --check.
+# Cluster line for the duplication audit: the root canonical and the copies.
+lib/git-hooks/retirement.mjs -> plugins/*/lib/git-hooks/retirement.mjs
+
+# Dedicated check: scripts/sync-shared-copies.sh --check. Canonical:
 # lib/git-hooks/check-lib.sh.
 lib/git-hooks/check-lib.sh
 
