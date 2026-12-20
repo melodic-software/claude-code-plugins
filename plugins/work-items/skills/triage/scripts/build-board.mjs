@@ -15,7 +15,7 @@ function _findPluginRoot(fromUrl) {
 const _PLUGIN_ROOT = _findPluginRoot(import.meta.url);
 const _pluginPath = (rel) => _join(_PLUGIN_ROOT, rel);
 const _pluginUrl = (rel) => _pathToFileURL(_pluginPath(rel));
-import { chmodSync, lstatSync, mkdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
+import { chmodSync, closeSync, constants as fsConstants, fchmodSync, lstatSync, mkdirSync, openSync, readFileSync, realpathSync, writeFileSync } from "node:fs";
 import { dirname } from "node:path";
 const { applyPluginBranding } = await import(_pluginUrl("lib/apply-branding.mjs").href);
 const { buildView, pruneViews, resolveViewDir, ViewBuildError } = await import(_pluginUrl("lib/view-builder.mjs").href);
@@ -71,19 +71,14 @@ function writeBoardOutput(out, page) {
   if (!lstatSync(outDir).isDirectory()) {
     throw new Error(`refused: ${outDir} is not a plain directory`);
   }
-  let existing = null;
+  const writeFlags = fsConstants.O_WRONLY | fsConstants.O_CREAT | fsConstants.O_TRUNC | (fsConstants.O_NOFOLLOW || 0);
+  const fd = openSync(out, writeFlags, 0o600);
   try {
-    existing = lstatSync(out);
-  } catch (err) {
-    if (err?.code !== "ENOENT") throw err;
+    fchmodSync(fd, 0o600);
+    writeFileSync(fd, page, "utf8");
+  } finally {
+    closeSync(fd);
   }
-  if (existing && (existing.isSymbolicLink() || existing.isDirectory())) {
-    throw new Error(`refused: ${out} is a symlink or directory`);
-  }
-  if (existing) {
-    rmSync(out, { force: true });
-  }
-  writeFileSync(out, page, { flag: "wx", mode: 0o600 });
   const pluginData = typeof process.env.CLAUDE_PLUGIN_DATA === "string" ? process.env.CLAUDE_PLUGIN_DATA.trim() : "";
   if (pluginData) {
     const managedDir = resolveViewDir("work-items-views");
