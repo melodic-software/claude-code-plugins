@@ -153,9 +153,9 @@ def _scalar(text: str, line: int) -> Any:
         return None
     if text[0] in ("'", '"'):
         return _unquote(text, line)
-    _reject_unsupported_scalar(text, line)
     if text[0] == "[":
         return _flow_sequence(text, line)
+    _reject_unsupported_scalar(text, line)
     if text in _SCALAR_LITERALS:
         return _SCALAR_LITERALS[text]
     if _INT.match(text):
