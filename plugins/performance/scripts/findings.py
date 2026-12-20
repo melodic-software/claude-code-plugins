@@ -14,15 +14,17 @@ folder passed as a literal argument. Subcommands:
     rank <findings.json>                one `<section>\t<id>` line per finding, in report order
     render <findings.json> [--sources-file F] [--redact-identifiers LIST]
                                         the markdown report
-    lint-catalog <dir|file>...          exit 1 naming each catalog row that breaks the grammar
+    lint-catalog [--repo-dir <dir>] <dir|file>...
+                                        exit 1 naming each catalog row that breaks the grammar
     lock acquire|heartbeat|release|status --data <dir> --session <id>
     adopt --data <dir> --session <id> --findings <findings.json> --id <id> --route-taken <route>
     adopted --data <dir> --session <id> this session's adoptions, one JSON object per line
     compare --data <dir> --findings <findings.json> --id <id>
     transcript-counts <transcript.jsonl>
     stop-hook-timing <transcript.jsonl> per-hook Stop durations from stop_hook_summary records
-    status-timing --data <dir> [--runs N]  time git status in the current repository via trace2
-    ci-timing --repo OWNER/REPO [--window-hours H] [--now T] [--runs N] [--top K] [--job-runs M]
+    status-timing --data <dir> [--runs N] [--repo-dir <dir>]
+                                        time git status in a repository via trace2
+    ci-timing --repo OWNER/REPO [--repo-dir <dir>] [--window-hours H] [--now T] [--runs N] [--top K] [--job-runs M]
                                         list up to N completed runs (default 1000) created in
                                         the last H hours (default 24), rank workflows by their
                                         summed run minutes, fetch jobs for the M newest
@@ -30,9 +32,11 @@ folder passed as a literal argument. Subcommands:
                                         (default 5), print per workflow its cost, outcomes,
                                         queue wait, run length, slowest step and jobs, test
                                         steps and re-runs as JSON
-    pr-timing [--limit N]               list N merged PRs (default 20), print open to first
+    pr-timing [--limit N] [--repo-dir <dir>]
+                                        list N merged PRs (default 20), print open to first
                                         review, open to merge and PR size as JSON
-    permission-counts --file <path>...  per settings file: status (read, missing, invalid or
+    permission-counts [--repo-dir <dir>] --file <path>...
+                                        per settings file: status (read, missing, invalid or
                                         unreadable) and, when read, its ask and deny rule counts;
                                         nothing else from the file is printed
 
@@ -717,8 +721,12 @@ def catalog_errors(path: Path) -> tuple[int, list[str]]:
 
 
 def cmd_lint_catalog(args: argparse.Namespace) -> int:
+    repo_dir = resolve_repo_dir(args.repo_dir)
     files = []
-    for target in map(Path, args.paths):
+    for raw in args.paths:
+        target = Path(raw)
+        if repo_dir is not None and not target.is_absolute():
+            target = repo_dir / target
         files += sorted(target.glob("*.md")) if target.is_dir() else [target]
     total, errors = 0, []
     for path in files:
@@ -1317,10 +1325,40 @@ def cmd_finish(args: argparse.Namespace) -> int:
     return 0
 
 
+GIT_ENV_OVERRIDES = (
+    "GIT_DIR",
+    "GIT_WORK_TREE",
+    "GIT_INDEX_FILE",
+    "GIT_COMMON_DIR",
+    "GIT_OBJECT_DIRECTORY",
+)
+
+
+def resolve_repo_dir(raw: str | None) -> Path | None:
+    if raw is None:
+        return None
+    path = Path(raw).resolve()
+    if not path.is_dir():
+        die(f"--repo-dir is not a directory: {raw}")
+    return path
+
+
+def git_env_for(repo_dir: Path | None) -> dict[str, str] | None:
+    if repo_dir is None:
+        return None
+    return {k: v for k, v in os.environ.items() if k not in GIT_ENV_OVERRIDES}
+
+
 def cmd_status_timing(args: argparse.Namespace) -> int:
     """Time `git status` with no index refresh, from git's own trace2 perf stream (R6)."""
+    repo_dir = resolve_repo_dir(args.repo_dir)
+    base_env = git_env_for(repo_dir)
     probe = subprocess.run(
-        ["git", "rev-parse", "--show-toplevel"], capture_output=True, text=True
+        ["git", "rev-parse", "--show-toplevel"],
+        cwd=repo_dir,
+        env=base_env,
+        capture_output=True,
+        text=True,
     )
     if probe.returncode != 0:
         die("not inside a git repository")
@@ -1328,10 +1366,15 @@ def cmd_status_timing(args: argparse.Namespace) -> int:
     with writing(trace):
         trace.parent.mkdir(parents=True, exist_ok=True)
         trace.unlink(missing_ok=True)
-    env = {**os.environ, "GIT_TRACE2_PERF": str(trace), "GIT_TRACE2_PERF_BRIEF": "0"}
+    env = {
+        **(base_env if base_env is not None else os.environ),
+        "GIT_TRACE2_PERF": str(trace),
+        "GIT_TRACE2_PERF_BRIEF": "0",
+    }
     for _ in range(args.runs):
         result = subprocess.run(
             ["git", "--no-optional-locks", "status", "--porcelain"],
+            cwd=repo_dir,
             env=env,
             stdout=subprocess.DEVNULL,
             stderr=subprocess.PIPE,
@@ -1381,7 +1424,7 @@ class GhError(Exception):
     pass
 
 
-def gh_list(args: list[str]) -> tuple[list[dict], str]:
+def gh_list(args: list[str], cwd: Path | None = None) -> tuple[list[dict], str]:
     """Run gh with the caller's environment; return the JSON array it printed and the line run."""
     line = shlex.join(["gh", *args])
     exe = shutil.which("gh")
@@ -1390,6 +1433,8 @@ def gh_list(args: list[str]) -> tuple[list[dict], str]:
     try:
         result = subprocess.run(
             [exe, *args],
+            cwd=cwd,
+            env=git_env_for(cwd),
             capture_output=True,
             text=True,
             encoding="utf-8",
@@ -1491,10 +1536,14 @@ def declared_timeouts(text: str) -> Declared:
     return found
 
 
-def workflow_timeouts() -> dict[str, tuple[str, Declared]]:
+def workflow_timeouts(repo_dir: Path | None = None) -> dict[str, tuple[str, Declared]]:
     """Workflow name and path to (path, declared timeouts), from this checkout's workflow files."""
     top = subprocess.run(
-        ["git", "rev-parse", "--show-toplevel"], capture_output=True, text=True
+        ["git", "rev-parse", "--show-toplevel"],
+        cwd=repo_dir,
+        env=git_env_for(repo_dir),
+        capture_output=True,
+        text=True,
     )
     if top.returncode != 0:
         return {}
@@ -1533,7 +1582,13 @@ def run_minutes(runs: list[dict], command: str) -> dict:
 
 
 def ci_timing(
-    repo: str, runs: int, job_runs: int, top: int, window_hours: float, now: float
+    repo: str,
+    runs: int,
+    job_runs: int,
+    top: int,
+    window_hours: float,
+    now: float,
+    repo_dir: Path | None = None,
 ) -> dict:
     since = iso((now - window_hours * 3600) // 60 * 60)
     listed, list_line = gh_list(
@@ -1558,7 +1613,7 @@ def ci_timing(
         ),
         key=lambda g: (-g[2]["value"], -len(g[1]), g[0]),
     )
-    files = workflow_timeouts() if costed[:top] else {}
+    files = workflow_timeouts(repo_dir) if costed[:top] else {}
     workflows = [
         workflow_timing(repo, label, group, job_runs, list_line, cost, files.get(label))
         for label, group, cost in costed[:top]
@@ -1710,9 +1765,10 @@ def workflow_timing(
     }
 
 
-def pr_timing(limit: int) -> dict:
+def pr_timing(limit: int, repo_dir: Path | None = None) -> dict:
     prs, line = gh_list(
-        ["pr", "list", "--state", "merged", "--limit", str(limit), "--json", PR_FIELDS]
+        ["pr", "list", "--state", "merged", "--limit", str(limit), "--json", PR_FIELDS],
+        cwd=repo_dir,
     )
     first: list[int] = []
     merge: list[int] = []
@@ -1765,22 +1821,32 @@ def print_gh_report(build: Callable[[], dict]) -> int:
 
 
 def cmd_ci_timing(args: argparse.Namespace) -> int:
+    repo_dir = resolve_repo_dir(args.repo_dir)
     now = time.time() if args.now is None else parse_ts(args.now)
     if now is None:
         die(f"--now is not an ISO 8601 time: {args.now}")
     return print_gh_report(
         lambda: ci_timing(
-            args.repo, args.runs, args.job_runs, args.top, args.window_hours, now
+            args.repo,
+            args.runs,
+            args.job_runs,
+            args.top,
+            args.window_hours,
+            now,
+            repo_dir=repo_dir,
         )
     )
 
 
 def cmd_pr_timing(args: argparse.Namespace) -> int:
-    return print_gh_report(lambda: pr_timing(args.limit))
+    repo_dir = resolve_repo_dir(args.repo_dir)
+    return print_gh_report(lambda: pr_timing(args.limit, repo_dir=repo_dir))
 
 
-def permission_counts(name: str) -> dict:
+def permission_counts(name: str, repo_dir: Path | None = None) -> dict:
     path = Path(name)
+    if repo_dir is not None and not path.is_absolute():
+        path = repo_dir / path
     if not path.exists():
         return {"file": name, "status": "missing"}
     try:
@@ -1801,7 +1867,13 @@ def permission_counts(name: str) -> dict:
 
 
 def cmd_permission_counts(args: argparse.Namespace) -> int:
-    print(json.dumps({"files": [permission_counts(f) for f in args.file]}, indent=2))
+    repo_dir = resolve_repo_dir(args.repo_dir)
+    print(
+        json.dumps(
+            {"files": [permission_counts(f, repo_dir=repo_dir) for f in args.file]},
+            indent=2,
+        )
+    )
     return 0
 
 
@@ -1870,9 +1942,11 @@ def main() -> int:
     p = sub.add_parser("status-timing")
     p.add_argument("--data", required=True)
     p.add_argument("--runs", type=int, default=5)
+    p.add_argument("--repo-dir", default=None)
     p.set_defaults(fn=cmd_status_timing)
     p = sub.add_parser("ci-timing")
     p.add_argument("--repo", required=True)
+    p.add_argument("--repo-dir", default=None)
     p.add_argument("--window-hours", type=float, default=24)
     p.add_argument(
         "--now", help="the time the window ends, ISO 8601 (default: the clock)"
@@ -1883,11 +1957,14 @@ def main() -> int:
     p.set_defaults(fn=cmd_ci_timing)
     p = sub.add_parser("pr-timing")
     p.add_argument("--limit", type=int, default=20)
+    p.add_argument("--repo-dir", default=None)
     p.set_defaults(fn=cmd_pr_timing)
     p = sub.add_parser("permission-counts")
     p.add_argument("--file", action="append", required=True)
+    p.add_argument("--repo-dir", default=None)
     p.set_defaults(fn=cmd_permission_counts)
     p = sub.add_parser("lint-catalog")
+    p.add_argument("--repo-dir", default=None)
     p.add_argument("paths", nargs="+")
     p.set_defaults(fn=cmd_lint_catalog)
     args = parser.parse_args()
