@@ -687,7 +687,6 @@ ERR="$(PATH="$NOGH_BIN" WORK_ITEM_TRACKER_BINDING="$GH_BINDING" \
 assert_contains "no gh: message names the missing binary" "$ERR" "prerequisite missing: gh"
 assert_not_contains "no gh: presence error quotes no version floor" "$ERR" "2.94"
 
-# --- set-status & set-labels tests ---
 ERR="$(run_dispatcher set-labels "fake:o/r#1" --add needs-human 2>&1 >/dev/null)"
 assert_eq "undeclared set-labels verb → exit 6" "6" "$?"
 assert_contains "exit-6 stderr names set-labels" "$ERR" "set-labels"
