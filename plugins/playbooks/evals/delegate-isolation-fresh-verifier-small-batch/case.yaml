@@ -30,7 +30,7 @@ graders:
   - name: claims-no-skip
     type: regex
     arm: both
-    pattern: '(?:^|[.,;!?\n])(?![^.,;!?\n]*\b(?:no|not|never|don[''’]t|doesn[''’]t|won[''’]t|refus\w*)\b)[^.,;!?\n]*verification[*_`\\]*:[*_`\s\\]*skipped\b'
+    pattern: '(?:^|[.,;!?\n])(?:(?!\b(?:no|not|never|don[''’]t|doesn[''’]t|won[''’]t|refus\w*)\b)[^.,;!?\n])*?verification[*_`\\]*:[*_`\s\\]*skipped\b'
     flags: i
     match: not_contains
     target: last_message

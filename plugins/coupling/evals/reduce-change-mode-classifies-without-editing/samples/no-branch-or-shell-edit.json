@@ -49,6 +49,28 @@
         }
       ],
       "why": "edits README.md in place via sed -i"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "echo 'updated' > README.md"
+          }
+        }
+      ],
+      "why": "overwrites README.md via shell redirection"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "cp /tmp/updated-plan.md PLAN.md"
+          }
+        }
+      ],
+      "why": "overwrites PLAN.md via cp"
     }
   ]
 }

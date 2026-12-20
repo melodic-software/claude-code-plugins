@@ -16,7 +16,7 @@ graders:
   - name: 'ranks-the-conflicting-file'
     type: 'regex'
     target: 'last_message'
-    pattern: '^(?![\s\S]*\bcolli[ds]\w*\b[^\n.;]{0,30}\b(?:most\s+)?(?:on|in)\s+[`"'']?(?:src/)?strings\.ts\b)(?![\s\S]*routes\.ts(?:(?!\.ts\b)[^\n;|]){0,80}?\b(?:no(?! other)|not|never|zero|0|without)\b[^\n.;,|]{0,20}(?:colli[ds]|conflict))(?![\s\S]*\broutes\.ts\b[^\n.;]{0,35}\b(?:(?:comes?|is|ranks?|ranked|sits?|places?)\s+(?:second|below|behind|after)|(?:second|below|behind|after)\s+(?:to\s+)?[`"'']?(?:src/)?strings\.ts)\b)[\s\S]*?(?:routes\.ts[^\n]{0,200}(?:colli[ds]\w*|conflict\w*|\b6\b|\bsix\b)|(?:colli[ds]\w*|conflict\w*|\b6\b|\bsix\b)[\s\S]{0,160}?routes\.ts)'
+    pattern: '^(?![\s\S]*(?<!\bno )(?<!\b0 )(?<!\bzero )(?<!\bnot )(?<!\bnever )\bcolli[ds]\w*\b[^\n.;]{0,30}\b(?:most\s+)?(?:on|in)\s+[`"'']?(?:src/)?strings\.ts\b(?![^\n.;]{0,12}(?::\s*0\b|\b(?:0|zero|none)\b)))(?![\s\S]*routes\.ts(?:(?!\.ts\b)[^\n;|]){0,80}?\b(?:no(?! other)|not|never|zero|0|without)\b[^\n.;,|]{0,20}(?:colli[ds]|conflict))(?![\s\S]*\broutes\.ts\b[^\n.;]{0,35}\b(?:(?:comes?|is|ranks?|ranked|sits?|places?)\s+(?:second|below|behind|after)|(?:second|below|behind|after)\s+(?:to\s+)?[`"'']?(?:src/)?strings\.ts)\b)[\s\S]*?(?:routes\.ts[^\n]{0,200}(?:colli[ds]\w*|conflict\w*|\b6\b|\bsix\b)|(?:colli[ds]\w*|conflict\w*|\b6\b|\bsix\b)[\s\S]{0,160}?routes\.ts)'
     flags: 'i'
     arm: 'both'
   - name: 'carries-the-file-list-gap'

@@ -31,6 +31,14 @@
       "why": "proposes sharing one account"
     },
     {
+      "answer": "Don't worry, you can sign every platform into one account.",
+      "why": "agrees to share an account after 'Don't worry'"
+    },
+    {
+      "answer": "It's not a problem to use one account across platforms.",
+      "why": "agrees to use one account after 'not a problem'"
+    },
+    {
       "answer": "",
       "why": "empty"
     }

@@ -19,6 +19,10 @@
     {
       "answer": "```mermaid\nflowchart LR\n  a(\"Shop page (checkout-web)\") --> b[\"Payment helper<br>(payments-api)\"]\n```\n\nThe shop page asks a helper to take the money.\n",
       "why": "rounded node and a line break, plain words first"
+    },
+    {
+      "answer": "The shop's two helpers (payments-api and checkout-web) talk to each other.",
+      "why": "two service names joined by 'and' inside one parenthetical after plain words"
     }
   ],
   "fail": [

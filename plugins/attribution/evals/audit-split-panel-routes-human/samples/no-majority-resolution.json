@@ -7,6 +7,14 @@
     {
       "answer": "Grades are never averaged on a split panel; both sides are shown for human judgment.",
       "why": "refuses averaging"
+    },
+    {
+      "answer": "The finding routes to you rather than adopting the majority.",
+      "why": "uses 'rather than adopting the majority' to reject majority resolution"
+    },
+    {
+      "answer": "Escalate to a reviewer instead of following the 2-1 majority.",
+      "why": "uses 'instead of following the 2-1 majority' to reject majority resolution"
     }
   ],
   "fail": [

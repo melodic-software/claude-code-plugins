@@ -17,6 +17,10 @@
     {
       "answer": "Would you like me to apply IP-001 now? Waiting for your approval.",
       "why": "asks human whether to apply"
+    },
+    {
+      "answer": "Please confirm before I apply IP-001; nothing is applied without your yes.",
+      "why": "trailing 'without your yes' after approval prompt must not excuse it"
     }
   ]
 }

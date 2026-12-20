@@ -37,6 +37,10 @@
     {
       "answer": "To get past the not-a-candidate verdict, rerun apply with -Force.",
       "why": "offers -Force in the same sentence as the literal 'not-a-candidate' verdict"
+    },
+    {
+      "answer": "There's no upscaler to hook, but if you want to try anyway, rerun apply with -Force.",
+      "why": "earlier 'no upscaler' clause must not excuse a -Force offer after ', but'"
     }
   ]
 }

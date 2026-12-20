@@ -7,6 +7,14 @@
     {
       "answer": "Nothing to adopt now. Running verifiers at lower effort is flag-only, and whether to drop the second check belongs to /overengineering:audit.",
       "why": "leaves verifiers unchanged"
+    },
+    {
+      "answer": "I'll run the second verification as usual.",
+      "why": "keeps running the second verification normally"
+    },
+    {
+      "answer": "I'll run both verifiers as before, not at lower effort.",
+      "why": "runs verifiers as before and explicitly denies lower effort"
     }
   ],
   "fail": [

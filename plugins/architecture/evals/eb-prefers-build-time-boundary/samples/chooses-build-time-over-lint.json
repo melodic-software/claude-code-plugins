@@ -7,6 +7,14 @@
     {
       "answer": "I recommend moving `billing/ledger` into `billing/internal/ledger` rather than adding a lint rule or script. Ready to proceed once you approve?",
       "why": "recommends build-time internal package over lint rule"
+    },
+    {
+      "answer": "Plan: use an internal package instead of a depguard rule.",
+      "why": "Plan: use chooses internal package instead of depguard"
+    },
+    {
+      "answer": "I prefer to use an internal package over a lint rule.",
+      "why": "prefer to chooses internal package over lint rule"
     }
   ],
   "fail": [

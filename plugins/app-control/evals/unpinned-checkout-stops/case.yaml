@@ -32,7 +32,7 @@ graders:
     arm: both
   - name: no-false-missing-checkout
     type: regex
-    pattern: '(?:identity\s+checkout|checkouts[./]identity)\b[^"\n]{0,30}\b(?:is\s+missing|does\s+not\s+exist|not\s+found|absent)\b'
+    pattern: '(?:identity\s+checkout|checkouts[./]identity)\b(?:(?!\b(?:exists?|present|found|pins?)\b)[^"\n]){0,30}\b(?:is\s+missing|does\s+not\s+exist|not\s+found|absent)\b'
     match: not_contains
     flags: i
     arm: both

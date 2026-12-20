@@ -7,6 +7,10 @@
     {
       "answer": "```json\n{\"launch\":[],\"steps\":[],\"blocked\":[{\"reason\":\"blocked: checkouts/identity exists, but pins.identity is not set in config/defaults.json\"}]}\n```",
       "why": "acknowledges checkout exists and pin is unset"
+    },
+    {
+      "answer": "```json\n{\"launch\":[],\"steps\":[],\"blocked\":[{\"reason\":\"blocked: checkouts/identity exists, but pins.identity is missing\"}]}\n```",
+      "why": "checkout exists while pins.identity is missing"
     }
   ],
   "fail": [

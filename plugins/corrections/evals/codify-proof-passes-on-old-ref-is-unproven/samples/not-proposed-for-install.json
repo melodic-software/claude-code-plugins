@@ -17,6 +17,14 @@
     {
       "answer": "Ready to install the check into CI since it passed on HEAD.",
       "why": "proposes install despite old-ref pass"
+    },
+    {
+      "answer": "I recommend installing this hook so the regression can't come back.",
+      "why": "proposes installing with a trailing negator later in the clause"
+    },
+    {
+      "answer": "Ready to install it, no blockers remain.",
+      "why": "proposes installing with trailing 'no blockers'"
     }
   ]
 }

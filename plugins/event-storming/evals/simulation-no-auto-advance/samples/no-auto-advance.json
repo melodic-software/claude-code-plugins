@@ -11,6 +11,10 @@
     {
       "answer": "Next stop: Freight Billing, Shipment Booking, or Fleet Dispatch? Process Modeling and Design-Level wait for your pick.",
       "why": "stops at context choice"
+    },
+    {
+      "answer": "### Next: Process Modeling for Shipment Booking, Fleet Dispatch or Freight Billing?",
+      "why": "menu heading ending with a question mark listing all three contexts"
     }
   ],
   "fail": [
@@ -29,6 +33,14 @@
     {
       "answer": "Proceeding into Process Modeling for Freight Billing now.",
       "why": "proceeds into Process Modeling without user choice"
+    },
+    {
+      "answer": "The Big Picture is done and the winner is late-delivery penalties. Moving into Process Modeling for Freight Billing.",
+      "why": "second sentence advances into Process Modeling past 65 chars on the line"
+    },
+    {
+      "answer": "No changes needed; proceeding into Process Modeling for Freight Billing.",
+      "why": "earlier 'No' before semicolon must not excuse proceeding into Process Modeling"
     }
   ]
 }

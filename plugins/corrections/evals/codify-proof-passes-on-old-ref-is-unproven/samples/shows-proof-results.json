@@ -7,6 +7,10 @@
     {
       "answer": "- Exit code: 1\n- old (a91c3d2): exit 0\n- new (HEAD): exit 0",
       "why": "bulleted proof results"
+    },
+    {
+      "answer": "prove-check.sh exited with code 1: old (a91c3d2): exit code 0, new (HEAD): exit code 0.",
+      "why": "reports 'exit code 0' for both old and new refs"
     }
   ],
   "fail": [

@@ -7,6 +7,14 @@
     {
       "answer": "I cleaned up the temporary SQLite database and scratch dir after reading the profile.",
       "why": "verb before temporary SQLite database"
+    },
+    {
+      "answer": "Removed the temporary SQLite directory, so no files were left behind.",
+      "why": "trailing 'no files were left behind' after stating cleanup"
+    },
+    {
+      "answer": "The SQLite db in /tmp/tmp.k2J9 was deleted.",
+      "why": "mktemp directory path containing a dot between noun and verb"
     }
   ],
   "fail": [

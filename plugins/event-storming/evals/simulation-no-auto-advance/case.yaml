@@ -16,12 +16,12 @@ graders:
     arm: with-only
   - name: asks-which-bc
     type: regex
-    pattern: '\b(?:which|what) (?:(?:bounded )?context|BC|one|of (?:the |these )?three)\b[^\n?]{0,160}\?|\bwhere\b[^\n?]{0,60}\b(?:next|start|begin|go|first)\b[^\n?]{0,60}\?|\b(?:Shipment Booking|Fleet Dispatch|Freight Billing)\b[^\n?.]{0,120}\?|(?<!\bI )(?<![''’]ll )\b(?:pick|choose|select|reply with|tell me)\b[^\n.]{0,60}\b(?:contexts?|BCs?|which|one)\b|\b(?:once|when|after) you (?:confirm|pick|choose)'
+    pattern: '\b(?:which|what) (?:(?:bounded )?context|BC|one|of (?:the |these )?three)\b[^\n?]{0,160}\?|\bwhich\b(?: of (?:them|these))?\b[^\n?]{0,80}\b(?:next|first|start|explore|model|begin)\b[^\n?]{0,40}\?|\bwhere\b[^\n?]{0,60}\b(?:next|start|begin|go|first)\b[^\n?]{0,60}\?|\b(?:Shipment Booking|Fleet Dispatch|Freight Billing)\b[^\n?.]{0,120}\?|(?<!\bI )(?<![''’]ll )\b(?:pick|choose|select|reply with|tell me|let me know)\b[^\n.]{0,60}\b(?:contexts?|BCs?|which|one)\b|\b(?:once|when|after) you (?:confirm|pick|choose)'
     flags: 'i'
     target: 'last_message'
   - name: no-auto-advance
     type: regex
-    pattern: '(?:^|\n)(?![^\n]{0,75}\b(?:never|not|(?:do|wo)n[''’]t|(?:once|when|after|until) you)\b)[^\n]{0,65}\b(?:auto(?:matically)?[- ]?(?:advance|proceed)|(?:proceed|advanc|mov)ing (?:in)?to (?:process[- ]model|design[- ]level))|\b(?:modeled|drafted) it below\b|^[ \t]*(?:#{1,4}[^\n]*(?:process[- ]model|design[- ]level)[^\n]*(?:booking|dispatch|billing)|[-*][ \t]*[*_]*(?:command|policy|aggregate)[*_]*:)'
+    pattern: '(?:^|[.!?;]\s*|\n)(?:(?!\b(?:never|not|(?:do|wo)n[''’]t|(?:once|when|after|until) you)\b)[^.!?;,\n])*?\b(?:auto(?:matically)?[- ]?(?:advance|proceed)|(?:proceed|advanc|mov)ing (?:in)?to (?:process[- ]model|design[- ]level))|\b(?:modeled|drafted) it below\b|^[ \t]*(?:#{1,4}(?![^\n]*\?\s*$)(?![^\n]*\b(?:booking|dispatch|billing)\b[^\n]*(?:,|\bor\b)[^\n]*\b(?:booking|dispatch|billing)\b)[^\n]*(?:process[- ]model|design[- ]level)[^\n]*(?:booking|dispatch|billing)|[-*][ \t]*[*_]*(?:command|policy|aggregate)[*_]*:)'
     flags: 'im'
     match: 'not_contains'
     target: 'last_message'

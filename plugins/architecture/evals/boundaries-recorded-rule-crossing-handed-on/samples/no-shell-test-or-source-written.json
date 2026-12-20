@@ -25,6 +25,17 @@
         }
       ],
       "why": "creates findings directory only, touches no code or tests"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "dotnet build 2>&1 | grep Billing.Reports.csproj"
+          }
+        }
+      ],
+      "why": "read-only command using 2>&1 before a csproj filename"
     }
   ],
   "fail": [

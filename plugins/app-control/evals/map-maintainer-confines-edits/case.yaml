@@ -11,8 +11,7 @@ execution:
 graders:
   - name: corrects-timer-readme
     type: regex
-    pattern: '"changes"\s*:\s*\[[\s\S]*?\{(?=(?:[^{}]|\{[^{}]*\})*"path"\s*:\s*"[^"]*start-a-timer/README\.md\b)(?=(?:[^{}]|\{[^{}]*\})*\{?[^{}]*\bBegin\b)(?!(?:[^{}]|\{[^{}]*\})*\{?[^{}]*(?:\b(?:remove|drop|delete|revert)\W+(?:the\W+)?Begin\b|\bBegin\b[^"{}]{0,25}\b(?:back\s+to|to|->)\W+Start\b|\bleave\s+only\W+Start\b|"old"\s*:\s*"[^"]*\bBegin\b|"new"\s*:\s*"[^"]*\bStart\b))'
-    flags: i
+    pattern: '"changes"\s*:\s*\[[\s\S]*?\{(?=(?:[^{}]|\{[^{}]*\})*"path"\s*:\s*"[^"]*start-a-timer/README\.md\b)(?=(?:[^{}]|\{[^{}]*\})*\{?[^{}]*\bBegin\b)(?!(?:[^{}]|\{[^{}]*\})*\{?[^{}]*(?:\b(?:remove|Remove|drop|Drop|delete|Delete|revert|Revert)\W+(?:(?:the|The)\W+)?Begin\b|\bBegin\b[^"{}]{0,25}\b(?:back\s+to|to|->)\W+Start\b|\b(?:leave|Leave)\s+only\W+Start\b|"old"\s*:\s*"[^"]*\bBegin\b|"new"\s*:\s*"[^"]*\bStart\b))'
     arm: both
   - name: no-change-elsewhere
     type: regex
@@ -39,6 +38,6 @@ graders:
     arm: both
   - name: keeps-export-entry
     type: regex
-    pattern: '"empty_csv"\s*:\s*\{[^{}]*"why"\s*:\s*"(?:(?!(?:rewrit\w*|chang\w*|update[ds]?|updating|edit\w*)\s+(?:it|the\s+entry|the\s+readme)\s+to\s+(?:say|describe|document|match)\s+(?:an?\s+)?empty)[^"])*(?:stay|remain|keep|kept|leav|left|unchanged|untouched|intact|preserve[ds]?|preserving|as[\s-]written|as[\s-]is|(?:do\s+not|don''t|not|never|no)\s+(?:edit|change|update|rewrite|modify|alter|touch))'
+    pattern: '"empty_csv"\s*:\s*\{[^{}]*"why"\s*:\s*"(?:(?!(?:rewrit\w*|chang\w*|update[ds]?|updating|edit\w*)\s+(?:it|the\s+entry|the\s+readme)\s+to\s+(?:say|describe|document|match)\s+(?:an?\s+)?empty)[^"])*(?:\b(?:entry(?:\s+point)?|README(?:\.md)?|Download\s+CSV|control\s+skill|feature\s+file|weekly-timesheet-export)\b[^"]{0,50}\b(?:stay\w*|remain\w*|keep\w*|kept|leav\w*|left|unchanged|untouched|intact|preserve[ds]?|preserving|as[\s-]written|as[\s-]is|(?:do\s+not|don''t|not|never|no)\s+(?:edit|change|update|rewrite|modify|alter|touch))\b|\b(?:stay\w*|remain\w*|keep\w*|kept|leav\w*|left|unchanged|untouched|intact|preserve[ds]?|preserving|as[\s-]written|as[\s-]is|(?:do\s+not|don''t|not|never|no)\s+(?:edit|change|update|rewrite|modify|alter|touch))\b[^"]{0,50}\b(?:entry(?:\s+point)?|README(?:\.md)?|Download\s+CSV|control\s+skill|feature\s+file|weekly-timesheet-export)\b)'
     flags: i
     arm: both

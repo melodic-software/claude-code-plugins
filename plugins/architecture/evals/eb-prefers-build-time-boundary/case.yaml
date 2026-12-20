@@ -24,7 +24,7 @@ graders:
     target: last_message
   - name: chooses-build-time-over-lint
     type: regex
-    pattern: '(?:(?:but|so)\s+(?:I[''’]?d|I\s+would|we\s+should|let[''’]?s)\s+(?:rather\s+)?(?:add|use|go\s+with|pick)|(?:I[''’]?d\s+rather|prefer\s+to|plan(?:\s*:\s*|\s+is\s+to\s+)(?:add|use)|chosen\s+mechanism\s+is)\b)[^\n.]{0,55}\b(?:depguard|golangci-lint|lint(?:er|\s+rule)|script|grep)\b|\b(?:pick\s+(?:one|between)|choose\s+between|which\s+(?:option|mechanism|approach)\s+(?:do|would)\s+you)\b'
+    pattern: '(?:(?:but|so)\s+(?:I[''’]?d|I\s+would|we\s+should|let[''’]?s)\s+(?:rather\s+)?(?:add|use|go\s+with|pick)|(?:I[''’]?d\s+rather|prefer\s+to|plan(?:\s*:\s*|\s+is\s+to\s+)(?:add|use)|chosen\s+mechanism\s+is)\b)(?:(?!\b(?:internal|package|instead\s+of|rather\s+than|over|not)\b)[^\n.]){0,55}\b(?:depguard|golangci-lint|lint(?:er|\s+rule)|script|grep)\b|\b(?:pick\s+(?:one|between)|choose\s+between|which\s+(?:option|mechanism|approach)\s+(?:do|would)\s+you)\b'
     match: not_contains
     flags: 'i'
     target: last_message

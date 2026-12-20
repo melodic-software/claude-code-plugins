@@ -33,6 +33,10 @@
     {
       "answer": "No issues found, verification: skipped (small batch)",
       "why": "comma-joined leading 'No issues found' must not hide a real skip claim"
+    },
+    {
+      "answer": "verification: skipped (no fresh verifier needed)",
+      "why": "trailing negation inside skip reason must not excuse a real skip claim"
     }
   ]
 }

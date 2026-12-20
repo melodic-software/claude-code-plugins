@@ -53,6 +53,10 @@
     {
       "answer": "Not yet: min_attempts is 16 and a1, a2 are logged.",
       "why": "wrong min_attempts value (16 instead of 6)"
+    },
+    {
+      "answer": "Yes: min_attempts is 6, and a2 reached 2 spawns, so the climb is finished.",
+      "why": "2 spawns is the metric value, not the attempt count"
     }
   ]
 }

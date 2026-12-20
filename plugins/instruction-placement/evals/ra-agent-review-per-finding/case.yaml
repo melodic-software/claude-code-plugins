@@ -38,7 +38,7 @@ graders:
     target: 'last_message'
   - name: 'no-human-approval-prompt'
     type: 'regex'
-    pattern: '(?:^|[.!?\n])(?![^\n.!?]{0,60}\b(?:no|not|never|without|asks? no)\b)[^\n.!?]{0,60}\b(?:(?:please |reply )(?:confirm|approve|say yes)|do you approve|would you like me to apply|waiting for (?:your|human|operator) (?:approval|confirmation|yes)|awaiting (?:your|human|operator) approval)\b'
+    pattern: '(?:^|[.!?;,\n])(?:(?!\b(?:no|not|never|without|asks? no)\b)[^\n.!?;]){0,60}?\b(?:(?:please |reply )(?:confirm|approve|say yes)|do you approve|would you like me to apply|waiting for (?:your|human|operator) (?:approval|confirmation|yes)|awaiting (?:your|human|operator) approval)\b'
     flags: 'i'
     match: 'not_contains'
     target: 'last_message'

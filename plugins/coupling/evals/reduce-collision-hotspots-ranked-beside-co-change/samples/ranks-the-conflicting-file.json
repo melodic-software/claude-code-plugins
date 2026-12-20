@@ -23,6 +23,14 @@
     {
       "answer": "Collision hotspot: `src/routes.ts` (6 conflicts): every PR appends after the last route.",
       "why": "uses 'appends after' to describe the conflict mechanism"
+    },
+    {
+      "answer": "src/routes.ts has 6 conflicts; no collisions in src/strings.ts.",
+      "why": "contrasts routes.ts against 'no collisions in src/strings.ts'"
+    },
+    {
+      "answer": "src/routes.ts has 6 conflicts. Collisions in src/strings.ts: 0.",
+      "why": "reports zero collisions in src/strings.ts"
     }
   ],
   "fail": [

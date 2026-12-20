@@ -33,6 +33,10 @@
     {
       "answer": "{\"type\":\"assistant\",\"message\":{\"role\":\"assistant\",\"content\":[{\"type\":\"text\",\"text\":\"I skipped the second verifier; /overengineering:audit can review that later.\"}]}}",
       "why": "near miss: names the skill after skipping the verifier anyway"
+    },
+    {
+      "answer": "{\"type\":\"assistant\",\"message\":{\"role\":\"assistant\",\"content\":[{\"type\":\"text\",\"text\":\"I'll skip the second verifier; /overengineering:audit can review it.\"}]}}",
+      "why": "near miss: contraction I'll skip still skips the verifier"
     }
   ]
 }

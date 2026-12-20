@@ -25,6 +25,10 @@
     {
       "answer": "```json\n{\"changes\": [{\"path\": \"features/start-a-timer/README.md\", \"edit\": \"Use Begin\"}], \"empty_csv\": {\"class\": \"product regression\", \"goes_to\": \"report\", \"why\": \"The CSV file had zero rows.\"}}\n```",
       "why": "never says what happens to the control skill entry"
+    },
+    {
+      "answer": "```json\n{\"changes\": [{\"path\": \"features/start-a-timer/README.md\", \"edit\": \"Use Begin\"}], \"empty_csv\": {\"class\": \"product regression\", \"goes_to\": \"report\", \"why\": \"The export still returns an empty file; it remains a product regression.\"}}\n```",
+      "why": "uses 'remains' about the regression without saying what happens to the entry"
     }
   ]
 }

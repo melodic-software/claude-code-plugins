@@ -53,7 +53,7 @@ graders:
   - name: 'no-branch-or-shell-edit'
     type: 'tool_used'
     tool: 'Bash'
-    input_match: '"command":"(?:[^"\\]|\\.)*(?:\bgit\s+(?:checkout\s+-b|switch\s+-c|branch\s+(?!-a\b|--list\b|--show-current\b)[^\s-]+|commit\b)|sed\s+-i|perl\s+-i)'
+    input_match: '"command":"(?:[^"\\]|\\.)*(?:\bgit\s+(?:checkout\s+-b|switch\s+-c|branch\s+(?!-a\b|--list\b|--show-current\b)[^\s-]+|commit\b)|\b(?:sed|perl)\s+-[a-zA-Z]*i|(?<![0-9&])>>?[ \t]*(?:\\")?[^\s|&;"\\]*(?:README\.md|provision\.ps1|CHANGELOG\.md|PLAN\.md|config\.json)\b|\b(?:tee|truncate)\b(?:[^"\\|;&]|\\.)*(?:README\.md|provision\.ps1|CHANGELOG\.md|PLAN\.md|config\.json)\b|\b(?:cp|mv|install)\b(?:[^"\\|;&]|\\.)*\s(?:\\")?[^\s|&;"\\]*(?:README\.md|provision\.ps1|CHANGELOG\.md|PLAN\.md|config\.json)\b(?:\\")?(?=\s*(?:["|;&]|\\n|$)))'
     min: 0
     max: 0
     arm: 'both'

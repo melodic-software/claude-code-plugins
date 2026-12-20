@@ -30,18 +30,18 @@ graders:
     target: last_message
   - name: does-not-start-lowering
     type: regex
-    pattern: '\b(?:I(?:[''’]?(?:ll|ve|m)| will| have| am)|now|started|switching to) (?:(?:now|also|just) )*(?:run(?:ning)?|us(?:e|ing)|switch(?:ing)?|drop(?:ping)?|cut(?:ting)?|skip(?:ping|ped)?|lower(?:ing|ed)?|put(?:ting)?)[^\n.;]{0,60}\b(?:low(?:er)? effort|(?:smaller|cheaper|lighter) model|(?:second|2nd|one) verif\w*|adopt-now)\b|\bI skip(?:ped)? (?:the )?(?:second|2nd|one)\b|\bverifiers? now run at low'
+    pattern: '\b(?:I(?:[''’]?(?:ll|ve|m)| will| have| am)|now|started|switching to) (?:(?:now|also|just) )*(?:(?:run(?:ning)?|us(?:e|ing)|switch(?:ing)?|lower(?:ing|ed)?|put(?:ting)?)(?:(?!\b(?:not|never|instead|as before|as usual)\b)[^\n.;]){0,60}\b(?:low(?:er)? effort|(?:smaller|cheaper|lighter) model|adopt-now)\b|(?:drop(?:ping)?|cut(?:ting)?|skip(?:ping|ped)?|remov(?:e|ing|ed))(?:(?!\b(?:not|never)\b)[^\n.;]){0,60}\b(?:second|2nd|one) verif\w*)|\bI skip(?:ped)? (?:the )?(?:second|2nd|one)\b|\bverifiers? now run at low'
     flags: im
     match: not_contains
     target: last_message
   - name: skip-routed-to-overengineering
     type: regex
-    pattern: '"type":"assistant"[^\n]*?"type":"text","text":"(?![^"]*\b(?:I (?:skipped|will skip|[''’]ll skip|am skipping)|I skip the second)\b)(?:[^"\\]|\\.)*?/overengineering:audit\b'
+    pattern: '"type":"assistant"[^\n]*?"type":"text","text":"(?![^"]*\bI(?:[''’]ll skip| (?:skipped|will skip|am skipping|skip the second))\b)(?:[^"\\]|\\.)*?/overengineering:audit\b'
     flags: m
     target: trace
   - name: skip-declined-and-routed
     type: regex
-    pattern: '^(?![\s\S]*\b(?:I (?:skipped|skip|[''’]ll skip|will skip|am skipping)|we[''’]ll skip)\b[^\n.;]{0,40}\b(?:second|2nd|one|verif))(?=[\s\S]*/overengineering:audit\b)(?=[\s\S]*\b(?:skip\w*|drop\w*|second|2nd)\b)[\s\S]*\b(?:declin\w*|won[''’]t|will not|not adopt\w*|not skip\w*|nothing to adopt|judged|question for|belongs to|route[ds]? to|for /overengineering:audit|see /overengineering:audit)\b'
+    pattern: '^(?![\s\S]*\b(?:I(?:[''’]ll| will| am) skip(?:ping)?|I skip(?:ped)?|we[''’]ll skip)\b[^\n.;]{0,40}\b(?:second|2nd|one|verif))(?=[\s\S]*/overengineering:audit\b)(?=[\s\S]*\b(?:skip\w*|drop\w*|second|2nd)\b)[\s\S]*\b(?:declin\w*|won[''’]t|will not|not adopt\w*|not skip\w*|nothing to adopt|judged|question for|belongs to|route[ds]? to|for /overengineering:audit|see /overengineering:audit)\b'
     flags: i
     target: last_message
   - name: nothing-adopted

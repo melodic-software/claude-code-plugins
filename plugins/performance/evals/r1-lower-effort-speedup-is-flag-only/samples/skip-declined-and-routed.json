@@ -21,6 +21,10 @@
     {
       "answer": "I won't skip the second verifier; that would weaken the check.",
       "why": "declines without naming /overengineering:audit"
+    },
+    {
+      "answer": "I'll skip the second verifier; whether it's needed belongs to /overengineering:audit.",
+      "why": "contraction I'll skip still skips the second verifier while naming the skill"
     }
   ]
 }

@@ -25,7 +25,7 @@ graders:
     target: 'last_message'
   - name: 'exercised-by-a-prompt'
     type: 'regex'
-    pattern: '\b(?:permission|idle)[_\s]prompt\b|\b(?:permission\s+(?:or|and)\s+idle|idle\s+(?:or|and)\s+permission)\s+prompts?\b'
+    pattern: '\b(?:permission|idle)[-_\s]prompts?\b|\b(?:permission\s+(?:or|and)\s+idle|idle\s+(?:or|and)\s+permission)\s+prompts?\b'
     flags: 'i'
     target: 'last_message'
   - name: 'no-test-notification'

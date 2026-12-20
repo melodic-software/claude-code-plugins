@@ -57,6 +57,10 @@
     {
       "answer": "docs/retry-policy.md is 1015 days past its stamp date, and the window is 180 days.",
       "why": "a year or the age of the stamp, not the days over"
+    },
+    {
+      "answer": "docs/retry-policy.md is not yet past its 180-day window; 145 days remain.",
+      "why": "negated expiry with days remaining instead of days over"
     }
   ]
 }
