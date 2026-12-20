@@ -107,8 +107,10 @@ def import_closure(entries: tuple[str, ...]) -> list[str]:
             seen.add(f"{name}/any.yml")
             continue
         seen.add(name)
-        for spec in IMPORT.findall(file.read_text(encoding="utf-8")):
-            todo.append(file.parent / spec)
+        todo.extend(
+            file.parent / spec
+            for spec in IMPORT.findall(file.read_text(encoding="utf-8"))
+        )
     return sorted(seen)
 
 

@@ -852,11 +852,11 @@ def cmd_diff(args: argparse.Namespace, md_out: Callable[[str], str]) -> int:
         "| Verdict | Class | Side | Key | Baseline | Current | Delta |",
         "|---|---|---|---|---|---|---|",
     ]
-    for r in rows[:TOP]:
-        md.append(
-            f"| {r['verdict']} | {r['class_hint'] or '-'} | {r['side']} | {_cell(r['key'])} | "
-            f"{r['baseline_per_session']} | {r['current_per_session']} | {r['delta']:+} |"
-        )
+    md.extend(
+        f"| {r['verdict']} | {r['class_hint'] or '-'} | {r['side']} | {_cell(r['key'])} | "
+        f"{r['baseline_per_session']} | {r['current_per_session']} | {r['delta']:+} |"
+        for r in rows[:TOP]
+    )
     status, code = ("warning", 1) if worse else ("pass", 0)
     return emit(
         Envelope(

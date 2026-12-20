@@ -857,8 +857,10 @@ def plan_moves(root: Path) -> list[tuple[Path, Path]]:
         for dirname, name_re in layout:
             if name_re.match(src.name) and src.parent != root / dirname:
                 moves.append((src, root / dirname / src.name))
-                for sidecar in _sidecars(src):
-                    moves.append((sidecar, root / dirname / sidecar.name))
+                moves.extend(
+                    (sidecar, root / dirname / sidecar.name)
+                    for sidecar in _sidecars(src)
+                )
     return moves
 
 

@@ -595,19 +595,19 @@ def join(
     for language in sorted(languages):
         files = languages[language]
         if language == "other":
-            for measure in ("coverage", "crap"):
-                run.append(
-                    {
-                        "language": language,
-                        "measure": measure,
-                        "collector": None,
-                        "status": "not-applicable",
-                        "reason": (
-                            "files outside every language; no coverage "
-                            "artifact format measures them"
-                        ),
-                    }
-                )
+            run.extend(
+                {
+                    "language": language,
+                    "measure": measure,
+                    "collector": None,
+                    "status": "not-applicable",
+                    "reason": (
+                        "files outside every language; no coverage "
+                        "artifact format measures them"
+                    ),
+                }
+                for measure in ("coverage", "crap")
+            )
             continue
         matched = [path for path in files if path in merged]
         missing = sorted(path for path in files if path not in merged)
@@ -709,19 +709,19 @@ def join(
             }
         )
     if not run:
-        for measure in ("coverage", "crap"):
-            run.append(
-                {
-                    "language": "*",
-                    "measure": measure,
-                    "collector": None,
-                    "status": "unavailable",
-                    "reason": (
-                        "no file in scope carried a measurable row; "
-                        f"coverage artifacts searched: {where}"
-                    ),
-                }
-            )
+        run.extend(
+            {
+                "language": "*",
+                "measure": measure,
+                "collector": None,
+                "status": "unavailable",
+                "reason": (
+                    "no file in scope carried a measurable row; "
+                    f"coverage artifacts searched: {where}"
+                ),
+            }
+            for measure in ("coverage", "crap")
+        )
     return {"measures": measures, "run": run}
 
 
