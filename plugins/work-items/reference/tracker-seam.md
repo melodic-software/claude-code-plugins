@@ -51,7 +51,7 @@ third, the provider **binding**, is discharged differently: a missing binding bl
 routes rather than halting unconditionally.
 
 - **`jq`** (`command -v jq`). The actions' snippets parse with it unconditionally. Missing: stop
-  and surface the install remediation, the per-platform install at <https://jqlang.org/download/>. Never improvise a parse.
+  and surface the install remediation, the per-platform install at <https://jqlang.org/download/>, rather than improvising a parse.
 - **The seam script**, `"$TRACKER"` above. The plugin bundles it, so it resolves at the plugin-dir
   path by default; if it resolves at **neither** the plugin path nor the project-root fallback, the
   plugin install is incomplete: stop and surface that the plugin must be reinstalled or repaired,
@@ -100,7 +100,7 @@ skill core stays provider-portable and inlines no provider commands.
 A snippet's `<project root>` is `$CLAUDE_PROJECT_DIR` when it is set, else the repository root.
 Resolve it in its own Bash calls before the snippet runs: `printenv CLAUDE_PROJECT_DIR`, and when
 that prints nothing, `git rev-parse --show-toplevel`. Spell the printed path out literally in the
-snippet. Never embed `$(git rev-parse --show-toplevel)` in another command, so a worktree-isolated
+snippet rather than embedding `$(git rev-parse --show-toplevel)` in another command, so a worktree-isolated
 session can run the snippet as written.
 
 - **Pointer**: [Worktrees, "How Claude Code enforces isolation"](https://code.claude.com/docs/en/worktrees#how-claude-code-enforces-isolation); probe [#6929](https://github.com/melodic-software/claude-code-plugins/issues/6929).
@@ -146,7 +146,7 @@ Coordination claims are race-safe at the seam (assignee + lease comment; `${CLAU
 
 ## Default = fix, not file
 
-Do not reflexively suggest `/work-items:track add` or `/work-items:scan-todos` for small / medium drift
+Handle small / medium drift in place rather than reflexively suggesting `/work-items:track add` or `/work-items:scan-todos` for drift
 discovered while working. Boy Scout scope (cosmetic, stale counts, broken links, single-line
 corrections, one-paragraph clarifications) and other small or medium fixes are made, not filed.
 <!-- contract-restatement-begin: D4.6-unrelated-fix-placement -->
@@ -198,7 +198,7 @@ the binding the seam resolves (the `tracker` mapping of `<home>/work-items.yaml`
 file or absent entry falls back to the documented default silently (setup omits default entries on
 purpose). A role value is read with leading and trailing whitespace removed and its letter case
 kept. Keep those resolved strings for that invocation and
-use them in every adapter query and core-side label comparison. Never put a default literal such as
+use them in every adapter query and core-side label comparison rather than putting a default literal such as
 `recurring` into a provider query after the role has been remapped. A present binding with invalid
 JSON, a non-string role value, or an empty, whitespace-only or control-character role value, or one that is `.`, `..`
 or contains a comma or a double quote, is a configuration error: stop and report it
@@ -349,7 +349,7 @@ operations reference. For GitHub, that is
 
 - **Claim concurrency is the seam's job.** Claiming is race-safe at the seam (assignee + lease
   comment, same-identity aware), per `${CLAUDE_PLUGIN_ROOT}/tools/work-item-tracker/CONTRACT.md` "Lease protocol". Reclaim
-  runs idempotently at session start (`work` / `track start`). Do not hand-roll a label-based hold
+  runs idempotently at session start (`work` / `track start`) instead of hand-rolling a label-based hold
   protocol.
 - **Recurring schedule is in `.github/`, not the skill directory.** The schedule file is
   `.github/recurring-schedule.json`. It's version-controlled and shared. The consuming repo's

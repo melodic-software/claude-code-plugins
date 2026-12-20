@@ -148,7 +148,7 @@ copy of the ladder; every other file points here.
 
 0. **A concurrency refusal is not a death.** A spawn the harness
    refuses for the concurrent subagent limit is a full session, not a lost
-   agent. Do not re-dispatch at once. If
+   agent; wait before re-dispatching. If
    this run has agents of its own running, wait for one to return. If it has
    none, do phase work that needs no agent, or wait a few minutes with a
    Monitor wait, never a foreground `sleep`: a foreground sleep holds the

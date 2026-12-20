@@ -253,7 +253,7 @@ if [[ "$OUT" == INFO*absent* ]]; then ok '--check reports the file absent'; else
 mkdir -p "$repo/docs/conventions"
 printf 'compress_articles: keep\n' >"$repo/$REL"
 run "$repo" --check
-expect '--check on a valid file exits 0 and prints the value' test "$CODE" -eq 0 -a "$(grep -v '^INFO .*no provenance recorded' <<<"$OUT")" = $'PASS compress_articles: keep\nPASS compress_revert_below_pct: (unset)\nPASS verification: (unset)\nPASS verification_skills: (unset)'
+expect '--check on a valid file exits 0 and prints the value' test "$CODE" -eq 0 -a "$(grep -v '^INFO .*no provenance recorded' <<<"$OUT")" = $'PASS compress_articles: keep\nPASS compress_revert_below_pct: (unset)\nPASS verification: (unset)\nPASS verification_skills: (unset)\nPASS exclude_paths: (unset)'
 expect '--check on a file with no record prints one INFO line' test "$(grep -c '^INFO .*no provenance recorded' <<<"$OUT")" -eq 1
 expect '--check writes nothing' test "$(cat "$repo/$REL")" = 'compress_articles: keep'
 
@@ -277,6 +277,22 @@ default_ok=0
 [[ "$CODE" -eq 0 && "$(grep -c '^  compress_articles: default$' "$repo/docs/conventions/docs-hygiene.yaml")" -eq 1 ]] && default_ok=1
 expect 'the file records written_against and a chosen entry' test "$record_ok" -eq 1
 expect '--default records a default entry' test "$default_ok" -eq 1
+
+# Schema validation for exclude_paths
+repo="$(repo_new)"
+mkdir -p "$repo/docs/conventions"
+printf 'exclude_paths:\n  - "vendor/**"\n  - "**/*.generated.md"\n' >"$repo/$REL"
+run "$repo" --check
+expect '--check accepts a valid block list for exclude_paths' test "$CODE" -eq 0
+if [[ "$OUT" == *"PASS exclude_paths: 0=vendor/**, 1=**/*.generated.md"* ]]; then ok '--check reports exclude_paths entries'; else bad "--check reports exclude_paths entries (got: $OUT)"; fi
+
+printf 'exclude_paths: []\n' >"$repo/$REL"
+run "$repo" --check
+expect '--check accepts an empty list for exclude_paths' test "$CODE" -eq 0
+
+check_case 'a scalar exclude_paths' $'exclude_paths: "vendor/**"\n' 'WARN exclude_paths: dropped from docs/conventions/docs-hygiene.yaml; resolves to its default, [], not to userConfig'
+check_case 'an empty string item in exclude_paths' $'exclude_paths:\n  - ""\n' 'WARN exclude_paths: dropped from docs/conventions/docs-hygiene.yaml; resolves to its default, [], not to userConfig'
+check_case 'a non-string item in exclude_paths' $'exclude_paths:\n  - 123\n' 'WARN exclude_paths: dropped from docs/conventions/docs-hygiene.yaml; resolves to its default, [], not to userConfig'
 
 if ((fails)); then
   printf '%d failure(s)\n' "$fails" >&2

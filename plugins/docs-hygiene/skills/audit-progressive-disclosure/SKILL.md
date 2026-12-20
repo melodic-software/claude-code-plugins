@@ -110,8 +110,7 @@ sibling divergences it owns.
   community-sourced signals as such and keep them advisory.
 - **Small-corpus guard.** Never flag a file for not using progressive disclosure when its content
   fits comfortably at its tier.
-- **Skip surfaces.** `CHANGELOG.md`, `evals/fixtures/`, `vendor/` trees, YAML frontmatter, and
-  fenced code blocks are never findings surfaces.
+- **Skip surfaces.** `CHANGELOG.md`, `evals/fixtures/`, `vendor/` trees, YAML frontmatter, fenced code blocks, and paths matching `exclude_paths` in the repository's `docs-hygiene.yaml` ([`reference/config.md`](../../reference/config.md)) are never findings surfaces.
 - **Ownership check.** Before proposing any treatment, grep the repo for the target path near
   `synced|sync-managed|vendored|generated|upstream`, and check `docs/adr/` and `docs/decisions/`
   for a decision recording the file's tier or owner. Search beyond the targets: the ownership

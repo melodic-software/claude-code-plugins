@@ -129,7 +129,7 @@ SSOT: `context/synthesis-contract.md`. JSON checklist: `watching/frame-triage-ch
 
 **Pre-promotion:** Vision pass assigns semantic filename + gap note; read the actual PNG, since the cell index can mislabel.
 
-**Post-promotion:** Review every `frames/*.png`. **Delete** failures. Do not relocate junk under `key-frames/frames/`.
+**Post-promotion:** Review every `frames/*.png` and **delete** failures rather than relocating junk under `key-frames/frames/`.
 
 ## Vision triage verdicts
 
@@ -137,7 +137,7 @@ Per cell in contact sheet (`frame-triage-checklist.json` `verdicts`):
 
 `keep-detail` | `promote-key-frame` | `duplicate` | `blur` | `talking-head-only` | `skip`
 
-**JSON SSOT:** the triage writes `key-frames/triage/batches/sheet_NNN.json`; merge to `key-frames/triage/manifest.json`; render `key-frames/frame-triage-log.md` via `render-triage-log.js`. Do not treat markdown-only triage as complete.
+**JSON SSOT:** require the full JSON pipeline (`key-frames/triage/batches/sheet_NNN.json` → `key-frames/triage/manifest.json` → `key-frames/frame-triage-log.md` via `render-triage-log.js`) rather than treating markdown-only triage as complete.
 
 **Promotion SSOT:** `key-frames/promotion-decisions.json` → `vision-gated-promote.js` → `promotion-map.json`. **Triage SSOT:** `key-frames/triage/batches/sheet_NNN.json` → `merge-triage-json.js` → `render-triage-log.js`. No signal-derived or bulk-promote shortcuts. Verify scripts enforce agentic triage and vision-gated promotion.
 
@@ -146,7 +146,7 @@ Per cell in contact sheet (`frame-triage-checklist.json` `verdicts`):
 When `watch.json` / `selection.json` sets `highVolume: true`:
 
 - Pass 1: **a vision verdict for every contact sheet** (no band-sampling shortcut)
-- Do not truncate frames in temp session
+- Retain all extracted frames in the temp session until triage completes
 - Sheet triage ratio floor is 75% for long conferences. Partial triage fails the verify script
 
 ## Synthesis artifacts (phase 8)

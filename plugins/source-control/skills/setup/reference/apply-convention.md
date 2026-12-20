@@ -195,7 +195,7 @@ With no argument in an interactive session, run the interview:
      `Conventional Commits`, or a single anchored regex (`^…$`-style, anchored at the start at
      minimum) that `/source-control:commit` and `/source-control:pull-request` can evaluate directly. If the user describes their
      convention in prose, translate it into an anchored regex yourself and confirm the translation
-     before persisting. Never write the prose. If a convention genuinely cannot be expressed as one
+     before persisting, writing the anchored regex rather than the prose. If a convention genuinely cannot be expressed as one
      regex, express the alternatives as alternation inside one anchored regex
      (`^(?:feat|fix): .+|^[A-Z]+-\d+: .+`), or fall back to the Conventional Commits default; do not
      persist a free-text `subject_pattern`, and never persist a list. `subject_pattern` is exactly
@@ -308,7 +308,7 @@ With no argument in an interactive session, run the interview:
    Both snippets below start from `<project root>`: `$CLAUDE_PROJECT_DIR` when set, else the
    repository root. Resolve it in its own Bash calls first, `printenv CLAUDE_PROJECT_DIR` and, when
    that prints nothing, `git rev-parse --show-toplevel`, and write the printed path in place of
-   `<project root>`. Never embed `$(git rev-parse --show-toplevel)` in the snippet, so a
+   `<project root>` rather than embedding `$(git rev-parse --show-toplevel)` in the snippet, so a
    worktree-isolated session can run it as written.
 
    For `layer=team`, run these as one Bash tool call so `REPO_ROOT` is set once for every command:

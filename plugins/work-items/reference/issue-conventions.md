@@ -14,7 +14,7 @@ title suffix.
 
 When folding a member into an umbrella, treat the sequence as **one atomic action**: post the
 membership comment on the item, post the matching membership comment on the umbrella issue, record
-the `blocked-by` edge, then strip the raw marker. Never stop after the item-side comment alone.
+the `blocked-by` edge, then strip the raw marker, completing the full sequence rather than stopping after the item-side comment alone.
 
 A recurring maintenance item's title is its schedule row's `title`. The title never links an item
 to its schedule row; the [recurring marker](#recurring-marker) does.
@@ -29,7 +29,7 @@ A recurring item's body carries one line, on its own, that names its schedule ro
 
 An item matches a row when it carries the resolved `recurring-maintenance` label
 ([`label-taxonomy.md`](label-taxonomy.md) "Canonical roles") **and** its body has that line with
-the row's `id`, exactly. Never match by title: a title edit cannot break the link, and a row whose
+the row's `id`, exactly, rather than matching by title: a title edit cannot break the link, and a row whose
 title is a prefix of another's cannot claim the other's item. `track add --recurring` writes the
 line; the `due`, `recheck`, `done`, `audit` and `setup` flows and `work`'s candidate discovery read
 it. The line must appear alone on its line; the same text inside a sentence is not a marker. An

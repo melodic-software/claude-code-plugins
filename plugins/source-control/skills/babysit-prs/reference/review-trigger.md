@@ -30,7 +30,7 @@ GitHub check runs and commit statuses are distinct typed records. Normalize them
 - `CheckRun`: use `status` and `conclusion`.
 - `StatusContext`: use `state`.
 
-Never discard a pending or failed `StatusContext` because a same-name `CheckRun` succeeded. In
+Preserve every pending or failed `StatusContext` even when a same-name `CheckRun` succeeded. In
 repositories wiring a comment-driven review gate, a successful CheckRun of that name usually
 means only that the gate workflow ran. The separate `<review-gate-context>` StatusContext is the
 engagement signal: `PENDING` means no qualifying reviewer activity was found after the gate's

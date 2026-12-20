@@ -298,13 +298,13 @@ conversation nor the files already read.
 
 ## High-volume advisory
 
-When `frameSelection.highVolume` is true, delegating sheet triage and detail reads to vision subagents is usually worthwhile, since their image reads would crowd the main context; decide by the rule in [Execution model: ordering](#execution-model-ordering). Do not truncate frames in temp.
+When `frameSelection.highVolume` is true, delegating sheet triage and detail reads to vision subagents is usually worthwhile, since their image reads would crowd the main context; decide by the rule in [Execution model: ordering](#execution-model-ordering), keeping all extracted frames in temp intact.
 
 **Context-cost fan-out trigger** (independent of `highVolume`). Every `keep-detail` frame Pass 2
 escalates to 1920×1080 is a full-res Read that is not reused after the vision pass. When enough of
 them would flood main context with output you won't reuse, route to a per-sheet vision subagent
 that returns only JSON (triage rows), so the main watch context stays lean. No script counts these
-reads or sets a threshold: count the escalations yourself and decide. Do not force fan-out in a
+reads or sets a threshold: count the escalations yourself and decide, leaving fan-out to agent judgment rather than forcing it in a
 script, because the agent may have context reasons to process inline.
 
 ## Phase 7: research stage

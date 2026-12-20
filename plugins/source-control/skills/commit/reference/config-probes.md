@@ -17,8 +17,8 @@ is the whole reason probe 2 exists.
 
 **A nonzero exit from probe 1 is a result, not a failure**. It answers the question, and probe 2
 resolves which answer it is. The unknown-value rule is narrower than that: only a probe that could
-not run at all (git unavailable, not a repository) yields an unknown value to carry on past. Never
-fold `present but UNTRACKED` into "unknown". They mean opposite things, and treating the untracked
+not run at all (git unavailable, not a repository) yields an unknown value to carry on past. Keep
+`present but UNTRACKED` distinct from "unknown". They mean opposite things, and treating the untracked
 case as unknown is exactly what readmits a file the resolution rules exclude.
 
 ## Why the git lines stay out of pre-compute

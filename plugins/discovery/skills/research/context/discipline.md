@@ -368,7 +368,7 @@ A claim whose primary measures a different variable, a different population, a d
 
 ## Observed failure patterns
 
-- **Synthesis tools give wrong versions.** AI-synthesis tools routinely assert wrong version numbers and hallucinate canonical conventions (a config path that "is canonical" but isn't). Always verify version-specific features empirically (`gh api repos/<owner>/<repo>/releases/latest`, an actual import/call test). Never trust secondary sources for version claims. A single direct fetch of the canonical doc falsifies this class.
+- **Synthesis tools give wrong versions.** AI-synthesis tools routinely assert wrong version numbers and hallucinate canonical conventions (a config path that "is canonical" but isn't). Always verify version-specific features empirically (`gh api repos/<owner>/<repo>/releases/latest`, an actual import/call test) rather than trusting secondary sources for version claims. A single direct fetch of the canonical doc falsifies this class.
 - **Agent consensus can be unanimously wrong.** Multiple subagents agreeing is one source, not N, because they share training priors. Verify claims empirically before shipping, especially env-var / tool-behavior claims.
 - **Two sources can both be wrong.** Two sources parroting the same incorrect information is common. Count independent primary sources, not citation count.
 - **Phases must be sequential.** Phase 2 must analyze Phase 1 results before launching. Running all phases in parallel produces redundant queries that miss the gaps Phase 1 would have revealed. Parallelism inside a phase is a different thing and is expected: see "Per-gap fan-out (Phase 2)".

@@ -44,7 +44,7 @@ structured output.
      an intent question. When `split_parent` is present, read its body before flagging `intent`:
      a detail or design reference in this issue's done-when is not open where `split_parent.body`
      states exactly one choice or definition for it; where `split_parent.body` lists options, it
-     picks none of them. Do not fold `split_parent`'s other done-when items into this issue's
+     picks none of them. Keep `split_parent`'s other done-when items out of this issue's
      size, complexity, or questions. A recorded decision in `comments` can open questions as well as settle
      them, and two of its openings are `intent`, never a choice of means:
      - A step it reserves to a person (the author runs, checks or approves something first and the

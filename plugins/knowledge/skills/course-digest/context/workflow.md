@@ -44,7 +44,7 @@ Repo → Validate → then Synthesize.
    - Download button (course files)
    - GitHub repository link
    - Course description / prerequisites
-5. Extract instructor name from **landing page** (JSON-LD `author` field or visible "Meet Your Instructor" section). Never guess. Each platform hosts multiple instructors
+5. Extract instructor name from **landing page** (JSON-LD `author` field or visible "Meet Your Instructor" section) rather than guessing; each platform hosts multiple instructors
 6. Write `course.json` with full structure
 
 **Output:** `course.json`, with metadata + complete module/lesson tree
@@ -285,7 +285,7 @@ When invoked with `/knowledge:course-digest resume <slug>`:
 
 **Bot detection constraint:** All browser-based extraction (Phase 2) must be sequential. Dometrain and
 similar platforms rate-limit and detect automated access. Navigate no faster than ~2 seconds between
-lessons. Do not parallelize DOM interactions, browser contexts, lesson navigation.
+lessons; keep DOM interactions, browser contexts, and lesson navigation strictly sequential.
 
 **What can run in parallel:**
 
