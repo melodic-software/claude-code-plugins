@@ -4,8 +4,10 @@
 
 from __future__ import annotations
 
+import copy
 import json
 import unittest
+from pathlib import Path
 from typing import Any
 
 from validity_denials import (
@@ -31,31 +33,46 @@ from validity_denials import (
 )
 
 
+# Every record a test feeds the classifiers is copied from a captured trace in
+# fixtures/run-validity/traces/ and only the fields a scenario needs are changed:
+# IF6xuu.jsonl is cut from a recorded playbooks run (Claude Code 2.1.325) whose
+# Skill call was denied, so its init, tool_use, tool_result, and result records
+# carry the envelope the real producer writes.
+TRACES = Path(__file__).resolve().parent / "fixtures" / "run-validity" / "traces"
+
+
+def _captured(name: str) -> list[dict[str, Any]]:
+    with (TRACES / name).open(encoding="utf-8") as handle:
+        return [json.loads(line) for line in handle if line.strip()]
+
+
+_RECORDED = _captured("IF6xuu.jsonl")
+_INIT, _USE, _OUT, _RESULT = (
+    next(r for r in _RECORDED if r["type"] == kind)
+    for kind in ("system", "assistant", "user", "result")
+)
+
+
 def _tool_use(use_id: str, name: str, tool_input: dict[str, Any]) -> dict[str, Any]:
-    return {
-        "type": "assistant",
-        "message": {
-            "content": [
-                {"type": "tool_use", "id": use_id, "name": name, "input": tool_input}
-            ]
-        },
-    }
+    record = copy.deepcopy(_USE)
+    block = record["message"]["content"][0]
+    assert block["type"] == "tool_use"
+    block.update(id=use_id, name=name, input=tool_input)
+    return record
 
 
 def _tool_result(use_id: str, text: str, *, is_error: bool = False) -> dict[str, Any]:
-    return {
-        "type": "user",
-        "message": {
-            "content": [
-                {
-                    "type": "tool_result",
-                    "tool_use_id": use_id,
-                    "is_error": is_error,
-                    "content": text,
-                }
-            ]
-        },
-    }
+    record = copy.deepcopy(_OUT)
+    block = record["message"]["content"][0]
+    assert block["type"] == "tool_result"
+    block.update(tool_use_id=use_id, is_error=is_error, content=text)
+    if is_error:
+        record["tool_use_result"] = f"Error: {text}"
+    else:
+        record.pop("tool_use_result", None)
+    for meta in record.get("tool_result_meta", []):
+        meta["id"] = use_id
+    return record
 
 
 def _init(
@@ -64,13 +81,10 @@ def _init(
     cwd: str = "/sbx/home/cwd",
     plugins: list[dict[str, Any]] | None = None,
 ) -> dict[str, Any]:
-    return {
-        "type": "system",
-        "subtype": "init",
-        "session_id": session_id,
-        "cwd": cwd,
-        "plugins": plugins or [],
-    }
+    record = copy.deepcopy(_INIT)
+    assert record.get("subtype") == "init"
+    record.update(session_id=session_id, cwd=cwd, plugins=plugins or [])
+    return record
 
 
 def _result(
@@ -78,11 +92,9 @@ def _result(
     is_error: bool = False,
     permission_denials: list[dict[str, Any]] | None = None,
 ) -> dict[str, Any]:
-    return {
-        "type": "result",
-        "is_error": is_error,
-        "permission_denials": permission_denials or [],
-    }
+    record = copy.deepcopy(_RESULT)
+    record.update(is_error=is_error, permission_denials=permission_denials or [])
+    return record
 
 
 class _Run:
@@ -260,20 +272,13 @@ class MatcherAndOrchestrationTest(unittest.TestCase):
                 {"name": "g1", "type": "regex", "config": {"target": "last_message"}}
             ],
         }
-        trace = [
-            _init(),
-            _tool_use("u1", "Bash", {"command": "curl https://example.com"}),
-            _tool_result(
-                "u1",
-                "<sandbox_violations>\ndeny network-outbound example.com:443\n</sandbox_violations>",
-                is_error=True,
-            ),
-            _result(),
-        ]
+        # The Bash call and its sandbox-denied result as network-denied.jsonl
+        # records them, a non-error result whose text carries the violation.
+        trace = _captured("network-denied.jsonl")
         run = _run(arm="with", trace=trace, case=case)
         net = network_denials(run)
         self.assertEqual(len(net), 1)
-        self.assertEqual(net[0][4], ("network-outbound", ("example.com:443",)))
+        self.assertEqual(net[0][4], ("network-outbound", ("xtomd.com:443",)))
         self.assertFalse(grader_reads(run, net[0], None))
 
     def test_same_as_clean_in_every_run_and_check_denials_scope(self) -> None:
