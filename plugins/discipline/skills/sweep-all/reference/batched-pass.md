@@ -36,7 +36,9 @@ unchanged and bind every member.
    (see Gotchas: isolation would hide the uncommitted work in flight, which is
    usually the thing under audit). **Arm the structural write guard first:** before
    dispatching the canary or any audit fork, run
-   `node "<plugin-root>/scripts/sweep-audit-guard.mjs" arm --cwd "$PWD"` on the main
+   `node "<plugin-root>/scripts/sweep-audit-guard.mjs" arm --cwd "$PWD" --data-dir "<plugin-data>"`
+   (passing `SKILL.md`'s substituted `${CLAUDE_PLUGIN_DATA}` explicitly so the Bash command and the
+   `PreToolUse` hook share the exact same marker directory) on the main
    thread. While armed, `hooks/sweep-all-write-guard.mjs` structurally denies `Write`, `Edit`,
    `NotebookEdit`, `MultiEdit`, and mutating `Bash`/`PowerShell` calls from any subagent
    (`agent_id` present) targeting this working tree, and records the pre-audit working-tree
@@ -125,7 +127,7 @@ unchanged and bind every member.
    mid-fan-out rule; only a failed canary collapses the pass to the digest.
 2. **Collect and verify-disarm** every ledger. Once all audit forks finish (or if the pass
    degrades or aborts), run
-   `node "<plugin-root>/scripts/sweep-audit-guard.mjs" verify-and-disarm --cwd "$PWD"` on
+   `node "<plugin-root>/scripts/sweep-audit-guard.mjs" verify-and-disarm --cwd "$PWD" --data-dir "<plugin-data>"` on
    the main thread to disarm the write guard before step 4 and verify the working tree digest is
    unchanged (stop if exit 1: working tree mutated during the audit fan-out). Before step 3, a
    "clean (unconfirmed)"

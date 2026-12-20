@@ -218,3 +218,69 @@ test("verify-and-disarm passes on clean tree, fails when tree mutated, and remov
   assert.equal(dirty.status, 1);
   assert.match(dirty.stderr, /working tree changed during audit fan-out/);
 });
+
+test("explicit --data-dir shares marker directory with PreToolUse hook even when Bash env lacks CLAUDE_PLUGIN_DATA", (t) => {
+  const base = scratch(t);
+  const repo = path.join(base, "repo");
+  const data = path.join(base, "discipline-data");
+  const otherPluginData = path.join(base, "other-plugin-data");
+  initRepo(repo);
+
+  const envWithoutData = { ...process.env };
+  delete envWithoutData.CLAUDE_PLUGIN_DATA;
+  const armed = spawnSync(process.execPath, [guardCli, "arm", "--cwd", repo, "--data-dir", data], {
+    encoding: "utf8",
+    env: envWithoutData,
+  });
+  assert.equal(armed.status, 0, armed.stderr);
+
+  const denied = runHook(
+    {
+      session_id: "sess-1",
+      agent_id: "fork-audit-1",
+      cwd: repo,
+      tool_name: "Write",
+      tool_input: { file_path: path.join(repo, "README.md"), content: "mutated" },
+    },
+    data,
+  );
+  assert.equal(denied.status, 0, denied.stderr);
+  assert.equal(denied.json?.hookSpecificOutput?.permissionDecision, "deny");
+
+  const disarmed = spawnSync(process.execPath, [guardCli, "verify-and-disarm", "--cwd", repo, "--data-dir", data], {
+    encoding: "utf8",
+    env: { ...process.env, CLAUDE_PLUGIN_DATA: otherPluginData },
+  });
+  assert.equal(disarmed.status, 0, disarmed.stderr);
+  assert.match(disarmed.stdout, /verified-clean/);
+});
+
+test("verify-and-disarm catches overwriting an existing untracked file", (t) => {
+  const base = scratch(t);
+  const repo = path.join(base, "repo");
+  const data = path.join(base, "data");
+  initRepo(repo);
+  const draft = path.join(repo, "draft.md");
+  writeFileSync(draft, "original draft\n", "utf8");
+
+  assert.equal(runCli(["arm", "--cwd", repo, "--data-dir", data], "").status, 0);
+  const stillClean = runCli(["verify-and-disarm", "--cwd", repo, "--data-dir", data], "");
+  assert.equal(stillClean.status, 0, stillClean.stderr);
+
+  assert.equal(runCli(["arm", "--cwd", repo, "--data-dir", data], "").status, 0);
+  writeFileSync(draft, "overwritten draft\n", "utf8");
+  const mutated = runCli(["verify-and-disarm", "--cwd", repo, "--data-dir", data], "");
+  assert.equal(mutated.status, 1);
+  assert.match(mutated.stderr, /working tree changed during audit fan-out/);
+});
+
+test("markerDir fallback never writes under os.tmpdir() and uses user-private XDG/HOME cache dir", async (t) => {
+  const { markerDir } = await import("../scripts/sweep-audit-guard.mjs");
+  const base = scratch(t);
+  const fakeHome = path.join(base, "home");
+  const fakeState = path.join(base, "state");
+  const fromState = markerDir({ XDG_STATE_HOME: fakeState, HOME: fakeHome, TMPDIR: "/tmp" });
+  assert.equal(fromState, path.join(fakeState, "discipline", "sweep-all-audit"));
+  const fromHome = markerDir({ HOME: fakeHome, TMPDIR: "/tmp" });
+  assert.equal(fromHome, path.join(fakeHome, ".cache", "discipline", "sweep-all-audit"));
+});

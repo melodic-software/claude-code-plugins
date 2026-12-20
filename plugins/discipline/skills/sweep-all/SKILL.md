@@ -150,9 +150,9 @@ never/core/unknown promote warning in that report, never silently drop them.
 - **The forks' no-writes rule is structurally enforced by the plugin's PreToolUse write guard and verified after the fact.**
   A fork inherits the main session's exact tool pool (Claude Code does not narrow a fork's
   available tools), so this plugin ships a `PreToolUse` write-deny hook
-  (`hooks/sweep-all-write-guard.mjs`) backed by `scripts/sweep-audit-guard.mjs`. Before dispatching
+  (`hooks/sweep-all-write-guard.mjs`) backed by `${CLAUDE_PLUGIN_ROOT}/scripts/sweep-audit-guard.mjs`. Before dispatching
   the canary and audit forks, the main thread arms the guard for the active working tree
-  (`node "${CLAUDE_PLUGIN_ROOT}/scripts/sweep-audit-guard.mjs" arm --cwd "$PWD"`), recording a
+  (`node "${CLAUDE_PLUGIN_ROOT}/scripts/sweep-audit-guard.mjs" arm --cwd "$PWD" --data-dir "${CLAUDE_PLUGIN_DATA}"`), recording a
   working-tree digest. While armed, any tool call carrying `agent_id` (subagent calls only; the
   main thread carries no `agent_id`) that targets the armed tree is denied structurally on
   `Write`, `Edit`, `NotebookEdit`, `MultiEdit`, and mutating `Bash`/`PowerShell` commands.
@@ -162,7 +162,7 @@ never/core/unknown promote warning in that report, never silently drop them.
     <https://code.claude.com/docs/en/hooks#common-input-fields> live.
 
   After step 2 collects all ledgers and before step 4 applies corrections on the main thread, run
-  `node "${CLAUDE_PLUGIN_ROOT}/scripts/sweep-audit-guard.mjs" verify-and-disarm --cwd "$PWD"` as a
+  `node "${CLAUDE_PLUGIN_ROOT}/scripts/sweep-audit-guard.mjs" verify-and-disarm --cwd "$PWD" --data-dir "${CLAUDE_PLUGIN_DATA}"` as a
   defense-in-depth belt: it removes the armed marker and compares the working tree digest against
   the pre-audit snapshot. If the tree changed during the audit fan-out (for example, if the hook
   was disabled via `sweep_all_write_guard_enabled=false`), treat the audit output as untrusted and

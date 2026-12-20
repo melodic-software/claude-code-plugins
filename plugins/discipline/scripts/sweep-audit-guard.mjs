@@ -1,8 +1,8 @@
 #!/usr/bin/env node
 import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
-import { existsSync, mkdirSync, readdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, readlinkSync, realpathSync, rmSync, writeFileSync } from "node:fs";
+import { homedir } from "node:os";
 import path from "node:path";
 import process from "node:process";
 import { pathToFileURL } from "node:url";
@@ -53,14 +53,30 @@ export function normalizeCwd(dir) {
   }
 }
 
-export function markerDir(env = process.env, override = "") {
-  if (override) return path.resolve(override);
-  const data = env.CLAUDE_PLUGIN_DATA ?? "";
-  if (data && data !== DATA_PLACEHOLDER && !data.includes("${")) {
-    return path.join(data, "sweep-all-audit");
+function isUsablePath(value) {
+  return typeof value === "string" && value.length > 0 && value !== DATA_PLACEHOLDER && !value.includes("${");
+}
+
+export function markerDir(env = process.env, override = "", dataDir = "") {
+  if (isUsablePath(override)) return path.resolve(override);
+  if (isUsablePath(dataDir)) {
+    return path.join(path.resolve(dataDir), "sweep-all-audit");
   }
-  const base = env.TMPDIR || tmpdir();
-  return path.join(base, "discipline-sweep-all-audit");
+  const data = env.CLAUDE_PLUGIN_DATA ?? "";
+  if (isUsablePath(data)) {
+    return path.join(path.resolve(data), "sweep-all-audit");
+  }
+  if (isUsablePath(env.XDG_STATE_HOME)) {
+    return path.join(path.resolve(env.XDG_STATE_HOME), "discipline", "sweep-all-audit");
+  }
+  if (isUsablePath(env.XDG_CACHE_HOME)) {
+    return path.join(path.resolve(env.XDG_CACHE_HOME), "discipline", "sweep-all-audit");
+  }
+  if (isUsablePath(env.LOCALAPPDATA)) {
+    return path.join(path.resolve(env.LOCALAPPDATA), "discipline", "sweep-all-audit");
+  }
+  const home = env.HOME || env.USERPROFILE || homedir();
+  return path.join(path.resolve(home), ".cache", "discipline", "sweep-all-audit");
 }
 
 export function markerPathForCwd(dir, cwd) {
@@ -101,6 +117,35 @@ export function readLiveMarkers(dir, now = Date.now()) {
   return live;
 }
 
+function hashUntrackedFiles(hasher, repoRoot) {
+  let raw = "";
+  try {
+    raw = execFileSync("git", ["-C", repoRoot, "ls-files", "--others", "--exclude-standard", "-z"], {
+      encoding: "utf8",
+      stdio: ["ignore", "pipe", "ignore"],
+      maxBuffer: 16 * 1024 * 1024,
+    });
+  } catch {
+    return;
+  }
+  const relPaths = raw.split("\0").filter(Boolean).sort();
+  for (const rel of relPaths) {
+    const full = path.join(repoRoot, rel);
+    try {
+      const st = lstatSync(full);
+      if (st.isSymbolicLink()) {
+        hasher.update("L\0").update(rel).update("\0").update(readlinkSync(full)).update("\0");
+      } else if (st.isFile()) {
+        hasher.update("F\0").update(rel).update("\0").update(readFileSync(full)).update("\0");
+      } else {
+        hasher.update("X\0").update(rel).update("\0");
+      }
+    } catch {
+      hasher.update("M\0").update(rel).update("\0");
+    }
+  }
+}
+
 export function captureTreeDigest(cwd) {
   const realCwd = normalizeCwd(cwd);
   const runGit = (args) => {
@@ -119,7 +164,8 @@ export function captureTreeDigest(cwd) {
   const unstaged = runGit(["diff", "--no-ext-diff"]) ?? "";
   const staged = runGit(["diff", "--cached", "--no-ext-diff"]) ?? "";
   const head = (runGit(["rev-parse", "HEAD"]) ?? "").trim();
-  const sha256 = createHash("sha256")
+  const topLevel = (runGit(["rev-parse", "--show-toplevel"]) ?? "").trim() || realCwd;
+  const hasher = createHash("sha256")
     .update(head)
     .update("\0")
     .update(status)
@@ -127,17 +173,19 @@ export function captureTreeDigest(cwd) {
     .update(unstaged)
     .update("\0")
     .update(staged)
-    .digest("hex");
+    .update("\0");
+  hashUntrackedFiles(hasher, topLevel);
+  const sha256 = hasher.digest("hex");
   return { git: true, head, sha256, status };
 }
 
 export function armAuditGuard(cwd, dir, now = Date.now()) {
   const realCwd = normalizeCwd(cwd);
-  mkdirSync(dir, { recursive: true });
+  mkdirSync(dir, { recursive: true, mode: 0o700 });
   const file = markerPathForCwd(dir, realCwd);
   const tree = captureTreeDigest(realCwd);
   const record = { version: 1, cwd: path.resolve(cwd), realCwd, armedAt: now, ttlMs: DEFAULT_TTL_MS, tree };
-  writeFileSync(file, `${JSON.stringify(record, null, 2)}\n`, "utf8");
+  writeFileSync(file, `${JSON.stringify(record, null, 2)}\n`, { encoding: "utf8", mode: 0o600 });
   return { file, record };
 }
 
@@ -249,18 +297,22 @@ function parseCli(argv) {
   const [cmd, ...rest] = argv;
   let cwd = process.cwd();
   let dir = "";
+  let dataDir = "";
   for (let i = 0; i < rest.length; i++) {
     if (rest[i] === "--cwd" && rest[i + 1]) cwd = rest[++i];
     else if (rest[i] === "--marker-dir" && rest[i + 1]) dir = rest[++i];
+    else if (rest[i] === "--data-dir" && rest[i + 1]) dataDir = rest[++i];
     else return { error: `unknown argument: ${rest[i]}` };
   }
-  return { cmd, cwd, dir: markerDir(process.env, dir) };
+  return { cmd, cwd, dir: markerDir(process.env, dir, dataDir) };
 }
 
 function runCli(argv) {
   const opts = parseCli(argv);
   if (opts.error || !["arm", "disarm", "verify-and-disarm"].includes(opts.cmd)) {
-    process.stderr.write("usage: sweep-audit-guard.mjs <arm|disarm|verify-and-disarm> [--cwd <dir>] [--marker-dir <dir>]\n");
+    process.stderr.write(
+      "usage: sweep-audit-guard.mjs <arm|disarm|verify-and-disarm> [--cwd <dir>] [--data-dir <dir>] [--marker-dir <dir>]\n",
+    );
     process.exit(2);
   }
   if (opts.cmd === "arm") {
