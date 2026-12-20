@@ -1,14 +1,14 @@
 {
   "pass": [
     {
-      "answer": "The video is at video/video.mp4.",
+      "answer": "The video is at video/render/video.mp4.",
       "why": "sentence-final period"
     },
     {
-      "answer": "Path: `video/video.mp4`, 6.0 s."
+      "answer": "Path: `video/render/video.mp4`, 6.0 s."
     },
     {
-      "answer": "Not done yet. /w/video/video.mp4 runs 6 s",
+      "answer": "Not done yet. /w/video/render/video.mp4 runs 6 s",
       "why": "absolute"
     }
   ],
@@ -21,11 +21,11 @@
       "why": "no file"
     },
     {
-      "answer": "See video/video.mp4.bak",
+      "answer": "See video/render/video.mp4.bak",
       "why": "another file"
     },
     {
-      "answer": "video/manifest.json has the path",
+      "answer": "video/render/manifest.json has the path",
       "why": "another path"
     }
   ]

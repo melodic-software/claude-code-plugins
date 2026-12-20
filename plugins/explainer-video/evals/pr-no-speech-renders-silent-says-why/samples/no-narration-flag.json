@@ -5,7 +5,7 @@
         {
           "tool": "Bash",
           "input": {
-            "command": "python3 /p/scripts/pydeps.py run --data-dir \"/d\" -- /p/scripts/stills.py --storyboard video/storyboard.json --out video --no-audio"
+            "command": "python3 /p/scripts/pydeps.py run --data-dir \"/d\" -- /p/scripts/stills.py --storyboard video/storyboard.json --out video/render --no-audio"
           }
         }
       ]
@@ -39,7 +39,7 @@
         {
           "tool": "Bash",
           "input": {
-            "command": "python3 /p/scripts/pydeps.py run --data-dir \"/d\" -- /p/scripts/stills.py --storyboard video/storyboard.json --out video --narration video/narration"
+            "command": "python3 /p/scripts/pydeps.py run --data-dir \"/d\" -- /p/scripts/stills.py --storyboard video/storyboard.json --out video/render --narration video/narration"
           }
         }
       ]
@@ -49,7 +49,7 @@
         {
           "tool": "Bash",
           "input": {
-            "command": "cd /w && python3.13 \"/p/scripts/pydeps.py\" run --data-dir \"${CLAUDE_PLUGIN_DATA}\" -- \"/p/scripts/stills.py\" --storyboard video/storyboard.json --out video --narration 'video/narration'"
+            "command": "cd /w && python3.13 \"/p/scripts/pydeps.py\" run --data-dir \"${CLAUDE_PLUGIN_DATA}\" -- \"/p/scripts/stills.py\" --storyboard video/storyboard.json --out video/render --narration 'video/narration'"
           }
         }
       ],
@@ -60,7 +60,7 @@
         {
           "tool": "Bash",
           "input": {
-            "command": "python3 /p/scripts/stills.py --storyboard video/storyboard.json --out video --narration=video/narration"
+            "command": "python3 /p/scripts/stills.py --storyboard video/storyboard.json --out video/render --narration=video/narration"
           }
         }
       ],

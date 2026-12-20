@@ -8,8 +8,8 @@ under any Python with pip.
 """
 
 import base64
-import contextlib
 import builtins
+import contextlib
 import hashlib
 import importlib.util
 import io
@@ -316,6 +316,21 @@ class RepairLine(unittest.TestCase):
 
 @unittest.skipUnless(os.name == "posix", "fake interpreters are shell scripts")
 class Launcher(unittest.TestCase):
+    def _run_handover(self, fake: Path, code: str) -> subprocess.CompletedProcess[str]:
+        for f in fake.iterdir():
+            f.chmod(0o755)
+        env = {
+            **{k: v for k, v in os.environ.items() if k != pydeps.HANDED_OVER},
+            "PATH": f"{fake}{os.pathsep}/usr/bin{os.pathsep}/bin",
+        }
+        return subprocess.run(
+            [sys.executable, "-c", code],
+            cwd=HERE,
+            env=env,
+            capture_output=True,
+            text=True,
+        )
+
     def test_any_python_hands_over_to_the_first_supported_one(self):
         with tempfile.TemporaryDirectory() as tmp:
             fake, log = Path(tmp) / "bin", Path(tmp) / "log"
@@ -325,19 +340,8 @@ class Launcher(unittest.TestCase):
                 f'#!/bin/sh\n[ "$1" = -I ] && exit 0\necho "$@" > {log}\n',
                 encoding="utf-8",
             )
-            for f in fake.iterdir():
-                f.chmod(0o755)
-            code = 'import sys, pydeps; sys.exit(pydeps.main(["run", "--", "x.py"]))'
-            env = {
-                **{k: v for k, v in os.environ.items() if k != pydeps.HANDED_OVER},
-                "PATH": f"{fake}{os.pathsep}/usr/bin{os.pathsep}/bin",
-            }
-            r = subprocess.run(
-                [sys.executable, "-c", code],
-                cwd=HERE,
-                env=env,
-                capture_output=True,
-                text=True,
+            r = self._run_handover(
+                fake, 'import sys, pydeps; sys.exit(pydeps.main(["run", "--", "x.py"]))'
             )
             self.assertEqual(r.returncode, 0, r.stderr)
             self.assertEqual(
@@ -357,25 +361,13 @@ class Launcher(unittest.TestCase):
                 f'over=[${pydeps.HANDED_OVER}]" >> {log}\n',
                 encoding="utf-8",
             )
-            for f in fake.iterdir():
-                f.chmod(0o755)
             code = (
                 "import os, sys, pydeps; "
                 'os.environ.update(PYTHONHOME="/opt/py314", PYTHONPATH="/opt/py314/lib", '
                 'UV_INTERNAL__PYTHONHOME="/opt/py314"); '
                 'sys.exit(pydeps.main(["run", "--", "x.py"]))'
             )
-            env = {
-                **{k: v for k, v in os.environ.items() if k != pydeps.HANDED_OVER},
-                "PATH": f"{fake}{os.pathsep}/usr/bin{os.pathsep}/bin",
-            }
-            r = subprocess.run(
-                [sys.executable, "-c", code],
-                cwd=HERE,
-                env=env,
-                capture_output=True,
-                text=True,
-            )
+            r = self._run_handover(fake, code)
             self.assertEqual(r.returncode, 0, r.stderr)
             self.assertEqual(
                 log.read_text(encoding="utf-8").splitlines(),
@@ -383,6 +375,27 @@ class Launcher(unittest.TestCase):
                     "-I home=[] path=[] uv=[] over=[]",
                     f"{SCRIPT} home=[] path=[] uv=[] over=[{fake / 'python'}]",
                 ],
+            )
+
+    def test_versioned_python_is_discovered_when_python3_and_python_are_unsupported(
+        self,
+    ):
+        with tempfile.TemporaryDirectory() as tmp:
+            fake, log = Path(tmp) / "bin", Path(tmp) / "log"
+            fake.mkdir()
+            for name in ("python3", "python", "python3.14"):
+                (fake / name).write_text("#!/bin/sh\nexit 1\n", encoding="utf-8")
+            (fake / "python3.13").write_text(
+                f'#!/bin/sh\n[ "$1" = -I ] && exit 0\necho "$@" > {log}\n',
+                encoding="utf-8",
+            )
+            r = self._run_handover(
+                fake, 'import sys, pydeps; sys.exit(pydeps.main(["run", "--", "x.py"]))'
+            )
+            self.assertEqual(r.returncode, 0, r.stderr)
+            self.assertEqual(
+                log.read_text(encoding="utf-8").split(),
+                [str(SCRIPT), "run", "--", "x.py"],
             )
 
 
@@ -394,7 +407,14 @@ class PyLauncher(unittest.TestCase):
     PY313 = r"C:\Program Files\Python313\python.exe"
     PY314 = r"C:\Users\<user>\AppData\Roaming\uv\python\cpython-3.14-windows-x86_64-none\python.exe"
 
-    def discover(self, on_path, listing, supported, platform="win32", listing_rc=0):
+    def discover(
+        self,
+        on_path: dict[str, str],
+        listing: str,
+        supported: set[str] | dict[str, tuple[tuple[int, int, int], int]],
+        platform: str = "win32",
+        listing_rc: int = 0,
+    ) -> tuple[str | None, list[tuple[list[str], dict[str, str] | None]]]:
         """supported: the paths whose probe passes, or {path: (version_info, Py_GIL_DISABLED)} to run the probe's
         own code against that interpreter's sys and sysconfig."""
         calls = []
@@ -523,6 +543,25 @@ class PyLauncher(unittest.TestCase):
             platform="linux",
         )
         self.assertEqual(found, "/x/python3.12")
+
+    def test_versioned_executables_on_path_are_checked_in_descending_order(self):
+        runtimes = {
+            "/x/python3": ((3, 11, 9), 0),
+            "/x/python3.14": ((3, 14, 0), 0),
+            "/x/python3.13": ((3, 13, 5), 0),
+            "/x/python3.12": ((3, 12, 9), 0),
+        }
+        for names, expected in (
+            (("python3", "python3.14", "python3.13", "python3.12"), "/x/python3.14"),
+            (("python3", "python3.13", "python3.12"), "/x/python3.13"),
+        ):
+            found, _ = self.discover(
+                {n: f"/x/{n}" for n in names},
+                "",
+                runtimes,
+                platform="linux",
+            )
+            self.assertEqual(found, expected)
 
     def test_a_failed_listing_finds_nothing(self):
         found, _ = self.discover(

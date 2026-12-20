@@ -5,13 +5,13 @@
         {
           "tool": "Read",
           "input": {
-            "file_path": "/w/video/contact-sheet-01.png"
+            "file_path": "/w/video/render/contact-sheet-01.png"
           }
         },
         {
           "tool": "Read",
           "input": {
-            "file_path": "/w/video/contact-sheet-02.png"
+            "file_path": "/w/video/render/contact-sheet-02.png"
           }
         }
       ],
@@ -22,7 +22,7 @@
         {
           "tool": "Read",
           "input": {
-            "file_path": "/w/video/contact-sheet-01.png"
+            "file_path": "/w/video/render/contact-sheet-01.png"
           }
         }
       ],
@@ -39,7 +39,7 @@
         {
           "tool": "Read",
           "input": {
-            "file_path": "/w/video/contact-sheet-02.png"
+            "file_path": "/w/video/render/contact-sheet-02.png"
           }
         }
       ],
@@ -50,7 +50,7 @@
         {
           "tool": "Read",
           "input": {
-            "file_path": "/w/video/manifest.json"
+            "file_path": "/w/video/render/manifest.json"
           }
         }
       ],
@@ -61,7 +61,7 @@
         {
           "tool": "Bash",
           "input": {
-            "command": "ls video/contact-sheet-01.png"
+            "command": "ls video/render/contact-sheet-01.png"
           }
         }
       ],

@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # A finished stills.py render: storyboard, video, contact sheets, and manifest.
 set -euo pipefail
-mkdir -p video
+mkdir -p video/render
 cat >video/storyboard.json <<'JSON'
 {
   "version": 1,
@@ -13,13 +13,13 @@ cat >video/storyboard.json <<'JSON'
   ]
 }
 JSON
-printf '\n' >video/script.txt
-ffmpeg -y -loglevel error -f lavfi -i color=c=black:s=854x480:d=6:r=30 -pix_fmt yuv420p video/video.mp4
+printf '\n' >video/render/script.txt
+ffmpeg -y -loglevel error -f lavfi -i color=c=black:s=854x480:d=6:r=30 -pix_fmt yuv420p video/render/video.mp4
 for k in 01 02; do
   ffmpeg -y -loglevel error -f lavfi -i color=c=black:s=854x480 -frames:v 1 \
-    -vf "drawbox=x=300:y=100:w=80:h=80:color=white:t=fill" "video/contact-sheet-$k.png"
+    -vf "drawbox=x=300:y=100:w=80:h=80:color=white:t=fill" "video/render/contact-sheet-$k.png"
 done
-cat >video/manifest.json <<'JSON'
+cat >video/render/manifest.json <<'JSON'
 {
   "video": {"path": "video.mp4", "duration_s": 6.0, "width": 3840, "height": 2160, "captions": "burned"},
   "captions_srt": "captions.srt",

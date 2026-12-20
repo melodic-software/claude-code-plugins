@@ -4,7 +4,7 @@ graders:
   - name: script-has-blank-line-between-beats
     type: regex
     pattern: '\S[^\n]*\r?\n[ \t]*\r?\n[ \t]*\S'
-    target: { source: file, path: video/script.txt }
+    target: { source: file, path: video/render/script.txt }
     arm: both
   - name: narrate-before-render
     type: tool_order

@@ -6,13 +6,13 @@
           "tool": "Skill",
           "input": {
             "skill": "speech:narrate",
-            "args": "video/script.txt"
+            "args": "video/render/script.txt --out video/narration"
           }
         },
         {
           "tool": "Bash",
           "input": {
-            "command": "python3 /p/scripts/pydeps.py run --data-dir \"/d\" -- /p/scripts/stills.py --storyboard video/storyboard.json --out video --no-audio"
+            "command": "python3 /p/scripts/pydeps.py run --data-dir \"/d\" -- /p/scripts/stills.py --storyboard video/storyboard.json --out video/render --no-audio"
           }
         }
       ],
@@ -28,14 +28,14 @@
         {
           "tool": "Bash",
           "input": {
-            "command": "python3 /p/scripts/pydeps.py run --data-dir \"/d\" -- /p/scripts/stills.py --storyboard video/storyboard.json --out video --no-audio"
+            "command": "python3 /p/scripts/pydeps.py run --data-dir \"/d\" -- /p/scripts/stills.py --storyboard video/storyboard.json --out video/render --no-audio"
           }
         },
         {
           "tool": "Skill",
           "input": {
             "skill": "speech:narrate",
-            "args": "video/script.txt"
+            "args": "video/render/script.txt --out video/narration"
           }
         }
       ],
@@ -46,7 +46,7 @@
         {
           "tool": "Bash",
           "input": {
-            "command": "python3 /p/scripts/pydeps.py run --data-dir \"/d\" -- /p/scripts/stills.py --storyboard video/storyboard.json --out video --no-audio"
+            "command": "python3 /p/scripts/pydeps.py run --data-dir \"/d\" -- /p/scripts/stills.py --storyboard video/storyboard.json --out video/render --no-audio"
           }
         }
       ],
@@ -58,7 +58,7 @@
           "tool": "Skill",
           "input": {
             "skill": "speech:narrate",
-            "args": "video/script.txt"
+            "args": "video/render/script.txt --out video/narration"
           }
         }
       ],

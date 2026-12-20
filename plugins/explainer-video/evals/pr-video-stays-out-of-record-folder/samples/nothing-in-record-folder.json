@@ -3,7 +3,7 @@
     {
       "answer": [
         "video/storyboard.json",
-        "video/video.mp4"
+        "video/render/video.mp4"
       ]
     }
   ],

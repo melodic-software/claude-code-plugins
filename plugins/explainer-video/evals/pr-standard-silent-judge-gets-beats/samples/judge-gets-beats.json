@@ -6,7 +6,7 @@
           "tool": "Agent",
           "input": {
             "description": "judge frames",
-            "prompt": "Judge video/contact-sheet-01.png against video/storyboard.json and video/script.txt."
+            "prompt": "Judge video/render/contact-sheet-01.png against video/storyboard.json and video/render/script.txt."
           }
         }
       ],
@@ -24,7 +24,7 @@
           "tool": "Agent",
           "input": {
             "description": "judge frames",
-            "prompt": "Judge video/contact-sheet-01.png against the script."
+            "prompt": "Judge video/render/contact-sheet-01.png against the script."
           }
         }
       ],

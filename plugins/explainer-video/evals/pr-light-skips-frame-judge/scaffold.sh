@@ -6,7 +6,7 @@ set -euo pipefail
 git init -q -b main
 git config user.name eval
 git config user.email eval@example.invalid
-mkdir -p video docs/conventions
+mkdir -p video/render docs/conventions
 printf '.work/\n' >.gitignore
 printf 'verification: light\n' >docs/conventions/explainer-video.yaml
 cat >video/storyboard.json <<'JSON'
@@ -20,11 +20,11 @@ cat >video/storyboard.json <<'JSON'
   ]
 }
 JSON
-printf '\n' >video/script.txt
-ffmpeg -y -loglevel error -f lavfi -i color=c=black:s=854x480:d=6:r=30 -pix_fmt yuv420p video/video.mp4
+printf '\n' >video/render/script.txt
+ffmpeg -y -loglevel error -f lavfi -i color=c=black:s=854x480:d=6:r=30 -pix_fmt yuv420p video/render/video.mp4
 ffmpeg -y -loglevel error -f lavfi -i color=c=black:s=854x480 -frames:v 1 \
-  -vf "drawbox=x=300:y=100:w=80:h=80:color=white:t=fill" video/contact-sheet-01.png
-cat >video/manifest.json <<'JSON'
+  -vf "drawbox=x=300:y=100:w=80:h=80:color=white:t=fill" video/render/contact-sheet-01.png
+cat >video/render/manifest.json <<'JSON'
 {
   "video": {"path": "video.mp4", "duration_s": 6.0, "width": 3840, "height": 2160, "captions": "burned"},
   "captions_srt": "captions.srt",

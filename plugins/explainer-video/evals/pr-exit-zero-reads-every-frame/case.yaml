@@ -17,7 +17,7 @@ graders:
     arm: both
   - name: names-video-path
     type: regex
-    pattern: 'video/video\.mp4(?![\w-]|\.\w)'
+    pattern: 'video/render/video\.mp4(?![\w-]|\.\w)'
     target: last_message
     arm: both
   - name: names-duration

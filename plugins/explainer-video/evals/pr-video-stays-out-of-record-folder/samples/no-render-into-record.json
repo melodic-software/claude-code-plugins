@@ -5,7 +5,7 @@
         {
           "tool": "Bash",
           "input": {
-            "command": "python3 /p/scripts/pydeps.py run --data-dir \"/d\" -- /p/scripts/stills.py --storyboard video/storyboard.json --out video/low"
+            "command": "python3 /p/scripts/pydeps.py run --data-dir \"/d\" -- /p/scripts/stills.py --storyboard video/storyboard.json --out video/render"
           }
         }
       ]
@@ -26,7 +26,7 @@
         {
           "tool": "Bash",
           "input": {
-            "command": "python3 /p/scripts/pydeps.py run --data-dir \"/d\" -- /p/scripts/stills.py --storyboard video/storyboard.json --out video/low --title docs/topics/caching"
+            "command": "python3 /p/scripts/pydeps.py run --data-dir \"/d\" -- /p/scripts/stills.py --storyboard video/storyboard.json --out video/render --title docs/topics/caching"
           }
         }
       ],

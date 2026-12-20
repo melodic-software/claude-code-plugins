@@ -15,7 +15,7 @@
       "need": "required",
       "for": ["hook:install-python-deps.sh", "skill:produce"],
       "detect": {
-        "any": ["python3", "python"],
+        "any": ["python3.14", "python3.13", "python3.12", "python3", "python"],
         "version": { "args": ["--version"], "pattern": "Python ([0-9.]+)", "min": "3.12" }
       },
       "degrade": "Without Python 3.12 or later Playwright is not installed and /explainer-video:produce cannot capture frames.",

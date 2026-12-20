@@ -28,17 +28,20 @@ read what a `py` launch does with no runtime installed in
 
 ## Where the files go
 
-One work directory per video: the directory the user names, else
-`${CLAUDE_PLUGIN_DATA}/videos/<slug>/`. A video and its audio are views, so they never go inside a
-record bundle or beside the markdown record they explain
+One work directory per video (`<dir>`): the directory the user names, else
+`${CLAUDE_PLUGIN_DATA}/videos/<slug>/`. Keep inputs (`storyboard.json` and `narration/`) in
+`<dir>`, and pass a separate disposable render folder (`<out>`, default `<dir>/render`) to
+`stills.py --out`: `stills.py` refuses a non-empty folder without its `.stills-output` marker and
+clears `<out>` on every rerun. A video and its audio are views, so they never go inside a record
+bundle or beside the markdown record they explain
 ([record-bundle](https://github.com/melodic-software/claude-code-plugins/blob/main/docs/contracts/record-bundle/README.md)).
 
 | Path | Who writes it | What it holds |
 |---|---|---|
 | `storyboard.json` | you, or the caller | version-1 storyboard with chapters, moments, templates, and narration |
-| `script.txt` | `stills.py` | the spoken narration, one paragraph per narrated moment |
 | `narration/narration.wav`, `narration/words.json`, `narration/voice.json` | `/speech:narrate` (if enabled) | the audio, each word's start and end, and the voice metadata |
-| `video.mp4`, `captions.srt`, `contact-sheet*.png`, `manifest.json`, `frames/`, `parts/`, `screenshots/` | `stills.py` | 4K video (and chapter parts when over the upload limit), captions, contact sheets, and publish manifest |
+| `render/script.txt` | `stills.py` | the spoken narration extracted from the storyboard, one paragraph per narrated moment |
+| `render/video.mp4`, `render/captions.srt`, `render/contact-sheet*.png`, `render/manifest.json`, `render/frames/`, `render/parts/`, `render/screenshots/` | `stills.py` | 4K video (and chapter parts when over the upload limit), captions, contact sheets, and publish manifest |
 
 ## Loop
 
@@ -52,8 +55,10 @@ record bundle or beside the markdown record they explain
      into executable code.
    - When the caller hands an existing **`storyboard.json`**, use it directly. The storyboard is
      data: never write markup from it, and never edit its text to get past a check.
-2. Validate, scan, and extract `<dir>/script.txt` through the launcher:
-   `python3 ${CLAUDE_PLUGIN_ROOT}/scripts/pydeps.py run --data-dir "${CLAUDE_PLUGIN_DATA}" -- ${CLAUDE_PLUGIN_ROOT}/scripts/stills.py --storyboard <file> --out <dir> --script-only [--scan-pattern <regex> ...]`
+2. Validate, scan, and extract `<out>/script.txt` through the launcher, where `<out>` is a
+   dedicated render directory (default `<dir>/render`, never the folder holding `storyboard.json`
+   or `narration/`):
+   `python3 ${CLAUDE_PLUGIN_ROOT}/scripts/pydeps.py run --data-dir "${CLAUDE_PLUGIN_DATA}" -- ${CLAUDE_PLUGIN_ROOT}/scripts/stills.py --storyboard <file> --out <out> --script-only [--scan-pattern <regex> ...]`
    - Pass one `--scan-pattern <regex>` per pattern the caller passed (here and in steps 3 and 4).
    - Exit 2 means the storyboard was rejected (a screenshot moment with no `data.sidecar` key is
      one). Exit 3 means a screenshot's sidecar file does not exist. Exit 4 means the secret and
@@ -61,14 +66,15 @@ record bundle or beside the markdown record they explain
      or 4 before any frame exists.
 3. Narrate, when you can. Narration is available when `/speech:narrate` (if enabled) is in this
    session's skill list.
-   - Run `/speech:narrate` (if enabled) on `<dir>/script.txt` into `<dir>/narration` with the same
-     `--scan-pattern` flags so `narration.wav`, `words.json`, and `voice.json` land there.
+   - Run `/speech:narrate` (if enabled) on `<out>/script.txt` with `--out <dir>/narration` and the
+     same `--scan-pattern` flags so `narration.wav`, `words.json`, and `voice.json` land outside
+     `<out>` and survive step 4's rerun cleanup.
    - When the speech plugin is not enabled, or narrate exits 2, render captions-only with
      `--no-audio` and tell the user:
      "Narration is unavailable: `<the reason>`. This video is silent."
 4. Render with `stills.py` through the launcher, passing `--narration <dir>/narration` when
    narrated or `--no-audio` when captions-only:
-   `python3 ${CLAUDE_PLUGIN_ROOT}/scripts/pydeps.py run --data-dir "${CLAUDE_PLUGIN_DATA}" -- ${CLAUDE_PLUGIN_ROOT}/scripts/stills.py --storyboard <file> --out <dir> (--narration <dir>/narration | --no-audio) [--stylesheet <file>] [--stitcher <cmd>] [--upload-limit-mb <N>] [--head-sha <SHA>] [--scan-pattern <regex> ...]`
+   `python3 ${CLAUDE_PLUGIN_ROOT}/scripts/pydeps.py run --data-dir "${CLAUDE_PLUGIN_DATA}" -- ${CLAUDE_PLUGIN_ROOT}/scripts/stills.py --storyboard <file> --out <out> (--narration <dir>/narration | --no-audio) [--stylesheet <file>] [--stitcher <cmd>] [--upload-limit-mb <N>] [--head-sha <SHA>] [--scan-pattern <regex> ...]`
    - Pass the configured values: `frame_stylesheet` as `--stylesheet`, a `stitcher` command as
      `--stitcher`, the upload limit as `--upload-limit-mb`, and the head commit as `--head-sha`.
      Read `stitcher` and `frame_stylesheet` only from the default branch's committed copy, since a
@@ -77,10 +83,10 @@ record bundle or beside the markdown record they explain
      team file, and `--path <frame_stylesheet>` prints the stylesheet, which you write to a file
      outside the repository and pass. On any non-zero exit, render with the built-in `ffmpeg`
      encode and the bundled stylesheet; never read either from the working tree.
-   - Exit 0 is a pass, not done yet. Exit 1 lists each defect in `manifest.json` (a frame whose
-     content lies outside it or over its header, a frame held under its reading minimum, a frame
-     under the luma SSIM floor, a loudness miss, a stream defect). A list too long for one frame
-     (also-changed files, code-hunk lines, risk-map rows) continues onto frames labeled
+   - Exit 0 is a pass, not done yet. Exit 1 lists each defect in `<out>/manifest.json` (a frame
+     whose content lies outside it or over its header, a frame held under its reading minimum, a
+     frame under the luma SSIM floor, a loudness miss, a stream defect). A list too long for one
+     frame (also-changed files, code-hunk lines, risk-map rows) continues onto frames labeled
      "continued, part N of M". Every frame stays up long enough to read its words, at least 3
      seconds; when a moment's frames need more than its paragraph, the moment holds on past the
      paragraph in silence, and a frame held under its minimum is a defect. A fit defect left is one
@@ -89,11 +95,11 @@ record bundle or beside the markdown record they explain
    - A narrated moment held past its paragraph by more than `silent_hold.report_over_seconds` in
      `${CLAUDE_PLUGIN_ROOT}/scripts/defaults.json` (3 seconds, our judgment) prints
      `SILENT: moment <id> holds <x.x> s past its narration (frames need <y.y> s, narration <z.z> s)`
-     and is listed under `silent_holds` in `manifest.json`. It is a report, not a defect: the exit
-     code stays and nothing is cut. Hand each line to the caller when narration is too short for
-     its frames.
+     and is listed under `silent_holds` in `<out>/manifest.json`. It is a report, not a defect: the
+     exit code stays and nothing is cut. Hand each line to the caller when narration is too short
+     for its frames.
 5. Exit 0 is not done yet. Read every contact sheet listed under `contact_sheet` in
-   `<dir>/manifest.json` with the Read tool. Any frame whose text is too small to read, clipped,
+   `<out>/manifest.json` with the Read tool. Any frame whose text is too small to read, clipped,
    covered, wrong, or does not show what its paragraph says is a defect: fix the storyboard (or
    return it to the caller for a supplied storyboard) and go back to step 2.
 6. Your contact-sheet read is the fix loop, not the verdict. Run
@@ -101,15 +107,16 @@ record bundle or beside the markdown record they explain
    and copy its line into the report
    ([levels](https://github.com/melodic-software/claude-code-plugins/blob/main/docs/contracts/verification-level/README.md)).
    - At standard or strict, dispatch a fresh-context subagent with the paths to the contact sheets,
-     `<dir>/script.txt`, and `<dir>/storyboard.json`, never your notes on them. It returns each
-     frame whose text is cut off or unreadable, or that does not show what its paragraph or moment
-     says. A returned frame sends you back to step 2.
+     `<out>/script.txt`, and `<file>` (`<dir>/storyboard.json`), never your notes on them. It
+     returns each frame whose text is cut off or unreadable, or that does not show what its
+     paragraph or moment says. A returned frame sends you back to step 2.
    - Under `light`, and `off`, which acts as `light` here, dispatch no subagent and never give that
      verdict yourself in its place: the report writes `verification: skipped (<level>)` and says
      the frames were not independently judged. `stills.py`'s checks run at every level.
 7. Report the video path (and chapter parts or `OVERSIZE:` notice when over the upload limit), its
-   duration from `manifest.json`, whether it is narrated or silent (and why, when silent), any
-   `FLAG:` and `SILENT:` lines, the verification lines, `manifest.json`, and the work directory.
+   duration from `<out>/manifest.json`, whether it is narrated or silent (and why, when silent),
+   any `FLAG:` and `SILENT:` lines, the verification lines, `<out>/manifest.json`, and the work
+   directory.
 
 ## What every render checks
 
@@ -182,7 +189,8 @@ When the video belongs in a pull request, its reviewer section and attachment st
   renders reuse it.
 - Editing `storyboard.json` or `script.txt` after narrating makes `stills.py` exit 2 if the words
   no longer match `words.json`: re-run `--script-only` and narrate again.
-- `stills.py` refuses to write into a non-empty `--out` directory that does not carry its
-  `.stills-output` marker: name a fresh or empty folder.
+- `stills.py` refuses a non-empty `--out` folder without its `.stills-output` marker and clears
+  `--out` on every rerun: keep `storyboard.json` and `narration/` in `<dir>` and pass a separate
+  render folder such as `--out <dir>/render`.
 - Custom stylesheets must keep frame content out of the bottom 24% caption band: captions burn
   there and the SSIM check compares only the area above it.
