@@ -28,7 +28,7 @@ work="$(mktemp -d)" || exit 2
 trap 'rm -rf "$work"' EXIT
 
 node --input-type=module - "$BUILDER" "$PLUGIN_DIR" "$work" "$chrome" <<'NODE'
-import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readdirSync, readFileSync, symlinkSync, utimesSync, writeFileSync } from "node:fs";
 import { spawnSync } from "node:child_process";
 import { pathToFileURL } from "node:url";
 
@@ -172,6 +172,91 @@ delete optEnv.CLAUDE_PLUGIN_OPTION_BRANDING;
 const optRun = spawnSync("node", [builder, "--out", optOut, "--branding-option", '{"logo":{"label":"CLI Triage"}}'], { input: JSON.stringify({ repo: "o/r", generated: "2026-10-03", items: items.slice(0, 2) }), encoding: "utf8", env: optEnv });
 const optPage = optRun.status === 0 ? readFileSync(optOut, "utf8") : "";
 check("--branding-option passes userConfig branding into board", optRun.status === 0 && optPage.includes('<span class="rv-brand-label">CLI Triage</span>'), optRun.stderr);
+
+const userViews = `${work}/src/views`;
+mkdirSync(`${userViews}/subdir-keep`, { recursive: true });
+const baseSec = 1_700_000_000;
+for (let i = 1; i <= 12; i += 1) {
+  const f = `${userViews}/user-${String(i).padStart(2, "0")}.html`;
+  writeFileSync(f, `<html>user ${i}</html>`);
+  const t = new Date((baseSec + i * 10) * 1000);
+  utimesSync(f, t, t);
+}
+const noPluginEnv = { ...process.env };
+delete noPluginEnv.CLAUDE_PLUGIN_DATA;
+const userOut = `${userViews}/board.html`;
+const userRunUnset = spawnSync("node", [builder, "--out", userOut], {
+  input: JSON.stringify({ items: [{ number: 1, title: "t" }] }),
+  encoding: "utf8",
+  env: noPluginEnv,
+});
+check(
+  "arbitrary --out .../src/views/board.html does not prune siblings when CLAUDE_PLUGIN_DATA is unset",
+  userRunUnset.status === 0 && existsSync(`${userViews}/user-01.html`) && existsSync(`${userViews}/subdir-keep`) && readdirSync(userViews).length === 14,
+  `status=${userRunUnset.status} entries=${readdirSync(userViews).length}`,
+);
+
+const pdata = `${work}/plugin-data`;
+mkdirSync(`${pdata}/views`, { recursive: true });
+for (let i = 1; i <= 12; i += 1) {
+  const f = `${pdata}/views/old-${String(i).padStart(2, "0")}.html`;
+  writeFileSync(f, `<html>old ${i}</html>`);
+  const t = new Date((baseSec + i * 10) * 1000);
+  utimesSync(f, t, t);
+}
+const pluginEnv = { ...process.env, CLAUDE_PLUGIN_DATA: pdata };
+const userRunOther = spawnSync("node", [builder, "--out", userOut], {
+  input: JSON.stringify({ items: [{ number: 1, title: "t" }] }),
+  encoding: "utf8",
+  env: pluginEnv,
+});
+check(
+  "arbitrary --out .../src/views/board.html does not prune siblings even when CLAUDE_PLUGIN_DATA is set elsewhere",
+  userRunOther.status === 0 && existsSync(`${userViews}/user-01.html`) && existsSync(`${userViews}/subdir-keep`) && readdirSync(userViews).length === 14,
+  `status=${userRunOther.status} entries=${readdirSync(userViews).length}`,
+);
+
+const managedOut = `${pdata}/views/board-latest.html`;
+const managedRun = spawnSync("node", [builder, "--out", managedOut], {
+  input: JSON.stringify({ items: [{ number: 1, title: "t" }] }),
+  encoding: "utf8",
+  env: pluginEnv,
+});
+check(
+  "managed CLAUDE_PLUGIN_DATA/views prunes to keep 10 including current board",
+  managedRun.status === 0 && existsSync(managedOut) && readdirSync(`${pdata}/views`).length === 10 && !existsSync(`${pdata}/views/old-01.html`),
+  `status=${managedRun.status} entries=${readdirSync(`${pdata}/views`).length}`,
+);
+
+const linkTarget = `${work}/link-target.txt`;
+writeFileSync(linkTarget, "untouched");
+const fileLink = `${work}/board-link.html`;
+symlinkSync(linkTarget, fileLink);
+const fileLinkRun = spawnSync("node", [builder, "--out", fileLink], {
+  input: JSON.stringify({ items: [{ number: 1, title: "t" }] }),
+  encoding: "utf8",
+  env: noPluginEnv,
+});
+check(
+  "symlinked --out file is refused without modifying target",
+  fileLinkRun.status === 2 && readFileSync(linkTarget, "utf8") === "untouched",
+  `status=${fileLinkRun.status}`,
+);
+
+const realDir = `${work}/real-dir`;
+mkdirSync(realDir, { recursive: true });
+const dirLink = `${work}/dir-link`;
+symlinkSync(realDir, dirLink);
+const dirLinkRun = spawnSync("node", [builder, "--out", `${dirLink}/board.html`], {
+  input: JSON.stringify({ items: [{ number: 1, title: "t" }] }),
+  encoding: "utf8",
+  env: noPluginEnv,
+});
+check(
+  "symlinked parent directory is refused without writing inside target",
+  dirLinkRun.status === 2 && !existsSync(`${realDir}/board.html`),
+  `status=${dirLinkRun.status}`,
+);
 
 // Browser.
 if (!chrome) {

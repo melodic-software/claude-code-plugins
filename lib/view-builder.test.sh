@@ -555,40 +555,67 @@ if (!chrome) {
     typeof vb.resolveViewDir === "function" &&
       vb.resolveViewDir("demo-views", {}).endsWith("demo-views"),
   );
-  if (typeof vb.pruneViews === "function" && typeof vb.writeViewArtifact === "function") {
-    const vdir = join(work, "prune-test-views");
-    mkdirSync(vdir, { recursive: true });
-    const baseSec = 1_700_000_000;
-    for (let i = 1; i <= 15; i += 1) {
-      const f = join(vdir, `view-${String(i).padStart(2, "0")}.html`);
-      writeFileSync(f, `<html>${i}</html>`);
-      const t = new Date((baseSec + i * 10) * 1000);
-      utimesSync(f, t, t);
-    }
-    const current = join(vdir, "current-run.html");
-    writeFileSync(current, "<html>current</html>");
-    const oldTime = new Date((baseSec - 1000) * 1000);
-    utimesSync(current, oldTime, oldTime);
-
-    const res = vb.pruneViews(vdir, { keep: 10, keepPaths: [current] });
-    const remaining = readdirSync(vdir).sort();
-    check("pruneViews keeps exactly 10 entries", remaining.length === 10, `got ${remaining.length}: ${remaining}`);
-    check("pruneViews never deletes a view written in the current run even with older mtime", existsSync(current));
-    check("pruneViews retains newest 9 older views alongside current run", remaining.includes("view-15.html") && remaining.includes("view-07.html") && !remaining.includes("view-06.html"), remaining.join(","));
-    check("pruneViews reports removed count", res.removed.length === 6, `removed=${res.removed.length}`);
-
-    const wdir = join(work, "write-artifact-views");
-    mkdirSync(wdir, { recursive: true });
-    for (let i = 1; i <= 12; i += 1) {
-      const f = join(wdir, `prior-${String(i).padStart(2, "0")}.html`);
-      writeFileSync(f, `<html>${i}</html>`);
-      const t = new Date((baseSec + i * 10) * 1000);
-      utimesSync(f, t, t);
-    }
-    const written = vb.writeViewArtifact({ dir: wdir, filename: "latest.html", content: "<html>new</html>" });
-    const afterWrite = readdirSync(wdir).sort();
-    check("writeViewArtifact keeps 10 and preserves newly written file", afterWrite.length === 10 && existsSync(written), afterWrite.join(","));
+  check(
+    "pruneViews and writeViewArtifact are exported",
+    typeof vb.pruneViews === "function" && typeof vb.writeViewArtifact === "function",
+  );
+  const vdir = join(work, "prune-test-views");
+  mkdirSync(vdir, { recursive: true });
+  const baseSec = 1_700_000_000;
+  for (let i = 1; i <= 15; i += 1) {
+    const f = join(vdir, `view-${String(i).padStart(2, "0")}.html`);
+    writeFileSync(f, `<html>${i}</html>`);
+    const t = new Date((baseSec + i * 10) * 1000);
+    utimesSync(f, t, t);
   }
+  const current = join(vdir, "current-run.html");
+  writeFileSync(current, "<html>current</html>");
+  const oldTime = new Date((baseSec - 1000) * 1000);
+  utimesSync(current, oldTime, oldTime);
+
+  const res = vb.pruneViews(vdir, { keep: 10, keepPaths: [current] });
+  const remaining = readdirSync(vdir).sort();
+  check("pruneViews keeps exactly 10 entries", remaining.length === 10, `got ${remaining.length}: ${remaining}`);
+  check("pruneViews never deletes a view written in the current run even with older mtime", existsSync(current));
+  check("pruneViews retains newest 9 older views alongside current run", remaining.includes("view-15.html") && remaining.includes("view-07.html") && !remaining.includes("view-06.html"), remaining.join(","));
+  check("pruneViews reports removed count", res.removed.length === 6, `removed=${res.removed.length}`);
+
+  const rdir = join(work, "prune-test-run-dirs");
+  mkdirSync(rdir, { recursive: true });
+  for (let i = 1; i <= 12; i += 1) {
+    const sub = join(rdir, `run-${String(i).padStart(2, "0")}`);
+    mkdirSync(sub, { recursive: true });
+    writeFileSync(join(sub, "digest.html"), `<html>${i}</html>`);
+    const t = new Date((baseSec + i * 10) * 1000);
+    utimesSync(sub, t, t);
+  }
+  const currentRun = join(rdir, "run-current");
+  mkdirSync(currentRun, { recursive: true });
+  writeFileSync(join(currentRun, "digest.html"), "<html>current</html>");
+  utimesSync(currentRun, oldTime, oldTime);
+  const liveServer = join(rdir, "live-view-server");
+  mkdirSync(liveServer, { recursive: true });
+  writeFileSync(join(liveServer, ".view-session.json"), '{"port":8765}');
+  utimesSync(liveServer, oldTime, oldTime);
+
+  const dirRes = vb.pruneViews(rdir, { keep: 10, keepPaths: [currentRun] });
+  const remainingDirs = readdirSync(rdir).sort();
+  check("pruneViews prunes older run subdirectories beyond newest 10", !existsSync(join(rdir, "run-01")) && !existsSync(join(rdir, "run-03")) && existsSync(join(rdir, "run-04")), remainingDirs.join(","));
+  check("pruneViews preserves current run subdirectory even with older mtime", existsSync(currentRun));
+  check("pruneViews skips view-bridge server dirs holding .view-session.json", existsSync(liveServer));
+  check("pruneViews removed exactly 3 oldest run subdirectories", dirRes.removed.length === 3 && remainingDirs.length === 11, `removed=${dirRes.removed.length} remaining=${remainingDirs.join(",")}`);
+
+  const wdir = join(work, "write-artifact-views");
+  mkdirSync(wdir, { recursive: true });
+  for (let i = 1; i <= 12; i += 1) {
+    const f = join(wdir, `prior-${String(i).padStart(2, "0")}.html`);
+    writeFileSync(f, `<html>${i}</html>`);
+    const t = new Date((baseSec + i * 10) * 1000);
+    utimesSync(f, t, t);
+  }
+  const written = vb.writeViewArtifact({ dir: wdir, filename: "latest.html", content: "<html>new</html>" });
+  const afterWrite = readdirSync(wdir).sort();
+  check("writeViewArtifact keeps 10 and preserves newly written file", afterWrite.length === 10 && existsSync(written), afterWrite.join(","));
 }
 
 if (failed) {

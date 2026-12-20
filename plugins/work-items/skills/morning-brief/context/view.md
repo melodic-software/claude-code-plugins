@@ -43,7 +43,7 @@ Deliver by the JSON line's `page` and `publishes`:
   confirmed, the tool cannot create a new artifact, or it is unavailable, give the path instead and
   say why in one line.
   Publishing does not lower the page's class.
-- Otherwise: build the page under `${CLAUDE_PLUGIN_DATA}/views/` (keep newest 10) and give the path.
+- Otherwise: build the page under `${CLAUDE_PLUGIN_DATA}/views/` (or OS temp when unset; keep-10 pruning applies only under `${CLAUDE_PLUGIN_DATA}/views`) and give the path.
 
 ## Build
 
@@ -64,7 +64,8 @@ file, then run:
 ```
 
 `<dir>` is a scratch temp directory for the input text (remove when done); `<views-dir>` is
-`${CLAUDE_PLUGIN_DATA}/views` (or OS temp when unset), and the builder keeps the newest 10 views. The page follows the printed brief. Each `== Section ==`
+`${CLAUDE_PLUGIN_DATA}/views` (or OS temp when unset). Keep-10 pruning applies only under
+`${CLAUDE_PLUGIN_DATA}/views`, never when falling back to OS temp or an arbitrary `--out` path. The page follows the printed brief. Each `== Section ==`
 becomes a collapsible block, all open, and one filter box matches any word on any line: a PR or
 issue number, a lane, a flag, a word of a title.
 

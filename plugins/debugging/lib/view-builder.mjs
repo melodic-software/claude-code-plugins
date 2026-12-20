@@ -1,7 +1,7 @@
 // GENERATED from lib/view-builder.mjs by scripts/sync-shared-copies.sh. Do not edit this copy:
 // edit the canonical source, then rerun the script.
 import { createHash } from "node:crypto";
-import { chmodSync, lstatSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -775,6 +775,7 @@ export function pruneViews(dir, { keep = VIEW_RETENTION_LIMIT, keepPaths = [] } 
       continue;
     }
     if (!st.isDirectory() && !name.endsWith(".html")) continue;
+    if (st.isDirectory() && existsSync(join(full, ".view-session.json"))) continue;
     entries.push({ name, full, mtimeMs: st.mtimeMs, locked: protectedSet.has(full) });
   }
   const locked = entries.filter((e) => e.locked);
@@ -800,7 +801,7 @@ export function writeViewArtifact({ dir, filename, content, keep = VIEW_RETENTIO
   chmodSync(dir, 0o700);
   const out = join(dir, filename);
   rmSync(out, { force: true });
-  writeFileSync(out, content, { mode: 0o600 });
+  writeFileSync(out, content, { flag: "wx", mode: 0o600 });
   pruneViews(dir, { keep, keepPaths: [out] });
   return out;
 }

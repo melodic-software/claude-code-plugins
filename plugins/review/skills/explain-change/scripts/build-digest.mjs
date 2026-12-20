@@ -15,7 +15,7 @@ function _findPluginRoot(fromUrl) {
 const _PLUGIN_ROOT = _findPluginRoot(import.meta.url);
 const _pluginPath = (rel) => _join(_PLUGIN_ROOT, rel);
 const _pluginUrl = (rel) => _pathToFileURL(_pluginPath(rel));
-import { existsSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join, relative, resolve, isAbsolute } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -247,9 +247,10 @@ function main(args) {
     const problem = bridgeDirProblem(flags["--dir"], flags["--connect"]);
     if (problem) fail(`refused: ${problem}`, 2);
   }
+  const hasPluginData = typeof process.env.CLAUDE_PLUGIN_DATA === "string" && process.env.CLAUDE_PLUGIN_DATA.trim() !== "";
   const temp = realpathSync(tmpdir());
   const root = repoRoot(temp);
-  if (!connected && root && inside(temp, realpathSync(root))) {
+  if (!connected && !hasPluginData && root && inside(temp, realpathSync(root))) {
     fail(`refused: the temp dir ${temp} is inside the working tree ${root}; write the view outside it`, 2);
   }
   let input;
@@ -279,16 +280,31 @@ function main(args) {
     process.stdout.write(`${out}\n`);
     return;
   }
-  const hasPluginData = typeof process.env.CLAUDE_PLUGIN_DATA === "string" && process.env.CLAUDE_PLUGIN_DATA.trim() !== "";
   const viewParent = hasPluginData ? resolveViewDir("explain-change-views") : temp;
   if (hasPluginData) {
+    const preRoot = repoRoot(resolve(viewParent));
+    if (preRoot && inside(resolve(viewParent), realpathSync(preRoot))) {
+      fail(`refused: the view dir ${viewParent} is inside the working tree ${preRoot}; write the view outside it`, 2);
+    }
     mkdirSync(viewParent, { recursive: true, mode: 0o700 });
+    if (!lstatSync(viewParent).isDirectory()) {
+      fail(`refused: ${viewParent} is not a plain directory`, 2);
+    }
+    const realParent = realpathSync(viewParent);
+    const parentRoot = repoRoot(realParent);
+    if (parentRoot && inside(realParent, realpathSync(parentRoot))) {
+      fail(`refused: the view dir ${realParent} is inside the working tree ${parentRoot}; write the view outside it`, 2);
+    }
+    chmodSync(viewParent, 0o700);
   }
   const runDir = mkdtempSync(join(viewParent, "explain-change-"));
   const out = join(runDir, "digest.html");
-  writeFileSync(out, page, { flag: "wx" });
+  writeFileSync(out, page, { flag: "wx", mode: 0o600 });
   if (hasPluginData) {
-    pruneViews(viewParent, { keepPaths: [runDir] });
+    const managedDir = resolveViewDir("explain-change-views");
+    if (lstatSync(managedDir).isDirectory() && realpathSync(viewParent) === realpathSync(managedDir)) {
+      pruneViews(viewParent, { keepPaths: [runDir] });
+    }
   }
   process.stdout.write(`${out}\n`);
 }

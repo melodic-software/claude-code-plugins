@@ -133,7 +133,7 @@ a local page (`page` set, no `publish`) with the reader at this machine: the pag
 `127.0.0.1`. Skip it for a published view, and when python3 or curl is missing; the copied reply still
 closes the loop.
 
-1. Start the view server on a new data dir under `${CLAUDE_PLUGIN_DATA}/views/` (or OS temp when unset), never beside the record
+1. Start the view server on a new data dir under `${CLAUDE_PLUGIN_DATA}/view-servers/` (or OS temp when unset), never beside the record
    (`ensure-running` creates it private):
 
    ```bash

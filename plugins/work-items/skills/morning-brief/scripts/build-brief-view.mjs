@@ -15,10 +15,10 @@ function _findPluginRoot(fromUrl) {
 const _PLUGIN_ROOT = _findPluginRoot(import.meta.url);
 const _pluginPath = (rel) => _join(_PLUGIN_ROOT, rel);
 const _pluginUrl = (rel) => _pathToFileURL(_pluginPath(rel));
-import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
-import { basename, dirname } from "node:path";
+import { chmodSync, lstatSync, mkdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
+import { dirname } from "node:path";
 const { applyPluginBranding } = await import(_pluginUrl("lib/apply-branding.mjs").href);
-const { buildView, pruneViews, ViewBuildError } = await import(_pluginUrl("lib/view-builder.mjs").href);
+const { buildView, pruneViews, resolveViewDir, ViewBuildError } = await import(_pluginUrl("lib/view-builder.mjs").href);
 
 function briefData(brief) {
   const data = { title: "Morning brief", notes: [], sections: [] };
@@ -43,6 +43,41 @@ function briefData(brief) {
   return data;
 }
 
+function writeBriefOutput(out, page) {
+  const outDir = dirname(out);
+  mkdirSync(outDir, { recursive: true, mode: 0o700 });
+  if (!lstatSync(outDir).isDirectory()) {
+    throw new Error(`refused: ${outDir} is not a plain directory`);
+  }
+  let existing = null;
+  try {
+    existing = lstatSync(out);
+  } catch (err) {
+    if (err?.code !== "ENOENT") throw err;
+  }
+  if (existing && (existing.isSymbolicLink() || existing.isDirectory())) {
+    throw new Error(`refused: ${out} is a symlink or directory`);
+  }
+  if (existing) {
+    rmSync(out, { force: true });
+  }
+  writeFileSync(out, page, { flag: "wx", mode: 0o600 });
+  const pluginData = typeof process.env.CLAUDE_PLUGIN_DATA === "string" ? process.env.CLAUDE_PLUGIN_DATA.trim() : "";
+  if (pluginData) {
+    const managedDir = resolveViewDir("work-items-views");
+    let managedStat = null;
+    try {
+      managedStat = lstatSync(managedDir);
+    } catch {
+      managedStat = null;
+    }
+    if (managedStat?.isDirectory() && realpathSync(outDir) === realpathSync(managedDir)) {
+      chmodSync(outDir, 0o700);
+      pruneViews(outDir, { keepPaths: [out] });
+    }
+  }
+}
+
 function main(argv) {
   const args = {};
   for (let i = 0; i < argv.length; i += 2) {
@@ -64,11 +99,8 @@ function main(argv) {
     const template = applyPluginBranding(readFileSync(new URL("../templates/brief.html", import.meta.url), "utf8"), {
       brandingOption: args["--branding-option"] ?? null,
     });
-    mkdirSync(dirname(out), { recursive: true });
-    writeFileSync(out, buildView({ profile: "interactive", template, data: briefData(readFileSync(0, "utf8")) }));
-    if (basename(dirname(out)) === "views") {
-      pruneViews(dirname(out), { keepPaths: [out] });
-    }
+    const page = buildView({ profile: "interactive", template, data: briefData(readFileSync(0, "utf8")) });
+    writeBriefOutput(out, page);
     console.log(out);
     return 0;
   } catch (err) {

@@ -36,12 +36,12 @@ Deliver by the JSON line's `page` and `publishes`:
 - `publishes` true: build the page, then publish that file with the Artifact tool when it is
   available; otherwise give the reader its path and say why in one line. Publishing does not lower the
   page's class.
-- Otherwise: build the page under `${CLAUDE_PLUGIN_DATA}/views/` (keep newest 10) and give the reader its path.
+- Otherwise: build the page under `${CLAUDE_PLUGIN_DATA}/views/` (or OS temp when unset; keep-10 pruning applies only under `${CLAUDE_PLUGIN_DATA}/views`) and give the reader its path.
 
 ## Build
 
 After the table, write the items the table lists to a JSON file in a temp directory with the Write
-tool, not through a shell heredoc, then run (with `<views-dir>` = `${CLAUDE_PLUGIN_DATA}/views`, or OS temp when unset; the builder keeps the newest 10 views):
+tool, not through a shell heredoc, then run (with `<views-dir>` = `${CLAUDE_PLUGIN_DATA}/views`, or OS temp when unset; keep-10 pruning applies only under `${CLAUDE_PLUGIN_DATA}/views`, not in OS temp or an arbitrary `--out` path):
 
 ```bash
 node "<plugin-root>/skills/triage/scripts/build-board.mjs" --out "<views-dir>/triage-board-<timestamp>.html" < "<dir>/items.json"
