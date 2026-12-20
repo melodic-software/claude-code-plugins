@@ -1078,10 +1078,7 @@ def _runners(text: str) -> dict[str, list[str]]:
 
 
 _ENTRY = re.compile(r"""(['"]?)([^\s'":#{}\[\],]+)\1\s*:(?:\s+(.*))?$""")
-_FLOW_PAIR = re.compile(
-    r"""(?<![^\s'":#{}\[\],])(['"]?)([^\s'":#{}\[\],]+)\1\s*:\s*"""
-    r"""('(?:[^'\n]|'')*'|"(?:[^"\\\n]|\\.)*"|(?:\$\{\{(?:[^{}\n]|\}(?!\}))*\}\}|[^,{}])*)"""
-)
+_FLOW_KEY = re.compile(r"""(['"]?)([^\s'":#{}\[\],]+)\1\s*:\s*""")
 _BLOCK_SCALAR = re.compile(r"[|>][0-9+-]*")
 _FLOW_START = re.compile(r"""(?:-\s+)*(?:(['"]?)[^\s'":#{}\[\],]+\1\s*:\s+)?[\[{]""")
 
@@ -1184,12 +1181,111 @@ def _flow_value(value: str) -> str:
     return _scalar(value)
 
 
+def _scan_quoted(text: str, i: int) -> int:
+    quote = text[i]
+    n = len(text)
+    i += 1
+    while i < n:
+        if quote == "'" and text[i] == "'":
+            if i + 1 < n and text[i + 1] == "'":
+                i += 2
+                continue
+            return i + 1
+        if quote == '"' and text[i] == "\\":
+            i += 2
+            continue
+        if quote == '"' and text[i] == '"':
+            return i + 1
+        i += 1
+    return n
+
+
+def _scan_flow_value(text: str, i: int, no_expr_close: bool) -> tuple[int, bool]:
+    n = len(text)
+    if i < n and text[i] in "'\"":
+        return _scan_quoted(text, i), no_expr_close
+    brackets = 0
+    braces = 0
+    while i < n:
+        if not no_expr_close and text.startswith("${{", i):
+            close = text.find("}}", i + 3)
+            if close == -1:
+                no_expr_close = True
+                i += 3
+            elif "\n" in text[i:close]:
+                i += 3
+            else:
+                i = close + 2
+            continue
+        c = text[i]
+        if brackets > 0:
+            if c in "'\"" and text[i - 1] in "[, \t\r\n":
+                i = _scan_quoted(text, i)
+                continue
+            if c == "[":
+                brackets += 1
+            elif c == "]":
+                brackets -= 1
+            elif c == "{":
+                braces += 1
+            elif c == "}":
+                if braces == 0:
+                    break
+                braces -= 1
+            i += 1
+            continue
+        if c == "[":
+            brackets = 1
+            i += 1
+            continue
+        if c in ",{}":
+            break
+        i += 1
+    return i, no_expr_close
+
+
 def _flow_pairs(path: tuple[str, ...], text: str) -> list[tuple[tuple[str, ...], str]]:
-    return [(path + (k,), _flow_value(v)) for _, k, v in _FLOW_PAIR.findall(text)]
+    out: list[tuple[tuple[str, ...], str]] = []
+    stack: list[tuple[str, ...]] = []
+    n = len(text)
+    i = 0
+    no_expr_close = False
+    while i < n:
+        ch = text[i]
+        if ch in " \t\r\n,":
+            i += 1
+            continue
+        if ch == "{":
+            stack.append(stack[-1] if stack else path)
+            i += 1
+            continue
+        if ch == "}":
+            if stack:
+                stack.pop()
+            i += 1
+            continue
+        m = _FLOW_KEY.match(text, i)
+        if not m:
+            while i < n and text[i] not in ",{}":
+                i += 1
+            continue
+        key = m[2]
+        i = m.end()
+        base = stack[-1] if stack else path
+        if i < n and text[i] == "{":
+            child = base + (key,)
+            out.append((child, ""))
+            stack.append(child)
+            i += 1
+            continue
+        start = i
+        i, no_expr_close = _scan_flow_value(text, i, no_expr_close)
+        out.append((base + (key,), _flow_value(text[start:i])))
+    return out
 
 
 _RUNNER_REF = re.compile(
-    r"\$\{\{\s*(?:fromJSON\(\s*)?(matrix|inputs)\.([\w-]+)\s*\)?\s*\}\}",
+    r"""\$\{\{\s*(?:fromJSON\(\s*)?(matrix|inputs)(?:\.([\w-]+)|\[\s*(''|'|\\"|")([\w-]+)\3\s*\])\s*\)?\s*\}\}""",
     re.IGNORECASE,
 )
 
@@ -1200,7 +1296,7 @@ def _referenced_runners(text: str, runners: list[str]) -> list[str]:
     scalar value of that matrix key (include entries too), and that input's
     default and options."""
     refs = {
-        (m[1].casefold(), m[2].casefold())
+        (m[1].casefold(), (m[2] or m[4]).casefold())
         for value in runners
         if (m := _RUNNER_REF.fullmatch(value))
     }
@@ -1266,25 +1362,9 @@ _NOT_RUNNER = re.compile(
 _RUNNER_INPUT_LINE = re.compile(r"""\s*['"]?([\w-]+)['"]?\s*:\s*(\S.*)""")
 
 
-_CALL_JOB_KEYS = frozenset(
-    {
-        "name",
-        "uses",
-        "with",
-        "secrets",
-        "needs",
-        "if",
-        "permissions",
-        "strategy",
-        "concurrency",
-    }
-)
-
-
 def _call_inputs(text: str) -> list[tuple[str, str, str]]:
     """Each `with:` value of a job that calls a reusable workflow, as its
-    `uses:` target, input name and value. An inline job's `with:` mapping reads
-    flat, so its other keys count as inputs too."""
+    `uses:` target, input name and value."""
     entries = [
         (tuple(p.casefold() for p in path), path, v)
         for path, v in _yaml_entries(text, scalars=True)
@@ -1294,16 +1374,7 @@ def _call_inputs(text: str) -> list[tuple[str, str, str]]:
         for path, _, value in entries
         if len(path) == 3 and path[0] == "jobs" and path[2] == "uses"
     }
-    inline = [
-        (uses[path[1]], raw[2], value)
-        for path, raw, value in entries
-        if len(path) == 3
-        and path[0] == "jobs"
-        and path[1] in uses
-        and path[2] not in _CALL_JOB_KEYS
-        and value
-    ]
-    return inline + [
+    return [
         (uses[path[1]], raw[3], value)
         for path, raw, value in entries
         if len(path) >= 4
@@ -1314,14 +1385,17 @@ def _call_inputs(text: str) -> list[tuple[str, str, str]]:
     ]
 
 
-_INPUT_REF = re.compile(r"\binputs\.([\w-]+)", re.IGNORECASE)
+_INPUT_REF = re.compile(
+    r"""\binputs(?:\.([\w-]+)|\[\s*(''|'|\\"|")([\w-]+)\2\s*\])""",
+    re.IGNORECASE,
+)
 
 
 def _runs_on_inputs(text: str) -> set[str]:
     """The inputs a workflow's `runs-on` values read, in a list or a longer
     expression too."""
     return {
-        m[1].casefold()
+        (m[1] or m[3]).casefold()
         for values in _runners(text).values()
         for value in values
         for m in _INPUT_REF.finditer(value)

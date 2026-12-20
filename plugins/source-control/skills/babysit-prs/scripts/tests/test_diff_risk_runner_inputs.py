@@ -197,6 +197,28 @@ class RunnerInputs(unittest.TestCase):
         head = "  call: {uses: o/r/.github/workflows/b.yml@v1, needs: build}\n"
         self.assertNotIn(COST_CODE, self._change("", head))
 
+    def test_an_inline_job_with_input_matching_a_job_key_holds(self):
+        called = LEG.replace("machine", "name")
+        texts = ((CALLED, called),)
+        head = f"  call: {{uses: ./{CALLED}, with: {{name: ubuntu-24.04-16-cores}}}}\n"
+        self.assertIn(COST_CODE, self._change("", head, called_texts=texts))
+        job_meta_only = f"  call: {{name: ubuntu-24.04-16-cores, uses: ./{CALLED}, with: {{other: ubuntu-24.04}}}}\n"
+        self.assertNotIn(COST_CODE, self._change("", job_meta_only, called_texts=texts))
+
+    def test_a_bracket_form_runner_input_reference_holds(self):
+        forms = (
+            "${{ inputs['machine'] }}",
+            '${{ inputs["machine"] }}',
+            "'${{ inputs[''machine''] }}'",
+            "[\"${{ inputs['machine'] }}\"]",
+        )
+        for form in forms:
+            with self.subTest(form=form):
+                called = LEG.replace("${{ inputs.machine }}", form)
+                texts = ((CALLED, called),)
+                head = _call(f"./{CALLED}", "machine", "ubuntu-24.04-16-cores")
+                self.assertIn(COST_CODE, self._change("", head, called_texts=texts))
+
     def test_a_long_unread_line_is_read_in_linear_time(self):
         line = "runner" * 4000
         started = time.process_time()
