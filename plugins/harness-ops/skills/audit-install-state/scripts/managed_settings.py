@@ -77,13 +77,13 @@ def enumerate_files(base: Path) -> list[Path]:
             children = sorted(dropins.iterdir(), key=lambda p: p.name)
         except OSError:
             children = []
-        for child in children:
-            if (
-                not child.name.startswith(".")
-                and child.name.endswith(".json")
-                and child.is_file()
-            ):
-                files.append(child)
+        files.extend(
+            child
+            for child in children
+            if not child.name.startswith(".")
+            and child.name.endswith(".json")
+            and child.is_file()
+        )
     return files
 
 

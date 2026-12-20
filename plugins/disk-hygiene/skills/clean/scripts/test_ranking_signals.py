@@ -52,15 +52,12 @@ def build_audit_shaped_home(root: Path) -> None:
     numbered set with gaps, a pid-suffixed staging file, one file copied into
     two sibling folders) beside ordinary user content no signal should reach.
     """
-    files: list[tuple[str, int, int]] = []
-    directories: list[tuple[str, int]] = []
-    for k in range(12):
-        files.append(
-            (f"site-build/page-{k:02d}.html", 1000 + 10 * k, T + k * SEC // 10)
-        )
-    directories.append(("site-build", T + 12 * SEC // 10))
-    for k in range(1, 5):
-        files.append((f"fetch-retry-{k}.json", 187, T + k * HOUR))
+    files: list[tuple[str, int, int]] = [
+        (f"site-build/page-{k:02d}.html", 1000 + 10 * k, T + k * SEC // 10)
+        for k in range(12)
+    ]
+    directories: list[tuple[str, int]] = [("site-build", T + 12 * SEC // 10)]
+    files.extend((f"fetch-retry-{k}.json", 187, T + k * HOUR) for k in range(1, 5))
     files.append((".write-probe", 0, T + 5 * HOUR))
     files.append(("tool-config.json", 812, T + 5 * HOUR))
     for offset, (name, size) in enumerate(

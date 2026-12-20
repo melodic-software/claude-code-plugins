@@ -640,9 +640,11 @@ def merge_skill_overrides(layers: list[dict]) -> dict[str, str]:
         block = settings.get("skillOverrides")
         if not isinstance(block, dict):
             continue
-        for name, value in block.items():
-            if value in SKILL_OVERRIDE_VALUES:
-                merged[name] = value
+        merged.update(
+            (name, value)
+            for name, value in block.items()
+            if value in SKILL_OVERRIDE_VALUES
+        )
     return merged
 
 
@@ -1524,8 +1526,9 @@ def settings_layers(project_root: str, config_root: str, managed: dict) -> list[
             for n in os.listdir(dropin)
             if n.endswith(".json") and not n.startswith(".")
         )
-        for name in names:
-            layers.append(_settings_layer("policy", os.path.join(dropin, name)))
+        layers.extend(
+            _settings_layer("policy", os.path.join(dropin, name)) for name in names
+        )
         if not names:
             layers.append(
                 _stub_layer(
@@ -1534,12 +1537,12 @@ def settings_layers(project_root: str, config_root: str, managed: dict) -> list[
             )
     else:
         layers.append(_stub_layer("policy", dropin, "absent", None))
-    for surface in managed.get("unread_surfaces") or []:
-        layers.append(
-            _stub_layer(
-                "policy", surface, "unread", "policy surface this reader does not open"
-            )
+    layers.extend(
+        _stub_layer(
+            "policy", surface, "unread", "policy surface this reader does not open"
         )
+        for surface in managed.get("unread_surfaces") or []
+    )
     return layers
 
 
@@ -2919,11 +2922,11 @@ def _render_longest(skills: list[dict], cap: int | None) -> list[str]:
         "| Skill | Description chars | Charged |",
         "|---|---|---|",
     ]
-    for row in ranked[:10]:
-        lines.append(
-            f"| `{row['qualified_name']}` | {_source(row):,} | "
-            f"{row['starvation']['demand_chars']:,} |"
-        )
+    lines.extend(
+        f"| `{row['qualified_name']}` | {_source(row):,} | "
+        f"{row['starvation']['demand_chars']:,} |"
+        for row in ranked[:10]
+    )
     lines.append("")
     if len(ranked) > 10:
         lines += [f"…and {len(ranked) - 10} more competing", ""]
@@ -3183,14 +3186,14 @@ def _render_band(listing: dict) -> list[str]:
         "| Verdict | Starved |",
         "|---|---|---|---|---|---|---|---|---|",
     ]
-    for row in listing["band"]:
-        lines.append(
-            f"| {row['label']} | {row['context_window_tokens']:,} | "
-            f"{row['bytes_per_token']} | {row['demand_chars']:,} | "
-            f"{row['floor_chars']:,} | {row['budget_chars']:,} | "
-            f"{row['overflow_chars']:,} | {row['verdict']} | "
-            f"{row['starved_count']} |"
-        )
+    lines.extend(
+        f"| {row['label']} | {row['context_window_tokens']:,} | "
+        f"{row['bytes_per_token']} | {row['demand_chars']:,} | "
+        f"{row['floor_chars']:,} | {row['budget_chars']:,} | "
+        f"{row['overflow_chars']:,} | {row['verdict']} | "
+        f"{row['starved_count']} |"
+        for row in listing["band"]
+    )
     lines.append("")
     return lines
 
@@ -3237,8 +3240,7 @@ def _render_inputs(inputs: dict) -> list[str]:
         if scopes
         else "- Settings scopes: none consulted"
     )
-    for note in inputs.get("settings_ignored", []):
-        lines.append(f"- Ignored: {note}")
+    lines.extend(f"- Ignored: {note}" for note in inputs.get("settings_ignored", []))
     lines.append("")
     return lines
 

@@ -992,8 +992,10 @@ def trace_errors(run):
     for line in run.trace or []:
         if line.get(LINE_TYPE) == TRACE_RESULT and line.get(TRACE_RESULT_ERROR) is True:
             errors = line.get(TRACE_ERRORS)
-            for e in errors if isinstance(errors, list) else [errors]:
-                out.append(e if isinstance(e, str) else json.dumps(e))
+            out.extend(
+                e if isinstance(e, str) else json.dumps(e)
+                for e in (errors if isinstance(errors, list) else [errors])
+            )
     return out
 
 
@@ -1433,8 +1435,10 @@ def start_failures(run):
             )
             call = " ".join(str(call).split())
             text = result_text(block.get(CONTENT))
-            for m in SHIM_ERROR.finditer(text):
-                found.append((m.group(1), "is not a valid shim", True, call, False))
+            found.extend(
+                (m.group(1), "is not a valid shim", True, call, False)
+                for m in SHIM_ERROR.finditer(text)
+            )
             for m in NOT_FOUND.finditer(text):
                 program = m.group("bash") or m.group("zsh")
                 typed = m.group("prefix") in RUN_SHELLS

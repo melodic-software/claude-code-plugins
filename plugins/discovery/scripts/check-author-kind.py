@@ -116,8 +116,9 @@ def grade(csa, slice_dir: Path) -> tuple[int, str]:
         for c_no, claim in enumerate(parse_sidecar(csa, sidecar), start=1):
             total += 1
             direct += claim.get("tier") == "Direct"
-            for reason in check_claim(claim):
-                violations.append(f"{sidecar}: claim {c_no}: {reason}")
+            violations.extend(
+                f"{sidecar}: claim {c_no}: {reason}" for reason in check_claim(claim)
+            )
 
     counts = f"claims={total} direct={direct}"
     for line in violations:

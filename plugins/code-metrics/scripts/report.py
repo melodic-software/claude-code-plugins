@@ -610,11 +610,11 @@ def render(
     lines.append("")
     lines.append("| Language | Measure | Collector | Status | Reason |")
     lines.append("|---|---|---|---|---|")
-    for row in doc.get("run", []):
-        lines.append(
-            f"| {row.get('language', '*')} | {row.get('measure', '*')} | "
-            f"{row.get('collector') or ''} | {row.get('status')} | {row.get('reason') or ''} |"
-        )
+    lines.extend(
+        f"| {row.get('language', '*')} | {row.get('measure', '*')} | "
+        f"{row.get('collector') or ''} | {row.get('status')} | {row.get('reason') or ''} |"
+        for row in doc.get("run", [])
+    )
     thresholds_ = doc.get("thresholds", [])
     if thresholds_:
         lines.append("")
@@ -622,11 +622,11 @@ def render(
         lines.append("")
         lines.append("| Measure | Reference | Provenance | Layer |")
         lines.append("|---|---|---|---|")
-        for entry in thresholds_:
-            lines.append(
-                f"| {entry['measure']} | {_fmt(entry.get('reference'))} | "
-                f"{entry.get('provenance', '')} | {entry.get('layer', '')} |"
-            )
+        lines.extend(
+            f"| {entry['measure']} | {_fmt(entry.get('reference'))} | "
+            f"{entry.get('provenance', '')} | {entry.get('layer', '')} |"
+            for entry in thresholds_
+        )
         lines.append("")
         lines.append(
             "A reference is a value to count against, never a bar: no finding, severity, or exit "

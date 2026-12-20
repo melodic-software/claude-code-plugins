@@ -64,9 +64,11 @@ def test_tidy_work_imports_zero_private_save_point_symbols():
     private_refs: list[str] = []
     for node in ast.walk(tree_ast):
         if isinstance(node, ast.ImportFrom) and node.module == "save_point":
-            for alias in node.names:
-                if alias.name.startswith("_"):
-                    private_refs.append(f"from save_point import {alias.name}")
+            private_refs.extend(
+                f"from save_point import {alias.name}"
+                for alias in node.names
+                if alias.name.startswith("_")
+            )
         elif (
             isinstance(node, ast.Attribute)
             and isinstance(node.value, ast.Name)

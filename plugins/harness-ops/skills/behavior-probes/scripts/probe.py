@@ -381,10 +381,11 @@ def turns_ok(turns) -> bool:
 
 def case_problems(case: dict, by_id: dict[str, dict]) -> list[str]:
     cid = case["id"]
-    problems = []
-    for field in ("claim", "tags", "target", "outcome"):
-        if field not in case:
-            problems.append(f"{cid}: expect.json has no '{field}'")
+    problems = [
+        f"{cid}: expect.json has no '{field}'"
+        for field in ("claim", "tags", "target", "outcome")
+        if field not in case
+    ]
     if case.get("outcome") not in OUTCOMES:
         problems.append(f"{cid}: outcome must be one of {', '.join(OUTCOMES)}")
     target = case.get("target") or {}

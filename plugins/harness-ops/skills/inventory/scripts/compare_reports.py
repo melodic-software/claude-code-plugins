@@ -219,8 +219,10 @@ def render(result: dict) -> str:
                 lines.append(f"    - {_short(r['old'])}")
             if "new" in r:
                 lines.append(f"    + {_short(r['new'])}")
-    for p in result["unused_allow"]:
-        lines.append(f"\nwarning: allow entry {p} matched no value->value change")
+    lines.extend(
+        f"\nwarning: allow entry {p} matched no value->value change"
+        for p in result["unused_allow"]
+    )
     if result["failed"]:
         n = result["disallowed"]
         lines.append(f"\nFAIL: {n} value->value change(s) not in --allow")

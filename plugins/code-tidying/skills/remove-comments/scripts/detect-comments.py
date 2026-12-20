@@ -379,16 +379,16 @@ def _audit_with_spans(
 
         if shapes and in_scope(ln):
             excerpt = _trim_excerpt(raw_line)
-            for shape in shapes:
-                findings.append(
-                    {
-                        "file": file_path,
-                        "tier": _shape_tier(shape),
-                        "shape": shape,
-                        "line": ln,
-                        "excerpt": excerpt,
-                    }
-                )
+            findings.extend(
+                {
+                    "file": file_path,
+                    "tier": _shape_tier(shape),
+                    "shape": shape,
+                    "line": ln,
+                    "excerpt": excerpt,
+                }
+                for shape in shapes
+            )
 
         prev_line = raw_line
         prev_ct = ct
@@ -604,9 +604,11 @@ def main(argv: list[str] | None = None) -> int:
     decoded = [p.decode("utf-8", errors="replace") for p in parts]
     raw_targets: list[tuple[str, str]] = []
     if args.paired_targets:
-        for i in range(0, len(decoded) - 1, 2):
-            if decoded[i]:
-                raw_targets.append((decoded[i], decoded[i + 1] or decoded[i]))
+        raw_targets = [
+            (decoded[i], decoded[i + 1] or decoded[i])
+            for i in range(0, len(decoded) - 1, 2)
+            if decoded[i]
+        ]
     else:
         raw_targets = [(p, p) for p in decoded if p]
 

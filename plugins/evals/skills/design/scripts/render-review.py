@@ -71,8 +71,10 @@ def render_markdown(cases):
     lines = ["# Candidate cases", ""]
     lines.append("| " + " | ".join(md_cell(col) for col in cols) + " |")
     lines.append("|" + "---|" * len(cols))
-    for case in cases:
-        lines.append("| " + " | ".join(md_cell(case.get(col)) for col in cols) + " |")
+    lines.extend(
+        "| " + " | ".join(md_cell(case.get(col)) for col in cols) + " |"
+        for case in cases
+    )
     for case in cases:
         body = as_text(case.get(input_key(case)))
         fence = "`" * max(3, longest_backtick_run(body) + 1)
@@ -103,10 +105,10 @@ def render_html(cases):
         "</head><body><h1>Candidate cases</h1>",
         "<table><tr>" + "".join(f"<th>{esc(col)}</th>" for col in cols) + "</tr>",
     ]
-    for case in cases:
-        parts.append(
-            "<tr>" + "".join(f"<td>{esc(case.get(col))}</td>" for col in cols) + "</tr>"
-        )
+    parts.extend(
+        "<tr>" + "".join(f"<td>{esc(case.get(col))}</td>" for col in cols) + "</tr>"
+        for case in cases
+    )
     parts.append("</table>")
     for case in cases:
         parts.append(f"<h2>Case {esc(case.get('id'))}</h2>")
