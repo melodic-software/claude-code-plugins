@@ -28,9 +28,6 @@ from pathlib import Path
 from typing import Any
 from unittest import mock
 
-import detached
-import share as share_cli
-import tunnel
 from support import (
     NO_CONNECTOR_PAGE,
     SHARE,
@@ -45,6 +42,13 @@ from support import (
     tmpdir,
     wait_for,
 )
+
+if str(Path(__file__).resolve().parent.parent) not in sys.path:
+    sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
+
+import detached
+import share as share_cli
+import tunnel
 
 ENSURE_KEYS = [
     "guestUrl",
