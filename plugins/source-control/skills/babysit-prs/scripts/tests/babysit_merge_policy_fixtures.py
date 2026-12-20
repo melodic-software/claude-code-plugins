@@ -8,6 +8,7 @@ import io
 import json
 import os
 import pathlib
+import re
 import subprocess
 import sys
 import unittest
@@ -201,7 +202,18 @@ def file_payload(text: str) -> dict[str, Any]:
 
 
 class RawText(str):
-    """A REST answer gh prints as it is: a raw-media-type file read."""
+    """A REST answer that is a file's own text: a raw-media-type read. gh prints
+    it as it is, except that it writes control characters other than tab and the
+    line ends as `^` and a letter when the media type ends in `+json`."""
+
+    def printed(self, args: list[str]) -> str:
+        if not any(a.startswith("Accept:") and a.endswith("+json") for a in args):
+            return str(self)
+        return re.sub(
+            "[^\t\n\v\r -\x7f\xa0-\U0010ffff]",
+            lambda found: "^" + chr(ord(found[0]) % 0x80 + 0x40),
+            self,
+        )
 
 
 class Answers(list):
@@ -267,10 +279,23 @@ class GhFake:
         if isinstance(answer, int):
             return http_error(answer)
         if isinstance(answer, RawText):
-            return subprocess.CompletedProcess([], 0, str(answer), "")
+            return subprocess.CompletedProcess([], 0, answer.printed(args), "")
         return ok([answer] if "--paginate" in args else answer)
 
-    def __call__(self, args: list[str], **_: Any) -> subprocess.CompletedProcess[str]:
+    def __call__(
+        self, args: list[str], *, binary: bool = False, **_: Any
+    ) -> subprocess.CompletedProcess[Any]:
+        """One answer, its output as `run_command` returns it: bytes as they
+        are with `binary`, else text with each line end as a newline."""
+        proc = self._answer(args)
+        out = (
+            proc.stdout.encode("utf-8", "surrogateescape")
+            if binary
+            else proc.stdout.replace("\r\n", "\n").replace("\r", "\n")
+        )
+        return subprocess.CompletedProcess(args, proc.returncode, out, proc.stderr)
+
+    def _answer(self, args: list[str]) -> subprocess.CompletedProcess[str]:
         self.calls.append(args)
         if args[:2] == ["api", "graphql"]:
             return self._answer_graphql(args)
@@ -959,7 +984,10 @@ class DependabotFixturesMixin:
             else pushes
         )
         gh.rest[f"repos/{REPO}/contents/.github/dependabot.yml?ref={SHA}"] = (
-            file_payload("updates:\n  - package-ecosystem: npm\n    directory: /\n")
+            file_payload(
+                "updates:\n  - package-ecosystem: npm\n    directory: /\n"
+                "  - package-ecosystem: pip\n    directory: /\n"
+            )
         )
         files = options.get("files")
         self.files = [{"filename": "package-lock.json"}] if files is None else files

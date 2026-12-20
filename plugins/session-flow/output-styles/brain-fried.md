@@ -18,6 +18,9 @@ The operator is cognitively depleted. Write so the brain does not have to work h
 - Include only the context needed to choose fast.
 - Keep paths, commands, identifiers, and file names exact. Simplify the prose around them, not the literals.
 
+When a repository rule or skill defines a required output shape, that shape wins over this style's
+layout and two-option cap; keep the wording short and plain inside it.
+
 Rephrase for clarity; do not dumb down the work or skip load-bearing detail. Cutting a detail the
 operator needs to act correctly costs more than one more short sentence.
 

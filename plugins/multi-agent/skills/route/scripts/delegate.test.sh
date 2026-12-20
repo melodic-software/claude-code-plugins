@@ -53,7 +53,7 @@ check "investigate runs read-only" "[run][codex][--use][investigate][--mode][rea
 out="$(printf 'x' | run antigravity --use task --effort high 2>&1)"
 check "an explicit --use task keeps write mode" "[run][antigravity][--use][task][--mode][write][--prompt-file][--effort][high]" "$(head -1 <<<"$out" | sed 's/\[[^]]*prompt\.md\]//')"
 
-for bad in "--add-dir /" "--unsandboxed auto" "--resume" "--last" "--prompt-file /etc/hosts" "--mode read" "--mode write" "--use review" "--use" "--use investigate --use task"; do
+for bad in "--add-dir /" "--unsandboxed auto" "--resume" "--last" "--prompt-file /etc/hosts" "--mode read" "--mode write" "--use review" "--use" "--use investigate --use task" "--image /tmp/ref.png" "--image=/tmp/ref.png" "-i /tmp/ref.png"; do
   # shellcheck disable=SC2086
   printf 'x' | run codex $bad >/dev/null 2>&1
   check "rejects $bad" 2 "$?"

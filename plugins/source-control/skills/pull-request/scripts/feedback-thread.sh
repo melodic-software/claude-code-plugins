@@ -16,20 +16,29 @@ scratch_dir=${FEEDBACK_SCRATCH:-} workspace=${FEEDBACK_WORKSPACE:-}
 [[ -f $threads_file ]] || die 2 "no thread file"
 
 allowed() {
-  local tracked=false mode
+  local tracked=false fragment=false mode in_head in_index
   mode=$(git_tree ls-tree HEAD -- "$1" 2>/dev/null | cut -d' ' -f1) || mode=""
   [[ $mode == 100644 || $mode == 100755 ]] && tracked=true
+  if [[ $1 =~ ^\.changes/[^/]+/[A-Za-z0-9_@+-][^/]*\.md$ && ! -L $workspace/$1 ]] &&
+    [[ ! -e $workspace/$1 || -f $workspace/$1 ]] &&
+    in_head=$(git_tree ls-tree --name-only HEAD -- "$1" 2>/dev/null) &&
+    in_index=$(git_tree ls-files -- "$1" 2>/dev/null) && [[ -z $in_head && -z $in_index ]]; then
+    fragment=true
+  fi
   [[ ! ${1,,} =~ ^\.github/workflows(/|$) && ! $1 =~ (^|/)\.{0,2}(/|$) ]] &&
-    jq -e --arg p "$1" --argjson tracked "$tracked" '
+    jq -e --arg p "$1" --argjson tracked "$tracked" --argjson fragment "$fragment" '
       def dir: sub("[^/]*$"; "");
       def plugin: first(capture("^(?<c>plugins/[^/]+/)").c) // null;
-      ($p | test("^[A-Za-z0-9_@+.-]+(/[A-Za-z0-9_@+.-]+)*$")) as $plain
+      (if $fragment then $p | first(capture("^\\.changes/(?<n>[^/]+)/").n | "plugins/\(.)/") // null else null end) as $fragment_plugin
+      | ($fragment_plugin != null and any((.threads[], .verify_notes[]? | .path), .pr_paths[]?, .copy_paths[]?;
+          type == "string" and startswith($fragment_plugin))) as $fragment_ok
+      | ($p | test("^[A-Za-z0-9_@+.-]+(/[A-Za-z0-9_@+.-]+)*$")) as $plain
       | ($p | test("(^|/)(\\.gitmodules|codeowners|settings[^/]*\\.json|package(-lock)?\\.json|requirements[^/]*\\.txt)$"; "i")) as $instruction
       | (if $instruction then null else $p | plugin end) as $plugin
       | ($p | sub("^.*/"; "") | test("^(test_[^/]*\\.py|[^/]*_test\\.py|[^/]*\\.(test|spec)\\.[^/]+)$")) as $test
       | ($tracked and any(.pr_paths[]?, .copy_paths[]?; . == $p)) as $pr
       | ($plugin != null and (($p | test("^plugins/[^/]+/(skills/[^/]+/)?evals/")) or any(.pr_paths[]?; startswith($plugin)))) as $wide
-      | $plain and ($pr or $wide or any(.threads[], .verify_notes[]?; .path as $t
+      | $plain and ($pr or $wide or $fragment_ok or any(.threads[], .verify_notes[]?; .path as $t
           | $t == $p
           or ($plugin != null and ($t | startswith($plugin)))
           or ($test and ($t | dir) == ($p | dir))
