@@ -111,6 +111,7 @@ case "$1" in
     jq -nc --argjson run "$run" --arg pr "$pr" '{artifacts: [range(1; 6) as $a | {id: ($run * 10 + $a), name: "automation-otel-review-\($pr)-\($run)-\($a)", expired: false, workflow_run: {id: $run}}]}'
     ;;
   repos/*/actions/artifacts/*/zip)
+    [[ "${STUB_FAIL:-}" != telemetry ]] || exit 1
     id="${1#*actions/artifacts/}"
     id="${id%%/*}"
     run=$((id / 10))
@@ -658,7 +659,7 @@ for event in pull_request merge_group; do
     "does not record the base branch it reviewed; refusing merge. $CLEAR"
   CASE_RECORDED_BASE="main release/next" run_case "a review that records two bases fails closed on $event" 1 "$event" "$GOOD_RUN" \
     "records more than one base branch"
-  CASE_FAIL=artifacts run_case "a review with no readable telemetry fails closed on $event" 1 "$event" "$GOOD_RUN" \
+  CASE_FAIL=telemetry run_case "a review with no readable telemetry fails closed on $event" 1 "$event" "$GOOD_RUN" \
     "has no readable telemetry naming the base branch it reviewed; refusing merge. Re-run CI Status. If the telemetry stays unreadable: If #42 has no 'do-not-merge' hold"
   CASE_BASE_REF="" run_case "an unreadable base branch fails closed on $event" 1 "$event" "$GOOD_RUN" \
     "could not be checked against #42's base branch, which this run could not read; refusing merge. Re-run CI Status."
