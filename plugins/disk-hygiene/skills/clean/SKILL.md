@@ -118,8 +118,7 @@ blocked target, 3 when elevation is needed or filesystem state could not be veri
   functions can replace them. The expansion of a typed `/disk-hygiene:clean` normally carries a `disk-hygiene guard values`
   note (which loads fire the hook that adds it: [UserPromptExpansion](https://code.claude.com/docs/en/hooks#userpromptexpansion)) naming `hook_python` (the `<hook-python>`), `engine` (the engine path) and `data_root` (every
   `--data-root` value), resolved by the guard's own code; use them from the first call. Only when the
-  note is absent, submit the probe once with bare `python`: the guard denies that read-only call and names its interpreter. Rerun the probe with that interpreter and
-  take `data_root` from the probe's `data_root` field. Never submit a scan to learn either value.
+  note is absent, run the probe once with `python3` (`python` on Windows): outside an open run the belt is released and the probe prints `hook_python` and `data_root`; if an open run denies it, rerun with its named interpreter. Never scan for either value.
   A `data_root` of `none` in the note or `null` from the probe means the install layout proved no data root, so the
   guard denies every engine call: report the audit as not run, relay the recovery the note or a
   guard denial names, and submit no engine call. If `hook_python` is older than the engine's declared floor (the `MIN_PYTHON` constant

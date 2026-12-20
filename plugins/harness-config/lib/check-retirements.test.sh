@@ -661,4 +661,158 @@ run --manifest "$m" --root "$r" --clean fx-r001 --i-migrated
 assert_exit "case 24: a file holding only the block cleans" 0 "$RC"
 if [[ -e "$r/conf.yaml" ]]; then fail "case 24: a file left empty is removed" "still present"; else pass "case 24: a file left empty is removed"; fi
 
+r="$(mkrepo machine-scope)"
+pdata="$TEST_TMPDIR/plugin-data"
+mhome="$TEST_TMPDIR/machine-home"
+mdrive="$TEST_TMPDIR/drive-d"
+mkdir -p "$pdata/verdicts" "$pdata/attempts" "$pdata/runs" "$pdata/marks" "$pdata/hook-failure-audit" "$pdata/keep-me"
+printf '#!/usr/bin/env bash\n' >"$pdata/hook-telemetry-sink.sh"
+printf 'x\n' >"$pdata/verdicts/v.json"
+mkdir -p "$mhome/.work/running-retros" "$mhome/claude-fleet/.work/running-retros" "$mhome/.work/keep" "$mdrive/.work"
+printf 'x\n' >"$mhome/.work/running-retros/a.md"
+printf 'x\n' >"$mdrive/.work/b.md"
+
+T='~'
+m="$TEST_TMPDIR/machine.yaml"
+{
+  good_record fx-r001 dir verdicts delete 'scope: plugin-data'
+  echo '---'
+  good_record fx-r002 file hook-telemetry-sink.sh delete 'scope: plugin-data'
+  echo '---'
+  good_record fx-r003 dir "${T}/.work/running-retros" delete 'scope: machine-ledger'
+  echo '---'
+  good_record fx-r004 dir "${T}/claude-fleet/.work/running-retros" delete 'scope: machine-ledger'
+  echo '---'
+  good_record fx-r005 dir 'D:\.work' delete 'scope: machine-ledger'
+  echo '---'
+  good_record fx-r006 dir marks delete 'scope: plugin-data' 'status: report-only'
+} | manifest "$m"
+
+run --manifest "$m" --root "$r" --plugin-data "$pdata" --home "$mhome" --drive-d "$mdrive"
+assert_exit "case 25: report-first detect finds active machine-scope leftovers (exit 1)" 1 "$RC"
+assert_eq "case 25: all 6 machine-scope rows reported" "6" "$(printf '%s\n' "$OUT" | grep -c .)"
+if [[ -d "$pdata/verdicts" && -f "$pdata/hook-telemetry-sink.sh" && -d "$mhome/.work/running-retros" && -d "$mdrive/.work" ]]; then
+  pass "case 25: report-first detect deletes nothing"
+else
+  fail "case 25: report-first detect deletes nothing" "something was deleted"
+fi
+
+run --manifest "$m" --root "$r" --plugin-data "$pdata" --home "$mhome" --drive-d "$mdrive" --clean fx-r001
+assert_exit "case 26: machine-scope --clean without --apply is refused (exit 2)" 2 "$RC"
+assert_contains "case 26: refusal names --apply" "$ERR" "--apply"
+if [[ -d "$pdata/verdicts" ]]; then pass "case 26: refused clean leaves verdicts intact"; else fail "case 26: refused clean leaves verdicts intact" "deleted"; fi
+
+run --manifest "$m" --root "$r" --plugin-data "$pdata" --home "$mhome" --drive-d "$mdrive" --clean fx-r001 --apply
+assert_exit "case 26: machine-scope --clean --apply succeeds (exit 0)" 0 "$RC"
+assert_contains "case 26: --clean --apply prints matching report row first" "$OUT" "fx-r001"
+if [[ ! -e "$pdata/verdicts" && -d "$pdata/keep-me" && -f "$pdata/hook-telemetry-sink.sh" ]]; then
+  pass "case 26: removed only verdicts and preserved siblings"
+else
+  fail "case 26: removed only verdicts and preserved siblings" "unexpected state"
+fi
+
+run --manifest "$m" --root "$r" --plugin-data "$pdata" --home "$mhome" --drive-d "$mdrive" --apply
+assert_exit "case 27: batch --apply removes remaining active machine-scope delete records" 0 "$RC"
+assert_contains "case 27: batch --apply reports matched records before removal" "$OUT" "fx-r002"
+assert_contains "case 27: batch --apply reports legacy ledger record" "$OUT" "fx-r005"
+if [[ ! -e "$pdata/hook-telemetry-sink.sh" && ! -e "$mhome/.work/running-retros" && ! -e "$mhome/claude-fleet/.work/running-retros" && ! -e "$mdrive/.work" && -d "$pdata/marks" && -d "$pdata/keep-me" && -d "$mhome/.work/keep" ]]; then
+  pass "case 27: batch --apply removed active deletes only and kept report-only + non-matching dirs"
+else
+  fail "case 27: batch --apply removed active deletes only and kept report-only + non-matching dirs" "unexpected filesystem state"
+fi
+
+run --manifest "$m" --root "$r" --plugin-data "$pdata" --home "$mhome" --drive-d "$mdrive"
+assert_exit "case 27: re-run detect after --apply exits 0 (only report-only marks left)" 0 "$RC"
+assert_contains "case 27: report-only row still reported" "$OUT" "fx-r006"
+
+bad_manifest_case() {
+  local label="$1" scope="$2" kind="$3" path="$4"
+  local bm="$TEST_TMPDIR/bad-machine.yaml"
+  good_record fx-r001 "$kind" "$path" delete "scope: $scope" | manifest "$bm"
+  run --manifest "$bm" --root "$r" --plugin-data "$pdata" --home "$mhome" --drive-d "$mdrive"
+  assert_exit "case 28 ($label): rejected with exit 2" 2 "$RC"
+}
+bad_manifest_case "plugin-data undeclared subpath" plugin-data dir "arbitrary-dir"
+bad_manifest_case "plugin-data traversal" plugin-data dir "../verdicts"
+bad_manifest_case "plugin-data absolute" plugin-data dir "/verdicts"
+bad_manifest_case "plugin-data dot" plugin-data dir "."
+bad_manifest_case "plugin-data tilde" plugin-data dir "${T}/verdicts"
+bad_manifest_case "plugin-data backslash" plugin-data dir 'verdicts\dir'
+bad_manifest_case "plugin-data line kind" plugin-data line verdicts
+bad_manifest_case "machine-ledger home root ~" machine-ledger dir "$T"
+bad_manifest_case "machine-ledger home root ~/" machine-ledger dir "${T}/"
+bad_manifest_case "machine-ledger drive root D:\\" machine-ledger dir "D:\\"
+bad_manifest_case "machine-ledger drive root D:" machine-ledger dir 'D:'
+bad_manifest_case "machine-ledger traversal" machine-ledger dir "${T}/.work/../other"
+bad_manifest_case "machine-ledger undeclared home dir" machine-ledger dir "${T}/.work"
+bad_manifest_case "machine-ledger undeclared drive" machine-ledger dir 'C:\.work'
+bad_manifest_case "machine-ledger file kind" machine-ledger file "${T}/.work/running-retros"
+bad_manifest_case "unknown scope" bogus dir verdicts
+
+outside="$TEST_TMPDIR/outside-precious"
+mkdir -p "$outside"
+printf 'keep\n' >"$outside/precious.txt"
+ln -s "$outside" "$pdata/verdicts"
+m_pd="$TEST_TMPDIR/pd-only.yaml"
+good_record fx-r001 dir verdicts delete 'scope: plugin-data' | manifest "$m_pd"
+run --manifest "$m_pd" --root "$r" --plugin-data "$pdata" --clean fx-r001 --apply
+assert_exit "case 29: symlink target in plugin-data is refused (exit 2)" 2 "$RC"
+if [[ -f "$outside/precious.txt" ]]; then pass "case 29: outside target untouched"; else fail "case 29: outside target untouched" "deleted"; fi
+rm -f "$pdata/verdicts"
+
+m_hl="$TEST_TMPDIR/hl-only.yaml"
+good_record fx-r001 dir "${T}/.work/running-retros" delete 'scope: machine-ledger' | manifest "$m_hl"
+symhome="$TEST_TMPDIR/sym-home"
+mkdir -p "$symhome"
+ln -s "$outside" "$symhome/.work"
+mkdir -p "$outside/running-retros"
+run --manifest "$m_hl" --root "$r" --home "$symhome" --clean fx-r001 --apply
+assert_exit "case 29: symlinked intermediate parent (.work -> outside) is refused (exit 2)" 2 "$RC"
+if [[ -d "$outside/running-retros" ]]; then pass "case 29: symlinked parent target untouched"; else fail "case 29: symlinked parent target untouched" "deleted"; fi
+rm -rf "$outside/running-retros"
+
+run --manifest "$m_pd" --root "$r" --plugin-data "$mhome" --home "$mhome" --clean fx-r001 --apply
+assert_exit "case 29: --plugin-data equal to HOME is refused (exit 2)" 2 "$RC"
+run --manifest "$m_pd" --root "$r" --plugin-data "/" --clean fx-r001 --apply
+assert_exit "case 29: --plugin-data equal to / is refused (exit 2)" 2 "$RC"
+m_dl="$TEST_TMPDIR/dl-only.yaml"
+good_record fx-r001 dir 'D:\.work' delete 'scope: machine-ledger' | manifest "$m_dl"
+run --manifest "$m_dl" --root "$r" --drive-d "/" --clean fx-r001 --apply
+assert_exit "case 29: --drive-d equal to / is refused (exit 2)" 2 "$RC"
+run --manifest "$m_dl" --root "$r" --drive-d "$mhome" --home "$mhome" --clean fx-r001 --apply
+assert_exit "case 29: --drive-d equal to HOME is refused (exit 2)" 2 "$RC"
+
+OUT="$(CLAUDE_PLUGIN_DATA="" bash "$SCRIPT" --manifest "$m_pd" --root "$r" 2>"$TEST_TMPDIR/err")"
+RC=$?
+ERR="$(cat "$TEST_TMPDIR/err")"
+assert_exit "case 30: unset CLAUDE_PLUGIN_DATA exits 0 on detect" 0 "$RC"
+assert_contains "case 30: skipped reason noted on stderr" "$ERR" "skipped:"
+OUT="$(CLAUDE_PLUGIN_DATA="" bash "$SCRIPT" --manifest "$m_pd" --root "$r" --clean fx-r001 --apply 2>"$TEST_TMPDIR/err")"
+RC=$?
+assert_exit "case 30: unset CLAUDE_PLUGIN_DATA exits 2 on --clean --apply" 2 "$RC"
+
+git_fleet_home="$TEST_TMPDIR/git-fleet-home"
+mkdir -p "$git_fleet_home/claude-fleet/.work/running-retros"
+if command -v git >/dev/null 2>&1; then
+  git -C "$git_fleet_home/claude-fleet" init -q 2>/dev/null
+else
+  mkdir -p "$git_fleet_home/claude-fleet/.git"
+fi
+printf 'live\n' >"$git_fleet_home/claude-fleet/.work/running-retros/live.md"
+m_gf="$TEST_TMPDIR/git-fleet.yaml"
+good_record fx-r001 dir "${T}/claude-fleet/.work/running-retros" delete 'scope: machine-ledger' | manifest "$m_gf"
+run --manifest "$m_gf" --root "$r" --home "$git_fleet_home"
+assert_exit "case 31: machine-ledger under a Git checkout exits 0 on detect" 0 "$RC"
+assert_eq "case 31: no row emitted for live Git checkout ledger" "" "$OUT"
+assert_contains "case 31: stderr notes Git checkout skip" "$ERR" "fx-r001: skipped:"
+run --manifest "$m_gf" --root "$r" --home "$git_fleet_home" --clean fx-r001 --apply
+assert_exit "case 31: --clean --apply refuses live Git checkout ledger (exit 2)" 2 "$RC"
+run --manifest "$m_gf" --root "$r" --home "$git_fleet_home" --apply
+assert_exit "case 31: batch --apply finds nothing to remove (exit 1)" 1 "$RC"
+if [[ -f "$git_fleet_home/claude-fleet/.work/running-retros/live.md" ]]; then
+  pass "case 31: live Git checkout ledger remains intact"
+else
+  fail "case 31: live Git checkout ledger remains intact" "deleted"
+fi
+
 report_and_exit

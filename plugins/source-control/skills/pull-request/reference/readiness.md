@@ -18,7 +18,7 @@ Monitor must discover and track every PR actor. Actors fall into three categorie
 
 ### Discovery (not hardcoded)
 
-**Don't assume a fixed list of actors.** On each monitoring cycle, discover what's present:
+**Discover active actors on each monitoring cycle** rather than assuming a fixed list:
 
 1. **Check runs**: the PR's checks list, read with name, state and bucket ([GitHub](../../../reference/providers/github/pull-request/readiness.md#discover-actors)), shows all check runs and commit statuses. Every entry here must reach terminal state and be classified
 2. **Comments**: the PR's conversation comments, read paginated ([GitHub](../../../reference/providers/github/pull-request/readiness.md#discover-actors)), list them. Every comment from a `[bot]` account is a PR actor needing evaluation. Unpaginated, a bot that commented early on a busy PR is absent from the actor list
@@ -59,9 +59,9 @@ Three rules, all absolute:
 
 **1. Paginate every list read.** `--paginate` with `per_page=100`. Without it, "is X present?" answers a silent *no* for anything on an unfetched page: on a PR head with more check runs than one page holds, a reader concludes a required context never attached when it attached and was green.
 
-**2. Never pair a positional index with a list.** `.[-1]` on a truncated list is the last item of the first page, not the newest: a real, plausible, wrong record. Select by the property you care about (an id, a SHA, an author, a timestamp) so the wrong record cannot satisfy the query. **Where the query is a control gate you will act on, such as "did my write land?", one property is usually not enough.** Constrain whatever else could satisfy the selector: a SHA in a comment body proves the SHA was mentioned, not that *you* posted it, so a reviewer quoting it passes the gate while your failed write goes unnoticed. Pin the identity as well.
+**2. Select list records by property rather than positional index.** `.[-1]` on a truncated list is the last item of the first page, not the newest: a real, plausible, wrong record. Select by the property you care about (an id, a SHA, an author, a timestamp) so the wrong record cannot satisfy the query. **Where the query is a control gate you will act on, such as "did my write land?", one property is usually not enough.** Constrain whatever else could satisfy the selector: a SHA in a comment body proves the SHA was mentioned, not that *you* posted it, so a reviewer quoting it passes the gate while your failed write goes unnoticed. Pin the identity as well.
 
-**3. Never reduce across pages inside `--jq`.** With `--paginate`, `gh` applies `--jq` to **each page separately**, so anything that folds a whole list (`length`, `sort_by`, `add`, `max`, `group_by`) silently answers per page: a count over four pages prints four numbers, none the total; a `sort_by` emits four separately-sorted arrays. Element-wise filters (`.[] | select(f)`, `.[] | f`) are safe because their results concatenate; bare `map(f)` builds an array per page, so use `map(f) | .[]` or `.[] | f`. When the operation folds, drop `--jq` and slurp the page stream with `jq -s`, indexing pages with `.[][]`.
+**3. Reduce across pages with `jq -s` rather than inside `--jq`.** With `--paginate`, `gh` applies `--jq` to **each page separately**, so anything that folds a whole list (`length`, `sort_by`, `add`, `max`, `group_by`) silently answers per page: a count over four pages prints four numbers, none the total; a `sort_by` emits four separately-sorted arrays. Element-wise filters (`.[] | select(f)`, `.[] | f`) are safe because their results concatenate; bare `map(f)` builds an array per page, so use `map(f) | .[]` or `.[] | f`. When the operation folds, drop `--jq` and slurp the page stream with `jq -s`, indexing pages with `.[][]`.
 
 Pagination alone only moves the cliff from the default page size to 100, so where an endpoint reports a total, assert against it, slurping per rule 3: read the commit's check runs and print the endpoint's `total_count` beside the number of runs returned ([GitHub](../../../reference/providers/github/pull-request/readiness.md#assert-the-check-run-total)).
 

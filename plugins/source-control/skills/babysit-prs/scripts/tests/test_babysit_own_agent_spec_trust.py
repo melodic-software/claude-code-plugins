@@ -25,6 +25,7 @@ import babysit_postmerge as postmerge
 import babysit_verify_evidence as ve
 from babysit_verify_evidence_models import _UnreadableError
 from babysit_verify_evidence_reader import Reader
+import babysit_merge_policy_gh as policy_gh  # noqa: E402
 from own_agent_fake import (
     ACTIONS,
     ACTIONS_ID,
@@ -53,6 +54,7 @@ from own_agent_fake import (
     STOP_LINE,
     UNMAPPED,
     FakeGitHub,
+    FakeGitHubState,
     field_event,
     judge,
     ready_added,
@@ -349,23 +351,25 @@ class TheReadsAreTheGatesOwn(unittest.TestCase):
 
     def test_a_filing_judged_twice_is_read_once(self) -> None:
         fake = FakeGitHub(
-            {
-                "body": "b",
-                "author": APP,
-                "lastEditedAt": None,
-                "editor": None,
-                "labels": {"totalCount": 1, "nodes": [{"name": "source: x"}]},
-            },
-            SMALL,
-            [field_event(APP)],
-            {"task-list": "- [ ] "},
-            None,
-            CONFIG,
+            FakeGitHubState(
+                issue={
+                    "body": "b",
+                    "author": APP,
+                    "lastEditedAt": None,
+                    "editor": None,
+                    "labels": {"totalCount": 1, "nodes": [{"name": "source: x"}]},
+                },
+                option=SMALL,
+                events=[field_event(APP)],
+                rules={"task-list": "- [ ] "},
+                fail=None,
+                config=CONFIG,
+            )
         )
         with (
             mock.patch.dict("os.environ", {}, clear=False) as env,
             mock.patch.object(postmerge, "gh_capture", side_effect=fake),
-            mock.patch.object(ve.merge_policy, "gh_capture", side_effect=fake),
+            mock.patch.object(policy_gh, "gh_capture", side_effect=fake),
         ):
             env.pop("BABYSIT_RUN_CACHE", None)
             reader = ve.Reader(REPO, "main", agent_identity=IDENTITY)

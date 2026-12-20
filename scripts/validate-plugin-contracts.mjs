@@ -564,6 +564,7 @@ const RETIREMENT_KEYS = Object.freeze([
   "id",
   "retired",
   "plugin_version",
+  "scope",
   "kind",
   "path",
   "match",
@@ -584,10 +585,24 @@ const RETIREMENT_REQUIRED_KEYS = Object.freeze([
   "note",
 ]);
 const RETIREMENT_ENUMS = Object.freeze({
+  scope: ["repo", "plugin-data", "machine-ledger"],
   kind: ["file", "dir", "line", "block"],
   action: ["delete", "remove-line", "migrate"],
   status: ["active", "report-only"],
 });
+const RETIREMENT_PLUGIN_DATA_ALLOWLIST = Object.freeze([
+  "verdicts",
+  "attempts",
+  "runs",
+  "marks",
+  "hook-failure-audit",
+  "hook-telemetry-sink.sh",
+]);
+const RETIREMENT_MACHINE_LEDGER_ALLOWLIST = Object.freeze([
+  "~/.work/running-retros",
+  "~/claude-fleet/.work/running-retros",
+  "D:\\.work",
+]);
 const RETIREMENT_MUTABLE_KEYS = Object.freeze(["status", "note", "successor"]);
 const SEMVER =
   /^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)(?:-((?:0|[1-9]\d*|\d*[a-zA-Z-][0-9a-zA-Z-]*)(?:\.(?:0|[1-9]\d*|\d*[a-zA-Z-][0-9a-zA-Z-]*))*))?(?:\+([0-9a-zA-Z-]+(?:\.[0-9a-zA-Z-]+)*))?$/;
@@ -820,12 +835,36 @@ function validateRetirementRecords(manifestPath, plugin, records) {
     if (fields.plugin_version !== undefined && !SEMVER.test(fields.plugin_version)) {
       recordFail(`"plugin_version" must be semver (got "${fields.plugin_version}")`);
     }
-    if (fields.path !== undefined && badRepoRelativePath(fields.path)) {
-      recordFail(
-        `"path" must be repo-relative: no absolute paths, ".." segments, leading "~", backslashes, tabs, ".", "//", or a trailing "/." (got "${fields.path}")`,
-      );
-    }
+    const scope = fields.scope ?? "repo";
     const kind = fields.kind;
+    if (fields.path !== undefined) {
+      if (scope === "repo" && badRepoRelativePath(fields.path)) {
+        recordFail(
+          `"path" must be repo-relative: no absolute paths, ".." segments, leading "~", backslashes, tabs, ".", "//", or a trailing "/." (got "${fields.path}")`,
+        );
+      } else if (scope === "plugin-data") {
+        if (kind !== undefined && kind !== "file" && kind !== "dir") {
+          recordFail(`"kind" must be file or dir for scope plugin-data (got "${kind}")`);
+        }
+        if (
+          badRepoRelativePath(fields.path) ||
+          !RETIREMENT_PLUGIN_DATA_ALLOWLIST.includes(fields.path)
+        ) {
+          recordFail(
+            `"path" for scope plugin-data must be in the declared allowlist (${RETIREMENT_PLUGIN_DATA_ALLOWLIST.join(", ")}) (got "${fields.path}")`,
+          );
+        }
+      } else if (scope === "machine-ledger") {
+        if (kind !== undefined && kind !== "dir") {
+          recordFail(`"kind" must be dir for scope machine-ledger (got "${kind}")`);
+        }
+        if (!RETIREMENT_MACHINE_LEDGER_ALLOWLIST.includes(fields.path)) {
+          recordFail(
+            `"path" for scope machine-ledger must be in the declared allowlist (${RETIREMENT_MACHINE_LEDGER_ALLOWLIST.join(", ")}) (got "${fields.path}")`,
+          );
+        }
+      }
+    }
     const takesMatch = kind === "line" || kind === "block";
     if (takesMatch && fields.match === undefined) {
       recordFail(`"match" is required when kind is ${kind}`);

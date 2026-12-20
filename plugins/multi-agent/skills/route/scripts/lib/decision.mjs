@@ -199,14 +199,14 @@ export function assembleDecision({ opts, defaults, settings, nowDate, pluginRoot
     notes,
   })
   const { rowById, disabledRows, activeRows } = filterActiveRows(mergedRows, settings, opts.taskType)
-  const recordsBySource = loadBoundRecords(
-    opts.records,
+  const recordsBySource = loadBoundRecords({
+    recordSpecs: opts.records,
     disabledRows,
     manifestById,
     rowById,
-    opts.taskType,
+    taskType: opts.taskType,
     notes,
-  )
+  })
 
   const claudeModels = modelsByVendor.get('claude')
   let claudeDefaultModel =

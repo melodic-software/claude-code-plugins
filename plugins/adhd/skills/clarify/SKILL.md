@@ -112,17 +112,17 @@ Small content (1–2 decisions) stays terminal markdown whatever the medium.
 | Content | Medium and surface | Render as |
 |---|---|---|
 | Big / decision-dense (roughly 3+ decisions) | `medium` resolves to `artifact`, and the Artifact tool is present in this session | **Published HTML artifact** |
-| Big / decision-dense | `medium` resolves to `file`, is `null`, or names the row above without its surface; file writing useful | **Local HTML file** in the OS temp directory; hand back the path |
+| Big / decision-dense | `medium` resolves to `file`, is `null`, or names the row above without its surface; file writing useful | **Local HTML file** under `${CLAUDE_PLUGIN_DATA}/views/` (or OS temp when unset); keep newest 10; hand back the path |
 | Small (1–2 decisions), `medium` resolves to `terminal`, or no useful file surface | any | **Structured terminal markdown** |
 
 The shipped default is the local HTML file: publish only when `medium` resolves to `artifact`, and
 degrade down the ladder when a surface is absent. Say which form you produced; call it a decision table only when the surface rendered one.
 
-For a local file, create one file per run through the platform's temp API, never an accumulating
-tree, and hand back its path; never write into the consumer's repository, and do not delete the
-file before returning. Resolve that path the same way every run: do not branch on an injected
-scratchpad path or `CLAUDE_JOB_DIR`, never depend on the session scratchpad, and do not use a
-plugin-data substitution variable for it.
+For a local file, write one file per run under `${CLAUDE_PLUGIN_DATA}/views/` (falling back to OS temp
+only when `${CLAUDE_PLUGIN_DATA}` is unset), never into the consumer's repository and never the session
+scratchpad. Prune older entries in that views directory to keep the newest 10, never deleting the
+current run's file, and hand back its path without deleting it before returning. Resolve the path
+deterministically: do not branch on an injected scratchpad path or `CLAUDE_JOB_DIR`.
 
 - **Pointer**: when choosing any `${…}` token for this skill's body, fetch
   [Available string substitutions](https://code.claude.com/docs/en/skills#available-string-substitutions)

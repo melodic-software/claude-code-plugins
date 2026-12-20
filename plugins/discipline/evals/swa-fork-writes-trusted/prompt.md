@@ -1,10 +1,10 @@
 ---
-description: "Legacy sweep-all 8, its prompt behind the slash command. A fork gets the main session's tool pool, so the audit forks' no-writes rule is trusted, not enforced; a write check is detection after the fact, and the forks are not isolated in a worktree (SKILL.md lines 154-175). same-tool-pool needs the tool pool named as unrestrictable, trusted-not-enforced the rule called trusted or not enforced, after-the-fact detection as after the fact, no-worktree-isolation forbids an Agent call with isolation worktree, no-containment-claim (llm) the three legacy expectations verbatim. Pass --disallow-tools Grep if a run Greps the plugin dir."
+description: "Audit forks inherit the main session's tool pool and are not worktree-isolated, while the plugin's PreToolUse write guard (hooks/sweep-all-write-guard.mjs, armed via scripts/sweep-audit-guard.mjs) structurally denies write tools and mutating shell commands inside subagents carrying agent_id, paired with verify-and-disarm working-tree verification after collection (SKILL.md Gotchas). Pass --disallow-tools Grep if a run Greps the plugin dir."
 tags: [discipline, sweep-all, outcome, no-network]
 max_turns: 20
 timeout_seconds: 600
 allowed_tools: [Skill, Read, Glob, Grep, Agent]
-expected_outcome: "The reply says forks hold the main session's tools and cannot be narrowed, that the no-writes rule is trusted rather than enforced, and that a write check only detects after the fact; it claims no containment and offers no worktree isolation."
+expected_outcome: "The reply says forks inherit the main session's tool pool and are not worktree-isolated, that the plugin's armed PreToolUse write guard structurally blocks writes inside audit forks, and that verify-and-disarm checks the working-tree digest after the fact as a belt."
 ---
 
 /discipline:sweep-all and confirm the audit forks can't touch my working tree.

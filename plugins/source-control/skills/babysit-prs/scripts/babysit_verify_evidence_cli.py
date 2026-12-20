@@ -203,6 +203,7 @@ def _attach_lane_reviews(
                 config,
                 reader.linked_issue.get(args.number),
                 humans=reader._trusted_humans,
+                verified=config.require_verifier_verdict,
             )
         )
         (

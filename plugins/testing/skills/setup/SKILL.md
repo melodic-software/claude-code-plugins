@@ -131,6 +131,11 @@ It exits 0 with no finding, 1 when a test-lint rule is missing, 2 when a layer d
 4. **hook-entry**: a `none:` line saying test-quality findings come from `/testing:audit`, not a
    per-edit hook, then, when a consumer glob matches no shipped `test-weaken` row, a line naming
    those globs: the audit scans them, `test-weaken` skips them. No settings entry is printed.
+5. **Retired conventions**, when this plugin ships `retirements.yaml`: run
+   `bash "${CLAUDE_PLUGIN_ROOT}/lib/check-retirements.sh" --manifest "${CLAUDE_PLUGIN_ROOT}/retirements.yaml"`.
+   Exit 0 → PASS. Exit 1 → one finding per TSV row: `migrate` is FAIL, `delete`/`remove-line`
+   WARN, `report-only` INFO; remediation is `apply`. Exit 2 → FAIL, never silent. Bash unavailable
+   → report the step UNKNOWN with remediation, never green.
 
 ## `apply`
 
@@ -159,6 +164,12 @@ It exits 0 with no finding, 1 when a test-lint rule is missing, 2 when a layer d
    to paste into `CLAUDE.md` or `AGENTS.md` that points at `docs/conventions/testing.md` when that
    file exists; a test rule a check could decide goes to `/corrections:codify` (if enabled) instead, as
    `check`'s instruction section says.
+5. **Retired-convention cleanup.** After normal convergence, re-run detection; per finding,
+   individually gated: `delete`/`remove-line` → show the operator what would go, confirm, then
+   `--clean <id>` (adding `--apply` for machine-scope records), report what was removed; `migrate`
+   → carry content per the record's `successor`, confirm, then `--clean <id> --i-migrated`. Re-run
+   detection last and report the final state. Repeated declines route to the finding-suppression
+   convention, never a new consumer-side file.
 
 ## Next
 

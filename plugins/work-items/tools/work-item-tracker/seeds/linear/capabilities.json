@@ -40,6 +40,7 @@
     "release": false,
     "renew-lease": true,
     "set-fields": false,
+    "set-labels": false,
     "set-native-status": false,
     "unlink-relates": false
   }

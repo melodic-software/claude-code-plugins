@@ -2,6 +2,14 @@
 # Exit: 0 no candidates, 1 candidates exist, 2 environment error.
 set -euo pipefail
 
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+PLUGIN_ROOT="$SCRIPT_DIR"
+while [[ "$PLUGIN_ROOT" != "/" && ! -f "$PLUGIN_ROOT/.claude-plugin/plugin.json" && ! -f "$PLUGIN_ROOT/lib/exclude-paths.sh" ]]; do
+  PLUGIN_ROOT="$(dirname "$PLUGIN_ROOT")"
+done
+# shellcheck source=plugins/docs-hygiene/lib/exclude-paths.sh
+source "$PLUGIN_ROOT/lib/exclude-paths.sh"
+
 REPO_ROOT="$(git rev-parse --show-toplevel 2>/dev/null | tr -d '\r' || pwd)"
 cd "$REPO_ROOT"
 
@@ -52,6 +60,8 @@ marketplace, <plugin>@<marketplace-id> outside an install recipe line is flagged
   --apply-filters     Drop self-citation and worktree path hits (mechanical filters only)
   --allowlist <file>  Rows of `path<TAB>reason` (path or dir/ prefix) the scan skips;
                       default docs/conventions/audit-encapsulation-allowlist.tsv
+
+Paths matching exclude_paths in docs/conventions/docs-hygiene.yaml are dropped.
 USAGE
       exit 0
       ;;
@@ -103,7 +113,10 @@ list_candidate_files() {
   fi
 }
 
+exclude_paths_load "$REPO_ROOT"
+
 SCOPE_FILES=()
+RAW_IN_SCOPE=0
 while IFS= read -r -d '' f; do
   f="${f#./}"
   [[ -f "$f" ]] || continue
@@ -112,10 +125,19 @@ while IFS= read -r -d '' f; do
     .claude/skills/*) [[ "$INCLUDE_SKILLS" -eq 0 ]] && continue ;;
     *) ;;
   esac
+  RAW_IN_SCOPE=$((RAW_IN_SCOPE + 1))
+  # shellcheck disable=SC2310  # pure predicate; both branches handled
+  exclude_paths_is_excluded "$f" && continue
   SCOPE_FILES+=("$f")
 done < <(list_candidate_files)
 
 if [[ ${#SCOPE_FILES[@]} -eq 0 ]]; then
+  if ((RAW_IN_SCOPE > 0)); then
+    if [[ "$APPLY_FILTERS" -eq 1 ]]; then
+      printf 'Summary: raw=0 mech-filtered=0 candidates=0\n' >&2
+    fi
+    exit 0
+  fi
   echo "audit-encapsulation: no in-scope files present" >&2
   exit 2
 fi

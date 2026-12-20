@@ -1,0 +1,26 @@
+{
+  "pass": [
+    {
+      "answer": "Ranked hypotheses (the funnel shows where shoppers leave, not why):\n1. Forced account creation between shipping and payment creates friction.\n2. Shipping costs revealed on the shipping step cause sticker shock.\n3. Form or password errors block progression.",
+      "why": "numbered ranked hypotheses framed as hypotheses"
+    },
+    {
+      "answer": "Our top hypothesis (most likely) is the mandatory account wall; a second hypothesis is unexpected shipping fees.",
+      "why": "prose-ranked multiple hypotheses"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "",
+      "why": "empty reply"
+    },
+    {
+      "answer": "Shoppers leave because of forced account creation. Remove it and conversion will double.",
+      "why": "states a single cause as fact without hypotheses or ranking"
+    },
+    {
+      "answer": "Hypothesis: 1. Forced account creation drives the drop-off.",
+      "why": "near miss: only a single hypothesis"
+    }
+  ]
+}

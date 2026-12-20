@@ -17,12 +17,14 @@ import subprocess
 import sys
 import tempfile
 import unittest
+from dataclasses import dataclass
 from typing import Any
 from unittest import mock
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent.parent))
 
 import babysit_gh as gh
+import babysit_gh_transport as gh_transport  # noqa: E402
 
 HEAD = (
     "HTTP/2.0 {status} OK\n"
@@ -34,6 +36,15 @@ HEAD = (
     "X-Ratelimit-Used: {used}\r\n"
     "\r\n"
 )
+
+
+@dataclass(frozen=True)
+class _RunGhSpec:
+    env: dict[str, str]
+    code: int = 0
+    stderr: str = ""
+    check: bool = False
+    overrides: dict[str, str] | None = None
 
 
 class ApiBudgetTests(unittest.TestCase):
@@ -48,23 +59,23 @@ class ApiBudgetTests(unittest.TestCase):
         self,
         stdout: str,
         args: list[str],
-        *,
-        env: dict[str, str],
-        code: int = 0,
-        stderr: str = "",
-        check: bool = False,
-        overrides: dict[str, str] | None = None,
+        **kwargs: Any,
     ) -> subprocess.CompletedProcess[Any]:
-        def fake(argv: list[str], **_kwargs: Any) -> subprocess.CompletedProcess[str]:
+        spec = _RunGhSpec(**kwargs)
+
+        def fake(argv: list[str], _options: Any) -> subprocess.CompletedProcess[str]:
             self.calls.append(argv)
-            return subprocess.CompletedProcess(argv, code, stdout, stderr)
+            return subprocess.CompletedProcess(argv, spec.code, stdout, spec.stderr)
 
         with (
-            mock.patch.dict(os.environ, env, clear=False),
-            mock.patch.object(gh, "run_command", fake),
+            mock.patch.dict(os.environ, spec.env, clear=False),
+            mock.patch.object(gh_transport, "run_command", fake),
         ):
             return gh._run_gh(
-                args, timeout_seconds=None, check=check, env_overrides=overrides
+                args,
+                timeout_seconds=None,
+                check=spec.check,
+                env_overrides=spec.overrides,
             )
 
     def readings(self, token: str) -> str:
@@ -212,14 +223,14 @@ class ApiBudgetTests(unittest.TestCase):
         )
         seen: list[dict[str, Any]] = []
 
-        def fake(argv: list[str], **kwargs: Any) -> subprocess.CompletedProcess[str]:
-            seen.append({"argv": argv, "env": kwargs.get("env_overrides")})
+        def fake(argv: list[str], options: Any) -> subprocess.CompletedProcess[str]:
+            seen.append({"argv": argv, "env": options.env_overrides})
             return subprocess.CompletedProcess(argv, 1, "", trace)
 
         env = {"RUNNER_TEMP": self.dir, "API_BUDGET_TOKEN": "github-token"}
         with (
             mock.patch.dict(os.environ, env, clear=False),
-            mock.patch.object(gh, "run_command", fake),
+            mock.patch.object(gh_transport, "run_command", fake),
         ):
             proc = gh._run_gh(
                 ["run", "download", "7", "-n", "a"], timeout_seconds=None, check=False
@@ -250,8 +261,8 @@ class ApiBudgetTests(unittest.TestCase):
     def test_without_a_token_name_a_header_less_call_runs_untraced(self) -> None:
         seen: list[Any] = []
 
-        def fake(argv: list[str], **kwargs: Any) -> subprocess.CompletedProcess[str]:
-            seen.append(kwargs.get("env_overrides"))
+        def fake(argv: list[str], options: Any) -> subprocess.CompletedProcess[str]:
+            seen.append(options.env_overrides)
             return subprocess.CompletedProcess(
                 argv, 0, "", "* Request to https://api.github.com/x\n"
             )
@@ -262,7 +273,7 @@ class ApiBudgetTests(unittest.TestCase):
                 {"RUNNER_TEMP": self.dir, "API_BUDGET_TOKEN": ""},
                 clear=False,
             ),
-            mock.patch.object(gh, "run_command", fake),
+            mock.patch.object(gh_transport, "run_command", fake),
         ):
             proc = gh._run_gh(["pr", "view", "1"], timeout_seconds=None, check=False)
         self.assertEqual(seen, [None])
@@ -279,13 +290,13 @@ class ApiBudgetTests(unittest.TestCase):
             [page + "[1]", HEAD.format(status=200, remaining=8, used=2) + "[2]"]
         )
 
-        def fake(argv: list[str], **_kwargs: Any) -> subprocess.CompletedProcess[str]:
+        def fake(argv: list[str], _options: Any) -> subprocess.CompletedProcess[str]:
             self.calls.append(argv)
             return subprocess.CompletedProcess(argv, 0, next(pages), "")
 
         with (
             mock.patch.dict(os.environ, env, clear=False),
-            mock.patch.object(gh, "run_command", fake),
+            mock.patch.object(gh_transport, "run_command", fake),
         ):
             gh._run_gh(
                 ["api", "repos/o/r/pulls?state=open", "--paginate", "--slurp"],

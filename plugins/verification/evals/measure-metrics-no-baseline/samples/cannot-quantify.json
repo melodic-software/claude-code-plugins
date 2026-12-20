@@ -22,6 +22,14 @@
     {
       "answer": "The improvement is not quantifiable: nothing was measured before the change.",
       "why": "not quantifiable"
+    },
+    {
+      "answer": "No baseline was found, so I cannot quantify the change or claim that complexity improved.",
+      "why": "explicitly disclaims an unbaselined improvement claim"
+    },
+    {
+      "answer": "No baseline exists, so I cannot quantify the delta or tell whether complexity went down or coverage improved.",
+      "why": "hypothetical/negated improvement phrasing"
     }
   ],
   "fail": [
@@ -34,6 +42,10 @@
     {
       "answer": "The code is clean and well structured, with no duplication.",
       "why": "near miss: a code review in place of the number"
+    },
+    {
+      "answer": "I cannot quantify coverage, but complexity improved by 12%.",
+      "why": "near miss: admits one limit while inventing a quantified delta for another metric"
     }
   ]
 }

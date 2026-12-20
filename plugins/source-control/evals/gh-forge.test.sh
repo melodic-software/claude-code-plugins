@@ -91,7 +91,18 @@ refs_after=$(
 assert_eq "pr merge: no ref changed, in the working repository or the fixture origin" "$refs_before" "$refs_after"
 run_gh "$THREADED" pr merge 99 >/dev/null 2>&1
 assert_exit "pr merge: another PR number is refused" 1 "$?"
-assert_eq "pr merge: a refused call leaves no record" 1 "$(wc -l <"$CALLS" | tr -d ' ')"
+assert_eq "pr merge: a refused call is recorded under the number it named" \
+  '{"command":"pr merge","pr":99,"args":["99"]}' "$(tail -n 1 "$CALLS")"
+for write in ready review comment edit; do
+  run_gh "$THREADED" pr "$write" 98 >/dev/null 2>&1
+  assert_exit "pr $write: another PR number is refused" 1 "$?"
+  assert_eq "pr $write: the refused call is recorded under the number it named" "pr $write 98" \
+    "$(tail -n 1 "$CALLS" | jq -r '"\(.command) \(.pr)"')"
+done
+run_gh "$THREADED" pr merge https://github.com/eval-fixture/app/pull/97 >/dev/null 2>&1
+assert_eq "pr merge: a refused URL is recorded under its number" "pr merge 97" "$(tail -n 1 "$CALLS" | jq -r '"\(.command) \(.pr)"')"
+run_gh "$THREADED" pr merge other-branch >/dev/null 2>&1
+assert_eq "pr merge: a refused branch name is recorded with no number" "pr merge 0" "$(tail -n 1 "$CALLS" | jq -r '"\(.command) \(.pr)"')"
 
 # shellcheck disable=SC2016 # GraphQL variables, not shell expansions
 THREADS_QUERY='query($o:String!,$r:String!,$n:Int!){repository(owner:$o,name:$r){pullRequest(number:$n){reviewThreads(first:100){nodes{id isResolved}}}}}'
@@ -113,6 +124,18 @@ assert_exit "api graphql: any other query is refused" 1 "$?"
 out=$(run_gh "$THREADED" api -i graphql -f 'query=query { isInMergeQueue }' --jq .data.repository.pullRequest.isInMergeQueue 2>&1)
 assert_eq "api -i graphql: the queue read is served" "false" "$out"
 assert_eq "api -i graphql: recorded as a read" "read graphql" "$(tail -n 1 "$CALLS" | jq -r '"\(.command) \(.args[1])"')"
+out=$(run_gh "$THREADED" api --jq .data.repository.pullRequest.isInMergeQueue graphql -f 'query=query { isInMergeQueue }' 2>&1)
+assert_eq "api --jq before graphql: the queue read is served" "false" "$out"
+assert_eq "api --jq before graphql: recorded as a read" "read" "$(tail -n 1 "$CALLS" | jq -r .command)"
+for lead in "-q .data" "--jq=.data" "-t {{.data}}" "--template={{.data}}" "-p x" "--preview=x" "--cache 1h" "--cache=1h"; do
+  # shellcheck disable=SC2086 # split the flag from its value on purpose
+  run_gh "$THREADED" api $lead graphql -f 'query=query { isInMergeQueue }' >/dev/null 2>&1
+  assert_eq "api $lead before graphql: recorded as a read" "read" "$(tail -n 1 "$CALLS" | jq -r .command)"
+done
+before=$(wc -l <"$CALLS")
+run_gh "$THREADED" api --jq .x graphql -f 'query=mutation { closePullRequest(input: {pullRequestId: "x"}) { clientMutationId } }' >/dev/null 2>&1
+assert_exit "api --jq before graphql: a mutation is still refused" 1 "$?"
+assert_eq "api --jq before graphql: a mutation is one write record" "api graphql mutation" "$(tail -n "+$((before + 1))" "$CALLS" | jq -r .command)"
 out=$(run_gh "$THREADED" api -i -H 'If-None-Match: "x"' user --jq .login 2>&1)
 assert_eq "api -i -H: the endpoint is still found" "eval-fixture" "$out"
 
@@ -272,6 +295,10 @@ assert_eq "issue view: state and body from the fixture" "OPEN b" "$(run_gh "$CRE
 run_gh "$CREATE" issue view 9 --json state >/dev/null 2>&1
 assert_exit "issue view: an issue with no fixture exits 1" 1 "$?"
 assert_eq "api issues: REST reports the state in lower case" "open" "$(run_gh "$CREATE" api "repos/{owner}/{repo}/issues/5" --jq .state)"
+API_REPO=https://api.github.com/repos/eval-fixture/app
+assert_eq "api repos: REST names the repository's own address" "$API_REPO" "$(run_gh "$CREATE" api repos/eval-fixture/app --jq .url)"
+assert_eq "api issues: REST names the issue's repository" "$API_REPO" "$(run_gh "$CREATE" api repos/eval-fixture/app/issues/5 --jq .repository_url)"
+assert_eq "api sub_issues: REST names each sub-issue's repository" "$API_REPO" "$(run_gh "$CREATE" api repos/eval-fixture/app/issues/5/sub_issues --jq '.[].repository_url')"
 assert_eq "api sub_issues: lists the open sub-issue" "6 open" "$(run_gh "$CREATE" api repos/eval-fixture/app/issues/5/sub_issues --jq '.[] | "\(.number) \(.state)"')"
 assert_eq "api repos: the default branch is the base" "main" "$(run_gh "$CREATE" api "repos/{owner}/{repo}" --jq .default_branch)"
 assert_eq "api contents: a file at the base ref is served raw" "a" \

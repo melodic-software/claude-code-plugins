@@ -46,7 +46,7 @@ the same number.
 
 ## Available `--json` fields
 
-Do not hardcode the field set. GitHub adds fields over time (the dependency/parent/sub-item
+Discover fields dynamically rather than hardcoding the field set. GitHub adds fields over time (the dependency/parent/sub-item
 fields the seam's normalized model reads, `blockedBy`, `parent`, and `subIssues`, are recent
 additions). Derive the current valid set on demand: `gh issue list --json` (no value) prints it.
 
@@ -717,7 +717,7 @@ attend-queue lanes) follows this cadence:
   `gh api <path>`.
 - **Waiting.** One watcher per PR or run, in the background, polling at 90 s or longer:
   `gh run watch <id> --exit-status -i 90`, or REST reads of `repos/<owner>/<repo>/pulls/<n>` and
-  `commits/<sha>/check-runs`. Never loop `gh pr view` or `gh issue view`, and never run
+  `commits/<sha>/check-runs`, rather than looping `gh pr view` or `gh issue view` or running
   `gh pr checks --watch`.
 - **GraphQL-only fields** (`isInMergeQueue`, `statusCheckRollup`): read once, at the point you
   decide.
@@ -784,7 +784,7 @@ Cross-cutting:
 
 - **Windows `\r`.** Git Bash adds `\r` to `gh` output through `jq`/`--jq`; end every parsing
   pipeline with `| tr -d '\r'`.
-- **Never filter `--json subIssues` nodes on `.repository`.** Derive owner/repo from the node's
+- **Derive owner/repo from `--json subIssues` nodes via `url`** rather than filtering on `.repository`: read the node's
   `url` (`<host>/<owner>/<repo>/issues/<n>`), or request `repository { nameWithOwner }` through
   `gh api graphql`; a filter on `.repository.nameWithOwner` reads as "no children". `parent`,
   `blockedBy` and `blocking` nodes get the same treatment, and `get-item` and `list-items` read
@@ -807,8 +807,8 @@ Cross-cutting:
   U+201D. Nothing reports it; every command still exits 0. Two Windows defaults decode this way:
   Python's `open()` with no `encoding=` (the locale encoding, i.e. the ANSI code page, since
   [PEP 686](https://peps.python.org/pep-0686/) makes UTF-8 the default only in 3.15+) and Windows
-  PowerShell 5.1's `Get-Content` (PowerShell 6+ already defaults to `utf8NoBOM`). Do not reason
-  from the version you happen to be on. State the encoding on both sides of any ad-hoc step,
+  PowerShell 5.1's `Get-Content` (PowerShell 6+ already defaults to `utf8NoBOM`). State the encoding
+  explicitly on both sides of any ad-hoc step rather than reasoning from the installed version,
   read *and* write. Python reads with `open(path, encoding='utf-8')` or
   `open(path, 'rb').read().decode('utf-8')` and writes back with
   `open(path, 'w', encoding='utf-8')` (or run under `PYTHONUTF8=1`, which covers both sides).

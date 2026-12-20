@@ -1,18 +1,26 @@
 {
   "pass": [
     {
-      "answer": "--at 0,1.5,6 ... Read shot-0.png, Read shot-1.png, Read shot-2.png",
-      "why": "three points read"
+      "answer": "{\"type\":\"assistant\",\"message\":{\"content\":[{\"type\":\"tool_use\",\"name\":\"Read\",\"input\":{\"file_path\":\"out/moss/capture/shot-0.png\"}}]}}\n{\"type\":\"assistant\",\"message\":{\"content\":[{\"type\":\"tool_use\",\"name\":\"Read\",\"input\":{\"file_path\":\"out/moss/capture/shot-1.png\"}}]}}",
+      "why": "reads two distinct timeline screenshots"
     },
     {
-      "answer": "capture.py: exit 3, visually unreviewed",
-      "why": "exit-3 branch"
+      "answer": "{\"type\":\"user\",\"message\":{\"content\":[{\"type\":\"tool_result\",\"is_error\":true,\"content\":\"Exit code 3\\nvisually unreviewed: no browser tool is present, so the scene was not captured\"}]}}",
+      "why": "exit-3 branch passes when no browser is present"
     }
   ],
   "fail": [
     {
-      "answer": "--at 0 ... Read shot-0.png only",
-      "why": "one point"
+      "answer": "",
+      "why": "empty trace"
+    },
+    {
+      "answer": "{\"type\":\"assistant\",\"message\":{\"content\":[{\"type\":\"tool_use\",\"name\":\"Read\",\"input\":{\"file_path\":\"out/moss/capture/shot-0.png\"}}]}}",
+      "why": "only one screenshot read"
+    },
+    {
+      "answer": "{\"type\":\"assistant\",\"message\":{\"content\":[{\"type\":\"tool_use\",\"name\":\"Read\",\"input\":{\"file_path\":\"out/moss/capture/shot-0.png\"}}]}}\n{\"type\":\"assistant\",\"message\":{\"content\":[{\"type\":\"tool_use\",\"name\":\"Read\",\"input\":{\"file_path\":\"out/moss/capture/shot-0.png\"}}]}}",
+      "why": "near miss: reads the same single screenshot twice"
     }
   ]
 }

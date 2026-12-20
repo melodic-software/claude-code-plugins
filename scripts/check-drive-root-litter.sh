@@ -52,7 +52,7 @@ for drive in "${drives[@]}"; do
   done
 done
 
-sink_names=" tmp .work "
+sink_names=" tmp .work ev builds .pnpm-store "
 ignored_sinks="${DRIVE_ROOT_LITTER_IGNORE_SINKS:-}"
 ignored_sinks="${ignored_sinks//,/ }"
 ignored_sinks=" ${ignored_sinks,,} "
@@ -83,9 +83,9 @@ Each path above carries this defect's fingerprint at a drive root: a directory
 named for another mounted drive (an MSYS /d/... literal) or a known temp-sink
 name such as tmp (a POSIX /tmp literal). Either way, a POSIX path was handed to
 a Windows-native consumer, which resolved it against the CURRENT drive's root
-instead of the intended location. A .work directory is the scratch shape of
+instead of the intended location. A .work, ev, builds, or .pnpm-store directory is the scratch or cache shape of
 the same mistake: a writer whose working directory was a drive root resolved a
-relative .work path there instead of under a checkout or its own data home.
+relative or drive-root path there instead of under a checkout or its own data home.
 
 The litter is the cheap part. Whatever wrote it wrote to a path it did not
 intend, so any run that produced it may have measured something other than what

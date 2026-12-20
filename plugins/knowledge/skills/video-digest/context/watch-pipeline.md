@@ -43,7 +43,7 @@ On resume: if companion is unmarked, run 0b before vision even when CLI phases a
 ## CLI bootstrap
 
 ```bash
-node "<skill-dir>/extraction/run.mjs" --data-dir "<plugin-data>" watch/run-watch.js "<url>" [--skip-research] [--target <repo>] [--max-frame-gap-sec <sec>] [--from <h:mm:ss>] [--to <h:mm:ss>]
+node "<skill-dir>/extraction/run.mjs" --data-dir "<plugin-data>" watch/run-watch.js "<url>" [--skip-research] [--target <repo|corpus-only>]... [--max-frame-gap-sec <sec>] [--from <h:mm:ss>] [--to <h:mm:ss>]
 ```
 
 Pass an explicit `--target <repo>` through from the invoking `watch <url> --target <repo>` command.
@@ -298,13 +298,13 @@ conversation nor the files already read.
 
 ## High-volume advisory
 
-When `frameSelection.highVolume` is true, delegating sheet triage and detail reads to vision subagents is usually worthwhile, since their image reads would crowd the main context; decide by the rule in [Execution model: ordering](#execution-model-ordering). Do not truncate frames in temp.
+When `frameSelection.highVolume` is true, delegating sheet triage and detail reads to vision subagents is usually worthwhile, since their image reads would crowd the main context; decide by the rule in [Execution model: ordering](#execution-model-ordering), keeping all extracted frames in temp intact.
 
 **Context-cost fan-out trigger** (independent of `highVolume`). Every `keep-detail` frame Pass 2
 escalates to 1920×1080 is a full-res Read that is not reused after the vision pass. When enough of
 them would flood main context with output you won't reuse, route to a per-sheet vision subagent
 that returns only JSON (triage rows), so the main watch context stays lean. No script counts these
-reads or sets a threshold: count the escalations yourself and decide. Do not force fan-out in a
+reads or sets a threshold: count the escalations yourself and decide, leaving fan-out to agent judgment rather than forcing it in a
 script, because the agent may have context reasons to process inline.
 
 ## Phase 7: research stage
@@ -331,11 +331,14 @@ node "<skill-dir>/extraction/run.mjs" --data-dir "<plugin-data>" evals/check-res
 Runs after the research gate. Template: `templates/synthesis-item.md`.
 
 **Synthesis target resolution.** Every menu item and `templates/readme-journey.md`'s TLDR are
-framed against one resolved target, never an implicit "the repo I'm in". Because
-`templates/synthesis-item.md`'s Target touchpoints are grep-backed, the target must resolve to
-a local working tree on disk, not merely a name. Rungs, in order:
+framed against the resolved synthesis target(s), either one or more local repository checkouts or
+`corpus-only` for repo-agnostic synthesis, never an implicit "the repo I'm in". Because
+`templates/synthesis-item.md`'s Target touchpoints are grep-backed for repository targets, each
+named repository must resolve to a local working tree on disk, not merely a name. Rungs, in order:
 
-1. Explicit `--target <repo>`, resolved to a local checkout of that repo
+1. Explicit `--target <repo>` (repeatable for 1..N local repositories, each resolved to its local
+   checkout) or `--target corpus-only` (repo-agnostic research and general takeaways with no
+   single-repo touchpoint grepping; cannot be combined with repository targets)
 2. The session root `node "<skill-dir>/../../scripts/work-root.mjs"` prints (rule in
    `<skill-dir>/../../reference/work-root.md`, never `CLAUDE_PROJECT_DIR`) when `watch` runs
    directly inside a repo, with no separate corpus session
@@ -344,16 +347,19 @@ a local working tree on disk, not merely a name. Rungs, in order:
 An explicit `--target <repo>` with no local checkout (e.g. run from a separate corpus session where
 that repo isn't cloned locally) does not resolve. Stop and ask for its local checkout path
 rather than falling through to the session root, grepping the current directory, or inventing
-touchpoint paths.
+touchpoint paths. When `--target corpus-only` is set, skip local checkout lookup and touchpoint
+grepping; mark target touchpoints as `n/a (corpus-only)`.
 
-Whichever rung resolves it, record the target's portable name in `README.md`'s `**Target:**`
-line, never the resolved checkout path, which is machine-local while `README.md` is a staged
-artifact. That line is a record for readers and downstream consumers of a finished slice, not
-resume state. An explicit `--target` passed at CLI bootstrap is separately recorded in `watch.json`
-(`state.target`, the portable name only); on `resume`, check `state.target` / the continuation
-prompt's "Synthesis target" section first. When set, treat it as rung 1's `--target`: resolve it
-to a local checkout, asking only for the checkout path when none is found, never which repository.
-When unset, run the rungs above.
+Whichever rung resolves it, record the portable target name(s) (or `corpus-only`) in `README.md`'s
+`**Target:**` line, never the resolved checkout path, which is machine-local while `README.md` is a
+staged artifact. That line is a record for readers and downstream consumers of a finished slice, not
+resume state. Explicit `--target` flag(s) passed at CLI bootstrap are separately recorded in
+`watch.json` (`state.target` for a single target or `corpus-only`, `state.targets` for multiple
+repositories, portable names only); on `resume`, check `state.target` / `state.targets` and the
+continuation prompt's "Synthesis target" section first. When set, treat them as rung 1's `--target`:
+resolve each named repository to a local checkout (asking only for a missing checkout path, never
+which repository), or run repo-agnostic synthesis when `corpus-only`. When unset, run the rungs
+above.
 
 Outputs:
 

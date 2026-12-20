@@ -27,6 +27,7 @@ import {
   continuationPromptPath,
   findNextPhase,
   readWatchState,
+  resolveWatchTargets,
   writeContinuationPrompt,
 } from "./watch-state.js";
 
@@ -139,6 +140,7 @@ export async function runResumeCli(argv) {
       {
         ...summary,
         target: state.target ?? null,
+        targets: resolveWatchTargets(state),
         frameSelection: state.frameSelection ?? null,
         tempSessionPresent,
         missingTempDirs,

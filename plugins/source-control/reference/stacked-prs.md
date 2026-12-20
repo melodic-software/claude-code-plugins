@@ -20,7 +20,7 @@ Stack when the next pull request builds on one that has not merged yet:
   joined by blocked-by edges, including parts that edit the same file and would otherwise conflict.
   A stack lets part N+1 start while part N is still in review instead of after it merges.
 
-Do not stack independent changes. Each one is its own PR off the trunk, so it can merge, revert or
+Open each independent change as its own PR off the trunk rather than stacking it, so it can merge, revert or
 stall without touching the others; stacking them only adds rebases and ties their landings
 together.
 

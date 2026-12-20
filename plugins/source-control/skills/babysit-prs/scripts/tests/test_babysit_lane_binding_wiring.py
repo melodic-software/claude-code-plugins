@@ -87,7 +87,11 @@ class LanePostedTests(unittest.TestCase):
 
     def posted(self, comments: list[dict[str, Any]], threads: Any = ()) -> bool:
         return ev.lane_posted(
-            "claude-review", S, "2026-01-01T00:00:00Z", None, comments, list(threads)
+            "claude-review",
+            S,
+            ev.PostedWindow("2026-01-01T00:00:00Z", None),
+            comments,
+            list(threads),
         )
 
     def test_a_footed_comment_reads_as_posted_whatever_its_verdict(self) -> None:
@@ -116,14 +120,16 @@ class LanePostedTests(unittest.TestCase):
         )
         result = ev_tests.by_lane(
             ev.bind(
-                S,
-                [lane_run, whole(SEC, S)],
-                ev_tests.both_markers(),
-                [item],
-                is_human=ev_tests.is_human,
-                head_file=ev_tests.fixed_head,
-                changed_paths=(),
-                floor=ev_tests.risk.floor_for(),
+                ev.BindRequest(
+                    head_sha=S,
+                    runs=[lane_run, whole(SEC, S)],
+                    comments=ev_tests.both_markers(),
+                    threads=[item],
+                    is_human=ev_tests.is_human,
+                    head_file=ev_tests.fixed_head,
+                    changed_paths=(),
+                    floor=ev_tests.risk.floor_for(),
+                )
             )
         )
         self.assertFalse(result["claude-review"].bound)
@@ -281,17 +287,19 @@ class RetargetedAtTests(unittest.TestCase):
                 at_value = merge._retargeted_at(timeline)
                 self.assertEqual(at_value, "")
                 lanes = ev.bind(
-                    S,
-                    [
-                        {**whole(lane, S), "created_at": "2026-01-05T00:00:00Z"}
-                        for lane in ev.LANES
-                    ],
-                    ev_tests.both_markers(),
-                    [],
-                    is_human=ev_tests.is_human,
-                    retargeted_at=at_value,
-                    changed_paths=(),
-                    floor=ev_tests.risk.floor_for(),
+                    ev.BindRequest(
+                        head_sha=S,
+                        runs=[
+                            {**whole(lane, S), "created_at": "2026-01-05T00:00:00Z"}
+                            for lane in ev.LANES
+                        ],
+                        comments=ev_tests.both_markers(),
+                        threads=[],
+                        is_human=ev_tests.is_human,
+                        retargeted_at=at_value,
+                        changed_paths=(),
+                        floor=ev_tests.risk.floor_for(),
+                    )
                 )
                 self.assertEqual(
                     {lane.unbound_reason for lane in lanes}, {"evidence-error"}

@@ -2,19 +2,13 @@
 
 from __future__ import annotations
 
-import importlib
 import re
-import sys
 from collections.abc import Collection
 from dataclasses import dataclass
-from types import ModuleType
 from typing import Any
 
-
-def _p() -> ModuleType:
-    return sys.modules.get("babysit_merge_policy") or importlib.import_module(
-        "babysit_merge_policy"
-    )
+import babysit_merge_policy_types as _types
+from babysit_util import is_json_array, json_object
 
 
 def same_net_change(decided: Any, current: Any, diffs: Any = None) -> bool:
@@ -29,13 +23,11 @@ def same_net_change(decided: Any, current: Any, diffs: Any = None) -> bool:
     decide in their place, file modes included, at any file count."""
 
     def net(files: Any, capped: bool) -> dict[str, tuple[Any, ...]] | None:
-        if not _p().is_json_array(files) or (
-            capped and len(files) >= _p().COMPARE_FILES
-        ):
+        if not is_json_array(files) or (capped and len(files) >= COMPARE_FILES):
             return None
         by_name: dict[str, tuple[Any, ...]] = {}
         for f in files:
-            f = _p().json_object(f)
+            f = json_object(f)
             name, patch = f.get("filename"), f.get("patch")
             if (
                 not isinstance(name, str)
@@ -51,16 +43,14 @@ def same_net_change(decided: Any, current: Any, diffs: Any = None) -> bool:
             )
         return by_name
 
-    if _p().is_json_array(diffs) and len(diffs) == 2:
-        parsed = [_p().diff_files(text) for text in diffs]
-        if not _p().diff_covers(decided, parsed[0]) or not _p().diff_covers(
-            current, parsed[1]
-        ):
+    if is_json_array(diffs) and len(diffs) == 2:
+        parsed = [diff_files(text) for text in diffs]
+        if not diff_covers(decided, parsed[0]) or not diff_covers(current, parsed[1]):
             return False
         then, now = (net(files, False) for files in parsed)
     else:
-        then = net(_p().json_object(decided).get("files"), True)
-        now = net(_p().json_object(current).get("files"), True)
+        then = net(json_object(decided).get("files"), True)
+        now = net(json_object(current).get("files"), True)
     return then is not None and now is not None and then == now
 
 
@@ -68,17 +58,17 @@ def diff_covers(compare: Any, files: Any) -> bool:
     """Whether diff files `files` name at least as many files as the compare
     answer lists, and every listed file with its previous_filename
     (merge-holds.mjs `diffCovers`)."""
-    listed = _p().json_object(compare).get("files")
+    listed = json_object(compare).get("files")
     if (
-        not _p().is_json_array(files)
-        or not _p().is_json_array(listed)
+        not is_json_array(files)
+        or not is_json_array(listed)
         or len(files) < len(listed)
     ):
         return False
     by_name = {f.get("filename"): f for f in files}
     return all(
-        (name := _p().json_object(f).get("filename")) in by_name
-        and _p().json_object(f).get("previous_filename")
+        (name := json_object(f).get("filename")) in by_name
+        and json_object(f).get("previous_filename")
         == by_name[name].get("previous_filename")
         for f in listed
     )
@@ -92,10 +82,10 @@ def needs_diff(compare: Any) -> bool:
     """Whether a compare answer's file list stops short of what
     `same_net_change` needs: at the 300-file cap, or with a file the listing
     gives no patch (merge-holds.mjs `needsDiff`)."""
-    files = _p().json_object(compare).get("files")
-    return _p().is_json_array(files) and (
-        len(files) >= _p().COMPARE_FILES
-        or any(not isinstance(_p().json_object(f).get("patch"), str) for f in files)
+    files = json_object(compare).get("files")
+    return is_json_array(files) and (
+        len(files) >= COMPARE_FILES
+        or any(not isinstance(json_object(f).get("patch"), str) for f in files)
     )
 
 
@@ -120,7 +110,7 @@ def _apply_diff_header(
     line: str, file: dict[str, Any], sides: dict[str, str]
 ) -> str | None:
     """Apply one unified-diff header line; return 'ok', 'binary', or None on error."""
-    found = _p()._DIFF_HEADER.fullmatch(line)
+    found = _DIFF_HEADER.fullmatch(line)
     if found is None:
         return None
     key, value = found[1], found[2]
@@ -218,13 +208,9 @@ def _listed_commits(compare: Any) -> list[Any] | None:
     """A compare answer's commits, or None when the list is not read whole
     (shorter than total_commits, the compare API's 250) (merge-holds.mjs
     `listedCommits`)."""
-    compare = _p().json_object(compare)
+    compare = json_object(compare)
     commits, total = compare.get("commits"), compare.get("total_commits")
-    if (
-        not _p().is_json_array(commits)
-        or type(total) is not int
-        or total != len(commits)
-    ):
+    if not is_json_array(commits) or type(total) is not int or total != len(commits):
         return None
     return commits
 
@@ -233,18 +219,18 @@ def _new_commits(then: Any, now: Any) -> list[Any] | None:
     """The commits a compare answer `now` (base...H') lists beyond `then`
     (base...H), or None when either list is not read whole (merge-holds.mjs
     `newCommits`)."""
-    before, after = _p()._listed_commits(then), _p()._listed_commits(now)
+    before, after = _listed_commits(then), _listed_commits(now)
     if before is None or after is None:
         return None
-    old = {_p().json_object(c).get("sha") for c in before}
-    return [c for c in after if _p().json_object(c).get("sha") not in old]
+    old = {json_object(c).get("sha") for c in before}
+    return [c for c in after if json_object(c).get("sha") not in old]
 
 
 def _parent_shas(commit: Any) -> list[Any] | None:
-    parents = _p().json_object(commit).get("parents")
-    if not _p().is_json_array(parents):
+    parents = json_object(commit).get("parents")
+    if not is_json_array(parents):
         return None
-    return [_p().json_object(p).get("sha") for p in parents]
+    return [json_object(p).get("sha") for p in parents]
 
 
 def merged_parents(then: Any, now: Any) -> list[str]:
@@ -252,9 +238,13 @@ def merged_parents(then: Any, now: Any) -> list[str]:
     `then`, the ones a base merge must take from the base; a parent that is
     not a 40-hex sha is left out (merge-holds.mjs `mergedParents`)."""
     found: list[str] = []
-    for commit in _p()._new_commits(then, now) or ():
-        for sha in (_p()._parent_shas(commit) or [])[1:]:
-            if isinstance(sha, str) and _p().SHA_RE.fullmatch(sha) and sha not in found:
+    for commit in _new_commits(then, now) or ():
+        for sha in (_parent_shas(commit) or [])[1:]:
+            if (
+                isinstance(sha, str)
+                and _types.SHA_RE.fullmatch(sha)
+                and sha not in found
+            ):
                 found.append(sha)
     return found
 
@@ -269,16 +259,13 @@ def base_merges_only(
     base alone. A non-merge commit, a merge of another branch, a force push
     that drops H, or a list not read whole carries nothing
     (merge-holds.mjs `baseMergesOnly`)."""
-    added = _p()._new_commits(then, now)
+    added = _new_commits(then, now)
     if added is None:
         return False
-    if not any(
-        _p().json_object(c).get("sha") == start
-        for c in _p().json_object(now)["commits"]
-    ):
+    if not any(json_object(c).get("sha") == start for c in json_object(now)["commits"]):
         return False
     for commit in added:
-        parents = _p()._parent_shas(commit)
+        parents = _parent_shas(commit)
         if parents is None or len(parents) < 2:
             return False
         if not all(sha in in_base for sha in parents[1:]):
@@ -307,8 +294,8 @@ def base_merge_carry(*args: Any, **kwargs: Any) -> bool:
     writes any change of its own carries nothing."""
     req = _BaseMergeCarryRequest(*args, **kwargs)
     head = (
-        _p().diff_files(req.diffs[1])
-        if _p().is_json_array(req.diffs) and len(req.diffs) == 2
+        diff_files(req.diffs[1])
+        if is_json_array(req.diffs) and len(req.diffs) == 2
         else None
     )
     whole = req.diffs is None or (
@@ -316,8 +303,8 @@ def base_merge_carry(*args: Any, **kwargs: Any) -> bool:
     )
     return (
         whole
-        and _p().base_merges_only(req.then, req.now, req.start, req.in_base)
-        and _p().same_net_change(req.then, req.now, req.diffs)
+        and base_merges_only(req.then, req.now, req.start, req.in_base)
+        and same_net_change(req.then, req.now, req.diffs)
     )
 
 
@@ -339,21 +326,21 @@ def exact_base_carry(
     answers) decide it (`_same_modes`)."""
 
     def forward(compare: Any, statuses: tuple[str, ...]) -> bool:
-        compare = _p().json_object(compare)
+        compare = json_object(compare)
         behind = compare.get("behind_by")
         return (
             compare.get("status") in statuses
             and type(behind) is int
             and behind == 0
-            and _p()._listed_commits(compare) is not None
+            and _listed_commits(compare) is not None
         )
 
     return (
         forward(merges, ("ahead",))
         and forward(based, ("ahead", "identical"))
-        and _p().same_net_change(merges, based, diffs)
-        and _p()._same_modes(
-            merges if diffs is None else {"files": _p().diff_files(diffs[0])}, trees
+        and same_net_change(merges, based, diffs)
+        and _same_modes(
+            merges if diffs is None else {"files": diff_files(diffs[0])}, trees
         )
     )
 
@@ -365,13 +352,13 @@ def _same_modes(merges: Any, trees: Any) -> bool:
     file's old path, in neither (merge-holds.mjs `sameModes`)."""
 
     def modes(tree: Any) -> dict[str, str] | None:
-        tree = _p().json_object(tree)
+        tree = json_object(tree)
         entries = tree.get("tree")
-        if tree.get("truncated") is not False or not _p().is_json_array(entries):
+        if tree.get("truncated") is not False or not is_json_array(entries):
             return None
         found: dict[str, str] = {}
         for entry in entries:
-            entry = _p().json_object(entry)
+            entry = json_object(entry)
             path, mode = entry.get("path"), entry.get("mode")
             if (
                 isinstance(path, str)
@@ -381,18 +368,14 @@ def _same_modes(merges: Any, trees: Any) -> bool:
                 found[path] = mode
         return found
 
-    files = _p().json_object(merges).get("files")
-    if (
-        not _p().is_json_array(trees)
-        or len(trees) != 2
-        or not _p().is_json_array(files)
-    ):
+    files = json_object(merges).get("files")
+    if not is_json_array(trees) or len(trees) != 2 or not is_json_array(files):
         return False
     head, base = modes(trees[0]), modes(trees[1])
     if head is None or base is None:
         return False
     for f in files:
-        f = _p().json_object(f)
+        f = json_object(f)
         name, status, previous = (
             f.get("filename"),
             f.get("status"),

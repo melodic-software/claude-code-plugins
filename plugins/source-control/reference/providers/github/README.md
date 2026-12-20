@@ -209,7 +209,7 @@ follows this cadence:
   or REST reads of `repos/<owner>/<repo>/pulls/<n>` and `commits/<sha>/check-runs`. The one
   exception is a wait of two minutes or less that no event can end, such as `ready-wait.sh`'s
   waits around the ready flip for a CI run to register: it reads every 10 s over REST, where an
-  unchanged answer is a `304` that costs nothing. Never loop `gh pr view` and never run `gh pr checks --watch`. 90 s is a floor per watcher, not a budget: with several
+  unchanged answer is a `304` that costs nothing, rather than looping `gh pr view` or running `gh pr checks --watch`. 90 s is a floor per watcher, not a budget: with several
   watchers, poll every 2 s × watchers × counted requests per poll or slower, which keeps them near
   a third of the hourly REST budget. A `304 Not Modified` answer to a conditional request is not
   counted, so the pull-request monitor's seven reads count only when their answer changed; its three

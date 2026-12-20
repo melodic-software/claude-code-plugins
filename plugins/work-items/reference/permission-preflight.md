@@ -77,7 +77,7 @@ the pattern above.
 
 ## The allow floor: point at the configured floor
 
-Do not hand-maintain an allowlist here. A team that keeps a reviewed permission floor (one
+Keep allowlists out of this document. A team that keeps a reviewed permission floor (one
 canonical `permissions.allow` / `permissions.deny` set, distributed as data and composed into each
 operator's live `~/.claude/settings.json`) declares where it lives with the
 `permission_floor_source` key of `docs/conventions/work-items.yaml`. From the repository root, run
@@ -332,7 +332,7 @@ argument is unknown or lacks its path (exit `2`, nothing checked). Each output l
 `--count` prints just the integer GAP count (NOTEs excluded) for a scripted gate. An unread layer is
 not a gap, so the count is unchanged by it. Read the summary line, not only the count. Surface any gap
 **once, at loop start**, with the exact remediation, then proceed or degrade per the lane's
-report-only posture. Never rediscover the gap as per-operation prompts mid-cycle.
+report-only posture instead of rediscovering the gap as per-operation prompts mid-cycle.
 
 The check itself is a single up-front, read-only invocation (`git rev-parse` plus `jq` reads of
 settings files). It grants nothing and needs no allow rule of its own; a one-time classifier pass

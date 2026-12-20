@@ -338,7 +338,7 @@ against [`schemas/plugin-profiles.schema.json`](schemas/plugin-profiles.schema.j
 
 | Key | Values | Default | What it controls |
 |---|---|---|---|
-| `session_start_profile_enabled` | `true`, `false` | `true` | Whether the SessionStart hook names the folder's profile and records the profile each session runs in. Off, it prints and writes nothing, so a session started then is not recorded for `claude -c` to continue in. |
+| `session_start_profile_enabled` | `true`, `false` | `true` | Whether the synchronous SessionStart hook names the folder's profile and records the profile each session runs in (kept synchronous so session/folder tracking state and turn-1 reopen context land before turn 1). Off, it prints and writes nothing, so a session started then is not recorded for `claude -c` to continue in. |
 | `plugin_profile_module_enabled` | `true`, `false` | `true` | Whether the mod registers `/plugin-profile` when a session starts. Off, the session has no `/plugin-profile` command, so typing it runs nothing of this plugin, and no switch reloads plugins at the turn's end; `profiles.mjs apply` and the other commands still work in a terminal. |
 
 Your own value of the same option wins when you set one; otherwise the repository value decides,

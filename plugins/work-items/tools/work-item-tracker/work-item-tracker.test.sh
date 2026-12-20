@@ -2,7 +2,7 @@
 # test-scope: plugins/work-items/tools/work-item-tracker/seeds/*/capabilities.json
 # test-scope: plugins/work-items/tools/work-item-tracker/adapters/local-markdown/* plugins/work-items/tools/work-item-tracker/adapters/*/capabilities.json
 # test-scope: plugins/work-items/tools/work-item-tracker/lib/id.sh plugins/work-items/tools/work-item-tracker/lib/lease.sh
-# test-scope: plugins/work-items/tools/work-item-tracker/adapters/github/get-field-options.sh plugins/work-items/tools/work-item-tracker/adapters/github/common.sh
+# test-scope: plugins/work-items/tools/work-item-tracker/adapters/github/get-field-options.sh plugins/work-items/tools/work-item-tracker/adapters/github/set-fields.sh plugins/work-items/tools/work-item-tracker/adapters/github/set-labels.sh plugins/work-items/tools/work-item-tracker/adapters/github/common.sh
 set -uo pipefail
 unset RUNNER_TEMP GITHUB_ACTIONS
 
@@ -686,5 +686,135 @@ ERR="$(PATH="$NOGH_BIN" WORK_ITEM_TRACKER_BINDING="$GH_BINDING" \
   WIT_ADAPTERS_DIR="$GH_ADAPTERS" bash "$DISPATCHER" claim "github:o/r#1" 2>&1 >/dev/null)"
 assert_contains "no gh: message names the missing binary" "$ERR" "prerequisite missing: gh"
 assert_not_contains "no gh: presence error quotes no version floor" "$ERR" "2.94"
+
+ERR="$(run_dispatcher set-labels "fake:o/r#1" --add needs-human 2>&1 >/dev/null)"
+assert_eq "undeclared set-labels verb → exit 6" "6" "$?"
+assert_contains "exit-6 stderr names set-labels" "$ERR" "set-labels"
+
+run_dispatcher set-status "fake:o/r#1" needs-human >/dev/null 2>&1
+assert_eq "set-status on labels adapter without set-labels → exit 6" "6" "$?"
+
+run_dispatcher set-status >/dev/null 2>&1
+assert_eq "set-status missing args → exit 2" "2" "$?"
+
+run_dispatcher set-status "bad-id" needs-human >/dev/null 2>&1
+assert_eq "set-status malformed id → exit 2" "2" "$?"
+
+SS_STORE="$TEST_TMPDIR/ss-local-store"
+mkdir -p "$SS_STORE"
+SS_LOCAL_BINDING="$TEST_TMPDIR/ss-local.json"
+printf '%s\n' "{\"schema_version\":\"1.0\",\"provider\":\"local-markdown\",\"config\":{\"lease_ttl_hours\":24,\"storage_dir\":\"$SS_STORE\",\"role_labels\":{\"human-gated\":\"await-human\",\"owner-decision\":\"owner-call\"}}}" >"$SS_LOCAL_BINDING"
+LM_ID="$(WORK_ITEM_TRACKER_BINDING="$SS_LOCAL_BINDING" WIT_ADAPTERS_DIR="$SCRIPT_DIR/adapters" bash "$DISPATCHER" create-item --title "local status test" --labels "agent-ready,area: docs" | jq -r '.id')"
+
+OUT="$(WORK_ITEM_TRACKER_BINDING="$SS_LOCAL_BINDING" WIT_ADAPTERS_DIR="$SCRIPT_DIR/adapters" bash "$DISPATCHER" set-status "$LM_ID" human-gated)"
+assert_eq "set-status local-markdown hold → exit 0" "0" "$?"
+assert_eq "set-status local-markdown storage is labels" "labels" "$(jq -r '.storage' <<<"$OUT")"
+assert_eq "set-status local-markdown maps human-gated via role_labels" "await-human" "$(jq -r '.label' <<<"$OUT")"
+assert_eq "set-status local-markdown marks held:true" "true" "$(jq -r '.held' <<<"$OUT")"
+assert_eq "set-status local-markdown removes conflicting agent-ready" '["agent-ready"]' "$(jq -c '.removed_labels' <<<"$OUT")"
+FRONTIER_HELD="$(WORK_ITEM_TRACKER_BINDING="$SS_LOCAL_BINDING" WIT_ADAPTERS_DIR="$SCRIPT_DIR/adapters" bash "$DISPATCHER" list-frontier --autonomous | jq -c '[.items[].id]')"
+assert_not_contains "held local-markdown item drops off autonomous frontier" "$FRONTIER_HELD" "$LM_ID"
+
+OUT="$(WORK_ITEM_TRACKER_BINDING="$SS_LOCAL_BINDING" WIT_ADAPTERS_DIR="$SCRIPT_DIR/adapters" bash "$DISPATCHER" set-status "$LM_ID" agent-ready)"
+assert_eq "set-status local-markdown release → exit 0" "0" "$?"
+assert_eq "set-status local-markdown release marks held:false" "false" "$(jq -r '.held' <<<"$OUT")"
+assert_eq "set-status local-markdown release removes await-human" '["await-human"]' "$(jq -c '.removed_labels' <<<"$OUT")"
+FRONTIER_FREE="$(WORK_ITEM_TRACKER_BINDING="$SS_LOCAL_BINDING" WIT_ADAPTERS_DIR="$SCRIPT_DIR/adapters" bash "$DISPATCHER" list-frontier --autonomous | jq -c '[.items[].id]')"
+assert_contains "released local-markdown item returns to autonomous frontier" "$FRONTIER_FREE" "$LM_ID"
+
+SS_GH_BIN="$TEST_TMPDIR/ss-gh-bin"
+SS_GH_LOG="$TEST_TMPDIR/ss-gh.log"
+SS_GH_BODY="$TEST_TMPDIR/ss-gh.body"
+SS_GH_FIELDS_FIXTURE="$SCRIPT_DIR/adapters/github/fixtures/gh-org-issue-fields.json"
+SS_GH_ISSUES_FIXTURE="$SCRIPT_DIR/../../skills/morning-brief/fixtures/rest-open-issues.json"
+[[ -f "$SS_GH_FIELDS_FIXTURE" && -f "$SS_GH_ISSUES_FIXTURE" ]] || {
+  printf 'missing captured fixtures\n' >&2
+  exit 1
+}
+mkdir -p "$SS_GH_BIN"
+cat >"$SS_GH_BIN/gh" <<'EOF'
+#!/usr/bin/env bash
+printf '%s\n' "$*" >>"$SS_GH_LOG"
+case "$*" in
+  *"orgs/"*"/issue-fields"*)
+    if [[ "${SS_GH_MODE:-field}" == "field" ]]; then
+      cat "$SS_GH_FIELDS_FIXTURE"
+    else
+      jq -c 'map(select(.name != "Work status"))' "$SS_GH_FIELDS_FIXTURE"
+    fi
+    exit 0
+    ;;
+  *"/issue-field-values"*)
+    cat >"$SS_GH_BODY"
+    jq -c '[.[] | .issue_field_values // [] | .[] | select(.issue_field_name == "Work status")]' "$SS_GH_ISSUES_FIXTURE"
+    exit 0
+    ;;
+  *"/labels?per_page=100"*)
+    names="${SS_GH_LABELS:-agent-ready,area: ci}"
+    jq -c --arg names "$names" '
+      ([.[] | .labels[]][0]) as $tmpl
+      | [($names | split(",")[] | select(length > 0)) as $n
+         | $tmpl + {name: $n, url: ("https://api.github.com/repos/o/r/labels/" + ($n | @uri))}]
+    ' "$SS_GH_ISSUES_FIXTURE"
+    exit 0
+    ;;
+  *"--method DELETE"*"/labels/"*)
+    exit 0
+    ;;
+  *"--method POST"*"/labels"*)
+    cat >"$SS_GH_BODY"
+    jq -c --slurpfile body "$SS_GH_BODY" '
+      ([.[] | .labels[]][0]) as $tmpl
+      | [$body[0].labels[] as $n
+         | $tmpl + {name: $n, url: ("https://api.github.com/repos/o/r/labels/" + ($n | @uri))}]
+    ' "$SS_GH_ISSUES_FIXTURE"
+    exit 0
+    ;;
+esac
+printf 'ss-gh-stub unhandled: %s\n' "$*" >&2
+exit 90
+EOF
+chmod +x "$SS_GH_BIN/gh"
+
+SS_GH_BINDING="$TEST_TMPDIR/ss-gh.json"
+printf '%s\n' '{"schema_version":"1.0","provider":"github","config":{"lease_ttl_hours":24}}' >"$SS_GH_BINDING"
+
+: >"$SS_GH_LOG"
+: >"$SS_GH_BODY"
+OUT="$(SS_GH_MODE=field SS_GH_LOG="$SS_GH_LOG" SS_GH_BODY="$SS_GH_BODY" \
+  SS_GH_FIELDS_FIXTURE="$SS_GH_FIELDS_FIXTURE" SS_GH_ISSUES_FIXTURE="$SS_GH_ISSUES_FIXTURE" \
+  PATH="$SS_GH_BIN:$PATH" WIT_WRITE_SPACING_S=0 \
+  WORK_ITEM_TRACKER_BINDING="$SS_GH_BINDING" WIT_ADAPTERS_DIR="$SCRIPT_DIR/adapters" \
+  bash "$DISPATCHER" set-status "github:o/r#77" owner-decision)"
+assert_eq "set-status github field storage → exit 0" "0" "$?"
+assert_eq "set-status github field storage reports field" "field" "$(jq -r '.storage' <<<"$OUT")"
+assert_eq "set-status github field storage resolves owner-decision" "needs-owner-decision" "$(jq -r '.state' <<<"$OUT")"
+assert_eq "set-status github field storage uses captured option_id" "84879218" "$(jq -r '.option_id' <<<"$OUT")"
+assert_eq "set-status github field storage marks held:true" "true" "$(jq -r '.held' <<<"$OUT")"
+assert_eq "set-status github field storage writes zero labels" "null" "$(jq -r '.label' <<<"$OUT")"
+assert_eq "set-status github field storage POSTs Work status field" \
+  '{"issue_field_values":[{"field_id":48484079,"value":"needs-owner-decision"}]}' "$(jq -c . "$SS_GH_BODY")"
+assert_not_contains "set-status github field storage never calls /labels" "$(<"$SS_GH_LOG")" "/labels"
+
+SS_GH_MODE=field SS_GH_LOG="$SS_GH_LOG" SS_GH_BODY="$SS_GH_BODY" \
+  SS_GH_FIELDS_FIXTURE="$SS_GH_FIELDS_FIXTURE" SS_GH_ISSUES_FIXTURE="$SS_GH_ISSUES_FIXTURE" \
+  PATH="$SS_GH_BIN:$PATH" WIT_WRITE_SPACING_S=0 \
+  WORK_ITEM_TRACKER_BINDING="$SS_GH_BINDING" WIT_ADAPTERS_DIR="$SCRIPT_DIR/adapters" \
+  bash "$DISPATCHER" set-status "github:o/r#77" nonexistent-state >/dev/null 2>&1
+assert_eq "set-status github field storage unknown option → exit 5" "5" "$?"
+
+: >"$SS_GH_LOG"
+: >"$SS_GH_BODY"
+OUT="$(SS_GH_MODE=labels SS_GH_LOG="$SS_GH_LOG" SS_GH_BODY="$SS_GH_BODY" \
+  SS_GH_FIELDS_FIXTURE="$SS_GH_FIELDS_FIXTURE" SS_GH_ISSUES_FIXTURE="$SS_GH_ISSUES_FIXTURE" \
+  PATH="$SS_GH_BIN:$PATH" WIT_WRITE_SPACING_S=0 \
+  WORK_ITEM_TRACKER_BINDING="$SS_GH_BINDING" WIT_ADAPTERS_DIR="$SCRIPT_DIR/adapters" \
+  bash "$DISPATCHER" set-status "github:o/r#77" needs-human)"
+assert_eq "set-status github labels fallback → exit 0" "0" "$?"
+assert_eq "set-status github labels fallback reports labels" "labels" "$(jq -r '.storage' <<<"$OUT")"
+assert_eq "set-status github labels fallback marks held:true" "true" "$(jq -r '.held' <<<"$OUT")"
+assert_eq "set-status github labels fallback applies needs-human" "needs-human" "$(jq -r '.label' <<<"$OUT")"
+assert_eq "set-status github labels fallback removes agent-ready" '["agent-ready"]' "$(jq -c '.removed_labels' <<<"$OUT")"
+assert_not_contains "set-status github labels fallback never calls issue-field-values" "$(<"$SS_GH_LOG")" "issue-field-values"
 
 [[ $FAILED -eq 0 ]] || exit 1

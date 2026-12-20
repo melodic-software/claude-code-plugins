@@ -1155,7 +1155,7 @@ Wikipedia-derived inventory only if upstream later absorbs it.
 Every entry in this section carries an **evidence grade**, and the grade gates placement:
 
 - `locally-observed`: seen by this repo's owner in the wild; no indexed external attestation.
-  Eligible for `recorded-only` or the rubric only. Never a shipped script rule on one
+  Eligible for `recorded-only` or the rubric only, rather than a shipped script rule on one
   observer's evidence.
 - `community-attested`: documented by independent community sources (threads, catalogs,
   filter lists). Eligible for any layer its false-positive measurement supports.

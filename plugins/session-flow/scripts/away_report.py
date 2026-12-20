@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import contextlib
 import hashlib
 import os
 import re
@@ -11,12 +12,13 @@ import time
 from collections.abc import Iterator, Mapping
 from datetime import datetime
 from pathlib import Path
-from typing import NamedTuple
+from typing import Any, NamedTuple
 
 import away
 import dialect
 
 FILES_LIMIT = 200
+MTIME_SLACK_SECONDS = 2
 
 NEEDS_YOU, FOUND, NOTES = "Needs you", "Found", "Additional notes"
 HEADINGS = (
@@ -41,24 +43,38 @@ EVENT_LABELS = {
     "AutoModeDenial": "auto mode denial",
 }
 
+_FLAGS_AND_VALUES = r"(?:\s+-\S+(?:\s+[^\s-]\S*)?){0,5}"
+_SAME_COMMAND = r"[^\n;&|]{0,2000}?"
 GH_WRITE_RE = re.compile(
-    r"\bgh\s+(?:pr|issue|release|repo|label|workflow|run|secret|variable|gist|project|ruleset|cache)\s+"
+    rf"\bgh{_FLAGS_AND_VALUES}\s+(?:pr|issue|release|repo|label|workflow|run|secret|variable|gist|project|ruleset|cache)"
+    rf"{_FLAGS_AND_VALUES}\s+"
     r"(?:create|edit|merge|close|reopen|comment|delete|review|ready|lock|unlock|transfer|pin|unpin|rename|"
-    r"archive|unarchive|fork|set|enable|disable|cancel|rerun|upload|develop|add|remove|sync|item-\w+)\b"
+    r"archive|unarchive|fork|set|enable|disable|cancel|rerun|run|upload|develop|add|remove|sync|item-\w+)\b"
 )
 GH_API_WRITE_RE = re.compile(
     r"\bgh\s+api\b(?=.*?\s(?:(?:-X|--method)[\s=]*['\"]?(?:POST|PUT|PATCH|DELETE)\b|-f\b|-F\b|--field\b|"
     r"--raw-field\b|--input\b))",
     re.I | re.S,
 )
-GIT_PUSH_RE = re.compile(r"\bgit(?:\s+-[Cc]\s+\S+|\s+-{1,2}[\w.-]+(?:=\S+)?)*\s+push\b")
+GIT_PUSH_RE = re.compile(
+    r"\bgit(?:\s+-[Cc]\s+[^\s-]\S*|\s+--?\w[\w.-]*(?:=\S+)?)*\s+push\b"
+)
 CLOUD_CLI_RE = re.compile(
     r"(?:^|[\s;&|(`])(?:az|aws|gcloud|gsutil|bq|pulumi|terraform|tofu|kubectl|helm|doctl|flyctl|wrangler|"
     r"vercel|netlify|heroku|firebase|oci|ibmcloud)\s"
 )
+PUBLISH_RE = re.compile(
+    rf"\b(?:npm|pnpm|yarn|bun|cargo)\b{_SAME_COMMAND}\spublish\b"
+    rf"|\b(?:docker|podman)\b{_SAME_COMMAND}\s(?:--)?push\b"
+)
+REMOTE_SHELL_RE = re.compile(
+    r"""(?:^|[\s;&|(`"'/])(?:ssh|scp|sftp)\s"""
+    rf"|\brsync\b{_SAME_COMMAND}\s['\"]?[\w.@${{}}-]{{1,200}}:"
+)
 HTTP_WRITE_RE = re.compile(
-    r"\bcurl\b(?=.*?\s(?:(?:-X|--request)[\s=]*['\"]?(?:POST|PUT|PATCH|DELETE)\b|-d\b|--data\S*|-F\b|--form\b|"
-    r"-T\b|--upload-file\b|--json\b))"
+    r"\bcurl\b(?=.*?\s(?:(?:-[a-z0-9#]*X|--request)[\s=]*['\"]?(?:POST|PUT|PATCH|DELETE)\b|-d\b|--data\S*|"
+    r"-F\b|--form\b|-T\b|--upload-file\b|--json\b|(?-i:-[a-zA-Z0-9#]+[dFT])\b|"
+    r"(?-i:-[a-zA-Z0-9#]{0,10}[dF][^\s=]{0,100}=)))"
     r"|\bwget\b(?=.*?\s--(?:post-data|post-file|method)\b)"
     r"|\b(?:Invoke-WebRequest|Invoke-RestMethod|iwr|irm)\b(?=.*?-Method\s+['\"]?(?:Post|Put|Patch|Delete)\b)"
     r"|\bhttps?\s+(?:POST|PUT|PATCH|DELETE)\b",
@@ -69,6 +85,8 @@ EXTERNAL_PATTERNS = (
     GH_API_WRITE_RE,
     GIT_PUSH_RE,
     CLOUD_CLI_RE,
+    PUBLISH_RE,
+    REMOTE_SHELL_RE,
     HTTP_WRITE_RE,
 )
 
@@ -142,11 +160,21 @@ def replace_block(text: str, name: str, rendered: str) -> str:
     return text.rstrip("\n") + "\n\n" + rendered + "\n"
 
 
-def digest(path: Path) -> str:
-    try:
-        return hashlib.sha256(path.read_bytes()).hexdigest()
-    except OSError:
-        return ""
+def digest(report: str, task_file: str | None) -> str:
+    """One digest over the report without the parts this script writes, and the task file; a
+    path that is None or unreadable counts as absent. A scan cut short at another point then
+    never reads as the run's own progress."""
+    parts: list[str] = []
+    for path, owned in ((report, True), (task_file, False)):
+        try:
+            data = Path(path).read_bytes() if path else b""
+        except OSError:
+            data = b""
+        if owned:
+            text = data.decode("utf-8", "surrogateescape")
+            data = SCRIPT_OWNED_RE.sub("", text).encode("utf-8", "surrogateescape")
+        parts.append(hashlib.sha256(data).hexdigest() if data else "")
+    return " ".join(parts)
 
 
 class Check(NamedTuple):
@@ -174,6 +202,8 @@ def _needs_you_ok(lines: list[str]) -> bool:
     section = _section(lines, NEEDS_YOU)
     if section is None:
         return False
+    if not any(ITEM_RE.match(line) for line in section):
+        return "".join(section).strip(" *_.").casefold() in ("", "none")
     items: list[list[str]] = []
     for line in section:
         if ITEM_RE.match(line):
@@ -186,7 +216,9 @@ def _needs_you_ok(lines: list[str]) -> bool:
     )
 
 
-def _since(state: Mapping, entries: list[dict]) -> list[dict]:
+def _since(
+    state: Mapping[str, Any], entries: list[dict[str, Any]]
+) -> list[dict[str, Any]]:
     started = away.parse_instant(state["started"])
     return [
         entry
@@ -263,35 +295,103 @@ class Scan(NamedTuple):
     uses: list[ToolUse]
     denials: list[dict]
     cwds: set[str]
+    unread: list[str]
+    offsets: dict[str, int]
 
 
-def _transcripts(transcript: Path) -> Iterator[tuple[str, Path]]:
+def _transcripts(transcript: Path, since: datetime) -> Iterator[tuple[str, Path]]:
+    """Each agent's label and transcript. A helper's file last written before `since` holds
+    nothing from the absence, and a session can keep gigabytes of them, so it is left out."""
     import transcript_reader
 
+    oldest = since.timestamp() - MTIME_SLACK_SECONDS
+
     yield "main", transcript
+    helpers: list[tuple[float, str, Path]] = []
     for sub in transcript_reader.iter_subagents(transcript):
         kind = (sub.meta or {}).get("agentType")
         label = f"subagent {sub.path.stem}" + (
             f" ({kind})" if isinstance(kind, str) and kind else ""
         )
-        yield label, sub.path
+        helpers.append((sub.path.stat().st_mtime, label, sub.path))
+    for agent in transcript_reader.iter_workflow_agents(transcript):
+        label = f"workflow {agent.workflow} {agent.path.stem}"
+        helpers.append((agent.path.stat().st_mtime, label, agent.path))
+    for mtime, label, path in sorted(helpers, key=lambda helper: helper[0]):
+        if mtime >= oldest:
+            yield label, path
 
 
-def scan_transcripts(transcript: Path, since: datetime) -> Scan:
+OFFSET_LOOKBACK = 1 << 16
+
+
+def start_offsets(transcript: Path) -> dict[str, int]:
+    """Where each transcript's last whole line ends now, by path: where a scan of the absence about
+    to start begins."""
+    offsets: dict[str, int] = {}
+    for _, path in _transcripts(transcript, datetime.fromtimestamp(0).astimezone()):
+        with contextlib.suppress(OSError), path.open("rb") as handle:
+            size = handle.seek(0, os.SEEK_END)
+            handle.seek(max(0, size - OFFSET_LOOKBACK))
+            end = handle.read().rfind(b"\n")
+            if end >= 0:
+                offsets[str(path)] = max(0, size - OFFSET_LOOKBACK) + end + 1
+    return offsets
+
+
+def _records(path: Path, start: int) -> Iterator[tuple[dict[str, Any], int]]:
+    """Each record from byte `start` on, with the offset just past it. A gzipped or JSON-array
+    transcript is read whole, at offset 0."""
+    import transcript_reader
+
+    with path.open("rb") as handle:
+        lead = handle.read(64)
+        whole = lead[:2] == b"\x1f\x8b" or lead.lstrip()[:1] == b"["
+        if not whole:
+            handle.seek(start if 0 < start <= path.stat().st_size else 0)
+            at = handle.tell()
+            for line in handle:
+                at += len(line)
+                record: dict[str, Any] | None = transcript_reader.decode_line(
+                    line.decode("utf-8", "replace")
+                )
+                if record is not None:
+                    yield record, at
+            return
+    for record in transcript_reader.iter_records(path):
+        yield record, 0
+
+
+def scan_transcripts(
+    transcript: Path, since: datetime, deadline: float, offsets: Mapping[str, int]
+) -> Scan:
+    """Tool calls, refusals and working folders since `since`, each transcript read from its offset
+    in `offsets`. `offsets` in the result moves past records from before `since`, so the next scan
+    skips them too. Past the `time.monotonic()` `deadline` the scan stops, and `unread` names each
+    agent whose transcript it did not read to the end."""
     sys.path.insert(0, str(away.SCRIPT.parent))
     import transcript_reader
 
     uses: list[ToolUse] = []
     denials: list[dict] = []
     cwds: set[str] = set()
-    for agent, path in _transcripts(transcript):
+    moved = dict(offsets)
+    agents = _transcripts(transcript, since)
+    for agent, path in agents:
         by_id: dict[str, ToolUse] = {}
-        for record in transcript_reader.iter_records(path):
+        before = True
+        for record, end in _records(path, offsets.get(str(path), 0)):
+            if time.monotonic() > deadline:
+                unread = [agent, *(label for label, _ in agents)]
+                return Scan(uses, denials, cwds, unread, moved)
             if isinstance(record.get("cwd"), str):
                 cwds.add(record["cwd"])
             stamp = _instant_or_none(record.get("timestamp"))
             if stamp is None or stamp < since:
+                if before and end:
+                    moved[str(path)] = end
                 continue
+            before = False
             content = (
                 (record.get("message") or {}).get("content")
                 if isinstance(record.get("message"), dict)
@@ -332,16 +432,68 @@ def scan_transcripts(transcript: Path, since: datetime) -> Scan:
                         "agent": agent,
                     }
                 )
-    return Scan(uses, denials, cwds)
+    return Scan(uses, denials, cwds, [], moved)
+
+
+def _external_part(use: ToolUse) -> str | None:
+    """Where a call shows an external action: `whole` for an MCP tool, `head` or `tail` for the
+    first or last `COMMAND_READ_LIMIT` characters of a command, `head` too for a command no longer
+    than both that shows one only across them, `long` for a command longer than both whose ends
+    show none, and None otherwise."""
+    if use.name.startswith("mcp__"):
+        return "whole"
+    command = use.input.get("command") if isinstance(use.input, dict) else None
+    if not isinstance(command, str):
+        return None
+    limit = away.COMMAND_READ_LIMIT
+    parts = [("head", command[:limit]), ("tail", command[-limit:])]
+    if len(command) <= 2 * limit:
+        parts.append(("head", command))
+    for part, text in parts:
+        forms = {text, away.join_continued(text), text.replace("\\\n", " ")}
+        if any(pattern.search(form) for pattern in EXTERNAL_PATTERNS for form in forms):
+            return part
+    return "long" if len(command) > 2 * limit else None
 
 
 def is_external(use: ToolUse) -> bool:
-    if use.name.startswith("mcp__"):
-        return True
-    command = use.input.get("command") if isinstance(use.input, dict) else None
-    return isinstance(command, str) and any(
-        pattern.search(command) for pattern in EXTERNAL_PATTERNS
+    return _external_part(use) in ("whole", "head", "tail")
+
+
+def _detail(use: ToolUse, part: str) -> str:
+    if part == "whole":
+        return away.one_line(use.name)
+    command = use.input["command"] if isinstance(use.input, dict) else ""
+    text = (
+        away.describe_tail(command)
+        if part == "tail"
+        else away.describe_tool(use.name, use.input)
     )
+    if len(command) > 2 * away.COMMAND_READ_LIMIT:
+        text += " (long command; only its start and end were read)"
+    return text
+
+
+def external_lines(uses: list[ToolUse], deadline: float) -> tuple[list[str], list[str]]:
+    """The listed external actions in time order, at most `FILES_LIMIT` of them described, and
+    the agents whose calls were not all checked by the `time.monotonic()` `deadline`."""
+    ordered = sorted(uses, key=lambda use: use.ts)
+    found = 0
+    lines: list[str] = []
+    for at, use in enumerate(ordered):
+        if time.monotonic() > deadline:
+            return lines, list(dict.fromkeys(u.agent for u in ordered[at:]))
+        part = _external_part(use)
+        if part is None:
+            continue
+        found += 1
+        if found <= FILES_LIMIT:
+            lines.append(
+                f"- {away.one_line(use.ts)} {away.one_line(use.agent)}: {_detail(use, part)}"
+            )
+    if found > FILES_LIMIT:
+        lines.append(f"- … and {found - FILES_LIMIT} more")
+    return lines, []
 
 
 def _repo_of(path: str) -> str | None:
@@ -383,21 +535,43 @@ def find_transcript(env: Mapping[str, str], session: str) -> Path | None:
 
 def refresh(state: dict, paths: away.Paths, files: bool) -> None:
     started = away.parse_instant(state["started"])
+    stopped: list[str] = []
     if state.get("transcript_path"):
         transcript = Path(state["transcript_path"])
     else:
         transcript = find_transcript(os.environ, state["session_id"])
-    externals: list[str]
     if transcript is not None and transcript.is_file():
-        scan = scan_transcripts(transcript, started)
+        deadline = time.monotonic() + away.TRANSCRIPT_BUDGET_SECONDS
+        scan = scan_transcripts(
+            transcript,
+            started,
+            deadline - away.LISTING_RESERVE_SECONDS,
+            state.get("scan_offsets") or {},
+        )
+        offsets = scan.offsets
+
+        def keep_offsets(current: dict[str, Any]) -> None:
+            current["scan_offsets"] = offsets
+
+        away.update_state(paths, keep_offsets)
         away.append_refusals(paths, scan.denials, unless_seen="tool_use_id")
+        listed, unchecked = external_lines(scan.uses, deadline)
         externals = [
-            f"- {away.one_line(use.ts)} {away.one_line(use.agent)}: "
-            f"{away.one_line(use.name) if use.name.startswith('mcp__') else away.describe_tool(use.name, use.input)}"
-            for use in scan.uses
-            if is_external(use)
+            "Found by known command patterns, so an action of another shape can be missing.",
+            "",
+            *(listed or ["None."]),
         ]
         cwds = scan.cwds
+        unread = list(dict.fromkeys([*scan.unread, *unchecked]))
+        if unread:
+            names = [away.one_line(a) for a in unread[: away.LIST_LIMIT]]
+            more = len(unread) - len(names)
+            names += [f"and {more} more"] if more > 0 else []
+            stopped = [
+                f"- Transcript scan stopped after {away.TRANSCRIPT_BUDGET_SECONDS:g} s; "
+                f"incomplete. Not read to the end: {'; '.join(names)}."
+            ]
+            externals += stopped
     else:
         externals = [
             "- The transcript is not recorded yet; the next Stop or prompt records it."
@@ -407,7 +581,9 @@ def refresh(state: dict, paths: away.Paths, files: bool) -> None:
     refused = []
     for entry in _since(state, away.read_refused(paths)):
         where = (
-            f" in {entry['agent']}" if entry.get("agent") not in (None, "main") else ""
+            f" in {away.one_line(entry['agent'])}"
+            if entry.get("agent") not in (None, "main")
+            else ""
         )
         where += f" in agent {entry['agent_id']}" if entry.get("agent_id") else ""
         reason = f" [{entry['reason']}]" if entry.get("reason") else ""
@@ -415,9 +591,8 @@ def refresh(state: dict, paths: away.Paths, files: bool) -> None:
         refused.append(
             f"- {entry['id']} {label}{reason}{where}, {entry.get('tool_name')}: {entry.get('detail')}"
         )
-    write_blocks(
-        state, {"refused": refused, "externals": _limited(externals, FILES_LIMIT)}
-    )
+    refused += stopped
+    write_blocks(state, {"refused": refused, "externals": externals})
 
     if not files:
         return

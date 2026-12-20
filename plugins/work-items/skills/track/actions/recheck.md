@@ -59,7 +59,7 @@ Re-read the current file from disk immediately before writing (the schedule is s
    label>`, with bodies, bare read), and **keep only the item whose body has the matched row's
    `<!-- recurring-schedule id=<id> -->` line**, the `id` equal exactly
    ([`reference/issue-conventions.md`](../../../reference/issue-conventions.md)
-   "Recurring marker"). Never match by title: a title search would let a row titled `Review CI`
+   "Recurring marker") rather than matching by title: a title search would let a row titled `Review CI`
    close the item for `Review CI workflow pins`. Close only that item, with a recheck comment
    (adapter: "Close item"), reason `completed`, comment "Rechecked YYYY-MM-DD. Next due:
    <next_due>.".

@@ -1,7 +1,8 @@
 # Objection window at admission
 
 A rung of the admission gate in [`../SKILL.md`](../SKILL.md), run after the in-flight precondition
-and before the hard gates. It applies only to a candidate carrying an objection window comment.
+and before the hard gates. It applies to a candidate carrying an objection window comment, and to one
+whose comments could not all be read.
 
 Triage posts an "Objection window until `<UTC>`" comment when a consumer turned the window on
 (`/work-items:triage`'s `triage_objection_window_hours`, resolved there with its layer reported).
@@ -11,7 +12,22 @@ window comment"). A comment is a window comment only when that marker is its fir
 text anywhere else in a comment is ignored. Read the newest window comment from the seam's
 configured write identity; one from any other author is ignored, so the candidate has no window. The gate reads the end time from the
 marker, so a setting changed later does not move a window already posted. The lane never waits on
-a window. Check in this order:
+a window.
+
+When the comment read fails, cannot be parsed, or comes back truncated with no saved full copy to read
+in parts, the gate cannot rule out a window or a later objection, whatever the comments it did return
+show: skip the candidate this cycle, with no dispatch, escalation or label change, and list it in the
+cycle report as `objection window unread: #<item> (<reason>)`. The reason is `rate limit` for a
+rate-limit error, otherwise the HTTP status of a failed request. When there is neither, it is one of
+`timeout`, `network`, `auth`, `parse`, `incomplete` (truncated) or `error`. It is never raw command
+output. The read has failed when the provider command has, whatever a later command in its pipe
+returned. A rate-limit error also stops the run's provider calls until the reset
+([`../../../reference/tracker-seam.md`](../../../reference/tracker-seam.md), "Gotchas"), and a candidate
+whose comments that stop left unrequested is unread too, for the same reason. An unread candidate
+stays actionable work in view for the no-progress detector, so a read that keeps failing while nothing
+else moves reaches the stall escalation.
+
+With every comment read, check in this order:
 
 1. **Human objection**, open window or not: a comment posted after the marker by a person, and not
    already answered by a later `lane=work-loop` escalation marker on the item. An escalation

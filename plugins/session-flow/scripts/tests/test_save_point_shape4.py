@@ -1,4 +1,4 @@
-# test-scope: plugins/session-flow/scripts/save_point.py plugins/session-flow/scripts/tests/fixtures/*
+# test-scope: plugins/session-flow/scripts/save_point*.py plugins/session-flow/scripts/dialect.py plugins/session-flow/scripts/handoff_chain.py plugins/session-flow/scripts/claude_cli.py plugins/session-flow/scripts/handoff_fit.py plugins/session-flow/scripts/io_streams.py plugins/session-flow/scripts/plugin_paths.py plugins/session-flow/scripts/tests/fixtures/*
 """Contract tests for reading shape 4 (PLAN.md Phase 6: AC6, AC12, AC14). Expected
 values come from the Design's shape-4 table and check rules: binding sections stay
 whole, a move or history pointer names an archive file and heading on disk, a binding

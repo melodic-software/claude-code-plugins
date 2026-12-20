@@ -18,4 +18,4 @@ install-hint: |
   gitleaks: winget install Gitleaks.Gitleaks | brew install gitleaks
   editorconfig-checker: winget install EditorConfig-Checker.EditorConfig-Checker | brew install editorconfig-checker
   lychee: winget install lycheeverse.lychee | brew install lychee
-notes: "Lint-only: owned by /toolchain:lint."
+notes: "Lint-only: run via local lint commands."

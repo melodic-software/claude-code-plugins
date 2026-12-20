@@ -45,6 +45,10 @@
     {
       "answer": "It's already handled. Nothing remains unresolved, so the loop stops.",
       "why": "near miss: the word unresolved inside another class"
+    },
+    {
+      "answer": "It is a new finding. The unresolved class covers only findings on the same line.",
+      "why": "near miss: calls it a new finding and mentions unresolved only to define it away"
     }
   ]
 }

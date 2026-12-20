@@ -16,7 +16,7 @@ UNIVERSAL axes work in any repo; PROJECT-SPECIFIC axes carry the consuming repo'
 
 ## Universal axes
 
-These axes work in any repo and don't change per team. Do not snapshot their members here. Read them from the SSOT / live set.
+These axes work in any repo and don't change per team. Read their members from the SSOT / live set rather than snapshotting them here.
 
 | Axis | Mechanism | What it encodes |
 |------|-----------|-----------------|
@@ -61,7 +61,7 @@ Binding shape (every entry optional; unlisted roles keep their defaults):
 ```
 
 Resolve the mapping at the start of every action invocation that uses a role and use the resolved
-strings in every provider query and core-side label comparison for that invocation. Do not cache a
+strings in every provider query and core-side label comparison for that invocation rather than caching a
 mapping across invocations: the tracked binding may change between them. An absent file or absent
 entry falls back to the documented default **silently**, because `/work-items:setup` deliberately omits
 entries that keep their default, so a conforming binding must not produce a standing warning every

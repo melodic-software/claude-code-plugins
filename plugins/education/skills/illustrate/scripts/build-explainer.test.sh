@@ -16,7 +16,7 @@ work="$(mktemp -d)" || exit 2
 trap 'rm -rf "$work"' EXIT
 
 node --input-type=module - "$SCRIPT_DIR" "$work" <<'NODE'
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readdirSync, readFileSync, utimesSync, writeFileSync } from "node:fs";
 import { dirname, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 import { spawnSync } from "node:child_process";
@@ -603,6 +603,36 @@ const optPagePath = `${work}/brand-page/opt-explainer.html`;
 const optOut = spawnSync(process.execPath, [builderPath, "--record", `${work}/brand-rec/opt-explainer.md`, "--page", optPagePath, "--branding-option", '{"logo":{"label":"CLI Explain"}}'], { input: JSON.stringify(model), encoding: "utf8", env: optEnv });
 const optPage = optOut.status === 0 ? readFileSync(optPagePath, "utf8") : "";
 check("--branding-option passes userConfig branding into explainer", optOut.status === 0 && validateView(optPage).ok && optPage.includes('<span class="rv-brand-label">CLI Explain</span>'), optOut.stderr);
+
+const sharedDir = `${work}/shared-output`;
+mkdirSync(sharedDir, { recursive: true });
+for (let i = 1; i <= 12; i += 1) {
+  const sib = `${sharedDir}/unrelated-${String(i).padStart(2, "0")}`;
+  mkdirSync(sib, { recursive: true });
+  writeFileSync(`${sib}/keep.txt`, `keep-${i}\n`);
+}
+const sharedRun = run(["--record", `${work}/shared-rec/r.md`, "--page", `${sharedDir}/explainer.html`], json);
+check("--page into a shared directory succeeds", sharedRun.status === 0, sharedRun.stderr);
+const survivingSiblings = Array.from({ length: 12 }, (_, idx) => `${sharedDir}/unrelated-${String(idx + 1).padStart(2, "0")}/keep.txt`).filter((p) => existsSync(p));
+check("--page never prunes unrelated sibling directories in its parent directory", survivingSiblings.length === 12, `kept ${survivingSiblings.length}/12`);
+
+const managedOut = `${work}/managed-out`;
+mkdirSync(`${managedOut}/views`, { recursive: true });
+const nowSec = Math.floor(Date.now() / 1000);
+for (let i = 1; i <= 12; i += 1) {
+  const oldPath = `${managedOut}/views/old-${String(i).padStart(2, "0")}.html`;
+  writeFileSync(oldPath, `<html>${i}</html>`);
+  const t = nowSec - (20 - i) * 60;
+  utimesSync(oldPath, t, t);
+}
+writeFileSync(`${work}/managed-model.json`, withSlug("fresh-view"));
+const managedRun = run(["--out-dir", managedOut, "--model", `${work}/managed-model.json`], "");
+const managedViews = readdirSync(`${managedOut}/views`).sort();
+check(
+  "--out-dir prunes its dedicated views directory to the newest 10 views while keeping the current run",
+  managedRun.status === 0 && managedViews.length === 10 && managedViews.includes("fresh-view.html") && !managedViews.includes("old-01.html") && !managedViews.includes("old-03.html") && managedViews.includes("old-04.html"),
+  managedViews.join(","),
+);
 
 if (failed > 0) process.exit(1);
 NODE

@@ -5632,9 +5632,7 @@ class InnerSymlinkCandidateTests(unittest.TestCase):
         target_fd = os.open(self.target, os.O_RDONLY | os.O_DIRECTORY)
         try:
             for relative in ("stale/alias.txt", "stale/data-link"):
-                hygiene.anchored_remove(
-                    target_fd, relative, entries[relative], entries, self.target
-                )
+                hygiene.anchored_remove(target_fd, relative, entries, self.target)
         finally:
             os.close(target_fd)
         self.assertFalse(os.path.lexists(self.stale / "alias.txt"))

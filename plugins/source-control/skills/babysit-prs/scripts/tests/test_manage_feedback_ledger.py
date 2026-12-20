@@ -201,10 +201,12 @@ class RecordRerunCommandTests(unittest.TestCase):
         )
         leases.acquire(
             leases.lease_path(self.state_dir, "worker", KEY),
-            "worker",
-            TOKEN,
-            None,
-            leases.DEFAULT_WORKER_TTL_SECONDS,
+            leases.LeaseRequest(
+                "worker",
+                TOKEN,
+                None,
+                leases.DEFAULT_WORKER_TTL_SECONDS,
+            ),
         )
 
     def shell(self, check_id: str) -> subprocess.CompletedProcess[str]:

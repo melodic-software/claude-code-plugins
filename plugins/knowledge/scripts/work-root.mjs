@@ -7,12 +7,13 @@
  *   node work-root.mjs --progress-key            print the distill progress key
  *
  * The session root is `git rev-parse --show-toplevel` run in the working directory,
- * or that directory itself outside git. The work root is the session root joined
+ * or `<CLAUDE_PLUGIN_DATA>/work` outside git when `CLAUDE_PLUGIN_DATA` is set
+ * (failing closed when neither holds). The work root is the session root joined
  * with a `library_dir` value. Pass the value in single quotes: this script expands
  * `~` and `${NAME}` / `%NAME%` itself and fails on an unset variable, where a shell
  * would substitute an empty string.
  *
- * Exit: 0 printed; 1 the value cannot resolve (an unset variable); 2 usage.
+ * Exit: 0 printed; 1 the value or root cannot resolve; 2 usage.
  */
 import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
@@ -94,9 +95,11 @@ function sessionGitEnv(env) {
 }
 
 /**
- * The checkout the session writes to: the git top-level of `cwd`, else `cwd` when
- * neither `cwd` nor any ancestor holds a `.git`. Git failing where a `.git` exists
- * (dubious ownership, a corrupt repository, git missing) throws.
+ * The checkout the session writes to: the git top-level of `cwd`, or
+ * `<CLAUDE_PLUGIN_DATA>/work` when neither `cwd` nor any ancestor holds a `.git`
+ * and `CLAUDE_PLUGIN_DATA` is set. Throws outside git when `CLAUDE_PLUGIN_DATA`
+ * is unset/placeholder, and throws when git fails where a `.git` exists
+ * (dubious ownership, a corrupt repository, git missing).
  *
  * @param {string} [cwd]
  * @param {NodeJS.ProcessEnv} [env]
@@ -117,7 +120,15 @@ export function sessionRoot(cwd = process.cwd(), env = process.env) {
     failure = error;
   }
   if (top) return path.resolve(top);
-  if (!insideGitEntry(dir)) return dir;
+  if (!insideGitEntry(dir)) {
+    const pluginData = env.CLAUDE_PLUGIN_DATA?.trim() ?? "";
+    if (pluginData && !pluginData.includes("${") && !pluginData.includes("<plugin-data>")) {
+      return path.resolve(pluginData, "work");
+    }
+    throw new Error(
+      `\`${dir}\` is outside a git repository and CLAUDE_PLUGIN_DATA is unset; run inside a git repository, set CLAUDE_PLUGIN_DATA, or pass an explicit absolute --library-dir / --work-root`,
+    );
+  }
   const detail = String(failure?.stderr ?? failure?.message ?? "no top-level printed").trim();
   throw new Error(`git could not read the repository holding \`${dir}\`: ${detail}`);
 }
@@ -136,13 +147,14 @@ export function sessionRoot(cwd = process.cwd(), env = process.env) {
  * @returns {string}
  */
 export function workRoot({ libraryDir, cwd = process.cwd(), env = process.env, homedir = os.homedir() } = {}) {
-  const root = sessionRoot(cwd);
   const value = libraryDir?.trim() ?? "";
-  if (!value || value === "." || UNSUBSTITUTED.test(value)) return root;
+  if (!value || value === "." || UNSUBSTITUTED.test(value)) return sessionRoot(cwd, env);
   if (value.includes("${user_config.")) {
     throw new Error(`work-root value \`${value}\` holds an unsubstituted \`\${user_config.…}\` token`);
   }
-  return path.resolve(root, expandPathValue(value, env, homedir));
+  const expanded = expandPathValue(value, env, homedir);
+  if (isAbsolutePath(expanded)) return path.resolve(expanded);
+  return path.resolve(sessionRoot(cwd, env), expanded);
 }
 
 /**

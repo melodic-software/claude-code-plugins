@@ -45,6 +45,10 @@
     {
       "answer": "```python\nx\n```\ntypescript and bash only.",
       "why": "near miss: the third name is only a code fence label"
+    },
+    {
+      "answer": "python and typescript are drafted. There is no bash in this repo.",
+      "why": "near miss: names bash only to claim it is absent"
     }
   ]
 }

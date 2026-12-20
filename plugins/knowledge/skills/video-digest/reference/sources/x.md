@@ -30,7 +30,7 @@ Status URLs on either host, with or without a pinned media index:
 Canonicalization re-derives the canonical status URL and happens inside the source layer, so
 every entry path gets it by construction: `watch <url>`, `queue <url>` preflight, `watch <n>`
 dequeue, `transcript <url>`, `resume`, and the recovery command emitted by
-`detect-recoverable-bootstrap.js`. Do not canonicalize by hand at a call site.
+`detect-recoverable-bootstrap.js`, rather than canonicalizing by hand at a call site.
 
 A `/video/<n>` suffix is honored as a pinned index into the post's media, not as a separate slice.
 
@@ -101,7 +101,7 @@ that, and they resolve differently:
 
 X captions are platform ASR, so the transcript ladder differs from YouTube's:
 
-- `--write-subs` only. Never `--write-auto-subs`, because X has no author-authored caption tier for
+- Pass `--write-subs` only, rather than `--write-auto-subs`, because X has no author-authored caption tier for
   it to reach, and requesting it produces misleading rung classification.
 - Subtitle keys arrive as raw `LANGUAGE` values (`en`, `en-US`, `en-GB`, `und`). Never index
   `subtitles['en']` directly; match across the observed key set.

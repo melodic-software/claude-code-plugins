@@ -37,6 +37,12 @@
       "type": "object",
       "additionalProperties": { "enum": ["off", "light", "standard", "strict"] },
       "description": "Per-skill verification level, keyed by skill name (for example compress); an entry beats this file's verification value."
+    },
+    "exclude_paths": {
+      "type": "array",
+      "items": { "type": "string", "minLength": 1 },
+      "default": [],
+      "description": "Repository-relative glob patterns whose matching paths docs-hygiene audit skills skip (for example verbatim corpora or synced mirrors). Patterns match paths relative to the repository root; ** matches zero or more path segments."
     }
   }
 }

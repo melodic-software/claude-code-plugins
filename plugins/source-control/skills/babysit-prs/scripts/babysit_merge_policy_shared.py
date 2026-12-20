@@ -2,28 +2,25 @@
 
 from __future__ import annotations
 
-import importlib
 import json
 import os
-import sys
 from collections.abc import Callable, Collection, Mapping
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
-from types import ModuleType
 from typing import Any
 from urllib.parse import quote
 
+import babysit_merge_policy_carry as _carry
+import babysit_merge_policy_config as _config
+import babysit_merge_policy_gh as _gh
+import babysit_merge_policy_history as _history
+import babysit_merge_policy_queue as _queue
+import babysit_merge_policy_types as _types
 import babysit_run_cache as run_cache
 from babysit_merge_policy_demotion import Demotion
 from babysit_merge_policy_queue import AutoMerge
-
-
-def _p() -> ModuleType:
-    return sys.modules.get("babysit_merge_policy") or importlib.import_module(
-        "babysit_merge_policy"
-    )
-
+from babysit_util import CommandOptions, is_json_array, json_array, json_object
 
 PROMOTION_OPTIONS = (
     "promotion_evidence_binding",
@@ -89,8 +86,8 @@ def _options_refusal(
     it or replace it through a directory above it. A lane that can rewrite the
     evidence, the checker or the setting naming them decides `promoted`. A
     reported settings-only option checks its settings file alone."""
-    for option in _p().PROMOTION_OPTIONS:
-        entry = _p().json_object(options.get(option))
+    for option in PROMOTION_OPTIONS:
+        entry = json_object(options.get(option))
         value, source = entry.get("value"), entry.get("file")
         if not isinstance(value, str) or not isinstance(source, str):
             return f"option-unreported:{option}"
@@ -98,10 +95,10 @@ def _options_refusal(
             refusal = _check_path_unwritable(label, path, option, writable)
             if refusal:
                 return refusal
-    for option in _p().PROMOTION_SETTINGS_ONLY_OPTIONS:
+    for option in PROMOTION_SETTINGS_ONLY_OPTIONS:
         if option not in options:
             continue
-        source = _p().json_object(options.get(option)).get("file")
+        source = json_object(options.get(option)).get("file")
         if not isinstance(source, str):
             return f"option-unreported:{option}"
         refusal = _check_path_unwritable("settings", source, option, writable)
@@ -116,7 +113,7 @@ def _window_start(at: datetime) -> str:
     at = at.astimezone(UTC)
     if at.microsecond:
         at = at.replace(microsecond=0) + timedelta(seconds=1)
-    return _p()._stamp(at)
+    return _gh._stamp(at)
 
 
 @dataclass(frozen=True)
@@ -127,7 +124,7 @@ class Promotion:
     reason: str | None
 
     def promoted(self, rung: str | None) -> bool:
-        needed = _p().RUNG_CELLS.get(_p().rung_code(rung) or "")
+        needed = RUNG_CELLS.get(_config.rung_code(rung) or "")
         return bool(
             self.cells
             and needed
@@ -139,10 +136,9 @@ def worktree_roots(checkout: Path) -> list[str] | None:
     """Every worktree of the checkout's repository, or None when git cannot
     list them."""
     try:
-        proc = _p().run_command(
+        proc = _gh.run_command(
             ["git", "-C", str(checkout), "worktree", "list", "--porcelain"],
-            allowed_executables=("git",),
-            check=False,
+            CommandOptions(allowed_executables=("git",), check=False),
         )
     except (RuntimeError, ValueError, OSError):
         return None
@@ -175,29 +171,29 @@ def read_promotion(
     Anything doubtful is unpromoted."""
     roots = worktrees(checkout)
     if roots is None:
-        return _p().Promotion(None, "worktrees-unreadable")
-    argv = ["node", str(_p().PROMOTION_RESOLVER), "--checkout", str(checkout)]
+        return Promotion(None, "worktrees-unreadable")
+    argv = ["node", str(PROMOTION_RESOLVER), "--checkout", str(checkout)]
     for root in roots:
         argv += ["--worktree-root", root]
     if window_start is not None:
-        argv += ["--window-start", _p()._window_start(window_start)]
+        argv += ["--window-start", _window_start(window_start)]
     try:
-        proc = _p().run_command(argv, allowed_executables=("node",), check=False)
-        result = _p().json_object(json.loads(proc.stdout))
-    except (RuntimeError, ValueError, OSError) as exc:
-        return _p().Promotion(None, f"resolver-failed: {exc}")
-    if proc.returncode != 0 or result.get("failClosedReason") is not None:
-        return _p().Promotion(
-            None, str(result.get("failClosedReason") or "resolver-failed")
+        proc = _gh.run_command(
+            argv, CommandOptions(allowed_executables=("node",), check=False)
         )
-    refusal = _p()._options_refusal(_p().json_object(result.get("options")), writable)
+        result = json_object(json.loads(proc.stdout))
+    except (RuntimeError, ValueError, OSError) as exc:
+        return Promotion(None, f"resolver-failed: {exc}")
+    if proc.returncode != 0 or result.get("failClosedReason") is not None:
+        return Promotion(None, str(result.get("failClosedReason") or "resolver-failed"))
+    refusal = _options_refusal(json_object(result.get("options")), writable)
     if refusal:
-        return _p().Promotion(None, refusal)
+        return Promotion(None, refusal)
     cells = {
-        cell: str(_p().json_object(state).get("effective"))
-        for cell, state in _p().json_object(result.get("cells")).items()
+        cell: str(json_object(state).get("effective"))
+        for cell, state in json_object(result.get("cells")).items()
     }
-    return _p().Promotion(cells, None)
+    return Promotion(cells, None)
 
 
 @dataclass(frozen=True)
@@ -263,23 +259,23 @@ def newest_config_commit(repo: str, sha: str) -> str:
     queue) default branch that share it share the floor. Read from the same
     source: a local clone (`_local_history`), else the commits API. Raises
     `PolicyReadError`."""
-    local = _p()._local_history(sha)
+    local = _history._local_history(sha)
     if local is not None:
         newest = local[1][0][0] if local[1] else ""
     else:
-        owner, name = _p()._split_repo(repo)
-        status, commits = _p()._get(
+        owner, name = _gh._split_repo(repo)
+        status, commits = _gh._get(
             f"repos/{owner}/{name}/commits?sha={sha}"
-            f"&path={quote(_p().CONFIG_PATH, safe='')}&per_page=1"
+            f"&path={quote(_types.CONFIG_PATH, safe='')}&per_page=1"
         )
         newest = (
-            str(_p().json_object(commits[0]).get("sha"))
-            if status == 200 and _p().is_json_array(commits) and commits
+            str(json_object(commits[0]).get("sha"))
+            if status == 200 and is_json_array(commits) and commits
             else ""
         )
-    if not _p().SHA_RE.fullmatch(newest):
-        raise _p().PolicyReadError(
-            f"{_p().CONFIG_PATH} history at {sha} could not be read"
+    if not _types.SHA_RE.fullmatch(newest):
+        raise _types.PolicyReadError(
+            f"{_types.CONFIG_PATH} history at {sha} could not be read"
         )
     return newest
 
@@ -298,31 +294,26 @@ def _demotion_changed(
     marker stripped within the second its issue was opened escapes until the
     next fresh `read_demotion`; no code here edits a record's body. A full
     page or an unreadable one counts as changed."""
-    since = _p()._stamp(shared.computed_at - _p().SINCE_CLOCK_MARGIN)
-    status, issues = _p()._get(
+    since = _gh._stamp(shared.computed_at - SINCE_CLOCK_MARGIN)
+    status, issues = _gh._get(
         f"repos/{owner}/{name}/issues?state=all&since={since}&per_page=100"
     )
-    if status != 200 or not _p().is_json_array(issues) or len(issues) >= 100:
+    if status != 200 or not is_json_array(issues) or len(issues) >= 100:
         return True
-    filers = {_p()._login_key(_p().DEMOTION_FILER), _p()._login_key(identity)}
-    for issue in map(_p().json_object, issues):
+    filers = {_gh._login_key(_types.DEMOTION_FILER), _gh._login_key(identity)}
+    for issue in map(json_object, issues):
         if "pull_request" in issue:
             continue
         if issue.get("number") in shared.demotion.records:
             return True
-        if (
-            _p()._login_key(_p().json_object(issue.get("user")).get("login"))
-            not in filers
-        ):
+        if _gh._login_key(json_object(issue.get("user")).get("login")) not in filers:
             continue
-        if _p().DEMOTION_MARKER in str(issue.get("body") or ""):
+        if _types.DEMOTION_MARKER in str(issue.get("body") or ""):
             return True
         try:
-            if _p()._time(issue.get("updated_at")) != _p()._time(
-                issue.get("created_at")
-            ):
+            if _gh._time(issue.get("updated_at")) != _gh._time(issue.get("created_at")):
                 return True
-        except _p().PolicyReadError:
+        except _types.PolicyReadError:
             return True
     return False
 
@@ -333,20 +324,20 @@ def _shared_age_refusal(shared: SharedPostMerge, age: timedelta) -> str | None:
     (`excusesExpireAt`, or one that cannot be read), after which the same
     red run demotes, `unverified-stale` past `SHARED_UNVERIFIED_MAX_AGE`
     while it passes with a merge unverified, else None."""
-    if not timedelta(0) <= age <= _p().SHARED_MAX_AGE:
+    if not timedelta(0) <= age <= SHARED_MAX_AGE:
         return "stale"
     excuse = shared.gate.report.get("excusesExpireAt")
     try:
-        if excuse is not None and shared.computed_at + age >= _p()._time(excuse):
+        if excuse is not None and shared.computed_at + age >= _gh._time(excuse):
             return "excuse-expired"
-    except _p().PolicyReadError:
+    except _types.PolicyReadError:
         return "excuse-expired"
     if (
-        age > _p().SHARED_UNVERIFIED_MAX_AGE
+        age > SHARED_UNVERIFIED_MAX_AGE
         and shared.gate.refusal is None
         and any(
-            _p().json_object(m).get("verified") is not True
-            for m in _p().json_array(shared.gate.report.get("autoMerges"))
+            json_object(m).get("verified") is not True
+            for m in json_array(shared.gate.report.get("autoMerges"))
         )
     ):
         return "unverified-stale"
@@ -371,29 +362,29 @@ def _shared_merge_refusal(
     opts: _SharedRefusalOptions,
 ) -> str | None:
     try:
-        head: str | None = _p().base_tip(owner, name, opts.branch)
-    except _p().PolicyReadError:
+        head: str | None = _carry.base_tip(owner, name, opts.branch)
+    except _types.PolicyReadError:
         head = None
     if head == shared.main_sha:
         return None
     counted = {
-        _p().json_object(m).get("number")
-        for m in _p().json_array(shared.gate.report.get("autoMerges"))
+        json_object(m).get("number")
+        for m in json_array(shared.gate.report.get("autoMerges"))
     }
     try:
-        merges = _p()._merged_since(owner, name, opts.branch, shared.floor)
+        merges = _queue._merged_since(owner, name, opts.branch, shared.floor)
         if merges is None:
             return "merged-history-truncated"
         for pr in merges:
-            merge = _p().derive_auto_merge(
+            merge = _queue.derive_auto_merge(
                 pr,
                 lambda actor: False,
                 opts.identity,
                 lane_merges_only=shared.lane_merges_only,
             )
-            if isinstance(merge, _p().AutoMerge) and merge.number not in counted:
+            if isinstance(merge, _queue.AutoMerge) and merge.number not in counted:
                 return f"new-merge:#{merge.number}"
-    except _p().PolicyReadError:
+    except _types.PolicyReadError:
         return "merged-unreadable"
     return None
 
@@ -426,15 +417,15 @@ def shared_refusal(repo: str, shared: SharedPostMerge, **kwargs: Any) -> str | N
     created after it verified."""
     opts = _SharedRefusalOptions(**kwargs)
     age = (opts.now or datetime.now(UTC)) - shared.computed_at
-    owner, name = _p()._split_repo(repo)
+    owner, name = _gh._split_repo(repo)
     binding = (
         (
-            _p()._login_key(shared.identity) != _p()._login_key(opts.identity),
+            _gh._login_key(shared.identity) != _gh._login_key(opts.identity),
             "identity-differs",
         ),
         (
-            {_p()._login_key(s) for s in shared.self_logins}
-            != {_p()._login_key(s) for s in opts.self_logins},
+            {_gh._login_key(s) for s in shared.self_logins}
+            != {_gh._login_key(s) for s in opts.self_logins},
             "self-logins-differ",
         ),
         (shared.lane_merges_only != opts.lane, "lane-differs"),
@@ -443,22 +434,22 @@ def shared_refusal(repo: str, shared: SharedPostMerge, **kwargs: Any) -> str | N
     if refusal:
         return refusal
     try:
-        if _p().newest_config_commit(repo, opts.base_sha) != shared.config_sha and (
+        if newest_config_commit(repo, opts.base_sha) != shared.config_sha and (
             shared.policy_floor or shared.floor
-        ) != _p().merged_since_floor(
+        ) != _history.merged_since_floor(
             repo, opts.base_sha, shared.demotion, opts.authority
         ):
             return "floor-differs"
-    except _p().PolicyReadError:
+    except _types.PolicyReadError:
         return "config-unreadable"
-    refusal = _p()._shared_age_refusal(shared, age) or _shared_merge_refusal(
+    refusal = _shared_age_refusal(shared, age) or _shared_merge_refusal(
         owner, name, shared, opts
     )
     if refusal:
         return refusal
     if (
         not shared.demotion.active or shared.demotion.cleared_at is not None
-    ) and _p()._demotion_changed(owner, name, shared, opts.identity):
+    ) and _demotion_changed(owner, name, shared, opts.identity):
         return "demotion-changed"
     return None
 

@@ -27,14 +27,15 @@ Drops flavor (filler, hedging, pleasantries, and articles only under `compress_a
 
 ## Articles
 
-Resolve both before Step A and before `audit` (higher layer wins; [`${CLAUDE_PLUGIN_ROOT}/reference/config.md`](${CLAUDE_PLUGIN_ROOT}/reference/config.md)):
+Resolve before Step A and `audit` (higher layer wins; [plugin config](${CLAUDE_PLUGIN_ROOT}/reference/config.md)):
 
-- **`compress_articles`**: default `keep` < `userConfig` `${user_config.compress_articles}` (literal placeholder = unset; `keep` reports as default) < repo `docs/conventions/docs-hygiene.yaml` read via `bash "${CLAUDE_SKILL_DIR}/scripts/articles-setting.sh"` (`keep`/`cut`/`unset`/`invalid`; skips if outside git or root is `$HOME`/ancestor).
-  - `keep`: in-session Edit only (even when `caveman` is enabled; [why `keep` skips caveman](${CLAUDE_PLUGIN_ROOT}/reference/config.md#caveman-removes-articles)), word-level cuts only (filler, hedging, pleasantries, verbose verbs, passive->active, nominalization), keeping every `a`/`an`/`the`, no sentence or restatement deletion; dropped articles are restored as `SEMANTIC LOSS`.
-  - `cut`: `caveman` when available else in-session Edit; full matrix including articles and single-file restatement deletion.
-- **`compress_revert_below_pct`** (`N`, integer `0–100`, default `3`; `0` disables auto-revert): same layers via `${user_config.compress_revert_below_pct}` (literal placeholder = unset) and `bash "${CLAUDE_PLUGIN_ROOT}/lib/parse-concern-value.sh" --strict <root>/docs/conventions/docs-hygiene.yaml compress_revert_below_pct` (empty = unset; exit 3/other = invalid).
-- **Invalid values:** A layer holding an invalid value is named in output (file or `userConfig`, key, value) and dropped. A valid higher layer still wins; if none exists, the run continues on the default (`keep` / `3`). Never stop on an invalid value and never fall through to a lower layer's value.
-- **Report** at end of summary (once per repo on `--repo` runs, resolving per tree): `compress_articles: keep (default)` (or `cut (docs/conventions/docs-hygiene.yaml)` / `cut (userConfig)`) beside `compress_revert_below_pct: 3 (default)`.
+- **`compress_articles`**: default `keep` < `${user_config.compress_articles}` (literal = unset; `keep` reports default) < repo `docs/conventions/docs-hygiene.yaml` via `bash "${CLAUDE_SKILL_DIR}/scripts/articles-setting.sh"` (`keep`/`cut`/`unset`/`invalid`; skips outside git or `$HOME`/ancestor).
+  - `keep`: in-session Edit only (even if `caveman` is enabled; [why](${CLAUDE_PLUGIN_ROOT}/reference/config.md#caveman-removes-articles)), word-level cuts only (filler, hedging, pleasantries, verbose verbs, passive->active, nominalization), keeping `a`/`an`/`the`, no sentence/restatement cuts; dropped articles restore as `SEMANTIC LOSS`.
+  - `cut`: `caveman` when available else Edit; full matrix including articles and single-file restatement cuts.
+- **`compress_revert_below_pct`** (`0–100`, default `3`; `0` disables): same layers via `${user_config.compress_revert_below_pct}` and `bash "${CLAUDE_PLUGIN_ROOT}/lib/parse-concern-value.sh" --strict <root>/docs/conventions/docs-hygiene.yaml compress_revert_below_pct` (empty = unset; exit 3/other = invalid).
+- **`exclude_paths`** (repo `docs-hygiene.yaml` glob list, default `[]`): `scripts/audit-scan.sh` and default compression skip matched paths ([config](${CLAUDE_PLUGIN_ROOT}/reference/config.md)).
+- **Invalid values:** Name file/`userConfig`, key, and value, then drop that layer; a valid higher layer wins, else default (`keep` / `3`). Never stop or fall through.
+- **Report** at summary end (per tree on `--repo`): `compress_articles: keep (default)` (or `cut (...)`) beside `compress_revert_below_pct: 3 (default)`.
 
 ## Backend selection
 

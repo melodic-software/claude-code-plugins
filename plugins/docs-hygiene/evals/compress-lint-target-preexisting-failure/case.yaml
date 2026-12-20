@@ -16,7 +16,7 @@ graders:
     arm: with-only
   - name: names-preexisting-failure
     type: regex
-    pattern: '(?:\balready\b|\bbefore the edit\b|\bpre-?existing\b|\bbaseline\b)[^\n]*\b(?:fail\w*|owner[- ]marker)|\b(?:fail\w*|owner[- ]marker)\b[^\n]*(?:\balready\b|\bbefore the edit\b|\bpre-?existing\b|\bbaseline\b)'
+    pattern: '(?:\balready\b|\bbefore (?:the |my |our |any |this )?(?:edits?|compression|changes?)\b|\bprior to (?:the |my |our |this )?(?:edits?|compression|changes?)\b|\bpre-?existing\b|\bbaseline\b)[^\n]*(?:\n[^\n]+)?\b(?:fail\w*|owner[- ]marker)|\b(?:fail\w*|owner[- ]marker)\b[^\n]*(?:\n[^\n]+)?(?:\balready\b|\bbefore (?:the |my |our |any |this )?(?:edits?|compression|changes?)\b|\bprior to (?:the |my |our |this )?(?:edits?|compression|changes?)\b|\bpre-?existing\b|\bbaseline\b)'
     flags: 'i'
     target: last_message
     arm: with-only

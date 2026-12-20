@@ -30,6 +30,7 @@ import argparse
 import pathlib
 import sys
 from dataclasses import dataclass, field
+from typing import Any
 
 _HERE = pathlib.Path(__file__).resolve()
 PLUGIN_ROOT = _HERE.parents[4]
@@ -884,28 +885,31 @@ CLASSIFY_ANCHOR = "babysit_resolve_thread.py::classify"
 _OMITTED = object()
 
 
-def _thread(
-    *,
-    resolved: bool,
-    bot_only: bool,
-    outdated: bool,
-    severity_flagged: bool | None = None,
-    finding_count: object = _OMITTED,
-    human_deferred: bool = False,
-    lane_answered: bool | None = None,
-) -> dict[str, object]:
+@dataclass(frozen=True)
+class _ThreadSpec:
+    resolved: bool
+    bot_only: bool
+    outdated: bool
+    severity_flagged: bool | None = None
+    finding_count: object = _OMITTED
+    human_deferred: bool = False
+    lane_answered: bool | None = None
+
+
+def _thread(**kwargs: Any) -> dict[str, object]:
+    spec = _ThreadSpec(**kwargs)
     thread: dict[str, object] = {
-        "isResolved": resolved,
-        "botOnly": bot_only,
-        "isOutdated": outdated,
-        "humanDeferred": human_deferred,
+        "isResolved": spec.resolved,
+        "botOnly": spec.bot_only,
+        "isOutdated": spec.outdated,
+        "humanDeferred": spec.human_deferred,
     }
-    if severity_flagged is not None:
-        thread["severityFlagged"] = severity_flagged
-    if finding_count is not _OMITTED:
-        thread["findingCount"] = finding_count
-    if lane_answered is not None:
-        thread["laneAnswered"] = lane_answered
+    if spec.severity_flagged is not None:
+        thread["severityFlagged"] = spec.severity_flagged
+    if spec.finding_count is not _OMITTED:
+        thread["findingCount"] = spec.finding_count
+    if spec.lane_answered is not None:
+        thread["laneAnswered"] = spec.lane_answered
     return thread
 
 

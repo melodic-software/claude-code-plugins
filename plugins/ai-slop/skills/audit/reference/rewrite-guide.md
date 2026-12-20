@@ -82,8 +82,8 @@ classes adversarially:
 
 A rewrite that swaps one tell for another is not a fix:
 
-- **Em dashes** become periods or commas, or the sentence is restructured. Never parentheses,
-  never en dashes, never a spaced hyphen: each of those is the same interruption wearing a
+- **Em dashes** become periods or commas, or the sentence is restructured, rather than parentheses,
+  en dashes, or a spaced hyphen: each of those is the same interruption wearing a
   different mark. When the aside needs to stand apart, give it a sentence of its own.
 - **Colon crutches** are not fixed by swapping the colon for a dash or semicolon. Drop the
   two-part staging and state the point once: "The short version: the job retries three times

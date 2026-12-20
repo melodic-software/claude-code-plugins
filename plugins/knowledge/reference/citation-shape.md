@@ -58,7 +58,7 @@ hash). Serialization is fixed so independent emitters converge:
   { "url": "…", "retrieved": "…", "sha256": "…", "node": "n0007-05b0396b" }
   ```
 
-Never a URL fragment. `<URL>#<node-id>` would corrupt the `url` field's identity (fragments
+Use the `node` field rather than a URL fragment: `<URL>#<node-id>` would corrupt the `url` field's identity (fragments
 are dropped by the canonical-URL rule) and suggest the anchor resolves in a browser, which it
 does not. The anchor never replaces the three required facts; a reader with only the base
 citation can still verify the whole resource. Node-id semantics stay owned by the emitting
