@@ -1,0 +1,43 @@
+name: Reap Merge Group Zombies
+
+on:
+  merge_group:
+    types: [checks_requested]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: pr-reap-merge-group-zombies
+  cancel-in-progress: false
+
+jobs:
+  reap:
+    name: Reap Superseded Merge Group Runs
+    runs-on: ubuntu-slim
+    timeout-minutes: 3
+    permissions:
+      actions: write
+      contents: read
+    steps:
+      - name: Check out reaper script from default branch
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.event.repository.default_branch || 'main' }}
+          persist-credentials: false
+          sparse-checkout: |
+            .github/scripts/pr-require-checks/reap-merge-group-zombies.sh
+            .github/actions/log-api-budget
+      - name: Cancel superseded PR Require Checks merge_group runs
+        env:
+          GH_TOKEN: ${{ github.token }}
+          BASE_BRANCH: ${{ github.event.merge_group.base_ref }}
+          CURRENT_HEAD_SHA: ${{ github.event.merge_group.head_sha }}
+          TARGET_WORKFLOW: pr-require-checks.yml
+        run: bash .github/scripts/pr-require-checks/reap-merge-group-zombies.sh
+      - name: Log the API budget at the end
+        if: always()
+        timeout-minutes: 1
+        uses: ./.github/actions/log-api-budget
+        with:
+          tokens: github-token
