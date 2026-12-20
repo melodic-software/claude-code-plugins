@@ -819,9 +819,9 @@ class NoAbbreviatedFlags(unittest.TestCase):
             ),
             redirect_stdout(io.StringIO()),
             mock.patch("sys.stderr", new=io.StringIO()),
+            self.assertRaises(SystemExit) as ctx,
         ):
-            with self.assertRaises(SystemExit) as ctx:
-                rt.main()
+            rt.main()
         self.assertEqual(ctx.exception.code, 2)
 
 

@@ -570,16 +570,16 @@ class ValidateCurrentCandidateFreshnessTests(unittest.TestCase):
             "mergeable": "MERGEABLE",
             "_base_compare": {"status": "behind", "behind_by": 2},
         }
-        with _entered(_candidate_patches(pr)[:2]):
-            with self.assertRaises(RuntimeError) as ctx:
-                request_review.validate_current_candidate(
-                    "owner/repo",
-                    1,
-                    HEAD,
-                    request_review.CandidateContext(
-                        configured(), frozenset({"owner"}), {}
-                    ),
-                )
+        with (
+            _entered(_candidate_patches(pr)[:2]),
+            self.assertRaises(RuntimeError) as ctx,
+        ):
+            request_review.validate_current_candidate(
+                "owner/repo",
+                1,
+                HEAD,
+                request_review.CandidateContext(configured(), frozenset({"owner"}), {}),
+            )
         self.assertIn("not a stable fresh review candidate", str(ctx.exception))
         self.assertIn("BEHIND", str(ctx.exception))
 
@@ -633,16 +633,18 @@ class ValidateCurrentCandidateReactionScopingTests(unittest.TestCase):
     def test_current_head_reaction_still_blocks_posting(self) -> None:
         reaction = [_reaction("9")]
         review_trigger_state = {"reaction_head_sha": HEAD, "reaction_signal_ids": []}
-        with _entered(_candidate_patches(self._pr(), reaction)):
-            with self.assertRaises(RuntimeError) as ctx:
-                request_review.validate_current_candidate(
-                    "owner/repo",
-                    1,
-                    HEAD,
-                    request_review.CandidateContext(
-                        configured(), frozenset({"owner"}), review_trigger_state
-                    ),
-                )
+        with (
+            _entered(_candidate_patches(self._pr(), reaction)),
+            self.assertRaises(RuntimeError) as ctx,
+        ):
+            request_review.validate_current_candidate(
+                "owner/repo",
+                1,
+                HEAD,
+                request_review.CandidateContext(
+                    configured(), frozenset({"owner"}), review_trigger_state
+                ),
+            )
         self.assertIn("reviewer reaction signal", str(ctx.exception))
 
 

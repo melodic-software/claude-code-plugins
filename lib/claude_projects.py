@@ -139,11 +139,11 @@ def newest_transcript(project_dir: Path) -> Path | None:
 def first_cwd_from_jsonl(path: Path) -> str | None:
     """Return the ``cwd`` of the first JSON object carrying a non-empty string one."""
     try:
-        if path.suffix == ".gz":
-            fh_ctx = gzip.open(path, "rt", encoding="utf-8", errors="replace")
-        else:
-            fh_ctx = path.open("r", encoding="utf-8", errors="replace")
-        with fh_ctx as fh:
+        with (
+            gzip.open(path, "rt", encoding="utf-8", errors="replace")
+            if path.suffix == ".gz"
+            else path.open("r", encoding="utf-8", errors="replace")
+        ) as fh:
             for line in fh:
                 stripped = line.strip()
                 if not stripped:
@@ -379,9 +379,7 @@ class ProjectSlugResolver:
             return False
         if slug == enc:
             return True
-        if len(enc) >= PROJECT_NAME_CAP and slug.startswith(enc[:PROJECT_NAME_CAP]):
-            return True
-        return False
+        return len(enc) >= PROJECT_NAME_CAP and slug.startswith(enc[:PROJECT_NAME_CAP])
 
     def resolve_dir(self, project_dir: Path) -> ProjectResolution:
         """Resolve one ``projects/<slug>`` directory to ``exists``, ``orphan``, ``pinned``, or ``unknown``."""

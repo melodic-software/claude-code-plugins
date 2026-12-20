@@ -9,6 +9,7 @@ corruption and a load-bearing trailing space earned a clean quote-gate result.
 from __future__ import annotations
 
 import argparse
+import contextlib
 import os
 import re
 import sys
@@ -75,10 +76,8 @@ def use_utf8_streams() -> None:
         reconfigure = getattr(stream, "reconfigure", None)
         if reconfigure is None:
             continue
-        try:
+        with contextlib.suppress(OSError, ValueError):
             reconfigure(encoding="utf-8", errors="backslashreplace")
-        except (OSError, ValueError):
-            pass
 
 
 def fail(prog: str, code: int, message: str) -> NoReturn:

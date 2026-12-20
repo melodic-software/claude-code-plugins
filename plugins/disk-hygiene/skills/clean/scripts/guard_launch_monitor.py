@@ -120,6 +120,7 @@ a silent-suppression defect class.
 
 from __future__ import annotations
 
+import contextlib
 import json
 import os
 import re
@@ -347,7 +348,7 @@ def _audit_fields(failures: list[dict], session_id: str) -> dict:
 
 
 def _record_not_run(data_root: str | None, audit_fields: dict) -> None:
-    try:
+    with contextlib.suppress(BaseException):
         guard_decision_log.record(
             data_root,
             hook="guard-launch-monitor",
@@ -356,8 +357,6 @@ def _record_not_run(data_root: str | None, audit_fields: dict) -> None:
             tool="",
             extra=audit_fields,
         )
-    except BaseException:  # noqa: BLE001 - a detector must never fail loudly
-        pass
 
 
 def _run(
