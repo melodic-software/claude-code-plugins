@@ -4,12 +4,19 @@ from __future__ import annotations
 
 import json
 import os
+import shutil
 import stat
 import subprocess
 import sys
 from pathlib import Path
 
+for _git_var in ("GIT_DIR", "GIT_WORK_TREE", "GIT_CONFIG"):
+    os.environ.pop(_git_var, None)
+os.environ.setdefault("GIT_CONFIG_GLOBAL", os.devnull)
+os.environ["GIT_CONFIG_NOSYSTEM"] = "1"
+
 FINDINGS = Path(__file__).resolve().parent / "findings.py"
+GIT = shutil.which("git") or "git"
 
 
 def _run(
@@ -18,7 +25,7 @@ def _run(
     cwd: Path,
     env: dict[str, str] | None = None,
 ) -> subprocess.CompletedProcess[str]:
-    return subprocess.run(
+    return subprocess.run(  # noqa: S603
         [sys.executable, str(FINDINGS), *args],
         cwd=cwd,
         env=env,
@@ -30,10 +37,10 @@ def _run(
 
 def _init_repo(repo: Path) -> None:
     repo.mkdir(parents=True, exist_ok=True)
-    subprocess.run(["git", "init", "-q"], cwd=repo, check=True)
+    subprocess.run([GIT, "init", "-q"], cwd=repo, check=True)  # noqa: S603
     (repo / "tracked.txt").write_text("hello\n", encoding="utf-8")
-    subprocess.run(
-        ["git", "-c", "core.autocrlf=false", "add", "tracked.txt"],
+    subprocess.run(  # noqa: S603
+        [GIT, "-c", "core.autocrlf=false", "add", "tracked.txt"],
         cwd=repo,
         check=True,
     )
