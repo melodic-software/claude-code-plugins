@@ -102,16 +102,18 @@ REFS_JSON="" REFS_BODY="" REFS_OPEN_SUBS="" REFS_SUBS_ELSEWHERE=""
 [[ "$REFS_NUM" =~ ^[0-9]+$ ]] && REFS_JSON=$(gh issue view "$REFS_NUM" -R "${REFS_REPO:-$REPO}" --json state,body,url,subIssues 2>/dev/null || true)
 if [[ "$(printf '%s' "$REFS_JSON" | jq -r '.state // empty')" == "OPEN" ]]; then
   REFS_BODY=$(printf '%s' "$REFS_JSON" | jq -r '.body // empty')
-  REFS_OPEN_SUBS=$(printf '%s' "$REFS_JSON" | jq -r '(.url | sub("[0-9]+$"; "")) as $here | .subIssues.nodes[]? | select(.state == "OPEN" and (.url | startswith($here))) | "#\(.number) \(.title)"')
-  REFS_SUBS_ELSEWHERE=$(printf '%s' "$REFS_JSON" | jq -r '(.url | sub("[0-9]+$"; "")) as $here | [.subIssues.nodes[]? | select(.state == "OPEN" and (.url | startswith($here) | not))] | length')
+  # $here is the PR repository's issue prefix, not the parent's: a bare #<number> in the PR body names an item there.
+  REFS_OPEN_SUBS=$(printf '%s' "$REFS_JSON" | jq -r --arg repo "$REPO" '((.url | sub("/[^/]+/[^/]+/issues/[0-9]+$"; "")) + "/" + $repo + "/issues/" | ascii_downcase) as $here | .subIssues.nodes[]? | select(.state == "OPEN" and (.url | ascii_downcase | startswith($here))) | "#\(.number) \(.title)"')
+  REFS_SUBS_ELSEWHERE=$(printf '%s' "$REFS_JSON" | jq -r --arg repo "$REPO" '((.url | sub("/[^/]+/[^/]+/issues/[0-9]+$"; "")) + "/" + $repo + "/issues/" | ascii_downcase) as $here | [.subIssues.nodes[]? | select(.state == "OPEN" and (.url | ascii_downcase | startswith($here) | not))] | length')
 fi
 ```
 
 Under the GraphQL restriction in [Issue state over REST](#issue-state-over-rest), read the body
 from `gh api "repos/${REFS_REPO:-$REPO}/issues/${REFS_NUM}"` (state `open`), kept only when its
 `repository_url` is that repository's `.url`, read as `REPO_URL` is above. For an issue that was kept,
-read the sub-issues from the same path plus `/sub_issues`, split the same way on whether each
-`repository_url` is that address. Pointer:
+read the sub-issues from the same path plus `/sub_issues`, split on whether each
+`repository_url` is `$REPO`'s address (`REPO_URL` above), not the referenced item's: when `REFS_REPO`
+names another repository, every open sub-issue in it counts toward `REFS_SUBS_ELSEWHERE`. Pointer:
 [List sub-issues](https://docs.github.com/en/rest/issues/sub-issues#list-sub-issues).
 
 ## Placeholder anchoring
