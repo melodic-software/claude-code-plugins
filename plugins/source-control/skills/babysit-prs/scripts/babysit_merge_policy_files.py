@@ -97,16 +97,19 @@ def _changed_files(
             if status in ("added", "removed")
             else (base_tree or {}).get(previous_str or path, (None, None))
         )
+        raw_additions: Any = entry.get("additions")
+        raw_deletions: Any = entry.get("deletions")
+        raw_mode: Any = mode
         files.append(
             ChangedFile(
                 path=path,
                 previous_path=previous_str,
                 status=status,
-                additions=entry.get("additions"),
-                deletions=entry.get("deletions"),
+                additions=raw_additions,
+                deletions=raw_deletions,
                 has_patch="patch" in entry,
                 patch=entry.get("patch"),
-                mode=mode,
+                mode=raw_mode,
                 previous_mode=previous_mode,
                 blob=blob,
                 previous_blob=previous_blob,

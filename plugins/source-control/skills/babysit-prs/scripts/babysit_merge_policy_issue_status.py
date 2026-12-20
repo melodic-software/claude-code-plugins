@@ -20,11 +20,10 @@ from babysit_util import is_json_array, is_json_object, json_array, json_object
 def _label_names(node: dict[str, Any]) -> list[str] | None:
     labels = json_object(node.get("labels"))
     names = [json_object(n).get("name") for n in json_array(labels.get("nodes"))]
-    if labels.get("totalCount") != len(names) or not all(
-        isinstance(n, str) for n in names
-    ):
+    typed_names = [n for n in names if isinstance(n, str)]
+    if labels.get("totalCount") != len(names) or len(typed_names) != len(names):
         return None
-    return names
+    return typed_names
 
 
 @dataclass(frozen=True)

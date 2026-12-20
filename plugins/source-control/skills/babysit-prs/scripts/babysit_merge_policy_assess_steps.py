@@ -272,7 +272,7 @@ def _publish_shared(
         config_sha = _shared.newest_config_commit(state.repo, state.history_sha)
     except _types.PolicyReadError:
         config_sha = None
-    if config_sha:
+    if config_sha and state.floor is not None:
         share(
             _shared.SharedPostMerge(
                 main_sha=state.head,

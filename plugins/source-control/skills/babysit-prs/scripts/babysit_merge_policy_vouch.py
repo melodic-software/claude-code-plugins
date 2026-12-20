@@ -54,7 +54,7 @@ def _claimed_before(
     return False
 
 
-def _lane_authored(pr: dict[str, Any], agent_identity: str | None) -> bool:
+def _lane_authored(pr: Mapping[str, Any], agent_identity: str | None) -> bool:
     author = json_object(pr.get("author"))
     return bool(
         agent_identity
