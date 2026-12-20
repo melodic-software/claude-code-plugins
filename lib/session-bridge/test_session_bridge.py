@@ -1131,6 +1131,9 @@ class TestChannelServer(BridgeCase):
         self.bin = self.tmp / "bin"
         self.bin.mkdir()
         shutil.copy(HERE / "session_bridge.py", self.bin / "session_bridge.py")
+        shutil.copy(
+            HERE.parent / "claude_config_dir.py", self.bin / "claude_config_dir.py"
+        )
         (self.bin / "session-bridge.conf").write_text(
             "NAME=toy\nCONTROL=toy.sh\n", encoding="utf-8"
         )

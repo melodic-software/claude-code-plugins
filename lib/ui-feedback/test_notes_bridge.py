@@ -802,6 +802,9 @@ class TestLoop(unittest.TestCase):
         self.bin.mkdir()
         for f in ("session_bridge.py", "view_bridge.py", "watch.sh", "wake.sh"):
             shutil.copy(BRIDGE / f, self.bin / f)
+        shutil.copy(
+            HERE.parent / "claude_config_dir.py", self.bin / "claude_config_dir.py"
+        )
         for f in (
             "notes_bridge.py",
             "notes-bridge.sh",

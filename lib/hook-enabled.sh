@@ -66,18 +66,22 @@ hook_enabled::_repo_value_to() {
 }
 
 hook_enabled::_install_to() {
-  local __he_src="${_HOOK_ENABLED_SOURCE//\\//}" __he_rest __he_mkt __he_name
+  local __he_src="${3-$_HOOK_ENABLED_SOURCE}" __he_rest __he_mkt __he_name __he_ver
+  __he_src="${__he_src//\\//}"
   printf -v "$1" '%s' ""
   printf -v "$2" '%s' ""
   [[ "$__he_src" == /* || "$__he_src" == [A-Za-z]:/* ]] || return 1
-  [[ "$__he_src" == */plugins/cache/*/*/* ]] || return 1
-  __he_rest="${__he_src#*/plugins/cache/}"
+  [[ "$__he_src" == */plugins/cache/* ]] || return 1
+  __he_rest="${__he_src##*/plugins/cache/}"
+  [[ "$__he_rest" == */*/* ]] || return 1
   __he_mkt="${__he_rest%%/*}"
   __he_rest="${__he_rest#*/}"
   __he_name="${__he_rest%%/*}"
-  [[ -n "$__he_mkt" && -n "$__he_name" ]] || return 1
+  __he_rest="${__he_rest#*/}"
+  __he_ver="${__he_rest%%/*}"
+  [[ -n "$__he_mkt" && -n "$__he_name" && -n "$__he_ver" ]] || return 1
   printf -v "$1" '%s' "$__he_name@$__he_mkt"
-  printf -v "$2" '%s' "${__he_src%%/plugins/cache/*}/settings.json"
+  printf -v "$2" '%s' "${__he_src%/plugins/cache/*}/settings.json"
 }
 
 hook_enabled::_option_to() {

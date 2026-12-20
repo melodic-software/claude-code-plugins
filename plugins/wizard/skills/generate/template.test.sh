@@ -674,10 +674,23 @@ for key in ESCAPED DOLLAR SLASH BACKTICK; do
 done
 BODY
 )"
-assert_contains "_existing offers no double-quoted value holding an escaped quote" "$out" 'ESCAPED_rc=1 value=[]'
-assert_contains "_existing offers no double-quoted value holding a dollar sign" "$out" 'DOLLAR_rc=1 value=[]'
-assert_contains "_existing offers no double-quoted value holding a backslash" "$out" 'SLASH_rc=1 value=[]'
-assert_contains "_existing offers no double-quoted value holding a backtick" "$out" 'BACKTICK_rc=1 value=[]'
+assert_contains "_existing offers no double-quoted value holding an escaped quote" "$out" 'ESCAPED_rc=2 value=[]'
+assert_contains "_existing offers no double-quoted value holding a dollar sign" "$out" 'DOLLAR_rc=2 value=[]'
+assert_contains "_existing offers no double-quoted value holding a backslash" "$out" 'SLASH_rc=2 value=[]'
+assert_contains "_existing offers no double-quoted value holding a backtick" "$out" 'BACKTICK_rc=2 value=[]'
+
+TTY_BLANK_VALUE="$(tty_fixture blank-value '' typed-value)"
+for asker in ask ask_secret; do
+  out="$(
+    case_run "$TTY_BLANK_VALUE" <<BODY
+printf '%s\n' 'MY_KEY="pa\\\$\\\$word"' >.env
+$asker MY_KEY "Value:"
+printf 'value=[%s]\n' "\${MY_KEY-}"
+BODY
+  )"
+  assert_contains "$asker re-prompts when Enter would replace a saved value it cannot decode" "$out" "value=[typed-value]"
+  assert_contains "... and says why" "$out" "couldn't read the saved MY_KEY"
+done
 
 out="$(
   case_run "$TTY_EOF" <<'BODY'

@@ -148,6 +148,14 @@ dropped value on stderr. Flags and Node options:
 | `--root DIR` | `{ root: dir }` | The project root, in place of `CLAUDE_PROJECT_DIR` or git's top level |
 | `--home DIR` | `{ home: dir }` | The convention home relative to the root, in place of the bound convention home (`docs/conventions` when unbound) |
 
+**Install-cache path rule.** All four install-path parsers (`lib/hook-enabled.sh`,
+`lib/hook-enabled.mjs`, `lib/mod-hook-enabled.ts`, and `lib/exec-bash.mjs`) normalize `\` to `/`,
+require an absolute path (leading `/` or `<drive>:/`), anchor on the **last** `/plugins/cache/`
+segment, and require at least three non-empty segments after it (`<marketplace>/<plugin>/<version>`,
+with any deeper path beneath the plugin root allowed). That yields install id
+`<plugin>@<marketplace>` and user settings file `<prefix>/settings.json` (or `/settings.json` when
+the path begins with `/plugins/cache/`). Conformance fixture: `lib/plugin-install-path.fixtures.mjs`.
+
 Its cost per fire is under
 [hook budget, The hook-enablement helper](../hook-budget/README.md#the-hook-enablement-helper).
 
