@@ -1817,7 +1817,10 @@ class PlantEnvTests(unittest.TestCase):
             calls = []
             with self.subTest(bad=bad), mock.patch.object(probe, "plant") as plant:
                 row = probe.run_case(
-                    bad, lambda *args: calls.append(args) or [], False, False
+                    bad,
+                    lambda *args, calls=calls: calls.append(args) or [],
+                    False,
+                    False,
                 )
                 self.assertEqual(row["verdict"], "error")
                 plant.assert_not_called()

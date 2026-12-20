@@ -25,7 +25,10 @@ TEXT = "Hello, world. Two words!\n"
 QUOTA = (9000, 10000)
 
 
-def reply(text=TEXT.strip(), seconds=0.5):
+DEFAULT_TEXT = TEXT.strip()
+
+
+def reply(text=DEFAULT_TEXT, seconds=0.5):
     """What the with-timestamps endpoint returns: audio plus a start and end for every character, 0.1 s each."""
     chars = list(text)
     return {

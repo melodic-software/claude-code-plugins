@@ -2297,7 +2297,7 @@ class RefreshFollowsTheBranchUpdateDecision(unittest.TestCase):
             with self.subTest(method=method):
                 self._run(
                     **self.FEATURE,
-                    decide=lambda *_: {"method": method, "reason": "r"},
+                    decide=lambda *_, method=method: {"method": method, "reason": "r"},
                 )
                 self.assert_updated()
                 self.write_state.assert_called()

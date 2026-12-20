@@ -116,7 +116,11 @@ def generated_paths(paths: list[str]) -> set[str]:
     stdin = "\0".join(paths) + "\0"
     attrs = git("check-attr", "--stdin", "-z", "linguist-generated", input=stdin)
     fields = attrs.split("\0")
-    return {p for p, v in zip(fields[::3], fields[2::3]) if v in ("set", "true")}
+    return {
+        p
+        for p, v in zip(fields[::3], fields[2::3], strict=False)
+        if v in ("set", "true")
+    }
 
 
 def census_records() -> tuple[dict[str, dict], dict]:
@@ -713,7 +717,7 @@ def _run_in_repo(args: argparse.Namespace) -> int:
     else:
         with ThreadPoolExecutor(max_workers=min(8, len(drift_rows))) as pool:
             drifts = list(pool.map(drift_days, [r["path"] for r in drift_rows]))
-        for row, d in zip(drift_rows, drifts):
+        for row, d in zip(drift_rows, drifts, strict=True):
             row["comment_age_vs_code_days"] = None if d is None else round(d, 1)
 
     report = {

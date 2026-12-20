@@ -3,6 +3,7 @@
 Standard library only. `render.py` resolves a spec's `palette` string through
 `prepare_spec` and exposes snapping as `render.py --snap`.
 """
+
 import json
 import pathlib
 import struct
@@ -24,7 +25,7 @@ def hex_rgb(value):
     text = value.strip().lstrip("#")
     if len(text) != 6 or any(c not in "0123456789abcdefABCDEF" for c in text):
         raise ValueError(f"color {value!r} is not #rrggbb")
-    return tuple(int(text[i:i + 2], 16) for i in (0, 2, 4))
+    return tuple(int(text[i : i + 2], 16) for i in (0, 2, 4))
 
 
 def normalize_hex(value):
@@ -59,7 +60,9 @@ def load_palette_document(data, source_name):
             missing.append(i)
         else:
             if not isinstance(key, str) or len(key) != 1 or key == TRANSPARENT:
-                raise ValueError(f"palette {source_name} key {key!r} must be one character other than '.'")
+                raise ValueError(
+                    f"palette {source_name} key {key!r} must be one character other than '.'"
+                )
             if key in used:
                 raise ValueError(f"palette {source_name} repeats key {key!r}")
             used.add(key)
@@ -72,7 +75,7 @@ def load_palette_document(data, source_name):
                 f"palette {source_name} needs {len(missing)} keys but only {len(pool)} remain "
                 f"in the {len(KEY_ALPHABET)}-character alphabet"
             )
-        for index, char in zip(missing, pool):
+        for index, char in zip(missing, pool, strict=False):
             entries[index]["key"] = char
     return {entry["key"]: entry["hex"] for entry in entries}
 
@@ -82,7 +85,9 @@ def resolve_palette(value, base_dir):
     if isinstance(value, dict):
         return value
     if not isinstance(value, str) or not value.strip():
-        raise ValueError("palette must be an object, a preset name, or a palette file path")
+        raise ValueError(
+            "palette must be an object, a preset name, or a palette file path"
+        )
     text = value.strip()
     if text.startswith("{"):
         try:
@@ -90,14 +95,18 @@ def resolve_palette(value, base_dir):
         except json.JSONDecodeError as exc:
             raise ValueError(f"palette JSON is not valid: {exc}") from exc
         if not isinstance(obj, dict):
-            raise ValueError("inline palette JSON must be an object of character to #rrggbb")
+            raise ValueError(
+                "inline palette JSON must be an object of character to #rrggbb"
+            )
         return obj
     pathish = "/" in text or "\\" in text or text.endswith(".json")
     if not pathish:
         presets = list_presets()
         path = preset_dir() / f"{text}.json"
         if text not in presets or not path.is_file():
-            raise ValueError(f"unknown palette preset {text!r}; available: {', '.join(presets)}")
+            raise ValueError(
+                f"unknown palette preset {text!r}; available: {', '.join(presets)}"
+            )
         return load_palette_document(json.loads(path.read_text()), text)
     path = pathlib.Path(text)
     if not path.is_absolute():
@@ -117,14 +126,18 @@ def prepare_spec(spec, spec_path=None):
     if isinstance(palette, dict):
         return spec
     if isinstance(palette, str):
-        base = pathlib.Path(spec_path).resolve().parent if spec_path else pathlib.Path.cwd()
+        base = (
+            pathlib.Path(spec_path).resolve().parent
+            if spec_path
+            else pathlib.Path.cwd()
+        )
         resolved = dict(spec)
         resolved["palette"] = resolve_palette(palette, base)
         return resolved
     raise ValueError("palette must be an object, a preset name, or a palette file path")
 
 
-def paeth(left, up, up_left):  # identifier, not prose # spellchecker:disable-line
+def _png_filter_4(left, up, up_left):
     estimate = left + up - up_left
     dist_left = abs(estimate - left)
     dist_up = abs(estimate - up)
@@ -145,20 +158,29 @@ def read_png(path):
     width = height = bit_depth = color_type = interlace = None
     idat = bytearray()
     while pos + 8 <= len(data):
-        (length,) = struct.unpack(">I", data[pos:pos + 4])
-        tag = data[pos + 4:pos + 8]
+        (length,) = struct.unpack(">I", data[pos : pos + 4])
+        tag = data[pos + 4 : pos + 8]
         end = pos + 12 + length
         if end > len(data):
             raise ValueError(f"PNG chunk {tag!r} is truncated")
-        body = data[pos + 8:pos + 8 + length]
+        body = data[pos + 8 : pos + 8 + length]
         pos = end
         if tag == b"IHDR":
             if length != 13:
                 raise ValueError("PNG IHDR is not 13 bytes")
-            width, height, bit_depth, color_type, compression, filter_method, interlace = struct.unpack(
-                ">IIBBBBB", body)
+            (
+                width,
+                height,
+                bit_depth,
+                color_type,
+                compression,
+                filter_method,
+                interlace,
+            ) = struct.unpack(">IIBBBBB", body)
             if compression != 0 or filter_method != 0:
-                raise ValueError("PNG compression or filter method is not the standard one")
+                raise ValueError(
+                    "PNG compression or filter method is not the standard one"
+                )
         elif tag == b"IDAT":
             idat += body
         elif tag == b"tRNS":
@@ -168,7 +190,9 @@ def read_png(path):
     if width is None:
         raise ValueError("PNG has no IHDR")
     if interlace != 0:
-        raise ValueError("PNG is interlaced; only non-interlaced 8-bit RGB or RGBA is supported")
+        raise ValueError(
+            "PNG is interlaced; only non-interlaced 8-bit RGB or RGBA is supported"
+        )
     if bit_depth != 8 or color_type not in (2, 6):
         raise ValueError(
             f"PNG bit depth {bit_depth} color type {color_type} is not supported; "
@@ -188,7 +212,7 @@ def read_png(path):
     previous = bytearray(width * bpp)
     for y in range(height):
         filter_type = raw[y * stride]
-        scan = raw[y * stride + 1:(y + 1) * stride]
+        scan = raw[y * stride + 1 : (y + 1) * stride]
         if filter_type > 4:
             raise ValueError(f"PNG filter type {filter_type} is not supported")
         recon = bytearray(width * bpp)
@@ -205,11 +229,13 @@ def read_png(path):
             elif filter_type == 3:
                 value = sample + ((left + up) // 2)
             else:
-                value = sample + paeth(left, up, up_left)  # identifier, not prose # spellchecker:disable-line
+                value = sample + _png_filter_4(left, up, up_left)
             recon[i] = value & 255
         previous = recon
         opaque = () if bpp == 4 else (255,)
-        rows.append([tuple(recon[i:i + bpp]) + opaque for i in range(0, width * bpp, bpp)])
+        rows.append(
+            [tuple(recon[i : i + bpp]) + opaque for i in range(0, width * bpp, bpp)]
+        )
     return width, height, rows
 
 
@@ -247,7 +273,9 @@ def snap_rgba(rows, colors, dither=False):
                 continue
             if dither:
                 offset = dither_offset(x, y)
-                red, green, blue = (min(255, max(0, channel + offset)) for channel in (red, green, blue))
+                red, green, blue = (
+                    min(255, max(0, channel + offset)) for channel in (red, green, blue)
+                )
             cr, cg, cb = colors[nearest_index(red, green, blue, colors)]
             out.append((cr, cg, cb, 255))
         snapped.append(out)
@@ -258,9 +286,12 @@ def snap_frame_rows(rows, palette, dither=False):
     """One spec frame: strings of palette keys, '.' where the pixel is transparent."""
     keys, colors = palette_colors(palette)
     by_rgb = {}
-    for key, rgb in zip(keys, colors):
+    for key, rgb in zip(keys, colors, strict=True):
         by_rgb.setdefault(rgb, key)
     return [
-        "".join(TRANSPARENT if alpha == 0 else by_rgb[(red, green, blue)] for red, green, blue, alpha in row)
+        "".join(
+            TRANSPARENT if alpha == 0 else by_rgb[(red, green, blue)]
+            for red, green, blue, alpha in row
+        )
         for row in snap_rgba(rows, colors, dither)
     ]
