@@ -73,9 +73,9 @@ import re
 import subprocess
 import sys
 from concurrent.futures import ProcessPoolExecutor
-from typing import Any
 from concurrent.futures.process import BrokenProcessPool
 from dataclasses import dataclass, field
+from typing import Any
 
 MIN_PYTHON = (3, 11)
 
@@ -93,8 +93,7 @@ EXTENSIONS = {
 }
 BASENAMES = {"Gemfile": "ruby", "Rakefile": "ruby", "Dockerfile": "dockerfile"}
 SHEBANGS = (
-    # spellchecker:ignore-next-line
-    (re.compile(r"\b(?:ba|k)?sh\b"), "shell"),
+    (re.compile(r"\b(?:bash|ksh|sh)\b"), "shell"),
     (re.compile(r"\bpython[0-9.]*\b"), "python"),
     (re.compile(r"\bpwsh\b"), "powershell"),
     (re.compile(r"\bruby\b"), "ruby"),
@@ -910,7 +909,7 @@ def inventory(
         if not excluded(shown):
             jobs.append((path, shown))
     found: list[tuple[str, Record]] = []
-    for (_, shown), (no_kind, records) in zip(jobs, scan_files(jobs)):
+    for (_, shown), (no_kind, records) in zip(jobs, scan_files(jobs), strict=True):
         if unread is not None and no_kind:
             unread.append(shown)
         found.extend((shown, r) for r in records)
@@ -1043,6 +1042,32 @@ def parse(argv: list[str]) -> dict:
     return options
 
 
+def _emit_output(
+    found: list[tuple[str, Record]], listed: set[str] | None, count: bool
+) -> None:
+    found.sort(key=lambda item: (item[0], item[1].line, item[1].tool))
+    records = []
+    for path, r in found:
+        record = {
+            "file": path,
+            "line": r.line,
+            "tool": r.tool,
+            "rules": r.rules,
+            "justified": r.reason is not None and (bool(r.rules) or not r.names_rules),
+            "reason": r.reason,
+        }
+        if listed is not None:
+            record["correctness"] = any(rule.casefold() in listed for rule in r.rules)
+        records.append(record)
+    if count:
+        print(f"suppressions={len(records)}")
+        print(f"unjustified={sum(1 for r in records if not r['justified'])}")
+        if listed is not None:
+            print(f"correctness={sum(1 for r in records if r['correctness'])}")
+    else:
+        print(json.dumps(records, indent=2))
+
+
 def main(argv: list[str]) -> int:
     try:
         options = parse(argv)
@@ -1077,27 +1102,7 @@ def main(argv: list[str]) -> int:
     except UsageError as exc:
         print(f"suppression-scan.py: {exc}", file=sys.stderr)
         return 2
-    found.sort(key=lambda item: (item[0], item[1].line, item[1].tool))
-    records = []
-    for path, r in found:
-        record = {
-            "file": path,
-            "line": r.line,
-            "tool": r.tool,
-            "rules": r.rules,
-            "justified": r.reason is not None and (bool(r.rules) or not r.names_rules),
-            "reason": r.reason,
-        }
-        if listed is not None:
-            record["correctness"] = any(rule.casefold() in listed for rule in r.rules)
-        records.append(record)
-    if options["count"]:
-        print(f"suppressions={len(records)}")
-        print(f"unjustified={sum(1 for r in records if not r['justified'])}")
-        if listed is not None:
-            print(f"correctness={sum(1 for r in records if r['correctness'])}")
-    else:
-        print(json.dumps(records, indent=2))
+    _emit_output(found, listed, bool(options["count"]))
     return 0
 
 

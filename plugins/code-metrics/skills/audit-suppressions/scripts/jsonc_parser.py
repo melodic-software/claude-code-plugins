@@ -12,6 +12,67 @@ class JsoncParseError(Exception):
     pass
 
 
+def _skip_comment(text: str, i: int, line: int) -> tuple[int, int] | None:
+    if text.startswith("//", i):
+        nl = text.find("\n", i + 2)
+        return (len(text), line) if nl < 0 else (nl, line)
+    if text.startswith("/*", i):
+        end = text.find("*/", i + 2)
+        if end < 0:
+            raise JsoncParseError(f"unterminated block comment at line {line}")
+        return end + 2, line + text.count("\n", i + 2, end)
+    return None
+
+
+def _read_string(text: str, i: int, line: int) -> tuple[tuple[str, Any, int], int, int]:
+    start_line = line
+    n = len(text)
+    j = i + 1
+    escaped = False
+    while j < n:
+        c = text[j]
+        if c == "\n":
+            line += 1
+        if escaped:
+            escaped = False
+        elif c == "\\":
+            escaped = True
+        elif c == '"':
+            break
+        j += 1
+    if j >= n:
+        raise JsoncParseError(f"unterminated string at line {start_line}")
+    raw = text[i : j + 1]
+    try:
+        val = json.loads(raw)
+    except ValueError:
+        val = raw[1:-1]
+    return ("STRING", val, start_line), j + 1, line
+
+
+def _read_word(text: str, i: int, line: int) -> tuple[tuple[str, Any, int], int]:
+    n = len(text)
+    j = i
+    while j < n and text[j] not in " \t\r\n{}[]:,":
+        if text[j] == "/" and j + 1 < n and text[j + 1] in "/*":
+            break
+        j += 1
+    word = text[i:j]
+    if word == "true":
+        return ("BOOL", True, line), j
+    if word == "false":
+        return ("BOOL", False, line), j
+    if word == "null":
+        return ("NULL", None, line), j
+    try:
+        num = json.loads(word)
+    except ValueError as exc:
+        raise JsoncParseError(f"unexpected token {word!r} at line {line}") from exc
+    if isinstance(num, (int, float)) and not isinstance(num, bool):
+        return ("NUMBER", num, line), j
+    raise JsoncParseError(f"unexpected token {word!r} at line {line}")
+
+
 def tokenize_jsonc(text: str) -> list[tuple[str, Any, int]]:
     tokens: list[tuple[str, Any, int]] = []
     n = len(text)
@@ -21,83 +82,20 @@ def tokenize_jsonc(text: str) -> list[tuple[str, Any, int]]:
         ch = text[i]
         if ch in " \t\r":
             i += 1
-            continue
-        if ch == "\n":
+        elif ch == "\n":
             line += 1
             i += 1
-            continue
-        if ch == "/" and i + 1 < n and text[i + 1] == "/":
-            nl = text.find("\n", i + 2)
-            if nl < 0:
-                break
-            i = nl
-            continue
-        if ch == "/" and i + 1 < n and text[i + 1] == "*":
-            end = text.find("*/", i + 2)
-            if end < 0:
-                raise JsoncParseError(f"unterminated block comment at line {line}")
-            line += text.count("\n", i + 2, end)
-            i = end + 2
-            continue
-        if ch in "{}[]:,":
+        elif ch == "/" and (comment := _skip_comment(text, i, line)) is not None:
+            i, line = comment
+        elif ch in "{}[]:,":
             tokens.append((ch, ch, line))
             i += 1
-            continue
-        if ch == '"':
-            start_line = line
-            j = i + 1
-            escaped = False
-            while j < n:
-                c = text[j]
-                if escaped:
-                    escaped = False
-                    if c == "\n":
-                        line += 1
-                    j += 1
-                    continue
-                if c == "\\":
-                    escaped = True
-                    j += 1
-                    continue
-                if c == '"':
-                    break
-                if c == "\n":
-                    line += 1
-                j += 1
-            if j >= n:
-                raise JsoncParseError(f"unterminated string at line {start_line}")
-            raw = text[i : j + 1]
-            try:
-                val = json.loads(raw)
-            except ValueError:
-                val = raw[1:-1]
-            tokens.append(("STRING", val, start_line))
-            i = j + 1
-            continue
-        j = i
-        while j < n and text[j] not in " \t\r\n{}[]:,":
-            if text[j] == "/" and j + 1 < n and text[j + 1] in "/*":
-                break
-            j += 1
-        word = text[i:j]
-        if word == "true":
-            tokens.append(("BOOL", True, line))
-        elif word == "false":
-            tokens.append(("BOOL", False, line))
-        elif word == "null":
-            tokens.append(("NULL", None, line))
+        elif ch == '"':
+            tok, i, line = _read_string(text, i, line)
+            tokens.append(tok)
         else:
-            try:
-                num = json.loads(word)
-            except ValueError as exc:
-                raise JsoncParseError(
-                    f"unexpected token {word!r} at line {line}"
-                ) from exc
-            if isinstance(num, (int, float)) and not isinstance(num, bool):
-                tokens.append(("NUMBER", num, line))
-            else:
-                raise JsoncParseError(f"unexpected token {word!r} at line {line}")
-        i = j
+            tok, i = _read_word(text, i, line)
+            tokens.append(tok)
     return tokens
 
 

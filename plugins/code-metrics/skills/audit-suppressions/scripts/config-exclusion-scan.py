@@ -108,6 +108,38 @@ class ExclusionRecord:
         }
 
 
+@dataclass(frozen=True)
+class _LineSite:
+    rel: str
+    line_no: int
+    tool: str
+    reason: str | None
+
+
+@dataclass(frozen=True)
+class _ScanTarget:
+    rel: str
+    tool: str
+    lines: list[str]
+
+
+@dataclass(frozen=True)
+class _YamlKv:
+    site: _LineSite
+    indent: int
+    key: str
+    val: str
+    parent_keys: list[str]
+
+
+@dataclass(frozen=True)
+class _JsoncWalk:
+    rel: str
+    tool: str
+    lines: list[str]
+    records: list[ExclusionRecord]
+
+
 class UsageError(Exception):
     pass
 
@@ -393,23 +425,24 @@ def _toml_key_kind(tool: str, section: str, key: str) -> str | None:
 
 
 def _toml_item_records(
-    rel: str, line_no: int, tool: str, kind: str, items: list[str], reason: str | None
+    site: _LineSite, kind: str, items: list[str]
 ) -> list[ExclusionRecord]:
     if kind == "rule-disable":
         return [
-            ExclusionRecord(rel, line_no, tool, kind, [item], None, reason)
+            ExclusionRecord(
+                site.rel, site.line_no, site.tool, kind, [item], None, site.reason
+            )
             for item in items
         ]
     return [
-        ExclusionRecord(rel, line_no, tool, kind, [], item, reason) for item in items
+        ExclusionRecord(site.rel, site.line_no, site.tool, kind, [], item, site.reason)
+        for item in items
     ]
 
 
 def _scan_toml_kv(
-    rel: str,
-    lines: list[str],
+    target: _ScanTarget,
     idx: int,
-    tool: str,
     section: str,
     code: str,
 ) -> tuple[list[ExclusionRecord], tuple[str, str, str | None] | None]:
@@ -417,27 +450,39 @@ def _scan_toml_kv(
     if not kv_match:
         return [], None
     key, val = kv_match.group(1), kv_match.group(2).strip()
-    kind = _toml_key_kind(tool, section, key)
+    kind = _toml_key_kind(target.tool, section, key)
     if kind is None:
         return [], None
-    reason = _reason_at(lines, idx, "hash")
-    if tool == "pyright" and key.startswith("report"):
+    reason = _reason_at(target.lines, idx, "hash")
+    site = _LineSite(target.rel, idx + 1, target.tool, reason)
+    if target.tool == "pyright" and key.startswith("report"):
         if val in ('"none"', "'none'", "false"):
             return [
-                ExclusionRecord(rel, idx + 1, tool, "rule-disable", [key], None, reason)
+                ExclusionRecord(
+                    site.rel,
+                    site.line_no,
+                    site.tool,
+                    "rule-disable",
+                    [key],
+                    None,
+                    reason,
+                )
             ], None
         return [], None
     items = _extract_quoted_items(val)
     if val.startswith("[") and "]" not in val:
-        return _toml_item_records(rel, idx + 1, tool, kind, items, reason), (
-            kind,
-            tool,
-            reason,
-        )
+        return _toml_item_records(site, kind, items), (kind, target.tool, reason)
     if kind == "rule-disable" and items:
-        return [ExclusionRecord(rel, idx + 1, tool, kind, items, None, reason)], None
+        return [
+            ExclusionRecord(
+                site.rel, site.line_no, site.tool, kind, items, None, reason
+            )
+        ], None
     return (
-        [ExclusionRecord(rel, idx + 1, tool, kind, [], item, reason) for item in items],
+        [
+            ExclusionRecord(site.rel, site.line_no, site.tool, kind, [], item, reason)
+            for item in items
+        ],
         None,
     )
 
@@ -466,10 +511,9 @@ def _scan_toml(rel: str, default_tool: str, lines: list[str]) -> list[ExclusionR
                 multiline = None
                 continue
             reason = _reason_at(lines, idx, "hash") or ml_reason
+            site = _LineSite(rel, idx + 1, ml_tool, reason)
             records.extend(
-                _toml_item_records(
-                    rel, idx + 1, ml_tool, ml_kind, _extract_quoted_items(code), reason
-                )
+                _toml_item_records(site, ml_kind, _extract_quoted_items(code))
             )
             if "]" in code:
                 multiline = None
@@ -491,7 +535,9 @@ def _scan_toml(rel: str, default_tool: str, lines: list[str]) -> list[ExclusionR
                 )
             continue
 
-        added, next_ml = _scan_toml_kv(rel, lines, idx, tool, section, code)
+        added, next_ml = _scan_toml_kv(
+            _ScanTarget(rel, tool, lines), idx, section, code
+        )
         records.extend(added)
         if next_ml is not None:
             multiline = next_ml
@@ -503,96 +549,124 @@ def _inline_yaml_list(val: str) -> list[str]:
 
 
 def _scan_yaml_list_item(
-    rel: str,
-    line_no: int,
-    tool: str,
+    site: _LineSite,
     item: str,
     list_ctx: tuple[int, str, str | None, str | None],
-    line_reason: str | None,
 ) -> ExclusionRecord:
     _, kind, rule_name, hdr_reason = list_ctx
-    reason = line_reason or hdr_reason
+    reason = site.reason or hdr_reason
     if kind == "rule-disable":
-        return ExclusionRecord(rel, line_no, tool, kind, [item], None, reason)
+        return ExclusionRecord(
+            site.rel, site.line_no, site.tool, kind, [item], None, reason
+        )
     if kind == "per-file-ignore":
         return ExclusionRecord(
-            rel, line_no, tool, kind, [rule_name] if rule_name else [], item, reason
+            site.rel,
+            site.line_no,
+            site.tool,
+            kind,
+            [rule_name] if rule_name else [],
+            item,
+            reason,
         )
-    return ExclusionRecord(rel, line_no, tool, kind, [], item, reason)
+    return ExclusionRecord(site.rel, site.line_no, site.tool, kind, [], item, reason)
 
 
 def _scan_yaml_zizmor(
-    rel: str,
-    line_no: int,
-    indent: int,
-    key: str,
-    val: str,
-    parent_keys: list[str],
-    reason: str | None,
+    kv: _YamlKv,
 ) -> tuple[list[ExclusionRecord], tuple[int, str, str | None, str | None] | None]:
-    if len(parent_keys) < 2 or parent_keys[-2] != "rules":
+    if len(kv.parent_keys) < 2 or kv.parent_keys[-2] != "rules":
         return [], None
-    rule = parent_keys[-1]
-    if key == "disable" and val.lower() == "true":
+    rule = kv.parent_keys[-1]
+    site = kv.site
+    if kv.key == "disable" and kv.val.lower() == "true":
         return [
             ExclusionRecord(
-                rel, line_no, "zizmor", "rule-disable", [rule], None, reason
+                site.rel,
+                site.line_no,
+                "zizmor",
+                "rule-disable",
+                [rule],
+                None,
+                site.reason,
             )
         ], None
-    if key == "ignore":
-        if val.startswith("["):
+    if kv.key == "ignore":
+        if kv.val.startswith("["):
             return [
                 ExclusionRecord(
-                    rel, line_no, "zizmor", "per-file-ignore", [rule], item, reason
+                    site.rel,
+                    site.line_no,
+                    "zizmor",
+                    "per-file-ignore",
+                    [rule],
+                    item,
+                    site.reason,
                 )
-                for item in _inline_yaml_list(val)
+                for item in _inline_yaml_list(kv.val)
             ], None
-        if not val:
-            return [], (indent, "per-file-ignore", rule, reason)
+        if not kv.val:
+            return [], (kv.indent, "per-file-ignore", rule, site.reason)
     return [], None
 
 
 def _scan_yaml_kv(
-    rel: str,
-    line_no: int,
-    tool: str,
-    indent: int,
-    key: str,
-    val: str,
-    parent_keys: list[str],
-    reason: str | None,
+    kv: _YamlKv,
 ) -> tuple[list[ExclusionRecord], tuple[int, str, str | None, str | None] | None]:
-    if tool == "zizmor":
-        return _scan_yaml_zizmor(rel, line_no, indent, key, val, parent_keys, reason)
-    if tool == "markdownlint":
-        if key == "ignores" and val.startswith("["):
-            return [
-                ExclusionRecord(rel, line_no, tool, "path-exclusion", [], item, reason)
-                for item in _inline_yaml_list(val)
-            ], None
-        if key == "ignores" and not val:
-            return [], (indent, "path-exclusion", None, reason)
-        if val.lower() == "false" and (
-            re.match(r"^MD\d{3}$", key) or "config" in parent_keys
-        ):
-            return [
-                ExclusionRecord(rel, line_no, tool, "rule-disable", [key], None, reason)
-            ], None
-        return [], None
-    if tool == "rubocop":
-        if key == "Enabled" and val.lower() == "false" and parent_keys:
+    site = kv.site
+    if site.tool == "zizmor":
+        return _scan_yaml_zizmor(kv)
+    if site.tool == "markdownlint":
+        if kv.key == "ignores" and kv.val.startswith("["):
             return [
                 ExclusionRecord(
-                    rel, line_no, tool, "rule-disable", [parent_keys[-1]], None, reason
+                    site.rel,
+                    site.line_no,
+                    site.tool,
+                    "path-exclusion",
+                    [],
+                    item,
+                    site.reason,
+                )
+                for item in _inline_yaml_list(kv.val)
+            ], None
+        if kv.key == "ignores" and not kv.val:
+            return [], (kv.indent, "path-exclusion", None, site.reason)
+        if kv.val.lower() == "false" and (
+            re.match(r"^MD\d{3}$", kv.key) or "config" in kv.parent_keys
+        ):
+            return [
+                ExclusionRecord(
+                    site.rel,
+                    site.line_no,
+                    site.tool,
+                    "rule-disable",
+                    [kv.key],
+                    None,
+                    site.reason,
                 )
             ], None
-        if key == "Exclude" and not val:
-            return [], (indent, "path-exclusion", None, reason)
         return [], None
-    if key in ("disable", "skip-check") and not val:
-        return [], (indent, "rule-disable", None, reason)
+    if site.tool == "rubocop":
+        if kv.key == "Enabled" and kv.val.lower() == "false" and kv.parent_keys:
+            return [
+                ExclusionRecord(
+                    site.rel,
+                    site.line_no,
+                    site.tool,
+                    "rule-disable",
+                    [kv.parent_keys[-1]],
+                    None,
+                    site.reason,
+                )
+            ], None
+        if kv.key == "Exclude" and not kv.val:
+            return [], (kv.indent, "path-exclusion", None, site.reason)
+        return [], None
+    if kv.key in ("disable", "skip-check") and not kv.val:
+        return [], (kv.indent, "rule-disable", None, site.reason)
     if (
-        key
+        kv.key
         in (
             "exclude-dirs",
             "exclude-files",
@@ -601,9 +675,9 @@ def _scan_yaml_kv(
             "skip-files",
             "ignorePatterns",
         )
-        and not val
+        and not kv.val
     ):
-        return [], (indent, "path-exclusion", None, reason)
+        return [], (kv.indent, "path-exclusion", None, site.reason)
     return [], None
 
 
@@ -629,16 +703,8 @@ def _scan_yaml(rel: str, tool: str, lines: list[str]) -> list[ExclusionRecord]:
         if stripped.startswith("- "):
             item = stripped[2:].strip().strip("\"'")
             if list_ctx is not None and item:
-                records.append(
-                    _scan_yaml_list_item(
-                        rel,
-                        idx + 1,
-                        tool,
-                        item,
-                        list_ctx,
-                        _reason_at(lines, idx, "hash"),
-                    )
-                )
+                site = _LineSite(rel, idx + 1, tool, _reason_at(lines, idx, "hash"))
+                records.append(_scan_yaml_list_item(site, item, list_ctx))
             continue
 
         while stack and stack[-1][0] >= indent:
@@ -649,16 +715,8 @@ def _scan_yaml(rel: str, tool: str, lines: list[str]) -> list[ExclusionRecord]:
         key, val = kv.group(1), kv.group(2).strip()
         parent_keys = [k for _, k in stack]
         stack.append((indent, key))
-        added, next_ctx = _scan_yaml_kv(
-            rel,
-            idx + 1,
-            tool,
-            indent,
-            key,
-            val,
-            parent_keys,
-            _reason_at(lines, idx, "hash"),
-        )
+        site = _LineSite(rel, idx + 1, tool, _reason_at(lines, idx, "hash"))
+        added, next_ctx = _scan_yaml_kv(_YamlKv(site, indent, key, val, parent_keys))
         records.extend(added)
         if next_ctx is not None:
             list_ctx = next_ctx
@@ -671,7 +729,8 @@ def _load_jsonc_parser() -> Any:
         "jsonc_parser", os.path.join(script_dir, "jsonc_parser.py")
     )
     spec = importlib.util.spec_from_loader(loader.name, loader)
-    assert spec is not None
+    if spec is None:
+        raise RuntimeError("failed to load jsonc_parser spec")
     module = importlib.util.module_from_spec(spec)
     loader.exec_module(module)
     return module
@@ -692,101 +751,109 @@ def _jsonc_scalar_off_token(node: tuple[str, Any, int]) -> str | None:
 
 
 def _jsonc_off_record(
-    rel: str, line_no: int, tool: str, rule_id: str, val: str, reason: str | None
+    site: _LineSite, rule_id: str, val: str
 ) -> ExclusionRecord | None:
     is_md = (
-        tool == "markdownlint"
+        site.tool == "markdownlint"
         and (re.match(r"^MD\d{3}$", rule_id) or val == "false")
         and rule_id not in ("default", "noInlineConfig", "gitignore")
     )
     is_other = (
-        (tool == "biome" and val == '"off"')
-        or (tool == "eslint" and val in ('"off"', "0"))
-        or (tool == "pyright" and rule_id.startswith("report"))
+        (site.tool == "biome" and val == '"off"')
+        or (site.tool == "eslint" and val in ('"off"', "0"))
+        or (site.tool == "pyright" and rule_id.startswith("report"))
     )
     if is_md or is_other:
         return ExclusionRecord(
-            rel, line_no, tool, "rule-disable", [rule_id], None, reason
+            site.rel,
+            site.line_no,
+            site.tool,
+            "rule-disable",
+            [rule_id],
+            None,
+            site.reason,
         )
     return None
 
 
-def _walk_jsonc(
-    rel: str,
-    tool: str,
-    lines: list[str],
-    node: tuple[str, Any, int],
-    records: list[ExclusionRecord],
+def _jsonc_rule_disable(
+    site: _LineSite, key: str, val_node: tuple[str, Any, int]
+) -> ExclusionRecord | None:
+    off_val = _jsonc_scalar_off_token(val_node)
+    if off_val is not None:
+        return _jsonc_off_record(site, key, off_val)
+    if (
+        site.tool == "eslint"
+        and val_node[0] == "array"
+        and val_node[1]
+        and _jsonc_scalar_off_token(val_node[1][0]) in ('"off"', "0")
+    ):
+        return ExclusionRecord(
+            site.rel, site.line_no, site.tool, "rule-disable", [key], None, site.reason
+        )
+    if site.tool == "biome" and val_node[0] == "object" and key != "level":
+        level_off = any(
+            ck == "level" and _jsonc_scalar_off_token(cv) == '"off"'
+            for ck, _, cv in val_node[1]
+        )
+        if level_off:
+            return ExclusionRecord(
+                site.rel,
+                site.line_no,
+                site.tool,
+                "rule-disable",
+                [key],
+                None,
+                site.reason,
+            )
+    return None
+
+
+def _walk_jsonc_paths(
+    ctx: _JsoncWalk, key: str, val_node: tuple[str, Any, int], reason: str | None
 ) -> None:
+    if key == "includes" and ctx.tool != "biome":
+        _walk_jsonc(ctx, val_node)
+        return
+    mode = "biome-includes" if key == "includes" else "path-exclusion"
+    for elem_kind, elem_val, elem_line in val_node[1]:
+        if elem_kind != "string":
+            _walk_jsonc(ctx, (elem_kind, elem_val, elem_line))
+            continue
+        if mode == "biome-includes" and not elem_val.startswith("!"):
+            continue
+        target = elem_val.lstrip("!") if mode == "biome-includes" else elem_val
+        elem_reason = _reason_at(ctx.lines, elem_line - 1, "slash") or reason
+        ctx.records.append(
+            ExclusionRecord(
+                ctx.rel, elem_line, ctx.tool, "path-exclusion", [], target, elem_reason
+            )
+        )
+
+
+def _walk_jsonc(ctx: _JsoncWalk, node: tuple[str, Any, int]) -> None:
     kind, val, _ = node
     if kind == "array":
         for elem in val:
-            _walk_jsonc(rel, tool, lines, elem, records)
+            _walk_jsonc(ctx, elem)
         return
     if kind != "object":
         return
 
     for key, key_line, val_node in val:
-        reason = _reason_at(lines, key_line - 1, "slash")
-        off_val = _jsonc_scalar_off_token(val_node)
-        if off_val is not None:
-            rec = _jsonc_off_record(rel, key_line, tool, key, off_val, reason)
-            if rec is not None:
-                records.append(rec)
+        reason = _reason_at(ctx.lines, key_line - 1, "slash")
+        site = _LineSite(ctx.rel, key_line, ctx.tool, reason)
+        rec = _jsonc_rule_disable(site, key, val_node)
+        if rec is not None:
+            ctx.records.append(rec)
             continue
-
-        if (
-            tool == "eslint"
-            and val_node[0] == "array"
-            and val_node[1]
-            and _jsonc_scalar_off_token(val_node[1][0]) in ('"off"', "0")
-        ):
-            records.append(
-                ExclusionRecord(
-                    rel, key_line, tool, "rule-disable", [key], None, reason
-                )
-            )
-            continue
-
-        if tool == "biome" and val_node[0] == "object":
-            level_off = any(
-                ck == "level" and _jsonc_scalar_off_token(cv) == '"off"'
-                for ck, _, cv in val_node[1]
-            )
-            if level_off and key != "level":
-                records.append(
-                    ExclusionRecord(
-                        rel, key_line, tool, "rule-disable", [key], None, reason
-                    )
-                )
-                continue
-
         if (
             key in ("ignores", "ignore", "exclude", "ignorePatterns", "includes")
             and val_node[0] == "array"
         ):
-            if key == "includes" and tool != "biome":
-                _walk_jsonc(rel, tool, lines, val_node, records)
-                continue
-            mode = "biome-includes" if key == "includes" else "path-exclusion"
-            for elem_kind, elem_val, elem_line in val_node[1]:
-                if elem_kind != "string":
-                    _walk_jsonc(
-                        rel, tool, lines, (elem_kind, elem_val, elem_line), records
-                    )
-                    continue
-                if mode == "biome-includes" and not elem_val.startswith("!"):
-                    continue
-                target = elem_val.lstrip("!") if mode == "biome-includes" else elem_val
-                elem_reason = _reason_at(lines, elem_line - 1, "slash") or reason
-                records.append(
-                    ExclusionRecord(
-                        rel, elem_line, tool, "path-exclusion", [], target, elem_reason
-                    )
-                )
+            _walk_jsonc_paths(ctx, key, val_node, reason)
             continue
-
-        _walk_jsonc(rel, tool, lines, val_node, records)
+        _walk_jsonc(ctx, val_node)
 
 
 def _scan_jsonc(
@@ -799,7 +866,7 @@ def _scan_jsonc(
     if root is None:
         return [], None
     records: list[ExclusionRecord] = []
-    _walk_jsonc(rel, tool, lines, root, records)
+    _walk_jsonc(_JsoncWalk(rel, tool, lines, records), root)
     return records, None
 
 
