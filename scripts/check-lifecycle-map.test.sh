@@ -160,6 +160,16 @@ make_fixture "$f"
 rm "$f/.github/workflows/verify.yml"
 run_fixture "$f" "workflow in map deleted from disk fails as stale" 1 "STALE WORKFLOW: 'verify.yml'"
 
+f="$scratch/pending-sync-wf"
+make_fixture "$f"
+awk '
+  /Required CI/ { print; print "| Scan CodeQL (`maintenance-scan-codeql.yml`) <!-- pending-sync --> | own run | runner | no | schedule | repo | alerts |"; next }
+  { print }
+' "$scratch/clean/docs/conventions/lifecycle-map/README.md" >"$f/docs/conventions/lifecycle-map/README.md"
+run_fixture "$f" "workflow marked pending-sync passes before standards-sync adds file" 0 "matches all"
+: >"$f/.github/workflows/maintenance-scan-codeql.yml"
+run_fixture "$f" "workflow marked pending-sync also passes once standards-sync adds file" 0 "matches all"
+
 f="$scratch/missing-heading"
 make_fixture "$f"
 printf '# Lifecycle map\n\nNo sections.\n' >"$f/docs/conventions/lifecycle-map/README.md"
