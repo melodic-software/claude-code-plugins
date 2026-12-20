@@ -2316,7 +2316,6 @@ showing \`\${\`: unset)." \
   done
 done
 
-# Machine-scope retirement allowlist checks (#22557)
 reset_fixture
 write_canonical_helper
 make_plugin alpha ""

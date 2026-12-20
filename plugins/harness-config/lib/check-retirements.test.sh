@@ -661,7 +661,6 @@ run --manifest "$m" --root "$r" --clean fx-r001 --i-migrated
 assert_exit "case 24: a file holding only the block cleans" 0 "$RC"
 if [[ -e "$r/conf.yaml" ]]; then fail "case 24: a file left empty is removed" "still present"; else pass "case 24: a file left empty is removed"; fi
 
-# --- Machine-scope records (plugin-data & machine-ledger, #22557) ---
 r="$(mkrepo machine-scope)"
 pdata="$TEST_TMPDIR/plugin-data"
 mhome="$TEST_TMPDIR/machine-home"
@@ -726,7 +725,6 @@ run --manifest "$m" --root "$r" --plugin-data "$pdata" --home "$mhome" --drive-d
 assert_exit "case 27: re-run detect after --apply exits 0 (only report-only marks left)" 0 "$RC"
 assert_contains "case 27: report-only row still reported" "$OUT" "fx-r006"
 
-# Case 28: manifest validation rejects undeclared paths, traversal, home root, drive root
 bad_manifest_case() {
   local label="$1" scope="$2" kind="$3" path="$4"
   local bm="$TEST_TMPDIR/bad-machine.yaml"
@@ -739,7 +737,7 @@ bad_manifest_case "plugin-data traversal" plugin-data dir "../verdicts"
 bad_manifest_case "plugin-data absolute" plugin-data dir "/verdicts"
 bad_manifest_case "plugin-data dot" plugin-data dir "."
 bad_manifest_case "plugin-data tilde" plugin-data dir "${T}/verdicts"
-bad_manifest_case "plugin-data backslash" plugin-data dir 'verdicts\sub'
+bad_manifest_case "plugin-data backslash" plugin-data dir 'verdicts\dir'
 bad_manifest_case "plugin-data line kind" plugin-data line verdicts
 bad_manifest_case "machine-ledger home root ~" machine-ledger dir "$T"
 bad_manifest_case "machine-ledger home root ~/" machine-ledger dir "${T}/"
@@ -751,7 +749,6 @@ bad_manifest_case "machine-ledger undeclared drive" machine-ledger dir 'C:\.work
 bad_manifest_case "machine-ledger file kind" machine-ledger file "${T}/.work/running-retros"
 bad_manifest_case "unknown scope" bogus dir verdicts
 
-# Case 29: runtime containment rejects symlink escape, symlinked parent, and root == HOME or /
 outside="$TEST_TMPDIR/outside-precious"
 mkdir -p "$outside"
 printf 'keep\n' >"$outside/precious.txt"
@@ -785,7 +782,6 @@ assert_exit "case 29: --drive-d equal to / is refused (exit 2)" 2 "$RC"
 run --manifest "$m_dl" --root "$r" --drive-d "$mhome" --home "$mhome" --clean fx-r001 --apply
 assert_exit "case 29: --drive-d equal to HOME is refused (exit 2)" 2 "$RC"
 
-# Case 30: unset CLAUDE_PLUGIN_DATA skips cleanly on detect and refuses --clean --apply
 OUT="$(CLAUDE_PLUGIN_DATA="" bash "$SCRIPT" --manifest "$m_pd" --root "$r" 2>"$TEST_TMPDIR/err")"
 RC=$?
 ERR="$(cat "$TEST_TMPDIR/err")"
