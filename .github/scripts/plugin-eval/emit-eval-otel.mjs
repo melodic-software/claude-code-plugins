@@ -83,45 +83,41 @@ function extractTraceStopReason(lastResult, lastAssistant) {
   return "";
 }
 
-function readTraceStats(tracePath) {
-  const usage = { input: 0, output: 0, cacheRead: 0, cacheCreation: 0 };
+function scanTraceEntries(entries) {
   const models = [];
-  let text;
-  try {
-    text = readFileSync(tracePath, "utf8");
-  } catch {
-    return { usage, hasUsage: false, models, stopReason: "" };
-  }
   let lastResult = null;
   let lastAssistant = null;
   const assistantUsage = { input: 0, output: 0, cacheRead: 0, cacheCreation: 0 };
   let sawAssistantUsage = false;
-  for (const entry of parseJsonLines(text)) {
+  for (const entry of entries) {
     if (entry.type === "system" && entry.subtype === "init" && typeof entry.model === "string" && entry.model.trim()) {
       models.push(entry.model.trim());
-    }
-    if (entry.type === "result") {
+    } else if (entry.type === "result") {
       lastResult = entry;
-    }
-    if (entry.type === "assistant") {
+    } else if (entry.type === "assistant") {
       lastAssistant = entry;
-      if (entry.message?.usage && typeof entry.message.usage === "object") {
-        if (addUsageObj(assistantUsage, entry.message.usage)) sawAssistantUsage = true;
+      if (entry.message?.usage && typeof entry.message.usage === "object" && addUsageObj(assistantUsage, entry.message.usage)) {
+        sawAssistantUsage = true;
       }
     }
   }
+  return { models, lastResult, lastAssistant, assistantUsage, sawAssistantUsage };
+}
+
+function readTraceStats(tracePath) {
+  const usage = { input: 0, output: 0, cacheRead: 0, cacheCreation: 0 };
+  let text;
+  try {
+    text = readFileSync(tracePath, "utf8");
+  } catch {
+    return { usage, hasUsage: false, models: [], stopReason: "" };
+  }
+  const { models, lastResult, lastAssistant, assistantUsage, sawAssistantUsage } = scanTraceEntries(parseJsonLines(text));
   const stopReason = extractTraceStopReason(lastResult, lastAssistant);
-  if (lastResult) {
-    if (addModelUsage(usage, lastResult.modelUsage, models)) {
-      return { usage, hasUsage: true, models, stopReason };
-    }
-    if (addUsageObj(usage, lastResult.usage)) {
-      return { usage, hasUsage: true, models, stopReason };
-    }
+  if (lastResult && (addModelUsage(usage, lastResult.modelUsage, models) || addUsageObj(usage, lastResult.usage))) {
+    return { usage, hasUsage: true, models, stopReason };
   }
-  if (sawAssistantUsage) {
-    return { usage: assistantUsage, hasUsage: true, models, stopReason };
-  }
+  if (sawAssistantUsage) return { usage: assistantUsage, hasUsage: true, models, stopReason };
   return { usage, hasUsage: false, models, stopReason };
 }
 
@@ -223,40 +219,49 @@ function collectCaseMaxTurns(doc) {
   return caps;
 }
 
-function summarizeResultFile(filePath, usage, modelSet) {
-  const doc = readJson(filePath);
-  if (!doc || typeof doc !== "object") {
-    return { costUsd: 0, durationMs: 0, turns: null, caseMaxTurns: [], stopReason: "" };
-  }
+function pickStopReason(current, candidate) {
+  return candidate && (!current || candidate !== "end_turn") ? candidate : current;
+}
 
-  const baseDir = dirname(filePath);
-  const docCost = nonNegNumber(doc.costUsd);
-  const docDuration = nonNegNumber(doc.durationSeconds);
-  const caseMaxTurns = collectCaseMaxTurns(doc);
-  const docHasUsage = addUsageObj(usage, doc.usage);
-  if (typeof doc.suite?.modelOverride === "string" && doc.suite.modelOverride.trim()) {
-    modelSet.add(doc.suite.modelOverride.trim());
-  }
-  if (typeof doc.suite?.judgeModel === "string" && doc.suite.judgeModel.trim()) {
-    modelSet.add(doc.suite.judgeModel.trim());
-  }
+function addTrimmedModel(modelSet, value) {
+  if (typeof value === "string" && value.trim()) modelSet.add(value.trim());
+}
 
+function summarizeResultRuns({ runs, baseDir, docHasUsage, usage, modelSet }) {
   let runCostSum = 0;
   let runDurationMsSum = 0;
   let runTurns = null;
   let stopReason = "";
-  for (const run of collectRuns(doc)) {
+  for (const run of runs) {
     runCostSum += nonNegNumber(run?.costUsd) ?? 0;
     runDurationMsSum += (nonNegNumber(run?.durationSeconds) ?? 0) * 1000;
     const t = nonNegInt(run?.turns);
     if (t !== null) runTurns = (runTurns ?? 0) + t;
     const runHasUsage = !docHasUsage && addUsageObj(usage, run?.usage);
     const traceStop = readRunTrace(run, baseDir, !docHasUsage && !runHasUsage, usage, modelSet);
-    if (traceStop && (!stopReason || traceStop !== "end_turn")) {
-      stopReason = traceStop;
-    }
+    stopReason = pickStopReason(stopReason, traceStop);
   }
+  return { runCostSum, runDurationMsSum, runTurns, stopReason };
+}
 
+function summarizeResultFile(filePath, usage, modelSet) {
+  const doc = readJson(filePath);
+  if (!doc || typeof doc !== "object") {
+    return { costUsd: 0, durationMs: 0, turns: null, caseMaxTurns: [], stopReason: "" };
+  }
+  const docCost = nonNegNumber(doc.costUsd);
+  const docDuration = nonNegNumber(doc.durationSeconds);
+  const caseMaxTurns = collectCaseMaxTurns(doc);
+  const docHasUsage = addUsageObj(usage, doc.usage);
+  addTrimmedModel(modelSet, doc.suite?.modelOverride);
+  addTrimmedModel(modelSet, doc.suite?.judgeModel);
+  const { runCostSum, runDurationMsSum, runTurns, stopReason } = summarizeResultRuns({
+    runs: collectRuns(doc),
+    baseDir: dirname(filePath),
+    docHasUsage,
+    usage,
+    modelSet,
+  });
   return {
     costUsd: docCost !== null ? docCost : runCostSum,
     durationMs: docDuration !== null ? docDuration * 1000 : runDurationMsSum,
@@ -349,28 +354,7 @@ export function buildEvalSpanRecord(record, now = new Date()) {
   };
 }
 
-export function buildEvalTelemetryRecord(env, now = new Date()) {
-  const mode = (env.MODE ?? "suite").trim() || "suite";
-  const leg = (env.LEG ?? "key").trim() === "subscription" ? "subscription" : "key";
-  const pass = (env.PASS ?? "").trim();
-  const lane = (env.LANE ?? "").trim() || "plugin-eval";
-  const legId = `${pass || mode}-${leg}`;
-  const safeRunId = positiveIntOr(env.RUN_ID, 1);
-  const safeRunAttempt = positiveIntOr(env.RUN_ATTEMPT, 1);
-  const jobId = (env.JOB_ID ?? "run-eval").trim() || "run-eval";
-  const secretName = leg === "key" ? "EVALS_CLAUDE_API_KEY" : "EVALS_CLAUDE_CODE_OAUTH_TOKEN";
-  const credentialKind = leg === "key" ? "api-key" : "oauth-token";
-
-  const traceId = sha256Hex(`lane-outcome:${safeRunId}:${safeRunAttempt}`, 32);
-  const spanId = sha256Hex(`${traceId}:${jobId}:${lane}:${legId}:${secretName}`, 16);
-
-  const usage = { input: 0, output: 0, cacheRead: 0, cacheCreation: 0 };
-  const modelSet = new Set();
-  const configuredModel = (env.MODEL ?? "").trim() || (env.EVAL_MODEL ?? "").trim();
-  if (configuredModel) modelSet.add(configuredModel);
-  const judgeModel = (env.EVAL_JUDGE_MODEL ?? "").trim();
-  if (judgeModel) modelSet.add(judgeModel);
-
+function aggregateEvalResultFiles(env, usage, modelSet) {
   let totalCostUsd = 0;
   let totalDurationMs = 0;
   let totalTurns = null;
@@ -382,17 +366,54 @@ export function buildEvalTelemetryRecord(env, now = new Date()) {
     totalDurationMs += summary.durationMs;
     if (summary.turns !== null) totalTurns = (totalTurns ?? 0) + summary.turns;
     collectedMaxTurns.push(...summary.caseMaxTurns);
-    if (summary.stopReason && (!detectedStopReason || summary.stopReason !== "end_turn")) {
-      detectedStopReason = summary.stopReason;
-    }
+    detectedStopReason = pickStopReason(detectedStopReason, summary.stopReason);
   }
+  return { totalCostUsd, totalDurationMs, totalTurns, collectedMaxTurns, detectedStopReason };
+}
 
+function optionalTelemetryFields(env, { totalTurns, collectedMaxTurns, detectedStopReason }) {
   const failureClass = sanitizeClosedToken(env.FAILURE_CLASS);
   const maxTurns = parseOptionalInt(env.MAX_TURNS) ?? resolveMaxTurns(collectedMaxTurns);
   const handoff = parseOptionalBool(env.HANDOFF);
   const handoffReason = sanitizeClosedToken(env.HANDOFF_REASON);
   const fallbackReason = sanitizeClosedToken(env.FALLBACK_REASON);
   const stopReason = sanitizeClosedToken(env.STOP_REASON) || detectedStopReason;
+  return {
+    ...(failureClass ? { failureClass } : {}),
+    ...(handoff !== null ? { handoff } : {}),
+    ...(handoffReason ? { handoffReason } : {}),
+    ...(fallbackReason ? { fallbackReason } : {}),
+    ...(stopReason ? { stopReason } : {}),
+    ...(totalTurns !== null ? { turns: totalTurns } : {}),
+    ...(maxTurns !== null ? { maxTurns } : {}),
+  };
+}
+
+function parseTelemetryIdentity(env) {
+  const mode = (env.MODE ?? "suite").trim() || "suite";
+  const leg = (env.LEG ?? "key").trim() === "subscription" ? "subscription" : "key";
+  const pass = (env.PASS ?? "").trim();
+  const lane = (env.LANE ?? "").trim() || "plugin-eval";
+  const legId = `${pass || mode}-${leg}`;
+  const safeRunId = positiveIntOr(env.RUN_ID, 1);
+  const safeRunAttempt = positiveIntOr(env.RUN_ATTEMPT, 1);
+  const jobId = (env.JOB_ID ?? "run-eval").trim() || "run-eval";
+  const secretName = leg === "key" ? "EVALS_CLAUDE_API_KEY" : "EVALS_CLAUDE_CODE_OAUTH_TOKEN";
+  const credentialKind = leg === "key" ? "api-key" : "oauth-token";
+  const traceId = sha256Hex(`lane-outcome:${safeRunId}:${safeRunAttempt}`, 32);
+  const spanId = sha256Hex(`${traceId}:${jobId}:${lane}:${legId}:${secretName}`, 16);
+  return { lane, legId, safeRunId, safeRunAttempt, secretName, credentialKind, traceId, spanId };
+}
+
+export function buildEvalTelemetryRecord(env, now = new Date()) {
+  const { lane, legId, safeRunId, safeRunAttempt, secretName, credentialKind, traceId, spanId } = parseTelemetryIdentity(env);
+  const usage = { input: 0, output: 0, cacheRead: 0, cacheCreation: 0 };
+  const modelSet = new Set();
+  addTrimmedModel(modelSet, (env.MODEL ?? "").trim() || (env.EVAL_MODEL ?? "").trim());
+  addTrimmedModel(modelSet, env.EVAL_JUDGE_MODEL);
+
+  const totals = aggregateEvalResultFiles(env, usage, modelSet);
+  const optional = optionalTelemetryFields(env, totals);
   const repository = (env.REPOSITORY ?? "").trim();
 
   return {
@@ -403,21 +424,15 @@ export function buildEvalTelemetryRecord(env, now = new Date()) {
     stage: "evals",
     legId,
     outcome: normalizeOutcome(env.OUTCOME),
-    ...(failureClass ? { failureClass } : {}),
-    ...(handoff !== null ? { handoff } : {}),
-    ...(handoffReason ? { handoffReason } : {}),
-    ...(fallbackReason ? { fallbackReason } : {}),
-    ...(stopReason ? { stopReason } : {}),
+    ...optional,
     traceId,
     spanId,
     runId: safeRunId,
     runAttempt: safeRunAttempt,
-    durationMs: Math.round(totalDurationMs),
-    ...(totalTurns !== null ? { turns: totalTurns } : {}),
-    ...(maxTurns !== null ? { maxTurns } : {}),
+    durationMs: Math.round(totals.totalDurationMs),
     models: [...modelSet].slice(0, 8),
     usage,
-    costUsd: Number(totalCostUsd.toFixed(6)),
+    costUsd: Number(totals.totalCostUsd.toFixed(6)),
     credential: {
       role: "EVALS",
       kind: credentialKind,

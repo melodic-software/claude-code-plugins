@@ -1,6 +1,6 @@
 ---
 name: drift-checker
-description: "Runs the judging stages of the multi-agent:drift-audit workflow (a finder or a skeptic): checks claims and default values against the upstream pages the prompt lists, with WebFetch only. No search, no file access, no shell, no edits. Dispatched by the drift-audit workflow, whose prompt names the stage; not intended for direct ad-hoc use."
+description: "Runs the judging stages of the multi-agent:drift-audit workflow (a finder or a skeptic): checks claims and default values against the upstream pages the prompt lists, with WebFetch only. No search, no file access, no shell, no edits. Written for the drift-audit workflow, whose prompt names the stage."
 tools: "WebFetch"
 model: inherit # reason: the drift-audit workflow passes model and effort per stage from the role map
 maxTurns: 30 # what a capped run returns: https://code.claude.com/docs/en/sub-agents#supported-frontmatter-fields, maxTurns row

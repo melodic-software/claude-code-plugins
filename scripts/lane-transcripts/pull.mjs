@@ -101,6 +101,7 @@ export const NO_TRANSCRIPT_REUSABLES = [
   "maintenance-delete-stale-branches.yml",
   "maintenance-file-dead-links.yml",
   "maintenance-file-recurring-issues.yml",
+  "maintenance-scan-codeql.yml",
   "merge-pull-request.yml",
   "post-merge-detect-silent-revert.yml",
   "pr-audit-workflows.yml",
@@ -553,44 +554,60 @@ function allPages(deps, kind, url, key) {
  * reader loads here, not at the top of this file, so `pull` still runs from an
  * export that holds only the files it needs.
  */
+function recordMatchesRunAttempt(record, runId, runAttempt, traceId) {
+  const namesAttempt = record.runId !== undefined && record.runAttempt !== undefined;
+  if ((record.runId ?? runId) !== runId) return false;
+  if ((record.runAttempt ?? runAttempt) !== runAttempt) return false;
+  return namesAttempt || (record.traceId ?? traceId) === traceId;
+}
+
+function collectJobOutcomeRows({ run, job, traceId, annotations, readRecord, tally }) {
+  const rows = [];
+  for (const annotation of annotations) {
+    const record = readRecord(annotation?.message);
+    if (!record) continue;
+    if (!recordMatchesRunAttempt(record, run.id, job.run_attempt, traceId)) {
+      tally.mismatched++;
+      continue;
+    }
+    rows.push({
+      run_id: run.id,
+      run_attempt: job.run_attempt,
+      trace_id: traceId,
+      check_run_id: job.id,
+      job_name: typeof job.name === "string" ? job.name : null,
+      lane: laneOf(run.path),
+      workflow: typeof run.name === "string" ? run.name : null,
+      created_at: job.completed_at,
+      date: job.completed_at.slice(0, 10),
+      record,
+    });
+  }
+  return rows;
+}
+
+function shouldInspectOutcomeJob(job, known, tally) {
+  if (known.has(job.id)) {
+    tally.known_jobs++;
+    return false;
+  }
+  if (job.conclusion === "skipped" || !job.completed_at || !Number.isSafeInteger(job.run_attempt)) return false;
+  if (Array.isArray(job.steps) && !job.steps.some(ranLaneStep)) {
+    tally.laneless_jobs++;
+    return false;
+  }
+  return true;
+}
+
 function copyRunOutcomes({ sink, repo, deps, run, known, tally }) {
   const { readRecord } = createRequire(import.meta.url)("../../.github/scripts/lib/lane-outcome.mjs");
   const jobs = allPages(deps, "jobs-read", `repos/${repo}/actions/runs/${run.id}/jobs?filter=all`, "jobs");
   for (const job of jobs) {
-    if (known.has(job.id)) {
-      tally.known_jobs++;
-      continue;
-    }
-    if (job.conclusion === "skipped" || !job.completed_at || !Number.isSafeInteger(job.run_attempt)) continue;
-    if (Array.isArray(job.steps) && !job.steps.some(ranLaneStep)) {
-      tally.laneless_jobs++;
-      continue;
-    }
+    if (!shouldInspectOutcomeJob(job, known, tally)) continue;
     const traceId = traceIdOf(run.id, job.run_attempt);
     const annotations = allPages(deps, "annotations-read", `repos/${repo}/check-runs/${job.id}/annotations`, null);
     tally.jobs++;
-    const rows = [];
-    for (const annotation of annotations) {
-      const record = readRecord(annotation?.message);
-      if (!record) continue;
-      const namesAttempt = record.runId !== undefined && record.runAttempt !== undefined;
-      if ((record.runId ?? run.id) !== run.id || (record.runAttempt ?? job.run_attempt) !== job.run_attempt || (!namesAttempt && (record.traceId ?? traceId) !== traceId)) {
-        tally.mismatched++;
-        continue;
-      }
-      rows.push({
-        run_id: run.id,
-        run_attempt: job.run_attempt,
-        trace_id: traceId,
-        check_run_id: job.id,
-        job_name: typeof job.name === "string" ? job.name : null,
-        lane: laneOf(run.path),
-        workflow: typeof run.name === "string" ? run.name : null,
-        created_at: job.completed_at,
-        date: job.completed_at.slice(0, 10),
-        record,
-      });
-    }
+    const rows = collectJobOutcomeRows({ run, job, traceId, annotations, readRecord, tally });
     for (const row of rows) {
       appendOutcome(sink, { ...row, job_records: rows.length });
       known.add(job.id);
@@ -646,12 +663,7 @@ export function pullOutcomes({ sink, repo, deps, log }) {
  * progress; the listing goes on past a failed run. A drained backlog's cursor
  * joins the recent read's front.
  */
-function pullOutcomesWithin({ sink, repo, deps, log }) {
-  const now = deps.now();
-  const settled = now - OVERLAP;
-  ensureDir(sink);
-  const state = readState(sink);
-  const own = state.outcomes ?? {};
+function initOutcomeWindows(own, now, settled) {
   const last = Date.parse(own.last_success_at ?? "");
   const resume = Date.parse(own.resume_cutoff_at ?? "");
   const start = Number.isNaN(resume) ? (Number.isNaN(last) ? now - OUTCOME_FIRST_DAYS * DAY : last - OVERLAP) : resume;
@@ -659,60 +671,79 @@ function pullOutcomesWithin({ sink, repo, deps, log }) {
   const cursors = Object.fromEntries(LANE_WORKFLOWS.map((workflow) => [workflow, Date.parse(own.cursors?.[workflow] ?? "") || start]));
   const recentStart = Number.isNaN(lastPass) ? settled : Math.min(lastPass, settled);
   const recent = Object.fromEntries(LANE_WORKFLOWS.map((workflow) => [workflow, Math.max(cursors[workflow], recentStart)]));
-  const backlogEnd = { ...recent };
+  return { cursors, recent, backlogEnd: { ...recent } };
+}
+
+function processOutcomeRun({ sink, repo, deps, run, known, read, tally, failedKinds }) {
+  if (!run.id || run.head_repository?.id !== run.repository?.id) {
+    tally.fork++;
+    return true;
+  }
+  if (run.conclusion === "skipped" && run.run_attempt === 1) {
+    tally.skipped_runs++;
+    return true;
+  }
+  const key = `${run.id}:${run.run_attempt}`;
+  if (key in read) {
+    tally.read_runs++;
+    return true;
+  }
+  tally.runs++;
+  try {
+    copyRunOutcomes({ sink, repo, deps, run, known, tally });
+    read[key] = run.created_at;
+    return true;
+  } catch (error) {
+    if (!(error instanceof FetchFailed)) throw error;
+    tally.fetch_failed++;
+    failedKinds.add(error.message);
+    return false;
+  }
+}
+
+function readOutcomeFronts({ fronts, end, deps, repo, settled, sink, known, read, tally, failedKinds }) {
+  const listed = { ...fronts };
+  const failedAt = {};
+  const done = new Set();
+  for (let open = LANE_WORKFLOWS; open.length > 0; open = LANE_WORKFLOWS.filter((w) => !done.has(w))) {
+    const workflow = open.reduce((oldest, w) => (listed[w] < listed[oldest] ? w : oldest));
+    const until = end(workflow);
+    if (listed[workflow] >= until) {
+      done.add(workflow);
+      continue;
+    }
+    const { to, runs } = runWindow(deps, repo, workflow, listed[workflow], until);
+    const held = () => failedAt[workflow] ?? Number.POSITIVE_INFINITY;
+    for (const run of runs) {
+      const createdAt = Date.parse(run.created_at);
+      fronts[workflow] = Math.min(held(), settled, createdAt);
+      if (!processOutcomeRun({ sink, repo, deps, run, known, read, tally, failedKinds })) {
+        failedAt[workflow] = Math.min(held(), createdAt);
+      }
+    }
+    listed[workflow] = to;
+    fronts[workflow] = Math.min(held(), settled, to);
+    if (to >= Math.min(until, settled)) done.add(workflow);
+  }
+}
+
+function pullOutcomesWithin({ sink, repo, deps, log }) {
+  const now = deps.now();
+  const settled = now - OVERLAP;
+  ensureDir(sink);
+  const state = readState(sink);
+  const own = state.outcomes ?? {};
+  const { cursors, recent, backlogEnd } = initOutcomeWindows(own, now, settled);
   const known = new Set(heldOutcomes(sink).map((o) => o.check_run_id));
   const read = { ...own.read_runs };
   const tally = { runs: 0, read_runs: 0, fork: 0, skipped_runs: 0, jobs: 0, laneless_jobs: 0, known_jobs: 0, records: 0, mismatched: 0, fetch_failed: 0 };
   const failedKinds = new Set();
   let exhausted = false;
   writeState(sink, { ...state, outcomes: { ...own, last_attempt_at: new Date(now).toISOString() } });
-  const readUpTo = (fronts, end) => {
-    const listed = { ...fronts };
-    const failedAt = {};
-    const done = new Set();
-    for (let open = LANE_WORKFLOWS; open.length > 0; open = LANE_WORKFLOWS.filter((w) => !done.has(w))) {
-      const workflow = open.reduce((oldest, w) => (listed[w] < listed[oldest] ? w : oldest));
-      const until = end(workflow);
-      if (listed[workflow] >= until) {
-        done.add(workflow);
-        continue;
-      }
-      const { to, runs } = runWindow(deps, repo, workflow, listed[workflow], until);
-      const held = () => failedAt[workflow] ?? Number.POSITIVE_INFINITY;
-      for (const run of runs) {
-        fronts[workflow] = Math.min(held(), settled, Date.parse(run.created_at));
-        if (!run.id || run.head_repository?.id !== run.repository?.id) {
-          tally.fork++;
-          continue;
-        }
-        if (run.conclusion === "skipped" && run.run_attempt === 1) {
-          tally.skipped_runs++;
-          continue;
-        }
-        const key = `${run.id}:${run.run_attempt}`;
-        if (key in read) {
-          tally.read_runs++;
-          continue;
-        }
-        tally.runs++;
-        try {
-          copyRunOutcomes({ sink, repo, deps, run, known, tally });
-          read[key] = run.created_at;
-        } catch (error) {
-          if (!(error instanceof FetchFailed)) throw error;
-          tally.fetch_failed++;
-          failedKinds.add(error.message);
-          failedAt[workflow] = Math.min(held(), Date.parse(run.created_at));
-        }
-      }
-      listed[workflow] = to;
-      fronts[workflow] = Math.min(held(), settled, to);
-      if (to >= Math.min(until, settled)) done.add(workflow);
-    }
-  };
+  const shared = { deps, repo, settled, sink, known, read, tally, failedKinds };
   try {
-    readUpTo(recent, () => now);
-    readUpTo(cursors, (workflow) => backlogEnd[workflow]);
+    readOutcomeFronts({ ...shared, fronts: recent, end: () => now });
+    readOutcomeFronts({ ...shared, fronts: cursors, end: (workflow) => backlogEnd[workflow] });
   } catch (error) {
     if (!(error instanceof BudgetSpent)) throw error;
     exhausted = true;
@@ -792,6 +823,64 @@ const outcomesAlert = (s) =>
 /** A kind, never a value: a failed listing call names its exit status only. */
 const failureKind = (error, listing) => (error instanceof PullError ? error.message : error?.status !== undefined ? `${listing}: gh exited ${error.status}` : error?.name ?? "error");
 
+function runQueryCommand(sink, flags, io) {
+  try {
+    for (const row of query(readRows(sink), flags)) io.out(`${JSON.stringify({ ...row, transcript: row.transcript && path.join(sink, row.transcript) })}\n`);
+    return 0;
+  } catch (error) {
+    io.err(`${error.message}\n`);
+    return 2;
+  }
+}
+
+function runPullOutcomesCommand(sink, flags, deps, io) {
+  try {
+    pullOutcomes({ sink, repo: flags.repo ?? REPO, deps, log: (s) => io.out(`${s}\n`) });
+    return 0;
+  } catch (error) {
+    const kind = failureKind(error, "run-list");
+    try {
+      const state = readState(sink);
+      writeState(sink, { ...state, outcomes: { ...state.outcomes, last_error: kind } });
+    } catch {}
+    io.err(`pull-outcomes failed: ${kind}\n`);
+    return 1;
+  }
+}
+
+function runPullCommand({ sink, flags, keyText, deps, io, alertIfStale }) {
+  let recipient;
+  try {
+    recipient = parsePrivateKey(keyText);
+  } catch (error) {
+    io.err(`${error instanceof OpenError ? error.message : "no-key"}; set LANE_TRANSCRIPT_PRIVATE_KEY through vault-exec\n`);
+    return 1;
+  }
+  if (flags.run) {
+    try {
+      return pullRun({ sink, repo: flags.repo ?? REPO, recipient, deps, log: (s) => io.out(`${s}\n`), runId: flags.run }).fetch_failed > 0 ? 1 : 0;
+    } catch (error) {
+      io.err(`pull failed: ${failureKind(error, "run-artifact-list")}\n`);
+      return 1;
+    }
+  }
+  try {
+    pull({ sink, repo: flags.repo ?? REPO, recipient, deps, log: (s) => io.out(`${s}\n`) });
+    const after = status(sink, deps.now());
+    alertIfStale(after);
+    return after.pull_stale ? 1 : 0;
+  } catch (error) {
+    const kind = failureKind(error, "artifact-list");
+    try {
+      writeState(sink, { ...readState(sink), last_error: kind });
+    } catch {
+    }
+    io.err(`pull failed: ${kind}\n`);
+    alertIfStale(status(sink, deps.now()));
+    return 1;
+  }
+}
+
 export function main(argv = process.argv.slice(2), env = process.env, deps = undefined, io = { out: (s) => process.stdout.write(s), err: (s) => process.stderr.write(s) }) {
   let parsed;
   let sink;
@@ -816,15 +905,7 @@ export function main(argv = process.argv.slice(2), env = process.env, deps = und
     io.out(`${JSON.stringify(s)}\n`);
     return alertIfStale(s);
   }
-  if (command === "query") {
-    try {
-      for (const row of query(readRows(sink), flags)) io.out(`${JSON.stringify({ ...row, transcript: row.transcript && path.join(sink, row.transcript) })}\n`);
-      return 0;
-    } catch (error) {
-      io.err(`${error.message}\n`);
-      return 2;
-    }
-  }
+  if (command === "query") return runQueryCommand(sink, flags, io);
   if (command === "prune") {
     io.out(`${JSON.stringify(prune(sink, d.now()))}\n`);
     return 0;
@@ -833,50 +914,8 @@ export function main(argv = process.argv.slice(2), env = process.env, deps = und
     io.out(`${JSON.stringify(backfill(sink))}\n`);
     return 0;
   }
-  if (command === "pull-outcomes") {
-    try {
-      pullOutcomes({ sink, repo: flags.repo ?? REPO, deps: d, log: (s) => io.out(`${s}\n`) });
-      return 0;
-    } catch (error) {
-      const kind = failureKind(error, "run-list");
-      try {
-        const state = readState(sink);
-        writeState(sink, { ...state, outcomes: { ...state.outcomes, last_error: kind } });
-      } catch {}
-      io.err(`pull-outcomes failed: ${kind}\n`);
-      return 1;
-    }
-  }
-  let recipient;
-  try {
-    recipient = parsePrivateKey(keyText);
-  } catch (error) {
-    io.err(`${error instanceof OpenError ? error.message : "no-key"}; set LANE_TRANSCRIPT_PRIVATE_KEY through vault-exec\n`);
-    return 1;
-  }
-  if (flags.run) {
-    try {
-      return pullRun({ sink, repo: flags.repo ?? REPO, recipient, deps: d, log: (s) => io.out(`${s}\n`), runId: flags.run }).fetch_failed > 0 ? 1 : 0;
-    } catch (error) {
-      io.err(`pull failed: ${failureKind(error, "run-artifact-list")}\n`);
-      return 1;
-    }
-  }
-  try {
-    pull({ sink, repo: flags.repo ?? REPO, recipient, deps: d, log: (s) => io.out(`${s}\n`) });
-    const after = status(sink, d.now());
-    alertIfStale(after);
-    return after.pull_stale ? 1 : 0;
-  } catch (error) {
-    const kind = failureKind(error, "artifact-list");
-    try {
-      writeState(sink, { ...readState(sink), last_error: kind });
-    } catch {
-    }
-    io.err(`pull failed: ${kind}\n`);
-    alertIfStale(status(sink, d.now()));
-    return 1;
-  }
+  if (command === "pull-outcomes") return runPullOutcomesCommand(sink, flags, d, io);
+  return runPullCommand({ sink, flags, keyText, deps: d, io, alertIfStale });
 }
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) process.exitCode = main();

@@ -51,46 +51,56 @@ function world({ merges, head = { attempts: [[failedJob(1, "Test Node")], [faile
     }
   });
   let polls = 0;
+  const runSummary = (id) => {
+    const run = runs[id];
+    polls += 1;
+    return startAttempt && polls === 1 ? { ...run, run_attempt: startAttempt, status: "completed" } : run;
+  };
+  const attemptConclusion = (id) =>
+    runs[id].attempts.length > 1 || runs[id].conclusion === "failure" ? "failure" : runs[id].conclusion;
+  const runRoutes = [
+    [/^\/repos\/[^/]+\/[^/]+\/actions\/runs\/(\d+)$/, (m) => runSummary(m[1])],
+    [/\/actions\/runs\/(\d+)\/attempts\/(\d+)\/jobs/, (m) => ({ jobs: runs[m[1]].attempts[m[2] - 1] })],
+    [/\/actions\/runs\/(\d+)\/attempts\/(\d+)$/, (m) => ({ conclusion: attemptConclusion(m[1]) })],
+    [/\/check-runs\/\d+\/annotations/, () => []],
+    [/\/actions\/workflows\/77\/runs/, () => ({ workflow_runs: listed })],
+  ];
+  const getRunRoute = (path) => {
+    for (const [pattern, handler] of runRoutes) {
+      const m = pattern.exec(path);
+      if (m) return handler(m);
+    }
+    return undefined;
+  };
+  const compareResponse = () => {
+    let parent = BASE;
+    return {
+      commits: merges.map((x) => {
+        const commit = { sha: x.sha, parents: [{ sha: parent }], commit: { message: x.message ?? `fix: change (#${x.number})`, committer: { date: "2026-10-20T09:00:00Z" } } };
+        parent = x.sha;
+        return commit;
+      }),
+    };
+  };
+  const getIssueRoute = (path) => {
+    let m = /\/issues\/(\d+)\/timeline/.exec(path);
+    if (m) return [{ event: "added_to_merge_queue", actor: { login: merges.find((x) => String(x.number) === m[1]).by } }];
+    if ((m = /\/pulls\/(\d+)$/.exec(path))) return { number: Number(m[1]), labels: [], merged_at: "2026-10-20T09:00:00Z" };
+    if (path.includes("labels=auto-revert")) return autoReverts;
+    if ((m = /\/issues\/(\d+)\/comments/.exec(path))) return Array.isArray(comments) ? comments : (comments[m[1]] ?? []);
+    if (path.includes("/issues?state=all&creator=")) return issues;
+    return undefined;
+  };
   const call = async (method, path, body) => {
     if (method !== "GET") {
       writes.push({ method, path, body });
       return { number: 900 };
     }
-    let m;
-    if ((m = /^\/repos\/[^/]+\/[^/]+\/actions\/runs\/(\d+)$/.exec(path))) {
-      const run = runs[m[1]];
-      polls += 1;
-      if (startAttempt && polls === 1) return { ...run, run_attempt: startAttempt, status: "completed" };
-      return run;
-    }
-    if ((m = /\/actions\/runs\/(\d+)\/attempts\/(\d+)\/jobs/.exec(path))) {
-      return { jobs: runs[m[1]].attempts[m[2] - 1] };
-    }
-    if ((m = /\/actions\/runs\/(\d+)\/attempts\/(\d+)$/.exec(path))) {
-      return { conclusion: runs[m[1]].attempts.length > 1 || runs[m[1]].conclusion === "failure" ? "failure" : runs[m[1]].conclusion };
-    }
-    if (/\/check-runs\/\d+\/annotations/.test(path)) return [];
-    if (/\/actions\/workflows\/77\/runs/.test(path)) return { workflow_runs: listed };
-    if (path.includes(`/compare/${BASE}...${HEAD}`)) {
-      let parent = BASE;
-      return {
-        commits: merges.map((x) => {
-          const commit = { sha: x.sha, parents: [{ sha: parent }], commit: { message: x.message ?? `fix: change (#${x.number})`, committer: { date: "2026-10-20T09:00:00Z" } } };
-          parent = x.sha;
-          return commit;
-        }),
-      };
-    }
-    if ((m = /\/issues\/(\d+)\/timeline/.exec(path))) {
-      const merge = merges.find((x) => String(x.number) === m[1]);
-      return [{ event: "added_to_merge_queue", actor: { login: merge.by } }];
-    }
-    if ((m = /\/pulls\/(\d+)$/.exec(path))) {
-      return { number: Number(m[1]), labels: [], merged_at: "2026-10-20T09:00:00Z" };
-    }
-    if (path.includes("labels=auto-revert")) return autoReverts;
-    if ((m = /\/issues\/(\d+)\/comments/.exec(path))) return Array.isArray(comments) ? comments : (comments[m[1]] ?? []);
-    if (path.includes("/issues?state=all&creator=")) return issues;
+    const runHit = getRunRoute(path);
+    if (runHit !== undefined) return runHit;
+    if (path.includes(`/compare/${BASE}...${HEAD}`)) return compareResponse();
+    const issueHit = getIssueRoute(path);
+    if (issueHit !== undefined) return issueHit;
     throw new Error(`unexpected GET ${path}`);
   };
   return { call, writes };

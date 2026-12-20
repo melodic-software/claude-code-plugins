@@ -1,24 +1,46 @@
+// test-scope: .github/scripts/plugin-eval/eval-handoff.mjs .github/scripts/plugin-eval/fixtures/captured-results.json plugins/session-flow/skills/running-retro/scripts/fixtures/claude-p-result.json plugins/source-control/scripts/fixtures/worktree-review-lane/judge-result-release.json plugins/evals/skills/plugin-eval/scripts/fixtures/run-validity/traces/IF6xuu.jsonl
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { copyFileSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
-import { tempDir } from "../lib/github-test-helpers.mjs";
+import { fileURLToPath } from "node:url";
+import { REPO_ROOT_URL, tempDir } from "../lib/github-test-helpers.mjs";
 import { contractAtPin } from "../lib/ci-workflows-at-pin.mjs";
 import { selectPin } from "../lib/model-credential.mjs";
+import { validRecord } from "../lib/lane-outcome.mjs";
 import {
   LOCAL_CLASSIFIER,
+  collectResultUsage,
   erroredTraces,
+  extractMessagesUsage,
   handoffReason as rawHandoffReason,
   isCreditStop,
   judgeLeg,
   judgeLegStreams,
   linesToMessages,
+  toResultUsage,
   withPartials,
 } from "./eval-handoff.mjs";
 
 const handoffReason = (leg, ...rest) => rawHandoffReason({ leg }, ...rest);
 const jsonl = (messages) => messages.map((m) => JSON.stringify(m)).join("\n");
+const CAPTURED_RESULTS = JSON.parse(readFileSync(new URL("./fixtures/captured-results.json", import.meta.url), "utf8"));
+const CAPTURED_CLAUDE_RESULT = JSON.parse(
+  readFileSync(
+    new URL("plugins/session-flow/skills/running-retro/scripts/fixtures/claude-p-result.json", REPO_ROOT_URL),
+    "utf8",
+  ),
+);
+const CAPTURED_JUDGE_RESULT = JSON.parse(
+  readFileSync(
+    new URL("plugins/source-control/scripts/fixtures/worktree-review-lane/judge-result-release.json", REPO_ROOT_URL),
+    "utf8",
+  ),
+);
+const CAPTURED_EVAL_TRACE = fileURLToPath(
+  new URL("plugins/evals/skills/plugin-eval/scripts/fixtures/run-validity/traces/IF6xuu.jsonl", REPO_ROOT_URL),
+);
 
 const SPEND_LIMIT_TEXT = "API Error: 400 You have reached your specified workspace API usage limits. You will regain access on 2026-11-01 at 00:00 UTC.";
 const SPEND_LIMIT = [
@@ -178,10 +200,198 @@ test("the CLI reads the probe and the errored runs, and writes the leg's duratio
   assert.equal(sub.status, 0, sub.stderr);
   assert.equal(sub.stdout, "handoff=true\nhandoff-reason=limit-stop\nlane-class=rate-limit\noutcome=failure\n");
   assert.deepEqual(JSON.parse(readFileSync(join(dir, "leg.json"), "utf8")), [
-    { type: "result", subtype: "error_during_execution", is_error: true, duration_ms: 10000, total_cost_usd: 0.75 },
+    {
+      type: "result",
+      subtype: "error_during_execution",
+      is_error: true,
+      duration_ms: 10000,
+      total_cost_usd: 0.75,
+      usage: { input_tokens: 0, output_tokens: 0 },
+    },
   ]);
   assert.equal(run("fallback").stdout, "handoff=false\nhandoff-reason=\nlane-class=rate-limit\noutcome=failure\n");
   assert.equal(run("nope").status, 2);
+});
+
+test("extractMessagesUsage and collectResultUsage validate non-negative safe integers only and drop text fields", () => {
+  assert.deepEqual(
+    extractMessagesUsage([
+      {
+        type: "result",
+        result: "PRIVATE_PROMPT_SECRET",
+        usage: {
+          input_tokens: 120,
+          output_tokens: 45,
+          cache_read_input_tokens: 300,
+          cache_creation_input_tokens: 80,
+          prompt: "LEAK_PROMPT",
+          note: "LEAK_NOTE",
+        },
+      },
+    ]),
+    { input: 120, output: 45, cacheRead: 300, cacheCreation: 80 },
+  );
+  assert.deepEqual(
+    extractMessagesUsage([
+      {
+        type: "result",
+        usage: {
+          input_tokens: 12.5,
+          output_tokens: -1,
+          cache_read_input_tokens: "300",
+          cache_creation_input_tokens: null,
+        },
+      },
+    ]),
+    null,
+    "floats, negative numbers, strings and nulls are rejected",
+  );
+  assert.deepEqual(
+    extractMessagesUsage([
+      {
+        type: "assistant",
+        message: {
+          content: [{ type: "text", text: "ASSISTANT_TEXT_SECRET" }],
+          usage: { input_tokens: 10, output_tokens: 5 },
+        },
+      },
+      {
+        type: "assistant",
+        message: {
+          content: [{ type: "text", text: "MORE_SECRET" }],
+          usage: { input_tokens: 20, output_tokens: 7, cache_read_input_tokens: 9 },
+        },
+      },
+    ]),
+    { input: 30, output: 12, cacheRead: 9 },
+  );
+  assert.deepEqual(
+    toResultUsage({ input: 10, output: 5, cacheRead: 1.5, cacheCreation: -3, extra: "SECRET" }),
+    { input_tokens: 10, output_tokens: 5 },
+  );
+  assert.equal(collectResultUsage(null, "/tmp"), null);
+});
+
+test("LEG_RESULT aggregates count-only integer usage from captured eval results, traces, and probe without leaking text", () => {
+  const dir = tempDir("eval-handoff-usage-");
+  mkdirSync(join(dir, "t"));
+  writeFileSync(join(dir, "probe.jsonl"), `${JSON.stringify(CAPTURED_CLAUDE_RESULT)}\n`);
+
+  const multiModelResult = structuredClone(CAPTURED_CLAUDE_RESULT);
+  multiModelResult.modelUsage = {
+    ...CAPTURED_CLAUDE_RESULT.modelUsage,
+    ...CAPTURED_JUDGE_RESULT.modelUsage,
+  };
+  writeFileSync(join(dir, "t/multi-model.jsonl"), `${JSON.stringify(multiModelResult)}\n`);
+  copyFileSync(CAPTURED_EVAL_TRACE, join(dir, "t/IF6xuu.jsonl"));
+  writeFileSync(join(dir, "t/judge-shape.jsonl"), `${JSON.stringify(CAPTURED_JUDGE_RESULT)}\n`);
+
+  const captured = structuredClone(CAPTURED_RESULTS);
+  captured.cases[0].arms.with = captured.cases[0].arms.with.slice(0, 2);
+  captured.cases[0].arms.with[0].tracePath = "t/multi-model.jsonl";
+  captured.cases[0].arms.with[1].tracePath = "t/IF6xuu.jsonl";
+  captured.cases[0].arms.without = captured.cases[0].arms.without.slice(0, 1);
+  captured.cases[0].arms.without[0].tracePath = "t/judge-shape.jsonl";
+  writeFileSync(join(dir, "results.json"), JSON.stringify(captured));
+
+  const legFile = join(dir, "leg.json");
+  const r = spawnSync(process.execPath, [new URL("./eval-handoff.mjs", import.meta.url).pathname], {
+    encoding: "utf8",
+    env: {
+      LEG: "key",
+      RESULTS: join(dir, "results.json"),
+      PROBE: join(dir, "probe.jsonl"),
+      PROBE_EXIT: "0",
+      LEG_RESULT: legFile,
+    },
+  });
+  assert.equal(r.status, 0, r.stderr);
+  const raw = readFileSync(legFile, "utf8");
+  assert.ok(!raw.includes("abandoned-stale"), "result rationale must not leak into LEG_RESULT");
+  assert.ok(!raw.includes("worktree-include.sh"), "result evidence must not leak into LEG_RESULT");
+  assert.ok(!raw.includes("playbooks:skill-authoring"), "trace tool input must not leak into LEG_RESULT");
+  assert.ok(!raw.includes("Permission to use Bash"), "trace tool result must not leak into LEG_RESULT");
+
+  const [msg] = JSON.parse(raw);
+  assert.equal(msg.duration_ms, CAPTURED_RESULTS.durationSeconds * 1000);
+  assert.equal(msg.total_cost_usd, CAPTURED_RESULTS.costUsd);
+  assert.deepEqual(msg.usage, {
+    input_tokens: 2 + 2 + 2 + 2 + 2,
+    output_tokens: 4 + 4 + 676 + 17 + 676,
+    cache_read_input_tokens: 0 + 0 + 4544 + 6696 + 4544,
+    cache_creation_input_tokens: 98015 + 98015 + 2015 + 414 + 2015,
+  });
+  const laneRecord = validRecord({
+    v: 1,
+    lane: "plugin-eval",
+    outcome: "success",
+    credential: { secret: "EVALS_CLAUDE_API_KEY", kind: "api-key" },
+    durationMs: msg.duration_ms,
+    costUsd: msg.total_cost_usd,
+    usage: {
+      input: msg.usage.input_tokens,
+      output: msg.usage.output_tokens,
+      cacheRead: msg.usage.cache_read_input_tokens,
+      cacheCreation: msg.usage.cache_creation_input_tokens,
+    },
+  });
+  assert.notEqual(laneRecord, null, "count-only usage validates against ADR 0087 lane-outcome schema");
+});
+
+test("synthetic leak-filtering check strips prompt and arbitrary text from LEG_RESULT", () => {
+  const dir = tempDir("eval-handoff-leak-");
+  const secretA = "SECRET_PROMPT_ALPHA_98765";
+  const secretB = "SECRET_EXTRA_USAGE_BETA_54321";
+  writeFileSync(
+    join(dir, "probe.jsonl"),
+    jsonl([
+      {
+        type: "result",
+        subtype: "success",
+        is_error: false,
+        result: secretA,
+        usage: { input_tokens: 10, output_tokens: 2, extra: secretB },
+      },
+    ]),
+  );
+  writeFileSync(join(dir, "results.json"), JSON.stringify({ durationSeconds: 2, costUsd: 0.01, cases: [] }));
+  const legFile = join(dir, "leg.json");
+  const r = spawnSync(process.execPath, [new URL("./eval-handoff.mjs", import.meta.url).pathname], {
+    encoding: "utf8",
+    env: {
+      LEG: "key",
+      RESULTS: join(dir, "results.json"),
+      PROBE: join(dir, "probe.jsonl"),
+      PROBE_EXIT: "0",
+      LEG_RESULT: legFile,
+    },
+  });
+  assert.equal(r.status, 0, r.stderr);
+  const raw = readFileSync(legFile, "utf8");
+  assert.ok(!raw.includes(secretA), "probe result text must not leak into LEG_RESULT");
+  assert.ok(!raw.includes(secretB), "extra usage text must not leak into LEG_RESULT");
+  assert.deepEqual(JSON.parse(raw)[0].usage, { input_tokens: 10, output_tokens: 2 });
+});
+
+test("LEG_RESULT omits usage when no valid integer token counts exist", () => {
+  const dir = tempDir("eval-handoff-nousage-");
+  writeFileSync(join(dir, "probe.jsonl"), jsonl(CLEAN));
+  writeFileSync(join(dir, "results.json"), JSON.stringify({ durationSeconds: 2, costUsd: 0.01, cases: [] }));
+  const legFile = join(dir, "leg.json");
+  const r = spawnSync(process.execPath, [new URL("./eval-handoff.mjs", import.meta.url).pathname], {
+    encoding: "utf8",
+    env: {
+      LEG: "key",
+      RESULTS: join(dir, "results.json"),
+      PROBE: join(dir, "probe.jsonl"),
+      PROBE_EXIT: "0",
+      LEG_RESULT: legFile,
+    },
+  });
+  assert.equal(r.status, 0, r.stderr);
+  assert.deepEqual(JSON.parse(readFileSync(legFile, "utf8")), [
+    { type: "result", subtype: "success", is_error: false, duration_ms: 2000, total_cost_usd: 0.01 },
+  ]);
 });
 
 test("LOCAL_CLASSIFIER matches pinned ci-workflows run-claude-cli contract on SPEND_LIMIT, rejected(401/402/403), LIMITED, and CLEAN", async () => {

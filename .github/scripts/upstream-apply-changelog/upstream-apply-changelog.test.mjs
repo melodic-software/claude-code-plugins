@@ -19,6 +19,7 @@ import {
   alreadyProcessed,
   batchIssue,
   batchMarker,
+  boundBody,
   branchFor,
   brokenReports,
   changesHoldPath,
@@ -245,6 +246,22 @@ test("ci-mode.md states the key grammar the validator enforces, with a valid exa
   const example = /for example `(changelog:[^`]+)`/.exec(doc)?.[1] ?? "";
   const release = /^changelog:([0-9.]+)\.\./.exec(example)?.[1];
   assert.equal(validatePlan(plan({ range: `${release}..${release}`, branches: [], handoffs: [{ key: example, title: "t", body: "b" }] }), { release, baseSha: BASE }).handoffs[0].key, example, "the example key passes the validator");
+});
+
+test("KEY and boundBody reject bare-dot ranges and stay linear on repeated dots", () => {
+  assert.equal(KEY.test("changelog:1.2.3..1.2.4:native-drift:foo/bar"), true);
+  assert.equal(KEY.test("changelog:..."), false);
+  const start = performance.now();
+  assert.equal(KEY.test(`changelog:${".".repeat(5000)}:x`), false);
+  assert.equal(
+    boundBody({
+      key: "changelog:1.0.0..1.0.0:native-drift:a",
+      body: `Filed by /harness-ops:changelog apply (native drift, ${".".repeat(5000)}x)`,
+    }),
+    "",
+  );
+  const elapsed = performance.now() - start;
+  assert.ok(elapsed < 250, `expected < 250ms, took ${elapsed.toFixed(2)}ms`);
 });
 
 test("ci-mode.md keys native drift per item: its example passes, and two items on one surface keep distinct keys", () => {

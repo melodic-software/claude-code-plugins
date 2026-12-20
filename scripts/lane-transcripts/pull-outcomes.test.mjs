@@ -45,6 +45,21 @@ test("the run-listing fake answers each captured GitHub filtered listing as GitH
   }
 });
 
+function pageOneOnly(map, id, page) {
+  return page === "1" ? (map[id] ?? []) : [];
+}
+
+function outcomeGhResponse(url, { runs, jobs, annotations, failing }) {
+  let m = /actions\/workflows\/([^/]+)\/runs\?created=([^&]+)&status=completed&per_page=100&page=(\d+)$/.exec(url);
+  if (m) return listedPage(runs[m[1]] ?? [], m[2], Number(m[3]));
+  if (failing.some((id) => url.includes(`runs/${id}/`))) throw Object.assign(new Error("HTTP 502"), { status: 1 });
+  m = /actions\/runs\/(\d+)\/jobs\?filter=all&per_page=100&page=(\d+)$/.exec(url);
+  if (m) return { jobs: pageOneOnly(jobs, m[1], m[2]) };
+  m = /check-runs\/(\d+)\/annotations\?per_page=100&page=(\d+)$/.exec(url);
+  if (m) return pageOneOnly(annotations, m[1], m[2]);
+  throw Object.assign(new Error("unexpected gh call"), { status: 9 });
+}
+
 function outcomeDeps({ runs = {}, jobs = {}, annotations = {}, failing = [] } = {}) {
   const calls = [];
   return {
@@ -53,14 +68,7 @@ function outcomeDeps({ runs = {}, jobs = {}, annotations = {}, failing = [] } = 
     sleep: () => {},
     gh(args) {
       calls.push(args[1]);
-      let m = /actions\/workflows\/([^/]+)\/runs\?created=([^&]+)&status=completed&per_page=100&page=(\d+)$/.exec(args[1]);
-      if (m) return Buffer.from(JSON.stringify(listedPage(runs[m[1]] ?? [], m[2], Number(m[3]))));
-      if (failing.some((id) => args[1].includes(`runs/${id}/`))) throw Object.assign(new Error("HTTP 502"), { status: 1 });
-      m = /actions\/runs\/(\d+)\/jobs\?filter=all&per_page=100&page=(\d+)$/.exec(args[1]);
-      if (m) return Buffer.from(JSON.stringify({ jobs: m[2] === "1" ? (jobs[m[1]] ?? []) : [] }));
-      m = /check-runs\/(\d+)\/annotations\?per_page=100&page=(\d+)$/.exec(args[1]);
-      if (m) return Buffer.from(JSON.stringify(m[2] === "1" ? (annotations[m[1]] ?? []) : []));
-      throw Object.assign(new Error("unexpected gh call"), { status: 9 });
+      return Buffer.from(JSON.stringify(outcomeGhResponse(args[1], { runs, jobs, annotations, failing })));
     },
     unzip() {
       throw new Error("pull-outcomes opens no zip");

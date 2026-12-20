@@ -83,6 +83,55 @@ export function issueStatus(facts, config, trustedActors) {
   return issueStatusSetter(facts, config, trustedActors).state;
 }
 
+function resolveEventState({ newest, row, to, config, states, unmapped }) {
+  const option = newest ? String(row.option) : to;
+  const state = newest ? (Object.hasOwn(config.options, option) ? config.options[option] : undefined) : states.has(to) ? to : undefined;
+  if (state === undefined) throw unmapped(option);
+  return state;
+}
+
+function assertEventsAgreeWithRow(events, row, fieldId, config) {
+  const rest = row === undefined ? null : config.options[String(row.option)];
+  if (events.length === 0 || rest === undefined || (events.at(-1).to ?? null) === rest) return;
+  const left = events.at(-1).to === null ? "removed it" : `set \`${events.at(-1).to}\``;
+  const held = row === undefined ? "no value" : `option ${row.option}`;
+  throw new StatusDisagreement(`issue field ${fieldId} (Work status) holds ${held}, but its newest field event ${left}`);
+}
+
+function statusFromFieldEvents({ facts, config, trustedActors, fieldId, row, botSetter, unmapped }) {
+  const people = trustedSetters(trustedActors);
+  const states = new Set(Object.values(config.options));
+  const events = facts.fieldEvents.filter((event) => event?.field === String(fieldId));
+  assertEventsAgreeWithRow(events, row, fieldId, config);
+  for (let i = events.length - 1; i >= 0; i -= 1) {
+    const { actorId, removed, to } = events[i];
+    const person = people.has(actorId);
+    if (!person && !botSetter(actorId)) continue;
+    const newest = i === events.length - 1;
+    if (removed || (newest && row === undefined)) return { state: null, setter: actorId };
+    const state = resolveEventState({ newest, row, to, config, states, unmapped });
+    if (person || state !== PERSON_ONLY_STATE) return { state, setter: actorId };
+  }
+  if (facts.fieldEventsFull && row !== undefined) {
+    throw new Error(`issue field ${fieldId} (Work status) has no counted setter among its newest field events, and older ones were not read`);
+  }
+  return { state: null, setter: undefined };
+}
+
+function statusFromFieldSetters({ facts, config, trustedActors, fieldId, row, botSetter, unmapped }) {
+  const setter = facts.fieldSetters[String(fieldId)];
+  const named = facts.fieldNames?.[String(fieldId)];
+  if (typeof named === "string" && row !== undefined && config.options[String(row.option)] !== named) {
+    throw new StatusDisagreement(`issue field ${fieldId} (Work status) holds option ${row.option}, but its newest field event set \`${named}\``);
+  }
+  if (!botSetter(setter)) return { state: trustedOption(facts, config, trustedActors, unmapped), setter };
+  if (row === undefined) return { state: null, setter };
+  const option = String(row.option);
+  if (!Object.hasOwn(config.options, option)) throw unmapped(option);
+  const state = config.options[option];
+  return { state: state === PERSON_ONLY_STATE ? null : state, setter };
+}
+
 export function issueStatusSetter(facts, config, trustedActors) {
   const fieldId = config["field-id"];
   const unmapped = (option) =>
@@ -94,99 +143,27 @@ export function issueStatusSetter(facts, config, trustedActors) {
   const botSetter = (id) => bots.some((entry) => entry.id === id);
   const row = facts.fieldValues.find((value) => value.field === fieldId);
   if (Array.isArray(facts.fieldEvents)) {
-    const people = trustedSetters(trustedActors);
-    const states = new Set(Object.values(config.options));
-    const events = facts.fieldEvents.filter((event) => event?.field === String(fieldId));
-    const rest = row === undefined ? null : config.options[String(row.option)];
-    if (events.length > 0 && rest !== undefined && (events.at(-1).to ?? null) !== rest) {
-      const left = events.at(-1).to === null ? "removed it" : `set \`${events.at(-1).to}\``;
-      throw new StatusDisagreement(`issue field ${fieldId} (Work status) holds ${row === undefined ? "no value" : `option ${row.option}`}, but its newest field event ${left}`);
-    }
-    for (let i = events.length - 1; i >= 0; i -= 1) {
-      const { actorId, removed, to } = events[i];
-      const person = people.has(actorId);
-      if (!person && !botSetter(actorId)) {
-        continue;
-      }
-      const newest = i === events.length - 1;
-      if (removed || (newest && row === undefined)) {
-        return { state: null, setter: actorId };
-      }
-      const option = newest ? String(row.option) : to;
-      const state = newest ? (Object.hasOwn(config.options, option) ? config.options[option] : undefined) : states.has(to) ? to : undefined;
-      if (state === undefined) {
-        throw unmapped(option);
-      }
-      if (person || state !== PERSON_ONLY_STATE) {
-        return { state, setter: actorId };
-      }
-    }
-    if (facts.fieldEventsFull && row !== undefined) {
-      throw new Error(`issue field ${fieldId} (Work status) has no counted setter among its newest field events, and older ones were not read`);
-    }
-    return { state: null, setter: undefined };
+    return statusFromFieldEvents({ facts, config, trustedActors, fieldId, row, botSetter, unmapped });
   }
-  const setter = facts.fieldSetters[String(fieldId)];
-  const named = facts.fieldNames?.[String(fieldId)];
-  if (typeof named === "string" && row !== undefined && config.options[String(row.option)] !== named) {
-    throw new StatusDisagreement(`issue field ${fieldId} (Work status) holds option ${row.option}, but its newest field event set \`${named}\``);
-  }
-  if (!botSetter(setter)) {
-    return { state: trustedOption(facts, config, trustedActors, unmapped), setter };
-  }
-  if (row === undefined) {
-    return { state: null, setter };
-  }
-  const option = String(row.option);
-  if (!Object.hasOwn(config.options, option)) {
-    throw unmapped(option);
-  }
-  const state = config.options[option];
-  return { state: state === PERSON_ONLY_STATE ? null : state, setter };
+  return statusFromFieldSetters({ facts, config, trustedActors, fieldId, row, botSetter, unmapped });
 }
 
-export function checkStatus(config, dimensions) {
-  const reject = (message) => {
-    throw new Rejection("undefined-status", `models.issue-status${message}`);
-  };
-  const states = Object.values(config.options);
-  const twice = states.find((state, i) => states.indexOf(state) !== i);
-  if (twice !== undefined) {
-    reject(` maps two options to \`${twice}\``);
+function checkStatusLabels(labelsConfig, states, reject) {
+  if (labelsConfig === undefined) return;
+  for (const state of Object.keys(labelsConfig)) {
+    if (!states.includes(state)) reject(`.labels names \`${state}\`, which no option maps`);
   }
-  if (config.labels !== undefined) {
-    for (const state of Object.keys(config.labels)) {
-      if (!states.includes(state)) {
-        reject(`.labels names \`${state}\`, which no option maps`);
-      }
-    }
-    const missing = states.find((state) => !(config.labels[state]?.length > 0));
-    if (missing !== undefined) {
-      reject(`.labels gives \`${missing}\` no label`);
-    }
-    const labels = states.flatMap((state) => config.labels[state].map(fold));
-    const shared = labels.find((label, i) => labels.indexOf(label) !== i);
-    if (shared !== undefined) {
-      reject(`.labels lists \`${shared}\` twice`);
-    }
-  }
-  const { order } = config;
-  if (order.length !== states.length || states.some((state) => !order.includes(state))) {
-    reject(".order must list every mapped state once");
-  }
-  if (order.at(-1) !== FLOOR) {
-    reject(`.order must end on \`${FLOOR}\`, what an issue with no state label reads as`);
-  }
-  const dimensionFields = Object.values(dimensions?.fields ?? {}).map((field) => field["field-id"]);
-  if (dimensionFields.includes(config["field-id"])) {
-    reject(".field-id is a models.issue-dimensions field");
-  }
-  const setters = config["bot-setters"] ?? [];
+  const missing = states.find((state) => !(labelsConfig[state]?.length > 0));
+  if (missing !== undefined) reject(`.labels gives \`${missing}\` no label`);
+  const labels = states.flatMap((state) => labelsConfig[state].map(fold));
+  const shared = labels.find((label, i) => labels.indexOf(label) !== i);
+  if (shared !== undefined) reject(`.labels lists \`${shared}\` twice`);
+}
+
+function checkBotSetters(setters, reject) {
   const ids = setters.map((entry) => entry.id);
   const repeated = ids.find((id, i) => ids.indexOf(id) !== i);
-  if (repeated !== undefined) {
-    reject(`.bot-setters lists id ${repeated} twice`);
-  }
+  if (repeated !== undefined) reject(`.bot-setters lists id ${repeated} twice`);
   for (const { id, login } of setters) {
     if (login === ACTIONS_BOT.login || id === ACTIONS_BOT.id) {
       if (login !== ACTIONS_BOT.login || id !== ACTIONS_BOT.id) {
@@ -198,6 +175,26 @@ export function checkStatus(config, dimensions) {
       reject(`.bot-setters names ${login}, which is neither github-actions[bot] nor a melodic- bot other than the lanes App`);
     }
   }
+}
+
+export function checkStatus(config, dimensions) {
+  const reject = (message) => {
+    throw new Rejection("undefined-status", `models.issue-status${message}`);
+  };
+  const states = Object.values(config.options);
+  const twice = states.find((state, i) => states.indexOf(state) !== i);
+  if (twice !== undefined) reject(` maps two options to \`${twice}\``);
+  checkStatusLabels(config.labels, states, reject);
+  const { order } = config;
+  if (order.length !== states.length || states.some((state) => !order.includes(state))) {
+    reject(".order must list every mapped state once");
+  }
+  if (order.at(-1) !== FLOOR) {
+    reject(`.order must end on \`${FLOOR}\`, what an issue with no state label reads as`);
+  }
+  const dimensionFields = Object.values(dimensions?.fields ?? {}).map((field) => field["field-id"]);
+  if (dimensionFields.includes(config["field-id"])) reject(".field-id is a models.issue-dimensions field");
+  checkBotSetters(config["bot-setters"] ?? [], reject);
   const since = config["field-events-since"];
   if (since !== undefined && (typeof since !== "string" || Number.isNaN(Date.parse(since)) || new Date(since).toISOString().replace(".000Z", "Z") !== since)) {
     reject(`.field-events-since \`${since}\` is no ISO UTC time such as 2026-11-07T12:00:00Z`);

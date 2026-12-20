@@ -13,13 +13,21 @@ const failedHeadArtifact = (lane, sha) => `${lane}-failed-${sha}`;
 const dayOf = (ms) => Math.floor(ms / DAY_MS);
 const isCount = (value) => Number.isSafeInteger(value) && value >= 0;
 
-export function laneSettings(doc, lane) {
-  const section = doc?.lanes?.[lane];
-  if (section === null || typeof section !== "object" || Array.isArray(section)) throw new Error(`automation-lanes.json has no lanes.${lane} block`);
-  if (section.enabled !== undefined && typeof section.enabled !== "boolean") throw new Error(`lanes.${lane}.enabled must be a boolean`);
+function validateLaneSection(section, lane) {
+  if (section === null || typeof section !== "object" || Array.isArray(section)) {
+    throw new Error(`automation-lanes.json has no lanes.${lane} block`);
+  }
+  if (section.enabled !== undefined && typeof section.enabled !== "boolean") {
+    throw new Error(`lanes.${lane}.enabled must be a boolean`);
+  }
   if (section["every-days"] !== undefined && (!Number.isSafeInteger(section["every-days"]) || section["every-days"] < 1)) {
     throw new Error(`lanes.${lane}.every-days must be a positive integer`);
   }
+}
+
+export function laneSettings(doc, lane) {
+  const section = doc?.lanes?.[lane];
+  validateLaneSection(section, lane);
   const maxOpen = section["max-open"] ?? null;
   if (maxOpen !== null && (!isCount(maxOpen) || typeof section["open-label"] !== "string" || section["open-label"] === "")) {
     throw new Error(`lanes.${lane}.max-open needs a non-negative integer and an open-label to count`);

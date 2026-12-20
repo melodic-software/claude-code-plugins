@@ -53,6 +53,56 @@ export function recordFailure({ method, url, status, dir = process.env.RUNNER_TE
 const label = (error) =>
   [error?.name ?? "Error", typeof error?.cause?.code === "string" ? error.cause.code : null].filter(Boolean).join(" ");
 
+async function attemptFetch(fetchImpl, url, init) {
+  try {
+    return { response: await fetchImpl(url, init), error: undefined };
+  } catch (thrown) {
+    return { response: undefined, error: thrown };
+  }
+}
+
+function finalizeAttempt({ error, response, method, url, counted, failureDir }) {
+  const dir = failureDir ?? process.env.RUNNER_TEMP;
+  if (error !== undefined) {
+    recordFailure({ method, url, status: 0, dir });
+    throw error;
+  }
+  if (response.status >= 400 && !counted) {
+    recordFailure({ method, url, status: response.status, dir });
+  }
+  return response;
+}
+
+function formatRetryWarning(error, response, limited) {
+  if (error !== undefined) return `failed (${label(error)})`;
+  return `answered ${response.status}${limited ? " on a rate limit" : ""}`;
+}
+
+async function resolveRetryLimit({ error, resend, counted, cap, url, response, now, rateWaited }) {
+  if (error !== undefined || !resend || counted || cap === undefined) return { limit: null, limited: false };
+  const limit = await rateLimitWait(url, response, now);
+  return { limit, limited: limit !== null && rateWaited + limit <= RATE_WAIT_BUDGET_MS };
+}
+
+async function runRetryFetch({ url, init, safeToResend, fetchImpl, sleep, random, log, now, failureDir, counted, state }) {
+  const method = init.method ?? "GET";
+  const resend = method === "GET" || safeToResend || isGraphQLRead(url, init);
+  for (let attempt = 0; ; attempt += 1) {
+    const { response, error } = await attemptFetch(fetchImpl, url, init);
+    const cap = RETRY_CAPS_MS[attempt];
+    const { limit, limited } = await resolveRetryLimit({ error, resend, counted, cap, url, response, now, rateWaited: state.rateWaited });
+    const failed = error !== undefined ? networkError(error) : response.status >= 500 || limited;
+    if (!failed || !resend || cap === undefined) {
+      return finalizeAttempt({ error, response, method, url, counted, failureDir });
+    }
+    await response?.body?.cancel().catch(() => {});
+    const wait = limited ? limit : Math.round(random() * cap);
+    if (limited) state.rateWaited += limit;
+    log(`::warning::${method} ${url} ${formatRetryWarning(error, response, limited)}; sending it again in ${wait} ms (retry ${attempt + 1} of ${RETRY_CAPS_MS.length})`);
+    await sleep(wait);
+  }
+}
+
 export function retryFetch(fetchImpl, options = {}) {
   const {
     sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms)),
@@ -61,41 +111,10 @@ export function retryFetch(fetchImpl, options = {}) {
     now = Date.now,
     failureDir,
   } = options;
-  let rateWaited = 0;
+  const state = { rateWaited: 0 };
   const counted = Boolean(fetchImpl?.[Symbol.for("api-budget.counted")]);
-  return async function send(url, { safeToResend = false, ...init } = {}) {
-    const method = init.method ?? "GET";
-    const resend = method === "GET" || safeToResend || isGraphQLRead(url, init);
-    for (let attempt = 0; ; attempt += 1) {
-      let response;
-      let error;
-      try {
-        response = await fetchImpl(url, init);
-      } catch (thrown) {
-        error = thrown;
-      }
-      const cap = RETRY_CAPS_MS[attempt];
-      const limit = error === undefined && resend && !counted && cap !== undefined ? await rateLimitWait(url, response, now) : null;
-      const limited = limit !== null && rateWaited + limit <= RATE_WAIT_BUDGET_MS;
-      const failed = error !== undefined ? networkError(error) : response.status >= 500 || limited;
-      if (!failed || !resend || cap === undefined) {
-        const dir = failureDir ?? process.env.RUNNER_TEMP;
-        if (error !== undefined) {
-          recordFailure({ method, url, status: 0, dir });
-          throw error;
-        }
-        if (response.status >= 400 && !counted) {
-          recordFailure({ method, url, status: response.status, dir });
-        }
-        return response;
-      }
-      await response?.body?.cancel().catch(() => {});
-      const wait = limited ? limit : Math.round(random() * cap);
-      rateWaited += limited ? limit : 0;
-      const what = error !== undefined ? `failed (${label(error)})` : `answered ${response.status}${limited ? " on a rate limit" : ""}`;
-      log(`::warning::${method} ${url} ${what}; sending it again in ${wait} ms (retry ${attempt + 1} of ${RETRY_CAPS_MS.length})`);
-      await sleep(wait);
-    }
+  return function send(url, { safeToResend = false, ...init } = {}) {
+    return runRetryFetch({ url, init, safeToResend, fetchImpl, sleep, random, log, now, failureDir, counted, state });
   };
 }
 

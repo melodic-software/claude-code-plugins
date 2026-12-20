@@ -55,17 +55,23 @@ const protoPath = (v, path) => {
   return null;
 };
 
+const optionsRefusal = (value) => {
+  for (const k of Object.keys(value)) {
+    if (CODE_KEYS.has(k)) return `${k} loads a module`;
+    if (!OPTIONS_KEYS.has(k)) return `${k} is not a data-only option`;
+  }
+  if (value.config !== undefined && !isObject(value.config)) return "config is not an object";
+  return null;
+};
+
 const refusal = (kind, value) => {
   if (!isObject(value)) return "it is not a JSON object";
   const proto = protoPath(value, "");
   if (proto) return `it sets ${proto.slice(1)}`;
   const config = kind === "options" ? value.config : value;
   if (kind === "options") {
-    for (const k of Object.keys(value)) {
-      if (CODE_KEYS.has(k)) return `${k} loads a module`;
-      if (!OPTIONS_KEYS.has(k)) return `${k} is not a data-only option`;
-    }
-    if (config !== undefined && !isObject(config)) return "config is not an object";
+    const optionError = optionsRefusal(value);
+    if (optionError) return optionError;
   }
   if (config && Object.hasOwn(config, "extends")) return "extends reads another file, which may be a module";
   return null;

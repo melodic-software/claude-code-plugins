@@ -1,6 +1,6 @@
 ---
 name: go-faster-sweeper
-description: "Runs the /performance:go-faster sweep in a fresh context: checks each area of the development process, writes every finding through findings.py into the run directory it is handed, and returns the report path. Read-only toward the repository and settings. Dispatched by /performance:go-faster; not intended for direct ad-hoc use."
+description: "Runs the /performance:go-faster sweep in a fresh context: checks each area of the development process, writes every finding through findings.py into the run directory it is handed, and returns the report path. Read-only toward the repository and settings. Written for /performance:go-faster."
 tools: "Read, Grep, Glob, Bash, WebFetch, Skill"
 model: opus
 effort: medium

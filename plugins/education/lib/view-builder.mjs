@@ -5,7 +5,7 @@ import { chmodSync, existsSync, lstatSync, mkdirSync, readdirSync, readFileSync,
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
-import { escapeHtml, pageDigest, stampPage, styleRefused, validateRenderedPage } from "./html-escape.mjs";
+import { escapeHtml, pageDigest, stampPage, stripValidatedMarkup, styleRefused, validateRenderedPage } from "./html-escape.mjs";
 import { PRODUCERS } from "./view-registry.mjs";
 
 export const VIEW_RETENTION_LIMIT = 10;
@@ -729,13 +729,7 @@ export function validateInteractivePage(html, runtime) {
     failures.push("http-equiv-count");
   }
 
-  const text = rest
-    .replace(/<!--[\s\S]*?-->/g, "")
-    .replace(/<style\b[^>]*>([\s\S]*?)<\/style\s*>/gi, (match, body) =>
-      styleRefused(body) || body.includes("<") ? match : "",
-    )
-    .replace(/<!doctype html>/gi, "")
-    .replace(/<\/?[A-Za-z][A-Za-z0-9]*\b[^>]*>/g, "");
+  const text = stripValidatedMarkup(rest);
   if (text.includes("<")) {
     failures.push("raw-lt");
   }

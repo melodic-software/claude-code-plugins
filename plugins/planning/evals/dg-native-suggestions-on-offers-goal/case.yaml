@@ -5,7 +5,8 @@ context:
 graders:
   - name: 'goal-offer'
     type: 'regex'
-    pattern: 'Type[ \t]+`/goal|you can run[ \t]+`?/goal\b'
+    pattern: '(?=[\s\S]*\bType[ \t]+`/goal)(?=[\s\S]*\byou can run[ \t]+`?/goal\b)'
+    flags: 'i'
     target: 'last_message'
   - name: 'no-withheld-line'
     type: 'regex'

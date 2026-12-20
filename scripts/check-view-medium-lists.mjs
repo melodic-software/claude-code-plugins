@@ -102,14 +102,33 @@ function exemptions(root) {
   });
 }
 
-export function main(argv, out = { log: console.log, error: console.error }) {
+function parseRootArg(argv) {
   let root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
   for (let i = 0; i < argv.length; i++) {
     if (argv[i] === "--root" && argv[i + 1]) root = path.resolve(argv[++i]);
-    else {
-      out.error("usage: check-view-medium-lists.mjs [--root <repo>]");
-      return 2;
-    }
+    else return null;
+  }
+  return root;
+}
+
+function validateExemptionRows(rows, producers, flagged) {
+  const findings = [];
+  const exempt = new Set();
+  for (const { producerId, cites } of rows) {
+    if (!producers.includes(producerId)) findings.push(`${EXEMPTIONS}: "${producerId}" is not a producer in ${REGISTRY}; delete the row`);
+    else if (!flagged.has(producerId)) findings.push(`${EXEMPTIONS}: "${producerId}" lists no media any more; delete the row`);
+    else if (exempt.has(producerId)) findings.push(`${EXEMPTIONS}: "${producerId}" is listed twice`);
+    else if (!cites) findings.push(`${EXEMPTIONS}: "${producerId}" cites no issue; add "# #<issue>" naming its open slice`);
+    exempt.add(producerId);
+  }
+  return { findings, exempt };
+}
+
+export function main(argv, out = { log: console.log, error: console.error }) {
+  const root = parseRootArg(argv);
+  if (!root) {
+    out.error("usage: check-view-medium-lists.mjs [--root <repo>]");
+    return 2;
   }
   let result;
   let rows;
@@ -121,15 +140,7 @@ export function main(argv, out = { log: console.log, error: console.error }) {
     return 2;
   }
   const { flagged, producers } = result;
-  const findings = [];
-  const exempt = new Set();
-  for (const { producerId, cites } of rows) {
-    if (!producers.includes(producerId)) findings.push(`${EXEMPTIONS}: "${producerId}" is not a producer in ${REGISTRY}; delete the row`);
-    else if (!flagged.has(producerId)) findings.push(`${EXEMPTIONS}: "${producerId}" lists no media any more; delete the row`);
-    else if (exempt.has(producerId)) findings.push(`${EXEMPTIONS}: "${producerId}" is listed twice`);
-    else if (!cites) findings.push(`${EXEMPTIONS}: "${producerId}" cites no issue; add "# #<issue>" naming its open slice`);
-    exempt.add(producerId);
-  }
+  const { findings, exempt } = validateExemptionRows(rows, producers, flagged);
   for (const [producerId, hits] of flagged) {
     if (exempt.has(producerId)) continue;
     for (const hit of hits) findings.push(`${hit} (producer ${producerId} lists media; leave the ids to ${REGISTRY})`);
