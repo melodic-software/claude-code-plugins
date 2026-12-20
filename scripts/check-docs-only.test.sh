@@ -62,7 +62,7 @@ assert_flag() {
 
 assert_flag "allowlisted-prefix-only" true "docs/inert/example/PLAN.md"
 assert_flag "allowlisted prefix, new nested file" true "docs/inert/new-precedent/NOTES.md"
-assert_flag "allowlisted docs/adr/" true "docs/adr/9999-sample.md"
+assert_flag "non-allowlisted docs/adr/ (feeds multi-agent image-references ADR test)" false "docs/adr/0127-sample.md"
 assert_flag "allowlisted docs/audits/" true "docs/audits/sample-audit.md"
 assert_flag "allowlisted docs/out-of-scope/" true "docs/out-of-scope/sample.md"
 assert_flag "non-allowlisted docs/architecture/ (feeds architecture tests)" false "docs/architecture/landscape.md"

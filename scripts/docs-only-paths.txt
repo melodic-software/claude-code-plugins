@@ -46,6 +46,5 @@
 #
 # Prefixes match by literal string prefix; keep the trailing slash so
 # a prefix never matches a sibling that merely shares its leading characters.
-docs/adr/
 docs/audits/
 docs/out-of-scope/
