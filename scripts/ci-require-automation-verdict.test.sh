@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# test-scope: .github/workflows/pr-require-checks.yml automation.json scripts/ci-require-automation-verdict.sh .github/scripts/pr-pipeline/dependabot-policy.mjs scripts/fixtures/ci-automation-verdict/workflow-runs-rerun-empty-prs.json scripts/fixtures/ci-automation-verdict/workflow-runs-on-pull-request-review.json scripts/fixtures/ci-automation-verdict/check-runs-review-publish-verdict.json scripts/fixtures/ci-automation-verdict/artifacts-review-run.json scripts/fixtures/ci-automation-verdict/pull-dependabot-fragments.json scripts/fixtures/ci-automation-verdict/commits-dependabot-fragments.json scripts/fixtures/ci-automation-verdict/files-dependabot-fragments.json
+# test-scope: .github/workflows/pr-require-checks.yml automation.json scripts/ci-require-automation-verdict.sh .github/scripts/pr-pipeline/dependabot-policy.mjs scripts/fixtures/ci-automation-verdict/workflow-runs-rerun-empty-prs.json scripts/fixtures/ci-automation-verdict/workflow-runs-on-pull-request-review.json scripts/fixtures/ci-automation-verdict/check-runs-review-publish-verdict.json scripts/fixtures/ci-automation-verdict/artifacts-review-run.json scripts/fixtures/ci-automation-verdict/otel-review-dispatch-telemetry.jsonl scripts/fixtures/ci-automation-verdict/pull-dependabot-fragments.json scripts/fixtures/ci-automation-verdict/commits-dependabot-fragments.json scripts/fixtures/ci-automation-verdict/files-dependabot-fragments.json
 set -uo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
@@ -787,6 +787,42 @@ CASE_DISPATCH_RUNS="$DISPATCH_RUN" CASE_ARTIFACTS="$DISPATCH_ARTS_FRESH" CASE_CT
   "could not download review artifacts"
 CASE_DISPATCH_RUNS="$DISPATCH_RUN" CASE_ARTIFACTS="$DISPATCH_ARTS_FRESH" CASE_CTX_SUMMARY="$CTX_SUMMARY_VALID" CASE_OTEL_TELEMETRY="$OTEL_TELEM_FAIL" CASE_CHECKS="$DISPATCH_VERDICT_PASS" CASE_VERIFY_TRIGGER_CHECKS="$DISPATCH_VERIFY_PASS" CASE_COMMENTS='[]' \
   run_case "workflow_dispatch fails closed when telemetry artifact records non-pass outcome (e.g. kill-switch skip)" 1 pull_request "$EMPTY_RUNS" \
+  "review telemetry artifact did not record a passing outcome"
+
+CAPTURED_OTEL_TELEM_FILE="$FIXTURES/otel-review-dispatch-telemetry.jsonl"
+CAPTURED_OTEL_TELEM="$(<"$CAPTURED_OTEL_TELEM_FILE")"
+CAPTURED_OTEL_PR="$(jq -rs '.[1].dispatchMetadata.entityId' "$CAPTURED_OTEL_TELEM_FILE")"
+CAPTURED_OTEL_RUN_ID="$(jq -rs '.[1].runRef.id' "$CAPTURED_OTEL_TELEM_FILE")"
+CAPTURED_OTEL_REPO="$(jq -rs '.[1].repository' "$CAPTURED_OTEL_TELEM_FILE")"
+CAPTURED_DISPATCH_RUN="$(jq -c --argjson id "$CAPTURED_OTEL_RUN_ID" --arg repo "$CAPTURED_OTEL_REPO" '.workflow_runs[0] |= (.id = $id | .head_repository.full_name = $repo | .html_url = "https://github.com/\($repo)/actions/runs/\($id)")' <<<"$DISPATCH_RUN")"
+CAPTURED_DISPATCH_ARTS="$(jq -nc --argjson id "$CAPTURED_OTEL_RUN_ID" --arg pr "$CAPTURED_OTEL_PR" '{artifacts:[{name:"automation-otel-review-\($pr)-\($id)-1",expired:false,workflow_run:{id:$id}},{name:"automation-pr-context-\($pr)-1",expired:false,workflow_run:{id:$id}},{name:"automation-otel-code-review-p01-primary-1",expired:false,workflow_run:{id:$id}},{name:"automation-otel-security-review-p01-primary-1",expired:false,workflow_run:{id:$id}}]}')"
+CAPTURED_CTX_SUMMARY="$(jq -c --argjson pr "$CAPTURED_OTEL_PR" '.pr_number = $pr' <<<"$CTX_SUMMARY_VALID")"
+CAPTURED_OTEL_REF="refs/heads/gh-readonly-queue/main/pr-$CAPTURED_OTEL_PR-$BASE"
+CASE_REPO="$CAPTURED_OTEL_REPO" CASE_HEAD_REPO="$CAPTURED_OTEL_REPO" CASE_PR="$CAPTURED_OTEL_PR" CASE_DISPATCH_RUNS="$CAPTURED_DISPATCH_RUN" CASE_ARTIFACTS="$CAPTURED_DISPATCH_ARTS" CASE_CTX_SUMMARY="$CAPTURED_CTX_SUMMARY" CASE_OTEL_TELEMETRY="$CAPTURED_OTEL_TELEM" CASE_OTEL_ROLLUP="$OTEL_ROLLUP_PASS" CASE_CHECKS="$DISPATCH_VERDICT_PASS" CASE_VERIFY_TRIGGER_CHECKS="$DISPATCH_VERIFY_PASS" CASE_COMMENTS='[]' \
+  run_case "workflow_dispatch passes on captured PR-entity telemetry without workItemRef" 0 pull_request "$EMPTY_RUNS" \
+  "workflow_dispatch Publish Pipeline Verdict passed (https://github.com/$CAPTURED_OTEL_REPO/actions/runs/$CAPTURED_OTEL_RUN_ID)"
+CASE_STANDARDS="$TRUSTED_STANDARDS" CASE_REPO="$CAPTURED_OTEL_REPO" CASE_PULL_REPO="$CAPTURED_OTEL_REPO" CASE_REF="$CAPTURED_OTEL_REF" CASE_DISPATCH_RUNS="$CAPTURED_DISPATCH_RUN" CASE_ARTIFACTS="$CAPTURED_DISPATCH_ARTS" CASE_CTX_SUMMARY="$CAPTURED_CTX_SUMMARY" CASE_OTEL_TELEMETRY="$CAPTURED_OTEL_TELEM" CASE_OTEL_ROLLUP="$OTEL_ROLLUP_PASS" CASE_CHECKS="$DISPATCH_VERDICT_PASS" CASE_VERIFY_TRIGGER_CHECKS="$DISPATCH_VERIFY_PASS" CASE_COMMENTS='[]' \
+  run_case "workflow_dispatch passes in merge_group on captured PR-entity telemetry without workItemRef" 0 merge_group "$EMPTY_RUNS" \
+  "workflow_dispatch Publish Pipeline Verdict passed (https://github.com/$CAPTURED_OTEL_REPO/actions/runs/$CAPTURED_OTEL_RUN_ID)"
+CAPTURED_OTEL_WRONG_ENTITY="$(jq -cs '(.[1].dispatchMetadata.entityId = "999") | .[]' "$CAPTURED_OTEL_TELEM_FILE")"
+CASE_REPO="$CAPTURED_OTEL_REPO" CASE_HEAD_REPO="$CAPTURED_OTEL_REPO" CASE_PR="$CAPTURED_OTEL_PR" CASE_DISPATCH_RUNS="$CAPTURED_DISPATCH_RUN" CASE_ARTIFACTS="$CAPTURED_DISPATCH_ARTS" CASE_CTX_SUMMARY="$CAPTURED_CTX_SUMMARY" CASE_OTEL_TELEMETRY="$CAPTURED_OTEL_WRONG_ENTITY" CASE_OTEL_ROLLUP="$OTEL_ROLLUP_PASS" CASE_CHECKS="$DISPATCH_VERDICT_PASS" CASE_VERIFY_TRIGGER_CHECKS="$DISPATCH_VERIFY_PASS" CASE_COMMENTS='[]' \
+  run_case "workflow_dispatch fails closed when telemetry without workItemRef records another entityId" 1 pull_request "$EMPTY_RUNS" \
+  "review telemetry artifact did not record a passing outcome"
+CAPTURED_OTEL_WRONG_WORKITEM="$(jq -cs '(.[1].workItemRef = {"provider":"github","id":"999","url":"https://github.com/o/r/pull/999"}) | .[]' "$CAPTURED_OTEL_TELEM_FILE")"
+CASE_REPO="$CAPTURED_OTEL_REPO" CASE_HEAD_REPO="$CAPTURED_OTEL_REPO" CASE_PR="$CAPTURED_OTEL_PR" CASE_DISPATCH_RUNS="$CAPTURED_DISPATCH_RUN" CASE_ARTIFACTS="$CAPTURED_DISPATCH_ARTS" CASE_CTX_SUMMARY="$CAPTURED_CTX_SUMMARY" CASE_OTEL_TELEMETRY="$CAPTURED_OTEL_WRONG_WORKITEM" CASE_OTEL_ROLLUP="$OTEL_ROLLUP_PASS" CASE_CHECKS="$DISPATCH_VERDICT_PASS" CASE_VERIFY_TRIGGER_CHECKS="$DISPATCH_VERIFY_PASS" CASE_COMMENTS='[]' \
+  run_case "workflow_dispatch fails closed when present workItemRef.id mismatches PR number" 1 pull_request "$EMPTY_RUNS" \
+  "review telemetry artifact did not record a passing outcome"
+CAPTURED_OTEL_WRONG_SPAN_ENTITY="$(jq -cs '(.[0].resourceSpans[0].scopeSpans[0].spans[0].attributes |= map(if .key == "automation.entity.id" then .value.stringValue = "999" else . end)) | .[]' "$CAPTURED_OTEL_TELEM_FILE")"
+CASE_REPO="$CAPTURED_OTEL_REPO" CASE_HEAD_REPO="$CAPTURED_OTEL_REPO" CASE_PR="$CAPTURED_OTEL_PR" CASE_DISPATCH_RUNS="$CAPTURED_DISPATCH_RUN" CASE_ARTIFACTS="$CAPTURED_DISPATCH_ARTS" CASE_CTX_SUMMARY="$CAPTURED_CTX_SUMMARY" CASE_OTEL_TELEMETRY="$CAPTURED_OTEL_WRONG_SPAN_ENTITY" CASE_OTEL_ROLLUP="$OTEL_ROLLUP_PASS" CASE_CHECKS="$DISPATCH_VERDICT_PASS" CASE_VERIFY_TRIGGER_CHECKS="$DISPATCH_VERIFY_PASS" CASE_COMMENTS='[]' \
+  run_case "workflow_dispatch fails closed when span automation.entity.id mismatches PR number" 1 pull_request "$EMPTY_RUNS" \
+  "review telemetry artifact did not record a passing outcome"
+CAPTURED_OTEL_WRONG_SPAN_KIND="$(jq -cs '(.[0].resourceSpans[0].scopeSpans[0].spans[0].attributes |= map(if .key == "automation.entity.kind" then .value.stringValue = "issue" else . end)) | .[]' "$CAPTURED_OTEL_TELEM_FILE")"
+CASE_REPO="$CAPTURED_OTEL_REPO" CASE_HEAD_REPO="$CAPTURED_OTEL_REPO" CASE_PR="$CAPTURED_OTEL_PR" CASE_DISPATCH_RUNS="$CAPTURED_DISPATCH_RUN" CASE_ARTIFACTS="$CAPTURED_DISPATCH_ARTS" CASE_CTX_SUMMARY="$CAPTURED_CTX_SUMMARY" CASE_OTEL_TELEMETRY="$CAPTURED_OTEL_WRONG_SPAN_KIND" CASE_OTEL_ROLLUP="$OTEL_ROLLUP_PASS" CASE_CHECKS="$DISPATCH_VERDICT_PASS" CASE_VERIFY_TRIGGER_CHECKS="$DISPATCH_VERIFY_PASS" CASE_COMMENTS='[]' \
+  run_case "workflow_dispatch fails closed when span automation.entity.kind is not pr" 1 pull_request "$EMPTY_RUNS" \
+  "review telemetry artifact did not record a passing outcome"
+CAPTURED_OTEL_WRONG_REPO="$(jq -cs '(.[1].repository = "other/repo") | .[]' "$CAPTURED_OTEL_TELEM_FILE")"
+CASE_REPO="$CAPTURED_OTEL_REPO" CASE_HEAD_REPO="$CAPTURED_OTEL_REPO" CASE_PR="$CAPTURED_OTEL_PR" CASE_DISPATCH_RUNS="$CAPTURED_DISPATCH_RUN" CASE_ARTIFACTS="$CAPTURED_DISPATCH_ARTS" CASE_CTX_SUMMARY="$CAPTURED_CTX_SUMMARY" CASE_OTEL_TELEMETRY="$CAPTURED_OTEL_WRONG_REPO" CASE_OTEL_ROLLUP="$OTEL_ROLLUP_PASS" CASE_CHECKS="$DISPATCH_VERDICT_PASS" CASE_VERIFY_TRIGGER_CHECKS="$DISPATCH_VERIFY_PASS" CASE_COMMENTS='[]' \
+  run_case "workflow_dispatch fails closed when telemetry lifecycle event repository mismatches" 1 pull_request "$EMPTY_RUNS" \
   "review telemetry artifact did not record a passing outcome"
 
 CASE_DISPATCH_RUNS="$DISPATCH_RUN" CASE_CHECKS="$DISPATCH_VERDICT_PASS" CASE_VERIFY_TRIGGER_CHECKS="$DISPATCH_VERIFY_PASS" CASE_COMMENTS="$DISPATCH_COMMENT_SEC_SKIP" \
