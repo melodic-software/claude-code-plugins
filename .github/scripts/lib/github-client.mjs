@@ -113,6 +113,78 @@ async function brokenBody(response) {
  * request a rate limit refused is sent again, inside the same 3 attempts, once
  * the latch waits out the reset.
  */
+function buildAttemptSignal(initSignal, idempotent, attemptTimeoutMs) {
+  const timeout = idempotent ? AbortSignal.timeout(attemptTimeoutMs) : undefined;
+  return timeout && initSignal ? AbortSignal.any([initSignal, timeout]) : (timeout ?? initSignal);
+}
+
+async function runSingleAttempt({ fetchImpl, url, init, signal, resend, idempotent }) {
+  try {
+    const response = await fetchImpl(url, { ...init, signal, [RESEND]: resend });
+    const broken = idempotent && (await brokenBody(response));
+    return { response, error: undefined, broken };
+  } catch (thrown) {
+    return { response: undefined, error: thrown, broken: false };
+  }
+}
+
+function retryFailureReason(error, response, broken) {
+  if (error !== undefined) return `failed (${errorLabel(error)})`;
+  if (broken) return `answered ${response.status} with an empty or unparsable body`;
+  return `answered ${response.status}`;
+}
+
+function isRetryableFailure({ error, response, broken, limited, signal }) {
+  if (error !== undefined) return networkFailure(error) && !signal?.aborted;
+  return response.status >= 500 || broken || limited;
+}
+
+async function waitWriteResendOnce({ method, url, error, response, log, sleep }) {
+  await response?.body?.cancel().catch(() => {});
+  const what = error !== undefined ? `failed (${errorLabel(error)})` : `answered ${response.status}`;
+  log(`::warning::${method} ${url} ${what}; sending it again in ${WRITE_RETRY_DELAY_MS} ms (it is safe to send twice; retry 1 of 1)`);
+  await sleep(WRITE_RETRY_DELAY_MS);
+}
+
+function isRetryLimitReached({ failed, idempotent, delay, spent, wait }) {
+  return !failed || !idempotent || delay === undefined || spent + wait > SERVER_RETRY_BUDGET_MS;
+}
+
+async function evaluateAttemptOutcome({ url, init, method, idempotent, attempt, fetchImpl, latch, now, random, resendLimited, attemptTimeoutMs, budget }) {
+  const signal = buildAttemptSignal(init.signal, idempotent, attemptTimeoutMs);
+  const started = now();
+  const delay = SERVER_RETRY_DELAYS_MS[attempt];
+  const resend = resendLimited && idempotent && delay !== undefined && budget.spent <= SERVER_RETRY_BUDGET_MS;
+  const { response, error, broken } = await runSingleAttempt({ fetchImpl, url, init, signal, resend, idempotent });
+  const limited = resend && error === undefined && latch.waits(url) && (await refusedForLimit(response));
+  const failed = isRetryableFailure({ error, response, broken, limited, signal: init.signal });
+  if (failed && !limited) budget.spent += now() - started;
+  const wait = delay === undefined || limited ? 0 : Math.round(random() * delay);
+  return { response, error, broken, limited, failed, delay, wait, method };
+}
+
+async function runRetryLoop({ url, init, fetchImpl, sleep, random, log, now, attemptTimeoutMs, latch, resendLimited, budget }) {
+  const method = init.method ?? "GET";
+  const idempotent = method === "GET" || (method === "POST" && graphqlQuery(url, init));
+  for (let attempt = 0; ; attempt += 1) {
+    await latch.waitOut(url, method, sleep);
+    const outcome = await evaluateAttemptOutcome({ url, init, method, idempotent, attempt, fetchImpl, latch, now, random, resendLimited, attemptTimeoutMs, budget });
+    if (outcome.failed && !idempotent && init[RESEND_ONCE] === true && attempt === 0) {
+      await waitWriteResendOnce({ method, url, error: outcome.error, response: outcome.response, log, sleep });
+      continue;
+    }
+    if (isRetryLimitReached({ failed: outcome.failed, idempotent, delay: outcome.delay, spent: budget.spent, wait: outcome.wait })) {
+      if (outcome.error !== undefined) throw outcome.error;
+      return outcome.response;
+    }
+    await outcome.response?.body?.cancel().catch(() => {});
+    if (outcome.limited) continue;
+    log(`::warning::${method} ${url} ${retryFailureReason(outcome.error, outcome.response, outcome.broken)}; sending it again in ${outcome.wait} ms (retry ${attempt + 1} of ${SERVER_RETRY_DELAYS_MS.length})`);
+    budget.spent += outcome.wait;
+    await sleep(outcome.wait);
+  }
+}
+
 export function retryServerErrors(fetchImpl, options = {}) {
   const {
     sleep = defaultSleep,
@@ -124,58 +196,10 @@ export function retryServerErrors(fetchImpl, options = {}) {
     resendLimited = false,
     floorGraceMs = 0,
   } = options;
-  fetchImpl = latch.guard(fetchImpl, { sleep, floorGraceMs });
-  let spent = 0;
-  return async function send(url, init = {}) {
-    const method = init.method ?? "GET";
-    const idempotent = method === "GET" || (method === "POST" && graphqlQuery(url, init));
-    for (let attempt = 0; ; attempt += 1) {
-      await latch.waitOut(url, method, sleep);
-      const timeout = idempotent ? AbortSignal.timeout(attemptTimeoutMs) : undefined;
-      const signal = timeout && init.signal ? AbortSignal.any([init.signal, timeout]) : (timeout ?? init.signal);
-      const started = now();
-      const resend = resendLimited && idempotent && SERVER_RETRY_DELAYS_MS[attempt] !== undefined && spent <= SERVER_RETRY_BUDGET_MS;
-      let response;
-      let error;
-      let broken = false;
-      try {
-        response = await fetchImpl(url, { ...init, signal, [RESEND]: resend });
-        broken = idempotent && (await brokenBody(response));
-      } catch (thrown) {
-        error = thrown;
-      }
-      const limited = resend && error === undefined && latch.waits(url) && (await refusedForLimit(response));
-      const failed = error !== undefined ? networkFailure(error) && !init.signal?.aborted : response.status >= 500 || broken || limited;
-      spent += failed && !limited ? now() - started : 0;
-      const delay = SERVER_RETRY_DELAYS_MS[attempt];
-      const wait = delay === undefined || limited ? 0 : Math.round(random() * delay);
-      if (failed && !idempotent && init[RESEND_ONCE] === true && attempt === 0) {
-        await response?.body?.cancel().catch(() => {});
-        const what = error !== undefined ? `failed (${errorLabel(error)})` : `answered ${response.status}`;
-        log(`::warning::${method} ${url} ${what}; sending it again in ${WRITE_RETRY_DELAY_MS} ms (it is safe to send twice; retry 1 of 1)`);
-        await sleep(WRITE_RETRY_DELAY_MS);
-        continue;
-      }
-      if (!failed || !idempotent || delay === undefined || spent + wait > SERVER_RETRY_BUDGET_MS) {
-        if (error !== undefined) {
-          throw error;
-        }
-        return response;
-      }
-      await response?.body?.cancel().catch(() => {});
-      if (limited) {
-        continue;
-      }
-      const what =
-        error !== undefined
-          ? `failed (${errorLabel(error)})`
-          : broken
-            ? `answered ${response.status} with an empty or unparsable body`
-            : `answered ${response.status}`;
-      log(`::warning::${method} ${url} ${what}; sending it again in ${wait} ms (retry ${attempt + 1} of ${SERVER_RETRY_DELAYS_MS.length})`);
-      spent += wait;
-      await sleep(wait);
-    }
+  const guarded = latch.guard(fetchImpl, { sleep, floorGraceMs });
+  const budget = { spent: 0 };
+  return function send(url, init = {}) {
+    return runRetryLoop({ url, init, fetchImpl: guarded, sleep, random, log, now, attemptTimeoutMs, latch, resendLimited, budget });
   };
 }
 
@@ -241,19 +265,25 @@ const withHeader = (headers, name, value) => {
  * body retryServerErrors would not resend is kept. A GET that carries its own
  * If-None-Match passes through untouched, so its 304 reaches the caller.
  */
+function conditionalReadKey(url, init) {
+  if ((init.method ?? "GET") !== "GET" || headerOf(init.headers, "if-none-match") !== undefined) return null;
+  const auth = headerOf(init.headers, "authorization") ?? "";
+  const accept = headerOf(init.headers, "accept") ?? "";
+  return createHash("sha256").update(`${auth}\n${accept}\n${url}`).digest("hex");
+}
+
+function replayNotModified(kept, response) {
+  const headers = new Headers(kept.headers);
+  response.headers?.forEach?.((value, name) => name.startsWith("x-ratelimit-") && headers.set(name, value));
+  return new Response(kept.body, { status: 200, headers });
+}
+
 export function conditionalReads(send, store = readStore()) {
   return async function read(url, init = {}) {
-    const key =
-      (init.method ?? "GET") === "GET" && headerOf(init.headers, "if-none-match") === undefined
-        ? createHash("sha256").update(`${headerOf(init.headers, "authorization") ?? ""}\n${headerOf(init.headers, "accept") ?? ""}\n${url}`).digest("hex")
-        : null;
+    const key = conditionalReadKey(url, init);
     const kept = key === null ? undefined : store.get(key, String(url));
     const response = await send(url, kept === undefined ? init : { ...init, headers: withHeader(init.headers, "If-None-Match", kept.etag) });
-    if (kept !== undefined && response.status === 304) {
-      const headers = new Headers(kept.headers);
-      response.headers?.forEach?.((value, name) => name.startsWith("x-ratelimit-") && headers.set(name, value));
-      return new Response(kept.body, { status: 200, headers });
-    }
+    if (kept !== undefined && response.status === 304) return replayNotModified(kept, response);
     const etag = response.headers?.get?.("etag");
     if (key !== null && etag && response.status === 200 && !(await brokenBody(response))) {
       store.set(key, { url: String(url), etag, body: await response.clone().text(), headers: [...response.headers] });
@@ -280,6 +310,22 @@ export const ETAG = Symbol.for("github.etag");
  * default kept for this client, and in the GITHUB_READ_STORE directory too
  * when that is set.
  */
+function parseGitHubJsonBody({ text, response, method, apiPath, keepGraphQLErrors }) {
+  if (text === "") return null;
+  const json = JSON.parse(text);
+  if (!keepGraphQLErrors && Array.isArray(json?.errors) && json.errors.length > 0) {
+    throw new GitHubError(response.status, `${method} ${apiPath} (GraphQL errors)`);
+  }
+  if (Array.isArray(json)) {
+    Object.defineProperty(json, Symbol.for("github.link"), { value: response.headers.get("link") });
+  }
+  const etag = response.headers.get("etag");
+  if (etag && json !== null && typeof json === "object") {
+    Object.defineProperty(json, ETAG, { value: etag });
+  }
+  return json;
+}
+
 export function createGitHub({
   token,
   apiUrl = "https://api.github.com",
@@ -314,24 +360,8 @@ export function createGitHub({
       throw new GitHubError(response.status, `${method} ${apiPath}`, await responseDetail(response));
     }
     const text = await response.text();
-    if (headers.Accept !== undefined && !headers.Accept.includes("json")) {
-      return text;
-    }
-    if (text === "") {
-      return null;
-    }
-    const json = JSON.parse(text);
-    if (!keepGraphQLErrors && Array.isArray(json?.errors) && json.errors.length > 0) {
-      throw new GitHubError(response.status, `${method} ${apiPath} (GraphQL errors)`);
-    }
-    if (Array.isArray(json)) {
-      Object.defineProperty(json, Symbol.for("github.link"), { value: response.headers.get("link") });
-    }
-    const etag = response.headers.get("etag");
-    if (etag && json !== null && typeof json === "object") {
-      Object.defineProperty(json, ETAG, { value: etag });
-    }
-    return json;
+    if (headers.Accept !== undefined && !headers.Accept.includes("json")) return text;
+    return parseGitHubJsonBody({ text, response, method, apiPath, keepGraphQLErrors });
   };
 }
 

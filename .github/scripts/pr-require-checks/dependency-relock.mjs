@@ -36,48 +36,53 @@ const indentOf = (line) => line.length - line.trimStart().length;
 const fileIn = (directory, name) => (directory ? `${directory}/${name}` : name);
 const parentOf = (path) => (path.includes("/") ? path.slice(0, path.lastIndexOf("/")) : "");
 
+function applyGroupsSectionLine(state, indent, key, item) {
+  if (item && state.group && state.field === "patterns") {
+    state.group.patterns.push(unquote(item[1]));
+  } else if (key && !item && (state.group === null || indent <= state.group.indent)) {
+    state.group = { name: key[1], indent, groupBy: null, patterns: [] };
+    state.field = null;
+    state.entry.groups.push(state.group);
+  } else if (key && !item && state.group) {
+    state.field = key[1];
+    if (state.field === "group-by") state.group.groupBy = unquote(key[2]);
+  }
+}
+
+function applyEntryLine(state, line, indent) {
+  const key = KEY.exec(line);
+  const item = ITEM.exec(line);
+  if (indent === state.entry.keys && !item) {
+    state.section = key?.[1] ?? null;
+    state.group = null;
+    if (state.section === "directory") state.entry.directories.push(unquote(key[2]));
+  } else if (state.section === "directories" && item) {
+    state.entry.directories.push(unquote(item[1]));
+  } else if (state.section === "groups") {
+    applyGroupsSectionLine(state, indent, key, item);
+  }
+}
+
 /** Each `group-by: dependency-name` group of a dependabot.yml, its entry's directories without their slashes. */
 export function parseGroups(text) {
   const entries = [];
-  let entry = null;
-  let section = null;
-  let group = null;
-  let field = null;
+  const state = { entry: null, section: null, group: null, field: null };
   for (const raw of String(text ?? "").replace(/\r\n/g, "\n").split("\n")) {
     const line = raw.replace(/\s+#.*$/, "");
     if (!line.trim() || line.trimStart().startsWith("#")) continue;
     const indent = indentOf(line);
     const start = ENTRY.exec(line);
     if (start) {
-      entry = { ecosystem: start[2], keys: start[1].length + 2, directories: [], groups: [] };
-      entries.push(entry);
-      section = null;
+      state.entry = { ecosystem: start[2], keys: start[1].length + 2, directories: [], groups: [] };
+      entries.push(state.entry);
+      state.section = null;
       continue;
     }
-    if (!entry || indent < entry.keys) {
-      entry = null;
+    if (!state.entry || indent < state.entry.keys) {
+      state.entry = null;
       continue;
     }
-    const key = KEY.exec(line);
-    const item = ITEM.exec(line);
-    if (indent === entry.keys && !item) {
-      section = key?.[1] ?? null;
-      group = null;
-      if (section === "directory") entry.directories.push(unquote(key[2]));
-    } else if (section === "directories" && item) {
-      entry.directories.push(unquote(item[1]));
-    } else if (section === "groups") {
-      if (item && group && field === "patterns") {
-        group.patterns.push(unquote(item[1]));
-      } else if (key && !item && (group === null || indent <= group.indent)) {
-        group = { name: key[1], indent, groupBy: null, patterns: [] };
-        field = null;
-        entry.groups.push(group);
-      } else if (key && !item && group) {
-        field = key[1];
-        if (field === "group-by") group.groupBy = unquote(key[2]);
-      }
-    }
+    applyEntryLine(state, line, indent);
   }
   return entries.flatMap((one) =>
     one.groups
@@ -98,6 +103,31 @@ function pinsOf(text) {
   return pins;
 }
 
+async function wantedGroupPins(group, bumped, readText) {
+  const wanted = new Map();
+  for (const directory of bumped) {
+    for (const [key, pin] of pinsOf(await readText(fileIn(directory, "requirements.in")))) {
+      if (group.patterns.some((pattern) => matches(pattern, key))) {
+        wanted.set(key, [...(wanted.get(key) ?? []), pin.version]);
+      }
+    }
+  }
+  return wanted;
+}
+
+async function firstLaggingPin(behind, wanted, readText) {
+  for (const directory of behind) {
+    const pins = pinsOf(await readText(fileIn(directory, "requirements.in")));
+    for (const [key, versions] of wanted) {
+      const have = pins.get(key);
+      if (have && new Set(versions).size === 1 && have.version !== versions[0]) {
+        return { directory, name: have.name, from: have.version, to: versions[0] };
+      }
+    }
+  }
+  return null;
+}
+
 /**
  * The first directory of a pip group the pull request left alone whose
  * requirements.in pins a group package at another version than the one every
@@ -112,21 +142,9 @@ export async function relockTarget({ files, groups, readText }) {
     const bumped = directories.filter((directory) => paths.has(fileIn(directory, "requirements.in")));
     const behind = directories.filter((directory) => !touched.has(directory));
     if (bumped.length === 0 || behind.length === 0) continue;
-    const wanted = new Map();
-    for (const directory of bumped) {
-      for (const [key, pin] of pinsOf(await readText(fileIn(directory, "requirements.in")))) {
-        if (group.patterns.some((pattern) => matches(pattern, key))) wanted.set(key, [...(wanted.get(key) ?? []), pin.version]);
-      }
-    }
-    for (const directory of behind) {
-      const pins = pinsOf(await readText(fileIn(directory, "requirements.in")));
-      for (const [key, versions] of wanted) {
-        const have = pins.get(key);
-        if (have && new Set(versions).size === 1 && have.version !== versions[0]) {
-          return { directory, name: have.name, from: have.version, to: versions[0] };
-        }
-      }
-    }
+    const wanted = await wantedGroupPins(group, bumped, readText);
+    const hit = await firstLaggingPin(behind, wanted, readText);
+    if (hit) return hit;
   }
   return null;
 }
@@ -175,6 +193,31 @@ export function relockPatch(request, txtAfter) {
   return `${unifiedDiff(inPath, request.in_before, request.in_after)}${unifiedDiff(txtPath, request.txt_before, txtAfter)}`;
 }
 
+function checkPipGroup(group, read, log) {
+  let code = 0;
+  const pinned = [];
+  for (const directory of group.directories) {
+    const text = read(fileIn(directory, "requirements.in"));
+    if (text === null) {
+      log(`::error file=.github/dependabot.yml::the ${group.name} group's ${fileIn(directory, "requirements.in")} cannot be read`);
+      code = 1;
+    } else {
+      pinned.push([directory, pinsOf(text)]);
+    }
+  }
+  const keys = new Set(pinned.flatMap(([, pins]) => [...pins.keys()]).filter((key) => group.patterns.some((pattern) => matches(pattern, key))));
+  for (const key of keys) {
+    const held = pinned.filter(([, pins]) => pins.has(key)).map(([directory, pins]) => [directory, pins.get(key)]);
+    if (new Set(held.map(([, pin]) => pin.version)).size > 1) {
+      log(`::error file=.github/dependabot.yml::the ${group.name} group pins ${held[0][1].name} at different versions: ${held.map(([directory, pin]) => `${directory} ${pin.version}`).join(", ")}; relock the directory that lags`);
+      code = 1;
+    } else {
+      log(`${held[0][1].name}: ${held.map(([directory]) => directory).join(" and ")} pin ${held[0][1].version}`);
+    }
+  }
+  return code;
+}
+
 export function main(argv, { log = (line) => console.log(line) } = {}) {
   if (argv[0] === "patch" && argv.length === 4) {
     const request = JSON.parse(readFileSync(argv[1], "utf8"));
@@ -198,26 +241,7 @@ export function main(argv, { log = (line) => console.log(line) } = {}) {
   }
   let code = 0;
   for (const group of groups) {
-    const pinned = [];
-    for (const directory of group.directories) {
-      const text = read(fileIn(directory, "requirements.in"));
-      if (text === null) {
-        log(`::error file=.github/dependabot.yml::the ${group.name} group's ${fileIn(directory, "requirements.in")} cannot be read`);
-        code = 1;
-      } else {
-        pinned.push([directory, pinsOf(text)]);
-      }
-    }
-    const keys = new Set(pinned.flatMap(([, pins]) => [...pins.keys()]).filter((key) => group.patterns.some((pattern) => matches(pattern, key))));
-    for (const key of keys) {
-      const held = pinned.filter(([, pins]) => pins.has(key)).map(([directory, pins]) => [directory, pins.get(key)]);
-      if (new Set(held.map(([, pin]) => pin.version)).size > 1) {
-        log(`::error file=.github/dependabot.yml::the ${group.name} group pins ${held[0][1].name} at different versions: ${held.map(([directory, pin]) => `${directory} ${pin.version}`).join(", ")}; relock the directory that lags`);
-        code = 1;
-      } else {
-        log(`${held[0][1].name}: ${held.map(([directory]) => directory).join(" and ")} pin ${held[0][1].version}`);
-      }
-    }
+    if (checkPipGroup(group, read, log) !== 0) code = 1;
   }
   return code;
 }

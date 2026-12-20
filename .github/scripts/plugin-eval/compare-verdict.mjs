@@ -67,23 +67,28 @@ export const scopedCases = (validity) => {
  * results cannot be told apart. The advisory is read only from the case's own
  * `advisories`, so one case's advisory cannot hide another case's loss.
  */
+function countGraderPasses(rows) {
+  const passes = new Map();
+  for (const row of rows) {
+    for (const grader of row?.graders ?? []) {
+      passes.set(grader.name, (passes.get(grader.name) ?? 0) + (grader.passed === true ? 1 : 0));
+    }
+  }
+  return passes;
+}
+
 export function readArm(results) {
   const cases = new Map();
   const duplicates = new Set();
   for (const entry of results?.cases ?? []) {
-    if (cases.has(String(entry?.name))) duplicates.add(String(entry?.name));
+    const key = String(entry?.name);
+    if (cases.has(key)) duplicates.add(key);
     const rows = Array.isArray(entry?.arms?.with) ? entry.arms.with : [];
-    const passes = new Map();
-    for (const row of rows) {
-      for (const grader of row?.graders ?? []) {
-        passes.set(grader.name, (passes.get(grader.name) ?? 0) + (grader.passed === true ? 1 : 0));
-      }
-    }
-    cases.set(String(entry?.name), {
+    cases.set(key, {
       runs: rows.length,
       scores: rows.map((row) => Number(row?.score) || 0),
       graders: rows.map((row) => (Array.isArray(row?.graders) ? row.graders : [])),
-      passes,
+      passes: countGraderPasses(rows),
       voided: advised(entry),
       cost: rows.reduce((sum, row) => sum + (Number(row?.costUsd) || 0), 0),
     });
@@ -100,14 +105,47 @@ const mean = (xs) => xs.reduce((a, b) => a + b, 0) / xs.length;
  * A case an arm's case-scoped INVALID names is VOID and the rest are judged, so
  * a PASS records only the cases it graded (gradedLine).
  */
-export function judge({ before, after, beforeValidity, afterValidity }) {
-  const reasons = [];
+function collectValidityDenials(beforeValidity, afterValidity, reasons) {
   const denied = new Set();
   for (const [arm, validity] of [["before", beforeValidity], ["after", afterValidity]]) {
     const scoped = valid(validity) ? null : scopedCases(validity);
     if (scoped) for (const name of scoped) denied.add(name);
     else if (!valid(validity)) reasons.push(`the ${arm} arm did not read VALID`);
   }
+  return denied;
+}
+
+function judgeCasePair(name, sides, denied, reasons) {
+  if (denied.has(name)) return { entry: { name, verdict: "VOID", lost: [], denied: true }, blind: 0 };
+  if (!sides.before?.runs || !sides.after?.runs) {
+    reasons.push("a case ran on one arm only");
+    return { entry: { name, verdict: "VOID", lost: [] }, blind: 0 };
+  }
+  if (Math.min(sides.before.runs, sides.after.runs) < MIN_RUNS) {
+    reasons.push(`a case ran fewer than ${MIN_RUNS} times on an arm, too few for the loss floor to show a loss`);
+    return { entry: { name, verdict: "VOID", lost: [] }, blind: 0 };
+  }
+  const graders = [...new Set([...sides.before.passes.keys(), ...sides.after.passes.keys()])];
+  const voided = graders.filter((g) => sides.before.voided.has(g) || sides.after.voided.has(g)).sort();
+  const counted = graders.filter((g) => !voided.includes(g));
+  if (voided.length > 0 && counted.length === 0) {
+    reasons.push("every grader of a case cannot pass with the granted tools");
+    return { entry: { name, verdict: "VOID", lost: [], voided }, blind: 0 };
+  }
+  const floor = lossFloor(sides.before.runs, sides.after.runs) - 1e-9;
+  const rate = (side, g) => (side.passes.get(g) ?? 0) / side.runs;
+  const blind = counted.filter((g) => rate(sides.before, g) < floor).length;
+  const lost = counted.filter((g) => rate(sides.before, g) - rate(sides.after, g) >= floor);
+  const score = (side) => (voided.length > 0 ? mean(side.graders.map((row) => rescore(row, voided))) : mean(side.scores));
+  const before = score(sides.before);
+  const after = score(sides.after);
+  const loss = before - after >= floor || lost.length > 0;
+  return { entry: { name, before, after, runs: [sides.before.runs, sides.after.runs], verdict: loss ? "LOSS" : "PASS", lost, voided }, blind };
+}
+
+export function judge({ before, after, beforeValidity, afterValidity }) {
+  const reasons = [];
+  const denied = collectValidityDenials(beforeValidity, afterValidity, reasons);
   const b = readArm(before);
   const a = readArm(after);
   const names = [...new Set([...b.keys(), ...a.keys()])].sort();
@@ -119,37 +157,9 @@ export function judge({ before, after, beforeValidity, afterValidity }) {
   for (const name of names) {
     const sides = { before: b.get(name), after: a.get(name) };
     cost += (sides.before?.cost ?? 0) + (sides.after?.cost ?? 0);
-    if (denied.has(name)) {
-      cases.push({ name, verdict: "VOID", lost: [], denied: true });
-      continue;
-    }
-    if (!sides.before?.runs || !sides.after?.runs) {
-      reasons.push(`a case ran on one arm only`);
-      cases.push({ name, verdict: "VOID", lost: [] });
-      continue;
-    }
-    if (Math.min(sides.before.runs, sides.after.runs) < MIN_RUNS) {
-      reasons.push(`a case ran fewer than ${MIN_RUNS} times on an arm, too few for the loss floor to show a loss`);
-      cases.push({ name, verdict: "VOID", lost: [] });
-      continue;
-    }
-    const graders = [...new Set([...sides.before.passes.keys(), ...sides.after.passes.keys()])];
-    const voided = graders.filter((g) => sides.before.voided.has(g) || sides.after.voided.has(g)).sort();
-    const counted = graders.filter((g) => !voided.includes(g));
-    if (voided.length > 0 && counted.length === 0) {
-      reasons.push("every grader of a case cannot pass with the granted tools");
-      cases.push({ name, verdict: "VOID", lost: [], voided });
-      continue;
-    }
-    const floor = lossFloor(sides.before.runs, sides.after.runs) - 1e-9;
-    const rate = (side, g) => (side.passes.get(g) ?? 0) / side.runs;
-    blind += counted.filter((g) => rate(sides.before, g) < floor).length;
-    const lost = counted.filter((g) => rate(sides.before, g) - rate(sides.after, g) >= floor);
-    const score = (side) => (voided.length > 0 ? mean(side.graders.map((row) => rescore(row, voided))) : mean(side.scores));
-    const before = score(sides.before);
-    const after = score(sides.after);
-    const loss = before - after >= floor || lost.length > 0;
-    cases.push({ name, before, after, runs: [sides.before.runs, sides.after.runs], verdict: loss ? "LOSS" : "PASS", lost, voided });
+    const judged = judgeCasePair(name, sides, denied, reasons);
+    blind += judged.blind;
+    cases.push(judged.entry);
   }
   if (cases.length > 0 && cases.every((c) => c.denied)) reasons.push("a permission denial in its own runs voided every case");
   const verdict = reasons.length > 0 ? "VOID" : cases.some((c) => c.verdict === "LOSS") ? "LOSS" : "PASS";

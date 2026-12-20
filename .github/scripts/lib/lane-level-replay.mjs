@@ -68,18 +68,15 @@ function resetOf(event) {
   return reset;
 }
 
-export function hourlyReadings({ windows = [], app = [], events = [], slots = [], concurrency = [], appLimit, breaker = false }) {
-  const hours = new Map();
-  const at = (hour) => {
-    if (!hours.has(hour)) hours.set(hour, { signals: [], demand: {} });
-    return hours.get(hour);
-  };
-
+function ingestWindowRows(windows, at) {
   for (const row of windows) {
     if (!Number.isFinite(row.used) || !Number.isFinite(row.limit) || row.limit <= 0) continue;
     const h = at(hourOf(epochOf(row.sampled_at)));
     if (!h.token || row.used / row.limit > h.token.used / h.token.limit) h.token = { used: row.used, limit: row.limit };
   }
+}
+
+function ingestAppRows(app, at) {
   for (const row of app) {
     const hour = epochOf(row.hour);
     if (!Number.isFinite(hour)) continue;
@@ -87,13 +84,20 @@ export function hourlyReadings({ windows = [], app = [], events = [], slots = []
     if (Number.isFinite(row.min_remaining)) h.appRemaining = Math.min(h.appRemaining ?? Infinity, row.min_remaining);
     h.appLimited = Math.max(h.appLimited ?? 0, row.deny_by_reason?.["github-rate-limited"] ?? 0);
   }
+}
+
+function ingestBreakerEvents(events, breaker, at) {
+  if (!breaker) return;
   for (const event of events) {
-    if (!breaker || event.kind !== "BREAKER-TRIP") continue;
+    if (event.kind !== "BREAKER-TRIP") continue;
     const h = at(hourOf(event.at));
     h.signals.push("breaker-trip");
     const reset = resetOf(event);
     if (reset !== undefined) h.reset = Math.max(h.reset ?? 0, reset);
   }
+}
+
+function ingestDemandRows(slots, concurrency, at) {
   for (const row of slots) {
     const h = at(hourOf(row.at));
     h.demand.slots = peak(h.demand.slots, row.waiting, row.running);
@@ -104,23 +108,34 @@ export function hourlyReadings({ windows = [], app = [], events = [], slots = []
     const h = at(hourOf(epochOf(row.ts)));
     h.demand.proxy = peak(h.demand.proxy, (repo.queued_runs ?? 0) + (repo.waiting_runs ?? 0), repo.in_progress_runs ?? 0);
   }
+}
 
-  const out = new Map();
-  for (const [hour, h] of hours) {
-    const pools = {};
-    if (h.appRemaining !== undefined) pools["lanes-app"] = { used: Math.max(0, appLimit - h.appRemaining), limit: appLimit };
-    if (h.token) pools["github-token"] = h.token;
-    const signals = [...h.signals];
-    if (h.appLimited > 0) signals.push("app-rate-limited");
-    if (h.appRemaining === 0) signals.push("app-remaining-0");
-    const source = h.demand.slots ? "slots" : h.demand.proxy ? "proxy" : "none";
-    out.set(hour, {
-      readings: { at: hour + HOUR, pools, signals, ...(h.reset ? { reset: h.reset } : {}) },
-      demand: h.demand.slots ?? h.demand.proxy ?? null,
-      source,
-    });
-  }
-  return out;
+function buildHourlyEntry(hour, h, appLimit) {
+  const pools = {};
+  if (h.appRemaining !== undefined) pools["lanes-app"] = { used: Math.max(0, appLimit - h.appRemaining), limit: appLimit };
+  if (h.token) pools["github-token"] = h.token;
+  const signals = [...h.signals];
+  if (h.appLimited > 0) signals.push("app-rate-limited");
+  if (h.appRemaining === 0) signals.push("app-remaining-0");
+  const source = h.demand.slots ? "slots" : h.demand.proxy ? "proxy" : "none";
+  return {
+    readings: { at: hour + HOUR, pools, signals, ...(h.reset ? { reset: h.reset } : {}) },
+    demand: h.demand.slots ?? h.demand.proxy ?? null,
+    source,
+  };
+}
+
+export function hourlyReadings({ windows = [], app = [], events = [], slots = [], concurrency = [], appLimit, breaker = false }) {
+  const hours = new Map();
+  const at = (hour) => {
+    if (!hours.has(hour)) hours.set(hour, { signals: [], demand: {} });
+    return hours.get(hour);
+  };
+  ingestWindowRows(windows, at);
+  ingestAppRows(app, at);
+  ingestBreakerEvents(events, breaker, at);
+  ingestDemandRows(slots, concurrency, at);
+  return new Map([...hours].map(([hour, h]) => [hour, buildHourlyEntry(hour, h, appLimit)]));
 }
 
 export function parseSlots(text) {
@@ -156,6 +171,13 @@ export function replay(byHour, { start, end, config, actual = 0 }) {
   return rows;
 }
 
+const busyLanesAppRatio = (row, config) => {
+  const app = row.readings?.pools?.["lanes-app"];
+  if (!app || !row.demand) return null;
+  const active = row.demand.waiting > 0 || row.demand.running >= (row.before ?? config["lane-level"].default);
+  return active ? app.used / app.limit : null;
+};
+
 export function summarize(rows, config) {
   const levels = {};
   const reasons = {};
@@ -171,8 +193,8 @@ export function summarize(rows, config) {
     for (const kind of new Set(row.readings?.signals ?? [])) tally(signalKinds, kind);
     if (row.readings?.signals?.length) tally(tripsPerDay, isoOf(row.hour).slice(0, 10));
     if (row.reason === "step-up" && rows[i + 1]?.readings?.signals?.length) raisedIntoTrip.push(isoOf(rows[i + 1].hour));
-    const app = row.readings?.pools?.["lanes-app"];
-    if (app && row.demand && (row.demand.waiting > 0 || row.demand.running >= (row.before ?? config["lane-level"].default))) busyShares.push(app.used / app.limit);
+    const ratio = busyLanesAppRatio(row, config);
+    if (ratio !== null) busyShares.push(ratio);
   }
   busyShares.sort((a, b) => a - b);
   const stepUps = reasons["step-up"] ?? 0;

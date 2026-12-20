@@ -46,6 +46,31 @@ const step = (block, name) => {
   return found.text;
 };
 
+function expectedReadPermissions(file, name) {
+  if (name === "check-key-credit") return ["actions: read"];
+  if (name === "verify-trigger") return ["actions: read", "contents: read", "issues: read"];
+  const readsActions = name === "check-inputs" || /^measure-(?:baseline|baseline-again|edit)$/.test(name) || (file === "measure-skill-edit.yml" && name === "generate-edit");
+  return readsActions ? ["contents: read", "actions: read"] : ["contents: read"];
+}
+
+function stepMintedActivities(s) {
+  const cleaned = code(s.text);
+  const mintsDirect = /request-lane-token/.test(cleaned);
+  const mintsMaint = /setup-maintenance-write/.test(cleaned) && !/\n {10}mint-token: "false"\n|"mint-token":"false"/.test(cleaned);
+  if (!mintsDirect && !mintsMaint) return [];
+  return [...cleaned.matchAll(/\n {10}activity: ([a-z-]+)\n/g)].map(([, activity]) => activity);
+}
+
+function assertJobTokenPolicy(file, name, block) {
+  const writer = file === "measure-skill-edit.yml" && Object.hasOwn(WRITERS, name);
+  const permissions = block.match(/\n {4}permissions:\n((?: {6}.+\n)+)/)?.[1] ?? "";
+  const keys = [...permissions.matchAll(/^ {6}([a-z-]+): (\w+)/gm)].map(([, key, level]) => `${key}: ${level}`);
+  assert.deepEqual(keys, writer ? ["contents: read", "id-token: write"] : expectedReadPermissions(file, name), `${file} ${name}`);
+  const mints = stepsOf(block).flatMap(stepMintedActivities);
+  assert.deepEqual(mints, writer ? [WRITERS[name]] : [], `${file} ${name} mints`);
+  if (!writer) assert.doesNotMatch(code(block), /id-token|request-lane-token|setup-maintenance-write|LANES_BROKER/, `${file} ${name}`);
+}
+
 test("only push-branch and publish hold id-token, each for its one lane token; every other job reads only", () => {
   for (const [file, text] of [
     ["measure-skill-edit.yml", main],
@@ -58,30 +83,7 @@ test("only push-branch and publish hold id-token, each for its one lane token; e
     assert.match(text, /^permissions: \{\}$/m, file);
     assert.doesNotMatch(code(text), /\b(checks|statuses|actions|workflows|pull-requests|issues|contents): write\b|write-all/, file);
     for (const [name, block] of Object.entries(jobs(text))) {
-      const writer = file === "measure-skill-edit.yml" && Object.hasOwn(WRITERS, name);
-      const permissions = block.match(/\n {4}permissions:\n((?: {6}.+\n)+)/)?.[1] ?? "";
-      const keys = [...permissions.matchAll(/^ {6}([a-z-]+): (\w+)/gm)].map(([, key, level]) => `${key}: ${level}`);
-      const creditGate = name === "check-key-credit";
-      const reads = creditGate
-        ? ["actions: read"]
-        : name === "verify-trigger"
-          ? ["actions: read", "contents: read", "issues: read"]
-          : name === "check-inputs" || /^measure-(?:baseline|baseline-again|edit)$/.test(name) || (file === "measure-skill-edit.yml" && name === "generate-edit")
-            ? ["contents: read", "actions: read"]
-            : ["contents: read"];
-      assert.deepEqual(keys, writer ? ["contents: read", "id-token: write"] : reads, `${file} ${name}`);
-      const mints = stepsOf(block).flatMap((s) => {
-        const cleaned = code(s.text);
-        if (/request-lane-token/.test(cleaned)) {
-          return [...cleaned.matchAll(/\n {10}activity: ([a-z-]+)\n/g)].map(([, activity]) => activity);
-        }
-        if (/setup-maintenance-write/.test(cleaned) && !/\n {10}mint-token: "false"\n|"mint-token":"false"/.test(cleaned)) {
-          return [...cleaned.matchAll(/\n {10}activity: ([a-z-]+)\n/g)].map(([, activity]) => activity);
-        }
-        return [];
-      });
-      assert.deepEqual(mints, writer ? [WRITERS[name]] : [], `${file} ${name} mints`);
-      if (!writer) assert.doesNotMatch(code(block), /id-token|request-lane-token|setup-maintenance-write|LANES_BROKER/, `${file} ${name}`);
+      assertJobTokenPolicy(file, name, block);
     }
   }
   assert.doesNotMatch(jobs(main)["generate-edit"] + jobs(proposeWf)["generate-edit"], /id-token|lane-token|GH_TOKEN/);

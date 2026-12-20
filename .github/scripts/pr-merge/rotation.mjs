@@ -137,39 +137,48 @@ export async function newestTrustedRun(options) {
   return (await newestTrustedArtifact(options))?.runId;
 }
 
-export async function newestTrustedArtifact({ repo, runId, actions, name, accept = async () => true, workflow = "", trusted = (run) => trustedRun(run, workflow), event }) {
-  if (!workflow) {
+async function newestLiveArtifactForRun({ repo, actions, run, name, accept }) {
+  const live = (await artifactsNamed({ repo, actions, runId: run.id, name })).filter((a) => a?.expired === false);
+  if (live.length === 0 || !(await accept(run))) {
     return undefined;
   }
+  const newest = live.reduce((a, b) => (runOrder(b) > runOrder(a) ? b : a));
+  return { runId: run.id, artifactId: Number.isSafeInteger(newest?.id) ? newest.id : undefined };
+}
+
+async function listWorkflowRunsPage({ repo, actions, file, only, page }) {
+  const listing = await actions(
+    "GET",
+    `/repos/${repo}/actions/workflows/${file}/runs?branch=main${only}&exclude_pull_requests=true&per_page=100&page=${page}`,
+  );
+  if (!Array.isArray(listing?.workflow_runs)) {
+    throw new Error(`the ${file.replace(/\.yml$/, "")} run listing has an unexpected shape`);
+  }
+  return listing.workflow_runs;
+}
+
+async function findTrustedArtifactInRuns({ repo, runId, actions, name, accept, trusted, runs, state }) {
+  for (const run of runs) {
+    if (!trusted(run) || String(run.id) === runId) continue;
+    if (state.asked === MAX_RUNS) return { done: true, value: undefined };
+    state.asked += 1;
+    const found = await newestLiveArtifactForRun({ repo, actions, run, name, accept });
+    if (found) return { done: true, value: found };
+  }
+  return { done: false, value: undefined };
+}
+
+export async function newestTrustedArtifact({ repo, runId, actions, name, accept = async () => true, workflow = "", trusted = (run) => trustedRun(run, workflow), event }) {
+  if (!workflow) return undefined;
   const file = workflow.slice(workflow.lastIndexOf("/") + 1);
   const only = event === undefined ? "" : `&event=${event}`;
-  let asked = 0;
+  const state = { asked: 0 };
   for (let page = 1; page <= MAX_PAGES; page += 1) {
-    const listing = await actions(
-      "GET",
-      `/repos/${repo}/actions/workflows/${file}/runs?branch=main${only}&exclude_pull_requests=true&per_page=100&page=${page}`,
-    );
-    if (!Array.isArray(listing?.workflow_runs)) {
-      throw new Error(`the ${file.replace(/\.yml$/, "")} run listing has an unexpected shape`);
-    }
-    const runs = [...listing.workflow_runs].sort((a, b) => runOrder(b) - runOrder(a));
-    for (const run of runs) {
-      if (!trusted(run) || String(run.id) === runId) {
-        continue;
-      }
-      if (asked === MAX_RUNS) {
-        return undefined;
-      }
-      asked += 1;
-      const live = (await artifactsNamed({ repo, actions, runId: run.id, name })).filter((a) => a?.expired === false);
-      if (live.length > 0 && (await accept(run))) {
-        const newest = live.reduce((a, b) => (runOrder(b) > runOrder(a) ? b : a));
-        return { runId: run.id, artifactId: Number.isSafeInteger(newest?.id) ? newest.id : undefined };
-      }
-    }
-    if (listing.workflow_runs.length < 100) {
-      return undefined;
-    }
+    const rawRuns = await listWorkflowRunsPage({ repo, actions, file, only, page });
+    const runs = [...rawRuns].sort((a, b) => runOrder(b) - runOrder(a));
+    const hit = await findTrustedArtifactInRuns({ repo, runId, actions, name, accept, trusted, runs, state });
+    if (hit.done) return hit.value;
+    if (rawRuns.length < 100) return undefined;
   }
   return undefined;
 }

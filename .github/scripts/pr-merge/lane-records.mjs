@@ -67,44 +67,58 @@ export function nextRecords({ records, listing, now }) {
   );
 }
 
+async function runReadMode({ repo, env, actions, download }) {
+  const client = actions ?? createGitHub({ token: env.ACTIONS_TOKEN, apiUrl: env.GITHUB_API_URL || undefined });
+  const fetcher =
+    download ??
+    ghDownload({ repo, token: env.ACTIONS_TOKEN, dir: env.RUNNER_TEMP, name: RECORDS_ARTIFACT, file: RECORDS_FILE, shared: env.PR_MERGE_READS_PATH });
+  const found = await readRecords({
+    repo,
+    runId: String(env.GITHUB_RUN_ID),
+    actions: client,
+    download: fetcher,
+    shared: env.PR_MERGE_READS_PATH,
+    workflow: env.CARRY_WORKFLOW_PATH ?? "",
+  });
+  if (found === undefined) {
+    console.log("no earlier lane records; the post-merge check reads each record");
+    return;
+  }
+  writeAtomic(env.LANE_RECORDS_PATH, serialize(repo, found.records));
+  console.log(`lane records of run ${found.run}: ${Object.keys(found.records).length}`);
+}
+
+function readListing(path) {
+  if (!existsSync(path ?? "")) {
+    console.log("no saved artifact listing; lane records are kept by expiry alone");
+    return undefined;
+  }
+  const listing = JSON.parse(readFileSync(path, "utf8"));
+  if (!Array.isArray(listing?.artifacts)) throw new Error("the saved artifact listing has an unexpected shape");
+  return listing;
+}
+
+function runWriteMode({ repo, env, now }) {
+  if (!env.LANE_RECORDS_PATH || !existsSync(env.LANE_RECORDS_PATH)) {
+    console.log("no lane records to keep");
+    return;
+  }
+  const records = parseRecords(readFileSync(env.LANE_RECORDS_PATH, "utf8"), repo);
+  const listing = readListing(env.BABYSIT_VERIFY_LISTING);
+  const kept = nextRecords({ records, listing, now });
+  writeAtomic(env.LANE_RECORDS_OUT, serialize(repo, kept));
+  console.log(`lane records for the next run: ${Object.keys(kept).length}`);
+}
+
 export async function main({ mode = process.argv[2], env = process.env, actions, download, now = Date.now() } = {}) {
   const repo = env.GITHUB_REPOSITORY ?? "";
   try {
     if (mode === "read" && env.LANE_RECORDS_PATH) rmSync(env.LANE_RECORDS_PATH, { force: true });
     if (!REPO.test(repo)) throw new Error("GITHUB_REPOSITORY is not owner/repo");
     if (mode === "read") {
-      actions ??= createGitHub({ token: env.ACTIONS_TOKEN, apiUrl: env.GITHUB_API_URL || undefined });
-      download ??= ghDownload({ repo, token: env.ACTIONS_TOKEN, dir: env.RUNNER_TEMP, name: RECORDS_ARTIFACT, file: RECORDS_FILE, shared: env.PR_MERGE_READS_PATH });
-      const found = await readRecords({
-        repo,
-        runId: String(env.GITHUB_RUN_ID),
-        actions,
-        download,
-        shared: env.PR_MERGE_READS_PATH,
-        workflow: env.CARRY_WORKFLOW_PATH ?? "",
-      });
-      if (found === undefined) {
-        console.log("no earlier lane records; the post-merge check reads each record");
-        return 0;
-      }
-      writeAtomic(env.LANE_RECORDS_PATH, serialize(repo, found.records));
-      console.log(`lane records of run ${found.run}: ${Object.keys(found.records).length}`);
+      await runReadMode({ repo, env, actions, download });
     } else if (mode === "write") {
-      if (!env.LANE_RECORDS_PATH || !existsSync(env.LANE_RECORDS_PATH)) {
-        console.log("no lane records to keep");
-        return 0;
-      }
-      const records = parseRecords(readFileSync(env.LANE_RECORDS_PATH, "utf8"), repo);
-      let listing;
-      if (existsSync(env.BABYSIT_VERIFY_LISTING ?? "")) {
-        listing = JSON.parse(readFileSync(env.BABYSIT_VERIFY_LISTING, "utf8"));
-        if (!Array.isArray(listing?.artifacts)) throw new Error("the saved artifact listing has an unexpected shape");
-      } else {
-        console.log("no saved artifact listing; lane records are kept by expiry alone");
-      }
-      const kept = nextRecords({ records, listing, now });
-      writeAtomic(env.LANE_RECORDS_OUT, serialize(repo, kept));
-      console.log(`lane records for the next run: ${Object.keys(kept).length}`);
+      runWriteMode({ repo, env, now });
     } else {
       throw new Error("the mode is read or write");
     }

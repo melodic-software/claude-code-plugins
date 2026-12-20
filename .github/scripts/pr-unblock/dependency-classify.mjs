@@ -156,39 +156,61 @@ const TAGGED_USES = /^[+-](\s*(?:-\s+)?uses:\s*)([^\s#@]+)@(v\d+(?:\.\d+){0,2})(
 export const VENDOR_ACTION_OWNERS = Object.freeze(["actions", "github", "dependabot", "microsoft", "azure", "anthropics", "openai"]);
 const isVendorAction = (path) => VENDOR_ACTION_OWNERS.includes(path.split("/")[0].toLowerCase());
 
+function appendPatchLine(line, current, where) {
+  const block = current ?? { removed: [], added: [] };
+  if (line[0] === "-" && block.added.length) return { error: `${where}:interleaved` };
+  (line[0] === "-" ? block.removed : block.added).push(line);
+  return { block };
+}
+
+function extractPatchBlocks(patch, where) {
+  const blocks = [];
+  let block = null;
+  for (const line of patch.split("\n")) {
+    if (/^[+-]/.test(line)) {
+      const next = appendPatchLine(line, block, where);
+      if (next.error) return next;
+      block = next.block;
+    } else if (!line.startsWith("\\") && block) {
+      blocks.push(block);
+      block = null;
+    }
+  }
+  if (block) blocks.push(block);
+  return { blocks };
+}
+
+function pinSwapPairRefusal(before, after, where) {
+  if (!USES_LINE.test(before) || !USES_LINE.test(after)) return `${where}:not-a-uses-line`;
+  const pinned = [PINNED_USES.exec(before), PINNED_USES.exec(after)];
+  const tagged = [TAGGED_USES.exec(before), TAGGED_USES.exec(after)];
+  const pair = pinned.every(Boolean) ? pinned : tagged.every((m) => m && isVendorAction(m[2])) ? tagged : null;
+  if (!pair) return `${where}:not-a-full-sha-or-vendor-tag`;
+  const [[, oldKey, oldPath], [, newKey, newPath]] = pair;
+  return oldKey !== newKey || oldPath !== newPath ? `${where}:action-changed` : null;
+}
+
+function pinSwapBlockRefusal({ removed, added }, where) {
+  if (removed.length !== added.length) return `${where}:lines-added-or-removed`;
+  for (const [i, before] of removed.entries()) {
+    const why = pinSwapPairRefusal(before, added[i], where);
+    if (why) return why;
+  }
+  return null;
+}
+
 export function pinSwapRefusal(files) {
   const isWorkflow = (path) => /^\.github\/workflows\//i.test(path) || ACTION.test(path);
   for (const file of files) {
-    const paths = [file.filename, file.previous_filename].filter(Boolean).map(String);
-    const where = paths.find(isWorkflow);
+    const where = [file.filename, file.previous_filename].filter(Boolean).map(String).find(isWorkflow);
     if (!where) continue;
     if (!["modified", "renamed"].includes(file.status) || typeof file.patch !== "string") return `${where}:not-a-modification`;
-    const blocks = [];
-    let block = null;
-    for (const line of file.patch.split("\n")) {
-      if (/^[+-]/.test(line)) {
-        block ??= { removed: [], added: [] };
-        if (line[0] === "-" && block.added.length) return `${where}:interleaved`;
-        (line[0] === "-" ? block.removed : block.added).push(line);
-      } else if (!line.startsWith("\\")) {
-        if (block) blocks.push(block);
-        block = null;
-      }
-    }
-    if (block) blocks.push(block);
-    if (blocks.length === 0) return `${where}:no-pin-change`;
-    for (const { removed, added } of blocks) {
-      if (removed.length !== added.length) return `${where}:lines-added-or-removed`;
-      for (const [i, before] of removed.entries()) {
-        const after = added[i];
-        if (!USES_LINE.test(before) || !USES_LINE.test(after)) return `${where}:not-a-uses-line`;
-        const pinned = [PINNED_USES.exec(before), PINNED_USES.exec(after)];
-        const tagged = [TAGGED_USES.exec(before), TAGGED_USES.exec(after)];
-        const pair = pinned.every(Boolean) ? pinned : tagged.every((m) => m && isVendorAction(m[2])) ? tagged : null;
-        if (!pair) return `${where}:not-a-full-sha-or-vendor-tag`;
-        const [[, oldKey, oldPath], [, newKey, newPath]] = pair;
-        if (oldKey !== newKey || oldPath !== newPath) return `${where}:action-changed`;
-      }
+    const parsed = extractPatchBlocks(file.patch, where);
+    if (parsed.error) return parsed.error;
+    if (parsed.blocks.length === 0) return `${where}:no-pin-change`;
+    for (const block of parsed.blocks) {
+      const why = pinSwapBlockRefusal(block, where);
+      if (why) return why;
     }
   }
   return null;
@@ -199,27 +221,36 @@ const CONFIG_DIRS = /^\s+directories:\s*$/;
 const CONFIG_ITEM = /^\s+-\s+["']?([^"'#\s]+)/;
 export const COMMIT_FILES_LIMIT = 300;
 
+function applyConfigLine(state, line, pairs) {
+  const entry = CONFIG_ENTRY.exec(line);
+  if (entry) {
+    state.ecosystem = entry[1];
+    state.inDirs = false;
+    return;
+  }
+  const dir = state.ecosystem ? CONFIG_DIR.exec(line) : null;
+  if (dir) {
+    pairs.push([state.ecosystem, dir[1]]);
+    state.inDirs = false;
+    return;
+  }
+  if (state.ecosystem && CONFIG_DIRS.test(line)) {
+    state.inDirs = true;
+    return;
+  }
+  const item = state.inDirs ? CONFIG_ITEM.exec(line) : null;
+  if (item) {
+    pairs.push([state.ecosystem, item[1]]);
+  } else if (line.trim() && !line.trimStart().startsWith("#")) {
+    state.inDirs = false;
+  }
+}
+
 export function parseConfig(text) {
   const pairs = [];
-  let ecosystem = null;
-  let inDirs = false;
+  const state = { ecosystem: null, inDirs: false };
   for (const line of String(text ?? "").replace(/\r\n/g, "\n").split("\n")) {
-    const entry = CONFIG_ENTRY.exec(line);
-    const dir = CONFIG_DIR.exec(line);
-    const item = CONFIG_ITEM.exec(line);
-    if (entry) {
-      ecosystem = entry[1];
-      inDirs = false;
-    } else if (ecosystem && dir) {
-      pairs.push([ecosystem, dir[1]]);
-      inDirs = false;
-    } else if (ecosystem && CONFIG_DIRS.test(line)) {
-      inDirs = true;
-    } else if (inDirs && item) {
-      pairs.push([ecosystem, item[1]]);
-    } else if (line.trim() && !line.trimStart().startsWith("#")) {
-      inDirs = false;
-    }
+    applyConfigLine(state, line, pairs);
   }
   return pairs.length > 0 ? pairs : null;
 }
@@ -292,25 +323,36 @@ function ancestry(sha, bySha) {
 
 const commitPusher = (item, appId) => (isDependabotCommit(item) ? "dependabot" : Number.isInteger(appId) && item?.author?.id === appId ? "lane" : null);
 
+function pushActorKind(actor, appId) {
+  const login = String(actor?.login ?? "").toLowerCase();
+  if (login === DEPENDABOT_LOGIN && actor?.type === "Bot") return "dependabot";
+  if (Number.isInteger(appId) && actor?.id === appId) return "lane";
+  return null;
+}
+
+function evaluatePushEntry(push, bySha, unattributed, appId) {
+  const after = String(push.after);
+  const before = ancestry(push.before, bySha);
+  const brought = [...ancestry(after, bySha)].filter((sha) => !before.has(sha));
+  for (const sha of brought) unattributed.delete(sha);
+  const pusher = pushActorKind(push.actor, appId);
+  if (pusher === null || (pusher !== "dependabot" && !bySha.has(after)) || brought.some((sha) => commitPusher(bySha.get(sha), appId) !== pusher)) {
+    return { done: true, value: `pushed-by:${String(push.actor?.login ?? "").toLowerCase() || "unknown"}` };
+  }
+  if (pusher === "dependabot" && ["force_push", "branch_creation"].includes(push.activity_type)) {
+    return { done: true, value: unattributed.size ? "push-history-incomplete" : null };
+  }
+  return { done: false, value: null };
+}
+
 export function pushRefusal(activities, head, commits, appId) {
   const pushes = (Array.isArray(activities) ? activities : []).filter((activity) => PUSH_TYPES.includes(activity?.activity_type));
   if (pushes.length === 0 || pushes[0].after !== head) return "push-history-incomplete";
   const bySha = new Map((Array.isArray(commits) ? commits : []).map((item) => [String(item?.sha), item]));
   const unattributed = new Set(bySha.keys());
   for (const push of pushes) {
-    const login = String(push.actor?.login ?? "").toLowerCase();
-    const after = String(push.after);
-    const before = ancestry(push.before, bySha);
-    const brought = [...ancestry(after, bySha)].filter((sha) => !before.has(sha));
-    for (const sha of brought) unattributed.delete(sha);
-    const pusher =
-      login === DEPENDABOT_LOGIN && push.actor?.type === "Bot" ? "dependabot" : Number.isInteger(appId) && push.actor?.id === appId ? "lane" : null;
-    if (pusher === null || (pusher !== "dependabot" && !bySha.has(after)) || brought.some((sha) => commitPusher(bySha.get(sha), appId) !== pusher)) {
-      return `pushed-by:${login || "unknown"}`;
-    }
-    if (pusher === "dependabot" && ["force_push", "branch_creation"].includes(push.activity_type)) {
-      return unattributed.size ? "push-history-incomplete" : null;
-    }
+    const result = evaluatePushEntry(push, bySha, unattributed, appId);
+    if (result.done) return result.value;
   }
   return "push-history-incomplete";
 }
@@ -330,7 +372,7 @@ export function cdnSyncMessageRefusal(message, headRef) {
   return lines.length === 3 && lines[1] === "" && lines[2] === CDN_SYNC_TRAILER ? null : "cdn-sync-trailer";
 }
 
-export async function cdnSyncRefusal(detail, appId, paths, entry, headRef) {
+function cdnSyncCommitHeaderRefusal(detail, appId, headRef) {
   const verification = detail?.commit?.verification;
   if (
     !Number.isInteger(appId) ||
@@ -342,8 +384,12 @@ export async function cdnSyncRefusal(detail, appId, paths, entry, headRef) {
     return "cdn-sync-author";
   }
   if (!Array.isArray(detail.parents) || detail.parents.length !== 1) return "cdn-sync-parents";
-  const message = cdnSyncMessageRefusal(detail.commit?.message, headRef);
-  if (message) return message;
+  return cdnSyncMessageRefusal(detail.commit?.message, headRef);
+}
+
+export async function cdnSyncRefusal(detail, appId, paths, entry, headRef) {
+  const headerWhy = cdnSyncCommitHeaderRefusal(detail, appId, headRef);
+  if (headerWhy) return headerWhy;
   if (!Array.isArray(detail.files) || detail.files.length === 0) return "cdn-sync-files";
   const scope = await paths();
   if (!(scope instanceof Set) || scope.size === 0) return "cdn-sync-base-unreadable";
@@ -434,6 +480,16 @@ export function installScriptPinRefusal(before, after) {
   return other ? `package-json-key:${other}` : allowScriptsRefusal(old, now);
 }
 
+function dependencySectionRefusal(key, was, is) {
+  if (!isObject(was) || !isObject(is)) return `package-json-key:${key}`;
+  const names = Object.keys(was).sort();
+  if (canonical(names) !== canonical(Object.keys(is).sort())) return `package-json-entries:${key}`;
+  for (const name of names) {
+    if (canonical(was[name]) !== canonical(is[name]) && !isSemverRange(is[name])) return `package-json-range:${key}:${name}`;
+  }
+  return null;
+}
+
 export function packageJsonRefusal(before, after) {
   const old = parseJson(before);
   const now = parseJson(after);
@@ -443,14 +499,8 @@ export function packageJsonRefusal(before, after) {
       if (canonical(old[key]) !== canonical(now[key]) && (key !== "allowScripts" || allowScriptsRefusal(old, now))) return `package-json-key:${key}`;
       continue;
     }
-    const was = old[key];
-    const is = now[key];
-    if (!isObject(was) || !isObject(is)) return `package-json-key:${key}`;
-    const names = Object.keys(was).sort();
-    if (canonical(names) !== canonical(Object.keys(is).sort())) return `package-json-entries:${key}`;
-    for (const name of names) {
-      if (canonical(was[name]) !== canonical(is[name]) && !isSemverRange(is[name])) return `package-json-range:${key}:${name}`;
-    }
+    const why = dependencySectionRefusal(key, old[key], now[key]);
+    if (why) return why;
   }
   return null;
 }
@@ -474,6 +524,18 @@ function lockEntryRefusal(key, entry, was) {
   return null;
 }
 
+function hasForeignResolvedUrl(root) {
+  const stack = [root];
+  while (stack.length) {
+    const node = stack.pop();
+    for (const [key, value] of Object.entries(node)) {
+      if (key === "resolved" && !(typeof value === "string" && value.startsWith(NPM_REGISTRY_TARBALL))) return true;
+      if (value !== null && typeof value === "object") stack.push(value);
+    }
+  }
+  return false;
+}
+
 export function lockRefusal(before, after) {
   const old = parseJson(before);
   const now = parseJson(after);
@@ -485,14 +547,7 @@ export function lockRefusal(before, after) {
     const why = key === "" ? null : lockEntryRefusal(key, now.packages[key], old.packages[key]);
     if (why) return why;
   }
-  const stack = [now];
-  while (stack.length) {
-    const node = stack.pop();
-    for (const [key, value] of Object.entries(node)) {
-      if (key === "resolved" && !(typeof value === "string" && value.startsWith(NPM_REGISTRY_TARBALL))) return "lock-resolved";
-      if (value !== null && typeof value === "object") stack.push(value);
-    }
-  }
+  if (hasForeignResolvedUrl(now)) return "lock-resolved";
   for (const name of keys) {
     if ((old.packages[name]?.hasInstallScript === true) !== (now.packages[name]?.hasInstallScript === true)) return `lock-install-script:${name}`;
   }
@@ -703,65 +758,76 @@ export function isSecurityUpdate({ labels = [], body = "" }) {
   );
 }
 
-export function classify(pr) {
-  if (pr.author !== DEPENDABOT_LOGIN) {
-    return null;
-  }
-  const ecosystem = ECOSYSTEM.exec(String(pr.headRef ?? ""))?.[1] ?? "";
+function collectCommitMetadata(commits) {
   let metadata = null;
-  for (const item of pr.commits ?? []) {
-    if (isDependabotCommit(item)) {
-      const message = String(item.commit?.message ?? "");
-      const entries = parseMetadata(message);
-      if (entries !== null) {
-        const read = (u) => {
-          const jump = subjectJump(message, u);
-          return { ...u, major: jump && isMajor(...jump), firstMajor: jump && isFirstMajor(...jump) };
-        };
-        metadata = [...(metadata ?? []), ...entries.map((u) => (u.major === null ? read(u) : u))];
-      }
-    }
+  for (const item of commits ?? []) {
+    if (!isDependabotCommit(item)) continue;
+    const message = String(item.commit?.message ?? "");
+    const entries = parseMetadata(message);
+    if (entries === null) continue;
+    const resolveMajor = (u) => {
+      const jump = subjectJump(message, u);
+      return { ...u, major: jump && isMajor(...jump), firstMajor: jump && isFirstMajor(...jump) };
+    };
+    metadata = [...(metadata ?? []), ...entries.map((u) => (u.major === null ? resolveMajor(u) : u))];
   }
-  const titled = parseTitle(pr.title, pr.body);
-  const reasons = [];
-  let updates = metadata?.length ? metadata : titled;
+  return metadata;
+}
+
+function resolveUpdates(metadata, titled, reasons) {
+  const updates = metadata?.length ? metadata : titled;
   if (!updates?.length) {
     reasons.push("unparsed-updates");
-    updates = [];
-  } else if (metadata?.length && titled?.length) {
+    return [];
+  }
+  if (metadata?.length && titled?.length) {
     const byName = new Map(titled.map((u) => [u.name, u.major]));
     const names = new Set(metadata.map((u) => u.name));
     if (names.size !== byName.size || [...names].some((name) => !byName.has(name)) || metadata.some((u) => byName.get(u.name) !== u.major)) {
       reasons.push("sources-disagree");
     }
   }
-  const own = allOwn(updates, ownGlobs(pr.policy));
-  if (own) {
-    updates = updates.map((u) => (u.major && u.firstMajor === false ? { ...u, major: false } : u));
-  }
+  return updates;
+}
+
+function appendUpdateReasons(updates, ecosystem, own, reasons) {
   for (const update of updates) {
-    if (update.major === null) {
-      reasons.push(`unparsed-version:${update.name}`);
-    } else if (update.major) {
-      reasons.push(`major:${update.name}`);
-    }
+    if (update.major === null) reasons.push(`unparsed-version:${update.name}`);
+    else if (update.major) reasons.push(`major:${update.name}`);
     if (ecosystem === "github_actions" && !own && !ACTIONS_PUBLISHERS.includes(update.name.split("/")[0])) {
       reasons.push(`publisher:${update.name}`);
     }
   }
-  if (RED.has(pr.ciStatus)) {
-    reasons.push("ci-status-red");
+}
+
+function appendFileReasons(pr, reasons) {
+  if (!Array.isArray(pr.files)) return;
+  const listed = (pr.commits ?? []).length;
+  if (!Number.isInteger(pr.totalCommits) || pr.totalCommits !== listed) {
+    reasons.push(`commits-listed:${listed}-of:${pr.totalCommits}`);
   }
-  if (Array.isArray(pr.files)) {
-    const listed = (pr.commits ?? []).length;
-    if (!Number.isInteger(pr.totalCommits) || pr.totalCommits !== listed) {
-      reasons.push(`commits-listed:${listed}-of:${pr.totalCommits}`);
-    }
-    const refusal = commitsRefusal(pr.commits ?? []);
-    if (refusal) reasons.push(refusal);
-    const content = contentStep(pr);
-    if (content) reasons.push(content);
+  const refusal = commitsRefusal(pr.commits ?? []);
+  if (refusal) reasons.push(refusal);
+  const content = contentStep(pr);
+  if (content) reasons.push(content);
+}
+
+export function classify(pr) {
+  if (pr.author !== DEPENDABOT_LOGIN) {
+    return null;
   }
+  const ecosystem = ECOSYSTEM.exec(String(pr.headRef ?? ""))?.[1] ?? "";
+  const metadata = collectCommitMetadata(pr.commits);
+  const titled = parseTitle(pr.title, pr.body);
+  const reasons = [];
+  let updates = resolveUpdates(metadata, titled, reasons);
+  const own = allOwn(updates, ownGlobs(pr.policy));
+  if (own) {
+    updates = updates.map((u) => (u.major && u.firstMajor === false ? { ...u, major: false } : u));
+  }
+  appendUpdateReasons(updates, ecosystem, own, reasons);
+  if (RED.has(pr.ciStatus)) reasons.push("ci-status-red");
+  appendFileReasons(pr, reasons);
   const whole = Array.isArray(pr.files) && pr.config != null && pr.changedFiles === pr.files.length;
   const paths = whole ? pr.files.flatMap((f) => [f.filename, f.previous_filename].filter(Boolean).map(String)) : null;
   const listed = reviewOnly(pr.policy ?? null, pr.repository ?? "", pr.headRef, updates, paths);
