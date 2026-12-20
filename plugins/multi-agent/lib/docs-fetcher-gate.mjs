@@ -41,7 +41,7 @@ export function isPublicHost(host) {
 const COMMAND = /^bash +"([^"$`\\\x00-\x1f\x7f]+)" +(--render +)?('[^'"\\\x00-\x20\x7f]+'|[A-Za-z0-9._~:/%=+#-]+)((?: +[1-9][0-9]{0,5}){0,20}) *$/
 
 const fold = s => (process.platform === 'win32' ? s.toLowerCase() : s)
-const scriptOf = root => fold(String(root).replace(/\\/g, '/').replace(/\/+$/, '') + '/scripts/docs-raw.sh')
+const scriptOf = root => fold(`${String(root).replace(/\\/g, '/').replace(/\/+$/, '')}/scripts/docs-raw.sh`)
 
 export const MAX_STDIN = 1 << 20
 
@@ -56,44 +56,44 @@ function denyFetchUrl(rawUrl, hosts) {
   }
   if (url.protocol !== 'https:') return 'docs-fetcher denied: not an https URL'
   if (url.username || url.password) return 'docs-fetcher denied: the URL carries userinfo'
-  if (!isPublicHost(url.hostname)) return 'docs-fetcher denied: ' + url.hostname + ' is not a public host'
+  if (!isPublicHost(url.hostname)) return `docs-fetcher denied: ${url.hostname} is not a public host`
   if (!hosts.length) return null
   if (url.search) return 'docs-fetcher denied: the URL carries a query string'
-  return hosts.includes(url.hostname.toLowerCase()) ? null : 'docs-fetcher denied: ' + url.hostname + ' is not one of ' + hosts.join(', ')
+  return hosts.includes(url.hostname.toLowerCase()) ? null : `docs-fetcher denied: ${url.hostname} is not one of ${hosts.join(', ')}`
 }
 
 export function decide(payload, { agentType, root, hosts = [] } = {}) {
   const agent = String((payload && payload.agent_type) || '')
   if (!agentType || agent !== agentType) return null
-  const usage = agentType + ' may only run: bash "' + (root || '$CLAUDE_PLUGIN_ROOT') + '/scripts/docs-raw.sh" ' + (RENDER_AGENTS.has(agentType) ? '[--render] ' : '') + '\'<https URL>\' [<section id>...]'
+  const usage = `${agentType} may only run: bash "${root || '$CLAUDE_PLUGIN_ROOT'}/scripts/docs-raw.sh" ${RENDER_AGENTS.has(agentType) ? '[--render] ' : ''}'<https URL>' [<section id>...]`
   if (payload.tool_name !== 'Bash') return usage
-  if (!root) return 'docs-fetcher denied: the hook received no plugin root. ' + usage
+  if (!root) return `docs-fetcher denied: the hook received no plugin root. ${usage}`
   const m = COMMAND.exec(String((payload.tool_input && payload.tool_input.command) || ''))
-  if (!m) return 'docs-fetcher denied: not the one allowed command shape. ' + usage
-  if (fold(m[1]) !== scriptOf(root)) return 'docs-fetcher denied: not this plugin\'s docs-raw.sh. ' + usage
-  if (m[2] && !RENDER_AGENTS.has(agentType)) return 'docs-fetcher denied: only the registry fetcher may pass --render. ' + usage
+  if (!m) return `docs-fetcher denied: not the one allowed command shape. ${usage}`
+  if (fold(m[1]) !== scriptOf(root)) return `docs-fetcher denied: not this plugin's docs-raw.sh. ${usage}`
+  if (m[2] && !RENDER_AGENTS.has(agentType)) return `docs-fetcher denied: only the registry fetcher may pass --render. ${usage}`
   return denyFetchUrl(m[3], hosts)
 }
 
 function agentTypeIn(text) {
   const m = /"agent_type"\s*:\s*"((?:[^"\\]|\\.)*)"/.exec(text)
   if (!m) return ''
-  try { return JSON.parse('"' + m[1] + '"') } catch { return '' }
+  try { return JSON.parse(`"${m[1]}"`) } catch { return '' }
 }
 
 const UID = process.getuid?.()
 
 export function markerDir(env = process.env) {
   if (env.CLAUDE_PLUGIN_DATA) return join(env.CLAUDE_PLUGIN_DATA, 'docs-fetcher-gate')
-  return join(tmpdir(), 'claude-docs-fetcher-gate' + (UID === undefined ? '' : '-' + UID))
+  return join(tmpdir(), `claude-docs-fetcher-gate${UID === undefined ? '' : `-${UID}`}`)
 }
 
 export function privateDir(dir, uid = UID) {
   const { lstatSync, mkdirSync } = require('node:fs')
   mkdirSync(dir, { recursive: true, mode: 0o700 })
   const s = lstatSync(dir)
-  if (!s.isDirectory()) throw new Error(dir + ' is not a directory')
-  if (uid !== undefined && (s.uid !== uid || s.mode & 0o077)) throw new Error(dir + ' is not private to this user')
+  if (!s.isDirectory()) throw new Error(`${dir} is not a directory`)
+  if (uid !== undefined && (s.uid !== uid || s.mode & 0o077)) throw new Error(`${dir} is not private to this user`)
   return dir
 }
 
@@ -117,7 +117,7 @@ export function claimOnce(id, dir = markerDir(), uid = UID) {
 
 function denyInvalidPayload(raw, agentType, cut) {
   if (!agentType || agentTypeIn(raw) !== agentType) return null
-  if (cut === 'overflow') return 'docs-fetcher denied: the hook input passed ' + MAX_STDIN + ' bytes'
+  if (cut === 'overflow') return `docs-fetcher denied: the hook input passed ${MAX_STDIN} bytes`
   return cut ? 'docs-fetcher denied: the hook input could not be read' : 'docs-fetcher denied: the hook input is not JSON'
 }
 
