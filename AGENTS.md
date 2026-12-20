@@ -4,7 +4,7 @@ You own code/design; stop, ask-first, hold rules bind (owner = person).
 
 ## Pull requests and holds
 
-Use `/source-control:pull-request` ([ready](docs/conventions/pr-ready-and-follow-ups.md)). Only `do-not-merge` holds PRs ([holds](docs/contracts/loop-lane/escalation-pr-hold-rules.md)). Fold same-plugin fixes with a fragment; scratch in `.work/<topic>/` (commit only conclusions/harnesses).
+Follow [PR ready rules](docs/conventions/pr-ready-and-follow-ups.md). Only `do-not-merge` holds PRs ([holds](docs/contracts/loop-lane/escalation-pr-hold-rules.md)). Fold same-plugin fixes with a fragment; scratch in `.work/<topic>/` (commit only conclusions/harnesses).
 
 ## Boundaries and escalation
 
@@ -12,7 +12,7 @@ Stop per [owner stops](docs/contracts/loop-lane/README.md#when-work-stops-for-th
 
 ## Local tests and standards
 
-<=1 `.github` Node suite/host; plain cmds (no `cd`/`VAR=`/`export`/redirects); `Basis:`; bulk counts; no provenance. Rules: `standards`, [`docs/review/`](docs/review/README.md), `docs/contracts/`, [`automation.json`](automation.json). Formal verification: `scripts/skills/`.
+<=1 `.github` Node suite/host; `Basis:`; bulk counts; no provenance. Rules: `standards`, [`docs/review/`](docs/review/README.md), `docs/contracts/`, [`automation.json`](automation.json). Formal verification: `scripts/skills/`.
 
 <!-- BEGIN GENERATED: convention-home -->
 Team conventions live in `docs/conventions`: its `<concern>.yaml` and `.md` files hold this repository's plugin settings (ADR 0064).
