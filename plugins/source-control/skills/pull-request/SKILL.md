@@ -154,8 +154,7 @@ Load [reference/review-venue.md](reference/review-venue.md) when invoked with `r
 
 ## Boundary, native Claude Code surfaces
 
-Five native surfaces cover parts of this lifecycle and get conflated with it when a PR is opened
-or watched.
+Five native surfaces cover parts of this lifecycle and get conflated with it.
 
 - **`pr` (bundled skill)**: creates one pull request generically; it gathers branch
   context and applies Claude Code's own title, body, and attribution. The model and
@@ -165,7 +164,7 @@ or watched.
 - **`/autofix-pr` (built-in command)**: spawns a cloud session that watches the current branch's
   PR and pushes fixes when CI fails or reviewers comment. Reserved for the
   person to run; the model does not invoke it.
-- **`/ship` and `/steward`**: this skill names them and does not route to them while their
+- **`/ship` and `/steward`**: this skill names them but does not route to them while their
   overlap with `create` and `monitor` is undecided; what each is and does is read live ([reference/native-surfaces.md](reference/native-surfaces.md)).
 - **This skill (marketplace plugin).** The whole lifecycle: prep with verified findings, a draft
   under this repository's PR title and body contract, the ready flip after updating the branch from its base,
