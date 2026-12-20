@@ -8,11 +8,6 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
-import babysit_merge_policy as _policy
-import babysit_merge_policy_config as _config
-import babysit_merge_policy_config_read as _config_read
-import babysit_merge_policy_gh as _gh
-import babysit_merge_policy_models as _models
 from babysit_util import json_object
 
 AUTHORITY_UNCONFIGURED = "authority-unconfigured"
@@ -65,6 +60,8 @@ def merge_hold_labels(extra: Iterable[object] = ()) -> tuple[str, ...]:
     `mergeHoldLabels` joins them: the binding adds labels, never removes one.
     A built-in label drops in any case, and so do blank and non-string
     entries, which the binding readers refuse."""
+    import babysit_merge_policy as _policy
+
     known = {label.casefold() for label in _policy.MERGE_HOLD_LABELS}
     listed = (x.strip() for x in extra if isinstance(x, str) and x.strip())
     return (
@@ -248,6 +245,11 @@ def resolve(repo: str, number: int | None = None) -> UnattendedPolicy:
     merge. With a number, `details["agentIdentities"]` names every identity
     either side sets, so the plain path refuses each one's token. Raises
     `PolicyReadError` when a pipeline config cannot be read or parsed."""
+    import babysit_merge_policy_config as _config
+    import babysit_merge_policy_config_read as _config_read
+    import babysit_merge_policy_gh as _gh
+    import babysit_merge_policy_models as _models
+
     if number is None:
         _, sha = _gh._default_branch_head(repo)
     else:

@@ -13,7 +13,6 @@ import babysit_merge_policy_gh as _gh
 import babysit_merge_policy_green_main as _green_main
 import babysit_merge_policy_lift as _lift_mod
 import babysit_merge_policy_types as _types
-from babysit_merge_policy_gh import Permission
 from babysit_util import is_json_array, is_json_object, json_array, json_object
 
 ISSUES_BY_AUTHOR = (
@@ -271,7 +270,7 @@ def read_demotion(
     *,
     agent_identity: str | None,
     self_logins: Collection[str] = frozenset(),
-    permission: Permission | None = None,
+    permission: _gh.Permission | None = None,
     now: datetime | None = None,
 ) -> Demotion:
     """Whether a demotion record holds the rung off.

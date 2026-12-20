@@ -15,7 +15,6 @@ import babysit_merge_policy_issue_status as _issue_status
 import babysit_merge_policy_notices as _notices
 import babysit_merge_policy_types as _types
 import babysit_merge_policy_vouch as _vouch
-from babysit_merge_policy_gh import Permission
 from babysit_util import is_json_object, json_array, json_object
 
 ELIGIBILITY = (
@@ -43,7 +42,7 @@ class Eligibility:
 class _EligibilityOptions:
     agent_identity: str | None
     self_logins: Collection[str] = frozenset()
-    permission: Permission | None = None
+    permission: _gh.Permission | None = None
     admission: Callable[[], str] | None = None
 
 

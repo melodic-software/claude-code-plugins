@@ -8,7 +8,6 @@ from datetime import datetime, timedelta
 import importlib
 from typing import Any
 from babysit_util import is_json_array, json_array, json_object
-import babysit_merge_policy as _policy
 import babysit_merge_policy_dependabot_files as _dependabot_files
 import babysit_merge_policy_gh as _gh
 import babysit_merge_policy_lane as _lane
@@ -102,6 +101,12 @@ def _default_false() -> bool:
     return False
 
 
+def _default_hold_labels() -> tuple[str, ...]:
+    import babysit_merge_policy as _policy
+
+    return _policy.MERGE_HOLD_LABELS
+
+
 @dataclass(frozen=True)
 class _AdoptionOptions:
     activity: Callable[[], Any]
@@ -111,9 +116,7 @@ class _AdoptionOptions:
     now: datetime
     queued_at_head: Callable[[], bool] = _default_false
     toggled_at_head: Callable[[], bool] = _default_false
-    hold_labels: Sequence[str] | None = field(
-        default_factory=lambda: _policy.MERGE_HOLD_LABELS
-    )
+    hold_labels: Sequence[str] | None = field(default_factory=_default_hold_labels)
 
 
 def _adoption_precheck(

@@ -14,7 +14,6 @@ import babysit_merge_policy_lane as _lane
 import babysit_merge_policy_models as _models
 import babysit_merge_policy_types as _types
 from babysit_classify import has_blocking_severity, has_blocking_text
-from babysit_merge_policy_gh import Permission
 from babysit_merge_policy_types import MERGED_PAGE_SIZE
 from babysit_util import is_json_array, is_json_object, json_array, json_object
 
@@ -192,7 +191,7 @@ class InFlight:
 class _InFlightOptions:
     agent_identity: str | None
     self_logins: Collection[str] = frozenset()
-    permission: Permission | None = None
+    permission: _gh.Permission | None = None
     verified: Callable[[AutoMerge], bool] | None = None
     branch: str = "main"
     merged_since: datetime | None = None
@@ -398,7 +397,7 @@ def _opt_in_hold(
 @dataclass(frozen=True)
 class _EntryHoldOptions:
     self_logins: Collection[str] = frozenset()
-    permission: Permission | None = None
+    permission: _gh.Permission | None = None
     queued: bool = True
     authority: str | None = None
 

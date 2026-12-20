@@ -11,7 +11,6 @@ from typing import TYPE_CHECKING, Any
 if TYPE_CHECKING:
     from babysit_merge_policy_eligibility import Eligibility
     from babysit_merge_policy_gh import Permission
-import babysit_merge_policy as _policy
 import babysit_merge_policy_adoption as _adoption
 import babysit_merge_policy_cost as _cost
 import babysit_merge_policy_eligibility as _eligibility
@@ -77,6 +76,12 @@ def _default_none() -> Any:
     return None
 
 
+def _default_hold_labels() -> tuple[str, ...]:
+    import babysit_merge_policy as _policy
+
+    return _policy.MERGE_HOLD_LABELS
+
+
 @dataclass(frozen=True)
 class _LaneEligibilityOptions:
     pr: Mapping[str, Any]
@@ -91,9 +96,7 @@ class _LaneEligibilityOptions:
     now: datetime | None = None
     queued_at_head: Callable[[], bool] = _default_false
     adoption_human_ids: Collection[int] = ()
-    hold_labels: Sequence[str] | None = field(
-        default_factory=lambda: _policy.MERGE_HOLD_LABELS
-    )
+    hold_labels: Sequence[str] | None = field(default_factory=_default_hold_labels)
     ejected_enqueue: Callable[[], Any] = _default_none
     toggled_at_head: Callable[[], bool] = _default_false
     issue_holds: Collection[str] = ()

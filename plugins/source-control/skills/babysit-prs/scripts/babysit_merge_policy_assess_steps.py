@@ -8,7 +8,6 @@ from dataclasses import dataclass, field, replace
 from datetime import UTC, datetime
 from typing import Any
 
-import babysit_merge_policy as _policy
 import babysit_merge_policy_carry as _carry
 import babysit_merge_policy_config as _config
 import babysit_merge_policy_config_read as _config_read
@@ -28,6 +27,12 @@ from babysit_merge_policy_types import UnattendedPolicy
 from babysit_util import json_object
 
 
+def _default_hold_labels() -> tuple[str, ...]:
+    import babysit_merge_policy as _policy
+
+    return _policy.MERGE_HOLD_LABELS
+
+
 @dataclass(frozen=True)
 class _AssessOptions:
     acting_login: str | None = None
@@ -45,9 +50,7 @@ class _AssessOptions:
     seam_hold_labels: Collection[str] | None = None
     stop_when_closed: bool = False
     runs_unchanged: Callable[[SharedPostMerge, str], bool] | None = None
-    hold_labels: Sequence[str] | None = field(
-        default_factory=lambda: _policy.MERGE_HOLD_LABELS
-    )
+    hold_labels: Sequence[str] | None = field(default_factory=_default_hold_labels)
 
 
 @dataclass

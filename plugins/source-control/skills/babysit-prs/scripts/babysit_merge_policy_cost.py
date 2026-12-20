@@ -13,7 +13,6 @@ import babysit_merge_policy_gh as _gh
 import babysit_merge_policy_notices as _notices
 import babysit_merge_policy_types as _types
 from babysit_classify import is_dependency_author
-from babysit_merge_policy_gh import Permission
 from babysit_util import is_json_object, json_object, parse_timestamp
 from diff_risk import glob_match
 
@@ -64,7 +63,7 @@ def _carries(repo: str, pr: Mapping[str, Any], comment: Mapping[str, Any]) -> bo
 
 @dataclass(frozen=True)
 class _CostDecisionOptions:
-    permission: Permission
+    permission: _gh.Permission
     agent_identity: str | None
     self_logins: Collection[str] = frozenset()
 
@@ -78,7 +77,7 @@ class _CostScanContext:
     covered: set[Any]
     opened: Any
     excluded: set[str]
-    permission: Permission
+    permission: _gh.Permission
 
 
 def _decision_comment(

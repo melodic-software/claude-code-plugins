@@ -13,7 +13,6 @@ from typing import TYPE_CHECKING, Any
 
 if TYPE_CHECKING:
     from babysit_merge_policy_green_main import _GreenMain
-import babysit_merge_policy as _policy
 import babysit_merge_policy_demotion as _demotion
 import babysit_merge_policy_dependabot_files as _dependabot_files
 import babysit_merge_policy_gh as _gh
@@ -382,9 +381,11 @@ def _lift(
         if signal == "read-back"
         else None
     )
+    import babysit_merge_policy as _policy
+
     data = json_object(
         _gh._graphql(
-            _policy._lift_query(number is not None),
+            _policy.lift_query(number is not None),
             f"issue #{issue.get('number')} references",
             o=green.owner,
             r=green.name,

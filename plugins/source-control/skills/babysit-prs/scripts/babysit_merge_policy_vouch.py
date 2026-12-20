@@ -19,7 +19,6 @@ import babysit_merge_policy_issue_status as _issue_status
 import babysit_merge_policy_types as _types
 import babysit_merge_policy_yaml as _yaml
 import babysit_tracker_binding as tracker_binding
-from babysit_merge_policy_gh import Permission
 from babysit_util import json_array, json_object
 
 
@@ -309,7 +308,7 @@ def recheck_opt_in(
     *,
     agent_identity: str | None,
     self_logins: Collection[str] = frozenset(),
-    permission: Permission | None = None,
+    permission: _gh.Permission | None = None,
 ) -> str | None:
     """The opt-in read again, presence and provenance, right before the
     enqueue: a removal (or a removal and a non-human re-add) after the

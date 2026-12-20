@@ -9,7 +9,6 @@ from collections.abc import Callable, Collection, Iterator, Sequence
 from dataclasses import dataclass, field
 from typing import Any
 
-import babysit_merge_policy as _policy
 import babysit_merge_policy_diff as _diff
 import babysit_merge_policy_gh as _gh
 import babysit_merge_policy_types as _types
@@ -52,6 +51,8 @@ def ungated_since(
         previous = json_object(f).get("previous_filename")
         if isinstance(previous, str):
             paths.append(previous)
+    import babysit_merge_policy as _policy
+
     globs = (*floor.all, *hold_paths, *_policy.CARRY_REFUSES)
     return not any(glob_match(g, p) for g in globs for p in paths)
 

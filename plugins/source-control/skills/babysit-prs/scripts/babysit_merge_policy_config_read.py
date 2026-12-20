@@ -10,7 +10,6 @@ from dataclasses import dataclass, fields
 from functools import cached_property
 from typing import Any, cast
 
-import babysit_merge_policy_config as _config
 import babysit_merge_policy_gh as _gh
 import babysit_merge_policy_history as _history
 import babysit_merge_policy_models as _models
@@ -159,6 +158,8 @@ class _ConfigParser:
     def rung_and_diff(self) -> tuple[str, str | None, str | None, Any]:
         """`merge.rung` with the diff-check counts and floor rows, read
         together: a count or floor row it cannot trust turns the rung off."""
+        import babysit_merge_policy_config as _config
+
         rung = _config.rung_code(self.scalar("merge.rung")) or "off"
         if rung not in _types.RUNG_RANK:
             self.notes.append(
@@ -391,11 +392,21 @@ def _least(name: str) -> Combine:
 
 
 def _cap(name: str) -> Combine:
-    return lambda base, main: _config._cap(getattr(base, name), getattr(main, name))
+    def _combine(base: PipelineConfig, main: PipelineConfig) -> Any:
+        import babysit_merge_policy_config as _config
+
+        return _config._cap(getattr(base, name), getattr(main, name))
+
+    return _combine
 
 
 def _union(name: str) -> Combine:
-    return lambda base, main: _config._union(getattr(base, name), getattr(main, name))
+    def _combine(base: PipelineConfig, main: PipelineConfig) -> Any:
+        import babysit_merge_policy_config as _config
+
+        return _config._union(getattr(base, name), getattr(main, name))
+
+    return _combine
 
 
 def _both(name: str) -> Combine:
@@ -439,6 +450,8 @@ def _combined_authority(base: PipelineConfig, main: PipelineConfig) -> str | Non
         and len(identity_keys(base, main)) == 1
     ):
         return base.authority
+    import babysit_merge_policy_config as _config
+
     return _config.AUTHORITY_CONFLICT
 
 

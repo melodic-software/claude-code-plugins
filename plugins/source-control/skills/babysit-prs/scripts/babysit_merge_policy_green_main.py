@@ -13,7 +13,6 @@ from pathlib import Path
 from typing import Any
 from urllib.parse import quote
 
-import babysit_merge_policy as _policy
 import babysit_merge_policy_carry as _carry
 import babysit_merge_policy_config as _config
 import babysit_merge_policy_demotion as _demotion
@@ -110,6 +109,8 @@ class _GreenMain:
         cannot be read whole holds the record where its span would not have.
         Main listed 582 green dispatch runs in the week from
         2026-10-19T10:00:00Z."""
+        import babysit_merge_policy as _policy
+
         start = GREEN_GRID + cell * _policy.GREEN_SPAN
         begin = max(start, low.replace(microsecond=0))
         listed = self.cells.get((event, cell))
@@ -144,6 +145,8 @@ class _GreenMain:
         listing the window itself would. The new ways to raise are a cell
         past `GREEN_CELL_PAGES` and a listed run with no readable
         `created_at`."""
+        import babysit_merge_policy as _policy
+
         low, high = _gh._time(since), _gh._time(until)
         first = (low - GREEN_GRID) // _policy.GREEN_SPAN
         last = max(first, -((GREEN_GRID - high) // _policy.GREEN_SPAN) - 1)
@@ -174,6 +177,8 @@ class _GreenMain:
         repository's main, and a schedule or the lane's github-actions[bot]
         dispatch (a person dispatching until a run passes is no recovery).
         More than `GREEN_SPANS` spans raises."""
+        import babysit_merge_policy as _policy
+
         for span in range(_policy.GREEN_SPANS):
             start = since + span * _policy.GREEN_SPAN
             if start > now:
