@@ -2,7 +2,7 @@ name: Upstream Apply Changelog
 
 on:
   schedule:
-    - cron: "25 * * * *"
+    - cron: "25 */4 * * *"
   workflow_dispatch:
     inputs:
       release:
@@ -18,7 +18,7 @@ jobs:
   check-latest-release:
     name: Check Latest Release
     if: github.ref == 'refs/heads/main'
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-slim
     timeout-minutes: 2
     permissions: { contents: read }
     outputs: { proceed: "${{ steps.check.outputs.proceed }}" }
@@ -54,7 +54,7 @@ jobs:
     permissions: { actions: read, contents: read, issues: read }
     uses: melodic-software/ci-workflows/.github/workflows/verify-trigger.yml@main
     with:
-      runner: ubuntu-24.04
+      runner: ubuntu-slim
       options-json: ${{ format('{{"allow-schedule":{0}}}', toJSON(github.run_attempt == '1')) }}
 
   select-release:
@@ -273,7 +273,7 @@ jobs:
     name: Resolve Apply Outcome
     needs: [select-release, apply-changelog, apply-changelog-subscription, apply-changelog-fallback]
     if: always() && !cancelled() && needs.select-release.outputs.proceed == 'true'
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-slim
     timeout-minutes: 5
     cache-mode: none
     permissions: { contents: read }
@@ -444,7 +444,7 @@ jobs:
     name: Record Failure
     needs: [select-release, resolve-apply-outcome, publish]
     if: always() && !cancelled() && needs.resolve-apply-outcome.outputs.record-failure == 'true' && needs.publish.outputs.done != 'true'
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-slim
     timeout-minutes: 5
     permissions: {}
     steps:

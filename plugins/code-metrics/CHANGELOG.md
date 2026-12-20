@@ -3,6 +3,22 @@
 All notable changes to the `code-metrics` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [3.3.0] - 2026-12-20
+
+### Added
+
+- Add CI and IaC security-scanner inline suppression markers (`zizmor`, `checkov`, `trivy`, `tfsec`) to `suppression-scan.py`.
+- Add read-only Stage 1 config-level exclusion scanner (`config-exclusion-scan.py`, `--include-configs`) and ship shared `reference/ecosystem-resolution.md`.
+- Add `--repo <dir>` and `--unattended` (`candidate-handoff/v1`) support to `audit-suppressions.sh` and register `code-metrics` as a `candidate-handoff` adopter.
+
+### Changed
+
+- Refactor functions exceeding `max-params` (5) to options objects (Part 1/2).
+
+- Shared `prerequisites.mjs` synced where this plugin carries it: supports optional row `platforms`, optional `launcher_supplied` `env` rows, and probe path/option expansion (`${CLAUDE_PLUGIN_ROOT}`, `${CLAUDE_PLUGIN_DATA}`, `${CLAUDE_PROJECT_DIR}`, `${user_config.<key>}`) without downgrading required rows. No other change to this plugin.
+
+- Sync `reference/target-scope.md` with opt-in `--sort-by activity` and `--top-active <N>` multi-repo activity ordering and shallow-clone fallback.
+
 ## [3.2.11] - 2026-12-19
 
 ### Fixed

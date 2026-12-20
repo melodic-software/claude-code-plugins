@@ -343,6 +343,7 @@ these and hands them to the plugin, see [User configuration](https://code.claude
 | `encode_constraints_unattended` | boolean | `false` | When true, an unattended remove-comments run may encode a constraint comment as a test, assertion or lint rule without asking, behind its tier's gate. When false (default), it offers the encoding in its report. |
 | `class_c_max_lines` | number, *min 1, max 40* | `2` | Lines a kept (class-C) comment may run before remove-comments rewrites it terser, staging any removed narrative for the commit message. A genuinely load-bearing multi-line contract may exceed it when the report says why. |
 | `apply_local_renames` | boolean | `true` | When true (default), a function-local Rename Variable whose edit change-shape.py certifies as RENAME-ONLY is applied and reported with its identifier mapping even when no test net is discovered. When false, such renames are proposed. |
+| `git_hooks_auto_refresh` | boolean | `false` | Automatically refreshes local git-hook copies at session start when every entry for this plugin is stale and older than the running plugin. Off by default. Rewrites the shared local hooks directory for every worktree of the clone; never overwrites modified or declined entries. |
 
 ### How to set these
 

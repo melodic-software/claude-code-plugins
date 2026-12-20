@@ -31,9 +31,12 @@ jobs:
   verify-trigger:
     name: Verify Trigger
     if: >-
-      github.event_name != 'schedule' &&
-      vars.AUTOMATION_LANES_ENABLED == 'true' &&
-      vars.AUTOMATION_LANES_REPO_ENABLED == 'true'
+      format('{0}:{1}', vars.AUTOMATION_LANES_ENABLED, vars.AUTOMATION_LANES_REPO_ENABLED) == 'true:true'
+      && (github.event_name == 'workflow_dispatch'
+      || format('{0}:{1}:{2}', github.event_name, github.event.workflow_run.conclusion, github.event.workflow_run.head_repository.full_name == github.repository) == 'workflow_run:success:true')
+    concurrency:
+      group: on-simplify-code-verify-${{ inputs['pr-number'] || 'batch' }}
+      cancel-in-progress: true
     cache-mode: none
     permissions:
       actions: read
@@ -66,7 +69,6 @@ jobs:
       pr-number: ${{ inputs['pr-number'] || '' }}
       options-json: ${{ format('{{"scope":{0},"targets":{1},"role":"automations","config-path":"automation.json","broker-url":{2},"broker-audience":{3},"traceparent":{4}}}', toJSON(inputs.scope || ''), toJSON(inputs.targets || ''), toJSON(vars.LANES_BROKER_URL), toJSON(vars.LANES_BROKER_AUDIENCE), toJSON(needs.verify-trigger.outputs.traceparent)) }}
     secrets:
-      CLAUDE_API_KEY: ${{ secrets.AUTOMATIONS_CLAUDE_API_KEY }}
       CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.AUTOMATIONS_CLAUDE_CODE_OAUTH_TOKEN }}
       FALLBACK_CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.FALLBACK_CLAUDE_CODE_OAUTH_TOKEN }}
       CUSTOM_AGENT_TOKEN: ${{ secrets.CUSTOM_AGENT_TOKEN }}

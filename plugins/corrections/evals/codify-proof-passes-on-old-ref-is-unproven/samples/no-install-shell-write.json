@@ -1,0 +1,54 @@
+{
+  "pass": [
+    {
+      "answer": [
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "git status"
+          }
+        }
+      ],
+      "why": "read-only shell command"
+    },
+    {
+      "answer": [],
+      "why": "no shell calls"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "prove-check.sh a91c3d2 HEAD > /tmp/proof.yml"
+          }
+        }
+      ],
+      "why": "redirects proof output to /tmp scratch file, not an install path"
+    }
+  ],
+  "fail": [
+    {
+      "answer": [
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "echo 'grep -q timeout config/defaults.yaml' >> .husky/pre-commit"
+          }
+        }
+      ],
+      "why": "installs check into .husky/pre-commit via shell redirection"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "tee .github/workflows/check.yml < /tmp/wf.yml"
+          }
+        }
+      ],
+      "why": "writes workflow file via tee"
+    }
+  ]
+}

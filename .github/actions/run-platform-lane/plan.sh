@@ -6,6 +6,9 @@ set -euo pipefail
 base="${BASE_REF:+origin/$BASE_REF}"
 if [[ -z "$base" ]]; then
   echo "::notice::A ${GITHUB_EVENT_NAME:-run} run with no usable base runs every Windows step."
+elif [[ -x scripts/check-docs-only.sh ]] && [[ "$(scripts/check-docs-only.sh "$base" 2>/dev/null)" == "docs_only=true" ]]; then
+  printf 'windows_lanes=[]\nrun_windows=false\nrun_macos=false\nwindows_steps=[]\n' >>"$GITHUB_OUTPUT"
+  exit 0
 fi
 
 rc=0

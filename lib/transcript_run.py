@@ -125,7 +125,7 @@ import time
 from collections.abc import Callable, Iterable, Sequence
 from dataclasses import asdict, dataclass, field, replace
 from pathlib import Path
-from typing import TypeGuard, cast
+from typing import Any, TypeGuard, cast
 
 import redact
 import session_record
@@ -319,15 +319,32 @@ def manifest(args: dict) -> bytes:
     )
 
 
+@dataclass(frozen=True)
+class RemoteReadConfig:
+    fingerprints: Iterable[dict] = ()
+    options: dict | None = None
+    data_dir: str | None = None
+    timeout_s: float | None = None
+    on_message: Callable[[dict], None] | None = None
+
+
 def read_remote(
     entry: SourceEntry,
     *,
-    fingerprints: Iterable[dict] = (),
-    options: dict | None = None,
-    data_dir: str | None = None,
-    timeout_s: float | None = None,
-    on_message: Callable[[dict], None] | None = None,
+    config: RemoteReadConfig | None = None,
+    **kwargs: Any,
 ) -> RemoteRead:
+    if config is not None:
+        if kwargs:
+            raise TypeError("pass either config or keyword arguments, not both")
+        cfg = config
+    else:
+        cfg = RemoteReadConfig(**kwargs)
+    fingerprints = cfg.fingerprints
+    options = cfg.options
+    data_dir = cfg.data_dir
+    timeout_s = cfg.timeout_s
+    on_message = cfg.on_message
     args = {"config_dir": entry.config_dir, **(options or {})}
     args.pop("data_lock", None)
     if not entry.via and not args.get("capped"):
@@ -774,22 +791,44 @@ def _end(counts: dict, lock: str) -> None:
     )
 
 
+@dataclass(frozen=True)
+class RunConfig:
+    store_dir: str | Path
+    retry_argv: Sequence[str]
+    retention_days: float
+    kind: str = "ingest"
+    only: Iterable[str] | None = None
+    fingerprints: Callable[[SourceEntry], Iterable[dict]] | None = None
+    options: dict | None = None
+    source_options: Callable[[SourceEntry], dict] | None = None
+    data_dir: str | Path | None = None
+    lock_name: str = LOCK_NAME
+
+
 def run(
     sources: Sources,
     consumer: Callable[[SourceEntry, dict], None],
     limits: HostLimits | None = None,
     *,
-    store_dir: str | Path,
-    retry_argv: Sequence[str],
-    retention_days: float,
-    kind: str = "ingest",
-    only: Iterable[str] | None = None,
-    fingerprints: Callable[[SourceEntry], Iterable[dict]] | None = None,
-    options: dict | None = None,
-    source_options: Callable[[SourceEntry], dict] | None = None,
-    data_dir: str | Path | None = None,
-    lock_name: str = LOCK_NAME,
+    config: RunConfig | None = None,
+    **kwargs: Any,
 ) -> RunResult:
+    if config is not None:
+        if kwargs:
+            raise TypeError("pass either config or keyword arguments, not both")
+        cfg = config
+    else:
+        cfg = RunConfig(**kwargs)
+    store_dir = cfg.store_dir
+    retry_argv = cfg.retry_argv
+    retention_days = cfg.retention_days
+    kind = cfg.kind
+    only = cfg.only
+    fingerprints = cfg.fingerprints
+    options = cfg.options
+    source_options = cfg.source_options
+    data_dir = cfg.data_dir
+    lock_name = cfg.lock_name
     if kind not in RUN_KINDS:
         raise ValueError(
             f"run kind {kind!r} is not one of {', '.join(sorted(RUN_KINDS))}"

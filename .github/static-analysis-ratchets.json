@@ -1,0 +1,20 @@
+{
+  "tools": {
+    "ruff": {
+      "maxFindings": 550,
+      "mode": "auto"
+    },
+    "biome": {
+      "maxFindings": 243,
+      "mode": "auto"
+    },
+    "vulture": {
+      "maxFindings": 4,
+      "mode": "auto"
+    },
+    "yamllint": {
+      "maxFindings": 0,
+      "mode": "enforcing"
+    }
+  }
+}

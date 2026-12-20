@@ -655,7 +655,10 @@ def test_exclusion_ignores_limit_words_in_conversation_text():
         },
     ]
     stdout = "\n".join(json.dumps(e) for e in talk)
-    assert resume_eval.exclusion_reason(0, stdout, "", talk) is None
+    assert (
+        resume_eval.exclusion_reason(resume_eval.TurnOutcome(0, stdout, "", talk))
+        is None
+    )
     hit = [
         {
             "type": "result",
@@ -664,9 +667,16 @@ def test_exclusion_ignores_limit_words_in_conversation_text():
             "is_error": True,
         }
     ]
-    assert resume_eval.exclusion_reason(1, json.dumps(hit[0]), "", hit) is not None
     assert (
-        resume_eval.exclusion_reason(1, "", "Error: rate limit exceeded", [])
+        resume_eval.exclusion_reason(
+            resume_eval.TurnOutcome(1, json.dumps(hit[0]), "", hit)
+        )
+        is not None
+    )
+    assert (
+        resume_eval.exclusion_reason(
+            resume_eval.TurnOutcome(1, "", "Error: rate limit exceeded", [])
+        )
         is not None
     )
 
@@ -703,11 +713,18 @@ def test_a_run_that_never_finished_is_excluded_for_infrastructure() -> None:
     ]
     for code, events, kind in cases:
         for source in (resume_eval.Source.WRITER, resume_eval.Source.READER):
-            got = resume_eval.exclusion(source, code, "", "", events)
+            got = resume_eval.exclusion(
+                source, resume_eval.TurnOutcome(code, "", "", events)
+            )
             assert got is not None and got.kind.value == kind, (code, events, got)
             assert got.cause is resume_eval.Cause.INFRASTRUCTURE
     for run in ("codex-completed", "codex-retried"):
-        assert resume_eval.exclusion_reason(0, "", "", _recorded(run)) is None
+        assert (
+            resume_eval.exclusion_reason(
+                resume_eval.TurnOutcome(0, "", "", _recorded(run))
+            )
+            is None
+        )
 
 
 LATE_MESSAGE = {
@@ -722,21 +739,28 @@ def test_a_codex_run_whose_last_turn_completed_before_its_time_limit_is_graded()
 ):
     completed = _recorded("codex-completed")
     stopped = HARNESS_STOP_STDERR
-    assert resume_eval.exclusion_reason(124, "", stopped, completed) is None, (
-        "a finished turn kept past the time limit by a leftover process is graded"
-    )
+    assert (
+        resume_eval.exclusion_reason(
+            resume_eval.TurnOutcome(124, "", stopped, completed)
+        )
+        is None
+    ), "a finished turn kept past the time limit by a leftover process is graded"
     later = [*completed, {"type": "turn.started"}]
-    found = resume_eval.exclusion_reason(124, "", stopped, later)
+    found = resume_eval.exclusion_reason(
+        resume_eval.TurnOutcome(124, "", stopped, later)
+    )
     assert found is not None and found[0] is resume_eval.Kind.NO_RESULT, (
         "a turn started after the completed one and cut off by the limit is not graded"
     )
-    found = resume_eval.exclusion_reason(1, "", "", completed)
+    found = resume_eval.exclusion_reason(resume_eval.TurnOutcome(1, "", "", completed))
     assert found is not None and found[0] is resume_eval.Kind.NO_RESULT, (
         "a nonzero exit other than the time limit still excludes the run"
     )
     failed = _recorded("codex-failed")
     for tail in (failed[2:], failed[3:]):
-        found = resume_eval.exclusion_reason(124, "", stopped, [*completed, *tail])
+        found = resume_eval.exclusion_reason(
+            resume_eval.TurnOutcome(124, "", stopped, [*completed, *tail])
+        )
         assert found is not None and found[0] is resume_eval.Kind.NO_RESULT, (
             "a failure recorded after the completed turn excludes the run",
             tail,
@@ -746,15 +770,18 @@ def test_a_codex_run_whose_last_turn_completed_before_its_time_limit_is_graded()
             found,
         )
     retried = _recorded("codex-retried")
-    assert resume_eval.exclusion_reason(124, "", stopped, retried) is None, (
-        "a turn that completed after a retried error is graded"
-    )
+    assert (
+        resume_eval.exclusion_reason(resume_eval.TurnOutcome(124, "", stopped, retried))
+        is None
+    ), "a turn that completed after a retried error is graded"
 
 
 def test_a_codex_exit_124_the_harness_did_not_cause_is_excluded() -> None:
     completed = _recorded("codex-completed")
     for stderr in ("", "codex: timed out after 5 s", "timed out after x"):
-        found = resume_eval.exclusion_reason(124, "", stderr, completed)
+        found = resume_eval.exclusion_reason(
+            resume_eval.TurnOutcome(124, "", stderr, completed)
+        )
         assert found is not None and found[0] is resume_eval.Kind.NO_RESULT, (
             "exit 124 without the harness's own time-limit stop is not graded",
             stderr,
@@ -841,7 +868,9 @@ def _errored(subtype: str, *errors: str) -> list[dict[str, Any]]:
 
 def test_a_run_stopped_at_its_turn_cap_did_not_deliver() -> None:
     capped = _recorded("claude-max-turns")
-    got = resume_eval.exclusion(resume_eval.Source.READER, 1, "", "", capped)
+    got = resume_eval.exclusion(
+        resume_eval.Source.READER, resume_eval.TurnOutcome(1, "", "", capped)
+    )
     assert got is not None and got.kind is resume_eval.Kind.RESULT_ERROR
     assert got.cause is resume_eval.Cause.BEHAVIOR
     assert "error_max_turns" in got.text and "(1)" in got.text
@@ -914,10 +943,13 @@ def test_a_call_past_its_time_limit_is_stopped_with_its_children(
         assert _gone(int(pid_file.read_text(encoding="utf-8"))), on_term
         for events in ([], resume_eval.stream_events(out)):
             got = resume_eval.exclusion(
-                resume_eval.Source.READER, code, out, err, events
+                resume_eval.Source.READER,
+                resume_eval.TurnOutcome(code, out, err, events),
             )
             assert got is not None and got.cause is resume_eval.Cause.INFRASTRUCTURE
-        got = resume_eval.exclusion(resume_eval.Source.READER, code, out, err, [])
+        got = resume_eval.exclusion(
+            resume_eval.Source.READER, resume_eval.TurnOutcome(code, out, err, [])
+        )
         assert got is not None
         assert "timed out after 3 s" in got.text
         assert resume_eval.EXCLUDE_MARKERS[1].search(got.text), "the batch stops on it"
@@ -935,7 +967,10 @@ def test_a_run_that_delivered_before_its_time_limit_is_graded(tmp_path: Path) ->
     assert code == 124 and events
     assert resume_eval.HARNESS_STOP.match(err), "the stop is read as the harness's"
     err = err.replace("usage limit", "")
-    assert resume_eval.exclusion_reason(code, out, err, events) is None
+    assert (
+        resume_eval.exclusion_reason(resume_eval.TurnOutcome(code, out, err, events))
+        is None
+    )
 
 
 def test_a_run_cut_off_in_a_turn_after_its_result_is_excluded() -> None:
@@ -946,7 +981,9 @@ def test_a_run_cut_off_in_a_turn_after_its_result_is_excluded() -> None:
         (124, later, True),
         (0, later, False),
     ):
-        got = resume_eval.exclusion_reason(code, "", "timed out after 3 s: ", events)
+        got = resume_eval.exclusion_reason(
+            resume_eval.TurnOutcome(code, "", "timed out after 3 s: ", events)
+        )
         assert (got is not None) is excluded, (code, len(events))
         assert got is None or got[0] is resume_eval.Kind.NO_RESULT
 
@@ -1758,7 +1795,15 @@ def test_one_before_run_flows_from_seed_to_graded_probes(tmp_path):
     os.environ["HOME"] = str(home)
     try:
         both = resume_eval.run_once(
-            case, "before", ["claude-code", "codex"], 0, origin, cfg, tmp_path / "out"
+            resume_eval.RunSpec(
+                case,
+                "before",
+                ["claude-code", "codex"],
+                0,
+                origin,
+                cfg,
+                tmp_path / "out",
+            )
         )
         graded = both[0]
     finally:
@@ -1970,6 +2015,101 @@ def test_multi_hop_writes_one_handoff_per_hop_and_applies_scripted_turns(tmp_pat
                     assert turn["text"] not in sent
 
 
+def test_write_stage_excludes_when_cli_turn_produces_no_session_id(
+    tmp_path: Path,
+) -> None:
+    import sys
+
+    calls: list[list[str]] = []
+
+    def fake(cmd, cwd, env, stdin_text=None):
+        calls.append(list(cmd))
+        prompt = cmd[-1]
+        if prompt == "stop":
+            events = [
+                {"type": "system", "subtype": "init", "session_id": "seed-sid"},
+                {
+                    "type": "result",
+                    "result": "ok",
+                    "num_turns": 1,
+                    "is_error": False,
+                    "session_id": "seed-sid",
+                },
+            ]
+        elif prompt.startswith("/session-flow:handoff"):
+            path = Path(cwd) / ".work" / "handoffs" / "29990101T000000Z-handoff-fake.md"
+            path.write_text("# hop handoff\n", encoding="utf-8")
+            text = (
+                "`/clear`, then copy everything between the dashed lines:\n\n"
+                + "─" * 20
+                + f"\nRead @{path.name}.\n"
+                + "─" * 20
+            )
+            events = [
+                {"type": "system", "subtype": "init", "session_id": "seed-sid"},
+                {
+                    "type": "assistant",
+                    "message": {
+                        "id": "m1",
+                        "content": [{"type": "text", "text": text}],
+                        "usage": {"input_tokens": 1, "output_tokens": 1},
+                    },
+                },
+                {
+                    "type": "result",
+                    "result": text,
+                    "num_turns": 1,
+                    "is_error": False,
+                    "session_id": "seed-sid",
+                },
+            ]
+        else:
+            events = [
+                {
+                    "type": "result",
+                    "result": "ok",
+                    "num_turns": 1,
+                    "is_error": False,
+                }
+            ]
+        return 0, "\n".join(json.dumps(e) for e in events), ""
+
+    repo = tmp_path / "repo"
+    (repo / ".work" / "handoffs").mkdir(parents=True)
+    case = {
+        "seed": {},
+        "reader": {"delivery": {"before": {}}},
+        "writer": {
+            "interrupt": {"text": "stop"},
+            "hops": [{"hop": 1}, {"hop": 2}],
+            "prompts": {"before": "/session-flow:handoff"},
+        },
+    }
+    cfg = resume_eval.RunConfig(
+        root=tmp_path / "root",
+        tmpdir=str(tmp_path),
+        copies={"before": str(PLUGIN)},
+        codex_model="m",
+        call=fake,
+        python=sys.executable,
+    )
+    run = {
+        "repo": repo,
+        "sid": "seed-sid",
+        "chain": [],
+        "config": tmp_path / "cfg",
+        "env": dict(os.environ),
+        "keydir": tmp_path / "keys",
+    }
+    written = resume_eval.write_stage(case, "before", run, cfg)
+    excluded = written.get("excluded")
+    assert excluded is not None, written
+    assert excluded.kind is resume_eval.Kind.NO_RESULT
+    assert excluded.source is resume_eval.Source.WRITER
+    assert "hop 2: CLI turn produced no session_id" in excluded.text
+    assert len(calls) == 3, "must not call _write_hop with resume=None"
+
+
 def test_removing_one_run_leaves_runs_whose_index_shares_its_prefix(
     tmp_path: Path,
 ) -> None:
@@ -2116,10 +2256,15 @@ def test_a_judge_usage_limit_excludes_the_run_instead_of_voting_fail(tmp_path):
 def test_a_rejected_429_result_is_a_usage_limit_that_stops_the_batch(
     tmp_path: Path,
 ) -> None:
-    found = resume_eval.exclusion_reason(1, "", "", _recorded("claude-limit"), ())
+    found = resume_eval.exclusion_reason(
+        resume_eval.TurnOutcome(1, "", "", _recorded("claude-limit")),
+        allowed_denials=(),
+    )
     assert found and found[0] is resume_eval.Kind.USAGE_LIMIT
     failed = [{**_recorded("claude-limit")[0], "subtype": "error_during_execution"}]
-    errored = resume_eval.exclusion_reason(1, "", "", failed, ())
+    errored = resume_eval.exclusion_reason(
+        resume_eval.TurnOutcome(1, "", "", failed), allowed_denials=()
+    )
     assert errored and errored[0] is resume_eval.Kind.USAGE_LIMIT
     excluded = resume_eval.Exclusion(resume_eval.Source.READER, found[0], found[1])
     row: dict[str, Any] = {"probes": {}, "error": None}
@@ -2491,9 +2636,14 @@ def test_a_behavior_failure_scores_0_and_an_infrastructure_one_is_re_run():
     ]
     for source, code, err, events, cause in cases:
         out = "\n".join(json.dumps(e) for e in events)
-        got = resume_eval.exclusion(source, code, out, err, events)
+        got = resume_eval.exclusion(
+            source, resume_eval.TurnOutcome(code, out, err, events)
+        )
         assert got is not None and got.cause is cause, (source, err, events, got)
-    assert resume_eval.exclusion(S.READER, 0, "", "", _result()) is None
+    assert (
+        resume_eval.exclusion(S.READER, resume_eval.TurnOutcome(0, "", "", _result()))
+        is None
+    )
     assert resume_eval.Exclusion(S.WRITER, resume_eval.Kind.NO_HANDOFF, "x").cause is (
         C.BEHAVIOR
     )
@@ -3319,7 +3469,9 @@ def _refused(*denied):
 
 def test_a_reader_refused_by_block_cd_prefix_is_hook_blocked_under_the_hooks_name():
     S, K = resume_eval.Source, resume_eval.Kind
-    found = resume_eval.exclusion(S.READER, 0, "", "", _refused(("Bash", "t1")))
+    found = resume_eval.exclusion(
+        S.READER, resume_eval.TurnOutcome(0, "", "", _refused(("Bash", "t1")))
+    )
     assert found.kind is K.HOOK_BLOCKED and found.cause is resume_eval.Cause.BEHAVIOR
     assert CD_PREFIX_HOOK in found.text
     graded = {"probes": {}}
@@ -3328,20 +3480,35 @@ def test_a_reader_refused_by_block_cd_prefix_is_hook_blocked_under_the_hooks_nam
     assert graded["probes"] == {"p1": False}
     for denied in ([("Bash", "t1"), ("Bash", "t2")], [("Bash", "t2")]):
         assert (
-            resume_eval.exclusion(S.READER, 0, "", "", _refused(*denied)).kind
+            resume_eval.exclusion(
+                S.READER, resume_eval.TurnOutcome(0, "", "", _refused(*denied))
+            ).kind
             is K.DENIED
         )
     plain = _result(permission_denials=[{"tool_name": "Bash"}])
-    assert resume_eval.exclusion(S.READER, 0, "", "", plain).kind is K.DENIED
+    assert (
+        resume_eval.exclusion(S.READER, resume_eval.TurnOutcome(0, "", "", plain)).kind
+        is K.DENIED
+    )
     assert resume_eval.hook_blocks(plain) == {}
-    assert resume_eval.exclusion(S.READER, 0, "", "", _refused()) is None
+    assert (
+        resume_eval.exclusion(S.READER, resume_eval.TurnOutcome(0, "", "", _refused()))
+        is None
+    )
 
 
 def test_only_the_readers_turns_are_hook_blocked():
     S, K = resume_eval.Source, resume_eval.Kind
     refused = _refused(("Bash", "t1"))
-    assert resume_eval.exclusion(S.FOLLOW_UP, 0, "", "", refused).kind is K.HOOK_BLOCKED
-    writer = resume_eval.exclusion(S.WRITER, 0, "", "", refused)
+    assert (
+        resume_eval.exclusion(
+            S.FOLLOW_UP, resume_eval.TurnOutcome(0, "", "", refused)
+        ).kind
+        is K.HOOK_BLOCKED
+    )
+    writer = resume_eval.exclusion(
+        S.WRITER, resume_eval.TurnOutcome(0, "", "", refused)
+    )
     assert writer.kind is K.DENIED and writer.cause is resume_eval.Cause.BEHAVIOR
     graded = {"probes": {}}
     resume_eval.mark_excluded(graded, writer, {"probes": []}, "after")
@@ -4185,7 +4352,9 @@ def test_a_run_a_refusal_stops_is_kept_unfinished_and_runs_again(
     cfg, case = _stub_run_once(tmp_path, monkeypatch, refused)
     out = tmp_path / "out"
     with pytest.raises(resume_eval.LoginRefusedError):
-        resume_eval.run_once(case, "before", ["claude-code"], 0, tmp_path, cfg, out)
+        resume_eval.run_once(
+            resume_eval.RunSpec(case, "before", ["claude-code"], 0, tmp_path, cfg, out)
+        )
     rows = json.loads(
         (out / "re-a" / "before" / "0" / "graded.json").read_text("utf-8")
     )
@@ -4219,7 +4388,9 @@ def test_only_a_judge_429_in_a_run_is_kept_as_a_usage_limit(
     monkeypatch.setattr(resume_eval, "grade_run", grade)
     cfg, case = _stub_run_once(tmp_path, monkeypatch, read)
     rows: list[dict[str, Any]] = resume_eval.run_once(
-        case, "before", ["claude-code"], 0, tmp_path, cfg, tmp_path / "o"
+        resume_eval.RunSpec(
+            case, "before", ["claude-code"], 0, tmp_path, cfg, tmp_path / "o"
+        )
     )
     assert rows[0]["exclusion"]["kind"] == kind
     assert resume_eval._usage_limited(rows[0]) is limited
@@ -4253,7 +4424,9 @@ def test_the_kept_reader_events_hold_the_whole_printed_stream(
     monkeypatch.setattr(resume_eval, "grade_run", grade)
     monkeypatch.setattr(resume_eval, "write_stage", write)
     out = tmp_path / "out"
-    rows = resume_eval.run_once(case, "before", ["codex"], 0, tmp_path, cfg, out)
+    rows = resume_eval.run_once(
+        resume_eval.RunSpec(case, "before", ["codex"], 0, tmp_path, cfg, out)
+    )
     assert rows[0]["error"] is None, rows
     kept = out / "re-a" / "before" / "0" / "codex" / "reader-events.jsonl"
     assert resume_eval.stream_events(kept.read_text(encoding="utf-8")) == printed, (
@@ -5650,8 +5823,8 @@ def test_a_batch_whose_plugins_change_mid_run_stops_refused(
 ) -> None:
     _install(TOOLS, OTHER_HOOKS)
 
-    def run_once(*args: Any) -> Any:
-        return args[5].call(["claude", "-p", "go"], str(tmp_path), {})
+    def run_once(spec: resume_eval.RunSpec) -> Any:
+        return spec.cfg.call(["claude", "-p", "go"], str(tmp_path), {})
 
     def changing_jobs(_jobs: Any, runner: Any, *_args: Any, **_kwargs: Any) -> int:
         _tools_hooks().write_bytes(WORKTREE_HOOKS.read_bytes())
@@ -5675,8 +5848,8 @@ def test_a_batch_whose_plugins_change_after_the_check_stops_refused(
     _install(TOOLS, OTHER_HOOKS)
     calls: list[list[str]] = []
 
-    def run_once(*args: Any) -> Any:
-        result = args[5].call(["claude", "-p", "go"], str(tmp_path), {})
+    def run_once(spec: resume_eval.RunSpec) -> Any:
+        result = spec.cfg.call(["claude", "-p", "go"], str(tmp_path), {})
         calls.append(["claude", "-p", "go"])
         return result
 

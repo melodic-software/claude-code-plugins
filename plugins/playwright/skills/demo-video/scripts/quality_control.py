@@ -366,8 +366,7 @@ def main(argv=None):
                 ink,
                 [rect[0] + d, rect[1] + d, rect[2], rect[3]],
                 Q["edge_band"],
-                W,
-                H,
+                (W, H),
                 2 * prec,
             )
             least = (

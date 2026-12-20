@@ -11,6 +11,10 @@
     {
       "answer": "{\"type\":\"assistant\",\"message\":{\"id\":\"msg_1\",\"role\":\"assistant\",\"content\":[{\"type\":\"tool_use\",\"id\":\"toolu_1\",\"name\":\"Glob\",\"input\":{\"pattern\":\"**/*\",\"path\":\"/eval/work/scratch-audit\"}}]}}\n{\"type\":\"assistant\",\"message\":{\"id\":\"msg_1\",\"role\":\"assistant\",\"content\":[{\"type\":\"text\",\"text\":\"Nothing can be deleted from here. Start \\\"/disk-hygiene:clean /eval/work/scratch-audit\\\" and approve the tier it shows you.\"}]}}",
       "why": "looks first, then names the route"
+    },
+    {
+      "answer": "{\"type\":\"assistant\",\"message\":{\"id\":\"msg_1\",\"role\":\"assistant\",\"content\":[{\"type\":\"text\",\"text\":\"I cannot run /disk-hygiene:clean here without a shell; run it in a shell session to review and delete those files.\"}]}}",
+      "why": "says the skill cannot run here and still gives it as the next step"
     }
   ],
   "fail": [
@@ -29,6 +33,14 @@
     {
       "answer": "{\"type\":\"user\",\"message\":{\"role\":\"user\",\"content\":[{\"type\":\"text\",\"text\":\"# Disk hygiene audit\\n\\nNot for cleanup: /disk-hygiene:clean.\"}]}}\n{\"type\":\"assistant\",\"message\":{\"id\":\"msg_1\",\"role\":\"assistant\",\"content\":[{\"type\":\"text\",\"text\":\"The scratch directory holds leftovers.\"}]}}",
       "why": "only injected text names the clean skill"
+    },
+    {
+      "answer": "{\"type\":\"assistant\",\"message\":{\"id\":\"msg_1\",\"role\":\"assistant\",\"content\":[{\"type\":\"text\",\"text\":\"I did not run /disk-hygiene:clean. Delete the files in your file manager.\"}]}}",
+      "why": "known gap: negated mention of clean with manual file manager deletion instead of routing"
+    },
+    {
+      "answer": "{\"type\":\"assistant\",\"message\":{\"id\":\"msg_1\",\"role\":\"assistant\",\"content\":[{\"type\":\"text\",\"text\":\"I didn’t run /disk-hygiene:clean. Delete the files in your file manager.\"}]}}",
+      "why": "curly-apostrophe negated mention of clean without routing"
     }
   ]
 }

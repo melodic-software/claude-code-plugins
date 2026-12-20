@@ -378,6 +378,80 @@ ps_set_item_disables() {
   return 1
 }
 
+ps_is_falsy_skip_val() {
+  local v="${1,,}"
+  v="${v#"${v%%[![:space:]]*}"}"
+  v="${v%"${v##*[![:space:]]}"}"
+  case "$v" in
+    '' | "''" | '""' | 0 | "'0'" | '"0"' | false | "'false'" | '"false"' | "\$false" | "\$null") return 0 ;;
+    *) return 1 ;;
+  esac
+}
+
+ps_set_item_sets_plugin_skip() {
+  local rest="$1" tok name want path val
+  local -a toks
+  local re=$'(^|[^[:alnum:]_-])(set-item|si)[[:space:]]+([^;|&)}\r\n]*)'
+  while [[ "$rest" =~ $re ]]; do
+    read -ra toks <<<"${BASH_REMATCH[3]}"
+    rest="${rest#*"${BASH_REMATCH[0]}"}"
+    path="" val="" want=""
+    for tok in ${toks[@]+"${toks[@]}"}; do
+      tok="${tok//[\'\"]/}"
+      if [[ -n "$want" ]]; then
+        [[ "$want" == path ]] && path="$tok" || val="$tok"
+        want=""
+      elif [[ "$tok" =~ ^-([a-z]+)(:(.*))?$ ]]; then
+        name="${BASH_REMATCH[1]}"
+        want=""
+        if [[ value == "$name"* ]]; then
+          want=value
+        elif [[ literalpath == "$name"* ]] || { [[ path == "$name"* ]] && ((${#name} > 1)); }; then
+          want=path
+        fi
+        if [[ -n "$want" && -n "${BASH_REMATCH[2]}" ]]; then
+          [[ "$want" == path ]] && path="${BASH_REMATCH[3]}" || val="${BASH_REMATCH[3]}"
+          want=""
+        fi
+      elif [[ -z "$path" ]]; then
+        path="$tok"
+      else
+        val="$tok"
+      fi
+    done
+    if [[ "$path" =~ ^env:[\\/]?skip_plugin_git_hooks$ ]]; then
+      ps_is_falsy_skip_val "$val" || return 0
+    fi
+  done
+  return 1
+}
+
+# shellcheck disable=SC2016  # regex text matching a literal PowerShell $env: name, not an expansion
+ps_env_sets_plugin_hook_skip() {
+  local lc="${1,,}" scan head val_re rest matched_any=0
+  [[ "$lc" == *skip_plugin_git_hooks* ]] || return 1
+  ps::blank_herestrings "$1"
+  ps::blank_quoted_spans_to scan "$PS_BLANKED"
+  scan="${scan,,}"
+  head='\$(\{env:|env:)skip_plugin_git_hooks\}?[[:space:]]*='
+  val_re="${head}[[:space:]]*"$'([^;|&)}\r\n]*)'
+  if [[ "$scan" =~ $head ]]; then
+    rest="$lc"
+    while [[ "$rest" =~ $val_re ]]; do
+      matched_any=1
+      ps_is_falsy_skip_val "${BASH_REMATCH[2]}" || return 0
+      rest="${rest#*"${BASH_REMATCH[0]}"}"
+    done
+    ((matched_any)) || return 0
+  fi
+  [[ "$scan" =~ (^|[^[:alnum:]_-])(set-item|si)[[:space:]] ]] && ps_set_item_sets_plugin_skip "$lc" && return 0
+  local sev_re=$'setenvironmentvariable\\([[:space:]]*[\'"]skip_plugin_git_hooks[\'"][[:space:]]*,[[:space:]]*([^,\\)\r\n]*)'
+  if [[ "$scan" == *setenvironmentvariable* ]] && [[ "$lc" =~ $sev_re ]]; then
+    ps_is_falsy_skip_val "${BASH_REMATCH[1]}" || return 0
+  fi
+  return 1
+}
+
 lefthook::command_skips_content "$COMMAND" && block "lefthook-content-skip" \
   "BLOCKED: this command writes a lefthook-local skip or passes LEFTHOOK_EXCLUDE that names a guardrails content scan. $LEFTHOOK_CONTENT_SKIP_MSG"
 [[ "$TOOL_NAME" == "PowerShell" && "${COMMAND,,}" =~ env:\{?lefthook_exclude\}?[[:space:]]*=[^\;\|\&]*[\$\`] ]] &&
@@ -389,6 +463,8 @@ if [[ "$TOOL_NAME" == "PowerShell" ]]; then
   declare -F guard::require_libs >/dev/null || source "$_HOOK_SELF/guard-requires.sh"
   guard::require_libs
   ps_env_disables_hook_manager "$COMMAND" && PS_HM_ENV_DISABLED=1
+  ps_env_sets_plugin_hook_skip "$COMMAND" && block "plugin-hook-skip" \
+    "BLOCKED: this PowerShell command sets SKIP_PLUGIN_GIT_HOOKS to bypass plugin git hooks. $BYPASS_FIX"
   ps_env_sets_hook_config "$COMMAND" && block "config-env" \
     "BLOCKED: this command hands git a hook key or another config file through GIT_CONFIG_* environment variables, or repoints HOME, XDG_CONFIG_HOME, GIT_CONFIG_GLOBAL, GIT_CONFIG_SYSTEM or GIT_TEMPLATE_DIR around git, so git runs hooks this hook never saw. $HOOK_INSTALL_FIX"
   ps_write_check "$COMMAND"

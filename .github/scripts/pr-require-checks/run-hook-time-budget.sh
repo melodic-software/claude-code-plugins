@@ -1,7 +1,6 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-# Uses lane_base via DIFF_BASE when set; check-hook-budget-windows runs parallel to select-tests so falls back to HEAD^1 (https://github.com/melodic-software/claude-code-plugins/issues/20032).
 base="${DIFF_BASE:-HEAD^1}"
 
 if [[ "${1:-}" == "--scope-only" ]]; then

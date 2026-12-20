@@ -18,6 +18,7 @@ from unittest import mock
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
 import elevenlabs  # noqa: E402
+import key_wrapper  # noqa: E402
 
 KEY = "sk-test-key-0123456789"
 TEXT = "Hello, world. Two words!\n"
@@ -75,7 +76,7 @@ def run(out, proceed=True, env=None, quota=None, **kw):
     return record, events
 
 
-def cli(env_extra=None, *args, vault=None, run_child=None):
+def cli(env_extra=None, *args, resolved_wrapper=None, run_child=None):
     env = {
         k: v
         for k, v in os.environ.items()
@@ -91,7 +92,9 @@ def cli(env_extra=None, *args, vault=None, run_child=None):
             mock.patch.dict(os.environ, env, clear=True),
             mock.patch.object(elevenlabs, "subscription", lambda key: QUOTA),
             mock.patch.object(elevenlabs, "request", Recorder([])),
-            mock.patch.object(elevenlabs.shutil, "which", lambda name: vault),
+            mock.patch.object(
+                key_wrapper, "resolve_executable", lambda name, **kw: resolved_wrapper
+            ),
             mock.patch.object(
                 elevenlabs.subprocess, "run", run_child or subprocess.run
             ),
@@ -179,10 +182,11 @@ class Statement(unittest.TestCase):
 
 
 class CliGates(unittest.TestCase):
-    def test_no_key_and_no_vault_is_exit_2_naming_the_variable(self):
+    def test_no_key_and_no_wrapper_is_exit_2_naming_the_variable(self):
         code, _, err = cli()
         self.assertEqual(code, 2)
         self.assertIn(elevenlabs.KEY_VAR, err)
+        self.assertIn("key_wrapper", err)
 
     def test_the_egress_floor_blocks_with_a_stated_reason(self):
         code, out, err = cli(
@@ -214,23 +218,32 @@ class CliGates(unittest.TestCase):
         self.assertIn("model eleven_v4", out)
 
 
-class VaultDelivery(unittest.TestCase):
-    def test_without_the_key_the_script_reruns_itself_under_vault_exec(self):
-        calls = []
+class WrapperDelivery(unittest.TestCase):
+    WRAPPER = '["secret-wrap", "--env", "{env}={secret}", "--"]'
 
-        def child(cmd, env, stderr, text):
+    def test_without_the_key_the_script_reruns_itself_under_key_wrapper(self) -> None:
+        calls: list[tuple[list[str], dict[str, str]]] = []
+
+        def child(
+            cmd: list[str], env: dict[str, str], stderr: int, text: bool
+        ) -> subprocess.CompletedProcess[str]:
             calls.append((cmd, env))
             return subprocess.CompletedProcess(cmd, 3, stderr="")
 
         code, _, _ = cli(
-            None, "--proceed", vault="/usr/local/bin/vault-exec", run_child=child
+            None,
+            "--proceed",
+            "--key-wrapper",
+            self.WRAPPER,
+            resolved_wrapper="/usr/local/bin/secret-wrap",
+            run_child=child,
         )
         self.assertEqual(code, 3)
         ((cmd, env),) = calls
         self.assertEqual(
             cmd[:5],
             [
-                "/usr/local/bin/vault-exec",
+                "/usr/local/bin/secret-wrap",
                 "--env",
                 "ELEVENLABS_API_KEY=elevenlabs-api-key",
                 "--",
@@ -242,60 +255,138 @@ class VaultDelivery(unittest.TestCase):
         self.assertEqual(env[elevenlabs.CHILD_VAR], "1")
         self.assertNotIn(elevenlabs.KEY_VAR, env)
 
-    def test_a_set_key_is_used_directly_without_vault_exec(self):
+    def test_a_set_key_is_used_directly_without_key_wrapper(self) -> None:
         code, _, _ = cli(
             {elevenlabs.KEY_VAR: KEY},
-            vault="/usr/local/bin/vault-exec",
+            "--key-wrapper",
+            self.WRAPPER,
+            resolved_wrapper="/usr/local/bin/secret-wrap",
             run_child=lambda *a, **k: self.fail(
-                "vault-exec ran although the key was set"
+                "key_wrapper ran although the key was set"
             ),
         )
         self.assertEqual(code, 3)
 
-    def test_vault_exec_exit_1_is_an_actionable_message_not_a_traceback(self):
-        def child(cmd, env, stderr, text):
+    def test_shell_metacharacters_in_key_wrapper_are_rejected_without_spawning(
+        self,
+    ) -> None:
+        code, _, err = cli(
+            None,
+            "--key-wrapper",
+            "secret-wrap; id",
+            resolved_wrapper="/usr/local/bin/secret-wrap",
+            run_child=lambda *a, **k: self.fail("wrapper should not have run"),
+        )
+        self.assertEqual(code, 2)
+        self.assertIn("key_wrapper", err)
+
+    def test_wrapper_exit_1_is_an_actionable_message_not_a_traceback(self) -> None:
+        def child(
+            cmd: list[str], env: dict[str, str], stderr: int, text: bool
+        ) -> subprocess.CompletedProcess[str]:
             return subprocess.CompletedProcess(
-                cmd, 1, stderr="vault-exec: unknown secret elevenlabs-api-key\n"
+                cmd, 1, stderr="secret-wrap: unknown secret elevenlabs-api-key\n"
             )
 
-        code, _, err = cli(None, vault="/usr/local/bin/vault-exec", run_child=child)
+        code, _, err = cli(
+            None,
+            "--key-wrapper",
+            self.WRAPPER,
+            resolved_wrapper="/usr/local/bin/secret-wrap",
+            run_child=child,
+        )
         self.assertEqual(code, 2)
         self.assertIn("could not supply ELEVENLABS_API_KEY", err)
-        self.assertIn("elevenlabs-api-key", err)
         self.assertNotIn("Traceback", err)
 
-    def test_a_vault_exec_that_cannot_start_is_an_actionable_message_not_a_traceback(
+    def test_a_wrapper_that_cannot_start_is_an_actionable_message_not_a_traceback(
         self,
-    ):
-        def child(cmd, env, stderr, text):
+    ) -> None:
+        def child(
+            cmd: list[str], env: dict[str, str], stderr: int, text: bool
+        ) -> subprocess.CompletedProcess[str]:
             raise PermissionError(13, "Permission denied")
 
-        code, _, err = cli(None, vault="/usr/local/bin/vault-exec", run_child=child)
+        code, _, err = cli(
+            None,
+            "--key-wrapper",
+            self.WRAPPER,
+            resolved_wrapper="/usr/local/bin/secret-wrap",
+            run_child=child,
+        )
         self.assertEqual(code, 2)
         self.assertIn("could not be started", err)
         self.assertIn("Permission denied", err)
         self.assertIn("ELEVENLABS_API_KEY", err)
         self.assertNotIn("Traceback", err)
 
-    def test_a_failure_in_the_child_passes_through_with_its_code(self):
-        def child(cmd, env, stderr, text):
+    def test_a_failure_in_the_child_passes_through_with_its_code(self) -> None:
+        def child(
+            cmd: list[str], env: dict[str, str], stderr: int, text: bool
+        ) -> subprocess.CompletedProcess[str]:
             return subprocess.CompletedProcess(
                 cmd, 1, stderr="speech: ElevenLabs answered HTTP 422: bad\n"
             )
 
-        code, _, err = cli(None, vault="/usr/local/bin/vault-exec", run_child=child)
+        code, _, err = cli(
+            None,
+            "--key-wrapper",
+            self.WRAPPER,
+            resolved_wrapper="/usr/local/bin/secret-wrap",
+            run_child=child,
+        )
         self.assertEqual(code, 1)
         self.assertIn("HTTP 422", err)
         self.assertNotIn("could not supply", err)
 
-    def test_the_vault_child_never_relaunches_itself(self):
+    def test_the_wrapper_child_never_relaunches_itself(self) -> None:
         code, _, err = cli(
             {elevenlabs.CHILD_VAR: "1"},
-            vault="/usr/local/bin/vault-exec",
+            "--key-wrapper",
+            self.WRAPPER,
+            resolved_wrapper="/usr/local/bin/secret-wrap",
             run_child=lambda *a, **k: self.fail("the child relaunched"),
         )
         self.assertEqual(code, 2)
         self.assertIn(elevenlabs.KEY_VAR, err)
+
+    def test_check_key_reports_present_or_missing_without_printing_the_key(
+        self,
+    ) -> None:
+        out, err = io.StringIO(), io.StringIO()
+        with (
+            mock.patch.dict(os.environ, {elevenlabs.KEY_VAR: KEY}, clear=True),
+            contextlib.redirect_stdout(out),
+            contextlib.redirect_stderr(err),
+        ):
+            code = elevenlabs.main(["--check-key"])
+        self.assertEqual(code, 0)
+        self.assertEqual(out.getvalue().strip(), "present")
+        self.assertNotIn(KEY, out.getvalue() + err.getvalue())
+
+        out, err = io.StringIO(), io.StringIO()
+        with (
+            mock.patch.dict(os.environ, {}, clear=True),
+            contextlib.redirect_stdout(out),
+            contextlib.redirect_stderr(err),
+        ):
+            code = elevenlabs.main(["--check-key"])
+        self.assertEqual(code, 2)
+        self.assertEqual(out.getvalue().strip(), "missing")
+
+    def test_check_key_rejects_shell_command_string_key_wrapper(self) -> None:
+        out, err = io.StringIO(), io.StringIO()
+        with (
+            mock.patch.dict(os.environ, {}, clear=True),
+            contextlib.redirect_stdout(out),
+            contextlib.redirect_stderr(err),
+        ):
+            code = elevenlabs.main(
+                ["--check-key", "--key-wrapper", "sh -c 'export ELEVENLABS_API_KEY=x'"]
+            )
+        self.assertEqual(code, 2)
+        self.assertEqual(out.getvalue().strip(), "missing")
+        self.assertIn("key_wrapper", err.getvalue())
 
 
 class Cache(unittest.TestCase):

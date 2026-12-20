@@ -2052,6 +2052,7 @@ these and hands them to the plugin, see [User configuration](https://code.claude
 | `stdin_read_timeout` | number, *min 1* | `2` | Idle bound on reading the hook payload from stdin: how long a silent pipe is tolerated before a blocking guard fails closed. Default 2. Only a JSON payload the pipe closed on mid-document is allowed with a notice; a stalled pipe stays a block. |
 | `shfmt_parse_timeout_seconds` | number, *min 1, max 15* | `5` | Seconds the Bash guards wait for shfmt to read one command before they refuse the call. Default 5; left unset on Windows, 15. A value over 15 counts as 15, and a hook row with a shorter timeout of its own lowers it further. |
 | `deny_on_crash` | string | *(none)* | Comma-separated guard names (e.g. block-dangerous-git) whose crash denies the tool call instead of allowing it with the guard-did-not-run notice. Empty, the default, lets every crashed guard allow with the notice. An unknown name is reported and ignored. Team-file layer: README Option details. |
+| `git_hooks_auto_refresh` | boolean | `false` | Automatically refreshes local git-hook copies at session start when every entry for this plugin is stale and older than the running plugin. Off by default. Rewrites the shared local hooks directory for every worktree of the clone; never overwrites modified or declined entries. |
 
 ### How to set these
 

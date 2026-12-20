@@ -146,6 +146,7 @@ these and hands them to the plugin, see [User configuration](https://code.claude
 | --- | --- | --- | --- |
 | `go_format_enabled` | boolean | `true` | After each Write or Edit, format the Go file it wrote with goimports (formatting and import ordering only) |
 | `go_format_lint_gitignored` | boolean | `false` | By default the hook leaves a file the repository gitignores alone: it is not rewritten, since a rewrite of an ignored file has no git checkout to undo it. Set true to act on gitignored files too. A tracked file that matches an ignore pattern is always in scope. |
+| `git_hooks_auto_refresh` | boolean | `false` | Automatically refreshes local git-hook copies at session start when every entry for this plugin is stale and older than the running plugin. Off by default. Rewrites the shared local hooks directory for every worktree of the clone; never overwrites modified or declined entries. |
 
 ### How to set these
 

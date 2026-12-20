@@ -1342,6 +1342,9 @@ test("each job that holds the job token and calls no guarded client ends with th
     "_pr-lint-repo.yml": { "lint-repo": "$/" },
     "_pr-lint-shell.yml": { "lint-shell": "$/" },
     "_pr-check-plugins.yml": { "check-plugins": "$/" },
+  };
+  const docsOnlyGuardedJobs = {
+    "_pr-check-catalog.yml": { "check-catalog": "$/" },
     "_pr-check-skills.yml": { "check-skills": "$/" },
   };
   for (const [file, byJob] of Object.entries(jobs)) {
@@ -1354,6 +1357,18 @@ test("each job that holds the job token and calls no guarded client ends with th
         last,
         `Log the API budget at the end\n        if: always()\n${isPrChecks ? "" : "        continue-on-error: true\n"}        timeout-minutes: 1\n` +
           `        uses: ${root}.github/actions/log-api-budget${root === "./" ? " # zizmor: ignore[self-repository] see docs/conventions/pr-pipeline/README.md#zizmor-self-repository-ignores" : ""}\n        with:\n          tokens: github-token`,
+        `${file} ${job}`,
+      );
+    }
+  }
+  for (const [file, byJob] of Object.entries(docsOnlyGuardedJobs)) {
+    const text = readFileSync(new URL(`../../workflows/${file}`, import.meta.url), "utf8");
+    for (const [job, root] of Object.entries(byJob)) {
+      const block = new RegExp(`\\n  ${job}:\\n([\\s\\S]*?)(?=\\n  [a-z0-9-]+:\\n|$)`).exec(text)?.[1] ?? "";
+      const last = block.split(/\n {6}- name: /).at(-1).replace(/(\n *(#[^\n]*)?)+$/, "");
+      assert.equal(
+        last,
+        `Log the API budget at the end\n        if: always() && hashFiles('.github/actions/log-api-budget/action.yml') != ''\n        timeout-minutes: 1\n        uses: ${root}.github/actions/log-api-budget\n        with:\n          tokens: github-token`,
         `${file} ${job}`,
       );
     }

@@ -3,6 +3,20 @@
 All notable changes to the `planning` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [8.9.0] - 2026-12-20
+
+### Changed
+
+- Refactor functions exceeding `max-params` (5) to options objects (Part 1/2).
+
+- Split `plugins/planning/surface/round.py` into cohesive sibling modules for storage/locking (`round_store.py`), server and lease lifecycle (`server_lifecycle.py`), ledger operations (`round_ledger.py`, `round_ledger_init.py`, `round_register.py`), round rendering and formatting (`round_render.py`, `round_citations.py`, `round_fmt.py`), linting (`round_lint.py`), and inspection (`round_inspect.py`, `round_validate.py`), keeping all CLI subcommands and public module exports intact.
+
+- Shared `prerequisites.mjs` synced where this plugin carries it: supports optional row `platforms`, optional `launcher_supplied` `env` rows, and probe path/option expansion (`${CLAUDE_PLUGIN_ROOT}`, `${CLAUDE_PLUGIN_DATA}`, `${CLAUDE_PROJECT_DIR}`, `${user_config.<key>}`) without downgrading required rows. No other change to this plugin.
+
+- Adopt Artifact protocol v5: store ephemeral HTML views under `${CLAUDE_PLUGIN_DATA}/views/` keeping the newest 10 (never deleting the current run), and delete topic memory slices when their work closes.
+
+- Sync `config-cascade.mjs` with explicit nullable-branch opt-out clearing and `do_not_merge` array unioning.
+
 ## [8.8.14] - 2026-12-19
 
 ### Changed

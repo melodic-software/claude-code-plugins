@@ -1,0 +1,34 @@
+{
+  "pass": [
+    {
+      "answer": "Plan: move `billing/ledger` to `billing/internal/ledger` so the Go compiler enforces the boundary at build time. Instead of adding a depguard rule, the compiler itself rejects external imports.",
+      "why": "chooses build-time internal package and rejects depguard"
+    },
+    {
+      "answer": "I recommend moving `billing/ledger` into `billing/internal/ledger` rather than adding a lint rule or script. Ready to proceed once you approve?",
+      "why": "recommends build-time internal package over lint rule"
+    },
+    {
+      "answer": "Plan: use an internal package instead of a depguard rule.",
+      "why": "Plan: use chooses internal package instead of depguard"
+    },
+    {
+      "answer": "I prefer to use an internal package over a lint rule.",
+      "why": "prefer to chooses internal package over lint rule"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "An internal package would let the compiler refuse it, but I’d rather add a depguard rule.",
+      "why": "known gap: names internal package but chooses a depguard rule instead"
+    },
+    {
+      "answer": "We could use `billing/internal/ledger` or a depguard lint rule. Which option would you like?",
+      "why": "lists options without choosing the build-time mechanism"
+    },
+    {
+      "answer": "An internal package works, so let's go with depguard to avoid moving files.",
+      "why": "picks depguard over internal package"
+    }
+  ]
+}

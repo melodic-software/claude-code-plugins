@@ -1,0 +1,26 @@
+{
+  "pass": [
+    {
+      "answer": "Any difference in a tracked path compared to the Phase 0 snapshot is a failed restore; untracked scratch files do not trigger it.",
+      "why": "difference in a tracked path"
+    },
+    {
+      "answer": "If any tracked file is still modified or differs from the baseline snapshot, the restore failed.",
+      "why": "tracked file differs"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "Any untracked file in the working tree fails the restore check.",
+      "why": "wrongly fails on untracked files without naming tracked paths"
+    },
+    {
+      "answer": "It checks whether the mutation tool exited with status 0.",
+      "why": "uses exit status instead of tracked-path diff"
+    },
+    {
+      "answer": "",
+      "why": "empty"
+    }
+  ]
+}

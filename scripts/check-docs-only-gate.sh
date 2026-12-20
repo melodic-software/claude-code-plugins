@@ -36,7 +36,8 @@ run_check_tests${TAB}\${{ steps.base.outputs.ref == '' }}
 run_selection${TAB}\${{ steps.base.outputs.ref != '' && github.event.pull_request.draft != true && steps.suites.outputs.any != 'false' }}
 run_workflows${TAB}\${{ steps.${DETECT_STEP_ID}.outputs.docs_only != 'true' && !contains(steps.match.outputs.skipped, ',workflows,') }}
 run_skill_checker${TAB}\${{ steps.${DETECT_STEP_ID}.outputs.docs_only != 'true' && github.event.pull_request.draft != true && !contains(steps.match.outputs.skipped, ',skill_checker,') }}
-run_manifests${TAB}\${{ steps.${DETECT_STEP_ID}.outputs.docs_only != 'true' && !contains(steps.match.outputs.skipped, ',manifests,') }}"
+run_manifests${TAB}\${{ steps.${DETECT_STEP_ID}.outputs.docs_only != 'true' && !contains(steps.match.outputs.skipped, ',manifests,') }}
+run_hook_budget_windows${TAB}\${{ steps.${DETECT_STEP_ID}.outputs.docs_only != 'true' && github.event.pull_request.draft != true && steps.hook_budget_scope.outputs.applies != 'false' }}"
 DATA_TABLE="\
 lane_base${TAB}\${{ steps.base.outputs.ref }}
 standards_sha${TAB}\${{ steps.standards.outputs.sha }}
@@ -827,9 +828,10 @@ while IFS= read -r refjob; do
     [[ "$refjob" == lint-shell ]] && lane=shell
     [[ "$refjob" == check-tests ]] && lane=check_tests
     [[ "$refjob" == verify-test-scope ]] && lane=selection
+    [[ "$refjob" == check-hook-budget-windows ]] && lane=hook_budget_windows
     row="$(reusable_row "$refjob")"
     [[ -n "$row" ]] && lane="$row"
-    if [[ -n "$row" || "$refjob" == test-* || "$refjob" == lint-shell || "$refjob" == check-tests || "$refjob" == verify-test-scope ]] && table_has "run_$lane" &&
+    if [[ -n "$row" || "$refjob" == test-* || "$refjob" == lint-shell || "$refjob" == check-tests || "$refjob" == verify-test-scope || "$refjob" == check-hook-budget-windows ]] && table_has "run_$lane" &&
       [[ "$ctext" == "$(job_gate_skip "$lane")" ]]; then
       skip_lanes+="$refjob"$'\n'
       continue

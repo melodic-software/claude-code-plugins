@@ -6,7 +6,9 @@ import copy
 import json
 import subprocess
 import sys
+from dataclasses import dataclass
 from pathlib import Path
+from typing import Any
 
 import pytest
 from conftest import FIXTURES, PLUGIN_SCRIPTS, envelope, run_cli
@@ -55,26 +57,28 @@ def _split_captured_turns() -> tuple[dict, list[list[dict]], list[dict]]:
 CAPTURED_PROMPT, CAPTURED_TOOL_TURNS, CAPTURED_FINAL_TURN = _split_captured_turns()
 
 
-def _retag(
-    rec: dict,
-    *,
-    sid: str,
-    agent_id: str,
-    day: str,
-    msg_id: str | None = None,
-    stop_reason: str | None = None,
-) -> dict:
+@dataclass(frozen=True)
+class _RetagOptions:
+    sid: str
+    agent_id: str
+    day: str
+    msg_id: str | None = None
+    stop_reason: str | None = None
+
+
+def _retag(rec: dict, **options: Any) -> dict:
+    opts = _RetagOptions(**options)
     cloned = copy.deepcopy(rec)
-    cloned["sessionId"] = sid
+    cloned["sessionId"] = opts.sid
     if "agentId" in cloned:
-        cloned["agentId"] = agent_id
+        cloned["agentId"] = opts.agent_id
     if isinstance(cloned.get("timestamp"), str) and len(cloned["timestamp"]) >= 10:
-        cloned["timestamp"] = day + cloned["timestamp"][10:]
+        cloned["timestamp"] = opts.day + cloned["timestamp"][10:]
     if cloned.get("type") == "assistant":
-        if msg_id is not None:
-            cloned["message"]["id"] = msg_id
-        if stop_reason is not None:
-            cloned["message"]["stop_reason"] = stop_reason
+        if opts.msg_id is not None:
+            cloned["message"]["id"] = opts.msg_id
+        if opts.stop_reason is not None:
+            cloned["message"]["stop_reason"] = opts.stop_reason
     return cloned
 
 

@@ -18,8 +18,10 @@ approxPolyDP(eps * S); map an upsampled pixel center u to (u + 0.5) / S.
 import argparse
 import json
 import sys
+from dataclasses import dataclass
 from multiprocessing import Pool
 from pathlib import Path
+from typing import Any
 
 import cv2
 import numpy as np
@@ -121,7 +123,17 @@ def stats(rgb, g):
     )
 
 
-def trace(gray, T, s=S, eps=EPS, interp=INTERP, sharp=SHARP):
+@dataclass(frozen=True)
+class TraceOptions:
+    s: int = S
+    eps: float = EPS
+    interp: str = INTERP
+    sharp: tuple[float, float] | None = SHARP
+
+
+def trace(gray: Any, T: Any, options: TraceOptions | None = None) -> list[Any]:
+    opts = options or TraceOptions()
+    s, eps, interp, sharp = opts.s, opts.eps, opts.interp, opts.sharp
     if sharp:
         g = gray.astype(np.float32)
         sg = g + sharp[0] * (g - cv2.GaussianBlur(g, (0, 0), sharp[1]))
@@ -161,7 +173,7 @@ def trace(gray, T, s=S, eps=EPS, interp=INTERP, sharp=SHARP):
     return out
 
 
-def tones(rgb, g, T, levels, **kw):
+def tones(rgb, g, T, levels, options=None):
     """Tone layer lv fills g < lv; its visible band is [next lower level, lv), colored by that band's median RGB.
     Returns (tone layers, color of the T layer)."""
     lv = sorted(set(levels) | {T})
@@ -169,7 +181,9 @@ def tones(rgb, g, T, levels, **kw):
     for lo, hi in zip([-1] + lv, lv):
         m = (g >= lo) & (g < hi)
         col[hi] = hexcol(np.median(rgb[m], 0)) if m.any() else "#000000"
-    return [dict(lv=v, color=col[v], paths=trace(g, v, **kw)) for v in levels], col[T]
+    return [dict(lv=v, color=col[v], paths=trace(g, v, options)) for v in levels], col[
+        T
+    ]
 
 
 def tint(rgb, g, T):
@@ -240,7 +254,8 @@ def one(job):
     ):
         rgb, g = source_images(work, k)
         st = stats(rgb, g)
-        tl, t_color = tones(rgb, g, st["T"], levels, sharp=sharp)
+        trace_opts = TraceOptions(sharp=sharp)
+        tl, t_color = tones(rgb, g, st["T"], levels, trace_opts)
         d = dict(
             k=k,
             pts=t,
@@ -254,7 +269,7 @@ def one(job):
             levels=levels,
             **st,
             t_color=t_color,
-            paths=trace(g, st["T"], sharp=sharp),
+            paths=trace(g, st["T"], trace_opts),
             tones=tl,
         )
     d["tones"] = [x for x in d["tones"] if "tint" not in x]

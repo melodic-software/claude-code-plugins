@@ -14,6 +14,7 @@ set -uo pipefail
 # shellcheck source=content-scan.sh
 . "$here/content-scan.sh" || exit 1
 
+CHECKS_NO_BYPASS=1
 checks_init pre-commit "$@" || exit 0
 content_scan_init
 while read -r head; do

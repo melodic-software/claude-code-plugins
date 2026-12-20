@@ -2,7 +2,7 @@
 
 How a repository takes on the git-hook entries the formatter, lint and guardrails plugins ship:
 try one in a clone, clean up before a formatter goes live, share it with the team, or decline it.
-Each plugin's setup installs its own entries with `apply install-git-hooks [scope=local|shared]`.
+Each plugin's setup installs its own entries with `apply install-git-hooks [scope=local|shared|machine]`.
 Where each check runs, and why, is in the [check-placement README](README.md).
 
 ## Try it in one clone
@@ -125,6 +125,34 @@ As of 2026-11-17, lefthook 2.2.2. Recheck on a lefthook version bump.
 repository uses, with the plugin's own entries timed and every other hook marked not run with the
 reason. Compare the times with the [duration budgets](README.md#duration-budgets) before placing a
 new check ([`inspect`](README.md#hookmanager-port)).
+
+## Install machine-wide across every repository
+
+`scope=machine` installs plugin git-hook entries once under `~/.config/git/plugin-hooks` (or `$XDG_CONFIG_HOME/git/plugin-hooks`) and writes a cross-OS POSIX `#!/bin/sh` chaining wrapper for `pre-commit`, `pre-push`, and `commit-msg`. Global `core.hooksPath` is written only on an explicit `--scope machine` install, never by `plan` or by `local`/`shared` scopes.
+
+### Mechanism decision: global `core.hooksPath` wrapper vs. `hook.<name>.command`
+
+Git config-defined hooks (`hook.<name>.command`) require Git 2.54 or later and currently cover only a subset of hook workflows; current Windows Git Bash, macOS Xcode CLT, and Linux distributions ship Git versions below 2.54 (for example Git 2.53). The machine-wide installer therefore uses a single global `core.hooksPath` chaining wrapper that runs across Windows Git Bash, macOS, and Linux:
+
+1. Chains the repository's own hook in `<git-common-dir>/hooks/<event>` first, and chains repo work-tree `lefthook` or `.husky` hooks only when local `checks.machine.chain-repo-hooks=true` is explicitly set (or when local `core.hooksPath` already points at `.husky`).
+2. Chains any prior global `core.hooksPath` recorded before machine install.
+3. Runs machine-installed plugin entries from `<dir>/<event>.d/`, honoring per-repo or global `checks.<plugin>.<entry>.declined` and `checks.git-hooks.declined`.
+
+Running `install.mjs uninstall --scope machine` removes that plugin's machine copies and markers; when the last plugin is removed (or `--all` is passed), uninstall removes the wrappers and restores the prior global `core.hooksPath` (or unsets it when none was set before).
+
+### Migrating off per-repo lefthook remote clones
+
+Lefthook `remotes` clones the remote repository into each consumer's `.git/info/lefthook-remotes/`. Repositories adopting machine-wide hooks (`scope=machine`) no longer need per-repo remote entries: remove the `remotes:` block from `lefthook.yml` and reclaim disk space in existing clones by deleting `.git/info/lefthook-remotes/`.
+
+## Named bypass without `--no-verify`
+
+To skip formatter and lint plugin git-hook entries for a single commit or push without `--no-verify`, set `SKIP_PLUGIN_GIT_HOOKS=1`, `SKIP_PLUGIN_GIT_HOOKS=all`, or a comma-separated list of entry names (for example `SKIP_PLUGIN_GIT_HOOKS=bash-format-format`) in the command environment. Each skipped entry prints `SKIPPED: <entry> (SKIP_PLUGIN_GIT_HOOKS=<value>)` to `stderr` and exits `0`. When unset, entries run unchanged.
+
+The guardrails secret and machine-path content scans (`guardrails-remote-pre-commit-content`, `guardrails-remote-pre-push-content`, `guardrails-pre-commit-content`, and `guardrails-pre-push-content`) are marked `"unskippable": true` and strictly excluded from `SKIP_PLUGIN_GIT_HOOKS`; they always run. The `block-no-verify` guardrails hook also blocks agents from setting or exporting `SKIP_PLUGIN_GIT_HOOKS`.
+
+## Opt-in session-start stale refresh
+
+Each hook-installing plugin declares a boolean `userConfig` option `git_hooks_auto_refresh` (default `false`). When enabled, the session-start probe refreshes local-scope hook copies for that plugin only when every entry for the plugin is `stale`, every copy carries a version stamp strictly older than the running plugin, and no entry is `missing`, `modified`, `superseded`, `retired`, or `declined`. Refresh never uses `--force`, never installs missing entries or deletes files, uses a per-hooks-dir lock with a `check-lib.sh` recovery backup so an interrupted refresh stays recoverable as `stale`, prints one summary line naming the refreshed entries, and re-runs `verify`.
 
 ## Decline
 

@@ -10,7 +10,7 @@ run(args, cwd=None, report=False, text=True, timeout=None)
 probe(args)                                      ffprobe -v error ARGS -> stdout; EncodeError as run.
 mux(video, audio, captions, out, profile)        a finished video stream with narration and a soft caption track.
 assemble_audio(wav, segments, out)               narration slices and silences, in order, as one WAV.
-stills(frames, out, profile, audio, srt, ass, cwd) held frames -> one video, keyframe per frame, captions burned
+stills(frames, out, options=None)                held frames -> one video, keyframe per frame, captions burned
                                                  from ass and kept soft from srt; encoded once.
 stitcher(command, inputs, out)                   a custom stitcher: the command template with {inputs} and {out}.
 mix(video, clips, out, seconds, profile)         narration clips placed at their start times over a copied video.
@@ -18,10 +18,22 @@ mix(video, clips, out, seconds, profile)         narration clips placed at their
 
 import shlex
 import subprocess
+from dataclasses import dataclass
 from pathlib import Path
+from typing import Any
+
+
+@dataclass(frozen=True)
+class StillsOptions:
+    profile: str = "reviewer-stills"
+    audio: str | Path | None = None
+    srt: str | Path | None = None
+    ass: str | Path | None = None
+    cwd: str | Path | None = None
+
 
 _SOFT = ["-c:s", "mov_text", "-metadata:s:s:0", "language=eng"]
-PROFILES = {
+PROFILES: dict[str, dict[str, Any]] = {
     "explainer-manim": {
         "video": ["-c:v", "copy"],
         "audio": ["-c:a", "aac"],
@@ -191,9 +203,17 @@ def concat_list(frames):
 
 
 def stills(
-    frames, out, profile="reviewer-stills", audio=None, srt=None, ass=None, cwd=None
-):
+    frames: Any, out: Any, options: StillsOptions | None = None
+) -> subprocess.CompletedProcess[Any]:
     """frames: [(png, seconds)], all in cwd (relative names keep the filter arguments free of escaping)."""
+    opts = options or StillsOptions()
+    profile, audio, srt, ass, cwd = (
+        opts.profile,
+        opts.audio,
+        opts.srt,
+        opts.ass,
+        opts.cwd,
+    )
     p = PROFILES[profile]
     cwd = Path(cwd or Path(frames[0][0]).parent)
     (cwd / "frames.ffconcat").write_text(concat_list(frames), encoding="utf-8")
@@ -206,7 +226,7 @@ def stills(
         + (f",ass={Path(ass).name}" if ass else "")
         + ",format=yuv420p"
     )
-    args = ["-f", "concat", "-safe", "0", "-i", "frames.ffconcat"]
+    args: list[Any] = ["-f", "concat", "-safe", "0", "-i", "frames.ffconcat"]
     maps = ["-map", "0:v:0"]
     if audio:
         args += ["-i", audio]

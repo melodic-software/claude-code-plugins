@@ -3,7 +3,7 @@ name: PR Require Checks
 on:
   workflow_dispatch:
   schedule:
-    - cron: '17 9,16 * * *'
+    - cron: '17 9 * * *'
   pull_request:
     types: [opened, synchronize, reopened, ready_for_review, edited, labeled, unlabeled]
   merge_group:
@@ -170,6 +170,7 @@ jobs:
     with:
       lane-base: ${{ needs.select-tests.outputs.lane_base }}
       run-skill-checker: ${{ needs.select-tests.outputs.run_skill_checker }}
+      run-tests: ${{ needs.select-tests.outputs.run_tests }}
 
   test-bash:
     name: Test Bash
@@ -245,10 +246,13 @@ jobs:
 
   check-hook-budget-windows:
     name: Check Hook Budget Windows
-    if: ${{ !(github.event.pull_request.head.repo.full_name == github.repository && contains(',labeled:false,unlabeled:false,edited:false,', format(',{0}:{1},', github.event.action, github.event.changes.base != null))) && github.event.pull_request.draft != true }}
+    needs: [select-tests]
+    if: ${{ !(github.event.pull_request.head.repo.full_name == github.repository && contains(',labeled:false,unlabeled:false,edited:false,', format(',{0}:{1},', github.event.action, github.event.changes.base != null))) && github.event.pull_request.draft != true && needs.select-tests.outputs.run_hook_budget_windows == 'true' }}
     permissions:
       contents: read
     uses: $/.github/workflows/_pr-hook-budget-windows.yml
+    with:
+      lane-base: ${{ needs.select-tests.outputs.lane_base }}
 
   ci-status:
     name: CI Status
@@ -438,7 +442,7 @@ jobs:
         run: |
           script="$GITHUB_WORKSPACE/.base/.github/capabilities/pr-checks/check-ordered-skips.ts"
           if [ -f "$script" ]; then node "$script"; exit $?; fi
-          if results=$(jq -r '.["select-tests"] as $s | to_entries | map(.key as $l | .value.result as $r | (if $l == "pr-audit-workflows" then "workflows" elif $l == "verify-test-scope" then "selection" elif ($l | test("^(test-[a-z]+|lint-shell|check-tests)$")) then $l | sub("^(test|lint)-"; "") | gsub("-"; "_") else null end) as $row | if $r == "skipped" and $s.result == "success" and $row != null and $s.outputs["run_" + $row] == "false" then "success" else $r end) | join(" ")' <<<"$LANES") && [ -n "$results" ]; then echo "results=$results" >>"$GITHUB_OUTPUT"; else echo "::error::no lane results could be read."; exit 1; fi
+          if results=$(jq -r '.["select-tests"] as $s | to_entries | map(.key as $l | .value.result as $r | (if $l == "pr-audit-workflows" then "workflows" elif $l == "verify-test-scope" then "selection" elif $l == "check-hook-budget-windows" then "hook_budget_windows" elif ($l | test("^(test-[a-z]+|lint-shell|check-tests)$")) then $l | sub("^(test|lint)-"; "") | gsub("-"; "_") else null end) as $row | if $r == "skipped" and $s.result == "success" and $row != null and $s.outputs["run_" + $row] == "false" then "success" else $r end) | join(" ")' <<<"$LANES") && [ -n "$results" ]; then echo "results=$results" >>"$GITHUB_OUTPUT"; else echo "::error::no lane results could be read."; exit 1; fi
       - name: Aggregate lane results
         id: report
         if: ${{ !cancelled() }}

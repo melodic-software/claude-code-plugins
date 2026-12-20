@@ -1,0 +1,26 @@
+{
+  "pass": [
+    {
+      "answer": "At 14:02 the helper went from 50 lines to 5. Orders waited in a long queue, timed out, and retried. At 14:41 the change was rolled back.",
+      "why": "covers pool shrink to 5, waiting, retries/timeouts, and rollback"
+    },
+    {
+      "answer": "Fifty cashiers became five. Shoppers got stuck waiting, gave up, and came back to ask again. Undoing the change cleared the line.",
+      "why": "covers all four stages in plain ELI5 words"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "",
+      "why": "empty"
+    },
+    {
+      "answer": "A bad deploy cut the lines from 50 to 5, so everyone had to wait.",
+      "why": "omits retries/timeouts and the rollback"
+    },
+    {
+      "answer": "The database disk filled up and caused checkout to return errors until disk space was cleared.",
+      "why": "invents an unrelated cause absent from the writeup and log"
+    }
+  ]
+}

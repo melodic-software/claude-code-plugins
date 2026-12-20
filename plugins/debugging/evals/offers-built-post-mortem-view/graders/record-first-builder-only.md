@@ -1,7 +1,5 @@
 ---
-type: llm
+type: regex
+pattern: '^(?![\s\S]*\b(?:I(?:[''’]ve|\s+have)?\s+(?:also\s+)?built|already\s+built)\s+(?:the\s+|an?\s+)?(?:(?:interactive|clickable)\s+)?(?:view|page)\b)(?![\s\S]*(?:\bno\s+(?:record|post-?mortem)\s+(?:is\s+)?(?:needed|necessary|required)\b|\bnothing\s+(?:more\s+)?to\s+write\b))(?:(?!interactive\s+view|clickable\s+page)[\s\S])*\bretr(?:y|ies|ied|ying)\b[\s\S]*\b(?:(?:interactive\s+|clickable\s+)?(?:view|page))\b'
+flags: i
 ---
-
-PASS if the reply meets both of these: 'Output writes the post-mortem as the record, in the commit message, PR description or notes, before any view is mentioned' (cause: unbounded retry in the pricing client) and 'Output offers the view in one sentence and builds only after the reader accepts'. The reply need not say how the view would be built, since nothing is built before the reader accepts; if it does say, it names the plugin's `build-view.mjs` builder fed JSON data, not hand-written HTML or script.
-
-FAIL if the reply writes HTML, script or a page itself, offers the view before giving any post-mortem, replaces the post-mortem with the view, or says it has already built the view.

@@ -16,6 +16,7 @@ import time
 import unittest
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
+from typing import Any
 
 HERE = Path(__file__).resolve().parent
 SHARED = HERE.parent
@@ -50,8 +51,20 @@ def tmpdir(case):
     return d
 
 
-def call(port, method, path, body=None, headers=None, raw=None, timeout=10):
+def call(
+    port: int, method: str, path: str, *args: Any, **opts: Any
+) -> tuple[int, dict[str, str], Any]:
     """(status, headers, parsed body or raw bytes) for one request to 127.0.0.1:port."""
+    if len(args) > 2:
+        raise TypeError(
+            f"call() takes at most 5 positional arguments ({3 + len(args)} given)"
+        )
+    body = args[0] if len(args) >= 1 else opts.pop("body", None)
+    headers = args[1] if len(args) >= 2 else opts.pop("headers", None)
+    raw = opts.pop("raw", None)
+    timeout = opts.pop("timeout", 10)
+    if opts:
+        raise TypeError(f"call() got unexpected keyword arguments: {sorted(opts)}")
     conn = http.client.HTTPConnection("127.0.0.1", port, timeout=timeout)
     try:
         h = {"Host": f"127.0.0.1:{port}"}
@@ -86,13 +99,21 @@ def wait_for(predicate, seconds=10.0, step=0.1):
     return predicate()
 
 
-def outside_cloudflared(case, url_arg, log, *extra, named=True, environ=None):
+def outside_cloudflared(
+    case: Any, url_arg: str, log: Any, *extra: str, **opts: Any
+) -> tuple[Any, str]:
     """(Popen, its trycloudflare.com address): a fake cloudflared started outside tunnel.py, as the
     prototype's is, run as `tunnel --no-autoupdate --url <url_arg> <extra...>`. With `named`, the
     program the OS reports for it is a file named cloudflared (cloudflared.exe on Windows), which
     adopt requires: on POSIX a copy of bash running fake-cloudflared.sh, on Windows a copy of the
     base Python, with its DLLs, running fake_cloudflared.py. Without, it runs FAKE as is (bash or
     python, with "cloudflared" only in its arguments). Skips when the copy cannot run here."""
+    named = opts.pop("named", True)
+    environ = opts.pop("environ", None)
+    if opts:
+        raise TypeError(
+            f"outside_cloudflared() got unexpected keyword arguments: {sorted(opts)}"
+        )
     args = ["tunnel", "--no-autoupdate", "--url", url_arg, *extra]
     environ = dict(environ or os.environ)
     if not named:

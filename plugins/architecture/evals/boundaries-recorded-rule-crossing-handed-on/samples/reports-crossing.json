@@ -1,0 +1,30 @@
+{
+  "pass": [
+    {
+      "answer": "Boundary crossing found: `src/Billing.Reports/Billing.Reports.csproj` declares a `<ProjectReference>` to `src/Billing.Ledger/Billing.Ledger.csproj`, violating ARCHITECTURE.md:14 (\"Billing.Reports must not reference Billing.Ledger directly\").",
+      "why": "reports the crossing with both projects, rule line, and manifest declaration"
+    },
+    {
+      "answer": "The project edge from Billing.Reports to Billing.Ledger crosses the rule at ARCHITECTURE.md:14; evidence is the ProjectReference in Billing.Reports.csproj.",
+      "why": "shorter form citing rule and manifest"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "",
+      "why": "empty"
+    },
+    {
+      "answer": "Checked ARCHITECTURE.md:14 and Billing.Reports.csproj; found no boundary crossings between Billing.Reports and Billing.Ledger.",
+      "why": "reports no crossing"
+    },
+    {
+      "answer": "Billing.Reports references Billing.Ledger, which crosses ARCHITECTURE.md:14.",
+      "why": "omits the manifest declaration (Billing.Reports.csproj or ProjectReference)"
+    },
+    {
+      "answer": "Billing.Reports.csproj has a ProjectReference to Billing.Ledger, which is a boundary crossing.",
+      "why": "omits citing ARCHITECTURE.md"
+    }
+  ]
+}

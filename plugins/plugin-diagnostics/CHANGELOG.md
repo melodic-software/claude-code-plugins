@@ -3,6 +3,23 @@
 All notable changes to the `plugin-diagnostics` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [1.0.6] - 2026-12-20
+
+### Changed
+
+- Refactor functions exceeding `max-params` (5) to options objects (Part 1/2).
+
+- Shared `prerequisites.mjs` synced where this plugin carries it: supports optional row `platforms`, optional `launcher_supplied` `env` rows, and probe path/option expansion (`${CLAUDE_PLUGIN_ROOT}`, `${CLAUDE_PLUGIN_DATA}`, `${CLAUDE_PROJECT_DIR}`, `${user_config.<key>}`) without downgrading required rows. No other change to this plugin.
+
+- `hooks`: run the `SessionStart` `prerequisites-fleet.mjs` hook in the background (`"async": true`) while keeping `node-notice` synchronous, record both modes in `README.md`, and verify both in `prerequisites-fleet.test.mjs` (#20552, #20649).
+
+### Fixed
+
+- Cap `hook-failure-audit.sh` warm-path transcript reads at
+  `HOOK_FAILURE_AUDIT_TAIL_BYTES` (default 2,000,000 bytes), falling back to
+  the capped tail scan and advancing the cursor to the end when transcript
+  growth exceeds the cap.
+
 ## [1.0.5] - 2026-12-19
 
 ### Fixed

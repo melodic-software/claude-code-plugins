@@ -18,6 +18,7 @@ declined="$(git config --type=bool --get checks.guardrails.pre-push-content.decl
 # shellcheck source=content-scan.sh
 . "$here/content-scan.sh" || exit 1
 
+CHECKS_NO_BYPASS=1
 checks_init pre-push "$@" || exit 0
 content_scan_init
 blocking="$CHECKS_TMP/blocking"

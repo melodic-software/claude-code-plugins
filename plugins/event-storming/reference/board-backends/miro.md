@@ -36,7 +36,7 @@ Miro MCP server.
 
 The same server's tools carry a runtime prefix Claude Code assigns, which differs between the
 plugin-provided server (the default) and the same server configured directly at user or project
-scope (as in the miro README's opt-in `vault-exec` override with the plugin's own server
+scope (as in the miro README's opt-in secret-wrapper override with the plugin's own server
 disabled).
 
 Every `miro_*` tool named here denotes that tool under whichever prefix is live.

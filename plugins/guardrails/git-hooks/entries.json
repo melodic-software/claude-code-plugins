@@ -20,6 +20,7 @@
       "script": "pre-commit-content.sh",
       "tools": [],
       "rewrites": false,
+      "unskippable": true,
       "assets": [
         "git-hooks/content-scan.sh",
         "git-hooks/gitleaks-scan.sh",
@@ -39,6 +40,7 @@
       "script": "pre-push-content.sh",
       "tools": [],
       "rewrites": false,
+      "unskippable": true,
       "assets": [
         "git-hooks/content-scan.sh",
         "git-hooks/gitleaks-scan.sh",

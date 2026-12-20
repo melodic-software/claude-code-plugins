@@ -41,16 +41,16 @@ jobs:
     cache-mode: none
     uses: melodic-software/ci-workflows/.github/workflows/verify-trigger.yml@main
     with:
-      runner: ubuntu-24.04
+      runner: ubuntu-slim
 
   resolve-trigger:
     name: Resolve Review Trigger
     needs: [verify-trigger]
     if: >-
       !cancelled()
-      && vars.AUTOMATION_LANES_ENABLED == 'true'
-      && vars.AUTOMATION_LANES_REPO_ENABLED == 'true'
-    runs-on: ubuntu-24.04
+      && github.event_name == 'workflow_dispatch'
+      && needs.verify-trigger.outputs.proceed == 'true'
+    runs-on: ubuntu-slim
     timeout-minutes: 5
     permissions:
       contents: read
@@ -66,7 +66,7 @@ jobs:
         id: resolve
         uses: melodic-software/ci-workflows/.github/actions/resolve-pr-review-trigger@main
         with:
-          verify-result: ${{ needs.verify-trigger.result }}
+          event-name: ${{ github.event_name }}
           verify-proceed: ${{ needs.verify-trigger.outputs.proceed }}
           pr-number: ${{ inputs['pr-number'] }}
           head-sha: ${{ inputs['head-sha'] }}
@@ -84,9 +84,13 @@ jobs:
     name: Review Pull Request
     needs: [resolve-trigger]
     concurrency:
-      group: ${{ github.workflow }}-${{ github.event_name }}-${{ needs.resolve-trigger.outputs.pr-number || github.run_id }}
+      group: ${{ github.workflow }}-${{ github.event_name }}-${{ github.event.pull_request.number || needs.resolve-trigger.outputs.pr-number || github.run_id }}
       cancel-in-progress: true
-    if: ${{ !cancelled() && needs.resolve-trigger.outputs.proceed == 'true' }}
+    if: >-
+      !cancelled()
+      && format('{0}:{1}', vars.AUTOMATION_LANES_ENABLED, vars.AUTOMATION_LANES_REPO_ENABLED) == 'true:true'
+      && (needs.resolve-trigger.outputs.proceed == 'true'
+      || contains(',pull_request:false:true:false:false:false:false,pull_request_target:true:true:false:false:false:false,', format(',{0}:{1}:{2}:{3}:{4}:{5}:{6},', github.event_name, github.event.pull_request.user.login == 'dependabot[bot]', github.event.pull_request.head.repo.id == github.repository_id, github.event.pull_request.draft, contains(github.event.pull_request.labels.*.name, 'do-not-merge'), contains(',unlabeled:false,', format(',{0}:{1},', github.event.action, github.event.label.name == 'do-not-merge')), format('{0}:{1}', github.event.pull_request.user.login, startsWith(github.event.pull_request.head.ref, 'release/')) == 'melodic-release[bot]:true')))
     cache-mode: none
     permissions:
       contents: read
@@ -96,13 +100,12 @@ jobs:
     uses: melodic-software/ci-workflows/.github/workflows/review-pull-request.yml@main
     with:
       agent-runner: ubuntu-24.04
-      control-runner: ubuntu-24.04
-      pr-number: ${{ needs.resolve-trigger.outputs.pr-number }}
-      head-sha: ${{ needs.resolve-trigger.outputs.head-sha }}
+      control-runner: ubuntu-slim
+      pr-number: ${{ github.event_name == 'workflow_dispatch' && needs.resolve-trigger.outputs.pr-number || format('{0}', github.event.pull_request.number) }}
+      head-sha: ${{ github.event_name == 'workflow_dispatch' && needs.resolve-trigger.outputs.head-sha || github.event.pull_request.head.sha }}
       role: reviews
       options-json: ${{ format('{{"stage":{0},"config-path":"automation.json","broker-url":{1},"broker-audience":{2}}}', toJSON(inputs.stage || 'all'), toJSON(vars.LANES_BROKER_URL), toJSON(vars.LANES_BROKER_AUDIENCE)) }}
     secrets:
-      CLAUDE_API_KEY: ${{ secrets.REVIEWS_CLAUDE_API_KEY }}
       CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.REVIEWS_CLAUDE_CODE_OAUTH_TOKEN }}
       FALLBACK_CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.FALLBACK_CLAUDE_CODE_OAUTH_TOKEN }}
       CUSTOM_AGENT_TOKEN: ${{ secrets.CUSTOM_AGENT_TOKEN }}

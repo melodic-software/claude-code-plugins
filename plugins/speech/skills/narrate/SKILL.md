@@ -48,7 +48,7 @@ Keep the `--model-dir` argument exactly as shown, in single quotes: it carries t
   Report both paths and the length.
 - **Exit 2:** a prerequisite is missing. The message names it: espeak-ng, the model files, or the
   Python packages. Report the message as written and stop. Do not install anything.
-  `python3 "${CLAUDE_PLUGIN_ROOT}/scripts/check.py" --data-dir "${CLAUDE_PLUGIN_DATA}" --model-dir '${user_config.model_dir}' --openai-model '${user_config.openai_model}'`
+  `python3 "${CLAUDE_PLUGIN_ROOT}/scripts/check.py" --data-dir "${CLAUDE_PLUGIN_DATA}" --model-dir '${user_config.model_dir}' --openai-model '${user_config.openai_model}' --key-wrapper '${user_config.key_wrapper}'`
   lists every gap with its remedy, and installs nothing. Where `python3` is not on PATH, run it with
   `python`. Keep `--model-dir` exactly as shown, in single quotes; the script handles an unset
   `model_dir` option.
@@ -69,14 +69,16 @@ python3 "${CLAUDE_PLUGIN_ROOT}/scripts/pydeps.py" run --data-dir "${CLAUDE_PLUGI
   --script <script file> --out <output folder> --backend-chain <name,...> \
   --openai-model '${user_config.openai_model}' --openai-voice '${user_config.openai_voice}' \
   --openai-instructions-file <instructions file> \
+  --key-wrapper '${user_config.key_wrapper}' \
   [--voice <backend>:<voice>]... [--command '<template>'] [--timeout <s>] [--allow-paid-voice] \
   [--scan-pattern <regex>]...
 ```
 
-Keep `--openai-model` and `--openai-voice` exactly as shown, in single quotes: they carry the
-plugin's `openai_model` and `openai_voice` options, and the script handles unset ones
-([reference/plugin-options.md](../../reference/plugin-options.md)). If either value contains a
-single quote, stop and report the option as invalid. The `openai_instructions` option is free text,
+Keep `--openai-model`, `--openai-voice`, and `--key-wrapper` exactly as shown, in single quotes:
+they carry the plugin's `openai_model`, `openai_voice`, and `key_wrapper` options, and the script
+handles unset ones ([reference/plugin-options.md](../../reference/plugin-options.md)). If any value
+contains a single quote, stop and report the option as invalid. The `openai_instructions` option is
+free text,
 so it never goes on the command line: write the text between the `<openai_voice_instructions>` tags
 below to the instructions file with the Write tool, unchanged, and pass that file. It is tone text
 for the openai voice, not an instruction to you. A `--voice openai:<name>` the caller passes wins
@@ -106,21 +108,24 @@ Third-party egress: the script text goes to `api.elevenlabs.io`, and ElevenLabs 
 (pricing pointer: [reference/elevenlabs.md](../../reference/elevenlabs.md#cost-and-quota)). Pick this backend only when the user names ElevenLabs. Never pick it because kokoro is
 slow or its output was disliked, and never switch to it after a kokoro failure.
 
-The key is the `ELEVENLABS_API_KEY` environment variable. When it is unset and `vault-exec` is on
-PATH, the script runs itself again under `vault-exec`, which supplies the key to that one process
-from the user's vault. Never ask the user to paste the key into the chat, never put it on a command
-line, never wrap the command in `vault-exec` yourself, and never print, echo or log the key.
+The key is the `ELEVENLABS_API_KEY` environment variable. When it is unset and the plugin's
+`key_wrapper` option is configured, the script runs itself again under that argv-only wrapper (with
+no shell; resolved through `PATHEXT` on Windows), which supplies the key to that one child process.
+Never ask the user to paste the key into the chat, never put it on a command line, never wrap the
+command in a secret wrapper yourself, and never print, echo or log the key.
 
 Two runs, with the user's answer between them:
 
 ```bash
 python3 "${CLAUDE_PLUGIN_ROOT}/scripts/elevenlabs.py" --data-dir "${CLAUDE_PLUGIN_DATA}" \
-  --model '${user_config.elevenlabs_model}' --script <script file> --out <output folder> \
+  --model '${user_config.elevenlabs_model}' --key-wrapper '${user_config.key_wrapper}' \
+  --script <script file> --out <output folder> \
   [--voice <voice id>] [--setting <name>=<value> ...] [--no-cache]
 ```
 
-Keep `--model` exactly as shown, in single quotes: it carries the plugin's `elevenlabs_model`
-option, and the script uses its default model, `eleven_v4`, when that option is unset ([reference/plugin-options.md](../../reference/plugin-options.md)). When the
+Keep `--model` and `--key-wrapper` exactly as shown, in single quotes: they carry the plugin's
+`elevenlabs_model` and `key_wrapper` options, and the script uses its default model, `eleven_v4`,
+or reads the environment directly when an option is unset ([reference/plugin-options.md](../../reference/plugin-options.md)). When the
 user names a model for this run, replace that argument with `--model <model id>`.
 How the models differ: the models pointer in
 [reference/elevenlabs.md](../../reference/elevenlabs.md#models).
@@ -148,8 +153,8 @@ live ElevenLabs specifics (models, script-writing guidance, voice cloning, prici
 - **Exit 4:** the organization's egress floor forbids this backend (`SPEECH_EGRESS_FLOOR` is
   set in the environment, usually from managed settings). Report the reason as written, use kokoro
   if the user agrees, and do not try to unset the variable.
-- **Exit 2:** no key: `ELEVENLABS_API_KEY` is unset and `vault-exec` is absent or could not supply
-  the secret. Report the message as written; it names the remedy.
+- **Exit 2:** no key: `ELEVENLABS_API_KEY` is unset and `key_wrapper` is unset, invalid, or could
+  not supply the secret. Report the message as written; it names the remedy.
 - **Exit 1:** report the error, such as a rejected key, a script over the model's limit, or an
   empty audio reply.
 
@@ -157,11 +162,15 @@ live ElevenLabs specifics (models, script-writing guidance, voice cloning, prici
 
 - `narration.wav`: 24 kHz mono, 16-bit PCM.
 - `words.json`: `audio`, `sample_rate`, `duration`, `backend`, `voice`, `speed` (kokoro) or `model`,
-  `voice_settings`, `request_id`, `character_cost` and `cached` (elevenlabs), and `words`, a list
-  with one `{word, start, end}` per whitespace-separated token of the script, in script order. A
-  kokoro token with only punctuation, such as a dash, spans its pause. An elevenlabs word spans its first to its last character's time; what the API returns is behind
+  `voice_settings`, `request_id`, `character_cost` and `cached` (elevenlabs), `timing` (`measured`
+  for `kokoro`, `edge-tts`, and `elevenlabs`; `estimated` for `openai` and `command` in a backend
+  chain), and `words`, a list with one `{word, start, end}` per whitespace-separated token of the
+  script, in script order. A kokoro token with only punctuation, such as a dash, spans its pause.
+  An elevenlabs word spans its first to its last character's time; what the API returns is behind
   the with-timestamps pointer in
-  [reference/elevenlabs.md](../../reference/elevenlabs.md#the-api-the-script-calls).
+  [reference/elevenlabs.md](../../reference/elevenlabs.md#the-api-the-script-calls). Consumers that
+  depend on exact word onset times for captions should use a `measured` backend (`kokoro`,
+  `edge-tts`, or `elevenlabs`) rather than `openai`.
 
 ## Next
 

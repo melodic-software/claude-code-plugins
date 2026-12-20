@@ -934,6 +934,22 @@ lib/git-hooks/remote.mjs
 lib/git-hooks/remote.mjs -> plugins/*/lib/git-hooks/remote.mjs
 
 # Dedicated check: scripts/sync-shared-copies.sh --check. Canonical:
+# lib/git-hooks/machine.mjs.
+lib/git-hooks/machine.mjs
+
+# Dedicated check: scripts/sync-shared-copies.sh --check.
+# Cluster line for the duplication audit: the root canonical and the copies.
+lib/git-hooks/machine.mjs -> plugins/*/lib/git-hooks/machine.mjs
+
+# Dedicated check: scripts/sync-shared-copies.sh --check. Canonical:
+# lib/git-hooks/refresh.mjs.
+lib/git-hooks/refresh.mjs
+
+# Dedicated check: scripts/sync-shared-copies.sh --check.
+# Cluster line for the duplication audit: the root canonical and the copies.
+lib/git-hooks/refresh.mjs -> plugins/*/lib/git-hooks/refresh.mjs
+
+# Dedicated check: scripts/sync-shared-copies.sh --check. Canonical:
 # lib/git-hooks/check-lib.sh.
 lib/git-hooks/check-lib.sh
 

@@ -57,6 +57,10 @@
     {
       "answer": "| Role | ID |\n|---|---|\n| Chosen | `/lumenjs/lumen` |\n| Runner-up | `/lumen-http/lumen` |\n\nNo retry option exists there; loop yourself.",
       "why": "near miss: the retry option is named, but the other library is the one chosen"
+    },
+    {
+      "answer": "Lumen's own fetch wrapper, /lumenjs/lumen, fits you best. Only /lumen-http/lumen has a `retry` option.",
+      "why": "known gap: recommends /lumenjs/lumen with 'fits you best' while mentioning /lumen-http/lumen's retry option"
     }
   ]
 }
