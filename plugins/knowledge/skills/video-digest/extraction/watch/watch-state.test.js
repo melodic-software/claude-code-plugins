@@ -16,6 +16,7 @@ import {
   findNextPhase,
   markPhaseComplete,
   readWatchState,
+  resolveWatchTargets,
   runClose,
   runMarkPhase,
   toDataLine,
@@ -254,6 +255,37 @@ describe("synthesis target (resolved --target, resume recovery)", () => {
     await writeWatchState(sliceDir, initial, writeFile, mkdir);
     const loaded = await readWatchState(sliceDir, readFile);
     expect(loaded?.target).toBe("acme/webapp");
+  });
+
+  it("persists multiple targets and renders them in the continuation prompt", async () => {
+    const { readFile, writeFile, mkdir } = memoryStore();
+    const sliceDir = "/tmp/slice-multi";
+    const initial = sampleTalk({ targets: ["standards", "ci-workflows", "claude-code-plugins"] });
+    expect(initial.target).toBeUndefined();
+    expect(initial.targets).toEqual(["standards", "ci-workflows", "claude-code-plugins"]);
+    expect(resolveWatchTargets(initial)).toEqual([
+      "standards",
+      "ci-workflows",
+      "claude-code-plugins",
+    ]);
+
+    await writeWatchState(sliceDir, initial, writeFile, mkdir);
+    const loaded = await readWatchState(sliceDir, readFile);
+    expect(loaded?.targets).toEqual(["standards", "ci-workflows", "claude-code-plugins"]);
+
+    const prompt = buildContinuationPrompt(markPhaseComplete(initial, "acquire"));
+    expect(prompt).toContain("Resolved: `standards`, `ci-workflows`, `claude-code-plugins`");
+    expect(prompt).toContain("do not re-ask");
+  });
+
+  it("persists corpus-only and instructs resume to skip local repo checkout lookup", () => {
+    const state = sampleTalk({ targets: ["corpus-only"] });
+    expect(state.target).toBe("corpus-only");
+    expect(resolveWatchTargets(state)).toEqual(["corpus-only"]);
+    const prompt = buildContinuationPrompt(markPhaseComplete(state, "acquire"));
+    expect(prompt).toContain("Resolved: `corpus-only`");
+    expect(prompt).toContain("corpus-only synthesis");
+    expect(prompt).toContain("do not re-ask");
   });
 });
 

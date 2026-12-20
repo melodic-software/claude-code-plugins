@@ -93,9 +93,11 @@ Host verify scripts prove **traceability and shape** (JSON valid, batch files on
 
 Verify script exit 0 without the spot-check = structural complete only.
 
-## Talking-head-only session gap
+## Talking-head-only and single-visual session gaps
 
 A session that shows only a webcam has no frame worth promoting. Log it in `key-frames/visual-gaps.md` as a table row whose first cell is `talking-head-only` and whose second cell holds the session name exactly as `research/claim-inventory.md` heads it (case-insensitive): `| talking-head-only | Closing | webcam only |`. `expand-visual-gaps.js` rewrites the whole file and keeps no existing rows, so add the row only after the last run of that script (Phase 6 pass 3), and re-check it whenever the script reruns. That row satisfies `session-visual-coverage` and `session-synthesis-depth` for that session. A session with neither a promoted frame nor such a row still fails both. The row never licenses promoting a talking-head-only frame (`synthesis-contract.md`).
+
+A session that genuinely displays only one unique visual (for example, a podcast chapter showing a single architecture diagram) can declare `| single-visual-session | <session name> | <note> |` in `key-frames/visual-gaps.md`. Once that session has at least one promoted synthesis frame, the row satisfies `session-synthesis-depth` without forcing duplicate promotions. A `single-visual-session` row with zero promoted frames still fails both `session-visual-coverage` and `session-synthesis-depth`, keeping talking-head rejection intact.
 
 ## Research gate (host verify script)
 

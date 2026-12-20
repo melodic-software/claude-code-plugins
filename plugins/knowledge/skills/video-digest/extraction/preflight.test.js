@@ -87,4 +87,48 @@ describe("preflight.mjs", () => {
       expect(result.stdout).toContain(`faster-whisper: available (via ${flag})`);
     },
   );
+
+  function stubYtDlp(optionalLibrariesLine) {
+    const binDir = sandbox();
+    const script = path.join(binDir, "yt-dlp");
+    fs.writeFileSync(
+      script,
+      [
+        "#!/bin/sh",
+        'if [ "$1" = "--version" ]; then',
+        '  echo "2026.12.12"',
+        "  exit 0",
+        "fi",
+        `echo "${optionalLibrariesLine}" >&2`,
+        "exit 2",
+        "",
+      ].join("\n"),
+      { mode: 0o755 },
+    );
+    return binDir;
+  }
+
+  it.skipIf(process.platform === "win32")(
+    "reports yt-dlp-ejs available when yt-dlp --verbose lists yt_dlp_ejs",
+    () => {
+      const binDir = stubYtDlp("[debug] Optional libraries: sqlite3-3.55.0, yt_dlp_ejs-0.9.0");
+      const result = runPreflight([], { PATH: binDir });
+      expect(result.status).toBe(0);
+      expect(result.stdout).toContain("yt-dlp: 2026.12.12");
+      expect(result.stdout).toContain("yt-dlp-ejs: available (yt_dlp_ejs-0.9.0)");
+    },
+  );
+
+  it.skipIf(process.platform === "win32")(
+    "reports yt-dlp-ejs missing with local-only remediation when absent from yt-dlp --verbose",
+    () => {
+      const binDir = stubYtDlp("[debug] Optional libraries: sqlite3-3.55.0");
+      const result = runPreflight([], { PATH: binDir });
+      expect(result.status).toBe(0);
+      expect(result.stdout).toContain("yt-dlp-ejs: MISSING");
+      expect(result.stdout).toContain("yt-dlp[default]");
+      expect(result.stdout).not.toContain("--remote-components");
+      expect(result.stdout).not.toContain("ejs:github");
+    },
+  );
 });
