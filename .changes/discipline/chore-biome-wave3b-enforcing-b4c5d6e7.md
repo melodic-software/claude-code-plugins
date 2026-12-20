@@ -4,5 +4,5 @@ bump: patch
 
 ### Changed
 
-- Synced shared helpers (`prerequisites.mjs`, `yaml-subset.mjs`)
+- Synced shared helpers (`yaml-subset.mjs`)
   decomposed for Biome complexity limits.

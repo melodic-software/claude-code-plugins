@@ -4,5 +4,5 @@ bump: patch
 
 ### Changed
 
-- Synced shared helpers (`install.mjs`, `prerequisites.mjs`)
+- Synced shared helpers (`install.mjs`)
   decomposed for Biome complexity limits.

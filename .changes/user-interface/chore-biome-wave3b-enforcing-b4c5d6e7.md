@@ -4,6 +4,5 @@ bump: patch
 
 ### Changed
 
-- Synced shared helpers (`config-cascade.mjs`, `prerequisites.mjs`,
-  `yaml-subset.mjs`)
+- Synced shared helpers (`config-cascade.mjs`, `yaml-subset.mjs`)
   decomposed for Biome complexity limits.

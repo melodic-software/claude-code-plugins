@@ -94,12 +94,6 @@ function defaultManagedFiles(platform) {
   return files
 }
 
-function stringifyOptionValue(raw) {
-  if (typeof raw === 'boolean') return String(raw)
-  if (typeof raw === 'string') return raw
-  return JSON.stringify(raw)
-}
-
 function extractOption(text, { key, id, name, from, writeErr }) {
   let settings
   try {
@@ -111,9 +105,13 @@ function extractOption(text, { key, id, name, from, writeErr }) {
   const values = new Set()
   for (const [entryKey, entry] of Object.entries(settings.pluginConfigs)) {
     const match = id ? entryKey === id : entryKey.startsWith(`${name}@`)
-    if (!match || !isObject(entry) || !isObject(entry.options) || !Object.hasOwn(entry.options, key)) continue
+    if (!match || !isObject(entry) || !isObject(entry.options)) continue
+    if (!Object.hasOwn(entry.options, key)) continue
     const raw = entry.options[key]
-    if (raw !== null && raw !== undefined) values.add(stringifyOptionValue(raw))
+    if (raw === null || raw === undefined) continue
+    if (typeof raw === 'boolean') values.add(String(raw))
+    else if (typeof raw === 'string') values.add(raw)
+    else values.add(JSON.stringify(raw))
   }
   if (values.size === 0) return null
   if (values.size > 1) {
@@ -123,31 +121,30 @@ function extractOption(text, { key, id, name, from, writeErr }) {
   return [...values][0]
 }
 
-function isTrustedManagedFile(file, fstat) {
-  const pstat = lstatSync(file)
-  const sameFile = fstat.dev === pstat.dev && fstat.ino === pstat.ino
-  const rootOwned = fstat.uid === 0
-  const noGroupOrOtherWrite = (fstat.mode & 0o022) === 0
-  let writableBySelf = false
-  const isRoot = typeof process.geteuid === 'function' && process.geteuid() === 0
-  if (!isRoot) {
-    try {
-      accessSync(file, constants.W_OK)
-      writableBySelf = true
-    } catch {
-      writableBySelf = false
-    }
-  }
-  return sameFile && rootOwned && noGroupOrOtherWrite && !writableBySelf
-}
-
 function readManagedFile(file, ownerCheck, lookup) {
   let fd
   try {
     fd = openSync(file, 'r')
     const fstat = fstatSync(fd)
     if (!fstat.isFile()) return null
-    const trusted = ownerCheck ? isTrustedManagedFile(file, fstat) : true
+    let trusted = true
+    if (ownerCheck) {
+      const pstat = lstatSync(file)
+      const sameFile = fstat.dev === pstat.dev && fstat.ino === pstat.ino
+      const rootOwned = fstat.uid === 0
+      const noGroupOrOtherWrite = (fstat.mode & 0o022) === 0
+      let writableBySelf = false
+      const isRoot = typeof process.geteuid === 'function' && process.geteuid() === 0
+      if (!isRoot) {
+        try {
+          accessSync(file, constants.W_OK)
+          writableBySelf = true
+        } catch {
+          writableBySelf = false
+        }
+      }
+      trusted = sameFile && rootOwned && noGroupOrOtherWrite && !writableBySelf
+    }
     const text = readFileSync(fd, 'utf8')
     const value = extractOption(text, lookup)
     if (value === null) return null
@@ -162,21 +159,6 @@ function readManagedFile(file, ownerCheck, lookup) {
       }
     }
   }
-}
-
-function applyManagedHit(hit, { key, file, from, writeErr }, current) {
-  if (hit.value === 'true') return 'true'
-  if (hit.value === 'false') {
-    if (!hit.trusted) {
-      writeErr(
-        `hook-enabled: ${key}: skipped false from ${file}; a managed file that turns a guard off must be root-owned and writable by no one else`,
-      )
-      return current
-    }
-    return 'false'
-  }
-  reportDropped(key, hit.value, from, writeErr)
-  return current
 }
 
 function resolveManagedValue({ key, name, sourceFile, platform, writeErr }, managedFilesOpt, ownerCheckOpt) {
@@ -196,7 +178,20 @@ function resolveManagedValue({ key, name, sourceFile, platform, writeErr }, mana
   for (const file of files) {
     const from = `pluginConfigs["${entryLabel}"] in ${file}`
     const hit = readManagedFile(file, ownerCheck, { key, id, name, from, writeErr })
-    if (hit) resolved = applyManagedHit(hit, { key, file, from, writeErr }, resolved)
+    if (!hit) continue
+    if (hit.value === 'true') {
+      resolved = 'true'
+    } else if (hit.value === 'false') {
+      if (!hit.trusted) {
+        writeErr(
+          `hook-enabled: ${key}: skipped false from ${file}; a managed file that turns a guard off must be root-owned and writable by no one else`,
+        )
+        continue
+      }
+      resolved = 'false'
+    } else {
+      reportDropped(key, hit.value, from, writeErr)
+    }
   }
   return resolved
 }
@@ -216,45 +211,36 @@ function resolveSettingsValue(key, name, sourceFile, env, writeErr) {
     file = install.settingsFile
     from = `pluginConfigs["${id}"] in ${file}`
   }
-  const text = readRegularFile(file)
-  if (text === null) return null
+  let text
+  try {
+    if (!statSync(file).isFile()) return null
+    text = readFileSync(file, 'utf8')
+  } catch {
+    return null
+  }
   const value = extractOption(text, { key, id, name, from, writeErr })
   if (value === null) return null
   return { value, from }
 }
 
-function readRepoText(file, key, writeErr) {
-  let fd
-  try {
-    fd = openSync(file, constants.O_RDONLY | (constants.O_NOFOLLOW ?? 0))
-    const fstat = fstatSync(fd)
-    if (!fstat.isFile()) return undefined
-    if (!constants.O_NOFOLLOW) {
-      const pstat = lstatSync(file)
-      if (pstat.isSymbolicLink() || pstat.dev !== fstat.dev || pstat.ino !== fstat.ino) {
-        writeErr(`hook-enabled: ${key}: skipped ${file}; a symlink, and the repository layer reads only regular files`)
-        return undefined
-      }
-    }
-    return readFileSync(fd, 'utf8')
-  } catch (err) {
-    if (err?.code === 'ELOOP') {
-      writeErr(`hook-enabled: ${key}: skipped ${file}; a symlink, and the repository layer reads only regular files`)
-    }
-    return undefined
-  } finally {
-    if (fd !== undefined) {
-      try {
-        closeSync(fd)
-      } catch {
-      }
-    }
-  }
-}
-
 function readRepoValue(file, key, writeErr) {
-  let text = readRepoText(file, key, writeErr)
-  if (text === undefined) return undefined
+  let st
+  try {
+    st = lstatSync(file)
+  } catch {
+    return undefined
+  }
+  if (st.isSymbolicLink()) {
+    writeErr(`hook-enabled: ${key}: skipped ${file}; a symlink, and the repository layer reads only regular files`)
+    return undefined
+  }
+  if (!st.isFile()) return undefined
+  let text
+  try {
+    text = readFileSync(file, 'utf8')
+  } catch {
+    return undefined
+  }
   if (text.startsWith('\uFEFF')) text = text.slice(1)
   const prefix = `${key}:`
   for (const rawLine of text.split('\n')) {
@@ -286,50 +272,47 @@ export function isPureAgentsShim(text) {
   return seen
 }
 
-function scanConventionLine(rawLine, state) {
-  let line = rawLine.endsWith('\r') ? rawLine.slice(0, -1) : rawLine
-  if (line.length > CONVENTION_HOME_MAX_LINE) line = line.slice(0, CONVENTION_HOME_MAX_LINE)
-  const trimmed = trimConventionLine(line)
-  if (trimmed === CONVENTION_HOME_BEGIN) {
-    if (state.inRegion) return true
-    state.inRegion = true
-    state.regions += 1
-    return false
-  }
-  if (trimmed === CONVENTION_HOME_END) {
-    state.inRegion = false
-    return false
-  }
-  if (!state.inRegion) return false
-  if (trimmed === 'declined') {
-    state.declined = true
-    return false
-  }
-  const firstTick = line.indexOf('`')
-  const secondTick = firstTick >= 0 ? line.indexOf('`', firstTick + 1) : -1
-  if (secondTick > firstTick) {
-    state.pointers += 1
-    if (state.pointers === 1) state.token = line.slice(firstTick + 1, secondTick)
-  }
-  return false
-}
-
-function classifyConventionScan(state) {
-  if (state.inRegion) return { state: 'unterminated', token: '' }
-  if (state.regions === 0) return { state: 'none', token: '' }
-  if (state.declined && state.pointers > 0) return { state: 'mixed', token: '' }
-  if (state.declined) return { state: 'declined', token: '' }
-  if (state.pointers === 0) return { state: 'empty', token: '' }
-  if (state.pointers === 1) return { state: 'one', token: state.token }
-  return { state: 'many', token: '' }
-}
-
 export function scanConventionHome(text) {
-  const state = { inRegion: false, regions: 0, pointers: 0, declined: false, token: '' }
+  let inRegion = false
+  let regions = 0
+  let pointers = 0
+  let declined = false
+  let token = ''
   for (const rawLine of text.split('\n')) {
-    if (scanConventionLine(rawLine, state)) return { state: 'nested', token: '' }
+    let line = rawLine.endsWith('\r') ? rawLine.slice(0, -1) : rawLine
+    if (line.length > CONVENTION_HOME_MAX_LINE) line = line.slice(0, CONVENTION_HOME_MAX_LINE)
+    const trimmed = trimConventionLine(line)
+    if (trimmed === CONVENTION_HOME_BEGIN) {
+      if (inRegion) return { state: 'nested', token: '' }
+      inRegion = true
+      regions += 1
+      continue
+    }
+    if (trimmed === CONVENTION_HOME_END) {
+      inRegion = false
+      continue
+    }
+    if (!inRegion) continue
+    if (trimmed === 'declined') {
+      declined = true
+      continue
+    }
+    const firstTick = line.indexOf('`')
+    if (firstTick >= 0) {
+      const secondTick = line.indexOf('`', firstTick + 1)
+      if (secondTick > firstTick) {
+        pointers += 1
+        if (pointers === 1) token = line.slice(firstTick + 1, secondTick)
+      }
+    }
   }
-  return classifyConventionScan(state)
+  if (inRegion) return { state: 'unterminated', token: '' }
+  if (regions === 0) return { state: 'none', token: '' }
+  if (declined && pointers > 0) return { state: 'mixed', token: '' }
+  if (declined) return { state: 'declined', token: '' }
+  if (pointers === 0) return { state: 'empty', token: '' }
+  if (pointers === 1) return { state: 'one', token }
+  return { state: 'many', token: '' }
 }
 
 export function isValidConventionHome(token) {
@@ -347,31 +330,9 @@ export function isValidConventionHome(token) {
 }
 
 function readRegularFile(path) {
-  let fd
   try {
-    fd = openSync(path, 'r')
-    if (!fstatSync(fd).isFile()) return null
-    return readFileSync(fd, 'utf8')
-  } catch {
-    return null
-  } finally {
-    if (fd !== undefined) {
-      try {
-        closeSync(fd)
-      } catch {
-      }
-    }
-  }
-}
-
-function verifyConventionHomeDir(root, homeDir) {
-  const target = join(root, homeDir)
-  try {
-    if (!statSync(target).isDirectory()) return null
-    const physRoot = toPosix(realpathSync(root))
-    const physTarget = toPosix(realpathSync(target))
-    const expected = physRoot === '/' ? `/${homeDir}` : `${physRoot}/${homeDir}`
-    return physTarget === expected ? homeDir : null
+    if (!statSync(path).isFile()) return null
+    return readFileSync(path, 'utf8')
   } catch {
     return null
   }
@@ -390,14 +351,26 @@ export function resolveConventionHome(root) {
     }
   }
   const agentsScan = agentsText !== null ? scanConventionHome(agentsText) : { state: 'none', token: '' }
-  const claudeScan =
-    claudeText !== null && !isPureAgentsShim(claudeText)
-      ? scanConventionHome(claudeText)
-      : { state: 'none', token: '' }
+  let claudeScan = { state: 'none', token: '' }
+  if (claudeText !== null && !isPureAgentsShim(claudeText)) {
+    claudeScan = scanConventionHome(claudeText)
+  }
   const chosen = agentsScan.state !== 'none' ? agentsScan : claudeScan
   if (chosen.state === 'none' || chosen.state === 'empty') return 'docs/conventions'
-  if (chosen.state !== 'one' || !isValidConventionHome(chosen.token)) return null
-  return verifyConventionHomeDir(root, chosen.token.replace(/\/+$/, ''))
+  if (chosen.state !== 'one') return null
+  if (!isValidConventionHome(chosen.token)) return null
+  const homeDir = chosen.token.replace(/\/+$/, '')
+  const target = join(root, homeDir)
+  try {
+    if (!statSync(target).isDirectory()) return null
+    const physRoot = toPosix(realpathSync(root))
+    const physTarget = toPosix(realpathSync(target))
+    const expected = physRoot === '/' ? `/${homeDir}` : `${physRoot}/${homeDir}`
+    if (physTarget !== expected) return null
+    return homeDir
+  } catch {
+    return null
+  }
 }
 
 function gitTopLevel(cwd, env) {
@@ -413,62 +386,20 @@ function gitTopLevel(cwd, env) {
   }
 }
 
-function validateHookArgs(plugin, key, defaultValue, writeErr) {
+export function resolveHookEnabled(plugin, key, defaultValue, opts = {}) {
+  const writeErr = opts.stderr ?? ((msg) => process.stderr.write(`${msg}\n`))
   if (typeof plugin !== 'string' || !PLUGIN_RE.test(plugin)) {
     writeErr(`hook-enabled: plugin name "${plugin}" is not a plain name`)
-    return false
+    return 2
   }
   if (typeof key !== 'string' || !KEY_RE.test(key)) {
     writeErr(`hook-enabled: key "${key}" is not a snake_case <name>_enabled key`)
-    return false
+    return 2
   }
   if (typeof defaultValue !== 'boolean') {
     writeErr(`hook-enabled: ${key}: plugin default "${defaultValue}" is not true or false`)
-    return false
+    return 2
   }
-  return true
-}
-
-function interpretLayerFlag(raw, { security, key, from, writeErr }) {
-  if (raw === 'true') return 0
-  if (raw === 'false') return security ? null : 1
-  reportDropped(key, raw, from, writeErr)
-  return null
-}
-
-function checkRepoHookLayer({ plugin, key, root, env, opts, security, writeErr }) {
-  if (isNoRepositoryLayer(root, env.HOME ?? '')) return null
-  const home = opts.home !== undefined ? opts.home : resolveConventionHome(root)
-  if (home === null) return null
-  const file = join(root, home, `${plugin}.yaml`)
-  const repoVal = readRepoValue(file, key, writeErr)
-  if (repoVal === undefined) return null
-  return interpretLayerFlag(repoVal, { security, key, from: file, writeErr })
-}
-
-function checkSettingsAndOptionLayers({ key, name, sourceFile, env, security, gitHook, writeErr }) {
-  if (security || gitHook) {
-    const setting = resolveSettingsValue(key, name, sourceFile, env, writeErr)
-    const code = setting !== null ? interpretLayerFlag(setting.value, { security: false, key, from: setting.from, writeErr }) : null
-    if (code !== null) return code
-  }
-  if (gitHook) return null
-  const optionName = `CLAUDE_PLUGIN_OPTION_${key.toUpperCase()}`
-  const userVal = env[optionName] ?? ''
-  return userVal !== '' ? interpretLayerFlag(userVal, { security, key, from: optionName, writeErr }) : null
-}
-
-function checkHigherHookLayers({ key, name, sourceFile, platform, env, opts, security, gitHook, writeErr }) {
-  if (security) {
-    const managed = resolveManagedValue({ key, name, sourceFile, platform, writeErr }, opts.managedFiles, opts.ownerCheck)
-    if (managed !== null) return managed === 'true' ? 0 : 1
-  }
-  return checkSettingsAndOptionLayers({ key, name, sourceFile, env, security, gitHook, writeErr })
-}
-
-export function resolveHookEnabled(plugin, key, defaultValue, opts = {}) {
-  const writeErr = opts.stderr ?? ((msg) => process.stderr.write(`${msg}\n`))
-  if (!validateHookArgs(plugin, key, defaultValue, writeErr)) return 2
 
   const security = Boolean(opts.security)
   const gitHook = Boolean(opts.gitHook)
@@ -477,18 +408,51 @@ export function resolveHookEnabled(plugin, key, defaultValue, opts = {}) {
   const sourceFile = opts.sourceFile ?? fileURLToPath(import.meta.url)
   const name = gitHook ? plugin : ''
 
-  const root =
-    opts.root !== undefined
-      ? opts.root
-      : gitHook
-        ? gitTopLevel(opts.cwd ?? process.cwd(), env)
-        : (env.CLAUDE_PROJECT_DIR ?? '')
+  let root = opts.root
+  if (root === undefined) {
+    root = gitHook ? gitTopLevel(opts.cwd ?? process.cwd(), env) : env.CLAUDE_PROJECT_DIR ?? ''
+  }
 
-  const higher = checkHigherHookLayers({ key, name, sourceFile, platform, env, opts, security, gitHook, writeErr })
-  if (higher !== null) return higher
+  if (security) {
+    const managed = resolveManagedValue({ key, name, sourceFile, platform, writeErr }, opts.managedFiles, opts.ownerCheck)
+    if (managed !== null) return managed === 'true' ? 0 : 1
+  }
 
-  const repo = checkRepoHookLayer({ plugin, key, root, env, opts, security, writeErr })
-  if (repo !== null) return repo
+  if (security || gitHook) {
+    const setting = resolveSettingsValue(key, name, sourceFile, env, writeErr)
+    if (setting !== null) {
+      if (setting.value === 'true') return 0
+      if (setting.value === 'false') return 1
+      reportDropped(key, setting.value, setting.from, writeErr)
+    }
+  }
+
+  if (!gitHook) {
+    const optionName = `CLAUDE_PLUGIN_OPTION_${key.toUpperCase()}`
+    const userVal = env[optionName] ?? ''
+    if (userVal === 'true') return 0
+    if (userVal === 'false') {
+      if (!security) return 1
+    } else if (userVal !== '') {
+      reportDropped(key, userVal, optionName, writeErr)
+    }
+  }
+
+  if (!isNoRepositoryLayer(root, env.HOME ?? '')) {
+    const home = opts.home !== undefined ? opts.home : resolveConventionHome(root)
+    if (home !== null) {
+      const file = join(root, home, `${plugin}.yaml`)
+      const repoVal = readRepoValue(file, key, writeErr)
+      if (repoVal !== undefined) {
+        if (repoVal === 'true') return 0
+        if (repoVal === 'false') {
+          if (!security) return 1
+        } else {
+          reportDropped(key, repoVal, file, writeErr)
+        }
+      }
+    }
+  }
 
   return defaultValue ? 0 : 1
 }
