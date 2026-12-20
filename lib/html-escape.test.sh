@@ -15,7 +15,7 @@ import { pathToFileURL } from "node:url";
 
 const root = process.argv[2];
 const helperUrl = pathToFileURL(`${root}/lib/html-escape.mjs`).href;
-const { escapeHtml, stampPage, validateRenderedPage } = await import(helperUrl);
+const { escapeHtml, stampPage, stripValidatedMarkup, validateRenderedPage } = await import(helperUrl);
 const { buildView } = await import(pathToFileURL(`${root}/lib/view-builder.mjs`).href);
 const template = `<!doctype html>
 <html lang="en">
@@ -276,6 +276,25 @@ check(
   emptyVerdict.ok,
   emptyVerdict.failures.join(","),
 );
+
+for (const [label, input, expected] of [
+  ["U+0130 before comment, style, and payload", "\u0130<!-- note --><STYLE>p{color:#000}</STYLE ><p>ok</p>", "\u0130ok"],
+  ["U+0130 before refused style preserves raw < and payload", "\u0130<style>@import 'x';</style><p>after</p>", "\u0130<style>@import 'x';after"],
+  ["< inside an attribute leaves raw <", '<div title="a<b">text</div>', '<div title="atext'],
+  ["unterminated tag leaves raw <", "<div class='x'text", "<div class='x'text"],
+  ["style with < in body leaves raw <", "<style>/* <img src=x> */</style>", "<style>/*  */"],
+  ["style with whitespace before > strips cleanly", "<style>body{margin:0}</style \t\n>ok", "ok"],
+  ["unterminated comment leaves raw <", "<!-- unclosed", "<!-- unclosed"],
+  ["mixed-case doctype strips cleanly", "<!DOCTYPE html><p>hi</p>", "hi"],
+  ["underscore tag name <a_ is not stripped as a valid tag", "<a_>x</a_>", "<a_>x</a_>"],
+]) {
+  const actual = stripValidatedMarkup(input);
+  check(`stripValidatedMarkup: ${label}`, actual === expected, `expected ${JSON.stringify(expected)}, got ${JSON.stringify(actual)}`);
+}
+const dottedIVerdict = validateRenderedPage(
+  stampPage(hand.replace("<h1>", "<h1>\u0130").replace("</head>", "<STYLE>p{margin:0}</STYLE ></head>")),
+);
+check("U+0130 with mixed-case style validates cleanly", dottedIVerdict.ok, dottedIVerdict.failures.join(","));
 
 if (failed > 0) process.exit(1);
 NODE

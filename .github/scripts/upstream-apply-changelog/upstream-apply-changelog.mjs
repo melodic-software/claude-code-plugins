@@ -10,7 +10,7 @@ import { HOLD_PATH_CLASSES, LANES_APP_LOGIN, matchesHoldPath } from "../pr-merge
 export const RELEASE = /^(0|[1-9][0-9]{0,3})\.(0|[1-9][0-9]{0,3})\.(0|[1-9][0-9]{0,5})$/;
 const PLUGIN = /^[a-z0-9][a-z0-9-]{0,63}$/;
 const SHA = /^[0-9a-f]{40}$/;
-export const KEY = /^changelog:[0-9.]+\.\.[0-9.]+:[a-z-]+:[A-Za-z0-9_./-]{1,200}$/;
+export const KEY = /^changelog:\d+(?:\.\d+)*\.\.\d+(?:\.\d+)*:[a-z-]+:[A-Za-z0-9_./-]{1,200}$/;
 const DAY_MS = 24 * 60 * 60 * 1000;
 
 export const branchFor = (plugin, release) => `changelog/${plugin}/v${release}`;
@@ -564,7 +564,7 @@ export function pluginProblem(plugin) {
 }
 
 const ITEM_IDS = /^(?:Items: )?\d+\.\d+\.\d+-\d{3}(?:, \d+\.\d+\.\d+-\d{3})*$/;
-const FILED_BY = /^Filed by \/harness-ops:changelog apply \(native drift, [0-9.]+\.\.[0-9.]+\)$/;
+const FILED_BY = /^Filed by \/harness-ops:changelog apply \(native drift, \d+(?:\.\d+)*\.\.\d+(?:\.\d+)*\)$/;
 const SENTENCE_MAX = 500;
 
 export function boundBody(h) {

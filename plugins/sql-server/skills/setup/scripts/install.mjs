@@ -43,7 +43,10 @@ const resolveSubpath = (specifier, imports) => {
     if (typeof mapped !== 'string' || !pattern.includes('*')) continue;
     const [prefix, suffix] = pattern.split('*');
     if (specifier.startsWith(prefix) && specifier.endsWith(suffix)) {
-      return mapped.replace('*', specifier.slice(prefix.length, specifier.length - suffix.length));
+      const star = mapped.indexOf('*');
+      if (star === -1) return mapped;
+      const replacement = specifier.slice(prefix.length, specifier.length - suffix.length);
+      return `${mapped.slice(0, star)}${replacement}${mapped.slice(star + 1)}`;
     }
   }
   return undefined;

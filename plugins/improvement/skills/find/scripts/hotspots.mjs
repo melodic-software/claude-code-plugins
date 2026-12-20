@@ -333,7 +333,7 @@ export function parseWindowCutoff(windowStr, nowMs = Date.now()) {
     else if (unit.startsWith("year")) d.setUTCFullYear(d.getUTCFullYear() - n);
     return Math.floor(d.getTime() / 1000);
   }
-  if (/^\d{4}-\d{2}-\d{2}(?:[T ][\d:.+-Z]+)?$/.test(trimmed)) {
+  if (/^\d{4}-\d{2}-\d{2}(?:[T ][\d:.+Z-]+)?$/.test(trimmed)) {
     const iso = trimmed.length === 10 ? `${trimmed}T00:00:00Z` : trimmed;
     const ms = Date.parse(iso);
     if (!Number.isNaN(ms)) return Math.floor(ms / 1000);

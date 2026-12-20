@@ -44,6 +44,7 @@ jobs:
       cancel-in-progress: true
     runs-on: ubuntu-slim
     timeout-minutes: 5
+    cache-mode: none
     permissions:
       actions: read
       checks: read
@@ -155,6 +156,7 @@ jobs:
       needs.resolve-unblock.outputs['pr-number'] != ''
     runs-on: ubuntu-slim
     timeout-minutes: 5
+    cache-mode: none
     permissions:
       contents: read
       issues: write
@@ -205,6 +207,7 @@ jobs:
       needs.resolve-unblock.outputs['pr-number'] != ''
     runs-on: ubuntu-slim
     timeout-minutes: 5
+    cache-mode: none
     permissions:
       actions: write
       contents: read
