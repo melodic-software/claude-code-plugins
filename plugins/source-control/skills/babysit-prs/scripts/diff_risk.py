@@ -2393,7 +2393,7 @@ def _inspect_workflow_patch(
 ) -> list[str]:
     patch = getattr(raw, "patch", None)
     lines = _patch_lines(patch)
-    if lines is None:
+    if lines is None or not isinstance(patch, str):
         return []
     added, removed = lines
     public = inp.public is True
@@ -2451,7 +2451,7 @@ def _inspect_cost_file(
     if new != old and not (is_workflow_path(old) or glob_match(_PIPELINE_CONFIG, old)):
         buckets.charges.append(f"{f.path}: renamed or copied from {old}")
         return
-    if _patch_lines(patch) is None:
+    if not isinstance(patch, str) or _patch_lines(patch) is None:
         buckets.charges.append(f"{f.path}: no patch to read")
         return
     if workflow:
@@ -2587,7 +2587,7 @@ def _size_reasons(
         reasons.append(
             Reason("lines-over", Risk.MED, f"limit unreadable: {_show(limit)}")
         )
-    elif lines > limit:
+    elif isinstance(limit, int) and lines > limit:
         reasons.append(Reason("lines-over", Risk.MED, f"{lines} > {limit}"))
     cap = inp.max_changed_files
     if cap is not None and not _is_count(cap):
@@ -2667,7 +2667,7 @@ def _one_lane_reasons(
     total = getattr(lane, "open_findings", None)
     if name != _HOLDING_LANE:
         seen = total if _is_count(total) else count
-        if seen > 0:
+        if isinstance(seen, int) and seen > 0:
             return [Reason(finding_code, Risk.MED, f"{seen} open, reported only")]
         return []
     reasons: list[Reason] = []
