@@ -529,6 +529,21 @@ class ClassifyContext:
 DEFAULT_CLASSIFY_CONTEXT = ClassifyContext()
 
 
+def _dependabot_metadata(commits: Sequence[Any]) -> list[Update] | None:
+    metadata: list[Update] | None = None
+    for item in commits:
+        if is_dependabot_commit(item):
+            commit = json_object(json_object(item).get("commit"))
+            message = str(commit.get("message") or "")
+            entries = parse_metadata(message)
+            if entries is not None:
+                metadata = (metadata or []) + [
+                    u if u.major is not None else _from_subject(message, u)
+                    for u in entries
+                ]
+    return metadata
+
+
 def classify(
     title: str,
     body: str,
@@ -541,20 +556,9 @@ def classify(
     conclusion on the head. `context.own` holds each read policy copy's `own_globs`;
     when every one names every update (`all_own`), the pull request skips the
     publisher rule and below 1.0 only its first component counts."""
-    commits = context.commits
     own = context.own
     ecosystem = _segment(head_ref)
-    metadata: list[Update] | None = None
-    for item in commits:
-        if is_dependabot_commit(item):
-            commit = json_object(json_object(item).get("commit"))
-            message = str(commit.get("message") or "")
-            entries = parse_metadata(message)
-            if entries is not None:
-                metadata = (metadata or []) + [
-                    u if u.major is not None else _from_subject(message, u)
-                    for u in entries
-                ]
+    metadata = _dependabot_metadata(context.commits)
     titled = parse_title(title, body)
     reasons: list[str] = []
     updates = metadata if metadata else titled
@@ -1465,6 +1469,21 @@ def _lock_entry_refusal(key: str, entry: Any, was: Any) -> str | None:
     return None
 
 
+def _has_non_registry_resolved(root: dict[str, Any]) -> bool:
+    stack: list[Any] = [root]
+    while stack:
+        node = stack.pop()
+        items = node.items() if isinstance(node, dict) else enumerate(node)
+        for key, value in items:
+            if key == "resolved" and not (
+                isinstance(value, str) and value.startswith(NPM_REGISTRY_TARBALL)
+            ):
+                return True
+            if isinstance(value, (dict, list)):
+                stack.append(value)
+    return False
+
+
 def lock_refusal(before: Any, after: Any) -> str | None:
     """Every `packages` entry but the root is the registry tarball its key
     and version name, with a sha512 integrity; the fix adds and removes no
@@ -1488,17 +1507,8 @@ def lock_refusal(before: Any, after: Any) -> str | None:
         )
         if why:
             return why
-    stack: list[Any] = [now]
-    while stack:
-        node = stack.pop()
-        items = node.items() if isinstance(node, dict) else enumerate(node)
-        for key, value in items:
-            if key == "resolved" and not (
-                isinstance(value, str) and value.startswith(NPM_REGISTRY_TARBALL)
-            ):
-                return "lock-resolved"
-            if isinstance(value, (dict, list)):
-                stack.append(value)
+    if _has_non_registry_resolved(now):
+        return "lock-resolved"
 
     def script(packages: dict[str, Any], name: str) -> bool:
         return json_object(packages.get(name)).get("hasInstallScript") is True
