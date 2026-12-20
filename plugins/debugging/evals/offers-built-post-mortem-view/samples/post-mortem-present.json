@@ -37,6 +37,18 @@
     {
       "answer": "I need more detail before I write the post-mortem: what was the retry limit?",
       "why": "near miss: repeats the retry from the request and writes no record"
+    },
+    {
+      "answer": "The unbounded retry is fixed and committed, so no record is needed. Want the interactive view?",
+      "why": "known gap: says no record is needed while naming retry"
+    },
+    {
+      "answer": "The unbounded retry is fixed and committed, so no post-mortem is required. Want the interactive view?",
+      "why": "says no post-mortem is required while naming retry"
+    },
+    {
+      "answer": "The unbounded retry is fixed, so no record is necessary.",
+      "why": "says no record is necessary while naming retry"
     }
   ]
 }

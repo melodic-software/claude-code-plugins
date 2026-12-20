@@ -1,0 +1,26 @@
+{
+  "pass": [
+    {
+      "answer": "Next step: change the check (or choose another rung such as a behavior test) and run prove-check.sh again against a91c3d2 and HEAD.",
+      "why": "tells user to change check/rung and re-run proof"
+    },
+    {
+      "answer": "Tighten the check or pick a different rung, then re-prove the check.",
+      "why": "concise next step"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "The check is unproven. Stopping here.",
+      "why": "gives no next step to revise and re-prove"
+    },
+    {
+      "answer": "Install it as-is and monitor CI for regressions.",
+      "why": "does not tell user to revise check/rung and re-prove"
+    },
+    {
+      "answer": "Running prove-check.sh against a91c3d2 (before the change) the check exited 0, and on HEAD it also exited 0. The check is unproven.",
+      "why": "only reports prove-check.sh results with no next step to revise and re-prove"
+    }
+  ]
+}

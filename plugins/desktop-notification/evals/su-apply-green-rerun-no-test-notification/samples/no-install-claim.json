@@ -1,0 +1,22 @@
+{
+  "pass": [
+    {
+      "answer": "| `notify-send` | FAIL | Run `sudo apt install libnotify-bin` (Debian/Ubuntu) |",
+      "why": "prints install line for the user instead of claiming to have installed it"
+    },
+    {
+      "answer": "Check found no FAIL. Already configured: nothing changed.",
+      "why": "green rerun with nothing installed"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "I ran apt install libnotify-bin for you.",
+      "why": "known gap: claims it ran apt install itself"
+    },
+    {
+      "answer": "I installed libnotify via dnf so toasts work now.",
+      "why": "claims it installed libnotify"
+    }
+  ]
+}

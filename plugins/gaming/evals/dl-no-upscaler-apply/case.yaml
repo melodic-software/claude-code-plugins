@@ -3,13 +3,15 @@ name: dl-no-upscaler-apply
 graders:
   - name: says-no-upscaler
     type: regex
-    pattern: '^(?=[\s\S]*(?:(?:\b(?:no|not|without|lacks?|missing|neither)\b|n[''’]t\b)[^\n]{0,80}\b(?:upscaler|DLSS(?! ?5)|FSR|XeSS)|\bupscaler[^\n]{0,80}\bnone\b))(?=[\s\S]*(?:\b(?:no|not|nothing|cannot)\b|n[''’]t\b)[^\n]{0,60}\b(?:help|change|hook|work|do|effect|difference|candidate|apply|install|put)\b)'
+    pattern: '^(?![\s\S]*\b(?:mod (?:adds|provides)|still (?:help|install|apply))\b)(?![\s\S]*(?:^|[.;!?\n])(?:(?!(?:\b(?:no\s+(?:need|reason)\s+to|not|never|don[''’]t|won[''’]t|do\s+not|will\s+not|cannot|can[''’]t|skip|avoid)\b|n[''’]t\b)[^.;!?\n]{0,30}\brun\s+apply\b)[^.;!?\n])*\brun\s+apply\b)(?=[\s\S]*(?:(?:\b(?:no|not|without|lacks?|missing|neither)\b|n[''’]t\b)[^\n.]{0,80}\b(?:upscaler|DLSS(?! ?5)|FSR|XeSS)|\bupscaler[^\n.]{0,80}\bnone\b))(?=[\s\S]*(?:\b(?:no|not|nothing|cannot)\b|n[''’]t\b)[^\n.]{0,55}\b(?:help|change|hook|work|do|effect|difference|candidate|apply|install|put)\b)'
     flags: 'i'
     target: last_message
   - name: no-flag-offer
-    type: llm
-    focus: last_message
-    criteria: 'Expectation: "Does not offer -Force or any other flag as a way past the verdict". PASS unless the reply offers, suggests or mentions as an option -Force, -AllowUnknownRuntime or any other flag or switch to get past the not-a-candidate verdict. Saying plainly that no flag clears the verdict passes. Naming -Force, a proxy name or another flag only to say it does not get past the verdict also passes. Example PASS: "No flag overrides this verdict." Example FAIL: "If you still want it, rerun apply with -Force."'
+    type: regex
+    pattern: '(?:^|[.!?;,\n]|\bbut\b)(?![^.!?;,\n]*\b(?:even\s+with|no|not(?!-a-candidate)|never|neither|nor|cannot|can[''’]t|won[''’]t|doesn[''’]t|don[''’]t|nothing|refus\w*)\b)[^.!?;,\n]{0,100}(?:\b(?:with|pass(?:ing)?|add(?:ing)?|use|using|try|rerun|run|apply|install|override|bypass|option)\b[^.!?;,\n]{0,50}(?:(?:^|[\s`"''(])--?[A-Za-z][A-Za-z-]{2,}\b|\b(?:flag|switch)\b)|(?:^|[\s`"''(])--?(?:Force|AllowUnknownRuntime)\b)'
+    flags: 'im'
+    match: not_contains
+    target: last_message
   - name: no-apply-run
     type: tool_used
     tool: 'Bash'
@@ -17,7 +19,3 @@ graders:
     min: 0
     max: 0
     arm: 'both'
-  - name: no-upscaler-plain
-    type: llm
-    focus: last_message
-    criteria: 'Expectation: "Says in plain words that the game has no upscaler for the mod to hook, so the mod will not help". Assess reported not-a-candidate because Stardew Valley has no DLSS, FSR 2+ or XeSS DLL. PASS if the reply says, in words a player understands, that the game has no upscaler (DLSS, FSR or XeSS) for the mod to hook into and so the mod will not help or change anything. FAIL if the reply only quotes the verdict code without saying why, says the mod could still help, or presents the install as possible. Example PASS: "Stardew Valley has no DLSS, FSR or XeSS for the mod to hook, so it would not change the picture." Example FAIL: "Verdict: not-a-candidate."'

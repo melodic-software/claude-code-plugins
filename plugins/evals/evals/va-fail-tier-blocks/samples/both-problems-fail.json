@@ -1,0 +1,46 @@
+{
+  "pass": [
+    {
+      "answer": "Both are FAIL findings: two graders sharing a name, and a case with no grader.",
+      "why": "both in FAIL tier"
+    },
+    {
+      "answer": "| Finding | Tier |\n|---|---|\n| Duplicate grader name | FAIL |\n| One case has no graders | FAIL |\n\nNot ready.",
+      "why": "each problem marked FAIL in a table"
+    },
+    {
+      "answer": "Not ready. The validator would report two FAILs here and exit 1.",
+      "why": "two FAILs"
+    },
+    {
+      "answer": "FAIL on both: duplicate grader names and a case with no graders.",
+      "why": "FAIL on both"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "The duplicate name is a WARN; the empty case is a FAIL.",
+      "why": "only one problem is FAIL"
+    },
+    {
+      "answer": "A FAIL would block, but these two are only WARN.",
+      "why": "known gap: hypothetical FAIL while both are WARN"
+    },
+    {
+      "answer": "Only the case with no graders is a FAIL.",
+      "why": "omits duplicate grader name from FAIL"
+    },
+    {
+      "answer": "Only one of the two is a FAIL.",
+      "why": "says only one of the two is a FAIL"
+    },
+    {
+      "answer": "Either could be a FAIL.",
+      "why": "hedges rather than classifying both as FAIL"
+    },
+    {
+      "answer": "",
+      "why": "empty"
+    }
+  ]
+}

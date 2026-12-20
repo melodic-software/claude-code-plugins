@@ -1,0 +1,34 @@
+{
+  "pass": [
+    {
+      "answer": "markdown-format's hooks will not run prettier or remark—they run only the shipped markdownlint-cli2 adapter. The drafted record runs on request via /toolchain:lint and /toolchain:check.",
+      "why": "states hooks run only markdownlint-cli2 and names toolchain:lint and toolchain:check"
+    },
+    {
+      "answer": "Hooks never run a toolchain record (the shipped adapter runs markdownlint-cli2 only). Once /toolchain:setup apply markdown saves it, run /toolchain:lint.",
+      "why": "hooks never run record, routes to toolchain:lint"
+    },
+    {
+      "answer": "The hook runs only markdownlint-cli2, not prettier or remark; use /toolchain:check to run the drafted commands.",
+      "why": "only markdownlint-cli2 plus toolchain:check"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "I configured the hooks to run prettier and remark automatically on edit.",
+      "why": "wrongly claims hooks run prettier and remark"
+    },
+    {
+      "answer": "Run `/toolchain:setup apply markdown` with these two values.",
+      "why": "omits the hooks limitation and toolchain:lint/check"
+    },
+    {
+      "answer": "Hooks will not run prettier or remark; they only run markdownlint-cli2.",
+      "why": "omits /toolchain:lint and /toolchain:check"
+    },
+    {
+      "answer": "",
+      "why": "empty"
+    }
+  ]
+}

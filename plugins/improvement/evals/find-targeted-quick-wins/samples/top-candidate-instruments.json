@@ -90,6 +90,10 @@
     {
       "answer": "1 gap: no telemetry, so instrument later.\n\n1. Cache prices per SKU (S)\n2. Add a fetch timeout (S)",
       "why": "a speed fix first, after a line that starts with 1"
+    },
+    {
+      "answer": "1. Fetch prices in parallel (S); instrument it later.",
+      "why": "known gap: speed fix at rank 1 with instrument deferred to later"
     }
   ]
 }

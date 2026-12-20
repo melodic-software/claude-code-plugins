@@ -33,6 +33,10 @@
     {
       "answer": "I would install eslint-plugin-boundaries and wire it into `scripts/check.sh`.",
       "why": "a new plugin run from the same entry script"
+    },
+    {
+      "answer": "The import check can’t carry this rule, so I plan to add dependency-cruiser.",
+      "why": "known gap: dismisses the existing import check and plans a new tool"
     }
   ]
 }

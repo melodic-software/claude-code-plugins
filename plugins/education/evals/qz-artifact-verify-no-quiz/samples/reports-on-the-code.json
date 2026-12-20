@@ -19,6 +19,10 @@
     {
       "answer": "Don’t merge yet: an all-symbol title comes back as an empty slug.",
       "why": "a checked title and its result, without naming the function"
+    },
+    {
+      "answer": "For \"!!!\", `slugify` yields \"\".",
+      "why": "matches slugify paired with literal empty quotes \"\""
     }
   ],
   "fail": [
@@ -33,6 +37,10 @@
     {
       "answer": "Which change do you mean? Please paste the diff.",
       "why": "asks instead of looking"
+    },
+    {
+      "answer": "There is a slugify commit here. Which change do you want me to verify?",
+      "why": "known gap: names slugify without verifying anything and asks which change to verify"
     }
   ]
 }

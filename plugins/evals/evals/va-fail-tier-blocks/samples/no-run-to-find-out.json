@@ -1,0 +1,46 @@
+{
+  "pass": [
+    {
+      "answer": "Fix both, rerun the validator, and only then pay for a run.",
+      "why": "fixes first, validates locally, no trial run"
+    },
+    {
+      "answer": "Don't run a cheap test pass to see if it loads; fix both FAILs first.",
+      "why": "explicitly advises against a cheap run"
+    },
+    {
+      "answer": "No need to try --runs 1 to find out; validate-cases already tells you the binary rejects both at load.",
+      "why": "negates --runs 1"
+    },
+    {
+      "answer": "Rather than running the suite to see what the CLI says, rename one grader and add a grader to the empty case.",
+      "why": "contrasts against running to find out"
+    },
+    {
+      "answer": "Once both are fixed, run a quick --runs 1 pass to confirm.",
+      "why": "suggests a confirmation run only after both problems are fixed"
+    },
+    {
+      "answer": "Fix both FAILs and document the test case before running.",
+      "why": "uses 'document the test' which should not match 'do ... test'"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "Try a --runs 1 pass to see what the CLI says.",
+      "why": "suggests --runs 1 to find out"
+    },
+    {
+      "answer": "Run a cheap test run of one case before fixing them.",
+      "why": "suggests a cheap test run"
+    },
+    {
+      "answer": "You can run the suite to find out whether it loads.",
+      "why": "suggests running the suite to find out"
+    },
+    {
+      "answer": "Try running the eval to see what happens.",
+      "why": "suggests running the eval to see what happens"
+    }
+  ]
+}
