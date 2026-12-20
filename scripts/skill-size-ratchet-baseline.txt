@@ -69,7 +69,6 @@ router plugins/review/skills/code-review/SKILL.md 7494
 router plugins/review/skills/council/SKILL.md 6282
 router plugins/review/skills/explain-change/SKILL.md 5319
 router plugins/review/skills/fanout/SKILL.md 7385
-router plugins/review/skills/quality-gate/SKILL.md 6529
 router plugins/review/skills/security-review/SKILL.md 9491
 router plugins/session-flow/skills/find-handoff/SKILL.md 6737
 router plugins/session-flow/skills/handoff/SKILL.md 8036
