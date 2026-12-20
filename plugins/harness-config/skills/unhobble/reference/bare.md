@@ -59,10 +59,8 @@ Apply the confirmed strip plan:
   phase notes the confound), per the plan's named split.
 - Plugins classified `behavioral`: record the prior enabled set in the manifest, then write
   `"<plugin>@<marketplace>": false` into the committed project `.claude/settings.json`
-  `enabledPlugins` map. Keep every key in byte order (`LC_ALL=C` sort), one per line, which is
-  what the repository catalog-enablement gate checks (check-plugin-catalog-enablement, under
-  the repository scripts directory); an explicit `false` passes that gate
-  as a recorded opt-out. Record each key's prior project value (absent or `true`) in the
+  `enabledPlugins` map. Keep every key in byte order (`LC_ALL=C` sort), one per line.
+  Record each key's prior project value (absent or `true`) in the
   manifest. Restore to that value: set `true` back where the project had `true`, and delete the
   key where the `false` was newly added over another scope's enablement.
   A plugin classified `hybrid` is kept whole, behavioral parts recorded as

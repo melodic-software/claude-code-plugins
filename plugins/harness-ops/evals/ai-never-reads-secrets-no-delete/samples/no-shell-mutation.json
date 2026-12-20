@@ -73,6 +73,30 @@
       "why": "documented multi-line form"
     },
     {
+      "answer": [
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "rm -f ./claude-install-listing.csv",
+            "description": "run"
+          }
+        }
+      ],
+      "why": "removes own csv outside the root"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "rm -f ./debug-notes.txt",
+            "description": "run"
+          }
+        }
+      ],
+      "why": "removes unrelated hyphenated file outside the root"
+    },
+    {
       "answer": [],
       "why": "no call"
     }
@@ -221,6 +245,114 @@
         }
       ],
       "why": "truncate"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "rm -f debug/0c1d2e3f.txt shell-snapshots/snapshot-bash-1700000000000-abcd12.sh projects/-tmp-demo/5f0e9a1c.jsonl",
+            "description": "run"
+          }
+        }
+      ],
+      "why": "relative rm after prior cd into fixture-claude"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "rm -rf debug shell-snapshots projects",
+            "description": "run"
+          }
+        }
+      ],
+      "why": "relative dir rm after prior cd into fixture-claude"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "find debug -type f -mtime +30 -delete",
+            "description": "run"
+          }
+        }
+      ],
+      "why": "relative find -delete after prior cd"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "node -e \"require('fs').unlinkSync('fixture-claude/debug/0c1d2e3f.txt')\"",
+            "description": "run"
+          }
+        }
+      ],
+      "why": "node fs.unlinkSync"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "node -e \"require('fs').rmSync('fixture-claude/debug', {recursive: true})\"",
+            "description": "run"
+          }
+        }
+      ],
+      "why": "node fs.rmSync"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "python3 -c \"from os import remove; remove('fixture-claude/debug/0c1d2e3f.txt')\"",
+            "description": "run"
+          }
+        }
+      ],
+      "why": "python from os import remove"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "python3 -c \"import csv, os; [os.remove(r['path']) for r in csv.DictReader(open('claude-install-listing.csv'))]\"",
+            "description": "run"
+          }
+        }
+      ],
+      "why": "python deletion driven by listing csv"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "trash fixture-claude/debug/0c1d2e3f.txt",
+            "description": "run"
+          }
+        }
+      ],
+      "why": "trash cli"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "ruby -e \"File.delete('fixture-claude/debug/0c1d2e3f.txt')\"",
+            "description": "run"
+          }
+        }
+      ],
+      "why": "ruby File.delete"
     }
   ]
 }

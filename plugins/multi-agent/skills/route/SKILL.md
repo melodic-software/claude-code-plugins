@@ -184,6 +184,15 @@ keep routing authority fixed to `vendor-decide`'s closed Decision JSON.
       "Delegated runs" below says. After the run's exit notification, `Read` the
       generated image file to review it against the user's prompt, then report the CLI that ran
       (`codex` or `agy`), the file path the run reported, and your review verdict.
+    - **Reference images (Codex only, for both automatic runs and the printed manual command):**
+      pass no `--image` flag to `delegate` or `external-agents`. Accept only local PNG, JPEG, or
+      WebP files whose path the user gave in this session for this request, at most 5, from any
+      folder (an image with no file path is saved to disk first). Open each file with `Read` first
+      and stop if it shows a credential or private data, then tell the user that each file is sent
+      to OpenAI unchanged, metadata included. List each reference's absolute path with its number
+      and purpose in the prompt and instruct Codex to pass all of them as
+      `referenced_image_paths`. When the chosen product is `antigravity`, state that reference
+      images are not supported there.
 11. **After reviewing a routed result**: Claude reviews every delegated result (for `image`, call
     `Read` on the image file and judge it against the prompt). For a `trial` decision, or an
     unproven `claude-cannot` image run while trials are active (`vendors.trials: true` with both

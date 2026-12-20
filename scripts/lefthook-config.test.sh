@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# test-scope: lefthook.yml .claude/settings.json scripts/pre-push-branch-checks.sh .lefthook/remote-entry.sh .lefthook/commit-msg/guardrails-commit-msg-convention.sh .lefthook/pre-push/guardrails-pre-push-content.sh .lefthook/pre-commit/code-tidying-comment-lint.sh .lefthook/pre-commit/guardrails-pre-commit-content.sh .lefthook/pre-commit/instruction-placement-glob-check.sh .lefthook/pre-commit/instruction-placement-index-check.sh plugins/guardrails/git-hooks/** plugins/guardrails/hooks/** plugins/guardrails/lib/** plugins/code-tidying/git-hooks/lefthook-remote.yml plugins/instruction-placement/git-hooks/lefthook-remote.yml
+# test-scope: lefthook.yml scripts/pre-push-branch-checks.sh .lefthook/remote-entry.sh .lefthook/commit-msg/guardrails-commit-msg-convention.sh .lefthook/pre-push/guardrails-pre-push-content.sh .lefthook/pre-commit/code-tidying-comment-lint.sh .lefthook/pre-commit/guardrails-pre-commit-content.sh .lefthook/pre-commit/instruction-placement-glob-check.sh .lefthook/pre-commit/instruction-placement-index-check.sh plugins/guardrails/git-hooks/** plugins/guardrails/hooks/** plugins/guardrails/lib/** plugins/code-tidying/git-hooks/lefthook-remote.yml plugins/instruction-placement/git-hooks/lefthook-remote.yml
 set -uo pipefail
 
 SELF_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)" || exit 2
@@ -37,13 +37,21 @@ else
   fail "lefthook.yml's own jobs must be exactly branch-checks running scripts/pre-push-branch-checks.sh, got: $local_jobs"
 fi
 
-if ! grep -q 'guardrails-remote-pre-push-content' "$CONFIG"; then
-  ok "lefthook.yml does not skip guardrails-remote-pre-push-content"
+if ! grep -q 'standards-pre-push-content' "$CONFIG" && ! grep -q 'guardrails-remote-pre-push-content' "$CONFIG"; then
+  ok "lefthook.yml does not skip standards-pre-push-content"
 else
-  fail "lefthook.yml must not disable guardrails-remote-pre-push-content"
+  fail "lefthook.yml must not disable standards-pre-push-content"
 fi
 
-if command -v jq >/dev/null 2>&1; then
+if ! grep -q 'claude-code-plugins' "$CONFIG"; then
+  ok "lefthook.yml does not reference claude-code-plugins as a remote"
+else
+  fail "lefthook.yml still references claude-code-plugins as a remote"
+fi
+
+if [[ ! -f "$REPO_ROOT/.claude/settings.json" ]]; then
+  ok "no repo-level .claude/settings.json defines a slow PreToolUse git-push hook"
+elif command -v jq >/dev/null 2>&1; then
   push_hooks="$(jq -r '[(.hooks.PreToolUse // [])[] | .hooks[]? | select(.if == "Bash(git push *)")] | length' "$REPO_ROOT/.claude/settings.json")"
   if [[ "$push_hooks" == "0" ]]; then
     ok ".claude/settings.json has no slow PreToolUse git-push hook"
@@ -62,34 +70,29 @@ if command -v lefthook >/dev/null 2>&1; then
     fail "lefthook validate failed: $val_out"
   fi
 
-  src="$tmp/src"
-  mkdir -p \
-    "$src/plugins/guardrails" \
-    "$src/plugins/code-tidying/git-hooks" \
-    "$src/plugins/instruction-placement/git-hooks" \
-    "$src/.lefthook/pre-commit" \
-    "$src/.lefthook/pre-push" \
-    "$src/.lefthook/commit-msg"
-  cp -R "$REPO_ROOT/plugins/guardrails/git-hooks" "$src/plugins/guardrails/git-hooks"
-  cp -R "$REPO_ROOT/plugins/guardrails/hooks" "$src/plugins/guardrails/hooks"
-  cp -R "$REPO_ROOT/plugins/guardrails/lib" "$src/plugins/guardrails/lib"
-  cp "$REPO_ROOT/plugins/code-tidying/git-hooks/lefthook-remote.yml" "$src/plugins/code-tidying/git-hooks/"
-  cp "$REPO_ROOT/plugins/instruction-placement/git-hooks/lefthook-remote.yml" "$src/plugins/instruction-placement/git-hooks/"
-  cp "$REPO_ROOT/.lefthook/remote-entry.sh" "$src/.lefthook/"
-  cp "$REPO_ROOT/.lefthook/pre-push/guardrails-pre-push-content.sh" "$src/.lefthook/pre-push/"
-  cp "$REPO_ROOT/.lefthook/commit-msg/guardrails-commit-msg-convention.sh" "$src/.lefthook/commit-msg/"
-  for shim in code-tidying-comment-lint.sh guardrails-pre-commit-content.sh instruction-placement-glob-check.sh instruction-placement-index-check.sh; do
-    cp "$REPO_ROOT/.lefthook/pre-commit/$shim" "$src/.lefthook/pre-commit/"
-  done
-  git init -q -b main "$src" || exit 2
-  git -C "$src" add -A || exit 2
-  git -C "$src" -c user.name=t -c user.email=t@example.invalid -c commit.gpgsign=false commit -q -m src --no-verify || exit 2
-
   std="$tmp/std"
-  mkdir -p "$std/components/lefthook"
-  for cfg in security format lint; do
+  mkdir -p \
+    "$std/components/lefthook" \
+    "$std/plugins/guardrails" \
+    "$std/.lefthook/pre-commit" \
+    "$std/.lefthook/pre-push" \
+    "$std/.lefthook/commit-msg"
+  for cfg in security format lint comment-lint instruction-placement; do
     printf 'pre-commit:\n  jobs: []\n' >"$std/components/lefthook/$cfg.yaml"
   done
+  cp -R "$REPO_ROOT/plugins/guardrails/git-hooks" "$std/plugins/guardrails/git-hooks"
+  cp -R "$REPO_ROOT/plugins/guardrails/hooks" "$std/plugins/guardrails/hooks"
+  cp -R "$REPO_ROOT/plugins/guardrails/lib" "$std/plugins/guardrails/lib"
+  cp "$REPO_ROOT/.lefthook/remote-entry.sh" "$std/.lefthook/"
+  cp "$REPO_ROOT/.lefthook/pre-push/guardrails-pre-push-content.sh" "$std/.lefthook/pre-push/standards-pre-push-content.sh"
+  cat >"$std/components/lefthook/guardrails.yaml" <<'EOF'
+pre-push:
+  jobs:
+    - name: standards-pre-push-content
+      script: standards-pre-push-content.sh
+      runner: sh
+      use_stdin: true
+EOF
   git init -q -b main "$std" || exit 2
   git -C "$std" add -A || exit 2
   git -C "$std" -c user.name=t -c user.email=t@example.invalid -c commit.gpgsign=false commit -q -m std --no-verify || exit 2
@@ -97,7 +100,6 @@ if command -v lefthook >/dev/null 2>&1; then
   (
     unset GIT_DIR GIT_WORK_TREE GIT_INDEX_FILE GIT_CONFIG LEFTHOOK
     export GIT_CONFIG_GLOBAL="$tmp/gitconfig" GIT_CONFIG_NOSYSTEM=1
-    git config --global "url.file://$src.insteadOf" "https://github.com/melodic-software/claude-code-plugins"
     git config --global "url.file://$std.insteadOf" "https://github.com/melodic-software/standards"
     git config --global user.name t
     git config --global user.email t@example.invalid
@@ -120,7 +122,7 @@ if command -v lefthook >/dev/null 2>&1; then
     fi
     dump="$(cd "$work" && lefthook dump 2>/dev/null)"
     if ! grep -q 'skip_lfs: true' <<<"$dump" ||
-      ! grep -q 'name: guardrails-remote-pre-push-content' <<<"$dump" ||
+      ! grep -q 'name: standards-pre-push-content' <<<"$dump" ||
       ! grep -q 'name: branch-checks' <<<"$dump" ||
       grep -q 'name: check-affected' <<<"$dump" ||
       grep -q 'reference-verify' <<<"$dump"; then
