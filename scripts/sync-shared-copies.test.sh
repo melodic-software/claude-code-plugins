@@ -150,7 +150,12 @@ expect "--check-bump fails for a fragment-mode carrier with no fragment" 1 $? "$
 LAST_OUTPUT="$out"
 assert_output_contains "--check-bump names the fragment-mode carrier" "plugins/alpha/lib/esc.mjs changed vs $base but alpha, in fragment mode, has no fragment for it"
 assert_output_contains "--check-bump gives one --carriers-of command when every fragment-mode carrier is stale" "scripts/new-changelog-fragment.sh --stdin --carriers-of lib/esc.mjs patch <<'EOF'"
-assert_output_contains "--check-bump gives the fragment body" "- Shared \`esc.mjs\` synced where this plugin carries it (<link to the change>); no other change to this plugin."
+assert_output_contains "--check-bump gives the fragment body" "- Shared \`esc.mjs\` synced where this plugin carries it (<link to the change>)."
+if [[ "$out" != *"no other change to this plugin"* ]]; then
+  pass "--check-bump fragment body does not claim no other change"
+else
+  bad "--check-bump fragment body does not claim no other change" "$out"
+fi
 assert_output_contains "--check-bump closes with the fragment instruction" "Add a patch fragment for every carrying plugin in fragment mode"
 if [[ "$out" != *"plugins/alpha/.claude-plugin/plugin.json is still"* ]]; then
   pass "--check-bump does not tell a fragment-mode carrier to bump its manifest"

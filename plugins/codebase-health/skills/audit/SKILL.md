@@ -217,7 +217,11 @@ Before auditing, load what "correct" looks like in this repo:
    dispatched agent receives,
    [What loads at startup](https://code.claude.com/docs/en/sub-agents#what-loads-at-startup).
 2. **Resolve the audit config** per the dimension seam above; read the convention files its
-   `verification-sources` name.
+   `verification-sources` name. **Never read, `cat`, or list any `rendered-views` file**
+   (`<home>/rendered-views.yaml`, `<home>/rendered-views.local.yaml`, or any retired
+   `rendered-views.md`) in Phase 0 or any later phase, via `Read`, `Glob`, or `Bash`, and never
+   include them as an audit target; Phase 3's resolver reads them itself
+   ([Rendered view](#rendered-view-offered-never-emitted)).
 
 These define the lens through which findings are evaluated. A claim contradicting repo conventions
 is a finding; one following them is a verified non-issue. You cannot make that judgment without

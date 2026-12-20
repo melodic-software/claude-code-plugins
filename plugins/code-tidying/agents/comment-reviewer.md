@@ -1,6 +1,6 @@
 ---
 name: comment-reviewer
-description: "Triages the comments in one resolved scope under a remove-comments posture and makes the comment-only deletions and rewrites, each proven COMMENT-ONLY (DOCSTRING-ONLY for a Python docstring), returning a report of every edit, keep, proposal and reshape flag. Dispatched by /code-tidying:remove-comments, which checks its diff and applies any code moves; not intended for direct ad-hoc use."
+description: "Triages the comments in one resolved scope under a remove-comments posture and makes the comment-only deletions and rewrites, each proven COMMENT-ONLY (DOCSTRING-ONLY for a Python docstring), returning a report of every edit, keep, proposal and reshape flag. Written for /code-tidying:remove-comments, which checks its diff and applies any code moves."
 skills:
   - code-tidying:remove-comments
 tools: "Read, Grep, Glob, Bash, Edit"

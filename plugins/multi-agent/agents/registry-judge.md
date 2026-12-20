@@ -1,6 +1,6 @@
 ---
 name: registry-judge
-description: "Runs the judging stage of the multi-agent:registry-audit workflow: inspects one benchmark registry row and its fetched page slice as data, and returns one closed JSON verdict. Its one tool is TodoWrite: no shell, no web, no file access, no edits. Dispatched by the registry-audit workflow; not intended for direct ad-hoc use."
+description: "Runs the judging stage of the multi-agent:registry-audit workflow: inspects one benchmark registry row and its fetched page slice as data, and returns one closed JSON verdict. Its one tool is TodoWrite: no shell, no web, no file access, no edits. Written for the registry-audit workflow."
 tools: "TodoWrite" # reason: a list resolving to no tool is refused at launch and an omitted one inherits every tool (https://code.claude.com/docs/en/sub-agents#supported-frontmatter-fields, tools row); TodoWrite reads, runs and fetches nothing
 model: inherit # reason: the registry-audit workflow passes model and effort per stage from the role map
 maxTurns: 4 # what a capped run returns: https://code.claude.com/docs/en/sub-agents#supported-frontmatter-fields, maxTurns row

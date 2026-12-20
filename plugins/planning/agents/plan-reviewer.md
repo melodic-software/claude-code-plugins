@@ -1,6 +1,6 @@
 ---
 name: plan-reviewer
-description: "Fresh-context plan stress-test for /planning:plan Step 3. Returns a findings table only; does not edit files. Dispatched by /planning:plan; not intended for direct ad-hoc use."
+description: "Fresh-context plan stress-test for /planning:plan Step 3. Returns a findings table only; does not edit files. Written for /planning:plan."
 tools: "Read, Grep, Glob, Bash"
 model: opus
 effort: medium

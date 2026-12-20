@@ -1,6 +1,6 @@
 ---
 name: explorer
-description: "Runs the full /discovery:explore workflow in a fresh context and persists the EXPLORE.md index plus its sidecars into the topic's memory slice, returning a file pointer and a bounded summary rather than the file reads and search output. Dispatched by /discovery:explore; not intended for direct ad-hoc use."
+description: "Runs the full /discovery:explore workflow in a fresh context and persists the EXPLORE.md index plus its sidecars into the topic's memory slice, returning a file pointer and a bounded summary rather than the file reads and search output. Written for /discovery:explore."
 tools: "Read, Grep, Glob, Bash, Write, Skill, Agent"
 skills:
   - discovery:explore

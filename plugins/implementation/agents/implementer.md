@@ -1,6 +1,6 @@
 ---
 name: implementer
-description: "Scope-fenced implementation worker dispatched per phase by /implementation:implement-dispatch (directly, or chained from callers such as /work-items:work): executes exactly one brief inside its assigned or self-provisioned worktree, commits and pushes early unless the brief reserves commit authority to the orchestrator, and returns a verdict plus identifiers. Not intended for direct ad-hoc use."
+description: "Scope-fenced implementation worker written for /implementation:implement-dispatch (directly, or chained from callers such as /work-items:work): executes one phase brief inside its assigned or self-provisioned worktree, commits and pushes early unless the brief reserves commit authority to the orchestrator, and returns a verdict plus identifiers."
 skills:
   - implementation:report
   - testing:test-value

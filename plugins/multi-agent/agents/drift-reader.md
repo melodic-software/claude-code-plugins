@@ -1,6 +1,6 @@
 ---
 name: drift-reader
-description: "Runs the read stage of the multi-agent:drift-audit workflow: lifts model, effort, subagent and workflow claims out of the repository files the prompt lists, with Read, Grep and Glob only. No web access, no shell, no edits. Dispatched by the drift-audit workflow; not intended for direct ad-hoc use."
+description: "Runs the read stage of the multi-agent:drift-audit workflow: lifts model, effort, subagent and workflow claims out of the repository files the prompt lists, with Read, Grep and Glob only. No web access, no shell, no edits. Written for the drift-audit workflow."
 tools: "Read, Grep, Glob"
 model: inherit # reason: the drift-audit workflow passes model and effort per stage from the role map
 maxTurns: 20 # what a capped run returns: https://code.claude.com/docs/en/sub-agents#supported-frontmatter-fields, maxTurns row
