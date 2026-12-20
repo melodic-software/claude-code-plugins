@@ -96,14 +96,12 @@ import census  # noqa: E402  (plugin-level scripts/census.py)
 import publish  # noqa: E402  (plugin-level scripts/publish.py)
 import sweep_render  # noqa: E402
 import transcript_sources  # noqa: E402  (plugin-level scripts/transcript_sources.py)
-from sweep_render import (  # noqa: E402
-    MAX_LISTED as MAX_LISTED,
-    evidence_key as _evidence_key,
-    evidence_list_md as evidence_list_md,
-    evidence_md as evidence_md,
-    judged_md as judged_md,
-    markdown_code as markdown_code,
-)
+from sweep_render import MAX_LISTED as MAX_LISTED  # noqa: E402
+from sweep_render import evidence_key as _evidence_key  # noqa: E402
+from sweep_render import evidence_list_md as evidence_list_md  # noqa: E402
+from sweep_render import evidence_md as evidence_md  # noqa: E402
+from sweep_render import judged_md as judged_md  # noqa: E402
+from sweep_render import markdown_code as markdown_code  # noqa: E402
 
 SCHEMA = "audit-sessions.sweep/v1"
 TICKETS_SCHEMA = "audit-sessions.tickets/v1"

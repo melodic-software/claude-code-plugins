@@ -88,9 +88,8 @@ import sys
 from pathlib import Path
 
 import cv2
-import numpy as np
-
 import decode
+import numpy as np
 import workdir
 
 SEG = 3.35

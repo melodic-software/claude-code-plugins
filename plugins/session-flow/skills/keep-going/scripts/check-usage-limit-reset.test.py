@@ -11,7 +11,6 @@ from pathlib import Path
 from unittest import mock
 from zoneinfo import ZoneInfo
 
-
 _HERE = Path(__file__).resolve().parent
 SCRIPT = _HERE / "check-usage-limit-reset.py"
 VENDOR_ZIP = _HERE / "vendor" / "tzdata-zoneinfo.zip"

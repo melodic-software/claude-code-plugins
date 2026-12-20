@@ -71,7 +71,6 @@ from plugin_cache_versions import (  # noqa: E402  (path set above; plugin-bundl
     TEMP_GIT_PREFIX,
     UNCLASSIFIED,
     AllowlistGuardedReader,
-    SecretReadRefused as SecretReadRefused,
     classify_cache_relpath,
     is_never_read,
     load_registry,
@@ -79,6 +78,7 @@ from plugin_cache_versions import (  # noqa: E402  (path set above; plugin-bundl
     resolve,
     resolve_claude_dir,
 )
+from plugin_cache_versions import SecretReadRefused as SecretReadRefused  # noqa: E402
 
 MIN_PYTHON = (3, 11)
 
