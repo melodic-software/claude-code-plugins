@@ -2,8 +2,9 @@
 """Post-merge floor enabling commit (`enabled_since`) API, local clone, and lane tests."""
 
 from __future__ import annotations
-
 import dataclasses
+from datetime import datetime
+
 import os
 import pathlib
 import subprocess
@@ -47,6 +48,8 @@ from babysit_merge_policy_fixtures import (  # noqa: E402
     GhFake,
     file_payload,
 )
+import babysit_merge_policy_config_read as policy_config_read  # noqa: E402
+import babysit_merge_policy_history as policy_history  # noqa: E402
 
 DISABLED = "merge:\n  rung: C2\n"
 
@@ -70,7 +73,7 @@ class _EnabledSinceMixin:
         """The commits and contents APIs answering for `base`; `clones` are
         the local clones `enabled_since` may read instead (none by default)."""
         checkouts = mock.patch.object(
-            policy, "_history_checkouts", return_value=list(clones)
+            policy_history, "_history_checkouts", return_value=list(clones)
         )
         checkouts.start()
         self.addCleanup(checkouts.stop)
@@ -103,7 +106,7 @@ class EnabledSince(_EnabledSinceMixin, unittest.TestCase):
         )
         self.assertEqual(
             policy.enabled_since(REPO, SHA),
-            policy.datetime.fromisoformat("2026-10-11T00:00:00Z"),
+            datetime.fromisoformat("2026-10-11T00:00:00Z"),
         )
 
     def test_a_base_that_does_not_enable_the_path_has_no_floor(self) -> None:
@@ -130,11 +133,13 @@ class EnabledSince(_EnabledSinceMixin, unittest.TestCase):
         off = dataclasses.replace(enabled, authority=None, agent_identity=None)
         configs = {SHA: enabled, oldest: enabled, disabled: off}
         with mock.patch.object(
-            policy, "read_config_at", side_effect=lambda _, sha: configs[sha]
+            policy_config_read,
+            "read_config_at",
+            side_effect=lambda _, sha: configs[sha],
         ):
             self.assertEqual(
                 policy.enabled_since(REPO, SHA),
-                policy.datetime.fromisoformat("2026-10-02T00:00:00Z"),
+                datetime.fromisoformat("2026-10-02T00:00:00Z"),
             )
 
     def test_a_run_ending_on_the_first_page_reads_no_second(self) -> None:
@@ -146,7 +151,7 @@ class EnabledSince(_EnabledSinceMixin, unittest.TestCase):
         gh = self.fake(history, {SHA: PIPELINE, older: PIPELINE, oldest: DISABLED})
         self.assertEqual(
             policy.enabled_since(REPO, SHA),
-            policy.datetime.fromisoformat("2026-10-11T00:00:00Z"),
+            datetime.fromisoformat("2026-10-11T00:00:00Z"),
         )
         self.assertNotIn(self.page(2), [call[1] for call in gh.calls])
 
@@ -158,7 +163,9 @@ class EnabledSince(_EnabledSinceMixin, unittest.TestCase):
             SHA, "C2", "local-babysit", IDENTITY, 200, (), None
         )
         with (
-            mock.patch.object(policy, "read_config_at", return_value=enabled),
+            mock.patch.object(
+                policy_config_read, "read_config_at", return_value=enabled
+            ),
             self.assertRaisesRegex(policy.PolicyReadError, "more than 5000"),
         ):
             policy.enabled_since(REPO, SHA)
@@ -172,7 +179,9 @@ class EnabledSince(_EnabledSinceMixin, unittest.TestCase):
             SHA, "C2", "local-babysit", IDENTITY, 200, (), None
         )
         with (
-            mock.patch.object(policy, "read_config_at", return_value=enabled),
+            mock.patch.object(
+                policy_config_read, "read_config_at", return_value=enabled
+            ),
             self.assertRaisesRegex(policy.PolicyReadError, "could not be read"),
         ):
             policy.enabled_since(REPO, SHA)
@@ -232,7 +241,7 @@ class LocalEnabledSince(_EnabledSinceMixin, unittest.TestCase):
         self.commit("README.md", "unrelated", "2026-10-11T12:00:00Z")
         newest = self.pipeline(PIPELINE + "# edit\n", "2026-10-12T00:00:00Z")
         base = self.commit("README.md", "unrelated too", "2026-10-13T00:00:00Z")
-        expected = policy.datetime.fromisoformat("2026-10-11T00:00:00Z")
+        expected = datetime.fromisoformat("2026-10-11T00:00:00Z")
         gh = self.local()
         self.assertEqual(policy.enabled_since(REPO, base), expected)
         self.assertEqual(policy.enabled_since(REPO, base, "local-babysit"), expected)
@@ -259,7 +268,7 @@ class LocalEnabledSince(_EnabledSinceMixin, unittest.TestCase):
             date = f"2026-10-01T{n // 60:02}:{n % 60:02}:00Z"
             configs[self.pipeline(text, date)] = (text, date)
         base = next(reversed(configs))
-        expected = policy.datetime.fromisoformat("2026-10-01T00:00:00Z")
+        expected = datetime.fromisoformat("2026-10-01T00:00:00Z")
         gh = self.local()
         self.assertEqual(policy.enabled_since(REPO, base), expected)
         self.assertEqual(gh.calls, [])
@@ -286,7 +295,7 @@ class LocalEnabledSince(_EnabledSinceMixin, unittest.TestCase):
         self.local()
         self.assertEqual(
             policy.enabled_since(REPO, base),
-            policy.datetime.fromisoformat("2026-10-09T00:00:00Z"),
+            datetime.fromisoformat("2026-10-09T00:00:00Z"),
         )
 
     def test_more_than_100_enabled_commits_still_have_a_floor(self) -> None:
@@ -297,7 +306,7 @@ class LocalEnabledSince(_EnabledSinceMixin, unittest.TestCase):
         gh = self.local()
         self.assertEqual(
             policy.enabled_since(REPO, base),
-            policy.datetime.fromisoformat("2026-02-01T00:00:00Z"),
+            datetime.fromisoformat("2026-02-01T00:00:00Z"),
         )
         self.assertEqual(gh.calls, [])
 
@@ -316,7 +325,7 @@ class LocalEnabledSince(_EnabledSinceMixin, unittest.TestCase):
         )
         self.assertEqual(
             policy.enabled_since(REPO, base),
-            policy.datetime.fromisoformat("2026-09-01T00:00:00Z"),
+            datetime.fromisoformat("2026-09-01T00:00:00Z"),
         )
 
     def test_a_partial_clone_falls_back_to_the_api(self) -> None:
@@ -341,7 +350,7 @@ class LocalEnabledSince(_EnabledSinceMixin, unittest.TestCase):
         )
         self.assertEqual(
             policy.enabled_since(REPO, base),
-            policy.datetime.fromisoformat("2026-09-01T00:00:00Z"),
+            datetime.fromisoformat("2026-09-01T00:00:00Z"),
         )
 
     def cut_history(self) -> tuple[str, Any]:
@@ -498,7 +507,7 @@ class LocalEnabledSince(_EnabledSinceMixin, unittest.TestCase):
         )
         self.assertEqual(
             policy.enabled_since(REPO, SHA),
-            policy.datetime.fromisoformat("2026-09-02T00:00:00Z"),
+            datetime.fromisoformat("2026-09-02T00:00:00Z"),
         )
 
 
@@ -515,7 +524,7 @@ class LaneEnabledSince(_EnabledSinceMixin, unittest.TestCase):
             ],
             {SHA: LANE_PIPELINE, older: LANE_PIPELINE, oldest: PIPELINE},
         )
-        expected = policy.datetime.fromisoformat("2026-10-11T00:00:00Z")
+        expected = datetime.fromisoformat("2026-10-11T00:00:00Z")
         self.assertEqual(policy.enabled_since(REPO, SHA, "pr-merge"), expected)
         self.assertEqual(policy.enabled_since(REPO, SHA), expected)
         with self.assertRaises(policy.PolicyReadError):

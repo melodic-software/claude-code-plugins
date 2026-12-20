@@ -13,6 +13,8 @@ from types import ModuleType
 from typing import Any
 
 import babysit_merge_policy as merge_policy
+import babysit_risk_gate as risk_gate
+from babysit_merge_constants import HeadPusherUnproven
 from babysit_util import json_object
 
 
@@ -30,6 +32,10 @@ class _LaneRiskRequest:
     config: merge_policy.PipelineConfig
     issue: int | None
     humans: Callable[[], frozenset[int]] = frozenset
+    self_logins: frozenset[str] = frozenset()
+    adoption: bool = False
+    body_is_intent: bool = True
+    verified: bool = True
 
 
 def lane_risk_refusal(*args: Any, **kwargs: Any) -> tuple[str, bool, bool] | None:
@@ -40,59 +46,49 @@ def lane_risk_refusal(*args: Any, **kwargs: Any) -> tuple[str, bool, bool] | Non
     req = _LaneRiskRequest(*args, **kwargs)
     ve = _ve()
     mp = ve.merge_policy
-    babysit_merge = importlib.import_module("babysit_merge")
     babysit_whole_review = importlib.import_module("babysit_whole_review")
     diff_risk = importlib.import_module("diff_risk")
+
+    trusted_cache: list[frozenset[int]] = []
+
+    def trusted_humans() -> frozenset[int]:
+        if not trusted_cache:
+            trusted_cache.append(req.humans())
+        return trusted_cache[0]
 
     try:
         identity = req.config.agent_identity
         if not identity:
             return "unreadable: no agent identity", False, False
         permission = mp.permission_reader(req.repo)
-        files, complete = mp.changed_files(req.repo, req.pr)
-        lanes, _ = babysit_merge._lane_evidence(
-            req.repo,
-            req.number,
-            req.pr,
-            identity,
-            frozenset(),
-            permission,
-            [p for f in files for p in (f.path, f.previous_path) if p]
-            if complete
-            else None,
-            req.config.floor,
+        gate_req = risk_gate.RiskGateRequest(
+            repo=req.repo,
+            number=req.number,
+            pr=req.pr,
+            config=req.config,
+            identity=identity,
+            permission=permission,
+            self_logins=req.self_logins,
+            issue=req.issue,
+            adoption=req.adoption,
+            body_is_intent=req.body_is_intent,
+            trusted_humans=trusted_humans,
+            has_reader=req.verified,
+            lane_switches=True,
         )
-        files = mp.with_contents(req.repo, req.pr, files)
-        base = json_object(req.pr.get("base"))
-        private = json_object(base.get("repo")).get("private")
-        risk_input = diff_risk.RiskInput(
-            files=files,
-            files_complete=complete,
-            files_capped=mp.files_capped(req.pr),
-            max_changed_lines=req.config.max_changed_lines,
-            high_paths=req.config.denied_paths,
-            lanes=lanes,
-            public=True if private is False else None,
-            pulumi_dirs=mp.pulumi_dirs_at(req.repo, req.pr),
-            base_sha=base.get("sha"),
-            floor_rows=req.config.floor_paths,
-            high_floor=req.config.high_path_floor,
-            path_holds=req.config.path_holds,
-            max_changed_files=req.config.max_changed_files,
-            lines_optional=True,
+        outcome = risk_gate.evaluate_diff_risk(
+            gate_req,
+            risk_gate.RiskGateDeps(policy=mp, diff_risk_mod=diff_risk),
         )
-        risk = diff_risk.score(risk_input)
-        if any(r.code == diff_risk.COST_CODE for r in risk.reasons):
-            decision = mp.cost_decision(
-                req.repo,
-                req.pr,
-                req.issue,
-                permission=permission,
-                agent_identity=identity,
-            )
-            if decision:
-                risk = diff_risk.score(replace(risk_input, cost_decision=decision))
-    except Exception as exc:
+        risk = outcome.risk
+        lanes = outcome.evidence.lanes
+    except (
+        HeadPusherUnproven,
+        mp.PolicyReadError,
+        RuntimeError,
+        ValueError,
+        OSError,
+    ) as exc:
         return f"unreadable: {type(exc).__name__}: {exc}", False, False
     held = diff_risk.holding(risk)
     paths = [
@@ -107,7 +103,7 @@ def lane_risk_refusal(*args: Any, **kwargs: Any) -> tuple[str, bool, bool] | Non
                 f"repos/{req.repo}/pulls/{req.number}/reviews?per_page=100",
                 f"{req.repo}#{req.number} reviews",
             )
-            trusted = req.humans()
+            trusted = trusted_humans()
             lifted = bool(mp.path_lifters(reviews, trusted, head)) or bool(
                 mp.carried_lifters(
                     req.repo,
@@ -118,7 +114,7 @@ def lane_risk_refusal(*args: Any, **kwargs: Any) -> tuple[str, bool, bool] | Non
                     floor=req.config.floor,
                 )
             )
-        except Exception:
+        except (mp.PolicyReadError, RuntimeError, ValueError, OSError):
             lifted = False
         if lifted:
             held = [r for r in held if r not in paths]

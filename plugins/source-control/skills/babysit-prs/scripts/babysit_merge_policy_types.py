@@ -2,20 +2,17 @@
 
 from __future__ import annotations
 
-import importlib
 import re
-import sys
 from collections.abc import Iterable, Mapping
 from dataclasses import dataclass
 from pathlib import Path
-from types import ModuleType
 from typing import Any
-
-
-def _p() -> ModuleType:
-    return sys.modules.get("babysit_merge_policy") or importlib.import_module(
-        "babysit_merge_policy"
-    )
+from babysit_util import json_object
+import babysit_merge_policy as _policy
+import babysit_merge_policy_config as _config
+import babysit_merge_policy_config_read as _config_read
+import babysit_merge_policy_gh as _gh
+import babysit_merge_policy_models as _models
 
 
 AUTHORITY_UNCONFIGURED = "authority-unconfigured"
@@ -68,9 +65,12 @@ def merge_hold_labels(extra: Iterable[object] = ()) -> tuple[str, ...]:
     `mergeHoldLabels` joins them: the binding adds labels, never removes one.
     A built-in label drops in any case, and so do blank and non-string
     entries, which the binding readers refuse."""
-    known = {label.casefold() for label in _p().MERGE_HOLD_LABELS}
+    known = {label.casefold() for label in _policy.MERGE_HOLD_LABELS}
     listed = (x.strip() for x in extra if isinstance(x, str) and x.strip())
-    return (*_p().MERGE_HOLD_LABELS, *(x for x in listed if x.casefold() not in known))
+    return (
+        *_policy.MERGE_HOLD_LABELS,
+        *(x for x in listed if x.casefold() not in known),
+    )
 
 
 HOLD_SWITCHES = {
@@ -95,7 +95,7 @@ def hold_switch(key: str, value: str | None) -> bool:
     """merge-holds.mjs `switchOn` over its `HOLD_SWITCHES` row: on only when
     `value` reads true, off only when it reads false, else
     `HOLD_SWITCHES[key]`. hold-switches.test.mjs holds both tables equal."""
-    return _p()._YAML_BOOLEANS.get(value or "", _p().HOLD_SWITCHES[key])
+    return _YAML_BOOLEANS.get(value or "", HOLD_SWITCHES[key])
 
 
 MAX_ADOPTION_IDLE_HOURS = 720
@@ -249,28 +249,24 @@ def resolve(repo: str, number: int | None = None) -> UnattendedPolicy:
     either side sets, so the plain path refuses each one's token. Raises
     `PolicyReadError` when a pipeline config cannot be read or parsed."""
     if number is None:
-        _, sha = _p()._default_branch_head(repo)
+        _, sha = _gh._default_branch_head(repo)
     else:
-        sha = str(
-            _p().json_object(_p().pull_request(repo, number).get("base")).get("sha")
-        )
-    config = _p().read_config_at(repo, sha)
+        sha = str(json_object(_gh.pull_request(repo, number).get("base")).get("sha"))
+    config = _config_read.read_config_at(repo, sha)
     if config.error:
-        raise _p().PolicyReadError(f"{_p().CONFIG_PATH} at {sha}: {config.error}")
+        raise PolicyReadError(f"{CONFIG_PATH} at {sha}: {config.error}")
     configs = [config]
     if number is not None:
-        configs.append(_p()._default_branch_config(repo))
+        configs.append(_config._default_branch_config(repo))
     identities: list[str] = []
     for c in configs:
         login = (c.agent_identity or "").strip()
         if login and login.casefold() not in {i.casefold() for i in identities}:
             identities.append(login)
     reason = (
-        _p().NOT_ASSESSED
-        if _p().enabled_authority(config)
-        else _p().AUTHORITY_UNCONFIGURED
+        NOT_ASSESSED if _models.enabled_authority(config) else AUTHORITY_UNCONFIGURED
     )
-    return _p().UnattendedPolicy(
+    return UnattendedPolicy(
         reason,
         identities[0] if identities else None,
         {"agentIdentities": identities} if number is not None else None,

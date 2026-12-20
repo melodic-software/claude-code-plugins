@@ -2,6 +2,8 @@
 """Batched demotion record reads and shared green-main grid tests."""
 
 from __future__ import annotations
+import dataclasses
+from urllib.parse import quote
 
 import contextlib
 import io
@@ -40,6 +42,10 @@ from babysit_merge_policy_fixtures import (  # noqa: E402
     read_demotion,
     user,
 )
+import babysit_merge_policy_demotion as policy_demotion  # noqa: E402
+import babysit_merge_policy_gh as policy_gh  # noqa: E402
+import babysit_merge_policy_history as policy_history  # noqa: E402
+import babysit_util  # noqa: E402
 
 
 class RecordsFake:
@@ -108,10 +114,12 @@ class ReadDemotionBatched(unittest.TestCase):
 
     def read(self, fake: RecordsFake, *, per_issue: bool = False) -> Any:
         with contextlib.ExitStack() as stack:
-            stack.enter_context(mock.patch.object(policy, "gh_capture", fake))
+            stack.enter_context(mock.patch.object(policy_gh, "gh_capture", fake))
             if per_issue:
                 stack.enter_context(
-                    mock.patch.object(policy, "_demotion_records", lambda *a: {})
+                    mock.patch.object(
+                        policy_demotion, "_demotion_records", lambda *a: {}
+                    )
                 )
             return read_demotion()
 
@@ -188,7 +196,7 @@ class ReadDemotionBatched(unittest.TestCase):
                         for n in range(1, 5)
                     }
                 )
-                newest = policy.datetime.fromisoformat(f"2026-10-12T{clear}:00Z")
+                newest = datetime.fromisoformat(f"2026-10-12T{clear}:00Z")
                 self.assertEqual(
                     self.read(fake),
                     policy.Demotion(True, f"#{held} open", records, None, newest),
@@ -204,7 +212,7 @@ class ReadDemotionBatched(unittest.TestCase):
                 "#3 open",
                 (1, 2, 3),
                 None,
-                policy.datetime.fromisoformat("2026-10-12T12:01:00Z"),
+                datetime.fromisoformat("2026-10-12T12:01:00Z"),
             ),
         )
         records[3] |= {"createdAt": "2026-10-12T12:00:30Z"}
@@ -226,13 +234,13 @@ class ReadDemotionBatched(unittest.TestCase):
 
             return judge
 
-        with mock.patch.object(policy, "_record_hold", broken_at(4)):
+        with mock.patch.object(policy_demotion, "_record_hold", broken_at(4)):
             self.assertEqual(
                 self.read(RecordsFake(records)),
                 policy.Demotion(True, "#2 open", (1, 2)),
             )
         with (
-            mock.patch.object(policy, "_record_hold", broken_at(1)),
+            mock.patch.object(policy_demotion, "_record_hold", broken_at(1)),
             self.assertRaises(RuntimeError),
         ):
             self.read(RecordsFake(records))
@@ -250,13 +258,13 @@ class ReadDemotionBatched(unittest.TestCase):
         fake = RecordsFake({1: demotion_record(1, **self.OPEN)})
         result = self.read(fake)
         self.assertEqual(result, policy.Demotion(True, "#1 open", (1,)))
-        enabled = policy.datetime.fromisoformat("2026-10-01T00:00:00Z")
-        with mock.patch.object(policy, "enabled_since", return_value=enabled):
+        enabled = datetime.fromisoformat("2026-10-01T00:00:00Z")
+        with mock.patch.object(policy_history, "enabled_since", return_value=enabled):
             self.assertEqual(policy.merged_since_floor(REPO, "a" * 40, result), enabled)
-        cleared = policy.replace(
-            result, cleared_at=policy.datetime.fromisoformat("2026-10-12T12:03:00Z")
+        cleared = dataclasses.replace(
+            result, cleared_at=datetime.fromisoformat("2026-10-12T12:03:00Z")
         )
-        with mock.patch.object(policy, "enabled_since", return_value=enabled):
+        with mock.patch.object(policy_history, "enabled_since", return_value=enabled):
             self.assertEqual(
                 policy.merged_since_floor(REPO, "a" * 40, cleared), cleared.cleared_at
             )
@@ -307,7 +315,7 @@ class PerRecordGreenMain(policy._GreenMain):
 
     def _window(self, since: str, until: str) -> list[dict[str, Any]]:
         found: list[dict[str, Any]] = []
-        created = policy.quote(f"{since}..{until}", safe=":")
+        created = quote(f"{since}..{until}", safe=":")
         for event in policy.GREEN_EVENTS:
             for page in range(1, policy.GREEN_PAGES + 1):
                 answer = self._read(
@@ -315,10 +323,10 @@ class PerRecordGreenMain(policy._GreenMain):
                         self.owner, self.name, event, created, page
                     )
                 )
-                runs = policy.json_array(
-                    policy.json_object(answer).get("workflow_runs")
+                runs = babysit_util.json_array(
+                    babysit_util.json_object(answer).get("workflow_runs")
                 )
-                found += map(policy.json_object, runs)
+                found += map(babysit_util.json_object, runs)
                 if len(runs) < 100:
                     break
             else:
@@ -366,14 +374,14 @@ class SharedGreenGrid(unittest.TestCase):
         }
         green = green_class("owner", "repo")
         green.local = False
-        with mock.patch.object(policy, "gh_capture", api):
+        with mock.patch.object(policy_gh, "gh_capture", api):
             try:
                 return policy._recovered_at(issue, lambda _: False, green, NOW)
             except policy.PolicyReadError as exc:
                 return exc
 
     def test_each_recovery_matches_the_per_record_listing(self) -> None:
-        at = policy.datetime.fromisoformat
+        at = datetime.fromisoformat
         cases = {
             "none": ([], None),
             "only before the record": ([grid_run("2026-10-13T00:00:00Z")], None),
@@ -434,7 +442,7 @@ class SharedGreenGrid(unittest.TestCase):
         for green_class in (PerRecordGreenMain, policy._GreenMain):
             self.assertEqual(
                 self.recovered(green_class, runs[:-1]),
-                policy.datetime.fromisoformat("2026-10-14T03:30:00Z"),
+                datetime.fromisoformat("2026-10-14T03:30:00Z"),
             )
 
     def test_a_cell_past_its_page_bound_raises_only_after_the_record(self) -> None:
@@ -449,7 +457,7 @@ class SharedGreenGrid(unittest.TestCase):
         for green_class in (PerRecordGreenMain, policy._GreenMain):
             self.assertEqual(
                 self.recovered(green_class, before),
-                policy.datetime.fromisoformat("2026-10-14T05:00:00Z"),
+                datetime.fromisoformat("2026-10-14T05:00:00Z"),
             )
         after = [
             grid_run("2026-10-14T05:00:00Z"),
@@ -457,7 +465,7 @@ class SharedGreenGrid(unittest.TestCase):
         ]
         self.assertEqual(
             self.recovered(PerRecordGreenMain, after),
-            policy.datetime.fromisoformat("2026-10-14T05:00:00Z"),
+            datetime.fromisoformat("2026-10-14T05:00:00Z"),
         )
         got = self.recovered(policy._GreenMain, after)
         self.assertIsInstance(got, policy.PolicyReadError)
@@ -474,7 +482,7 @@ class SharedGreenGrid(unittest.TestCase):
         ]
         self.assertEqual(
             self.recovered(policy._GreenMain, runs),
-            policy.datetime.fromisoformat("2026-10-14T05:00:00Z"),
+            datetime.fromisoformat("2026-10-14T05:00:00Z"),
         )
 
     def read(self, records: dict[int, str], runs: list[dict[str, Any]]) -> Any:
@@ -493,7 +501,7 @@ class SharedGreenGrid(unittest.TestCase):
         def gh(args: list[str], **kwargs: Any) -> subprocess.CompletedProcess[str]:
             return fake(args, **kwargs) if args[:2] == ["api", "graphql"] else api(args)
 
-        with mock.patch.object(policy, "gh_capture", gh):
+        with mock.patch.object(policy_gh, "gh_capture", gh):
             return read_demotion(), api.listings
 
     def test_records_filed_close_together_read_each_page_once(self) -> None:
@@ -505,7 +513,7 @@ class SharedGreenGrid(unittest.TestCase):
         result, listings = self.read(records, [grid_run("2026-10-20T00:00:00Z")])
         self.assertFalse(result.active, result.reason)
         self.assertEqual(
-            result.cleared_at, policy.datetime.fromisoformat("2026-10-20T00:00:00Z")
+            result.cleared_at, datetime.fromisoformat("2026-10-20T00:00:00Z")
         )
         cells = (
             f"created={GRID_RECORD}..2026-10-19T10:00:00Z",
@@ -529,7 +537,7 @@ class SharedGreenGrid(unittest.TestCase):
             {1: GRID_RECORD}, [grid_run("2026-10-14T05:00:00Z")]
         )
         self.assertEqual(
-            result.cleared_at, policy.datetime.fromisoformat("2026-10-14T05:00:00Z")
+            result.cleared_at, datetime.fromisoformat("2026-10-14T05:00:00Z")
         )
         cells = (
             f"created={GRID_RECORD}..2026-10-19T10:00:00Z",
@@ -551,10 +559,10 @@ class SharedGreenGrid(unittest.TestCase):
         """An earlier record's later span can list a cell from inside it
         before a record filed earlier in that cell is read: that record still
         sees the green between its filing and the first listing's start."""
-        at = policy.datetime.fromisoformat
+        at = datetime.fromisoformat
         runs = [grid_run("2026-10-13T00:00:00Z"), grid_run("2026-10-14T00:00:00Z")]
         green = policy._GreenMain("owner", "repo")
-        with mock.patch.object(policy, "gh_capture", GreenRunsApi(runs)):
+        with mock.patch.object(policy_gh, "gh_capture", GreenRunsApi(runs)):
             later = next(green.listed(at("2026-10-13T12:00:00Z"), NOW))
             earlier = next(green.listed(at("2026-10-12T12:00:00Z"), NOW))
         self.assertEqual(

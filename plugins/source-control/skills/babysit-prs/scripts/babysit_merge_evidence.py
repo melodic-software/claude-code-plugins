@@ -39,7 +39,7 @@ class _LaneEvidenceRequest:
     floor: diff_risk.Floor
 
 
-def _lane_evidence(
+def lane_evidence(
     *args: Any, **kwargs: Any
 ) -> tuple[tuple[LaneEvidence, ...], list[dict[str, Any]]]:
     """Each lane's evidence for the pull request's head, and its comments.
@@ -173,6 +173,9 @@ def _lane_evidence(
     return lanes, comments
 
 
+_lane_evidence = lane_evidence
+
+
 def _retargeted_at(timeline: Sequence[Mapping[str, Any]]) -> str | None:
     """The `created_at` of the newest `base_ref_changed` event, or None when
     the pull request was never retargeted. An event without a readable time
@@ -290,4 +293,5 @@ __all__ = [
     "_lane_evidence",
     "_main_reviews",
     "_retargeted_at",
+    "lane_evidence",
 ]

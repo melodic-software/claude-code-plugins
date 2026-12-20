@@ -22,68 +22,7 @@ non-human for opt-in, trust-hold removals and demotion clears.
 
 from __future__ import annotations
 
-import base64
-import binascii
-import contextlib
-import hashlib
-import json
-import ntpath
-import os
-import posixpath
-import re
-import subprocess
-import sys
-import tempfile
-import time
-import urllib.parse
-from collections import Counter
-from collections.abc import Callable, Collection, Iterable, Iterator, Mapping, Sequence
-from dataclasses import asdict, dataclass, field, fields, replace
-from datetime import UTC, datetime, timedelta
-from functools import partial
-from pathlib import Path
-from typing import Any
-from urllib.parse import quote
-
-import babysit_classify
-import babysit_dependabot as dependabot
-import babysit_gh
-import babysit_merge_policy_adoption as _adoption
-import babysit_merge_policy_assess as _assess
-import babysit_merge_policy_carry as _carry
-import babysit_merge_policy_config as _config
-import babysit_merge_policy_config_read as _config_read
-import babysit_merge_policy_controls as _controls
-import babysit_merge_policy_cost as _cost
-import babysit_merge_policy_demotion as _demotion
-import babysit_merge_policy_dependabot as _dependabot
-import babysit_merge_policy_dependabot_files as _dependabot_files
-import babysit_merge_policy_diff as _diff
-import babysit_merge_policy_eligibility as _eligibility
-import babysit_merge_policy_files as _files
-import babysit_merge_policy_gh as _gh
-import babysit_merge_policy_green_main as _green_main
-import babysit_merge_policy_history as _history
-import babysit_merge_policy_issue_status as _issue_status
-import babysit_merge_policy_lane as _lane
-import babysit_merge_policy_lift as _lift_mod
-import babysit_merge_policy_lifters as _lifters
-import babysit_merge_policy_models as _models
-import babysit_merge_policy_notices as _notices
-import babysit_merge_policy_queue as _queue
-import babysit_merge_policy_room as _room
-import babysit_merge_policy_shared as _shared
-import babysit_merge_policy_standards as _standards
-import babysit_merge_policy_types as _types
-import babysit_merge_policy_vouch as _vouch
-import babysit_merge_policy_yaml as _yaml
-import babysit_merge_settings as merge_settings
-import babysit_repo_config as repo_config
-import babysit_run_cache as run_cache
-import babysit_tracker_binding as tracker_binding
-import babysit_util
-import babysit_whole_review as whole_review
-import diff_risk
+from datetime import timedelta
 
 # BEGIN merge-hold-labels MERGE_HOLD_LABELS: https://github.com/melodic-software/claude-code-plugins/blob/main/lib/merge-hold-labels.json
 MERGE_HOLD_LABELS = (
@@ -176,70 +115,42 @@ CARRY_REFUSES: tuple[str, ...] = (
 # END carry-refuses CARRY_REFUSES: https://github.com/melodic-software/claude-code-plugins/blob/main/scripts/sync-hold-floor.py
 
 
-_EXTERNAL_MODULES = (
-    Any,
-    Callable,
-    Collection,
-    Counter,
-    Iterable,
-    Iterator,
-    Mapping,
-    Path,
-    Sequence,
-    UTC,
-    asdict,
-    base64,
-    binascii,
-    contextlib,
-    dataclass,
-    datetime,
-    dependabot,
-    field,
-    fields,
-    hashlib,
-    json,
-    merge_settings,
-    ntpath,
-    os,
-    partial,
-    posixpath,
-    quote,
-    re,
-    replace,
-    repo_config,
-    run_cache,
-    subprocess,
-    sys,
-    tempfile,
-    time,
-    tracker_binding,
-    urllib,
-    whole_review,
-)
-
-_REEXPORT_MAP = (
-    (
-        babysit_classify,
-        "actor_kind has_blocking_severity has_blocking_text is_dependency_author",
-    ),
-    (
-        babysit_gh,
-        "flatten_paginated_items gh_api_with_headers gh_capture gh_http_status "
-        "gh_timeout_seconds is_owner_repo_pair pull_request_commits_once "
-        "record_pull_request_total single_attempt",
-    ),
-    (
-        babysit_util,
-        "is_json_array is_json_object json_array json_object parse_timestamp "
-        "run_command",
-    ),
-    (
-        diff_risk,
-        "FLOOR_ROW_CLASSES MEDIA_SUFFIXES ChangedFile Floor FloorRowError "
-        "FloorRows floor_for floor_rows glob_match is_manifest_path "
-        "is_trusted_actors_path is_workflow_path",
-    ),
-)
+import babysit_dependabot as dependabot  # noqa: E402, F401
+import babysit_merge_policy_adoption as _adoption  # noqa: E402
+import babysit_merge_policy_assess as _assess  # noqa: E402
+import babysit_merge_policy_carry as _carry  # noqa: E402
+import babysit_merge_policy_config as _config  # noqa: E402
+import babysit_merge_policy_config_read as _config_read  # noqa: E402
+import babysit_merge_policy_controls as _controls  # noqa: E402
+import babysit_merge_policy_cost as _cost  # noqa: E402
+import babysit_merge_policy_demotion as _demotion  # noqa: E402
+import babysit_merge_policy_dependabot as _dependabot  # noqa: E402
+import babysit_merge_policy_dependabot_files as _dependabot_files  # noqa: E402
+import babysit_merge_policy_diff as _diff  # noqa: E402
+import babysit_merge_policy_eligibility as _eligibility  # noqa: E402
+import babysit_merge_policy_files as _files  # noqa: E402
+import babysit_merge_policy_gh as _gh  # noqa: E402
+import babysit_merge_policy_green_main as _green_main  # noqa: E402
+import babysit_merge_policy_history as _history  # noqa: E402
+import babysit_merge_policy_issue_status as _issue_status  # noqa: E402
+import babysit_merge_policy_lane as _lane  # noqa: E402
+import babysit_merge_policy_lift as _lift_mod  # noqa: E402
+import babysit_merge_policy_lifters as _lifters  # noqa: E402
+import babysit_merge_policy_models as _models  # noqa: E402
+import babysit_merge_policy_notices as _notices  # noqa: E402
+import babysit_merge_policy_queue as _queue  # noqa: E402
+import babysit_merge_policy_room as _room  # noqa: E402
+import babysit_merge_policy_shared as _shared  # noqa: E402
+import babysit_merge_policy_standards as _standards  # noqa: E402
+import babysit_merge_policy_types as _types  # noqa: E402
+import babysit_merge_policy_vouch as _vouch  # noqa: E402
+import babysit_merge_policy_yaml as _yaml  # noqa: E402
+import babysit_merge_settings as merge_settings  # noqa: E402, F401
+import babysit_repo_config as repo_config  # noqa: E402, F401
+import babysit_run_cache as run_cache  # noqa: E402, F401
+import babysit_tracker_binding as tracker_binding  # noqa: E402, F401
+import babysit_whole_review as whole_review  # noqa: E402, F401
+from diff_risk import ChangedFile, floor_for  # noqa: E402, F401
 
 _SLICES = (
     _types,
@@ -272,10 +183,6 @@ _SLICES = (
     _assess,
     _room,
 )
-
-for _mod, _names in _REEXPORT_MAP:
-    for _name in _names.split():
-        globals()[_name] = getattr(_mod, _name)
 
 for _slice in _SLICES:
     for _name in _slice.__all__:

@@ -2,29 +2,24 @@
 
 from __future__ import annotations
 
-import importlib
 import re
-import sys
 from collections.abc import Callable, Collection, Iterable
 from dataclasses import dataclass, replace
 from datetime import datetime
-from types import ModuleType
 from typing import Any
 
 from babysit_merge_policy_models import IssueStatusConfig, PipelineConfig
-
-
-def _p() -> ModuleType:
-    return sys.modules.get("babysit_merge_policy") or importlib.import_module(
-        "babysit_merge_policy"
-    )
+from babysit_util import is_json_array, is_json_object, json_array, json_object
+import babysit_merge_policy_config as _config
+import babysit_merge_policy_gh as _gh
+import babysit_merge_policy_models as _models
+import babysit_merge_policy_standards as _standards
+import babysit_merge_policy_types as _types
 
 
 def _label_names(node: dict[str, Any]) -> list[str] | None:
-    labels = _p().json_object(node.get("labels"))
-    names = [
-        _p().json_object(n).get("name") for n in _p().json_array(labels.get("nodes"))
-    ]
+    labels = json_object(node.get("labels"))
+    names = [json_object(n).get("name") for n in json_array(labels.get("nodes"))]
     if labels.get("totalCount") != len(names) or not all(
         isinstance(n, str) for n in names
     ):
@@ -52,14 +47,14 @@ def _label_provenance(*args: Any, **kwargs: Any) -> str | None:
     req = _LabelProvenanceRequest(*args, **kwargs)
     events = [
         e
-        for e in _p()._timeline(req.owner, req.name, req.number, req.timelines)
+        for e in _timeline(req.owner, req.name, req.number, req.timelines)
         if e.get("event") == "labeled"
-        and _p().json_object(e.get("label")).get("name") == req.label
+        and json_object(e.get("label")).get("name") == req.label
     ]
     if not events:
         return "no-labeled-event"
-    latest = max(events, key=lambda e: _p()._time(e.get("created_at")))
-    actor = _p()._rest_actor(latest.get("actor"))
+    latest = max(events, key=lambda e: _gh._time(e.get("created_at")))
+    actor = _gh._rest_actor(latest.get("actor"))
     labeler = (
         "labeler-not-human"
         if not req.human(actor)
@@ -69,12 +64,10 @@ def _label_provenance(*args: Any, **kwargs: Any) -> str | None:
     )
     if labeler and (
         not (actor and actor.get("login"))
-        or _p()._vouch_bot_hold(req.owner, req.name, req.number, labeler)
+        or _config._vouch_bot_hold(req.owner, req.name, req.number, labeler)
     ):
         return labeler
-    if req.edited_at and _p()._time(req.edited_at) > _p()._time(
-        latest.get("created_at")
-    ):
+    if req.edited_at and _gh._time(req.edited_at) > _gh._time(latest.get("created_at")):
         return "body-edited-after-label"
     return None
 
@@ -83,7 +76,7 @@ def _timeline(
     owner: str, name: str, number: int, timelines: dict[int, list[dict[str, Any]]]
 ) -> list[dict[str, Any]]:
     if number not in timelines:
-        timelines[number] = _p()._paginated(
+        timelines[number] = _gh._paginated(
             f"repos/{owner}/{name}/issues/{number}/timeline?per_page=100",
             f"#{number} timeline",
         )
@@ -98,7 +91,7 @@ def _untrusted(label: Any) -> bool:
     ASCII case, so a variant spelling of the untrusted-provenance label
     (another separator, a dash variant, no prefix) still holds. ASCII-only,
     as the merge queue's jq `ascii_downcase` matches it, so the two agree."""
-    return _p().UNTRUSTED.search(str(label or "")) is not None
+    return UNTRUSTED.search(str(label or "")) is not None
 
 
 def _untrusted_removed_by_non_human(
@@ -112,12 +105,12 @@ def _untrusted_removed_by_non_human(
     through an App: an agent cannot lift the trust hold."""
     return any(
         e.get("event") == "unlabeled"
-        and _p()._untrusted(_p().json_object(e.get("label")).get("name"))
+        and _untrusted(json_object(e.get("label")).get("name"))
         and (
-            not human(_p()._rest_actor(e.get("actor")))
+            not human(_gh._rest_actor(e.get("actor")))
             or e.get("performed_via_github_app") is not None
         )
-        for e in _p()._timeline(owner, name, number, timelines)
+        for e in _timeline(owner, name, number, timelines)
     )
 
 
@@ -133,14 +126,12 @@ def trust_refusal(
     untrusted work (`_untrusted`), or one ever removed by a non-human
     (`_untrusted_removed_by_non_human`). A failed timeline read raises
     `PolicyReadError`."""
-    labels = _p()._label_names(issue)
+    labels = _label_names(issue)
     if labels is None:
         return "issue-labels-unreadable"
-    if any(_p()._untrusted(label) for label in labels):
+    if any(_untrusted(label) for label in labels):
         return "untrusted-provenance"
-    if _p()._untrusted_removed_by_non_human(
-        owner, name, issue["number"], human, timelines
-    ):
+    if _untrusted_removed_by_non_human(owner, name, issue["number"], human, timelines):
         return "untrusted-provenance-removed-by-non-human"
     return None
 
@@ -174,7 +165,7 @@ def issue_hold_labels(
     `issue_hold_refusal` refuses empty holds."""
     if not roles or binding_labels is None:
         return ()
-    seam = tuple(binding_labels) or _p().SEAM_HOLD_LABELS
+    seam = tuple(binding_labels) or _models.SEAM_HOLD_LABELS
     return hold_role_names(config.issue_holds, roles, seam)
 
 
@@ -194,7 +185,7 @@ def with_hold_roles(
     matches its hold state exactly."""
     if status is None or not roles:
         return status
-    seam = tuple(binding_states) or (*_p().HOLD_STATES, *roles)
+    seam = tuple(binding_states) or (*_models.HOLD_STATES, *roles)
     holds = tuple(dict.fromkeys(n for n in (*status.hold_states, *seam) if n))
     mapped = {n.casefold() for _, group in status.labels for n in group}
     unset = tuple(n for n in unset_holds if n.casefold() not in mapped)
@@ -215,7 +206,7 @@ def seam_unset_holds(
     if not roles or binding_labels is None:
         return ()
     always = {n.casefold() for n in (*config.issue_holds, *roles)}
-    seam = tuple(binding_labels) or _p().SEAM_HOLD_LABELS
+    seam = tuple(binding_labels) or _models.SEAM_HOLD_LABELS
     return tuple(n for n in hold_role_names(seam) if n.casefold() not in always)
 
 
@@ -242,15 +233,15 @@ def issue_hold_refusal(
     if hold_states is None:
         hold_states = (
             status.config.hold_states
-            if isinstance(status, _p().IssueStatusReader)
-            else _p().HOLD_STATES
+            if isinstance(status, IssueStatusReader)
+            else _models.HOLD_STATES
         )
     if not holds:
         return "closing-issue-holds-unresolved"
-    if isinstance(status, _p().IssueStatusReader):
+    if isinstance(status, IssueStatusReader):
         mapped = status.config.unset_only_labels
     folded = {n.casefold() for n in mapped}
-    labels = _p()._label_names(issue)
+    labels = _label_names(issue)
     if labels is None:
         return "issue-labels-unreadable"
     names = {label.casefold() for label in labels}
@@ -266,7 +257,7 @@ def issue_hold_refusal(
         return refusal
     try:
         state = status(issue["number"])
-    except _p().PolicyReadError:
+    except _types.PolicyReadError:
         return "closing-issue-status-unreadable"
     if state is None:
         return held_by(holds)
@@ -308,14 +299,14 @@ def status_bot_setters(
     actors = tuple(actors)
     if explicit is not None:
         bots = {(i, login) for i, login, kind in actors if kind == "bot"}
-        return tuple(e for e in explicit if e == _p().ACTIONS_BOT or e in bots)
-    return (_p().ACTIONS_BOT,) + tuple(
+        return tuple(e for e in explicit if e == _models.ACTIONS_BOT or e in bots)
+    return (_models.ACTIONS_BOT,) + tuple(
         (i, login)
         for i, login, kind in actors
         if kind == "bot"
         and isinstance(login, str)
         and login.startswith("melodic-")
-        and login != _p().STATUS_LANES_APP
+        and login != _models.STATUS_LANES_APP
     )
 
 
@@ -334,45 +325,43 @@ def issue_status(
     page of field values, or a full event window with a value and no counted
     event."""
     if config.error:
-        raise _p().PolicyReadError(config.error)
-    owner, name = _p()._split_repo(repo)
-    data = _p()._graphql(
-        _p().ISSUE_STATUS_QUERY, f"#{number} Work status", o=owner, r=name, n=number
+        raise _types.PolicyReadError(config.error)
+    owner, name = _gh._split_repo(repo)
+    data = _gh._graphql(
+        ISSUE_STATUS_QUERY, f"#{number} Work status", o=owner, r=name, n=number
     )
-    issue = _p().json_object(data.get("repository")).get("issue")
-    if not _p().is_json_object(issue):
-        raise _p().PolicyReadError(f"#{number} Work status: the answer names no issue")
-    values = _p().json_object(issue.get("issueFieldValues")).get("nodes")
-    events = _p().json_object(issue.get("timelineItems")).get("nodes")
-    if not _p().is_json_array(values) or not _p().is_json_array(events):
-        raise _p().PolicyReadError(f"#{number} Work status: the answer holds no list")
-    if len(values) >= _p().FIELD_VALUE_PAGE:
-        raise _p().PolicyReadError(
+    issue = json_object(data.get("repository")).get("issue")
+    if not is_json_object(issue):
+        raise _types.PolicyReadError(
+            f"#{number} Work status: the answer names no issue"
+        )
+    values = json_object(issue.get("issueFieldValues")).get("nodes")
+    events = json_object(issue.get("timelineItems")).get("nodes")
+    if not is_json_array(values) or not is_json_array(events):
+        raise _types.PolicyReadError(f"#{number} Work status: the answer holds no list")
+    if len(values) >= FIELD_VALUE_PAGE:
+        raise _types.PolicyReadError(
             f"#{number} Work status: {len(values)} field values fill the page"
         )
     field_id = str(config.field_id)
 
     def ours(node: Any, key: str) -> bool:
-        return (
-            _p().json_object(_p().json_object(node).get(key)).get("fullDatabaseId")
-            == field_id
-        )
+        return json_object(json_object(node).get(key)).get("fullDatabaseId") == field_id
 
-    value = next(
-        (_p().json_object(v).get("name") for v in values if ours(v, "field")), None
-    )
+    value = next((json_object(v).get("name") for v in values if ours(v, "field")), None)
     ours_newest_first = [
-        _p().json_object(e) for e in reversed(events) if ours(e, "issueField")
+        json_object(e) for e in reversed(events) if ours(e, "issueField")
     ]
-    actors = _p().trusted_listing(repo, ref) if ours_newest_first else ()
+    actors = _standards.trusted_listing(repo, ref) if ours_newest_first else ()
     people = {
         i
         for i, login, kind in actors
-        if kind == "human" or (_p().LANES_APP_LOGIN and login == _p().LANES_APP_LOGIN)
+        if kind == "human"
+        or (_models.LANES_APP_LOGIN and login == _models.LANES_APP_LOGIN)
     }
-    bots = {i for i, _ in _p().status_bot_setters(actors, config.bot_setters)}
+    bots = {i for i, _ in status_bot_setters(actors, config.bot_setters)}
     for event in ours_newest_first:
-        setter = _p().json_object(event.get("actor")).get("databaseId")
+        setter = json_object(event.get("actor")).get("databaseId")
         kind = event.get("__typename")
         state = (
             None
@@ -384,13 +373,13 @@ def issue_status(
         ):
             continue
         if state is not None and state not in config.order:
-            raise _p().PolicyReadError(
-                f"#{number} Work status holds {state!r}, which {_p().ISSUE_STATUS_KEY} does not map"
+            raise _types.PolicyReadError(
+                f"#{number} Work status holds {state!r}, which {_models.ISSUE_STATUS_KEY} does not map"
             )
         return state
-    if value is not None and len(events) >= _p().FIELD_EVENT_WINDOW:
-        raise _p().PolicyReadError(
-            f"#{number} Work status: no counted setter in its newest {_p().FIELD_EVENT_WINDOW} field events"
+    if value is not None and len(events) >= FIELD_EVENT_WINDOW:
+        raise _types.PolicyReadError(
+            f"#{number} Work status: no counted setter in its newest {FIELD_EVENT_WINDOW} field events"
         )
     return None
 
@@ -423,7 +412,7 @@ def issue_status_write(repo: str, issue: int, field_id: int, state: str) -> list
         "POST",
         f"repos/{repo}/issues/{issue}/issue-field-values",
         "-H",
-        f"X-GitHub-Api-Version: {_p().FIELD_API_VERSION}",
+        f"X-GitHub-Api-Version: {FIELD_API_VERSION}",
         "-F",
         f"issue_field_values[][field_id]={field_id}",
         "-f",
@@ -441,7 +430,7 @@ def issue_status_clear(repo: str, issue: int, field_id: int) -> list[str]:
         "DELETE",
         f"repos/{repo}/issues/{issue}/issue-field-values/{field_id}",
         "-H",
-        f"X-GitHub-Api-Version: {_p().FIELD_API_VERSION}",
+        f"X-GitHub-Api-Version: {FIELD_API_VERSION}",
     ]
 
 
@@ -462,43 +451,39 @@ def issue_status_set_since(*args: Any, **kwargs: Any) -> bool:
     read, or a full event window with no such set, which may have pushed it
     out."""
     req = _IssueStatusSetSinceRequest(*args, **kwargs)
-    owner, name = _p()._split_repo(req.repo)
-    data = _p()._graphql(
-        _p().ISSUE_STATUS_QUERY,
+    owner, name = _gh._split_repo(req.repo)
+    data = _gh._graphql(
+        ISSUE_STATUS_QUERY,
         f"#{req.number} Work status",
         o=owner,
         r=name,
         n=req.number,
     )
-    events = (
-        _p()
-        .json_object(
-            _p()
-            .json_object(_p().json_object(data.get("repository")).get("issue"))
-            .get("timelineItems")
+    events = json_object(
+        json_object(json_object(data.get("repository")).get("issue")).get(
+            "timelineItems"
         )
-        .get("nodes")
-    )
-    if not _p().is_json_array(events):
-        raise _p().PolicyReadError(
+    ).get("nodes")
+    if not is_json_array(events):
+        raise _types.PolicyReadError(
             f"#{req.number} Work status: the answer holds no list"
         )
-    for event in map(_p().json_object, events):
+    for event in map(json_object, events):
         kind = event.get("__typename")
         if (
             kind in ("IssueFieldAddedEvent", "IssueFieldChangedEvent")
-            and _p().json_object(event.get("issueField")).get("fullDatabaseId")
+            and json_object(event.get("issueField")).get("fullDatabaseId")
             == str(req.config.field_id)
             and event.get("newValue" if kind == "IssueFieldChangedEvent" else "value")
             == req.state
-            and _p()._login_key(_p().json_object(event.get("actor")).get("login"))
-            == _p()._login_key(req.login)
-            and _p()._time(event.get("createdAt")) >= req.since
+            and _gh._login_key(json_object(event.get("actor")).get("login"))
+            == _gh._login_key(req.login)
+            and _gh._time(event.get("createdAt")) >= req.since
         ):
             return True
-    if len(events) >= _p().FIELD_EVENT_WINDOW:
-        raise _p().PolicyReadError(
-            f"#{req.number} Work status: no {req.state} set in its newest {_p().FIELD_EVENT_WINDOW} field events"
+    if len(events) >= FIELD_EVENT_WINDOW:
+        raise _types.PolicyReadError(
+            f"#{req.number} Work status: no {req.state} set in its newest {FIELD_EVENT_WINDOW} field events"
         )
     return False
 
@@ -514,8 +499,8 @@ class IssueStatusReader:
     branch: str | None = None
 
     def __call__(self, number: int) -> str | None:
-        head = _p()._default_branch_config(self.repo, self.branch).base_sha
-        return _p().issue_status(self.repo, head, number, self.config)
+        head = _config._default_branch_config(self.repo, self.branch).base_sha
+        return issue_status(self.repo, head, number, self.config)
 
 
 def issue_status_reader(
@@ -525,7 +510,7 @@ def issue_status_reader(
     `issue_status`), the trusted list read at the default branch head
     (`branch` when already read); None when `status` is None, which reads no
     field."""
-    return None if status is None else _p().IssueStatusReader(repo, status, branch)
+    return None if status is None else IssueStatusReader(repo, status, branch)
 
 
 __all__ = (

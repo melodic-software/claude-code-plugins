@@ -14,10 +14,10 @@ GraphQL answers follow the field-event shapes the work-items get-statuses.sh
 adapter reads."""
 
 from __future__ import annotations
+import dataclasses
 
 import base64
 import contextlib
-import dataclasses
 import io
 import json
 import os
@@ -80,6 +80,10 @@ from test_babysit_postmerge import (  # noqa: E402
 )
 from test_babysit_postmerge import REPO as PM_REPO  # noqa: E402
 from tests.node_gate import needs_node  # noqa: E402
+import babysit_merge_policy_gh as policy_gh  # noqa: E402
+import babysit_merge_policy_config as policy_config  # noqa: E402
+import babysit_merge_policy_issue_status as policy_issue_status  # noqa: E402
+import babysit_merge_policy_lane as policy_lane  # noqa: E402
 
 ROOT = pathlib.Path(__file__).resolve().parents[6]
 LIVE = (ROOT / "docs/conventions/pr-pipeline.yaml").read_text(encoding="utf-8")
@@ -600,11 +604,13 @@ class TheConfigBlock(unittest.TestCase):
             with (
                 self.subTest(state),
                 mock.patch.object(
-                    policy,
+                    policy_config,
                     "_default_branch_config",
                     return_value=mock.Mock(base_sha=MAIN),
                 ),
-                mock.patch.object(policy, "issue_status", return_value=state),
+                mock.patch.object(
+                    policy_issue_status, "issue_status", return_value=state
+                ),
             ):
                 self.assertEqual(
                     policy.issue_hold_refusal(issue, ISSUE_HOLDS, reader), want
@@ -650,7 +656,9 @@ class TheLaneGate(StatusCase):
     def setUp(self) -> None:
         super().setUp()
         main = policy.PipelineConfig(MAIN, "C2", "pr-merge", IDENTITY, None, (), None)
-        patcher = mock.patch.object(policy, "_default_branch_config", return_value=main)
+        patcher = mock.patch.object(
+            policy_config, "_default_branch_config", return_value=main
+        )
         patcher.start()
         self.addCleanup(patcher.stop)
         self.gh.rest[f"repos/{REPO}"] = {"default_branch": "main"}
@@ -804,10 +812,10 @@ class TheCappedClose(unittest.TestCase):
             mock.patch.object(ve.postmerge, "_paginated", side_effect=world.paginated),
             mock.patch.object(ve.postmerge, "gh_capture", side_effect=world.gh),
             mock.patch.object(
-                ve.merge_policy, "_default_branch_config", return_value=main
+                policy_config, "_default_branch_config", return_value=main
             ),
-            mock.patch.object(ve.merge_policy, "issue_status", side_effect=read),
-            mock.patch.object(ve.merge_policy, "_graphql", return_value=events),
+            mock.patch.object(policy_issue_status, "issue_status", side_effect=read),
+            mock.patch.object(policy_gh, "_graphql", return_value=events),
         ):
             return ve.capped_close(
                 reader,
@@ -1160,7 +1168,7 @@ class TheDemotionRecord(CheckCase):
     def setUp(self) -> None:
         super().setUp()
         self.gh = StatusGh()
-        for module in (pm, pm.policy):
+        for module in (pm, policy_gh):
             patcher = mock.patch.object(module, "gh_capture", self.gh)
             patcher.start()
             self.addCleanup(patcher.stop)
@@ -1342,12 +1350,12 @@ class TheBlockReachesEveryRead(unttd.Unattended):
         self.lane_eligible = None
         with (
             mock.patch.object(
-                policy,
+                policy_issue_status,
                 "issue_status_reader",
                 side_effect=lambda *a: made.append(a) or reader,
             ),
             mock.patch.object(
-                policy,
+                policy_lane,
                 "lane_eligibility",
                 side_effect=lambda *a, **k: (
                     seen.append(k) or policy.Eligibility(True, None, "C2", 41)
@@ -1378,7 +1386,7 @@ class TheBlockReachesEveryRead(unttd.Unattended):
                     unttd.merge.postmerge, "_hold_states", return_value=states
                 ),
                 mock.patch.object(
-                    policy,
+                    policy_issue_status,
                     "issue_status_reader",
                     side_effect=reader,
                 ),
@@ -1410,7 +1418,9 @@ class TheBlockReachesEveryRead(unttd.Unattended):
             mock.patch.object(
                 unttd.merge.postmerge, "_hold_labels", return_value=("on hold",)
             ),
-            mock.patch.object(policy, "issue_status_reader", side_effect=reader),
+            mock.patch.object(
+                policy_issue_status, "issue_status_reader", side_effect=reader
+            ),
         ):
             self.run_main(
                 "--authority", "pr-merge", "--lane-kill-switch", "proceed",

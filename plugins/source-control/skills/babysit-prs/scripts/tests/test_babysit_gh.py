@@ -7,6 +7,7 @@ import sys
 import unittest
 from datetime import UTC, datetime, timedelta
 from typing import Any
+from urllib.parse import quote
 from unittest import mock
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent.parent))
@@ -14,6 +15,10 @@ sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent.parent))
 import babysit_checks as checks
 import babysit_gh as gh
 import babysit_util as util
+import babysit_gh_pr_view as gh_pr_view  # noqa: E402
+import babysit_gh_pulls as gh_pulls  # noqa: E402
+import babysit_gh_seam as gh_seam  # noqa: E402
+import babysit_gh_transport as gh_transport  # noqa: E402
 
 
 class GhCaptureTests(unittest.TestCase):
@@ -30,7 +35,7 @@ class GhCaptureTests(unittest.TestCase):
             mock.patch.object(util.shutil, "which", return_value="/bin/gh"),
             mock.patch.object(util.subprocess, "run", return_value=failed) as run,
             mock.patch.dict("os.environ", {"INHERITED": "1"}, clear=True),
-            mock.patch.object(gh, "_seam_argv", return_value=None),
+            mock.patch.object(gh_seam, "_seam_argv", return_value=None),
         ):
             proc = gh.gh_capture(["api", "user"], **kwargs)
         return proc, run.call_args.kwargs
@@ -101,22 +106,22 @@ class ParseRepoTests(unittest.TestCase):
 
 class ResolveAuthorTests(unittest.TestCase):
     def test_none_passes_through_without_gh(self) -> None:
-        with mock.patch.object(gh, "run_gh") as run_gh:
+        with mock.patch.object(gh_transport, "run_gh") as run_gh:
             self.assertIsNone(gh.resolve_author(None))
             run_gh.assert_not_called()
 
     def test_literal_login_is_not_resolved(self) -> None:
-        with mock.patch.object(gh, "run_gh") as run_gh:
+        with mock.patch.object(gh_transport, "run_gh") as run_gh:
             self.assertEqual(gh.resolve_author("someone"), "someone")
             run_gh.assert_not_called()
 
     def test_me_resolves_to_the_authenticated_login(self) -> None:
-        with mock.patch.object(gh, "run_gh", return_value="octocat\n"):
+        with mock.patch.object(gh_transport, "run_gh", return_value="octocat\n"):
             self.assertEqual(gh.resolve_author("@me"), "octocat")
 
     def test_me_with_empty_login_fails_closed(self) -> None:
         with (
-            mock.patch.object(gh, "run_gh", return_value="\n"),
+            mock.patch.object(gh_transport, "run_gh", return_value="\n"),
             self.assertRaises(RuntimeError),
         ):
             gh.resolve_author("@me")
@@ -129,7 +134,7 @@ class ResolveAuthorsTests(unittest.TestCase):
         self.assertEqual(gh.resolve_authors(" , "), [])
 
     def test_comma_separated_logins_resolve_dedupe_and_keep_order(self) -> None:
-        with mock.patch.object(gh, "run_gh", return_value="octocat\n"):
+        with mock.patch.object(gh_transport, "run_gh", return_value="octocat\n"):
             self.assertEqual(
                 gh.resolve_authors("alice, bob, @me, Alice"),
                 ["alice", "bob", "octocat"],
@@ -153,7 +158,7 @@ class DiscoverPrsTests(unittest.TestCase):
                 {"number": 1, "repository": {"nameWithOwner": "owner/alpha"}},
             ]
 
-        with mock.patch.object(gh, "gh_json", side_effect=fake_gh_json):
+        with mock.patch.object(gh_transport, "gh_json", side_effect=fake_gh_json):
             found, errors = gh.discover_prs(
                 repos=["owner/beta", "owner/alpha"], limit=100
             )
@@ -166,7 +171,7 @@ class DiscoverPrsTests(unittest.TestCase):
         rows = [
             {"number": n, "repository": {"nameWithOwner": "owner/r"}} for n in range(2)
         ]
-        with mock.patch.object(gh, "gh_json", return_value=rows):
+        with mock.patch.object(gh_transport, "gh_json", return_value=rows):
             _, errors = gh.discover_prs(repos=["owner/r"], limit=2)
         self.assertTrue(any("result limit" in error for error in errors))
 
@@ -177,8 +182,8 @@ class DiscoverPrsTests(unittest.TestCase):
             return []
 
         with (
-            mock.patch.object(gh, "gh_json", side_effect=fake_gh_json),
-            mock.patch.object(gh, "list_repos_for_owner", return_value=[]),
+            mock.patch.object(gh_transport, "gh_json", side_effect=fake_gh_json),
+            mock.patch.object(gh_pulls, "list_repos_for_owner", return_value=[]),
         ):
             found, errors = gh.discover_prs(owners=["empty-owner"], limit=100)
         self.assertEqual(found, [])
@@ -191,8 +196,10 @@ class DiscoverPrsTests(unittest.TestCase):
             return []
 
         with (
-            mock.patch.object(gh, "gh_json", side_effect=fake_gh_json),
-            mock.patch.object(gh, "list_repos_for_owner", return_value=["owner/r"]),
+            mock.patch.object(gh_transport, "gh_json", side_effect=fake_gh_json),
+            mock.patch.object(
+                gh_pulls, "list_repos_for_owner", return_value=["owner/r"]
+            ),
         ):
             _, errors = gh.discover_prs(owners=["owner"], limit=100)
         self.assertTrue(any("owner search" in error for error in errors))
@@ -214,8 +221,8 @@ class DiscoverPrsTests(unittest.TestCase):
             return []
 
         with (
-            mock.patch.object(gh, "gh_json", side_effect=fake_gh_json),
-            mock.patch.object(gh, "list_repos_for_owner", return_value=[]),
+            mock.patch.object(gh_transport, "gh_json", side_effect=fake_gh_json),
+            mock.patch.object(gh_pulls, "list_repos_for_owner", return_value=[]),
         ):
             found, errors = gh.discover_prs(
                 owners=["owner"], authors=["alice", "bob"], limit=100
@@ -231,8 +238,10 @@ class DiscoverPrsTests(unittest.TestCase):
             return []
 
         with (
-            mock.patch.object(gh, "gh_json", side_effect=fake_gh_json),
-            mock.patch.object(gh, "list_repos_for_owner", return_value=["owner/r"]),
+            mock.patch.object(gh_transport, "gh_json", side_effect=fake_gh_json),
+            mock.patch.object(
+                gh_pulls, "list_repos_for_owner", return_value=["owner/r"]
+            ),
         ):
             _, errors = gh.discover_prs(
                 owners=["owner"], authors=["alice", "bob"], limit=100
@@ -295,7 +304,7 @@ def _thread(
 class FetchReviewThreadsTests(unittest.TestCase):
     def test_oversized_thread_is_returned_truncated_without_raising(self) -> None:
         response = _graphql([_thread([_comment()], total=150, comments_has_next=True)])
-        with mock.patch.object(gh, "gh_json", return_value=response):
+        with mock.patch.object(gh_transport, "gh_json", return_value=response):
             threads = gh.fetch_review_threads("owner/repo", 1)
         self.assertEqual(len(threads), 1)
         self.assertTrue(threads[0]["comments_truncated"])
@@ -303,22 +312,22 @@ class FetchReviewThreadsTests(unittest.TestCase):
 
     def test_zero_comment_thread_does_not_raise(self) -> None:
         response = _graphql([_thread([], total=0)])
-        with mock.patch.object(gh, "gh_json", return_value=response):
+        with mock.patch.object(gh_transport, "gh_json", return_value=response):
             threads = gh.fetch_review_threads("owner/repo", 1)
         self.assertEqual(threads[0]["comments"], [])
         self.assertFalse(threads[0]["comments_truncated"])
 
     def test_resolved_threads_are_dropped_unless_requested(self) -> None:
         response = _graphql([_thread([_comment()], total=1, isResolved=True)])
-        with mock.patch.object(gh, "gh_json", return_value=response):
+        with mock.patch.object(gh_transport, "gh_json", return_value=response):
             self.assertEqual(gh.fetch_review_threads("owner/repo", 1), [])
-        with mock.patch.object(gh, "gh_json", return_value=response):
+        with mock.patch.object(gh_transport, "gh_json", return_value=response):
             included = gh.fetch_review_threads("owner/repo", 1, include_resolved=True)
         self.assertEqual(len(included), 1)
 
     def test_projection_maps_each_record(self) -> None:
         response = _graphql([_thread([_comment()], total=1)])
-        with mock.patch.object(gh, "gh_json", return_value=response):
+        with mock.patch.object(gh_transport, "gh_json", return_value=response):
             ids = gh.fetch_review_threads(
                 "owner/repo", 1, projection=lambda record: record["id"]
             )
@@ -338,7 +347,7 @@ class FetchReviewThreadsTests(unittest.TestCase):
             }
         }
         with (
-            mock.patch.object(gh, "gh_json", return_value=response),
+            mock.patch.object(gh_transport, "gh_json", return_value=response),
             self.assertRaises(RuntimeError),
         ):
             gh.fetch_review_threads("owner/repo", 1)
@@ -346,7 +355,7 @@ class FetchReviewThreadsTests(unittest.TestCase):
     def test_graphql_errors_field_fails_closed(self) -> None:
         with (
             mock.patch.object(
-                gh, "gh_json", return_value={"errors": [{"message": "boom"}]}
+                gh_transport, "gh_json", return_value={"errors": [{"message": "boom"}]}
             ),
             self.assertRaises(RuntimeError),
         ):
@@ -359,14 +368,14 @@ class FetchReviewThreadsTests(unittest.TestCase):
             ),
             _graphql([_thread([_comment()], total=1, id="b")]),
         ]
-        with mock.patch.object(gh, "gh_json", side_effect=pages):
+        with mock.patch.object(gh_transport, "gh_json", side_effect=pages):
             threads = gh.fetch_review_threads("owner/repo", 1)
         self.assertEqual([thread["id"] for thread in threads], ["a", "b"])
 
     def test_missing_cursor_on_next_page_fails_closed(self) -> None:
         response = _graphql([_thread([_comment()], total=1)], has_next=True, cursor="")
         with (
-            mock.patch.object(gh, "gh_json", return_value=response),
+            mock.patch.object(gh_transport, "gh_json", return_value=response),
             self.assertRaises(RuntimeError),
         ):
             gh.fetch_review_threads("owner/repo", 1)
@@ -379,7 +388,7 @@ class FetchReviewThreadsTests(unittest.TestCase):
 
     def test_query_asks_who_resolved_each_thread(self) -> None:
         response = _graphql([_thread([_comment()], total=1)])
-        with mock.patch.object(gh, "gh_json", return_value=response) as seam:
+        with mock.patch.object(gh_transport, "gh_json", return_value=response) as seam:
             gh.fetch_review_threads("owner/repo", 1)
         query = next(arg for arg in seam.call_args.args[0] if arg.startswith("query="))
         self.assertIn("resolvedBy{__typename login}", query)
@@ -389,13 +398,13 @@ class FetchReviewThreadsTests(unittest.TestCase):
         response = _graphql(
             [_thread([_comment()], total=1, isResolved=True, resolvedBy=resolver)]
         )
-        with mock.patch.object(gh, "gh_json", return_value=response):
+        with mock.patch.object(gh_transport, "gh_json", return_value=response):
             threads = gh.fetch_review_threads("owner/repo", 1, include_resolved=True)
         self.assertEqual(threads[0]["resolvedBy"], resolver)
 
     def test_open_thread_has_no_resolver(self) -> None:
         response = _graphql([_thread([_comment()], total=1, resolvedBy=None)])
-        with mock.patch.object(gh, "gh_json", return_value=response):
+        with mock.patch.object(gh_transport, "gh_json", return_value=response):
             threads = gh.fetch_review_threads("owner/repo", 1)
         self.assertIsNone(threads[0]["resolvedBy"])
 
@@ -404,7 +413,7 @@ class FetchReviewThreadsTests(unittest.TestCase):
             [_thread([_comment()], total=1, isResolved=True, resolvedBy="someone")]
         )
         with (
-            mock.patch.object(gh, "gh_json", return_value=response),
+            mock.patch.object(gh_transport, "gh_json", return_value=response),
             self.assertRaises(RuntimeError),
         ):
             gh.fetch_review_threads("owner/repo", 1, include_resolved=True)
@@ -428,7 +437,9 @@ class FetchPullRequestCommitsTests(unittest.TestCase):
                 "commit": {"verification": {"verified": False, "reason": "no_user"}},
             },
         ]
-        with mock.patch.object(gh, "gh_json", side_effect=[rows, len(rows)]) as gh_json:
+        with mock.patch.object(
+            gh_transport, "gh_json", side_effect=[rows, len(rows)]
+        ) as gh_json:
             out = gh.fetch_pull_request_commits("owner/repo", 5)
         self.assertEqual(
             out,
@@ -451,7 +462,7 @@ class FetchPullRequestCommitsTests(unittest.TestCase):
             }
             for i in range(250)
         ]
-        with mock.patch.object(gh, "gh_json") as gh_json_mock:
+        with mock.patch.object(gh_transport, "gh_json") as gh_json_mock:
             gh_json_mock.side_effect = [rows, 300]
             with self.assertRaises(RuntimeError) as ctx:
                 gh.fetch_pull_request_commits("owner/repo", 5)
@@ -464,7 +475,7 @@ class FetchPullRequestCommitsTests(unittest.TestCase):
             {"sha": "d" * 40},
             {"sha": "e" * 40, "commit": {"verification": {"verified": True}}},
         ]
-        with mock.patch.object(gh, "gh_json", return_value=rows):
+        with mock.patch.object(gh_transport, "gh_json", return_value=rows):
             out = gh.fetch_pull_request_commits("owner/repo", 5)
         self.assertEqual(
             out,
@@ -509,7 +520,7 @@ class RestHydrateReviewsTests(unittest.TestCase):
                 }
             ],
         }
-        with mock.patch.object(gh, "gh_json", return_value=rest_rows):
+        with mock.patch.object(gh_transport, "gh_json", return_value=rest_rows):
             gh.rest_hydrate_reviews(pr, "owner/repo", 1)
         self.assertNotIn("latestReviews", pr)
         self.assertEqual(len(pr["reviews"]), 1)
@@ -520,7 +531,7 @@ class RestHydrateReviewsTests(unittest.TestCase):
 
     def test_missing_latest_reviews_key_does_not_raise(self) -> None:
         pr = {"reviews": []}
-        with mock.patch.object(gh, "gh_json", return_value=[]):
+        with mock.patch.object(gh_transport, "gh_json", return_value=[]):
             gh.rest_hydrate_reviews(pr, "owner/repo", 1)
         self.assertNotIn("latestReviews", pr)
         self.assertEqual(pr["reviews"], [])
@@ -693,7 +704,7 @@ class ViewPrRestFallbackTests(unittest.TestCase):
                 raise GRAPHQL_403
             raise AssertionError(f"unexpected call: {args}")
 
-        with mock.patch.object(gh, "gh_json", side_effect=self._rest_gh_json):
+        with mock.patch.object(gh_transport, "gh_json", side_effect=self._rest_gh_json):
             return gh.view_pr_fields("owner/repo", 7, fields, run_json=run_json)
 
     def test_the_bundle_is_rebuilt_from_rest(self) -> None:
@@ -820,8 +831,8 @@ class ViewPrBaseCompareTests(unittest.TestCase):
             raise AssertionError(f"unexpected gh_json call: {args}")
 
         with (
-            mock.patch.object(gh, "gh_json", side_effect=gh_json),
-            mock.patch.object(gh, "repository_is_archived", return_value=False),
+            mock.patch.object(gh_transport, "gh_json", side_effect=gh_json),
+            mock.patch.object(gh_pr_view, "repository_is_archived", return_value=False),
         ):
             return gh.view_pr("owner/repo", 7), paths
 
@@ -917,8 +928,8 @@ class DiscoveryRestFallbackTests(unittest.TestCase):
             raise AssertionError(f"unexpected REST call: {args}")
 
         with (
-            mock.patch.object(gh, "run_gh", side_effect=GRAPHQL_403),
-            mock.patch.object(gh, "gh_json", side_effect=rest),
+            mock.patch.object(gh_transport, "run_gh", side_effect=GRAPHQL_403),
+            mock.patch.object(gh_transport, "gh_json", side_effect=rest),
         ):
             self.assertEqual(
                 gh.list_repos_for_owner("owner"), ["owner/alpha", "owner/beta"]
@@ -933,17 +944,19 @@ class DiscoveryRestFallbackTests(unittest.TestCase):
             raise AssertionError(f"unexpected REST call: {args}")
 
         with (
-            mock.patch.object(gh, "run_gh", side_effect=GRAPHQL_403),
-            mock.patch.object(gh, "gh_json", side_effect=rest),
+            mock.patch.object(gh_transport, "run_gh", side_effect=GRAPHQL_403),
+            mock.patch.object(gh_transport, "gh_json", side_effect=rest),
         ):
             self.assertEqual(gh.list_repos_for_owner("octocat"), ["octocat/hello"])
 
     def test_a_non_403_repo_listing_failure_is_not_re_sourced(self) -> None:
         with (
             mock.patch.object(
-                gh, "run_gh", side_effect=RuntimeError("gh: Bad gateway (HTTP 502)")
+                gh_transport,
+                "run_gh",
+                side_effect=RuntimeError("gh: Bad gateway (HTTP 502)"),
             ),
-            mock.patch.object(gh, "gh_json") as rest,
+            mock.patch.object(gh_transport, "gh_json") as rest,
             self.assertRaises(RuntimeError),
         ):
             gh.list_repos_for_owner("owner")
@@ -970,7 +983,7 @@ class DiscoveryRestFallbackTests(unittest.TestCase):
                 ]
             raise AssertionError(f"unexpected REST call: {args}")
 
-        with mock.patch.object(gh, "gh_json", side_effect=rest):
+        with mock.patch.object(gh_transport, "gh_json", side_effect=rest):
             found, errors = gh.discover_prs(repos=["owner/repo"], limit=100)
         self.assertEqual(errors, [])
         self.assertEqual(found, [("owner/repo", 11), ("owner/repo", 12)])
@@ -994,7 +1007,7 @@ class DiscoveryRestFallbackTests(unittest.TestCase):
                 ]
             ]
 
-        with mock.patch.object(gh, "gh_json", side_effect=rest):
+        with mock.patch.object(gh_transport, "gh_json", side_effect=rest):
             found, errors = gh.discover_prs(
                 repos=["owner/repo"], authors=["alice"], limit=100
             )
@@ -1016,7 +1029,7 @@ class DiscoveryRestFallbackTests(unittest.TestCase):
                 ]
             ]
 
-        with mock.patch.object(gh, "gh_json", side_effect=rest):
+        with mock.patch.object(gh_transport, "gh_json", side_effect=rest):
             _, errors = gh.discover_prs(repos=["owner/repo"], limit=2)
         self.assertTrue(any("result limit" in error for error in errors))
 
@@ -1026,7 +1039,7 @@ class DiscoveryRestFallbackTests(unittest.TestCase):
                 raise RuntimeError("gh: Bad gateway (HTTP 502)")
             raise AssertionError(f"unexpected REST call: {args}")
 
-        with mock.patch.object(gh, "gh_json", side_effect=rest):
+        with mock.patch.object(gh_transport, "gh_json", side_effect=rest):
             _, errors = gh.discover_prs(repos=["owner/repo"], limit=100)
         self.assertTrue(any("repository reconcile" in error for error in errors))
 
@@ -1051,8 +1064,8 @@ class DiscoveryRestFallbackTests(unittest.TestCase):
             raise AssertionError(f"unexpected REST call: {args}")
 
         with (
-            mock.patch.object(gh, "gh_json", side_effect=rest),
-            mock.patch.object(gh, "run_gh", side_effect=GRAPHQL_403),
+            mock.patch.object(gh_transport, "gh_json", side_effect=rest),
+            mock.patch.object(gh_transport, "run_gh", side_effect=GRAPHQL_403),
         ):
             found, errors = gh.discover_prs(owners=["owner"], limit=100)
         self.assertEqual(errors, [])
@@ -1071,7 +1084,7 @@ class RestBundleReviewsAreNotRefetchedTests(unittest.TestCase):
             "reviews": [{"id": 1, "author": {"login": "reviewer"}}],
             "latestReviews": [{"author": {"login": "reviewer"}}],
         }
-        with mock.patch.object(gh, "gh_json") as gh_json:
+        with mock.patch.object(gh_transport, "gh_json") as gh_json:
             gh.rest_hydrate_reviews(pr, "owner/repo", 1)
         gh_json.assert_not_called()
         self.assertEqual(pr["reviews"], [{"id": 1, "author": {"login": "reviewer"}}])
@@ -1079,14 +1092,14 @@ class RestBundleReviewsAreNotRefetchedTests(unittest.TestCase):
 
     def test_a_graphql_sourced_bundle_is_still_hydrated(self) -> None:
         pr = {"_graphql_available": True, "reviews": [{"author": {"login": "x"}}]}
-        with mock.patch.object(gh, "gh_json", return_value=[]) as gh_json:
+        with mock.patch.object(gh_transport, "gh_json", return_value=[]) as gh_json:
             gh.rest_hydrate_reviews(pr, "owner/repo", 1)
         gh_json.assert_called()
         self.assertEqual(pr["reviews"], [])
 
     def test_an_unflagged_bundle_is_still_hydrated(self) -> None:
         pr: dict[str, Any] = {"reviews": [{"author": {"login": "x"}}]}
-        with mock.patch.object(gh, "gh_json", return_value=[]) as gh_json:
+        with mock.patch.object(gh_transport, "gh_json", return_value=[]) as gh_json:
             gh.rest_hydrate_reviews(pr, "owner/repo", 1)
         gh_json.assert_called()
         self.assertEqual(pr["reviews"], [])
@@ -1099,14 +1112,16 @@ class ThreadResolutionFailsClosedTests(unittest.TestCase):
 
     def test_the_paginator_raises_rather_than_returning_empty(self) -> None:
         with (
-            mock.patch.object(gh, "gh_json", side_effect=GRAPHQL_403),
+            mock.patch.object(gh_transport, "gh_json", side_effect=GRAPHQL_403),
             self.assertRaises(gh.GraphQLUnavailableError),
         ):
             gh.fetch_review_threads("owner/repo", 1)
 
     def test_an_ordinary_graphql_failure_stays_a_plain_runtime_error(self) -> None:
         with (
-            mock.patch.object(gh, "gh_json", side_effect=RuntimeError("(HTTP 502)")),
+            mock.patch.object(
+                gh_transport, "gh_json", side_effect=RuntimeError("(HTTP 502)")
+            ),
             self.assertRaises(RuntimeError) as caught,
         ):
             gh.fetch_review_threads("owner/repo", 1)
@@ -1132,7 +1147,7 @@ class ThreadResolutionFailsClosedTests(unittest.TestCase):
                 raise GRAPHQL_403
             return rest_comments
 
-        with mock.patch.object(gh, "gh_json", side_effect=gh_json):
+        with mock.patch.object(gh_transport, "gh_json", side_effect=gh_json):
             comments = gh.fetch_unresolved_review_comments("owner/repo", 1)
         self.assertEqual(len(comments), 1)
         self.assertTrue(comments[0]["threadResolutionUnproven"])
@@ -1195,8 +1210,8 @@ class CollectMainReviewsTests(unittest.TestCase):
             return subprocess.CompletedProcess(args, 0, body, b"")
 
         with (
-            mock.patch.object(gh, "gh_json", side_effect=fake_json),
-            mock.patch.object(gh, "_run_gh", side_effect=fake_run),
+            mock.patch.object(gh_transport, "gh_json", side_effect=fake_json),
+            mock.patch.object(gh_transport, "_run_gh", side_effect=fake_run),
         ):
             found = gh.collect_main_reviews(
                 self.REPO, {"claude-review": self.NAME}, self.WORKFLOW, "main"
@@ -1270,7 +1285,7 @@ class CollectMainReviewCriticalTests(unittest.TestCase):
                 runs = list({run["name"]: run for run in runs}.values())
             return [{"check_runs": runs}]
 
-        with mock.patch.object(gh, "gh_json", side_effect=fake):
+        with mock.patch.object(gh_transport, "gh_json", side_effect=fake):
             return gh.collect_main_review_critical(
                 "owner/repo", list(by_sha), self.NAMES
             )
@@ -1313,14 +1328,14 @@ class CollectMainReviewCriticalTests(unittest.TestCase):
                     "check_runs": [
                         run
                         for run in by_sha.get(sha, [])
-                        if gh.quote(run["name"], safe="") == name
+                        if quote(run["name"], safe="") == name
                     ]
                 }
             ]
 
         if shas is None:
             shas = {lane: list(by_sha) for lane in self.NAMES}
-        with mock.patch.object(gh, "gh_json", side_effect=fake):
+        with mock.patch.object(gh_transport, "gh_json", side_effect=fake):
             return gh.collect_main_review_counts("owner/repo", shas, self.NAMES)
 
     def test_a_stop_title_reads_as_the_stop_and_its_reason(self) -> None:
@@ -1484,7 +1499,7 @@ class CollectLaneRunsTests(unittest.TestCase):
                 raise RuntimeError(f"gh: Not Found (HTTP 404) {args[1]}")
             return answers[args[1]]
 
-        with mock.patch.object(gh, "gh_json", side_effect=fake):
+        with mock.patch.object(gh_transport, "gh_json", side_effect=fake):
             return gh.collect_lane_runs(self.REPO, 5, "feat/x", self.LANES)
 
     def test_keeps_the_pull_requests_runs_with_fresh_attempts(self) -> None:
@@ -1536,7 +1551,7 @@ class CollectLaneRunsTests(unittest.TestCase):
                 raise RuntimeError(f"gh: Not Found (HTTP 404) {args[1]}")
             return answers[args[1]]
 
-        with mock.patch.object(gh, "gh_json", side_effect=fake):
+        with mock.patch.object(gh_transport, "gh_json", side_effect=fake):
             runs = gh.collect_lane_runs(
                 self.REPO, 5, "feat/x", self.LANES, "2026-10-22T01:02:03Z"
             )
@@ -1552,7 +1567,7 @@ class CollectLaneRunsTests(unittest.TestCase):
                 raise RuntimeError(f"gh: Not Found (HTTP 404) {args[1]}")
             return answers[args[1]]
 
-        with mock.patch.object(gh, "gh_json", side_effect=fake):
+        with mock.patch.object(gh_transport, "gh_json", side_effect=fake):
             runs = gh.collect_lane_runs(self.REPO, 5, "feat/x", self.LANES, "x&y")
         self.assertEqual([r["id"] for r in runs], [7])
 
@@ -1600,7 +1615,7 @@ class CollectLaneRunsTests(unittest.TestCase):
             reads.append((args[1], env_overrides))
             return answers[args[1]]
 
-        with mock.patch.object(gh, "gh_json", side_effect=fake):
+        with mock.patch.object(gh_transport, "gh_json", side_effect=fake):
             gh.collect_lane_runs(self.REPO, 5, "feat/x", self.LANES, env_overrides=env)
         self.assertEqual(sorted(e for e, _ in reads), sorted(answers))
         return reads
@@ -1617,14 +1632,14 @@ class CollectLaneRunsTests(unittest.TestCase):
 class FetchPullRequestAuthorTests(unittest.TestCase):
     def test_reads_the_login_nested_under_author(self) -> None:
         payload = {"author": {"login": "kyle-sexton", "is_bot": False}}
-        with mock.patch.object(gh, "gh_json", return_value=payload):
+        with mock.patch.object(gh_transport, "gh_json", return_value=payload):
             self.assertEqual(gh.fetch_pull_request_author("o/r", 1), "kyle-sexton")
 
     def test_missing_login_fails_closed(self) -> None:
         for payload in ({"author": {}}, {"login": "kyle-sexton"}, {"author": None}):
             with (
                 self.subTest(payload=payload),
-                mock.patch.object(gh, "gh_json", return_value=payload),
+                mock.patch.object(gh_transport, "gh_json", return_value=payload),
                 self.assertRaises(RuntimeError),
             ):
                 gh.fetch_pull_request_author("o/r", 1)
@@ -1667,7 +1682,7 @@ class MainReviewPendingTests(unittest.TestCase):
             paths.append(args[1])
             return fake(args[1])
 
-        with mock.patch.object(gh, "gh_json", side_effect=read):
+        with mock.patch.object(gh_transport, "gh_json", side_effect=read):
             found = gh.collect_main_review_pending(
                 "owner/repo",
                 "a" * 40,

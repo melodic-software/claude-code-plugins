@@ -33,6 +33,9 @@ sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent.parent))
 
 import babysit_postmerge as postmerge
 import babysit_verify_evidence as ve
+import babysit_merge_policy_config as policy_config  # noqa: E402
+import babysit_merge_policy_config_read as policy_config_read  # noqa: E402
+import babysit_merge_policy_gh as policy_gh  # noqa: E402
 import test_babysit_verify_evidence as base
 from test_babysit_verify_evidence import (
     EARLIER,
@@ -166,7 +169,7 @@ class IndexFixture(unittest.TestCase):
     def judge(self, fake: IndexGitHub, **kwargs: Any) -> ve.Evidence:
         with (
             mock.patch.object(postmerge, "gh_capture", side_effect=fake),
-            mock.patch.object(ve.merge_policy, "gh_capture", side_effect=fake),
+            mock.patch.object(policy_gh, "gh_capture", side_effect=fake),
         ):
             return self.reader(**kwargs).evidence(PR, HEAD, pull())
 
@@ -257,7 +260,7 @@ class IndexMode(IndexFixture):
         fake = self.passing()
         with (
             mock.patch.object(postmerge, "gh_capture", side_effect=fake),
-            mock.patch.object(ve.merge_policy, "gh_capture", side_effect=fake),
+            mock.patch.object(policy_gh, "gh_capture", side_effect=fake),
         ):
             self.assertEqual(self.reader().fail_findings(PR), [])
 
@@ -300,7 +303,7 @@ class IndexMode(IndexFixture):
         )
         with (
             mock.patch.object(postmerge, "gh_capture", side_effect=fake),
-            mock.patch.object(ve.merge_policy, "gh_capture", side_effect=fake),
+            mock.patch.object(policy_gh, "gh_capture", side_effect=fake),
         ):
             names = {a["name"] for a in self.reader().own_verdicts(PR, HEAD)}
         self.assertEqual(names, {named(HEAD, "pass"), named(EARLIER, "fail")})
@@ -319,8 +322,13 @@ class PassOut(IndexFixture):
         config = ve.merge_policy.PipelineConfig(
             EARLIER, "C2", "pr-merge", None, None, (), None
         )
-        for name in ("read_config_at", "_default_branch_config"):
-            patcher = mock.patch.object(ve.merge_policy, name, return_value=config)
+        for target, name in (
+            (ve.merge_policy, "read_config_at"),
+            (ve.merge_policy, "_default_branch_config"),
+            (policy_config_read, "read_config_at"),
+            (policy_config, "_default_branch_config"),
+        ):
+            patcher = mock.patch.object(target, name, return_value=config)
             patcher.start()
             self.addCleanup(patcher.stop)
         env = mock.patch.dict(
@@ -349,7 +357,7 @@ class PassOut(IndexFixture):
         with (
             mock.patch.object(ve.merge_policy, "pull_request", return_value=pull()),
             mock.patch.object(postmerge, "gh_capture", side_effect=fake),
-            mock.patch.object(ve.merge_policy, "gh_capture", side_effect=fake),
+            mock.patch.object(policy_gh, "gh_capture", side_effect=fake),
             contextlib.redirect_stdout(printed),
         ):
             argv = ["evidence", "--base-sha", EARLIER, "--repo", REPO, *extra]

@@ -30,8 +30,8 @@ sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent.parent))
 
 from repo_config_fake import RepoConfigFake
-import babysit_gh
 import babysit_merge as merge
+import babysit_gh_transport as gh_transport  # noqa: E402
 
 
 def _slurped(read: Any) -> Any:
@@ -1197,7 +1197,9 @@ class RateLimitedQueueRemovalsAreNotCounted(unittest.TestCase):
         count = len(removals) if ejections is None else ejections
         with (
             mock.patch.object(merge, "_verdict_read", side_effect=self._read),
-            mock.patch.object(babysit_gh, "gh_json", side_effect=_slurped(self._read)),
+            mock.patch.object(
+                gh_transport, "gh_json", side_effect=_slurped(self._read)
+            ),
             mock.patch.object(merge, "_now", return_value=self.now),
         ):
             return merge.queue_ejection_hold(
@@ -1459,7 +1461,9 @@ class InfraQueueRemovalsAreNotCounted(unittest.TestCase):
         excluded: list[dict[str, Any]] = []
         with (
             mock.patch.object(merge, "_verdict_read", side_effect=self._read),
-            mock.patch.object(babysit_gh, "gh_json", side_effect=_slurped(self._read)),
+            mock.patch.object(
+                gh_transport, "gh_json", side_effect=_slurped(self._read)
+            ),
             mock.patch.object(merge, "_now", return_value=self.now),
         ):
             gate = merge.queue_ejection_hold(
@@ -1733,7 +1737,7 @@ class InfraQueueRemovalsAreNotCounted(unittest.TestCase):
         excluded: list[dict[str, Any]] = []
         with (
             mock.patch.object(merge, "_verdict_read", side_effect=read),
-            mock.patch.object(babysit_gh, "gh_json", side_effect=_slurped(read)),
+            mock.patch.object(gh_transport, "gh_json", side_effect=_slurped(read)),
             mock.patch.object(merge, "_now", return_value=self.now),
         ):
             gate = merge.queue_ejection_hold(

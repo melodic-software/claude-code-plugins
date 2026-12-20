@@ -37,6 +37,9 @@ from babysit_merge_policy_fixtures import (  # noqa: E402
     gate,
     serve_policy,
 )
+import babysit_merge_policy_controls as policy_controls  # noqa: E402
+import babysit_merge_policy_dependabot as policy_dependabot  # noqa: E402
+import babysit_merge_policy_queue as policy_queue  # noqa: E402
 
 
 class DependabotFixCommits(fixtures.DependabotEligibilityMixin, unittest.TestCase):
@@ -660,12 +663,12 @@ class DependabotAssess(fixtures.LaneAssessMixin, unittest.TestCase):
         self.addCleanup(stack.close)
         stack.enter_context(
             mock.patch.object(
-                policy, "in_flight", return_value=policy.InFlight(True, None)
+                policy_queue, "in_flight", return_value=policy.InFlight(True, None)
             )
         )
         self.read = stack.enter_context(
             mock.patch.object(
-                policy,
+                policy_dependabot,
                 "dependabot_eligibility",
                 return_value=eligible
                 or policy.Eligibility(True, None, "C2", dependabot=tier),
@@ -727,7 +730,7 @@ class DependabotAssess(fixtures.LaneAssessMixin, unittest.TestCase):
         self.readable()
         result = None
         with mock.patch.object(
-            policy, "rung_cap", return_value=policy.RungCap("off", "x")
+            policy_controls, "rung_cap", return_value=policy.RungCap("off", "x")
         ):
             result = self.assess_mode("enforce")
         self.assertEqual(result.reason, "rung-off:rungCap")

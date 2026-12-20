@@ -2,8 +2,8 @@
 """Lane config, synced-copy, base-vs-main tightening, and checkout reader tests."""
 
 from __future__ import annotations
-
 import dataclasses
+
 import pathlib
 import sys
 import tempfile
@@ -36,6 +36,8 @@ from babysit_merge_policy_fixtures import (  # noqa: E402
     file_payload,
     gate,
 )
+import babysit_merge_policy_config as policy_config  # noqa: E402
+import babysit_merge_policy_dependabot as policy_dependabot  # noqa: E402
 
 
 class LaneConfig(unittest.TestCase):
@@ -142,12 +144,16 @@ class LaneConfig(unittest.TestCase):
         self,
     ) -> None:
         on = self.pin_hold("  pin-hold: true\n")
-        with mock.patch.object(policy, "_default_branch_config", return_value=on):
+        with mock.patch.object(
+            policy_config, "_default_branch_config", return_value=on
+        ):
             self.assertIs(policy.pin_holds(REPO), True)
         for error in (policy.PolicyReadError("x"), policy.StopReadError("y", "z")):
             with (
                 self.subTest(type(error).__name__),
-                mock.patch.object(policy, "_default_branch_config", side_effect=error),
+                mock.patch.object(
+                    policy_config, "_default_branch_config", side_effect=error
+                ),
             ):
                 self.assertIs(policy.pin_holds(REPO), False)
 
@@ -461,7 +467,7 @@ class TheStricterOfBaseAndMainGoverns(fixtures.LaneAssessMixin, unittest.TestCas
         tier = policy.dependabot.Classification("auto")
         self.lane_clear()
         with mock.patch.object(
-            policy,
+            policy_dependabot,
             "dependabot_eligibility",
             return_value=policy.Eligibility(True, None, "C2", dependabot=tier),
         ):
@@ -565,7 +571,9 @@ class TheStricterConfigEdges(unittest.TestCase):
 
     def test_every_field_is_combined_or_declared_base_kept(self) -> None:
         main = dataclasses.replace(self.BASE, base_sha=MAIN_SHA)
-        with mock.patch.object(policy, "replace", wraps=dataclasses.replace) as combine:
+        with mock.patch.object(
+            policy_config, "replace", wraps=dataclasses.replace
+        ) as combine:
             policy.stricter_config(self.BASE, main)
         combined = set(combine.call_args.kwargs)
         kept = set(policy.BASE_KEPT_FIELDS)

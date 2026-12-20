@@ -2,21 +2,19 @@
 
 from __future__ import annotations
 
-import importlib
 import sys
 from collections.abc import Callable, Mapping
 from dataclasses import asdict, dataclass, fields
-from types import ModuleType
 from typing import Any
 
 from babysit_merge_policy_config_read import CONFIG_FIELDS, identity_keys
 from babysit_merge_policy_models import IssueStatusConfig, PipelineConfig
-
-
-def _p() -> ModuleType:
-    return sys.modules.get("babysit_merge_policy") or importlib.import_module(
-        "babysit_merge_policy"
-    )
+from dataclasses import replace
+import babysit_merge_policy_config_read as _config_read
+import babysit_merge_policy_gh as _gh
+import babysit_merge_policy_models as _models
+import babysit_merge_policy_types as _types
+import babysit_run_cache as run_cache
 
 
 AUTHORITY_CONFLICT = "base-and-default-branch-differ"
@@ -50,13 +48,13 @@ def stricter_config(base: PipelineConfig, main: PipelineConfig) -> PipelineConfi
     authority does; raises `StopReadError` when both are set and differ."""
     identities = identity_keys(base, main)
     if "" not in identities and len(identities) > 1:
-        raise _p().StopReadError(
-            _p().AUTHORITY_DIFFERS,
+        raise _types.StopReadError(
+            AUTHORITY_DIFFERS,
             f"merge.agent-identity is {base.agent_identity!r} at the base "
             f"{base.base_sha} and {main.agent_identity!r} at the default branch "
             f"head {main.base_sha}",
         )
-    return _p().replace(
+    return replace(
         base,
         **{
             row.name: row.combine(base, main)
@@ -82,16 +80,16 @@ def _cached_config(value: Any) -> PipelineConfig | None:
     ):
         return None
     try:
-        c = _p().PipelineConfig(
+        c = _models.PipelineConfig(
             **{
                 k: tuple(v) if isinstance(v, list) else v
                 for k, v in value.items()
                 if k != "issue_status"
             },
-            issue_status=_p()._cached_issue_status(value.get("issue_status")),
+            issue_status=_cached_issue_status(value.get("issue_status")),
         )
         if isinstance(c.floor_paths, tuple):
-            c = _p().replace(
+            c = replace(
                 c,
                 floor_paths=tuple(
                     tuple(row) if isinstance(row, list) else row
@@ -129,7 +127,7 @@ def _cached_issue_status(value: Any) -> IssueStatusConfig | None:
 
     order = value.get("order")
     holds = value.get("hold_states")
-    status = _p().IssueStatusConfig(
+    status = _models.IssueStatusConfig(
         value.get("field_id"),
         pairs(value.get("options"), str, text),
         pairs(value.get("labels"), str, texts),
@@ -148,7 +146,7 @@ def _cached_issue_status(value: Any) -> IssueStatusConfig | None:
         or not status.order
         or not status.hold_states
         or not text(status.ready_state)
-        or set(value) != {f.name for f in fields(_p().IssueStatusConfig)}
+        or set(value) != {f.name for f in fields(_models.IssueStatusConfig)}
     ):
         raise ValueError("not a saved issue status")
     return status
@@ -163,12 +161,12 @@ def config_at(repo: str, sha: str) -> PipelineConfig:
     read with no error and no note is saved, so a file that did not read is
     read again."""
     key = f"{repo}@{sha}"
-    cached = _p()._cached_config(_p().run_cache.get(_p().CONFIG_AT_SECTION, key, None))
+    cached = _cached_config(run_cache.get(CONFIG_AT_SECTION, key, None))
     if cached is not None and cached.base_sha == sha:
         return cached
-    config = _p().read_config_at(repo, sha)
+    config = _config_read.read_config_at(repo, sha)
     if not config.error and not config.notes:
-        _p().run_cache.put(_p().CONFIG_AT_SECTION, key, asdict(config))
+        run_cache.put(CONFIG_AT_SECTION, key, asdict(config))
     return config
 
 
@@ -178,23 +176,21 @@ def _default_branch_config(repo: str, branch: str | None = None) -> PipelineConf
     read; saving it saves its `merge.max-in-flight` for `_run_max_in_flight`
     too. Raises `PolicyReadError` when the head or its config cannot be read,
     `StopReadError` when the config cannot be parsed."""
-    cached = _p()._cached_config(
-        _p().run_cache.get(
-            _p().DEFAULT_BRANCH_CONFIG_SECTION, repo, _p().run_cache.MAX_AGE
-        )
+    cached = _cached_config(
+        run_cache.get(DEFAULT_BRANCH_CONFIG_SECTION, repo, run_cache.MAX_AGE)
     )
     if cached is not None:
-        _p().SHARED_HEAD_CONFIGS[repo] = cached.base_sha
+        SHARED_HEAD_CONFIGS[repo] = cached.base_sha
         return cached
-    _, head = _p()._default_branch_head(repo, branch)
-    config = _p().config_at(repo, head)
+    _, head = _gh._default_branch_head(repo, branch)
+    config = config_at(repo, head)
     if config.error:
-        raise _p().StopReadError(
-            _p().DEFAULT_BRANCH_UNREADABLE,
-            f"{_p().CONFIG_PATH} at the default branch head {head}: {config.error}",
+        raise _types.StopReadError(
+            _types.DEFAULT_BRANCH_UNREADABLE,
+            f"{_types.CONFIG_PATH} at the default branch head {head}: {config.error}",
         )
-    _p().run_cache.put(_p().DEFAULT_BRANCH_CONFIG_SECTION, repo, asdict(config))
-    _p().run_cache.put(_p().MAX_IN_FLIGHT_SECTION, repo, config.max_in_flight)
+    run_cache.put(DEFAULT_BRANCH_CONFIG_SECTION, repo, asdict(config))
+    run_cache.put(_gh.MAX_IN_FLIGHT_SECTION, repo, config.max_in_flight)
     return config
 
 
@@ -204,9 +200,9 @@ def pin_holds(repo: str) -> bool:
     promotion-evidence publisher's `pinHoldOf`): `hold_switch`, so only true
     holds on a lane pin, and an unreadable config is off."""
     try:
-        return _p()._default_branch_config(repo).pin_hold
-    except (_p().PolicyReadError, _p().StopReadError):
-        return _p().HOLD_SWITCHES["merge.pin-hold"]
+        return _default_branch_config(repo).pin_hold
+    except (_types.PolicyReadError, _types.StopReadError):
+        return _types.HOLD_SWITCHES["merge.pin-hold"]
 
 
 def vouch_provenance_holds(repo: str) -> bool:
@@ -215,15 +211,15 @@ def vouch_provenance_holds(repo: str) -> bool:
     or edit undo a person's vouch (`_label_provenance`,
     `_author_vouch_refusal`), and an unreadable config is off."""
     try:
-        return _p()._default_branch_config(repo).vouch_provenance_hold
-    except (_p().PolicyReadError, _p().StopReadError):
-        return _p().HOLD_SWITCHES["merge.vouch-provenance-hold"]
+        return _default_branch_config(repo).vouch_provenance_hold
+    except (_types.PolicyReadError, _types.StopReadError):
+        return _types.HOLD_SWITCHES["merge.vouch-provenance-hold"]
 
 
 def _vouch_bot_hold(owner: str, name: str, number: int, reason: str) -> bool:
     """Whether `reason`, a bot's or App's act on `number`, holds: only with
     `merge.vouch-provenance-hold` on; off, the skipped hold is logged."""
-    if _p().vouch_provenance_holds(f"{owner}/{name}"):
+    if vouch_provenance_holds(f"{owner}/{name}"):
         return True
     print(
         f"::notice::#{number} {reason}: merge.vouch-provenance-hold is off, so it holds nothing",
@@ -239,8 +235,8 @@ def with_default_branch(
     config at the head of the default branch (`branch` when already read).
     Raises `PolicyReadError` when the head's cannot be read, `StopReadError`
     when it cannot be parsed or the agent identities differ."""
-    main = _p()._default_branch_config(repo, branch)
-    return base if main.base_sha == base.base_sha else _p().stricter_config(base, main)
+    main = _default_branch_config(repo, branch)
+    return base if main.base_sha == base.base_sha else stricter_config(base, main)
 
 
 def lane_identity(repo: str, base_sha: str) -> tuple[str | None, str]:
@@ -251,11 +247,11 @@ def lane_identity(repo: str, base_sha: str) -> tuple[str | None, str]:
     None, with the reason, when either side is unset, they differ, or a read
     fails, so the caller keeps its refusal."""
     try:
-        base = _p().config_at(repo, base_sha)
+        base = config_at(repo, base_sha)
         if base.error:
-            return None, f"{_p().CONFIG_PATH} at the base {base_sha}: {base.error}"
-        main = _p()._default_branch_config(repo)
-    except _p().PolicyReadError as exc:
+            return None, f"{_types.CONFIG_PATH} at the base {base_sha}: {base.error}"
+        main = _default_branch_config(repo)
+    except _types.PolicyReadError as exc:
         return None, str(exc)
     keys = identity_keys(base, main)
     if "" in keys or len(keys) != 1:
@@ -264,7 +260,7 @@ def lane_identity(repo: str, base_sha: str) -> tuple[str | None, str]:
             f"and {main.agent_identity!r} at the default branch head {main.base_sha}"
         )
     return base.agent_identity, (
-        f"merge.agent-identity in {_p().CONFIG_PATH} at the base {base_sha} and the "
+        f"merge.agent-identity in {_types.CONFIG_PATH} at the base {base_sha} and the "
         f"default branch head {main.base_sha}"
     )
 
@@ -272,7 +268,7 @@ def lane_identity(repo: str, base_sha: str) -> tuple[str | None, str]:
 def rung_code(value: str | None) -> str | None:
     """`value` with a rung name (`RUNG_NAMES`) read as its code; any other
     value, a code or an unknown one, unchanged."""
-    return _p().RUNG_NAMES.get(value or "", value)
+    return _types.RUNG_NAMES.get(value or "", value)
 
 
 @dataclass(frozen=True)
@@ -287,19 +283,19 @@ def effective_rung(
 ) -> EffectiveRung:
     """min(merge.rung, babysit_loop_merge, rung cap, demotion); an unknown input
     is off. `cap` None means no cap (a proven 404); `demoted` holds it off."""
-    config_rung, cap = _p().rung_code(config_rung), _p().rung_code(cap)
+    config_rung, cap = rung_code(config_rung), rung_code(cap)
     inputs = {
-        "merge.rung": config_rung if config_rung in _p().RUNG_RANK else "off",
-        _p().LOOP_MERGE_KEY: _p().LOOP_MERGE_RUNG.get(loop_merge or "", "off"),
-        "rungCap": "C3" if cap is None else (cap if cap in _p().RUNG_RANK else "off"),
+        "merge.rung": config_rung if config_rung in _types.RUNG_RANK else "off",
+        _types.LOOP_MERGE_KEY: _types.LOOP_MERGE_RUNG.get(loop_merge or "", "off"),
+        "rungCap": "C3" if cap is None else (cap if cap in _types.RUNG_RANK else "off"),
         "demotion": "off" if demoted else "C3",
     }
-    limited_by = min(inputs, key=lambda name: _p().RUNG_RANK[inputs[name]])
+    limited_by = min(inputs, key=lambda name: _types.RUNG_RANK[inputs[name]])
     rung = inputs[limited_by]
     report = dict(
         inputs, rungCap=cap or "none", demotion="active" if demoted else "none"
     )
-    return _p().EffectiveRung(rung, report, limited_by if rung == "off" else None)
+    return EffectiveRung(rung, report, limited_by if rung == "off" else None)
 
 
 __all__ = (

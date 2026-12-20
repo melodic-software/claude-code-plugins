@@ -2,24 +2,25 @@
 
 from __future__ import annotations
 
-import importlib
 import json
-import sys
 from collections.abc import Callable, Collection, Mapping, Sequence
 from dataclasses import dataclass
 from datetime import datetime
 from functools import partial
-from types import ModuleType
 from typing import Any
 from urllib.parse import quote
 
 from babysit_merge_policy_gh import Permission
-
-
-def _p() -> ModuleType:
-    return sys.modules.get("babysit_merge_policy") or importlib.import_module(
-        "babysit_merge_policy"
-    )
+from babysit_util import json_array, json_object
+import babysit_merge_policy_config as _config
+import babysit_merge_policy_config_read as _config_read
+import babysit_merge_policy_demotion as _demotion
+import babysit_merge_policy_eligibility as _eligibility
+import babysit_merge_policy_gh as _gh
+import babysit_merge_policy_issue_status as _issue_status
+import babysit_merge_policy_types as _types
+import babysit_merge_policy_yaml as _yaml
+import babysit_tracker_binding as tracker_binding
 
 
 def _claimed_before(
@@ -28,38 +29,38 @@ def _claimed_before(
     """A work-item lease comment held by the identity on `issue`, posted by the
     identity's App before `created` (server time; commit dates are
     client-set). The holder is text anyone can write, so the poster decides."""
-    comments = _p()._paginated(
+    comments = _gh._paginated(
         f"repos/{owner}/{name}/issues/{issue}/comments?per_page=100",
         f"#{issue} comments",
     )
     for comment in comments:
-        poster = _p().json_object(comment.get("user"))
-        if poster.get("type") != "Bot" or _p()._login_key(
+        poster = json_object(comment.get("user"))
+        if poster.get("type") != "Bot" or _gh._login_key(
             poster.get("login")
-        ) != _p()._login_key(identity):
+        ) != _gh._login_key(identity):
             continue
         body = str(comment.get("body") or "").strip()
-        if not (body.startswith(_p().LEASE_MARKER) and body.endswith("-->")):
+        if not (body.startswith(_types.LEASE_MARKER) and body.endswith("-->")):
             continue
         try:
-            lease = json.loads(body[len(_p().LEASE_MARKER) : -3])
+            lease = json.loads(body[len(_types.LEASE_MARKER) : -3])
         except ValueError:
             continue
-        holder = _p().json_object(lease).get("holder")
+        holder = json_object(lease).get("holder")
         if (
-            _p()._login_key(holder) == _p()._login_key(identity)
-            and _p()._time(comment.get("created_at")) < created
+            _gh._login_key(holder) == _gh._login_key(identity)
+            and _gh._time(comment.get("created_at")) < created
         ):
             return True
     return False
 
 
 def _lane_authored(pr: dict[str, Any], agent_identity: str | None) -> bool:
-    author = _p().json_object(pr.get("author"))
+    author = json_object(pr.get("author"))
     return bool(
         agent_identity
         and author.get("__typename") == "Bot"
-        and _p()._login_key(author.get("login")) == _p()._login_key(agent_identity)
+        and _gh._login_key(author.get("login")) == _gh._login_key(agent_identity)
     )
 
 
@@ -74,12 +75,12 @@ def baseline_only(
     exactly `baseline_file` (`merge.baseline-file`; merge-holds.mjs
     baselineOnly, which test_merge_holds_sync.py keeps equal). An unset file
     takes no pull request."""
-    user = _p().json_object(pr.get("user"))
+    user = json_object(pr.get("user"))
     return bool(
         agent_identity
         and baseline_file
         and user.get("type") == "Bot"
-        and _p()._login_key(user.get("login")) == _p()._login_key(agent_identity)
+        and _gh._login_key(user.get("login")) == _gh._login_key(agent_identity)
         and paths is not None
         and list(paths) == [baseline_file]
     )
@@ -90,12 +91,10 @@ def synced_copy(pr: Mapping[str, Any], apps: Sequence[int], branch: str | None) 
     `apps` list names, from its `branch` in this repository, which the
     managed-files guard holds to the standards sync manifest (merge-holds.mjs
     syncedCopy, which test_merge_holds_sync.py keeps equal)."""
-    user = _p().json_object(pr.get("user"))
-    head = _p().json_object(pr.get("head"))
-    head_repo = _p().json_object(head.get("repo")).get("full_name")
-    base_repo = (
-        _p().json_object(_p().json_object(pr.get("base")).get("repo")).get("full_name")
-    )
+    user = json_object(pr.get("user"))
+    head = json_object(pr.get("head"))
+    head_repo = json_object(head.get("repo")).get("full_name")
+    base_repo = json_object(json_object(pr.get("base")).get("repo")).get("full_name")
     return bool(
         user.get("type") == "Bot"
         and user.get("id") in apps
@@ -123,18 +122,18 @@ def _opt_in_refusal(*args: Any, **kwargs: Any) -> str | None:
     not a human's in person or has a body edit after it. None for a
     lane-authored one."""
     req = _OptInRequest(*args, **kwargs)
-    if _p()._lane_authored(req.pr, req.agent_identity):
+    if _lane_authored(req.pr, req.agent_identity):
         return None
-    labels = _p()._label_names(req.pr)
+    labels = _issue_status._label_names(req.pr)
     if labels is None:
         return "labels-unreadable"
-    if _p().OPT_IN_LABEL not in labels:
+    if _types.OPT_IN_LABEL not in labels:
         return "not-lane-authored-or-opted-in"
-    untrusted = _p()._label_provenance(
+    untrusted = _issue_status._label_provenance(
         req.owner,
         req.name,
         req.number,
-        _p().OPT_IN_LABEL,
+        _types.OPT_IN_LABEL,
         req.pr.get("lastEditedAt"),
         req.human,
         req.timelines,
@@ -154,14 +153,14 @@ def admission_label(owner: str, name: str, ref: str) -> str:
     `PolicyReadError` when the binding cannot be read or parsed."""
     at = quote(ref, safe="")
     try:
-        return _p().tracker_binding.role_label(
-            lambda path: _p()._file_at(owner, name, path, at),
-            _p().yaml_records,
-            _p().ADMISSION_ROLE,
-            _p().DEFAULT_ADMISSION_LABEL,
+        return tracker_binding.role_label(
+            lambda path: _config_read._file_at(owner, name, path, at),
+            _yaml.yaml_records,
+            ADMISSION_ROLE,
+            DEFAULT_ADMISSION_LABEL,
         )
-    except _p().tracker_binding.BindingError as exc:
-        raise _p().PolicyReadError(f"{exc} (at {ref})") from exc
+    except tracker_binding.BindingError as exc:
+        raise _types.PolicyReadError(f"{exc} (at {ref})") from exc
 
 
 @dataclass(frozen=True)
@@ -188,7 +187,7 @@ def _vouch_refusal(*args: Any, **kwargs: Any) -> str | None:
     req = _VouchRequest(*args, **kwargs)
     authored: str | None = None
     if req.human(req.issue.get("author")):
-        authored = _p()._author_vouch_refusal(
+        authored = _author_vouch_refusal(
             req.owner, req.name, req.issue, req.human, req.timelines
         )
         if not authored:
@@ -197,7 +196,7 @@ def _vouch_refusal(*args: Any, **kwargs: Any) -> str | None:
     applied = next((n for n in req.labels if n.casefold() == wanted), None)
     if applied is None:
         return authored or "issue-not-vouched:no-human-author-or-admission-label"
-    vouched = _p()._label_vouch_refusal(
+    vouched = _label_vouch_refusal(
         req.owner, req.name, req.issue, applied, req.human, req.timelines
     )
     return (authored or vouched) if vouched else None
@@ -217,44 +216,42 @@ def _author_vouch_refusal(
     (`_vouch_bot_hold`)."""
     number = issue["number"]
     renames = [
-        _p()._rest_actor(e.get("actor"))
-        for e in _p()._timeline(owner, name, number, timelines)
+        _gh._rest_actor(e.get("actor"))
+        for e in _issue_status._timeline(owner, name, number, timelines)
         if e.get("event") == "renamed"
         and (
-            not human(_p()._rest_actor(e.get("actor")))
+            not human(_gh._rest_actor(e.get("actor")))
             or e.get("performed_via_github_app") is not None
         )
     ]
     refusal = "issue-not-vouched:title-edited-by-non-human"
     if renames and (
         not all(actor and actor.get("login") for actor in renames)
-        or _p()._vouch_bot_hold(owner, name, number, refusal)
+        or _config._vouch_bot_hold(owner, name, number, refusal)
     ):
         return refusal
     if not issue.get("lastEditedAt"):
         return None
-    data = _p()._graphql(
-        _p().DEMOTION_RECORD, f"issue #{number}", o=owner, r=name, n=number
+    data = _gh._graphql(
+        _demotion.DEMOTION_RECORD, f"issue #{number}", o=owner, r=name, n=number
     )
-    record = _p().json_object(_p().json_object(data.get("repository")).get("issue"))
+    record = json_object(json_object(data.get("repository")).get("issue"))
     if not record:
-        raise _p().PolicyReadError(f"issue #{number}: the edit history is unreadable")
-    edited = _p()._edits_refusal(record, human)
+        raise _types.PolicyReadError(f"issue #{number}: the edit history is unreadable")
+    edited = _demotion._edits_refusal(record, human)
     if not edited:
         return None
     refusal = "issue-not-vouched:" + (
         "body-edited-by-non-human" if edited == "edited-by-non-human" else edited
     )
     editors = (
-        _p().json_object(_p().json_object(edit).get("editor"))
-        for edit in _p().json_array(
-            _p().json_object(record.get("userContentEdits")).get("nodes")
-        )
+        json_object(json_object(edit).get("editor"))
+        for edit in json_array(json_object(record.get("userContentEdits")).get("nodes"))
     )
     if (
         edited == "edited-by-non-human"
         and all(editor.get("login") for editor in editors)
-        and not _p()._vouch_bot_hold(owner, name, number, refusal)
+        and not _config._vouch_bot_hold(owner, name, number, refusal)
     ):
         return None
     return refusal
@@ -273,7 +270,7 @@ class _LabelVouchRequest:
 def _label_vouch_refusal(*args: Any, **kwargs: Any) -> str | None:
     """Why the admission label `applied` does not vouch for `issue`, or None."""
     req = _LabelVouchRequest(*args, **kwargs)
-    untrusted = _p()._label_provenance(
+    untrusted = _issue_status._label_provenance(
         req.owner,
         req.name,
         req.issue["number"],
@@ -284,20 +281,22 @@ def _label_vouch_refusal(*args: Any, **kwargs: Any) -> str | None:
     )
     if untrusted:
         return f"issue-not-vouched:{untrusted}"
-    events = _p()._timeline(req.owner, req.name, req.issue["number"], req.timelines)
+    events = _issue_status._timeline(
+        req.owner, req.name, req.issue["number"], req.timelines
+    )
     labeled = max(
         (
-            _p()._time(e.get("created_at"))
+            _gh._time(e.get("created_at"))
             for e in events
             if e.get("event") == "labeled"
-            and _p().json_object(e.get("label")).get("name") == req.applied
+            and json_object(e.get("label")).get("name") == req.applied
         ),
         default=None,
     )
     if labeled is None:
         return "issue-not-vouched:no-labeled-event"
     if any(
-        e.get("event") == "renamed" and _p()._time(e.get("created_at")) > labeled
+        e.get("event") == "renamed" and _gh._time(e.get("created_at")) > labeled
         for e in events
     ):
         return "issue-not-vouched:title-edited-after-label"
@@ -315,23 +314,23 @@ def recheck_opt_in(
     """The opt-in read again, presence and provenance, right before the
     enqueue: a removal (or a removal and a non-human re-add) after the
     eligibility read refuses. None when it stands or is not needed."""
-    owner, name = _p()._split_repo(repo)
+    owner, name = _gh._split_repo(repo)
     human = partial(
-        _p().is_human,
+        _gh.is_human,
         repo=repo,
         agent_identity=agent_identity,
         self_logins=self_logins,
-        permission=permission or _p().permission_reader(repo),
+        permission=permission or _gh.permission_reader(repo),
     )
     try:
-        data = _p()._graphql(_p().ELIGIBILITY, f"#{number}", o=owner, r=name, n=number)
-        pr = _p().json_object(
-            _p().json_object(data.get("repository")).get("pullRequest")
+        data = _gh._graphql(
+            _eligibility.ELIGIBILITY, f"#{number}", o=owner, r=name, n=number
         )
+        pr = json_object(json_object(data.get("repository")).get("pullRequest"))
         if not pr:
             return "pull-request-unreadable"
-        return _p()._opt_in_refusal(owner, name, number, pr, agent_identity, human, {})
-    except _p().PolicyReadError as exc:
+        return _opt_in_refusal(owner, name, number, pr, agent_identity, human, {})
+    except _types.PolicyReadError as exc:
         return f"unreadable: {exc}"
 
 

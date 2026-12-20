@@ -2,21 +2,20 @@
 
 from __future__ import annotations
 
-import importlib
-import sys
 from collections.abc import Collection, Mapping, Sequence
 from dataclasses import dataclass
 from functools import partial
-from types import ModuleType
 from typing import Any
 
 from babysit_merge_policy_gh import Permission
-
-
-def _p() -> ModuleType:
-    return sys.modules.get("babysit_merge_policy") or importlib.import_module(
-        "babysit_merge_policy"
-    )
+from babysit_classify import is_dependency_author
+from babysit_util import is_json_object, json_object, parse_timestamp
+from diff_risk import glob_match
+import babysit_merge_policy_carry as _carry
+import babysit_merge_policy_diff as _diff
+import babysit_merge_policy_gh as _gh
+import babysit_merge_policy_notices as _notices
+import babysit_merge_policy_types as _types
 
 
 def _carries(repo: str, pr: Mapping[str, Any], comment: Mapping[str, Any]) -> bool:
@@ -28,37 +27,37 @@ def _carries(repo: str, pr: Mapping[str, Any], comment: Mapping[str, Any]) -> bo
     (`base_merge_carry`). The base is resolved once to its tip commit
     (`base_tip`), which the lane-change vet and every compare name. No decided
     head, an unusable base name or a read that fails carries nothing."""
-    sha = str(_p().json_object(pr.get("head")).get("sha") or "")
-    branch = _p().json_object(pr.get("head")).get("ref")
-    base = _p().json_object(pr.get("base")).get("ref")
-    if not isinstance(base, str) or not _p().BASE_BRANCH.fullmatch(base):
+    sha = str(json_object(pr.get("head")).get("sha") or "")
+    branch = json_object(pr.get("head")).get("ref")
+    base = json_object(pr.get("base")).get("ref")
+    if not isinstance(base, str) or not _notices.BASE_BRANCH.fullmatch(base):
         return False
-    owner, name = _p()._split_repo(repo)
+    owner, name = _gh._split_repo(repo)
     try:
-        tip = _p().carry_base_tip(owner, name, base)
-        decided = _p()._noticed_head(
+        tip = _carry.carry_base_tip(owner, name, base)
+        decided = _notices._noticed_head(
             owner, name, branch, tip, comment.get("created_at")
         )
-    except _p().PolicyReadError:
+    except _types.PolicyReadError:
         return False
     if decided is None:
         return False
     if decided == sha:
         return True
-    compare = partial(_p()._compare, owner, name)
+    compare = partial(_carry._compare, owner, name)
 
     def whole(spec: str) -> Any:
-        return _p()._whole_commits(owner, name, spec, compare(spec))
+        return _carry._whole_commits(owner, name, spec, compare(spec))
 
     try:
         then, now = whole(f"{tip}...{decided}"), whole(f"{tip}...{sha}")
-        diffs = _p()._cap_diffs(
+        diffs = _carry._cap_diffs(
             owner, name, [f"{tip}...{decided}", f"{tip}...{sha}"], [then, now]
         )
-        in_base = _p().base_parents(compare, tip, then, now)
-    except _p().PolicyReadError:
+        in_base = _carry.base_parents(compare, tip, then, now)
+    except _types.PolicyReadError:
         return False
-    return _p().base_merge_carry(
+    return _diff.base_merge_carry(
         then, now, decided, in_base, diffs, pr.get("changed_files")
     )
 
@@ -89,12 +88,12 @@ def _decision_comment(
         return None
     if int(link[3]) not in ctx.covered:
         return None
-    status, comment = _p()._get(
+    status, comment = _gh._get(
         f"repos/{ctx.owner}/{ctx.name}/issues/comments/{link[4]}"
     )
-    if status != 200 or not _p().is_json_object(comment):
+    if status != 200 or not is_json_object(comment):
         return None
-    user = _p().json_object(comment.get("user"))
+    user = json_object(comment.get("user"))
     login = user.get("login")
     on_pr = int(link[3]) == ctx.pr.get("number")
     if (
@@ -102,13 +101,13 @@ def _decision_comment(
         or user.get("type") != "User"
         or comment.get("performed_via_github_app") is not None
         or not isinstance(login, str)
-        or _p()._login_key(login) in ctx.excluded
-        or not _p().DECISION_LINE.match(str(comment.get("body") or "").lstrip())
+        or _gh._login_key(login) in ctx.excluded
+        or not _notices.DECISION_LINE.match(str(comment.get("body") or "").lstrip())
         or (
             not on_pr
             and not (
-                _p()._after(comment.get("created_at"), ctx.opened)
-                and _p().names_pull(comment.get("body"), ctx.pr.get("number"))
+                _notices._after(comment.get("created_at"), ctx.opened)
+                and _notices.names_pull(comment.get("body"), ctx.pr.get("number"))
             )
         )
     ):
@@ -116,20 +115,12 @@ def _decision_comment(
     try:
         if ctx.permission(login) != "admin":
             return None
-        node = (
-            _p()
-            ._graphql(
-                _p().COMMENT_EDITED, "cost decision", id=str(comment.get("node_id"))
-            )
-            .get("node")
-        )
-    except _p().PolicyReadError:
+        node = _gh._graphql(
+            _notices.COMMENT_EDITED, "cost decision", id=str(comment.get("node_id"))
+        ).get("node")
+    except _types.PolicyReadError:
         return None
-    if (
-        _p().is_json_object(node)
-        and "lastEditedAt" in node
-        and node["lastEditedAt"] is None
-    ):
+    if is_json_object(node) and "lastEditedAt" in node and node["lastEditedAt"] is None:
         return on_pr, link[0], comment
     return None
 
@@ -159,9 +150,9 @@ def cost_decision(
     and a comment by a `self_logins` account, count for nothing. A read that
     fails clears nothing."""
     opts = _CostDecisionOptions(**kwargs)
-    owner, name = _p()._split_repo(repo)
-    excluded = {_p()._login_key(opts.agent_identity)} | {
-        _p()._login_key(x) for x in opts.self_logins
+    owner, name = _gh._split_repo(repo)
+    excluded = {_gh._login_key(opts.agent_identity)} | {
+        _gh._login_key(x) for x in opts.self_logins
     }
     ctx = _CostScanContext(
         repo=repo,
@@ -169,14 +160,14 @@ def cost_decision(
         name=name,
         pr=pr,
         covered={pr.get("number"), issue} - {None},
-        opened=_p().parse_timestamp(pr.get("created_at")),
+        opened=parse_timestamp(pr.get("created_at")),
         excluded=excluded,
         permission=opts.permission,
     )
-    body = _p().HTML_COMMENT.sub("", str(pr.get("body") or ""))
+    body = _notices.HTML_COMMENT.sub("", str(pr.get("body") or ""))
     decisions = [
         found
-        for link in _p().COST_DECISION_LINK.finditer(body)
+        for link in _notices.COST_DECISION_LINK.finditer(body)
         if (found := _decision_comment(ctx, link)) is not None
     ]
     for own in (True, False):
@@ -185,19 +176,19 @@ def cost_decision(
             _, link, comment = max(
                 mine,
                 key=lambda d: (
-                    _p().parse_timestamp(d[2].get("created_at")) or _p()._NEVER
+                    parse_timestamp(d[2].get("created_at")) or _notices._NEVER
                 ),
             )
-            if _p().decision_gaps(comment.get("body")):
+            if _notices.decision_gaps(comment.get("body")):
                 return None
-            return link if _p()._carries(repo, pr, comment) else None
+            return link if _carries(repo, pr, comment) else None
     return None
 
 
 def _is_fork(pr: Mapping[str, Any], owner: str) -> bool:
     """Whether the GraphQL pull request's head is outside `owner`'s
     repository, or does not read as inside it."""
-    head_owner = _p().json_object(pr.get("headRepositoryOwner")).get("login")
+    head_owner = json_object(pr.get("headRepositoryOwner")).get("login")
     return (
         pr.get("isCrossRepository") is not False
         or str(head_owner).casefold() != owner.casefold()
@@ -207,11 +198,9 @@ def _is_fork(pr: Mapping[str, Any], owner: str) -> bool:
 def _foreign_refusal(pr: dict[str, Any], owner: str) -> str | None:
     """`fork` for a head outside this repository, `dependency-manager` for a
     dependency manager's pull request, else None."""
-    if _p()._is_fork(pr, owner):
+    if _is_fork(pr, owner):
         return "fork"
-    if _p().is_dependency_author(
-        str(_p().json_object(pr.get("author")).get("login") or "")
-    ):
+    if is_dependency_author(str(json_object(pr.get("author")).get("login") or "")):
         return "dependency-manager"
     return None
 
@@ -225,7 +214,7 @@ def _base_refusal(
     """`base-not-default:<ref>` when the pull request's base is not the
     default branch, read fresh unless `shared` (`_default_branch`). A failed
     read raises, which refuses."""
-    branch = _p()._default_branch(f"{owner}/{name}", shared=shared)
+    branch = _gh._default_branch(f"{owner}/{name}", shared=shared)
     base = node.get("baseRefName")
     return None if base == branch else f"base-not-default:{base}"
 
@@ -239,7 +228,7 @@ def _denied_path_refusal(
     decision Q624)."""
     if not denied:
         return None
-    listing = _p()._paginated(
+    listing = _gh._paginated(
         f"repos/{owner}/{name}/pulls/{number}/files?per_page=100", f"#{number} files"
     )
     if not isinstance(changed, int) or changed != len(listing):
@@ -252,7 +241,7 @@ def _denied_path_refusal(
             if isinstance(path, str) and path
         }
     )
-    hits = [p for p in paths if any(_p().glob_match(glob, p) for glob in denied)]
+    hits = [p for p in paths if any(glob_match(glob, p) for glob in denied)]
     return f"denied-path:{','.join(hits)}" if hits else None
 
 
@@ -265,7 +254,7 @@ def path_lifters(
     `fromRest`, which test_merge_holds_sync.py holds equal."""
     newest: dict[int, tuple[str, Mapping[str, Any]]] = {}
     for row in reviews:
-        user = _p().json_object(row.get("user"))
+        user = json_object(row.get("user"))
         uid = user.get("id")
         if user.get("type") != "User" or type(uid) is not int or uid not in humans:
             continue
@@ -278,7 +267,7 @@ def path_lifters(
         if uid not in newest or at >= newest[uid][0]:
             newest[uid] = (at, row)
     return sorted(
-        str(_p().json_object(row.get("user")).get("login") or "")
+        str(json_object(row.get("user")).get("login") or "")
         for _, row in newest.values()
         if row.get("state") == "APPROVED"
     )

@@ -2,19 +2,11 @@
 
 from __future__ import annotations
 
-import importlib
-import sys
 from dataclasses import dataclass
-from types import ModuleType
 
 import babysit_merge_settings as merge_settings
 from diff_risk import Floor, FloorRows
-
-
-def _p() -> ModuleType:
-    return sys.modules.get("babysit_merge_policy") or importlib.import_module(
-        "babysit_merge_policy"
-    )
+from diff_risk import floor_for
 
 
 RISK_ESCALATION_MINUTES = 60
@@ -66,7 +58,7 @@ class PipelineConfig:
 
     @property
     def floor(self) -> Floor:
-        return _p().floor_for(self.floor_paths)
+        return floor_for(self.floor_paths)
 
     base_sha: str
     rung: str
@@ -193,10 +185,8 @@ def enabled_authority(config: PipelineConfig) -> str | None:
     """The unattended authority the config enables, or None: local-babysit
     as named, or pr-merge (also the meaning of an absent authority) once an
     agent identity is set, since an unset identity leaves that path inert."""
-    authority = config.authority or _p().PR_MERGE
-    if authority == _p().LOCAL_BABYSIT or (
-        authority == _p().PR_MERGE and config.agent_identity
-    ):
+    authority = config.authority or PR_MERGE
+    if authority == LOCAL_BABYSIT or (authority == PR_MERGE and config.agent_identity):
         return authority
     return None
 

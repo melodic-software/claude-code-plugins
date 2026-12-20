@@ -2,23 +2,21 @@
 
 from __future__ import annotations
 
-import importlib
 import re
-import sys
 from collections.abc import Callable, Collection
 from dataclasses import dataclass
 from functools import partial
-from types import ModuleType
 from typing import Any
 
 import babysit_dependabot as dependabot
 from babysit_merge_policy_gh import Permission
-
-
-def _p() -> ModuleType:
-    return sys.modules.get("babysit_merge_policy") or importlib.import_module(
-        "babysit_merge_policy"
-    )
+from babysit_util import is_json_object, json_array, json_object
+import babysit_merge_policy_cost as _cost
+import babysit_merge_policy_gh as _gh
+import babysit_merge_policy_issue_status as _issue_status
+import babysit_merge_policy_notices as _notices
+import babysit_merge_policy_types as _types
+import babysit_merge_policy_vouch as _vouch
 
 
 ELIGIBILITY = (
@@ -66,61 +64,61 @@ def eligibility(repo: str, number: int, **kwargs: Any) -> Eligibility:
     pull request's base branch).
     """
     opts = _EligibilityOptions(**kwargs)
-    owner, name = _p()._split_repo(repo)
+    owner, name = _gh._split_repo(repo)
     human = partial(
-        _p().is_human,
+        _gh.is_human,
         repo=repo,
         agent_identity=opts.agent_identity,
         self_logins=opts.self_logins,
-        permission=opts.permission or _p().permission_reader(repo),
+        permission=opts.permission or _gh.permission_reader(repo),
     )
     try:
-        data = _p()._graphql(_p().ELIGIBILITY, f"#{number}", o=owner, r=name, n=number)
-        pr = _p().json_object(
-            _p().json_object(data.get("repository")).get("pullRequest")
-        )
+        data = _gh._graphql(ELIGIBILITY, f"#{number}", o=owner, r=name, n=number)
+        pr = json_object(json_object(data.get("repository")).get("pullRequest"))
         if not pr:
-            return _p().Eligibility(False, "pull-request-unreadable")
-        foreign = _p()._foreign_refusal(pr, owner)
+            return Eligibility(False, "pull-request-unreadable")
+        foreign = _cost._foreign_refusal(pr, owner)
         if foreign:
-            return _p().Eligibility(False, foreign)
+            return Eligibility(False, foreign)
         timelines: dict[int, list[dict[str, Any]]] = {}
-        lane_authored = _p()._lane_authored(pr, opts.agent_identity)
-        opt_in = _p()._opt_in_refusal(
+        lane_authored = _vouch._lane_authored(pr, opts.agent_identity)
+        opt_in = _vouch._opt_in_refusal(
             owner, name, number, pr, opts.agent_identity, human, timelines
         )
         if opt_in:
-            return _p().Eligibility(False, opt_in)
-        issue, linked = _p()._linked_issue(pr, repo)
+            return Eligibility(False, opt_in)
+        issue, linked = _linked_issue(pr, repo)
         if linked:
-            return _p().Eligibility(False, linked)
+            return Eligibility(False, linked)
         issue_number = issue["number"]
-        untrusted = _p().trust_refusal(owner, name, issue, human, timelines)
+        untrusted = _issue_status.trust_refusal(owner, name, issue, human, timelines)
         if untrusted:
-            return _p().Eligibility(False, untrusted)
-        vouch = _p()._vouch_refusal(
+            return Eligibility(False, untrusted)
+        vouch = _vouch._vouch_refusal(
             owner,
             name,
             issue,
-            _p()._label_names(issue) or [],
+            _issue_status._label_names(issue) or [],
             human,
             timelines,
             opts.admission
-            or (lambda: _p().admission_label(owner, name, str(pr.get("baseRefName")))),
+            or (
+                lambda: _vouch.admission_label(owner, name, str(pr.get("baseRefName")))
+            ),
         )
         if vouch:
-            return _p().Eligibility(False, vouch)
-        if lane_authored and not _p()._claimed_before(
+            return Eligibility(False, vouch)
+        if lane_authored and not _vouch._claimed_before(
             owner,
             name,
             issue_number,
             str(opts.agent_identity),
-            _p()._time(pr.get("createdAt")),
+            _gh._time(pr.get("createdAt")),
         ):
-            return _p().Eligibility(False, "claim-missing")
-    except _p().PolicyReadError as exc:
-        return _p().Eligibility(False, f"unreadable: {exc}")
-    return _p().Eligibility(True, None, issue=issue_number)
+            return Eligibility(False, "claim-missing")
+    except _types.PolicyReadError as exc:
+        return Eligibility(False, f"unreadable: {exc}")
+    return Eligibility(True, None, issue=issue_number)
 
 
 def no_issue_here(refusal: str | None) -> bool:
@@ -130,9 +128,9 @@ def no_issue_here(refusal: str | None) -> bool:
     return refusal in (
         "linked-issues:0",
         "linked-issue-other-repository",
-        _p().REFS_NOT_PLAIN,
-        _p().REFS_NOT_AN_ISSUE,
-    ) or str(refusal).startswith(_p().REFS_SEVERAL)
+        REFS_NOT_PLAIN,
+        REFS_NOT_AN_ISSUE,
+    ) or str(refusal).startswith(REFS_SEVERAL)
 
 
 REFS_LINE = re.compile(r"[Rr][Ee][Ff][Ss]:")
@@ -167,8 +165,8 @@ def refs_issue(body: Any) -> tuple[int | None, str | None]:
     `refs-issues:<count>`."""
     numbers: set[int] = set()
     fence = ""
-    for line in _p().LINE_BREAK.split(_p().HTML_COMMENT.sub("", str(body or ""))):
-        marker = _p().FENCE.match(line)
+    for line in LINE_BREAK.split(_notices.HTML_COMMENT.sub("", str(body or ""))):
+        marker = FENCE.match(line)
         if fence:
             if (
                 marker
@@ -181,16 +179,16 @@ def refs_issue(body: Any) -> tuple[int | None, str | None]:
         if marker:
             fence = marker[1]
             continue
-        if not _p().REFS_LINE.match(line):
+        if not REFS_LINE.match(line):
             continue
-        plain = _p().REFS_PLAIN.fullmatch(line)
+        plain = REFS_PLAIN.fullmatch(line)
         if not plain:
-            return None, _p().REFS_NOT_PLAIN
+            return None, REFS_NOT_PLAIN
         numbers.add(int(plain[1]))
     if not numbers:
         return None, "linked-issues:0"
     if len(numbers) > 1:
-        return None, f"{_p().REFS_SEVERAL}{len(numbers)}"
+        return None, f"{REFS_SEVERAL}{len(numbers)}"
     return numbers.pop(), None
 
 
@@ -208,27 +206,27 @@ def _linked_issue(pr: dict[str, Any], repo: str) -> tuple[dict[str, Any], str | 
     name (`refs_issue`), read with the closing issue's fields so every check
     reads it the same way. A closing issue always wins. GitHub never closes a
     `Refs:` issue on merge, and nothing here does."""
-    issue, refusal = _p()._closing_issue(pr, repo)
+    issue, refusal = _closing_issue(pr, repo)
     if refusal != "linked-issues:0":
         return issue, refusal
-    number, refusal = _p().refs_issue(pr.get("body"))
+    number, refusal = refs_issue(pr.get("body"))
     if number is None:
         return {}, refusal
-    owner, name = _p()._split_repo(repo)
-    data = _p()._graphql(
-        _p().REFS_ISSUE, f"#{number}", "issueOrPullRequest", o=owner, r=name, n=number
+    owner, name = _gh._split_repo(repo)
+    data = _gh._graphql(
+        REFS_ISSUE, f"#{number}", "issueOrPullRequest", o=owner, r=name, n=number
     )
     repository = data.get("repository")
-    if not _p().is_json_object(repository):
-        raise _p().PolicyReadError(
+    if not is_json_object(repository):
+        raise _types.PolicyReadError(
             f"#{number}: the Refs issue answer has no repository"
         )
     node = repository.get("issueOrPullRequest")
-    if not _p().is_json_object(node):
-        raise _p().PolicyReadError(f"#{number}: the Refs issue answer is empty")
+    if not is_json_object(node):
+        raise _types.PolicyReadError(f"#{number}: the Refs issue answer is empty")
     if node.get("__typename") != "Issue":
-        return {}, _p().REFS_NOT_AN_ISSUE
-    return _p()._closing_issue(
+        return {}, REFS_NOT_AN_ISSUE
+    return _closing_issue(
         {"closingIssuesReferences": {"totalCount": 1, "nodes": [node]}}, repo
     )
 
@@ -236,12 +234,12 @@ def _linked_issue(pr: dict[str, Any], repo: str) -> tuple[dict[str, Any], str | 
 def _closing_issue(pr: dict[str, Any], repo: str) -> tuple[dict[str, Any], str | None]:
     """(the issue, None) for a pull request with exactly one closing issue in
     this repository, else ({}, the refusal)."""
-    linked = _p().json_object(pr.get("closingIssuesReferences"))
-    issues = [_p().json_object(n) for n in _p().json_array(linked.get("nodes"))]
+    linked = json_object(pr.get("closingIssuesReferences"))
+    issues = [json_object(n) for n in json_array(linked.get("nodes"))]
     if linked.get("totalCount") != 1 or len(issues) != 1:
         return {}, f"linked-issues:{linked.get('totalCount')}"
     issue = issues[0]
-    repository = _p().json_object(issue.get("repository")).get("nameWithOwner")
+    repository = json_object(issue.get("repository")).get("nameWithOwner")
     if str(repository).casefold() != repo.casefold() or not isinstance(
         issue.get("number"), int
     ):

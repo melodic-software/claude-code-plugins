@@ -45,6 +45,13 @@ ensure_test_paths()
 clear_git_env()
 
 import babysit_merge_policy as policy  # noqa: E402
+import babysit_merge_policy_config as policy_config  # noqa: E402
+import babysit_merge_policy_dependabot as policy_dependabot  # noqa: E402
+import babysit_merge_policy_eligibility as policy_eligibility  # noqa: E402
+import babysit_merge_policy_gh as policy_gh  # noqa: E402
+import babysit_merge_policy_lane as policy_lane  # noqa: E402
+import babysit_merge_policy_queue as policy_queue  # noqa: E402
+import babysit_merge_policy_standards as policy_standards  # noqa: E402
 import babysit_postmerge  # noqa: E402
 
 _MODULE_PATCH_STACK: list[contextlib.ExitStack] = []
@@ -141,7 +148,7 @@ PROMOTED = policy.Promotion(dict.fromkeys(policy.PROMOTABLE_CELLS, "promoted"), 
 GREEN_HEAD = "c" * 40
 MAIN_TIP = "d" * 40
 GREEN_RUNS_PATH = f"repos/{REPO}/actions/workflows/pr-require-checks.yml/runs"
-NOW = policy.datetime.fromisoformat("2026-11-02T12:00:00Z")
+NOW = datetime.fromisoformat("2026-11-02T12:00:00Z")
 
 OWNER_LOGIN = "kyle-sexton"
 OWNER_ID = 153232337
@@ -164,7 +171,9 @@ def _validate_options(options: dict[str, Any], allowed: frozenset[str]) -> None:
 def standards_cleared(case: unittest.TestCase) -> None:
     for cache in ("_READS_STANDARDS", "_STANDARDS_SHA", "_STANDARDS_TEXT"):
         case.enterContext(
-            mock.patch.object(policy, cache, type(getattr(policy, cache))())
+            mock.patch.object(
+                policy_standards, cache, type(getattr(policy_standards, cache))()
+            )
         )
 
 
@@ -277,7 +286,7 @@ class GhFake:
         return self._answer_rest(args)
 
     def install(self, case: unittest.TestCase) -> GhFake:
-        patcher = mock.patch.object(policy, "gh_capture", self)
+        patcher = mock.patch.object(policy_gh, "gh_capture", self)
         patcher.start()
         case.addCleanup(patcher.stop)
         return self
@@ -348,7 +357,7 @@ DISPATCH_RUNS = green_runs("workflow_dispatch")
 
 
 def later_spans() -> list[str]:
-    start = policy.datetime.fromisoformat("2026-10-12T10:00:00Z")
+    start = datetime.fromisoformat("2026-10-12T10:00:00Z")
     stamp = lambda t: t.strftime("%Y-%m-%dT%H:%M:%SZ")  # noqa: E731
     out: list[str] = []
     for span in range(1, policy.GREEN_SPANS):
@@ -593,7 +602,9 @@ class VouchHoldMixin:
 
     def setUp(self) -> None:
         super().setUp()  # type: ignore[misc]
-        patcher = mock.patch.object(policy, "vouch_provenance_holds", return_value=True)
+        patcher = mock.patch.object(
+            policy_config, "vouch_provenance_holds", return_value=True
+        )
         self.vouch_holds = patcher.start()
         self.addCleanup(patcher.stop)  # type: ignore[attr-defined]
 
@@ -646,12 +657,12 @@ class AssessMixin:
         case.addCleanup(stack.close)
         stack.enter_context(
             mock.patch.object(
-                policy, "in_flight", return_value=policy.InFlight(True, None)
+                policy_queue, "in_flight", return_value=policy.InFlight(True, None)
             )
         )
         stack.enter_context(
             mock.patch.object(
-                policy,
+                policy_eligibility,
                 "eligibility",
                 return_value=policy.Eligibility(True, None, work_class, ISSUE),
             )
@@ -675,18 +686,20 @@ class LaneAssessMixin(AssessMixin):
         case.addCleanup(stack.close)
         stack.enter_context(
             mock.patch.object(
-                policy, "in_flight", return_value=policy.InFlight(True, None)
+                policy_queue, "in_flight", return_value=policy.InFlight(True, None)
             )
         )
         lane = stack.enter_context(
             mock.patch.object(
-                policy,
+                policy_lane,
                 "lane_eligibility",
                 return_value=policy.Eligibility(True, None, "C2"),
             )
         )
         stack.enter_context(
-            mock.patch.object(policy, "eligibility", side_effect=AssertionError)
+            mock.patch.object(
+                policy_eligibility, "eligibility", side_effect=AssertionError
+            )
         )
         return lane
 
@@ -892,7 +905,7 @@ class DependabotFixturesMixin:
                 raise OSError(f"HTTP 404 {url}")
             return pages[url]
 
-        patcher = mock.patch.object(policy, "_registry_json", read)
+        patcher = mock.patch.object(policy_dependabot, "_registry_json", read)
         patcher.start()
         case.addCleanup(patcher.stop)
         standards_cleared(case)

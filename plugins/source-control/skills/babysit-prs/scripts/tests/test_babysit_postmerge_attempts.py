@@ -45,6 +45,7 @@ from test_babysit_postmerge import (
     setUpModule,  # noqa: F401  (run by unittest)
     tearDownModule,  # noqa: F401  (run by unittest)
 )
+import babysit_gh_transport as gh_transport  # noqa: E402
 
 NOW = datetime(2026, 10, 12, 11, 0, tzinfo=UTC)
 ATTEMPT_READS = "default GET repos/{}/{}/actions/runs/{}/attempts/{}"
@@ -64,7 +65,9 @@ class AttemptCase(unittest.TestCase):
             args = [a for i, a in enumerate(command[1:]) if (i, a) != (1, "-i")]
             return self.gh(args, timeout_seconds=kwargs.get("timeout_seconds"))
 
-        patcher = mock.patch.object(gh, "run_command", side_effect=run_command)
+        patcher = mock.patch.object(
+            gh_transport, "run_command", side_effect=run_command
+        )
         patcher.start()
         self.addCleanup(patcher.stop)
         self.addCleanup(gh.reset_gh_call_counts)

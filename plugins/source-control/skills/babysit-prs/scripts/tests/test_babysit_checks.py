@@ -16,6 +16,7 @@ sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent.parent))
 import babysit_checks as checks
 import babysit_gh as gh
 import pr_queue_snapshot as snapshot
+import babysit_gh_transport as gh_transport  # noqa: E402
 
 CORPUS = pathlib.Path(__file__).resolve().parents[6] / "lib/fixtures/gh-reads-checks"
 REPO = "melodic-software/claude-code-plugins"
@@ -66,7 +67,7 @@ def replay_rollup(case: str, edit: str = "") -> list[dict[str, Any]]:
         raise AssertionError(f"unexpected read: {args}")
 
     sha = json.loads((folder / "status-1.json").read_text(encoding="utf-8"))["sha"]
-    with mock.patch.object(gh, "gh_json", side_effect=gh_json):
+    with mock.patch.object(gh_transport, "gh_json", side_effect=gh_json):
         return gh.rest_check_rollup(REPO, sha)
 
 

@@ -2,23 +2,23 @@
 
 from __future__ import annotations
 
-import importlib
-import sys
 from collections.abc import Callable, Collection, Mapping
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from functools import partial
-from types import ModuleType
 from typing import Any
 
 from babysit_merge_policy_demotion import Demotion
 from babysit_merge_policy_shared import PostMergeGate, SharedPostMerge
-
-
-def _p() -> ModuleType:
-    return sys.modules.get("babysit_merge_policy") or importlib.import_module(
-        "babysit_merge_policy"
-    )
+import babysit_merge_policy_config as _config
+import babysit_merge_policy_controls as _controls
+import babysit_merge_policy_demotion as _demotion
+import babysit_merge_policy_gh as _gh
+import babysit_merge_policy_history as _history
+import babysit_merge_policy_models as _models
+import babysit_merge_policy_queue as _queue
+import babysit_merge_policy_shared as _shared
+import babysit_merge_policy_types as _types
 
 
 @dataclass(frozen=True)
@@ -75,18 +75,18 @@ def _moved(*args: Any, **kwargs: Any) -> str | None:
     shared demotion in any field, as `settle_shared` keeps a
     `demotion-changed` answer. Raises `PolicyReadError`."""
     req = _MovedRequest(*args, **kwargs)
-    owner, name = _p()._split_repo(req.repo)
-    _, head = _p()._default_branch_head(req.repo, req.default)
+    owner, name = _gh._split_repo(req.repo)
+    _, head = _gh._default_branch_head(req.repo, req.default)
     if head != req.shared.main_sha:
         return "head-moved"
-    if _p().newest_config_commit(req.repo, head) != req.shared.config_sha:
+    if _shared.newest_config_commit(req.repo, head) != req.shared.config_sha:
         return "config-moved"
-    probed = _p()._demotion_changed(owner, name, req.shared, req.identity)
+    probed = _shared._demotion_changed(owner, name, req.shared, req.identity)
     if probed and not req.reread_demotion:
         return "demotion-changed"
     if not req.runs_unchanged(req.shared, req.default):
         return "runs-moved"
-    if probed and req.shared.demotion != _p()._read_demotion_as(
+    if probed and req.shared.demotion != _read_demotion_as(
         req.repo, req.identity, req.shared.self_logins
     ):
         return "demotion-changed"
@@ -98,11 +98,11 @@ def _read_demotion_as(
 ) -> Demotion:
     """`read_demotion` for `identity` with `self_logins` and a fresh
     `permission_reader`."""
-    return _p().read_demotion(
+    return _demotion.read_demotion(
         repo,
         agent_identity=identity,
         self_logins=self_logins,
-        permission=_p().permission_reader(repo),
+        permission=_gh.permission_reader(repo),
     )
 
 
@@ -126,9 +126,7 @@ def _kept_unverified(*args: Any, **kwargs: Any) -> bool:
         return False
     try:
         return (
-            _p()._moved(
-                req.repo, req.default, req.identity, req.shared, req.runs_unchanged
-            )
+            _moved(req.repo, req.default, req.identity, req.shared, req.runs_unchanged)
             is None
         )
     except (RuntimeError, ValueError, OSError):
@@ -153,14 +151,16 @@ def _recompute_shared(*args: Any, **kwargs: Any) -> SharedPostMerge | None:
     Raises `PolicyReadError`."""
     req = _RecomputeSharedRequest(*args, **kwargs)
     computed_at = req.now or datetime.now(UTC)
-    _, head = _p()._default_branch_head(req.repo, req.default)
-    config_sha = _p().newest_config_commit(req.repo, head)
-    demotion = _p()._read_demotion_as(req.repo, req.identity, req.self_logins)
-    policy_floor = _p().merged_since_floor(req.repo, head, demotion, _p().PR_MERGE)
+    _, head = _gh._default_branch_head(req.repo, req.default)
+    config_sha = _shared.newest_config_commit(req.repo, head)
+    demotion = _read_demotion_as(req.repo, req.identity, req.self_logins)
+    policy_floor = _history.merged_since_floor(
+        req.repo, head, demotion, _models.PR_MERGE
+    )
     gate = req.post_merge(policy_floor, req.identity)
     if gate.report.get("readable") is not True:
         return None
-    return _p().SharedPostMerge(
+    return _shared.SharedPostMerge(
         main_sha=head,
         config_sha=config_sha,
         identity=req.identity,
@@ -211,7 +211,7 @@ def settle_shared(
     note = opts.outcome if opts.outcome is not None else {}
     note.update(answer="refused", reason=None, moved=None)
     unusable = (
-        _p().shared_refusal(
+        _shared.shared_refusal(
             repo,
             shared,
             branch=opts.default,
@@ -219,7 +219,7 @@ def settle_shared(
             identity=opts.identity,
             self_logins=frozenset(),
             lane=True,
-            authority=_p().PR_MERGE,
+            authority=_models.PR_MERGE,
             now=opts.now,
         )
         if opts.code_unchanged
@@ -232,7 +232,7 @@ def settle_shared(
     current = False
     try:
         if opts.keep and unusable == "demotion-changed":
-            current = shared.demotion == _p()._read_demotion_as(
+            current = shared.demotion == _read_demotion_as(
                 repo, opts.identity, frozenset()
             )
         elif (
@@ -240,7 +240,7 @@ def settle_shared(
             and unusable == "unverified-stale"
             and opts.runs_unchanged is not None
         ):
-            note["moved"] = _p()._moved(
+            note["moved"] = _moved(
                 repo,
                 opts.default,
                 opts.identity,
@@ -257,7 +257,7 @@ def settle_shared(
     if opts.post_merge is None:
         return None, f"post-merge answer {unusable}"
     try:
-        fresh = _p()._recompute_shared(
+        fresh = _recompute_shared(
             repo, opts.default, opts.identity, frozenset(), opts.post_merge, opts.now
         )
     except (RuntimeError, ValueError, OSError) as exc:
@@ -284,19 +284,19 @@ def lane_room(repo: str, shared: SharedPostMerge | None, **kwargs: Any) -> LaneR
     head, in its order."""
     opts = _LaneRoomOptions(**kwargs)
     if shared is None:
-        return _p().LaneRoom(unreadable="post-merge answer missing or unreadable")
+        return LaneRoom(unreadable="post-merge answer missing or unreadable")
     try:
-        default = _p()._default_branch(repo, shared=True)
-        config = _p()._default_branch_config(repo, default)
-    except _p().PolicyReadError as exc:
-        return _p().LaneRoom(unreadable=f"config: {exc}")
-    if _p().enabled_authority(config) != _p().PR_MERGE:
-        return _p().LaneRoom(refusal=_p().AUTHORITY_UNCONFIGURED)
+        default = _gh._default_branch(repo, shared=True)
+        config = _config._default_branch_config(repo, default)
+    except _types.PolicyReadError as exc:
+        return LaneRoom(unreadable=f"config: {exc}")
+    if _models.enabled_authority(config) != _models.PR_MERGE:
+        return LaneRoom(refusal=_types.AUTHORITY_UNCONFIGURED)
     identity = config.agent_identity
     if not identity:
-        return _p().LaneRoom(unreadable="no agent identity")
+        return LaneRoom(unreadable="no agent identity")
     note: dict[str, str | None] = {}
-    settled, unusable = _p().settle_shared(
+    settled, unusable = settle_shared(
         repo,
         shared,
         default=default,
@@ -309,14 +309,16 @@ def lane_room(repo: str, shared: SharedPostMerge | None, **kwargs: Any) -> LaneR
         post_merge=opts.post_merge,
         outcome=note,
     )
-    room = partial(_p().LaneRoom, post_merge=note)
+    room = partial(LaneRoom, post_merge=note)
     if settled is None:
         return room(unreadable=unusable)
     shared = settled
     if shared.gate.refusal:
         return room(refusal=f"post-merge:{shared.gate.refusal}")
-    cap = _p().rung_cap(repo, authority=_p().PR_MERGE, lane_value=opts.lane_rung_cap)
-    rung = _p().effective_rung(
+    cap = _controls.rung_cap(
+        repo, authority=_models.PR_MERGE, lane_value=opts.lane_rung_cap
+    )
+    rung = _config.effective_rung(
         config_rung=config.rung,
         loop_merge=config.loop_merge,
         cap=cap.value,
@@ -324,8 +326,8 @@ def lane_room(repo: str, shared: SharedPostMerge | None, **kwargs: Any) -> LaneR
     )
     if rung.rung == "off":
         return room(refusal=f"rung-off:{rung.limited_by}")
-    flight_cap, _ = _p()._run_max_in_flight(repo, default, config.base_sha, config)
-    flight = _p().in_flight(
+    flight_cap, _ = _gh._run_max_in_flight(repo, default, config.base_sha, config)
+    flight = _queue.in_flight(
         repo,
         agent_identity=identity,
         self_logins=shared.self_logins,
@@ -335,7 +337,7 @@ def lane_room(repo: str, shared: SharedPostMerge | None, **kwargs: Any) -> LaneR
         lane_merges_only=True,
         max_in_flight=flight_cap,
     )
-    counted = str(flight.reason).startswith(_p().FLIGHT_COUNTED)
+    counted = str(flight.reason).startswith(FLIGHT_COUNTED)
     if flight.queued is None or not (flight.clear or counted):
         return room(unreadable=f"in-flight:{flight.reason}", cap=flight_cap)
     return room(

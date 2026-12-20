@@ -2,19 +2,20 @@
 
 from __future__ import annotations
 
-import importlib
-import sys
 from collections.abc import Callable, Collection, Mapping, Sequence
 from dataclasses import dataclass, field
 from datetime import datetime, timedelta
-from types import ModuleType
 from typing import Any
-
-
-def _p() -> ModuleType:
-    return sys.modules.get("babysit_merge_policy") or importlib.import_module(
-        "babysit_merge_policy"
-    )
+from babysit_util import is_json_array, json_array, json_object
+import babysit_merge_policy as _policy
+import babysit_merge_policy_dependabot_files as _dependabot_files
+import babysit_merge_policy_gh as _gh
+import babysit_merge_policy_lane as _lane
+import babysit_merge_policy_models as _models
+import babysit_merge_policy_queue as _queue
+import babysit_merge_policy_standards as _standards
+import babysit_merge_policy_types as _types
+import babysit_whole_review as whole_review
 
 
 ACTIVITY_EVENTS = frozenset(
@@ -39,7 +40,7 @@ def _untrusted_hold(event: Mapping[str, Any], act: Mapping[str, Any]) -> bool:
     COLLABORATOR (`author_association`) holds: on a public repository anyone
     else's review would keep any pull request from going idle."""
     return (
-        str(act.get("author_association") or "").upper() in _p().BLOCKER_ASSOCIATIONS
+        str(act.get("author_association") or "").upper() in _types.BLOCKER_ASSOCIATIONS
         and event.get("event") == "reviewed"
         and str(act.get("state") or "").lower() == "changes_requested"
     )
@@ -65,26 +66,23 @@ def trusted_activity(
     lane's identity out, as `trusted_actors(exclude=...)` does. An event whose
     actor id, or a counted one's time, cannot be read raises
     `PolicyReadError`, which is not idle."""
-    stamps = [_p()._time(pr.get("created_at"))]
+    stamps = [_gh._time(pr.get("created_at"))]
     for raw in timeline:
-        event = _p().json_object(raw)
-        if event.get("event") not in _p().ACTIVITY_EVENTS:
+        event = json_object(raw)
+        if event.get("event") not in ACTIVITY_EVENTS:
             continue
         acts = (
-            [
-                (_p().json_object(c).get("user"), _p().json_object(c))
-                for c in event["comments"]
-            ]
-            if _p().is_json_array(event.get("comments"))
+            [(json_object(c).get("user"), json_object(c)) for c in event["comments"]]
+            if is_json_array(event.get("comments"))
             else [(event.get("actor") or event.get("user"), event)]
         )
         for who, act in acts:
-            uid = _p().json_object(who).get("id")
+            uid = json_object(who).get("id")
             if type(uid) is not int:
-                raise _p().PolicyReadError(
+                raise _types.PolicyReadError(
                     f"{event.get('event')} event actor unreadable"
                 )
-            if uid not in actor_ids and not _p()._untrusted_hold(event, act):
+            if uid not in actor_ids and not _untrusted_hold(event, act):
                 continue
             times = [
                 act.get(k)
@@ -92,10 +90,10 @@ def trusted_activity(
                 if act.get(k) is not None
             ]
             if not times:
-                raise _p().PolicyReadError(
+                raise _types.PolicyReadError(
                     f"{event.get('event')} event time unreadable"
                 )
-            stamps.extend(_p()._time(t) for t in times)
+            stamps.extend(_gh._time(t) for t in times)
     return max(stamps).isoformat()
 
 
@@ -113,18 +111,18 @@ class _AdoptionOptions:
     queued_at_head: Callable[[], bool] = _default_false
     toggled_at_head: Callable[[], bool] = _default_false
     hold_labels: Sequence[str] | None = field(
-        default_factory=lambda: _p().MERGE_HOLD_LABELS
+        default_factory=lambda: _policy.MERGE_HOLD_LABELS
     )
 
 
 def _adoption_precheck(
     pr: Mapping[str, Any], opts: _AdoptionOptions
 ) -> tuple[str | None, str | None]:
-    user = _p().json_object(pr.get("user"))
+    user = json_object(pr.get("user"))
     uid = user.get("id")
     kind = user.get("type")
     if kind not in ("User", "Bot") or type(uid) is not int or uid not in opts.owner_ids:
-        return kind, _p().AUTHOR_NOT_OWNER
+        return kind, _standards.AUTHOR_NOT_OWNER
     if pr.get("draft") is not False:
         return kind, "draft"
     if opts.idle_hours is None:
@@ -134,10 +132,10 @@ def _adoption_precheck(
     if opts.hold_labels is None:
         return kind, "merge-hold-labels-unresolved"
     labels = {
-        str(_p().json_object(label).get("name") or "").casefold()
-        for label in _p().json_array(pr.get("labels"))
+        str(json_object(label).get("name") or "").casefold()
+        for label in json_array(pr.get("labels"))
     }
-    gated = (opts.human_gated, _p().DEFAULT_HUMAN_GATED_LABEL)
+    gated = (opts.human_gated, _models.DEFAULT_HUMAN_GATED_LABEL)
     held = next(
         (h for h in (*opts.hold_labels, *gated) if h.casefold() in labels),
         None,
@@ -174,8 +172,8 @@ def adoption_refusal(
 
     def idle(read: Callable[[], Any]) -> bool:
         try:
-            return opts.now - _p()._time(read()) >= timedelta(hours=opts.idle_hours)
-        except _p().PolicyReadError:
+            return opts.now - _gh._time(read()) >= timedelta(hours=opts.idle_hours)
+        except _types.PolicyReadError:
             return False
 
     if (
@@ -191,16 +189,14 @@ def adoption_refusal(
 
 def _head_committed(owner: str, name: str, pr: Mapping[str, Any]) -> Any:
     """The committer date of the pull request's head commit."""
-    sha = str(_p().json_object(pr.get("head")).get("sha") or "")
-    status, payload = _p()._get(f"repos/{owner}/{name}/commits/{sha}")
-    commit = _p().json_object(payload) if status == 200 else {}
-    if not _p().SHA_RE.fullmatch(sha) or commit.get("sha") != sha:
-        raise _p().PolicyReadError(f"head commit {sha!r} unreadable (status {status})")
-    return (
-        _p()
-        .json_object(_p().json_object(commit.get("commit")).get("committer"))
-        .get("date")
-    )
+    sha = str(json_object(pr.get("head")).get("sha") or "")
+    status, payload = _gh._get(f"repos/{owner}/{name}/commits/{sha}")
+    commit = json_object(payload) if status == 200 else {}
+    if not _types.SHA_RE.fullmatch(sha) or commit.get("sha") != sha:
+        raise _types.PolicyReadError(
+            f"head commit {sha!r} unreadable (status {status})"
+        )
+    return json_object(json_object(commit.get("commit")).get("committer")).get("date")
 
 
 def lane_queued_at_head(
@@ -221,7 +217,7 @@ def lane_queued_at_head(
 
     try:
         return bool(
-            _p().SHA_RE.fullmatch(head)
+            _types.SHA_RE.fullmatch(head)
             and number in identity_queue(repo, branch, identity)[0]
             and read_pin(repo, number, identity, alone=True) == head
         )
@@ -243,29 +239,30 @@ def lane_toggled_at_head(
     conversion's server time bounds it. The comments are read first; the
     conversion and the rest of the discussion only when they hold such a
     record. Anything unreadable is not toggled."""
-    owner, name = _p()._split_repo(repo)
+    owner, name = _gh._split_repo(repo)
     try:
-        comments = _p()._paginated(
+        comments = _gh._paginated(
             f"repos/{owner}/{name}/issues/{number}/comments?per_page=100",
             f"#{number} comments",
         )
         mine = [
             item
             for item in comments
-            if _p().actor_key(_p()._rest_actor(item.get("user"))) == identity.casefold()
-            and _p().whole_review.RISK_MARKER
+            if _queue.actor_key(_gh._rest_actor(item.get("user")))
+            == identity.casefold()
+            and whole_review.RISK_MARKER
             in [line.rstrip() for line in str(item.get("body") or "").split("\n")[:2]]
         ]
         newest = max(mine, key=lambda c: str(c.get("created_at")), default=None)
         body = (newest or {}).get("body")
-        stamps = [at for sha, at in _p().whole_review.records(body) if sha == head]
-        if not _p().SHA_RE.fullmatch(head) or not stamps:
+        stamps = [at for sha, at in whole_review.records(body) if sha == head]
+        if not _types.SHA_RE.fullmatch(head) or not stamps:
             return False
-        stamps = _p().whole_review.toggled(node_id, identity, stamps)
+        stamps = whole_review.toggled(node_id, identity, stamps)
         return bool(
-            stamps and _p()._quiet_since(owner, name, number, identity, min(stamps))
+            stamps and _lane._quiet_since(owner, name, number, identity, min(stamps))
         )
-    except (_p().PolicyReadError, ValueError):
+    except (_types.PolicyReadError, ValueError):
         return False
 
 
@@ -304,11 +301,10 @@ def requeued_by_person(
     spoken since the enqueue (`quiet_since`, `_quiet_since`), so a request to
     wait, made before or after the run failed, keeps the idle rule. Anything
     unreadable is False."""
-    item = _p().json_object(ejected)
-    enqueue = _p().json_object(item.get("enqueue"))
+    item = json_object(ejected)
+    enqueue = json_object(item.get("enqueue"))
     ids = [
-        _p().json_object(enqueue.get(who)).get("databaseId")
-        for who in ("actor", "enqueuer")
+        json_object(enqueue.get(who)).get("databaseId") for who in ("actor", "enqueuer")
     ]
     if not all(type(i) is int and i in human_ids for i in ids):
         return False
@@ -316,10 +312,10 @@ def requeued_by_person(
     if requeued is not False and not (requeued is True and queued_at_head()):
         return False
     try:
-        _p()._time(item.get("removedAt"))
-        enqueued = _p()._time(enqueue.get("createdAt"))
-        return _p()._time(head_last_seen()) <= enqueued and quiet_since(enqueued)
-    except _p().PolicyReadError:
+        _gh._time(item.get("removedAt"))
+        enqueued = _gh._time(enqueue.get("createdAt"))
+        return _gh._time(head_last_seen()) <= enqueued and quiet_since(enqueued)
+    except _types.PolicyReadError:
         return False
 
 
@@ -332,28 +328,28 @@ def _head_last_seen(owner: str, name: str, pr: Mapping[str, Any]) -> str:
     `pull_request` run that a label or title edit starts adds a suite too, so
     any account's label change can delay adoption, never grant it. No such
     suite, a listing past one page, or an unreadable one raises."""
-    head = _p().json_object(pr.get("head"))
+    head = json_object(pr.get("head"))
     sha, ref = str(head.get("sha") or ""), head.get("ref")
-    if not _p().SHA_RE.fullmatch(sha) or not isinstance(ref, str) or not ref:
-        raise _p().PolicyReadError(f"head {sha!r} on {ref!r} unreadable")
-    status, payload = _p()._get(
+    if not _types.SHA_RE.fullmatch(sha) or not isinstance(ref, str) or not ref:
+        raise _types.PolicyReadError(f"head {sha!r} on {ref!r} unreadable")
+    status, payload = _gh._get(
         f"repos/{owner}/{name}/commits/{sha}/check-suites"
-        f"?app_id={_p().ACTIONS_APP_ID}&per_page=100"
+        f"?app_id={_dependabot_files.ACTIONS_APP_ID}&per_page=100"
     )
-    listing = _p().json_object(payload)
-    suites = _p().json_array(listing.get("check_suites"))
+    listing = json_object(payload)
+    suites = json_array(listing.get("check_suites"))
     if status != 200 or listing.get("total_count") != len(suites):
-        raise _p().PolicyReadError(
+        raise _types.PolicyReadError(
             f"head {sha} check suites unreadable (status {status})"
         )
     seen = [
-        _p().json_object(s).get("created_at")
+        json_object(s).get("created_at")
         for s in suites
-        if _p().json_object(s).get("head_branch") == ref
+        if json_object(s).get("head_branch") == ref
     ]
     if not seen:
-        raise _p().PolicyReadError(f"head {sha} has no check suite on {ref}")
-    return max(seen, key=_p()._time)
+        raise _types.PolicyReadError(f"head {sha} has no check suite on {ref}")
+    return max(seen, key=_gh._time)
 
 
 __all__ = (

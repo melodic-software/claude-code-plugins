@@ -67,6 +67,7 @@ sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent.parent))
 
 import babysit_merge_policy as policy
+import babysit_merge_policy_gh as policy_gh  # noqa: E402
 import diff_risk as risk
 from capped_compare import docs_diff, modified_as
 from tests.node_gate import needs_node
@@ -492,6 +493,7 @@ class TheNativeHoldsCoverTheGate(unittest.TestCase):
                     in {
                         "diff_risk.py",
                         "babysit_review_evidence.py",
+                        "babysit_risk_gate.py",
                     }
                 )
                 self.assertEqual(held, gate)
@@ -1373,10 +1375,10 @@ def py_decision(
         return heads["runs"][n - 1]["notes"]
 
     with (
-        mock.patch.object(policy, "_get", side_effect=get),
-        mock.patch.object(policy, "_get_pages", side_effect=get_pages),
-        mock.patch.object(policy, "_paginated", side_effect=paginated),
-        mock.patch.object(policy, "_graphql", graphql),
+        mock.patch.object(policy_gh, "_get", side_effect=get),
+        mock.patch.object(policy_gh, "_get_pages", side_effect=get_pages),
+        mock.patch.object(policy_gh, "_paginated", side_effect=paginated),
+        mock.patch.object(policy_gh, "_graphql", graphql),
     ):
         return policy.cost_decision(
             REPO,
@@ -2095,13 +2097,13 @@ class TheDiffNetChangeIsTheGates(unittest.TestCase):
             out = raw if binary else universal_newlines
             return subprocess.CompletedProcess(args, 0, out, b"" if binary else "")
 
-        with mock.patch.object(policy, "gh_capture", side_effect=gh):
+        with mock.patch.object(policy_gh, "gh_capture", side_effect=gh):
             diffs = policy._cap_diffs("o", "r", ["T...O", "T...H"], [_LISTED, _LISTED])
         self.assertEqual(diffs, [_DIFF, _CR])
         self.assertFalse(policy.same_net_change(_LISTED, _LISTED, diffs))
         answers["T...H"] = b"\xff"
         with (
-            mock.patch.object(policy, "gh_capture", side_effect=gh),
+            mock.patch.object(policy_gh, "gh_capture", side_effect=gh),
             self.assertRaises(policy.PolicyReadError),
         ):
             policy._cap_diffs("o", "r", ["T...O", "T...H"], [_LISTED, _LISTED])

@@ -23,6 +23,7 @@ sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent.parent))
 
 import babysit_postmerge as postmerge
 import babysit_verify_evidence as ve
+import babysit_merge_policy_gh as policy_gh  # noqa: E402
 
 FIXTURES = pathlib.Path(__file__).resolve().parent / "fixtures"
 VECTOR_FILES = (
@@ -222,7 +223,7 @@ def judge(
     with (
         mock.patch.dict("os.environ", {}, clear=False) as env,
         mock.patch.object(postmerge, "gh_capture", side_effect=fake),
-        mock.patch.object(ve.merge_policy, "gh_capture", side_effect=fake),
+        mock.patch.object(policy_gh, "gh_capture", side_effect=fake),
     ):
         env.pop("BABYSIT_RUN_CACHE", None)
         found = ve.Reader(REPO, branch, agent_identity=identity, **reader)
@@ -369,7 +370,7 @@ class TheRulesComeFromTheDefaultBranch(unittest.TestCase):
         with (
             mock.patch.dict("os.environ", {}, clear=False) as env,
             mock.patch.object(postmerge, "gh_capture", side_effect=fake),
-            mock.patch.object(ve.merge_policy, "gh_capture", side_effect=fake),
+            mock.patch.object(policy_gh, "gh_capture", side_effect=fake),
         ):
             env.pop("BABYSIT_RUN_CACHE", None)
             reader = ve.Reader(REPO, "feature-x", agent_identity=LANES_LOGIN)
@@ -452,7 +453,7 @@ class OneReadPerChild(unittest.TestCase):
         with (
             mock.patch.dict("os.environ", {}, clear=False) as env,
             mock.patch.object(postmerge, "gh_capture", side_effect=self.fake),
-            mock.patch.object(ve.merge_policy, "gh_capture", side_effect=self.fake),
+            mock.patch.object(policy_gh, "gh_capture", side_effect=self.fake),
         ):
             env.pop("BABYSIT_RUN_CACHE", None)
             reader = ve.Reader(
@@ -473,7 +474,7 @@ class OneReadPerChild(unittest.TestCase):
         with (
             mock.patch.dict("os.environ", {}, clear=False) as env,
             mock.patch.object(postmerge, "gh_capture", side_effect=self.fake),
-            mock.patch.object(ve.merge_policy, "gh_capture", side_effect=self.fake),
+            mock.patch.object(policy_gh, "gh_capture", side_effect=self.fake),
             mock.patch.object(ve.run_cache, "now", side_effect=lambda: next(ticks)),
         ):
             env.pop("BABYSIT_RUN_CACHE", None)

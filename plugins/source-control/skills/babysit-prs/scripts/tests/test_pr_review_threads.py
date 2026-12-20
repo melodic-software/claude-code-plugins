@@ -10,8 +10,8 @@ from unittest import mock
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent.parent))
 
-import babysit_gh as gh
 import pr_review_threads as gate
+import babysit_gh_transport as gh_transport  # noqa: E402
 
 
 def _comment(login: str, path: str, url: str) -> dict[str, Any]:
@@ -62,7 +62,10 @@ def _response(nodes: list[dict[str, Any]]) -> dict[str, Any]:
 
 def _run(argv: list[str], **gh_json: Any) -> tuple[int, str]:
     out = io.StringIO()
-    with mock.patch.object(gh, "gh_json", **gh_json), contextlib.redirect_stdout(out):
+    with (
+        mock.patch.object(gh_transport, "gh_json", **gh_json),
+        contextlib.redirect_stdout(out),
+    ):
         code = gate.main(argv)
     return code, out.getvalue()
 

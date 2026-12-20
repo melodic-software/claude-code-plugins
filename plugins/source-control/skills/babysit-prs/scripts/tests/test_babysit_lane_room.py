@@ -30,6 +30,12 @@ sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent.parent))
 import babysit_merge_policy as policy  # noqa: E402
 import babysit_postmerge as pm  # noqa: E402
 import babysit_verify_evidence as ve  # noqa: E402
+import babysit_merge_policy_gh as policy_gh  # noqa: E402
+import babysit_merge_policy_history as policy_history  # noqa: E402
+import babysit_merge_policy_shared as policy_shared  # noqa: E402
+import babysit_merge_policy_demotion as policy_demotion  # noqa: E402
+import babysit_merge_policy_queue as policy_queue  # noqa: E402
+import babysit_merge_policy_config as policy_config  # noqa: E402
 
 for _leaked_git_var in ("GIT_DIR", "GIT_WORK_TREE", "GIT_CONFIG"):
     os.environ.pop(_leaked_git_var, None)
@@ -159,35 +165,37 @@ class LaneRoom(unittest.TestCase):
             return flight or policy.InFlight(True, None, frozenset({11}), 0, 2)
 
         with (
-            mock.patch.object(policy, "_default_branch", return_value="main"),
+            mock.patch.object(policy_gh, "_default_branch", return_value="main"),
             mock.patch.object(
-                policy,
+                policy_config,
                 "_default_branch_config",
                 side_effect=config_error,
                 return_value=cfg or config(),
             ),
             mock.patch.object(
-                policy, "_run_max_in_flight", return_value=(5, "default-branch")
+                policy_gh, "_run_max_in_flight", return_value=(5, "default-branch")
             ),
-            mock.patch.object(policy, "in_flight", side_effect=in_flight),
+            mock.patch.object(policy_queue, "in_flight", side_effect=in_flight),
             mock.patch.object(
-                policy, "_demotion_changed", return_value=demotion_changed
-            ),
-            mock.patch.object(
-                policy, "newest_config_commit", return_value=config_commit
+                policy_shared, "_demotion_changed", return_value=demotion_changed
             ),
             mock.patch.object(
-                policy, "_get", return_value=(200, {"object": {"sha": MAIN}})
+                policy_shared, "newest_config_commit", return_value=config_commit
             ),
             mock.patch.object(
-                policy,
+                policy_gh, "_get", return_value=(200, {"object": {"sha": MAIN}})
+            ),
+            mock.patch.object(
+                policy_gh,
                 "_default_branch_head",
                 side_effect=head_error,
                 return_value=("main", head),
             ),
-            mock.patch.object(policy, "permission_reader"),
-            mock.patch.object(policy, "read_demotion", reads),
-            mock.patch.object(policy, "merged_since_floor", return_value=fresh_floor),
+            mock.patch.object(policy_gh, "permission_reader"),
+            mock.patch.object(policy_demotion, "read_demotion", reads),
+            mock.patch.object(
+                policy_history, "merged_since_floor", return_value=fresh_floor
+            ),
         ):
             kwargs = {"post_merge": post_merge} if post_merge is not None else {}
             if runs_unchanged is not None:
@@ -402,11 +410,11 @@ class LaneRoom(unittest.TestCase):
             return "new-merge:#7"
 
         recheck = Recheck(policy.PostMergeGate(None, {"readable": True}, None))
-        with mock.patch.object(policy, "shared_refusal", side_effect=refusal):
+        with mock.patch.object(policy_shared, "shared_refusal", side_effect=refusal):
             room = self.room(post_merge=recheck.post_merge)
         self.assertEqual((room.refusal, room.unreadable), (None, None))
         self.assertEqual(recheck.asked, [(NEW_FLOOR, IDENTITY)])
-        with mock.patch.object(policy, "shared_refusal", side_effect=refusal):
+        with mock.patch.object(policy_shared, "shared_refusal", side_effect=refusal):
             room = self.room()
         self.assertEqual(
             (room.refusal, room.unreadable),
@@ -697,7 +705,7 @@ class LaneRoom(unittest.TestCase):
             with self.subTest(name):
                 answer = kwargs.pop("answer", shared())
                 if name == "no answer":
-                    with mock.patch.object(policy, "in_flight") as flight:
+                    with mock.patch.object(policy_queue, "in_flight") as flight:
                         room = policy.lane_room(
                             REPO, None, lane_rung_cap="", code_unchanged=True
                         )
@@ -949,20 +957,20 @@ class SettleShared(unittest.TestCase):
         )
         self.runs = mock.Mock(return_value=runs)
         with (
-            mock.patch.object(policy, "newest_config_commit", return_value=MAIN),
+            mock.patch.object(policy_shared, "newest_config_commit", return_value=MAIN),
             mock.patch.object(
-                policy, "_get", return_value=(200, {"object": {"sha": head}})
+                policy_gh, "_get", return_value=(200, {"object": {"sha": head}})
             ),
             mock.patch.object(
-                policy, "_default_branch_head", return_value=("main", head)
+                policy_gh, "_default_branch_head", return_value=("main", head)
             ),
-            mock.patch.object(policy, "_merged_since", return_value=merges),
-            mock.patch.object(policy, "derive_auto_merge", side_effect=derive),
+            mock.patch.object(policy_queue, "_merged_since", return_value=merges),
+            mock.patch.object(policy_queue, "derive_auto_merge", side_effect=derive),
             mock.patch.object(
-                policy, "_demotion_changed", return_value=demotion_changed
+                policy_shared, "_demotion_changed", return_value=demotion_changed
             ),
-            mock.patch.object(policy, "permission_reader"),
-            mock.patch.object(policy, "read_demotion", self.reads),
+            mock.patch.object(policy_gh, "permission_reader"),
+            mock.patch.object(policy_demotion, "read_demotion", self.reads),
         ):
             return policy.settle_shared(
                 REPO,
@@ -1269,7 +1277,10 @@ class IdleRefusal(unittest.TestCase):
         self.assertIsNone(self.refusal(pending))
         self.assertIn("created=%3E%3D2026-09-30T19%3A00%3A00Z", self.calls[0])
         late = merged + pm.DISPATCH_DEADLINE + timedelta(seconds=1)
-        with mock.patch.object(policy, "SHARED_MAX_AGE", timedelta(days=1)):
+        with (
+            mock.patch.object(policy_shared, "SHARED_MAX_AGE", timedelta(days=1)),
+            mock.patch.object(policy, "SHARED_MAX_AGE", timedelta(days=1)),
+        ):
             self.assertEqual(self.refusal(pending, now=late), "dispatch-deadline")
 
     def test_a_canary_still_queued_at_the_report_is_listed_however_old(
@@ -1442,7 +1453,9 @@ class CheckCodeUnchanged(unittest.TestCase):
 
     def test_the_pipeline_config_unreadable_at_the_kept_commit_refuses(self) -> None:
         self.git("checkout", "-q", "--detach", self.commits["config"])
-        with mock.patch.object(policy, "CHECK_CODE_YAML", ("docs/absent.yaml",)):
+        with mock.patch.object(
+            policy_history, "CHECK_CODE_YAML", ("docs/absent.yaml",)
+        ):
             self.assertFalse(
                 policy.check_code_unchanged(self.commits["config"], root=self.root)
             )
@@ -1454,7 +1467,7 @@ class CheckCodeUnchanged(unittest.TestCase):
 
     def test_a_guarded_path_missing_at_head_refuses(self) -> None:
         moved = (*policy.CHECK_CODE_PATHS, "docs/conventions/renamed.yaml")
-        with mock.patch.object(policy, "CHECK_CODE_PATHS", moved):
+        with mock.patch.object(policy_history, "CHECK_CODE_PATHS", moved):
             self.assertFalse(self.unchanged(self.commits["config"], "config"))
 
     def test_the_default_root_is_this_repository(self) -> None:
@@ -1486,7 +1499,9 @@ class CheckCodeUnchanged(unittest.TestCase):
             policy.check_code_unchanged(kept, root=self.root / "no-such-dir")
         )
         with mock.patch.object(
-            policy.subprocess, "run", side_effect=subprocess.TimeoutExpired("git", 1)
+            policy_history.subprocess,
+            "run",
+            side_effect=subprocess.TimeoutExpired("git", 1),
         ):
             self.assertFalse(policy.check_code_unchanged(kept, root=self.root))
 
@@ -1694,7 +1709,7 @@ class SettleCommand(unittest.TestCase):
         with (
             mock.patch.object(ve.postmerge, "read_shared", return_value=report),
             mock.patch.object(policy, "check_code_unchanged", return_value=True),
-            mock.patch.object(policy, "_get", side_effect=AssertionError("read")),
+            mock.patch.object(policy_gh, "_get", side_effect=AssertionError("read")),
             mock.patch.object(pm, "_read", side_effect=AssertionError("read")),
             mock.patch.object(policy, "settle_shared") as settle,
             contextlib.redirect_stdout(out),
@@ -1819,7 +1834,7 @@ class SettleCommand(unittest.TestCase):
             mock.patch.object(
                 policy, "settle_shared", return_value=("answer", None)
             ) as settle,
-            mock.patch.object(policy, "_get", side_effect=AssertionError("read")),
+            mock.patch.object(policy_gh, "_get", side_effect=AssertionError("read")),
             mock.patch.object(pm, "_read", side_effect=AssertionError("read")),
             contextlib.redirect_stdout(out),
         ):

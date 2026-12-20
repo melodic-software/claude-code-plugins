@@ -15,7 +15,7 @@ from unittest import mock
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent.parent))
 
-import babysit_gh as gh
+import babysit_gh_pr_view as gh_pr_view
 from repo_config_fake import RepoConfigFake
 import babysit_merge as merge
 import babysit_postmerge as postmerge
@@ -1226,7 +1226,7 @@ class GraphQLRestrictionHarness(unittest.TestCase):
             mock.patch.object(
                 merge, "fetch_pull_request_review_comments", return_value=[]
             ),
-            mock.patch.object(gh, "rest_view_pr", return_value=_pr()),
+            mock.patch.object(gh_pr_view, "rest_view_pr", return_value=_pr()),
         ):
             result = merge.evaluate(
                 "owner/repo",
