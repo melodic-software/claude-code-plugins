@@ -25,6 +25,7 @@ import hashlib
 import json
 import os
 import re
+import shutil
 import subprocess
 import sys
 import time
@@ -83,7 +84,6 @@ SOURCE_EXTENSIONS = frozenset(
     }
 )
 
-# Strict zero-judgment classification patterns for --promote Stage 1 pre-triage.
 JUDGMENT_SIGNALS = re.compile(
     r"\b(?:cohesive|abstraction|clean\s+architecture|clear\s+names?|readable|idiomatic|"
     r"maintainab|premature\s+generalization|good\s+design|prefer\s+simplicity|thoughtful|"
@@ -116,10 +116,13 @@ class UsageError(Exception):
 
 
 def _list_repo_files(root: Path) -> tuple[list[str], bool]:
+    git_bin = shutil.which("git")
+    if not git_bin:
+        return [], False
     try:
-        done = subprocess.run(
+        done = subprocess.run(  # noqa: S603
             [
-                "git",
+                git_bin,
                 "-C",
                 str(root),
                 "ls-files",
@@ -368,19 +371,23 @@ def _extract_promotion_candidates(
 
 
 def _repo_identity(root: Path) -> str:
-    try:
-        done = subprocess.run(
-            ["git", "-C", str(root), "remote", "get-url", "origin"],
-            capture_output=True,
-            text=True,
-            check=False,
-        )
-        if done.returncode == 0:
-            match = re.search(r"[:/]([^/:]+/[^/]+?)(?:\.git)?$", done.stdout.strip())
-            if match:
-                return match.group(1)
-    except OSError:
-        pass
+    git_bin = shutil.which("git")
+    if git_bin:
+        try:
+            done = subprocess.run(  # noqa: S603
+                [git_bin, "-C", str(root), "remote", "get-url", "origin"],
+                capture_output=True,
+                text=True,
+                check=False,
+            )
+            if done.returncode == 0:
+                match = re.search(
+                    r"[:/]([^/:]+/[^/]+?)(?:\.git)?$", done.stdout.strip()
+                )
+                if match:
+                    return match.group(1)
+        except OSError:
+            pass
     return str(root.resolve())
 
 

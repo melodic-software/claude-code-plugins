@@ -30,7 +30,6 @@ assert_not_contains() {
   esac
 }
 
-# Memory-layer surface fixture: CLAUDE.md
 mem_slice="$(python3 "$SCRIPT" --catalog "$CATALOG" --surface CLAUDE.md --target-model opus-5-5)"
 assert_not_contains "memory slice excludes I1" "$mem_slice" "### I1:"
 assert_not_contains "memory slice excludes I5" "$mem_slice" "### I5:"
@@ -44,7 +43,6 @@ assert_not_contains "memory slice excludes I43 (fable-5-2 only)" "$mem_slice" "#
 assert_contains "memory slice includes I6" "$mem_slice" "### I6:"
 assert_contains "memory slice includes I35 (opus-5-5)" "$mem_slice" "### I35:"
 
-# Non-memory skill surface fixture: skills/demo/SKILL.md
 skill_slice="$(python3 "$SCRIPT" --catalog "$CATALOG" --surface plugins/demo/skills/run/SKILL.md --target-model opus-5-5)"
 assert_contains "skill slice includes I1 (non-memory partition)" "$skill_slice" "### I1:"
 assert_contains "skill slice includes I13 (non-memory)" "$skill_slice" "### I13:"
@@ -53,17 +51,14 @@ assert_not_contains "skill slice excludes I40 (agent-only)" "$skill_slice" "### 
 assert_not_contains "skill slice excludes I43 (memory-only)" "$skill_slice" "### I43:"
 assert_not_contains "skill slice excludes I15 (pairwise B2)" "$skill_slice" "### I15:"
 
-# Verifier mode: only cited checks
 ver_slice="$(python3 "$SCRIPT" --catalog "$CATALOG" --checks I6,I10)"
 assert_contains "verifier slice includes I6" "$ver_slice" "### I6:"
 assert_contains "verifier slice includes I10" "$ver_slice" "### I10:"
 assert_not_contains "verifier slice excludes uncited I8" "$ver_slice" "### I8:"
 
-# --opinion enables OPINION-tier rows
 op_slice="$(python3 "$SCRIPT" --catalog "$CATALOG" --surface CLAUDE.md --opinion)"
 assert_contains "--opinion includes I16" "$op_slice" "### I16:"
 
-# --json-stats reports positive byte reduction
 reduction="$(python3 "$SCRIPT" --catalog "$CATALOG" --surface CLAUDE.md --target-model opus-5-5 --json-stats | python3 -c 'import json,sys; d=json.load(sys.stdin); print("ok" if d["sliced_bytes"] < d["full_bytes"] and d["reduction_ratio"] > 0.1 else "bad")')"
 if [[ "$reduction" == "ok" ]]; then
   pass "slicing meaningfully reduces catalog bytes for memory-layer lanes"

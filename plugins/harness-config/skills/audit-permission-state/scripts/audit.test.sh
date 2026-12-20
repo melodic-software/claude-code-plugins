@@ -86,7 +86,6 @@ rc=0
 ERR_FAIL=$(bash "$STUB_DIR/audit.sh" 2>&1 >/dev/null) || rc=$?
 assert_contains "the error names the real status, not 0" "$ERR_FAIL" "failed (exit 2)"
 
-# --- #20901: --repo, --json, --unattended, candidate-handoff/v1 ---
 REPO_FIX="$STUB_DIR/target-repo"
 mkdir -p "$REPO_FIX/.claude"
 git -C "$REPO_FIX" -c user.name=t -c user.email=t@example.invalid -c commit.gpgsign=false init -q -b main

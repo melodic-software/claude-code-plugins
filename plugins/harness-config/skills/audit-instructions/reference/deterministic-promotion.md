@@ -9,11 +9,11 @@ This rubric does not restate the repository's rung definitions or placement budg
 
 - [Enforcement ladder](https://github.com/melodic-software/claude-code-plugins/blob/main/docs/contracts/enforcement-ladder/README.md) (tier order and guardrail criterion),
 - [Check placement](https://github.com/melodic-software/claude-code-plugins/blob/main/docs/contracts/check-placement/README.md) (coverage, local hook duration budgets, and CI backstop), and
-- `${CLAUDE_PLUGIN_ROOT}/reference/ecosystem-resolution.md` (discovering the repository's existing linters, formatters, hooks, and CI checks without hardcoded tooling literals).
+- `<plugin-root>/reference/ecosystem-resolution.md` (discovering the repository's existing linters, formatters, hooks, and CI checks without hardcoded tooling literals).
 
 ## Stage 1 input
 
-Run `python3 "${CLAUDE_PLUGIN_ROOT}/skills/audit-instructions/scripts/instruction-inventory.py" --repo "<target-root>" --promote --json --unattended` (or `--raw-inventory` when inspecting the full discovered check inventory). Never walk gitignored directories.
+Run `python3 "<skill-dir>/scripts/instruction-inventory.py" --repo "<target-root>" --promote --json --unattended` (or `--raw-inventory` when inspecting the full discovered check inventory). Never walk gitignored directories.
 
 ## Strict zero-judgment gate
 
@@ -36,14 +36,14 @@ order (stop at the first rung that can decide the rule without violating check-p
 
 1. **Linter, formatter, or static analysis (`linter-formatter-static-analysis`):** native compiler
    option, formatter, `.editorconfig` severity, installed analyzer/linter rule, or syntax-pattern
-   rule resolved through `${CLAUDE_PLUGIN_ROOT}/reference/ecosystem-resolution.md`. Runs locally at
+   rule resolved through `<plugin-root>/reference/ecosystem-resolution.md`. Runs locally at
    the check-placement stage and in CI.
 2. **Git hook plus CI backstop (`git-hook-plus-ci`):** `pre-commit`, `commit-msg`, or `pre-push`
    hook within check-placement's local duration budget, always paired with a CI backstop so every
    human and agent harness is covered.
 3. **CI only (`ci-only`):** when the deterministic check exceeds the local git-hook duration budget
    or requires CI-only context.
-4. **Harness hook (`harness-hook`) — last resort only:** ONLY when none of rungs 1–3 can intercept
+4. **Harness hook (`harness-hook`), last resort only:** ONLY when none of rungs 1–3 can intercept
    the rule (for example, blocking a dangerous tool call before execution or guarding an in-session
    agent action that never touches committed files). Every `harness-hook` candidate must state
    explicitly why rungs 1–3 are unviable.

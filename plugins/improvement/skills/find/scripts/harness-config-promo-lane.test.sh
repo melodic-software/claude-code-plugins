@@ -1,6 +1,8 @@
 #!/usr/bin/env bash
 # test-scope: plugins/improvement/skills/find/context/delegation-funnel.md plugins/harness-config/skills/audit-instructions/scripts/instruction-inventory.py
 set -uo pipefail
+unset GIT_DIR GIT_WORK_TREE GIT_CONFIG
+export GIT_CONFIG_GLOBAL="${GIT_CONFIG_GLOBAL:-/dev/null}" GIT_CONFIG_NOSYSTEM=1
 
 DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)" || exit 2
 ROOT="$(git -C "$DIR" rev-parse --show-toplevel 2>/dev/null || true)"
@@ -37,13 +39,20 @@ else
 fi
 
 if [[ -f "$INV" ]]; then
+  FIX_REPO="$TMP/promo-fixture"
+  mkdir -p "$FIX_REPO"
+  git -C "$FIX_REPO" -c user.name=t -c user.email=t@example.invalid -c commit.gpgsign=false init -q -b main
+  printf '[lint]\nselect = ["E"]\n' >"$FIX_REPO/ruff.toml"
+  printf '# Rules\n\n- Indent with 2 spaces instead of tabs.\n' >"$FIX_REPO/AGENTS.md"
+  git -C "$FIX_REPO" -c user.name=t -c user.email=t@example.invalid -c commit.gpgsign=false add ruff.toml AGENTS.md
+  git -C "$FIX_REPO" -c user.name=t -c user.email=t@example.invalid -c commit.gpgsign=false commit -q -m init
   out="$TMP/promo.json"
-  python3 "$INV" --promote --repo "$ROOT" --json --unattended >"$out"
+  python3 "$INV" --promote --repo "$FIX_REPO" --json --unattended >"$out"
   rc=$?
   if [[ "$rc" -eq 0 ]]; then
-    pass "Stage 1 deterministic-promotion lane runs cleanly on this repository"
+    pass "Stage 1 deterministic-promotion lane runs cleanly on fixture repository"
   else
-    fail "Stage 1 deterministic-promotion lane runs cleanly on this repository" "exit $rc"
+    fail "Stage 1 deterministic-promotion lane runs cleanly on fixture repository" "exit $rc"
   fi
   ver="$(python3 -c 'import json,sys; d=json.load(open(sys.argv[1])); print(d["schema_version"])' "$out")"
   if [[ "$ver" == "candidate-handoff/v1" ]]; then
