@@ -27,6 +27,7 @@ MEMORY_ONLY_CHECKS = frozenset({"I43"})
 PAIRWISE_ONLY_CHECKS = frozenset({"I15"})
 
 CHECK_HEADING_RE = re.compile(r"^###\s+(I\d+)\s*:\s*(.*)$")
+H2_HEADING_RE = re.compile(r"^##\s+")
 MODEL_TOKEN_RE = re.compile(r"`((?:opus|sonnet|haiku|fable)-[0-9][0-9.-]*)`")
 
 
@@ -67,21 +68,40 @@ def classify_surface(path: str) -> str:
     return "other"
 
 
-def parse_catalog(text: str) -> tuple[str, list[CheckSection]]:
+def _trim_separator_end(lines: list[str], end_idx: int) -> int:
+    idx = end_idx
+    while idx > 0 and not lines[idx - 1].strip():
+        idx -= 1
+    if idx > 0 and lines[idx - 1].strip() == "---":
+        idx -= 1
+    return idx
+
+
+def parse_catalog(text: str) -> tuple[str, list[CheckSection], str]:
     lines = text.splitlines(keepends=True)
     sections: list[CheckSection] = []
-    preamble_end = len(lines)
     starts: list[tuple[int, str, str]] = []
 
     for idx, line in enumerate(lines):
         match = CHECK_HEADING_RE.match(line.rstrip("\r\n"))
         if match:
-            if preamble_end == len(lines):
-                preamble_end = idx
             starts.append((idx, match.group(1), line.rstrip("\r\n")))
 
+    if not starts:
+        return text, [], ""
+
+    preamble = "".join(lines[: starts[0][0]])
+    trailing_start = len(lines)
+
     for pos, (start_idx, check_id, heading) in enumerate(starts):
-        end_idx = starts[pos + 1][0] if pos + 1 < len(starts) else len(lines)
+        upper = starts[pos + 1][0] if pos + 1 < len(starts) else len(lines)
+        end_idx = upper
+        for k in range(start_idx + 1, upper):
+            if H2_HEADING_RE.match(lines[k].rstrip("\r\n")):
+                end_idx = _trim_separator_end(lines, k)
+                if pos + 1 == len(starts):
+                    trailing_start = k
+                break
         body = "".join(lines[start_idx:end_idx])
         meta_block = "".join(lines[start_idx + 1 : min(start_idx + 8, end_idx)])
         is_opinion = "Authority `OPINION`" in meta_block
@@ -100,8 +120,8 @@ def parse_catalog(text: str) -> tuple[str, list[CheckSection]]:
             )
         )
 
-    preamble = "".join(lines[:preamble_end])
-    return preamble, sections
+    trailing = "".join(lines[trailing_start:])
+    return preamble, sections, trailing
 
 
 def check_applies_to_classes(check_id: str, classes: set[str]) -> bool:
@@ -232,7 +252,7 @@ def main(argv: list[str]) -> int:
             )
 
         raw = catalog_path.read_text(encoding="utf-8")
-        _, sections = parse_catalog(raw)
+        preamble, sections, trailing = parse_catalog(raw)
         selected = select_sections(
             sections,
             surfaces=surfaces,
@@ -248,7 +268,13 @@ def main(argv: list[str]) -> int:
         f"# Sliced audit-instructions catalog ({len(selected)} of {len(sections)} checks)\n\n"
         f"Checks included: {', '.join(s.check_id for s in selected) or 'none'}\n\n"
     )
-    rendered = header + "".join(s.body for s in selected)
+    parts = [header]
+    if preamble.strip():
+        parts.append(preamble.rstrip() + "\n\n")
+    parts.append("".join(s.body for s in selected))
+    if trailing.strip():
+        parts.append("\n---\n\n" + trailing.lstrip("\n"))
+    rendered = "".join(parts)
     if opts["json_stats"]:
         full_bytes = len(raw.encode("utf-8"))
         sliced_bytes = len(rendered.encode("utf-8"))

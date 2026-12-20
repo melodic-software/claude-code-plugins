@@ -311,6 +311,35 @@ VOUT="$(bash "$LR" verify-check --run-dir "$VRUN")" || rc=$?
 assert_exit "verify-check exits 1 when verify file is missing" 1 "$rc"
 assert_contains "verify-check detects missing verify file" "$VOUT" $'alpha\treverify\tmissing'
 
+VRUN2="$TEST_TMPDIR/verify-scoped"
+mkdir -p "$VRUN2/lanes"
+printf '# Lane proposals\nI6 finding\n' >"$VRUN2/lanes/proposals.md"
+printf '# Lane clean\nNo instructions flagged.\n' >"$VRUN2/lanes/clean.md"
+printf '# Lane i33-a\nI33 finding a\n' >"$VRUN2/lanes/i33-a.md"
+printf '# Lane i33-b\nI33 finding b\n' >"$VRUN2/lanes/i33-b.md"
+PMARK="$(bash "$LR" verify-marker --lane proposals --report "$VRUN2/lanes/proposals.md")"
+printf '# Verify proposals\nkeep\n%s\n' "$PMARK" >"$VRUN2/lanes/proposals.verify.md"
+I33MARK="$(bash "$LR" verify-marker --lane i33 --report "$VRUN2/lanes/i33-a.md" --report "$VRUN2/lanes/i33-b.md")"
+printf '# Verify i33 batch\nkeep\n%s\n' "$I33MARK" >"$VRUN2/lanes/i33.verify.md"
+
+rc=0
+VOUT="$(bash "$LR" verify-check --run-dir "$VRUN2" --lane proposals --class-batch i33:i33-a,i33-b)" || rc=$?
+assert_exit "verify-check with explicit --lane and --class-batch passes when clean and i33-only lanes lack per-lane verify files" 0 "$rc"
+assert_contains "explicit check verifies proposals lane" "$VOUT" $'proposals\tcurrent\tverified'
+assert_contains "explicit check verifies class-batched i33 verifier" "$VOUT" $'i33\tcurrent\tverified'
+
+EMPTY_LANES="$TEST_TMPDIR/empty-lanes.txt"
+: >"$EMPTY_LANES"
+rc=0
+VOUT="$(bash "$LR" verify-check --run-dir "$VRUN2" --lanes-from "$EMPTY_LANES")" || rc=$?
+assert_exit "verify-check with empty --lanes-from exits 0 when no lanes require verification" 0 "$rc"
+
+printf 'extra i33 row\n' >>"$VRUN2/lanes/i33-b.md"
+rc=0
+VOUT="$(bash "$LR" verify-check --run-dir "$VRUN2" --lane proposals --class-batch i33:i33-a,i33-b)" || rc=$?
+assert_exit "verify-check exits 1 when a class-batched constituent lane report changes" 1 "$rc"
+assert_contains "class-batched verifier flags digest-mismatch" "$VOUT" $'i33\treverify\tdigest-mismatch'
+
 printf '\n'
 if [[ "$FAILED" -gt 0 ]]; then
   printf '%d of %d checks FAILED.\n' "$FAILED" "$CASE_NUM" >&2

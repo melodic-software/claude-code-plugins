@@ -126,4 +126,47 @@ OUT_BAD_REPO=$(bash "$SCRIPT" --repo "$STUB_DIR/no-such-dir" --json 2>/dev/null)
 assert_exit "missing --repo exits 2" 2 "$rc"
 assert_eq "missing --repo prints empty stdout" "" "$OUT_BAD_REPO"
 
+NOCLAUDE_BIN="$STUB_DIR/noclude-bin"
+mkdir -p "$NOCLAUDE_BIN"
+for tool in bash python3 mktemp rm cat tr tail dirname git; do
+  if command -v "$tool" >/dev/null 2>&1; then
+    ln -sf "$(command -v "$tool")" "$NOCLAUDE_BIN/$tool"
+  fi
+done
+SKIP_OUT="$STUB_DIR/block-skipped.json"
+rc=0
+(env -u AUTOMODE_CONFIG_FIXTURE -u AUTOMODE_DEFAULTS_FIXTURE PATH="$NOCLAUDE_BIN" bash "$SCRIPT" --repo "$REPO_FIX" --json --unattended --block >"$SKIP_OUT") || rc=$?
+assert_exit "--block with claude absent exits 0" 0 "$rc"
+assert_eq "--block with claude absent reports status=gap" "gap" "$(jq -r '.status' "$SKIP_OUT")"
+assert_eq "--block with claude absent records block-lint-skipped gap" "block-lint-skipped" "$(jq -r '.gaps[0].code' "$SKIP_OUT")"
+
+printf '{not json\n' >"$STUB_DIR/bad.json"
+printf '{}\n' >"$STUB_DIR/empty-obj.json"
+printf '[]\n' >"$STUB_DIR/array.json"
+printf '{"allow":"not-a-list","soft_deny":[]}\n' >"$STUB_DIR/partial.json"
+
+UNPARS_OUT="$STUB_DIR/block-unparsable.json"
+AUTOMODE_CONFIG_FIXTURE="$STUB_DIR/bad.json" AUTOMODE_DEFAULTS_FIXTURE="$STUB_DIR/empty-obj.json" \
+  bash "$SCRIPT" --repo "$REPO_FIX" --json --unattended --block >"$UNPARS_OUT"
+assert_eq "unparsable block-lint reports status=gap" "gap" "$(jq -r '.status' "$UNPARS_OUT")"
+assert_eq "unparsable block-lint records block-lint-unparsable gap" "block-lint-unparsable" "$(jq -r '.gaps[0].code' "$UNPARS_OUT")"
+
+SHAPE_OUT="$STUB_DIR/block-shape.json"
+AUTOMODE_CONFIG_FIXTURE="$STUB_DIR/array.json" AUTOMODE_DEFAULTS_FIXTURE="$STUB_DIR/empty-obj.json" \
+  bash "$SCRIPT" --repo "$REPO_FIX" --json --unattended --block >"$SHAPE_OUT"
+assert_eq "unexpected-shape block-lint reports status=gap" "gap" "$(jq -r '.status' "$SHAPE_OUT")"
+assert_eq "unexpected-shape block-lint records block-lint-unexpected-shape gap" "block-lint-unexpected-shape" "$(jq -r '.gaps[0].code' "$SHAPE_OUT")"
+
+PARTIAL_OUT="$STUB_DIR/block-partial.json"
+AUTOMODE_CONFIG_FIXTURE="$STUB_DIR/partial.json" AUTOMODE_DEFAULTS_FIXTURE="$STUB_DIR/empty-obj.json" \
+  bash "$SCRIPT" --repo "$REPO_FIX" --json --unattended --block >"$PARTIAL_OUT"
+assert_eq "partial block-lint reports status=partial" "partial" "$(jq -r '.status' "$PARTIAL_OUT")"
+assert_eq "partial block-lint records block-lint-partial gap" "block-lint-partial" "$(jq -r '.gaps[0].code' "$PARTIAL_OUT")"
+
+READ_OUT="$STUB_DIR/block-read.json"
+AUTOMODE_CONFIG_FIXTURE="$STUB_DIR/empty-obj.json" AUTOMODE_DEFAULTS_FIXTURE="$STUB_DIR/empty-obj.json" \
+  bash "$SCRIPT" --repo "$REPO_FIX" --json --unattended --block >"$READ_OUT"
+assert_eq "clean read block-lint reports status=ok" "ok" "$(jq -r '.status' "$READ_OUT")"
+assert_eq "clean read block-lint has empty gaps" "0" "$(jq -r '.gaps | length' "$READ_OUT")"
+
 report_and_exit

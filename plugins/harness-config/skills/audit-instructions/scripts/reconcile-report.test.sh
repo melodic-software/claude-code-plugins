@@ -68,5 +68,14 @@ assert_eq "dropped row fails reconciliation with exit 1" "1" "$bad_rc"
 assert_eq "dropped row fid-002 is named in missing_from_report" "fid-002" \
   "$(printf '%s' "$bad_out" | python3 -c 'import json,sys; print(",".join(json.load(sys.stdin)["missing_from_report"]))')"
 
+glob_out="$(python3 "$SCRIPT" --extracted "$TMP"/lane*.jsonl --report "$TMP/good-report.md" --json)"
+glob_rc=$?
+assert_eq "multi-lane glob after single --extracted reconciles with exit 0" "0" "$glob_rc"
+assert_eq "multi-lane glob counts expected_rows=3" "3" "$(printf '%s' "$glob_out" | python3 -c 'import json,sys; print(json.load(sys.stdin)["expected_rows"])')"
+
+empty_rc=0
+python3 "$SCRIPT" --extracted --report "$TMP/good-report.md" >/dev/null 2>&1 || empty_rc=$?
+assert_eq "--extracted followed by flag exits 2" "2" "$empty_rc"
+
 printf '%d cases, %d failed\n' "$CASE_NUM" "$FAILED"
 exit $((FAILED > 0 ? 1 : 0))

@@ -158,10 +158,9 @@ if [[ "$json_out" -eq 1 ]]; then
 
   if [[ "$want_block" -eq 1 ]]; then
     (cd "$target_dir" && run_block_lint_raw) >"$tmp_dir/block.txt" 2>"$tmp_dir/block.err" || block_rc=$?
-    [[ "$block_rc" -eq 0 ]] && ran_any=1
   fi
 
-  python3 - "$tmp_dir" "$target_dir" "$start_ms" "$inv_rc" "$merge_rc" "$entry_rc" "$lint_rc" "$managed_rc" "$block_rc" "$ran_any" <<'PY' || exit 2
+  python3 - "$tmp_dir" "$target_dir" "$start_ms" "$inv_rc" "$merge_rc" "$entry_rc" "$lint_rc" "$managed_rc" "$block_rc" "$ran_any" "$want_block" <<'PY' || exit 2
 import hashlib
 import json
 import os
@@ -181,7 +180,8 @@ import time
     managed_rc,
     block_rc,
     ran_any,
-) = sys.argv[1:11]
+    want_block,
+) = sys.argv[1:12]
 
 def read_text(name):
     p = os.path.join(tmp_dir, name)
@@ -310,15 +310,23 @@ for line in read_text("entry.txt").splitlines():
         "human_gated": True,
     })
 
+ran = int(ran_any) == 1
 block_txt = read_text("block.txt")
+block_status = None
+block_summary_line = ""
+block_notes = []
 for line in block_txt.splitlines():
-    if "status=unavailable" in line or line.startswith("SKIP:"):
-        gaps.append({
-            "code": "stage-unavailable",
-            "surface": "automode-block-lint",
-            "detail": line.strip(),
-        })
-    elif line.startswith("finding "):
+    stripped = line.strip()
+    if stripped.startswith("BLOCK-NOTE:"):
+        block_notes.append(stripped)
+        continue
+    # portability-ok: Python re pattern inside embedded script, not grep/sed
+    sm = re.match(r"^automode summary\b.*\bstatus=(\S+)", stripped)
+    if sm:
+        block_status = sm.group(1)
+        block_summary_line = stripped
+        continue
+    if line.startswith("finding "):
         candidates.append({
             "id": f"automode-block-lint:{short_hash(line)}",
             "dimension": "automode-block-lint",
@@ -331,9 +339,39 @@ for line in block_txt.splitlines():
             "human_gated": True,
         })
 
+if int(want_block) == 1 and int(block_rc) == 0:
+    if block_status == "read":
+        ran = True
+        for note in block_notes:
+            gaps.append({
+                "code": "block-lint-partial",
+                "surface": "automode-block-lint",
+                "detail": note,
+            })
+    elif block_status == "partial":
+        ran = True
+        gaps.append({
+            "code": "block-lint-partial",
+            "surface": "automode-block-lint",
+            "detail": "; ".join(block_notes) or block_summary_line,
+        })
+    elif block_status is not None:
+        slug = re.sub(r"[^a-z0-9-]+", "-", block_status.lower()).strip("-") or "incomplete"
+        gaps.append({
+            "code": f"block-lint-{slug}",
+            "surface": "automode-block-lint",
+            "detail": "; ".join(block_notes) or block_summary_line,
+        })
+    else:
+        gaps.append({
+            "code": "block-lint-missing-summary",
+            "surface": "automode-block-lint",
+            "detail": "; ".join(block_notes) or "automode-block-lint.sh exited 0 without a summary status line",
+        })
+
 if not gaps:
     status = "ok"
-elif int(ran_any) == 1:
+elif ran:
     status = "partial"
 else:
     status = "gap"

@@ -125,10 +125,13 @@ def parse_args(argv: list[str]) -> dict[str, Any]:
         elif arg == "--json":
             opts["json"] = True
         elif arg == "--extracted":
-            if i + 1 >= len(argv) or not argv[i + 1]:
-                raise UsageError("--extracted requires a file path")
-            opts["extracted"].append(Path(argv[i + 1]))
-            i += 1
+            count = 0
+            while i + 1 < len(argv) and argv[i + 1] and not argv[i + 1].startswith("-"):
+                opts["extracted"].append(Path(argv[i + 1]))
+                i += 1
+                count += 1
+            if count == 0:
+                raise UsageError("--extracted requires at least one file path")
         elif arg == "--report":
             if i + 1 >= len(argv) or not argv[i + 1]:
                 raise UsageError("--report requires a file path")

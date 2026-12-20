@@ -16,19 +16,21 @@ Slicing drops `I1-I5`, `I13`, `I14`, `I29`, `I31-I34`, `I40-I42` on memory-only 
 
 ## Verify-staleness markers (Phase C -> Phase D)
 
-Stamp every `lanes/<id>.verify.md` with the exact final line emitted by:
+Stamp every per-lane `lanes/<id>.verify.md` (for lanes with non-`I33` proposals) and any class-batched `lanes/i33.verify.md` with the exact final line emitted by:
 
 ```shell
 bash "<skill-dir>/scripts/lane-runs.sh" verify-marker --lane <id> --report <run-dir>/lanes/<id>.md
+bash "<skill-dir>/scripts/lane-runs.sh" verify-marker --lane i33 --report <run-dir>/lanes/<lane1>.md --report <run-dir>/lanes/<lane2>.md
 ```
 
-Before assembling in Phase D under `standard`/`strict`, run:
+Before assembling in Phase D under `standard`/`strict`, pass only the lanes requiring per-lane verification (`--lane <id>` or `--lanes-from <file>`) plus any class-batched verifier (`--class-batch i33:<lane1>,<lane2>`), leaving clean and `I33`-only lanes out of per-lane `--lane` checks:
 
 ```shell
-bash "<skill-dir>/scripts/lane-runs.sh" verify-check --run-dir <run-dir>
+bash "<skill-dir>/scripts/lane-runs.sh" verify-check --run-dir <run-dir> \
+  --lane <proposal-lane-id>... [--class-batch i33:<lane1>,<lane2>]
 ```
 
-Any lane reported `reverify` (`missing`, `incomplete`, `digest-mismatch`, or `stale-mtime`) must be re-verified (or refused) before Phase D proceeds.
+Any required lane or class batch reported `reverify` (`missing`, `incomplete`, `digest-mismatch`, or `stale-mtime`) must be re-verified (or refused) before Phase D proceeds.
 
 ## Per-lane extraction, reconciliation, and subagent-safe persistence (Phase D)
 
