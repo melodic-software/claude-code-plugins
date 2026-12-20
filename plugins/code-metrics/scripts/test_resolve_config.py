@@ -39,7 +39,7 @@ def run(
     merged = dict(os.environ)
     if env:
         merged.update(env)
-    return subprocess.run(
+    return subprocess.run(  # noqa: S603  # trusted local script via sys.executable
         [sys.executable, str(SCRIPT), *args],
         capture_output=True,
         text=True,
@@ -702,7 +702,7 @@ class DiscoveredLayerTests(unittest.TestCase):
 
     def test_the_userconfig_layer_sits_under_team_and_personal(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
-            d, _, paths = self._personal(
+            d, _, _paths = self._personal(
                 tmp,
                 _PersonalLayers(
                     new="size:\n  file_lines: 610\n",

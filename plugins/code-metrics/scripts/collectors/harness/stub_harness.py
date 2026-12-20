@@ -82,7 +82,7 @@ def run_adapter(
             Path(tempfile.gettempdir()) / f"definitely-empty-path-for-{slug}-tests"
         )
     env.update(opts.env_extra or {})
-    return subprocess.run(
+    return subprocess.run(  # noqa: S603  # trusted local script via sys.executable
         [sys.executable, str(script), *args],
         capture_output=True,
         text=True,

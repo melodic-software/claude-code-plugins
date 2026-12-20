@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import sys
-from typing import List, Optional
 
 
 class Failures:
@@ -15,10 +14,10 @@ class Failures:
     and the exit code are unaffected.
     """
 
-    def __init__(self, prog: str, echo_limit: Optional[int] = None):
+    def __init__(self, prog: str, echo_limit: int | None = None):
         self.prog = prog
         self.echo_limit = echo_limit
-        self.items: List[str] = []
+        self.items: list[str] = []
 
     def add(self, message: str) -> None:
         self.items.append(message)

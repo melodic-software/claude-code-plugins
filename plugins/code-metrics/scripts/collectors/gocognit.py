@@ -69,7 +69,7 @@ def module_version(exe: str) -> str | None:
     if not go:
         return None
     try:
-        out = subprocess.run(
+        out = subprocess.run(  # noqa: S603  # trusted go executable resolved via shutil.which
             [go, "version", "-m", exe],
             capture_output=True,
             text=True,
@@ -123,7 +123,7 @@ def collect(language: str, measure: str, files: list[str]) -> int:
     if not exe:
         print(f"{NAME} not on PATH", file=sys.stderr)
         return 3
-    result = subprocess.run(
+    result = subprocess.run(  # noqa: S603  # trusted gocognit executable resolved via shutil.which
         [exe, "-json", "-over", "0", *files],
         capture_output=True,
         text=True,

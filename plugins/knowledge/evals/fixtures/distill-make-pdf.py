@@ -1,5 +1,6 @@
 """Write a two-page text PDF to argv[1]: a chapter on backoff and one on idempotency."""
 
+import pathlib
 import sys
 
 PAGES = [
@@ -62,7 +63,7 @@ def main():
         len(objs) + 1,
         xref,
     )
-    with open(sys.argv[1], "wb") as fh:
+    with pathlib.Path(sys.argv[1]).open("wb") as fh:
         fh.write(out)
 
 

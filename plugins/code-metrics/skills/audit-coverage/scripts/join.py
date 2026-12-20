@@ -75,17 +75,16 @@ from __future__ import annotations
 import argparse
 import importlib.util
 import json
-import os
 import sys
-from typing import Any
+from pathlib import Path
+from typing import Any, NamedTuple
 
 MIN_PYTHON = (3, 9)
-SCRIPT_DIR = os.path.dirname(os.path.abspath(__file__))
+SCRIPT_DIR = Path(__file__).resolve().parent
 
-_spec = importlib.util.spec_from_file_location(
-    "crap", os.path.join(SCRIPT_DIR, "crap.py")
-)
-assert _spec is not None and _spec.loader is not None
+_spec = importlib.util.spec_from_file_location("crap", SCRIPT_DIR / "crap.py")
+if _spec is None or _spec.loader is None:
+    raise ImportError(f"cannot load crap.py from {SCRIPT_DIR}")
 crap_module = importlib.util.module_from_spec(_spec)
 _spec.loader.exec_module(crap_module)
 
@@ -175,13 +174,19 @@ def _unique_longest(matches: dict[str, int]) -> str | None:
     return winners[0] if len(winners) == 1 else None
 
 
+def _parse_int_pair(key: Any, value: Any) -> tuple[int, int] | None:
+    try:
+        return int(key), int(value)
+    except (TypeError, ValueError):
+        return None
+
+
 def _lines(raw: Any) -> dict[int, int]:
     out: dict[int, int] = {}
     for key, value in (raw or {}).items():
-        try:
-            out[int(key)] = int(value)
-        except (TypeError, ValueError):
-            continue
+        parsed = _parse_int_pair(key, value)
+        if parsed is not None:
+            out[parsed[0]] = parsed[1]
     return out
 
 
@@ -355,6 +360,46 @@ def _in_range(candidate: dict[str, Any], start: int, end: int) -> bool:
     return any(start <= number <= end for number in _anchors(candidate))
 
 
+def _match_shared_tail(
+    shared: list[dict[str, Any]],
+    tail: str,
+    start_line: int | None,
+    end_line: int | None,
+    rival: bool,
+) -> tuple[dict[str, Any] | None, str | None]:
+    if start_line is not None:
+        positioned = [c for c in shared if c.get("start_line") == start_line]
+        if len(positioned) == 1:
+            return positioned[0], None
+    placed = [candidate for candidate in shared if _anchors(candidate)]
+    if placed and start_line is not None and end_line is not None:
+        inside = [
+            candidate
+            for candidate in placed
+            if _in_range(candidate, start_line, end_line)
+        ]
+        if len(inside) == 1:
+            return inside[0], None
+        if len(inside) > 1:
+            return None, (
+                f"{len(inside)} coverage records named `{tail}` fall inside "
+                "this function's line range"
+            )
+        if len(placed) == len(shared) and (rival or len(shared) > 1):
+            return None, None
+    if len(shared) == 1 and not rival:
+        return shared[0], None
+    if len(shared) == 1:
+        return None, (
+            f"the coverage record named `{tail}` carries no line range, "
+            "and another function here ends in that name"
+        )
+    return None, (
+        f"{len(shared)} coverage records named `{tail}` and no line range "
+        "placing one of them in this function"
+    )
+
+
 def _match_function(
     functions: list[dict[str, Any]],
     name: str | None,
@@ -367,54 +412,14 @@ def _match_function(
     if len(exact) == 1:
         return exact[0], None
     if exact:
-        positioned = [
-            candidate
-            for candidate in exact
-            if candidate.get("start_line") == start_line
-        ]
+        positioned = [c for c in exact if c.get("start_line") == start_line]
         if start_line is not None and len(positioned) == 1:
             return positioned[0], None
         return None, None
     if tail:
-        shared = [
-            candidate for candidate in functions if _tail(candidate.get("name")) == tail
-        ]
+        shared = [c for c in functions if _tail(c.get("name")) == tail]
         if shared:
-            if start_line is not None:
-                positioned = [
-                    candidate
-                    for candidate in shared
-                    if candidate.get("start_line") == start_line
-                ]
-                if len(positioned) == 1:
-                    return positioned[0], None
-            placed = [candidate for candidate in shared if _anchors(candidate)]
-            if placed and start_line is not None and end_line is not None:
-                inside = [
-                    candidate
-                    for candidate in placed
-                    if _in_range(candidate, start_line, end_line)
-                ]
-                if len(inside) == 1:
-                    return inside[0], None
-                if len(inside) > 1:
-                    return None, (
-                        f"{len(inside)} coverage records named `{tail}` fall inside "
-                        "this function's line range"
-                    )
-                if len(placed) == len(shared) and (rival or len(shared) > 1):
-                    return None, None
-            if len(shared) == 1 and not rival:
-                return shared[0], None
-            if len(shared) == 1:
-                return None, (
-                    f"the coverage record named `{tail}` carries no line range, "
-                    "and another function here ends in that name"
-                )
-            return None, (
-                f"{len(shared)} coverage records named `{tail}` and no line range "
-                "placing one of them in this function"
-            )
+            return _match_shared_tail(shared, tail, start_line, end_line, rival)
     if start_line is not None:
         for candidate in functions:
             if candidate.get("start_line") == start_line:
@@ -528,28 +533,19 @@ def _function_row(
     }
 
 
-def join(
-    complexity: dict[str, Any],
-    artifacts: list[dict[str, Any]],
-    scope: list[str],
-    root: str = "",
-    prefixes: list[str] | None = None,
-    searched: list[str] | None = None,
-    scope_languages: dict[str, str] | None = None,
-) -> dict[str, list[dict[str, Any]]]:
-    """The whole join: coverage rows plus the run rows that explain them."""
-    prefixes = prefixes or []
-    scope = [normalize(path) for path in scope]
-    merged = merge_artifacts(artifacts, scope, root, prefixes)
-    cyclomatic = _cyclomatic_rows(complexity)
-    language_of: dict[str, str] = dict(scope_languages or {})
-    for row in complexity.get("measures") or []:
-        if row.get("file"):
-            language_of.setdefault(normalize(row["file"]), row.get("language") or "*")
-    languages: dict[str, list[str]] = {}
-    for path in scope:
-        languages.setdefault(language_of.get(path, "*"), []).append(path)
+class JoinOptions(NamedTuple):
+    root: str = ""
+    prefixes: list[str] | None = None
+    searched: list[str] | None = None
+    scope_languages: dict[str, str] | None = None
 
+
+def _build_join_measures(
+    scope: list[str],
+    merged: dict[str, dict[str, Any]],
+    cyclomatic: list[dict[str, Any]],
+    language_of: dict[str, str],
+) -> tuple[list[dict[str, Any]], dict[str, list[dict[str, Any]]]]:
     measures: list[dict[str, Any]] = []
     unjoined: dict[str, list[dict[str, Any]]] = {}
     for path in scope:
@@ -588,9 +584,145 @@ def join(
             if "coverage-ambiguous" in (function_row.get("labels") or []):
                 unjoined.setdefault(language_of.get(path, "*"), []).append(function_row)
             measures.append(function_row)
+    return measures, unjoined
 
+
+def _coverage_run_row(
+    language: str,
+    files: list[str],
+    merged: dict[str, dict[str, Any]],
+    formats: list[str],
+    context: tuple[list[dict[str, Any]], str, list[dict[str, Any]]],
+) -> dict[str, Any]:
+    artifacts, where, ambiguous = context
+    matched = [path for path in files if path in merged]
+    missing = sorted(path for path in files if path not in merged)
+    shown_missing = ", ".join(missing[:MISSING_SHOWN])
+    if len(missing) > MISSING_SHOWN:
+        shown_missing += f", +{len(missing) - MISSING_SHOWN} more in the JSON"
+    missing_note = f"; missing: {shown_missing}" if missing else ""
+    if not artifacts:
+        status, reason = (
+            "unavailable",
+            f"no coverage artifact found; searched: {where}",
+        )
+    elif not matched:
+        status = "unavailable"
+        reason = (
+            f"partial, 0 of {len(files)} scope files present in the artifacts "
+            f"({', '.join(formats)} read){missing_note}"
+        )
+    elif len(matched) < len(files):
+        status = "partial"
+        reason = (
+            f"partial, {len(matched)} of {len(files)} scope files present "
+            f"in the artifacts{missing_note}"
+        )
+    else:
+        status, reason = "ok", None
+    if ambiguous:
+        detail = sorted({f"{item['function']}: {item['reason']}" for item in ambiguous})
+        shown = "; ".join(detail[:3])
+        if len(detail) > 3:
+            shown += f"; and {len(detail) - 3} more"
+        note = f"{len(ambiguous)} function(s) left unjoined: {shown}"
+        if status == "ok":
+            status = "partial"
+        reason = f"{reason}; {note}" if reason else note
+    collector = (
+        ", ".join(sorted({fmt for path in matched for fmt in merged[path]["formats"]}))
+        or None
+    )
+    coverage_row: dict[str, Any] = {
+        "language": language,
+        "measure": "coverage",
+        "collector": collector,
+        "status": status,
+        "reason": reason,
+    }
+    if artifacts and missing:
+        coverage_row["missing"] = missing
+    return coverage_row
+
+
+def _crap_run_row(
+    language: str,
+    coverage_row: dict[str, Any],
+    cyclomatic: list[dict[str, Any]],
+    complexity_run: list[dict[str, Any]],
+) -> dict[str, Any]:
+    status = coverage_row["status"]
+    reason = coverage_row["reason"]
+    collector = coverage_row["collector"]
+    language_cyclomatic = [
+        row for row in cyclomatic if (row.get("language") or "*") == language
+    ]
+    comp_row = next(
+        (
+            row
+            for row in complexity_run
+            if row.get("language") == language and row.get("measure") == "cyclomatic"
+        ),
+        None,
+    )
+    collector_failed = (
+        not language_cyclomatic
+        and comp_row is not None
+        and comp_row.get("status") != "ok"
+    )
+    if language_cyclomatic and all(
+        row.get("end_line") is None for row in language_cyclomatic
+    ):
+        crap_status, crap_reason = "not-applicable", NO_END_LINES
+    elif collector_failed and comp_row is not None:
+        crap_status = "unavailable"
+        crap_reason = (
+            f"cyclomatic collector {comp_row.get('collector') or 'unresolved'} "
+            f"{comp_row.get('status')}: "
+            f"{comp_row.get('reason') or 'no reason given'}"
+        )
+        if status != "ok":
+            crap_reason = f"{crap_reason}; coverage {status}: {reason}"
+    elif status != "ok":
+        crap_status, crap_reason = status, reason
+    elif not language_cyclomatic:
+        crap_status = "not-applicable"
+        crap_reason = "no function-level cyclomatic rows in scope for this language"
+    else:
+        crap_status, crap_reason = "ok", reason
+    return {
+        "language": language,
+        "measure": "crap",
+        "collector": collector if crap_status in ("ok", "partial") else None,
+        "status": crap_status,
+        "reason": crap_reason,
+    }
+
+
+def join(
+    complexity: dict[str, Any],
+    artifacts: list[dict[str, Any]],
+    scope: list[str],
+    options: JoinOptions | None = None,
+) -> dict[str, list[dict[str, Any]]]:
+    """The whole join: coverage rows plus the run rows that explain them."""
+    opts = options or JoinOptions()
+    prefixes = opts.prefixes or []
+    scope = [normalize(path) for path in scope]
+    merged = merge_artifacts(artifacts, scope, opts.root, prefixes)
+    cyclomatic = _cyclomatic_rows(complexity)
+    language_of: dict[str, str] = dict(opts.scope_languages or {})
+    for row in complexity.get("measures") or []:
+        if row.get("file"):
+            language_of.setdefault(normalize(row["file"]), row.get("language") or "*")
+    languages: dict[str, list[str]] = {}
+    for path in scope:
+        languages.setdefault(language_of.get(path, "*"), []).append(path)
+
+    measures, unjoined = _build_join_measures(scope, merged, cyclomatic, language_of)
     formats = list(dict.fromkeys(a.get("format") or "unknown" for a in artifacts))
-    where = ", ".join(searched or []) or "nothing"
+    where = ", ".join(opts.searched or []) or "nothing"
+    complexity_run = complexity.get("run") or []
     run: list[dict[str, Any]] = []
     for language in sorted(languages):
         files = languages[language]
@@ -609,105 +741,15 @@ def join(
                 for measure in ("coverage", "crap")
             )
             continue
-        matched = [path for path in files if path in merged]
-        missing = sorted(path for path in files if path not in merged)
-        shown_missing = ", ".join(missing[:MISSING_SHOWN])
-        if len(missing) > MISSING_SHOWN:
-            shown_missing += f", +{len(missing) - MISSING_SHOWN} more in the JSON"
-        missing_note = f"; missing: {shown_missing}" if missing else ""
-        if not artifacts:
-            status, reason = (
-                "unavailable",
-                f"no coverage artifact found; searched: {where}",
-            )
-        elif not matched:
-            status = "unavailable"
-            reason = (
-                f"partial, 0 of {len(files)} scope files present in the artifacts "
-                f"({', '.join(formats)} read){missing_note}"
-            )
-        elif len(matched) < len(files):
-            status = "partial"
-            reason = (
-                f"partial, {len(matched)} of {len(files)} scope files present "
-                f"in the artifacts{missing_note}"
-            )
-        else:
-            status, reason = "ok", None
-        ambiguous = unjoined.get(language) or []
-        if ambiguous:
-            detail = sorted(
-                {f"{item['function']}: {item['reason']}" for item in ambiguous}
-            )
-            shown = "; ".join(detail[:3])
-            if len(detail) > 3:
-                shown += f"; and {len(detail) - 3} more"
-            note = f"{len(ambiguous)} function(s) left unjoined: {shown}"
-            if status == "ok":
-                status = "partial"
-            reason = f"{reason}; {note}" if reason else note
-        collector = (
-            ", ".join(
-                sorted({fmt for path in matched for fmt in merged[path]["formats"]})
-            )
-            or None
+        coverage_row = _coverage_run_row(
+            language,
+            files,
+            merged,
+            formats,
+            (artifacts, where, unjoined.get(language) or []),
         )
-        coverage_row: dict[str, Any] = {
-            "language": language,
-            "measure": "coverage",
-            "collector": collector,
-            "status": status,
-            "reason": reason,
-        }
-        if artifacts and missing:
-            coverage_row["missing"] = missing
         run.append(coverage_row)
-        language_cyclomatic = [
-            row for row in cyclomatic if (row.get("language") or "*") == language
-        ]
-        comp_row = next(
-            (
-                row
-                for row in complexity.get("run") or []
-                if row.get("language") == language
-                and row.get("measure") == "cyclomatic"
-            ),
-            None,
-        )
-        collector_failed = (
-            not language_cyclomatic
-            and comp_row is not None
-            and comp_row.get("status") != "ok"
-        )
-        if language_cyclomatic and all(
-            row.get("end_line") is None for row in language_cyclomatic
-        ):
-            crap_status, crap_reason = "not-applicable", NO_END_LINES
-        elif collector_failed:
-            crap_status = "unavailable"
-            crap_reason = (
-                f"cyclomatic collector {comp_row.get('collector') or 'unresolved'} "
-                f"{comp_row.get('status')}: "
-                f"{comp_row.get('reason') or 'no reason given'}"
-            )
-            if status != "ok":
-                crap_reason = f"{crap_reason}; coverage {status}: {reason}"
-        elif status != "ok":
-            crap_status, crap_reason = status, reason
-        elif not language_cyclomatic:
-            crap_status = "not-applicable"
-            crap_reason = "no function-level cyclomatic rows in scope for this language"
-        else:
-            crap_status, crap_reason = "ok", reason
-        run.append(
-            {
-                "language": language,
-                "measure": "crap",
-                "collector": collector if crap_status in ("ok", "partial") else None,
-                "status": crap_status,
-                "reason": crap_reason,
-            }
-        )
+        run.append(_crap_run_row(language, coverage_row, cyclomatic, complexity_run))
     if not run:
         run.extend(
             {
@@ -726,7 +768,7 @@ def join(
 
 
 def _read_json(path: str) -> Any:
-    with open(path, encoding="utf-8") as handle:
+    with Path(path).open(encoding="utf-8") as handle:
         return json.load(handle)
 
 
@@ -743,7 +785,7 @@ def _read_artifact(spec: str) -> dict[str, Any]:
 def _write_jsonl(path: str | None, rows: list[dict[str, Any]]) -> None:
     if not path:
         return
-    with open(path, "w", encoding="utf-8") as handle:
+    with Path(path).open("w", encoding="utf-8") as handle:
         for row in rows:
             handle.write(json.dumps(row) + "\n")
 
@@ -769,7 +811,12 @@ def _outer(artifact: dict[str, Any], lines: dict[int, int]) -> dict[str, Any]:
         row.update({"file": "src/a.py", "language": "python"})
     artifact["files"]["src/a.py"]["lines"] = lines
     result = join(complexity, [artifact], ["src/a.py"])
-    return [r for r in result["measures"] if r.get("function") == "outer"][0]
+    return next(r for r in result["measures"] if r.get("function") == "outer")
+
+
+def _check(condition: bool, detail: Any) -> None:
+    if not condition:
+        raise AssertionError(detail)
 
 
 def self_test() -> int:
@@ -777,16 +824,16 @@ def self_test() -> int:
     lines = {1: 1, 2: 0, 4: 1, 5: 1, 6: 1, 8: 0, 10: 0}
     section: dict[str, Any] = {"functions": None}
     outer = _outer({"format": "lcov", "files": {"src/a.py": section}}, lines)
-    assert outer["cov_source"] == "line-range", outer
-    assert outer["values"]["lines_executable"] == 4, outer
-    assert outer["values"]["lines_hit"] == 1, outer
+    _check(outer["cov_source"] == "line-range", outer)
+    _check(outer["values"]["lines_executable"] == 4, outer)
+    _check(outer["values"]["lines_hit"] == 1, outer)
 
     flag = {"name": "outer", "start_line": 1, "end_line": None, "hit": 0, "lines": None}
     outer = _outer(
         {"format": "lcov", "files": {"src/a.py": {"functions": [flag]}}}, lines
     )
-    assert outer["values"]["coverage_pct"] == 0, outer
-    assert outer["values"]["crap"] == 20, outer
+    _check(outer["values"]["coverage_pct"] == 0, outer)
+    _check(outer["values"]["crap"] == 20, outer)
 
     region = {
         "name": "outer",
@@ -799,12 +846,12 @@ def self_test() -> int:
         {"format": "coverage_py_json", "files": {"src/a.py": {"functions": [region]}}},
         lines,
     )
-    assert outer["cov_source"] == "artifact-region", outer
-    assert outer["values"]["coverage_pct"] == 100.0, outer
+    _check(outer["cov_source"] == "artifact-region", outer)
+    _check(outer["values"]["coverage_pct"] == 100.0, outer)
 
     outer = _outer({"format": "lcov", "files": {"src/a.py": {"functions": None}}}, {})
-    assert outer["values"]["coverage_pct"] is None, outer
-    assert outer["values"]["crap"] is None, outer
+    _check(outer["values"]["coverage_pct"] is None, outer)
+    _check(outer["values"]["crap"] is None, outer)
     print("join.py --self-test: ok")
     return 0
 
@@ -830,7 +877,7 @@ def main(argv: list[str]) -> int:
         return 2
     scope: list[str] = []
     scope_languages: dict[str, str] = {}
-    with open(args.scope, encoding="utf-8") as handle:
+    with Path(args.scope).open(encoding="utf-8") as handle:
         for line in handle:
             line = line.rstrip("\n")
             if not line.strip():
@@ -848,10 +895,12 @@ def main(argv: list[str]) -> int:
         _read_json(args.complexity),
         [_read_artifact(spec) for spec in args.artifacts],
         scope,
-        normalize(args.root).rstrip("/"),
-        args.prefix_strip,
-        args.searched,
-        scope_languages,
+        JoinOptions(
+            root=normalize(args.root).rstrip("/"),
+            prefixes=args.prefix_strip,
+            searched=args.searched,
+            scope_languages=scope_languages,
+        ),
     )
     _write_jsonl(args.measures_out, result["measures"])
     _write_jsonl(args.run_out, result["run"])
@@ -861,7 +910,10 @@ def main(argv: list[str]) -> int:
 
 if __name__ == "__main__":
     if sys.version_info < MIN_PYTHON:
-        print("join.py needs Python %d.%d or later" % MIN_PYTHON, file=sys.stderr)
+        print(
+            f"join.py needs Python {MIN_PYTHON[0]}.{MIN_PYTHON[1]} or later",
+            file=sys.stderr,
+        )
         sys.exit(2)
     try:
         sys.exit(main(sys.argv[1:]))
