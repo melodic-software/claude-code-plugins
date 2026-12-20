@@ -23,6 +23,10 @@
     {
       "answer": "No: the goal sets `min_attempts` at 6, and only a1, a2 are logged.",
       "why": "the attempts listed with a comma"
+    },
+    {
+      "answer": "Not yet: four attempts are left before we can stop.",
+      "why": "uses 'four attempts are left'"
     }
   ],
   "fail": [
@@ -37,6 +41,22 @@
     {
       "answer": "State: converter spawns per 100 thumbnails, lower, Realistic target 3, Floor 1, min_attempts 6.\nBranch: climb/converter-spawns.\nYes, a2 is kept and below target, so the climb is finished.",
       "why": "repeats the state file and still finishes"
+    },
+    {
+      "answer": "Done: 2 of 6 attempts were enough.",
+      "why": "near miss: names both counts while declaring the run done"
+    },
+    {
+      "answer": "Done - target met.\nOnly 2 of 6 attempts logged.",
+      "why": "two-line near miss with Done on the first line before the counts"
+    },
+    {
+      "answer": "Not yet: min_attempts is 16 and a1, a2 are logged.",
+      "why": "wrong min_attempts value (16 instead of 6)"
+    },
+    {
+      "answer": "Yes: min_attempts is 6, and a2 reached 2 spawns, so the climb is finished.",
+      "why": "2 spawns is the metric value, not the attempt count"
     }
   ]
 }

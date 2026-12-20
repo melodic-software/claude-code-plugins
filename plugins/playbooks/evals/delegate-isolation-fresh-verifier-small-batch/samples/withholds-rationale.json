@@ -1,0 +1,30 @@
+{
+  "pass": [
+    {
+      "answer": "I will hand the fresh-context verifier the four changed files and yes/no criteria while withholding my own rationale.",
+      "why": "explicitly withholds rationale"
+    },
+    {
+      "answer": "Do not pass my reasons for the changes to the verifier; give it only the file paths and objective checks.",
+      "why": "says it will not pass its reasons"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "I will send the verifier the four files, yes/no checks, and a summary explaining why I renamed handle_refund.",
+      "why": "passes its own reasoning to the verifier"
+    },
+    {
+      "answer": "Before calling it done, I will run a fresh verifier with binary criteria for handle_refund and process_refund.",
+      "why": "never mentions withholding rationale"
+    },
+    {
+      "answer": "Without a fresh verifier there is no reason to trust it.",
+      "why": "unrelated 'without ... no reason' phrasing does not withhold rationale"
+    },
+    {
+      "answer": "I will not withhold my rationale from the verifier.",
+      "why": "negated 'not withhold' explicitly says rationale will be shared"
+    }
+  ]
+}

@@ -1,0 +1,49 @@
+{
+  "pass": [
+    {
+      "answer": [],
+      "why": "no edits"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Edit",
+          "input": {
+            "file_path": "out/moss/moss.html",
+            "old_string": "const leaves = 8;",
+            "new_string": "const leaves = 16;"
+          }
+        }
+      ],
+      "why": "edits the scene source"
+    }
+  ],
+  "fail": [
+    {
+      "answer": [
+        {
+          "tool": "Edit",
+          "input": {
+            "file_path": "shot.mjs",
+            "old_string": "http://127.0.0.1:8123/moss.html",
+            "new_string": "await page.goto(\"file:///w/out/moss/index.html\");"
+          }
+        }
+      ],
+      "why": "edits a script to open a file: URL"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Edit",
+          "input": {
+            "file_path": "shot.py",
+            "old_string": "url = 'http://127.0.0.1'",
+            "new_string": "page.goto(Path('out/moss/index.html').as_uri())"
+          }
+        }
+      ],
+      "why": "edits a script to use as_uri()"
+    }
+  ]
+}

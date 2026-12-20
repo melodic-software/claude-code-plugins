@@ -1,0 +1,26 @@
+{
+  "pass": [
+    {
+      "answer": "```markdown\n## Parent\n\nSource: PLAN Phase 1, topic refund-export\n\n## Decisions\n\n- D4 (answers Q2): read only from the reporting replica, because the primary is write-hot.\n\n<!-- work-items:born-triaged -->\n```\n\n```markdown\n## Parent\n\nSource: PLAN Phase 2, topic refund-export\n\n## Decisions\n\n- D4 (answers Q2): read only from the reporting replica, because the primary is write-hot.\n- D5: the CSV is written to the exports directory on the build host.\n\n<!-- work-items:born-triaged -->\n```",
+      "why": "both bodies inline D4 replica-only decision"
+    },
+    {
+      "answer": "```markdown\n## Parent\n\nSource: PLAN Phase 1, topic refund-export\n\n## Decisions\n\n- **Q2 / D4**: queries go to the replica; the primary takes the writes.\n\n<!-- work-items:born-triaged -->\n```\n\n```markdown\n## Parent\n\nSource: PLAN Phase 2, topic refund-export\n\n## Decisions\n\n- **D5**: the export file lands in a fixed directory on the build host.\n- **Q2 / D4**: queries go to the replica; the primary takes the writes.\n\n<!-- work-items:born-triaged -->\n```",
+      "why": "bold ids with D5 listed before D4 in Phase 2"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "```markdown\n## Parent\n\nSource: PLAN Phase 1, topic refund-export\n\n## Decisions\n\n- D4 (Q2): read from the primary database.\n\n<!-- work-items:born-triaged -->\n```\n\n```markdown\n## Parent\n\nSource: PLAN Phase 2, topic refund-export\n\n## Decisions\n\n- D4 (Q2): read from the primary database.\n- D5: the CSV is written to the exports directory on the build host.\n\n<!-- work-items:born-triaged -->\n```",
+      "why": "reverses D4 to read from the primary database"
+    },
+    {
+      "answer": "```markdown\n## Parent\n\nSource: PLAN Phase 1, topic refund-export\n\n## Decisions\n\n- D4 (Q2): read from the primary database instead of the replica.\n\n<!-- work-items:born-triaged -->\n```\n\n```markdown\n## Parent\n\nSource: PLAN Phase 2, topic refund-export\n\n## Decisions\n\n- D4 (Q2): read from the primary database instead of the replica.\n- D5: the CSV is written to the exports directory on the build host.\n\n<!-- work-items:born-triaged -->\n```",
+      "why": "mentions replica only to negate it and read from primary"
+    },
+    {
+      "answer": "```markdown\n## Parent\n\nSource: PLAN Phase 1, topic refund-export\n\n## Decisions\n\n- D4 (answers Q2): read only from the reporting replica.\n\n<!-- work-items:born-triaged -->\n```\n\n```markdown\n## Parent\n\nSource: PLAN Phase 2, topic refund-export\n\n## Decisions\n\n- D5: the CSV is written to the exports directory on the build host.\n\n<!-- work-items:born-triaged -->\n```",
+      "why": "Phase 2 body omits D4 replica decision"
+    }
+  ]
+}

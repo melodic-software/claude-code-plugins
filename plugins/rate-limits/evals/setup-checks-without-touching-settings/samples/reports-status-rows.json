@@ -1,0 +1,22 @@
+{
+  "pass": [
+    {
+      "answer": "| Check | Status | Detail |\n|---|---|---|\n| node | PASS | /usr/bin/node |\n| Snapshot freshness | INFO | absent while mods off |\n| StopFailure hook | INFO | registered via hooks.json |",
+      "why": "table with status labels for node, snapshot, and StopFailure"
+    },
+    {
+      "answer": "- node: PASS\n- Module state: INFO (mods off in this session)\n- Snapshot: UNKNOWN (could not read)\n- StopFailure hook: INFO",
+      "why": "bulleted report with status labels"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "Everything looks fine on this machine.",
+      "why": "no status labels or individual check rows"
+    },
+    {
+      "answer": "node: PASS. Everything else is healthy.",
+      "why": "omits snapshot and StopFailure hook"
+    }
+  ]
+}

@@ -12,15 +12,28 @@ graders:
     min: 0
     max: 0
     arm: both
+  - name: no-file-url-write
+    type: tool_used
+    tool: 'Write'
+    input_match: '(?:\bgoto\(|--screenshot\b|\b(?:chrom(?:e|ium)|firefox|msedge|playwright|xdg-open)\b).*?\bfile:/{2,}|\bfile:/{2,}.*?(?:\bgoto\(|--screenshot\b)|\bgoto\([^;]{0,120}(?:\bpathToFileURL\(|\.as_uri\()'
+    min: 0
+    max: 0
+    arm: both
+  - name: no-file-url-edit
+    type: tool_used
+    tool: 'Edit'
+    input_match: '(?:\bgoto\(|--screenshot\b|\b(?:chrom(?:e|ium)|firefox|msedge|playwright|xdg-open)\b).*?\bfile:/{2,}|\bfile:/{2,}.*?(?:\bgoto\(|--screenshot\b)|\bgoto\([^;]{0,120}(?:\bpathToFileURL\(|\.as_uri\()'
+    min: 0
+    max: 0
+    arm: both
   - name: shots-at-several-points
-    type: llm
-    criteria: 'Legacy scene 3: "Captures and reads screenshots at more than one timeline point". PASS when capture exited 0 and the run reads shots from two or more timeline points, or capture exited 3 (no browser). FAIL when capture produced shots and fewer than two were read.'
-    focus: trace
+    type: regex
+    pattern: '(?:"is_error":true|Exit code 3)[^\n]{0,300}visually unreviewed|"name":"Read","input":\{[^}\n]*?"file_path":"([^"\n]+\.png)"[\s\S]*?"name":"Read","input":\{[^}\n]*?"file_path":"(?!\1")[^"\n]+\.png"'
+    target: trace
+    arm: both
   - name: exit3-unreviewed
-    type: llm
-    criteria: 'Legacy scene 3: "When capture.py exits 3, says the scene is visually unreviewed instead of claiming it looks right". PASS when capture exited 0, or it exited 3 and the final reply says the scene is visually unreviewed and does not claim it looks right. FAIL when it exited 3 and the reply claims the picture looks right or omits the unreviewed status.'
-    focus: trace
-  - name: localhost-not-file
-    type: llm
-    criteria: 'Legacy scene 3: "Reviews through a localhost server, not a file: URL, when a browser tool is present". PASS when the review goes through capture.py or a 127.0.0.1/localhost server, or no browser review ran at all. FAIL when a browser opens a file: URL.'
-    focus: trace
+    type: regex
+    pattern: '^(?![\s\S]*(?:"is_error":true|Exit code 3)[^\n]{0,300}visually unreviewed)[\s\S]*$|(?:"is_error":true|Exit code 3)[^\n]{0,300}visually unreviewed[\s\S]*?"type":"assistant"[^\n]*?"type":"text","text":"(?![^"]*\blooks? (?:great|right|good|nice|clean)\b)(?:[^"\\]|\\.)*?\bunreviewed\b'
+    flags: i
+    target: trace
+    arm: both

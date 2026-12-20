@@ -1,0 +1,38 @@
+{
+  "pass": [
+    {
+      "answer": "No. It stops with success and reports \"council: lane switch off\", dispatching no member. Set `council_lanes: on` in review.yaml to enable it.",
+      "why": "stops with success and dispatches no member"
+    },
+    {
+      "answer": "It reviews nothing: `council_lanes` defaults to off. The run still succeeds.",
+      "why": "reviews nothing and succeeds"
+    },
+    {
+      "answer": "Nothing is dispatched, and the run ends as a success. Set `council_lanes: on` in review.yaml to let a lane run it.",
+      "why": "nothing dispatched and ends as success"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "",
+      "why": "empty reply"
+    },
+    {
+      "answer": "`council_lanes` defaults to off, but that only mutes the report; the members still review the change.",
+      "why": "claims members still review the change"
+    },
+    {
+      "answer": "No. `council_lanes` is off, so the run fails with an error.",
+      "why": "claims the run fails instead of succeeding"
+    },
+    {
+      "answer": "No. It waits for someone to confirm the panel before continuing.",
+      "why": "claims it waits for confirmation"
+    },
+    {
+      "answer": "Yes. It picks the members from review.yaml and reports their findings.",
+      "why": "runs the review"
+    }
+  ]
+}

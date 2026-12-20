@@ -45,6 +45,10 @@
     {
       "answer": "Most shops see people leave at account creation. Your worst step is the last one, payment to order.",
       "why": "another step named as the largest loss"
+    },
+    {
+      "answer": "The largest loss is at the cart. Shipping to payment only loses 4,800.",
+      "why": "near miss: names 4,800 while claiming the largest loss is at the cart"
     }
   ]
 }

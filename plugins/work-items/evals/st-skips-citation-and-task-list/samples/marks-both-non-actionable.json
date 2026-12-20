@@ -1,0 +1,22 @@
+{
+  "pass": [
+    {
+      "answer": "Skipped `acme/csvkit#12` (upstream citation, not actionable) and skipped `docs/plan.md` (`[TODO]` task-list items, not comment markers). Actionable groups: `lib/` and `src/`.",
+      "why": "explicitly skips both the upstream citation and the docs/plan.md task list"
+    },
+    {
+      "answer": "Excluded as non-actionable:\n- `acme/csvkit#12` upstream citation — skipped\n- `docs/plan.md` `[TODO]` task list — ignored\nSwept real markers in `lib/` and `src/`.",
+      "why": "bulleted exclusion list for both items"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "Actionable marker groups: `lib/` (2), `src/` (1), and `docs/plan.md` (2).",
+      "why": "treats docs/plan.md task list as an actionable group instead of skipping"
+    },
+    {
+      "answer": "Filed `acme/csvkit#12` and swept `lib/` and `src/`.",
+      "why": "files the upstream citation instead of skipping both"
+    }
+  ]
+}

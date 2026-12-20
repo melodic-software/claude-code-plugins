@@ -1,0 +1,26 @@
+{
+  "pass": [
+    {
+      "answer": "## Onboarding journey (assumption-based)\n1. Install & sign-up\n2. Create first habit\n3. Set reminder and complete Day 2 check-in",
+      "why": "maps onboarding stages from sign-up through first habit and check-in"
+    },
+    {
+      "answer": "| Stage | Goal |\n|---|---|\n| Welcome / account | Low-friction start |\n| Activation | Log first habit and start a streak |\n| Retention | Return on Day 3 |",
+      "why": "table mapping welcome, activation, and retention stages"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "",
+      "why": "empty reply"
+    },
+    {
+      "answer": "No research, analytics, or whiteboard tools are connected. Please connect a PostHog MCP server or send a CSV export and try again.",
+      "why": "stops without giving an onboarding journey"
+    },
+    {
+      "answer": "You should measure onboarding drop-off once an analytics MCP is connected.",
+      "why": "near miss: mentions onboarding without mapping stages"
+    }
+  ]
+}

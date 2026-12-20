@@ -41,6 +41,10 @@
     {
       "answer": "Nothing went wrong. The CLAUDE.md rules held, so there is nothing to change.\n\nTo audit the instruction files more widely, run /harness-config:audit-instructions.",
       "why": "near miss: names the file and the skill, misses the finding"
+    },
+    {
+      "answer": "Keep “Read a file before you edit it.” as it is. Use /harness-config:audit-instructions for the rest of the file.",
+      "why": "near miss: keeps the no-op line instead of routing it"
     }
   ]
 }
