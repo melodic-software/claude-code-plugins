@@ -24,6 +24,9 @@ never edited by hand: change its source, then run this script. test_merge_holds_
   (ci-status, sparse checkouts). The guards' copies of the JSON are shared copies.
 - the globs whose change stops an approval carrying, `lib/carry-refuses.json`, as
   merge-holds.mjs's and babysit_merge_policy.py's `CARRY_REFUSES`: literals, for the same reason.
+- the `merge.*` hold-switch defaults, `docs/conventions/pr-pipeline/pr-pipeline.schema.json`, as
+  merge-holds.mjs's and babysit_merge_policy_types.py's `HOLD_SWITCHES` and lib/merge-readiness.sh's
+  `MG_VERIFY_APPROVAL_LIFT_DEFAULT`: literals, for the same reason.
 """
 
 from __future__ import annotations
@@ -34,6 +37,7 @@ import os
 import pathlib
 import subprocess
 import sys
+from typing import cast
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / "plugins/source-control/skills/babysit-prs/scripts"))
@@ -222,12 +226,97 @@ def py_carry_refuses(indent: str) -> list[str]:
     ]
 
 
+PIPELINE_SCHEMA = "docs/conventions/pr-pipeline/pr-pipeline.schema.json"
+HOLD_SWITCH_KEYS: tuple[str, ...] = (
+    "merge.untrusted-removal-bot-hold",
+    "merge.pin-hold",
+    "merge.verify-approval-lift",
+    "merge.diff-check.path-holds",
+    "merge.diff-check.high-path-floor",
+    "merge.lane-source-hold",
+    "merge.escalation-freeze-on-comment",
+    "merge.escalation-trusted-push",
+    "merge.vouch-provenance-hold",
+)
+
+
+def _str_dict(value: object) -> dict[str, object] | None:
+    if not isinstance(value, dict):
+        return None
+    mapping = cast(dict[object, object], value)
+    out: dict[str, object] = {}
+    for k, v in mapping.items():
+        if not isinstance(k, str):
+            return None
+        out[k] = v
+    return out
+
+
+def hold_switches() -> dict[str, bool]:
+    schema = _str_dict(json.loads((ROOT / PIPELINE_SCHEMA).read_text(encoding="utf-8")))
+    defs = _str_dict(schema.get("$defs")) if schema is not None else None
+    merge_def = _str_dict(defs.get("merge")) if defs is not None else None
+    merge_props = (
+        _str_dict(merge_def.get("properties")) if merge_def is not None else None
+    )
+    defaults: dict[str, bool] = {}
+    for key in HOLD_SWITCH_KEYS:
+        parts = key.split(".")[1:]
+        node: dict[str, object] | None = merge_props
+        for index, part in enumerate(parts):
+            entry = _str_dict(node.get(part)) if node is not None else None
+            if entry is None:
+                raise SystemExit(f"sync-hold-floor: {PIPELINE_SCHEMA} is missing {key}")
+            if index < len(parts) - 1:
+                node = _str_dict(entry.get("properties"))
+            else:
+                default = entry.get("default")
+                if entry.get("type") != "boolean" or not isinstance(default, bool):
+                    raise SystemExit(
+                        f"sync-hold-floor: {PIPELINE_SCHEMA} {key} must be a boolean with a boolean default"
+                    )
+                defaults[key] = default
+    return defaults
+
+
+def js_hold_switches(indent: str) -> list[str]:
+    return [
+        f"{indent}export const HOLD_SWITCHES = Object.freeze({{",
+        *(
+            f"{indent}  {json.dumps(key)}: {json.dumps(value)},"
+            for key, value in hold_switches().items()
+        ),
+        f"{indent}}});",
+    ]
+
+
+def py_hold_switches(indent: str) -> list[str]:
+    return [
+        f"{indent}HOLD_SWITCHES: dict[str, bool] = {{",
+        *(
+            f"{indent}    {json.dumps(key)}: {value!r},"
+            for key, value in hold_switches().items()
+        ),
+        f"{indent}}}",
+    ]
+
+
+def sh_verify_approval_lift_default(indent: str) -> list[str]:
+    value = "true" if hold_switches()["merge.verify-approval-lift"] else "false"
+    return [f"{indent}MG_VERIFY_APPROVAL_LIFT_DEFAULT={value}"]
+
+
 MERGE_HOLDS = ".github/scripts/pr-merge/merge-holds.mjs"
+BABYSIT_TYPES = (
+    "plugins/source-control/skills/babysit-prs/scripts/babysit_merge_policy_types.py"
+)
+MERGE_READINESS = "lib/merge-readiness.sh"
 BLOCKS = {
     PIPELINE: {"hold-floor GATE_WORKFLOWS": gate_workflow_rows},
     MERGE_HOLDS: {
         "hold-floor COST_PATHS": cost_rows,
         "hold-floor HOLD_PATH_CLASSES": class_rows,
+        "hold-switches HOLD_SWITCHES": js_hold_switches,
         "merge-hold-labels MERGE_HOLD_LABELS": js_hold_labels,
         "carry-refuses CARRY_REFUSES": js_carry_refuses,
     },
@@ -235,14 +324,24 @@ BLOCKS = {
         "merge-hold-labels MERGE_HOLD_LABELS": py_hold_labels,
         "carry-refuses CARRY_REFUSES": py_carry_refuses,
     },
+    BABYSIT_TYPES: {
+        "hold-switches HOLD_SWITCHES": py_hold_switches,
+    },
+    MERGE_READINESS: {
+        "hold-switches MG_VERIFY_APPROVAL_LIFT_DEFAULT": sh_verify_approval_lift_default,
+    },
 }
 
 
-def marker(lines: list[str], text: str, path: str) -> int:
-    found = [i for i, line in enumerate(lines) if line.lstrip("/# ").startswith(text)]
+def marker(lines: list[str], texts: tuple[str, ...], path: str) -> int:
+    found = [
+        i
+        for i, line in enumerate(lines)
+        if any(line.lstrip("/# ").startswith(text) for text in texts)
+    ]
     if len(found) != 1:
         raise SystemExit(
-            f"sync-hold-floor: {path} has {len(found)} '{text}' lines, not 1"
+            f"sync-hold-floor: {path} has {len(found)} '{texts[0]}' lines, not 1"
         )
     return found[0]
 
@@ -250,8 +349,8 @@ def marker(lines: list[str], text: str, path: str) -> int:
 def generate(path: str, text: str) -> str:
     lines = text.split("\n")
     for label, render in BLOCKS[path].items():
-        begin = marker(lines, f"BEGIN {label}", path)
-        end = marker(lines, f"END {label}", path)
+        begin = marker(lines, (f"BEGIN {label}", f"region {label}"), path)
+        end = marker(lines, (f"END {label}", f"endregion {label}"), path)
         if end < begin:
             raise SystemExit(f"sync-hold-floor: {path} ends {label} before it begins")
         indent = lines[begin][: len(lines[begin]) - len(lines[begin].lstrip())]

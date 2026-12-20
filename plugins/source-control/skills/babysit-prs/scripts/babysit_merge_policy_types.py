@@ -70,12 +70,19 @@ def merge_hold_labels(extra: Iterable[object] = ()) -> tuple[str, ...]:
     )
 
 
-HOLD_SWITCHES = {
-    "merge.diff-check.high-path-floor": False,
-    "merge.diff-check.path-holds": False,
+# region hold-switches HOLD_SWITCHES
+HOLD_SWITCHES: dict[str, bool] = {
+    "merge.untrusted-removal-bot-hold": True,
     "merge.pin-hold": False,
+    "merge.verify-approval-lift": False,
+    "merge.diff-check.path-holds": False,
+    "merge.diff-check.high-path-floor": False,
+    "merge.lane-source-hold": True,
+    "merge.escalation-freeze-on-comment": False,
+    "merge.escalation-trusted-push": False,
     "merge.vouch-provenance-hold": False,
 }
+# endregion hold-switches HOLD_SWITCHES
 
 
 _YAML_BOOLEANS = {
@@ -90,8 +97,8 @@ _YAML_BOOLEANS = {
 
 def hold_switch(key: str, value: str | None) -> bool:
     """merge-holds.mjs `switchOn` over its `HOLD_SWITCHES` row: on only when
-    `value` reads true, off only when it reads false, else
-    `HOLD_SWITCHES[key]`. hold-switches.test.mjs holds both tables equal."""
+    `value` reads true, off only when it reads false, else `HOLD_SWITCHES[key]`.
+    sync-hold-floor.py generates both tables from pr-pipeline.schema.json."""
     return _YAML_BOOLEANS.get(value or "", HOLD_SWITCHES[key])
 
 
