@@ -27,13 +27,24 @@ BeforeAll {
     Set-Content -LiteralPath $script:Shim -Encoding utf8 -Value @'
 $ErrorActionPreference = 'Stop'
 if ($args[0] -eq 'plugin') { $env:MH_PLUGIN_LIST; exit 0 }
+if ($args[0] -eq '--version') {
+    if ($env:MH_SHIM_VERSION_FAIL -eq '1') { exit 1 }
+    if ($env:MH_SHIM_VERSION) { $env:MH_SHIM_VERSION } else { '2.1.347 (Claude Code)' }
+    exit 0
+}
 $args | ConvertTo-Json | Set-Content -LiteralPath 'shim-args.json'
 @{ session = $env:PLUGIN_PROFILES_SESSION; file = $env:PLUGIN_PROFILES_SESSION_FILE } | ConvertTo-Json | Set-Content -LiteralPath 'shim-env.json'
 Set-Content -LiteralPath 'shim-pid.txt' -Value $PID
 $fresh = { New-Item -ItemType Directory -Force -Path 'state' | Out-Null
     @{ run_id = (Get-Date).ToString('o'); hostname = 'TESTHOST' } | ConvertTo-Json | Set-Content -LiteralPath 'state/latest.json' }
 $short = { param($Latest = 'state/latest.json') (& $env:MH_SHORT_REPORT -LatestPath $Latest) -join "`n" }
-$reply = { param($IsError, $Text) @{ type = 'result'; is_error = $IsError; result = $Text } | ConvertTo-Json -Compress }
+$reply = {
+    param($IsError, $Text)
+    $obj = [ordered]@{ type = 'result'; is_error = $IsError; result = $Text }
+    if ($env:MH_SHIM_MODEL) { $obj['model'] = $env:MH_SHIM_MODEL }
+    if ($env:MH_SHIM_MODEL_USAGE) { $obj['modelUsage'] = $env:MH_SHIM_MODEL_USAGE | ConvertFrom-Json -AsHashtable }
+    $obj | ConvertTo-Json -Compress -Depth 6
+}
 switch ($env:MH_SHIM_MODE) {
     'ok' { & $fresh; & $reply $false (& $short); exit 0 }
     'no-marker' { & $fresh; & $reply $false 'Unknown skill: machine-health:audit'; exit 0 }
@@ -77,13 +88,15 @@ console.log(JSON.stringify(result));
         @{ id = 'other@m'; enabled = $true; installPath = '/nowhere' },
         @{ id = 'plugin-profiles@m'; enabled = $true; installPath = $script:ProfilesRoot })
 
-    function Get-ExpectedArgumentList([string] $Base) {
+    function Get-ExpectedArgumentList([string] $Base, [string] $Effort) {
         $audit = @('-p', '/machine-health:audit on-demand --scheduled', '--permission-mode', 'auto', '--output-format', 'json')
+        if ($Effort) { $audit += @('--effort', $Effort) }
         if ($Base) { @('--settings', (Join-Path $Base 'scheduler\scheduled-settings.json')) + $audit } else { $audit }
     }
 
     function Invoke-Wrapper([string] $Mode, [string[]] $Command, [int] $TimeoutSeconds = 120, [int] $StreamWaitSeconds = 30,
-        [string] $Folder = 'scheduler', [string] $PluginProfile, [string] $PluginList = $script:PluginList, [string] $ProfilesRc = '0', [string] $ProfilesMachineHealth = 'on', [switch] $OmitSettings) {
+        [string] $Folder = 'scheduler', [string] $PluginProfile, [string] $PluginList = $script:PluginList, [string] $ProfilesRc = '0', [string] $ProfilesMachineHealth = 'on', [switch] $OmitSettings,
+        [string] $Effort, [string] $EnvEffort, [string] $EnvModel, [string] $ShimVersion, [string] $ShimVersionFail, [string] $ShimModel, [string] $ShimModelUsage) {
         $base = Join-Path $TestDrive ([guid]::NewGuid().ToString('n'))
         New-Item -ItemType Directory -Path (Join-Path $base 'state') | Out-Null
         @{ run_id = $script:OldRunId; hostname = 'TESTHOST' } | ConvertTo-Json | Set-Content -LiteralPath (Join-Path $base 'state\latest.json')
@@ -97,7 +110,8 @@ console.log(JSON.stringify(result));
         }
         if (-not $Command) { $Command = @($script:Pwsh, '-NoProfile', '-File', $script:Shim) }
 
-        $saved = $env:MH_SHIM_MODE, $env:MH_SHORT_REPORT, $env:MH_PLUGIN_LIST, $env:MH_PROFILES_RC, $env:PLUGIN_PROFILES_SESSION, $env:PLUGIN_PROFILES_SESSION_FILE, $env:MH_PROFILES_MH
+        $saved = $env:MH_SHIM_MODE, $env:MH_SHORT_REPORT, $env:MH_PLUGIN_LIST, $env:MH_PROFILES_RC, $env:PLUGIN_PROFILES_SESSION, $env:PLUGIN_PROFILES_SESSION_FILE, $env:MH_PROFILES_MH,
+            $env:CLAUDE_CODE_EFFORT_LEVEL, $env:ANTHROPIC_MODEL, $env:MH_SHIM_VERSION, $env:MH_SHIM_VERSION_FAIL, $env:MH_SHIM_MODEL, $env:MH_SHIM_MODEL_USAGE
         $env:MH_SHIM_MODE = $Mode
         $env:MH_SHORT_REPORT = $script:ShortReport
         $env:MH_PLUGIN_LIST = $PluginList
@@ -105,16 +119,25 @@ console.log(JSON.stringify(result));
         $env:MH_PROFILES_MH = $ProfilesMachineHealth
         $env:PLUGIN_PROFILES_SESSION = 'outer'
         $env:PLUGIN_PROFILES_SESSION_FILE = 'outer.json'
-        $profileArg = $PluginProfile ? @{ PluginProfile = $PluginProfile } : @{}
+        $env:CLAUDE_CODE_EFFORT_LEVEL = $EnvEffort
+        $env:ANTHROPIC_MODEL = $EnvModel
+        $env:MH_SHIM_VERSION = $ShimVersion
+        $env:MH_SHIM_VERSION_FAIL = $ShimVersionFail
+        $env:MH_SHIM_MODEL = $ShimModel
+        $env:MH_SHIM_MODEL_USAGE = $ShimModelUsage
+        $extraArgs = @{}
+        if ($PluginProfile) { $extraArgs['PluginProfile'] = $PluginProfile }
+        if ($PSBoundParameters.ContainsKey('Effort')) { $extraArgs['Effort'] = $Effort }
         $clock = [System.Diagnostics.Stopwatch]::StartNew()
         Push-Location $base
         try {
             $global:LASTEXITCODE = 0
-            $output = & $wrapper -ClaudeCommand $Command -TimeoutSeconds $TimeoutSeconds -StreamWaitSeconds $StreamWaitSeconds @profileArg 2>&1
+            $output = & $wrapper -ClaudeCommand $Command -TimeoutSeconds $TimeoutSeconds -StreamWaitSeconds $StreamWaitSeconds @extraArgs 2>&1
             $exit = $LASTEXITCODE
         } finally {
             Pop-Location
-            $env:MH_SHIM_MODE, $env:MH_SHORT_REPORT, $env:MH_PLUGIN_LIST, $env:MH_PROFILES_RC, $env:PLUGIN_PROFILES_SESSION, $env:PLUGIN_PROFILES_SESSION_FILE, $env:MH_PROFILES_MH = $saved
+            $env:MH_SHIM_MODE, $env:MH_SHORT_REPORT, $env:MH_PLUGIN_LIST, $env:MH_PROFILES_RC, $env:PLUGIN_PROFILES_SESSION, $env:PLUGIN_PROFILES_SESSION_FILE, $env:MH_PROFILES_MH,
+                $env:CLAUDE_CODE_EFFORT_LEVEL, $env:ANTHROPIC_MODEL, $env:MH_SHIM_VERSION, $env:MH_SHIM_VERSION_FAIL, $env:MH_SHIM_MODEL, $env:MH_SHIM_MODEL_USAGE = $saved
         }
         $statusFiles = @(Get-ChildItem -LiteralPath (Join-Path $base 'logs') -Filter 'monthly-run-*.status.json' -ErrorAction SilentlyContinue)
         $stderrFile = Get-ChildItem -LiteralPath (Join-Path $base 'logs') -Filter 'monthly-run-*.stderr.log' -ErrorAction SilentlyContinue | Select-Object -First 1
@@ -137,14 +160,19 @@ Describe 'monthly-run wrapper' -Tag 'lib' {
         $r.StatusFiles.Count | Should -Be 1
         $r.StatusFiles[0].Name | Should -Match '^monthly-run-\d{4}-\d{2}-\d{2}T\d{9}Z\.status\.json$'
         $r.Status | Should -Not -BeNullOrEmpty
-        @($r.Status.Keys | Sort-Object) | Should -Be @('exit_code', 'is_error', 'latest_newer', 'marker_found', 'ok', 'streams_incomplete', 'timed_out')
+        @($r.Status.Keys | Sort-Object) | Should -Be @('capped', 'cli_version', 'duration_ms', 'effort', 'exit_code', 'is_error', 'latest_newer', 'marker_found', 'model', 'ok', 'streams_incomplete', 'timed_out')
         $r.Status.ok | Should -BeTrue
         $r.Status.exit_code | Should -Be 0
         $r.Status.is_error | Should -BeFalse
         $r.Status.marker_found | Should -BeTrue
         $r.Status.latest_newer | Should -BeTrue
         $r.Status.timed_out | Should -BeFalse
+        $r.Status.capped | Should -BeFalse
         $r.Status.streams_incomplete | Should -BeFalse
+        $r.Status.duration_ms | Should -BeGreaterOrEqual 0
+        $r.Status.effort | Should -Be 'unset'
+        $r.Status.model | Should -BeNullOrEmpty
+        $r.Status.cli_version | Should -Be '2.1.347 (Claude Code)'
         $r.ExitCode | Should -Be 0
     }
 
@@ -255,6 +283,8 @@ Describe 'monthly-run wrapper' -Tag 'lib' {
     It 'stops the process tree when the run outlives the timeout' {
         $r = Invoke-Wrapper 'hang' -TimeoutSeconds 10
         $r.Status.timed_out | Should -BeTrue
+        $r.Status.capped | Should -BeTrue
+        $r.Status.duration_ms | Should -BeGreaterOrEqual 1000
         $r.Status.ok | Should -BeFalse
         $r.Status.exit_code | Should -BeNullOrEmpty
         foreach ($file in 'shim-pid.txt', 'shim-child-pid.txt') {
@@ -355,5 +385,104 @@ Describe 'monthly-run wrapper in a plugin profile' -Tag 'lib' {
 
     It 'rejects a profile name that is not a plain word' {
         { Invoke-Wrapper 'ok' -PluginProfile 'build" /f' } | Should -Throw
+    }
+}
+
+Describe 'monthly-run wrapper effort and telemetry' -Tag 'lib' {
+    It 'preserves the 5400 s TimeoutSeconds default and empty Effort default' {
+        $ast = [System.Management.Automation.Language.Parser]::ParseFile($script:Template, [ref]$null, [ref]$null)
+        $params = @{}
+        foreach ($p in $ast.ParamBlock.Parameters) {
+            if ($null -ne $p.DefaultValue) {
+                $params[$p.Name.VariablePath.UserPath] = $p.DefaultValue.SafeGetValue()
+            }
+        }
+        $params['TimeoutSeconds'] | Should -Be 5400
+        $params['Effort'] | Should -Be ''
+    }
+
+    It 'passes --effort <Level> to claude and records effort in the status file for valid level <Level>' -ForEach @(
+        @{ Level = 'low' }
+        @{ Level = 'medium' }
+        @{ Level = 'high' }
+        @{ Level = 'xhigh' }
+        @{ Level = 'max' }
+    ) {
+        $r = Invoke-Wrapper 'ok' -Effort $Level
+        $r.Status.ok | Should -BeTrue
+        $r.Status.effort | Should -Be $Level
+        $r.Status.capped | Should -BeFalse
+        @(Get-Content -Raw -LiteralPath (Join-Path $r.Base 'shim-args.json') | ConvertFrom-Json) |
+            Should -Be (Get-ExpectedArgumentList $r.Base $Level)
+    }
+
+    It 'prefers explicit -Effort over CLAUDE_CODE_EFFORT_LEVEL' {
+        $r = Invoke-Wrapper 'ok' -Effort 'high' -EnvEffort 'low'
+        $r.Status.ok | Should -BeTrue
+        $r.Status.effort | Should -Be 'high'
+        @(Get-Content -Raw -LiteralPath (Join-Path $r.Base 'shim-args.json') | ConvertFrom-Json) |
+            Should -Be (Get-ExpectedArgumentList $r.Base 'high')
+    }
+
+    It 'records CLAUDE_CODE_EFFORT_LEVEL without passing --effort when -Effort is omitted' {
+        $r = Invoke-Wrapper 'ok' -EnvEffort 'medium'
+        $r.Status.ok | Should -BeTrue
+        $r.Status.effort | Should -Be 'medium'
+        @(Get-Content -Raw -LiteralPath (Join-Path $r.Base 'shim-args.json') | ConvertFrom-Json) |
+            Should -Be (Get-ExpectedArgumentList $r.Base)
+    }
+
+    It 'treats explicit empty -Effort as unset and omits --effort' {
+        $r = Invoke-Wrapper 'ok' -Effort ''
+        $r.Status.ok | Should -BeTrue
+        $r.Status.effort | Should -Be 'unset'
+        @(Get-Content -Raw -LiteralPath (Join-Path $r.Base 'shim-args.json') | ConvertFrom-Json) |
+            Should -Be (Get-ExpectedArgumentList $r.Base)
+    }
+
+    It 'rejects an invalid -Effort value before starting claude' {
+        { Invoke-Wrapper 'ok' -Effort 'turbo' } | Should -Throw -ExpectedMessage '*Cannot validate argument*Effort*'
+    }
+
+    It 'records model from modelUsage in stdout JSON and prefers it over ANTHROPIC_MODEL' {
+        $r = Invoke-Wrapper 'ok' -EnvModel 'claude-sonnet-5-5' -ShimModelUsage '{"claude-opus-5-5":{"inputTokens":10}}'
+        $r.Status.ok | Should -BeTrue
+        $r.Status.model | Should -Be 'claude-opus-5-5'
+    }
+
+    It 'records model from top-level model field in stdout JSON when present' {
+        $r = Invoke-Wrapper 'ok' -ShimModel 'claude-sonnet-5-5'
+        $r.Status.ok | Should -BeTrue
+        $r.Status.model | Should -Be 'claude-sonnet-5-5'
+    }
+
+    It 'falls back to ANTHROPIC_MODEL when stdout JSON carries no model' {
+        $r = Invoke-Wrapper 'ok' -EnvModel 'claude-opus-5-5'
+        $r.Status.ok | Should -BeTrue
+        $r.Status.model | Should -Be 'claude-opus-5-5'
+    }
+
+    It 'treats cli_version capture as best-effort when claude --version fails' {
+        $r = Invoke-Wrapper 'ok' -ShimVersionFail '1'
+        $r.Status.ok | Should -BeTrue
+        $r.Status.cli_version | Should -BeNullOrEmpty
+        $r.Status.duration_ms | Should -BeGreaterOrEqual 0
+    }
+
+    It 'combines -Effort with -PluginProfile cleanly' {
+        $r = Invoke-Wrapper 'ok' -PluginProfile 'build' -Effort 'xhigh'
+        $r.Status.ok | Should -BeTrue
+        $r.Status.effort | Should -Be 'xhigh'
+        @(Get-Content -Raw -LiteralPath (Join-Path $r.Base 'shim-args.json') | ConvertFrom-Json) |
+            Should -Be (@('--settings', 'session-build.json') + (Get-ExpectedArgumentList '' 'xhigh'))
+    }
+
+    It 'records capped false and null duration_ms when pre-flight fails before starting claude' {
+        $r = Invoke-Wrapper 'ok' -OmitSettings -Effort 'medium'
+        $r.Status.ok | Should -BeFalse
+        $r.Status.capped | Should -BeFalse
+        $r.Status.effort | Should -Be 'medium'
+        $r.Status.duration_ms | Should -BeNullOrEmpty
+        $r.Status.cli_version | Should -BeNullOrEmpty
     }
 }

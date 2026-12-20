@@ -27,10 +27,11 @@ is later than this wrapper's start. An exit code alone is not trusted: print
 mode can exit 0 without running the skill.
 
 Writes, under <StateBase>/logs/: monthly-run-<runStamp>.status.json with
-{ ok, exit_code, is_error, marker_found, latest_newer, timed_out,
-streams_incomplete }, written whole under a temporary name and then renamed,
-plus whatever the run printed to stdout (.stdout.json) and stderr (.stderr.log,
-which opens with the claude executable the wrapper resolved).
+{ ok, exit_code, is_error, marker_found, latest_newer, timed_out, capped,
+streams_incomplete, duration_ms, effort, model, cli_version }, written whole
+under a temporary name and then renamed, plus whatever the run printed to stdout
+(.stdout.json) and stderr (.stderr.log, which opens with the claude executable
+the wrapper resolved).
 streams_incomplete is true when a process the run left behind still held its
 output open after the wait below. setup check reports the newest status file.
 Exits 0 when ok, 1 otherwise, 2 when misplaced.
@@ -55,13 +56,19 @@ on every platform. When plugin-profiles is missing, the launch refuses, or the
 profile leaves machine-health off (the launch result's enabledPlugins, which the
 profile wins), the run does not start and the reason goes to the stderr log.
 Without it the run starts as it always has.
+
+.PARAMETER Effort
+Optional effort level to pass to claude via --effort (low, medium, high, xhigh,
+or max). When omitted or empty, --effort is not passed and claude uses its
+default or CLAUDE_CODE_EFFORT_LEVEL.
 #>
 [CmdletBinding()]
 param(
     [ValidateNotNullOrEmpty()] [string[]] $ClaudeCommand = @('claude'),
     [ValidateRange(1, 86400)] [int] $TimeoutSeconds = 5400,
     [ValidateRange(1, 600)] [int] $StreamWaitSeconds = 30,
-    [ValidatePattern('^[A-Za-z0-9][A-Za-z0-9._-]*$')] [string] $PluginProfile
+    [ValidatePattern('^[A-Za-z0-9][A-Za-z0-9._-]*$')] [string] $PluginProfile,
+    [ValidateSet('', 'low', 'medium', 'high', 'xhigh', 'max')] [string] $Effort = ''
 )
 
 Set-StrictMode -Version 3.0
@@ -76,7 +83,9 @@ $stateBase = Split-Path -Parent $PSScriptRoot
 $logsDir = Join-Path $stateBase 'logs'
 $settingsPath = Join-Path $PSScriptRoot 'scheduled-settings.json'
 $marker = 'machine-health checkup '
+$effortValue = if ([string]::IsNullOrEmpty($Effort)) { '' } else { $Effort.ToLowerInvariant() }
 $auditArgs = @('-p', '/machine-health:audit on-demand --scheduled', '--permission-mode', 'auto', '--output-format', 'json')
+if ($effortValue) { $auditArgs += @('--effort', $effortValue) }
 
 $start = [DateTimeOffset]::Now
 $runStamp = $start.UtcDateTime.ToString('yyyy-MM-ddTHHmmssfffZ', [Globalization.CultureInfo]::InvariantCulture)
@@ -87,8 +96,61 @@ function Get-JsonString($Node) {
     if ($Node -is [System.Text.Json.Nodes.JsonValue] -and $Node.GetValueKind() -eq 'String') { $Node.GetValue[string]() } else { $null }
 }
 
-$status = [ordered]@{ ok = $false; exit_code = $null; is_error = $null; marker_found = $false; latest_newer = $false
-    timed_out = $false; streams_incomplete = $false }
+function Resolve-TelemetryEffort([string] $Explicit, [string[]] $UnsetNames) {
+    if (-not [string]::IsNullOrEmpty($Explicit)) { return $Explicit }
+    if ($UnsetNames -notcontains 'CLAUDE_CODE_EFFORT_LEVEL' -and -not [string]::IsNullOrWhiteSpace($env:CLAUDE_CODE_EFFORT_LEVEL)) {
+        return $env:CLAUDE_CODE_EFFORT_LEVEL.Trim()
+    }
+    return 'unset'
+}
+
+function Get-ClaudeCliVersion([string] $ExePath, [string[]] $LeadArgs, [string[]] $UnsetNames, [string] $WorkingDir) {
+    $vp = $null
+    try {
+        $vpsi = [System.Diagnostics.ProcessStartInfo]::new($ExePath)
+        foreach ($a in $LeadArgs) { $vpsi.ArgumentList.Add($a) }
+        $vpsi.ArgumentList.Add('--version')
+        foreach ($name in $UnsetNames) { [void]$vpsi.Environment.Remove($name) }
+        $vpsi.WorkingDirectory = $WorkingDir
+        $vpsi.UseShellExecute = $false
+        $vpsi.RedirectStandardOutput = $true
+        $vpsi.RedirectStandardError = $true
+        $vpsi.StandardOutputEncoding = $vpsi.StandardErrorEncoding = [System.Text.UTF8Encoding]::new($false)
+        $vp = [System.Diagnostics.Process]::Start($vpsi)
+        $outTask = $vp.StandardOutput.ReadToEndAsync()
+        $errTask = $vp.StandardError.ReadToEndAsync()
+        if ($vp.WaitForExit(5000)) {
+            [void][System.Threading.Tasks.Task]::WaitAll(@($outTask, $errTask), 1000)
+            if ($vp.ExitCode -eq 0 -and $outTask.IsCompletedSuccessfully) {
+                $firstLine = ($outTask.Result -split "`r?`n" | Where-Object { -not [string]::IsNullOrWhiteSpace($_) } | Select-Object -First 1)
+                if ($firstLine) { return $firstLine.Trim() }
+            }
+        } else {
+            $vp.Kill($true)
+        }
+    } catch {
+        return $null
+    } finally {
+        if ($vp) { $vp.Dispose() }
+    }
+    return $null
+}
+
+$unset = @()
+$status = [ordered]@{
+    ok                 = $false
+    exit_code          = $null
+    is_error           = $null
+    marker_found       = $false
+    latest_newer       = $false
+    timed_out          = $false
+    capped             = $false
+    streams_incomplete = $false
+    duration_ms        = $null
+    effort             = Resolve-TelemetryEffort -Explicit $effortValue -UnsetNames $unset
+    model              = $null
+    cli_version        = $null
+}
 $text = @{ out = [System.Text.StringBuilder]::new(); err = [System.Text.StringBuilder]::new() }
 $pending = @{}
 $process = $null
@@ -98,7 +160,6 @@ try {
     }
     $exe = Get-Command -Name $ClaudeCommand[0] -CommandType Application -ErrorAction Stop | Select-Object -First 1
     $lead = @($ClaudeCommand | Select-Object -Skip 1)
-    $unset = @()
     $profileArgs = @()
     $settingsArgs = @('--settings', $settingsPath)
     if ($PluginProfile) {
@@ -134,12 +195,14 @@ try {
         foreach ($line in $said) { [void]$text.err.AppendLine("monthly-run: profiles.mjs: $line") }
         [void]$text.err.AppendLine("monthly-run: profile $PluginProfile adds $($profileArgs -join ' ') and clears $($unset -join ', ')")
     }
+    $status.effort = Resolve-TelemetryEffort -Explicit $effortValue -UnsetNames $unset
     $allArgs = $lead + $profileArgs + $settingsArgs + $auditArgs
     $viaCmd = $exe.Source -match '\.(cmd|bat)$'
     [void]$text.err.AppendLine("monthly-run: claude is $($exe.Source)$($viaCmd ? ', a batch file that cmd.exe runs' : '')")
     if ($viaCmd -and @($allArgs -match '[%&|<>^"]').Count) {
         throw 'an argument holds a character cmd.exe would rewrite (% & | < > ^ ")'
     }
+    $status.cli_version = Get-ClaudeCliVersion -ExePath $exe.Source -LeadArgs $lead -UnsetNames $unset -WorkingDir $stateBase
     $psi = [System.Diagnostics.ProcessStartInfo]::new($exe.Source)
     foreach ($a in $allArgs) { $psi.ArgumentList.Add($a) }
     foreach ($name in $unset) { [void]$psi.Environment.Remove($name) }
@@ -148,38 +211,45 @@ try {
     $psi.RedirectStandardOutput = $true
     $psi.RedirectStandardError = $true
     $psi.StandardOutputEncoding = $psi.StandardErrorEncoding = [System.Text.UTF8Encoding]::new($false)
-    $process = [System.Diagnostics.Process]::Start($psi)
+    $runClock = [System.Diagnostics.Stopwatch]::StartNew()
+    try {
+        $process = [System.Diagnostics.Process]::Start($psi)
 
-    $readers = @{ out = $process.StandardOutput; err = $process.StandardError }
-    $buffers = @{ out = [char[]]::new(4096); err = [char[]]::new(4096) }
-    foreach ($k in $readers.Keys) { $pending[$k] = $readers[$k].ReadAsync($buffers[$k], 0, $buffers[$k].Length) }
-    $deadline = [DateTime]::UtcNow.AddSeconds($TimeoutSeconds)
-    $drainBy = $null
-    while ($true) {
-        $now = [DateTime]::UtcNow
-        if ($null -eq $drainBy -and -not $process.HasExited -and $now -ge $deadline) {
-            $status.timed_out = $true
-            $process.Kill($true)
+        $readers = @{ out = $process.StandardOutput; err = $process.StandardError }
+        $buffers = @{ out = [char[]]::new(4096); err = [char[]]::new(4096) }
+        foreach ($k in $readers.Keys) { $pending[$k] = $readers[$k].ReadAsync($buffers[$k], 0, $buffers[$k].Length) }
+        $deadline = [DateTime]::UtcNow.AddSeconds($TimeoutSeconds)
+        $drainBy = $null
+        while ($true) {
+            $now = [DateTime]::UtcNow
+            if ($null -eq $drainBy -and -not $process.HasExited -and $now -ge $deadline) {
+                $status.timed_out = $true
+                $status.capped = $true
+                $process.Kill($true)
+            }
+            if ($null -eq $drainBy -and ($status.timed_out -or $process.HasExited)) { $drainBy = $now.AddSeconds($StreamWaitSeconds) }
+            $late = $null -ne $drainBy -and $now -ge $drainBy
+            if ($pending.Count -eq 0) {
+                if ($process.HasExited -or $late) { break }
+                [void]$process.WaitForExit(200)
+                continue
+            }
+            if ($late) { $status.streams_incomplete = $true; break }
+            $keys = @($pending.Keys)
+            $done = [System.Threading.Tasks.Task]::WaitAny([System.Threading.Tasks.Task[]]@(foreach ($k in $keys) { $pending[$k] }), 200)
+            if ($done -lt 0) { continue }
+            $k = $keys[$done]
+            $read = $pending[$k].GetAwaiter().GetResult()
+            if ($read -eq 0) {
+                $pending.Remove($k)
+            } else {
+                [void]$text[$k].Append($buffers[$k], 0, $read)
+                $pending[$k] = $readers[$k].ReadAsync($buffers[$k], 0, $buffers[$k].Length)
+            }
         }
-        if ($null -eq $drainBy -and ($status.timed_out -or $process.HasExited)) { $drainBy = $now.AddSeconds($StreamWaitSeconds) }
-        $late = $null -ne $drainBy -and $now -ge $drainBy
-        if ($pending.Count -eq 0) {
-            if ($process.HasExited -or $late) { break }
-            [void]$process.WaitForExit(200)
-            continue
-        }
-        if ($late) { $status.streams_incomplete = $true; break }
-        $keys = @($pending.Keys)
-        $done = [System.Threading.Tasks.Task]::WaitAny([System.Threading.Tasks.Task[]]@(foreach ($k in $keys) { $pending[$k] }), 200)
-        if ($done -lt 0) { continue }
-        $k = $keys[$done]
-        $read = $pending[$k].GetAwaiter().GetResult()
-        if ($read -eq 0) {
-            $pending.Remove($k)
-        } else {
-            [void]$text[$k].Append($buffers[$k], 0, $read)
-            $pending[$k] = $readers[$k].ReadAsync($buffers[$k], 0, $buffers[$k].Length)
-        }
+    } finally {
+        $runClock.Stop()
+        if ($process) { $status.duration_ms = [long]$runClock.ElapsedMilliseconds }
     }
     if (-not $status.timed_out) { $status.exit_code = $process.ExitCode }
 } catch {
@@ -210,9 +280,21 @@ try {
             $firstLine = ($result -split "`n", 2)[0].TrimEnd("`r")
             $status.marker_found = [regex]::IsMatch($firstLine, '^' + [regex]::Escape($marker) + '\S+ ' + [regex]::Escape($runId) + '\z')
         }
+        $replyModel = Get-JsonString $reply['model']
+        if (-not [string]::IsNullOrWhiteSpace($replyModel)) {
+            $status.model = $replyModel.Trim()
+        } elseif ($reply['modelUsage'] -is [System.Text.Json.Nodes.JsonObject]) {
+            $modelKeys = @($reply['modelUsage'].GetEnumerator() | ForEach-Object { $_.Key } | Where-Object { -not [string]::IsNullOrWhiteSpace($_) } | Sort-Object)
+            if ($modelKeys.Count -gt 0) {
+                $status.model = $modelKeys -join ','
+            }
+        }
     }
 } catch {
     [void]$text.err.Append("`nmonthly-run: stdout is not the JSON result: $($_.Exception.Message)")
+}
+if ($null -eq $status.model -and $unset -notcontains 'ANTHROPIC_MODEL' -and -not [string]::IsNullOrWhiteSpace($env:ANTHROPIC_MODEL)) {
+    $status.model = $env:ANTHROPIC_MODEL.Trim()
 }
 
 $status.ok = $status.exit_code -eq 0 -and $status.is_error -eq $false -and $status.marker_found -and $status.latest_newer
