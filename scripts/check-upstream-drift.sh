@@ -187,11 +187,10 @@ anon_repo() {
 
 declare -A FETCHED=()
 anon_fetch() {
-  local key="$1/$2@$3"
   anon_repo "$1" "$2"
-  [[ -z "${FETCHED[$key]:-}" ]] || return 0
+  [[ -z "${FETCHED["$1/$2@$3"]:-}" ]] || return 0
   if anon_git -C "$ANON_REPO" fetch -q --no-tags --depth=1 --filter=blob:none "$GIT_BASE/$1/$2.git" "$3" 2>"$GIT_TMP/err"; then
-    FETCHED[$key]=1
+    FETCHED["$1/$2@$3"]=1
     return 0
   fi
   grep -q 'not our ref' "$GIT_TMP/err" && return 1
@@ -226,15 +225,11 @@ anon_tree() {
 }
 
 declare -A GIT=() REST=()
-use_git() {
-  local repo_key="$1/$2"
-  [[ -n "${ANON[$1]:-}" || -n "${GIT[$repo_key]:-}" ]]
-}
+use_git() { [[ -n "${ANON[$1]:-}" || -n "${GIT["$1/$2"]:-}" ]]; }
 git_to_rest() {
-  local repo_key="$1/$2"
   [[ -z "${ANON[$1]:-}" ]] || return 1
-  unset "GIT[$repo_key]"
-  REST[$repo_key]=1
+  unset "GIT[$1/$2]"
+  REST["$1/$2"]=1
   PAGE_UNREACH=""
 }
 
@@ -463,18 +458,17 @@ for page in ${GIT_PAGES[@]+"${GIT_PAGES[@]}"}; do
   parse_marker "$file"
   parse_links "$file"
   o="$P_OWNER" r="$P_REPO" pin="$P_PIN" scope="$P_SCOPE"
-  repo_key="$o/$r"
   PAGE_UNREACH=""
   if [[ -z "$FIXTURE" ]]; then
     OUT_API="" API_STATUS="" rc=5
-    [[ -n "${REST[$repo_key]:-}" ]] || {
+    [[ -n "${REST["$o/$r"]:-}" ]] || {
       anon_fetch "$o" "$r" "$pin"
       rc=$?
     }
     if ((rc == 0)); then
-      GIT[$repo_key]=1
+      GIT["$o/$r"]=1
     elif ((rc == 5)); then
-      REST[$repo_key]=1 PAGE_UNREACH="" rc=6
+      REST["$o/$r"]=1 PAGE_UNREACH="" rc=6
       [[ -n "${ANON[$o]:-}" ]] || {
         api "$o" "repos/$o/$r/git/commits/$pin"
         rc=$?

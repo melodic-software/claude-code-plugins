@@ -20,7 +20,7 @@ SPEC = importlib.util.spec_from_file_location(
 ccs = importlib.util.module_from_spec(SPEC)
 SPEC.loader.exec_module(ccs)
 
-HUB = ".claude/skills/control-app/SKILL.md"
+HUB = "scripts/skills/control-app/SKILL.md"
 HUB_TEXT = """# control
 
 ## Features

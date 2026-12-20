@@ -4,3 +4,9 @@
 indent_style = unset
 indent_size = unset
 trim_trailing_whitespace = false
+
+[fixtures/{*-seed,seed}.sh]
+indent_style = space
+indent_size = 2
+switch_case_indent = true
+trim_trailing_whitespace = true
