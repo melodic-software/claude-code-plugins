@@ -73,7 +73,10 @@ class Fixture(unittest.TestCase):
         self.add_link(self.link)
 
     def git(self, *args: str | Path) -> bytes:
-        return subprocess.check_output(["git", *args], cwd=self.home, env=self.env)
+        git_bin = shutil.which("git") or "git"
+        return subprocess.check_output(  # noqa: S603 -- test fixture runs git with controlled args
+            [git_bin, *args], cwd=self.home, env=self.env
+        )
 
     def add_link(self, path: Path) -> None:
         self.git("-C", self.main, "worktree", "add", "-q", "--detach", path)
@@ -151,7 +154,7 @@ class WindowsInventoryTest(Fixture):
     def preview(
         self, status: int = 0, args: list[str] | None = None
     ) -> dict[str, str | int | bool]:
-        proc = subprocess.run(
+        proc = subprocess.run(  # noqa: S603 -- test fixture runs PROGRAM with controlled args
             [
                 sys.executable,
                 "-I",
@@ -260,7 +263,7 @@ class WindowsInventoryTest(Fixture):
         self.preview(4)
 
     def make_junction(self, junction: Path, target: Path) -> None:
-        subprocess.run(
+        subprocess.run(  # noqa: S603 -- test fixture invokes COMSPEC mklink with temp Paths
             [os.environ["COMSPEC"], "/d", "/c", "mklink", "/j", junction, target],
             check=True,
             capture_output=True,
@@ -292,7 +295,7 @@ class WindowsInventoryTest(Fixture):
         for args in (
             [],
             ["--report-only"],
-            self.args + ["--apply"],
+            [*self.args, "--apply"],
             [*self.args[:-1], "bash"],
         ):
             self.preview(2, args)
@@ -305,7 +308,7 @@ class InventoryTest(Fixture):
     def invoke(
         self, status: int = 0, args: tuple[str, ...] = ("--report-only",)
     ) -> None:
-        result = subprocess.run(
+        result = subprocess.run(  # noqa: S603 -- test fixture runs PROGRAM with controlled args
             [sys.executable, "-I", "-B", PROGRAM, *args],
             env=self.env,
             cwd=self.home,

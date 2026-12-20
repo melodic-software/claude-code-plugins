@@ -70,7 +70,7 @@ def collect_main_reviews(
             try:
                 with zipfile.ZipFile(io.BytesIO(raw)) as archive:
                     verdict = json.loads(archive.read("verdict.json").decode("utf-8"))
-            except Exception as exc:  # noqa: BLE001 - zip, zlib or JSON: unread
+            except Exception as exc:
                 raise RuntimeError(
                     f"{name} artifact {artifact.get('id')}: {exc}"
                 ) from exc

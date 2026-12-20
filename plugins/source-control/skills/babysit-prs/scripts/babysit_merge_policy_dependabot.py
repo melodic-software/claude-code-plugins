@@ -24,10 +24,12 @@ from babysit_util import is_json_array, json_array, json_object
 def _registry_json(url: str, accept: str) -> Any:
     """A package registry's JSON at `url` for the provenance gate; raises on
     any HTTP failure, a timeout or a body that is not JSON."""
-    request = urllib.request.Request(
+    if not url.startswith("https://"):
+        raise ValueError(f"unsupported registry URL scheme: {url!r}")
+    request = urllib.request.Request(  # noqa: S310 -- scheme validated to https:// above
         url, headers={"Accept": accept, "User-Agent": "babysit-prs"}
     )
-    with urllib.request.urlopen(
+    with urllib.request.urlopen(  # noqa: S310 -- scheme validated to https:// above
         request, timeout=dependabot.PROVENANCE_TIMEOUT
     ) as response:
         return json.loads(response.read())
@@ -229,9 +231,10 @@ def dependabot_eligibility(repo: str, number: int, **kwargs: Any) -> Eligibility
             repo, opts.branch
         )
         commits, ci, rejected = _dependabot_precheck(owner, name, number, opts.pr)
-        if rejected is not None:
-            return rejected
-        assert commits is not None and ci is not None
+        if rejected is not None or commits is None or ci is None:
+            return rejected or _eligibility.Eligibility(
+                False, "pull-request-unreadable"
+            )
         title = str(opts.pr.get("title") or "")
         body = str(opts.pr.get("body") or "")
         head_ref = str(json_object(opts.pr.get("head")).get("ref") or "")
@@ -287,8 +290,8 @@ def dependabot_eligibility(repo: str, number: int, **kwargs: Any) -> Eligibility
 
 
 __all__ = (
-    "_registry_json",
-    "_commit_files",
     "_ci_status",
+    "_commit_files",
+    "_registry_json",
     "dependabot_eligibility",
 )

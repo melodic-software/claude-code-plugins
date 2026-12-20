@@ -421,6 +421,372 @@ class ClassifyInputs:
 DEFAULT_CLASSIFY_INPUTS = ClassifyInputs()
 
 
+def _compute_branch_refresh(
+    prev: dict[str, Any], head_sha: str
+) -> tuple[dict[str, Any], dict[str, Any], dict[str, Any], str]:
+    branch_refresh = dict(prev.get("branch_refresh") or {})
+    branch_refresh_history = dict(prev.get("branch_refresh_history") or {})
+    if branch_refresh.get("requested_source_sha"):
+        branch_refresh_history.setdefault(
+            str(branch_refresh["requested_source_sha"]), dict(branch_refresh)
+        )
+    refresh_for_head = dict(branch_refresh_history.get(head_sha) or {})
+    refresh_status = (
+        str(refresh_for_head.get("status") or "attempted") if refresh_for_head else ""
+    )
+    return branch_refresh, branch_refresh_history, refresh_for_head, refresh_status
+
+
+def _compute_feedback_delta(
+    feedback: dict[str, list[dict[str, str]]],
+    prev: dict[str, Any],
+    self_logins: frozenset[str],
+    head_sha_changed: bool,
+    dispositions_at_head: set[str],
+) -> dict[str, Any]:
+    prev_blocking = set(prev.get("blocking_feedback_ids") or [])
+    prev_material = set(prev.get("material_feedback_ids") or [])
+    prev_human = set(prev.get("human_feedback_ids") or [])
+    prev_human_blocking = set(prev.get("human_blocking_feedback_ids") or [])
+    human_items = (*feedback["human_blocking"], *feedback["human"])
+    return {
+        "prev_blocking_ids": prev_blocking,
+        "ids": {
+            "blocking": [item["id"] for item in feedback["blocking"]],
+            "material": [item["id"] for item in feedback["material"]],
+            "human": [item["id"] for item in human_items],
+            "human_blocking": [item["id"] for item in feedback["human_blocking"]],
+        },
+        "new": {
+            "blocking": [
+                item for item in feedback["blocking"] if item["id"] not in prev_blocking
+            ],
+            "material": [
+                item
+                for item in feedback["material"]
+                if (item["id"] not in prev_material and item["id"] not in prev_blocking)
+                or (head_sha_changed and item["id"] not in dispositions_at_head)
+            ],
+            "human": [
+                item
+                for item in human_items
+                if item["id"] not in prev_human
+                and not is_self_login(item.get("author"), self_logins)
+            ],
+            "human_blocking": [
+                item
+                for item in feedback["human_blocking"]
+                if item["id"] not in prev_human_blocking
+                and not is_self_login(item.get("author"), self_logins)
+            ],
+        },
+    }
+
+
+def _append_branch_signals(
+    rec: dict[str, Any],
+    refresh_for_head: dict[str, Any],
+    refresh_status: str,
+    blockers: list[str],
+    material: list[str],
+) -> None:
+    if rec["is_draft"]:
+        material.append("draft")
+    if rec["merge_state"] == "DIRTY" or rec["mergeable"] == "CONFLICTING":
+        blockers.append("merge conflict; dedicated conflict-resolution agent required")
+    if refresh_for_head:
+        if refresh_status == "accepted":
+            blockers.append("branch refresh accepted; awaiting a new head and fresh CI")
+            material.append("pending branch refresh")
+        else:
+            blockers.append(f"branch refresh {refresh_status}; user decision required")
+            material.append("branch refresh must not be retried automatically")
+    elif rec["branch_freshness"]["state"] == "behind":
+        base_label = rec["base_ref"] or "base"
+        suffix = (
+            ""
+            if rec["merge_state"] == "BEHIND"
+            else f"; reported {rec['merge_state']} (confirmed via base compare)"
+        )
+        blockers.append(f"branch behind {base_label}{suffix}")
+    mp = rec["mutation_policy"]
+    if mp["base_repo_archived"]:
+        blockers.append("base repository is archived; user decision required")
+        material.append("GitHub mutations are disabled for archived repositories")
+    elif not mp["base_repo_allowed"] or not mp["head_metadata_complete"]:
+        blockers.append("head repository scope could not be verified")
+        material.append("user decision required before any branch write")
+    elif not mp["branch_write_allowed"]:
+        material.append("head-branch writes disabled for external fork")
+
+
+def _append_check_and_activity_signals(
+    rec: dict[str, Any],
+    fixable_failing: list[Any],
+    intended_write_identity: str,
+    blockers: list[str],
+    material: list[str],
+) -> None:
+    checks = rec["checks"]
+    if fixable_failing:
+        blockers.append(f"{len(fixable_failing)} failing check(s)")
+    if checks["approval_held"]:
+        material.append(
+            f"{len(checks['approval_held'])} check(s) held for approval "
+            "(action_required); only a maintainer can release them in the web UI "
+            "-- escalate, never re-run, push, or wait"
+        )
+    if checks["pending"]:
+        blockers.append(f"{len(checks['pending'])} pending check(s)")
+    if rec["review_decision"] == "CHANGES_REQUESTED":
+        blockers.append("review decision changes requested")
+    if rec["foreign_activity"]["detected"]:
+        material.append(
+            "foreign same-login activity detected; a concurrent babysit session "
+            "appears to be driving this PR (worker dispatch suppressed)"
+        )
+    if rec["attribution_drift"]["detected"]:
+        material.append(
+            f"attribution drift: {len(rec['attribution_drift']['evidence'])} recorded "
+            f"write(s) landed under a self-login other than the intended write "
+            f"identity '{intended_write_identity}' -- a degraded bot "
+            "write-identity (e.g. bot-token fallback to a personal login), not a "
+            "concurrent session; investigate the identity binding"
+        )
+
+
+def _append_feedback_signals(
+    rec: dict[str, Any], blockers: list[str], material: list[str]
+) -> None:
+    feedback, new_fb = rec["feedback"], rec["new_feedback"]
+    if feedback["blocking"]:
+        blockers.append(f"{len(feedback['blocking'])} blocking bot feedback item(s)")
+    if feedback["material"]:
+        material.append(f"{len(feedback['material'])} material bot feedback item(s)")
+    if rec["advisory_fix_rounds"]["cap_reached"]:
+        material.append(
+            "advisory fix-round cap reached; new advisory bot findings are report-only pending user decision"
+        )
+    tripwire = rec["advisory_fix_rounds"]["non_convergence_tripwire"]
+    if tripwire["armed"]:
+        material.append(
+            f"non-convergence tripwire armed ({tripwire['basis']}); change METHOD per safety.md's Verify Before Escalating Non-Convergence"
+        )
+    if feedback["human_blocking"]:
+        blockers.append(
+            f"{len(feedback['human_blocking'])} unresolved or blocking human-authored feedback item(s) require user triage"
+        )
+    for key, label in (
+        ("blocking", "new blocking bot feedback item(s)"),
+        ("material", "new material bot feedback item(s)"),
+        ("human", "new human-authored feedback item(s)"),
+    ):
+        if new_fb[key]:
+            material.append(f"{len(new_fb[key])} {label}")
+
+
+def _append_review_and_change_signals(
+    rec: dict[str, Any],
+    changed: bool,
+    new_to_state: bool,
+    blockers: list[str],
+    material: list[str],
+) -> None:
+    merge_state, head_sha = rec["merge_state"], rec["head_sha"]
+    if merge_state in {"", "UNKNOWN"}:
+        material.append("merge state unknown")
+    elif merge_state not in {"BEHIND", "CLEAN", "HAS_HOOKS"}:
+        material.append(f"merge state {merge_state}")
+    if rec["checks"]["stuck"]:
+        material.append(
+            f"{len(rec['checks']['stuck'])} check(s) holding mergeStateStatus at "
+            "UNSTABLE without completing (stuck/orphaned/never-settling); "
+            "escalate for routing rather than auto-fix"
+        )
+    rt = rec["review_trigger"]
+    review_state_blockers = {
+        "gate_success_unverified": "review gate succeeded without current-head review evidence; user decision required",
+        "engagement_signal_unverified": "reviewer reaction cannot be tied authoritatively to the current head; user decision required",
+        "engaged_reaction_reviewing": "reviewer reacted with eyes; awaiting a current-head review",
+    }
+    state_blocker = review_state_blockers.get(str(rt.get("state") or ""))
+    if state_blocker:
+        blockers.append(state_blocker)
+    attempt_status = str(
+        json_object(json_object(rt.get("request_attempt_history")).get(head_sha)).get(
+            "status"
+        )
+        or ""
+    )
+    if attempt_status in {"ambiguous", "failed", "requesting"}:
+        blockers.append(f"review request {attempt_status}; user decision required")
+        material.append("review request must not be retried automatically")
+    elif rt["request_eligible"]:
+        material.append("review trigger eligible")
+    elif (
+        head_sha in json_object(rt.get("request_history"))
+        or rt["requested_head_sha"] == head_sha
+    ) and rt["gate_state"] == "pending":
+        material.append("awaiting requested review")
+    if changed:
+        material.append("changed since previous snapshot")
+    if new_to_state:
+        material.append("new to babysit state")
+
+
+def _compute_checks_changed(
+    prev: dict[str, Any],
+    checks: dict[str, Any],
+    approval_held_keys: set[tuple[str, ...]],
+) -> bool:
+    has_failing = "checks_failing_identities" in prev
+    if has_failing != ("checks_pending_identities" in prev):
+        raise ValueError(
+            "persisted check identity state must contain both failing and pending arrays"
+        )
+    if has_failing:
+        prev_fail = persisted_check_identity_keys(
+            prev.get("checks_failing_identities"), "checks_failing_identities"
+        )
+        prev_pend = persisted_check_identity_keys(
+            prev.get("checks_pending_identities"), "checks_pending_identities"
+        )
+        cur_fail = {check_identity_key(i) for i in checks["failing_identities"]}
+        cur_pend = {check_identity_key(i) for i in checks["pending_identities"]}
+    else:
+        prev_fail = legacy_check_identity_keys(prev.get("checks_failing"))
+        prev_pend = legacy_check_identity_keys(prev.get("checks_pending"))
+        cur_fail = legacy_check_identity_keys(checks["failing"])
+        cur_pend = legacy_check_identity_keys(checks["pending"])
+    return bool(prev) and (
+        bool(cur_fail - prev_fail - approval_held_keys)
+        or (not cur_pend and bool(prev_fail - cur_fail))
+        or (bool(prev_pend) and not cur_pend)
+    )
+
+
+def _apply_worker_dispatch(
+    rec: dict[str, Any],
+    pr: dict[str, Any],
+    prev: dict[str, Any],
+    observed_at: str,
+    meta: dict[str, Any],
+) -> None:
+    head_sha, pr_clean = rec["head_sha"], rec["pr_clean_ready_for_direct_gate"]
+    merge_state_actionable = (
+        bool(prev)
+        and rec["merge_state"] in ACTIONABLE_MERGE_STATES
+        and str(prev.get("merge_state") or "") not in ACTIONABLE_MERGE_STATES
+    )
+    resolved_human_blocking = bool(
+        json_object(prev.get("human_stop")).get("required")
+        and not rec["feedback"]["human_blocking"]
+    )
+    cleared_blocking = (
+        meta["prev_blocking_ids"]
+        - set(rec["feedback_ids"]["blocking"])
+        - set(rec["feedback_ids"]["material"])
+    )
+    resolved_blocking = bool(cleared_blocking) and not rec["feedback"]["blocking"]
+    prev_was_draft = bool(prev.get("is_draft")) if "is_draft" in prev else bool(prev)
+    became_ready = bool(prev_was_draft and not pr.get("isDraft"))
+    last_checkin_sha = str(prev.get("last_worker_checkin_head_sha") or "")
+    checkin_unconfirmed = bool(prev and last_checkin_sha != head_sha)
+    last_checkin = parse_timestamp(prev.get("last_worker_checkin_at"))
+    prev_dispatch_sha = str(prev.get("pending_worker_dispatch_head_sha") or "")
+    prev_dispatch_unsup = bool(prev.get("pending_worker_dispatch_unsuppressible", True))
+    prev_dispatch_at = parse_timestamp(prev.get("pending_worker_dispatch_recorded_at"))
+    dispatch_confirmed = bool(
+        prev_dispatch_at is not None
+        and last_checkin is not None
+        and last_checkin >= prev_dispatch_at
+    )
+    dispatch_pending = bool(
+        prev_dispatch_sha
+        and prev_dispatch_sha == head_sha
+        and (prev_dispatch_unsup or not pr_clean)
+        and not dispatch_confirmed
+    )
+    suppressible_delta = bool(
+        meta["new_to_state"]
+        or meta["head_sha_changed"]
+        or resolved_human_blocking
+        or resolved_blocking
+        or meta["checks_changed"]
+        or merge_state_actionable
+        or checkin_unconfirmed
+    )
+    unsuppressible_delta = bool(
+        rec["new_feedback"]["blocking"]
+        or rec["new_feedback"]["material"]
+        or meta["new_human_blocking"]
+        or became_ready
+    )
+    actionable = bool(
+        (suppressible_delta and not pr_clean)
+        or unsuppressible_delta
+        or dispatch_pending
+    )
+    observed = parse_timestamp(observed_at)
+    quiet_due = bool(
+        not actionable
+        and not pr_clean
+        and str(pr.get("state") or "").upper() == "OPEN"
+        and not pr.get("isDraft")
+        and (
+            last_checkin is None
+            or (
+                observed is not None
+                and (observed - last_checkin).total_seconds()
+                >= meta["quiet_recheck_seconds"]
+            )
+        )
+    )
+    suppressed = (
+        meta["refresh_accepted_awaiting_head"] or rec["foreign_activity"]["detected"]
+    )
+    needs_worker = bool((actionable or quiet_due) and not suppressed)
+    reasons = (
+        []
+        if suppressed
+        else [
+            reason
+            for reason, present, suppressible in (
+                ("new_to_state", meta["new_to_state"], True),
+                ("head_sha_changed", meta["head_sha_changed"], True),
+                ("new_blocking_feedback", bool(rec["new_feedback"]["blocking"]), False),
+                ("new_material_feedback", bool(rec["new_feedback"]["material"]), False),
+                (
+                    "new_human_blocking_feedback",
+                    bool(meta["new_human_blocking"]),
+                    False,
+                ),
+                ("resolved_human_blocking", resolved_human_blocking, True),
+                ("resolved_blocking_feedback", resolved_blocking, True),
+                ("checks_changed", meta["checks_changed"], True),
+                ("merge_state_became_actionable", merge_state_actionable, True),
+                ("became_ready_for_review", became_ready, False),
+                (
+                    "worker_checkin_head_unconfirmed",
+                    checkin_unconfirmed,
+                    not dispatch_pending,
+                ),
+                ("dispatch_pending_unconfirmed", dispatch_pending, False),
+                ("quiet_recheck_due", quiet_due, True),
+            )
+            if present and (not suppressible or not pr_clean)
+        ]
+    )
+    rec["needs_worker"] = needs_worker
+    rec["needs_worker_reasons"] = reasons
+    rec["last_worker_checkin_head_sha"] = last_checkin_sha
+    rec["pending_worker_dispatch_head_sha"] = head_sha if needs_worker else ""
+    rec["pending_worker_dispatch_unsuppressible"] = bool(
+        needs_worker and unsuppressible_delta
+    )
+    rec["pending_worker_dispatch_recorded_at"] = observed_at if needs_worker else ""
+
+
 def classify_pr(
     pr: dict[str, Any],
     previous: dict[str, Any] | None,
@@ -430,29 +796,24 @@ def classify_pr(
     config: ClassifyConfig = DEFAULT_CLASSIFY_CONFIG,
 ) -> dict[str, Any]:
     """`inputs.checks` is `classify_checks` of the PR's rollup when the caller already ran it."""
-    inline_comments = inputs.inline_comments
-    review_evidence = inputs.review_evidence
-    reaction_signals = inputs.reaction_signals
-    checks = inputs.checks
     quiet_recheck_seconds = validated_max_quiet_recheck_seconds(
         config.max_quiet_recheck_seconds
     )
     stuck_age_seconds = validated_stuck_check_age_seconds(
         config.stuck_check_age_seconds
     )
-    repo = pr["repo"]
-    number = int(pr["number"])
-    key = f"{repo}#{number}"
+    repo, number = pr["repo"], int(pr["number"])
     checks = (
-        {**checks}
-        if checks is not None
+        {**inputs.checks}
+        if inputs.checks is not None
         else classify_checks(pr.get("statusCheckRollup"))
     )
     gate = review_gate_state(checks, config.review_trigger)
     prev = previous or {}
     dispositions = dict(prev.get("feedback_dispositions") or {})
-    feedback = collect_feedback(pr, inline_comments, dispositions, config.feedback)
-    review_decision = str(pr.get("reviewDecision") or "")
+    feedback = collect_feedback(
+        pr, inputs.inline_comments, dispositions, config.feedback
+    )
     self_logins = normalize_self_logins(config.self_logins)
     human_stop = human_stop_from_feedback(feedback, self_logins)
     merge_state = str(pr.get("mergeStateStatus") or "").upper()
@@ -463,20 +824,19 @@ def classify_pr(
         age_threshold_seconds=stuck_age_seconds,
     )
     checks["approval_held"] = classify_approval_held_checks(checks["checks"])
-    approval_held_keys = {
-        check_identity_key(check) for check in checks["approval_held"]
-    }
+    approval_held_keys = {check_identity_key(c) for c in checks["approval_held"]}
     fixable_failing = [
-        identity
-        for identity in checks["failing_identities"]
-        if check_identity_key(identity) not in approval_held_keys
+        i
+        for i in checks["failing_identities"]
+        if check_identity_key(i) not in approval_held_keys
     ]
-    mergeable = str(pr.get("mergeable") or "").upper()
-    head_sha = str(pr.get("headRefOid") or "")
-    updated_at = str(pr.get("updatedAt") or "")
+    head_sha, updated_at = (
+        str(pr.get("headRefOid") or ""),
+        str(pr.get("updatedAt") or ""),
+    )
     branch_freshness = compute_branch_freshness(pr)
     head_sha_changed = bool(prev) and prev.get("head_sha") != head_sha
-    dispositions_at_current_head = {
+    dispositions_at_head = {
         fid
         for fid, record in dispositions.items()
         if is_json_object(record) and record.get("head_sha") == head_sha
@@ -488,368 +848,29 @@ def classify_pr(
         prev,
         observed_at,
         ReviewRequestSignals(
-            review_evidence=review_evidence,
-            reaction_signals=reaction_signals,
+            review_evidence=inputs.review_evidence,
+            reaction_signals=inputs.reaction_signals,
             human_stop_required=bool(human_stop["required"]),
             review_trigger_allowed=bool(mutation_policy["review_trigger_allowed"]),
             branch_behind=branch_freshness["state"] == "behind",
             config=config.review_trigger,
         ),
     )
-    foreign_activity = detect_foreign_activity(pr, prev, config)
-    attribution_drift = detect_attribution_drift(pr, prev, config)
-    advisory_rounds = dict(prev.get("advisory_fix_rounds") or {})
-    recorded_advisory_rounds = dict(advisory_rounds.get("rounds") or {})
-    advisory_round_count = len(recorded_advisory_rounds)
-    advisory_cap_reached = advisory_round_count >= config.advisory_fix_round_cap
-    advisory_tripwire = advisory_non_convergence_tripwire(recorded_advisory_rounds)
-    branch_refresh = dict(prev.get("branch_refresh") or {})
-    branch_refresh_history = dict(prev.get("branch_refresh_history") or {})
-    if branch_refresh.get("requested_source_sha"):
-        branch_refresh_history.setdefault(
-            str(branch_refresh["requested_source_sha"]), dict(branch_refresh)
-        )
-    refresh_for_head = dict(branch_refresh_history.get(head_sha) or {})
-    refresh_status = (
-        str(refresh_for_head.get("status") or "attempted") if refresh_for_head else ""
+    recorded_advisory = dict(
+        dict(prev.get("advisory_fix_rounds") or {}).get("rounds") or {}
     )
-    refresh_accepted_awaiting_head = refresh_status == "accepted"
-    prev_blocking_ids = set(prev.get("blocking_feedback_ids") or [])
-    prev_material_ids = set(prev.get("material_feedback_ids") or [])
-    prev_human_ids = set(prev.get("human_feedback_ids") or [])
-    prev_human_blocking_ids = set(prev.get("human_blocking_feedback_ids") or [])
-    blocking_feedback_ids = [item["id"] for item in feedback["blocking"]]
-    material_feedback_ids = [item["id"] for item in feedback["material"]]
-    human_blocking_feedback_ids = [item["id"] for item in feedback["human_blocking"]]
-    human_items = (*feedback["human_blocking"], *feedback["human"])
-    human_feedback_ids = [item["id"] for item in human_items]
-    new_blocking_feedback = [
-        item for item in feedback["blocking"] if item["id"] not in prev_blocking_ids
-    ]
-    new_material_feedback = [
-        item
-        for item in feedback["material"]
-        if (item["id"] not in prev_material_ids and item["id"] not in prev_blocking_ids)
-        or (head_sha_changed and item["id"] not in dispositions_at_current_head)
-    ]
-    new_human_feedback = [
-        item
-        for item in human_items
-        if item["id"] not in prev_human_ids
-        and not is_self_login(item.get("author"), self_logins)
-    ]
-    new_human_blocking_feedback = [
-        item
-        for item in feedback["human_blocking"]
-        if item["id"] not in prev_human_blocking_ids
-        and not is_self_login(item.get("author"), self_logins)
-    ]
+    branch_refresh, refresh_history, refresh_for_head, refresh_status = (
+        _compute_branch_refresh(prev, head_sha)
+    )
+    fb_delta = _compute_feedback_delta(
+        feedback, prev, self_logins, head_sha_changed, dispositions_at_head
+    )
     changed = head_sha_changed or (bool(prev) and prev.get("updated_at") != updated_at)
     new_to_state = not prev
-
     blockers: list[str] = []
     material: list[str] = []
-    if pr.get("isDraft"):
-        material.append("draft")
-    if merge_state == "DIRTY" or mergeable == "CONFLICTING":
-        blockers.append("merge conflict; dedicated conflict-resolution agent required")
-    if refresh_for_head:
-        if refresh_accepted_awaiting_head:
-            blockers.append("branch refresh accepted; awaiting a new head and fresh CI")
-            material.append("pending branch refresh")
-        else:
-            blockers.append(f"branch refresh {refresh_status}; user decision required")
-            material.append("branch refresh must not be retried automatically")
-    elif branch_freshness["state"] == "behind":
-        base_label = pr.get("baseRefName") or "base"
-        if merge_state == "BEHIND":
-            blockers.append(f"branch behind {base_label}")
-        else:
-            blockers.append(
-                f"branch behind {base_label}; reported {merge_state} (confirmed via base compare)"
-            )
-    if mutation_policy["base_repo_archived"]:
-        blockers.append("base repository is archived; user decision required")
-        material.append("GitHub mutations are disabled for archived repositories")
-    elif (
-        not mutation_policy["base_repo_allowed"]
-        or not mutation_policy["head_metadata_complete"]
-    ):
-        blockers.append("head repository scope could not be verified")
-        material.append("user decision required before any branch write")
-    elif not mutation_policy["branch_write_allowed"]:
-        material.append("head-branch writes disabled for external fork")
-    if fixable_failing:
-        blockers.append(f"{len(fixable_failing)} failing check(s)")
-    if checks["approval_held"]:
-        material.append(
-            f"{len(checks['approval_held'])} check(s) held for approval "
-            "(action_required); only a maintainer can release them in the web UI "
-            "-- escalate, never re-run, push, or wait"
-        )
-    if checks["pending"]:
-        blockers.append(f"{len(checks['pending'])} pending check(s)")
-    if review_decision == "CHANGES_REQUESTED":
-        blockers.append("review decision changes requested")
-    if feedback["blocking"]:
-        blockers.append(f"{len(feedback['blocking'])} blocking bot feedback item(s)")
-    if feedback["material"]:
-        material.append(f"{len(feedback['material'])} material bot feedback item(s)")
-    if advisory_cap_reached:
-        material.append(
-            "advisory fix-round cap reached; new advisory bot findings are report-only pending user decision"
-        )
-    if advisory_tripwire["armed"]:
-        material.append(
-            f"non-convergence tripwire armed ({advisory_tripwire['basis']}); change METHOD per safety.md's Verify Before Escalating Non-Convergence"
-        )
-    if feedback["human_blocking"]:
-        blockers.append(
-            f"{len(feedback['human_blocking'])} unresolved or blocking human-authored feedback item(s) require user triage"
-        )
-    if new_blocking_feedback:
-        material.append(
-            f"{len(new_blocking_feedback)} new blocking bot feedback item(s)"
-        )
-    if new_material_feedback:
-        material.append(
-            f"{len(new_material_feedback)} new material bot feedback item(s)"
-        )
-    if new_human_feedback:
-        material.append(
-            f"{len(new_human_feedback)} new human-authored feedback item(s)"
-        )
-    if foreign_activity["detected"]:
-        material.append(
-            "foreign same-login activity detected; a concurrent babysit session "
-            "appears to be driving this PR (worker dispatch suppressed)"
-        )
-    if attribution_drift["detected"]:
-        material.append(
-            f"attribution drift: {len(attribution_drift['evidence'])} recorded "
-            f"write(s) landed under a self-login other than the intended write "
-            f"identity '{config.intended_write_identity}' -- a degraded bot "
-            "write-identity (e.g. bot-token fallback to a personal login), not a "
-            "concurrent session; investigate the identity binding"
-        )
-    if merge_state in {"", "UNKNOWN"}:
-        material.append("merge state unknown")
-    elif merge_state not in {"BEHIND", "CLEAN", "HAS_HOOKS"}:
-        material.append(f"merge state {merge_state}")
-    if checks["stuck"]:
-        material.append(
-            f"{len(checks['stuck'])} check(s) holding mergeStateStatus at "
-            "UNSTABLE without completing (stuck/orphaned/never-settling); "
-            "escalate for routing rather than auto-fix"
-        )
-    review_attempt_for_head = json_object(
-        json_object(review_trigger.get("request_attempt_history")).get(head_sha)
-    )
-    review_requested_before = head_sha in json_object(
-        review_trigger.get("request_history")
-    )
-    review_state = str(review_trigger.get("state") or "")
-    if review_state == "gate_success_unverified":
-        blockers.append(
-            "review gate succeeded without current-head review evidence; user decision required"
-        )
-    elif review_state == "engagement_signal_unverified":
-        blockers.append(
-            "reviewer reaction cannot be tied authoritatively to the current head; user decision required"
-        )
-    elif review_state == "engaged_reaction_reviewing":
-        blockers.append("reviewer reacted with eyes; awaiting a current-head review")
-    attempt_status = str(review_attempt_for_head.get("status") or "")
-    if attempt_status in {"ambiguous", "failed", "requesting"}:
-        blockers.append(f"review request {attempt_status}; user decision required")
-        material.append("review request must not be retried automatically")
-    elif review_trigger["request_eligible"]:
-        material.append("review trigger eligible")
-    elif (
-        review_requested_before or review_trigger["requested_head_sha"] == head_sha
-    ) and review_trigger["gate_state"] == "pending":
-        material.append("awaiting requested review")
-    if changed:
-        material.append("changed since previous snapshot")
-    if new_to_state:
-        material.append("new to babysit state")
-
-    if blockers:
-        status = "active"
-    elif changed or new_to_state:
-        status = "normal"
-    elif pr.get("state") == "OPEN":
-        status = "quiet"
-    else:
-        status = "idle"
-
-    untriaged_material_feedback = [
-        item
-        for item in feedback["material"]
-        if item["id"] not in dispositions_at_current_head
-    ]
-
-    pr_clean_ready_for_direct_gate = bool(
-        not pr.get("isDraft")
-        and merge_state in ACTIONABLE_MERGE_STATES
-        and not blockers
-        and not untriaged_material_feedback
-    )
-
-    has_failing = "checks_failing_identities" in prev
-    if has_failing != ("checks_pending_identities" in prev):
-        raise ValueError(
-            "persisted check identity state must contain both failing and pending arrays"
-        )
-    if has_failing:
-        prev_checks_failing = persisted_check_identity_keys(
-            prev.get("checks_failing_identities"), "checks_failing_identities"
-        )
-        prev_checks_pending = persisted_check_identity_keys(
-            prev.get("checks_pending_identities"), "checks_pending_identities"
-        )
-        current_checks_failing = {
-            check_identity_key(identity) for identity in checks["failing_identities"]
-        }
-        current_checks_pending = {
-            check_identity_key(identity) for identity in checks["pending_identities"]
-        }
-    else:
-        prev_checks_failing = legacy_check_identity_keys(prev.get("checks_failing"))
-        prev_checks_pending = legacy_check_identity_keys(prev.get("checks_pending"))
-        current_checks_failing = legacy_check_identity_keys(checks["failing"])
-        current_checks_pending = legacy_check_identity_keys(checks["pending"])
-    new_failing_checks = bool(
-        current_checks_failing - prev_checks_failing - approval_held_keys
-    )
-    resolved_failing_checks = not current_checks_pending and bool(
-        prev_checks_failing - current_checks_failing
-    )
-    ci_settled = bool(prev_checks_pending) and not current_checks_pending
-    checks_changed = bool(prev) and (
-        new_failing_checks or resolved_failing_checks or ci_settled
-    )
-    prev_merge_state = str(prev.get("merge_state") or "")
-    merge_state_became_actionable = (
-        bool(prev)
-        and merge_state in ACTIONABLE_MERGE_STATES
-        and prev_merge_state not in ACTIONABLE_MERGE_STATES
-    )
-    resolved_human_blocking = bool(
-        json_object(prev.get("human_stop")).get("required")
-        and not feedback["human_blocking"]
-    )
-    genuinely_cleared_blocking_ids = (
-        prev_blocking_ids - set(blocking_feedback_ids) - set(material_feedback_ids)
-    )
-    resolved_blocking_feedback = (
-        bool(genuinely_cleared_blocking_ids) and not feedback["blocking"]
-    )
-    prev_was_draft = bool(prev.get("is_draft")) if "is_draft" in prev else bool(prev)
-    became_ready_for_review = bool(prev_was_draft and not pr.get("isDraft"))
-    last_worker_checkin_head_sha = str(prev.get("last_worker_checkin_head_sha") or "")
-    worker_checkin_head_unconfirmed = bool(
-        prev and last_worker_checkin_head_sha != head_sha
-    )
-    last_worker_checkin = parse_timestamp(prev.get("last_worker_checkin_at"))
-    prev_pending_dispatch_head_sha = str(
-        prev.get("pending_worker_dispatch_head_sha") or ""
-    )
-    prev_pending_dispatch_unsuppressible = bool(
-        prev.get("pending_worker_dispatch_unsuppressible", True)
-    )
-    prev_pending_dispatch_recorded_at = parse_timestamp(
-        prev.get("pending_worker_dispatch_recorded_at")
-    )
-    dispatch_confirmed_by_checkin = bool(
-        prev_pending_dispatch_recorded_at is not None
-        and last_worker_checkin is not None
-        and last_worker_checkin >= prev_pending_dispatch_recorded_at
-    )
-    dispatch_pending_unconfirmed = bool(
-        prev_pending_dispatch_head_sha
-        and prev_pending_dispatch_head_sha == head_sha
-        and (prev_pending_dispatch_unsuppressible or not pr_clean_ready_for_direct_gate)
-        and not dispatch_confirmed_by_checkin
-    )
-    suppressible_delta = bool(
-        new_to_state
-        or head_sha_changed
-        or resolved_human_blocking
-        or resolved_blocking_feedback
-        or checks_changed
-        or merge_state_became_actionable
-        or worker_checkin_head_unconfirmed
-    )
-    unsuppressible_delta = bool(
-        new_blocking_feedback
-        or new_material_feedback
-        or new_human_blocking_feedback
-        or became_ready_for_review
-    )
-    worker_actionable_delta = bool(
-        (suppressible_delta and not pr_clean_ready_for_direct_gate)
-        or unsuppressible_delta
-        or dispatch_pending_unconfirmed
-    )
-    observed = parse_timestamp(observed_at)
-    quiet_recheck_due = bool(
-        not worker_actionable_delta
-        and not pr_clean_ready_for_direct_gate
-        and str(pr.get("state") or "").upper() == "OPEN"
-        and not pr.get("isDraft")
-        and (
-            last_worker_checkin is None
-            or (
-                observed is not None
-                and (observed - last_worker_checkin).total_seconds()
-                >= quiet_recheck_seconds
-            )
-        )
-    )
-    needs_worker = bool(
-        (worker_actionable_delta or quiet_recheck_due)
-        and not refresh_accepted_awaiting_head
-        and not foreign_activity["detected"]
-    )
-    needs_worker_reasons = (
-        []
-        if refresh_accepted_awaiting_head or foreign_activity["detected"]
-        else [
-            reason
-            for reason, present, suppressible in (
-                ("new_to_state", new_to_state, True),
-                ("head_sha_changed", head_sha_changed, True),
-                ("new_blocking_feedback", bool(new_blocking_feedback), False),
-                ("new_material_feedback", bool(new_material_feedback), False),
-                (
-                    "new_human_blocking_feedback",
-                    bool(new_human_blocking_feedback),
-                    False,
-                ),
-                ("resolved_human_blocking", resolved_human_blocking, True),
-                ("resolved_blocking_feedback", resolved_blocking_feedback, True),
-                ("checks_changed", checks_changed, True),
-                ("merge_state_became_actionable", merge_state_became_actionable, True),
-                ("became_ready_for_review", became_ready_for_review, False),
-                (
-                    "worker_checkin_head_unconfirmed",
-                    worker_checkin_head_unconfirmed,
-                    not dispatch_pending_unconfirmed,
-                ),
-                ("dispatch_pending_unconfirmed", dispatch_pending_unconfirmed, False),
-                ("quiet_recheck_due", quiet_recheck_due, True),
-            )
-            if present and (not suppressible or not pr_clean_ready_for_direct_gate)
-        ]
-    )
-
-    pending_worker_dispatch_head_sha = head_sha if needs_worker else ""
-    pending_worker_dispatch_unsuppressible = bool(needs_worker and unsuppressible_delta)
-    pending_worker_dispatch_recorded_at = observed_at if needs_worker else ""
-
-    return {
-        "key": key,
+    rec: dict[str, Any] = {
+        "key": f"{repo}#{number}",
         "repo": repo,
         "number": number,
         "url": pr.get("url"),
@@ -873,52 +894,84 @@ def classify_pr(
         },
         "updated_at": updated_at,
         "is_draft": bool(pr.get("isDraft")),
-        "review_decision": review_decision,
+        "review_decision": str(pr.get("reviewDecision") or ""),
         "human_stop": human_stop,
         "merge_state": merge_state,
-        "mergeable": mergeable,
+        "mergeable": str(pr.get("mergeable") or "").upper(),
         "branch_freshness": branch_freshness,
         "branch_refresh": branch_refresh,
-        "branch_refresh_history": branch_refresh_history,
+        "branch_refresh_history": refresh_history,
         "advisory_fix_rounds": {
-            "count": advisory_round_count,
+            "count": len(recorded_advisory),
             "cap": config.advisory_fix_round_cap,
-            "cap_reached": advisory_cap_reached,
-            "non_convergence_tripwire": advisory_tripwire,
+            "cap_reached": len(recorded_advisory) >= config.advisory_fix_round_cap,
+            "non_convergence_tripwire": advisory_non_convergence_tripwire(
+                recorded_advisory
+            ),
         },
         "checks": checks,
         "review_trigger": review_trigger,
-        "foreign_activity": foreign_activity,
-        "attribution_drift": attribution_drift,
+        "foreign_activity": detect_foreign_activity(pr, prev, config),
+        "attribution_drift": detect_attribution_drift(pr, prev, config),
         "feedback": {
-            "blocking": feedback["blocking"],
-            "material": feedback["material"],
-            "human_blocking": feedback["human_blocking"],
-            "human": feedback["human"],
+            k: feedback[k] for k in ("blocking", "material", "human_blocking", "human")
         },
         "new_feedback": {
-            "blocking": new_blocking_feedback,
-            "material": new_material_feedback,
-            "human": new_human_feedback,
+            k: fb_delta["new"][k] for k in ("blocking", "material", "human")
         },
-        "classification": status,
+        "classification": "idle",
         "blockers": blockers,
         "material_findings": material,
-        "feedback_ids": {
-            "blocking": blocking_feedback_ids,
-            "material": material_feedback_ids,
-            "human": human_feedback_ids,
-            "human_blocking": human_blocking_feedback_ids,
-        },
-        "needs_worker": needs_worker,
-        "needs_worker_reasons": needs_worker_reasons,
-        "pr_clean_ready_for_direct_gate": pr_clean_ready_for_direct_gate,
+        "feedback_ids": fb_delta["ids"],
+        "needs_worker": False,
+        "needs_worker_reasons": [],
+        "pr_clean_ready_for_direct_gate": False,
         "last_worker_checkin_at": prev.get("last_worker_checkin_at") or "",
-        "last_worker_checkin_head_sha": last_worker_checkin_head_sha,
-        "pending_worker_dispatch_head_sha": pending_worker_dispatch_head_sha,
-        "pending_worker_dispatch_unsuppressible": pending_worker_dispatch_unsuppressible,
-        "pending_worker_dispatch_recorded_at": pending_worker_dispatch_recorded_at,
+        "last_worker_checkin_head_sha": "",
+        "pending_worker_dispatch_head_sha": "",
+        "pending_worker_dispatch_unsuppressible": False,
+        "pending_worker_dispatch_recorded_at": "",
     }
+    _append_branch_signals(rec, refresh_for_head, refresh_status, blockers, material)
+    _append_check_and_activity_signals(
+        rec, fixable_failing, config.intended_write_identity, blockers, material
+    )
+    _append_feedback_signals(rec, blockers, material)
+    _append_review_and_change_signals(rec, changed, new_to_state, blockers, material)
+    rec["classification"] = (
+        "active"
+        if blockers
+        else "normal"
+        if (changed or new_to_state)
+        else "quiet"
+        if pr.get("state") == "OPEN"
+        else "idle"
+    )
+    untriaged_material = [
+        item for item in feedback["material"] if item["id"] not in dispositions_at_head
+    ]
+    rec["pr_clean_ready_for_direct_gate"] = bool(
+        not pr.get("isDraft")
+        and merge_state in ACTIONABLE_MERGE_STATES
+        and not blockers
+        and not untriaged_material
+    )
+    _apply_worker_dispatch(
+        rec,
+        pr,
+        prev,
+        observed_at,
+        {
+            "prev_blocking_ids": fb_delta["prev_blocking_ids"],
+            "new_human_blocking": fb_delta["new"]["human_blocking"],
+            "new_to_state": new_to_state,
+            "head_sha_changed": head_sha_changed,
+            "checks_changed": _compute_checks_changed(prev, checks, approval_held_keys),
+            "refresh_accepted_awaiting_head": refresh_status == "accepted",
+            "quiet_recheck_seconds": quiet_recheck_seconds,
+        },
+    )
+    return rec
 
 
 def apply_head_ref_guard(

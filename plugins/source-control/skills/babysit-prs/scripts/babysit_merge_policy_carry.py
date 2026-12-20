@@ -192,8 +192,15 @@ def listed_tip(owner: str, name: str, base: str) -> str | None:
     head, tag = f"refs/heads/{base}", f"refs/tags/{base}"
     try:
         proc = _gh.run_command(
-            ["git", "-c", "credential.helper=", "ls-remote"]
-            + [f"https://github.com/{owner}/{name}", head, tag],
+            [
+                "git",
+                "-c",
+                "credential.helper=",
+                "ls-remote",
+                f"https://github.com/{owner}/{name}",
+                head,
+                tag,
+            ],
             CommandOptions(
                 allowed_executables=("git",),
                 timeout_seconds=_gh.gh_timeout_seconds(),
@@ -341,20 +348,20 @@ def _cap_diffs(
 
 
 __all__ = (
-    "ungated_since",
-    "approval_carry",
+    "MAIN_TIP_ENV",
+    "_BASE_TIPS",
+    "_cap_diffs",
+    "_compare",
     "_review_key",
+    "_whole_commits",
+    "approval_carry",
     "auto_dismissed",
     "base_parents",
-    "listed_tip",
     "base_tip",
-    "MAIN_TIP_ENV",
-    "passed_main_tip",
-    "carry_base_tip",
-    "_BASE_TIPS",
     "base_tips_remembered",
+    "carry_base_tip",
+    "listed_tip",
+    "passed_main_tip",
     "remembered_base_tip",
-    "_compare",
-    "_whole_commits",
-    "_cap_diffs",
+    "ungated_since",
 )

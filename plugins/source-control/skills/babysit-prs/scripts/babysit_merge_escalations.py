@@ -269,8 +269,14 @@ def escalate(*args: Any, **kwargs: Any) -> dict[str, Any]:
             return {"label": "lifted", "comment": comment}
     if not present:
         proc = bm.gh_capture(
-            ["api", "-X", "POST", f"repos/{req.repo}/issues/{req.number}/labels"]
-            + ["-f", f"labels[]={label}"]
+            [
+                "api",
+                "-X",
+                "POST",
+                f"repos/{req.repo}/issues/{req.number}/labels",
+                "-f",
+                f"labels[]={label}",
+            ]
         )
         if proc.returncode != 0:
             raise RuntimeError(f"label {label}: {proc.stderr.strip()}")

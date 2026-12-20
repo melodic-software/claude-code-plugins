@@ -187,8 +187,14 @@ def _update_stale_branch(
     bm = _bm()
     try:
         proc = bm.gh_capture(
-            ["api", "-X", "PUT", f"repos/{repo}/pulls/{number}/update-branch"]
-            + ["-f", f"expected_head_sha={pin}"]
+            [
+                "api",
+                "-X",
+                "PUT",
+                f"repos/{repo}/pulls/{number}/update-branch",
+                "-f",
+                f"expected_head_sha={pin}",
+            ]
         )
     except (RuntimeError, ValueError, OSError) as exc:
         proc = None
@@ -398,8 +404,14 @@ def unattended_enqueue(
     rung = inputs.get("rung")
     pin_rung = rung if rung in bm.postmerge.PIN_RUNGS else None
     proc = bm.gh_capture(
-        ["api", "-X", "POST", f"repos/{repo}/issues/{number}/comments"]
-        + ["-f", f"body={bm.postmerge.pin_comment(pin, pin_rung)}"]
+        [
+            "api",
+            "-X",
+            "POST",
+            f"repos/{repo}/issues/{number}/comments",
+            "-f",
+            f"body={bm.postmerge.pin_comment(pin, pin_rung)}",
+        ]
     )
     if proc.returncode != 0:
         return hold(f"the pin comment could not be posted ({proc.stderr.strip()})")

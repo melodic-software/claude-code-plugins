@@ -184,8 +184,8 @@ def _read_pool_limits(pool: str) -> dict[str, float] | str:
     ):
         return dict(NO_MARGINS)
     importlib.import_module("babysit_merge_policy")
-    import babysit_merge_policy_types as policy_types  # noqa: PLC0415 - imports this module
-    import babysit_merge_policy_yaml as policy_yaml  # noqa: PLC0415 - imports this module
+    import babysit_merge_policy_types as policy_types
+    import babysit_merge_policy_yaml as policy_yaml
 
     try:
         defaults = json.loads(_stops.LIMITS_DEFAULTS.read_text(encoding="utf-8"))

@@ -120,7 +120,7 @@ def shared_copy_escalation_body(
     """The needs-human comment for a pull request whose carried shared-copy
     canonicals changed on the base: a function of its arguments only, so a
     rerun at the same head renders the same body."""
-    names = ", ".join(f"`{s.replace('`', "'")}`" for s in sources)
+    names = ", ".join("`" + s.replace("`", "'") + "`" for s in sources)
     return "\n".join(
         [
             SHARED_COPY_ESCALATION_MARKER,
