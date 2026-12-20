@@ -87,9 +87,11 @@ refinements and one ceiling.**
   opt-out that removes the inherited source (reported as removed, not broken).
 - **`shared_owners`** merges **per role name** (`standards_sync`, `shared_ci`, `shared_packages`,
   `cross_repo_hub`, `governance_iac`): a later layer replaces only the roles it names, and setting a
-  role to `null` or `{}` explicitly opts out of an inherited role. When `shared_owners.standards_sync.repo`
-  is unset, `/improvement:find` falls back to `standards_repository` from
-  `docs/conventions/source-control.yaml` (one owner per value).
+  role to `null` or `{}` explicitly opts out of an inherited role (reported as removed, not
+  absent). When `shared_owners.standards_sync` is **absent** (not explicitly opted out via `null`,
+  `{}`, or `repo: null`), `/improvement:find` falls back to `standards_repository` from
+  `docs/conventions/source-control.yaml` (one owner per value); an explicit opt-out suppresses that
+  fallback too.
 - **`topology_boundaries.do_not_merge`** **unions** across layers: a personal layer may add
   `do_not_merge` entries and never weakens or removes entries declared in the team layer.
 
@@ -155,7 +157,7 @@ topology_boundaries:
 | `find_stage2_lane_cap` | integer (`1` to `10`) | `3` | Maximum total number of Stage 2 owning-skill subagent dispatches per `/improvement:find` run (applies to both interactive and unattended runs), unless `--deep` or `--dimension` overrides. A value outside `1` to `10` or not an integer is malformed: that layer's value is ignored and reported. |
 | `publish_posture` | `pr` \| `local` | `pr` | How `/improvement:improve` publishes its fix, in every mode. `pr`: it creates `<type>/improve-<slug>` when needed, pushes it and opens a PR. `local`: it commits on a new local branch and reports the branch and commit, and never pushes or opens a PR; on the default branch, an interactive run asks for a branch or worktree instead of creating one. Any other value is malformed: that layer's value is ignored and reported. |
 | `evidence_sources` | mapping of named source declarations | `{}` | Tier 2 application-telemetry declarations, one entry per source (sub-keys below). Empty or absent means Tier 2 is an evidence gap. |
-| `shared_owners` | mapping of optional role owners (`standards_sync`, `shared_ci`, `shared_packages`, `cross_repo_hub`, `governance_iac`) | `{}` | Org-agnostic capability owners used during 2+-repo cross-repo reuse and topology synthesis. Each repo value must be `<owner>/<repo>` (or `null`/`{}` to opt out). `standards_sync` holds optional `repo` and confined relative `manifest_path` (no leading `/`, drive letter, `\\`, or `..`) and falls back to `standards_repository` in `docs/conventions/source-control.yaml` when unset. |
+| `shared_owners` | mapping of optional role owners (`standards_sync`, `shared_ci`, `shared_packages`, `cross_repo_hub`, `governance_iac`) | `{}` | Org-agnostic capability owners used during 2+-repo cross-repo reuse and topology synthesis. Each repo value must be `<owner>/<repo>` (or `null`/`{}` to opt out). `standards_sync` holds optional `repo` and confined relative `manifest_path` (no leading `/`, drive letter, `\\`, or `..`) and falls back to `standards_repository` in `docs/conventions/source-control.yaml` only when the role is absent (an explicit `null`, `{}`, or `repo: null` opt-out suppresses the fallback). |
 | `topology_boundaries` | object with `do_not_merge` list of `{repos, reason}` | `{}` | Explicit repository boundary constraints checked during 2+-repo synthesis. Each `do_not_merge` entry requires at least two `<owner>/<repo>` values and a non-empty `reason`. Unioned across layers so personal config can only add constraints, never weaken team ones. |
 
 `find_stage2_lane_cap` applies to both interactive and unattended runs (overridden per run by

@@ -117,7 +117,7 @@
       "default": {},
       "properties": {
         "standards_sync": {
-          "description": "Repository and confined relative manifest path owning synced physical-presence standards/configs. When unset, falls back to standards_repository in docs/conventions/source-control.yaml.",
+          "description": "Repository and confined relative manifest path owning synced physical-presence standards/configs. Falls back to standards_repository in docs/conventions/source-control.yaml only when absent; explicit null, {}, or repo: null opts out and suppresses the fallback.",
           "type": ["object", "null"],
           "additionalProperties": false,
           "properties": {

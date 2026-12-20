@@ -15,6 +15,7 @@ const FIND_SKILL_PATH = fileURLToPath(new URL("../skills/find/SKILL.md", import.
 const TOPOLOGY_CONTEXT_PATH = fileURLToPath(
   new URL("../skills/find/context/cross-repo-topology.md", import.meta.url),
 );
+const CONFIG_REF_PATH = fileURLToPath(new URL("../reference/config.md", import.meta.url));
 
 const schema = JSON.parse(readFileSync(SCHEMA_PATH, "utf8"));
 const manifest = JSON.parse(readFileSync(MANIFEST_PATH, "utf8"));
@@ -312,14 +313,74 @@ test("schema validates shared_owners and topology_boundaries and rejects malform
   }
 });
 
-test("cross-repo-topology context defines 2+-repo gate, standards_repository fallback, 7 fail-closed veto gates, and human_gated routing", () => {
+test("cross-repo-topology context defines 2+-repo gate, standards_repository fallback, opt-out precedence, 7 fail-closed veto gates, and human_gated routing", () => {
   const text = readFileSync(TOPOLOGY_CONTEXT_PATH, "utf8");
+  const configRef = readFileSync(CONFIG_REF_PATH, "utf8");
   assert.match(text, /two or more repositories/i);
   assert.match(text, /standards_repository/);
+  assert.match(text, /explicit opt-out/i);
+  assert.match(text, /only\s+when\s+`shared_owners\.standards_sync`\s+is\s+absent/i);
+  assert.match(text, /never.*opted out/is);
+  assert.match(configRef, /explicit opt-out suppresses/i);
   assert.match(text, /visibility-unknown/);
   assert.match(text, /fail closed/i);
   assert.match(text, /do_not_merge/);
   assert.match(text, /cross_repo_hub/);
   assert.match(text, /human_gated:\s*true/);
   assert.ok(findSkill.includes("context/cross-repo-topology.md"));
+});
+
+test("standards_sync opt-out forms validate and repo: null overrides inherited team repo without errors", () => {
+  const project = makeProject();
+  try {
+    const absent = resolve({
+      plugin: "improvement",
+      projectRoot: project.dir,
+      schema,
+      defaults: DEFAULTS,
+    });
+    assert.deepEqual(absent.layers.flatMap((l) => l.errors), []);
+    assert.equal(absent.values.shared_owners, undefined);
+
+    project.writeTeam("shared_owners:\n  standards_sync:\n    repo: example-org/standards\n");
+    project.writeLocal("shared_owners:\n  standards_sync: null\n");
+    const nullLayer = readLayers({
+      plugin: "improvement",
+      projectRoot: project.dir,
+      schema,
+    });
+    assert.deepEqual(nullLayer.layers.flatMap((l) => l.errors), []);
+
+    project.writeLocal("shared_owners:\n  standards_sync:\n    repo: null\n");
+    const optedOutRepoNull = resolve({
+      plugin: "improvement",
+      projectRoot: project.dir,
+      schema,
+      defaults: DEFAULTS,
+    });
+    assert.deepEqual(optedOutRepoNull.layers.flatMap((l) => l.errors), []);
+    assert.equal(optedOutRepoNull.values.shared_owners.standards_sync.repo, null);
+    assert.equal(optedOutRepoNull.provenance["shared_owners.standards_sync.repo"], "local");
+  } finally {
+    project.cleanup();
+  }
+
+  const probe = spawnSync("check-jsonschema", ["--version"], { encoding: "utf8" });
+  if (probe.status !== 0) return;
+
+  const tmp = mkdtempSync(join(tmpdir(), "improvement-optout-"));
+  try {
+    for (const [name, value] of [
+      ["optout-null", null],
+      ["optout-empty", {}],
+      ["optout-repo-null", { repo: null }],
+    ]) {
+      const p = join(tmp, `${name}.json`);
+      writeFileSync(p, JSON.stringify({ shared_owners: { standards_sync: value } }), "utf8");
+      const res = spawnSync("check-jsonschema", ["--schemafile", SCHEMA_PATH, p], { encoding: "utf8" });
+      assert.equal(res.status, 0, `${name} validates against schema: ${res.stderr}`);
+    }
+  } finally {
+    rmSync(tmp, { recursive: true, force: true });
+  }
 });

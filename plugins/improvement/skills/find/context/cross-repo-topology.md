@@ -28,9 +28,13 @@ rank only from the evidence that is available; never fabricate cross-repo duplic
 Read optional `shared_owners` and `topology_boundaries` from `<plugin-root>/reference/config.md`
 (zero config is valid):
 
-- `shared_owners.standards_sync`: `{repo, manifest_path}`. When `shared_owners.standards_sync.repo`
-  is unset, automatically fall back to `standards_repository` from
-  `docs/conventions/source-control.yaml` (one owner per value).
+- `shared_owners.standards_sync`: `{repo, manifest_path}`. Distinguish an **absent** role from an
+  **explicit opt-out** (`null` or `{}` in a personal or later layer per
+  `<plugin-root>/reference/config.md`, or `repo: null`). Apply the fallback to
+  `standards_repository` from `docs/conventions/source-control.yaml` (one owner per value) **only
+  when `shared_owners.standards_sync` is absent** (or supplies `manifest_path` without `repo` and
+  without opting out), **never** when a layer explicitly opted out with `null`, `{}`, or `repo: null`.
+  An explicit opt-out leaves `standards_sync` disabled (report-only).
 - `shared_owners.shared_ci`: owning repository for shared reusable CI workflows and actions.
 - `shared_owners.shared_packages`: owning repository for shared libraries and packages.
 - `shared_owners.governance_iac`: owning repository for forge/org governance IaC policies.
@@ -46,7 +50,7 @@ Classify every confirmed cross-repo duplicate or coupling cluster into exactly o
 | Outcome | When to choose it | Target owner and gating |
 |---|---|---|
 | **(A) Keep duplicated (explicit note)** | Rule of Three not yet met, diverging product lifecycles, evolving logic where premature extraction risks the Wrong Abstraction, or a veto gate blocks consolidation | No move; record an explicit keep-duplicated rationale so future sweeps do not re-flag it |
-| **(B) Graduate to `shared_owners.standards_sync`** | Physical-presence repo configs, policy files, linters, or doc templates that must exist in each repo and stay synced from one canonical source | Route to `shared_owners.standards_sync.repo` (falling back to `standards_repository` in `docs/conventions/source-control.yaml`); if neither is configured, report-only with a `gap:` noting no sync owner |
+| **(B) Graduate to `shared_owners.standards_sync`** | Physical-presence repo configs, policy files, linters, or doc templates that must exist in each repo and stay synced from one canonical source | Route to `shared_owners.standards_sync.repo` (falling back to `standards_repository` in `docs/conventions/source-control.yaml` only when `shared_owners.standards_sync` is absent, never when explicitly opted out via `null`, `{}`, or `repo: null`); if absent with no fallback or explicitly opted out, report-only with a `gap:` noting no active sync owner |
 | **(C) Graduate to `shared_owners.shared_ci` / `shared_packages` / `governance_iac`** | Executable reusable workflows/actions (`shared_ci`), shared runtime libraries/scripts (`shared_packages`), or forge/branch/ruleset IaC (`governance_iac`) | Route to the matching resolved role owner; if the role is unset, report-only with a `gap:` naming the unconfigured role |
 | **(D) Propose repository topology change (new, split, or merge)** | Persistent multi-repo co-change or ownership mismatch that neither sync nor a shared package resolves cleanly | **Always `human_gated: true`**. Evaluate all 7 veto gates and `topology_boundaries.do_not_merge` first; never auto-implement |
 
