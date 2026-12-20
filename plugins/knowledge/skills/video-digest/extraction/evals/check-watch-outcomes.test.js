@@ -357,11 +357,9 @@ describe("checkWatchOutcomes session gates", () => {
       path.join(slice, "key-frames", "promotion-map.json"),
       JSON.stringify({ "0001.png": "f1.jpg", "0002.png": "f2.jpg", "0003.png": "f3.jpg" }),
     );
-    // Without a single-visual-session row, Closing (1 frame vs minPerSession=2) fails depth.
     expect(sessionCheck(slice, "session-synthesis-depth")?.pass).toBe(false);
     expect(sessionCheck(slice, "session-synthesis-depth")?.actual).toBe("thin: Closing");
 
-    // With a single-visual-session row AND its 1 promoted frame, both gates pass.
     fs.writeFileSync(
       path.join(slice, "key-frames", "visual-gaps.md"),
       "| Kind | Session | Note |\n| --- | --- | --- |\n| single-visual-session | Closing | one architecture diagram only |\n",
