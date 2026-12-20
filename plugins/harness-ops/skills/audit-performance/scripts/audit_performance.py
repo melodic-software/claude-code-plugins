@@ -716,7 +716,7 @@ def summarize_kernel_objects(types: dict[str, dict], perf: dict) -> dict:
             "basis": (
                 "live objects / uptime: includes the boot population (overstates early in a "
                 "boot, so the projection errs short) and cannot see destroyed tokens; the 60 s "
-                "manual sample in known-performance-issues.md is the mint-rate measurement"
+                "manual sample in windows-token-leak.md is the mint-rate measurement"
             ),
         },
         "thresholds": {
