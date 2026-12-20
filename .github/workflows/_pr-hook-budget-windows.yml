@@ -34,7 +34,7 @@ jobs:
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ~/.cache/ci-tools
-          key: ci-tools-${{ runner.os }}-shfmt-v3.14.1-gitleaks-v8.30.1
+          key: ci-tools-${{ runner.os }}-shfmt-v3.14.1-gitleaks-v8.30.1-shellcheck-v0.11.0
       - name: Install pinned shfmt
         uses: $/.github/actions/setup-pinned-shfmt
         with:
@@ -62,6 +62,7 @@ jobs:
         env:
           GOIMPORTS_VERSION: ${{ steps.go_pins.outputs.goimports }}
           GOTOOLCHAIN: local
+          SHELLCHECK_CACHE_DIR: ~/.cache/ci-tools
         run: bash .github/scripts/pr-require-checks/install-windows-hook-tools.sh ruff pygments
       - name: Install the node hook tools
         timeout-minutes: 5

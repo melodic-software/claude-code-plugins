@@ -23,8 +23,5 @@
     "./transcript/auto-caption-clean": "./transcript/auto-caption-clean.js",
     "./transcript/manual-caption-clean": "./transcript/manual-caption-clean.js",
     "./transcript/vtt-parser": "./transcript/vtt-parser.js"
-  },
-  "dependencies": {
-    "imghash": "^1.1.4"
   }
 }
