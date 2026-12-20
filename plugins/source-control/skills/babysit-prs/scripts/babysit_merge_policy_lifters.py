@@ -149,7 +149,7 @@ def _exact_carry_inputs(
         merge_diffs = _carry._cap_diffs(
             ctx.reader.owner, ctx.reader.name, ranges, [merges, based]
         )
-        trees = [ctx.reader.tree(ctx.sha), ctx.reader.tree(end)]
+        trees = [ctx.reader.tree(ctx.sha), ctx.reader.tree(str(end))]
         return merges, based, trees, merge_diffs
     return None, None, None, None
 

@@ -48,7 +48,7 @@ def _tree_entries(
         )
     if payload.get("truncated") is not False:
         return None
-    entries = {}
+    entries: dict[str, tuple[str, str | None]] = {}
     for entry in map(json_object, json_array(payload.get("tree"))):
         blob = entry.get("sha")
         entries[str(entry.get("path"))] = (
@@ -84,21 +84,23 @@ def _changed_files(
         and base_tree is not None
         and pr.get("changedFiles") == len(listing)
     )
-    files = []
+    files: list[ChangedFile] = []
     for entry in listing:
-        path, previous = entry.get("filename"), entry.get("previous_filename")
-        status = entry.get("status")
+        path = str(entry.get("filename") or "")
+        previous = entry.get("previous_filename")
+        previous_str = str(previous) if isinstance(previous, str) else None
+        status = str(entry.get("status") or "")
         side = (base_tree if status == "removed" else head_tree) or {}
         mode, blob = side.get(path, (None, None))
         previous_mode, previous_blob = (
             (None, None)
             if status in ("added", "removed")
-            else (base_tree or {}).get(previous or path, (None, None))
+            else (base_tree or {}).get(previous_str or path, (None, None))
         )
         files.append(
             ChangedFile(
                 path=path,
-                previous_path=previous,
+                previous_path=previous_str,
                 status=status,
                 additions=entry.get("additions"),
                 deletions=entry.get("deletions"),

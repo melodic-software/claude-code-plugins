@@ -92,7 +92,7 @@ def _get_pages(
 
 def _gh_api(args: list[str], env: Mapping[str, str] | None) -> tuple[int | None, Any]:
     try:
-        proc = gh_capture(args, **({"env_overrides": env} if env else {}))
+        proc = gh_capture(args, env_overrides=env)
     except (RuntimeError, ValueError, OSError):
         return None, None
     if proc.returncode != 0:
@@ -112,7 +112,7 @@ def _paginated(
     try:
         proc = gh_capture(
             ["api", endpoint, "--paginate", "--slurp"],
-            **({"env_overrides": env} if env else {}),
+            env_overrides=env,
         )
     except (RuntimeError, ValueError, OSError) as exc:
         raise _types.PolicyReadError(f"{label}: {exc}") from exc

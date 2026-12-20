@@ -21,6 +21,7 @@ import io
 import json
 import pathlib
 import sys
+from typing import Any
 import unittest
 from unittest import mock
 
@@ -145,7 +146,7 @@ def scored(
             return_value=None if read else list(reviews),
         ),
         mock.patch.object(policy, "changed_files", return_value=(files, True)),
-        mock.patch.object(policy, "with_contents", side_effect=lambda repo, pr, f: f),
+        mock.patch.object(policy, "with_contents", side_effect=_passthrough_files),
         mock.patch.object(policy, "pulumi_dirs_at", return_value=()),
         mock.patch.object(policy, "permission_reader", return_value=lambda login: None),
         mock.patch.object(policy, "cost_decision", return_value=None),
@@ -173,6 +174,10 @@ def review(
         "commit_id": sha,
         "submitted_at": at,
     }
+
+
+def _passthrough_files(_repo: Any, _pr: Any, files: Any) -> Any:
+    return files
 
 
 class ATrustedApprovalLiftsAHighPath(unittest.TestCase):

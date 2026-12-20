@@ -5,7 +5,7 @@ from __future__ import annotations
 import sys
 from collections.abc import Callable, Mapping
 from dataclasses import asdict, dataclass, fields
-from typing import Any
+from typing import Any, cast
 
 from babysit_merge_policy_config_read import CONFIG_FIELDS, identity_keys
 from babysit_merge_policy_models import IssueStatusConfig, PipelineConfig
@@ -80,13 +80,15 @@ def _cached_config(value: Any) -> PipelineConfig | None:
     ):
         return None
     try:
+        raw = cast(dict[str, Any], value)
+        kwargs: dict[str, Any] = {
+            k: tuple(cast(list[Any], v)) if isinstance(v, list) else v
+            for k, v in raw.items()
+            if k != "issue_status"
+        }
         c = _models.PipelineConfig(
-            **{
-                k: tuple(v) if isinstance(v, list) else v
-                for k, v in value.items()
-                if k != "issue_status"
-            },
-            issue_status=_cached_issue_status(value.get("issue_status")),
+            **kwargs,
+            issue_status=_cached_issue_status(raw.get("issue_status")),
         )
         if isinstance(c.floor_paths, tuple):
             c = replace(

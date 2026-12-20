@@ -213,7 +213,11 @@ def _count_queued_entries(
     if not queue or entries.get("totalCount") != len(nodes):
         return None, 0, InFlight(False, "merge-queue-unreadable")
     numbers = [json_object(n.get("pullRequest")).get("number") for n in nodes]
-    queued = frozenset(numbers) if all(type(n) is int for n in numbers) else None
+    queued: frozenset[int] | None = (
+        frozenset(n for n in numbers if type(n) is int)
+        if all(type(n) is int for n in numbers)
+        else None
+    )
     count = 0
     for entry, number in zip(nodes, numbers, strict=True):
         enqueuer = json_object(entry.get("enqueuer"))

@@ -68,7 +68,7 @@ def _ci_status(owner: str, name: str, head: str) -> str:
     decide, and any failure among them decides, as it does among all runs when
     one has no readable start time. Only GitHub Actions' runs are read."""
 
-    def read(check: str) -> tuple[int, list[dict[str, Any]]]:
+    def read(check: str) -> tuple[int | None, list[dict[str, Any]]]:
         status, payload = _gh._get(
             f"repos/{owner}/{name}/commits/{head}/check-runs"
             f"?check_name={quote(check)}&app_id={_dependabot_files.ACTIONS_APP_ID}&filter=latest&per_page=100"

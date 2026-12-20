@@ -87,7 +87,7 @@ def _standards_keys(text: str | None) -> tuple[str | None, str]:
         )
     for key in keys:
         if not values[key] and (
-            repo_config._yaml_writes(text, key)
+            repo_config.yaml_writes(text, key)
             or (key in text and _yaml._records_below(text, key))
         ):
             raise _types.PolicyReadError(
