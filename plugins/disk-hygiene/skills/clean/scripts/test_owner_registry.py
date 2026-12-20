@@ -51,6 +51,42 @@ JSON_TYPES = {
 }
 
 
+def _validate_list(value: list[Any], schema: dict[str, Any], where: str) -> list[str]:
+    errors: list[str] = []
+    if len(value) < schema.get("minItems", 0):
+        errors.append(f"{where}: fewer than {schema['minItems']} items")
+    if schema.get("uniqueItems") and len({json.dumps(v) for v in value}) != len(value):
+        errors.append(f"{where}: items not unique")
+    for index, item in enumerate(value):
+        errors += validate(item, schema.get("items", {}), f"{where}[{index}]")
+    return errors
+
+
+def _validate_dict(
+    value: dict[str, Any], schema: dict[str, Any], where: str
+) -> list[str]:
+    errors: list[str] = []
+    if len(value) < schema.get("minProperties", 0):
+        errors.append(f"{where}: fewer than {schema['minProperties']} properties")
+    errors.extend(
+        f"{where}: missing {key!r}"
+        for key in schema.get("required", [])
+        if key not in value
+    )
+    properties = schema.get("properties", {})
+    extra = schema.get("additionalProperties", True)
+    for key, item in value.items():
+        if "propertyNames" in schema:
+            errors += validate(key, schema["propertyNames"], f"{where}.<{key}>")
+        if key in properties:
+            errors += validate(item, properties[key], f"{where}.{key}")
+        elif extra is False:
+            errors.append(f"{where}: unexpected {key!r}")
+        elif isinstance(extra, dict):
+            errors += validate(item, extra, f"{where}.{key}")
+    return errors
+
+
 def validate(value: Any, schema: dict[str, Any], where: str = "$") -> list[str]:
     """Check the JSON Schema keywords the registry schema uses; return errors."""
     errors: list[str] = []
@@ -67,31 +103,9 @@ def validate(value: Any, schema: dict[str, Any], where: str = "$") -> list[str]:
     if isinstance(value, str) and not re.search(schema.get("pattern", ""), value):
         errors.append(f"{where}: does not match {schema['pattern']}")
     if isinstance(value, list):
-        if len(value) < schema.get("minItems", 0):
-            errors.append(f"{where}: fewer than {schema['minItems']} items")
-        if schema.get("uniqueItems") and len({json.dumps(v) for v in value}) != len(
-            value
-        ):
-            errors.append(f"{where}: items not unique")
-        for index, item in enumerate(value):
-            errors += validate(item, schema.get("items", {}), f"{where}[{index}]")
+        errors += _validate_list(value, schema, where)
     if isinstance(value, dict):
-        if len(value) < schema.get("minProperties", 0):
-            errors.append(f"{where}: fewer than {schema['minProperties']} properties")
-        for key in schema.get("required", []):
-            if key not in value:
-                errors.append(f"{where}: missing {key!r}")
-        properties = schema.get("properties", {})
-        extra = schema.get("additionalProperties", True)
-        for key, item in value.items():
-            if "propertyNames" in schema:
-                errors += validate(key, schema["propertyNames"], f"{where}.<{key}>")
-            if key in properties:
-                errors += validate(item, properties[key], f"{where}.{key}")
-            elif extra is False:
-                errors.append(f"{where}: unexpected {key!r}")
-            elif isinstance(extra, dict):
-                errors += validate(item, extra, f"{where}.{key}")
+        errors += _validate_dict(value, schema, where)
     return errors
 
 

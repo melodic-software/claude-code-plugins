@@ -7,6 +7,7 @@ no locks acquired, no deletions, and no filesystem mutations.
 
 from __future__ import annotations
 
+import contextlib
 import dataclasses
 import os
 import re
@@ -123,15 +124,11 @@ def running_paths(proc_root: Path = Path("/proc")) -> set[str] | None:
         return None
     for pid in pids:
         links = [pid / "exe", pid / "cwd"]
-        try:
+        with contextlib.suppress(OSError):
             links += [Path(e.path) for e in os.scandir(pid / "fd")]
-        except OSError:
-            pass
         for link in links:
-            try:
-                found.add(os.readlink(link).removesuffix(" (deleted)"))
-            except OSError:
-                pass
+            with contextlib.suppress(OSError):
+                found.add(str(link.readlink()).removesuffix(" (deleted)"))
     return found
 
 
@@ -196,9 +193,11 @@ class UnavailableLivenessAdapter:
         return False
 
     def running_match(self, entry: Path) -> str | None:
+        del entry
         return None
 
     def version_use(self, version_path: Path) -> VersionUse:
+        del version_path
         return VersionUse("unknown")
 
 
@@ -257,7 +256,7 @@ class ProcLivenessAdapter:
         self,
         proc_root: Path = Path("/proc"),
         *,
-        running: Iterable[str] | None | Any = _UNSET,
+        running: Iterable[str] | Any | None = _UNSET,
     ) -> None:
         self._proc_root = Path(proc_root)
         if running is _UNSET:
@@ -323,9 +322,12 @@ class ProcLivenessAdapter:
         if used:
             return VersionUse("in-use", "running", used)
         for lock_file in _candidate_lock_files(version_path):
-            if lock_file.is_file() and not lock_file.is_symlink():
-                if self._lock_is_held(lock_file):
-                    return VersionUse("in-use", "lock", str(lock_file))
+            if (
+                lock_file.is_file()
+                and not lock_file.is_symlink()
+                and self._lock_is_held(lock_file)
+            ):
+                return VersionUse("in-use", "lock", str(lock_file))
         pid_marker = self._in_use_pid_match(version_path)
         if pid_marker is not None:
             return VersionUse("in-use", "in_use_pid", pid_marker)
@@ -343,16 +345,20 @@ def _liveness_from_running(
     return ProcLivenessAdapter(running=running)
 
 
+def _scan_dir_links(directory: Path, found: dict[str, str]) -> None:
+    try:
+        with os.scandir(directory) as entries:
+            for entry in entries:
+                if entry.is_symlink():
+                    found.setdefault(str(Path(entry.path).resolve()), entry.path)
+    except OSError:
+        pass
+
+
 def _link_targets(directories: Iterable[Path]) -> dict[str, str]:
     found: dict[str, str] = {}
     for directory in directories:
-        try:
-            with os.scandir(directory) as entries:
-                for entry in entries:
-                    if entry.is_symlink():
-                        found.setdefault(os.path.realpath(entry.path), entry.path)
-        except OSError:
-            pass
+        _scan_dir_links(directory, found)
     return found
 
 
@@ -533,9 +539,11 @@ class ClaudeHarnessClassifier:
     def classify_directory(
         self, directory: Path, entries: Sequence[os.DirEntry[str]]
     ) -> dict[str, Classification]:
+        del directory, entries
         return {}
 
     def classify_entry(self, path: Path, st: os.stat_result) -> Classification | None:
+        del st
         return self._by_path.get(str(path))
 
 
@@ -604,10 +612,38 @@ class TmpProducerClassifier:
     def classify_directory(
         self, directory: Path, entries: Sequence[os.DirEntry[str]]
     ) -> dict[str, Classification]:
+        del directory, entries
         return {}
 
     def classify_entry(self, path: Path, st: os.stat_result) -> Classification | None:
+        del st
         return self._by_path.get(str(path))
+
+
+@dataclasses.dataclass(frozen=True)
+class _VersionGroupContext:
+    parent: Path
+    holder: str
+    newest: str
+    count: int
+    links: dict[str, str]
+
+
+def _collect_versions(
+    raw: Sequence[os.DirEntry[str]],
+) -> list[tuple[tuple[tuple[int, ...], int], str, Path]]:
+    versions: list[tuple[tuple[tuple[int, ...], int], str, Path]] = []
+    for entry in raw:
+        match = VERSION_RE.match(entry.name)
+        try:
+            is_link = entry.is_symlink()
+        except OSError:
+            continue
+        if match and not is_link:
+            numbers = tuple(int(n) for n in match.group(1).split("."))
+            key = (numbers, 0 if match.group(2) == "-" else 1)
+            versions.append((key, entry.name, Path(entry.path)))
+    return versions
 
 
 class SupersededVersionClassifier:
@@ -629,6 +665,51 @@ class SupersededVersionClassifier:
         self._launcher_links = _link_targets(dirs)
         self._liveness = ctx.liveness
 
+    def _classify_version(
+        self,
+        name: str,
+        path: Path,
+        group: _VersionGroupContext,
+    ) -> Classification:
+        use = self._liveness.version_use(path)
+        target = _in_use(path.resolve(), group.links)
+        disposition = "KEEP"
+        evidence: dict[str, Any] | None = None
+        if name == group.newest:
+            reason = f"newest of {group.count} versions beside it in {group.parent}"
+        elif use.status == "in-use":
+            if use.kind == "lock":
+                reason = f"held by an active lock file at {use.detail}"
+                evidence = {"lock": use.detail}
+            elif use.kind == "in_use_pid":
+                reason = f"a live process holds marker {use.detail}"
+                evidence = {"in_use": use.detail}
+            else:
+                reason = f"a running process executes {use.detail}"
+                evidence = {"running": use.detail}
+        elif target:
+            reason = f"the symlink {group.links[target]} points at it"
+            evidence = {"symlink": group.links[target]}
+        elif use.status == "unknown" or not self._liveness.available:
+            disposition = "UNKNOWN"
+            reason = (
+                f"superseded by {group.newest}; the process table was not read, "
+                "so whether a process executes it is not known"
+            )
+        else:
+            disposition = "CANDIDATE"
+            reason = (
+                f"superseded by {group.newest}; no running process executes it and "
+                "no symlink beside it or in a launcher directory points at it"
+            )
+        return Classification(
+            producer=group.holder,
+            category="superseded-version",
+            disposition=disposition,
+            reason=reason,
+            evidence=evidence,
+        )
+
     def classify_parent(
         self,
         parent: Path,
@@ -636,7 +717,6 @@ class SupersededVersionClassifier:
         *,
         require_dotted: bool = False,
     ) -> dict[str, Classification]:
-        versions: list[tuple[tuple[tuple[int, ...], int], str, Path]] = []
         if entries is None:
             try:
                 with os.scandir(parent) as it:
@@ -647,68 +727,26 @@ class SupersededVersionClassifier:
             raw = list(entries)
         if require_dotted and not _dotted_versions(e.name for e in raw):
             return {}
-        for entry in raw:
-            match = VERSION_RE.match(entry.name)
-            try:
-                is_link = entry.is_symlink()
-            except OSError:
-                continue
-            if match and not is_link:
-                numbers = tuple(int(n) for n in match.group(1).split("."))
-                key = (numbers, 0 if match.group(2) == "-" else 1)
-                versions.append((key, entry.name, Path(entry.path)))
+        versions = _collect_versions(raw)
         if len(versions) < 2:
             return {}
         versions.sort()
-        newest = versions[-1][1]
         holder = (
             parent.parent.name
             if parent.name in {"versions", "releases", "bin"}
             else parent.name
         )
-        links = {**self._launcher_links, **_link_targets((parent, parent.parent))}
-
-        out: dict[str, Classification] = {}
-        for _, name, path in versions:
-            use = self._liveness.version_use(path)
-            target = _in_use(Path(os.path.realpath(path)), links)
-            disposition = "KEEP"
-            evidence: dict[str, Any] | None = None
-            if name == newest:
-                reason = f"newest of {len(versions)} versions beside it in {parent}"
-            elif use.status == "in-use":
-                if use.kind == "lock":
-                    reason = f"held by an active lock file at {use.detail}"
-                    evidence = {"lock": use.detail}
-                elif use.kind == "in_use_pid":
-                    reason = f"a live process holds marker {use.detail}"
-                    evidence = {"in_use": use.detail}
-                else:
-                    reason = f"a running process executes {use.detail}"
-                    evidence = {"running": use.detail}
-            elif target:
-                reason = f"the symlink {links[target]} points at it"
-                evidence = {"symlink": links[target]}
-            elif use.status == "unknown" or not self._liveness.available:
-                disposition = "UNKNOWN"
-                reason = (
-                    f"superseded by {newest}; the process table was not read, "
-                    "so whether a process executes it is not known"
-                )
-            else:
-                disposition = "CANDIDATE"
-                reason = (
-                    f"superseded by {newest}; no running process executes it and "
-                    "no symlink beside it or in a launcher directory points at it"
-                )
-            out[str(path)] = Classification(
-                producer=holder,
-                category="superseded-version",
-                disposition=disposition,
-                reason=reason,
-                evidence=evidence,
-            )
-        return out
+        group = _VersionGroupContext(
+            parent=parent,
+            holder=holder,
+            newest=versions[-1][1],
+            count=len(versions),
+            links={**self._launcher_links, **_link_targets((parent, parent.parent))},
+        )
+        return {
+            str(path): self._classify_version(name, path, group)
+            for _, name, path in versions
+        }
 
     def classify_directory(
         self, directory: Path, entries: Sequence[os.DirEntry[str]]
@@ -716,6 +754,7 @@ class SupersededVersionClassifier:
         return self.classify_parent(directory, entries, require_dotted=True)
 
     def classify_entry(self, path: Path, st: os.stat_result) -> Classification | None:
+        del path, st
         return None
 
 
@@ -730,11 +769,12 @@ class DanglingSymlinkClassifier:
         self.link_producers = link_producers
 
     def prepare(self, ctx: WalkContext) -> None:
-        return None
+        del ctx
 
     def classify_directory(
         self, directory: Path, entries: Sequence[os.DirEntry[str]]
     ) -> dict[str, Classification]:
+        del directory, entries
         return {}
 
     def classify_entry(self, path: Path, st: os.stat_result) -> Classification | None:
@@ -747,7 +787,7 @@ class DanglingSymlinkClassifier:
             producer=producer,
             category="dangling-symlink",
             disposition="CANDIDATE",
-            reason=f"points to {os.readlink(path)}, which does not exist",
+            reason=f"points to {path.readlink()}, which does not exist",
         )
 
 
@@ -771,14 +811,16 @@ class DictClassifierAdapter:
                 )
 
     def prepare(self, ctx: WalkContext) -> None:
-        return None
+        del ctx
 
     def classify_directory(
         self, directory: Path, entries: Sequence[os.DirEntry[str]]
     ) -> dict[str, Classification]:
+        del directory, entries
         return {}
 
     def classify_entry(self, path: Path, st: os.stat_result) -> Classification | None:
+        del st
         return self._by_path.get(str(path))
 
 

@@ -9,8 +9,8 @@ import os
 import posixpath
 import re
 import shlex
+from collections.abc import Iterator, Sequence
 from pathlib import Path, PurePath, PureWindowsPath
-from typing import Iterator, Sequence
 
 from shell_words import (
     BASH_READERS,
@@ -53,7 +53,7 @@ ENV_SENSITIVE_PREFIXES = ("LD_", "LC_", "GREP_", "BASH", "DYLD_")
 SAFE_LITERAL = re.compile(r"\A[A-Za-z0-9._:,+=@%-]+\Z")
 NUMBER = re.compile(r"\A[-+]?\d+\Z")
 SED_ADDRESS = r"(?:\d+|\$|/[^/\\]*/)"
-SED_PRINT = re.compile(r"\A%s(?:,%s)?p\Z" % (SED_ADDRESS, SED_ADDRESS))
+SED_PRINT = re.compile(rf"\A{SED_ADDRESS}(?:,{SED_ADDRESS})?p\Z")
 BASH_EXEC = re.compile(r"`|\$\(|[\r\n]")
 QUOTED_SPAN = re.compile(r"'[^']*'|\"(?:[^\"\\]|\\.)*\"")
 GLOB_CHAR = re.compile(r"[*?\[{]")
@@ -238,7 +238,7 @@ def bash_read_paths(
         return None
     paths: list[str] = []
     segment: list[str] = []
-    for word in words + [PIPE]:
+    for word in [*words, PIPE]:
         if word != PIPE:
             if not word.strip(lexer.punctuation_chars):
                 return None

@@ -36,7 +36,7 @@ def discover_enclosing_git(target: Path) -> tuple[list[Path], list[str]]:
         if marker_root is not None:
             return [marker_root.resolve()], ["git-not-found"]
         return [], []
-    run = subprocess.run(
+    run = subprocess.run(  # noqa: S603  # trusted git executable resolved via shutil.which
         [git, "-C", str(target), "rev-parse", "--show-toplevel"],
         capture_output=True,
         text=True,
@@ -100,7 +100,7 @@ def annotate_tracked(
     for repo in repositories:
         pathspecs = _repo_pathspecs(repo, target, truncated)
         try:
-            run = subprocess.run(
+            run = subprocess.run(  # noqa: S603  # trusted git executable resolved via shutil.which
                 [
                     git,
                     "-C",
@@ -171,7 +171,7 @@ def _scan_descendant_repositories(
 
 
 def discover_current_repositories(
-    target: Path, candidate: Path
+    _target: Path, candidate: Path
 ) -> tuple[list[Path], list[str]]:
     marker_roots: set[Path] = set()
     errors: list[str] = []
@@ -195,7 +195,7 @@ def discover_current_repositories(
     if not git:
         return sorted(marker_roots), (["git-not-found"] if marker_roots else errors)
 
-    run = subprocess.run(
+    run = subprocess.run(  # noqa: S603  # trusted git executable resolved via shutil.which
         [
             git,
             "-C",
@@ -232,7 +232,7 @@ def tracked_blocker(candidate: Path, target: Path) -> str | None:
             pathspec = "."
         else:
             continue
-        run = subprocess.run(
+        run = subprocess.run(  # noqa: S603  # trusted git executable resolved via shutil.which
             [git, "-C", str(repo), "ls-files", "-z", "--cached", "--", pathspec],
             capture_output=True,
             timeout=SUBPROCESS_TIMEOUT_DEFAULT_SECONDS,
@@ -251,7 +251,7 @@ def run_git(repo: Path, *arguments: str) -> subprocess.CompletedProcess[str]:
         raise HygieneError("git-not-found")
     environment = os.environ.copy()
     environment["GIT_OPTIONAL_LOCKS"] = "0"
-    return subprocess.run(
+    return subprocess.run(  # noqa: S603  # trusted git executable resolved via shutil.which
         [git, "-C", str(repo), *arguments],
         capture_output=True,
         text=True,
@@ -288,7 +288,7 @@ def verify_github_remote_head(
         return False, {"sha": sha, "error": "gh-not-found"}
     owner, repository = coordinates
     try:
-        checked = subprocess.run(
+        checked = subprocess.run(  # noqa: S603  # trusted gh executable resolved via shutil.which
             [
                 gh,
                 "api",
