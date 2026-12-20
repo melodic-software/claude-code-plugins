@@ -121,9 +121,8 @@ per-command OS sandbox, so the harness reaches `L1` and not `L2`:
   no unsandboxed retry, and a hop refuses to start where the sandbox should exist but does not.
   The sandbox and the file tools may not write the plugin under test or read stored credentials.
   The hop runs `--permission-mode auto` with a fixed tool list, project setting sources only and
-  no MCP servers. Native Windows has no sandbox, so there a hop runs only when the operator passes
-  `--allow-unsandboxed-windows`. File tools still execute on the host, which is the gap below
-  `L2`.
+  no MCP servers. Native Windows runs using `--allow-unsandboxed-windows` are excluded from this
+  exemption. File tools still execute on the host, which is the gap below `L2`.
 - **Still required:** no hop uses bypass mode or `--dangerously-skip-permissions`, and the hop
   settings keep every control named in the risk boundary.
 - **Review trigger:** any change that loosens the hop settings or the launch arguments, or that
