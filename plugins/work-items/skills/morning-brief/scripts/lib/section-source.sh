@@ -1,7 +1,4 @@
 # shellcheck shell=bash
-# Table-driven section-source registry and resolver for morning-brief.sh.
-# Owns fixture override selection, live GraphQL/REST transport fallback,
-# JSON shape validation, and unreadable reporting for every report section.
 
 if [[ "${BASH_SOURCE[0]}" == "$0" ]]; then
   printf 'section-source.sh is sourced-only\n' >&2
