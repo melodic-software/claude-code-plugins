@@ -14,7 +14,7 @@ if not os.environ.get("RUNNER_TEMP"):
     atexit.register(shutil.rmtree, os.environ["RUNNER_TEMP"], True)
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent.parent))
-import babysit_merge_settings as _settings  # noqa: E402
+import babysit_merge_settings as _settings
 
 REPO_SETTINGS_FILE = (
     pathlib.Path(__file__).resolve().parents[6] / ".github/source-control-settings.json"
