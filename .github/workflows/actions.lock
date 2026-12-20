@@ -118,6 +118,7 @@ workflows:
     '.github/workflows/maintenance-monitor-signals.yml':
         - 'actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1'
         - 'melodic-software/ci-workflows@main'
+    '.github/workflows/maintenance-scan-codeql.yml': []
     '.github/workflows/measure-skill-edit.yml':
         - 'actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1'
         - 'actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333'
@@ -230,7 +231,7 @@ dependencies:
         repo_id: 846733598
     'melodic-software/ci-workflows@main':
         ref: 'main'
-        commit: 'sha1-7e591d7f61c737c516f414b7fe1f0e7335f8503e'
+        commit: 'sha1-5afe1438d9e79392fc2b77c9319bb9a428259459'
         owner_id: 58273638
         repo_id: 1277198087
         uses:
