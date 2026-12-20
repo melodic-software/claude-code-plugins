@@ -62,9 +62,16 @@ findings are new since the previous run and names the research notes file, and `
 sets the `top-processes` sampling window. Step 5 researches new findings; the
 [elevated pass](#elevated-pass) is never offered; and the short report (step 8) is the run's whole
 final message. Nobody is present to review what the run writes, and discovery reads
-machine-derived text, so the session writes only the research notes file and `<StateBase>/TODO.md`:
+machine-derived text, so the session's own Write-tool writes are limited to the research notes file
+(`discovery_path`) and `<StateBase>/TODO.md` (in addition to the orchestrator's report, state, log,
+and decision-page outputs and `/discovery:research`'s own research artifact):
 discovery records every proposal in the report and `TODO.md`, and writes no custom check script and
-no catalog overlay entry; deprecations and demotions are proposed in `TODO.md` too.
+no catalog overlay entry; deprecations and demotions are proposed in `TODO.md` too. On scheduled
+runs, the structural `permissions.deny` boundary (`scheduled-settings.json`, enforced via
+`--settings` / `--with` in `monthly-run.ps1` and documented for Desktop tasks in
+`skills/setup/reference/schedule.md`) blocks writes under `scripts/*/checks/`, writes to
+`catalog/checks.local.jsonc`, `state/approvals.json`, and `state/mutes.json`, and elevated-pass
+commands (`New-ElevatedLaunch`, `Start-ElevatedLaunch`).
 
 ## OS detection and routing
 

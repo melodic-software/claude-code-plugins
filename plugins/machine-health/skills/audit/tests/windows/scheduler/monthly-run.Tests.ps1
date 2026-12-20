@@ -77,16 +77,19 @@ console.log(JSON.stringify(result));
         @{ id = 'other@m'; enabled = $true; installPath = '/nowhere' },
         @{ id = 'plugin-profiles@m'; enabled = $true; installPath = $script:ProfilesRoot })
 
-    function Get-ExpectedArgumentList {
-        @('-p', '/machine-health:audit on-demand --scheduled', '--permission-mode', 'auto', '--output-format', 'json')
+    function Get-ExpectedArgumentList([string] $Base) {
+        $audit = @('-p', '/machine-health:audit on-demand --scheduled', '--permission-mode', 'auto', '--output-format', 'json')
+        if ($Base) { @('--settings', (Join-Path $Base 'scheduler\scheduled-settings.json')) + $audit } else { $audit }
     }
 
     function Invoke-Wrapper([string] $Mode, [string[]] $Command, [int] $TimeoutSeconds = 120, [int] $StreamWaitSeconds = 30,
-        [string] $Folder = 'scheduler', [string] $PluginProfile, [string] $PluginList = $script:PluginList, [string] $ProfilesRc = '0', [string] $ProfilesMachineHealth = 'on') {
+        [string] $Folder = 'scheduler', [string] $PluginProfile, [string] $PluginList = $script:PluginList, [string] $ProfilesRc = '0', [string] $ProfilesMachineHealth = 'on', [switch] $OmitSettings) {
         $base = Join-Path $TestDrive ([guid]::NewGuid().ToString('n'))
         New-Item -ItemType Directory -Path (Join-Path $base 'state') | Out-Null
         @{ run_id = $script:OldRunId; hostname = 'TESTHOST' } | ConvertTo-Json | Set-Content -LiteralPath (Join-Path $base 'state\latest.json')
-        $wrapper = (Install-MonthlyRun -StateBase $base).WrapperPath
+        $installed = Install-MonthlyRun -StateBase $base
+        $wrapper = $installed.WrapperPath
+        if ($OmitSettings) { Remove-Item -LiteralPath $installed.SettingsPath }
         if ($Folder -cne 'scheduler') {
             $moved = Join-Path (New-Item -ItemType Directory -Path (Join-Path $base $Folder)) 'monthly-run.ps1'
             Move-Item -LiteralPath $wrapper -Destination $moved
@@ -145,12 +148,21 @@ Describe 'monthly-run wrapper' -Tag 'lib' {
         $r.ExitCode | Should -Be 0
     }
 
-    It 'runs the scheduled audit in print mode in auto mode, from the state root' {
+    It 'runs the scheduled audit in print mode in auto mode with scheduled-settings.json, from the state root' {
         $r = Invoke-Wrapper 'ok'
         $shimArgs = @(Get-Content -Raw -LiteralPath (Join-Path $r.Base 'shim-args.json') | ConvertFrom-Json)
-        $shimArgs | Should -Be (Get-ExpectedArgumentList)
+        $shimArgs | Should -Be (Get-ExpectedArgumentList $r.Base)
         Join-Path $r.Base 'logs' | Get-ChildItem -Filter 'monthly-run-*.stdout.json' | Should -HaveCount 1
         $r.LogNames | Where-Object { $_ -like '*.tmp' } | Should -BeNullOrEmpty
+    }
+
+    It 'refuses to start when scheduled-settings.json is missing beside the wrapper (fail closed)' {
+        $r = Invoke-Wrapper 'ok' -OmitSettings
+        $r.Status.ok | Should -BeFalse
+        $r.Status.exit_code | Should -BeNullOrEmpty
+        $r.ExitCode | Should -Be 1
+        Join-Path $r.Base 'shim-args.json' | Should -Not -Exist
+        $r.Stderr | Should -Match 'scheduled-settings\.json is missing'
     }
 
     It 'records which claude it ran in the stderr log' {
@@ -163,7 +175,7 @@ Describe 'monthly-run wrapper' -Tag 'lib' {
         Set-Content -LiteralPath $cmd -Value "@`"$script:Pwsh`" -NoProfile -File `"$script:Shim`" %*"
         $r = Invoke-Wrapper 'ok' -Command @($cmd)
         $r.Status.ok | Should -BeTrue
-        @(Get-Content -Raw -LiteralPath (Join-Path $r.Base 'shim-args.json') | ConvertFrom-Json) | Should -Be (Get-ExpectedArgumentList)
+        @(Get-Content -Raw -LiteralPath (Join-Path $r.Base 'shim-args.json') | ConvertFrom-Json) | Should -Be (Get-ExpectedArgumentList $r.Base)
         $r.Stderr | Should -Match 'cmd\.exe'
     }
 
@@ -287,11 +299,12 @@ Describe 'monthly-run wrapper' -Tag 'lib' {
 }
 
 Describe 'monthly-run wrapper in a plugin profile' -Tag 'lib' {
-    It 'starts the run with the profile launch arguments before the audit arguments, with both markers cleared and no env' {
+    It 'starts the run with the profile launch arguments merging scheduled-settings.json via --with before the audit arguments, with both markers cleared and no env' {
         $r = Invoke-Wrapper 'ok' -PluginProfile 'build'
         $r.Status.ok | Should -BeTrue
+        $settingsPath = Join-Path $r.Base 'scheduler\scheduled-settings.json'
         Get-Content -LiteralPath (Join-Path $r.Base 'profiles-args.log') |
-            Should -Be "launch build --folder $($r.Base) --unattended --json"
+            Should -Be "launch build --folder $($r.Base) --with $settingsPath --unattended --json"
         @(Get-Content -Raw -LiteralPath (Join-Path $r.Base 'shim-args.json') | ConvertFrom-Json) |
             Should -Be (@('--settings', 'session-build.json') + (Get-ExpectedArgumentList))
         $seen = Get-Content -Raw -LiteralPath (Join-Path $r.Base 'shim-env.json') | ConvertFrom-Json
@@ -300,11 +313,11 @@ Describe 'monthly-run wrapper in a plugin profile' -Tag 'lib' {
         $r.Stderr | Should -Match ([regex]::Escape('monthly-run: profile build adds --settings session-build.json and clears PLUGIN_PROFILES_SESSION, PLUGIN_PROFILES_SESSION_FILE'))
     }
 
-    It 'runs as before with no profile named: no profile launch, the audit arguments alone, the environment untouched' {
+    It 'runs as before with no profile named: no profile launch, scheduled-settings.json and audit arguments, the environment untouched' {
         $r = Invoke-Wrapper 'ok'
         $r.Status.ok | Should -BeTrue
         Join-Path $r.Base 'profiles-args.log' | Should -Not -Exist
-        @(Get-Content -Raw -LiteralPath (Join-Path $r.Base 'shim-args.json') | ConvertFrom-Json) | Should -Be (Get-ExpectedArgumentList)
+        @(Get-Content -Raw -LiteralPath (Join-Path $r.Base 'shim-args.json') | ConvertFrom-Json) | Should -Be (Get-ExpectedArgumentList $r.Base)
         (Get-Content -Raw -LiteralPath (Join-Path $r.Base 'shim-env.json') | ConvertFrom-Json).session | Should -Be 'outer'
     }
 

@@ -147,20 +147,26 @@ never/core/unknown promote warning in that report, never silently drop them.
 - **Audit in the forks, correct on the main thread.** Parallel forks that
   wrote would race and re-dilute salience; the value is one ordered
   correction pass.
-- **The forks' no-writes rule is trusted, not enforced. Say so.** This skill
-  does not narrow a fork's tools; it treats every audit fork as holding every
-  write-capable tool the main session holds, and only *asked* not to use them.
-  - **Pointer**: when deciding whether a fork's tools can be restricted, fetch
-    <https://code.claude.com/docs/en/sub-agents#how-forks-differ-from-other-subagents>
-    and <https://code.claude.com/docs/en/sub-agents#available-tools> live.
+- **The forks' no-writes rule is structurally enforced by the plugin's PreToolUse write guard and verified after the fact.**
+  A fork inherits the main session's exact tool pool (Claude Code does not narrow a fork's
+  available tools), so this plugin ships a `PreToolUse` write-deny hook
+  (`hooks/sweep-all-write-guard.mjs`) backed by `scripts/sweep-audit-guard.mjs`. Before dispatching
+  the canary and audit forks, the main thread arms the guard for the active working tree
+  (`node "${CLAUDE_PLUGIN_ROOT}/scripts/sweep-audit-guard.mjs" arm --cwd "$PWD"`), recording a
+  working-tree digest. While armed, any tool call carrying `agent_id` (subagent calls only; the
+  main thread carries no `agent_id`) that targets the armed tree is denied structurally on
+  `Write`, `Edit`, `NotebookEdit`, `MultiEdit`, and mutating `Bash`/`PowerShell` commands.
+  - **Pointer**: when checking fork tool inheritance or `agent_id` hook fields, fetch
+    <https://code.claude.com/docs/en/sub-agents#how-forks-differ-from-other-subagents>,
+    <https://code.claude.com/docs/en/sub-agents#available-tools>, and
+    <https://code.claude.com/docs/en/hooks#common-input-fields> live.
 
-  Never present the audit fan-out's read-only posture as harness-enforced. If you
-  want assurance that the fan-out honored it, capture the working tree's state
-  before the first dispatch (the canary included) and compare afterwards, and
-  treat any difference as a fork that wrote. Untrusted output, stop rather
-  than correct on top of it. That is detection after the fact, not prevention,
-  and a robust comparison is more than a `git status` diff; this skill does not
-  specify one.
+  After step 2 collects all ledgers and before step 4 applies corrections on the main thread, run
+  `node "${CLAUDE_PLUGIN_ROOT}/scripts/sweep-audit-guard.mjs" verify-and-disarm --cwd "$PWD"` as a
+  defense-in-depth belt: it removes the armed marker and compares the working tree digest against
+  the pre-audit snapshot. If the tree changed during the audit fan-out (for example, if the hook
+  was disabled via `sweep_all_write_guard_enabled=false`), treat the audit output as untrusted and
+  stop rather than correcting on top of it.
 - **Do not pass `isolation: "worktree"` on the audit forks.** The audit must
   read the working tree as it is now, uncommitted work included, so the forks
   run in this checkout. Inherited history is full of absolute paths into this
