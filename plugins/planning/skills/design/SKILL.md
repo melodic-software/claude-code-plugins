@@ -15,7 +15,7 @@ metadata:
 
 ## Variables
 
-Arguments: `$ARGUMENTS`
+Arguments: `$ARGUMENTS`. Spoke placeholders: `<plugin-root>` is `${CLAUDE_PLUGIN_ROOT}`, `<project-root>` is `${CLAUDE_PROJECT_DIR}` (unexpanded or empty means unset). User config values for this skill and its spokes (never put a `${user_config.*}` string in a shell command): `time_units` is `${user_config.time_units}` (unexpanded means unset); `medium` is `${user_config.medium}` (empty or unexpanded means unset); `scaffold_stubs` is `${user_config.scaffold_stubs}` (unexpanded means unset); `use_ask_user_question` is `${user_config.use_ask_user_question}` (unexpanded or empty means off).
 
 ## Purpose
 
@@ -92,8 +92,8 @@ Parse `$ARGUMENTS` for scope and action:
 | `status` | **Status report**. Resolution state per thread and question |
 | `thread <name>` | **Deep-dive**. One design thread |
 | `discuss` | **Discussion round**. Systematic gap-finding across all artifacts |
-| `terminology` | **Naming review**. Cross-cutting naming pass over the full type inventory (see "Terminology pass") |
-| `handoff` | **Handoff gate**. Delegates to `/planning:design-handoff` (see "Handoff gate") |
+| `terminology` | **Naming review**. Cross-cutting naming pass over the full type inventory: [`actions/terminology.md`](actions/terminology.md) |
+| `handoff` | **Handoff gate**. Delegates to `/planning:design-handoff` (see "Handoff gate" and [`actions/handoff.md`](actions/handoff.md)) |
 
 ## Phases
 
@@ -114,92 +114,26 @@ artifact creation for read-only actions (`status`).
 Read the Brief's `### Problem` before decomposing; absent, start from the `Problem`, `Intent (why,
 in the user's words)` and `Chosen direction` lines of `<memory_dir>/<topic-slug>/brainstorm.md`'s
 `## Handoff` block when it exists; with neither, establish it:
-[`${CLAUDE_PLUGIN_ROOT}/context/problem-framing.md`](../../context/problem-framing.md). Its
-`time_units` user layer is `${user_config.time_units}` (unexpanded means unset).
+[`${CLAUDE_PLUGIN_ROOT}/context/problem-framing.md`](../../context/problem-framing.md) (`time_units`
+from `Variables`).
 Then read the consumer's standards whose `Applies when` matches the design's concerns, resolved through the "Resolution ladder" section of [`${CLAUDE_PLUGIN_ROOT}/reference/standards-contract.md`](../../reference/standards-contract.md), and list each one applied under conventions followed. Read guidance through the binding's "Guidance layer (every rung)" paragraph: advice below every standard.
 
-Scan the whole problem space broadly before diving into any single capability. For each capability
-or concern:
-
-- Domain concepts (nouns, verbs, relationships)
-- Invariants (rules that must always hold)
-- Storage needs (stateless? persistent? app-specific?)
-- Cross-app reuse: shared-library-worthy vs app-specific, following the consuming project's
-  library-organization and dependency-preference conventions when it declares them
-
-When the work adds a requirement to existing code, ask before Phase 3: had this requirement been
-known when the code was first written, which types and boundaries would it have? Take that answer
-as the target shape, not the current shape with the requirement bolted on.
-
-Produce: `capability-matrix.md` (library scope) or equivalent per scope.
+Run the broad capability scan and existing-code target-shape check per
+[`context/problem-space.md`](context/problem-space.md). Produce: `capability-matrix.md` (library
+scope) or equivalent per scope.
 
 ### Phase 2: Design Threads
 
-Identify cross-cutting decisions that affect multiple capabilities. For each thread: name the
-decision, list concrete options with tradeoffs, and resolve through discussion or defer with
-rationale + research tag. Status: **resolved** (decision made), **directional** (direction agreed,
-details deferred), **deferred** (needs research).
-
-**Two-candidate step.** Take it when the codebase has nothing to copy for the thread, more than one
-approach is workable, and the decision is hard to reverse (a public contract, a stored format, a
-boundary other modules will build on):
-
-1. Write the criteria the candidates will be judged by into the thread before drafting any
-   candidate.
-2. Draft at least two candidates that differ in structure: who owns the state, where the module
-   split falls, or what shape the contract takes. A renamed or reordered copy of the first is not a
-   second candidate.
-3. Judge each against the written criteria, and record the rejected ones with the reason in
-   `design-threads.md`.
-
-When the thread is about how a screen or interaction looks or feels, invoke
-`/prototype:explore-directions` (if enabled) via the Skill tool. When the
-candidates differ in logic or state (the rules, a state machine, a data model, an API surface) and
-a run can settle the fork, invoke `/prototype:pressure-test observe` (if enabled) via the Skill tool, because running each candidate on the same inputs shows which one
-holds where arguing them only predicts it. The test: name the event sequence or record that the
-criteria turn on; when nobody can yet say with confidence how each candidate handles it, a run
-settles the fork (pstack's `exhaust-the-design-space` principle). Confirm the scope of the
-throwaway with the user before either route. When neither route applies or its skill is
-unavailable, run the three steps here, describing each candidate in prose.
-
-Open these threads when their trigger holds:
-
-- **Shared-state**: a type can be read and changed by more than one concurrent actor (threads,
-  processes, overlapping requests, background jobs). Cover which actors write it, what a reader
-  sees halfway through an update, and whether the type is confined to one owner, immutable, or
-  guarded.
-- **Tenancy posture** (early): SaaS or B2B org-scoped products. Single- vs multi-tenant, isolation
-  model, shared vs tenant-scoped data catalog.
-- **Refactoring posture**: exploration surfaces high coupling, large types, or multi-responsibility
-  files (refactor or strangler scope). Characterization-test strategy, seam map, incremental
-  extract order, change budget.
-- **Test-seam posture**: any feature with a testable surface. Sketch where its tests will attach;
-  reuse an existing seam before adding one, put any new seam as high in the stack as it can go, and
-  aim for the fewest seams that cover the surface. The change→test-type mapping lives in
-  the classification table of `/testing:plan` (if enabled); cite it, or without that plugin
-  apply standard test-design judgment. The sketch is input, not the decision: `/planning:plan`'s
-  Test strategy names the test boundaries from it and its Step 5 approval settles them; a seam the
-  design needs as a contract still goes in Contracts.
-
-Round one names each of these threads whose trigger holds; test-seam's holds for any feature
-with a testable surface. One waiting on an unresolved thread is named with it and asked once that
-thread resolves.
-
-**Variation-point pass.** Always for `integration`, `module`, and `system`; for `library` and
-`data`, when the design touches an external system or a domain category. List every variation
-point (every external integration is one), ask the two questions (likelihood of a second variant,
-cost of change after shipping), and open one thread per point that resolves to a verdict: abstract
-now, contain now and abstract later (the default for anything external), or leave inline (internal
-one-offs only). Run the leak test on every abstraction and contained boundary, and place seams
-where the solution's existing architecture style already puts them. Questions, verdicts, leak test,
-autonomy rule, and sources:
-[`${CLAUDE_PLUGIN_ROOT}/reference/variation-points.md`](${CLAUDE_PLUGIN_ROOT}/reference/variation-points.md).
-A variation-intent answer from `/planning:interview` is settled, never re-asked.
-
-**Collaborative canvas mode.** When a thread's question is structural (module boundaries,
-topology, a data shape, a flow) and the person is present, offer once to work it out on a live
-canvas through `/visualization:visualize` (if enabled) in collaborative canvas mode. Offer it on no
-other question. When the canvas closes, ask for the fenced form: the written design artifact stays the record.
+Identify cross-cutting decisions affecting multiple capabilities; name options with tradeoffs and
+mark each thread **resolved**, **directional**, or **deferred** (with rationale + research tag).
+Read [`context/design-threads.md`](context/design-threads.md) for the **two-candidate step**
+(optional `/prototype:explore-directions` (if enabled) or
+`/prototype:pressure-test observe` (if enabled)), **trigger-based threads** (round one names every triggered thread: **Shared-state**,
+**Tenancy posture**, **Refactoring posture**, and **Test-seam posture** — test-seam holds for any
+testable feature), the **variation-point pass** (always for `integration`/`module`/`system`;
+default contain for external integrations;
+[`${CLAUDE_PLUGIN_ROOT}/reference/variation-points.md`](${CLAUDE_PLUGIN_ROOT}/reference/variation-points.md)),
+and **collaborative canvas mode** (`/visualization:visualize` (if enabled)).
 
 Produce: `design-threads.md`
 
@@ -209,51 +143,17 @@ Produce: `design-threads.md`
 
 ### Phase 3: Type Modeling
 
-The phase ends with a `type-inventory.md` in which every type traces to a call site that needs it,
-and each type's shape is set by the operations its busiest paths run on it. Two checks prove it:
-
-- **Call sites before types.** From consumer code, sketch two or three brief calls into the new
-  contract, written as its users will write them, before any type has a name; for a library or
-  API, at least one sits inside the importing package. A type enters the inventory only if those
-  calls need it, given the capabilities.
-- **Operations set structure.** Each entry lists its operations (lookup by key, ordered walk,
-  append, bulk replace) with the busiest-path ones flagged, and its structure is the one those
-  flagged operations favor.
-
-Apply [`reference/type-discipline.md`](reference/type-discipline.md): Phase 3 meets each of its
-situations while it fills `type-inventory.md`, so find the row that matches and make its decision.
-
-The inventory covers:
-
-- Records, enums, strongly-typed IDs, value objects
-- Contracts: interfaces with method signatures
-- Read and follow the consuming project's naming conventions (interface naming, context-relative
-  naming, collisions with common library types, namespaces) before naming
-- Follow the project's codified design principles (e.g. Law of Demeter, dependency direction,
-  disambiguating overloaded terms) where declared; otherwise low-coupling/high-cohesion defaults
-- Invoke `/domain-driven-design:ubiquitous-language curate` (if enabled) via the Skill tool
-  the moment a domain term resolves, so the glossary owner applies the consumer's format,
-  placement, and context routing; without it, record the resolved term and rejected synonyms in
-  the design artifacts
+Apply [`reference/type-discipline.md`](reference/type-discipline.md) and read
+[`context/type-modeling.md`](context/type-modeling.md) before writing `type-inventory.md`: sketch
+consumer call sites before naming types, let busiest-path operations set structure, curate resolved
+domain terms via `/domain-driven-design:ubiquitous-language curate` (if enabled), and close with
+the 3-stop audit (where made, what it holds, where read).
 
 Produce: `type-inventory.md`
 
-Close Phase 3 by auditing the inventory: for each type, follow one value from where it is made to
-where it is read. A fault at any stop sends that type back to the design threads.
-
-1. **Where it is made.** When a schema, spec or migration already describes the shape, the entry
-   derives from it instead of redrawing it. A value from outside the program becomes this type
-   where it arrives, and nothing further in validates that input again.
-2. **What it holds.** Try to write a mix of field values the domain forbids; a type that accepts it
-   is too loose. For each type the design strengthened, name the function that would fail on part
-   of its input without the extra strength; with none, the strength guards nothing, and that is a
-   fault too.
-3. **Where it is read.** Picture one more variant: every reading site must then fail to compile,
-   not keep running silently. On the same path, every cast, assertion or suppression has a check
-   in front of it.
-
-Once type modeling stabilizes, run the `terminology` action over the whole inventory; per-type
-naming during modeling does not replace it.
+Once type modeling stabilizes, run the `terminology` action
+([`actions/terminology.md`](actions/terminology.md)) over the whole inventory; per-type naming
+during modeling does not replace it.
 
 ### Phase 4: Package/Module Topology
 
@@ -270,17 +170,8 @@ no code. When the architecture plugin is not enabled, say once that it would sup
 module-design vocabulary and the friction scan, and proceed from
 [`design-principles.md`](${CLAUDE_PLUGIN_ROOT}/reference/design-principles.md).
 
-Produce: `library-topology.md` (library scope) or equivalent per scope.
-
-When the dependency graph reads more clearly visually, optionally also emit a self-contained HTML
-topology view to `${CLAUDE_PLUGIN_DATA}/views/` (keep 10), never beside `library-topology.md`.
-Rules:
-[`${CLAUDE_PLUGIN_ROOT}/reference/artifact-protocol.md`](${CLAUDE_PLUGIN_ROOT}/reference/artifact-protocol.md).
-Resolve `medium` first per
-[`${CLAUDE_PLUGIN_ROOT}/reference/rendered-view.md`](${CLAUDE_PLUGIN_ROOT}/reference/rendered-view.md)
-"Other optional views", with this plugin's `medium` option `${user_config.medium}`, or `""` when that
-reads empty or unsubstituted (never put a `${user_config.*}` string in a shell command), and follow
-its result, which names the report line to print.
+Produce: `library-topology.md` (library scope) or equivalent per scope. Optional HTML topology view
+rules: [`context/working-rules.md`](context/working-rules.md) "Optional topology view".
 
 ### Phase 5: Discussion Rounds
 
@@ -295,16 +186,10 @@ Each round:
    mechanical threads sit at the bottom. Order only; thread dependencies still govern what can
    resolve when. Drop any question that re-opens or narrows a quality requirement the Brief records
    (Gates); state the reading you designed to instead.
-4. For each project-wide principle discussion surfaces, when `/corrections:codify` (if enabled) is among the
-   available skills, hand it the choice of mechanism; it picks the strongest rung of the
-   enforcement ladder that can decide the rule and proves the check. Call it as
-   `/corrections:codify "<the principle>"` (if enabled). When the `corrections` plugin is not
-   enabled, propose the strongest mechanism that can
-   decide the rule: a change that makes the mistake impossible first, then a check that blocks it,
-   then a test, and an instruction only when nothing a machine runs can decide it. Say that
-   the `corrections` plugin was not available, so the proposal is unproven. When codify stops with no
-   proposal, as it does below its recurrence threshold, propose the same way and say that it
-   stopped.
+4. For each project-wide principle discussion surfaces, hand mechanism choice to
+   `/corrections:codify "<the principle>"` (if enabled) — never write a rules file directly. Full
+   rule and fallback when the `corrections` plugin is not enabled or codify stops:
+   [`context/working-rules.md`](context/working-rules.md) "Codify rules when discovered".
 
 Continue until no new gaps surface, then run the `handoff` action.
 
@@ -325,45 +210,9 @@ Invoke `/planning:design-handoff` via the Skill tool. It is the only gate implem
 plan-ready summary and resume prompt. This skill carries no gate criteria of its own; criteria changes land in
 `/planning:design-handoff` only.
 
-On PASS, offer an interactive design view of PLAN.md's `## Design` (its sections, a tick for each one
-the reader questions, a copy-out of the reply, sent to this session when connected). PLAN.md stays the
-record. Build it only with `${CLAUDE_PLUGIN_ROOT}/scripts/build-view.mjs` from that record, never
-hand-written; it runs the shared medium resolver and publish gate with this plugin's `medium` option
-`${user_config.medium}`, or `""` when that reads empty or unsubstituted (never put a
-`${user_config.*}` string in a shell command), and you print the report line it prints. Procedure:
-[`${CLAUDE_PLUGIN_ROOT}/reference/rendered-view.md`](${CLAUDE_PLUGIN_ROOT}/reference/rendered-view.md).
-
-**Stub files (`scaffold_stubs`)**. Before invoking the gate, resolve `scaffold_stubs`, lowest layer
-first: the default `false`; the plugin's user config (`${user_config.scaffold_stubs}`, where a
-literal unexpanded value means unset); then the `scaffold_stubs` key of the repository's
-`docs/conventions/planning.yaml`, which wins when set, read only when the working directory's git
-root is neither `$HOME` nor an ancestor of it. Only the bare booleans `true` and `false` are valid:
-any other value, a quoted `"true"` included, is named with its file (or user config), key and
-value, and that layer is dropped, so a valid higher layer still wins and otherwise the key is
-`false`. Report one line naming the value and its layer, e.g.
-`scaffold_stubs: true (docs/conventions/planning.yaml)`. Keys and layers:
-[`${CLAUDE_PLUGIN_ROOT}/reference/config.md`](${CLAUDE_PLUGIN_ROOT}/reference/config.md).
-
-With `true`, add a `## Stub scaffold` section to `design-threads.md` (or to `design-resolution.md`
-on an early exit) listing every new file the design introduces, each with the signatures it will
-declare (types, function and method signatures, exported constants), from the resolved type
-inventory and contracts. Each stub body is the language's ordinary not-implemented form, with no
-per-language reference file. After the gate passes, the handoff output names those files and
-signatures so `/planning:plan` can place the stub phase. With `false`, write no such section and name no stubs.
-
-## Terminology pass (`terminology` action)
-
-Over the full type inventory, once type modeling stabilizes:
-
-1. Check interface-naming form and context-relative naming against the project's conventions
-2. Check collisions with common library/framework type names (e.g. a bare `Result<T>` when the
-   stack already ships one)
-3. Check overloaded-term disambiguation and domain accuracy against the project's domain
-   vocabulary
-4. Record decisions in a terminology table inside `type-inventory.md`
-5. Invoke `/domain-driven-design:ubiquitous-language curate` (if enabled) via the Skill tool to sync resolved
-   terms and rejected synonyms into the project's glossary; the table above is the standalone
-   fallback
+Read [`actions/handoff.md`](actions/handoff.md) before invoking the gate to resolve `scaffold_stubs`
+(and emit `## Stub scaffold` when `true`) and, on PASS, offer the interactive design view built via
+`build-view.mjs`.
 
 ## Scope-specific artifacts
 
@@ -383,42 +232,15 @@ For a scope whose row names a typed artifact, read [`${CLAUDE_SKILL_DIR}/referen
 
 ## Key behaviors
 
-- **Frontier rounds.** Every open thread whose prerequisites are settled surfaces in the same
-  numbered round, each with a recommendation; a thread that depends on an unresolved thread waits
-  for the round after it resolves. Render a round via `AskUserQuestion` only when the plugin's
-  `use_ask_user_question` user config (`${user_config.use_ask_user_question}`; unexpanded or empty means off) is on and the round
-  is independent questions that fit one `AskUserQuestion` call (the per-call question limit:
-  <https://code.claude.com/docs/en/agent-sdk/user-input#limitations>). Inline prose otherwise
-- **Grounding steps.** Ground a consequential recommendation in the affected code plus its
-  consumers and in external research that reads official docs first, routed to
-  `/discovery:explore` (if enabled) and `/discovery:research` (if enabled). A recommendation that changes is
-  restated as old → new → why. Contract:
-  [`${CLAUDE_PLUGIN_ROOT}/context/recommendation-basis.md`](../../context/recommendation-basis.md)
-- **Self-answer before asking.** Each candidate question first passes
-  [`${CLAUDE_PLUGIN_ROOT}/context/self-answer.md`](../../context/self-answer.md): a fact it settles
-  is stated with its basis and source tag, not asked
-- **Track resolution status.** Every question and thread is resolved / directional / deferred.
-  Deferred items carry a research tag naming the external investigation needed
-- **Codify rules when discovered.** When discussion surfaces a project-wide principle, route it
-  immediately: hand `/corrections:codify` (if enabled) the choice of
-  mechanism; it picks the strongest rung of the enforcement ladder that can decide the rule and
-  proves the check. Call it as `/corrections:codify "<the principle>"` (if enabled). When the `corrections` plugin is not enabled, propose the
-  strongest mechanism that can decide the rule: a change that makes the mistake impossible first,
-  then a check that blocks it, then a test, and an instruction only when nothing a machine runs
-  can decide it. Say that the `corrections` plugin is not enabled, so the proposal is unproven.
-  When codify stops with no proposal, as it does below its recurrence threshold, propose the same
-  way and say that it stopped
-- **Incremental artifacts.** Build artifacts as discussion progresses and update them as decisions
-  evolve. Re-read multi-turn shared artifacts (`design-threads.md` and peers) from disk before
-  every write, since another turn or agent may have changed them, and prefer appending or refining
-  over wholesale rewrites
-- **Dependency order awareness.** Surface which decisions block others so `/planning:plan` can
-  sequence phases
-- **Resume from prior state.** When design artifacts exist in the topic's design directory, read
-  them, summarize current state, and identify remaining gaps
-- **Suggest adjacent skills.** When a domain-event workshop fits better for domain modeling,
-  suggest it if available. Suggest `/discovery:research` (if enabled) for a deferred item needing
-  external research, and the `terminology` then `handoff` actions at the session tail
+- **Frontier rounds, grounding, and session flow.** Surface every open thread whose prerequisites
+  are settled in the same numbered round, each with a recommendation. Read
+  [`context/working-rules.md`](context/working-rules.md) for `AskUserQuestion` rendering, grounding
+  steps, self-answer before asking, status tracking, incremental writes, dependency order, resume
+  from prior state, and adjacent-skill suggestions.
+- **Codify rules when discovered.** Route project-wide principles immediately to
+  `/corrections:codify "<the principle>"` (if enabled), handing it the choice of mechanism (never
+  write a rules file directly); fallback when unavailable or stopped:
+  [`context/working-rules.md`](context/working-rules.md) "Codify rules when discovered".
 - **Design defaults (non-trivial scopes only).** For `library`, `module`, `data`, `integration`,
   and `system` scopes, when discussion touches configurability, extension points, observability,
   or testability, open a design thread for it. Extension points start from the Phase 2
@@ -460,19 +282,6 @@ For a scope whose row names a typed artifact, read [`${CLAUDE_SKILL_DIR}/referen
 - Exploring UI layout variants for a thread: /prototype:explore-directions.
 - Testing competing logic variants: /prototype:pressure-test.
 
-## Relationship to other skills
+## See also
 
-| Skill | Relationship |
-|-------|-------------|
-| `/planning:interview` | **Before.** Locks the brief (scope + constraints); design explores the solution space within them |
-| `/domain-driven-design:ubiquitous-language curate` (if enabled) | **During.** Owns project-glossary updates when design resolves domain language; not type or boundary design |
-| `/visualization:visualize` (if enabled) | **During.** Owns visual-form choice and mermaid craft for a typed artifact's fenced block |
-| `/naming:name-it-better` (if enabled) | **During.** Proposes candidates for a name the design leaves undecided; the human picks, and the pick is recorded in the terminology table |
-| `/architecture:principles` (if enabled) | **During.** Supplies the module-design terms the topology uses when the work changes module structure (Phase 4) |
-| `/architecture:improve` (if enabled) | **Before.** Finds which existing modules to reshape; design decides the new shape |
-| `/architecture:adr` (if enabled) | **During.** Records the ADR for a one-way door when its thread resolves ([`reference/reversibility.md`](reference/reversibility.md)) |
-| `/work-items:decompose` (if enabled) | **After.** Reads a typed artifact's `scope` and `dialect` label to inline it into the spec container with a provenance note, and quotes each slice's part of PLAN.md's `## Design` into that slice's body |
-| `/discovery:explore` (if enabled) | **Before.** Maps existing code; design creates what should exist |
-| `/discovery:research` (if enabled) | **Before + parallel.** Gathers external facts; deferred research items can run in parallel |
-| `/planning:design-handoff` | **The gate.** Owns the design→plan gate criteria and the plan-ready summary |
-| `/planning:plan` | **After the handoff gate.** Produces HOW; when design artifacts exist it consumes them instead of re-deriving design |
+- [`context/composition.md`](context/composition.md): relationship table for adjacent skills before, during, and after design.
