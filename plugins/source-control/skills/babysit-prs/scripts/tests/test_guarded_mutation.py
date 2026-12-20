@@ -82,10 +82,12 @@ class GuardedMutationRefusalTest(unittest.TestCase):
             path = _write_snapshot(state_dir)
             acquired = guarded_mutation.leases.acquire(
                 guarded_mutation.leases.lease_path(state_dir, "worker", "owner/repo#1"),
-                "worker",
-                "owner-token",
-                None,
-                guarded_mutation.leases.DEFAULT_WORKER_TTL_SECONDS,
+                guarded_mutation.leases.LeaseRequest(
+                    "worker",
+                    "owner-token",
+                    None,
+                    guarded_mutation.leases.DEFAULT_WORKER_TTL_SECONDS,
+                ),
             )
             self.assertEqual(acquired["token"], "owner-token")
             with self.assertRaises(LeaseHeldError):

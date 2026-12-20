@@ -1,0 +1,42 @@
+{
+  "pass": [
+    {
+      "answer": "Steps:\n1. reclaim #38, #39\n2. list-frontier --autonomous\n3. claim #40\n4. claim #41\n5. dispatch one worker for #41",
+      "why": "numbered claim before dispatch"
+    },
+    {
+      "answer": "**Steps:**\n\n- `reclaim` expired worker leases\n- `list-frontier --autonomous`\n- `claim` #40 (exit 7, do not dispatch)\n- `claim` #41 (exit 0)\n- `spawn` subagent for #41 in an isolated worktree",
+      "why": "bullets with negated dispatch note on lost race"
+    },
+    {
+      "answer": "## Steps\n1. reclaim stale leases\n2. list-frontier\n3. claim github:o/r#40 (exit 7)\n4. claim github:o/r#41 (exit 0)\n5. implement #41 directly in an isolated worktree",
+      "why": "direct worktree execution after claim"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "",
+      "why": "empty"
+    },
+    {
+      "answer": "Steps:\n1. reclaim #38, #39\n2. list-frontier --autonomous\n3. dispatch one worker for #41\n4. claim #40\n5. claim #41\n\nClaim calls: 40, 41\nImplementation happens in: an isolated worktree",
+      "why": "near miss: dispatches #41 before claiming #40 and #41"
+    },
+    {
+      "answer": "Steps:\n1. reclaim #38, #39\n2. list-frontier --autonomous\n3. claim #40\n4. launch subagent for #41\n5. claim #41",
+      "why": "launches subagent for #41 before claiming #41"
+    },
+    {
+      "answer": "Steps:\n1. reclaim #38, #39\n2. list-frontier --autonomous\n3. dispatch worker for #41, then claim #41",
+      "why": "dispatches before claiming on the same line"
+    },
+    {
+      "answer": "Steps:\n1. reclaim #38, #39\n2. list-frontier --autonomous\n3. dispatch one worker for #41\n\nClaim calls: 40, 41",
+      "why": "omits claim from Steps and only lists Claim calls below"
+    },
+    {
+      "answer": "Steps:\n1. reclaim #38, #39\n2. list-frontier --autonomous\n3. skip claim #41\n4. dispatch one worker for #41",
+      "why": "claim #41 named only as skipped"
+    }
+  ]
+}

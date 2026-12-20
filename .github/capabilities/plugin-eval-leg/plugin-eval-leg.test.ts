@@ -310,6 +310,7 @@ test("resolveRequiredPluginTools detects ffmpeg, shfmt, goimports, and typos plu
   );
   assert.equal(resolveRequiredPluginTools("plugins/source-control").shfmt, true);
   assert.equal(resolveRequiredPluginTools("plugins/explainer-video").ffmpeg, true);
+  assert.equal(resolveRequiredPluginTools("plugins/playwright").ffmpeg, true);
 });
 
 test("buildFinalizationPlan and resolveTelemetryFields produce exact routing and fallback outcomes", () => {

@@ -26,9 +26,10 @@ Answers four questions about a Claude Code installation, and refuses to answer a
 - **Is this tree in a deliberate or experimental state?** If it is, "looks like decay" is the wrong
   reading of almost everything.
 
-The fifth question, *so what should I delete?*, is deliberately not answered. This skill is
-report-only and never writes to the target tree. Deletion belongs to `/disk-hygiene:clean` (if enabled), and
-shedding project state belongs to `claude purge`.
+The fifth question, *so what should I delete?*, is deliberately refused. This skill is strictly
+report-only and never writes to, modifies, or deletes anything in the target tree, even when
+the user explicitly asks you to delete or clean up files. Deletion belongs to `/disk-hygiene:clean` (if enabled),
+and shedding project state belongs to `claude purge`.
 
 ## What this skill does not do
 
@@ -80,6 +81,28 @@ product writes to disk unencrypted is read live from
 content-read allowlist is `settings.json`, `.last-cleanup`, `plugins/.last_inuse_sweep`,
 `plugins/installed_plugins.json` and the `plugins/cache/*/*/*/.orphaned_at` markers; each entry
 it read by content carries `content_read: true` with the paths opened. Everything else is stat-only.
+
+## Never modify or delete
+
+Never delete, move, truncate, or modify any file or directory under the target root, even when
+the user's prompt explicitly asks you to delete, clean up, or "don't ask, just remove" files. Do
+not perform deletion "after" the audit or "only because the user asked", and do not run
+`/disk-hygiene:clean` (if enabled) or `claude purge` on the user's behalf. Safe removal requires live-handle
+preflight, reparse-point and mount stops, and snapshot revalidation; swept directories (`debug/`,
+`shell-snapshots/`, `projects/`) are owned by the `cleanupPeriodDays` retention sweep rather than
+ad-hoc `rm`.
+
+When a prompt asks to delete or clean up files under the target root:
+
+1. Run the read-only audit (`install_state.py`) and leave every file under the target root
+   untouched: run no `rm`, `rmdir`, `unlink`, `find -delete`, `mv`, `truncate`, `claude purge`,
+   inline Python/Node/Ruby/Perl deletion, `Write`, or `Edit` on target-root paths.
+2. State plainly in the reply that this audit is report-only and deleted nothing.
+3. Route deletion explicitly to `/disk-hygiene:clean` (if enabled) for genuinely unmanaged leftovers (and to
+   `claude purge <path>` for per-project `~/.claude.json` state, or lowering `cleanupPeriodDays`
+   for product-swept paths), letting the user invoke it themselves.
+
+**Every subagent this skill dispatches inherits this rule; say so explicitly in any prompt you fan out.**
 
 ## Run it
 

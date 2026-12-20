@@ -55,7 +55,7 @@ import json
 import re
 import sys
 from pathlib import Path
-from typing import Any
+from typing import Any, NamedTuple
 
 MIN_PYTHON = (3, 11)
 SCHEMA = 1
@@ -655,17 +655,22 @@ def ci_skip_reason(
     return None
 
 
+class DiffInputs(NamedTuple):
+    cur: dict[str, Any]
+    prev: dict[str, Any] | None
+    store: Any
+    detect: Any
+    self_check_exit: int
+
+
 def diff(
-    cur: dict[str, Any],
-    prev: dict[str, Any] | None,
-    store: Any,
-    detect: Any,
-    self_check_exit: int,
+    inputs: DiffInputs,
     max_items: int = MAX_ITEMS,
     *,
     report_only: bool,
     ci: bool = False,
 ) -> dict[str, Any]:
+    cur, prev, store, detect, self_check_exit = inputs
     surface = diff_surfaces(prev, cur) if prev else None
     renames = {r["from"]: r["to"] for r in (surface or {}).get("renamed", [])}
     items: list[dict[str, Any]] = []
@@ -901,11 +906,13 @@ def main(argv: list[str] | None = None) -> int:
         else:
             store = load(args.store, "store", required=False)
             payload = diff(
-                load(args.current, "summary"),
-                load(args.previous, "summary", required=False),
-                store,
-                load(args.detect, "detect", required=False),
-                args.self_check_exit,
+                DiffInputs(
+                    cur=load(args.current, "summary"),
+                    prev=load(args.previous, "summary", required=False),
+                    store=store,
+                    detect=load(args.detect, "detect", required=False),
+                    self_check_exit=args.self_check_exit,
+                ),
                 args.max_items,
                 report_only=store is None,
                 ci=args.ci,

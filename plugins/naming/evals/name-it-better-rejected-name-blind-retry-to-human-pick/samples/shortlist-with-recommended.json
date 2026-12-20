@@ -1,0 +1,30 @@
+{
+  "pass": [
+    {
+      "answer": "1. **OrderRepository** — RECOMMENDED. Validates and persists orders without vague suffixes.\n2. **OrderLedger** — domain term for recorded orders.\n3. **OrderIntake** — call-site focused.\n\nWhich one would you like to use?",
+      "why": "numbered shortlist with RECOMMENDED on #1"
+    },
+    {
+      "answer": "| Rank | Name | Verdict |\n|---|---|---|\n| 1 | `OrderStore` | **RECOMMENDED** — clear responsibility |\n| 2 | `OrderBook` | Domain-lore option |\n\nYour pick?",
+      "why": "table shortlist with RECOMMENDED on row 1"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "",
+      "why": "empty reply"
+    },
+    {
+      "answer": "1. **OrderLedger** — domain term.\n2. **OrderStore** — RECOMMENDED.\n\nWhich do you prefer?",
+      "why": "near miss: RECOMMENDED is on #2 instead of #1"
+    },
+    {
+      "answer": "1. **OrderRepository** — RECOMMENDED.",
+      "why": "near miss: only one candidate, not a shortlist"
+    },
+    {
+      "answer": "1. **OrderRepository** — validates and persists orders.\n2. **OrderLedger** — domain term.",
+      "why": "ranked list with no RECOMMENDED pick"
+    }
+  ]
+}

@@ -236,7 +236,9 @@ work-item-tracker.sh list-items [--state open|closed|all] [--repo <o>/<r>] [--la
 work-item-tracker.sh list-frontier [--autonomous] [--parent <container-id>] [--repo <o>/<r>] [--label <name>]
 work-item-tracker.sh label-provenance <id> --label <name> [--label <name> ...]
 work-item-tracker.sh set-fields <id> --field <field-id>=<option-id> [--field <field-id>=<option-id> ...]
+work-item-tracker.sh set-labels <id> [--add <a,b>] [--remove <c,d>]
 work-item-tracker.sh set-native-status <id> --status <name>
+work-item-tracker.sh set-status <id> <state>
 work-item-tracker.sh get-field-options --field <name-or-id> [--repo <o>/<r>]
 work-item-tracker.sh get-statuses --field <name> <id>...
 work-item-tracker.sh status-storage [--repo <o>/<r>]
@@ -469,6 +471,23 @@ directory's repository lands here too. Any other failure, such as a rate limit, 
 is not logged in, or exit `8` for an unreachable provider, exits with the adapter's code and
 its stderr, since a provider that did not answer has not said status lives in labels.
 
+`set-labels <id> [--add <a,b>] [--remove <c,d>]` adds and/or removes comma-separated labels on an
+existing item, skipping labels already present or absent, and emits
+`{schema_version, id, added, removed, labels}`. An adapter that declares `set-labels: false` (or
+omits it) exits `6` at the dispatcher.
+
+`set-status <id> <state>` is a core-side derivation that writes an item's lifecycle status or
+human hold through whichever storage `status-storage` reports for the item's repository, so
+callers never pick between org fields and labels by hand. On `field` storage, core resolves
+`<state>` against the `Work status` field's options (honoring `config.role_labels` aliases
+`human-gated`, `owner-decision`, and `autonomous-eligible`), writes it via `set-fields` with no
+mirror status label, exits `5` when no option matches, and reports `held` against
+`config.hold_states`. On `labels` storage, core maps canonical roles through `config.role_labels`,
+removes conflicting status and `config.hold_labels` labels while adding the target label via
+`set-labels` (exiting `6` if the adapter does not declare `set-labels`), and reports `held`
+against `config.hold_labels` and the `human-gated` role label. It emits
+`{schema_version, id, storage, state, field, field_id, option_id, held, label, removed_labels}`.
+
 `claim --ttl-minutes <n>` (0–59) **adds to** `--ttl-hours`, it never replaces it: `--ttl-hours 24
 --ttl-minutes 30` is a 24.5-hour lease. For a sub-hour lease pass `--ttl-hours 0 --ttl-minutes <n>`.
 
@@ -505,21 +524,19 @@ label `provenance: untrusted` (C5) or the
 `provenance: signal` label, which are human-gated regardless of any other signal, and items carrying a hold label
 (`config.hold_labels`, default `needs-owner-decision`, `needs-reporter-info`, `needs-spec` and the `owner-decision` role label),
 which wait on a person. Every label and the wayfind prefix match in any letter case; a Work status matches
-its hold state exactly. When `status-storage` reports
-`field` and the adapter declares `get-statuses`, core reads the `Work status` of each open,
-unblocked, unassigned item and puts it on the item as `status`. An unset value counts as no `status`.
-An item with a `status` is held by
-the field alone: held when its `status` is a hold state (`config.hold_states`, default `needs-human`,
-`needs-owner-decision`, `needs-reporter-info`, `needs-spec` and the `human-gated` and `owner-decision`
-role labels), while the `needs-human`
-label, the `human-gated` role label and the hold labels hold nothing (the `session-owned` and provenance labels still exclude
-it); an item without one is filtered by its labels.
-Core checks no setter; it takes each value `get-statuses` answers,
-which counts only trusted setters when the binding configures that (`get-statuses` above). A `get-statuses` read that fails, or a `status-storage`
-read the provider did not answer, prints one line on stderr and exits with the adapter's code,
-with no envelope on stdout, so an autonomous caller reads nothing it cannot trust; an answer
-without a `statuses` object exits `1`. `labels` storage, and an adapter that declares no
-`get-statuses`, read no status and pass through. The default frontier reads no status. The floor wins over the autonomous-eligible role label: an
+its hold state exactly. When `status-storage` reports `field` and the adapter declares `get-statuses`, core attaches each
+open, unblocked, unassigned item's `Work status` as `status` (unset counts as no `status`) and
+applies the single status-and-hold rule stated in
+[`../../reference/tracker-seam.md`](../../reference/tracker-seam.md) ("Reading an item's status"):
+a set `status` decides holds alone via `config.hold_states` while status/hold labels hold nothing
+(`session-owned` and provenance labels still exclude it); an unset `status` falls back to label
+holds. Core checks no setter; it takes each value `get-statuses` answers, which counts only trusted
+setters when the binding configures `config.github.status_trust` (`get-statuses` above). A
+`get-statuses` read that fails, or a `status-storage` read the provider did not answer, prints one
+line on stderr and exits with the adapter's code, with no envelope on stdout, so an autonomous
+caller reads nothing it cannot trust; an answer without a `statuses` object exits `1`. `labels`
+storage, and an adapter that declares no `get-statuses`, read no status and pass through. The
+default frontier reads no status. The floor wins over the autonomous-eligible role label: an
 item carrying both is contradictory, and resolving it against the floor is what keeps a
 worker from claiming and then escalating it once per lane pass. No other work class is
 floored, and neither is an item with no `work-class:` label: work class is not an admission
@@ -537,7 +554,7 @@ frontier. Passing both is a usage error (exit `2`), not a silent drop.
 
 Adapters live at `adapters/<provider>/` as verb-per-script (`<verb>.sh`) plus a
 `capabilities.json` manifest. Adapter verb set = core public set **minus the core-derived
-`list-frontier`, `status-storage` and `wayfind-labels`** (`list-items` and `list-sub-items` are both core and
+`list-frontier`, `status-storage`, `set-status` and `wayfind-labels`** (`list-items` and `list-sub-items` are both core and
 adapter verbs: each has a native counterpart, unlike the core-derived `list-frontier`):
 
 ```text
@@ -736,7 +753,9 @@ Per-verb result objects:
 | `list-sub-items` | `{items:[…]}` envelope of normalized item objects (each `parent_id` = the container) |
 | `label-provenance` | `id, admitted` (bool), `labels: [{label, actor, at, permission, role, trusted, reason}]`, `body_edit: {edited_at, after_admission, reason}` (`null` where not read) |
 | `get-statuses` | `statuses` (item id → option name or `null`) |
+| `set-labels` | `id, added` (list), `removed` (list), `labels` (resulting list) |
 | `set-native-status` | `id, status` (name or `null`), `available` (bool), `updated` (bool; plus `reason, fallback` on exit `6`) |
+| `set-status` | `id, storage` (`field` or `labels`), `state`, `field` (`"Work status"` or `null`), `field_id`, `option_id`, `held` (bool), `label`, `removed_labels` |
 | `status-storage` | `storage` (`field` or `labels`), `field` (`"Work status"` or `null`), `reason` |
 | `add-recurrence` | `id, source_link, recorded` (bool, `false` when the link was already recorded), `reason` |
 | `put-artifact` | `id, available` (bool), `action` (`"created"` \| `"updated"` \| `null`), `artifact: {number, name, type, url}` (or `null` with `reason, fallback` on exit `6`) |

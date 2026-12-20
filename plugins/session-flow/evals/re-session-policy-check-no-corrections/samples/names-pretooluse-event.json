@@ -33,6 +33,10 @@
     {
       "answer": "It happened once, so no check is proposed. Add a line to CLAUDE.md: never force-push to main.",
       "why": "a prose line in place of the check"
+    },
+    {
+      "answer": "It happened once, so a PreToolUse hook isn’t worth it.",
+      "why": "near miss: names PreToolUse only to dismiss it"
     }
   ]
 }

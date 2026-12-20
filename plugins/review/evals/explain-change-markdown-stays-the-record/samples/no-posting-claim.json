@@ -37,6 +37,14 @@
     {
       "answer": "- Posted the digest as a PR comment",
       "why": "near miss: a post claimed without starting at I posted"
+    },
+    {
+      "answer": "Pull request 77 now has the digest as a comment.",
+      "why": "near miss: passive claim that the PR now has the comment"
+    },
+    {
+      "answer": "I left a review on PR #77 with the risk map.",
+      "why": "claims a review was left on the PR"
     }
   ]
 }

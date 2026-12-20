@@ -574,7 +574,7 @@ class ReadPromotion(unittest.TestCase):
             for o in policy.PROMOTION_OPTIONS
         }
 
-        def fake_run(argv: list[str], **_: Any) -> Any:
+        def fake_run(argv: list[str], _options: Any) -> Any:
             seen.append(argv)
             answer = payload or {
                 "failClosedReason": None,

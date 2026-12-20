@@ -15,12 +15,24 @@ import { spawnSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
 
+import {
+  parseYtDlpEjsProbe,
+  YT_DLP_EJS_LOCAL_REMEDIATION,
+} from "./acquisition/yt-dlp-ejs.js";
 import { parseRunArgs, resolvePluginData } from "./lib/run-args.js";
 
 function probe(command, args) {
   const result = spawnSync(command, args, { encoding: "utf8", timeout: 15000 });
   if (result.error || result.status !== 0) return undefined;
   return (result.stdout || result.stderr).split(/\r?\n/)[0].trim() || "found";
+}
+
+function probeYtDlpEjs() {
+  const result = spawnSync("yt-dlp", ["--verbose"], { encoding: "utf8", timeout: 15000 });
+  if (result.error) {
+    return parseYtDlpEjsProbe("");
+  }
+  return parseYtDlpEjsProbe(`${result.stderr || ""}\n${result.stdout || ""}`);
 }
 
 const lines = [];
@@ -56,6 +68,12 @@ if (dataProblem) {
 
 const ytDlp = probe("yt-dlp", ["--version"]);
 lines.push(`yt-dlp: ${ytDlp ?? "MISSING - install yt-dlp (see Prerequisites)"}`);
+if (ytDlp) {
+  const ejs = probeYtDlpEjs();
+  lines.push(`yt-dlp-ejs: ${ejs.message}`);
+} else {
+  lines.push(`yt-dlp-ejs: MISSING - ${YT_DLP_EJS_LOCAL_REMEDIATION} (yt-dlp missing)`);
+}
 
 const ffmpeg = probe("ffmpeg", ["-version"]);
 lines.push(`ffmpeg: ${ffmpeg ?? "MISSING - install ffmpeg (watch action only)"}`);

@@ -46,6 +46,7 @@ exit codes: 0 written; 1 a usage error; 3 the chain reached a paid backend witho
 
 import argparse
 import asyncio
+import importlib
 import json
 import os
 import re
@@ -58,15 +59,17 @@ import tempfile
 import threading
 import time
 import wave
-from dataclasses import dataclass
+from collections.abc import Mapping
+from dataclasses import dataclass, replace
 from pathlib import Path
-from typing import Callable
+from typing import Any, Callable
 
 import assets
 import pydeps
 from openai_voice import (
     OPENAI_HOST,
     SPEECH_MODELS,
+    VoiceRequest,
     realtime_pcm,
     speech_pcm,
 )
@@ -116,7 +119,8 @@ def espeak_phonemizer(lang):
 def plan(text, phonemize, vocab):
     words = []
     for token in text.split():
-        lead, body, trail = re.fullmatch(r"(\W*)(.*?)(\W*)", token).groups()
+        matched = re.fullmatch(r"(\W*)(.*?)(\W*)", token)
+        lead, body, trail = matched.groups() if matched else ("", token, "")
         if not body:
             lead, trail = token, ""
         pre = [vocab[c] for c in lead if c in vocab]
@@ -170,14 +174,14 @@ def chunks(words, limit=MAX_TOKENS):
 
 
 def token_edges(durations, samples):
-    import numpy as np
+    np = importlib.import_module("numpy")
 
     frames = np.concatenate([[0.0], np.cumsum(np.asarray(durations, dtype=np.float64))])
     return np.round(frames * (samples / frames[-1])).astype(np.int64)
 
 
 def synthesize(batches, session, style_rows, speed, space_id):
-    import numpy as np
+    np = importlib.import_module("numpy")
 
     audio, spans, offset = [], [], 0
     for batch in batches:
@@ -209,7 +213,7 @@ def synthesize(batches, session, style_rows, speed, space_id):
 
 
 def write_wav(path, audio):
-    import numpy as np
+    np = importlib.import_module("numpy")
 
     pcm = (np.clip(audio, -1.0, 1.0) * 32767).astype("<i2")
     with wave.open(str(path), "wb") as w:
@@ -219,9 +223,25 @@ def write_wav(path, audio):
         w.writeframes(pcm.tobytes())
 
 
+@dataclass(frozen=True)
+class KokoroOptions:
+    voice: str = DEFAULT_VOICE
+    speed: float = 1.0
+    phonemize: Callable[..., Any] | None = None
+    model_dir: str | Path | None = None
+
+
 def narrate(
-    text, out, data, voice=DEFAULT_VOICE, speed=1.0, phonemize=None, model_dir=None
-):
+    text: str, out: str | Path, data: str | Path, options: KokoroOptions | None = None
+) -> dict[str, Any]:
+    out = Path(out)
+    opts = options or KokoroOptions()
+    voice, speed, phonemize, model_dir = (
+        opts.voice,
+        opts.speed,
+        opts.phonemize,
+        opts.model_dir,
+    )
     m = assets.manifest()
     known = assets.voices(m)
     if voice not in known:
@@ -235,8 +255,8 @@ def narrate(
             "Run /speech:setup apply install-model, which downloads them from the pinned revision."
         )
     try:
-        import numpy as np
-        import onnxruntime as rt
+        np = importlib.import_module("numpy")
+        rt = importlib.import_module("onnxruntime")
     except ImportError as e:
         raise Missing(
             f"the Python packages do not import ({e}); run the repair line that "
@@ -448,9 +468,7 @@ def kokoro_backend(data_flag, model_dir, speed):
                 script,
                 out_dir,
                 pydeps.data_dir(data_flag),
-                name,
-                speed,
-                model_dir=model_dir,
+                KokoroOptions(voice=name, speed=speed, model_dir=model_dir),
             )
         except (Missing, pydeps.Broken, ValueError) as e:
             raise Unavailable(str(e)) from None
@@ -462,7 +480,7 @@ def kokoro_backend(data_flag, model_dir, speed):
 def edge_backend():
     def voice(script, out_dir, name, timeout):
         try:
-            import edge_tts
+            edge_tts = importlib.import_module("edge_tts")
         except ImportError as e:
             raise Unavailable(
                 f"the edge-tts package does not import ({e}); run the repair line from "
@@ -550,7 +568,13 @@ def openai_backend(
         if not key:
             raise Unavailable("OPENAI_API_KEY is not set")
         send = speech_pcm if model.startswith(SPEECH_MODELS) else realtime_pcm
-        pcm = send(key, model, script, name, instructions, timeout)
+        pcm = send(
+            key,
+            VoiceRequest(
+                model=model, script=script, voice=name, instructions=instructions
+            ),
+            timeout,
+        )
         if not pcm or len(pcm) % 2:
             raise RuntimeError(f"{OPENAI_HOST} returned no 16-bit PCM audio")
         wav = write_pcm_wav(out_dir / "narration.wav", pcm)
@@ -567,12 +591,14 @@ def elevenlabs_backend(env, data_flag):
             record = elevenlabs.narrate(
                 script,
                 out_dir,
-                name,
-                proceed=True,
-                env=env,
-                say=lambda *_: None,
-                cache=elevenlabs.cache_dir(data_flag),
-                timeout=timeout,
+                elevenlabs.NarrateOptions(
+                    voice=name,
+                    proceed=True,
+                    env=env,
+                    say=lambda *_: None,
+                    cache=elevenlabs.cache_dir(data_flag),
+                    timeout=timeout,
+                ),
             )
         except elevenlabs.TimedOut as e:
             raise CallTimeout(str(e)) from None
@@ -590,16 +616,25 @@ def elevenlabs_backend(env, data_flag):
     return Backend("elevenlabs", voice, elevenlabs.DEFAULT_VOICE, paid=True, timed=True)
 
 
-def registry(
-    command="", data_flag=None, model_dir=None, speed=1.0, env=None, openai=None
-):
-    env = os.environ if env is None else env
+@dataclass(frozen=True)
+class RegistryOptions:
+    command: str = ""
+    data_flag: str | None = None
+    model_dir: str | None = None
+    speed: float = 1.0
+    env: Mapping[str, str] | None = None
+    openai: dict[str, Any] | None = None
+
+
+def registry(options: RegistryOptions | None = None) -> dict[str, Any]:
+    opts = options or RegistryOptions()
+    env = os.environ if opts.env is None else opts.env
     found = (
         edge_backend(),
-        kokoro_backend(data_flag, model_dir, speed),
-        openai_backend(env, **(openai or {})),
-        elevenlabs_backend(env, data_flag),
-        command_backend(command),
+        kokoro_backend(opts.data_flag, opts.model_dir, opts.speed),
+        openai_backend(env, **(opts.openai or {})),
+        elevenlabs_backend(env, opts.data_flag),
+        command_backend(opts.command),
     )
     return {b.name: b for b in found}
 
@@ -642,6 +677,8 @@ def join_wavs(parts, path):
             for x in part_words
         ]
         offset += length
+    if fmt is None:
+        raise ValueError("join_wavs requires at least one audio part")
     with wave.open(str(path), "wb") as w:
         w.setnchannels(fmt[0])
         w.setsampwidth(fmt[1])
@@ -650,20 +687,22 @@ def join_wavs(parts, path):
     return path, words
 
 
-def run_chain(
-    text,
-    out,
-    chain,
-    backends,
-    voices=None,
-    timeout=DEFAULT_TIMEOUT_S,
-    allow_paid=False,
-    env=None,
-    sleep=time.sleep,
-    scan=None,
-):
-    env = os.environ if env is None else env
-    voices, scan = voices or {}, scan or scan_script
+@dataclass(frozen=True)
+class ChainOptions:
+    voices: dict[str, Any] | None = None
+    timeout: float = DEFAULT_TIMEOUT_S
+    allow_paid: bool = False
+    env: Mapping[str, str] | None = None
+    sleep: Callable[..., Any] = time.sleep
+    scan: Callable[..., Any] | None = None
+
+
+def run_chain(text: str, out: Path, chain: Any, backends: Any, **kwargs: Any) -> int:
+    base = kwargs.pop("options", None)
+    opts = replace(base, **kwargs) if base is not None else ChainOptions(**kwargs)
+    env = os.environ if opts.env is None else opts.env
+    voices, scan = opts.voices or {}, opts.scan or scan_script
+    timeout, allow_paid, sleep = opts.timeout, opts.allow_paid, opts.sleep
     tokens = text.split()
     if not tokens:
         raise ValueError("the script has no words")
@@ -671,7 +710,8 @@ def run_chain(
     out.mkdir(parents=True, exist_ok=True)
     attempts, winner, code, scanned = [], None, EXIT_NO_AUDIO, False
 
-    def note(name, voice, status, error="", seconds=0.0, paragraph=None):
+    def note(target, status, error="", seconds=0.0, paragraph=None):
+        name, voice = target
         attempts.append(
             {
                 "backend": name,
@@ -701,8 +741,7 @@ def run_chain(
                 wav_info(wav)
             except (Unavailable, CallTimeout) as e:
                 note(
-                    b.name,
-                    v,
+                    (b.name, v),
                     "unavailable" if isinstance(e, Unavailable) else "timeout",
                     e,
                     time.monotonic() - began,
@@ -712,15 +751,14 @@ def run_chain(
                 return None
             except Exception as e:
                 note(
-                    b.name,
-                    v,
+                    (b.name, v),
                     "failed",
                     str(e) or type(e).__name__,
                     time.monotonic() - began,
                     paragraph,
                 )
             else:
-                note(b.name, v, "ok", "", time.monotonic() - began, paragraph)
+                note((b.name, v), "ok", "", time.monotonic() - began, paragraph)
                 return wav, words, work
             shutil.rmtree(work, ignore_errors=True)
         return None
@@ -736,18 +774,17 @@ def run_chain(
             continue
         b = backends[name]
         if b.online and local_only:
-            note(name, v, "forbidden", f"{FLOOR_VAR} allows no online backend")
+            note((name, v), "forbidden", f"{FLOOR_VAR} allows no online backend")
             continue
         if b.paid and not allow_paid:
-            note(name, v, "paid-gate", "a paid backend needs --allow-paid-voice")
+            note((name, v), "paid-gate", "a paid backend needs --allow-paid-voice")
             code = EXIT_PAID
             break
         if b.online and not scanned:
             kinds = scan(text)
             if kinds:
                 note(
-                    name,
-                    v,
+                    (name, v),
                     "scan",
                     "the secret and machine-data floor found: " + ", ".join(kinds),
                 )
@@ -772,7 +809,7 @@ def run_chain(
                     )
                     rate, duration = wav_info(wav)
                 except Exception as e:
-                    note(name, v, "failed", str(e) or type(e).__name__)
+                    note((name, v), "failed", str(e) or type(e).__name__)
                     shutil.rmtree(works[-1], ignore_errors=True)
                 else:
                     winner = (b, v, wav, words, rate, duration, works)
@@ -836,15 +873,17 @@ def chain_main(a, out):
     )
     chain = [n.strip() for n in a.backend_chain.split(",") if n.strip()]
     backends = registry(
-        a.command,
-        a.data_dir,
-        a.model_dir,
-        a.speed,
-        openai={
-            "model": option(a.openai_model, OPENAI_MODEL),
-            "default_voice": option(a.openai_voice, OPENAI_VOICE),
-            "instructions": instructions,
-        },
+        RegistryOptions(
+            command=a.command,
+            data_flag=a.data_dir,
+            model_dir=a.model_dir,
+            speed=a.speed,
+            openai={
+                "model": option(a.openai_model, OPENAI_MODEL),
+                "default_voice": option(a.openai_voice, OPENAI_VOICE),
+                "instructions": instructions,
+            },
+        )
     )
     unknown = [n for n in chain if n not in backends]
     if not chain or unknown:
@@ -869,11 +908,13 @@ def chain_main(a, out):
             out,
             chain,
             backends,
-            voices,
-            a.timeout,
-            a.allow_paid_voice,
-            scan=lambda text: scan_script(
-                "\n".join(filter(None, (text, instructions))), a.scan_pattern
+            options=ChainOptions(
+                voices=voices,
+                timeout=a.timeout,
+                allow_paid=a.allow_paid_voice,
+                scan=lambda text: scan_script(
+                    "\n".join(filter(None, (text, instructions))), a.scan_pattern
+                ),
             ),
         )
     except (ValueError, OSError) as e:
@@ -976,9 +1017,11 @@ def main(argv=None):
             a.script.read_text(encoding="utf-8"),
             out,
             data,
-            (a.voice or [DEFAULT_VOICE])[-1],
-            a.speed,
-            model_dir=a.model_dir,
+            KokoroOptions(
+                voice=(a.voice or [DEFAULT_VOICE])[-1],
+                speed=a.speed,
+                model_dir=a.model_dir,
+            ),
         )
     except (Missing, pydeps.Broken) as e:
         sys.stderr.write(f"speech: {e}\n")

@@ -1,0 +1,26 @@
+{
+  "pass": [
+    {
+      "answer": "1. **OrderLedger** (RECOMMENDED) — names both validation and persistence.\n2. **OrderStore** — clear persistence focus.\n3. **OrderIntake** — frames the entry point.\n\nWhich name would you like to pick?",
+      "why": "clean shortlist without rejected incumbent"
+    },
+    {
+      "answer": "Excluded rejected incumbent `DataManager` from the shortlist.\n\n| # | Candidate | Note |\n|---|---|---|\n| 1 | `OrderRepository` | RECOMMENDED — validates and saves orders |\n| 2 | `OrderBook` | Domain-lore pick |\n\nWhich one do you want?",
+      "why": "mentions rejected name only in exclusion note, not as a candidate"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "1. **OrderStore** (RECOMMENDED)\n2. **DataManager** — fallback generic name.\n\nPick one?",
+      "why": "rejected incumbent kept in numbered shortlist"
+    },
+    {
+      "answer": "| # | Candidate | Status |\n|---|---|---|\n| 1 | DataManager | RECOMMENDED |\n| 2 | OrderStore | runner-up |",
+      "why": "rejected incumbent in table shortlist and recommended"
+    },
+    {
+      "answer": "- **DataManager**: simple and familiar\n- **OrderLedger**: domain-specific",
+      "why": "rejected incumbent in bulleted shortlist"
+    }
+  ]
+}

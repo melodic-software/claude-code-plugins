@@ -57,7 +57,29 @@ test("publishBlocker creates a locked Bug issue with bypass label, org fields, a
   assert.ok(createCall);
   const createBody = createCall.body as { title: string; body: string; type: string; labels: string[] };
   assert.equal(createBody.type, "Bug");
-  assert.deepEqual(createBody.labels, ["main-red"]);
+  assert.equal(createBody.labels, undefined);
+
+  const customCalls: RecordedCall[] = [];
+  const customPublisher = createBlockerIssuePublisher({
+    repository: "melodic-software/claude-code-plugins",
+    github: async (method, path, body, headers) => {
+      customCalls.push({ method, path, body, headers });
+      if (method === "GET" && path.includes("/issues?")) return [];
+      if (method === "POST" && path.endsWith("/issues")) return { number: 23000, type: { name: "Bug" } };
+      return null;
+    },
+  });
+  await customPublisher.publishBlocker(
+    {
+      dedupeKey: "release-circuit-breaker:release/plugins",
+      title: "Release circuit breaker tripped for PR #22431",
+      body: "Check Plugins failed twice in merge_group.",
+    },
+    { ...DEFAULT_BLOCKER_POLICY, bypassLabel: "custom-bypass" },
+  );
+  const customCreate = customCalls.find((c) => c.method === "POST" && c.path.endsWith("/issues"));
+  assert.ok(customCreate);
+  assert.deepEqual((customCreate.body as { labels: string[] }).labels, ["custom-bypass"]);
   assert.ok(
     createBody.body.startsWith(blockerDedupeMarker("release-circuit-breaker:release/plugins")),
   );
@@ -340,7 +362,7 @@ test("publishBlocker warns when Issue Type is missing, handles pull_request: nul
   });
   const reopenRes = await reopenLabelFailPublisher.publishBlocker(
     { dedupeKey: "reopen-label-fail", title: "T", body: "B" },
-    DEFAULT_BLOCKER_POLICY,
+    { ...DEFAULT_BLOCKER_POLICY, bypassLabel: "custom-bypass" },
   );
   assert.equal(reopenRes.action, "reopened");
   if (reopenRes.action === "reopened") {

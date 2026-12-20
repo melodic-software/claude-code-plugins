@@ -439,7 +439,6 @@ def unlink_handoff_path(
             engine.anchored_remove(
                 target_fd,
                 name,
-                entry,
                 ctx.entries,
                 ctx.target,
                 purge_protected=policy.consumer_protected if purge else None,

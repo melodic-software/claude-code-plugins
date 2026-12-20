@@ -177,7 +177,7 @@ export const DEFAULT_MERGE_QUEUE_POLICY: MergeQueuePolicy = Object.freeze({
       type: "Bug",
       priority: "critical",
       workStatus: "needs-triage",
-      bypassLabel: "main-red",
+      bypassLabel: "",
       dispatchTriage: true,
       lock: true,
       autoCloseOnMerge: true,

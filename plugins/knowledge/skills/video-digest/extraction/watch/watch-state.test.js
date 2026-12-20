@@ -16,6 +16,7 @@ import {
   findNextPhase,
   markPhaseComplete,
   readWatchState,
+  resolveWatchTargets,
   runClose,
   runMarkPhase,
   toDataLine,
@@ -50,7 +51,7 @@ function memoryStore(seed = []) {
 }
 
 function seededStore() {
-  const sliceDir = "/tmp/slice";
+  const sliceDir = "/virtual/slice";
   return {
     sliceDir,
     ...memoryStore([[watchStatePath(sliceDir), `${JSON.stringify(sampleTalk(), null, 2)}\n`]]),
@@ -249,11 +250,42 @@ describe("synthesis target (resolved --target, resume recovery)", () => {
 
   it("round-trips target through writeWatchState/readWatchState", async () => {
     const { readFile, writeFile, mkdir } = memoryStore();
-    const sliceDir = "/tmp/slice";
+    const sliceDir = "/virtual/slice";
     const initial = sampleTalk({ target: "acme/webapp" });
     await writeWatchState(sliceDir, initial, writeFile, mkdir);
     const loaded = await readWatchState(sliceDir, readFile);
     expect(loaded?.target).toBe("acme/webapp");
+  });
+
+  it("persists multiple targets and renders them in the continuation prompt", async () => {
+    const { readFile, writeFile, mkdir } = memoryStore();
+    const sliceDir = "/virtual/slice-multi";
+    const initial = sampleTalk({ targets: ["standards", "ci-workflows", "claude-code-plugins"] });
+    expect(initial.target).toBeUndefined();
+    expect(initial.targets).toEqual(["standards", "ci-workflows", "claude-code-plugins"]);
+    expect(resolveWatchTargets(initial)).toEqual([
+      "standards",
+      "ci-workflows",
+      "claude-code-plugins",
+    ]);
+
+    await writeWatchState(sliceDir, initial, writeFile, mkdir);
+    const loaded = await readWatchState(sliceDir, readFile);
+    expect(loaded?.targets).toEqual(["standards", "ci-workflows", "claude-code-plugins"]);
+
+    const prompt = buildContinuationPrompt(markPhaseComplete(initial, "acquire"));
+    expect(prompt).toContain("Resolved: `standards`, `ci-workflows`, `claude-code-plugins`");
+    expect(prompt).toContain("do not re-ask");
+  });
+
+  it("persists corpus-only and instructs resume to skip local repo checkout lookup", () => {
+    const state = sampleTalk({ targets: ["corpus-only"] });
+    expect(state.target).toBe("corpus-only");
+    expect(resolveWatchTargets(state)).toEqual(["corpus-only"]);
+    const prompt = buildContinuationPrompt(markPhaseComplete(state, "acquire"));
+    expect(prompt).toContain("Resolved: `corpus-only`");
+    expect(prompt).toContain("corpus-only synthesis");
+    expect(prompt).toContain("do not re-ask");
   });
 });
 
@@ -271,8 +303,8 @@ describe("source metadata persistence (source:* envelope subset)", () => {
         "source:snowflakeAliasing": aliasing,
       },
     });
-    await writeWatchState("/tmp/slice", initial, writeFile, mkdir);
-    const loaded = await readWatchState("/tmp/slice", readFile);
+    await writeWatchState("/virtual/slice", initial, writeFile, mkdir);
+    const loaded = await readWatchState("/virtual/slice", readFile);
     expect(loaded?.sourceMetadata?.["source:snowflakeAliasing"]).toEqual(aliasing);
     expect(loaded?.sourceMetadata?.["source:displayId"]).toBe("1001551623938805763");
   });
@@ -281,8 +313,8 @@ describe("source metadata persistence (source:* envelope subset)", () => {
     const { writeFile, readFile, mkdir } = memoryStore();
     const initial = sampleTalk({ sourceMetadata: {} });
     expect(JSON.stringify(initial)).not.toContain('"sourceMetadata"');
-    await writeWatchState("/tmp/slice", initial, writeFile, mkdir);
-    const loaded = await readWatchState("/tmp/slice", readFile);
+    await writeWatchState("/virtual/slice", initial, writeFile, mkdir);
+    const loaded = await readWatchState("/virtual/slice", readFile);
     expect(loaded && "sourceMetadata" in loaded).toBe(false);
   });
 });
@@ -290,7 +322,7 @@ describe("source metadata persistence (source:* envelope subset)", () => {
 describe("watch state persistence (resume scaffolding)", () => {
   it("round-trips watch.json via injected writeFile/readFile", async () => {
     const { readFile, writeFile, mkdir } = memoryStore();
-    const sliceDir = "/tmp/slice";
+    const sliceDir = "/virtual/slice";
     const initial = sampleTalk();
     await writeWatchState(sliceDir, initial, writeFile, mkdir);
     const loaded = await readWatchState(sliceDir, readFile);
@@ -306,7 +338,7 @@ describe("watch state persistence (resume scaffolding)", () => {
     const readFile = vi.fn(async () => {
       throw new Error("ENOENT");
     });
-    const loaded = await readWatchState("/tmp/missing", readFile);
+    const loaded = await readWatchState("/virtual/missing", readFile);
     expect(loaded).toBeNull();
   });
 
@@ -318,9 +350,9 @@ describe("watch state persistence (resume scaffolding)", () => {
     state = markPhaseComplete(state, "transcript");
     state = markPhaseComplete(state, "watching", { selectedCount: 42 });
 
-    const prompt = await writeContinuationPrompt("/tmp/slice", state, writeFile, mkdir);
+    const prompt = await writeContinuationPrompt("/virtual/slice", state, writeFile, mkdir);
     expect(prompt).toContain("vision");
-    expect(store.has(continuationPromptPath("/tmp/slice"))).toBe(true);
+    expect(store.has(continuationPromptPath("/virtual/slice"))).toBe(true);
   });
 });
 
@@ -349,7 +381,7 @@ describe("watch state temp-path tokenization", () => {
       captured = data;
     });
     await writeWatchState(
-      "/tmp/slice",
+      "/virtual/slice",
       state,
       writeFile,
       vi.fn(async () => {}),
@@ -407,7 +439,7 @@ describe("mark-phase CLI (idempotent)", () => {
       throw new Error("ENOENT");
     });
     const writeFile = vi.fn();
-    const code = await runMarkPhase("/tmp/missing", "research", { readFile, writeFile });
+    const code = await runMarkPhase("/virtual/missing", "research", { readFile, writeFile });
     expect(code).toBe(1);
     expect(writeFile).not.toHaveBeenCalled();
   });
@@ -433,7 +465,7 @@ describe("companion phase (optional side-marker)", () => {
 });
 
 describe("closing the slice (close, and mark-phase synthesis)", () => {
-  const sliceDir = "/tmp/slice";
+  const sliceDir = "/virtual/slice";
 
   /** @param {{ synthesisMarked?: boolean }} [options] */
   function closingStore({ synthesisMarked = false } = {}) {

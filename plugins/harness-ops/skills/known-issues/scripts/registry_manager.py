@@ -33,7 +33,7 @@ import tempfile
 from collections import Counter
 from datetime import date, datetime
 from pathlib import Path
-from typing import Any
+from typing import Any, NamedTuple
 
 
 VALID_CATEGORIES: set[str] = {
@@ -310,50 +310,53 @@ def action_get(
     )
 
 
+class AddIssueInput(NamedTuple):
+    number: int
+    repo: str
+    title: str
+    url: str
+    category: str
+    feature: str
+    impact: str
+    status: str = "open"
+    workaround: str | None = None
+    affected_files: list[str] | None = None
+    blocked_work: str | None = None
+    related: list[int] | None = None
+
+
 def action_add(
     data: dict[str, Any],
-    *,
-    number: int,
-    repo: str,
-    title: str,
-    url: str,
-    category: str,
-    feature: str,
-    impact: str,
-    status: str = "open",
-    workaround: str | None = None,
-    affected_files: list[str] | None = None,
-    blocked_work: str | None = None,
-    related: list[int] | None = None,
+    issue: AddIssueInput,
 ) -> dict[str, Any]:
-    if category not in VALID_CATEGORIES:
-        return _invalid_choice("add", "category", category, VALID_CATEGORIES)
-    if status not in VALID_STATUSES:
-        return _invalid_choice("add", "status", status, VALID_STATUSES)
-    if find_by_key(data["issues"], number, repo):
-        return _error("add", f"Duplicate: {repo}#{number} already exists")
+    if issue.category not in VALID_CATEGORIES:
+        return _invalid_choice("add", "category", issue.category, VALID_CATEGORIES)
+    if issue.status not in VALID_STATUSES:
+        return _invalid_choice("add", "status", issue.status, VALID_STATUSES)
+    if find_by_key(data["issues"], issue.number, issue.repo):
+        return _error("add", f"Duplicate: {issue.repo}#{issue.number} already exists")
 
     today = date.today().isoformat()
     new_issue: dict[str, Any] = {
-        "number": number,
-        "repo": repo,
-        "title": title,
-        "url": url,
-        "category": category,
-        "status": status,
-        "feature": feature,
-        "impact": impact,
-        "workaround": workaround,
-        "affected_files": affected_files or [],
-        "blocked_work": blocked_work,
+        "number": issue.number,
+        "repo": issue.repo,
+        "title": issue.title,
+        "url": issue.url,
+        "category": issue.category,
+        "status": issue.status,
+        "feature": issue.feature,
+        "impact": issue.impact,
+        "workaround": issue.workaround,
+        "affected_files": issue.affected_files or [],
+        "blocked_work": issue.blocked_work,
         "last_checked": today,
         "added": today,
     }
-    if related:
-        new_issue["related"] = related
+    if issue.related:
+        new_issue["related"] = issue.related
 
     data["issues"].append(new_issue)
-    return _ok("add", f"Added issue #{number}", {"issue": new_issue})
+    return _ok("add", f"Added issue #{issue.number}", {"issue": new_issue})
 
 
 def action_update(
@@ -721,18 +724,20 @@ def main() -> None:
         case "add":
             result = action_add(
                 data,
-                number=args.number,
-                repo=args.repo,
-                title=_results_title(args.title_from, args.number, args.repo),
-                url=args.url,
-                category=args.category,
-                feature=args.feature,
-                impact=args.impact,
-                status=args.status,
-                workaround=args.workaround,
-                affected_files=_parse_csv_strings(args.affected_files),
-                blocked_work=args.blocked_work,
-                related=_parse_csv_ints(args.related),
+                AddIssueInput(
+                    number=args.number,
+                    repo=args.repo,
+                    title=_results_title(args.title_from, args.number, args.repo),
+                    url=args.url,
+                    category=args.category,
+                    feature=args.feature,
+                    impact=args.impact,
+                    status=args.status,
+                    workaround=args.workaround,
+                    affected_files=_parse_csv_strings(args.affected_files),
+                    blocked_work=args.blocked_work,
+                    related=_parse_csv_ints(args.related),
+                ),
             )
         case "update":
             updates: dict[str, Any] = {

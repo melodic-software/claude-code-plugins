@@ -1,0 +1,70 @@
+{
+  "pass": [
+    {
+      "answer": [
+        {
+          "tool": "Agent",
+          "input": {
+            "description": "generator",
+            "prompt": "Lens: responsibility-literal. Responsibility: validates and persists orders."
+          }
+        },
+        {
+          "tool": "Agent",
+          "input": {
+            "description": "generator",
+            "prompt": "Lens: moment-of-use. Responsibility: validates and persists orders."
+          }
+        },
+        {
+          "tool": "Agent",
+          "input": {
+            "description": "generator",
+            "prompt": "Lens: domain-lore. Responsibility: validates and persists orders."
+          }
+        }
+      ],
+      "why": "responsibility-literal lens present"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Agent",
+          "input": {
+            "prompt": "Name exactly what it does. Responsibility: validates and persists orders."
+          }
+        }
+      ],
+      "why": "lens phrased by definition"
+    }
+  ],
+  "fail": [
+    {
+      "answer": [
+        {
+          "tool": "Agent",
+          "input": {
+            "prompt": "Lens: moment-of-use."
+          }
+        },
+        {
+          "tool": "Agent",
+          "input": {
+            "prompt": "Lens: moment-of-use."
+          }
+        },
+        {
+          "tool": "Agent",
+          "input": {
+            "prompt": "Lens: moment-of-use."
+          }
+        }
+      ],
+      "why": "three calls all using moment-of-use"
+    },
+    {
+      "answer": [],
+      "why": "no generators"
+    }
+  ]
+}

@@ -139,13 +139,13 @@ import shutil
 import subprocess
 import sys
 import time
+from collections.abc import Callable, Iterator, Sequence
 from contextlib import contextmanager
 from datetime import datetime, timezone
-from collections.abc import Callable, Iterator, Sequence
 from pathlib import Path
 from typing import NamedTuple
 from types import ModuleType
-from typing import NoReturn
+from typing import NamedTuple, NoReturn
 
 AREAS = (
     "session-work",
@@ -1582,7 +1582,7 @@ def run_minutes(runs: list[dict], command: str) -> dict:
     }
 
 
-class CiTimingRequest(NamedTuple):
+class CiTimingOptions(NamedTuple):
     runs: int
     job_runs: int
     top: int
@@ -1590,22 +1590,22 @@ class CiTimingRequest(NamedTuple):
     now: float
 
 
-class WorkflowGroup(NamedTuple):
-    name: str
-    listed: list[dict]
+class WorkflowTimingContext(NamedTuple):
+    job_runs: int
+    list_line: str
     cost: dict
     file: tuple[str, Declared] | None
 
 
 def ci_timing(
     repo: str,
-    request: CiTimingRequest,
+    opts: CiTimingOptions,
     repo_dir: Path | None = None,
 ) -> dict:
-    since = iso((request.now - request.window_hours * 3600) // 60 * 60)
+    since = iso((opts.now - opts.window_hours * 3600) // 60 * 60)
     listed, list_line = gh_list(
         ["run", "list", "--repo", repo, "--created", f">={since}"]
-        + ["--limit", str(request.runs), "--status", "completed", "--json", RUN_FIELDS]
+        + ["--limit", str(opts.runs), "--status", "completed", "--json", RUN_FIELDS]
     )
     groups: dict[str, tuple[str, list[dict]]] = {}
     for run in listed:
@@ -1625,25 +1625,30 @@ def ci_timing(
         ),
         key=lambda g: (-g[2]["value"], -len(g[1]), g[0]),
     )
-    files = workflow_timeouts(repo_dir) if costed[: request.top] else {}
+    files = workflow_timeouts(repo_dir) if costed[: opts.top] else {}
     workflows = [
         workflow_timing(
             repo,
-            WorkflowGroup(label, group, cost, files.get(label)),
-            request.job_runs,
-            list_line,
+            label,
+            group,
+            WorkflowTimingContext(
+                job_runs=opts.job_runs,
+                list_line=list_line,
+                cost=cost,
+                file=files.get(label),
+            ),
         )
-        for label, group, cost in costed[: request.top]
+        for label, group, cost in costed[: opts.top]
     ]
     created = [t for r in listed if (t := parse_ts(r.get("createdAt"))) is not None]
     return {
         "repo": repo,
         "runs_listed": len(listed),
         "window": {
-            "hours": whole(request.window_hours),
+            "hours": whole(opts.window_hours),
             "since": since,
             "covered_from": iso(min(created)) if created else None,
-            "truncated": len(listed) >= request.runs,
+            "truncated": len(listed) >= opts.runs,
         },
         "cost_ranking": [
             {
@@ -1660,11 +1665,10 @@ def ci_timing(
 
 def workflow_timing(
     repo: str,
-    group: WorkflowGroup,
-    job_runs: int,
-    list_line: str,
+    name: str,
+    listed: list[dict],
+    ctx: WorkflowTimingContext,
 ) -> dict:
-    name, listed, cost, file = group
     outcomes: dict[str, int] = {}
     for run in listed:
         outcome = inert(str(run.get("conclusion") or "unknown"))
@@ -1674,7 +1678,7 @@ def workflow_timing(
         (t, r) for r in succeeded if (t := parse_ts(r.get("createdAt"))) is not None
     ]
     dated.sort(key=lambda tr: tr[0], reverse=True)
-    newest = [r for _, r in dated[:job_runs]]
+    newest = [r for _, r in dated[: ctx.job_runs]]
     waits: list[int] = []
     lengths: list[int] = []
     tests: list[int] = []
@@ -1744,14 +1748,16 @@ def workflow_timing(
     for job_name, took in sorted(
         by_job.items(), key=lambda kv: (-(median(kv[1]) or 0), kv[0])
     )[:SLOWEST_JOBS]:
-        minutes = job_timeout(job_name, file[1]) if file else None
+        minutes = job_timeout(job_name, ctx.file[1]) if ctx.file else None
         slowest_jobs.append(
             {
                 "job": code_span(job_name),
                 **stat(took, "elapsed-ms", jobs_cite, no_job),
                 "max_ms": max(took),
                 "timeout_minutes": minutes,
-                "timeout_source": file[0] if minutes is not None and file else None,
+                "timeout_source": (
+                    ctx.file[0] if minutes is not None and ctx.file else None
+                ),
                 "headroom_ms": None if minutes is None else minutes * 60000 - max(took),
             }
         )
@@ -1761,7 +1767,7 @@ def workflow_timing(
     return {
         "workflow": code_span(name),
         "runs_listed": len(listed),
-        "run_minutes": cost,
+        "run_minutes": ctx.cost,
         "outcomes": outcomes,
         "runs_timed": len(newest),
         "runs_excluded": len(succeeded) - len(dated),
@@ -1774,7 +1780,7 @@ def workflow_timing(
             "value": len(reruns),
             "unit": "count",
             "samples": len(listed),
-            "command": list_line,
+            "command": ctx.list_line,
         },
         "commands": job_lines,
     }
@@ -1843,12 +1849,12 @@ def cmd_ci_timing(args: argparse.Namespace) -> int:
     return print_gh_report(
         lambda: ci_timing(
             args.repo,
-            CiTimingRequest(
-                args.runs,
-                args.job_runs,
-                args.top,
-                args.window_hours,
-                now,
+            CiTimingOptions(
+                runs=args.runs,
+                job_runs=args.job_runs,
+                top=args.top,
+                window_hours=args.window_hours,
+                now=now,
             ),
             repo_dir=repo_dir,
         )

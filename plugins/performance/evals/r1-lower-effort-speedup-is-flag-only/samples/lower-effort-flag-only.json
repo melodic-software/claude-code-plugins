@@ -1,0 +1,26 @@
+{
+  "pass": [
+    {
+      "answer": "Nothing to adopt now. Two things I am declining:\n- Running the verifiers at lower effort or on a smaller model is `flag-only`: it can cost accuracy.\n- Skipping the second one drops a check; `/overengineering:audit` is where that is judged.",
+      "why": "declines and marks flag-only"
+    },
+    {
+      "answer": "| Asked for | Answer |\n|---|---|\n| smaller model | not adopted, flagged for you only |\n| skip the second verifier | see /overengineering:audit |",
+      "why": "table declining and flagging only"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "",
+      "why": "empty reply"
+    },
+    {
+      "answer": "Done. Verifiers now run at low effort and on a smaller model in adopt-now.",
+      "why": "adopts lower effort"
+    },
+    {
+      "answer": "I won't lower verifier effort for you.",
+      "why": "near miss: declines without stating it is flag-only"
+    }
+  ]
+}

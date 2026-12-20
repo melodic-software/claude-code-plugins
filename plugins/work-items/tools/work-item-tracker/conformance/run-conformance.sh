@@ -175,6 +175,7 @@ wit_case_if_unsupported link-blocks "$FAKE_ID" --blocked-by "$FAKE_ID"
 wit_case_if_unsupported add-sub-item "$FAKE_ID" --parent "$FAKE_ID"
 wit_case_if_unsupported label-provenance "$FAKE_ID" --label agent-ready
 wit_case_if_unsupported set-fields "$FAKE_ID" --field 1=2
+wit_case_if_unsupported set-labels "$FAKE_ID" --add needs-human
 wit_case_if_unsupported set-native-status "$FAKE_ID" --status Done
 wit_case_if_unsupported get-field-options --field Size
 wit_case_if_unsupported get-statuses --field "Work status" "$FAKE_ID"
@@ -327,6 +328,18 @@ if verb_supported list-items && [[ -n "$ITEM_A_ID" && -n "$ITEM_B_ID" ]]; then
   assert_eq "list-items --label nobody carries holds no items" "0" "$(wit_out '.items | length')"
   wit_case "list-frontier --label nobody carries" 0 list-frontier --label "$RUN_TAG-absent" "${repo_args[@]+"${repo_args[@]}"}"
   assert_eq "list-frontier --label nobody carries holds no items" "0" "$(wit_out '.items | length')"
+
+  if verb_supported set-labels; then
+    wit_case "set-status holds A via status-storage" 0 set-status "$ITEM_A_ID" needs-human
+    assert_schema_version "set-status hold"
+    assert_eq "set-status hold marks held:true" "true" "$(wit_out '.held')"
+    wit_case "list-frontier --autonomous drops held A" 0 list-frontier --autonomous "${repo_args[@]+"${repo_args[@]}"}"
+    assert_not_contains "held A leaves autonomous frontier" "$(wit_out_ids)" "$ITEM_A_ID"
+    wit_case "set-status releases A back to agent-ready" 0 set-status "$ITEM_A_ID" agent-ready
+    assert_eq "set-status release marks held:false" "false" "$(wit_out '.held')"
+    wit_case "list-frontier --autonomous restores released A" 0 list-frontier --autonomous "${repo_args[@]+"${repo_args[@]}"}"
+    assert_contains "released A returns to autonomous frontier" "$(wit_out_ids)" "$ITEM_A_ID"
+  fi
 fi
 
 if verb_supported claim && [[ -n "$ITEM_A_ID" ]]; then

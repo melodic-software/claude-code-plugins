@@ -46,14 +46,16 @@ def run(args: argparse.Namespace) -> dict:
         if args.action == "acquire":
             return leases.acquire(
                 path,
-                args.scope,
-                args.token,
-                args.run_id,
-                ttl_seconds,
-                repos=repos,
-                steal_stale=args.steal_stale,
-                stale_after_seconds=args.stale_after_seconds,
-                heartbeat_interval_seconds=args.heartbeat_interval_seconds,
+                leases.LeaseRequest(
+                    scope=args.scope,
+                    token=args.token,
+                    run_id=args.run_id,
+                    ttl_seconds=ttl_seconds,
+                    repos=repos,
+                    steal_stale=args.steal_stale,
+                    stale_after_seconds=args.stale_after_seconds,
+                    heartbeat_interval_seconds=args.heartbeat_interval_seconds,
+                ),
             )
         if args.action == "heartbeat":
             return leases.heartbeat(path, args.token, args.run_id, ttl_seconds)

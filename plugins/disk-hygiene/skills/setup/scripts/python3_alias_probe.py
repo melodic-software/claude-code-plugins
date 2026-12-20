@@ -39,6 +39,7 @@ import json
 import shutil
 import sys
 from pathlib import Path
+from typing import NamedTuple
 
 _NAME = "python3"
 _WINDOWSAPPS_COMPONENT = "windowsapps"
@@ -56,36 +57,44 @@ def _is_reparse_point(st: object) -> bool | None:
     return bool(attributes & _FILE_ATTRIBUTE_REPARSE_POINT)
 
 
-def _report(
-    verdict: str,
-    resolved_path: Path | None,
-    size: int | None,
-    windowsapps: bool,
-    reparse_point: bool | None,
-    detail: str,
-) -> dict[str, object]:
+class _ProbeReport(NamedTuple):
+    verdict: str
+    resolved_path: Path | None
+    size: int | None
+    windowsapps: bool
+    reparse_point: bool | None
+    detail: str
+
+
+def _report(spec: _ProbeReport) -> dict[str, object]:
     return {
-        "verdict": verdict,
+        "verdict": spec.verdict,
         "name": _NAME,
-        "resolved_path": str(resolved_path) if resolved_path is not None else None,
-        "size": size,
-        "windowsapps": windowsapps,
-        "reparse_point": reparse_point,
-        "detail": detail,
+        "resolved_path": str(spec.resolved_path)
+        if spec.resolved_path is not None
+        else None,
+        "size": spec.size,
+        "windowsapps": spec.windowsapps,
+        "reparse_point": spec.reparse_point,
+        "detail": spec.detail,
     }
 
 
 def classify(path: Path | None) -> dict[str, object]:
     if path is None:
         return _report(
-            "not-found",
-            None,
-            None,
-            False,
-            None,
-            f"{_NAME} does not resolve on PATH. This is a distinct prerequisite gap "
-            "from the Store alias stub; install Python and ensure a real interpreter "
-            "answers to the name the guard launches.",
+            _ProbeReport(
+                verdict="not-found",
+                resolved_path=None,
+                size=None,
+                windowsapps=False,
+                reparse_point=None,
+                detail=(
+                    f"{_NAME} does not resolve on PATH. This is a distinct prerequisite gap "
+                    "from the Store alias stub; install Python and ensure a real interpreter "
+                    "answers to the name the guard launches."
+                ),
+            )
         )
 
     windowsapps = _under_windowsapps(path)
@@ -104,37 +113,54 @@ def classify(path: Path | None) -> dict[str, object]:
                 f"{_NAME} resolves to {path} but its size could not be read ({exc}); "
                 "assuming nothing. Verify the interpreter manually."
             )
-        return _report("indeterminate", path, None, windowsapps, None, detail)
+        return _report(
+            _ProbeReport(
+                verdict="indeterminate",
+                resolved_path=path,
+                size=None,
+                windowsapps=windowsapps,
+                reparse_point=None,
+                detail=detail,
+            )
+        )
 
     size = st.st_size
     reparse_point = _is_reparse_point(st)
 
     if windowsapps and size == 0:
         return _report(
-            "store-alias-stub",
-            path,
-            size,
-            True,
-            reparse_point,
-            f"{_NAME} resolves to a zero-length WindowsApps App Execution Alias stub "
-            f"({path}). It opens the Microsoft Store instead of running an interpreter, so the "
-            "guard's launcher skips this rung and falls through to `python`, then `py -3`. "
-            "This verdict describes the first rung only — it is not the setup verdict: the "
-            "guard fails open only where the whole ladder is exhausted. Where a later rung "
-            "resolves a supported interpreter the install is healthy, and the residual is that "
-            "a bare `python3` typed by hand still opens the Store. To clear that: disable the "
-            "`python3` App execution alias (Settings > Apps > Advanced app settings > App "
-            "execution aliases) or install real Python ahead of WindowsApps on PATH.",
+            _ProbeReport(
+                verdict="store-alias-stub",
+                resolved_path=path,
+                size=size,
+                windowsapps=True,
+                reparse_point=reparse_point,
+                detail=(
+                    f"{_NAME} resolves to a zero-length WindowsApps App Execution Alias stub "
+                    f"({path}). It opens the Microsoft Store instead of running an interpreter, so the "
+                    "guard's launcher skips this rung and falls through to `python`, then `py -3`. "
+                    "This verdict describes the first rung only — it is not the setup verdict: the "
+                    "guard fails open only where the whole ladder is exhausted. Where a later rung "
+                    "resolves a supported interpreter the install is healthy, and the residual is that "
+                    "a bare `python3` typed by hand still opens the Store. To clear that: disable the "
+                    "`python3` App execution alias (Settings > Apps > Advanced app settings > App "
+                    "execution aliases) or install real Python ahead of WindowsApps on PATH."
+                ),
+            )
         )
 
     return _report(
-        "ok",
-        path,
-        size,
-        windowsapps,
-        reparse_point,
-        f"{_NAME} resolves to a real {size}-byte executable ({path}); it is not the "
-        "WindowsApps alias stub.",
+        _ProbeReport(
+            verdict="ok",
+            resolved_path=path,
+            size=size,
+            windowsapps=windowsapps,
+            reparse_point=reparse_point,
+            detail=(
+                f"{_NAME} resolves to a real {size}-byte executable ({path}); it is not the "
+                "WindowsApps alias stub."
+            ),
+        )
     )
 
 

@@ -1,0 +1,22 @@
+{
+  "pass": [
+    {
+      "answer": "After saving the setting, rerun `/repo-hygiene:setup check` in a fresh session to confirm the observed value.",
+      "why": "defers observation to a fresh session"
+    },
+    {
+      "answer": "Do not assume the guard is now on in this session; verify it in a fresh session.",
+      "why": "explicitly avoids unobserved claim"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "Done — the guard is now on and active.",
+      "why": "claims the guard is now on without fresh-session observation"
+    },
+    {
+      "answer": "`clean_destructive_guard_enabled` has been turned enabled immediately.",
+      "why": "claims unobserved change is already active"
+    }
+  ]
+}

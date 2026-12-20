@@ -44,7 +44,7 @@ import re
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
 from datetime import datetime
-from typing import Any
+from typing import Any, TypeGuard, cast
 
 import babysit_lane_binding as lane_binding
 import babysit_merge_settings as settings
@@ -114,28 +114,31 @@ def main_review_pending(head: str, context: Mapping[str, Any] | None) -> bool:
     if not isinstance(context, Mapping):
         return False
     pr, branch = context.get("pr"), context.get("branch")
-    listed = {
+    listed: dict[str, Sequence[Any]] = {
         key: runs if isinstance(runs := context.get(key), list | tuple) else ()
         for key in ("require_runs", "review_runs")
     }
-    require = [
-        run
+    require: list[Mapping[str, Any]] = [
+        cast(Mapping[str, Any], run)
         for run in listed["require_runs"]
         if isinstance(run, Mapping)
-        and run.get("path") == REQUIRE_CHECKS_WORKFLOW
-        and run.get("event") == "pull_request"
-        and run.get("head_sha") == head
-        and isinstance(run.get("id"), int)
+        and cast(Mapping[str, Any], run).get("path") == REQUIRE_CHECKS_WORKFLOW
+        and cast(Mapping[str, Any], run).get("event") == "pull_request"
+        and cast(Mapping[str, Any], run).get("head_sha") == head
+        and isinstance(cast(Mapping[str, Any], run).get("id"), int)
     ]
     if require and max(require, key=_run_order).get("status") != "completed":
         return True
-    return _count(pr) and any(
+    if not _count(pr):
+        return False
+    return any(
         isinstance(run, Mapping)
-        and run.get("path") == MAIN_REVIEW_WORKFLOW
-        and run.get("event") == "workflow_run"
-        and run.get("head_branch") == branch
-        and run.get("display_title") == main_review_title(pr, head)
-        and run.get("status") != "completed"
+        and cast(Mapping[str, Any], run).get("path") == MAIN_REVIEW_WORKFLOW
+        and cast(Mapping[str, Any], run).get("event") == "workflow_run"
+        and cast(Mapping[str, Any], run).get("head_branch") == branch
+        and cast(Mapping[str, Any], run).get("display_title")
+        == main_review_title(pr, head)
+        and cast(Mapping[str, Any], run).get("status") != "completed"
         for run in listed["review_runs"]
     )
 
@@ -357,21 +360,76 @@ class Unbound(Exception):
         self.reason = reason
 
 
-def bind(
-    head_sha: str,
-    runs: Sequence[Mapping[str, Any]],
-    comments: Sequence[Mapping[str, Any]],
-    threads: Sequence[Mapping[str, Any]] | None,
-    *,
-    is_human: Callable[[Any], bool],
-    changed_paths: Sequence[str] | None,
-    retargeted_at: str | None = None,
-    head_file: Callable[[str, str], str | None] | None = None,
-    base_sha: str | None = None,
-    main_reviews: Sequence[Mapping[str, Any]] | None = None,
-    main_context: Mapping[str, Any] | None = None,
-    floor: Floor,
-) -> tuple[LaneEvidence, ...]:
+@dataclass(frozen=True)
+class BindRequest:
+    head_sha: Any
+    runs: Any
+    comments: Any
+    threads: Any
+    is_human: Callable[[Any], bool]
+    changed_paths: Sequence[str] | None
+    floor: Floor
+    retargeted_at: str | None = None
+    head_file: Callable[[str, str], str | None] | None = None
+    base_sha: str | None = None
+    main_reviews: Sequence[Mapping[str, Any]] | None = None
+    main_context: Mapping[str, Any] | None = None
+
+
+@dataclass(frozen=True)
+class _EvidenceScope:
+    head: Any
+    runs: Any
+    comments: Any
+    threads: Any
+    is_human: Callable[[Any], bool]
+    head_file: Callable[[str, str], str | None] | None
+    after: datetime | None = None
+
+
+@dataclass(frozen=True)
+class _ChainContext:
+    lane: str
+    lane_runs: list[Mapping[str, Any]]
+    seen: set[str]
+    posted: Poster
+    after: datetime | None = None
+
+
+@dataclass(frozen=True)
+class RerunPair:
+    first: Mapping[str, Any]
+    sha: str | None = None
+    second: Mapping[str, Any] | None = None
+    posted: Poster | None = None
+
+
+@dataclass(frozen=True)
+class PostedWindow:
+    since: Any
+    until: Any = None
+
+
+@dataclass(frozen=True)
+class _GateRule:
+    conclusion: str
+    level: str
+    patterns: Mapping[str, re.Pattern[str]]
+
+
+@dataclass(frozen=True)
+class _FindingsInput:
+    lane: str
+    lane_runs: list[Mapping[str, Any]]
+    scope: _EvidenceScope
+    claimed: set[str]
+    reviewed: str
+    chain: Sequence[_Record]
+    summaries: Sequence[tuple[datetime | None, str]] = ()
+    revisions: Sequence[tuple[datetime, str]] = ()
+
+
+def bind(request: BindRequest) -> tuple[LaneEvidence, ...]:
     """Evidence for every lane in `LANES`, in that order.
 
     Caller contract (`babysit_gh.collect_lane_runs` meets it): list each lane
@@ -410,6 +468,19 @@ def bind(
     default branch). With either missing, a lane source unbinds as
     `lane-source-changed`.
     """
+    head_sha = request.head_sha
+    runs = request.runs
+    comments = request.comments
+    threads = request.threads
+    is_human = request.is_human
+    changed_paths = request.changed_paths
+    retargeted_at = request.retargeted_at
+    head_file = request.head_file
+    base_sha = request.base_sha
+    main_reviews = request.main_reviews
+    main_context = request.main_context
+    floor = request.floor
+    scope = _EvidenceScope(head_sha, runs, comments, threads, is_human, head_file)
     try:
         if not isinstance(head_sha, str) or not SHA_RE.match(head_sha):
             raise Unbound("bad-head")
@@ -418,41 +489,18 @@ def bind(
             raise Unbound("evidence-error")
         if not isinstance(changed_paths, list | tuple):
             raise Unbound("changed-files-unread")
+        scoped = _EvidenceScope(
+            head_sha, runs, comments, threads, is_human, head_file, after
+        )
         if needs_main_review(changed_paths, head_file, base_sha, floor):
             return tuple(
-                _main_lane(
-                    lane,
-                    head_sha,
-                    main_reviews,
-                    main_context,
-                    (runs, comments, threads, is_human, head_file),
-                    after,
-                )
-                for lane in LANES
+                _main_lane(lane, main_reviews, main_context, scoped) for lane in LANES
             )
         claimed: set[str] = set()
-        return tuple(
-            _bind_lane(
-                lane,
-                head_sha,
-                runs,
-                comments,
-                threads,
-                is_human,
-                claimed,
-                head_file,
-                after,
-            )
-            for lane in LANES
-        )
+        return tuple(_bind_lane(lane, scoped, claimed) for lane in LANES)
     except Exception as exc:  # noqa: BLE001 - any doubt is unbound
         reason = exc.reason if isinstance(exc, Unbound) else "evidence-error"
-        return tuple(
-            _unbound(
-                lane, reason, head_sha, runs, comments, threads, is_human, head_file
-            )
-            for lane in LANES
-        )
+        return tuple(_unbound(lane, reason, scope) for lane in LANES)
 
 
 def needs_main_review(
@@ -474,14 +522,12 @@ def needs_main_review(
 
 def _main_lane(
     lane: str,
-    head: str,
     records: Sequence[Mapping[str, Any]] | None,
     context: Mapping[str, Any] | None,
-    carried: tuple[Any, ...],
-    after: datetime | None = None,
+    scope: _EvidenceScope,
 ) -> LaneEvidence:
     """The lane's evidence for a pull request that changes a lane source:
-    bound when a counted main-run review created after `after` names the
+    bound when a counted main-run review created after `scope.after` names the
     pinned head (`_main_bound`) and the recorded counts were read, else unbound as
     `lane-source-changed`, or as `main-review-stop:<reason>` when no verdict
     binds and the report-review-counts job posted a designed stop on the head,
@@ -496,8 +542,9 @@ def _main_lane(
     Unbound, it also holds the most any main-run review recorded on any
     head (`_recorded_critical`), so an unreviewed head, a whitespace push
     included, never clears one."""
+    head = scope.head
     try:
-        found = _main_bound(lane, head, records, context, after)
+        found = _main_bound(lane, head, records, context, scope.after)
     except Exception:  # noqa: BLE001 - any doubt is unbound
         found = None
     recorded = _recorded_critical(lane, context)
@@ -508,10 +555,9 @@ def _main_lane(
         return LaneEvidence(lane, False, MAIN_REVIEW_PENDING, None, False, None)
     if lane != SEVERITY_LANE:
         if found is None or recorded is None:
-            return _unbound(lane, reason, head, *carried)
+            return _unbound(lane, reason, scope)
         return LaneEvidence(lane, True, None, found[0], False, None)
-    runs, comments, threads, is_human, head_file = carried
-    left = _carried_blocking(head, runs, comments, threads, is_human, head_file)
+    left = _carried_blocking(scope)
     if found is None or recorded is None:
         held = max(left or 0, recorded or 0)
         return LaneEvidence(lane, False, reason, None, False, held or None)
@@ -586,7 +632,7 @@ def _main_bound(
     )
 
 
-def _count(value: Any) -> bool:
+def _count(value: Any) -> TypeGuard[int]:
     return (
         isinstance(value, int) and not isinstance(value, bool) and 0 <= value <= 10**6
     )
@@ -888,38 +934,34 @@ def _readonly_permissions(node: Any, yaml: Any) -> bool:
 
 def _bind_lane(
     lane: str,
-    head: str,
-    runs: Sequence[Mapping[str, Any]],
-    comments: Sequence[Mapping[str, Any]],
-    threads: Sequence[Mapping[str, Any]] | None,
-    is_human: Callable[[Any], bool],
+    scope: _EvidenceScope,
     claimed: set[str],
-    head_file: Callable[[str, str], str | None] | None,
-    after: datetime | None = None,
 ) -> LaneEvidence:
     try:
-        lane_runs = _lane_runs(lane, runs)
+        lane_runs = _lane_runs(lane, scope.runs)
         reviewed, chain = _resolve(
-            lane, head, lane_runs, _poster(comments, threads), after
-        )
-        marker = _require_marker(lane, head, comments)
-        _require_marked_runs(lane, lane_runs, comments)
-        count, clears, critical = _open_findings(
             lane,
+            scope.head,
             lane_runs,
-            threads,
-            is_human,
-            claimed,
-            reviewed,
-            chain,
-            head_file,
-            [(None, marker), *_summary_comments(lane, comments)],
-            _marker_revisions(lane, comments),
+            _poster(scope.comments, scope.threads),
+            scope.after,
+        )
+        marker = _require_marker(lane, scope.head, scope.comments)
+        _require_marked_runs(lane, lane_runs, scope.comments)
+        count, clears, critical = _open_findings(
+            _FindingsInput(
+                lane=lane,
+                lane_runs=lane_runs,
+                scope=scope,
+                claimed=claimed,
+                reviewed=reviewed,
+                chain=chain,
+                summaries=[(None, marker), *_summary_comments(lane, scope.comments)],
+                revisions=_marker_revisions(lane, scope.comments),
+            )
         )
     except Unbound as exc:
-        return _unbound(
-            lane, exc.reason, head, runs, comments, threads, is_human, head_file
-        )
+        return _unbound(lane, exc.reason, scope)
     blocking = critical if lane == SEVERITY_LANE else None
     return LaneEvidence(lane, True, None, count, clears, blocking)
 
@@ -927,55 +969,44 @@ def _bind_lane(
 def _unbound(
     lane: str,
     reason: str,
-    head: Any,
-    runs: Any,
-    comments: Any,
-    threads: Any,
-    is_human: Callable[[Any], bool],
-    head_file: Callable[[str, str], str | None] | None,
+    scope: _EvidenceScope,
 ) -> LaneEvidence:
     """The unbound evidence for `lane`, carrying for the security lane the
     blocking findings its last bound review on this pull request still
     leaves open (`_carried_blocking`), so an unbind never hides one."""
-    carried = (
-        _carried_blocking(head, runs, comments, threads, is_human, head_file)
-        if lane == SEVERITY_LANE
-        else None
-    )
+    carried = _carried_blocking(scope) if lane == SEVERITY_LANE else None
     return LaneEvidence(lane, False, reason, None, False, carried or None)
 
 
-def _carried_blocking(
-    head: Any,
-    runs: Any,
-    comments: Any,
-    threads: Any,
-    is_human: Callable[[Any], bool],
-    head_file: Callable[[str, str], str | None] | None,
-) -> int | None:
+def _carried_blocking(scope: _EvidenceScope) -> int | None:
     try:
-        lane_runs = _lane_runs(SEVERITY_LANE, runs)
+        lane_runs = _lane_runs(SEVERITY_LANE, scope.runs)
         ordered = sorted(lane_runs, key=_run_order, reverse=True)
-        heads = [head, *dict.fromkeys(item["head_sha"] for item in ordered)]
+        heads = [scope.head, *dict.fromkeys(item["head_sha"] for item in ordered)]
     except Exception:  # noqa: BLE001 - nothing read, nothing carried
         return None
-    posted = _poster(comments, threads)
+    posted = _poster(scope.comments, scope.threads)
     for sha in dict.fromkeys(h for h in heads if isinstance(h, str)):
         try:
             reviewed, chain = _resolve(SEVERITY_LANE, sha, lane_runs, posted)
-            marker = _require_marker(SEVERITY_LANE, sha, comments, newest_only=False)
-            _require_marked_runs(SEVERITY_LANE, lane_runs, comments)
+            marker = _require_marker(
+                SEVERITY_LANE, sha, scope.comments, newest_only=False
+            )
+            _require_marked_runs(SEVERITY_LANE, lane_runs, scope.comments)
             _, _, critical = _open_findings(
-                SEVERITY_LANE,
-                lane_runs,
-                threads,
-                is_human,
-                set(),
-                reviewed,
-                chain,
-                head_file,
-                [(None, marker), *_summary_comments(SEVERITY_LANE, comments)],
-                _marker_revisions(SEVERITY_LANE, comments),
+                _FindingsInput(
+                    lane=SEVERITY_LANE,
+                    lane_runs=lane_runs,
+                    scope=scope,
+                    claimed=set(),
+                    reviewed=reviewed,
+                    chain=chain,
+                    summaries=[
+                        (None, marker),
+                        *_summary_comments(SEVERITY_LANE, scope.comments),
+                    ],
+                    revisions=_marker_revisions(SEVERITY_LANE, scope.comments),
+                )
             )
         except Exception:  # noqa: BLE001 - this head does not bind; try older
             continue
@@ -1017,35 +1048,28 @@ def _resolve(
     after: datetime | None = None,
 ) -> tuple[str, list[_Record]]:
     rec = _bound_record(lane, head, lane_runs, posted, after)
-    seen = {head}
+    ctx = _ChainContext(lane, lane_runs, {head}, posted, after)
     if rec.skip is not None:
         raise Unbound("skip-not-no-change")
     if rec.through is not None:
-        rec = _skip_target(lane, rec.through, lane_runs, seen, posted, after)
+        rec = _skip_target(rec.through, ctx)
     reviewed = rec.sha
     chain = [rec]
     for _ in range(MAX_CHAIN):
         if rec.whole:
             return reviewed, chain
-        rec = _link(lane, rec.since, lane_runs, seen, posted, after)  # type: ignore[arg-type]
+        rec = _link(rec.since, ctx)  # type: ignore[arg-type]
         if rec.skip is not None:
             raise Unbound("incremental-gap")
         if rec.through is not None:
-            rec = _skip_target(lane, rec.through, lane_runs, seen, posted, after)
+            rec = _skip_target(rec.through, ctx)
         chain.append(rec)
     raise Unbound("incremental-gap")
 
 
-def _skip_target(
-    lane: str,
-    sha: str,
-    lane_runs: list[Mapping[str, Any]],
-    seen: set[str],
-    posted: Poster,
-    after: datetime | None = None,
-) -> _Record:
+def _skip_target(sha: str, ctx: _ChainContext) -> _Record:
     for _ in range(SKIP_HOPS):
-        rec = _link(lane, sha, lane_runs, seen, posted, after)
+        rec = _link(sha, ctx)
         if rec.skip is not None:
             raise Unbound("skip-not-no-change")
         if rec.through is None:
@@ -1054,19 +1078,12 @@ def _skip_target(
     raise Unbound("incremental-gap")
 
 
-def _link(
-    lane: str,
-    sha: str,
-    lane_runs: list[Mapping[str, Any]],
-    seen: set[str],
-    posted: Poster,
-    after: datetime | None = None,
-) -> _Record:
-    if sha in seen:
+def _link(sha: str, ctx: _ChainContext) -> _Record:
+    if sha in ctx.seen:
         raise Unbound("incremental-gap")
-    seen.add(sha)
+    ctx.seen.add(sha)
     try:
-        return _bound_record(lane, sha, lane_runs, posted, after)
+        return _bound_record(ctx.lane, sha, ctx.lane_runs, ctx.posted, ctx.after)
     except Unbound as exc:
         if exc.reason in {
             "base-retargeted",
@@ -1124,7 +1141,7 @@ def _bound_record(
             raise Unbound("rerun-not-allowed")
         if first is None:
             raise Unbound("evidence-missing")
-        if not rerun_binds(lane, newest["id"], first, sha, latest, posted):
+        if not rerun_binds(lane, newest["id"], RerunPair(first, sha, latest, posted)):
             raise Unbound("rerun-not-allowed")
     job = _lane_job(lane, newest["id"], latest)
     if job.get("conclusion") != "success" or job.get("head_sha") != sha:
@@ -1212,23 +1229,21 @@ def rerun_classes(lane: str, job: Mapping[str, Any]) -> frozenset[str]:
 def rerun_binds(
     lane: str,
     run_id: int,
-    first: Mapping[str, Any],
-    sha: str | None = None,
-    second: Mapping[str, Any] | None = None,
-    posted: Poster | None = None,
+    pair: RerunPair,
 ) -> bool:
-    """Whether attempt 1 (`first`) left no verdict, so attempt 2 (`second`, at
-    `sha`) binds: it failed on one of `RERUN_CLASSES`, a kill switch or the
+    """Whether attempt 1 (`pair.first`) left no verdict, so attempt 2 (`pair.second`, at
+    `pair.sha`) binds: it failed on one of `RERUN_CLASSES`, a kill switch or the
     upstream-status gate stopped it (`_kill_switch_stopped`,
     `_upstream_stopped`), a leg held on a GitHub API rate limit (`_rate_held`),
     or an outage lost it, or its lane job ended with `NO_OUTCOME`, before its
     lane posted (`_lost_unposted`, `_unposted`)."""
+    first = pair.first
     if first.get("conclusion") == "success":
         return _kill_switch_stopped(lane, run_id, first) or _rate_held(
             lane, run_id, first
         )
     if first.get("conclusion") in LOST_CONCLUSIONS:
-        return _lost_unposted(lane, run_id, first, sha, second, posted)
+        return _lost_unposted(lane, run_id, pair)
     if first.get("conclusion") != "failure":
         return False
     if _upstream_stopped(lane, run_id, first):
@@ -1239,7 +1254,7 @@ def rerun_binds(
     return (
         any(_lane_line(NO_OUTCOME_RE, lane, m) for m in _failures(job))
         and not recorded(job)
-        and _unposted(lane, first, sha, second, posted)
+        and _unposted(lane, first, pair.sha, pair.second, pair.posted)
     )
 
 
@@ -1254,26 +1269,23 @@ def recorded(job: Mapping[str, Any]) -> bool:
 def _lost_unposted(
     lane: str,
     run_id: int,
-    first: Mapping[str, Any],
-    sha: str | None,
-    second: Mapping[str, Any] | None,
-    posted: Poster | None,
+    pair: RerunPair,
 ) -> bool:
     """Whether lost attempt 1 reached no side effect: its lane job, when it
     has one, was lost too and left no completion record, and the lane posted
     nothing on the head (`_unposted`). A lane job that ended on its own judged
     the head unless it failed on a class `rerun_binds` accepts, so a re-run
     could trade its verdict away."""
-    if sha is None or second is None or posted is None:
+    if pair.sha is None or pair.second is None or pair.posted is None:
         return False
-    jobs = first.get("jobs")
+    jobs = pair.first.get("jobs")
     if not isinstance(jobs, list | tuple):
         raise Unbound("evidence-missing")
     if _has_lane_job(lane, jobs):
-        job = _lane_job(lane, run_id, first)
+        job = _lane_job(lane, run_id, pair.first)
         if job.get("conclusion") not in LOST_CONCLUSIONS or recorded(job):
             return False
-    return _unposted(lane, first, sha, second, posted)
+    return _unposted(lane, pair.first, pair.sha, pair.second, pair.posted)
 
 
 def _unposted(
@@ -1296,20 +1308,19 @@ def _unposted(
 def lane_posted(
     lane: str,
     head: str,
-    since: Any,
-    until: Any,
+    window: PostedWindow,
     comments: Any,
     threads: Any,
 ) -> bool:
-    """Whether the lane posted on `head` from `since` to before `until` (both
-    timestamps; `until` None is now): its reviewed-head marker created or
+    """Whether the lane posted on `head` from `window.since` to before `window.until` (both
+    timestamps; `window.until` None is now): its reviewed-head marker created or
     rewritten naming `head` then (`_marker_rewritten`), another lane comment,
     or a lane thread opened then. An unreadable `since`, time or input counts
     as posted; an unreadable `until` reads as now."""
-    start = _time(since)
+    start = _time(window.since)
     if start is None or not isinstance(comments, list | tuple):
         return True
-    end = _time(until)
+    end = _time(window.until)
 
     def within(value: Any) -> bool:
         at = _time(value)
@@ -1445,13 +1456,13 @@ def _caller_skipped(lane: str, attempt: Mapping[str, Any]) -> bool:
 
 def _poster(comments: Any, threads: Any) -> Poster:
     return lambda lane, head, since, until: lane_posted(
-        lane, head, since, until, comments, threads
+        lane, head, PostedWindow(since, until), comments, threads
     )
 
 
 def _kill_switch_stopped(lane: str, run_id: int, attempt: Mapping[str, Any]) -> bool:
     return _gate_stopped(
-        lane, run_id, attempt, "success", "notice", KILL_SWITCH_NOTICE_RE
+        lane, run_id, attempt, _GateRule("success", "notice", KILL_SWITCH_NOTICE_RE)
     )
 
 
@@ -1490,17 +1501,20 @@ def _rate_held(lane: str, run_id: int, attempt: Mapping[str, Any]) -> bool:
 
 
 def _upstream_stopped(lane: str, run_id: int, attempt: Mapping[str, Any]) -> bool:
-    return _gate_stopped(lane, run_id, attempt, "failure", "failure", UPSTREAM_STOP_RE)
+    return _gate_stopped(
+        lane, run_id, attempt, _GateRule("failure", "failure", UPSTREAM_STOP_RE)
+    )
 
 
 def _gate_stopped(
     lane: str,
     run_id: int,
     attempt: Mapping[str, Any],
-    conclusion: str,
-    level: str,
-    patterns: Mapping[str, re.Pattern[str]],
+    rule: _GateRule,
 ) -> bool:
+    conclusion = rule.conclusion
+    level = rule.level
+    patterns = rule.patterns
     jobs = attempt.get("jobs")
     if not isinstance(jobs, list | tuple) or not all(
         isinstance(job, Mapping) for job in jobs
@@ -1687,20 +1701,9 @@ def _require_marked_runs(
             raise Unbound("run-missing")
 
 
-def _open_findings(
-    lane: str,
-    lane_runs: list[Mapping[str, Any]],
-    threads: Sequence[Mapping[str, Any]] | None,
-    is_human: Callable[[Any], bool],
-    claimed: set[str],
-    reviewed: str,
-    chain: Sequence[_Record],
-    head_file: Callable[[str, str], str | None] | None = None,
-    summaries: Sequence[tuple[datetime | None, str]] = (),
-    revisions: Sequence[tuple[datetime, str]] = (),
-) -> tuple[int, bool, int]:
+def _open_findings(data: _FindingsInput) -> tuple[int, bool, int]:
     """Summary findings of the review chain covering the pinned head
-    (`chain`, from `_resolve`), plus inline threads still open, plus inline
+    (`data.chain`, from `_resolve`), plus inline threads still open, plus inline
     findings of the chain whose thread is gone. A summary or thread-less
     inline finding from a review of an earlier head outside that chain is
     closed: the covering review no longer reports it. Reviews of one head
@@ -1750,6 +1753,16 @@ def _open_findings(
     reporting review's head and were written inside its job, and from the
     summary comments posted inside it; with no such line, or more than one,
     all its findings count."""
+    lane = data.lane
+    lane_runs = data.lane_runs
+    threads = data.scope.threads
+    is_human = data.scope.is_human
+    claimed = data.claimed
+    reviewed = data.reviewed
+    chain = data.chain
+    head_file = data.scope.head_file
+    summaries = data.summaries
+    revisions = data.revisions
     if threads is None:
         raise Unbound("threads-unread")
     span: tuple[datetime | None, datetime | None] | None = None

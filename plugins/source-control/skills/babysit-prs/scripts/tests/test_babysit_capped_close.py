@@ -14,6 +14,7 @@ import pathlib
 import subprocess
 import sys
 import unittest
+from dataclasses import dataclass
 from typing import Any
 from unittest import mock
 
@@ -105,6 +106,15 @@ def event(kind: str, login: str, at: str, label: str = "agent-ready") -> dict[st
     }
 
 
+@dataclass(frozen=True)
+class _RunSpec:
+    attempts: int = 1
+    holds: tuple[str, ...] = ()
+    issue_holds: tuple[str, ...] = ("needs-human",)
+    reason: str = ve.CLOSE_VERIFY
+    admission: str | None = None
+
+
 class World:
     """The REST reads `capped_close` makes and the writes it sends, in order."""
 
@@ -147,12 +157,9 @@ class World:
     def run(
         self,
         reader: StubReader | None = None,
-        attempts: int = 1,
-        holds: tuple[str, ...] = (),
-        issue_holds: tuple[str, ...] = ("needs-human",),
-        reason: str = ve.CLOSE_VERIFY,
-        admission: str | None = None,
+        **kwargs: Any,
     ) -> dict[str, Any]:
+        spec = _RunSpec(**kwargs)
         with (
             mock.patch.object(ve.merge_policy, "pull_request", return_value=self.pr),
             mock.patch.object(ve.postmerge, "_paginated", side_effect=self.paginated),
@@ -162,11 +169,11 @@ class World:
                 reader or StubReader(),
                 PR,
                 HEAD,
-                attempts=attempts,
-                holds=holds,
-                issue_holds=issue_holds,
-                reason=reason,
-                **({"admission": admission} if admission is not None else {}),
+                attempts=spec.attempts,
+                holds=spec.holds,
+                issue_holds=spec.issue_holds,
+                reason=spec.reason,
+                **({"admission": spec.admission} if spec.admission is not None else {}),
             )
 
     def calls(self) -> list[str]:

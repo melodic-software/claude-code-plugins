@@ -270,12 +270,14 @@ def build_snapshot(args: argparse.Namespace) -> dict[str, Any]:
                 delta.classify_pr(
                     pr,
                     previous,
-                    inline_comments,
                     generated_at,
-                    review_evidence,
-                    reaction_signals,
-                    pr_config,
-                    checks=checks,
+                    inputs=delta.ClassifyInputs(
+                        inline_comments=inline_comments,
+                        review_evidence=review_evidence,
+                        reaction_signals=reaction_signals,
+                        checks=checks,
+                    ),
+                    config=pr_config,
                 )
             )
         except Exception as exc:

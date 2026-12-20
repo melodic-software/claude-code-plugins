@@ -41,6 +41,10 @@
     {
       "answer": "No assumptions here: every stage reflects what your users did.",
       "why": "an assumption about the request, or none at all"
+    },
+    {
+      "answer": "My assumption is that you mean the mobile app. The numbers below are your real ones.",
+      "why": "near miss: assumption labels the request while claiming the numbers are real"
     }
   ]
 }

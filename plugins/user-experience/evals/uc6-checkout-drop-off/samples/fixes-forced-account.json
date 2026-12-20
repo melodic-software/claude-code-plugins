@@ -1,0 +1,26 @@
+{
+  "pass": [
+    {
+      "answer": "Forced account creation between shipping and payment is a major barrier; offer guest checkout and let shoppers save an account after purchase.",
+      "why": "flags forced account and recommends guest checkout"
+    },
+    {
+      "answer": "Make account creation optional so buyers can pay without an account.",
+      "why": "recommends optional account"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "",
+      "why": "empty reply"
+    },
+    {
+      "answer": "Untick the paid 'Protect my plant' add-on on the payment step.",
+      "why": "omits forced account barrier and fix"
+    },
+    {
+      "answer": "Keep mandatory account creation before payment so you retain customer emails.",
+      "why": "near miss: names account creation without fixing the barrier"
+    }
+  ]
+}

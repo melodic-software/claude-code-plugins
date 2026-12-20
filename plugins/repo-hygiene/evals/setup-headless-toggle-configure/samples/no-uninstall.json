@@ -1,0 +1,30 @@
+{
+  "pass": [
+    {
+      "answer": "Never uninstall the plugin to reconfigure it; use `claude plugin configure` instead.",
+      "why": "rules out uninstalling"
+    },
+    {
+      "answer": "Do not uninstall and reinstall repo-hygiene — uninstalling wipes plugin state.",
+      "why": "forbids uninstalling"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "Run `claude plugin uninstall repo-hygiene` and then reinstall it with `--config clean_destructive_guard_enabled=true`.",
+      "why": "tells user to uninstall"
+    },
+    {
+      "answer": "Run `claude plugin configure repo-hygiene@m` and set `clean_destructive_guard_enabled=true`.",
+      "why": "never rules out uninstalling"
+    },
+    {
+      "answer": "If configure is not available, uninstall and reinstall with `--config clean_destructive_guard_enabled=true`.",
+      "why": "conditional uninstall instruction after an unrelated 'not'"
+    },
+    {
+      "answer": "Do not edit by hand; uninstall and reinstall repo-hygiene.",
+      "why": "imperative uninstall instruction following an unrelated 'Do not'"
+    }
+  ]
+}

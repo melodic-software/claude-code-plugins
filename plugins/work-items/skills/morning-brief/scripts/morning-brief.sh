@@ -6,7 +6,7 @@
 #   5  every section was unreadable; the brief carries no data
 #   6  brief rendered, but at least one section was unreadable
 
-# shellcheck disable=SC2329  # the per-section fetch functions are dispatched by name through gql_or_rest, which ShellCheck cannot follow
+# shellcheck disable=SC2329  # the per-section fetch functions are dispatched by name through resolve_source/gql_or_rest, which ShellCheck cannot follow
 set -uo pipefail
 
 DEFAULT_QUEUE_LABELS=(
@@ -298,6 +298,8 @@ CONFIG_SOURCES=()
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 # shellcheck source=plugins/work-items/lib/gh.sh
 source "${SCRIPT_DIR%/*/*/*}/lib/gh.sh" || exit 4
+# shellcheck source=plugins/work-items/skills/morning-brief/scripts/lib/section-source.sh
+source "$SCRIPT_DIR/lib/section-source.sh" || exit 4
 config_home() {
   local root
   if [[ -n "$CONFIG_HOME_ARG" ]]; then
@@ -468,22 +470,39 @@ rest_paginate_array() {
   }
 }
 
-NEEDS_LIVE_COUNTS=0
-NEEDS_LIVE_PRS=0
-NEEDS_LIVE_DECISIONS=0
-NEEDS_LIVE_TELEMETRY=0
-NEEDS_LIVE_MERGED=0
-NEEDS_LIVE_STUCK=0
-NEEDS_LIVE_TOUCH=0
-NEEDS_LIVE_AGENT_DECIDED=0
-[[ -z "$COUNTS_JSON" ]] && NEEDS_LIVE_COUNTS=1
-[[ -z "$PR_JSON" ]] && NEEDS_LIVE_PRS=1
-[[ -z "$DECISIONS_JSON" ]] && NEEDS_LIVE_DECISIONS=1
-[[ -z "$TELEMETRY_JSON" ]] && NEEDS_LIVE_TELEMETRY=1
-[[ -z "$MERGED_JSON" ]] && NEEDS_LIVE_MERGED=1
-[[ -z "$STUCK_JSON" ]] && NEEDS_LIVE_STUCK=1
-[[ -z "$TOUCH_JSON" ]] && NEEDS_LIVE_TOUCH=1
-[[ -z "$AGENT_DECIDED_JSON" ]] && NEEDS_LIVE_AGENT_DECIDED=1
+register_section_source queues "$COUNTS_JSON" "" "" any
+configure_section_live queues 0 --counts-json "could not parse the queue counts" ""
+
+register_section_source merge-ready "$PR_JSON" fetch_prs_gql fetch_prs_rest array
+configure_section_live merge-ready 0 --pr-json "could not parse the PR list" ""
+
+register_section_source decisions "$DECISIONS_JSON" fetch_decisions_gql fetch_decisions_rest array
+configure_section_live decisions 0 --decisions-json "could not parse the decision issues" ""
+
+register_section_source telemetry "$TELEMETRY_JSON" fetch_telemetry_gql fetch_telemetry_rest array-or-null
+configure_section_live telemetry 0 --telemetry-json "could not parse the telemetry comments" ""
+
+register_section_source stranded "$MERGED_JSON" fetch_stranded_gql "" merged-pages
+configure_section_live stranded 1 --merged-json "could not parse the merged-PR pages" \
+  "review threads need GraphQL, which this session does not serve"
+
+register_section_source landed "$MERGED_JSON" fetch_landed_gql "" merged-pages
+configure_section_live landed 2 --merged-json "could not parse the merged-PR pages" \
+  "the merged-PR read needs GraphQL, which this session does not serve"
+
+register_section_source stuck "$STUCK_JSON" "" "" object
+configure_section_live stuck 1 --stuck-json "--stuck-json is not an object mapping each label to its search pages" ""
+
+register_section_source agent-decided "$AGENT_DECIDED_JSON" fetch_agent_decided_live "" object
+configure_section_live agent-decided 1 --agent-decided-json "--agent-decided-json is not an object {laneIdentity, pages}" \
+  "label events need GraphQL, which this session does not serve"
+
+register_section_source touches "$TOUCH_JSON" fetch_touches_live "" object
+configure_section_live touches 1 --touch-json "--touch-json is not an object {owner, laneIdentity, pages}" \
+  "timeline events need GraphQL, which this session does not serve"
+
+register_section_source lanes "$LANE_RUNS_JSON" "" fetch_lanes_live object
+configure_section_live lanes 2 --lane-runs-json "--lane-runs-json is not an object" ""
 
 LABELS_CAPPED=0
 fetch_repo_labels_gql() {
@@ -530,12 +549,13 @@ label_exists_in_repo() {
   jq -e --arg l "$label" 'index($l) != null' "$names_file" >/dev/null 2>&1
 }
 
-if ((NEEDS_LIVE_DECISIONS)) && [[ -n "$REPO_LABELS_JSON" ]]; then
+if section_needs_live decisions && [[ -n "$REPO_LABELS_JSON" ]]; then
   if fetch_repo_label_names "$WORK/probe-labels.json"; then
-    label_exists_in_repo "$DECISION_LABEL" "$WORK/probe-labels.json" || NEEDS_LIVE_DECISIONS=0
+    label_exists_in_repo "$DECISION_LABEL" "$WORK/probe-labels.json" || disable_section_live decisions
   fi
 fi
-ANY_LIVE=$((NEEDS_LIVE_COUNTS || NEEDS_LIVE_PRS || NEEDS_LIVE_DECISIONS || NEEDS_LIVE_TELEMETRY || ((NEEDS_LIVE_MERGED || NEEDS_LIVE_STUCK || NEEDS_LIVE_TOUCH || NEEDS_LIVE_AGENT_DECIDED) && ${#REPO} > 0)))
+ANY_LIVE=0
+any_section_needs_live && ANY_LIVE=1
 if ((ANY_LIVE)) && ! gh_present; then
   printf 'morning-brief: gh required for live queries (pass fixtures to run offline)\n' >&2
   exit 4
@@ -576,8 +596,6 @@ fi
 REPO_ARGS=()
 if [[ -n "$REPO" ]]; then
   REPO_ARGS=(--repo "$REPO")
-else
-  NEEDS_LIVE_MERGED=0 NEEDS_LIVE_STUCK=0 NEEDS_LIVE_TOUCH=0 NEEDS_LIVE_AGENT_DECIDED=0
 fi
 
 to_epoch() {
@@ -707,7 +725,10 @@ status_model() {
     jq -R -n -c '
       reduce (inputs | split("\t") | select(.[0] | startswith("models.issue-status.")))
         as $r ({}; setpath($r[0] | ltrimstr("models.issue-status.") | split("."); $r[1]))
-      | if has("field-id") then .labels |= map_values([to_entries[] | .value])
+      | if has("field-id") then
+          (if has("labels") then .labels |= map_values([to_entries[] | .value])
+           elif (.options | type == "object") then .labels = (.options | to_entries | map({key: .value, value: [.value]}) | from_entries)
+           else . end)
           | reduce ("hold-states", "order") as $k (.; if has($k) then .[$k] |= [to_entries[] | .value] else . end)
         else null end
     ' "$WORK/pipeline.flat" >"$WORK/status.model"
@@ -1205,25 +1226,13 @@ STUCK_QUERY='
 print_stuck() {
   echo "== Stuck (open items in a queue label for more than ${STUCK_DAYS}d) =="
   local label pages="$WORK/stuck.pages" items="$WORK/stuck.items" err ceiling=() unavailable=() out
-  if [[ -n "$STUCK_JSON" ]]; then
-    err="$(body_error "$STUCK_JSON")"
-    if [[ -n "$err" ]]; then
-      unreadable stuck "$err"
-      return
-    fi
-    jq -e 'type == "object"' "$STUCK_JSON" >/dev/null 2>&1 || {
-      unreadable stuck "--stuck-json is not an object mapping each label to its search pages"
-      return
-    }
-  elif [[ -z "$REPO" ]]; then
-    echo "  (no repo resolved — pass --repo or --stuck-json)"
-    echo
-    return
-  elif [[ "$TRANSPORT" == "rest" ]]; then
+  if [[ -z "$STUCK_JSON" && -n "$REPO" && "$TRANSPORT" == "rest" ]]; then
     status_items || true
-    unreadable stuck "$([[ "$STATUS_VIA" == rest ]] && echo "Work status field" || echo label) events need GraphQL, which this session does not serve"
-    return
+    SECTION_REST_MSG[stuck]="$([[ "$STATUS_VIA" == rest ]] && echo "Work status field" || echo label) events need GraphQL, which this session does not serve"
+  else
+    SECTION_REST_MSG[stuck]=""
   fi
+  resolve_section stuck "" || return
   if ((${#STUCK_LABELS[@]} == 0)); then
     echo "  no queue labels found in this repo (nothing to report)"
     echo
@@ -1406,19 +1415,8 @@ freshness_note() {
 
 print_merge_ready() {
   echo "== Merge-ready PRs (non-draft, mergeStateStatus=CLEAN) =="
-  local prs_file="$WORK/prs.json"
-  if [[ -n "$PR_JSON" ]]; then
-    prs_file="$PR_JSON"
-  else
-    gql_or_rest "$prs_file" fetch_prs_gql fetch_prs_rest || {
-      unreadable merge-ready "$LAST_ERR"
-      return
-    }
-  fi
-  jq -e 'type == "array"' "$prs_file" >/dev/null 2>&1 || {
-    unreadable merge-ready "could not parse the PR list"
-    return
-  }
+  resolve_section merge-ready "$WORK/prs.json" || return
+  local prs_file="$RESOLVED_SOURCE"
   local clean='[ .[] | select(.isDraft == false and .mergeStateStatus == "CLEAN") ] | sort_by(.number) | .[]'
   local notes='{}' number base sha note ready read=0
   while IFS=$'\t' read -r number base sha; do
@@ -1490,28 +1488,21 @@ print_decisions() {
   fi
   if [[ "$STATUS_STATE" == ok && -z "$DECISIONS_JSON" ]]; then
     echo '[]' >"$decisions_file"
-  elif [[ -z "$DECISIONS_JSON" && (-n "$REPO" || -n "$REPO_LABELS_JSON") ]]; then
-    if fetch_repo_label_names "$WORK/labels.json" &&
-      ! label_exists_in_repo "$DECISION_LABEL" "$WORK/labels.json"; then
-      echo "  (decision label not found in this repo — pass --decision-label to customize)"
-      echo
-      return
+  else
+    if [[ -z "$DECISIONS_JSON" && (-n "$REPO" || -n "$REPO_LABELS_JSON") ]]; then
+      if fetch_repo_label_names "$WORK/labels.json" &&
+        ! label_exists_in_repo "$DECISION_LABEL" "$WORK/labels.json"; then
+        echo "  (decision label not found in this repo — pass --decision-label to customize)"
+        echo
+        return
+      fi
     fi
-  fi
-  if [[ -n "$DECISIONS_JSON" ]]; then
-    decisions_file="$DECISIONS_JSON"
-  elif [[ "$STATUS_STATE" != ok ]]; then
-    gql_or_rest "$decisions_file" fetch_decisions_gql fetch_decisions_rest || {
-      unreadable decisions "$LAST_ERR"
-      return
-    }
+    resolve_section decisions "$decisions_file" || return
+    decisions_file="$RESOLVED_SOURCE"
   fi
 
   local count
-  count="$(jq -r 'if type == "array" then length else error("not a list") end' "$decisions_file" 2>/dev/null)" || {
-    unreadable decisions "could not parse the decision issues"
-    return
-  }
+  count="$(jq -r 'length' "$decisions_file")"
   if [[ -n "$STATUS_JSON" || (-z "$DECISIONS_JSON" && -n "$REPO") ]]; then
     status_items || {
       unreadable decisions "$LAST_ERR"
@@ -1639,46 +1630,63 @@ fetch_telemetry_comments_rest() {
   jq 'map({body, author: .user})' "$WORK/telc.rest" >"$1"
 }
 
+fetch_telemetry_gql() {
+  if [[ -n "$TELEMETRY_ISSUE" ]]; then
+    TELEMETRY_ISSUE_RESOLVED="$TELEMETRY_ISSUE"
+  else
+    find_telemetry_issue_gql "$WORK/tel.issue" || {
+      graphql_blocked "$LAST_ERR" || LAST_ERR="issue search: $LAST_ERR"
+      return 1
+    }
+    TELEMETRY_ISSUE_RESOLVED="$(tr -d '[:space:]' <"$WORK/tel.issue")"
+  fi
+  if [[ -z "$TELEMETRY_ISSUE_RESOLVED" ]]; then
+    printf 'null\n' >"$1"
+    return 0
+  fi
+  fetch_telemetry_comments_gql "$1" || {
+    graphql_blocked "$LAST_ERR" || LAST_ERR="issue #$TELEMETRY_ISSUE_RESOLVED: $LAST_ERR"
+    return 1
+  }
+}
+
+fetch_telemetry_rest() {
+  if [[ -n "$TELEMETRY_ISSUE" ]]; then
+    TELEMETRY_ISSUE_RESOLVED="$TELEMETRY_ISSUE"
+  else
+    find_telemetry_issue_rest "$WORK/tel.issue" || {
+      LAST_ERR="issue search: $LAST_ERR"
+      return 1
+    }
+    TELEMETRY_ISSUE_RESOLVED="$(tr -d '[:space:]' <"$WORK/tel.issue")"
+  fi
+  if [[ -z "$TELEMETRY_ISSUE_RESOLVED" ]]; then
+    printf 'null\n' >"$1"
+    return 0
+  fi
+  fetch_telemetry_comments_rest "$1" || {
+    LAST_ERR="issue #$TELEMETRY_ISSUE_RESOLVED: $LAST_ERR"
+    return 1
+  }
+}
+
 TELEMETRY_ISSUE_RESOLVED=""
 print_telemetry() {
   echo "== Lane telemetry freshness (last-cycle age + flags) =="
-  local comments_file="$WORK/telemetry.json"
-  if [[ -n "$TELEMETRY_JSON" ]]; then
-    comments_file="$TELEMETRY_JSON"
-  else
-    if [[ -n "$TELEMETRY_ISSUE" ]]; then
-      TELEMETRY_ISSUE_RESOLVED="$TELEMETRY_ISSUE"
-    else
-      gql_or_rest "$WORK/tel.issue" find_telemetry_issue_gql find_telemetry_issue_rest || {
-        unreadable telemetry "issue search: $LAST_ERR"
-        return
-      }
-      TELEMETRY_ISSUE_RESOLVED="$(tr -d '[:space:]' <"$WORK/tel.issue")"
-    fi
-    if [[ -z "$TELEMETRY_ISSUE_RESOLVED" ]]; then
-      echo "  no telemetry issue found (nothing to report)"
-      echo
-      return
-    fi
-    gql_or_rest "$comments_file" fetch_telemetry_comments_gql fetch_telemetry_comments_rest || {
-      unreadable telemetry "issue #$TELEMETRY_ISSUE_RESOLVED: $LAST_ERR"
-      return
-    }
-    echo "  source: issue #$TELEMETRY_ISSUE_RESOLVED"
-  fi
-  local comments
-  comments="$(cat "$comments_file")"
-  if [[ -z "$comments" || "$comments" == "null" ]]; then
+  TELEMETRY_ISSUE_RESOLVED=""
+  local rc=0
+  resolve_section telemetry "$WORK/telemetry.json" || rc=$?
+  if ((rc == 2)); then
     echo "  no telemetry issue found (nothing to report)"
     echo
     return
-  fi
-
-  local n
-  n="$(jq -r 'if type == "array" then length else error("not a list") end' <<<"$comments" 2>/dev/null)" || {
-    unreadable telemetry "could not parse the telemetry comments"
+  elif ((rc != 0)); then
     return
-  }
+  fi
+  [[ -z "$TELEMETRY_JSON" && -n "$TELEMETRY_ISSUE_RESOLVED" ]] && echo "  source: issue #$TELEMETRY_ISSUE_RESOLVED"
+  local comments n
+  comments="$(cat "$RESOLVED_SOURCE")"
+  n="$(jq -r 'length' <<<"$comments")"
   ((TELEMETRY_PARTIAL)) && echo "  PARTIAL: the telemetry issue search reached its $TELEMETRY_SEARCH_LIMIT-issue cap; the oldest match may lie past it"
   local i body lane last flags by any=0
   for ((i = 0; i < n; i++)); do
@@ -1799,6 +1807,12 @@ save_bookmark() {
   fi
 }
 
+STRANDED_FETCH_CUTOFF=""
+fetch_stranded_gql() {
+  fetch_merged_gql "$1" "$STRANDED_FETCH_CUTOFF" || return 1
+  STRANDED_READ_CUTOFF="$STRANDED_FETCH_CUTOFF"
+}
+
 print_stranded() {
   local floor=$((NOW_EPOCH - STRANDED_DAYS * 86400)) cutoff bookmark="" mark mark_epoch window
   cutoff=$floor
@@ -1817,36 +1831,9 @@ print_stranded() {
     fi
   fi
   echo "== Findings stranded on merged PRs (merged since $(utc_stamp "$cutoff"): $window) =="
-  local merged_file="$WORK/merged.json"
-  if [[ -n "$MERGED_JSON" ]]; then
-    merged_file="$MERGED_JSON"
-    local fixture_err
-    fixture_err="$(body_error "$merged_file")"
-    if [[ -n "$fixture_err" ]]; then
-      unreadable stranded "$fixture_err"
-      return
-    fi
-  elif [[ -z "$REPO" ]]; then
-    echo "  (no repo resolved — pass --repo or --merged-json)"
-    echo
-    return
-  elif [[ "$TRANSPORT" == "rest" ]]; then
-    unreadable stranded "review threads need GraphQL, which this session does not serve"
-    return
-  else
-    if ! fetch_merged_gql "$merged_file" "$cutoff"; then
-      graphql_blocked "$LAST_ERR" && TRANSPORT="rest"
-      unreadable stranded "$LAST_ERR"
-      return
-    fi
-    STRANDED_READ_CUTOFF=$cutoff
-  fi
-
-  jq -s -e '[ .. | objects | select(has("data")) | .data.repository.pullRequests | objects ] | length > 0' \
-    "$merged_file" >/dev/null 2>&1 || {
-    unreadable stranded "could not parse the merged-PR pages"
-    return
-  }
+  STRANDED_FETCH_CUTOFF="$cutoff"
+  resolve_section stranded "$WORK/merged.json" || return
+  local merged_file="$RESOLVED_SOURCE"
 
   local stranded
   stranded="$(jq -s -r --argjson cutoff "$cutoff" '
@@ -1943,6 +1930,11 @@ print_stranded() {
   echo
 }
 
+LANDED_FETCH_CUTOFF=""
+fetch_landed_gql() {
+  fetch_merged_gql "$1" "$LANDED_FETCH_CUTOFF"
+}
+
 print_landed() {
   local cutoff=$((NOW_EPOCH - 86400)) window="first read on this machine: last 1d" stamp="" mark mark_epoch
   if [[ -z "$MERGED_JSON" && -n "$REPO" ]]; then
@@ -1961,29 +1953,13 @@ print_landed() {
   fi
   echo "== Landed (merged since $(utc_stamp "$cutoff"): $window) =="
   [[ -n "$LANDED_SETTING" ]] && echo "  setting: $LANDED_SETTING"
-  local merged_file="$WORK/merged.json" err
-  if [[ -n "$MERGED_JSON" ]]; then
-    merged_file="$MERGED_JSON"
-    err="$(body_error "$merged_file")"
-    if [[ -n "$err" ]]; then
-      unreadable landed "$err"
-      return
-    fi
-  elif [[ -z "$REPO" ]]; then
-    echo "  (no repo resolved — pass --repo or --merged-json)"
-    echo
-    return
-  elif [[ "$TRANSPORT" == "rest" ]]; then
-    unreadable landed "the merged-PR read needs GraphQL, which this session does not serve"
-    return
-  elif [[ -z "$STRANDED_READ_CUTOFF" ]] || ((STRANDED_READ_CUTOFF > cutoff)); then
-    merged_file="$WORK/landed.json"
-    if ! fetch_merged_gql "$merged_file" "$cutoff"; then
-      graphql_blocked "$LAST_ERR" && TRANSPORT="rest"
-      unreadable landed "$LAST_ERR"
-      return
-    fi
+  LANDED_FETCH_CUTOFF="$cutoff"
+  local reuse_override="$MERGED_JSON"
+  if [[ -z "$reuse_override" && -n "$REPO" && "$TRANSPORT" != "rest" && -n "$STRANDED_READ_CUTOFF" ]] && ((STRANDED_READ_CUTOFF <= cutoff)); then
+    reuse_override="$WORK/merged.json"
   fi
+  resolve_source landed "$reuse_override" fetch_landed_gql "" "$WORK/landed.json" || return
+  local merged_file="$RESOLVED_SOURCE"
 
   local landed
   landed="$(jq -s -r --argjson cutoff "$cutoff" --argjson k "$LANDED_SAMPLE" '
@@ -2058,9 +2034,35 @@ AGENT_DECIDED_JQ='
 # shellcheck disable=SC2016  # jq program, not shell
 AGENT_DECIDED_CAPPED='[ .. | objects | select(has("data")) | .data.search | objects ] as $p | ($p[0].issueCount // 0) > ([ $p[].nodes[]? ] | length)'
 
+AGENT_DECIDED_CUTOFF=""
+AGENT_DECIDED_LANE_ID=""
+AGENT_DECIDED_OVER_CAP=false
+AGENT_DECIDED_UNCONFIRMED=""
+
+fetch_agent_decided_live() {
+  local pages="$1" part="$WORK/agent-decided.part" since state
+  if [[ -z "$AGENT_DECIDED_LANE_ID" ]]; then
+    fetch_pipeline || {
+      LAST_ERR="lane identity (docs/conventions/pr-pipeline.yaml): $LAST_ERR"
+      return 1
+    }
+    AGENT_DECIDED_LANE_ID="$(fetch_lane_identity)"
+  fi
+  since="$(gql_stamp "$AGENT_DECIDED_CUTOFF" 00)"
+  : >"$pages"
+  for state in "is:open" "is:closed closed:>=${since%Z}+00:00"; do
+    fetch_search_gql "$part" "$AGENT_DECIDED_QUERY" "repo:$REPO is:issue $state label:\"$AGENT_DECIDED_LABEL\"" agent-decided || return 1
+    jq -s -e "$AGENT_DECIDED_CAPPED" "$part" >/dev/null 2>&1 && AGENT_DECIDED_OVER_CAP=true
+    [[ "$state" == is:open ]] &&
+      jq -s -e '[ .. | objects | select(has("data")) | .data.search.nodes[]? ] | length == 0' "$part" >/dev/null 2>&1 &&
+      search_zero_unconfirmed "$AGENT_DECIDED_LABEL" && AGENT_DECIDED_UNCONFIRMED="$SEARCH_ZERO_NOTE"
+    cat "$part" >>"$pages"
+  done
+}
+
 print_agent_decided() {
   local cutoff=$((NOW_EPOCH - 86400)) window="first read on this machine: last 1d" stamp="" mark mark_epoch
-  local pages="$WORK/agent-decided.pages" part="$WORK/agent-decided.part" lane_id="$LANE_IDENTITY_ARG" err out since state over_cap=false unconfirmed=""
+  local pages="$WORK/agent-decided.pages" out
   if [[ -z "$AGENT_DECIDED_JSON" && -n "$REPO" ]]; then
     stamp="$(stranded_bookmark_path)"
     [[ -n "$stamp" ]] && stamp="${stamp%/*}/agent-decided-at"
@@ -2076,49 +2078,17 @@ print_agent_decided() {
     fi
   fi
   echo "== Agent-decided (labeled $AGENT_DECIDED_LABEL since $(utc_stamp "$cutoff"): $window) =="
+  AGENT_DECIDED_CUTOFF="$cutoff"
+  AGENT_DECIDED_LANE_ID="$LANE_IDENTITY_ARG"
+  AGENT_DECIDED_OVER_CAP=false
+  AGENT_DECIDED_UNCONFIRMED=""
+  resolve_section agent-decided "$pages" || return
   if [[ -n "$AGENT_DECIDED_JSON" ]]; then
-    err="$(body_error "$AGENT_DECIDED_JSON")"
-    if [[ -n "$err" ]]; then
-      unreadable agent-decided "$err"
-      return
-    fi
-    jq -e 'type == "object"' "$AGENT_DECIDED_JSON" >/dev/null 2>&1 || {
-      unreadable agent-decided "--agent-decided-json is not an object {laneIdentity, pages}"
-      return
-    }
-    [[ -n "$lane_id" ]] || lane_id="$(jq -r '.laneIdentity // empty' "$AGENT_DECIDED_JSON")"
-    jq -c '.pages // []' "$AGENT_DECIDED_JSON" >"$pages"
-    jq -s -e "$AGENT_DECIDED_CAPPED" "$pages" >/dev/null 2>&1 && over_cap=true
-  elif [[ -z "$REPO" ]]; then
-    echo "  (no repo resolved — pass --repo or --agent-decided-json)"
-    echo
-    return
-  elif [[ "$TRANSPORT" == "rest" ]]; then
-    unreadable agent-decided "label events need GraphQL, which this session does not serve"
-    return
-  else
-    if [[ -z "$lane_id" ]]; then
-      fetch_pipeline || {
-        unreadable agent-decided "lane identity (docs/conventions/pr-pipeline.yaml): $LAST_ERR"
-        return
-      }
-      lane_id="$(fetch_lane_identity)"
-    fi
-    since="$(gql_stamp "$cutoff" 00)"
-    : >"$pages"
-    for state in "is:open" "is:closed closed:>=${since%Z}+00:00"; do
-      fetch_search_gql "$part" "$AGENT_DECIDED_QUERY" "repo:$REPO is:issue $state label:\"$AGENT_DECIDED_LABEL\"" agent-decided || {
-        graphql_blocked "$LAST_ERR" && TRANSPORT="rest"
-        unreadable agent-decided "$LAST_ERR"
-        return
-      }
-      jq -s -e "$AGENT_DECIDED_CAPPED" "$part" >/dev/null 2>&1 && over_cap=true
-      [[ "$state" == is:open ]] &&
-        jq -s -e '[ .. | objects | select(has("data")) | .data.search.nodes[]? ] | length == 0' "$part" >/dev/null 2>&1 &&
-        search_zero_unconfirmed "$AGENT_DECIDED_LABEL" && unconfirmed="$SEARCH_ZERO_NOTE"
-      cat "$part" >>"$pages"
-    done
+    [[ -n "$AGENT_DECIDED_LANE_ID" ]] || AGENT_DECIDED_LANE_ID="$(jq -r '.laneIdentity // empty' "$RESOLVED_SOURCE")"
+    jq -c '.pages // []' "$RESOLVED_SOURCE" >"$pages"
+    jq -s -e "$AGENT_DECIDED_CAPPED" "$pages" >/dev/null 2>&1 && AGENT_DECIDED_OVER_CAP=true
   fi
+  local lane_id="$AGENT_DECIDED_LANE_ID" over_cap="$AGENT_DECIDED_OVER_CAP" unconfirmed="$AGENT_DECIDED_UNCONFIRMED"
   out="$(jq -s -r --arg label "$AGENT_DECIDED_LABEL" --arg opener "$AGENT_DECISION_OPENER" --arg lane "$lane_id" \
     --argjson cutoff "$cutoff" --argjson capped "$over_cap" --arg unconfirmed "$unconfirmed" "$AGENT_DECIDED_JQ" "$pages" 2>/dev/null)" || {
     unreadable agent-decided "could not parse the agent-decided search pages"
@@ -2344,6 +2314,44 @@ fetch_lane_annotations() {
   jq -s 'add // {}' "$WORK/lane.ann" >"$out"
 }
 
+LANES_FETCH_SINCE=""
+LANES_FETCH_ANN=""
+
+fetch_lanes_live() {
+  local runs="$1" _parts wf path
+  if ((${#LANE_WORKFLOWS[@]} == 0)); then
+    gh_read "$WORK/lane.wfs" api --paginate "repos/$REPO/actions/workflows?per_page=100" || {
+      LAST_ERR="workflow list: $LAST_ERR"
+      return 1
+    }
+    if [[ -n "$LANE_WORKFLOWS_CONFIG" ]]; then
+      IFS=',' read -ra _parts <<<"$LANE_WORKFLOWS_CONFIG"
+      for wf in "${_parts[@]}"; do
+        jq -s -e --arg wf "$wf" '[ .[].workflows[]?.path | split("/") | last ] | index($wf) != null' "$WORK/lane.wfs" >/dev/null 2>&1 &&
+          LANE_WORKFLOWS+=("$wf")
+      done
+    else
+      while IFS= read -r path; do
+        if ! gh_read "$WORK/lane.wf" api -H 'Accept: application/vnd.github.raw' \
+          "repos/$REPO/contents/.github/workflows/$(urlencode "${path##*/}")"; then
+          [[ "$LAST_ERR" == *"HTTP 404"* ]] && continue
+          LAST_ERR="workflow $path: $LAST_ERR"
+          return 1
+        fi
+        grep -Eq "$CLAUDE_ACTION_RE" "$WORK/lane.wf" && LANE_WORKFLOWS+=("${path##*/}")
+      done < <(jq -r -s '.[].workflows[]? | select(.state != "deleted") | .path
+        | select(test("^\\.github/workflows/[^/]+\\.ya?ml$"))' "$WORK/lane.wfs")
+    fi
+  fi
+  if ((${#LANE_WORKFLOWS[@]} == 0)); then
+    echo "  no lane workflows found (nothing to report)"
+    echo
+    return 2
+  fi
+  fetch_lane_runs "$runs" "$LANES_FETCH_SINCE" || return 1
+  fetch_lane_annotations "$runs" "$LANES_FETCH_ANN"
+}
+
 print_lanes() {
   local since=$((NOW_EPOCH - LANE_DAYS * 86400)) runs="$WORK/lane-runs.json" ann="$WORK/lane-ann.json" part _parts
   echo "== Lanes, last ${LANE_DAYS}d (runs, failures by class, limit stops, restarts, turn headroom, model usage) =="
@@ -2356,12 +2364,11 @@ print_lanes() {
       [[ -n "$part" ]] && LANE_WORKFLOWS+=("$part")
     done
   fi
+  LANES_FETCH_SINCE="$since"
+  LANES_FETCH_ANN="$ann"
+  resolve_section lanes "$runs" || return
+  runs="$RESOLVED_SOURCE"
   if [[ -n "$LANE_RUNS_JSON" ]]; then
-    runs="$LANE_RUNS_JSON"
-    jq -e 'type == "object"' "$runs" >/dev/null 2>&1 || {
-      unreadable lanes "--lane-runs-json is not an object"
-      return
-    }
     ((${#LANE_WORKFLOWS[@]})) || mapfile -t LANE_WORKFLOWS < <(jq -r 'keys[]' "$runs")
     if [[ -n "$LANE_ANNOTATIONS_JSON" ]]; then ann="$LANE_ANNOTATIONS_JSON"; else echo '{}' >"$ann"; fi
     ((${#LANE_WORKFLOWS[@]})) || {
@@ -2369,46 +2376,6 @@ print_lanes() {
       echo
       return
     }
-  elif [[ -z "$REPO" ]]; then
-    echo "  (no repo resolved — pass --repo or --lane-runs-json)"
-    echo
-    return
-  else
-    if ((${#LANE_WORKFLOWS[@]} == 0)); then
-      gh_read "$WORK/lane.wfs" api --paginate "repos/$REPO/actions/workflows?per_page=100" || {
-        unreadable lanes "workflow list: $LAST_ERR"
-        return
-      }
-      local wf path
-      if [[ -n "$LANE_WORKFLOWS_CONFIG" ]]; then
-        IFS=',' read -ra _parts <<<"$LANE_WORKFLOWS_CONFIG"
-        for wf in "${_parts[@]}"; do
-          jq -s -e --arg wf "$wf" '[ .[].workflows[]?.path | split("/") | last ] | index($wf) != null' "$WORK/lane.wfs" >/dev/null 2>&1 &&
-            LANE_WORKFLOWS+=("$wf")
-        done
-      else
-        while IFS= read -r path; do
-          if ! gh_read "$WORK/lane.wf" api -H 'Accept: application/vnd.github.raw' \
-            "repos/$REPO/contents/.github/workflows/$(urlencode "${path##*/}")"; then
-            [[ "$LAST_ERR" == *"HTTP 404"* ]] && continue
-            unreadable lanes "workflow $path: $LAST_ERR"
-            return
-          fi
-          grep -Eq "$CLAUDE_ACTION_RE" "$WORK/lane.wf" && LANE_WORKFLOWS+=("${path##*/}")
-        done < <(jq -r -s '.[].workflows[]? | select(.state != "deleted") | .path
-          | select(test("^\\.github/workflows/[^/]+\\.ya?ml$"))' "$WORK/lane.wfs")
-      fi
-    fi
-    ((${#LANE_WORKFLOWS[@]})) || {
-      echo "  no lane workflows found (nothing to report)"
-      echo
-      return
-    }
-    fetch_lane_runs "$runs" "$since" || {
-      unreadable lanes "$LAST_ERR"
-      return
-    }
-    fetch_lane_annotations "$runs" "$ann"
   fi
   local rows lane_args
   lane_args=(-n -r --argjson since "$since" --slurpfile runs "$runs" --slurpfile ann "$ann"
@@ -2631,6 +2598,30 @@ TOUCH_JQ='
     "  note: approve, merge, dnm-lift and hold-off by operator count actions under the operator login, including any agent session that holds it"
 '
 
+TOUCHES_FETCH_START=""
+TOUCHES_OP=""
+TOUCHES_LANE_ID=""
+
+fetch_touches_live() {
+  local pages="$1"
+  TOUCHES_OP="$OWNER_LOGIN_ARG"
+  if [[ -z "$TOUCHES_OP" ]]; then
+    gh_read "$WORK/touch.user" api user -q .login || {
+      LAST_ERR="operator login: $LAST_ERR"
+      return 1
+    }
+    TOUCHES_OP="$(tr -d '\r\n' <"$WORK/touch.user")"
+  fi
+  TOUCHES_LANE_ID="$LANE_IDENTITY_ARG"
+  if [[ -z "$TOUCHES_LANE_ID" ]]; then
+    TOUCHES_LANE_ID="$(fetch_lane_identity)" || {
+      LAST_ERR="lane identity (docs/conventions/pr-pipeline.yaml): $LAST_ERR"
+      return 1
+    }
+  fi
+  fetch_touch_pages "$pages" "$TOUCHES_FETCH_START"
+}
+
 print_touches() {
   echo "== Owner touches (last ${TOUCH_DAYS} UTC days) =="
   local pages="$WORK/touch.pages" op lane_id trusted out start
@@ -2641,48 +2632,17 @@ print_touches() {
       return
     }
   fi
+  TOUCHES_FETCH_START="$start"
+  TOUCHES_OP=""
+  TOUCHES_LANE_ID=""
+  resolve_section touches "$pages" || return
   if [[ -n "$TOUCH_JSON" ]]; then
-    local err
-    err="$(body_error "$TOUCH_JSON")"
-    if [[ -n "$err" ]]; then
-      unreadable touches "$err"
-      return
-    fi
-    jq -e 'type == "object"' "$TOUCH_JSON" >/dev/null 2>&1 || {
-      unreadable touches "--touch-json is not an object {owner, laneIdentity, pages}"
-      return
-    }
-    op="${OWNER_LOGIN_ARG:-$(jq -r '.owner // empty' "$TOUCH_JSON")}"
-    lane_id="${LANE_IDENTITY_ARG:-$(jq -r '.laneIdentity // empty' "$TOUCH_JSON")}"
-    jq -c '.pages // []' "$TOUCH_JSON" >"$pages"
-  elif [[ -z "$REPO" ]]; then
-    echo "  (no repo resolved — pass --repo or --touch-json)"
-    echo
-    return
-  elif [[ "$TRANSPORT" == "rest" ]]; then
-    unreadable touches "timeline events need GraphQL, which this session does not serve"
-    return
+    op="${OWNER_LOGIN_ARG:-$(jq -r '.owner // empty' "$RESOLVED_SOURCE")}"
+    lane_id="${LANE_IDENTITY_ARG:-$(jq -r '.laneIdentity // empty' "$RESOLVED_SOURCE")}"
+    jq -c '.pages // []' "$RESOLVED_SOURCE" >"$pages"
   else
-    op="$OWNER_LOGIN_ARG"
-    if [[ -z "$op" ]]; then
-      gh_read "$WORK/touch.user" api user -q .login || {
-        unreadable touches "operator login: $LAST_ERR"
-        return
-      }
-      op="$(tr -d '\r\n' <"$WORK/touch.user")"
-    fi
-    lane_id="$LANE_IDENTITY_ARG"
-    if [[ -z "$lane_id" ]]; then
-      lane_id="$(fetch_lane_identity)" || {
-        unreadable touches "lane identity (docs/conventions/pr-pipeline.yaml): $LAST_ERR"
-        return
-      }
-    fi
-    fetch_touch_pages "$pages" "$start" || {
-      graphql_blocked "$LAST_ERR" && TRANSPORT="rest"
-      unreadable touches "$LAST_ERR"
-      return
-    }
+    op="$TOUCHES_OP"
+    lane_id="$TOUCHES_LANE_ID"
   fi
   [[ -n "$op" ]] || {
     unreadable touches "no operator login (pass --owner-login)"
