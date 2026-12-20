@@ -2479,9 +2479,11 @@ class HygieneTests(unittest.TestCase):
                 "tier": "high",
                 "candidates": [candidate("orphan.tmp")],
             }
-            with mock.patch.object(hygiene, "mount_state", return_value=(True, None)):
-                with self.assertRaisesRegex(hygiene.HygieneError, "mount point"):
-                    hygiene.preview(snapshot, plan)
+            with (
+                mock.patch.object(hygiene, "mount_state", return_value=(True, None)),
+                self.assertRaisesRegex(hygiene.HygieneError, "mount point"),
+            ):
+                hygiene.preview(snapshot, plan)
 
     def test_preview_blocks_nested_linux_bind_mount(self) -> None:
         with tempfile.TemporaryDirectory() as temporary:
@@ -4247,9 +4249,11 @@ class HygieneTests(unittest.TestCase):
                 "tier": "high",
                 "candidates": [candidate("orphan.tmp")],
             }
-            with mock.patch.object(hygiene, "is_os_managed_target", return_value=True):
-                with self.assertRaisesRegex(hygiene.HygieneError, "OS-managed root"):
-                    hygiene.preview(snapshot, plan)
+            with (
+                mock.patch.object(hygiene, "is_os_managed_target", return_value=True),
+                self.assertRaisesRegex(hygiene.HygieneError, "OS-managed root"),
+            ):
+                hygiene.preview(snapshot, plan)
 
     def test_preview_allows_non_os_volume_root_snapshot(self) -> None:
         with tempfile.TemporaryDirectory() as temporary:
@@ -4787,9 +4791,9 @@ class HygieneTests(unittest.TestCase):
             mock.patch.object(hygiene.os, "close"),
             mock.patch.object(hygiene.os, "O_DIRECTORY", 0x10000, create=True),
             mock.patch.object(hygiene.os, "O_NOFOLLOW", 0x20000, create=True),
+            self.assertRaisesRegex(hygiene.HygieneError, "parent changed"),
         ):
-            with self.assertRaisesRegex(hygiene.HygieneError, "parent changed"):
-                hygiene.open_anchored_parent(99, "parent/orphan.tmp", {"parent": entry})
+            hygiene.open_anchored_parent(99, "parent/orphan.tmp", {"parent": entry})
         self.assertTrue(opened.call_args.kwargs["dir_fd"] == 100)
         self.assertTrue(opened.call_args.args[1] & 0x20000)
 
@@ -6455,9 +6459,11 @@ class StandingPolicyTests(unittest.TestCase):
                 project / "docs" / "conventions" / "disk-hygiene.yaml",
                 self.yaml_hint("shared-id", "proj-*"),
             )
-            with mock.patch.object(hygiene.Path, "home", return_value=home):
-                with self.assertRaisesRegex(hygiene.HygieneError, "already exists"):
-                    hygiene.load_policy(None, project, str(user_path))
+            with (
+                mock.patch.object(hygiene.Path, "home", return_value=home),
+                self.assertRaisesRegex(hygiene.HygieneError, "already exists"),
+            ):
+                hygiene.load_policy(None, project, str(user_path))
 
     def test_standing_layers_cannot_weaken_protections(self) -> None:
         with tempfile.TemporaryDirectory() as temporary:
@@ -8502,9 +8508,11 @@ class HandoffVerifyTests(unittest.TestCase):
             root.mkdir()
             (root / "junk.tmp").write_text("stale", encoding="utf-8")
             snapshot = hygiene.scan_tree(root.resolve(), hygiene.load_policy(None))
-            with mock.patch.object(hygiene, "same_object_identity", return_value=False):
-                with self.assertRaisesRegex(hygiene.HygieneError, "replaced"):
-                    hygiene.handoff_verify(snapshot, ["junk.tmp"])
+            with (
+                mock.patch.object(hygiene, "same_object_identity", return_value=False),
+                self.assertRaisesRegex(hygiene.HygieneError, "replaced"),
+            ):
+                hygiene.handoff_verify(snapshot, ["junk.tmp"])
 
     def test_unstatable_path_maps_permission_to_needs_elevation(self) -> None:
         with tempfile.TemporaryDirectory() as temporary:
@@ -8660,9 +8668,11 @@ class HandoffVerifyTests(unittest.TestCase):
             ({"version": 1, "paths": ["."]}, "non-root"),
         ]
         for payload, message in cases:
-            with self.subTest(payload=payload):
-                with self.assertRaisesRegex(hygiene.HygieneError, message):
-                    hygiene.validate_handoff_paths(payload, entries)
+            with (
+                self.subTest(payload=payload),
+                self.assertRaisesRegex(hygiene.HygieneError, message),
+            ):
+                hygiene.validate_handoff_paths(payload, entries)
 
     def test_validate_vcs_evidence_rejects_unapproved_or_ambiguous_sources(
         self,
@@ -8734,9 +8744,11 @@ class HandoffVerifyTests(unittest.TestCase):
             for entry, message in acknowledgement_cases
         ]
         for payload, message in cases:
-            with self.subTest(payload=payload):
-                with self.assertRaisesRegex(hygiene.HygieneError, message):
-                    hygiene.validate_vcs_evidence(payload, ["checkout"])
+            with (
+                self.subTest(payload=payload),
+                self.assertRaisesRegex(hygiene.HygieneError, message),
+            ):
+                hygiene.validate_vcs_evidence(payload, ["checkout"])
 
     def test_handoff_verify_subcommand_exit_codes(self) -> None:
         with tempfile.TemporaryDirectory() as temporary:
@@ -9142,47 +9154,49 @@ class HandoffVerifyTests(unittest.TestCase):
 
         for change_name, change in (("size", resize), ("mtime-only", touch)):
             for surface in ("preview", "handoff-verify"):
-                with self.subTest(change=change_name, surface=surface):
-                    with tempfile.TemporaryDirectory() as temporary:
-                        root = Path(temporary) / "target"
-                        root.mkdir()
-                        item = root / "junk.tmp"
-                        item.write_text("stale", encoding="utf-8")
-                        snapshot = hygiene.scan_tree(
-                            root.resolve(), hygiene.load_policy(None)
-                        )
-                        change(item)
-                        plan = {
-                            "version": 1,
-                            "tier": "high",
-                            "candidates": [candidate("junk.tmp")],
-                        }
-                        with (
-                            mock.patch.object(
-                                hygiene,
-                                "same_stat_identity",
-                                wraps=hygiene.same_stat_identity,
-                            ) as comparator,
-                            mock.patch.object(
-                                hygiene, "handle_state", return_value=("clear", None)
-                            ),
-                            mock.patch.object(
-                                hygiene, "tracked_blocker", return_value=None
-                            ),
-                            mock.patch.object(
-                                hygiene, "execution_blockers", return_value=[]
-                            ),
-                        ):
-                            if surface == "preview":
-                                result = hygiene.preview(snapshot, plan)
-                                reported = result["candidates"][0]["blockers"]
-                            else:
-                                result = hygiene.handoff_verify(snapshot, ["junk.tmp"])
-                                verdict = result["verdicts"][0]
-                                reported = verdict["reasons"]
-                                self.assertEqual("drifted", verdict["verdict"])
-                        self.assertIn("changed-since-scan", reported)
-                        comparator.assert_called()
+                with (
+                    self.subTest(change=change_name, surface=surface),
+                    tempfile.TemporaryDirectory() as temporary,
+                ):
+                    root = Path(temporary) / "target"
+                    root.mkdir()
+                    item = root / "junk.tmp"
+                    item.write_text("stale", encoding="utf-8")
+                    snapshot = hygiene.scan_tree(
+                        root.resolve(), hygiene.load_policy(None)
+                    )
+                    change(item)
+                    plan = {
+                        "version": 1,
+                        "tier": "high",
+                        "candidates": [candidate("junk.tmp")],
+                    }
+                    with (
+                        mock.patch.object(
+                            hygiene,
+                            "same_stat_identity",
+                            wraps=hygiene.same_stat_identity,
+                        ) as comparator,
+                        mock.patch.object(
+                            hygiene, "handle_state", return_value=("clear", None)
+                        ),
+                        mock.patch.object(
+                            hygiene, "tracked_blocker", return_value=None
+                        ),
+                        mock.patch.object(
+                            hygiene, "execution_blockers", return_value=[]
+                        ),
+                    ):
+                        if surface == "preview":
+                            result = hygiene.preview(snapshot, plan)
+                            reported = result["candidates"][0]["blockers"]
+                        else:
+                            result = hygiene.handoff_verify(snapshot, ["junk.tmp"])
+                            verdict = result["verdicts"][0]
+                            reported = verdict["reasons"]
+                            self.assertEqual("drifted", verdict["verdict"])
+                    self.assertIn("changed-since-scan", reported)
+                    comparator.assert_called()
 
     @staticmethod
     def nested_residue(root: Path) -> Path:
@@ -10202,9 +10216,11 @@ class HandoffApplyBatchTests(unittest.TestCase):
         self.assert_all_present(*self.MEDIUM, "scratch.log")
 
     def test_tier_refuses_a_batch_holding_a_path_with_no_hint(self) -> None:
-        with self.recycle_lane():
-            with self.assertRaisesRegex(hygiene.HygieneError, "notes.txt: no hint"):
-                self.apply(["one.tmp", "notes.txt"], "low")
+        with (
+            self.recycle_lane(),
+            self.assertRaisesRegex(hygiene.HygieneError, "notes.txt: no hint"),
+        ):
+            self.apply(["one.tmp", "notes.txt"], "low")
         self.assertEqual([], self.recycled)
         self.assert_all_present("one.tmp", "notes.txt")
 
@@ -13534,15 +13550,15 @@ class GuardTests(unittest.TestCase):
         for name in ("cleanup", "@@"):
             command = f"gh issue create --title 'x' '{name}'"
             for shell in ("Bash", "PowerShell"):
-                with self.subTest(name=name, shell=shell):
-                    with tempfile.TemporaryDirectory(dir=SCRIPT_DIR) as tmp:
-                        with chdir_context(tmp):
-                            gated = guard._engine_gate_relevant
-                            self.assertFalse(gated(command, shell))
-                            self._hard_link_or_skip(Path(tmp) / name)
-                            self.assertEqual(
-                                shell == "PowerShell", gated(command, shell)
-                            )
+                with (
+                    self.subTest(name=name, shell=shell),
+                    tempfile.TemporaryDirectory(dir=SCRIPT_DIR) as tmp,
+                    chdir_context(tmp),
+                ):
+                    gated = guard._engine_gate_relevant
+                    self.assertFalse(gated(command, shell))
+                    self._hard_link_or_skip(Path(tmp) / name)
+                    self.assertEqual(shell == "PowerShell", gated(command, shell))
 
     def test_engine_gate_marker_free_probes_each_distinct_word_twice(self) -> None:
         """Counted `os.path.samefile` calls for marker-free commands.
@@ -14192,16 +14208,18 @@ class GuardTests(unittest.TestCase):
                 guard.sys, "argv", [script, "--plugin-root", "/not/a/plugin/layout"]
             ):
                 self.assertIsNone(guard.resolve_authorized_data_root())
-        with mock.patch.dict(
-            "os.environ", {"CLAUDE_PLUGIN_DATA": "/from-env"}, clear=False
-        ):
-            with mock.patch.object(
+        with (
+            mock.patch.dict(
+                "os.environ", {"CLAUDE_PLUGIN_DATA": "/from-env"}, clear=False
+            ),
+            mock.patch.object(
                 guard.sys, "argv", [script, "--plugin-root", "/not/a/plugin/layout"]
-            ):
-                self.assertIsNone(
-                    guard.resolve_authorized_data_root(),
-                    "env never supplies a data root, even with no other channel",
-                )
+            ),
+        ):
+            self.assertIsNone(
+                guard.resolve_authorized_data_root(),
+                "env never supplies a data root, even with no other channel",
+            )
 
     def test_plugin_data_root_from_root_follows_documented_layout(self) -> None:
         self.assertEqual(
@@ -15560,11 +15578,13 @@ class GuardTests(unittest.TestCase):
         with mock.patch.dict(os.environ, {guard._WATCHDOG_ENV_VAR: "5"}):
             self.assertEqual(5.0, guard._watchdog_seconds())
         for invalid in ("not-a-number", "-3", "0", ""):
-            with self.subTest(invalid=invalid):
-                with mock.patch.dict(os.environ, {guard._WATCHDOG_ENV_VAR: invalid}):
-                    self.assertEqual(
-                        guard._WATCHDOG_DEFAULT_SECONDS, guard._watchdog_seconds()
-                    )
+            with (
+                self.subTest(invalid=invalid),
+                mock.patch.dict(os.environ, {guard._WATCHDOG_ENV_VAR: invalid}),
+            ):
+                self.assertEqual(
+                    guard._WATCHDOG_DEFAULT_SECONDS, guard._watchdog_seconds()
+                )
 
     def test_watchdog_seconds_rejects_non_finite_overrides(self) -> None:
         """Non-finite overrides must fall back, not disarm the watchdog.
@@ -18442,11 +18462,11 @@ class WindowsEscapingEntryTests(unittest.TestCase):
     ) -> None:
         with mock.patch.object(hygiene, "os_key", return_value="windows"):
             for value in self.ESCAPING:
-                with self.subTest(path=value):
-                    with self.assertRaisesRegex(
-                        hygiene.HygieneError, "leave the target"
-                    ):
-                        hygiene.entry_map(self.snapshot_with(value))
+                with (
+                    self.subTest(path=value),
+                    self.assertRaisesRegex(hygiene.HygieneError, "leave the target"),
+                ):
+                    hygiene.entry_map(self.snapshot_with(value))
             self.assertEqual(
                 {"ok.tmp", "a/b.txt"},
                 set(hygiene.entry_map(self.snapshot_with("a/b.txt"))),
@@ -18840,9 +18860,11 @@ class InventoryCommandTests(unittest.TestCase):
             time.sleep(1)
             yield from ()
 
-        with mock.patch.object(hygiene.deep_inventory, "inventory_rows", rows):
-            with self.assertRaises(SystemExit):
-                self.run_inventory("--deep")
+        with (
+            mock.patch.object(hygiene.deep_inventory, "inventory_rows", rows),
+            self.assertRaises(SystemExit),
+        ):
+            self.run_inventory("--deep")
         self.assertEqual(1, len(partials), partials)
         self.assertEqual([], list((self.data_root / "inventory").iterdir()))
         self.assertEqual([], guard_calls)

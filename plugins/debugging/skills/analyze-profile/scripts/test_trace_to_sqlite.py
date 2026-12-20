@@ -425,9 +425,12 @@ class CapsInputSize(TempDirCase):
         module = importlib.util.module_from_spec(spec)
         spec.loader.exec_module(module)
         stdout, stderr = io.StringIO(), io.StringIO()
-        with mock.patch.object(module, "MAX_INPUT_BYTES", cap):
-            with contextlib.redirect_stdout(stdout), contextlib.redirect_stderr(stderr):
-                status = module.main(["--in", str(path), "--out", str(out)])
+        with (
+            mock.patch.object(module, "MAX_INPUT_BYTES", cap),
+            contextlib.redirect_stdout(stdout),
+            contextlib.redirect_stderr(stderr),
+        ):
+            status = module.main(["--in", str(path), "--out", str(out)])
         return status, stdout.getvalue(), stderr.getvalue()
 
     def test_gzip_that_expands_past_the_cap_is_refused(self):
@@ -470,9 +473,11 @@ class WritesAtomically(TempDirCase):
             real_replace(src, dst)
 
         stdout = io.StringIO()
-        with mock.patch.object(module.os, "replace", side_effect=fake_replace):
-            with contextlib.redirect_stdout(stdout):
-                status = module.main(["--in", str(CPUPROFILE), "--out", str(out)])
+        with (
+            mock.patch.object(module.os, "replace", side_effect=fake_replace),
+            contextlib.redirect_stdout(stdout),
+        ):
+            status = module.main(["--in", str(CPUPROFILE), "--out", str(out)])
         self.assertEqual(status, 0)
         self.assertEqual(json.loads(stdout.getvalue())["tables"]["frames"], 5)
         self.assertEqual(seen, [(Path(str(out) + ".partial"), out, True, False)])
@@ -480,9 +485,11 @@ class WritesAtomically(TempDirCase):
     def test_run_stopped_before_the_rename_leaves_no_out(self):
         module = self.load_module()
         out = self.tmp / "stopped.db"
-        with mock.patch.object(module.os, "replace", side_effect=KeyboardInterrupt):
-            with self.assertRaises(KeyboardInterrupt):
-                module.main(["--in", str(CPUPROFILE), "--out", str(out)])
+        with (
+            mock.patch.object(module.os, "replace", side_effect=KeyboardInterrupt),
+            self.assertRaises(KeyboardInterrupt),
+        ):
+            module.main(["--in", str(CPUPROFILE), "--out", str(out)])
         self.assertFalse(out.exists())
 
 

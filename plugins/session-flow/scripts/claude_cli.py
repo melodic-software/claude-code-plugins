@@ -41,7 +41,7 @@ def claude_version_at_least(claude: str, floor: tuple[int, int, int]) -> bool:
             )
         except (OSError, subprocess.TimeoutExpired):
             _CLAUDE_VERSION_CACHE = None
-    return isinstance(_CLAUDE_VERSION_CACHE, tuple) and _CLAUDE_VERSION_CACHE >= floor
+    return isinstance(_CLAUDE_VERSION_CACHE, tuple) and floor <= _CLAUDE_VERSION_CACHE
 
 
 ORG_ID_RE = re.compile(r"[A-Za-z0-9][A-Za-z0-9-]{0,63}")

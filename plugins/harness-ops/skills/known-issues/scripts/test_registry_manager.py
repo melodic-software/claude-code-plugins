@@ -183,12 +183,12 @@ class TestDataDirResolution(unittest.TestCase):
     CACHED_ROOT = Path("/h/.claude/plugins/cache/acme/harness-ops/1.2.0")
 
     def resolve(self, env_value: str, home: Path) -> Path:
-        with mock.patch.dict(os.environ, {"CLAUDE_PLUGIN_DATA": env_value}):
-            with (
-                mock.patch.object(Path, "home", return_value=home),
-                mock.patch.object(rm, "PLUGIN_ROOT", self.CACHED_ROOT),
-            ):
-                return rm.resolve_data_dir(None)
+        with (
+            mock.patch.dict(os.environ, {"CLAUDE_PLUGIN_DATA": env_value}),
+            mock.patch.object(Path, "home", return_value=home),
+            mock.patch.object(rm, "PLUGIN_ROOT", self.CACHED_ROOT),
+        ):
+            return rm.resolve_data_dir(None)
 
     def test_inherited_value_naming_this_plugin_is_used(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
@@ -244,12 +244,12 @@ class TestDataDirResolution(unittest.TestCase):
         self.assertIsNone(args.data_dir)
         with tempfile.TemporaryDirectory() as tmp:
             home = Path(tmp) / "home"
-            with mock.patch.dict(os.environ, {"CLAUDE_PLUGIN_DATA": ""}):
-                with (
-                    mock.patch.object(Path, "home", return_value=home),
-                    mock.patch.object(rm, "PLUGIN_ROOT", self.CACHED_ROOT),
-                ):
-                    got = rm.resolve_data_dir(args.data_dir)
+            with (
+                mock.patch.dict(os.environ, {"CLAUDE_PLUGIN_DATA": ""}),
+                mock.patch.object(Path, "home", return_value=home),
+                mock.patch.object(rm, "PLUGIN_ROOT", self.CACHED_ROOT),
+            ):
+                got = rm.resolve_data_dir(args.data_dir)
             self.assertEqual(
                 got, home / ".claude" / "plugins" / "data" / "harness-ops-acme"
             )

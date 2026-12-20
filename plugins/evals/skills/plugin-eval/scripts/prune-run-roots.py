@@ -48,6 +48,7 @@ import sys
 import tempfile
 import time
 from pathlib import Path
+import contextlib
 
 MIN_PYTHON = (3, 8)
 MAX_IDLE_SECONDS = 3 * 24 * 60 * 60
@@ -98,10 +99,8 @@ def held_roots(roots):
             continue
         links = [entry / "cwd"]
         fd_dir = entry / "fd"
-        try:
+        with contextlib.suppress(OSError):
             links.extend(fd_dir.iterdir())
-        except OSError:
-            pass
         for link in links:
             try:
                 target = os.readlink(link)

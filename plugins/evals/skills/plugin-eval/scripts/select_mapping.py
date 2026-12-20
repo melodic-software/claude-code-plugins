@@ -863,13 +863,12 @@ def _is_plugin_wide(rel_in_plugin):
     parts = rel_in_plugin.split("/")
     if parts[0] in PLUGIN_WIDE_DIRS:
         return True
-    if parts[0].startswith("settings.") or (
-        len(parts) == 2
+    return bool(
+        parts[0].startswith("settings.")
+        or len(parts) == 2
         and parts[0] in (".claude", ".claude-plugin")
         and parts[1].startswith("settings.")
-    ):
-        return True
-    return False
+    )
 
 
 def skill_md_cut_groups(

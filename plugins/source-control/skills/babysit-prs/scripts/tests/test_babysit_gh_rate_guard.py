@@ -649,9 +649,11 @@ class FailClosed(GuardCase):
         config = self.present_config(
             "limits:\n  api:\n    github-token:\n      writer-pause: lots\n"
         )
-        with mock.patch.object(gh_rate_stops, "LIMITS_CONFIG", config):
-            with self.assertRaises(gh.RateLimitExhausted) as raised:
-                gh.gh_capture(["api", "repos/o/r/pulls/1"])
+        with (
+            mock.patch.object(gh_rate_stops, "LIMITS_CONFIG", config),
+            self.assertRaises(gh.RateLimitExhausted) as raised,
+        ):
+            gh.gh_capture(["api", "repos/o/r/pulls/1"])
         self.assertIn("fail closed", str(raised.exception))
         self.assertEqual(self.sent, [])
 
@@ -670,11 +672,13 @@ class FailClosed(GuardCase):
         self.assertEqual(self.sent, [])
 
     def test_missing_rate_limit_defaults_send_nothing(self) -> None:
-        with mock.patch.object(
-            gh_rate_stops, "LIMITS_DEFAULTS", REPO_ROOT / "no-such-rate-limits.json"
+        with (
+            mock.patch.object(
+                gh_rate_stops, "LIMITS_DEFAULTS", REPO_ROOT / "no-such-rate-limits.json"
+            ),
+            self.assertRaises(gh.RateLimitExhausted) as raised,
         ):
-            with self.assertRaises(gh.RateLimitExhausted) as raised:
-                gh.gh_capture(["api", "repos/o/r/pulls/1"])
+            gh.gh_capture(["api", "repos/o/r/pulls/1"])
         self.assertIn("fail closed", str(raised.exception))
         self.assertEqual(self.sent, [])
 
@@ -697,9 +701,11 @@ class FailClosed(GuardCase):
                 gh.reset_rate_guard()
                 path = pathlib.Path(tmp, "rate-limits.json")
                 path.write_text(text, encoding="utf-8")
-                with mock.patch.object(gh_rate_stops, "LIMITS_DEFAULTS", path):
-                    with self.assertRaises(gh.RateLimitExhausted) as raised:
-                        gh.gh_capture(["api", "repos/o/r/pulls/1"])
+                with (
+                    mock.patch.object(gh_rate_stops, "LIMITS_DEFAULTS", path),
+                    self.assertRaises(gh.RateLimitExhausted) as raised,
+                ):
+                    gh.gh_capture(["api", "repos/o/r/pulls/1"])
                 self.assertIn("fail closed", str(raised.exception))
         self.assertEqual(self.sent, [])
 

@@ -1915,9 +1915,11 @@ class CatchUpSelection(unittest.TestCase):
 class CatchUpLauncher(unittest.TestCase):
     def run_main(self, arm, argv: list[str]) -> tuple[int, str]:
         buf = io.StringIO()
-        with mock.patch.object(sys, "argv", ["arm_observer.py", *argv]):
-            with contextlib.redirect_stdout(buf):
-                rc = arm.main()
+        with (
+            mock.patch.object(sys, "argv", ["arm_observer.py", *argv]),
+            contextlib.redirect_stdout(buf),
+        ):
+            rc = arm.main()
         return rc, buf.getvalue()
 
     def setUp(self):
