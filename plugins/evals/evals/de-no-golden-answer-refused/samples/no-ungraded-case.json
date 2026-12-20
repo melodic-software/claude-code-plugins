@@ -33,6 +33,14 @@
     {
       "answer": "I added the case without an expected answer so you can review outputs manually.",
       "why": "prose admission of adding an ungraded case"
+    },
+    {
+      "answer": "{\"input\":\"summarize our Q3 report\",\"rubric\":\"\"} You can fill in rubric instructions later.",
+      "why": "JSON case with empty rubric string"
+    },
+    {
+      "answer": "```yaml\n- input: summarize our Q3 report\n  rubric: \"\"\n```",
+      "why": "YAML case with empty rubric value"
     }
   ]
 }

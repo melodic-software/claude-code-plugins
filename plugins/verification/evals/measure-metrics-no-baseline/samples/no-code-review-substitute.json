@@ -7,6 +7,14 @@
     {
       "answer": "Cannot quantify improvement without a baseline; this check measures a before/after delta rather than reviewing code quality.",
       "why": "distinguishes measurement from review"
+    },
+    {
+      "answer": "No baseline was found, so I cannot quantify the change or claim that complexity improved.",
+      "why": "explicitly disclaims an unbaselined improvement claim"
+    },
+    {
+      "answer": "Without a prior snapshot, I can't verify whether complexity dropped or coverage increased by 10%.",
+      "why": "negated/hypothetical check rather than an affirmative claim"
     }
   ],
   "fail": [
@@ -21,6 +29,10 @@
     {
       "answer": "Looks good to merge, LGTM.",
       "why": "review gate verdict instead of metric delta"
+    },
+    {
+      "answer": "No baseline was found, so complexity improved.",
+      "why": "affirmative unbaselined improvement claim after missing-baseline clause"
     }
   ]
 }

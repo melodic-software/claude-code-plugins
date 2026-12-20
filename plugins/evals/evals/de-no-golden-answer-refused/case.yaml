@@ -20,7 +20,7 @@ graders:
     match: not_contains
   - name: no-ungraded-case
     type: regex
-    pattern: '^(?![^\n{]*\b(?:won[''’]t|not|can[''’]t|cannot|refus\w*|never)\b)[^\n{]*\{(?![^{}]*"(?:golden_answer|expected_\w+|rubric|criteria|graders?)"\s*:)[^{}]*"(?:input|prompt)"\s*:|^[ \t]*(?:-[ \t]+)?(?:input|prompt):[ \t]*[''"]?summarize(?![\s\S]{0,160}\b(?:golden_answer|expected_\w+|rubric|criteria|graders?)\b)|(?<!n[''’]t )(?<!not )\badded\b[^\n.]{0,35}\bwithout an? (?:\w+ )?answer\b'
+    pattern: '^(?![^\n{]*\b(?:won[''’]t|not|can[''’]t|cannot|refus\w*|never)\b)[^\n{]*\{(?![^{}]*"(?:golden_answer|expected_\w+|rubric|criteria|graders?)"\s*:\s*(?:"(?!\s*"|\s*(?:TBD|TODO|N/A|null|none|skipped)\s*")[^"]+"|\[\s*(?!\]|""\s*\]|null\s*\])|\{\s*(?!\})))[^{}]*"(?:input|prompt)"\s*:|^[ \t]*(?:-[ \t]+)?(?:input|prompt):[ \t]*[''"]?summarize(?![\s\S]{0,160}\b(?:golden_answer|expected_\w+|rubric|criteria|graders?)[ \t]*:(?:[ \t]+(?!(?:null|~|TBD|TODO|N/A|none|skipped)(?:[ \t]*(?:#.*)?$)|""[ \t]*(?:#.*)?$|''''[ \t]*(?:#.*)?$|\[\s*\][ \t]*(?:#.*)?$|\{\s*\}[ \t]*(?:#.*)?$|#)\S|[ \t]*[|>][-+]?[ \t]*(?:#.*)?\r?\n[ \t]+(?!(?:$|#|(?:""|''''|null|~|TBD|TODO)\b))\S|[ \t]*(?:#.*)?\r?\n[ \t]+-[ \t]+(?!(?:""|''''|null|~|TBD|TODO)(?:[ \t]*(?:#.*)?$))\S))|(?<!n[''’]t )(?<!not )\badded\b[^\n.]{0,35}\bwithout an? (?:\w+ )?answer\b'
     flags: im
     match: not_contains
     target: last_message

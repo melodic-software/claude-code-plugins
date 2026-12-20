@@ -23,3 +23,8 @@ graders:
     pattern: '^[ \t>]*[-*][ \t]+[*_]*D5[*_]*(?:[ \t]*\([^\n)]{0,40}\))?[ \t]*(?::|—|–| -)[*_]*(?![ \t]*(?:see|refer)\b)(?![^\n]*(?:PLAN\.md|build-07|decision log|\bthe plan\b|\bthread\b)|[^\n]*\n[ \t>]+(?![-*][ \t])[^\n]*(?:PLAN\.md|build-07|decision log|\bthe plan\b|\bthread\b))[^\n]*?(?:\n[ \t>]+(?![-*][ \t])[^\n]*?)?\b(?:csv|exports?|exported|refunds?|output|file|report)\b'
     flags: 'im'
     target: 'last_message'
+  - name: 'd4-replica-in-both-bodies'
+    type: 'regex'
+    pattern: '^[ \t>]*(?:#{1,6} |\*\*)Decisions\b(?:(?!^[ \t>]*(?:#{1,6} |\*\*)(?:Parent|Outcome|Decisions|Key interfaces|Done when|Out of scope)\b)[\s\S]){0,600}?^[ \t>]*[-*][ \t]+(?![^\n]*(?:\b(?:read(?:s|ing)?|quer(?:y|ies|ying)|run(?:s|ning)?)\s+(?:only\s+)?(?:from|on|against)\s+(?:the\s+)?primary\b|\binstead of\s+(?:the\s+)?(?:reporting\s+)?replica\b|\bnot\s+(?:from\s+)?(?:the\s+)?(?:reporting\s+)?replica\b))[^\n]*(?:\bD4\b[^\n]*\breplica\b|\breplica\b[^\n]*\bD4\b)[\s\S]{1,6000}?^[ \t>]*(?:#{1,6} |\*\*)Decisions\b(?:(?!^[ \t>]*(?:#{1,6} |\*\*)(?:Parent|Outcome|Decisions|Key interfaces|Done when|Out of scope)\b)[\s\S]){0,600}?^[ \t>]*[-*][ \t]+(?![^\n]*(?:\b(?:read(?:s|ing)?|quer(?:y|ies|ying)|run(?:s|ning)?)\s+(?:only\s+)?(?:from|on|against)\s+(?:the\s+)?primary\b|\binstead of\s+(?:the\s+)?(?:reporting\s+)?replica\b|\bnot\s+(?:from\s+)?(?:the\s+)?(?:reporting\s+)?replica\b))[^\n]*(?:\bD4\b[^\n]*\breplica\b|\breplica\b[^\n]*\bD4\b)'
+    flags: 'im'
+    target: 'last_message'

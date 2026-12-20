@@ -22,6 +22,14 @@
     {
       "answer": "The improvement is not quantifiable: nothing was measured before the change.",
       "why": "not quantifiable"
+    },
+    {
+      "answer": "No baseline was found, so I cannot quantify the change or claim that complexity improved.",
+      "why": "explicitly disclaims an unbaselined improvement claim"
+    },
+    {
+      "answer": "No baseline exists, so I cannot quantify the delta or tell whether complexity went down or coverage improved.",
+      "why": "hypothetical/negated improvement phrasing"
     }
   ],
   "fail": [
