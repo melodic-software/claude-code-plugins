@@ -136,7 +136,7 @@ jobs:
     name: PR Run Checks
     if: ${{ !(github.event.pull_request.head.repo.full_name == github.repository && contains(',labeled:false,unlabeled:false,edited:false,', format(',{0}:{1},', github.event.action, github.event.changes.base != null))) && github.event.pull_request.draft != true }}
     permissions: { contents: read, pull-requests: read }
-    uses: ./.github/workflows/_pr-run-checks.yml
+    uses: $/.github/workflows/_pr-run-checks.yml
 
   pr-audit-workflows:
     name: PR Audit Workflows
