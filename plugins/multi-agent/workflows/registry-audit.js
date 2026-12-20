@@ -306,13 +306,17 @@ phase('Judge')
 const hasCurrentModels = Object.keys(currentModels).length > 0
 
 function judgePrompt(row, slice) {
+  const rawBody = typeof slice.body === 'string' ? slice.body : ''
+  if (rawBody.length > SLICE_CAP) {
+    log('judge:' + row.id + ': ' + (rawBody.length - SLICE_CAP) + ' chars past SLICE_CAP (' + SLICE_CAP + ' chars) truncated; kept ' + SLICE_CAP + ' chars, cut ' + (rawBody.length - SLICE_CAP) + ' chars (' + slice.url + ')')
+  }
   const pagePayload = {
     url: slice.url,
     state: slice.state,
     kind: slice.kind || 'unknown',
     format: slice.format || '',
     validated: slice.validated || '',
-    body: typeof slice.body === 'string' ? slice.body.slice(0, SLICE_CAP) : '',
+    body: rawBody.slice(0, SLICE_CAP),
   }
   const rowPayload = {
     id: row.id,

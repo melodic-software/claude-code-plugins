@@ -319,3 +319,19 @@ test('team rows on off-allowlist hosts are never dispatched to registry-fetcher 
   assert.deepEqual(result.proposedChanges, [], 'team rows never propose edits to shipped reference/benchmarks.json')
   assert.equal(result.diff, null)
 })
+
+test('SLICE_CAP logs kept and cut chars when a fetched body exceeds 120000 chars and stays quiet at 120000', async () => {
+  const quiet = await run({ rows: [ROWS[0]], asOf: '2026-11-23' }, {
+    reply: (p, o, d) => (o.label.startsWith('fetch:') ? { output: rawPage(data(p, 'url'), 'x'.repeat(120000)) } : d(p, o)),
+  })
+  assert.equal(data(by(quiet.calls, 'judge:')[0].prompt, 'page').body.length, 120000)
+  assert.ok(!quiet.logs.some(l => l.includes('SLICE_CAP')), 'quiet at SLICE_CAP')
+
+  const hit = await run({ rows: [ROWS[0]], asOf: '2026-11-23' }, {
+    reply: (p, o, d) => (o.label.startsWith('fetch:') ? { output: rawPage(data(p, 'url'), 'x'.repeat(120500)) } : d(p, o)),
+  })
+  assert.equal(data(by(hit.calls, 'judge:')[0].prompt, 'page').body.length, 120000)
+  const capLogs = hit.logs.filter(l => l.includes('SLICE_CAP'))
+  assert.equal(capLogs.length, 1)
+  assert.match(capLogs[0], /^judge:terminal-bench:.*500 chars past SLICE_CAP \(120000 chars\).*kept 120000 chars, cut 500 chars.*tbench\.ai\/leaderboard/)
+})

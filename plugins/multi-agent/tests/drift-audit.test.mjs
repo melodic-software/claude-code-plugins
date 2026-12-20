@@ -586,3 +586,102 @@ test('a checker that requests sections is asked once more with them; off-host an
   assert.deepEqual(data(again.prompt, 'slices').map(s => [s.url, s.body]), [[WF_PAGE, 'map only'], [HOOKS, 'section 2,3']])
   assert.ok(result.ran.includes('find:1:r2'))
 })
+
+test('FETCH_CAP logs when triggered and stays quiet at or below the cap', async () => {
+  const urlsAtCap = Array.from({ length: 40 }, (_, i) => 'https://code.claude.com/docs/en/p' + i)
+  const quiet = await run({ ...ONE_AREA, upstream: urlsAtCap }, {
+    reply: (p, o, d) => (o.label.startsWith('find:') ? { findings: [] } : d(p, o)),
+  })
+  assert.equal(by(quiet.calls, 'fetch:').length, 40)
+  assert.ok(!quiet.logs.some(l => l.includes('FETCH_CAP')), 'quiet at FETCH_CAP')
+
+  const urlsOverCap = Array.from({ length: 42 }, (_, i) => 'https://code.claude.com/docs/en/p' + i)
+  const hit = await run({ ...ONE_AREA, upstream: urlsOverCap }, {
+    reply: (p, o, d) => (o.label.startsWith('find:') ? { findings: [] } : d(p, o)),
+  })
+  assert.equal(by(hit.calls, 'fetch:').length, 40)
+  const capLogs = hit.logs.filter(l => l.includes('FETCH_CAP'))
+  assert.equal(capLogs.length, 2)
+  assert.match(capLogs[0], /FETCH_CAP \(40\).*kept 40, cut 1.*\/p40/)
+  assert.match(capLogs[1], /FETCH_CAP \(40\).*kept 40, cut 1.*\/p41/)
+})
+
+test('SLICE_CAP logs kept and cut slices/chars when triggered and stays quiet at or below the cap', async () => {
+  const quiet = await run({ ...ONE_AREA, upstream: [WF_PAGE, SETTINGS] }, {
+    reply: (p, o, d) => {
+      if (o.label.startsWith('fetch:')) {
+        const u = data(p, 'url')
+        return { output: rawPage(u, 'a'.repeat(u === WF_PAGE ? 100000 : 50000)) }
+      }
+      if (o.label.startsWith('find:')) return { findings: [] }
+      return d(p, o)
+    },
+  })
+  assert.ok(!quiet.logs.some(l => l.includes('SLICE_CAP')), 'quiet at SLICE_CAP')
+
+  const hit = await run({ ...ONE_AREA, upstream: [WF_PAGE, SETTINGS] }, {
+    reply: (p, o, d) => {
+      if (o.label.startsWith('fetch:')) {
+        const u = data(p, 'url')
+        return { output: rawPage(u, 'a'.repeat(u === WF_PAGE ? 100000 : 60000)) }
+      }
+      if (o.label.startsWith('find:')) return { findings: [] }
+      return d(p, o)
+    },
+  })
+  const slices = data(by(hit.calls, 'find:')[0].prompt, 'slices')
+  assert.equal(slices.find(s => s.url === SETTINGS).state, 'omitted')
+  const capLogs = hit.logs.filter(l => l.includes('SLICE_CAP'))
+  assert.equal(capLogs.length, 1)
+  assert.match(capLogs[0], /^find:1:.*SLICE_CAP \(150000 chars\).*kept 1 \(100000 chars\), cut 1 \(60000 chars\)/)
+})
+
+test('REQUEST_CAP logs when a checker returns more than 4 valid requests and stays quiet at 4', async () => {
+  const mkReqs = n => Array.from({ length: n }, (_, i) => ({ url: 'https://code.claude.com/docs/en/req' + i, sections: [] }))
+  const quiet = await run(ONE_AREA, {
+    reply: (p, o, d) => {
+      if (o.label === 'find:1') return { findings: [], requests: mkReqs(4) }
+      if (o.label === 'find:1:r2') return { findings: [] }
+      return d(p, o)
+    },
+  })
+  assert.equal(by(quiet.calls, 'fetch:').length, 5)
+  assert.ok(!quiet.logs.some(l => l.includes('REQUEST_CAP')), 'quiet at REQUEST_CAP')
+
+  const hit = await run(ONE_AREA, {
+    reply: (p, o, d) => {
+      if (o.label === 'find:1') return { findings: [], requests: mkReqs(6) }
+      if (o.label === 'find:1:r2') return { findings: [] }
+      return d(p, o)
+    },
+  })
+  assert.equal(by(hit.calls, 'fetch:').length, 5)
+  const capLogs = hit.logs.filter(l => l.includes('REQUEST_CAP'))
+  assert.equal(capLogs.length, 1)
+  assert.match(capLogs[0], /^find:1:.*2 requests past REQUEST_CAP \(4\).*kept 4, cut 2/)
+})
+
+test('CLAIM_CAP logs when a reader returns more than 40 valid claims and stays quiet at 40', async () => {
+  const mkClaims = n => Array.from({ length: n }, (_, i) => ({ file: 'docs/a.md', line: i + 1, quote: 'claim ' + i }))
+  const quiet = await run(ONE_AREA, {
+    reply: (p, o, d) => {
+      if (o.label === 'read:1') return { claims: mkClaims(40).concat([{ file: 'docs/other.md', line: 1, quote: 'ignored' }]) }
+      if (o.label === 'find:1') return { findings: [] }
+      return d(p, o)
+    },
+  })
+  assert.equal(data(by(quiet.calls, 'find:')[0].prompt, 'claims').length, 40)
+  assert.ok(!quiet.logs.some(l => l.includes('CLAIM_CAP')), 'quiet at CLAIM_CAP')
+
+  const hit = await run(ONE_AREA, {
+    reply: (p, o, d) => {
+      if (o.label === 'read:1') return { claims: mkClaims(45) }
+      if (o.label === 'find:1') return { findings: [] }
+      return d(p, o)
+    },
+  })
+  assert.equal(data(by(hit.calls, 'find:')[0].prompt, 'claims').length, 40)
+  const capLogs = hit.logs.filter(l => l.includes('CLAIM_CAP'))
+  assert.equal(capLogs.length, 1)
+  assert.match(capLogs[0], /^read:1:.*5 claims past CLAIM_CAP \(40\).*kept 40, cut 5/)
+})
