@@ -2,64 +2,71 @@
 
 from __future__ import annotations
 
+import importlib.util
 import json
 import sys
 from pathlib import Path
 from typing import Any, cast
 
-import friction_scan
-import pytest
-
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from test_friction_scan import call  # noqa: E402
 
+_PLUGIN_SCRIPTS = Path(__file__).resolve().parents[4] / "scripts"
 
-@pytest.mark.parametrize(
-    ("decision", "kinds"),
-    [
+
+def _load_friction_scan() -> Any:
+    spec = importlib.util.spec_from_file_location(
+        "friction_scan", _PLUGIN_SCRIPTS / "friction_scan.py"
+    )
+    assert spec is not None and spec.loader is not None
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    return mod
+
+
+def test_an_allow_rule_match_is_not_an_approved_prompt() -> None:
+    friction_scan = _load_friction_scan()
+    cases: list[tuple[dict[str, str], list[str]]] = [
         ({"decision": "accept", "source": "user_temporary"}, ["prompt-approved"]),
         ({"decision": "accept", "source": "user_permanent", "reasonType": "rule"}, []),
         ({"decision": "accept", "source": "user_temporary", "reasonType": "rule"}, []),
-    ],
-)
-def test_an_allow_rule_match_is_not_an_approved_prompt(
-    decision: dict[str, str], kinds: list[str]
-):
-    scan = friction_scan.FrictionScan("/w/repo")
-    scan.start_file("sub", "a")
-    scan.add(
-        {
-            "type": "assistant",
-            "message": {
-                "content": [
-                    {
-                        "type": "tool_use",
-                        "id": "t1",
-                        "name": "WebFetch",
-                        "input": {"url": "https://example.com/docs"},
-                    }
-                ]
-            },
-        }
-    )
-    scan.add(
-        {
-            "type": "user",
-            "permissionDecision": decision,
-            "message": {
-                "content": [
-                    {"type": "tool_result", "tool_use_id": "t1", "content": "ok"}
-                ]
-            },
-        }
-    )
-    assert [event["kind"] for event in scan.events] == kinds
+    ]
+    for decision, kinds in cases:
+        scan: Any = friction_scan.FrictionScan("/w/repo")
+        scan.start_file("sub", "a")
+        scan.add(
+            {
+                "type": "assistant",
+                "message": {
+                    "content": [
+                        {
+                            "type": "tool_use",
+                            "id": "t1",
+                            "name": "WebFetch",
+                            "input": {"url": "https://example.com/docs"},
+                        }
+                    ]
+                },
+            }
+        )
+        scan.add(
+            {
+                "type": "user",
+                "permissionDecision": decision,
+                "message": {
+                    "content": [
+                        {"type": "tool_result", "tool_use_id": "t1", "content": "ok"}
+                    ]
+                },
+            }
+        )
+        assert [event["kind"] for event in scan.events] == kinds
 
 
 def _scan_prompt_records(
     records: list[dict[str, Any]],
 ) -> tuple[list[dict[str, Any]], dict[tuple[str, str], int]]:
-    scan: Any = cast(Any, friction_scan).FrictionScan("/w/repo")
+    scan: Any = _load_friction_scan().FrictionScan("/w/repo")
     scan.start_file("main", None)
     for rec in records:
         scan.add(rec)

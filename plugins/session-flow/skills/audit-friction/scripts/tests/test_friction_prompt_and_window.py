@@ -8,8 +8,6 @@ import sys
 from pathlib import Path
 from typing import Any
 
-import pytest
-
 SCRIPTS = Path(__file__).resolve().parents[1]
 COLLECT = SCRIPTS.parents[2] / "scripts" / "collect.py"
 sys.path.insert(0, str(COLLECT.parent))
@@ -26,9 +24,9 @@ def load_friction_module() -> Any:
     return mod
 
 
-@pytest.mark.parametrize(
-    ("reason_code", "flags", "matched", "expected"),
-    [
+def test_cause_hint_classifies_prompt_approved_reason_codes() -> None:
+    friction_module = load_friction_module()
+    cases: list[tuple[str | None, list[str], list[dict[str, Any]], str]] = [
         ("hook:PreToolUse", ["cd-prefix"], [], "hook-ask"),
         ("hook:PermissionRequest", [], [{"kind": "allow"}], "hook-ask"),
         ("safetyCheck", ["compound"], [], "safety-check"),
@@ -39,19 +37,13 @@ def load_friction_module() -> Any:
         (None, [], [], "no-allow-rule"),
         (None, [], [{"kind": "allow"}], "allow-rule-now-matches"),
         (None, [], [{"kind": "ask"}], "ask-rule"),
-    ],
-)
-def test_cause_hint_classifies_prompt_approved_reason_codes(
-    reason_code: str | None,
-    flags: list[str],
-    matched: list[dict[str, Any]],
-    expected: str,
-) -> None:
-    friction_module = load_friction_module()
-    event: dict[str, Any] = {"kind": "prompt-approved", "flags": flags}
-    assert (
-        friction_module.cause_hint(event, matched, reason_code=reason_code) == expected
-    )
+    ]
+    for reason_code, flags, matched, expected in cases:
+        event: dict[str, Any] = {"kind": "prompt-approved", "flags": flags}
+        assert (
+            friction_module.cause_hint(event, matched, reason_code=reason_code)
+            == expected
+        )
 
 
 def test_cause_groups_hook_ask_prompts_by_asking_hook_name(tmp_path: Path) -> None:
