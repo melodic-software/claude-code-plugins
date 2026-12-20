@@ -18,7 +18,7 @@ export function computeCacheScope(needsRaw: string): string {
         .map((token) => token.trim().toLowerCase())
         .filter((token) => token.length > 0 && token !== "none"),
     ),
-  ].sort();
+  ].sort((a, b) => (a < b ? -1 : a > b ? 1 : 0));
   return tokens.length > 0 ? tokens.join("-") : "base";
 }
 

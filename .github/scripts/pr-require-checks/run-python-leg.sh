@@ -51,7 +51,7 @@ for suite in "${solo_suites[@]}"; do
 done
 
 if ((${#parallel_suites[@]} > 0)); then
-  log_dir="$(mktemp -d "$RUNNER_TEMP/py-leg.XXXXXX")"
+  log_dir="$(mktemp -d "${PY_LEG_TMP_ROOT:-/tmp}/py-leg.XXXXXX")"
   declare -a pids=()
   declare -a logs=()
   declare -a names=()
