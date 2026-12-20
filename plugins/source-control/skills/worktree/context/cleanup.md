@@ -8,7 +8,7 @@ The nightly reap (`<scripts-dir>/worktree-reap.sh`) and the unattended cleanup s
 
 **Owner-run cleanup vs. the nightly reaper timer.** Host instructions that leave routine removal to the nightly reaper timer prevent unprompted background deletions during normal work; an explicit owner-initiated `/source-control:worktree cleanup` or `worktree-cleanup.sh` run overrides that routine default. Both share the same host lock so a cleanup and the nightly reap cannot overlap.
 
-**Unattended bulk cleanup (`worktree-cleanup.sh`).** To clean every worktree not in use under configured roots, extra scan roots (such as `~/.gemini/antigravity/worktrees`), and discovered nested `.work/` repositories—plus empty directories, verified husks, aged unregistered folders and loose scratch files under roots, and orphaned local branches—in one unattended pass:
+**Unattended bulk cleanup (`worktree-cleanup.sh`).** To clean every worktree not in use under configured roots, extra scan roots (such as `~/.gemini/antigravity/worktrees`), and discovered nested `.work/` repositories, plus empty directories, verified husks, aged unregistered folders and loose scratch files under roots, and orphaned local branches, in one unattended pass:
 
 ```bash
 bash "<scripts-dir>/worktree-cleanup.sh" [--dry-run] [--jobs 8]

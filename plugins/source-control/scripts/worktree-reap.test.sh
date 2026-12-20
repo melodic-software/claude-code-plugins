@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# test-scope: plugins/source-control/scripts/lib/worktree-cleanup-ops.sh
+# test-scope: plugins/source-control/scripts/lib/worktree-cleanup-ops.sh plugins/source-control/scripts/lib/worktree-recovery-unregistered.sh
 set -uo pipefail
 unset GIT_DIR GIT_WORK_TREE GIT_CONFIG
 
