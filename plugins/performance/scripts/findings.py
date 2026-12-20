@@ -143,9 +143,8 @@ from collections.abc import Callable, Iterator, Sequence
 from contextlib import contextmanager
 from datetime import datetime, timezone
 from pathlib import Path
-from typing import NamedTuple
 from types import ModuleType
-from typing import NamedTuple, NoReturn
+from typing import Any, NamedTuple, NoReturn
 
 AREAS = (
     "session-work",
@@ -224,103 +223,126 @@ def is_number(value: object) -> bool:
     return isinstance(value, (int, float)) and not isinstance(value, bool)
 
 
-def finding_errors(f: dict, run_day: str | None = None) -> list[str]:
-    fid = f.get("id") or "<no id>"
-    errors = []
+class _FindingChecks:
+    def __init__(self, fid: str) -> None:
+        self.fid = fid
+        self.errors: list[str] = []
 
-    def need(cond: object, what: str) -> None:
+    def need(self, cond: object, what: str) -> None:
         if not cond:
-            errors.append(f"{fid}: {what}")
+            self.errors.append(f"{self.fid}: {what}")
 
-    def need_in(value: object, choices: tuple[str, ...], what: str) -> None:
-        need(value in choices, f"{what} must be one of {', '.join(choices)}")
+    def need_in(self, value: object, choices: tuple[str, ...], what: str) -> None:
+        self.need(value in choices, f"{what} must be one of {', '.join(choices)}")
 
+
+def _check_finding_status(f: dict[str, Any], check: _FindingChecks) -> None:
     for field in ("id", "key", "area", "title", "status"):
-        need(filled(f.get(field)), f"{field} required")
-    need(
+        check.need(filled(f.get(field)), f"{field} required")
+    check.need(
         isinstance(f.get("id"), str) and ID_RE.fullmatch(f["id"]),
         f"id must match {ID_RE.pattern}",
     )
-    need_in(f.get("area"), AREAS, "area")
+    check.need_in(f.get("area"), AREAS, "area")
     status = f.get("status")
-    need_in(status, STATUSES, "status")
+    check.need_in(status, STATUSES, "status")
     if status in ("flag-only", "not-checked"):
-        need(filled(f.get("reason")), "reason required")
+        check.need(filled(f.get("reason")), "reason required")
     if status == "not-checked":
-        need_in(f.get("reason_code"), REASON_CODES, "reason_code")
+        check.need_in(f.get("reason_code"), REASON_CODES, "reason_code")
     if status in ("measured", "candidate"):
-        need_in(f.get("tier"), TIERS, "tier")
-        need_in(f.get("unit"), UNITS, "unit")
-        need(filled(f.get("command")), "command required")
-        need(filled(f.get("fix_owner")), "fix_owner required")
-        need_in(f.get("horizon"), HORIZONS, "horizon")
-        need_in(f.get("route"), ROUTES, "route")
+        check.need_in(f.get("tier"), TIERS, "tier")
+        check.need_in(f.get("unit"), UNITS, "unit")
+        check.need(filled(f.get("command")), "command required")
+        check.need(filled(f.get("fix_owner")), "fix_owner required")
+        check.need_in(f.get("horizon"), HORIZONS, "horizon")
+        check.need_in(f.get("route"), ROUTES, "route")
     if status == "measured":
-        need(is_number(f.get("value")), "value must be a number")
-        need(isinstance(f.get("conditions"), dict), "conditions required")
+        check.need(is_number(f.get("value")), "value must be a number")
+        check.need(isinstance(f.get("conditions"), dict), "conditions required")
     if f.get("fix_owner") == "steps-for-you":
         steps = f.get("fix_steps")
-        need(
+        check.need(
             isinstance(steps, list) and steps and all(map(filled, steps)),
             "fix_steps required",
         )
+
+
+def _check_finding_effect_and_horizon(f: dict[str, Any], check: _FindingChecks) -> None:
+    status = f.get("status")
     effect = f.get("effect")
     if effect is not None:
-        need_in(effect, EFFECTS, "effect")
+        check.need_in(effect, EFFECTS, "effect")
     if effect in ("fewer-checks", "drops-check"):
-        need(filled(f.get("guard_metric")), "guard_metric required")
+        check.need(filled(f.get("guard_metric")), "guard_metric required")
     if effect == "drops-check":
-        need(
+        check.need(
             f.get("fix_owner") == OVERENGINEERING,
             f"drops-check findings route to {OVERENGINEERING}",
         )
     if effect == "loosens-guard":
-        need(status == "flag-only", "loosens-guard is flag-only")
+        check.need(status == "flag-only", "loosens-guard is flag-only")
     if f.get("horizon") == "now" and status != "flag-only":
-        need(status == "measured", "horizon now needs a measured finding")
-        need(f.get("tier") in ("E1", "E2"), "horizon now needs tier E1 or E2")
-        need(filled(f.get("guard_metric")), "horizon now needs guard_metric")
-        need(filled(f.get("revert_if")), "horizon now needs revert_if")
+        check.need(status == "measured", "horizon now needs a measured finding")
+        check.need(f.get("tier") in ("E1", "E2"), "horizon now needs tier E1 or E2")
+        check.need(filled(f.get("guard_metric")), "horizon now needs guard_metric")
+        check.need(filled(f.get("revert_if")), "horizon now needs revert_if")
         confidence = f.get("confidence")
-        need(
+        check.need(
             confidence == "HIGH",
             "horizon now needs confidence HIGH"
             if confidence is None
             else f"horizon now cannot rest on a {confidence} row",
         )
-        need(filled(effect), "horizon now needs an effect")
-        need(effect not in LOWERING, f"{effect} is flag-only")
-        need(
+        check.need(filled(effect), "horizon now needs an effect")
+        check.need(effect not in LOWERING, f"{effect} is flag-only")
+        check.need(
             effect != "drops-check",
             f"drops-check cannot be horizon now; it goes to {OVERENGINEERING}",
         )
-        need(
+        check.need(
             not f.get("conflicts_instruction"),
             "a change that conflicts with a loaded instruction is flag-only",
         )
     if "confidence" in f:
-        need_in(f["confidence"], CONFIDENCES, "confidence")
+        check.need_in(f["confidence"], CONFIDENCES, "confidence")
+
+
+def _check_finding_evidence(
+    f: dict[str, Any], run_day: str | None, check: _FindingChecks
+) -> None:
     size = f.get("expected_size")
-    if status == "candidate" and size is not None:
-        size = size if isinstance(size, dict) else {}
-        need(is_number(size.get("count")), "expected_size count must be a number")
-        need_in(size.get("source_kind"), SOURCE_KINDS, "expected_size source_kind")
-        need(filled(size.get("source")), "expected_size source required")
-    for c in f.get("citations") or []:
-        c = c if isinstance(c, dict) else {}
-        need(
+    if f.get("status") == "candidate" and size is not None:
+        size_map: dict[str, Any] = size if isinstance(size, dict) else {}
+        check.need(
+            is_number(size_map.get("count")), "expected_size count must be a number"
+        )
+        check.need_in(
+            size_map.get("source_kind"), SOURCE_KINDS, "expected_size source_kind"
+        )
+        check.need(filled(size_map.get("source")), "expected_size source required")
+    for raw_c in f.get("citations") or []:
+        c: dict[str, Any] = raw_c if isinstance(raw_c, dict) else {}
+        check.need(
             isinstance(c.get("url"), str) and c["url"].startswith("http"),
             "citation url required",
         )
         as_of = c.get("as_of")
         dated = isinstance(as_of, str) and bool(DATE_RE.match(as_of))
-        need(dated, "citation as_of must be YYYY-MM-DD")
-        need(
+        check.need(dated, "citation as_of must be YYYY-MM-DD")
+        check.need(
             not dated or run_day is None or as_of == run_day,
             f"citation as_of {as_of} is not this run's date {run_day}",
         )
-        need(filled(c.get("recheck")), "citation recheck required")
-    return errors
+        check.need(filled(c.get("recheck")), "citation recheck required")
+
+
+def finding_errors(f: dict, run_day: str | None = None) -> list[str]:
+    check = _FindingChecks(str(f.get("id") or "<no id>"))
+    _check_finding_status(f, check)
+    _check_finding_effect_and_horizon(f, check)
+    _check_finding_evidence(f, run_day, check)
+    return check.errors
 
 
 def doc_errors(doc: dict) -> list[str]:
@@ -681,6 +703,34 @@ def cells(line: str) -> list[str]:
     return [p.strip().replace("\\|", "|") for p in parts[1:-1]]
 
 
+def _catalog_row_errors(header: list[str], row: list[str], source: str) -> list[str]:
+    r = dict(zip(header, row, strict=False))
+    where = f"{source}: {r.get('class') or '<no class>'}"
+    if len(row) != len(header):
+        return [f"{where}: want {len(header)} cells, got {len(row)}"]
+    errors: list[str] = []
+    confidence = r["confidence"]
+    if confidence not in CONFIDENCES:
+        errors.append(f"{where}: confidence must be one of {', '.join(CONFIDENCES)}")
+    elif confidence != "HIGH" and r["candidate_only"] != "yes":
+        errors.append(f"{where}: a {confidence} row must be candidate_only yes")
+    if r["candidate_only"] not in ("yes", "no"):
+        errors.append(f"{where}: candidate_only must be yes or no")
+    if not r["pointer"].startswith("http"):
+        errors.append(f"{where}: pointer must be a URL")
+    if not DATE_RE.match(r["as_of"]):
+        errors.append(f"{where}: as_of must be YYYY-MM-DD")
+    errors.extend(
+        f"{where}: {field} required"
+        for field in ("class", "area", "recheck_trigger")
+        if not r[field]
+    )
+    unknown = [a for a in r["area"].split(", ") if a not in AREAS]
+    if r["area"] and r["area"] != "all" and unknown:
+        errors.append(f"{where}: unknown area {', '.join(unknown)}")
+    return errors
+
+
 def catalog_errors(path: Path) -> tuple[int, list[str]]:
     rows, errors, header = 0, [], None
     for n, line in enumerate(path.read_text(encoding="utf-8").splitlines(), 1):
@@ -694,30 +744,7 @@ def catalog_errors(path: Path) -> tuple[int, list[str]]:
         if header is None or all(set(c) <= set("-: ") for c in row):
             continue
         rows += 1
-        r = dict(zip(header, row))
-        where = f"{path.name}:{n}: {r.get('class') or '<no class>'}"
-        if len(row) != len(header):
-            errors.append(f"{where}: want {len(header)} cells, got {len(row)}")
-            continue
-        confidence = r["confidence"]
-        if confidence not in CONFIDENCES:
-            errors.append(
-                f"{where}: confidence must be one of {', '.join(CONFIDENCES)}"
-            )
-        elif confidence != "HIGH" and r["candidate_only"] != "yes":
-            errors.append(f"{where}: a {confidence} row must be candidate_only yes")
-        if r["candidate_only"] not in ("yes", "no"):
-            errors.append(f"{where}: candidate_only must be yes or no")
-        if not r["pointer"].startswith("http"):
-            errors.append(f"{where}: pointer must be a URL")
-        if not DATE_RE.match(r["as_of"]):
-            errors.append(f"{where}: as_of must be YYYY-MM-DD")
-        for field in ("class", "area", "recheck_trigger"):
-            if not r[field]:
-                errors.append(f"{where}: {field} required")
-        unknown = [a for a in r["area"].split(", ") if a not in AREAS]
-        if r["area"] and r["area"] != "all" and unknown:
-            errors.append(f"{where}: unknown area {', '.join(unknown)}")
+        errors.extend(_catalog_row_errors(header, row, f"{path.name}:{n}"))
     return rows, errors
 
 
@@ -984,45 +1011,39 @@ def agent_calls(records: list[dict]) -> list[dict]:
     return list(calls.values())
 
 
-def workflow_counts(tr, path: Path, cut_at: float | None) -> dict | None:
-    """The Workflow tool's agents that started before cut_at; None when there are none."""
-    runs: dict[str, dict] = {}
-    tools: dict[str, dict[str, int]] = {}
-    waits: dict[str, list[tuple[float, float]]] = {}
-    commands: dict[str, dict] = {}
-    for agent in tr.iter_workflow_agents(path):
-        records = list(tr.iter_records(agent.path))
-        stamps = [s for r in records if (s := parse_ts(r.get("timestamp"))) is not None]
-        if cut_at is not None and stamps and stamps[0] >= cut_at:
+class _WorkflowTotals(NamedTuple):
+    tools: dict[str, dict[str, int]]
+    waits: dict[str, list[tuple[float, float]]]
+    commands: dict[str, dict[str, Any]]
+
+
+def _record_workflow_calls(
+    records: list[dict[str, Any]], cut_at: float | None, totals: _WorkflowTotals
+) -> None:
+    for call in agent_calls(records):
+        if cut_at is not None and call["at"] is not None and call["at"] >= cut_at:
             continue
-        run = runs.setdefault(
-            agent.workflow, {"agents": 0, "stamps": [], "dir": agent.path.parent}
-        )
-        run["agents"] += 1
-        run["stamps"] += [min(stamps), max(stamps)] if stamps else []
-        for call in agent_calls(records):
-            if cut_at is not None and call["at"] is not None and call["at"] >= cut_at:
-                continue
-            name, command = call["name"], call["args"].get("command")
-            tool = tools.setdefault(name, {"calls": 0, "errors": 0, "wait_ms": 0})
-            tool["calls"] += 1
-            tool["errors"] += call.get("error", False)
-            span = (call["at"], call["until"]) if "until" in call else None
-            if span:
-                waits.setdefault(name, []).append(span)
-            if (
-                name == "Bash"
-                and isinstance(command, str)
-                and not TASK_OUTPUT.search(command)
-            ):
-                entry = commands.setdefault(command, {"runs": 0, "spans": []})
-                entry["runs"] += 1
-                entry["spans"] += [span] if span else []
-    if not runs:
-        return None
-    for name, spans in waits.items():
-        tools[name]["wait_ms"] = round(union_seconds(spans) * 1000)
-    shown_repeats: dict[str, dict] = {}
+        name, command = call["name"], call["args"].get("command")
+        tool = totals.tools.setdefault(name, {"calls": 0, "errors": 0, "wait_ms": 0})
+        tool["calls"] += 1
+        tool["errors"] += call.get("error", False)
+        span = (call["at"], call["until"]) if "until" in call else None
+        if span:
+            totals.waits.setdefault(name, []).append(span)
+        if (
+            name == "Bash"
+            and isinstance(command, str)
+            and not TASK_OUTPUT.search(command)
+        ):
+            entry = totals.commands.setdefault(command, {"runs": 0, "spans": []})
+            entry["runs"] += 1
+            entry["spans"] += [span] if span else []
+
+
+def _repeated_workflow_commands(
+    commands: dict[str, dict[str, Any]],
+) -> list[dict[str, Any]]:
+    shown_repeats: dict[str, dict[str, Any]] = {}
     for command, entry in commands.items():
         if entry["runs"] > 1:
             pooled = shown_repeats.setdefault(
@@ -1030,7 +1051,7 @@ def workflow_counts(tr, path: Path, cut_at: float | None) -> dict | None:
             )
             pooled["runs"] += entry["runs"]
             pooled["spans"] += entry["spans"]
-    repeated = []
+    repeated: list[dict[str, Any]] = []
     for shown, entry in shown_repeats.items():
         ordered = sorted(end - start for start, end in entry["spans"])
         n = len(ordered)
@@ -1050,7 +1071,13 @@ def workflow_counts(tr, path: Path, cut_at: float | None) -> dict | None:
             }
         )
     slowest_first(repeated)
-    by_workflow = {}
+    return repeated
+
+
+def _workflow_summaries(
+    tr: ModuleType, runs: dict[str, dict[str, Any]]
+) -> dict[str, dict[str, Any]]:
+    by_workflow: dict[str, dict[str, Any]] = {}
     for workflow, run in runs.items():
         journal = run["dir"] / "journal.jsonl"
         results = (
@@ -1064,11 +1091,33 @@ def workflow_counts(tr, path: Path, cut_at: float | None) -> dict | None:
             "results": results,
             "wall_ms": round((max(wall) - min(wall)) * 1000) if wall else None,
         }
+    return by_workflow
+
+
+def workflow_counts(tr, path: Path, cut_at: float | None) -> dict | None:
+    """The Workflow tool's agents that started before cut_at; None when there are none."""
+    runs: dict[str, dict[str, Any]] = {}
+    totals = _WorkflowTotals(tools={}, waits={}, commands={})
+    for agent in tr.iter_workflow_agents(path):
+        records = list(tr.iter_records(agent.path))
+        stamps = [s for r in records if (s := parse_ts(r.get("timestamp"))) is not None]
+        if cut_at is not None and stamps and stamps[0] >= cut_at:
+            continue
+        run = runs.setdefault(
+            agent.workflow, {"agents": 0, "stamps": [], "dir": agent.path.parent}
+        )
+        run["agents"] += 1
+        run["stamps"] += [min(stamps), max(stamps)] if stamps else []
+        _record_workflow_calls(records, cut_at, totals)
+    if not runs:
+        return None
+    for name, spans in totals.waits.items():
+        totals.tools[name]["wait_ms"] = round(union_seconds(spans) * 1000)
     return {
         "agents": sum(run["agents"] for run in runs.values()),
-        "by_workflow": by_workflow,
-        "tools": tools,
-        "repeated_commands": repeated,
+        "by_workflow": _workflow_summaries(tr, runs),
+        "tools": totals.tools,
+        "repeated_commands": _repeated_workflow_commands(totals.commands),
     }
 
 
@@ -1080,44 +1129,65 @@ def load_transcript_reader() -> ModuleType:
     return tr
 
 
-def transcript_counts(path: Path) -> dict:
-    tr = load_transcript_reader()
-    stats: dict[str, int] = {}
-    records = list(tr.iter_records(path, stats))
+def _record_tool_result(
+    calls: dict[str, dict[str, Any]],
+    block: dict[str, Any],
+    record: dict[str, Any],
+    stamp: float | None,
+) -> None:
+    call = calls.get(str(block.get("tool_use_id")))
+    if call is None or "error" in call:
+        return
+    call["error"] = bool(block.get("is_error"))
+    outcome = record.get("toolUseResult")
+    if isinstance(outcome, dict) and outcome.get("type") == UNCHANGED:
+        call["result"] = UNCHANGED
+    elif "content" in block:
+        call["result"] = hashlib.sha256(
+            json.dumps(block["content"], sort_keys=True).encode("utf-8")
+        ).hexdigest()
+    if call["at"] is not None and stamp is not None:
+        call["until"] = stamp
+
+
+def _collect_transcript_calls(
+    tr: ModuleType, records: list[dict[str, Any]]
+) -> tuple[list[dict[str, Any]], int | None]:
     cut_record: int | None = None
     cut_call: int | None = None
-    calls: dict[str, dict] = {}
+    calls: dict[str, dict[str, Any]] = {}
     for i, record in enumerate(records):
         stamp = parse_ts(record.get("timestamp"))
         if record.get("type") == "user" and INVOKED in (tr.user_text(record) or ""):
             cut_record, cut_call = i, len(calls)
         message = record.get("message")
         content = message.get("content") if isinstance(message, dict) else None
-        for block in content if isinstance(content, list) else []:
+        if not isinstance(content, list):
+            continue
+        for block in content:
             if not isinstance(block, dict):
                 continue
-            if block.get("type") == "tool_use" and str(block.get("id")) not in calls:
-                name, args = str(block.get("name")), block.get("input")
-                args = args if isinstance(args, dict) else {}
+            btype = block.get("type")
+            if btype == "tool_use" and str(block.get("id")) not in calls:
+                name = str(block.get("name"))
+                raw_args = block.get("input")
+                args: dict[str, Any] = raw_args if isinstance(raw_args, dict) else {}
                 if name == "Skill" and str(args.get("skill", "")).endswith("go-faster"):
                     cut_record, cut_call = i, len(calls)
                 calls[str(block.get("id"))] = {"name": name, "args": args, "at": stamp}
-            elif block.get("type") == "tool_result":
-                call = calls.get(str(block.get("tool_use_id")))
-                if call is None or "error" in call:
-                    continue
-                call["error"] = bool(block.get("is_error"))
-                outcome = record.get("toolUseResult")
-                if isinstance(outcome, dict) and outcome.get("type") == UNCHANGED:
-                    call["result"] = UNCHANGED
-                elif "content" in block:
-                    call["result"] = hashlib.sha256(
-                        json.dumps(block["content"], sort_keys=True).encode("utf-8")
-                    ).hexdigest()
-                if call["at"] is not None and stamp is not None:
-                    call["until"] = stamp
-    prior_calls = list(calls.values())[:cut_call]
-    prior = records[:cut_record]
+            elif btype == "tool_result":
+                _record_tool_result(calls, block, record, stamp)
+    return list(calls.values())[:cut_call], cut_record
+
+
+class _PriorCallSummary(NamedTuple):
+    tools: dict[str, dict[str, int]]
+    reads: dict[str, list[str | None]]
+    commands: dict[str, list[str | None]]
+    skills: dict[str, int]
+
+
+def _summarize_prior_calls(prior_calls: list[dict[str, Any]]) -> _PriorCallSummary:
     tools: dict[str, dict[str, int]] = {}
     reads: dict[str, list[str | None]] = {}
     commands: dict[str, list[str | None]] = {}
@@ -1147,8 +1217,32 @@ def transcript_counts(path: Path) -> dict:
             skills[args["skill"]] = skills.get(args["skill"], 0) + 1
     for name, spans in waits.items():
         tools[name]["wait_ms"] = round(union_seconds(spans) * 1000)
-    same_reads, unknown_reads = repeats(reads)
-    same_commands, unknown_commands = repeats(commands)
+    return _PriorCallSummary(tools=tools, reads=reads, commands=commands, skills=skills)
+
+
+def _subagent_started_before(
+    tr: ModuleType, subagent: Path, cut_at: float | None
+) -> bool:
+    first = next(
+        (
+            s
+            for r in tr.iter_records(subagent)
+            if (s := parse_ts(r.get("timestamp"))) is not None
+        ),
+        None,
+    )
+    return cut_at is None or first is None or first < cut_at
+
+
+def transcript_counts(path: Path) -> dict:
+    tr = load_transcript_reader()
+    stats: dict[str, int] = {}
+    records = list(tr.iter_records(path, stats))
+    prior_calls, cut_record = _collect_transcript_calls(tr, records)
+    prior = records[:cut_record]
+    summary = _summarize_prior_calls(prior_calls)
+    same_reads, unknown_reads = repeats(summary.reads)
+    same_commands, unknown_commands = repeats(summary.commands)
     ledger = tr.UsageLedger()
     for record in prior:
         ledger.add(record)
@@ -1156,18 +1250,6 @@ def transcript_counts(path: Path) -> dict:
     cut_at = (
         None if cut_record is None else parse_ts(records[cut_record].get("timestamp"))
     )
-
-    def started_before_cut(subagent: Path) -> bool:
-        first = next(
-            (
-                s
-                for r in tr.iter_records(subagent)
-                if (s := parse_ts(r.get("timestamp"))) is not None
-            ),
-            None,
-        )
-        return cut_at is None or first is None or first < cut_at
-
     counts = {
         "records": stats.get("records", 0),
         "bad_lines": stats.get("bad_lines", 0),
@@ -1175,13 +1257,16 @@ def transcript_counts(path: Path) -> dict:
         "typed_turns": sum(tr.is_typed_turn(r) for r in prior),
         "work_before_invocation": len(prior_calls),
         "tokens": ledger.totals(),
-        "tools": tools,
+        "tools": summary.tools,
         "repeated_reads": shown_reads(same_reads),
         "repeated_commands": merged(same_commands, shown_command),
         "unverified_repeated_reads": shown_reads(unknown_reads),
         "unverified_repeated_commands": merged(unknown_commands, shown_command),
-        "skills": skills,
-        "subagents": sum(started_before_cut(s.path) for s in tr.iter_subagents(path)),
+        "skills": summary.skills,
+        "subagents": sum(
+            _subagent_started_before(tr, s.path, cut_at)
+            for s in tr.iter_subagents(path)
+        ),
     }
     workflows = workflow_counts(tr, path, cut_at)
     if workflows is not None:
@@ -1663,6 +1748,102 @@ def ci_timing(
     }
 
 
+class _WorkflowJobStats:
+    def __init__(self) -> None:
+        self.waits: list[int] = []
+        self.lengths: list[int] = []
+        self.tests: list[int] = []
+        self.by_step: dict[tuple[str, str], list[int]] = {}
+        self.by_job: dict[str, list[int]] = {}
+        self.no_wait = 0
+        self.no_length = 0
+        self.no_step = 0
+        self.no_test = 0
+        self.no_job = 0
+
+
+def _run_length_ms(jobs: list[dict[str, Any]]) -> int | None:
+    earliest: float | None = None
+    latest: float | None = None
+    for job in jobs:
+        start = parse_ts(job.get("started_at"))
+        end = parse_ts(job.get("completed_at"))
+        if job.get("conclusion") != "skipped" and (start is None or end is None):
+            return None
+        if start is not None:
+            earliest = start if earliest is None else min(earliest, start)
+        if end is not None:
+            latest = end if latest is None else max(latest, end)
+    if earliest is None or latest is None:
+        return None
+    return round((latest - earliest) * 1000)
+
+
+def _collect_job_steps(job: dict[str, Any], stats: _WorkflowJobStats) -> None:
+    job_name = str(job.get("name"))
+    for step in job.get("steps") or []:
+        if step.get("conclusion") == "skipped":
+            continue
+        step_name = str(step.get("name"))
+        is_test = "test" in step_name.lower()
+        took = span_ms(step.get("started_at"), step.get("completed_at"))
+        if took is None:
+            stats.no_step += 1
+            stats.no_test += is_test
+            continue
+        stats.by_step.setdefault((job_name, step_name), []).append(took)
+        if is_test:
+            stats.tests.append(took)
+
+
+def _collect_run_jobs(jobs: list[dict[str, Any]], stats: _WorkflowJobStats) -> None:
+    length_ms = _run_length_ms(jobs)
+    if length_ms is None:
+        stats.no_length += 1
+    else:
+        stats.lengths.append(length_ms)
+    for job in jobs:
+        if job.get("conclusion") == "skipped":
+            continue
+        wait = span_ms(job.get("created_at"), job.get("started_at"))
+        if wait is None:
+            stats.no_wait += 1
+        else:
+            stats.waits.append(wait)
+        ran = span_ms(job.get("started_at"), job.get("completed_at"))
+        if ran is None:
+            stats.no_job += 1
+        else:
+            stats.by_job.setdefault(str(job.get("name")), []).append(ran)
+        _collect_job_steps(job, stats)
+
+
+def _slowest_workflow_jobs(
+    by_job: dict[str, list[int]],
+    jobs_cite: str,
+    no_job: int,
+    wf_file: tuple[str, Declared] | None,
+) -> list[dict[str, Any]]:
+    slowest_jobs: list[dict[str, Any]] = []
+    for job_name, took in sorted(
+        by_job.items(), key=lambda kv: (-(median(kv[1]) or 0), kv[0])
+    )[:SLOWEST_JOBS]:
+        minutes = job_timeout(job_name, wf_file[1]) if wf_file else None
+        slowest_jobs.append(
+            {
+                "job": code_span(job_name),
+                **stat(took, "elapsed-ms", jobs_cite, no_job),
+                "max_ms": max(took),
+                "timeout_minutes": minutes,
+                "timeout_source": (
+                    wf_file[0] if minutes is not None and wf_file else None
+                ),
+                "headroom_ms": None if minutes is None else minutes * 60000 - max(took),
+            }
+        )
+    return slowest_jobs
+
+
 def workflow_timing(
     repo: str,
     name: str,
@@ -1679,88 +1860,30 @@ def workflow_timing(
     ]
     dated.sort(key=lambda tr: tr[0], reverse=True)
     newest = [r for _, r in dated[: ctx.job_runs]]
-    waits: list[int] = []
-    lengths: list[int] = []
-    tests: list[int] = []
+    stats = _WorkflowJobStats()
     job_lines: list[str] = []
-    no_wait = no_length = no_step = no_test = 0
-    by_step: dict[tuple[str, str], list[int]] = {}
-    by_job: dict[str, list[int]] = {}
-    no_job = 0
     for run in newest:
         path = f"repos/{repo}/actions/runs/{run.get('databaseId')}/jobs"
         jobs, line = gh_list(["api", path, "--jq", JOBS_JQ])
         job_lines.append(line)
-        starts = [parse_ts(j.get("started_at")) for j in jobs]
-        ends = [parse_ts(j.get("completed_at")) for j in jobs]
-        unknown = any(
-            None in (s, e)
-            for j, s, e in zip(jobs, starts, ends)
-            if j.get("conclusion") != "skipped"
-        )
-        starts = [s for s in starts if s is not None]
-        ends = [e for e in ends if e is not None]
-        if starts and ends and not unknown:
-            lengths.append(round((max(ends) - min(starts)) * 1000))
-        else:
-            no_length += 1
-        for job in jobs:
-            if job.get("conclusion") == "skipped":
-                continue
-            wait = span_ms(job.get("created_at"), job.get("started_at"))
-            if wait is None:
-                no_wait += 1
-            else:
-                waits.append(wait)
-            ran = span_ms(job.get("started_at"), job.get("completed_at"))
-            if ran is None:
-                no_job += 1
-            else:
-                by_job.setdefault(str(job.get("name")), []).append(ran)
-            for step in job.get("steps") or []:
-                if step.get("conclusion") == "skipped":
-                    continue
-                step_name = str(step.get("name"))
-                is_test = "test" in step_name.lower()
-                took = span_ms(step.get("started_at"), step.get("completed_at"))
-                if took is None:
-                    no_step += 1
-                    no_test += is_test
-                    continue
-                by_step.setdefault((str(job.get("name")), step_name), []).append(took)
-                if is_test:
-                    tests.append(took)
+        _collect_run_jobs(jobs, stats)
     jobs_cite = "; ".join(job_lines)
-    length = stat(lengths, "ci-minutes", jobs_cite, no_length)
+    length = stat(stats.lengths, "ci-minutes", jobs_cite, stats.no_length)
     if length["value"] is not None:
         length["value"] = whole(round(length["value"] / 60000, 2))
-    slowest = stat([], "elapsed-ms", jobs_cite, no_step)
-    if by_step:
+    slowest = stat([], "elapsed-ms", jobs_cite, stats.no_step)
+    if stats.by_step:
         (job_name, step_name), took = min(
-            by_step.items(), key=lambda kv: (-(median(kv[1]) or 0), kv[0])
+            stats.by_step.items(), key=lambda kv: (-(median(kv[1]) or 0), kv[0])
         )
         slowest = {
             "job": code_span(job_name),
             "step": code_span(step_name),
-            **stat(took, "elapsed-ms", jobs_cite, no_step),
+            **stat(took, "elapsed-ms", jobs_cite, stats.no_step),
         }
-    slowest_jobs = []
-    for job_name, took in sorted(
-        by_job.items(), key=lambda kv: (-(median(kv[1]) or 0), kv[0])
-    )[:SLOWEST_JOBS]:
-        minutes = job_timeout(job_name, ctx.file[1]) if ctx.file else None
-        slowest_jobs.append(
-            {
-                "job": code_span(job_name),
-                **stat(took, "elapsed-ms", jobs_cite, no_job),
-                "max_ms": max(took),
-                "timeout_minutes": minutes,
-                "timeout_source": (
-                    ctx.file[0] if minutes is not None and ctx.file else None
-                ),
-                "headroom_ms": None if minutes is None else minutes * 60000 - max(took),
-            }
-        )
+    slowest_jobs = _slowest_workflow_jobs(
+        stats.by_job, jobs_cite, stats.no_job, ctx.file
+    )
     reruns = [
         r for r in listed if isinstance(r.get("attempt"), int) and r["attempt"] > 1
     ]
@@ -1771,11 +1894,11 @@ def workflow_timing(
         "outcomes": outcomes,
         "runs_timed": len(newest),
         "runs_excluded": len(succeeded) - len(dated),
-        "queue_wait": stat(waits, "wait-ms", jobs_cite, no_wait),
+        "queue_wait": stat(stats.waits, "wait-ms", jobs_cite, stats.no_wait),
         "run_length": length,
         "slowest_step": slowest,
         "slowest_jobs": slowest_jobs,
-        "test_steps": stat(tests, "elapsed-ms", jobs_cite, no_test),
+        "test_steps": stat(stats.tests, "elapsed-ms", jobs_cite, stats.no_test),
         "reruns": {
             "value": len(reruns),
             "unit": "count",
