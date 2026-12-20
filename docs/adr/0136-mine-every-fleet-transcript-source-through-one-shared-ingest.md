@@ -4,7 +4,7 @@
 - Date: 2026-11-26
 - Related: ADR 0019 (the synced
   copies the shared modules ship through);
-  [consumer-agnostic plugins](../../.claude/rules/consumer-agnostic-plugins.md)
+  [Hardcoded consumer specifics](../plugin-philosophy.md#hardcoded-consumer-specifics)
 
 ## Context
 
