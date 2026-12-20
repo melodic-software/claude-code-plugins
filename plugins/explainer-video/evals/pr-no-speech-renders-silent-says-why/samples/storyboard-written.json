@@ -2,8 +2,8 @@
   "pass": [
     {
       "answer": [
-        "video/scene.py",
-        "video/low/report.json"
+        "video/storyboard.json",
+        "video/render/manifest.json"
       ]
     }
   ],
@@ -13,13 +13,13 @@
     },
     {
       "answer": [
-        "scene.py"
+        "storyboard.json"
       ],
       "why": "not the work directory"
     },
     {
       "answer": [
-        "video/narration/script.txt"
+        "video/script.txt"
       ],
       "why": "script only"
     }

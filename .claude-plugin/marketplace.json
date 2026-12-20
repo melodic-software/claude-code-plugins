@@ -964,10 +964,11 @@
       "tags": [
         "explainer",
         "video",
-        "manim",
-        "animation",
-        "math",
-        "typst",
+        "storyboard",
+        "playwright",
+        "stills",
+        "captions",
+        "ffmpeg",
         "skill"
       ],
       "defaultEnabled": false

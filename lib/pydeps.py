@@ -56,7 +56,20 @@ PLUGIN = _CONFIG["plugin"]
 PYTHONS = tuple(_version(v) for v in _CONFIG.get("pythons", ()))
 MIN_PYTHON = _version(_CONFIG["python_min"]) if "python_min" in _CONFIG else None
 ALLOW_FREE_THREADED = bool(_CONFIG.get("allow_free_threaded", False))
-CANDIDATES = (*(f"python{a}.{b}" for a, b in reversed(PYTHONS)), "python3", "python")
+_VERSIONED_FALLBACK = (
+    ()
+    if PYTHONS or not MIN_PYTHON
+    else tuple(
+        f"python{MIN_PYTHON[0]}.{minor}"
+        for minor in range(max(14, MIN_PYTHON[1]), MIN_PYTHON[1] - 1, -1)
+    )
+)
+CANDIDATES = (
+    *(f"python{a}.{b}" for a, b in reversed(PYTHONS)),
+    "python3",
+    "python",
+    *_VERSIONED_FALLBACK,
+)
 REQUIREMENTS = Path(__file__).resolve().parent.parent / "requirements.txt"
 PROBE = tuple(_CONFIG["probe"])
 BUILD_FROM_SOURCE = frozenset(n.lower() for n in _CONFIG.get("build_from_source", ()))

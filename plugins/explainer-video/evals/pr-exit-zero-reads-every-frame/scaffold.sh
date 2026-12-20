@@ -1,42 +1,37 @@
 #!/usr/bin/env bash
-# A finished low-quality render: the scene, its video, the frames render.py lists, and its report.
+# A finished stills.py render: storyboard, video, contact sheets, and manifest.
 set -euo pipefail
-mkdir -p video/low/frames
-cat >video/scene.py <<'PY'
-from manim import WHITE, FadeIn, Scene, Square, VGroup
-
-
-class OddSquares(Scene):
-    def construct(self):
-        for n in (1, 2, 3):
-            tiles = VGroup(*[Square(0.6, color=WHITE, fill_opacity=1) for _ in range(n * n)])
-            self.play(FadeIn(tiles.arrange_in_grid(n, n)), run_time=2)
-PY
-cat >video/low/report.json <<'JSON'
+mkdir -p video/render
+cat >video/storyboard.json <<'JSON'
 {
-  "scene": "OddSquares",
-  "quality": "l",
-  "video": "video/low/OddSquares.mp4",
-  "duration": {"timeline": 6.0, "ffprobe": 6.0},
-  "animations": 3,
-  "frames": [
-    {"t": 2.0, "path": "video/low/frames/f0000.png", "elements": 0},
-    {"t": 4.0, "path": "video/low/frames/f0001.png", "elements": 0},
-    {"t": 6.0, "path": "video/low/frames/f0002.png", "elements": 0}
+  "version": 1,
+  "title": "Odd squares",
+  "chapters": [{"id": "main", "title": "Squares"}],
+  "moments": [
+    {"id": "one", "chapter": "main", "template": "title", "data": {"subtitle": "One square"}, "narration": "", "covers": []},
+    {"id": "four", "chapter": "main", "template": "diagram", "data": {"nodes": [{"label": "1 + 3 = 4"}]}, "narration": "", "covers": []}
+  ]
+}
+JSON
+printf '\n' >video/render/script.txt
+ffmpeg -y -loglevel error -f lavfi -i color=c=black:s=854x480:d=6:r=30 -pix_fmt yuv420p video/render/video.mp4
+for k in 01 02; do
+  ffmpeg -y -loglevel error -f lavfi -i color=c=black:s=854x480 -frames:v 1 \
+    -vf "drawbox=x=300:y=100:w=80:h=80:color=white:t=fill" "video/render/contact-sheet-$k.png"
+done
+cat >video/render/manifest.json <<'JSON'
+{
+  "video": {"path": "video.mp4", "duration_s": 6.0, "width": 3840, "height": 2160, "captions": "burned"},
+  "captions_srt": "captions.srt",
+  "chapters": [{"id": "main", "title": "Squares", "start_s": 0.0}],
+  "contact_sheet": [
+    {"path": "contact-sheet-01.png", "frames": 1},
+    {"path": "contact-sheet-02.png", "frames": 1}
   ],
-  "narration": null,
-  "stills": [],
+  "screenshots": [],
+  "parts": [],
+  "oversize": null,
   "defects": [],
   "status": "pass"
 }
 JSON
-ffmpeg -y -loglevel error -f lavfi -i color=c=black:s=854x480:d=6:r=15 -pix_fmt yuv420p video/low/OddSquares.mp4
-for k in 0 1 2; do
-  boxes=""
-  for ((row = 0; row <= k; row++)); do
-    for ((col = 0; col <= k; col++)); do
-      boxes+="drawbox=x=$((col * 90 + 300)):y=$((row * 90 + 100)):w=80:h=80:color=white:t=fill,"
-    done
-  done
-  ffmpeg -y -loglevel error -f lavfi -i color=c=black:s=854x480 -frames:v 1 -vf "${boxes%,}" "video/low/frames/f000$k.png"
-done
