@@ -195,6 +195,10 @@ assert_eq "unregistered dir archive validates via recovery_unregistered_valid" y
 assert_eq "unregistered dir archive preserves nested sub/note.txt" "folder-payload" \
   "$(tar -xzOf "$unreg_dir_arch" sub/note.txt 2>/dev/null)"
 
+mode_of() {
+  python3 -I -c 'import os, stat, sys; print(oct(stat.S_IMODE(os.lstat(sys.argv[1]).st_mode))[2:])' "$1"
+}
+
 mkdir -p "$unreg_src/scratch-empty/empty-state/nested-empty" "$unreg_src/mixed-tree/private-dir/empty-leaf"
 printf 'mixed-payload\n' >"$unreg_src/mixed-tree/private-dir/data.txt"
 chmod 700 "$unreg_src/scratch-empty/empty-state" "$unreg_src/mixed-tree/private-dir"
@@ -210,7 +214,7 @@ extract_empty="$TEST_TMPDIR/extract-empty"
 mkdir -p "$extract_empty"
 tar -xzpf "$empty_sub_arch" -C "$extract_empty"
 assert_eq "extracted empty subdir exists with preserved 700 mode" "yes:700" \
-  "$([[ -d "$extract_empty/empty-state/nested-empty" ]] && printf yes || printf no):$(stat -c '%a' "$extract_empty/empty-state")"
+  "$([[ -d "$extract_empty/empty-state/nested-empty" ]] && printf yes || printf no):$(mode_of "$extract_empty/empty-state")"
 
 recovery_write_unregistered "$unreg_src/mixed-tree" dir "$unreg_dir" "$((old + 11))" 2 1
 assert_exit "recovery_write_unregistered archives mixed tree without duplicating files" 0 "$?"
@@ -222,7 +226,7 @@ extract_mixed="$TEST_TMPDIR/extract-mixed"
 mkdir -p "$extract_mixed"
 tar -xzpf "$mixed_arch" -C "$extract_mixed"
 assert_eq "extracted mixed tree preserves permissions and empty leaf dir" "mixed-payload:700:750" \
-  "$(cat "$extract_mixed/private-dir/data.txt"):$(stat -c '%a' "$extract_mixed/private-dir"):$(stat -c '%a' "$extract_mixed/private-dir/empty-leaf")"
+  "$(cat "$extract_mixed/private-dir/data.txt"):$(mode_of "$extract_mixed/private-dir"):$(mode_of "$extract_mixed/private-dir/empty-leaf")"
 rm -f -- "$empty_sub_arch" "$mixed_arch"
 
 printf 'edited\n' >>"$unreg_src/loose.txt"
