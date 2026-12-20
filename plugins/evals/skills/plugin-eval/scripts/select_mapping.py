@@ -13,8 +13,9 @@ import os
 import re
 import subprocess
 import sys
+from dataclasses import dataclass, replace
 from pathlib import Path
-from typing import Any, Dict, FrozenSet, List, Optional, Set, Tuple, cast
+from typing import Any, Dict, FrozenSet, List, Optional, Sequence, Set, Tuple, cast
 
 MIN_PYTHON = (3, 8)
 
@@ -267,21 +268,24 @@ def cut_hunks_flags(base_text, head_text, hunks):
     return frozenset(found) or None
 
 
-def _cut_hunks(
-    diff_text,
-    skip_old_lines_upto=0,
-    skip_old_ranges=(),
-    allow_heading_renames=False,
-    pairs=(),
-    comment_style=None,
-):
+@dataclass(frozen=True)
+class CutHunkOptions:
+    skip_old_lines_upto: int = 0
+    skip_old_ranges: Sequence[Tuple[int, int]] = ()
+    allow_heading_renames: bool = False
+    pairs: Sequence[Tuple[str, str]] = ()
+    comment_style: Optional[str] = None
+
+
+def _cut_hunks(diff_text, options: CutHunkOptions = CutHunkOptions()):
     """`(old_start, old_count, new_start, new_count)` of each cut hunk, or None for a binary diff.
 
     A hunk that edits an existing line is a cut unless every old word survives, in order, in
     its new lines and no inserted word flips their meaning: a re-wrap or a pure insertion. A hunk
-    whose old lines all sit inside one of `skip_old_ranges` (inclusive line pairs) is not a cut,
-    nor one that only swaps glossary-decided terms (`pairs`) or only deletes whole comment lines
-    (`comment_style`), nor, with `allow_heading_renames`, one that only renames routing headings."""
+    whose old lines all sit inside one of `options.skip_old_ranges` (inclusive line pairs) is not a
+    cut, nor one that only swaps glossary-decided terms (`options.pairs`) or only deletes whole
+    comment lines (`options.comment_style`), nor, with `options.allow_heading_renames`, one that
+    only renames routing headings."""
     hunks = []
     for line in diff_text.splitlines():
         if line.startswith("Binary files "):
@@ -292,9 +296,11 @@ def _cut_hunks(
             old_count = 1 if match.group(2) is None else int(match.group(2))
             old_end = old_start + old_count - 1
             skipped = any(
-                lo <= old_start and old_end <= hi for lo, hi in skip_old_ranges
+                lo <= old_start and old_end <= hi for lo, hi in options.skip_old_ranges
             )
-            keep = old_count > 0 and old_end > skip_old_lines_upto and not skipped
+            keep = (
+                old_count > 0 and old_end > options.skip_old_lines_upto and not skipped
+            )
             new_count = 1 if match.group(4) is None else int(match.group(4))
             span = (old_start, old_count, int(match.group(3)), new_count)
             hunks.append([keep, [], [], [], [], old_start, span])
@@ -307,11 +313,11 @@ def _cut_hunks(
     for hunk in hunks:
         if hunk[0] and (
             (
-                allow_heading_renames
+                options.allow_heading_renames
                 and no_run_text._is_routing_heading_rename(hunk[3], hunk[4])
             )
             or no_run_text._hunk_is_no_run(
-                hunk[3], hunk[4], pairs, comment_style, hunk[5]
+                hunk[3], hunk[4], options.pairs, options.comment_style, hunk[5]
             )
         ):
             hunk[0] = False
@@ -336,8 +342,8 @@ def _cut_hunks(
     return [hunk[6] for hunk in hunks if hunk[0] and is_cut(hunk[1], hunk[2])]
 
 
-def _diff_has_cut_hunks(diff_text, **options):
-    cuts = _cut_hunks(diff_text, **options)
+def _diff_has_cut_hunks(diff_text, options: CutHunkOptions = CutHunkOptions()):
+    cuts = _cut_hunks(diff_text, options)
     return cuts is None or bool(cuts)
 
 
@@ -345,9 +351,7 @@ def diff_cut_hunks(
     repo_root,
     diff_base,
     rel_path,
-    skip_old_lines_upto=0,
-    skip_old_ranges=(),
-    allow_heading_renames=False,
+    options: CutHunkOptions = CutHunkOptions(),
 ):
     """The `-U0` hunks that modify or remove an existing line past the skipped prefix and outside
     the skipped ranges, as `_cut_hunks` returns them; None when git fails or the diff is binary."""
@@ -366,11 +370,11 @@ def diff_cut_hunks(
     base = git_show(repo_root, merge_base, rel_path) or ""
     return _cut_hunks(
         done.stdout,
-        skip_old_lines_upto=skip_old_lines_upto,
-        skip_old_ranges=skip_old_ranges,
-        allow_heading_renames=allow_heading_renames,
-        pairs=decided_term_pairs(repo_root, merge_base),
-        comment_style=no_run_text.comment_style(rel_path, base),
+        replace(
+            options,
+            pairs=decided_term_pairs(repo_root, merge_base),
+            comment_style=no_run_text.comment_style(rel_path, base),
+        ),
     )
 
 
@@ -394,8 +398,10 @@ def diff_blobs_has_cut(repo_root, merge_base, old_path, new_path):
     base = git_show(repo_root, merge_base, old_path) or ""
     return _diff_has_cut_hunks(
         done.stdout,
-        pairs=decided_term_pairs(repo_root, merge_base),
-        comment_style=no_run_text.comment_style(new_path, base),
+        CutHunkOptions(
+            pairs=decided_term_pairs(repo_root, merge_base),
+            comment_style=no_run_text.comment_style(new_path, base),
+        ),
     )
 
 
@@ -617,9 +623,11 @@ def classify_skill_md(repo_root, diff_base, merge_base, rel_path):
             repo_root,
             diff_base,
             rel_path,
-            skip_old_lines_upto=_frontmatter_end_line(base_text),
-            skip_old_ranges=no_run_text._no_run_section_lines(base_text),
-            allow_heading_renames=True,
+            CutHunkOptions(
+                skip_old_lines_upto=_frontmatter_end_line(base_text),
+                skip_old_ranges=no_run_text._no_run_section_lines(base_text),
+                allow_heading_renames=True,
+            ),
         )
         body_class = "cut" if cuts is None or cuts else "additive"
         if cuts and other_fm_class != "cut":
@@ -730,27 +738,26 @@ def _build_file_citation_patterns(plugin, rel_in_plugin):
     return plugin_root_re, repo_path_re, bare_re
 
 
-def _text_cites_plugin_file(
-    text,
-    fpath,
-    p_name,
-    skill_dir,
-    target_plugin,
-    rel_in_plugin,
-    target_abs,
-    patterns,
-):
-    plugin_root_re, repo_path_re, bare_re = patterns
+@dataclass(frozen=True)
+class _PluginFileTarget:
+    plugin: str
+    rel_in_plugin: str
+    target_abs: str
+    patterns: Tuple[Any, Any, Any]
+
+
+def _text_cites_plugin_file(text, fpath, p_name, skill_dir, target: _PluginFileTarget):
+    plugin_root_re, repo_path_re, bare_re = target.patterns
     if repo_path_re.search(text):
         return True
-    if p_name == target_plugin and plugin_root_re.search(text):
+    if p_name == target.plugin and plugin_root_re.search(text):
         return True
     base_dir = Path(fpath).parent
     for token in _extract_relative_paths(text):
-        if _norm_path(str(base_dir / token)) == target_abs:
+        if _norm_path(str(base_dir / token)) == target.target_abs:
             return True
-    if p_name == target_plugin and bare_re.search(text):
-        local_shadow = Path(skill_dir).joinpath(*rel_in_plugin.split("/"))
+    if p_name == target.plugin and bare_re.search(text):
+        local_shadow = Path(skill_dir).joinpath(*target.rel_in_plugin.split("/"))
         if not local_shadow.exists():
             return True
     return False
@@ -758,8 +765,14 @@ def _text_cites_plugin_file(
 
 def skills_citing_plugin_file(repo_root, plugin, rel_in_plugin):
     """Skills across all plugins whose files cite `plugins/<plugin>/<rel_in_plugin>`."""
-    target_abs = _norm_path(str(Path(repo_root) / "plugins" / plugin / rel_in_plugin))
-    patterns = _build_file_citation_patterns(plugin, rel_in_plugin)
+    target = _PluginFileTarget(
+        plugin=plugin,
+        rel_in_plugin=rel_in_plugin,
+        target_abs=_norm_path(
+            str(Path(repo_root) / "plugins" / plugin / rel_in_plugin)
+        ),
+        patterns=_build_file_citation_patterns(plugin, rel_in_plugin),
+    )
     matched = set()
     for p_name, skill, skill_dir, fpath in _iter_skill_files(repo_root):
         if (p_name, skill) in matched:
@@ -767,16 +780,7 @@ def skills_citing_plugin_file(repo_root, plugin, rel_in_plugin):
         text = _read_text_safe(fpath)
         if not text:
             continue
-        if _text_cites_plugin_file(
-            text,
-            fpath,
-            p_name,
-            skill_dir,
-            plugin,
-            rel_in_plugin,
-            target_abs,
-            patterns,
-        ):
+        if _text_cites_plugin_file(text, fpath, p_name, skill_dir, target):
             matched.add((p_name, skill))
     return matched
 
@@ -787,10 +791,20 @@ def skills_for_workflow(repo_root, wf_plugin, wf_stem):
         r"(?<![\w:-])" + re.escape("%s:%s" % (wf_plugin, wf_stem)) + r"(?![\w-])"
     )
     rel_in_plugin = "workflows/%s.js" % wf_stem
-    target_abs = _norm_path(
-        str(Path(repo_root) / "plugins" / wf_plugin / "workflows" / (wf_stem + ".js"))
+    target = _PluginFileTarget(
+        plugin=wf_plugin,
+        rel_in_plugin=rel_in_plugin,
+        target_abs=_norm_path(
+            str(
+                Path(repo_root)
+                / "plugins"
+                / wf_plugin
+                / "workflows"
+                / (wf_stem + ".js")
+            )
+        ),
+        patterns=_build_file_citation_patterns(wf_plugin, rel_in_plugin),
     )
-    patterns = _build_file_citation_patterns(wf_plugin, rel_in_plugin)
     matched = set()
     for p_name, skill, skill_dir, fpath in _iter_skill_files(repo_root):
         if (p_name, skill) in matched:
@@ -799,14 +813,7 @@ def skills_for_workflow(repo_root, wf_plugin, wf_stem):
         if not text:
             continue
         if token_re.search(text) or _text_cites_plugin_file(
-            text,
-            fpath,
-            p_name,
-            skill_dir,
-            wf_plugin,
-            rel_in_plugin,
-            target_abs,
-            patterns,
+            text, fpath, p_name, skill_dir, target
         ):
             matched.add((p_name, skill))
     return matched
@@ -893,9 +900,11 @@ def skill_md_cut_groups(
             repo_root,
             diff_base,
             rel_path,
-            skip_old_lines_upto=skip_upto,
-            skip_old_ranges=skip_ranges,
-            allow_heading_renames=True,
+            CutHunkOptions(
+                skip_old_lines_upto=skip_upto,
+                skip_old_ranges=skip_ranges,
+                allow_heading_renames=True,
+            ),
         ),
     )
     if hunks is None:
@@ -993,14 +1002,22 @@ def _agent_token_re(plugin, agent_name):
     )
 
 
+@dataclass(frozen=True)
+class AgentRenameCandidates:
+    deleted: Sequence[Any]
+    added: Sequence[Any]
+    dispatchers: Sequence[str]
+
+
 def _pair_unmatched_agent_renames(
     repo_root,
     merge_base,
-    deleted_agents,
-    added_agents,
-    modified_dispatchers,
+    candidates: AgentRenameCandidates,
     changed_agents,
 ):
+    deleted_agents = candidates.deleted
+    added_agents = candidates.added
+    modified_dispatchers = candidates.dispatchers
     if not deleted_agents or not added_agents or not modified_dispatchers:
         return
     paired_old = set()

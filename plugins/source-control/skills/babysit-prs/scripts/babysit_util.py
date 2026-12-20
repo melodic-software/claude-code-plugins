@@ -18,9 +18,10 @@ import sys
 import time
 from collections.abc import Collection, Iterator, Mapping
 from contextlib import contextmanager, suppress
+from dataclasses import dataclass
 from datetime import UTC, datetime
 from pathlib import Path
-from typing import Any, Literal, TypeGuard, overload
+from typing import Any, TypeGuard
 
 MIN_HEAD_SHA_PREFIX_LENGTH = 12
 DEFAULT_COMMAND_TIMEOUT_SECONDS = 60.0
@@ -163,41 +164,19 @@ def split_owner(repo: str) -> str:
     return repo.split("/", 1)[0]
 
 
-@overload
-def run_command(
-    argv: list[str],
-    *,
-    allowed_executables: Collection[str],
-    timeout_seconds: float = ...,
-    check: bool = ...,
-    cwd: str | Path | None = ...,
-    env_overrides: Mapping[str, str] | None = ...,
-    binary: Literal[False] = ...,
-) -> subprocess.CompletedProcess[str]: ...
-
-
-@overload
-def run_command(
-    argv: list[str],
-    *,
-    allowed_executables: Collection[str],
-    timeout_seconds: float = ...,
-    check: bool = ...,
-    cwd: str | Path | None = ...,
-    env_overrides: Mapping[str, str] | None = ...,
-    binary: Literal[True],
-) -> subprocess.CompletedProcess[Any]: ...
+@dataclass(frozen=True)
+class CommandOptions:
+    allowed_executables: Collection[str]
+    timeout_seconds: float = DEFAULT_COMMAND_TIMEOUT_SECONDS
+    check: bool = True
+    cwd: str | Path | None = None
+    env_overrides: Mapping[str, str] | None = None
+    binary: bool = False
 
 
 def run_command(
     argv: list[str],
-    *,
-    allowed_executables: Collection[str],
-    timeout_seconds: float = DEFAULT_COMMAND_TIMEOUT_SECONDS,
-    check: bool = True,
-    cwd: str | Path | None = None,
-    env_overrides: Mapping[str, str] | None = None,
-    binary: bool = False,
+    options: CommandOptions,
 ) -> subprocess.CompletedProcess[Any]:
     """Run one allowlisted executable and capture its output.
 
@@ -213,6 +192,12 @@ def run_command(
     `binary` keeps stdout as bytes, for a payload such as a zip archive; stderr
     is still text.
     """
+    allowed_executables = options.allowed_executables
+    timeout_seconds = options.timeout_seconds
+    check = options.check
+    cwd = options.cwd
+    env_overrides = options.env_overrides
+    use_binary = options.binary
     if not argv:
         raise ValueError("argv must name an executable")
     if _reached(_read_deadline):
@@ -227,9 +212,9 @@ def run_command(
         proc = subprocess.run(
             [executable, *argv[1:]],
             check=False,
-            text=not binary,
+            text=not use_binary,
             capture_output=True,
-            encoding=None if binary else "utf-8",
+            encoding=None if use_binary else "utf-8",
             timeout=timeout_seconds,
             cwd=str(cwd) if cwd is not None else None,
             env=({**os.environ, **env_overrides} if env_overrides else None),
@@ -238,7 +223,7 @@ def run_command(
         raise RuntimeError(
             f"{' '.join(argv)} timed out after {timeout_seconds:g}s"
         ) from exc
-    if binary:
+    if use_binary:
         proc.stderr = proc.stderr.decode("utf-8", "replace")
     if check and proc.returncode != 0:
         detail = proc.stderr.strip() or proc.stdout.strip()

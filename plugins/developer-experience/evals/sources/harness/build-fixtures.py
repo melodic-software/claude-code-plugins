@@ -19,6 +19,7 @@ import stat
 import subprocess
 import sys
 from pathlib import Path
+from typing import NamedTuple
 
 EVALS = Path(__file__).resolve().parent.parent
 WORKTREE = EVALS.parents[3]
@@ -667,20 +668,29 @@ def state_dir(name, state):
     return path
 
 
-def build(name, files, agents_bare, conv_sections, conv_file, sln):
+class FixtureSpec(NamedTuple):
+    name: str
+    files: dict
+    agents_bare: str
+    conv_sections: str
+    conv_file: str
+    sln: bool
+
+
+def build(spec: FixtureSpec):
     for state in ("bare", "conventions-only", "converged"):
-        root = state_dir(name, state)
-        write_tree(root, files)
-        if sln:
+        root = state_dir(spec.name, state)
+        write_tree(root, spec.files)
+        if spec.sln:
             make_sln(root)
-        agents = agents_bare
+        agents = spec.agents_bare
         if state == "conventions-only":
-            agents = agents_bare + CONV_HEADING + conv_sections
+            agents = spec.agents_bare + CONV_HEADING + spec.conv_sections
         (root / "AGENTS.md").write_text(agents, encoding="utf-8", newline="\n")
         if state == "converged":
             conv = root / "docs/conventions/developer-experience.md"
             conv.parent.mkdir(parents=True)
-            conv.write_text(conv_file, encoding="utf-8", newline="\n")
+            conv.write_text(spec.conv_file, encoding="utf-8", newline="\n")
             pointer(root, "docs/conventions/developer-experience.md")
 
 
@@ -723,15 +733,26 @@ def main(argv):
         return 2
     os.umask(0o022)
     build(
-        "tarnquill",
-        TQ,
-        TQ_AGENTS_BARE,
-        TQ_CONV_SECTIONS,
-        TQ_CONV_FILE.format(version="0.1.0", extra=""),
-        sln=True,
+        FixtureSpec(
+            name="tarnquill",
+            files=TQ,
+            agents_bare=TQ_AGENTS_BARE,
+            conv_sections=TQ_CONV_SECTIONS,
+            conv_file=TQ_CONV_FILE.format(version="0.1.0", extra=""),
+            sln=True,
+        )
     )
     build_legacy()
-    build("brackenfold", BF, BF_AGENTS_BARE, BF_CONV_SECTIONS, BF_CONV_FILE, sln=False)
+    build(
+        FixtureSpec(
+            name="brackenfold",
+            files=BF,
+            agents_bare=BF_AGENTS_BARE,
+            conv_sections=BF_CONV_SECTIONS,
+            conv_file=BF_CONV_FILE,
+            sln=False,
+        )
+    )
     print(f"fixtures written under {FIXTURES}")
     return 0
 

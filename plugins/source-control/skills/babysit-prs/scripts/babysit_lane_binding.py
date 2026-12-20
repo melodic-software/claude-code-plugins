@@ -34,6 +34,7 @@ import json
 import re
 import zipfile
 from collections.abc import Callable, Mapping
+from dataclasses import dataclass
 from datetime import datetime
 from typing import Any
 
@@ -219,19 +220,24 @@ def review_comment_view(comment: Mapping[str, Any]) -> dict[str, Any]:
 Check = Callable[[Mapping[str, Any]], bool]
 
 
+@dataclass(frozen=True)
+class LaneBindingApi:
+    get_pull: Callable[[int | None], Mapping[str, Any]]
+    get_run: Callable[[str], Mapping[str, Any]]
+    list_artifacts: Callable[[str], list[Mapping[str, Any]]]
+    download: Callable[[Any], bytes]
+
+
 def lane_checker(
     *,
     pr: int,
-    get_pull: Callable[[int | None], Mapping[str, Any]],
-    get_run: Callable[[str], Mapping[str, Any]],
-    list_artifacts: Callable[[str], list[Mapping[str, Any]]],
-    download: Callable[[Any], bytes],
+    api: LaneBindingApi,
     workflows: Mapping[str, str],
     cutoff: str | None = LEGACY_CUTOFF,
 ) -> Check:
-    """A checker for one pull request's lane comments. `get_pull(pr)` reads
-    /pulls/<pr>, `get_run(id)` reads /actions/runs/<id>, `list_artifacts(id)` that run's artifacts (every
-    page), `download(artifact id)` an artifact's zip bytes; `workflows` maps
+    """A checker for one pull request's lane comments. `api.get_pull(pr)` reads
+    /pulls/<pr>, `api.get_run(id)` reads /actions/runs/<id>, `api.list_artifacts(id)` that run's artifacts (every
+    page), `api.download(artifact id)` an artifact's zip bytes; `workflows` maps
     each lane to its caller workflow path. Each run is read once, a failed
     read included. `check(view)`, a view from `issue_comment_view` or
     `review_comment_view`, is True when the comment is its footer lane's
@@ -240,6 +246,10 @@ def lane_checker(
     run takes its workflow from the head, so a run of another branch could
     have written any record. The pull request is read once, and only for a
     comment that carries a binding."""
+    get_pull = api.get_pull
+    get_run = api.get_run
+    list_artifacts = api.list_artifacts
+    download = api.download
     runs: dict[str, tuple[Any, BaseException | None]] = {}
     pulls: list[Mapping[str, Any]] = []
     number = _int(pr)

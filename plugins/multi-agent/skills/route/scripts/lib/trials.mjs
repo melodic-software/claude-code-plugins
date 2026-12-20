@@ -91,11 +91,13 @@ export function isPairFailed(failedOutcomes, cand) {
 
 export function isProvenEligible(
   outcome,
-  modelsByVendor,
-  skippedSilentVendors,
-  unavailableInUseVendors,
-  taskType,
-  gatedVendors = new Set(),
+  {
+    modelsByVendor,
+    skippedSilentVendors,
+    unavailableInUseVendors,
+    taskType,
+    gatedVendors = new Set(),
+  },
 ) {
   const { vendor, model, version, effort } = outcome.key
   if (skippedSilentVendors.has(vendor) || unavailableInUseVendors.has(vendor) || gatedVendors.has(vendor)) {
@@ -128,7 +130,13 @@ export function selectProvenOutcome({
 }) {
   const eligibleProven = provenOutcomes.filter(
     (o) =>
-      isProvenEligible(o, modelsByVendor, skippedSilentVendors, unavailableInUseVendors, taskType, gatedVendors) &&
+      isProvenEligible(o, {
+        modelsByVendor,
+        skippedSilentVendors,
+        unavailableInUseVendors,
+        taskType,
+        gatedVendors,
+      }) &&
       (taskClass !== 'heavy' || coversHeavy(o.key, modelsByVendor.get(o.key.vendor), heavyEffort.get(o.key.vendor))),
   )
   if (eligibleProven.length === 0) return null

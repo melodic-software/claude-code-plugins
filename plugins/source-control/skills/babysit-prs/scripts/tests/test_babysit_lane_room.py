@@ -20,7 +20,7 @@ import subprocess
 import sys
 import tempfile
 import unittest
-from dataclasses import replace
+from dataclasses import dataclass, replace
 from datetime import UTC, datetime, timedelta
 from unittest import mock
 from urllib.parse import unquote
@@ -129,52 +129,57 @@ def run(
     return row
 
 
+@dataclass(frozen=True)
+class _RoomSpec:
+    cfg: policy.PipelineConfig | None = None
+    cap: str | None = ""
+    flight: policy.InFlight | None = None
+    config_error: Exception | None = None
+    now: datetime = NOW
+    demotion_changed: bool = False
+    post_merge: object = None
+    runs_unchanged: object = None
+    head: str = NEW_MAIN
+    config_commit: str = MAIN
+    fresh_floor: datetime = NEW_FLOOR
+    head_error: Exception | None = None
+    fresh_demotion: policy.Demotion | None = None
+    code_unchanged: bool = True
+
+
 class LaneRoom(unittest.TestCase):
     def room(
         self,
         answer: policy.SharedPostMerge | None = None,
-        *,
-        cfg: policy.PipelineConfig | None = None,
-        cap: str | None = "",
-        flight: policy.InFlight | None = None,
-        config_error: Exception | None = None,
-        now: datetime = NOW,
-        demotion_changed: bool = False,
-        post_merge: object = None,
-        runs_unchanged: object = None,
-        head: str = NEW_MAIN,
-        config_commit: str = MAIN,
-        fresh_floor: datetime = NEW_FLOOR,
-        head_error: Exception | None = None,
-        fresh_demotion: policy.Demotion | None = None,
-        code_unchanged: bool = True,
+        **kwargs: object,
     ) -> policy.LaneRoom:
+        spec = _RoomSpec(**kwargs)  # type: ignore[arg-type]
         seen: dict[str, object] = {}
         reads = mock.Mock(
-            return_value=fresh_demotion or policy.Demotion(False, None, ())
+            return_value=spec.fresh_demotion or policy.Demotion(False, None, ())
         )
 
-        def in_flight(repo: str, **kwargs: object) -> policy.InFlight:
-            seen.update(kwargs)
-            return flight or policy.InFlight(True, None, frozenset({11}), 0, 2)
+        def in_flight(repo: str, **flight_kwargs: object) -> policy.InFlight:
+            seen.update(flight_kwargs)
+            return spec.flight or policy.InFlight(True, None, frozenset({11}), 0, 2)
 
         with (
             mock.patch.object(policy, "_default_branch", return_value="main"),
             mock.patch.object(
                 policy,
                 "_default_branch_config",
-                side_effect=config_error,
-                return_value=cfg or config(),
+                side_effect=spec.config_error,
+                return_value=spec.cfg or config(),
             ),
             mock.patch.object(
                 policy, "_run_max_in_flight", return_value=(5, "default-branch")
             ),
             mock.patch.object(policy, "in_flight", side_effect=in_flight),
             mock.patch.object(
-                policy, "_demotion_changed", return_value=demotion_changed
+                policy, "_demotion_changed", return_value=spec.demotion_changed
             ),
             mock.patch.object(
-                policy, "newest_config_commit", return_value=config_commit
+                policy, "newest_config_commit", return_value=spec.config_commit
             ),
             mock.patch.object(
                 policy, "_get", return_value=(200, {"object": {"sha": MAIN}})
@@ -182,23 +187,27 @@ class LaneRoom(unittest.TestCase):
             mock.patch.object(
                 policy,
                 "_default_branch_head",
-                side_effect=head_error,
-                return_value=("main", head),
+                side_effect=spec.head_error,
+                return_value=("main", spec.head),
             ),
             mock.patch.object(policy, "permission_reader"),
             mock.patch.object(policy, "read_demotion", reads),
-            mock.patch.object(policy, "merged_since_floor", return_value=fresh_floor),
+            mock.patch.object(
+                policy, "merged_since_floor", return_value=spec.fresh_floor
+            ),
         ):
-            kwargs = {"post_merge": post_merge} if post_merge is not None else {}
-            if runs_unchanged is not None:
-                kwargs["runs_unchanged"] = runs_unchanged
+            call_kwargs = (
+                {"post_merge": spec.post_merge} if spec.post_merge is not None else {}
+            )
+            if spec.runs_unchanged is not None:
+                call_kwargs["runs_unchanged"] = spec.runs_unchanged
             result = policy.lane_room(
                 REPO,
                 answer if answer is not None else shared(),
-                lane_rung_cap=cap,
-                now=now,
-                code_unchanged=code_unchanged,
-                **kwargs,  # type: ignore[arg-type]
+                lane_rung_cap=spec.cap,
+                now=spec.now,
+                code_unchanged=spec.code_unchanged,
+                **call_kwargs,  # type: ignore[arg-type]
             )
         self.seen, self.reads = seen, reads
         return result
@@ -924,42 +933,48 @@ class SettleShared(unittest.TestCase):
         "autoMerges": [{"number": 5, "verified": True}],
     }
 
+    @dataclass(frozen=True)
+    class _SettleSpec:
+        now: datetime = NOW
+        head: str = MAIN
+        lane_merges: tuple[int, ...] = ()
+        demotion_changed: bool = False
+        fresh_demotion: policy.Demotion | None = None
+        runs: bool | None = None
+        keep: bool = True
+        code_unchanged: bool = True
+        demotion_error: Exception | None = None
+
     def settle(
         self,
         answer: policy.SharedPostMerge,
-        *,
-        now: datetime = NOW,
-        head: str = MAIN,
-        lane_merges: tuple[int, ...] = (),
-        demotion_changed: bool = False,
-        fresh_demotion: policy.Demotion | None = None,
-        runs: bool | None = None,
-        keep: bool = True,
-        code_unchanged: bool = True,
-        demotion_error: Exception | None = None,
+        **kwargs: object,
     ) -> tuple[policy.SharedPostMerge | None, str | None]:
-        merges = [{"number": n} for n in lane_merges]
+        spec = self._SettleSpec(**kwargs)  # type: ignore[arg-type]
+        merges = [{"number": n} for n in spec.lane_merges]
 
-        def derive(pr: dict[str, object], *args: object, **kwargs: object) -> object:
+        def derive(
+            pr: dict[str, object], *_args: object, **_derive_kwargs: object
+        ) -> object:
             return policy.AutoMerge(int(pr["number"]), "a" * 40, "b" * 40, None)  # type: ignore[call-overload]
 
         self.reads = mock.Mock(
-            return_value=fresh_demotion or policy.Demotion(False, None, ()),
-            side_effect=demotion_error,
+            return_value=spec.fresh_demotion or policy.Demotion(False, None, ()),
+            side_effect=spec.demotion_error,
         )
-        self.runs = mock.Mock(return_value=runs)
+        self.runs = mock.Mock(return_value=spec.runs)
         with (
             mock.patch.object(policy, "newest_config_commit", return_value=MAIN),
             mock.patch.object(
-                policy, "_get", return_value=(200, {"object": {"sha": head}})
+                policy, "_get", return_value=(200, {"object": {"sha": spec.head}})
             ),
             mock.patch.object(
-                policy, "_default_branch_head", return_value=("main", head)
+                policy, "_default_branch_head", return_value=("main", spec.head)
             ),
             mock.patch.object(policy, "_merged_since", return_value=merges),
             mock.patch.object(policy, "derive_auto_merge", side_effect=derive),
             mock.patch.object(
-                policy, "_demotion_changed", return_value=demotion_changed
+                policy, "_demotion_changed", return_value=spec.demotion_changed
             ),
             mock.patch.object(policy, "permission_reader"),
             mock.patch.object(policy, "read_demotion", self.reads),
@@ -970,10 +985,10 @@ class SettleShared(unittest.TestCase):
                 default="main",
                 base_sha=MAIN,
                 identity=IDENTITY,
-                now=now,
-                runs_unchanged=None if runs is None else self.runs,
-                keep=keep,
-                code_unchanged=code_unchanged,
+                now=spec.now,
+                runs_unchanged=None if spec.runs is None else self.runs,
+                keep=spec.keep,
+                code_unchanged=spec.code_unchanged,
             )
 
     def test_a_fresh_answer_at_an_unmoved_head_is_reused(self) -> None:
@@ -1122,16 +1137,20 @@ class IdleRefusal(unittest.TestCase):
     (`expired`, `demoting`) and pins (`read_pin`), and a pending merge fails
     past `DISPATCH_DEADLINE`."""
 
+    @dataclass(frozen=True)
+    class _RefusalSpec:
+        now: datetime = NOW
+        runs: list[dict[str, object]] = ()  # type: ignore[assignment]
+        runs_total: int | None = None
+        issues: list[dict[str, object]] = ()  # type: ignore[assignment]
+        pins: dict[int, str | None] | Exception | None = None
+
     def refusal(
         self,
         report: dict[str, object] = SETTLED,
-        *,
-        now: datetime = NOW,
-        runs: list[dict[str, object]] = (),  # type: ignore[assignment]
-        runs_total: int | None = None,
-        issues: list[dict[str, object]] = (),  # type: ignore[assignment]
-        pins: dict[int, str | None] | Exception | None = None,
+        **kwargs: object,
     ) -> str | None:
+        spec = self._RefusalSpec(**kwargs)  # type: ignore[arg-type]
         self.calls: list[str] = []
 
         def read(args: list[str], label: str) -> object:
@@ -1142,18 +1161,20 @@ class IdleRefusal(unittest.TestCase):
                 )
                 listed = [
                     r
-                    for r in runs
+                    for r in spec.runs
                     if datetime.fromisoformat(str(r["created_at"])) >= floor
                 ]
                 return {
-                    "total_count": len(listed) if runs_total is None else runs_total,
+                    "total_count": (
+                        len(listed) if spec.runs_total is None else spec.runs_total
+                    ),
                     "workflow_runs": listed,
                 }
-            return list(issues)
+            return list(spec.issues)
 
         self.pins = mock.Mock(
-            side_effect=pins if isinstance(pins, Exception) else None,
-            return_value={5: SHA_PINNED} if pins is None else pins,
+            side_effect=spec.pins if isinstance(spec.pins, Exception) else None,
+            return_value={5: SHA_PINNED} if spec.pins is None else spec.pins,
         )
         with (
             mock.patch.object(pm, "_read", side_effect=read),
@@ -1164,7 +1185,7 @@ class IdleRefusal(unittest.TestCase):
                 shared(report=report),
                 "main",
                 confirm_wait_minutes=CONFIRM_WAIT,
-                now=now,
+                now=spec.now,
             )
 
     def test_a_settled_report_nothing_moved_since_stands(self) -> None:
@@ -1492,20 +1513,24 @@ class CheckCodeUnchanged(unittest.TestCase):
 
 
 class SettleCommand(unittest.TestCase):
+    @dataclass(frozen=True)
+    class _MainSpec:
+        code_unchanged: bool = True
+        cfg: policy.PipelineConfig | None = None
+        config_error: Exception | None = None
+        code_sha: str = MAIN
+        idle: str | None = None
+        idle_report: str | list[str | None] | None = None
+        idle_runs: str | None = None
+        note: dict[str, str | None] | None = None
+        extra: tuple[str, ...] = ()
+
     def main(
         self,
         settled: tuple[object, str | None],
-        *,
-        code_unchanged: bool = True,
-        cfg: policy.PipelineConfig | None = None,
-        config_error: Exception | None = None,
-        code_sha: str = MAIN,
-        idle: str | None = None,
-        idle_report: str | list[str | None] | None = None,
-        idle_runs: str | None = None,
-        note: dict[str, str | None] | None = None,
-        extra: tuple[str, ...] = (),
+        **kwargs: object,
     ) -> tuple[int, dict, dict]:
+        spec = self._MainSpec(**kwargs)  # type: ignore[arg-type]
         seen: dict[str, object] = {}
         self.order: list[str] = []
 
@@ -1518,29 +1543,29 @@ class SettleCommand(unittest.TestCase):
 
             return mock.Mock(side_effect=call)
 
-        self.idle_report = part("report", idle_report)
-        self.idle_runs = part("runs", idle_runs)
-        self.idle = part("marks", idle)
+        self.idle_report = part("report", spec.idle_report)
+        self.idle_runs = part("runs", spec.idle_runs)
+        self.idle = part("marks", spec.idle)
 
-        def settle(repo: str, answer: object, **kwargs: object) -> object:
+        def settle(repo: str, answer: object, **settle_kwargs: object) -> object:
             self.order.append("settle")
-            seen.update(kwargs, repo=repo, answer=answer)
-            if note is not None:
-                kwargs["outcome"].update(note)  # type: ignore[union-attr]
+            seen.update(settle_kwargs, repo=repo, answer=answer)
+            if spec.note is not None:
+                settle_kwargs["outcome"].update(spec.note)  # type: ignore[union-attr]
             return settled
 
         out = io.StringIO()
         with (
             mock.patch.object(ve.postmerge, "read_shared", return_value="answer"),
             mock.patch.object(
-                policy, "check_code_unchanged", return_value=code_unchanged
+                policy, "check_code_unchanged", return_value=spec.code_unchanged
             ) as code,
             mock.patch.object(policy, "_default_branch", return_value="main"),
             mock.patch.object(
                 policy,
                 "_default_branch_config",
-                side_effect=config_error,
-                return_value=cfg or config(base_sha=NEW_MAIN),
+                side_effect=spec.config_error,
+                return_value=spec.cfg or config(base_sha=NEW_MAIN),
             ) as read_config,
             mock.patch.object(policy, "settle_shared", side_effect=settle),
             mock.patch.object(ve.postmerge, "idle_report_refusal", self.idle_report),
@@ -1556,8 +1581,8 @@ class SettleCommand(unittest.TestCase):
                     "--postmerge-result",
                     "/tmp/x.json",
                     "--code-sha",
-                    code_sha,
-                    *extra,
+                    spec.code_sha,
+                    *spec.extra,
                 ]
             )
         self.code, self.read_config = code, read_config
@@ -1973,15 +1998,13 @@ class LaneRoomCommand(unittest.TestCase):
             answer: object,
             *,
             lane_rung_cap: str | None,
-            post_merge: object,
-            runs_unchanged: object,
-            code_unchanged: bool,
+            **room_hooks: object,
         ) -> policy.LaneRoom:
             seen.append((repo, answer, lane_rung_cap))
             hooks.update(
-                post_merge=post_merge,
-                runs_unchanged=runs_unchanged,
-                code_unchanged=code_unchanged,
+                post_merge=room_hooks["post_merge"],
+                runs_unchanged=room_hooks["runs_unchanged"],
+                code_unchanged=room_hooks["code_unchanged"],
             )
             return policy.LaneRoom(
                 count=1,

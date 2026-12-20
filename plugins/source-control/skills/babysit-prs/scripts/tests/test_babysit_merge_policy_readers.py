@@ -53,6 +53,7 @@ from babysit_merge_policy_fixtures import (  # noqa: E402
     file_payload,
     standards_cleared,
 )
+from babysit_util import CommandOptions  # noqa: E402
 
 
 class ConcernValuesAnswers(unittest.TestCase):
@@ -65,11 +66,11 @@ class ConcernValuesAnswers(unittest.TestCase):
         self.fail = False
         real = policy.run_command
 
-        def counting(argv: list[str], **kwargs: Any) -> Any:
+        def counting(argv: list[str], options: Any) -> Any:
             self.argvs.append(argv)
             if self.fail:
                 raise OSError("reader unavailable")
-            return real(argv, **kwargs)
+            return real(argv, options)
 
         patcher = mock.patch.object(policy, "run_command", counting)
         patcher.start()
@@ -752,7 +753,7 @@ class ListedBaseTip(unittest.TestCase):
         self.endpoint = f"repos/{REPO}/git/ref/heads/main"
         self.gh.rest[self.endpoint] = {"object": {"sha": self.OTHER}}
         self.enterContext(mock.patch.dict(os.environ, {"GH_HOST": "github.com"}))
-        self.runs: list[tuple[list[str], dict[str, Any]]] = []
+        self.runs: list[tuple[list[str], CommandOptions]] = []
         self.answer: Any = subprocess.CompletedProcess([], 0, self.only_main, "")
 
     def test_the_fixtures_are_the_listings_they_name(self) -> None:
@@ -774,9 +775,9 @@ class ListedBaseTip(unittest.TestCase):
         self.assertEqual(self.reads(), 0)
 
     def run_git(
-        self, argv: list[str], **kwargs: Any
+        self, argv: list[str], options: CommandOptions
     ) -> subprocess.CompletedProcess[str]:
-        self.runs.append((argv, kwargs))
+        self.runs.append((argv, options))
         if isinstance(self.answer, BaseException):
             raise self.answer
         return self.answer
@@ -791,7 +792,7 @@ class ListedBaseTip(unittest.TestCase):
     def test_a_listed_tip_answers_with_no_rest_read(self) -> None:
         self.assertEqual(self.tip(), self.sha)
         self.assertEqual(self.reads(), 0)
-        [(argv, kwargs)] = self.runs
+        [(argv, options)] = self.runs
         self.assertEqual(
             argv,
             [
@@ -803,10 +804,10 @@ class ListedBaseTip(unittest.TestCase):
             ]
             + ["refs/heads/main", "refs/tags/main"],
         )
-        self.assertEqual(kwargs["allowed_executables"], ("git",))
-        self.assertEqual(kwargs["env_overrides"], {"GIT_TERMINAL_PROMPT": "0"})
-        self.assertFalse(kwargs["check"])
-        self.assertGreater(kwargs["timeout_seconds"], 0)
+        self.assertEqual(options.allowed_executables, ("git",))
+        self.assertEqual(options.env_overrides, {"GIT_TERMINAL_PROMPT": "0"})
+        self.assertFalse(options.check)
+        self.assertGreater(options.timeout_seconds, 0)
 
     def test_a_failed_listing_reads_over_rest(self) -> None:
         for answer in (

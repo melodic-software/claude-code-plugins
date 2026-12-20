@@ -223,8 +223,10 @@ class FailingGateIsNotAnEngagementSignalTests(unittest.TestCase):
             gate,
             {},
             "2026-07-10T00:00:00Z",
-            review_trigger_allowed=True,
-            config=configured(),
+            review_trigger.ReviewRequestSignals(
+                review_trigger_allowed=True,
+                config=configured(),
+            ),
         )
         self.assertFalse(result["request_eligible"])
         self.assertEqual(result["missing_head_sha"], "")
@@ -405,9 +407,11 @@ class UserTypedReviewerConsumerTests(unittest.TestCase):
             gate,
             prior,
             "2026-07-27T00:00:00Z",
-            reaction_signals=signals,
-            review_trigger_allowed=True,
-            config=config,
+            review_trigger.ReviewRequestSignals(
+                reaction_signals=signals,
+                review_trigger_allowed=True,
+                config=config,
+            ),
         )
         self.assertEqual(result["state"], "engaged_reaction_reviewing")
 
@@ -452,8 +456,10 @@ class ClassifyReviewRequestTests(unittest.TestCase):
             self._gate(),
             {},
             "2026-07-10T00:00:00Z",
-            review_trigger_allowed=True,
-            config=configured(),
+            review_trigger.ReviewRequestSignals(
+                review_trigger_allowed=True,
+                config=configured(),
+            ),
         )
         self.assertEqual(result["state"], "observing")
         self.assertFalse(result["request_eligible"])
@@ -471,8 +477,10 @@ class ClassifyReviewRequestTests(unittest.TestCase):
             self._gate(),
             prior,
             "2026-07-10T00:05:00Z",
-            review_trigger_allowed=True,
-            config=configured(),
+            review_trigger.ReviewRequestSignals(
+                review_trigger_allowed=True,
+                config=configured(),
+            ),
         )
         self.assertEqual(result["state"], "eligible")
         self.assertTrue(result["request_eligible"])
@@ -490,9 +498,11 @@ class ClassifyReviewRequestTests(unittest.TestCase):
             self._gate(),
             prior,
             "2026-07-10T00:05:00Z",
-            review_trigger_allowed=True,
-            branch_behind=True,
-            config=configured(),
+            review_trigger.ReviewRequestSignals(
+                review_trigger_allowed=True,
+                branch_behind=True,
+                config=configured(),
+            ),
         )
         self.assertFalse(result["request_eligible"])
         self.assertEqual(result["missing_head_sha"], "")
@@ -502,7 +512,11 @@ class ClassifyReviewRequestTests(unittest.TestCase):
             checks.classify_checks([]), review_trigger.DEFAULT_REVIEW_TRIGGER_CONFIG
         )
         result = review_trigger.classify_review_request(
-            self._pr(), gate, {}, "2026-07-10T00:05:00Z", review_trigger_allowed=True
+            self._pr(),
+            gate,
+            {},
+            "2026-07-10T00:05:00Z",
+            review_trigger.ReviewRequestSignals(review_trigger_allowed=True),
         )
         self.assertFalse(result["request_eligible"])
         self.assertEqual(result["missing_head_sha"], "")
@@ -514,9 +528,11 @@ class ClassifyReviewRequestTests(unittest.TestCase):
             self._gate(),
             {},
             "2026-07-10T00:00:00Z",
-            reaction_signals=stale,
-            review_trigger_allowed=True,
-            config=configured(),
+            review_trigger.ReviewRequestSignals(
+                reaction_signals=stale,
+                review_trigger_allowed=True,
+                config=configured(),
+            ),
         )
         self.assertEqual(result["state"], "engagement_signal_unverified")
         self.assertEqual(result["missing_head_sha"], HEAD)
@@ -532,9 +548,11 @@ class ClassifyReviewRequestTests(unittest.TestCase):
             self._gate(),
             prior,
             "2026-07-10T00:00:00Z",
-            reaction_signals=reaction,
-            review_trigger_allowed=True,
-            config=configured(),
+            review_trigger.ReviewRequestSignals(
+                reaction_signals=reaction,
+                review_trigger_allowed=True,
+                config=configured(),
+            ),
         )
         self.assertFalse(result["request_eligible"])
         self.assertEqual(result["missing_head_sha"], "")
@@ -555,7 +573,12 @@ class ValidateCurrentCandidateFreshnessTests(unittest.TestCase):
         with _entered(_candidate_patches(pr)[:2]):
             with self.assertRaises(RuntimeError) as ctx:
                 request_review.validate_current_candidate(
-                    "owner/repo", 1, HEAD, configured(), frozenset({"owner"}), {}
+                    "owner/repo",
+                    1,
+                    HEAD,
+                    request_review.CandidateContext(
+                        configured(), frozenset({"owner"}), {}
+                    ),
                 )
         self.assertIn("not a stable fresh review candidate", str(ctx.exception))
         self.assertIn("BEHIND", str(ctx.exception))
@@ -571,7 +594,12 @@ class ValidateCurrentCandidateFreshnessTests(unittest.TestCase):
         with _entered(_candidate_patches(pr)):
             self.assertEqual(
                 request_review.validate_current_candidate(
-                    "owner/repo", 1, HEAD, configured(), frozenset({"owner"}), {}
+                    "owner/repo",
+                    1,
+                    HEAD,
+                    request_review.CandidateContext(
+                        configured(), frozenset({"owner"}), {}
+                    ),
                 ),
                 pr,
             )
@@ -595,7 +623,10 @@ class ValidateCurrentCandidateReactionScopingTests(unittest.TestCase):
         stale = [_reaction("1")]
         with _entered(_candidate_patches(self._pr(), stale)):
             result = request_review.validate_current_candidate(
-                "owner/repo", 1, HEAD, configured(), frozenset({"owner"}), {}
+                "owner/repo",
+                1,
+                HEAD,
+                request_review.CandidateContext(configured(), frozenset({"owner"}), {}),
             )
         self.assertEqual(result, self._pr())
 
@@ -608,9 +639,9 @@ class ValidateCurrentCandidateReactionScopingTests(unittest.TestCase):
                     "owner/repo",
                     1,
                     HEAD,
-                    configured(),
-                    frozenset({"owner"}),
-                    review_trigger_state,
+                    request_review.CandidateContext(
+                        configured(), frozenset({"owner"}), review_trigger_state
+                    ),
                 )
         self.assertIn("reviewer reaction signal", str(ctx.exception))
 

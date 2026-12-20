@@ -277,8 +277,10 @@ export function createPoolRegistry({ driver, clock, log = () => {}, limits = {},
     }
   }
 
+  const noop = () => {};
+
   /** Races work against the budget; on expiry runs onExpire and rejects with a timeout naming the phase. */
-  function within(work, deadline, phase, environment, signal, onExpire = () => {}) {
+  function within(work, { deadline, phase, environment, signal, onExpire = noop }) {
     return new Promise((resolve, reject) => {
       let done = false;
       const finish = (action) => {
@@ -351,7 +353,13 @@ export function createPoolRegistry({ driver, clock, log = () => {}, limits = {},
     let closing;
     const opening = Promise.resolve().then(() => driver.open(target, { signal: controller.signal }));
     try {
-      return await within(() => opening, connectDeadline, 'connect', binding.environment, signal, () => controller.abort());
+      return await within(() => opening, {
+        deadline: connectDeadline,
+        phase: 'connect',
+        environment: binding.environment,
+        signal,
+        onExpire: () => controller.abort(),
+      });
     } catch (error) {
       closing = error?.closed;
       if (closing === undefined) closing = opening.then((connection) => connection.close(), (failure) => failure?.closed);
@@ -365,7 +373,10 @@ export function createPoolRegistry({ driver, clock, log = () => {}, limits = {},
     const environment = binding.environment;
     const trial = passBreaker(environment, settings);
     const signIn = () =>
-      within(() => identity.authFor(environment, auth, { role, signal, server: binding.server, port: binding.port }), deadline, 'secret', environment, signal).catch((error) => {
+      within(
+        () => identity.authFor(environment, auth, { role, signal, server: binding.server, port: binding.port }),
+        { deadline, phase: 'secret', environment, signal },
+      ).catch((error) => {
         if (trial) breakerFor(environment, settings).trial = false;
         if (error instanceof OutcomeError || error instanceof CallCancelled) throw error;
         throw new OutcomeError(error instanceof Error ? error.message : `${environment}: the identity provider failed`, {
@@ -406,7 +417,10 @@ export function createPoolRegistry({ driver, clock, log = () => {}, limits = {},
             await raw.closing?.catch(() => {});
             let timer;
             try {
-              await within(() => new Promise((resolve) => (timer = clock.setTimeout(resolve, delay))), deadline, 'connect', environment, signal);
+              await within(
+                () => new Promise((resolve) => (timer = clock.setTimeout(resolve, delay))),
+                { deadline, phase: 'connect', environment, signal },
+              );
             } catch (stopped) {
               clock.clearTimeout(timer);
               if (trial) breakerFor(environment, settings).trial = false;
