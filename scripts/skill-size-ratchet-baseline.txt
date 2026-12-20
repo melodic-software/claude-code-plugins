@@ -29,7 +29,7 @@ router plugins/docs-hygiene/skills/audit-derivability/SKILL.md 6371
 router plugins/docs-hygiene/skills/audit-noise/SKILL.md 6939
 router plugins/education/skills/teach/SKILL.md 6928
 router plugins/evals/skills/plugin-eval/SKILL.md 12684
-router plugins/event-storming/skills/simulation/SKILL.md 5338
+router plugins/event-storming/skills/simulation/SKILL.md 5337
 router plugins/fleet/skills/reach/SKILL.md 5276
 router plugins/guardrails/skills/setup/SKILL.md 6371
 router plugins/harness-config/skills/audit-automation-gaps/SKILL.md 6777
@@ -95,7 +95,6 @@ spoke plugins/context-usage/reference/reader-contract.md 25136
 spoke plugins/discovery/reference/parent-contract.md 24941
 spoke plugins/discovery/skills/research/context/discipline.md 20413
 spoke plugins/disk-hygiene/skills/clean/reference/safety-model.md 32796
-spoke plugins/event-storming/skills/simulation/reference/agentic-simulation.md 33416
 spoke plugins/harness-config/skills/audit-instructions/reference/conflict-criteria.md 20273
 spoke plugins/harness-config/skills/audit-instructions/reference/criteria.md 91388
 spoke plugins/harness-ops/skills/audit-performance/reference/known-performance-issues.md 21508
