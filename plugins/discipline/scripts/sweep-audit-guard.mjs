@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
-import { existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, readlinkSync, realpathSync, rmSync, writeFileSync } from "node:fs";
+import { closeSync, constants, existsSync, fstatSync, mkdirSync, openSync, readdirSync, readFileSync, readlinkSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import path from "node:path";
 import process from "node:process";
@@ -132,16 +132,28 @@ function hashUntrackedFiles(hasher, repoRoot) {
   for (const rel of relPaths) {
     const full = path.join(repoRoot, rel);
     try {
-      const st = lstatSync(full);
-      if (st.isSymbolicLink()) {
-        hasher.update("L\0").update(rel).update("\0").update(readlinkSync(full)).update("\0");
-      } else if (st.isFile()) {
-        hasher.update("F\0").update(rel).update("\0").update(readFileSync(full)).update("\0");
+      const target = readlinkSync(full);
+      hasher.update("L\0").update(rel).update("\0").update(target).update("\0");
+      continue;
+    } catch (err) {
+      if (err?.code !== "EINVAL") {
+        hasher.update("M\0").update(rel).update("\0");
+        continue;
+      }
+    }
+    let fd = -1;
+    try {
+      fd = openSync(full, constants.O_RDONLY | (constants.O_NOFOLLOW ?? 0));
+      const st = fstatSync(fd);
+      if (st.isFile()) {
+        hasher.update("F\0").update(rel).update("\0").update(readFileSync(fd)).update("\0");
       } else {
         hasher.update("X\0").update(rel).update("\0");
       }
     } catch {
       hasher.update("M\0").update(rel).update("\0");
+    } finally {
+      if (fd >= 0) closeSync(fd);
     }
   }
 }
