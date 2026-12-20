@@ -63,7 +63,7 @@ import re
 import subprocess
 import sys
 from collections import Counter
-from typing import Any
+from typing import Any, cast
 
 import pathfix
 
@@ -245,8 +245,8 @@ def _load_differential_config(
 
 def _build_corpus(
     config: dict[str, Any], harvest_from: str | None, limit: int
-) -> list[str]:
-    corpus: list[str] = []
+) -> list[Any]:
+    corpus: list[Any] = []
     if harvest_from:
         harvest: Any = config.get("harvest") or {}
         if not isinstance(harvest, dict):
@@ -274,7 +274,7 @@ def _build_corpus(
         corpus.extend(harvested)
     raw_corpus: Any = config.get("corpus") or []
     if isinstance(raw_corpus, list):
-        corpus.extend(str(item) for item in raw_corpus)
+        corpus.extend(cast("list[Any]", raw_corpus))
     corpus = list(dict.fromkeys(corpus))
     if not corpus:
         raise HarnessError("the corpus is empty; there is nothing to compare")
