@@ -805,6 +805,17 @@ class NormPathTest(unittest.TestCase):
         self.assertEqual("b", suite_refs.norm_path("a/../b"))
         self.assertEqual(".", suite_refs.norm_path("a/.."))
 
+    def test_script_run_re_linear_on_unclosed_command_substitutions(self):
+        import time
+
+        import suite_refs
+
+        self.assertIsNotNone(suite_refs.SCRIPT_RUN_RE.match('"$(pwd)/run.sh" --flag'))
+        t0 = time.perf_counter()
+        self.assertIsNone(suite_refs.SCRIPT_RUN_RE.match('"' + "$()" * 200 + "x"))
+        elapsed_ms = (time.perf_counter() - t0) * 1000
+        self.assertLess(elapsed_ms, 250.0)
+
 
 if __name__ == "__main__":
     unittest.main()

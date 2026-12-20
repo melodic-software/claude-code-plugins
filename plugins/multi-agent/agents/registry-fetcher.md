@@ -1,6 +1,6 @@
 ---
 name: registry-fetcher
-description: "Runs the fetch stage of the multi-agent:registry-audit workflow: one fresh raw read of one benchmark registry page through the plugin's docs-raw.sh, returned verbatim. Its Bash runs that one command on the hosts listed in reference/benchmarks.json and nothing else, held there by a PreToolUse gate. No web tools, no file access, no edits. Dispatched by the registry-audit workflow; not intended for direct ad-hoc use."
+description: "Runs the fetch stage of the multi-agent:registry-audit workflow: one fresh raw read of one benchmark registry page through the plugin's docs-raw.sh, returned verbatim. Its Bash runs that one command on the hosts listed in reference/benchmarks.json and nothing else, held there by a PreToolUse gate. No web tools, no file access, no edits. Written for the registry-audit workflow."
 tools: "Bash"
 model: inherit # reason: the registry-audit workflow passes model and effort per stage from the role map
 maxTurns: 4 # what a capped run returns: https://code.claude.com/docs/en/sub-agents#supported-frontmatter-fields, maxTurns row

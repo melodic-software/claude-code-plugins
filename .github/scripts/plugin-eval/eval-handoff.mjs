@@ -30,6 +30,19 @@ const ERROR_TYPE_ALLOWLIST = [
 
 const isTrue = (value) => typeof value === "boolean" && value;
 const isFalse = (value) => typeof value === "boolean" && !value;
+const isNonNegInt = (value) => typeof value === "number" && Number.isSafeInteger(value) && value >= 0;
+const USAGE_KEYS = [
+  ["input", ["input", "input_tokens", "inputTokens"]],
+  ["output", ["output", "output_tokens", "outputTokens"]],
+  ["cacheRead", ["cacheRead", "cache_read_input_tokens", "cacheReadInputTokens", "cacheReadTokens"]],
+  ["cacheCreation", ["cacheCreation", "cache_creation_input_tokens", "cacheCreationInputTokens", "cacheCreationTokens"]],
+];
+const RESULT_USAGE_FIELDS = [
+  ["input", "input_tokens"],
+  ["output", "output_tokens"],
+  ["cacheRead", "cache_read_input_tokens"],
+  ["cacheCreation", "cache_creation_input_tokens"],
+];
 const toStringLikeJq = (value) => (typeof value === "string" ? value : JSON.stringify(value));
 const isoSeconds = (date) => (Number.isNaN(date.getTime()) ? null : date.toISOString().replace(/\.000Z$/u, "Z"));
 const isoFromEpoch = (value) =>
@@ -198,6 +211,102 @@ export function erroredTraces(result, base) {
   return traces;
 }
 
+function readUsageObject(source) {
+  if (!source || typeof source !== "object" || Array.isArray(source)) return null;
+  const out = {};
+  let found = false;
+  for (const [canonical, aliases] of USAGE_KEYS) {
+    for (const alias of aliases) {
+      if (!Object.hasOwn(source, alias)) continue;
+      if (isNonNegInt(source[alias])) {
+        out[canonical] = source[alias];
+        found = true;
+      }
+      break;
+    }
+  }
+  return found ? out : null;
+}
+
+function mergeUsage(target, source) {
+  if (!source) return false;
+  let merged = false;
+  for (const [key] of USAGE_KEYS) {
+    if (!isNonNegInt(source[key])) continue;
+    target[key] = (target[key] ?? 0) + source[key];
+    merged = true;
+  }
+  return merged;
+}
+
+function addModelUsage(target, modelUsage) {
+  if (!modelUsage || typeof modelUsage !== "object" || Array.isArray(modelUsage)) return false;
+  let sawModel = false;
+  for (const entry of Object.values(modelUsage)) {
+    if (mergeUsage(target, readUsageObject(entry))) sawModel = true;
+  }
+  return sawModel;
+}
+
+export function extractMessagesUsage(messages) {
+  if (!Array.isArray(messages)) return null;
+  const total = {};
+  const lastResult = messages.findLast((m) => m?.type === "result");
+  if (addModelUsage(total, lastResult?.modelUsage)) return total;
+  if (mergeUsage(total, readUsageObject(lastResult?.usage))) return total;
+  let sawAssistant = false;
+  for (const m of messages) {
+    if (m?.type === "assistant" && mergeUsage(total, readUsageObject(m.message?.usage))) {
+      sawAssistant = true;
+    }
+  }
+  return sawAssistant ? total : null;
+}
+
+function resolveTracePath(raw, base) {
+  if (typeof raw !== "string" || raw.trim() === "") return "";
+  const trimmed = raw.trim();
+  return isAbsolute(trimmed) ? trimmed : join(base, trimmed);
+}
+
+function addTraceFileUsage(target, tracePath, seenTraces) {
+  if (!tracePath || seenTraces.has(tracePath) || !existsSync(tracePath)) return false;
+  seenTraces.add(tracePath);
+  try {
+    return mergeUsage(target, extractMessagesUsage(linesToMessages(readFileSync(tracePath, "utf8"))));
+  } catch {
+    return false;
+  }
+}
+
+function addRunUsage(target, run, base, seenTraces) {
+  if (!mergeUsage(target, readUsageObject(run?.usage))) {
+    addTraceFileUsage(target, resolveTracePath(run?.tracePath, base), seenTraces);
+  }
+}
+
+export function collectResultUsage(result, base, seenTraces = new Set()) {
+  const total = {};
+  if (mergeUsage(total, readUsageObject(result?.usage))) return total;
+  for (const kase of Array.isArray(result?.cases) ? result.cases : []) {
+    for (const runs of Object.values(kase?.arms ?? {})) {
+      for (const run of Array.isArray(runs) ? runs : []) {
+        addRunUsage(total, run, base, seenTraces);
+      }
+    }
+  }
+  return Object.keys(total).length > 0 ? total : null;
+}
+
+export function toResultUsage(usage) {
+  if (!usage) return null;
+  const out = {};
+  for (const [canonical, wire] of RESULT_USAGE_FIELDS) {
+    if (isNonNegInt(usage[canonical])) out[wire] = usage[canonical];
+  }
+  return Object.keys(out).length > 0 ? out : null;
+}
+
 export function judgeStream(text, exitCode, { leg, fallbackReady }, classifier = LOCAL_CLASSIFIER) {
   const dir = mkdtempSync(join(tmpdir(), "eval-handoff-"));
   try {
@@ -248,9 +357,13 @@ function main(env) {
   const leg = LEGS[env.LEG];
   if (!leg) throw new Error(`LEG must be key, subscription or fallback, not ${JSON.stringify(env.LEG)}`);
   const streams = [];
+  const legUsage = {};
+  const seenTraces = new Set();
   if (env.PROBE && existsSync(env.PROBE)) {
     const exitCode = Number.parseInt(env.PROBE_EXIT ?? "", 10);
-    streams.push({ text: readFileSync(env.PROBE, "utf8"), exitCode: Number.isInteger(exitCode) ? exitCode : 1 });
+    const probeText = readFileSync(env.PROBE, "utf8");
+    streams.push({ text: probeText, exitCode: Number.isInteger(exitCode) ? exitCode : 1 });
+    mergeUsage(legUsage, extractMessagesUsage(linesToMessages(probeText)));
   }
   let seconds = null;
   let cost = null;
@@ -261,6 +374,7 @@ function main(env) {
     results.push(result);
     seconds = add(seconds, result?.durationSeconds);
     cost = add(cost, result?.costUsd);
+    mergeUsage(legUsage, collectResultUsage(result, dirname(file), seenTraces));
     for (const trace of erroredTraces(result, dirname(file))) {
       if (existsSync(trace)) streams.push({ text: readFileSync(trace, "utf8"), exitCode: 1 });
     }
@@ -268,12 +382,14 @@ function main(env) {
   const options = { leg, fallbackReady: env.FALLBACK_READY === "true" };
   const verdict = withPartials(judgeLegStreams(streams, options, LOCAL_CLASSIFIER), results, options, LOCAL_CLASSIFIER);
   if (env.LEG_RESULT) {
+    const resultUsage = toResultUsage(legUsage);
     const message = {
       type: "result",
       subtype: verdict.laneClass === "" ? "success" : "error_during_execution",
       is_error: verdict.laneClass !== "",
       ...(seconds === null ? {} : { duration_ms: Math.round(seconds * 1000) }),
       ...(cost === null ? {} : { total_cost_usd: cost }),
+      ...(resultUsage === null ? {} : { usage: resultUsage }),
     };
     writeFileSync(env.LEG_RESULT, `${JSON.stringify([message])}\n`);
   }

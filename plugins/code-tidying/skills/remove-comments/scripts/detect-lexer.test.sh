@@ -140,6 +140,29 @@ assert_contains "YAML plain-scalar apostrophe does not hide later comments" "$ya
 nopyg_out="$(PYTHONPATH="$NO_PYG_PY" bash "$DETECT" "$SHELL_FP" "$SQL_LANG")"
 assert_contains "lexer fallback without Pygments still detects SQL and skips shell FPs" "$nopyg_out" "Summary total: files=2 T1=1 T2=0 T3=0"
 
+if python3 - "$SCRIPT_DIR/lib/comment_lexer.py" <<'PY'
+import importlib.util, sys, time
+spec = importlib.util.spec_from_file_location("comment_lexer", sys.argv[1])
+mod = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(mod)
+for name, rx, payload in [
+    ("python-dquote", mod._PYTHON_RE, '"""' + r'\a' * 200),
+    ("python-squote", mod._PYTHON_RE, "'''" + r'\a' * 200),
+    ("toml-dquote", mod._TOML_RE, '"""' + r'\a' * 200),
+    ("toml-squote", mod._TOML_RE, "'''" + "a'" * 200),
+]:
+    t0 = time.perf_counter()
+    rx.search(payload)
+    ms = (time.perf_counter() - t0) * 1000
+    assert ms < 250.0, f"{name} took {ms:.2f}ms"
+assert mod._PYTHON_RE.search('x = """a \\" # not a comment"""\n# real') is not None
+PY
+then
+  pass "Python and TOML triple-quoted regexes avoid catastrophic backtracking"
+else
+  fail "Python and TOML triple-quoted regexes avoid catastrophic backtracking" "under 250ms" "exceeded 250ms or failed"
+fi
+
 if [[ "$FAILED" -eq 0 ]]; then
   printf '\nAll %d checks passed.\n' "$CASE_NUM"
   exit 0

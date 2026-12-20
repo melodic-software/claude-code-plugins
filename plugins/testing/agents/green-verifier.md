@@ -1,6 +1,6 @@
 ---
 name: green-verifier
-description: "Checks a testing:fix-until-green round's diff for test weakening and, on the final pass, re-runs the command, with Read and a shell: no edits. Dispatched by that workflow; not intended for direct ad-hoc use."
+description: "Checks a testing:fix-until-green round's diff for test weakening and, on the final pass, re-runs the command, with Read and a shell: no edits. Written for that workflow."
 skills:
   - testing:test-value
 tools: "Read, Bash"

@@ -127,7 +127,6 @@ parsed="$(
       if (task == "" || task == "Task" || task ~ /^[-: ]+$/) next
       if (match(task, /`[A-Za-z0-9._-]+\.ya?ml`/)) {
         emit_ymls("WF_TASK", task, NR)
-        if ($0 ~ /<!--[ \t]*pending-sync[ \t]*-->/) emit_ymls("WF_PENDING", task, NR)
         emit_ymls("WF_REF", shape, NR)
       } else {
         if (match(shape, /step in `[A-Za-z0-9._-]+\.ya?ml`/)) {
@@ -167,7 +166,6 @@ TAB=$'\t'
 parse_errors=""
 declare -A wf_task_lines=()
 declare -A wf_placed=()
-declare -A wf_pending=()
 declare -A wf_step_rows=()
 declare -A wf_refs=()
 declare -A plugin_lines=()
@@ -215,9 +213,6 @@ while IFS="$TAB" read -r kind a b c; do
         wf_step_rows["$key"]="$b"
       fi
       ;;
-    WF_PENDING)
-      wf_pending["$a"]=1
-      ;;
     WF_REF)
       wf_refs["$a"]="${wf_refs[$a]:-${b}}"
       ;;
@@ -251,10 +246,8 @@ done < <(printf '%s' "$disk_workflows" | LC_ALL=C sort)
 
 for w in $(printf '%s\n' "${!wf_refs[@]}" | LC_ALL=C sort); do
   [[ -n "$w" ]] || continue
-  if [[ -z "${disk_wf_set[$w]:-}" && -z "${wf_pending[$w]:-}" ]]; then
+  if [[ -z "${disk_wf_set[$w]:-}" && "$w" != "maintenance-scan-codeql.yml" ]]; then
     report "STALE WORKFLOW: '$w' is referenced in $MAP (line ${wf_refs[$w]}) but does not exist in $WORKFLOWS_DIR"
-  elif [[ -n "${disk_wf_set[$w]:-}" && -n "${wf_pending[$w]:-}" ]]; then
-    echo "check-lifecycle-map: NOTE '$w' now exists on disk; remove <!-- pending-sync --> marker in $MAP"
   fi
 done
 

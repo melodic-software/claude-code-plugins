@@ -88,13 +88,15 @@ resolve_verdict_from_run() {
   verified="$(jq -rs \
     --arg run_id "$run_id" \
     --arg attempt "$run_attempt" \
-    --arg pr "$pr_number" '
+    --arg pr "$pr_number" \
+    --arg repo "$repo" '
     (any(.[];
       .schemaVersion == 1
       and .eventType == "stage.completed"
       and .stage == "review"
       and .status == "completed"
-      and ((.workItemRef.id // "") | tostring) == $pr
+      and (.repository // "") == $repo
+      and (.workItemRef == null or ((.workItemRef.id // "") | tostring) == $pr)
       and ((.runRef.id // "") | tostring) == $run_id
       and ((.runRef.attempt // "") | tostring) == $attempt
       and .dispatchMetadata.capability == "pull-request-review"
@@ -109,6 +111,12 @@ resolve_verdict_from_run() {
       and (($attrs[] | select(.key == "automation.capability") | .value.stringValue) == "pull-request-review")
       and (($attrs[] | select(.key == "automation.status") | .value.stringValue) == "pass")
       and (($attrs[] | select(.key == "cicd.pipeline.run.id") | .value.stringValue) == $run_id)
+      and ([$attrs[] | select(.key == "automation.entity.kind") | .value.stringValue] as $ekinds
+        | ($ekinds | length) == 0 or (($ekinds | length) == 1 and $ekinds[0] == "pr"))
+      and ([$attrs[] | select(.key == "automation.entity.id") | .value.stringValue] as $eids
+        | ($eids | length) == 0 or (($eids | length) == 1 and $eids[0] == $pr))
+      and ([$attrs[] | select(.key == "automation.repository") | .value.stringValue] as $erepos
+        | ($erepos | length) == 0 or (($erepos | length) == 1 and $erepos[0] == $repo))
       and ((.resourceSpans[0].scopeSpans[0].spans[0].status.code // 0) == 1)))
     | tostring' <<<"$telemetry_jsonl" 2>/dev/null || printf 'false\n')"
 
@@ -119,12 +127,19 @@ resolve_verdict_from_run() {
   if [[ "$check_base" == "true" ]]; then
     local recorded_base
     # shellcheck disable=SC2016
-    recorded_base="$(jq -rs --arg run_id "$run_id" --arg attempt "$run_attempt" --arg pr "$pr_number" '
+    recorded_base="$(jq -rs --arg run_id "$run_id" --arg attempt "$run_attempt" --arg pr "$pr_number" --arg repo "$repo" '
       [ .[] | select(.schemaVersion == 1
           and .eventType == "stage.completed"
           and .stage == "review"
+          and .status == "completed"
+          and (.repository // "") == $repo
+          and (.workItemRef == null or ((.workItemRef.id // "") | tostring) == $pr)
           and .dispatchMetadata.capability == "pull-request-review"
-          and ((.workItemRef.id // "") | tostring) == $pr
+          and .dispatchMetadata.outcome == "success"
+          and .dispatchMetadata.entityKind == "pr"
+          and ((.dispatchMetadata.entityId // "") | tostring) == $pr
+          and ((.dispatchMetadata.runId // "") | tostring) == $run_id
+          and ((.dispatchMetadata.runAttempt // "") | tostring) == $attempt
           and ((.runRef.id // "") | tostring) == $run_id
           and ((.runRef.attempt // "") | tostring) == $attempt)
         | (.dispatchMetadata.baseRef // "") | tostring ]

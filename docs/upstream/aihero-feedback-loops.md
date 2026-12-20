@@ -150,7 +150,7 @@ not linked.
 | `claude plugin eval` refuses to run when the Docker credential store holds a symbolic link | **already have**: the `evals` plugin's `docker-links.py` swaps the links for copies for one run and restores them after | none |
 | The `actionlint` session-start notice misses a first workflow file that is not yet committed | **no change**: accepted limitation; the commit hook still checks the file | none |
 | Test fixtures rewritten in [#16714](https://github.com/melodic-software/claude-code-plugins/pull/16714) that the comment-lint fix in [#16721](https://github.com/melodic-software/claude-code-plugins/pull/16721) made unneeded | **no change**: cosmetic, left as they are | none |
-| A taint scanner in CI with a custom rule for a known escape hatch | **reject**: code scanning stays off ([ADR 0099](../adr/0099-keep-codeql-code-scanning-off.md)), and the security-review lane reviews every ready pull request; no custom rule either | none |
+| A taint scanner in CI with a custom rule for a known escape hatch | **reject**: code scanning stays off (ADR 0099, retired), and the security-review lane reviews every ready pull request; no custom rule either | none |
 
 ### Handed elsewhere
 

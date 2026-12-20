@@ -26,10 +26,11 @@ holders_live_targets_z() {
         next unless $owned && -d $p;
         open(my $state, "<", "$p/stat") or do { next unless -d $p; exit 1 };
         my $stat = <$state>;
-        next if defined $stat && $stat =~ /\) [ZX] /;
+        if (!defined $stat) { next unless -d $p; exit 1 }
+        next if $stat =~ /\) [ZX] /;
         next if user_manager($root, $pid, 1);
-        exit 1 unless -e "$p/environ" && !-o "$p/environ";
-        open(my $args, "<", "$p/cmdline") or exit 1;
+        if (!(-e "$p/environ" && !-o "$p/environ")) { next unless -d $p; exit 1 }
+        open(my $args, "<", "$p/cmdline") or do { next unless -d $p; exit 1 };
         local $/;
         for my $arg (split /\0/, <$args> // "") {
           next unless $arg =~ m{^/};

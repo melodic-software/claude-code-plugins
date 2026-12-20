@@ -1,6 +1,6 @@
 ---
 name: researcher
-description: "Runs the full /discovery:research discipline in a fresh context and persists the RESEARCH.md index plus its sidecars into the topic's memory slice, returning a file pointer and a verification request rather than the research transcript. Dispatched by /discovery:research, including its deep tier; not intended for direct ad-hoc use."
+description: "Runs the full /discovery:research discipline in a fresh context and persists the RESEARCH.md index plus its sidecars into the topic's memory slice, returning a file pointer and a verification request rather than the research transcript. Written for /discovery:research, including its deep tier."
 skills:
   - discovery:research
 disallowedTools: "NotebookEdit, EnterWorktree, ExitWorktree"

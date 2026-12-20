@@ -272,9 +272,9 @@ is the `/goal` suggestion:
 Type `/goal ` (with a trailing space), then paste everything between the dashed lines. Confirm the `◎ /goal active` indicator appears after you send it; if it is missing, redo it:
 ```
 
-When it is off, or under `--unattended`, nothing in the reply, its closing lines included, tells the person
-in any wording to use `/goal`, such as to type, run, paste after or arm it. When it is off, the reply also never mentions
-the setting (beyond Step 4's line naming a dropped layer, which reports a broken config file) or that anything was left out, under `--unattended` too. With the setting on, under
+When it is off, or under `--unattended`, nothing in the reply, its closing lines and Next notes included, tells the person
+in any wording to use `/goal`, such as to type, run, re-run, paste after, enter, set or arm it, and never proposes `SetGoal`. When it is off, stay completely silent about both the omission and the setting
+(beyond Step 4's line naming a dropped layer, which reports a broken config file): write no sentence saying `/goal` or pasting was omitted, skipped, withheld or not offered, and never mention `native_suggestions` or "native suggestions" in the reply, under `--unattended` too. With the setting on, under
 `--unattended` write `Withheld suggestion (unattended): /goal`.
 
 In the terminal the rails are literal `─` lines, as shown. On a markdown surface, detected as
@@ -284,7 +284,7 @@ section says, the instruction line, when present, ends ``then paste this.`` befo
 sentence, and the condition always sits in a fenced `text` block. Both shapes match the goal region
 `/session-flow:handoff` (if enabled) writes, so a goal drafted here pastes the same way after a handoff.
 
-When the `SetGoal` tool (alias `ProposeGoal`) resolves in this session, also
+When `native_suggestions` is `on`, the run is not `--unattended`, and the `SetGoal` tool (alias `ProposeGoal`) resolves in this session, also
 propose the condition through it under the conditions the Routing paragraph below lists. The tool
 has its own, lower cap: read it from [reference/native-goal.md](reference/native-goal.md) at run
 time, re-run the Step 3 counter with `--limit <that cap>` first, and propose only a condition that
@@ -322,18 +322,19 @@ removed must be re-set.
 3. `${user_config.native_suggestions}` (a literal unexpanded token means unset).
 4. None set: `on`.
 
-`<home>` is resolved as in [`${CLAUDE_PLUGIN_ROOT}/reference/config.md`](../../reference/config.md) "Convention-home keys". If the layer you stop at holds a value other than `on` or `off`, name it and resolve `on`; never fall through to a lower layer. When the result is `off`, skip the `If /goal is available in your session` sentence below and write nothing in its place, not even a note that it was skipped or why; the Step 4 condition is still emitted.
+`<home>` is resolved as in [`${CLAUDE_PLUGIN_ROOT}/reference/config.md`](../../reference/config.md) "Convention-home keys". If the layer you stop at holds a value other than `on` or `off`, name it and resolve `on`; never fall through to a lower layer. When the result is `off`, skip the `If /goal is available in your session` sentence below, do not call `SetGoal`, and write nothing in their place, not even a note that pasting or `/goal` was skipped, withheld, not offered or why; the Step 4 condition is still emitted.
 
 **Routing.** At the end of the run, when native suggestions are on, offer the `/goal` sentence:
 If /goal is available in your session (when it is not:
 [goal: requirements](https://code.claude.com/docs/en/goal#requirements); records in
 [reference/native-goal.md](reference/native-goal.md)) and native suggestions are on (`native_suggestions`, [Configuration](../../README.md#configuration)), you can run `/goal <condition>` with the
 drafted text, instead of or alongside continuing by hand. Also
-propose it with `SetGoal`, leaving `ask_user` true, only when all of these hold: the tool
+propose it with `SetGoal`, leaving `ask_user` true, only when all of these hold: native suggestions
+are on, the run is not `--unattended`, the tool
 resolves in this session, the session is the main thread of an interactive local session (not a
 subagent), plan mode is not active, and the condition passes the counter at the tool's own cap.
-When the lever check routes away from `/goal`, make no offer. When the caller passes
-`--unattended`, the run omits that sentence, writes `Withheld suggestion (unattended): /goal` in its output when native suggestions are on, still emits the Step 4 condition, and does not ask; without that flag it asks.
+When the lever check routes away from `/goal`, make no offer and do not call `SetGoal`. When the caller passes
+`--unattended`, the run omits that sentence, does not call `SetGoal`, writes `Withheld suggestion (unattended): /goal` in its output when native suggestions are on, still emits the Step 4 condition, and does not ask; without that flag it asks.
 
 **Mutation gate.** Only the person's approval arms a goal: their `/goal` run or their keypress on
 a `SetGoal` dialog. This skill never sets `ask_user` false, and never sets, replaces, or
@@ -348,8 +349,8 @@ in [reference/native-goal.md](reference/native-goal.md).
 
 ## Next
 
-- The person armed the condition and an approved plan runs in this session: /implementation:implement.
-- The person wants the run to go on while they are away: /session-flow:continue-in-background, which launches with the condition as the new session's `/goal`.
+- An approved plan runs in this session (when native suggestions are on and not `--unattended`, after the person arms the condition; otherwise once ready to start): /implementation:implement.
+- The person wants the run to go on while they are away: /session-flow:continue-in-background (when native suggestions are on and not `--unattended`, it launches with the condition as the new session's `/goal`; when off or `--unattended`, omit `/goal` wording from the reply).
 - The lever routed to multi-window work with no tickets yet: /work-items:decompose.
 - The intent was too vague to name a structure or a content list: /planning:interview.
 

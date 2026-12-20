@@ -1,6 +1,6 @@
 ---
 name: test-judge
-description: "Judges where each given test block's expected value came from (FLAG, PASS or UNKNOWN) with quoted evidence and a proposed diff it never applies, with Read, Grep and Glob only. Dispatched by /testing:audit --judge only; not intended for direct ad-hoc use."
+description: "Judges where each given test block's expected value came from (FLAG, PASS or UNKNOWN) with quoted evidence and a proposed diff it never applies, with Read, Grep and Glob only. Written for /testing:audit --judge."
 tools: "Read, Grep, Glob"
 # order: https://code.claude.com/docs/en/sub-agents#choose-a-model
 model: inherit # reason: /testing:audit --judge passes a per-call model, which ranks above this field

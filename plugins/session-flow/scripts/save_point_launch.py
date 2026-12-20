@@ -21,7 +21,7 @@ from save_point_schema import (
     RAIL_RE,
 )
 
-_PS_QUOTED_CALL_RE = re.compile(r'^((?:Remove-Item\s+[^;]+;\s*)*)(["\'])')
+_PS_REMOVE_PREFIX_RE = re.compile(r"Remove-Item\s+[^;]+;\s*")
 _UNSAFE_GOAL_ARGV_CHARS = re.compile(r'["%!^&|<>]')
 
 
@@ -46,7 +46,12 @@ def _ps_quote(value: str) -> str:
 
 def _ps_invoke(command: str) -> str:
     stripped = command.lstrip()
-    return _PS_QUOTED_CALL_RE.sub(r"\1& \2", stripped, count=1)
+    pos = 0
+    while m := _PS_REMOVE_PREFIX_RE.match(stripped, pos):
+        pos = m.end()
+    if pos < len(stripped) and stripped[pos] in ("'", '"'):
+        return f"{stripped[:pos]}& {stripped[pos:]}"
+    return stripped
 
 
 def _goal_condition(prompt_text: str) -> str | None:

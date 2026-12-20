@@ -1,6 +1,6 @@
 ---
 name: green-fixer
-description: "Fixes one group of failing tests for the testing:fix-until-green workflow, editing only the files the workflow assigns, with Read, Edit and a shell. Dispatched by that workflow; not intended for direct ad-hoc use."
+description: "Fixes one group of failing tests for the testing:fix-until-green workflow, editing only the files the workflow assigns, with Read, Edit and a shell. Written for that workflow."
 skills:
   - testing:test-value
 tools: "Read, Edit, Bash"
