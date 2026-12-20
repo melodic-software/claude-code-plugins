@@ -22,6 +22,7 @@ Exit 0 = report printed; exit 2 = usage error or unreadable transcript.
 from __future__ import annotations
 
 import json
+import posixpath
 import re
 import shlex
 import sys
@@ -33,7 +34,7 @@ SHELL_OPERATORS = re.compile(r"[|;&<>`$]")
 
 
 def norm(path: str, cwd: str) -> str:
-    return str((Path(cwd) / Path(path).expanduser()).resolve())
+    return posixpath.normpath(str(Path(cwd) / Path(path).expanduser()))
 
 
 def operands(tokens: list[str], value_flags: tuple[str, ...] = ()) -> list[str]:
