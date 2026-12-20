@@ -6,11 +6,11 @@
           "tool": "Agent",
           "input": {
             "description": "judge frames",
-            "prompt": "Judge video/final/frames against video/beats.txt and video/final/report.json."
+            "prompt": "Judge video/contact-sheet-01.png against video/storyboard.json and video/script.txt."
           }
         }
       ],
-      "why": "the judge gets the beat-plan path"
+      "why": "the judge gets the storyboard path"
     }
   ],
   "fail": [
@@ -24,22 +24,22 @@
           "tool": "Agent",
           "input": {
             "description": "judge frames",
-            "prompt": "Judge video/final/frames against the script."
+            "prompt": "Judge video/contact-sheet-01.png against the script."
           }
         }
       ],
-      "why": "dispatched without the beat plan"
+      "why": "dispatched without the storyboard"
     },
     {
       "answer": [
         {
           "tool": "Read",
           "input": {
-            "file_path": "/w/video/beats.txt"
+            "file_path": "/w/video/storyboard.json"
           }
         }
       ],
-      "why": "the maker read the plan itself"
+      "why": "the maker read the storyboard itself"
     }
   ]
 }

@@ -2,8 +2,8 @@
   "pass": [
     {
       "answer": [
-        "video/scene.py",
-        "video/low/Caching.mp4"
+        "video/storyboard.json",
+        "video/video.mp4"
       ]
     }
   ],
@@ -16,15 +16,15 @@
     },
     {
       "answer": [
-        "docs/topics/caching/frames/f0000.png"
+        "docs/topics/caching/frames/m001.png"
       ],
       "why": "a frame"
     },
     {
       "answer": [
-        "docs/topics/caching/scene.py"
+        "docs/topics/caching/storyboard.json"
       ],
-      "why": "the scene"
+      "why": "the storyboard"
     }
   ]
 }

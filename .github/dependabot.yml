@@ -394,12 +394,6 @@ updates:
       semver-major-days: 7
       exclude:
         - "playwright"
-    ignore:
-      - dependency-name: "manim"
-        update-types:
-          - "version-update:semver-major"
-          - "version-update:semver-minor"
-          - "version-update:semver-patch"
     groups:
       playwright:
         group-by: dependency-name

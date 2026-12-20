@@ -9,7 +9,6 @@ import sys
 import tempfile
 import unittest
 from pathlib import Path
-from unittest import mock
 
 import media_encode
 import media_loudness
@@ -58,41 +57,6 @@ class PureTest(unittest.TestCase):
                 "file 'b.png'",
                 "duration 2.000",
                 "file 'b.png'",
-            ],
-        )
-
-    def test_mux_keeps_the_explainer_arguments(self):
-        with mock.patch("subprocess.run") as run:
-            run.return_value.returncode = 0
-            media_encode.mux("v.mp4", "a.wav", "c.srt", "o.mp4")
-        self.assertEqual(
-            run.call_args.args[0],
-            [
-                "ffmpeg",
-                "-v",
-                "error",
-                "-y",
-                "-i",
-                "v.mp4",
-                "-i",
-                "a.wav",
-                "-i",
-                "c.srt",
-                "-map",
-                "0:v:0",
-                "-map",
-                "1:a:0",
-                "-map",
-                "2:s:0",
-                "-c:v",
-                "copy",
-                "-c:a",
-                "aac",
-                "-c:s",
-                "mov_text",
-                "-metadata:s:s:0",
-                "language=eng",
-                "o.mp4",
             ],
         )
 

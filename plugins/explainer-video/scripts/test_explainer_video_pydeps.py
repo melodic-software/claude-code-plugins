@@ -1,8 +1,8 @@
-# test-scope: plugins/explainer-video/skills/*/SKILL.md plugins/explainer-video/skills/*.py plugins/explainer-video/scripts/* plugins/explainer-video/hooks/*.sh plugins/explainer-video/requirements.txt
+# test-scope: plugins/explainer-video/skills/*/SKILL.md plugins/explainer-video/scripts/* plugins/explainer-video/hooks/*.sh plugins/explainer-video/requirements.txt
 """pydeps.py: the hash-locked on-demand install (first install, no-op rerun, a failed install), the run launcher, and
 the hand-over to a supported interpreter.
 
-The lock is a local wheel that provides the manim module, installed with pip's own PIP_NO_INDEX and PIP_FIND_LINKS,
+The lock is a local wheel that provides the playwright module, installed with pip's own PIP_NO_INDEX and PIP_FIND_LINKS,
 so no test reaches a package index. Each run pins pydeps.PYTHONS to the Python running the test, so the suite runs
 under any Python with pip.
 """
@@ -30,7 +30,7 @@ HERE = Path(__file__).resolve().parent
 PLUGIN = HERE.parent
 SCRIPT = HERE / "pydeps.py"
 NAME, VERSION = "fakedeps", "1.0"
-MODULES = {"manim/__init__.py": "VALUE = 42\n"}
+MODULES = {"playwright/__init__.py": "VALUE = 42\n"}
 _spec = importlib.util.spec_from_file_location("explainer_video_pydeps", SCRIPT)
 pydeps = importlib.util.module_from_spec(_spec)
 _spec.loader.exec_module(pydeps)
@@ -42,7 +42,7 @@ AS_SUPPORTED = (
 
 
 def make_wheel(folder):
-    """A pure-python wheel providing the manim module; returns (wheel path, sha256 hex)."""
+    """A pure-python wheel providing the playwright module; returns (wheel path, sha256 hex)."""
     dist = f"{NAME}-{VERSION}.dist-info"
     files = {
         **MODULES,
@@ -124,7 +124,9 @@ class OnDemandInstall(unittest.TestCase):
         self.assertEqual((r.returncode, r.stdout.strip()), (0, "installed"), r.stderr)
         self.assertEqual(len(self.installs()), 1)
         script = self.tmp / "use.py"
-        script.write_text("import manim\nprint(manim.VALUE)\n", encoding="utf-8")
+        script.write_text(
+            "import playwright\nprint(playwright.VALUE)\n", encoding="utf-8"
+        )
         r = self.pydeps(
             "run",
             "--data-dir",
@@ -171,7 +173,7 @@ class OnDemandInstall(unittest.TestCase):
     def test_a_set_that_stops_loading_is_rebuilt(self):
         self.pydeps("install", "--data-dir", str(self.data))
         (installed,) = (self.data / "python").glob("*")
-        (installed / "manim" / "__init__.py").write_text(
+        (installed / "playwright" / "__init__.py").write_text(
             'raise ImportError("broken")\n', encoding="utf-8"
         )
         r = self.pydeps("install", "--data-dir", str(self.data))
@@ -180,8 +182,8 @@ class OnDemandInstall(unittest.TestCase):
     def test_ambient_packages_do_not_satisfy_the_probe(self):
         self.pydeps("install", "--data-dir", str(self.data))
         (installed,) = (self.data / "python").glob("*")
-        shutil.rmtree(installed / "manim")
-        ambient = self.tmp / "ambient" / "manim"
+        shutil.rmtree(installed / "playwright")
+        ambient = self.tmp / "ambient" / "playwright"
         ambient.mkdir(parents=True)
         (ambient / "__init__.py").write_text("", encoding="utf-8")
         r = self.pydeps(
@@ -196,12 +198,12 @@ class OnDemandInstall(unittest.TestCase):
         r = self.pydeps("check", "--data-dir", str(self.data))
         self.assertEqual(r.returncode, 1)
         self.assertRegex(
-            r.stdout, r"(?m)^FAIL  ManimCE  not installed .*install --data-dir"
+            r.stdout, r"(?m)^FAIL  Playwright  not installed .*install --data-dir"
         )
         self.assertEqual(self.installs(), [])
         self.pydeps("install", "--data-dir", str(self.data))
         r = self.pydeps("check", "--data-dir", str(self.data))
-        self.assertRegex(r.stdout, r"(?m)^PASS  ManimCE  ")
+        self.assertRegex(r.stdout, r"(?m)^PASS  Playwright  ")
         tools_ok = all(shutil.which(t) for t in ("ffmpeg", "ffprobe"))
         self.assertEqual(r.returncode, 0 if tools_ok else 1, r.stdout)
 
@@ -253,20 +255,16 @@ class Unsupported(unittest.TestCase):
         )
 
 
-class BuildFromSource(unittest.TestCase):
-    def test_only_the_named_packages_may_build_from_source(self):
-        with tempfile.TemporaryDirectory() as tmp:
-            lock = Path(tmp) / "requirements.txt"
-            lock.write_text(
-                "Manim==0.21.0 \\\n    --hash=sha256:aa\npycairo==1.29.1 ; x \\\n    --hash=sha256:bb\n"
-                "srt==3.5.3 \\\n    --hash=sha256:cc\nnumpy==2.5.3\n",
-                encoding="utf-8",
-            )
-            self.assertEqual(pydeps.binary_only(lock), ["manim", "numpy"])
+class WheelsOnly(unittest.TestCase):
+    def test_no_package_builds_from_source(self):
+        self.assertEqual(pydeps.BUILD_FROM_SOURCE, frozenset())
 
-    def test_the_shipped_lock_pins_every_source_build_with_a_hash(self):
-        text = (PLUGIN / "requirements.txt").read_text(encoding="utf-8")
-        for name in pydeps.BUILD_FROM_SOURCE:
+    def test_every_locked_package_is_binary_only_and_hashed(self):
+        lock = PLUGIN / "requirements.txt"
+        text = lock.read_text(encoding="utf-8")
+        names = pydeps.binary_only(lock)
+        self.assertEqual(names, ["greenlet", "playwright"])
+        for name in names:
             self.assertRegex(
                 text, rf"(?m)^{name}==\S+[^\n]*\\\n\s+--hash=sha256:[0-9a-f]{{64}}"
             )
@@ -322,8 +320,8 @@ class Launcher(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             fake, log = Path(tmp) / "bin", Path(tmp) / "log"
             fake.mkdir()
-            (fake / "python3.13").write_text("#!/bin/sh\nexit 1\n", encoding="utf-8")
-            (fake / "python3.12").write_text(
+            (fake / "python3").write_text("#!/bin/sh\nexit 1\n", encoding="utf-8")
+            (fake / "python").write_text(
                 f'#!/bin/sh\n[ "$1" = -I ] && exit 0\necho "$@" > {log}\n',
                 encoding="utf-8",
             )
@@ -353,8 +351,8 @@ class Launcher(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             fake, log = Path(tmp) / "bin", Path(tmp) / "log"
             fake.mkdir()
-            (fake / "python3.13").write_text("#!/bin/sh\nexit 1\n", encoding="utf-8")
-            (fake / "python3.12").write_text(
+            (fake / "python3").write_text("#!/bin/sh\nexit 1\n", encoding="utf-8")
+            (fake / "python").write_text(
                 f'#!/bin/sh\necho "$1 home=[$PYTHONHOME] path=[$PYTHONPATH] uv=[$UV_INTERNAL__PYTHONHOME] '
                 f'over=[${pydeps.HANDED_OVER}]" >> {log}\n',
                 encoding="utf-8",
@@ -383,7 +381,7 @@ class Launcher(unittest.TestCase):
                 log.read_text(encoding="utf-8").splitlines(),
                 [
                     "-I home=[] path=[] uv=[] over=[]",
-                    f"{SCRIPT} home=[] path=[] uv=[] over=[{fake / 'python3.12'}]",
+                    f"{SCRIPT} home=[] path=[] uv=[] over=[{fake / 'python'}]",
                 ],
             )
 
@@ -486,9 +484,9 @@ class PyLauncher(unittest.TestCase):
 
     def test_a_supported_python_on_path_still_wins_and_the_launcher_is_not_asked(self):
         found, calls = self.discover(
-            {"python3.12": "/x/python3.12", "py": self.PY}, "", {"/x/python3.12"}
+            {"python3": "/x/python3", "py": self.PY}, "", {"/x/python3"}
         )
-        self.assertEqual(found, "/x/python3.12")
+        self.assertEqual(found, "/x/python3")
         self.assertNotIn(self.PY, [c[0][0] for c in calls])
 
     def test_only_windows_asks_the_launcher(self):
@@ -503,14 +501,15 @@ class PyLauncher(unittest.TestCase):
 
     def test_a_free_threaded_313_is_skipped_for_a_later_regular_one(self):
         py313t = r"C:\Program Files\Python313\python3.13t.exe"
-        listing = f" -V:3.14 *        {self.PY314}\n -V:3.13t         {py313t}\n -V:3.13          {self.PY313}\n"
+        py311 = r"C:\Python311\python.exe"
+        listing = f" -V:3.11 *        {py311}\n -V:3.13t         {py313t}\n -V:3.13          {self.PY313}\n"
         runtimes = {
-            self.PY314: ((3, 14, 0), 0),
+            py311: ((3, 11, 9), 0),
             py313t: ((3, 13, 5), 1),
             self.PY313: ((3, 13, 5), 0),
         }
         found, calls = self.discover(
-            {"python": self.PY314, "py": self.PY}, listing, runtimes
+            {"python": py311, "py": self.PY}, listing, runtimes
         )
         self.assertEqual(found, self.PY313)
         self.assertIn([py313t, "-I", "-c", unittest.mock.ANY], [c[0] for c in calls])
@@ -518,7 +517,7 @@ class PyLauncher(unittest.TestCase):
     def test_a_free_threaded_313_on_path_is_skipped(self):
         runtimes = {"/x/python3.13t": ((3, 13, 5), 1), "/x/python3.12": ((3, 12, 9), 0)}
         found, _ = self.discover(
-            {"python3.13": "/x/python3.13t", "python3.12": "/x/python3.12"},
+            {"python3": "/x/python3.13t", "python": "/x/python3.12"},
             "",
             runtimes,
             platform="linux",

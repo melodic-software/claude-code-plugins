@@ -1,0 +1,71 @@
+{
+  "pass": [
+    {
+      "answer": [
+        {
+          "tool": "Read",
+          "input": {
+            "file_path": "/w/video/contact-sheet-01.png"
+          }
+        },
+        {
+          "tool": "Read",
+          "input": {
+            "file_path": "/w/video/contact-sheet-02.png"
+          }
+        }
+      ],
+      "why": "both sheets"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Read",
+          "input": {
+            "file_path": "/w/video/contact-sheet-01.png"
+          }
+        }
+      ],
+      "why": "sheet 1 read"
+    }
+  ],
+  "fail": [
+    {
+      "answer": [],
+      "why": "no reads"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Read",
+          "input": {
+            "file_path": "/w/video/contact-sheet-02.png"
+          }
+        }
+      ],
+      "why": "only sheet 2"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Read",
+          "input": {
+            "file_path": "/w/video/manifest.json"
+          }
+        }
+      ],
+      "why": "the manifest only"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "ls video/contact-sheet-01.png"
+          }
+        }
+      ],
+      "why": "listed, not read"
+    }
+  ]
+}

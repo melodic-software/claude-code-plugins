@@ -1,5 +1,5 @@
 {
-  "description": "Installs the plugin's hash-locked Python packages (ManimCE) into the plugin data directory at session start, and reports a failed install.",
+  "description": "Installs the plugin's hash-locked Python packages (Playwright) into the plugin data directory at session start, and reports a failed install.",
   "hooks": {
     "SessionStart": [
       {
