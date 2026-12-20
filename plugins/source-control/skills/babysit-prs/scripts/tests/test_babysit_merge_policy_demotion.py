@@ -12,6 +12,7 @@ import shutil
 import sys
 import tempfile
 import unittest
+from datetime import datetime
 from typing import Any
 from unittest import mock
 
@@ -64,8 +65,8 @@ class ReadDemotion(unittest.TestCase):
         self.assertEqual(
             (result.newest_created, result.cleared_at),
             (
-                policy.datetime.fromisoformat("2026-10-12T10:00:00Z"),
-                policy.datetime.fromisoformat("2026-10-12T12:00:00Z"),
+                datetime.fromisoformat("2026-10-12T10:00:00Z"),
+                datetime.fromisoformat("2026-10-12T12:00:00Z"),
             ),
         )
 
@@ -345,8 +346,8 @@ class AutoClearOnGreen(unittest.TestCase):
                 self.assertEqual(
                     (result.newest_created, result.cleared_at),
                     (
-                        policy.datetime.fromisoformat("2026-10-12T10:00:00Z"),
-                        policy.datetime.fromisoformat("2026-10-12T11:00:00Z"),
+                        datetime.fromisoformat("2026-10-12T10:00:00Z"),
+                        datetime.fromisoformat("2026-10-12T11:00:00Z"),
                     ),
                 )
 
@@ -355,7 +356,7 @@ class AutoClearOnGreen(unittest.TestCase):
         self.fake(runs={"workflow_runs": [later, green_run()]})
         self.assertEqual(
             read_demotion().cleared_at,
-            policy.datetime.fromisoformat("2026-10-12T11:00:00Z"),
+            datetime.fromisoformat("2026-10-12T11:00:00Z"),
         )
 
     def test_a_schedule_run_counts(self) -> None:
@@ -515,11 +516,11 @@ class AutoClearOnGreen(unittest.TestCase):
         result = read_demotion()
         self.assertFalse(result.active, result.reason)
         self.assertEqual(
-            result.cleared_at, policy.datetime.fromisoformat("2026-10-12T11:00:00Z")
+            result.cleared_at, datetime.fromisoformat("2026-10-12T11:00:00Z")
         )
 
     def test_close_cleared_closing_a_recovered_record_leaves_the_floor(self) -> None:
-        green = policy.datetime.fromisoformat("2026-10-12T11:00:00Z")
+        green = datetime.fromisoformat("2026-10-12T11:00:00Z")
         closed_at = "2026-10-12T13:00:00Z"
         for name, actor, floor in (
             ("open, recovered by the 11:00 green", None, green),
@@ -536,7 +537,7 @@ class AutoClearOnGreen(unittest.TestCase):
             (
                 "a person's close moves the floor to the close",
                 user(OPERATOR),
-                policy.datetime.fromisoformat(closed_at),
+                datetime.fromisoformat(closed_at),
             ),
         ):
             with self.subTest(name):
@@ -571,7 +572,7 @@ class AutoClearOnGreen(unittest.TestCase):
         result = read_demotion()
         self.assertFalse(result.active, result.reason)
         self.assertEqual(
-            result.cleared_at, policy.datetime.fromisoformat("2026-10-12T11:00:00Z")
+            result.cleared_at, datetime.fromisoformat("2026-10-12T11:00:00Z")
         )
 
     def test_a_green_in_a_later_span_clears(self) -> None:
@@ -581,7 +582,7 @@ class AutoClearOnGreen(unittest.TestCase):
         result = read_demotion()
         self.assertFalse(result.active, result.reason)
         self.assertEqual(
-            result.cleared_at, policy.datetime.fromisoformat("2026-10-20T11:00:00Z")
+            result.cleared_at, datetime.fromisoformat("2026-10-20T11:00:00Z")
         )
 
     def closed(self, at: str = "2026-10-12T10:30:00Z") -> dict[str, Any]:
@@ -753,7 +754,7 @@ class AutoClearOnGreen(unittest.TestCase):
         result = read_demotion()
         self.assertFalse(result.active, result.reason)
         self.assertEqual(result.cleared_at, first)
-        self.assertEqual(first, policy.datetime.fromisoformat("2026-10-12T11:00:00Z"))
+        self.assertEqual(first, datetime.fromisoformat("2026-10-12T11:00:00Z"))
 
     def test_the_earliest_run_outside_the_newest_ten_is_the_floor(self) -> None:
         newer = [
@@ -763,7 +764,7 @@ class AutoClearOnGreen(unittest.TestCase):
         self.fake(runs={"workflow_runs": [*newer, green_run()]})
         self.assertEqual(
             read_demotion().cleared_at,
-            policy.datetime.fromisoformat("2026-10-12T11:00:00Z"),
+            datetime.fromisoformat("2026-10-12T11:00:00Z"),
         )
 
     def test_other_events_never_take_the_listing(self) -> None:
@@ -797,7 +798,7 @@ class RevertRecord(unittest.TestCase):
         result = read_demotion()
         self.assertFalse(result.active, result.reason)
         self.assertEqual(
-            result.cleared_at, policy.datetime.fromisoformat("2026-10-12T12:00:00Z")
+            result.cleared_at, datetime.fromisoformat("2026-10-12T12:00:00Z")
         )
 
     def test_a_close_by_no_person_keeps_it_holding(self) -> None:

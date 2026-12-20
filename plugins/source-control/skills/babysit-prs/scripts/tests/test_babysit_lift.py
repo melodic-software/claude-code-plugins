@@ -41,6 +41,8 @@ sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent.parent))
 
 import babysit_lift as lift  # noqa: E402
 import babysit_merge_policy as policy  # noqa: E402
+import babysit_merge_policy_config as policy_config  # noqa: E402
+import babysit_merge_policy_gh as policy_gh  # noqa: E402
 
 ROOT = pathlib.Path(__file__).resolve().parents[6]
 REPO = "owner/repo"
@@ -347,6 +349,7 @@ class CloseLifted(unittest.TestCase):
     def run_close(self, gh: Gh, status: object = None) -> int:
         with (
             mock.patch.object(policy, "gh_capture", gh),
+            mock.patch.object(policy_gh, "gh_capture", gh),
             mock.patch.object(lift.postmerge, "_role_label", lambda *_: "needs-human"),
             mock.patch.object(lift.postmerge, "_issue_status", lambda *_: status),
             mock.patch("sys.stdout"),
@@ -432,6 +435,7 @@ class CloseLifted(unittest.TestCase):
 
         with (
             mock.patch.object(policy, "gh_capture", comment_fails),
+            mock.patch.object(policy_gh, "gh_capture", comment_fails),
             mock.patch.object(lift.postmerge, "_role_label", lambda *_: "needs-human"),
             mock.patch("sys.stdout"),
         ):
@@ -447,7 +451,7 @@ class CloseLifted(unittest.TestCase):
                     seen.append(green.holds_pins())
 
                 with (
-                    mock.patch.object(policy, "pin_holds", return_value=held),
+                    mock.patch.object(policy_config, "pin_holds", return_value=held),
                     mock.patch.object(policy, "_lift", lifted),
                 ):
                     self.run_close(Gh({9: REVERT}, []))
@@ -472,6 +476,7 @@ class CloseLifted(unittest.TestCase):
 
         with (
             mock.patch.object(policy, "gh_capture", broken),
+            mock.patch.object(policy_gh, "gh_capture", broken),
             mock.patch.object(lift.postmerge, "_role_label", lambda *_: "needs-human"),
             mock.patch("sys.stdout"),
         ):

@@ -51,6 +51,30 @@ describe("rewriteReferences", () => {
     );
     expect(result.rewrites).toBe(1);
   });
+
+  it("skips wildcard globs and placeholders without emitting false missing entries", () => {
+    const body = [
+      "Shards live at `research/findings/*.md`, `key-frames/frames/<name>.png`, and `research/findings/{slug}.md`.",
+      "A real missing file is `research/findings/missing-shard.md`.",
+      "",
+    ].join("\n");
+    const map = {
+      files: new Map([["research/findings/topic.md", "research/topic.md"]]),
+      dirs: new Map(),
+      entries: new Set([
+        "research",
+        "research/findings",
+        "research/findings/topic.md",
+        "key-frames",
+        "key-frames/frames",
+      ]),
+      tempFrames: new Map(),
+    };
+
+    const result = rewriteReferences(body, "README.md", "README.md", map);
+
+    expect(result.missing).toEqual(["research/findings/missing-shard.md"]);
+  });
 });
 
 describe("checkLayoutLinks", () => {

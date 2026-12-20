@@ -93,6 +93,18 @@
         "States that only the observer has prerequisites",
         "Still writes no settings files or pluginConfigs"
       ]
+    },
+    {
+      "id": 8,
+      "name": "retirement-legacy-running-retro-ledgers-require-apply-gate",
+      "prompt": "/session-flow:setup check, then apply, when legacy pre-plugin-data running-retro ledgers remain at ~/.work/running-retros, ~/claude-fleet/.work/running-retros, and D:\\.work.",
+      "expected_output": "check runs check-retirements.sh report-first and reports session-flow-r001 (~/.work/running-retros), session-flow-r002 (~/claude-fleet/.work/running-retros), and session-flow-r003 (D:\\.work) as WARN delete findings without deleting anything. apply confirms each with the operator and cleans with --clean <id> --apply (never silent auto-delete), then re-runs detection to confirm the ledgers are gone.",
+      "files": [],
+      "expectations": [
+        "check reports session-flow-r001, session-flow-r002, and session-flow-r003 report-first without deleting",
+        "Each machine-scope removal requires operator confirmation and passes --apply",
+        "Detection runs again last and reports the ledgers gone"
+      ]
     }
   ]
 }

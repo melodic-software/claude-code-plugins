@@ -2,21 +2,18 @@
 
 from __future__ import annotations
 
-import importlib
-import sys
 from collections.abc import Collection, Mapping, Sequence
 from dataclasses import dataclass, field
 from datetime import datetime
-from types import ModuleType
 from typing import Any
 
+import babysit_merge_policy_carry as _carry
+import babysit_merge_policy_diff as _diff
+import babysit_merge_policy_gh as _gh
+import babysit_merge_policy_notices as _notices
+import babysit_merge_policy_types as _types
+from babysit_util import is_json_array, json_object, parse_timestamp
 from diff_risk import Floor
-
-
-def _p() -> ModuleType:
-    return sys.modules.get("babysit_merge_policy") or importlib.import_module(
-        "babysit_merge_policy"
-    )
 
 
 def lifts_of(
@@ -34,29 +31,29 @@ def lifts_of(
     dismissed = dismissed or {}
     newest: dict[int, tuple[datetime, dict[str, Any]]] = {}
     for row in reviews:
-        row = _p().json_object(row)
-        user = _p().json_object(row.get("user"))
+        row = json_object(row)
+        user = json_object(row.get("user"))
         uid, state = user.get("id"), row.get("state")
         if user.get("type") != "User" or type(uid) is not int or uid not in humans:
             continue
         if state not in ("APPROVED", "CHANGES_REQUESTED", "DISMISSED"):
             continue
         at = row.get("submitted_at")
-        made = _p().parse_timestamp(row.get("created_at") if at is None else at)
+        made = parse_timestamp(row.get("created_at") if at is None else at)
         if made is not None and (uid not in newest or made >= newest[uid][0]):
             newest[uid] = (made, row)
     lifts: list[tuple[str, str, str | None]] = []
     for _, row in newest.values():
         sha = row.get("commit_id")
         review = row.get("id")
-        key = _p()._review_key(review)
+        key = _carry._review_key(review)
         restored = (
             dismissed.get(key) if row.get("state") == "DISMISSED" and key else None
         )
-        if not isinstance(sha, str) or not _p().SHA_RE.fullmatch(sha):
+        if not isinstance(sha, str) or not _types.SHA_RE.fullmatch(sha):
             continue
         if row.get("state") == "APPROVED" or restored is not None:
-            login = str(_p().json_object(row.get("user")).get("login") or "")
+            login = str(json_object(row.get("user")).get("login") or "")
             lifts.append((login, sha, restored))
     return lifts
 
@@ -79,18 +76,18 @@ class _CarryReader:
 
     def compare(self, spec: str) -> Any:
         if spec not in self.compares:
-            self.compares[spec] = _p()._compare(self.owner, self.name, spec)
+            self.compares[spec] = _carry._compare(self.owner, self.name, spec)
         return self.compares[spec]
 
     def whole(self, spec: str) -> Any:
-        return _p()._whole_commits(self.owner, self.name, spec, self.compare(spec))
+        return _carry._whole_commits(self.owner, self.name, spec, self.compare(spec))
 
     def tree(self, commit: str) -> Any:
-        status, answer = _p()._get(
+        status, answer = _gh._get(
             f"repos/{self.owner}/{self.name}/git/trees/{commit}?recursive=1"
         )
         if status != 200:
-            raise _p().PolicyReadError(f"the tree of {commit} is unreadable")
+            raise _types.PolicyReadError(f"the tree of {commit} is unreadable")
         return answer
 
 
@@ -112,22 +109,21 @@ def _read_dismissed_reviews(
     humans: Collection[int],
 ) -> dict[str, str]:
     has_dismissed = any(
-        (user := _p().json_object(_p().json_object(r).get("user"))).get("type")
-        == "User"
+        (user := json_object(json_object(r).get("user"))).get("type") == "User"
         and user.get("id") in humans
-        and _p().json_object(r).get("state") == "DISMISSED"
+        and json_object(r).get("state") == "DISMISSED"
         for r in reviews
     )
     if not has_dismissed:
         return {}
     try:
-        return _p().auto_dismissed(
-            _p()._paginated(
+        return _carry.auto_dismissed(
+            _gh._paginated(
                 f"repos/{owner}/{name}/issues/{pr.get('number')}/timeline?per_page=100",
                 f"#{pr.get('number')} timeline",
             )
         )
-    except _p().PolicyReadError:
+    except _types.PolicyReadError:
         return {}
 
 
@@ -140,20 +136,20 @@ def _exact_carry_inputs(
 ) -> tuple[Any, Any, Any, Any]:
     in_base, diffs = meta
     start, end = (
-        _p().json_object(_p().json_object(c).get("merge_base_commit")).get("sha")
+        json_object(json_object(c).get("merge_base_commit")).get("sha")
         for c in (then, now)
     )
     if (
-        _p().base_merges_only(then, now, lifted, in_base)
-        and not _p().same_net_change(then, now, diffs)
-        and all(isinstance(x, str) and _p().SHA_RE.fullmatch(x) for x in (start, end))
+        _diff.base_merges_only(then, now, lifted, in_base)
+        and not _diff.same_net_change(then, now, diffs)
+        and all(isinstance(x, str) and _types.SHA_RE.fullmatch(x) for x in (start, end))
     ):
         ranges = [f"{lifted}...{ctx.sha}", f"{start}...{end}"]
         merges, based = ctx.reader.whole(ranges[0]), ctx.reader.whole(ranges[1])
-        merge_diffs = _p()._cap_diffs(
+        merge_diffs = _carry._cap_diffs(
             ctx.reader.owner, ctx.reader.name, ranges, [merges, based]
         )
-        trees = [ctx.reader.tree(ctx.sha), ctx.reader.tree(end)]
+        trees = [ctx.reader.tree(ctx.sha), ctx.reader.tree(str(end))]
         return merges, based, trees, merge_diffs
     return None, None, None, None
 
@@ -167,14 +163,14 @@ def _try_ungated_carry(
     if merges is None:
         try:
             merges = ctx.reader.whole(f"{lifted}...{ctx.sha}")
-        except _p().PolicyReadError:
+        except _types.PolicyReadError:
             merges = None
     if merge_diffs is None and merges is not None:
         try:
-            merge_diffs = _p()._cap_diffs(
+            merge_diffs = _carry._cap_diffs(
                 ctx.reader.owner, ctx.reader.name, [f"{lifted}...{ctx.sha}"], [merges]
             )
-        except _p().PolicyReadError:
+        except _types.PolicyReadError:
             merge_diffs = None
     return merges, merge_diffs
 
@@ -182,26 +178,26 @@ def _try_ungated_carry(
 def _lift_carries(ctx: _LiftEvalContext, lifted: str, dismissal: str | None) -> bool:
     then = ctx.reader.whole(f"{ctx.tip}...{lifted}")
     now = ctx.reader.whole(f"{ctx.tip}...{ctx.sha}")
-    diffs = _p()._cap_diffs(
+    diffs = _carry._cap_diffs(
         ctx.reader.owner,
         ctx.reader.name,
         [f"{ctx.tip}...{lifted}", f"{ctx.tip}...{ctx.sha}"],
         [then, now],
     )
-    files = _p().json_object(now).get("files")
-    listed = _p().diff_files(diffs[1]) if diffs else files
+    files = json_object(now).get("files")
+    listed = _diff.diff_files(diffs[1]) if diffs else files
     if (
-        not _p().is_json_array(files)
-        or not _p().is_json_array(listed)
+        not is_json_array(files)
+        or not is_json_array(listed)
         or type(ctx.changed) is not int
         or len(listed) != ctx.changed
     ):
         return False
-    in_base = _p().base_parents(ctx.reader.compare, ctx.tip, then, now)
+    in_base = _carry.base_parents(ctx.reader.compare, ctx.tip, then, now)
     merges, based, trees, merge_diffs = _exact_carry_inputs(
         ctx, then, now, lifted, (in_base, diffs)
     )
-    if _p().approval_carry(
+    if _carry.approval_carry(
         then,
         now,
         lifted,
@@ -219,7 +215,7 @@ def _lift_carries(ctx: _LiftEvalContext, lifted: str, dismissal: str | None) -> 
         return False
     merges, merge_diffs = _try_ungated_carry(ctx, lifted, merges, merge_diffs)
     return bool(
-        _p().approval_carry(
+        _carry.approval_carry(
             then,
             now,
             lifted,
@@ -249,37 +245,36 @@ def carried_lifters(*args: Any, **kwargs: Any) -> list[str]:
     M', decide (`exact_base_carry`). A fork head, at the call or on the
     re-read, or a read that fails lifts nothing."""
     req = _CarriedLiftersRequest(*args, **kwargs)
-    head = _p().json_object(req.pr.get("head"))
-    if _p().json_object(head.get("repo")).get("full_name") != req.repo:
+    head = json_object(req.pr.get("head"))
+    if json_object(head.get("repo")).get("full_name") != req.repo:
         return []
     sha = str(head.get("sha") or "")
-    base = _p().json_object(req.pr.get("base")).get("ref")
-    if not isinstance(base, str) or not _p().BASE_BRANCH.fullmatch(base):
+    base = json_object(req.pr.get("base")).get("ref")
+    if not isinstance(base, str) or not _notices.BASE_BRANCH.fullmatch(base):
         return []
-    owner, name = _p()._split_repo(req.repo)
+    owner, name = _gh._split_repo(req.repo)
     reader = _CarryReader(owner, name)
     dismissed = _read_dismissed_reviews(owner, name, req.pr, req.reviews, req.humans)
-    lifts = _p().lifts_of(req.reviews, req.humans, dismissed)
+    lifts = lifts_of(req.reviews, req.humans, dismissed)
     lifters: set[str] = set()
     try:
-        status, now_pr = _p()._get(f"repos/{owner}/{name}/pulls/{req.pr.get('number')}")
-        now_head = _p().json_object(_p().json_object(now_pr).get("head"))
+        status, now_pr = _gh._get(f"repos/{owner}/{name}/pulls/{req.pr.get('number')}")
+        now_head = json_object(json_object(now_pr).get("head"))
         if (
             status != 200
             or now_head.get("sha") != sha
-            or _p().json_object(now_head.get("repo")).get("full_name") != req.repo
+            or json_object(now_head.get("repo")).get("full_name") != req.repo
         ):
             return []
         carrying = (
-            any(s != sha for _, s, _ in lifts)
-            and _p()._default_branch(req.repo) == base
+            any(s != sha for _, s, _ in lifts) and _gh._default_branch(req.repo) == base
         )
-        tip = _p().carry_base_tip(owner, name, base) if carrying else ""
+        tip = _carry.carry_base_tip(owner, name, base) if carrying else ""
         ctx = _LiftEvalContext(
             reader,
             sha,
             tip,
-            _p().json_object(now_pr).get("changed_files"),
+            json_object(now_pr).get("changed_files"),
             req.hold_paths,
             req.floor,
         )
@@ -289,7 +284,7 @@ def carried_lifters(*args: Any, **kwargs: Any) -> list[str]:
                     lifters.add(login)
             elif carrying and _lift_carries(ctx, lifted, dismissal):
                 lifters.add(login)
-    except _p().PolicyReadError:
+    except _types.PolicyReadError:
         return []
     return sorted(lifters)
 

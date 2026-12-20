@@ -5,7 +5,7 @@ import path from "node:path";
 
 import { describe, expect, it } from "vitest";
 
-import { portableTargetName } from "./portable-target.js";
+import { CORPUS_ONLY_TARGET, parseTargetArgs, portableTargetName } from "./portable-target.js";
 process.env.GIT_CONFIG_GLOBAL ??= "/dev/null";
 process.env.GIT_CONFIG_NOSYSTEM = "1";
 
@@ -78,5 +78,67 @@ describe("portableTargetName", () => {
     } finally {
       fs.rmSync(repo, { recursive: true, force: true });
     }
+  });
+});
+
+describe("parseTargetArgs", () => {
+  it("returns undefined targets when no --target flag is passed", () => {
+    expect(parseTargetArgs(["node", "run-watch.js", "https://youtu.be/abc12345678"])).toEqual({
+      ok: true,
+      target: undefined,
+      targets: undefined,
+    });
+  });
+
+  it("keeps single --target backward-compatible and accepts --target corpus-only", () => {
+    expect(
+      parseTargetArgs(["node", "run-watch.js", "url", "--target", "acme/widgets"], absent),
+    ).toEqual({
+      ok: true,
+      target: "acme/widgets",
+      targets: ["acme/widgets"],
+    });
+    expect(
+      parseTargetArgs(["node", "run-watch.js", "url", "--target", CORPUS_ONLY_TARGET], absent),
+    ).toEqual({
+      ok: true,
+      target: CORPUS_ONLY_TARGET,
+      targets: [CORPUS_ONLY_TARGET],
+    });
+  });
+
+  it("accepts repeatable --target flags, deduplicating normalized names", () => {
+    expect(
+      parseTargetArgs(
+        [
+          "node",
+          "run-watch.js",
+          "url",
+          "--target",
+          "standards",
+          "--target",
+          "/srv/repos/ci-workflows",
+          "--target",
+          "standards",
+        ],
+        absent,
+      ),
+    ).toEqual({
+      ok: true,
+      target: undefined,
+      targets: ["standards", "ci-workflows"],
+    });
+  });
+
+  it("rejects missing --target value or mixing corpus-only with repository targets", () => {
+    expect(parseTargetArgs(["node", "run-watch.js", "url", "--target"], absent).ok).toBe(false);
+    expect(
+      parseTargetArgs(["node", "run-watch.js", "url", "--target", "--skip-research"], absent).ok,
+    ).toBe(false);
+    const mixed = parseTargetArgs(
+      ["node", "run-watch.js", "url", "--target", "corpus-only", "--target", "acme/widgets"],
+      absent,
+    );
+    expect(mixed.ok).toBe(false);
   });
 });

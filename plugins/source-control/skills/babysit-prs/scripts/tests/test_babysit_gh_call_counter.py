@@ -11,8 +11,8 @@ identifier or branch name.
 from __future__ import annotations
 
 import json
-import re
 import pathlib
+import re
 import subprocess
 import sys
 import textwrap
@@ -23,6 +23,7 @@ from unittest import mock
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent.parent))
 
 import babysit_gh as gh
+import babysit_gh_transport as gh_transport  # noqa: E402
 
 SCRIPTS = pathlib.Path(gh.__file__).resolve().parent
 
@@ -181,7 +182,7 @@ class GhCallCounterTests(unittest.TestCase):
         self.addCleanup(gh.reset_gh_call_counts)
 
     def test_each_invocation_is_counted_by_kind(self) -> None:
-        with mock.patch.object(gh, "run_command", side_effect=_ok):
+        with mock.patch.object(gh_transport, "run_command", side_effect=_ok):
             gh.gh_json(["api", "repos/acme/widgets/pulls/1"])
             gh.gh_json(["api", "repos/acme/widgets/pulls/2"])
             gh.run_gh(["api", "graphql", "-f", "query=q"])
@@ -191,7 +192,7 @@ class GhCallCounterTests(unittest.TestCase):
         )
 
     def test_an_archive_download_is_counted_by_its_route(self) -> None:
-        with mock.patch.object(gh, "run_command", side_effect=_ok) as run:
+        with mock.patch.object(gh_transport, "run_command", side_effect=_ok) as run:
             gh.gh_capture(
                 ["api", "repos/acme/widgets/actions/artifacts/7/zip"],
                 env_overrides={"GH_TOKEN": "t"},
@@ -205,7 +206,9 @@ class GhCallCounterTests(unittest.TestCase):
 
     def test_a_failed_call_is_still_counted(self) -> None:
         with (
-            mock.patch.object(gh, "run_command", side_effect=RuntimeError("timeout")),
+            mock.patch.object(
+                gh_transport, "run_command", side_effect=RuntimeError("timeout")
+            ),
             self.assertRaises(RuntimeError),
         ):
             gh.run_gh(["api", "user"])
@@ -225,7 +228,8 @@ class GhCallSummaryProcessTests(unittest.TestCase):
             import subprocess, sys
             sys.path.insert(0, {str(SCRIPTS)!r})
             import babysit_gh as gh
-            gh.run_command = lambda *a, **k: subprocess.CompletedProcess(
+            import babysit_gh_transport as gh_transport
+            gh_transport.run_command = lambda *a, **k: subprocess.CompletedProcess(
                 ["gh"], 0, "{{}}", ""
             )
             """
@@ -263,6 +267,41 @@ class GhCallSummaryProcessTests(unittest.TestCase):
     def test_a_process_with_no_gh_call_prints_nothing(self) -> None:
         proc = self.run_script("print('done')\n")
         self.assertEqual((proc.stdout, proc.stderr), ("done\n", ""))
+
+    def test_counts_still_print_once_when_rate_guard_trips(self) -> None:
+        code = textwrap.dedent(
+            f"""
+            import subprocess, sys
+            sys.path.insert(0, {str(SCRIPTS)!r})
+            import babysit_gh as gh
+            import babysit_gh_transport as gh_transport
+            gh_transport.run_command = lambda *a, **k: subprocess.CompletedProcess(
+                ["gh"], 0, "{{}}", ""
+            )
+            gh.gh_json(["api", "repos/acme/widgets/pulls/9"])
+            gh._trip("core", 1700000000, "primary limit exhausted")
+            """
+        )
+        proc = subprocess.run(
+            [sys.executable, "-c", code],
+            capture_output=True,
+            text=True,
+            check=False,
+            timeout=60,
+        )
+        self.assertEqual(proc.returncode, gh.RATE_LIMIT_EXIT)
+        summary_lines = [
+            line
+            for line in proc.stderr.splitlines()
+            if line.startswith("babysit-gh-calls ")
+        ]
+        self.assertEqual(len(summary_lines), 1)
+        payload = json.loads(summary_lines[0].partition(" ")[2])
+        self.assertEqual(
+            payload["calls"],
+            {"default GET repos/{}/{}/pulls/{}": 1},
+        )
+        self.assertEqual(payload["total"], 1)
 
 
 if __name__ == "__main__":

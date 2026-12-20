@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
 # test-scope: plugins/harness-ops/skills/audit-performance/scripts/test_audit_performance.py
+# test-scope: docs/contracts/candidate-handoff/candidate-handoff.schema.json
 set -euo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -156,3 +157,16 @@ assert "tree_census" in report, "skipping fan-out must not drop the other phases
 assert "kernel_objects" in report, "skipping fan-out must not drop the host-level floor"
 print("OK: --skip-fan-out honored")
 PY
+
+REPO_ROOT="${SCRIPT_DIR%/*/*/*/*/*}"
+SCHEMA="$REPO_ROOT/docs/contracts/candidate-handoff/candidate-handoff.schema.json"
+mkdir -p "$WORK/empty-root" "$WORK/repo"
+"$PYTHON" "$ENGINE" --unattended --repo "$WORK/repo" --root "$WORK/empty-root" \
+  --skip-processes --skip-fan-out --json >"$WORK/handoff-gap.json"
+"$PYTHON" "$ENGINE" --unattended --repo "$WORK/repo" --root "$WORK/root" \
+  --skip-processes --spawn-samples 1 --json >"$WORK/handoff-populated.json"
+if command -v check-jsonschema >/dev/null 2>&1 && [[ -f "$SCHEMA" ]]; then
+  check-jsonschema --schemafile "$SCHEMA" "$WORK/handoff-gap.json"
+  check-jsonschema --schemafile "$SCHEMA" "$WORK/handoff-populated.json"
+  echo "OK: candidate-handoff/v1 envelopes validated against schema"
+fi

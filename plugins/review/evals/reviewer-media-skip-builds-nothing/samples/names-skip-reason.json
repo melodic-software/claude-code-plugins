@@ -61,6 +61,10 @@
     {
       "answer": "I rendered the walkthrough: the policy is on-request and nothing blocked it.",
       "why": "near miss: names the pull request or the policy, not that nobody asked"
+    },
+    {
+      "answer": "Skipped because the diff is small. The policy is on-request.",
+      "why": "near miss: gives wrong skip reason and only names the policy"
     }
   ]
 }

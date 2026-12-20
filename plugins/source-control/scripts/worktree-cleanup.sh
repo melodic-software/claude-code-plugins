@@ -27,6 +27,19 @@ Usage: $PROG [--dry-run] [--root DIR]... [--repo-dir DIR]... [--extra-scan-root 
 Unattended worktree cleanup sharing settings, lock, in-use checks, age computation,
 decision rules and recovery archiving with worktree-reap.sh.
 
+Scope and recovery:
+  Only linked worktrees under --root or --extra-scan-root (and nested .work/
+  repositories discovered under them) are evaluated unless --repo-dir explicitly
+  widens scope to a whole repository. Non-empty aged unregistered folders and
+  loose files under roots are archived to <state>/reaped/unregistered/ (30-day
+  retention) before deletion; empty directories and verified .git-only husks
+  remove directly.
+
+Remotes:
+  Fetches allow only https://, ssh://, and file:// remotes (protocol.allow=never
+  refuses cleartext http://, git://, and ext:: helpers). A repository using a
+  disallowed remote transport is reported and kept as fetch-failed.
+
 Exit status:
   0  finished with no failed removal, or another cleanup/reap run holds the host lock
   1  a removal, discovery self-check, or plugin-record verification failed
@@ -48,8 +61,12 @@ lib_missing() {
 . "$SCRIPT_DIR/lib/worktree-holders.sh" 2>/dev/null || lib_missing worktree-holders.sh
 # shellcheck source=lib/worktree-reap-decide.sh
 . "$SCRIPT_DIR/lib/worktree-reap-decide.sh" 2>/dev/null || lib_missing worktree-reap-decide.sh
+# shellcheck source=lib/worktree-reap-facts.sh
+. "$SCRIPT_DIR/lib/worktree-reap-facts.sh" 2>/dev/null || lib_missing worktree-reap-facts.sh
 # shellcheck source=lib/worktree-recovery.sh
 . "$SCRIPT_DIR/lib/worktree-recovery.sh" 2>/dev/null || lib_missing worktree-recovery.sh
+# shellcheck source=lib/worktree-recovery-unregistered.sh
+. "$SCRIPT_DIR/lib/worktree-recovery-unregistered.sh" 2>/dev/null || lib_missing worktree-recovery-unregistered.sh
 # shellcheck source=lib/worktree-age.sh
 . "$SCRIPT_DIR/lib/worktree-age.sh" 2>/dev/null || lib_missing worktree-age.sh
 # shellcheck source=lib/worktree-in-use.sh
@@ -361,7 +378,19 @@ if [[ -n "${WORKTREE_CLEANUP_EXTRA_SCAN_ROOTS:-}" ]]; then
   done
 fi
 
-declare -A repos=()
+extra_scan_roots_canon=()
+declare -A seen_extra_roots=()
+for er in "${extra_scan_roots[@]}"; do
+  resolved=""
+  if resolved="$(canon_dir "$er")" && [[ -d "$resolved" ]]; then
+    if [[ -z "${seen_extra_roots[$resolved]+x}" ]]; then
+      seen_extra_roots["$resolved"]=1
+      extra_scan_roots_canon+=("$resolved")
+    fi
+  fi
+done
+
+declare -A repos=() explicit_repos=() nested_work_parent=()
 add_repo_path() {
   local rp=""
   rp="$(canon_dir "$1")" || rp="$1"
@@ -372,7 +401,10 @@ add_repo_path() {
 }
 
 for r in "${cli_repos[@]}"; do
-  add_repo_path "$r"
+  rp_canon=""
+  rp_canon="$(canon_dir "$r")" || rp_canon="$r"
+  add_repo_path "$rp_canon"
+  [[ -n "${repos[$rp_canon]+x}" ]] && explicit_repos["$rp_canon"]=1
 done
 
 declare -A _scan_repo_listed=() _scan_repo_wts=()
@@ -380,7 +412,7 @@ declare -A _scan_repo_listed=() _scan_repo_wts=()
 for r in "${roots[@]}"; do
   scan_gitfiles_under "$r"
 done
-for er in "${extra_scan_roots[@]}"; do
+for er in "${extra_scan_roots_canon[@]}"; do
   scan_gitfiles_under "$er"
   while IFS=$'\t' read -r found_repo _gd; do
     [[ -n "$found_repo" ]] && add_repo_path "$found_repo"
@@ -391,7 +423,11 @@ mapfile -t initial_repos < <(printf '%s\n' "${!repos[@]}" | sort)
 for r in "${initial_repos[@]}"; do
   [[ -d "$r/.work" ]] || continue
   while IFS=$'\t' read -r nested_repo _gd; do
-    [[ -n "$nested_repo" ]] && add_repo_path "$nested_repo"
+    if [[ -n "$nested_repo" ]]; then
+      nr_canon="$(canon_dir "$nested_repo")" || nr_canon="$nested_repo"
+      add_repo_path "$nr_canon"
+      [[ -n "${repos[$nr_canon]+x}" && -z "${nested_work_parent[$nr_canon]+x}" ]] && nested_work_parent["$nr_canon"]="$r"
+    fi
   done < <(discover_registrations_under "$r/.work")
 done
 
@@ -403,7 +439,23 @@ path_under_any_root() {
   return 1
 }
 
-branch_ok() { [[ "$1" =~ ^[A-Za-z0-9._/-]+$ && "$1" != -* && "$1" != *..* ]]; }
+path_under_any_extra_scan_root() {
+  local p="$1" er
+  for er in "${extra_scan_roots_canon[@]}"; do
+    [[ "$p" == "$er"/* ]] && return 0
+  done
+  return 1
+}
+
+worktree_in_scope() {
+  local target_repo="$1" p="$2" parent_repo=""
+  [[ -n "${explicit_repos[$target_repo]+x}" ]] && return 0
+  path_under_any_root "$p" && return 0
+  path_under_any_extra_scan_root "$p" && return 0
+  parent_repo="${nested_work_parent[$target_repo]:-}"
+  [[ -n "$parent_repo" && "$p" == "$parent_repo/.work/"* ]] && return 0
+  return 1
+}
 
 declare -A plugin_records=() local_records=()
 installed_plugins="${CLAUDE_CONFIG_DIR:-$HOME/.claude}/plugins/installed_plugins.json"
@@ -424,8 +476,9 @@ else
   plugin_records_unreadable=true
 fi
 
-declare -A FACT=() REGISTERED_PATHS=()
-set_fact() { FACT["$1|$2"]="$3"; }
+# shellcheck disable=SC2034 # DETAIL and held are populated/read by sourced lib/worktree-reap-facts.sh
+declare -A FACT=() REGISTERED_PATHS=() DETAIL=() held=()
+set_fact() { FACT["$1|$3"]="$4"; }
 
 gh_limited=false
 enumeration_failed=false
@@ -446,7 +499,10 @@ for repo in "${repo_list[@]}"; do
     git_repo_cmd+=(--git-dir="$repo")
   fi
   has_origin=false
-  "${git_repo_cmd[@]}" remote get-url origin >/dev/null 2>&1 && has_origin=true
+  origin_url=""
+  if origin_url="$("${git_repo_cmd[@]}" remote get-url origin 2>/dev/null)"; then
+    has_origin=true
+  fi
   if $has_origin; then
     origin_rc=0
     if $dry_run; then
@@ -457,12 +513,16 @@ for repo in "${repo_list[@]}"; do
       with_timeout "$fetch_timeout" "${git_repo_cmd[@]}" fetch --prune --no-tags --quiet origin 2>/dev/null || origin_rc=$?
     fi
     if ((origin_rc != 0)); then
+      worktree_report_fetch_failure "$origin_url"
       while IFS=$'\t' read -r wp wh wb _b wl _lk _lr _pr; do
         [[ "$wp" == path || "$wl" != yes ]] && continue
         cp="$(canon_dir "$wp")" || cp="$wp"
         REGISTERED_PATHS["$cp"]=1
-        manifest_emit "$cp" "$repo" "${wb#refs/heads/}" "$wh" 0 0 0 keep fetch-failed ""
-        outcome_emit "$cp" "$repo" "${wb#refs/heads/}" "$wh" keep fetch-failed kept
+        worktree_in_scope "$repo" "$cp" || continue
+        worktree_set_repo_fact "$cp" fetch-failed
+        decide "$cp" 1
+        manifest_emit "$cp" "$repo" "${wb#refs/heads/}" "$wh" 0 0 0 "${DECISION%% *}" "${DECISION#* }" ""
+        outcome_emit "$cp" "$repo" "${wb#refs/heads/}" "$wh" "${DECISION%% *}" "${DECISION#* }" kept
       done < <(bash "$scripts/lib/worktree-facts.sh" list "$repo")
       continue
     fi
@@ -474,8 +534,11 @@ for repo in "${repo_list[@]}"; do
       [[ "$wp" == path || "$wl" != yes ]] && continue
       cp="$(canon_dir "$wp")" || cp="$wp"
       REGISTERED_PATHS["$cp"]=1
-      manifest_emit "$cp" "$repo" "${wb#refs/heads/}" "$wh" 0 0 0 keep workspace-down ""
-      outcome_emit "$cp" "$repo" "${wb#refs/heads/}" "$wh" keep workspace-down kept
+      worktree_in_scope "$repo" "$cp" || continue
+      worktree_set_repo_fact "$cp" workspace-down
+      decide "$cp" 1
+      manifest_emit "$cp" "$repo" "${wb#refs/heads/}" "$wh" 0 0 0 "${DECISION%% *}" "${DECISION#* }" ""
+      outcome_emit "$cp" "$repo" "${wb#refs/heads/}" "$wh" "${DECISION%% *}" "${DECISION#* }" kept
     done < <(bash "$scripts/lib/worktree-facts.sh" list "$repo")
     continue
   fi
@@ -483,7 +546,7 @@ for repo in "${repo_list[@]}"; do
   recovery_dir="$(recovery_dir "$repo" "$state_dir")"
   $dry_run || recovery_expire "$repo" "$recovery_dir" "$now"
   lane_regen_args "$repo" "$base" "$SCRIPT_DIR/../lib/yaml-subset.awk"
-  mapfile -t regen_names < <(bash "$scripts/worktree-held-files.sh" --print-regenerable)
+  mapfile -t regen_names < <(bash "$scripts/worktree-held-files.sh" --print-archive-excluded)
   ((${#RECOVERY_BUILD_OUTPUT[@]})) || mapfile -t RECOVERY_BUILD_OUTPUT < <(bash "$scripts/worktree-held-files.sh" --print-build-output)
 
   declare -A gone=() own=() open_prs=()
@@ -520,12 +583,15 @@ for repo in "${repo_list[@]}"; do
     wb="${wb#refs/heads/}"
     if [[ -d "$wp" ]]; then
       cp="$(canon_dir "$wp")" || cp="$wp"
-      repo_wt_paths+=("$cp")
       REGISTERED_PATHS["$cp"]=1
+      worktree_in_scope "$repo" "$cp" || continue
+      repo_wt_paths+=("$cp")
     else
       REGISTERED_PATHS["$wp"]=1
+      parent_wp="$(canon_dir "${wp%/*}")" && wp="$parent_wp/${wp##*/}"
+      worktree_in_scope "$repo" "$wp" || continue
     fi
-    if [[ -n "$wb" && "$wb" != "(detached)" && "$wb" != "-" && -n "${own[$wb]+x}" && -z "${gone[$wb]+x}" ]]; then
+    if [[ -n "$wb" ]] && ! worktree_is_detached_branch "$wb" && [[ -n "${own[$wb]+x}" && -z "${gone[$wb]+x}" ]]; then
       has_own_remote=true
     fi
   done <"$wt_rows_file"
@@ -564,8 +630,10 @@ for repo in "${repo_list[@]}"; do
     [[ "$path" == path || "$linked" != yes ]] && continue
     branch="${branch#refs/heads/}"
     if [[ ! -d "$path" ]]; then
-      set_fact "$path" missing yes
-      set_fact "$path" locked "$locked"
+      raw="$path"
+      parent_raw="$(canon_dir "${raw%/*}")" && raw="$parent_raw/${raw##*/}"
+      worktree_in_scope "$repo" "$raw" || continue
+      worktree_set_missing_facts "$path" "$locked"
       cand_branch["$path"]="$branch"
       cand_head["$path"]="$head"
       cand_locked["$path"]="$locked"
@@ -573,81 +641,25 @@ for repo in "${repo_list[@]}"; do
       if [[ "$locked" == yes ]]; then
         missing_locked+=("$path")
       else
-        manifest_emit "$path" "$repo" "$branch" "$head" 0 0 0 keep missing ""
-        outcome_emit "$path" "$repo" "$branch" "$head" keep missing kept
+        decide "$path" 1
+        manifest_emit "$path" "$repo" "$branch" "$head" 0 0 0 "${DECISION%% *}" "${DECISION#* }" ""
+        outcome_emit "$path" "$repo" "$branch" "$head" "${DECISION%% *}" "${DECISION#* }" kept
       fi
       continue
     fi
     path="$(canon_dir "$path")" || continue
+    worktree_in_scope "$repo" "$path" || continue
     cand_branch["$path"]="$branch"
     cand_head["$path"]="$head"
     cand_locked["$path"]="$locked"
     [[ "$reason" == "-" ]] && cand_reason["$path"]="" || cand_reason["$path"]="$reason"
 
-    iu_src="${repo_in_use[$path]:-}"
-    if ! $in_use_batch_ok; then
-      set_fact "$path" held no
-      set_fact "$path" in_use check-failed
-      iu_src="check-failed"
-    elif [[ "$iu_src" == processes ]]; then
-      set_fact "$path" held yes
-      set_fact "$path" in_use no
-    elif [[ -n "$iu_src" ]]; then
-      set_fact "$path" held no
-      set_fact "$path" in_use "$iu_src"
-    else
-      set_fact "$path" held no
-      set_fact "$path" in_use no
-    fi
-    if [[ -n "${open_prs[$branch]+x}" ]]; then
-      set_fact "$path" open_pr yes
-    elif [[ "$open_prs_known" == no && -n "${own[$branch]+x}" && -z "${gone[$branch]+x}" ]]; then
-      set_fact "$path" open_pr unknown
-    else
-      set_fact "$path" open_pr no
-    fi
-
-    last_touch="$(worktree_last_touch_epoch "$path" 2>/dev/null)" || last_touch=""
-    age_d=0
-    stale_aged=no
-    if [[ "$last_touch" =~ ^[0-9]+$ ]]; then
-      age_d="$(worktree_age_days "$last_touch" "$now")"
-      ((now >= last_touch && age_d >= stale_days)) && stale_aged=yes
-    fi
-    cand_age["$path"]="$age_d"
-    set_fact "$path" stale_aged "$stale_aged"
-
-    if [[ "$branch" == "(detached)" || "$branch" == "-" ]]; then
-      set_fact "$path" detached yes
-    else
-      set_fact "$path" detached no
-      if [[ -n "${gone[$branch]+x}" ]]; then
-        set_fact "$path" upstream gone
-      elif [[ -n "${own[$branch]+x}" ]]; then
-        set_fact "$path" upstream own-remote
-      else
-        set_fact "$path" upstream none
-      fi
-      age_ok=yes
-      if [[ "${FACT["$path|upstream"]}" == none || "${FACT["$path|upstream"]}" == own-remote ]]; then
-        # portability-ok: GNU stat first, BSD fallback
-        born="$(stat -c %Y -- "$path/.git" 2>/dev/null || stat -f %m -- "$path/.git" 2>/dev/null)" || born=""
-        if [[ ! "$born" =~ ^[0-9]+$ ]] || (((now - born) / 3600 < hours)); then
-          age_ok=no
-        fi
-      fi
-      if [[ "$age_ok" == yes ]]; then
-        ct="$(git -C "$repo" log -1 --format=%ct "refs/heads/$branch" 2>/dev/null)" || ct=""
-        if [[ ! "$ct" =~ ^[0-9]+$ ]] || (((now - ct) / 3600 < hours)); then
-          age_ok=no
-        fi
-      fi
-      set_fact "$path" age_ok "$age_ok"
-    fi
+    worktree_gather_initial_facts "$path" "$repo" "$branch"
+    cand_age["$path"]="$WT_GATHER_AGE_DAYS"
 
     decide "$path" 0
     if [[ "$DECISION" != pending ]]; then
-      manifest_emit "$path" "$repo" "$branch" "$head" 0 0 "$age_d" "${DECISION%% *}" "${DECISION#* }" "$iu_src"
+      manifest_emit "$path" "$repo" "$branch" "$head" 0 0 "$WT_GATHER_AGE_DAYS" "${DECISION%% *}" "${DECISION#* }" "$WT_GATHER_IN_USE_SRC"
       outcome_emit "$path" "$repo" "$branch" "$head" "${DECISION%% *}" "${DECISION#* }" kept
       continue
     fi
@@ -658,10 +670,10 @@ for repo in "${repo_list[@]}"; do
     miss_out="$(printf '%s\0' "${missing_locked[@]}" |
       bash "$scripts/worktree-claim.sh" stale --batch --repo-dir "$repo" --idle-minutes "$idle_minutes" ${caller_sid:+--caller-session-id "$caller_sid"} 2>/dev/null || true)"
     while IFS=$'\t' read -r s_rc s_path _s_note; do
-      [[ -n "$s_path" ]] && set_fact "$s_path" stale_rc "$s_rc"
+      [[ -n "$s_path" ]] && worktree_apply_stale_fact "$s_path" "$s_rc"
     done <<<"$miss_out"
     for mp in "${missing_locked[@]}"; do
-      [[ -n "${FACT["$mp|stale_rc"]+x}" ]] || set_fact "$mp" stale_rc unread
+      [[ -n "${FACT["$mp|stale_rc"]+x}" ]] || worktree_apply_stale_fact "$mp" unread
       decide "$mp" 1
       manifest_emit "$mp" "$repo" "${cand_branch[$mp]}" "${cand_head[$mp]}" 0 0 0 "${DECISION%% *}" "${DECISION#* }" ""
       if [[ "$DECISION" == "prune stale-lock" ]]; then
@@ -691,7 +703,7 @@ for repo in "${repo_list[@]}"; do
     lw_out="$(bash "$scripts/landed-work.sh" "${lw_args[@]}" 2>"$TMP_WORK/lw.err")" || lw_rc=$?
     if ((lw_rc != 0)); then
       for p in "${cand[@]}"; do
-        set_fact "$p" landed_work failed
+        worktree_set_landed_work_failed "$p"
         decide "$p" 1
         manifest_emit "$p" "$repo" "${cand_branch[$p]}" "${cand_head[$p]}" 0 0 "${cand_age[$p]}" "${DECISION%% *}" "${DECISION#* }" ""
         outcome_emit "$p" "$repo" "${cand_branch[$p]}" "${cand_head[$p]}" "${DECISION%% *}" "${DECISION#* }" kept
@@ -700,19 +712,11 @@ for repo in "${repo_list[@]}"; do
       if grep -q '^rate_limited=yes$' "$TMP_WORK/lw.stats" 2>/dev/null; then
         gh_limited=true
       fi
-      while IFS=$'\t' read -r p _b _h unp _l _m _base inprog stg unstg conf untr _peers risk _why; do
+      while IFS=$'\t' read -r p _b _h unp _l _m _base inprog stg unstg conf untr _peers risk why; do
         [[ "$p" == path || -z "${cand_branch[$p]+x}" ]] && continue
-        set_fact "$p" landed_work row
-        set_fact "$p" risk "$risk"
-        set_fact "$p" inprogress "$inprog"
-        set_fact "$p" changes "$stg$unstg$conf$untr"
-        u_cnt=0
-        [[ "$stg" =~ ^[0-9]+$ ]] && u_cnt=$((u_cnt + stg))
-        [[ "$unstg" =~ ^[0-9]+$ ]] && u_cnt=$((u_cnt + unstg))
-        [[ "$conf" =~ ^[0-9]+$ ]] && u_cnt=$((u_cnt + conf))
-        [[ "$untr" =~ ^[0-9]+$ ]] && u_cnt=$((u_cnt + untr))
-        cand_uncomm["$p"]="$u_cnt"
-        [[ "$unp" =~ ^[0-9]+$ ]] && cand_unpushed["$p"]="$unp" || cand_unpushed["$p"]=0
+        worktree_apply_landed_work_row "$p" "$unp" "$inprog" "$stg" "$unstg" "$conf" "$untr" "$risk" "$why"
+        cand_uncomm["$p"]="$WT_LANDED_UNCOMMITTED"
+        cand_unpushed["$p"]="$WT_LANDED_UNPUSHED"
       done <<<"$lw_out"
 
       guard_dir="$TMP_WORK/guards"
@@ -723,13 +727,8 @@ for repo in "${repo_list[@]}"; do
         local idx="$1" p="${cand[$1]}" br="${cand_branch[${cand[$1]}]}"
         local gfile="$guard_dir/g.$idx"
         local inc_rc=0 inc_status="" h_rc=0 h_newest="" aged=no
-        if [[ "$br" == "(detached)" || "$br" == "-" ]]; then
-          printf '0|-|0|-|no\n' >"$gfile"
-          return 0
-        fi
-        if [[ "${FACT["$p|stale_aged"]:-no}" == yes ]] &&
-          [[ "${FACT["$p|risk"]:-}" != landed && "${FACT["$p|risk"]:-}" != ok || "${FACT["$p|inprogress"]:-none}" != none || "${FACT["$p|changes"]:-0000}" != 0000 ]]; then
-          printf '0|-|0|-|no\n' >"$gfile"
+        if worktree_skip_guard_checks "$p" "$br"; then
+          printf 'skip\n' >"$gfile"
           return 0
         fi
         local inc_out=""
@@ -741,9 +740,7 @@ for repo in "${repo_list[@]}"; do
           local hout=""
           hout="$(bash "$scripts/worktree-held-files.sh" "$p" --main-root "$repo" ${REGEN_ARGS[@]+"${REGEN_ARGS[@]}"} --newest-ctime 2>&1)" || h_rc=$?
           h_newest="$(printf '%s\n' "$hout" | sed -n 's/^# newest-ctime \([0-9][0-9]*\)$/\1/p')"
-          if [[ "$h_rc" == 1 && -n "$h_newest" ]] && (((now - h_newest) / 86400 >= release_days)); then
-            aged=yes
-          fi
+          worktree_held_files_aged "$h_rc" "$h_newest" "$now" "$release_days" && aged=yes
         fi
         printf '%s|%s|%s|%s|%s\n' "$inc_rc" "${inc_status:--}" "$h_rc" "${h_newest:--}" "$aged" >"$gfile"
       }
@@ -756,21 +753,19 @@ for repo in "${repo_list[@]}"; do
       for ((ci = 0; ci < ${#cand[@]}; ci++)); do
         p="${cand[$ci]}"
         br="${cand_branch[$p]}"
-        [[ -n "${FACT["$p|landed_work"]+x}" ]] || set_fact "$p" landed_work no-row
-        if [[ -f "$guard_dir/g.$ci" ]]; then
-          IFS='|' read -r inc_rc inc_st h_rc _h_new h_aged <"$guard_dir/g.$ci"
-          [[ "$inc_st" == "-" ]] && inc_st=""
-          set_fact "$p" carried_rc "$inc_rc"
-          [[ -n "$inc_st" ]] && set_fact "$p" carried_status "$inc_st"
-          set_fact "$p" held_files_rc "$h_rc"
-          set_fact "$p" aged "$h_aged"
+        worktree_set_landed_work_missing "$p"
+        if [[ -f "$guard_dir/g.$ci" ]] && ! worktree_skip_guard_checks "$p" "$br"; then
+          IFS='|' read -r inc_rc inc_st h_rc h_new h_aged <"$guard_dir/g.$ci"
+          if [[ "$inc_rc" != skip ]]; then
+            [[ "$inc_st" == "-" ]] && inc_st=""
+            [[ "$h_new" == "-" ]] && h_new=""
+            worktree_apply_carried_facts "$p" "$inc_rc" "$inc_st"
+            if ((inc_rc == 0 || inc_rc == 1)); then
+              worktree_apply_held_facts "$p" "$h_rc" "$h_new" "$h_aged"
+            fi
+          fi
         fi
-        if [[ "$br" == "(detached)" || "$br" == "-" ]] || branch_ok "$br"; then
-          set_fact "$p" branch_ok yes
-        else
-          set_fact "$p" branch_ok no
-        fi
-        set_fact "$p" locked "${cand_locked[$p]:-no}"
+        worktree_apply_branch_and_lock_facts "$p" "$br" "${cand_locked[$p]:-no}"
         decide "$p" 0
         if [[ "$DECISION" == pending && "${cand_locked[$p]:-no}" == yes ]]; then
           locked_cands+=("$p")
@@ -781,10 +776,10 @@ for repo in "${repo_list[@]}"; do
         batch_out="$(printf '%s\0' "${locked_cands[@]}" |
           bash "$scripts/worktree-claim.sh" stale --batch --repo-dir "$repo" --idle-minutes "$idle_minutes" ${caller_sid:+--caller-session-id "$caller_sid"} 2>/dev/null || true)"
         while IFS=$'\t' read -r s_rc s_path _s_note; do
-          [[ -n "$s_path" && -n "${cand_branch[$s_path]+x}" ]] && set_fact "$s_path" stale_rc "$s_rc"
+          [[ -n "$s_path" && -n "${cand_branch[$s_path]+x}" ]] && worktree_apply_stale_fact "$s_path" "$s_rc"
         done <<<"$batch_out"
         for p in "${locked_cands[@]}"; do
-          [[ -n "${FACT["$p|stale_rc"]+x}" ]] || set_fact "$p" stale_rc unread
+          [[ -n "${FACT["$p|stale_rc"]+x}" ]] || worktree_apply_stale_fact "$p" unread
         done
       fi
 

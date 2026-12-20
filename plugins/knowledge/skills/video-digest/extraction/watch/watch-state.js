@@ -7,6 +7,7 @@ import { isMainModule } from "@melodic/video-digestion/shared/main-module";
 import { writeStderr, writeStdout } from "@melodic/video-digestion/shared/terminal";
 
 import { runCheckWatchOutcomes } from "../evals/check-watch-outcomes.js";
+import { CORPUS_ONLY_TARGET } from "../lib/portable-target.js";
 import { LANES, lanePath } from "../lib/slice-lanes.js";
 import { describeTimeRange } from "../lib/time-range.js";
 import {
@@ -44,9 +45,10 @@ import {
  * @property {Record<string, unknown>} [sourceMetadata] - the envelope metadata's
  *   `source:`-prefixed subset (e.g. `source:snowflakeAliasing`), persisted so
  *   source-specific provenance survives the run; absent when the source set none
- * @property {string} [target] - the `--target <repo>` value resolved at watch start
- *   (context/watch-pipeline.md "Synthesis target resolution"), a portable repo name/slug never an
- *   absolute local-checkout path. Persisted so an interrupted watch's `resume` recovers it instead of re-asking.
+ * @property {string} [target] - the single `--target <repo|corpus-only>` value resolved at watch start
+ *   (context/watch-pipeline.md "Synthesis target resolution"), a portable repo name/slug or `corpus-only`,
+ *   never an absolute local-checkout path. Persisted so an interrupted watch's `resume` recovers it instead of re-asking.
+ * @property {string[]} [targets] - resolved `--target` values when multiple targets (or repeatable `--target`) are supplied.
  * @property {boolean} [skipResearch] - user passed --skip-research; research phase is recorded as skipped
  * @property {number} [maxFrameGapSec] - the coverage plan's maximum gap between timed frames for
  *   this run when `--max-frame-gap-sec` set it, recorded at watch start so recovery reuses it;
@@ -110,10 +112,11 @@ const MARKABLE_PHASES = /** @type {(keyof WatchPhases)[]} */ ([
  * @param {string} meta.videoSlug
  * @param {string} meta.sourceUrl
  * @param {string} meta.title
- * @param {string} [meta.target] - explicit `--target <repo>` value, when the caller resolved
- *   one at watch start; omitted leaves `state.target` unset for the CLAUDE_PROJECT_DIR/ask rungs
+ * @param {string} [meta.target] - explicit single `--target <repo|corpus-only>` value, when the caller resolved
+ *   one at watch start; omitted leaves `state.target` unset for the session-root/ask rungs
  *   to resolve later (out of scope here — see context/watch-pipeline.md "Synthesis target
  *   resolution").
+ * @param {string[]} [meta.targets] - explicit repeatable `--target` values (1..N repos or `["corpus-only"]`).
  * @param {Record<string, unknown>} [meta.sourceMetadata] - `source:`-prefixed
  *   envelope metadata subset; persisted only when non-empty
  * @param {number} [meta.maxFrameGapSec] - the run's effective maximum frame gap
@@ -127,16 +130,28 @@ export function createWatchState({
   sourceUrl,
   title,
   target,
+  targets,
   sourceMetadata,
   maxFrameGapSec,
   timeRange = null,
 }) {
+  const resolvedTargets = Array.isArray(targets)
+    ? targets.filter((t) => typeof t === "string" && t.length > 0)
+    : target
+      ? [target]
+      : [];
+  const targetFields =
+    resolvedTargets.length === 0
+      ? {}
+      : resolvedTargets.length === 1
+        ? { target: resolvedTargets[0] }
+        : { targets: resolvedTargets };
   return {
     videoId,
     videoSlug,
     sourceUrl,
     title,
-    ...(target ? { target } : {}),
+    ...targetFields,
     ...(maxFrameGapSec === undefined ? {} : { maxFrameGapSec }),
     ...(timeRange
       ? {
@@ -331,6 +346,39 @@ export function toDataLine(value) {
 }
 
 /**
+ * Normalized list of synthesis targets recorded on a watch state (`[]` when unset).
+ *
+ * @param {Pick<WatchState, 'target'|'targets'>} state
+ * @returns {string[]}
+ */
+export function resolveWatchTargets(state) {
+  if (Array.isArray(state.targets) && state.targets.length > 0) {
+    return state.targets;
+  }
+  return state.target ? [state.target] : [];
+}
+
+/**
+ * Format the continuation prompt's synthesis-target line for unset, single, multi-repo, or corpus-only runs.
+ *
+ * @param {Pick<WatchState, 'target'|'targets'>} state
+ * @returns {string}
+ */
+function formatSynthesisTargetLine(state) {
+  const list = resolveWatchTargets(state);
+  if (list.length === 0) {
+    return 'Not yet resolved — follow context/watch-pipeline.md "Synthesis target resolution" when reaching synthesis.';
+  }
+  if (list.length === 1 && list[0] === CORPUS_ONLY_TARGET) {
+    return `Resolved: \`${CORPUS_ONLY_TARGET}\` — corpus-only synthesis (repo-agnostic research and takeaways; no local repository checkout or touchpoint grepping); do not re-ask.`;
+  }
+  if (list.length === 1) {
+    return `Resolved: \`${list[0]}\` — re-run context/watch-pipeline.md "Synthesis target resolution" against this recorded name; do not re-ask.`;
+  }
+  return `Resolved: ${list.map((name) => `\`${name}\``).join(", ")} — re-run context/watch-pipeline.md "Synthesis target resolution" against these recorded names; do not re-ask.`;
+}
+
+/**
  * Build a continuation prompt for `/video-digest resume`.
  *
  * The prompt is written inside the slice and may be committed, so every path
@@ -398,7 +446,7 @@ ${nextLine}
 
 ## Synthesis target
 
-${state.target ? `Resolved: \`${state.target}\` — re-run context/watch-pipeline.md "Synthesis target resolution" against this recorded name; do not re-ask.` : 'Not yet resolved — follow context/watch-pipeline.md "Synthesis target resolution" when reaching synthesis.'}
+${formatSynthesisTargetLine(state)}
 
 ## Frame selection
 

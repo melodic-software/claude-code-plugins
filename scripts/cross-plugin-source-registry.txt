@@ -805,6 +805,10 @@ lib/telemetry-body-gate.sh -> plugins/work-items/scripts/telemetry-body-gate.sh 
 # Cluster line for the duplication audit: the root canonical and the copies.
 lib/suppression-scan.py -> plugins/code-metrics/skills/audit-suppressions/scripts/suppression-scan.py plugins/toolchain/skills/ratchet/scripts/suppression-scan.py
 
+# Dedicated check: scripts/sync-shared-copies.sh --check.
+# Cluster line for the duplication audit: the root canonical and the copies.
+lib/suppression_lex.py -> plugins/code-metrics/skills/audit-suppressions/scripts/suppression_lex.py plugins/toolchain/skills/ratchet/scripts/suppression_lex.py
+
 # Dedicated check: scripts/sync-shared-copies.sh --check. Canonical:
 # lib/installed.mjs.
 scripts/lib/installed.mjs
@@ -876,6 +880,30 @@ lib/git-hooks/install.mjs
 # Dedicated check: scripts/sync-shared-copies.sh --check.
 # Cluster line for the duplication audit: the root canonical and the copies.
 lib/git-hooks/install.mjs -> plugins/*/lib/git-hooks/install.mjs
+
+# Dedicated check: scripts/sync-shared-copies.sh --check. Canonical:
+# lib/git-hooks/common.mjs.
+lib/git-hooks/common.mjs
+
+# Dedicated check: scripts/sync-shared-copies.sh --check.
+# Cluster line for the duplication audit: the root canonical and the copies.
+lib/git-hooks/common.mjs -> plugins/*/lib/git-hooks/common.mjs
+
+# Dedicated check: scripts/sync-shared-copies.sh --check. Canonical:
+# lib/git-hooks/manifest.mjs.
+lib/git-hooks/manifest.mjs
+
+# Dedicated check: scripts/sync-shared-copies.sh --check.
+# Cluster line for the duplication audit: the root canonical and the copies.
+lib/git-hooks/manifest.mjs -> plugins/*/lib/git-hooks/manifest.mjs
+
+# Dedicated check: scripts/sync-shared-copies.sh --check. Canonical:
+# lib/git-hooks/retirement.mjs.
+lib/git-hooks/retirement.mjs
+
+# Dedicated check: scripts/sync-shared-copies.sh --check.
+# Cluster line for the duplication audit: the root canonical and the copies.
+lib/git-hooks/retirement.mjs -> plugins/*/lib/git-hooks/retirement.mjs
 
 # Dedicated check: scripts/sync-shared-copies.sh --check. Canonical:
 # lib/git-hooks/check-lib.sh.

@@ -25,6 +25,7 @@ import babysit_postmerge as postmerge
 import babysit_verify_evidence as ve
 from babysit_verify_evidence_models import _UnreadableError
 from babysit_verify_evidence_reader import Reader
+import babysit_merge_policy_gh as policy_gh  # noqa: E402
 from own_agent_fake import (
     ACTIONS,
     ACTIONS_ID,
@@ -368,7 +369,7 @@ class TheReadsAreTheGatesOwn(unittest.TestCase):
         with (
             mock.patch.dict("os.environ", {}, clear=False) as env,
             mock.patch.object(postmerge, "gh_capture", side_effect=fake),
-            mock.patch.object(ve.merge_policy, "gh_capture", side_effect=fake),
+            mock.patch.object(policy_gh, "gh_capture", side_effect=fake),
         ):
             env.pop("BABYSIT_RUN_CACHE", None)
             reader = ve.Reader(REPO, "main", agent_identity=IDENTITY)

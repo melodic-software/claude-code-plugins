@@ -2,22 +2,28 @@
 
 from __future__ import annotations
 
-import importlib
 import os
 import sys
 from collections.abc import Collection, Mapping
-from dataclasses import dataclass
-from types import ModuleType
+from dataclasses import dataclass, replace
 from typing import Any
 from urllib.parse import quote
 
-from diff_risk import ChangedFile, Floor, called_workflows
-
-
-def _p() -> ModuleType:
-    return sys.modules.get("babysit_merge_policy") or importlib.import_module(
-        "babysit_merge_policy"
-    )
+import babysit_merge_policy_config_read as _config_read
+import babysit_merge_policy_gh as _gh
+import babysit_merge_policy_history as _history
+import babysit_merge_policy_types as _types
+from babysit_util import is_json_object, json_array, json_object
+from diff_risk import (
+    MEDIA_SUFFIXES,
+    ChangedFile,
+    Floor,
+    called_workflows,
+    glob_match,
+    is_manifest_path,
+    is_trusted_actors_path,
+    is_workflow_path,
+)
 
 
 def _tree_entries(
@@ -26,8 +32,8 @@ def _tree_entries(
     """Each path's git mode and object id at `sha`, or None when the listing
     is truncated: from a local clone holding `sha` (`_clones_holding`), else
     the trees API."""
-    for root in _p()._clones_holding(sha):
-        listing = _p()._git(root, "ls-tree", "-r", "-t", "-z", "--full-tree", sha)
+    for root in _history._clones_holding(sha):
+        listing = _history._git(root, "ls-tree", "-r", "-t", "-z", "--full-tree", sha)
         if listing is not None:
             # Each entry is `<mode> <type> <id>\t<path>`: https://git-scm.com/docs/git-ls-tree#_output_format
             return {
@@ -36,15 +42,15 @@ def _tree_entries(
                     entry.partition("\t") for entry in listing.split("\0") if entry
                 )
             }
-    status, payload = _p()._get(f"repos/{owner}/{name}/git/trees/{sha}?recursive=1")
-    if status != 200 or not _p().is_json_object(payload):
-        raise _p().PolicyReadError(
+    status, payload = _gh._get(f"repos/{owner}/{name}/git/trees/{sha}?recursive=1")
+    if status != 200 or not is_json_object(payload):
+        raise _types.PolicyReadError(
             f"the tree at {sha} could not be read (status {status})"
         )
     if payload.get("truncated") is not False:
         return None
-    entries = {}
-    for entry in map(_p().json_object, _p().json_array(payload.get("tree"))):
+    entries: dict[str, tuple[str, str | None]] = {}
+    for entry in map(json_object, json_array(payload.get("tree"))):
         blob = entry.get("sha")
         entries[str(entry.get("path"))] = (
             str(entry.get("mode")),
@@ -55,7 +61,7 @@ def _tree_entries(
 
 def _tree_modes(owner: str, name: str, sha: str) -> dict[str, str] | None:
     """Each path's git mode at `sha` (`_tree_entries`)."""
-    entries = _p()._tree_entries(owner, name, sha)
+    entries = _tree_entries(owner, name, sha)
     return None if entries is None else {p: e[0] for p, e in entries.items()}
 
 
@@ -67,46 +73,51 @@ def _changed_files(
     head, the previous side at `base_sha`. Complete only when every listing
     reads to its end."""
     number, head = pr.get("number"), pr.get("headRefOid")
-    if not _p().SHA_RE.fullmatch(str(head)):
-        raise _p().PolicyReadError(f"#{number}: no head commit")
-    listing = _p()._paginated(
+    if not _types.SHA_RE.fullmatch(str(head)):
+        raise _types.PolicyReadError(f"#{number}: no head commit")
+    listing = _gh._paginated(
         f"repos/{owner}/{name}/pulls/{number}/files?per_page=100", f"#{number} files"
     )
-    head_tree = _p()._tree_entries(owner, name, str(head))
-    base_tree = _p()._tree_entries(owner, name, base_sha)
+    head_tree = _tree_entries(owner, name, str(head))
+    base_tree = _tree_entries(owner, name, base_sha)
     complete = (
         head_tree is not None
         and base_tree is not None
         and pr.get("changedFiles") == len(listing)
     )
-    files = []
+    files: list[ChangedFile] = []
     for entry in listing:
-        path, previous = entry.get("filename"), entry.get("previous_filename")
-        status = entry.get("status")
+        path = str(entry.get("filename") or "")
+        previous = entry.get("previous_filename")
+        previous_str = str(previous) if isinstance(previous, str) else None
+        status = str(entry.get("status") or "")
         side = (base_tree if status == "removed" else head_tree) or {}
         mode, blob = side.get(path, (None, None))
         previous_mode, previous_blob = (
             (None, None)
             if status in ("added", "removed")
-            else (base_tree or {}).get(previous or path, (None, None))
+            else (base_tree or {}).get(previous_str or path, (None, None))
         )
+        raw_additions: Any = entry.get("additions")
+        raw_deletions: Any = entry.get("deletions")
+        raw_mode: Any = mode
         files.append(
-            _p().ChangedFile(
+            ChangedFile(
                 path=path,
-                previous_path=previous,
+                previous_path=previous_str,
                 status=status,
-                additions=entry.get("additions"),
-                deletions=entry.get("deletions"),
+                additions=raw_additions,
+                deletions=raw_deletions,
                 has_patch="patch" in entry,
                 patch=entry.get("patch"),
-                mode=mode,
+                mode=raw_mode,
                 previous_mode=previous_mode,
                 blob=blob,
                 previous_blob=previous_blob,
                 diff_read="patch" not in entry
                 and isinstance(path, str)
-                and not path.casefold().endswith(_p().MEDIA_SUFFIXES)
-                and _p()._diff_read(base_sha, str(head), path),
+                and not path.casefold().endswith(MEDIA_SUFFIXES)
+                and _diff_read(base_sha, str(head), path),
             )
         )
     return tuple(files), complete
@@ -124,12 +135,12 @@ def _diff_read(base_sha: str, head: str, path: str) -> bool:
     attributes come from the empty tree, not the checkout, and no user
     attributes file is read, so a checked-out `.gitattributes` cannot make a
     binary file count as text."""
-    if not (_p().SHA_RE.fullmatch(base_sha) and _p().SHA_RE.fullmatch(head)):
+    if not (_types.SHA_RE.fullmatch(base_sha) and _types.SHA_RE.fullmatch(head)):
         return False
-    for root in _p()._clones_holding(head):
-        numstat = _p()._git(
+    for root in _history._clones_holding(head):
+        numstat = _history._git(
             root,
-            f"--attr-source={_p().EMPTY_TREE}",
+            f"--attr-source={EMPTY_TREE}",
             "-c",
             f"core.attributesFile={os.devnull}",
             "diff",
@@ -164,9 +175,7 @@ def files_capped(pr: Mapping[str, Any]) -> bool:
     listing returns (`FILES_API_CAP`), so no read ever lists them all."""
     count = pr.get("changed_files")
     return (
-        isinstance(count, int)
-        and not isinstance(count, bool)
-        and count > _p().FILES_API_CAP
+        isinstance(count, int) and not isinstance(count, bool) and count > FILES_API_CAP
     )
 
 
@@ -175,14 +184,14 @@ def changed_files(
 ) -> tuple[tuple[ChangedFile, ...], bool]:
     """`_changed_files` for a REST pull request record, the previous side read
     at its base SHA."""
-    owner, name = _p()._split_repo(repo)
+    owner, name = _gh._split_repo(repo)
     shaped = {
         "number": pr.get("number"),
-        "headRefOid": _p().json_object(pr.get("head")).get("sha"),
+        "headRefOid": json_object(pr.get("head")).get("sha"),
         "changedFiles": pr.get("changed_files"),
     }
-    return _p()._changed_files(
-        owner, name, shaped, str(_p().json_object(pr.get("base")).get("sha"))
+    return _changed_files(
+        owner, name, shaped, str(json_object(pr.get("base")).get("sha"))
     )
 
 
@@ -197,16 +206,12 @@ def _own_commit(commit: Mapping[str, Any], user: Mapping[str, Any]) -> bool:
     the git author email, which anyone can set. An App commits through the
     API, which GitHub's web-flow (`WEB_FLOW_ID`) commits, so its committer
     may be web-flow or itself: the weaker case."""
-    author = _p().json_object(commit.get("author")).get("id")
-    committer = _p().json_object(commit.get("committer")).get("id")
-    verified = (
-        _p()
-        .json_object(
-            _p().json_object(_p().json_object(commit.get("commit")).get("verification"))
-        )
-        .get("verified")
-    )
-    allowed = (author, _p().WEB_FLOW_ID) if user.get("type") == "Bot" else (author,)
+    author = json_object(commit.get("author")).get("id")
+    committer = json_object(commit.get("committer")).get("id")
+    verified = json_object(
+        json_object(json_object(commit.get("commit")).get("verification"))
+    ).get("verified")
+    allowed = (author, WEB_FLOW_ID) if user.get("type") == "Bot" else (author,)
     return verified is True and author == user.get("id") and committer in allowed
 
 
@@ -222,10 +227,10 @@ def foreign_paths(
     main's incoming files outside the pull request's diff score nothing
     while a conflict resolved inside it scores. None, which scores every
     path, when a listing may be cut off or cannot be read."""
-    owner, name = _p()._split_repo(repo)
-    user = _p().json_object(pr.get("user"))
+    owner, name = _gh._split_repo(repo)
+    user = json_object(pr.get("user"))
     try:
-        commits = _p()._paginated(
+        commits = _gh._paginated(
             f"repos/{owner}/{name}/pulls/{pr.get('number')}/commits?per_page=100",
             f"#{pr.get('number')} commits",
         )
@@ -233,21 +238,21 @@ def foreign_paths(
             return None
         paths: set[str] = set()
         for commit in commits:
-            if _p()._own_commit(commit, user):
+            if _own_commit(commit, user):
                 continue
-            status, payload = _p()._get(
+            status, payload = _gh._get(
                 f"repos/{owner}/{name}/commits/{commit.get('sha')}"
             )
-            files = _p().json_array(_p().json_object(payload).get("files"))
+            files = json_array(json_object(payload).get("files"))
             if status != 200 or len(files) >= 300:
                 return None
-            for entry in map(_p().json_object, files):
+            for entry in map(json_object, files):
                 paths.update(
                     p
                     for p in (entry.get("filename"), entry.get("previous_filename"))
                     if isinstance(p, str) and p
                 )
-    except _p().PolicyReadError:
+    except _types.PolicyReadError:
         return None
     return frozenset(paths.intersection(changed))
 
@@ -268,15 +273,15 @@ def own_paths(
     so an adopted pull request's own lines hold there too,
     and inside `only` when given: what the denied paths and manifest review leave out of an
     adopted pull request. Empty when the commits cannot be read."""
-    others = _p().foreign_paths(repo, pr, changed)
+    others = foreign_paths(repo, pr, changed)
     if others is None:
         return frozenset()
     return frozenset(
         p
         for p in changed
         if p not in others
-        and not any(_p().glob_match(g, p) for g in floor.all)
-        and (only is None or any(_p().glob_match(g, p) for g in only))
+        and not any(glob_match(g, p) for g in floor.all)
+        and (only is None or any(glob_match(g, p) for g in only))
     )
 
 
@@ -300,7 +305,7 @@ def author_reviewed_paths(*args: Any, **kwargs: Any) -> frozenset[str]:
     list, a lane's fix commit on a gate path and commits that do not read
     get none, so a lane changing its own powers still waits for a person."""
     req = _AuthorReviewedRequest(*args, **kwargs)
-    user = _p().json_object(req.pr.get("user"))
+    user = json_object(req.pr.get("user"))
     uid = user.get("id")
     if (
         not req.verified
@@ -310,11 +315,9 @@ def author_reviewed_paths(*args: Any, **kwargs: Any) -> frozenset[str]:
     ):
         return frozenset()
     gate = [
-        p
-        for p in req.changed
-        if any(_p().glob_match(g, p) for g in req.floor.author_review)
+        p for p in req.changed if any(glob_match(g, p) for g in req.floor.author_review)
     ]
-    others = _p().foreign_paths(req.repo, req.pr, req.changed) if gate else frozenset()
+    others = foreign_paths(req.repo, req.pr, req.changed) if gate else frozenset()
     if others is None:
         return frozenset()
     return frozenset(p for p in gate if p not in others)
@@ -325,9 +328,9 @@ _TEXT_AT: dict[tuple[str, str, str, str], str | None] = {}
 
 def _text_at(owner: str, name: str, path: str, sha: str) -> str | None:
     key = (owner, name, path, sha)
-    if key not in _p()._TEXT_AT:
-        _p()._TEXT_AT[key] = _p()._file_at(owner, name, quote(path, safe="/"), sha)
-    return _p()._TEXT_AT[key]
+    if key not in _TEXT_AT:
+        _TEXT_AT[key] = _config_read._file_at(owner, name, quote(path, safe="/"), sha)
+    return _TEXT_AT[key]
 
 
 def with_contents(
@@ -337,41 +340,39 @@ def with_contents(
     with its base text at the base SHA, from its previous path on a rename or
     copy, and its head text at the head SHA, or the reason either could not be
     read."""
-    owner, name = _p()._split_repo(repo)
-    base = _p().json_object(pr.get("base")).get("sha")
-    head = _p().json_object(pr.get("head")).get("sha")
+    owner, name = _gh._split_repo(repo)
+    base = json_object(pr.get("base")).get("sha")
+    head = json_object(pr.get("head")).get("sha")
     read = []
     for changed in files:
         if changed.status == "removed" or not (
-            _p().is_manifest_path(changed.path)
-            or _p().is_workflow_path(changed.path)
-            or _p().is_trusted_actors_path(changed.path)
+            is_manifest_path(changed.path)
+            or is_workflow_path(changed.path)
+            or is_trusted_actors_path(changed.path)
         ):
             read.append(changed)
             continue
         try:
             if not (
                 isinstance(base, str)
-                and _p().SHA_RE.fullmatch(base)
+                and _types.SHA_RE.fullmatch(base)
                 and isinstance(head, str)
-                and _p().SHA_RE.fullmatch(head)
+                and _types.SHA_RE.fullmatch(head)
             ):
-                raise _p().PolicyReadError(
+                raise _types.PolicyReadError(
                     "the pull request record names no base or head SHA"
                 )
             before = (
                 None
                 if changed.status == "added"
-                else _p()._text_at(
-                    owner, name, changed.previous_path or changed.path, base
-                )
+                else _text_at(owner, name, changed.previous_path or changed.path, base)
             )
-            after = _p()._text_at(owner, name, changed.path, head)
-            read.append(_p().replace(changed, contents=(before, after)))
+            after = _text_at(owner, name, changed.path, head)
+            read.append(replace(changed, contents=(before, after)))
         except Exception as exc:
             reason = f"{type(exc).__name__}: {exc}"
             print(f"contents of {changed.path!r}: {reason!r}", file=sys.stderr)
-            read.append(_p().replace(changed, contents_error=reason))
+            read.append(replace(changed, contents_error=reason))
     return tuple(read)
 
 
@@ -381,14 +382,16 @@ def called_texts(
     """`diff_risk.RiskInput.called_texts`: each local reusable workflow a
     changed workflow calls that the pull request leaves alone, with its text
     at the base SHA, or None when it could not be read."""
-    owner, name = _p()._split_repo(repo)
-    base = _p().json_object(pr.get("base")).get("sha")
+    owner, name = _gh._split_repo(repo)
+    base = json_object(pr.get("base")).get("sha")
     read: list[tuple[str, str | None]] = []
     for path in called_workflows(files):
         try:
-            if not (isinstance(base, str) and _p().SHA_RE.fullmatch(base)):
-                raise _p().PolicyReadError("the pull request record names no base SHA")
-            read.append((path, _p()._text_at(owner, name, path, base)))
+            if not (isinstance(base, str) and _types.SHA_RE.fullmatch(base)):
+                raise _types.PolicyReadError(
+                    "the pull request record names no base SHA"
+                )
+            read.append((path, _text_at(owner, name, path, base)))
         except Exception as exc:
             reason = f"{type(exc).__name__}: {exc}"
             print(f"base text of {path!r}: {reason!r}", file=sys.stderr)

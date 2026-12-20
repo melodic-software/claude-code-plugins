@@ -35,7 +35,7 @@ again without `--argument`.
 Deliver by the JSON line's `page` and `publishes`:
 
 - `page` false or absent: the brief only. Build nothing.
-- `publishes` true: build the page (below) to an untracked temp file, then publish that file with
+- `publishes` true: build the page (below) under `${CLAUDE_PLUGIN_DATA}/views/` (or OS temp when unset), then publish that file with
   the Artifact tool when it is available, as a new artifact each run, never an update to an earlier
   one, which the operator may have shared. Before publishing, confirm in
   [Share an artifact](https://code.claude.com/docs/en/artifacts#share-an-artifact) that a new
@@ -43,7 +43,7 @@ Deliver by the JSON line's `page` and `publishes`:
   confirmed, the tool cannot create a new artifact, or it is unavailable, give the path instead and
   say why in one line.
   Publishing does not lower the page's class.
-- Otherwise: build the page to an untracked temp file and give the path.
+- Otherwise: build the page under `${CLAUDE_PLUGIN_DATA}/views/` (or OS temp when unset; keep-10 pruning applies only under `${CLAUDE_PLUGIN_DATA}/views`) and give the path.
 
 ## Build
 
@@ -60,10 +60,12 @@ code (4 or 5 included), print the script's message, build nothing, and stop. Oth
 file, then run:
 
 ```bash
-"<skill-dir>/scripts/build-brief-view.mjs" --out "<dir>/morning-brief.html" < "<dir>/morning-brief.txt"
+"<skill-dir>/scripts/build-brief-view.mjs" --out "<views-dir>/morning-brief-<timestamp>.html" < "<dir>/morning-brief.txt"
 ```
 
-`<dir>` is a temp directory. The page follows the printed brief. Each `== Section ==`
+`<dir>` is a scratch temp directory for the input text (remove when done); `<views-dir>` is
+`${CLAUDE_PLUGIN_DATA}/views` (or OS temp when unset). Keep-10 pruning applies only under
+`${CLAUDE_PLUGIN_DATA}/views`, never when falling back to OS temp or an arbitrary `--out` path. The page follows the printed brief. Each `== Section ==`
 becomes a collapsible block, all open, and one filter box matches any word on any line: a PR or
 issue number, a lane, a flag, a word of a title.
 

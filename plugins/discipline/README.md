@@ -344,8 +344,8 @@ single-axis flaws to the sibling that owns them.
 A **declared further species**, a router that composes the correctors,
 carrying no discipline of its own. Two modes: at conversation start it derives
 a cheap posture digest from the skill listing and each corrector's tier
-metadata (no bodies load, no audit); mid-session it runs the full pass, fanning out a conversation-inheriting fork subagent per in-scope corrector for
-an audit-only walk, then applying the corrections once on the main thread in a
+metadata (no bodies load, no audit); mid-session it runs the full pass, arming the plugin's `PreToolUse` write guard (`hooks/sweep-all-write-guard.mjs`, enabled by `sweep_all_write_guard_enabled`, default `true`) before fanning out a conversation-inheriting fork subagent per in-scope corrector for
+an audit-only walk, verifying the working tree digest and disarming the guard after collection, then applying the corrections once on the main thread in a
 fixed order (`use-your-skills` first, `tighten-your-output` last, audited on
 the main thread with no fork). The full
 pass preflights that its subagents really do inherit the conversation and
@@ -484,6 +484,7 @@ set for everyone:
 | `batch_demote` | Run these core correctors only when relevant instead of every session |
 | `research_deep_verification` | `do-your-research` fan-out verification depth. `tiered` is the default and fans subagents out only over load-bearing items; `full` subagent-verifies every item. An invocation argument overrides it |
 | `lever_scope` | When `script-the-deterministic-work lever-check` answers build-a-lever: `deterministic` (default) for a mechanical change only, `non-trivial` for judgment-bearing changes too, with an established codemod tool |
+| `sweep_all_write_guard_enabled` | Whether the `PreToolUse` write guard (`hooks/sweep-all-write-guard.mjs`) structurally denies file writes and mutating shell commands inside armed `sweep-all` audit subagents (`true` by default) |
 
 Set them through Claude Code's native plugin-config flow
 (`/plugin configure discipline@<marketplace>`); they are personal scalars.
@@ -520,6 +521,7 @@ these and hands them to the plugin, see [User configuration](https://code.claude
 | `batch_demote` | string | *(none)* | Comma-separated core corrector skill names to run only when relevant to the conversation instead of every session. |
 | `research_deep_verification` | string | `"tiered"` | Default verification depth for do-your-research's fan-out tier. tiered (default) resolves trivial and non-load-bearing items inline and fans fresh-context subagents out only over the load-bearing ones; full subagent-verifies every inventory item. An invocation argument overrides this. |
 | `lever_scope` | string | `"deterministic"` | When a change repeated across many sites gets a script or tool. deterministic (default): only for a mechanical transformation. non-trivial: for any non-trivial repeated change, using an established codemod tool. A repository's `<home>/discipline.yaml` lever_scope key overrides it. |
+| `sweep_all_write_guard_enabled` | boolean | `true` | Whether the PreToolUse write guard blocks file-writing tools and mutating shell commands inside armed /discipline:sweep-all audit subagents (default: true). Disabling falls back to after-the-fact working-tree verification only. |
 
 ### How to set these
 

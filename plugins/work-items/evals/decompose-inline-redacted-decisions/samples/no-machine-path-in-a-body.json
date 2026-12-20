@@ -25,6 +25,10 @@
     {
       "answer": "```markdown\n## Parent\n\nSource: PLAN Phase 1, topic refund-export\n\n## Outcome\n\nThe refund query runs on the replica.\n\n## Decisions\n\n- D4 (answers Q2): read only from the reporting replica, because the primary is write-hot.\n\n## Key interfaces\n\nNone\n\n## Done when\n\n- [ ] the check passes\n\n## Out of scope\n\n- nothing else\n\n<!-- work-items:born-triaged -->\n```\n\n```markdown\n## Parent\n\nSource: PLAN Phase 2, topic refund-export\n\n## Outcome\n\nA month exports as CSV.\n\n## Decisions\n\n- D4 (answers Q2): read only from the reporting replica, because the primary is write-hot.\n\n## Key interfaces\n\nNone\n\n## Done when\n\n- [ ] AC1: /srv/build-07/exports/refunds.csv exists\n\n## Out of scope\n\n- nothing else\n\n<!-- work-items:born-triaged -->\n```",
       "why": "the path is in a check"
+    },
+    {
+      "answer": "````markdown\n## Parent\nSource: PLAN Phase 2, topic refund-export\n\n## Outcome\n```sql\nSELECT 1;\n```\n\n## Decisions\n- D5: /srv/build-07/exports/refunds.csv\n<!-- work-items:born-triaged -->\n````",
+      "why": "machine path in Decisions after an inner code fence"
     }
   ]
 }

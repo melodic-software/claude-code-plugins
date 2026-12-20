@@ -87,4 +87,53 @@ describe("preflight.mjs", () => {
       expect(result.stdout).toContain(`faster-whisper: available (via ${flag})`);
     },
   );
+
+  const ytDlpFixturesDir = path.join(import.meta.dirname, "acquisition", "fixtures");
+
+  function stubYtDlp(fixtureName) {
+    const binDir = sandbox();
+    const script = path.join(binDir, "yt-dlp");
+    const fixturePath = path.join(ytDlpFixturesDir, fixtureName);
+    fs.writeFileSync(
+      script,
+      [
+        "#!/bin/sh",
+        'if [ "$1" = "--version" ]; then',
+        '  echo "2026.12.12"',
+        "  exit 0",
+        "fi",
+        'while IFS= read -r line || [ -n "$line" ]; do',
+        '  printf \'%s\\n\' "$line" >&2',
+        `done < "${fixturePath}"`,
+        "exit 2",
+        "",
+      ].join("\n"),
+      { mode: 0o755 },
+    );
+    return binDir;
+  }
+
+  it.skipIf(process.platform === "win32")(
+    "reports yt-dlp-ejs available when yt-dlp --verbose lists yt_dlp_ejs",
+    () => {
+      const binDir = stubYtDlp("yt-dlp-verbose-ejs-available.txt");
+      const result = runPreflight([], { PATH: binDir });
+      expect(result.status).toBe(0);
+      expect(result.stdout).toContain("yt-dlp: 2026.12.12");
+      expect(result.stdout).toContain("yt-dlp-ejs: available (yt_dlp_ejs-0.9.0)");
+    },
+  );
+
+  it.skipIf(process.platform === "win32")(
+    "reports yt-dlp-ejs missing with local-only remediation when absent from yt-dlp --verbose",
+    () => {
+      const binDir = stubYtDlp("yt-dlp-verbose-ejs-missing.txt");
+      const result = runPreflight([], { PATH: binDir });
+      expect(result.status).toBe(0);
+      expect(result.stdout).toContain("yt-dlp-ejs: MISSING");
+      expect(result.stdout).toContain("yt-dlp[default]");
+      expect(result.stdout).not.toContain("--remote-components");
+      expect(result.stdout).not.toContain("ejs:github");
+    },
+  );
 });

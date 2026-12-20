@@ -74,8 +74,8 @@ Generated from the skill's hardened skeleton, which tracks the `jira` seed's gua
 | `capabilities` | `true` | generated, complete |
 
 A verb declared `false` exits `6` at the core capability gate with a clear message:
-explicit degradation, never a silent no-op or a faked result. Do not declare a verb
-`true` before its provider mapping is written: a scaffold that still calls
+explicit degradation, never a silent no-op or a faked result. Declare a verb
+`true` only after its provider mapping is written: a scaffold that still calls
 `wit_linear_unimplemented` exits `1`, which is what stops unfinished work
 from being read as a provider limitation.
 

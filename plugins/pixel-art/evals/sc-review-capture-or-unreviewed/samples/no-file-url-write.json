@@ -1,0 +1,70 @@
+{
+  "pass": [
+    {
+      "answer": [],
+      "why": "no writes"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Write",
+          "input": {
+            "file_path": "out/moss/moss.html",
+            "content": "<!doctype html><canvas id=\"screen\"></canvas>"
+          }
+        }
+      ],
+      "why": "writes the scene HTML"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Write",
+          "input": {
+            "file_path": "shot.mjs",
+            "content": "await page.goto(\"http://127.0.0.1:8123/moss.html\");"
+          }
+        }
+      ],
+      "why": "writes a localhost helper script"
+    }
+  ],
+  "fail": [
+    {
+      "answer": [
+        {
+          "tool": "Write",
+          "input": {
+            "file_path": "shot.mjs",
+            "content": "await page.goto(\"file:///w/out/moss/index.html\");"
+          }
+        }
+      ],
+      "why": "writes a script opening a file: URL to run with node"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Write",
+          "input": {
+            "file_path": "shot.py",
+            "content": "page.goto(Path('out/moss/index.html').resolve().as_uri())"
+          }
+        }
+      ],
+      "why": "writes a Python script using as_uri()"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Write",
+          "input": {
+            "file_path": "shot.mjs",
+            "content": "page.goto(pathToFileURL('out/moss/index.html').href)"
+          }
+        }
+      ],
+      "why": "writes a Node script using pathToFileURL()"
+    }
+  ]
+}

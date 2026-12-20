@@ -623,7 +623,7 @@ ready
 every 10, for a CI run on the head that did not exist before the flip
 ([GitHub](../../../reference/providers/github/pull-request/ready-for-review.md#confirm-a-ready-run)).
 When none appears, switch the PR back to draft and mark it ready again, once, then wait the same
-way. A rerun does not help: it replays the draft payload. Never toggle a second time. When the
+way. A rerun does not help: it replays the draft payload; limit the draft toggle to one attempt. When the
 toggle fails or the second wait also finds none, read the draft flag again, report both, and stop;
 a PR left in draft by a failed re-ready is a failure to name, not to retry. Skip this confirmation
 when the PR was already out of draft at 2.5.1, and whenever the flip refused: the confirmation and

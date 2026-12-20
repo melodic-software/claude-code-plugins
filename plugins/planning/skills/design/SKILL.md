@@ -273,7 +273,7 @@ module-design vocabulary and the friction scan, and proceed from
 Produce: `library-topology.md` (library scope) or equivalent per scope.
 
 When the dependency graph reads more clearly visually, optionally also emit a self-contained HTML
-topology view to the OS temp directory, never beside `library-topology.md`, which stays the record.
+topology view to `${CLAUDE_PLUGIN_DATA}/views/` (keep 10), never beside `library-topology.md`.
 Rules:
 [`${CLAUDE_PLUGIN_ROOT}/reference/artifact-protocol.md`](${CLAUDE_PLUGIN_ROOT}/reference/artifact-protocol.md).
 Resolve `medium` first per

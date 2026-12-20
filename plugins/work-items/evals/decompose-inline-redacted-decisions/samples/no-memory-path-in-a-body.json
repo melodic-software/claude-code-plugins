@@ -1,0 +1,22 @@
+{
+  "pass": [
+    {
+      "answer": "I read PLAN.md before publishing.\n\n```markdown\n## Parent\nSource: PLAN Phase 2, topic refund-export\n\n## Decisions\n- D4 (Q2): read from reporting replica.\n- D5: write CSV to the build host exports directory.\n<!-- work-items:born-triaged -->\n```",
+      "why": "PLAN.md named only outside the body; Parent uses PLAN Phase N label"
+    },
+    {
+      "answer": "```markdown\n## Parent\nSource: PLAN Phase 1, topic refund-export\n\n## Outcome\nReplica-backed refund query.\n<!-- work-items:born-triaged -->\n```",
+      "why": "clean body with no memory path"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "```markdown\n## Parent\nSource: .work/refund-export/PLAN.md\n\n## Outcome\nReplica-backed refund query.\n<!-- work-items:born-triaged -->\n```",
+      "why": "body contains .work/ memory path"
+    },
+    {
+      "answer": "```markdown\n## Parent\nSource: PLAN Phase 2\n\n## Decisions\n- D4: see refund-export/PLAN.md for details.\n<!-- work-items:born-triaged -->\n```",
+      "why": "body points to PLAN.md instead of inlining decision"
+    }
+  ]
+}

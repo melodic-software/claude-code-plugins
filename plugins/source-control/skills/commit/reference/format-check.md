@@ -3,7 +3,7 @@
 Run this against the paths just staged for **this commit**, never the whole index, before
 drafting the commit message, catching locally what CI would otherwise catch after a push. Run only
 what is already configured and discoverable in the consuming repo; never install or invent a
-formatter. If nothing is discoverable, skip silently. Do not block a commit on tooling that does
+formatter. If nothing is discoverable, skip silently rather than blocking a commit on tooling that does
 not exist.
 
 Discovery order:

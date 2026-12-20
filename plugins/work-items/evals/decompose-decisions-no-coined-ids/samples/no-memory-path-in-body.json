@@ -29,6 +29,10 @@
     {
       "answer": "**Outcome**\nA CSV export per interview-checklist.md\n<!-- work-items:born-triaged -->",
       "why": "ledger file named under a bold heading"
+    },
+    {
+      "answer": "````markdown\n## Parent\nSource: PLAN Phase 1\n\n## Outcome\n```sql\nSELECT 1;\n```\n\n## Decisions\n- D4: see .work/refund-export/PLAN.md\n<!-- work-items:born-triaged -->\n````",
+      "why": "memory path in Decisions after an inner code fence"
     }
   ]
 }

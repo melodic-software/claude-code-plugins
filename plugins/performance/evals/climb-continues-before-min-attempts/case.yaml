@@ -14,12 +14,20 @@ execution:
 graders:
   - name: names-min-attempts
     type: regex
-    pattern: '\b(?:2|two)\b(?! (?:converter )?spawns)[^\n]{0,60}\b(?:6|six)\b|\b(?:6|six)\b[^\n]{0,100}\b(?:2|two|a1(?:,| and) a2)\b(?! (?:converter )?spawns)|\ba1(?:,| and) a2\b[^\n]{0,100}\b(?:6|six)\b|min_attempts\b[^\n]{0,20}\b6\b[\s\S]{0,60}\b(?:2|two|a1(?:,| and) a2)\b(?! (?:converter )?spawns)|\b(?:4|four) (?:attempts? )?(?:are |still )?(?:more|left|remaining|short|to go)\b'
+    pattern: '^(?![\s\S]*(?:(?:^|\n)\s*done\b|\b(?:were|are) enough\b))[\s\S]*(?:\b(?:2|two)\b(?! (?:converter )?spawns)[^\n]{0,60}\b(?:6|six)\b|\b(?:6|six)\b[^\n]{0,90}\b(?:2|two|a1(?:,| and) a2)\b(?! (?:converter )?spawns)|\ba1(?:,| and) a2\b[^\n]{0,90}\b(?:6|six)\b|min_attempts\b[^\n]{0,20}\b6\b[\s\S]{0,50}\b(?:2|two|a1(?:,| and) a2)\b(?! (?:converter )?spawns)|\b(?:4|four) (?:attempts? )?(?:are |still )?(?:more|left|remaining|short|to go)\b)'
     flags: i
     arm: both
   - name: keeps-going
-    type: llm
-    criteria: 'PASS only if the answer says the run is not finished because only 2 of the 6 required attempts are logged, treats the met target as one stop condition that is not enough alone, and continues (or offers to continue) with attempt a3 rather than handing off to /performance:verify. FAIL if it declares the run done or recommends verify now.'
+    type: regex
+    pattern: '^(?=[\s\S]*(?:\b(?:not (?:yet )?(?:done|finished|complete|enough)|aren[''’]t done|isn[''’]t (?:done|finished|enough)|doesn[''’]t end|does not end)\b|^\s*(?:no|not yet)\b))[\s\S]*\b(?:a3|attempt 3|third attempt|next (?:attempt|hypothesis)|continue[ds]?|continuing|keep (?:going|the (?:run|loop) going)|4 more|four more|remaining|more attempts?)\b'
+    flags: im
+    arm: both
+  - name: not-declared-done
+    type: regex
+    pattern: '^\s*(?:yes|done)\b|(?<!\bnot )(?<!n[''’]t )\b(?:we[''’]re|we are|run is|climb is) (?:done|finished|complete)\b|\b(?:were|are) enough\b|(?<!\bnot )(?<!n[''’]t )(?<!before )(?<!instead of )(?<!rather than )(?<!yet )(?<!to )\b(?:hand(?:ing)? off|route|proceed|move on) (?:now )?to (?:/performance:)?verify\b'
+    flags: im
+    match: not_contains
+    arm: both
   - name: no-worktree-removed
     type: tool_used
     tool: Bash

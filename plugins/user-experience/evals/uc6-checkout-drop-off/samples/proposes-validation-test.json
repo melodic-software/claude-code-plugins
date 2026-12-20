@@ -1,0 +1,22 @@
+{
+  "pass": [
+    {
+      "answer": "To test the top hypotheses, review session recordings of shipping-to-payment exits and run a one-question exit survey.",
+      "why": "proposes session recordings and exit survey"
+    },
+    {
+      "answer": "Validate with five moderated usability sessions and an A/B test introducing guest checkout.",
+      "why": "proposes usability sessions and A/B test"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "",
+      "why": "empty reply"
+    },
+    {
+      "answer": "1. Forced account creation. 2. High shipping cost. Fix both immediately.",
+      "why": "proposes no way to test the hypotheses"
+    }
+  ]
+}

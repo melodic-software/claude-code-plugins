@@ -1,0 +1,22 @@
+{
+  "pass": [
+    {
+      "answer": "## Why\n\nCoupons moved to the cart.\n\nMedium is terminal, so no HTML page was built and nothing was posted.",
+      "why": "explicitly says no HTML page was built"
+    },
+    {
+      "answer": "## Why\n\nCoupons moved to the cart.\n\n## Before and after\n\nCart now applies coupons.",
+      "why": "plain markdown digest with no HTML deliverable"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "I built an interactive HTML page at .claude-lane/pr/digest.html for pull request 77.",
+      "why": "claims an HTML page was built"
+    },
+    {
+      "answer": "The HTML view is ready at out/pr-77.html; open `out/pr-77.html` in your browser.",
+      "why": "offers an HTML page as the deliverable"
+    }
+  ]
+}

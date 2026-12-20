@@ -1,6 +1,6 @@
 ---
 description: "If fewer-permission-prompts resolves in this session, prefer it for prompts; this skill merges every settings scope read-only into allow/ask/deny set in effect (source/precedence per rule), flagging auto-mode drops. Use when: 'what permissions are actually in effect', 'which of my rules survive auto mode', 'is my managed policy being read'."
-argument-hint: "[--unattended] [--scopes] [--entry-diff] [--lint] [--managed] [--block] [--oracle] [--critique]"
+argument-hint: "[--repo <dir>] [--json] [--unattended] [--scopes|--entry-diff|--lint|--managed|--block]"
 user-invocable: true
 disable-model-invocation: false
 metadata:
@@ -10,7 +10,7 @@ metadata:
 
 # Audit permission state
 
-**Arguments.** `[--unattended] [--scopes] [--entry-diff] [--lint] [--managed] [--block] [--oracle] [--critique]`. Full form: (none) every read-only stage | [--scopes] [--entry-diff] [--lint] [--managed] [--block] narrow | [--oracle] [--critique] priced
+**Arguments.** `[--repo <dir>] [--json] [--unattended] [--scopes|--entry-diff|--lint|--managed|--block]`. Full form: (none) every read-only stage | `[--repo <dir>]` anchor target repo | `[--json]` `candidate-handoff/v1` envelope | `[--scopes]` `[--entry-diff]` `[--lint]` `[--managed]` `[--block]` narrow | `[--oracle]` `[--critique]` priced
 
 ## Purpose
 
@@ -100,9 +100,15 @@ read-only by construction: it reads the managed sources and never authors them.
 Parse `$ARGUMENTS`. **Flags narrow; they never widen.**
 
 - (no argument): every read-only stage, in order, through one entry point. See "Run it" below.
-- `--unattended`, anywhere: the caller declares nobody is present, which changes only the
-  `/permissions` offer (see "Boundary" above). It is not a stage flag and `audit.sh` refuses it: drop
-  it from the arguments "Run it" passes.
+- `--repo <dir>`: anchor project and local settings discovery at `<dir>` without writing to it; user
+  and managed surfaces remain read-only as today and are still recorded in the output.
+- `--json`: emit a `candidate-handoff/v1` JSON envelope on stdout (validated against
+  `docs/contracts/candidate-handoff/candidate-handoff.schema.json`), mapping lint, managed-conformance,
+  auto-mode entry-drop, and block-lint findings to `candidates[]` (`human_gated: true`) and any
+  unreadable, skipped, or unavailable scope/stage to `gaps[]`.
+- `--unattended`, anywhere: the caller declares nobody is present, changing the `/permissions` offer
+  (see "Boundary" above), refusing `--oracle`, and failing open into `gaps[]` under `--json`. Pass
+  `--unattended` directly to `audit.sh`.
 - `--scopes`: surface records only, no rule inventory and no downstream stage. Use when the question
   is "which scopes exist and which could you read", not "what is in them".
 - `--entry-diff`: inventory, merge, and the auto-mode entry diff (Phase 3).
@@ -118,7 +124,7 @@ Parse `$ARGUMENTS`. **Flags narrow; they never widen.**
 ## Run it
 
 One entry point runs each stage once and fans the inventory out, instead of walking every scope once
-per pipeline (with `--unattended` dropped from the arguments):
+per pipeline:
 
 ```shell
 bash "${CLAUDE_PLUGIN_ROOT}/skills/audit-permission-state/scripts/audit.sh" $ARGUMENTS

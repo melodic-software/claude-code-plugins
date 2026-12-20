@@ -14,7 +14,7 @@ on every cycle, not only the first
 at lane start):
 
 - **Run config** (`stop_mode`, `ordering`, `shard`, `scope`): the invocation tokens below, else
-  the defaults `stop_mode=standing`, `ordering=oldest-first`, `shard=null`, `scope=null`. Never
+  the defaults `stop_mode=standing`, `ordering=oldest-first`, `shard=null`, `scope=null`, rather than
   the durable state block: the lane records these keys there for the operator and never reads
   them back, because that comment is editable by the lane itself and by anyone with comment
   access. When the block recorded a different value, report the key and both values and run the
