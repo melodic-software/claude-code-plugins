@@ -22,7 +22,7 @@ import { fileURLToPath } from "node:url";
 
 export const KINDS = ["cli", "runtime", "system-lib", "python-pkg", "node-pkg", "env", "mcp"];
 export const NEEDS = ["required", "optional"];
-export const PLATFORMS = ["linux", "darwin", "win32"];
+const PLATFORMS = ["linux", "darwin", "win32"];
 const ENTRY_KEYS = ["id", "kind", "need", "for", "detect", "degrade", "install", "check", "platforms", "when"];
 const OPTIONAL_KEYS = ["check", "platforms", "when"];
 const DETECT_KEYS = {
@@ -511,7 +511,6 @@ function uniqueDataDir(configDir, plugin) {
 function readOptionFromFile(file, meta, key) {
   let settings;
   try {
-    if (!statSync(file).isFile()) return undefined;
     settings = JSON.parse(readFileSync(file, "utf8"));
   } catch {
     return undefined;
