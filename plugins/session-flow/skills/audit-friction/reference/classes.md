@@ -43,7 +43,7 @@ A key is `kind[/cause][/hook][/reason][/reply]`:
   present, `friction.py cause` classifies the prompt by who asked (falling back to rule and shape
   heuristics for older records without `reasonCode`):
   - `hook-ask` (`hook*`, carrying the asking hook name in `hook` and the `cause` group key): route
-    to a hook change that lowers cost (message or canonical alternative) or keep — never an allow
+    to a hook change that lowers cost (message or canonical alternative) or keep, never an allow
     rule.
   - `safety-check` (`safetyCheck`): route to command shape or keep.
   - `outside-working-dirs` (`workingDir`): route to `additionalDirectories` or command shape.

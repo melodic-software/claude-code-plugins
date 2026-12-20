@@ -50,11 +50,11 @@ SKILL_DIR = Path(__file__).resolve().parents[1]
 COLLECTOR = SKILL_DIR.parents[1] / "scripts"
 sys.path.insert(0, str(COLLECTOR))
 
-import census  # noqa: E402  (the plugin's session store helpers)
-import collect  # noqa: E402  (the store writer)
-import publish  # noqa: E402  (beside collect.py)
-import transcript_run  # noqa: E402  (beside collect.py)
-import transcript_sources  # noqa: E402  (beside collect.py)
+import census  # type: ignore[import-not-found]  # noqa: E402
+import collect  # type: ignore[import-not-found]  # noqa: E402
+import publish  # type: ignore[import-not-found]  # noqa: E402
+import transcript_run  # type: ignore[import-not-found]  # noqa: E402
+import transcript_sources  # type: ignore[import-not-found]  # noqa: E402
 
 MINE_SCHEMA = "audit-friction.mine/v1"
 CAUSE_SCHEMA = "audit-friction.cause/v1"
@@ -288,7 +288,7 @@ def aggregate(records: list[dict]) -> dict:
             else:
                 dropped += 1
     hours = active_s / 3600
-    rows = [
+    rows: list[dict[str, Any]] = [
         {
             "key": key,
             "side": side,
@@ -457,7 +457,7 @@ def cmd_mine(args: argparse.Namespace, md_out: Callable[[str], str]) -> int:
     )
     chosen = [r for r in records if selected(r, window_filter)]
     unmined = sum(1 for r in chosen if not isinstance(r.get("friction"), dict))
-    data = {
+    data: dict[str, Any] = {
         "window": {
             "since": since.strftime("%Y-%m-%d"),
             "until": (until - timedelta(seconds=1)).strftime("%Y-%m-%d"),
@@ -570,7 +570,7 @@ def cause_hint(
     kinds = {m["kind"] for m in matched}
     if event["kind"] == "prompt-approved":
         code = reason_code if reason_code is not None else event.get("reason_code")
-        flags = set(event.get("flags") or ())
+        flags: set[str] = {str(flag) for flag in (event.get("flags") or ())}
         return _prompt_cause_hint(flags, kinds, code)
     cause = event.get("cause")
     if cause in ("classifier", "hook", "observer"):
@@ -647,7 +647,7 @@ def cmd_cause(args: argparse.Namespace, md_out: Callable[[str], str]) -> int:
                 "rule": rule["rule"],
                 "scopes": rule["scopes"],
             }
-    rows = sorted(
+    rows: list[dict[str, Any]] = sorted(
         (
             {
                 **g,
@@ -658,7 +658,7 @@ def cmd_cause(args: argparse.Namespace, md_out: Callable[[str], str]) -> int:
             }
             for g in groups.values()
         ),
-        key=lambda r: (-r["count"], str(r["kind"]), str(r["shape"])),
+        key=lambda r: (-int(r["count"]), str(r["kind"]), str(r["shape"])),
     )
     out = {"rules_read": len(rules), "merge_input": bool(args.merge), "groups": rows}
     if args.out:
@@ -725,7 +725,7 @@ def cmd_estimate(args: argparse.Namespace, md_out: Callable[[str], str]) -> int:
     all_recs = [
         c for c in claims if isinstance(c, dict) and c.get("type") == "recommendation"
     ]
-    data = {
+    data: dict[str, Any] = {
         "claims": len(claims),
         "consequential": len(consequential),
         "modes": {
@@ -776,7 +776,7 @@ def cmd_diff(args: argparse.Namespace, md_out: Callable[[str], str]) -> int:
         return {(r["side"], r["key"]): r for r in data["rows"]}
 
     before, after = rates(baseline), rates(current)
-    rows = []
+    rows: list[dict[str, Any]] = []
     for side, key in sorted(set(before) | set(after)):
         b, a = before.get((side, key)), after.get((side, key))
         b_rate = b["per_session"] if b else 0.0
@@ -803,9 +803,9 @@ def cmd_diff(args: argparse.Namespace, md_out: Callable[[str], str]) -> int:
                 "verdict": verdict,
             }
         )
-    rows.sort(key=lambda r: (-abs(r["delta"]), r["key"]))
+    rows.sort(key=lambda r: (-abs(float(r["delta"])), str(r["key"])))
     worse = [r for r in rows if r["verdict"] in ("new", "more")]
-    data = {
+    data: dict[str, Any] = {
         "baseline": baseline_path,
         "baseline_window": baseline["window"],
         "current_window": current["window"],
