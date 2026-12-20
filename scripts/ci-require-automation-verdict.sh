@@ -253,11 +253,11 @@ fi
 inspect_dispatch_artifacts() {
   local run_id="$1" run_attempt="$2" artifacts
   [[ "$run_id" =~ ^[1-9][0-9]*$ && "$run_attempt" =~ ^[1-9][0-9]*$ ]] || {
-    printf 'unreadable\tmissing\tmissing\n'
+    printf 'unreadable\tmissing\tmissing\tincomplete\n'
     return 0
   }
   artifacts=$(gh_read "repos/$GITHUB_REPOSITORY/actions/runs/$run_id/artifacts?per_page=100" --paginate) || {
-    printf 'unreadable\tmissing\tmissing\n'
+    printf 'unreadable\tmissing\tmissing\tincomplete\n'
     return 0
   }
   jq -rs \
@@ -267,12 +267,14 @@ inspect_dispatch_artifacts() {
     --arg ctx_suffix "-$run_attempt" \
     --argjson run_id "$run_id" '
     if length == 0 or any(.[]; type != "object" or (.artifacts | type) != "array") then
-      "unreadable\tmissing\tmissing"
+      "unreadable\tmissing\tmissing\tincomplete"
     else
       [.[] | .artifacts[] | select((.workflow_run.id // 0) == $run_id)] as $arts
       | ($arts | map(.name // "")) as $names
       | (if any($names[]; startswith("automation-otel-review-") and endswith($otel_suffix) and . != $otel_name) then "other"
          elif any($names[]; . == $otel_name) then "this"
+         elif any($names[]; startswith("automation-pr-context-") and endswith($ctx_suffix) and . != $ctx_name) then "other"
+         elif any($names[]; . == $ctx_name) then "this"
          else "missing" end) as $review_pr
       | (if any($arts[]; (.name // "") == $otel_name and .expired == false) then "fresh"
          elif any($arts[]; (.name // "") == $otel_name) then "expired"
@@ -281,9 +283,11 @@ inspect_dispatch_artifacts() {
          elif any($arts[]; (.name // "") == $ctx_name and .expired == false) then "fresh"
          elif any($arts[]; (.name // "") == $ctx_name) then "expired"
          else "missing" end) as $ctx_state
-      | "\($review_pr)\t\($otel_state)\t\($ctx_state)"
+      | (if any($names[]; startswith("automation-otel-code-review-")) and any($names[]; startswith("automation-otel-security-review-")) then "both"
+         else "incomplete" end) as $lanes_state
+      | "\($review_pr)\t\($otel_state)\t\($ctx_state)\t\($lanes_state)"
     end
-  ' <<<"$artifacts" 2>/dev/null || printf 'unreadable\tmissing\tmissing\n'
+  ' <<<"$artifacts" 2>/dev/null || printf 'unreadable\tmissing\tmissing\tincomplete\n'
 }
 verify_dispatch_artifacts() {
   local run_id="$1" run_attempt="$2" tmp_dir ctx_status otel_ok rc
@@ -354,6 +358,19 @@ verify_dispatch_artifacts() {
       and ((.resourceSpans[0].scopeSpans[0].spans[0].status.code // 0) == 1)))
     | tostring
   ' "$tmp_dir/otel/telemetry.jsonl" 2>/dev/null || echo false)
+  if [[ "$otel_ok" == true && -s "$tmp_dir/otel/rollup.jsonl" ]]; then
+    otel_ok=$(jq -rs --argjson exempt "$ai_review_exempt" '
+      any(.[];
+        type == "object"
+        and ((.runsTotal // 0) | type) == "number"
+        and ($exempt or (.runsTotal >= 2))
+        and (.passCount // -1) == (.runsTotal // 0)
+        and (.failCount // -1) == 0
+        and (.skipCount // -1) == 0
+        and (.holdCount // -1) == 0)
+      | tostring
+    ' "$tmp_dir/otel/rollup.jsonl" 2>/dev/null || echo false)
+  fi
   rm -rf "$tmp_dir"
   if [[ "$otel_ok" == true ]]; then
     echo valid
@@ -403,7 +420,11 @@ check_dispatch_verdict_comment() {
                           $exempt
                           or ($meta.code // "") == "pass"
                           or (($meta.code // "") == "skip" and (($meta.code_provenance // "") == "automation-off-deterministic" or ($meta.code_provenance // "") == "degraded-deterministic"))
-                        ) and (($meta.security // "") == "pass" or ($meta.security // "") == "skip")) | not then "not_pass"
+                        ) and (
+                          $exempt
+                          or ($meta.security // "") == "pass"
+                          or (($meta.security // "") == "skip" and (($meta.security_provenance // "") == "automation-off-deterministic" or ($meta.security_provenance // "") == "degraded-deterministic"))
+                        )) | not then "not_pass"
                         elif (($started_at | iso) and ($completed_at | iso) and ((.updated_at // "") | iso)) | not then "tampered"
                         else
                           ($started_at | fromdateiso8601) as $start
@@ -422,26 +443,20 @@ check_dispatch_verdict_comment() {
   ' <<<"$comments" 2>/dev/null || echo unreadable
 }
 try_workflow_dispatch_verdict() {
-  local min_id="${1:-0}" trusted_file trusted_humans="null" d_runs d_candidates d_run
-  local d_id d_attempt d_status d_conclusion d_suite_id d_url d_review_pr d_otel_state d_ctx_state d_actor_ok
+  local min_id="${1:-0}" trusted_file trusted_humans="" d_runs d_candidates d_run
+  local d_id d_attempt d_status d_conclusion d_suite_id d_url d_review_pr d_otel_state d_ctx_state d_lanes_state d_actor_ok
   local d_vt_status d_vt_conclusion d_v_status d_v_conclusion d_v_started d_v_completed
   local artifact_status comment_status dispatch_refusal=""
   [[ "$min_id" =~ ^[0-9]+$ ]] || min_id=0
   trusted_file="${STANDARDS_DIR:-}/components/trusted-actors/trusted-actors.json"
-  if [[ -n "${STANDARDS_DIR:-}" && -e "$trusted_file" ]]; then
-    trusted_humans=$(jq -ec '[.actors[] | select(.kind == "human" and (.id | type) == "number") | .id]' "$trusted_file") || {
-      echo "::error::$head_sha: could not read trusted-actors.json to verify workflow_dispatch actor; re-run this run."
-      exit 1
-    }
-  fi
-  d_runs=$(gh_read "$dispatch_runs_query") || {
+  d_runs=$(gh_read "$dispatch_runs_query" --paginate) || {
     echo "::error::$head_sha: could not read On Pull Request Review workflow_dispatch runs for $head_sha; re-run this run."
     exit 1
   }
-  d_candidates=$(jq -c --arg repo "$GITHUB_REPOSITORY" --argjson min_id "$min_id" '
-    if type != "object" or (.workflow_runs | type) != "array" then error("invalid workflow_runs")
+  d_candidates=$(jq -sc --arg repo "$GITHUB_REPOSITORY" --argjson min_id "$min_id" '
+    if length == 0 or any(.[]; type != "object" or (.workflow_runs | type) != "array") then error("invalid workflow_runs")
     else
-      [.workflow_runs[] | select(
+      [.[] | .workflow_runs[] | select(
         .path == ".github/workflows/on-pull-request-review.yml"
         and .event == "workflow_dispatch"
         and .head_branch == "main"
@@ -464,7 +479,7 @@ try_workflow_dispatch_verdict() {
     d_conclusion=$(jq -r '.conclusion // ""' <<<"$d_run")
     d_suite_id=$(jq -r '.check_suite_id // ""' <<<"$d_run")
     d_url=$(jq -r '.html_url // ""' <<<"$d_run")
-    IFS=$'\t' read -r d_review_pr d_otel_state d_ctx_state < <(inspect_dispatch_artifacts "$d_id" "$d_attempt")
+    IFS=$'\t' read -r d_review_pr d_otel_state d_ctx_state d_lanes_state < <(inspect_dispatch_artifacts "$d_id" "$d_attempt")
     if [[ "$d_review_pr" == other || "$d_review_pr" == missing ]]; then
       continue
     elif [[ "$d_review_pr" != this ]]; then
@@ -475,20 +490,33 @@ try_workflow_dispatch_verdict() {
       dispatch_refusal="workflow_dispatch run ($d_url) holds the context record of another pull request"
       break
     fi
-    if [[ "$d_status" != completed || "$d_conclusion" != success ]]; then
-      dispatch_refusal="workflow_dispatch run ($d_url) completed with conclusion '${d_conclusion:-$d_status}'"
+    if [[ "$d_status" != completed ]]; then
+      dispatch_refusal="workflow_dispatch run ($d_url) is ${d_status:-not completed}"
+      break
+    fi
+    if [[ "$d_conclusion" != success ]]; then
+      dispatch_refusal="workflow_dispatch run ($d_url) completed with conclusion '${d_conclusion:-unknown}'"
       break
     fi
     if [[ ! $d_suite_id =~ ^[0-9]+$ ]]; then
       dispatch_refusal="workflow_dispatch run ($d_url) has no valid check_suite_id"
       break
     fi
+    if [[ -z "${STANDARDS_DIR:-}" || ! -s "$trusted_file" ]]; then
+      dispatch_refusal="trusted-actors.json is unavailable to verify workflow_dispatch actor"
+      break
+    fi
+    trusted_humans=$(jq -ec '[.actors[] | select(.kind == "human" and (.id | type) == "number") | .id] | select(length > 0)' "$trusted_file" 2>/dev/null) || {
+      echo "::error::$head_sha: could not read trusted-actors.json to verify workflow_dispatch actor; re-run this run."
+      exit 1
+    }
     d_actor_ok=$(jq -r --argjson humans "$trusted_humans" '
       (.actor.type // "") == "User"
       and ((.actor.id | type) == "number") and .actor.id > 0
       and (.triggering_actor.type // "") == "User"
       and ((.triggering_actor.id | type) == "number") and .triggering_actor.id > 0
-      and ($humans == null or ((.actor.id as $a | any($humans[]; . == $a)) and (.triggering_actor.id as $t | any($humans[]; . == $t))))
+      and (.actor.id as $a | any($humans[]; . == $a))
+      and (.triggering_actor.id as $t | any($humans[]; . == $t))
     ' <<<"$d_run" 2>/dev/null || echo false)
     if [[ "$d_actor_ok" != true ]]; then
       dispatch_refusal="workflow_dispatch run ($d_url) was triggered by an untrusted actor"
@@ -509,6 +537,10 @@ try_workflow_dispatch_verdict() {
       break
     fi
     if [[ "$d_ctx_state" == fresh && "$d_otel_state" == fresh ]]; then
+      if [[ "$ai_review_exempt" != true && "$d_lanes_state" != both ]]; then
+        dispatch_refusal="workflow_dispatch run ($d_url) did not run both code-review and security-review stages"
+        break
+      fi
       artifact_status=$(verify_dispatch_artifacts "$d_id" "$d_attempt")
       case "$artifact_status" in
         valid)
