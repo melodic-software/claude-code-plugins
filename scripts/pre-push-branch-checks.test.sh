@@ -513,8 +513,8 @@ EOF
 commit "$f" ruff-strict-violation
 run_hook
 expect "a new Python file with a strict Ruff violation stops the push" 1 \
-  "ABOVE  ruff-violations: scripts/strict_ruff_violation.py" \
-  "S607" \
+  "ABOVE  ruff-violations: scripts/strict_ruff_violation.py violations=1 > ceiling 0" \
+  "scripts/strict_ruff_violation.py:5 S607:" \
   "lint-ratchet-ruff failed; fix:"
 
 topic
@@ -542,8 +542,8 @@ EOF
 commit "$f" biome-strict-violation
 run_hook
 expect "a new JS file with a strict Biome violation stops the push" 1 \
-  "ABOVE  biome-violations: scripts/strict_biome_violation.mjs" \
-  "style/useConst" \
+  "ABOVE  biome-violations: scripts/strict_biome_violation.mjs violations=1 > ceiling 0" \
+  "scripts/strict_biome_violation.mjs:1 style/useConst:" \
   "lint-ratchet-biome failed; fix:"
 
 topic
