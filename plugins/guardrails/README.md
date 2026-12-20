@@ -382,6 +382,17 @@ out of scope until such a signal exists.
   `block-root-delete-target` has no `git clean` arm and never judges a clean's
   target, so one guard decides the command and a clean is never allowed just
   because its target sits inside the session's tree.
+- **`block-root-delete-target` stays active alongside Claude Code's native `rm`
+  checks.** Claude Code's built-in recursive-delete guard
+  ([changelog 2.1.347](https://code.claude.com/docs/en/changelog#2-1-347),
+  [permission-modes](https://code.claude.com/docs/en/permission-modes)) overlaps
+  root and home `rm` targets without replacing this hook one-for-one. This guard
+  remains a hard deny (exit 2) across every permission mode (including auto and
+  bypass modes), enforces outside-allowed-roots targets and protected trees
+  (`.git`, repository and worktree roots, `~/.claude`, `.work/reaped`, custom
+  protected trees), covers non-`rm` deleters (`find`, `rsync`, `robocopy`, `mv`,
+  `truncate`, `shred`, `dd`, PowerShell, interpreter deleters, and decoder
+  sinks), and protects CLIs older than the native check.
 - **A NUL byte in the payload blocks, whatever the command says.**
   `block-no-verify` and `block-dangerous-git` refuse any payload whose read
   fields carry a NUL, before they look at the command at all, including one
