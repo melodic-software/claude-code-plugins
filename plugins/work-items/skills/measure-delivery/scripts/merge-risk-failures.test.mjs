@@ -275,7 +275,7 @@ test("pipelineConfigPath resolves a custom convention home from AGENTS.md and de
 test("readMergeAgentIdentity stays linear on repeated whitespace lines without a match", () => {
   assert.equal(readMergeAgentIdentity("merge:\n  \n  agent-identity: example-bot[bot]\n"), "example-bot");
   const start = performance.now();
-  assert.equal(readMergeAgentIdentity(`merge:\n${"\t\t\n".repeat(25)}x`), null);
+  assert.equal(readMergeAgentIdentity(`merge:\n${"\t\t\n".repeat(200)}x`), null);
   const elapsed = performance.now() - start;
-  assert.ok(elapsed < 5, `expected < 5ms, took ${elapsed.toFixed(2)}ms`);
+  assert.ok(elapsed < 250, `expected < 250ms, took ${elapsed.toFixed(2)}ms`);
 });

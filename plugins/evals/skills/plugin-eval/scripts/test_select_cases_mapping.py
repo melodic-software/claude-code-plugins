@@ -812,9 +812,9 @@ class NormPathTest(unittest.TestCase):
 
         self.assertIsNotNone(suite_refs.SCRIPT_RUN_RE.match('"$(pwd)/run.sh" --flag'))
         t0 = time.perf_counter()
-        self.assertIsNone(suite_refs.SCRIPT_RUN_RE.match('"' + "$()" * 25 + "x"))
+        self.assertIsNone(suite_refs.SCRIPT_RUN_RE.match('"' + "$()" * 200 + "x"))
         elapsed_ms = (time.perf_counter() - t0) * 1000
-        self.assertLess(elapsed_ms, 5.0)
+        self.assertLess(elapsed_ms, 250.0)
 
 
 if __name__ == "__main__":

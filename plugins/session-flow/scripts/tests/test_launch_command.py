@@ -385,12 +385,12 @@ def test_emit_reads_a_saved_two_step_profile_handoff(tmp_path):
 def test_ps_invoke_handles_many_remove_item_prefixes_linearly():
     import time
 
-    engine = _save_point_module()
+    ps_invoke = _save_point_module()._launch._ps_invoke
     assert (
-        engine._ps_invoke("Remove-Item Env:A; Remove-Item Env:B; 'claude'")
+        ps_invoke("Remove-Item Env:A; Remove-Item Env:B; 'claude'")
         == "Remove-Item Env:A; Remove-Item Env:B; & 'claude'"
     )
-    payload = "Remove-Item  a;" * 25 + "x"
+    payload = "Remove-Item  a;" * 200 + "x"
     t0 = time.perf_counter()
-    assert engine._ps_invoke(payload) == payload
-    assert (time.perf_counter() - t0) * 1000 < 5.0
+    assert ps_invoke(payload) == payload
+    assert (time.perf_counter() - t0) * 1000 < 250.0

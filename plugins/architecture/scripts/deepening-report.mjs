@@ -1,6 +1,6 @@
 import { readFileSync } from "node:fs";
 import { applyBranding } from "../lib/html-branding.mjs";
-import { escapeHtml, styleRefused } from "../lib/html-escape.mjs";
+import { escapeHtml, stripValidatedMarkup, styleRefused } from "../lib/html-escape.mjs";
 
 const TAILWIND = "https://cdn.jsdelivr.net/npm/@tailwindcss/browser@4.3.5/dist/index.global.js";
 const MERMAID = "https://cdn.jsdelivr.net/npm/mermaid@12.4.1/dist/mermaid.min.js";
@@ -658,14 +658,7 @@ export function validateDeepeningPage(html) {
       if (!SVG_TAGS.has(tag) && name === "aria-labelledby" && !TOKEN.test(value)) failures.push(`opaque:${name}`);
     }
   }
-  let textLeft = rest;
-  let prev;
-  let passes = 0;
-  do {
-    prev = textLeft;
-    textLeft = textLeft.replace(/<!doctype html>/gi, "").replace(/<\/?[A-Za-z][A-Za-z0-9]*\b[^>]*>/g, "");
-    passes += 1;
-  } while (textLeft !== prev);
-  if (passes > 2 || textLeft.includes("<") || !ESCAPED_TEXT.test(textLeft)) failures.push("unescaped");
+  const textLeft = stripValidatedMarkup(rest);
+  if (textLeft.includes("<") || !ESCAPED_TEXT.test(textLeft)) failures.push("unescaped");
   return { ok: failures.length === 0, failures: [...new Set(failures)] };
 }

@@ -146,21 +146,21 @@ spec = importlib.util.spec_from_file_location("comment_lexer", sys.argv[1])
 mod = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(mod)
 for name, rx, payload in [
-    ("python-dquote", mod._PYTHON_RE, '"""' + r'\a' * 25),
-    ("python-squote", mod._PYTHON_RE, "'''" + r'\a' * 25),
-    ("toml-dquote", mod._TOML_RE, '"""' + r'\a' * 25),
-    ("toml-squote", mod._TOML_RE, "'''" + "a'" * 25),
+    ("python-dquote", mod._PYTHON_RE, '"""' + r'\a' * 200),
+    ("python-squote", mod._PYTHON_RE, "'''" + r'\a' * 200),
+    ("toml-dquote", mod._TOML_RE, '"""' + r'\a' * 200),
+    ("toml-squote", mod._TOML_RE, "'''" + "a'" * 200),
 ]:
     t0 = time.perf_counter()
     rx.search(payload)
     ms = (time.perf_counter() - t0) * 1000
-    assert ms < 5.0, f"{name} took {ms:.2f}ms"
+    assert ms < 250.0, f"{name} took {ms:.2f}ms"
 assert mod._PYTHON_RE.search('x = """a \\" # not a comment"""\n# real') is not None
 PY
 then
   pass "Python and TOML triple-quoted regexes avoid catastrophic backtracking"
 else
-  fail "Python and TOML triple-quoted regexes avoid catastrophic backtracking" "under 5ms" "exceeded 5ms or failed"
+  fail "Python and TOML triple-quoted regexes avoid catastrophic backtracking" "under 250ms" "exceeded 250ms or failed"
 fi
 
 if [[ "$FAILED" -eq 0 ]]; then

@@ -433,9 +433,10 @@ function run(file, args, env = process.env) {
   const resolved = path.resolve(file);
   const viaCmd = process.platform === "win32" && /\.(bat|cmd)$/i.test(resolved);
   if (viaCmd && [resolved, ...args].some((a) => CMD_METACHAR_RE.test(String(a)))) {
-    return { ok: false, out: "", stdout: "" };
+    return { ok: false, out: "refused: cmd.exe metacharacter in path or arguments", stdout: "" };
   }
-  const [command, argv] = viaCmd ? ["cmd.exe", ["/d", "/c", "call", resolved, ...args]] : [resolved, args];
+  const cmdExe = path.join(process.env.SystemRoot ?? "C:\\Windows", "System32", "cmd.exe");
+  const [command, argv] = viaCmd ? [cmdExe, ["/d", "/c", "call", resolved, ...args]] : [resolved, args];
   const r = spawnSync(command, argv, {
     windowsVerbatimArguments: false,
     cwd: HERE,
