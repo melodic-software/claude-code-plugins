@@ -9,17 +9,17 @@ import pathlib
 import subprocess
 import sys
 import unittest
-from typing import Any
+from typing import Any, ClassVar
 from unittest import mock
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent.parent))
 
 import babysit_gh_pr_view as gh_pr_view
-from repo_config_fake import RepoConfigFake
 import babysit_merge as merge
 import babysit_postmerge as postmerge
 import refresh_pr_branch as refresh
+from repo_config_fake import RepoConfigFake
 
 REAL_ROLE_LABEL = postmerge._role_label
 
@@ -46,7 +46,7 @@ class _Patchers:
         for patcher in self.patchers:
             patcher.stop()
 
-    def __enter__(self) -> "_Patchers":
+    def __enter__(self) -> _Patchers:
         self.start()
         return self
 
@@ -68,6 +68,7 @@ def role_label_stub(label: str = "needs-human", holds: tuple[str, ...] = ()) -> 
         role: str = "human-gated",
         default: str = "needs-human",
     ) -> str:
+        _ = (owner, name, strict)
         return label if role == "human-gated" else default
 
     return _Patchers(
@@ -216,7 +217,7 @@ class TierEvaluateHarness(unittest.TestCase):
                 return RULES
             raise AssertionError(f"unexpected gh_json call: {args}")
 
-        def issue_comments_side_effect(repo: str, n: int) -> list[dict[str, Any]]:
+        def issue_comments_side_effect(_repo: str, n: int) -> list[dict[str, Any]]:
             if n == LINKED_ISSUE:
                 if linked_issue_error:
                     raise RuntimeError("simulated comment-fetch failure")
@@ -906,7 +907,7 @@ class SelfAuthoredUnprotectedBaseTests(unittest.TestCase):
     """
 
     SELF = "solo-owner"
-    UNPROTECTED: list[dict[str, Any]] = []
+    UNPROTECTED: ClassVar[list[dict[str, Any]]] = []
 
     def _evaluate(
         self,
@@ -1012,7 +1013,10 @@ class RequiredSignaturesEnforcement(unittest.TestCase):
     recurring product), which no operator can guess from "unsigned".
     """
 
-    SIGNED_RULES = RULES + [{"type": "required_signatures"}]
+    SIGNED_RULES: ClassVar[list[dict[str, Any]]] = [
+        *RULES,
+        {"type": "required_signatures"},
+    ]
 
     @staticmethod
     def _commit(sha: str, verified: bool, reason: str) -> dict[str, Any]:
@@ -1040,6 +1044,7 @@ class RequiredSignaturesEnforcement(unittest.TestCase):
         def commits_side_effect(
             repo: str, number: int, head: str | None = None
         ) -> list[dict[str, Any]]:
+            _ = (repo, number, head)
             if commits_error:
                 raise RuntimeError("simulated commit-verification fetch failure")
             return commits or []
@@ -1176,9 +1181,9 @@ class NoAbbreviatedFlags(unittest.TestCase):
             ),
             contextlib.redirect_stdout(io.StringIO()),
             mock.patch("sys.stderr", new=io.StringIO()),
+            self.assertRaises(SystemExit) as ctx,
         ):
-            with self.assertRaises(SystemExit) as ctx:
-                merge.main()
+            merge.main()
         self.assertEqual(ctx.exception.code, 2)
 
 
@@ -1322,7 +1327,7 @@ class AutoMergeArming(unittest.TestCase):
             )
         )
 
-    CI_RULES = [
+    CI_RULES: ClassVar[list[dict[str, Any]]] = [
         {
             "type": "required_status_checks",
             "parameters": {"required_status_checks": [{"context": "ci-status"}]},
@@ -2082,6 +2087,7 @@ class RefreshAsksDependabotToRebase(unittest.TestCase):
             return {}
 
         def paginated(endpoint: str, label: str, **kwargs: Any) -> Any:
+            _ = (label, kwargs)
             if endpoint == f"repos/{self.REPO}/pulls/{PR_NUMBER}/commits?per_page=100":
                 return list(commits)
             self.assertEqual(endpoint, f"{self.COMMENTS}?per_page=100")
@@ -2114,7 +2120,7 @@ class RefreshAsksDependabotToRebase(unittest.TestCase):
             mock.patch.object(
                 refresh,
                 "require_worker_lease",
-                side_effect=lambda *a, **k: self.leases.append(a),
+                side_effect=lambda *a, **_k: self.leases.append(a),
             ),
             mock.patch.object(refresh, "write_state", self.write_state),
             mock.patch.object(refresh, "run_gh", self.disarm),
@@ -2244,7 +2250,7 @@ class RefreshFollowsTheBranchUpdateDecision(unittest.TestCase):
     COMMENTS = RefreshAsksDependabotToRebase.COMMENTS
     BODY = RefreshAsksDependabotToRebase.BODY
     _run = RefreshAsksDependabotToRebase._run
-    FEATURE: dict[str, Any] = {"head_ref": "feature/x", "author": "octocat"}
+    FEATURE: ClassVar[dict[str, Any]] = {"head_ref": "feature/x", "author": "octocat"}
 
     def assert_held(self, result: dict[str, object], reason: str) -> None:
         self.assertEqual(self.writes, [], "a hold makes no update call")
@@ -2476,6 +2482,7 @@ class RefreshRefusesStandardsSyncPrs(unittest.TestCase):
 
     def test_a_remapped_label_is_the_one_refused(self) -> None:
         def read(owner: str, name: str, **kwargs: Any) -> str:
+            _ = (owner, name)
             if kwargs.get("role") == "standards-sync":
                 return "sync-managed"
             return "needs-human"
@@ -2765,7 +2772,7 @@ class MainReviewInputTests(unittest.TestCase):
     def reviews(self, changed: list[str]) -> tuple[Any, Any, list[Any]]:
         calls: list[Any] = []
 
-        def collect(repo, names, workflow, branch, env):
+        def collect(repo, names, workflow, branch, _env):
             calls.append((repo, names, workflow, branch))
             return [{"lane": "claude-review"}]
 
@@ -2780,7 +2787,7 @@ class MainReviewInputTests(unittest.TestCase):
             mock.patch.object(
                 merge,
                 "collect_main_review_counts",
-                side_effect=lambda repo, shas, names, env: (
+                side_effect=lambda _repo, shas, names, _env: (
                     calls.append(("critical-counts", dict(shas), names))
                     or {
                         HEAD: {
@@ -2796,7 +2803,7 @@ class MainReviewInputTests(unittest.TestCase):
             mock.patch.object(
                 merge,
                 "collect_main_review_pending",
-                side_effect=lambda repo, head, review, require, env: (
+                side_effect=lambda repo, head, review, require, _env: (
                     calls.append(("pending", repo, head, review, require))
                     or {"review_runs": [{"id": 1}], "require_runs": None}
                 ),
@@ -2901,7 +2908,7 @@ class LaneRunsReadTests(unittest.TestCase):
             mock.patch.object(
                 merge,
                 "collect_lane_runs",
-                side_effect=lambda repo, number, ref, lanes, *rest: (
+                side_effect=lambda _repo, _number, _ref, lanes, *_rest: (
                     listed.extend(lanes) or []
                 ),
             ),
@@ -2913,7 +2920,7 @@ class LaneRunsReadTests(unittest.TestCase):
                 pr,
                 "agent",
                 frozenset(),
-                lambda login: "write",
+                lambda _login: "write",
                 changed,
                 merge.diff_risk.floor_for(),
             )
@@ -2967,14 +2974,14 @@ class ForcePushedHeadsTests(unittest.TestCase):
         self.assertNotIn("c=next", read.call_args_list[0].args[0])
         self.assertIn("c=next", read.call_args_list[1].args[0])
 
-    NO_FORCE_PUSH = {
+    NO_FORCE_PUSH: ClassVar[dict[str, Any]] = {
         "totalCount": 9,
         "filteredCount": 0,
         "pageCount": 0,
         "pageInfo": {"hasNextPage": False, "endCursor": None},
         "nodes": [],
     }
-    ONE_FORCE_PUSH = {
+    ONE_FORCE_PUSH: ClassVar[dict[str, Any]] = {
         "totalCount": 9,
         "filteredCount": 1,
         "pageCount": 1,
