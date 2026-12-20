@@ -42,6 +42,7 @@ import importlib.util
 import re
 import sys
 from pathlib import Path
+from typing import Any
 
 MIN_PYTHON = (3, 8)
 
@@ -68,10 +69,10 @@ def cell(name):
 
 def read_text(path):
     try:
-        with open(path, encoding="utf-8") as handle:
+        with Path(path).open(encoding="utf-8") as handle:
             return handle.read()
     except OSError as error:
-        raise SystemExit("error: cannot read %s (%s)" % (path, error)) from None
+        raise SystemExit(f"error: cannot read {path} ({error})") from None
 
 
 def excluded_cells(paths):
@@ -83,7 +84,7 @@ def excluded_cells(paths):
         for line in read_text(path).splitlines():
             match = HEALTH_LINE.match(line)
             if match and match.group(2) in ("no", "unknown"):
-                out.setdefault(match.group(1), "skill loaded: %s" % match.group(2))
+                out.setdefault(match.group(1), f"skill loaded: {match.group(2)}")
     return out
 
 
@@ -106,13 +107,61 @@ def drops(rows, base, names):
 
 
 def interval(label, m, lo, hi, n):
-    return "%s, paired over %d cases: %+.2f, 95%% interval %+.2f to %+.2f" % (
-        label,
-        n,
-        m,
-        lo,
-        hi,
+    return (
+        f"{label}, paired over {n} cases: {m:+.2f}, 95% interval {lo:+.2f} to {hi:+.2f}"
     )
+
+
+def _check_preflight(
+    results: dict[str, dict[str, Any]], validity: list[str], max_cost: float
+) -> tuple[str, str] | None:
+    for label, doc in results.items():
+        if doc.get("partial") is True:
+            return (
+                "partial",
+                f"pass {label} did not finish ({doc.get('partialReason')})",
+            )
+    invalid = [path for path in validity if not is_valid(path)]
+    if invalid:
+        return "validity", f"run-validity is not VALID for {', '.join(invalid)}"
+    cost = results["a"].get("costUsd")
+    if NR.is_number(cost) and cost > max_cost:
+        return (
+            "cost",
+            f"pass a cost {cost:.2f} USD, above the {max_cost:.2f} USD a pass may spend",
+        )
+    return None
+
+
+def _check_edit_pass(
+    a: dict[str, dict[str, float]],
+    b: dict[str, dict[str, float]],
+    names: list[str],
+    hi: float,
+    margin: float,
+) -> tuple[str | None, list[str]]:
+    lines: list[str] = []
+    bm, blo, bhi, _ = change(b, a, names)
+    lines.append(interval("edit with-arm change (b minus a)", bm, blo, bhi, len(names)))
+    fell = drops(b, a, names)
+    if fell:
+        detail = "; ".join(
+            f"case {n} fell from {a[n]['with']:.2f} to {b[n]['with']:.2f}" for n in fell
+        )
+        lines.append(f"gate: edit-drop: {detail}")
+        return "edit-drop", lines
+    if blo < margin - 1e-9 or blo <= hi + 1e-9:
+        detail = (
+            f"the edit's lower end {blo:+.2f} must be at or above {margin:+.2f} and above the a/a"
+            f" upper end {hi:+.2f}"
+        )
+        lines.append(f"gate: margin: {detail}")
+        return "margin", lines
+    lines.append(
+        f"win: the edit's lower end {blo:+.2f} is at or above {margin:+.2f} and above the a/a"
+        f" upper end {hi:+.2f}"
+    )
+    return None, lines
 
 
 def decide(results, health, validity, margin, max_cost):
@@ -120,88 +169,57 @@ def decide(results, health, validity, margin, max_cost):
     lines = []
 
     def stop(gate, detail):
-        lines.append("gate: %s: %s" % (gate, detail))
+        lines.append(f"gate: {gate}: {detail}")
         return gate, lines
 
-    for label, doc in results.items():
-        if doc.get("partial") is True:
-            return stop(
-                "partial",
-                "pass %s did not finish (%s)" % (label, doc.get("partialReason")),
-            )
-    invalid = [path for path in validity if not is_valid(path)]
-    if invalid:
-        return stop("validity", "run-validity is not VALID for %s" % ", ".join(invalid))
-    cost = results["a"].get("costUsd")
-    if NR.is_number(cost) and cost > max_cost:
-        return stop(
-            "cost",
-            "pass a cost %.2f USD, above the %.2f USD a pass may spend"
-            % (cost, max_cost),
-        )
+    preflight = _check_preflight(results, validity, max_cost)
+    if preflight is not None:
+        return stop(*preflight)
     out = excluded_cells(health)
     rows = {label: NR.case_rows(doc)[0] for label, doc in results.items()}
     names = sorted(
         (n for n in rows["a"] if all(n in r for r in rows.values())), key=str
     )
-    for name in [n for n in names if cell(n) in out]:
-        lines.append("excluded: case %s (%s)" % (name, out[cell(name)]))
+    lines.extend(
+        f"excluded: case {name} ({out[cell(name)]})"
+        for name in names
+        if cell(name) in out
+    )
     names = [n for n in names if cell(n) not in out]
     if len(names) < NR.MIN_CASES:
         return stop(
             "cases",
-            "%d cases scored in every pass after exclusions; %d or more are needed"
-            % (len(names), NR.MIN_CASES),
+            f"{len(names)} cases scored in every pass after exclusions; {NR.MIN_CASES} or more are needed",
         )
     a, a2 = rows["a"], rows["a2"]
     base_mean = NR.mean([a[n]["with"] for n in names])
-    lines.append("a with-arm mean: %.2f over %d cases" % (base_mean, len(names)))
+    lines.append(f"a with-arm mean: {base_mean:.2f} over {len(names)} cases")
     if base_mean >= NR.CEILING - 1e-9:
         return stop(
             "headroom",
-            "pass a with-arm mean %.2f is at or above %.2f" % (base_mean, NR.CEILING),
+            f"pass a with-arm mean {base_mean:.2f} is at or above {NR.CEILING:.2f}",
         )
     m, lo, hi, _ = change(a2, a, names)
     lines.append(interval("a/a with-arm change (a2 minus a)", m, lo, hi, len(names)))
     if lo > 0 or hi < 0:
-        return stop("aa-noise", "the a/a interval %+.2f to %+.2f excludes 0" % (lo, hi))
+        return stop("aa-noise", f"the a/a interval {lo:+.2f} to {hi:+.2f} excludes 0")
     fell = drops(a2, a, names)
     if fell:
         return stop(
             "aa-drop",
             "; ".join(
-                "case %s fell from %.2f to %.2f" % (n, a[n]["with"], a2[n]["with"])
+                f"case {n} fell from {a[n]['with']:.2f} to {a2[n]['with']:.2f}"
                 for n in fell
             ),
         )
     if "b" not in rows:
         lines.append(
-            "proceed: the baseline passes every gate (a/a upper end %+.2f)" % hi
+            f"proceed: the baseline passes every gate (a/a upper end {hi:+.2f})"
         )
         return None, lines
-    b = rows["b"]
-    bm, blo, bhi, _ = change(b, a, names)
-    lines.append(interval("edit with-arm change (b minus a)", bm, blo, bhi, len(names)))
-    fell = drops(b, a, names)
-    if fell:
-        return stop(
-            "edit-drop",
-            "; ".join(
-                "case %s fell from %.2f to %.2f" % (n, a[n]["with"], b[n]["with"])
-                for n in fell
-            ),
-        )
-    if blo < margin - 1e-9 or blo <= hi + 1e-9:
-        return stop(
-            "margin",
-            "the edit's lower end %+.2f must be at or above %+.2f and above the a/a"
-            " upper end %+.2f" % (blo, margin, hi),
-        )
-    lines.append(
-        "win: the edit's lower end %+.2f is at or above %+.2f and above the a/a"
-        " upper end %+.2f" % (blo, margin, hi)
-    )
-    return None, lines
+    gate, edit_lines = _check_edit_pass(a, rows["b"], names, hi, margin)
+    lines.extend(edit_lines)
+    return gate, lines
 
 
 def load(path):
@@ -213,7 +231,9 @@ def load(path):
 
 def main(argv=None):
     if sys.version_info < MIN_PYTHON:
-        sys.stderr.write("error: win-test needs Python %d.%d or newer\n" % MIN_PYTHON)
+        sys.stderr.write(
+            f"error: win-test needs Python {MIN_PYTHON[0]}.{MIN_PYTHON[1]} or newer\n"
+        )
         return 2
     parser = argparse.ArgumentParser(
         prog="win-test",

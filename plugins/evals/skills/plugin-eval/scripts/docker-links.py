@@ -47,7 +47,8 @@ import shutil
 import signal
 import subprocess
 import sys
-from contextlib import contextmanager
+from collections.abc import Iterator
+from contextlib import ExitStack, contextmanager, suppress
 from pathlib import Path
 
 MIN_PYTHON = (3, 8)
@@ -70,23 +71,23 @@ except OSError as error:
 """
 
 
-def store_path():
+def store_path() -> Path:
     return Path.home() / ".docker"
 
 
-def state_dir():
+def state_dir() -> Path:
     return Path.home() / ".ev"
 
 
-def manifest_path():
+def manifest_path() -> Path:
     return state_dir() / ".docker-link-swap.json"
 
 
-def legacy_manifest_path():
+def legacy_manifest_path() -> Path:
     return Path.home() / ".docker-link-swap.json"
 
 
-def legacy_lock_path():
+def legacy_lock_path() -> Path:
     return Path.home() / ".docker-link-swap.lock"
 
 
@@ -94,29 +95,27 @@ class RefusedError(Exception):
     pass
 
 
-def say(message):
+def say(message: str) -> None:
     print(f"docker-links: {message}", file=sys.stderr)
 
 
 @contextmanager
-def locked():
+def locked() -> Iterator[None]:
     """Hold the lock, and the legacy home-root lock while one still exists, so
     a run of the earlier version cannot change the manifest underneath."""
     state_dir().mkdir(mode=0o700, exist_ok=True)
-    with open(state_dir() / ".docker-link-swap.lock", "a", encoding="utf-8") as lock:
+    with Path(state_dir() / ".docker-link-swap.lock").open(
+        "a", encoding="utf-8"
+    ) as lock:
         fcntl.flock(lock, fcntl.LOCK_EX)
         try:
-            try:
-                legacy = open(legacy_lock_path(), "r", encoding="utf-8")
-            except FileNotFoundError:
-                legacy = None
-            try:
-                if legacy is not None:
+            with ExitStack() as stack:
+                with suppress(FileNotFoundError):
+                    legacy = stack.enter_context(
+                        Path(legacy_lock_path()).open("r", encoding="utf-8")
+                    )
                     fcntl.flock(legacy, fcntl.LOCK_EX)
                 yield
-            finally:
-                if legacy is not None:
-                    legacy.close()
         finally:
             fcntl.flock(lock, fcntl.LOCK_UN)
 
@@ -143,10 +142,8 @@ def adopt_legacy():
         save(legacy)
         old.unlink()
         say(f"moved {old} to {manifest_path()}")
-    try:
+    with suppress(FileNotFoundError):
         legacy_lock_path().unlink()
-    except FileNotFoundError:
-        pass
 
 
 def start_time(pid):
@@ -188,7 +185,7 @@ def save(state):
     path = manifest_path()
     tmp = path.with_name(path.name + ".tmp")
     tmp.write_text(json.dumps(state, indent=2) + "\n", encoding="utf-8")
-    os.replace(tmp, path)
+    Path(tmp).replace(path)
 
 
 def find_links(store):
@@ -228,10 +225,10 @@ def replace_with_copy(path):
     if path.is_dir():
         shutil.copytree(path, tmp, symlinks=False)
         path.unlink()
-        os.rename(tmp, path)
+        Path(tmp).rename(path)
     else:
         shutil.copy2(path, tmp)
-        os.replace(tmp, path)
+        Path(tmp).replace(path)
 
 
 def restore_links(state):
@@ -241,11 +238,12 @@ def restore_links(state):
         try:
             remove(path.with_name(path.name + TMP_SUFFIX))
             if path.is_symlink():
-                if os.readlink(path) != target:
-                    say(f"left {path}: it is now a link to {os.readlink(path)}")
+                current = str(path.readlink())
+                if current != target:
+                    say(f"left {path}: it is now a link to {current}")
                 continue
             remove(path)
-            os.symlink(target, path)
+            Path(path).symlink_to(target)
         except OSError as error:
             failed.append(f"{path}: {error}")
     if failed:
@@ -290,7 +288,7 @@ def acquire(me):
         return 2
     state = {
         "links": [
-            {"path": str(p), "target": os.readlink(p), "dangling": not p.exists()}
+            {"path": str(p), "target": str(p.readlink()), "dangling": not p.exists()}
             for p in links
         ],
         "holders": [me],
@@ -362,8 +360,8 @@ def run(command):
     if not command:
         say("usage: docker-links run -- <command> [<arg>...]")
         return 2
-    received: "list[int]" = []
-    children: "list[subprocess.Popen[bytes]]" = []
+    received: list[int] = []
+    children: list[subprocess.Popen[bytes]] = []
 
     def on_signal(signum, *_):
         received.append(signum)
@@ -384,7 +382,7 @@ def run(command):
                 try:
                     try:
                         children.append(
-                            subprocess.Popen(
+                            subprocess.Popen(  # noqa: S603  # trusted sys.executable gate helper
                                 [
                                     sys.executable,
                                     "-I",
@@ -425,7 +423,7 @@ def run(command):
 
 def main(argv):
     if sys.version_info < MIN_PYTHON:
-        say("needs Python %d.%d or newer" % MIN_PYTHON)
+        say(f"needs Python {MIN_PYTHON[0]}.{MIN_PYTHON[1]} or newer")
         return 2
     if argv[:1] == ["run"]:
         rest = argv[1:]

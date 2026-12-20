@@ -11,15 +11,17 @@ import importlib.util
 import json
 import os
 import re
+import shutil
 import subprocess
 import sys
+from collections.abc import Sequence
 from dataclasses import dataclass, replace
 from pathlib import Path
-from typing import Any, Dict, FrozenSet, List, Optional, Sequence, Set, Tuple, cast
+from typing import Any, cast
 
 MIN_PYTHON = (3, 8)
 
-CutGroups = Optional[List[Tuple[str, FrozenSet[str]]]]
+CutGroups = list[tuple[str, frozenset[str]]] | None
 
 DESC_TOKEN_RE = re.compile(r"\w+|[^\w\s]")
 YAML_TOP_KEY_RE = re.compile(r"^([A-Za-z_][A-Za-z0-9_.\-]*)[ \t]*:(?:[ \t]+(.*))?$")
@@ -97,8 +99,9 @@ cases_citing_suite_file = suite_refs.cases_citing_suite_file
 
 
 def _git(repo_dir, *args):
-    return subprocess.run(
-        ["git", "-C", repo_dir, "-c", "core.quotepath=false"] + list(args),
+    git = shutil.which("git") or "git"
+    return subprocess.run(  # noqa: S603  # trusted git executable from PATH
+        [git, "-C", repo_dir, "-c", "core.quotepath=false", *list(args)],
         capture_output=True,
         text=True,
         encoding="utf-8",
@@ -173,7 +176,7 @@ def changed_entries(repo_root, diff_base):
 
 def git_show(repo_root, rev, rel_path):
     """Return file text at rev:rel_path, or None if absent at that commit."""
-    done = _git(repo_root, "show", "%s:%s" % (rev, rel_path))
+    done = _git(repo_root, "show", f"{rev}:{rel_path}")
     if done.returncode != 0:
         return None
     return done.stdout
@@ -271,10 +274,28 @@ def cut_hunks_flags(base_text, head_text, hunks):
 @dataclass(frozen=True)
 class CutHunkOptions:
     skip_old_lines_upto: int = 0
-    skip_old_ranges: Sequence[Tuple[int, int]] = ()
+    skip_old_ranges: Sequence[tuple[int, int]] = ()
     allow_heading_renames: bool = False
-    pairs: Sequence[Tuple[str, str]] = ()
-    comment_style: Optional[str] = None
+    pairs: Sequence[tuple[str, str]] = ()
+    comment_style: str | None = None
+
+
+def _hunk_words_cut(old, new_lines):
+    """Old words must survive in order; a flip word inserted into a line that keeps old words
+    is a cut, while a wholly new line stays additive."""
+    index = 0
+    for words in new_lines:
+        added = []
+        kept_here = False
+        for word in words:
+            if index < len(old) and word == old[index]:
+                index += 1
+                kept_here = True
+            else:
+                added.append(word)
+        if kept_here and any(no_run_text.flips_meaning(word) for word in added):
+            return True
+    return index != len(old)
 
 
 def _cut_hunks(diff_text, options: CutHunkOptions = CutHunkOptions()):
@@ -322,24 +343,7 @@ def _cut_hunks(diff_text, options: CutHunkOptions = CutHunkOptions()):
         ):
             hunk[0] = False
 
-    def is_cut(old, new_lines):
-        """Old words must survive in order; a flip word inserted into a line that keeps old words
-        is a cut, while a wholly new line stays additive."""
-        index = 0
-        for words in new_lines:
-            added = []
-            kept_here = False
-            for word in words:
-                if index < len(old) and word == old[index]:
-                    index += 1
-                    kept_here = True
-                else:
-                    added.append(word)
-            if kept_here and any(no_run_text.flips_meaning(word) for word in added):
-                return True
-        return index != len(old)
-
-    return [hunk[6] for hunk in hunks if hunk[0] and is_cut(hunk[1], hunk[2])]
+    return [hunk[6] for hunk in hunks if hunk[0] and _hunk_words_cut(hunk[1], hunk[2])]
 
 
 def _diff_has_cut_hunks(diff_text, options: CutHunkOptions = CutHunkOptions()):
@@ -390,8 +394,8 @@ def diff_blobs_has_cut(repo_root, merge_base, old_path, new_path):
         repo_root,
         "diff",
         "-U0",
-        "%s:%s" % (merge_base, old_path),
-        "HEAD:%s" % new_path,
+        f"{merge_base}:{old_path}",
+        f"HEAD:{new_path}",
     )
     if done.returncode != 0:
         return True
@@ -478,7 +482,7 @@ def _is_subsequence(old_tokens, new_tokens):
     return all(token in it for token in old_tokens)
 
 
-@functools.lru_cache(maxsize=None)
+@functools.cache
 def decided_term_pairs(repo_root, rev):
     """The glossary's rejected-to-decided term pairs at `rev`, empty when no glossary exists."""
     for path in GLOSSARY_PATHS:
@@ -517,7 +521,7 @@ def is_no_run_file_change(repo_root, merge_base, old_path, new_path, hidden=Fals
     ):
         return False
     done = _git(
-        repo_root, "diff", "-U0", "%s:%s" % (merge_base, old_path), "HEAD:%s" % new_path
+        repo_root, "diff", "-U0", f"{merge_base}:{old_path}", f"HEAD:{new_path}"
     )
     if done.returncode != 0:
         return False
@@ -743,7 +747,7 @@ class _PluginFileTarget:
     plugin: str
     rel_in_plugin: str
     target_abs: str
-    patterns: Tuple[Any, Any, Any]
+    patterns: tuple[Any, Any, Any]
 
 
 def _text_cites_plugin_file(text, fpath, p_name, skill_dir, target: _PluginFileTarget):
@@ -788,9 +792,9 @@ def skills_citing_plugin_file(repo_root, plugin, rel_in_plugin):
 def skills_for_workflow(repo_root, wf_plugin, wf_stem):
     """Skills across all plugins naming `<wf_plugin>:<wf_stem>` or citing its script."""
     token_re = re.compile(
-        r"(?<![\w:-])" + re.escape("%s:%s" % (wf_plugin, wf_stem)) + r"(?![\w-])"
+        r"(?<![\w:-])" + re.escape(f"{wf_plugin}:{wf_stem}") + r"(?![\w-])"
     )
-    rel_in_plugin = "workflows/%s.js" % wf_stem
+    rel_in_plugin = f"workflows/{wf_stem}.js"
     target = _PluginFileTarget(
         plugin=wf_plugin,
         rel_in_plugin=rel_in_plugin,
@@ -822,7 +826,7 @@ def skills_for_workflow(repo_root, wf_plugin, wf_stem):
 def skills_for_agent(repo_root, plugin, agent_name):
     """Skills referencing `plugin:agent` directly or through `workflows/*.js`."""
     token_re = re.compile(
-        r"(?<![\w:-])" + re.escape("%s:%s" % (plugin, agent_name)) + r"(?![\w-])"
+        r"(?<![\w:-])" + re.escape(f"{plugin}:{agent_name}") + r"(?![\w-])"
     )
     matched = set()
     for p_name, skill, _, fpath in _iter_skill_files(repo_root):
@@ -865,9 +869,11 @@ def _is_plugin_wide(rel_in_plugin):
         return True
     return bool(
         parts[0].startswith("settings.")
-        or len(parts) == 2
-        and parts[0] in (".claude", ".claude-plugin")
-        and parts[1].startswith("settings.")
+        or (
+            len(parts) == 2
+            and parts[0] in (".claude", ".claude-plugin")
+            and parts[1].startswith("settings.")
+        )
     )
 
 
@@ -877,12 +883,12 @@ def skill_md_cut_groups(
     """The sections of a SKILL.md that its body cut touches, as `case_covers.cut_groups`
     returns them; None (the whole file) when it is added or deleted, a frontmatter key other
     than the description is cut, or git cannot diff it."""
-    base_text: Optional[str] = git_show(repo_root, merge_base, rel_path)
-    head_text: Optional[str] = git_show(repo_root, "HEAD", rel_path)
+    base_text: str | None = git_show(repo_root, merge_base, rel_path)
+    head_text: str | None = git_show(repo_root, "HEAD", rel_path)
     if base_text is None or head_text is None:
         return None
-    base = cast(Tuple[str, str], _split_frontmatter_loose(base_text))
-    head = cast(Tuple[str, str], _split_frontmatter_loose(head_text))
+    base = cast(tuple[str, str], _split_frontmatter_loose(base_text))
+    head = cast(tuple[str, str], _split_frontmatter_loose(head_text))
     base_fm = cast(Any, _parse_frontmatter_loose(base[0]))
     head_fm = cast(Any, _parse_frontmatter_loose(head[0]))
     pairs: Any = decided_term_pairs(repo_root, merge_base)
@@ -920,8 +926,8 @@ def file_cut_groups(
     any other file, an added or deleted one, or one git cannot diff."""
     if not rel_path.endswith(".md"):
         return None
-    base_text: Optional[str] = git_show(repo_root, merge_base, rel_path)
-    head_text: Optional[str] = git_show(repo_root, "HEAD", rel_path)
+    base_text: str | None = git_show(repo_root, merge_base, rel_path)
+    head_text: str | None = git_show(repo_root, "HEAD", rel_path)
     if base_text is None or head_text is None:
         return None
     hunks = cast(Any, diff_cut_hunks(repo_root, diff_base, rel_path))
@@ -933,23 +939,23 @@ def file_cut_groups(
 
 def _is_test_script(filename):
     lower = filename.lower()
-    return ".test." in lower or lower.startswith("test_") and lower.endswith(".py")
+    return ".test." in lower or (lower.startswith("test_") and lower.endswith(".py"))
 
 
 def uncovered_cuts(
     plugin: str,
     skill: str,
-    skill_cases: List[Any],
-    cut_groups: Dict[str, CutGroups],
-) -> Set[str]:
+    skill_cases: list[Any],
+    cut_groups: dict[str, CutGroups],
+) -> set[str]:
     """`<plugin>:<skill>(covers:<path>[#<section>])` for each cut section of `skill`
     no case covers; a whole-file cut is named by its path."""
-    found: Set[str] = set()
+    found: set[str] = set()
     for path, groups in sorted(cut_groups.items()):
-        cuts: List[Tuple[str, Optional[FrozenSet[str]]]] = (
+        cuts: list[tuple[str, frozenset[str] | None]] = (
             [(path, None)]
             if groups is None
-            else [("%s#%s" % (path, name), reach) for name, reach in groups]
+            else [(f"{path}#{name}", reach) for name, reach in groups]
         )
         for label, reach in cuts:
             if not any(
@@ -957,7 +963,7 @@ def uncovered_cuts(
                 or case_covers.covers_change(case.covers, skill, {path: reach})
                 for case in skill_cases
             ):
-                found.add("%s:%s(covers:%s)" % (plugin, skill, label))
+                found.add(f"{plugin}:{skill}(covers:{label})")
     return found
 
 
@@ -997,7 +1003,7 @@ def _agent_key_from_path(rel_path):
 
 def _agent_token_re(plugin, agent_name):
     return re.compile(
-        r"(?<![\w:-])" + re.escape("%s:%s" % (plugin, agent_name)) + r"(?![\w-])"
+        r"(?<![\w:-])" + re.escape(f"{plugin}:{agent_name}") + r"(?![\w-])"
     )
 
 

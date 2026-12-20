@@ -34,24 +34,29 @@ usage error or a value outside the subset.
 
 from __future__ import annotations
 
+import contextlib
 import importlib.util
 import json
 import os
+import pathlib
+import shutil
 import stat
 import subprocess
 import sys
-from typing import Any, Callable
+from collections.abc import Callable
+from typing import Any
 
 MIN_PYTHON = (3, 9)
 USAGE = "  setup-apply.py [--dir <repo-root> | --file <path>] [<key>=<value>...]"
-HERE = os.path.dirname(os.path.abspath(__file__))
-PLUGIN_ROOT = os.path.abspath(os.path.join(HERE, "..", "..", ".."))
-SCRIPTS = os.path.join(PLUGIN_ROOT, "scripts")
+HERE = pathlib.Path(__file__).resolve().parent
+PLUGIN_ROOT = HERE.parents[2]
+SCRIPTS = PLUGIN_ROOT / "scripts"
 
 _spec = importlib.util.spec_from_file_location(
-    "yaml_subset", os.path.join(SCRIPTS, "yaml_subset.py")
+    "yaml_subset", SCRIPTS / "yaml_subset.py"
 )
-assert _spec is not None and _spec.loader is not None
+if _spec is None or _spec.loader is None:
+    raise ImportError("cannot load yaml_subset.py")
 yaml_subset = importlib.util.module_from_spec(_spec)
 _spec.loader.exec_module(yaml_subset)
 
@@ -61,8 +66,8 @@ HEADER = (
     "# Layers: this file, then docs/conventions/code-metrics.local.yaml (per-key override).\n"
 )
 TEAM_PARTS = ["docs", "conventions"]
-TEAM_FILE = os.path.join(*TEAM_PARTS, "code-metrics.yaml")
-LEGACY_FILE = os.path.join(".claude", "code-metrics.yaml")
+TEAM_FILE = str(pathlib.Path(*TEAM_PARTS, "code-metrics.yaml"))
+LEGACY_FILE = str(pathlib.Path(".claude", "code-metrics.yaml"))
 NOFOLLOW = getattr(os, "O_NOFOLLOW", 0)
 
 
@@ -73,7 +78,7 @@ class UnsafePathError(Exception):
 def _under(path: str, real_root: str | None, what: str) -> None:
     if real_root is None:
         return
-    resolved = os.path.realpath(path)
+    resolved = str(pathlib.Path(path).resolve())
     if resolved != real_root and not resolved.startswith(real_root + os.sep):
         raise UnsafePathError(f"{what} resolves outside the repository")
 
@@ -114,12 +119,13 @@ def check_file(path: str, what: str, real_root: str | None) -> bool:
 
 def check_chain(root: str, real_root: str, parts: list[str], name: str) -> bool:
     """Check each directory of parts under root, then the file parts/name."""
+    root_path = pathlib.Path(root)
     for i in range(1, len(parts) + 1):
-        rel = os.path.join(*parts[:i])
-        if not check_dir(os.path.join(root, rel), rel, real_root):
+        rel_path = pathlib.Path(*parts[:i])
+        if not check_dir(str(root_path / rel_path), str(rel_path), real_root):
             return False
-    rel = os.path.join(*parts, name)
-    return check_file(os.path.join(root, rel), rel, real_root)
+    rel_file = pathlib.Path(*parts, name)
+    return check_file(str(root_path / rel_file), str(rel_file), real_root)
 
 
 def _needs_quotes(text: str) -> bool:
@@ -194,7 +200,7 @@ def parse_value(text: str, key: str) -> Any:
     except (yaml_subset.YamlSubsetError, KeyError, TypeError) as exc:
         raise SetupValueError(
             f"{key}: value {text!r} is outside the YAML subset ({exc})"
-        )
+        ) from exc
 
 
 def set_dotted(doc: dict[str, Any], dotted: str, value: Any) -> None:
@@ -210,9 +216,7 @@ def set_dotted(doc: dict[str, Any], dotted: str, value: Any) -> None:
 
 
 def known_keys() -> set[str]:
-    with open(
-        os.path.join(SCRIPTS, "config-defaults.json"), encoding="utf-8"
-    ) as handle:
+    with (SCRIPTS / "config-defaults.json").open(encoding="utf-8") as handle:
         defaults = json.load(handle)
     keys: set[str] = set()
 
@@ -257,14 +261,14 @@ def drop_unknown(doc: dict[str, Any], known: set[str], prefix: str = "") -> list
 
 def read_mapping(path: str) -> tuple[str, dict[str, Any]]:
     """The file's text and its top-level mapping; ValueError_ when unusable."""
-    with open(os.open(path, os.O_RDONLY | NOFOLLOW), encoding="utf-8") as handle:
+    with os.fdopen(os.open(path, os.O_RDONLY | NOFOLLOW), encoding="utf-8") as handle:
         text = handle.read()
     try:
         parsed = yaml_subset.parse(text)
     except yaml_subset.YamlSubsetError as exc:
         raise SetupValueError(
             f"{path} is outside the YAML subset ({exc}); fix it by hand first"
-        )
+        ) from exc
     if parsed is None:
         parsed = {}
     if not isinstance(parsed, dict):
@@ -274,28 +278,27 @@ def read_mapping(path: str) -> tuple[str, dict[str, Any]]:
 
 def write_file(target: str, text: str, recheck: Callable[[], bool]) -> None:
     """Write text through an O_EXCL|O_NOFOLLOW temp file renamed over target."""
-    tmp = os.path.join(
-        os.path.dirname(os.path.abspath(target)),
-        f".{os.path.basename(target)}.{os.getpid()}.tmp",
-    )
-    fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_EXCL | NOFOLLOW, 0o644)
+    target_path = pathlib.Path(target)
+    tmp_path = target_path.resolve().parent / f".{target_path.name}.{os.getpid()}.tmp"
+    fd = os.open(tmp_path, os.O_WRONLY | os.O_CREAT | os.O_EXCL | NOFOLLOW, 0o644)
     try:
-        with open(fd, "w", encoding="utf-8", newline="\n") as handle:
+        with os.fdopen(fd, "w", encoding="utf-8", newline="\n") as handle:
             handle.write(text)
         recheck()
-        os.replace(tmp, target)
+        tmp_path.replace(target)
     except BaseException:
-        try:
-            os.unlink(tmp)
-        except OSError:
-            pass
+        with contextlib.suppress(OSError):
+            tmp_path.unlink()
         raise
 
 
 def _git_root() -> str:
+    git = shutil.which("git")
+    if git is None:
+        return str(pathlib.Path.cwd())
     try:
-        probe = subprocess.run(
-            ["git", "rev-parse", "--show-toplevel"],
+        probe = subprocess.run(  # noqa: S603  # trusted git executable from PATH
+            [git, "rev-parse", "--show-toplevel"],
             capture_output=True,
             text=True,
             check=False,
@@ -303,11 +306,13 @@ def _git_root() -> str:
         top = probe.stdout.strip() if probe.returncode == 0 else ""
     except OSError:
         top = ""
-    return top or os.getcwd()
+    return top or str(pathlib.Path.cwd())
 
 
-def main(argv: list[str]) -> int:
-    target = None
+def _parse_argv(
+    argv: list[str],
+) -> tuple[int | None, str | None, str | None, list[str]]:
+    target: str | None = None
     root: str | None = None
     assignments: list[str] = []
     i = 0
@@ -316,68 +321,31 @@ def main(argv: list[str]) -> int:
         if arg in ("--dir", "--file"):
             if i + 1 >= len(argv):
                 print(f"setup-apply.py: {arg} needs a value", file=sys.stderr)
-                return 2
+                return 2, None, None, []
             value = argv[i + 1]
             if arg == "--dir":
                 root = value
-                target = os.path.join(value, TEAM_FILE)
+                target = str(pathlib.Path(value) / TEAM_FILE)
             else:
                 target = value
             i += 2
             continue
         if arg in ("-h", "--help"):
             print((__doc__ or USAGE).strip())
-            return 0
+            return 0, None, None, []
         if "=" not in arg or arg.startswith("-"):
             print(
                 f"setup-apply.py: expected <key>=<value>, got {arg!r}", file=sys.stderr
             )
-            return 2
+            return 2, None, None, []
         assignments.append(arg)
         i += 1
-    if target is None:
-        root = _git_root()
-        target = os.path.join(root, TEAM_FILE)
-    real_root = os.path.realpath(root) if root is not None else ""
-    team = root is not None and os.path.abspath(target) == os.path.abspath(
-        os.path.join(root, TEAM_FILE)
-    )
+    return None, target, root, assignments
 
-    def check_target() -> bool:
-        if team:
-            assert root is not None
-            return check_chain(root, real_root, TEAM_PARTS, "code-metrics.yaml")
-        return check_file(target, target, None)
 
-    existing_text = ""
-    doc: dict[str, Any] = {}
-    carried_from = None
-    try:
-        if check_target():
-            existing_text, doc = read_mapping(target)
-        elif root is not None and check_chain(
-            root, real_root, [".claude"], "code-metrics.yaml"
-        ):
-            carried_from = os.path.join(root, LEGACY_FILE)
-            _, doc = read_mapping(carried_from)
-    except (UnsafePathError, OSError) as exc:
-        print(f"setup-apply.py: {exc}; nothing written", file=sys.stderr)
-        return 1
-    except SetupValueError as exc:
-        print(f"setup-apply.py: {exc}", file=sys.stderr)
-        return 2
-    if not assignments and carried_from is None:
-        print("setup-apply.py: at least one <key>=<value> is required", file=sys.stderr)
-        return 2
-    known = known_keys()
-    if carried_from is not None:
-        if "lanes" in doc and "languages" not in doc:
-            doc["languages"] = doc.pop("lanes")
-        for dotted in drop_unknown(doc, known):
-            print(
-                f"setup-apply.py: dropped {dotted} from {carried_from}: not a key the contract declares",
-                file=sys.stderr,
-            )
+def _apply_assignments(
+    doc: dict[str, Any], assignments: list[str], known: set[str]
+) -> int:
     for assignment in assignments:
         key, _, raw = assignment.partition("=")
         key = key.strip()
@@ -394,37 +362,117 @@ def main(argv: list[str]) -> int:
         except SetupValueError as exc:
             print(f"setup-apply.py: {exc}", file=sys.stderr)
             return 2
-    body = "\n".join(dump(doc)) + "\n"
-    if existing_text and yaml_subset.parse(existing_text) == doc:
-        print(f"already configured: {target}")
-        return 0
-    try:
-        if team:
-            assert root is not None
-            for depth in range(1, len(TEAM_PARTS) + 1):
-                rel = os.path.join(*TEAM_PARTS[:depth])
-                if not check_dir(os.path.join(root, rel), rel, real_root):
-                    os.mkdir(os.path.join(root, rel))
-        else:
-            os.makedirs(os.path.dirname(os.path.abspath(target)), exist_ok=True)
-        check_target()
-        write_file(target, HEADER + body, check_target)
-    except (UnsafePathError, OSError) as exc:
-        print(f"setup-apply.py: {exc}; nothing written", file=sys.stderr)
-        return 1
+    return 0
+
+
+def _ensure_parent_dirs(
+    team: bool, root: str | None, real_root: str, target: str
+) -> None:
+    if team:
+        if root is None:
+            raise UnsafePathError("missing repository root for team config")
+        root_path = pathlib.Path(root)
+        for depth in range(1, len(TEAM_PARTS) + 1):
+            rel = pathlib.Path(*TEAM_PARTS[:depth])
+            if not check_dir(str(root_path / rel), str(rel), real_root):
+                (root_path / rel).mkdir()
+    else:
+        pathlib.Path(target).resolve().parent.mkdir(exist_ok=True, parents=True)
+
+
+def _load_initial_doc(
+    target: str,
+    root: str | None,
+    real_root: str,
+    check_target: Callable[[], bool],
+) -> tuple[str, dict[str, Any], str | None]:
+    if check_target():
+        existing_text, doc = read_mapping(target)
+        return existing_text, doc, None
+    if root is not None and check_chain(
+        root, real_root, [".claude"], "code-metrics.yaml"
+    ):
+        carried_from = str(pathlib.Path(root) / LEGACY_FILE)
+        _, doc = read_mapping(carried_from)
+        return "", doc, carried_from
+    return "", {}, None
+
+
+def _migrate_carried(doc: dict[str, Any], carried_from: str, known: set[str]) -> None:
+    if "lanes" in doc and "languages" not in doc:
+        doc["languages"] = doc.pop("lanes")
+    for dotted in drop_unknown(doc, known):
+        print(
+            f"setup-apply.py: dropped {dotted} from {carried_from}: not a key the contract declares",
+            file=sys.stderr,
+        )
+
+
+def _report_written(target: str, carried_from: str | None) -> None:
     if carried_from is not None:
         print(
             f"carried every declared key of {carried_from}; the plugin does not read "
             "that file, so delete it"
         )
     print(f"written: {target}")
+
+
+def main(argv: list[str]) -> int:
+    exit_code, target, root, assignments = _parse_argv(argv)
+    if exit_code is not None:
+        return exit_code
+    if target is None:
+        root = _git_root()
+        target = str(pathlib.Path(root) / TEAM_FILE)
+    real_root = str(pathlib.Path(root).resolve()) if root is not None else ""
+    team = (
+        root is not None
+        and pathlib.Path(target).resolve() == (pathlib.Path(root) / TEAM_FILE).resolve()
+    )
+
+    def check_target() -> bool:
+        if team and root is not None:
+            return check_chain(root, real_root, TEAM_PARTS, "code-metrics.yaml")
+        return check_file(target, target, None)
+
+    try:
+        existing_text, doc, carried_from = _load_initial_doc(
+            target, root, real_root, check_target
+        )
+    except (UnsafePathError, OSError) as exc:
+        print(f"setup-apply.py: {exc}; nothing written", file=sys.stderr)
+        return 1
+    except SetupValueError as exc:
+        print(f"setup-apply.py: {exc}", file=sys.stderr)
+        return 2
+    if not assignments and carried_from is None:
+        print("setup-apply.py: at least one <key>=<value> is required", file=sys.stderr)
+        return 2
+    known = known_keys()
+    if carried_from is not None:
+        _migrate_carried(doc, carried_from, known)
+    if _apply_assignments(doc, assignments, known) != 0:
+        return 2
+    body = "\n".join(dump(doc)) + "\n"
+    if existing_text and yaml_subset.parse(existing_text) == doc:
+        print(f"already configured: {target}")
+        return 0
+    try:
+        _ensure_parent_dirs(team, root, real_root, target)
+        check_target()
+        write_file(target, HEADER + body, check_target)
+    except (UnsafePathError, OSError) as exc:
+        print(f"setup-apply.py: {exc}; nothing written", file=sys.stderr)
+        return 1
+    _report_written(target, carried_from)
     return 0
 
 
 if __name__ == "__main__":
     if sys.version_info < MIN_PYTHON:
         print(
-            "setup-apply.py needs Python %d.%d or later" % MIN_PYTHON, file=sys.stderr
+            f"setup-apply.py needs Python {MIN_PYTHON[0]}.{MIN_PYTHON[1]} or later",
+            file=sys.stderr,
         )
         sys.exit(2)
     sys.exit(main(sys.argv[1:]))
