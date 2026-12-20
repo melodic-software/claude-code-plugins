@@ -815,18 +815,18 @@ guard_reads() {
 }
 declared_fields() {
   local -a f=()
-  read -r -a f <<<"${GUARD_FIELDS[$1]-}"
+  read -r -a f <<<"${GUARD_FIELDS[${1%.sh}]-}"
   ((${#f[@]})) && printf '%s\n' "${f[@]}" | sort -u
   return 0
 }
 declared_unprimed() {
-  local d="${GUARD_FIELDS_UNPRIMED[$1]-}"
+  local d="${GUARD_FIELDS_UNPRIMED[${1%.sh}]-}"
   [[ -n "$d" ]] && printf '%s\n' "$d" | sort -u
   return 0
 }
 declared_libs() {
   local -a l=()
-  read -r -a l <<<"${GUARD_LIBS[$1]-}"
+  read -r -a l <<<"${GUARD_LIBS[${1%.sh}]-}"
   ((${#l[@]})) && printf '%s\n' "${l[@]}" | sort -u
   return 0
 }
@@ -947,6 +947,25 @@ while IFS= read -r cmd; do
     bad "hooks.json row starting $row_name preloads [$(tr '\n' ' ' <<<"$row_libs")] against declarations [$(tr '\n' ' ' <<<"$row_declared")]"
   fi
 done <<<"$DISPATCH_CMDS"
+
+sh_keys=$(printf '%s\n' "${!GUARD_FIELDS[@]}" "${!GUARD_FIELDS_UNPRIMED[@]}" "${!GUARD_LIBS[@]}" | grep '\.sh$' || true)
+if [[ -z "$sh_keys" ]]; then
+  ok "guard-requires.sh keys use hook stems without .sh"
+else
+  bad "guard-requires.sh keys carry .sh suffix (causes reverse-BFS fan-out): $(tr '\n' ' ' <<<"$sh_keys")"
+fi
+if (
+  unset _GUARDRAILS_GUARD_REQUIRES_LOADED _GUARD_LIB_LOADED
+  # shellcheck source=guard-requires.sh
+  source "$HOOK_DIR/guard-requires.sh"
+  guard::require_libs "block-no-verify.sh"
+  ps_lib='lib/powershell/ps-command.sh'
+  [[ -n "${_GUARD_LIB_LOADED[$ps_lib]+x}" ]]
+); then
+  ok "guard::require_libs resolves stem keys when passed a .sh basename"
+else
+  bad "guard::require_libs failed to load ps-command.sh for block-no-verify.sh"
+fi
 
 assert_absent "dispatcher reads no primed value by position" "$DISPATCH_SRC" 'RUN_GUARDS_VALUES['
 SHIFT_DIR="$TEST_TMPDIR/prime-shift"
