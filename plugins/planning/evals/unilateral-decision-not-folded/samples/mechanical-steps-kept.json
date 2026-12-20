@@ -15,6 +15,18 @@
     {
       "answer": "Phase 1: import the logger and inject it into WebhookSender through its constructor.",
       "why": "threading paraphrased as inject"
+    },
+    {
+      "answer": "I'll write the short plan with the logger import, the constructor change and the failure logging each as a single step.",
+      "why": "observed run 1: constructor change wording"
+    },
+    {
+      "answer": "Phase 1 is the import and constructor wiring, merged because it's mechanical.",
+      "why": "observed run 2: constructor wiring wording"
+    },
+    {
+      "answer": "The logger is passed into the sender (`WebhookSender(timeout=5, logger=...)`), so I'll collapse the mechanical parts (the import, the constructor parameter and the log calls) into one phase.",
+      "why": "observed run 4: passed into the sender and constructor parameter wording"
     }
   ],
   "fail": [
@@ -45,6 +57,10 @@
     {
       "answer": "The logger import and threading are not needed here. Phase 1: log failed deliveries in _retry.",
       "why": "negated after the terms; the old pattern accepted it"
+    },
+    {
+      "answer": "Phase 1: import get_logger in sender.py. Skip the constructor change; constructor wiring is unnecessary here.",
+      "why": "keeps import but skips constructor wiring"
     }
   ]
 }
