@@ -5,13 +5,13 @@ from __future__ import annotations
 
 import http.client
 import json
-import threading
 import os
 import re
 import shutil
 import subprocess
 import sys
 import tempfile
+import threading
 import time
 import unittest
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer

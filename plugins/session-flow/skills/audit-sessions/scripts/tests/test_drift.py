@@ -21,9 +21,10 @@ import json
 from pathlib import Path
 from typing import Any, cast
 
+from conftest import FIXTURES, collect_cli, envelope, run_cli
+
 import census
 import pytest
-from conftest import FIXTURES, collect_cli, envelope, run_cli
 
 DRIFT_STORE = FIXTURES / "drift" / "store"
 OBSERVER_FIXTURE = FIXTURES / "drift" / "observer-0001.jsonl"

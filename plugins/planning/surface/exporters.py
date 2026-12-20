@@ -2810,6 +2810,7 @@ def answer_kind(answer, where):
     ):
         return "decide"
     refuse(f"unreadable field 'answer' {answer!r}", where)
+    return None
 
 
 def import_named(qid, title, rnd, status, fields, marked, seeded, at, rev, where):

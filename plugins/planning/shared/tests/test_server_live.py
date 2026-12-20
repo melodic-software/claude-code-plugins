@@ -19,12 +19,12 @@ import unittest
 from unittest import mock
 
 from support import FAKE, WINDOWS, call, tmpdir, wait_for
-from test_server import ServerCase, text_q
 
 import detached
 import liveserve
 import server
 import tunnel
+from test_server import ServerCase, text_q
 
 ADDRESS = re.compile(r"^https://fake-[0-9a-f]{12}\.trycloudflare\.com$")
 CSP = "default-src 'self'; connect-src 'self'; form-action 'self'; frame-ancestors 'none'; base-uri 'none'"

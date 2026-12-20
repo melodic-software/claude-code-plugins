@@ -14,12 +14,13 @@ from __future__ import annotations
 import json
 import time
 
+from conftest import FIXTURES, PLUGIN_ROOT
+
 import friction_scan
 import pytest
 import redact
 import session_record
 import transcript_reader
-from conftest import FIXTURES, PLUGIN_ROOT
 
 
 def denial_record(

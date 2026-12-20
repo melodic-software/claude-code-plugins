@@ -45,8 +45,8 @@ workflow change after auto-merge is armed.
 from __future__ import annotations
 
 import ast
-import importlib.util
 import fnmatch
+import importlib.util
 import json
 import os
 import pathlib
@@ -70,8 +70,9 @@ sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent.parent))
 import babysit_merge_policy as policy
 import diff_risk as risk
 from capped_compare import docs_diff, modified_as
-from tests.node_gate import needs_node
 from test_floor_paths import LIFT_EXEMPT_ROWS
+
+from tests.node_gate import needs_node
 
 BASH = policy.resolve_bash(os.environ, sys.platform, os.path.isfile)
 ROOT = pathlib.Path(__file__).resolve().parents[6]

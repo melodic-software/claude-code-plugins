@@ -11,7 +11,6 @@ import time
 from pathlib import Path
 
 import pytest
-
 import redact
 import transcript_sources
 

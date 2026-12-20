@@ -25,8 +25,8 @@ import cv2
 import numpy as np
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[3] / "scripts"))
-from decode import MID, end, frames, is_repeat, modes, per_area, probe  # noqa: E402
 import workdir  # noqa: E402
+from decode import MID, end, frames, is_repeat, modes, per_area, probe  # noqa: E402
 from render import WORKERS  # noqa: E402
 
 S, EPS, INTERP = 4, 0.25, "cubic"

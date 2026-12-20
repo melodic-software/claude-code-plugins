@@ -15,8 +15,8 @@ from unittest import mock
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent.parent))
 
-import diff_risk as risk
 import babysit_whole_review as wr
+import diff_risk as risk
 
 HEAD = "a" * 40
 MED = risk.Reason("findings:claude-review", risk.Risk.MED, "1 open")

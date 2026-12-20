@@ -11,6 +11,7 @@ from pathlib import Path
 from unittest import mock
 
 import hygiene
+
 import investigated_catalog as catalog
 
 TARGET = "/scan-target"

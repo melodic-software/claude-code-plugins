@@ -20,7 +20,6 @@ import babysit_repo_config as repo_policy
 from babysit_classify import is_dependency_author
 from babysit_delta import compute_branch_freshness, head_repository_scope
 from babysit_feedback import fetch_current_human_stop, human_stop_blocks_automation
-from babysit_merge import branch_update_decision
 from babysit_gh import (
     base_requires_merge_queue,
     fetch_paginated_api,
@@ -29,7 +28,9 @@ from babysit_gh import (
     run_gh,
     view_pr,
 )
+from babysit_merge import branch_update_decision
 from babysit_state import write_state
+from babysit_util import configure_stdio, json_object
 from guarded_mutation import (
     add_head_pin_arguments,
     add_worker_arguments,
@@ -37,7 +38,6 @@ from guarded_mutation import (
     require_worker_lease,
     run_under_state_lock,
 )
-from babysit_util import configure_stdio, json_object
 
 
 def allowed_owners_from_policy(policy: dict[str, Any]) -> frozenset[str]:

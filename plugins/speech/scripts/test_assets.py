@@ -387,7 +387,7 @@ class CheckSummary(unittest.TestCase):
         out = io.StringIO()
         row = ("WARN", "openai-model", "gpt-4o-mini-tts shuts down on 2027-01-06")
         with (
-            mock.patch.object(check, "declared_rows", lambda: []),
+            mock.patch.object(check, "declared_rows", list),
             mock.patch.object(check, "openai_model_row", lambda model, key: row),
             mock.patch.object(check, "package_row", lambda data: ("PASS", "p", "")),
             mock.patch.object(check, "model_row", lambda data, d: ("PASS", "m", "")),

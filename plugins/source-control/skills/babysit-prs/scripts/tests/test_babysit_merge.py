@@ -16,10 +16,10 @@ sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent.parent))
 
 import babysit_gh as gh
-from repo_config_fake import RepoConfigFake
 import babysit_merge as merge
 import babysit_postmerge as postmerge
 import refresh_pr_branch as refresh
+from repo_config_fake import RepoConfigFake
 
 REAL_ROLE_LABEL = postmerge._role_label
 

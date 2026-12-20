@@ -30,19 +30,19 @@ from babysit_review_trigger import (
     trigger_regex,
 )
 from babysit_state import write_state
-from guarded_mutation import (
-    add_head_pin_arguments,
-    add_worker_arguments,
-    begin_guarded_mutation,
-    require_worker_lease,
-    run_under_state_lock,
-)
 from babysit_util import (
     configure_stdio,
     is_json_object,
     json_object,
     parse_csv_set,
     parse_timestamp,
+)
+from guarded_mutation import (
+    add_head_pin_arguments,
+    add_worker_arguments,
+    begin_guarded_mutation,
+    require_worker_lease,
+    run_under_state_lock,
 )
 
 

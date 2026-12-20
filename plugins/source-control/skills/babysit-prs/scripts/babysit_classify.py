@@ -35,7 +35,6 @@ from typing import Any
 
 from babysit_util import is_json_object
 
-
 BLOCKING_TEXT_RE = re.compile(
     r"\b(p0|p1|p2|high[- ]severity|not approving|changes requested|"
     + r"request(?:s|ing)? changes|"

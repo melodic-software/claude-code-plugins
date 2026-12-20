@@ -49,6 +49,7 @@ class HookTelemetryTests(unittest.TestCase):
                         pass
             time.sleep(0.05)
         self.fail(f"timed out waiting for the telemetry sink to write {out_file}")
+        raise AssertionError("unreachable")
 
     def test_unset_sink_is_noop(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:

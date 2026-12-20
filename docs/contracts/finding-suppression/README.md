@@ -96,16 +96,19 @@ example must re-derive the affected anchors and then both keys:
 
 ```python
 import hashlib
-US = '\x1f'
 
-def discriminator(heading_path):              # heading_path: ordered enclosing headings
-    return hashlib.sha256(US.join(heading_path).encode('utf-8')).hexdigest()[:8]
+US = "\x1f"
 
-def finding_id(check, claim, sites):          # sites: [(surface, anchor), …]
+
+def discriminator(heading_path):  # heading_path: ordered enclosing headings
+    return hashlib.sha256(US.join(heading_path).encode("utf-8")).hexdigest()[:8]
+
+
+def finding_id(check, claim, sites):  # sites: [(surface, anchor), …]
     parts = [check, claim]
     for surface, anchor in sorted(sites, key=lambda p: (p[0].encode(), p[1].encode())):
         parts += [surface, anchor]
-    return hashlib.sha256(US.join(parts).encode('utf-8')).hexdigest()[:16]
+    return hashlib.sha256(US.join(parts).encode("utf-8")).hexdigest()[:16]
 ```
 
 This is the same rule the consumer enforces on every entry, so an example that does not satisfy it is

@@ -7,10 +7,10 @@ import subprocess
 import sys
 from pathlib import Path
 
-import pytest
+from conftest import PLUGIN_SCRIPTS
 
 import publish
-from conftest import PLUGIN_SCRIPTS
+import pytest
 
 
 def sources_file(tmp_path: Path, *entries: dict) -> str:

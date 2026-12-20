@@ -11,8 +11,9 @@ import time
 from datetime import datetime, timezone
 from pathlib import Path
 
-import pytest
 from conftest import LOCK, PLUGIN_SCRIPTS, config_env, envelope, run_cli
+
+import pytest
 from test_collect import collect, diag_path, records, store_root
 from test_collect_fleet import by_source, collect_sources, local_sources
 

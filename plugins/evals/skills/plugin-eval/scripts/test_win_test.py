@@ -63,13 +63,12 @@ class WinTest(unittest.TestCase):
         args += ["--a2", self.write("a2.json", result(a2, names))]
         if b is not None:
             args += ["--edit", self.write("b.json", result(b, names))]
-        proc = subprocess.run(
+        return subprocess.run(
             [sys.executable, str(SCRIPT), *args, *extra],
             capture_output=True,
             text=True,
             check=False,
         )
-        return proc
 
     def assertGate(self, proc, gate):
         self.assertEqual(proc.returncode, 1, proc.stdout + proc.stderr)

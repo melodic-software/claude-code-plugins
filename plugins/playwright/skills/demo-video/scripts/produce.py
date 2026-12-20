@@ -23,10 +23,9 @@ from multiprocessing import Pool
 from pathlib import Path
 from typing import Any
 
-from PIL import Image, ImageDraw
-
 import media_encode
 from demo_common import cursor_point, font, smooth
+from PIL import Image, ImageDraw
 from ripple_geometry import HALO, ring
 
 ACCENT = (45, 140, 255)

@@ -16,8 +16,9 @@ import json
 import subprocess
 import sys
 
-import pytest
 from conftest import FIXTURES, SCRIPTS
+
+import pytest
 
 PARSER = SCRIPTS.parents[2] / "scripts" / "parse_transcript.py"
 GOLDEN = FIXTURES / "golden"

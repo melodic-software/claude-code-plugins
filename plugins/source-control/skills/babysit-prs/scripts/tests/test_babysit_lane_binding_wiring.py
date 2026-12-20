@@ -16,7 +16,7 @@ import babysit_merge as merge
 import babysit_review_evidence as ev
 import test_babysit_lane_binding as lb_tests
 import test_babysit_review_evidence as ev_tests
-from test_babysit_review_evidence import S, UNEDITED, Base, thread, whole
+from test_babysit_review_evidence import UNEDITED, Base, S, thread, whole
 
 SEC = "claude-security-review"
 ACTIONS = {"__typename": "Bot", "login": "github-actions"}

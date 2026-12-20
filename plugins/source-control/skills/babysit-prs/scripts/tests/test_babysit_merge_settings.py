@@ -24,6 +24,7 @@ import unittest
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent.parent))
 
 import babysit_merge_settings as ms
+
 from tests import REPO_SETTINGS, REPO_SETTINGS_FILE
 
 SCRIPTS = pathlib.Path(__file__).resolve().parent.parent

@@ -34,8 +34,8 @@ import os
 import plistlib
 import re
 import secrets
-import shlex
 import select
+import shlex
 import signal
 import socket
 import socketserver
@@ -1440,13 +1440,13 @@ class ChannelRelay(Transport):
         """End watching and ring why. `reason` is fixed text: nothing the page server sent may
         reach the session through a ring."""
         if self.stopped.is_set():
-            return None
+            return
         self.reason = reason
         if release:
             self.release()
         self.stopped.set()
         self.ring(self, f"stopped watching: {reason}", stopped=1)
-        return None
+        return
 
     def run(self):
         """Poll until stopped. A bad answer or any unexpected error releases the lease and rings a
@@ -1633,7 +1633,7 @@ class ChannelServer:
     def handle(self, msg):
         method, mid = msg.get("method"), msg.get("id")
         if method is None or mid is None:
-            return
+            return None
         params = msg.get("params") if isinstance(msg.get("params"), dict) else {}
         if method == "initialize":
             asked = params.get("protocolVersion")

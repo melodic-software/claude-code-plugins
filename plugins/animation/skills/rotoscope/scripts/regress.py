@@ -23,11 +23,10 @@ import sys
 from pathlib import Path
 
 import cv2
-import numpy as np
-
 import extract
 import fit
 import measure
+import numpy as np
 from measure import render
 
 HERE = Path(__file__).resolve().parent

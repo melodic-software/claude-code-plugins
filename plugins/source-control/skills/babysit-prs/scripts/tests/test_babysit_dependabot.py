@@ -23,6 +23,7 @@ from typing import Any
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent.parent))
 
 import babysit_dependabot as dependabot
+
 from tests.node_gate import needs_node
 
 SHA = "d" * 40

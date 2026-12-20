@@ -22,7 +22,6 @@ import subprocess
 import sys
 from pathlib import Path
 
-
 INSTALL_ARGS = ("-m", "playwright", "install", "--only-shell", "chromium")
 INSTALL = "python " + " ".join(INSTALL_ARGS)
 

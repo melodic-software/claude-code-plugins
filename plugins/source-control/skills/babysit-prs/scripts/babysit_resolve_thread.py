@@ -215,11 +215,11 @@ from babysit_gh import (
     fetch_review_threads,
     gh_capture,
     gh_json,
-    gh_http_status as http_status_from_text,
     is_owner_repo_pair,
     parse_repo_number,
     resolve_authors,
 )
+from babysit_gh import gh_http_status as http_status_from_text
 from babysit_util import (
     configure_stdio,
     dig,
@@ -228,7 +228,6 @@ from babysit_util import (
     parse_csv_set,
     split_owner,
 )
-
 
 AUDIT_LOG_NAME = "resolve-thread-audit.jsonl"
 AUDIT_LOG_ROTATE_BYTES = 1024 * 1024

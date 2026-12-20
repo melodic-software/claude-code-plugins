@@ -26,8 +26,34 @@
       "markdownlint-cli2",
       "pyright",
       "pytest",
-      "biome"
+      "biome",
+      "vulture",
+      "yamllint"
     ],
+    "staticAnalysis": {
+      "mode": "auto",
+      "tools": {
+        "ruff": {
+          "enabled": true,
+          "mode": "auto"
+        },
+        "biome": {
+          "enabled": true,
+          "mode": "auto"
+        },
+        "vulture": {
+          "enabled": true,
+          "mode": "auto"
+        },
+        "yamllint": {
+          "enabled": true,
+          "mode": "enforcing"
+        },
+        "ty": {
+          "enabled": false
+        }
+      }
+    },
     "runChecks": {
       "policyRatchets": true,
       "commentLint": true,

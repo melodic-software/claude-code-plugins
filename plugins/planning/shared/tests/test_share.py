@@ -9,8 +9,8 @@ and the planning amendments (the tunnel outlives a server restart; tokens never 
 
 from __future__ import annotations
 
-import contextlib
 import base64
+import contextlib
 import datetime
 import io
 import itertools
@@ -1671,7 +1671,7 @@ class TestNamedTunnelLease(ShareCase):
     HOST = TestNamedTunnel.HOST
     ACCOUNT = "fedcba9876543210fedcba9876543210"
     TUNNEL = "c0ffee00-0000-4000-8000-000000000001"
-    SECRET = base64.b64encode(b"fake-tunnel-secret-for-tests-32b").decode()
+    FIELD_S = base64.b64encode(b"fake-tunnel-field-s-for-tests-32").decode()
     API_TEXT = "fake-api-token-for-tests"
 
     def setUp(self):
@@ -1681,7 +1681,7 @@ class TestNamedTunnelLease(ShareCase):
         self.token.write_text(
             base64.b64encode(
                 json.dumps(
-                    {"a": self.ACCOUNT, "t": self.TUNNEL, "s": self.SECRET}
+                    {"a": self.ACCOUNT, "t": self.TUNNEL, "s": self.FIELD_S}
                 ).encode()
             ).decode(),
             encoding="utf-8",
@@ -1754,7 +1754,7 @@ class TestNamedTunnelLease(ShareCase):
             for f in self.d.iterdir()
             if f.is_file()
         ]
-        self.assertFalse([t for t in seen if self.API_TEXT in t or self.SECRET in t])
+        self.assertFalse([t for t in seen if self.API_TEXT in t or self.FIELD_S in t])
 
     def test_a_link_another_interview_session_serves_falls_back_to_a_quick_tunnel(self):
         other = self.root / "other" / "shared" / "po"

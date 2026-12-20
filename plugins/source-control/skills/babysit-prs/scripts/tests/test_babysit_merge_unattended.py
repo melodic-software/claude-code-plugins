@@ -37,23 +37,14 @@ sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent.parent))
 import babysit_dependabot as dependabot
 import babysit_gh as gh
 import babysit_merge as merge
-import test_babysit_review_evidence as evidence_tests
-import babysit_merge_prefilter as prefilter
 import babysit_merge_policy as policy
+import babysit_merge_prefilter as prefilter
 import babysit_postmerge as postmerge
 import babysit_run_cache as run_cache
 import babysit_util as util
 import test_babysit_merge as fixtures
-from test_babysit_merge import (
-    DEPENDABOT_COMMIT,
-    EDITED_MERGE,
-    FIX_COMMIT,
-    STRAY_MERGE,
-    STRAY_MERGE_COMPARES,
-)
 import test_babysit_merge_async as async_fixtures
-from diff_risk import ChangedFile, LaneEvidence
-from repo_config_fake import RepoConfigFake
+import test_babysit_review_evidence as evidence_tests
 from babysit_merge_constants import (
     HOLD_LABELS_SECTION,
     HOLD_ROLES_SECTION,
@@ -67,6 +58,15 @@ from babysit_merge_primitives import (
     human_gated_label,
 )
 from babysit_postmerge_models import PostMergeReadError
+from diff_risk import ChangedFile, LaneEvidence
+from repo_config_fake import RepoConfigFake
+from test_babysit_merge import (
+    DEPENDABOT_COMMIT,
+    EDITED_MERGE,
+    FIX_COMMIT,
+    STRAY_MERGE,
+    STRAY_MERGE_COMPARES,
+)
 
 HEAD = fixtures.HEAD
 BASE = "c" * 40

@@ -8,9 +8,9 @@ import sys
 from datetime import datetime, timezone
 from pathlib import Path
 
-import pytest
 from conftest import PLUGIN_SCRIPTS
 
+import pytest
 import transcript_sources
 
 

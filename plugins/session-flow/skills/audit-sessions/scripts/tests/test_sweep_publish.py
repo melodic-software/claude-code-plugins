@@ -5,10 +5,11 @@ import json
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
-import census
-import transcript_sources
-import pytest
 from conftest import envelope
+
+import census
+import pytest
+import transcript_sources
 from test_sweep import keyed, record, sweep, tree, typed, write_store, write_verdicts
 
 HOME_B = "/" + "home/user-b"

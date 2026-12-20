@@ -49,18 +49,19 @@ from own_agent_fake import (
     REPO,
     SIZE_FIELD,
     SMALL,
-    STOPPED,
     STOP_LINE,
+    STOPPED,
     UNMAPPED,
     FakeGitHub,
     FakeGitHubState,
     field_event,
+    issue_status_events_fold,
     judge,
     ready_added,
     recorded,
-    issue_status_events_fold,
     stop_comment,
 )
+
 from tests.node_gate import needs_node
 
 

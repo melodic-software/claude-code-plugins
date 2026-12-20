@@ -11,9 +11,10 @@ from __future__ import annotations
 from collections import Counter
 from pathlib import Path
 
+from conftest import FIXTURES
+
 import pytest
 import transcript_reader
-from conftest import FIXTURES
 
 READER = FIXTURES / "reader"
 

@@ -29,9 +29,9 @@ from urllib.parse import unquote
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent.parent))
 
-from repo_config_fake import RepoConfigFake
 import babysit_gh
 import babysit_merge as merge
+from repo_config_fake import RepoConfigFake
 
 
 def _slurped(read: Any) -> Any:

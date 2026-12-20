@@ -24,6 +24,7 @@ sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent.parent))
 import babysit_postmerge as postmerge
 import babysit_verify_evidence as ve
 import test_babysit_verify_evidence as gate
+
 from tests.node_gate import needs_node
 
 RUNS = {

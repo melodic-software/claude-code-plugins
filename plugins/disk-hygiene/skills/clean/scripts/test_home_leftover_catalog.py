@@ -30,6 +30,7 @@ SCRIPT_DIR = Path(__file__).resolve().parent
 sys.path.insert(0, str(SCRIPT_DIR))
 
 import hygiene  # noqa: E402  (path set above)
+
 import hint_conditions  # noqa: E402  (lib path set by the engine import)
 
 ZERO = ""

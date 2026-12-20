@@ -11,8 +11,9 @@ import time
 from datetime import datetime, timezone
 from pathlib import Path
 
-import pytest
 from conftest import FAKE_CC_VERSION, LOCK, PLUGIN_SCRIPTS, envelope
+
+import pytest
 from test_collect import (
     append_record,
     collect,

@@ -5107,10 +5107,9 @@ class TheListingBuildsOnASavedOne(unittest.TestCase):
     def fake(self, *extra: dict[str, Any], base: list[Any] | None = None) -> FakeGitHub:
         """GitHub now: the base's artifacts (or `base`) and `extra`."""
         artifacts = [*(self.base if base is None else base), *extra]
-        fake = FakeGitHub(
+        return FakeGitHub(
             artifacts, {1: run(1), 2: run(2)}, {named(HEAD, "pass"): record()}
         )
-        return fake
 
     def judge(self, fake: FakeGitHub) -> tuple[ve.Reader, ve.Evidence]:
         def page(args: list[str], **kwargs: Any) -> Any:
@@ -7414,8 +7413,7 @@ class AnUnreadableRecordIsSharedForTheRun(unittest.TestCase):
     @staticmethod
     def foreign() -> FakeGitHub:
         """A pass at the head and PR 98's FAIL (run 3) whose record is gone."""
-        fake = passing(artifact(named(UNRELATED, "fail", 98), 3), runs={3: run(3)})
-        return fake
+        return passing(artifact(named(UNRELATED, "fail", 98), 3), runs={3: run(3)})
 
     def test_a_later_candidate_refuses_without_downloading_again(self) -> None:
         fake = self.foreign()

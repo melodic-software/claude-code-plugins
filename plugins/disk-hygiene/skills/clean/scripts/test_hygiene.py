@@ -25,11 +25,11 @@ import unittest
 from collections.abc import Callable, Iterable
 from contextlib import (
     ExitStack,
-    chdir as chdir_context,
     nullcontext,
     redirect_stderr,
     redirect_stdout,
 )
+from contextlib import chdir as chdir_context
 from pathlib import Path, PurePosixPath, PureWindowsPath
 from typing import Any, cast
 from unittest import mock

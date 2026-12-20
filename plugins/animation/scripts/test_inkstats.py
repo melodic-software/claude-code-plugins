@@ -16,8 +16,8 @@ sys.path.insert(0, str(HERE))
 
 try:
     import cv2
-    import numpy as np
     import inkstats
+    import numpy as np
     import workdir
 except ImportError as e:
     MISSING = str(e)

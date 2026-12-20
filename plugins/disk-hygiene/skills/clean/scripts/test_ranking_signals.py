@@ -12,6 +12,7 @@ from typing import Any
 from unittest import mock
 
 import hygiene
+
 import ranking_signals as ranking
 
 SEC = 1_000_000_000

@@ -916,11 +916,7 @@ class RenderTests(unittest.TestCase):
             for line in result.stdout.splitlines()
             if line.startswith("| ") and not line.startswith("| File |")
         ]
-        measure_rows = [
-            line
-            for line in table
-            if line.startswith("| zzz/") or line.startswith("| a/")
-        ]
+        measure_rows = [line for line in table if line.startswith(("| zzz/", "| a/"))]
         self.assertEqual(len(measure_rows), 200)
         self.assertTrue(
             measure_rows[0].startswith(

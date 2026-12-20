@@ -15,8 +15,8 @@ sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent.parent))
 import babysit_delta as delta
 import babysit_feedback as feedback
 import babysit_gh as gh
-from repo_config_fake import RepoConfigFake
 import pr_queue_snapshot as snapshot
+from repo_config_fake import RepoConfigFake
 
 
 def _advisory_error(key="owner/repo#1"):

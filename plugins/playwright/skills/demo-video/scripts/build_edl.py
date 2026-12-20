@@ -40,7 +40,6 @@ from pathlib import Path
 from typing import Any, NoReturn
 
 import numpy as np
-
 from crop_geometry import crop_box, crop_scale
 from demo_common import (
     SMOOTH_PEAK_A,

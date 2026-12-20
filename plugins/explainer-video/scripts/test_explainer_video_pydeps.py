@@ -8,8 +8,8 @@ under any Python with pip.
 """
 
 import base64
-import contextlib
 import builtins
+import contextlib
 import hashlib
 import importlib.util
 import io

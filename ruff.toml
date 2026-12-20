@@ -7,11 +7,16 @@ extend-exclude = ["plugins/code-tidying/skills/remove-comments/evals/fixtures/re
 select = [
   "F",
   "E", "W",
+  "I",
   "ASYNC",
+  "RET",
   "TID",
+  "PIE",
   "LOG",
   "G",
+  "PLE",
   "FIX",
+  "ERA",
 ]
 
 ignore = [
@@ -19,6 +24,19 @@ ignore = [
   # https://docs.astral.sh/ruff/formatter/#conflicting-lint-rules
   "E501",
 ]
+
+[lint.isort]
+section-order = [
+  "future",
+  "standard-library",
+  "sys-path-helpers",
+  "third-party",
+  "first-party",
+  "local-folder",
+]
+
+[lint.isort.sections]
+sys-path-helpers = ["conftest", "hygiene", "resume_cases", "support"]
 
 [lint.mccabe]
 max-complexity = 12
@@ -48,9 +66,15 @@ max-args = 5
 "lib/session-bridge/session_bridge.py" = ["TID"]
 "lib/session_record.py" = ["TID"]
 "lib/suppression-scan.py" = ["TID"]
-"lib/transcript_run.py" = ["TID"]
+# TODO(#22648): Split unformatted >950-line legacy files before reformatting crosses size-check (1000 lines).
+"lib/transcript_run.py" = ["TID", "I001"]
+"plugins/session-flow/scripts/transcript_run.py" = ["TID", "I001"]
+"plugins/session-flow/skills/audit-sessions/scripts/tests/test_collect.py" = ["TID", "I001"]
+"plugins/session-flow/skills/audit-sessions/scripts/tests/test_sweep.py" = ["TID", "I001", "PIE804"]
+"plugins/planning/surface/round.py" = ["TID", "I001"]
 # pytest asserts with plain `assert`, which S101 flags:
 # https://docs.astral.sh/ruff/rules/assert/
+"tests/**" = ["S101"]
 "**/tests/**" = ["S101"]
 "**/test_*.py" = ["S101"]
 

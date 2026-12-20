@@ -32,8 +32,8 @@ import unittest
 from collections.abc import Mapping
 from datetime import UTC, datetime, timedelta
 from typing import Any
-from urllib.parse import parse_qsl
 from unittest import mock
+from urllib.parse import parse_qsl
 
 for _leaked_git_var in (
     "GIT_DIR",

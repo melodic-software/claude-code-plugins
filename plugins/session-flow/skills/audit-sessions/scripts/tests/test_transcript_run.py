@@ -11,10 +11,11 @@ import threading
 import time
 from pathlib import Path
 
+from conftest import FIXTURES, PLUGIN_SCRIPTS
+
 import pytest
 import session_record
 import transcript_run
-from conftest import FIXTURES, PLUGIN_SCRIPTS
 from transcript_sources import SourceEntry
 
 for _leaked_git_var in ("GIT_DIR", "GIT_WORK_TREE", "GIT_CONFIG"):

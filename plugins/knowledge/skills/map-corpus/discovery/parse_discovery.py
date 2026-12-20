@@ -29,7 +29,7 @@ import re
 import sys
 import xml.etree.ElementTree as ET
 from typing import NoReturn
-from urllib.parse import urljoin, urlsplit, urlunsplit, parse_qsl, urlencode
+from urllib.parse import parse_qsl, urlencode, urljoin, urlsplit, urlunsplit
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from repo_tree_adapters import ADAPTERS  # noqa: E402

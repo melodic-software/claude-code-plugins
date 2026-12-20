@@ -76,8 +76,7 @@ def strip_md(text: str) -> str:
     text = re.sub(r"`[^`]+`", " ", text)
     text = re.sub(r"\[([^\]]+)\]\([^)]+\)", r"\1", text)
     text = re.sub(r"[*_~>#]+", " ", text)
-    text = text.replace("\\", " ")
-    return text
+    return text.replace("\\", " ")
 
 
 def normalize(text: str) -> str:

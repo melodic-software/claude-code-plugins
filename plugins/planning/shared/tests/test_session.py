@@ -24,8 +24,9 @@ FIXTURES = HERE / "fixtures"
 if str(SHARED) not in sys.path:
     sys.path.insert(0, str(SHARED))
 
+import support  # noqa: E402  (beside this file; sys.path is set just above)
+
 import session  # noqa: E402  (the module lives one directory up; sys.path is set just above)
-import support  # noqa: E402  (beside this file; imported after session so its sys.path entry is set)
 
 HOST = "host"
 PNG = "0123456789abcdef.png"
@@ -9016,8 +9017,7 @@ class TestLiveEntries(SessionCase):
         }
 
     def approve(self, lid, **body):
-        out = self.act("approve_live", HOST, {"id": lid, **body})
-        return out
+        return self.act("approve_live", HOST, {"id": lid, **body})
 
     def go_running(self, lid, url="https://quiet-fox.trycloudflare.com", **body):
         self.approve(lid, **body)

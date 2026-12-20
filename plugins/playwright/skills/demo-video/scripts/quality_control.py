@@ -38,10 +38,6 @@ from pathlib import Path
 from typing import Any
 
 import numpy as np
-from PIL import Image, ImageDraw, ImageOps
-
-from frame_seek import check_frame, seek_time
-from stepped_frames import uneven_frames
 from demo_common import (
     SMOOTH_10_90,
     SMOOTH_PEAK_A,
@@ -53,6 +49,9 @@ from demo_common import (
     load_config,
     page_change,
 )
+from frame_seek import check_frame, seek_time
+from PIL import Image, ImageDraw, ImageOps
+from stepped_frames import uneven_frames
 
 AW, AH = 240, 135
 SW, SH = 480, 270

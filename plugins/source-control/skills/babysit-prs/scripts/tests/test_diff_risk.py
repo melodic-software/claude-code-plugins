@@ -18,8 +18,8 @@ os.environ["GIT_CONFIG_NOSYSTEM"] = "1"
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent.parent))
 
 import babysit_merge_policy
-import diff_risk
 import babysit_tracker_binding
+import diff_risk
 from diff_risk import (
     ChangedFile,
     LaneEvidence,
@@ -31,7 +31,6 @@ from diff_risk import (
     normalize_path,
     score,
 )
-
 
 _UNSET = object()
 

@@ -8,8 +8,9 @@ import subprocess
 import sys
 from pathlib import Path
 
-import pytest
 from conftest import FIXTURES, PLUGIN_SCRIPTS, envelope, run_cli
+
+import pytest
 from test_collect import collect, records, store_root
 from test_collect_fleet import collect_sources
 

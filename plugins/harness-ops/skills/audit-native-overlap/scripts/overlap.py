@@ -58,9 +58,8 @@ _LIB_DIR = Path(__file__).resolve().parents[3] / "lib"
 if str(_LIB_DIR) not in sys.path:
     sys.path.insert(0, str(_LIB_DIR))
 
-from registrations import registrations_of  # noqa: E402  (path set above; plugin-bundled module)
-
 import discover  # noqa: E402  (sibling module; the script's own directory is on sys.path)
+from registrations import registrations_of  # noqa: E402  (path set above; plugin-bundled module)
 
 MIN_PYTHON = (3, 11)
 

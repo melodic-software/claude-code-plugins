@@ -13,10 +13,11 @@ import sys
 import time
 from pathlib import Path
 
+from conftest import LOCK, PLUGIN_SCRIPTS, config_env, envelope
+
 import friction_scan
 import redact
 import session_record
-from conftest import LOCK, PLUGIN_SCRIPTS, config_env, envelope
 
 sys.path.insert(0, str(PLUGIN_SCRIPTS))
 import collect  # noqa: E402
