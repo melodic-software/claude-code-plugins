@@ -51,6 +51,11 @@ Stdout, one verdict line on every check run (--help prints none):
   counter=bash: the Python counter did not run, so markers in resolved or outdated
   review threads count and classification credit is not split by surface.
 
+Findings count one per line carrying a live severity marker; negated or zero-tally
+mentions ("No CRITICAL issues", "0 SUGGESTION", "CRITICAL: 0") are skipped. If a
+non-finding line still counts (a summary restating a tally), add a classification
+row for it (INCORRECT: summary, not a finding).
+
 Exit codes:
   0  ready
   1  blocked
@@ -190,6 +195,11 @@ SELF_JSON="$(printf '%s\n' "${SELF_LOGINS[@]}" | jq -nR '[inputs]')"
 SEVERITY_WORDS_RE='CRITICAL|IMPORTANT|SUGGESTION'
 SEVERITY_BADGE_RE='/badge/P[0-3]-'
 SEVERITY_PLAIN_RE='\[P[0-3]\]'
+NB='[^A-Za-z0-9_]'
+NEG_SEV="(CRITICAL|IMPORTANT|SUGGESTION)"
+NEG_LEAD="(^|$NB)([Nn][Oo]|[Zz][Ee][Rr][Oo]|0|[Ww][Ii][Tt][Hh][Oo][Uu][Tt])[[:space:]]+$NEG_SEV"
+NEG_CHAIN="(([[:space:]]*[,/][[:space:]]*|[[:space:]]+([Oo][Rr]|[Aa][Nn][Dd]|[Nn][Oo][Rr])[[:space:]]+)(([Nn][Oo]|[Zz][Ee][Rr][Oo]|0)[[:space:]]+)?$NEG_SEV)*"
+NEG_TALLY="${NEG_SEV}[[:space:]]*[:=][[:space:]]*0($NB|\$)"
 CLASSIFY_CELL_RE='[|][^a-z0-9_|]*(valid|incorrect|uncertain|intentional)([ \t]*[^a-z0-9_ \t|][^|]*)?[ \t]*([|]|$)'
 CLASSIFY_ROW_RE="^[[:space:]]*[|].*${CLASSIFY_CELL_RE}"
 
@@ -219,15 +229,13 @@ self_source_bodies="$(printf '%s\n' "$self_bodies" | classify_rows strip)"
 all_bodies="$non_self_bodies
 $self_source_bodies"
 
-sev_words=$(printf '%s\n' "$all_bodies" | grep -owE "$SEVERITY_WORDS_RE" | grep -c . || true)
-sev_badges=$(printf '%s\n' "$all_bodies" | grep -oE "$SEVERITY_BADGE_RE" | grep -c . || true)
-sev_plain=$(printf '%s\n' "$all_bodies" | grep -oE "$SEVERITY_PLAIN_RE" | grep -c . || true)
+findings=$(printf '%s\n' "$all_bodies" |
+  sed -E -e "s#$NEG_LEAD$NEG_CHAIN#\\1#g" -e "s#$NEG_TALLY#\\2#g" |
+  grep -cE "(^|$NB)($SEVERITY_WORDS_RE)($NB|\$)|$SEVERITY_BADGE_RE|$SEVERITY_PLAIN_RE" || true)
 classified=$(printf '%s\n' "$self_bodies" | classify_rows count)
-sev_words=${sev_words//[^0-9]/}
-sev_badges=${sev_badges//[^0-9]/}
-sev_plain=${sev_plain//[^0-9]/}
+findings=${findings//[^0-9]/}
+findings=${findings:-0}
 classified=${classified//[^0-9]/}
-findings=$((${sev_words:-0} + ${sev_badges:-0} + ${sev_plain:-0}))
 classified=${classified:-0}
 
 ((classified > findings)) && classified="$findings"

@@ -192,7 +192,7 @@ D1–D7 cycles, with dozens of findings glossed in one pass.
 **Mechanical enforcement (gate, not prose):** prose wording alone still under-decomposed in
 practice, so a gate enforces it:
 `bash "${CLAUDE_PLUGIN_ROOT}/scripts/babysit-readiness-gate.sh" <pr>` counts source findings
-(severity markers in reviewer comments) vs classification rows (VALID/INCORRECT/UNCERTAIN/INTENTIONAL
+(lines carrying a severity marker in reviewer comments) vs classification rows (VALID/INCORRECT/UNCERTAIN/INTENTIONAL
 in your replies) and exits non-zero when rows < findings. The ledger shape above says how to
 decompose; the gate enforces that you did. An iteration cannot complete while it
 reports `READINESS_BLOCKED`. It says nothing about whether the PR can merge; that is the merge
@@ -201,8 +201,16 @@ gate's `ready` field alone
 "Two Gates, One Merge-Ready Authority").
 
 **What the gate counts:** totals, not comment by comment, and only findings that carry a
-severity marker. Findings with none (plain bullets, table rows or sub-headings) escape both the
-gate and a grep for markers, so for those, step 1 above counts findings by reading the comment.
+severity marker. It counts one finding per marked line, not per marker, and skips negated or
+zero-tally mentions (`No CRITICAL or IMPORTANT issues`, `0 SUGGESTION`, `CRITICAL: 0`). Findings
+with no marker (plain bullets, table rows or sub-headings) escape both the gate and a grep for
+markers, so for those, step 1 above counts findings by reading the comment. Two findings on one
+marked line count once, so decompose them by reading, not by the gate's number.
+
+**Over-count recourse:** when the gate still counts a line that is not a finding (a summary
+sentence restating a tally, a continuation line that repeats a severity word), add a
+classification row for that line (`INCORRECT`, noting it is a summary, not a finding) rather than
+editing the reviewer's text or skipping the gate.
 A severity marker in your own replies outside
 a classification row counts as a finding too, so keep severity words out of follow-up and other
 prose replies.
