@@ -70,7 +70,7 @@ no catalog overlay entry; deprecations and demotions are proposed in `TODO.md` t
 runs, the structural `permissions.deny` boundary (`scheduled-settings.json`, enforced via
 `--settings` / `--with` in `monthly-run.ps1` and documented for Desktop tasks in
 `skills/setup/reference/schedule.md`) blocks writes under `scripts/*/checks/`, writes to
-`catalog/checks.local.jsonc`, `state/approvals.json`, and `state/mutes.json`, and elevated-pass
+`<StateBase>/catalog/checks.local.jsonc`, `state/approvals.json`, and `state/mutes.json`, and elevated-pass
 commands (`New-ElevatedLaunch`, `Start-ElevatedLaunch`).
 
 ## OS detection and routing
