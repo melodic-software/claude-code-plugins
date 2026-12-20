@@ -147,8 +147,37 @@ nearest_existing_dir() {
   [[ -d "$p" ]] && printf '%s' "$p"
 }
 
-resolve_phys_path() {
-  local suffix="" cur="$1" prev="" base=""
+normalize_path() {
+  local raw="$1" is_abs=0 seg="" out=""
+  [[ "$raw" == /* ]] && is_abs=1
+  local -a parts=() stack=()
+  local IFS='/'
+  read -r -a parts <<<"$raw"
+  for seg in "${parts[@]}"; do
+    case "$seg" in
+      '' | '.') continue ;;
+      '..')
+        if ((${#stack[@]} > 0)); then
+          unset 'stack[${#stack[@]}-1]'
+        elif ((is_abs == 0)); then
+          stack+=('..')
+        fi
+        ;;
+      *) stack+=("$seg") ;;
+    esac
+  done
+  for seg in "${stack[@]}"; do
+    out="${out:+$out/}$seg"
+  done
+  if ((is_abs)); then
+    printf '/%s' "$out"
+  else
+    printf '%s' "${out:-.}"
+  fi
+}
+
+resolve_existing_prefix() {
+  local suffix="" cur="$1" prev="" base="" cur_phys=""
   while [[ -n "$cur" && ! -d "$cur" ]]; do
     base="$(basename "$cur")"
     suffix="/$base$suffix"
@@ -157,12 +186,22 @@ resolve_phys_path() {
     [[ "$cur" != "$prev" ]] || break
   done
   [[ -d "$cur" ]] || return 1
-  local cur_phys
   cur_phys="$(cd "$cur" && pwd -P)" || return 1
   if [[ "$cur_phys" == / ]]; then
     printf '%s' "${suffix:-/}"
   else
     printf '%s%s' "$cur_phys" "$suffix"
+  fi
+}
+
+resolve_phys_path() {
+  local combined normalized
+  combined="$(resolve_existing_prefix "$1")" || return 1
+  normalized="$(normalize_path "$combined")"
+  if [[ "$normalized" == "$combined" ]]; then
+    printf '%s' "$normalized"
+  else
+    resolve_existing_prefix "$normalized"
   fi
 }
 
@@ -176,27 +215,35 @@ try_auto_candidate() {
   cand="$(strip_trailing_slashes "$cand")"
   is_root_path "$cand" && return 1
 
-  local probe_dir="$cand"
-  if [[ ! -d "$cand" ]]; then
-    ((allow_mkdir)) || return 1
-    probe_dir="$(nearest_existing_dir "$cand")" || return 1
-    [[ -n "$probe_dir" ]] || return 1
-  fi
-
   local cand_phys
   cand_phys="$(resolve_phys_path "$cand")" || return 1
+  cand_phys="$(strip_trailing_slashes "$cand_phys")"
+  is_root_path "$cand_phys" && return 1
   is_inside_repo "$cand_phys" "$REPO_PHYS" && return 1
+
+  local probe_dir="$cand_phys"
+  if [[ ! -d "$cand_phys" ]]; then
+    ((allow_mkdir)) || return 1
+    probe_dir="$(nearest_existing_dir "$cand_phys")" || return 1
+    [[ -n "$probe_dir" ]] || return 1
+  fi
 
   local cand_vol
   cand_vol="$(volume_of "$probe_dir")"
   [[ -n "$cand_vol" && "$cand_vol" == "$REPO_VOLUME" ]] || return 1
 
-  if [[ ! -d "$cand" ]]; then
-    mkdir -p "$cand" 2>/dev/null || return 1
+  if [[ ! -d "$cand_phys" ]]; then
+    mkdir -p "$cand_phys" 2>/dev/null || return 1
   fi
-  [[ -d "$cand" && -w "$cand" ]] || return 1
+  [[ -d "$cand_phys" && -w "$cand_phys" ]] || return 1
 
-  ROOT="$cand"
+  local created_phys
+  created_phys="$(cd "$cand_phys" 2>/dev/null && pwd -P)" || return 1
+  is_inside_repo "$created_phys" "$REPO_PHYS" && return 1
+  cand_vol="$(volume_of "$created_phys")"
+  [[ -n "$cand_vol" && "$cand_vol" == "$REPO_VOLUME" ]] || return 1
+
+  ROOT="$created_phys"
   SCRATCH_VOLUME="$cand_vol"
   return 0
 }

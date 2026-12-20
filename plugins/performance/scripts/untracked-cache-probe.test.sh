@@ -199,6 +199,25 @@ esac
 assert_eq "inside-repo XDG_CACHE_HOME is never created" "absent" "$([[ -e "$REPO/.cache" ]] && echo present || echo absent)"
 assert_eq "repo-parent fallback after inside-repo XDG leaves no leftover dirs" "0" "$(left_in "$WORK")"
 
+capture from "$REPO" env PATH="$FALLBACK_SHIM:$PATH" TMPDIR="$ROOT" XDG_CACHE_HOME="$WORK/missing/../repo/cache" bash "$PROBE"
+case "$RUN_RC:$(line result)" in
+  0:supported | 1:unsupported) pass "dotdot-normalized inside-repo XDG_CACHE_HOME is skipped for repo parent ($RUN_RC)" ;;
+  *) fail "dotdot-normalized inside-repo XDG_CACHE_HOME is skipped for repo parent" "0:supported or 1:unsupported" "$RUN_RC:$(line result)" ;;
+esac
+assert_eq "missing prefix before dotdot is never created" "absent" "$([[ -e "$WORK/missing" ]] && echo present || echo absent)"
+assert_eq "dotdot target inside repo is never created" "absent" "$([[ -e "$REPO/cache" ]] && echo present || echo absent)"
+assert_not_contains "dotdot-normalized inside-repo XDG never probes inside repo" "$REPO/" "$(line detail)"
+assert_eq "repo-parent fallback after dotdot XDG leaves no leftover dirs" "0" "$(left_in "$WORK")"
+
+ln -s "$REPO" "$WORK/repo-link"
+capture from "$REPO" env PATH="$FALLBACK_SHIM:$PATH" TMPDIR="$ROOT" XDG_CACHE_HOME="$WORK/missing/../repo-link/cache" bash "$PROBE"
+case "$RUN_RC:$(line result)" in
+  0:supported | 1:unsupported) pass "dotdot-plus-symlink inside-repo XDG_CACHE_HOME is skipped ($RUN_RC)" ;;
+  *) fail "dotdot-plus-symlink inside-repo XDG_CACHE_HOME is skipped" "0:supported or 1:unsupported" "$RUN_RC:$(line result)" ;;
+esac
+assert_eq "dotdot-plus-symlink target inside repo is never created" "absent" "$([[ -e "$REPO/cache" ]] && echo present || echo absent)"
+assert_not_contains "dotdot-plus-symlink XDG never probes inside repo" "$REPO/" "$(line detail)"
+
 capture from "$WORK/plain" env PATH="$FALLBACK_SHIM:$PATH" TMPDIR="$ROOT" XDG_CACHE_HOME="$XDG_SAME" bash "$PROBE" --repo "$REPO" --json
 case "$RUN_RC" in
   0 | 1) pass "--repo --json succeeds from outside the repository ($RUN_RC)" ;;

@@ -16,6 +16,7 @@ os.environ.setdefault("GIT_CONFIG_GLOBAL", os.devnull)
 os.environ["GIT_CONFIG_NOSYSTEM"] = "1"
 
 FINDINGS = Path(__file__).resolve().parent / "findings.py"
+FIXTURES = Path(__file__).resolve().parent / "fixtures"
 GIT = shutil.which("git") or "git"
 
 
@@ -128,22 +129,10 @@ def test_pr_timing_repo_dir_runs_gh_in_target_repo(tmp_path: Path) -> None:
     outside.mkdir()
 
     cwd_log = tmp_path / "gh-cwd.txt"
-    pr_payload = json.dumps(
-        [
-            {
-                "number": 7,
-                "createdAt": "2026-12-01T10:00:00Z",
-                "mergedAt": "2026-12-01T11:00:00Z",
-                "reviews": [{"submittedAt": "2026-12-01T10:15:00Z"}],
-                "additions": 10,
-                "deletions": 4,
-                "changedFiles": 2,
-            }
-        ]
-    )
+    pr_fixture = FIXTURES / "gh-pr-list.json"
     env = _write_gh_shim(
         tmp_path / "shim",
-        f"pwd -P >> \"{cwd_log}\"\nprintf '%s\\n' '{pr_payload}'\n",
+        f'pwd -P >> "{cwd_log}"\ncat "{pr_fixture}"\n',
     )
 
     inside = _run(["pr-timing", "--limit", "5"], cwd=repo, env=env)
@@ -155,7 +144,12 @@ def test_pr_timing_repo_dir_runs_gh_in_target_repo(tmp_path: Path) -> None:
     )
     assert via_flag.returncode == 0, via_flag.stderr
 
-    assert json.loads(via_flag.stdout) == json.loads(inside.stdout)
+    in_doc = json.loads(inside.stdout)
+    out_doc = json.loads(via_flag.stdout)
+    assert out_doc == in_doc
+    assert out_doc["prs"] == 3
+    assert out_doc["open_to_merge"]["samples"] == 3
+    assert out_doc["first_review"]["samples"] == 1
     recorded = [
         Path(line).resolve()
         for line in cwd_log.read_text(encoding="utf-8").splitlines()
@@ -173,50 +167,23 @@ def test_ci_timing_keeps_owner_repo_and_reads_timeouts_from_repo_dir(
 
     wf_dir = repo / ".github" / "workflows"
     wf_dir.mkdir(parents=True)
-    (wf_dir / "ci.yml").write_text(
-        "name: CI\njobs:\n  test:\n    name: Test Suite\n    timeout-minutes: 15\n",
+    (wf_dir / "require.yml").write_text(
+        "name: PR Require Checks\n"
+        "jobs:\n"
+        "  resolve-unblock:\n"
+        "    name: Resolve Unblock\n"
+        "    timeout-minutes: 15\n",
         encoding="utf-8",
     )
 
-    runs_payload = json.dumps(
-        [
-            {
-                "databaseId": 101,
-                "attempt": 1,
-                "createdAt": "2026-12-01T10:00:00Z",
-                "startedAt": "2026-12-01T10:00:10Z",
-                "updatedAt": "2026-12-01T10:02:10Z",
-                "conclusion": "success",
-                "workflowDatabaseId": 1,
-                "workflowName": "CI",
-            }
-        ]
-    )
-    jobs_payload = json.dumps(
-        [
-            {
-                "name": "Test Suite",
-                "conclusion": "success",
-                "created_at": "2026-12-01T10:00:05Z",
-                "started_at": "2026-12-01T10:00:10Z",
-                "completed_at": "2026-12-01T10:02:10Z",
-                "steps": [
-                    {
-                        "name": "Run tests",
-                        "conclusion": "success",
-                        "started_at": "2026-12-01T10:00:20Z",
-                        "completed_at": "2026-12-01T10:02:00Z",
-                    }
-                ],
-            }
-        ]
-    )
+    runs_fixture = FIXTURES / "gh-run-list.json"
+    jobs_fixture = FIXTURES / "gh-run-jobs.json"
     env = _write_gh_shim(
         tmp_path / "shim",
         f'if [[ "$1" == "run" ]]; then\n'
-        f"  printf '%s\\n' '{runs_payload}'\n"
+        f'  cat "{runs_fixture}"\n'
         f"else\n"
-        f"  printf '%s\\n' '{jobs_payload}'\n"
+        f'  cat "{jobs_fixture}"\n'
         f"fi\n",
     )
 
@@ -228,7 +195,11 @@ def test_ci_timing_keeps_owner_repo_and_reads_timeouts_from_repo_dir(
             "--repo-dir",
             str(repo),
             "--now",
-            "2026-12-01T12:00:00Z",
+            "2026-11-28T22:38:32Z",
+            "--top",
+            "1",
+            "--job-runs",
+            "1",
         ],
         cwd=outside,
         env=env,
@@ -236,10 +207,12 @@ def test_ci_timing_keeps_owner_repo_and_reads_timeouts_from_repo_dir(
     assert res.returncode == 0, res.stderr
     doc = json.loads(res.stdout)
     assert doc["repo"] == "acme/widget"
+    assert doc["runs_listed"] == 300
     job = doc["workflows"][0]["slowest_jobs"][0]
+    assert job["job"] == "`Resolve Unblock`"
     assert job["timeout_minutes"] == 15
-    assert job["timeout_source"] == ".github/workflows/ci.yml"
-    assert job["headroom_ms"] == 15 * 60000 - 120000
+    assert job["timeout_source"] == ".github/workflows/require.yml"
+    assert job["headroom_ms"] == 15 * 60000 - 10000
 
 
 def test_permission_counts_and_lint_catalog_accept_repo_dir(tmp_path: Path) -> None:
