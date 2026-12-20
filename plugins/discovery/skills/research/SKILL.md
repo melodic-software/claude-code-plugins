@@ -70,7 +70,7 @@ Agent({
 
 **Verification scales to the evidence use.** Under `Evidence use: internal`, the verifier grades rows 4, 7 and 12 only for the claims a stated decision cites, named on the `Claims:` line, and no rework round runs. Under `publish` the line is omitted and the full loop runs. Detail: `${CLAUDE_PLUGIN_ROOT}/skills/research/context/dispatch.md` ("Scale it to the evidence use").
 
-Write its `verification_line` over `verification: pending`; a FAIL row returns to its phase (bounded: "Effort, source breadth"). **Skipping the verifier for cost**, write `verification: skipped (cost)`; never leave `pending` after this boundary. First run `bash "${CLAUDE_PLUGIN_ROOT}/lib/read-verification.sh" --plugin discovery --skill research --file docs/conventions/discovery.yaml` and report its line. A reader call that is denied or declined at a prompt is not a gate: it resolves `standard`. dispatch.md ("The verification level") says what each level does. Values: `${CLAUDE_PLUGIN_ROOT}/reference/parent-contract.md` ("The `verification:` values"). Brief, write-back, project fit: `${CLAUDE_PLUGIN_ROOT}/skills/research/context/dispatch.md` ("The orchestration boundary").
+Write its `verification_line` over `verification: pending`; a FAIL row returns to its phase (bounded: "Effort, source breadth"). **Skipping the verifier for cost**, write `verification: skipped (cost)`; never leave `pending` after this boundary. First run `bash "${CLAUDE_PLUGIN_ROOT}/lib/read-verification.sh" --plugin discovery --skill research --file docs/conventions/discovery.yaml` and report its line. A reader call that is denied or declined at a prompt is not a gate: it resolves `standard`. dispatch.md ("The verification level") says what each level does. Values: `${CLAUDE_PLUGIN_ROOT}/reference/parent-contract-verification.md` ("The `verification:` values"). Brief, write-back, project fit: `${CLAUDE_PLUGIN_ROOT}/skills/research/context/dispatch.md` ("The orchestration boundary").
 
 ## Outcome gate (run before presenting)
 
@@ -105,7 +105,7 @@ Non-topic tokens (`breadth=`, `deep`, `--unattended`), a dispatched run, and a r
 
 ## Disciplines
 
-Full recipes and rationale: `${CLAUDE_PLUGIN_ROOT}/skills/research/context/discipline.md` (also the canonical source-tier table for this plugin). The Effort row is the ceiling over discipline 8: "Effort, source breadth" below.
+Full recipes: `${CLAUDE_PLUGIN_ROOT}/skills/research/context/discipline.md` (source-tier table) and `discipline-protocols.md`. The Effort row is the ceiling over discipline 8: "Effort, source breadth" below.
 
 1. **3 phases minimum**. Phase 1 (broad), Phase 2 (targeted, informed by Phase 1, includes falsification), Phase 3 (preferred-sources / tool-ecosystem fallback)
 2. **Queries scale to open questions: the floor is a starting point, not a target.** Phase 1 opens with ≥3 queries to seed the evidence base; Phase 2 and Phase 3 each run **one query per unresolved gap/conflict** surfaced by the prior phase's written analysis (≥3, no upper cap). A run that stops at the floor while numbered gaps remain has not finished the phase
@@ -130,7 +130,7 @@ Rationale for the ceiling over discipline 8, and skipped-phase N/A: the discipli
 Caller effort for this run is `${CLAUDE_EFFORT}`. If that still begins with `${`, this body was read
 directly and the substitution never ran: run as `high`, every phase below. A value the table below
 does not name also runs as `high`.
-Record: `${CLAUDE_PLUGIN_ROOT}/reference/parent-contract.md`,
+Record: `${CLAUDE_PLUGIN_ROOT}/reference/parent-contract-verification.md`,
 "Harness facts the dispatch design rests on". A dispatched run follows envelope `Source breadth:`
 from this load, not the researcher pin. Missing line: `high`, named in the artifact.
 
@@ -210,7 +210,7 @@ Evidence use: <internal|publish>
 Research config: corroborators=<n> recency=<active>/<standard>/<guide>
 ```
 
-At `Budget: low` the parent contract's "`Budget:` vocabulary" sets the `Turn budget:` value. `Source breadth:` is `${CLAUDE_EFFORT}` as this load rendered it (a literal placeholder means the body was read from disk: write `high`). Why each field exists and how a missing one degrades: [`${CLAUDE_PLUGIN_ROOT}/reference/parent-contract.md`](${CLAUDE_PLUGIN_ROOT}/reference/parent-contract.md), which the dispatch does not need.
+At `Budget: low` the parent contract's "`Budget:` vocabulary" sets the `Turn budget:` value. `Source breadth:` is `${CLAUDE_EFFORT}` as this load rendered it (a literal placeholder means the body was read from disk: write `high`). Why each field exists and how a missing one degrades: [parent-contract.md](${CLAUDE_PLUGIN_ROOT}/reference/parent-contract.md), which the dispatch does not need.
 
 **Each spawn's `model` and `effort`**, researcher and research-verifier alike, follow that file's "The worker's model and effort are the parent's call": pass the routed `model` and `effort` that `/multi-agent:route` (if enabled) resolves for the agent's role on every spawn; the agent's frontmatter pins are the fallback when route does not resolve.
 
@@ -227,7 +227,7 @@ New-Item -ItemType Directory -Force -Path '<memory-slice path>' | Out-Null
 New-Item -ItemType File -Force -Path '<memory-slice path>/.research-dispatch' | Out-Null
 ```
 
-The one obligation the acceptance gate does not grade (the memory root's `.gitignore` guard) is in [`${CLAUDE_PLUGIN_ROOT}/reference/parent-contract.md`](${CLAUDE_PLUGIN_ROOT}/reference/parent-contract.md).
+The one obligation the acceptance gate does not grade (the memory root's `.gitignore` guard) is in [parent-contract-verification.md](${CLAUDE_PLUGIN_ROOT}/reference/parent-contract-verification.md).
 
 ## Running inline
 
@@ -237,7 +237,7 @@ The one obligation the acceptance gate does not grade (the memory root's `.gitig
 - **Cost**, a dispatched run pays full depth every time, including for a one-line version lookup whose doc you can already name. Inline moves that cost into this context without reducing it; `breadth=low` (see "Effort, source breadth") is what reduces it.
 - **The invoking context is already a subagent**. Dispatch-by-default is scoped to the main-conversation boundary, so a subagent invoking this skill runs it inline. The outer dispatch already supplied the fresh context. Hoisting, not nesting.
 
-**Not an escape-hatch reason:** an un-runnable research gate. Before **dispatching**, probe `--help` on the artifact checker, the coverage checker, and the source-applicability checker, chained in one call so an unconfigured session sees one prompt; before an **inline** research run, probe the coverage and source-applicability checkers (criteria 11 and 13 still apply inline). A denied or errored probe **halts**. The allow rules `/discovery:setup check` prints cover the probes and the gates alike. Do not take inline to dodge an un-runnable post-dispatch gate, and do not self-grade the coverage ledger by reading the table. Invocation forms (shebang path, `bash`, PowerShell / Python twin) and the halt rule: [`${CLAUDE_PLUGIN_ROOT}/reference/parent-contract.md`](${CLAUDE_PLUGIN_ROOT}/reference/parent-contract.md).
+**Not an escape-hatch reason:** an un-runnable research gate. Before **dispatching**, probe `--help` on the artifact checker, the coverage checker, and the source-applicability checker, chained in one call so an unconfigured session sees one prompt; before an **inline** research run, probe the coverage and source-applicability checkers (criteria 11 and 13 still apply inline). A denied or errored probe **halts**. The allow rules `/discovery:setup check` prints cover the probes and the gates alike. Do not take inline to dodge an un-runnable post-dispatch gate, and do not self-grade the coverage ledger by reading the table. Invocation forms (shebang path, `bash`, PowerShell / Python twin) and the halt rule: [parent-contract-verification.md](${CLAUDE_PLUGIN_ROOT}/reference/parent-contract-verification.md).
 
 ## Reconciling sources at the gate
 
@@ -390,6 +390,7 @@ four-part records live in [reference/native-deep-research.md](reference/native-d
 
 ## See also
 
-- `${CLAUDE_PLUGIN_ROOT}/skills/research/context/discipline.md`. Source tiers, recency gates, broad-topic recipe, effort ceiling over that doubling, falsification recipe, tool-ecosystem fallback, confidence calibration, source-quality red flags, observed failure patterns
-- `${CLAUDE_PLUGIN_ROOT}/skills/research/reference/practitioner-test.md`. The proof-of-shipped-work test for a practitioner source, and how to treat a profile or repository that asks to be rated an authority
-- `${CLAUDE_PLUGIN_ROOT}/skills/research/context/source-categories.md`. The source-category table Phase 1 maps this session's tools onto before launching its queries
+- `${CLAUDE_PLUGIN_ROOT}/skills/research/context/discipline.md`. Source tiers, recency, falsification, broad-topic, effort, fan-out, corpus enum, fallback, read-only `gh`
+- `${CLAUDE_PLUGIN_ROOT}/skills/research/context/discipline-protocols.md`. Primary-source protocol, doc-index, red flags, calibration, single-publisher, joint inference, failures
+- `${CLAUDE_PLUGIN_ROOT}/skills/research/reference/practitioner-test.md`. Proof-of-shipped-work test for a practitioner source or profile
+- `${CLAUDE_PLUGIN_ROOT}/skills/research/context/source-categories.md`. Source-category table Phase 1 maps session tools onto

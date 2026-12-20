@@ -40,7 +40,7 @@ Report a PASS/INFO/WARN table. Do not write anything. No row is ever a FAIL or a
      fork skill runs. For current behavior, see
      [subagents: run subagents in foreground or background](https://code.claude.com/docs/en/sub-agents#run-subagents-in-foreground-or-background);
      the record for background as the default is
-     [`${CLAUDE_PLUGIN_ROOT}/reference/parent-contract.md`](${CLAUDE_PLUGIN_ROOT}/reference/parent-contract.md),
+     [`${CLAUDE_PLUGIN_ROOT}/reference/parent-contract-verification.md`](${CLAUDE_PLUGIN_ROOT}/reference/parent-contract-verification.md),
      "Harness facts the dispatch design rests on". Report the
      observed version and, when it is under the floor, name which of those the session does not have.
      The skills still run, inline is always available, so this is INFO, not FAIL.
@@ -106,7 +106,7 @@ Report a PASS/INFO/WARN table. Do not write anything. No row is ever a FAIL or a
    operator's job: this skill never writes user settings. The rules pin this version's cache
    directory on purpose, so a plugin update invalidates them and `check` reports them "stale" again;
    why a version wildcard is unsafe is in
-   [`${CLAUDE_PLUGIN_ROOT}/reference/parent-contract.md`](${CLAUDE_PLUGIN_ROOT}/reference/parent-contract.md)
+   [`${CLAUDE_PLUGIN_ROOT}/reference/parent-contract-verification.md`](${CLAUDE_PLUGIN_ROOT}/reference/parent-contract-verification.md)
    ("Operator setup").
 3. **Repository settings.** Run
    `"${CLAUDE_SKILL_DIR}/scripts/setup-apply.mjs" --check` from the project root and report each

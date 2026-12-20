@@ -9,14 +9,15 @@ Everything the parent owes that is **identical across exploration, research and 
 shared contract. That covers the envelope's six fields as a literal template, the pre-dispatch
 baseline in both shell forms, what is and is not documented about argument substitution on the
 preload path, why the gate ships no permission grant and what to do when it cannot run, and the
-resume-before-discard ordering. The file is
-[`../../../reference/parent-contract.md`](../../../reference/parent-contract.md).
-This file does not restate it.
+resume-before-discard ordering. The pair of files is
+[`../../../reference/parent-contract.md`](../../../reference/parent-contract.md) and
+[`../../../reference/parent-contract-verification.md`](../../../reference/parent-contract-verification.md).
+This file does not restate them.
 
 ## Discipline liveness: why a token at all
 
 We never count on the harness to fail a dispatch, or to tell the agent, when a `skills:` entry does not load. The record for that harness behavior is
-[`../../../reference/parent-contract.md`](../../../reference/parent-contract.md),
+[`../../../reference/parent-contract-verification.md`](../../../reference/parent-contract-verification.md),
 "Harness facts the dispatch design rests on". The resulting run has no exploration dimensions, no
 output format, and no outcome gate, and it still reads the tree, still writes an artifact, and
 still returns a payload with `status: complete`. At every seam this design builds, that failure is
@@ -180,7 +181,7 @@ whether the slice is worth keeping. **The discard follows the resume; it does no
 including for a `status: truncated` return and for a dispatch that returned no payload at all,
 which are the two cases that most often leave a live agent holding a complete artifact set. The
 ordering is stated once in
-[`../../../reference/parent-contract.md`](../../../reference/parent-contract.md)
+[`../../../reference/parent-contract-verification.md`](../../../reference/parent-contract-verification.md)
 ("Resume first, then decide about the slice").
 
 **Bound the wait either way.** `status: truncated` is not a special case: it takes the same ladder.
@@ -202,12 +203,12 @@ state:
 - This ladder covers `discovery:explorer` because it is a **custom** subagent. It does not extend to
   the built-in Explore agent `SKILL.md` names as the fan-out scout, which is one-shot and returns no
   agent ID. Record, with the quoted basis:
-  [`../../../reference/parent-contract.md`](../../../reference/parent-contract.md),
+  [`../../../reference/parent-contract-verification.md`](../../../reference/parent-contract-verification.md),
   "The built-in Explore agent cannot hold this plugin's contract".
 
 At the turn limit, a subagent that reaches `maxTurns` returns its output marked as partial, and
 the parent can resume it. Record:
-[`../../../reference/parent-contract.md`](../../../reference/parent-contract.md),
+[`../../../reference/parent-contract-verification.md`](../../../reference/parent-contract-verification.md),
 "A turn-limit stop returns partial output, and the parent can resume the agent".
 
 A partial marking says the run stopped; it does not put an artifact on disk. That is why the agent

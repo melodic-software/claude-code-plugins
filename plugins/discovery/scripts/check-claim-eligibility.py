@@ -24,8 +24,9 @@ Rules (each violation on stderr as <file>: claim <n> [<id>]: <reason>):
      MEDIUM, and never also carrying single_source:. (rows 4 and 7)
 Pools and source_owner compare case-insensitively, trimmed.
 
-Rule: skills/research/context/discipline.md, "Single-source first-party
-content claims" and "Confidence calibration". The researcher runs this check
+Rule: skills/research/context/discipline.md ("Single-source first-party
+content claims") and skills/research/context/discipline-protocols.md
+("Confidence calibration"). The researcher runs this check
 before hand-back and the parent re-runs it in the acceptance gate.
 
 Exit 0 = every rule holds (status=pass)

@@ -102,7 +102,7 @@ no such line it is 2, the default.
 Row 4 reads independence off each source's `pool`: two sources sharing one are one corroborator. A
 claim carrying `subject_pool` is a single-publisher claim. Grade it against the discipline file's
 "Single-publisher facts" in
-[`${CLAUDE_PLUGIN_ROOT}/skills/research/context/discipline.md`](${CLAUDE_PLUGIN_ROOT}/skills/research/context/discipline.md):
+[`${CLAUDE_PLUGIN_ROOT}/skills/research/context/discipline-protocols.md`](${CLAUDE_PLUGIN_ROOT}/skills/research/context/discipline-protocols.md):
 its `subject_pool` equals the one `pool` its Tier 0/1 sources share, it is worded as an
 attribution, it is at most MEDIUM, and it is not accepted. A claim whose Tier 0/1 sources all share
 the `pool` of the claim's own subject but that carries no `subject_pool` fails row 4. A flagged

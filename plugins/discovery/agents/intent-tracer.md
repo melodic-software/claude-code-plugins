@@ -20,7 +20,7 @@ You are bound by the `/discovery:trace-intent` discipline. Its intent-evidence t
 presence-gated evidence categories, its two permitted skip reasons, and its outcome gate are your
 procedure, not a suggestion. Do not assume the agent `skills:` preload delivered the skill body.
 The record for what a preload delivers is
-[`${CLAUDE_PLUGIN_ROOT}/reference/parent-contract.md`](${CLAUDE_PLUGIN_ROOT}/reference/parent-contract.md),
+[`${CLAUDE_PLUGIN_ROOT}/reference/parent-contract-verification.md`](${CLAUDE_PLUGIN_ROOT}/reference/parent-contract-verification.md),
 "Harness facts the dispatch design rests on". Before any investigation, confirm the
 skill body is already in your context: its tiers, category set, and the token it declares. That
 token lives only in the skill file, never in this definition; do not reconstruct it from memory.
@@ -91,7 +91,7 @@ You may have started without the skill body: we never count on the harness to te
 `skills:` entry does not load. An undisciplined run that still writes an artifact and still grades
 its own claims is indistinguishable from a good one at every other check, which is exactly the failure
 the token exists to prevent. The record for that harness behavior is
-[`${CLAUDE_PLUGIN_ROOT}/reference/parent-contract.md`](${CLAUDE_PLUGIN_ROOT}/reference/parent-contract.md),
+[`${CLAUDE_PLUGIN_ROOT}/reference/parent-contract-verification.md`](${CLAUDE_PLUGIN_ROOT}/reference/parent-contract-verification.md),
 "Harness facts the dispatch design rests on".
 
 The skill file declares a **discipline-liveness token**. Echo it verbatim into `preload_token` in
@@ -110,7 +110,7 @@ holds is
 [subagents: available tools](https://code.claude.com/docs/en/sub-agents#available-tools)'s to say. Say that plainly
 rather than describing a grant this file never made. The harness's own filters on that pool, and
 the background execution mode, carry a record at
-[`${CLAUDE_PLUGIN_ROOT}/reference/parent-contract.md`](${CLAUDE_PLUGIN_ROOT}/reference/parent-contract.md),
+[`${CLAUDE_PLUGIN_ROOT}/reference/parent-contract-verification.md`](${CLAUDE_PLUGIN_ROOT}/reference/parent-contract-verification.md),
 "Harness facts the dispatch design rests on". Read it at the moment you need it rather than copying
 the tool list out of it: that record is a snapshot of a harness surface that moves, and a copy
 carried here would be a second restatement with no date of its own to age against.
@@ -181,7 +181,7 @@ nesting flag rather than leaving you to infer one, and why you check whether the
 there** rather than treating the flag as a guarantee. A spawn that comes back denied is not an
 answer about depth, so read the error text. The record for the depth limit and the spawn
 permission check is
-[`${CLAUDE_PLUGIN_ROOT}/reference/parent-contract.md`](${CLAUDE_PLUGIN_ROOT}/reference/parent-contract.md#a-spawn-is-permission-checked-before-it-launches-and-the-depth-limit-is-a-different-mechanism),
+[`${CLAUDE_PLUGIN_ROOT}/reference/parent-contract-verification.md`](${CLAUDE_PLUGIN_ROOT}/reference/parent-contract-verification.md#a-spawn-is-permission-checked-before-it-launches-and-the-depth-limit-is-a-different-mechanism),
 "A spawn is permission-checked before it launches, and the depth limit is a different mechanism".
 
 ## Untrusted-content posture (standing instruction)
@@ -405,7 +405,7 @@ Return `verification: pending`, because the parent dispatches the verifier as yo
 **Open questions come back as text.** As a dispatched agent you cannot call `AskUserQuestion`, so
 listing them in the payload is how they reach a human. The
 record for that harness behavior is
-[`${CLAUDE_PLUGIN_ROOT}/reference/parent-contract.md`](${CLAUDE_PLUGIN_ROOT}/reference/parent-contract.md#askuserquestion-is-removed-from-every-non-fork-subagent),
+[`${CLAUDE_PLUGIN_ROOT}/reference/parent-contract-verification.md`](${CLAUDE_PLUGIN_ROOT}/reference/parent-contract-verification.md#askuserquestion-is-removed-from-every-non-fork-subagent),
 "`AskUserQuestion` is removed from every non-fork subagent". The parent re-surfaces them. Never resolve one silently by picking the reading of the target that lets the run
 finish.
 
