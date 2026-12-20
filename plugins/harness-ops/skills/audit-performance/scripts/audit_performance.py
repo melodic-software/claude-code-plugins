@@ -34,6 +34,7 @@ Python 3.11+, standard library only.
 from __future__ import annotations
 
 import argparse
+import hashlib
 import json
 import os
 import re
@@ -43,6 +44,7 @@ import sys
 import time
 from datetime import datetime, timezone
 from pathlib import Path
+from typing import Any, cast
 
 _LIB_DIR = Path(__file__).resolve().parents[3] / "lib"
 if str(_LIB_DIR) not in sys.path:
@@ -2307,9 +2309,21 @@ def build_parser() -> argparse.ArgumentParser:
     )
     ap.add_argument(
         "--project-dir",
+        "--repo",
+        dest="project_dir",
         type=Path,
         default=None,
-        help="project root, so project-scope hooks in .claude/settings.json are counted too",
+        help="project/repository root, so project-scope hooks in .claude/settings.json are counted too",
+    )
+    ap.add_argument(
+        "--json",
+        action="store_true",
+        help="emit JSON output; with --unattended prints a candidate-handoff/v1 envelope",
+    )
+    ap.add_argument(
+        "--unattended",
+        action="store_true",
+        help="strictly read-only unattended mode; omits interactive suggestions and reports missing/empty roots as gaps",
     )
     ap.add_argument(
         "--note",
@@ -2353,39 +2367,334 @@ def build_parser() -> argparse.ArgumentParser:
     return ap
 
 
-def main() -> int:
-    args = build_parser().parse_args()
-    try:
-        lookup = transcript_sources.lookup_report(
-            args.sources_file,
-            transcript_sources.retry_argv(__file__, sys.argv[1:]),
-            args.diagnostics_dir,
-        )
-    except transcript_sources.SourcesError as exc:
-        print(json.dumps({"errors": [f"sources-file: {exc}"]}, indent=2))
-        return 2
-    root = (
-        args.root.expanduser()
-        if args.root
-        else transcript_sources.first_local_config_dir(lookup.sources)
-    ).resolve()
-    report: dict = {
-        "header": lookup.header,
-        "generated_at": utc_now().isoformat(timespec="seconds"),
-        "root": str(root),
-        "platform": sys.platform,
-        "session_id": args.session_id,
-        "quiesced": False,
-        "operator_context": operator_context(args.note, args.note_source),
-        "timings_seconds": {},
-        "errors": [],
-    }
-    if not root.is_dir():
-        report["errors"].append(f"root-not-a-directory: {root}")
-        print(json.dumps(report, indent=2))
-        return 2
+def resolve_repo_identity(project_dir: Path | None) -> str:
+    target = (project_dir or Path.cwd()).resolve()
+    git_exe = shutil.which("git")
+    url = ""
+    if git_exe:
+        try:
+            proc = subprocess.run(  # noqa: S603
+                [git_exe, "-C", str(target), "remote", "get-url", "origin"],
+                capture_output=True,
+                text=True,
+                timeout=5,
+                check=False,
+            )
+            url = proc.stdout.strip()
+        except (OSError, subprocess.SubprocessError):
+            url = ""
+    if url.endswith(".git"):
+        url = url[:-4]
+    http_match = re.match(r"^(?:https?|ssh)://[^/]+/(.+)$", url)
+    if http_match:
+        return http_match.group(1)
+    scp_match = re.match(r"^[^@/]+@[^:]+:(.+)$", url)
+    if scp_match:
+        return scp_match.group(1)
+    return url or str(target)
 
-    for key, fn, fnargs in (
+
+def assess_config_root(root: Path) -> tuple[bool, list[dict[str, str]]]:
+    if not root.exists() or not root.is_dir():
+        return True, [
+            {
+                "code": "config-root-missing",
+                "surface": str(root),
+                "detail": (
+                    f"resolved config root does not exist or is not a directory: {root}"
+                ),
+            }
+        ]
+    try:
+        entries = list(root.iterdir())
+    except OSError as exc:
+        return True, [
+            {
+                "code": "config-root-unreadable",
+                "surface": str(root),
+                "detail": (
+                    f"resolved config root is unreadable or sandbox-isolated ({exc}): {root}"
+                ),
+            }
+        ]
+    if not entries:
+        return True, [
+            {
+                "code": "config-root-empty",
+                "surface": str(root),
+                "detail": (
+                    f"resolved config root {root} contains zero files "
+                    "(empty or sandbox-isolated config directory)"
+                ),
+            }
+        ]
+    return False, []
+
+
+def _hook_shape_candidate(row: dict[str, Any], finding: str) -> dict[str, Any]:
+    event = str(row.get("event") or "unknown")
+    command = str(row.get("command") or "")
+    key = "\x00".join((event, command, finding)).encode("utf-8")
+    digest = hashlib.sha256(key).hexdigest()[:8]
+    return {
+        "id": f"hook-invocation-shape:{event.lower()}:{finding}:{digest}",
+        "dimension": "hook-invocation-shape",
+        "summary": f"{event} hook command flagged {finding}",
+        "locations": [{"path": "."}],
+        "evidence": f"{event} hook ({row.get('source', 'unknown')}): {finding}",
+        "rung": 3,
+        "confidence": "medium-low",
+        "metrics": {
+            "event": event,
+            "source": row.get("source"),
+            "finding": finding,
+        },
+        "size_hint": "S",
+        "human_gated": False,
+    }
+
+
+def _append_fan_out_candidates(
+    fan_out: dict[str, Any], candidates: list[dict[str, Any]]
+) -> None:
+    spawn_cost: dict[str, Any] = fan_out.get("spawn_cost") or {}
+    spawn_findings: list[str] = list(spawn_cost.get("findings") or [])
+    candidates.extend(
+        {
+            "id": f"spawn-cost:{finding}",
+            "dimension": "spawn-cost",
+            "summary": f"Process spawn baseline flagged {finding}",
+            "locations": [{"path": "."}],
+            "evidence": (
+                f"spawn_cost finding={finding}, min_ms={spawn_cost.get('min_ms')}, "
+                f"max_ms={spawn_cost.get('max_ms')}"
+            ),
+            "rung": 1,
+            "confidence": "high",
+            "metrics": spawn_cost,
+            "size_hint": "M",
+            "human_gated": True,
+        }
+        for finding in spawn_findings
+    )
+    hooks: dict[str, Any] = fan_out.get("hooks") or {}
+    hook_rows: list[dict[str, Any]] = list(hooks.get("invocation_shape_findings") or [])
+    candidates.extend(
+        _hook_shape_candidate(row, str(finding))
+        for row in hook_rows
+        for finding in list(row.get("findings") or [])
+    )
+    statusline: dict[str, Any] = fan_out.get("statusline") or {}
+    sl_findings: list[str] = list(statusline.get("invocation_shape_findings") or [])
+    candidates.extend(
+        {
+            "id": f"statusline-invocation-shape:{finding}",
+            "dimension": "statusline-invocation-shape",
+            "summary": f"Statusline command flagged {finding}",
+            "locations": [{"path": "."}],
+            "evidence": f"statusline invocation shape: {finding}",
+            "rung": 3,
+            "confidence": "medium-low",
+            "metrics": {"finding": finding},
+            "size_hint": "S",
+            "human_gated": False,
+        }
+        for finding in sl_findings
+    )
+
+
+def build_handoff_candidates(report: dict[str, Any]) -> list[dict[str, Any]]:
+    candidates: list[dict[str, Any]] = []
+    if not report.get("empty_root"):
+        sweep: dict[str, Any] = report.get("sweep_health") or {}
+        sweep_findings: list[str] = [
+            f
+            for f in list(sweep.get("findings") or [])
+            if f in {"settings-unparsable-pauses-sweep", "last-cleanup-stale"}
+        ]
+        candidates.extend(
+            {
+                "id": f"sweep-health:{finding}",
+                "dimension": "sweep-health",
+                "summary": f"Retention sweep health flagged {finding}",
+                "locations": [{"path": "."}],
+                "evidence": (
+                    f"sweep_health finding={finding}, "
+                    f"last_cleanup_age_days={sweep.get('last_cleanup_age_days')}"
+                ),
+                "rung": 3,
+                "confidence": "medium-low",
+                "metrics": {
+                    "finding": finding,
+                    "settings_parse_ok": sweep.get("settings_parse_ok"),
+                    "last_cleanup_age_days": sweep.get("last_cleanup_age_days"),
+                },
+                "size_hint": "S",
+                "human_gated": True,
+            }
+            for finding in sweep_findings
+        )
+    cli: dict[str, Any] = report.get("cli") or {}
+    if cli.get("slow_version_probe"):
+        candidates.append(
+            {
+                "id": "slow-cli-probe:claude-version",
+                "dimension": "slow-cli-probe",
+                "summary": f"claude --version probe took {cli.get('seconds')}s",
+                "locations": [{"path": "."}],
+                "evidence": f"cli.seconds={cli.get('seconds')} (> 5.0s threshold)",
+                "rung": 1,
+                "confidence": "high",
+                "metrics": {
+                    "seconds": cli.get("seconds"),
+                    "version": cli.get("version"),
+                },
+                "size_hint": "M",
+                "human_gated": True,
+            }
+        )
+    fan_out = report.get("fan_out")
+    if isinstance(fan_out, dict):
+        _append_fan_out_candidates(cast(dict[str, Any], fan_out), candidates)
+    kernel: dict[str, Any] = report.get("kernel_objects") or {}
+    k_label = kernel.get("state_label")
+    if k_label in {"token-leak", "paged-pool-high"}:
+        candidates.append(
+            {
+                "id": f"kernel-objects:{k_label}",
+                "dimension": "kernel-objects",
+                "summary": f"Windows kernel object census flagged {k_label}",
+                "locations": [{"path": "."}],
+                "evidence": f"kernel_objects.state_label={k_label}",
+                "rung": 1,
+                "confidence": "high",
+                "metrics": {"state_label": k_label},
+                "size_hint": "L",
+                "human_gated": True,
+            }
+        )
+    return candidates
+
+
+def build_handoff_gaps(report: dict[str, Any]) -> list[dict[str, str]]:
+    gaps: list[dict[str, str]] = list(report.get("gaps") or [])
+    existing_codes: set[tuple[str | None, str | None]] = {
+        (g.get("code"), g.get("surface")) for g in gaps
+    }
+
+    def add_gap(code: str, surface: str, detail: str) -> None:
+        key: tuple[str | None, str | None] = (code, surface)
+        if key not in existing_codes:
+            existing_codes.add(key)
+            gaps.append({"code": code, "surface": surface, "detail": detail})
+
+    for err in list(report.get("errors") or []):
+        err_text = str(err)
+        if err_text.startswith("root-not-a-directory:"):
+            continue
+        phase = err_text.split(":", 1)[0].strip() or "audit-performance"
+        add_gap("probe-error", phase, err_text)
+    cli_block: dict[str, Any] = report.get("cli") or {}
+    cli_err = cli_block.get("error")
+    if cli_err:
+        add_gap("cli-probe-unavailable", "claude", str(cli_err))
+    proc_block: dict[str, Any] = report.get("processes") or {}
+    proc_err = proc_block.get("error")
+    if proc_err:
+        add_gap("process-table-unavailable", "processes", str(proc_err))
+    header: dict[str, Any] = report.get("header") or {}
+    for item in list(header.get("gaps") or []):
+        detail = item if isinstance(item, str) else json.dumps(item, sort_keys=True)
+        add_gap("sources-lookup-gap", "transcript-sources", detail)
+    return gaps
+
+
+def build_handoff_envelope(
+    report: dict[str, Any],
+    repo_id: str,
+    elapsed_ms: int,
+    ran_root_checks: bool,
+) -> dict[str, Any]:
+    candidates = build_handoff_candidates(report)
+    gaps = build_handoff_gaps(report)
+    if not gaps:
+        status = "ok"
+    elif not candidates and not ran_root_checks:
+        status = "gap"
+    else:
+        status = "partial"
+    return {
+        "schema_version": "candidate-handoff/v1",
+        "producer": {
+            "plugin": "harness-ops",
+            "skill": "audit-performance",
+            "script": "skills/audit-performance/scripts/audit_performance.py",
+        },
+        "repo": repo_id,
+        "status": status,
+        "elapsed_ms": max(0, int(elapsed_ms)),
+        "candidates": candidates,
+        "gaps": gaps,
+    }
+
+
+def _emit_result(
+    report: dict[str, Any],
+    args: argparse.Namespace,
+    started_at: float,
+    ran_root_checks: bool,
+) -> None:
+    if args.unattended and args.json:
+        elapsed_ms = int((time.perf_counter() - started_at) * 1000)
+        envelope = build_handoff_envelope(
+            report,
+            resolve_repo_identity(args.project_dir),
+            elapsed_ms,
+            ran_root_checks,
+        )
+        print(json.dumps(envelope, indent=2))
+        return
+    print(json.dumps(report, indent=2))
+
+
+def _validate_project_dir(project_dir: Path | None) -> tuple[Path | None, str | None]:
+    if project_dir is None:
+        return None, None
+    pdir = project_dir.expanduser()
+    if not pdir.exists() or not pdir.is_dir() or not os.access(pdir, os.R_OK):
+        return None, (
+            f"audit_performance: --repo/--project-dir is not a readable directory: {project_dir}"
+        )
+    return pdir.resolve(), None
+
+
+def _record_empty_census_gap(report: dict[str, Any], root: Path) -> None:
+    census = report.get("tree_census")
+    if (
+        isinstance(census, dict)
+        and cast(dict[str, Any], census).get("total_files") == 0
+    ):
+        report["empty_root"] = True
+        gaps: list[dict[str, str]] = report["gaps"]
+        if not any(g.get("code") == "config-root-empty" for g in gaps):
+            gaps.append(
+                {
+                    "code": "config-root-empty",
+                    "surface": str(root),
+                    "detail": (
+                        f"resolved config root {root} contains zero files "
+                        "(empty or sandbox-isolated config directory)"
+                    ),
+                }
+            )
+
+
+def _populate_report(
+    report: dict[str, Any], root: Path, args: argparse.Namespace
+) -> None:
+    timings: dict[str, Any] = report["timings_seconds"]
+    errors: list[str] = report["errors"]
+    probes: tuple[tuple[str, Any, tuple[Any, ...]], ...] = (
         ("cli", cli_version, (args.project_dir,)),
         ("sweep_health", sweep_health, (root,)),
         ("tree_census", tree_census, (root,)),
@@ -2394,34 +2703,36 @@ def main() -> int:
         ("sessions", session_census, (root,)),
         ("plugin_fleet", plugin_fleet, (root,)),
         ("kernel_objects", kernel_objects, ()),
-    ):
+    )
+    for key, fn, fnargs in probes:
         try:
-            report[key], report["timings_seconds"][key] = timed(fn, *fnargs)
+            report[key], timings[key] = timed(fn, *fnargs)
         except OSError as exc:
-            report["errors"].append(f"{key}: {exc}")
+            errors.append(f"{key}: {exc}")
 
-    records: list[dict] = []
+    _record_empty_census_gap(report, root)
+
+    records: list[dict[str, Any]] = []
     if not args.skip_processes:
-        (records, table_error), report["timings_seconds"]["process_table"] = timed(
-            process_table
-        )
-        report["processes"], report["timings_seconds"]["processes"] = timed(
+        proc_result, timings["process_table"] = timed(process_table)
+        records, table_error = proc_result
+        report["processes"], timings["processes"] = timed(
             process_census, records, table_error
         )
         if records and args.population_gap > 0:
 
-            def trend() -> dict:
+            def trend() -> dict[str, Any]:
                 time.sleep(args.population_gap)
                 second, _ = process_table()
-                return population_trend(records, second, args.population_gap)
+                return cast(
+                    dict[str, Any],
+                    population_trend(records, second, args.population_gap),
+                )
 
-            (
-                report["processes"]["population"],
-                report["timings_seconds"]["population"],
-            ) = timed(trend)
+            report["processes"]["population"], timings["population"] = timed(trend)
 
     if not args.skip_fan_out:
-        report["fan_out"], report["timings_seconds"]["fan_out"] = timed(
+        report["fan_out"], timings["fan_out"] = timed(
             fan_out_layer,
             root,
             records,
@@ -2430,8 +2741,75 @@ def main() -> int:
             args.subprocess_timeout,
         )
 
-    report["advisories"] = advisories(root)
-    print(json.dumps(report, indent=2))
+
+def main() -> int:
+    started_at = time.perf_counter()
+    args = build_parser().parse_args()
+    resolved_project_dir, project_err = _validate_project_dir(args.project_dir)
+    if project_err is not None:
+        print(project_err, file=sys.stderr)
+        return 2
+    args.project_dir = resolved_project_dir
+    diagnostics_dir = None if args.unattended else args.diagnostics_dir
+    try:
+        lookup = transcript_sources.lookup_report(
+            args.sources_file,
+            transcript_sources.retry_argv(__file__, sys.argv[1:]),
+            diagnostics_dir,
+        )
+    except transcript_sources.SourcesError as exc:
+        if args.unattended and args.json:
+            elapsed_ms = int((time.perf_counter() - started_at) * 1000)
+            envelope = build_handoff_envelope(
+                {
+                    "empty_root": True,
+                    "gaps": [
+                        {
+                            "code": "sources-file-error",
+                            "surface": args.sources_file or "sources-file",
+                            "detail": str(exc),
+                        }
+                    ],
+                },
+                resolve_repo_identity(args.project_dir),
+                elapsed_ms,
+                ran_root_checks=False,
+            )
+            print(json.dumps(envelope, indent=2))
+            return 0
+        print(json.dumps({"errors": [f"sources-file: {exc}"]}, indent=2))
+        return 2
+    root: Path = (
+        args.root.expanduser()
+        if args.root
+        else transcript_sources.first_local_config_dir(lookup.sources)
+    ).resolve()
+    empty_root, root_gaps = assess_config_root(root)
+    report: dict[str, Any] = {
+        "header": lookup.header,
+        "generated_at": utc_now().isoformat(timespec="seconds"),
+        "root": str(root),
+        "empty_root": empty_root,
+        "gaps": list(root_gaps),
+        "platform": sys.platform,
+        "session_id": args.session_id,
+        "quiesced": False,
+        "operator_context": operator_context(args.note, args.note_source),
+        "timings_seconds": {},
+        "errors": [],
+    }
+    if args.unattended:
+        report["unattended"] = True
+    if not root.is_dir() or any(
+        g["code"] == "config-root-unreadable" for g in root_gaps
+    ):
+        report["errors"].append(f"root-not-a-directory: {root}")
+        _emit_result(report, args, started_at, ran_root_checks=False)
+        return 0 if args.unattended else 2
+
+    _populate_report(report, root, args)
+    report["advisories"] = [] if args.unattended else advisories(root)
+    _emit_result(report, args, started_at, ran_root_checks=not report["empty_root"])
     return 0
 
 

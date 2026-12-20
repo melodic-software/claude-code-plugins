@@ -14,6 +14,7 @@ import time
 import unittest
 import shutil
 from pathlib import Path
+from typing import Any
 from unittest import mock
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
@@ -2732,6 +2733,177 @@ class CollectionHeaderTest(unittest.TestCase):
         self.assertEqual(done.returncode, 0, done.stderr)
         self.assertEqual(done.stderr.count("not found"), 1, done.stderr)
         self.assertEqual(json.loads(done.stdout)["header"], [])
+
+
+class TestUnattendedRepoAndHandoff(unittest.TestCase):
+    def _run_cli(self, *args: str) -> subprocess.CompletedProcess[str]:
+        return subprocess.run(  # noqa: S603
+            [
+                sys.executable,
+                str(Path(engine.__file__).resolve()),
+                "--skip-processes",
+                "--population-gap",
+                "0",
+                *args,
+            ],
+            capture_output=True,
+            text=True,
+            encoding="utf-8",
+            timeout=120,
+            check=False,
+        )
+
+    def test_parser_accepts_unattended_json_and_repo_alias(self) -> None:
+        parser = engine.build_parser()
+        parsed = parser.parse_args(
+            ["--unattended", "--json", "--repo", "/tmp/example-repo"]  # noqa: S108
+        )
+        self.assertTrue(parsed.unattended)
+        self.assertTrue(parsed.json)
+        self.assertEqual(parsed.project_dir, Path("/tmp/example-repo"))  # noqa: S108
+
+    def test_assess_config_root_detects_missing_empty_and_populated(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            base = Path(tmp)
+            missing_empty, missing_gaps = engine.assess_config_root(base / "absent")
+            self.assertTrue(missing_empty)
+            self.assertEqual(missing_gaps[0]["code"], "config-root-missing")
+
+            empty_dir = base / "empty"
+            empty_dir.mkdir()
+            is_empty, empty_gaps = engine.assess_config_root(empty_dir)
+            self.assertTrue(is_empty)
+            self.assertEqual(empty_gaps[0]["code"], "config-root-empty")
+
+            populated = base / "populated"
+            write_settings(populated, {"cleanupPeriodDays": 30})
+            pop_empty, pop_gaps = engine.assess_config_root(populated)
+            self.assertFalse(pop_empty)
+            self.assertEqual(pop_gaps, [])
+
+    def test_unattended_json_flags_empty_root_as_gap_and_exits_zero(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            base = Path(tmp)
+            empty_root = base / "empty-claude"
+            empty_root.mkdir()
+            repo = base / "repo"
+            repo.mkdir()
+            done = self._run_cli(
+                "--unattended",
+                "--repo",
+                str(repo),
+                "--root",
+                str(empty_root),
+                "--skip-fan-out",
+                "--json",
+            )
+            self.assertEqual(done.returncode, 0, done.stderr)
+            envelope: dict[str, Any] = json.loads(done.stdout)
+            self.assertEqual(envelope["schema_version"], "candidate-handoff/v1")
+            self.assertEqual(envelope["producer"]["plugin"], "harness-ops")
+            self.assertEqual(envelope["producer"]["skill"], "audit-performance")
+            self.assertEqual(envelope["status"], "gap")
+            self.assertEqual(envelope["candidates"], [])
+            gap_codes: list[str] = [str(g["code"]) for g in envelope["gaps"]]
+            self.assertIn("config-root-empty", gap_codes)
+
+    def test_unattended_json_flags_missing_root_as_gap_and_exits_zero(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            base = Path(tmp)
+            repo = base / "repo"
+            repo.mkdir()
+            done = self._run_cli(
+                "--unattended",
+                "--repo",
+                str(repo),
+                "--root",
+                str(base / "no-such-root"),
+                "--skip-fan-out",
+                "--json",
+            )
+            self.assertEqual(done.returncode, 0, done.stderr)
+            envelope: dict[str, Any] = json.loads(done.stdout)
+            self.assertEqual(envelope["schema_version"], "candidate-handoff/v1")
+            self.assertEqual(envelope["status"], "gap")
+            self.assertEqual(envelope["candidates"], [])
+            gap_codes: list[str] = [str(g["code"]) for g in envelope["gaps"]]
+            self.assertIn("config-root-missing", gap_codes)
+
+    def test_plain_json_reports_empty_root_flag_and_gap(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            base = Path(tmp)
+            empty_root = base / "empty-claude"
+            empty_root.mkdir()
+            repo = base / "repo"
+            repo.mkdir()
+            done = self._run_cli(
+                "--repo",
+                str(repo),
+                "--root",
+                str(empty_root),
+                "--skip-fan-out",
+                "--json",
+            )
+            self.assertEqual(done.returncode, 0, done.stderr)
+            report: dict[str, Any] = json.loads(done.stdout)
+            self.assertTrue(report["empty_root"])
+            self.assertEqual(report["tree_census"]["total_files"], 0)
+            gap_codes: list[str] = [str(g["code"]) for g in report["gaps"]]
+            self.assertIn("config-root-empty", gap_codes)
+
+    def test_unattended_is_read_only_and_emits_hook_candidates(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            base = Path(tmp)
+            root = base / "claude"
+            write_settings(
+                root,
+                {
+                    "hooks": {
+                        "Stop": [
+                            {"hooks": [{"type": "command", "command": "bash stop.sh"}]}
+                        ]
+                    }
+                },
+            )
+            repo = base / "repo"
+            repo.mkdir()
+            diag = base / "diag"
+            done = self._run_cli(
+                "--unattended",
+                "--repo",
+                str(repo),
+                "--root",
+                str(root),
+                "--diagnostics-dir",
+                str(diag),
+                "--spawn-samples",
+                "1",
+                "--json",
+            )
+            self.assertEqual(done.returncode, 0, done.stderr)
+            self.assertFalse(diag.exists())
+            envelope: dict[str, Any] = json.loads(done.stdout)
+            self.assertEqual(envelope["schema_version"], "candidate-handoff/v1")
+            dimensions: list[str] = [
+                str(c["dimension"]) for c in envelope["candidates"]
+            ]
+            self.assertIn("hook-invocation-shape", dimensions)
+
+    def test_unreadable_repo_exits_nonzero_with_stderr(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            base = Path(tmp)
+            done = self._run_cli(
+                "--unattended",
+                "--repo",
+                str(base / "no-such-repo"),
+                "--root",
+                str(base),
+                "--skip-fan-out",
+                "--json",
+            )
+            self.assertEqual(done.returncode, 2)
+            self.assertEqual(done.stdout.strip(), "")
+            self.assertIn("not a readable directory", done.stderr)
 
 
 if __name__ == "__main__":

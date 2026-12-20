@@ -1,4 +1,6 @@
 #!/usr/bin/env bash
+# test-scope: plugins/harness-ops/skills/observability/otel/handoff.sh
+# test-scope: docs/contracts/candidate-handoff/candidate-handoff.schema.json
 set -uo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -139,6 +141,64 @@ rc=$?
 assert_eq "missing duckdb exits 2" 2 "$rc"
 assert_contains "missing duckdb says why" "$out" "duckdb not found"
 assert_routes "missing duckdb"
+
+REPO_ROOT="${SCRIPT_DIR%/*/*/*/*/*}"
+SCHEMA="$REPO_ROOT/docs/contracts/candidate-handoff/candidate-handoff.schema.json"
+validate_schema() {
+  local label="$1" payload="$2"
+  if ! command -v check-jsonschema >/dev/null 2>&1 || [[ ! -f "$SCHEMA" ]]; then
+    return 0
+  fi
+  local tf="$TMP/schema-check.json"
+  printf '%s\n' "$payload" >"$tf"
+  if check-jsonschema --schemafile "$SCHEMA" "$tf" >/dev/null 2>&1; then
+    pass "$label (candidate-handoff/v1 schema valid)"
+  else
+    fail "$label (candidate-handoff/v1 schema valid)" "schema valid" "$(check-jsonschema --schemafile "$SCHEMA" "$tf" 2>&1)"
+  fi
+}
+
+REPO_FIX="$TMP/repo-fix"
+mkdir -p "$REPO_FIX"
+out="$(CC_OTEL_STORE="$TMP/missing" bash "$SCRIPT" --repo "$REPO_FIX" --json --unattended 2>/dev/null)"
+rc=$?
+assert_eq "--json --unattended on missing store exits 0" 0 "$rc"
+assert_contains "missing store envelope has status gap" "$out" '"status":"gap"'
+assert_contains "missing store envelope reports otel-store-absent" "$out" '"code":"otel-store-absent"'
+validate_schema "missing store hook-latency envelope" "$out"
+
+out="$(PATH="${nodb_path%:}" CC_OTEL_STORE="$TMP/missing" "$BASH" "$SCRIPT" --repo "$REPO_FIX" --json --unattended 2>/dev/null)"
+rc=$?
+assert_eq "--json --unattended with missing duckdb exits 0" 0 "$rc"
+assert_contains "missing duckdb envelope reports tool-missing" "$out" '"code":"tool-missing"'
+validate_schema "missing duckdb hook-latency envelope" "$out"
+
+bash "$SCRIPT" --repo "$TMP/no-such-repo" --json --unattended >/dev/null 2>&1
+assert_eq "unreadable --repo exits 2" 2 "$?"
+
+if command -v duckdb >/dev/null 2>&1; then
+  out="$(CC_OTEL_STORE="$slow" bash "$SCRIPT" --repo "$REPO_FIX" --json 2>/dev/null)"
+  rc=$?
+  assert_eq "plain --json on slow store exits 1" 1 "$rc"
+  assert_contains "plain --json reports flagged count" "$out" '"flagged":1'
+  assert_contains "plain --json includes p95>budget reason" "$out" '"p95>budget"'
+
+  out="$(CC_OTEL_STORE="$slow" bash "$SCRIPT" --repo "$REPO_FIX" --json --unattended 2>/dev/null)"
+  rc=$?
+  assert_eq "--json --unattended on slow store exits 0" 0 "$rc"
+  assert_contains "slow store envelope reports cold-tier-excluded partial status" "$out" '"status":"partial"'
+  assert_contains "slow store envelope emits hook-latency candidate" "$out" '"dimension":"hook-latency"'
+  validate_schema "slow store hook-latency envelope" "$out"
+
+  REPO_STORE="$TMP/repo-with-store"
+  mkdir -p "$REPO_STORE/.claude/observability/otel"
+  cp "$flat/cc-logs.json" "$REPO_STORE/.claude/observability/otel/cc-logs.json"
+  out="$(env -u CC_OTEL_STORE bash "$SCRIPT" --repo "$REPO_STORE" --json --unattended 2>/dev/null)"
+  rc=$?
+  assert_eq "--repo discovers store without CC_OTEL_STORE" 0 "$rc"
+  assert_contains "--repo discovered store status partial" "$out" '"status":"partial"'
+  validate_schema "repo-discovered flat store envelope" "$out"
+fi
 
 printf '\n%d case(s), %d failed\n' "$CASE_NUM" "$FAILED"
 ((FAILED == 0))
