@@ -12,6 +12,7 @@ import json
 import re
 import shutil
 import subprocess
+import sys
 import tempfile
 import unittest
 from contextlib import ExitStack, redirect_stdout
@@ -19,9 +20,12 @@ from pathlib import Path, PurePosixPath
 from typing import Any
 from unittest import mock
 
-import inventory_classifiers
-
 SCRIPTS = Path(__file__).resolve().parent
+if str(SCRIPTS) not in sys.path:
+    sys.path.insert(0, str(SCRIPTS))
+
+import inventory_classifiers  # noqa: E402  # script dir added above for unittest discovery
+
 ENGINE_PATH = SCRIPTS / "hygiene.py"
 _spec = importlib.util.spec_from_file_location("hygiene", ENGINE_PATH)
 assert _spec and _spec.loader
