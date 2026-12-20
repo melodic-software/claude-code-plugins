@@ -1,3 +1,5 @@
+import { Buffer } from "node:buffer";
+
 import {
   abbrevMatch,
   isExcludePathspec,
@@ -522,65 +524,84 @@ export function evaluateSwitch(ctx, words, subIdx) {
   }
 }
 
-const FETCH_VALUE_LONGS = [
-  "depth",
-  "deepen",
-  "shallow-since",
-  "shallow-exclude",
-  "refmap",
-  "server-option",
-  "upload-pack",
-  "jobs",
-  "negotiation-tip",
-  "filter",
-  "recurse-submodules-default",
-  "submodule-prefix",
+export const REMOTE_PROBE_CAP = 32;
+
+const FETCH_VALUE_LONG_SPECS = [
+  ["depth", 3],
+  ["deepen", 3],
+  ["shallow-since", 9],
+  ["shallow-exclude", 9],
+  ["refmap", 4],
+  ["server-option", 3],
+  ["upload-pack", 3],
+  ["jobs", 1],
+  ["negotiation-tip", 9],
+  ["filter", 2],
+  ["recurse-submodules-default", 19],
+  ["submodule-prefix", 2],
 ];
 const TRANSFER_VALUE_OPTIONS = {
   clone: {
-    longs: new Set([
-      "origin",
-      "branch",
-      "upload-pack",
-      "reference",
-      "reference-if-able",
-      "separate-git-dir",
-      "depth",
-      "shallow-since",
-      "shallow-exclude",
-      "config",
-      "server-option",
-      "jobs",
-      "filter",
-      "template",
-      "bundle-uri",
-      "ref-format",
-      "revision",
-    ]),
+    longs: [
+      ["origin", 1],
+      ["branch", 2],
+      ["upload-pack", 1],
+      ["reference", 4],
+      ["reference-if-able", 10],
+      ["separate-git-dir", 3],
+      ["depth", 2],
+      ["shallow-since", 10],
+      ["shallow-exclude", 9],
+      ["config", 2],
+      ["server-option", 3],
+      ["jobs", 1],
+      ["filter", 1],
+      ["template", 2],
+      ["bundle-uri", 2],
+      ["ref-format", 4],
+      ["revision", 3],
+    ],
     shorts: "obucj",
   },
-  fetch: { longs: new Set(FETCH_VALUE_LONGS), shorts: "oj" },
-  pull: { longs: new Set([...FETCH_VALUE_LONGS, "strategy", "strategy-option"]), shorts: "ojsX" },
+  fetch: { longs: FETCH_VALUE_LONG_SPECS, shorts: "oj" },
+  pull: {
+    longs: [...FETCH_VALUE_LONG_SPECS, ["strategy", 3], ["strategy-option", 9], ["cleanup", 2]],
+    shorts: "ojsX",
+  },
 };
+
+function isTransferValueLong(longs, word) {
+  if (!word.startsWith("--") || word.length <= 2 || word.includes("=")) return false;
+  for (const [full, min] of longs) {
+    if (abbrevMatch(full, word, min)) return true;
+  }
+  return false;
+}
 
 function scanTransferOperands(sub, words, subIdx) {
   const { longs, shorts } = TRANSFER_VALUE_OPTIONS[sub];
-  const scan = { operands: [], all: false, multiple: false };
+  const scan = { operands: [], all: -1, multiple: false };
   for (let k = subIdx + 1; k < words.length; k++) {
     const x = words[k];
     if (x === "--") {
       scan.operands.push(...words.slice(k + 1));
       break;
     }
-    if (x === "--all") scan.all = true;
-    else if (x === "--no-all") scan.all = false;
-    else if (x === "--multiple") scan.multiple = true;
-    else if (x.startsWith("--") && x.includes("=")) continue;
-    else if (x.startsWith("--") && x.length > 2) {
-      if (longs.has(x.slice(2))) k += 1;
+    if (x.startsWith("--") && x.includes("=")) continue;
+    if (x.startsWith("--") && x.length > 2) {
+      if (sub === "fetch" && abbrevMatch("all", x, 2)) scan.all = 1;
+      else if (sub === "fetch" && abbrevMatch("no-all", x, 5)) scan.all = 0;
+      else if (sub === "fetch" && abbrevMatch("multiple", x, 1)) scan.multiple = true;
+      else if (sub === "fetch" && abbrevMatch("no-multiple", x, 4)) scan.multiple = false;
+      else if (x === "--all") scan.all = 1;
+      else if (x === "--no-all") scan.all = 0;
+      else if (x === "--multiple") scan.multiple = true;
+      else if (isTransferValueLong(longs, x)) k += 1;
     } else if (x.startsWith("-") && x.length > 1) {
       for (let i = 1; i < x.length; i++) {
-        if (shorts.includes(x[i])) {
+        if (sub === "fetch" && x[i] === "m") {
+          scan.multiple = true;
+        } else if (shorts.includes(x[i])) {
           if (i === x.length - 1) k += 1;
           break;
         }
@@ -592,12 +613,31 @@ function scanTransferOperands(sub, words, subIdx) {
   return scan;
 }
 
+function percentDecodeFilePath(raw) {
+  const bytes = [];
+  for (let i = 0; i < raw.length; i++) {
+    if (raw[i] === "%" && i + 2 < raw.length) {
+      const hex = raw.slice(i + 1, i + 3);
+      if (/^[0-9A-Fa-f]{2}$/.test(hex) && hex !== "00") {
+        bytes.push(Number.parseInt(hex, 16));
+        i += 2;
+        continue;
+      }
+    }
+    const chBytes = Buffer.from(raw[i], "utf8");
+    for (const b of chBytes) bytes.push(b);
+  }
+  return Buffer.from(bytes).toString("utf8");
+}
+
 export function localSourcePath(src, home) {
   if (!src) return null;
   if (/^[A-Za-z0-9._~-]+::/.test(src) || src.startsWith("\\\\") || src.startsWith("//")) return null;
   let p;
   if (src.startsWith("file://")) {
-    p = src.slice("file://".length);
+    let raw = src.slice("file://".length);
+    if (/^localhost\//i.test(raw)) raw = raw.slice("localhost".length);
+    p = percentDecodeFilePath(raw);
   } else if (/^[A-Za-z][A-Za-z0-9+.-]*:\/\//.test(src)) {
     return null;
   } else if (src.includes(":") && !/^[A-Za-z]:[\\/]/.test(src)) {
@@ -627,15 +667,16 @@ function chdirOptsOf(locatingOpts) {
 
 function checkTransferSource(ctx, sub, src, locatingOpts) {
   const sourcePath = localSourcePath(src, ctx.env.HOME);
-  if (sourcePath === null) return;
+  if (sourcePath === null) return false;
   const kind = ctx.readLocalSourceState(chdirOptsOf(locatingOpts), sourcePath, locatingOpts, sub);
-  if (!kind) return;
+  if (!kind) return false;
   recordFinding(
     ctx,
     "local-partial-source",
     `BLOCKED: git ${sub} reads from ${src}, a local ${kind} clone. A clone or fetch served from a shallow or partial local clone nests on-demand fetches that can run for hours and exhaust the host's memory.`,
     "Clone or fetch from the forge URL (https:// or ssh://) instead",
   );
+  return true;
 }
 
 export function evaluateClone(ctx, words, subIdx, locatingOpts) {
@@ -643,15 +684,58 @@ export function evaluateClone(ctx, words, subIdx, locatingOpts) {
   if (scan.operands.length > 0) checkTransferSource(ctx, "clone", scan.operands[0], locatingOpts);
 }
 
+function expandFetchTargets(ctx, sub, scan, locatingOpts) {
+  const useAll =
+    scan.all === 1 || (scan.all === -1 && scan.operands.length === 0 && ctx.readFetchAll(locatingOpts));
+  if (useAll) return ctx.listRemotes(locatingOpts);
+  const rawNames =
+    scan.multiple && scan.operands.length > 0 ? scan.operands : [scan.operands[0] ?? ""];
+  if (sub !== "fetch") return rawNames;
+  const expanded = [];
+  for (const name of rawNames) {
+    if (!name) {
+      expanded.push("");
+      continue;
+    }
+    const members = ctx.readRemoteGroup(locatingOpts, name);
+    if (members.length > 0) {
+      expanded.push(...members);
+      if (members.length === 1 && members[0] !== name) expanded.push(name);
+    } else {
+      expanded.push(name);
+    }
+  }
+  return expanded;
+}
+
 export function evaluateFetch(ctx, sub, words, subIdx, locatingOpts) {
   const scan = scanTransferOperands(sub, words, subIdx);
-  let names;
-  if (scan.all) names = ctx.listRemotes(locatingOpts);
-  else if (scan.multiple && scan.operands.length > 0) names = scan.operands;
-  else names = [scan.operands[0] ?? ""];
-  for (const name of names) {
+  const targets = expandFetchTargets(ctx, sub, scan, locatingOpts);
+  const cap = ctx.remoteProbeCap ?? REMOTE_PROBE_CAP;
+  const seen = new Set();
+  let probed = 0;
+  let hit = false;
+  for (const name of targets) {
     if (ctx.hardStop) return;
-    checkTransferSource(ctx, sub, ctx.readRemoteUrl(locatingOpts, name), locatingOpts);
+    if (name) {
+      if (seen.has(name)) continue;
+      seen.add(name);
+    }
+    if (probed >= cap) {
+      if (!hit) {
+        recordFinding(
+          ctx,
+          "local-partial-source",
+          `BLOCKED: git ${sub} spans over ${cap} remotes, too many to probe for local shallow or partial clones.`,
+          "Fetch one remote by name instead",
+        );
+      }
+      return;
+    }
+    probed += 1;
+    if (checkTransferSource(ctx, sub, ctx.readRemoteUrl(locatingOpts, name), locatingOpts)) {
+      hit = true;
+    }
   }
 }
 
