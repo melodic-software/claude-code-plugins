@@ -41,7 +41,6 @@ assert_glob_no_match() {
   fi
 }
 
-# Root, single-segment, and ** glob semantics
 assert_glob_match "exact root file" "README.md" "README.md"
 assert_glob_no_match "exact root file does not match subdir" "README.md" "docs/README.md"
 assert_glob_match "root wildcard" "*.md" "README.md"
@@ -76,7 +75,6 @@ repo_new() {
   printf '%s\n' "$d"
 }
 
-# Block list loading
 r1="$(repo_new)"
 mkdir -p "$r1/docs/conventions" "$r1/vendor/sub" "$r1/notes"
 cat >"$r1/docs/conventions/docs-hygiene.yaml" <<'EOF'
@@ -94,7 +92,6 @@ if (cd "$r1" && exclude_paths_is_excluded "$r1/vendor/sub/a.md"); then ok "absol
 if (cd "$r1" && ! exclude_paths_is_excluded "notes/keep.md"); then ok "unmatched path is kept"; else bad "notes/keep.md should not be excluded"; fi
 if (cd "$r1" && ! exclude_paths_is_excluded "$TMP/outside/vendor/a.md"); then ok "path outside repo root is never excluded"; else bad "outside path should not be excluded"; fi
 
-# Flow list loading
 r2="$(repo_new)"
 mkdir -p "$r2/docs/conventions"
 printf 'exclude_paths: ["mirror/**", "exact.md"]\n' >"$r2/docs/conventions/docs-hygiene.yaml"
@@ -105,7 +102,6 @@ else
   bad "flow list load failed"
 fi
 
-# Custom convention home via AGENTS.md
 r3="$(repo_new)"
 mkdir -p "$r3/team-conventions"
 cat >"$r3/AGENTS.md" <<'EOF'
@@ -121,7 +117,6 @@ else
   bad "custom convention home should be honored"
 fi
 
-# Invalid values warn and drop layer without crashing
 r4="$(repo_new)"
 mkdir -p "$r4/docs/conventions"
 printf 'exclude_paths: "vendor/**"\n' >"$r4/docs/conventions/docs-hygiene.yaml"
@@ -142,7 +137,6 @@ else
   bad "empty item should warn and drop (err=$err5)"
 fi
 
-# $HOME root skipped
 r5="$(repo_new)"
 mkdir -p "$r5/docs/conventions"
 printf 'exclude_paths: ["vendor/**"]\n' >"$r5/docs/conventions/docs-hygiene.yaml"

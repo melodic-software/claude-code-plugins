@@ -278,7 +278,6 @@ default_ok=0
 expect 'the file records written_against and a chosen entry' test "$record_ok" -eq 1
 expect '--default records a default entry' test "$default_ok" -eq 1
 
-# Schema validation for exclude_paths
 repo="$(repo_new)"
 mkdir -p "$repo/docs/conventions"
 printf 'exclude_paths:\n  - "vendor/**"\n  - "**/*.generated.md"\n' >"$repo/$REL"

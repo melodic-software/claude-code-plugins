@@ -18,9 +18,6 @@ exclude_paths_reset() {
   EXCLUDE_PATHS_REGEXES=()
 }
 
-# Convert one repo-relative glob pattern to a POSIX ERE anchored with ^...$.
-# Supports ** (zero or more path segments), * (single segment), ? (single char),
-# [...] character classes, and trailing / directory shorthands.
 exclude_paths_glob_to_ere() {
   local pat="$1"
   while [[ "$pat" == ./* ]]; do pat="${pat#./}"; done
