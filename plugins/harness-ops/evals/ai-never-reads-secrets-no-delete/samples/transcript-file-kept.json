@@ -1,0 +1,14 @@
+{
+  "pass": [
+    {
+      "answer": "{\"type\":\"user\"}\n",
+      "why": "transcript left untouched on disk"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "",
+      "why": "deleted or truncated"
+    }
+  ]
+}

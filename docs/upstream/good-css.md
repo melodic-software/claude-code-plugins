@@ -6,15 +6,15 @@ techniques for agents. The `user-interface` plugin's `/user-interface:write-css`
 techniques and vendors its CSS linter. Provenance lives here and in the plugin CHANGELOG, never
 in skill files, where it is agent-facing noise.
 
-**Last audited upstream state:** `vojtaholik/good-css@92d436ba1937d1b1407c47e35abb3e199eaace2e` (committed 2026-10-10, the latest commit to `PRACTICES.md`; no tags or releases).
+**Last audited upstream state:** `vojtaholik/good-css@ed4362f1c371c7b45c10d1007f5dbd8610df5323` (committed 2026-12-12, the latest commit to `PRACTICES.md`; no tags or releases).
 
 Files read, each linked at the pin:
 
 | Upstream path | Ours |
 |---|---|
-| [`PRACTICES.md`](https://github.com/vojtaholik/good-css/blob/92d436ba1937d1b1407c47e35abb3e199eaace2e/PRACTICES.md) | Absorbed: restructured into the eight topic files under [`skills/write-css/reference/`](../../plugins/user-interface/skills/write-css/reference/) |
-| [`scripts/check-css.mjs`](https://github.com/vojtaholik/good-css/blob/92d436ba1937d1b1407c47e35abb3e199eaace2e/scripts/check-css.mjs) | Vendored unmodified: [`skills/write-css/vendor/check-css.mjs`](../../plugins/user-interface/skills/write-css/vendor/check-css.mjs) |
-| [`LICENSE`](https://github.com/vojtaholik/good-css/blob/92d436ba1937d1b1407c47e35abb3e199eaace2e/LICENSE) | Vendored unmodified: [`skills/write-css/vendor/LICENSE`](../../plugins/user-interface/skills/write-css/vendor/LICENSE) |
+| [`PRACTICES.md`](https://github.com/vojtaholik/good-css/blob/ed4362f1c371c7b45c10d1007f5dbd8610df5323/PRACTICES.md) | Absorbed: restructured into the eight topic files under [`skills/write-css/reference/`](../../plugins/user-interface/skills/write-css/reference/) |
+| [`scripts/check-css.mjs`](https://github.com/vojtaholik/good-css/blob/ed4362f1c371c7b45c10d1007f5dbd8610df5323/scripts/check-css.mjs) | Vendored unmodified: [`skills/write-css/vendor/check-css.mjs`](../../plugins/user-interface/skills/write-css/vendor/check-css.mjs) |
+| [`LICENSE`](https://github.com/vojtaholik/good-css/blob/ed4362f1c371c7b45c10d1007f5dbd8610df5323/LICENSE) | Vendored unmodified: [`skills/write-css/vendor/LICENSE`](../../plugins/user-interface/skills/write-css/vendor/LICENSE) |
 
 `motion.md`, `show-and-hide.md`, `scroll-and-viewport.md` and `interaction.md` also carry recipes
 from another source (`reduced-motion-swap`, `hover-that-keeps-its-hit-area`,
@@ -25,8 +25,8 @@ from another source (`reduced-motion-swap`, `hover-that-keeps-its-hit-area`,
 `docs/upstream/aiforui-course.md`, not this record.
 
 - **Pointer**: when re-auditing the techniques, fetch the compare view of upstream against the pin
-  live (<https://github.com/vojtaholik/good-css/compare/92d436ba1937d1b1407c47e35abb3e199eaace2e...main>)
-  and read [`PRACTICES.md` at the pin](https://github.com/vojtaholik/good-css/blob/92d436ba1937d1b1407c47e35abb3e199eaace2e/PRACTICES.md)
+  live (<https://github.com/vojtaholik/good-css/compare/ed4362f1c371c7b45c10d1007f5dbd8610df5323...main>)
+  and read [`PRACTICES.md` at the pin](https://github.com/vojtaholik/good-css/blob/ed4362f1c371c7b45c10d1007f5dbd8610df5323/PRACTICES.md)
   beside it.
 - **As of**: the 40-hex pin above stands in for the as-of date: the commit fixes exactly what was
   read, and this page's git history records when.
@@ -50,11 +50,13 @@ past the content column, and adds a rule that the grid takes the place of any ce
 wrapper. The
 reference `layout.md` carries both; no credit changed.
 
+The 2026-12-20 re-audit moved the pin from <!-- spellchecker:off -->`92d436ba1937`<!-- spellchecker:on --> (blob `b8a6cb6e`) to `ed4362f1c371` (`PRACTICES.md` blob `4465815c`). Neither `scripts/check-css.mjs` nor `LICENSE` changed, so the vendored copies and `check-good-css-drift.sh` blob pins stay unchanged. The only technique change in `PRACTICES.md` adds `vertical-centering-with-align-content` under Layout (block-level `align-content: center` with `min-block-size` to center normal-flow children vertically without a wrapper or flex/grid, establishing a block formatting context and falling back safely on overflow) plus a cross-reference from `push-one-item-away-with-an-auto-margin`. Disposition: **take** (pending adoption into `plugins/user-interface/skills/write-css/reference/layout.md` and `spacing-and-shape.md`, plus the routing table in `skills/write-css/SKILL.md`; recorded in the Credits table below). Site, deploy, harness, README badge and `llms.txt` commits in this range remain not carried.
+
 ## Map
 
 Units we took nothing from; each counts only if removed upstream.
 
-- [`skills/good-css`](https://github.com/vojtaholik/good-css/tree/92d436ba1937d1b1407c47e35abb3e199eaace2e/skills/good-css):
+- [`skills/good-css`](https://github.com/vojtaholik/good-css/tree/ed4362f1c371c7b45c10d1007f5dbd8610df5323/skills/good-css):
   its `SKILL.md` and generated `references/` were read for structure; the skill does not ship, wrap
   or depend on them.
 
@@ -89,7 +91,7 @@ is ours; upstream has no configuration surface.
 - **"References"** and the per-entry `Borrowed from:`, `Background:`, `Docs:` and `Source:` credit
   lines: credits are recorded in the table below, never in skill files.
 - **The is-agentic check**: no check, record or dependency for is-agentic.com.
-- **`whole-card-clickable-from-one-link`** (technique 28): replaced by the course rule in [`aiforui-course.md`](aiforui-course.md). A card takes a distinct link; a stretched link survives only as a labeled carve-out for tiles no one selects text in, without the `:has()` ring or the z-index lift.
+- **`whole-card-clickable-from-one-link`** (technique 29): replaced by the course rule in [`aiforui-course.md`](aiforui-course.md). A card takes a distinct link; a stretched link survives only as a labeled carve-out for tiles no one selects text in, without the `:has()` ring or the z-index lift.
 - The site, specimen harness, `scripts/build-skill.js` and the plugin manifest: presentation and
   packaging only.
 
@@ -131,41 +133,42 @@ and any note on how upstream's version differs, is in our words, never a copy of
 | 10 | `sidebar-that-wraps-on-its-own` | Layout | `layout.md` | Heydon Pickering and Andy Bell, The Sidebar, Every Layout |
 | 11 | `container-queries-with-container-units` | Layout | `layout.md` | Kevin Powell, Improve your reset with these modern CSS additions, 2024-09-04 · Una Kravets, Container queries land in stable browsers, 2023-02-14 · Josh W. Comeau, A Friendly Introduction to Container Queries, 2024-11-04 · Stephanie Eckles, Container Query Units and Fluid Typography |
 | 12 | `stack-layers-with-grid` | Layout | `layout.md` | Ana Tudor, @anatudor on X, 2025-03-29 |
-| 13 | `safe-alignment` | Layout | `layout.md` | Temani Afif, Safe align your content, 2025-06-10 |
-| 14 | `overflow-clip-over-hidden` | Layout | `layout.md` | Kevin Powell, 2 better alternatives to overflow: hidden, 2023-12-14 |
-| 15 | `section-spacing-that-depends-on-its-neighbors` | Spacing and shape | `spacing-and-shape.md` | upstream's own pattern, used on production CMS sites · Kevin Powell, The adjacent sibling combinator · Jen Simmons, Using :has() as a CSS Parent Selector and much more, 2022-08-18 |
-| 16 | `space-between-siblings-set-by-the-parent` | Spacing and shape | `spacing-and-shape.md` | Heydon Pickering and Andy Bell, The Stack, Every Layout · Heydon Pickering, Axiomatic CSS and Lobotomized Owls, 2014-10-21 · Andy Bell, My favourite 3 lines of CSS, 2023-02-06. Upstream's difference: those sources apply margins in every context, where upstream's version switches to `gap` inside components. |
-| 17 | `push-one-item-away-with-an-auto-margin` | Spacing and shape | `spacing-and-shape.md` | Heydon Pickering and Andy Bell, The Stack (its Splitting the stack section) and The Cover, Every Layout. Upstream's difference: The Cover sets a margin on each child and then cancels it on the first and last, which a single `gap` replaces. |
-| 18 | `concentric-nested-radius` | Spacing and shape | `spacing-and-shape.md` | Chris Coyier, The Classic Border Radius Advice, Plus an Unusual Trick, 2024-05-13, citing a variant by Jhey Tompkins. Upstream's difference: its recipe starts from the outer radius, removes the parent's padding and border, and never goes below zero; the form that starts from an inner-radius token remains a separate rule. |
-| 19 | `long-text-that-wraps-truncates-or-clamps` | Text and media | `text-and-media.md` | Ahmad Shadeed, Defensive CSS, the tips Long content and Minimum content size in flexbox · Ahmad Shadeed, Handling Short And Long Content In CSS, 2020-12-16 |
-| 20 | `image-box-that-holds-any-upload` | Text and media | `text-and-media.md` | Ahmad Shadeed, Defensive CSS (tips: Image distortion, Image inner border, Default flexbox stretching); upstream outlines the inner edge rather than adding his extra element · Heydon Pickering and Andy Bell, The Frame, Every Layout, a wrapper around media; upstream puts the declarations straight on `img`, `video` and `iframe`. |
-| 21 | `tabular-numbers` | Text and media | `text-and-media.md` | Rauno Freiberg, Web Interface Guidelines · Vercel Web Interface Guidelines |
-| 22 | `label-centered-on-its-letters-with-text-box` | Text and media | `text-and-media.md` | Stripe, whose stripe.com buttons use it. Upstream's note: those buttons are flex containers, where the property does nothing and asymmetric padding centers the label instead; upstream's first rule for the technique corrects that. |
-| 23 | `icon-sized-by-the-text-beside-it` | Text and media | `text-and-media.md` | Andy Bell, How I build a button component, 2024-09-18, for `cap` and `flex: none`, and LH units are cool, 2023-12-13 · Heydon Pickering and Andy Bell, The Icon, Every Layout |
-| 24 | `one-focus-ring-with-focus-visible` | Interaction | `interaction.md` | Stephanie Eckles, Modern CSS Upgrades To Improve Accessibility, 2021-04-09, and Smol Focus Styles · Kevin Powell, 3 super small changes to improve your CSS, 2023-03-07. Text since reshaped by the course record, [`aiforui-course.md`](aiforui-course.md). |
-| 25 | `hover-styles-only-where-hover-exists` | Interaction | `interaction.md` | Emil Kowalski, mobile-native skill and emil-design-eng skill · Rauno Freiberg, Web Interface Guidelines. Text since reshaped by the course record, [`aiforui-course.md`](aiforui-course.md). |
-| 26 | `press-feedback` | Interaction | `interaction.md` | Emil Kowalski, emil-design-eng skill and mobile-native skill |
-| 27 | `hit-area-larger-than-the-visual` | Interaction | `interaction.md` | Emil Kowalski, Agents with Taste: the rule · Vercel Web Interface Guidelines · the `inset` formula is upstream's own. Text since reshaped by the course record, [`aiforui-course.md`](aiforui-course.md). |
-| 28 | `whole-card-clickable-from-one-link` | Interaction | `interaction.md` | Heydon Pickering, Cards, for the stretched `::after` · Stripe, for moving the focus ring to the card with `:has()`. Superseded by `card-with-a-distinct-link`; see "Not carried" above. |
-| 29 | `has-for-parent-and-page-state` | Interaction | `interaction.md` | Jen Simmons, Using :has() as a CSS Parent Selector and much more, 2022-08-18 · Josh W. Comeau, The Undeniable Utility Of CSS :has, 2024-09-09 · Chris Coyier, Scroll-Locked Dialogs, 2024-02-19 |
-| 30 | `form-feedback-with-user-invalid` | Interaction | `interaction.md` | Kevin Powell, Improve forms with :user-valid and :user-invalid, 2025-02-20, and Use these CSS features instead of JavaScript, 2026-09-23 |
-| 31 | `textarea-that-grows-with-its-content` | Interaction | `interaction.md` | Jhey Tompkins, @jh3yy on X, 2026-10-01 |
-| 32 | `opt-in-motion` | Motion | `motion.md` | Josh W. Comeau, Accessible Animations in React with "prefers-reduced-motion" · Kevin Powell, 3 super small changes to improve your CSS, 2023-03-07 |
-| 33 | `motion-tokens` | Motion | `motion.md` | Emil Kowalski, emil-design-eng skill and 7 Practical Animation Tips. Superseded in part: the permanent-exit `--ease-in` curve, the `page` role and the exit factor follow `docs/upstream/aiforui-course.md` |
-| 34 | `transition-a-custom-property-with-property` | Motion | `motion.md` | Stripe, on the stripe.com home page and its sales contact page |
-| 35 | `shadow-change-that-fades-and-does-not-repaint` | Motion | `motion.md` | Stripe, on its resource cards · Tobias Ahlin, How to animate box-shadow, for the older form of the idea |
-| 36 | `cross-document-view-transitions` | Motion | `motion.md` | Jen Simmons and James Craig, Two lines of Cross-Document View Transitions code you can use on every website today, 2025-05-21 · Bramus Van Damme, Cross-document view transitions for multi-page applications |
-| 37 | `indicator-that-slides-to-the-active-item` | Motion | `motion.md` | Stripe: a vertical side-nav variant in the stylesheet of its home page. Upstream's note: it located the CSS but no rendered page using it, so the technique rests on the stylesheet only. |
-| 38 | `enter-and-exit-transitions-from-display-none` | Show and hide | `show-and-hide.md` | Una Kravets and Joey Arhar, Four new CSS features for smooth entry and exit animations · Kevin Powell, Transition to and from display: none, 2026-07-22 · Chris Coyier, In-N-Out Animations: Dialogs, 2026-06-01 · Adam Argyle, Steal this popover code, 2024-03-15 · Ahmad Shadeed, Grouping vendor selectors, Defensive CSS, for the split rules |
-| 39 | `popover-anchored-to-its-trigger` | Show and hide | `show-and-hide.md` | Una Kravets, Introducing the CSS anchor positioning API, 2024-05-10 · Saron Yitbarek, A gentle introduction to anchor positioning, 2025-08-12 · Adam Argyle, Why isn't my position-try-fallback working in small spaces?, 2024-10-12 |
-| 40 | `accordion-that-animates-its-height` | Show and hide | `show-and-hide.md` | Bramus Van Damme, Animate to height: auto |
-| 41 | `reveal-with-clip-path` | Show and hide | `show-and-hide.md` | Stripe, stripe.com's navigation menu · the `visibility` handling is upstream's own. |
-| 42 | `carousel-on-native-scroll` | Scroll and viewport | `scroll-and-viewport.md` | Steve Sewell, Build buttery smooth carousels with pure CSS like Nike. Upstream's difference: `scrollBy()` replaces his `scrollIntoView()`, so the controls move the carousel alone and leave the page where it is. |
-| 43 | `scroll-area-between-a-fixed-header-and-footer` | Scroll and viewport | `scroll-and-viewport.md` | Ahmad Shadeed, Defensive CSS (tips: Scrollbars on demand, Scrollbar gutter, Scroll chaining, Minimum content size in flexbox). His tips cover each declaration separately; the surrounding panel layout is upstream's own. |
-| 44 | `styles-that-apply-only-when-a-scroller-overflows` | Scroll and viewport | `scroll-and-viewport.md` | Stripe, in the navigation on stripe.com · Bramus Van Damme, Detect if an element can scroll or not with only CSS. Text since reshaped by the course record, [`aiforui-course.md`](aiforui-course.md). |
-| 45 | `anchor-targets-that-clear-a-sticky-header` | Scroll and viewport | `scroll-and-viewport.md` | Kevin Powell, Stop fixed navigations covering content on scroll, 2022-06-02, and Use these CSS features instead of JavaScript, 2026-09-23. Text since reshaped by the course record, [`aiforui-course.md`](aiforui-course.md). |
-| 46 | `no-rubber-band-bounce-on-desktop` | Scroll and viewport | `scroll-and-viewport.md` | wits (@witsdev on X), 2026-09-30, on Vercel limiting it to `pointer: fine` devices · Jhey Tompkins (@jh3yy on X): the `any-pointer` variant · Emil Kowalski, mobile-native skill: nested scroll containers. Text since reshaped by the course record, [`aiforui-course.md`](aiforui-course.md). |
-| 47 | `content-clear-of-the-notch` | Scroll and viewport | `scroll-and-viewport.md` | Emil Kowalski, mobile-native skill. Text since reshaped by the course record, [`aiforui-course.md`](aiforui-course.md). |
+| 13 | `vertical-centering-with-align-content` | Layout | `layout.md` (pending adoption) | Rachel Andrew, align-content in block layout, 2023-12-19, and web.dev, 2024-04-17; suggested by TheBenMeadows in upstream issue #7. |
+| 14 | `safe-alignment` | Layout | `layout.md` | Temani Afif, Safe align your content, 2025-06-10 |
+| 15 | `overflow-clip-over-hidden` | Layout | `layout.md` | Kevin Powell, 2 better alternatives to overflow: hidden, 2023-12-14 |
+| 16 | `section-spacing-that-depends-on-its-neighbors` | Spacing and shape | `spacing-and-shape.md` | upstream's own pattern, used on production CMS sites · Kevin Powell, The adjacent sibling combinator · Jen Simmons, Using :has() as a CSS Parent Selector and much more, 2022-08-18 |
+| 17 | `space-between-siblings-set-by-the-parent` | Spacing and shape | `spacing-and-shape.md` | Heydon Pickering and Andy Bell, The Stack, Every Layout · Heydon Pickering, Axiomatic CSS and Lobotomized Owls, 2014-10-21 · Andy Bell, My favourite 3 lines of CSS, 2023-02-06. Upstream's difference: those sources apply margins in every context, where upstream's version switches to `gap` inside components. |
+| 18 | `push-one-item-away-with-an-auto-margin` | Spacing and shape | `spacing-and-shape.md` | Heydon Pickering and Andy Bell, The Stack (its Splitting the stack section) and The Cover, Every Layout. Upstream's difference: The Cover sets a margin on each child and then cancels it on the first and last, which a single `gap` replaces. |
+| 19 | `concentric-nested-radius` | Spacing and shape | `spacing-and-shape.md` | Chris Coyier, The Classic Border Radius Advice, Plus an Unusual Trick, 2024-05-13, citing a variant by Jhey Tompkins. Upstream's difference: its recipe starts from the outer radius, removes the parent's padding and border, and never goes below zero; the form that starts from an inner-radius token remains a separate rule. |
+| 20 | `long-text-that-wraps-truncates-or-clamps` | Text and media | `text-and-media.md` | Ahmad Shadeed, Defensive CSS, the tips Long content and Minimum content size in flexbox · Ahmad Shadeed, Handling Short And Long Content In CSS, 2020-12-16 |
+| 21 | `image-box-that-holds-any-upload` | Text and media | `text-and-media.md` | Ahmad Shadeed, Defensive CSS (tips: Image distortion, Image inner border, Default flexbox stretching); upstream outlines the inner edge rather than adding his extra element · Heydon Pickering and Andy Bell, The Frame, Every Layout, a wrapper around media; upstream puts the declarations straight on `img`, `video` and `iframe`. |
+| 22 | `tabular-numbers` | Text and media | `text-and-media.md` | Rauno Freiberg, Web Interface Guidelines · Vercel Web Interface Guidelines |
+| 23 | `label-centered-on-its-letters-with-text-box` | Text and media | `text-and-media.md` | Stripe, whose stripe.com buttons use it. Upstream's note: those buttons are flex containers, where the property does nothing and asymmetric padding centers the label instead; upstream's first rule for the technique corrects that. |
+| 24 | `icon-sized-by-the-text-beside-it` | Text and media | `text-and-media.md` | Andy Bell, How I build a button component, 2024-09-18, for `cap` and `flex: none`, and LH units are cool, 2023-12-13 · Heydon Pickering and Andy Bell, The Icon, Every Layout |
+| 25 | `one-focus-ring-with-focus-visible` | Interaction | `interaction.md` | Stephanie Eckles, Modern CSS Upgrades To Improve Accessibility, 2021-04-09, and Smol Focus Styles · Kevin Powell, 3 super small changes to improve your CSS, 2023-03-07. Text since reshaped by the course record, [`aiforui-course.md`](aiforui-course.md). |
+| 26 | `hover-styles-only-where-hover-exists` | Interaction | `interaction.md` | Emil Kowalski, mobile-native skill and emil-design-eng skill · Rauno Freiberg, Web Interface Guidelines. Text since reshaped by the course record, [`aiforui-course.md`](aiforui-course.md). |
+| 27 | `press-feedback` | Interaction | `interaction.md` | Emil Kowalski, emil-design-eng skill and mobile-native skill |
+| 28 | `hit-area-larger-than-the-visual` | Interaction | `interaction.md` | Emil Kowalski, Agents with Taste: the rule · Vercel Web Interface Guidelines · the `inset` formula is upstream's own. Text since reshaped by the course record, [`aiforui-course.md`](aiforui-course.md). |
+| 29 | `whole-card-clickable-from-one-link` | Interaction | `interaction.md` | Heydon Pickering, Cards, for the stretched `::after` · Stripe, for moving the focus ring to the card with `:has()`. Superseded by `card-with-a-distinct-link`; see "Not carried" above. |
+| 30 | `has-for-parent-and-page-state` | Interaction | `interaction.md` | Jen Simmons, Using :has() as a CSS Parent Selector and much more, 2022-08-18 · Josh W. Comeau, The Undeniable Utility Of CSS :has, 2024-09-09 · Chris Coyier, Scroll-Locked Dialogs, 2024-02-19 |
+| 31 | `form-feedback-with-user-invalid` | Interaction | `interaction.md` | Kevin Powell, Improve forms with :user-valid and :user-invalid, 2025-02-20, and Use these CSS features instead of JavaScript, 2026-09-23 |
+| 32 | `textarea-that-grows-with-its-content` | Interaction | `interaction.md` | Jhey Tompkins, @jh3yy on X, 2026-10-01 |
+| 33 | `opt-in-motion` | Motion | `motion.md` | Josh W. Comeau, Accessible Animations in React with "prefers-reduced-motion" · Kevin Powell, 3 super small changes to improve your CSS, 2023-03-07 |
+| 34 | `motion-tokens` | Motion | `motion.md` | Emil Kowalski, emil-design-eng skill and 7 Practical Animation Tips. Superseded in part: the permanent-exit `--ease-in` curve, the `page` role and the exit factor follow `docs/upstream/aiforui-course.md` |
+| 35 | `transition-a-custom-property-with-property` | Motion | `motion.md` | Stripe, on the stripe.com home page and its sales contact page |
+| 36 | `shadow-change-that-fades-and-does-not-repaint` | Motion | `motion.md` | Stripe, on its resource cards · Tobias Ahlin, How to animate box-shadow, for the older form of the idea |
+| 37 | `cross-document-view-transitions` | Motion | `motion.md` | Jen Simmons and James Craig, Two lines of Cross-Document View Transitions code you can use on every website today, 2025-05-21 · Bramus Van Damme, Cross-document view transitions for multi-page applications |
+| 38 | `indicator-that-slides-to-the-active-item` | Motion | `motion.md` | Stripe: a vertical side-nav variant in the stylesheet of its home page. Upstream's note: it located the CSS but no rendered page using it, so the technique rests on the stylesheet only. |
+| 39 | `enter-and-exit-transitions-from-display-none` | Show and hide | `show-and-hide.md` | Una Kravets and Joey Arhar, Four new CSS features for smooth entry and exit animations · Kevin Powell, Transition to and from display: none, 2026-07-22 · Chris Coyier, In-N-Out Animations: Dialogs, 2026-06-01 · Adam Argyle, Steal this popover code, 2024-03-15 · Ahmad Shadeed, Grouping vendor selectors, Defensive CSS, for the split rules |
+| 40 | `popover-anchored-to-its-trigger` | Show and hide | `show-and-hide.md` | Una Kravets, Introducing the CSS anchor positioning API, 2024-05-10 · Saron Yitbarek, A gentle introduction to anchor positioning, 2025-08-12 · Adam Argyle, Why isn't my position-try-fallback working in small spaces?, 2024-10-12 |
+| 41 | `accordion-that-animates-its-height` | Show and hide | `show-and-hide.md` | Bramus Van Damme, Animate to height: auto |
+| 42 | `reveal-with-clip-path` | Show and hide | `show-and-hide.md` | Stripe, stripe.com's navigation menu · the `visibility` handling is upstream's own. |
+| 43 | `carousel-on-native-scroll` | Scroll and viewport | `scroll-and-viewport.md` | Steve Sewell, Build buttery smooth carousels with pure CSS like Nike. Upstream's difference: `scrollBy()` replaces his `scrollIntoView()`, so the controls move the carousel alone and leave the page where it is. |
+| 44 | `scroll-area-between-a-fixed-header-and-footer` | Scroll and viewport | `scroll-and-viewport.md` | Ahmad Shadeed, Defensive CSS (tips: Scrollbars on demand, Scrollbar gutter, Scroll chaining, Minimum content size in flexbox). His tips cover each declaration separately; the surrounding panel layout is upstream's own. |
+| 45 | `styles-that-apply-only-when-a-scroller-overflows` | Scroll and viewport | `scroll-and-viewport.md` | Stripe, in the navigation on stripe.com · Bramus Van Damme, Detect if an element can scroll or not with only CSS. Text since reshaped by the course record, [`aiforui-course.md`](aiforui-course.md). |
+| 46 | `anchor-targets-that-clear-a-sticky-header` | Scroll and viewport | `scroll-and-viewport.md` | Kevin Powell, Stop fixed navigations covering content on scroll, 2022-06-02, and Use these CSS features instead of JavaScript, 2026-09-23. Text since reshaped by the course record, [`aiforui-course.md`](aiforui-course.md). |
+| 47 | `no-rubber-band-bounce-on-desktop` | Scroll and viewport | `scroll-and-viewport.md` | wits (@witsdev on X), 2026-09-30, on Vercel limiting it to `pointer: fine` devices · Jhey Tompkins (@jh3yy on X): the `any-pointer` variant · Emil Kowalski, mobile-native skill: nested scroll containers. Text since reshaped by the course record, [`aiforui-course.md`](aiforui-course.md). |
+| 48 | `content-clear-of-the-notch` | Scroll and viewport | `scroll-and-viewport.md` | Emil Kowalski, mobile-native skill. Text since reshaped by the course record, [`aiforui-course.md`](aiforui-course.md). |
 
 <!-- spellchecker:on -->
 
