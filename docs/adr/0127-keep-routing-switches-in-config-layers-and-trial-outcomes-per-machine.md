@@ -64,3 +64,25 @@ to trial when `trials_fail` of them are rejected (owner, 2026-11-24: "go with re
 trial sample size). Three accepts against two rejects proves a vendor accepted half the time about
 one time in three, and a vendor can change a model without changing its id, so proof is checked
 for as long as routing uses it. Records now exist while a trial runs or a pair is proven.
+
+## Amendment (2026-12-20): Codex-only local reference images by path in the prompt
+
+This amends decision 3 and confirms `delegate`'s flag allowlist stays unchanged: no `--image` or
+`-i` flag is added to `delegate`, `external-agents`, or any provider record.
+
+- **Vendor scope:** Codex only. For image requests with user-named reference images (both automatic
+  delegation and the printed manual command), the delegated prompt lists each reference's absolute
+  path with its number and purpose and instructs Codex to pass them all as
+  `referenced_image_paths`. Antigravity (`antigravity`) receives no reference images because its
+  write mode is opt-in without network isolation (ADR 0119) and its directory boundary for
+  image-tool paths is undocumented.
+- **File scope:** only local PNG, JPEG, or WebP files whose path the user named in the current
+  session for the request, at most 5, from any folder. An image with no file path is saved first.
+- **Pre-inspection and disclosure:** the calling session inspects each reference file with `Read`
+  first and stops if it shows a credential or private data. It tells the user that each file is
+  sent to OpenAI unchanged, metadata included.
+- **Option not chosen:** adding a validated `--image` flag to `delegate`, the `external-agents`
+  runner, and the Codex provider record and schema. Not chosen because it adds cross-layer surface
+  without tightening what Codex's `workspace-write` sandbox can read, would still be Codex-only
+  (`agy` documents no image flag), and introduces multi-value `-i` parsing ambiguity against stdin
+  `-`.

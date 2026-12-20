@@ -30,7 +30,7 @@ sys.path.insert(0, str(ROOT / "plugins/app-control/scripts"))
 
 import affected_features as af  # noqa: E402
 
-HUB = ".claude/skills/control-claude-code-plugins/SKILL.md"
+HUB = "scripts/skills/control-claude-code-plugins/SKILL.md"
 SKILL_GLOB = re.compile(r"plugins/([^/*?]+)/skills/\*/SKILL\.md")
 WIDE_DIRS = ("skills", "scripts", "agents")
 MERGED = re.compile(r"\(#(\d+)\)$|^Merge pull request #(\d+) ")
