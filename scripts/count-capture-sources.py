@@ -110,7 +110,7 @@ def count(repo: str, ref: str, days: int, hub: str) -> dict:
         with hub_file.open(encoding="utf-8") as f:
             current = list(af.unfenced(f.read()))
     except OSError:
-        raise af.Refused(f"control skill {hub} could not be read") from None
+        raise af.RefusedError(f"control skill {hub} could not be read") from None
     wider = [widen(line) for line in current]
     skill_dir = str(hub_file.parent)
     rows = []
@@ -184,7 +184,7 @@ def main(argv: list[str]) -> int:
         p.error("--ref takes a ref")
     try:
         result = count(a.repo, a.ref, a.days, a.hub)
-    except af.Refused as why:
+    except af.RefusedError as why:
         print(f"count-capture-sources.py: {why}", file=sys.stderr)
         return 1
     print(json.dumps(result, indent=2) if a.json else report(result))
