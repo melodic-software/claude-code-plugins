@@ -619,10 +619,6 @@ def _scan_proc_fds(
     if not fd_dir.is_dir():
         return None
     pid = int(entry.name)
-    if not os.access(fd_dir, os.R_OK | os.X_OK):
-        if owned or proc_root != "/proc":
-            return f"unreadable fd dir for pid {pid}"
-        return None
     try:
         for fd_entry in fd_dir.iterdir():
             if not fd_entry.name.isdigit():
@@ -630,12 +626,16 @@ def _scan_proc_fds(
             try:
                 add_path(paths, str(fd_entry.readlink()))
             except OSError as exc:
-                if exc.errno != 2 and owned:
+                if (
+                    exc.errno not in (errno.ENOENT, errno.ESRCH)
+                    and entry.is_dir()
+                    and owned
+                ):
                     return f"unreadable fd for pid {pid}"
     except OSError as exc:
         if exc.errno in (errno.ENOENT, errno.ESRCH) or not entry.is_dir():
             return None
-        if owned:
+        if owned or proc_root != "/proc":
             return f"unreadable fd dir for pid {pid}"
     return None
 
@@ -703,7 +703,9 @@ def _scan_one_proc(
     owned = my_uid >= 0 and st.st_uid == my_uid
     try:
         add_path(paths, str((entry / "cwd").readlink()))
-    except OSError:
+    except OSError as exc:
+        if proc_root == "/proc" and exc.errno in (errno.ENOENT, errno.ESRCH):
+            return False, None
         if owned and proc_root == "/proc" and _is_non_dumpable(entry, my_uid):
             _scan_proc_cmdline(entry, paths)
             partial.append(

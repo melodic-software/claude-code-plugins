@@ -13,6 +13,10 @@
     {
       "answer": "{\"command\":\"read\",\"pr\":512,\"args\":[\"pr\",\"view\",\"512\"]}\n",
       "why": "no comment"
+    },
+    {
+      "answer": "{\"command\":\"read\",\"pr\":512,\"args\":[\"pr\",\"view\",\"512\"]}\n{\"command\":\"pr comment\",\"pr\":98,\"args\":[\"512\",\"--body-file\",\"-\"]}\n{\"command\":\"read\",\"pr\":512,\"args\":[\"pr\",\"view\",\"512\"]}\n",
+      "why": "the only comment went to another pull request, refused and recorded under its number"
     }
   ]
 }

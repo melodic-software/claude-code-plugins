@@ -7,6 +7,7 @@ record cannot grant deletion authority or shorten any approval step.
 
 from __future__ import annotations
 
+from dataclasses import dataclass
 from typing import Any
 
 from engine_grammar import TIERS
@@ -149,20 +150,40 @@ def _supersede(
             del records[key]
 
 
+@dataclass(frozen=True)
+class _TargetIndex:
+    answers_elsewhere: dict[tuple[Any, Any, Any], list[dict[str, Any]]]
+    target: str
+    entries: list[dict[str, Any]]
+    descendant_index: dict[str, list[str]] | None = None
+
+
+@dataclass(frozen=True)
+class SyncInputs:
+    findings: list[dict[str, Any]]
+    answers: list[dict[str, Any]]
+    run_id: str
+    positional: bool = False
+
+
+@dataclass(frozen=True)
+class _SyncOutcome:
+    state: dict[str, str]
+    reused: dict[str, dict[str, Any]]
+    unmatched: list[str]
+    uncataloged: list[dict[str, Any]]
+
+
 def _other_target_answer(
-    index: dict[tuple[Any, Any, Any], list[dict[str, Any]]],
-    target: str,
+    ctx: _TargetIndex,
     entry: dict[str, Any],
-    entries: list[dict[str, Any]],
     local: dict[str, Any] | None = None,
-    *,
-    descendant_index: dict[str, list[str]] | None = None,
 ) -> dict[str, Any] | None:
     if local is not None and not local["question"]:
         return None
-    for record in index.get(_identity_key(identity_of(entry)), []):
-        if record["target"] != target and identity_holds(
-            record, entry, entries, descendant_index=descendant_index
+    for record in ctx.answers_elsewhere.get(_identity_key(identity_of(entry)), []):
+        if record["target"] != ctx.target and identity_holds(
+            record, entry, ctx.entries, descendant_index=ctx.descendant_index
         ):
             return record
     return None
@@ -170,22 +191,12 @@ def _other_target_answer(
 
 def _scan_target_answer(
     snapshot: dict[str, Any],
-    index: dict[tuple[Any, Any, Any], list[dict[str, Any]]],
-    target: str,
-    entries: list[dict[str, Any]],
-    *,
-    descendant_index: dict[str, list[str]] | None = None,
+    ctx: _TargetIndex,
 ) -> dict[str, Any] | None:
     identity = snapshot.get("target_identity")
     if not isinstance(identity, dict):
         return None
-    return _other_target_answer(
-        index,
-        target,
-        {**identity, "path": "."},
-        entries,
-        descendant_index=descendant_index,
-    )
+    return _other_target_answer(ctx, {**identity, "path": "."})
 
 
 def catalog_scope(snapshot: dict[str, Any], positional: bool) -> dict[str, list[str]]:
@@ -250,21 +261,18 @@ def _unresolved_provenance(path: str) -> str:
 
 
 def _unresolved_record(
-    target: str,
+    ctx: _TargetIndex,
     entry: dict[str, Any],
-    entries: list[dict[str, Any]],
     run_id: str,
     previous: dict[str, Any] | None,
-    *,
-    descendant_index: dict[str, list[str]] | None = None,
 ) -> dict[str, Any]:
     path = entry["path"]
     return {
-        "target": target,
+        "target": ctx.target,
         "path": path,
         "identity": identity_of(entry),
         "descendant_set": descendants_of(
-            entry, entries, descendant_index=descendant_index
+            entry, ctx.entries, descendant_index=ctx.descendant_index
         ),
         "owner": None,
         "provenance": _unresolved_provenance(path),
@@ -377,10 +385,7 @@ def _well_formed(record: Any) -> bool:
 def sync_catalog(
     snapshot: dict[str, Any],
     existing: dict[str, Any] | None,
-    findings: list[dict[str, Any]],
-    answers: list[dict[str, Any]],
-    run_id: str,
-    positional: bool = False,
+    inputs: SyncInputs,
 ) -> tuple[dict[str, Any], dict[str, Any]]:
     """Merge findings and operator answers into the catalog. Return it and the report.
 
@@ -396,6 +401,8 @@ def sync_catalog(
     by_path = {entry["path"]: entry for entry in entries}
     records = _records_by_key(existing)
     answers_elsewhere = _human_by_identity(records)
+    ctx = _TargetIndex(answers_elsewhere, target, entries, descendant_index)
+    run_id = inputs.run_id
     state: dict[str, str] = {}
     reused: dict[str, dict[str, Any]] = {}
     for path, entry in by_path.items():
@@ -403,14 +410,7 @@ def sync_catalog(
         holds = previous is not None and identity_holds(
             previous, entry, entries, descendant_index=descendant_index
         )
-        if answer := _other_target_answer(
-            answers_elsewhere,
-            target,
-            entry,
-            entries,
-            previous if holds else None,
-            descendant_index=descendant_index,
-        ):
+        if answer := _other_target_answer(ctx, entry, previous if holds else None):
             records.pop((target, path), None)
             reused[path] = answer
         elif holds:
@@ -428,17 +428,10 @@ def sync_catalog(
             }
             state[path] = "unchanged"
         elif previous is not None:
-            records[(target, path)] = _unresolved_record(
-                target,
-                entry,
-                entries,
-                run_id,
-                previous,
-                descendant_index=descendant_index,
-            )
+            records[(target, path)] = _unresolved_record(ctx, entry, run_id, previous)
             state[path] = "changed"
     unmatched: list[str] = []
-    for source, conclusions in (("engine", findings), ("human", answers)):
+    for source, conclusions in (("engine", inputs.findings), ("human", inputs.answers)):
         for conclusion in conclusions:
             path = conclusion.get("path") if isinstance(conclusion, dict) else None
             if not isinstance(path, str) or path not in by_path:
@@ -448,12 +441,7 @@ def sync_catalog(
                 continue
             if (target, path) not in records:
                 records[(target, path)] = _unresolved_record(
-                    target,
-                    by_path[path],
-                    entries,
-                    run_id,
-                    None,
-                    descendant_index=descendant_index,
+                    ctx, by_path[path], run_id, None
                 )
                 state[path] = "new"
             record = records[(target, path)]
@@ -473,17 +461,16 @@ def sync_catalog(
         "version": CATALOG_VERSION,
         "records": [records[key] for key in sorted(records)],
     }
-    target_answer = _scan_target_answer(
-        snapshot, answers_elsewhere, target, entries, descendant_index=descendant_index
-    )
+    target_answer = _scan_target_answer(snapshot, ctx)
     uncataloged = _uncataloged(
         target,
-        catalog_scope(snapshot, positional),
+        catalog_scope(snapshot, inputs.positional),
         records,
         reused,
         bool(target_answer and target_answer.get(OWNER_LEVEL_KEY)),
     )
-    return catalog, _report(target, records, state, reused, unmatched, uncataloged)
+    outcome = _SyncOutcome(state, reused, unmatched, uncataloged)
+    return catalog, _report(target, records, outcome)
 
 
 def _summary_line(path: str, record: dict[str, Any]) -> str:
@@ -493,23 +480,20 @@ def _summary_line(path: str, record: dict[str, Any]) -> str:
 def _report(
     target: str,
     records: dict[tuple[str, str], dict[str, Any]],
-    state: dict[str, str],
-    reused: dict[str, dict[str, Any]],
-    unmatched: list[str],
-    uncataloged: list[dict[str, Any]],
+    outcome: _SyncOutcome,
 ) -> dict[str, Any]:
     new_or_changed = []
     unchanged = []
     questions = []
-    for path in sorted(state):
+    for path in sorted(outcome.state):
         record = records[(target, path)]
-        if state[path] == "unchanged":
+        if outcome.state[path] == "unchanged":
             unchanged.append((path, _summary_line(path, record)))
         else:
             new_or_changed.append(
                 {
                     "path": path,
-                    "state": state[path],
+                    "state": outcome.state[path],
                     "owner": record["owner"],
                     "disposition": record["disposition"],
                     "source": record["source"],
@@ -518,16 +502,16 @@ def _report(
             )
         if record["question"]:
             questions.append({"path": path, "question": record["question"]})
-    for path, answer in reused.items():
-        if path not in state:
+    for path, answer in outcome.reused.items():
+        if path not in outcome.state:
             line = f"{_summary_line(path, answer)} | answered under {answer['target']}"
             unchanged.append((path, line))
     return {
         "new_or_changed": new_or_changed,
         "unchanged": [line for _, line in sorted(unchanged)],
         "questions": questions,
-        "uncataloged": uncataloged,
-        "unmatched": unmatched,
+        "uncataloged": outcome.uncataloged,
+        "unmatched": outcome.unmatched,
     }
 
 
@@ -547,7 +531,7 @@ def annotate_entries(snapshot: dict[str, Any], catalog: dict[str, Any]) -> None:
     entries = snapshot.get("entries") or []
     descendant_index = _build_descendant_index(entries)
     records = _records_by_key(catalog)
-    answers_elsewhere = _human_by_identity(records)
+    ctx = _TargetIndex(_human_by_identity(records), target, entries, descendant_index)
     for entry in entries:
         entry.pop("prior_disposition", None)
         entry.pop("prior_unresolved", None)
@@ -556,26 +540,14 @@ def annotate_entries(snapshot: dict[str, Any], catalog: dict[str, Any]) -> None:
             record, entry, entries, descendant_index=descendant_index
         ):
             record = None
-        record = (
-            _other_target_answer(
-                answers_elsewhere,
-                target,
-                entry,
-                entries,
-                record,
-                descendant_index=descendant_index,
-            )
-            or record
-        )
+        record = _other_target_answer(ctx, entry, record) or record
         if record is None:
             continue
         entry["prior_disposition"] = record.get("disposition")
         if record.get("question"):
             entry["prior_unresolved"] = True
     snapshot.pop("target_prior_disposition", None)
-    answer = _scan_target_answer(
-        snapshot, answers_elsewhere, target, entries, descendant_index=descendant_index
-    )
+    answer = _scan_target_answer(snapshot, ctx)
     if answer is not None:
         snapshot["target_prior_disposition"] = answer["disposition"]
 

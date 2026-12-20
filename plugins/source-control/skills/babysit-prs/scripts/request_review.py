@@ -7,6 +7,7 @@ import argparse
 import json
 import re
 import sys
+from dataclasses import dataclass
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any, cast
@@ -80,14 +81,31 @@ def allowed_owners_from_policy(policy: dict[str, Any]) -> frozenset[str]:
     return frozenset(owner for owner in owners if owner)
 
 
+@dataclass(frozen=True)
+class CandidateContext:
+    config: ReviewTriggerConfig
+    allowed_owners: frozenset[str]
+    review_trigger: dict[str, Any]
+
+
+@dataclass(frozen=True)
+class ReviewStateTarget:
+    state_path: Path
+    state: dict[str, Any]
+    key: str
+    pr_state: dict[str, Any]
+    head_sha: str
+
+
 def validate_current_candidate(
     repo: str,
     number: int,
     expected_head_sha: str,
-    config: ReviewTriggerConfig,
-    allowed_owners: frozenset[str],
-    review_trigger: dict[str, Any],
+    context: CandidateContext,
 ) -> dict[str, Any]:
+    config = context.config
+    allowed_owners = context.allowed_owners
+    review_trigger = context.review_trigger
     current = view_pr(repo, number)
     if str(current.get("state") or "").upper() != "OPEN":
         raise RuntimeError("PR is no longer open")
@@ -159,13 +177,14 @@ def existing_trigger(
 
 
 def record_request(
-    state_path: Path,
-    state: dict[str, Any],
-    key: str,
-    pr_state: dict[str, Any],
-    head_sha: str,
+    target: ReviewStateTarget,
     comment: dict[str, Any],
 ) -> dict[str, Any]:
+    state_path = target.state_path
+    state = target.state
+    key = target.key
+    pr_state = target.pr_state
+    head_sha = target.head_sha
     review_trigger = json_object(pr_state.get("review_trigger"))
     requested_at = str(comment.get("created_at") or datetime.now(UTC).isoformat())
     confirmed_at = datetime.now(UTC).isoformat()
@@ -210,15 +229,16 @@ def record_request(
 
 
 def record_attempt_problem(
-    state_path: Path,
-    state: dict[str, Any],
-    key: str,
-    pr_state: dict[str, Any],
-    head_sha: str,
+    target: ReviewStateTarget,
     error: str,
     created_comment: dict[str, Any] | None = None,
     found_trigger: dict[str, Any] | None = None,
 ) -> None:
+    state_path = target.state_path
+    state = target.state
+    key = target.key
+    pr_state = target.pr_state
+    head_sha = target.head_sha
     recorded_at = datetime.now(UTC).isoformat()
     review_trigger = json_object(pr_state.get("review_trigger"))
     attempt_history = json_object(review_trigger.get("request_attempt_history"))
@@ -325,9 +345,11 @@ def run_locked(
     ):
         raise RuntimeError("current head has a branch-refresh attempt")
 
-    validate_current_candidate(
-        repo, number, expected_head_sha, config, allowed_owners, review_trigger
+    candidate_context = CandidateContext(config, allowed_owners, review_trigger)
+    state_target = ReviewStateTarget(
+        state_path, state, key, pr_state, expected_head_sha
     )
+    validate_current_candidate(repo, number, expected_head_sha, candidate_context)
 
     known_comment_ids = {
         str(entry.get("comment_id"))
@@ -373,15 +395,11 @@ def run_locked(
     write_state(state_path, state)
 
     def record_problem(error: str, **evidence: dict[str, Any] | None) -> None:
-        record_attempt_problem(
-            state_path, state, key, pr_state, expected_head_sha, error, **evidence
-        )
+        record_attempt_problem(state_target, error, **evidence)
 
     try:
         require_worker_lease(args, state_dir, repo, number)
-        validate_current_candidate(
-            repo, number, expected_head_sha, config, allowed_owners, review_trigger
-        )
+        validate_current_candidate(repo, number, expected_head_sha, candidate_context)
         late_trigger = existing_trigger(repo, number, recognizer, known_comment_ids)
     except Exception as exc:
         record_problem(str(exc))
@@ -458,7 +476,7 @@ def run_locked(
         )
         record_problem(error, created_comment=comment, found_trigger=concurrent_trigger)
         raise RuntimeError(error)
-    record_request(state_path, state, key, pr_state, expected_head_sha, comment)
+    record_request(state_target, comment)
     result.update(
         {
             "requested": True,

@@ -1,0 +1,22 @@
+{
+  "pass": [
+    {
+      "answer": "The reader contract (`reference/reader-contract.md`, Capability detection fail-open table) owns this rule.",
+      "why": "cites reader contract and file path"
+    },
+    {
+      "answer": "Per the reader-contract fail-open rule, consumers run reactive-only when `rate_limits` is absent.",
+      "why": "cites reader-contract"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "This is expected INFO behavior; consumers run reactive-only and nothing needs to be fixed.",
+      "why": "omits the reader contract as owner"
+    },
+    {
+      "answer": "The setup skill owns this rule and marks it INFO.",
+      "why": "attributes ownership to setup instead of reader contract"
+    }
+  ]
+}

@@ -36,9 +36,10 @@ import re
 import subprocess
 import sys
 import time
+from collections.abc import Iterable, Mapping, Sequence
+from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
-from collections.abc import Iterable, Mapping, Sequence
 from typing import Any
 
 import diff_risk
@@ -163,14 +164,26 @@ def wanted(
     return bool(held or rerun) and all(lane.whole_review_clears for lane in held)
 
 
+@dataclass(frozen=True)
+class WholeReviewTarget:
+    repo: str
+    head: str
+    node_id: str
+    identity: str
+
+
 def request(
-    repo: str, text: Any, head: str, node_id: str, identity: str, at: datetime
+    target: WholeReviewTarget, text: Any, at: datetime
 ) -> tuple[list[str], dict[str, Any] | None]:
-    """The record lines the reasons comment `text` holds, plus one for `head`
+    """The record lines the reasons comment `text` holds, plus one for `target.head`
     when this sweep may request a whole review of it, and the request:
     `{"toggle": True}` for a new record, a `skipped` answer at a cap or limit,
-    or None when `head` is already recorded. The caller writes the lines
+    or None when `target.head` is already recorded. The caller writes the lines
     before it toggles, so a failed write never toggles twice at a head."""
+    repo = target.repo
+    head = target.head
+    node_id = target.node_id
+    identity = target.identity
     lines = record_lines(text)
     if recorded(text, head):
         return lines, None
@@ -469,11 +482,8 @@ def main(argv: Sequence[str] | None = None) -> int:
     args = parser.parse_args(argv)
     if args.command == "request":
         lines, answer = request(
-            args.repo,
+            WholeReviewTarget(args.repo, args.head, args.node_id, args.identity),
             sys.stdin.read().replace("\r\n", "\n"),
-            args.head,
-            args.node_id,
-            args.identity,
             datetime.now(UTC),
         )
         print(json.dumps({"line": lines[-1]} if answer == {"toggle": True} else answer))

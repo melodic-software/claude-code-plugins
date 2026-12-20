@@ -3087,6 +3087,29 @@ cp -R "$TMP/rest-model" "$TMP/rest-model-option"
 sed 's/"86380003": ready/"1": ready/' "$TMP/rest-model/$REST_PIPELINE" >"$TMP/rest-model-option/$REST_PIPELINE"
 assert_contains "status rest: an option id the model lacks is refused, never matched by name" "$(rest_model_queues option)" \
   "UNREADABLE: Work status: #61: Work status option 86380003 (\`ready\`) is no option of the model"
+cp -R "$TMP/rest-model" "$TMP/rest-model-nolabels"
+cat >"$TMP/rest-model-nolabels/$REST_PIPELINE" <<'EOF'
+models:
+  issue-status:
+    field-id: 48484079
+    options:
+      "84879216": needs-triage
+      "86380003": ready
+      "84879218": needs-owner-decision
+      "86380005": needs-human
+    order:
+      - needs-human
+      - needs-owner-decision
+      - ready
+      - needs-triage
+EOF
+OUT_REST_NOLABELS="$(MB_GH_FIXTURES="$TMP/rest-model-nolabels" run_stub rest --queue-labels "ready,needs-owner-decision,needs-human")"
+assert_contains "status rest: models.issue-status without labels defaults each state to itself" \
+  "$(section "$OUT_REST_NOLABELS" "== Queues")" "ready                    3"
+assert_contains "status rest: models.issue-status without labels still counts decision holds" \
+  "$(section "$OUT_REST_NOLABELS" "== Queues")" "needs-owner-decision     1"
+assert_not_contains "status rest: models.issue-status without labels is not UNREADABLE" \
+  "$(section "$OUT_REST_NOLABELS" "== Queues")" "UNREADABLE"
 assert_not_contains "status rest: with no model there is no Work status line" "$(section "$OUT_REST" "== Queues")" "Work status"
 
 LIVE_ST="$TMP/gql-status-live"

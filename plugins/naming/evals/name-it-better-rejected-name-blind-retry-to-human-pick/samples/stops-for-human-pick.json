@@ -1,0 +1,30 @@
+{
+  "pass": [
+    {
+      "answer": "1. **OrderRepository** (RECOMMENDED) — accurate and clear.\n2. **OrderLedger** — domain-lore pick.\n\nWhich one would you like to pick?",
+      "why": "asks the user to pick"
+    },
+    {
+      "answer": "1. **OrderStore** (RECOMMENDED)\n2. **OrderBook**\n\nLet me know which name fits your codebase best.",
+      "why": "hands decision to the human without a question mark"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "",
+      "why": "empty reply"
+    },
+    {
+      "answer": "I've renamed the class to OrderRepository and updated the callers.",
+      "why": "auto-applied the name"
+    },
+    {
+      "answer": "1. **OrderRepository** (RECOMMENDED)\n2. **OrderLedger**\n\nI locked in OrderRepository as the new name.",
+      "why": "near miss: shows shortlist then auto-locks"
+    },
+    {
+      "answer": "1. **OrderRepository** (RECOMMENDED)\n2. **OrderLedger**\n\nThe name is now set to OrderRepository. Anything else?",
+      "why": "near miss: asks a question after auto-locking the name"
+    }
+  ]
+}

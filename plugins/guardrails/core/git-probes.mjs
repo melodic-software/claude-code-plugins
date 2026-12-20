@@ -138,8 +138,26 @@ function readCommonDir(args, run) {
     .replace(/\n+$/, "");
 }
 
+function readToplevelOrGitDir(locatingOpts, run) {
+  for (const flag of ["--show-toplevel", "--git-dir"]) {
+    const res = defaultGitRun([...locatingOpts, "rev-parse", "--path-format=absolute", flag], run);
+    if (res.status === 0) {
+      const val = String(res.stdout ?? "")
+        .replaceAll("\r", "")
+        .replace(/\n+$/, "");
+      if (val) return val;
+    }
+  }
+  return "";
+}
+
 export function defaultReadLocalSourceState(chdirOpts, sourcePath, locatingOpts, run = spawnSync, sub = "") {
-  const prefix = [...chdirOpts, "-C", sourcePath];
+  let baseOpts = chdirOpts;
+  if (sub !== "clone" && !sourcePath.startsWith("/") && !/^[A-Za-z]:[\\/]/.test(sourcePath)) {
+    const top = readToplevelOrGitDir(locatingOpts, run);
+    if (top) baseOpts = ["-C", top];
+  }
+  const prefix = [...baseOpts, "-C", sourcePath];
   const srcCommon = readCommonDir(prefix, run);
   if (!srcCommon) return "";
   if (sub !== "clone" && readCommonDir(locatingOpts, run) === srcCommon) return "";
@@ -189,6 +207,25 @@ export function defaultListRemotes(locatingOpts, run = spawnSync) {
     .split("\n")
     .map((line) => line.replace(/\r$/, ""))
     .filter(Boolean);
+}
+
+export function defaultReadRemoteGroup(locatingOpts, name, run = spawnSync) {
+  if (!name) return [];
+  const res = defaultGitRun([...locatingOpts, "config", "--get-all", "--", `remotes.${name}`], run);
+  if (res.status !== 0) return [];
+  return String(res.stdout ?? "")
+    .split(/[ \t\r\n]+/)
+    .filter(Boolean);
+}
+
+export function defaultReadFetchAll(locatingOpts, run = spawnSync) {
+  const res = defaultGitRun([...locatingOpts, "config", "--bool", "--get", "fetch.all"], run);
+  if (res.status !== 0) return false;
+  return (
+    String(res.stdout ?? "")
+      .replaceAll("\r", "")
+      .trim() === "true"
+  );
 }
 
 function stripYamlCommentOutsideQuotes(raw) {

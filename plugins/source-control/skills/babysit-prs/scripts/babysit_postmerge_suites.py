@@ -26,7 +26,7 @@ from babysit_postmerge_constants import (
     PLAN_TIMEOUT_SECONDS,
     SELECTOR_PATHS,
 )
-from babysit_util import json_array, json_object
+from babysit_util import CommandOptions, json_array, json_object
 
 
 def _pm() -> ModuleType:
@@ -146,10 +146,12 @@ def _run_plan_in_worktree(tree: Path, changed: list[str]) -> frozenset[str] | No
     try:
         proc = _pm().run_command(
             ["env", *unset, "bash", PLAN_SCRIPT, "--", *changed],
-            allowed_executables=("env",),
-            check=False,
-            cwd=tree,
-            timeout_seconds=PLAN_TIMEOUT_SECONDS,
+            CommandOptions(
+                allowed_executables=("env",),
+                check=False,
+                cwd=tree,
+                timeout_seconds=PLAN_TIMEOUT_SECONDS,
+            ),
         )
     except (RuntimeError, ValueError, OSError):
         return None

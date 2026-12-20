@@ -12,6 +12,7 @@ from dataclasses import dataclass, field
 from types import ModuleType
 from typing import Any
 
+from babysit_util import CommandOptions
 from diff_risk import Floor
 
 
@@ -197,11 +198,13 @@ def listed_tip(owner: str, name: str, base: str) -> str | None:
         proc = _p().run_command(
             ["git", "-c", "credential.helper=", "ls-remote"]
             + [f"https://github.com/{owner}/{name}", head, tag],
-            allowed_executables=("git",),
-            timeout_seconds=_p().gh_timeout_seconds(),
-            check=False,
-            cwd=tempfile.gettempdir(),
-            env_overrides={"GIT_TERMINAL_PROMPT": "0"},
+            CommandOptions(
+                allowed_executables=("git",),
+                timeout_seconds=_p().gh_timeout_seconds(),
+                check=False,
+                cwd=tempfile.gettempdir(),
+                env_overrides={"GIT_TERMINAL_PROMPT": "0"},
+            ),
         )
     except (RuntimeError, ValueError, OSError):
         return None

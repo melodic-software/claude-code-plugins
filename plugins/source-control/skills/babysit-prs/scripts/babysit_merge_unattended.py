@@ -152,6 +152,7 @@ def _build_and_score_risk(
         pulumi_dirs=bm.merge_policy.pulumi_dirs_at(repo, pr),
         base_sha=json_object(pr.get("base")).get("sha"),
         floor_rows=config.floor_paths,
+        called_texts=bm.merge_policy.called_texts(repo, pr, files),
         high_floor=config.high_path_floor,
         path_holds=config.path_holds,
         **lane_switches,

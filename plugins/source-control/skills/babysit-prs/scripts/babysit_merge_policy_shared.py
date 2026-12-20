@@ -17,6 +17,7 @@ from urllib.parse import quote
 import babysit_run_cache as run_cache
 from babysit_merge_policy_demotion import Demotion
 from babysit_merge_policy_queue import AutoMerge
+from babysit_util import CommandOptions
 
 
 def _p() -> ModuleType:
@@ -141,8 +142,7 @@ def worktree_roots(checkout: Path) -> list[str] | None:
     try:
         proc = _p().run_command(
             ["git", "-C", str(checkout), "worktree", "list", "--porcelain"],
-            allowed_executables=("git",),
-            check=False,
+            CommandOptions(allowed_executables=("git",), check=False),
         )
     except (RuntimeError, ValueError, OSError):
         return None
@@ -182,7 +182,9 @@ def read_promotion(
     if window_start is not None:
         argv += ["--window-start", _p()._window_start(window_start)]
     try:
-        proc = _p().run_command(argv, allowed_executables=("node",), check=False)
+        proc = _p().run_command(
+            argv, CommandOptions(allowed_executables=("node",), check=False)
+        )
         result = _p().json_object(json.loads(proc.stdout))
     except (RuntimeError, ValueError, OSError) as exc:
         return _p().Promotion(None, f"resolver-failed: {exc}")

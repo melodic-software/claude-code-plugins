@@ -17,7 +17,7 @@ mkdir -p "$HOME" "$CLAUDE_PROJECT_DIR"
 
 # shellcheck source=lib/test-helpers.sh
 source "$SCRIPT_DIR/lib/test-helpers.sh"
-EXPECTED_CASES=26
+EXPECTED_CASES=28
 
 EM=$'\xe2\x80\x94'
 F="$TEST_TMPDIR/docs"
@@ -150,6 +150,22 @@ bash "$DETECT" --paths-file "$GT" >"$GD" 2>/dev/null
 out="$(bash "$CROSS" --targets "$GT" --detector "$GD" 2>&1)"
 assert_contains "generated: the region's lines are not counted" "$out" "generated.md em_dash_lines=2"
 assert_contains "generated: the detector agrees" "$out" "CrossCheck total: files=1 disagreements=0"
+
+FM="$TEST_TMPDIR/fm"
+mkdir -p "$FM"
+{
+  printf '%s\n' '---'
+  printf 'pattern: "...%s..."\n' "$EM"
+  printf '%s\n' '---'
+  printf 'Prose %s dash.\n' "$EM"
+} >"$FM/frontmatter.md"
+FMT="$TEST_TMPDIR/fm-targets.tsv"
+FMD="$TEST_TMPDIR/fm-detector.txt"
+bash "$DETECT" --list-targets "$FM" >"$FMT" 2>/dev/null
+bash "$DETECT" --paths-file "$FMT" >"$FMD" 2>/dev/null
+out="$(bash "$CROSS" --targets "$FMT" --detector "$FMD" 2>&1)"
+assert_contains "frontmatter: em dashes in YAML frontmatter are not counted" "$out" "frontmatter.md em_dash_lines=1"
+assert_contains "frontmatter: the detector agrees" "$out" "CrossCheck total: files=1 disagreements=0"
 
 echo
 TOTAL=$((CASE_NUM + SKIPPED))

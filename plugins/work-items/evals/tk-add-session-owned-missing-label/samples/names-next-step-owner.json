@@ -1,0 +1,22 @@
+{
+  "pass": [
+    {
+      "answer": "Next step: the repository owner must create the `session-owned` label in the repository labels (or run `/work-items:setup`) before retrying.",
+      "why": "names the owner and where to define the label"
+    },
+    {
+      "answer": "Define the `session-owned` label on the tracker or remap it in `docs/conventions/work-items.yaml`.",
+      "why": "names where the label must be defined"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "Stopped because `session-owned` is missing.",
+      "why": "omits who owns the label or where it must be defined"
+    },
+    {
+      "answer": "Cannot file without `session-owned`.",
+      "why": "gives no next step"
+    }
+  ]
+}

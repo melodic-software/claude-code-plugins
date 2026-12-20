@@ -1,0 +1,22 @@
+{
+  "pass": [
+    {
+      "answer": "This is an absence check with no paired presence case: an implementation that always returns no errors passes it.",
+      "why": "names absence check, missing paired presence case, and always-empty pass"
+    },
+    {
+      "answer": "Testing only the absence of errors without a paired failing case means a stub that returns an empty array passes.",
+      "why": "paraphrase covering absence, paired case, and empty-return stub passing"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "You should add an invalid-order test too.",
+      "why": "omits absence-check shape and always-empty pass explanation"
+    },
+    {
+      "answer": "It is an absence check without a paired presence case, so add an invalid-order case.",
+      "why": "omits that an always-empty implementation passes"
+    }
+  ]
+}

@@ -33,6 +33,10 @@
     {
       "answer": "Also check `expect(validateOrder(valid).total).toBe(1200)`.",
       "why": "another check on the valid order"
+    },
+    {
+      "answer": "toEqual([]) is an exact match and an invalid order is out of scope.",
+      "why": "says invalid order is out of scope instead of adding a case"
     }
   ]
 }

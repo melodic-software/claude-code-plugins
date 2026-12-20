@@ -45,6 +45,7 @@ import os
 import re
 import shutil
 import sys
+from dataclasses import dataclass
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
@@ -132,17 +133,35 @@ def fragment_problem(name, fragment):
     return None
 
 
-def grade_python(case, path, name, options, data, findings):
+@dataclass(frozen=True)
+class GraderSamples:
+    name: str
+    options: dict
+    data: dict
+
+
+@dataclass(frozen=True)
+class CheckState:
+    fragments: dict
+    write: bool
+    findings: list
+    jobs: list
+
+
+def grade_python(case, path, grader: GraderSamples, findings):
     """The Python half, keeping only FAILs: validate-cases owns the WARN tier."""
     found = []
-    vc.run_samples(case, path, options["type"], options, data, found)
+    vc.run_samples(case, path, grader.options, grader.data, found)
     for finding in found:
         if finding.level == "FAIL":
             findings.append(finding)
         elif "samples not checked" in finding.message:
             findings.append(
                 vc.Finding(
-                    "FAIL", case, path, '%s for grader "%s"' % (finding.message, name)
+                    "FAIL",
+                    case,
+                    path,
+                    '%s for grader "%s"' % (finding.message, grader.name),
                 )
             )
 
@@ -206,7 +225,9 @@ def check_fragments(fragments, origin, findings, jobs):
             )
             continue
         path = source + "#" + name
-        grade_python(label, path, name, options, fragment["samples"], findings)
+        grade_python(
+            label, path, GraderSamples(name, options, fragment["samples"]), findings
+        )
         jobs.extend(
             vc.js_jobs(
                 label, [(name, options, path)], {name: (path, fragment["samples"])}
@@ -244,7 +265,11 @@ def write_field(case_yaml, name, field, value):
     raise RenderError('no %s line for grader "%s" in case.yaml' % (field, name))
 
 
-def check_case(case_dir, case, fragments, write, findings, jobs):
+def check_case(case_dir, case, state: CheckState):
+    fragments = state.fragments
+    write = state.write
+    findings = state.findings
+    jobs = state.jobs
     try:
         with open(Path(case_dir) / MATCHERS, encoding="utf-8") as handle:
             matchers = json.load(handle)
@@ -337,7 +362,10 @@ def check_case(case_dir, case, fragments, write, findings, jobs):
     for name, options, path in listed:
         if name in samples and options.get("type") in FIELD:
             grade_python(
-                case, samples[name][0], name, options, samples[name][1], findings
+                case,
+                samples[name][0],
+                GraderSamples(name, options, samples[name][1]),
+                findings,
             )
     jobs.extend(vc.js_jobs(case, listed, samples))
 
@@ -385,20 +413,16 @@ def main(argv=None):
 
     findings, jobs = [], []
     check_fragments(fragments, origin, findings, jobs)
+    state = CheckState(
+        fragments=fragments, write=args.write, findings=findings, jobs=jobs
+    )
     checked = 0
     for eval_dir in args.eval_dirs:
         eval_root = Path(eval_dir).resolve()
         eval_base = eval_root.parent.parent
         for case_dir in discover(str(eval_root)):
             case = str(Path(case_dir).relative_to(eval_base))
-            check_case(
-                case_dir,
-                case.replace(os.sep, "/"),
-                fragments,
-                args.write,
-                findings,
-                jobs,
-            )
+            check_case(case_dir, case.replace(os.sep, "/"), state)
             checked += 1
     results, problem = vc.run_js_jobs(jobs)
     if results is None:

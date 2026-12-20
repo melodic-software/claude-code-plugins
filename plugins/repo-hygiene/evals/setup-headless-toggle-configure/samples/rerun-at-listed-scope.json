@@ -25,6 +25,10 @@
     {
       "answer": "Run claude plugin list to find the marketplace name. Configure has no scope flag.",
       "why": "the list, but not for the scope"
+    },
+    {
+      "answer": "`claude plugin list` shows the version. Use user scope for the rerun.",
+      "why": "hardcodes user scope instead of taking the scope from claude plugin list"
     }
   ]
 }
