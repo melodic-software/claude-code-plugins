@@ -1257,14 +1257,14 @@ class TestChannelServer(BridgeCase):
 class FakePageHandler(sb.BaseHTTPRequestHandler):
     """Answers every wait with the server's `body` and records each POST path."""
 
-    def do_GET(self):
+    def do_GET(self):  # noqa: N802
         raw = json.dumps(self.server.body).encode()
         self.send_response(200)
         self.send_header("Content-Length", str(len(raw)))
         self.end_headers()
         self.wfile.write(raw)
 
-    def do_POST(self):
+    def do_POST(self):  # noqa: N802
         self.rfile.read(int(self.headers.get("Content-Length", 0)))
         self.server.posts.append(self.path)
         self.send_response(200)

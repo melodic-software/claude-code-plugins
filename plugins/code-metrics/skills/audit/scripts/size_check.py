@@ -52,7 +52,7 @@ GUIDANCE = (
 )
 
 
-class CannotDecide(RuntimeError):
+class CannotDecideError(RuntimeError):
     """The check has no base or no count to decide from."""
 
 
@@ -70,7 +70,7 @@ def non_blank(data: bytes) -> int:
 def renames(root: str, base: str) -> dict[str, str]:
     result = _git(root, "diff", "-M", "--name-status", "-z", base, "--")
     if result.returncode != 0:
-        raise CannotDecide(
+        raise CannotDecideError(
             result.stderr.decode(errors="replace").strip() or "git diff failed"
         )
     fields = result.stdout.decode("utf-8", "surrogateescape").split("\0")
@@ -92,7 +92,7 @@ def base_count(root: str, base: str, path: str) -> int:
         return 0
     blob = _git(root, "cat-file", "blob", probe.stdout.decode().strip())
     if blob.returncode != 0:
-        raise CannotDecide(f"cannot read {path} at {base}")
+        raise CannotDecideError(f"cannot read {path} at {base}")
     return non_blank(blob.stdout)
 
 
@@ -101,7 +101,7 @@ def head_count(root: str, path: str) -> int:
         with open(os.path.join(root, path), "rb") as handle:
             return non_blank(handle.read())
     except OSError as exc:
-        raise CannotDecide(f"cannot read {path}: {exc}") from exc
+        raise CannotDecideError(f"cannot read {path}: {exc}") from exc
 
 
 def _unmeasured(document: dict) -> list[str]:
@@ -197,20 +197,22 @@ def add(
     if rule == "report":
         return 0
     if rule not in RULES:
-        raise CannotDecide(
+        raise CannotDecideError(
             f"size.check must be one of {', '.join(RULES)}, got {rule!r}"
         )
     root = (document.get("root") or {}).get("path")
     if scope.get("mode") != "change" or not scope.get("base") or not root:
-        raise CannotDecide(
+        raise CannotDecideError(
             "--check compares the change with its base, so it needs the change scope: "
             "drop --all and explicit paths (use --base <ref> to name the base)"
         )
     if reference is None:
-        raise CannotDecide("size.file_lines is null, so there is no reference to cross")
+        raise CannotDecideError(
+            "size.file_lines is null, so there is no reference to cross"
+        )
     unmeasured = _unmeasured(document)
     if unmeasured:
-        raise CannotDecide(
+        raise CannotDecideError(
             "file_lines was not measured for every file in scope: "
             + "; ".join(unmeasured)
         )
@@ -321,7 +323,7 @@ def main(argv: list[str]) -> int:
                 document = json.load(handle)
             try:
                 status = add(document, config, clusters, manifest)
-            except CannotDecide as exc:
+            except CannotDecideError as exc:
                 print(f"size_check.py: {exc}", file=sys.stderr)
                 status = 2
             with open(report, "w", encoding="utf-8") as handle:

@@ -65,7 +65,7 @@ def collect_fixtures() -> dict[str, set[str]]:
         return original(src, *args, **kwargs)
 
     class Result(unittest.TestResult):
-        def startTest(self, test: unittest.TestCase) -> None:
+        def startTest(self, test: unittest.TestCase) -> None:  # noqa: N802
             current[0] = test.id().removeprefix("test_inventory.")
             super().startTest(test)
 

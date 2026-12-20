@@ -122,7 +122,7 @@ class RecordRerunTests(unittest.TestCase):
     def test_the_cap_allows_exactly_one_rerun_per_check_at_one_head(self) -> None:
         mutation_ledger: dict[str, object] = {}
         rerun(mutation_ledger, BUILD)
-        with self.assertRaisesRegex(ledger.FlakeCapReached, "flake cap"):
+        with self.assertRaisesRegex(ledger.FlakeCapReachedError, "flake cap"):
             rerun(mutation_ledger, BUILD)
         self.assertEqual(rerun(mutation_ledger, LINT_CI)["count_after"], 1)
 

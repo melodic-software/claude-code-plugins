@@ -66,7 +66,7 @@ LEGACY_FILE = os.path.join(".claude", "code-metrics.yaml")
 NOFOLLOW = getattr(os, "O_NOFOLLOW", 0)
 
 
-class UnsafePath(Exception):
+class UnsafePathError(Exception):
     """A path shape that could send a read or write outside the repository."""
 
 
@@ -75,7 +75,7 @@ def _under(path: str, real_root: str | None, what: str) -> None:
         return
     resolved = os.path.realpath(path)
     if resolved != real_root and not resolved.startswith(real_root + os.sep):
-        raise UnsafePath(f"{what} resolves outside the repository")
+        raise UnsafePathError(f"{what} resolves outside the repository")
 
 
 def check_dir(path: str, what: str, real_root: str | None) -> bool:
@@ -85,9 +85,9 @@ def check_dir(path: str, what: str, real_root: str | None) -> bool:
     except FileNotFoundError:
         return False
     if stat.S_ISLNK(st.st_mode):
-        raise UnsafePath(f"{what} is a symlink; refusing to go through it")
+        raise UnsafePathError(f"{what} is a symlink; refusing to go through it")
     if not stat.S_ISDIR(st.st_mode):
-        raise UnsafePath(f"{what} exists and is not a directory")
+        raise UnsafePathError(f"{what} exists and is not a directory")
     _under(path, real_root, what)
     return True
 
@@ -99,11 +99,15 @@ def check_file(path: str, what: str, real_root: str | None) -> bool:
     except FileNotFoundError:
         return False
     if stat.S_ISLNK(st.st_mode):
-        raise UnsafePath(f"{what} is a symlink; refusing to read or write through it")
+        raise UnsafePathError(
+            f"{what} is a symlink; refusing to read or write through it"
+        )
     if not stat.S_ISREG(st.st_mode):
-        raise UnsafePath(f"{what} exists and is not a regular file")
+        raise UnsafePathError(f"{what} exists and is not a regular file")
     if st.st_nlink > 1:
-        raise UnsafePath(f"{what} has {st.st_nlink} hard links; refusing to use it")
+        raise UnsafePathError(
+            f"{what} has {st.st_nlink} hard links; refusing to use it"
+        )
     _under(path, real_root, what)
     return True
 
@@ -180,7 +184,7 @@ def dump(node: Any, indent: int = 0) -> list[str]:
     return lines
 
 
-class ValueError_(ValueError):
+class SetupValueError(ValueError):
     """A value outside the YAML subset; main() turns it into exit 2."""
 
 
@@ -188,7 +192,9 @@ def parse_value(text: str, key: str) -> Any:
     try:
         return yaml_subset.parse(f"v: {text}")["v"]
     except (yaml_subset.YamlSubsetError, KeyError, TypeError) as exc:
-        raise ValueError_(f"{key}: value {text!r} is outside the YAML subset ({exc})")
+        raise SetupValueError(
+            f"{key}: value {text!r} is outside the YAML subset ({exc})"
+        )
 
 
 def set_dotted(doc: dict[str, Any], dotted: str, value: Any) -> None:
@@ -256,13 +262,13 @@ def read_mapping(path: str) -> tuple[str, dict[str, Any]]:
     try:
         parsed = yaml_subset.parse(text)
     except yaml_subset.YamlSubsetError as exc:
-        raise ValueError_(
+        raise SetupValueError(
             f"{path} is outside the YAML subset ({exc}); fix it by hand first"
         )
     if parsed is None:
         parsed = {}
     if not isinstance(parsed, dict):
-        raise ValueError_(f"{path}: the top level must be a mapping")
+        raise SetupValueError(f"{path}: the top level must be a mapping")
     return text, parsed
 
 
@@ -354,10 +360,10 @@ def main(argv: list[str]) -> int:
         ):
             carried_from = os.path.join(root, LEGACY_FILE)
             _, doc = read_mapping(carried_from)
-    except (UnsafePath, OSError) as exc:
+    except (UnsafePathError, OSError) as exc:
         print(f"setup-apply.py: {exc}; nothing written", file=sys.stderr)
         return 1
-    except ValueError_ as exc:
+    except SetupValueError as exc:
         print(f"setup-apply.py: {exc}", file=sys.stderr)
         return 2
     if not assignments and carried_from is None:
@@ -385,7 +391,7 @@ def main(argv: list[str]) -> int:
             )
         try:
             set_dotted(doc, key, parse_value(raw.strip(), key))
-        except ValueError_ as exc:
+        except SetupValueError as exc:
             print(f"setup-apply.py: {exc}", file=sys.stderr)
             return 2
     body = "\n".join(dump(doc)) + "\n"
@@ -403,7 +409,7 @@ def main(argv: list[str]) -> int:
             os.makedirs(os.path.dirname(os.path.abspath(target)), exist_ok=True)
         check_target()
         write_file(target, HEADER + body, check_target)
-    except (UnsafePath, OSError) as exc:
+    except (UnsafePathError, OSError) as exc:
         print(f"setup-apply.py: {exc}; nothing written", file=sys.stderr)
         return 1
     if carried_from is not None:

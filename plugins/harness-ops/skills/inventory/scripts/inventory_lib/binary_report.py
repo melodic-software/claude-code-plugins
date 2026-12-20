@@ -168,7 +168,7 @@ def _read_with_parser(
             info["binding_lookups"] = reader.lookups
             info["write_lookups"] = reader.write_lookups
             info["flow_lookups"] = reader.flow_lookups
-    except parser_reader.ReaderBroken as exc:
+    except parser_reader.ReaderBrokenError as exc:
         block.update(status="broken", reason=exc.reason, remediation=exc.command)
         report["sources"]["binary"] = {
             "available": False,

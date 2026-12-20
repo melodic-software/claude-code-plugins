@@ -86,7 +86,7 @@ class GateError(Exception):
     """The gate cannot run and must fail closed rather than clear the file."""
 
 
-class Unrepresentable(Exception):
+class UnrepresentableError(Exception):
     """A default value that no markdown table cell can carry."""
 
 
@@ -121,7 +121,7 @@ def render_default(value) -> str:
     """
     text = value if isinstance(value, str) else json.dumps(value)
     if "\n" in text or "\r" in text:
-        raise Unrepresentable(text)
+        raise UnrepresentableError(text)
     escaped = text.replace("|", "\\|")
     longest = max((len(run) for run in re.findall(r"`+", escaped)), default=0)
     fence = "`" * (longest + 1)
@@ -242,7 +242,7 @@ def check(defaults: dict, doc_text: str, doc_name: str) -> list[str]:
             continue
         try:
             want = render_default(expected[hits[0]])
-        except Unrepresentable:
+        except UnrepresentableError:
             problems.append(
                 f"{doc_name}:{lineno}: the default for `{key}` contains a line break, which "
                 "no markdown table cell can carry. Give the key a single-line default, or "

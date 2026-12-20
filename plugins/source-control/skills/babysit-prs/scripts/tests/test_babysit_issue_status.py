@@ -778,7 +778,7 @@ class TheStatusLabels(unittest.TestCase):
     mapped label, hold labels and agent-ready included, gives way to it.
     Expected values are the JS reader's output for the same inputs."""
 
-    def test_the_field_decides_as_statusLabels_does(self) -> None:
+    def test_the_field_decides_as_status_labels_does(self) -> None:
         explicit = _issue_status_config(SMALL)
         assert explicit is not None and explicit.error is None
         for state, names, want in (
@@ -1103,7 +1103,7 @@ class TheCappedClose(unittest.TestCase):
         )
         self.assertEqual(world.writes, [])
 
-    def test_a_parked_rerun_is_done_as_statusLabels_reads_it(self) -> None:
+    def test_a_parked_rerun_is_done_as_status_labels_reads_it(self) -> None:
         parked = (
             f"<!-- verify-capped-close pr={CAPPED_PR} heads= attempt=1 of=1 parked -->"
         )
