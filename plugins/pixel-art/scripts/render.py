@@ -45,6 +45,21 @@ def hex_rgb(value):
     return tuple(int(value[i : i + 2], 16) for i in (0, 2, 4))
 
 
+def _validate_animations(spec: dict[str, Any], frames: dict[str, Any]) -> None:
+    for name, anim in spec.get("animations", {}).items():
+        if not re.fullmatch(r"[\w-]+", name):
+            raise ValueError(
+                f"animation name {name!r} must be letters, digits, _ or - (it names the GIF file)"
+            )
+        missing = [f for f in anim["frames"] if f not in frames]
+        if missing:
+            raise ValueError(f"animation {name!r} names unknown frames {missing}")
+        if "durations_ms" in anim and len(anim["durations_ms"]) != len(anim["frames"]):
+            raise ValueError(
+                f"animation {name!r} durations_ms length differs from frames"
+            )
+
+
 def validate(spec):
     palette, frames = spec.get("palette"), spec.get("frames")
     if not palette or not frames:
@@ -68,18 +83,7 @@ def validate(spec):
             raise ValueError(
                 f"frame {name!r} uses colors not in the palette: {sorted(unknown)}"
             )
-    for name, anim in spec.get("animations", {}).items():
-        if not re.fullmatch(r"[\w-]+", name):
-            raise ValueError(
-                f"animation name {name!r} must be letters, digits, _ or - (it names the GIF file)"
-            )
-        missing = [f for f in anim["frames"] if f not in frames]
-        if missing:
-            raise ValueError(f"animation {name!r} names unknown frames {missing}")
-        if "durations_ms" in anim and len(anim["durations_ms"]) != len(anim["frames"]):
-            raise ValueError(
-                f"animation {name!r} durations_ms length differs from frames"
-            )
+    _validate_animations(spec, frames)
     order = spec.get("sheet", {}).get("order", [])
     missing = [f for f in order if f is not None and f not in frames]
     if missing:
@@ -129,7 +133,7 @@ def lzw_encode(indices, min_code_size):
     emit(clear)
     current = (indices[0],)
     for px in indices[1:]:
-        candidate = current + (px,)
+        candidate = (*current, px)
         if candidate in table:
             current = candidate
             continue
@@ -173,7 +177,7 @@ def write_gif(
         + table
     )
     data += b"\x21\xff\x0bNETSCAPE2.0\x03\x01\x00\x00\x00"
-    for indices, delay in zip(frames, delays_cs):
+    for indices, delay in zip(frames, delays_cs, strict=True):
         data += b"\x21\xf9\x04" + struct.pack("<BHBB", 0x09, delay, 0, 0)
         data += b"\x2c" + struct.pack("<HHHHB", 0, 0, width, height, 0) + bytes([bits])
         body = lzw_encode(indices, bits)
@@ -191,13 +195,94 @@ def frame_durations(anim):
     return [round(1000 / anim.get("fps", 8))] * len(anim["frames"])
 
 
+def _sheet_pixels(
+    order: list[str | None],
+    frames: dict[str, Any],
+    rgba: dict[str, tuple[int, ...]],
+    layout: tuple[int, int, int, int],
+    scale: int,
+) -> list[list[tuple[int, ...]]]:
+    columns, rows_n, w, h = layout
+    grid = [
+        [rgba[TRANSPARENT]] * (columns * w * scale) for _ in range(rows_n * h * scale)
+    ]
+    for i, name in enumerate(order):
+        if name is None:
+            continue
+        ox, oy = (i % columns) * w, (i // columns) * h
+        for y, row in enumerate(frames[name]):
+            for x, c in enumerate(row):
+                for dy in range(scale):
+                    grid[(oy + y) * scale + dy][
+                        (ox + x) * scale : (ox + x + 1) * scale
+                    ] = [rgba[c]] * scale
+    return grid
+
+
+def _prune_removed_gifs(
+    out_dir: pathlib.Path, animations: dict[str, dict[str, Any]]
+) -> None:
+    previous = out_dir / "sheet.json"
+    if not previous.exists():
+        return
+    for tag in json.loads(previous.read_text()).get("meta", {}).get("frameTags", []):
+        name = tag.get("name", "")
+        if name not in animations and re.fullmatch(r"[\w-]+", name):
+            (out_dir / f"{name}.gif").unlink(missing_ok=True)
+
+
+def _build_sheet_meta(
+    placed: dict[str, tuple[int, int]],
+    animations: dict[str, dict[str, Any]],
+    frame_size: tuple[int, int],
+    sheet_size: tuple[int, int],
+) -> dict[str, Any]:
+    w, h = frame_size
+    sheet_w, sheet_h = sheet_size
+    frame_meta: dict[str, Any] = {}
+    for name, (x, y) in placed.items():
+        frame_meta[name] = {
+            "frame": {"x": x, "y": y, "w": w, "h": h},
+            "rotated": False,
+            "trimmed": False,
+            "spriteSourceSize": {"x": 0, "y": 0, "w": w, "h": h},
+            "sourceSize": {"w": w, "h": h},
+            "duration": 100,
+        }
+    tags = []
+    for name, anim in animations.items():
+        durations = frame_durations(anim)
+        for f, ms in zip(anim["frames"], durations, strict=True):
+            if f in frame_meta:
+                frame_meta[f]["duration"] = ms
+        tags.append(
+            {
+                "name": name,
+                "frames": anim["frames"],
+                "durations_ms": durations,
+                "direction": anim.get("direction", "forward"),
+            }
+        )
+    return {
+        "frames": frame_meta,
+        "meta": {
+            "app": "pixel-art render.py",
+            "image": "sheet.png",
+            "format": "RGBA8888",
+            "size": {"w": sheet_w, "h": sheet_h},
+            "scale": "1",
+            "frameTags": tags,
+        },
+    }
+
+
 def render(spec, out_dir, scale=8, spec_path=None):
     spec = palette_mod.prepare_spec(spec, spec_path)
     w, h = validate(spec)
     out_dir.mkdir(parents=True, exist_ok=True)
     palette, frames = spec["palette"], spec["frames"]
     keys = list(palette)
-    rgba = {k: hex_rgb(v) + (255,) for k, v in palette.items()}
+    rgba = {k: (*hex_rgb(v), 255) for k, v in palette.items()}
     rgba[TRANSPARENT] = (0, 0, 0, 0)
 
     sheet = spec.get("sheet", {})
@@ -209,39 +294,24 @@ def render(spec, out_dir, scale=8, spec_path=None):
         if name is not None and name not in placed:
             placed[name] = ((i % columns) * w, (i // columns) * h)
 
-    def sheet_pixels(s):
-        grid = [[rgba[TRANSPARENT]] * (columns * w * s) for _ in range(rows_n * h * s)]
-        for i, name in enumerate(order):
-            if name is None:
-                continue
-            ox, oy = (i % columns) * w, (i // columns) * h
-            for y, row in enumerate(frames[name]):
-                for x, c in enumerate(row):
-                    for dy in range(s):
-                        grid[(oy + y) * s + dy][(ox + x) * s : (ox + x + 1) * s] = [
-                            rgba[c]
-                        ] * s
-        return grid
-
-    write_png(out_dir / "sheet.png", columns * w, rows_n * h, sheet_pixels(1))
+    layout = (columns, rows_n, w, h)
+    write_png(
+        out_dir / "sheet.png",
+        columns * w,
+        rows_n * h,
+        _sheet_pixels(order, frames, rgba, layout, 1),
+    )
     write_png(
         out_dir / "preview.png",
         columns * w * scale,
         rows_n * h * scale,
-        sheet_pixels(scale),
+        _sheet_pixels(order, frames, rgba, layout, scale),
     )
 
     animations: dict[str, dict[str, Any]] = spec.get("animations") or {
         "all": {"frames": list(frames), "fps": 8}
     }
-    previous = out_dir / "sheet.json"
-    if previous.exists():
-        for tag in (
-            json.loads(previous.read_text()).get("meta", {}).get("frameTags", [])
-        ):
-            name = tag.get("name", "")
-            if name not in animations and re.fullmatch(r"[\w-]+", name):
-                (out_dir / f"{name}.gif").unlink(missing_ok=True)
+    _prune_removed_gifs(out_dir, animations)
     index_of = {k: i + 1 for i, k in enumerate(keys)}
     index_of[TRANSPARENT] = 0
     gif_colors = [hex_rgb(palette[k]) for k in keys]
@@ -259,41 +329,7 @@ def render(spec, out_dir, scale=8, spec_path=None):
             out_dir / f"{name}.gif", (w * scale, h * scale), gif_colors, flat, delays
         )
 
-    frame_meta = {}
-    for name, (x, y) in placed.items():
-        frame_meta[name] = {
-            "frame": {"x": x, "y": y, "w": w, "h": h},
-            "rotated": False,
-            "trimmed": False,
-            "spriteSourceSize": {"x": 0, "y": 0, "w": w, "h": h},
-            "sourceSize": {"w": w, "h": h},
-            "duration": 100,
-        }
-    tags = []
-    for name, anim in animations.items():
-        durations = frame_durations(anim)
-        for f, ms in zip(anim["frames"], durations):
-            if f in frame_meta:
-                frame_meta[f]["duration"] = ms
-        tags.append(
-            {
-                "name": name,
-                "frames": anim["frames"],
-                "durations_ms": durations,
-                "direction": anim.get("direction", "forward"),
-            }
-        )
-    meta = {
-        "frames": frame_meta,
-        "meta": {
-            "app": "pixel-art render.py",
-            "image": "sheet.png",
-            "format": "RGBA8888",
-            "size": {"w": columns * w, "h": rows_n * h},
-            "scale": "1",
-            "frameTags": tags,
-        },
-    }
+    meta = _build_sheet_meta(placed, animations, (w, h), (columns * w, rows_n * h))
     (out_dir / "sheet.json").write_text(json.dumps(meta, indent=2))
     return sorted(
         ["sheet.png", "preview.png", "sheet.json"]

@@ -83,6 +83,7 @@ statistic assumes two flat tones.
 """
 
 import argparse
+import itertools
 import json
 import sys
 from pathlib import Path
@@ -135,7 +136,7 @@ def film_end(film, last_t, fps):
             return decode.end(film)
         ix_path = workdir.index(film)
         if ix_path.is_file():
-            ix = json.load(open(ix_path, encoding="utf-8"))
+            ix = json.loads(ix_path.read_text(encoding="utf-8"))
             ds = ix.get("drawings") or []
             if ds and len(ds[-1]) > 2:
                 return ds[-1][2]
@@ -195,23 +196,23 @@ def islands(mask, conn):
 
 def captions(ink):
     """Caption panel boxes (x0, y0, x1, y1): see the caption class above."""
-    H, W = ink.shape
+    height, width = ink.shape
     paper = 1 - cv2.morphologyEx(
         ink.astype(np.uint8), cv2.MORPH_CLOSE, np.ones((5, 5), np.uint8)
     )
     cs, hier = cv2.findContours(paper, cv2.RETR_CCOMP, cv2.CHAIN_APPROX_SIMPLE)
     out = []
-    for c, (_, _, child, parent) in zip(cs, hier[0] if cs else []):
+    for c, (_, _, child, parent) in zip(cs, hier[0] if cs else [], strict=True):
         x, y, w, h = cv2.boundingRect(c)
         a = cv2.contourArea(c)
         if (
             parent == -1
             and child != -1
-            and 0.002 * H * W <= a <= 0.06 * H * W
+            and 0.002 * height * width <= a <= 0.06 * height * width
             and x > 0
             and y > 0
-            and x + w < W
-            and y + h <= H / 4
+            and x + w < width
+            and y + h <= height / 4
             and w >= 1.5 * h
             and a >= 0.8 * np.prod(cv2.minAreaRect(c)[1])
         ):
@@ -222,12 +223,12 @@ def captions(ink):
 def classes(ink, boxes):
     """Content class per pixel: 0 border (the BORDER ring), 1 caption (each box grown by CAPTION),
     2 interior."""
-    H, W = ink.shape
-    e, p = round(BORDER * min(H, W)), round(CAPTION * min(H, W))
-    lab = np.full((H, W), 2, np.uint8)
+    height, width = ink.shape
+    e, p = round(BORDER * min(height, width)), round(CAPTION * min(height, width))
+    lab = np.full((height, width), 2, np.uint8)
     for x0, y0, x1, y1 in boxes:
         lab[max(0, y0 - p) : y1 + p, max(0, x0 - p) : x1 + p] = 1
-    lab[:e], lab[H - e :], lab[:, :e], lab[:, W - e :] = 0, 0, 0, 0
+    lab[:e], lab[height - e :], lab[:, :e], lab[:, width - e :] = 0, 0, 0, 0
     return lab
 
 
@@ -240,14 +241,14 @@ def at(lab, xy):
 def contour_stats(ink, lab):
     """(rough, straight, {class: straight share}) over contours of 50 px or more."""
     cs, _ = cv2.findContours(ink.astype(np.uint8), cv2.RETR_LIST, cv2.CHAIN_APPROX_NONE)
-    H, W = ink.shape
+    height, width = ink.shape
     raw = smooth = total = straight = 0.0
     segs = [np.zeros((0, 2))]
     for c in cs:
-        L = cv2.arcLength(c, True)
-        if L < 50:
+        length = cv2.arcLength(c, True)
+        if length < 50:
             continue
-        raw += L
+        raw += length
         smooth += cv2.arcLength(cv2.approxPolyDP(c, 4, True), True)
         p = cv2.approxPolyDP(c, 1.5, True)[:, 0].astype(float)
         q = np.roll(p, -1, 0)
@@ -256,8 +257,8 @@ def contour_stats(ink, lab):
         straight += seg[seg >= 30].sum()
         frame = (
             ((p <= 0) & (q <= 0)).any(1)
-            | ((p[:, 0] >= W - 1) & (q[:, 0] >= W - 1))
-            | ((p[:, 1] >= H - 1) & (q[:, 1] >= H - 1))
+            | ((p[:, 0] >= width - 1) & (q[:, 0] >= width - 1))
+            | ((p[:, 1] >= height - 1) & (q[:, 1] >= height - 1))
         )
         segs.append(np.c_[at(lab, (p + q) / 2), seg][~frame])
     segs = np.vstack(segs)
@@ -323,8 +324,8 @@ def sliver(ink, cls):
 
 def one(rgb):
     g = cv2.cvtColor(rgb, cv2.COLOR_RGB2GRAY)
-    ink_g, paper_g, T, ink_peak, paper_peak = decode.mode_peaks(g)
-    ink = g < T
+    ink_g, paper_g, threshold, ink_peak, paper_peak = decode.mode_peaks(g)
+    ink = g < threshold
     edge = int((ink[:, 1:] != ink[:, :-1]).sum() + (ink[1:] != ink[:-1]).sum())
     mid = int(((g > ink_g + decode.MID) & (g < paper_g - decode.MID)).sum())
     w, pw = ridge_widths(ink), ridge_widths(~ink)
@@ -343,10 +344,15 @@ def one(rgb):
     core_p = cv2.erode((~ink).astype(np.uint8), k5).astype(bool)
     flat = None
     if ink.mean() >= 0.5:
-        H, W = (g.shape[0] // FLAT_B) * FLAT_B, (g.shape[1] // FLAT_B) * FLAT_B
+        height, width = (
+            (g.shape[0] // FLAT_B) * FLAT_B,
+            (g.shape[1] // FLAT_B) * FLAT_B,
+        )
 
         def blocks(a):
-            return a[:H, :W].reshape(H // FLAT_B, FLAT_B, W // FLAT_B, FLAT_B)
+            return a[:height, :width].reshape(
+                height // FLAT_B, FLAT_B, width // FLAT_B, FLAT_B
+            )
 
         inkb = blocks(ink).mean((1, 3)) > 0.5
         flat = float(
@@ -394,7 +400,7 @@ def one(rgb):
         ink_rgb=med(core_i),
         paper_rgb=med(core_p),
         edge=edge,
-        T=T,
+        T=threshold,
         mask=ink,
         anchor=cls < 2,
         has_border=bool(ink[cls == 0].mean() >= PRESENT),
@@ -460,7 +466,7 @@ def edges(rows, cuts=None, seg=SEG):
 
 def segment(rows, e):
     """Rows split at boundaries e."""
-    return [[r for r in rows if a <= r["t"] < b] for a, b in zip(e, e[1:])]
+    return [[r for r in rows if a <= r["t"] < b] for a, b in itertools.pairwise(e)]
 
 
 def median(rows, s):
@@ -491,6 +497,7 @@ def summary(rows, cuts=None, seg=SEG, base_fps=BASE_FPS):
                 zip(
                     ("p10", "p50", "p90"),
                     (round(float(np.percentile(v, q)), 4) for q in (10, 50, 90)),
+                    strict=True,
                 )
             )
             if v
@@ -531,7 +538,7 @@ def summary(rows, cuts=None, seg=SEG, base_fps=BASE_FPS):
                 per_second=round(len(sr) / (b - a), 3),
                 **{s: median(sr, s) for s in STATS},
             )
-            for (a, b), sr in zip(zip(e, e[1:]), segment(rows, e))
+            for (a, b), sr in zip(itertools.pairwise(e), segment(rows, e), strict=True)
             if sr
         ],
     )
@@ -577,7 +584,8 @@ def check(m, pack):
 
 def load_pack(p):
     p = Path(p)
-    return json.load(open(p / "style.json" if p.is_dir() else p, encoding="utf-8"))
+    target = p / "style.json" if p.is_dir() else p
+    return json.loads(target.read_text(encoding="utf-8"))
 
 
 def nums(s, n=None):
@@ -654,7 +662,11 @@ def main(argv=None):
     meta = Path(a.film) / "render.json"
     fps = (
         a.fps
-        or (json.load(open(meta, encoding="utf-8"))["fps"] if meta.is_file() else None)
+        or (
+            json.loads(meta.read_text(encoding="utf-8"))["fps"]
+            if meta.is_file()
+            else None
+        )
         or BASE_FPS
     )
     rows = measure(a.film, fps, region, nums(a.t, 2))
