@@ -1,7 +1,7 @@
 // GENERATED from lib/git-hooks/manifest.mjs by scripts/sync-shared-copies.sh. Do not edit this copy:
 // edit the canonical source, then rerun the script.
 import { createHash } from "node:crypto";
-import { readFileSync, statSync } from "node:fs";
+import { lstatSync, readFileSync, statSync } from "node:fs";
 import path from "node:path";
 import {
   assetName,
@@ -9,6 +9,7 @@ import {
   LIB_NAME,
   lf,
   NAME_RE,
+  REFRESH_BACKUP_DIR,
   REFRESH_BACKUP_LIB,
   readText,
   SCRIPT_RE,
@@ -255,6 +256,51 @@ function matchesStampWithLib(file, stamp, lib, assets) {
   return stampedOverFewerAssets(file, stamp, lib, assets);
 }
 
+function isSafeBackupName(name) {
+  return Boolean(name) && name !== "." && name !== ".." && !name.includes("/") && !name.includes("\\");
+}
+
+function isRealDir(dir) {
+  try {
+    const st = lstatSync(dir);
+    return st.isDirectory() && !st.isSymbolicLink();
+  } catch {
+    return false;
+  }
+}
+
+function readBackupFile(backupDir, name) {
+  if (!isSafeBackupName(name)) return null;
+  const target = path.join(backupDir, name);
+  if (path.dirname(target) !== backupDir) return null;
+  return readText(target);
+}
+
+function matchesRefreshBackup(dir, file, stamp, entry, currentLib, currentAssets) {
+  const backupDir = path.join(dir, REFRESH_BACKUP_DIR);
+  if (isRealDir(backupDir)) {
+    const backupLib = readBackupFile(backupDir, LIB_NAME) ?? currentLib;
+    const entryAssets = entry.assets ?? [];
+    const backedUpOnly = entryAssets
+      .map((a) => {
+        const name = assetName(a);
+        return { file: path.join(dir, name), text: readBackupFile(backupDir, name) };
+      })
+      .filter((a) => a.text !== null);
+    if (matchesStampWithLib(file, stamp, backupLib, backedUpOnly)) return true;
+    const merged = entryAssets
+      .map((a) => {
+        const name = assetName(a);
+        const assetFile = path.join(dir, name);
+        return { file: assetFile, text: readBackupFile(backupDir, name) ?? readText(assetFile) };
+      })
+      .filter((a) => a.text !== null);
+    if (matchesStampWithLib(file, stamp, backupLib, merged)) return true;
+  }
+  const backupLib = readText(path.join(dir, REFRESH_BACKUP_LIB));
+  return backupLib !== null && matchesStampWithLib(file, stamp, backupLib, currentAssets);
+}
+
 export function copyState(file, entry, currentHash) {
   const text = readText(file);
   if (text === null) return "missing";
@@ -268,8 +314,7 @@ export function copyState(file, entry, currentHash) {
   if (!stamp || lib === null) return "modified";
   if (stampHash(stamp.body, lib, assets.map((a) => a.text)) !== stamp.hash) {
     if (stampedOverFewerAssets(file, stamp, lib, assets)) return "stale";
-    const backupLib = readText(path.join(dir, REFRESH_BACKUP_LIB));
-    if (backupLib !== null && matchesStampWithLib(file, stamp, backupLib, assets)) return "stale";
+    if (matchesRefreshBackup(dir, file, stamp, entry, lib, assets)) return "stale";
     return "modified";
   }
   return stamp.hash === currentHash ? "ok" : "stale";

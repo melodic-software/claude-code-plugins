@@ -1,9 +1,18 @@
 // GENERATED from lib/git-hooks/refresh.mjs by scripts/sync-shared-copies.sh. Do not edit this copy:
 // edit the canonical source, then rerun the script.
-import { closeSync, existsSync, mkdirSync, openSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { closeSync, lstatSync, mkdirSync, mkdtempSync, openSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import process from "node:process";
-import { compareVersions, isDeclined, LIB_NAME, REFRESH_BACKUP_LIB, readText, writeIfChanged } from "./common.mjs";
+import {
+  assetName,
+  compareVersions,
+  isDeclined,
+  LIB_NAME,
+  REFRESH_BACKUP_DIR,
+  REFRESH_BACKUP_LIB,
+  readText,
+  symlinkOnPath,
+} from "./common.mjs";
 import { detect, entryPaths, hooksDirOwned, list, unsafeTarget } from "./detection.mjs";
 import { readStamp } from "./manifest.mjs";
 
@@ -63,23 +72,87 @@ function canRefreshEntries(info, plugin, rows, resuming) {
   );
 }
 
+function refreshPluginDir(info, plugin, manager) {
+  const firstPaths = entryPaths(info, plugin, plugin.entries[0], "local", manager);
+  return { anchor: firstPaths.anchor, dir: path.dirname(firstPaths.script) };
+}
+
+function unsafeRefreshBackup(anchor, dir) {
+  const backupDir = path.join(dir, REFRESH_BACKUP_DIR);
+  if (symlinkOnPath(anchor, backupDir)) return true;
+  try {
+    if (!lstatSync(backupDir).isDirectory()) return true;
+  } catch {
+  }
+  return Boolean(symlinkOnPath(anchor, path.join(dir, REFRESH_BACKUP_LIB)));
+}
+
 function isRefreshBlocked(info, plugin, manager) {
   if (manager === "conflict" || manager === "husky" || hooksDirOwned(info, "local", manager)) return true;
-  return plugin.entries.some((entry) => unsafeTarget(info, plugin, entry, "local", manager));
+  if (plugin.entries.some((entry) => unsafeTarget(info, plugin, entry, "local", manager))) return true;
+  const { anchor, dir } = refreshPluginDir(info, plugin, manager);
+  return unsafeRefreshBackup(anchor, dir);
 }
 
-function refreshBackupPath(info, plugin, manager) {
-  const firstPaths = entryPaths(info, plugin, plugin.entries[0], "local", manager);
-  return path.join(path.dirname(firstPaths.script), REFRESH_BACKUP_LIB);
-}
-
-function prepareLibBackup(info, plugin, manager) {
-  const backupFile = refreshBackupPath(info, plugin, manager);
-  const priorLib = readText(path.join(path.dirname(backupFile), LIB_NAME));
-  if (priorLib !== null && !existsSync(backupFile)) {
-    writeIfChanged(backupFile, priorLib, 0o644);
+function isNonSymlinkDir(file) {
+  try {
+    const st = lstatSync(file);
+    return st.isDirectory() && !st.isSymbolicLink();
+  } catch {
+    return false;
   }
-  return backupFile;
+}
+
+function hasRefreshBackup(dir) {
+  return isNonSymlinkDir(path.join(dir, REFRESH_BACKUP_DIR)) || readText(path.join(dir, REFRESH_BACKUP_LIB)) !== null;
+}
+
+function uniqueAssetNames(plugin) {
+  const names = new Set();
+  for (const entry of plugin.entries) {
+    for (const asset of entry.assets ?? []) {
+      const name = assetName(asset);
+      if (name && name !== "." && name !== ".." && !name.includes("/") && !name.includes("\\")) {
+        names.add(name);
+      }
+    }
+  }
+  return [...names];
+}
+
+function prepareRefreshBackup(dir, plugin) {
+  const backupDir = path.join(dir, REFRESH_BACKUP_DIR);
+  if (isNonSymlinkDir(backupDir)) return backupDir;
+  const tmpDir = mkdtempSync(path.join(dir, `${REFRESH_BACKUP_DIR}.tmp-`));
+  let committed = false;
+  try {
+    const priorLib = readText(path.join(dir, REFRESH_BACKUP_LIB)) ?? readText(path.join(dir, LIB_NAME));
+    if (priorLib !== null) {
+      writeFileSync(path.join(tmpDir, LIB_NAME), priorLib, { flag: "wx", mode: 0o644 });
+    }
+    for (const name of uniqueAssetNames(plugin)) {
+      const text = readText(path.join(dir, name));
+      if (text === null) continue;
+      const dst = path.join(tmpDir, name);
+      if (path.dirname(dst) !== tmpDir) continue;
+      writeFileSync(dst, text, { flag: "wx", mode: 0o644 });
+    }
+    renameSync(tmpDir, backupDir);
+    committed = true;
+    return backupDir;
+  } finally {
+    if (!committed) rmSync(tmpDir, { recursive: true, force: true });
+  }
+}
+
+function removeRefreshBackup(dir) {
+  const backupDir = path.join(dir, REFRESH_BACKUP_DIR);
+  if (isNonSymlinkDir(backupDir)) rmSync(backupDir, { recursive: true, force: true });
+  const legacyLib = path.join(dir, REFRESH_BACKUP_LIB);
+  try {
+    if (!lstatSync(legacyLib).isSymbolicLink()) rmSync(legacyLib, { force: true });
+  } catch {
+  }
 }
 
 function copyStaleEntries(info, plugin, manager, staleEntries, { copy, onAfterLib }) {
@@ -118,17 +191,18 @@ export function refreshStale(info, plugin, opts) {
   const noop = { refreshed: false, entries: [], remaining: [], lines: fallback };
   const { manager } = detect(info);
   if (isRefreshBlocked(info, plugin, manager)) return noop;
-  const resuming = readText(refreshBackupPath(info, plugin, manager)) !== null;
+  const { dir } = refreshPluginDir(info, plugin, manager);
+  const resuming = hasRefreshBackup(dir);
   if (!canRefreshEntries(info, plugin, before, resuming)) return noop;
   const release = acquireLock(info.hooksDir);
   if (!release) return noop;
   const staleEntries = new Set(before.filter((r) => r.state === "stale").map((r) => r.entry));
   let refreshedNames = [];
   try {
-    const backupFile = prepareLibBackup(info, plugin, manager);
+    prepareRefreshBackup(dir, plugin);
     const applied = copyStaleEntries(info, plugin, manager, staleEntries, { copy, onAfterLib });
     refreshedNames = applied.refreshedNames;
-    if (!applied.failed) rmSync(backupFile, { force: true });
+    if (!applied.failed) removeRefreshBackup(dir);
   } finally {
     release();
   }
