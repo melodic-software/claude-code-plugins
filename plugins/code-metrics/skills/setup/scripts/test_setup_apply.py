@@ -6,6 +6,7 @@ from __future__ import annotations
 import importlib.util
 import json
 import os
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -32,7 +33,7 @@ _spec.loader.exec_module(yaml_subset)
 
 
 def run(*args: str, cwd: str | None = None) -> subprocess.CompletedProcess:
-    return subprocess.run(
+    return subprocess.run(  # noqa: S603  # trusted local script via sys.executable
         [sys.executable, str(SCRIPT), *args],
         capture_output=True,
         text=True,
@@ -98,7 +99,10 @@ class SetupApplyTests(unittest.TestCase):
 
     def test_no_dir_targets_the_repository_root_from_a_subdirectory(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
-            subprocess.run(["git", "init", "-q", tmp], check=True)
+            git_exe = shutil.which("git") or "git"
+            subprocess.run(  # noqa: S603  # trusted git executable resolved via shutil.which
+                [git_exe, "init", "-q", tmp], check=True
+            )
             sub = Path(tmp) / "sub"
             sub.mkdir()
             result = run("size.file_lines=500", cwd=str(sub))
@@ -133,7 +137,7 @@ class SetupApplyTests(unittest.TestCase):
             empty_user.write_text("", encoding="utf-8")
 
             def resolved(*args: str) -> dict:
-                out = subprocess.run(
+                out = subprocess.run(  # noqa: S603  # trusted local script via sys.executable
                     [sys.executable, str(RESOLVER), *args],
                     capture_output=True,
                     text=True,
@@ -278,7 +282,7 @@ class SetupApplyTests(unittest.TestCase):
             self.assertNotIn("gho_example", target.read_text(encoding="utf-8"))
 
     def test_help_prints_usage_even_with_docstrings_stripped(self) -> None:
-        result = subprocess.run(
+        result = subprocess.run(  # noqa: S603  # trusted local script via sys.executable
             [sys.executable, "-OO", str(SCRIPT), "--help"],
             capture_output=True,
             text=True,
@@ -300,7 +304,7 @@ class SetupApplyTests(unittest.TestCase):
             self.assertEqual(
                 sorted(doc[key]),
                 sorted(defaults[key]),
-                "template keys under %s differ from the contract" % key,
+                f"template keys under {key} differ from the contract",
             )
 
         def leaves(node, prefix=""):
