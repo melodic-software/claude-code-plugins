@@ -11,6 +11,7 @@ select = [
   "TID",
   "LOG",
   "G",
+  "PLE",
   "FIX",
 ]
 
