@@ -655,7 +655,7 @@ _SDIST = re.compile(r"^.+-([^-]+)\.(tar\.gz|zip)$")
 Fetch = Callable[[str, str], Any]
 
 
-class _Unreadable(Exception):
+class _UnreadableError(Exception):
     pass
 
 
@@ -711,7 +711,7 @@ def _npm_identity(name: str, version: str, manifest: Any, get: Fetch) -> str | N
             "payload"
         )
         if not isinstance(payload, str):
-            raise _Unreadable("no SLSA provenance")
+            raise _UnreadableError("no SLSA provenance")
         predicate = json_object(
             json_object(json.loads(base64.b64decode(payload))).get("predicate")
         )
@@ -729,7 +729,7 @@ def _npm_identity(name: str, version: str, manifest: Any, get: Fetch) -> str | N
         uri, entry_point = source.get("uri"), source.get("entryPoint")
         if isinstance(uri, str) and isinstance(entry_point, str):
             return f"workflow:{_repo_name(re.sub(r'@[^@]*$', '', uri))}:{entry_point}"
-        raise _Unreadable("no workflow in the provenance")
+        raise _UnreadableError("no workflow in the provenance")
     trusted = json_object(json_object(entry.get("_npmUser")).get("trustedPublisher"))
     oidc = trusted.get("oidcConfigId")
     if not isinstance(oidc, str):
@@ -745,7 +745,7 @@ def _npm_reason(update: Update, get: Fetch) -> str | None:
     versions, time = json_object(doc.get("versions")), json_object(doc.get("time"))
     at = _when(time.get(version))
     if version not in versions or at is None:
-        raise _Unreadable("the new version is not in the packument")
+        raise _UnreadableError("the new version is not in the packument")
     now = _npm_identity(update.name, version, versions[version], get)
     stamped = {v: _when(time.get(v)) for v in versions if _NPM_STABLE.match(v)}
     earlier = sorted(
@@ -773,7 +773,7 @@ def _pip_identity(provenance: list[tuple[str, str]], get: Fetch) -> str | None:
         return None
     url = sorted(provenance)[0][1]
     if not url.startswith(f"{PYPI}/integrity/"):
-        raise _Unreadable("a provenance URL off PyPI")
+        raise _UnreadableError("a provenance URL off PyPI")
     bundles = json_object(get(url, INTEGRITY_JSON)).get("attestation_bundles")
     first = json_object(bundles[0]) if isinstance(bundles, list) and bundles else {}
     publisher = json_object(first.get("publisher"))
@@ -781,7 +781,7 @@ def _pip_identity(provenance: list[tuple[str, str]], get: Fetch) -> str | None:
         publisher.get(k) for k in ("kind", "repository", "workflow")
     )
     if not all(isinstance(v, str) for v in (kind, repository, workflow)):
-        raise _Unreadable("no publisher in the provenance")
+        raise _UnreadableError("no publisher in the provenance")
     return f"{kind}:{str(repository).lower()}:{workflow}"
 
 
@@ -789,7 +789,7 @@ def _pip_reason(update: Update, get: Fetch) -> str | None:
     name = re.sub(r"[-_.]+", "-", update.name.lower())
     files = json_object(get(f"{PYPI}/simple/{name}/", SIMPLE_JSON)).get("files")
     if not isinstance(files, list):
-        raise _Unreadable("no files in the simple index")
+        raise _UnreadableError("no files in the simple index")
     by_version: dict[str, tuple[float | None, list[tuple[str, str]]]] = {}
     for item in map(json_object, files):
         filename = str(item.get("filename") or "")
@@ -804,7 +804,7 @@ def _pip_reason(update: Update, get: Fetch) -> str | None:
         by_version[v] = (at, provenance)
     current = by_version.get(str(update.version).lower())
     if current is None or current[0] is None:
-        raise _Unreadable("the new version is not in the simple index")
+        raise _UnreadableError("the new version is not in the simple index")
     at = current[0]
     now = _pip_identity(current[1], get)
     earlier = sorted(
@@ -843,14 +843,14 @@ def provenance_reasons(
         nonlocal calls
         calls += 1
         if calls > cap:
-            raise _Unreadable("past the call cap")
+            raise _UnreadableError("past the call cap")
         return get(url, accept)
 
     reasons: list[str] = []
     for update in updates:
         try:
             if not update.version:
-                raise _Unreadable("no version")
+                raise _UnreadableError("no version")
             found = reason(update, counted)
         except Exception:
             found = f"provenance-unreadable:{update.name}"

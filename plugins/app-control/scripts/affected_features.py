@@ -27,7 +27,7 @@ INDEX = re.compile(r"^- .*\|\s*(features/|entry points:)")
 FENCE = re.compile(r"\s*(```|~~~)")
 
 
-class Refused(Exception):
+class RefusedError(Exception):
     pass
 
 
@@ -39,7 +39,7 @@ def git(top, *args):
         check=False,
     )
     if res.returncode != 0:
-        raise Refused(
+        raise RefusedError(
             f"git {args[0]} failed: {res.stderr.decode(errors='replace').strip()}"
         )
     return res.stdout
@@ -178,7 +178,7 @@ class Mapper:
 
 def run(a):
     if not os.path.isdir(a.repo):
-        raise Refused(f"{a.repo} is not a directory")
+        raise RefusedError(f"{a.repo} is not a directory")
     top = os.path.realpath(
         os.fsdecode(git(a.repo, "rev-parse", "--show-toplevel").rstrip(b"\n"))
     )
@@ -198,7 +198,7 @@ def run(a):
 
     project = os.path.realpath(a.project_dir or top)
     if not inside(project, top):
-        raise Refused(f"--project-dir {a.project_dir} is outside the repository")
+        raise RefusedError(f"--project-dir {a.project_dir} is outside the repository")
     prefix = os.path.relpath(project, top).replace(os.sep, "/")
     lead = "" if prefix == "." else prefix + "/"
     rel = {f: f[len(lead) :] if f.startswith(lead) else None for f in files}
@@ -219,14 +219,14 @@ def run(a):
         hub = os.path.realpath(a.hub)
         skill_dir = os.path.realpath(a.skill_dir or os.path.dirname(hub))
         if trusted and not (inside(hub, trusted) and inside(skill_dir, trusted)):
-            raise Refused(
+            raise RefusedError(
                 f"control skill {a.hub} is outside --trusted-root {a.trusted_root}"
             )
         try:
             with open(hub, encoding="utf-8") as f:
                 hub_lines = list(unfenced(f.read()))
         except OSError:
-            raise Refused(f"control skill {a.hub} could not be read") from None
+            raise RefusedError(f"control skill {a.hub} could not be read") from None
         m = Mapper(skill_dir, rel)
         m.visit(hub_lines, files, frozenset())
         result["features"] = list(m.features.values())
@@ -269,7 +269,7 @@ def main(argv):
         p.error("--base and --head take a ref")
     try:
         run(a)
-    except Refused as why:
+    except RefusedError as why:
         print(f"affected_features.py: {why}", file=sys.stderr)
         return 1
     return 0

@@ -25,10 +25,10 @@ def ratio(r):
     return r["src_only"] / max(r["rep_only"], 1)
 
 
-def next_bias(tried, b, R, step):
+def next_bias(tried, b, max_ratio, step):
     """tried {bias: row}; b the bias just measured. Returns the next bias to try, or None when done."""
     r = ratio(tried[b])
-    if 1 / R <= r <= R:
+    if 1 / max_ratio <= r <= max_ratio:
         return None
     thin = [x for x in tried if ratio(tried[x]) > 1]
     fat = [x for x in tried if ratio(tried[x]) < 1]
@@ -36,7 +36,7 @@ def next_bias(tried, b, R, step):
         lo, hi = max(thin), min(fat)
         mid = round((lo + hi) / 2, 2)
         return None if hi - lo <= 0.011 or mid in tried else mid
-    nb = round(b + step if r > R else b - step, 2)
+    nb = round(b + step if r > max_ratio else b - step, 2)
     return None if nb in tried or not -0.2 <= nb <= 0.5 else nb
 
 

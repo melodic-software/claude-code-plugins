@@ -19,7 +19,7 @@ APP = re.compile(r"[A-Za-z0-9_-][A-Za-z0-9._-]*")
 ENV = {k: v for k, v in os.environ.items() if not k.startswith("GIT_")}
 
 
-class Refused(Exception):
+class RefusedError(Exception):
     pass
 
 
@@ -37,7 +37,7 @@ def git(top, *args, stdin=None):
 def git_ok(top, *args, stdin=None, why):
     res = git(top, *args, stdin=stdin)
     if res.returncode != 0:
-        raise Refused(why)
+        raise RefusedError(why)
     return res.stdout
 
 
@@ -68,19 +68,19 @@ def walk(root, rel):
 
 def check(checkout, app, sha):
     if not APP.fullmatch(app):
-        raise Refused(f"app name {show(os.fsencode(app))} is not a folder name")
+        raise RefusedError(f"app name {show(os.fsencode(app))} is not a folder name")
     if not os.path.isdir(checkout):
-        raise Refused("the checkout is not a directory")
+        raise RefusedError("the checkout is not a directory")
     top = os.path.realpath(checkout)
     shown = git_ok(
         top, "rev-parse", "--show-toplevel", why="the checkout is not a git checkout"
     )
     if os.path.realpath(os.fsdecode(shown.rstrip(b"\n"))) != top:
-        raise Refused("the checkout is not the top of its repository")
+        raise RefusedError("the checkout is not the top of its repository")
     rel_dir = os.fsencode(f".claude/skills/control-{app}")
     abs_dir = os.path.join(os.fsencode(top), rel_dir)
     if not os.path.isdir(abs_dir) or os.path.realpath(abs_dir) != abs_dir:
-        raise Refused(f"{show(rel_dir)} is missing or passes through a symlink")
+        raise RefusedError(f"{show(rel_dir)} is missing or passes through a symlink")
     pathspec = rel_dir.decode() + "/"
 
     git_ok(
@@ -105,16 +105,18 @@ def check(checkout, app, sha):
         pathspec,
     )
     if diff.returncode == 1:
-        raise Refused(f"HEAD differs from the pin in {pathspec}")
+        raise RefusedError(f"HEAD differs from the pin in {pathspec}")
     if diff.returncode != 0:
-        raise Refused("git diff against HEAD failed")
+        raise RefusedError("git diff against HEAD failed")
 
     for rec in records(
         git_ok(top, "ls-files", "-v", "-z", "--", pathspec, why="git ls-files failed")
     ):
         tag, _, path = rec.partition(b" ")
         if tag != b"H":
-            raise Refused(f"index flag {tag.decode(errors='replace')} on {show(path)}")
+            raise RefusedError(
+                f"index flag {tag.decode(errors='replace')} on {show(path)}"
+            )
 
     tree = {}
     for rec in records(
@@ -141,30 +143,30 @@ def check(checkout, app, sha):
         if rel == local_json:
             continue
         if rel not in tree:
-            raise Refused(f"untracked or ignored {show(rel)}")
+            raise RefusedError(f"untracked or ignored {show(rel)}")
         mode, oid = tree[rel]
         if mode == b"120000":
             text = git_ok(top, "cat-file", "blob", oid, why="git cat-file failed")
             if not os.path.islink(path) or os.readlink(path) != text:
-                raise Refused(f"symlink {show(rel)} does not match the pin")
+                raise RefusedError(f"symlink {show(rel)} does not match the pin")
             try:
                 target = os.path.realpath(path, strict=True)
             except OSError:
-                raise Refused(f"symlink {show(rel)} does not resolve") from None
+                raise RefusedError(f"symlink {show(rel)} does not resolve") from None
             if os.path.commonpath([target, abs_dir]) != abs_dir:
-                raise Refused(f"symlink {show(rel)} resolves outside the folder")
+                raise RefusedError(f"symlink {show(rel)} resolves outside the folder")
             continue
         if os.path.islink(path) or not os.path.isfile(path):
-            raise Refused(f"{show(rel)} is not a regular file")
+            raise RefusedError(f"{show(rel)} is not a regular file")
         with open(path, "rb") as f:
             data = f.read()
         forms = [data] if b"\r\n" not in data else [data, data.replace(b"\r\n", b"\n")]
         if not any(blob_id(top, d) == oid for d in forms):
-            raise Refused(f"{show(rel)} differs from the pin")
+            raise RefusedError(f"{show(rel)} differs from the pin")
 
     for path, (mode, _) in tree.items():
         if mode != b"160000" and path not in walked:
-            raise Refused(f"missing {show(path)}")
+            raise RefusedError(f"missing {show(path)}")
 
     paths = sorted(set(tree) | set(walked))
     out = git_ok(
@@ -179,7 +181,7 @@ def check(checkout, app, sha):
     fields = records(out)
     for i in range(0, len(fields) - 2, 3):
         if fields[i + 2] != b"unspecified":
-            raise Refused(f"{show(fields[i])} has a filter attribute")
+            raise RefusedError(f"{show(fields[i])} has a filter attribute")
 
 
 def main(argv):
@@ -196,9 +198,9 @@ def main(argv):
         return 1
     try:
         if not SHA.fullmatch(sha):
-            raise Refused("not 40 or 64 lowercase hex characters")
+            raise RefusedError("not 40 or 64 lowercase hex characters")
         check(checkout, app, sha)
-    except Refused as why:
+    except RefusedError as why:
         print(
             f"{setting} {show(os.fsencode(sha))}: fetch or check out", file=sys.stderr
         )

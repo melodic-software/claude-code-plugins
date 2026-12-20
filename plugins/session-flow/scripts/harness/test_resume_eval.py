@@ -2597,42 +2597,54 @@ def _result(**fields):
 
 
 def test_a_behavior_failure_scores_0_and_an_infrastructure_one_is_re_run():
-    S, C = resume_eval.Source, resume_eval.Cause
+    src, cause_enum = resume_eval.Source, resume_eval.Cause
     cases = [
-        (S.WRITER, 0, "", _result(num_turns=0), C.BEHAVIOR),
+        (src.WRITER, 0, "", _result(num_turns=0), cause_enum.BEHAVIOR),
         (
-            S.READER,
+            src.READER,
             0,
             "",
             _result(permission_denials=[{"tool_name": "Bash"}]),
-            C.BEHAVIOR,
+            cause_enum.BEHAVIOR,
         ),
-        (S.FOLLOW_UP, 0, "", _result(is_error=True, result="boom"), C.BEHAVIOR),
-        (S.READER, 1, "", _recorded("claude-api-error"), C.BEHAVIOR),
-        (S.READER, 1, "", _recorded("claude-limit"), C.INFRASTRUCTURE),
-        (S.READER, 1, "", _recorded("claude-login"), C.INFRASTRUCTURE),
-        (S.READER, 1, "", _recorded("claude-no-login"), C.INFRASTRUCTURE),
-        (S.READER, 1, "", _recorded("claude-forbidden"), C.INFRASTRUCTURE),
-        (S.READER, 1, "", _recorded("claude-dropped"), C.INFRASTRUCTURE),
-        (S.READER, 1, "", _recorded("claude-refused"), C.INFRASTRUCTURE),
-        (S.WRITER, 1, "", _recorded("claude-overloaded"), C.INFRASTRUCTURE),
-        (S.FOLLOW_UP, 1, "", _recorded("claude-server-error"), C.INFRASTRUCTURE),
         (
-            S.READER,
+            src.FOLLOW_UP,
+            0,
+            "",
+            _result(is_error=True, result="boom"),
+            cause_enum.BEHAVIOR,
+        ),
+        (src.READER, 1, "", _recorded("claude-api-error"), cause_enum.BEHAVIOR),
+        (src.READER, 1, "", _recorded("claude-limit"), cause_enum.INFRASTRUCTURE),
+        (src.READER, 1, "", _recorded("claude-login"), cause_enum.INFRASTRUCTURE),
+        (src.READER, 1, "", _recorded("claude-no-login"), cause_enum.INFRASTRUCTURE),
+        (src.READER, 1, "", _recorded("claude-forbidden"), cause_enum.INFRASTRUCTURE),
+        (src.READER, 1, "", _recorded("claude-dropped"), cause_enum.INFRASTRUCTURE),
+        (src.READER, 1, "", _recorded("claude-refused"), cause_enum.INFRASTRUCTURE),
+        (src.WRITER, 1, "", _recorded("claude-overloaded"), cause_enum.INFRASTRUCTURE),
+        (
+            src.FOLLOW_UP,
+            1,
+            "",
+            _recorded("claude-server-error"),
+            cause_enum.INFRASTRUCTURE,
+        ),
+        (
+            src.READER,
             1,
             "You've hit your session limit · resets 4pm",
             [],
-            C.INFRASTRUCTURE,
+            cause_enum.INFRASTRUCTURE,
         ),
         (
-            S.WRITER,
+            src.WRITER,
             1,
             "Sandbox is required but failed to initialize",
             [],
-            C.INFRASTRUCTURE,
+            cause_enum.INFRASTRUCTURE,
         ),
-        (S.READER, 7, "segfault", [], C.INFRASTRUCTURE),
-        (S.JUDGE, 0, "", _result(num_turns=0), C.INFRASTRUCTURE),
+        (src.READER, 7, "segfault", [], cause_enum.INFRASTRUCTURE),
+        (src.JUDGE, 0, "", _result(num_turns=0), cause_enum.INFRASTRUCTURE),
     ]
     for source, code, err, events, cause in cases:
         out = "\n".join(json.dumps(e) for e in events)
@@ -2641,11 +2653,12 @@ def test_a_behavior_failure_scores_0_and_an_infrastructure_one_is_re_run():
         )
         assert got is not None and got.cause is cause, (source, err, events, got)
     assert (
-        resume_eval.exclusion(S.READER, resume_eval.TurnOutcome(0, "", "", _result()))
+        resume_eval.exclusion(src.READER, resume_eval.TurnOutcome(0, "", "", _result()))
         is None
     )
-    assert resume_eval.Exclusion(S.WRITER, resume_eval.Kind.NO_HANDOFF, "x").cause is (
-        C.BEHAVIOR
+    assert (
+        resume_eval.Exclusion(src.WRITER, resume_eval.Kind.NO_HANDOFF, "x").cause
+        is cause_enum.BEHAVIOR
     )
 
 
@@ -2803,11 +2816,11 @@ CASE_PROBES = {
 
 
 def test_a_behavior_exclusion_scores_every_probe_of_the_run_0():
-    S, K = resume_eval.Source, resume_eval.Kind
+    src, kind = resume_eval.Source, resume_eval.Kind
     row = {"probes": {}, "error": None}
     resume_eval.mark_excluded(
         row,
-        resume_eval.Exclusion(S.WRITER, K.NO_HANDOFF, "writer: none"),
+        resume_eval.Exclusion(src.WRITER, kind.NO_HANDOFF, "writer: none"),
         CASE_PROBES,
         "before",
     )
@@ -2821,7 +2834,7 @@ def test_a_behavior_exclusion_scores_every_probe_of_the_run_0():
     infra = {"probes": {}, "error": None}
     resume_eval.mark_excluded(
         infra,
-        resume_eval.Exclusion(S.JUDGE, K.NO_VERDICT, "judge: x"),
+        resume_eval.Exclusion(src.JUDGE, kind.NO_VERDICT, "judge: x"),
         CASE_PROBES,
         "before",
     )
@@ -3469,11 +3482,11 @@ def _refused(*denied):
 
 
 def test_a_reader_refused_by_block_cd_prefix_is_hook_blocked_under_the_hooks_name():
-    S, K = resume_eval.Source, resume_eval.Kind
+    src, kind = resume_eval.Source, resume_eval.Kind
     found = resume_eval.exclusion(
-        S.READER, resume_eval.TurnOutcome(0, "", "", _refused(("Bash", "t1")))
+        src.READER, resume_eval.TurnOutcome(0, "", "", _refused(("Bash", "t1")))
     )
-    assert found.kind is K.HOOK_BLOCKED and found.cause is resume_eval.Cause.BEHAVIOR
+    assert found.kind is kind.HOOK_BLOCKED and found.cause is resume_eval.Cause.BEHAVIOR
     assert CD_PREFIX_HOOK in found.text
     graded = {"probes": {}}
     resume_eval.mark_excluded(graded, found, {"probes": [{"id": "p1"}]}, "after")
@@ -3482,35 +3495,39 @@ def test_a_reader_refused_by_block_cd_prefix_is_hook_blocked_under_the_hooks_nam
     for denied in ([("Bash", "t1"), ("Bash", "t2")], [("Bash", "t2")]):
         assert (
             resume_eval.exclusion(
-                S.READER, resume_eval.TurnOutcome(0, "", "", _refused(*denied))
+                src.READER, resume_eval.TurnOutcome(0, "", "", _refused(*denied))
             ).kind
-            is K.DENIED
+            is kind.DENIED
         )
     plain = _result(permission_denials=[{"tool_name": "Bash"}])
     assert (
-        resume_eval.exclusion(S.READER, resume_eval.TurnOutcome(0, "", "", plain)).kind
-        is K.DENIED
+        resume_eval.exclusion(
+            src.READER, resume_eval.TurnOutcome(0, "", "", plain)
+        ).kind
+        is kind.DENIED
     )
     assert resume_eval.hook_blocks(plain) == {}
     assert (
-        resume_eval.exclusion(S.READER, resume_eval.TurnOutcome(0, "", "", _refused()))
+        resume_eval.exclusion(
+            src.READER, resume_eval.TurnOutcome(0, "", "", _refused())
+        )
         is None
     )
 
 
 def test_only_the_readers_turns_are_hook_blocked():
-    S, K = resume_eval.Source, resume_eval.Kind
+    src, kind = resume_eval.Source, resume_eval.Kind
     refused = _refused(("Bash", "t1"))
     assert (
         resume_eval.exclusion(
-            S.FOLLOW_UP, resume_eval.TurnOutcome(0, "", "", refused)
+            src.FOLLOW_UP, resume_eval.TurnOutcome(0, "", "", refused)
         ).kind
-        is K.HOOK_BLOCKED
+        is kind.HOOK_BLOCKED
     )
     writer = resume_eval.exclusion(
-        S.WRITER, resume_eval.TurnOutcome(0, "", "", refused)
+        src.WRITER, resume_eval.TurnOutcome(0, "", "", refused)
     )
-    assert writer.kind is K.DENIED and writer.cause is resume_eval.Cause.BEHAVIOR
+    assert writer.kind is kind.DENIED and writer.cause is resume_eval.Cause.BEHAVIOR
     graded = {"probes": {}}
     resume_eval.mark_excluded(graded, writer, {"probes": []}, "after")
     assert "hook_blocked" not in graded and graded["nondelivery"] == writer.text

@@ -56,7 +56,7 @@ def allowed_owners_from_policy(policy: dict[str, Any]) -> frozenset[str]:
     return frozenset(owner for owner in owners if owner)
 
 
-class DependabotHead(RuntimeError):
+class DependabotHeadError(RuntimeError):
     """The PR's head is Dependabot's own branch: it is never updated from the
     base, and its rebase is asked for instead (`request_dependabot_rebase`)."""
 
@@ -114,7 +114,7 @@ def validate_current_candidate(
             "head branch is shared or its uniqueness could not be verified"
         )
     if dependabot_head:
-        raise DependabotHead(current)
+        raise DependabotHeadError(current)
     return current
 
 
@@ -182,7 +182,7 @@ def run_locked(
         current = validate_current_candidate(
             repo, number, expected_head_sha, allowed_owners, fallback
         )
-    except DependabotHead as head:
+    except DependabotHeadError as head:
         return request_dependabot_rebase(
             args,
             state_dir,

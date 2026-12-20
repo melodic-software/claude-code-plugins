@@ -60,7 +60,7 @@ JUDGED = frozenset({ORDINARY, OTHER_FILE})
 SCORED = "scored"
 
 
-class Scored(Exception):
+class ScoredError(Exception):
     """The gate went on to score the diff."""
 
 
@@ -116,10 +116,10 @@ def the_gate(pr: dict[str, Any], config: policy.PipelineConfig) -> str | None:
         "permission": "write",
     }
     gated = policy.UnattendedPolicy(None, enabled=True, inputs=inputs)
-    with mock.patch.object(merge, "_lane_evidence", side_effect=Scored):
+    with mock.patch.object(merge, "_lane_evidence", side_effect=ScoredError):
         try:
             scored = merge.score_unattended(REPO, NUMBER, gated, frozenset())
-        except Scored:
+        except ScoredError:
             return SCORED
     if scored.reason:
         return scored.reason

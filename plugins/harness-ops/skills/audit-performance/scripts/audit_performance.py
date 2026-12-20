@@ -620,7 +620,7 @@ def _windows_performance_info() -> dict:
     """Pool usage, system-wide handle/process/thread totals, and uptime via GetPerformanceInfo."""
     import ctypes
 
-    class PERFORMANCE_INFORMATION(ctypes.Structure):
+    class PerformanceInformation(ctypes.Structure):
         _fields_ = [
             ("cb", ctypes.c_uint32),
             ("CommitTotal", ctypes.c_size_t),
@@ -642,7 +642,7 @@ def _windows_performance_info() -> dict:
     get_info = getattr(kernel32, "K32GetPerformanceInfo", None)
     if get_info is None:
         get_info = ctypes.WinDLL("psapi", use_last_error=True).GetPerformanceInfo
-    info = PERFORMANCE_INFORMATION()
+    info = PerformanceInformation()
     info.cb = ctypes.sizeof(info)
     if not get_info(ctypes.byref(info), info.cb):
         raise OSError(ctypes.get_last_error(), "GetPerformanceInfo failed")

@@ -45,7 +45,7 @@ CREDENTIAL = (
 )
 
 
-class Refusal(Exception):
+class RefusalError(Exception):
     def __init__(self, exit_code: int, code: str, detail: str):
         super().__init__(detail)
         self.exit_code, self.code, self.detail = exit_code, code, detail
@@ -78,7 +78,7 @@ def findings(text: str, masks: list[str]) -> list[str]:
 def tool(name: str) -> str:
     found = shutil.which(name)
     if not found:
-        raise Refusal(
+        raise RefusalError(
             7,
             name,
             f"{name} is not installed, so the captures' text cannot be read and scanned;"
@@ -98,11 +98,11 @@ def run(command: list[str], what: str) -> str:
             timeout=600,
         )
     except (OSError, subprocess.TimeoutExpired) as exc:
-        raise Refusal(
+        raise RefusalError(
             1, "tool", f"{name} did not run on {what} ({type(exc).__name__})"
         ) from None
     if done.returncode != 0:
-        raise Refusal(1, "tool", f"{name} exited {done.returncode} on {what}")
+        raise RefusalError(1, "tool", f"{name} exited {done.returncode} on {what}")
     return done.stdout
 
 
@@ -153,9 +153,9 @@ def scan(captures: list[Path], hi: int, masks: list[str]) -> str:
             kinds = {kind for text in texts for kind in findings(text, masks)}
             hits += [f"{capture.name}: {kind}" for kind in sorted(kinds)]
     if hits:
-        raise Refusal(5, "scan", "; ".join(hits))
+        raise RefusalError(5, "scan", "; ".join(hits))
     if empty:
-        raise Refusal(
+        raise RefusalError(
             6,
             "no-text",
             f"OCR read no text from {', '.join(empty)}, so it cannot be scanned",
@@ -177,13 +177,13 @@ def main(argv: list[str]) -> int:
     a = parser.parse_args(argv)
     try:
         if not 1 <= a.mpdecimate_hi <= MAX_HI:
-            raise Refusal(
+            raise RefusalError(
                 2, "usage", f"--mpdecimate-hi must be a whole number from 1 to {MAX_HI}"
             )
         captures = [Path(c).resolve() for c in a.captures]
         for capture in captures:
             if not capture.is_file() or capture.suffix.lower() not in MOVING | STILL:
-                raise Refusal(
+                raise RefusalError(
                     2, "usage", f"{capture.name} is not an image or video file"
                 )
         masks = []
@@ -191,7 +191,7 @@ def main(argv: list[str]) -> int:
             masks = [m for m in map(squeeze, sys.stdin.read().splitlines()) if m]
         print(scan(captures, a.mpdecimate_hi, masks))
         return 0
-    except Refusal as refusal:
+    except RefusalError as refusal:
         print(
             f"evidence-ocr: refused {refusal.code}: {refusal.detail}", file=sys.stderr
         )
