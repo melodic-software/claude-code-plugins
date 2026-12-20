@@ -2,7 +2,7 @@ import os
 import time
 
 
-def fetch_jobs(limit):
+def fetch_jobs(_limit):
     return []
 
 
