@@ -227,16 +227,8 @@ def py_carry_refuses(indent: str) -> list[str]:
 
 
 PIPELINE_SCHEMA = "docs/conventions/pr-pipeline/pr-pipeline.schema.json"
-HOLD_SWITCH_KEYS: tuple[str, ...] = (
-    "merge.untrusted-removal-bot-hold",
-    "merge.pin-hold",
-    "merge.verify-approval-lift",
-    "merge.diff-check.path-holds",
-    "merge.diff-check.high-path-floor",
-    "merge.lane-source-hold",
-    "merge.escalation-freeze-on-comment",
-    "merge.escalation-trusted-push",
-    "merge.vouch-provenance-hold",
+NON_HOLD_SWITCH_BOOLEANS = frozenset(
+    {"merge.report-only", "merge.require-verifier-verdict"}
 )
 
 
@@ -244,66 +236,80 @@ def _str_dict(value: object) -> dict[str, object] | None:
     if not isinstance(value, dict):
         return None
     mapping = cast(dict[object, object], value)
-    out: dict[str, object] = {}
-    for k, v in mapping.items():
-        if not isinstance(k, str):
-            return None
-        out[k] = v
-    return out
-
-
-def hold_switches() -> dict[str, bool]:
-    schema = _str_dict(json.loads((ROOT / PIPELINE_SCHEMA).read_text(encoding="utf-8")))
-    defs = _str_dict(schema.get("$defs")) if schema is not None else None
-    merge_def = _str_dict(defs.get("merge")) if defs is not None else None
-    merge_props = (
-        _str_dict(merge_def.get("properties")) if merge_def is not None else None
+    return (
+        {k: v for k, v in mapping.items() if isinstance(k, str)}
+        if all(isinstance(k, str) for k in mapping)
+        else None
     )
-    defaults: dict[str, bool] = {}
-    for key in HOLD_SWITCH_KEYS:
-        parts = key.split(".")[1:]
-        node: dict[str, object] | None = merge_props
-        for index, part in enumerate(parts):
-            entry = _str_dict(node.get(part)) if node is not None else None
-            if entry is None:
-                raise SystemExit(f"sync-hold-floor: {PIPELINE_SCHEMA} is missing {key}")
-            if index < len(parts) - 1:
-                node = _str_dict(entry.get("properties"))
-            else:
-                default = entry.get("default")
-                if entry.get("type") != "boolean" or not isinstance(default, bool):
-                    raise SystemExit(
-                        f"sync-hold-floor: {PIPELINE_SCHEMA} {key} must be a boolean with a boolean default"
-                    )
-                defaults[key] = default
-    return defaults
+
+
+def _collect_schema_hold_switches(
+    props: dict[str, object], prefix: str, found: dict[str, bool]
+) -> None:
+    for name, raw_entry in props.items():
+        entry = _str_dict(raw_entry)
+        if entry is None:
+            continue
+        key = f"{prefix}.{name}"
+        if entry.get("type") == "boolean":
+            if entry.get("deprecated") is True or key in NON_HOLD_SWITCH_BOOLEANS:
+                continue
+            default = entry.get("default")
+            if not isinstance(default, bool):
+                raise SystemExit(
+                    f"sync-hold-floor: {PIPELINE_SCHEMA} {key} must declare a boolean default"
+                )
+            found[key] = default
+        elif (
+            entry.get("type") == "object"
+            and (nested := _str_dict(entry.get("properties"))) is not None
+        ):
+            _collect_schema_hold_switches(nested, key, found)
+
+
+def hold_switches(schema_path: pathlib.Path | None = None) -> dict[str, bool]:
+    schema = _str_dict(
+        json.loads(
+            (schema_path or (ROOT / PIPELINE_SCHEMA)).read_text(encoding="utf-8")
+        )
+    )
+    defs = _str_dict(schema.get("$defs")) if schema else None
+    merge_def = _str_dict(defs.get("merge")) if defs else None
+    merge_props = _str_dict(merge_def.get("properties")) if merge_def else None
+    if merge_props is None:
+        raise SystemExit(
+            f"sync-hold-floor: {PIPELINE_SCHEMA} is missing $defs.merge.properties"
+        )
+    found: dict[str, bool] = {}
+    _collect_schema_hold_switches(merge_props, "merge", found)
+    if not found:
+        raise SystemExit(
+            f"sync-hold-floor: {PIPELINE_SCHEMA} defines no merge.* hold switches"
+        )
+    return dict(sorted(found.items()))
 
 
 def js_hold_switches(indent: str) -> list[str]:
+    rows = [
+        f"{indent}  {json.dumps(k)}: {json.dumps(v)},"
+        for k, v in hold_switches().items()
+    ]
     return [
         f"{indent}export const HOLD_SWITCHES = Object.freeze({{",
-        *(
-            f"{indent}  {json.dumps(key)}: {json.dumps(value)},"
-            for key, value in hold_switches().items()
-        ),
+        *rows,
         f"{indent}}});",
     ]
 
 
 def py_hold_switches(indent: str) -> list[str]:
-    return [
-        f"{indent}HOLD_SWITCHES: dict[str, bool] = {{",
-        *(
-            f"{indent}    {json.dumps(key)}: {value!r},"
-            for key, value in hold_switches().items()
-        ),
-        f"{indent}}}",
-    ]
+    rows = [f"{indent}    {json.dumps(k)}: {v!r}," for k, v in hold_switches().items()]
+    return [f"{indent}HOLD_SWITCHES: dict[str, bool] = {{", *rows, f"{indent}}}"]
 
 
 def sh_verify_approval_lift_default(indent: str) -> list[str]:
-    value = "true" if hold_switches()["merge.verify-approval-lift"] else "false"
-    return [f"{indent}MG_VERIFY_APPROVAL_LIFT_DEFAULT={value}"]
+    return [
+        f"{indent}MG_VERIFY_APPROVAL_LIFT_DEFAULT={'true' if hold_switches()['merge.verify-approval-lift'] else 'false'}"
+    ]
 
 
 MERGE_HOLDS = ".github/scripts/pr-merge/merge-holds.mjs"

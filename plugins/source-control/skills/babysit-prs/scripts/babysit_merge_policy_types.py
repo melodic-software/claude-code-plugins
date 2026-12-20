@@ -72,14 +72,14 @@ def merge_hold_labels(extra: Iterable[object] = ()) -> tuple[str, ...]:
 
 # region hold-switches HOLD_SWITCHES
 HOLD_SWITCHES: dict[str, bool] = {
-    "merge.untrusted-removal-bot-hold": True,
-    "merge.pin-hold": False,
-    "merge.verify-approval-lift": False,
-    "merge.diff-check.path-holds": False,
     "merge.diff-check.high-path-floor": False,
-    "merge.lane-source-hold": True,
+    "merge.diff-check.path-holds": False,
     "merge.escalation-freeze-on-comment": False,
     "merge.escalation-trusted-push": False,
+    "merge.lane-source-hold": True,
+    "merge.pin-hold": False,
+    "merge.untrusted-removal-bot-hold": True,
+    "merge.verify-approval-lift": False,
     "merge.vouch-provenance-hold": False,
 }
 # endregion hold-switches HOLD_SWITCHES

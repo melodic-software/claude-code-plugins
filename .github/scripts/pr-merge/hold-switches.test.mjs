@@ -18,25 +18,32 @@ const MERGE_READINESS_PATH = join(ROOT, "lib/merge-readiness.sh");
 const POLICY_DIR = join(ROOT, "plugins/source-control/skills/babysit-prs/scripts");
 const UNREADABLE = "merge:\n  rung: [C2\n";
 
-function schemaHoldSwitchDefaults(schema, keys = Object.keys(HOLD_SWITCHES)) {
+const NON_HOLD_SWITCH_BOOLEANS = new Set(["merge.report-only", "merge.require-verifier-verdict"]);
+
+function collectSchemaBooleans(props, prefix, defaults) {
+  for (const [name, entry] of Object.entries(props)) {
+    if (!entry || typeof entry !== "object") {
+      continue;
+    }
+    const key = `${prefix}.${name}`;
+    if (entry.type === "boolean") {
+      if (entry.deprecated === true || NON_HOLD_SWITCH_BOOLEANS.has(key)) {
+        continue;
+      }
+      assert.equal(typeof entry.default, "boolean", `pr-pipeline.schema.json ${key} must declare a boolean default`);
+      defaults[key] = entry.default;
+    } else if (entry.type === "object" && entry.properties && typeof entry.properties === "object") {
+      collectSchemaBooleans(entry.properties, key, defaults);
+    }
+  }
+}
+
+function schemaHoldSwitchDefaults(schema) {
   const mergeProps = schema?.$defs?.merge?.properties;
   assert.ok(mergeProps && typeof mergeProps === "object", "pr-pipeline.schema.json must define $defs.merge.properties");
   const defaults = {};
-  for (const key of keys) {
-    const parts = key.split(".").slice(1);
-    let node = mergeProps;
-    for (let i = 0; i < parts.length; i += 1) {
-      const entry = node?.[parts[i]];
-      assert.ok(entry && typeof entry === "object", `pr-pipeline.schema.json is missing ${key}`);
-      if (i < parts.length - 1) {
-        node = entry.properties;
-      } else {
-        assert.equal(entry.type, "boolean", `pr-pipeline.schema.json ${key} must have type boolean`);
-        assert.equal(typeof entry.default, "boolean", `pr-pipeline.schema.json ${key} must declare a boolean default`);
-        defaults[key] = entry.default;
-      }
-    }
-  }
+  collectSchemaBooleans(mergeProps, "merge", defaults);
+  assert.ok(Object.keys(defaults).length > 0, "pr-pipeline.schema.json must define at least one merge.* hold switch");
   return defaults;
 }
 
@@ -153,14 +160,27 @@ test("pr-pipeline.schema.json defaults match merge-holds.mjs, babysit_merge_poli
   assertHoldSwitchParity(SCHEMA_DEFAULTS, HOLD_SWITCHES, python.table, shDefault);
   const shSource = readFileSync(MERGE_READINESS_PATH, "utf8");
   assert.match(shSource, /switch\("verify-approval-lift"; \$lift_default\)/, "lib/merge-readiness.sh must read verify-approval-lift default from MG_VERIFY_APPROVAL_LIFT_DEFAULT");
-  for (const key of Object.keys(SCHEMA_DEFAULTS)) {
-    const mutated = { ...SCHEMA_DEFAULTS, [key]: !SCHEMA_DEFAULTS[key] };
-    assert.throws(
-      () => assertHoldSwitchParity(mutated, HOLD_SWITCHES, python.table, shDefault),
-      (err) => err instanceof assert.AssertionError && err.message.includes(key),
-      `mutating ${key} in schema defaults must fail with an assertion naming ${key}`,
-    );
-  }
+});
+
+test("mutating a single schema default fails sync-hold-floor.py --check and names the switch", () => {
+  const mutated = structuredClone(LIVE_SCHEMA);
+  mutated.$defs.merge.properties["pin-hold"].default = !SCHEMA_DEFAULTS["merge.pin-hold"];
+  const dir = tempDir("hold-switches-schema-");
+  const mutatedPath = join(dir, "pr-pipeline.schema.json");
+  writeFileSync(mutatedPath, `${JSON.stringify(mutated, null, 2)}\n`);
+  const probe = `
+import importlib.util, pathlib, sys
+spec = importlib.util.spec_from_file_location("sync_hold_floor", pathlib.Path(sys.argv[1]))
+mod = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(mod)
+orig = mod.hold_switches
+mutated = pathlib.Path(sys.argv[2])
+mod.hold_switches = lambda schema_path=None: orig(mutated)
+sys.exit(mod.main(["--check"]))
+`;
+  const result = spawnSync("python3", ["-I", "-c", probe, join(ROOT, "scripts/sync-hold-floor.py"), mutatedPath], { encoding: "utf8" });
+  assert.equal(result.status, 1, "sync-hold-floor.py --check must exit 1 when a schema default changes");
+  assert.match(result.stdout, /merge\.pin-hold/, "sync-hold-floor.py --check diff must name the mutated switch");
 });
 
 test("every gate reads each hold switch the same way for true, false, absent, a non-boolean string and an unreadable file", () => {
