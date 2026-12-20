@@ -57,12 +57,12 @@ def decode(video, work):
         if len(ts) > 1
         else round(end(video), 6)
     ]
-    ix = dict(
-        w=w,
-        h=h,
-        duration=t1[-1],
-        drawings=[[k, t, e] for k, (t, e) in enumerate(zip(ts, t1))],
-    )
+    ix = {
+        "w": w,
+        "h": h,
+        "duration": t1[-1],
+        "drawings": [[k, t, e] for k, (t, e) in enumerate(zip(ts, t1))],
+    }
     json.dump(ix, open(workdir.index(work), "w", encoding="utf-8"))
     print(f"{len(ts)} drawings from {len(pts)} frames, {w}x{h}")
     return ix
@@ -106,21 +106,23 @@ def stats(rgb, g):
     def r2(a, f):
         return round(float(f(a)), 2) if a.size else None
 
-    return dict(
-        ink=col(core_i, ink_g),
-        paper=col(core_p, paper_g),
-        T=T,
-        gray=dict(
-            ink_mode=ink_g,
-            paper_mode=paper_g,
-            ink_mean=r2(g[ink], np.mean),
-            ink_sd=r2(g[ink], np.std),
-            paper_mean=r2(g[paper], np.mean),
-            paper_sd=r2(g[paper], np.std),
-            edge_frac=round(float(((g > ink_g + MID) & (g < paper_g - MID)).mean()), 5),
-            ink_frac=round(float(ink.mean()), 5),
-        ),
-    )
+    return {
+        "ink": col(core_i, ink_g),
+        "paper": col(core_p, paper_g),
+        "T": T,
+        "gray": {
+            "ink_mode": ink_g,
+            "paper_mode": paper_g,
+            "ink_mean": r2(g[ink], np.mean),
+            "ink_sd": r2(g[ink], np.std),
+            "paper_mean": r2(g[paper], np.mean),
+            "paper_sd": r2(g[paper], np.std),
+            "edge_frac": round(
+                float(((g > ink_g + MID) & (g < paper_g - MID)).mean()), 5
+            ),
+            "ink_frac": round(float(ink.mean()), 5),
+        },
+    }
 
 
 @dataclass(frozen=True)
@@ -169,7 +171,7 @@ def trace(gray: Any, T: Any, options: TraceOptions | None = None) -> list[Any]:
         while j != -1:
             holes.append(flat(cs[j]))
             j = hier[j][0]
-        out.append(dict(d=flat(c), holes=holes))
+        out.append({"d": flat(c), "holes": holes})
     return out
 
 
@@ -181,9 +183,9 @@ def tones(rgb, g, T, levels, options=None):
     for lo, hi in zip([-1] + lv, lv):
         m = (g >= lo) & (g < hi)
         col[hi] = hexcol(np.median(rgb[m], 0)) if m.any() else "#000000"
-    return [dict(lv=v, color=col[v], paths=trace(g, v, options)) for v in levels], col[
-        T
-    ]
+    return [
+        {"lv": v, "color": col[v], "paths": trace(g, v, options)} for v in levels
+    ], col[T]
 
 
 def tint(rgb, g, T):
@@ -213,18 +215,18 @@ def tint(rgb, g, T):
         ).astype(np.uint8)
         cs, _ = cv2.findContours(mk, cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_SIMPLE)
         paths = [
-            dict(
-                d=[
+            {
+                "d": [
                     round(float(v) + 0.5, 2)
                     for p in cv2.approxPolyDP(c, 0.5, True)[:, 0]
                     for v in p
                 ],
-                holes=[],
-            )
+                "holes": [],
+            }
             for c in cs
             if len(c) >= 3
         ]
-        out.append(dict(lv=lv, color=color, paths=paths, tint=name))
+        out.append({"lv": lv, "color": color, "paths": paths, "tint": name})
     return out
 
 

@@ -95,7 +95,7 @@ def is_valid(path):
 def change(rows, base, names):
     """(mean, low, high, per-case deltas) of with-arm rows minus base, paired by name."""
     deltas = [rows[name]["with"] - base[name]["with"] for name in names]
-    if len(set(round(d, 9) for d in deltas)) == 1:
+    if len({round(d, 9) for d in deltas}) == 1:
         return deltas[0], deltas[0], deltas[0], deltas
     m, lo, hi = NR.normal_interval(deltas, -1.0, 1.0)
     return m, lo, hi, deltas

@@ -33,7 +33,7 @@ del _leaked_git_var
 NOW = datetime(2026, 10, 19, 12, 0, tzinfo=UTC)
 HEAD = "a" * 40
 BASE = "b" * 40
-MAIN = {path: "c" * 40 for path in skip.MAIN_PATHS}
+MAIN = dict.fromkeys(skip.MAIN_PATHS, "c" * 40)
 
 
 def _node(number: int = 7, head: str = HEAD) -> dict:

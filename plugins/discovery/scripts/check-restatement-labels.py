@@ -243,7 +243,7 @@ def grade(
     if not sidecars and not sub_slices:
         raise csa.Ungradeable(f"no RESEARCH-*.md sidecar in {slice_dir}")
     declaring = list(sidecars)
-    namespace = {sidecar: "" for sidecar in sidecars}
+    namespace = dict.fromkeys(sidecars, "")
     names: set[str] = set()
     for sub in sub_slices:
         if not sub.is_dir():

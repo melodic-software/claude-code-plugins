@@ -106,9 +106,8 @@ KEPT: dict[str, tuple[str | None, str]] = {
     ".observability": ("events.jsonl", "x"),
     ".dcp": ("kubeconfig", "x"),
     ".hushlogin": (None, ZERO),
-    **{
-        name: (None, "# real config\n")
-        for name in (
+    **dict.fromkeys(
+        (
             ".bashrc",
             ".profile",
             ".bash_profile",
@@ -118,8 +117,9 @@ KEPT: dict[str, tuple[str | None, str]] = {
             ".viminfo",
             ".wget-hsts",
             ".markdownlint-cli2.jsonc",
-        )
-    },
+        ),
+        (None, "# real config\n"),
+    ),
     ".claude.json": (None, '{"mcpServers": {}}'),
     ".cache": ("pip/http", "x"),
     ".npm": ("_cacache/index", "x"),

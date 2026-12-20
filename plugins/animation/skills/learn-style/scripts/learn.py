@@ -84,14 +84,14 @@ def traces(work):
             if "tint" not in t:
                 tones.setdefault(t["lv"], []).append(t["color"])
     brush = Counter(json.dumps(d.get("brush") or {}, sort_keys=True) for d in ds)
-    return dict(
-        size=[ds[0]["w"], ds[0]["h"]],
-        T=float(np.median([d["T"] for d in ds])),
-        ink=mode(d["ink"] for d in ds),
-        paper=mode(d["paper"] for d in ds),
-        tones=[dict(lv=lv, color=mode(c)) for lv, c in sorted(tones.items())],
-        fits={k: round(n / len(ds), 3) for k, n in brush.most_common(5)},
-    )
+    return {
+        "size": [ds[0]["w"], ds[0]["h"]],
+        "T": float(np.median([d["T"] for d in ds])),
+        "ink": mode(d["ink"] for d in ds),
+        "paper": mode(d["paper"] for d in ds),
+        "tones": [{"lv": lv, "color": mode(c)} for lv, c in sorted(tones.items())],
+        "fits": {k: round(n / len(ds), 3) for k, n in brush.most_common(5)},
+    }
 
 
 def duration(p):
@@ -227,15 +227,15 @@ def main(argv=None):
             v = [x for _, x in vals(group, s)]
             return f"{sum(bands[s][0] <= x <= bands[s][1] for x in v)}/{len(v)}"
 
-        rule[s] = dict(
-            raw=[round(lo, 4), round(hi, 4)],
-            heldout_max_miss=round(need, 4),
-            widening=round(w, 4),
-            control_margins={n: round(x, 4) for n, x in margins.items()},
-            capped_by=sorted(n for n in margins if best[n] == s and margins[n] > 0),
-            calibration_pass=rate(calib),
-            evaluation_pass=rate(evals),
-        )
+        rule[s] = {
+            "raw": [round(lo, 4), round(hi, 4)],
+            "heldout_max_miss": round(need, 4),
+            "widening": round(w, 4),
+            "control_margins": {n: round(x, 4) for n, x in margins.items()},
+            "capped_by": sorted(n for n in margins if best[n] == s and margins[n] > 0),
+            "calibration_pass": rate(calib),
+            "evaluation_pass": rate(evals),
+        }
         ref[s] = round(ref[s], 4)
 
     def whole(group):
@@ -278,92 +278,92 @@ def main(argv=None):
     tol = math.ceil(shift + stray)
     st = m["stats"]
     step = max(m["holds"], key=m["holds"].get)
-    knobs = old.get("knobs", {}) | dict(
-        color=dict(
-            palette_size=2,
-            ink=tr["ink"],
-            paper=tr["paper"],
-            fill="flat, soft gray edge ramp",
-            tone_ramp=tr["tones"],
-        ),
-        line=dict(
-            weight_px=st["w50"],
-            weight_p90_px=st["w90"],
-            paper_gap_px=st["pw50"]["p50"],
-            roughness=st["rough"]["p50"],
-            straight_share=st["straight"]["p50"],
-            boil=dict(
-                edge_shift_px=st["boil"]["p50"],
-                variants="a new drawing every hold",
-                on_holds=True,
-            ),
-        ),
-        frame_rate=dict(
-            base_fps=a.base_fps,
-            step=int(step[2]) if step[2].isdigit() else 4,
-            drawings_per_second=m["per_second"],
-            holds=m["holds"],
-            offstep=m["offstep"],
-        ),
-        texture=dict(
-            edge_ramp_px=st["soft"]["p50"],
-            ink_gray_sd=st["ink_sd"]["p50"],
-            field_gray_sd=st["field_sd"]["p50"],
-            paper_gray_sd=st["paper_sd"]["p50"],
-            grain=st["grain"]["p50"],
-            period=st["period"]["p50"],
-            gaps_per_mpx=st["gaps"]["p50"],
-            specks_per_mpx=st["specks"]["p50"],
-            holes=st["holes"]["p50"],
-            ink_coverage=st["ink"],
-        ),
-    )
-    pack = dict(
-        name=a.pack.name,
-        credit=a.credit or old.get("credit", ""),
-        measured_from=dict(
-            drawings=m["drawings"],
-            duration=m["duration"],
-            size=tr["size"],
-            parts=len(parts),
-            cuts=cuts,
-            segment_seconds=None if cuts else a.seg,
-        ),
-        palette=dict(
-            ink=tr["ink"],
-            paper=tr["paper"],
-            T=tr["T"],
-            tones=tr["tones"],
-            tolerance=tol,
-            encode_shift=round(shift, 2),
-            excerpt_stray=round(stray, 2),
-        ),
-        knobs=knobs,
-        stats=st,
-        timing=dict(
-            per_second=m["per_second"],
-            holds=m["holds"],
-            offstep=m["offstep"],
-            held=m["held"],
-        ),
-        heldout=dict(
-            excerpt_share=[round(FLOOR, 3), round(1 - FLOOR, 3)],
-            splits=len(ps),
-            calibration=len(calib),
-            evaluation=len(evals),
-            clear=CLEAR,
-            negatives=sorted(negs),
-            calibration_pass=calib_pass,
-            evaluation_pass=evals_pass,
-            rule=rule,
-        ),
-        ref={s: ref[s] for s in bands},
-        bands=bands,
-        check=check,
-        measured_only=[s for s in MEASURED_ONLY if s in bands],
-        brush=old.get("brush", {}),
-        rotoscope_fits=tr["fits"],
-    )
+    knobs = old.get("knobs", {}) | {
+        "color": {
+            "palette_size": 2,
+            "ink": tr["ink"],
+            "paper": tr["paper"],
+            "fill": "flat, soft gray edge ramp",
+            "tone_ramp": tr["tones"],
+        },
+        "line": {
+            "weight_px": st["w50"],
+            "weight_p90_px": st["w90"],
+            "paper_gap_px": st["pw50"]["p50"],
+            "roughness": st["rough"]["p50"],
+            "straight_share": st["straight"]["p50"],
+            "boil": {
+                "edge_shift_px": st["boil"]["p50"],
+                "variants": "a new drawing every hold",
+                "on_holds": True,
+            },
+        },
+        "frame_rate": {
+            "base_fps": a.base_fps,
+            "step": int(step[2]) if step[2].isdigit() else 4,
+            "drawings_per_second": m["per_second"],
+            "holds": m["holds"],
+            "offstep": m["offstep"],
+        },
+        "texture": {
+            "edge_ramp_px": st["soft"]["p50"],
+            "ink_gray_sd": st["ink_sd"]["p50"],
+            "field_gray_sd": st["field_sd"]["p50"],
+            "paper_gray_sd": st["paper_sd"]["p50"],
+            "grain": st["grain"]["p50"],
+            "period": st["period"]["p50"],
+            "gaps_per_mpx": st["gaps"]["p50"],
+            "specks_per_mpx": st["specks"]["p50"],
+            "holes": st["holes"]["p50"],
+            "ink_coverage": st["ink"],
+        },
+    }
+    pack = {
+        "name": a.pack.name,
+        "credit": a.credit or old.get("credit", ""),
+        "measured_from": {
+            "drawings": m["drawings"],
+            "duration": m["duration"],
+            "size": tr["size"],
+            "parts": len(parts),
+            "cuts": cuts,
+            "segment_seconds": None if cuts else a.seg,
+        },
+        "palette": {
+            "ink": tr["ink"],
+            "paper": tr["paper"],
+            "T": tr["T"],
+            "tones": tr["tones"],
+            "tolerance": tol,
+            "encode_shift": round(shift, 2),
+            "excerpt_stray": round(stray, 2),
+        },
+        "knobs": knobs,
+        "stats": st,
+        "timing": {
+            "per_second": m["per_second"],
+            "holds": m["holds"],
+            "offstep": m["offstep"],
+            "held": m["held"],
+        },
+        "heldout": {
+            "excerpt_share": [round(FLOOR, 3), round(1 - FLOOR, 3)],
+            "splits": len(ps),
+            "calibration": len(calib),
+            "evaluation": len(evals),
+            "clear": CLEAR,
+            "negatives": sorted(negs),
+            "calibration_pass": calib_pass,
+            "evaluation_pass": evals_pass,
+            "rule": rule,
+        },
+        "ref": {s: ref[s] for s in bands},
+        "bands": bands,
+        "check": check,
+        "measured_only": [s for s in MEASURED_ONLY if s in bands],
+        "brush": old.get("brush", {}),
+        "rotoscope_fits": tr["fits"],
+    }
     a.pack.mkdir(parents=True, exist_ok=True)
     f.write_text(json.dumps(pack, indent=1) + "\n", encoding="utf-8")
     print(

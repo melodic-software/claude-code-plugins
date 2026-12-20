@@ -596,7 +596,7 @@ def score_run(tally, entry, run, where, base):
         tally.fp.append("%s (%s) %s" % (where, sample, votes_note))
     else:
         tally.fn.append("%s (%s) %s" % (where, sample, votes_note))
-    if votes and len(set(v is True for v in votes)) > 1:
+    if votes and len({v is True for v in votes}) > 1:
         tally.split.append(
             "%s: %s, %s the label"
             % (

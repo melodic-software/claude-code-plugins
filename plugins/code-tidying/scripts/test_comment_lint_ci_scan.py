@@ -19,7 +19,7 @@ def scan(files: dict[str, str]) -> dict:
         for name, text in files.items():
             path = Path(tmp, name)
             path.parent.mkdir(parents=True, exist_ok=True)
-            path.write_text(text)
+            path.write_text(text, encoding="utf-8")
         proc = subprocess.run(
             [sys.executable, str(SCRIPT), "--repo", tmp],
             capture_output=True,

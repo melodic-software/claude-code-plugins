@@ -286,10 +286,10 @@ class LaneRoom(unittest.TestCase):
         )
 
     UNUSABLE = {
-        "stale": dict(now=FLOOR + policy.SHARED_MAX_AGE + timedelta(seconds=1)),
-        "future": dict(now=FLOOR - timedelta(seconds=1)),
+        "stale": {"now": FLOOR + policy.SHARED_MAX_AGE + timedelta(seconds=1)},
+        "future": {"now": FLOOR - timedelta(seconds=1)},
     }
-    DEMOTION_CHANGED = dict(demotion_changed=True, now=FLOOR + timedelta(minutes=1))
+    DEMOTION_CHANGED = {"demotion_changed": True, "now": FLOOR + timedelta(minutes=1)}
 
     def test_an_answer_the_gate_would_not_reuse_is_read_again(self) -> None:
         for name, kwargs in self.UNUSABLE.items():
@@ -569,15 +569,16 @@ class LaneRoom(unittest.TestCase):
 
     def test_anything_moved_since_reads_the_answer_again(self) -> None:
         cases = {
-            "(a) main's head moved": dict(head=NEW_MAIN),
-            "(b) the config commit moved": dict(
-                config_commit="f" * 40, fresh_floor=FLOOR
-            ),
-            "(c) a demotion record was filed": dict(
-                demotion_changed=True,
-                fresh_demotion=policy.Demotion(False, None, (9,)),
-            ),
-            "(d) a verifying run reached a conclusion": dict(runs=False),
+            "(a) main's head moved": {"head": NEW_MAIN},
+            "(b) the config commit moved": {
+                "config_commit": "f" * 40,
+                "fresh_floor": FLOOR,
+            },
+            "(c) a demotion record was filed": {
+                "demotion_changed": True,
+                "fresh_demotion": policy.Demotion(False, None, (9,)),
+            },
+            "(d) a verifying run reached a conclusion": {"runs": False},
         }
         for name, kwargs in cases.items():
             with self.subTest(name):
@@ -618,14 +619,14 @@ class LaneRoom(unittest.TestCase):
             {"answer": "kept", "reason": "demotion-changed", "moved": None},
         )
         for moved, kwargs in {
-            "head-moved": dict(head=NEW_MAIN),
-            "config-moved": dict(config_commit="f" * 40, fresh_floor=FLOOR),
-            "runs-moved": dict(runs=False),
-            "unreadable": dict(runs=unreadable),
-            "demotion-changed": dict(
-                demotion_changed=True,
-                fresh_demotion=policy.Demotion(False, None, (9,)),
-            ),
+            "head-moved": {"head": NEW_MAIN},
+            "config-moved": {"config_commit": "f" * 40, "fresh_floor": FLOOR},
+            "runs-moved": {"runs": False},
+            "unreadable": {"runs": unreadable},
+            "demotion-changed": {
+                "demotion_changed": True,
+                "fresh_demotion": policy.Demotion(False, None, (9,)),
+            },
         }.items():
             with self.subTest(moved):
                 self.assertEqual(
@@ -698,15 +699,15 @@ class LaneRoom(unittest.TestCase):
 
     def test_a_failed_read_refuses_nothing_and_allows_nothing(self) -> None:
         cases = {
-            "no answer": dict(answer=None),
-            "queue": dict(flight=policy.InFlight(False, "merge-queue-unreadable")),
-            "enqueuer": dict(
-                flight=policy.InFlight(
+            "no answer": {"answer": None},
+            "queue": {"flight": policy.InFlight(False, "merge-queue-unreadable")},
+            "enqueuer": {
+                "flight": policy.InFlight(
                     False, "entry-enqueuer-unknown:#3", frozenset({3})
                 )
-            ),
-            "config": dict(config_error=policy.PolicyReadError("contents 502")),
-            "identity": dict(answer=shared(identity="someone-else[bot]")),
+            },
+            "config": {"config_error": policy.PolicyReadError("contents 502")},
+            "identity": {"answer": shared(identity="someone-else[bot]")},
         }
         for name, kwargs in cases.items():
             with self.subTest(name):
@@ -1040,12 +1041,12 @@ class SettleShared(unittest.TestCase):
         self,
     ) -> None:
         answer = shared(report=PENDING)
-        stale = dict(now=STALE_NOW, runs=True, demotion_changed=True)
+        stale = {"now": STALE_NOW, "runs": True, "demotion_changed": True}
         self.assertEqual(self.settle(answer, **stale), (answer, None))  # type: ignore[arg-type]
         moved = policy.Demotion(False, None, (9,))
         for name, kwargs in {
-            "moved": dict(fresh_demotion=moved),
-            "unreadable": dict(demotion_error=policy.PolicyReadError("issues 502")),
+            "moved": {"fresh_demotion": moved},
+            "unreadable": {"demotion_error": policy.PolicyReadError("issues 502")},
         }.items():
             with self.subTest(name):
                 self.assertEqual(

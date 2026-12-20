@@ -261,8 +261,8 @@ def main(argv=None):
     still, fps = MOT["min_still_between_moves"], cfg["output"]["fps"]
     layers = parse_layers(a.style, a.layers, a.audio_dir)
     cap = Path(a.capture).resolve()
-    tl = json.loads((cap / "timeline.json").read_text())
-    script = json.loads(Path(a.script).read_text())
+    tl = json.loads((cap / "timeline.json").read_text(encoding="utf-8"))
+    script = json.loads(Path(a.script).read_text(encoding="utf-8"))
     W, H, dsf = tl["width"], tl["height"], tl.get("dsf", 1)
     ev, frames = tl["events"], tl["frames"]
     ftimes = [f["t"] for f in frames]
@@ -1020,7 +1020,7 @@ def main(argv=None):
                 "anchor or is out of reach), so the camera stays at 1.0x for those clicks"
             )
         return 1
-    Path(a.out).write_text(json.dumps(edl, indent=1))
+    Path(a.out).write_text(json.dumps(edl, indent=1), encoding="utf-8")
     print(
         f"edl: {len(steps)} steps, {len(segments)} segments, {len(cam)} camera keys, {total:.2f}s -> {a.out}"
     )

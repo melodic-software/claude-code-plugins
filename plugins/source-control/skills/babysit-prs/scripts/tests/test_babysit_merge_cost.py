@@ -378,61 +378,61 @@ class CostDecision(unittest.TestCase):
 
     def test_each_failing_condition_holds(self) -> None:
         cases = {
-            "write, not admin": dict(permission="write"),
-            "edited": dict(edited="2026-10-22T10:00:00Z"),
-            "unreadable": dict(status=404),
-            "no decision line": dict(comment=_comment(body="Sounds fine to me.")),
-            "quoted decision": dict(
-                comment=_comment(body="> **Decision recorded.** quoted")
-            ),
-            "posted through an App": dict(
-                comment=_comment(performed_via_github_app={"slug": "cursor"})
-            ),
-            "a non-admin naming the pull request": dict(
-                permission="write",
-                comment=_comment(
+            "write, not admin": {"permission": "write"},
+            "edited": {"edited": "2026-10-22T10:00:00Z"},
+            "unreadable": {"status": 404},
+            "no decision line": {"comment": _comment(body="Sounds fine to me.")},
+            "quoted decision": {
+                "comment": _comment(body="> **Decision recorded.** quoted")
+            },
+            "posted through an App": {
+                "comment": _comment(performed_via_github_app={"slug": "cursor"})
+            },
+            "a non-admin naming the pull request": {
+                "permission": "write",
+                "comment": _comment(
                     user={"login": "someone", "type": "User"},
                     body="**Decision recorded.** Cost: approve #99.",
                 ),
-            ),
-            "a bot": dict(
-                comment=_comment(user={"login": "agent-lanes[bot]", "type": "Bot"})
-            ),
-            "the agent identity": dict(
-                comment=_comment(user={"login": "agent-lanes", "type": "User"})
-            ),
-            "no body link": dict(body="Closes #40"),
-            "no cost marker": dict(
-                comment=_comment(body="**Decision recorded.** Option 2.")
-            ),
-            "a cost marker on the next line": dict(
-                comment=_comment(body="**Decision recorded.**\nCost: approve it.")
-            ),
-            "a cost marker on a later line": dict(
-                comment=_comment(body="**Decision recorded.** Option 2.\n\nCost: n/a")
-            ),
-            "a self login": dict(
-                comment=_comment(user={"login": "lane-operator", "type": "User"})
-            ),
-            "a link inside an HTML comment": dict(
-                body=f"Closes #40\n<!-- {LINK} -->\n"
-            ),
-            "no owner quote": dict(
-                comment=_comment(body="**Decision recorded.** Cost: ok #99.")
-            ),
-            "a link after an unclosed HTML comment": dict(
-                body=f"Closes #40\n<!--\n{LINK}\n"
-            ),
-            "a null node": dict(node=None),
-            "a decision older than the pull request": dict(
-                comment=_comment(created_at="2026-10-21T09:00:00Z")
-            ),
-            "a decision at the pull request's creation": dict(
-                comment=_comment(created_at=PR_CREATED)
-            ),
-            "no comment time": dict(comment=_comment(created_at=None)),
-            "no pull request time": dict(created=""),
-            "no lastEditedAt key": dict(node={}),
+            },
+            "a bot": {
+                "comment": _comment(user={"login": "agent-lanes[bot]", "type": "Bot"})
+            },
+            "the agent identity": {
+                "comment": _comment(user={"login": "agent-lanes", "type": "User"})
+            },
+            "no body link": {"body": "Closes #40"},
+            "no cost marker": {
+                "comment": _comment(body="**Decision recorded.** Option 2.")
+            },
+            "a cost marker on the next line": {
+                "comment": _comment(body="**Decision recorded.**\nCost: approve it.")
+            },
+            "a cost marker on a later line": {
+                "comment": _comment(
+                    body="**Decision recorded.** Option 2.\n\nCost: n/a"
+                )
+            },
+            "a self login": {
+                "comment": _comment(user={"login": "lane-operator", "type": "User"})
+            },
+            "a link inside an HTML comment": {"body": f"Closes #40\n<!-- {LINK} -->\n"},
+            "no owner quote": {
+                "comment": _comment(body="**Decision recorded.** Cost: ok #99.")
+            },
+            "a link after an unclosed HTML comment": {
+                "body": f"Closes #40\n<!--\n{LINK}\n"
+            },
+            "a null node": {"node": None},
+            "a decision older than the pull request": {
+                "comment": _comment(created_at="2026-10-21T09:00:00Z")
+            },
+            "a decision at the pull request's creation": {
+                "comment": _comment(created_at=PR_CREATED)
+            },
+            "no comment time": {"comment": _comment(created_at=None)},
+            "no pull request time": {"created": ""},
+            "no lastEditedAt key": {"node": {}},
         }
         for name, change in cases.items():
             with self.subTest(name):

@@ -194,7 +194,9 @@ def main(argv=None):
         )
         return 2
     try:
-        score = Path(args.score).read_text() if args.score else args.text
+        score = (
+            Path(args.score).read_text(encoding="utf-8") if args.score else args.text
+        )
         samples = render_mml(score.lower(), args.chip, args.rate)
     except (OSError, ValueError) as exc:
         print(f"mml.py: {exc}", file=sys.stderr)

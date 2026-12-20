@@ -215,10 +215,10 @@ def main(argv=None):
     ap.add_argument("--config")
     a = ap.parse_args(argv)
     try:
-        edl = json.loads(Path(a.edl).read_text())
-        log = json.loads(Path(a.video).with_suffix(".render.json").read_text())[
-            "frames"
-        ]
+        edl = json.loads(Path(a.edl).read_text(encoding="utf-8"))
+        log = json.loads(
+            Path(a.video).with_suffix(".render.json").read_text(encoding="utf-8")
+        )["frames"]
         tl = json.loads((Path(edl["capture"]) / "timeline.json").read_text())
     except (OSError, ValueError, KeyError) as e:
         print(f"quality control: cannot read inputs: {e}", file=sys.stderr)

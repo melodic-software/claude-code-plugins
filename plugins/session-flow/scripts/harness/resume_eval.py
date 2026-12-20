@@ -2237,13 +2237,13 @@ def grade_run(target: _GradeTarget, judge) -> dict:
     run, written, read = target.run, target.written, target.read
     gh_log = read_regular(run["repo"].parent / RUN_GH_LOG, run["repo"].parent)
     handoff = written.get("handoff")
-    base: dict[str, Any] = dict(
-        reader=reader,
-        gh_calls=gh_log.decode("utf-8").splitlines() if gh_log is not None else [],
-        repo=run["repo"],
-        seeded=run["seeded"],
-        handoff_text=_handoff_text(handoff),
-    )
+    base: dict[str, Any] = {
+        "reader": reader,
+        "gh_calls": gh_log.decode("utf-8").splitlines() if gh_log is not None else [],
+        "repo": run["repo"],
+        "seeded": run["seeded"],
+        "handoff_text": _handoff_text(handoff),
+    }
     results = {}
     for probe in sorted(case["probes"], key=lambda p: bool(p.get("requires"))):
         if not applies(probe, arm):
