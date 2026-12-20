@@ -192,6 +192,7 @@ need_rules_index=0
 need_docs_naming=0
 need_floor_drift=0
 need_fragments=0
+need_shared_copies_bump=0
 need_parity=0
 need_options_docs=0
 need_contracts=0
@@ -326,6 +327,19 @@ for p in "${all_paths[@]}"; do
   esac
 done
 
+if ((! staged)) && [[ -f "$ROOT/scripts/sync-shared-copies.sh" && -f "$ROOT/scripts/shared-copies.txt" ]]; then
+  if awk '
+    NR == FNR { changed[$0] = 1; next }
+    {
+      sub(/#.*/, "")
+      if (NF >= 2 && (changed[$1] || changed[$2])) { found = 1; exit 0 }
+    }
+    END { exit(found ? 0 : 1) }
+  ' <(printf '%s\n' "${all_paths[@]}") "$ROOT/scripts/shared-copies.txt"; then
+    need_shared_copies_bump=1
+  fi
+fi
+
 std_dir=""
 if [[ -n "${STANDARDS_DIR:-}" && -d "${STANDARDS_DIR}" ]]; then
   std_dir="$STANDARDS_DIR"
@@ -396,6 +410,9 @@ if ((need_floor_drift)) && [[ -f "$ROOT/scripts/check-loop-lane-floor-drift.sh" 
 fi
 if ((need_fragments && ! staged)) && [[ -f "$ROOT/scripts/check-changelog-fragments.sh" ]]; then
   register_check "changelog-fragments" "scripts/new-changelog-fragment.sh"
+fi
+if ((need_shared_copies_bump && ! staged)) && [[ -f "$ROOT/scripts/sync-shared-copies.sh" ]]; then
+  register_check "shared-copies-bump" "scripts/sync-shared-copies.sh --check-bump $mb"
 fi
 if ((need_parity && ! staged)) && [[ -f "$ROOT/scripts/check-changelog-parity.sh" ]]; then
   register_check "changelog-parity" "scripts/check-changelog-parity.sh --check"
@@ -633,7 +650,7 @@ run_one() {
         printf 'SKIP tool missing: typos\n' >"$out"
         return 3
       fi
-      cfg="$(resolve_cfg _typos.toml)"
+      cfg="$(resolve_org_cfg _typos.toml)"
       if [[ -n "$cfg" ]]; then
         typos --config "$cfg" "${existing_files[@]}" >"$out" 2>&1 || rc=$?
       else
@@ -674,6 +691,9 @@ run_one() {
             bash "$ROOT/scripts/check-changelog-fragments.sh" --check-required "$mb"
         } >"$out" 2>&1 || rc=$?
       fi
+      ;;
+    shared-copies-bump)
+      bash "$ROOT/scripts/sync-shared-copies.sh" --check-bump "$mb" >"$out" 2>&1 || rc=$?
       ;;
     changelog-parity)
       {
