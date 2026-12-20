@@ -40,6 +40,7 @@ resolve_verdict_from_run() {
     [ .[] | .jobs // [] | .[] | select(.name == "Review Pull Request / Publish Pipeline Verdict" and .status == "completed") ]
     | sort_by(.id) | last | .conclusion // "missing"' <<<"$jobs_json")"
   if [[ "$verdict_job_conclusion" != "success" ]]; then
+    # shellcheck disable=SC2310 # non-zero return IS the handled non-noop case
     if [[ "$verdict_job_conclusion" == "missing" && "$allow_noop_skipped" == "true" ]] && verdict_jobs_is_skipped_noop "$jobs_json"; then
       printf 'skipped\n'
       return 0
@@ -167,4 +168,120 @@ resolve_verdict_from_run() {
     fi
   fi
   printf 'pass\n'
+}
+
+dispatch_extract_unique_review_pr() {
+  local run_id="$1" run_attempt="$2" artifacts_json="$3" pr=""
+  [[ "$run_id" =~ ^[1-9][0-9]*$ && "$run_attempt" =~ ^[1-9][0-9]*$ && -n "$artifacts_json" ]] || return 1
+  # shellcheck disable=SC2016
+  pr="$(jq -rs --arg run_id "$run_id" --arg attempt "$run_attempt" --argjson run_id_num "$run_id" '
+    if length == 0 or any(.[]; type != "object" or (.artifacts | type) != "array") then
+      empty
+    else
+      [ .[] | .artifacts[] | select((.workflow_run.id // 0) == $run_id_num) ] as $arts
+      | ([ $arts[] | (.name // "")
+          | select(test("^automation-otel-review-[1-9][0-9]*-" + $run_id + "-" + $attempt + "$"))
+          | capture("^automation-otel-review-(?<pr>[1-9][0-9]*)-").pr ] | unique) as $prs
+      | if ($prs | length) != 1 then empty
+        else
+          $prs[0] as $pr
+          | ("automation-pr-context-" + $pr + "-" + $attempt) as $ctx_name
+          | ("-" + $attempt) as $ctx_suffix
+          | if any($arts[]; ((.name // "") | startswith("automation-pr-context-") and endswith($ctx_suffix)) and (.name // "") != $ctx_name) then empty
+            else $pr end
+        end
+    end' <<<"$artifacts_json" 2>/dev/null || true)"
+  [[ "$pr" =~ ^[1-9][0-9]*$ ]] || return 1
+  printf '%s\n' "$pr"
+}
+
+dispatch_verify_trigger_check() {
+  local repo="$1" suite_id="$2" checks_json="" checks_rc=0 conclusion="missing"
+  [[ "$suite_id" =~ ^[1-9][0-9]*$ ]] || return 1
+  set +e
+  checks_json="$(gh api "repos/$repo/check-suites/$suite_id/check-runs?check_name=Verify%20Trigger%20%2F%20Verify%20Trigger&per_page=20" 2>/dev/null)"
+  checks_rc=$?
+  set -e
+  [[ "$checks_rc" -eq 0 && -n "$checks_json" ]] || return 1
+  conclusion="$(jq -r '
+    [.check_runs // [] | .[] | select(.app.slug == "github-actions" and .name == "Verify Trigger / Verify Trigger" and .status == "completed")]
+    | sort_by(.id) | last | .conclusion // "missing"' <<<"$checks_json" 2>/dev/null || printf 'missing\n')"
+  [[ "$conclusion" == "success" ]]
+}
+
+dispatch_verify_context_head() {
+  local repo="$1" run_id="$2" run_attempt="$3" pr_number="$4" expected_sha="$5" artifacts_json="$6"
+  [[ "$run_id" =~ ^[1-9][0-9]*$ && "$run_attempt" =~ ^[1-9][0-9]*$ && "$pr_number" =~ ^[1-9][0-9]*$ && "$expected_sha" =~ ^[0-9a-f]{40}$ && -n "$artifacts_json" ]] || return 1
+  local ctx_id="" tmp_dir="" summary_json="" matched="false"
+  # shellcheck disable=SC2016
+  ctx_id="$(jq -rs --arg name "automation-pr-context-${pr_number}-${run_attempt}" --argjson run_id "$run_id" '
+    [ .[] | .artifacts // [] | .[]
+      | select(.name == $name and .expired == false and ((.workflow_run.id // 0) == $run_id)) ]
+    | sort_by(.id) | last | .id // empty' <<<"$artifacts_json" 2>/dev/null || true)"
+  [[ "$ctx_id" =~ ^[1-9][0-9]*$ ]] || return 1
+  tmp_dir="$(mktemp -d "${TMPDIR:-/tmp}/dispatch-ctx.XXXXXX")"
+  if ! gh api "repos/$repo/actions/artifacts/$ctx_id/zip" >"$tmp_dir/ctx.zip" 2>/dev/null; then
+    rm -rf "$tmp_dir"
+    return 1
+  fi
+  if ! summary_json="$(unzip -p "$tmp_dir/ctx.zip" partition-summary.json 2>/dev/null)" || [[ -z "$summary_json" ]]; then
+    rm -rf "$tmp_dir"
+    return 1
+  fi
+  rm -rf "$tmp_dir"
+  # shellcheck disable=SC2016
+  matched="$(jq -r --argjson pr "$pr_number" --arg sha "$expected_sha" '
+    (type == "object" and (.pr_number // null) == $pr and (.head_sha // "") == $sha) | tostring' <<<"$summary_json" 2>/dev/null || printf 'false\n')"
+  [[ "$matched" == "true" ]]
+}
+
+dispatch_filter_trusted_run() {
+  local raw_run="$1" wr_sha="$2" repo="$3"
+  # shellcheck disable=SC2016
+  jq -c --arg wr_sha "$wr_sha" --arg repo "$repo" '
+    select(
+      .path == ".github/workflows/on-pull-request-review.yml"
+      and .event == "workflow_dispatch"
+      and .head_branch == "main"
+      and .head_sha == $wr_sha
+      and .head_repository.full_name == $repo
+      and .status == "completed"
+      and .conclusion != "skipped"
+      and (((.pull_requests // []) | length) == 0)
+      and any(.referenced_workflows // [] | .[]; .path == "melodic-software/ci-workflows/.github/workflows/review-pull-request.yml@main" and .ref == "refs/heads/main")
+      and any(.referenced_workflows // [] | .[]; .path == "melodic-software/ci-workflows/.github/workflows/verify-trigger.yml@main" and .ref == "refs/heads/main")
+    ) // {}' <<<"$raw_run" 2>/dev/null || printf '{}'
+}
+
+dispatch_verify_actor() {
+  local run_json="$1" actors_file="" humans_json="" actor_ok="false"
+  if [[ -n "${TRUSTED_ACTORS_FILE:-}" ]]; then
+    actors_file="$TRUSTED_ACTORS_FILE"
+  elif [[ -n "${STANDARDS_POLICY_FILE:-}" ]]; then
+    local sibling="${STANDARDS_POLICY_FILE%/*/*}/trusted-actors/trusted-actors.json"
+    if [[ -r "$sibling" ]]; then
+      actors_file="$sibling"
+    fi
+  fi
+  if [[ -n "$actors_file" ]]; then
+    [[ -r "$actors_file" ]] || return 1
+    humans_json="$(jq -ec '[.actors[] | select(.kind == "human" and (.id | type) == "number" and .id >= 1 and (.id == (.id | floor))) | .id] | select(length > 0)' "$actors_file" 2>/dev/null)" || return 1
+    # shellcheck disable=SC2016
+    actor_ok="$(jq -r --argjson humans "$humans_json" '
+      (.actor.type // "") == "User"
+      and ((.actor.id | type) == "number") and .actor.id > 0
+      and (.triggering_actor.type // "") == "User"
+      and ((.triggering_actor.id | type) == "number") and .triggering_actor.id > 0
+      and (.actor.id as $a | any($humans[]; . == $a))
+      and (.triggering_actor.id as $t | any($humans[]; . == $t))
+    ' <<<"$run_json" 2>/dev/null || printf 'false\n')"
+  else
+    actor_ok="$(jq -r '
+      (.actor.type // "") == "User"
+      and ((.actor.id | type) == "number") and .actor.id > 0
+      and (.triggering_actor.type // "") == "User"
+      and ((.triggering_actor.id | type) == "number") and .triggering_actor.id > 0
+    ' <<<"$run_json" 2>/dev/null || printf 'false\n')"
+  fi
+  [[ "$actor_ok" == "true" ]]
 }
