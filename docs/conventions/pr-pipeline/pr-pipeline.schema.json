@@ -267,7 +267,7 @@
     "issue-status": {
       "type": "object",
       "additionalProperties": false,
-      "required": ["field-id", "options", "labels", "order"],
+      "required": ["field-id", "options", "order"],
       "description": "An issue's state is its Work status org issue field, read by field and option id (options maps each option id to its state, the option's name on GitHub; no two ids name one state). Writers set the field; a queue-state label does not decide it, though a hold label still holds on top of it. A value counts when its latest setter is a listed human or the lanes App, or, for every state but agent-ready, a bot setter: the bot-setters entries when the key is set, else github-actions[bot] (41898282) and each kind bot actor of trusted-actors.json whose login starts with melodic-, other than the lanes App; any other reads as none, and an issue with no counted value keeps its labels. An issue's labels collapse to the first state in order one of whose labels it carries, or the last state, needs-triage, when it carries none; a trusted field option no entry maps fails the read (README.md, Models).",
       "properties": {
         "field-id": { "$ref": "#/$defs/issue-field-id" },
@@ -298,7 +298,7 @@
             "minItems": 1,
             "items": { "type": "string", "minLength": 1 }
           },
-          "description": "State -> the issue labels it collapses from, compared without case; every state has at least one, and no label is listed twice."
+          "description": "Optional legacy state -> issue labels collapse map, compared without case; when set, every state has at least one and no label is listed twice. When omitted, each mapped state name defaults to itself."
         },
         "order": {
           "type": "array",
@@ -839,7 +839,7 @@
                 },
                 "bypass-label": {
                   "type": "string",
-                  "default": "main-red",
+                  "default": "",
                   "description": "Admission bypass label applied to blocker issues; empty string applies no bypass label."
                 },
                 "dispatch-triage": {

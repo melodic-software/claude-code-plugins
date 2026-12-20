@@ -229,11 +229,19 @@ render_closed_body() {
     --arg commit "$commit" \
     --arg run_url "$run_url" '
     "\($marker)\n\n"
+    + "## Context\n\n"
     + "All tracked test-selection audit gaps have been verified clean "
     + "(latest clean shard `\($shard)` at `\($commit)`"
     + (if ($run_url | length) > 0 then ", \($run_url)" else "" end)
     + ").\n\n"
-    + "\($state_prefix){\"suites\":{},\"overflow\":false}\($state_suffix)\n"
+    + "## Proposed work\n\n"
+    + "No remaining gaps to declare.\n\n"
+    + "## Acceptance criteria\n\n"
+    + "- [x] All tracked suites passed the test-selection audit with zero undeclared file reads.\n\n"
+    + "## References\n\n"
+    + "- Rule R8: `docs/ci-runner-routing.md#selection-rules`\n"
+    + (if ($run_url | length) > 0 then "- Latest run: \($run_url)\n" else "" end)
+    + "\n\($state_prefix){\"suites\":{},\"overflow\":false}\($state_suffix)\n"
   ' >"$WORK_DIR/closed-body.md"
 }
 
@@ -293,6 +301,7 @@ render_body() {
         }
       )) as $persisted_suites
     | "\($marker)\n\n"
+    + "## Context\n\n"
     + "The daily `Maintenance Audit Test Selection` workflow found undeclared suite file reads (selection gaps). "
     + "Tracked per suite so each scheduled shard updates only suites it actually traced and verified; "
     + "this issue closes automatically once every tracked suite reports zero gaps.\n\n"
@@ -313,9 +322,15 @@ render_body() {
       end)
     + (if $display_omitted > 0 then "\n\n_+\($display_omitted) more gap(s) omitted from the table above to stay under the issue body limit._" else "" end)
     + (if $persisted_overflow then "\n\n_Note: gap tracking overflowed the body limit on a run; auto-close is paused until a complete `0/1` audit passes with zero budget skips._" else "" end)
-    + "\n\nDeclare each genuine dependency in a `# test-scope:` header on the suite (rule R8 in `docs/ci-runner-routing.md#selection-rules`), "
+    + "\n\n## Proposed work\n\n"
+    + "Declare each genuine dependency in a `# test-scope:` header on the suite (rule R8 in `docs/ci-runner-routing.md#selection-rules`), "
     + "or fix the test if it mutated a tracked file during parallel runs.\n\n"
-    + "\($state_prefix)\({suites: $persisted_suites, overflow: $persisted_overflow} | tojson)\($state_suffix)\n"
+    + "## Acceptance criteria\n\n"
+    + "- [ ] Every suite listed above passes the test-selection audit with zero undeclared file reads so this rollup closes automatically.\n\n"
+    + "## References\n\n"
+    + "- Rule R8: `docs/ci-runner-routing.md#selection-rules`\n"
+    + (if ($updated_run | length) > 0 then "- Latest run: \($updated_run)\n" else "" end)
+    + "\n\($state_prefix)\({suites: $persisted_suites, overflow: $persisted_overflow} | tojson)\($state_suffix)\n"
   ' "$WORK_DIR/next.json" >"$WORK_DIR/body.md"
 }
 
@@ -357,7 +372,7 @@ if ((DRY == 1)); then
 fi
 
 if [[ -z "$number" ]]; then
-  number="$(jq -n --rawfile body "$WORK_DIR/body.md" '{type: "Task", title: "Test-selection audit gaps", body: $body}' |
+  number="$(jq -n --rawfile body "$WORK_DIR/body.md" '{type: "Task", title: "Resolve test-selection audit gaps", labels: ["recurring"], body: $body}' |
     gh api -X POST "repos/$GITHUB_REPOSITORY/issues" --input - --jq .number)" ||
     die "failed to open selection-audit rollup issue"
   if [[ ! "$number" =~ ^[1-9][0-9]*$ ]] ||
@@ -371,10 +386,16 @@ elif [[ "$state" == open ]]; then
   jq -n --rawfile body "$WORK_DIR/body.md" '{body: $body}' |
     gh api -X PATCH "repos/$GITHUB_REPOSITORY/issues/$number" --input - >/dev/null ||
     die "failed to update rollup #$number"
+  jq -n '{labels: ["recurring"]}' |
+    gh api -X POST "repos/$GITHUB_REPOSITORY/issues/$number/labels" --input - >/dev/null ||
+    die "failed to label rollup #$number as recurring"
   summary "Updated selection-audit rollup #$number ($total_gaps gap(s) across $suite_count suite(s))."
 else
   jq -n --rawfile body "$WORK_DIR/body.md" '{state: "open", body: $body}' |
     gh api -X PATCH "repos/$GITHUB_REPOSITORY/issues/$number" --input - >/dev/null ||
     die "failed to reopen rollup #$number"
+  jq -n '{labels: ["recurring"]}' |
+    gh api -X POST "repos/$GITHUB_REPOSITORY/issues/$number/labels" --input - >/dev/null ||
+    die "failed to label rollup #$number as recurring"
   summary "Reopened selection-audit rollup #$number ($total_gaps gap(s) across $suite_count suite(s))."
 fi

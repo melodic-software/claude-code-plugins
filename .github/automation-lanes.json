@@ -15,18 +15,6 @@
       "86380005": "needs-human",
       "88599021": "needs-prototype"
     },
-    "labels": {
-      "needs-triage": ["needs-triage"],
-      "needs-reporter-info": ["needs-reporter-info"],
-      "needs-owner-decision": ["needs-owner-decision"],
-      "needs-spec": ["needs-spec"],
-      "agent-ready": ["agent-ready"],
-      "confirmed": ["status: confirmed"],
-      "ready": ["status: ready"],
-      "deferred": ["status: deferred"],
-      "needs-human": ["needs-human"],
-      "needs-prototype": ["needs-prototype"]
-    },
     "order": [
       "needs-human",
       "needs-owner-decision",

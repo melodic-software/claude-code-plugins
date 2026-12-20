@@ -144,6 +144,8 @@ want_body="$TMP/want-body.md"
 printf '%s' "<!-- upstream-drift: acme/widgets -->
 Upstream \`acme/widgets\` changed since the pin on its docs/upstream page.
 
+## Context
+
 Run: $run_date, https://github.com/acme/site/actions/runs/777
 
 ### \`docs/upstream/widgets.md\`
@@ -152,7 +154,18 @@ Pin \`$PIN\`, upstream head \`$HEAD\`.
 
 Changed rows: 1, new units: 1, removed units: 1.
 
+## Proposed work
+
 Run \`scripts/check-upstream-drift.sh --page <page>\` on each page above to list its changed rows and units, then re-audit them as docs/contracts/upstream-drift/README.md, \"When a trigger fires\", requires. Moving the pin makes the next run clean, which closes this issue.
+
+## Acceptance criteria
+
+- [ ] Re-audit changed rows and units and update each affected \`docs/upstream\` pin so the next drift run is clean.
+
+## References
+
+- Run: https://github.com/acme/site/actions/runs/777
+- Contract: \`docs/contracts/upstream-drift/README.md\`
 " >"$want_body"
 if cmp -s "$want_body" "$(body_file_of create)"; then
   pass "record body: byte-identical to the hex-pin wording"
