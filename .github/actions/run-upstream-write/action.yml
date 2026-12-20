@@ -40,4 +40,5 @@ runs:
       shell: bash
       env:
         TOKENS: lanes-app github-token
-      run: test ! -f .base/.github/actions/log-api-budget/log-api-budget.sh || bash .base/.github/actions/log-api-budget/log-api-budget.sh
+        BUDGET_DIR: .base/.github/actions/log-api-budget
+      run: test ! -f "$BUDGET_DIR/log-api-budget.sh" || GITHUB_ACTION_PATH="$BUDGET_DIR" bash "$BUDGET_DIR/log-api-budget.sh"

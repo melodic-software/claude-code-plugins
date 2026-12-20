@@ -243,7 +243,7 @@ test("the alert's job if admits exactly the workflow_run events the file step ac
     "  case $? in 42) echo acts ;; 0) echo exits ;; *) echo error ;; esac",
     "done",
   ].join("\n");
-  const input = cases.map((c) => [c.name, c.event, c.conclusion, c.attempt, c.branch, c.repo].join("\t")).join("\n") + "\n";
+  const input = `${cases.map((c) => [c.name, c.event, c.conclusion, c.attempt, c.branch, c.repo].join("\t")).join("\n")}\n`;
   const home = mkdtempSync(path.join(tmpdir(), "demotion-alert-gh-"));
   writeFileSync(path.join(home, "gh"), "#!/bin/sh\necho 'To get started with GitHub CLI, please run:  gh auth login' >&2\nexit 4\n");
   chmodSync(path.join(home, "gh"), 0o755);
@@ -300,8 +300,8 @@ test("the alert's job if admits exactly the workflow_run events the file step ac
   assert.equal(dispatch({ "run-id": "41", "head-sha": "0".repeat(40) }, undefined, "refs/heads/feature"), false, "an off-main dispatch is stopped");
   assert.equal(dispatch({ "run-id": "41", "head-sha": "0".repeat(40) }, { result: "success", outputs: { proceed: "false", reason: "untrusted-actor" } }), false, "an untrusted dispatch is stopped by verify-trigger");
   assert.equal(dispatch({ "close-cleared": "true" }), false, "a close-cleared dispatch files nothing");
-  const vtBlock = text.slice(text.indexOf("\n  verify-trigger:\n"), text.indexOf("\n  file-demotion-issue:\n"));
-  assert.doesNotMatch(vtBlock, /workflow_run\.conclusion == 'success'/, "verify-trigger admits Post Merge Detect Silent Revert regardless of conclusion");
+  const rtBlock = text.slice(text.indexOf("\n  resolve-trigger:\n"), text.indexOf("\n  verify-trigger:\n"));
+  assert.match(rtBlock, /failure,timed_out,startup_failure,cancelled/, "resolve-trigger gates workflow_run on failure conclusions before booting a VM");
   for (const key of ["TRUST_LANES_DISABLED", "CURRENT_RUN_ID", "CURRENT_RUN_ATTEMPT", "RUN_PATH", "TRUSTED_ACTORS_PATH"]) {
     assert.match(alert, new RegExp(`(?:\\n {10}|, )${key}: "?\\$\\{\\{ `), `Read the failed run receives ${key}`);
   }
@@ -325,7 +325,8 @@ test("label-paths can label pull requests and runs no model", () => {
   assert.doesNotMatch(steps, /claude-code-action|request-lane-token|create-github-app-token|secrets\./);
 });
 
-test("close-cleared runs on every completed scheduled full run on main and on a close dispatch, with a narrow token", () => {
+test("close-cleared runs on the 4-hour schedule on main and on a close dispatch, with a narrow token", () => {
+  assert.match(text, /\n {2}schedule:\n {4}- cron: '13 \*\/4 \* \* \*'\n/);
   const closer = text.slice(text.indexOf("\n  close-cleared:\n"));
   const folded = /\n {4}if: >-\n((?: {6}.*\n)+)/.exec(closer);
   assert.ok(folded, "close-cleared has a folded if:");
@@ -336,6 +337,7 @@ test("close-cleared runs on every completed scheduled full run on main and on a 
     .join(" ")
     .replace(/^\$\{\{\s*/, "")
     .replace(/\s*\}\}$/, "")
+    .replace(/\bformat\('([^']+)',\s*([^,]+),\s*([^)]+)\)/g, "(`${$2}:${$3}`)")
     .replace(/\bneeds\.resolve-trigger\.outputs\.([a-z-]+)/g, 'ctx.rt.outputs["$1"]')
     .replace(/\bneeds\.verify-trigger\./g, "ctx.vt.")
     .replace(/\binputs\.([a-z-]+)/g, 'ctx.inputs?.["$1"]')
@@ -355,17 +357,10 @@ test("close-cleared runs on every completed scheduled full run on main and on a 
   };
   const base = { name: "PR Require Checks", event: "schedule", conclusion: "success", run_attempt: 1, head_branch: "main", head_repository: { full_name: "o/r" } };
   const ctx = (wr, event_name = "workflow_run", inputs, vt = { result: "success", outputs: { proceed: "true", reason: "ok" } }, ref = "refs/heads/main") => ({ event_name, ref, repository: "o/r", vt, wr: { ...base, ...wr }, inputs });
-  assert.equal(admits(ctx({})), true);
-  assert.equal(admits(ctx({ conclusion: "failure" })), true, "a red scheduled run still scans");
-  assert.equal(admits(ctx({ run_attempt: 2 })), true, "a re-run still scans");
-  for (const [field, value] of [
-    ["name", "Post Merge Detect Silent Revert"],
-    ["event", "workflow_dispatch"],
-    ["head_branch", "feature"],
-    ["head_repository", { full_name: "fork/r" }],
-  ]) {
-    assert.equal(admits(ctx({ [field]: value })), false, `${field}=${JSON.stringify(value)} is not admitted`);
-  }
+  assert.equal(admits(ctx({}, "schedule", undefined, { result: "skipped", outputs: {} })), true, "4-hour schedule on main runs close-cleared");
+  assert.equal(admits(ctx({}, "schedule", undefined, { result: "skipped", outputs: {} }, "refs/heads/feature")), false, "schedule off main does not run close-cleared");
+  assert.equal(admits(ctx({})), false, "green workflow_run no longer wakes close-cleared");
+  assert.equal(admits(ctx({ name: "Post Merge Detect Silent Revert" })), false, "green silent-revert push does not wake close-cleared");
   const greenDispatchVt = { result: "success", outputs: { proceed: "true", reason: "ok" } };
   assert.equal(admits(ctx({}, "workflow_dispatch", { "run-id": "41", "close-cleared": "" }, greenDispatchVt)), false, "a red-run dispatch does not run it");
   assert.equal(admits(ctx({}, "workflow_dispatch", { "close-cleared": "false" }, greenDispatchVt)), false, "only 'true' runs it");

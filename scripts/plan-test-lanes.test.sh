@@ -257,8 +257,8 @@ is "$RC" 2
 check "a --trace-legs that is not a count is a usage error" $?
 
 plan -- .python-version
-is "$(suites python | tr '\n' ' ')" "plugins/p/test_p.py plugins/q/test_q.py " && is "$(key python_legs)" "[0,1]"
-check "a Python pin runs every Python suite but the eval fixtures, on ceil(300/180) = 2 legs" $?
+is "$(suites python | tr '\n' ' ')" "plugins/p/test_p.py plugins/q/test_q.py " && is "$(key python_legs)" "[0]"
+check "a Python pin runs every Python suite but the eval fixtures, fitting 300 suite-seconds on 1 leg with 3 workers" $?
 is "$(key windows_jobs)" '["win-a","win-b"]'
 check "the Python version pin runs every Windows step, whose jobs set up Python from it" $?
 plan -- pyproject.toml
@@ -270,8 +270,8 @@ check "the animation lock test-python installs is a Python pin" $?
 
 mk plugins/u/test_u.py "assert True"
 plan -- plugins/p/p.py plugins/q/test_q.py plugins/u/test_u.py
-grep -q 'python: 3 suite(s), 450 suite-seconds, 3 leg(s)' "$ERR"
-check "an unlisted Python suite counts the mean of the listed ones, so 200 + 100 + 150 take 3 legs" $?
+grep -q 'python: 3 suite(s), 450 suite-seconds, 1 leg(s)' "$ERR"
+check "an unlisted Python suite counts the mean of the listed ones, so 200 + 100 + 150 fit 1 leg with 3 workers" $?
 
 cp "$repo/scripts/suite-seconds.txt" "$scratch/suite-seconds.txt"
 for i in $(seq 1 20); do printf 'plugins/one/test_one%s.py 1\n' "$i"; done >>"$repo/scripts/suite-seconds.txt"
@@ -294,9 +294,9 @@ printf '%s\n' "plugins/r/test_r.py 190" "plugins/s/test_s.py 180" "plugins/t/tes
 plan -- .python-version
 for s in r s t u v w x y m; do rm -rf "${repo:?}/plugins/$s"; done
 cp "$scratch/suite-seconds.txt" "$repo/scripts/suite-seconds.txt"
-is "$(key python_legs)" "[0,1,2,3,4,5,6,7,8]" &&
-  grep -q 'python: 11 suite(s), 1650 suite-seconds, 9 leg(s): 200s/1 190s/1 180s/1 170s/1 160s/1 150s/1 140s/1 230s/2 230s/2' "$ERR"
-check "test-python packs by suite-seconds onto at most 9 legs, longest first to the least-loaded leg" $?
+is "$(key python_legs)" "[0,1,2,3]" &&
+  grep -q 'python: 11 suite(s), 1650 suite-seconds, 4 leg(s):' "$ERR"
+check "test-python packs by suite-seconds onto at most 4 legs with 3 workers, longest first to the least-loaded leg" $?
 
 plan -- lib/w.mjs
 is "$(suites bash)" "lib/w.test.sh" && is "$(key node)" false

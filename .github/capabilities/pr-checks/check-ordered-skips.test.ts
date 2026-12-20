@@ -7,6 +7,7 @@ import { evaluateOrderedSkips, scopeRowForLane } from "./check-ordered-skips.ts"
 test("scopeRowForLane maps only sanctioned skippable lanes", () => {
   assert.equal(scopeRowForLane("pr-audit-workflows"), "workflows");
   assert.equal(scopeRowForLane("verify-test-scope"), "selection");
+  assert.equal(scopeRowForLane("check-hook-budget-windows"), "hook_budget_windows");
   assert.equal(scopeRowForLane("test-bash"), "bash");
   assert.equal(scopeRowForLane("test-python"), "python");
   assert.equal(scopeRowForLane("test-node"), "node");

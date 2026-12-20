@@ -38,7 +38,7 @@ out="$(PATH="$TMP/bin:$PATH" LEG=1 PLAN="$plan" RUNNER_TEMP="$TMP/rt" bash "$SCR
 rc=$?
 nonce="$(sed -n 's/^Advisory nonce: \([0-9a-f]\{16\}\)$/\1/p' <<<"$out")"
 if [[ "$rc" -eq 0 && -n "$nonce" ]] &&
-  grep -qxF -- '-m pytest -q -o tmp_path_retention_policy=none -- scripts/test_a.py' "$TMP/calls.log" &&
+  grep -qxE -- '-m pytest -q -o tmp_path_retention_policy=none --basetemp=[^ ]+/w-[0-9]+/bt -- scripts/test_a\.py' "$TMP/calls.log" &&
   grep -qxF -- '-m pytest -q -o tmp_path_retention_policy=none -n auto --dist loadscope -- plugins/planning/surface/test_round.py' "$TMP/calls.log" &&
   grep -qxF -- '-m pytest -q -o tmp_path_retention_policy=none -n auto --dist worksteal -- plugins/session-flow/scripts/tests/test_save_point.py' "$TMP/calls.log" &&
   grep -qxF -- "pytest exit 0 -- scripts/test_a.py # nonce $nonce" <<<"$out" &&

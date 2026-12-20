@@ -46,5 +46,5 @@
 #
 # Prefixes match by literal string prefix; keep the trailing slash so
 # a prefix never matches a sibling that merely shares its leading characters.
-#
-# No prefix is allowlisted today, so every diff runs the full suite.
+docs/audits/
+docs/out-of-scope/

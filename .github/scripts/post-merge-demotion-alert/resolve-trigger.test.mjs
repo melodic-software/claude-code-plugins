@@ -66,7 +66,7 @@ test("workflow_run admits red PR Require Checks schedule/dispatch and attempt >=
   });
   assert.equal(red.verify, "true");
   assert.equal(red["run-demotion"], "true");
-  assert.equal(red["run-close-cleared"], "true");
+  assert.equal(red["run-close-cleared"], "false");
   assert.equal(red["trusted-path"], ".github/workflows/pr-require-checks.yml");
 
   const greenAttempt1 = evaluateDemotionTrigger({
@@ -82,8 +82,9 @@ test("workflow_run admits red PR Require Checks schedule/dispatch and attempt >=
       run_attempt: 1,
     }),
   });
+  assert.equal(greenAttempt1.verify, "false");
   assert.equal(greenAttempt1["run-demotion"], "false");
-  assert.equal(greenAttempt1["run-close-cleared"], "true");
+  assert.equal(greenAttempt1["run-close-cleared"], "false");
 
   const greenAttempt2 = evaluateDemotionTrigger({
     eventName: "workflow_run",
@@ -131,7 +132,10 @@ test("workflow_run admits Post Merge Detect Silent Revert push and rejects forks
       name: "PR Require Checks",
       event: "schedule",
       head_branch: "main",
-      head_repository: { ...CAPTURED_RUN.head_repository, full_name: "attacker/claude-code-plugins" },
+      head_repository: {
+        ...CAPTURED_RUN.head_repository,
+        full_name: "attacker/claude-code-plugins",
+      },
       conclusion: "failure",
       run_attempt: 1,
     }),

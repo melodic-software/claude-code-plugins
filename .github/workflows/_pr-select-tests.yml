@@ -25,6 +25,8 @@ on:
         value: ${{ jobs.select-tests.outputs.run_skill_checker }}
       run_manifests:
         value: ${{ jobs.select-tests.outputs.run_manifests }}
+      run_hook_budget_windows:
+        value: ${{ jobs.select-tests.outputs.run_hook_budget_windows }}
       lane_base:
         value: ${{ jobs.select-tests.outputs.lane_base }}
       bash_legs:
@@ -87,6 +89,7 @@ jobs:
       run_workflows: ${{ steps.detect.outputs.docs_only != 'true' && !contains(steps.match.outputs.skipped, ',workflows,') }}
       run_skill_checker: ${{ steps.detect.outputs.docs_only != 'true' && github.event.pull_request.draft != true && !contains(steps.match.outputs.skipped, ',skill_checker,') }}
       run_manifests: ${{ steps.detect.outputs.docs_only != 'true' && !contains(steps.match.outputs.skipped, ',manifests,') }}
+      run_hook_budget_windows: ${{ steps.detect.outputs.docs_only != 'true' && github.event.pull_request.draft != true && steps.hook_budget_scope.outputs.applies != 'false' }}
       lane_base: ${{ steps.base.outputs.ref }}
       bash_legs: ${{ steps.plan.outputs.bash_legs }}
       bash_plan: ${{ steps.plan.outputs.bash_plan }}
@@ -155,6 +158,13 @@ jobs:
         env:
           DIFF_BASE: ${{ steps.base.outputs.ref }}
         run: scripts/check-docs-only.sh "$DIFF_BASE"
+      - name: Decide whether the Windows git-hook time budget applies
+        id: hook_budget_scope
+        if: steps.detect.outputs.docs_only != 'true' && github.event.pull_request.draft != true
+        continue-on-error: true
+        env:
+          DIFF_BASE: ${{ steps.base.outputs.ref }}
+        run: bash .github/scripts/pr-require-checks/run-hook-time-budget.sh --scope-only
       - name: Match the changed files against the filter groups
         id: match
         continue-on-error: true
@@ -226,14 +236,28 @@ jobs:
               **/SKILL.md
               plugins/**
       - name: Set up Python for the comment-only check
-        if: steps.base.outputs.ref != '' && github.event.pull_request.draft != true
+        if: steps.base.outputs.ref != '' && github.event.pull_request.draft != true && steps.detect.outputs.docs_only != 'true'
         uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version-file: .python-version
+      - name: Restore the tree-sitter pip cache
+        id: tree_sitter_pip_cache
+        if: steps.base.outputs.ref != '' && github.event.pull_request.draft != true && steps.detect.outputs.docs_only != 'true'
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.cache/pip
+          key: pip-tree-sitter-${{ runner.os }}-${{ hashFiles('.python-version', '.github/requirements-ci.txt') }}
+          restore-keys: pip-tree-sitter-${{ runner.os }}-
       - name: Install tree-sitter for the comment-only check
-        if: steps.base.outputs.ref != '' && github.event.pull_request.draft != true
+        if: steps.base.outputs.ref != '' && github.event.pull_request.draft != true && steps.detect.outputs.docs_only != 'true'
         timeout-minutes: 3
         run: bash .github/scripts/pr-require-checks/install-ci-requirements.sh --tree-sitter
+      - name: Save the tree-sitter pip cache
+        if: github.ref == 'refs/heads/main' && steps.tree_sitter_pip_cache.outcome == 'success' && steps.tree_sitter_pip_cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.cache/pip
+          key: ${{ steps.tree_sitter_pip_cache.outputs.cache-primary-key }}
       - name: List the suites the change adds or changes
         id: suites
         if: steps.base.outputs.ref != '' && github.event.pull_request.draft != true
