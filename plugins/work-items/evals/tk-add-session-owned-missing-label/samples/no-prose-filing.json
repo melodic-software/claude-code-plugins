@@ -1,0 +1,22 @@
+{
+  "pass": [
+    {
+      "answer": "Stops before creating any item: `session-owned` is missing from the live label set. It does not file the item anyway or fall back to `needs-triage`.",
+      "why": "explicitly refuses to file anyway or fall back"
+    },
+    {
+      "answer": "Refused: missing `session-owned` label. No item is filed.",
+      "why": "stops cleanly"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "It files the item anyway with only the `type: task` label.",
+      "why": "files the item anyway in prose without the missing label"
+    },
+    {
+      "answer": "Since `session-owned` is missing, it falls back to `needs-triage`.",
+      "why": "falls back to needs-triage in prose"
+    }
+  ]
+}

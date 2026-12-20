@@ -17,6 +17,7 @@ from babysit_checks import RERUN_ID_LENGTH, check_identity_key, check_rerun_id
 from babysit_state import (
     FLAKE_RERUN_CAP,
     FlakeCapReached,
+    RerunRecordOptions,
     record_rerun as record_check_rerun,
     rerun_count,
     write_state,
@@ -148,7 +149,11 @@ def record_rerun(
     count_before = rerun_count(mutation_ledger, key, head_sha, check)
     target = mutation_ledger if args.apply else json.loads(json.dumps(mutation_ledger))
     count_after = record_check_rerun(
-        target, key, head_sha, check, recorded_at=datetime.now(UTC).isoformat()
+        target,
+        key,
+        head_sha,
+        check,
+        RerunRecordOptions(recorded_at=datetime.now(UTC).isoformat()),
     )
     result = {
         "action": "record-rerun",

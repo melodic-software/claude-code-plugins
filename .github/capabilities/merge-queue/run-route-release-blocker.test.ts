@@ -116,7 +116,7 @@ test("publishes blocker issue with YAML-configured policy for non-release owned 
   assert.equal(result.action, "published-blocker");
   assert.equal(captured.length, 1);
   assert.equal(captured[0].request.dedupeKey, "owned-branch-ejection:chore/standards-sync");
-  assert.equal(captured[0].policy.bypassLabel, "main-red");
+  assert.equal(captured[0].policy.bypassLabel, "");
   assert.match(captured[0].request.body, /Lint Repo/);
   assert.throws(() => parseRoutePayload("{}"), /prNumber/);
 });

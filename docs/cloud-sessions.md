@@ -120,23 +120,12 @@ plus the cost model of
 - **Neither is for processes**: the cache keeps files, not running services
   ([Environment caching](https://code.claude.com/docs/en/cloud-environments#environment-caching)).
   Start databases or `docker compose` stacks per session (ask Claude, or start them from the hook).
-- **The setup script is the only pre-launch slot. Plugins require it, and it caches the
-  bootstrap's work**: the setup script runs after the repository is cloned and before the
-  session's Claude Code process starts, so a guarded line in the environment's setup script can
-  run this repo's bootstrap and bake its results into the cached snapshot. That drops
-  per-session hook time to the idempotent re-check (~3 s here). It is also
-  the only point where `claude plugin install` can land before the process reads its plugin
-  registry, which is what makes plugins live in a session at all (see the same-session limit
-  under [Plugins in sessions on this repo](#plugins-in-sessions-on-this-repo)):
-
-  ```bash
-  [ -f .claude/cloud-bootstrap.sh ] && CLAUDE_CODE_REMOTE=true bash .claude/cloud-bootstrap.sh || true
-  ```
-
-  The guard keeps it a no-op for repositories without the script, so the environment stays
-  generic, and this repo's ~40 s bootstrap fits comfortably inside the cache-build limit in the
-  [script requirements](https://code.claude.com/docs/en/cloud-environments#script-requirements). (How the cache interacts with sessions across *different* repos isn't documented;
-  the idempotent script makes either behavior safe.)
+- **The setup script is strictly toolchain-only and cached in the snapshot**: the setup script
+  runs before the session starts and installs static dev toolchains (`gh`, `shfmt`, `pwsh`, `.NET`,
+  `Node`, `vault-exec`, `pages-publish`) into the cached snapshot within the cache-build limit in
+  [script requirements](https://code.claude.com/docs/en/cloud-environments#script-requirements).
+  It writes no `~/.claude/settings.json`, installs no marketplace plugins, and invokes no repo
+  bootstrap script.
 
 ### One environment or several?
 
@@ -165,8 +154,9 @@ Code Best Practices" ([video](https://www.youtube.com/watch?v=vlfCjWuv4es)) reco
 work in a cloud session. Owner decision of 2026-11-12.
 
 The environment side stays generic (Default environment, **Full** network access, no variables,
-and the setup script from [cloud-fleet-setup.md](cloud-fleet-setup.md#step-1-the-shared-environment-claudeai-ui-one-time),
-which carries the guarded pre-launch bootstrap call from above). The repo side:
+and the toolchain-only setup script from
+[cloud-fleet-setup.md](cloud-fleet-setup.md#step-1-the-shared-environment-claudeai-ui-one-time)).
+The repo side:
 
 - Cloud environments run the shared toolchain-only setup script in
   `melodic-software/standards` (`components/cloud-environment/setup.sh`); this repository ships no
@@ -220,8 +210,8 @@ Agents do not add them.
 - **Perplexity.** Its connector bills tool calls to the API organization chosen at sign-in, not a
   consumer subscription ([Perplexity MCP server](https://docs.perplexity.ai/guides/mcp-server));
   the same cost rule applies to that organization's billing.
-- **No repository route.** The repository adds no `.mcp.json` and no `claude mcp add` in
-  `.claude/cloud-bootstrap.sh`.
+- **No repository route.** The repository adds no `.mcp.json` and no repo-level `claude mcp add`
+  hooks or bootstrap scripts.
 - **Untrusted input.** Stages that read untrusted input do not run on a cloud host: the lanes
   launcher refuses every cloud host for them, because the no-connector check has no deterministic
   form yet
@@ -268,19 +258,15 @@ owner's 2026-10-21 decision (no cloud sessions planned); reopen it when cloud se
 
 ### Maintenance caveats
 
-- Some bootstrap pin sources are materialized from `melodic-software/standards` (see the
+- Toolchain pin sources are materialized from `melodic-software/standards` (see the
   [sync manifest](https://github.com/melodic-software/standards/blob/main/distribution/sync-manifest.yml)).
-  Of the files the bootstrap reads, `.node-version` is in the
-  synced set (verified against the `chore: sync standards components` history on 2026-07-30), so
-  its Node pin updates arrive via sync. `.claude/settings.json` and the bootstrap script itself
-  are repo-owned.
+  `.node-version` is in the synced set, so its Node pin updates arrive via sync; cloud toolchain
+  fallback versions live in `melodic-software/standards` `components/cloud-environment/setup.sh`.
 - `.github/requirements-ci.txt` is hash-locked. The lockfile carries ABI-specific hashes for both
-  the CI interpreter (cp314 / 3.14) and the cloud VM system Python (cp311 / 3.11; #2657), so the
-  bootstrap always installs with `--require-hashes` and a digest mismatch stays fatal:
+  the CI interpreter (cp314 / 3.14) and the cloud VM system Python (cp311 / 3.11; #2657), so
+  installs always use `--require-hashes` and a digest mismatch stays fatal:
   no interpreter-mismatch skip, no unpinned fallback. Installs use `pip` rather than `uv`, whose
   PyPI fetches time out against the VM's egress proxy.
-- The bootstrap's own version pins exist only because those tools have no in-repo manifest; the
-  cloud proxy blocks the GitHub API and `releases/latest` redirects, so the script can't
-  self-resolve "latest". Each GitHub-release asset also carries a pinned SHA-256 the script
-  verifies before installing (mismatch refuses the install and warns). Bump pin and hash together
-  when the corresponding configs bump.
+- The shared `setup.sh` script pins GitHub-release binaries with SHA-256 checksums because the
+  cloud proxy blocks the GitHub API and `releases/latest` redirects. Bump pin and hash together
+  in `melodic-software/standards` when tool versions advance.

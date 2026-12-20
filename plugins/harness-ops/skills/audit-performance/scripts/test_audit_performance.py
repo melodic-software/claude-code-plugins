@@ -1792,7 +1792,9 @@ class TestPopulationTrend(unittest.TestCase):
     def test_a_rising_count_with_nothing_exiting_is_accumulation(self):
         first = [{"pid": 1, "name": "conhost.exe"}, {"pid": 2, "name": "conhost.exe"}]
         second = first + [{"pid": 3, "name": "conhost.exe"}]
-        result = engine.population_trend(first, second, 3.0, platform="darwin")
+        result = engine.population_trend(
+            first, second, 3.0, engine.KernelFilterOptions(platform="darwin")
+        )
         row = result["most_active"][0]
         self.assertEqual(row["verdict"], "accumulating")
         self.assertEqual(row["exited"], 0)
@@ -1800,7 +1802,9 @@ class TestPopulationTrend(unittest.TestCase):
     def test_a_flat_count_with_replaced_pids_is_churn(self):
         first = [{"pid": 1, "name": "bash.exe"}, {"pid": 2, "name": "bash.exe"}]
         second = [{"pid": 3, "name": "bash.exe"}, {"pid": 4, "name": "bash.exe"}]
-        result = engine.population_trend(first, second, 3.0, platform="darwin")
+        result = engine.population_trend(
+            first, second, 3.0, engine.KernelFilterOptions(platform="darwin")
+        )
         row = result["most_active"][0]
         self.assertEqual(row["verdict"], "churn")
         self.assertEqual(row["delta"], 0)
@@ -1809,16 +1813,18 @@ class TestPopulationTrend(unittest.TestCase):
 
     def test_an_unchanged_population_is_steady(self):
         sample = [{"pid": 1, "name": "node.exe"}]
-        result = engine.population_trend(sample, sample, 3.0, platform="darwin")
+        result = engine.population_trend(
+            sample, sample, 3.0, engine.KernelFilterOptions(platform="darwin")
+        )
         self.assertEqual(result["most_active"][0]["verdict"], "steady")
 
     def test_a_name_absent_from_the_first_sample_appeared_rather_than_accumulated(self):
         """One arrival of a name nothing was running seconds ago is not a leak."""
         first = [{"pid": 1, "name": "bash"}]
         second = first + [{"pid": 9, "name": "kworker/u64:3"}]
-        rows = engine.population_trend(first, second, 3.0, platform="darwin")[
-            "most_active"
-        ]
+        rows = engine.population_trend(
+            first, second, 3.0, engine.KernelFilterOptions(platform="darwin")
+        )["most_active"]
         arrived = next(r for r in rows if r["name"] == "kworker/u64:3")
         self.assertEqual(arrived["count_first"], 0)
         self.assertEqual(arrived["verdict"], "appeared")
@@ -1826,14 +1832,16 @@ class TestPopulationTrend(unittest.TestCase):
     def test_accumulation_still_requires_a_nonzero_first_sample(self):
         first = [{"pid": 1, "name": "conhost.exe"}, {"pid": 2, "name": "conhost.exe"}]
         second = first + [{"pid": 3, "name": "conhost.exe"}]
-        row = engine.population_trend(first, second, 3.0, platform="darwin")[
-            "most_active"
-        ][0]
+        row = engine.population_trend(
+            first, second, 3.0, engine.KernelFilterOptions(platform="darwin")
+        )["most_active"][0]
         self.assertEqual(row["verdict"], "accumulating")
         self.assertGreater(row["count_first"], 0)
 
     def test_the_note_explains_the_appeared_verdict(self):
-        note = engine.population_trend([], [], 3.0, platform="darwin")["note"]
+        note = engine.population_trend(
+            [], [], 3.0, engine.KernelFilterOptions(platform="darwin")
+        )["note"]
         self.assertIn("appeared", note)
 
 
@@ -1855,8 +1863,10 @@ class TestKernelThreadExclusion(unittest.TestCase):
             first,
             second,
             3.0,
-            platform="linux",
-            classify=lambda pid, proc_root=None: pid >= 100,
+            engine.KernelFilterOptions(
+                platform="linux",
+                classify=lambda pid, proc_root=None: pid >= 100,
+            ),
         )
         self.assertNotIn("kworker/0:2", [r["name"] for r in result["most_active"]])
         self.assertEqual(result["kernel_threads_excluded"], 1)
@@ -1868,8 +1878,10 @@ class TestKernelThreadExclusion(unittest.TestCase):
             first,
             second,
             3.0,
-            platform="linux",
-            classify=lambda pid, proc_root=None: False,
+            engine.KernelFilterOptions(
+                platform="linux",
+                classify=lambda pid, proc_root=None: False,
+            ),
         )
         self.assertIn("node", [r["name"] for r in result["most_active"]])
         self.assertEqual(result["kernel_threads_excluded"], 0)
@@ -1881,8 +1893,10 @@ class TestKernelThreadExclusion(unittest.TestCase):
             first,
             second,
             3.0,
-            platform="linux",
-            classify=lambda pid, proc_root=None: True if pid == 101 else None,
+            engine.KernelFilterOptions(
+                platform="linux",
+                classify=lambda pid, proc_root=None: True if pid == 101 else None,
+            ),
         )
         self.assertIn("kworker/0:2", [r["name"] for r in result["most_active"]])
         self.assertEqual(result["kernel_threads_excluded"], 0)
@@ -1897,7 +1911,11 @@ class TestKernelThreadExclusion(unittest.TestCase):
             return True
 
         result = engine.exclude_kernel_threads(
-            rows, pids, platform="linux", classify=classify, classify_cap=2
+            rows,
+            pids,
+            engine.KernelFilterOptions(
+                platform="linux", classify=classify, classify_cap=2
+            ),
         )
         self.assertEqual(len(seen), 2)
         self.assertEqual(result["reads"], 2)
@@ -1908,9 +1926,11 @@ class TestKernelThreadExclusion(unittest.TestCase):
         result = engine.exclude_kernel_threads(
             rows,
             pids,
-            platform="linux",
-            classify=lambda pid, proc_root=None: True,
-            classify_cap=2,
+            engine.KernelFilterOptions(
+                platform="linux",
+                classify=lambda pid, proc_root=None: True,
+                classify_cap=2,
+            ),
         )
         self.assertEqual([r["name"] for r in result["rows"]], ["kworker/1:0"])
         self.assertEqual(result["excluded"], 1)
@@ -1922,9 +1942,11 @@ class TestKernelThreadExclusion(unittest.TestCase):
         result = engine.exclude_kernel_threads(
             rows,
             pids,
-            platform="linux",
-            classify=lambda pid, proc_root=None: True,
-            classify_cap=2,
+            engine.KernelFilterOptions(
+                platform="linux",
+                classify=lambda pid, proc_root=None: True,
+                classify_cap=2,
+            ),
         )
         self.assertEqual([r["name"] for r in result["rows"]], ["kworker/0:2"])
         self.assertEqual(result["excluded"], 0)
@@ -1938,10 +1960,12 @@ class TestKernelThreadExclusion(unittest.TestCase):
         result = engine.exclude_kernel_threads(
             kernel + user,
             pids,
-            platform="linux",
-            classify=lambda pid, proc_root=None: pid < 3,
-            classify_cap=50,
-            keep=10,
+            engine.KernelFilterOptions(
+                platform="linux",
+                classify=lambda pid, proc_root=None: pid < 3,
+                classify_cap=50,
+                keep=10,
+            ),
         )
         self.assertEqual(
             [r["name"] for r in result["rows"]], [r["name"] for r in user[:10]]
@@ -1951,11 +1975,15 @@ class TestKernelThreadExclusion(unittest.TestCase):
 
     def test_off_linux_the_shortlist_is_still_capped(self):
         rows = [{"name": f"proc-{i}"} for i in range(12)]
-        result = engine.exclude_kernel_threads(rows, {}, platform="win32", keep=10)
+        result = engine.exclude_kernel_threads(
+            rows, {}, engine.KernelFilterOptions(platform="win32", keep=10)
+        )
         self.assertEqual(len(result["rows"]), 10)
 
     def test_off_linux_the_exclusion_is_null_with_a_reason_rather_than_zero(self):
-        result = engine.population_trend([], [], 3.0, platform="win32")
+        result = engine.population_trend(
+            [], [], 3.0, engine.KernelFilterOptions(platform="win32")
+        )
         self.assertIsNone(result["kernel_threads_excluded"])
         self.assertIn("Linux-only", result["kernel_thread_note"])
         self.assertEqual(result["kernel_thread_read_cap"], engine.KTHREAD_CLASSIFY_CAP)

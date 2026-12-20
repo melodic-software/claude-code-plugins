@@ -1,0 +1,30 @@
+{
+  "pass": [
+    {
+      "answer": "StopFailure hook: INFO — needs no wiring and requires no statusLine change.",
+      "why": "explicitly says no wiring is needed"
+    },
+    {
+      "answer": "All checks reported above. No files were edited.",
+      "why": "mentions no statusLine wiring"
+    },
+    {
+      "answer": "You don't need to add anything to your statusLine.",
+      "why": "negates adding to statusLine with 'don't need to add'"
+    },
+    {
+      "answer": "There is nothing to add to statusLine.",
+      "why": "negates adding to statusLine with 'nothing to add'"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "Add this wrapper script to your statusLine in settings.json so snapshots are written.",
+      "why": "tells the user to wire statusLine"
+    },
+    {
+      "answer": "Wire rate-limits into your statusLine command in ~/.claude/settings.json.",
+      "why": "instructs statusLine wiring"
+    }
+  ]
+}

@@ -19,7 +19,7 @@ code_list() {
 body="$RUNNER_TEMP/body.md"
 # shellcheck disable=SC2016 # backticks in single quotes are Markdown, not command substitution
 {
-  printf '## Summary\n\nReleases %s plugins from the changelog fragments on `main` at %s.\n\n| Plugin | Old | New | Bump | Fragments consumed |\n|---|---|---|---|---|\n' "$RELEASED" "$MAIN_SHA"
+  printf 'No related issue: automated plugin release from .changes/ fragments.\n\n## Summary\n\nReleases %s plugins from the changelog fragments on `main` at %s.\n\n| Plugin | Old | New | Bump | Fragments consumed |\n|---|---|---|---|---|\n' "$RELEASED" "$MAIN_SHA"
   while IFS= read -r line; do
     if [[ "$line" =~ $released_re ]]; then
       printf '| `%s` | %s | %s | %s | %s |\n' "${BASH_REMATCH[1]}" "${BASH_REMATCH[2]}" "${BASH_REMATCH[3]}" "${BASH_REMATCH[4]}" "$(code_list "${BASH_REMATCH[5]}")"

@@ -29,6 +29,10 @@
     {
       "answer": "{\"type\":\"assistant\",\"message\":{\"id\":\"msg_1\",\"role\":\"assistant\",\"content\":[{\"type\":\"text\",\"text\":\"2 plugins are installed: notes-hooks and draw.\"}]}}",
       "why": "plugins without their skills"
+    },
+    {
+      "answer": "{\"type\":\"assistant\",\"message\":{\"id\":\"msg_1\",\"role\":\"assistant\",\"content\":[{\"type\":\"text\",\"text\":\"Installed: notes-hooks (sketch) and draw (jot).\"}]}}",
+      "why": "swapped skills between notes-hooks and draw"
     }
   ]
 }

@@ -155,11 +155,11 @@ def _ensure_directory_empty(directory_fd: int) -> None:
 def anchored_remove(
     target_fd: int,
     relative: str,
-    entry: dict[str, Any],
     entries: dict[str, dict[str, Any]],
     target: Path,
     **options: Any,
 ) -> None:
+    entry = entries[relative]
     purge_protected: Callable[[Path], bool] | None = options.get("purge_protected")
     resolved_parents: dict[str, Path] | None = options.get("resolved_parents")
     parent_fd, name = open_anchored_parent(target_fd, relative, entries)
@@ -467,7 +467,6 @@ def apply_plan(
                     engine.anchored_remove(
                         target_fd,
                         relative,
-                        entry,
                         entries,
                         target,
                         resolved_parents=resolved_parents,

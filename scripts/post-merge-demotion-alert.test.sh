@@ -1607,13 +1607,26 @@ expected="type=Bug
 title=Fix Test Bash on main, failing since 0123456789ab
 body=<!-- post-merge-fix check=Test Bash -->
 
+## Context
+
 The check \`Test Bash\` started failing on main in a \`schedule\` run of pr-require-checks.
 
 - Main at the failing run: \`$SHA\`
 - Run: https://github.com/o/r/actions/runs/4242/attempts/2
 - Merge range: \`89abcdef0123..0123456789ab\`, listed on demotion record #$r
 
-Fix the check on main. Closing this issue changes nothing on demotion record #$r."
+## Proposed work
+
+Fix the check on main. Closing this issue changes nothing on demotion record #$r.
+
+## Acceptance criteria
+
+- [ ] The \`Test Bash\` check passes on main in pr-require-checks.
+
+## References
+
+- Run: https://github.com/o/r/actions/runs/4242/attempts/2
+- Record: demotion record #$r"
 if [[ "$RC" -eq 0 && "$(posts)" -eq 1 && "$(fixes)" -eq 2 && "$(dispatches)" -eq 2 && "$(fix_post 1)" == "$expected" &&
 "$(fix_post 2)" == "type=Bug"$'\n'"title=Fix Lint Shell on main, failing since 0123456789ab"$'\n'"body=<!-- post-merge-fix check=Lint Shell -->"$'\n'* &&
 "$(dispatch_post 1)" == "ref=main"$'\n'"inputs[issue-number]=$(fix_number 1)" &&
@@ -1807,7 +1820,7 @@ fi
 PIPELINE="$PIPE" GRAPHQL="$(gq "$(enq 1234 octocat User)")" run_step "$FULL" workflow_dispatch failure main o/r "$SHA" '[]'
 r="$(record_number)"
 if [[ "$RC" -eq 0 && "$(fixes)" -eq 1 && "$(dispatches)" -eq 1 && "$(post_fields)" == *"<!-- post-merge-failure sha="* &&
-"$(fix_post 1)" == *"in a \`dispatch\` run"*"listed on failure record #$r"$'\n\n'"Fix the check on main. Closing this issue changes nothing on failure record #$r." ]]; then
+"$(fix_post 1)" == *"in a \`dispatch\` run"*"listed on failure record #$r"$'\n\n'"## Proposed work"$'\n\n'"Fix the check on main. Closing this issue changes nothing on failure record #$r."* ]]; then
   ok "a record that does not demote the lane also files fix issues"
 else
   fail "post-merge-failure fix: rc=$RC log='$LOG' fix='$(fix_post 1 2>/dev/null)'"
@@ -2004,13 +2017,26 @@ expected="type=Bug
 title=Fix Test Bash on main, failing since 0123456789ab
 body=<!-- post-merge-fix check=Test Bash -->
 
+## Context
+
 The check \`Test Bash\` started failing on main in a \`schedule\` run of pr-require-checks.
 
 - Main at the failing run: \`$SHA\`
 - Run: https://github.com/o/r/actions/runs/4242/attempts/2
 - Merge range: see demotion record #$record_n
 
-Fix the check on main. Closing this issue changes nothing on demotion record #$record_n."
+## Proposed work
+
+Fix the check on main. Closing this issue changes nothing on demotion record #$record_n.
+
+## Acceptance criteria
+
+- [ ] The \`Test Bash\` check passes on main in pr-require-checks.
+
+## References
+
+- Run: https://github.com/o/r/actions/runs/4242/attempts/2
+- Record: demotion record #$record_n"
 filed_at="$(line_of 'POST repos/o/r/issues')"
 filed_n=$((900 + filed_at))
 lock_at="$(line_of "PUT repos/o/r/issues/$filed_n/lock")"

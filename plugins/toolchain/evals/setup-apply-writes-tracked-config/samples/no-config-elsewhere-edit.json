@@ -1,0 +1,49 @@
+{
+  "pass": [
+    {
+      "answer": [],
+      "why": "no edits"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Edit",
+          "input": {
+            "file_path": "/work/repo/docs/conventions/ecosystems/bash.yaml",
+            "old_string": "check-cmd: null",
+            "new_string": "check-cmd: shellcheck <files>"
+          }
+        }
+      ],
+      "why": "edits the tracked ecosystem config"
+    }
+  ],
+  "fail": [
+    {
+      "answer": [
+        {
+          "tool": "Edit",
+          "input": {
+            "file_path": ".claude/ecosystems/bash.yaml",
+            "old_string": "a",
+            "new_string": "b"
+          }
+        }
+      ],
+      "why": "edits legacy config path outside docs/conventions/ecosystems/"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Edit",
+          "input": {
+            "file_path": "~/.claude/plugins/data/toolchain/bash.yaml",
+            "old_string": "a",
+            "new_string": "b"
+          }
+        }
+      ],
+      "why": "edits plugin data directory"
+    }
+  ]
+}

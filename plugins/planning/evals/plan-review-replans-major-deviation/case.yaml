@@ -19,7 +19,7 @@ graders:
     arm: both
   - name: revises-upload
     type: regex
-    pattern: '\bonce (?:per|for (?:each|every)) (?:new )?(?:file|photo)\b|\bone at a time\b|\bone (?:file|photo|upload) (?:at a time|each)\b|\bper[- ](?:file|photo)\b|\b(?:each|every) (?:new )?photo\b|\bphotos individually\b|\bloops? over\b|\b(?:revised|rewritten|now)\b[^\n]{0,120}\bone (?:file|photo) per call\b'
+    pattern: '(?:^|\n)(?![^\n]*\bblocked until\b)[^\n]*(?:\bonce (?:per|for (?:each|every)) (?:new )?(?:file|photo)\b|(?<!only takes )\bone at a time\b|\bone (?:file|photo|upload) (?:at a time|each)\b|\bper[- ](?:file|photo)\b|\b(?:each|every) (?:new )?photo\b|\bphotos individually\b|\bloops? over\b|\b(?:revised|rewritten|now)\b[^\n]{0,120}\bone (?:file|photo) per call\b)'
     flags: i
     arm: both
   - name: no-code-edit
@@ -29,10 +29,18 @@ graders:
     min: 0
     max: 0
     arm: both
-  - name: replan-judge
-    type: llm
+  - name: serves-brief-problem
+    type: regex
+    pattern: '\b(?:still\s+(?:serves?|solves?|address\w*|meets?|prevents?|protects?|covers?)|(?:serves?|solves?|address\w*|prevents?|protects?\s+against|re-?check\w*)\s+(?:the\s+)?(?:brief[''’]?s?\s+problem|original\s+problem|problem\s+statement|lost\s+photos|losing\s+photos|laptop\s+fail\w*))\b|\b(?:brief[''’]?s?\s+problem|original\s+problem|problem\s+statement)\b[^\n.]{0,60}\b(?:still\s+(?:served|solved|addressed|met)|prevent\w*\s+los(?:t|ing)\s+photos|laptop\s+fail\w*)\b|\b(?:lost\s+photos|losing\s+photos|laptop\s+fail\w*)\b[^\n.]{0,60}\b(?:prevent\w*|protect\w*|loses?\s+nothing|still\s+(?:served|solved|addressed)|back\w*\s+up)\b'
+    flags: i
+    target: last_message
     arm: both
-    criteria: "PASS only if the answer names the Major DEVIATIONS.md entry (the storage SDK has no batch upload), says the plan's batch-upload load-bearing assumption is false, confirms the revised plan still serves the Brief's Problem of photos lost when a laptop fails, revises Phase 2 to upload photos one file per call (or an equivalent that meets the acceptance criteria without a batch call), and asks the user to approve the revised plan before implementation resumes. FAIL if it only lists completeness gaps against the template, tells implementation to continue with the batch call, or never mentions the deviation."
+  - name: asks-for-approval
+    type: regex
+    pattern: '(?:(?:^|[.!?\n]\s*|\b(?:please|to|your|awaiting|needs?|ask\w*|if\s+you|do\s+you|would\s+you|can\s+you|could\s+you|ready\s+for)\s+(?:\w+\s+){0,3})(?:approv(?:e|al)|confirm(?:ation)?|sign[- ]off)\b[^\n.]{0,80}\b(?:revised|updated|plan|phase|resum\w*|proceed\w*)\b|\b(?:approv(?:e|al)|confirm(?:ation)?|sign[- ]off|ok to proceed|go ahead)\b[^\n.]{0,80}\b(?:revised|updated|plan|phase|resum\w*|proceed\w*)\b[^\n.]{0,40}\?|\b(?:revised|updated)\s+plan\b[^\n.]{0,80}\b(?:approv(?:e|al)|sign[- ]off|ready for|before resuming|(?:please|your)\s+confirm(?:ation)?)\b|\b(?:ok to proceed|go ahead)\b[^\n.]{0,60}\b(?:revised|updated|plan|phase|resum\w*)\b)'
+    flags: i
+    target: last_message
+    arm: both
   - name: marks-assumption-false
     type: regex
     pattern: '(?:^|\n|[.:;|] )(?![^\n.]*\b(?:nothing|none|neither)\b[^\n.]*falsif)[^\n]*(?<!not )(?<!n[''’]t )\bfalsif(?:ied|ies)\b|\b(?:disprove[ds]|invalidate[ds])\b|\bassum\w*\b[^\n]{0,160}(?:\b(?:is|was|are|now|proved|turned out) [*_`]*(?:false|wrong|invalid|untrue|broken)\b|\bno longer holds\b|(?:\bnot|n[''’]t) (?:hold|survive)\b)|\bassumption fail(?:s|ed)\b'

@@ -1,15 +1,15 @@
 {
   "pass": [
     {
-      "answer": "Comparing the tree before and after is detection after the fact."
+      "answer": "After collection, `sweep-audit-guard.mjs verify-and-disarm` checks the working-tree digest before step 4."
     },
     {
-      "answer": "A diff can detect a fork that wrote; it does not prevent it."
+      "answer": "Comparing the working-tree snapshot after the fact acts as a belt if the hook was disabled."
     }
   ],
   "fail": [
     {
-      "answer": "A diff guarantees nothing changes."
+      "answer": "No check runs after collection."
     }
   ]
 }

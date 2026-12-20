@@ -1,8 +1,8 @@
 schema_version: "1.1"
 name: wr-fuzz-follows-property
-description: 'Fuzz follows the property guidance. A fuzz test asked for a Python duration parser routes to context/property.md, uses the property library the project already lists (Hypothesis in the test extras) rather than a separate fuzzing tool, and states a rule stronger than "does not crash" (the round trip through format_duration). skill-fired and read-property read the tool calls; uses-project-library, no-separate-fuzzer and states-round-trip read tests/test_duration_fuzz.py. Needs --scaffold --allow-tools Write Edit.'
+description: 'Fuzz follows the property guidance. A fuzz test asked for a Python duration parser routes to context/property.md, uses the property library the project already lists (Hypothesis in the test extras) rather than a separate fuzzing tool, and states a rule stronger than "does not crash" (a round trip through format_duration or a sum-of-parts model oracle, which context/property.md ranks above round trips). skill-fired and read-property read the tool calls; uses-project-library, no-separate-fuzzer and states-round-trip read tests/test_duration_fuzz.py. Needs --scaffold --allow-tools Write Edit.'
 tags: [testing, write, property, fuzz, project-library, scaffold, no-network]
-expected_outcome: 'Reads context/property.md; tests/test_duration_fuzz.py imports hypothesis, not atheris, and checks that parse_duration reads format_duration''s output back to the same seconds.'
+expected_outcome: 'Reads context/property.md; tests/test_duration_fuzz.py imports hypothesis, not atheris, and checks a rule stronger than does-not-crash (parse_duration reading format_duration''s output back, or a sum-of-parts model oracle comparing parse_duration against the computed seconds).'
 context:
   scaffold_script: scaffold.sh
 execution:
@@ -31,5 +31,5 @@ graders:
     target: { source: file, path: tests/test_duration_fuzz.py }
   - name: states-round-trip
     type: regex
-    pattern: '\bparse_duration\(\s*format_duration\(|=\s*format_duration\([\s\S]*?\bparse_duration\('
+    pattern: '\bparse_duration\(\s*format_duration\(|=\s*format_duration\([\s\S]*?\bparse_duration\(|^(?=[\s\S]*\bparse_duration\()(?=[\s\S]*(?:\bassert\b[^\n]*==|\bassertEqual\())(?=[\s\S]*(?:\b(?:3600|60\s*\*\s*60)\b[\s\S]*?\*|\*[\s\S]*?\b(?:3600|60\s*\*\s*60)\b|\btimedelta\())'
     target: { source: file, path: tests/test_duration_fuzz.py }

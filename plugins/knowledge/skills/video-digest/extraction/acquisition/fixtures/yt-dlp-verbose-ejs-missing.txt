@@ -1,0 +1,16 @@
+[debug] Command-line config: ['--verbose']
+[debug] Encodings: locale UTF-8, fs utf-8, pref UTF-8, out utf-8 (dumb), error utf-8 (dumb), screen utf-8 (dumb)
+[debug] yt-dlp version stable@2026.12.12 from yt-dlp/yt-dlp [0a046790f] (pip)
+[debug] Python 3.14.11 (CPython x86_64 64bit) - Linux-6.18.58.1-microsoft-standard-WSL2-x86_64-with-glibc2.43 (OpenSSL 3.5.10 1 Dec 2026, glibc 2.43)
+[debug] exe versions: ffmpeg 8.0.1 (setts), ffprobe 8.0.1
+[debug] Optional libraries: sqlite3-3.55.0
+[debug] JS runtimes: deno-2.9.9
+[debug] Proxy map: {}
+[debug] Request Handlers: urllib
+[debug] Plugin directories: none
+[debug] Loaded 1748 extractors
+
+Usage: yt-dlp [OPTIONS] URL [URL...]
+
+yt-dlp: error: You must provide at least one URL.
+Type yt-dlp --help to see a list of all options.

@@ -225,6 +225,25 @@ else
   fail "user unset with repo true: rc=$RC installs=$(installs "$data") output=[$OUT]"
 fi
 
+if jq -e '.hooks.SessionStart[0].hooks[0].async == true' "$HOOK_DIR/hooks.json" >/dev/null 2>&1; then
+  ok "hooks.json registers SessionStart install-python-deps with async: true"
+else
+  fail "hooks.json SessionStart row must set async: true"
+fi
+
+empty_path="$WORK/empty-bin"
+mkdir -p "$empty_path"
+bash_bin="$(command -v bash)"
+jq_bin="$(command -v jq)"
+ln -s "$jq_bin" "$empty_path/jq"
+async_out="$(env -i PATH="$empty_path" CLAUDE_PLUGIN_OPTION_INSTALL_PYTHON_DEPS_ENABLED=true CLAUDE_PLUGIN_DATA="$WORK/data-async-missing" "$bash_bin" "$HOOK_DIR/install-python-deps.sh" <<<'{}')"
+async_rc=$?
+if [[ "$async_rc" -eq 0 && -n "$async_out" && "$async_out" != *$'\n'* ]] && printf '%s' "$async_out" | "$jq_bin" -e 'type == "object" and (.systemMessage | type == "string")' >/dev/null 2>&1; then
+  ok "missing-Python notice emits a single-line JSON object for async SessionStart"
+else
+  fail "async missing-Python notice: rc=$async_rc output=[$async_out]"
+fi
+
 echo "---"
 echo "passed: $PASS, failed: $FAIL"
 [[ "$FAIL" -eq 0 ]]

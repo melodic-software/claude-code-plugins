@@ -48,7 +48,8 @@ import subprocess
 import sys
 import unittest
 from contextlib import redirect_stdout
-from typing import cast
+from dataclasses import dataclass
+from typing import Any, cast
 from unittest import mock
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent.parent))
@@ -56,33 +57,38 @@ sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent.parent))
 import babysit_resolve_thread as rt
 
 
+@dataclass(frozen=True)
+class _ThreadSpec:
+    bot_only: bool
+    is_outdated: bool = False
+    severity_flagged: bool = False
+    last_updated: str | None = None
+    reply_bodies: list[str] | None = None
+    finding_count: int | None = 1
+    human_deferred: bool = False
+
+
 def _thread(
     thread_id: str,
     author: str,
     author_type: str,
-    *,
-    bot_only: bool,
-    is_outdated: bool = False,
-    severity_flagged: bool = False,
-    last_updated: str | None = None,
-    reply_bodies: list[str] | None = None,
-    finding_count: int | None = 1,
-    human_deferred: bool = False,
+    **kwargs: Any,
 ) -> dict[str, object]:
+    spec = _ThreadSpec(**kwargs)
     return {
         "id": thread_id,
         "author": author,
         "authorType": author_type,
         "path": "a.py",
         "isResolved": False,
-        "isOutdated": is_outdated,
-        "botOnly": bot_only,
-        "severityFlagged": severity_flagged,
-        "findingCount": finding_count,
+        "isOutdated": spec.is_outdated,
+        "botOnly": spec.bot_only,
+        "severityFlagged": spec.severity_flagged,
+        "findingCount": spec.finding_count,
         "commentCount": 2,
-        "lastCommentUpdatedAt": last_updated,
-        "replyBodies": list(reply_bodies or []),
-        "humanDeferred": human_deferred,
+        "lastCommentUpdatedAt": spec.last_updated,
+        "replyBodies": list(spec.reply_bodies or []),
+        "humanDeferred": spec.human_deferred,
     }
 
 
@@ -1805,9 +1811,11 @@ class MultiFindingThreadsAreRefused(unittest.TestCase):
         self.assertEqual(
             rt.classify(
                 dict(projected, isResolved=False, botOnly=True, severityFlagged=False),
-                autonomous=False,
-                only_outdated=False,
-                independent=True,
+                rt.ClassifyFlags(
+                    autonomous=False,
+                    only_outdated=False,
+                    independent=True,
+                ),
             ),
             "eligible",
         )
@@ -1997,10 +2005,12 @@ class DispositionDispatchIsExplicit(unittest.TestCase):
                 _bot_thread(reply_bodies=["anything at all"]),
                 repo="owner/repo",
                 number=1,
-                disposition="withdrawn",
-                fix_commit=None,
-                tracker_item=None,
-                counter_evidence="anything",
+                evidence=rt.DispositionEvidence(
+                    disposition="withdrawn",
+                    fix_commit=None,
+                    tracker_item=None,
+                    counter_evidence="anything",
+                ),
             ),
             (False, "refused-evidence-unverifiable"),
         )

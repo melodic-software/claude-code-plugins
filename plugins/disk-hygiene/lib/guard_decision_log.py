@@ -47,7 +47,7 @@ import os
 import re
 from datetime import datetime, timezone
 from pathlib import Path
-from typing import Any, Mapping, TextIO
+from typing import Any, Mapping, NamedTuple, TextIO
 
 SCHEMA_VERSION = "1.0"
 
@@ -152,37 +152,40 @@ def _clip(value: object) -> str | None:
     return text
 
 
-def build_record(
-    *,
-    hook: str,
-    decision: str,
-    rule: str,
-    tool: str | None = None,
-    mode: str | None = None,
-    command: str | None = None,
-    reason: str | None = None,
-    extra: Mapping[str, Any] | None = None,
-) -> dict[str, Any]:
+class DecisionFields(NamedTuple):
+    """Structured inputs for one guard decision audit record."""
+
+    hook: str
+    decision: str
+    rule: str
+    tool: str | None = None
+    mode: str | None = None
+    command: str | None = None
+    reason: str | None = None
+    extra: Mapping[str, Any] | None = None
+
+
+def build_record(fields: DecisionFields) -> dict[str, Any]:
     """One decision record. Separate from the write so tests can pin the shape."""
     record: dict[str, Any] = {
         "schema_version": SCHEMA_VERSION,
         "timestamp": _timestamp(),
-        "hook": hook,
-        "decision": decision,
-        "rule": rule,
+        "hook": fields.hook,
+        "decision": fields.decision,
+        "rule": fields.rule,
     }
-    if tool is not None:
-        record["tool"] = tool
-    if mode is not None:
-        record["mode"] = mode
-    if command is not None:
-        if omit_command_text(decision, rule):
-            record["command_chars"] = len(command)
+    if fields.tool is not None:
+        record["tool"] = fields.tool
+    if fields.mode is not None:
+        record["mode"] = fields.mode
+    if fields.command is not None:
+        if omit_command_text(fields.decision, fields.rule):
+            record["command_chars"] = len(fields.command)
         else:
-            record["command"] = _clip(command)
-    if reason is not None:
-        record["reason"] = _clip(reason)
-    for key, value in (extra or {}).items():
+            record["command"] = _clip(fields.command)
+    if fields.reason is not None:
+        record["reason"] = _clip(fields.reason)
+    for key, value in (fields.extra or {}).items():
         record[key] = _clip(value) if isinstance(value, str) else value
     return record
 
@@ -236,7 +239,9 @@ def record(data_root: str | None, **fields: Any) -> bool:
         if not data_root or not enabled():
             return False
         line = json.dumps(
-            build_record(**fields), separators=(",", ":"), ensure_ascii=False
+            build_record(DecisionFields(**fields)),
+            separators=(",", ":"),
+            ensure_ascii=False,
         )
         path = log_path(data_root)
         try:

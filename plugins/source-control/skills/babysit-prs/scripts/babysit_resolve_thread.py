@@ -196,6 +196,7 @@ import json
 import os
 import re
 import subprocess
+from dataclasses import dataclass
 from datetime import UTC, datetime
 from functools import partial
 from pathlib import Path
@@ -573,19 +574,23 @@ def _is_single_finding(thread: dict[str, object]) -> bool:
     return isinstance(count, int) and count <= 1
 
 
+@dataclass(frozen=True)
+class ClassifyFlags:
+    autonomous: bool
+    only_outdated: bool
+    include_human: bool = False
+    independent: bool = False
+    pinned_thread: bool = False
+    own_pr: bool = False
+
+
 def classify(
     thread: dict[str, object],
-    *,
-    autonomous: bool,
-    only_outdated: bool,
-    include_human: bool = False,
-    independent: bool = False,
-    pinned_thread: bool = False,
-    own_pr: bool = False,
+    flags: ClassifyFlags,
 ) -> str:
     """Deterministic action label under the active guards.
 
-    `independent` is the third mode's classifier half: it drops ONLY the
+    `flags.independent` is the third mode's classifier half: it drops ONLY the
     `isOutdated` requirement, which the mode replaces with caller independence
     plus validated disposition evidence (validated in `main`, not here -- this
     function stays a pure function of the projected thread). Every other guard
@@ -593,6 +598,12 @@ def classify(
     line, because an independent resolver is still an unattended path and the
     permission grants' "never a security or P1 thread" is unconditional.
     """
+    autonomous = flags.autonomous
+    only_outdated = flags.only_outdated
+    include_human = flags.include_human
+    independent = flags.independent
+    pinned_thread = flags.pinned_thread
+    own_pr = flags.own_pr
     if thread["isResolved"]:
         return "skipped-already-resolved"
     if not thread["botOnly"] and not include_human:
@@ -799,16 +810,21 @@ def verify_linked_pr(
     return True, ""
 
 
+@dataclass(frozen=True)
+class DispositionEvidence:
+    disposition: str
+    fix_commit: str | None = None
+    tracker_item: str | None = None
+    counter_evidence: str | None = None
+    linked_pr: str | None = None
+
+
 def verify_disposition(
     thread: dict[str, object],
     *,
     repo: str,
     number: int,
-    disposition: str,
-    fix_commit: str | None,
-    tracker_item: str | None,
-    counter_evidence: str | None,
-    linked_pr: str | None = None,
+    evidence: DispositionEvidence,
 ) -> tuple[bool, str]:
     """Dispatch to the validator for the claimed disposition.
 
@@ -817,6 +833,11 @@ def verify_disposition(
     otherwise reach whichever branch happened to be last and be reported as
     validated by a check that never looked at its evidence.
     """
+    disposition = evidence.disposition
+    fix_commit = evidence.fix_commit
+    tracker_item = evidence.tracker_item
+    counter_evidence = evidence.counter_evidence
+    linked_pr = evidence.linked_pr
     if disposition == "fixed":
         return verify_fix_commit(repo, number, str(fix_commit))
     if disposition == "deferred":
@@ -1256,12 +1277,14 @@ def main() -> int:
             continue
         verdict = classify(
             thread,
-            autonomous=args.autonomous,
-            only_outdated=args.only_outdated,
-            include_human=args.include_human,
-            independent=args.independent_resolver,
-            pinned_thread=bool(args.thread_id),
-            own_pr=own_pr,
+            ClassifyFlags(
+                autonomous=args.autonomous,
+                only_outdated=args.only_outdated,
+                include_human=args.include_human,
+                independent=args.independent_resolver,
+                pinned_thread=bool(args.thread_id),
+                own_pr=own_pr,
+            ),
         )
         entry: dict[str, object] = {
             "id": thread["id"],
@@ -1291,11 +1314,13 @@ def main() -> int:
                 thread,
                 repo=repo,
                 number=number,
-                disposition=args.disposition,
-                fix_commit=args.fix_commit,
-                tracker_item=args.tracker_item,
-                counter_evidence=args.counter_evidence,
-                linked_pr=args.linked_pr,
+                evidence=DispositionEvidence(
+                    disposition=args.disposition,
+                    fix_commit=args.fix_commit,
+                    tracker_item=args.tracker_item,
+                    counter_evidence=args.counter_evidence,
+                    linked_pr=args.linked_pr,
+                ),
             )
             if verified:
                 entry["disposition"] = args.disposition

@@ -182,9 +182,7 @@ def _select(
         candidates or [_candidate()],
         keys,
         store,
-        at=NOW,
-        max_minutes=60,
-        max_skips=3,
+        window=skip.SkipWindow(at=NOW, max_minutes=60, max_skips=3),
     )
 
 
@@ -431,9 +429,7 @@ class ASkipRepeatsOnlyAnUnchangedAllowedRefusal(unittest.TestCase):
             [_candidate(), _candidate(8)],
             {},
             {"7": _stored(_key())},
-            at=NOW,
-            max_minutes=60,
-            max_skips=3,
+            window=skip.SkipWindow(at=NOW, max_minutes=60, max_skips=3),
         )
         self.assertEqual(kept, [_candidate(), _candidate(8)])
         self.assertEqual(rows, [])

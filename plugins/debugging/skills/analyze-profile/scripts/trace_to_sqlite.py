@@ -37,6 +37,7 @@ import sqlite3
 import sys
 import zlib
 from pathlib import Path
+from typing import NamedTuple
 
 FORMATS = ("chrome-trace", "cpuprofile", "heapsnapshot")
 MAX_INPUT_BYTES = 512 * 1024 * 1024
@@ -110,14 +111,21 @@ def number(value):
     )
 
 
-def insert_profile(con, profile, nodes, samples, deltas, start=None):
-    if not isinstance(nodes, list) or not isinstance(samples, list):
+class ProfileData(NamedTuple):
+    nodes: object
+    samples: object
+    deltas: object = None
+    start: object = None
+
+
+def insert_profile(con, profile, data: ProfileData):
+    if not isinstance(data.nodes, list) or not isinstance(data.samples, list):
         raise InputError("profile nodes and samples must be arrays")
     parents = {}
-    for node in nodes:
+    for node in data.nodes:
         for child in node.get("children") or []:
             parents[child] = node["id"]
-    for node in nodes:
+    for node in data.nodes:
         frame = node.get("callFrame") or {}
         insert(
             con,
@@ -130,9 +138,9 @@ def insert_profile(con, profile, nodes, samples, deltas, start=None):
             one_based(frame.get("lineNumber")),
             one_based(frame.get("columnNumber")),
         )
-    deltas = deltas if isinstance(deltas, list) else []
-    ts = number(start)
-    for seq, frame_id in enumerate(samples):
+    deltas = data.deltas if isinstance(data.deltas, list) else []
+    ts = number(data.start)
+    for seq, frame_id in enumerate(data.samples):
         delta = deltas[seq] if seq < len(deltas) else None
         step = number(delta)
         ts = ts + step if ts is not None and step is not None else None
@@ -143,10 +151,12 @@ def load_cpuprofile(con, data):
     insert_profile(
         con,
         "main",
-        data["nodes"],
-        data["samples"],
-        data.get("timeDeltas"),
-        data.get("startTime"),
+        ProfileData(
+            nodes=data["nodes"],
+            samples=data["samples"],
+            deltas=data.get("timeDeltas"),
+            start=data.get("startTime"),
+        ),
     )
 
 
@@ -187,7 +197,14 @@ def load_chrome_trace(con, data):
             chunk["deltas"] += payload.get("timeDeltas") or []
     for key, chunk in chunks.items():
         insert_profile(
-            con, key, chunk["nodes"], chunk["samples"], chunk["deltas"], starts.get(key)
+            con,
+            key,
+            ProfileData(
+                nodes=chunk["nodes"],
+                samples=chunk["samples"],
+                deltas=chunk["deltas"],
+                start=starts.get(key),
+            ),
         )
 
 

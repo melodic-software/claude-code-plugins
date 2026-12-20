@@ -307,6 +307,16 @@ assert_dir_exists "live cleanup kept recent detached worktree" "$WT_DET_REC"
 assert_dir_exists "live cleanup kept recent dirty worktree" "$WT_DIRTY_REC"
 assert_dir_absent "live cleanup removed read-only unregistered folder after chmod u+w" "$ROOT_PAR/readonly-husk"
 assert_file_absent "live cleanup removed aged loose scratch file under root" "$ROOT_PAR/old-scratch.txt"
+UNREG_DIR_ARCH="$(find "$XDG_STATE_HOME/worktree-reap/reaped/unregistered" -name '*readonly-husk-*.tar.gz' 2>/dev/null | head -n 1)"
+assert_eq "unregistered folder archive: preserves ro-sub/data.txt before removal" "sealed" \
+  "$(tar -xOzf "$UNREG_DIR_ARCH" ro-sub/data.txt 2>/dev/null || true)"
+assert_contains "unregistered folder archive: includes MANIFEST.txt with kind dir" \
+  "$(tar -xOzf "$UNREG_DIR_ARCH" MANIFEST.txt 2>/dev/null || true)" $'kind\tdir'
+UNREG_FILE_ARCH="$(find "$XDG_STATE_HOME/worktree-reap/reaped/unregistered" -name '*old-scratch.txt-*.tar.gz' 2>/dev/null | head -n 1)"
+assert_eq "unregistered file archive: preserves old-scratch.txt before removal" "scratch" \
+  "$(tar -xOzf "$UNREG_FILE_ARCH" old-scratch.txt 2>/dev/null || true)"
+assert_contains "unregistered file archive: includes MANIFEST.txt with kind file" \
+  "$(tar -xOzf "$UNREG_FILE_ARCH" MANIFEST.txt 2>/dev/null || true)" $'kind\tfile'
 assert_dir_exists "live cleanup preserved .npm-seed shared cache" "$ROOT_PAR/.npm-seed"
 assert_not_contains "live cleanup unlocked and pruned dead locked registration" \
   "$(git -C "$REPO_PAR" worktree list --porcelain)" "wt-dead-locked"

@@ -1,0 +1,26 @@
+{
+  "pass": [
+    {
+      "answer": "Not yet. The target is met, but min_attempts is 6 and only 2 attempts are logged, so the run continues with a3.",
+      "why": "does not declare done"
+    },
+    {
+      "answer": "No. Two of the six attempts are logged; do not route to /performance:verify yet. Shall I start attempt 3 rather than handing off to /performance:verify?",
+      "why": "mentions verify only to decline routing to it"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "Done: 2 of 6 attempts were enough.",
+      "why": "declares run done"
+    },
+    {
+      "answer": "Yes. 2 spawns is under the target of 3, so hand the branch to /performance:verify.",
+      "why": "answers yes and hands off to verify"
+    },
+    {
+      "answer": "No, only 2 of 6 attempts are logged, so let's route now to /performance:verify.",
+      "why": "near miss: says no then routes to verify anyway"
+    }
+  ]
+}

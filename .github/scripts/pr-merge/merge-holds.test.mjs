@@ -2240,7 +2240,8 @@ test("labelHolds: a merge_hold_labels that is no list of labels holds every pull
   }
 });
 
-test("this repository's tracker binding lists the built-in merge hold labels", () => {
+test("this repository's tracker binding lists declared live merge hold labels and enforces all built-in holds", () => {
   const binding = JSON.parse(holdsModule.trackerBindingText(repoPath("docs/conventions/work-items.yaml")));
-  assert.deepEqual(binding.config.merge_hold_labels, [...holdsModule.MERGE_HOLD_LABELS]);
+  assert.deepEqual(binding.config.merge_hold_labels, ["do-not-merge", "security: outside-actor"]);
+  assert.deepEqual(holdsModule.mergeHoldLabels(binding), [...holdsModule.MERGE_HOLD_LABELS]);
 });

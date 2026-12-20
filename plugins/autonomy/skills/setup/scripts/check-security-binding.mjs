@@ -897,7 +897,18 @@ function isNonExternalEgressHost(host) {
   return name.length > 253 || labels.length < 2 || !labels.every(validLabel);
 }
 
-function verifyProbeTranscript(ref, probeRoot, surfaceId, level, substrate, substrateClass, egressAllowList, credentialRoots, componentReachableHosts, hostInterop) {
+function verifyProbeTranscript({
+  ref,
+  probeRoot,
+  surfaceId,
+  level,
+  substrate,
+  substrateClass,
+  egressAllowList,
+  credentialRoots,
+  componentReachableHosts,
+  hostInterop,
+}) {
   if (probeRoot === null) {
     return `no --probe-evidence-root configured — probe evidence verifies only against a protected evidence root outside the agent's write reach; pass --probe-evidence-root <dir> naming the protected evidence surface the capture lives on`;
   }
@@ -1339,7 +1350,18 @@ function checkSemantics(binding, probeRoot, egressAllowList, credentialRoots) {
         continue;
       }
       const reason = isNonEmptyString(entry.probe_evidence)
-        ? verifyProbeTranscript(entry.probe_evidence, probeRoot, surfaceId, level, entry.substrate, entry.substrate_class, egressAllowList, credentialRoots, entry.component_reachable_hosts, entry.host_interop)
+        ? verifyProbeTranscript({
+            ref: entry.probe_evidence,
+            probeRoot,
+            surfaceId,
+            level,
+            substrate: entry.substrate,
+            substrateClass: entry.substrate_class,
+            egressAllowList,
+            credentialRoots,
+            componentReachableHosts: entry.component_reachable_hosts,
+            hostInterop: entry.host_interop,
+          })
         : "probe_evidence missing";
       if (reason === null) {
         provenMax = Math.max(provenMax, levelNo);

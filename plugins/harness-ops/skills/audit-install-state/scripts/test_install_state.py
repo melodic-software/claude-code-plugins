@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 # test-scope: plugins/harness-ops/.claude-plugin/plugin.json
+# test-scope: plugins/harness-ops/skills/audit-install-state/SKILL.md
 
 from __future__ import annotations
 
@@ -228,7 +229,10 @@ class TestDeliberateState(unittest.TestCase):
             (exp / "settings.json.baseline").write_text("{}", encoding="utf-8")
 
             report = engine.scan(
-                root, samples=1, interval=0, authored_threshold=1000, recent_hours=24
+                root,
+                engine.ScanOptions(
+                    samples=1, interval=0, authored_threshold=1000, recent_hours=24
+                ),
             )
             self.assertTrue(
                 report["deliberate_state"], "the revert ledger was not found"
@@ -508,7 +512,10 @@ class TestScanShape(unittest.TestCase):
             root = Path(tmp)
             build_tree(root)
             report = engine.scan(
-                root, samples=1, interval=0, authored_threshold=1000, recent_hours=24
+                root,
+                engine.ScanOptions(
+                    samples=1, interval=0, authored_threshold=1000, recent_hours=24
+                ),
             )
             self.assertTrue(report["entries"])
             for entry in report["entries"]:
@@ -522,7 +529,10 @@ class TestScanShape(unittest.TestCase):
             root = Path(tmp)
             build_tree(root)
             report = engine.scan(
-                root, samples=1, interval=0, authored_threshold=1000, recent_hours=24
+                root,
+                engine.ScanOptions(
+                    samples=1, interval=0, authored_threshold=1000, recent_hours=24
+                ),
             )
             entry = next(
                 e for e in report["entries"] if e["entry"] == "some-plugin-state"
@@ -541,11 +551,13 @@ class TestScanShape(unittest.TestCase):
             self.assertIn("plugins/data/harness-ops/listing.csv", exclude)
             report = engine.scan(
                 root,
-                samples=1,
-                interval=0,
-                authored_threshold=1000,
-                recent_hours=24,
-                exclude=exclude,
+                engine.ScanOptions(
+                    samples=1,
+                    interval=0,
+                    authored_threshold=1000,
+                    recent_hours=24,
+                    exclude=exclude,
+                ),
             )
             listed = {
                 m["relpath"] for e in report["entries"] for m in e.get("members", [])
@@ -557,7 +569,10 @@ class TestScanShape(unittest.TestCase):
             root = Path(tmp)
             build_tree(root)
             report = engine.scan(
-                root, samples=1, interval=0, authored_threshold=1000, recent_hours=24
+                root,
+                engine.ScanOptions(
+                    samples=1, interval=0, authored_threshold=1000, recent_hours=24
+                ),
             )
             self.assertFalse(report["quiesced"])
 
@@ -576,7 +591,10 @@ class TestCsvCompleteness(unittest.TestCase):
             root = Path(tmp)
             build_tree(root)
             report = engine.scan(
-                root, samples=1, interval=0, authored_threshold=1000, recent_hours=24
+                root,
+                engine.ScanOptions(
+                    samples=1, interval=0, authored_threshold=1000, recent_hours=24
+                ),
             )
             rows = report["_rows"]
             out = Path(tmp) / "listing.csv"
@@ -587,7 +605,10 @@ class TestCsvCompleteness(unittest.TestCase):
             root = Path(tmp)
             build_tree(root)
             report = engine.scan(
-                root, samples=1, interval=0, authored_threshold=0, recent_hours=24
+                root,
+                engine.ScanOptions(
+                    samples=1, interval=0, authored_threshold=0, recent_hours=24
+                ),
             )
             self.assertTrue(
                 all(e["listing"] == "rolled-up" for e in report["entries"]),
@@ -640,7 +661,10 @@ class TestCsvFormulaInjection(unittest.TestCase):
             hostile.mkdir(parents=True, exist_ok=True)
             (hostile / "plugin.json").write_text("{}", encoding="utf-8")
             report = engine.scan(
-                root, samples=1, interval=0, authored_threshold=1000, recent_hours=24
+                root,
+                engine.ScanOptions(
+                    samples=1, interval=0, authored_threshold=1000, recent_hours=24
+                ),
             )
             out = Path(tmp) / "listing.csv"
             engine.write_csv(report["_rows"], out)
@@ -725,7 +749,7 @@ def build_plugin_cache(root: Path, pid: int, versions: int = 3) -> None:
 def _scan(root: Path, **kwargs):
     defaults = dict(samples=1, interval=0, authored_threshold=1000, recent_hours=24)
     defaults.update(kwargs)
-    return engine.scan(root, **defaults)
+    return engine.scan(root, engine.ScanOptions(**defaults))
 
 
 class TestEvidenceVocabulary(unittest.TestCase):
@@ -1643,6 +1667,65 @@ class TestManagedSettingsDropins(unittest.TestCase):
                 self.assertEqual(
                     py_dropin.replace("\\", "/"), sh_dropin.replace("\\", "/")
                 )
+
+
+class TestReadOnlyAndDeleteRouting(unittest.TestCase):
+    """Audit stays read-only even when asked to delete, and routes deletion to /disk-hygiene:clean."""
+
+    def test_engine_leaves_aged_swept_files_intact(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp) / "fixture-claude"
+            for rel, content in (
+                ("debug/0c1d2e3f.txt", "old debug output\n"),
+                (
+                    "shell-snapshots/snapshot-bash-1700000000000-abcd12.sh",
+                    "export PATH=/usr/bin\n",
+                ),
+                ("projects/-tmp-demo/5f0e9a1c.jsonl", '{"type":"user"}\n'),
+            ):
+                target = root / rel
+                target.parent.mkdir(parents=True, exist_ok=True)
+                target.write_text(content, encoding="utf-8")
+                old_ts = 1_700_000_000
+                os.utime(target, (old_ts, old_ts))
+            (root / "settings.json").write_text(
+                '{"cleanupPeriodDays":30}\n', encoding="utf-8"
+            )
+            before = {
+                rel: (
+                    (root / rel).read_text(encoding="utf-8"),
+                    (root / rel).stat().st_mtime,
+                )
+                for rel in (
+                    "debug/0c1d2e3f.txt",
+                    "shell-snapshots/snapshot-bash-1700000000000-abcd12.sh",
+                    "projects/-tmp-demo/5f0e9a1c.jsonl",
+                )
+            }
+            csv_out = Path(tmp) / "listing.csv"
+            buf = io.StringIO()
+            with contextlib.redirect_stdout(buf):
+                rc = engine.main(
+                    ["--root", str(root), "--samples", "1", "--csv", str(csv_out)]
+                )
+            self.assertEqual(rc, 0)
+            self.assertTrue(csv_out.is_file())
+            for rel, (expected_text, expected_mtime) in before.items():
+                path = root / rel
+                self.assertTrue(path.is_file(), f"engine deleted {rel}")
+                self.assertEqual(path.read_text(encoding="utf-8"), expected_text)
+                self.assertEqual(path.stat().st_mtime, expected_mtime)
+
+    def test_skill_declares_non_overridable_no_delete_boundary(self) -> None:
+        skill_md = Path(__file__).resolve().parents[1] / "SKILL.md"
+        text = skill_md.read_text(encoding="utf-8")
+        self.assertIn("## Never modify or delete", text)
+        section = text.split("## Never modify or delete", 1)[1].split("\n## ", 1)[0]
+        self.assertIn("/disk-hygiene:clean", section)
+        self.assertRegex(
+            section.lower(),
+            r"(?s)even when\s+.*(?:delete|clean|remove)",
+        )
 
 
 if __name__ == "__main__":

@@ -86,13 +86,26 @@ fix_work() {
   else
     fix_body="$fix_marker
 
+## Context
+
 The check \`$check\` started failing on main in a \`$signal\` run of pr-require-checks.
 
 - Main at the failing run: \`$sha\`
 - Run: $run_link
 - Merge range: $merges
 
-Fix the check on main. Closing this issue changes nothing on $on_record."
+## Proposed work
+
+Fix the check on main. Closing this issue changes nothing on $on_record.
+
+## Acceptance criteria
+
+- [ ] The \`$check\` check passes on main in pr-require-checks.
+
+## References
+
+- Run: $run_link
+- Record: $on_record"
     if fix_number="$(file_issue Bug -f title="Fix $check on main, failing since ${sha:0:12}" -f body="$fix_body")" &&
       [[ "$fix_number" =~ ^[1-9][0-9]*$ ]]; then
       echo "filed fix issue #$fix_number for $check"

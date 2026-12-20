@@ -43,10 +43,9 @@ import subprocess
 import sys
 import time
 from collections.abc import Callable
-from dataclasses import dataclass
 from datetime import datetime, timezone
 from pathlib import Path
-from typing import Any, cast
+from typing import Any, NamedTuple, cast
 
 _LIB_DIR = Path(__file__).resolve().parents[3] / "lib"
 if str(_LIB_DIR) not in sys.path:
@@ -1242,10 +1241,9 @@ def is_kernel_thread(pid: int, proc_root: Path | None = None) -> bool | None:
         return None
 
 
-@dataclass(frozen=True)
-class _KernelFilterOptions:
+class KernelFilterOptions(NamedTuple):
     platform: str | None = None
-    classify: Callable[..., bool | None] = is_kernel_thread
+    classify: Any = is_kernel_thread
     classify_cap: int = KTHREAD_CLASSIFY_CAP
     keep: int = SHORTLIST_SIZE
 
@@ -1254,7 +1252,7 @@ def population_trend(
     sample_a: list[dict],
     sample_b: list[dict],
     gap_seconds: float,
-    **options: Any,
+    kernel_filter: KernelFilterOptions | None = None,
 ) -> dict:
     """Separate accumulation from churn using two snapshots taken seconds apart.
 
@@ -1267,7 +1265,7 @@ def population_trend(
     kernel's own threads and a kworker renames its comm across queues, so the same worker
     reads as a new name arriving every few seconds.
     """
-    opts = _KernelFilterOptions(**options)
+    opts = kernel_filter or KernelFilterOptions()
 
     def index(sample: list[dict]) -> dict[str, set[int]]:
         grouped: dict[str, set[int]] = {}
@@ -1309,14 +1307,7 @@ def population_trend(
         row["name"]: second.get(row["name"]) or first.get(row["name"], set())
         for row in rows
     }
-    kernel = exclude_kernel_threads(
-        rows,
-        live,
-        platform=opts.platform,
-        classify=opts.classify,
-        classify_cap=opts.classify_cap,
-        keep=SHORTLIST_SIZE,
-    )
+    kernel = exclude_kernel_threads(rows, live, opts._replace(keep=SHORTLIST_SIZE))
     return {
         "gap_seconds": gap_seconds,
         "most_active": kernel["rows"],
@@ -1336,9 +1327,9 @@ def population_trend(
 def exclude_kernel_threads(
     rows: list[dict],
     pids_by_name: dict[str, set[int]],
-    **options: Any,
+    options: KernelFilterOptions | None = None,
 ) -> dict:
-    opts = _KernelFilterOptions(**options)
+    opts = options or KernelFilterOptions()
     if (opts.platform or sys.platform) != "linux":
         return {
             "rows": rows[: opts.keep],

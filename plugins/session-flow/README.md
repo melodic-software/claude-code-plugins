@@ -324,7 +324,7 @@ finding goes to this session's running-retro ledger and to one row above the pro
 `urgent` or `minor` when its route is `now` or `digest`, where `5` sends it to Claude, `6` notes it,
 `7` disputes it, `8` shows why and `9` dismisses it. A finding already sent or queued shows as a
 receipt with only `6` Not relevant, `8` Details and `9` Dismiss, which clears it without marking it not relevant. At each session
-start a SessionStart hook analyzes, with a headless `claude -p`, up to two ended sessions that got
+start an async (`"async": true`, background catch-up for ended sessions) SessionStart hook analyzes, with a headless `claude -p`, up to two ended sessions that got
 no live checks, such as headless lanes. The module needs Claude Code 2.1.331 or later and was tested with `claude plugin test`
 on 2.1.331; it runs no checks in `-p` sessions.
 Mechanism, cost and config: `reference/observer.md`; prerequisites: `/session-flow:setup`.
@@ -489,8 +489,11 @@ plus any exceptions you state in plain words, after a full evidence check (throu
 pending recommendations). A recommendation that changed or cannot be confirmed comes back with
 the old value, the new value and why, instead of being carried out. During an absence it accepts
 recommendations parked in the report, never a refused action, which waits for your return. A bare
-accept never approves a refused action, a permission change or an action that could cost money;
-name such an item as an exception to approve it.
+accept approves purely restricting-only permission changes and any recommendation whose exact
+action and target the latest message named (retrying a previously refused action once in its plain
+documented shape outside an absence); it never approves secret exposure, account compromise,
+unapproved billable cost, a loosened or widened security control, or an away-refused action. Name a
+held item as an exception to approve it, except for a refused action during an absence.
 
 ```shell
 /session-flow:go-with-recommendations                       # accept the latest recommendations

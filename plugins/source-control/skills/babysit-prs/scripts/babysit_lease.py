@@ -13,6 +13,7 @@ from __future__ import annotations
 import hashlib
 import json
 import secrets
+from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Any, cast
@@ -167,18 +168,27 @@ def write_lease(path: Path, lease: dict[str, Any]) -> None:
     write_state(path, lease)
 
 
-def acquire(
-    path: Path,
-    scope: str,
-    token: str | None,
-    run_id: str | None,
-    ttl_seconds: int,
-    *,
-    repos: tuple[str, ...] = (),
-    steal_stale: bool = False,
-    stale_after_seconds: int = DEFAULT_STALE_TAKEOVER_SECONDS,
-    heartbeat_interval_seconds: int = DEFAULT_HEARTBEAT_INTERVAL_SECONDS,
-) -> dict[str, Any]:
+@dataclass(frozen=True)
+class LeaseRequest:
+    scope: str
+    token: str | None
+    run_id: str | None
+    ttl_seconds: int
+    repos: tuple[str, ...] = ()
+    steal_stale: bool = False
+    stale_after_seconds: int = DEFAULT_STALE_TAKEOVER_SECONDS
+    heartbeat_interval_seconds: int = DEFAULT_HEARTBEAT_INTERVAL_SECONDS
+
+
+def acquire(path: Path, request: LeaseRequest) -> dict[str, Any]:
+    scope = request.scope
+    token = request.token
+    run_id = request.run_id
+    ttl_seconds = request.ttl_seconds
+    repos = request.repos
+    steal_stale = request.steal_stale
+    stale_after_seconds = request.stale_after_seconds
+    heartbeat_interval_seconds = request.heartbeat_interval_seconds
     now = datetime.now(UTC)
     current = load_lease(path)
     reclaimed_stale = False
