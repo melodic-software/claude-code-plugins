@@ -607,6 +607,29 @@ const RETIREMENT_MUTABLE_KEYS = Object.freeze(["status", "note", "successor"]);
 const SEMVER =
   /^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)(?:-((?:0|[1-9]\d*|\d*[a-zA-Z-][0-9a-zA-Z-]*)(?:\.(?:0|[1-9]\d*|\d*[a-zA-Z-][0-9a-zA-Z-]*))*))?(?:\+([0-9a-zA-Z-]+(?:\.[0-9a-zA-Z-]+)*))?$/;
 
+function unquoteRetirementValue(value, key, lineNo) {
+  for (const [quote, name] of [['"', "double"], ["'", "single"]]) {
+    if (!value.startsWith(quote)) continue;
+    if (value.length < 2 || !value.endsWith(quote)) {
+      return { error: `line ${lineNo}: unterminated or malformed ${name}-quoted value for "${key}"` };
+    }
+    return { value: value.slice(1, -1) };
+  }
+  return { value };
+}
+
+function parseRetirementKeyValue(raw, lineNo) {
+  if (/^\s/.test(raw)) return { error: `line ${lineNo}: indented lines are not allowed (flat key: value records only)` };
+  if (/^-\s/.test(raw) || raw === "-") return { error: `line ${lineNo}: lists are not allowed (flat key: value records only)` };
+  const match = raw.match(/^([A-Za-z_][A-Za-z0-9_]*):(?:\s+(.*))?$/);
+  if (!match) return { error: `line ${lineNo}: not a "key: value" line` };
+  const key = match[1];
+  const trimmed = (match[2] ?? "").trim();
+  if (trimmed === "") return { error: `line ${lineNo}: empty value for "${key}"` };
+  const parsed = unquoteRetirementValue(trimmed, key, lineNo);
+  return parsed.error ? parsed : { key, value: parsed.value };
+}
+
 function parseRetirementsManifest(text) {
   const records = [];
   const errors = [];
@@ -622,49 +645,36 @@ function parseRetirementsManifest(text) {
       return;
     }
     if (/^\s*$/.test(raw) || /^\s*#/.test(raw)) return;
-    if (!current) {
-      current = { line: lineNo, fields: {} };
-    }
-    if (/^\s/.test(raw)) {
-      errors.push(`line ${lineNo}: indented lines are not allowed (flat key: value records only)`);
+    current ??= { line: lineNo, fields: {} };
+    const parsed = parseRetirementKeyValue(raw, lineNo);
+    if (parsed.error) {
+      errors.push(parsed.error);
       return;
     }
-    if (/^-\s/.test(raw) || raw === "-") {
-      errors.push(`line ${lineNo}: lists are not allowed (flat key: value records only)`);
+    if (Object.hasOwn(current.fields, parsed.key)) {
+      errors.push(`line ${lineNo}: duplicate key "${parsed.key}" in the record starting at line ${current.line}`);
       return;
     }
-    const match = raw.match(/^([A-Za-z_][A-Za-z0-9_]*):(?:\s+(.*))?$/);
-    if (!match) {
-      errors.push(`line ${lineNo}: not a "key: value" line`);
-      return;
-    }
-    const key = match[1];
-    let value = (match[2] ?? "").trim();
-    if (value === "") {
-      errors.push(`line ${lineNo}: empty value for "${key}"`);
-      return;
-    }
-    if (value.startsWith('"')) {
-      if (value.length < 2 || !value.endsWith('"')) {
-        errors.push(`line ${lineNo}: unterminated or malformed double-quoted value for "${key}"`);
-        return;
-      }
-      value = value.slice(1, -1);
-    } else if (value.startsWith("'")) {
-      if (value.length < 2 || !value.endsWith("'")) {
-        errors.push(`line ${lineNo}: unterminated or malformed single-quoted value for "${key}"`);
-        return;
-      }
-      value = value.slice(1, -1);
-    }
-    if (Object.hasOwn(current.fields, key)) {
-      errors.push(`line ${lineNo}: duplicate key "${key}" in the record starting at line ${current.line}`);
-      return;
-    }
-    current.fields[key] = value;
+    current.fields[parsed.key] = parsed.value;
   });
   flush();
   return { records, errors };
+}
+
+function scanEreBracket(pattern, open) {
+  let j = open + 1;
+  if (pattern[j] === "^") j += 1;
+  if (pattern[j] === "]") j += 1;
+  while (j < pattern.length && pattern[j] !== "]") {
+    if (pattern[j] === "[" && /[:.=]/.test(pattern[j + 1] ?? "")) {
+      const close = pattern.indexOf(`${pattern[j + 1]}]`, j + 2);
+      if (close === -1) return -1;
+      j = close + 2;
+      continue;
+    }
+    j += 1;
+  }
+  return j >= pattern.length ? -1 : j;
 }
 
 function ereProblem(pattern) {
@@ -677,27 +687,13 @@ function ereProblem(pattern) {
       continue;
     }
     if (ch === "[") {
-      let j = i + 1;
-      if (pattern[j] === "^") j += 1;
-      if (pattern[j] === "]") j += 1;
-      while (j < pattern.length && pattern[j] !== "]") {
-        if (pattern[j] === "[" && /[:.=]/.test(pattern[j + 1] ?? "")) {
-          const close = pattern.indexOf(`${pattern[j + 1]}]`, j + 2);
-          if (close === -1) return "unterminated bracket expression";
-          j = close + 2;
-          continue;
-        }
-        j += 1;
-      }
-      if (j >= pattern.length) return "unterminated bracket expression";
-      i = j;
+      const close = scanEreBracket(pattern, i);
+      if (close === -1) return "unterminated bracket expression";
+      i = close;
       continue;
     }
     if (ch === "(") depth += 1;
-    if (ch === ")") {
-      depth -= 1;
-      if (depth < 0) return "unbalanced parentheses";
-    }
+    else if (ch === ")" && --depth < 0) return "unbalanced parentheses";
   }
   return depth === 0 ? null : "unbalanced parentheses";
 }
@@ -741,6 +737,23 @@ const PROBE_KEYS = {
   execution: ["prompt"],
   graders: ["pattern", "input_match", "criteria", "match", "path"],
 };
+function processCaseYamlKeyLine(line, indent, parents, kept) {
+  const key = /^(\s*(?:-\s+)?)([A-Za-z_][\w-]*)\s*:(?:\s+(.*))?$/.exec(line);
+  if (!key) return { column: indent, probe: false };
+  const column = key[1].length;
+  while (parents.length && parents.at(-1).column >= column) parents.pop();
+  const parent = parents.length ? parents.at(-1).key : "<root>";
+  const value = (key[3] ?? "").replace(/\s#.*$/, "").trim();
+  if (value === "") {
+    parents.push({ column, key: key[2] });
+    return null;
+  }
+  const probe = parents.length <= 1 && (PROBE_KEYS[parent] ?? []).includes(key[2]);
+  const block = /^[|>]/.test(value);
+  if (probe && !block && !/^[[{&*!]/.test(value)) kept.push(value);
+  return { column, probe: probe && block };
+}
+
 function caseYamlProbeText(text) {
   const kept = [];
   const parents = [];
@@ -751,30 +764,11 @@ function caseYamlProbeText(text) {
       continue;
     }
     const indent = line.search(/\S/);
-    if (scalar) {
-      if (indent > scalar.column) {
-        if (scalar.probe) kept.push(line);
-        continue;
-      }
-      scalar = null;
-    }
-    const key = /^(\s*(?:-\s+)?)([A-Za-z_][\w-]*)\s*:(?:\s+(.*))?$/.exec(line);
-    if (!key) {
-      scalar = { column: indent, probe: false };
+    if (scalar && indent > scalar.column) {
+      if (scalar.probe) kept.push(line);
       continue;
     }
-    const column = key[1].length;
-    while (parents.length && parents.at(-1).column >= column) parents.pop();
-    const parent = parents.length ? parents.at(-1).key : "<root>";
-    const value = (key[3] ?? "").replace(/\s#.*$/, "").trim();
-    if (value === "") {
-      parents.push({ column, key: key[2] });
-      continue;
-    }
-    const probe = parents.length <= 1 && (PROBE_KEYS[parent] ?? []).includes(key[2]);
-    const block = /^[|>]/.test(value);
-    scalar = { column, probe: probe && block };
-    if (probe && !block && !/^[[{&*!]/.test(value)) kept.push(value);
+    scalar = processCaseYamlKeyLine(line, indent, parents, kept);
   }
   return kept.join("\n");
 }
@@ -799,6 +793,105 @@ function suiteCaseHaystacks(suiteRoot) {
   return [...cases.values()].map((texts) => texts.join("\n"));
 }
 
+function validateRetirementKeysAndEnums(fields, recordFail) {
+  for (const key of Object.keys(fields)) {
+    if (!RETIREMENT_KEYS.includes(key)) recordFail(`unknown key "${key}"`);
+  }
+  for (const key of RETIREMENT_REQUIRED_KEYS) {
+    if (!Object.hasOwn(fields, key)) recordFail(`missing required key "${key}"`);
+  }
+  for (const [key, allowed] of Object.entries(RETIREMENT_ENUMS)) {
+    if (Object.hasOwn(fields, key) && !allowed.includes(fields[key])) {
+      recordFail(`"${key}" must be one of ${allowed.join(", ")} (got "${fields[key]}")`);
+    }
+  }
+}
+
+function validateRetirementIdentity({ fields, plugin, idPattern, seen, ids, recordFail }) {
+  if (fields.id !== undefined) {
+    if (!idPattern.test(fields.id)) recordFail(`"id" must match ^${plugin}-r\\d{3,}$`);
+    else if (seen.has(fields.id)) recordFail(`duplicate id "${fields.id}"`);
+    else {
+      seen.add(fields.id);
+      ids.push(fields.id);
+    }
+  }
+  if (fields.retired !== undefined && !isRealDate(fields.retired)) {
+    recordFail(`"retired" must be a real YYYY-MM-DD date (got "${fields.retired}")`);
+  }
+  if (fields.plugin_version !== undefined && !SEMVER.test(fields.plugin_version)) {
+    recordFail(`"plugin_version" must be semver (got "${fields.plugin_version}")`);
+  }
+}
+
+function validatePluginDataScopePath(fields, recordFail) {
+  if (fields.kind !== undefined && fields.kind !== "file" && fields.kind !== "dir") {
+    recordFail(`"kind" must be file or dir for scope plugin-data (got "${fields.kind}")`);
+  }
+  if (badRepoRelativePath(fields.path) || !RETIREMENT_PLUGIN_DATA_ALLOWLIST.includes(fields.path)) {
+    recordFail(
+      `"path" for scope plugin-data must be in the declared allowlist (${RETIREMENT_PLUGIN_DATA_ALLOWLIST.join(", ")}) (got "${fields.path}")`,
+    );
+  }
+}
+
+function validateMachineLedgerScopePath(fields, recordFail) {
+  if (fields.kind !== undefined && fields.kind !== "dir") {
+    recordFail(`"kind" must be dir for scope machine-ledger (got "${fields.kind}")`);
+  }
+  if (!RETIREMENT_MACHINE_LEDGER_ALLOWLIST.includes(fields.path)) {
+    recordFail(
+      `"path" for scope machine-ledger must be in the declared allowlist (${RETIREMENT_MACHINE_LEDGER_ALLOWLIST.join(", ")}) (got "${fields.path}")`,
+    );
+  }
+}
+
+function validateRetirementScopePath(fields, recordFail) {
+  if (fields.path === undefined) return;
+  const scope = fields.scope ?? "repo";
+  if (scope === "repo" && badRepoRelativePath(fields.path)) {
+    recordFail(
+      `"path" must be repo-relative: no absolute paths, ".." segments, leading "~", backslashes, tabs, ".", "//", or a trailing "/." (got "${fields.path}")`,
+    );
+  } else if (scope === "plugin-data") {
+    validatePluginDataScopePath(fields, recordFail);
+  } else if (scope === "machine-ledger") {
+    validateMachineLedgerScopePath(fields, recordFail);
+  }
+}
+
+function validateRetirementHeadingAndEre(fields, recordFail) {
+  if (fields.heading !== undefined) {
+    if (fields.kind !== undefined && fields.kind !== "line") recordFail(`"heading" is only allowed when kind is line`);
+    if (!/^#{1,6}[ \t]+\S/.test(fields.heading)) {
+      recordFail(`"heading" must be an ATX heading (1-6 hashes, whitespace, title) (got "${fields.heading}")`);
+    }
+  }
+  for (const key of ["match", "content_match"]) {
+    if (fields[key] === undefined) continue;
+    const problem = ereProblem(fields[key]);
+    if (problem) recordFail(`"${key}" is not a usable ERE: ${problem}`);
+  }
+}
+
+function validateRetirementMatchFields(fields, recordFail) {
+  const kind = fields.kind;
+  const takesMatch = kind === "line" || kind === "block";
+  if (takesMatch && fields.match === undefined) recordFail(`"match" is required when kind is ${kind}`);
+  if (kind !== undefined && !takesMatch && fields.match !== undefined) recordFail(`"match" is only allowed when kind is line or block`);
+  if (kind !== undefined && kind !== "file" && fields.content_match !== undefined) recordFail(`"content_match" is only allowed when kind is file`);
+  validateRetirementHeadingAndEre(fields, recordFail);
+}
+
+function validateRetirementAction(fields, recordFail) {
+  const { kind, action } = fields;
+  const takesMatch = kind === "line" || kind === "block";
+  if (action === "remove-line" && kind !== undefined && kind !== "line") recordFail(`action remove-line requires kind line`);
+  if (action === "delete" && takesMatch) recordFail(`action delete requires kind file or dir`);
+  if (kind === "block" && action !== undefined && action !== "migrate") recordFail(`kind block takes only action migrate`);
+  if (action === "migrate" && fields.successor === undefined) recordFail(`action migrate requires "successor"`);
+}
+
 function validateRetirementRecords(manifestPath, plugin, records) {
   const ids = [];
   const seen = new Set();
@@ -807,102 +900,11 @@ function validateRetirementRecords(manifestPath, plugin, records) {
     const { fields } = record;
     const label = `record ${fields.id ? `"${fields.id}"` : `#${index + 1} (line ${record.line})`}`;
     const recordFail = (message) => fail(manifestPath, `${label}: ${message}`);
-
-    for (const key of Object.keys(fields)) {
-      if (!RETIREMENT_KEYS.includes(key)) recordFail(`unknown key "${key}"`);
-    }
-    for (const key of RETIREMENT_REQUIRED_KEYS) {
-      if (!Object.hasOwn(fields, key)) recordFail(`missing required key "${key}"`);
-    }
-    for (const [key, allowed] of Object.entries(RETIREMENT_ENUMS)) {
-      if (Object.hasOwn(fields, key) && !allowed.includes(fields[key])) {
-        recordFail(`"${key}" must be one of ${allowed.join(", ")} (got "${fields[key]}")`);
-      }
-    }
-    if (fields.id !== undefined) {
-      if (!idPattern.test(fields.id)) {
-        recordFail(`"id" must match ^${plugin}-r\\d{3,}$`);
-      } else if (seen.has(fields.id)) {
-        recordFail(`duplicate id "${fields.id}"`);
-      } else {
-        seen.add(fields.id);
-        ids.push(fields.id);
-      }
-    }
-    if (fields.retired !== undefined && !isRealDate(fields.retired)) {
-      recordFail(`"retired" must be a real YYYY-MM-DD date (got "${fields.retired}")`);
-    }
-    if (fields.plugin_version !== undefined && !SEMVER.test(fields.plugin_version)) {
-      recordFail(`"plugin_version" must be semver (got "${fields.plugin_version}")`);
-    }
-    const scope = fields.scope ?? "repo";
-    const kind = fields.kind;
-    if (fields.path !== undefined) {
-      if (scope === "repo" && badRepoRelativePath(fields.path)) {
-        recordFail(
-          `"path" must be repo-relative: no absolute paths, ".." segments, leading "~", backslashes, tabs, ".", "//", or a trailing "/." (got "${fields.path}")`,
-        );
-      } else if (scope === "plugin-data") {
-        if (kind !== undefined && kind !== "file" && kind !== "dir") {
-          recordFail(`"kind" must be file or dir for scope plugin-data (got "${kind}")`);
-        }
-        if (
-          badRepoRelativePath(fields.path) ||
-          !RETIREMENT_PLUGIN_DATA_ALLOWLIST.includes(fields.path)
-        ) {
-          recordFail(
-            `"path" for scope plugin-data must be in the declared allowlist (${RETIREMENT_PLUGIN_DATA_ALLOWLIST.join(", ")}) (got "${fields.path}")`,
-          );
-        }
-      } else if (scope === "machine-ledger") {
-        if (kind !== undefined && kind !== "dir") {
-          recordFail(`"kind" must be dir for scope machine-ledger (got "${kind}")`);
-        }
-        if (!RETIREMENT_MACHINE_LEDGER_ALLOWLIST.includes(fields.path)) {
-          recordFail(
-            `"path" for scope machine-ledger must be in the declared allowlist (${RETIREMENT_MACHINE_LEDGER_ALLOWLIST.join(", ")}) (got "${fields.path}")`,
-          );
-        }
-      }
-    }
-    const takesMatch = kind === "line" || kind === "block";
-    if (takesMatch && fields.match === undefined) {
-      recordFail(`"match" is required when kind is ${kind}`);
-    }
-    if (kind !== undefined && !takesMatch && fields.match !== undefined) {
-      recordFail(`"match" is only allowed when kind is line or block`);
-    }
-    if (kind !== undefined && kind !== "file" && fields.content_match !== undefined) {
-      recordFail(`"content_match" is only allowed when kind is file`);
-    }
-    if (fields.heading !== undefined) {
-      if (kind !== undefined && kind !== "line") {
-        recordFail(`"heading" is only allowed when kind is line`);
-      }
-      if (!/^#{1,6}[ \t]+\S/.test(fields.heading)) {
-        recordFail(
-          `"heading" must be an ATX heading (1-6 hashes, whitespace, title) (got "${fields.heading}")`,
-        );
-      }
-    }
-    const action = fields.action;
-    if (action === "remove-line" && kind !== undefined && kind !== "line") {
-      recordFail(`action remove-line requires kind line`);
-    }
-    if (action === "delete" && takesMatch) {
-      recordFail(`action delete requires kind file or dir`);
-    }
-    if (kind === "block" && action !== undefined && action !== "migrate") {
-      recordFail(`kind block takes only action migrate`);
-    }
-    if (action === "migrate" && fields.successor === undefined) {
-      recordFail(`action migrate requires "successor"`);
-    }
-    for (const key of ["match", "content_match"]) {
-      if (fields[key] === undefined) continue;
-      const problem = ereProblem(fields[key]);
-      if (problem) recordFail(`"${key}" is not a usable ERE: ${problem}`);
-    }
+    validateRetirementKeysAndEnums(fields, recordFail);
+    validateRetirementIdentity({ fields, plugin, idPattern, seen, ids, recordFail });
+    validateRetirementScopePath(fields, recordFail);
+    validateRetirementMatchFields(fields, recordFail);
+    validateRetirementAction(fields, recordFail);
   });
   return ids;
 }
@@ -1240,13 +1242,7 @@ const ARGUMENT_HINT_BUDGET = 100;
 
 const PLACEHOLDER_SLOTS = new Set(["action", "actions", "mode", "modes", "option", "options"]);
 
-function argumentHintProblems(value) {
-  const problems = [];
-  if (/^[|>]/.test(value)) problems.push("block scalar");
-  if (value.includes(String.fromCodePoint(0x2014))) problems.push("em dash");
-  if (value.includes("Default:")) problems.push("Default: prose");
-  if (/\s\||\|\s/.test(value)) problems.push("spaced pipe");
-  if (/…(?![\]>])/.test(value)) problems.push("… not closing a shortened set");
+function splitArgumentHintTopLevel(value) {
   let depth = 0;
   let outside = "";
   let topLevel = "";
@@ -1260,6 +1256,26 @@ function argumentHintProblems(value) {
       topLevel += c;
     }
   }
+  return { outside, topLevel };
+}
+
+function hasArgumentHintProse(value, outside, topLevel) {
+  const bare = outside.replace(/\.\.\.|…/g, "");
+  const tokens = topLevel.replace(/\.\.\.|…/g, " ").split(/\s+/).filter(Boolean);
+  const wordAfterSlotOrWord = tokens.some(
+    (token, i) => i > 0 && token !== "\u0000" && !token.startsWith("-") && !tokens[i - 1].startsWith("-"),
+  );
+  return /[()]|:\s/.test(value) || /[.,;]/.test(bare) || /(?:^|\s)(?:or|and)(?:\s|$)/i.test(bare) || wordAfterSlotOrWord;
+}
+
+function argumentHintProblems(value) {
+  const problems = [];
+  if (/^[|>]/.test(value)) problems.push("block scalar");
+  if (value.includes(String.fromCodePoint(0x2014))) problems.push("em dash");
+  if (value.includes("Default:")) problems.push("Default: prose");
+  if (/\s\||\|\s/.test(value)) problems.push("spaced pipe");
+  if (/…(?![\]>])/.test(value)) problems.push("… not closing a shortened set");
+  const { outside, topLevel } = splitArgumentHintTopLevel(value);
   if (outside.includes("|")) problems.push("alternatives outside [] or <>");
   const slotWords = value
     .split(/[\s|[\]]+/)
@@ -1268,17 +1284,7 @@ function argumentHintProblems(value) {
   if (slotWords.some((word) => PLACEHOLDER_SLOTS.has(word))) {
     problems.push("placeholder slot instead of the written-out set");
   }
-  const bare = outside.replace(/\.\.\.|…/g, "");
-  const tokens = topLevel.replace(/\.\.\.|…/g, " ").split(/\s+/).filter(Boolean);
-  const wordAfterSlotOrWord = tokens.some(
-    (token, i) => i > 0 && token !== "\u0000" && !token.startsWith("-") && !tokens[i - 1].startsWith("-"),
-  );
-  if (
-    /[()]|:\s/.test(value) ||
-    /[.,;]/.test(bare) ||
-    /(?:^|\s)(?:or|and)(?:\s|$)/i.test(bare) ||
-    wordAfterSlotOrWord
-  ) {
+  if (hasArgumentHintProse(value, outside, topLevel)) {
     problems.push("prose outside the grammar");
   }
   return problems;
@@ -1490,24 +1496,36 @@ const SKILL_DESCRIPTION_MAX = 1024;
 const MAX_SKILL_DESCRIPTION_CHARS = 300;
 const SKILL_DESCRIPTION_BASELINE = "scripts/skill-description-baseline.txt";
 
+function scanJsonStringEnd(text, start) {
+  let i = start + 1;
+  while (i < text.length && text[i] !== '"') {
+    i += text[i] === "\\" ? 2 : 1;
+  }
+  return i;
+}
+
+function recordTopLevelKey(text, start, end, line, lines) {
+  const colon = /\s*:/y;
+  colon.lastIndex = end + 1;
+  if (!colon.test(text)) return;
+  const key = JSON.parse(text.slice(start, end + 1));
+  if (!lines.has(key)) lines.set(key, line);
+}
+
+const DEPTH_DELTA = { "{": 1, "[": 1, "}": -1, "]": -1 };
+
 function topLevelKeyLines(text) {
   const lines = new Map();
-  const colon = /\s*:/y;
   let depth = 0;
   let line = 1;
   for (let i = 0; i < text.length; i++) {
     const c = text[i];
     if (c === "\n") line++;
-    else if (c === "{" || c === "[") depth++;
-    else if (c === "}" || c === "]") depth--;
+    else if (c in DEPTH_DELTA) depth += DEPTH_DELTA[c];
     else if (c === '"') {
-      const start = i;
-      for (i++; i < text.length && text[i] !== '"'; i++) if (text[i] === "\\") i++;
-      colon.lastIndex = i + 1;
-      if (depth === 1 && colon.test(text)) {
-        const key = JSON.parse(text.slice(start, i + 1));
-        if (!lines.has(key)) lines.set(key, line);
-      }
+      const end = scanJsonStringEnd(text, i);
+      if (depth === 1) recordTopLevelKey(text, i, end, line, lines);
+      i = end;
     }
   }
   return lines;

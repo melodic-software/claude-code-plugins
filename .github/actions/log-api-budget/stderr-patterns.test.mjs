@@ -26,20 +26,22 @@ function* sources(dir) {
 const GREP = /\bgrep((?:[ \t]+-[A-Za-z]+)+)(?:[ \t]+--)?[ \t]+(?:'([^']*)'|"((?:[^"\\]|\\.)*)"|(\S+))/g;
 const EXPANSION = /\$(?:\{[^}]*\}|\([^)]*\)|\w+)|`[^`]*`/g;
 
+function quietGrepSite([raw, options, single, double, bare]) {
+  const letters = options.replace(/[\s-]/g, "");
+  if (!/^[qiE]+$/.test(letters) || !letters.includes("q") || !letters.includes("E")) return null;
+  const ignoreCase = letters.includes("i");
+  if (single !== undefined) return RELEVANT.test(single) ? { raw, ignoreCase, pattern: single } : null;
+  const quoted = double ?? bare;
+  const literal = quoted.replace(EXPANSION, "");
+  if (literal === quoted) {
+    const pattern = double === undefined ? quoted : quoted.replace(/\\([$`"\\])/g, "$1");
+    return RELEVANT.test(pattern) ? { raw, ignoreCase, pattern } : null;
+  }
+  return RELEVANT.test(literal) || !/[A-Za-z]/.test(literal) ? { raw, ignoreCase, pattern: null } : null;
+}
+
 function quietGreps(text) {
-  return [...text.matchAll(GREP)].flatMap(([raw, options, single, double, bare]) => {
-    const letters = options.replace(/[\s-]/g, "");
-    if (!/^[qiE]+$/.test(letters) || !letters.includes("q") || !letters.includes("E")) return [];
-    const ignoreCase = letters.includes("i");
-    if (single !== undefined) return RELEVANT.test(single) ? [{ raw, ignoreCase, pattern: single }] : [];
-    const quoted = double ?? bare;
-    const literal = quoted.replace(EXPANSION, "");
-    if (literal === quoted) {
-      const pattern = double === undefined ? quoted : quoted.replace(/\\([$`"\\])/g, "$1");
-      return RELEVANT.test(pattern) ? [{ raw, ignoreCase, pattern }] : [];
-    }
-    return RELEVANT.test(literal) || !/[A-Za-z]/.test(literal) ? [{ raw, ignoreCase, pattern: null }] : [];
-  });
+  return [...text.matchAll(GREP)].map(quietGrepSite).filter(Boolean);
 }
 
 const SITES = [...sources(GITHUB_DIR)].flatMap((path) => quietGreps(readFileSync(path, "utf8")).map((site) => ({ file: relative(GITHUB_DIR, path), ...site })));

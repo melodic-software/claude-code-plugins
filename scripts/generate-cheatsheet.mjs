@@ -55,6 +55,16 @@ for (const plugin of listDirs(join(root, "plugins"))) {
   }
 }
 
+function parseMetadataLine(line, values, raw) {
+  if (line.trim() === "") return true;
+  if (!/^\s/.test(line)) return false;
+  const m = line.match(/^\s+([A-Za-z0-9-]+):\s*(.*)$/);
+  if (!m) return true;
+  raw[m[1]] = m[2].trim();
+  values[m[1]] = m[2].replace(/\s+#.*$/, "").trim();
+  return true;
+}
+
 function readCheatsheetMeta(path) {
   const lines = readFileSync(path, "utf8").split(/\r?\n/);
   if (lines[0]?.trim() !== "---") return {};
@@ -71,17 +81,7 @@ function readCheatsheetMeta(path) {
       inMetadata = true;
       continue;
     }
-    if (inMetadata) {
-      if (line.trim() === "") continue;
-      if (!/^\s/.test(line)) {
-        inMetadata = false;
-        continue;
-      }
-      const m = line.match(/^\s+([A-Za-z0-9-]+):\s*(.*)$/);
-      if (!m) continue;
-      raw[m[1]] = m[2].trim();
-      values[m[1]] = m[2].replace(/\s+#.*$/, "").trim();
-    }
+    if (inMetadata) inMetadata = parseMetadataLine(line, values, raw);
   }
   return {
     values,
@@ -98,17 +98,17 @@ function unquote(value) {
   return value;
 }
 
-function actionWords(hint) {
-  const open = hint.search(/[[<]/);
-  if (open === -1) return [];
+function splitTopLevelAlternatives(slice) {
+  const bracketOpen = new Set(["[", "<"]);
+  const bracketClose = new Set(["]", ">"]);
   const alternatives = [];
   let depth = 0;
   let current = "";
-  for (const ch of hint.slice(open)) {
-    if (ch === "[" || ch === "<") {
+  for (const ch of slice) {
+    if (bracketOpen.has(ch)) {
       depth++;
       if (depth === 1) continue;
-    } else if (ch === "]" || ch === ">") {
+    } else if (bracketClose.has(ch)) {
       depth--;
       if (depth === 0) break;
     } else if (ch === "|" && depth === 1) {
@@ -119,15 +119,24 @@ function actionWords(hint) {
     current += ch;
   }
   alternatives.push(current);
+  return alternatives;
+}
+
+function stripNestedBrackets(alt) {
+  let text = alt;
+  for (let prev; prev !== text; ) {
+    prev = text;
+    text = text.replace(/[[<][^[\]<>]*[\]>]/g, "");
+  }
+  return text.replace(/…|\.\.\./g, "").trim().split(/\s+/);
+}
+
+function actionWords(hint) {
+  const open = hint.search(/[[<]/);
+  if (open === -1) return [];
+  const alternatives = splitTopLevelAlternatives(hint.slice(open));
   if (alternatives.length < 2) return [];
-  const bare = alternatives.map((alt) => {
-    let text = alt;
-    for (let prev; prev !== text; ) {
-      prev = text;
-      text = text.replace(/[[<][^[\]<>]*[\]>]/g, "");
-    }
-    return text.replace(/…|\.\.\./g, "").trim().split(/\s+/);
-  });
+  const bare = alternatives.map(stripNestedBrackets);
   const [lead, leadValue] = bare[0];
   const flagLed = lead.startsWith("-") && leadValue !== undefined && !leadValue.startsWith("-");
   if (flagLed || bare.some(([first]) => first.includes("="))) return [];

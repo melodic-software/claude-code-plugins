@@ -120,6 +120,20 @@ test("with --runs 1, a gated run with no record is passed over and the next run 
   assert.match(report.tasks.find((t) => t.key === "upstream-apply-changelog.yml").cell, /median of 1 read: 12 turns/);
 });
 
+function paginatedBody(route, page, gated) {
+  if (route === "actions/workflows") {
+    return page === 1 ? { workflows: [{ path: ".github/workflows/upstream-apply-changelog.yml" }] } : { workflows: [] };
+  }
+  if (route === "actions/workflows/upstream-apply-changelog.yml/runs") {
+    const workflowRuns = page === 1 ? gated : page === 2 ? [laneRun(101, 30)] : [];
+    return { total_count: 101, workflow_runs: workflowRuns };
+  }
+  if (route.startsWith("check-suites/")) {
+    return page === 1 ? (ROUTES[route] ?? { check_runs: [] }) : { check_runs: [] };
+  }
+  return page === 1 ? ROUTES[route] : [];
+}
+
 test("when the newest 100 runs hold no record, a larger --runs lists the next page and reads its runs; wall time stays on the newest 100", () => {
   const gated = Array.from({ length: 100 }, (_, i) => laneRun(200 + i, 1));
   const calls = [];
@@ -128,12 +142,7 @@ test("when the newest 100 runs hold no record, a larger --runs lists the next pa
       calls.push(url);
       const route = url.replace(`repos/${REPO}/`, "").replace(/\?.*$/, "");
       const page = Number(/[?&]page=(\d+)/.exec(url)[1]);
-      const body =
-        route === "actions/workflows" ? (page === 1 ? { workflows: [{ path: ".github/workflows/upstream-apply-changelog.yml" }] } : { workflows: [] })
-        : route === "actions/workflows/upstream-apply-changelog.yml/runs" ? { total_count: 101, workflow_runs: page === 1 ? gated : page === 2 ? [laneRun(101, 30)] : [] }
-        : route.startsWith("check-suites/") ? (page === 1 ? ROUTES[route] ?? { check_runs: [] } : { check_runs: [] })
-        : page === 1 ? ROUTES[route] : [];
-      return Buffer.from(JSON.stringify(body));
+      return Buffer.from(JSON.stringify(paginatedBody(route, page, gated)));
     },
   };
   const report = JSON.parse(run(["work", "--repo", REPO, "--until", "2026-11-28", "--runs", "21"], { deps }).out);

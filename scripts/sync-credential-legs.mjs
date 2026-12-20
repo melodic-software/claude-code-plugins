@@ -45,6 +45,27 @@ function parse(job) {
 
 const count = (text, from) => (typeof from === "string" ? text.split(from).length - 1 : [...text.matchAll(from)].length);
 
+function renderStepLines(kept, comments) {
+  const lines = [];
+  for (const step of kept) {
+    const comment = comments?.[step.name] ?? comments?.[`#${step.id}`];
+    const own = step.lead.filter((line) => STEP_COMMENT.test(line));
+    const written = comment === true ? own : comment === undefined ? [] : comment.split("\n").map((line) => `      # ${line}`.trimEnd());
+    lines.push(...step.lead.filter((line) => line === ""), ...written, ...step.body);
+  }
+  return lines;
+}
+
+function applyLegReplacements(text, leg) {
+  let result = text;
+  for (const [from, to, times] of leg.replace ?? []) {
+    const found = count(result, from);
+    if (found !== times) throw new Error(`sync-credential-legs: ${leg.job} expects ${times} of ${from}, found ${found}`);
+    result = typeof from === "string" ? result.replaceAll(from, to) : result.replace(from, to);
+  }
+  return result;
+}
+
 export function render(keyJob, leg) {
   const { header, steps } = parse(keyJob);
   const is = (s, name) => s.name === name || (s.id !== undefined && name === `#${s.id}`);
@@ -63,20 +84,7 @@ export function render(keyJob, leg) {
     if (at === -1) throw new Error(`sync-credential-legs: ${leg.job} moves ${name} after a dropped step`);
     kept.splice(at + 1, 0, step);
   }
-  const lines = [...header];
-  for (const step of kept) {
-    const comment = leg.comments?.[step.name] ?? leg.comments?.[`#${step.id}`];
-    const own = step.lead.filter((line) => STEP_COMMENT.test(line));
-    const written = comment === true ? own : comment === undefined ? [] : comment.split("\n").map((line) => `      # ${line}`.trimEnd());
-    lines.push(...step.lead.filter((line) => line === ""), ...written, ...step.body);
-  }
-  let text = lines.join("\n");
-  for (const [from, to, times] of leg.replace ?? []) {
-    const found = count(text, from);
-    if (found !== times) throw new Error(`sync-credential-legs: ${leg.job} expects ${times} of ${from}, found ${found}`);
-    text = typeof from === "string" ? text.replaceAll(from, to) : text.replace(from, to);
-  }
-  return text;
+  return applyLegReplacements([...header, ...renderStepLines(kept, leg.comments)].join("\n"), leg);
 }
 
 export function checkFunding(funding, workflow, job, text) {
