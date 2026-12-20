@@ -15,6 +15,7 @@ from types import ModuleType
 from typing import Any
 
 from babysit_merge_policy_models import IssueStatusConfig
+from babysit_util import CommandOptions
 from diff_risk import FloorRows
 
 
@@ -177,9 +178,7 @@ def _read_concern_values(
         try:
             proc = run(
                 [bash, "-c", _p()._PARSE_AS_READER, awk, str(document)],
-                allowed_executables=(bash,),
-                check=False,
-                binary=True,
+                CommandOptions(allowed_executables=(bash,), check=False, binary=True),
             )
         except (RuntimeError, ValueError, OSError) as exc:
             raise _p().PolicyReadError(f"the shared YAML reader failed: {exc}") from exc
@@ -356,8 +355,7 @@ def yaml_records(text: str) -> dict[str, str]:
             proc = _p().run_command(
                 [bash, "-c", 'LC_ALL=C exec awk -f "$0" "$1"']
                 + [str(_p().PARSER.with_name("yaml-subset.awk")), str(document)],
-                allowed_executables=(bash,),
-                check=False,
+                CommandOptions(allowed_executables=(bash,), check=False),
             )
         except (RuntimeError, ValueError, OSError) as exc:
             raise _p().PolicyReadError(f"the shared YAML parser failed: {exc}") from exc

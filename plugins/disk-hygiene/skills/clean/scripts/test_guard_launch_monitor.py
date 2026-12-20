@@ -20,7 +20,9 @@ import tempfile
 import time
 import unittest
 from contextlib import redirect_stdout, redirect_stderr
+from dataclasses import dataclass
 from pathlib import Path
+from typing import Any
 from unittest import mock
 
 SCRIPT_DIR = Path(__file__).resolve().parent
@@ -47,36 +49,39 @@ _GUARD_COMMAND = (
 _OTHER_HOOK_COMMAND = "python3 /some/other/plugin/scripts/other_hook.py --mode check"
 
 
-def _record(
-    *,
-    hook_event="PreToolUse",
-    command=_GUARD_COMMAND,
-    stderr="",
-    stdout="",
-    exit_code=1,
-    duration_ms=11,
-    record_session_id="unrelated-record-session",
-    attachment_type="hook_non_blocking_error",
-    record_type="attachment",
-) -> str:
+@dataclass(frozen=True)
+class _RecordSpec:
+    hook_event: str = "PreToolUse"
+    command: str = _GUARD_COMMAND
+    stderr: str = ""
+    stdout: str = ""
+    exit_code: int = 1
+    duration_ms: int = 11
+    record_session_id: str = "unrelated-record-session"
+    attachment_type: str = "hook_non_blocking_error"
+    record_type: str = "attachment"
+
+
+def _record(**overrides: Any) -> str:
+    spec = _RecordSpec(**overrides)
     payload = {
         "parentUuid": "54fcf5e2-dc5f-4e29-accf-7a8489af9906",
         "isSidechain": False,
         "attachment": {
-            "type": attachment_type,
-            "hookName": f"{hook_event}:Bash",
+            "type": spec.attachment_type,
+            "hookName": f"{spec.hook_event}:Bash",
             "toolUseID": "toolu_01Xj2c8BgDPM7tC75ZyvJMJ4",
-            "hookEvent": hook_event,
-            "stderr": stderr,
-            "stdout": stdout,
-            "exitCode": exit_code,
-            "command": command,
-            "durationMs": duration_ms,
+            "hookEvent": spec.hook_event,
+            "stderr": spec.stderr,
+            "stdout": spec.stdout,
+            "exitCode": spec.exit_code,
+            "command": spec.command,
+            "durationMs": spec.duration_ms,
         },
-        "type": record_type,
+        "type": spec.record_type,
         "uuid": "c8e67437-ea97-444a-821a-e6e062e36f32",
         "timestamp": "2026-07-23T15:41:16.178Z",
-        "session_id": record_session_id,
+        "session_id": spec.record_session_id,
         "userType": "external",
         "entrypoint": "cli",
         "cwd": "C:\\Projects\\<org>\\claude-code-plugins",

@@ -176,7 +176,13 @@ def _check_lost_lane_comments(
         )
     except (RuntimeError, ValueError, json.JSONDecodeError) as exc:
         return f"could not read the comments: {type(exc).__name__}: {exc}"
-    if bm.review_evidence.lane_posted(lane, head, started_at, None, comments, ()):
+    if bm.review_evidence.lane_posted(
+        lane,
+        head,
+        bm.review_evidence.PostedWindow(started_at, None),
+        comments,
+        (),
+    ):
         return LEFT_TO_A_PERSON + "its lane posted on this head after the run started"
     return None
 

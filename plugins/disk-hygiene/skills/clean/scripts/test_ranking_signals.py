@@ -6,7 +6,9 @@ import itertools
 import os
 import tempfile
 import unittest
+from dataclasses import dataclass
 from pathlib import Path
+from typing import Any
 from unittest import mock
 
 import hygiene
@@ -19,23 +21,25 @@ T = 1_700_000_000 * SEC
 _INODES = itertools.count(1)
 
 
-def _entry(
-    path: str,
-    *,
-    kind: str = "file",
-    mtime_ns: int = T,
-    stat_size: int = 10,
-    inode: int | None = None,
-    hints: list[dict[str, str]] | None = None,
-) -> dict:
+@dataclass(frozen=True)
+class _EntrySpec:
+    kind: str = "file"
+    mtime_ns: int = T
+    stat_size: int = 10
+    inode: int | None = None
+    hints: list[dict[str, str]] | None = None
+
+
+def _entry(path: str, **overrides: Any) -> dict:
+    spec = _EntrySpec(**overrides)
     return {
         "path": path,
-        "kind": kind,
-        "mtime_ns": mtime_ns,
-        "stat_size": stat_size,
+        "kind": spec.kind,
+        "mtime_ns": spec.mtime_ns,
+        "stat_size": spec.stat_size,
         "device": 1,
-        "inode": inode if inode is not None else next(_INODES),
-        "hints": hints or [],
+        "inode": spec.inode if spec.inode is not None else next(_INODES),
+        "hints": spec.hints or [],
     }
 
 
