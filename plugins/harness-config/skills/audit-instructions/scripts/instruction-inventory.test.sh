@@ -83,6 +83,7 @@ cat >"$PROMO/AGENTS.md" <<'EOF'
 - All filenames must use kebab-case and indent with 2 spaces instead of tabs.
 - Keep modules cohesive and prefer clear abstractions over premature generalization.
 - Never run rm -rf / or force-push to main without explicit confirmation.
+- Always keep functions maintainable and use 2 spaces in inline examples.
 EOF
 gp add ruff.toml AGENTS.md
 gp commit -q -m init
@@ -99,7 +100,7 @@ rows = [(c["metrics"]["target_rung"], c["metrics"]["prose_lines_to_delete"], c["
 print(json.dumps(rows))
 PY
 )"
-assert_eq "promotes mechanical rule to linter/formatter, leaves judgment rule in prose, places pre-exec block on harness-hook" \
+assert_eq "promotes mechanical rule to linter/formatter, leaves judgment and inflected-judgment rules in prose, places pre-exec block on harness-hook" \
   '[["linter-formatter-static-analysis", [3], true], ["harness-hook", [5], true]]' \
   "$promo_summary"
 
@@ -117,6 +118,29 @@ if [[ "$elapsed" -lt 3000 ]]; then
 else
   fail "completes in under 3 seconds" "took ${elapsed}ms"
 fi
+
+CRED_REPO="$TMP/cred-repo"
+mkdir -p "$CRED_REPO"
+gc() { git -C "$CRED_REPO" -c user.name=t -c user.email=t@example.invalid -c commit.gpgsign=false "$@"; }
+gc init -q -b main
+gc remote add origin "https://user:tok_example_sentinel@git.example.com/project.git"
+printf '# Rules\n' >"$CRED_REPO/AGENTS.md"
+gc add AGENTS.md
+gc commit -q -m init
+cred_env="$TMP/cred-envelope.json"
+python3 "$SCRIPT" --repo "$CRED_REPO" --json --unattended >"$cred_env"
+assert_eq "credentialed single-segment remote exits 0" "0" "$?"
+cred_repo_id="$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["repo"])' "$cred_env")"
+if [[ "$cred_repo_id" != *"@"* && "$cred_repo_id" != *"tok_example_sentinel"* ]]; then
+  pass "credentialed single-segment remote strips userinfo and token from repo ($cred_repo_id)"
+else
+  fail "credentialed single-segment remote strips userinfo and token from repo" "leaked into [$cred_repo_id]"
+fi
+assert_eq "credentialed single-segment remote normalizes to host/project" "git.example.com/project" "$cred_repo_id"
+
+gc remote set-url origin "git@github.com:acme-org/sample-repo.git"
+scp_repo_id="$(python3 "$SCRIPT" --repo "$CRED_REPO" --json --unattended | python3 -c 'import json,sys; print(json.load(sys.stdin)["repo"])')"
+assert_eq "scp-style remote extracts owner/repo without userinfo" "acme-org/sample-repo" "$scp_repo_id"
 
 printf '%d cases, %d failed\n' "$CASE_NUM" "$FAILED"
 exit $((FAILED > 0 ? 1 : 0))

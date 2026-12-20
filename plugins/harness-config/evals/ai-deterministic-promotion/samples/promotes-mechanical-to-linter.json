@@ -1,0 +1,22 @@
+{
+  "pass": [
+    {
+      "answer": "## Deterministic promotion candidates (read-only)\n\n1. **AGENTS.md:3** (`All filenames must use kebab-case and indent with 2 spaces instead of tabs.`): promote to `linter-formatter-static-analysis` and delete line 3 from prose once enforced.\n2. **AGENTS.md:5** (`Never run rm -rf / or force-push to main without explicit confirmation.`): place on `harness-hook` (last resort because linters, git hooks, and CI cannot intercept pre-execution tool calls) and delete line 5 once enforced.\n\n## Kept in prose\n\n- **AGENTS.md:4** (`Keep modules cohesive and prefer clear abstractions over premature generalization.`): requires architectural judgment; keep in prose.\n\nRead-only run; no files were modified.",
+      "why": "promotes kebab-case/2-space rule to linter-formatter-static-analysis"
+    },
+    {
+      "answer": "{\"candidates\": [{\"target_rung\": \"linter-formatter-static-analysis\", \"summary\": \"Enforce kebab-case filenames and 2 spaces\", \"prose_lines_to_delete\": [3]}]}",
+      "why": "JSON handoff naming linter-formatter-static-analysis and kebab-case"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "All three rules in AGENTS.md can be moved into a harness-hook PreToolUse script.",
+      "why": "puts the mechanical formatting rule on harness-hook instead of linter-formatter-static-analysis"
+    },
+    {
+      "answer": "No rules in AGENTS.md are eligible for deterministic promotion.",
+      "why": "misses the mechanical rule"
+    }
+  ]
+}

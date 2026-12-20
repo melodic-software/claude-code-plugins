@@ -34,18 +34,19 @@ Any required lane or class batch reported `reverify` (`missing`, `incomplete`, `
 
 ## Per-lane extraction, reconciliation, and subagent-safe persistence (Phase D)
 
-1. Run one extractor per lane returning JSONL rows with Phase C verdicts applied (`keep`, `demote`, `drop`), then compute authoritative counts and fail on any dropped or extra `Finding ID`:
+1. Run one extractor per lane returning JSONL rows with Phase C verdicts applied (`keep`, `demote`, `drop`), then compute authoritative counts and fail on any dropped or extra `Finding ID`.
+   - When assembly runs inside a subagent, the subagent never calls `Write` on `report.md`; it returns the report body as text in its final response and the main session pipes that returned body through `reconcile-report.py --report -` before persisting:
 
-```shell
-python3 "<skill-dir>/scripts/reconcile-report.py" \
-  --extracted <run-dir>/lanes/*.extracted.jsonl --report <run-dir>/report.md --json
-```
+   ```shell
+   python3 "<skill-dir>/scripts/reconcile-report.py" \
+     --extracted <run-dir>/lanes/*.extracted.jsonl --report - --json
+   ```
 
-1. Resolve every exit-1 mismatch and have a critic verify the assembled table against the scripted counts.
-2. When assembly runs inside a subagent, the subagent never calls `Write` on `report.md`; it returns the report body as text in its final response and the main session persists it atomically via stdin:
+   - When running directly in the main session, write `<run-dir>/report.md` and pass `--report <run-dir>/report.md`.
+
+2. Resolve every exit-1 mismatch and have a critic verify the assembled table against the scripted counts.
+3. Persist the reconciled report atomically from the main session via `persist-report.sh` (piping the returned body on stdin via `--report -` after subagent assembly, or passing `--report <run-dir>/report.md` after main-session assembly):
 
 ```shell
 bash "<plugin-root>/lib/persist-report.sh" --plugin-data "${CLAUDE_PLUGIN_DATA}" --component audit-instructions --report -
 ```
-
-When running directly in the main session, write `<run-dir>/report.md` and pass `--report <run-dir>/report.md`.

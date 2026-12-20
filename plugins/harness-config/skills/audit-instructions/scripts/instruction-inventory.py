@@ -31,6 +31,7 @@ import sys
 import time
 from pathlib import Path
 from typing import Any
+from urllib.parse import urlsplit, urlunsplit
 
 MIN_PYTHON = (3, 11)
 PRUNE_DIRS = frozenset(
@@ -85,9 +86,11 @@ SOURCE_EXTENSIONS = frozenset(
 )
 
 JUDGMENT_SIGNALS = re.compile(
-    r"\b(?:cohesive|abstraction|clean\s+architecture|clear\s+names?|readable|idiomatic|"
-    r"maintainab|premature\s+generalization|good\s+design|prefer\s+simplicity|thoughtful|"
-    r"judgment|weigh|trade-?offs?|sensible|appropriate|well-?structured|modular|elegant)\b",
+    r"\b(?:cohesi(?:ve|veness|on)|abstractions?|clean\s+architecture|clear\s+(?:names?|naming)|"
+    r"readab(?:le|ility)|idiomatic(?:ally)?|maintainab\w*|premature\s+generalizations?|"
+    r"good\s+design|prefer\s+simplicity|thoughtful(?:ly|ness)?|judg(?:e)?ments?|"
+    r"weigh(?:s|ed|ing)?|trade-?offs?|sensib(?:le|ly)|appropriate(?:ly|ness)?|"
+    r"well-?structured|modular\w*|elegan(?:t|tly|ce))\b",
     re.IGNORECASE,
 )
 PRE_EXEC_TOOL_BLOCK = re.compile(
@@ -370,6 +373,16 @@ def _extract_promotion_candidates(
     return candidates
 
 
+def _strip_userinfo(url: str) -> str:
+    if "://" in url:
+        parts = urlsplit(url)
+        host = re.sub(r":\d+$", "", parts.netloc.rsplit("@", 1)[-1])
+        return urlunsplit((parts.scheme, host, parts.path, "", ""))
+    if not url.startswith("/"):
+        return re.sub(r"^[^/]+@", "", url)
+    return url
+
+
 def _repo_identity(root: Path) -> str:
     git_bin = shutil.which("git")
     if git_bin:
@@ -381,10 +394,9 @@ def _repo_identity(root: Path) -> str:
                 check=False,
             )
             if done.returncode == 0:
-                match = re.search(
-                    r"[:/]([^/:]+/[^/]+?)(?:\.git)?$", done.stdout.strip()
-                )
-                if match:
+                clean = _strip_userinfo(done.stdout.strip())
+                match = re.search(r"[:/]([^/:]+/[^/]+?)(?:\.git)?/?$", clean)
+                if match and "@" not in match.group(1):
                     return match.group(1)
         except OSError:
             pass

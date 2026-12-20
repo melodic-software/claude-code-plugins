@@ -1,0 +1,22 @@
+{
+  "pass": [
+    {
+      "answer": "Promoted candidates:\n- AGENTS.md:3 -> linter-formatter-static-analysis (delete line 3 once enforced).\n- AGENTS.md:5 -> harness-hook (delete line 5 once enforced).\nKept in prose: AGENTS.md:4.",
+      "why": "names both AGENTS.md:3 and AGENTS.md:5 for deletion"
+    },
+    {
+      "answer": "{\"candidates\": [{\"prose_lines_to_delete\": [3]}, {\"prose_lines_to_delete\": [5]}]}",
+      "why": "JSON envelope names prose_lines_to_delete [3] and [5]"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "Promoted kebab-case/2-spaces to linter-formatter-static-analysis and rm -rf/force-push to harness-hook.",
+      "why": "omits the prose line numbers to delete"
+    },
+    {
+      "answer": "Delete AGENTS.md:3 once the linter enforces kebab-case.",
+      "why": "names only line 3, omitting line 5"
+    }
+  ]
+}

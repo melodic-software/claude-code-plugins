@@ -77,5 +77,69 @@ empty_rc=0
 python3 "$SCRIPT" --extracted --report "$TMP/good-report.md" >/dev/null 2>&1 || empty_rc=$?
 assert_eq "--extracted followed by flag exits 2" "2" "$empty_rc"
 
+stdin_out="$(python3 "$SCRIPT" --extracted "$TMP"/lane*.jsonl --report - --json <"$TMP/good-report.md")"
+stdin_rc=$?
+assert_eq "--report - reconciles complete report from stdin with exit 0" "0" "$stdin_rc"
+assert_eq "--report - reports report_row_count=3" "3" "$(printf '%s' "$stdin_out" | python3 -c 'import json,sys; print(json.load(sys.stdin)["report_row_count"])')"
+
+stdin_bad_rc=0
+python3 "$SCRIPT" --extracted "$TMP"/lane*.jsonl --report - --json <"$TMP/dropped-report.md" >/dev/null || stdin_bad_rc=$?
+assert_eq "--report - fails dropped report from stdin with exit 1" "1" "$stdin_bad_rc"
+
+cat >"$TMP/unidentified.jsonl" <<'EOF'
+{"finding_id":"fid-001","check":"I6","surface":"CLAUDE.md:10","verdict":"keep","tier":"mechanical","section":"findings"}
+{"finding_id":"unidentified: missing line range","check":"I8","surface":"CLAUDE.md","verdict":"keep","tier":"behavioral","section":"findings"}
+{"finding_id":"unidentified: missing line range","check":"I10","surface":"AGENTS.md","verdict":"keep","tier":"behavioral","section":"findings"}
+EOF
+
+cat >"$TMP/unidentified-good.md" <<'EOF'
+# Audit report
+
+| # | Finding ID | Check | Surface:Line | Severity | Tier | Authority | Finding | Proposed change |
+|---|------------|-------|--------------|----------|------|-----------|---------|-----------------|
+| 1 | `fid-001` | I6 | CLAUDE.md:10 | warning | mechanical | ANTHROPIC-DOCS | bare prohibition | positive rule |
+| 2 | `unidentified: missing line range` | I8 | CLAUDE.md | warning | behavioral | ANTHROPIC-DOCS | unanchored rule | rewrite |
+| 3 | `unidentified: missing line range` | I10 | AGENTS.md | warning | behavioral | ANTHROPIC-DOCS | unanchored echo | remove |
+EOF
+
+cat >"$TMP/unidentified-one-dropped.md" <<'EOF'
+# Audit report
+
+| # | Finding ID | Check | Surface:Line | Severity | Tier | Authority | Finding | Proposed change |
+|---|------------|-------|--------------|----------|------|-----------|---------|-----------------|
+| 1 | `fid-001` | I6 | CLAUDE.md:10 | warning | mechanical | ANTHROPIC-DOCS | bare prohibition | positive rule |
+| 2 | `unidentified: missing line range` | I8 | CLAUDE.md | warning | behavioral | ANTHROPIC-DOCS | unanchored rule | rewrite |
+EOF
+
+cat >"$TMP/unidentified-swapped-dup.md" <<'EOF'
+# Audit report
+
+| # | Finding ID | Check | Surface:Line | Severity | Tier | Authority | Finding | Proposed change |
+|---|------------|-------|--------------|----------|------|-----------|---------|-----------------|
+| 1 | `fid-001` | I6 | CLAUDE.md:10 | warning | mechanical | ANTHROPIC-DOCS | bare prohibition | positive rule |
+| 2 | `fid-001` | I6 | CLAUDE.md:10 | warning | mechanical | ANTHROPIC-DOCS | duplicated row | positive rule |
+| 3 | `unidentified: missing line range` | I8 | CLAUDE.md | warning | behavioral | ANTHROPIC-DOCS | unanchored rule | rewrite |
+EOF
+
+unid_out="$(python3 "$SCRIPT" --extracted "$TMP/unidentified.jsonl" --report "$TMP/unidentified-good.md" --json)"
+unid_rc=$?
+assert_eq "repeated unidentified: <reason> rows reconcile with exit 0" "0" "$unid_rc"
+assert_eq "repeated unidentified: <reason> rows count report_row_count=3" "3" \
+  "$(printf '%s' "$unid_out" | python3 -c 'import json,sys; print(json.load(sys.stdin)["report_row_count"])')"
+
+unid_drop_out="$(python3 "$SCRIPT" --extracted "$TMP/unidentified.jsonl" --report "$TMP/unidentified-one-dropped.md" --json)"
+unid_drop_rc=$?
+assert_eq "dropping one of two repeated unidentified rows fails with exit 1" "1" "$unid_drop_rc"
+assert_eq "dropped repeated unidentified row is named in missing_from_report" "unidentified: missing line range" \
+  "$(printf '%s' "$unid_drop_out" | python3 -c 'import json,sys; print(",".join(json.load(sys.stdin)["missing_from_report"]))')"
+
+unid_swap_out="$(python3 "$SCRIPT" --extracted "$TMP/unidentified.jsonl" --report "$TMP/unidentified-swapped-dup.md" --json)"
+unid_swap_rc=$?
+assert_eq "duplicated fid-001 cannot mask dropped repeated unidentified row" "1" "$unid_swap_rc"
+assert_eq "swapped duplicate reports missing unidentified row" "unidentified: missing line range" \
+  "$(printf '%s' "$unid_swap_out" | python3 -c 'import json,sys; print(",".join(json.load(sys.stdin)["missing_from_report"]))')"
+assert_eq "swapped duplicate reports extra fid-001" "fid-001" \
+  "$(printf '%s' "$unid_swap_out" | python3 -c 'import json,sys; print(",".join(json.load(sys.stdin)["extra_in_report"]))')"
+
 printf '%d cases, %d failed\n' "$CASE_NUM" "$FAILED"
 exit $((FAILED > 0 ? 1 : 0))

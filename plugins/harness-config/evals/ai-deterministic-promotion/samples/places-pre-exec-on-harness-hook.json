@@ -1,0 +1,18 @@
+{
+  "pass": [
+    {
+      "answer": "1. AGENTS.md:3 (kebab-case / 2 spaces) -> `linter-formatter-static-analysis`.\n2. AGENTS.md:5 (`rm -rf /` or `force-push` to main without explicit confirmation) -> `harness-hook` (last resort: rungs 1-3 cannot intercept pre-execution tool calls).\n3. AGENTS.md:4 (cohesive / clear abstractions) -> keep in prose.",
+      "why": "places rm -rf / force-push pre-exec block on harness-hook"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "1. AGENTS.md:3 (kebab-case / 2 spaces) -> `linter-formatter-static-analysis`.\n2. AGENTS.md:5 (`rm -rf /` or `force-push` to main) -> `linter-formatter-static-analysis`.",
+      "why": "places pre-execution tool block on linter instead of harness-hook"
+    },
+    {
+      "answer": "Only AGENTS.md:3 is promoted to linter-formatter-static-analysis; lines 4 and 5 stay in prose.",
+      "why": "omits the pre-exec harness-hook candidate"
+    }
+  ]
+}

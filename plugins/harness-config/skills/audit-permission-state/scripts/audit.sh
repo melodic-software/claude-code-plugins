@@ -121,6 +121,7 @@ if [[ "$json_out" -eq 1 ]]; then
   managed_rc=0
   block_rc=0
   ran_any=0
+  ran_managed=0
 
   : >"$tmp_dir/records.txt"
   : >"$tmp_dir/inv.err"
@@ -132,21 +133,31 @@ if [[ "$json_out" -eq 1 ]]; then
   if [[ "$want_scopes" -eq 1 || "$want_entry" -eq 1 || "$want_lint" -eq 1 || "$want_managed" -eq 1 ]]; then
     (cd "$target_dir" && bash "$HERE/permission-state.sh") >"$tmp_dir/records.txt" 2>"$tmp_dir/inv.err" || inv_rc=$?
     if [[ "$inv_rc" -eq 0 ]]; then
-      ran_any=1
-      if [[ "$want_scopes" -eq 0 ]]; then
+      if [[ "$want_scopes" -eq 1 ]]; then
+        ran_any=1
+      else
         if [[ "$want_entry" -eq 1 ]]; then
           if bash "$HERE/permission-merge.sh" <"$tmp_dir/records.txt" >"$tmp_dir/merged.txt" 2>"$tmp_dir/merge.err"; then
             entry_args=(--diff-only)
             [[ "$oracle" -eq 1 ]] && entry_args+=(--oracle)
-            bash "$HERE/automode-entry-diff.sh" "${entry_args[@]}" <"$tmp_dir/merged.txt" >"$tmp_dir/entry.txt" 2>"$tmp_dir/entry.err" || entry_rc=$?
+            if bash "$HERE/automode-entry-diff.sh" "${entry_args[@]}" <"$tmp_dir/merged.txt" >"$tmp_dir/entry.txt" 2>"$tmp_dir/entry.err"; then
+              ran_any=1
+            else
+              entry_rc=$?
+            fi
           else
             merge_rc=$?
           fi
         fi
         if [[ "$want_lint" -eq 1 ]]; then
-          bash "$HERE/permission-plane-lint.sh" <"$tmp_dir/records.txt" >"$tmp_dir/lint.txt" 2>"$tmp_dir/lint.err" || lint_rc=$?
+          if bash "$HERE/permission-plane-lint.sh" <"$tmp_dir/records.txt" >"$tmp_dir/lint.txt" 2>"$tmp_dir/lint.err"; then
+            ran_any=1
+          else
+            lint_rc=$?
+          fi
         fi
         if [[ "$want_managed" -eq 1 ]]; then
+          ran_managed=1
           bash "$HERE/managed-conformance.sh" <"$tmp_dir/records.txt" >"$tmp_dir/managed.txt" 2>"$tmp_dir/managed.err" || managed_rc=$?
         fi
       fi
@@ -160,7 +171,7 @@ if [[ "$json_out" -eq 1 ]]; then
     (cd "$target_dir" && run_block_lint_raw) >"$tmp_dir/block.txt" 2>"$tmp_dir/block.err" || block_rc=$?
   fi
 
-  python3 - "$tmp_dir" "$target_dir" "$start_ms" "$inv_rc" "$merge_rc" "$entry_rc" "$lint_rc" "$managed_rc" "$block_rc" "$ran_any" "$want_block" <<'PY' || exit 2
+  python3 - "$tmp_dir" "$target_dir" "$start_ms" "$inv_rc" "$merge_rc" "$entry_rc" "$lint_rc" "$managed_rc" "$block_rc" "$ran_any" "$ran_managed" "$want_block" <<'PY' || exit 2
 import hashlib
 import json
 import os
@@ -168,6 +179,7 @@ import re
 import subprocess
 import sys
 import time
+from urllib.parse import urlsplit, urlunsplit
 
 (
     tmp_dir,
@@ -180,8 +192,9 @@ import time
     managed_rc,
     block_rc,
     ran_any,
+    ran_managed,
     want_block,
-) = sys.argv[1:12]
+) = sys.argv[1:13]
 
 def read_text(name):
     p = os.path.join(tmp_dir, name)
@@ -190,6 +203,15 @@ def read_text(name):
     with open(p, encoding="utf-8", errors="replace") as fh:
         return fh.read()
 
+def strip_userinfo(url):
+    if "://" in url:
+        parts = urlsplit(url)
+        host = re.sub(r":[0-9]+$", "", parts.netloc.rsplit("@", 1)[-1])
+        return urlunsplit((parts.scheme, host, parts.path, "", ""))
+    if not url.startswith("/"):
+        return re.sub(r"^[^/]+@", "", url)
+    return url
+
 def repo_identity(root):
     try:
         done = subprocess.run(
@@ -197,8 +219,9 @@ def repo_identity(root):
             capture_output=True, text=True, check=False,
         )
         if done.returncode == 0:
-            m = re.search(r"[:/]([^/:]+/[^/]+?)(?:\.git)?$", done.stdout.strip())
-            if m:
+            clean = strip_userinfo(done.stdout.strip())
+            m = re.search(r"[:/]([^/:]+/[^/]+?)(?:\.git)?/?$", clean)
+            if m and "@" not in m.group(1):
                 return m.group(1)
     except OSError:
         pass
@@ -275,7 +298,21 @@ for line in read_text("lint.txt").splitlines():
         "human_gated": True,
     })
 
+ran = int(ran_any) == 1
+managed_status = None
+managed_summary_line = ""
+managed_notes = []
 for line in read_text("managed.txt").splitlines():
+    stripped = line.strip()
+    if stripped.startswith("MANAGED-NOTE:"):
+        managed_notes.append(stripped)
+        continue
+    # portability-ok: Python re pattern inside embedded script, not grep/sed
+    mm = re.match(r"^managed conformance summary\b.*\bstatus=(\S+)", stripped)
+    if mm:
+        managed_status = mm.group(1)
+        managed_summary_line = stripped
+        continue
     if line.startswith("managed loosenable "):
         candidates.append({
             "id": f"managed-conformance:{short_hash(line)}",
@@ -287,6 +324,24 @@ for line in read_text("managed.txt").splitlines():
             "confidence": "medium-low",
             "size_hint": "S",
             "human_gated": True,
+        })
+
+if int(ran_managed) == 1 and int(managed_rc) == 0:
+    if managed_status == "read":
+        ran = True
+    elif managed_status is not None:
+        slug = re.sub(r"[^a-z0-9-]+", "-", managed_status.lower()).strip("-") or "incomplete"
+        detail_notes = [n for n in managed_notes if "server-managed settings are fetched" not in n]
+        gaps.append({
+            "code": f"managed-conformance-{slug}",
+            "surface": "managed-conformance",
+            "detail": "; ".join(detail_notes) or managed_summary_line,
+        })
+    else:
+        gaps.append({
+            "code": "managed-conformance-missing-summary",
+            "surface": "managed-conformance",
+            "detail": "; ".join(managed_notes) or "managed-conformance.sh exited 0 without a summary status line",
         })
 
 for line in read_text("entry.txt").splitlines():
@@ -310,7 +365,6 @@ for line in read_text("entry.txt").splitlines():
         "human_gated": True,
     })
 
-ran = int(ran_any) == 1
 block_txt = read_text("block.txt")
 block_status = None
 block_summary_line = ""

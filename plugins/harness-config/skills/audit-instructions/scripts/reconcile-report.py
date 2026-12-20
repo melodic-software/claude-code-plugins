@@ -2,13 +2,14 @@
 """Compute deterministic report counts over per-lane extracted rows and verify no row was dropped in Phase D.
 
 Usage:
-  reconcile-report.py --extracted <rows.jsonl>... [--report <report.md>] [--json]
+  reconcile-report.py --extracted <rows.jsonl>... [--report <report.md|->] [--json]
 
 Each extracted JSONL line represents one candidate finding after Phase C verdicts:
   {"finding_id": "...", "check": "I6", "surface": "CLAUDE.md:10", "verdict": "keep|demote|drop", "tier": "mechanical|behavioral", "section": "findings|conflicts|out-of-catalog|i33"}
 
-When --report <report.md> is given, verifies that every kept/demoted finding_id appears in the
-report's markdown table(s) and exits 1 naming every dropped (missing) or unexpected row.
+When --report <report.md|-> is given (pass - to read from stdin), verifies that every
+kept/demoted finding_id appears in the report's markdown table(s) with matching
+multiplicity and exits 1 naming every dropped (missing) or unexpected row.
 
 Exit 0 reconciled/counted cleanly, 1 dropped or mismatched rows detected, 2 usage/input error.
 """
@@ -23,7 +24,7 @@ from pathlib import Path
 from typing import Any, cast
 
 VALID_VERDICTS = frozenset({"keep", "demote", "drop"})
-TABLE_ROW_RE = re.compile(r"^\|\s*\d+\s*\|\s*`?([^|`\s]+)`?\s*\|")
+TABLE_ROW_RE = re.compile(r"^\|\s*\d+\s*\|([^|]+)\|")
 
 
 class UsageError(Exception):
@@ -70,7 +71,11 @@ def extract_report_ids(report_text: str) -> list[str]:
     for line in report_text.splitlines():
         match = TABLE_ROW_RE.match(line.strip())
         if match:
-            ids.append(match.group(1).strip())
+            cell = match.group(1).strip()
+            while len(cell) >= 2 and cell.startswith("`") and cell.endswith("`"):
+                cell = cell[1:-1].strip()
+            if cell:
+                ids.append(cell)
     return ids
 
 
@@ -96,17 +101,15 @@ def reconcile(rows: list[dict[str, Any]], report_text: str | None) -> dict[str, 
     }
 
     if report_text is not None:
-        expected_ids = {r["finding_id"] for r in surviving}
+        expected_counts = Counter(r["finding_id"] for r in surviving)
         report_ids = extract_report_ids(report_text)
-        report_id_set = set(report_ids)
-        missing = sorted(expected_ids - report_id_set)
-        extra = sorted(report_id_set - expected_ids)
+        report_counts = Counter(report_ids)
+        missing = sorted((expected_counts - report_counts).elements())
+        extra = sorted((report_counts - expected_counts).elements())
         result["report_row_count"] = len(report_ids)
         result["missing_from_report"] = missing
         result["extra_in_report"] = extra
-        result["reconciled"] = (
-            not missing and not extra and len(report_ids) == len(surviving)
-        )
+        result["reconciled"] = not missing and not extra
     return result
 
 
@@ -134,8 +137,8 @@ def parse_args(argv: list[str]) -> dict[str, Any]:
                 raise UsageError("--extracted requires at least one file path")
         elif arg == "--report":
             if i + 1 >= len(argv) or not argv[i + 1]:
-                raise UsageError("--report requires a file path")
-            opts["report"] = Path(argv[i + 1])
+                raise UsageError("--report requires a file path or '-'")
+            opts["report"] = argv[i + 1]
             i += 1
         else:
             raise UsageError(f"unknown argument: {arg}")
@@ -154,9 +157,13 @@ def main(argv: list[str]) -> int:
         rows = load_extracted(opts["extracted"])
         report_text = None
         if opts["report"] is not None:
-            if not opts["report"].is_file():
-                raise UsageError(f"report file not found: {opts['report']}")
-            report_text = opts["report"].read_text(encoding="utf-8")
+            if opts["report"] == "-":
+                report_text = sys.stdin.read()
+            else:
+                report_path = Path(opts["report"])
+                if not report_path.is_file():
+                    raise UsageError(f"report file not found: {report_path}")
+                report_text = report_path.read_text(encoding="utf-8")
         result = reconcile(rows, report_text)
     except UsageError as exc:
         print(f"reconcile-report.py: {exc}", file=sys.stderr)

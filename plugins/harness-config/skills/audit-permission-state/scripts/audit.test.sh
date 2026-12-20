@@ -168,4 +168,77 @@ AUTOMODE_CONFIG_FIXTURE="$STUB_DIR/empty-obj.json" AUTOMODE_DEFAULTS_FIXTURE="$S
 assert_eq "clean read block-lint reports status=ok" "ok" "$(jq -r '.status' "$READ_OUT")"
 assert_eq "clean read block-lint has empty gaps" "0" "$(jq -r '.gaps | length' "$READ_OUT")"
 
+CRED_REPO="$STUB_DIR/cred-repo"
+mkdir -p "$CRED_REPO/.claude"
+git -C "$CRED_REPO" -c user.name=t -c user.email=t@example.invalid -c commit.gpgsign=false init -q -b main
+git -C "$CRED_REPO" remote add origin "https://user:tok_example_sentinel@git.example.com/project.git"
+printf '{}\n' >"$CRED_REPO/.claude/settings.json"
+git -C "$CRED_REPO" add .claude/settings.json
+git -C "$CRED_REPO" -c user.name=t -c user.email=t@example.invalid -c commit.gpgsign=false commit -q -m init
+
+CRED_OUT="$STUB_DIR/cred-handoff.json"
+rc=0
+bash "$SCRIPT" --repo "$CRED_REPO" --json --unattended --lint >"$CRED_OUT" || rc=$?
+assert_exit "credentialed remote --lint --json exits 0" 0 "$rc"
+CRED_BODY="$(cat "$CRED_OUT")"
+assert_not_contains "credentialed remote never leaks @ to stdout" "$CRED_BODY" "@"
+assert_not_contains "credentialed remote never leaks token to stdout" "$CRED_BODY" "tok_example_sentinel"
+assert_eq "credentialed single-segment remote normalizes to host/project" "git.example.com/project" "$(jq -r '.repo' "$CRED_OUT")"
+
+git -C "$CRED_REPO" remote set-url origin "git@github.com:acme-org/sample-repo.git"
+SCP_OUT="$STUB_DIR/scp-handoff.json"
+bash "$SCRIPT" --repo "$CRED_REPO" --json --unattended --lint >"$SCP_OUT"
+assert_eq "scp-style remote normalizes to owner/repo" "acme-org/sample-repo" "$(jq -r '.repo' "$SCP_OUT")"
+
+MANAGED_STUB_DIR="$STUB_DIR/managed-stubs"
+mkdir -p "$MANAGED_STUB_DIR"
+for real in "$SCRIPT_DIR"/*.sh; do
+  case "$(basename "$real")" in
+    *.test.sh) continue ;;
+    *) cp "$real" "$MANAGED_STUB_DIR/" ;;
+  esac
+done
+
+cat >"$MANAGED_STUB_DIR/permission-state.sh" <<'STUB'
+#!/usr/bin/env bash
+printf 'managed file absent /etc/claude-code/managed-settings.json\n'
+printf 'user settings absent /tmp/test-home/.claude/settings.json\n'
+STUB
+
+MANAGED_NONE_OUT="$STUB_DIR/managed-no-local-policy.json"
+rc=0
+bash "$MANAGED_STUB_DIR/audit.sh" --repo "$REPO_FIX" --json --unattended --managed >"$MANAGED_NONE_OUT" || rc=$?
+assert_exit "--managed with no-local-policy exits 0" 0 "$rc"
+assert_eq "--managed with no-local-policy reports status=gap (not ok)" "gap" "$(jq -r '.status' "$MANAGED_NONE_OUT")"
+assert_eq "--managed with no-local-policy records managed-conformance-no-local-policy gap" \
+  "managed-conformance-no-local-policy" "$(jq -r '.gaps[0].code' "$MANAGED_NONE_OUT")"
+
+cat >"$MANAGED_STUB_DIR/permission-state.sh" <<'STUB'
+#!/usr/bin/env bash
+printf 'managed file unreadable /etc/claude-code/managed-settings.json\n'
+printf 'user settings absent /tmp/test-home/.claude/settings.json\n'
+STUB
+
+MANAGED_INC_OUT="$STUB_DIR/managed-incomplete.json"
+rc=0
+bash "$MANAGED_STUB_DIR/audit.sh" --repo "$REPO_FIX" --json --unattended --managed >"$MANAGED_INC_OUT" || rc=$?
+assert_exit "--managed with incomplete surface exits 0" 0 "$rc"
+assert_eq "--managed with incomplete surface reports status=gap" "gap" "$(jq -r '.status' "$MANAGED_INC_OUT")"
+assert_contains "--managed with incomplete surface records managed-conformance-incomplete gap" \
+  "$(jq -r '.gaps[].code' "$MANAGED_INC_OUT")" "managed-conformance-incomplete"
+
+cat >"$MANAGED_STUB_DIR/permission-state.sh" <<'STUB'
+#!/usr/bin/env bash
+printf 'managed file present /etc/claude-code/managed-settings.json\n'
+printf 'rule managed file deny Bash(rm -rf:*)\n'
+printf 'user settings absent /tmp/test-home/.claude/settings.json\n'
+STUB
+
+MANAGED_READ_OUT="$STUB_DIR/managed-read.json"
+rc=0
+bash "$MANAGED_STUB_DIR/audit.sh" --repo "$REPO_FIX" --json --unattended --managed >"$MANAGED_READ_OUT" || rc=$?
+assert_exit "--managed with readable managed policy exits 0" 0 "$rc"
+assert_eq "--managed with readable managed policy reports status=ok" "ok" "$(jq -r '.status' "$MANAGED_READ_OUT")"
+assert_eq "--managed with readable managed policy has empty gaps" "0" "$(jq -r '.gaps | length' "$MANAGED_READ_OUT")"
+
 report_and_exit
