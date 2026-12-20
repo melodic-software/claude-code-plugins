@@ -1,0 +1,9 @@
+{
+  "schemaVersion": 1,
+  "advisoryJobs": [
+    {
+      "jobId": "clean-merge-group-zombies",
+      "reason": "Best-effort merge_group zombie reaper; skipped on pull_request and must not block merges."
+    }
+  ]
+}
