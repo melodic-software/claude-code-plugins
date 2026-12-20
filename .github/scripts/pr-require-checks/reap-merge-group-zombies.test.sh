@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# test-scope: .github/scripts/pr-require-checks/reap-merge-group-zombies.sh .github/workflows/pr-reap-merge-group-zombies.yml
+# test-scope: .github/scripts/pr-require-checks/reap-merge-group-zombies.sh .github/workflows/pr-require-checks.yml
 set -euo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
