@@ -13,6 +13,8 @@ Exit 0 on success; 2 for a usage error or unreadable --repo.
 
 from __future__ import annotations
 
+import importlib.machinery
+import importlib.util
 import json
 import os
 import re
@@ -24,7 +26,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
-MIN_PYTHON = (3, 11)
+MIN_PYTHON = (3, 9)
 PRUNE_DIRS = frozenset(
     {".git", "node_modules", ".venv", "venv", "target", "dist", "build", "__pycache__"}
 )
@@ -663,18 +665,30 @@ def _scan_yaml(rel: str, tool: str, lines: list[str]) -> list[ExclusionRecord]:
     return records
 
 
-def _jsonc_array_records(
-    rel: str, line_no: int, tool: str, mode: str, text: str, reason: str | None
-) -> list[ExclusionRecord]:
-    out: list[ExclusionRecord] = []
-    for item in re.findall(r'"([^"]+)"', text):
-        if mode == "biome-includes" and not item.startswith("!"):
-            continue
-        target = item.lstrip("!") if mode == "biome-includes" else item
-        out.append(
-            ExclusionRecord(rel, line_no, tool, "path-exclusion", [], target, reason)
-        )
-    return out
+def _load_jsonc_parser() -> Any:
+    script_dir = os.path.dirname(os.path.abspath(__file__))
+    loader = importlib.machinery.SourceFileLoader(
+        "jsonc_parser", os.path.join(script_dir, "jsonc_parser.py")
+    )
+    spec = importlib.util.spec_from_loader(loader.name, loader)
+    assert spec is not None
+    module = importlib.util.module_from_spec(spec)
+    loader.exec_module(module)
+    return module
+
+
+_JSONC = _load_jsonc_parser()
+
+
+def _jsonc_scalar_off_token(node: tuple[str, Any, int]) -> str | None:
+    kind, val, _ = node
+    if kind == "string" and val in ("off", "none"):
+        return f'"{val}"'
+    if kind == "bool" and val is False:
+        return "false"
+    if kind == "number" and val == 0:
+        return "0"
+    return None
 
 
 def _jsonc_off_record(
@@ -697,52 +711,96 @@ def _jsonc_off_record(
     return None
 
 
-def _scan_jsonc(rel: str, tool: str, lines: list[str]) -> list[ExclusionRecord]:
-    records: list[ExclusionRecord] = []
-    in_array_kind: str | None = None
-    array_reason: str | None = None
+def _walk_jsonc(
+    rel: str,
+    tool: str,
+    lines: list[str],
+    node: tuple[str, Any, int],
+    records: list[ExclusionRecord],
+) -> None:
+    kind, val, _ = node
+    if kind == "array":
+        for elem in val:
+            _walk_jsonc(rel, tool, lines, elem, records)
+        return
+    if kind != "object":
+        return
 
-    for idx, raw in enumerate(lines):
-        stripped = raw.strip()
-        if not stripped or stripped.startswith(("//", "/*")):
-            continue
-        reason = _reason_at(lines, idx, "slash")
-        if in_array_kind:
-            if stripped.startswith("]"):
-                in_array_kind = None
-                continue
-            records.extend(
-                _jsonc_array_records(
-                    rel, idx + 1, tool, in_array_kind, stripped, reason or array_reason
-                )
-            )
-            if "]" in stripped:
-                in_array_kind = None
-            continue
-
-        off_rule = re.match(r'^"([^"]+)"\s*:\s*("off"|"none"|false|0)\s*,?', stripped)
-        if off_rule:
-            rec = _jsonc_off_record(
-                rel, idx + 1, tool, off_rule.group(1), off_rule.group(2), reason
-            )
+    for key, key_line, val_node in val:
+        reason = _reason_at(lines, key_line - 1, "slash")
+        off_val = _jsonc_scalar_off_token(val_node)
+        if off_val is not None:
+            rec = _jsonc_off_record(rel, key_line, tool, key, off_val, reason)
             if rec is not None:
                 records.append(rec)
             continue
 
-        arr_match = re.match(
-            r'^"(ignores|ignore|exclude|ignorePatterns|includes)"\s*:\s*\[(.*)$',
-            stripped,
-        )
-        if arr_match:
-            key, rest = arr_match.group(1), arr_match.group(2)
+        if (
+            tool == "eslint"
+            and val_node[0] == "array"
+            and val_node[1]
+            and _jsonc_scalar_off_token(val_node[1][0]) in ('"off"', "0")
+        ):
+            records.append(
+                ExclusionRecord(
+                    rel, key_line, tool, "rule-disable", [key], None, reason
+                )
+            )
+            continue
+
+        if tool == "biome" and val_node[0] == "object":
+            level_off = any(
+                ck == "level" and _jsonc_scalar_off_token(cv) == '"off"'
+                for ck, _, cv in val_node[1]
+            )
+            if level_off and key != "level":
+                records.append(
+                    ExclusionRecord(
+                        rel, key_line, tool, "rule-disable", [key], None, reason
+                    )
+                )
+                continue
+
+        if (
+            key in ("ignores", "ignore", "exclude", "ignorePatterns", "includes")
+            and val_node[0] == "array"
+        ):
             if key == "includes" and tool != "biome":
+                _walk_jsonc(rel, tool, lines, val_node, records)
                 continue
             mode = "biome-includes" if key == "includes" else "path-exclusion"
-            records.extend(_jsonc_array_records(rel, idx + 1, tool, mode, rest, reason))
-            if "]" not in rest:
-                in_array_kind = mode
-                array_reason = reason
-    return records
+            for elem_kind, elem_val, elem_line in val_node[1]:
+                if elem_kind != "string":
+                    _walk_jsonc(
+                        rel, tool, lines, (elem_kind, elem_val, elem_line), records
+                    )
+                    continue
+                if mode == "biome-includes" and not elem_val.startswith("!"):
+                    continue
+                target = elem_val.lstrip("!") if mode == "biome-includes" else elem_val
+                elem_reason = _reason_at(lines, elem_line - 1, "slash") or reason
+                records.append(
+                    ExclusionRecord(
+                        rel, elem_line, tool, "path-exclusion", [], target, elem_reason
+                    )
+                )
+            continue
+
+        _walk_jsonc(rel, tool, lines, val_node, records)
+
+
+def _scan_jsonc(
+    rel: str, tool: str, text: str, lines: list[str]
+) -> tuple[list[ExclusionRecord], dict[str, str] | None]:
+    try:
+        root = _JSONC.parse_jsonc(text)
+    except _JSONC.JsoncParseError as exc:
+        return [], {"code": "unparsable-config", "surface": rel, "detail": str(exc)}
+    if root is None:
+        return [], None
+    records: list[ExclusionRecord] = []
+    _walk_jsonc(rel, tool, lines, root, records)
+    return records, None
 
 
 def _discover_config_files(root: Path) -> list[str]:
@@ -818,7 +876,10 @@ def scan_repo_configs(
         elif fmt == "yaml":
             records.extend(_scan_yaml(rel, tool, lines))
         elif fmt == "jsonc":
-            records.extend(_scan_jsonc(rel, tool, lines))
+            jsonc_records, jsonc_gap = _scan_jsonc(rel, tool, text, lines)
+            records.extend(jsonc_records)
+            if jsonc_gap is not None:
+                gaps.append(jsonc_gap)
     records.sort(
         key=lambda r: (
             r.file,

@@ -130,5 +130,65 @@ out_err="$(python3 "$SCANNER" --repo "$TMP/does-not-exist" --json 2>/dev/null)"
 rc=$?
 assert_eq "missing --repo exits 2 with empty stdout" "2:" "$rc:$out_err"
 
+COMPACT="$TMP/compact-repo"
+PRETTY="$TMP/pretty-repo"
+mkdir -p "$COMPACT" "$PRETTY"
+printf '%s\n' '{"exclude":["generated/**"],"reportMissingImports":"none"}' >"$COMPACT/pyrightconfig.json"
+printf '%s\n' \
+  '{' \
+  '  "exclude": [' \
+  '    "generated/**"' \
+  '  ],' \
+  '  "reportMissingImports": "none"' \
+  '}' \
+  >"$PRETTY/pyrightconfig.json"
+printf '%s\n' '{"ignorePatterns":["dist/**"],"rules":{"no-console":"off","no-alert":[0]}}' >"$COMPACT/.eslintrc.json"
+printf '%s\n' '{"files":{"includes":["**","!vendor/**"]},"linter":{"rules":{"suspicious":{"noExplicitAny":{"level":"off"}}}}}' >"$COMPACT/biome.json"
+
+compact_pyright="$(python3 "$SCANNER" --repo "$COMPACT" --json | python3 -c '
+import json, sys
+doc = json.load(sys.stdin)
+for e in doc["exclusions"]:
+    if e["file"] == "pyrightconfig.json":
+        print("%s %s %s %s %s" % (e["tool"], e["kind"], ",".join(e["rules"]) or "-", e["target"] or "-", e["justified"]))
+')"
+pretty_pyright="$(python3 "$SCANNER" --repo "$PRETTY" --json | python3 -c '
+import json, sys
+doc = json.load(sys.stdin)
+for e in doc["exclusions"]:
+    print("%s %s %s %s %s" % (e["tool"], e["kind"], ",".join(e["rules"]) or "-", e["target"] or "-", e["justified"]))
+')"
+assert_eq "compact single-line pyrightconfig.json produces same exclusions as multi-line" "$pretty_pyright" "$compact_pyright"
+
+compact_all="$(python3 "$SCANNER" --repo "$COMPACT" --json | python3 -c '
+import json, sys
+doc = json.load(sys.stdin)
+for e in doc["exclusions"]:
+    print("%s:%d %s %s %s %s" % (e["file"], e["line"], e["tool"], e["kind"], ",".join(e["rules"]) or "-", e["target"] or "-"))
+')"
+assert_eq "compact single-line JSONC extracts all exclusions and rule disables with line 1" \
+  ".eslintrc.json:1 eslint path-exclusion - dist/**
+.eslintrc.json:1 eslint rule-disable no-alert -
+.eslintrc.json:1 eslint rule-disable no-console -
+biome.json:1 biome path-exclusion - vendor/**
+biome.json:1 biome rule-disable noExplicitAny -
+pyrightconfig.json:1 pyright path-exclusion - generated/**
+pyrightconfig.json:1 pyright rule-disable reportMissingImports -" \
+  "$compact_all"
+
+floor_pair="$(python3 -c '
+import ast, pathlib, sys
+def floor(p):
+    tree = ast.parse(pathlib.Path(p).read_text(encoding="utf-8"))
+    for node in tree.body:
+        if isinstance(node, ast.Assign):
+            for t in node.targets:
+                if isinstance(t, ast.Name) and t.id == "MIN_PYTHON":
+                    return ast.literal_eval(node.value)
+    return None
+print(floor(sys.argv[1]), floor(sys.argv[2]))
+' "$SCANNER" "$DIR/../../../scripts/report.py")"
+assert_eq "config-exclusion-scan.py matches report.py Python 3.9 floor" "(3, 9) (3, 9)" "$floor_pair"
+
 printf '%d cases, %d failed\n' "$CASE_NUM" "$FAILED"
 exit $((FAILED > 0 ? 1 : 0))

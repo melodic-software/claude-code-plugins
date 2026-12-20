@@ -392,5 +392,51 @@ assert_eq "--json --include-configs includes config_exclusions count" "2" \
 (cd "$HREPO" && bash "$SCRIPT" --unattended --findings >/dev/null 2>&1)
 assert_eq "--findings with --unattended exits 2" "2" "$?"
 
+TREPO="$TMP/topic-only-repo"
+mkdir -p "$TREPO"
+gt() { git -C "$TREPO" -c user.name=t -c user.email=t@example.invalid -c commit.gpgsign=false "$@"; }
+gt init -q -b topic
+printf '%s\n' 'x = 1  # noqa' >"$TREPO/app.py"
+printf '%s\n' 'disable=SC2086' >"$TREPO/.shellcheckrc"
+gt add -A
+gt commit -q -m topic-only
+
+topic_cfg_out="$TMP/topic-cfg-handoff.json"
+(cd "$TMP" && bash "$SCRIPT" --repo "$TREPO" --include-configs --json --unattended >"$topic_cfg_out")
+rc=$?
+assert_eq "topic-only change mode with --include-configs --json --unattended exits 0" "0" "$rc"
+assert_eq "topic-only change mode with --include-configs emits partial status, no-merge-base gap, and config candidate" \
+  "candidate-handoff/v1|partial|no-merge-base:inline-suppressions|config-exclusion:.shellcheckrc:1" \
+  "$("$PY" -c '
+import json, sys
+d = json.load(open(sys.argv[1]))
+gaps = ",".join("%s:%s" % (g["code"], g["surface"]) for g in d["gaps"])
+cands = ",".join("%s:%s:%d" % (c["dimension"], c["locations"][0]["path"], c["locations"][0]["line"]) for c in d["candidates"])
+print("%s|%s|%s|%s" % (d["schema_version"], d["status"], gaps, cands))
+' "$topic_cfg_out")"
+
+topic_gap_out="$TMP/topic-gap-handoff.json"
+(cd "$TMP" && bash "$SCRIPT" --repo "$TREPO" --json --unattended >"$topic_gap_out")
+rc=$?
+assert_eq "topic-only change mode without --include-configs exits 0 with gap envelope" "0" "$rc"
+assert_eq "topic-only change mode without --include-configs emits gap status with empty candidates" \
+  "candidate-handoff/v1|gap|no-merge-base:inline-suppressions|0" \
+  "$("$PY" -c '
+import json, sys
+d = json.load(open(sys.argv[1]))
+gaps = ",".join("%s:%s" % (g["code"], g["surface"]) for g in d["gaps"])
+print("%s|%s|%s|%d" % (d["schema_version"], d["status"], gaps, len(d["candidates"])))
+' "$topic_gap_out")"
+
+if command -v check-jsonschema >/dev/null 2>&1 && [[ -f "$SCHEMA_PATH" ]]; then
+  if check-jsonschema --schemafile "$SCHEMA_PATH" "$topic_cfg_out" >/dev/null 2>&1 &&
+    check-jsonschema --schemafile "$SCHEMA_PATH" "$topic_gap_out" >/dev/null 2>&1; then
+    pass "topic-only gap and partial envelopes validate against candidate-handoff.schema.json"
+  else
+    fail "topic-only gap and partial envelopes validate against candidate-handoff.schema.json" \
+      "$(check-jsonschema --schemafile "$SCHEMA_PATH" "$topic_cfg_out" "$topic_gap_out" 2>&1)"
+  fi
+fi
+
 printf '%d cases, %d failed\n' "$CASE_NUM" "$FAILED"
 exit $((FAILED > 0 ? 1 : 0))

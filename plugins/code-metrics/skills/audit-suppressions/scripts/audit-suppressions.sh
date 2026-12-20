@@ -148,12 +148,7 @@ read -r CFG_DEFAULT CFG_BASE <<<"$cfg"
 if [[ "$MODE" == change && "$BASE_SET" -eq 0 && "$CFG_DEFAULT" == all ]]; then MODE=all; fi
 [[ "$BASE_SET" -eq 1 ]] || BASE="$CFG_BASE"
 
-bash "$DISPATCH" audit-suppressions --measures file_lines --print-scope --config "$CM_CONFIG" \
-  "${CM_PASS_ARGS[@]}" >"$WORK/languages" || exit 2
-cut -f2- "$WORK/languages" >"$WORK/scope"
-
 BASE_SHA=""
-SCAN_ARGS=(--paths-from "$WORK/scope")
 INLINE_SKIPPED_REASON=""
 if [[ "$MODE" == change ]]; then
   if [[ "$BASE" == auto ]]; then
@@ -183,10 +178,22 @@ if [[ "$MODE" == change ]]; then
       else
         die_usage "no merge-base between HEAD and $BASE; pass --base <ref>"
       fi
-    else
-      SCAN_ARGS+=(--diff "$BASE_SHA")
     fi
   fi
+fi
+
+if [[ -z "$INLINE_SKIPPED_REASON" ]]; then
+  bash "$DISPATCH" audit-suppressions --measures file_lines --print-scope --config "$CM_CONFIG" \
+    "${CM_PASS_ARGS[@]}" >"$WORK/languages" || exit 2
+  cut -f2- "$WORK/languages" >"$WORK/scope"
+else
+  : >"$WORK/languages"
+  : >"$WORK/scope"
+fi
+
+SCAN_ARGS=(--paths-from "$WORK/scope")
+if [[ -n "$BASE_SHA" ]]; then
+  SCAN_ARGS+=(--diff "$BASE_SHA")
 fi
 
 "${PY[@]}" -I -c '
