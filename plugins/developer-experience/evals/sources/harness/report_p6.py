@@ -221,7 +221,7 @@ def main(argv):
         buf = io.StringIO()
         with contextlib.redirect_stdout(buf):
             main(argv[:1] + rest)
-        with open(target, "a", encoding="utf-8") as fh:
+        with Path(target).open("a", encoding="utf-8") as fh:
             fh.write(buf.getvalue().replace("\n## ", "\n### "))
         return 0
     roots = ["results"]

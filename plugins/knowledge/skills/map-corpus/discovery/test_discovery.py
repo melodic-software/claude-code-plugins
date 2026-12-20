@@ -4,16 +4,16 @@ Stdlib unittest; run: python test_discovery.py"""
 
 import copy
 import json
-import os
 import shutil
 import subprocess
 import sys
 import tempfile
 import unittest
+from pathlib import Path
 
-HERE = os.path.dirname(os.path.abspath(__file__))
-PARSER = os.path.join(HERE, "parse_discovery.py")
-GATE = os.path.join(HERE, "check_linkmap.py")
+HERE = Path(__file__).resolve().parent
+PARSER = str(HERE / "parse_discovery.py")
+GATE = str(HERE / "check_linkmap.py")
 
 LLMS_TXT = (
     b"# Agent Plugins\n"
@@ -41,21 +41,21 @@ SITEMAP_XML = (
 
 
 def write(dirpath, name, data):
-    path = os.path.join(dirpath, name)
+    path = Path(dirpath) / name
     if isinstance(data, bytes):
-        with open(path, "wb") as fh:
+        with path.open("wb") as fh:
             fh.write(data)
     elif isinstance(data, str):
-        with open(path, "w", encoding="utf-8") as fh:
+        with path.open("w", encoding="utf-8") as fh:
             fh.write(data)
     else:
-        with open(path, "w", encoding="utf-8") as fh:
+        with path.open("w", encoding="utf-8") as fh:
             json.dump(data, fh)
-    return path
+    return str(path)
 
 
 def read_json(path):
-    with open(path, encoding="utf-8") as fh:
+    with Path(path).open(encoding="utf-8") as fh:
         return json.load(fh)
 
 
@@ -236,13 +236,13 @@ class LinkMapHarness(Base):
                     "--base-url",
                     "https://agent-plugins.org/",
                     "--out",
-                    os.path.join(cls.dir, name),
+                    str(Path(cls.dir) / name),
                 ],
                 capture_output=True,
             )
             assert proc.returncode == 0, proc.stderr
-        cls.d_llms = os.path.join(cls.dir, "d-llms.json")
-        cls.d_xml = os.path.join(cls.dir, "d-xml.json")
+        cls.d_llms = str(Path(cls.dir) / "d-llms.json")
+        cls.d_xml = str(Path(cls.dir) / "d-xml.json")
         llms_urls = set(read_json(cls.d_llms)["urls"])
         xml_urls = set(read_json(cls.d_xml)["urls"])
 
@@ -436,7 +436,7 @@ class TestLinkMapGate(LinkMapHarness):
         self.assertIn(b"not_a_real_key", proc.stderr)
 
 
-TREE_FIXTURE = os.path.join(HERE, "fixtures", "github-tree-pstack.json")
+TREE_FIXTURE = str(HERE / "fixtures" / "github-tree-pstack.json")
 REF = "1" * 40
 PSTACK_GLOBS = [
     "--include",
@@ -475,7 +475,7 @@ class TestRepoTreeRung(Base):
         return proc
 
     def discovery(self):
-        out = os.path.join(self.dir, "d-tree.json")
+        out = str(Path(self.dir) / "d-tree.json")
         self.run_tree(extra=PSTACK_GLOBS + ["--out", out])
         return out, read_json(out)
 

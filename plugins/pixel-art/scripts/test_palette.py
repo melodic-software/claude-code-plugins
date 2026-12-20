@@ -83,7 +83,7 @@ class PaletteTest(unittest.TestCase):
             ValueError,
             "available: cosmic-space, deep-sea, game-boy, nes, pico-8, retro-8-bit",
         ):
-            palette.resolve_palette("nope", pathlib.Path("."))
+            palette.resolve_palette("nope", pathlib.Path())
 
     def test_inline_object_is_unchanged(self):
         spec = {"palette": {"k": "#000000", "r": "#ff0000"}, "frames": {"a": ["k."]}}
@@ -214,10 +214,10 @@ class PaletteTest(unittest.TestCase):
             self.assertTrue(data.get("source"), path.name)
             self.assertTrue(data.get("license"), path.name)
             self.assertGreaterEqual(len(data["colors"]), 4)
-        nes = palette.resolve_palette("nes", pathlib.Path("."))
+        nes = palette.resolve_palette("nes", pathlib.Path())
         self.assertEqual(len(nes), 64)
         self.assertEqual(nes["0"], "#525252")
-        game_boy = palette.resolve_palette("game-boy", pathlib.Path("."))
+        game_boy = palette.resolve_palette("game-boy", pathlib.Path())
         self.assertEqual(list(game_boy), ["0", "1", "2", "3"])
         self.assertEqual(game_boy["0"], "#8ca54a")
         self.assertEqual(game_boy["3"], "#182908")

@@ -9,7 +9,6 @@ Pygments is unavailable.
 from __future__ import annotations
 
 import importlib.util
-import os
 import re
 from functools import lru_cache
 from pathlib import Path
@@ -358,7 +357,7 @@ def extract_pygments_comments(
 
 
 def _language_kind(path: str, first_line: str) -> str:
-    name = os.path.basename(path)
+    name = Path(path).name
     ext = "." + name.rsplit(".", 1)[1].lower() if "." in name else ""
     if ext in _EXT_KIND:
         return _EXT_KIND[ext]
