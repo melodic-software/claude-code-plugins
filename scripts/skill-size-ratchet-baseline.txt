@@ -19,7 +19,7 @@ router plugins/code-tidying/skills/setup/SKILL.md 5365
 router plugins/code-tidying/skills/tidy/SKILL.md 9464
 router plugins/codebase-health/skills/audit/SKILL.md 7301
 router plugins/context-budget/skills/audit/SKILL.md 6605
-router plugins/context-usage/skills/setup/SKILL.md 5917
+router plugins/context-usage/skills/setup/SKILL.md 5915
 router plugins/coupling/skills/reduce/SKILL.md 5762
 router plugins/debugging/skills/debug/SKILL.md 9345
 router plugins/discovery/skills/explore/SKILL.md 7490
@@ -91,7 +91,6 @@ router plugins/work-items/skills/triage/SKILL.md 7409
 router plugins/work-items/skills/work-loop/SKILL.md 6028
 router plugins/work-items/skills/work/SKILL.md 5617
 spoke plugins/app-control/reference/control-skill.md 21622
-spoke plugins/context-usage/reference/reader-contract.md 25136
 spoke plugins/discovery/reference/parent-contract.md 24941
 spoke plugins/discovery/skills/research/context/discipline.md 20413
 spoke plugins/disk-hygiene/skills/clean/reference/safety-model.md 32796
