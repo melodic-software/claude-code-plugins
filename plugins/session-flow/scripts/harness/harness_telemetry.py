@@ -1,0 +1,166 @@
+# -*- coding: utf-8 -*-
+"""Shared effort, CLI version, cap-layer, and report telemetry helpers for
+session-flow eval harnesses (`hop_chain.py` and `resume_eval.py`).
+
+Stdlib only; Python 3.10+.
+"""
+
+from __future__ import annotations
+
+import sys
+from collections import Counter
+from collections.abc import Mapping, Sequence
+from pathlib import Path
+from typing import Any, cast
+
+HERE = Path(__file__).resolve().parent
+SCRIPTS = HERE.parent
+if str(SCRIPTS) not in sys.path:
+    sys.path.insert(0, str(SCRIPTS))
+
+import claude_cli  # noqa: E402
+
+EFFORT_LEVELS: tuple[str, ...] = ("low", "medium", "high", "xhigh", "max")
+EFFORT_ENV_VAR = "CLAUDE_CODE_EFFORT_LEVEL"
+EFFORT_UNSET = "unset"
+EFFORT_UNRECORDED = "unrecorded"
+CLI_VERSION_UNKNOWN = "unknown"
+
+
+def validate_effort(value: str | None) -> str | None:
+    """Validate an optional effort level against `EFFORT_LEVELS`."""
+    if value is None:
+        return None
+    if value not in EFFORT_LEVELS:
+        allowed = ", ".join(EFFORT_LEVELS)
+        raise ValueError(f"invalid effort {value!r}; expected one of {allowed}")
+    return value
+
+
+def effort_cli_args(effort: str | None) -> list[str]:
+    """Return `['--effort', effort]` when set, or `[]` when unset."""
+    validated = validate_effort(effort)
+    return ["--effort", validated] if validated is not None else []
+
+
+def resolve_effort(
+    explicit: str | None,
+    env: Mapping[str, str] | None = None,
+    *,
+    scrub_env: bool = False,
+) -> str:
+    """Resolve the recorded effort value for a run (`explicit`, inherited env, or `unset`)."""
+    validated = validate_effort(explicit)
+    if validated is not None:
+        return validated
+    if not scrub_env and env is not None:
+        inherited = (env.get(EFFORT_ENV_VAR) or "").strip()
+        if inherited:
+            return inherited
+    return EFFORT_UNSET
+
+
+def format_cli_version(version: tuple[int, int, int] | None) -> str:
+    """Format a parsed Claude Code version tuple as `X.Y.Z`, or `unknown`."""
+    if version is None:
+        return CLI_VERSION_UNKNOWN
+    return f"{version[0]}.{version[1]}.{version[2]}"
+
+
+def probe_claude_version(claude: str) -> str:
+    """Return the cached/probed Claude Code CLI version string, or `unknown`."""
+    claude_cli.claude_version_at_least(claude, (0, 0, 0))
+    cached: object = getattr(claude_cli, "_CLAUDE_VERSION_CACHE", None)
+    if isinstance(cached, tuple):
+        parts = cast(tuple[object, ...], cached)
+        if len(parts) == 3 and all(isinstance(part, int) for part in parts):
+            nums = cast(tuple[int, int, int], parts)
+            return format_cli_version(nums)
+    return CLI_VERSION_UNKNOWN
+
+
+def cli_version_from_events(events: Sequence[Mapping[str, Any]]) -> str | None:
+    """Extract `claude_code_version` from a stream-json `system/init` event, if present."""
+    for event in events:
+        if event.get("type") == "system" and event.get("subtype") == "init":
+            version = event.get("claude_code_version")
+            if isinstance(version, str) and version.strip():
+                return version.strip()
+    return None
+
+
+def classify_hop_cap(result: Mapping[str, Any]) -> str:
+    """Classify whether a hop hit a cap, distinguishing wall-clock `kill_tree`
+    from CLI timeout, turn cap, and budget cap.
+
+    Returns `"no"` when uncapped, or `"capped:<reason>"` when capped.
+    """
+    timeout_layer = str(result.get("timeout_layer") or "").strip().lower()
+    subtype = str(result.get("subtype") or "").strip().lower()
+    terminal_reason = str(result.get("terminal_reason") or "").strip().lower()
+
+    if timeout_layer == "kill_tree":
+        return "capped:kill_tree"
+    if timeout_layer == "cli":
+        return "capped:cli_timeout"
+    if subtype == "error_timeout":
+        return "capped:kill_tree"
+    if subtype == "error_max_turns" or terminal_reason == "max_turns":
+        return "capped:max_turns"
+    if subtype == "error_max_budget_usd" or terminal_reason in (
+        "max_budget_usd",
+        "budget",
+    ):
+        return "capped:max_budget_usd"
+    if terminal_reason in ("timeout", "cli_timeout", "max_duration") or (
+        "timeout" in subtype and subtype != "error_timeout"
+    ):
+        return "capped:cli_timeout"
+    return "no"
+
+
+def is_capped(value: str) -> bool:
+    """True when a `classify_hop_cap` value represents a capped hop."""
+    return value.startswith("capped:")
+
+
+def format_hop_summary_cap_detail(capped_values: Sequence[str]) -> str:
+    """Format the capped-hop suffix for `hop_chain.py`'s summary line."""
+    capped = [value for value in capped_values if is_capped(value)]
+    if not capped:
+        return ", 0 capped"
+    counts = Counter(capped)
+    breakdown = ", ".join(f"{kind}={count}" for kind, count in sorted(counts.items()))
+    return f", {len(capped)} capped ({breakdown})"
+
+
+def effort_mismatch_warnings(
+    file_rows: Sequence[tuple[str, Sequence[Mapping[str, Any]]]],
+) -> list[str]:
+    """Return warning lines when compared graded files (or runs within a file)
+    record differing efforts. Legacy files where every row omits `effort` match
+    each other (`unrecorded`) and emit no warning.
+    """
+    non_empty: list[tuple[str, list[str]]] = []
+    for label, rows in file_rows:
+        if not rows:
+            continue
+        efforts = sorted(
+            {
+                str(row["effort"]).strip() if row.get("effort") else EFFORT_UNRECORDED
+                for row in rows
+            }
+        )
+        non_empty.append((label, efforts))
+    if len(non_empty) > 1:
+        all_efforts = {effort for _, efforts in non_empty for effort in efforts}
+        if len(all_efforts) > 1:
+            detail = ", ".join(
+                f"{label}={','.join(efforts)}" for label, efforts in non_empty
+            )
+            return [f"WARNING: effort mismatch across compared files: {detail}"]
+    elif len(non_empty) == 1:
+        label, efforts = non_empty[0]
+        if len(efforts) > 1:
+            return [f"WARNING: effort mismatch within {label}: {', '.join(efforts)}"]
+    return []

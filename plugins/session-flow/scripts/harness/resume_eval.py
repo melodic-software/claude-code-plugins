@@ -39,6 +39,18 @@ HERE = Path(__file__).resolve().parent
 if str(HERE) not in sys.path:
     sys.path.insert(0, str(HERE))
 
+from harness_telemetry import (  # noqa: E402
+    CLI_VERSION_UNKNOWN,
+    EFFORT_ENV_VAR,
+    EFFORT_LEVELS,
+    cli_version_from_events,
+    effort_cli_args,
+    effort_mismatch_warnings,
+    probe_claude_version,
+    resolve_effort,
+    validate_effort,
+)
+
 MODEL_ID = "claude-opus-5-5"
 
 STATE_CHANGE_TOOLS = frozenset(
@@ -190,6 +202,7 @@ def run_settings(
     enabled_plugins: dict[str, Any] | None = None,
     fixture: str | None = None,
     denials: list[str] | tuple[str, ...] = (),
+    effort: str | None = None,
 ) -> dict[str, Any]:
     """`--settings` for a real-setup run: the installed session-flow off, so only the copy
     under test loads (probes.md P7); every shell command in the OS sandbox with no network
@@ -230,6 +243,8 @@ def run_settings(
     if fixture:
         doc["autoMode"] = {"environment": ["$defaults", fixture_environment(fixture)]}
         doc["sandbox"]["filesystem"]["denyWrite"] = run_write_denials(fixture)
+    if (validated := validate_effort(effort)) is not None:
+        doc["env"] = {EFFORT_ENV_VAR: validated}
     return doc
 
 
@@ -240,9 +255,18 @@ def claude_command(
     settings: str,
     mcp_config: str,
     resume: str | None = None,
+    effort: str | None = None,
 ) -> list[str]:
     """A real-setup `claude -p` run in the lanes' permission mode (loop-lane convention, "Permission modes")."""
-    cmd = ["claude", "-p", "--model", MODEL_ID, "--permission-mode", "auto"]
+    cmd = [
+        "claude",
+        "-p",
+        "--model",
+        MODEL_ID,
+        *effort_cli_args(effort),
+        "--permission-mode",
+        "auto",
+    ]
     if plugin_dir:
         cmd += ["--plugin-dir", plugin_dir]
     cmd += ["--settings", settings, "--strict-mcp-config", "--mcp-config", mcp_config]
@@ -389,6 +413,7 @@ def child_env(
     stub_bin: str | None,
     gh_config: str,
     profiles: str,
+    effort: str | None = None,
 ) -> dict[str, str]:
     """Environment for an eval child: scrubbed, stub `gh` (when given) first on PATH, an empty
     gh config, and `profiles`, an empty Anthropic configuration directory
@@ -413,6 +438,8 @@ def child_env(
     env["ANTHROPIC_CONFIG_DIR"] = profiles
     if stub_bin:
         env["PATH"] = f"{stub_bin}:{parent.get('PATH', '')}"
+    if (validated := validate_effort(effort)) is not None:
+        env[EFFORT_ENV_VAR] = validated
     return env
 
 
@@ -1129,6 +1156,8 @@ class RunConfig:
     call: Any = None
     python: str = "python3"
     enabled_plugins: dict | None = None
+    effort: str | None = None
+    cli_version: str | None = None
 
 
 CALL_TIMEOUT_SECONDS = 900
@@ -1768,6 +1797,7 @@ def write_run_settings(case: dict, run_dir: Path, cfg: "RunConfig") -> None:
                 cfg.enabled_plugins,
                 fixture=str(run_dir),
                 denials=edit_denials(harness_folders(cfg), str(cfg.root / "runs")),
+                effort=cfg.effort,
             )
         ),
         encoding="utf-8",
@@ -1811,6 +1841,7 @@ def seed_run(
         stub_bin=str(stubs),
         gh_config=str(run_dir / RUN_GH_CONFIG),
         profiles=empty_profiles(cfg.root),
+        effort=cfg.effort,
     )
     env[GIT_CEILING] = str(run_dir.resolve())
     (run_dir / RUN_GH_CONFIG).mkdir(exist_ok=True)
@@ -1900,6 +1931,7 @@ def _claude(
         settings=str(run["config"] / "settings.json"),
         mcp_config=str(run["config"] / "mcp.json"),
         resume=opts.resume,
+        effort=cfg.effort,
     )
     cmd[-1:-1] = [*(["--fork-session"] if opts.fork else []), *opts.extra]
     code, out, err = call(cmd, str(run["repo"]), run["env"])
@@ -2296,6 +2328,7 @@ def make_judge(cfg: RunConfig, workdir: Path, votes: int = 3):
         stub_bin=None,
         gh_config=str(workdir),
         profiles=empty_profiles(cfg.root),
+        effort=cfg.effort,
     )
 
     def judge(question: str, criteria: str, answer: str) -> bool:
@@ -2309,6 +2342,7 @@ def make_judge(cfg: RunConfig, workdir: Path, votes: int = 3):
                 "-p",
                 "--model",
                 MODEL_ID,
+                *effort_cli_args(cfg.effort),
                 "--tools",
                 "",
                 "--strict-mcp-config",
@@ -2351,6 +2385,7 @@ def _reader_workspace(
         stub_bin=str(stubs),
         gh_config=str(copy_dir / RUN_GH_CONFIG),
         profiles=empty_profiles(cfg.root),
+        effort=cfg.effort,
     )
     env[GIT_CEILING] = str(copy_dir.resolve())
     write_stub_gh(
@@ -2443,12 +2478,22 @@ def run_once(spec: RunSpec) -> list[dict]:
                 )
         if readers:
             workspaces[readers[0]] = {**run, "rebase": lambda path: path}
+        resolved_effort = resolve_effort(cfg.effort, run["env"])
+        writer_cli_version = (
+            cli_version_from_events(written.get("writer_events") or [])
+            if written
+            else None
+        )
         for reader in readers:
             graded = {
                 "case": case["name"],
                 "arm": arm,
                 "reader": reader,
                 "index": index,
+                "effort": resolved_effort,
+                "cli_version": writer_cli_version
+                or cfg.cli_version
+                or CLI_VERSION_UNKNOWN,
                 "probes": {},
                 "error": None,
                 "seed_hash": run["seed_hash"],
@@ -2466,6 +2511,14 @@ def run_once(spec: RunSpec) -> list[dict]:
                     str(run_dir), str(space["repo"].parent)
                 )
             read = read_stage(case, arm, Reading(reader, space, mine), cfg)
+            if graded["cli_version"] == CLI_VERSION_UNKNOWN:
+                reader_events = (
+                    (read.get("main") or {}).get("events") or read.get("events") or []
+                )
+                if found_version := cli_version_from_events(
+                    [*reader_events, *(read.get("followup_events") or [])]
+                ):
+                    graded["cli_version"] = found_version
             graded["writer_tokens"] = written["writer_tokens"]
             if main := read.get("main"):
                 graded["reader_tokens"] = main["tokens"]
@@ -2650,6 +2703,7 @@ def cmd_run(args) -> int:
         codex_model=args.codex_model,
         call=checked_call,
         python=sys.executable,
+        effort=validate_effort(args.effort),
     )
     for arm in args.arm:
         cfg.copies.setdefault(arm, cfg.copies.get(arm_base(arm)))
@@ -2706,6 +2760,8 @@ def cmd_run(args) -> int:
             jobs += [
                 (case, arm, readers, index) for index in range(args.runs) if readers
             ]
+    if jobs and "claude" in programs:
+        cfg.cli_version = probe_claude_version(programs["claude"])
     reads = sum(len(job[2]) for job in jobs)
     print(
         f"{len(jobs)} writer runs, {reads} reader runs: {len(cases)} cases x arms {args.arm} x readers {args.reader} x {args.runs}",
@@ -3288,6 +3344,16 @@ def cmd_report(args) -> int:
                 f"seed mismatch: case {case} arm {arm} was seeded {len(found)} ways",
                 fail=True,
             )
+    file_rows: list[tuple[str, list[dict[str, Any]]]] = []
+    for number, path in enumerate(map(Path, args.graded), 1):
+        deduped: dict[tuple[str, str, str, int], dict[str, Any]] = {}
+        for row in _read_rows(path):
+            if not names or row.get("case") in names:
+                deduped[(row["case"], row["arm"], row["reader"], row["index"])] = row
+        file_label = f"{path} (@{number})" if len(args.graded) > 1 else str(path)
+        file_rows.append((file_label, list(deduped.values())))
+    for warning in effort_mismatch_warnings(file_rows):
+        lines.say(warning)
     for number, path in enumerate(map(Path, args.graded), 1):
         if not (path.parent / STARTS).is_file():
             lines.say(
@@ -3952,6 +4018,7 @@ def cmd_calibrate(args) -> int:
         copies={},
         codex_model="",
         call=with_logins(with_programs(default_call, programs)),
+        effort=validate_effort(args.effort),
     )
     workdir = cfg.root / "judge"
     workdir.mkdir(parents=True, exist_ok=True)
@@ -4009,6 +4076,12 @@ def main(argv: list[str] | None = None) -> int:
         p.add_argument("--tmpdir", required=True, help="short TMPDIR for every child")
         p.add_argument("--evals-dir", default=str(HERE.parents[1] / "evals"))
         p.add_argument("--case", action="append", default=[])
+        p.add_argument(
+            "--effort",
+            choices=EFFORT_LEVELS,
+            default=None,
+            help="optional effort level forwarded to `claude -p` and settings env when set (default: unset)",
+        )
     run = sub.choices["run"]
     run.add_argument("--repo-root", default=str(HERE.parents[3]))
     run.add_argument("--arm", action="append", required=True, choices=ARMS)
