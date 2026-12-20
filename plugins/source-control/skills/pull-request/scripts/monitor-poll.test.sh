@@ -55,6 +55,7 @@ EV_FIXTURES="$SCRIPT_DIR/fixtures"
 EV_BANNER_FIXTURE="$EV_FIXTURES/gh-event-listen-attach.stderr.txt"
 EV_CHECK_SUITE_FIXTURE="$EV_FIXTURES/gh-event-listen-check-suite.jsonl"
 EV_LIMIT_FIXTURE="$EV_FIXTURES/gh-event-listen-subscription-limit.stderr.txt"
+CODEX_SUMMARY_FIXTURE="$EV_FIXTURES/codex-review-summary-comment.json"
 export EV_BANNER_FIXTURE EV_LIMIT_FIXTURE
 
 ev_json() {
@@ -837,9 +838,7 @@ echo in_progress >"$SETC/c"
   timeout 15 bash "$POLL" --pr 5 --no-events --interval 1 --until-settled --checkout "$CHECKOUT" >"$SETC/out" 2>&1) &
 mp_pid=$!
 wait_count "$SETC/tcount" 1
-cat >"$SETC/comments" <<'JSON'
-[{"id":901,"user":{"login":"chatgpt-codex-connector[bot]"},"updated_at":"2099-01-01T00:00:00Z","body":"<!-- codex-review-state:v1 {\"code_review\":{\"has_any_findings\":false,\"has_unresolved_findings\":false,\"status\":\"completed\"},\"security_review\":{\"has_any_findings\":null,\"has_unresolved_findings\":null,\"status\":null}} -->"}]
-JSON
+jq -c '[. | .updated_at = "2099-01-01T00:00:00Z"]' "$CODEX_SUMMARY_FIXTURE" >"$SETC/comments"
 wait_count "$SETC/count" 2
 sleep 0.3
 if kill -0 "$mp_pid" 2>/dev/null; then
@@ -853,7 +852,7 @@ wait "$mp_pid"
 rc=$?
 out=$(cat "$SETC/out")
 assert_exit "--until-settled: exits 0 after clean Codex summary once c settles" 0 "$rc"
-assert_contains "--until-settled: clean Codex summary is still printed" "$out" "COMMENT chatgpt-codex-connector[bot] #901"
+assert_contains "--until-settled: clean Codex summary is still printed" "$out" "COMMENT chatgpt-codex-connector[bot] #7893119087"
 assert_contains "--until-settled: prints SETTLED line after c finishes" "$out" "SETTLED 1111111111111111111111111111111111111111 pass=3 fail=0"
 
 SETD="$TEST_TMPDIR/until-settled-codex-findings"
@@ -869,14 +868,12 @@ echo '[]' >"$SETD/comments"
   timeout 15 bash "$POLL" --pr 5 --no-events --interval 1 --until-settled --checkout "$CHECKOUT" >"$SETD/out" 2>&1) &
 mp_pid=$!
 wait_count "$SETD/tcount" 1
-cat >"$SETD/comments" <<'JSON'
-[{"id":902,"user":{"login":"chatgpt-codex-connector[bot]"},"updated_at":"2099-01-01T00:00:00Z","body":"<!-- codex-review-state:v1 {\"code_review\":{\"has_any_findings\":true,\"has_unresolved_findings\":true,\"status\":\"completed\"}} -->"}]
-JSON
+jq -c '[. | .id = 7893119088 | .updated_at = "2099-01-01T00:00:00Z" | .body |= (sub("\"has_any_findings\":false"; "\"has_any_findings\":true") | sub("\"has_unresolved_findings\":false"; "\"has_unresolved_findings\":true"))]' "$CODEX_SUMMARY_FIXTURE" >"$SETD/comments"
 wait "$mp_pid"
 rc=$?
 out=$(cat "$SETD/out")
 assert_exit "--until-settled: Codex summary with findings wakes immediately while c is pending" 0 "$rc"
-assert_contains "--until-settled: prints Codex findings comment" "$out" "COMMENT chatgpt-codex-connector[bot] #902"
+assert_contains "--until-settled: prints Codex findings comment" "$out" "COMMENT chatgpt-codex-connector[bot] #7893119088"
 assert_not_contains "--until-settled: did not print SETTLED on urgent comment wake" "$out" "SETTLED "
 
 EVMR="$TEST_TMPDIR/ev-multi-race"
