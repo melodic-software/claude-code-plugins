@@ -17,6 +17,7 @@ workflow_gates() {
   local -a wfs=("$wf")
   if [[ "$wf" == "$WORKFLOW" ]]; then
     local wf_dir="${wf%/*}" child
+    [[ -f "$wf_dir/_pr-run-checks.yml" ]] && wfs+=("$wf_dir/_pr-run-checks.yml")
     for child in "$wf_dir"/../actions/pr-require-checks/*/action.yml; do
       [[ -f "$child" ]] && wfs+=("$child")
     done

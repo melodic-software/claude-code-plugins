@@ -340,8 +340,8 @@ done < <(
     /^jobs:[[:blank:]]*$/ { injobs = 1; next }
     injobs && /^[^[:blank:]#]/ { injobs = 0 }
     injobs && /^  [A-Za-z_][A-Za-z0-9_-]*:[[:blank:]]*(#.*)?$/ { job = $1; sub(/:.*/, "", job); next }
-    injobs && job != "" && /^        uses:[[:blank:]]*(\$\/|\.\/)\.github\/actions\/pr-require-checks\/[A-Za-z0-9_.-]+[[:blank:]]*$/ {
-      rel = $2; sub(/^(\$\/|\.\/)/, "", rel); print job "\t" rel
+    injobs && job != "" && /^      (- |  )uses:[[:blank:]]*(\$\/|\.\/)\.github\/actions\/pr-require-checks\/[A-Za-z0-9_.-]+[[:blank:]]*$/ {
+      rel = $NF; sub(/^(\$\/|\.\/)/, "", rel); print job "\t" rel
     }
   ' "$WORKFLOW"
 )

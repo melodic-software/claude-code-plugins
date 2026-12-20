@@ -91,7 +91,7 @@ report() {
 PARSE_WORKFLOW="$WORKFLOW"
 EXPANDED_TMP=""
 trap '[[ -z "$EXPANDED_TMP" ]] || rm -f "$EXPANDED_TMP"' EXIT
-if grep -qE '^    uses:[[:space:]]*(\$/|\./)\.github/workflows/_[A-Za-z0-9_.-]+\.ya?ml[[:space:]]*$|^        uses:[[:space:]]*(\$/|\./)\.github/actions/pr-require-checks/[A-Za-z0-9_.-]+[[:space:]]*$' "$WORKFLOW"; then
+if grep -qE '^    uses:[[:space:]]*(\$/|\./)\.github/workflows/_[A-Za-z0-9_.-]+\.ya?ml[[:space:]]*$|^      (- |  )uses:[[:space:]]*(\$/|\./)\.github/actions/pr-require-checks/[A-Za-z0-9_.-]+[[:space:]]*$' "$WORKFLOW"; then
   EXPANDED_TMP="$(mktemp)" || exit 2
   node - "$WORKFLOW" "$EXPANDED_TMP" <<'JS' || {
 const fs = require("node:fs");
@@ -110,8 +110,7 @@ function expandCompositeSteps(jobLines) {
   const actionOutputs = new Map();
   // First pass: collect composite actions called inside this job to map `steps.<id>.outputs.<k>` in job outputs
   for (let j = 0; j < jobLines.length; j += 1) {
-    const stepMatch = /^      - name:[ \t]*/.exec(jobLines[j]);
-    if (!stepMatch) continue;
+    if (!/^      - /.test(jobLines[j])) continue;
     let end = j + 1;
     while (end < jobLines.length && !/^      - /.test(jobLines[end]) && !/^    [A-Za-z_][A-Za-z0-9_-]*:/.test(jobLines[end])) {
       end += 1;
@@ -120,9 +119,9 @@ function expandCompositeSteps(jobLines) {
     let stepId = null;
     let actionRel = null;
     for (const bl of block) {
-      const idm = /^        id:[ \t]*([A-Za-z0-9_-]+)[ \t]*$/.exec(bl);
+      const idm = /^      (?:- |  )id:[ \t]*([A-Za-z0-9_-]+)[ \t]*$/.exec(bl);
       if (idm) stepId = idm[1];
-      const um = /^        uses:[ \t]*(?:\$\/|\.\/)(\.github\/actions\/pr-require-checks\/[A-Za-z0-9_.-]+)[ \t]*$/.exec(bl);
+      const um = /^      (?:- |  )uses:[ \t]*(?:\$\/|\.\/)(\.github\/actions\/pr-require-checks\/[A-Za-z0-9_.-]+)[ \t]*$/.exec(bl);
       if (um) actionRel = um[1];
     }
     if (actionRel && stepId) {
@@ -159,7 +158,7 @@ function expandCompositeSteps(jobLines) {
       continue;
     }
 
-    if (/^      - name:[ \t]*/.test(jl)) {
+    if (/^      - /.test(jl)) {
       let end = j + 1;
       while (end < jobLines.length && !/^      - /.test(jobLines[end]) && !/^    [A-Za-z_][A-Za-z0-9_-]*:/.test(jobLines[end])) {
         end += 1;
@@ -167,7 +166,7 @@ function expandCompositeSteps(jobLines) {
       const block = jobLines.slice(j, end);
       let actionRel = null;
       for (const bl of block) {
-        const um = /^        uses:[ \t]*(?:\$\/|\.\/)(\.github\/actions\/pr-require-checks\/[A-Za-z0-9_.-]+)[ \t]*$/.exec(bl);
+        const um = /^      (?:- |  )uses:[ \t]*(?:\$\/|\.\/)(\.github\/actions\/pr-require-checks\/[A-Za-z0-9_.-]+)[ \t]*$/.exec(bl);
         if (um) actionRel = um[1];
       }
       if (actionRel) {
@@ -176,10 +175,17 @@ function expandCompositeSteps(jobLines) {
           const inputMap = new Map();
           let inWith = false;
           for (const bl of block) {
+            const flowWith = /^        with:[ \t]*\{(.*)\}[ \t]*$/.exec(bl);
+            if (flowWith) {
+              for (const fm of flowWith[1].matchAll(/([A-Za-z0-9_-]+):[ \t]*['"]?\$\{\{[ \t]*([^}]+?)[ \t]*\}\}['"]?/g)) {
+                inputMap.set(fm[1], fm[2]);
+              }
+              continue;
+            }
             if (/^        with:[ \t]*$/.test(bl)) { inWith = true; continue; }
             if (inWith) {
               if (/^        [^ \t]/.test(bl)) { inWith = false; continue; }
-              const wm = /^          ([A-Za-z0-9_-]+):[ \t]*\$\{\{[ \t]*([^}]+?)[ \t]*\}\}[ \t]*$/.exec(bl);
+              const wm = /^          ([A-Za-z0-9_-]+):[ \t]*['"]?\$\{\{[ \t]*([^}]+?)[ \t]*\}\}['"]?[ \t]*$/.exec(bl);
               if (wm) inputMap.set(wm[1], wm[2]);
             }
           }

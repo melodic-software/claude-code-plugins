@@ -2,15 +2,11 @@ name: PR Require Checks
 
 on:
   workflow_dispatch:
-  schedule:
-    - cron: '17 9 * * *'
-  pull_request:
-    types: [opened, synchronize, reopened, ready_for_review, edited, labeled, unlabeled]
-  merge_group:
-    types: [checks_requested]
+  schedule: [{ cron: '17 9 * * *' }]
+  pull_request: { types: [opened, synchronize, reopened, ready_for_review, edited, labeled, unlabeled] }
+  merge_group: { types: [checks_requested] }
 
-permissions:
-  contents: read
+permissions: { contents: read }
 
 concurrency:
   group: >-
@@ -36,10 +32,7 @@ jobs:
     steps:
       - name: Mark the lanes in flight
         if: github.event_name == 'pull_request' && github.event.pull_request.head.repo.id == github.repository_id
-        env:
-          GH_TOKEN: ${{ github.token }}
-          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
-          DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
+        env: { GH_TOKEN: '${{ github.token }}', HEAD_SHA: '${{ github.event.pull_request.head.sha }}', DEFAULT_BRANCH: '${{ github.event.repository.default_branch }}' }
         run: |
           d=$(mktemp -d); trap 'rm -rf "$d"' EXIT
           if [[ ${DEFAULT_BRANCH:-} =~ ^[A-Za-z0-9_][A-Za-z0-9._/-]*$ && $DEFAULT_BRANCH != *..* ]] && git init -q --bare "$d/r" && GIT_TERMINAL_PROMPT=0 git -C "$d/r" fetch -q --no-tags --depth=1 --filter=blob:none "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY.git" "refs/heads/$DEFAULT_BRANCH"; then git -C "$d/r" show "FETCH_HEAD:.github/capabilities/pr-checks/mark-lanes.sh" >"$d/s.sh" 2>/dev/null || true; git -C "$d/r" show "FETCH_HEAD:.github/actions/log-api-budget/api-budget.bash" >"$d/b.bash" 2>/dev/null || true; fi
@@ -51,9 +44,7 @@ jobs:
     if: github.event_name == 'merge_group'
     runs-on: ubuntu-slim
     timeout-minutes: 3
-    permissions:
-      actions: write
-      contents: read
+    permissions: { actions: write, contents: read }
     steps:
       - name: Check out reaper script from default branch
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -64,11 +55,7 @@ jobs:
             .github/scripts/pr-require-checks/reap-merge-group-zombies.sh
             .github/actions/log-api-budget
       - name: Cancel superseded merge-group runs
-        env:
-          GH_TOKEN: ${{ github.token }}
-          BASE_BRANCH: ${{ github.event.merge_group.base_ref }}
-          CURRENT_HEAD_SHA: ${{ github.event.merge_group.head_sha }}
-          TARGET_WORKFLOW: pr-require-checks.yml
+        env: { GH_TOKEN: '${{ github.token }}', BASE_BRANCH: '${{ github.event.merge_group.base_ref }}', CURRENT_HEAD_SHA: '${{ github.event.merge_group.head_sha }}', TARGET_WORKFLOW: pr-require-checks.yml }
         run: |
           [[ -f .github/scripts/pr-require-checks/reap-merge-group-zombies.sh ]] || { echo '::notice::reaper not on default branch yet'; exit 0; }
           bash .github/scripts/pr-require-checks/reap-merge-group-zombies.sh
@@ -76,18 +63,14 @@ jobs:
         if: always()
         timeout-minutes: 1
         uses: $/.github/actions/log-api-budget
-        with:
-          tokens: github-token
+        with: { tokens: github-token }
 
   select-tests:
     name: Select Tests
     if: ${{ !(github.event.pull_request.head.repo.full_name == github.repository && contains(',labeled:false,unlabeled:false,edited:false,', format(',{0}:{1},', github.event.action, github.event.changes.base != null))) }}
     runs-on: ubuntu-24.04
     timeout-minutes: 12
-    permissions:
-      contents: read
-      pull-requests: read
-      statuses: read
+    permissions: { contents: read, pull-requests: read, statuses: read }
     outputs:
       run_full: ${{ steps.run.outputs.run_full }}
       run_tests: ${{ steps.run.outputs.run_tests }}
@@ -116,24 +99,17 @@ jobs:
       playwright_cache_key: ${{ steps.run.outputs.playwright_cache_key }}
       standards_sha: ${{ steps.run.outputs.standards_sha }}
     steps:
-      - name: Check out
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - name: Select tests
-        id: run
+      - id: run
         uses: $/.github/actions/pr-require-checks/select-tests
-        with:
-          lanes-app-sender-id: ${{ vars.AUTOMATION_LANES_APP_SENDER_ID }}
-          automation-lanes-enabled: ${{ vars.AUTOMATION_LANES_ENABLED }}
-          automation-lanes-repo-enabled: ${{ vars.AUTOMATION_LANES_REPO_ENABLED }}
+        with: { lanes-app-sender-id: '${{ vars.AUTOMATION_LANES_APP_SENDER_ID }}', automation-lanes-enabled: '${{ vars.AUTOMATION_LANES_ENABLED }}', automation-lanes-repo-enabled: '${{ vars.AUTOMATION_LANES_REPO_ENABLED }}' }
       - name: Log the API budget at the end
         if: always() && github.event_name != 'merge_group'
         timeout-minutes: 1
         uses: $/.github/actions/log-api-budget
-        with:
-          tokens: github-token
-          outside: ${{ github.event_name == 'pull_request' && 'detect-changes:pulls/files' || '' }}
+        with: { tokens: github-token, outside: "${{ github.event_name == 'pull_request' && 'detect-changes:pulls/files' || '' }}" }
 
   lint-repo:
     name: Lint Repo
@@ -141,160 +117,34 @@ jobs:
     if: ${{ !(github.event.pull_request.head.repo.full_name == github.repository && contains(',labeled:false,unlabeled:false,edited:false,', format(',{0}:{1},', github.event.action, github.event.changes.base != null))) && github.event.pull_request.draft != true }}
     runs-on: ubuntu-24.04
     timeout-minutes: 24
-    permissions:
-      contents: read
-      checks: read
-    env:
-      STANDARDS_COMMIT: ${{ needs.select-tests.outputs.standards_sha }}
+    permissions: { contents: read, checks: read }
+    env: { STANDARDS_COMMIT: '${{ needs.select-tests.outputs.standards_sha }}' }
     steps:
-      - name: Check out
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
           fetch-depth: 0
-      - name: Lint repository
-        uses: $/.github/actions/pr-require-checks/lint-repo
-        with:
-          lane-base: ${{ needs.select-tests.outputs.lane_base }}
-          standards-sha: ${{ needs.select-tests.outputs.standards_sha }}
-          run-full: ${{ needs.select-tests.outputs.run_full }}
-          run-workflows: ${{ needs.select-tests.outputs.run_workflows }}
+      - uses: $/.github/actions/pr-require-checks/lint-repo
+        with: { lane-base: '${{ needs.select-tests.outputs.lane_base }}', standards-sha: '${{ needs.select-tests.outputs.standards_sha }}', run-full: '${{ needs.select-tests.outputs.run_full }}', run-workflows: '${{ needs.select-tests.outputs.run_workflows }}' }
       - name: Log the API budget at the end
         if: always()
         timeout-minutes: 1
         uses: $/.github/actions/log-api-budget
-        with:
-          tokens: github-token
+        with: { tokens: github-token }
 
   pr-run-checks:
     name: PR Run Checks
     if: ${{ !(github.event.pull_request.head.repo.full_name == github.repository && contains(',labeled:false,unlabeled:false,edited:false,', format(',{0}:{1},', github.event.action, github.event.changes.base != null))) && github.event.pull_request.draft != true }}
-    permissions:
-      contents: read
-      pull-requests: read
-    uses: melodic-software/ci-workflows/.github/workflows/run-checks.yml@main
-    with:
-      runner: ubuntu-24.04
-      filters: |
-        comment-lint:
-          .github/**
-          docs/conventions/**
-          AGENTS.md
-          CLAUDE.md
-          **/*.sh
-          **/*.bash
-          **/*.py
-          **/*.js
-          **/*.cjs
-          **/*.mjs
-          **/*.ts
-          **/*.tsx
-          **/*.ps1
-          **/*.psm1
-        markdown:
-          .github/**
-          **/*.md
-          .changes/**/*.md
-          **/.markdownlint*
-        actionlint:
-          .github/**
-        check-jsonschema:
-          .github/**
-        policy-ratchets:
-          .github/**
-          scripts/**
-          lib/**
-          plugins/**
-          automation.json
-          **/*.md
-          **/*.sh
-          **/*.bash
-          **/*.py
-          **/*.js
-          **/*.cjs
-          **/*.mjs
-          **/*.ts
-          **/*.tsx
-          **/*.yml
-          **/*.yaml
-        max-file-lines:
-          .github/**
-          scripts/**
-          lib/**
-          plugins/**
-          **/*.sh
-          **/*.py
-          **/*.js
-          **/*.cjs
-          **/*.mjs
-          **/*.ts
-          **/*.tsx
-        biome:
-          .github/**
-          scripts/**
-          lib/**
-          plugins/**
-          biome.json
-          package.json
-          package-lock.json
-          **/*.js
-          **/*.cjs
-          **/*.mjs
-          **/*.jsx
-          **/*.ts
-          **/*.tsx
-        ruff:
-          .github/**
-          scripts/**
-          lib/**
-          plugins/**
-          ruff.toml
-          pyproject.toml
-          **/*.py
-        vulture:
-          .github/**
-          scripts/**
-          lib/**
-          plugins/**
-          pyproject.toml
-          **/*.py
-        ast-grep:
-          .github/**
-          scripts/**
-          lib/**
-          plugins/**
-          **/*.js
-          **/*.cjs
-          **/*.mjs
-          **/*.ts
-          **/*.tsx
-          **/*.py
-        knip:
-          .github/**
-          package.json
-          package-lock.json
-          **/knip.*
-          **/*.js
-          **/*.cjs
-          **/*.mjs
-          **/*.ts
-          **/*.tsx
-        golangci:
-          **/*.go
-          **/go.mod
-          **/go.sum
+    permissions: { contents: read, pull-requests: read }
+    uses: ./.github/workflows/_pr-run-checks.yml
 
   pr-audit-workflows:
     name: PR Audit Workflows
     needs: [select-tests]
     if: ${{ !(github.event.pull_request.head.repo.full_name == github.repository && contains(',labeled:false,unlabeled:false,edited:false,', format(',{0}:{1},', github.event.action, github.event.changes.base != null))) && github.event.pull_request.draft != true && needs.select-tests.outputs.run_workflows == 'true' }}
-    permissions:
-      contents: read
-    uses: melodic-software/ci-workflows/.github/workflows/pr-audit-workflows.yml@main
-    with:
-      runner: ubuntu-24.04
-      paths: .
-      fail-on-severity: low
+    permissions: { contents: read, security-events: write }
+    uses: melodic-software/ci-workflows/.github/workflows/audit-workflows.yml@main
+    with: { runner: ubuntu-24.04, paths: ., fail-on-severity: low }
 
   lint-shell:
     name: Lint Shell
@@ -302,27 +152,19 @@ jobs:
     if: ${{ !(github.event.pull_request.head.repo.full_name == github.repository && contains(',labeled:false,unlabeled:false,edited:false,', format(',{0}:{1},', github.event.action, github.event.changes.base != null))) && github.event.pull_request.draft != true && needs.select-tests.outputs.run_shell == 'true' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 15
-    permissions:
-      contents: read
-      checks: read
-    env:
-      STANDARDS_COMMIT: ${{ needs.select-tests.outputs.standards_sha }}
+    permissions: { contents: read, checks: read }
+    env: { STANDARDS_COMMIT: '${{ needs.select-tests.outputs.standards_sha }}' }
     steps:
-      - name: Check out
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - name: Lint shell scripts
-        uses: $/.github/actions/pr-require-checks/lint-shell
-        with:
-          lane-base: ${{ needs.select-tests.outputs.lane_base }}
-          standards-sha: ${{ needs.select-tests.outputs.standards_sha }}
+      - uses: $/.github/actions/pr-require-checks/lint-shell
+        with: { lane-base: '${{ needs.select-tests.outputs.lane_base }}', standards-sha: '${{ needs.select-tests.outputs.standards_sha }}' }
       - name: Log the API budget at the end
         if: always()
         timeout-minutes: 1
         uses: $/.github/actions/log-api-budget
-        with:
-          tokens: github-token
+        with: { tokens: github-token }
 
   check-plugins:
     name: Check Plugins
@@ -333,13 +175,10 @@ jobs:
     permissions:
       contents: read
       pull-requests: read
-    outputs:
-      queued-pr-waited: ${{ steps.run.outputs.queued-pr-waited }}
-    env:
-      STANDARDS_COMMIT: ${{ needs.select-tests.outputs.standards_sha }}
+    outputs: { queued-pr-waited: '${{ steps.run.outputs.queued-pr-waited }}' }
+    env: { STANDARDS_COMMIT: '${{ needs.select-tests.outputs.standards_sha }}' }
     steps:
-      - name: Check out
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
           fetch-depth: 0
@@ -347,20 +186,14 @@ jobs:
         uses: melodic-software/ci-workflows/.github/actions/check-managed-files@main
       - name: Return the tree to the checked-out commit
         run: bash .github/scripts/pr-require-checks/restore-checked-out-tree.sh
-      - name: Check plugins
-        id: run
+      - id: run
         uses: $/.github/actions/pr-require-checks/check-plugins
-        with:
-          lane-base: ${{ needs.select-tests.outputs.lane_base }}
-          standards-sha: ${{ needs.select-tests.outputs.standards_sha }}
-          run-manifests: ${{ needs.select-tests.outputs.run_manifests }}
-          run-tests: ${{ needs.select-tests.outputs.run_tests }}
+        with: { lane-base: '${{ needs.select-tests.outputs.lane_base }}', standards-sha: '${{ needs.select-tests.outputs.standards_sha }}', run-manifests: '${{ needs.select-tests.outputs.run_manifests }}', run-tests: '${{ needs.select-tests.outputs.run_tests }}' }
       - name: Log the API budget at the end
         if: always()
         timeout-minutes: 1
         uses: $/.github/actions/log-api-budget
-        with:
-          tokens: github-token
+        with: { tokens: github-token }
 
   check-catalog:
     name: Check Catalog
@@ -368,8 +201,7 @@ jobs:
     if: ${{ !(github.event.pull_request.head.repo.full_name == github.repository && contains(',labeled:false,unlabeled:false,edited:false,', format(',{0}:{1},', github.event.action, github.event.changes.base != null))) && github.event.pull_request.draft != true }}
     runs-on: ubuntu-24.04
     timeout-minutes: 9
-    permissions:
-      contents: read
+    permissions: { contents: read }
     steps:
       - name: Check out
         if: needs.select-tests.outputs.run_tests == 'true'
@@ -379,9 +211,7 @@ jobs:
       - name: Check catalog
         if: needs.select-tests.outputs.run_tests == 'true'
         uses: $/.github/actions/pr-require-checks/check-catalog
-        with:
-          lane-base: ${{ needs.select-tests.outputs.lane_base }}
-          run-tests: ${{ needs.select-tests.outputs.run_tests }}
+        with: { lane-base: '${{ needs.select-tests.outputs.lane_base }}', run-tests: '${{ needs.select-tests.outputs.run_tests }}' }
       - name: Report not applicable to a docs-only diff
         if: needs.select-tests.outputs.run_tests == 'false'
         run: echo "The diff is within the docs-only allowlist (scripts/docs-only-paths.txt); the plugin validation, the rendered-view HTML assets, the shared-library copies, the page token literals, the declared prerequisites and the plugin profiles cannot be affected — reporting success."
@@ -389,8 +219,7 @@ jobs:
         if: always() && hashFiles('.github/actions/log-api-budget/action.yml') != ''
         timeout-minutes: 1
         uses: $/.github/actions/log-api-budget
-        with:
-          tokens: github-token
+        with: { tokens: github-token }
 
   check-skills:
     name: Check Skills
@@ -398,9 +227,7 @@ jobs:
     if: ${{ !(github.event.pull_request.head.repo.full_name == github.repository && contains(',labeled:false,unlabeled:false,edited:false,', format(',{0}:{1},', github.event.action, github.event.changes.base != null))) && github.event.pull_request.draft != true }}
     runs-on: ubuntu-24.04
     timeout-minutes: 21
-    permissions:
-      contents: read
-      checks: read
+    permissions: { contents: read, checks: read }
     steps:
       - name: Check out
         if: needs.select-tests.outputs.run_tests == 'true'
@@ -411,10 +238,7 @@ jobs:
       - name: Check skills
         if: needs.select-tests.outputs.run_tests == 'true'
         uses: $/.github/actions/pr-require-checks/check-skills
-        with:
-          lane-base: ${{ needs.select-tests.outputs.lane_base }}
-          run-skill-checker: ${{ needs.select-tests.outputs.run_skill_checker }}
-          run-tests: ${{ needs.select-tests.outputs.run_tests }}
+        with: { lane-base: '${{ needs.select-tests.outputs.lane_base }}', run-skill-checker: '${{ needs.select-tests.outputs.run_skill_checker }}', run-tests: '${{ needs.select-tests.outputs.run_tests }}' }
       - name: Report not applicable to a docs-only diff
         if: needs.select-tests.outputs.run_tests == 'false'
         run: echo "The diff is within the docs-only allowlist (scripts/docs-only-paths.txt); the skill, eval, and portability checks cannot be affected — reporting success."
@@ -422,8 +246,7 @@ jobs:
         if: always() && hashFiles('.github/actions/log-api-budget/action.yml') != ''
         timeout-minutes: 1
         uses: $/.github/actions/log-api-budget
-        with:
-          tokens: github-token
+        with: { tokens: github-token }
 
   test-bash:
     name: Test Bash
@@ -431,35 +254,19 @@ jobs:
     if: ${{ !(github.event.pull_request.head.repo.full_name == github.repository && contains(',labeled:false,unlabeled:false,edited:false,', format(',{0}:{1},', github.event.action, github.event.changes.base != null))) && github.event.pull_request.draft != true && needs.select-tests.outputs.run_bash == 'true' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 30
-    permissions:
-      contents: read
-    strategy:
-      fail-fast: false
-      matrix:
-        leg: ${{ fromJSON(needs.select-tests.outputs.bash_legs || '[0]') }}
-    env:
-      LEG: ${{ strategy.job-index }}
-      PLAN: ${{ needs.select-tests.outputs.bash_plan }}
-      LEG_PLAN: ${{ needs.select-tests.outputs.bash_needs }}
-      BROWSER_CACHE_KEY: ${{ needs.select-tests.outputs.playwright_cache_key }}
+    permissions: { contents: read }
+    strategy: { fail-fast: false, matrix: { leg: "${{ fromJSON(needs.select-tests.outputs.bash_legs || '[0]') }}" } }
+    env: { LEG: '${{ strategy.job-index }}', PLAN: '${{ needs.select-tests.outputs.bash_plan }}', LEG_PLAN: '${{ needs.select-tests.outputs.bash_needs }}', BROWSER_CACHE_KEY: '${{ needs.select-tests.outputs.playwright_cache_key }}' }
     steps:
-      - name: Check out
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - name: Run bash test leg
-        uses: $/.github/actions/pr-require-checks/test-bash
-        with:
-          legs: ${{ needs.select-tests.outputs.bash_legs }}
-          plan: ${{ needs.select-tests.outputs.bash_plan }}
-          needs: ${{ needs.select-tests.outputs.bash_needs }}
-          playwright-cache-key: ${{ needs.select-tests.outputs.playwright_cache_key }}
+      - uses: $/.github/actions/pr-require-checks/test-bash
       - name: Log the API budget at the end
         if: always()
         timeout-minutes: 1
         uses: $/.github/actions/log-api-budget
-        with:
-          tokens: github-token
+        with: { tokens: github-token }
 
   verify-test-scope:
     name: Verify Test Scope
@@ -467,36 +274,19 @@ jobs:
     if: ${{ !(github.event.pull_request.head.repo.full_name == github.repository && contains(',labeled:false,unlabeled:false,edited:false,', format(',{0}:{1},', github.event.action, github.event.changes.base != null))) && github.event.pull_request.draft != true && needs.select-tests.outputs.run_selection == 'true' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 20
-    permissions:
-      contents: read
-    strategy:
-      fail-fast: false
-      matrix:
-        shard: ${{ fromJSON(needs.select-tests.outputs.selection_shards || '[0]') }}
-    env:
-      SHARD: ${{ strategy.job-index }}
-      SUITES: ${{ needs.select-tests.outputs.selection_suites }}
-      TRACE_SHARDS: ${{ needs.select-tests.outputs.selection_shards }}
-      LEG_PLAN: ${{ needs.select-tests.outputs.selection_needs }}
-      BROWSER_CACHE_KEY: ${{ needs.select-tests.outputs.playwright_cache_key }}
+    permissions: { contents: read }
+    strategy: { fail-fast: false, matrix: { shard: "${{ fromJSON(needs.select-tests.outputs.selection_shards || '[0]') }}" } }
+    env: { SHARD: '${{ strategy.job-index }}', SUITES: '${{ needs.select-tests.outputs.selection_suites }}', TRACE_SHARDS: '${{ needs.select-tests.outputs.selection_shards }}', LEG_PLAN: '${{ needs.select-tests.outputs.selection_needs }}', BROWSER_CACHE_KEY: '${{ needs.select-tests.outputs.playwright_cache_key }}' }
     steps:
-      - name: Check out
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - name: Verify test scope shard
-        uses: $/.github/actions/pr-require-checks/verify-scope
-        with:
-          suites: ${{ needs.select-tests.outputs.selection_suites }}
-          shards: ${{ needs.select-tests.outputs.selection_shards }}
-          needs: ${{ needs.select-tests.outputs.selection_needs }}
-          playwright-cache-key: ${{ needs.select-tests.outputs.playwright_cache_key }}
+      - uses: $/.github/actions/pr-require-checks/verify-scope
       - name: Log the API budget at the end
         if: always()
         timeout-minutes: 1
         uses: $/.github/actions/log-api-budget
-        with:
-          tokens: github-token
+        with: { tokens: github-token }
 
   test-python:
     name: Test Python
@@ -504,29 +294,14 @@ jobs:
     if: ${{ !(github.event.pull_request.head.repo.full_name == github.repository && contains(',labeled:false,unlabeled:false,edited:false,', format(',{0}:{1},', github.event.action, github.event.changes.base != null))) && github.event.pull_request.draft != true && needs.select-tests.outputs.run_python == 'true' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 13
-    permissions:
-      contents: read
-    strategy:
-      fail-fast: false
-      matrix:
-        leg: ${{ fromJSON(needs.select-tests.outputs.python_legs || '[0]') }}
-    env:
-      LEG: ${{ strategy.job-index }}
-      PLAN: ${{ needs.select-tests.outputs.python_plan }}
-      LEG_PLAN: ${{ needs.select-tests.outputs.python_needs }}
-      BROWSER_CACHE_KEY: ${{ needs.select-tests.outputs.playwright_cache_key }}
+    permissions: { contents: read }
+    strategy: { fail-fast: false, matrix: { leg: "${{ fromJSON(needs.select-tests.outputs.python_legs || '[0]') }}" } }
+    env: { LEG: '${{ strategy.job-index }}', PLAN: '${{ needs.select-tests.outputs.python_plan }}', LEG_PLAN: '${{ needs.select-tests.outputs.python_needs }}', BROWSER_CACHE_KEY: '${{ needs.select-tests.outputs.playwright_cache_key }}' }
     steps:
-      - name: Check out
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - name: Run python test leg
-        uses: $/.github/actions/pr-require-checks/test-python
-        with:
-          legs: ${{ needs.select-tests.outputs.python_legs }}
-          plan: ${{ needs.select-tests.outputs.python_plan }}
-          needs: ${{ needs.select-tests.outputs.python_needs }}
-          playwright-cache-key: ${{ needs.select-tests.outputs.playwright_cache_key }}
+      - uses: $/.github/actions/pr-require-checks/test-python
 
   test-node:
     name: Test Node
@@ -534,25 +309,14 @@ jobs:
     if: ${{ !(github.event.pull_request.head.repo.full_name == github.repository && contains(',labeled:false,unlabeled:false,edited:false,', format(',{0}:{1},', github.event.action, github.event.changes.base != null))) && github.event.pull_request.draft != true && needs.select-tests.outputs.run_node == 'true' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 11
-    permissions:
-      contents: read
-    strategy:
-      fail-fast: false
-      matrix:
-        leg: ${{ fromJSON(needs.select-tests.outputs.node_legs || '[0]') }}
-    env:
-      LEG: ${{ strategy.job-index }}
-      PLAN: ${{ needs.select-tests.outputs.node_plan }}
+    permissions: { contents: read }
+    strategy: { fail-fast: false, matrix: { leg: "${{ fromJSON(needs.select-tests.outputs.node_legs || '[0]') }}" } }
+    env: { LEG: '${{ strategy.job-index }}', PLAN: '${{ needs.select-tests.outputs.node_plan }}' }
     steps:
-      - name: Check out
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - name: Run node test leg
-        uses: $/.github/actions/pr-require-checks/test-node
-        with:
-          legs: ${{ needs.select-tests.outputs.node_legs }}
-          plan: ${{ needs.select-tests.outputs.node_plan }}
+      - uses: $/.github/actions/pr-require-checks/test-node
 
   check-tests:
     name: Check Tests
@@ -560,11 +324,9 @@ jobs:
     if: ${{ !(github.event.pull_request.head.repo.full_name == github.repository && contains(',labeled:false,unlabeled:false,edited:false,', format(',{0}:{1},', github.event.action, github.event.changes.base != null))) && github.event.pull_request.draft != true && needs.select-tests.outputs.run_check_tests == 'true' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 10
-    permissions:
-      contents: read
+    permissions: { contents: read }
     steps:
-      - name: Check out
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
       - name: Check every test for tests that cannot fail
@@ -573,8 +335,7 @@ jobs:
         if: always()
         timeout-minutes: 1
         uses: $/.github/actions/log-api-budget
-        with:
-          tokens: github-token
+        with: { tokens: github-token }
 
   check-hook-budget-windows:
     name: Check Hook Budget Windows
@@ -582,27 +343,20 @@ jobs:
     if: ${{ !(github.event.pull_request.head.repo.full_name == github.repository && contains(',labeled:false,unlabeled:false,edited:false,', format(',{0}:{1},', github.event.action, github.event.changes.base != null))) && github.event.pull_request.draft != true && needs.select-tests.outputs.run_hook_budget_windows == 'true' }}
     runs-on: windows-2025
     timeout-minutes: 20
-    permissions:
-      contents: read
-    defaults:
-      run:
-        shell: bash
+    permissions: { contents: read }
+    defaults: { run: { shell: bash } }
     steps:
-      - name: Check out
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
           fetch-depth: 0
-      - name: Check hook time budget on Windows
-        uses: $/.github/actions/pr-require-checks/check-hook-budget-windows
-        with:
-          lane-base: ${{ needs.select-tests.outputs.lane_base }}
+      - uses: $/.github/actions/pr-require-checks/check-hook-budget-windows
+        with: { lane-base: '${{ needs.select-tests.outputs.lane_base }}' }
       - name: Log the API budget at the end
         if: always()
         timeout-minutes: 1
         uses: $/.github/actions/log-api-budget
-        with:
-          tokens: github-token
+        with: { tokens: github-token }
 
   ci-status:
     name: CI Status
@@ -625,25 +379,14 @@ jobs:
     if: ${{ !cancelled() }}
     runs-on: ubuntu-24.04
     timeout-minutes: 20
-    env:
-      GH_READ_JOB_SECONDS: 1200
-      GH_READ_MARGIN_SECONDS: 435
-      STANDARDS_COMMIT: ${{ needs.select-tests.outputs.standards_sha }}
-      LANES_APP_ID: ${{ vars.AUTOMATION_LANES_APP_SENDER_ID }}
-      API_BUDGET_READ_FLOOR: "0.1"
-    permissions:
-      actions: write
-      checks: read
-      contents: read
-      pull-requests: write
-      statuses: write
+    env: { GH_READ_JOB_SECONDS: 1200, GH_READ_MARGIN_SECONDS: 435, STANDARDS_COMMIT: '${{ needs.select-tests.outputs.standards_sha }}', LANES_APP_ID: '${{ vars.AUTOMATION_LANES_APP_SENDER_ID }}', API_BUDGET_READ_FLOOR: "0.1" }
+    permissions: { actions: write, checks: read, contents: read, pull-requests: write, statuses: write }
     steps:
       - name: Resolve main's tip
         id: tip
         if: ${{ !cancelled() }}
         uses: melodic-software/ci-workflows/.github/actions/resolve-branch-tip@main
-        with:
-          branch: ${{ github.event.repository.default_branch || 'main' }}
+        with: { branch: "${{ github.event.repository.default_branch || 'main' }}" }
       - name: Check out main's Node pin and verdict reader
         if: ${{ !cancelled() && steps.tip.outputs.sha != '' }}
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -653,48 +396,12 @@ jobs:
           persist-credentials: false
           sparse-checkout: |
             /.node-version
-            /.github/actions/log-api-budget/api-budget.bash
-            /.github/capabilities/pr-checks/check-ordered-skips.ts
-            /.github/capabilities/pr-checks/record-runner-tail.ts
-            /.github/scripts/pr-require-checks/ci-gh-read.sh
-            /plugins/source-control/skills/babysit-prs/scripts/*.py
-            /.github/verify-legacy-fails.json
-            /.github/source-control-settings.json
-            /plugins/source-control/.claude-plugin/plugin.json
-            /plugins/source-control/lib/parse-concern-value.sh
-            /plugins/source-control/lib/yaml-subset.awk
-            /.github/scripts/lib/admission-rules.json
-            /docs/conventions/pr-pipeline.yaml
-            /docs/conventions/source-control.yaml
-            /.github/recurring-schedule.json
-            /.github/scripts/pr-merge/head-ref-map.mjs
-            /.github/scripts/pr-merge/carry-run-cache.mjs
-            /.github/scripts/pr-merge/rotation.mjs
-            /.github/scripts/lib/run-title.mjs
-            /.github/actions/check-trusted-trigger/check-trusted-trigger.mjs
-            /.github/actions/check-trusted-trigger/trusted-workflow-run.mjs
-            /.github/scripts/lib/github-client.mjs
-            /.github/scripts/lib/trusted-actors.mjs
-            /.github/actions/check-kill-switch/check-kill-switch.mjs
-            /.github/actions/check-kill-switch/budget-policy.mjs
-            /.github/actions/check-kill-switch/stop-record.mjs
-            /.github/actions/check-kill-switch/projection.mjs
-            /.github/actions/log-api-budget/rate-guard.mjs
-            /.github/actions/log-api-budget/rate-limits.json
-            /plugins/formal-verification/scripts/check.mjs
-            /plugins/formal-verification/scripts/settings.mjs
-            /plugins/formal-verification/lib/config-cascade.mjs
-            /plugins/formal-verification/lib/yaml-subset.mjs
-            /plugins/formal-verification/defaults.json
-            /plugins/formal-verification/schemas/formal-verification.schema.json
             /automation.json
-            /.github/scripts/pr-pipeline/dependabot-policy.mjs
-            /scripts/ci-prepare-formal-skills.sh
-            /scripts/ci-prepare-base-config.sh
-            /scripts/ci-squash-header-lines.sh
-            /scripts/ci-follow-ups-marker.sh
-            /scripts/ci-hold-merge-group.sh
-            /scripts/ci-require-automation-verdict.sh
+            /.github
+            /scripts
+            /docs/conventions
+            /plugins/source-control
+            /plugins/formal-verification
           sparse-checkout-cone-mode: false
       - name: Write the rate-limit-aware read helper
         if: ${{ !cancelled() }}
@@ -707,88 +414,55 @@ jobs:
       - name: Write the source-control trust settings
         if: ${{ !cancelled() && (github.event_name == 'pull_request' || github.event_name == 'merge_group') && steps.tip.outputs.sha != '' && hashFiles('.base/.github/source-control-settings.json') != '' }}
         uses: melodic-software/ci-workflows/.github/actions/apply-claude-managed-settings@main
-        with:
-          drop-in-file: .base/.github/source-control-settings.json
-          drop-in-name: 50-source-control
+        with: { drop-in-file: .base/.github/source-control-settings.json, drop-in-name: 50-source-control }
       - name: Set up Node
         if: ${{ !cancelled() && steps.tip.outputs.sha != '' }}
         uses: melodic-software/ci-workflows/.github/actions/setup-pinned-node@main
-        with:
-          node-version-file: .base/.node-version
+        with: { node-version-file: .base/.node-version }
       - name: Record each job's runner tail
         if: github.event_name == 'merge_group' && endsWith(github.run_id, '0')
-        env:
-          GH_TOKEN: ${{ github.token }}
+        env: { GH_TOKEN: '${{ github.token }}' }
         run: |
           script="$GITHUB_WORKSPACE/.base/.github/capabilities/pr-checks/record-runner-tail.ts"
           [ ! -f "$script" ] || node "$script"
       - name: Fail a body line that would break the squash signature
         if: ${{ !cancelled() && (github.event_name == 'pull_request' || github.event_name == 'merge_group') }}
-        env:
-          TEXT: ${{ github.event.merge_group.head_commit.message || github.event.pull_request.body }}
-          BASE_DIR: ${{ github.workspace }}/.base
-          LC_ALL: C.UTF-8
-        run: |
-          bash "${BASE_DIR:?BASE_DIR is required}/scripts/ci-squash-header-lines.sh"
+        env: { TEXT: '${{ github.event.merge_group.head_commit.message || github.event.pull_request.body }}', BASE_DIR: '${{ github.workspace }}/.base', LC_ALL: C.UTF-8 }
+        run: bash "${BASE_DIR:?BASE_DIR is required}/scripts/ci-squash-header-lines.sh"
       - name: Require the advisory marker on each Follow-ups bullet
         if: ${{ !cancelled() && github.event_name == 'pull_request' }}
-        env:
-          PR_BODY: ${{ github.event.pull_request.body }}
-          FAIL_ON_UNMARKED_FOLLOW_UPS: 'false'
-          BASE_DIR: ${{ github.workspace }}/.base
-          LC_ALL: C.UTF-8
-        run: |
-          bash "${BASE_DIR:?BASE_DIR is required}/scripts/ci-follow-ups-marker.sh"
+        env: { PR_BODY: '${{ github.event.pull_request.body }}', FAIL_ON_UNMARKED_FOLLOW_UPS: 'false', BASE_DIR: '${{ github.workspace }}/.base', LC_ALL: C.UTF-8 }
+        run: bash "${BASE_DIR:?BASE_DIR is required}/scripts/ci-follow-ups-marker.sh"
       - name: Check out the event commit's formal-area skills
         id: formal_skills
         if: ${{ !cancelled() && (github.event_name == 'pull_request' || github.event_name == 'merge_group') && hashFiles('.base/plugins/formal-verification/scripts/check.mjs') != '' }}
-        env:
-          GH_TOKEN: ${{ github.token }}
-          BASE_DIR: ${{ github.workspace }}/.base
-          TARGET_DIR: ${{ github.workspace }}/formal-skills
-          TARGET_SHA: ${{ github.sha }}
-          DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
+        env: { GH_TOKEN: '${{ github.token }}', BASE_DIR: '${{ github.workspace }}/.base', TARGET_DIR: '${{ github.workspace }}/formal-skills', TARGET_SHA: '${{ github.sha }}', DEFAULT_BRANCH: '${{ github.event.repository.default_branch }}' }
         run: bash "$BASE_DIR/scripts/ci-prepare-formal-skills.sh"
       - name: Check the formal-area skills against their contract
         if: ${{ !cancelled() && steps.formal_skills.outcome == 'success' }}
         timeout-minutes: 2
-        env:
-          DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
+        env: { DEFAULT_BRANCH: '${{ github.event.repository.default_branch }}' }
         run: node .base/plugins/formal-verification/scripts/check.mjs --project-dir "$GITHUB_WORKSPACE/formal-skills" --skills-dir scripts/skills --default-ref "refs/remotes/origin/$DEFAULT_BRANCH"
       - name: Check out the base commit's hold config
         id: base_config
         if: ${{ !cancelled() && github.event_name == 'merge_group' }}
-        env:
-          GH_TOKEN: ${{ github.token }}
-          BASE_DIR: ${{ github.workspace }}/.base
-          BASE_SHA: ${{ github.event.merge_group.base_sha }}
-          TARGET_DIR: ${{ github.workspace }}/base-config
-          REPO_URL: ${{ github.server_url }}/${{ github.repository }}.git
+        env: { GH_TOKEN: '${{ github.token }}', BASE_DIR: '${{ github.workspace }}/.base', BASE_SHA: '${{ github.event.merge_group.base_sha }}', TARGET_DIR: '${{ github.workspace }}/base-config', REPO_URL: '${{ github.server_url }}/${{ github.repository }}.git' }
         run: bash "$BASE_DIR/scripts/ci-prepare-base-config.sh"
       - name: Check out the run's standards commit
         id: standards
         if: ${{ !cancelled() && (github.event_name == 'merge_group' || (github.event_name == 'pull_request' && github.event.pull_request.draft != true)) }}
         uses: melodic-software/ci-workflows/.github/actions/download-standards@main
-        with:
-          ref: ${{ env.STANDARDS_COMMIT || 'main' }}
+        with: { ref: "${{ env.STANDARDS_COMMIT || 'main' }}" }
       - name: Fail a queued pull request carrying a hold label
         if: github.event_name == 'merge_group'
-        env:
-          GH_TOKEN: ${{ github.token }}
-          BASE_SHA: ${{ github.event.merge_group.base_sha }}
-          BASE_CONFIG: ${{ steps.base_config.outcome == 'success' && format('{0}/base-config', github.workspace) || '' }}
-          BASE_DIR: ${{ github.workspace }}/.base
-          STANDARDS_DIR: ${{ steps.standards.outputs.path }}
-          AUTOMATION_LANES_ENABLED: ${{ vars.AUTOMATION_LANES_ENABLED }}
-          AUTOMATION_LANES_REPO_ENABLED: ${{ vars.AUTOMATION_LANES_REPO_ENABLED }}
+        env: { GH_TOKEN: '${{ github.token }}', BASE_SHA: '${{ github.event.merge_group.base_sha }}', BASE_CONFIG: "${{ steps.base_config.outcome == 'success' && format('{0}/base-config', github.workspace) || '' }}", BASE_DIR: '${{ github.workspace }}/.base', STANDARDS_DIR: '${{ steps.standards.outputs.path }}', AUTOMATION_LANES_ENABLED: '${{ vars.AUTOMATION_LANES_ENABLED }}', AUTOMATION_LANES_REPO_ENABLED: '${{ vars.AUTOMATION_LANES_REPO_ENABLED }}' }
         run: |
           . "$RUNNER_TEMP/gh-read.sh"
           . "${BASE_DIR:?BASE_DIR is required}/scripts/ci-hold-merge-group.sh"
       - name: Check each skipped lane against scope
         id: lanes
         if: ${{ !cancelled() }}
-        env:
-          LANES: ${{ toJSON(needs) }}
+        env: { LANES: '${{ toJSON(needs) }}' }
         run: |
           script="$GITHUB_WORKSPACE/.base/.github/capabilities/pr-checks/check-ordered-skips.ts"
           if [ -f "$script" ]; then node "$script"; exit $?; fi
@@ -807,16 +481,7 @@ jobs:
         run: 'echo "::error::ci-status: the pull-request contract or the draft policy failed; see the step above." && exit 1'
       - name: Require review pull request verdict on this head
         if: ${{ !cancelled() && (github.event_name == 'pull_request' || github.event_name == 'merge_group') && github.event.pull_request.draft != true }}
-        env:
-          GH_TOKEN: ${{ github.token }}
-          EVENT_NAME: ${{ github.event_name }}
-          PR_NUMBER: ${{ github.event.pull_request.number }}
-          PR_HEAD_SHA: ${{ github.event.pull_request.head.sha }}
-          PR_HEAD_REPO: ${{ github.event.pull_request.head.repo.full_name }}
-          PR_AUTHOR: ${{ github.event.pull_request.user.login }}
-          PR_CHANGED_FILES: ${{ github.event.pull_request.changed_files }}
-          STANDARDS_DIR: ${{ steps.standards.outputs.path }}
-          BASE_DIR: ${{ github.workspace }}/.base
+        env: { GH_TOKEN: '${{ github.token }}', EVENT_NAME: '${{ github.event_name }}', PR_NUMBER: '${{ github.event.pull_request.number }}', PR_HEAD_SHA: '${{ github.event.pull_request.head.sha }}', PR_HEAD_REPO: '${{ github.event.pull_request.head.repo.full_name }}', PR_AUTHOR: '${{ github.event.pull_request.user.login }}', PR_CHANGED_FILES: '${{ github.event.pull_request.changed_files }}', STANDARDS_DIR: '${{ steps.standards.outputs.path }}', BASE_DIR: '${{ github.workspace }}/.base' }
         run: |
           . "$RUNNER_TEMP/gh-read.sh"
           . "${BASE_DIR:?BASE_DIR is required}/scripts/ci-require-automation-verdict.sh"
