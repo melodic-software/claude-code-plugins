@@ -450,6 +450,8 @@ merge:
         class: gate
       - glob: ".github/workflows/on-work-implement.yml"
         class: gate
+      - glob: ".github/workflows/pr-reap-merge-group-zombies.yml"
+        class: gate
       - glob: ".github/workflows/pr-require-checks.yml"
         class: gate
       - glob: ".github/workflows/pr-run-plugin-evals-leg.yml"

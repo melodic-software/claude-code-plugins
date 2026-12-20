@@ -89,7 +89,6 @@ run_case() {
   LAST_GH_LOG="$case_dir/gh.log"
 }
 
-# NOW_EPOCH=1700000100 is 2023-11-14T22:15:00Z; cutoff=1700000080 is 2023-11-14T22:14:40Z.
 GQL_ACTIVE='{"data":{"repository":{"mergeQueue":{"entries":{"nodes":[{"headCommit":{"oid":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"}},{"headCommit":null}]}}}}}'
 RUNS_MIXED='{"workflow_runs":[
   {"id":101,"head_sha":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","status":"in_progress","created_at":"2023-11-14T22:10:00Z"},
@@ -100,7 +99,6 @@ RUNS_MIXED='{"workflow_runs":[
   {"id":106,"head_sha":"ffffffffffffffffffffffffffffffffffffffff","status":"queued","created_at":"2023-11-14T22:10:00Z"}
 ]}'
 
-# Case 1: cancels only superseded active runs older than MIN_AGE_SECONDS, keeps active queue SHA, CURRENT_HEAD_SHA, young runs, and completed runs.
 run_case "mixed" "$GQL_ACTIVE" "$RUNS_MIXED" \
   BASE_BRANCH="refs/heads/main" \
   CURRENT_HEAD_SHA="ffffffffffffffffffffffffffffffffffffffff"
@@ -108,7 +106,6 @@ assert_eq "mixed: exit 0" "0" "$LAST_RC"
 assert_eq "mixed: cancels only 102 and 103" "102,103" "$LAST_CANCELS"
 assert_eq "mixed: strips refs/heads/ from BASE_BRANCH" "yes" "$(grep -q 'branch=main' "$LAST_GH_LOG" && echo yes || echo no)"
 
-# Case 2: continues cancelling when one cancel POST fails (e.g., 409 already completed).
 run_case "cancel-partial-fail" "$GQL_ACTIVE" "$RUNS_MIXED" \
   CURRENT_HEAD_SHA="ffffffffffffffffffffffffffffffffffffffff" \
   FAKE_FAIL_CANCEL_ID="102"
@@ -116,17 +113,14 @@ assert_eq "cancel-partial-fail: exit 0" "0" "$LAST_RC"
 assert_eq "cancel-partial-fail: attempts both 102 and 103" "102,103" "$LAST_CANCELS"
 assert_eq "cancel-partial-fail: reports 1 reaped" "yes" "$(grep -q 'Reaped 1 superseded' <<<"$LAST_OUT" && echo yes || echo no)"
 
-# Case 3: GraphQL failure fails open and cancels nothing.
 run_case "gql-fail" "{}" "$RUNS_MIXED" FAKE_GQL_FAIL="1"
 assert_eq "gql-fail: exit 0" "0" "$LAST_RC"
 assert_eq "gql-fail: cancels nothing" "" "$LAST_CANCELS"
 
-# Case 4: empty mergeQueue and no CURRENT_HEAD_SHA cancels nothing.
 run_case "empty-queue" '{"data":{"repository":{"mergeQueue":null}}}' "$RUNS_MIXED"
 assert_eq "empty-queue: exit 0" "0" "$LAST_RC"
 assert_eq "empty-queue: cancels nothing" "" "$LAST_CANCELS"
 
-# Case 5: runs list API failure fails open and cancels nothing.
 run_case "runs-fail" "$GQL_ACTIVE" "{}" FAKE_RUNS_FAIL="1"
 assert_eq "runs-fail: exit 0" "0" "$LAST_RC"
 assert_eq "runs-fail: cancels nothing" "" "$LAST_CANCELS"

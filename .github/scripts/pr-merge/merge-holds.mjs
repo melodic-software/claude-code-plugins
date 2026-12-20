@@ -483,6 +483,7 @@ export const HOLD_PATH_CLASSES = Object.freeze([
   [".github/workflows/on-triage-research.yml", "gate"],
   [".github/workflows/on-work-admission.yml", "gate"],
   [".github/workflows/on-work-implement.yml", "gate"],
+  [".github/workflows/pr-reap-merge-group-zombies.yml", "gate"],
   [".github/workflows/pr-require-checks.yml", "gate"],
   [".github/workflows/pr-run-plugin-evals-leg.yml", "gate"],
   [".github/workflows/pr-run-plugin-evals.yml", "gate"],

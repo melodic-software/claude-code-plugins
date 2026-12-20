@@ -38,6 +38,6 @@ jobs:
       - name: Log the API budget at the end
         if: always()
         timeout-minutes: 1
-        uses: ./.github/actions/log-api-budget
+        uses: $/.github/actions/log-api-budget
         with:
           tokens: github-token
