@@ -12,7 +12,7 @@ def _parse_qty(text):
     """Parse a quantity argument: digits with optional thousands commas, never negative."""
     cleaned = text.strip().replace(",", "")
     if not cleaned.isdigit():
-        raise argparse.ArgumentTypeError("bad quantity: %r" % text)
+        raise argparse.ArgumentTypeError(f"bad quantity: {text!r}")
     return int(cleaned)
 
 
@@ -53,11 +53,11 @@ def main(argv=None, out=None):
             Item(args.sku, args.name, args.qty, args.location, args.reorder_level)
         )
         save_csv(store, args.csv)
-        lines = ["added %s" % args.sku]
+        lines = [f"added {args.sku}"]
     elif args.command == "adjust":
         item = store.adjust(args.sku, args.delta)
         save_csv(store, args.csv)
-        lines = ["%s now %d" % (item.sku, item.qty)]
+        lines = [f"{item.sku} now {item.qty}"]
     elif args.reorder:
         lines = report.reorder_report(store)
     elif args.by_location:

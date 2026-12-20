@@ -16,8 +16,8 @@ Python 3.8+, standard library only.
 """
 
 import re
+from collections.abc import Mapping, Sequence
 from pathlib import Path
-from typing import Dict, FrozenSet, List, Mapping, Optional, Sequence, Set, Tuple
 
 MIN_PYTHON = (3, 8)
 
@@ -28,18 +28,18 @@ FENCE_RE = re.compile(r"^[ \t]{0,3}(`{3,}|~{3,})(.*)$")
 CLOSING_HASHES_RE = re.compile(r"[ \t]+#+$")
 WHOLE = None
 
-Entry = Tuple[str, Optional[str]]
-Sections = Optional[FrozenSet[str]]
-Groups = Optional[List[Tuple[str, FrozenSet[str]]]]
-Hunk = Tuple[int, int, int, int]
-NO_SECTIONS: FrozenSet[str] = frozenset()
+Entry = tuple[str, str | None]
+Sections = frozenset[str] | None
+Groups = list[tuple[str, frozenset[str]]] | None
+Hunk = tuple[int, int, int, int]
+NO_SECTIONS: frozenset[str] = frozenset()
 
 
-def parse_covers(text: str) -> List[Entry]:
+def parse_covers(text: str) -> list[Entry]:
     """Return the (path, heading or None) entries of a covers.txt text, in order.
 
     Raises ValueError naming the first malformed line."""
-    entries: List[Entry] = []
+    entries: list[Entry] = []
     for number, raw in enumerate(text.splitlines(), 1):
         line = raw.strip()
         if not line or line.startswith("#"):
@@ -48,7 +48,7 @@ def parse_covers(text: str) -> List[Entry]:
         path = path.strip()
         heading = heading.strip()
         if sep and not heading:
-            raise ValueError("line %d: '#' names no heading" % number)
+            raise ValueError(f"line {number}: '#' names no heading")
         if (
             not path
             or path.startswith("/")
@@ -59,8 +59,7 @@ def parse_covers(text: str) -> List[Entry]:
             or len(path.split("/")) < 3
         ):
             raise ValueError(
-                "line %d: %r is not a plugin-relative path under %s<skill>/"
-                % (number, path, COVER_ROOT)
+                f"line {number}: {path!r} is not a plugin-relative path under {COVER_ROOT}<skill>/"
             )
         entries.append((path, heading or None))
     if not entries:
@@ -68,7 +67,7 @@ def parse_covers(text: str) -> List[Entry]:
     return entries
 
 
-def read_covers(case_dir: str) -> Optional[List[Entry]]:
+def read_covers(case_dir: str) -> list[Entry] | None:
     """The case's entries, or None when it has no covers.txt. Raises ValueError or OSError."""
     path = Path(case_dir) / COVERS_FILE
     if not path.is_file():
@@ -80,12 +79,12 @@ def _heading_text(raw: str) -> str:
     return CLOSING_HASHES_RE.sub("", raw).strip()
 
 
-def _outline(text: str) -> Tuple[List[int], List[Tuple[int, str]]]:
+def _outline(text: str) -> tuple[list[int], list[tuple[int, str]]]:
     """Per line (0-based), the index of its innermost heading in the returned heading list
     (-1 before the first heading), and that list of (level, text). Lines inside fenced code
     blocks are never headings, and a leading YAML frontmatter block sits before them all."""
-    owners: List[int] = []
-    found: List[Tuple[int, str]] = []
+    owners: list[int] = []
+    found: list[tuple[int, str]] = []
     lines = text.splitlines()
     start = 0
     if lines and lines[0].strip() == "---":
@@ -93,7 +92,7 @@ def _outline(text: str) -> Tuple[List[int], List[Tuple[int, str]]]:
         if end is not None:
             owners.extend(-1 for _ in range(end + 1))
             start = end + 1
-    fence: Optional[str] = None
+    fence: str | None = None
     for line in lines[start:]:
         fence_match = FENCE_RE.match(line)
         if fence is not None:
@@ -116,12 +115,12 @@ def _outline(text: str) -> Tuple[List[int], List[Tuple[int, str]]]:
     return owners, found
 
 
-def affected_sections(text: str) -> List[FrozenSet[str]]:
+def affected_sections(text: str) -> list[frozenset[str]]:
     """Per line (0-based), the heading texts a change to that line touches: every enclosing
     section, and every subsection of the innermost one, whose own text governs them. Empty
     before the first subsection: a file's title and preamble govern all of it."""
     owners, found = _outline(text)
-    by_heading: List[FrozenSet[str]] = []
+    by_heading: list[frozenset[str]] = []
     for index, (level, _) in enumerate(found):
         names = {found[index][1]}
         after = index + 1
@@ -140,19 +139,19 @@ def affected_sections(text: str) -> List[FrozenSet[str]]:
     ]
 
 
-def headings(text: str) -> FrozenSet[str]:
+def headings(text: str) -> frozenset[str]:
     """Every heading text in a Markdown text."""
     return frozenset(name for _, name in _outline(text)[1])
 
 
 def cut_groups(
-    base_text: Optional[str], head_text: Optional[str], hunks: Sequence[Hunk]
+    base_text: str | None, head_text: str | None, hunks: Sequence[Hunk]
 ) -> Groups:
     """One (innermost heading text, heading texts reached) pair per section a line
     `hunks` touch sits in (see `affected_sections`), so two sections sharing a heading
     text stay apart; WHOLE when a touched line sits in the file's title or preamble.
     `hunks` are `(old_start, old_count, new_start, new_count)`."""
-    found: Dict[Tuple[int, int], Tuple[str, Set[str]]] = {}
+    found: dict[tuple[int, int], tuple[str, set[str]]] = {}
     for text, offset in ((base_text or "", 0), (head_text or "", 2)):
         per_line = affected_sections(text)
         owners, outline = _outline(text)
@@ -177,14 +176,14 @@ def merge_groups(groups: Groups) -> Sections:
 
 
 def covers_change(
-    entries: Optional[Sequence[Entry]], skill: str, changes: Mapping[str, Sections]
+    entries: Sequence[Entry] | None, skill: str, changes: Mapping[str, Sections]
 ) -> bool:
     """True when a case with `entries` (None: no covers.txt) covers the cuts `changes` make
     to `skill`: a mapping of plugin-relative path to the set of cut heading texts or WHOLE.
 
     A cut to a path outside `skills/<skill>/`, a whole-file cut to its SKILL.md, or a list
     naming no file of `skill`, covers."""
-    prefix = "%s%s/" % (COVER_ROOT, skill)
+    prefix = f"{COVER_ROOT}{skill}/"
     hub = prefix + "SKILL.md"
     if (
         entries is None
