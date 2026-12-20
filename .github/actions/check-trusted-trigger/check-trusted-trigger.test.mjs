@@ -10,7 +10,8 @@ import { createRateLimitLatch, RateLimitStop } from "../log-api-budget/rate-guar
 import { commitPulls as readCommitPulls, createGitHub, GitHubError, readStore } from "../../scripts/lib/github-client.mjs";
 import { appCloseKind, isTrustedClose } from "./close-trust.mjs";
 import { loadTrustedActors, main, readDefaultBranchTip, requireBehindTip } from "./check-trusted-trigger.mjs";
-import { tempDir } from "../../../lib/test-tmp.mjs";
+import { repoPath } from "../../scripts/lib/github-repo-root.mjs";
+import { tempDir } from "../../scripts/lib/github-test-helpers.mjs";
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const FIXTURES = path.join(HERE, "fixtures");
@@ -946,7 +947,7 @@ test("app-field: a listed human's field write proceeds on the sender; a stranger
 });
 
 test("app-field-name: resolves Work status and option ids from trusted pr-pipeline.yaml without org API calls", async () => {
-  const configPath = path.resolve(HERE, "../../../docs/conventions/pr-pipeline.yaml");
+  const configPath = repoPath("docs/conventions/pr-pipeline.yaml");
   const github = fakeGitHub({});
   const outputs = await gate({
     eventName: "issues",

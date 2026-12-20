@@ -18,8 +18,8 @@ if ! command -v git >/dev/null 2>&1; then
   exit 0
 fi
 
-# shellcheck source=../../../lib/test-helpers.sh
-source "$SCRIPT_DIR/../../../lib/test-helpers.sh"
+# shellcheck source=plugins/attribution/lib/test-helpers.sh
+source "${SCRIPT_DIR%/*/*/*}/lib/test-helpers.sh"
 SKIPPED=0
 
 skip() {

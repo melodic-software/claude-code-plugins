@@ -172,12 +172,13 @@ def _evaluate(
     expected: str,
     tier: Any,
     unattended: Any = None,
-    *,
-    compare: dict[str, Any] = fixtures.UP_TO_DATE,
-    issue_comments: list[dict[str, Any]] | None = None,
-    review_comments: list[dict[str, Any]] | None = None,
-    reviews: list[dict[str, Any]] | None = None,
+    **opts: Any,
 ) -> dict[str, Any]:
+    compare: dict[str, Any] = opts.get("compare", fixtures.UP_TO_DATE)
+    issue_comments: list[dict[str, Any]] | None = opts.get("issue_comments")
+    review_comments: list[dict[str, Any]] | None = opts.get("review_comments")
+    reviews: list[dict[str, Any]] | None = opts.get("reviews")
+
     def gh_json(args: list[str]) -> Any:
         if args[0] == "api" and "/compare/" in args[1]:
             return compare

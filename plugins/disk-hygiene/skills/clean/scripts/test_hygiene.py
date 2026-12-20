@@ -8151,11 +8151,12 @@ class HandoffVerifyTests(unittest.TestCase):
         *,
         commit: bool,
         accept: bool,
-        before_scan=None,
-        after_scan=None,
-        handle=("clear", None),
-        mounted=False,
+        **opts: Any,
     ):
+        before_scan = opts.get("before_scan")
+        after_scan = opts.get("after_scan")
+        handle = opts.get("handle", ("clear", None))
+        mounted = opts.get("mounted", False)
         with tempfile.TemporaryDirectory() as temporary:
             target = Path(temporary) / "target"
             target.mkdir()

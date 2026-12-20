@@ -43,10 +43,10 @@ BeforeAll {
 
 Describe 'Test-CloudSyncRoot' -Tag 'lib' {
     It 'matches a path equal to or under a OneDrive prefix, case-insensitively' {
-        Test-CloudSyncRoot -Path 'X:\Profile\OneDrive' -Attributes 'Directory' -Prefix @('x:\profile\onedrive') |
-            Should -BeTrue
-        Test-CloudSyncRoot -Path 'X:\Profile\OneDrive\Docs\' -Attributes 'Directory' -Prefix @('X:\Profile\OneDrive') |
-            Should -BeTrue
+        $exactMatch = Test-CloudSyncRoot -Path 'X:\Profile\OneDrive' -Attributes 'Directory' -Prefix @('x:\profile\onedrive')
+        $exactMatch | Should -BeTrue
+        $childMatch = Test-CloudSyncRoot -Path 'X:\Profile\OneDrive\Docs\' -Attributes 'Directory' -Prefix @('X:\Profile\OneDrive')
+        $childMatch | Should -BeTrue
     }
 
     It 'does not match a sibling that only shares the prefix text' {

@@ -2829,7 +2829,8 @@ def test_a_behavior_exclusion_scores_every_probe_of_the_run_0():
     assert "nondelivery" not in infra
 
 
-def _row(case, arm, index, probes, reader="claude-code", **extra):
+def _row(case, arm, index, probes, **extra):
+    reader = extra.pop("reader", "claude-code")
     return {
         "case": case,
         "arm": arm,

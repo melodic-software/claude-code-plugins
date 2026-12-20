@@ -93,15 +93,13 @@ def tearDownModule() -> None:
     _role_label.stop()
 
 
-def _queue_read(
-    *,
-    in_queue: bool = False,
-    required: bool = False,
-    armed: bool = False,
-    state: str | None = None,
-    position: int | None = None,
-    failed_ejections: int | None = 0,
-) -> dict[str, Any]:
+def _queue_read(**opts: Any) -> dict[str, Any]:
+    in_queue: bool = opts.get("in_queue", False)
+    required: bool = opts.get("required", False)
+    armed: bool = opts.get("armed", False)
+    state: str | None = opts.get("state")
+    position: int | None = opts.get("position")
+    failed_ejections: int | None = opts.get("failed_ejections", 0)
     return {
         "readError": None,
         "merged": False,
@@ -198,14 +196,17 @@ class TierEvaluateHarness(unittest.TestCase):
     def _evaluate(
         self,
         pr: dict[str, Any],
-        *,
-        reviews: list[dict[str, Any]] | None = None,
-        issue_comments: list[dict[str, Any]] | None = None,
-        review_comments: list[dict[str, Any]] | None = None,
-        linked_issue_comments: list[dict[str, Any]] | None = None,
-        linked_issue_error: bool = False,
-        tier: merge.AutopilotMergeTierConfig | None = TIER,
+        **opts: Any,
     ) -> dict[str, Any]:
+        reviews: list[dict[str, Any]] | None = opts.get("reviews")
+        issue_comments: list[dict[str, Any]] | None = opts.get("issue_comments")
+        review_comments: list[dict[str, Any]] | None = opts.get("review_comments")
+        linked_issue_comments: list[dict[str, Any]] | None = opts.get(
+            "linked_issue_comments"
+        )
+        linked_issue_error: bool = opts.get("linked_issue_error", False)
+        tier: merge.AutopilotMergeTierConfig | None = opts.get("tier", TIER)
+
         def gh_json(args: list[str]) -> Any:
             if args[0] == "api" and "/compare/" in args[1]:
                 return UP_TO_DATE
@@ -910,13 +911,12 @@ class SelfAuthoredUnprotectedBaseTests(unittest.TestCase):
     def _evaluate(
         self,
         base_ref: str,
-        *,
-        default_branch: str | None = "main",
-        allow_unprotected: bool = False,
-        rules: list[dict[str, Any]] | None = None,
-        tier: merge.AutopilotMergeTierConfig | None = None,
         **pr_overrides: Any,
     ) -> dict[str, Any]:
+        default_branch: str | None = pr_overrides.pop("default_branch", "main")
+        allow_unprotected: bool = pr_overrides.pop("allow_unprotected", False)
+        rules: list[dict[str, Any]] | None = pr_overrides.pop("rules", None)
+        tier: merge.AutopilotMergeTierConfig | None = pr_overrides.pop("tier", None)
         pr = _pr(author={"login": self.SELF}, baseRefName=base_ref, **pr_overrides)
         repo_calls: list[list[str]] = []
 
@@ -2043,20 +2043,17 @@ class RefreshAsksDependabotToRebase(unittest.TestCase):
     BODY = f"@dependabot rebase\n<!-- babysit-dependabot-rebase base={TIP} -->"
     RECREATE = f"@dependabot recreate\n<!-- babysit-dependabot-rebase base={TIP} -->"
 
-    def _run(
-        self,
-        *,
-        apply: bool = True,
-        head_ref: str = "dependabot/npm_and_yarn/x-1.2.3",
-        author: str = "app/dependabot",
-        comments: list[dict[str, Any]] | None = None,
-        commits: tuple[dict[str, Any], ...] = (DEPENDABOT_COMMIT,),
-        queue: bool = False,
-        mergeable: str = "MERGEABLE",
-        acting: str = "a-maintainer",
-        decide: Any = lambda *_: MERGE_DECISION,
-        armed: bool = False,
-    ) -> dict[str, object]:
+    def _run(self, **opts: Any) -> dict[str, object]:
+        apply: bool = opts.get("apply", True)
+        head_ref: str = opts.get("head_ref", "dependabot/npm_and_yarn/x-1.2.3")
+        author: str = opts.get("author", "app/dependabot")
+        comments: list[dict[str, Any]] | None = opts.get("comments")
+        commits: tuple[dict[str, Any], ...] = opts.get("commits", (DEPENDABOT_COMMIT,))
+        queue: bool = opts.get("queue", False)
+        mergeable: str = opts.get("mergeable", "MERGEABLE")
+        acting: str = opts.get("acting", "a-maintainer")
+        decide: Any = opts.get("decide", lambda *_: MERGE_DECISION)
+        armed: bool = opts.get("armed", False)
         self.writes: list[list[str]] = []
         self.leases: list[Any] = []
         self.write_state = mock.Mock()
