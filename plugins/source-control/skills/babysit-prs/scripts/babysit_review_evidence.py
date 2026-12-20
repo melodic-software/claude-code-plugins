@@ -48,7 +48,7 @@ from typing import Any, TypeGuard, cast
 
 import babysit_lane_binding as lane_binding
 import babysit_merge_settings as settings
-from diff_risk import Floor, LONG_LINE_BYTES, LaneEvidence, glob_match
+from diff_risk import LONG_LINE_BYTES, Floor, LaneEvidence, glob_match
 
 # Lane id -> (caller workflow path, status job names), read only from the
 # operator's settings: https://github.com/melodic-software/claude-code-plugins/blob/main/docs/contracts/hook-config-delivery/README.md
@@ -354,10 +354,13 @@ class _Record:
     completed: datetime | None = None
 
 
-class Unbound(Exception):
+class UnboundError(Exception):
     def __init__(self, reason: str) -> None:
         super().__init__(reason)
         self.reason = reason
+
+
+Unbound = UnboundError
 
 
 @dataclass(frozen=True)
@@ -498,7 +501,7 @@ def bind(request: BindRequest) -> tuple[LaneEvidence, ...]:
             )
         claimed: set[str] = set()
         return tuple(_bind_lane(lane, scoped, claimed) for lane in LANES)
-    except Exception as exc:  # noqa: BLE001 - any doubt is unbound
+    except Exception as exc:
         reason = exc.reason if isinstance(exc, Unbound) else "evidence-error"
         return tuple(_unbound(lane, reason, scope) for lane in LANES)
 
@@ -545,7 +548,7 @@ def _main_lane(
     head = scope.head
     try:
         found = _main_bound(lane, head, records, context, scope.after)
-    except Exception:  # noqa: BLE001 - any doubt is unbound
+    except Exception:
         found = None
     recorded = _recorded_critical(lane, context)
     reason = "lane-source-changed"
@@ -758,7 +761,7 @@ def readonly_workflow(
         return False
     try:
         text = head_file(path, base_sha)
-    except Exception:  # noqa: BLE001 - unread is not cleared
+    except Exception:
         return False
     if text is None:
         return False
@@ -792,6 +795,37 @@ def workflow_display_name(stem: str) -> str:
     )
 
 
+def _parse_plain_yaml_mapping(text: str, yaml: Any) -> dict[str, Any] | None:
+    try:
+        for event in yaml.parse(text, Loader=yaml.SafeLoader):
+            if (
+                isinstance(event, yaml.AliasEvent)
+                or getattr(event, "anchor", None)
+                or getattr(event, "tag", None) is not None
+            ):
+                return None
+            if isinstance(event, yaml.DocumentStartEvent) and (
+                event.version or event.tags
+            ):
+                return None
+        return _yaml_mapping(yaml.compose(text, Loader=yaml.SafeLoader), yaml)
+    except Exception:
+        return None
+
+
+def _readonly_jobs_ok(job_map: dict[str, Any], default: Any, yaml: Any) -> bool:
+    for job in job_map.values():
+        keys = _yaml_mapping(job, yaml)
+        if keys is None or not set(keys) <= JOB_KEYS:
+            return False
+        own = keys.get("permissions")
+        if own is None and default is None:
+            return False
+        if own is not None and not _readonly_permissions(own, yaml):
+            return False
+    return True
+
+
 def _readonly_workflow_text(text: str, stem: str) -> bool:
     """Whether workflow text, read as GitHub would, grants its token no write
     scope and reaches no secret:
@@ -820,20 +854,7 @@ def _readonly_workflow_text(text: str, stem: str) -> bool:
         return False
     if WORKFLOW_DENIED_TEXT_RE.search(text) or _mentions_secrets(text):
         return False
-    try:
-        for event in yaml.parse(text, Loader=yaml.SafeLoader):
-            if isinstance(event, yaml.AliasEvent) or getattr(event, "anchor", None):
-                return False
-            if getattr(event, "tag", None) is not None:
-                return False
-            if isinstance(event, yaml.DocumentStartEvent) and (
-                event.version or event.tags
-            ):
-                return False
-        root = yaml.compose(text, Loader=yaml.SafeLoader)
-        top = _yaml_mapping(root, yaml)
-    except Exception:  # noqa: BLE001 - unreadable is not cleared
-        return False
+    top = _parse_plain_yaml_mapping(text, yaml)
     if top is None or not set(top) <= WORKFLOW_KEYS:
         return False
     name, on, jobs = top.get("name"), top.get("on"), top.get("jobs")
@@ -849,18 +870,7 @@ def _readonly_workflow_text(text: str, stem: str) -> bool:
     if default is not None and not _readonly_permissions(default, yaml):
         return False
     job_map = _yaml_mapping(jobs, yaml)
-    if not job_map:
-        return False
-    for job in job_map.values():
-        keys = _yaml_mapping(job, yaml)
-        if keys is None or not set(keys) <= JOB_KEYS:
-            return False
-        own = keys.get("permissions")
-        if own is None and default is None:
-            return False
-        if own is not None and not _readonly_permissions(own, yaml):
-            return False
-    return True
+    return bool(job_map) and _readonly_jobs_ok(job_map, default, yaml)
 
 
 def _mentions_secrets(text: str) -> bool:
@@ -978,39 +988,48 @@ def _unbound(
     return LaneEvidence(lane, False, reason, None, False, carried or None)
 
 
+def _carried_blocking_for_sha(
+    sha: str,
+    lane_runs: list[Mapping[str, Any]],
+    scope: _EvidenceScope,
+    posted: Poster,
+) -> int | None:
+    try:
+        reviewed, chain = _resolve(SEVERITY_LANE, sha, lane_runs, posted)
+        marker = _require_marker(SEVERITY_LANE, sha, scope.comments, newest_only=False)
+        _require_marked_runs(SEVERITY_LANE, lane_runs, scope.comments)
+        _, _, critical = _open_findings(
+            _FindingsInput(
+                lane=SEVERITY_LANE,
+                lane_runs=lane_runs,
+                scope=scope,
+                claimed=set(),
+                reviewed=reviewed,
+                chain=chain,
+                summaries=[
+                    (None, marker),
+                    *_summary_comments(SEVERITY_LANE, scope.comments),
+                ],
+                revisions=_marker_revisions(SEVERITY_LANE, scope.comments),
+            )
+        )
+    except Exception:
+        return None
+    return critical
+
+
 def _carried_blocking(scope: _EvidenceScope) -> int | None:
     try:
         lane_runs = _lane_runs(SEVERITY_LANE, scope.runs)
         ordered = sorted(lane_runs, key=_run_order, reverse=True)
         heads = [scope.head, *dict.fromkeys(item["head_sha"] for item in ordered)]
-    except Exception:  # noqa: BLE001 - nothing read, nothing carried
+    except Exception:
         return None
     posted = _poster(scope.comments, scope.threads)
     for sha in dict.fromkeys(h for h in heads if isinstance(h, str)):
-        try:
-            reviewed, chain = _resolve(SEVERITY_LANE, sha, lane_runs, posted)
-            marker = _require_marker(
-                SEVERITY_LANE, sha, scope.comments, newest_only=False
-            )
-            _require_marked_runs(SEVERITY_LANE, lane_runs, scope.comments)
-            _, _, critical = _open_findings(
-                _FindingsInput(
-                    lane=SEVERITY_LANE,
-                    lane_runs=lane_runs,
-                    scope=scope,
-                    claimed=set(),
-                    reviewed=reviewed,
-                    chain=chain,
-                    summaries=[
-                        (None, marker),
-                        *_summary_comments(SEVERITY_LANE, scope.comments),
-                    ],
-                    revisions=_marker_revisions(SEVERITY_LANE, scope.comments),
-                )
-            )
-        except Exception:  # noqa: BLE001 - this head does not bind; try older
-            continue
-        return critical
+        critical = _carried_blocking_for_sha(sha, lane_runs, scope, posted)
+        if critical is not None:
+            return critical
     return None
 
 
@@ -1105,21 +1124,9 @@ def _created_after(run: Mapping[str, Any], after: datetime | None) -> bool:
     return created is not None and created > after
 
 
-def _bound_record(
-    lane: str,
-    sha: str,
-    lane_runs: list[Mapping[str, Any]],
-    posted: Poster,
-    after: datetime | None = None,
-) -> _Record:
-    at_sha = [item for item in lane_runs if item["head_sha"] == sha]
-    if not at_sha:
-        raise Unbound("no-run")
-    newest = max(at_sha, key=_run_order)
-    if not _created_after(newest, after):
-        raise Unbound("base-retargeted")
-    if newest.get("status") != "completed" or newest.get("conclusion") != "success":
-        raise Unbound("run-not-success")
+def _verified_latest_attempt(
+    lane: str, sha: str, newest: Mapping[str, Any], posted: Poster
+) -> Mapping[str, Any]:
     latest_n = newest.get("run_attempt")
     if not isinstance(latest_n, int) or isinstance(latest_n, bool) or latest_n < 1:
         raise Unbound("evidence-error")
@@ -1143,6 +1150,25 @@ def _bound_record(
             raise Unbound("evidence-missing")
         if not rerun_binds(lane, newest["id"], RerunPair(first, sha, latest, posted)):
             raise Unbound("rerun-not-allowed")
+    return latest
+
+
+def _bound_record(
+    lane: str,
+    sha: str,
+    lane_runs: list[Mapping[str, Any]],
+    posted: Poster,
+    after: datetime | None = None,
+) -> _Record:
+    at_sha = [item for item in lane_runs if item["head_sha"] == sha]
+    if not at_sha:
+        raise Unbound("no-run")
+    newest = max(at_sha, key=_run_order)
+    if not _created_after(newest, after):
+        raise Unbound("base-retargeted")
+    if newest.get("status") != "completed" or newest.get("conclusion") != "success":
+        raise Unbound("run-not-success")
+    latest = _verified_latest_attempt(lane, sha, newest, posted)
     job = _lane_job(lane, newest["id"], latest)
     if job.get("conclusion") != "success" or job.get("head_sha") != sha:
         raise Unbound("run-not-success")
@@ -1206,7 +1232,7 @@ def _lane_line(pattern: re.Pattern[str], lane: str, message: str) -> bool:
 
 
 RERUN_CLASSES: dict[str, Callable[[str, str], bool]] = {
-    "rate-limit": lambda lane, m: _rate_limited(m),
+    "rate-limit": lambda _lane, m: _rate_limited(m),
     "publish-rate-limit": lambda lane, m: _lane_line(PUBLISH_RATE_LIMIT_RE, lane, m),
     "auth": lambda lane, m: _lane_line(AUTH_FAILURE_RE, lane, m),
     INSTALL_FAILED: lambda lane, m: _lane_line(INSTALL_FAILURE_RE, lane, m),
@@ -1305,6 +1331,32 @@ def _unposted(
     )
 
 
+def _comment_posted_in_window(
+    lane: str,
+    head: str,
+    comment: Any,
+    within: Callable[[Any], bool],
+    open_ended: bool,
+) -> bool:
+    if not isinstance(comment, Mapping):
+        return True
+    user = comment.get("user")
+    login = user.get("login") if isinstance(user, Mapping) else None
+    body = str(comment.get("body") or "")
+    mark = _marker(body)
+    if mark is not None:
+        if login == MARKER_AUTHOR and mark[1] == lane:
+            if mark[2] == head and within(comment.get("created_at")):
+                return True
+            if _marker_rewritten(lane, head, comment, within, open_ended):
+                return True
+        return False
+    view = lane_binding.issue_comment_view(comment)
+    return _lane_comment(lane, login, comment, view, posted=True) and within(
+        comment.get("created_at")
+    )
+
+
 def lane_posted(
     lane: str,
     head: str,
@@ -1326,25 +1378,11 @@ def lane_posted(
         at = _time(value)
         return at is None or (start <= at and (end is None or at < end))
 
-    for comment in comments:
-        if not isinstance(comment, Mapping):
-            return True
-        user = comment.get("user")
-        login = user.get("login") if isinstance(user, Mapping) else None
-        body = str(comment.get("body") or "")
-        mark = _marker(body)
-        if mark is not None:
-            if login == MARKER_AUTHOR and mark[1] == lane:
-                if mark[2] == head and within(comment.get("created_at")):
-                    return True
-                if _marker_rewritten(lane, head, comment, within, end is None):
-                    return True
-            continue
-        view = lane_binding.issue_comment_view(comment)
-        if _lane_comment(lane, login, comment, view, posted=True) and within(
-            comment.get("created_at")
-        ):
-            return True
+    if any(
+        _comment_posted_in_window(lane, head, comment, within, end is None)
+        for comment in comments
+    ):
+        return True
     if not isinstance(threads, list | tuple):
         return True
     for thread in threads:
@@ -1701,6 +1739,186 @@ def _require_marked_runs(
             raise Unbound("run-missing")
 
 
+def _attempt_skippable(
+    lane: str, reviewed: str, item: Mapping[str, Any], attempt: Mapping[str, Any]
+) -> bool:
+    return (
+        attempt.get("status") != "completed"
+        or attempt.get("conclusion") == "skipped"
+        or _kill_switch_stopped(lane, item["id"], attempt)
+        or (
+            attempt.get("conclusion") == "failure"
+            and _upstream_stopped(lane, item["id"], attempt)
+        )
+        or _lost_before_lane_job(lane, attempt)
+        or _caller_skipped(lane, attempt)
+        or (item["head_sha"] != reviewed and _kill_switch_failed(lane, attempt))
+    )
+
+
+def _collect_run_windows(
+    lane: str,
+    reviewed: str,
+    lane_runs: list[Mapping[str, Any]],
+    chain_head: _Record,
+) -> dict[str, Any]:
+    span: tuple[datetime | None, datetime | None] | None = None
+    windows: list[tuple[datetime | None, datetime | None, int]] = []
+    window_trees: list[str] = []
+    first: datetime | None = None
+    trees: dict[str, str] = {}
+    head_max: dict[str, int] = {}
+    summary_max: dict[str, int] = {}
+    summary_reviews: dict[str, int] = {}
+    reporter: dict[str, tuple[str, datetime | None, datetime | None, int]] = {}
+    spent: set[str] = set()
+    for item in lane_runs:
+        for attempt in _attempts(item).values():
+            if _attempt_skippable(lane, reviewed, item, attempt):
+                continue
+            job = _lane_job(lane, item["id"], attempt)
+            rec = _record(lane, item["head_sha"], job)
+            if rec is None or rec.findings is None:
+                continue
+            if rec.findings < rec.inline:  # type: ignore[operator]
+                raise Unbound("count-inconsistent")
+            tree = _tree(item)
+            if trees.setdefault(rec.sha, tree) != tree:
+                raise Unbound("evidence-error")
+            head_max[tree] = max(head_max.get(tree, 0), rec.findings)
+            in_summary = rec.findings - rec.inline  # type: ignore[operator]
+            summary_max[tree] = max(summary_max.get(tree, 0), in_summary)
+            started = _time(job.get("started_at"))
+            if in_summary > 0:
+                summary_reviews[tree] = summary_reviews.get(tree, 0) + 1
+                reporter[tree] = (rec.sha, started, rec.completed, in_summary)
+            if rec == chain_head:
+                span = (started, rec.completed)
+            windows.append((started, rec.completed, rec.inline))  # type: ignore[arg-type]
+            window_trees.append(tree)
+            if rec.whole or rec.findings > 0:
+                spent.add(tree)
+            if (
+                item["head_sha"] == reviewed
+                and started
+                and (first is None or started < first)
+            ):
+                first = started
+    return {
+        "span": span,
+        "windows": windows,
+        "window_trees": window_trees,
+        "first": first,
+        "trees": trees,
+        "head_max": head_max,
+        "summary_max": summary_max,
+        "summary_reviews": summary_reviews,
+        "reporter": reporter,
+        "spent": spent,
+    }
+
+
+def _tally_lane_threads(
+    data: _FindingsInput,
+    run_info: dict[str, Any],
+    cleared: bool,
+    read_through: datetime | None,
+) -> tuple[int, int, int, list[int]]:
+    threads = data.scope.threads
+    if not isinstance(threads, list | tuple):
+        raise Unbound("evidence-error")
+    windows = run_info["windows"]
+    first = run_info["first"]
+    covered = [0] * len(windows)
+    unresolved = held = critical = 0
+    for thread in threads:
+        if not isinstance(thread, Mapping):
+            raise Unbound("evidence-error")
+        if not _lane_thread(data.lane, thread):
+            continue
+        created = _time(thread["comments"][0].get("createdAt"))
+        thread_id = thread.get("id")
+        if created and isinstance(thread_id, str) and thread_id not in data.claimed:
+            for i, (start, end, k) in enumerate(windows):
+                if start and end and start <= created <= end and covered[i] < k:
+                    covered[i] += 1
+                    data.claimed.add(thread_id)
+                    break
+        if thread.get("isResolved") is not True:
+            unresolved += 1
+        elif cleared and read_through and created and created < read_through:
+            continue
+        elif not (
+            thread.get("isOutdated") is True
+            and first
+            and created
+            and created < first
+            and _line_changed(thread, data.scope.head_file)
+        ) and not data.scope.is_human(thread.get("resolvedBy")):
+            held += 1
+        else:
+            continue
+        first_comment = thread["comments"][0]
+        severities = SEVERITY_RE.findall(
+            _lane_body(
+                first_comment["author"].get("login"),
+                str(first_comment.get("body") or ""),
+            )
+        )
+        if len(severities) != 1 or severities[0] == "CRITICAL":
+            critical += 1
+    return unresolved, held, critical, covered
+
+
+def _adjust_critical_summary(
+    data: _FindingsInput,
+    run_info: dict[str, Any],
+    chain_trees: list[str],
+    summary: int,
+) -> int:
+    summary_max = run_info["summary_max"]
+    summary_reviews = run_info["summary_reviews"]
+    reporter = run_info["reporter"]
+    own = data.chain[0].findings - data.chain[0].inline  # type: ignore[operator]
+    start, end = run_info["span"] or (None, None)
+    lines = [
+        line
+        for at, body in data.summaries
+        if at is None or (start and end and start <= at <= end)
+        for line in SUMMARY_CRITICAL_RE.findall(body)
+    ]
+    rest = summary - summary_max.get(chain_trees[0], 0)
+    if (
+        own == summary_max.get(chain_trees[0], 0)
+        and summary_reviews.get(chain_trees[0], 0) <= 1
+        and len(lines) == 1
+    ):
+        summary = rest + min(int(lines[0]), own)
+    for tree in chain_trees[1:]:
+        if summary_reviews.get(tree, 0) != 1:
+            continue
+        sha, start, end, reported = reporter[tree]
+        if not (start and end):
+            continue
+        named = [
+            body
+            for at, body in data.revisions
+            if start <= at <= end
+            and (mark := _marker(body))
+            and mark[1] == data.lane
+            and mark[2] == sha
+        ]
+        posted = [body for at, body in data.summaries if at and start <= at <= end]
+        lines = [
+            line
+            for body in named + posted
+            for line in SUMMARY_CRITICAL_RE.findall(body)
+        ]
+        if len(lines) == 1:
+            summary -= reported - min(int(lines[0]), reported)
+    return summary
+
+
 def _open_findings(data: _FindingsInput) -> tuple[int, bool, int]:
     """Summary findings of the review chain covering the pinned head
     (`data.chain`, from `_resolve`), plus inline threads still open, plus inline
@@ -1753,164 +1971,37 @@ def _open_findings(data: _FindingsInput) -> tuple[int, bool, int]:
     reporting review's head and were written inside its job, and from the
     summary comments posted inside it; with no such line, or more than one,
     all its findings count."""
-    lane = data.lane
-    lane_runs = data.lane_runs
-    threads = data.scope.threads
-    is_human = data.scope.is_human
-    claimed = data.claimed
-    reviewed = data.reviewed
-    chain = data.chain
-    head_file = data.scope.head_file
-    summaries = data.summaries
-    revisions = data.revisions
-    if threads is None:
+    if data.scope.threads is None:
         raise Unbound("threads-unread")
-    span: tuple[datetime | None, datetime | None] | None = None
-    windows: list[tuple[datetime | None, datetime | None, int]] = []
-    window_trees: list[str] = []
-    first: datetime | None = None
-    trees: dict[str, str] = {}
-    head_max: dict[str, int] = {}
-    summary_max: dict[str, int] = {}
-    summary_reviews: dict[str, int] = {}
-    reporter: dict[str, tuple[str, datetime | None, datetime | None, int]] = {}
-    spent: set[str] = set()
-    for item in lane_runs:
-        for attempt in _attempts(item).values():
-            if (
-                attempt.get("status") != "completed"
-                or attempt.get("conclusion") == "skipped"
-                or _kill_switch_stopped(lane, item["id"], attempt)
-                or (
-                    attempt.get("conclusion") == "failure"
-                    and _upstream_stopped(lane, item["id"], attempt)
-                )
-                or _lost_before_lane_job(lane, attempt)
-                or _caller_skipped(lane, attempt)
-                or (item["head_sha"] != reviewed and _kill_switch_failed(lane, attempt))
-            ):
-                continue
-            job = _lane_job(lane, item["id"], attempt)
-            rec = _record(lane, item["head_sha"], job)
-            if rec is None or rec.findings is None:
-                continue
-            if rec.findings < rec.inline:  # type: ignore[operator]
-                raise Unbound("count-inconsistent")
-            tree = _tree(item)
-            if trees.setdefault(rec.sha, tree) != tree:
-                raise Unbound("evidence-error")
-            head_max[tree] = max(head_max.get(tree, 0), rec.findings)
-            in_summary = rec.findings - rec.inline  # type: ignore[operator]
-            summary_max[tree] = max(summary_max.get(tree, 0), in_summary)
-            started = _time(job.get("started_at"))
-            if in_summary > 0:
-                summary_reviews[tree] = summary_reviews.get(tree, 0) + 1
-                reporter[tree] = (rec.sha, started, rec.completed, in_summary)
-            if rec == chain[0]:
-                span = (started, rec.completed)
-            windows.append((started, rec.completed, rec.inline))  # type: ignore[arg-type]
-            window_trees.append(tree)
-            if rec.whole or rec.findings > 0:
-                spent.add(tree)
-            if (
-                item["head_sha"] == reviewed
-                and started
-                and (first is None or started < first)
-            ):
-                first = started
-    if any(rec.sha not in trees for rec in chain):
+    run_info = _collect_run_windows(
+        data.lane, data.reviewed, data.lane_runs, data.chain[0]
+    )
+    trees = run_info["trees"]
+    if any(rec.sha not in trees for rec in data.chain):
         raise Unbound("tree-unread")
-    chain_trees = list(dict.fromkeys(trees[rec.sha] for rec in chain))
-    head_spent = chain_trees[0] in spent
-    summary = sum(summary_max.get(tree, 0) for tree in chain_trees)
-    cleared = not any(head_max.get(tree) for tree in chain_trees)
-    read_through = chain[0].completed
-    if not isinstance(threads, list | tuple):
-        raise Unbound("evidence-error")
-    covered = [0] * len(windows)
-    unresolved = held = critical = 0
-    for thread in threads:
-        if not isinstance(thread, Mapping):
-            raise Unbound("evidence-error")
-        if not _lane_thread(lane, thread):
-            continue
-        created = _time(thread["comments"][0].get("createdAt"))
-        thread_id = thread.get("id")
-        if created and isinstance(thread_id, str) and thread_id not in claimed:
-            for i, (start, end, k) in enumerate(windows):
-                if start and end and start <= created <= end and covered[i] < k:
-                    covered[i] += 1
-                    claimed.add(thread_id)
-                    break
-        if thread.get("isResolved") is not True:
-            unresolved += 1
-        elif cleared and read_through and created and created < read_through:
-            continue
-        elif not (
-            thread.get("isOutdated") is True
-            and first
-            and created
-            and created < first
-            and _line_changed(thread, head_file)
-        ) and not is_human(thread.get("resolvedBy")):
-            held += 1
-        else:
-            continue
-        first_comment = thread["comments"][0]
-        severities = SEVERITY_RE.findall(
-            _lane_body(
-                first_comment["author"].get("login"),
-                str(first_comment.get("body") or ""),
-            )
-        )
-        if len(severities) != 1 or severities[0] == "CRITICAL":
-            critical += 1
-    gone = [max(k - n, 0) for (_, _, k), n in zip(windows, covered, strict=True)]
+    chain_trees = list(dict.fromkeys(trees[rec.sha] for rec in data.chain))
+    head_spent = chain_trees[0] in run_info["spent"]
+    summary = sum(run_info["summary_max"].get(tree, 0) for tree in chain_trees)
+    cleared = not any(run_info["head_max"].get(tree) for tree in chain_trees)
+    unresolved, held, critical, covered = _tally_lane_threads(
+        data, run_info, cleared, data.chain[0].completed
+    )
+    gone = [
+        max(k - n, 0) for (_, _, k), n in zip(run_info["windows"], covered, strict=True)
+    ]
     missing = sum(
         max(
-            (g for g, at in zip(gone, window_trees, strict=True) if at == tree),
+            (
+                g
+                for g, at in zip(gone, run_info["window_trees"], strict=True)
+                if at == tree
+            ),
             default=0,
         )
         for tree in chain_trees
     )
     count = summary + unresolved + held + missing
-    own = chain[0].findings - chain[0].inline  # type: ignore[operator]
-    start, end = span or (None, None)
-    lines = [
-        line
-        for at, body in summaries
-        if at is None or (start and end and start <= at <= end)
-        for line in SUMMARY_CRITICAL_RE.findall(body)
-    ]
-    rest = summary - summary_max.get(chain_trees[0], 0)
-    if (
-        own == summary_max.get(chain_trees[0], 0)
-        and summary_reviews.get(chain_trees[0], 0) <= 1
-        and len(lines) == 1
-    ):
-        summary = rest + min(int(lines[0]), own)
-    for tree in chain_trees[1:]:
-        if summary_reviews.get(tree, 0) != 1:
-            continue
-        sha, start, end, reported = reporter[tree]
-        if not (start and end):
-            continue
-        named = [
-            body
-            for at, body in revisions
-            if start <= at <= end
-            and (mark := _marker(body))
-            and mark[1] == lane
-            and mark[2] == sha
-        ]
-        posted = [body for at, body in summaries if at and start <= at <= end]
-        lines = [
-            line
-            for body in named + posted
-            for line in SUMMARY_CRITICAL_RE.findall(body)
-        ]
-        if len(lines) == 1:
-            summary -= reported - min(int(lines[0]), reported)
+    summary = _adjust_critical_summary(data, run_info, chain_trees, summary)
     return (
         count,
         count > 0 and not unresolved and not head_spent,
@@ -1978,7 +2069,7 @@ def _line_changed(
             return False
         present = {line.rstrip("\r") for line in text.split("\n")}
         return not any(line in present for line in flagged)
-    except Exception:  # noqa: BLE001 - unreadable is no evidence
+    except Exception:
         return False
 
 

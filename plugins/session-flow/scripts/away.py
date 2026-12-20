@@ -45,16 +45,14 @@ sys.path.insert(0, str(SCRIPT.parent))
 import plugin_paths  # noqa: E402
 from away_files import scan_files as scan_files  # noqa: E402
 from away_launch import launch_warnings  # noqa: E402
-from away_schedule import (  # noqa: E402
-    CLOCK_RE as CLOCK_RE,
-    DAY_NAMES as DAY_NAMES,
-    AwayError as AwayError,
-    local_report_by as local_report_by,
-    next_report_by as next_report_by,
-    parse_clock as parse_clock,
-    parse_days as parse_days,
-    parse_instant as parse_instant,
-)
+from away_schedule import CLOCK_RE as CLOCK_RE  # noqa: E402
+from away_schedule import DAY_NAMES as DAY_NAMES  # noqa: E402
+from away_schedule import AwayError as AwayError  # noqa: E402
+from away_schedule import local_report_by as local_report_by  # noqa: E402
+from away_schedule import next_report_by as next_report_by  # noqa: E402
+from away_schedule import parse_clock as parse_clock  # noqa: E402
+from away_schedule import parse_days as parse_days  # noqa: E402
+from away_schedule import parse_instant as parse_instant  # noqa: E402
 
 DEFAULT_PLUGIN_ROOT = SCRIPT.parent.parent
 RULES = Path("skills") / "step-away" / "reference" / "rules.md"
@@ -627,7 +625,7 @@ def cmd_start(args: argparse.Namespace, paths: Paths) -> int:
         state = change(previous or {})
         report = Path(state["report_path"])
         report.parent.mkdir(parents=True, exist_ok=True)
-        state.setdefault("report_dir", os.path.realpath(report.parent))
+        state.setdefault("report_dir", _realpath(report.parent))
         import away_report
 
         if reconciling and report.exists():
@@ -648,6 +646,13 @@ def cmd_start(args: argparse.Namespace, paths: Paths) -> int:
     return 0
 
 
+def _realpath(path: Path) -> str:
+    try:
+        return str(path.resolve())
+    except (OSError, RuntimeError):
+        return str(path)
+
+
 def require_state(paths: Paths) -> dict:
     state = read_state(paths)
     if state is None:
@@ -663,7 +668,7 @@ def cmd_status(args: argparse.Namespace, paths: Paths) -> int:
     return 0
 
 
-def cmd_check(args: argparse.Namespace, paths: Paths) -> int:
+def cmd_check(_args: argparse.Namespace, paths: Paths) -> int:
     import away_report
 
     result = away_report.check_report(require_state(paths), paths)
@@ -680,7 +685,7 @@ def cmd_refresh(args: argparse.Namespace, paths: Paths) -> int:
     return 0
 
 
-def cmd_end(args: argparse.Namespace, paths: Paths) -> int:
+def cmd_end(_args: argparse.Namespace, paths: Paths) -> int:
     import away_report
 
     state = require_state(paths)
@@ -696,7 +701,7 @@ def cmd_end(args: argparse.Namespace, paths: Paths) -> int:
     update_state(paths, change)
     away_report.refresh(state, paths, files=True)
     report, beside = Path(state["report_path"]), paths.dir / "report.md"
-    if report.exists() and os.path.realpath(report) != os.path.realpath(beside):
+    if report.exists() and _realpath(report) != _realpath(beside):
         write_atomic(beside, report.read_text(encoding="utf-8"))
     print(f"status=ended\nreport={report}")
     return 0
@@ -711,13 +716,13 @@ def _clear_held(paths: Paths, state: Mapping) -> Path:
     process waiting on it then finds no state.
     """
     report, beside = Path(state["report_path"]), paths.dir / "report.md"
-    inside = os.path.realpath(report.parent) == os.path.realpath(paths.dir)
+    inside = _realpath(report.parent) == _realpath(paths.dir)
     if (inside or not report.exists()) and beside.exists():
         stamp = datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%SZ")
         lasting = paths.root / REPORTS_DIR / f"{stamp}-{paths.dir.name[:8]}.md"
         lasting.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
         write_state(paths, dict(state, report_path=str(lasting)))
-        os.replace(beside, lasting)
+        Path(beside).replace(lasting)
         report = lasting
     for path in (
         beside,
@@ -759,7 +764,7 @@ def sweep_delivered(root: Path, plugin_root: Path) -> None:
             _log(f"left {entry.name} in place", exc)
 
 
-def cmd_deliver(args: argparse.Namespace, paths: Paths) -> int:
+def cmd_deliver(_args: argparse.Namespace, paths: Paths) -> int:
     if not paths.state.exists():
         print("status=none")
         return 0
@@ -861,6 +866,37 @@ def _block(reason: str) -> dict:
     return {"decision": "block", "reason": reason}
 
 
+def _stop_block_reason(state: dict[str, Any], paths: Paths, result: Any) -> str:
+    parts = ["Away mode: the work is not finished."]
+    if result.open_items:
+        shown = "; ".join(result.open_items[:LIST_LIMIT])
+        more = (
+            f" (and {len(result.open_items) - LIST_LIMIT} more)"
+            if len(result.open_items) > LIST_LIMIT
+            else ""
+        )
+        parts.append(f"Open items in {state.get('task_file')}: {shown}{more}.")
+        parts.append(
+            "Work the next one, or mark it parked in the task file once it waits on the person."
+        )
+    failed = [name for name, ok in result.criteria.items() if not ok]
+    if failed:
+        parts.append(f"Report checks failing: {', '.join(failed)}.")
+    if "needs_you" in failed:
+        parts.append(
+            "Under Needs you write `None.`, or one top-level `-` bullet per item with `Options:` and "
+            "`Recommendation:`."
+        )
+    if "blocks_fresh" in failed:
+        parts.append(
+            "Keep each `<!-- away:... -->` marker exactly once; this hook rewrites what lies between them."
+        )
+    parts.append(f"Re-read {paths.rules} if the away rules are not in context.")
+    if state.get("posture") == "orchestrator":
+        parts.append(POSTURE_NOTE)
+    return " ".join(parts)
+
+
 def on_stop(hook: Hook) -> dict | None:
     if hook.status is not Status.ACTIVE:
         return None
@@ -906,34 +942,7 @@ def on_stop(hook: Hook) -> dict | None:
     if result.passed:
         return None
     update_state(paths, lambda state: state.update(last_block_digest=now_digest))
-    parts = ["Away mode: the work is not finished."]
-    if result.open_items:
-        shown = "; ".join(result.open_items[:LIST_LIMIT])
-        more = (
-            f" (and {len(result.open_items) - LIST_LIMIT} more)"
-            if len(result.open_items) > LIST_LIMIT
-            else ""
-        )
-        parts.append(f"Open items in {state.get('task_file')}: {shown}{more}.")
-        parts.append(
-            "Work the next one, or mark it parked in the task file once it waits on the person."
-        )
-    failed = [name for name, ok in result.criteria.items() if not ok]
-    if failed:
-        parts.append(f"Report checks failing: {', '.join(failed)}.")
-    if "needs_you" in failed:
-        parts.append(
-            "Under Needs you write `None.`, or one top-level `-` bullet per item with `Options:` and "
-            "`Recommendation:`."
-        )
-    if "blocks_fresh" in failed:
-        parts.append(
-            "Keep each `<!-- away:... -->` marker exactly once; this hook rewrites what lies between them."
-        )
-    parts.append(f"Re-read {paths.rules} if the away rules are not in context.")
-    if state.get("posture") == "orchestrator":
-        parts.append(POSTURE_NOTE)
-    return _block(" ".join(parts))
+    return _block(_stop_block_reason(state, paths, result))
 
 
 def on_user_prompt_submit(hook: Hook) -> dict | None:

@@ -1,5 +1,4 @@
 #!/usr/bin/env python3
-# -*- coding: utf-8 -*-
 """Read per-subagent dispatch turn rows from the audit-sessions store.
 
     dispatches.py --data-dir D [--sources-file F] [--agent-type A,B]
