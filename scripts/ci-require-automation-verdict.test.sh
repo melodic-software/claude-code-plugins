@@ -1,20 +1,11 @@
 #!/usr/bin/env bash
-# test-scope: .github/workflows/pr-require-checks.yml automation.json scripts/ci-require-automation-verdict.sh .github/scripts/pr-pipeline/dependabot-policy.mjs scripts/fixtures/ci-automation-verdict/workflow-runs-rerun-empty-prs.json scripts/fixtures/ci-automation-verdict/workflow-runs-on-pull-request-review.json scripts/fixtures/ci-automation-verdict/check-runs-review-publish-verdict.json scripts/fixtures/ci-automation-verdict/artifacts-review-run.json scripts/fixtures/ci-automation-verdict/pull-dependabot-fragments.json scripts/fixtures/ci-automation-verdict/commits-dependabot-fragments.json scripts/fixtures/ci-automation-verdict/files-dependabot-fragments.json
+# test-scope: .github/workflows/pr-require-checks.yml automation.json scripts/ci-require-automation-verdict.sh .github/scripts/pr-pipeline/lib-verdict.sh .github/scripts/pr-pipeline/dependabot-policy.mjs .github/scripts/pr-pipeline/fixtures/pr-21065.json .github/scripts/pr-pipeline/fixtures/telemetry-49929971609.jsonl scripts/fixtures/ci-automation-verdict/workflow-runs-rerun-empty-prs.json scripts/fixtures/ci-automation-verdict/workflow-runs-on-pull-request-review.json scripts/fixtures/ci-automation-verdict/check-runs-review-publish-verdict.json scripts/fixtures/ci-automation-verdict/artifacts-review-run.json scripts/fixtures/ci-automation-verdict/pull-dependabot-fragments.json scripts/fixtures/ci-automation-verdict/commits-dependabot-fragments.json scripts/fixtures/ci-automation-verdict/files-dependabot-fragments.json
 set -uo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
-WORKFLOW="$ROOT/.github/workflows/pr-require-checks.yml"
+# shellcheck source=lib/ci-require-automation-verdict-test-lib.sh
+. "$ROOT/scripts/lib/ci-require-automation-verdict-test-lib.sh"
 
-# shellcheck source=lib/test-harness.sh
-. "$ROOT/scripts/lib/test-harness.sh"
-# shellcheck source=lib/ci-step.sh
-. "$ROOT/scripts/lib/ci-step.sh"
-
-TMP_ROOT="$(mktemp -d)"
-trap 'rm -rf "$TMP_ROOT"' EXIT
-
-NAME='Require review pull request verdict on this head'
-step="$(ci_step::read "$WORKFLOW" "$NAME" "$TMP_ROOT/body.sh")" || ci_step::abort "$WORKFLOW" "$NAME"
 if [[ "$step" == *"github.event_name == 'pull_request' || github.event_name == 'merge_group'"* && "$step" == *"github.event.pull_request.draft != true"* && "$step" != *"continue-on-error"* ]]; then
   ok "step runs on non-draft pull_request and merge_group and never continues on error"
 else
@@ -28,179 +19,6 @@ else
   fail "standards checkout condition drifted: $std_step"
 fi
 
-mkdir -p "$TMP_ROOT/standards/components/dependabot-policy" "$TMP_ROOT/standards/components/trusted-actors"
-cat >"$TMP_ROOT/standards/components/trusted-actors/trusted-actors.json" <<'EOF'
-{
-  "version": 1,
-  "actors": [
-    { "id": 153232337, "login": "kyle-sexton", "kind": "human" },
-    { "id": 337595936, "login": "melodic-automation-lanes[bot]", "kind": "bot" }
-  ]
-}
-EOF
-cat >"$TMP_ROOT/standards/components/dependabot-policy/policy.json" <<'EOF'
-{
-  "schemaVersion": 2,
-  "fastTrack": { "npm": ["@anthropic-ai/claude-code"], "github-actions": ["anthropics/*"], "own": ["melodic-software/*"] },
-  "autoMerge": {
-    "ecosystems": ["github-actions", "npm", "pip", "uv", "nuget"],
-    "publishers": { "actions/*": { "tier": "auto" }, "github/*": { "tier": "auto" }, "anthropics/*": { "tier": "auto" } },
-    "reviewOnly": [
-      { "repository": "o/r", "ecosystem": "npm", "directory": "/plugins/sql-server", "dependency": "tedious" }
-    ],
-    "excludeSemverMajor": true
-  }
-}
-EOF
-
-cat >"$TMP_ROOT/gh-read.sh" <<'EOF'
-gh_read() {
-  local endpoint="$1"
-  printf '%s\n' "$*" >>"$STUB_LOG"
-  case "$endpoint" in
-    repos/*/pulls/*/files*)
-      [[ "${STUB_FAIL:-}" != files ]] || return 1
-      printf '%s\n' "$STUB_FILES"
-      ;;
-    repos/*/pulls/*/commits*)
-      [[ "${STUB_FAIL:-}" != commits ]] || return 1
-      printf '%s\n' "$STUB_COMMITS"
-      ;;
-    repos/*/pulls/*)
-      [[ "${STUB_FAIL:-}" != pull ]] || return 1
-      if [[ "${2:-}" == --jq ]]; then
-        jq -c --arg sha "${STUB_PULL_SHA:-}" --arg repo "${STUB_PULL_REPO:-}" --arg author "${STUB_PULL_AUTHOR:-}" --argjson changed "${STUB_PULL_CHANGED:-1}" --arg base "${STUB_PULL_BASE#refs/heads/}" \
-          '.head.sha = $sha | .head.repo.full_name = $repo | .user.login = $author | .changed_files = $changed | if $base == "" then del(.base.ref) else .base.ref = $base end' "$STUB_PULL" | jq -rc "$3"
-      else
-        printf '%s\n' "$STUB_PR_DETAIL"
-      fi
-      ;;
-    repos/*/actions/workflows/on-pull-request-review.yml/runs*)
-      if [[ "$endpoint" == *"event=workflow_dispatch"* ]]; then
-        [[ "${STUB_FAIL:-}" != dispatch_runs && "$*" == *--paginate* ]] || return 1
-        printf '%s\n' "${STUB_DISPATCH_RUNS:-$STUB_RUNS}"
-      else
-        [[ "${STUB_FAIL:-}" != runs ]] || return 1
-        printf '%s\n' "$STUB_RUNS"
-      fi
-      ;;
-    repos/*/issues/*/comments*)
-      [[ "${STUB_FAIL:-}" != comments && "$*" == *--paginate* ]] || return 1
-      printf '%s\n' "${STUB_COMMENTS:-[]}"
-      ;;
-    repos/*/actions/runs/*/artifacts*)
-      [[ "${STUB_FAIL:-}" != artifacts && "$*" == *--paginate* ]] || return 1
-      local run_id="${endpoint#repos/*/actions/runs/}"
-      run_id="${run_id%%/*}"
-      if [[ -n "${STUB_ARTIFACTS_BY_RUN:-}" ]]; then
-        [[ "${STUB_FAIL_ARTIFACT_RUN:-}" != "$run_id" ]] || return 1
-        jq -c --arg rid "$run_id" '.[$rid] // {"artifacts":[]}' <<<"$STUB_ARTIFACTS_BY_RUN"
-        return 0
-      fi
-      if [[ -n "${STUB_ARTIFACTS:-}" ]]; then
-        printf '%s\n' "$STUB_ARTIFACTS"
-        return 0
-      fi
-      local d_runs="${STUB_DISPATCH_RUNS:-}"
-      [[ -n "$d_runs" ]] || d_runs='{"workflow_runs":[]}'
-      jq -sc --argjson id "$run_id" --arg pr "${STUB_ARTIFACT_PR:-$pr}" '
-        {artifacts: [first(.[] | .workflow_runs // [] | .[] | select(.id == $id and .run_attempt != null))
-          | {name: "automation-otel-review-\($pr)-\($id)-\(.run_attempt)", expired: false, workflow_run: {id: $id}}]}
-      ' <<<"${STUB_RUNS}"$'\n'"$d_runs"
-      ;;
-    repos/*/check-suites/*/check-runs*)
-      if [[ "$endpoint" == *"Verify%20Trigger"* ]]; then
-        [[ "${STUB_FAIL:-}" != verify_trigger ]] || return 1
-        local vt_checks="${STUB_VERIFY_TRIGGER_CHECKS:-}"
-        [[ -n "$vt_checks" ]] || vt_checks='{"check_runs":[]}'
-        printf '%s\n' "$vt_checks"
-      else
-        [[ "${STUB_FAIL:-}" != checks ]] || return 1
-        if [[ -n "${STUB_CHECKS_BY_SUITE:-}" ]]; then
-          local suite_num="${endpoint#*check-suites/}"
-          suite_num="${suite_num%%/check-runs*}"
-          [[ "${STUB_FAIL_SUITE:-}" != "$suite_num" ]] || return 1
-          jq -c --arg sid "$suite_num" '.[$sid] // {"check_runs":[]}' <<<"$STUB_CHECKS_BY_SUITE"
-        else
-          printf '%s\n' "$STUB_CHECKS"
-        fi
-      fi
-      ;;
-    *) return 1 ;;
-  esac
-}
-download_run_artifact() {
-  local run_id="$1" artifact_name="$2" dest_dir="$3"
-  printf 'download %s %s\n' "$run_id" "$artifact_name" >>"$STUB_LOG"
-  mkdir -p "$dest_dir"
-  case "$artifact_name" in
-    automation-pr-context-*)
-      [[ "${STUB_FAIL_DOWNLOAD:-}" != ctx ]] || return 1
-      [[ -z "${STUB_CTX_SUMMARY:-}" ]] || printf '%s\n' "$STUB_CTX_SUMMARY" >"$dest_dir/partition-summary.json"
-      ;;
-    automation-otel-review-*)
-      [[ "${STUB_FAIL_DOWNLOAD:-}" != otel ]] || return 1
-      [[ -z "${STUB_OTEL_TELEMETRY:-}" ]] || printf '%s\n' "$STUB_OTEL_TELEMETRY" >"$dest_dir/telemetry.jsonl"
-      [[ -z "${STUB_OTEL_ROLLUP:-}" ]] || printf '%s\n' "$STUB_OTEL_ROLLUP" >"$dest_dir/rollup.jsonl"
-      ;;
-    *) return 1 ;;
-  esac
-}
-EOF
-
-mkdir -p "$TMP_ROOT/bin"
-cat >"$TMP_ROOT/bin/gh" <<'EOF'
-#!/usr/bin/env bash
-printf 'gh %s\n' "$*" >>"$STUB_LOG"
-[[ "$1" == api ]] || exit 1
-shift
-[[ "$1" != --paginate ]] || shift
-pr="$PR_NUMBER"
-if [[ "$EVENT_NAME" == merge_group && "$GITHUB_REF" =~ /pr-([0-9]+)-[0-9a-f]{40}$ ]]; then
-  pr="${BASH_REMATCH[1]}"
-fi
-case "$1" in
-  repos/*/actions/runs/*/artifacts*)
-    [[ "${STUB_FAIL:-}" != artifacts ]] || exit 1
-    run="${1#*actions/runs/}"
-    run="${run%%/*}"
-    jq -nc --argjson run "$run" --arg pr "$pr" '{artifacts: [range(1; 6) as $a | {id: ($run * 10 + $a), name: "automation-otel-review-\($pr)-\($run)-\($a)", expired: false, workflow_run: {id: $run}}]}'
-    ;;
-  repos/*/actions/artifacts/*/zip)
-    [[ "${STUB_FAIL:-}" != telemetry ]] || exit 1
-    id="${1#*actions/artifacts/}"
-    id="${id%%/*}"
-    run=$((id / 10))
-    attempt=$((id % 10))
-    dir="$(mktemp -d)"
-    bases="${STUB_RECORDED_BASE-main}"
-    by_run="$(jq -r --arg run "$run" '.[$run] // empty' <<<"${STUB_BASE_BY_RUN:-{\}}")"
-    [[ -z "$by_run" ]] || bases="$by_run"
-    jq -c --arg run "$run" --argjson attempt "$attempt" --arg pr "$pr" --arg bases "$bases" '
-      if .eventType == "stage.completed" and .stage == "review" then
-        (.runRef.id, .dispatchMetadata.runId) = $run
-        | (.runRef.attempt, .dispatchMetadata.runAttempt) = $attempt
-        | (.workItemRef.id, .dispatchMetadata.entityId) = $pr
-        | if $bases == "~none" then del(.dispatchMetadata.baseRef) else ($bases | split(" ")[]) as $base | .dispatchMetadata.baseRef = $base end
-      else . end' "$STUB_TELEMETRY" >"$dir/telemetry.jsonl"
-    python3 -c 'import sys, zipfile; zipfile.ZipFile(sys.stdout.buffer, "w").write(sys.argv[1], "telemetry.jsonl")' "$dir/telemetry.jsonl"
-    rm -rf "$dir"
-    ;;
-  *) exit 1 ;;
-esac
-EOF
-chmod +x "$TMP_ROOT/bin/gh"
-cat >"$TMP_ROOT/bin/sleep" <<'EOF'
-#!/usr/bin/env bash
-printf '%s\n' "$*" >>"${SLEEP_LOG:-/dev/null}"
-exit 0
-EOF
-chmod +x "$TMP_ROOT/bin/sleep"
-
-FIXTURES="$ROOT/scripts/fixtures/ci-automation-verdict"
-CAPTURED_RERUN_FILE="$FIXTURES/workflow-runs-rerun-empty-prs.json"
-CAPTURED_REVIEW_RUN_FILE="$FIXTURES/workflow-runs-on-pull-request-review.json"
-CAPTURED_REVIEW_VERDICT_FILE="$FIXTURES/check-runs-review-publish-verdict.json"
 CAPTURED_REVIEW_RUNS="$(<"$CAPTURED_REVIEW_RUN_FILE")"
 CAPTURED_REVIEW_VERDICT_FAIL="$(<"$CAPTURED_REVIEW_VERDICT_FILE")"
 CAPTURED_REVIEW_VERDICT_PASS="$(jq -c '.check_runs[0].conclusion = "success"' "$CAPTURED_REVIEW_VERDICT_FILE")"
@@ -209,17 +27,6 @@ CAPTURED_REVIEW_HEAD="$(jq -r '.workflow_runs[0].head_sha' "$CAPTURED_REVIEW_RUN
 CAPTURED_REVIEW_REPO="$(jq -r '.workflow_runs[0].head_repository.full_name' "$CAPTURED_REVIEW_RUN_FILE")"
 CAPTURED_REVIEW_PR="$(jq -r '.workflow_runs[0].pull_requests[0].number' "$CAPTURED_REVIEW_RUN_FILE")"
 CAPTURED_REVIEW_SUITE="$(jq -r '.workflow_runs[0].check_suite_id' "$CAPTURED_REVIEW_RUN_FILE")"
-captured_review_variants() {
-  jq -c --arg spec "$*" '
-    .workflow_runs[0] as $run
-    | .workflow_runs = [$spec | split(" ")[] | split(":") as $f
-        | $run + {id: ($f[0] | tonumber),
-            check_suite_id: (if $f[1] == "null" then null else ($f[1] | tonumber) end),
-            event: $f[2], status: $f[3],
-            conclusion: (if $f[4] == "null" then null else $f[4] end),
-            html_url: ($run.html_url | sub("/runs/[0-9]+$"; "/runs/\($f[0])"))}]
-    | .total_count = (.workflow_runs | length)' "$CAPTURED_REVIEW_RUN_FILE"
-}
 CAPTURED_REVIEW_RUN_BASE_URL="$(jq -r '.workflow_runs[0].html_url | sub("/[0-9]+$"; "")' "$CAPTURED_REVIEW_RUN_FILE")"
 DUAL_EVENT_NOOP_SUCCESS_NEWER="$(captured_review_variants 15:505:pull_request:completed:success 25:525:pull_request_target:completed:success)"
 SAME_EVENT_NOOP_SUCCESS_NEWER="$(captured_review_variants 15:505:pull_request:completed:success 25:525:pull_request:completed:success)"
@@ -236,105 +43,47 @@ ALL_NOOPS_BOTH_EVENTS="$(captured_review_variants 15:505:pull_request_target:com
 CAPTURED_HEAD="$(jq -r '.workflow_runs[0].head_sha' "$CAPTURED_RERUN_FILE")"
 CAPTURED_REPO="$(jq -r '.workflow_runs[0].head_repository.full_name' "$CAPTURED_RERUN_FILE")"
 
-HEAD="aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
-BASE="bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
-REF="refs/heads/gh-readonly-queue/main/pr-42-$BASE"
-GOOD_CHECKS='{"check_runs":[{"id":900,"name":"Review Pull Request / Publish Pipeline Verdict","app":{"slug":"github-actions"},"status":"completed","conclusion":"success"}]}'
 SKIPPED_CHECKS='{"check_runs":[{"id":901,"name":"Review Pull Request / Publish Pipeline Verdict","app":{"slug":"github-actions"},"status":"completed","conclusion":"skipped"}]}'
 IN_PROGRESS_CHECKS="$(jq -c '.check_runs[0].status = "in_progress" | .check_runs[0].conclusion = null' "$CAPTURED_REVIEW_VERDICT_FILE")"
 FOREIGN_CHECKS='{"check_runs":[{"id":902,"name":"Review Pull Request / Publish Pipeline Verdict","app":{"slug":"third-party-app"},"status":"completed","conclusion":"success"}]}'
-FAILED_CHECKS="$(jq -c '.check_runs[0].conclusion = "failure"' "$CAPTURED_REVIEW_VERDICT_FILE")"
 CANCELLED_CHECKS="$(jq -c '.check_runs[0].conclusion = "cancelled"' "$CAPTURED_REVIEW_VERDICT_FILE")"
 EMPTY_CHECKS='{"check_runs":[]}'
-REF_WF='[{"path":"melodic-software/ci-workflows/.github/workflows/review-pull-request.yml@main","ref":"refs/heads/main"}]'
 SPOOF_REF_WF='[{"path":"evil/ci-workflows/.github/workflows/review-pull-request.yml@main","ref":"refs/heads/main"}]'
-PRS='[{"number":42}]'
 OTHER_PRS='[{"number":999}]'
 
-DEP_PR_AUTO='{"user":{"login":"dependabot[bot]","id":49699333},"title":"chore(deps): Bump mermaid from 12.4.0 to 12.4.1","body":"","head":{"ref":"dependabot/npm_and_yarn/mermaid-12.4.1"},"commits":1,"changed_files":1}'
-DEP_COMMITS_AUTO='[{"sha":"'"$HEAD"'","author":{"id":49699333,"login":"dependabot[bot]"},"committer":{"id":19864447},"commit":{"message":"chore(deps): Bump mermaid from 12.4.0 to 12.4.1\n\nBumps [mermaid](https://example.invalid/mermaid) from 12.4.0 to 12.4.1.\n\n---\nupdated-dependencies:\n- dependency-name: mermaid\n  dependency-version: 12.4.1\n  update-type: version-update:semver-patch\n...","verification":{"verified":true,"reason":"valid"}}}]'
 DEP_PR_REVIEW_ONLY='{"user":{"login":"dependabot[bot]","id":49699333},"title":"chore(deps): Bump tedious from 18.0.0 to 18.0.1","body":"","head":{"ref":"dependabot/npm_and_yarn/plugins/sql-server/tedious-18.0.1"},"commits":1,"changed_files":1}'
 DEP_COMMITS_REVIEW_ONLY='[{"sha":"'"$HEAD"'","author":{"id":49699333,"login":"dependabot[bot]"},"committer":{"id":19864447},"commit":{"message":"chore(deps): Bump tedious from 18.0.0 to 18.0.1\n\nBumps [tedious](https://example.invalid/tedious) from 18.0.0 to 18.0.1.\n\n---\nupdated-dependencies:\n- dependency-name: tedious\n  dependency-version: 18.0.1\n  update-type: version-update:semver-patch\n...","verification":{"verified":true,"reason":"valid"}}}]'
 DEP_PR_MAJOR='{"user":{"login":"dependabot[bot]","id":49699333},"title":"chore(deps): Bump mermaid from 12.4.0 to 13.0.0","body":"","head":{"ref":"dependabot/npm_and_yarn/mermaid-13.0.0"},"commits":1,"changed_files":1}'
 DEP_COMMITS_MAJOR='[{"sha":"'"$HEAD"'","author":{"id":49699333,"login":"dependabot[bot]"},"committer":{"id":19864447},"commit":{"message":"chore(deps): Bump mermaid from 12.4.0 to 13.0.0\n\nBumps [mermaid](https://example.invalid/mermaid) from 12.4.0 to 13.0.0.\n\n---\nupdated-dependencies:\n- dependency-name: mermaid\n  dependency-version: 13.0.0\n  update-type: version-update:semver-major\n...","verification":{"verified":true,"reason":"valid"}}}]'
-RELEASE_PR_VALID='{"user":{"login":"melodic-release[bot]","id":337859524},"head":{"ref":"release/plugins","sha":"'"$HEAD"'","repo":{"full_name":"o/r"}},"commits":1,"changed_files":3}'
 RELEASE_PR_SPOOF_ID='{"user":{"login":"melodic-release[bot]","id":999999},"head":{"ref":"release/plugins","sha":"'"$HEAD"'","repo":{"full_name":"o/r"}},"commits":1,"changed_files":3}'
 RELEASE_PR_WRONG_BRANCH='{"user":{"login":"melodic-release[bot]","id":337859524},"head":{"ref":"feat/not-release","sha":"'"$HEAD"'","repo":{"full_name":"o/r"}},"commits":1,"changed_files":3}'
 RELEASE_PR_FORK_REPO='{"user":{"login":"melodic-release[bot]","id":337859524},"head":{"ref":"release/plugins","sha":"'"$HEAD"'","repo":{"full_name":"evil/r"}},"commits":1,"changed_files":3}'
 RELEASE_PR_TWO_COMMITS='{"user":{"login":"melodic-release[bot]","id":337859524},"head":{"ref":"release/plugins","sha":"'"$HEAD"'","repo":{"full_name":"o/r"}},"commits":2,"changed_files":3}'
-RELEASE_COMMITS_VALID='[{"sha":"'"$HEAD"'","author":{"id":337859524,"login":"melodic-release[bot]"},"committer":{"id":19864447,"login":"web-flow"},"commit":{"verification":{"verified":true,"reason":"valid"}}}]'
 CAPTURED_RELEASE_PR_VALID="$(jq -c --arg sha "$CAPTURED_REVIEW_HEAD" --arg repo "$CAPTURED_REVIEW_REPO" '.head.sha = $sha | .head.repo.full_name = $repo' <<<"$RELEASE_PR_VALID")"
 CAPTURED_RELEASE_COMMITS_VALID="$(jq -c --arg sha "$CAPTURED_REVIEW_HEAD" '.[0].sha = $sha' <<<"$RELEASE_COMMITS_VALID")"
 RELEASE_COMMITS_HUMAN='[{"sha":"'"$HEAD"'","author":{"id":153232337,"login":"kyle-sexton"},"committer":{"id":19864447,"login":"web-flow"},"commit":{"verification":{"verified":true,"reason":"valid"}}}]'
 RELEASE_COMMITS_UNVERIFIED='[{"sha":"'"$HEAD"'","author":{"id":337859524,"login":"melodic-release[bot]"},"committer":{"id":19864447,"login":"web-flow"},"commit":{"verification":{"verified":false,"reason":"unsigned"}}}]'
-RELEASE_FILES_VALID='[{"filename":".changes/user-interface/fix-a.md","status":"removed"},{"filename":"plugins/user-interface/.claude-plugin/plugin.json","status":"modified"},{"filename":"plugins/user-interface/CHANGELOG.md","status":"modified"}]'
 RELEASE_FILES_NON_RELEASE='[{"filename":".changes/user-interface/fix-a.md","status":"removed"},{"filename":"plugins/user-interface/.claude-plugin/plugin.json","status":"modified"},{"filename":"plugins/user-interface/hooks/run.sh","status":"modified"}]'
 RELEASE_FILES_MODIFIED_FRAGMENT='[{"filename":".changes/user-interface/fix-a.md","status":"modified"},{"filename":"plugins/user-interface/.claude-plugin/plugin.json","status":"modified"},{"filename":"plugins/user-interface/CHANGELOG.md","status":"modified"}]'
 
-run_case() {
-  local label="$1" want_rc="$2" event="$3" runs_json="$4"
-  local out rc
-  : >"$TMP_ROOT/log"
-  : >"$TMP_ROOT/sleep.log"
-  rm -f "$TMP_ROOT/pr-files.json"
-  if [[ ${CASE_LARGE_FILES:-} == true ]]; then
-    if ! jq -c '.[0].patch = ("x" * 2200000) | .[:1], .[1:]' <<<"${CASE_FILES-[]}" >"$TMP_ROOT/pr-files.json" ||
-      [[ $(wc -c <"$TMP_ROOT/pr-files.json") -lt 2200000 ]]; then
-      fail "$label: missing large file pages"
-      return
-    fi
-  fi
-  out="$(PATH="$TMP_ROOT/bin:$PATH" RUNNER_TEMP="$TMP_ROOT" STUB_LOG="$TMP_ROOT/log" SLEEP_LOG="$TMP_ROOT/sleep.log" \
-    STANDARDS_DIR="${CASE_STANDARDS-$TMP_ROOT/standards}" BASE_DIR="${CASE_BASE-$ROOT}" \
-    GITHUB_REPOSITORY="${CASE_REPO-o/r}" EVENT_NAME="$event" PR_NUMBER="${CASE_PR-42}" \
-    EVENT_BASE_REF="${CASE_BASE_REF-refs/heads/main}" STUB_PULL="$ROOT/.github/scripts/pr-pipeline/fixtures/pr-21065.json" STUB_PULL_BASE="${CASE_LIVE_BASE-${CASE_BASE_REF-refs/heads/main}}" STUB_RECORDED_BASE="${CASE_RECORDED_BASE-main}" STUB_BASE_BY_RUN="${CASE_BASE_BY_RUN:-}" \
-    STUB_TELEMETRY="$ROOT/.github/scripts/pr-pipeline/fixtures/telemetry-49929971609.jsonl" \
-    PR_HEAD_SHA="${CASE_HEAD-$HEAD}" PR_HEAD_REPO="${CASE_HEAD_REPO-o/r}" \
-    PR_AUTHOR="${CASE_AUTHOR-kyle-sexton}" PR_CHANGED_FILES="${CASE_CHANGED-1}" GITHUB_REF="${CASE_REF-$REF}" \
-    STUB_PULL_SHA="${CASE_PULL_SHA-$HEAD}" STUB_PULL_REPO="${CASE_PULL_REPO-o/r}" \
-    STUB_PULL_AUTHOR="${CASE_PULL_AUTHOR-kyle-sexton}" STUB_PULL_CHANGED="${CASE_CHANGED-1}" STUB_FILES="${CASE_FILES-[]}" \
-    STUB_PR_DETAIL="${CASE_PR_DETAIL-$DEP_PR_AUTO}" STUB_COMMITS="${CASE_COMMITS-$DEP_COMMITS_AUTO}" \
-    STUB_FAIL="${CASE_FAIL:-}" STUB_RUNS="$runs_json" STUB_DISPATCH_RUNS="${CASE_DISPATCH_RUNS:-}" \
-    STUB_CHECKS="${CASE_CHECKS-$GOOD_CHECKS}" STUB_VERIFY_TRIGGER_CHECKS="${CASE_VERIFY_TRIGGER_CHECKS:-}" \
-    STUB_CHECKS_BY_SUITE="${CASE_CHECKS_BY_SUITE:-}" STUB_FAIL_SUITE="${CASE_FAIL_SUITE:-}" \
-    STUB_ARTIFACTS="${CASE_ARTIFACTS:-}" STUB_ARTIFACTS_BY_RUN="${CASE_ARTIFACTS_BY_RUN:-}" \
-    STUB_FAIL_ARTIFACT_RUN="${CASE_FAIL_ARTIFACT_RUN:-}" STUB_ARTIFACT_PR="${CASE_ARTIFACT_PR:-}" \
-    STUB_COMMENTS="${CASE_COMMENTS:-[]}" LANES_APP_ID="${CASE_LANES_APP_ID:-}" \
-    STUB_CTX_SUMMARY="${CASE_CTX_SUMMARY:-}" STUB_OTEL_TELEMETRY="${CASE_OTEL_TELEMETRY:-}" \
-    STUB_OTEL_ROLLUP="${CASE_OTEL_ROLLUP:-}" STUB_FAIL_DOWNLOAD="${CASE_FAIL_DOWNLOAD:-}" \
-    bash -e "$TMP_ROOT/body.sh" 2>&1)" && rc=0 || rc=$?
-  if [[ "$rc" -ne "$want_rc" ]]; then
-    fail "$label: expected rc=$want_rc got rc=$rc out='$out'"
-  elif [[ -n "${5:-}" && "$out" != *"$5"* ]]; then
-    fail "$label: output lacks '$5': '$out'"
-  else
-    ok "$label"
-  fi
-}
-
-GOOD_RUN='{"workflow_runs":[{"id":10,"check_suite_id":500,"run_attempt":1,"path":".github/workflows/on-pull-request-review.yml","head_sha":"'"$HEAD"'","head_repository":{"full_name":"o/r"},"event":"pull_request","pull_requests":'"$PRS"',"referenced_workflows":'"$REF_WF"',"status":"completed","conclusion":"success","html_url":"https://github.com/o/r/actions/runs/10"}]}'
 TARGET_RUN='{"workflow_runs":[{"id":15,"check_suite_id":505,"run_attempt":1,"path":".github/workflows/on-pull-request-review.yml","head_sha":"'"$HEAD"'","head_repository":{"full_name":"o/r"},"event":"pull_request_target","pull_requests":'"$PRS"',"referenced_workflows":'"$REF_WF"',"status":"completed","conclusion":"success","html_url":"https://github.com/o/r/actions/runs/15"}]}'
 MULTI_PASS_LATEST='{"workflow_runs":[{"id":10,"check_suite_id":500,"run_attempt":1,"path":".github/workflows/on-pull-request-review.yml","head_sha":"'"$HEAD"'","head_repository":{"full_name":"o/r"},"event":"pull_request","pull_requests":'"$PRS"',"referenced_workflows":'"$REF_WF"',"status":"completed","conclusion":"failure","html_url":"https://github.com/o/r/actions/runs/10"},{"id":20,"check_suite_id":520,"run_attempt":1,"path":".github/workflows/on-pull-request-review.yml","head_sha":"'"$HEAD"'","head_repository":{"full_name":"o/r"},"event":"pull_request","pull_requests":'"$PRS"',"referenced_workflows":'"$REF_WF"',"status":"completed","conclusion":"success","html_url":"https://github.com/o/r/actions/runs/20"}]}'
 MULTI_FAIL_LATEST='{"workflow_runs":[{"id":10,"check_suite_id":500,"run_attempt":1,"path":".github/workflows/on-pull-request-review.yml","head_sha":"'"$HEAD"'","head_repository":{"full_name":"o/r"},"event":"pull_request","pull_requests":'"$PRS"',"referenced_workflows":'"$REF_WF"',"status":"completed","conclusion":"success","html_url":"https://github.com/o/r/actions/runs/10"},{"id":20,"check_suite_id":520,"run_attempt":1,"path":".github/workflows/on-pull-request-review.yml","head_sha":"'"$HEAD"'","head_repository":{"full_name":"o/r"},"event":"pull_request","pull_requests":'"$PRS"',"referenced_workflows":'"$REF_WF"',"status":"completed","conclusion":"failure","html_url":"https://github.com/o/r/actions/runs/20"}]}'
-FAILED_RUN='{"workflow_runs":[{"id":11,"check_suite_id":501,"run_attempt":1,"path":".github/workflows/on-pull-request-review.yml","head_sha":"'"$HEAD"'","head_repository":{"full_name":"o/r"},"event":"pull_request","pull_requests":'"$PRS"',"referenced_workflows":'"$REF_WF"',"status":"completed","conclusion":"failure","html_url":"https://github.com/o/r/actions/runs/11"}]}'
 SPOOFED_PATH='{"workflow_runs":[{"id":12,"check_suite_id":502,"run_attempt":1,"path":".github/workflows/evil.yml","head_sha":"'"$HEAD"'","head_repository":{"full_name":"o/r"},"event":"pull_request","pull_requests":'"$PRS"',"referenced_workflows":'"$REF_WF"',"status":"completed","conclusion":"success","html_url":"https://github.com/o/r/actions/runs/12"}]}'
 SPOOFED_REF='{"workflow_runs":[{"id":17,"check_suite_id":507,"run_attempt":1,"path":".github/workflows/on-pull-request-review.yml","head_sha":"'"$HEAD"'","head_repository":{"full_name":"o/r"},"event":"pull_request","pull_requests":'"$PRS"',"referenced_workflows":'"$SPOOF_REF_WF"',"status":"completed","conclusion":"success","html_url":"https://github.com/o/r/actions/runs/17"}]}'
 OTHER_PR_RUN='{"workflow_runs":[{"id":18,"check_suite_id":508,"run_attempt":1,"path":".github/workflows/on-pull-request-review.yml","head_sha":"'"$HEAD"'","head_repository":{"full_name":"o/r"},"event":"pull_request","pull_requests":'"$OTHER_PRS"',"referenced_workflows":'"$REF_WF"',"status":"completed","conclusion":"success","html_url":"https://github.com/o/r/actions/runs/18"}]}'
 FORK_RUN='{"workflow_runs":[{"id":16,"check_suite_id":506,"run_attempt":1,"path":".github/workflows/on-pull-request-review.yml","head_sha":"'"$HEAD"'","head_repository":{"full_name":"evil/r"},"event":"pull_request","pull_requests":'"$PRS"',"referenced_workflows":'"$REF_WF"',"status":"completed","conclusion":"success","html_url":"https://github.com/o/r/actions/runs/16"}]}'
 WRONG_SHA='{"workflow_runs":[{"id":13,"check_suite_id":503,"run_attempt":1,"path":".github/workflows/on-pull-request-review.yml","head_sha":"'"$BASE"'","head_repository":{"full_name":"o/r"},"event":"pull_request","pull_requests":'"$PRS"',"referenced_workflows":'"$REF_WF"',"status":"completed","conclusion":"success","html_url":"https://github.com/o/r/actions/runs/13"}]}'
-PENDING_RUN='{"workflow_runs":[{"id":14,"check_suite_id":504,"run_attempt":1,"path":".github/workflows/on-pull-request-review.yml","head_sha":"'"$HEAD"'","head_repository":{"full_name":"o/r"},"event":"pull_request","pull_requests":'"$PRS"',"referenced_workflows":'"$REF_WF"',"status":"in_progress","conclusion":null,"html_url":"https://github.com/o/r/actions/runs/14"}]}'
 SKIPPED_RUN='{"workflow_runs":[{"id":19,"check_suite_id":509,"run_attempt":1,"path":".github/workflows/on-pull-request-review.yml","head_sha":"'"$HEAD"'","head_repository":{"full_name":"o/r"},"event":"pull_request","pull_requests":'"$PRS"',"referenced_workflows":'"$REF_WF"',"status":"completed","conclusion":"skipped","html_url":"https://github.com/o/r/actions/runs/19"}]}'
 DUAL_EVENT_SKIPPED_NEWER='{"workflow_runs":[{"id":15,"check_suite_id":505,"run_attempt":1,"path":".github/workflows/on-pull-request-review.yml","head_sha":"'"$HEAD"'","head_repository":{"full_name":"o/r"},"event":"pull_request_target","pull_requests":'"$PRS"',"referenced_workflows":'"$REF_WF"',"status":"completed","conclusion":"success","html_url":"https://github.com/o/r/actions/runs/15"},{"id":25,"check_suite_id":525,"run_attempt":1,"path":".github/workflows/on-pull-request-review.yml","head_sha":"'"$HEAD"'","head_repository":{"full_name":"o/r"},"event":"pull_request","pull_requests":'"$PRS"',"referenced_workflows":'"$REF_WF"',"status":"completed","conclusion":"skipped","html_url":"https://github.com/o/r/actions/runs/25"}]}'
 DUAL_EVENT_FAIL_THEN_SUCCESS="$(captured_review_variants 15:505:pull_request:completed:failure 25:525:pull_request_target:completed:success)"
 DUAL_EVENT_CANCELLED_THEN_SUCCESS="$(captured_review_variants 15:505:pull_request:completed:cancelled 25:525:pull_request_target:completed:success)"
 DUAL_EVENT_TIMED_OUT_THEN_SUCCESS="$(captured_review_variants 15:505:pull_request:completed:timed_out 25:525:pull_request_target:completed:success)"
 DUAL_EVENT_IN_PROGRESS_TWIN="$(captured_review_variants 15:505:pull_request:in_progress:null 25:525:pull_request_target:completed:success)"
-CAPTURED_RERUN_AS_REVIEW="$(jq -c '.workflow_runs[0] |= (.path = ".github/workflows/on-pull-request-review.yml" | .referenced_workflows = [{"path":"melodic-software/ci-workflows/.github/workflows/review-pull-request.yml@main","ref":"refs/heads/main"}])' "$CAPTURED_RERUN_FILE")"
 EMPTY_PR_FAILED_RUN="$(jq -c --arg sha "$HEAD" '.workflow_runs |= [.[0] | .head_sha = $sha | .head_repository.full_name = "o/r"]' <<<"$CAPTURED_RERUN_AS_REVIEW")"
 EMPTY_PR_RUN="$(jq -c --arg sha "$HEAD" '.workflow_runs |= [.[0] | .head_sha = $sha | .head_repository.full_name = "o/r" | .conclusion = "success"]' <<<"$CAPTURED_RERUN_AS_REVIEW")"
 EMPTY_PR_FORK_RUN="$(jq -c --arg sha "$HEAD" '.workflow_runs |= [.[0] | .head_sha = $sha | .head_repository.full_name = "evil/r" | .conclusion = "success"]' <<<"$CAPTURED_RERUN_AS_REVIEW")"
 EMPTY_PR_WRONG_PR_RUN="$(jq -c --arg sha "$HEAD" '.workflow_runs |= [.[0] | .head_sha = $sha | .head_repository.full_name = "o/r" | .conclusion = "success" | .pull_requests = [{"number": 999}]]' <<<"$CAPTURED_RERUN_AS_REVIEW")"
-CANCELLED_RUN="$(jq -c --arg sha "$HEAD" '.workflow_runs |= [.[0] | .head_sha = $sha | .head_repository.full_name = "o/r" | .conclusion = "cancelled" | .pull_requests = [{"number": 42}]]' <<<"$CAPTURED_RERUN_AS_REVIEW")"
 EMPTY_RUNS='{"workflow_runs":[]}'
 
 run_case "pull_request passes on completed success with pinned referenced_workflows and passing verdict check run" 0 pull_request "$GOOD_RUN" \
@@ -712,78 +461,6 @@ if [[ ! -s "$TMP_ROOT/sleep.log" ]]; then
 else
   fail "expected zero sleep calls for in-progress review run, got: $(cat "$TMP_ROOT/sleep.log")"
 fi
-
-if [[ "$step" == *"EVENT_BASE_REF: \${{ github.event.pull_request.base.ref || github.event.merge_group.base_ref }}"* ]] &&
-  grep -qxF '            /.github/scripts/pr-pipeline/lib-verdict.sh' "$WORKFLOW"; then
-  ok "the step passes the event's base and checks out lib-verdict.sh"
-else
-  fail "the step does not pass the base branch or check out lib-verdict.sh"
-fi
-CLEAR="If #42 has no 'do-not-merge' hold, start a review of the current base on this head by closing and reopening #42 or by adding and then removing that label; a held pull request is reviewed once its hold is lifted under the hold rules. Then re-run CI Status."
-for event in pull_request merge_group; do
-  run_case "a review of the current base passes on $event" 0 "$event" "$GOOD_RUN" \
-    "passed (https://github.com/o/r/actions/runs/10) for base branch 'main'"
-  CASE_RECORDED_BASE="release/next" run_case "a review of an earlier base fails closed on $event and says how to clear it" 1 "$event" "$GOOD_RUN" \
-    "reviewed #42 against 'release/next', and its base branch is now 'main'; refusing merge. $CLEAR"
-  CASE_RECORDED_BASE="~none" run_case "a review that records no base fails closed on $event" 1 "$event" "$GOOD_RUN" \
-    "does not record the base branch it reviewed; refusing merge. $CLEAR"
-  CASE_RECORDED_BASE="main release/next" run_case "a review that records two bases fails closed on $event" 1 "$event" "$GOOD_RUN" \
-    "records more than one base branch"
-  CASE_FAIL=telemetry run_case "a review with no readable telemetry fails closed on $event" 1 "$event" "$GOOD_RUN" \
-    "has no readable telemetry naming the base branch it reviewed; refusing merge. Re-run CI Status. If the telemetry stays unreadable: If #42 has no 'do-not-merge' hold"
-  CASE_BASE_REF="" run_case "an unreadable base branch fails closed on $event" 1 "$event" "$GOOD_RUN" \
-    "could not be checked against #42's base branch, which this run could not read; refusing merge. Re-run CI Status."
-done
-CASE_LIVE_BASE="release/next" run_case "a re-run whose event carries an earlier base fails closed" 1 pull_request "$GOOD_RUN" \
-  "this CI Status run is for base branch 'main', and #42's base branch is now 'release/next'; refusing merge. Re-run the newest CI Status run of #42."
-CASE_BASE_REF="refs/heads/release/next" CASE_LIVE_BASE="main" CASE_RECORDED_BASE="main" run_case "a run whose event carries a newer base than the API reports fails closed" 1 pull_request "$GOOD_RUN" \
-  "this CI Status run is for base branch 'release/next', and #42's base branch is now 'main'"
-CASE_FAIL=pull run_case "a pull request run that cannot read the current base fails closed" 1 pull_request "$GOOD_RUN" \
-  "could not be checked against #42's base branch, which this run could not read; refusing merge. Re-run CI Status."
-CASE_LIVE_BASE="release/next" run_case "a merge group checks the merge group's base" 0 merge_group "$GOOD_RUN" \
-  "for base branch 'main'"
-CASE_BASE_REF="refs/heads/release/next" CASE_RECORDED_BASE="release/next" run_case "a merge group on another base passes for a review of that base" 0 merge_group "$GOOD_RUN" \
-  "for base branch 'release/next'"
-TWIN_RUNS="$(captured_review_variants 15:505:pull_request:completed:success 25:525:pull_request_target:completed:success | jq -c --arg sha "$HEAD" '.workflow_runs[] |= (.head_sha = $sha | .head_repository.full_name = "o/r" | .pull_requests = [{"number": 42}] | .referenced_workflows = [{"path":"melodic-software/ci-workflows/.github/workflows/review-pull-request.yml@main","ref":"refs/heads/main"}])')"
-CASE_BASE_BY_RUN='{"15":"release/next","25":"main"}' CASE_CHECKS_BY_SUITE='{"505":'"$GOOD_CHECKS"',"525":{"check_runs":[]}}' run_case "a twin review of an earlier base fails closed when the latest run reviewed the current one" 1 merge_group "$TWIN_RUNS" \
-  "runs/15) reviewed #42 against 'release/next'"
-CASE_BASE_BY_RUN='{"15":"main","25":"release/next"}' CASE_CHECKS_BY_SUITE='{"505":'"$GOOD_CHECKS"',"525":{"check_runs":[]}}' run_case "a twin review of the current base passes when the latest run reviewed an earlier one" 0 merge_group "$TWIN_RUNS" \
-  "Publish Pipeline Verdict passed"
-NO_LIB_BASE="$TMP_ROOT/no-lib-base"
-mkdir -p "$NO_LIB_BASE/scripts"
-cp "$ROOT/scripts/ci-require-automation-verdict.sh" "$NO_LIB_BASE/scripts/ci-require-automation-verdict.sh"
-CASE_BASE="$NO_LIB_BASE" run_case "a checkout without lib-verdict.sh fails closed and asks for a new run" 1 pull_request "$GOOD_RUN" \
-  "is not in this run's checkout, which predates CI Status's base check; start a new CI Status run"
-
-newer_run() {
-  jq -c --arg status "$2" --argjson conclusion "$3" '.workflow_runs += [.workflow_runs[0] | .id = 99999999999999 | .status = $status | .conclusion = $conclusion]' <<<"$1"
-}
-exempt_case() {
-  case "$1" in
-    dependabot)
-      CASE_AUTHOR="dependabot[bot]" CASE_PULL_AUTHOR="dependabot[bot]" CASE_CHANGED=1 CASE_FILES='[{"filename":"package-lock.json"}]' run_case "$1: $2" "${@:3}"
-      ;;
-    *)
-      CASE_AUTHOR="melodic-release[bot]" CASE_PULL_AUTHOR="melodic-release[bot]" CASE_CHANGED=3 CASE_FILES="$RELEASE_FILES_VALID" CASE_PR_DETAIL="$RELEASE_PR_VALID" CASE_COMMITS="$RELEASE_COMMITS_VALID" run_case "$1: $2" "${@:3}"
-      ;;
-  esac
-}
-for author in dependabot release; do
-  for event in pull_request merge_group; do
-    for status in queued in_progress; do
-      CASE_CHECKS="$FAILED_CHECKS" exempt_case "$author" "a failed review still counts on $event while a newer run is $status" 1 "$event" "$(newer_run "$FAILED_RUN" "$status" null)" \
-        "conclusion='failure'"
-      exempt_case "$author" "a cancelled review still counts on $event while a newer run is $status" 1 "$event" "$(newer_run "$CANCELLED_RUN" "$status" null)" \
-        "completed with conclusion 'cancelled'"
-      exempt_case "$author" "a passing review still counts on $event while a newer run is $status" 0 "$event" "$(newer_run "$GOOD_RUN" "$status" null)" \
-        "Publish Pipeline Verdict passed"
-      CASE_RECORDED_BASE="release/next" exempt_case "$author" "a passing review of an earlier base fails closed on $event while a newer run is $status" 1 "$event" "$(newer_run "$GOOD_RUN" "$status" null)" \
-        "reviewed #42 against 'release/next'"
-      exempt_case "$author" "a first review that is $status does not block on $event" 0 "$event" "$(jq -c --arg status "$status" '.workflow_runs[].status = $status' <<<"$PENDING_RUN")" \
-        "not blocking on in-progress"
-    done
-  done
-done
 
 MAIN_TIP="cccccccccccccccccccccccccccccccccccccccc"
 DISPATCH_REF_WF='[{"path":"melodic-software/ci-workflows/.github/workflows/verify-trigger.yml@main","ref":"refs/heads/main"},{"path":"melodic-software/ci-workflows/.github/workflows/review-pull-request.yml@main","ref":"refs/heads/main"}]'
