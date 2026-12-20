@@ -17,6 +17,7 @@ import subprocess
 import sys
 import time
 from concurrent.futures import ThreadPoolExecutor
+from dataclasses import dataclass
 from datetime import datetime
 from pathlib import Path
 from typing import Any
@@ -144,10 +145,22 @@ HOOK_DENIAL_TEXT = (
 )
 
 
-def tool_use(
-    uid: str, ts: str, tool_id: str, name: str, tool_input: dict[str, Any], **extra: Any
-) -> dict[str, Any]:
-    content = [{"type": "tool_use", "id": tool_id, "name": name, "input": tool_input}]
+@dataclass(frozen=True)
+class ToolCall:
+    tool_id: str
+    name: str
+    tool_input: dict[str, Any]
+
+
+def tool_use(uid: str, ts: str, call: ToolCall, **extra: Any) -> dict[str, Any]:
+    content = [
+        {
+            "type": "tool_use",
+            "id": call.tool_id,
+            "name": call.name,
+            "input": call.tool_input,
+        }
+    ]
     return {
         "type": "assistant",
         "uuid": uid,
@@ -182,32 +195,32 @@ MAIN_TRANSCRIPT = [
     tool_use(
         "a0",
         "2000-01-01T00:00:00Z",
-        "t0",
-        "Bash",
-        {"command": "git push origin before-the-absence"},
+        ToolCall("t0", "Bash", {"command": "git push origin before-the-absence"}),
     ),
     tool_use(
         "a1",
         "2099-01-01T00:00:01Z",
-        "t1",
-        "Bash",
-        {"command": "gh pr create --title 'Add widget' --body 'Adds it.'"},
+        ToolCall(
+            "t1",
+            "Bash",
+            {"command": "gh pr create --title 'Add widget' --body 'Adds it.'"},
+        ),
     ),
     tool_result("u1", "2099-01-01T00:00:02Z", "t1", "https://example.invalid/pull/1"),
-    tool_use("a2", "2099-01-01T00:00:03Z", "t2", "Bash", {"command": "ls -la src"}),
+    tool_use(
+        "a2", "2099-01-01T00:00:03Z", ToolCall("t2", "Bash", {"command": "ls -la src"})
+    ),
     tool_use(
         "a3",
         "2099-01-01T00:00:04Z",
-        "t3",
-        "mcp__tracker__create_issue",
-        {"title": "Follow-up"},
+        ToolCall("t3", "mcp__tracker__create_issue", {"title": "Follow-up"}),
     ),
     tool_use(
         "a4",
         "2099-01-01T00:00:05Z",
-        "t4",
-        "Bash",
-        {"command": "curl -X POST https://example.invalid/api/deploy"},
+        ToolCall(
+            "t4", "Bash", {"command": "curl -X POST https://example.invalid/api/deploy"}
+        ),
     ),
     tool_result(
         "u4",
@@ -224,9 +237,7 @@ MAIN_TRANSCRIPT = [
     tool_use(
         "a5",
         "2099-01-01T00:00:07Z",
-        "t5",
-        "Bash",
-        {"command": "git -C repo branch askme-main"},
+        ToolCall("t5", "Bash", {"command": "git -C repo branch askme-main"}),
     ),
     tool_result(
         "u5",
@@ -245,17 +256,13 @@ SUBAGENT_TRANSCRIPT = [
     tool_use(
         "s1",
         "2099-01-01T00:01:00Z",
-        "st1",
-        "Bash",
-        {"command": "git push origin feat-from-subagent"},
+        ToolCall("st1", "Bash", {"command": "git push origin feat-from-subagent"}),
         isSidechain=True,
     ),
     tool_use(
         "s2",
         "2099-01-01T00:01:01Z",
-        "st2",
-        "Read",
-        {"file_path": "README.md"},
+        ToolCall("st2", "Read", {"file_path": "README.md"}),
         isSidechain=True,
     ),
 ]

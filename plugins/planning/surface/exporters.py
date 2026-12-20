@@ -129,6 +129,7 @@ import json
 import re
 import sys
 from collections import Counter
+from dataclasses import dataclass
 from pathlib import Path
 
 from interview_server import (
@@ -2721,11 +2722,29 @@ def seed_superseded(q, seeded, rnd, new, old):
     }
 
 
-def import_hold(qid, title, rnd, hold, seeded, at, rev):
+@dataclass(frozen=True)
+class LedgerRow:
+    qid: str
+    title: str
+    rnd: int
+    status: str = ""
+
+
+@dataclass(frozen=True)
+class ImportContext:
+    seeded: dict
+    at: str
+    rev: int
+    where: str = ""
+
+
+def import_hold(row: LedgerRow, hold, ctx: ImportContext):
     """The question an escaped held row restores: the hold, the answer or the set-aside decision
     (stamped set aside as of `at` and `rev`, the rev the import writes), the confirmed
     commitments, and for a superseded-by-plan row the seeded proposal. Any other held row gets no
     seeded row, so it settles from this state alone once the hold is cleared."""
+    qid, title, rnd = row.qid, row.title, row.rnd
+    seeded, at, rev = ctx.seeded, ctx.at, ctx.rev
     q = seeded_question(qid, title, rnd, hold.get("confirmed") or [])
     q.update(waiting=True, waitsOn=hold["waitsOn"], waitingSince=at)
     if hold["user"]:
@@ -2812,9 +2831,11 @@ def answer_kind(answer, where):
     refuse(f"unreadable field 'answer' {answer!r}", where)
 
 
-def import_named(qid, title, rnd, status, fields, marked, seeded, at, rev, where):
+def import_named(row: LedgerRow, fields, marked, ctx: ImportContext):
     """The question a named-field row restores (module docstring); a set-aside decision is
     stamped set aside as of `at` and `rev`, the rev the import writes."""
+    qid, title, rnd, status = row.qid, row.title, row.rnd, row.status
+    seeded, at, rev, where = ctx.seeded, ctx.at, ctx.rev, ctx.where
 
     def clash(a, b):
         refuse(f"contradictory fields {a!r} and {b!r}", where)
@@ -2970,13 +2991,24 @@ def import_ledger(doc, text, ledger, at):
         named = parse_named(res, ledger)
         if named:
             rev = doc.get("rev", 0) + 1
-            q = import_named(qid, title, rnd, status, *named, seeded, at, rev, ledger)
+            q = import_named(
+                LedgerRow(qid, title, rnd, status),
+                named[0],
+                named[1],
+                ImportContext(seeded, at, rev, ledger),
+            )
             doc["questions"].append(q)
             continue
         hold = parse_hold(res, ledger) if status in UNSETTLED else None
         if hold:
             rev = doc.get("rev", 0) + 1
-            doc["questions"].append(import_hold(qid, title, rnd, hold, seeded, at, rev))
+            doc["questions"].append(
+                import_hold(
+                    LedgerRow(qid, title, rnd, status),
+                    hold,
+                    ImportContext(seeded, at, rev, ledger),
+                )
+            )
             continue
         held = HELD.match(res) if status == "open" else None
         commits = held.group(4).split("; ") if held and held.group(4) else None

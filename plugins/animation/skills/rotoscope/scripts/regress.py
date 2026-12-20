@@ -15,12 +15,14 @@ shfred0  exit 0 only when every drawing meets the measure.py target (239/239 on 
          encode exit with a message when ffmpeg dies; measure.py and fit.py forward --playwright-core.
 """
 
+import inspect
 import json
 import os
 import shutil
 import subprocess
 import sys
 from pathlib import Path
+from typing import Any
 
 import cv2
 import numpy as np
@@ -144,10 +146,13 @@ def dying_ffmpeg(d, mp4):
 def forwards_playwright_core(work):
     """measure.py and fit.py hand --playwright-core to every render (a missing directory still falls back to
     capture.mjs's other lookups, so the renders themselves succeed)."""
-    real, seen, pw = render.render, [], "/nonexistent/playwright-core"
+    real = render.render
+    seen: list[Any] = []
+    pw = "/nonexistent/playwright-core"
 
-    def spy(*a, **kw):
-        seen.append(kw.get("playwright_core"))
+    def spy(*a: Any, **kw: Any) -> Any:
+        opts = inspect.signature(real).bind(*a, **kw).arguments.get("options")
+        seen.append(opts.playwright_core if opts else None)
         return real(*a, **kw)
 
     render.render = spy

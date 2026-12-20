@@ -222,9 +222,10 @@ def page_change(a: str | Path, b: str | Path) -> float:
     return float((np.abs(_change_view(str(a)) - _change_view(str(b))) > 24).mean())
 
 
-def edge_ink(ink, rect, band, W, H, tol=0.5):
+def edge_ink(ink, rect, band, size, tol=0.5):
     """Ink under each edge of rect that is not the page boundary: {edge: count}. A gutter-snapped
     rect has (near) zero on every such edge, so no text line or block is cut by the frame."""
+    W, H = size
     x0, y0, w, h = rect
     x1, y1 = x0 + w, y0 + h
     out = {}

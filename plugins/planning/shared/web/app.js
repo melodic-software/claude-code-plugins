@@ -173,17 +173,17 @@ import { initEvents } from "./app/events.js";
     if (ui.heard.q === heardQ && others0 > ui.heard.n) ctx.announce(`${others0 - ui.heard.n} new answer${others0 - ui.heard.n > 1 ? "s" : ""} on ${heardQ}`);
     ui.heard = { q: heardQ, n: others0 };
 
-    const { answered, shownQs, roundNums, reshare, preparing, nextN, url } = ctx.renderHeaderAndRail(S, me, s, mod, qs, owner, here, R, cur);
+    const { answered, shownQs, roundNums, reshare, preparing, nextN, url } = ctx.renderHeaderAndRail(S, { me, s, mod, qs, owner, here, R, cur });
     if (ui.pcard) ctx.fn.fillPcard();
     ctx.renderSettingsPopups(S, s, url, reshare);
     if (ctx.fn.renderBanner(S, reshare)) return;
-    ctx.fn.renderProposals(S, me, mod, owner, cur, preparing, nextN);
+    ctx.fn.renderProposals(S, { me, mod, owner, cur, preparing, nextN });
 
     ctx.fn.renderToolbar(mod, shownQs, roundNums, cur);
     const q = S.questions.find(x => x.id === ui.cur);
     if (!qs.length) ctx.renderEmpty(S);
     ctx.renderOrient(S, q, cur);
-    ctx.fn.renderFocusQuestion(S, q, mod, here, hereTxt, S.removed || []);
+    ctx.fn.renderFocusQuestion(S, q, { mod, here, hereTxt, gone: S.removed || [] });
     ctx.fn.renderCompare(shownQs);
     if (ui.mode === "tree") ctx.fn.renderTree(S, mod, cur);
     if (ui.mode === "host" && mod) ctx.fn.renderHost(S);

@@ -1,7 +1,7 @@
 """Frame templates: one storyboard moment -> one self-contained HTML page.
 
 TEMPLATES: the template names a storyboard moment may use.
-page(moment, board_title, chapter_title, position, size, band, stylesheet=None, base_dir=None, part=None) -> html
+page(moment, options: PageOptions) -> html
   Every string from the storyboard is HTML-escaped; class names come only from fixed sets, never from data.
   size: (width, height) in CSS pixels; band: the bottom share of the height kept free for burned captions.
   Both are injected after the stylesheet, so they win over its own size and bottom padding.
@@ -16,7 +16,22 @@ Standard library only.
 
 import base64
 import html
+from dataclasses import dataclass
 from pathlib import Path
+from typing import Any
+
+
+@dataclass(frozen=True)
+class PageOptions:
+    board_title: str
+    chapter_title: str
+    position: tuple[int, int]
+    size: tuple[int, int]
+    band: float
+    stylesheet: str | None = None
+    base_dir: Path | str | None = None
+    part: tuple[int, int] | None = None
+
 
 STYLESHEET = Path(__file__).with_name("frames.css")
 LINE_KINDS = {"+": "add", "-": "del", " ": "ctx"}
@@ -168,17 +183,15 @@ def _part(part):
     return f'<span class="part">{"continued, " if j > 1 else ""}part {j} of {m}</span>'
 
 
-def page(
-    moment,
-    board_title,
-    chapter_title,
-    position,
-    size,
-    band,
-    stylesheet=None,
-    base_dir=None,
-    part=None,
-):
+def page(moment: Any, options: PageOptions) -> str:
+    board_title = options.board_title
+    chapter_title = options.chapter_title
+    position = options.position
+    size = options.size
+    band = options.band
+    stylesheet = options.stylesheet
+    base_dir = options.base_dir
+    part = options.part
     d, t = moment.get("data") or {}, moment["template"]
     body = _BODIES[t](d, board_title, base_dir)
     css = (

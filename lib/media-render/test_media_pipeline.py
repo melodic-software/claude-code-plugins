@@ -142,10 +142,12 @@ class FfmpegTest(unittest.TestCase):
         media_encode.stills(
             [(f, 2.0) for f in self.frames],
             out,
-            audio=self.wav,
-            srt=self.dir / "c.srt",
-            ass=self.dir / "c.ass",
-            cwd=self.dir,
+            media_encode.StillsOptions(
+                audio=self.wav,
+                srt=self.dir / "c.srt",
+                ass=self.dir / "c.ass",
+                cwd=self.dir,
+            ),
         )
         info = media_verify.probe(out)
         codecs = sorted((s["codec_type"], s["codec_name"]) for s in info["streams"])
@@ -200,7 +202,11 @@ class FfmpegTest(unittest.TestCase):
 
     def test_split_parts_fit_and_start_on_chapters(self):
         out = self.dir / "v.mp4"
-        media_encode.stills([(f, 2.0) for f in self.frames], out, cwd=self.dir)
+        media_encode.stills(
+            [(f, 2.0) for f in self.frames],
+            out,
+            media_encode.StillsOptions(cwd=self.dir),
+        )
         size = out.stat().st_size
         limit = int(size * 0.8)
         parts = media_size.split(
@@ -267,8 +273,27 @@ def frame(moment, part=None):
     import media_templates
 
     return media_templates.page(
-        moment, "Title", "Chapter", (1, 1), SIZE, BAND, part=part
+        moment,
+        media_templates.PageOptions(
+            board_title="Title",
+            chapter_title="Chapter",
+            position=(1, 1),
+            size=SIZE,
+            band=BAND,
+            part=part,
+        ),
     )
+
+
+class CaptureContractTest(unittest.TestCase):
+    def test_checked_paths_require_band(self):
+        import media_capture
+
+        vp = media_capture.Viewport(*SIZE, 1)
+        with self.assertRaises(TypeError):
+            media_capture.capture_checked([], vp)
+        with self.assertRaises(TypeError):
+            media_capture.paginate([], vp)
 
 
 @needs(HAVE_PLAYWRIGHT, "Playwright for Python")
@@ -292,9 +317,7 @@ class CaptureTest(unittest.TestCase):
                     (frame(also_changed(30)), Path(d) / "long.png"),
                     (frame(also_changed(2)), Path(d) / "short.png"),
                 ],
-                *SIZE,
-                1,
-                BAND,
+                media_capture.Viewport(*SIZE, 1, BAND),
             )
         self.assertTrue(any("below" in p for p in long), long)
         self.assertTrue(
@@ -320,7 +343,8 @@ class CaptureTest(unittest.TestCase):
         }
         with tempfile.TemporaryDirectory() as d:
             ((_, problems),) = media_capture.capture_checked(
-                [(frame(moment), Path(d) / "hunk.png")], *SIZE, 1, BAND
+                [(frame(moment), Path(d) / "hunk.png")],
+                media_capture.Viewport(*SIZE, 1, BAND),
             )
         self.assertEqual(problems, [])
 
@@ -374,14 +398,21 @@ class CaptureTest(unittest.TestCase):
             checked = media_capture.capture_checked(
                 [
                     (
-                        media_templates.page(moment, t, "Chapter", (1, 1), SIZE, BAND),
+                        media_templates.page(
+                            moment,
+                            media_templates.PageOptions(
+                                board_title=t,
+                                chapter_title="Chapter",
+                                position=(1, 1),
+                                size=SIZE,
+                                band=BAND,
+                            ),
+                        ),
                         Path(d) / f"{i}.png",
                     )
                     for i, t in enumerate(titles)
                 ],
-                *SIZE,
-                1,
-                BAND,
+                media_capture.Viewport(*SIZE, 1, BAND),
             )
         self.assertEqual([p for _, p in checked], [[], []])
 
@@ -394,14 +425,15 @@ class CaptureTest(unittest.TestCase):
         def render(a, b):
             return frame(media_templates.subset(moment, a, b), part=(2, 30))
 
-        (cuts,) = media_capture.paginate([(render, 30)], *SIZE, 1, BAND)
+        vp = media_capture.Viewport(*SIZE, 1, BAND)
+        (cuts,) = media_capture.paginate([(render, 30)], vp)
         self.assertGreater(len(cuts), 1)
         self.assertEqual(cuts[0][0], 0)
         self.assertEqual(cuts[-1][1], 30)
         self.assertTrue(all(a[1] == b[0] for a, b in zip(cuts, cuts[1:])), cuts)
         with tempfile.TemporaryDirectory() as d:
             checked = media_capture.capture_checked(
-                [(render(a, b), Path(d) / f"{a}.png") for a, b in cuts], *SIZE, 1, BAND
+                [(render(a, b), Path(d) / f"{a}.png") for a, b in cuts], vp
             )
         self.assertEqual([p for _, p in checked], [[]] * len(cuts))
 
@@ -412,14 +444,13 @@ class CaptureTest(unittest.TestCase):
         def renderer(moment):
             return lambda a, b: frame(media_templates.subset(moment, a, b), part=(2, 9))
 
-        (full,) = media_capture.paginate(
-            [(renderer(also_changed(30)), 30)], *SIZE, 1, BAND
-        )
+        vp = media_capture.Viewport(*SIZE, 1, BAND)
+        (full,) = media_capture.paginate([(renderer(also_changed(30)), 30)], vp)
         one_over = max(b - a for a, b in full) + 1
         for total in (one_over, 30):
             with self.subTest(total=total):
                 (cuts,) = media_capture.paginate(
-                    [(renderer(also_changed(total)), total)], *SIZE, 1, BAND
+                    [(renderer(also_changed(total)), total)], vp
                 )
                 sizes = [b - a for a, b in cuts]
                 self.assertEqual(sum(sizes), total)

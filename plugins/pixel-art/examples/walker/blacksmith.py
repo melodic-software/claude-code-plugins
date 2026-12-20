@@ -8,6 +8,7 @@ Copy this folder and <plugin>/scripts/kit.py somewhere writable, side by side, t
 
 import sys
 from pathlib import Path
+from typing import Any
 
 HERE = Path(__file__).resolve().parent
 sys.path[:0] = [str(HERE), str(HERE.parent.parent / "scripts")]
@@ -21,7 +22,7 @@ RAMPS = {
 }
 
 
-def apron(canvas, lay, direction, step):
+def apron(canvas: Any, lay: Any, direction: Any, step: Any) -> None:
     tx, ty, tw, th = lay["torso"]
     if direction == "left":
         canvas.rect(tx + tw // 4, ty + 2, max(3, tw // 3), th - 3, "apron")
@@ -31,7 +32,11 @@ def apron(canvas, lay, direction, step):
 
 def build():
     return kit.Walker(
-        size=48, preset="standard", ramps=RAMPS, hair="short", head="round", extra=apron
+        size=48,
+        style=kit.WalkerStyle(
+            preset="standard", ramps=RAMPS, hair="short", head="round"
+        ),
+        extra=apron,
     ).spec()
 
 

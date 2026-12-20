@@ -9,7 +9,9 @@ brief (979 bytes) and of a non-empty below-the-rails note (281 bytes) over the
 from __future__ import annotations
 
 import json
+from dataclasses import dataclass
 from pathlib import Path
+from typing import Any
 
 import pytest
 from shape4_chain import SHAPE4_SECTIONS, SIDS
@@ -59,19 +61,24 @@ def fill(path: Path, tmp_path: Path, values: dict[str, str] | None = None):
     return run("fill", str(path), "--slots", str(slots))
 
 
+@dataclass(frozen=True)
+class HopOptions:
+    k: int = 1
+    shape: str | None = "4"
+    values: dict[str, str] | None = None
+
+
 def hop(
     repo: Path,
     tmp_path: Path,
     previous: Path | None = None,
-    *,
-    k: int = 1,
-    shape: str | None = "4",
-    values: dict[str, str] | None = None,
+    **options: Any,
 ) -> Path:
-    made = new(repo, tmp_path, previous, k=k, shape=shape)
+    opts = HopOptions(**options)
+    made = new(repo, tmp_path, previous, k=opts.k, shape=opts.shape)
     assert made.returncode == 0, err(made)
     path = Path(out(made).strip())
-    filled = fill(path, tmp_path, values)
+    filled = fill(path, tmp_path, opts.values)
     assert filled.returncode == 0, err(filled) + out(filled)
     return path
 
@@ -430,29 +437,34 @@ def test_validate_fails_a_closed_file_whose_hop_file_names_another_predecessor(
     assert "not found beside this file" in out(result)
 
 
+@dataclass(frozen=True)
+class StandingHopOptions:
+    k: int = 1
+    flag: bool = True
+    values: dict[str, str] | None = None
+
+
 def standing_hop(
     repo: Path,
     tmp_path: Path,
     previous: Path | None = None,
-    *,
-    k: int = 1,
-    flag: bool = True,
-    values: dict[str, str] | None = None,
+    **options: Any,
 ) -> Path:
+    opts = StandingHopOptions(**options)
     made = run(
         *new_args(
             repo,
             tmp_path,
             *(["--previous", str(previous)] if previous else ["--no-previous"]),
-            *(["--standing-rules"] if flag else []),
-            sid=SIDS[k - 1],
-            now=f"2026-09-0{k}T10:00:00Z",
+            *(["--standing-rules"] if opts.flag else []),
+            sid=SIDS[opts.k - 1],
+            now=f"2026-09-0{opts.k}T10:00:00Z",
             shape="4",
         )
     )
     assert made.returncode == 0, err(made)
     path = Path(out(made).strip())
-    filled = fill(path, tmp_path, values)
+    filled = fill(path, tmp_path, opts.values)
     assert filled.returncode == 0, err(filled) + out(filled)
     return path
 

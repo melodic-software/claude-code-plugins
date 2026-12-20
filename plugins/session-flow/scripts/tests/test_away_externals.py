@@ -31,6 +31,7 @@ from test_away import (  # noqa: E402
     MAIN_TRANSCRIPT,
     SESSION,
     Away,
+    ToolCall,
     block,
     refreshed,
     tool_use,
@@ -300,7 +301,8 @@ class ReportTests(unittest.TestCase):
         command = {"command": "git push origin from-a-file-finished-earlier"}
         finished = target.with_suffix("") / "subagents" / "agent-old.jsonl"
         write_jsonl(
-            finished, [tool_use("s0", "2099-01-01T00:02:00Z", "st0", "Bash", command)]
+            finished,
+            [tool_use("s0", "2099-01-01T00:02:00Z", ToolCall("st0", "Bash", command))],
         )
         self.ctx.hook("UserPromptSubmit", "user_prompt_loop")
         assert self.ctx.cli("refresh").returncode == 0
@@ -408,7 +410,9 @@ class ReportTests(unittest.TestCase):
         write_jsonl(
             main,
             [
-                tool_use(f"p{n}", "2099-01-01T00:00:00Z", f"tp{n}", "Bash", before)
+                tool_use(
+                    f"p{n}", "2099-01-01T00:00:00Z", ToolCall(f"tp{n}", "Bash", before)
+                )
                 for n in range(400)
             ],
         )
@@ -416,9 +420,7 @@ class ReportTests(unittest.TestCase):
         during = tool_use(
             "d0",
             "2099-01-01T00:02:00Z",
-            "td0",
-            "Bash",
-            {"command": "git push origin during"},
+            ToolCall("td0", "Bash", {"command": "git push origin during"}),
         )
         with main.open("a", encoding="utf-8") as handle:
             handle.write(json.dumps(during) + "\n")

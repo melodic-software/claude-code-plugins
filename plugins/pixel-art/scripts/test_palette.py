@@ -23,7 +23,9 @@ def png_chunk(tag, data):
     )
 
 
-def raw_png(width, height, bit_depth, color_type, interlace, rows_bytes, extra=b""):
+def raw_png(size, fmt, rows_bytes, extra=b""):
+    width, height = size
+    bit_depth, color_type, interlace = fmt
     ihdr = struct.pack(
         ">IIBBBBB", width, height, bit_depth, color_type, 0, 0, interlace
     )
@@ -113,7 +115,7 @@ class PaletteTest(unittest.TestCase):
                 out / "gray.png",
                 json.dumps(black_white),
                 out / "dither.png",
-                dither=True,
+                render.SnapOptions(dither=True),
             )
             dithered = read_png(out / "dither.png")
             black, white = (0, 0, 0, 255), (255, 255, 255, 255)
@@ -130,12 +132,12 @@ class PaletteTest(unittest.TestCase):
                 out / "fade.png",
                 json.dumps(black_white),
                 out / "fade-out.png",
-                dither=True,
+                render.SnapOptions(dither=True),
             )
             self.assertEqual(read_png(out / "fade-out.png")[0][0], (0, 0, 0, 0))
 
     def test_reads_sub_filtered_rgb_and_rejects_other_pngs(self):
-        raw = raw_png(1, 1, 8, 2, 0, [bytes([1, 10, 20, 30])])
+        raw = raw_png((1, 1), (8, 2, 0), [bytes([1, 10, 20, 30])])
         with tempfile.TemporaryDirectory() as tmp:
             path = pathlib.Path(tmp) / "rgb.png"
             path.write_bytes(raw)
@@ -143,22 +145,19 @@ class PaletteTest(unittest.TestCase):
             self.assertEqual((width, height), (1, 1))
             self.assertEqual(rows[0][0], (10, 20, 30, 255))
 
-            path.write_bytes(raw_png(1, 1, 8, 3, 0, [b"\x00\x01"]))
+            path.write_bytes(raw_png((1, 1), (8, 3, 0), [b"\x00\x01"]))
             with self.assertRaisesRegex(ValueError, "color type 3"):
                 palette.read_png(path)
-            path.write_bytes(raw_png(1, 1, 8, 6, 1, [b"\x00\x00\x00\x00\x00"]))
+            path.write_bytes(raw_png((1, 1), (8, 6, 1), [b"\x00\x00\x00\x00\x00"]))
             with self.assertRaisesRegex(ValueError, "interlaced"):
                 palette.read_png(path)
-            path.write_bytes(raw_png(1, 1, 4, 2, 0, [b"\x00\x00"]))
+            path.write_bytes(raw_png((1, 1), (4, 2, 0), [b"\x00\x00"]))
             with self.assertRaisesRegex(ValueError, "bit depth 4"):
                 palette.read_png(path)
             path.write_bytes(
                 raw_png(
-                    1,
-                    1,
-                    8,
-                    2,
-                    0,
+                    (1, 1),
+                    (8, 2, 0),
                     [bytes([0, 1, 2, 3])],
                     extra=png_chunk(b"tRNS", b"\x00\x00\x00"),
                 )

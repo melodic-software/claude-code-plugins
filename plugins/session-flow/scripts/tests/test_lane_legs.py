@@ -3,58 +3,61 @@ from __future__ import annotations
 import json
 import subprocess
 import sys
+from dataclasses import dataclass
 from pathlib import Path
+from typing import Any
 
 SCRIPT = Path(__file__).resolve().parents[1] / "lane_legs.py"
 URL = "https://github.com/acme/widgets/actions/runs"
 
 
-def row(
-    run: int,
-    leg: str,
-    *,
-    attempt: int = 1,
-    lane: str = "pr-verify",
-    date: str = "2026-11-01",
-    hour: int = 10,
-    outcome: str = "success",
-    is_error: bool = False,
-    model: str = "model-a",
-    neutral: bool = True,
-    transcript: str | None = "auto",
-) -> dict:
-    created = f"{date}T{hour:02d}:00:00Z"
+@dataclass(frozen=True)
+class RowOptions:
+    attempt: int = 1
+    lane: str = "pr-verify"
+    date: str = "2026-11-01"
+    hour: int = 10
+    outcome: str = "success"
+    is_error: bool = False
+    model: str = "model-a"
+    neutral: bool = True
+    transcript: str | None = "auto"
+
+
+def row(run: int, leg: str, **overrides: Any) -> dict:
+    opts = RowOptions(**overrides)
+    created = f"{opts.date}T{opts.hour:02d}:00:00Z"
     stored = (
-        f"transcripts/{date}/{lane}/{run}-{attempt}-{leg}.json.gz"
-        if transcript == "auto"
-        else transcript
+        f"transcripts/{opts.date}/{opts.lane}/{run}-{opts.attempt}-{leg}.json.gz"
+        if opts.transcript == "auto"
+        else opts.transcript
     )
     out = {
         "artifact_id": run * 100 + len(leg),
         "run_id": run,
-        "run_attempt": attempt,
+        "run_attempt": opts.attempt,
         "job_id": leg,
-        "lane": lane,
-        "workflow": lane,
+        "lane": opts.lane,
+        "workflow": opts.lane,
         "event": "pull_request",
         "head_branch": "feat/x",
         "run_conclusion": "success",
         "created_at": created,
-        "date": date,
-        "model": model,
-        "models": [model],
-        "outcome": outcome,
-        "subtype": "success" if outcome != "error" else "error_during_execution",
-        "is_error": is_error,
+        "date": opts.date,
+        "model": opts.model,
+        "models": [opts.model],
+        "outcome": opts.outcome,
+        "subtype": "success" if opts.outcome != "error" else "error_during_execution",
+        "is_error": opts.is_error,
         "num_turns": 3,
         "duration_ms": 1000,
         "transcript": stored,
     }
-    if neutral:
+    if opts.neutral:
         out.update(
             provider="github",
             run_ref=str(run),
-            run_url=f"{URL}/{run}/attempts/{attempt}",
+            run_url=f"{URL}/{run}/attempts/{opts.attempt}",
             leg_key=leg,
         )
     return out

@@ -45,9 +45,21 @@ import subprocess
 import sys
 import threading
 import time
+from collections.abc import Callable
+from dataclasses import dataclass
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
+from typing import Any
 from urllib.parse import parse_qs, urlencode, urlparse
+
+
+@dataclass(frozen=True)
+class WaitOptions:
+    gone: Callable[[], Any] | None = None
+    replayed: int = 0
+    watcher: Any = None
+    pid: Any = None
+
 
 WAIT_MAX = 120
 WAIT_DEFAULT = 90
@@ -187,8 +199,11 @@ class Transport(abc.ABC):
     An adapter implements `wait`, `release` and `listener`. The app implements the log hooks.
     """
 
+    last_wait: Any = 0.0
+    last_deliver: Any = 0.0
+
     @abc.abstractmethod
-    def wait(self, after, timeout, gone=None, replayed=0, watcher=None, pid=None):
+    def wait(self, after: Any, timeout: float, options: WaitOptions | None = None):
         """Block for events; returns (seq, events, replay), or None when the client went away."""
 
     @abc.abstractmethod
@@ -361,7 +376,7 @@ class LoopbackWatcher(Transport):
             if r.get("seq", 0) == seq:
                 return r
 
-    def wait(self, after, timeout, gone=None, replayed=0, watcher=None, pid=None):
+    def wait(self, after: Any, timeout: float, options: WaitOptions | None = None):
         """Block for events; returns (seq, events, replay) or None when the client went away.
 
         after=<int>: events with seq > after. after="handled": the unhandled set U, at once when
@@ -370,6 +385,8 @@ class LoopbackWatcher(Transport):
         A `watcher` id must hold the lease (see claim), else Conflict; without one the wait
         takes no part in leasing; `pid` is the watcher's process id, kept in the lease.
         """
+        opts = options or WaitOptions()
+        gone, replayed, watcher, pid = opts.gone, opts.replayed, opts.watcher, opts.pid
         deadline = time.time() + timeout
         newest = None
         lease = None
@@ -567,7 +584,14 @@ class LoopbackHandler(BaseHTTPRequestHandler):
         pid = int(pid) if pid.isdigit() else None
         try:
             result = self.hub.wait(
-                after, timeout, self.client_gone, replayed, watcher, pid
+                after,
+                timeout,
+                WaitOptions(
+                    gone=self.client_gone,
+                    replayed=replayed,
+                    watcher=watcher,
+                    pid=pid,
+                ),
             )
         except Conflict as e:
             return self.send(409, e.payload)
@@ -813,7 +837,7 @@ def spawn(cmd, stderr=None):
     On Windows the child gets a console with no window (CREATE_NO_WINDOW), never
     DETACHED_PROCESS: a detached launcher's console child would allocate a new, visible one.
     """
-    kw = {
+    kw: dict[str, Any] = {
         "stdin": subprocess.DEVNULL,
         "stdout": subprocess.DEVNULL,
         "stderr": subprocess.DEVNULL if stderr is None else stderr,
@@ -974,7 +998,7 @@ ORG_PLANS = ("team", "enterprise")
 CONTROL_KEYS = ("wslInheritsWindowsSettings", "managedSourcesBehavior")
 MCP_VERSIONS = ("2025-06-18", "2025-03-26", "2024-11-05")
 WAIT_FAILS = 12
-READ = object()
+READ: Any = object()
 AUTH_STATUS = ["claude", "auth", "status", "--json"]  # prereq-ok: absent keeps loopback
 
 
@@ -1241,7 +1265,13 @@ def plugin_allowed(entry, allowed):
     )
 
 
-def select_transport(entries, flags=READ, auth=READ, policy=READ, env=None):
+def select_transport(
+    entries: Any,
+    flags: Any = READ,
+    auth: Any = READ,
+    policy: Any = READ,
+    env: Any = None,
+):
     """{"transport": "channels" or "loopback", "reason": why}. Channels only when the session was
     started naming one of `entries` (the relay's `plugin:<p>@<m>` or `server:<name>` forms), auth
     is claude.ai or a Console API key, and no organization policy readable here blocks channels.
@@ -1359,9 +1389,11 @@ class ChannelRelay(Transport):
         except (OSError, KeyError, ValueError):
             return None
 
-    def wait(self, after, timeout, gone=None, replayed=0, watcher=None, pid=None):
+    def wait(self, after: Any, timeout: float, options: WaitOptions | None = None):
         """One long-poll on the page server: (seq, events, replay), or None when it does not answer.
         A 409 raises its Conflict; a 403 (the server restarted with a new token) raises one too."""
+        opts = options or WaitOptions()
+        replayed, watcher, pid = opts.replayed, opts.watcher, opts.pid
         s = self.session()
         if s is None:
             return None
@@ -1467,9 +1499,11 @@ class ChannelRelay(Transport):
                 r = self.wait(
                     "handled",
                     WAIT_DEFAULT,
-                    replayed=replayed,
-                    watcher=self.watcher,
-                    pid=os.getpid(),
+                    WaitOptions(
+                        replayed=replayed,
+                        watcher=self.watcher,
+                        pid=os.getpid(),
+                    ),
                 )
             except Conflict as e:
                 holder = e.payload.get("holder")
@@ -1692,8 +1726,13 @@ class ChannelServer:
 def main(argv):
     """`relay` serves the channel on stdio; `select <entry>...` prints select_transport's answer."""
     if argv[:1] == ["relay"]:
-        sys.stdin.reconfigure(encoding="utf-8")
-        sys.stdout.reconfigure(encoding="utf-8", newline="\n")
+        for stream, opts in (
+            (sys.stdin, {"encoding": "utf-8"}),
+            (sys.stdout, {"encoding": "utf-8", "newline": "\n"}),
+        ):
+            reconfigure = getattr(stream, "reconfigure", None)
+            if callable(reconfigure):
+                reconfigure(**opts)
         ChannelServer(Path(__file__).resolve().parent, sys.stdout).serve(sys.stdin)
         return 0
     if argv[:1] == ["select"] and argv[1:]:

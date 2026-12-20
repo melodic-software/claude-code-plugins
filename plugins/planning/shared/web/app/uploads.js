@@ -135,8 +135,10 @@ export function initUploads(ctx) {
     const li = E("li", "vf-uprow");
     const thumbImg = E("img"); thumbImg.alt = "";
     const thumb = btn("vf-imgbtn vf-upthumb"); thumb.append(thumbImg); thumb.hidden = true;
-    thumb.onclick = () => ctx.fn.openLb("att", null, 0, thumb, [{ src: thumbImg.src, title: li._u.file }],
-      isMe(li._u.cid) ? "Your file" : li._u.status === "done" ? `Sent by ${disp(li._u.by)}, not approved yet` : `Offered by ${disp(li._u.by)}, not accepted yet`);
+    thumb.onclick = () => ctx.fn.openLb("att", null, 0, thumb, {
+      items: [{ src: thumbImg.src, title: li._u.file }],
+      meta: isMe(li._u.cid) ? "Your file" : li._u.status === "done" ? `Sent by ${disp(li._u.by)}, not approved yet` : `Offered by ${disp(li._u.by)}, not accepted yet`,
+    });
     const ico = E("span", "vf-upico"); ico.append(icon("file"));
     const mid = E("div", "vf-upmid");
     const name = E("span", "vf-upname"), stat = E("span", "vf-upstat");

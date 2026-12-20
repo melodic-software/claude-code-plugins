@@ -111,6 +111,7 @@ HASHED_INPUTS = (
     "scripts/friction_scan.py",
     "scripts/redact.py",
     "scripts/session_record.py",
+    "scripts/transcript_ingest.py",
     "scripts/transcript_limits.py",
     "scripts/transcript_reader.py",
     "scripts/transcript_run.py",
