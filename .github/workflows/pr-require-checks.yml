@@ -2,7 +2,8 @@ name: PR Require Checks
 on: { workflow_dispatch: {}, schedule: [{ cron: '17 9 * * *' }], pull_request: { types: [opened, synchronize, reopened, ready_for_review, edited, labeled, unlabeled] }, merge_group: { types: [checks_requested] } }
 permissions: { contents: read }
 concurrency:
-  group: ${{ (github.event.pull_request.head.repo.full_name == github.repository && contains(',labeled:false,unlabeled:false,edited:false,', format(',{0}:{1},', github.event.action, github.event.changes.base != null))) && format('ci-contract-{0}-{1}', github.event.pull_request.number, github.run_id) || format('{0}-{1}', github.workflow, github.event.pull_request.number || github.run_id) }}
+  group: >-
+    ${{ (github.event.pull_request.head.repo.full_name == github.repository && contains(',labeled:false,unlabeled:false,edited:false,', format(',{0}:{1},', github.event.action, github.event.changes.base != null))) && format('ci-contract-{0}-{1}', github.event.pull_request.number, github.run_id) || format('{0}-{1}', github.workflow, github.event.pull_request.number || github.run_id) }}
   cancel-in-progress: true
 env: { BABYSIT_VERIFY_LEGACY_FAILS: '${{ github.workspace }}/.base/.github/verify-legacy-fails.json', SEGMENT_DOWNLOAD_TIMEOUT_MINS: "1", npm_config_audit: "false", npm_config_fetch_timeout: "60000", npm_config_fund: "false", npm_config_globalconfig: '${{ github.workspace }}/.github/npm-fetch.npmrc' }
 jobs:
@@ -39,9 +40,7 @@ jobs:
             .github/actions/log-api-budget
       - name: Cancel superseded merge-group runs
         env: { GH_TOKEN: '${{ github.token }}', BASE_BRANCH: '${{ github.event.merge_group.base_ref }}', CURRENT_HEAD_SHA: '${{ github.event.merge_group.head_sha }}', TARGET_WORKFLOW: pr-require-checks.yml }
-        run: |
-          [[ -f .github/scripts/pr-require-checks/reap-merge-group-zombies.sh ]] || { echo '::notice::reaper not on default branch yet'; exit 0; }
-          bash .github/scripts/pr-require-checks/reap-merge-group-zombies.sh
+        run: '[[ -f .github/scripts/pr-require-checks/reap-merge-group-zombies.sh ]] && bash .github/scripts/pr-require-checks/reap-merge-group-zombies.sh || echo "::notice::reaper not on default branch yet"'
       - name: Log the API budget at the end
         if: always()
         timeout-minutes: 1
