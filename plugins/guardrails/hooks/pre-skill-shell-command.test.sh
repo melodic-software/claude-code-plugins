@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # test-scope: plugins/guardrails/hooks/hooks.json plugins/guardrails/hooks/*.sh
 # test-scope: plugins/guardrails/hooks/*.mjs plugins/guardrails/lib/powershell/*
+# test-scope: plugins/guardrails/lib/github-post/github-post-body.sh plugins/guardrails/lib/path-detection/hardcoded-path-patterns.sh plugins/guardrails/lib/path-detection/machine-path-patterns.sh plugins/guardrails/lib/secret-detection/secret-patterns.sh
 # test-scope: plugins/guardrails/hooks/fixtures/pre-skill-shell-command-payload.json
 set -uo pipefail
 export CLAUDE_CODE_SESSION_ATTENDED=0

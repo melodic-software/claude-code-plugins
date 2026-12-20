@@ -63,7 +63,8 @@ declare -A GUARD_LIBS=(
 
 guard::require_libs() {
   local __gr_name="${1:-${BASH_SOURCE[1]##*/}}"
-  local __gr_decl="${GUARD_LIBS[${__gr_name%.sh}]-}"
+  local __gr_key="${__gr_name%.sh}"
+  local __gr_decl="${GUARD_LIBS[$__gr_key]-}"
   [[ -n "$__gr_decl" ]] || return 0
   local -a __gr_libs=()
   read -r -a __gr_libs <<<"$__gr_decl"
