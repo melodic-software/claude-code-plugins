@@ -3682,66 +3682,69 @@ class RunValidityTest(unittest.TestCase):
         " succeeded for, not counted"
     )
 
-    def tool_calls(self, calls, arm="with"):
+    def tool_calls(
+        self, calls: list[tuple[str, dict[str, Any], str]], arm: str = "with"
+    ) -> subprocess.CompletedProcess[str]:
         """The clean result at one run per arm with PLUGIN as its suite.plugins
         path, measurable-criterion's <arm>-arm run making each
         (tool, tool_input, outcome) call in calls in order: outcome is 'denied',
-        'error', 'missing', or 'ok'."""
-        lines, entries = [], []
+        'error', 'missing', or 'ok'. Built by mutating captured trace records
+        from d6Z5IW.jsonl, self-lookup-allowed.jsonl, and bash-absent.jsonl."""
+
+        def trace_records(name: str) -> list[dict[str, Any]]:
+            return [
+                json.loads(line)
+                for line in (TRACES / name).read_text(encoding="utf-8").splitlines()
+                if line.strip()
+            ]
+
+        denied_trace = trace_records("d6Z5IW.jsonl")
+        allowed_trace = trace_records("self-lookup-allowed.jsonl")
+        bash_trace = trace_records("bash-absent.jsonl")
+
+        init_rec = copy.deepcopy(denied_trace[0])
+        denied_res_tmpl = denied_trace[2]
+        result_rec = copy.deepcopy(denied_trace[3])
+        denial_tmpl = result_rec["permission_denials"][0]
+        denials: list[dict[str, Any]] = []
+        result_rec["permission_denials"] = denials
+
+        read_use_tmpl = allowed_trace[1]
+        read_ok_res_tmpl = allowed_trace[2]
+        bash_use_tmpl = bash_trace[1]
+        err_res_tmpl = bash_trace[2]
+
+        lines = [init_rec]
         for i, (tool, tool_input, outcome) in enumerate(calls):
             use_id = "t%d" % i
-            lines.append(
-                {
-                    "type": "assistant",
-                    "message": {
-                        "content": [
-                            {
-                                "type": "tool_use",
-                                "id": use_id,
-                                "name": tool,
-                                "input": tool_input,
-                            }
-                        ]
-                    },
-                }
-            )
+            use_rec = copy.deepcopy(bash_use_tmpl if tool == "Bash" else read_use_tmpl)
+            use_block = use_rec["message"]["content"][0]
+            use_block["id"] = use_id
+            use_block["name"] = tool
+            use_block["input"] = copy.deepcopy(tool_input)
+            lines.append(use_rec)
+
             if outcome != "missing":
-                text = (
-                    "Permission to use %s has been denied by your permission settings."
-                    % tool
+                res_tmpl = (
+                    denied_res_tmpl
                     if outcome == "denied"
-                    else ("tool error" if outcome == "error" else "ok")
+                    else (err_res_tmpl if outcome == "error" else read_ok_res_tmpl)
                 )
-                lines.append(
-                    {
-                        "type": "user",
-                        "message": {
-                            "content": [
-                                {
-                                    "type": "tool_result",
-                                    "tool_use_id": use_id,
-                                    "is_error": outcome in ("denied", "error"),
-                                    "content": [{"type": "text", "text": text}],
-                                }
-                            ]
-                        },
-                    }
-                )
+                res_rec = copy.deepcopy(res_tmpl)
+                res_rec["message"]["content"][0]["tool_use_id"] = use_id
+                lines.append(res_rec)
+
             if outcome == "denied":
-                entries.append(
-                    {
-                        "tool_name": tool,
-                        "tool_use_id": use_id,
-                        "tool_input": tool_input,
-                    }
-                )
-        lines.append(
-            {"type": "result", "is_error": False, "permission_denials": entries}
-        )
+                entry = copy.deepcopy(denial_tmpl)
+                entry["tool_name"] = tool
+                entry["tool_use_id"] = use_id
+                entry["tool_input"] = copy.deepcopy(tool_input)
+                denials.append(entry)
+
+        lines.append(result_rec)
         trace = self.dir / "tool-calls.jsonl"
         trace.write_text(
-            '{"type":"system","subtype":"init","model":"claude-opus-5-5","tools":["Skill","Read","Bash"]}\n'
-            + "".join(json.dumps(line) + "\n" for line in lines),
+            "".join(json.dumps(line) + "\n" for line in lines),
             encoding="utf-8",
         )
         data = load(self.write(self.clean()))
