@@ -43,19 +43,18 @@ ROWS = babysit_merge_policy.floor_paths_in(PIPELINE.read_text(encoding="utf-8"))
 FLOOR = diff_risk.floor_for(ROWS)
 
 
-def _file(
-    path,
-    *,
-    status="modified",
-    previous_path=None,
-    additions=10,
-    deletions=5,
-    has_patch=True,
-    mode="100644",
-    previous_mode=_UNSET,
-    patch="",
-    contents=("", ""),
-):
+def _file(path: str, **opts: Any) -> ChangedFile:
+    status = opts.pop("status", "modified")
+    previous_path = opts.pop("previous_path", None)
+    additions = opts.pop("additions", 10)
+    deletions = opts.pop("deletions", 5)
+    has_patch = opts.pop("has_patch", True)
+    mode = opts.pop("mode", "100644")
+    previous_mode = opts.pop("previous_mode", _UNSET)
+    patch = opts.pop("patch", "")
+    contents = opts.pop("contents", ("", ""))
+    if opts:
+        raise TypeError(f"unexpected options: {sorted(opts)}")
     if previous_mode is _UNSET:
         two_sided = status in ("modified", "changed", "renamed", "copied")
         previous_mode = "100644" if two_sided else None
