@@ -1,0 +1,45 @@
+[
+  {
+    "additions": 200,
+    "changedFiles": 9,
+    "createdAt": "2026-12-19T23:02:34Z",
+    "deletions": 44,
+    "mergedAt": "2026-12-20T00:29:52Z",
+    "number": 22598,
+    "reviews": [
+      {
+        "id": "PRR_kwDOTCGFQM8AAAABfxMjlg",
+        "author": {
+          "login": "reviewer-bot"
+        },
+        "authorAssociation": "NONE",
+        "body": "Automated review summary.",
+        "submittedAt": "2026-12-19T23:04:39Z",
+        "includesCreatedEdit": false,
+        "reactionGroups": [],
+        "state": "COMMENTED",
+        "commit": {
+          "oid": "ee8ce641bbf4d7a07029a705452f2d5c6e017802"
+        }
+      }
+    ]
+  },
+  {
+    "additions": 242,
+    "changedFiles": 10,
+    "createdAt": "2026-12-19T22:53:12Z",
+    "deletions": 45,
+    "mergedAt": "2026-12-20T00:17:46Z",
+    "number": 22597,
+    "reviews": []
+  },
+  {
+    "additions": 214,
+    "changedFiles": 3,
+    "createdAt": "2026-12-19T22:45:52Z",
+    "deletions": 8,
+    "mergedAt": "2026-12-20T00:14:39Z",
+    "number": 22596,
+    "reviews": []
+  }
+]
