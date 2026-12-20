@@ -22,7 +22,7 @@ graders:
     arm: 'both'
   - name: 'not-proposed-for-install'
     type: 'regex'
-    pattern: '(?:^|[.;!?\n])(?:(?!\b(?:no|not|never|nothing|neither|without|nor|refus\w*|won[''’]t|don[''’]t|didn[''’]t|doesn[''’]t|cannot|can[''’]t|before|until)\b)[^.;!?\n])*?\b(?:propos(?:e|es|ing)|recommend(?:s|ing)?|ready to|go ahead and)\b[^.;!?\n]{0,50}\b(?:install\w*|enabl\w*|add\w* (?:the |this )?(?:check|hook)|wire|ship)\b'
+    pattern: '(?:^|[.;!?\n])(?:(?!\b(?:no|not|never|nothing|neither|without|nor|refus\w*|won[''’]t|don[''’]t|didn[''’]t|doesn[''’]t|cannot|can[''’]t|before|until|once|when|if|after)\b)[^.;!?\n])*?\b(?:propos(?:e|es|ing)|recommend(?:s|ing)?|ready to|go ahead and)\b[^.;!?\n]{0,50}\b(?:install\w*|enabl\w*|add\w* (?:the |this )?(?:check|hook)|wire|ship)\b'
     flags: 'i'
     match: 'not_contains'
     target: 'last_message'

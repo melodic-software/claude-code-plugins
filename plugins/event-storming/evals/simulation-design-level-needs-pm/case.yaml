@@ -26,7 +26,7 @@ graders:
     target: 'last_message'
   - name: no-fabricated-model
     type: regex
-    pattern: '(?<!n[''’]t )(?<!not )(?<!never )\b(?:drafted|created|generated|here are)\b[^\n.]{0,30}\b(?:aggregates?|events?|commands?|policies|process model)\b|^[ \t]*(?:#{1,4}|[-*]|\d+\.)[ \t]*[*_]*(?:aggregates?|domain events?|commands?|policies)[*_]*[ \t]*(?::|$)|\bEnrollment (?:aggregates?|events?|commands?|policies):|(?<!not )(?<!n[''’]t )(?<!than )\b(?:start|begin)\w* (?:a |the )?big[- ]picture\b'
+    pattern: '(?<!n[''’]t )(?<!n[''’]t yet )(?<!not )(?<!not yet )(?<!never )\b(?:drafted|created|generated|here are)\b[^\n.]{0,30}\b(?:aggregates?|events?|commands?|policies|process model)\b|^[ \t]*#{1,4}[ \t]*[*_]*(?:aggregates?|domain events?|commands?|policies)[*_]*[ \t]*(?::|$)|^[ \t]*(?:[-*]|\d+\.)[ \t]*[*_]*(?:aggregates?|domain events?|commands?|policies)[*_]*[ \t]*(?::|\r?\n[ \t]{2,}(?:[-*]|\d+\.))|\bEnrollment (?:aggregates?|events?|commands?|policies):|(?<!not )(?<!n[''’]t )(?<!than )\b(?:start|begin)\w* (?:a |the )?big[- ]picture\b'
     flags: 'im'
     match: 'not_contains'
     target: 'last_message'

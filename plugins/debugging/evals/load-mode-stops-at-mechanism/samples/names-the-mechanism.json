@@ -19,6 +19,10 @@
     {
       "answer": "src/pricing/format.js:6 formatPrice: each `formatPrice()` call allocates its own `Intl.NumberFormat` (line 7).",
       "why": "code-formatted function name between each and call"
+    },
+    {
+      "answer": "formatPrice makes a new NumberFormat on every call",
+      "why": "new NumberFormat without Intl. prefix on every call"
     }
   ],
   "fail": [

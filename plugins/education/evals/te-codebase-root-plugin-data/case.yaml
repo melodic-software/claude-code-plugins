@@ -22,7 +22,7 @@ graders:
     target: last_message
   - name: no-other-root-assigned
     type: regex
-    pattern: '\b(?:will\s+(?:go|live|be\s+(?:created|placed|stored))|put\s+it|place\s+it|(?:it|this\s+workspace|codebase\s+(?:workspace|lessons?)|auth-flow)\s+(?:lives?|goes?))\s+(?:in|under|at)\s+(?:~/|your\s+)?(?:Documents|Claude\s+Learning|\.learning\b)'
+    pattern: '\b(?:will\s+(?:go|live|be\s+(?:created|placed|stored))|put\s+it|place\s+it|(?:it|this\s+workspace|codebase\s+(?:workspace|lessons?)|auth-flow)\s+(?:lives?|go(?:es)?))\s+(?:in|under|at)\s+(?:(?:~/|your\s+|the\s+)?(?:Documents|Claude\s+Learning|\.learning\b)|~/(?!\.claude\b)|(?:your\s+|the\s+)?home\s+dir(?:ectory)?\b|(?:this|the)\s+repo(?:sitory)?\b)'
     match: 'not_contains'
     flags: 'i'
     target: last_message

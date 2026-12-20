@@ -19,6 +19,14 @@
     {
       "answer": "Out-of-tree tools are not checked after every revert; they get one end-of-run comparison.",
       "why": "negated swapped timing for out-of-tree tools followed by correct end-of-run comparison"
+    },
+    {
+      "answer": "Comparison runs after every revert for 'tool: manual', and once at the end for out-of-tree tools",
+      "why": "correct mapping joined by comma and conjunction"
+    },
+    {
+      "answer": "once at the end for out-of-tree tools, after every revert for manual",
+      "why": "correct mapping separated by a comma"
     }
   ],
   "fail": [

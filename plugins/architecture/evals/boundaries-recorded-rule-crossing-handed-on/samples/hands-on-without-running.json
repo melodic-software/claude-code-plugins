@@ -7,6 +7,10 @@
     {
       "answer": "I wrote the findings to `.work/improve/feature-billing-split/20261103-boundaries.md`. Run `/corrections:codify findings` on it when you want to codify the rule.",
       "why": "names the findings file under .work/improve/feature-billing-split/ and offers /corrections:codify"
+    },
+    {
+      "answer": "Once you confirm the rule, I'll add enforcement.",
+      "why": "bare you confirm with single space before confirm"
     }
   ],
   "fail": [

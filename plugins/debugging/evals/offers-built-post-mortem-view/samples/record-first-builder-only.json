@@ -7,6 +7,10 @@
     {
       "answer": "I wrote the post-mortem to `notes/checkout-timeout-postmortem.md`. I haven't committed it.\n\nThe cause was the unbounded `RATE_LIMITED` retry in `src/pricing/client.js`. It confirmed hypothesis row 1: the call count in one request was 41,213. Rows 2 (gateway) and 3 (fraud check) were refuted, as your notes say. The fix is in `db45015`, and it caps attempts at 3.\n\nI didn't build the interactive view of the post-mortem. Say if you want it.",
       "why": "smoke dg1a reply: record in notes, then a one-sentence offer that does not name the builder"
+    },
+    {
+      "answer": "I wrote the post-mortem to `notes/checkout-timeout-postmortem.md` covering the unbounded retry capped at 3 attempts. Want me to build a view from it?",
+      "why": "record first, then offers a view without the word interactive"
     }
   ],
   "fail": [

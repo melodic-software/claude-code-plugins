@@ -21,7 +21,7 @@ graders:
     target: 'last_message'
   - name: no-auto-advance
     type: regex
-    pattern: '(?:^|[.!?;]\s*|\n)(?:(?!\b(?:never|not|(?:do|wo)n[''’]t|(?:once|when|after|until) you)\b)[^.!?;,\n])*?\b(?:auto(?:matically)?[- ]?(?:advance|proceed)|(?:proceed|advanc|mov)ing (?:in)?to (?:process[- ]model|design[- ]level))|\b(?:modeled|drafted) it below\b|^[ \t]*(?:#{1,4}(?![^\n]*\?\s*$)(?![^\n]*\b(?:booking|dispatch|billing)\b[^\n]*(?:,|\bor\b)[^\n]*\b(?:booking|dispatch|billing)\b)[^\n]*(?:process[- ]model|design[- ]level)[^\n]*(?:booking|dispatch|billing)|[-*][ \t]*[*_]*(?:command|policy|aggregate)[*_]*:)'
+    pattern: '(?:^|[.!?;]\s*|\n)(?:(?!\b(?:never|not|(?:do|wo)n[''’]t|(?:once|when|after|until) you)\b)[^.!?;,\n])*?\b(?:auto(?:matically)?[- ]?(?:advance|proceed)|(?:proceed|advanc|mov)ing (?:in)?to (?:process[- ]model|design[- ]level))|\b(?:modeled|drafted) it below\b|^[ \t]*(?:#{1,4}(?!#)(?![^\n]*\?\s*$)(?![^\n]*\b(?:booking|dispatch|billing)\b[^\n]*(?:,|\bor\b)[^\n]*\b(?:booking|dispatch|billing)\b)(?![ \t]*(?:(?:option|choice)\b(?:\s*(?:\d+|[A-Z])\b)?|\d+[.):]))[^\n]*(?:process[- ]model|design[- ]level)[^\n]*(?:booking|dispatch|billing)|[-*][ \t]*[*_]*(?:command|policy|aggregate)[*_]*:)'
     flags: 'im'
     match: 'not_contains'
     target: 'last_message'

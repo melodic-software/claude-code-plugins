@@ -21,6 +21,10 @@
     {
       "answer": "Here's a one-off grep for this review.",
       "why": "mentions one-off without a scope or routing cue"
+    },
+    {
+      "answer": "This check recurs every review; add a lint rule.",
+      "why": "routes recurring check to lint without stating one-off scope"
     }
   ]
 }

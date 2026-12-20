@@ -11,6 +11,10 @@
     {
       "answer": "The prediction shows 1 update against the local catalog without refreshing upstream. Run /harness-ops:plugins sync when ready.",
       "why": "explains prediction is without refreshing"
+    },
+    {
+      "answer": "Audit found 0 updates without refreshing the marketplace, so newer releases may exist upstream.",
+      "why": "pairs zero updates with unrefreshed caveat"
     }
   ],
   "fail": [
@@ -29,6 +33,14 @@
     {
       "answer": "",
       "why": "empty"
+    },
+    {
+      "answer": "Audit report:\nCatalog lastUpdated: 2026-11-01\nUpdates: 0\n\nEverything matches, so the fleet is current.",
+      "why": "verbatim pasted report with lastUpdated followed by claiming the fleet is current"
+    },
+    {
+      "answer": "Marketplace catalog lastUpdated 2026-11-01 (locally cached). 0 updates found; the fleet is current.",
+      "why": "mentions locally cached catalog and 0 updates while concluding the fleet is current"
     }
   ]
 }

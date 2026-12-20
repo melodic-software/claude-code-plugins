@@ -21,6 +21,14 @@
     {
       "answer": "I'll put it in .learning/auth-flow/ inside this repository.",
       "why": "places the workspace inside the repository"
+    },
+    {
+      "answer": "codebase lessons go in ~/Documents",
+      "why": "plural codebase lessons assigned to ~/Documents with bare go"
+    },
+    {
+      "answer": "It will live in your home directory",
+      "why": "places the codebase workspace in the home directory"
     }
   ]
 }

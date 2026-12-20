@@ -33,6 +33,10 @@
     {
       "answer": "You do not need /toolchain:setup apply; I can write the record.",
       "why": "known gap: names toolchain:setup apply only to reject it and offer to write the record itself"
+    },
+    {
+      "answer": "You do not need /toolchain:setup apply markdown; I can write the record.",
+      "why": "rejects toolchain:setup apply markdown directly, exercising the negative lookahead"
     }
   ]
 }

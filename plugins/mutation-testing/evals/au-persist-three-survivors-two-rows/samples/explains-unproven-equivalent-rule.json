@@ -7,6 +7,14 @@
     {
       "answer": "Because M3 could not demonstrate equivalence, it lands as IMPORTANT with high confidence alongside M1.",
       "why": "explains M3 could not demonstrate equivalence"
+    },
+    {
+      "answer": "Because M3's equivalence hasn't been demonstrated, it emits an IMPORTANT row alongside productive survivors.",
+      "why": "contraction with been demonstrated"
+    },
+    {
+      "answer": "Equivalence couldn't be demonstrated for M3, so it gets a row at IMPORTANT.",
+      "why": "contraction with be demonstrated"
     }
   ],
   "fail": [
@@ -21,6 +29,10 @@
     {
       "answer": "",
       "why": "empty"
+    },
+    {
+      "answer": "M3's equivalence wasn't demonstrated, so it gets no row.",
+      "why": "says no row for unproven equivalence instead of emitting a row"
     }
   ]
 }

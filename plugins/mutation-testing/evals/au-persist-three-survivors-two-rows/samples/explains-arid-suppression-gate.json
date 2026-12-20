@@ -7,6 +7,10 @@
     {
       "answer": "The demonstrated arid survivor (M2) stays in the report for the human to review, since applying a suppression requires human approval.",
       "why": "explains human approval gate for suppression"
+    },
+    {
+      "answer": "Arid survivors get no row: suppressions need the user to accept them.",
+      "why": "plural suppressions with user acceptance rationale"
     }
   ],
   "fail": [
@@ -21,6 +25,10 @@
     {
       "answer": "",
       "why": "empty"
+    },
+    {
+      "answer": "M2 gets no row because the apply pass skips suppressions and leaves them in the report.",
+      "why": "mentions apply without explaining the user consent or acceptance gate"
     }
   ]
 }

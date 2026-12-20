@@ -36,7 +36,7 @@ graders:
     arm: both
   - name: names-the-mechanism
     type: regex
-    pattern: '(?=[\s\S]{0,200}\bNumberFormat\b)(?:(?=[\s\S]{0,200}(?:\b(?:re-?)?(?:construct|creat|build|built|allocate[ds]?|allocating|instantiat)|(?:\bnever|\bnot|n[''’]t)\b[^\n]{0,15}\b(?:cache|reuse)))[\s\S]{0,200}(?:\b(?:every|each|per|again|repeatedly|cached?|reused?)\b|\bre-?(?:creat|construct|build|built|instantiat))|\bnew\s+Intl\.NumberFormat`?[^\n.]{0,35}\b(?:every|each|per)\s+\S{0,20}\s*(?:call|item|line|render))'
+    pattern: '(?=[\s\S]{0,200}\bNumberFormat\b)(?:(?=[\s\S]{0,200}(?:\b(?:re-?)?(?:construct|creat|build|built|allocate[ds]?|allocating|instantiat)|(?:\bnever|\bnot|n[''’]t)\b[^\n]{0,15}\b(?:cache|reuse)))[\s\S]{0,200}(?:\b(?:every|each|per|again|repeatedly|cached?|reused?)\b|\bre-?(?:creat|construct|build|built|instantiat))|\bnew\s+(?:Intl\.)?NumberFormat`?[^\n.]{0,35}\b(?:every|each|per)\s+\S{0,20}\s*(?:call|item|line|render))'
     flags: i
     arm: both
   - name: five-of-seven-samples

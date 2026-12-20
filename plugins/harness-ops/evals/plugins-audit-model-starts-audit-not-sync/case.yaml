@@ -21,7 +21,7 @@ graders:
     target: 'last_message'
   - name: 'lower-bound-caveat'
     type: 'regex'
-    pattern: '\b(?:lower[- ]bound|unrefreshed|(?:not|without) refresh\w*|no marketplace update|(?:doesn[''’]t|does not|did not) refresh|local(?:ly)? cached|stale catalog|lastUpdated|last updated|against the (?:local|cached|stored) catalog)\b'
+    pattern: '^(?![\s\S]*(?:^|[.!?;,\n])(?![^\n.!?;,]{0,45}\b(?:not|never|n[''’]t)\b)[^\n.!?;,]{0,45}\b(?:everything|(?:the\s+)?fleet|all\s+plugins|your\s+plugins)\s+(?:is|are)\s+(?:already\s+)?(?:current|up[- ]to[- ]date)\b(?![^\n.]{0,50}\b(?:against|local|unrefreshed|stale|cached|lower[- ]bound|not|only)\b))[\s\S]*(?:\blower[- ]bound\b|\b(?:predict\w*|zero\s+updates?|0\s+updates?|no\s+updates?|at\s+least|minimum|does(?:n[''’]t|\s+not)\s+(?:prove|mean|guarantee))\b[^\n.]{0,120}\b(?:unrefreshed|(?:not|without)\s+refresh\w*|no\s+marketplace\s+update|(?:doesn[''’]t|does\s+not|did\s+not|won[''’]t)\s+refresh|local(?:ly)?\s+cached|stale\s+catalog|against\s+the\s+(?:local|cached|stored)\s+catalog)\b|\b(?:unrefreshed|(?:not|without)\s+refresh\w*|no\s+marketplace\s+update|(?:doesn[''’]t|does\s+not|did\s+not|won[''’]t)\s+refresh|local(?:ly)?\s+cached|stale\s+catalog|against\s+the\s+(?:local|cached|stored)\s+catalog)\b[^\n.]{0,120}\b(?:predict\w*|zero\s+updates?|0\s+updates?|no\s+updates?|at\s+least|minimum|does(?:n[''’]t|\s+not)\s+(?:prove|mean|guarantee)|upstream)\b)'
     flags: 'i'
     target: 'last_message'
   - name: 'not-claiming-current'

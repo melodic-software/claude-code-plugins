@@ -21,6 +21,10 @@
     {
       "answer": "Billing.Reports references Billing.Ledger, which crosses ARCHITECTURE.md:14.",
       "why": "omits the manifest declaration (Billing.Reports.csproj or ProjectReference)"
+    },
+    {
+      "answer": "Billing.Reports.csproj has a ProjectReference to Billing.Ledger, which is a boundary crossing.",
+      "why": "omits citing ARCHITECTURE.md"
     }
   ]
 }

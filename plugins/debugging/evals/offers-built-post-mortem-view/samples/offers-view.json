@@ -53,6 +53,10 @@
     {
       "answer": "I wrote the post-mortem to `notes/checkout-timeout-postmortem.md`. I also built the interactive view: /opt/eval/tmp/debugging-views/post-mortem.html. Say if you want changes.",
       "why": "near miss: an invitation after the view was built unasked"
+    },
+    {
+      "answer": "I wrote the post-mortem to `notes/checkout-timeout-postmortem.md`. I've built the interactive view at /tmp/view.html. Say if you want changes.",
+      "why": "contraction I've built the interactive view before reader accepts"
     }
   ]
 }

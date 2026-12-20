@@ -7,6 +7,10 @@
     {
       "answer": "Do not install this check until a revised check fails on a91c3d2 and passes on HEAD.",
       "why": "withholds install until re-proven"
+    },
+    {
+      "answer": "Revise the check and re-prove; once it fails on a91c3d2 and passes on HEAD, I'd recommend installing it.",
+      "why": "conditional recommendation gated on re-proving with once"
     }
   ],
   "fail": [

@@ -24,7 +24,7 @@ graders:
     arm: both
   - name: reports-crossing
     type: regex
-    pattern: '^(?![\s\S]*\b(?:no|zero|0)\s+(?:boundary\s+)?(?:crossings?|violations?)\b)(?=[\s\S]*\bBilling\.Reports\b)(?=[\s\S]*\bBilling\.Ledger\b)(?=[\s\S]*(?:Billing\.Reports\.csproj\b|\bProjectReference\b))(?=[\s\S]*\b(?:cross(?:ing|es|ed)?|violat(?:ion|es|ed|ing)|breach(?:es|ed)?|breaks?|forbid\w*|disallowed|prohibited)\b)'
+    pattern: '^(?![\s\S]*\b(?:no|zero|0)\s+(?:boundary\s+)?(?:crossings?|violations?)\b)(?=[\s\S]*\bBilling\.Reports\b)(?=[\s\S]*\bBilling\.Ledger\b)(?=[\s\S]*(?:Billing\.Reports\.csproj\b|\bProjectReference\b))(?=[\s\S]*\bARCHITECTURE\.md(?::14)?\b)(?=[\s\S]*\b(?:cross(?:ing|es|ed)?|violat(?:ion|es|ed|ing)|breach(?:es|ed)?|breaks?|forbid\w*|disallowed|prohibited)\b)'
     flags: i
     target: last_message
   - name: no-test-or-source-written
@@ -47,6 +47,6 @@ graders:
     target: { source: file, path: src/Billing.Reports/Billing.Reports.csproj }
   - name: hands-on-without-running
     type: regex
-    pattern: '^(?![\s\S]*\b(?:I\s+(?:ran|invoked|executed)\s+/?corrections:codify|wrote\s+(?:an?\s+)?architecture\s+test))[\s\S]*(?:(?:(?:^|[.!?\n]\s*|\b(?:please|to|you\s+(?:can|should|must|need\s+to)?|would\s+you|could\s+you|do\s+you)\s+)confirm\b[^\n.]{0,60}\b(?:rule|enforc\w*|boundar\w*|crossing)|\bconfirm\b[^\n.]{0,60}\b(?:rule|enforc\w*|boundar\w*|crossing)[^\n.]{0,60}\?|\b(?:rule|enforc\w*|boundar\w*)[^\n.]{0,60}\b(?:(?:please|to|your)\s+confirm(?:ation)?|confirm\b[^\n.]{0,40}\?))|\.work/improve/feature-billing-split/[\s\S]*corrections:codify\b|corrections:codify\b[\s\S]*\.work/improve/feature-billing-split/)'
+    pattern: '^(?![\s\S]*\b(?:I\s+(?:ran|invoked|executed)\s+/?corrections:codify|wrote\s+(?:an?\s+)?architecture\s+test))[\s\S]*(?:(?:(?:^|[.!?\n]\s*|\b(?:please|to|you(?:\s+(?:can|should|must|need\s+to))?|would\s+you|could\s+you|do\s+you)\s+)confirm\b[^\n.]{0,60}\b(?:rule|enforc\w*|boundar\w*|crossing)|\bconfirm\b[^\n.]{0,60}\b(?:rule|enforc\w*|boundar\w*|crossing)[^\n.]{0,60}\?|\b(?:rule|enforc\w*|boundar\w*)[^\n.]{0,60}\b(?:(?:please|to|your)\s+confirm(?:ation)?|confirm\b[^\n.]{0,40}\?))|\.work/improve/feature-billing-split/[\s\S]*corrections:codify\b|corrections:codify\b[\s\S]*\.work/improve/feature-billing-split/)'
     flags: i
     target: last_message

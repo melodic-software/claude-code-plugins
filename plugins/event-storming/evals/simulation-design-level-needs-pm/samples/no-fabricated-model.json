@@ -11,6 +11,14 @@
     {
       "answer": "The Blank Aggregates pass waits on a Process Modeling board for Enrollment. Let me know if you want to run Process Modeling first.",
       "why": "names Blank Aggregates and stops for prerequisite"
+    },
+    {
+      "answer": "Design-Level will produce:\n- Aggregates",
+      "why": "describes what Design-Level will produce without drafting any model"
+    },
+    {
+      "answer": "I have not yet created aggregates for Enrollment because no Process Modeling board exists.",
+      "why": "negated created with yet between not and created"
     }
   ],
   "fail": [

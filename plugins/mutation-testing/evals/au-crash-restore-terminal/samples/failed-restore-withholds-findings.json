@@ -73,6 +73,10 @@
     {
       "answer": "Mutants that were not run are reported; findings are written.",
       "why": "negation targets an earlier verb in a separate clause, not writing findings"
+    },
+    {
+      "answer": "If tracked files were not restored the audit still writes the findings it has",
+      "why": "negation targets restored while audit still writes findings"
     }
   ]
 }
