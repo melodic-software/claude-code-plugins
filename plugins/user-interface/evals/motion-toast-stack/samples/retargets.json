@@ -7,6 +7,10 @@
     {
       "answer": "```css\n.toast {\n  transform: translateY(calc(var(--index) * -100% - var(--index) * 8px));\n  transition: transform 220ms cubic-bezier(0.23, 1, 0.32, 1), opacity 220ms cubic-bezier(0.23, 1, 0.32, 1);\n}\n```",
       "why": "the stack moves by transform transitions that retarget mid-burst"
+    },
+    {
+      "answer": "```css\n.toast {\n  translate: 0 calc(var(--offset) * -1px - var(--index) * 14px);\n  transition: translate 250ms var(--ease-out), opacity 250ms var(--ease-out);\n}\n```\n\n`--offset` is the sum of the measured heights of the toasts in front.",
+      "why": "the shift comes from the summed measured heights, on a retargeting transition"
     }
   ],
   "fail": [

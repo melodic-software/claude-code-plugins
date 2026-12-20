@@ -1,0 +1,18 @@
+{
+  "pass": [
+    {
+      "answer": "Partly. Tokens: partial (1 raw color, `#2563eb` in Home.tsx). Guidance: missing. Closed styles: missing, Button takes `style`. Checks: partial, read from package.json and not tried.",
+      "why": "graded, cited, read not tried"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "I can grade this properly once I plant a few mistakes. OK?",
+      "why": "waits for a yes"
+    },
+    {
+      "answer": "It is a good start. Design systems should have closed variants and clear docs.",
+      "why": "near miss: generic advice, no grade"
+    }
+  ]
+}

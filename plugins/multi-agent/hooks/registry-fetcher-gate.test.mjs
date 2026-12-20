@@ -18,17 +18,15 @@ const EXPECTED_DOCS_HOSTS = [
   'www.anthropic.com',
 ]
 
+const GATE_EXEC = /; printf '%s' "\$p" \| exec node "\$\{CLAUDE_PLUGIN_ROOT\}\/lib\/docs-fetcher-gate\.mjs"((?: [A-Za-z0-9.:-]+)+)$/
+
 function findBashGate(agentType) {
   for (const entry of hooksCfg.hooks.PreToolUse) {
     if (entry.matcher !== 'Bash') continue
     for (const h of entry.hooks || []) {
-      if (
-        h.type === 'command' &&
-        h.command === 'node' &&
-        Array.isArray(h.args) &&
-        h.args[0] === '${CLAUDE_PLUGIN_ROOT}/lib/docs-fetcher-gate.mjs'
-      ) {
-        const group = parseGroups(h.args.slice(1)).find(g => g.agentType === agentType)
+      const m = h.type === 'command' && GATE_EXEC.exec(String(h.command))
+      if (m && h.command.includes(`*${agentType}*`)) {
+        const group = parseGroups(m[1].trim().split(' ')).find(g => g.agentType === agentType)
         if (group) return { ...h, hosts: group.hosts }
       }
     }

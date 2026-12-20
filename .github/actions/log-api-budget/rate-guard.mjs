@@ -521,16 +521,17 @@ function serverHeld(causes, stops, pools, at) {
   return status;
 }
 
-export function createRateLimitLatch({
-  now = () => Date.now(),
-  log = (line) => console.log(line),
-  fail = failProcess,
-  limits = () => apiLimitsOrBuiltIn({ log }),
-  stopFile = STOP_FILE,
-  sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms)),
-  hold = process.env.API_BUDGET_HOLD === "1",
-  budgetMs = waitBudgetMs(),
-} = {}) {
+export function createRateLimitLatch(options = {}) {
+  const {
+    now = () => Date.now(),
+    log = (line) => console.log(line),
+    fail = failProcess,
+    limits = () => apiLimitsOrBuiltIn({ log }),
+    stopFile = STOP_FILE,
+    sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms)),
+    hold = process.env.API_BUDGET_HOLD === "1",
+    budgetMs = waitBudgetMs(),
+  } = options;
   const patient = budgetMs > SERVER_RETRY_BUDGET_MS;
   const stops = readStops(stopFile, log);
   const causeFile = stopFile ? join(dirname(stopFile), "cause") : null;
@@ -603,7 +604,16 @@ export function createRateLimitLatch({
     throw stop;
   }
 
-  async function observe(url, response, method = "GET", token = undefined, resend = false, floorGraceMs = 0) {
+  async function observe(url, response, method = "GET", optionsOrToken = undefined, ...rest) {
+    let token;
+    let resend = false;
+    let floorGraceMs = 0;
+    if (rest.length === 0 && optionsOrToken && typeof optionsOrToken === "object") {
+      ({ token, resend = false, floorGraceMs = 0 } = optionsOrToken);
+    } else {
+      token = optionsOrToken;
+      [resend = false, floorGraceMs = 0] = rest;
+    }
     const pool = poolOf(url);
     const classifiesBody = SIGNALS.statuses.includes(response.status) || pool === "graphql";
     const needsBody = classifiesBody || response.status >= 500;
@@ -714,7 +724,7 @@ export function createRateLimitLatch({
             recordContentWrite({ at: Math.floor(now() / 1000) });
           }
           const response = await send(url, init);
-          await observe(url, response, init.method, token, init[RESEND] === true || again, floorGraceMs);
+          await observe(url, response, init.method, { token, resend: init[RESEND] === true || again, floorGraceMs });
           if (!again || !waits(url) || !(await refusedForLimit(response))) {
             return response;
           }

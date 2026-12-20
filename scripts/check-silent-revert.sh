@@ -17,6 +17,12 @@ cd "$(dirname "${BASH_SOURCE[0]}")/.." || {
   echo "check-silent-revert: cannot load scripts/lib/changelog-fragments.sh" >&2
   exit 2
 }
+SILENT_REVERT_SCRATCH="$(mktemp -d)" || {
+  echo "check-silent-revert: cannot create a scratch directory" >&2
+  exit 2
+}
+trap 'rm -rf "$SILENT_REVERT_SCRATCH"' EXIT
+export TMPDIR="$SILENT_REVERT_SCRATCH"
 
 THRESHOLD="${SILENT_REVERT_THRESHOLD:-200}"
 WINDOW="${SILENT_REVERT_WINDOW:-40}"
@@ -900,8 +906,6 @@ verify_restoration() {
   local fires markers
   fires="$(mktemp)" || die "mktemp failed"
   markers="$(mktemp)" || die "mktemp failed"
-  # shellcheck disable=SC2064  # expand the paths now, while they are in scope.
-  trap "rm -f '$fires' '$markers'" EXIT
   parse_incidents_file "$fires" "$markers"
 
   [[ -s "$fires" ]] ||

@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
 # test-scope: plugins/testing/skills/audit/adapters/*.yaml
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-# shellcheck source=../../../../hooks/judge-test-helpers.sh
-source "$HERE/../../../../hooks/judge-test-helpers.sh"
+# shellcheck source=plugins/testing/hooks/judge-test-helpers.sh
+source "${HERE%/*/*/*/*}/hooks/judge-test-helpers.sh"
 METRICS="$HERE/metrics.sh"
 RATERS="$HERE/raters.sh"
 W="$TMP/cal"
@@ -318,7 +318,7 @@ done
 for e in low medium high xhigh; do
   assert_contains "arm effort $e reached the judge" "$args" $'--effort\n'"$e"
 done
-cls="$(bash -c 'source "$1/scanner-run.sh" && source "$1/judge-lib.sh" && judge::class claude-haiku-5-5 && judge::class haiku' _ "$HERE/../../../../hooks")"
+cls="$(bash -c 'source "$1/scanner-run.sh" && source "$1/judge-lib.sh" && judge::class claude-haiku-5-5 && judge::class haiku' _ "${HERE%/*/*/*/*}/hooks")"
 assert_contains "judge::class resolves claude-haiku-5-5 and the alias to haiku" "$cls" $'haiku\nhaiku'
 PK="$TMP/pick"
 mkdir -p "$PK"
@@ -326,7 +326,7 @@ printf '{"type":"assistant","message":{"model":"claude-opus-5-5"}}\n' >"$PK/main
 printf '{"type":"assistant","message":{"model":"claude-sonnet-5-5"}}\n' >"$PK/s1.jsonl"
 pick() {
   bash -c 'source "$1/scanner-run.sh" && source "$1/judge-lib.sh" && TPATH="$2"
-    if judge::pick "$3"; then echo "picked:$MODEL"; else echo "none:$MODEL"; fi' _ "$HERE/../../../../hooks" "$@"
+    if judge::pick "$3"; then echo "picked:$MODEL"; else echo "none:$MODEL"; fi' _ "${HERE%/*/*/*/*}/hooks" "$@"
 }
 assert_contains "opus and sonnet both wrote: no judge class, not haiku" \
   "$(pick "$PK/main.jsonl" '[{"sid":"s1","agent":""}]')" "none:"

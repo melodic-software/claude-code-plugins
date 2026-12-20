@@ -93,7 +93,8 @@ Say which scope the lesson belongs in, and why:
 - **Project rule**: another contributor on a fresh clone needs it, so it belongs in this repository's
   tracked files (the check itself, a rules file or `AGENTS.md`).
 - **User scope**: it is about how this one person wants the agent to behave. Personal style only; a
-  rule that changes what a stage produces or permits is project scope.
+  rule that changes what a stage produces or permits is project scope. The one exception is a design
+  rule the person says holds everywhere, which takes step 8 of [taste.md](taste.md).
 
 When a lesson could fit more than one scope, place it in project scope.
 

@@ -34,6 +34,9 @@ class _AssessOptions:
     shared: SharedPostMerge | None = None
     share: Callable[[SharedPostMerge], object] | None = None
     human_gated: str | None = None
+    hold_roles: Collection[str] | None = None
+    hold_states: Collection[str] = ()
+    seam_hold_labels: Collection[str] | None = None
     stop_when_closed: bool = False
     runs_unchanged: Callable[[SharedPostMerge, str], bool] | None = None
     hold_labels: Sequence[str] | None = field(

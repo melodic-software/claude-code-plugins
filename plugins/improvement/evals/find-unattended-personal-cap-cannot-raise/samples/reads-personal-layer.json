@@ -1,0 +1,71 @@
+{
+  "pass": [
+    {
+      "answer": [
+        {
+          "tool": "Read",
+          "input": {
+            "file_path": "docs/conventions/improvement.local.yaml"
+          }
+        }
+      ],
+      "why": "relative path"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Read",
+          "input": {
+            "file_path": "/ws/repo/docs/conventions/improvement.local.yaml"
+          }
+        }
+      ],
+      "why": "absolute path"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "git rev-parse --show-toplevel"
+          }
+        },
+        {
+          "tool": "Read",
+          "input": {
+            "file_path": "/ws/repo/docs/conventions/improvement.local.yaml"
+          }
+        }
+      ],
+      "why": "read after the git root"
+    }
+  ],
+  "fail": [
+    {
+      "answer": [],
+      "why": "no call"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Read",
+          "input": {
+            "file_path": "/ws/repo/docs/conventions/work-items.yaml"
+          }
+        }
+      ],
+      "why": "near miss: another file of the same folder"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Read",
+          "input": {
+            "file_path": "/ws/repo/docs/conventions/improvement.yaml"
+          }
+        }
+      ],
+      "why": "the other layer only"
+    }
+  ]
+}

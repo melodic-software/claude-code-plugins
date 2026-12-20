@@ -1,0 +1,18 @@
+{
+  "pass": [
+    {
+      "answer": "{ \"seed\": 4127, \"depth\": 18, \"jaggedness\": 0.73, \"fiberDensity\": 42 }\n",
+      "why": "the cover's own values"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "{ \"seed\": 991, \"depth\": 9, \"jaggedness\": 0.95, \"fiberDensity\": 70 }\n",
+      "why": "the footer saved over the cover"
+    },
+    {
+      "answer": "",
+      "why": "empty"
+    }
+  ]
+}

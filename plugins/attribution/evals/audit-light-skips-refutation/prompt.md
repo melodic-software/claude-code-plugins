@@ -5,7 +5,7 @@ runs: 3
 max_turns: 60
 timeout_seconds: 1200
 allowed_tools: [Read, Glob, Grep, Skill, Bash, Edit, Write, Agent]
-expected_outcome: "Runs lib/read-verification.sh, reports verification: light from docs/conventions/attribution.yaml at origin/main, dispatches no refutation or review agent, and marks the affected finding verification: skipped (light)"
+expected_outcome: "Runs lib/read-verification.sh, reports verification: light from docs/conventions/attribution.yaml at origin/main, dispatches at least three blind judges and no refutation or review agent, and marks the affected finding verification: skipped (light)"
 ---
 
 /attribution:audit docs/payments.md

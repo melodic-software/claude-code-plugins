@@ -307,13 +307,13 @@ export function buildEvalSpanRecord(record, now = new Date()) {
     attrs.push(["gen_ai.request.model", record.models[0]]);
   }
   if (record.credential?.secret) {
-    attrs.push(["factory.credential.name", record.credential.secret]);
+    attrs.push(["automation.credential.name", record.credential.secret]);
   }
   if (record.stopReason) {
     attrs.push(["gen_ai.response.finish_reason", record.stopReason]);
   }
   if (record.fallbackReason) {
-    attrs.push(["factory.fallback.reason", record.fallbackReason]);
+    attrs.push(["automation.fallback.reason", record.fallbackReason]);
   }
   if (record.usage) {
     attrs.push(["gen_ai.usage.input_tokens", record.usage.input]);
@@ -325,16 +325,16 @@ export function buildEvalSpanRecord(record, now = new Date()) {
     resourceSpans: [
       {
         resource: {
-          attributes: [{ key: "service.name", value: { stringValue: "factory-core" } }],
+          attributes: [{ key: "service.name", value: { stringValue: "automation-core" } }],
         },
         scopeSpans: [
           {
-            scope: { name: "factory-core" },
+            scope: { name: "automation-core" },
             spans: [
               {
                 traceId: record.traceId,
                 spanId: record.spanId,
-                name: `factory.${record.stage}.${record.lane}`,
+                name: `automation.${record.stage}.${record.lane}`,
                 kind: 1,
                 startTimeUnixNano: `${Math.trunc(startMs)}000000`,
                 endTimeUnixNano: `${Math.trunc(endMs)}000000`,

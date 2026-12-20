@@ -120,7 +120,7 @@ behind that skill's confirmation / `--yes` gate, never by bare `--fix`.
 `lint-cmd` is the **report-only lint** command, kept apart from formatting: it changes no file and
 checks no formatting. `check-cmd` keeps its meaning (a lint and format check) for existing records;
 where `lint-cmd` is set, `/toolchain:lint` and `/toolchain:check` run it in place of `check-cmd`.
-No hook runs a record's command: the format and lint plugins' batch rows and git-hook entries run
+No hook runs a record's command: the format and lint plugins' per-edit hooks and git-hook entries run
 only the adapter each plugin ships, and `fix-cmd` and `lint-cmd` run when a person asks
 `/toolchain:lint` or `/toolchain:check` (the
 [check-placement convention](../check-placement/README.md), "Hooks run the shipped adapter").

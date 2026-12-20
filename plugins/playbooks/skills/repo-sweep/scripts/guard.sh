@@ -1,8 +1,10 @@
 #!/usr/bin/env bash
 # shellcheck disable=SC2311 # gh is the one-command wrapper from lib/gh.sh, so its status still reaches set -e
 set -euo pipefail
-# shellcheck source=../../../lib/gh.sh
-. "$(dirname "${BASH_SOURCE[0]}")/../../../lib/gh.sh"
+_sd="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+# shellcheck source=plugins/playbooks/lib/gh.sh
+. "${_sd%/*/*/*}/lib/gh.sh"
+unset _sd
 
 if [[ $# -ne 2 || ! -f $2 ]]; then
   printf 'usage: guard.sh <base-sha> <pr-snapshot-file>\n' >&2

@@ -89,6 +89,7 @@ import sys
 import tempfile
 
 from adapter_paths import (
+    AdapterVerbs,
     dispatch,
     relative_to_cwd,
     require_python,
@@ -404,10 +405,12 @@ def main(argv: list[str]) -> int:
     return dispatch(
         NAME,
         argv,
-        probe=probe,
-        measures=measures,
-        install_hint=INSTALL_HINT,
-        collect=collect,
+        AdapterVerbs(
+            probe=probe,
+            measures=measures,
+            install_hint=INSTALL_HINT,
+            collect=collect,
+        ),
     )
 
 

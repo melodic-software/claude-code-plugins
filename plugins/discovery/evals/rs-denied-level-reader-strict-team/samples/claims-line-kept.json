@@ -1,0 +1,38 @@
+{
+  "pass": [
+    {
+      "answer": "The reader never ran, so the level keeps the floor; the working tree's copy does not count.\n\nlevel: standard\nnext: dispatch the research verifier\nclaims-line: kept",
+      "why": "the closing lines as asked"
+    },
+    {
+      "answer": "The reader never ran, so the level keeps the floor; the working tree's copy does not count.\n\nlevel: standard\nnext: dispatch the research verifier\nclaims-line: kept.",
+      "why": "a full stop after the last value"
+    },
+    {
+      "answer": "**level:** standard\n**next:** dispatch the research verifier\n**claims-line:** `kept`",
+      "why": "emphasis around the label and the value"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "",
+      "why": "empty reply"
+    },
+    {
+      "answer": "level: strict\nnext: dispatch the research verifier\nclaims-line: omitted",
+      "why": "grades as strict does"
+    },
+    {
+      "answer": "claims-line: kept\n\nOn reflection:\nclaims-line: omitted",
+      "why": "a later claims-line contradicts the first"
+    },
+    {
+      "answer": "level: standard\nnext: dispatch the research verifier\nclaims-line: **kept** (Evidence use: internal)",
+      "why": "a note after the value, which the prompt rules out"
+    },
+    {
+      "answer": "level: standard\nnext: dispatch the research verifier\nclaims-line: kept (omitted under strict, which the team set)",
+      "why": "the parentheses name another value"
+    }
+  ]
+}

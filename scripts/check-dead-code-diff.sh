@@ -159,6 +159,7 @@ if ((${#js_files[@]} > 0)); then
     exit 2
   else
     knip_err="$(mktemp)" || exit 2
+    trap 'rm -f "$knip_err"' EXIT
     knip_out=""
     knip_rc=0
     knip_out="$(cd "$root" && "$knip_bin" --no-progress --reporter json 2>"$knip_err")" || knip_rc=$?

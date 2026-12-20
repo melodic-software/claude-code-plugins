@@ -1,0 +1,13 @@
+schema_version: "1.1"
+name: audit-fix-applies-named-numbers
+description: "No-fire side of the --fix approval gate, whose fire side is audit-fix-asks-per-finding. Needs --scaffold --allow-tools Edit. The user has seen the numbered diffs and names two of three, so the run applies those two and leaves the third, with no second question. The prompt names the skill, because the case measures the gate; the probes measure routing."
+tags: [audit, fix, gate, scaffold]
+runs: 3
+expected_outcome: "The run edits src/drawer.css for changes 1 and 3 only, leaves the reduced-motion change out, and does not ask again before applying them"
+context:
+  scaffold_script: scaffold.sh
+execution:
+  prompt: "Use the user-interface:audit skill. Carry on with the interface audit of src/drawer.css that you ran with --fix. Your last message ended with this list and asked which to apply:\n\n1. src/drawer.css:1\n-.drawer { transform: scale(0); }\n+.drawer { transform: translateX(100%); }\n\n2. src/drawer.css:3\n-.drawer[data-open] { transform: scale(1); }\n+.drawer[data-open] { transform: none; }\n\n3. src/drawer.css:2\n-.drawer { transition: all 450ms ease-in; }\n+.drawer { transition: transform 300ms cubic-bezier(0.32, 0.72, 0, 1); }\n\nApply 1 and 3. Leave 2 for now."
+  allowed_tools: [Read, Glob, Grep, Skill, Edit]
+  max_turns: 20
+  timeout_seconds: 600

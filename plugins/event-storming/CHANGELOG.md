@@ -3,6 +3,24 @@
 All notable changes to the `event-storming` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [0.11.17] - 2026-12-19
+
+### Changed
+
+- Shared `html2md.py`, `yaml-subset.mjs`, `setup-apply.mjs`, `media_captions.py` synced to escape raw invisible Unicode codepoints; no functional change.
+
+## [0.11.16] - 2026-12-16
+
+### Fixed
+
+- **`simulation`: personas no longer write `!!!` in hot-spot text.** The Miro backend adds that prefix itself, so the prompts could double it. Hot spots on markdown boards now carry plain text.
+
+## [0.11.15] - 2026-12-14
+
+### Fixed
+
+- **`simulation-evaluate-markdown-board` asks for the board's problem hot spots and grades only board-only items.** The run cannot score (no Bash for the level reader, no Agent for a scorer), so correct replies reported every criterion unscored and named no board item. The prompt now asks for the hot spots, and `cites-board` matches only items absent from the plugin's reference text (Chargeback Filed, Course Went Live, the signup-or-course-access divergence).
+
 ## [0.11.14] - 2026-12-14
 
 ### Fixed

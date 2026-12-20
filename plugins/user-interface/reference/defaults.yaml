@@ -24,6 +24,13 @@ css:
     width: "max(2px, 0.08em)"
   image_outline:
     opacity: 0.1
+  elevation:
+    light:
+      raised: "0 0 0 1px oklch(0 0 none / 0.05), 0 1px 3px oklch(0 0 none / 0.05), 0 4px 10px -4px oklch(0 0 none / 0.05)"
+      raised_hover: "0 0 0 1px oklch(0 0 none / 0.07), 0 1px 3px oklch(0 0 none / 0.07), 0 4px 10px -4px oklch(0 0 none / 0.08)"
+    dark:
+      raised: "0 0 0 1px oklch(1 0 none / 0.09)"
+      raised_hover: "0 0 0 1px oklch(1 0 none / 0.14)"
 animation:
   easing:
     out:
@@ -37,9 +44,9 @@ animation:
       - 1
       - 1
     in_out:
-      - 0.77
+      - 0.4
       - 0
-      - 0.175
+      - 0.2
       - 1
     drawer:
       - 0.32
@@ -120,12 +127,20 @@ animation:
     small: 200
     medium: 250
     large: 300
+    drawer: 300
     page: 400
+    hold: 2000
+    ceiling: 1000
     exit_factor: 0.8
   delay_ms:
     group_warm: 300
-    tooltip: 200
+    tooltip: 500
     indicator: 150
+    hover_intent: 100
+    idle_reset: 1000
+    repeat_start: 400
+    repeat_interval: 60
+    touch_repeat_start: 600
   scale:
     press: 0.97
     press_min: 0.95
@@ -135,7 +150,8 @@ animation:
     swap_start: 0.3
   stagger_ms:
     interval: 40
-    max_total: 400
+    interval_max: 80
+    max_total: 300
     section: 100
     word: 80
   travel_px:
@@ -145,6 +161,17 @@ animation:
   blur_max_px: 20
   blur_px:
     soften: 2
+    swap: 3
+  collapsed_stack:
+    step_px: 14
+    scale_step: 0.05
+  ambient:
+    amplitude_px: 2
+    period_ms: 10000
+  countdown:
+    tick_ms: 1000
+  scroll_reveal: on-request
+  scroll_reveal_min_width_px: null
   spring:
     bounce:
       default: 0
@@ -157,15 +184,19 @@ animation:
       - 0.4
   gesture:
     velocity_threshold: 0.11
+    velocity_threshold_large: 0.5
     distance_threshold: 0.4
     deceleration_rate: 0.998
     rubberband_constant: 0.55
     slop_px: 10
-  inspect_playback_rate: 0.1
+    slop_px_fine: 2
+  inspect_playback_rate: 0.25
   skip_frequency: 100
+  opportunities_max: 7
   cleanup_order:
     - removal
     - review
+    - opportunities
     - performance
 color:
   border:
@@ -175,6 +206,7 @@ color:
     brand_desaturation_percent:
       - 20
       - 30
+  gradient_max_per_screen: 1
   hover_mix_percent: 15
   illustration_max_colors: 3
   overlay_alpha: 0.2
@@ -196,6 +228,13 @@ color:
     near_white_l:
       - 0.85
       - 0.45
+design_system:
+  starting_set:
+    color_roles: 10
+    type_sizes: 5
+    radii: 3
+    shadows: 2
+    durations: 2
 icon:
   filled_below_px: 12
   label_gap_px:
@@ -225,7 +264,16 @@ layout:
 performance:
   image_max_kb: 300
   search_debounce_ms: 300
-  virtualize_min_items: 50
+  virtualize_min_items: 200
+  cold_check:
+    desktop_width_px: 1350
+    network:
+      rtt_ms: 562.5
+      down_kbps: 1474.56
+      up_kbps: 675
+    cpu_slowdown:
+      phone: 4
+      desktop: 1
 radius:
   s: 4px
   l: 1.25rem
@@ -247,9 +295,11 @@ spacing:
     - 6rem
 states:
   copy_confirm_ms: 1500
+  toast_min_ms: 4000
   toast_reading_wpm:
     - 200
     - 250
+  toast_visible_max: 3
   wait_indicator_ms: 400
 typography:
   long_form_body_px: 18
@@ -272,14 +322,21 @@ typography:
     body:
       - 1.5
       - 1.6
+    heading:
+      - 1.2
+      - 1.35
     display: 1.1
   measure_ch: 65
+  measure_ch_range:
+    - 45
+    - 75
   small_text_px:
     caption: 13
     control: 14
     min: 12
 touch:
   both_axes_activation: tap-to-activate
+  check_height_px: 629
   check_width_px: 375
   fixed_width_hunt_px: 340
   target_desktop_px: 40

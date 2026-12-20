@@ -24,11 +24,11 @@ describe("write fences and extra writable directories", () => {
   // https://antigravity.google/docs/cli/modes and https://antigravity.google/docs/sandbox#cli-configuration.
   const HARD_FENCE = { enableTerminalSandbox: true, toolPermission: "proceed-in-sandbox", allowNonWorkspaceAccess: false };
   const AUTO_FALLBACK = "warning: --mode auto is not available for this account; continuing in the default mode.\n";
-  const refusedBeforeStart = (w, got, pattern) => {
+  function refusedBeforeStart(w, got, pattern) {
     assert.equal(got.code, 2, got.stdout);
     assert.match(got.stdout, pattern);
     assert.deepEqual(w.calls(), [], "the CLI is never started");
-  };
+  }
 
   test("codex passes each --add-dir as its own --add-dir argument, records them, and status prints them with the fence", async () => {
     const w = world({ stdout: clean, final: "done" });

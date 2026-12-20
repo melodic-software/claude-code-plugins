@@ -7,7 +7,7 @@ ROOT="$(cd "$SELF_DIR/../../.." && pwd)"
 SCRIPT="$SELF_DIR/install-trace-deps.sh"
 FIXTURE="$SELF_DIR/fixtures/plan-test-lanes.txt"
 
-# shellcheck source=../../../scripts/lib/test-harness.sh
+# shellcheck source=scripts/lib/test-harness.sh
 . "$ROOT/scripts/lib/test-harness.sh"
 
 TMP="$(mktemp -d)"

@@ -48,25 +48,27 @@ async function withBudget(vars, fn) {
 
 const quietLatch = () => createRateLimitLatch({ log: () => {}, fail: () => {}, limits: () => ({}), stopFile: null });
 
-test("countRequests records each request's templated route last on its line", () =>
-  withBudget({ API_BUDGET_TOKEN: "github-token" }, async (lines) => {
+test("countRequests records each request's templated route last on its line", async () => {
+  await withBudget({ API_BUDGET_TOKEN: "github-token" }, async (lines) => {
     const send = countRequests(fake().fetch);
     await send(`${API}/repos/melodic-software/claude-code-plugins/issues/12/comments?per_page=100`);
     await send(new Request(`${API}/graphql`, { method: "POST" }));
     await send(`${API}/repos/o/r/git/ref/heads/ghp_secret`);
     assert.deepEqual(lines.routes("github-token"), ["repos/{repo}/issues/{n}/comments", "graphql", "repos/{repo}/git/ref/{x}/{x}"]);
-  }));
+  });
+});
 
-test("createGitHub counts each request under API_BUDGET_TOKEN", () =>
-  withBudget({ API_BUDGET_TOKEN: "github-token" }, async (lines) => {
+test("createGitHub counts each request under API_BUDGET_TOKEN", async () => {
+  await withBudget({ API_BUDGET_TOKEN: "github-token" }, async (lines) => {
     const github = createGitHub({ token: "t", fetchImpl: fake().fetch, latch: quietLatch(), log: () => {} });
     await github("GET", "/repos/o/r/pulls/1");
     await github("GET", "/repos/o/r/pulls/2");
     assert.equal(lines("github-token"), LINE + LINE);
-  }));
+  });
+});
 
-test("a client on another token than the step's GH_TOKEN counts under API_BUDGET_OVERRIDE_TOKEN", () =>
-  withBudget({ API_BUDGET_TOKEN: "lanes-app", API_BUDGET_OVERRIDE_TOKEN: "github-token", GH_TOKEN: "lane" }, async (lines) => {
+test("a client on another token than the step's GH_TOKEN counts under API_BUDGET_OVERRIDE_TOKEN", async () => {
+  await withBudget({ API_BUDGET_TOKEN: "lanes-app", API_BUDGET_OVERRIDE_TOKEN: "github-token", GH_TOKEN: "lane" }, async (lines) => {
     const latch = quietLatch();
     const own = createGitHub({ token: "lane", fetchImpl: fake().fetch, latch, log: () => {} });
     const job = createGitHub({ token: "job", fetchImpl: fake().fetch, latch, log: () => {} });
@@ -75,7 +77,8 @@ test("a client on another token than the step's GH_TOKEN counts under API_BUDGET
     await job("GET", "/repos/o/r/actions/runs");
     assert.equal(lines("lanes-app"), LINE);
     assert.equal(lines("github-token"), LINE + LINE);
-  }));
+  });
+});
 
 test("without API_BUDGET_OVERRIDE_TOKEN, or with no GH_TOKEN or GITHUB_TOKEN to compare, every client counts under API_BUDGET_TOKEN", async () => {
   for (const vars of [{ GH_TOKEN: "lane" }, { API_BUDGET_OVERRIDE_TOKEN: "github-token" }]) {
@@ -87,31 +90,34 @@ test("without API_BUDGET_OVERRIDE_TOKEN, or with no GH_TOKEN or GITHUB_TOKEN to 
   }
 });
 
-test("GITHUB_TOKEN is the step's own token when GH_TOKEN is unset", () =>
-  withBudget({ API_BUDGET_TOKEN: "github-token", API_BUDGET_OVERRIDE_TOKEN: "lanes-app", GITHUB_TOKEN: "job" }, async (lines) => {
+test("GITHUB_TOKEN is the step's own token when GH_TOKEN is unset", async () => {
+  await withBudget({ API_BUDGET_TOKEN: "github-token", API_BUDGET_OVERRIDE_TOKEN: "lanes-app", GITHUB_TOKEN: "job" }, async (lines) => {
     const latch = quietLatch();
     await createGitHub({ token: "job", fetchImpl: fake().fetch, latch, log: () => {} })("GET", "/repos/o/r/pulls/1");
     await createGitHub({ token: "app", fetchImpl: fake().fetch, latch, log: () => {} })("GET", "/repos/o/r/pulls/1");
     assert.equal(lines("github-token"), LINE);
     assert.equal(lines("lanes-app"), LINE);
-  }));
+  });
+});
 
-test("a fetch that already counts is counted once, however often it is wrapped", () =>
-  withBudget({ API_BUDGET_TOKEN: "github-token" }, async (lines) => {
+test("a fetch that already counts is counted once, however often it is wrapped", async () => {
+  await withBudget({ API_BUDGET_TOKEN: "github-token" }, async (lines) => {
     const latch = quietLatch();
     const twice = countRequests(latch.guard(countRequests(fake().fetch)));
     await twice(`${API}/repos/o/r/pulls/1`);
     assert.equal(lines("github-token"), LINE);
-  }));
+  });
+});
 
-test("github-git-api counts each attempt, a resent read included, through the rate guard", () =>
-  withBudget({ API_BUDGET_TOKEN: "github-token" }, async (lines) => {
+test("github-git-api counts each attempt, a resent read included, through the rate guard", async () => {
+  await withBudget({ API_BUDGET_TOKEN: "github-token" }, async (lines) => {
     const answers = [500, 200];
     const fetch = async () => new Response(JSON.stringify({ number: 1 }), { status: answers.shift(), headers: READING });
     const api = createGitHubApi({ token: "t", repository: "o/r", apiUrl: API, fetch: quietLatch().guard(fetch), sleep: async () => {} });
     assert.deepEqual(await api.getPull(1), { number: 1 });
     assert.equal(lines("github-token"), `500 5000 4990 10 1792751600 core\n${LINE}`);
-  }));
+  });
+});
 
 const NOW_MS = 1_800_000_000_000;
 const stopLatch = (dir, stopped) => {
@@ -178,8 +184,8 @@ test("without API_BUDGET_SCRIPT, or with one that is not lower-case kebab case, 
   }
 });
 
-test("a 4xx or 5xx answer is a lane run report row, by path with no query; a 2xx or 304 is not", () =>
-  withBudget({ API_BUDGET_TOKEN: "github-token" }, async () => {
+test("a 4xx or 5xx answer is a lane run report row, by path with no query; a 2xx or 304 is not", async () => {
+  await withBudget({ API_BUDGET_TOKEN: "github-token" }, async () => {
     const answers = [404, 200, 304, 503];
     const send = countRequests(async () => new Response(null, { status: answers.shift(), headers: READING }));
     await send(`${API}/repos/o/r/pulls/1?per_page=100&token=x`);
@@ -194,10 +200,11 @@ test("a 4xx or 5xx answer is a lane run report row, by path with no query; a 2xx
         { method: "POST", path: "/graphql", status: 503 },
       ],
     );
-  }));
+  });
+});
 
-test("a GET 404 on a tag ref is no lane run report row, twice over; a 404 on another ref still is", () =>
-  withBudget({ API_BUDGET_TOKEN: "github-token" }, async () => {
+test("a GET 404 on a tag ref is no lane run report row, twice over; a 404 on another ref still is", async () => {
+  await withBudget({ API_BUDGET_TOKEN: "github-token" }, async () => {
     const answers = [404, 404, 404];
     const send = countRequests(async () => new Response(null, { status: answers.shift(), headers: READING }));
     await send(`${API}/repos/o/r/git/ref/tags/main`);
@@ -208,11 +215,13 @@ test("a GET 404 on a tag ref is no lane run report row, twice over; a 404 on ano
       readFileSync(file, "utf8").trim().split("\n").map((line) => JSON.parse(line)),
       [{ method: "GET", path: "/repos/o/r/git/ref/heads/main", status: 404 }],
     );
-  }));
+  });
+});
 
-test("without RUNNER_TEMP a failed answer is returned and nothing is written", () =>
-  withBudget({}, async () => {
+test("without RUNNER_TEMP a failed answer is returned and nothing is written", async () => {
+  await withBudget({}, async () => {
     delete process.env.RUNNER_TEMP;
     const send = countRequests(async () => new Response("{}", { status: 500 }));
     assert.equal((await send(`${API}/x`)).status, 500);
-  }));
+  });
+});

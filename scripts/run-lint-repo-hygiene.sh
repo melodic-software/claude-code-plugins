@@ -9,8 +9,6 @@ UNCONDITIONAL_GATES=(
   selector-live
   lint-ratchets
   vocabulary
-  biome-lint
-  ruff-check
   contract-clause-coverage
   convention-yaml-schema
   no-magic-ids
@@ -43,18 +41,19 @@ UNCONDITIONAL_GATES=(
   next-graph
   skill-prose-rules
   eval-raw-transcripts
+  eval-upload-scan
   lifecycle-map
   bidi-unicode
   context-budget
 )
 
 WORKFLOW_GATES=(
-  inline-run-budget
   runner-policy
   concurrency-policy
   app-key-references
   artifact-retention
   workflow-template-size
+  pr-require-checks-diff-base
 )
 
 mode="unconditional"
@@ -96,6 +95,10 @@ gate_stale_base_overlap() {
     echo "::notice::Declined on a ${GITHUB_EVENT_NAME:-unknown} event; there is no branch tip to compare with the base."
     return 0
   fi
+  if [[ -z "${DIFF_BASE:-}" ]]; then
+    echo "::notice::Declined on a ${GITHUB_EVENT_NAME:-unknown} event; there is no base ref to compare with the branch tip."
+    return 0
+  fi
   local ws="${GITHUB_WORKSPACE:-$REPO_ROOT}"
   local head_tree="${RUNNER_TEMP:-/tmp}/stale-base-head"
   git worktree remove --force "$head_tree" 2>/dev/null || rm -rf "$head_tree"
@@ -111,21 +114,16 @@ gate_stale_base_overlap() {
     }
     trap cleanup EXIT
     cd "$head_tree" || exit 1
-    "$ws/scripts/check-stale-base-overlap.sh" --warn "origin/${BASE_REF:?BASE_REF is required}"
+    "$ws/scripts/check-stale-base-overlap.sh" --warn "$DIFF_BASE"
   )
 }
 
 gate_size_check() {
-  local base=""
-  case "${GITHUB_EVENT_NAME:-}" in
-    pull_request) base="origin/${BASE_REF:?BASE_REF is required}" ;;
-    merge_group) base="${GROUP_BASE_SHA:?GROUP_BASE_SHA is required}" ;;
-    *)
-      echo "::notice::Declined on a ${GITHUB_EVENT_NAME:-unknown} event; there is no change to compare with a base."
-      return 0
-      ;;
-  esac
-  bash plugins/code-metrics/skills/audit/scripts/audit-size.sh --check --base "$base"
+  if [[ -z "${DIFF_BASE:-}" ]]; then
+    echo "::notice::Declined on a ${GITHUB_EVENT_NAME:-unknown} event; there is no change to compare with a base."
+    return 0
+  fi
+  bash plugins/code-metrics/skills/audit/scripts/audit-size.sh --check --base "$DIFF_BASE"
 }
 
 gate_lychee_online_changed() {
@@ -133,7 +131,11 @@ gate_lychee_online_changed() {
     echo "::notice::Declined on a ${GITHUB_EVENT_NAME:-unknown} event; the pull request run checked its links."
     return 0
   fi
-  scripts/check-changed-links-online.sh "origin/${BASE_REF:?BASE_REF is required}"
+  if [[ -z "${DIFF_BASE:-}" ]]; then
+    echo "::notice::Declined on a ${GITHUB_EVENT_NAME:-unknown} event; there is no base ref to diff against."
+    return 0
+  fi
+  scripts/check-changed-links-online.sh "$DIFF_BASE"
 }
 
 gate_skill_count_claims() {
@@ -237,10 +239,9 @@ run_one_gate() {
     next-graph) python3 scripts/check-next-graph.py ;;
     skill-prose-rules) scripts/check-skill-prose-rules.sh --check ;;
     eval-raw-transcripts) scripts/check-eval-raw-transcripts.sh --check ;;
+    eval-upload-scan) scripts/check-eval-upload-scan.sh --check ;;
     skill-count-claims) gate_skill_count_claims ;;
     lifecycle-map) gate_lifecycle_map ;;
-    biome-lint) ./node_modules/.bin/biome lint --error-on-warnings --reporter=github ;;
-    ruff-check) bash scripts/run-ruff.sh check --no-cache --output-format=github . ;;
     lint-ratchets) python3 lib/ratchet.py check --file .github/lint-ratchets.json ;;
     bidi-unicode) gate_bidi_unicode ;;
     context-budget) node "${STANDARDS_DIR:-}/components/context-budget/check-context-budget.mjs" --root . ;;
@@ -252,12 +253,12 @@ run_one_gate() {
     selector-live) bash scripts/affected-tests-live.sh ;;
     purged-em-dashes) scripts/check-purged-em-dashes.sh ;;
     vocabulary) python3 -I scripts/check-vocabulary.py ;;
-    inline-run-budget) node "${STANDARDS_DIR:-}/components/inline-run-budget/check-inline-run-budget.mjs" --root . ;;
     runner-policy) node "${STANDARDS_DIR:-}/components/runner-policy/runner-policy.mjs" --root . ;;
     concurrency-policy) node "${STANDARDS_DIR:-}/components/concurrency-policy/concurrency-policy.mjs" --root . ;;
     app-key-references) scripts/check-app-key-references.sh --check ;;
     artifact-retention) scripts/check-artifact-retention.sh --check ;;
     workflow-template-size) scripts/check-workflow-template-size.sh --check ;;
+    pr-require-checks-diff-base) scripts/check-pr-require-checks-diff-base.sh --check ;;
     *)
       echo "error: unknown gate: $gate" >&2
       return 2

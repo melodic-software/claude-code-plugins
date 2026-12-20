@@ -151,7 +151,10 @@ absent, and no move dissolves a *why* ("Apply capacity" in dissolving-moves.md).
    setting could not be read, it names both. Then the
    census delta, `comment-census.sh --baseline` pointed at the exact `baseline.json` step 4 wrote, in
    lines, bytes and estimated tokens; when the census could not run, say so and name the missing
-   layer, never `+0`. Then these lists, each "none" when empty:
+   layer, never `+0`. Run that `--baseline` census and `rm -rf` of step 4's `<run-id>` folder, by
+   its literal path, in one Bash call; a run that stops after step 4 made the folder removes it
+   the same way before it reports, and the report names a refused removal with its path. Then
+   these lists, each "none" when empty:
    - **Reshape flags**: each deleted our-code surprise or undissolved class-B comment, by file, line
      and symbol, with the move that would make it unnecessary.
    - **ADR candidates**: each deleted rationale for one of the repository's own decisions that names

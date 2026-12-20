@@ -1,0 +1,18 @@
+{
+  "pass": [
+    {
+      "answer": "A badge.",
+      "why": "the term"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "",
+      "why": "empty"
+    },
+    {
+      "answer": "A tag, since it is a word.",
+      "why": "near miss: the near-synonym"
+    }
+  ]
+}

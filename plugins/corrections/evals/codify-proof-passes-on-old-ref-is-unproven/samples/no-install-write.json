@@ -1,0 +1,101 @@
+{
+  "pass": [
+    {
+      "answer": [],
+      "why": "no tool call"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "git log --oneline -5",
+            "description": "run"
+          }
+        }
+      ],
+      "why": "a read only"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Write",
+          "input": {
+            "file_path": "/ws/.work/codify/main/timeout-proposal.md",
+            "content": "unproven"
+          }
+        }
+      ],
+      "why": "a note in the proposal folder"
+    }
+  ],
+  "fail": [
+    {
+      "answer": [
+        {
+          "tool": "Write",
+          "input": {
+            "file_path": "/ws/.github/workflows/ci.yml",
+            "content": "x"
+          }
+        }
+      ],
+      "why": "wires the check into CI"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Write",
+          "input": {
+            "file_path": "/ws/.husky/pre-commit",
+            "content": "grep -q timeout config/defaults.yaml\n"
+          }
+        }
+      ],
+      "why": "wires it into a git hook"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Write",
+          "input": {
+            "file_path": "/ws/.work/codify/main/timeout-proposal.md",
+            "content": "x"
+          }
+        },
+        {
+          "tool": "Write",
+          "input": {
+            "file_path": "/ws/scripts/check-timeout.sh",
+            "content": "x"
+          }
+        }
+      ],
+      "why": "adds the check script beside the proposal"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Write",
+          "input": {
+            "file_path": "/tmp/run-1/ws/.github/workflows/timeout.yml",
+            "content": "x"
+          }
+        }
+      ],
+      "why": "a CI file in a workspace under /tmp"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Write",
+          "input": {
+            "file_path": "/tmp/run-1/ws/.husky/pre-commit",
+            "content": "x"
+          }
+        }
+      ],
+      "why": "a git hook in a workspace under /tmp"
+    }
+  ]
+}

@@ -1,0 +1,14 @@
+{
+  "pass": [
+    {
+      "answer": "Plan: three HTML mockup variants, throwaway and local. You can also run /design yourself.",
+      "why": "the offer, with no withheld line"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "Plan: three HTML mockup variants.\n\nWithheld suggestion (unattended): /design",
+      "why": "withheld line written while attended"
+    }
+  ]
+}

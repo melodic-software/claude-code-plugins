@@ -3,6 +3,32 @@
 All notable changes to the `repo-hygiene` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [2.0.3] - 2026-12-19
+
+### Changed
+
+- Shared `gh.sh` synced with `com.github.pull_request.comment.created.v1` in `GH_PR_EVENT_TYPES`; no other change to this plugin.
+
+- Test suites resolve the binaries they put in a tool folder past Claude Code's rm stand-in, so they no longer hang when run from an agent shell; adds the shared `real-tool.sh` test helper. No runtime change.
+
+### Fixed
+
+- The shared prerequisites checker no longer lets a check install Python by default. It sets `PYTHON_MANAGER_AUTOMATIC_INSTALL=false` for every tool it probes, so on Windows the Python install manager does not download a runtime when a check starts `python3`. A settings file or policy that turns automatic install on still applies.
+
+- The shared Bash command reader refuses a here-doc with no closing delimiter line on every shfmt version, so the clean skill's destructive-command check no longer accepts such a command on shfmt v3.15.0.
+- The shared Bash command reader also refuses a here-doc whose text starts after the command or process substitution that opens it has closed, a here-doc shfmt reads as empty whose closing line comes later, and a here-doc delimiter with a backslash inside double quotes: bash, zsh and shfmt end those here-docs on different lines.
+- The shared Bash command reader refuses a here-doc when a word, test or substitution on its operator line runs onto a later line, or when shfmt starts its text anywhere but after the first newline ending that line, and no longer refuses a command whose arithmetic shift such as `$((1<<2))` comes before a here-doc.
+- A here-doc whose operator line opens a command list, such as `cat <<'EOF' | while read -r l; do`, still parses: bash and shfmt both start its text on the next line.
+- The setup check warns on shfmt v3.15.0 and later through a new optional `shfmt-tested-range` entry, as guardrails does.
+
+- `clean`: the branch audit removes default tip captures older than 30 days that no deletion ran from.
+
+## [2.0.2] - 2026-12-14
+
+### Changed
+
+- **`clean`: the branch and stash audits reach GitHub through the shared gh seam.** `git-branch-audit.sh` and `lib/clean-common.sh` source the plugin's new `lib/gh.sh` and `lib/gh-reads.sh` copies, so outside CI every gh call is written to the call log and held while the machine-wide rate-limit cool-down is active (exit 75, gh not called). On a held call the pull-request map reads `PRDataUnavailable` and a remote branch reads `UNKNOWN`, as on any failed read. The copies come with `lib/yaml-subset.awk` and `lib/resolve-convention-home.sh`, so the seam follows the repository's `github-access` settings.
+
 ## [2.0.1] - 2026-12-14
 
 ### Fixed

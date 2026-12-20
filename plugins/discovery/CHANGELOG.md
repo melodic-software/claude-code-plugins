@@ -1,5 +1,99 @@
 # Changelog: discovery plugin
 
+## [4.3.9] - 2026-12-19
+
+### Changed
+
+- Shared `html2md.py`, `yaml-subset.mjs`, `setup-apply.mjs`, `media_captions.py` synced to escape raw invisible Unicode codepoints; no functional change.
+
+### Fixed
+
+- The standards reader now keeps at most two commit checkouts of each subscribed standards repository in its cache: the one in use and the most recently used other. Older checkouts are pruned after each read, so the cache no longer grows with every new commit. When a pinned ref moves and its earlier checkout was pruned, the reader says so instead of reporting the whole index as drift.
+
+## [4.3.8] - 2026-12-19
+
+### Fixed
+
+- The shared prerequisites checker no longer lets a check install Python by default. It sets `PYTHON_MANAGER_AUTOMATIC_INSTALL=false` for every tool it probes, so on Windows the Python install manager does not download a runtime when a check starts `python3`. A settings file or policy that turns automatic install on still applies.
+
+- `docs-lookup-procedure`: the fetch step removes its output directory in the same call unless a read page was not cached, so fetch directories no longer pile up in temp.
+
+## [4.3.7] - 2026-12-16
+
+### Fixed
+
+- `discovery:explorer` and `discovery:intent-tracer` say their first index write carries `verification: pending`, which only the parent replaces.
+- Eval cases: `rs-denied-level-reader-strict-team` and `ti-denied-level-reader-runs-verifier` cover a denied `read-verification.sh` call in research and trace-intent; the research case shows a team that set `strict` gets `standard`. The denied-reader prompts ask for the bare value on each closing line, and their graders accept only that.
+- The Windows install hint for Python names `Python.Python.3.14` in place of the outdated `Python.Python.3.12`.
+
+- `research` settles the bundled `deep-research` route for a one-topic deep ask before any envelope, baseline or gate probe, and, when it does not launch that workflow, names `/deep-research` before it dispatches and in any question it asks first.
+
+## [4.3.6] - 2026-12-16
+
+### Changed
+
+- The `Bash` docs-fetcher gate row now runs a bash front check and starts `node` only for a payload that names a fetcher agent, so other `Bash` calls start no `node`.
+
+## [4.3.5] - 2026-12-16
+
+### Changed
+
+- Setup skill wording: bare "never" and "do not" lines now state the positive rule they meant (for example "run it without asking when the action is given", "report it resolved only after the rerun probe passes", "propose and write only keys the schema lists"), without loosening any rule.
+
+## [4.3.4] - 2026-12-16
+
+### Changed
+
+- The `report` skill line "Never restate this schema in your report." now reads "Fill the schema's fields; leave the schema text itself out of the report." The three `report` copies stay byte-identical.
+
+## [4.3.3] - 2026-12-16
+
+### Changed
+
+- Skill wording: bare "never" and "do not" lines now state the positive rule with its scope (boundary rules, nested repositories, competing hypotheses, scan exit 2, OTEL divergence, design-smell candidates), without loosening any rule.
+
+## [4.3.2] - 2026-12-16
+
+### Changed
+
+- Shared `hook-enabled.mjs` synced where this plugin carries it ([#22319](https://github.com/melodic-software/claude-code-plugins/pull/22319)); no other change to this plugin.
+
+## [4.3.1] - 2026-12-15
+
+### Changed
+
+- `/discovery:research` sidecars and `/discovery:trace-intent` sections tell Opus 5 to match their length to what each section needs, with no filler, redundant summaries or boilerplate, per the Opus 5 prompting guide's written-deliverable-length advice (#22128).
+
+## [4.3.0] - 2026-12-14
+
+### Added
+
+- **`research`: a source with a material connection is labeled `incentive`.** A source employed by, paid by, sponsored by, or selling what it recommends corroborates, and is cited as the authority only when independent outcome evidence backs the claim. Official docs, source code and changelogs keep Tier 1 for how their own product behaves and take no such label. The evidence table gains the label beside `historical`.
+- **Evals:** `rs-material-connection-labeled-incentive`, `rs-vendor-docs-take-no-incentive-label` and `rs-shipped-work-outranks-hard-employer`.
+
+### Changed
+
+- **`research`: the practitioner test ranks shipped work.** Shipped work that strangers pay for or depend on is the best signal, it has to be in the claim's domain, and it outranks a hard-to-join employer when the two disagree. Its reason also names filtering out noise.
+
+## [4.2.9] - 2026-12-14
+
+### Changed
+
+- The shared docs lookup (`fetch-docs.sh`, `docs-cache.sh` and its procedure, where this plugin carries them) honors `Retry-After`. A page answered with HTTP 429, or 503 with `Retry-After`, is asked again at most 3 times: after the time the header gives, in seconds or as an HTTP date, or after a short jittered backoff when the header is missing or unreadable. A page whose `Retry-After` is over 60 seconds is not asked again in that run. `--max-retry-wait <seconds>` bounds the waits of a whole run. The manifest record of each page adds `retry_after`, the raw header, and `retry_wait_seconds`, the total seconds waited.
+- `docs-raw.sh` waits at most 60 seconds in all for a rate limit, inside the default two-minute limit of a Bash call.
+
+## [4.2.8] - 2026-12-14
+
+### Fixed
+
+- **`research`: the halt rule after the dispatch gates is back to its earlier sentence.** The narrower one, added in 4.2.6, named gate and pre-dispatch baseline invocations and had no eval showing that it helped `research`. The step that reads the verification level now says what the narrower sentence was for: a reader call that is denied or declined at a prompt is not a gate and resolves `standard`.
+
+## [4.2.7] - 2026-12-14
+
+### Changed
+
+- **Standards contract 2.0.4 (clarification):** the bundled `reference/standards-contract.md` drops emphasis capitals (NOT, STOP, NEVER, DIRECTIONAL) for plain words. The layers, schema, index shape and rungs are unchanged.
+
 ## [4.2.6] - 2026-12-14
 
 ### Fixed

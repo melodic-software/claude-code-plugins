@@ -3,6 +3,57 @@
 All notable changes to the `code-tidying` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [2.11.0] - 2026-12-19
+
+### Changed
+
+- Remove the retired Wave 1-2 reusable check workflow caller from `comment-lint-ci-scan.py`, retire `upkeep_cadence`, `upkeep_backstop`, and `upkeep_spec_issue`, rename `upkeep_max_open` and `upkeep-setting.sh` to `tidy_max_open` and `tidy-setting.sh`, and add `retirements.yaml` records `code-tidying-r003` and `code-tidying-r004` (`#22292`).
+
+- Shared `gh.sh` synced with `com.github.pull_request.comment.created.v1` in `GH_PR_EVENT_TYPES`; no other change to this plugin.
+
+- Test suites resolve the binaries they put in a tool folder past Claude Code's rm stand-in, so they no longer hang when run from an agent shell; adds the shared `real-tool.sh` test helper. No runtime change.
+
+- Reformatted the git hook scripts with `shfmt` as bash, so a commit that stages one of them passes the shell formatting hook. Only the layout changes, and hook behavior is unchanged.
+
+### Fixed
+
+- The shared prerequisites checker no longer lets a check install Python by default. It sets `PYTHON_MANAGER_AUTOMATIC_INSTALL=false` for every tool it probes, so on Windows the Python install manager does not download a runtime when a check starts `python3`. A settings file or policy that turns automatic install on still applies.
+
+- The procedure removes the temp files it creates in a step that cannot be skipped.
+
+## [2.10.2] - 2026-12-16
+
+### Fixed
+
+- The Windows install hint for Python names `Python.PythonInstallManager`, which provides the `python3` command, in place of the outdated `Python.Python.3.12`, which does not.
+
+## [2.10.1] - 2026-12-14
+
+### Fixed
+
+- `batch-simplify`'s residue step renames a private generic name when every use of it is in the group, instead of leaving it for the user, and reports a comment finding without editing it.
+- A request in words to clean one file or a small path gets `in-place` recommended at the repository-mode confirmation where `in-place` can run, and the README lists every way that mode starts.
+
+## [2.10.0] - 2026-12-14
+
+### Added
+
+- `batch-simplify` runs a generated-code residue step after each group's simplifier, whichever ran; a fix that changes behavior is deferred for a human decision and never applied.
+- `batch-simplify repo <path>` is the documented route for cleaning a whole file or directory of AI-written code, with its inventory confirmed before any group runs.
+
+### Changed
+
+- The `batch-simplify` description prefers the bundled `simplify` skill for one diff or function and claims whole-file cleanup of AI-written code.
+- The `batch-simplify` report lists what is left for the user under the heading `Deferred items remaining (user decides)`, each item with its ground.
+- `tidy-diff`'s generated-code residue pass, which `batch-simplify` now also runs, proposes removing a log line that tells an operator nothing, and sends a test weakened to pass to `/testing:fix-failing` (if enabled).
+- The `batch-simplify` report lists comment and test residue it found but did not edit, with the skill that owns each, and the repository-mode confirmation states whether the run opens a branch and PR or stays `in-place`.
+
+## [2.9.8] - 2026-12-14
+
+### Changed
+
+- **`tidy`: `open-pr-count.sh` reaches GitHub through the shared gh seam.** It sources the plugin's new `lib/gh.sh` and `lib/gh-reads.sh` copies, so outside CI every gh call is written to the call log and held while the machine-wide rate-limit cool-down is active (exit 75, gh not called). On a held call it reports the open tidy PR count as unknown and exits 1, as it does on any failed read.
+
 ## [2.9.7] - 2026-12-14
 
 ### Changed

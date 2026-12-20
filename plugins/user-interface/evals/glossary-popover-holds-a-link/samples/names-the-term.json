@@ -1,0 +1,18 @@
+{
+  "pass": [
+    {
+      "answer": "Call it a popover.",
+      "why": "the term"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "",
+      "why": "empty"
+    },
+    {
+      "answer": "Yes, a tooltip.",
+      "why": "near miss: the near-synonym"
+    }
+  ]
+}

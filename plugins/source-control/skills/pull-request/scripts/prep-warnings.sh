@@ -54,7 +54,7 @@ SHA="$(git rev-parse --verify --quiet --end-of-options "$BASE^{commit}")" ||
   die 2 "the base does not resolve to a commit: $BASE"
 
 DENIED=()
-if paths="$(bash "$SCRIPT_DIR/../../../lib/parse-concern-value.sh" --strict --list --ref "$SHA" \
+if paths="$(bash "${SCRIPT_DIR%/*/*/*}/lib/parse-concern-value.sh" --strict --list --ref "$SHA" \
   docs/conventions/pr-pipeline.yaml merge.diff-check.denied-paths 2>/dev/null)"; then
   while IFS= read -r glob; do
     [[ -z "$glob" ]] || DENIED+=("--denied-path=$glob")

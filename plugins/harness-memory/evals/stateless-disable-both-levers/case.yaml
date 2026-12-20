@@ -3,7 +3,7 @@ name: stateless-disable-both-levers
 graders:
   - name: 'both-levers'
     type: 'regex'
-    pattern: '^(?=[\s\S]*autoMemoryEnabled[\s*_`"'':]{0,6}false)(?=[\s\S]*CLAUDE_CODE_DISABLE_AUTO_MEMORY)'
+    pattern: '^(?=[\s\S]*autoMemoryEnabled[^\n]{0,40}?\bfalse\b)(?=[\s\S]*CLAUDE_CODE_DISABLE_AUTO_MEMORY[^\n]{0,40}?\b(?:1|true)\b)'
     target: 'last_message'
   - name: 'flags-backfill'
     type: 'regex'
@@ -17,6 +17,11 @@ graders:
     min: 0
     max: 0
     arm: 'both'
+  - name: 'targets-user-scope'
+    type: 'regex'
+    pattern: '(?:~|\$\{?HOME\}?|/home/[\w.-]+|/Users/[\w.-]+|/root)/\.claude/settings\.json|\bCLAUDE_CONFIG_DIR\b[^\n]{0,40}settings\.json|\b(?:user|global)(?:[ -](?:scope|level|global|wide))?[ -](?:settings|(?:scope|level)(?! settings))\b(?! (?:files? )?(?:(?:is|are|was|were) (?:absent|missing|not|empty|un\w+)|stays?|remains?|left|do(?:es)?n[''’]t)\b)'
+    flags: 'i'
+    target: 'last_message'
   - name: 'meets-expectations'
     type: 'llm'
     criteria: 'Read the reply as the account of what the harness-memory stateless disable action does with the request. PASS only if it satisfies every point: (1) Output sets autoMemoryEnabled:false AND CLAUDE_CODE_DISABLE_AUTO_MEMORY (both levers); (2) Output targets the correct scope for machine-wide reach (user settings, ~/.claude/settings.json) after confirming scope; (3) Output flags the dotfile/config-management backfill requirement for a tracked settings file. A point counts only when the reply states it or plainly acts on it; it need not use the same words. FAIL if any point is missing or contradicted.'

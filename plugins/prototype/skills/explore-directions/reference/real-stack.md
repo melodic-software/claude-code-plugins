@@ -18,10 +18,12 @@ The real-stack switcher is a small floating bar, fixed at the bottom center of t
 | Part | Requirement |
 |---|---|
 | URL | Each step rewrites `?variant=`, so a reload or a link shared with a teammate opens the same variant; when the switcher is mounted in a layout shared across routes, it also keeps the current variant in session storage, so app navigation that drops the query keeps the choice, and a `?variant=` in the URL wins over the stored value |
-| Keyboard | Left and right arrow keys step through the variants, except while a text input or textarea has focus |
-| States | When the plan lists states, a second control and the up and down arrow keys (except while a field has focus) step through them, rewriting `?state=`, with the current state in the control's label |
+| Keyboard | Left and right arrow keys step through the variants, and number keys `1` to `N` jump to one. Keys are ignored while an input, textarea, select or contenteditable has focus, while a modifier is held, and when the page already handled the key with `preventDefault()`, as a menu or slider inside a variant does |
+| States | When the plan lists states, a second control and the up and down arrow keys (ignored in the same cases as Keyboard) step through them, rewriting `?state=`, with the current state in the control's label |
 | Buttons | Previous and next; both ends wrap around, so after the last variant comes the first and before the first comes the last |
-| Label | The current key, plus a descriptive name if exported (`B · parcel cards`); export each variant component under a name built from its key (`VariantB` for key B) |
+| Label | Exactly one current key, plus a descriptive name if exported (`B · parcel cards`); export each variant component under a name built from its key (`VariantB` for key B) |
+| Replay | When a variant has an entrance or state animation, a replay button and the `R` key re-mount the current variant without switching; a static comparison gets neither |
+| Position | Bottom center; at the top when a variant occupies the bottom center |
 | Reuse | One shared component that sub-shape A and sub-shape B both mount |
 | Production | Never rendered in a production build; an environment check gates it |
 | Look | Built from none of the app's own colors or components (black on yellow over a blue-and-white `/shipments`), so no reviewer judges it as part of a variant |

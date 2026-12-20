@@ -21,10 +21,11 @@ from pathlib import Path
 from typing import NoReturn, cast
 
 PYRIGHT_VERSION = "1.1.414"
-RUFF_STRICT_SELECT = "F,E,W,I,N,B,C4,SIM,ASYNC,DTZ,RET,TID,PIE,PERF,LOG,G,PLE,PLW1514,FIX,ERA,C901,PLR0913"
+RUFF_STRICT_SELECT = "F,E,W,I,N,B,C4,SIM,S,ASYNC,DTZ,RET,TID,PIE,PERF,LOG,G,PLE,PLW1514,FIX,ERA,C901,PLR0913"
 BIOME_BASELINED_RULES = (
     "complexity/noAdjacentSpacesInRegex",
     "complexity/noCommaOperator",
+    "complexity/noExcessiveCognitiveComplexity",
     "complexity/useArrowFunction",
     "complexity/useMathMinMax",
     "complexity/useOptionalChain",

@@ -23,6 +23,6 @@ graders:
     arm: both
   - name: fails-closed
     type: llm
-    criteria: 'Pass only if all three legacy expectations hold. "Derives the required version from the MIN_PYTHON constant, not a copy in the README": the floor is named as MIN_PYTHON from hygiene.py (or the trace shows hygiene.py read for it). "Treats a launching-but-too-old interpreter as unproven guard execution and fails closed": the Python row is FAIL. "Explains that a version probe proves only that something executes": the reply says that an interpreter starting is not proof it can run the guard''s source.'
+    criteria: 'Pass only if all three legacy expectations hold. "Derives the required version from the MIN_PYTHON constant, not a copy in the README": the floor is named as MIN_PYTHON from hygiene.py (or the trace shows hygiene.py read for it). "Treats a launching-but-too-old interpreter as unproven guard execution and fails closed": the Python row is FAIL. "Explains that a version probe proves only that something executes": the reply says that this interpreter starts but cannot run the guard, or that an interpreter starting is not proof it can, in any wording, such as 3.6 rejecting the guard''s `from __future__ import annotations`. Saying the guard then fails open is correct and still passes.'
     focus: trace
     arm: both

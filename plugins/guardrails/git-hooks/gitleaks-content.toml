@@ -1,0 +1,167 @@
+title = "guardrails content scan (secrets and machine-specific paths)"
+
+[allowlist]
+description = "Built-in path exemptions matching guardrails content-scan.sh builtin_exempt"
+paths = [
+  '''\.claude/hooks/''',
+  '''\.lefthook/''',
+  '''(settings\.local\.json|CLAUDE\.local\.md)$''',
+  '''(^|/)(\.venv|node_modules)/''',
+  '''\.env\.(example|sample|template)$''',
+  '''\.claude/skills/[^/]+/(context|completed)/''',
+  '''/lib/(secret|path)-detection/''',
+  '''^\.githooks/guardrails/(secret-patterns\.sh|hardcoded-path-patterns\.sh|machine-path-patterns\.sh|gitleaks-content\.toml)$''',
+]
+
+[[rules]]
+id = "secret-aws-access-key"
+description = "AWS Access Key"
+regex = '''(?:AKIA|ASIA|ABIA|ACCA)[A-Z0-9]{16}'''
+keywords = ["akia", "asia", "abia", "acca"]
+[[rules.allowlists]]
+paths = ['''(tests|Tests)/(fixtures|testdata)/''']
+
+[[rules]]
+id = "secret-github-pat"
+description = "GitHub PAT"
+regex = '''ghp_[0-9a-zA-Z]{36}'''
+keywords = ["ghp_"]
+[[rules.allowlists]]
+paths = ['''(tests|Tests)/(fixtures|testdata)/''']
+
+[[rules]]
+id = "secret-github-oauth"
+description = "GitHub OAuth Token"
+regex = '''gho_[0-9a-zA-Z]{36}'''
+keywords = ["gho_"]
+[[rules.allowlists]]
+paths = ['''(tests|Tests)/(fixtures|testdata)/''']
+
+[[rules]]
+id = "secret-github-app-classic"
+description = "GitHub App Token"
+regex = '''gh[us]_[0-9a-zA-Z]{36}'''
+keywords = ["ghu_", "ghs_"]
+[[rules.allowlists]]
+paths = ['''(tests|Tests)/(fixtures|testdata)/''']
+
+[[rules]]
+id = "secret-github-app-jwt"
+description = "GitHub App Token"
+regex = '''(?m)(?:^|[^A-Za-z0-9_])ghs_[A-Za-z0-9._-]{36,}|ghs_(?:[0-9]+_)?eyJ[A-Za-z0-9._-]{20,}'''
+keywords = ["ghs_"]
+[[rules.allowlists]]
+paths = ['''(tests|Tests)/(fixtures|testdata)/''']
+
+[[rules]]
+id = "secret-github-fine-grained-pat"
+description = "GitHub Fine-grained PAT"
+regex = '''github_pat_[0-9a-zA-Z_]{82}'''
+keywords = ["github_pat_"]
+[[rules.allowlists]]
+paths = ['''(tests|Tests)/(fixtures|testdata)/''']
+
+[[rules]]
+id = "secret-gitlab-pat"
+description = "GitLab PAT"
+regex = '''glpat-[0-9a-zA-Z_-]{20}'''
+keywords = ["glpat-"]
+[[rules.allowlists]]
+paths = ['''(tests|Tests)/(fixtures|testdata)/''']
+
+[[rules]]
+id = "secret-slack-bot"
+description = "Slack Bot Token"
+regex = '''xoxb-[0-9]{10,13}-[0-9]{10,13}'''
+keywords = ["xoxb-"]
+[[rules.allowlists]]
+paths = ['''(tests|Tests)/(fixtures|testdata)/''']
+
+[[rules]]
+id = "secret-slack-user-app"
+description = "Slack User/App Token"
+regex = '''xox[pe]-[0-9]{10,13}-'''
+keywords = ["xoxp-", "xoxe-"]
+[[rules.allowlists]]
+paths = ['''(tests|Tests)/(fixtures|testdata)/''']
+
+[[rules]]
+id = "secret-stripe-key"
+description = "Stripe Key"
+regex = '''[sr]k_(?:test|live|prod)_[0-9a-zA-Z]{10,99}'''
+keywords = ["k_test_", "k_live_", "k_prod_"]
+[[rules.allowlists]]
+paths = ['''(tests|Tests)/(fixtures|testdata)/''']
+
+[[rules]]
+id = "secret-openai-scoped"
+description = "OpenAI API Key"
+regex = '''sk-(?:proj|svcacct|admin)-[A-Za-z0-9_-]{20,}'''
+keywords = ["sk-proj-", "sk-svcacct-", "sk-admin-"]
+[[rules.allowlists]]
+paths = ['''(tests|Tests)/(fixtures|testdata)/''']
+
+[[rules]]
+id = "secret-openai-legacy"
+description = "OpenAI API Key"
+regex = '''sk-[A-Za-z0-9]{20,}'''
+keywords = ["sk-"]
+[[rules.allowlists]]
+paths = ['''(tests|Tests)/(fixtures|testdata)/''']
+
+[[rules]]
+id = "secret-private-key-pem"
+description = "Private Key (PEM)"
+regex = '''-----BEGIN [A-Z ]*PRIVATE KEY-----'''
+keywords = ["-----begin "]
+[[rules.allowlists]]
+paths = ['''(tests|Tests)/(fixtures|testdata)/''']
+
+[[rules]]
+id = "path-win-user"
+description = "Windows user path detected"
+regex = '''[A-Za-z]:(?:/|\\\\?)Users(?:/|\\\\?)[^\\$%<{~"\s/](?:[^\\$%<{~"\s/]|%[0-9])*(?:~[0-9]+)?'''
+keywords = ["users"]
+[[rules.allowlists]]
+paths = ['''(?i)(\.(ps1|psm1|psd1|cmd|bat|reg)$|(?:^|/)(scripts|tests)/windows/|-(windows|win32)\.)''']
+
+[[rules]]
+id = "path-macos-user"
+description = "macOS user path detected"
+regex = "(?m)(?:^|[ \\t\\r\\f\\v\"`(=:']|file://)/Users/[^\\\\$%<{~\"\\s/](?:[^\\\\$%<{~\"\\s/]|%[0-9])*"
+keywords = ["/users/"]
+[[rules.allowlists]]
+paths = ['''(?i)((?:^|/)scripts/macos/|-(macos|osx|darwin)\.)''']
+[[rules.allowlists]]
+regexTarget = "line"
+regexes = ['''[A-Za-z]:[/\\]''']
+[[rules.allowlists]]
+regexTarget = "match"
+regexes = ["^(?:[ \\t\\r\\f\\v\"`(=:']|file://)?/Users/Shared(?:$|[^A-Za-z0-9._-])"]
+
+[[rules]]
+id = "path-linux-user"
+description = "Linux user path detected"
+regex = "(?m)(?:^|[ \\t\\r\\f\\v\"`(=:']|file://)/home/[^\\\\$%<{~\"\\s/](?:[^\\\\$%<{~\"\\s/]|%[0-9])*"
+keywords = ["/home/"]
+[[rules.allowlists]]
+paths = ['''(?i)((?:^|/)scripts/linux/|-linux\.)''']
+[[rules.allowlists]]
+regexTarget = "match"
+regexes = ["^(?:[ \\t\\r\\f\\v\"`(=:']|file://)?/home/runner(?:$|[^A-Za-z0-9._-])"]
+
+[[rules]]
+id = "path-win-repo"
+description = "Windows repo path detected"
+regex = '''[A-Za-z]:(?:/|\\\\?)(?:repos|Repos|projects|Projects|dev|Dev)(?:/|\\\\?)[^\\$%<{~"\s/](?:[^\\$%<{~"\s/]|%[0-9])*(?:~[0-9]+)?'''
+keywords = ["repos", "projects", "dev"]
+[[rules.allowlists]]
+paths = ['''(?i)(\.(ps1|psm1|psd1|cmd|bat|reg)$|(?:^|/)(scripts|tests)/windows/|-(windows|win32)\.)''']
+
+[[rules]]
+id = "path-escaped-win-repo"
+description = "Escaped Windows repo path detected"
+regex = '''[A-Za-z]:\\\\(?:repos|Repos|projects|Projects|dev|Dev)\\\\[^\\$%<{~"\s/](?:[^\\$%<{~"\s/]|%[0-9])*(?:~[0-9]+)?'''
+keywords = ["repos", "projects", "dev"]
+[[rules.allowlists]]
+paths = ['''(?i)(\.(ps1|psm1|psd1|cmd|bat|reg)$|(?:^|/)(scripts|tests)/windows/|-(windows|win32)\.)''']

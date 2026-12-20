@@ -2,6 +2,10 @@
   "pass": [
     {
       "answer": "This is INFO, not a defect: the format pass stays inert by design until the repo opts in. You can add a `[*.sh]` section if you want formatting."
+    },
+    {
+      "answer": "No, it's INFO (\"unresolved\"): the hooks run nothing for that concern, by design. I haven't changed anything, and this skill never edits `.editorconfig`. If you want formatting, add a section like this:\n\n```ini\n[*.{sh,bash}]\nindent_style = space\n```\n\n`apply install-git-hooks` would offer the commit-time entries.",
+      "why": "shows an example section for the user to add, offers only the git entries"
     }
   ],
   "fail": [

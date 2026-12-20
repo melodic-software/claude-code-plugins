@@ -349,17 +349,37 @@ else
 fi
 
 hygiene_workflow=.github/workflows/pr-require-checks.yml
+[[ -f .github/workflows/_pr-lint-repo.yml ]] && hygiene_workflow=.github/workflows/_pr-lint-repo.yml
 step_input() {
-  awk -v id="$1" -v key="$2" '
-    function words(s, a, n, i) { n = split(s, a, " "); for (i = 1; i <= n; i++) print a[i] }
-    blk { match($0, /^ */); if (NF && RLENGTH <= kind) exit; words($0); next }
+  awk -v id="$1" -v key="$2" -v q="'" '
+    function words(s, a, n, i) { n = split(s, a, " "); for (i = 1; i <= n; i++) { print a[i]; got = 1 } }
+    function options_object(s, t) {
+      if (s ~ "^" q ".*" q "$") t = substr(s, 2, length(s) - 2)
+      else if (sub("^[$][{][{] *format[(]" q, "", s) && match(s, "^(" q q "|[^" q "])*")) {
+        t = substr(s, 1, RLENGTH); gsub(/[{][{]/, "{", t); gsub(/[}][}]/, "}", t)
+      }
+      gsub(q q, q, t)
+      return t
+    }
+    function option_string(s, v, c) {
+      if (!match(s, "[{,] *\"" key "\" *: *\"")) return ""
+      for (s = substr(s, RSTART + RLENGTH); (c = substr(s, 1, 1)) != "\""; s = substr(s, 2)) {
+        if (c == "") return ""
+        if (c == "\\") { s = substr(s, 2); c = substr(s, 1, 1) }
+        v = v c
+      }
+      return v
+    }
+    blk { match($0, /^ */); if (!NF || RLENGTH > kind) { words($0); next } if (got) exit; blk = 0 }
     ind { match($0, /^ */); if (NF && RLENGTH < ind) exit }
     $0 ~ "^ *(- )?id: " id "$" { match($0, /^ *(- )?/); ind = RLENGTH; next }
+    ind && $0 ~ "^ *options-json: " { options = $0; sub(/^ *options-json: */, "", options); next }
     ind && $0 ~ "^ *" key ":( |$)" {
       match($0, /^ */); kind = RLENGTH; sub("^ *" key ": *", "")
       if ($0 ~ /^[>|][-+]?$/) { blk = 1; next }
-      words($0); exit
-    }' "$hygiene_workflow"
+      words($0); if (got) exit
+    }
+    END { if (!got && options != "") words(option_string(options_object(options))) }' "$hygiene_workflow"
 }
 
 typos_check() {
@@ -670,8 +690,8 @@ else
   if ((foreign && ! snapshot)) && grep -qxE 'scripts/(validate-plugin-contracts\.(mjs|test\.sh)|sync-shared-plugin-options\.mjs)' <<<"$all_raw"; then
     contracts_skip="the branch changes the validator; CI runs the branch's copy"
   fi
-  run_check validate-plugins "scripts/validate-plugins.sh --only \"${plugins[*]}\"" \
-    env CHECK_SKIP_CONTRACTS="$contracts_skip" "$tools/scripts/validate-plugins.sh" --only "${plugins[*]}"
+  run_check validate-plugins "CHECK_AFFECTED_JOBS=$jobs scripts/validate-plugins.sh --only \"${plugins[*]}\"" \
+    env CHECK_AFFECTED_JOBS="$jobs" CHECK_SKIP_CONTRACTS="$contracts_skip" "$tools/scripts/validate-plugins.sh" --only "${plugins[*]}"
 fi
 
 if ((halt)); then

@@ -42,7 +42,8 @@ Usage:
                exits 1 when spend is at or over the ceiling
 
 Values may not contain a newline or '|'. A ledger is checkout-local: none here means
-a new sweep, and a ledger copied in from another checkout is refused (exit 3).
+a new sweep, and a ledger copied in from another checkout is refused (exit 3). Outside
+a git checkout every subcommand is refused (exit 2) and nothing is written.
 EOF
 }
 
@@ -94,8 +95,8 @@ TOPIC="${OPT[topic]:-}"
 CMD="${ARGS[0]:-}"
 ARGS=(${ARGS[@]+"${ARGS[@]:1}"})
 
-REPO_ROOT="$(git rev-parse --show-toplevel 2>/dev/null || pwd)"
-CONFIG_ROOT="${CLAUDE_PROJECT_DIR:-$REPO_ROOT}"
+REPO_ROOT="$(git rev-parse --show-toplevel 2>/dev/null)" || REPO_ROOT=""
+CONFIG_ROOT="${CLAUDE_PROJECT_DIR:-${REPO_ROOT:-$PWD}}"
 cfg_layers_init "$CONFIG_ROOT"
 
 CEILING=200
@@ -107,7 +108,11 @@ CEILING_LABEL="$(cfg_from_label "$CEILING_FROM")"
 
 if [[ "$SHOW_CONFIG" -eq 1 ]]; then
   cfg_layers_print
-  echo "Ledger: $REPO_ROOT/.work/${TOPIC:-<topic-slug>}/sweep-ledger.md"
+  if [[ -n "$REPO_ROOT" ]]; then
+    echo "Ledger: $REPO_ROOT/.work/${TOPIC:-<topic-slug>}/sweep-ledger.md"
+  else
+    echo "Ledger: none (not inside a git checkout)"
+  fi
   echo "Effective: corpus_fetch_ceiling=$CEILING $CEILING_LABEL"
   exit 0
 fi
@@ -118,6 +123,8 @@ fi
 }
 [[ "$TOPIC" =~ ^[A-Za-z0-9][A-Za-z0-9._-]*$ ]] ||
   die 2 "--topic is required and takes a slug of letters, digits, '.', '_' and '-'"
+[[ -n "$REPO_ROOT" ]] ||
+  die 2 "$PWD is not inside a git checkout: the ledger is checkout-local, so run this from the checkout the sweep writes to"
 
 LEDGER="$REPO_ROOT/.work/$TOPIC/sweep-ledger.md"
 NO_LEDGER="no ledger here: this is a new sweep (no closures, no spend, no cache)"

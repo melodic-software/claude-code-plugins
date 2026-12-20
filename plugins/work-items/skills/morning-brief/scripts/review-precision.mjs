@@ -1,9 +1,25 @@
 #!/usr/bin/env node
+import { existsSync as _existsSync } from "node:fs";
+import { dirname as _dirname, join as _join } from "node:path";
+import { fileURLToPath as _fileURLToPath, pathToFileURL as _pathToFileURL } from "node:url";
+
+function _findPluginRoot(fromUrl) {
+  let dir = _dirname(_fileURLToPath(fromUrl));
+  while (!_existsSync(_join(dir, ".claude-plugin", "plugin.json"))) {
+    const parent = _dirname(dir);
+    if (parent === dir) throw new Error(`Could not locate plugin root from ${fromUrl}`);
+    dir = parent;
+  }
+  return dir;
+}
+const _PLUGIN_ROOT = _findPluginRoot(import.meta.url);
+const _pluginPath = (rel) => _join(_PLUGIN_ROOT, rel);
+const _pluginUrl = (rel) => _pathToFileURL(_pluginPath(rel));
 import { readFileSync, writeFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 
-import { RateLimited, runGh } from "../../../lib/gh-run.mjs";
-import { laneChecker, withoutBinding } from "../../../lib/lane-binding.mjs";
+const { RateLimited, runGh } = await import(_pluginUrl("lib/gh-run.mjs").href);
+const { laneChecker, withoutBinding } = await import(_pluginUrl("lib/lane-binding.mjs").href);
 
 export const LANES = Object.freeze(["claude-review", "claude-security-review"]);
 export const EARLIEST_SUPPORTED = "2026-10-24T00:00:00Z";

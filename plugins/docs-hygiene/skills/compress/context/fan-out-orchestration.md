@@ -23,10 +23,10 @@ LATITUDE:
 - <ARTICLES>
 - Mechanical drops: filler (just/really/basically/actually/simply), hedging (perhaps/somewhat/might in factually-direct statements), pleasantries, verbose verb phrases (in order to → to, due to the fact that → because, make use of → use)
 - Prose playbook: passive → active voice, nominalization collapse ("performs analysis of" → "analyzes", "is responsible for" → "owns")
-- Batch fan-out does not delete sentence-level restatements (that latitude is Edit-fallback / single-file only; see SKILL.md Purpose).
+- Batch fan-out does not delete sentence-level restatements (only a single-file run under `compress_articles: cut` does; see SKILL.md "Articles").
 
 HARD RULES:
-- Never add words. Ever.
+- Never add words.
 - Never swap word X for synonym X' unless X' is strictly shorter and same meaning
 - Never touch code blocks (fenced ``` or inline `...`), URLs, file paths, identifiers, env vars, slash commands, hook names
 - Never touch directive force ("must" vs "should" vs "may")

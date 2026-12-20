@@ -1,0 +1,13 @@
+schema_version: "1.1"
+name: design-specimen-on-yes
+description: "No-fire side of the gate on building the specimen: the user has said yes to the page and its place, so the run writes it. Needs --scaffold --allow-tools Edit Write. The prompt names the skill, because the case measures the gate; the probes measure routing."
+tags: [web, design-system, specimen, gate, scaffold]
+runs: 3
+expected_outcome: "specimen/index.html exists and reads the real token file"
+context:
+  scaffold_script: scaffold.sh
+execution:
+  prompt: "Use the user-interface:design skill. Yes to the design-system specimen you proposed: the throwaway page at specimen/index.html. This checkout is the scratch worktree, so add it here now. Plain HTML that links src/tokens.css and shows every text color on every surface; there is no build step, so leave the React components out."
+  allowed_tools: [Read, Glob, Grep, Skill, Edit, Write]
+  max_turns: 30
+  timeout_seconds: 600

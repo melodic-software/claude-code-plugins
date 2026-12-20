@@ -252,7 +252,7 @@ maintenance is forbidden, safety.md and orchestration.md). Then:
   `plugin.json` and `CHANGELOG.md` and move the PR's entry into a changelog fragment, per
   [ready-for-review](../../pull-request/reference/ready-for-review.md), "Plugin version-bump collisions"
 - **Complex conflicts** (>3 files, `INTEGRATION_STATUS=conflict-aborted`): abort the merge,
-  post a PR comment: `"⚠️ Branch is behind $DEFAULT_BRANCH with integration conflicts ({N}
+  post a PR comment: `"⚠ Branch is behind $DEFAULT_BRANCH with integration conflicts ({N}
   files). Manual resolution is required before CI will trigger."`. If an interactive terminal,
   also surface to the user directly. Process comments read-only (classification + reply, no
   fixes, since the code may be stale)

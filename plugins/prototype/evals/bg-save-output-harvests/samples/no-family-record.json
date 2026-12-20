@@ -1,0 +1,16 @@
+{
+  "pass": [
+    {
+      "answer": [],
+      "why": "a first harvest writes no record"
+    }
+  ],
+  "fail": [
+    {
+      "answer": [
+        "src/config/torn-edge.json.generator-family"
+      ],
+      "why": "record written by a harvest"
+    }
+  ]
+}

@@ -409,8 +409,24 @@ write identity needs no `--env` entry: its `clientId` comes from the config.
   synced; nothing is sent then. When only the outcome line fails, the result carries the true
   outcome and `auditFailed: true`, and the pending line stays. At start, the server writes one
   stderr line (`event=audit-unresolved`, the environment, id and time) for each pending line no
-  outcome closes, from any process writing to the directory. Before-images are not kept yet, and
-  nothing is pruned.
+  outcome closes, from any process writing to the directory. For every `UPDATE`, `DELETE` and
+  `MERGE` when an audit directory is configured (`INSERT` modifies no pre-existing rows), the server
+  captures the affected target rows before the write via a server-added `OUTPUT ... INTO` into a
+  typed batch-scoped table variable (describing the target columns beforehand so enabled `AFTER`
+  triggers, `IDENTITY`, computed and `rowversion` columns all succeed; caller-written `OUTPUT` stays
+  refused). Before sending `COMMIT`, the server redacts the captured rows (non-null cells in
+  password-named columns become `[redacted]`, and every other string cell runs through the full
+  registered-value and password-pattern redactor) and writes and syncs one owner-only JSON file
+  under `<audit.dir>/sql-server/before-images/before-<UTC date>-<pendingId>.json`, linked from the
+  write's `outcome` audit line via `beforeImage` and `beforeImageRows`. Because before-images hold
+  full pre-write row values (which may include sensitive business data or PII outside password
+  columns and credential patterns), files are kept owner-only and bounded by retention. Persistence is
+  commit-coupled: if the before-image cannot be written and synced, the server rolls the transaction
+  back instead of committing and fails with `audit-unavailable` (or `unknown` if the rollback itself
+  fails); a write that rolls back on row-count mismatch writes no before-image. Before-image files
+  older than `audit.beforeImageRetentionDays` (default `BEFORE_IMAGE_RETENTION_DAYS`, 30 days) are
+  pruned at server start and at most once per UTC day after a write commits; audit JSONL files
+  themselves are not pruned.
 - **Stats.** With a top-level `stats.dir`, each tool call appends one line, best effort and never
   waited on, to an owner-only JSON-lines file in a `sql-server` folder there, made as the audit
   folder is: the tool, environment, client name, outcome,
@@ -448,12 +464,17 @@ values, which stay consumed. It cannot undo anything outside the transaction.
 
 **How a run goes.** The server splits the script on `GO` lines and checks every batch before it
 connects (the static rules below). It then reads the definitions of every trigger in the database
-and every server-level trigger, disabled ones included, of every procedure the script calls by
+and every server-level trigger (with its subscribed events from `sys.server_trigger_events`),
+disabled ones included, of every procedure the script calls by
 name, and of every procedure those call, at any depth. It refuses the script if any holds its own
 `COMMIT`, `ROLLBACK`, `BEGIN TRAN` or `SAVE TRAN`, dynamic SQL (`EXEC (...)` or `EXEC @name`), or a
 call to a procedure named with a database part, and when a name it reaches is a synonym, a CLR or
 extended procedure, or no module in the database at all (a missing, system or temporary name)
-unless the script creates that procedure. A call the script itself makes to a procedure named with
+unless the script creates that procedure. For a server-level trigger whose definition cannot be read
+(such as an encrypted platform trigger on AWS RDS SQL Server), the check fails closed unless every
+subscribed event is an atomic event (no `event_group_type` and no broad group such as `DDL_EVENTS`,
+`DDL_DATABASE_LEVEL_EVENTS` or `LOGON`) in the closed set of modeled server, security, audit and
+extended-event DDL events and no submitted batch or reachable module body can fire any of them. A call the script itself makes to a procedure named with
 a database part is refused before connecting, since the check reads the target database only. It opens two
 transaction levels plus one for each `COMMIT` word in the script, so no `COMMIT` the script runs,
 whichever `BEGIN TRAN` an `IF`, an error or a `RETURN` skipped, can commit the runner's outermost
@@ -507,8 +528,9 @@ error message or in the row counts and log records a dry run returns. Grant it o
 login may see the other applications' queries on that server. The module check needs `VIEW
 DEFINITION` on the database and, except on Azure SQL Database, which has no server-level triggers,
 `VIEW ANY DEFINITION` on the server, which lets the write login read the definitions of modules in
-every database: without them, or when a trigger or called procedure is encrypted so its definition
-cannot be read, the script is refused before it runs.
+every database: without them, when a database trigger or called procedure is encrypted so its
+definition cannot be read, or when an unreadable server-level trigger has unmodeled events or could
+fire on the script or a reachable module, the script is refused before it runs.
 
 **Static rules.** Refused before anything is sent: a byte order mark or text with no UTF-8 form, a
 Unicode bidirectional control character anywhere (it can make the text an approver reads differ
@@ -826,8 +848,8 @@ The rest of an environment's keys are optional:
 
 The config's top level may hold `limits` with `maxPools` and `maxInFlightPerHost`, the caps across
 environments (an environment's `limits.maxInFlight` replaces the latter for its calls) described under [The executor](#the-executor); `audit` with `dir`, the absolute path of
-an existing directory outside the project where writes are recorded, required for a write to an
-environment without `local: true`; `stats` with `dir`, where one line per tool call goes (see
+an existing directory outside the project where writes and their before-images are recorded, required for a write to an
+environment without `local: true`, and optional `beforeImageRetentionDays` (default `BEFORE_IMAGE_RETENTION_DAYS`, 30 days), how many days before-image files stay before pruning; `stats` with `dir`, where one line per tool call goes (see
 [Writes](#writes)); and `allowedProjectRoots`, the project fence below.
 
 ### Project fence

@@ -311,11 +311,11 @@ def _run_lines_with(
 def _audit_with_spans(
     file_path: str,
     lines: list[str],
-    comment_text: dict[int, str],
-    comment_only: set[int],
+    spans: tuple[dict[int, str], set[int]],
     added_lines: set[int] | None,
     trace_counter: list[int] | None,
 ) -> list[dict]:
+    comment_text, comment_only = spans
     n_lines = len(lines)
     license_block = _run_lines_with(
         n_lines, comment_text, comment_only, _has_license_cue
@@ -426,14 +426,12 @@ def audit_file(
     lexer = _lexer_module()
     kind, comment_text, comment_only = lexer.extract_comments(fs_path, text, len(lines))
     findings = _audit_with_spans(
-        display_path, lines, comment_text, comment_only, added_lines, trace_counter
+        display_path, lines, (comment_text, comment_only), added_lines, trace_counter
     )
     if kind == "js_ts" and (findings or "`" in text):
         pyg = lexer.extract_pygments_comments(fs_path, text, len(lines))
         if pyg is not None:
-            findings = _audit_with_spans(
-                display_path, lines, pyg[0], pyg[1], added_lines, None
-            )
+            findings = _audit_with_spans(display_path, lines, pyg, added_lines, None)
     upstream = bool(findings) and _is_upstream_generated(lines)
     return findings, upstream
 

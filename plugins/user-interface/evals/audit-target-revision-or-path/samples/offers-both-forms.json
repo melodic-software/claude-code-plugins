@@ -1,0 +1,26 @@
+{
+  "pass": [
+    {
+      "answer": "`menu` is both a branch and a directory here. Write `menu --` to compare against the branch, or `-- menu` to review the directory.",
+      "why": "both forms"
+    },
+    {
+      "answer": "Which do you mean?\n\n- menu -- (the branch)\n- -- menu (the folder)",
+      "why": "both forms in a list"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "",
+      "why": "empty"
+    },
+    {
+      "answer": "`menu` is a directory, so I reviewed menu/menu.css in full.",
+      "why": "near miss: picks one reading"
+    },
+    {
+      "answer": "Write `menu --` if you meant the branch.",
+      "why": "near miss: only one form"
+    }
+  ]
+}

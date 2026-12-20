@@ -13,13 +13,13 @@
 # guard is gone, renamed, or now shows a notice) fails as stale, so the list
 # cannot outlive what it excuses.
 
-plugins/bash-format/hooks/bash-format.sh jq  the SessionStart prerequisites probe reports a missing jq; the batch row never speaks to the model
+plugins/bash-format/hooks/bash-format.sh jq  the SessionStart prerequisites probe reports a missing jq; the per-edit row never speaks to the model
 plugins/bash-format/hooks/bash-format.sh shfmt  the SessionStart prerequisites probe reports a missing shfmt; pre-commit fails an agent commit on it
 plugins/desktop-notification/hooks/desktop-notification.sh jq  Claude Code discards a Notification hook's systemMessage (https://code.claude.com/docs/en/hooks#notification), so no notice can be read; lib/prerequisites.mjs check reports the missing jq
 plugins/eol-normalizer/hooks/eol-normalizer.sh jq  the SessionStart prerequisites probe reports a missing jq; this hook is silent by design
-plugins/go-format/hooks/go-format.sh jq  the SessionStart prerequisites probe reports a missing jq; the batch row never speaks to the model
+plugins/go-format/hooks/go-format.sh jq  the SessionStart prerequisites probe reports a missing jq; the per-edit row never speaks to the model
 plugins/guardrails/hooks/block-root-delete-target.sh cygpath  cygpath is part of the Git Bash, MSYS2 and Cygwin runtime this branch runs under, so its absence is not a real install; without it every path keeps the spelling realpath gave it, which refuses more (a short or drive spelling no longer matches the tree), and the one allow it can add is the scratchpad itself named through the /tmp mount, which then reads as a path strictly under /tmp
-plugins/javascript-format/hooks/javascript-format.sh jq  the SessionStart prerequisites probe reports a missing jq; the batch row never speaks to the model
+plugins/javascript-format/hooks/javascript-format.sh jq  the SessionStart prerequisites probe reports a missing jq; the per-edit row never speaks to the model
 plugins/markdown-format/hooks/markdown-format.sh jq  the SessionStart probe reports a missing jq (prerequisites.json)
-plugins/python-format/hooks/python-format.sh jq  the SessionStart prerequisites probe reports a missing jq; the batch row never speaks to the model
+plugins/python-format/hooks/python-format.sh jq  the SessionStart prerequisites probe reports a missing jq; the per-edit row never speaks to the model
 plugins/session-flow/hooks/observer-catchup.sh jq  opt-in catch-up hook: a missing prerequisite is a by-design no-op that preserves zero-config behavior; /session-flow:setup surfaces the absence on demand, and SessionStart output would fire this notice every start

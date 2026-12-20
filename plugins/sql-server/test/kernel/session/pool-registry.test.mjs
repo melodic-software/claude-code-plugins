@@ -1,8 +1,8 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
-import { effectiveSettings } from '../../../src/kernel/config/defaults.mjs';
-import { DriverError } from '../../../src/kernel/session/driver-error.mjs';
-import { compareConnectionIdentity } from '../../../src/kernel/session/pool-registry.mjs';
+import { effectiveSettings } from '#src/kernel/config/defaults.mjs';
+import { DriverError } from '#src/kernel/session/driver-error.mjs';
+import { compareConnectionIdentity } from '#src/kernel/session/pool-registry.mjs';
 import { READER, WRITER, bind, flush, harness, poolOf, requests, track } from './harness.mjs';
 
 const opens = (driver) => driver.log.filter((entry) => entry.event === 'open');
@@ -49,8 +49,8 @@ describe('isolation between environments in one process', () => {
     const h = harness();
     const alpha = bind('alpha', { auth: { type: 'sql-login', user: { env: 'HANG_USER' }, password: { env: 'HANG_PASSWORD' } } });
     const beta = bind('beta');
-    const { createSession } = await import('../../../src/kernel/session/session.mjs');
-    const { createFakeIdentity } = await import('../../../src/adapters/identity/fake.mjs');
+    const { createSession } = await import('#src/kernel/session/session.mjs');
+    const { createFakeIdentity } = await import('#src/adapters/identity/fake.mjs');
     const hanging = createSession(alpha, { registry: h.registry, identity: createFakeIdentity(undefined, { hang: true }), clock: h.clock });
     const alphaCall = track(hanging.run('app', [{ sql: 'SELECT 1 AS n' }]));
     const betaCall = track(h.session(beta).run('app', [{ sql: 'SELECT 1 AS n' }]));

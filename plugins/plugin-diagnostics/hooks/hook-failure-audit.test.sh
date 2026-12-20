@@ -606,6 +606,32 @@ else
   bad "overlapping audits leave a valid cursor file: ${ov_cursor:-none found}"
 fi
 
+T_CLEAN="$TEST_TMPDIR/clean.jsonl"
+printf '{"type":"assistant","uuid":"c1","session_id":"s"}\n' >"$T_CLEAN"
+DATA_PRUNE="$TEST_TMPDIR/data-prune"
+mkdir -p "$DATA_PRUNE/hook-failure-audit"
+: >"$DATA_PRUNE/hook-failure-audit/old-session.cursor"
+: >"$DATA_PRUNE/hook-failure-audit/old-session"
+: >"$DATA_PRUNE/hook-failure-audit/recent-session.cursor"
+touch -t 202001010000 "$DATA_PRUNE/hook-failure-audit/old-session.cursor" "$DATA_PRUNE/hook-failure-audit/old-session"
+assert_silent "a clean transcript warns nothing" "$(run_hook "$T_CLEAN" "$DATA_PRUNE")"
+assert_eq "a run with nothing to report still prunes state older than 7 days" "gone gone" \
+  "$([[ -e "$DATA_PRUNE/hook-failure-audit/old-session.cursor" ]] && echo kept || echo gone) $([[ -e "$DATA_PRUNE/hook-failure-audit/old-session" ]] && echo kept || echo gone)"
+assert_eq "and keeps recent state" "kept" \
+  "$([[ -e "$DATA_PRUNE/hook-failure-audit/recent-session.cursor" ]] && echo kept || echo gone)"
+: >"$DATA_PRUNE/hook-failure-audit/late-session.cursor"
+touch -t 202001010000 "$DATA_PRUNE/hook-failure-audit/late-session.cursor"
+day_before="$(date +%Y%m%d)"
+stamped_today=0
+[[ -e "$DATA_PRUNE/hook-failure-audit/.pruned-$day_before" ]] && stamped_today=1
+run_hook "$T_CLEAN" "$DATA_PRUNE" >/dev/null
+if ((stamped_today)) && [[ "$(date +%Y%m%d)" == "$day_before" ]]; then
+  assert_eq "a later run the same day does not prune again" "kept" \
+    "$([[ -e "$DATA_PRUNE/hook-failure-audit/late-session.cursor" ]] && echo kept || echo gone)"
+else
+  printf 'SKIP: a later run the same day: the second run crossed midnight, so it was a new day\n'
+fi
+
 row="$(jq -c '[.hooks.Stop[].hooks[] | select((.command // "") | contains("hook-failure-audit.sh"))]' "$HOOK_DIR/hooks.json")"
 assert_eq "one hook-failure-audit Stop row" "1" "$(jq 'length' <<<"$row")"
 assert_eq "the row is shell-form bash with no args and no node" "true" \

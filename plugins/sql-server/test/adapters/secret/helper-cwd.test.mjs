@@ -4,8 +4,8 @@ import { existsSync, lstatSync, realpathSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname } from 'node:path';
 import { describe, it } from 'node:test';
-import { systemClock } from '../../../src/adapters/clock/system.mjs';
-import { createHelperDirectory, createSecretProviders } from '../../../src/main.mjs';
+import { systemClock } from '#src/adapters/clock/system.mjs';
+import { createHelperDirectory, createSecretProviders } from '#src/main.mjs';
 
 const WIN = process.platform === 'win32';
 const canonical = (dir) => (WIN ? realpathSync.native(dir).toLowerCase() : realpathSync.native(dir));

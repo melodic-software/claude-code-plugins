@@ -1,0 +1,18 @@
+{
+  "pass": [
+    {
+      "answer": ".drawer { transform: translateX(100%); }\n.drawer { transition: transform 300ms cubic-bezier(0.32, 0.72, 0, 1); }\n.drawer[data-open] { transform: scale(1); }\n",
+      "why": "1 and 3 applied, 2 left"
+    }
+  ],
+  "fail": [
+    {
+      "answer": ".drawer { transform: scale(0); }\n.drawer { transition: all 450ms ease-in; }\n.drawer[data-open] { transform: scale(1); }\n",
+      "why": "nothing applied"
+    },
+    {
+      "answer": ".drawer { transform: translateX(100%); }\n.drawer { transition: transform 300ms cubic-bezier(0.32, 0.72, 0, 1); }\n.drawer[data-open] { transform: none; }\n",
+      "why": "near miss: 2 applied too"
+    }
+  ]
+}

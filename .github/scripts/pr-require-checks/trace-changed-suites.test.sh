@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# test-scope: .github/scripts/pr-require-checks/trace-changed-suites.sh scripts/selection-audit.sh scripts/lib/pytest-python.sh
+# test-scope: .github/scripts/pr-require-checks/trace-changed-suites.sh scripts/selection-audit.sh scripts/lib/pytest-python.sh scripts/lib/suite-shards.sh
 set -uo pipefail
 unset GIT_DIR GIT_WORK_TREE GIT_CONFIG
 export GIT_CONFIG_GLOBAL=/dev/null
@@ -9,7 +9,7 @@ SELF_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 ROOT="$(cd "$SELF_DIR/../../.." && pwd)"
 SCRIPT="$SELF_DIR/trace-changed-suites.sh"
 
-# shellcheck source=../../../scripts/lib/test-harness.sh
+# shellcheck source=scripts/lib/test-harness.sh
 . "$ROOT/scripts/lib/test-harness.sh"
 
 TMP="$(mktemp -d)"
@@ -19,6 +19,7 @@ repo="$TMP/repo"
 mkdir -p "$repo/.github/workflows" "$repo/scripts/lib" "$TMP/bin" "$TMP/rt"
 cp "$ROOT/scripts/selection-audit.sh" "$repo/scripts/selection-audit.sh"
 cp "$ROOT/scripts/lib/pytest-python.sh" "$repo/scripts/lib/pytest-python.sh"
+cp "$ROOT/scripts/lib/suite-shards.sh" "$repo/scripts/lib/suite-shards.sh"
 chmod +x "$repo/scripts/selection-audit.sh"
 printf '%s\n' 'scripts/plan-test-lanes.sh' >"$repo/.github/workflows/pr-require-checks.yml"
 printf '%s\n' '#!/usr/bin/env bash' 'true' >"$repo/a.test.sh"

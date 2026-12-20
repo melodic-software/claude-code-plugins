@@ -23,7 +23,7 @@ REPORT="$PLUGIN_ROOT/scripts/report.py"
 PARSERS="$PLUGIN_ROOT/scripts/parsers"
 COMPLEXITY="$PLUGIN_ROOT/skills/audit/scripts/audit-complexity.sh"
 WELL_KNOWN=(coverage/lcov.info lcov.info coverage.xml cobertura.xml coverage.json coverage.out cover.out)
-# shellcheck source=../../../scripts/entry-common.sh
+# shellcheck source=plugins/code-metrics/scripts/entry-common.sh
 source "$PLUGIN_ROOT/scripts/entry-common.sh"
 
 JSON=0
@@ -78,7 +78,7 @@ done
 
 WORK="$(mktemp -d)"
 trap 'rm -rf "$WORK"' EXIT
-# shellcheck source=../../../scripts/python-resolve.sh
+# shellcheck source=plugins/code-metrics/scripts/python-resolve.sh
 source "$PLUGIN_ROOT/scripts/python-resolve.sh"
 cm_require_python audit-coverage.sh
 
@@ -229,7 +229,7 @@ fi
 "${PY[@]}" "$REPORT" assemble --skill audit-coverage --scope "$WORK/scope.json" \
   --run "$WORK/run.jsonl" --measures "$WORK/rows.jsonl" \
   --thresholds "$WORK/thresholds.json" >"$WORK/assembled.json" || exit 2
-# shellcheck source=../../../scripts/replica-collapse.sh
+# shellcheck source=plugins/code-metrics/scripts/replica-collapse.sh
 source "$PLUGIN_ROOT/scripts/replica-collapse.sh"
 cm_collapse_replicas "$CONFIG" "$WORK/assembled.json" "$WORK/report.json" || exit 2
 

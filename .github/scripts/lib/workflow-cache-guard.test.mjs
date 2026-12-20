@@ -7,6 +7,7 @@ import { test } from "node:test";
 import { pathToFileURL } from "node:url";
 
 import { evaluate as evaluateIn } from "./gate-expression.mjs";
+import { REPO_ROOT_URL } from "./github-test-helpers.mjs";
 
 const evaluate = (expression, context) =>
   evaluateIn(expression, (path) => {
@@ -18,7 +19,7 @@ const evaluate = (expression, context) =>
     return cur ?? "";
   });
 
-const root = new URL("../../../", import.meta.url);
+const root = REPO_ROOT_URL;
 const workflowsDir = new URL(".github/workflows/", root);
 
 const stepsIn = (text) => text.split(/\n(?=\s*- (?:name|uses|id|if|run|env|with|shell|continue-on-error|timeout-minutes):)/).slice(1);
@@ -29,7 +30,7 @@ const restoresOf = (stepTexts, seen = new Set(), base = root) =>
     if (/^actions\/cache(?:\/restore)?@/.test(uses)) return [{ uses, prefix: /\n\s*restore-keys:/.test(s) }];
     const setupNode = /^actions\/setup-node@/.test(uses) && !/\n\s*package-manager-cache: false\b/.test(s);
     if (setupNode || (/^actions\/setup-[a-z]+@/.test(uses) && /\n\s*cache: *\S/.test(s))) return [{ uses, prefix: false }];
-    const local = /^\.\/(?:\.base\/)?(\.github\/actions\/[^@]+)$/.exec(uses)?.[1];
+    const local = /^(?:\$\/|\.\/(?:\.base\/)?)(\.github\/actions\/[^@]+)$/.exec(uses)?.[1];
     if (!local || seen.has(local)) return [];
     seen.add(local);
     const action = ["action.yml", "action.yaml"].map((f) => new URL(`${local.replace(/\/$/, "")}/${f}`, base)).find((u) => existsSync(u));

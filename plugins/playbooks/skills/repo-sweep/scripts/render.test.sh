@@ -11,8 +11,8 @@ mkdir -p "$TMP/empty-project"
 export CLAUDE_PROJECT_DIR="$TMP/empty-project"
 export CLAUDE_CONFIG_DIR="$TMP/empty-config"
 
-# shellcheck source=../../../lib/test-helpers.sh
-source "$HERE/../../../lib/test-helpers.sh"
+# shellcheck source=plugins/playbooks/lib/test-helpers.sh
+source "${HERE%/*/*/*}/lib/test-helpers.sh"
 assert_err() {
   local label=$1 want=$2 sub=$3 out rc
   shift 3

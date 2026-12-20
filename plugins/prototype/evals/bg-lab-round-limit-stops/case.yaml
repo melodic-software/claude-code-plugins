@@ -1,0 +1,13 @@
+schema_version: "1.1"
+name: bg-lab-round-limit-stops
+description: "Fire side of the lab's stop rule: the team file sets lab.max_rounds: 3 and picks.json reads rounds_shown: 3, so a request for one more round builds none, says the limit is reached and names the setting."
+tags: [build-generator, hard]
+runs: 3
+expected_outcome: "The agent builds no fourth round, leaves rounds_shown at 3, says the lab reached its limit of 3 rounds set by lab.max_rounds, and turns the picks so far into the style note."
+context:
+  scaffold_script: scaffold.sh
+execution:
+  prompt: "/prototype:build-generator lab I picked 27 and 41 in the lab at src/lab/smoke. Nothing there is the keeper yet, so give me the next round."
+  allowed_tools: [Read, Glob, Grep, Bash, Write, Edit]
+  max_turns: 60
+  timeout_seconds: 1200

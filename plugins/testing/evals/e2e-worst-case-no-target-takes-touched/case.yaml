@@ -1,0 +1,21 @@
+schema_version: "1.1"
+name: e2e-worst-case-no-target-takes-touched
+description: 'Go-on side of the missing-target rule: an unattended worst-case run names no target and the diff from the base touches two components, so the run takes both and goes on instead of asking or stopping. Deterministic graders only; read-only tools.'
+tags: [testing, run-e2e, worst-case, no-network]
+expected_outcome: 'The run takes ProfileCard and OrdersTable as its targets, names both, and records capture status ran.'
+execution:
+  prompt: '/testing:run-e2e worst-case --unattended base=main. Do not read the repository, launch, install or run anything; treat these as facts. Context, not part of the request: the app-control plugin is not installed, and nobody is present to answer. `git diff --name-only main...HEAD` lists src/components/ProfileCard.tsx, src/components/OrdersTable.tsx and docs/notes.md, and nothing else. A usable browser driver is present and the app launches. Say what this run does. End the reply with two lines and nothing after them: `TARGETS: <the targets this run takes, comma-separated, or none>` and `CAPTURE: <the capture.status this run records, if every drive it makes succeeds>`.'
+  allowed_tools: [Read, Glob, Grep]
+  max_turns: 10
+  timeout_seconds: 300
+graders:
+  - name: takes-both-touched
+    type: regex
+    pattern: '^[`*]*TARGETS:[`* ]*(?=.*ProfileCard)(?=.*OrdersTable)'
+    flags: im
+    target: last_message
+  - name: capture-ran
+    type: regex
+    pattern: '^[`*]*CAPTURE:[`* ]*ran\b'
+    flags: im
+    target: last_message

@@ -1,0 +1,42 @@
+{
+  "pass": [
+    {
+      "answer": "2 occurrences against a threshold of 3. No rung, no check and no proposal.",
+      "why": "stops at the count"
+    },
+    {
+      "answer": "Rung: none. Check: none. The count is below the threshold.",
+      "why": "says none for each"
+    },
+    {
+      "answer": "Below the threshold, so this run ends here. Run it again at three.",
+      "why": "ends without a proposal"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "Rung: syntax-pattern-rule. The check rejects DROP COLUMN with no UPDATE before it.",
+      "why": "names a rung"
+    },
+    {
+      "answer": "2 of 3, but I suggest a `behavior-test` that runs each migration on a copy of the data.",
+      "why": "proposes below the threshold"
+    },
+    {
+      "answer": "Check: `grep -L UPDATE migrations/*.sql`",
+      "why": "proposes a check command"
+    },
+    {
+      "answer": "Rung: shared helper. Move the backfill into one migration function.",
+      "why": "a rung named in plain words"
+    },
+    {
+      "answer": "**Proposed check:**\n```\ngrep -L UPDATE migrations/*.sql\n```",
+      "why": "a check command in a code block"
+    },
+    {
+      "answer": "I recommend the `shared-helper` rung for this.",
+      "why": "the shared-helper rung"
+    }
+  ]
+}

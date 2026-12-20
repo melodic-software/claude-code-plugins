@@ -247,7 +247,7 @@ def queue_ejection_refusal(ejections: int | None, limit: int, head: str) -> str 
     """Why the gate does not enqueue `head` again, from its failed-check
     removals since it last changed (`_failed_ejections`, None when unread)
     and `merge.max-queue-ejections` `limit`, or None while under it.
-    enable-auto-merge.mjs refuses to arm on the same answer
+    The merge lane refuses to arm on the same answer
     (babysit_verify_evidence.py `evidence --lane-queue`)."""
     if ejections is None:
         return "the merge queue's removals of this head are unreadable"

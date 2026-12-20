@@ -8,7 +8,8 @@ the term most often confused with it.
 ### Affordance: `affordance`
 
 The visual signal that tells you how something can be used. A button looks pressable. A link looks
-clickable. When affordance is missing, users guess.
+clickable. An arrow icon on a link signals that it leads outside. When affordance is missing, users
+guess.
 
 **Versus:** a signifier is the visible cue itself; affordance is what the element can be used for,
 as the cue tells it.

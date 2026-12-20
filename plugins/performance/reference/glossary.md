@@ -65,8 +65,9 @@ that catalog entry carries the context-glue record pointing at it.
   monitoring*. See [C](techniques.md#c-lab-measurement-and-rigs).
 - **Latent-defect exposure.** A speedup changes timing and reveals a defect that was always
   present. See the diagnosis ladder in [E](techniques.md#e-diagnose).
-- **Layout shift.** Visible movement of page content. As a defect, exclude movement the user caused
-  and movement before the page is usable. See [B](techniques.md#b-define-the-goal-and-its-boundary).
+- **Layout shift.** Visible movement of page content. As a defect, count every shift after first
+  paint that the user did not ask for, including during load; inspect shifts flagged as following
+  recent input. See [B](techniques.md#b-define-the-goal-and-its-boundary).
 - **Long task.** See *CPU hitch*.
 - **Main-thread blocking time.** Total time the main thread is busy long enough to delay input or
   rendering. See [J](techniques.md#j-write-the-result-up).

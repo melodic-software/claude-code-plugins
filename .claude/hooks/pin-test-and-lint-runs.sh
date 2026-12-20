@@ -17,7 +17,7 @@ refuse() {
 
 word='(([A-Za-z_][A-Za-z0-9_]*=[^[:space:]]*|env|exec|time|command|nice|do|then|else|elif|if|while|until|!|timeout([[:space:]]+-[^[:space:]]+)*[[:space:]]+[0-9.]+[smhd]?)[[:space:]]+)*'
 lead="^[[:space:]]*${word}"
-runner='((uvx|uv[[:space:]]+run|uv[[:space:]]+tool[[:space:]]+run|pipx[[:space:]]+run)[[:space:]]+(--?[^[:space:]]+[[:space:]]+)*)'
+runner='((uvx|uv[[:space:]]+run|uv[[:space:]]+tool[[:space:]]+run|pipx[[:space:]]+run)[[:space:]]+(--?[^[:space:]]+([[:space:]]+[^-[:space:]][^[:space:]]*)?[[:space:]]+)*)'
 py_m='([^[:space:]]*/)?python[0-9.]*([[:space:]]+-[A-Za-z]+)*[[:space:]]+-m[[:space:]]+'
 node_cmd="${lead}([^[:space:]]*/)?node[[:space:]]"
 cap_arg='--test-concurrency[=[:space:]]+([0-9]+)'
@@ -26,11 +26,174 @@ file_arg='[^[:space:]]+\.[cm]?[jt]s([[:space:]]|$)'
 ruff_cmd="${lead}(([^[:space:]]*/)?ruff|${runner}ruff([=@][^[:space:]]*)?|${runner}?${py_m}ruff)([[:space:]]|$)"
 bare_pytest="${lead}(${runner}?(pytest|py\.test)|${runner}([^[:space:]]*/)?python[0-9.]*([[:space:]]+-[A-Za-z]+)*[[:space:]]+-m[[:space:]]+pytest|python[0-9.]*([[:space:]]+-[A-Za-z]+)*[[:space:]]+-m[[:space:]]+pytest)([[:space:]]|$)"
 
+cd_cmd="${lead}(builtin[[:space:]]+)?(cd|pushd|popd)([[:space:]]|$)"
+assign_open="${lead}[A-Za-z_][A-Za-z0-9_]*=[^[:space:]]*\$"
+redirect='^[0-9]*(<<<|[<>]+&?|&>)$'
+marker=.claude/hooks/pin-test-and-lint-runs.sh
+ruff_valueless_options='--fix --unsafe-fixes --show-fixes --diff --watch --fix-only --ignore-noqa --preview
+  --statistics --add-noqa --add-ignore --show-files --show-settings --help --respect-gitignore
+  --force-exclude --no-cache --exit-zero --exit-non-zero-on-fix --exit-non-zero-on-format --check
+  --verbose --quiet --silent --isolated'
+pytest_valueless_options='--markers --exitfirst --strict-config --strict-markers --strict --fixtures --funcargs
+  --fixtures-per-test --pdb --trace --runxfail --lf --last-failed --ff --failed-first --nf
+  --new-first --cache-clear --sw --stepwise --sw-skip --stepwise-skip --sw-reset --stepwise-reset
+  --verbose --quiet --disable-warnings --disable-pytest-warnings --showlocals --xfail-tb
+  --full-trace --collect-only --co --pyargs --noconftest --keep-duplicates --collect-in-virtualenv
+  --continue-on-collection-errors --doctest-modules --doctest-ignore-import-errors
+  --doctest-continue-on-failure --version --help --disable-plugin-autoload --trace-config
+  --setup-only --setup-show --setup-plan --force-short-summary --looponfail'
+nl=$'\n' tab=$'\t' us=$'\x1f'
+repo_loaded=0 moved=0 memo=''
+elsewhere=' A run on another repository passes when it names that repository by literal path, with no cd or shell expansion.'
+
+canon() {
+  REPLY=$(cd -- "$1" 2>/dev/null && { pwd -W 2>/dev/null || pwd -P; })
+  [[ -n "$REPLY" ]]
+}
+
+existing_dir() {
+  local p=$1 up
+  while [[ ! -d "$p" ]]; do
+    up=${p%[/\\]*}
+    [[ -z "$up" ]] && up=/
+    [[ "$up" =~ ^[A-Za-z]:$ ]] && up+=/
+    [[ "$up" == "$p" ]] && return 1
+    p=$up
+  done
+  REPLY=$p
+}
+
+load_repo() {
+  repo_loaded=1 repo_common='' repo_roots=()
+  hook_cwd=$(jq -r '.cwd // empty' <<<"$input" 2>/dev/null) || hook_cwd=''
+  [[ -n "${CLAUDE_PROJECT_DIR:-}" ]] && canon "$CLAUDE_PROJECT_DIR" || return 0
+  repo_roots=("$REPLY")
+  repo_common=$(git -C "$CLAUDE_PROJECT_DIR" rev-parse --path-format=absolute --git-common-dir 2>/dev/null) || repo_common=''
+  [[ -n "$repo_common" ]] || return 0
+  local line
+  while IFS= read -r line; do
+    [[ "$line" == 'worktree '* ]] && repo_roots+=("${line#worktree }")
+  done < <(git -C "$CLAUDE_PROJECT_DIR" worktree list --porcelain 2>/dev/null)
+}
+
+dir_in_repo() {
+  local key="$nl$2$1$tab" c root hit=1
+  if [[ "$memo" == *"$key"* ]]; then
+    c=${memo#*"$key"}
+    return "${c:0:1}"
+  fi
+  shopt -s nocasematch
+  if c=$(git -C "$1" rev-parse --path-format=absolute --git-common-dir --show-toplevel 2>/dev/null) &&
+    { [[ -n "$repo_common" && "${c%%"$nl"*}" == "$repo_common" ]] || [[ -f "${c#*"$nl"}/$marker" ]]; }; then
+    hit=0
+  elif ! canon "$1"; then
+    hit=0
+  else
+    REPLY=${REPLY%"${REPLY##*[!/]}"}
+    for root in "${repo_roots[@]}"; do
+      [[ "$REPLY/" == "$root"/* || ("$2" == 1 && "$root/" == "$REPLY"/*) ]] && hit=0 && break
+    done
+  fi
+  shopt -u nocasematch
+  memo+=$key$hit
+  return "$hit"
+}
+
+uv_run_directory() {
+  REPLY=''
+  [[ "${1#*--directory}" != *--directory* && "$1" =~ --directory[=[:space:]]+([^[:space:]]+) ]] || return 0
+  local d=${BASH_REMATCH[1]//$us/ }
+  [[ "$d" == *[\$\`~]* ]] && return 0
+  case "$d" in
+    /* | [A-Za-z]:[/\\]*) ;;
+    *)
+      [[ -n "$2" ]] || return 0
+      d=$2/$d
+      ;;
+  esac
+  [[ -d "$d" ]] && REPLY=$d
+  return 0
+}
+
+aims_here() {
+  ((repo_loaded)) || load_repo
+  ((${#repo_roots[@]})) || return 0
+  local head=${1:0:$2} cwd=$hook_cwd tok p named=0 skip=0 sub=0 pend=0 isval flags=$pytest_valueless_options letters=xsvqlVhdf
+  [[ "$head" == *PYTEST_ADDOPTS=* ]] && return 0
+  [[ "$3" == ruff ]] && sub=1 flags=$ruff_valueless_options letters=wnevqsh
+  [[ "$cwd" == /* || "$cwd" == [A-Za-z]:[/\\]* ]] && [[ -d "$cwd" ]] || cwd=''
+  ((moved)) && cwd=''
+  if [[ "$head" == *--directory* ]]; then
+    uv_run_directory "$head" "$cwd"
+    cwd=$REPLY
+  fi
+  set -f
+  for tok in ${1:$2}; do
+    ((skip)) && skip=0 && continue
+    tok=${tok//$us/ }
+    [[ "$tok" == *[\$\`]* || "$tok" == @* ]] && set +f && return 0
+    isval=$pend pend=0
+    case "$tok" in
+      [0-9]'>'* | [0-9]'<'* | '>'* | '<'* | '&>'*)
+        [[ "$tok" =~ $redirect ]] && skip=1
+        continue
+        ;;
+      --) continue ;;
+      --*=*[*?[]*) continue ;;
+      --*=*) tok=${tok#*=} isval=1 ;;
+      --*)
+        [[ " $flags " == *[[:space:]]"$tok"[[:space:]]* || "$tok" == --no-* ]] || pend=1
+        continue
+        ;;
+      -*)
+        [[ "${tok:1}" =~ [^$letters] ]] && pend=1
+        continue
+        ;;
+      *) ;;
+    esac
+    if ((sub && ! isval)); then
+      sub=0
+      case "$tok" in
+        check | format | rule | config | linter | clean | server | analyze | version | help) continue ;;
+        *) ;;
+      esac
+    fi
+    tok=${tok%%::*}
+    case "$tok" in
+      \~ | \~[/\\]*)
+        [[ -n "${HOME:-}" ]] || { set +f && return 0; }
+        p=$HOME${tok:1}
+        ;;
+      \~*) set +f && return 0 ;;
+      /* | [A-Za-z]:[/\\]* | \\\\*) p=$tok ;;
+      *)
+        [[ -n "$cwd" ]] || { set +f && return 0; }
+        p=$cwd/$tok
+        ;;
+    esac
+    if [[ -f "$p" ]]; then
+      existing_dir "${p%[/\\]*}" && dir_in_repo "$REPLY" 0 && set +f && return 0
+    elif [[ -d "$p" ]]; then
+      dir_in_repo "$p" 1 && set +f && return 0
+    elif [[ "$tok" == *[/\\*?[\{]* ]]; then
+      [[ "$tok" == *[*?[\{]* && "$tok" == *..* ]] && set +f && return 0
+      { ! existing_dir "$p" || dir_in_repo "$REPLY" 1; } && set +f && return 0
+    else
+      continue
+    fi
+    ((isval)) || named=1
+  done
+  set +f
+  ((named)) && return 1
+  [[ -n "$cwd" ]] || return 0
+  dir_in_repo "$cwd" 1
+}
+
 check_invocation() {
-  [[ "$1" =~ $ruff_cmd ]] &&
-    block "ruff outside scripts/run-ruff.sh can disagree with the CI pin. Run bash scripts/run-ruff.sh <ruff args> (it passes arguments through and resolves the pinned version)."
-  [[ "$1" =~ $bare_pytest ]] &&
-    block "a bare pytest misses the repository venv. Run bash scripts/run-test-file.sh <path/to/test_*.py>, or name the interpreter (.work/venv/bin/python -m pytest ...)."
+  [[ "$1" =~ $ruff_cmd ]] && aims_here "$1" "${#BASH_REMATCH[0]}" ruff &&
+    block "ruff outside scripts/run-ruff.sh can disagree with the CI pin. Run bash scripts/run-ruff.sh <ruff args> (it passes arguments through and resolves the pinned version).$elsewhere"
+  [[ "$1" =~ $bare_pytest ]] && aims_here "$1" "${#BASH_REMATCH[0]}" pytest &&
+    block "a bare pytest misses the repository venv. Run bash scripts/run-test-file.sh <path/to/test_*.py>, or name the interpreter (.work/venv/bin/python -m pytest ...).$elsewhere"
   [[ "$1" =~ $node_cmd ]] || return 0
   if [[ "$1" =~ $cap_arg ]]; then
     local n=$((10#${BASH_REMATCH[1]}))
@@ -44,42 +207,81 @@ check_invocation() {
 }
 
 LC_ALL=C
-nl=$'\n'
 qt='["'"'"']?'
 anywhere="(^|[${nl};&|(\`])[[:space:]]*${word}${qt}([^[:space:]]*/)?(node|ruff|pytest|py\.test|uvx|uv|pipx|python[0-9.]*)${qt}([[:space:]]|$)"
 [[ "$cmd" =~ $anywhere ]] || exit 0
 
 text_sep=$'[;&|()`\n]'
+open="\$$nl"
+
+append_quoted_word() {
+  local t=${1//$text_sep/_}
+  segments+=${t//[[:blank:]]/$us}
+}
+
+open_substitution() {
+  if [[ "${segments##*"$nl"}" =~ $assign_open ]]; then stack+=$2; else stack+=$1; fi
+  segments+=$open
+}
+
+close_substitution() {
+  local top=${stack: -1}
+  stack=${stack%?}
+  if [[ "$top" == [bc] ]]; then segments+="$nl"'_=_'; else segments+="$nl"'_ '; fi
+}
+
 segments='' stack='' heredocs=() i=0 len=${#cmd}
 while ((i < len)); do
   c=${cmd:i:1} top=${stack: -1}
   if [[ "$top" == D ]]; then
     case "$c" in
-      \\) n=${cmd:i+1:1} && segments+=${n//$text_sep/_} && ((i += 2)) && continue ;;
+      \\)
+        n=${cmd:i+1:1}
+        [[ "$n" == [\$\`\"\\$nl] ]] || segments+=\\
+        [[ "$n" == "$nl" ]] || append_quoted_word "$n"
+        ((i += 2))
+        continue
+        ;;
       '"') stack=${stack%?} ;;
-      '`') stack+=B segments+=$nl ;;
-      '$') [[ "${cmd:i+1:1}" == '(' ]] && stack+=C segments+=$nl && ((++i)) || segments+=$c ;;
-      *) segments+=${c//$text_sep/_} ;;
+      '`') open_substitution B b ;;
+      '$')
+        if [[ "${cmd:i+1:1}" == '(' ]]; then
+          open_substitution C c
+          ((++i))
+        else
+          segments+=$c
+        fi
+        ;;
+      *) append_quoted_word "$c" ;;
     esac
     ((i++))
     continue
   fi
   case "$c" in
-    \\) n=${cmd:i+1:1} && segments+=${n//$text_sep/_} && ((i += 2)) && continue ;;
+    \\)
+      n=${cmd:i+1:1}
+      [[ "$n" == "$nl" ]] || append_quoted_word "$n"
+      ((i += 2))
+      continue
+      ;;
     "'")
       q=${cmd:i+1} q=${q%%\'*}
-      segments+=${q//$text_sep/_}
+      append_quoted_word "$q"
       ((i += ${#q} + 2))
       continue
       ;;
     '"') stack+=D ;;
-    '`') [[ "$top" == B ]] && stack=${stack%?} segments+="$nl"'_ ' || stack+=B segments+=$nl ;;
-    '$') [[ "${cmd:i+1:1}" == '(' ]] && stack+=C segments+=$nl && ((++i)) || segments+=$c ;;
-    '(') stack+=C segments+=$nl ;;
-    ')')
-      [[ "$top" == C ]] && stack=${stack%?}
-      segments+="$nl"'_ '
+    '`') if [[ "$top" == [Bb] ]]; then close_substitution; else open_substitution B b; fi ;;
+    '$')
+      if [[ "${cmd:i+1:1}" == '(' ]]; then
+        open_substitution C c
+        ((++i))
+      else
+        segments+=$c
+      fi
       ;;
+    '(') stack+=C segments+=$open ;;
+    ')') if [[ "$top" == [Cc] ]]; then close_substitution; else segments+="$nl"'_ '; fi ;;
     ';' | '&' | '|') segments+=$nl ;;
     '#')
       if ((i == 0)) || [[ "${cmd:i-1:1}" == [[:space:]\;\&\|\(] ]]; then
@@ -127,6 +329,7 @@ while ((i < len)); do
 done
 
 while IFS= read -r segment; do
+  [[ "$segment" =~ $cd_cmd ]] && moved=1
   check_invocation "$segment"
 done <<<"$segments"
 exit 0

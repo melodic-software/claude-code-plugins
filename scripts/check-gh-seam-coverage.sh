@@ -57,11 +57,19 @@ for f in ${candidates[@]+"${candidates[@]}"}; do
   fi
 done
 
+unread=()
+for f in "${files[@]}"; do
+  [[ "$f" == */gh-reads.sh && -f "$f" ]] || continue
+  for h in yaml-subset.awk resolve-convention-home.sh; do
+    [[ -f "${f%/*}/$h" ]] || unread+=("${f%/*}/$h")
+  done
+done
+
 stale=0
 # shellcheck disable=SC2310  # the non-zero return IS the handled case
 read_list::report_stale baseline "$BASELINE" "no longer calls gh outside lib/gh.sh, or is gone; delete its line" || stale=1
 
-if ((${#findings[@]} == 0 && stale == 0)); then
+if ((${#findings[@]} == 0 && ${#unread[@]} == 0 && stale == 0)); then
   printf 'check-gh-seam-coverage: %d plugin shell file(s) scanned; every gh call goes through lib/gh.sh but %d baselined script(s).\n' \
     "${#files[@]}" "${#baseline[@]}"
   exit 0
@@ -70,7 +78,11 @@ fi
 if ((${#findings[@]} > 0)); then
   printf "%s: calls gh without sourcing its plugin's lib/gh.sh, so lib/gh-reads.sh neither logs nor gates the call\n" "${findings[@]}" |
     LC_ALL=C sort >&2
-  printf "check-gh-seam-coverage: %d script(s) call gh outside the seam; source the plugin's lib/gh.sh (a plugin without one registers lib/gh.sh and lib/gh-reads.sh copies in scripts/shared-copies.txt).\n" \
+  printf "check-gh-seam-coverage: %d script(s) call gh outside the seam; source the plugin's lib/gh.sh (a plugin without one registers lib/gh.sh, lib/gh-reads.sh, lib/yaml-subset.awk and lib/resolve-convention-home.sh copies in scripts/shared-copies.txt).\n" \
     "${#findings[@]}" >&2
+fi
+if ((${#unread[@]} > 0)); then
+  printf "%s: missing beside gh-reads.sh, which needs it to read the repository's github-access settings; register the copy in scripts/shared-copies.txt\n" \
+    "${unread[@]}" >&2
 fi
 exit 1

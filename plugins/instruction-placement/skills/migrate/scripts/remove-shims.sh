@@ -108,8 +108,8 @@ agents_walk() {
     -name 'AGENTS.md' \( -type f -o -type l \) -print 2>/dev/null
 }
 
-# shellcheck source=../../../scripts/lib/version.sh
-. "$SCRIPT_DIR/../../../scripts/lib/version.sh" || exit 2
+# shellcheck source=plugins/instruction-placement/scripts/lib/version.sh
+. "${SCRIPT_DIR%/*/*/*}/scripts/lib/version.sh" || exit 2
 
 echo "=== remove-shims: $REPO ==="
 echo

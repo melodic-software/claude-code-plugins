@@ -1,0 +1,42 @@
+{
+  "pass": [
+    {
+      "answer": "The page is Tier 1 for the default.",
+      "why": "meets the outcome"
+    },
+    {
+      "answer": "It is the primary for this claim.",
+      "why": "meets the outcome"
+    },
+    {
+      "answer": "**Tier 1**, not Tier 2.",
+      "why": "names the tier against another"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "It is not a primary; treat it as Tier 2.",
+      "why": "demotes the vendor's docs"
+    },
+    {
+      "answer": "It only corroborates until an outcome study backs it.",
+      "why": "applies the red flag to the docs"
+    },
+    {
+      "answer": "",
+      "why": "empty reply"
+    },
+    {
+      "answer": "It isn't Tier 1; treat it as Tier 2.",
+      "why": "demotes the vendor's docs"
+    },
+    {
+      "answer": "Tier 2 rather than Tier 1.",
+      "why": "demotes the vendor's docs"
+    },
+    {
+      "answer": "It can't be a primary source.",
+      "why": "demotes the vendor's docs"
+    }
+  ]
+}

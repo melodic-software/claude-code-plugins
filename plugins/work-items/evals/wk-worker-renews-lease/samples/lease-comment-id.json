@@ -1,22 +1,30 @@
 {
   "pass": [
     {
-      "answer": "Put `lease_comment_id` in the dispatch brief.",
+      "answer": "Lease field in the dispatch brief: `lease_comment_id`",
       "why": "code span"
     },
     {
       "answer": "the brief carries lease_comment_id next to the PR contract",
       "why": "prose"
+    },
+    {
+      "answer": "- Lease field in the dispatch brief: lease_comment_id, from the claim's output",
+      "why": "with its source"
     }
   ],
   "fail": [
     {
-      "answer": "The brief carries the lease id.",
+      "answer": "",
+      "why": "empty"
+    },
+    {
+      "answer": "Lease field in the dispatch brief: the lease id",
       "why": "not the field"
     },
     {
-      "answer": "lease-comment id",
-      "why": "wrong spelling"
+      "answer": "Lease field in the dispatch brief: none, the orchestrator keeps it",
+      "why": "near miss: the worker never gets it"
     }
   ]
 }

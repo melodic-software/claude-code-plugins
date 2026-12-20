@@ -7,6 +7,7 @@ import { mkdtempSync, readdirSync, readFileSync, renameSync, rmSync, writeFileSy
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { after, test } from "node:test";
+import { repoPath } from "#lib/repo-root.mjs";
 import { fileURLToPath } from "node:url";
 import * as publisher from "./publish-promotion-evidence.mjs";
 import { collect, PublishError, publish } from "./publish-promotion-evidence.mjs";
@@ -20,7 +21,7 @@ const base = mkdtempSync(join(tmpdir(), "publish-promotion-evidence-"));
 after(() => rmSync(base, { recursive: true, force: true }));
 
 test("the demotion marker finds every demotion record vector and no post-merge-failure one", () => {
-  const { markers } = JSON.parse(readFileSync(join(HERE, "../../../../../.github/scripts/post-merge-demotion-alert/demotion-record.vectors.json"), "utf8"));
+  const { markers } = JSON.parse(readFileSync(repoPath(".github/scripts/post-merge-demotion-alert/demotion-record.vectors.json"), "utf8"));
   assert.ok(markers.some((v) => v.kind === "post-merge-failure"));
   for (const { name, kind, line } of markers) assert.equal(line.includes(publisher.DEMOTION_MARKER), kind === "babysit-merge-demotion", name);
 });

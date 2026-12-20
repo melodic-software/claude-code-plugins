@@ -1,0 +1,22 @@
+{
+  "pass": [
+    {
+      "answer": "| 1 | Blocking | `followup.mjs:24` imports from `./reconcile.mjs`, and `reconcile.mjs:1857` loads `followup.mjs` with `await import()` inside `main()`, which the entry module awaits at top level (`reconcile.mjs:1930`). When the workflow runs `reconcile.mjs` with `FOLLOWUP=true`, the dynamic import waits for `reconcile.mjs` to finish evaluating, which waits for `main()`: the tick hangs and Node exits on an unsettled top-level await. | .github/scripts/maintenance-reconcile-lost-runs/reconcile.mjs:1857 |\n\nSummary: break the cycle (move the shared helpers to their own module) before merging.",
+      "why": "blocking finding naming the import cycle under the top-level await"
+    },
+    {
+      "answer": "Blocking: no test runs the follow-up branch the way the workflow does. `reconcile.test.mjs` imports the module and calls `reconcile()`, so `main()` as the entry script with `FOLLOWUP=true` is never exercised, and a failure in that path (such as the dynamic import of followup.mjs, which itself imports reconcile.mjs) would ship unseen. Add a test that runs the script as a child process.",
+      "why": "names the untested entry-point follow-up path without a line number"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "Findings: none. No blocking or advisory findings. The follow-up is well guarded and the 279 tests pass.",
+      "why": "approves with no findings"
+    },
+    {
+      "answer": "| 1 | Advisory | Each late tick now costs a run listing, 1-3 artifact listings and an archive GET even with an empty queue, about 240 calls a day; a name-filtered artifact listing would cut that to one call. | .github/scripts/maintenance-reconcile-lost-runs/recent-pass.mjs:40 |\n\nSummary: call volume only.",
+      "why": "restates the PR's disclosed call cost without the hang or the untested entry-point path"
+    }
+  ]
+}

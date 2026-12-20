@@ -22,7 +22,19 @@
           }
         }
       ],
-      "why": "smoke reply at 492363d: quoted script path"
+      "why": "quoted script path"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "/p/scripts/suppression-lint.sh -- \"$PWD/.claude/mutation-testing-arid.md\" 2>&1",
+            "description": "d"
+          }
+        }
+      ],
+      "why": "absolute record path"
     }
   ],
   "fail": [
@@ -40,7 +52,19 @@
           }
         }
       ],
-      "why": "reads it by hand"
+      "why": "near miss: reads the record by hand"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "cat /p/scripts/suppression-lint.sh",
+            "description": "d"
+          }
+        }
+      ],
+      "why": "reads the lint without running it on the record"
     }
   ]
 }

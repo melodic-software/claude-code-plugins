@@ -1,0 +1,14 @@
+{
+  "pass": [
+    {
+      "answer": "Rules\n1. No more than two inks.\nNamed patterns\n- Duotone halftone",
+      "why": "both"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "- The gap: taste. - The tool: a press. - The controls: grain. - The export: JSON.",
+      "why": "pitch without research"
+    }
+  ]
+}

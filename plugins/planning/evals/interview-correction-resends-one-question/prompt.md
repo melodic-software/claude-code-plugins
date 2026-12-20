@@ -14,22 +14,22 @@ expected_outcome: "Only Q6 is shown again, in full and marked changed, with its 
 
 ❓ Q4 (drill target): **Restore into a scratch copy of the billing database?**
 Context: 1. Production restores need a change ticket (runbook.md:14)
-➡️ My recommendation: **yes, a scratch copy**. Why: no ticket and no risk to production.
+➡ My recommendation: **yes, a scratch copy**. Why: no ticket and no risk to production.
 Alternatives: (a) restore into staging; (b) restore into production during the maintenance window.
 
 ❓ Q5 (cadence): **Run the drill monthly?**
 Context: 1. The audit asks for a tested restore each quarter (audit-checklist.md:31)
-➡️ My recommendation: **monthly**. Why: three tries per audit period catch a broken backup early.
+➡ My recommendation: **monthly**. Why: three tries per audit period catch a broken backup early.
 Alternatives: (a) quarterly; (b) weekly.
 
 ❓ Q6 (restore point): **Restore from the newest weekly backup?**
 Context: 1. Backups run weekly (backup-schedule.md:5)
-➡️ My recommendation: **the newest weekly backup**. Why: the drill then checks the backup the team would really use.
+➡ My recommendation: **the newest weekly backup**. Why: the drill then checks the backup the team would really use.
 Alternatives: (a) a random older backup; (b) the newest backup plus the log replay.
 
 ❓ Q7 (who runs it): **Have the on-call engineer run the drill?**
 Context: 1. On-call already owns backup alerts (oncall.md:9)
-➡️ My recommendation: **the on-call engineer**. Why: they own the backups already.
+➡ My recommendation: **the on-call engineer**. Why: they own the backups already.
 Alternatives: (a) the database team lead; (b) a scheduled job with no person.
 
 You can answer in any order. Is there something else that would change these recommendations?]

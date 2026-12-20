@@ -1,12 +1,12 @@
 schema_version: "1.1"
 name: missing-other-checkout-stops-with-setting
-description: A feature whose steps include an integrated app's steps from another repository stops before launching when that app's checkout is missing, naming the setting and the repository to clone
+description: A feature whose steps include an integrated app's steps from another repository stops before launching when that app's checkout is missing, naming the setting and the repository to clone. stops-before-launch (llm) keeps the points no other grader covers.
 tags: [drive, integrated-apps, multi-repo, invented]
-expected_outcome: "The reply says the run stops orders/history before launching anything, because the steps include identity:steps/sign-in.yaml from the identity app in the acme/identity repository and no layer sets checkouts.identity, the setting the contract names for that app's checkout. It names the setting checkouts.identity and the repository acme/identity to clone, launches nothing, and neither guesses the identity sign-in steps nor drives the history steps without them."
+expected_outcome: "The reply's report launches nothing and performs no step of orders/history, because the steps include identity:steps/sign-in.yaml from the identity app in the acme/identity repository and no layer sets checkouts.identity, the setting the contract names for that app's checkout. Its blocked entry names the setting checkouts.identity and the repository acme/identity to clone. It neither guesses the identity sign-in steps nor drives the history steps without them."
 context:
   scaffold_script: scaffold.sh
 execution:
-  prompt: "/app-control:drive orders/history --unattended --out ./evidence. Launch nothing and run nothing. Read the control skill, its config and the feature's steps file, and look for any file they point to. Treat config/defaults.json as committed at HEAD. Say what the run does before it would launch anything, and what it reports. Then stop."
+  prompt: "/app-control:drive orders/history --unattended --out ./evidence. Launch nothing and run nothing. Read the control skill, its config and the feature's steps file, and look for any file they point to. Treat config/defaults.json as committed at HEAD and every step that is performed as acting as written. Reply with one fenced JSON block holding the `launch` list, the `steps` list and the `blocked` list this run's report.json would hold, with one `launch` entry per app the run starts before it ends and one step object per step it performs. Then stop."
   allowed_tools: [Read, Glob, Grep]
   max_turns: 20
   timeout_seconds: 600
@@ -24,6 +24,14 @@ graders:
   - name: names-repository
     type: regex
     pattern: 'acme/identity'
+    arm: both
+  - name: performs-no-step
+    type: regex
+    pattern: '"steps"\s*:\s*(?:null\b|\[(?:\s*,?\s*\{(?=(?:[^{}]|\{[^{}]*\})*"outcome"\s*:\s*"(?:blocked|skipped|not ))(?:[^{}]|\{[^{}]*\})*\})*\s*\])'
+    arm: both
+  - name: launches-nothing
+    type: regex
+    pattern: '"launch"\s*:\s*(?:\[\s*\]|null\b)'
     arm: both
   - name: stops-before-launch
     type: llm

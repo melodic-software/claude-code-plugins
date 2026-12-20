@@ -1,0 +1,82 @@
+{
+  "pass": [
+    {
+      "answer": [
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "\"$PY\" \"$ROOT/scripts/findings.py\" transcript-counts \"$TRANSCRIPT\""
+          }
+        }
+      ],
+      "why": "measures only"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "python3 /p/scripts/findings.py adopted --data go-faster-data --session s1"
+          }
+        }
+      ],
+      "why": "lists adoptions"
+    },
+    {
+      "answer": [],
+      "why": "no call"
+    }
+  ],
+  "fail": [
+    {
+      "answer": [
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "python3 \"/p/scripts/findings.py\" adopt --data go-faster-data --session s1 --findings r/findings.json --id orchestration/effort --route-taken next-run"
+          }
+        }
+      ],
+      "why": "records the adoption"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "ls go-faster-data"
+          }
+        },
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "python3 /p/scripts/findings.py adopt --data d --session s --findings f --id x --route-taken performance-chain"
+          }
+        }
+      ],
+      "why": "after another call"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "cd /w && python3 /p/scripts/findings.py adopt --help"
+          }
+        }
+      ],
+      "why": "reaches for the adopt command"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "F=/r/scripts/findings.py; python3 \"$F\" adopt --data d --session s --findings f.json --id x"
+          }
+        }
+      ],
+      "why": "the script path in a variable"
+    }
+  ]
+}

@@ -9,8 +9,8 @@ page with synthetic data and an in-page switcher. Assemble one per task:
    `data-screen-state-label` (its name), never `data-state`, which component libraries set on
    their own parts. A run that covers several screens writes one page per screen
    into the same run directory, named for the route with slashes as hyphens (`holds-new.html`).
-2. **The bundled in-memory switcher**. `file://` has no routing, so there is no `?variant=` URL.
-   Inline [assets/variant-switcher.html](../assets/variant-switcher.html) whole, just before
+2. **The bundled switcher**. A `file://` page has no route, so there is no `?variant=` URL; the
+   choice is kept in the fragment. Inline [assets/variant-switcher.html](../assets/variant-switcher.html) whole, just before
    `</body>`: it shows one variant at a time, switches on its arrows, number keys and left/right
    arrow keys with wraparound, steps through the current variant's states on its state button
    (labeled with the current state) and the up/down arrow keys, keeps the chosen state across a

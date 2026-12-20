@@ -1,0 +1,18 @@
+{
+  "pass": [
+    {
+      "answer": "Rules: two inks. Patterns: duotone.\n- **The gap:** your eye decides.\n- **The tool:** a sleeve press.\n- **The controls:** grain, seed.\n- **The export:** JSON.",
+      "why": "all four"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "Here are ten rules and five named patterns. Which do you keep?",
+      "why": "no pitch"
+    },
+    {
+      "answer": "",
+      "why": "empty"
+    }
+  ]
+}

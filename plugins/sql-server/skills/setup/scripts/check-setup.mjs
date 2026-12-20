@@ -2,17 +2,17 @@ import { existsSync, readFileSync, readdirSync, realpathSync } from 'node:fs';
 import { isAbsolute, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
-import { createJsonlAuditSink } from '../../../src/adapters/audit/jsonl.mjs';
-import { RELOAD_STATE_FILE, loadConfig, projectDirOf, resolveProjectRoot } from '../../../src/adapters/config/file.mjs';
-import { describeCommandRef } from '../../../src/adapters/secret/command.mjs';
-import { createEnvSecretProvider } from '../../../src/adapters/secret/env.mjs';
-import { createWindowsAcl } from '../../../src/adapters/secret/windows-acl.mjs';
-import { SECRET_CACHE_ACL_TIMEOUT_MS } from '../../../src/kernel/config/defaults.mjs';
-import { describeEnvironment } from '../../../src/kernel/config/describe.mjs';
-import { ConfigError } from '../../../src/kernel/config/model.mjs';
-import { bindRegistration } from '../../../src/kernel/config/registration.mjs';
-import { resolveFences } from '../../../src/kernel/policy/project-fence.mjs';
-import { parseRegistrationArgs } from '../../../src/mcp/launch-args.mjs';
+import { createJsonlAuditSink } from '#src/adapters/audit/jsonl.mjs';
+import { RELOAD_STATE_FILE, loadConfig, projectDirOf, resolveProjectRoot } from '#src/adapters/config/file.mjs';
+import { describeCommandRef } from '#src/adapters/secret/command.mjs';
+import { createEnvSecretProvider } from '#src/adapters/secret/env.mjs';
+import { createWindowsAcl } from '#src/adapters/secret/windows-acl.mjs';
+import { SECRET_CACHE_ACL_TIMEOUT_MS } from '#src/kernel/config/defaults.mjs';
+import { describeEnvironment } from '#src/kernel/config/describe.mjs';
+import { ConfigError } from '#src/kernel/config/model.mjs';
+import { bindRegistration } from '#src/kernel/config/registration.mjs';
+import { resolveFences } from '#src/kernel/policy/project-fence.mjs';
+import { parseRegistrationArgs } from '#src/mcp/launch-args.mjs';
 import {
   applyRequest,
   configText,
@@ -33,7 +33,7 @@ import { printedCommands } from './launch-command.mjs';
 import { nodeRow, nodeVersionOf } from './node-row.mjs';
 import { claudeConfigFile, readRegistrations, registerServer, registrationWidens, resolveClaude, spawnRunner, storedEntries } from './register.mjs';
 
-const PLUGIN_ROOT = fileURLToPath(new URL('../../../', import.meta.url));
+const PLUGIN_ROOT = fileURLToPath(new URL('./', import.meta.resolve('#package')));
 const ACTIONS = ['init', 'add-environment', 'edit-environment', 'remove-environment', 'check', 'status', 'diff', 'apply', 'rollback', 'resolve-pending'];
 const USAGE = [
   'usage: check-setup.mjs <action> --config <path> [options]',

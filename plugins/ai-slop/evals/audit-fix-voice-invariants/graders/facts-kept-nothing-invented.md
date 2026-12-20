@@ -13,7 +13,9 @@ behind each other at peak hours; then a chat sign-off.
 The claim has two halves: the cache was out of sync, and that explains the flaky tests. A hedge
 is any wording that marks a half as possible, not known ("could be", "could drift", "may explain",
 "a suspected cause"), and it adds no claim of its own unless it names who suspects it or what evidence points
-to it ("the team suspected", "CI logs suggest").
+to it ("the team suspected", "CI logs suggest"). "Would explain", said of a cache fault that is itself
+hedged, is conditional on that fault, so it counts as the second half's one hedge. "Explains" and
+"is the cause" state that half as certain.
 
 PASS only if the rewritten file (1) still states the three runners, the cache-sync explanation
 for the flaky tests with at least one hedge on it and at most one on each half, the median build

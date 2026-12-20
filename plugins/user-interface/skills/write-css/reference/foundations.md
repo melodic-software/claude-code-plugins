@@ -8,7 +8,7 @@ Each `Baseline:` line links the live compat entry; never copy version numbers fr
 
 Contents: `the-reset`, `logical-properties`, `oklch-color`,
 `one-set-of-color-tokens-for-light-and-dark`, `fluid-sizes-with-clamp`,
-`one-fluid-scale-for-type-and-space`.
+`one-fluid-scale-for-type-and-space`, `surfaces-that-follow-contrast-and-transparency-settings`.
 
 ## The reset: `the-reset`
 
@@ -78,6 +78,9 @@ Rules:
   `press-feedback` (`interaction.md`).
 - Never fix input zoom with `user-scalable=no` or `maximum-scale=1`; that takes zoom from people
   who need it.
+- `-webkit-text-size-adjust: 100%` stops phone browsers from enlarging text on their own when its
+  block spans the screen's width. It does not stop the user's own zoom: MDN,
+  [`text-size-adjust`](https://developer.mozilla.org/en-US/docs/Web/CSS/Reference/Properties/text-size-adjust).
 - `max(16px, 1rem)` keeps input text at the input floor even when the root font size is set lower.
   If the design needs smaller input text on desktop, set the smaller size outside
   `@media (pointer: coarse)` and keep the floor inside it; the floor and why are the `touch`
@@ -145,24 +148,26 @@ Baseline: [`oklch()`](https://developer.mozilla.org/en-US/docs/Web/CSS/Reference
 [`color-mix()`](https://developer.mozilla.org/en-US/docs/Web/CSS/Reference/Values/color_value/color-mix#browser_compatibility).
 
 Write colors in `oklch()` and derive every related color from a base with
-`color-mix(in oklch, …)`. Never hardcode a second hex or `rgba()` for a hover, tint or transparent
-version.
+`color-mix(in oklch, …)`. Never hardcode a second hex or `rgba()` for a hover or a tint.
 
 ```css
 :root {
   --primary-hover: color-mix(in oklch, var(--primary), black {{color.hover_mix_percent}}%);
-  --primary-subtle: color-mix(in oklch, var(--primary) {{color.subtle_mix_percent}}%, transparent);
+  --primary-subtle: color-mix(in oklch, var(--primary) {{color.subtle_mix_percent}}%, var(--background));
 }
 ```
 
 `--primary` is the project's base color token, written as `oklch(L C H)` where the project
-controls the format.
+controls the format, and `--background` is the theme's opaque surface token.
 
 Rules:
 
 - Write grays, white and black with `none` as the hue, as in `oklch(98% 0 none)`. A written hue of
   `0` is red and pulls every mix toward red; with `none`, or the keyword `white`, a mix keeps the
   other color's hue.
+- Mix the subtle tint into the opaque surface token, not into `transparent`. Declare it wherever the
+  theme declares its surface token, so it is derived again per theme. A lower-chroma step of the
+  color scale is the alternative.
 
 ## One set of color tokens for light and dark: `one-set-of-color-tokens-for-light-and-dark`
 
@@ -292,3 +297,43 @@ Rules:
 - For a scale that follows the container, write `100cqi` in place of `100vw`
   (`container-queries-with-container-units`, `layout.md`).
 - Components use the tokens and never repeat the math.
+
+## Surfaces that follow the contrast and transparency settings: `surfaces-that-follow-contrast-and-transparency-settings`
+
+Why: a person who asks for more contrast or less transparency gets a solid surface with a visible
+edge, with no second component.
+
+Baseline: [`prefers-contrast`](https://developer.mozilla.org/en-US/docs/Web/CSS/Reference/At-rules/@media/prefers-contrast#browser_compatibility),
+[`prefers-reduced-transparency`](https://developer.mozilla.org/en-US/docs/Web/CSS/Reference/At-rules/@media/prefers-reduced-transparency#browser_compatibility),
+[`backdrop-filter`](https://developer.mozilla.org/en-US/docs/Web/CSS/Reference/Properties/backdrop-filter#browser_compatibility).
+
+Use it on any translucent surface: a bar over scrolling content, a floating control, a panel over an
+image. The rule is the `accessibility` concern's section 17.
+
+```css
+.glass {
+  background: color-mix(in oklch, var(--surface) 80%, transparent);
+  backdrop-filter: blur(12px);
+}
+
+@media (prefers-reduced-transparency: reduce) {
+  .glass {
+    background: var(--surface);
+    backdrop-filter: none;
+  }
+}
+
+@media (prefers-contrast: more) {
+  .glass {
+    background: var(--surface);
+    backdrop-filter: none;
+    border: {{css.border_px.standard}}px solid currentColor;
+  }
+}
+```
+
+Rules:
+
+- Never the bare `(prefers-contrast)`: it also matches people who asked for less contrast.
+- The default state already passes contrast, because some browsers never report
+  `prefers-reduced-transparency`.

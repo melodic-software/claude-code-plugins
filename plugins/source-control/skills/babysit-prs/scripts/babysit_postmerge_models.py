@@ -32,21 +32,6 @@ class _RunSearchCappedError(PostMergeReadError):
 _RunSearchCapped = _RunSearchCappedError
 
 
-class UnlistedRecordHoldError(PostMergeReadError):
-    """A github-actions[bot] dispatch by the deadline whose record listing read
-    empty twice, with no recorded lane run after the deadline completed.
-    `hold` names the case for the report; `dispatch`: no bot dispatch after
-    the deadline exists yet, so the one fresh run is asked for."""
-
-    def __init__(self, message: str, *, hold: str, dispatch: bool = False) -> None:
-        super().__init__(message)
-        self.hold = hold
-        self.dispatch = dispatch
-
-
-UnlistedRecordHold = UnlistedRecordHoldError
-
-
 class PostMergeWriteError(RuntimeError):
     """A remediation write failed."""
 
@@ -180,7 +165,6 @@ class MergeState:
     dispatch_covered: bool
     settled: bool = False
     settleable: bool = False
-    final_by_runs: bool = False
 
 
 @dataclass(frozen=True)
@@ -346,15 +330,6 @@ class _Tally:
     outstanding: list[datetime] = field(default_factory=list)
 
 
-@dataclass(frozen=True)
-class Anchor:
-    """The floor a trusted run advanced the lane check to, and the merges
-    after it that run (or one before it) judged final from their runs."""
-
-    at: datetime
-    passed: frozenset[int] = frozenset()
-
-
 def _settled_state(merge: AutoMerge) -> MergeState:
     return MergeState(merge, True, (), dispatch_covered=True, settled=True)
 
@@ -372,7 +347,6 @@ def verdict_exit(verdict: PostMergeVerdict) -> int:
 
 
 __all__ = [
-    "Anchor",
     "Failure",
     "MergeState",
     "PostMergeReadError",
@@ -383,8 +357,6 @@ __all__ = [
     "Run",
     "UncoveredMergeStop",
     "UncoveredMergeStopError",
-    "UnlistedRecordHold",
-    "UnlistedRecordHoldError",
     "_RunSearchCapped",
     "_RunSearchCappedError",
     "_Tally",

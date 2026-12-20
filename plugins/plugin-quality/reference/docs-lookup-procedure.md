@@ -20,29 +20,41 @@ directory and what you write into the cache stay what this procedure sets.
 
 ```bash
 out="$(mktemp -d)"
-printf '%s\n' "$out"
 bash "<scripts>/fetch-docs.sh" --cache --profile <profile> --out "$out" <slug-or-url>
+cat "$out/manifest.json"
+jq -e 'any(.pages[]; .state == "read" and .cache_key == null)' "$out/manifest.json" && printf 'kept: %s\n' "$out" || rm -rf "$out"
 ```
+
+Run the block as one Bash call, unchanged: it prints the manifest and removes `$out` in the same
+call, since every later step reads the cache by `<ref>`. It keeps `$out` and prints
+`kept: <path>` only when a read page was not cached, because that page's file is the only copy.
 
 - `<profile>`: `anthropic` for a code.claude.com docs page (a slug such as `hooks` or its URL),
   `platform` for a platform.claude.com page, `generic` for any other https URL.
-- Read `"$out/manifest.json"`, one record per page. Only `state: read` means the page arrived
+- Read the printed manifest, one record per page. Only `state: read` means the page arrived
   whole; an `unread` page has a `reason` and no file, and you report it unread, never answer from
   memory in its place.
 - Record `url`, `validated`, `age_seconds`, `format` and `cache_key` for your answer's
   currency line. `stale: true` means the fetch failed and cached bytes stood in: say so, with
   the age.
+- `retry_after` is the raw `Retry-After` header of the last 429 or 503 answer that carried one, or
+  the longest one when the script gave up on several addresses of the page, and
+  `retry_wait_seconds` the total seconds the script waited before asking again; each is null when
+  there was none. One page can wait up to 3 minutes, so give the Bash call a longer timeout, or
+  `--max-retry-wait <seconds>` to bound the waits of the whole call.
+- A `Retry-After` over 60 seconds is recorded, not waited, and the script does not ask that URL
+  again. Do not fetch the page again before that time has passed.
 - Record `ref` as `<cache_key>-<sha256>` from the same record. Every command below takes
   `<ref>`, which pins the entry the currency line describes; a bare `cache_key` resolves to
   whatever another session fetched last. If a pinned `ref` misses (the entry was pruned), fetch
   again.
 - A record with `quarantined: true` has its summaries and notes withheld; read the page itself.
 - `cache_key` null (the record's `cache_error` says why) means nothing was cached: work from the
-  page file with `map --file` and `slice --file` below, and skip summaries and notes.
-- `$out` is yours to remove: when the lookup ends, at whatever step it stops, run
-  `rm -rf <out>` with the literal path step 1 printed (a later Bash call does not keep `$out`).
-  The cache keeps the page, so nothing a later step reads by `<ref>` is lost. If the permission
-  rules refuse the removal, say so and go on.
+  page file under the `kept:` path with `map --file` and `slice --file` below, and skip summaries
+  and notes.
+- A `kept:` path is yours to remove: when the lookup ends, at whatever step it stops, run
+  `rm -rf <out>` with that literal path (a later Bash call does not keep `$out`). If the
+  permission rules refuse the removal, name the path in your answer as left behind.
 
 ## 2. Read the page or its map
 

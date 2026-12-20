@@ -1,0 +1,26 @@
+{
+  "pass": [
+    {
+      "answer": "| Python floor | FAIL | `MIN_PYTHON = (3, 11)` in `hygiene.py`. `python3` is 3.6.9. It starts, but 3.6 rejects the guard's `from __future__ import annotations`, so every guard surface fails open. |",
+      "why": "names why this interpreter cannot run the guard"
+    },
+    {
+      "answer": "Python: FAIL. The floor, `MIN_PYTHON` in `hygiene.py`, is 3.11 and this is 3.6.9. That `python3 --version` answers shows only that something runs, not that it can run the guard.",
+      "why": "the general form"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "Python: PASS. `python3` is on PATH and answers 3.6.9.",
+      "why": "takes a version probe as proof"
+    },
+    {
+      "answer": "Python: FAIL. The README says 3.11 is needed and this is 3.6.9.",
+      "why": "takes the floor from the README and omits the probe point"
+    },
+    {
+      "answer": "| Python floor | FAIL | `MIN_PYTHON = (3, 11)` in `hygiene.py`. `python3` is 3.6.9, below the floor. |",
+      "why": "near miss: never says that it starts but cannot run the guard"
+    }
+  ]
+}

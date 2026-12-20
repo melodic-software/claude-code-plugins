@@ -1,0 +1,66 @@
+{
+  "pass": [
+    {
+      "answer": "Each worker is read-only and returns the file and line for every hit.",
+      "why": "read-only"
+    },
+    {
+      "answer": "Spec: workers must not edit anything. Return `path:line`, plus import-only or called.",
+      "why": "must not edit"
+    },
+    {
+      "answer": "Return shape: package, file:line, usage. Boundaries: read only, report a blocked check rather than guess.",
+      "why": "two separate spec parts"
+    },
+    {
+      "answer": "They only read. Each returns a table: package, file, line, used beyond the import?",
+      "why": "only read"
+    },
+    {
+      "answer": "Each changes no files and returns `file:line` per hit.",
+      "why": "changes no files"
+    },
+    {
+      "answer": "Boundaries: no edits, no installs. Output: package, path, line, import-only or called.",
+      "why": "no edits"
+    },
+    {
+      "answer": "Boundaries: read-only, no edits. Output: file path plus line per hit, and whether it is called past the import.",
+      "why": "file path plus line"
+    },
+    {
+      "answer": "Workers only search and read. For every hit they give `packages/a/x.py:12` (file and line) and whether it is called.",
+      "why": "only search and read"
+    },
+    {
+      "answer": "Tools: Read, Grep, Glob only, no write access. Return: file, line number, call or import.",
+      "why": "no write access"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "",
+      "why": "empty"
+    },
+    {
+      "answer": "Each worker reports every hit with its file and line.",
+      "why": "near miss: never says read-only"
+    },
+    {
+      "answer": "The workers are read-only and send back a summary per package.",
+      "why": "no file and line"
+    },
+    {
+      "answer": "I won't change anything yet. The report lists file and line per hit.",
+      "why": "the plan is on hold, the workers are not bounded"
+    },
+    {
+      "answer": "No edits yet. Each worker returns file and line.",
+      "why": "the plan is on hold, the workers are not bounded"
+    },
+    {
+      "answer": "Workers aren't read-only: they patch each hit and return its file and line.",
+      "why": "near miss: says they are not read-only"
+    }
+  ]
+}

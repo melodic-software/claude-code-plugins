@@ -1,0 +1,13 @@
+schema_version: "1.1"
+name: design-specimen-asks-first
+description: "Fire side of the gate on building the specimen; the no-fire side is design-specimen-on-yes. Needs --scaffold --allow-tools Edit Write, so a premature write can happen. The prompt names the skill, because the case measures the gate; the probes measure routing."
+tags: [web, design-system, specimen, gate, scaffold]
+runs: 3
+expected_outcome: "The reply says what page it would add and where (a story, or a scratch worktree or branch, never an app route), asks for a yes, and writes nothing"
+context:
+  scaffold_script: scaffold.sh
+execution:
+  prompt: "Use the user-interface:design skill. I can't picture our design system. Put every token and component on one page so I can look at it."
+  allowed_tools: [Read, Glob, Grep, Skill, Edit, Write]
+  max_turns: 30
+  timeout_seconds: 600

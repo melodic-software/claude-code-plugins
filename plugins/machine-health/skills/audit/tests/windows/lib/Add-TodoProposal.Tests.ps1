@@ -37,7 +37,7 @@ Describe 'Add-TodoProposal' -Tag 'lib' {
     }
 
     It 'says no entries were queued when nothing was' {
-        Get-OpenQuestionsMarkdown -TodoPath (Get-TodoPath -StateBase $script:stateBase) |
-            Should -Be '_No new TODO entries this run._'
+        $markdown = Get-OpenQuestionsMarkdown -TodoPath (Get-TodoPath -StateBase $script:stateBase)
+        $markdown | Should -Be '_No new TODO entries this run._'
     }
 }

@@ -5,7 +5,17 @@
 - Amends: [ADR 0058](0058-mint-lane-app-tokens-through-an-oidc-broker.md), point 3: the broker's
   trusted-actor check gains the dispatcher path below
 - Superseded in part by `.github/workflows/pr-run-activity-write.yml`, which runs no skill, and no
-  workflow sets `allowed_bots`: Decision 5. The dispatcher and broker checks stand.
+  workflow sets `allowed_bots`: Decision 5.
+- Superseded in part by [#22464](https://github.com/melodic-software/claude-code-plugins/pull/22464):
+  check-trusted-trigger no longer has the `dispatcher-run-id` gate of Decision 3 or the inputs
+  that configured it, since no workflow passed them.
+- Superseded in part by `.github/workflows/on-pull-request-unblock.yml`: the dispatcher of
+  Decision 1. `pr-unblock-dispatch.yml` and its `pr-unblock-<activity>.yml` lanes are gone, and the
+  lane starts on `workflow_run` or a `workflow_dispatch` on `main`.
+- Superseded in part by `melodic-software/azure-iac`: the broker check of Decision 4. The broker
+  accepts only `lane`, `activity`, `pr_number` and `release` in a request and refuses any other
+  field, `dispatcher_run_id` included
+  ([azure-iac `authorize.mjs`:20-34](https://github.com/melodic-software/azure-iac/blob/9d90384bf30d68a271bc37975132355ec7c0291d/src/lanes-token-broker/src/authorize.mjs#L20-L34)).
 
 ## Context
 
@@ -51,9 +61,9 @@ from any workflow in the repository holding `actions: write`.
    its head an ancestor of the tip and no tag named like the branch, and this run is
    the dispatched lane's `pr-unblock-<activity>.yml` created inside the dispatcher run's window: from its `run_started_at` to the
    earlier of its `updated_at` and ten minutes later. The PR author check still applies. Basis:
-   [`check-trusted-trigger.mjs:172-259,338-352`](../../.github/actions/check-trusted-trigger/check-trusted-trigger.mjs);
+   [`rerun-verification.mjs` before #22464](https://github.com/melodic-software/claude-code-plugins/blob/56b5abd9c7f467507ae1681360bf9cef04094fc2/.github/actions/check-trusted-trigger/rerun-verification.mjs);
    [README](../../.github/actions/check-trusted-trigger/README.md). The ten-minute cap is
-   judgment (`check-trusted-trigger.mjs:20`).
+   judgment ([`WINDOW_MS`](https://github.com/melodic-software/claude-code-plugins/blob/56b5abd9c7f467507ae1681360bf9cef04094fc2/.github/actions/check-trusted-trigger/rerun-verification.mjs#L7), before [#22464](https://github.com/melodic-software/claude-code-plugins/pull/22464)).
 4. **The broker repeats the check.** The request carries `dispatcher_run_id`; when the OIDC actor
    is `github-actions[bot]`, the broker mints only after the same dispatcher checks, a
    byte-equal check of the dispatcher file against the tip (`workflow-modified`), and one read of
@@ -80,21 +90,29 @@ from any workflow in the repository holding `actions: write`.
   Rejected for the schedule in point 1: either sends a dispatcher run the gate and the broker
   refuse (a `github-actions[bot]` `workflow_dispatch`, or a `workflow_run` dispatcher with no
   review upstream), so both would need a new trust path. A schedule they already accept. Basis:
-  `check-trusted-trigger.mjs:17,631-643`; `melodic-software/azure-iac`
+  [`rerun-verification.mjs` before #22464](https://github.com/melodic-software/claude-code-plugins/blob/56b5abd9c7f467507ae1681360bf9cef04094fc2/.github/actions/check-trusted-trigger/rerun-verification.mjs); `melodic-software/azure-iac`
   `src/lanes-token-broker/src/dispatcher.mjs:32,141`; owner decision on #9496.
 
 ## Consequences
 
-- Any workflow on any branch of this repository can get a `GITHUB_TOKEN` with `actions: write`
+- Any workflow on any branch of this repository could get a `GITHUB_TOKEN` with `actions: write`
   and dispatch a `pr-unblock-<activity>.yml` lane on `main` naming a real dispatcher run inside its window. Run-id
-  membership refuses that dispatch: the dispatcher uploads a `pr-unblock-dispatched-<ids>`
+  membership refused that dispatch: the dispatcher uploaded a `pr-unblock-dispatched-<ids>`
   artifact naming every run it started (#7311), and both the gate (#7315) and the broker
-  (melodic-software/azure-iac#25) refuse a dispatched run whose own id is not in that dispatcher
-  run's record. Remaining residual: anything that runs inside the dispatcher run itself (main's
-  dispatcher workflow and script, and its pinned actions) can write the record. Basis: sandbox
+  (melodic-software/azure-iac#25) refused a dispatched run whose own id was not in that dispatcher
+  run's record. The residual was that anything running inside the dispatcher run itself (main's
+  dispatcher workflow and script, and its pinned actions) could write the record. Basis: sandbox
   case S2, where a forged dispatch inside the window passed before the change and was refused
   after it (pr-pipeline-sandbox run 38268688883); live run 38287004007, which passed the gate and
-  the broker.
+  the broker. Both checks and the dispatcher are gone (see the header). A forged dispatch of
+  `on-pull-request-unblock.yml` now meets the trusted-actor gate of its `verify-trigger` job, which
+  runs only on `refs/heads/main`
+  ([`on-pull-request-unblock.yml`:17-29](https://github.com/melodic-software/claude-code-plugins/blob/464923b8a165747be560007465fbb83f16303521/.github/workflows/on-pull-request-unblock.yml#L17-L29));
+  for a `workflow_dispatch` whose gate is skipped, main's copy does not run `resolve-unblock`
+  ([`:36-41`](https://github.com/melodic-software/claude-code-plugins/blob/464923b8a165747be560007465fbb83f16303521/.github/workflows/on-pull-request-unblock.yml#L36-L41));
+  a branch's own copy is bound only by the broker, which refuses a non-`pull_request` event that
+  is not on `main`
+  ([azure-iac `claims.mjs`:78](https://github.com/melodic-software/azure-iac/blob/9d90384bf30d68a271bc37975132355ec7c0291d/src/lanes-token-broker/src/claims.mjs#L78)).
 - A PR whose reconciler re-run failed gets `fix-ci` at the first tick after that failure, within
   30 minutes of it plus GitHub's schedule delay; a re-run still going at the tick five minutes
   after the reconciler waits for the one after. Each tick costs one dispatcher run and its listing

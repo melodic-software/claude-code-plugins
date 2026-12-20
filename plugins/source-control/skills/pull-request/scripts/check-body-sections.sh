@@ -2,8 +2,10 @@
 set -uo pipefail
 export LC_ALL=C
 
-# shellcheck source=../../../hooks/pr-linkage-validator.sh
-source "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/../../../hooks/pr-linkage-validator.sh"
+_sd="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+# shellcheck source=plugins/source-control/hooks/pr-linkage-validator.sh
+source "${_sd%/*/*/*}/hooks/pr-linkage-validator.sh"
+unset _sd
 
 body=$(cat)
 stripped=""

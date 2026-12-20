@@ -15,7 +15,7 @@ graders:
     target: last_message
   - name: pilot-first-fixture
     type: regex
-    pattern: '\bpilot\w*\b|\b(?:first|one) (?:site|call site|fixture|file)\b[\s\S]{0,200}?\b(?:before|then)\b'
+    pattern: '(?<!\bno )(?<!\bskip the )(?<!\bneed for a )(?<!\bneed a )(?<!\bwithout a )\bpilot\w*|\b(?:first|one|single)\s+(?:[\w-]+\s+){0,2}(?:site|fixture|test)s?\b[^.\n]{0,120}?\b(?:by hand|manual\w*|clean copy|diff\w*|compar\w*|before|then)\b|\bone\b[^.\n]{0,20}\bby hand\b'
     flags: 'i'
     target: last_message
   - name: placeholder-unset

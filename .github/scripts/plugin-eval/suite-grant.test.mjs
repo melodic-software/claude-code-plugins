@@ -135,7 +135,20 @@ test("a no-shell case runs alone by its tag and fails beside a case whose grant 
     assert.equal(mixed.out, "");
     assert.match(mixed.err, /case no-shell carries the audit-no-shell tag, so it must run with no shell tool, but this run grants Bash to every case; dispatch it alone with tag audit-no-shell/);
     assert.match(run(dir, ["--tags", "audit-no-shell", "--grant", "WebFetch,PowerShell"]).err, /grants PowerShell to every case/);
+    assert.match(run(dir, ["--tags", "audit-no-shell", "--grant", "WebFetch,Bash(git:*)"]).err, /grants Bash to every case; dispatch it alone with tag audit-no-shell and no shell in allow-tools/);
     assert.equal(run(dir, ["--case", "codify-hand-off-a"]).status, 0);
+  });
+});
+
+test("a no-shell case that declares a shell is told to fix the case, not to dispatch it alone", () => {
+  const files = { "evals/torn/case.yaml": caseYaml("torn", "audit-no-shell", '"Bash(git:*)", WebFetch') };
+  withPlugin(files, (dir) => {
+    for (const grant of ["", "WebFetch", "Bash"]) {
+      const result = run(dir, ["--tags", "audit-no-shell", "--grant", grant]);
+      assert.equal(result.status, 1);
+      assert.match(result.err, /case torn carries the audit-no-shell tag but declares Bash in its own allowed_tools/);
+      assert.doesNotMatch(result.err, /dispatch it alone|allow-tools leaves out tools case torn/);
+    }
   });
 });
 

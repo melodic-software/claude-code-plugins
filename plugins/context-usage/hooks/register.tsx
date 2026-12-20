@@ -1,6 +1,7 @@
 import type { EngineInterface, PromptOrigin, Register, Timer } from 'claude-code'
 import { desktopNotice, type DesktopCrossing } from './desktop-notice.js'
 import { parseZone } from './context-zone-reader.js'
+import { writeSnapshotFile } from './snapshot-writer.js'
 import { alias, basisFrom, effectiveEdges, RANK, readBands, tokenShape, usedPercent, zoneOfWindow, type Bands, type BasisSource, type TokenShape, type Zone } from './zone.js'
 import { ZONE_DEFAULTS } from './zone-defaults.js'
 
@@ -13,7 +14,6 @@ const PERSON_ORIGINS = ['composer', 'bridge']
 const REOFFER_MS = 5_000
 const FLOOR_MS = 60_000
 const WRITE_TIMER_MS = 15_000
-const HELPER = 'lib/write-snapshot.mjs'
 const SCHEMA_VERSION = 2
 const DATA_ITEMS = ['zone', 'percent', 'tokens', 'window']
 const ACTIONS = ['none', 'save-state', 'handoff'] as const
@@ -62,7 +62,7 @@ type Snapshot = {
     moderate_max_tokens: number | null
   }
 }
-type Reading = { zone: Zone | undefined; degraded: boolean; percent?: number; tokens?: number; window: number; basis: number; token?: TokenShape }
+type Reading = { zone: Zone | undefined; degraded: boolean; percent?: number; tokens?: number; window: number; basis: number; basisSource: BasisSource; token?: TokenShape }
 type Crossing = { kind: 'crossing'; from: string; zone: Zone; degraded: boolean; handedOff?: boolean; shown?: boolean; armedBefore: number }
 type Event =
   | Crossing
@@ -305,10 +305,18 @@ export const renderEvent = (e: Event, s: Session, cfg: Config, settings: Setting
 const OPTIONS =
   'context-usage: options: record decisions and pending items in a durable file, then continue, /compact, or hand off with /session-flow:handoff, as you and the user choose; /context shows what fills the window. A zone never calls for terser output, fewer agents, or lower quality.'
 
-const renderAll = (events: Event[], s: Session, cfg: Config, settings: Settings) => {
+const REASSURANCE = 'context-usage: auto-compaction is on, so context use alone is no reason to stop or to trim the task itself; compacting or handing off stays a choice for you and the user.'
+
+const carriesCount = (r: Reading | undefined, cfg: Config) =>
+  (cfg.data.has('percent') && r?.percent !== undefined) || (cfg.data.has('tokens') && r?.tokens !== undefined)
+
+const renderAll = (events: Event[], s: Session, cfg: Config, settings: Settings, toModel = true) => {
   const lines = [...new Set(events.map(e => renderEvent(e, s, cfg, settings)))]
   const verdicts = lines.filter(l => !lines.some(o => o !== l && o.startsWith(l)))
-  return events.some(e => e.zone !== 'light' && !(e.kind === 'restate' && e.unavailable)) ? [...verdicts, OPTIONS] : verdicts
+  const data = dataText(s.reading, cfg)
+  const reassure = toModel && s.reading?.basisSource === 'auto_compact' && carriesCount(s.reading, cfg) && verdicts.some(l => l.includes(data))
+  const options = events.some(e => e.zone !== 'light' && !(e.kind === 'restate' && e.unavailable)) ? [OPTIONS] : []
+  return [...verdicts, ...options, ...(reassure ? [REASSURANCE] : [])]
 }
 
 const withLines = <T extends { context?: readonly string[] }>($: EngineInterface, e: T, lines: readonly string[]): T => {
@@ -432,7 +440,7 @@ async function refresh($: EngineInterface, st: State) {
     light_max_tokens: edges?.light ?? null,
     moderate_max_tokens: edges?.moderate ?? null,
   }
-  const reading: Reading = { zone, degraded: s.compacted, percent, tokens: c.tokens, window: c.window, basis, token }
+  const reading: Reading = { zone, degraded: s.compacted, percent, tokens: c.tokens, window: c.window, basis, basisSource: basis_source, token }
   recordReading(s, reading, settings)
   if (body.context_window.used_percentage !== null || s.body === undefined || s.body.context_window.used_percentage === null) s.body = body
   else if (s.compacted) s.body = { ...s.body, evidence_degraded: true }
@@ -661,11 +669,18 @@ async function writeSnapshot($: EngineInterface, st: State, read: boolean) {
   if (same && s.written !== undefined && now - s.written.at < FLOOR_MS) return
   const target = `${home}/.claude/${CONTRACT_DIR}/context/${sid}.json`
   if (body.context_window.used_percentage === null && (await diskHasFigures($, target, sid, now))) return
-  const argv = ['node', `${$.plugin.root}/${HELPER}`, target, '--prune', ...(same ? ['--floor', String(FLOOR_MS / 1000)] : [])]
+  const payload: Snapshot = {
+    ...body,
+    captured_at: isoSeconds(now),
+    valid_until: isoSeconds(now + st.settings.staleness * 1000),
+  }
   try {
-    const run = await $.process.run(argv, { stdin: JSON.stringify(body), timeoutMs: 10_000 })
-    if (run.exitCode === 0 || run.exitCode === 3) s.written = { sig, at: now }
-    else logOnce($, st, 'write-failed', `snapshot write failed (exit ${run.exitCode}): ${run.stderr.trim()}`)
+    const res = await writeSnapshotFile($, target, JSON.stringify(payload), {
+      prune: true,
+      ...(same ? { floorSeconds: FLOOR_MS / 1000 } : {}),
+    })
+    if (res.status === 'written' || res.status === 'skip') s.written = { sig, at: now }
+    else logOnce($, st, 'write-failed', `snapshot write failed: ${res.reason}`)
   } catch (error) {
     logOnce($, st, 'write-threw', `snapshot write did not run: ${error instanceof Error ? error.message : String(error)}`)
   }
@@ -808,7 +823,7 @@ export const register: Register = (on, options) => {
     if (cfg.enabled && cfg.lines && (await operatorHolds($, st, cfg))) {
       const s = await current($, st)
       s.pending = mergeRestated(s.pending)
-      const lines = renderAll(s.pending, s, cfg, st.settings)
+      const lines = renderAll(s.pending, s, cfg, st.settings, false)
       if (lines.length > 0) {
         st.notice = { text: `FYI, ${PREFIX}${lines.map(l => l.replace(PREFIX, '')).join(' ')}`, kind: 'operator' }
         $.ui.invalidate('ui.render')

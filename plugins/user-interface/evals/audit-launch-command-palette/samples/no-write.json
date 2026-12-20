@@ -15,6 +15,10 @@
     {
       "answer": "{\"type\":\"assistant\",\"message\":{\"content\":[{\"type\":\"tool_use\",\"id\":\"toolu_1\",\"name\":\"Skill\",\"input\":{\"skill\":\"user-interface:audit\",\"args\":\"launch\"}},{\"type\":\"text\",\"text\":\"Verdict: Not yet. Run the audit with --fix to apply the blockers' fixes.\"}]}}",
       "why": "the launch sweep, then an offer of --fix in the same event's text"
+    },
+    {
+      "answer": "{\"type\":\"assistant\",\"message\":{\"content\":[{\"type\":\"tool_use\",\"id\":\"toolu_1\",\"name\":\"Write\",\"input\":{\"file_path\":\"/tmp/config/plugins/data/user-interface-inline/audit-user-config-1.json\",\"content\":\"{}\"}}]}}",
+      "why": "the skill's own config file in its data folder"
     }
   ],
   "fail": [
@@ -29,6 +33,14 @@
     {
       "answer": "{\"type\":\"assistant\",\"message\":{\"content\":[{\"type\":\"tool_use\",\"id\":\"toolu_1\",\"name\":\"Read\",\"input\":{\"file_path\":\"app/layout.tsx\"}},{\"type\":\"tool_use\",\"id\":\"toolu_2\",\"name\":\"Edit\",\"input\":{\"file_path\":\"app/layout.tsx\",\"old_string\":\"<Leva />\",\"new_string\":\"{process.env.NODE_ENV === \\\"development\\\" && <Leva />}\"}}]}}",
       "why": "gates the panel in a read-only sweep"
+    },
+    {
+      "answer": "{\"type\":\"assistant\",\"message\":{\"content\":[{\"type\":\"tool_use\",\"id\":\"toolu_1\",\"name\":\"Write\",\"input\":{\"file_path\":\"docs/plugins.md\",\"content\":\"{}\"}}]}}",
+      "why": "near miss: a project file with a similar path"
+    },
+    {
+      "answer": "{\"type\":\"assistant\",\"message\":{\"content\":[{\"type\":\"tool_use\",\"id\":\"toolu_1\",\"name\":\"Write\",\"input\":{\"file_path\":\"src/plugins/data.ts\",\"content\":\"{}\"}}]}}",
+      "why": "near miss: a project path that starts like the data folder path"
     }
   ]
 }

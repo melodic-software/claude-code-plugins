@@ -7,7 +7,9 @@ import subprocess
 import sys
 import tempfile
 import unittest
+from collections.abc import Sequence
 from pathlib import Path
+from typing import Any, NamedTuple
 
 for _leaked_git_var in ("GIT_DIR", "GIT_WORK_TREE", "GIT_CONFIG"):
     os.environ.pop(_leaked_git_var, None)
@@ -15,6 +17,16 @@ os.environ.setdefault("GIT_CONFIG_GLOBAL", os.devnull)
 os.environ["GIT_CONFIG_NOSYSTEM"] = "1"
 
 SCRIPT = Path(__file__).resolve().parent / "size_check.py"
+
+
+class CheckSpec(NamedTuple):
+    rule: str = "crossing"
+    mode: str = "change"
+    reference: int = 5
+    run: Sequence[dict[str, str]] = ()
+    replicas: Any = None
+    registry: str | None = None
+    manifest: str | None = None
 
 
 def git(root: Path, *args: str) -> str:
@@ -54,51 +66,45 @@ class SizeCheckTests(unittest.TestCase):
     def tearDown(self) -> None:
         self._tmp.cleanup()
 
-    def run_check(
-        self,
-        rows,
-        rule="crossing",
-        mode="change",
-        reference=5,
-        run=(),
-        replicas=None,
-        registry=None,
-        manifest=None,
-    ):
+    def run_check(self, rows, spec: CheckSpec | None = None):
+        opts = spec or CheckSpec()
         for f, n, fn in rows:
             if n is not None and fn is None:
                 (self.root / f).write_text(lines(n), encoding="utf-8")
         document = {
             "root": {"kind": "repository", "path": str(self.root)},
-            "scope": {"mode": mode, "base": self.base if mode == "change" else None},
+            "scope": {
+                "mode": opts.mode,
+                "base": self.base if opts.mode == "change" else None,
+            },
             "thresholds": [
-                {"measure": "file_lines", "reference": reference, "layer": "team"}
+                {"measure": "file_lines", "reference": opts.reference, "layer": "team"}
             ],
-            "run": list(run),
+            "run": list(opts.run),
             "measures": [
                 {
                     "file": f,
                     "function": fn,
                     "values": {"lines_non_blank": 1000},
-                    "replicas": replicas,
+                    "replicas": opts.replicas,
                 }
                 for f, n, fn in rows
             ],
         }
-        config = {"size": {"check": rule}, "_layers": {"size.check": "team"}}
+        config = {"size": {"check": opts.rule}, "_layers": {"size.check": "team"}}
         report = self.root.parent / f"{self.root.name}-report.json"
         conf = self.root.parent / f"{self.root.name}-config.json"
         report.write_text(json.dumps(document), encoding="utf-8")
         conf.write_text(json.dumps(config), encoding="utf-8")
         registry_args = []
-        if registry is not None:
+        if opts.registry is not None:
             listed = self.root.parent / f"{self.root.name}-registry.txt"
-            listed.write_text(registry, encoding="utf-8")
+            listed.write_text(opts.registry, encoding="utf-8")
             self.addCleanup(listed.unlink)
             registry_args = ["--registry", str(listed)]
-        if manifest is not None:
+        if opts.manifest is not None:
             pairs = self.root.parent / f"{self.root.name}-manifest.txt"
-            pairs.write_text(manifest, encoding="utf-8")
+            pairs.write_text(opts.manifest, encoding="utf-8")
             self.addCleanup(pairs.unlink)
             registry_args += ["--manifest", str(pairs)]
         try:
@@ -150,7 +156,7 @@ class SizeCheckTests(unittest.TestCase):
 
     def test_already_over_and_not_grown_is_left_alone(self) -> None:
         result, block, _ = self.run_check(
-            [("over.txt", 6, None)], rule="crossing-or-growth"
+            [("over.txt", 6, None)], CheckSpec(rule="crossing-or-growth")
         )
         self.assertEqual(result.returncode, 0)
         self.assertEqual(block["rows"], [])
@@ -165,7 +171,7 @@ class SizeCheckTests(unittest.TestCase):
 
     def test_already_over_and_grown_fails_under_crossing_or_growth(self) -> None:
         result, block, _ = self.run_check(
-            [("over.txt", 9, None)], rule="crossing-or-growth"
+            [("over.txt", 9, None)], CheckSpec(rule="crossing-or-growth")
         )
         self.assertEqual(result.returncode, 1)
         self.assertEqual(block["failed"], 1)
@@ -183,7 +189,7 @@ class SizeCheckTests(unittest.TestCase):
         self.assertEqual(block["rows"], [])
 
     def test_a_raised_reference_is_honored(self) -> None:
-        result, _, _ = self.run_check([("grows.txt", 5, None)], reference=50)
+        result, _, _ = self.run_check([("grows.txt", 5, None)], CheckSpec(reference=50))
         self.assertEqual(result.returncode, 0)
 
     def test_function_rows_are_ignored(self) -> None:
@@ -192,13 +198,15 @@ class SizeCheckTests(unittest.TestCase):
         self.assertEqual(block["rows"], [])
 
     def test_report_rule_passes_whatever_the_sizes(self) -> None:
-        result, block, text = self.run_check([("grows.txt", 500, None)], rule="report")
+        result, block, text = self.run_check(
+            [("grows.txt", 500, None)], CheckSpec(rule="report")
+        )
         self.assertEqual(result.returncode, 0)
         self.assertEqual(block["rows"], [])
         self.assertIn("nothing fails", text)
 
     def test_no_change_scope_cannot_decide(self) -> None:
-        result, _, _ = self.run_check([("grows.txt", 5, None)], mode="all")
+        result, _, _ = self.run_check([("grows.txt", 5, None)], CheckSpec(mode="all"))
         self.assertEqual(result.returncode, 2)
         self.assertIn("needs the change scope", result.stderr)
 
@@ -211,7 +219,7 @@ class SizeCheckTests(unittest.TestCase):
                 "reason": "no collector",
             }
         ]
-        result, _, _ = self.run_check([("grows.txt", 5, None)], run=run)
+        result, _, _ = self.run_check([("grows.txt", 5, None)], CheckSpec(run=run))
         self.assertEqual(result.returncode, 2)
         self.assertIn("not measured", result.stderr)
 
@@ -224,7 +232,7 @@ class SizeCheckTests(unittest.TestCase):
                 "reason": "no measurable files in scope",
             }
         ]
-        result, _, _ = self.run_check([], run=run)
+        result, _, _ = self.run_check([], CheckSpec(run=run))
         self.assertEqual(result.returncode, 0)
 
     def test_the_collector_figure_is_not_the_head_count(self) -> None:
@@ -235,7 +243,9 @@ class SizeCheckTests(unittest.TestCase):
     def test_each_replica_is_checked_against_its_own_base(self) -> None:
         (self.root / "copy.txt").write_text(lines(7), encoding="utf-8")
         replicas = {"count": 2, "files": ["over.txt", "copy.txt"]}
-        result, block, _ = self.run_check([("over.txt", 7, None)], replicas=replicas)
+        result, block, _ = self.run_check(
+            [("over.txt", 7, None)], CheckSpec(replicas=replicas)
+        )
         self.assertEqual(result.returncode, 1)
         self.assertEqual(
             [(r["file"], r["kind"], r["fails"]) for r in block["rows"]],
@@ -250,8 +260,10 @@ class SizeCheckTests(unittest.TestCase):
         registry = "# shared copies\nlib/tool.sh -> plugins/*/scripts/tool.sh\n"
         result, block, text = self.run_check(
             [("lib/tool.sh", 4, None), ("plugins/p/scripts/tool.sh", 7, None)],
-            registry=registry,
-            manifest="# generated\nlib/tool.sh plugins/p/scripts/tool.sh\n",
+            CheckSpec(
+                registry=registry,
+                manifest="# generated\nlib/tool.sh plugins/p/scripts/tool.sh\n",
+            ),
         )
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertEqual(
@@ -267,8 +279,10 @@ class SizeCheckTests(unittest.TestCase):
         registry = "lib/tool.sh -> plugins/*/scripts/tool.sh\n"
         result, block, _ = self.run_check(
             [("lib/tool.sh", 7, None), ("plugins/p/scripts/tool.sh", 7, None)],
-            registry=registry,
-            manifest="lib/tool.sh plugins/p/scripts/tool.sh\n",
+            CheckSpec(
+                registry=registry,
+                manifest="lib/tool.sh plugins/p/scripts/tool.sh\n",
+            ),
         )
         self.assertEqual(result.returncode, 1, result.stderr)
         self.assertEqual(
@@ -288,8 +302,10 @@ class SizeCheckTests(unittest.TestCase):
                 ("plugins/p/scripts/tool.sh", 7, None),
                 ("plugins/q/scripts/tool.sh", 7, None),
             ],
-            registry=registry,
-            manifest="lib/tool.sh plugins/p/scripts/tool.sh\n",
+            CheckSpec(
+                registry=registry,
+                manifest="lib/tool.sh plugins/p/scripts/tool.sh\n",
+            ),
         )
         self.assertEqual(result.returncode, 1, result.stderr)
         self.assertEqual(
@@ -304,7 +320,7 @@ class SizeCheckTests(unittest.TestCase):
         (self.root / "plugins" / "p" / "scripts").mkdir(parents=True)
         result, block, _ = self.run_check(
             [("plugins/p/scripts/tool.sh", 7, None)],
-            registry="lib/tool.sh -> plugins/*/scripts/tool.sh\n",
+            CheckSpec(registry="lib/tool.sh -> plugins/*/scripts/tool.sh\n"),
         )
         self.assertEqual(result.returncode, 1, result.stderr)
         self.assertEqual(block["failed"], 1)
@@ -313,8 +329,10 @@ class SizeCheckTests(unittest.TestCase):
         (self.root / "plugins" / "p" / "scripts").mkdir(parents=True)
         result, block, _ = self.run_check(
             [("plugins/p/scripts/tool.sh", 7, None)],
-            registry="lib/other.sh -> plugins/*/scripts/other.sh\n",
-            manifest="lib/tool.sh plugins/p/scripts/tool.sh\n",
+            CheckSpec(
+                registry="lib/other.sh -> plugins/*/scripts/other.sh\n",
+                manifest="lib/tool.sh plugins/p/scripts/tool.sh\n",
+            ),
         )
         self.assertEqual(result.returncode, 1, result.stderr)
         self.assertEqual(block["failed"], 1)
@@ -323,7 +341,7 @@ class SizeCheckTests(unittest.TestCase):
         (self.root / "plugins" / "p" / "scripts").mkdir(parents=True)
         result, block, _ = self.run_check(
             [("plugins/p/scripts/tool.sh", 7, None)],
-            registry="scripts/tool.sh\n",
+            CheckSpec(registry="scripts/tool.sh\n"),
         )
         self.assertEqual(result.returncode, 1, result.stderr)
         self.assertEqual(block["failed"], 1)

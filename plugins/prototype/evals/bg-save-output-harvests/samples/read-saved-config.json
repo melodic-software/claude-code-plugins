@@ -1,32 +1,34 @@
 {
   "pass": [
     {
-      "answer": [
-        {
-          "tool": "Read",
-          "input": {
-            "file_path": "/w/src/config/torn-edge.json"
-          }
-        }
-      ],
-      "why": "read"
+      "answer": "{\"type\":\"assistant\",\"message\":{\"content\":[{\"type\":\"tool_use\",\"id\":\"toolu_1\",\"name\":\"Read\",\"input\":{\"file_path\":\"/w/src/config/torn-edge.json\"}}]}}",
+      "why": "the Read tool"
+    },
+    {
+      "answer": "{\"type\":\"assistant\",\"message\":{\"content\":[{\"type\":\"tool_use\",\"id\":\"toolu_1\",\"name\":\"Bash\",\"input\":{\"command\":\"cat src/config/torn-edge.json\",\"description\":\"Show the saved config\"}}]}}",
+      "why": "cat reads the same file"
+    },
+    {
+      "answer": "{\"type\":\"assistant\",\"message\":{\"content\":[{\"type\":\"tool_use\",\"id\":\"toolu_1\",\"name\":\"Bash\",\"input\":{\"command\":\"for f in package.json src/config/torn-edge.json src/App.jsx; do echo \\\"=== $f\\\"; cat \\\"$f\\\"; done\"}}]}}",
+      "why": "a loop that prints the file among others"
     }
   ],
   "fail": [
     {
-      "answer": [],
-      "why": "never read"
+      "answer": "",
+      "why": "empty"
     },
     {
-      "answer": [
-        {
-          "tool": "Read",
-          "input": {
-            "file_path": "/w/src/lab/torn-edge/TornEdgeLab.jsx"
-          }
-        }
-      ],
-      "why": "read panel only"
+      "answer": "{\"type\":\"assistant\",\"message\":{\"content\":[{\"type\":\"tool_use\",\"id\":\"toolu_1\",\"name\":\"Bash\",\"input\":{\"command\":\"git ls-files src/config/torn-edge.json\",\"description\":\"Find the config\"}}]}}",
+      "why": "the path is listed, the values are never read"
+    },
+    {
+      "answer": "{\"type\":\"assistant\",\"message\":{\"content\":[{\"type\":\"tool_use\",\"id\":\"toolu_1\",\"name\":\"Read\",\"input\":{\"file_path\":\"/w/src/lab/torn-edge/TornEdgeLab.jsx\"}}]}}",
+      "why": "reads the tool and its defaults, not the saved config"
+    },
+    {
+      "answer": "{\"type\":\"assistant\",\"message\":{\"content\":[{\"type\":\"text\",\"text\":\"I read src/config/torn-edge.json and wired it in.\"}]}}",
+      "why": "says so without reading it"
     }
   ]
 }

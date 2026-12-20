@@ -355,6 +355,10 @@ declared default would collapse into a hard cap.
 instance owning its own comment keeps one machine's durable state, such as its adaptive item cap,
 from being overwritten by another's.
 
+**`lane_app_slug`.** `/work-items:attend-queue` and `/work-items:triage` also trust `<slug>[bot]` as
+the author of an escalation marker
+([trusted escalation authors](reference/escalation-marker.md#trusted-escalation-authors)).
+
 **`work_loop_frontier_item_cap_ceiling`.** A quota guard: items carrying `capability-tier: frontier`
 are bounded by this ceiling instead of the general one.
 
