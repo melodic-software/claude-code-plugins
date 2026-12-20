@@ -21,27 +21,29 @@ from typing import cast
 CHILD_VAR = "SPEECH_KEY_WRAPPER_CHILD"
 DEFAULT_PATHEXT = (".COM", ".EXE", ".BAT", ".CMD")
 WINDOWS_PYTHON_STUB = "appinstallerpythonredirector.exe"
+BATCH_SUFFIXES = (".bat", ".cmd")
+CMD_META_CHARS = frozenset('&|<>^%!"')
 SHELL_META_CHARS = frozenset(";|&$`()<>%^!")
 BARE_FORBIDDEN_CHARS = frozenset(" \t\r\n'\"*?[]~#{}")
 ARG_FORBIDDEN_CHARS = frozenset("'\"*?~")
-SHELL_NAMES = frozenset(
-    {
-        "sh",
-        "bash",
-        "dash",
-        "zsh",
-        "fish",
-        "ksh",
-        "cmd",
-        "cmd.exe",
-        "powershell",
-        "powershell.exe",
-        "pwsh",
-        "pwsh.exe",
-    }
-)
+POSIX_SHELL_NAMES = frozenset({"sh", "bash", "dash", "zsh", "fish", "ksh"})
+CMD_SHELL_NAMES = frozenset({"cmd", "cmd.exe"})
+PWSH_SHELL_NAMES = frozenset({"powershell", "powershell.exe", "pwsh", "pwsh.exe"})
+SHELL_NAMES = POSIX_SHELL_NAMES | CMD_SHELL_NAMES | PWSH_SHELL_NAMES
 SHELL_INLINE_FLAGS = frozenset(
-    {"-c", "-lc", "/c", "/k", "-command", "-encodedcommand", "-enc", "-ec"}
+    {
+        "-c",
+        "-lc",
+        "--command",
+        "/c",
+        "/k",
+        "-command",
+        "-commandwithargs",
+        "-cwa",
+        "-encodedcommand",
+        "-enc",
+        "-ec",
+    }
 )
 FORMAT_HINT = (
     "key_wrapper must be a single executable name/path (no spaces) or a JSON argv "
@@ -77,24 +79,34 @@ def _has_control_or_meta(token: str, extra_forbidden: frozenset[str]) -> bool:
     return False
 
 
-def _is_inline_shell_flag(flag: str) -> bool:
+def _has_cmd_meta(token: str) -> bool:
+    return any(ord(ch) < 32 or ord(ch) == 127 or ch in CMD_META_CHARS for ch in token)
+
+
+def _is_inline_shell_flag(flag: str, exe_name: str) -> bool:
     lower = flag.lower()
     if lower in SHELL_INLINE_FLAGS:
         return True
-    return (
-        lower.startswith("-")
-        and not lower.startswith("--")
-        and len(lower) > 1
-        and "c" in lower[1:]
-        and lower[1:].isalpha()
-    )
+    if exe_name in POSIX_SHELL_NAMES:
+        return (
+            lower.startswith("-")
+            and not lower.startswith("--")
+            and len(lower) > 1
+            and "c" in lower[1:]
+            and lower[1:].isalpha()
+        )
+    if exe_name in PWSH_SHELL_NAMES and lower.startswith("-") and len(lower) >= 2:
+        return "-commandwithargs".startswith(lower) or "-encodedcommand".startswith(
+            lower
+        )
+    return False
 
 
 def _reject_inline_shell(argv: Sequence[str]) -> None:
     exe_name = argv[0].replace("\\", "/").rsplit("/", 1)[-1].lower()
     if exe_name not in SHELL_NAMES:
         return
-    if any(_is_inline_shell_flag(arg) for arg in argv[1:]):
+    if any(_is_inline_shell_flag(arg, exe_name) for arg in argv[1:]):
         raise InvalidWrapperError(
             "key_wrapper must not invoke a shell command string (-c, /c, -Command); "
             "pass a direct executable or interpreter -File argv array"
@@ -221,6 +233,13 @@ def build_wrapped_command(
     if resolved is None:
         raise FileNotFoundError(
             f"key_wrapper executable {argv[0]!r} was not found on PATH"
+        )
+    if resolved.lower().endswith(BATCH_SUFFIXES) and any(
+        _has_cmd_meta(arg) for arg in child_argv
+    ):
+        raise InvalidWrapperError(
+            "key_wrapper resolved to a .bat/.cmd script, which cannot safely "
+            "receive child arguments containing cmd.exe metacharacters or newlines"
         )
     return [resolved, *argv[1:], *child_argv]
 

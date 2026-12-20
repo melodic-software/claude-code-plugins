@@ -12,7 +12,14 @@ from types import ModuleType
 from typing import Any, cast
 
 from babysit_merge_constants import EXPECTED_HEAD_RE
-from babysit_util import dig, is_json_array, is_json_object, json_array, json_object
+from babysit_util import (
+    CommandOptions,
+    dig,
+    is_json_array,
+    is_json_object,
+    json_array,
+    json_object,
+)
 
 
 def _bm() -> ModuleType:
@@ -73,8 +80,7 @@ def branch_update_decision(repo: str, number: int, head_sha: str) -> dict[str, A
         proc = bm.run_command(
             [bash, "-c", 'printf %s "$1" | "$BASH" "$0"']
             + [str(bm.BRANCH_UPDATE_METHOD), json.dumps(signals)],
-            allowed_executables=(bash,),
-            check=False,
+            CommandOptions(allowed_executables=(bash,), check=False),
         )
         if proc.returncode != 0:
             raise RuntimeError(f"exit {proc.returncode}: {proc.stderr.strip()}")

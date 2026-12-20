@@ -119,7 +119,7 @@ def _namespace_holds(src: str, lo: int, name: str, paths: list[str]) -> set[str]
             return None
         targets = files if loaded is None else files.intersection(loaded)
         for file in sorted(targets):
-            found = reader.namespace(src, *span, file, name, loaders)
+            found = reader.namespace(src, span, file, name, loaders)
             if not found["safe"]:
                 return None
             trusted.update(found["trusted"])
@@ -184,7 +184,7 @@ def _passes_fresh(
         for name, index in needs:
             sources = _matching_import_sources(reader, src, imported, (lo, file), name)
             for source in sources:
-                taken = reader.fresh_args(src, *span, name, source, index)
+                taken = reader.fresh_args(src, span, name, source, index)
                 if taken is None:
                     return None
                 trusted.update(taken["trusted"])

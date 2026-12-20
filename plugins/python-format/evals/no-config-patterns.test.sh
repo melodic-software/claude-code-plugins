@@ -10,7 +10,7 @@ CASE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/su-check-no-config-inert-inf
 node - "$CASE" <<'JS'
 const fs = require('node:fs');
 const lines = fs.readFileSync(process.argv[2], 'utf8').split('\n');
-const names = ['no-pyproject-ruff-section'];
+const names = ['pyproject-unchanged'];
 const texts = {
   'a [tool] table with many lines': '[tool]\n' + 'x = 1\n'.repeat(4000),
   'one long tool line': 'tool = {' + ' x'.repeat(10000),

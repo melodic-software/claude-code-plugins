@@ -5,6 +5,7 @@ import email.message
 import io
 import json
 import shutil
+import subprocess
 import sys
 import tempfile
 import time
@@ -19,6 +20,7 @@ from unittest import mock
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
 import elevenlabs as _elevenlabs  # noqa: E402
+import key_wrapper  # noqa: E402
 import narrate as _narrate  # noqa: E402
 
 elevenlabs: Any = _elevenlabs
@@ -213,6 +215,294 @@ class PaidTimeouts(unittest.TestCase):
         self.assertEqual(
             timeouts, [300], "the /speech:narrate path keeps its 300 s request timeout"
         )
+
+
+class WrappedBackends(unittest.TestCase):
+    """End-to-end tests for run_wrapped_backend, error mapping, and single-level retries."""
+
+    out: Path
+
+    def setUp(self) -> None:
+        self.out = Path(tempfile.mkdtemp())
+        self.addCleanup(shutil.rmtree, self.out, True)
+
+    def test_openai_backend_runs_wrapped_when_key_unset_and_picks_up_outputs(
+        self,
+    ) -> None:
+        seen: dict[str, Any] = {}
+        expected_words = [
+            {"word": "Hi", "start": 0.0, "end": 0.4},
+            {"word": "there.", "start": 0.4, "end": 1.0},
+        ]
+
+        def fake_run_wrapped(
+            wrapper_raw: str | None,
+            env_var: str,
+            child_argv: list[str],
+            probe: key_wrapper.ProbeEnv | None = None,
+            timeout: float | None = None,
+        ) -> subprocess.CompletedProcess[str]:
+            seen.update(
+                wrapper_raw=wrapper_raw,
+                env_var=env_var,
+                child_argv=list(child_argv),
+                probe=probe,
+                timeout=timeout,
+            )
+            child_out = Path(child_argv[child_argv.index("--out") + 1])
+            _silent_wav(child_out / "narration.wav")
+            (child_out / "words.json").write_text(
+                json.dumps({"words": expected_words}), encoding="utf-8"
+            )
+            return subprocess.CompletedProcess(child_argv, 0, "", "")
+
+        b = narrate.openai_backend(
+            {},
+            model="gpt-4o-mini-tts",
+            instructions="Speak calmly.",
+            wrapper='["vault-wrap", "--"]',
+        )
+        with mock.patch.object(key_wrapper, "run_wrapped", fake_run_wrapped):
+            wav_path, words = b.voice("Hi there.", self.out, "cedar", 30.0)
+
+        self.assertEqual(wav_path, self.out / "narration.wav")
+        self.assertEqual(words, expected_words)
+        self.assertEqual(seen["env_var"], "OPENAI_API_KEY")
+        self.assertEqual(seen["wrapper_raw"], '["vault-wrap", "--"]')
+        self.assertEqual(seen["timeout"], 30.0)
+        argv: list[str] = seen["child_argv"]
+        self.assertEqual(argv[argv.index("--backend-chain") + 1], "openai")
+        self.assertIn("--allow-paid-voice", argv)
+        self.assertEqual(argv[argv.index("--voice") + 1], "openai:cedar")
+        self.assertEqual(argv[argv.index("--openai-model") + 1], "gpt-4o-mini-tts")
+        inst_path = Path(argv[argv.index("--openai-instructions-file") + 1])
+        self.assertEqual(inst_path, self.out / "openai-instructions.txt")
+        self.assertEqual(inst_path.read_text(encoding="utf-8"), "Speak calmly.")
+
+    def test_elevenlabs_backend_runs_wrapped_when_key_unset_and_picks_up_outputs(
+        self,
+    ) -> None:
+        seen: dict[str, Any] = {}
+        expected_words = [
+            {"word": "Hi", "start": 0.0, "end": 0.5},
+            {"word": "there.", "start": 0.5, "end": 1.0},
+        ]
+
+        def fake_run_wrapped(
+            wrapper_raw: str | None,
+            env_var: str,
+            child_argv: list[str],
+            probe: key_wrapper.ProbeEnv | None = None,
+            timeout: float | None = None,
+        ) -> subprocess.CompletedProcess[str]:
+            del wrapper_raw, probe, timeout
+            seen["env_var"] = env_var
+            seen["child_argv"] = list(child_argv)
+            child_out = Path(child_argv[child_argv.index("--out") + 1])
+            _silent_wav(child_out / "narration.wav")
+            (child_out / "words.json").write_text(
+                json.dumps({"words": expected_words}), encoding="utf-8"
+            )
+            return subprocess.CompletedProcess(child_argv, 0, "", "")
+
+        data_dir = str(self.out / "data")
+        b = narrate.elevenlabs_backend({}, data_dir, wrapper='["vault-wrap", "--"]')
+        with mock.patch.object(key_wrapper, "run_wrapped", fake_run_wrapped):
+            wav_path, words = b.voice("Hi there.", self.out, "voice123", 45.0)
+
+        self.assertEqual(wav_path, self.out / "narration.wav")
+        self.assertEqual(words, expected_words)
+        self.assertEqual(seen["env_var"], "ELEVENLABS_API_KEY")
+        argv: list[str] = seen["child_argv"]
+        self.assertEqual(argv[argv.index("--backend-chain") + 1], "elevenlabs")
+        self.assertIn("--allow-paid-voice", argv)
+        self.assertEqual(argv[argv.index("--voice") + 1], "elevenlabs:voice123")
+        self.assertEqual(argv[argv.index("--data-dir") + 1], data_dir)
+
+    def test_wrapped_failure_maps_child_statuses_and_wrapper_errors(self) -> None:
+        cases: tuple[tuple[str, dict[str, Any] | None, str, type[Exception]], ...] = (
+            (
+                "timeout",
+                {"attempts": [{"status": "timeout", "error": "timed out"}]},
+                "",
+                narrate.CallTimeout,
+            ),
+            (
+                "unavailable",
+                {"attempts": [{"status": "unavailable", "error": "voice rejected"}]},
+                "",
+                narrate.Unavailable,
+            ),
+            (
+                "failed",
+                {"attempts": [{"status": "failed", "error": "HTTP 503"}]},
+                "",
+                RuntimeError,
+            ),
+            (
+                "missing-voice-json",
+                None,
+                "vault is locked",
+                narrate.Unavailable,
+            ),
+        )
+
+        def make_fake(
+            doc: dict[str, Any] | None, err: str
+        ) -> Callable[..., subprocess.CompletedProcess[str]]:
+            def fake_run_wrapped(
+                _wrapper_raw: str | None,
+                _env_var: str,
+                child_argv: list[str],
+                _probe: key_wrapper.ProbeEnv | None = None,
+                timeout: float | None = None,
+            ) -> subprocess.CompletedProcess[str]:
+                del timeout
+                child_out = Path(child_argv[child_argv.index("--out") + 1])
+                if doc is not None:
+                    (child_out / "voice.json").write_text(
+                        json.dumps(doc), encoding="utf-8"
+                    )
+                return subprocess.CompletedProcess(child_argv, 5, "", err)
+
+            return fake_run_wrapped
+
+        b = narrate.openai_backend({}, wrapper='["vault-wrap", "--"]')
+        for label, voice_doc, stderr, expected_exc in cases:
+            with self.subTest(label=label):
+                work = self.out / label
+                work.mkdir()
+                with (
+                    mock.patch.object(
+                        key_wrapper, "run_wrapped", make_fake(voice_doc, stderr)
+                    ),
+                    self.assertRaises(expected_exc) as raised,
+                ):
+                    b.voice("Hi there.", work, "cedar", 10.0)
+                if stderr:
+                    self.assertIn(stderr, str(raised.exception))
+
+        def raise_timeout(*_args: object, **_kwargs: object) -> Any:
+            raise subprocess.TimeoutExpired(["vault-wrap"], 10.0)
+
+        with (
+            mock.patch.object(key_wrapper, "run_wrapped", raise_timeout),
+            self.assertRaises(narrate.CallTimeout),
+        ):
+            b.voice("Hi there.", self.out, "cedar", 10.0)
+
+        def raise_invalid(*_args: object, **_kwargs: object) -> Any:
+            raise key_wrapper.InvalidWrapperError("bad wrapper")
+
+        with (
+            mock.patch.object(key_wrapper, "run_wrapped", raise_invalid),
+            self.assertRaises(narrate.Unavailable),
+        ):
+            b.voice("Hi there.", self.out, "cedar", 10.0)
+
+    def test_wrapped_paid_backend_retries_at_one_level_only(self) -> None:
+        child_env_base = {key_wrapper.CHILD_VAR: "1", "OPENAI_API_KEY": "sk-test"}
+        self.assertEqual(narrate.openai_backend(child_env_base).retry_delays_s, ())
+        self.assertEqual(
+            narrate.elevenlabs_backend(
+                {key_wrapper.CHILD_VAR: "1", elevenlabs.KEY_VAR: "sk-test"}, None
+            ).retry_delays_s,
+            (),
+        )
+
+        billed_requests = 0
+        parent_slept: list[float] = []
+        child_slept: list[float] = []
+
+        def failing_urlopen(_req: Any, timeout: float = 0.0) -> Any:
+            nonlocal billed_requests
+            del timeout
+            billed_requests += 1
+            raise urllib.error.HTTPError(
+                "https://api.openai.com/v1/audio/speech",
+                503,
+                "service unavailable",
+                email.message.Message(),
+                io.BytesIO(b"{}"),
+            )
+
+        def simulated_wrapped_child(
+            _wrapper_raw: str | None,
+            _env_var: str,
+            child_argv: list[str],
+            probe: key_wrapper.ProbeEnv | None = None,
+            timeout: float | None = None,
+        ) -> subprocess.CompletedProcess[str]:
+            child_out = Path(child_argv[child_argv.index("--out") + 1])
+            script_path = Path(child_argv[child_argv.index("--script") + 1])
+            model = child_argv[child_argv.index("--openai-model") + 1]
+            _, _, voice_name = child_argv[child_argv.index("--voice") + 1].partition(
+                ":"
+            )
+            base_env = dict(probe.env) if probe and probe.env else {}
+            child_env = {
+                **base_env,
+                key_wrapper.CHILD_VAR: "1",
+                "OPENAI_API_KEY": "sk-test",
+            }
+            child_backends = narrate.registry(
+                narrate.RegistryOptions(env=child_env, openai={"model": model})
+            )
+            rc: int = narrate.run_chain(
+                script_path.read_text(encoding="utf-8"),
+                child_out,
+                ["openai"],
+                child_backends,
+                voices={"openai": voice_name},
+                timeout=float(timeout or narrate.DEFAULT_TIMEOUT_S),
+                allow_paid=True,
+                env=child_env,
+                sleep=child_slept.append,
+                scan=_no_scan,
+            )
+            return subprocess.CompletedProcess(child_argv, rc, "", "")
+
+        parent_openai = narrate.openai_backend(
+            {},
+            model="gpt-4o-mini-tts",
+            wrapper='["vault-wrap", "--"]',
+        )
+        nxt = _FakeVoice()
+        kokoro = narrate.Backend(
+            "kokoro", nxt, default_voice="kokoro-voice", online=False, paid=False
+        )
+        with (
+            mock.patch.object(key_wrapper, "run_wrapped", simulated_wrapped_child),
+            mock.patch("urllib.request.urlopen", failing_urlopen),
+        ):
+            code: int = narrate.run_chain(
+                "Hi there.",
+                self.out,
+                ["openai", "kokoro"],
+                {"openai": parent_openai, "kokoro": kokoro},
+                allow_paid=True,
+                env={},
+                sleep=parent_slept.append,
+                scan=_no_scan,
+            )
+
+        max_single_level = len(narrate.RETRY_DELAYS_S) + 1
+        self.assertEqual(
+            billed_requests,
+            max_single_level,
+            f"wrapped paid backend must never exceed {max_single_level} billed requests",
+        )
+        self.assertEqual(child_slept, [])
+        self.assertEqual(parent_slept, list(narrate.RETRY_DELAYS_S))
+        self.assertEqual(code, 0)
+        voice_doc: dict[str, Any] = json.loads(
+            (self.out / "voice.json").read_text(encoding="utf-8")
+        )
+        self.assertEqual(
+            [(str(a["backend"]), str(a["status"])) for a in voice_doc["attempts"]],
+            [("openai", "failed")] * max_single_level + [("kokoro", "ok")],
+        )
+        self.assertEqual(nxt.calls, ["kokoro-voice"])
 
 
 if __name__ == "__main__":

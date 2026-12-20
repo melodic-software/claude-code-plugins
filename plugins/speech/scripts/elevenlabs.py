@@ -44,7 +44,10 @@ import time
 import urllib.error
 import urllib.request
 import wave
+from collections.abc import Callable, Mapping, Sequence
+from dataclasses import dataclass
 from pathlib import Path
+from typing import Any, TypedDict
 
 import key_wrapper
 import pydeps
@@ -67,7 +70,15 @@ VOICE_SETTINGS = (
     "speed",
     "use_speaker_boost",
 )
-MODELS = {
+
+
+class ModelSpec(TypedDict):
+    limit: int
+    settings: tuple[str, ...]
+    timestamps: bool
+
+
+MODELS: dict[str, ModelSpec] = {
     "eleven_multilingual_v2": {
         "limit": 10000,
         "settings": VOICE_SETTINGS,
@@ -207,10 +218,43 @@ def retry_delay(headers, attempt):
     return step / 2 + random.uniform(0, step / 2)
 
 
-def call(method, path, key, body=None, attempts=MAX_ATTEMPTS, deadline=None):
+@dataclass(frozen=True)
+class CallOptions:
+    body: dict[str, Any] | None = None
+    attempts: int = MAX_ATTEMPTS
+    deadline: float | None = None
+
+
+@dataclass(frozen=True)
+class VoiceSpec:
+    voice: str = DEFAULT_VOICE
+    model: str = DEFAULT_MODEL
+    settings: dict[str, Any] | None = None
+
+
+@dataclass(frozen=True)
+class NarrateOptions:
+    voice: str = DEFAULT_VOICE
+    model: str = DEFAULT_MODEL
+    proceed: bool = False
+    env: Mapping[str, str] | None = None
+    send: Callable[..., Any] | None = None
+    quota: Callable[..., Any] | None = None
+    say: Callable[..., Any] = print
+    settings: Sequence[str] = ()
+    cache: Path | str | None = None
+    refresh: bool = False
+    timeout: float | None = None
+
+
+def call(
+    method: str, path: str, key: str, options: CallOptions | None = None
+) -> tuple[Any, dict[str, Any]]:
     """One API call with retries. Returns (decoded JSON, {request_id, character_cost}). The key goes in a header only.
     With a deadline (a time.monotonic() value), each request's timeout ends by it, and no request or retry wait
     starts that would pass it."""
+    opts = options or CallOptions()
+    body, attempts, deadline = opts.body, opts.attempts, opts.deadline
     data = None if body is None else json.dumps(body).encode("utf-8")
     for attempt in range(1, attempts + 1):
         left = (
@@ -259,24 +303,24 @@ def call(method, path, key, body=None, attempts=MAX_ATTEMPTS, deadline=None):
             raise (TimedOut if isinstance(reason, TimeoutError) else Failed)(
                 f"the request to {HOST} failed: {reason}"
             ) from None
+    raise Failed(f"the request to {HOST} made no attempts")
 
 
-def request(text, voice, model, settings, key, deadline=None):
-    body = {"text": text, "model_id": model}
-    if settings:
-        body["voice_settings"] = settings
+def request(text, spec, key, deadline=None):
+    body = {"text": text, "model_id": spec.model}
+    if spec.settings:
+        body["voice_settings"] = spec.settings
     return call(
         "POST",
-        f"/v1/text-to-speech/{voice}/with-timestamps?output_format={OUTPUT_FORMAT}",
+        f"/v1/text-to-speech/{spec.voice}/with-timestamps?output_format={OUTPUT_FORMAT}",
         key,
-        body,
-        deadline=deadline,
+        CallOptions(body=body, deadline=deadline),
     )
 
 
 def subscription(key, deadline=None):
     """(characters used, character limit) for the current billing period."""
-    body, _ = call("GET", "/v1/user/subscription", key, deadline=deadline)
+    body, _ = call("GET", "/v1/user/subscription", key, CallOptions(deadline=deadline))
     try:
         return int(body["character_count"]), int(body["character_limit"])
     except (KeyError, TypeError, ValueError):
@@ -361,7 +405,8 @@ def word_times(text, reply):
     return words
 
 
-def write_outputs(text, out, reply, meta, voice, model, settings, cached):
+def write_outputs(text, out, response, spec, cached=False):
+    reply, meta = response
     try:
         audio = reply["audio_base64"]
         pcm = base64.b64decode(audio, validate=True) if audio else b""
@@ -391,9 +436,9 @@ def write_outputs(text, out, reply, meta, voice, model, settings, cached):
         "sample_rate": SAMPLE_RATE,
         "duration": duration,
         "backend": "elevenlabs",
-        "voice": voice,
-        "model": model,
-        "voice_settings": settings,
+        "voice": spec.voice,
+        "model": spec.model,
+        "voice_settings": spec.settings or {},
         "request_id": meta.get("request_id"),
         "character_cost": int(cost) if str(cost or "").isdigit() else cost,
         "cached": cached,
@@ -450,26 +495,17 @@ def write_cache(entry, reply, meta, say=print):
             Path(tmp).unlink(missing_ok=True)
 
 
-def narrate(
-    text,
-    out,
-    voice=DEFAULT_VOICE,
-    model=DEFAULT_MODEL,
-    proceed=False,
-    env=None,
-    send=None,
-    quota=None,
-    say=print,
-    settings=(),
-    cache=None,
-    refresh=False,
-    timeout=None,
-):
+def narrate(text, out, options=None):
     """timeout (seconds) bounds the default quota lookup and request together, retry waits included."""
-    env = os.environ if env is None else env
-    bound = {} if timeout is None else {"deadline": time.monotonic() + timeout}
-    send = send or functools.partial(request, **bound)
-    quota = quota or functools.partial(subscription, **bound)
+    opts = options or NarrateOptions()
+    env = os.environ if opts.env is None else opts.env
+    bound = (
+        {} if opts.timeout is None else {"deadline": time.monotonic() + opts.timeout}
+    )
+    send = opts.send or functools.partial(request, **bound)
+    quota = opts.quota or functools.partial(subscription, **bound)
+    say = opts.say
+    voice, model = opts.voice, opts.model
     check_floor(env)
     if model not in MODELS:
         raise ValueError(f"unknown model {model!r}; choose one of {', '.join(MODELS)}")
@@ -477,7 +513,8 @@ def narrate(
         raise ValueError(
             f"{voice!r} is not an ElevenLabs voice id (letters and digits only)"
         )
-    settings = parse_settings(settings, model)
+    settings = parse_settings(opts.settings, model)
+    spec = VoiceSpec(voice=voice, model=model, settings=settings)
     text = text.strip()
     if not text:
         raise ValueError("the script has no words")
@@ -488,16 +525,16 @@ def narrate(
             "the script, or use eleven_flash_v2_5, which takes more."
         )
     entry = (
-        Path(cache) / f"{cache_key(text, voice, model, settings)}.json"
-        if cache
+        Path(opts.cache) / f"{cache_key(text, voice, model, settings)}.json"
+        if opts.cache
         else None
     )
-    hit = read_cache(entry) if entry and not refresh and entry.is_file() else None
-    if hit:
+    hit = read_cache(entry) if entry and not opts.refresh and entry.is_file() else None
+    if hit and entry:
         say(
             f"Reusing the stored audio for this exact request ({entry.name}); nothing is sent to {HOST}."
         )
-        return write_outputs(text, out, *hit, voice, model, settings, cached=True)
+        return write_outputs(text, out, hit, spec, cached=True)
     key = env.get(KEY_VAR, "").strip()
     if not key:
         raise Missing(
@@ -511,10 +548,10 @@ def narrate(
             raise
         remaining = str(e)
     say(statement(len(text), model, voice, remaining))
-    if not proceed:
+    if not opts.proceed:
         return None
-    reply, meta = send(text, voice, model, settings, key)
-    record = write_outputs(text, out, reply, meta, voice, model, settings, cached=False)
+    reply, meta = send(text, spec, key)
+    record = write_outputs(text, out, (reply, meta), spec, cached=False)
     if entry:
         write_cache(entry, reply, meta, say)
     return record
@@ -643,12 +680,14 @@ def main(argv=None):
         record = narrate(
             a.script.read_text(encoding="utf-8"),
             out,
-            a.voice,
-            model,
-            a.proceed,
-            settings=a.setting,
-            cache=cache_dir(a.data_dir),
-            refresh=a.no_cache,
+            NarrateOptions(
+                voice=a.voice,
+                model=model,
+                proceed=a.proceed,
+                settings=a.setting,
+                cache=cache_dir(a.data_dir),
+                refresh=a.no_cache,
+            ),
         )
     except Blocked as e:
         sys.stderr.write(f"speech: {e}\n")

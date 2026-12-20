@@ -54,6 +54,42 @@ class ParseWrapper(unittest.TestCase):
             ],
         )
 
+    def test_powershell_non_inline_flags_containing_c_are_allowed(self) -> None:
+        raw = '["pwsh", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-File", "wrap.ps1", "--"]'
+        self.assertEqual(
+            key_wrapper.parse_wrapper(raw, "OPENAI_API_KEY"),
+            [
+                "pwsh",
+                "-NonInteractive",
+                "-ExecutionPolicy",
+                "Bypass",
+                "-File",
+                "wrap.ps1",
+                "--",
+            ],
+        )
+
+    def test_powershell_inline_command_prefixes_are_rejected(self) -> None:
+        bad = [
+            '["pwsh", "-Command", "Write-Host hi"]',
+            '["pwsh", "-c", "Write-Host hi"]',
+            '["pwsh", "-co", "Write-Host hi"]',
+            '["pwsh", "-com", "Write-Host hi"]',
+            '["pwsh", "-CommandWithArgs", "Write-Host hi"]',
+            '["pwsh", "-cwa", "Write-Host hi"]',
+            '["powershell.exe", "-EncodedCommand", "AAAA"]',
+            '["powershell.exe", "-e", "AAAA"]',
+            '["powershell.exe", "-ec", "AAAA"]',
+            '["powershell.exe", "-en", "AAAA"]',
+            '["powershell.exe", "-enc", "AAAA"]',
+        ]
+        for raw in bad:
+            with (
+                self.subTest(raw=raw),
+                self.assertRaises(key_wrapper.InvalidWrapperError),
+            ):
+                key_wrapper.parse_wrapper(raw, "OPENAI_API_KEY")
+
     def test_shell_command_strings_and_metacharacters_are_rejected(self) -> None:
         bad = [
             "my-wrapper --env ELEVENLABS_API_KEY=secret --",
@@ -123,6 +159,50 @@ class ResolveExecutable(unittest.TestCase):
             self.assertIsNone(
                 key_wrapper.resolve_executable("wrap", env=env, platform="win32")
             )
+
+    def test_windows_cmd_wrapper_rejects_cmd_metacharacters_in_child_argv(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            bindir = Path(tmp)
+            cmd = bindir / "wrap.CMD"
+            cmd.write_text("@echo off\r\n", encoding="utf-8")
+            probe = key_wrapper.ProbeEnv(
+                env={"PATH": str(bindir), "PATHEXT": ".EXE;.CMD"},
+                platform="win32",
+            )
+            safe_child = [
+                "C:\\Program Files (x86)\\Python\\python.exe",
+                "narrate.py",
+                "--voice",
+                "openai:cedar",
+            ]
+            self.assertEqual(
+                key_wrapper.build_wrapped_command(
+                    "wrap", "OPENAI_API_KEY", safe_child, probe
+                ),
+                [str(cmd), *safe_child],
+            )
+            for bad_voice in (
+                "x&calc",
+                "x|whoami",
+                "x>out.txt",
+                "x<in.txt",
+                "x^y",
+                "%COMSPEC%",
+                "!PATH!",
+                'x" & calc',
+                "x\ncalc",
+                "x\rcalc",
+            ):
+                with (
+                    self.subTest(bad_voice=bad_voice),
+                    self.assertRaises(key_wrapper.InvalidWrapperError),
+                ):
+                    key_wrapper.build_wrapped_command(
+                        "wrap",
+                        "OPENAI_API_KEY",
+                        ["python.exe", "narrate.py", "--voice", bad_voice],
+                        probe,
+                    )
 
     @unittest.skipUnless(os.name == "posix", "POSIX executable bit check")
     def test_posix_resolves_only_executable_files(self) -> None:

@@ -559,10 +559,12 @@ class DanglingLinksTest(TempTree):
     def walk(self, target: Path) -> dict[str, dict]:
         rows = di.inventory_rows(
             target,
-            deep=True,
-            home=self.root / "no-home",
-            tmp_dir=self.root / "no-tmp",
-            now=NOW,
+            di.InventoryOptions(
+                deep=True,
+                home=self.root / "no-home",
+                tmp_dir=self.root / "no-tmp",
+                now=NOW,
+            ),
         )
         return by_name(list(rows))
 
@@ -589,10 +591,12 @@ class DanglingLinksTest(TempTree):
         os.symlink(root, root / "a" / "loop")
         rows = di.inventory_rows(
             root,
-            deep=True,
-            home=self.root / "no-home",
-            tmp_dir=self.root / "no-tmp",
-            now=NOW,
+            di.InventoryOptions(
+                deep=True,
+                home=self.root / "no-home",
+                tmp_dir=self.root / "no-tmp",
+                now=NOW,
+            ),
         )
         names = [Path(r["name"]).relative_to(root).as_posix() for r in rows]
         self.assertEqual(sorted(names), [".", "a", "a/file.txt", "a/loop"])
@@ -843,12 +847,14 @@ class DeepInventoryArchitectureTest(TempTree):
         rows = list(
             di.inventory_rows(
                 claude,
-                deep=True,
-                home=self.root / "home",
-                tmp_dir=self.root / "no-tmp",
-                now=NOW,
-                running=set(),
-                mounts=frozenset({str(mounted)}),
+                di.InventoryOptions(
+                    deep=True,
+                    home=self.root / "home",
+                    tmp_dir=self.root / "no-tmp",
+                    now=NOW,
+                    running=set(),
+                    mounts=frozenset({str(mounted)}),
+                ),
             )
         )
         by_path = {r["name"]: r for r in rows}
@@ -883,12 +889,14 @@ class DeepInventoryArchitectureTest(TempTree):
             r["name"]: r
             for r in di.inventory_rows(
                 claude / "plugins" / "cache",
-                deep=True,
-                home=self.root / "no-home",
-                tmp_dir=self.root / "no-tmp",
-                claude_dir=claude,
-                now=NOW,
-                running=set(),
+                di.InventoryOptions(
+                    deep=True,
+                    home=self.root / "no-home",
+                    tmp_dir=self.root / "no-tmp",
+                    claude_dir=claude,
+                    now=NOW,
+                    running=set(),
+                ),
             )
         }
         self.assertEqual(cache_rows[str(ver)]["category"], "plugin-cache-version")
@@ -906,12 +914,14 @@ class DeepInventoryArchitectureTest(TempTree):
             r["name"]: r
             for r in di.inventory_rows(
                 claude / "projects",
-                deep=True,
-                home=self.root / "no-home",
-                tmp_dir=self.root / "no-tmp",
-                claude_dir=claude,
-                now=NOW,
-                running=set(),
+                di.InventoryOptions(
+                    deep=True,
+                    home=self.root / "no-home",
+                    tmp_dir=self.root / "no-tmp",
+                    claude_dir=claude,
+                    now=NOW,
+                    running=set(),
+                ),
             )
         }
         self.assertEqual(proj_rows[str(proj_dir)]["category"], "transcript-dir")

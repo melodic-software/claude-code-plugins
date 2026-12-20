@@ -452,13 +452,19 @@ class ParserReader:
         return answer
 
     def fresh_args(
-        self, src: str, lo: int, hi: int, name: str, source: str, index: int
+        self,
+        src: str,
+        span: tuple[int, int],
+        name: str,
+        source: str,
+        index: int,
     ) -> dict[str, Any] | None:
         """Whether every use of the export `name` the module `src[lo:hi]`
         imports from `source` is a direct call passing a fresh object as
         argument `index` (the helper's `fresh_args` op): {"needs": [(export,
         index)], "trusted": [...]}, the needs those arguments carry on the
         module's own exports, or None when one may not be fresh."""
+        lo, hi = span
         key = ("fresh_args", id(src), lo, name, source, index)
         if key not in self._answers:
             res = self._send(
@@ -573,8 +579,7 @@ class ParserReader:
     def namespace(
         self,
         src: str,
-        lo: int,
-        hi: int,
+        span: tuple[int, int],
         file: str,
         name: str,
         loaders: tuple[str, ...] = (),
@@ -584,6 +589,7 @@ class ParserReader:
         only exports other than `name`, by name (the helper's `namespace`
         op): {"safe": True, "trusted": [...], "thenable": bool} or
         {"safe": False, "reason": ..., "at": offset in `src` or None}."""
+        lo, hi = span
         key = ("namespace", id(src), lo, file, name, loaders)
         cached = self._answers.get(key)
         if cached is not None:
@@ -637,7 +643,7 @@ class ParserReader:
         key = ("binding", id(src), lo, name, offset)
         if key in self._answers:
             return self._answers[key]
-        res = self._query("binding", src, lo, hi, name, offset)
+        res = self._query("binding", src, (lo, hi), name, offset)
         answer = None
         if res.get("found") and res["kind"] == "import":
             answer = {"kind": "import", "imported": res["imported"]}
@@ -664,7 +670,7 @@ class ParserReader:
         key = ("writes", id(src), lo, name, offset)
         if key in self._answers:
             return self._answers[key]
-        res = self._query("writes", src, lo, hi, name, offset)
+        res = self._query("writes", src, (lo, hi), name, offset)
         answer = None
         if res.get("found"):
             answer = {
@@ -678,10 +684,16 @@ class ParserReader:
         return answer
 
     def _query(
-        self, op: str, src: str, lo: int, hi: int, name: str, offset: int | None
+        self,
+        op: str,
+        src: str,
+        span: tuple[int, int],
+        name: str,
+        offset: int | None,
     ) -> dict[str, Any]:
         """Ask `op` about `name` in the module `src[lo:hi]`, sending the
         module's text when the helper does not hold it."""
+        lo, hi = span
         fields: dict[str, Any] = {"name": name}
         fields.update({"top": True} if offset is None else {"offset": offset - lo})
         res = self._send(op, src, lo, hi, **fields)

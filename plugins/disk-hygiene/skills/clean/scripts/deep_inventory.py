@@ -42,6 +42,7 @@ import stat
 import sys
 import tempfile
 from collections.abc import Generator, Iterable, Sequence
+from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
@@ -152,6 +153,7 @@ UNCLASSIFIED = {
     "disposition": "UNKNOWN",
     "reason": "no category rule attributes this entry",
 }
+_UNCLASSIFIED_CLS = Classification(**UNCLASSIFIED)
 _UNSET: Any = object()
 STORE_ENTRY_BUDGET = 10_000
 BOUNDED_ENTRY_BUDGET = 250_000
@@ -293,40 +295,30 @@ def bounded_store_match(
 
 def make_row(
     path: Path,
+    classification: Classification | None = None,
     *,
-    producer: str,
-    category: str,
-    disposition: str,
-    reason: str,
-    evidence: dict[str, Any] | None = None,
     mounts: frozenset[str] = frozenset(),
+    **fields: Any,
 ) -> dict[str, Any]:
     """One schema row for ``path``, measured with lstat so a link is never followed."""
+    if classification is None:
+        classification = Classification(**fields)
+    elif fields:
+        raise TypeError("make_row() accepts either a Classification or keyword fields")
     st = os.lstat(path)
-    return _stat_row(
-        path,
-        st,
+    size = (
         _tree_size(path, mounts=mounts, root_dev=st.st_dev)
         if _descends(st)
-        else st.st_size,
-        producer=producer,
-        category=category,
-        disposition=disposition,
-        reason=reason,
-        evidence=evidence,
+        else st.st_size
     )
+    return _stat_row(path, st, size, classification)
 
 
 def _stat_row(
     path: Path,
     st: os.stat_result,
     size: int,
-    *,
-    producer: str,
-    category: str,
-    disposition: str,
-    reason: str,
-    evidence: dict[str, Any] | None = None,
+    cls: Classification,
 ) -> dict[str, Any]:
     row: dict[str, Any] = {
         "name": str(path),
@@ -334,25 +326,18 @@ def _stat_row(
         "size": size,
         "mtime": _iso(st.st_mtime),
         "owner": _owner(st.st_uid),
-        "producer": producer,
-        "category": category,
-        "disposition": disposition,
-        "reason": reason,
+        "producer": cls.producer,
+        "category": cls.category,
+        "disposition": cls.disposition,
+        "reason": cls.reason,
     }
-    if evidence is not None:
-        row["evidence"] = evidence
+    if cls.evidence is not None:
+        row["evidence"] = cls.evidence
     return row
 
 
 def _row_from_classification(path: Path, cls: Classification) -> dict[str, Any]:
-    return make_row(
-        path,
-        producer=cls.producer,
-        category=cls.category,
-        disposition=cls.disposition,
-        reason=cls.reason,
-        evidence=cls.evidence,
-    )
+    return make_row(path, cls)
 
 
 def superseded_versions(
@@ -469,10 +454,12 @@ def dangling_row(path: Path) -> dict[str, Any]:
     )
     return make_row(
         path,
-        producer=producer,
-        category="dangling-symlink",
-        disposition="CANDIDATE",
-        reason=f"points to {os.readlink(path)}, which does not exist",
+        Classification(
+            producer=producer,
+            category="dangling-symlink",
+            disposition="CANDIDATE",
+            reason=f"points to {os.readlink(path)}, which does not exist",
+        ),
     )
 
 
@@ -486,27 +473,35 @@ def tmp_root() -> Path:
     return Path("/tmp" if os.name == "posix" else tempfile.gettempdir()).resolve()
 
 
+@dataclass(frozen=True)
+class CategoryQuery:
+    """Parameters for ``category_rows``."""
+
+    home: Path
+    tmp_dir: Path
+    now: float
+    running: set[str] | None
+    claude_dir: Path | None | Any = _UNSET
+
+
 def category_rows(
     target: Path,
-    *,
-    home: Path,
-    tmp_dir: Path,
-    now: float,
-    running: set[str] | None,
-    claude_dir: Path | None | Any = _UNSET,
+    query: CategoryQuery,
 ) -> dict[str, dict[str, Any]]:
     """Rows of each category overlapping ``target``, keyed by path string."""
     rows: list[dict[str, Any]] = []
     resolved_claude = (
-        resolve_claude_dir(home=home) if claude_dir is _UNSET else claude_dir
+        resolve_claude_dir(home=query.home)
+        if query.claude_dir is _UNSET
+        else query.claude_dir
     )
     if resolved_claude is not None:
         if _overlaps(resolved_claude / "plugins" / "cache", target):
-            rows += plugin_cache_versions(resolved_claude, now)
+            rows += plugin_cache_versions(resolved_claude, query.now)
         if _overlaps(resolved_claude / "projects", target):
             rows += project_transcripts(resolved_claude / "projects")
-    if _overlaps(tmp_dir, target):
-        rows += tmp_entries(tmp_dir, now, running)
+    if _overlaps(query.tmp_dir, target):
+        rows += tmp_entries(query.tmp_dir, query.now, query.running)
     return {row["name"]: row for row in rows}
 
 
@@ -517,23 +512,29 @@ def _default_classifiers() -> tuple[EntryClassifierPort, ...]:
     )
 
 
+@dataclass(frozen=True)
+class InventoryOptions:
+    """Configuration for one ``inventory_rows`` walk."""
+
+    deep: bool
+    home: Path
+    tmp_dir: Path
+    now: float
+    running: Iterable[str] | None = ()
+    skip: frozenset[str] = frozenset()
+    mounts: frozenset[str] = frozenset()
+    claude_dir: Path | None | Any = _UNSET
+    liveness: VersionLivenessPort | None = None
+    classifiers: Sequence[EntryClassifierPort] | None = None
+    fs_root: Path = Path("/")
+    bounded_stores: Sequence[Any] = ()
+    store_entry_budget: int = STORE_ENTRY_BUDGET
+    bounded_entry_budget: int = BOUNDED_ENTRY_BUDGET
+
+
 def inventory_rows(
     target: Path,
-    *,
-    deep: bool,
-    home: Path,
-    tmp_dir: Path,
-    now: float,
-    running: Iterable[str] | None = (),
-    skip: frozenset[str] = frozenset(),
-    mounts: frozenset[str] = frozenset(),
-    claude_dir: Path | None | Any = _UNSET,
-    liveness: VersionLivenessPort | None = None,
-    classifiers: Sequence[EntryClassifierPort] | None = None,
-    fs_root: Path = Path("/"),
-    bounded_stores: Sequence[Any] = (),
-    store_entry_budget: int = STORE_ENTRY_BUDGET,
-    bounded_entry_budget: int = BOUNDED_ENTRY_BUDGET,
+    options: InventoryOptions,
 ) -> Iterable[dict[str, Any]]:
     """Yield one row per entry of ``target``, the target itself last.
 
@@ -550,6 +551,20 @@ def inventory_rows(
     ``bounded_entry_budget`` across every store. A store that holds the target,
     or is the target, is walked in full: the caller asked for that store.
     """
+    deep = options.deep
+    home = options.home
+    tmp_dir = options.tmp_dir
+    now = options.now
+    running = options.running
+    skip = options.skip
+    mounts = options.mounts
+    claude_dir = options.claude_dir
+    liveness = options.liveness
+    classifiers = options.classifiers
+    fs_root = options.fs_root
+    bounded_stores = options.bounded_stores
+    store_entry_budget = options.store_entry_budget
+    bounded_entry_budget = options.bounded_entry_budget
     live = _liveness_from_running(running, liveness)
     resolved_claude: Path | None
     if claude_dir is _UNSET:
@@ -602,28 +617,19 @@ def inventory_rows(
 
     def row(path: Path, st: os.stat_result, size: int) -> dict[str, Any]:
         cls = classify(path, st)
-        if cls is not None:
-            return _stat_row(
-                path,
-                st,
-                size,
-                producer=cls.producer,
-                category=cls.category,
-                disposition=cls.disposition,
-                reason=cls.reason,
-                evidence=cls.evidence,
-            )
-        return _stat_row(path, st, size, **UNCLASSIFIED)
+        return _stat_row(path, st, size, cls if cls is not None else _UNCLASSIFIED_CLS)
 
     def not_entered(path: Path, st: os.stat_result, why: str) -> dict[str, Any]:
         return _stat_row(
             path,
             st,
             0,
-            producer="unknown",
-            category="not-walked",
-            disposition="UNKNOWN",
-            reason=f"{why}; its contents and size are not counted",
+            Classification(
+                producer="unknown",
+                category="not-walked",
+                disposition="UNKNOWN",
+                reason=f"{why}; its contents and size are not counted",
+            ),
         )
 
     def bounded(
@@ -908,14 +914,16 @@ def main(argv: Sequence[str] | None = None) -> int:
     failures: list[str] = []
     stream_rows = inventory_rows(
         target,
-        deep=deep,
-        home=home,
-        tmp_dir=tmp_root(),
-        now=now,
-        liveness=liveness,
-        skip=skip,
-        mounts=mounts,
-        claude_dir=claude_dir,
+        InventoryOptions(
+            deep=deep,
+            home=home,
+            tmp_dir=tmp_root(),
+            now=now,
+            liveness=liveness,
+            skip=skip,
+            mounts=mounts,
+            claude_dir=claude_dir,
+        ),
     )
 
     if out_path is not None:

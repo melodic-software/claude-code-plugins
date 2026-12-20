@@ -61,7 +61,7 @@ routes rather than halting unconditionally.
   **loud and actionable, never a silent default and never a raw mid-flow `exit 3`**, but it does not halt the
   invocation unconditionally:
   - **Seam coordination verbs** (`create-item`, `get-item`, `claim`, `renew-lease`, `release`, `reclaim`,
-    `link-blocks`, `add-sub-item`, `list-sub-items`, `list-items`, `list-frontier`, `set-native-status`,
+    `link-blocks`, `add-sub-item`, `list-sub-items`, `list-items`, `list-frontier`, `set-labels`, `set-native-status`, `set-status`,
     `put-artifact`, `list-artifacts`, `get-artifact`, `link-relates`, `unlink-relates`, `list-relates`,
     `capabilities`) cannot run
     without a binding: the seam hard-errors `exit 3`
@@ -239,12 +239,13 @@ never restate it. Verb forms are in `${CLAUDE_PLUGIN_ROOT}/tools/work-item-track
    configures it (GitHub: `${CLAUDE_PLUGIN_ROOT}/tools/work-item-tracker/adapters/github/README.md`
    "Work status trust"). Display readers such as
    `/work-items:morning-brief` may read the plain field; they decide nothing.
-6. **Lifting a hold.** When storage is `field` and the item's status is a hold state, the pass
-   that removes the hold label also writes the field, while it holds the item's claim. Run
-   `"$TRACKER" get-field-options --field "Work status"` for `field_id` and the id of the option the
-   skill names, then `"$TRACKER" set-fields <id> --field <field_id>=<option_id>`, before the label
-   edit. A `null` `field_id`, a missing option, or a failed write leaves the item as it was, labels
-   included, and is reported.
+6. **Setting or lifting a status or hold.** Call `"$TRACKER" set-status <id> <state>` so the seam
+   follows `status-storage` automatically: on `field` storage it resolves `<state>` against the
+   `Work status` options and writes the field with `set-fields` (no mirror status label); on
+   `labels` storage it applies the mapped role or hold label and clears conflicting status/hold
+   labels via `set-labels`. Callers never choose between org fields and labels by hand. On `field`
+   storage, hold or release while holding the item's claim when modifying an active item; a missing
+   option (exit `5`) or failed write leaves the item unchanged and is reported.
 7. **Native lifecycle status stays separate.** Normalized items also carry `native_status` (string
    or `null`) for the provider's native lifecycle axis (`Backlog`, `Todo`, `In progress`,
    `In review`, `Done`, `Not planned`, `Duplicate` on GitHub). It is display and board state only:

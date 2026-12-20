@@ -236,15 +236,14 @@ function replay(name: string, graph: Graph) {
       deadEnds(graph, rule);
     const counterexample = readCounterexample(messages);
     if (drawn || lasso(graph, { seq: counterexample, loop: undefined }, names, find))
-      addPast(
-        graph,
+      addPast(graph, {
         counterexample,
         names,
         rule,
         past,
-        hasSection(spec, "ACTION_CONSTRAINT"),
+        excludes: hasSection(spec, "ACTION_CONSTRAINT"),
         find,
-      );
+      });
   }
 }
 

@@ -17,6 +17,7 @@ import tempfile
 import time
 from collections.abc import Callable, Iterable
 from contextlib import contextmanager
+from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Any, cast
@@ -310,20 +311,26 @@ def rerun_count(
     return int(record.get("count") or 0)
 
 
+@dataclass(frozen=True)
+class RerunRecordOptions:
+    recorded_at: str
+    cap: int = FLAKE_RERUN_CAP
+
+
 def record_rerun(
     ledger: dict[str, Any],
     key: str,
     head_sha: str,
     check: dict[str, Any],
-    *,
-    recorded_at: str,
-    cap: int = FLAKE_RERUN_CAP,
+    options: RerunRecordOptions,
 ) -> int:
     """Record one rerun in the mutation ledger and return the new count.
 
-    Refuses once `cap` reruns are recorded for this PR, head and check. A new
+    Refuses once `options.cap` reruns are recorded for this PR, head and check. A new
     head starts at zero, so the cap never outlives the commit it judged.
     """
+    recorded_at = options.recorded_at
+    cap = options.cap
     count = rerun_count(ledger, key, head_sha, check)
     if count >= cap:
         raise FlakeCapReached(

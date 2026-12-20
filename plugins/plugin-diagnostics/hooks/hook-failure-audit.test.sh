@@ -340,8 +340,8 @@ for _ in {1..20}; do
 done
 OUT_C3=$(run_hook "$T_CUR" "$DATA_CUR" PATH="$SHIM:$PATH" LC_ALL=C.UTF-8)
 assert_silent "cursor: appended benign lines -> silent, only tail spawned" "$OUT_C3"
-assert_eq "cursor: advances to the start of the final line" \
-  "b$(($(size_of "$T_CUR") - $(benign_line | wc -c)))" "$(cursor_of "$DATA_CUR")"
+assert_eq "cursor: advances to the end of the final complete line" \
+  "b$(size_of "$T_CUR")" "$(cursor_of "$DATA_CUR")"
 
 failure_record "SessionStart" "second-registration.mjs" >>"$T_CUR"
 DATA_FULL="$TEST_TMPDIR/data-cursor-full"
@@ -383,6 +383,99 @@ assert_eq "cursor: a partial final line is not counted" "b$BEFORE_PART" "$(curso
 printf '%s\n' "${PART_RECORD:100}" >>"$T_PART"
 OUT_P2=$(run_hook "$T_PART" "$DATA_PART")
 assert_contains "cursor: the completed line is read again and reported" "$OUT_P2" "partial-line.sh"
+
+T_MIXPART="$TEST_TMPDIR/cursor-mixpart.jsonl"
+DATA_MIXPART="$TEST_TMPDIR/data-cursor-mixpart"
+benign_line >"$T_MIXPART"
+run_hook "$T_MIXPART" "$DATA_MIXPART" >/dev/null
+benign_line >>"$T_MIXPART"
+AFTER_COMPLETE=$(size_of "$T_MIXPART")
+MIX_RECORD=$(failure_record "PreToolUse:MixPart" "mix-partial.sh")
+printf '%s' "${MIX_RECORD:0:100}" >>"$T_MIXPART"
+OUT_MP1=$(run_hook "$T_MIXPART" "$DATA_MIXPART")
+assert_silent "cursor: complete line plus half-written record is silent" "$OUT_MP1"
+assert_eq "cursor: advances past the complete line and stops before the partial line" \
+  "b$AFTER_COMPLETE" "$(cursor_of "$DATA_MIXPART")"
+printf '%s\n' "${MIX_RECORD:100}" >>"$T_MIXPART"
+OUT_MP2=$(run_hook "$T_MIXPART" "$DATA_MIXPART")
+assert_contains "cursor: completing the partial line reports it" "$OUT_MP2" "mix-partial.sh"
+assert_eq "cursor: advances to the end once the partial line completes" \
+  "b$(size_of "$T_MIXPART")" "$(cursor_of "$DATA_MIXPART")"
+
+T_WARM_CAP="$TEST_TMPDIR/cursor-warm-cap.jsonl"
+DATA_WARM_CAP="$TEST_TMPDIR/data-cursor-warm-cap"
+printf 'x\n' >"$T_WARM_CAP"
+mkdir -p "$DATA_WARM_CAP/hook-failure-audit"
+printf 'b2\n%s\n' "$T_WARM_CAP" >"$DATA_WARM_CAP/hook-failure-audit/test-session.cursor"
+{
+  failure_record "PreToolUse:WarmOutOfWindow" "warm-out-of-window.sh"
+  for _ in {1..200}; do
+    printf '{"type":"assistant","message":{"content":[{"type":"text","text":"%s"}]},"uuid":"pad","session_id":"s"}\n' \
+      "pad-pad-pad-pad-pad-pad-pad-pad-pad-pad-pad-pad-pad-pad-pad-pad-pad-pad"
+  done
+  failure_record "PreToolUse:WarmInWindow" "warm-in-window.sh"
+} >>"$T_WARM_CAP"
+OUT_WC1=$(run_hook "$T_WARM_CAP" "$DATA_WARM_CAP" HOOK_FAILURE_AUDIT_TAIL_BYTES=8000)
+assert_contains "warm cap: in-window failure is reported" "$OUT_WC1" "warm-in-window.sh"
+assert_absent "warm cap: out-of-window failure is not read" "$OUT_WC1" "warm-out-of-window.sh"
+assert_eq "warm cap: cursor advances to the end after overflow" \
+  "b$(size_of "$T_WARM_CAP")" "$(cursor_of "$DATA_WARM_CAP")"
+OUT_WC2=$(run_hook "$T_WARM_CAP" "$DATA_WARM_CAP" PATH="$SHIM:$PATH" HOOK_FAILURE_AUDIT_TAIL_BYTES=8000)
+assert_silent "warm cap: next Stop stays on the warm path and is silent" "$OUT_WC2"
+
+T_WARM_BENIGN="$TEST_TMPDIR/cursor-warm-benign.jsonl"
+DATA_WARM_BENIGN="$TEST_TMPDIR/data-cursor-warm-benign"
+printf 'x\n' >"$T_WARM_BENIGN"
+mkdir -p "$DATA_WARM_BENIGN/hook-failure-audit"
+printf 'b2\n%s\n' "$T_WARM_BENIGN" >"$DATA_WARM_BENIGN/hook-failure-audit/test-session.cursor"
+for _ in {1..200}; do
+  printf '{"type":"assistant","message":{"content":[{"type":"text","text":"%s"}]},"uuid":"pad","session_id":"s"}\n' \
+    "pad-pad-pad-pad-pad-pad-pad-pad-pad-pad-pad-pad-pad-pad-pad-pad-pad-pad"
+done >>"$T_WARM_BENIGN"
+OUT_WB1=$(run_hook "$T_WARM_BENIGN" "$DATA_WARM_BENIGN" HOOK_FAILURE_AUDIT_TAIL_BYTES=8000)
+assert_silent "warm cap: benign overflow is silent" "$OUT_WB1"
+assert_eq "warm cap: benign overflow advances cursor to the end" \
+  "b$(size_of "$T_WARM_BENIGN")" "$(cursor_of "$DATA_WARM_BENIGN")"
+OUT_WB2=$(run_hook "$T_WARM_BENIGN" "$DATA_WARM_BENIGN" PATH="$SHIM:$PATH" HOOK_FAILURE_AUDIT_TAIL_BYTES=8000)
+assert_silent "warm cap: Stop after benign overflow uses only tail" "$OUT_WB2"
+
+T_WARM_BOUND="$TEST_TMPDIR/cursor-warm-bound.jsonl"
+benign_line >"$T_WARM_BOUND"
+BOUND_CURSOR=$(size_of "$T_WARM_BOUND")
+{
+  failure_record "PreToolUse:ExactBoundary" "exact-boundary.sh"
+  for _ in {1..10}; do
+    benign_line
+  done
+} >>"$T_WARM_BOUND"
+BOUND_END=$(size_of "$T_WARM_BOUND")
+BOUND_DELTA=$((BOUND_END - BOUND_CURSOR))
+
+DATA_BOUND_EQ="$TEST_TMPDIR/data-cursor-bound-eq"
+mkdir -p "$DATA_BOUND_EQ/hook-failure-audit"
+printf 'b%s\n%s\n' "$BOUND_CURSOR" "$T_WARM_BOUND" >"$DATA_BOUND_EQ/hook-failure-audit/test-session.cursor"
+OUT_BEQ=$(run_hook "$T_WARM_BOUND" "$DATA_BOUND_EQ" HOOK_FAILURE_AUDIT_TAIL_BYTES="$BOUND_DELTA")
+assert_contains "warm cap: delta == TAIL_BYTES stays on warm path and reads first new line" \
+  "$OUT_BEQ" "exact-boundary.sh"
+assert_eq "warm cap: delta == TAIL_BYTES advances cursor to the end" \
+  "b$BOUND_END" "$(cursor_of "$DATA_BOUND_EQ")"
+
+DATA_BOUND_OVER="$TEST_TMPDIR/data-cursor-bound-over"
+mkdir -p "$DATA_BOUND_OVER/hook-failure-audit"
+printf 'b%s\n%s\n' "$BOUND_CURSOR" "$T_WARM_BOUND" >"$DATA_BOUND_OVER/hook-failure-audit/test-session.cursor"
+OUT_BOVER=$(run_hook "$T_WARM_BOUND" "$DATA_BOUND_OVER" HOOK_FAILURE_AUDIT_TAIL_BYTES="$((BOUND_DELTA - 1))")
+assert_absent "warm cap: delta == TAIL_BYTES + 1 falls back to capped tail read" \
+  "$OUT_BOVER" "exact-boundary.sh"
+assert_eq "warm cap: delta == TAIL_BYTES + 1 still advances cursor to the end" \
+  "b$BOUND_END" "$(cursor_of "$DATA_BOUND_OVER")"
+
+DATA_BAD_CAP="$TEST_TMPDIR/data-cursor-bad-cap"
+mkdir -p "$DATA_BAD_CAP/hook-failure-audit"
+printf 'b%s\n%s\n' "$BOUND_CURSOR" "$T_WARM_BOUND" >"$DATA_BAD_CAP/hook-failure-audit/test-session.cursor"
+OUT_BAD_CAP=$(run_hook "$T_WARM_BOUND" "$DATA_BAD_CAP" HOOK_FAILURE_AUDIT_TAIL_BYTES="invalid")
+assert_contains "warm cap: non-numeric TAIL_BYTES falls back to default cap" "$OUT_BAD_CAP" "exact-boundary.sh"
+assert_eq "warm cap: non-numeric TAIL_BYTES still advances cursor to the end" \
+  "b$BOUND_END" "$(cursor_of "$DATA_BAD_CAP")"
 
 T_SHORT="$TEST_TMPDIR/cursor.jsonl"
 failure_record "PreToolUse:Shrunk" "after-truncation.sh" >"$T_SHORT"
@@ -548,6 +641,29 @@ else
   ceiling "warm path creations" "$(creations)" 1
   ceiling "warm path execs" "$(execs)" 1
   assert_eq "budget: the warm read is one tail" 1 "$(prog_count tail)"
+
+  TB_OVER="$TEST_TMPDIR/budget-overflow.jsonl"
+  DATA_BOVER="$TEST_TMPDIR/data-budget-overflow"
+  mkdir -p "$DATA_BOVER/hook-failure-audit"
+  printf 'x\n' >"$TB_OVER"
+  awk 'BEGIN { line = "{\"type\":\"assistant\",\"message\":{\"content\":[{\"type\":\"text\",\"text\":\"012345678901234567890123456789012345678901234567890123456789\"}]},\"uuid\":\"pad\",\"session_id\":\"s\"}"; for (i = 0; i < 80000; i++) print line }' >>"$TB_OVER"
+  printf 'b2\n%s\n' "$TB_OVER" >"$DATA_BOVER/hook-failure-audit/budget-over.cursor"
+  OVER_SIZE=$(size_of "$TB_OVER")
+  env CLAUDE_PLUGIN_DATA="$DATA_BOVER" HOOK_TELEMETRY_SINK="" \
+    strace -ff -qq -s 400 -e signal=none -P "$TB_OVER" \
+    -e trace=read,pread64,readv,preadv,preadv2,sendfile,copy_file_range,splice \
+    -o "$TEST_TMPDIR/over-trace" \
+    bash "$HOOK" <<<"{\"session_id\":\"budget-over\",\"transcript_path\":\"$TB_OVER\",\"hook_event_name\":\"Stop\"}" \
+    >/dev/null 2>&1
+  OVER_READ=$(cat "$TEST_TMPDIR"/over-trace.* 2>/dev/null | awk '/= [0-9]+$/ { n += $NF } END { print n + 0 }')
+  OVER_CEILING=$((3 * 2000000 + 524288))
+  if ((OVER_READ > 0 && OVER_READ <= OVER_CEILING && OVER_SIZE > OVER_CEILING)); then
+    ok "budget: warm overflow reads bounded bytes ($OVER_READ <= $OVER_CEILING on $OVER_SIZE-byte transcript)"
+  else
+    bad "budget: warm overflow read $OVER_READ bytes (ceiling $OVER_CEILING on $OVER_SIZE-byte transcript)"
+  fi
+  assert_eq "budget: warm overflow advances cursor to transcript end" \
+    "b$OVER_SIZE" "$(head -1 "$DATA_BOVER/hook-failure-audit/budget-over.cursor")"
 fi
 
 : >"$TEST_TMPDIR/empty.err"

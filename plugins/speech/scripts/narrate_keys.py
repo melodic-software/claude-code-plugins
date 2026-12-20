@@ -15,7 +15,7 @@ import key_wrapper
 import openai_voice
 from voice_errors import CallTimeout, Unavailable
 
-_PcmFn = Callable[[str, str, str, str, str, float], bytes]
+_PcmFn = Callable[[str, Any, float], bytes]
 
 SAMPLE_RATE = 24000
 RETRY_DELAYS_S = (1, 2, 4)
@@ -195,13 +195,27 @@ def openai_backend(
         send: _PcmFn = (
             ov.speech_pcm if model.startswith(ov.SPEECH_MODELS) else ov.realtime_pcm
         )
-        pcm = send(key, model, script, name, instructions, timeout)
+        pcm = send(
+            key,
+            ov.VoiceRequest(
+                model=model, script=script, voice=name, instructions=instructions
+            ),
+            timeout,
+        )
         if not pcm or len(pcm) % 2:
             raise RuntimeError(f"{ov.OPENAI_HOST} returned no 16-bit PCM audio")
         wav = write_pcm_wav(out_dir / "narration.wav", pcm)
         return wav, estimate_words(script, wav_info(wav)[1])
 
-    return Backend("openai", voice, default_voice, paid=True, model=model)
+    delays = () if env.get(key_wrapper.CHILD_VAR) == "1" else RETRY_DELAYS_S
+    return Backend(
+        "openai",
+        voice,
+        default_voice,
+        paid=True,
+        retry_delays_s=delays,
+        model=model,
+    )
 
 
 def elevenlabs_backend(
@@ -231,12 +245,14 @@ def elevenlabs_backend(
             record: dict[str, Any] | None = el.narrate(
                 script,
                 out_dir,
-                name,
-                proceed=True,
-                env=env,
-                say=_ignore_output,
-                cache=el.cache_dir(data_flag),
-                timeout=timeout,
+                el.NarrateOptions(
+                    voice=name,
+                    proceed=True,
+                    env=env,
+                    say=_ignore_output,
+                    cache=el.cache_dir(data_flag),
+                    timeout=timeout,
+                ),
             )
         except el.TimedOut as exc:
             raise CallTimeout(str(exc)) from None
@@ -247,7 +263,15 @@ def elevenlabs_backend(
         words: list[dict[str, Any]] = record["words"]
         return out_dir / "narration.wav", words
 
-    return Backend("elevenlabs", voice, str(el.DEFAULT_VOICE), paid=True, timed=True)
+    delays = () if env.get(key_wrapper.CHILD_VAR) == "1" else RETRY_DELAYS_S
+    return Backend(
+        "elevenlabs",
+        voice,
+        str(el.DEFAULT_VOICE),
+        paid=True,
+        timed=True,
+        retry_delays_s=delays,
+    )
 
 
 def check_key_mode(backend_name: str, wrapper_raw: str) -> int:
