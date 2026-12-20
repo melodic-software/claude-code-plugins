@@ -9,7 +9,7 @@ import {
 } from "node:fs";
 import { basename, dirname, join } from "node:path";
 
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 
 import {
   appDir,
@@ -18,8 +18,10 @@ import {
   ensureSource,
   installCommand,
   installDir,
+  keepMarked,
   LaunchBroken,
   npmEnv,
+  pruneUnused,
 } from "./launcher.ts";
 import { LAUNCH, SERVER_DIR, seedInstall, tempDataDir } from "./test-support/install.ts";
 
@@ -146,6 +148,92 @@ describe("later launches", () => {
     const run = spawnSync(process.execPath, [join(app, "probe.ts")], { encoding: "utf8" });
     expect(run.stderr).toBe("");
     expect(run.stdout).toBe("true");
+  });
+});
+
+describe("installs and source copies a launch no longer uses", () => {
+  const MONTH_AGO = new Date(Date.now() - 30 * 24 * 3600 * 1000);
+
+  function aged(path: string): string {
+    mkdirSync(join(path, "node_modules"), { recursive: true });
+    utimesSync(join(path, "node_modules"), MONTH_AGO, MONTH_AGO);
+    utimesSync(path, MONTH_AGO, MONTH_AGO);
+    return path;
+  }
+
+  function markedLongAgo(path: string): string {
+    const mark = join(aged(path), ".last-used");
+    writeFileSync(mark, "");
+    utimesSync(mark, MONTH_AGO, MONTH_AGO);
+    utimesSync(path, MONTH_AGO, MONTH_AGO);
+    return path;
+  }
+
+  it("are removed once unused for over a week, keeping recent ones and names the launcher never wrote", () => {
+    const data = dataDir();
+    const target = seedInstall(data);
+    const app = ensureSource(target);
+    const root = dirname(target);
+    const staleInstall = markedLongAgo(join(root, "aaaaaaaaaaaa"));
+    const recentInstall = join(root, "bbbbbbbbbbbb");
+    mkdirSync(recentInstall);
+    const deadPartial = aged(join(root, "cccccccccccc.partial-1"));
+    const unmarkedInstall = aged(join(root, "eeeeeeeeeeee"));
+    const unrelated = aged(join(root, "notes"));
+    const staleApp = markedLongAgo(join(target, "app-dddddddddddd"));
+    utimesSync(target, MONTH_AGO, MONTH_AGO);
+    utimesSync(app, MONTH_AGO, MONTH_AGO);
+
+    pruneUnused(target, app);
+
+    expect(readdirSync(root).sort()).toEqual(
+      [
+        basename(target),
+        basename(recentInstall),
+        basename(unmarkedInstall),
+        basename(unrelated),
+      ].sort(),
+    );
+    expect(existsSync(staleInstall)).toBe(false);
+    expect(existsSync(deadPartial)).toBe(false);
+    expect(existsSync(staleApp)).toBe(false);
+    expect(existsSync(join(unmarkedInstall, ".last-used"))).toBe(true);
+    expect(existsSync(join(app, "index.ts"))).toBe(true);
+  });
+
+  it("leave an install another launch marked used within the week", () => {
+    const data = dataDir();
+    const target = seedInstall(data);
+    const app = ensureSource(target);
+    const other = aged(join(dirname(target), "aaaaaaaaaaaa"));
+    const otherApp = aged(join(other, "app-dddddddddddd"));
+    pruneUnused(other, otherApp);
+    utimesSync(other, MONTH_AGO, MONTH_AGO);
+
+    pruneUnused(target, app);
+
+    expect(existsSync(otherApp)).toBe(true);
+  });
+
+  it("stay marked while a server runs past the week, so a newer launch keeps them", () => {
+    const data = dataDir();
+    const running = markedLongAgo(join(dirname(seedInstall(data)), "aaaaaaaaaaaa"));
+    const runningApp = markedLongAgo(join(running, "app-dddddddddddd"));
+    vi.useFakeTimers();
+    try {
+      keepMarked(running, runningApp, 1000);
+      vi.advanceTimersByTime(1000);
+    } finally {
+      vi.useRealTimers();
+    }
+    const target = join(dirname(running), "bbbbbbbbbbbb");
+    const app = join(target, "app-ffffffffffff");
+    mkdirSync(app, { recursive: true });
+
+    pruneUnused(target, app);
+
+    expect(existsSync(running)).toBe(true);
+    expect(existsSync(runningApp)).toBe(true);
   });
 });
 

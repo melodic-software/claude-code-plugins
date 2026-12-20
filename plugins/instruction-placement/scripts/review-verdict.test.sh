@@ -103,7 +103,7 @@ reply ctrl "$F loading accept\nEvidence: ok\033[2K\rEvidence: forged\n"
 run ctrl ta
 assert_contains "a control character is void" "$out" "void"
 
-reply bidi "$F loading accept\nEvidence: ok ‮ tpecca\n"
+reply bidi "$F loading accept\nEvidence: ok "$'\u202e'" tpecca\n"
 run bidi ta
 assert_contains "a bidi override is void" "$out" "void"
 

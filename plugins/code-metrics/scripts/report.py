@@ -56,7 +56,7 @@ import datetime as _dt
 import json
 import os
 import sys
-from typing import Any
+from typing import Any, NamedTuple
 
 from pathglob import root_relative
 
@@ -326,33 +326,36 @@ def anchor_document(doc: dict[str, Any], root: str, kind: str) -> dict[str, Any]
     return doc
 
 
-def assemble(
-    skill: str,
-    scope: dict[str, Any],
-    run: list[dict[str, Any]],
-    measures: list[dict[str, Any]],
-    threshold_entries: list[dict[str, Any]],
-    excluded: list[dict[str, Any]],
-    root: str = "",
-) -> dict[str, Any]:
-    for row in run:
+class ReportInputs(NamedTuple):
+    scope: dict[str, Any]
+    run: list[dict[str, Any]]
+    measures: list[dict[str, Any]]
+    threshold_entries: list[dict[str, Any]]
+    excluded: list[dict[str, Any]]
+    root: str = ""
+
+
+def assemble(skill: str, inputs: ReportInputs) -> dict[str, Any]:
+    for row in inputs.run:
         if row.get("status") not in RUN_STATUSES:
             raise SystemExit(f"run row has an unknown status: {row!r}")
         if row.get("status") != "ok" and not row.get("reason"):
             raise SystemExit(f"non-ok run row without a reason: {row!r}")
-    for row in measures:
+    for row in inputs.measures:
         values = row.setdefault("values", {})
         row["over_reference"] = [
             threshold["measure"]
-            for threshold in threshold_entries
+            for threshold in inputs.threshold_entries
             if _over(threshold, values.get(threshold["value_key"]))
         ]
-    ok_rows = [row for row in run if row.get("status") in ("ok", "partial")]
-    partial_rows = [row for row in run if row.get("status") == "partial"]
-    settled = [row for row in run if row.get("status") in ("ok", "not-applicable")]
-    if not ok_rows or (not measures and not partial_rows):
+    ok_rows = [row for row in inputs.run if row.get("status") in ("ok", "partial")]
+    partial_rows = [row for row in inputs.run if row.get("status") == "partial"]
+    settled = [
+        row for row in inputs.run if row.get("status") in ("ok", "not-applicable")
+    ]
+    if not ok_rows or (not inputs.measures and not partial_rows):
         status = "empty"
-    elif len(settled) == len(run):
+    elif len(settled) == len(inputs.run):
         status = "complete"
     else:
         status = "partial"
@@ -363,14 +366,16 @@ def assemble(
             "%Y-%m-%dT%H:%M:%SZ"
         ),
         "status": status,
-        "scope": scope,
-        "run": run,
-        "thresholds": list(threshold_entries),
-        "measures": measures,
-        "summary": _summary(measures, excluded, root),
-        "excluded": excluded,
+        "scope": inputs.scope,
+        "run": inputs.run,
+        "thresholds": list(inputs.threshold_entries),
+        "measures": inputs.measures,
+        "summary": _summary(inputs.measures, inputs.excluded, inputs.root),
+        "excluded": inputs.excluded,
         "unavailable": [
-            _language_measure(row) for row in run if row.get("status") == "unavailable"
+            _language_measure(row)
+            for row in inputs.run
+            if row.get("status") == "unavailable"
         ],
     }
 
@@ -860,12 +865,14 @@ def main(argv: list[str]) -> int:
     if args.command == "assemble":
         doc = assemble(
             args.skill,
-            _read_json(args.scope),
-            _read_jsonl(args.run),
-            _read_jsonl(args.measures),
-            _read_json(args.thresholds),
-            _read_jsonl(args.excluded),
-            args.root,
+            ReportInputs(
+                scope=_read_json(args.scope),
+                run=_read_jsonl(args.run),
+                measures=_read_jsonl(args.measures),
+                threshold_entries=_read_json(args.thresholds),
+                excluded=_read_jsonl(args.excluded),
+                root=args.root,
+            ),
         )
         print(json.dumps(doc, indent=2))
         return 0

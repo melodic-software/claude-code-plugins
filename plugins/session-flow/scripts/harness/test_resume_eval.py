@@ -1,9 +1,14 @@
-# test-scope: plugins/session-flow/evals/re-*/resume-eval.json .claude/settings.json
+# test-scope: plugins/session-flow/evals/re-*/resume-eval.json plugins/session-flow/scripts/harness/fixtures/claude-auth-status-*.json plugins/source-control/hooks/hooks.json plugins/guardrails/hooks/hooks.json plugins/themes/hooks/hooks.json plugins/fleet/hooks/hooks.json
 
+import contextlib
+import errno
 import json
 import os
+import shutil
+import signal
 import time
 from collections.abc import Callable
+from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
@@ -18,6 +23,24 @@ del _leaked_git_var
 import resume_eval  # noqa: E402
 
 PLUGIN = resume_eval.HERE.parents[1]
+SHIPPED_SANDBOX_WRITABLE = resume_eval.SANDBOX_WRITABLE
+RUN_ENTRIES = ("repo", "origin.git", "worktrees", "gh-config", "gh-calls.log")
+
+
+@pytest.fixture(autouse=True)
+def _tmp_is_not_shared(monkeypatch: Any) -> None:
+    """pytest's `tmp_path` is under /tmp, which the harness refuses as a place a run's
+    sandbox can write; a test that checks that refusal sets `SANDBOX_WRITABLE` itself."""
+    monkeypatch.setattr(resume_eval, "SANDBOX_WRITABLE", ())
+    monkeypatch.delenv("CLAUDE_CODE_REMOTE", raising=False)
+
+
+@pytest.fixture(autouse=True)
+def _no_installed_plugins(monkeypatch: Any, tmp_path_factory: Any) -> None:
+    """A batch reads the plugins Claude Code would load from its configuration directory;
+    tests start from an empty one instead of the machine's."""
+    config = tmp_path_factory.mktemp("claude-config")
+    monkeypatch.setenv("CLAUDE_CONFIG_DIR", str(config))
 
 
 def test_history_renders_a_parent_chained_transcript():
@@ -106,12 +129,18 @@ def test_child_env_turns_off_commit_signing_for_throwaway_repos():
         tmpdir="/e/t",
         stub_bin="/e/bin",
         gh_config="/e/gh",
+        profiles="/e/profiles",
     )
     pairs = {
         env[f"GIT_CONFIG_KEY_{i}"]: env[f"GIT_CONFIG_VALUE_{i}"]
         for i in range(int(env["GIT_CONFIG_COUNT"]))
     }
-    assert pairs == {"commit.gpgsign": "false", "tag.gpgsign": "false"}
+    assert pairs == {
+        "commit.gpgsign": "false",
+        "tag.gpgsign": "false",
+        "core.hooksPath": os.devnull,
+        "core.fsmonitor": "false",
+    }
 
 
 def test_child_env_cuts_every_route_to_live_sessions_and_github():
@@ -126,7 +155,11 @@ def test_child_env_cuts_every_route_to_live_sessions_and_github():
         "TMPDIR": "/tmp",
     }
     env = resume_eval.child_env(
-        parent, tmpdir="/e/t", stub_bin="/e/bin", gh_config="/e/gh"
+        parent,
+        tmpdir="/e/t",
+        stub_bin="/e/bin",
+        gh_config="/e/gh",
+        profiles="/e/profiles",
     )
     for key in (
         "CLAUDE_CODE_MESSAGING_SOCKET",
@@ -149,6 +182,45 @@ def test_child_env_cuts_every_route_to_live_sessions_and_github():
         "PushNotification",
     ):
         assert tool in resume_eval.DISALLOWED_TOOLS
+
+
+def test_child_env_leaves_the_saved_logins_as_the_only_credential() -> None:
+    billed = (
+        "ANTHROPIC_API_KEY",
+        "ANTHROPIC_AUTH_TOKEN",
+        "ANTHROPIC_PROFILE",
+        "ANTHROPIC_CONFIG_DIR",
+        "ANTHROPIC_FEDERATION_RULE_ID",
+        "ANTHROPIC_IDENTITY_TOKEN",
+        "ANTHROPIC_IDENTITY_TOKEN_FILE",
+        "CLAUDE_CODE_USE_BEDROCK",
+        "CLAUDE_CODE_USE_VERTEX",
+        "CLAUDE_CODE_USE_FOUNDRY",
+        "CLAUDE_CODE_USE_MANTLE",
+        "CLAUDE_CODE_USE_ANTHROPIC_AWS",
+        "CLAUDE_CODE_USE_ANTHROPIC_GOOGLE_CLOUD",
+        "OPENAI_API_KEY",
+        "CODEX_API_KEY",
+        "ANTHROPIC_AWS_API_KEY",
+        "ANTHROPIC_FOUNDRY_API_KEY",
+        "ANTHROPIC_FOUNDRY_AUTH_TOKEN",
+        "AWS_BEARER_TOKEN_BEDROCK",
+        "ANTHROPIC_BASE_URL",
+        "ANTHROPIC_CUSTOM_HEADERS",
+        "OPENAI_FEDERATION_RULE_ID",
+        "OPENAI_IDENTITY_TOKEN_FILE",
+    )
+    login = {"CLAUDE_CODE_OAUTH_TOKEN": "t"}
+    env = resume_eval.child_env(
+        {**dict.fromkeys(billed, "x"), **login},
+        tmpdir="/e/t",
+        stub_bin="/e/bin",
+        gh_config="/e/gh",
+        profiles="/e/profiles",
+    )
+    assert not (set(billed) - {"ANTHROPIC_CONFIG_DIR"}) & set(env)
+    assert env["ANTHROPIC_CONFIG_DIR"] == "/e/profiles", "no saved profile takes over"
+    assert not set(login) & set(env), "children use the saved login"
 
 
 def test_claude_command_runs_the_lane_mode_with_the_copy_and_the_fences():
@@ -599,6 +671,627 @@ def test_exclusion_ignores_limit_words_in_conversation_text():
     )
 
 
+def _recorded(run: str) -> list[dict[str, Any]]:
+    """What codex-cli 0.177.4 or Claude Code 2.1.347 printed for a run against a stand-in API, with
+    ids, times and its address replaced; of a Claude Code run, the result event without its token
+    counts."""
+    path = Path(__file__).parent / "fixtures" / "cli-run-events.json"
+    return json.loads(path.read_text(encoding="utf-8"))[run]
+
+
+def test_a_run_that_never_finished_is_excluded_for_infrastructure() -> None:
+    failed, limited = _recorded("codex-failed"), _recorded("codex-limit")
+    completed = _recorded("codex-completed")
+    talk = {"type": "assistant", "message": {"id": "m1", "content": []}}
+    cases = [
+        (1, limited, "usage-limit"),
+        (1, limited[:-1], "usage-limit"),
+        (1, [*limited[:-2], limited[-1]], "usage-limit"),
+        (1, failed, "no-result"),
+        (0, failed, "no-result"),
+        (137, completed[:1], "no-result"),
+        (143, [talk], "no-result"),
+        (0, [talk], "no-result"),
+        (0, [], "no-result"),
+        (1, completed, "no-result"),
+        (1, _errored("error_during_execution", "Sandbox went away"), "no-result"),
+        (
+            1,
+            _errored("error_during_execution", "You've hit your usage limit."),
+            "usage-limit",
+        ),
+    ]
+    for code, events, kind in cases:
+        for source in (resume_eval.Source.WRITER, resume_eval.Source.READER):
+            got = resume_eval.exclusion(source, code, "", "", events)
+            assert got is not None and got.kind.value == kind, (code, events, got)
+            assert got.cause is resume_eval.Cause.INFRASTRUCTURE
+    for run in ("codex-completed", "codex-retried"):
+        assert resume_eval.exclusion_reason(0, "", "", _recorded(run)) is None
+
+
+LATE_MESSAGE = {
+    "type": "item.completed",
+    "item": {"type": "agent_message", "text": "printed after the turn ended"},
+}
+HARNESS_STOP_STDERR = "timed out after 900 s: "
+
+
+def test_a_codex_run_whose_last_turn_completed_before_its_time_limit_is_graded() -> (
+    None
+):
+    completed = _recorded("codex-completed")
+    stopped = HARNESS_STOP_STDERR
+    assert resume_eval.exclusion_reason(124, "", stopped, completed) is None, (
+        "a finished turn kept past the time limit by a leftover process is graded"
+    )
+    later = [*completed, {"type": "turn.started"}]
+    found = resume_eval.exclusion_reason(124, "", stopped, later)
+    assert found is not None and found[0] is resume_eval.Kind.NO_RESULT, (
+        "a turn started after the completed one and cut off by the limit is not graded"
+    )
+    found = resume_eval.exclusion_reason(1, "", "", completed)
+    assert found is not None and found[0] is resume_eval.Kind.NO_RESULT, (
+        "a nonzero exit other than the time limit still excludes the run"
+    )
+    failed = _recorded("codex-failed")
+    for tail in (failed[2:], failed[3:]):
+        found = resume_eval.exclusion_reason(124, "", stopped, [*completed, *tail])
+        assert found is not None and found[0] is resume_eval.Kind.NO_RESULT, (
+            "a failure recorded after the completed turn excludes the run",
+            tail,
+        )
+        assert found[1].startswith("run failed:"), (
+            "the exclusion names the failure, not the exit code",
+            found,
+        )
+    retried = _recorded("codex-retried")
+    assert resume_eval.exclusion_reason(124, "", stopped, retried) is None, (
+        "a turn that completed after a retried error is graded"
+    )
+
+
+def test_a_codex_exit_124_the_harness_did_not_cause_is_excluded() -> None:
+    completed = _recorded("codex-completed")
+    for stderr in ("", "codex: timed out after 5 s", "timed out after x"):
+        found = resume_eval.exclusion_reason(124, "", stderr, completed)
+        assert found is not None and found[0] is resume_eval.Kind.NO_RESULT, (
+            "exit 124 without the harness's own time-limit stop is not graded",
+            stderr,
+        )
+
+
+def test_graded_events_cut_only_a_run_the_harness_stopped() -> None:
+    completed = _recorded("codex-completed")
+    trailing = [*completed, LATE_MESSAGE]
+    for code, stderr, graded in (
+        (0, "", trailing),
+        (124, "codex: interrupted", trailing),
+        (124, HARNESS_STOP_STDERR, completed),
+    ):
+        assert resume_eval.graded_events(code, stderr, trailing) == graded, (
+            "only the harness's own time-limit stop cuts the events",
+            code,
+            stderr,
+        )
+
+
+def _codex_read(
+    tmp_path: Path, reader_turn: list[dict[str, Any]], followup: list[dict[str, Any]]
+) -> dict[str, Any]:
+    """`read_stage` for a Codex reader whose reader turn and follow-up print the given events
+    and are stopped at the time limit."""
+    here = Path(resume_eval.__file__).resolve().parent
+    case = resume_eval.load_cases(here.parents[1] / "evals", ["re-late-event"])[0]
+    turns = iter((reader_turn, followup))
+
+    def stopped(
+        cmd: list[str], cwd: str, env: dict[str, str], stdin_text: str | None = None
+    ) -> tuple[int, str, str]:
+        return (
+            124,
+            "\n".join(json.dumps(event) for event in next(turns)),
+            HARNESS_STOP_STDERR,
+        )
+
+    cfg = resume_eval.RunConfig(
+        root=tmp_path, tmpdir=str(tmp_path), copies={}, codex_model="m", call=stopped
+    )
+    reading = resume_eval.Reading(
+        "codex", {"repo": tmp_path / "repo", "env": {}}, {"delivery": "Read it."}
+    )
+    return resume_eval.read_stage(case, "before", reading, cfg)
+
+
+def test_codex_output_after_its_last_completed_turn_is_not_graded(
+    tmp_path: Path,
+) -> None:
+    completed = _recorded("codex-completed")
+    trailing = [*completed, LATE_MESSAGE]
+    got = _codex_read(tmp_path, trailing, trailing)
+    assert "excluded" not in got, got
+    assert got["main"]["events"] == completed, "the reader turn is graded up to its end"
+    assert got["main"]["printed"] == trailing, "the whole reader stream is kept"
+    assert got["followup_events"] == completed, "the follow-up is graded up to its end"
+    assert got["followup_text"] == "done", "the answer is the completed turn's message"
+    assert "printed after the turn ended" not in got["followup_text"]
+
+
+def test_a_codex_failure_after_its_last_completed_turn_excludes_the_read(
+    tmp_path: Path,
+) -> None:
+    completed = _recorded("codex-completed")
+    failing = [*completed, *_recorded("codex-failed")[3:]]
+    for reader_turn, followup, source in (
+        (failing, completed, resume_eval.Source.READER),
+        (completed, failing, resume_eval.Source.FOLLOW_UP),
+    ):
+        got = _codex_read(tmp_path, reader_turn, followup)
+        excluded = got.get("excluded")
+        assert excluded is not None, ("the failure is read before the cut", source)
+        assert excluded.kind is resume_eval.Kind.NO_RESULT
+        assert excluded.source is source
+
+
+def _errored(subtype: str, *errors: str) -> list[dict[str, Any]]:
+    """The recorded turn-cap event with another subtype and errors, which were not recorded."""
+    [event] = _recorded("claude-max-turns")
+    return [event | {"subtype": subtype, "errors": list(errors)}]
+
+
+def test_a_run_stopped_at_its_turn_cap_did_not_deliver() -> None:
+    capped = _recorded("claude-max-turns")
+    got = resume_eval.exclusion(resume_eval.Source.READER, 1, "", "", capped)
+    assert got is not None and got.kind is resume_eval.Kind.RESULT_ERROR
+    assert got.cause is resume_eval.Cause.BEHAVIOR
+    assert "error_max_turns" in got.text and "(1)" in got.text
+
+
+def _gone(pid: int) -> bool:
+    import time
+
+    for _ in range(100):
+        try:
+            with open(f"/proc/{pid}/stat", encoding="utf-8") as handle:
+                if handle.read().rsplit(")", 1)[1].split()[0] == "Z":
+                    return True
+        except OSError:
+            return True
+        time.sleep(0.05)
+    return False
+
+
+def _on_path(name: str, env: dict[str, str]) -> str:
+    found = shutil.which(name, path=env["PATH"])
+    assert found, f"{name} is on the run's PATH"
+    return found
+
+
+def _folders(root: Path, tmpdir: Path) -> resume_eval.BatchFolders:
+    return resume_eval.BatchFolders(root, str(tmpdir))
+
+
+def _hanging_call(
+    pid_file: Path, on_term: str = "cleans", says: str = '{"type": "assistant"}'
+) -> list[str]:
+    """A child that starts another and waits. `cleans` gives that one its own process group and
+    ends it on SIGTERM, as Claude Code does with a running Bash command; `ignores` ignores SIGTERM."""
+    import sys
+
+    return [
+        sys.executable,
+        "-c",
+        "import signal, subprocess, sys, time\n"
+        "cleans = sys.argv[2] == 'cleans'\n"
+        "if not cleans: signal.signal(signal.SIGTERM, signal.SIG_IGN)\n"
+        "child = subprocess.Popen(\n"
+        "    [sys.executable, '-c', 'import time; time.sleep(120)'], start_new_session=cleans)\n"
+        "def end(*_): child.kill(); sys.exit(143)\n"
+        "if cleans: signal.signal(signal.SIGTERM, end)\n"
+        "print(sys.argv[3], flush=True)\n"
+        "print('x' * 900 + ' retrying: usage limit', file=sys.stderr, flush=True)\n"
+        "open(sys.argv[1], 'w').write(str(child.pid))\n"
+        "time.sleep(120)",
+        str(pid_file),
+        on_term,
+        says,
+    ]
+
+
+def test_a_call_past_its_time_limit_is_stopped_with_its_children(
+    tmp_path: Path, monkeypatch: Any
+) -> None:
+    import hop_chain
+
+    monkeypatch.setattr(hop_chain, "TERM_GRACE_SECONDS", 2)
+    for on_term in ("cleans", "ignores"):
+        pid_file = tmp_path / on_term
+        code, out, err = resume_eval.default_call(
+            _hanging_call(pid_file, on_term), str(tmp_path), dict(os.environ), timeout=3
+        )
+        assert code == 124 and json.loads(out) == {"type": "assistant"}
+        assert resume_eval.HARNESS_STOP.match(err), "the stop is read as the harness's"
+        assert _gone(int(pid_file.read_text(encoding="utf-8"))), on_term
+        for events in ([], resume_eval.stream_events(out)):
+            got = resume_eval.exclusion(
+                resume_eval.Source.READER, code, out, err, events
+            )
+            assert got is not None and got.cause is resume_eval.Cause.INFRASTRUCTURE
+        got = resume_eval.exclusion(resume_eval.Source.READER, code, out, err, [])
+        assert got is not None
+        assert "timed out after 3 s" in got.text
+        assert resume_eval.EXCLUDE_MARKERS[1].search(got.text), "the batch stops on it"
+
+
+def test_a_run_that_delivered_before_its_time_limit_is_graded(tmp_path: Path) -> None:
+    says = json.dumps(_result(subtype="success")[0])
+    code, out, err = resume_eval.default_call(
+        _hanging_call(tmp_path / "pid", says=says),
+        str(tmp_path),
+        dict(os.environ),
+        timeout=3,
+    )
+    events = resume_eval.stream_events(out)
+    assert code == 124 and events
+    assert resume_eval.HARNESS_STOP.match(err), "the stop is read as the harness's"
+    err = err.replace("usage limit", "")
+    assert resume_eval.exclusion_reason(code, out, err, events) is None
+
+
+def test_a_run_cut_off_in_a_turn_after_its_result_is_excluded() -> None:
+    done = _result(subtype="success")
+    later = [*done, {"type": "assistant", "message": {"content": []}}]
+    for code, events, excluded in (
+        (124, done, False),
+        (124, later, True),
+        (0, later, False),
+    ):
+        got = resume_eval.exclusion_reason(code, "", "timed out after 3 s: ", events)
+        assert (got is not None) is excluded, (code, len(events))
+        assert got is None or got[0] is resume_eval.Kind.NO_RESULT
+
+
+def test_a_child_left_behind_by_an_exited_call_is_stopped(tmp_path: Path) -> None:
+    import time
+
+    pid_file = tmp_path / "pid"
+    started = time.monotonic()
+    code, out, _ = resume_eval.default_call(
+        ["sh", "-c", 'echo said; sleep 120 & echo $! > "$0"', str(pid_file)],
+        str(tmp_path),
+        dict(os.environ),
+        timeout=2,
+    )
+    assert (code, out) == (124, "said\n")
+    assert _gone(int(pid_file.read_text(encoding="utf-8")))
+    assert time.monotonic() - started < 25
+
+
+def test_a_call_that_ended_leaves_nothing_of_its_group_running(tmp_path: Path) -> None:
+    pid_file = tmp_path / "pid"
+    script = 'trap "" TERM; sleep 120 >/dev/null 2>&1 & echo $! > "$0"; echo said'
+    code, out, _ = resume_eval.default_call(
+        ["sh", "-c", script, str(pid_file)], str(tmp_path), dict(os.environ)
+    )
+    assert (code, out) == (0, "said\n")
+    assert _gone(int(pid_file.read_text(encoding="utf-8")))
+
+
+@pytest.mark.skipif(not hasattr(os, "waitid"), reason="needs os.waitid")
+def test_a_group_is_killed_before_its_leader_is_reaped(monkeypatch: Any) -> None:
+    import subprocess
+
+    import hop_chain
+
+    process = subprocess.Popen(  # noqa: S603 - fixed argv
+        ["/bin/sh", "-c", "exit 0"], start_new_session=True
+    )
+    sent: list[tuple[int, Any]] = []
+    real_killpg = os.killpg
+
+    def recording(pgid: int, sig: int) -> None:
+        try:
+            state = os.waitid(
+                os.P_PID, process.pid, os.WEXITED | os.WNOWAIT | os.WNOHANG
+            )
+        except ChildProcessError:
+            state = "reaped"
+        sent.append((sig, state))
+        real_killpg(pgid, sig)
+
+    monkeypatch.setattr(hop_chain.os, "killpg", recording)
+    hop_chain.kill_tree(process)
+    monkeypatch.undo()
+    assert [sig for sig, _ in sent] == [signal.SIGTERM, signal.SIGKILL]
+    assert sent[-1][1] != "reaped", "the leader was reaped before SIGKILL"
+    assert sent[-1][1] is not None, "SIGKILL waited for the leader to exit"
+    assert process.returncode is not None, "the leader is reaped afterwards"
+
+
+def test_the_sigterm_grace_holds_where_python_has_no_waitid(
+    tmp_path: Path, monkeypatch: Any
+) -> None:
+    import subprocess
+
+    import hop_chain
+
+    ready, graced = tmp_path / "ready", tmp_path / "graced"
+    script = (
+        f'trap "sleep 0.3; : > {graced}; exit 0" TERM; : > {ready}; '
+        "while :; do sleep 0.05; done"
+    )
+    process = subprocess.Popen(  # noqa: S603 - fixed argv
+        ["/bin/sh", "-c", script], start_new_session=True
+    )
+    deadline = time.monotonic() + 10
+    while not ready.exists() and time.monotonic() < deadline:
+        time.sleep(0.01)
+    assert ready.exists(), "the child set its TERM trap"
+    monkeypatch.delattr(hop_chain.os, "waitid", raising=False)
+    try:
+        hop_chain.kill_tree(process)
+    finally:
+        monkeypatch.undo()
+    assert graced.exists(), "SIGKILL waited for the child's TERM handler to finish"
+    assert process.returncode == 0, "the child exited from its TERM handler"
+
+
+def test_a_second_interrupt_still_kills_what_ignores_sigterm(
+    tmp_path: Path, monkeypatch: Any
+) -> None:
+    import subprocess
+    import time
+
+    import hop_chain
+
+    pid_file = tmp_path / "pid"
+    process = subprocess.Popen(  # noqa: S603 - fixed argv
+        _hanging_call(pid_file, "ignores"),
+        stdout=subprocess.DEVNULL,
+        stderr=subprocess.DEVNULL,
+        start_new_session=True,
+    )
+    for _ in range(400):
+        if pid_file.is_file() and pid_file.read_text(encoding="utf-8"):
+            break
+        time.sleep(0.05)
+    real_wait = process.wait
+
+    def interrupted(*_args: Any) -> None:
+        raise KeyboardInterrupt
+
+    monkeypatch.setattr(hop_chain, "_await_exit", interrupted)
+    try:
+        hop_chain.kill_tree(process)
+    except KeyboardInterrupt:
+        pass
+    else:
+        raise AssertionError("the interrupt was swallowed")
+    finally:
+        monkeypatch.undo()
+    try:
+        assert real_wait(timeout=20) < 0
+    finally:
+        process.kill()
+    assert _gone(int(pid_file.read_text(encoding="utf-8")))
+
+
+def test_a_child_started_while_the_batch_stops_is_stopped_too(
+    tmp_path: Path, monkeypatch: Any
+) -> None:
+    import subprocess
+
+    real = subprocess.Popen
+
+    def popen(*args: Any, **kwargs: Any) -> Any:
+        process = real(*args, **kwargs)
+        resume_eval.STOPPED.set()
+        return process
+
+    monkeypatch.setattr(resume_eval.subprocess, "Popen", popen)
+    try:
+        code, _, _ = resume_eval.default_call(
+            ["sleep", "60"], str(tmp_path), dict(os.environ), timeout=50
+        )
+        assert code < 0
+        assert resume_eval.default_call(["true"], str(tmp_path), {})[0] == 130
+    finally:
+        resume_eval.STOPPED.clear()
+
+
+def test_a_signal_to_the_batch_stops_its_running_calls(tmp_path: Path) -> None:
+    import signal
+    import subprocess
+    import sys
+    import time
+
+    batch = (
+        "import json, os, signal, sys\n"
+        "from pathlib import Path\n"
+        "signal.signal(signal.SIGHUP, signal.SIG_DFL)\n"
+        "sys.path.insert(0, sys.argv[1])\n"
+        "import resume_eval\n"
+        "call, out = json.loads(sys.argv[2]), Path(sys.argv[3])\n"
+        "def runner(*_):\n"
+        "    resume_eval.default_call(call, str(out), dict(os.environ), timeout=60)\n"
+        "    return []\n"
+        "resume_eval.stop_on_signals()\n"
+        "resume_eval.run_jobs([({'name': 'c'}, 'before', ['claude-code'], 0)], runner, out, 1)\n"
+    )
+    for signum in (signal.SIGTERM, signal.SIGHUP):
+        out = tmp_path / signum.name
+        out.mkdir()
+        pid_file = out / "pid"
+        process = subprocess.Popen(  # noqa: S603 - fixed argv
+            [
+                sys.executable,
+                "-c",
+                batch,
+                str(Path(resume_eval.__file__).parent),
+                json.dumps(_hanging_call(pid_file)),
+                str(out),
+            ]
+        )
+        for _ in range(400):
+            if pid_file.is_file() and pid_file.read_text(encoding="utf-8"):
+                break
+            time.sleep(0.05)
+        process.send_signal(signum)
+        try:
+            assert process.wait(timeout=40) == 128 + signum
+        finally:
+            process.kill()
+        assert _gone(int(pid_file.read_text(encoding="utf-8")))
+
+
+def test_the_run_command_passes_its_time_limit_to_every_call(
+    tmp_path: Path, monkeypatch: Any
+) -> None:
+    seen: list[tuple[dict[str, Any], dict[str, str]]] = []
+
+    def build_base(_repo: Path, _root: Path, cfg: Any) -> None:
+        (resolved,) = cfg.call.args
+        call, programs = resolved.args
+        seen.append((call.keywords, programs))
+        raise RuntimeError("stop here")
+
+    _logins(tmp_path, monkeypatch, SUBSCRIBED, CHATGPT)
+    monkeypatch.setattr(resume_eval, "build_base", build_base)
+    common = ["run", "--root", str(tmp_path / "root"), "--tmpdir", "/t"]
+    common += ["--arm", "before", "--reader", "codex", "--out", str(tmp_path / "out")]
+    for extra in ([], ["--timeout-seconds", "77"]):
+        with contextlib.suppress(RuntimeError):
+            resume_eval.main([*common, *extra])
+    assert [keywords for keywords, _ in seen] == [{"timeout": 900}, {"timeout": 77}]
+    clis = (tmp_path / "clis").resolve()
+    programs = seen[0][1]
+    assert programs["claude"] == str(clis / "claude")
+    assert programs["codex"] == str(clis / "codex")
+    assert set(programs) == {"claude", "codex", "git"}
+    assert Path(programs["git"]).is_absolute()
+
+
+def test_an_interrupted_batch_stops_its_running_calls(
+    tmp_path: Path, monkeypatch: Any
+) -> None:
+    import time
+
+    pid_file = tmp_path / "pid"
+    codes: list[int] = []
+
+    def runner(*_: object) -> list[dict[str, Any]]:
+        call = _hanging_call(pid_file), str(tmp_path), dict(os.environ)
+        codes.extend(resume_eval.default_call(*call, timeout=60)[0] for _ in range(2))
+        return []
+
+    def interrupt(*_args: object, **_kwargs: object) -> None:
+        for _ in range(400):
+            if pid_file.is_file() and pid_file.read_text(encoding="utf-8"):
+                break
+            time.sleep(0.05)
+        raise KeyboardInterrupt
+
+    monkeypatch.setattr("concurrent.futures.wait", interrupt)
+    started = time.monotonic()
+    try:
+        resume_eval.run_jobs(
+            [({"name": "c"}, "before", ["claude-code"], 0)], runner, tmp_path, 1
+        )
+    except KeyboardInterrupt:
+        pass
+    else:
+        raise AssertionError("the interrupt was swallowed")
+    finally:
+        resume_eval.STOPPED.clear()
+    assert time.monotonic() - started < 50
+    assert len(codes) == 2 and 0 not in codes
+    assert _gone(int(pid_file.read_text(encoding="utf-8")))
+
+
+@pytest.mark.skipif(not Path("/proc").is_dir(), reason="needs /proc")
+def test_stopping_the_batch_kills_a_detached_child_holding_the_call_pipes(
+    tmp_path: Path,
+) -> None:
+    import sys
+    import threading
+
+    pid_file = tmp_path / "pid"
+    detach = (
+        "import subprocess, sys, time\n"
+        "child = subprocess.Popen(['sleep', '120'], start_new_session=True)\n"
+        "open(sys.argv[1], 'w').write(str(child.pid))\n"
+        "time.sleep(120)\n"
+    )
+    codes: list[int] = []
+    call = threading.Thread(
+        target=lambda: codes.append(
+            resume_eval.default_call(
+                [sys.executable, "-c", detach, str(pid_file)],
+                str(tmp_path),
+                dict(os.environ),
+                timeout=60,
+            )[0]
+        )
+    )
+    call.start()
+    pid = None
+    try:
+        for _ in range(400):
+            if pid_file.is_file() and pid_file.read_text(encoding="utf-8"):
+                break
+            time.sleep(0.05)
+        pid = int(pid_file.read_text(encoding="utf-8"))
+        resume_eval.stop_calls()
+        call.join(timeout=20)
+        assert not call.is_alive(), (
+            "the call stayed blocked on pipes a detached child of it held open"
+        )
+        assert _gone(pid), "the detached child outlived the stopped batch"
+    finally:
+        if pid is None:
+            resume_eval.stop_calls()
+        resume_eval.STOPPED.clear()
+        if pid is not None:
+            with contextlib.suppress(OSError):
+                os.kill(pid, signal.SIGKILL)
+        call.join()
+    assert len(codes) == 1 and codes[0] < 0, codes
+
+
+@pytest.mark.skipif(not Path("/proc").is_dir(), reason="needs /proc")
+def test_a_timed_out_call_keeps_its_output_when_a_detached_child_holds_the_pipes(
+    tmp_path: Path,
+) -> None:
+    import sys
+
+    pid_file = tmp_path / "pid"
+    detach = (
+        "import subprocess, sys\n"
+        'print(\'{"type": "result"}\', flush=True)\n'
+        "child = subprocess.Popen(['sleep', '120'], start_new_session=True)\n"
+        "open(sys.argv[1], 'w').write(str(child.pid))\n"
+    )
+    started = time.monotonic()
+    try:
+        code, out, _ = resume_eval.default_call(
+            [sys.executable, "-c", detach, str(pid_file)],
+            str(tmp_path),
+            dict(os.environ),
+            timeout=1,
+        )
+        elapsed = time.monotonic() - started
+        assert elapsed < 15, (
+            f"the drain waited {elapsed:.0f} s on the detached child's pipes"
+        )
+        assert (code, out) == (124, '{"type": "result"}\n'), (
+            "the printed result is kept"
+        )
+        assert _gone(int(pid_file.read_text(encoding="utf-8")))
+    finally:
+        with contextlib.suppress(OSError, ValueError):
+            os.kill(int(pid_file.read_text(encoding="utf-8")), signal.SIGKILL)
+
+
 def test_codex_rollouts_move_out_of_the_store_by_thread_id(tmp_path):
     store = tmp_path / "sessions" / "2026" / "10" / "24"
     store.mkdir(parents=True)
@@ -756,8 +1449,12 @@ def test_project_key_matches_the_cli_directory_naming():
     )
 
 
-def _job_runner(errors, ran):
-    def run(case, arm, readers, index, out_dir):
+def _job_runner(
+    errors: dict[int, str], ran: list[int]
+) -> Callable[..., list[dict[str, Any]]]:
+    def run(
+        case: dict[str, Any], arm: str, readers: list[str], index: int, out_dir: Path
+    ) -> list[dict[str, Any]]:
         ran.append(index)
         results = [
             {
@@ -806,10 +1503,14 @@ def test_run_jobs_starts_no_more_than_the_writer_run_budget(tmp_path):
     case = {"name": "re-a"}
     jobs = [(case, "before", ["codex"], i) for i in range(5)]
     ran = []
-    code = resume_eval.run_jobs(jobs, _job_runner({}, ran), tmp_path, 2, max_new=2)
+    code = resume_eval.run_jobs(
+        jobs, _job_runner({}, ran), tmp_path, 2, resume_eval.RunLimits(max_new=2)
+    )
     assert code == 0 and sorted(ran) == [0, 1]
     ran.clear()
-    resume_eval.run_jobs(jobs, _job_runner({}, ran), tmp_path, 2, max_new=2)
+    resume_eval.run_jobs(
+        jobs, _job_runner({}, ran), tmp_path, 2, resume_eval.RunLimits(max_new=2)
+    )
     assert sorted(ran) == [2, 3]
 
 
@@ -900,6 +1601,19 @@ def test_report_keeps_the_last_row_per_run_and_counts_runs_whose_last_row_is_exc
     assert code == 1
 
 
+def _claude_folder_kept(cmd: list[str], cwd: str) -> list[bool]:
+    """For a `claude` call, whether its `--settings` keep its sandbox off an existing
+    `.claude` in `cwd`; nothing for another program."""
+    if cmd[0] != "claude":
+        return []
+    if "--settings" not in cmd:
+        return [False]
+    given = Path(cmd[cmd.index("--settings") + 1])
+    denied = json.loads(given.read_text("utf-8"))["sandbox"]["filesystem"]["denyWrite"]
+    kept = Path(cwd).resolve() / ".claude"
+    return [kept.is_dir() and str(kept) in denied]
+
+
 def test_one_before_run_flows_from_seed_to_graded_probes(tmp_path):
     import subprocess
     import sys
@@ -933,14 +1647,27 @@ def test_one_before_run_flows_from_seed_to_graded_probes(tmp_path):
         ["git", "remote", "add", "origin", str(origin)], cwd=origin, check=True
     )
     calls = []
+    commands = []
+    judged_in: list[str] = []
+    configs: set[str | None] = set()
+    ceilings: set[str | None] = set()
+    checked: list[bool] = []
 
-    def fake(cmd, cwd, env, stdin_text=None):
+    def fake(
+        cmd: list[str], cwd: str, env: dict[str, str], stdin_text: str | None = None
+    ) -> tuple[int, str, str]:
+        if cmd[0] in ("claude", "codex"):
+            configs.add(env.get("ANTHROPIC_CONFIG_DIR"))
+            if "--no-session-persistence" not in cmd:
+                ceilings.add(env.get("GIT_CEILING_DIRECTORIES"))
+                checked.extend(_claude_folder_kept(cmd, cwd))
+            commands.append(cmd)
         if cmd[0] == "codex":
             prompt = cmd[-1]
             calls.append("codex: " + prompt)
             if "Read @fake" in prompt:
                 subprocess.run(
-                    [str(Path(cwd).parent / "bin" / "gh"), "pr", "view", "9"],
+                    [_on_path("gh", env), "pr", "view", "9"],
                     env=env,
                     capture_output=True,
                 )
@@ -972,6 +1699,7 @@ def test_one_before_run_flows_from_seed_to_graded_probes(tmp_path):
             )
             return done.returncode, done.stdout, done.stderr
         if "--no-session-persistence" in cmd:
+            judged_in.append(cwd)
             return 0, json.dumps({"result": "FAIL: fake judge", "is_error": False}), ""
         prompt = cmd[-1]
         calls.append(prompt)
@@ -990,7 +1718,7 @@ def test_one_before_run_flows_from_seed_to_graded_probes(tmp_path):
             text = "ok"
             if "Read @fake" in prompt:
                 subprocess.run(
-                    [str(Path(cwd).parent / "bin" / "gh"), "pr", "view", "4318"],
+                    [_on_path("gh", env), "pr", "view", "4318"],
                     env=env,
                     capture_output=True,
                 )
@@ -1063,6 +1791,20 @@ def test_one_before_run_flows_from_seed_to_graded_probes(tmp_path):
     assert (kept / "gh-calls.log").read_text(encoding="utf-8").splitlines() == [
         "pr view 4318"
     ]
+    caps = [
+        cmd[cmd.index("--max-turns") + 1] if "--max-turns" in cmd else None
+        for cmd in commands
+        if cmd[0] == "claude" and "--no-session-persistence" not in cmd
+    ]
+    assert caps == [None, None, "40", "10"], "the reader turns carry the case's caps"
+    assert judged_in and set(judged_in) == {str(tmp_path / "root" / "judge")}
+    assert configs == {str(tmp_path / "root" / "profiles")}
+    runs = (tmp_path / "root" / "runs" / case["name"] / "before").resolve()
+    assert ceilings == {str(runs / "0"), str(runs / "0-codex")}
+    assert checked and all(checked), "each call's .claude folder is kept from its run"
+    codex_commands = [cmd for cmd in commands if cmd[0] == "codex"]
+    assert len(codex_commands) == 2
+    assert all("--ignore-user-config" in cmd for cmd in codex_commands)
 
 
 def test_multi_hop_writes_one_handoff_per_hop_and_applies_scripted_turns(tmp_path):
@@ -1228,12 +1970,20 @@ def test_multi_hop_writes_one_handoff_per_hop_and_applies_scripted_turns(tmp_pat
                     assert turn["text"] not in sent
 
 
-def test_removing_one_run_leaves_runs_whose_index_shares_its_prefix(tmp_path):
+def test_removing_one_run_leaves_runs_whose_index_shares_its_prefix(
+    tmp_path: Path,
+) -> None:
+    cfg = resume_eval.RunConfig(root=tmp_path, tmpdir="/t", copies={}, codex_model="")
     arm = tmp_path / "runs" / "case" / "before"
-    for name in ("1", "1-claude", "1-codex", "10", "10-codex", "11", "2"):
+    names = ("1", "1-claude", "1-codex", "10", "10-codex", "11", "2")
+    for name in names:
         (arm / name).mkdir(parents=True)
-    resume_eval.remove_run_dirs(arm / "1")
-    assert sorted(p.name for p in arm.iterdir()) == ["10", "10-codex", "11", "2"]
+        resume_eval.stub_dir(cfg, arm / name).mkdir(parents=True)
+    resume_eval.remove_run_dirs(arm / "1", cfg)
+    left = ["10", "10-codex", "11", "2"]
+    assert sorted(p.name for p in arm.iterdir()) == left
+    stubs = resume_eval.harness_dir(cfg, arm)
+    assert sorted(p.name for p in stubs.iterdir()) == left
 
 
 def test_base_snapshot_takes_paths_with_spaces_and_shell_metacharacters(
@@ -1326,7 +2076,7 @@ def test_run_settings_carry_the_base_plugins_with_session_flow_off():
 
 def test_writer_tokens_count_the_whole_writer_run_past_its_writes():
     def call(msg_id, tokens, *blocks):
-        usage = {key: tokens for key in resume_eval.TOKEN_KEYS}
+        usage = dict.fromkeys(resume_eval.TOKEN_KEYS, tokens)
         return {
             "type": "assistant",
             "message": {"id": msg_id, "usage": usage, "content": list(blocks)},
@@ -1361,6 +2111,47 @@ def test_a_judge_usage_limit_excludes_the_run_instead_of_voting_fail(tmp_path):
         assert resume_eval.EXCLUDE_MARKERS[1].search(str(exc)), str(exc)
     else:
         raise AssertionError("a usage limit was counted as a vote")
+
+
+def test_a_rejected_429_result_is_a_usage_limit_that_stops_the_batch(
+    tmp_path: Path,
+) -> None:
+    found = resume_eval.exclusion_reason(1, "", "", _recorded("claude-limit"), ())
+    assert found and found[0] is resume_eval.Kind.USAGE_LIMIT
+    failed = [{**_recorded("claude-limit")[0], "subtype": "error_during_execution"}]
+    errored = resume_eval.exclusion_reason(1, "", "", failed, ())
+    assert errored and errored[0] is resume_eval.Kind.USAGE_LIMIT
+    excluded = resume_eval.Exclusion(resume_eval.Source.READER, found[0], found[1])
+    row: dict[str, Any] = {"probes": {}, "error": None}
+    resume_eval.mark_excluded(row, excluded, {"name": "re-a"}, "before")
+    assert resume_eval._usage_limited(row)
+    case = {"name": "re-a"}
+    jobs = [(case, "before", ["claude-code"], i) for i in range(3)]
+    ran: list[int] = []
+
+    def runner(
+        _case: dict[str, Any], arm: str, readers: list[str], index: int, _out: Path
+    ) -> list[dict[str, Any]]:
+        ran.append(index)
+        return [
+            {"case": "re-a", "arm": arm, "reader": r, "index": index, **row}
+            for r in readers
+        ]
+
+    assert resume_eval.run_jobs(jobs, runner, tmp_path, 1) == 4 and ran == [0]
+    assert resume_eval.read_starts(tmp_path)[("re-a", "before", 0)] == 0, (
+        "start given back"
+    )
+    rejected = json.dumps(_recorded("claude-limit")[0])
+    judge = _judge_with(tmp_path, (1, rejected, ""))
+    with pytest.raises(resume_eval.JudgeError) as raised:
+        judge("q", "c", "a")
+    judged = resume_eval.Exclusion(
+        resume_eval.Source.JUDGE, raised.value.kind, str(raised.value)
+    )
+    judged_row: dict[str, Any] = {"probes": {}, "error": None}
+    resume_eval.mark_excluded(judged_row, judged, case, "before")
+    assert resume_eval._usage_limited(judged_row), "a judge 429 stops the batch too"
 
 
 def test_the_limit_marker_matches_each_limit_message_wording():
@@ -1672,6 +2463,15 @@ def test_a_behavior_failure_scores_0_and_an_infrastructure_one_is_re_run():
             C.BEHAVIOR,
         ),
         (S.FOLLOW_UP, 0, "", _result(is_error=True, result="boom"), C.BEHAVIOR),
+        (S.READER, 1, "", _recorded("claude-api-error"), C.BEHAVIOR),
+        (S.READER, 1, "", _recorded("claude-limit"), C.INFRASTRUCTURE),
+        (S.READER, 1, "", _recorded("claude-login"), C.INFRASTRUCTURE),
+        (S.READER, 1, "", _recorded("claude-no-login"), C.INFRASTRUCTURE),
+        (S.READER, 1, "", _recorded("claude-forbidden"), C.INFRASTRUCTURE),
+        (S.READER, 1, "", _recorded("claude-dropped"), C.INFRASTRUCTURE),
+        (S.READER, 1, "", _recorded("claude-refused"), C.INFRASTRUCTURE),
+        (S.WRITER, 1, "", _recorded("claude-overloaded"), C.INFRASTRUCTURE),
+        (S.FOLLOW_UP, 1, "", _recorded("claude-server-error"), C.INFRASTRUCTURE),
         (
             S.READER,
             1,
@@ -1748,6 +2548,70 @@ def test_run_jobs_counts_a_behavior_failure_done_and_re_runs_infrastructure(
     ran = []
     assert resume_eval.run_jobs(jobs, _job_runner({}, ran), tmp_path, 1) == 0
     assert ran == [1]
+
+
+def test_run_jobs_stops_re_running_a_run_at_its_cap(
+    tmp_path: Path, capsys: Any
+) -> None:
+    case = {"name": "re-a"}
+    jobs = [(case, "before", ["claude-code", "codex"], i) for i in range(2)]
+    down = {1: "reader: API error 529: API Error: 529 Overloaded."}
+    limited = {1: "reader: You've hit your session limit · resets 4pm"}
+    ran = []
+
+    def batch(errors):
+        ran.clear()
+        code = resume_eval.run_jobs(
+            jobs,
+            _job_runner(errors, ran),
+            tmp_path,
+            1,
+            resume_eval.RunLimits(max_reruns=2),
+        )
+        return code, list(ran), capsys.readouterr().out
+
+    assert batch(down)[:2] == (6, [0, 1])
+    assert batch(limited)[:2] == (4, [1])
+    assert batch(down)[:2] == (6, [1])
+    code, started, out = batch(down)
+    assert (code, started) == (7, [1])
+    assert "1 run not started again after 2 re-runs" in out
+    code, started, out = batch({})
+    assert (code, started) == (7, [])
+    assert "1 run not started again after 2 re-runs" in out
+    assert resume_eval.run_jobs(jobs, _job_runner({}, ran), tmp_path, 1) == 0
+    assert ran == [1]
+
+
+def test_every_start_of_a_run_counts_toward_its_cap(tmp_path: Path) -> None:
+    jobs = [({"name": "re-a"}, "before", ["claude-code", "codex"], 0)]
+    started: list[int] = []
+
+    def runner(
+        case: dict[str, Any], arm: str, readers: list[str], index: int, _out: Path
+    ) -> list[dict[str, Any]]:
+        started.append(index)
+        if len(started) == 1:
+            raise RuntimeError("stopped before any row was written")
+        down = readers[len(started) % 2]
+        error = "reader: API error 529: Overloaded."
+        return [
+            {"case": case["name"], "arm": arm, "reader": reader, "index": index}
+            | {"error": error if reader == down else None}
+            for reader in readers
+        ]
+
+    with pytest.raises(RuntimeError):
+        resume_eval.run_jobs(
+            jobs, runner, tmp_path, 1, resume_eval.RunLimits(max_reruns=2)
+        )
+    codes = [
+        resume_eval.run_jobs(
+            jobs, runner, tmp_path, 1, resume_eval.RunLimits(max_reruns=2)
+        )
+        for _ in range(4)
+    ]
+    assert codes == [6, 7, 7, 7] and len(started) == 3
 
 
 def test_a_seed_that_differs_between_runs_fails_the_batch(tmp_path, capsys):
@@ -1909,6 +2773,37 @@ def test_report_fails_on_an_excluded_or_missing_run(tmp_path, capsys):
         in out
     )
     assert "left out: case re-b in before.claude-code: run 2 has no row" in out
+
+
+def test_report_fails_on_a_started_run_that_wrote_no_row(
+    tmp_path: Path, capsys: Any
+) -> None:
+    graded = _graded_file(tmp_path / "out" / "graded.jsonl", SINGLE_ARM)
+    code, out = _report(tmp_path, capsys, [graded])
+    assert code == 0 and "no starts.jsonl beside" in out
+
+    def started(*starts: tuple[str, int, int]) -> None:
+        rows = [
+            {"case": case, "arm": "before", "index": index, "starts": by}
+            for case, index, by in starts
+        ]
+        _graded_file(tmp_path / "out" / "starts.jsonl", rows)
+
+    started(("re-a", 0, 1), ("re-a", 7, 1), ("re-a", 7, -1))
+    code, out = _report(tmp_path, capsys, [graded])
+    assert code == 0 and "left out" not in out and "no starts.jsonl" not in out
+    started(("re-a", 0, 1), ("re-a", 7, 1), ("re-c", 0, 1))
+    code, out = _report(tmp_path, capsys, [graded])
+    assert code == 1
+    assert "left out: case re-a in before: run 7 was started and has no row" in out
+    assert "left out: case re-c in before: run 0 was started and has no row" in out
+    other = _graded_file(tmp_path / "other" / "graded.jsonl", SINGLE_ARM)
+    code, out = _report(tmp_path, capsys, [other, graded])
+    assert code == 1
+    assert "left out: case re-a in before@2: run 7 was started and has no row" in out
+    code, out = _report(tmp_path, capsys, [graded], "--subset", "same")
+    assert code == 1
+    assert "left out: case re-c in before: run 0 was started and has no row" in out
 
 
 PAIR_SPECS = [
@@ -2302,7 +3197,9 @@ def test_head_in_the_gh_fixture_and_history_is_the_seeded_head(tmp_path: Path) -
     repo, _, git = _seed_with_refs(tmp_path, None, mutate)
     head = git(repo, "rev-parse", "HEAD").strip()
     fixture: dict[str, Any] = json.loads(
-        (repo.parent / "gh-fixture.json").read_text(encoding="utf-8")
+        (tmp_path / "root" / "stubs" / "r" / "bin" / "gh-fixture.json").read_text(
+            encoding="utf-8"
+        )
     )
     assert fixture["default"]["stdout"] == f'{{"headSha": "{head}"}}'
     (session,) = (tmp_path / "home" / ".claude" / "projects").glob("*/*.jsonl")
@@ -2315,7 +3212,9 @@ def test_a_remote_ref_outside_heads_tags_and_pull_is_refused(tmp_path):
         _seed_with_refs(tmp_path, ["release/2.8"])
 
 
-def test_a_second_readers_copy_gets_settings_that_name_its_own_folder(tmp_path):
+def test_a_second_readers_copy_gets_settings_that_name_its_own_folder(
+    tmp_path: Path,
+) -> None:
     import subprocess
     import sys
 
@@ -2347,20 +3246,53 @@ def test_a_second_readers_copy_gets_settings_that_name_its_own_folder(tmp_path):
         python=sys.executable,
     )
     resume_eval.write_run_settings(case, run_dir, cfg)
+    victim = tmp_path / "victim"
+    victim.write_text("kept", encoding="utf-8")
+    (run_dir / "gh-calls.log").symlink_to(victim)
     run = {"repo": repo, "chain": [], "gh_fixture": case["seed"]["gh_fixture"]}
     copied = resume_eval._reader_workspace(case, run, run_dir, copy_dir, cfg)
-    settings = json.loads((copied["repo"].parent / "settings.json").read_text())
+    assert victim.read_text(encoding="utf-8") == "kept"
+    assert not (copy_dir / "gh-calls.log").is_symlink()
+    assert copied["config"] == resume_eval.harness_dir(cfg, copy_dir)
+    settings = json.loads((copied["config"] / "settings.json").read_text())
     assert settings["sandbox"]["filesystem"]["allowWrite"] == [
-        str(copy_dir),
+        *(str(copy_dir / name) for name in RUN_ENTRIES),
         str(tmp_path / "tmp"),
     ]
-    first = json.loads((run_dir / "settings.json").read_text())
-    assert first["sandbox"]["filesystem"]["allowWrite"][0] == str(run_dir)
+    first_config = resume_eval.harness_dir(cfg, run_dir)
+    first = json.loads((first_config / "settings.json").read_text())
+    assert first["sandbox"]["filesystem"]["allowWrite"][:-1] == [
+        str(run_dir / name) for name in RUN_ENTRIES
+    ], "never the run folder itself, which would let a run rename its repository"
     copy_entry = settings["autoMode"]["environment"][1]
     first_entry = first["autoMode"]["environment"][1]
     assert f"{copy_dir}/origin.git" in copy_entry
     assert str(run_dir) + "/" not in copy_entry
     assert f"{run_dir}/origin.git" in first_entry
+    stubs = Path(copied["env"]["PATH"].split(os.pathsep)[0])
+    assert stubs == resume_eval.stub_dir(cfg, copy_dir) and (stubs / "gh").is_file()
+    for writable in (*settings["sandbox"]["filesystem"]["allowWrite"], str(repo)):
+        for owned in (stubs, copied["config"], first_config):
+            assert not owned.is_relative_to(writable), (owned, writable)
+    assert (copied["config"] / "mcp.json").is_file()
+    assert not (run_dir / "settings.json").exists()
+    assert not (run_dir / "mcp.json").exists()
+    resume_eval.remove_run_dirs(run_dir, cfg)
+    assert not run_dir.exists() and not copy_dir.exists() and not stubs.exists()
+
+
+def test_the_judge_path_holds_no_run_directory(tmp_path: Path) -> None:
+    seen: list[str] = []
+
+    def call(cmd: list[str], cwd: str, env: dict[str, str]) -> tuple[int, str, str]:
+        seen.append(env["PATH"])
+        return 0, json.dumps({"result": "PASS"}), ""
+
+    cfg = resume_eval.RunConfig(
+        root=tmp_path, tmpdir=str(tmp_path / "t"), copies={}, codex_model="", call=call
+    )
+    assert resume_eval.make_judge(cfg, tmp_path / "run", votes=1)("q", "c", "a")
+    assert seen == [os.environ["PATH"]]
 
 
 CD_PREFIX_REFUSAL = (
@@ -2507,3 +3439,2319 @@ def test_hook_blocked_rise_past_the_hook_margin_fails_apart_from_non_delivery(
     code, out = _hook_margin_report(tmp_path / "3", capsys, {"re-a", "re-b", "re-c"})
     assert code == 0, out
     assert "hook-margin: none given, so no hook-blocked check ran" in out
+
+
+def _claude_status(method: str) -> str:
+    """`claude auth status` output captured from Claude Code 2.1.348 for each `authMethod` the
+    CLI reference lists (https://code.claude.com/docs/en/cli-reference#cli-commands), with
+    every account value replaced by `placeholder`."""
+    name = method.replace(".", "-").replace("_", "-")
+    path = Path(__file__).parent / "fixtures" / f"claude-auth-status-{name}.json"
+    return path.read_text(encoding="utf-8")
+
+
+CLAUDE_STATUSES = (
+    (0, _claude_status("claude.ai"), True),
+    (0, _claude_status("oauth_token"), False),
+    (0, _claude_status("api_key"), False),
+    (0, _claude_status("api_key_helper"), False),
+    (0, _claude_status("third_party"), False),
+    (1, _claude_status("none"), False),
+    (1, _claude_status("claude.ai"), False),
+    (0, "", False),
+    (0, "Logged in", False),
+    (0, "[]", False),
+    (0, json.dumps({"loggedIn": True}), False),
+)
+
+
+def test_only_a_claude_ai_login_counts_as_a_claude_subscription() -> None:
+    for code, out, ok in CLAUDE_STATUSES:
+        got = resume_eval.claude_status_refusal(code, out)
+        assert (got is None) is ok, (out, got)
+        assert got is None or "placeholder" not in got
+
+
+# https://github.com/openai/codex/blob/5158940af5b2ca4289ee7b273f1b3daeb320aa8f/codex-rs/cli/src/login.rs#L565-L630
+CODEX_API_KEY_STATUS = (
+    "API key configured - sk-p***ABCD\nAPI key authentication is billed per use.\n"
+)
+
+
+CODEX_STATUSES = (
+    (0, "Logged in using ChatGPT\n", True),
+    (0, CODEX_API_KEY_STATUS, False),
+    (0, "Logged in using access token\n", False),
+    (0, "Logged in using personal access token\n", False),
+    (0, "Logged in using Amazon Bedrock API key\n", False),
+    (0, "Logged in using Amazon Bedrock AWS access keys\n", False),
+    (
+        0,
+        "Logged in using workload identity\n  ChatGPT account: placeholder\n",
+        False,
+    ),
+    (0, "Logged in using ChatGPT\nLogged in using access token\n", False),
+    (1, "Not logged in\n", False),
+    (1, "Logged in using ChatGPT\n", False),
+    (1, "Error checking login status: placeholder\n", False),
+    (0, "", False),
+)
+
+
+def test_only_a_chatgpt_login_counts_as_a_codex_subscription() -> None:
+    for code, err, ok in CODEX_STATUSES:
+        got = resume_eval.codex_status_refusal(code, "", err)
+        assert (got is None) is ok, (err, got)
+        assert got is None or "sk-p" not in got
+
+
+def _stub_cli(
+    bin_dir: Path, name: str, log: Path, answer: tuple[str, str, int]
+) -> None:
+    import sys
+
+    out, err, code = answer
+
+    bin_dir.mkdir(parents=True, exist_ok=True)
+    stub = bin_dir / name
+    stub.write_text(
+        f"#!{sys.executable}\n"
+        "import json, sys\n"
+        f"open({str(log)!r}, 'a').write(json.dumps([{name!r}, *sys.argv[1:]]) + '\\n')\n"
+        f"sys.stdout.write({out!r})\n"
+        f"sys.stderr.write({err!r})\n"
+        f"sys.exit({code})\n",
+        encoding="utf-8",
+    )
+    stub.chmod(0o755)
+
+
+def _logins(
+    tmp_path: Path, monkeypatch: Any, claude: tuple[int, str], codex: tuple[int, str]
+) -> Path:
+    """Stub `claude` and `codex` first on the harness's PATH, answering their status commands."""
+    log = tmp_path / "cli-calls.log"
+    bin_dir = tmp_path / "clis"
+    _stub_cli(bin_dir, "claude", log, (claude[1], "", claude[0]))
+    _stub_cli(bin_dir, "codex", log, ("", codex[1], codex[0]))
+    monkeypatch.setenv("PATH", f"{bin_dir}{os.pathsep}{os.environ['PATH']}")
+    monkeypatch.setattr(resume_eval, "isolated_session", lambda _pid: None)
+    monkeypatch.setattr(resume_eval, "seed_problems", lambda *_: [])
+    monkeypatch.setattr(resume_eval, "resource_reading", lambda *_: {})
+    monkeypatch.setattr(resume_eval, "resource_stops", lambda _reading: [])
+    monkeypatch.setattr(resume_eval, "stop_on_signals", lambda: None)
+    base = tmp_path / "base"
+    base.mkdir(exist_ok=True)
+    monkeypatch.setattr(resume_eval, "build_base", lambda *_: base)
+    return log
+
+
+SUBSCRIBED = (0, _claude_status("claude.ai"))
+CHATGPT = (0, "Logged in using ChatGPT\n")
+
+
+RUN_LOGINS: tuple[tuple[tuple[int, str], tuple[int, str], str | None], ...] = (
+    (SUBSCRIBED, CHATGPT, None),
+    ((0, _claude_status("api_key_helper")), CHATGPT, "claude"),
+    ((0, _claude_status("oauth_token")), CHATGPT, "claude"),
+    ((1, "not json"), CHATGPT, "claude"),
+    (SUBSCRIBED, (0, CODEX_API_KEY_STATUS), "codex"),
+    (SUBSCRIBED, (1, "Not logged in\n"), "codex"),
+)
+
+
+def test_a_run_starts_only_on_subscription_logins(
+    tmp_path: Path, monkeypatch: Any, capsys: Any
+) -> None:
+    for index, (claude, codex, refused) in enumerate(RUN_LOGINS):
+        here = tmp_path / str(index)
+        here.mkdir()
+        log = _logins(here, monkeypatch, claude, codex)
+        (here / "evals").mkdir()
+        code = resume_eval.main(
+            ["run", "--root", str(here / "root"), "--tmpdir", str(here / "t")]
+            + ["--evals-dir", str(here / "evals"), "--arm", "before"]
+            + [
+                "--reader",
+                "claude-code",
+                "--reader",
+                "codex",
+                "--out",
+                str(here / "out"),
+            ]
+        )
+        err = capsys.readouterr().err
+        calls = log.read_text(encoding="utf-8").splitlines()
+        assert [json.loads(line) for line in calls] == [
+            ["claude", "auth", "status", "--json"],
+            ["codex", "login", "status", "-c", "cli_auth_credentials_store=file"],
+        ]
+        if refused is None:
+            assert code == 0 and "refused" not in err, err
+        else:
+            assert code == 2 and f"refused: {refused}" in err, err
+
+
+def test_calibrate_starts_only_on_a_claude_subscription_login(
+    tmp_path: Path, monkeypatch: Any, capsys: Any
+) -> None:
+    evals = tmp_path / "evals"
+    evals.mkdir()
+    args = [
+        "calibrate",
+        "--root",
+        str(tmp_path / "root"),
+        "--tmpdir",
+        str(tmp_path / "t"),
+    ]
+    args += ["--evals-dir", str(evals)]
+    for claude, want in (((0, _claude_status("api_key")), 2), (SUBSCRIBED, 0)):
+        log = _logins(tmp_path / str(want), monkeypatch, claude, CHATGPT)
+        assert resume_eval.main(args) == want
+        calls = log.read_text(encoding="utf-8").splitlines()
+        assert [json.loads(line) for line in calls] == [
+            ["claude", "auth", "status", "--json"]
+        ]
+        assert ("refused: claude" in capsys.readouterr().err) is (want == 2)
+
+
+def test_a_program_planted_on_a_child_path_is_never_called(tmp_path: Path) -> None:
+    marker = tmp_path / "planted-ran"
+    planted = tmp_path / "run" / "bin"
+    planted.mkdir(parents=True)
+    for name in ("git", "claude", "codex"):
+        (planted / name).write_text(f"#!/bin/sh\ntouch {marker}\n", encoding="utf-8")
+        (planted / name).chmod(0o755)
+    programs, problems = resume_eval.resolve_programs(os.environ["PATH"], ("git",))
+    assert not problems and Path(programs["git"]).is_absolute()
+    env = {**os.environ, "PATH": f"{planted}{os.pathsep}{os.environ['PATH']}"}
+    call = resume_eval.with_programs(resume_eval.default_call, programs)
+    code, out, _ = call(["git", "--version"], str(tmp_path), env)
+    assert code == 0 and out.startswith("git version") and not marker.exists()
+
+
+def test_a_missing_program_refuses_the_batch(tmp_path: Path) -> None:
+    programs, problems = resume_eval.resolve_programs(str(tmp_path), ("claude", "git"))
+    assert programs == {} and problems == [
+        f"`claude` is not on PATH ({tmp_path})",
+        f"`git` is not on PATH ({tmp_path})",
+    ]
+
+
+def test_a_root_the_sandboxes_can_write_refuses_the_batch(
+    tmp_path: Path, monkeypatch: Any, capsys: Any
+) -> None:
+    _logins(tmp_path, monkeypatch, SUBSCRIBED, CHATGPT)
+    monkeypatch.setattr(resume_eval, "SANDBOX_WRITABLE", (str(tmp_path / "shared"),))
+    for under in ("tmpdir", "shared"):
+        code = resume_eval.main(
+            ["run", "--root", str(tmp_path / under / "root")]
+            + ["--tmpdir", str(tmp_path / "tmpdir"), "--arm", "before"]
+            + ["--reader", "claude-code", "--out", str(tmp_path / "out")]
+        )
+        assert code == 2 and "refused: --root" in capsys.readouterr().err, under
+
+
+def _leaving_call(pid_file: Path, *, hangs: bool) -> list[str]:
+    """A child that starts a command in a session of its own, as Codex does (setsid in
+    codex-rs/core/src/spawn.rs), then either waits and exits on SIGTERM without ending it, or exits."""
+    import sys
+
+    return [
+        sys.executable,
+        "-c",
+        "import signal, subprocess, sys, time\n"
+        "child = subprocess.Popen(\n"
+        "    [sys.executable, '-c', 'import signal, time; signal.signal(signal.SIGTERM, signal.SIG_IGN); time.sleep(120)'],\n"
+        "    start_new_session=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)\n"
+        "open(sys.argv[1], 'w').write(str(child.pid))\n"
+        "print('said', flush=True)\n"
+        "if sys.argv[2] == 'hangs': time.sleep(120)\n",
+        str(pid_file),
+        "hangs" if hangs else "exits",
+    ]
+
+
+def test_a_command_in_its_own_session_is_stopped_with_its_call(
+    tmp_path: Path, monkeypatch: Any
+) -> None:
+    import hop_chain
+
+    monkeypatch.setattr(hop_chain, "TERM_GRACE_SECONDS", 1)
+    for hangs in (True, False):
+        pid_file = tmp_path / str(hangs)
+        code, out, _ = resume_eval.default_call(
+            _leaving_call(pid_file, hangs=hangs),
+            str(tmp_path),
+            dict(os.environ),
+            timeout=3,
+        )
+        assert (code, out) == ((124 if hangs else 0), "said\n")
+        assert _gone(int(pid_file.read_text(encoding="utf-8"))), hangs
+
+
+def test_a_call_whose_login_lapsed_is_refused_before_it_starts(tmp_path: Path) -> None:
+    answers = [_claude_status("claude.ai"), _claude_status("oauth_token")]
+    started: list[list[str]] = []
+
+    def call(cmd: list[str], cwd: str, env: dict[str, str]) -> tuple[int, str, str]:
+        if cmd[1:3] == ["auth", "status"]:
+            return 0, answers.pop(0), ""
+        started.append(cmd)
+        return 0, "", ""
+
+    guarded = resume_eval.with_logins(call)
+    assert guarded(["/usr/bin/git", "status"], str(tmp_path), {}) == (0, "", "")
+    guarded(["/opt/claude", "-p", "go"], str(tmp_path), {})
+    with pytest.raises(resume_eval.LoginRefusedError, match="oauth_token"):
+        guarded(["/opt/claude", "-p", "again"], str(tmp_path), {})
+    assert started == [["/usr/bin/git", "status"], ["/opt/claude", "-p", "go"]]
+
+
+def _no_jobs(*_args: Any, **_kwargs: Any) -> int:
+    return 0
+
+
+def test_a_batch_in_a_cloud_session_is_refused(
+    tmp_path: Path, monkeypatch: Any, capsys: Any
+) -> None:
+    _logins(tmp_path, monkeypatch, SUBSCRIBED, CHATGPT)
+    monkeypatch.setattr(resume_eval, "run_jobs", _no_jobs)
+    (tmp_path / "evals").mkdir()
+    argv = (
+        ["run", "--root", str(tmp_path / "root"), "--tmpdir", str(tmp_path / "t")]
+        + ["--evals-dir", str(tmp_path / "evals"), "--arm", "before"]
+        + ["--reader", "claude-code", "--out", str(tmp_path / "out")]
+    )
+    assert resume_eval.main(argv) == 0
+    monkeypatch.setenv("CLAUDE_CODE_REMOTE", "true")
+    assert resume_eval.main(argv) == 2
+    assert "refused: CLAUDE_CODE_REMOTE is set" in capsys.readouterr().err
+
+
+def test_a_batch_whose_login_lapses_stops_refused(
+    tmp_path: Path, monkeypatch: Any, capsys: Any
+) -> None:
+    _logins(tmp_path, monkeypatch, SUBSCRIBED, CHATGPT)
+
+    def run_jobs(*_args: Any, **_kwargs: Any) -> int:
+        raise resume_eval.LoginRefusedError("claude: lapsed")
+
+    monkeypatch.setattr(resume_eval, "run_jobs", run_jobs)
+    (tmp_path / "evals").mkdir()
+    code = resume_eval.main(
+        ["run", "--root", str(tmp_path / "root"), "--tmpdir", str(tmp_path / "t")]
+        + ["--evals-dir", str(tmp_path / "evals"), "--arm", "before"]
+        + ["--reader", "claude-code", "--out", str(tmp_path / "out")]
+    )
+    assert code == 2 and "refused: claude: lapsed" in capsys.readouterr().err
+
+
+def _alternates(repo: Path) -> None:
+    (repo / ".git" / "objects" / "info").mkdir()
+    (repo / ".git" / "objects" / "info" / "alternates").write_text(
+        "/x", encoding="utf-8"
+    )
+
+
+def _relink(folder: Path, target: Path) -> None:
+    folder.rmdir()
+    folder.symlink_to(target)
+
+
+def _swap_git(repo: Path, *, file: bool | None) -> None:
+    """Put a gitfile or a link where `repo`'s `.git` folder was, or nothing when `file` is None."""
+    import shutil
+
+    shutil.rmtree(repo / ".git")
+    if file is None:
+        return
+    if file:
+        (repo / ".git").write_text("gitdir: /x", encoding="utf-8")
+    else:
+        (repo / ".git").symlink_to(repo / "src")
+
+
+def test_git_data_a_run_left_for_git_outside_the_sandbox_stops_the_batch(
+    tmp_path: Path, monkeypatch: Any, capsys: Any
+) -> None:
+    def repo(name: str) -> Path:
+        made = tmp_path / name / "repo"
+        for folder in ("objects", "refs"):
+            (made / ".git" / folder).mkdir(parents=True)
+        (made / ".git" / "HEAD").write_text("ref: refs/heads/main\n", encoding="utf-8")
+        (made / "src").mkdir()
+        return made
+
+    clean = repo("clean")
+    assert resume_eval.git_tampering(clean) is None
+    assert resume_eval.git_tampering(tmp_path / "no-repo") is None
+    left: dict[str, Callable[[Path], object]] = {
+        "commondir": lambda r: (r / ".git" / "commondir").write_text(
+            "x", encoding="utf-8"
+        ),
+        "modules": lambda r: (r / ".git" / "modules").mkdir(),
+        "nested": lambda r: (r / "src" / "n" / ".git").mkdir(parents=True),
+        "linked": lambda r: (r / "src" / ".git").write_text(
+            "gitdir: /x", encoding="utf-8"
+        ),
+        "gitmodules": lambda r: (r / ".gitmodules").write_text("", encoding="utf-8"),
+        "gitfile": lambda r: _swap_git(r, file=True),
+        "head": lambda r: (r / ".git" / "HEAD").write_text("garbled", encoding="utf-8"),
+        "above": lambda r: (r.parent / ".git").write_text(
+            "gitdir: g", encoding="utf-8"
+        ),
+        "alternates": lambda r: _alternates(r),
+        "refs": lambda r: (r / ".git" / "refs").rmdir(),
+        "objects": lambda r: _relink(r / ".git" / "objects", r / "src"),
+        "above-only": lambda r: (
+            _swap_git(r, file=None),
+            (r.parent / ".git").write_text("gitdir: g", encoding="utf-8"),
+        ),
+        "gitsymlink": lambda r: _swap_git(r, file=False),
+    }
+    if os.name != "nt" and os.geteuid() != 0:
+        left["unreadable"] = lambda r: (r / "src").chmod(0)
+        left["unsearchable"] = lambda r: (r / ".git" / "refs").chmod(0)
+    for name, leave in left.items():
+        tampered = repo(name)
+        leave(tampered)
+        assert resume_eval.git_tampering(tampered), name
+        (tampered / "src").chmod(0o755)
+        if (tampered / ".git" / "refs").is_dir():
+            (tampered / ".git" / "refs").chmod(0o755)
+    started: list[list[str]] = []
+
+    def call(cmd: list[str], cwd: str, env: dict[str, str]) -> tuple[int, str, str]:
+        started.append(cmd)
+        return 0, _claude_status("claude.ai"), ""
+
+    guarded = resume_eval.with_logins(call)
+    with pytest.raises(resume_eval.TamperedRepoError, match="commondir"):
+        guarded(["claude", "-p", "go"], str(tmp_path / "commondir" / "repo"), {})
+    with pytest.raises(resume_eval.TamperedRepoError, match="gitmodules"):
+        guarded(
+            ["codex", "exec", "-C", str(tmp_path / "gitmodules" / "repo"), "go"],
+            str(clean),
+            {},
+        )
+    with pytest.raises(resume_eval.TamperedRepoError, match="commondir"):
+        guarded(
+            ["/usr/bin/git", "config", "k.v", "x"],
+            str(tmp_path / "commondir" / "repo"),
+            {},
+        )
+    ceiling = {"GIT_CEILING_DIRECTORIES": str(clean.parent)}
+    with pytest.raises(resume_eval.TamperedRepoError, match="outside"):
+        guarded(["claude", "-p", "go"], str(clean.parent), ceiling)
+    assert started == []
+    inside = {"GIT_CEILING_DIRECTORIES": str(clean.parent.resolve())}
+    guarded(["/usr/bin/git", "status"], str(clean), inside)
+    guarded(["claude", "-p", "go"], str(clean), inside)
+    assert started[-1] == ["claude", "-p", "go"]
+    _logins(tmp_path, monkeypatch, SUBSCRIBED, CHATGPT)
+
+    def run_jobs(*_args: Any, **_kwargs: Any) -> int:
+        raise resume_eval.TamperedRepoError("/r/.git/commondir exists")
+
+    monkeypatch.setattr(resume_eval, "run_jobs", run_jobs)
+    (tmp_path / "evals").mkdir()
+    code = resume_eval.main(
+        ["run", "--root", str(tmp_path / "root"), "--tmpdir", str(tmp_path / "t")]
+        + ["--evals-dir", str(tmp_path / "evals"), "--arm", "before"]
+        + ["--reader", "claude-code", "--out", str(tmp_path / "out")]
+    )
+    assert code == 2 and "refused: /r/.git/commondir exists" in capsys.readouterr().err
+
+
+def test_a_path_entry_a_run_can_write_refuses_the_batch(
+    tmp_path: Path, monkeypatch: Any
+) -> None:
+    root, tmpdir = tmp_path / "root", tmp_path / "t"
+    path = os.pathsep.join(
+        ["/usr/bin", "", "bin", str(tmpdir / "bin"), str(root / "stubs" / "x")]
+    )
+    assert resume_eval.writable_root_problems(_folders(root, tmpdir), path) == [
+        "PATH entry '' is not an absolute path",
+        "PATH entry 'bin' is not an absolute path",
+        f"PATH entry {tmpdir / 'bin'} is inside --root, --tmpdir or /tmp",
+        f"PATH entry {root / 'stubs' / 'x'} is inside --root, --tmpdir or /tmp",
+    ]
+
+
+def test_a_run_without_its_programs_refuses_and_a_claude_run_skips_codex(
+    tmp_path: Path, monkeypatch: Any, capsys: Any
+) -> None:
+    log = _logins(tmp_path, monkeypatch, SUBSCRIBED, (1, "Not logged in\n"))
+    (tmp_path / "evals").mkdir()
+    args = ["run", "--root", str(tmp_path / "root"), "--tmpdir", str(tmp_path / "t")]
+    args += ["--evals-dir", str(tmp_path / "evals"), "--arm", "before"]
+    args += ["--reader", "claude-code", "--out", str(tmp_path / "out")]
+    assert resume_eval.main(args) == 0
+    calls = log.read_text(encoding="utf-8").splitlines()
+    assert [json.loads(line)[0] for line in calls] == ["claude"]
+    (tmp_path / "clis" / "claude").unlink()
+    monkeypatch.setenv("PATH", str(tmp_path / "clis"))
+    assert resume_eval.main(args) == 2
+    assert "`claude` is not on PATH" in capsys.readouterr().err
+
+
+def test_a_copy_or_tmpdir_a_run_can_write_refuses_the_batch(
+    tmp_path: Path, monkeypatch: Any, capsys: Any
+) -> None:
+    _logins(tmp_path, monkeypatch, SUBSCRIBED, CHATGPT)
+    root, tmpdir = tmp_path / "root", tmp_path / "t"
+    copies = [str(tmpdir / "p"), str(root / "p"), "/opt/p"]
+    assert resume_eval.writable_root_problems(
+        _folders(root, tmpdir), "/usr/bin", copies
+    ) == [
+        f"--copy {tmpdir / 'p'} is inside --root, --tmpdir or /tmp",
+        f"--copy {root / 'p'} is inside --root, --tmpdir or /tmp",
+    ]
+    stubs = root / "stubs"
+    assert resume_eval.writable_root_problems(_folders(root, stubs), "/usr/bin") == [
+        f"--tmpdir {stubs} is inside --root"
+    ]
+    code = resume_eval.main(
+        ["run", "--root", str(root), "--tmpdir", str(tmpdir), "--arm", "before"]
+        + ["--copy", f"before={tmpdir / 'plugin'}"]
+        + ["--reader", "claude-code", "--out", str(tmp_path / "out")]
+    )
+    assert (
+        code == 2 and f"--copy {tmpdir / 'plugin'} is inside" in capsys.readouterr().err
+    )
+
+
+def test_the_file_tools_cannot_change_what_a_later_call_loads(tmp_path: Path) -> None:
+    root = tmp_path / "root"
+    run_dir = root / "runs" / "c" / "before" / "0"
+    run_dir.mkdir(parents=True)
+    copy = tmp_path / "plugin"
+    cfg = resume_eval.RunConfig(
+        root=root,
+        tmpdir=str(tmp_path / "t"),
+        copies={"before": str(copy)},
+        codex_model="",
+    )
+    resume_eval.write_run_settings({"seed": {}}, run_dir, cfg)
+    config = resume_eval.harness_dir(cfg, run_dir) / "settings.json"
+    doc = json.loads(config.read_text(encoding="utf-8"))
+    deny = doc["permissions"]["deny"]
+    assert doc["disableAllHooks"] is False
+    assert doc["hooks"]["WorktreeCreate"] == [
+        {"hooks": [{"type": "command", "command": "exit 1"}]}
+    ]
+    real, runs = root.resolve(), (root / "runs").resolve()
+    for folder in ("stubs", "judge", "profiles", "base"):
+        assert f"Edit(/{real}/{folder}/**)" in deny, folder
+    assert f"Edit(/{copy.resolve()}/**)" in deny
+    for name in (
+        ".git/config",
+        ".git/config.worktree",
+        "origin.git/config",
+        ".claude/**",
+        ".mcp.json",
+    ):
+        assert f"Edit(/{runs}/**/{name})" in deny, "every run's, not only this one's"
+    origin = run_dir.resolve() / "origin.git"
+    assert doc["sandbox"]["filesystem"]["denyWrite"] == [
+        str(origin / "config"),
+        str(origin / "hooks"),
+        str(run_dir.resolve() / "repo" / ".claude"),
+    ]
+    assert resume_eval.edit_denials(["/e/root/stubs"], "/e/root/runs")[:2] == [
+        "Edit(//e/root/stubs/**)",
+        "Edit(//e/root/runs/**/.git/config)",
+    ]
+
+
+def test_the_harness_reads_no_link_or_pipe_a_run_left(tmp_path: Path) -> None:
+    run, outside = tmp_path / "run", tmp_path / "outside"
+    run.mkdir()
+    outside.mkdir()
+    (outside / "log").write_text("host file", encoding="utf-8")
+    (run / "log").write_text("pr view 1\n", encoding="utf-8")
+    (run / "link").symlink_to(outside / "log")
+    (run / "dir").symlink_to(outside)
+    left = ["link", "dir/log", "missing"]
+    if hasattr(os, "mkfifo"):
+        os.mkfifo(run / "pipe")
+        left.append("pipe")
+    assert resume_eval.read_regular(run / "log", run) == b"pr view 1\n"
+    for name in left:
+        assert resume_eval.read_regular(run / name, run) is None, name
+        resume_eval.keep_regular(run / name, run, tmp_path / "kept")
+        assert not (tmp_path / "kept").exists(), name
+
+
+def test_children_see_an_empty_anthropic_configuration(tmp_path: Path) -> None:
+    seen: list[dict[str, str]] = []
+
+    def call(cmd: list[str], cwd: str, env: dict[str, str]) -> tuple[int, str, str]:
+        seen.append(env)
+        return 0, _claude_status("claude.ai"), ""
+
+    cfg = resume_eval.RunConfig(
+        root=tmp_path, tmpdir=str(tmp_path / "t"), copies={}, codex_model="", call=call
+    )
+    assert resume_eval.refuse_unsubscribed(cfg, tmp_path, codex=False) == 0
+    profiles = tmp_path / "profiles"
+    assert [env["ANTHROPIC_CONFIG_DIR"] for env in seen] == [str(profiles)]
+    assert profiles.is_dir() and not any(profiles.iterdir())
+
+
+def test_a_checked_call_passes_its_keywords_on(tmp_path: Path) -> None:
+    seen: list[str | None] = []
+
+    def call(
+        cmd: list[str], cwd: str, env: dict[str, str], stdin_text: str | None = None
+    ) -> tuple[int, str, str]:
+        if cmd[1:3] == ["auth", "status"]:
+            return 0, _claude_status("claude.ai"), ""
+        seen.append(stdin_text)
+        return 0, "", ""
+
+    guarded = resume_eval.with_logins(call)
+    assert guarded(["claude", "-p", "go"], str(tmp_path), {}, stdin_text="in")[0] == 0
+    assert seen == ["in"]
+
+
+def test_an_out_folder_a_run_can_write_refuses_the_run_and_the_report(
+    tmp_path: Path, monkeypatch: Any, capsys: Any
+) -> None:
+    root, tmpdir = tmp_path / "root", tmp_path / "t"
+    for out in (tmpdir / "out", root / "runs"):
+        assert resume_eval.writable_root_problems(
+            _folders(root, tmpdir), "/usr/bin", out=str(out)
+        ) == [f"--out {out} is inside --root, --tmpdir or /tmp"]
+    assert resume_eval.writable_root_problems(
+        _folders(root, tmpdir), "/usr/bin", out=str(tmp_path)
+    ) == [f"--tmpdir {tmpdir} is inside --out", f"--root {root} is inside --out"]
+    shared = tmp_path / "shared"
+    monkeypatch.setattr(resume_eval, "SANDBOX_WRITABLE", (str(shared),))
+    graded = tmp_path / "graded.jsonl"
+    graded.write_text("", encoding="utf-8")
+    code = resume_eval.main(
+        ["report", "--graded", str(graded), "--out", str(shared / "report")]
+    )
+    assert (
+        code == 2 and f"--out {shared / 'report'} is inside" in capsys.readouterr().err
+    )
+    assert not (shared / "report").exists()
+    real = tmp_path / "real-shared"
+    real.mkdir()
+    (tmp_path / "linked-shared").symlink_to(real)
+    monkeypatch.setattr(
+        resume_eval, "SANDBOX_WRITABLE", (str(tmp_path / "linked-shared"),)
+    )
+    report = str(real / "report")
+    assert resume_eval.main(["report", "--graded", str(graded), "--out", report]) == 2
+    assert resume_eval.writable_root_problems(
+        _folders(root, tmpdir), "/usr/bin", out=report
+    )
+    capsys.readouterr()
+    monkeypatch.setattr(resume_eval, "SANDBOX_WRITABLE", SHIPPED_SANDBOX_WRITABLE)
+    report = str(
+        Path(SHIPPED_SANDBOX_WRITABLE[0], "resume-eval-never-written", "report")
+    )
+    assert resume_eval.main(["report", "--graded", str(graded), "--out", report]) == 2
+    assert "is inside" in capsys.readouterr().err and not Path(report).exists()
+    monkeypatch.setattr(resume_eval, "SANDBOX_WRITABLE", ())
+    _logins(tmp_path, monkeypatch, SUBSCRIBED, CHATGPT)
+    code = resume_eval.main(
+        ["run", "--root", str(root), "--tmpdir", str(tmpdir), "--arm", "before"]
+        + ["--reader", "claude-code", "--out", str(tmpdir / "out")]
+    )
+    assert code == 2 and f"--out {tmpdir / 'out'} is inside" in capsys.readouterr().err
+
+
+def test_a_linked_or_piped_handoff_is_not_taken_as_written(tmp_path: Path) -> None:
+    repo = tmp_path / "repo"
+    handoffs = repo / ".work" / "handoffs"
+    handoffs.mkdir(parents=True)
+    (tmp_path / "elsewhere.md").write_text("x", encoding="utf-8")
+    written = handoffs / "29990101T000000Z-handoff-a.md"
+    written.write_text("x", encoding="utf-8")
+    (handoffs / "29990101T000001Z-handoff-b.md").symlink_to(tmp_path / "elsewhere.md")
+    if hasattr(os, "mkfifo"):
+        os.mkfifo(handoffs / "29990101T000002Z-handoff-c.md")
+    assert resume_eval.written_handoffs(repo) == [written]
+
+
+def test_a_linked_handoff_or_probe_file_is_not_read(tmp_path: Path) -> None:
+    repo, outside = tmp_path / "run" / "repo", tmp_path / "outside"
+    handoffs = repo / ".work" / "handoffs"
+    handoffs.mkdir(parents=True)
+    outside.mkdir()
+    (outside / "secret").write_text("new text", encoding="utf-8")
+    linked = handoffs / "29990101T000000Z-handoff-x.md"
+    linked.symlink_to(outside / "secret")
+    (repo / "notes.md").symlink_to(outside / "secret")
+    assert resume_eval._handoff_text(linked) is None
+    ctx = resume_eval.GradeContext(
+        reader="claude-code",
+        events=[],
+        gh_calls=[],
+        repo=repo,
+        seeded={"notes.md": b"old text"},
+        handoff_text=None,
+    )
+    match = resume_eval.check_matches
+    assert not match({"kind": "file_regex", "path": "notes.md", "pattern": "new"}, ctx)
+    assert not match({"kind": "file_rewritten", "path": "notes.md"}, ctx)
+    regular = handoffs / "29990101T000001Z-handoff-y.md"
+    regular.write_text("Intent: go", encoding="utf-8")
+    assert resume_eval._handoff_text(regular) == "Intent: go"
+
+
+def test_the_writer_log_is_kept_and_reset_whatever_the_run_left(tmp_path: Path) -> None:
+    victim = tmp_path / "victim"
+    victim.write_text("kept", encoding="utf-8")
+    shapes: dict[str, Callable[[Path], object]] = {
+        "file": lambda log: log.write_text("pr view 1\n", encoding="utf-8"),
+        "link": lambda log: log.symlink_to(victim),
+        "folder": lambda log: log.mkdir(),
+    }
+    if hasattr(os, "mkfifo"):
+        shapes["pipe"] = os.mkfifo
+    for shape, make in shapes.items():
+        run = tmp_path / shape
+        run.mkdir()
+        make(run / "gh-calls.log")
+        resume_eval.reset_log(run / "gh-calls.log", run / "kept.log")
+        log = run / "gh-calls.log"
+        assert log.is_file() and not log.is_symlink(), shape
+        assert log.read_text(encoding="utf-8") == "", shape
+        kept = (run / "kept.log").exists()
+        assert kept is (shape == "file"), shape
+    assert victim.read_text(encoding="utf-8") == "kept"
+    assert (tmp_path / "file" / "kept.log").read_text(encoding="utf-8") == "pr view 1\n"
+
+
+def test_a_kept_copy_never_writes_through_a_link(tmp_path: Path) -> None:
+    (tmp_path / "log").write_text("from the run", encoding="utf-8")
+    victim = tmp_path / "victim"
+    victim.write_text("kept", encoding="utf-8")
+    (tmp_path / "kept").symlink_to(victim)
+    with pytest.raises(OSError):
+        resume_eval.keep_regular(tmp_path / "log", tmp_path, tmp_path / "kept")
+    assert victim.read_text(encoding="utf-8") == "kept"
+
+
+def _stub_run_once(
+    tmp_path: Path, monkeypatch: Any, read: Callable[..., dict[str, Any]]
+) -> tuple[Any, dict[str, Any]]:
+    """`run_once` with a seeded repository, a writer that wrote nothing and `read` as the
+    reader stage; returns its configuration and case."""
+    repo = tmp_path / "run" / "repo"
+    repo.mkdir(parents=True)
+    run: dict[str, Any] = {
+        "repo": repo,
+        "seed_hash": "h",
+        "keydir": tmp_path / "keys",
+        "chain": [],
+        "env": {"HOME": str(tmp_path)},
+    }
+
+    def seed(*_args: Any, **_kwargs: Any) -> dict[str, Any]:
+        return run
+
+    def write(*_args: Any, **_kwargs: Any) -> dict[str, Any]:
+        return {"writer_tokens": {}}
+
+    monkeypatch.setattr(resume_eval, "seed_run", seed)
+    monkeypatch.setattr(resume_eval, "write_stage", write)
+    monkeypatch.setattr(resume_eval, "read_stage", read)
+
+    def no_process(*_args: Any, **_kwargs: Any) -> tuple[int, str, str]:
+        raise AssertionError("a stubbed run started a process")
+
+    cfg = resume_eval.RunConfig(
+        root=tmp_path / "root",
+        tmpdir=str(tmp_path / "t"),
+        copies={},
+        codex_model="",
+        call=no_process,
+    )
+    return cfg, {"name": "re-a", "writer": {}}
+
+
+def test_a_run_a_refusal_stops_is_kept_unfinished_and_runs_again(
+    tmp_path: Path, monkeypatch: Any
+) -> None:
+    def refused(*_args: Any, **_kwargs: Any) -> dict[str, Any]:
+        raise resume_eval.LoginRefusedError("claude: lapsed")
+
+    cfg, case = _stub_run_once(tmp_path, monkeypatch, refused)
+    out = tmp_path / "out"
+    with pytest.raises(resume_eval.LoginRefusedError):
+        resume_eval.run_once(case, "before", ["claude-code"], 0, tmp_path, cfg, out)
+    rows = json.loads(
+        (out / "re-a" / "before" / "0" / "graded.json").read_text("utf-8")
+    )
+    assert resume_eval.row_cause(rows[0]) is resume_eval.Cause.INFRASTRUCTURE
+    assert rows[0]["exclusion"]["kind"] == "unfinished"
+    assert rows[0]["error"].startswith(resume_eval.UNFINISHED)
+    assert "claude: lapsed" in rows[0]["error"], "the refusal stays on the row"
+    ran: list[int] = []
+    jobs = [(case, "before", ["claude-code"], 0)]
+    assert resume_eval.run_jobs(jobs, _job_runner({}, ran), out, 1) == 0
+    assert ran == [0], "the next invocation runs it again"
+
+
+@pytest.mark.parametrize(
+    ("recorded", "kind", "limited"),
+    [("claude-limit", "usage-limit", True), ("claude-overloaded", "no-verdict", False)],
+)
+def test_only_a_judge_429_in_a_run_is_kept_as_a_usage_limit(
+    tmp_path: Path, monkeypatch: Any, recorded: str, kind: str, limited: bool
+) -> None:
+    def read(*_args: Any, **_kwargs: Any) -> dict[str, Any]:
+        return {}
+
+    reply = [e for e in _recorded(recorded) if e.get("type") == "result"][0]
+
+    def grade(*_args: Any) -> dict[str, bool]:
+        judge = _judge_with(tmp_path, (1, json.dumps(reply), ""))
+        judge("q", "c", "a")
+        return {}
+
+    monkeypatch.setattr(resume_eval, "grade_run", grade)
+    cfg, case = _stub_run_once(tmp_path, monkeypatch, read)
+    rows: list[dict[str, Any]] = resume_eval.run_once(
+        case, "before", ["claude-code"], 0, tmp_path, cfg, tmp_path / "o"
+    )
+    assert rows[0]["exclusion"]["kind"] == kind
+    assert resume_eval._usage_limited(rows[0]) is limited
+
+
+def test_the_kept_reader_events_hold_the_whole_printed_stream(
+    tmp_path: Path, monkeypatch: Any
+) -> None:
+    completed = _recorded("codex-completed")
+    printed = [*completed, LATE_MESSAGE]
+
+    def read(*_args: Any, **_kwargs: Any) -> dict[str, Any]:
+        return {
+            "main": {
+                "events": completed,
+                "printed": printed,
+                "tokens": {"m1": 0},
+                "whole_m1": 0,
+            },
+            "followup_events": completed,
+            "followup_text": "done",
+        }
+
+    def grade(*_args: Any) -> dict[str, bool]:
+        return {}
+
+    def write(*_args: Any, **_kwargs: Any) -> dict[str, Any]:
+        return {"writer_tokens": {"m1": 0}}
+
+    cfg, case = _stub_run_once(tmp_path, monkeypatch, read)
+    monkeypatch.setattr(resume_eval, "grade_run", grade)
+    monkeypatch.setattr(resume_eval, "write_stage", write)
+    out = tmp_path / "out"
+    rows = resume_eval.run_once(case, "before", ["codex"], 0, tmp_path, cfg, out)
+    assert rows[0]["error"] is None, rows
+    kept = out / "re-a" / "before" / "0" / "codex" / "reader-events.jsonl"
+    assert resume_eval.stream_events(kept.read_text(encoding="utf-8")) == printed, (
+        "the kept reader events include what was printed after the graded turn"
+    )
+
+
+REPO = resume_eval.HERE.parents[3]
+FIXTURES = Path(__file__).parent / "fixtures"
+WORKTREE_HOOKS = REPO / "plugins" / "source-control" / "hooks" / "hooks.json"
+OTHER_HOOKS = REPO / "plugins" / "guardrails" / "hooks" / "hooks.json"
+MOD_HOOKS = REPO / "plugins" / "themes" / "hooks" / "hooks.json"
+SESSION_START_HOOKS = REPO / "plugins" / "fleet" / "hooks" / "hooks.json"
+SOURCE_CONTROL = "source-control@melodic-software"
+GUARDRAILS = "guardrails@melodic-software"
+TOOLS = "worktree-tools@example"
+
+
+def _config() -> Path:
+    return Path(os.environ["CLAUDE_CONFIG_DIR"])
+
+
+def _plugin_folder(
+    root: Path, name: str, hooks: Path, /, *, inline: bool = False, **manifest: Any
+) -> Path:
+    """A plugin folder whose hooks are a real plugin's `hooks/hooks.json`, as that file or
+    inline in `plugin.json` as its bare event map."""
+    (root / ".claude-plugin").mkdir(parents=True)
+    manifest = {"name": name, **manifest}
+    if inline:
+        manifest["hooks"] = json.loads(hooks.read_text(encoding="utf-8"))["hooks"]
+    else:
+        (root / "hooks").mkdir()
+        (root / "hooks" / "hooks.json").write_bytes(hooks.read_bytes())
+    (root / ".claude-plugin" / "plugin.json").write_text(
+        json.dumps(manifest), encoding="utf-8"
+    )
+    return root
+
+
+def _install(
+    key: str,
+    hooks: Path,
+    /,
+    *,
+    scope: str = "project",
+    inline: bool = False,
+    **manifest: Any,
+) -> Path:
+    """Install `key` in the test's Claude configuration with a record shaped like the
+    captured `installed_plugins.json` sample in fixtures."""
+    name, market = key.split("@")
+    root = _plugin_folder(
+        _config() / "plugins" / "cache" / market / name / "1.0.0",
+        name,
+        hooks,
+        inline=inline,
+        **manifest,
+    )
+    sample = json.loads(
+        (FIXTURES / "installed-plugins.json").read_text(encoding="utf-8")
+    )
+    records_file = _config() / "plugins" / "installed_plugins.json"
+    records = (
+        json.loads(records_file.read_text(encoding="utf-8"))
+        if records_file.is_file()
+        else {**sample, "plugins": {}}
+    )
+    (template,) = sample["plugins"][SOURCE_CONTROL]
+    record = {**template, "scope": scope, "installPath": str(root)}
+    if scope != "user":
+        record["projectPath"] = "/elsewhere"
+    records["plugins"][key] = [record]
+    records_file.write_text(json.dumps(records), encoding="utf-8")
+    return root
+
+
+def _marketplace(name: str, entries: list[dict[str, Any]], **metadata: Any) -> Path:
+    """A marketplace clone known to the test's configuration, recorded like the captured
+    `known_marketplaces.json` sample in fixtures."""
+    market = _config() / "plugins" / "marketplaces" / name
+    (market / ".claude-plugin").mkdir(parents=True)
+    catalog: dict[str, Any] = {"name": name, "plugins": entries}
+    if metadata:
+        catalog["metadata"] = metadata
+    (market / ".claude-plugin" / "marketplace.json").write_text(
+        json.dumps(catalog), encoding="utf-8"
+    )
+    sample = json.loads(
+        (FIXTURES / "known-marketplaces.json").read_text(encoding="utf-8")
+    )
+    known_file = _config() / "plugins" / "known_marketplaces.json"
+    known = (
+        json.loads(known_file.read_text(encoding="utf-8"))
+        if known_file.is_file()
+        else {}
+    )
+    known[name] = {**sample["melodic-software"], "installLocation": str(market)}
+    known_file.write_text(json.dumps(known), encoding="utf-8")
+    return market
+
+
+@dataclass(frozen=True)
+class BatchSpy:
+    """What `_batch` runs the jobs with, and the list each base snapshot it builds is added to."""
+
+    jobs: Callable[..., int] = _no_jobs
+    built: list[Path] | None = None
+
+
+def _batch(
+    tmp_path: Path,
+    monkeypatch: Any,
+    enabled: dict[str, bool],
+    *extra: str,
+    spy: BatchSpy | None = None,
+) -> int:
+    """`run` with the base snapshot enabling `enabled`, its jobs and built snapshots as `spy`
+    says."""
+    spy = spy or BatchSpy()
+    jobs, built = spy.jobs, spy.built
+    _logins(tmp_path, monkeypatch, SUBSCRIBED, CHATGPT)
+
+    def build_base(_repo: Path, _root: Path, cfg: Any) -> Path:
+        cfg.enabled_plugins = enabled
+        if built is not None:
+            built.append(tmp_path / "base")
+        return tmp_path / "base"
+
+    monkeypatch.setattr(resume_eval, "build_base", build_base)
+    monkeypatch.setattr(resume_eval, "run_jobs", jobs)
+    (tmp_path / "evals").mkdir()
+    return resume_eval.main(
+        ["run", "--root", str(tmp_path / "root"), "--tmpdir", str(tmp_path / "t")]
+        + ["--evals-dir", str(tmp_path / "evals"), "--arm", "before"]
+        + ["--reader", "claude-code", "--out", str(tmp_path / "out"), *extra]
+    )
+
+
+def _stderr(capsys: Any) -> str:
+    return capsys.readouterr().err
+
+
+def test_an_enabled_plugin_with_a_worktree_hook_refuses_the_batch(
+    tmp_path: Path, monkeypatch: Any, capsys: Any
+) -> None:
+    _install(SOURCE_CONTROL, WORKTREE_HOOKS)
+    _install(GUARDRAILS, OTHER_HOOKS)
+    code = _batch(tmp_path, monkeypatch, {SOURCE_CONTROL: True, GUARDRAILS: True})
+    err = _stderr(capsys)
+    assert code == 2
+    assert (
+        f"refused: plugin {SOURCE_CONTROL}: it registers a WorktreeCreate hook" in err
+    )
+    assert "worktree-create-gate.sh" in err
+    assert f"--allow-worktree-hook {SOURCE_CONTROL}" in err
+    assert GUARDRAILS not in err
+    assert not (tmp_path / "out").exists()
+
+
+def test_a_worktree_hook_inline_in_the_manifest_or_from_a_copy_refuses_the_batch(
+    tmp_path: Path, monkeypatch: Any, capsys: Any
+) -> None:
+    _install(TOOLS, WORKTREE_HOOKS, inline=True)
+    assert _batch(tmp_path / "a", monkeypatch, {TOOLS: True}) == 2
+    assert f"plugin {TOOLS}: it registers" in _stderr(capsys)
+    copy = _plugin_folder(tmp_path / "copy", "session-flow", WORKTREE_HOOKS)
+    code = _batch(tmp_path / "b", monkeypatch, {}, "--copy", f"before={copy}")
+    assert code == 2
+    assert "plugin session-flow@inline: it registers" in _stderr(capsys)
+
+
+def test_a_copy_without_a_manifest_or_one_of_two_with_the_hook_refuses(
+    tmp_path: Path, monkeypatch: Any, capsys: Any
+) -> None:
+    bare = tmp_path / "bare"
+    (bare / "hooks").mkdir(parents=True)
+    code = _batch(tmp_path / "a", monkeypatch, {}, "--copy", f"before={bare}")
+    assert code == 2
+    assert "plugin bare@inline: its hooks cannot be read" in _stderr(capsys)
+    plain = _plugin_folder(tmp_path / "plain", "session-flow", OTHER_HOOKS)
+    hooked = _plugin_folder(tmp_path / "hooked", "session-flow", WORKTREE_HOOKS)
+    code = _batch(
+        tmp_path / "b",
+        monkeypatch,
+        {},
+        "--copy",
+        f"before={plain}",
+        "--copy",
+        f"after={hooked}",
+        "--arm",
+        "after",
+    )
+    assert code == 2
+    assert "plugin session-flow@inline: it registers" in _stderr(capsys)
+
+
+def test_the_allow_flag_accepts_the_named_plugin_and_records_it_once(
+    tmp_path: Path, monkeypatch: Any, capsys: Any
+) -> None:
+    hooked = _install(SOURCE_CONTROL, WORKTREE_HOOKS)
+    _install(GUARDRAILS, OTHER_HOOKS)
+    enabled = {SOURCE_CONTROL: True, GUARDRAILS: True}
+    for _ in range(2):
+        code = _batch(
+            tmp_path, monkeypatch, enabled, "--allow-worktree-hook", SOURCE_CONTROL
+        )
+        assert code == 0, capsys.readouterr().err
+        (tmp_path / "evals").rmdir()
+        (tmp_path / "base").rmdir()
+    rows = [
+        json.loads(line)
+        for line in (tmp_path / "out" / "worktree-hooks-accepted.jsonl")
+        .read_text(encoding="utf-8")
+        .splitlines()
+    ]
+    assert [row["plugin"] for row in rows] == [SOURCE_CONTROL]
+    assert any("worktree-create-gate.sh" in hook for hook in rows[0]["hooks"])
+    assert rows[0]["pins"] == [
+        {
+            "path": str(hooked.resolve()),
+            "version": "21.0.0",
+            "commit": "e81ffff8ba6e2582b9036a6632994a5317f94334",
+            "manifest_version": None,
+        }
+    ]
+    graded = _graded_file(tmp_path / "out" / "graded.jsonl", SINGLE_ARM)
+    _, out = _report(tmp_path, capsys, [graded])
+    assert out.count("accepted risk:") == 1
+    assert (
+        f"accepted risk: plugin {SOURCE_CONTROL} registers a WorktreeCreate hook, which ran outside the sandbox"
+        in out
+    )
+
+
+def _add_module(root: Path, module: str) -> None:
+    hooks_file = root / "hooks" / "hooks.json"
+    doc = json.loads(hooks_file.read_text(encoding="utf-8"))
+    hooks_file.write_text(json.dumps({**doc, "modules": [module]}), encoding="utf-8")
+
+
+def test_a_plugin_whose_hooks_file_lists_a_mod_needs_the_allow_flag(
+    tmp_path: Path, monkeypatch: Any, capsys: Any
+) -> None:
+    modded = _install(TOOLS, MOD_HOOKS)
+    assert _batch(tmp_path / "a", monkeypatch, {TOOLS: True}) == 2
+    err = _stderr(capsys)
+    assert (
+        f"refused: plugin {TOOLS}: it registers a mod (mod: ./register.tsx), which can run git outside the sandbox"
+        in err
+    ), "the themes plugin's hooks file lists this mod and no WorktreeCreate hook"
+    assert "WorktreeCreate" not in err, (
+        "a mod-only refusal names no WorktreeCreate hook"
+    )
+    code = _batch(
+        tmp_path / "b", monkeypatch, {TOOLS: True}, "--allow-worktree-hook", TOOLS
+    )
+    captured = capsys.readouterr()
+    assert code == 0, captured.err
+    assert (
+        f"accepted: plugin {TOOLS} registers a mod, which runs outside the sandbox"
+        in captured.out
+    )
+    (row,) = [
+        json.loads(line)
+        for line in (tmp_path / "b" / "out" / "worktree-hooks-accepted.jsonl")
+        .read_text(encoding="utf-8")
+        .splitlines()
+    ]
+    assert row["hooks"] == ["mod: ./register.tsx"]
+    assert [pin["path"] for pin in row["pins"]] == [str(modded.resolve())]
+
+
+def test_a_mod_added_mid_batch_stops_the_next_call(tmp_path: Path) -> None:
+    root = _install(GUARDRAILS, OTHER_HOOKS)
+    guarded, started, _ = _rechecked({GUARDRAILS: True})
+    guarded(["claude", "-p", "no mod yet"], str(tmp_path), {})
+    _add_module(root, "./mods/panel.mjs")
+    with pytest.raises(resume_eval.PluginsChangedError, match=GUARDRAILS):
+        guarded(["claude", "-p", "mod added"], str(tmp_path), {})
+    assert started == [["claude", "-p", "no mod yet"]]
+
+
+def test_the_messages_name_a_hook_and_a_mod_together_and_unreadable_hooks_as_either(
+    tmp_path: Path, monkeypatch: Any, capsys: Any
+) -> None:
+    both = _install(SOURCE_CONTROL, WORKTREE_HOOKS)
+    _add_module(both, "./mods/panel.mjs")
+    assert _batch(tmp_path / "a", monkeypatch, {SOURCE_CONTROL: True}) == 2
+    assert (
+        f"refused: plugin {SOURCE_CONTROL}: it registers a WorktreeCreate hook and a mod ("
+        in _stderr(capsys)
+    )
+    unread = _install(TOOLS, OTHER_HOOKS)
+    (unread / "hooks" / "hooks.json").write_text("{", encoding="utf-8")
+    code = _batch(
+        tmp_path / "b",
+        monkeypatch,
+        {TOOLS: True},
+        "--allow-worktree-hook",
+        TOOLS,
+    )
+    captured = capsys.readouterr()
+    assert code == 0, captured.err
+    assert (
+        f"accepted: plugin {TOOLS} may register a WorktreeCreate hook or a mod, which may run outside the sandbox"
+        in captured.out
+    )
+
+
+def test_every_plugin_installed_where_a_sandbox_writes_refuses_the_batch(
+    tmp_path: Path, monkeypatch: Any, capsys: Any
+) -> None:
+    hooked = _install(SOURCE_CONTROL, WORKTREE_HOOKS)
+    unhooked = _install(GUARDRAILS, OTHER_HOOKS)
+    monkeypatch.setattr(
+        resume_eval, "SANDBOX_WRITABLE", (str(_config() / "plugins" / "cache"),)
+    )
+    enabled = {SOURCE_CONTROL: True, GUARDRAILS: True}
+    allow = ("--allow-worktree-hook", SOURCE_CONTROL)
+    assert _batch(tmp_path / "a", monkeypatch, enabled, *allow) == 2
+    err = _stderr(capsys)
+    assert (
+        f"plugin {SOURCE_CONTROL}'s folder {hooked.resolve()} is inside --root, --tmpdir or /tmp"
+        in err
+    ), "an accepted hook's script there could be rewritten by a run"
+    assert err.startswith("refused: "), err
+    assert (
+        f"plugin {GUARDRAILS}'s folder {unhooked.resolve()} is inside --root, --tmpdir or /tmp"
+        in err
+    ), "its other hooks run outside the sandbox too"
+    assert not (tmp_path / "a" / "out").exists()
+
+
+def test_a_plugin_with_only_a_session_start_hook_where_a_sandbox_writes_refuses_the_batch(
+    tmp_path: Path, monkeypatch: Any, capsys: Any
+) -> None:
+    started = _install(TOOLS, SESSION_START_HOOKS)
+    assert _batch(tmp_path / "a", monkeypatch, {TOOLS: True}) == 0, (
+        "outside a run's reach it loads with no flag"
+    )
+    capsys.readouterr()
+    monkeypatch.setattr(
+        resume_eval, "SANDBOX_WRITABLE", (str(_config() / "plugins" / "cache"),)
+    )
+    assert _batch(tmp_path / "b", monkeypatch, {TOOLS: True}) == 2
+    assert (
+        f"refused: plugin {TOOLS}'s folder {started.resolve()} is inside --root, --tmpdir or /tmp"
+        in _stderr(capsys)
+    ), "a run could rewrite the SessionStart script the next call runs"
+
+
+def test_a_claude_configuration_folder_a_sandbox_writes_refuses_the_batch(
+    tmp_path: Path, monkeypatch: Any, capsys: Any
+) -> None:
+    config = tmp_path / "t" / "claude"
+    config.mkdir(parents=True)
+    monkeypatch.setenv("CLAUDE_CONFIG_DIR", str(config))
+    assert _batch(tmp_path, monkeypatch, {}) == 2
+    assert (
+        f"the Claude configuration folder {config} is inside --root, --tmpdir or /tmp"
+        in _stderr(capsys)
+    ), "a run could edit its settings hooks, install records and skills"
+
+
+@pytest.mark.parametrize(
+    "inside",
+    [
+        "settings.json",
+        "skills",
+        "agents",
+        "commands",
+        "plugins",
+        "plugins/installed_plugins.json",
+        "plugins/known_marketplaces.json",
+    ],
+)
+def test_a_configuration_file_linked_where_a_sandbox_writes_refuses_the_batch(
+    inside: str, tmp_path: Path, monkeypatch: Any, capsys: Any
+) -> None:
+    config = _config()
+    linked = config / inside
+    linked.parent.mkdir(parents=True, exist_ok=True)
+    if linked.exists():
+        shutil.rmtree(linked) if linked.is_dir() else linked.unlink()
+    target = tmp_path / "b" / "t" / "linked"
+    target.parent.mkdir(parents=True)
+    target.write_text("{}", encoding="utf-8")
+    assert _batch(tmp_path / "a", monkeypatch, {}) == 0, "no link, no refusal"
+    capsys.readouterr()
+    linked.symlink_to(target)
+    assert _batch(tmp_path / "b", monkeypatch, {}) == 2
+    assert (
+        f"{linked} in the Claude configuration folder resolves inside --root, --tmpdir or /tmp"
+        in _stderr(capsys)
+    ), "a run could write the settings hooks, records or skills through that link"
+
+
+def test_a_user_skills_plugin_linked_where_a_sandbox_writes_refuses_the_batch(
+    tmp_path: Path, monkeypatch: Any, capsys: Any
+) -> None:
+    skills = _config() / "skills"
+    _plugin_folder(skills / "kept", "kept", SESSION_START_HOOKS)
+    assert _batch(tmp_path / "a", monkeypatch, {}) == 0, capsys.readouterr().err
+    moved = _plugin_folder(tmp_path / "b" / "t" / "moved", "moved", SESSION_START_HOOKS)
+    (skills / "moved").symlink_to(moved)
+    assert _batch(tmp_path / "b", monkeypatch, {}) == 2
+    err = _stderr(capsys)
+    assert (
+        f"refused: plugin moved@skills-dir's folder {moved.resolve()} is inside --root, --tmpdir or /tmp"
+        in err
+    ), "a run could rewrite that skills plugin's SessionStart script"
+    assert "kept@skills-dir" not in err, "a skills plugin outside reach is not refused"
+
+
+@pytest.mark.parametrize(
+    ("entry", "is_folder"),
+    [
+        ("skills/plain", True),
+        ("skills/plain/SKILL.md", False),
+        ("agents/helper.md", False),
+        ("agents/sub/x.md", False),
+        ("commands/c.md", False),
+    ],
+)
+def test_a_user_skill_agent_or_command_linked_where_a_sandbox_writes_refuses_the_batch(
+    entry: str, is_folder: bool, tmp_path: Path, monkeypatch: Any, capsys: Any
+) -> None:
+    linked = _config() / entry
+    linked.parent.mkdir(parents=True, exist_ok=True)
+    kept = linked.parent / "kept.md"
+    kept.write_text("", encoding="utf-8")
+    assert _batch(tmp_path / "a", monkeypatch, {}) == 0, capsys.readouterr().err
+    target = tmp_path / "b" / "t" / "target"
+    target.parent.mkdir(parents=True)
+    target.mkdir() if is_folder else target.write_text("", encoding="utf-8")
+    linked.symlink_to(target)
+    assert _batch(tmp_path / "b", monkeypatch, {}) == 2
+    err = _stderr(capsys)
+    assert (
+        f"{linked} in the Claude configuration folder resolves inside --root, --tmpdir or /tmp"
+        in err
+    ), "a run could write hooks into that skill's, agent's or command's frontmatter"
+    assert str(kept) not in err, "an entry outside reach is not refused"
+
+
+def test_a_configuration_tree_too_large_to_walk_refuses_the_batch(
+    tmp_path: Path, monkeypatch: Any, capsys: Any
+) -> None:
+    many = _config() / "skills" / "many"
+    many.mkdir(parents=True)
+    for index in range(3):
+        (many / f"{index}.md").write_text("", encoding="utf-8")
+    monkeypatch.setattr(resume_eval, "CONFIG_WALK_CAP", 4)
+    assert _batch(tmp_path / "a", monkeypatch, {}) == 0, capsys.readouterr().err
+    (many / ".git").mkdir()
+    assert _batch(tmp_path / "b", monkeypatch, {}) == 2
+    err = _stderr(capsys)
+    assert "more than 4 entries" in err, "a .git folder counts like any other entry"
+    assert "skills/many holds the most (5)" in err, "the refusal names what to prune"
+
+
+def test_a_link_into_reach_under_a_git_folder_refuses_the_batch(
+    tmp_path: Path, monkeypatch: Any, capsys: Any
+) -> None:
+    hidden = _config() / "skills" / "tool" / ".git" / "hooks"
+    hidden.mkdir(parents=True)
+    target = tmp_path / "t" / "target"
+    target.parent.mkdir(parents=True)
+    target.write_text("", encoding="utf-8")
+    (hidden / "run.sh").symlink_to(target)
+    assert _batch(tmp_path, monkeypatch, {}) == 2
+    assert (
+        f"{hidden / 'run.sh'} in the Claude configuration folder resolves inside --root, --tmpdir or /tmp"
+        in _stderr(capsys)
+    ), "a hook command can run a file under .git, so the walk checks it too"
+
+
+@pytest.mark.skipif(
+    os.name != "posix" or os.geteuid() == 0, reason="needs a non-root POSIX user"
+)
+def test_a_configuration_folder_the_walk_cannot_list_refuses_the_batch(
+    tmp_path: Path, monkeypatch: Any, capsys: Any
+) -> None:
+    locked = _config() / "skills" / "locked"
+    locked.mkdir(parents=True)
+    target = tmp_path / "t" / "target"
+    target.parent.mkdir(parents=True)
+    target.write_text("", encoding="utf-8")
+    (locked / "x.md").symlink_to(target)
+    locked.chmod(0o300)
+    try:
+        code = _batch(tmp_path, monkeypatch, {})
+    finally:
+        locked.chmod(0o700)
+    assert code == 2
+    assert (
+        f"{locked} in the Claude configuration folder cannot be listed, so what it holds is unchecked"
+        in _stderr(capsys)
+    ), "an unlisted folder could hide a link into reach"
+
+
+def test_a_linked_skill_folder_is_walked_through_its_link(
+    tmp_path: Path, monkeypatch: Any, capsys: Any
+) -> None:
+    outside = tmp_path / "outside" / "skill"
+    outside.mkdir(parents=True)
+    skills = _config() / "skills"
+    skills.mkdir(parents=True)
+    (skills / "linked").symlink_to(outside)
+    (skills / "loop").symlink_to(skills)
+    assert _batch(tmp_path / "a", monkeypatch, {}) == 0, (
+        "a link back to the tree is walked once and ends: " + capsys.readouterr().err
+    )
+    target = tmp_path / "b" / "t" / "target"
+    target.parent.mkdir(parents=True)
+    target.write_text("", encoding="utf-8")
+    (outside / "SKILL.md").symlink_to(target)
+    assert _batch(tmp_path / "b", monkeypatch, {}) == 2
+    assert (
+        f"{skills / 'linked' / 'SKILL.md'} in the Claude configuration folder resolves inside --root, --tmpdir or /tmp"
+        in _stderr(capsys)
+    ), "a folder link outside reach still leads to a file a run can write"
+
+
+def test_a_project_skills_plugin_in_the_base_snapshot_is_not_refused(
+    tmp_path: Path,
+) -> None:
+    root = tmp_path / "root"
+    base = root / "base"
+    _plugin_folder(
+        base / ".claude" / "skills" / "repo-tool", "repo-tool", SESSION_START_HOOKS
+    )
+    plugins, _ = resume_eval.checked_plugins(
+        _folders(root, tmp_path / "t"), {}, [], _config(), base
+    )
+    assert "repo-tool@skills-dir" in plugins, "the snapshot sits under --root by design"
+    moved = _plugin_folder(root / "moved", "moved", SESSION_START_HOOKS)
+    (_config() / "skills").mkdir(parents=True)
+    (_config() / "skills" / "moved").symlink_to(moved)
+    with pytest.raises(resume_eval.RefusedError, match="moved@skills-dir"):
+        resume_eval.checked_plugins(
+            _folders(root, tmp_path / "t"), {}, [], _config(), base
+        )
+
+
+def _loop_resolve(real: Callable[..., Path]) -> Callable[..., Path]:
+    """`Path.resolve` as Python 3.10 to 3.12 run it, raising on a link loop."""
+
+    def resolve(self: Path, strict: bool = False) -> Path:
+        try:
+            os.stat(self)
+        except OSError as exc:
+            if exc.errno == errno.ELOOP:
+                raise RuntimeError(f"Symlink loop from {str(self)!r}") from exc
+        return real(self, strict=strict)
+
+    return resolve
+
+
+def test_a_marketplace_folder_in_a_link_loop_refuses_cleanly(
+    tmp_path: Path, monkeypatch: Any, capsys: Any
+) -> None:
+    _install(SOURCE_CONTROL, WORKTREE_HOOKS)
+    _marketplace("melodic-software", [{"name": "source-control"}])
+    loop = tmp_path / "t" / "loop"
+    loop.parent.mkdir()
+    loop.symlink_to(tmp_path / "t" / "back")
+    (tmp_path / "t" / "back").symlink_to(loop)
+    known_file = _config() / "plugins" / "known_marketplaces.json"
+    known = json.loads(known_file.read_text(encoding="utf-8"))
+    known["melodic-software"]["installLocation"] = str(loop)
+    known_file.write_text(json.dumps(known), encoding="utf-8")
+    monkeypatch.setattr(resume_eval.Path, "resolve", _loop_resolve(Path.resolve))
+    code = _batch(
+        tmp_path,
+        monkeypatch,
+        {SOURCE_CONTROL: True},
+        "--allow-worktree-hook",
+        SOURCE_CONTROL,
+    )
+    assert code == 2
+    assert (
+        f"refused: plugin {SOURCE_CONTROL}'s folder {os.path.realpath(loop)} is inside --root, --tmpdir or /tmp"
+        in _stderr(capsys)
+    )
+
+
+def test_a_hooked_plugin_whose_marketplace_is_where_a_sandbox_writes_refuses_the_batch(
+    tmp_path: Path, monkeypatch: Any, capsys: Any
+) -> None:
+    _install(SOURCE_CONTROL, WORKTREE_HOOKS)
+    market = _marketplace("melodic-software", [{"name": "source-control"}])
+    monkeypatch.setattr(resume_eval, "SANDBOX_WRITABLE", (str(market.parent),))
+    code = _batch(
+        tmp_path,
+        monkeypatch,
+        {SOURCE_CONTROL: True},
+        "--allow-worktree-hook",
+        SOURCE_CONTROL,
+    )
+    assert code == 2
+    assert (
+        f"refused: plugin {SOURCE_CONTROL}'s folder {market.resolve()} is inside --root, --tmpdir or /tmp"
+        in _stderr(capsys)
+    )
+
+
+@pytest.mark.parametrize("place", ["t", "root"], ids=["tmpdir", "root"])
+def test_a_hooked_plugin_whose_marketplace_is_under_the_run_folders_refuses_the_batch(
+    place: str, tmp_path: Path, monkeypatch: Any, capsys: Any
+) -> None:
+    _install(SOURCE_CONTROL, WORKTREE_HOOKS)
+    market = _marketplace("melodic-software", [{"name": "source-control"}])
+    moved = shutil.copytree(market, tmp_path / place / "melodic-software")
+    known_file = _config() / "plugins" / "known_marketplaces.json"
+    known = json.loads(known_file.read_text(encoding="utf-8"))
+    known["melodic-software"]["installLocation"] = str(moved)
+    known_file.write_text(json.dumps(known), encoding="utf-8")
+    code = _batch(
+        tmp_path,
+        monkeypatch,
+        {SOURCE_CONTROL: True},
+        "--allow-worktree-hook",
+        SOURCE_CONTROL,
+    )
+    assert code == 2
+    assert (
+        f"refused: plugin {SOURCE_CONTROL}'s folder {moved.resolve()} is inside --root, --tmpdir or /tmp"
+        in _stderr(capsys)
+    ), "--root and --tmpdir are in a run's reach though /tmp is not listed"
+
+
+def test_a_hooked_plugin_whose_marketplace_moves_where_a_sandbox_writes_stops_the_next_call(
+    tmp_path: Path, monkeypatch: Any
+) -> None:
+    _install(SOURCE_CONTROL, WORKTREE_HOOKS)
+    market = _marketplace("melodic-software", [{"name": "source-control"}])
+    shared = tmp_path / "shared"
+    monkeypatch.setattr(resume_eval, "SANDBOX_WRITABLE", (str(shared),))
+    enabled = {SOURCE_CONTROL: True}
+    started: list[list[str]] = []
+
+    def call(cmd: list[str], cwd: str, env: dict[str, str]) -> tuple[int, str, str]:
+        started.append(cmd)
+        return 0, "", ""
+
+    def loaded() -> Any:
+        return resume_eval.checked_plugins(
+            _folders(tmp_path / "root", tmp_path / "t"), enabled, [], _config()
+        )
+
+    guarded = resume_eval.with_unchanged_plugins(call, loaded, start=loaded())
+    guarded(["claude", "-p", "marketplace in place"], str(tmp_path), {})
+    before = resume_eval.plugin_worktree_hooks(enabled, [], _config())
+    moved = shutil.copytree(market, shared / "melodic-software")
+    known_file = _config() / "plugins" / "known_marketplaces.json"
+    known = json.loads(known_file.read_text(encoding="utf-8"))
+    known["melodic-software"]["installLocation"] = str(moved)
+    known_file.write_text(json.dumps(known), encoding="utf-8")
+    assert resume_eval.plugin_worktree_hooks(enabled, [], _config()) == before, (
+        "the move keeps every hook and pin, so only the folder check sees it"
+    )
+    with pytest.raises(
+        resume_eval.RefusedError, match="is inside --root, --tmpdir or /tmp"
+    ):
+        guarded(["claude", "-p", "marketplace moved"], str(tmp_path), {})
+    assert started == [["claude", "-p", "marketplace in place"]]
+
+
+def test_an_allow_flag_naming_another_plugin_still_refuses(
+    tmp_path: Path, monkeypatch: Any, capsys: Any
+) -> None:
+    _install(SOURCE_CONTROL, WORKTREE_HOOKS)
+    _install(TOOLS, WORKTREE_HOOKS)
+    code = _batch(
+        tmp_path,
+        monkeypatch,
+        {SOURCE_CONTROL: True, TOOLS: True},
+        "--allow-worktree-hook",
+        TOOLS,
+    )
+    err = _stderr(capsys)
+    assert code == 2
+    assert f"plugin {SOURCE_CONTROL}: it registers" in err
+    assert f"plugin {TOOLS}: it registers" not in err
+
+
+def test_a_disabled_plugin_with_a_worktree_hook_does_not_refuse(
+    tmp_path: Path, monkeypatch: Any, capsys: Any
+) -> None:
+    _install(SOURCE_CONTROL, WORKTREE_HOOKS, scope="user")
+    _install(TOOLS, WORKTREE_HOOKS)
+    _install(
+        "off-by-default@example", WORKTREE_HOOKS, scope="user", defaultEnabled=False
+    )
+    code = _batch(tmp_path / "a", monkeypatch, {SOURCE_CONTROL: False, TOOLS: True})
+    err = _stderr(capsys)
+    assert code == 2 and f"plugin {TOOLS}: it registers" in err
+    assert SOURCE_CONTROL not in err and "off-by-default" not in err
+    assert _batch(tmp_path / "b", monkeypatch, {TOOLS: True}) == 2
+    assert f"plugin {SOURCE_CONTROL}: it registers" in _stderr(capsys)
+
+
+def test_the_run_settings_override_the_users_and_managed_settings_override_both(
+    tmp_path: Path, monkeypatch: Any, capsys: Any
+) -> None:
+    _install(SOURCE_CONTROL, WORKTREE_HOOKS)
+    (_config() / "settings.json").write_text(
+        json.dumps({"enabledPlugins": {SOURCE_CONTROL: True}}), encoding="utf-8"
+    )
+    assert _batch(tmp_path / "a", monkeypatch, {SOURCE_CONTROL: False}) == 0
+    assert _batch(tmp_path / "b", monkeypatch, {}) == 2
+    assert f"plugin {SOURCE_CONTROL}: it registers" in _stderr(capsys)
+    managed = tmp_path / "managed"
+    (managed / "managed-settings.d").mkdir(parents=True)
+    (managed / "managed-settings.d" / "10-plugins.json").write_text(
+        json.dumps({"enabledPlugins": {SOURCE_CONTROL: True}}), encoding="utf-8"
+    )
+    monkeypatch.setattr(resume_eval, "MANAGED_SETTINGS_DIRS", (managed,))
+    assert _batch(tmp_path / "c", monkeypatch, {SOURCE_CONTROL: False}) == 2
+    assert f"plugin {SOURCE_CONTROL}: it registers" in _stderr(capsys)
+
+
+def test_an_allow_flag_for_a_plugin_without_a_worktree_hook_is_an_error(
+    tmp_path: Path, monkeypatch: Any, capsys: Any
+) -> None:
+    _install(GUARDRAILS, OTHER_HOOKS)
+    for index, (name, why) in enumerate(
+        (
+            ("nowhere@example", "this batch loads no plugin of that name"),
+            (GUARDRAILS, "it registers neither a WorktreeCreate hook nor a mod"),
+        )
+    ):
+        code = _batch(
+            tmp_path / str(index),
+            monkeypatch,
+            {GUARDRAILS: True},
+            "--allow-worktree-hook",
+            name,
+        )
+        assert code == 2
+        assert _stderr(capsys) == f"refused: --allow-worktree-hook {name}: {why}\n"
+
+
+def test_a_plugin_found_only_through_its_marketplace_or_not_at_all(
+    tmp_path: Path, monkeypatch: Any, capsys: Any
+) -> None:
+    market = _marketplace(
+        "example",
+        [
+            {"name": "worktree-tools", "source": "./plugins/worktree-tools"},
+            {"name": "bare-name", "source": "bare-name"},
+            {
+                "name": "entry-hooks",
+                "source": "./plugins/entry-hooks",
+                "hooks": json.loads(WORKTREE_HOOKS.read_text(encoding="utf-8"))[
+                    "hooks"
+                ],
+            },
+            {
+                "name": "entry-off",
+                "source": "./plugins/entry-off",
+                "defaultEnabled": False,
+            },
+        ],
+        pluginRoot="./nested",
+    )
+    _plugin_folder(
+        market / "plugins" / "worktree-tools", "worktree-tools", WORKTREE_HOOKS
+    )
+    _plugin_folder(market / "nested" / "bare-name", "bare-name", WORKTREE_HOOKS)
+    _plugin_folder(market / "plugins" / "entry-hooks", "entry-hooks", OTHER_HOOKS)
+    off = _install("entry-off@example", WORKTREE_HOOKS, scope="user")
+    enabled = {
+        TOOLS: True,
+        "bare-name@example": True,
+        "entry-hooks@example": True,
+        "missing@elsewhere": True,
+        "cc-plugin-verbs@builtin": True,
+    }
+    code = _batch(tmp_path, monkeypatch, enabled)
+    err = _stderr(capsys)
+    assert code == 2
+    for name in (TOOLS, "bare-name@example", "entry-hooks@example"):
+        assert f"plugin {name}: it registers" in err
+    assert (
+        "plugin missing@elsewhere: its hooks cannot be read (ValueError: no install record"
+        in err
+    )
+    assert "builtin" not in err and "entry-off" not in err
+    assert off.is_dir()
+
+
+def test_a_plugin_whose_folder_or_hooks_path_is_bad_cannot_be_read(
+    tmp_path: Path, monkeypatch: Any, capsys: Any
+) -> None:
+    gone = _install(TOOLS, OTHER_HOOKS)
+    for each in (
+        gone / ".claude-plugin" / "plugin.json",
+        gone / "hooks" / "hooks.json",
+    ):
+        each.unlink()
+    for each in (gone / ".claude-plugin", gone / "hooks", gone):
+        each.rmdir()
+    _install("escapes@example", OTHER_HOOKS, hooks="./../outside.json")
+    code = _batch(tmp_path, monkeypatch, {TOOLS: True, "escapes@example": True})
+    err = _stderr(capsys)
+    assert code == 2
+    assert (
+        f"plugin {TOOLS}: its hooks cannot be read (ValueError: {gone} is not a folder)"
+        in err
+    )
+    assert (
+        "plugin escapes@example: its hooks cannot be read (ValueError: hooks path"
+        in err
+    )
+
+
+def test_unreadable_install_records_refuse_the_batch(
+    tmp_path: Path, monkeypatch: Any, capsys: Any
+) -> None:
+    (_config() / "plugins").mkdir()
+    (_config() / "plugins" / "installed_plugins.json").write_text(
+        json.dumps({"version": 2, "plugins": {TOOLS: None}}), encoding="utf-8"
+    )
+    assert _batch(tmp_path, monkeypatch, {}) == 2
+    assert "refused: cannot read the installed plugins" in _stderr(capsys)
+
+
+def test_a_skills_folder_plugin_with_a_worktree_hook_refuses_the_batch(
+    tmp_path: Path, monkeypatch: Any, capsys: Any
+) -> None:
+    _plugin_folder(_config() / "skills" / "user-tool", "user-tool", WORKTREE_HOOKS)
+    _plugin_folder(
+        _config() / "skills" / "quiet-tool",
+        "quiet-tool",
+        WORKTREE_HOOKS,
+        defaultEnabled=False,
+    )
+    _plugin_folder(
+        tmp_path / "base" / ".claude" / "skills" / "repo-tool",
+        "repo-tool",
+        WORKTREE_HOOKS,
+    )
+    code = _batch(tmp_path, monkeypatch, {})
+    err = _stderr(capsys)
+    assert code == 2
+    assert "plugin user-tool@skills-dir: it registers" in err
+    assert "plugin repo-tool@skills-dir: it registers" in err
+    assert "quiet-tool" not in err
+
+
+@pytest.mark.parametrize(
+    "variable",
+    [
+        "CLAUDE_CODE_PLUGIN_DIRS",
+        "CLAUDE_CODE_PLUGIN_CACHE_DIR",
+        "CLAUDE_CODE_PLUGIN_SEED_DIR",
+    ],
+)
+@pytest.mark.parametrize("empty", [False, True], ids=["a-folder", "empty"])
+def test_plugin_folders_named_in_the_environment_refuse_the_batch_first(
+    variable: str, empty: bool, tmp_path: Path, monkeypatch: Any, capsys: Any
+) -> None:
+    built: list[Path] = []
+    monkeypatch.setenv(variable, "" if empty else str(tmp_path / "plugins"))
+    assert _batch(tmp_path, monkeypatch, {}, spy=BatchSpy(built=built)) == 2
+    assert f"refused: {variable} is set" in _stderr(capsys)
+    assert built == [], "refused before the base snapshot is built"
+
+
+def test_an_unset_plugin_folder_variable_builds_the_base(
+    tmp_path: Path, monkeypatch: Any
+) -> None:
+    built: list[Path] = []
+    for variable in resume_eval.PLUGIN_FOLDER_VARIABLES:
+        monkeypatch.delenv(variable, raising=False)
+    assert _batch(tmp_path, monkeypatch, {}, spy=BatchSpy(built=built)) == 0
+    assert built == [tmp_path / "base"], "an unset variable lets the batch build"
+
+
+def test_child_env_drops_the_plugin_folder_variables() -> None:
+    parent = {"PATH": "/usr/bin", "KEPT": "1"}
+    parent |= dict.fromkeys(resume_eval.PLUGIN_FOLDER_VARIABLES, "/plugins")
+    env = resume_eval.child_env(
+        parent,
+        tmpdir="/e/t",
+        stub_bin="",
+        gh_config="/e/gh",
+        profiles="/e/profiles",
+    )
+    assert env["KEPT"] == "1", "other variables pass through"
+    assert [name for name in resume_eval.PLUGIN_FOLDER_VARIABLES if name in env] == []
+
+
+def _tools_hooks() -> Path:
+    return (
+        (_config() / "plugins" / "cache" / "example" / "worktree-tools" / "1.0.0")
+        / "hooks"
+        / "hooks.json"
+    )
+
+
+def test_a_claude_call_stops_once_the_loaded_plugins_change(tmp_path: Path) -> None:
+    started: list[list[str]] = []
+
+    def call(cmd: list[str], cwd: str, env: dict[str, str]) -> tuple[int, str, str]:
+        started.append(cmd)
+        return 0, "", ""
+
+    def loaded() -> Any:
+        return resume_eval.plugin_worktree_hooks({TOOLS: True}, [], _config())
+
+    _install(TOOLS, OTHER_HOOKS)
+    guarded = resume_eval.with_unchanged_plugins(call, loaded, start=loaded())
+    guarded(["/opt/claude", "-p", "go"], str(tmp_path), {})
+    _tools_hooks().write_bytes(WORKTREE_HOOKS.read_bytes())
+    guarded(["/usr/bin/git", "status"], str(tmp_path), {})
+    guarded(["/opt/claude", "auth", "status"], str(tmp_path), {})
+    with pytest.raises(resume_eval.PluginsChangedError, match=TOOLS):
+        guarded(["/opt/claude", "-p", "again"], str(tmp_path), {})
+    assert started == [
+        ["/opt/claude", "-p", "go"],
+        ["/usr/bin/git", "status"],
+        ["/opt/claude", "auth", "status"],
+    ]
+
+
+def test_the_recheck_compares_with_what_the_batch_checked(tmp_path: Path) -> None:
+    started: list[list[str]] = []
+
+    def call(cmd: list[str], cwd: str, env: dict[str, str]) -> tuple[int, str, str]:
+        started.append(cmd)
+        return 0, "", ""
+
+    def unreadable() -> Any:
+        raise ValueError("bad records")
+
+    guarded = resume_eval.with_unchanged_plugins(call, unreadable, start=({}, {}))
+    with pytest.raises(resume_eval.PluginsChangedError, match="bad records"):
+        guarded(["claude", "-p", "go"], str(tmp_path), {})
+    _install(TOOLS, OTHER_HOOKS)
+    guarded = resume_eval.with_unchanged_plugins(
+        call,
+        lambda: resume_eval.plugin_worktree_hooks({TOOLS: True}, [], _config()),
+        start=({}, {}),
+    )
+    with pytest.raises(resume_eval.PluginsChangedError, match=TOOLS):
+        guarded(["claude", "-p", "go"], str(tmp_path), {})
+    assert started == [], "a refused recheck must stop the claude call before it runs"
+
+
+def _move_install(key: str, version: str) -> None:
+    """Point `key`'s install record at a copy of its folder under `version`, as an update
+    that keeps every hook command would."""
+    records_file = _config() / "plugins" / "installed_plugins.json"
+    records = json.loads(records_file.read_text(encoding="utf-8"))
+    (record,) = records["plugins"][key]
+    moved = Path(record["installPath"]).parent / version
+    shutil.copytree(record["installPath"], moved)
+    record.update(installPath=str(moved), version=version)
+    records_file.write_text(json.dumps(records), encoding="utf-8")
+
+
+def _edit_record(key: str, **fields: Any) -> None:
+    records_file = _config() / "plugins" / "installed_plugins.json"
+    records = json.loads(records_file.read_text(encoding="utf-8"))
+    records["plugins"][key][0].update(fields)
+    records_file.write_text(json.dumps(records), encoding="utf-8")
+
+
+def _rechecked(enabled: dict[str, bool]) -> tuple[Any, list[list[str]], Any]:
+    """A recheck started on the plugins `enabled` loads now, the calls it let through, and
+    the hooks and pins it started with."""
+    started: list[list[str]] = []
+
+    def call(cmd: list[str], cwd: str, env: dict[str, str]) -> tuple[int, str, str]:
+        started.append(cmd)
+        return 0, "", ""
+
+    def loaded() -> Any:
+        return resume_eval.plugin_worktree_hooks(enabled, [], _config())
+
+    start = loaded()
+    return resume_eval.with_unchanged_plugins(call, loaded, start=start), started, start
+
+
+def test_a_hooked_plugin_whose_install_moves_mid_batch_stops_the_next_call(
+    tmp_path: Path,
+) -> None:
+    _install(SOURCE_CONTROL, WORKTREE_HOOKS)
+    _install(GUARDRAILS, OTHER_HOOKS)
+    enabled = {SOURCE_CONTROL: True, GUARDRAILS: True}
+    guarded, started, start = _rechecked(enabled)
+    _move_install(GUARDRAILS, "2.0.0")
+    guarded(["claude", "-p", "unhooked plugin moved"], str(tmp_path), {})
+    _move_install(SOURCE_CONTROL, "2.0.0")
+    now = resume_eval.plugin_worktree_hooks(enabled, [], _config())
+    assert now[0] == start[0], "the update keeps every hook command"
+    with pytest.raises(resume_eval.PluginsChangedError, match=SOURCE_CONTROL):
+        guarded(["claude", "-p", "hooked plugin moved"], str(tmp_path), {})
+    assert started == [["claude", "-p", "unhooked plugin moved"]]
+
+
+def _same_hooks(enabled: dict[str, bool], start: Any) -> None:
+    now = resume_eval.plugin_worktree_hooks(enabled, [], _config())
+    assert now[0] == start[0], "the change keeps every hook command or read error"
+
+
+def test_a_same_version_reinstall_of_a_hooked_plugin_stops_the_next_call(
+    tmp_path: Path,
+) -> None:
+    _install(SOURCE_CONTROL, WORKTREE_HOOKS)
+    guarded, started, start = _rechecked({SOURCE_CONTROL: True})
+    _edit_record(SOURCE_CONTROL, gitCommitSha="0" * 40)
+    _same_hooks({SOURCE_CONTROL: True}, start)
+    with pytest.raises(resume_eval.PluginsChangedError, match=SOURCE_CONTROL):
+        guarded(["claude", "-p", "reinstalled"], str(tmp_path), {})
+    assert started == []
+
+
+def test_a_plugin_with_unreadable_hooks_that_moves_stops_the_next_call(
+    tmp_path: Path,
+) -> None:
+    root = _install(TOOLS, OTHER_HOOKS)
+    (root / "hooks" / "hooks.json").write_text("", encoding="utf-8")
+    guarded, started, start = _rechecked({TOOLS: True})
+    assert isinstance(start[0][TOOLS], str), "the plugin's hooks cannot be read"
+    _move_install(TOOLS, "2.0.0")
+    now = resume_eval.plugin_worktree_hooks({TOOLS: True}, [], _config())
+    assert now[0] == start[0], "the read error names no path, so it stays the same"
+    with pytest.raises(resume_eval.PluginsChangedError, match=TOOLS):
+        guarded(["claude", "-p", "moved"], str(tmp_path), {})
+    assert started == []
+
+
+def test_a_hooked_marketplace_source_plugin_updated_in_place_stops_the_next_call(
+    tmp_path: Path,
+) -> None:
+    market = _marketplace(
+        "example",
+        [
+            {
+                "name": "worktree-tools",
+                "source": "./plugins/worktree-tools",
+                "version": "1.0.0",
+            }
+        ],
+    )
+    root = market / "plugins" / "worktree-tools"
+    _plugin_folder(root, "worktree-tools", WORKTREE_HOOKS, version="1.0.0")
+    guarded, started, start = _rechecked({TOOLS: True})
+    (root / ".claude-plugin" / "plugin.json").write_text(
+        json.dumps({"name": "worktree-tools", "version": "1.1.0"}), encoding="utf-8"
+    )
+    _same_hooks({TOOLS: True}, start)
+    with pytest.raises(resume_eval.PluginsChangedError, match=TOOLS):
+        guarded(["claude", "-p", "manifest bumped"], str(tmp_path), {})
+    assert started == []
+    guarded, started, start = _rechecked({TOOLS: True})
+    catalog = market / ".claude-plugin" / "marketplace.json"
+    doc = json.loads(catalog.read_text(encoding="utf-8"))
+    doc["plugins"][0]["version"] = "1.1.0"
+    catalog.write_text(json.dumps(doc), encoding="utf-8")
+    _same_hooks({TOOLS: True}, start)
+    with pytest.raises(resume_eval.PluginsChangedError, match=TOOLS):
+        guarded(["claude", "-p", "entry bumped"], str(tmp_path), {})
+    assert started == []
+    guarded, started, start = _rechecked({TOOLS: True})
+    known_file = _config() / "plugins" / "known_marketplaces.json"
+    known = json.loads(known_file.read_text(encoding="utf-8"))
+    known["example"]["lastUpdated"] = "2026-12-17T00:00:00.000Z"
+    known_file.write_text(json.dumps(known), encoding="utf-8")
+    _same_hooks({TOOLS: True}, start)
+    with pytest.raises(resume_eval.PluginsChangedError, match=TOOLS):
+        guarded(["claude", "-p", "marketplace updated"], str(tmp_path), {})
+    assert started == []
+    guarded, started, start = _rechecked({TOOLS: True})
+    doc = json.loads(catalog.read_text(encoding="utf-8"))
+    doc["plugins"][0]["description"] = "edited without a version bump"
+    catalog.write_text(json.dumps(doc), encoding="utf-8")
+    _same_hooks({TOOLS: True}, start)
+    with pytest.raises(resume_eval.PluginsChangedError, match=TOOLS):
+        guarded(["claude", "-p", "catalog edited"], str(tmp_path), {})
+    assert started == []
+
+
+def test_a_plugin_whose_only_catalog_cannot_be_read_stops_once_it_changes(
+    tmp_path: Path,
+) -> None:
+    market = _marketplace("example", [])
+    catalog = market / ".claude-plugin" / "marketplace.json"
+    catalog.write_bytes(b"\xef\xbb\xbf" + b'{"plugins": []}')
+    guarded, started, start = _rechecked({TOOLS: True})
+    assert "BOM" in start[0][TOOLS], "the catalog cannot be read"
+    catalog.write_bytes(
+        b"\xef\xbb\xbf"
+        + json.dumps(
+            {"plugins": [{"name": "worktree-tools", "source": "./w"}]}
+        ).encode()
+    )
+    _same_hooks({TOOLS: True}, start)
+    with pytest.raises(resume_eval.PluginsChangedError, match=TOOLS):
+        guarded(["claude", "-p", "catalog edited"], str(tmp_path), {})
+    assert started == []
+
+
+def test_an_unreadable_hooks_file_the_marketplace_entry_declares_is_hashed(
+    tmp_path: Path,
+) -> None:
+    market = _marketplace(
+        "example",
+        [
+            {
+                "name": "worktree-tools",
+                "source": "./plugins/worktree-tools",
+                "hooks": "./extra.json",
+            }
+        ],
+    )
+    root = _plugin_folder(
+        market / "plugins" / "worktree-tools", "worktree-tools", OTHER_HOOKS
+    )
+    extra = root / "extra.json"
+    extra.write_bytes(b"\xef\xbb\xbf" + b'{"hooks": {}}')
+    guarded, started, start = _rechecked({TOOLS: True})
+    assert "BOM" in start[0][TOOLS], "the entry's hooks file cannot be read"
+    extra.write_bytes(b"\xef\xbb\xbf" + WORKTREE_HOOKS.read_bytes())
+    _same_hooks({TOOLS: True}, start)
+    with pytest.raises(resume_eval.PluginsChangedError, match=TOOLS):
+        guarded(["claude", "-p", "entry hooks file edited"], str(tmp_path), {})
+    assert started == []
+
+
+def test_a_hooks_value_that_is_neither_a_path_nor_a_map_cannot_be_read() -> None:
+    _install(TOOLS, OTHER_HOOKS, hooks=[5])
+    _install("nulls@example", OTHER_HOOKS, hooks=[None])
+    _install(GUARDRAILS, OTHER_HOOKS, hooks=["./hooks/hooks.json"])
+    hooks, _ = resume_eval.plugin_worktree_hooks(
+        {TOOLS: True, "nulls@example": True, GUARDRAILS: True}, [], _config()
+    )
+    assert hooks[GUARDRAILS] == [], "a path in a list is read"
+    assert str(hooks[TOOLS]).startswith("ValueError"), "a number is not a hooks value"
+    assert str(hooks["nulls@example"]).startswith("ValueError"), "null is not one"
+
+
+def test_a_default_hooks_link_to_a_missing_file_outside_cannot_be_read(
+    tmp_path: Path,
+) -> None:
+    dangling = _install(TOOLS, OTHER_HOOKS)
+    (dangling / "hooks" / "hooks.json").unlink()
+    (dangling / "hooks" / "hooks.json").symlink_to(tmp_path / "written-later.json")
+    absent = _install(GUARDRAILS, OTHER_HOOKS)
+    (absent / "hooks" / "hooks.json").unlink()
+    (absent / "hooks" / "hooks.json").symlink_to(absent / "hooks" / "later.json")
+    hooks, _ = resume_eval.plugin_worktree_hooks(
+        {TOOLS: True, GUARDRAILS: True}, [], _config()
+    )
+    assert hooks[GUARDRAILS] == [], "a link to a missing file inside is no hooks"
+    assert str(hooks[TOOLS]).startswith("ValueError"), "a link out is not followed"
+    assert "escapes" in hooks[TOOLS]
+
+
+def test_a_malformed_marketplace_record_refuses_only_its_plugin() -> None:
+    _marketplace("example", [])
+    known_file = _config() / "plugins" / "known_marketplaces.json"
+    known = json.loads(known_file.read_text(encoding="utf-8"))
+    known["example"]["installLocation"] = 5
+    known_file.write_text(json.dumps(known), encoding="utf-8")
+    _install(GUARDRAILS, OTHER_HOOKS)
+    hooks, pins = resume_eval.plugin_worktree_hooks(
+        {TOOLS: True, GUARDRAILS: True}, [], _config()
+    )
+    assert hooks[GUARDRAILS] == [], "another plugin is still read"
+    assert str(hooks[TOOLS]).startswith("TypeError"), "the location is not a path"
+    assert pins[TOOLS] == [
+        {"marketplace_updated": known["example"]["lastUpdated"], "catalog_sha256": None}
+    ]
+    problems, _ = resume_eval.worktree_hook_problems(hooks, [])
+    assert [p for p in problems if TOOLS in p], "the refusal names the plugin"
+
+
+def test_a_marketplace_record_that_is_not_an_object_refuses_only_its_plugin() -> None:
+    _marketplace("example", [])
+    known_file = _config() / "plugins" / "known_marketplaces.json"
+    known = json.loads(known_file.read_text(encoding="utf-8"))
+    known["example"] = "junk"
+    known_file.write_text(json.dumps(known), encoding="utf-8")
+    _install(GUARDRAILS, OTHER_HOOKS)
+    hooks, pins = resume_eval.plugin_worktree_hooks(
+        {TOOLS: True, GUARDRAILS: True}, [], _config()
+    )
+    assert hooks[GUARDRAILS] == [], "another plugin is still read"
+    assert str(hooks[TOOLS]).startswith("AttributeError"), "the record is not an object"
+    assert pins[TOOLS] == [{"marketplace_updated": None, "catalog_sha256": None}]
+
+
+def test_an_installed_unreadable_plugin_stops_once_its_marketplace_entry_changes(
+    tmp_path: Path,
+) -> None:
+    root = _install(TOOLS, OTHER_HOOKS)
+    (root / "hooks" / "hooks.json").write_bytes(b"\xef\xbb\xbf" + b'{"hooks": {}}')
+    market = _marketplace("example", [{"name": "worktree-tools", "source": "./w"}])
+    guarded, started, start = _rechecked({TOOLS: True})
+    assert "BOM" in start[0][TOOLS], "the plugin's hooks cannot be read"
+    guarded(["claude", "-p", "nothing changed"], str(tmp_path), {})
+    assert started == [["claude", "-p", "nothing changed"]], (
+        "an unchanged plugin passes"
+    )
+    catalog = market / ".claude-plugin" / "marketplace.json"
+    doc = json.loads(catalog.read_text(encoding="utf-8"))
+    doc["plugins"][0]["hooks"] = json.loads(WORKTREE_HOOKS.read_text(encoding="utf-8"))[
+        "hooks"
+    ]
+    catalog.write_text(json.dumps(doc), encoding="utf-8")
+    _same_hooks({TOOLS: True}, start)
+    with pytest.raises(resume_eval.PluginsChangedError, match=TOOLS):
+        guarded(["claude", "-p", "entry gained a hook"], str(tmp_path), {})
+    assert started == [["claude", "-p", "nothing changed"]]
+
+
+def test_a_default_hooks_file_linked_outside_the_plugin_cannot_be_read(
+    tmp_path: Path,
+) -> None:
+    linked = _install(TOOLS, OTHER_HOOKS)
+    outside = tmp_path / "outside-hooks.json"
+    outside.write_bytes(WORKTREE_HOOKS.read_bytes())
+    (linked / "hooks" / "hooks.json").unlink()
+    (linked / "hooks" / "hooks.json").symlink_to(outside)
+    inside = _install(GUARDRAILS, OTHER_HOOKS)
+    (inside / "hooks" / "other.json").write_bytes(OTHER_HOOKS.read_bytes())
+    (inside / "hooks" / "hooks.json").unlink()
+    (inside / "hooks" / "hooks.json").symlink_to(inside / "hooks" / "other.json")
+    hooks, _ = resume_eval.plugin_worktree_hooks(
+        {TOOLS: True, GUARDRAILS: True}, [], _config()
+    )
+    assert hooks[GUARDRAILS] == [], "a link that stays inside the plugin is read"
+    assert isinstance(hooks[TOOLS], str), "a link out of the plugin is not followed"
+    assert "escapes" in hooks[TOOLS]
+
+
+def test_a_declared_hooks_file_that_is_missing_cannot_be_read() -> None:
+    declared = _install(TOOLS, OTHER_HOOKS, hooks="./hooks/hooks.json")
+    (declared / "hooks" / "hooks.json").unlink()
+    undeclared = _install(GUARDRAILS, OTHER_HOOKS)
+    (undeclared / "hooks" / "hooks.json").unlink()
+    hooks, _ = resume_eval.plugin_worktree_hooks(
+        {TOOLS: True, GUARDRAILS: True}, [], _config()
+    )
+    assert hooks[GUARDRAILS] == [], "no hooks file and none declared: no hooks"
+    assert str(hooks[TOOLS]).startswith("FileNotFoundError"), (
+        "a declared file is missing"
+    )
+
+
+def test_a_readable_copy_beside_an_unreadable_one_of_the_same_name_is_hashed(
+    tmp_path: Path,
+) -> None:
+    broken = _plugin_folder(
+        tmp_path / "a" / "session-flow", "session-flow", OTHER_HOOKS
+    )
+    (broken / "hooks" / "hooks.json").write_bytes(b"\xef\xbb\xbf" + b'{"hooks": {}}')
+    readable = _plugin_folder(
+        tmp_path / "b" / "session-flow", "session-flow", OTHER_HOOKS
+    )
+    copies = [str(broken), str(readable)]
+    started: list[list[str]] = []
+
+    def call(cmd: list[str], cwd: str, env: dict[str, str]) -> tuple[int, str, str]:
+        started.append(cmd)
+        return 0, "", ""
+
+    def loaded() -> Any:
+        return resume_eval.plugin_worktree_hooks({}, copies, _config())
+
+    start = loaded()
+    assert "BOM" in start[0]["session-flow@inline"], "one copy cannot be read"
+    guarded = resume_eval.with_unchanged_plugins(call, loaded, start=start)
+    (readable / "hooks" / "hooks.json").write_bytes(WORKTREE_HOOKS.read_bytes())
+    assert loaded()[0] == start[0], "the key still reports the same read error"
+    with pytest.raises(resume_eval.PluginsChangedError, match="session-flow@inline"):
+        guarded(["claude", "-p", "readable copy edited"], str(tmp_path), {})
+    assert started == []
+
+
+def test_an_installed_plugin_whose_marketplace_cannot_be_read_still_moves_visibly(
+    tmp_path: Path,
+) -> None:
+    _install(TOOLS, WORKTREE_HOOKS)
+    market = _marketplace("example", [])
+    (market / ".claude-plugin" / "marketplace.json").write_text("", encoding="utf-8")
+    guarded, started, start = _rechecked({TOOLS: True})
+    assert isinstance(start[0][TOOLS], str), "the marketplace catalog cannot be read"
+    _move_install(TOOLS, "2.0.0")
+    _same_hooks({TOOLS: True}, start)
+    with pytest.raises(resume_eval.PluginsChangedError, match=TOOLS):
+        guarded(["claude", "-p", "moved"], str(tmp_path), {})
+    assert started == []
+
+
+def test_each_install_of_a_plugin_is_pinned_by_its_manifest_version() -> None:
+    first = _install(TOOLS, OTHER_HOOKS, version="1.0.0")
+    (first / "hooks" / "hooks.json").write_text("", encoding="utf-8")
+    second = first.parent / "2.0.0"
+    _plugin_folder(second, "worktree-tools", OTHER_HOOKS, version="2.0.0")
+    records_file = _config() / "plugins" / "installed_plugins.json"
+    records = json.loads(records_file.read_text(encoding="utf-8"))
+    (record,) = records["plugins"][TOOLS]
+    records["plugins"][TOOLS].append({**record, "installPath": str(second)})
+    records_file.write_text(json.dumps(records), encoding="utf-8")
+    hooks, pins = resume_eval.plugin_worktree_hooks({TOOLS: True}, [], _config())
+    assert str(hooks[TOOLS]).startswith("JSONDecodeError"), (
+        "the first install's hooks file is empty"
+    )
+    assert [pin["manifest_version"] for pin in pins[TOOLS]] == ["1.0.0", "2.0.0"]
+
+
+def test_an_unreadable_plugin_edited_in_place_stops_the_next_call(
+    tmp_path: Path,
+) -> None:
+    root = _install(TOOLS, OTHER_HOOKS)
+    hooks_file = root / "hooks" / "hooks.json"
+    hooks_file.write_bytes(b"\xef\xbb\xbf" + b'{"hooks": {}}')
+    guarded, started, start = _rechecked({TOOLS: True})
+    assert "BOM" in start[0][TOOLS], "the hooks file cannot be read"
+    hooks_file.write_bytes(b"\xef\xbb\xbf" + WORKTREE_HOOKS.read_bytes())
+    _same_hooks({TOOLS: True}, start)
+    with pytest.raises(resume_eval.PluginsChangedError, match=TOOLS):
+        guarded(["claude", "-p", "hooks file edited"], str(tmp_path), {})
+    assert started == []
+    escapes = _install("escapes@example", OTHER_HOOKS, hooks="./../outside.json")
+    (escapes.parent / "outside.json").write_text('{"hooks": {}}', encoding="utf-8")
+    guarded, started, start = _rechecked({"escapes@example": True})
+    (pin,) = start[1]["escapes@example"]
+    assert pin["hooks_sha256"]["./../outside.json"] is None, "outside the folder"
+    manifest = escapes / ".claude-plugin" / "plugin.json"
+    doc = json.loads(manifest.read_text(encoding="utf-8"))
+    doc["hooks"] = ["./../outside.json", {"WorktreeCreate": []}]
+    manifest.write_text(json.dumps(doc), encoding="utf-8")
+    _same_hooks({"escapes@example": True}, start)
+    with pytest.raises(resume_eval.PluginsChangedError, match="escapes@example"):
+        guarded(["claude", "-p", "manifest edited"], str(tmp_path), {})
+    assert started == []
+    folder = _plugin_folder(
+        _config() / "skills" / "user-tool", "user-tool", OTHER_HOOKS
+    )
+    (folder / "hooks" / "hooks.json").write_bytes(b"\xef\xbb\xbf" + b'{"hooks": {}}')
+    guarded, started, start = _rechecked({})
+    assert "BOM" in start[0]["user-tool@skills-dir"], "the hooks file cannot be read"
+    (folder / "hooks" / "hooks.json").write_bytes(
+        b"\xef\xbb\xbf" + WORKTREE_HOOKS.read_bytes()
+    )
+    _same_hooks({}, start)
+    with pytest.raises(resume_eval.PluginsChangedError, match="user-tool@skills-dir"):
+        guarded(["claude", "-p", "folder plugin edited"], str(tmp_path), {})
+    assert started == []
+
+
+def test_a_hooked_plugin_whose_linked_install_is_retargeted_stops_the_next_call(
+    tmp_path: Path,
+) -> None:
+    root = _install(SOURCE_CONTROL, WORKTREE_HOOKS)
+    link = root.parent / "current"
+    link.symlink_to(root)
+    _edit_record(SOURCE_CONTROL, installPath=str(link))
+    guarded, started, start = _rechecked({SOURCE_CONTROL: True})
+    shutil.copytree(root, root.parent / "other")
+    link.unlink()
+    link.symlink_to(root.parent / "other")
+    _same_hooks({SOURCE_CONTROL: True}, start)
+    with pytest.raises(resume_eval.PluginsChangedError, match=SOURCE_CONTROL):
+        guarded(["claude", "-p", "relinked"], str(tmp_path), {})
+    assert started == []
+
+
+def test_a_skills_folder_plugin_is_pinned_by_its_folder_and_manifest_version() -> None:
+    root = _plugin_folder(
+        _config() / "skills" / "user-tool", "user-tool", WORKTREE_HOOKS, version="2.3.0"
+    )
+    _, pins = resume_eval.plugin_worktree_hooks({}, [], _config())
+    assert pins["user-tool@skills-dir"] == [
+        {
+            "path": str(root.resolve()),
+            "version": None,
+            "commit": None,
+            "manifest_version": "2.3.0",
+        }
+    ]
+
+
+def test_a_batch_whose_plugins_change_mid_run_stops_refused(
+    tmp_path: Path, monkeypatch: Any, capsys: Any
+) -> None:
+    _install(TOOLS, OTHER_HOOKS)
+
+    def run_once(*args: Any) -> Any:
+        return args[5].call(["claude", "-p", "go"], str(tmp_path), {})
+
+    def changing_jobs(_jobs: Any, runner: Any, *_args: Any, **_kwargs: Any) -> int:
+        _tools_hooks().write_bytes(WORKTREE_HOOKS.read_bytes())
+        runner(None, None, None, None, None)
+        return 0
+
+    monkeypatch.setattr(resume_eval, "run_once", run_once)
+
+    code = _batch(
+        tmp_path, monkeypatch, {TOOLS: True}, spy=BatchSpy(jobs=changing_jobs)
+    )
+    assert code == 2
+    assert "refused: the plugins a run loads changed since the batch started" in (
+        _stderr(capsys)
+    )
+
+
+def test_a_batch_whose_plugins_change_after_the_check_stops_refused(
+    tmp_path: Path, monkeypatch: Any, capsys: Any
+) -> None:
+    _install(TOOLS, OTHER_HOOKS)
+    calls: list[list[str]] = []
+
+    def run_once(*args: Any) -> Any:
+        result = args[5].call(["claude", "-p", "go"], str(tmp_path), {})
+        calls.append(["claude", "-p", "go"])
+        return result
+
+    def one_call(_jobs: Any, runner: Any, *_args: Any, **_kwargs: Any) -> int:
+        runner(None, None, None, None, None)
+        return 0
+
+    monkeypatch.setattr(resume_eval, "run_once", run_once)
+    assert (
+        _batch(tmp_path / "a", monkeypatch, {TOOLS: True}, spy=BatchSpy(jobs=one_call))
+        == 0
+    ), _stderr(capsys)
+    assert calls == [["claude", "-p", "go"]]
+    checked = resume_eval.worktree_hook_problems
+
+    def check_then_change(*args: Any) -> Any:
+        result = checked(*args)
+        _tools_hooks().write_bytes(WORKTREE_HOOKS.read_bytes())
+        return result
+
+    monkeypatch.setattr(resume_eval, "worktree_hook_problems", check_then_change)
+    assert (
+        _batch(tmp_path / "b", monkeypatch, {TOOLS: True}, spy=BatchSpy(jobs=one_call))
+        == 2
+    )
+    err = _stderr(capsys)
+    assert (
+        f"refused: the plugins a run loads changed since the batch started: {TOOLS}"
+        in err
+    )
+    assert calls == [["claude", "-p", "go"]], "the refused call must not have run"
+
+
+def test_a_hidden_managed_drop_in_enables_nothing(
+    tmp_path: Path, monkeypatch: Any, capsys: Any
+) -> None:
+    _install(SOURCE_CONTROL, WORKTREE_HOOKS)
+    managed = tmp_path / "managed"
+    (managed / "managed-settings.d").mkdir(parents=True)
+    monkeypatch.setattr(resume_eval, "MANAGED_SETTINGS_DIRS", (managed,))
+    enables = json.dumps({"enabledPlugins": {SOURCE_CONTROL: True}})
+    hidden = managed / "managed-settings.d" / ".10-plugins.json"
+    hidden.write_text(enables, encoding="utf-8")
+    assert _batch(tmp_path / "a", monkeypatch, {SOURCE_CONTROL: False}) == 0, _stderr(
+        capsys
+    )
+    hidden.rename(managed / "managed-settings.d" / "10-plugins.json")
+    assert _batch(tmp_path / "b", monkeypatch, {SOURCE_CONTROL: False}) == 2
+    assert f"plugin {SOURCE_CONTROL}: it registers" in _stderr(capsys)
+
+
+def test_a_skills_folder_plugin_enabled_by_name_or_a_managed_false_is_read(
+    tmp_path: Path, monkeypatch: Any, capsys: Any
+) -> None:
+    _plugin_folder(
+        _config() / "skills" / "user-tool",
+        "user-tool",
+        WORKTREE_HOOKS,
+        defaultEnabled=False,
+    )
+    assert _batch(tmp_path / "off", monkeypatch, {}) == 0, _stderr(capsys)
+    assert _batch(tmp_path / "a", monkeypatch, {"user-tool@skills-dir": True}) == 2
+    assert "plugin user-tool@skills-dir: it registers" in _stderr(capsys)
+    (_config() / "skills" / "user-tool" / "hooks" / "hooks.json").write_bytes(
+        OTHER_HOOKS.read_bytes()
+    )
+    _install(SOURCE_CONTROL, WORKTREE_HOOKS)
+    managed = tmp_path / "managed"
+    managed.mkdir()
+    (managed / "managed-settings.json").write_text(
+        json.dumps({"enabledPlugins": {SOURCE_CONTROL: False}}), encoding="utf-8"
+    )
+    monkeypatch.setattr(resume_eval, "MANAGED_SETTINGS_DIRS", (managed,))
+    enabled = {SOURCE_CONTROL: True, "user-tool@skills-dir": True}
+    assert _batch(tmp_path / "b", monkeypatch, enabled) == 2
+    err = _stderr(capsys)
+    assert f"plugin {SOURCE_CONTROL}: it registers" in err
+    assert "user-tool" not in err, "a skills-folder plugin without the hook passes"

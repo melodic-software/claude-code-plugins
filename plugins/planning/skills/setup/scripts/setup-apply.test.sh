@@ -19,8 +19,8 @@ trap 'chmod -R u+w "$WORKROOT" 2>/dev/null; rm -rf "$WORKROOT"' EXIT
 FAKE_HOME="$WORKROOT/home"
 mkdir -p "$FAKE_HOME"
 
-# shellcheck source=../../../lib/test-pass-fail.sh
-source "$SCRIPT_DIR/../../../lib/test-pass-fail.sh"
+# shellcheck source=plugins/planning/lib/test-pass-fail.sh
+source "${SCRIPT_DIR%/*/*/*}/lib/test-pass-fail.sh"
 check() {
   local label="$1"
   shift
@@ -320,7 +320,7 @@ OUT="$(cd "$WORKROOT" && HOME="$FAKE_HOME" GIT_CEILING_DIRECTORIES="$WORKROOT" n
 CODE=$?
 if [[ "$CODE" -eq 2 && "$OUT" == *"git working tree"* ]]; then pass 'outside a git working tree without --root exits 2'; else fail 'outside a git working tree without --root exits 2'; fi
 
-VERSION="$(sed -n 's/^ *"version": "\(.*\)",*$/\1/p' "$SCRIPT_DIR/../../../.claude-plugin/plugin.json")"
+VERSION="$(sed -n 's/^ *"version": "\(.*\)",*$/\1/p' "${SCRIPT_DIR%/*/*/*}/.claude-plugin/plugin.json")"
 repo="$(new_repo)"
 run "$repo" phase_order=riskiest-first
 record="$(grep -v '^# ' "$repo/docs/conventions/planning.yaml")"

@@ -3,8 +3,11 @@
 # test-scope: plugins/powershell-format/.claude-plugin/plugin.json plugins/powershell-format/git-hooks/adapters.sh plugins/powershell-format/git-hooks/psscriptanalyzer.ps1 plugins/powershell-format/prerequisites.json
 set -uo pipefail
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-# shellcheck source=../../../lib/git-hooks/lefthook-remote-harness.sh
-. "$HERE/../../../lib/git-hooks/lefthook-remote-harness.sh"
+_repo_root="$HERE"
+while [[ -n "$_repo_root" && ! -f "$_repo_root/.claude-plugin/marketplace.json" ]]; do _repo_root="${_repo_root%/*}"; done
+# shellcheck source=lib/git-hooks/lefthook-remote-harness.sh
+. "$_repo_root/lib/git-hooks/lefthook-remote-harness.sh"
+unset _repo_root
 
 lr_static
 lr_e2e_start || lr_done

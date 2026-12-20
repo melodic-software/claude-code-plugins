@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# test-scope: lefthook.yml .claude/settings.json scripts/pre-push-branch-checks.sh .lefthook/remote-entry.sh .lefthook/commit-msg/guardrails-commit-msg-convention.sh .lefthook/pre-push/guardrails-pre-push-content.sh .lefthook/pre-commit/code-tidying-comment-lint.sh .lefthook/pre-commit/guardrails-pre-commit-content.sh .lefthook/pre-commit/instruction-placement-glob-check.sh .lefthook/pre-commit/instruction-placement-index-check.sh plugins/guardrails/git-hooks/** plugins/guardrails/hooks/** plugins/guardrails/lib/** plugins/code-tidying/git-hooks/lefthook-remote.yml plugins/instruction-placement/git-hooks/lefthook-remote.yml
+# test-scope: lefthook.yml scripts/pre-push-branch-checks.sh .lefthook/remote-entry.sh .lefthook/commit-msg/guardrails-commit-msg-convention.sh .lefthook/pre-push/guardrails-pre-push-content.sh .lefthook/pre-commit/code-tidying-comment-lint.sh .lefthook/pre-commit/guardrails-pre-commit-content.sh .lefthook/pre-commit/instruction-placement-glob-check.sh .lefthook/pre-commit/instruction-placement-index-check.sh plugins/guardrails/git-hooks/** plugins/guardrails/hooks/** plugins/guardrails/lib/** plugins/code-tidying/git-hooks/lefthook-remote.yml plugins/instruction-placement/git-hooks/lefthook-remote.yml
 set -uo pipefail
 
 SELF_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)" || exit 2
@@ -43,7 +43,9 @@ else
   fail "lefthook.yml must not disable guardrails-remote-pre-push-content"
 fi
 
-if command -v jq >/dev/null 2>&1; then
+if [[ ! -f "$REPO_ROOT/.claude/settings.json" ]]; then
+  ok "no repo-level .claude/settings.json defines a slow PreToolUse git-push hook"
+elif command -v jq >/dev/null 2>&1; then
   push_hooks="$(jq -r '[(.hooks.PreToolUse // [])[] | .hooks[]? | select(.if == "Bash(git push *)")] | length' "$REPO_ROOT/.claude/settings.json")"
   if [[ "$push_hooks" == "0" ]]; then
     ok ".claude/settings.json has no slow PreToolUse git-push hook"

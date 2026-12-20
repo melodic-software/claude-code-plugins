@@ -100,6 +100,7 @@ import tempfile
 from typing import Optional
 
 from adapter_paths import (
+    AdapterVerbs,
     dispatch,
     require_python,
     version_or_unknown,
@@ -474,10 +475,12 @@ def main(argv: list[str]) -> int:
     return dispatch(
         NAME,
         argv,
-        probe=probe,
-        measures=measures,
-        install_hint=INSTALL_HINT,
-        collect=collect,
+        AdapterVerbs(
+            probe=probe,
+            measures=measures,
+            install_hint=INSTALL_HINT,
+            collect=collect,
+        ),
     )
 
 

@@ -5,6 +5,8 @@ export GIT_CONFIG_GLOBAL="${GIT_CONFIG_GLOBAL:-/dev/null}" GIT_CONFIG_NOSYSTEM=1
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 SUT="$SCRIPT_DIR/skill-pair-cooccurrence.sh"
+# shellcheck source=lib/real-tool.sh
+source "$SCRIPT_DIR/lib/real-tool.sh"
 
 FAILED=0
 CASE_NUM=0
@@ -177,7 +179,7 @@ assert_contains "…and names where it looked" "$err" "no readable events file a
 NOJQ_BIN="$TMP/nojq-bin"
 mkdir -p "$NOJQ_BIN"
 for nojq_tool in bash sh env cat printf sed awk grep dirname basename mkdir rm date tr head sort; do
-  nojq_path="$(command -v "$nojq_tool")" && ln -sf "$nojq_path" "$NOJQ_BIN/$nojq_tool"
+  nojq_path="$(real_tool::path "$nojq_tool")" && ln -sf "$nojq_path" "$NOJQ_BIN/$nojq_tool"
 done
 if [[ -n "$(PATH="$NOJQ_BIN" command -v jq 2>/dev/null)" ]]; then
   fail "the jq-free PATH really has no jq" "jq is still reachable from $NOJQ_BIN"

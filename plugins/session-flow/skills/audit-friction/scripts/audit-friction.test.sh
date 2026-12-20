@@ -7,9 +7,11 @@
 # test-scope: lib/session_record.py lib/transcript_limits.py lib/transcript_run.py lib/transcript_sources.py lib/transcript_values.py plugins/session-flow/scripts/session_record.py plugins/session-flow/scripts/transcript_limits.py plugins/session-flow/scripts/transcript_run.py plugins/session-flow/scripts/transcript_sources.py plugins/session-flow/scripts/transcript_values.py
 set -uo pipefail
 
-cd "$(dirname "${BASH_SOURCE[0]}")" || exit 1
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)" || exit 1
+cd "$SCRIPT_DIR" || exit 1
 
-source "../../../lib/python-probe.sh"
+# shellcheck source=plugins/session-flow/lib/python-probe.sh
+source "${SCRIPT_DIR%/*/*/*}/lib/python-probe.sh"
 
 PY=""
 python_probe::floor_interpreter_to PY

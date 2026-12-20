@@ -72,13 +72,12 @@ evals-quality ci-only bash plugins/skill-quality/scripts/check-evals-quality.sh 
 eval-cases ci-only python3 plugins/evals/skills/validate/scripts/validate-cases.py <plugin eval dir>
 eval-raw-transcripts ci-only whole-repo scanner, scripts/check-eval-raw-transcripts.sh --check
 eval-upload-scan ci-only whole-repo scanner, scripts/check-eval-upload-scan.sh --check
-listing-budget-configured ci-only whole-repo scanner, bash plugins/skill-quality/scripts/check-listing-budget.sh plugins/*/skills
 precompute-compose ci-only whole-repo scanner, scripts/check-skill-precompute-compose.sh --all
 adr-numbers ci-only whole-repo scanner, scripts/check-adr-numbers.sh --check
 app-key-references ci-only whole-repo scanner, scripts/check-app-key-references.sh --check
 no-bypass-mode ci-only whole-repo scanner, scripts/check-no-bypass-mode.sh --check
 artifact-retention ci-only whole-repo scanner, scripts/check-artifact-retention.sh --check
-bidi-unicode ci-only whole-repo scanner, node standards/components/bidi-unicode/check-bidi-unicode.mjs --root . .github/workflows .github/actions .claude AGENTS.md CLAUDE.md docs
+bidi-unicode ci-only whole-repo scanner, node standards/components/bidi-unicode/check-bidi-unicode.mjs --root . .github/workflows .github/actions .claude scripts/skills AGENTS.md CLAUDE.md docs
 code-metrics-config-reference ci-only whole-repo scanner, python3 scripts/check-code-metrics-config-reference.py
 config-cascade-semantics ci-only whole-repo scanner, python3 scripts/sync-config-cascade-semantics.py --check
 context-budget ci-only whole-repo scanner, node standards/components/context-budget/check-context-budget.mjs --root .
@@ -99,7 +98,6 @@ fleet-finding-test-coverage ci-only whole-repo scanner, scripts/check-fleet-find
 gh-seam-coverage ci-only whole-repo scanner, scripts/check-gh-seam-coverage.sh --check
 hook-exec-form ci-only whole-repo scanner, scripts/check-hook-exec-form.sh
 hook-slow-shapes ci-only whole-repo scanner, scripts/check-hook-slow-shapes.sh
-hook-wiring-liveness ci-only whole-repo scanner, scripts/check-hook-wiring-liveness.sh
 hooks-description ci-only whole-repo scanner, scripts/check-hooks-description.sh
 killswitch-hoist ci-only whole-repo scanner, scripts/check-killswitch-hoist.sh
 lane-coverage ci-only whole-repo scanner, scripts/check-lane-coverage.sh --check
@@ -113,10 +111,9 @@ next-graph ci-only whole-repo scanner, python3 scripts/check-next-graph.py
 no-magic-ids ci-only whole-repo scanner, node standards/components/no-magic-ids/check-no-magic-ids.mjs --root .
 orphaned-fixtures ci-only whole-repo scanner, scripts/check-orphaned-fixtures.sh --check
 pipefail-grep-q ci-only whole-repo scanner, scripts/check-pipefail-grep-q.sh
-plugin-catalog-enablement ci-only whole-repo scanner, scripts/check-plugin-catalog-enablement.sh
 plugin-manifest-presence ci-only whole-repo scanner, scripts/check-plugin-manifest-presence.sh
 purged-em-dashes ci-only whole-repo scanner, scripts/check-purged-em-dashes.sh
-rules-index ci-only whole-repo scanner, bash plugins/instruction-placement/scripts/render-index.sh check --file CLAUDE.md
+rules-index ci-only whole-repo scanner, bash plugins/instruction-placement/scripts/render-index.sh check --file AGENTS.md
 selector-live ci-only whole-repo scanner, bash scripts/affected-tests-live.sh
 silent-skips ci-only whole-repo scanner, scripts/check-silent-skips.sh
 skill-count-claims ci-only whole-repo scanner, scripts/check-skill-count-claims.sh --check

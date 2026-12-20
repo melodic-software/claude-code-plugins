@@ -8,9 +8,11 @@
 # test-scope: plugins/session-flow/scripts/handoff_chain.py plugins/session-flow/scripts/publish.py plugins/session-flow/skills/audit-friction/scripts/friction.py plugins/session-flow/scripts/store_writer.py
 set -uo pipefail
 
-cd "$(dirname "${BASH_SOURCE[0]}")" || exit 1
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)" || exit 1
+cd "$SCRIPT_DIR" || exit 1
 
-source "../../../lib/python-probe.sh"
+# shellcheck source=plugins/session-flow/lib/python-probe.sh
+source "${SCRIPT_DIR%/*/*/*}/lib/python-probe.sh"
 
 PY=""
 python_probe::floor_interpreter_to PY

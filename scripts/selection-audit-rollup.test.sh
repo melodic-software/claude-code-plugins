@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# test-scope: scripts/selection-audit-ci.sh scripts/selection-audit-rollup.sh scripts/selection-audit.sh scripts/lib/pytest-python.sh scripts/fixtures/selection-audit-rollup-issues.json
+# test-scope: scripts/selection-audit-ci.sh scripts/selection-audit-rollup.sh scripts/selection-audit.sh scripts/lib/pytest-python.sh scripts/lib/suite-shards.sh scripts/fixtures/selection-audit-rollup-issues.json
 set -uo pipefail
 unset GIT_DIR GIT_WORK_TREE GIT_CONFIG
 export GIT_CONFIG_GLOBAL="${GIT_CONFIG_GLOBAL:-/dev/null}" GIT_CONFIG_NOSYSTEM=1
@@ -20,6 +20,7 @@ repo="$TMP_ROOT/repo"
 mkdir -p "$repo/.github/workflows" "$repo/scripts/lib" "$repo/suites" "$repo/files" "$TMP_ROOT/bin"
 cp "$AUDIT_SCRIPT" "$repo/scripts/selection-audit.sh"
 cp "$SELF_DIR/lib/pytest-python.sh" "$repo/scripts/lib/pytest-python.sh"
+cp "$SELF_DIR/lib/suite-shards.sh" "$repo/scripts/lib/suite-shards.sh"
 chmod +x "$repo/scripts/selection-audit.sh"
 printf '%s\n' 'scripts/plan-test-lanes.sh' >"$repo/.github/workflows/pr-require-checks.yml"
 printf 'ok\n' >"$repo/files/ok.json"

@@ -37,6 +37,9 @@ const FONT_ENTRY = 'noto-sans-symbols-2';
 const TIMER_MAX_MS = 2 ** 31 - 1;
 const MAX_TTL_S = Math.floor(TIMER_MAX_MS / 1000);
 const timerMs = (ms) => Math.min(ms, TIMER_MAX_MS);
+const UNUSED_MS = TIMER_MAX_MS + 7 * 24 * 3600 * 1000;
+const USED_MARK = '.last-used';
+const INSTALL_NAME = /^[0-9a-f]{12}$/;
 const SOCK_MAX = 100;
 const EXIT_POLL_MS = 1000;
 const WHOLE = /^[1-9]\d*$/;
@@ -278,6 +281,49 @@ function reapPartials(target) {
   }
 }
 
+const lastUsed = (dir) => {
+  const mark = join(dir, USED_MARK);
+  if (!existsSync(mark)) {
+    writeFileSync(mark, '');
+    return Date.now();
+  }
+  return statSync(mark).mtimeMs;
+};
+
+/**
+ * Marks `target` used, then removes sibling lockfile installs no launch has used within UNUSED_MS. A
+ * sibling is renamed aside before deletion, so one a running session holds open (a loaded native
+ * binding on Windows) stays whole and is retried by a later launch.
+ */
+function retainOnly(target) {
+  try {
+    writeFileSync(join(target, USED_MARK), '');
+  } catch {}
+  const dir = dirname(target);
+  const cutoff = Date.now() - UNUSED_MS;
+  let names;
+  try {
+    names = readdirSync(dir);
+  } catch {
+    return target;
+  }
+  for (const name of names) {
+    const path = join(dir, name);
+    if (path === target || !INSTALL_NAME.test(name)) continue;
+    const retired = `${path}.partial-${process.pid}`;
+    try {
+      if (lastUsed(path) >= cutoff) continue;
+      renameSync(path, retired);
+    } catch {
+      continue;
+    }
+    try {
+      rmSync(retired, { recursive: true, force: true });
+    } catch {}
+  }
+  return target;
+}
+
 function verifyInstall(dir, repair) {
   const audit = npm(['audit', 'signatures'], dir);
   if (!audit.ok) throw new Broken(`npm audit signatures failed (${audit.why})`, repair);
@@ -290,10 +336,10 @@ export function ensureInstalled(explicit) {
   const target = installDir(depsBase(explicit).base);
   const repair = repairLine(target);
   const verified = () => hasEngine(target) && existsSync(join(target, SIGNED));
-  if (verified()) return target;
+  if (verified()) return retainOnly(target);
   if (hasEngine(target)) {
     verifyInstall(target, repair);
-    return target;
+    return retainOnly(target);
   }
   reapPartials(target);
   const partial = `${target}.partial-${process.pid}`;
@@ -308,10 +354,10 @@ export function ensureInstalled(explicit) {
     renameSync(partial, target);
   } catch (err) {
     rmSync(partial, { recursive: true, force: true });
-    if (verified()) return target;
+    if (verified()) return retainOnly(target);
     throw err instanceof Broken ? err : new Broken(`install failed (${err.message})`, repair);
   }
-  return target;
+  return retainOnly(target);
 }
 
 

@@ -28,6 +28,7 @@ import sys
 
 from adapter_paths import (
     UNKNOWN_VERSION,
+    AdapterVerbs,
     dispatch,
     normalize,
     require_python,
@@ -132,11 +133,13 @@ def main(argv: list[str]) -> int:
     return dispatch(
         NAME,
         argv,
-        probe=probe,
-        measures=measures,
-        install_hint=INSTALL_HINT,
-        collect=collect,
-        collect_min=3,
+        AdapterVerbs(
+            probe=probe,
+            measures=measures,
+            install_hint=INSTALL_HINT,
+            collect=collect,
+            collect_min=3,
+        ),
     )
 
 

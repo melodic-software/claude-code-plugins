@@ -737,6 +737,24 @@ setup_run_dir() {
   fi
   JOURNAL_LOG="$RUN_DIR/journal.log"
   : >"$JOURNAL_LOG"
+  if [[ "$MODE" == "sync" ]]; then
+    prune_run_dirs
+  fi
+}
+
+KEEP_RUN_DIRS=20
+prune_run_dirs() {
+  local root="${JOURNAL_ROOT%/}" name n=0
+  while IFS= read -r name; do
+    n=$((n + 1))
+    ((n <= KEEP_RUN_DIRS)) && continue
+    if rm -rf "${root:?}/$name"; then
+      printf '# pruned run directory beyond the newest %d: %s\n' "$KEEP_RUN_DIRS" "$name" >>"$JOURNAL_LOG"
+    else
+      echo "WARNING: could not prune old run directory: $root/$name" >&2
+    fi
+  done < <(find "$root" -mindepth 1 -maxdepth 1 -type d 2>/dev/null | sed 's|.*/||' |
+    grep -E '^[0-9]{8}T[0-9]{6}Z\.[A-Za-z0-9]{6}$' | LC_ALL=C sort -r)
 }
 
 own_plugin_name() {

@@ -84,7 +84,7 @@ if [[ -n "${CAL_JUDGE_INNER:-}" ]]; then
 fi
 
 SELF="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd -P)/${BASH_SOURCE[0]##*/}"
-HOOKS="${SELF%/*}/../../../../hooks"
+HOOKS="${SELF%/*/*/*/*/*}/hooks"
 PROMPT=plugins/testing/hooks/test-judge-prompt.md
 SKILL=plugins/testing/skills/test-value/SKILL.md
 CALMD=plugins/testing/skills/audit/evals/judge-calibration/calibration.md
@@ -299,9 +299,9 @@ judge_env() {
   trap 'rm -rf "${TMPD:?}"' EXIT
   mkdir -p "$TMPD/data"
   HOOK_DIR="$(cd "$HOOKS" && pwd -P)" DATA="$TMPD/data" PKEY=calibration SID=sweep TPATH="$TMPD/none.jsonl"
-  # shellcheck source=../../../../hooks/scanner-run.sh
+  # shellcheck source=plugins/testing/hooks/scanner-run.sh
   source "$HOOK_DIR/scanner-run.sh"
-  # shellcheck source=../../../../hooks/judge-lib.sh
+  # shellcheck source=plugins/testing/hooks/judge-lib.sh
   source "$HOOK_DIR/judge-lib.sh"
   unset CLAUDE_PLUGIN_OPTION_TEST_JUDGE_SESSION_RUNS
   export CAL_JUDGE_INNER="${TEST_JUDGE_CMD:-claude}" CAL_COST_LOG="$TMPD/cost"

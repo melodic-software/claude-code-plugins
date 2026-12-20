@@ -26,12 +26,12 @@ trust control ([escalation-owner-cost-and-phase.md](escalation-owner-cost-and-ph
 follows these record rules: a
 red-main record carries no label, clears once main is green at a later commit, and is then closed
 by the alert's `close-cleared` job; a canary,
-revert or read-back record, which a green main does not clear, keeps `needs-human` only until it
-lifts on its own lane-verifiable condition, when the alert's `close-cleared` job closes it and
-removes the label; a fix or quarantine issue intake triage did not receive gets a marker comment
-each later alert run retries, with no label; and a red-main record gets `needs-human` when a failing
-check got no fix issue because it was over the cap or outside the name charset, which no retry can
-file. This convention adds no second escalation channel; the telemetry comment ([invariants-telemetry-comment.md](invariants-telemetry-comment.md))
+revert or read-back record, which a green main does not clear, starts at Work status `needs-triage`
+(Priority `critical`) until it lifts on its own lane-verifiable condition, when the alert's
+`close-cleared` job closes it; a fix or quarantine issue intake triage did not receive gets a
+marker comment each later alert run retries, with no label; and a red-main record gets Work status
+`needs-triage` (Priority `critical`) when a failing check got no fix issue because it was over the
+cap or outside the name charset, which no retry can file. This convention adds no second escalation channel; the telemetry comment ([invariants-telemetry-comment.md](invariants-telemetry-comment.md))
 is where the lane reports, never the sole path when human action is required. The escalation record
 write and the out-of-band notification section ([escalation-notifications-routing.md](escalation-notifications-routing.md)) are further ways to notify about the one
 filed escalation, the fan-out posture the runner design

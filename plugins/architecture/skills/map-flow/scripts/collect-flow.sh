@@ -5,8 +5,8 @@ set -uo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 TRACE_AWK="$SCRIPT_DIR/trace-flow.awk"
-# shellcheck source=../../../lib/github-remote.sh
-source "$SCRIPT_DIR/../../../lib/github-remote.sh"
+# shellcheck source=plugins/architecture/lib/github-remote.sh
+source "${SCRIPT_DIR%/*/*/*}/lib/github-remote.sh"
 
 usage() {
   cat <<'EOF'

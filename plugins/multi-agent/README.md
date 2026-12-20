@@ -120,6 +120,13 @@ and its front check reads the payload with shell builtins and exits 0 unless the
 stalled payload hits the 10 s timeout, and `"onFailure": "block"` denies it. The count is ratcheted
 in `.performance/ratchets.json` as `multi-agent-pretooluse-bash-docs-fetcher-gate-spawns`.
 
+While `/multi-agent:route` runs, a skill-scoped `PreToolUse` hook on `Read`
+(`hooks/route-read-gate.mjs`, registered in the skill's frontmatter) denies the main thread any
+`Read` under a `fetch-boards` `--out` directory: raw page files, their `.parsed.json` sidecars and
+their `.records.json` records files. `fetch-boards` marks that directory with a `.fetch-boards-out`
+file, which also names the one manifest there the lead may read. A subagent's `Read`, such as
+`board-reader`'s, passes. It matches the `Read` tool only, not a shell read.
+
 An installed mod can stop this plugin's `PreToolUse` hooks from running, and can approve a call
 they blocked, so the gate holds only where no installed mod overrides it. Where settings hooks run
 relative to mod hooks is read live:

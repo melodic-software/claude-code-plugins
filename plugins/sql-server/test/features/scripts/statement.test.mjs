@@ -96,9 +96,9 @@ describe('splitScript refuses', () => {
     splitRefusal('SELECT "open', 'script-unterminated');
     splitRefusal('SELECT 1 /* outer /* inner */ still open', 'script-unterminated');
   });
-  it('a leading byte order mark', () => splitRefusal('﻿SELECT 1', 'script-bom'));
+  it('a leading byte order mark', () => splitRefusal('\ufeffSELECT 1', 'script-bom'));
   it('a Unicode bidirectional control character in a comment or a string literal (CVE-2021-42574)', () => {
-    for (const control of ['‮', '⁦', '‏', '؜']) {
+    for (const control of ['\u202e', '\u2066', '\u200f', '\u061c']) {
       splitRefusal(`SELECT 1; -- ${control} note\nDELETE FROM dbo.t`, 'script-bidi-control');
       splitRefusal(`SELECT N'${control}x'`, 'script-bidi-control');
     }
@@ -112,7 +112,7 @@ describe('splitScript refuses', () => {
 describe('whole-script refusals', () => {
   it('carry batch 0', () => {
     for (const [text, maxBytes] of [
-      ['﻿SELECT 1', MAX],
+      ['\ufeffSELECT 1', MAX],
       ["SELECT N'\ud800'", MAX],
       ['SELECT 1', 2],
       ['-- note\n', MAX],

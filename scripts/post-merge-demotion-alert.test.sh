@@ -437,11 +437,20 @@ fix_lines() {
 }
 field_posts() { grep -c '^POST repos/o/r/issues/[0-9]*/issue-field-values$' <<<"$LOG"; }
 posts() { echo $(($(grep -c '^POST ' <<<"$LOG") - $(fix_lines | grep -c .) - $(field_posts))); }
-held_needs_human() {
+held_needs_triage() {
   local first n
   first="$(grep -n '^POST ' <<<"$LOG" | head -1 | cut -d: -f1)"
   n="$(grep -nx "POST repos/o/r/issues/$((900 + first))/issue-field-values" <<<"$LOG" | head -1 | cut -d: -f1)"
-  [[ -n "$n" ]] && grep -qxF 'input={"issue_field_values":[{"field_id":48484079,"value":"needs-human"},{"field_id":49622037,"value":"critical"}]}' "$TMP_ROOT/stub/post.$n"
+  [[ -n "$n" ]] && grep -qxF 'input={"issue_field_values":[{"field_id":48484079,"value":"needs-triage"},{"field_id":49622037,"value":"critical"}]}' "$TMP_ROOT/stub/post.$n"
+}
+has_needs_human() {
+  local n
+  while read -r n; do
+    if grep -qF '"value":"needs-human"' "$TMP_ROOT/stub/post.$n"; then
+      return 0
+    fi
+  done < <(grep -n '^POST repos/o/r/issues/[0-9]*/issue-field-values$' <<<"$LOG" | cut -d: -f1)
+  return 1
 }
 post_fields() { cat "$TMP_ROOT/stub/post.$(grep -n '^POST ' <<<"$LOG" | head -1 | cut -d: -f1)"; }
 field_input() {
@@ -483,10 +492,12 @@ files() {
     fail "$label: body lacks the failing attempt's link"
   elif [[ "$body" != *"https://github.com/o/r/pull/1234"* ]]; then
     fail "$label: body lacks the pull request link"
-  elif [[ "$signal" == canary ]] && ! held_needs_human; then
-    fail "$label: a canary record did not get Work status needs-human: log='$LOG'"
-  elif [[ "$signal" != canary ]] && { grep -q '^labels' <<<"$fields" || held_needs_human; }; then
-    fail "$label: a self-clearing $signal record carries a label or a needs-human hold: '$fields'"
+  elif [[ "$signal" == canary ]] && ! held_needs_triage; then
+    fail "$label: a canary record did not get Work status needs-triage: log='$LOG'"
+  elif has_needs_human; then
+    fail "$label: a $signal record got Work status needs-human: log='$LOG'"
+  elif [[ "$signal" != canary ]] && grep -q '^labels' <<<"$fields"; then
+    fail "$label: a self-clearing $signal record carries a label: '$fields'"
   elif grep -qE '/lock$' <<<"$LOG" && [[ "$signal" == canary ]]; then
     fail "$label: a canary record was locked for intake: log='$LOG'"
   elif [[ "$signal" != canary && ("$body" != *"- Main at the failing run: \`$SHA\`"* || "$body" == *"Merge commit"*) ]]; then
@@ -966,7 +977,8 @@ reverts() {
       "$body" == *"- Canary run: $RUN_URL/attempts/1"* &&
       "$body" == *"It lifts once the reverted lines are back on main, or once a pull request that references this record merges into main"* &&
       "$body" != *"git revert"* && "$body" != *"Failing run"* ]] &&
-    held_needs_human &&
+    held_needs_triage &&
+    ! has_needs_human &&
     ! grep -qE 'rerun-failed-jobs|/compare/|status=success' <<<"$LOG" &&
     grep -q "p$n: pullRequest(number: $n)" "$TMP_ROOT/stub/graphql.$(grep -nx 'GET graphql' <<<"$LOG" | cut -d: -f1)" &&
     [[ "$FILER_OUT" == *"filed the revert demotion issue for ${HEAD_SHA:0:12}"* ]]; then
@@ -1634,8 +1646,8 @@ SEVEN=''
 for i in 1 2 3 4 5 6 7; do SEVEN="${SEVEN:+$SEVEN, }$(job "$i" "suite-$i" 'Run')"; done
 JOBS="$SEVEN" run_step "$FULL" schedule failure main o/r "$SHA" '[]'
 if [[ "$RC" -eq 0 && "$(fixes)" -eq 5 && "$(dispatches)" -eq 5 && "$(post_fields)"$'\n' == *"- Newly failing: suite-1, "*"suite-7"$'\n'"$OVERFLOW"$'\n'* &&
-"$(fix_post 5)" == *"check=suite-5 -->"* ]] && held_needs_human; then
-  ok "seven failing checks file five fix issues, and the record says more failed and gets Work status needs-human"
+"$(fix_post 5)" == *"check=suite-5 -->"* ]] && held_needs_triage && ! has_needs_human; then
+  ok "seven failing checks file five fix issues, and the record says more failed and gets Work status needs-triage"
 else
   fail "cap: rc=$RC fixes=$(fixes) record='$(post_fields)'"
 fi
@@ -1647,16 +1659,16 @@ ODD="$(job 1 'test (ubuntu-24.04, 3.12)' Run), $(job 2 "$LONG" Run), $(job 3 "${
 JOBS="$ODD" run_step "$FULL" schedule failure main o/r "$SHA" '[]'
 if [[ "$RC" -eq 0 && "$(fixes)" -eq 2 && "$(fix_post 1)" == *"check=test (ubuntu-24.04, 3.12) -->"* &&
 "$(fix_post 2)" == *"check=$LONG -->"* && "$(post_fields)" == *"$OVERFLOW"* ]] &&
-  held_needs_human; then
-  ok "only a name in the charset, up to 100 characters, gets a fix issue; the rest count as over and give the record Work status needs-human"
+  held_needs_triage && ! has_needs_human; then
+  ok "only a name in the charset, up to 100 characters, gets a fix issue; the rest count as over and give the record Work status needs-triage"
 else
   fail "charset: rc=$RC fixes=$(fixes) out='$OUT' log='$LOG'"
 fi
 
 JOBS="$(job 1 'Build & test' Run)" run_step "$FULL" schedule failure main o/r "$SHA" '[]'
 if [[ "$RC" -eq 0 && "$(posts)" -eq 1 && "$(fixes)" -eq 0 && "$(dispatches)" -eq 0 && "$(post_fields)" == *"$OVERFLOW"* ]] &&
-  held_needs_human; then
-  ok "a full-run record whose every failing check is outside the charset files no fix issue and gets Work status needs-human"
+  held_needs_triage && ! has_needs_human; then
+  ok "a full-run record whose every failing check is outside the charset files no fix issue and gets Work status needs-triage"
 else
   fail "no fix issue: rc=$RC fixes=$(fixes) record='$(post_fields)' log='$LOG'"
 fi
@@ -2711,7 +2723,8 @@ body="$(post_fields 2>/dev/null)"
 pushed="$(git -C "$PUSH_REPO" rev-list --first-parent "$PREV..$HEAD_SHA" | paste -sd ' ')"
 if [[ "$RC" -eq 0 && "$(posts)" -eq 1 && "$body" == *"signal=canary -->"* && "$body"$'\n' == *$'\n'"$BLOCK"$'\n'* &&
 "$(tr -s ' \n' ' ' <<<"$body")" == *"It lifts once the content whose deletion filed it is on main again"* ]] &&
-  held_needs_human &&
+  held_needs_triage &&
+  ! has_needs_human &&
   [[ "$(cat "$TMP_ROOT/stub/lift")" == "canary-block --repo-dir .base $pushed" ]]; then
   ok "a canary record carries the lift block of the pushed commits and says how it lifts"
 else

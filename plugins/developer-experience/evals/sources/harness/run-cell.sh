@@ -3,7 +3,8 @@ set -uo pipefail
 
 HARNESS_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 EVALS_DIR="$(dirname "$HARNESS_DIR")"
-WORKTREE="$(cd "$EVALS_DIR/../../../.." && pwd)"
+WORKTREE="$EVALS_DIR"
+while [[ -n "$WORKTREE" && ! -f "$WORKTREE/.claude-plugin/marketplace.json" ]]; do WORKTREE="${WORKTREE%/*}"; done
 # shellcheck source=scenarios.sh
 source "$HARNESS_DIR/scenarios.sh"
 

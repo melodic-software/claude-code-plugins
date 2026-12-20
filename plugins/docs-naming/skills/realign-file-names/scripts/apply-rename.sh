@@ -4,9 +4,9 @@
 set -uo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-RESOLVER="$SCRIPT_DIR/../../../scripts/resolve-config.sh"
-# shellcheck source=../../../lib/load-config.sh
-. "$SCRIPT_DIR/../../../lib/load-config.sh"
+RESOLVER="${SCRIPT_DIR%/*/*/*}/scripts/resolve-config.sh"
+# shellcheck source=plugins/docs-naming/lib/load-config.sh
+. "${SCRIPT_DIR%/*/*/*}/lib/load-config.sh"
 
 die() {
   printf 'apply-rename: %s\n' "$1" >&2

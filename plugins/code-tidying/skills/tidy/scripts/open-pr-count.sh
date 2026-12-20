@@ -2,9 +2,10 @@
 set -u
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-# shellcheck source=../../../lib/gh.sh
-. "$SCRIPT_DIR/../../../lib/gh.sh"
-[[ -z "${RUNNER_TEMP:-}" ]] || ! . "${BASH_SOURCE[0]%/*}/../../../../../.github/actions/log-api-budget/api-budget.bash" 2>/dev/null || api_budget_wrap_gh github-token
+# shellcheck source=plugins/code-tidying/lib/gh.sh
+. "${SCRIPT_DIR%/*/*/*}/lib/gh.sh"
+# shellcheck source=/dev/null
+[[ -z "${RUNNER_TEMP:-}" ]] || ! . "${SCRIPT_DIR%/*/*/*/*/*}/.github/actions/log-api-budget/api-budget.bash" 2>/dev/null || api_budget_wrap_gh github-token
 IFS=$'\t' read -r THROTTLE_LIMIT LIMIT_SOURCE < <(bash "$SCRIPT_DIR/tidy-setting.sh" tidy_max_open)
 LIST_LIMIT=1000
 

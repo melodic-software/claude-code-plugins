@@ -7,10 +7,10 @@
 set -uo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-RESOLVER="$SCRIPT_DIR/../../../scripts/resolve-config.sh"
-ROOT_SCOPES="$SCRIPT_DIR/../../../scripts/root-scopes.jq"
-# shellcheck source=../../../lib/load-config.sh
-. "$SCRIPT_DIR/../../../lib/load-config.sh"
+RESOLVER="${SCRIPT_DIR%/*/*/*}/scripts/resolve-config.sh"
+ROOT_SCOPES="${SCRIPT_DIR%/*/*/*}/scripts/root-scopes.jq"
+# shellcheck source=plugins/docs-naming/lib/load-config.sh
+. "${SCRIPT_DIR%/*/*/*}/lib/load-config.sh"
 
 die() {
   printf 'inventory: %s\n' "$1" >&2

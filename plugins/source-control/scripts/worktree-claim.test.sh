@@ -8,6 +8,8 @@ FAILED=0
 CASE_NUM=0
 # shellcheck source=test-helpers.sh
 source "$SCRIPT_DIR/test-helpers.sh"
+# shellcheck source=../lib/real-tool.sh
+source "$SCRIPT_DIR/../lib/real-tool.sh"
 
 command -v git >/dev/null 2>&1 || skip_suite "git not available"
 
@@ -634,7 +636,7 @@ if [[ "$(uname -s)" == Linux ]]; then
   NOJQ_BIN="$TEST_TMPDIR/nojq-bin"
   mkdir -p "$NOJQ_BIN"
   for tool in bash git find uname hostname cat sed awk grep date id tr cut sort head tail mkdir rm mktemp readlink realpath dirname basename env; do
-    tool_path="$(command -v "$tool")" && ln -s "$tool_path" "$NOJQ_BIN/$tool"
+    tool_path="$(real_tool::path "$tool")" && ln -s "$tool_path" "$NOJQ_BIN/$tool"
   done
   registry_entry "$MALFORMED_CFG" 1 1 s 1
   PATH_SAVED_NOJQ="$PATH"
@@ -806,6 +808,16 @@ if [[ "$(uname -s)" == Linux && -r "/proc/$$/stat" ]] && command -v jq >/dev/nul
   run_sl wt-sl-sub
   assert_exit "sessionless: a subagent transcript at depth 4 working inside blocks the proof" 1 "$?"
   assert_contains "stale: the transcript refusal names the transcript" "$OUT" "agent-1.jsonl"
+  run_sl wt-sl-sub --caller-session-id sl-parent
+  assert_exit "sessionless: caller's own subagent transcript is ignored when --caller-session-id matches" 0 "$?"
+  stale_lock wt-sl-self "$(sessionless_reason 10800)"
+  printf '{"type":"assistant","text":"candidate %s/file"}\n' "$EXT/wt-sl-self" >"$SL_CFG/projects/-proj/caller-own-sid.jsonl"
+  run_sl wt-sl-self
+  assert_exit "sessionless: another session's recent transcript naming the worktree blocks the proof" 1 "$?"
+  run_sl wt-sl-self --caller-session-id caller-own-sid
+  assert_exit "sessionless: the calling session's own transcript naming the worktree is ignored" 0 "$?"
+  CLAUDE_SESSION_ID=caller-own-sid run_sl wt-sl-self
+  assert_exit "sessionless: CLAUDE_SESSION_ID automatically ignores the calling session's own transcript" 0 "$?"
   run_sl wt-sl-old
   assert_exit "stale: a recent transcript elsewhere does not block the proof" 0 "$?"
 
