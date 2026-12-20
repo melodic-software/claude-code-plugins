@@ -58,7 +58,7 @@ CHUNK = 1024
 LINE_BOUND = re.compile(r"\(\?(?![:=]|<=)|[*+?}]\+|\\[AZzG]")
 
 
-class Unusable(Exception):
+class UnusableError(Exception):
     pass
 
 
@@ -86,17 +86,17 @@ def glob_regex(glob: str):
 
 def compile_regex(pattern, where: str):
     if not isinstance(pattern, str) or not pattern:
-        raise Unusable(f"{where}: expected a non-empty regex string")
+        raise UnusableError(f"{where}: expected a non-empty regex string")
     try:
         return re.compile(pattern, re.IGNORECASE)
     except re.error as exc:
-        raise Unusable(f"{where}: bad regex {pattern!r}: {exc}") from exc
+        raise UnusableError(f"{where}: bad regex {pattern!r}: {exc}") from exc
 
 
 def objects(parent: dict, key: str, where: str) -> list:
     items = parent.get(key) or []
     if not isinstance(items, list) or not all(isinstance(i, dict) for i in items):
-        raise Unusable(f"{where}: {key} must be a list of objects")
+        raise UnusableError(f"{where}: {key} must be a list of objects")
     return items
 
 
@@ -104,15 +104,15 @@ def load_senses(path: Path) -> list:
     try:
         data = json.loads(path.read_text(encoding="utf-8"))
     except (OSError, ValueError) as exc:
-        raise Unusable(f"cannot read {path.name}: {exc}") from exc
+        raise UnusableError(f"cannot read {path.name}: {exc}") from exc
     if not isinstance(data, dict):
-        raise Unusable(f"{path.name}: expected a JSON object")
+        raise UnusableError(f"{path.name}: expected a JSON object")
     senses = []
     seen = set()
     for n, raw in enumerate(objects(data, "senses", path.name)):
         sid = raw.get("id")
         if not isinstance(sid, str) or not sid or sid in seen:
-            raise Unusable(f"sense {n}: missing or duplicate id")
+            raise UnusableError(f"sense {n}: missing or duplicate id")
         seen.add(sid)
         rules = []
         for k, rule in enumerate(objects(raw, "rules", sid)):
@@ -125,18 +125,18 @@ def load_senses(path: Path) -> list:
                 )
             )
         if not rules:
-            raise Unusable(f"{sid}: no rules")
+            raise UnusableError(f"{sid}: no rules")
         paths, phrases = [], []
         for k, entry in enumerate(objects(raw, "allow", sid)):
             where = f"{sid} allow {k}"
             reason = entry.get("reason")
             if not isinstance(reason, str) or not reason.strip():
-                raise Unusable(f"{where}: missing reason")
+                raise UnusableError(f"{where}: missing reason")
             if ("path" in entry) == ("phrase" in entry):
-                raise Unusable(f"{where}: needs exactly one of path or phrase")
+                raise UnusableError(f"{where}: needs exactly one of path or phrase")
             if "path" in entry:
                 if not isinstance(entry["path"], str) or not entry["path"]:
-                    raise Unusable(f"{where}: expected a non-empty path glob")
+                    raise UnusableError(f"{where}: expected a non-empty path glob")
                 paths.append(glob_regex(entry["path"]))
             else:
                 phrases.append(compile_regex(entry["phrase"], where))
@@ -155,7 +155,7 @@ def load_senses(path: Path) -> list:
             }
         )
     if not senses:
-        raise Unusable(f"{path.name} defines no senses")
+        raise UnusableError(f"{path.name} defines no senses")
     return senses
 
 
@@ -175,7 +175,7 @@ def tracked(*pathspecs: str) -> list:
             capture_output=True,
         ).stdout.decode("utf-8", "surrogateescape")
     except (OSError, subprocess.CalledProcessError) as exc:
-        raise Unusable(f"cannot list tracked files: {exc}") from exc
+        raise UnusableError(f"cannot list tracked files: {exc}") from exc
     return [p for p in listed.split("\0") if p and (REPO_ROOT / p).is_file()]
 
 
@@ -188,13 +188,13 @@ def resolve_files(args: list) -> list:
         try:
             rel = target.relative_to(REPO_ROOT).as_posix()
         except ValueError as exc:
-            raise Unusable(f"{arg}: outside the repository") from exc
+            raise UnusableError(f"{arg}: outside the repository") from exc
         if target.is_dir():
             files.update(tracked(rel) if rel != "." else tracked())
         elif target.is_file():
             files.add(rel)
         else:
-            raise Unusable(f"{arg}: no such file or directory")
+            raise UnusableError(f"{arg}: no such file or directory")
     return sorted(files)
 
 
@@ -239,13 +239,13 @@ def main(argv: list) -> int:
         known = [s["id"] for s in senses]
         unknown = [s for s in args.sense if s not in known]
         if unknown:
-            raise Unusable(
+            raise UnusableError(
                 f"unknown sense {', '.join(unknown)}; known: {', '.join(known)}"
             )
         if args.sense:
             senses = [s for s in senses if s["id"] in args.sense]
         files = [f for f in resolve_files(args.paths) if not excluded(f)]
-    except Unusable as exc:
+    except UnusableError as exc:
         print(f"check-vocabulary: {exc}", file=sys.stderr)
         return 2
     cores = (

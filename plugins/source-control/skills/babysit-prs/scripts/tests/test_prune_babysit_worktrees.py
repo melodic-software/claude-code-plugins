@@ -57,8 +57,8 @@ def scratch_dir() -> Iterator[pathlib.Path]:
 
 
 def git(*args: str) -> str:
-    proc = subprocess.run(
-        ["git", *args],
+    proc = subprocess.run(  # noqa: S603 -- test fixture runs trusted subprocess argv
+        [shutil.which("git") or "git", *args],
         check=True,
         capture_output=True,
         text=True,
@@ -416,7 +416,7 @@ class StaleWorktreeRegistrationTests(unittest.TestCase):
 
     def test_a_raising_existence_probe_does_not_escape_the_restoration(self) -> None:
         with scratch_dir() as tmp:
-            root, wt, pointer, owner_repo = self._orphan_with_pointer(tmp)
+            root, wt, pointer, _owner_repo = self._orphan_with_pointer(tmp)
 
             real_iterdir = pathlib.Path.iterdir
             real_exists = pathlib.Path.exists

@@ -174,7 +174,7 @@ class CommandLineTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             good = Path(tmp) / "good.yaml"
             good.write_text("size:\n  file_lines: 500\n", encoding="utf-8")
-            result = subprocess.run(
+            result = subprocess.run(  # noqa: S603  # trusted local script via sys.executable
                 [sys.executable, str(SCRIPT), str(good)],
                 capture_output=True,
                 text=True,
@@ -186,7 +186,7 @@ class CommandLineTests(unittest.TestCase):
             bad.write_text(
                 "languages:\n  typescript: { enabled: true }\n", encoding="utf-8"
             )
-            result = subprocess.run(
+            result = subprocess.run(  # noqa: S603  # trusted local script via sys.executable
                 [sys.executable, str(SCRIPT), str(bad)],
                 capture_output=True,
                 text=True,
@@ -196,7 +196,7 @@ class CommandLineTests(unittest.TestCase):
             self.assertIn("flow mapping", result.stderr)
             self.assertIn("line 2", result.stderr)
         self.assertEqual(
-            subprocess.run(
+            subprocess.run(  # noqa: S603  # trusted local script via sys.executable
                 [sys.executable, str(SCRIPT)],
                 capture_output=True,
                 text=True,

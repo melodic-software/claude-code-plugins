@@ -33,16 +33,16 @@ class _ThreadSpec:
     truncated: bool = False
     total: int | None = None
     id: str = "t1"
-    isResolved: bool = False
-    isOutdated: bool = False
+    is_resolved: bool = False
+    is_outdated: bool = False
 
 
 def _thread(comments: list[dict[str, Any]], **kwargs: Any) -> dict[str, Any]:
     spec = _ThreadSpec(**kwargs)
     return {
         "id": spec.id,
-        "isResolved": spec.isResolved,
-        "isOutdated": spec.isOutdated,
+        "isResolved": spec.is_resolved,
+        "isOutdated": spec.is_outdated,
         "comments": comments,
         "comments_total_count": (
             spec.total if spec.total is not None else len(comments)

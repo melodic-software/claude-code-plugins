@@ -14,6 +14,7 @@ from __future__ import annotations
 import base64
 import json
 import pathlib
+import shutil
 import subprocess
 import sys
 import unittest
@@ -23,6 +24,7 @@ from typing import Any
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent.parent))
 
 import babysit_dependabot as dependabot
+
 from tests.node_gate import needs_node
 
 SHA = "d" * 40
@@ -1941,7 +1943,7 @@ class FixRule(unittest.TestCase):
             self.assertFalse(dependabot.is_semver_range(value), value)
         for value in ("git+https://x", "npm:y@1", "file:x", "link:x"):
             self.assertFalse(dependabot.is_semver_range(value), value)
-        for value in ("workspace:^", "^1 ||", ">= 1", 1, "١.0.0"):
+        for value in ("workspace:^", "^1 ||", ">= 1", 1, "\u0661.0.0"):
             self.assertFalse(dependabot.is_semver_range(value), value)
         for value in ("*", "x", ">=0", ">1.2.3", ">=1 || ^2", "x.1.2", "1.0.0 - *"):
             self.assertFalse(dependabot.is_semver_range(value), value)
@@ -1983,7 +1985,7 @@ class FixRule(unittest.TestCase):
             reads.append(f"entry:{path}")
             return {"type": "blob", "mode": 0o120000}
 
-        def text(side: str, path: str) -> str:
+        def text(side: str, _path: str) -> str:
             reads.append(f"text:{side}")
             return ""
 
@@ -2130,9 +2132,9 @@ class CdnSyncIsTheGates(unittest.TestCase):
             json.dumps(_REGULAR),
         )
         vectors = list(CDN_SYNC_VECTORS.values())
-        proc = subprocess.run(
+        proc = subprocess.run(  # noqa: S603 -- test fixture runs trusted subprocess argv
             [
-                "node",
+                shutil.which("node") or "node",
                 "--input-type=module",
                 "-e",
                 script,
@@ -2291,6 +2293,6 @@ class BaseMergeShape(unittest.TestCase):
             dependabot.RebaseTarget(self.REPO, self.BASE_REF, "b" * 40),
             [],
             [forged],
-            lambda ep: {},
+            lambda _ep: {},
         )
         self.assertEqual((hold, body), ("dependabot-branch-edited", None))

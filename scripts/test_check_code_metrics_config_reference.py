@@ -186,7 +186,7 @@ class MarkdownSignificantValueTests(GateHarness):
         self.assertEqual(gate.render_default("a`b"), "``a`b``")
         self.assertEqual(gate.render_default("`b`"), "`` `b` ``")
         self.assertEqual(gate.render_default("a``b"), "```a``b```")
-        with self.assertRaises(gate.Unrepresentable):
+        with self.assertRaises(gate.UnrepresentableError):
             gate.render_default("a\nb")
 
 

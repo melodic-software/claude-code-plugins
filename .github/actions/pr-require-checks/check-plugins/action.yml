@@ -205,6 +205,7 @@ runs:
   - name: Aggregate hygiene results
     if: always()
     env:
+      JOB_STATUS: ${{ job.status }}
       CHECK_RESULTS: |
         userconfig-argv=${{ inputs.run-tests == 'false' && 'success' || steps.userconfig_argv.outcome }}
         plugin-manifest-presence=${{ inputs.run-tests == 'false' && 'success' || steps.plugin_manifest_presence.outcome }}

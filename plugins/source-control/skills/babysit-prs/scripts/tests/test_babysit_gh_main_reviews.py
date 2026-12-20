@@ -11,14 +11,14 @@ import subprocess
 import sys
 import unittest
 import zipfile
-from typing import Any
+from typing import Any, ClassVar
 from unittest import mock
 from urllib.parse import quote
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent.parent))
 
-import babysit_gh as gh  # noqa: E402 - scripts dir added to sys.path above
-import babysit_gh_transport as gh_transport  # noqa: E402 - scripts dir added to sys.path above
+import babysit_gh as gh
+import babysit_gh_transport as gh_transport
 
 
 def _zip(files: dict[str, str]) -> bytes:
@@ -61,6 +61,7 @@ class CollectMainReviewsTests(unittest.TestCase):
         downloads: list[str] = []
 
         def fake_json(args: list[str], env: Any = None) -> Any:
+            _ = env
             if args[1] == listing:
                 return [{"artifacts": artifacts}]
             if args[1].startswith(f"repos/{self.REPO}/actions/runs/"):
@@ -69,7 +70,7 @@ class CollectMainReviewsTests(unittest.TestCase):
                 return {"status": compare}
             raise RuntimeError(f"gh: Not Found (HTTP 404) {args[1]}")
 
-        def fake_run(args: list[str], **kw: Any) -> Any:
+        def fake_run(args: list[str], **_kw: Any) -> Any:
             downloads.append(args[1])
             body = (
                 archive
@@ -141,13 +142,14 @@ class CollectMainReviewCriticalTests(unittest.TestCase):
     the most CRITICAL findings per lane, a title that does not read counting
     one."""
 
-    NAMES = {
+    NAMES: ClassVar[dict[str, Any]] = {
         "claude-review": "pr-review-main: claude-review",
         "claude-security-review": "pr-review-main: claude-security-review",
     }
 
     def collect(self, by_sha: dict[str, list[dict[str, Any]]]) -> dict[str, int]:
         def fake(args: list[str], env: Any = None) -> Any:
+            _ = env
             sha = args[1].split("/commits/", 1)[1].split("/", 1)[0]
             runs = by_sha.get(sha, [])
             if "filter=all" not in args[1]:
@@ -188,6 +190,7 @@ class CollectMainReviewCriticalTests(unittest.TestCase):
         calls: list[str] | None = None,
     ) -> Any:
         def fake(args: list[str], env: Any = None) -> Any:
+            _ = env
             if calls is not None:
                 calls.append(args[1])
             sha = args[1].split("/commits/", 1)[1].split("/", 1)[0]
@@ -331,6 +334,7 @@ class MainReviewPendingTests(unittest.TestCase):
         paths: list[str] = []
 
         def read(args: list[str], env: Any = None) -> Any:
+            _ = env
             paths.append(args[1])
             return fake(args[1])
 

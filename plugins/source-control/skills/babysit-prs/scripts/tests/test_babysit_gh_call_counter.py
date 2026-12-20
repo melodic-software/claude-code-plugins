@@ -23,7 +23,7 @@ from unittest import mock
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent.parent))
 
 import babysit_gh as gh
-import babysit_gh_transport as gh_transport  # noqa: E402
+import babysit_gh_transport as gh_transport
 
 SCRIPTS = pathlib.Path(gh.__file__).resolve().parent
 
@@ -234,7 +234,7 @@ class GhCallSummaryProcessTests(unittest.TestCase):
             )
             """
         ) + textwrap.dedent(body)
-        return subprocess.run(
+        return subprocess.run(  # noqa: S603 -- test fixture runs trusted subprocess argv
             [sys.executable, "-c", code],
             capture_output=True,
             text=True,
@@ -282,7 +282,7 @@ class GhCallSummaryProcessTests(unittest.TestCase):
             gh._trip("core", 1700000000, "primary limit exhausted")
             """
         )
-        proc = subprocess.run(
+        proc = subprocess.run(  # noqa: S603 -- test fixture runs trusted subprocess argv
             [sys.executable, "-c", code],
             capture_output=True,
             text=True,

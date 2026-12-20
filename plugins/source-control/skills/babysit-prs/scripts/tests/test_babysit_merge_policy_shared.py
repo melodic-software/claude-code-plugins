@@ -150,12 +150,14 @@ class SharedPostMergeAnswer(_SharedPostMergeMixin, unittest.TestCase):
     are the fresh path's own (a pin of the reads it replaces)."""
 
     def test_a_bound_answer_decides_as_the_fresh_reads_do(self) -> None:
-        verified = lambda merge: True  # noqa: E731
+        verified = lambda _merge: True  # noqa: E731
         for answer in (gate("failure:canary#7708"), gate(verified=verified)):
             with self.subTest(refusal=answer.refusal):
                 self.bound()
                 self.flight()
-                fresh = self.lane_assess(post_merge=lambda floor, who, ans=answer: ans)
+                fresh = self.lane_assess(
+                    post_merge=lambda _floor, _who, ans=answer: ans
+                )
                 self.bound()
                 flight = self.flight()
                 never = mock.Mock(side_effect=AssertionError("read fresh"))
@@ -175,7 +177,7 @@ class SharedPostMergeAnswer(_SharedPostMergeMixin, unittest.TestCase):
         self,
     ) -> None:
         counted = policy.PostMergeGate(
-            None, {"ok": True, "autoMerges": [{"number": 7}]}, lambda m: True
+            None, {"ok": True, "autoMerges": [{"number": 7}]}, lambda _m: True
         )
         merges = merge_pages(
             [
@@ -188,7 +190,7 @@ class SharedPostMergeAnswer(_SharedPostMergeMixin, unittest.TestCase):
         )
         self.moved(merges)
         self.flight()
-        fresh = self.lane_assess(post_merge=lambda floor, who: counted)
+        fresh = self.lane_assess(post_merge=lambda _floor, _who: counted)
         gh = self.moved(merges)
         gh.rest[f"repos/{REPO}/git/ref/heads/trunk"] = {"object": {"sha": "f" * 40}}
         self.flight()
@@ -207,7 +209,7 @@ class SharedPostMergeAnswer(_SharedPostMergeMixin, unittest.TestCase):
         answer = gate("failure:canary#7708")
         self.bound().rest[NEWEST_CONFIG] = [{"sha": "f" * 40}]
         self.flight()
-        fresh = self.lane_assess(post_merge=lambda floor, who, ans=answer: ans)
+        fresh = self.lane_assess(post_merge=lambda _floor, _who, ans=answer: ans)
         self.bound().rest[NEWEST_CONFIG] = [{"sha": "f" * 40}]
         self.flight()
         never = mock.Mock(side_effect=AssertionError("read fresh"))
@@ -242,7 +244,9 @@ class SharedPostMergeAnswer(_SharedPostMergeMixin, unittest.TestCase):
                 seen: list[Any] = []
                 with mock.patch.object(policy_demotion, "read_demotion", reads):
                     result = self.lane_assess(
-                        post_merge=lambda floor, who, s=seen: s.append(floor) or gate(),
+                        post_merge=lambda floor, _who, s=seen: (
+                            s.append(floor) or gate()
+                        ),
                         shared=self.shared(
                             gate("failure:canary#1"),
                             demotion=policy.Demotion(False, None, records),
@@ -263,7 +267,7 @@ class SharedPostMergeAnswer(_SharedPostMergeMixin, unittest.TestCase):
         ]
         self.flight()
         result = self.lane_assess(
-            post_merge=lambda floor, who: gate(),
+            post_merge=lambda _floor, _who: gate(),
             shared=self.shared(gate(), demotion=policy.Demotion(False, None, (12,))),
         )
         self.assertEqual(result.details["postMergeShared"], "unused:new-merge:#7")
@@ -325,7 +329,7 @@ class SharedPostMergeAnswer(_SharedPostMergeMixin, unittest.TestCase):
             cleared_at=datetime.fromisoformat("2026-10-12T12:00:00Z"),
         )
         result = self.lane_assess(
-            post_merge=lambda floor, who: gate(),
+            post_merge=lambda _floor, _who: gate(),
             shared=self.shared(gate(), demotion=demoted),
         )
         self.assertEqual(result.details["postMergeShared"], "unused:demotion-changed")
@@ -364,7 +368,7 @@ class SharedPostMergeAnswer(_SharedPostMergeMixin, unittest.TestCase):
                 seen: list[Any] = []
                 shared = self.shared(gate("failure:canary#1"), **overrides)
                 result = self.lane_assess(
-                    post_merge=lambda floor, who, s=seen: s.append(floor) or gate(),
+                    post_merge=lambda floor, _who, s=seen: s.append(floor) or gate(),
                     shared=shared,
                 )
                 self.assertEqual(result.details["postMergeShared"], f"unused:{reason}")
@@ -376,7 +380,7 @@ class SharedPostMergeAnswer(_SharedPostMergeMixin, unittest.TestCase):
         self.flight()
         seen: list[Any] = []
         result = self.lane_assess(
-            post_merge=lambda floor, who, s=seen: s.append(floor) or gate()
+            post_merge=lambda floor, _who, s=seen: s.append(floor) or gate()
         )
         self.assertNotIn("postMergeShared", result.details)
         self.assertEqual(seen, [datetime.fromisoformat(ENABLED_AT)])
@@ -388,7 +392,7 @@ class _StaleRefreshMixin(_SharedPostMergeMixin):
         """`in_flight` as the post-merge answer judges #8040, with the
         eligibility reader clear."""
 
-        def judge(repo: str, **kwargs: Any) -> policy.InFlight:
+        def judge(_repo: str, **kwargs: Any) -> policy.InFlight:
             verified = kwargs["verified"]
             if verified is not None and verified(mock.Mock(number=8040)):
                 return policy.InFlight(True, None, frozenset())
@@ -429,13 +433,15 @@ class AStaleSharedAnswerIsRefreshed(_StaleRefreshMixin, unittest.TestCase):
             with self.subTest(expected=expected):
                 self.bound()
                 self.judged_flight()
-                scratch = self.lane_assess(post_merge=lambda floor, who, ans=fresh: ans)
+                scratch = self.lane_assess(
+                    post_merge=lambda _floor, _who, ans=fresh: ans
+                )
                 self.aged(3)
                 self.judged_flight()
                 seen: list[Any] = []
                 shared: list[policy.SharedPostMerge] = []
                 refreshed = self.lane_assess(
-                    post_merge=lambda floor, who, s=seen, ans=fresh: (
+                    post_merge=lambda floor, _who, s=seen, ans=fresh: (
                         s.append(floor) or ans
                     ),
                     shared=self.shared(lane_gate(False)),
@@ -455,9 +461,9 @@ class AStaleSharedAnswerIsRefreshed(_StaleRefreshMixin, unittest.TestCase):
         self.aged(3)
         self.judged_flight()
         refreshed = self.lane_assess(
-            post_merge=lambda floor, who: lane_gate(True),
+            post_merge=lambda _floor, _who: lane_gate(True),
             shared=self.shared(lane_gate(False)),
-            share=lambda answer: None,
+            share=lambda _answer: None,
         )
         self.assertEqual(
             refreshed.details["inFlight"],
@@ -481,9 +487,9 @@ class AStaleSharedAnswerIsRefreshed(_StaleRefreshMixin, unittest.TestCase):
             ),
         ):
             self.lane_assess(
-                post_merge=lambda floor, who: lane_gate(False),
+                post_merge=lambda _floor, _who: lane_gate(False),
                 shared=self.shared(lane_gate(False)),
-                share=lambda answer: None,
+                share=lambda _answer: None,
             )
         (call,) = policy_queue.in_flight.call_args_list
         self.assertEqual(call.kwargs["max_in_flight"], 5)
@@ -517,7 +523,7 @@ class AStaleSharedAnswerIsRefreshed(_StaleRefreshMixin, unittest.TestCase):
         fresh = lane_gate(True)
         shared: list[policy.SharedPostMerge] = []
         self.lane_assess(
-            post_merge=lambda floor, who, ans=fresh: ans,
+            post_merge=lambda _floor, _who, ans=fresh: ans,
             shared=self.shared(lane_gate(False)),
             share=shared.append,
         )
@@ -537,7 +543,7 @@ class AStaleSharedAnswerIsRefreshed(_StaleRefreshMixin, unittest.TestCase):
         path /= "post-merge.json"
         share = lambda answer: babysit_postmerge.write_shared(str(path), answer)  # noqa: E731
         first = self.lane_assess(
-            post_merge=lambda floor, who: lane_gate(True),
+            post_merge=lambda _floor, _who: lane_gate(True),
             shared=self.shared(lane_gate(False)),
             share=share,
         )
@@ -557,13 +563,13 @@ class AStaleSharedAnswerIsRefreshed(_StaleRefreshMixin, unittest.TestCase):
     def test_a_failed_write_back_keeps_the_verdict(self) -> None:
         self.bound()
         self.judged_flight()
-        scratch = self.lane_assess(post_merge=lambda floor, who: lane_gate(True))
+        scratch = self.lane_assess(post_merge=lambda _floor, _who: lane_gate(True))
         self.aged(3)
         self.judged_flight()
         missing = pathlib.Path(self.enterContext(tempfile.TemporaryDirectory()))
         missing /= "gone/post-merge.json"
         refreshed = self.lane_assess(
-            post_merge=lambda floor, who: lane_gate(True),
+            post_merge=lambda _floor, _who: lane_gate(True),
             shared=self.shared(lane_gate(False)),
             share=lambda answer: babysit_postmerge.write_shared(str(missing), answer),
         )
@@ -576,7 +582,7 @@ class AStaleSharedAnswerIsRefreshed(_StaleRefreshMixin, unittest.TestCase):
         self.judged_flight()
         shared: list[policy.SharedPostMerge] = []
         result = self.lane_assess(
-            post_merge=lambda floor, who: lane_gate(True),
+            post_merge=lambda _floor, _who: lane_gate(True),
             shared=self.shared(lane_gate(True)),
             share=shared.append,
         )
@@ -588,7 +594,7 @@ class AStaleSharedAnswerIsRefreshed(_StaleRefreshMixin, unittest.TestCase):
         self.judged_flight()
         called: list[Any] = []
 
-        def check(floor: Any, who: str) -> policy.PostMergeGate:
+        def check(_floor: Any, _who: str) -> policy.PostMergeGate:
             called.append(datetime.now(UTC))
             gh.rest[f"repos/{REPO}/git/ref/heads/trunk"] = {"object": {"sha": "e" * 40}}
             return lane_gate(True)
@@ -618,7 +624,7 @@ class AStaleSharedAnswerIsRefreshed(_StaleRefreshMixin, unittest.TestCase):
                 self.judged_flight()
                 share = mock.Mock()
                 result = self.lane_assess(
-                    post_merge=lambda floor, who: lane_gate(True),
+                    post_merge=lambda _floor, _who: lane_gate(True),
                     shared=self.shared(lane_gate(True), **overrides),
                     share=share,
                 )
@@ -632,7 +638,7 @@ class AStaleSharedAnswerIsRefreshed(_StaleRefreshMixin, unittest.TestCase):
         reads = mock.Mock(side_effect=[policy.PolicyReadError("502"), CONFIG_SHA])
         with mock.patch.object(policy_shared, "newest_config_commit", reads):
             result = self.lane_assess(
-                post_merge=lambda floor, who: lane_gate(True),
+                post_merge=lambda _floor, _who: lane_gate(True),
                 shared=self.shared(lane_gate(True)),
                 share=share,
             )
@@ -669,7 +675,7 @@ class AStaleSharedAnswerIsRefreshed(_StaleRefreshMixin, unittest.TestCase):
                         gh.rest[self.issues_since()] = []
                     self.judged_flight()
                     result = self.lane_assess(
-                        post_merge=lambda floor, who: lane_gate(True),
+                        post_merge=lambda _floor, _who: lane_gate(True),
                         shared=shared,
                         share=share if shared is not None else None,
                     )
@@ -693,7 +699,7 @@ class AStaleSharedAnswerIsRefreshed(_StaleRefreshMixin, unittest.TestCase):
         assert reread is not None
         self.judged_flight()
         result = self.lane_assess(
-            post_merge=lambda floor, who: lane_gate(True),
+            post_merge=lambda _floor, _who: lane_gate(True),
             shared=reread,
             share=mock.Mock(),
         )
@@ -704,7 +710,7 @@ class AStaleSharedAnswerIsRefreshed(_StaleRefreshMixin, unittest.TestCase):
         self.judged_flight()
         shared: list[policy.SharedPostMerge] = []
         self.lane_assess(
-            post_merge=lambda floor, who: lane_gate(True), share=shared.append
+            post_merge=lambda _floor, _who: lane_gate(True), share=shared.append
         )
         self.assertEqual(len(shared), 1)
 
@@ -713,7 +719,7 @@ class AStaleSharedAnswerIsRefreshed(_StaleRefreshMixin, unittest.TestCase):
         self.judged_flight()
         share = mock.Mock()
         result = self.lane_assess(
-            post_merge=lambda floor, who: gate("unreadable"),
+            post_merge=lambda _floor, _who: gate("unreadable"),
             shared=self.shared(lane_gate(False)),
             share=share,
         )
@@ -780,7 +786,7 @@ class AStaleUnverifiedAnswerIsKeptOnRunEvidence(_StaleRefreshMixin, unittest.Tes
         self.judged_flight()
         listed: list[list[str]] = []
 
-        def read(args: list[str], label: str) -> dict[str, Any]:
+        def read(args: list[str], _label: str) -> dict[str, Any]:
             listed.append(args)
             if isinstance(rows, Exception):
                 raise rows
@@ -790,7 +796,7 @@ class AStaleUnverifiedAnswerIsKeptOnRunEvidence(_StaleRefreshMixin, unittest.Tes
         share = mock.Mock()
         with mock.patch.object(babysit_postmerge, "_read", side_effect=read):
             result = self.lane_assess(
-                post_merge=lambda floor, who: (
+                post_merge=lambda floor, _who: (
                     checks.append(floor) or (fresh or self.pending())
                 ),
                 shared=self.shared(self.pending()),
@@ -876,7 +882,7 @@ class AStaleUnverifiedAnswerIsKeptOnRunEvidence(_StaleRefreshMixin, unittest.Tes
             return_value={"total_count": 0, "workflow_runs": []},
         ):
             result = self.lane_assess(
-                post_merge=lambda floor, who: checks.append(floor) or self.pending(),
+                post_merge=lambda floor, _who: checks.append(floor) or self.pending(),
                 shared=self.shared(self.pending(), main_sha="f" * 40),
                 share=mock.Mock(),
                 runs_unchanged=lambda answer, branch: (
@@ -917,7 +923,7 @@ class AStaleUnverifiedAnswerIsKeptOnRunEvidence(_StaleRefreshMixin, unittest.Tes
             "updated_at": stamp(now - timedelta(seconds=30)),
         }
 
-        def read(args: list[str], label: str) -> dict[str, Any]:
+        def read(args: list[str], _label: str) -> dict[str, Any]:
             floor = unquote(args[1].split("created=")[1].split("&")[0])
             runs = [r for r in [rerun] if r["created_at"] >= floor[2:]]
             return {"total_count": len(runs), "workflow_runs": runs}

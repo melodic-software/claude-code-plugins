@@ -15,7 +15,7 @@ sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent.parent))
 
 import babysit_checks as checks
 import babysit_gh as gh
-import babysit_gh_transport as gh_transport  # noqa: E402
+import babysit_gh_transport as gh_transport
 import pr_queue_snapshot as snapshot
 
 CORPUS = pathlib.Path(__file__).resolve().parents[6] / "lib/fixtures/gh-reads-checks"
@@ -331,7 +331,7 @@ def _queue_snapshot(
         mock.patch.object(gh, "fetch_unresolved_review_comments", return_value=[]),
         mock.patch.object(gh, "find_open_prs_for_head_ref", return_value=[]),
         mock.patch.object(
-            snapshot, "repo_classify_config", side_effect=lambda c, a, r: c
+            snapshot, "repo_classify_config", side_effect=lambda c, _a, _r: c
         ),
     ):
         return snapshot.build_snapshot(args)

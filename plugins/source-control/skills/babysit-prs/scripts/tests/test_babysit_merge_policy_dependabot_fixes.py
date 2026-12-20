@@ -8,7 +8,7 @@ import json
 import pathlib
 import sys
 import unittest
-from typing import Any
+from typing import Any, ClassVar
 from unittest import mock
 
 _TESTS_DIR = str(pathlib.Path(__file__).resolve().parent)
@@ -92,7 +92,7 @@ class DependabotFixCommits(fixtures.DependabotEligibilityMixin, unittest.TestCas
 
     PARENT = "d" * 40
 
-    PUSHES = [
+    PUSHES: ClassVar[list[Any]] = [
         {
             "activity_type": "push",
             "after": "e" * 40,
@@ -707,7 +707,7 @@ class DependabotAssess(fixtures.LaneAssessMixin, unittest.TestCase):
             1,
             acting_login=IDENTITY,
             authority="pr-merge",
-            post_merge=lambda floor, who: gate(),
+            post_merge=lambda _floor, _who: gate(),
             lane_kill_switch="proceed",
             lane_rung_cap="",
         )
@@ -775,7 +775,7 @@ class OwnReleaseEligibility(fixtures.DependabotFixturesMixin, unittest.TestCase)
         "melodic-software/ci-workflows/.github/actions/x",
         "melodic-software/ci-workflows/.github/actions/y",
     )
-    OWN = {"fastTrack": {"own": ["melodic-software/*"]}}
+    OWN: ClassVar[dict[str, Any]] = {"fastTrack": {"own": ["melodic-software/*"]}}
 
     def fake(self, base_own: bool, main_own: bool) -> GhFake:
         message = (

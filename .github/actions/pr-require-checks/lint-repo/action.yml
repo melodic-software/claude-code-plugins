@@ -175,6 +175,7 @@ runs:
     env:
       CHECK_RUN_ID: ${{ job.check_run_id }}
       GH_TOKEN: ${{ github.token }}
+      JOB_STATUS: ${{ job.status }}
       STEP_LOG_CHECKS: typos gitleaks lychee-offline editorconfig machine-specific-paths comment-hygiene workflow-naming graphql-operations
       CHECK_RESULTS: |
         repo-hygiene=${{ steps.repo_hygiene.outcome }}

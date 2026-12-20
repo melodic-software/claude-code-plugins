@@ -16,7 +16,7 @@ import babysit_delta as delta
 from babysit_checks import RERUN_ID_LENGTH, check_identity_key, check_rerun_id
 from babysit_state import (
     FLAKE_RERUN_CAP,
-    FlakeCapReached,
+    FlakeCapReachedError,
     RerunRecordOptions,
     record_rerun as record_check_rerun,
     rerun_count,
@@ -287,7 +287,7 @@ def main() -> int:
         print(
             json.dumps(run_under_state_lock(args, run_locked), indent=2, sort_keys=True)
         )
-    except FlakeCapReached as exc:
+    except FlakeCapReachedError as exc:
         print(f"ERROR: {exc}", file=sys.stderr)
         return EXIT_FLAKE_CAP
     except Exception as exc:

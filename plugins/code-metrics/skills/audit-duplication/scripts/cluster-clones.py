@@ -42,7 +42,7 @@ from pathlib import Path
 from typing import Any
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[3] / "scripts"))
-from pathglob import root_relative  # noqa: E402
+from pathglob import root_relative
 
 MIN_PYTHON = (3, 9)
 LABEL = "clustered"
@@ -69,8 +69,9 @@ def _is_pair(row: dict[str, Any]) -> bool:
     return isinstance(instances, list) and len(instances) == 2
 
 
-def cluster(measures: list[dict[str, Any]], root: str = "") -> list[dict[str, Any]]:
-    """Return `measures` with pair rows that share an identical instance merged."""
+def _group_pairs(
+    measures: list[dict[str, Any]],
+) -> tuple[dict[int, int], dict[int, list[int]]]:
     parent: dict[int, int] = {
         index: index for index, row in enumerate(measures) if _is_pair(row)
     }
@@ -81,11 +82,6 @@ def cluster(measures: list[dict[str, Any]], root: str = "") -> list[dict[str, An
             index = parent[index]
         return index
 
-    def union(left: int, right: int) -> None:
-        left, right = find(left), find(right)
-        if left != right:
-            parent[max(left, right)] = min(left, right)
-
     seen: dict[tuple[Any, ...], int] = {}
     for index in parent:
         row = measures[index]
@@ -93,39 +89,58 @@ def cluster(measures: list[dict[str, Any]], root: str = "") -> list[dict[str, An
         for instance in row["instances"]:
             key = (instance_key(instance), lines)
             if key in seen:
-                union(seen[key], index)
+                left, right = find(seen[key]), find(index)
+                if left != right:
+                    parent[max(left, right)] = min(left, right)
             else:
                 seen[key] = index
 
+    leaders: dict[int, int] = {}
     members: dict[int, list[int]] = {}
     for index in parent:
-        members.setdefault(find(index), []).append(index)
+        leader = find(index)
+        leaders[index] = leader
+        members.setdefault(leader, []).append(index)
+    return leaders, members
 
+
+def _merge_group(
+    row: dict[str, Any],
+    group: list[int],
+    measures: list[dict[str, Any]],
+    root: str,
+) -> dict[str, Any]:
+    instances: dict[tuple[str, Any, Any], dict[str, Any]] = {}
+    for member in group:
+        for instance in measures[member]["instances"]:
+            instances.setdefault(instance_key(instance), instance)
+    merged = dict(row)
+    merged["instances"] = sorted(
+        instances.values(), key=lambda instance: _sort_key(instance, root)
+    )
+    labels = [str(label) for label in row.get("labels") or []]
+    if LABEL not in labels:
+        labels.append(LABEL)
+    merged["labels"] = labels
+    return merged
+
+
+def cluster(measures: list[dict[str, Any]], root: str = "") -> list[dict[str, Any]]:
+    """Return `measures` with pair rows that share an identical instance merged."""
+    leaders, members = _group_pairs(measures)
     output: list[dict[str, Any]] = []
     for index, row in enumerate(measures):
-        if index not in parent:
+        if index not in leaders:
             output.append(row)
             continue
-        leader = find(index)
+        leader = leaders[index]
         if leader != index:
             continue
         group = members[leader]
         if len(group) == 1:
             output.append(row)
             continue
-        instances: dict[tuple[str, Any, Any], dict[str, Any]] = {}
-        for member in group:
-            for instance in measures[member]["instances"]:
-                instances.setdefault(instance_key(instance), instance)
-        merged = dict(row)
-        merged["instances"] = sorted(
-            instances.values(), key=lambda instance: _sort_key(instance, root)
-        )
-        labels = [str(label) for label in row.get("labels") or []]
-        if LABEL not in labels:
-            labels.append(LABEL)
-        merged["labels"] = labels
-        output.append(merged)
+        output.append(_merge_group(row, group, measures, root))
     return output
 
 
@@ -154,7 +169,7 @@ def main(argv: list[str]) -> int:
 if __name__ == "__main__":
     if sys.version_info < MIN_PYTHON:
         print(
-            "cluster-clones.py needs Python %d.%d or later" % MIN_PYTHON,
+            f"cluster-clones.py needs Python {MIN_PYTHON[0]}.{MIN_PYTHON[1]} or later",
             file=sys.stderr,
         )
         sys.exit(2)
