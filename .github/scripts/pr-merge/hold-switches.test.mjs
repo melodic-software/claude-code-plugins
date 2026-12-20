@@ -27,7 +27,7 @@ function collectSchemaBooleans(props, prefix, defaults) {
     }
     const key = `${prefix}.${name}`;
     if (entry.type === "boolean") {
-      if (entry.deprecated === true || NON_HOLD_SWITCH_BOOLEANS.has(key)) {
+      if (Boolean(entry.deprecated) || NON_HOLD_SWITCH_BOOLEANS.has(key)) {
         continue;
       }
       assert.equal(typeof entry.default, "boolean", `pr-pipeline.schema.json ${key} must declare a boolean default`);

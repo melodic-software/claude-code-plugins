@@ -268,23 +268,22 @@ def _collect_schema_hold_switches(
 
 
 def hold_switches(schema_path: pathlib.Path | None = None) -> dict[str, bool]:
-    schema = _str_dict(
-        json.loads(
-            (schema_path or (ROOT / PIPELINE_SCHEMA)).read_text(encoding="utf-8")
-        )
+    raw = json.loads(
+        (schema_path or (ROOT / PIPELINE_SCHEMA)).read_text(encoding="utf-8")
     )
+    schema = _str_dict(raw)
     defs = _str_dict(schema.get("$defs")) if schema else None
     merge_def = _str_dict(defs.get("merge")) if defs else None
     merge_props = _str_dict(merge_def.get("properties")) if merge_def else None
     if merge_props is None:
         raise SystemExit(
-            f"sync-hold-floor: {PIPELINE_SCHEMA} is missing $defs.merge.properties"
+            f"sync-hold-floor: {PIPELINE_SCHEMA} missing $defs.merge.properties"
         )
     found: dict[str, bool] = {}
     _collect_schema_hold_switches(merge_props, "merge", found)
     if not found:
         raise SystemExit(
-            f"sync-hold-floor: {PIPELINE_SCHEMA} defines no merge.* hold switches"
+            f"sync-hold-floor: {PIPELINE_SCHEMA} has no merge.* hold switches"
         )
     return dict(sorted(found.items()))
 
