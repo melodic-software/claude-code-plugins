@@ -100,6 +100,53 @@ class FindingLifetimeTests(unittest.TestCase):
         ]
         self.assertEqual(bc.count_findings(comments, SELF), 2)
 
+    def test_negated_and_tallied_summary_counts_only_the_live_item(self) -> None:
+        comments = [
+            {
+                "author": "codex[bot]",
+                "body": "No CRITICAL or IMPORTANT issues found; 1 SUGGESTION",
+            },
+        ]
+        self.assertEqual(bc.count_findings(comments, SELF), 1)
+
+    def test_fully_negated_summaries_count_zero(self) -> None:
+        for body in (
+            "No CRITICAL or IMPORTANT issues found.",
+            "0 CRITICAL, 0 IMPORTANT, 0 SUGGESTION",
+            "zero CRITICAL/IMPORTANT findings",
+            "CRITICAL: 0, IMPORTANT: 0",
+            "Reviewed without CRITICAL findings",
+        ):
+            with self.subTest(body=body):
+                comments = [{"author": "codex[bot]", "body": body}]
+                self.assertEqual(bc.count_findings(comments, SELF), 0)
+
+    def test_multiple_markers_on_one_line_count_once(self) -> None:
+        comments = [
+            {"author": "codex[bot]", "body": "[P1] CRITICAL: null deref in parse()"},
+        ]
+        self.assertEqual(bc.count_findings(comments, SELF), 1)
+
+    def test_multi_line_finding_counts_once_per_marked_line(self) -> None:
+        body = (
+            "- **CRITICAL** null deref in parse()\n"
+            "  The guard on line 12 is skipped when input is empty.\n"
+            "  Suggested fix: return early.\n"
+            "- **IMPORTANT** missing timeout on fetch\n"
+            "  Calls can hang forever.\n"
+        )
+        comments = [{"author": "codex[bot]", "body": body}]
+        self.assertEqual(bc.count_findings(comments, SELF), 2)
+
+    def test_negation_does_not_hide_a_later_live_marker(self) -> None:
+        comments = [
+            {
+                "author": "codex[bot]",
+                "body": "No SUGGESTION items.\nCRITICAL leak in close()",
+            },
+        ]
+        self.assertEqual(bc.count_findings(comments, SELF), 1)
+
     def test_self_classification_rows_do_not_mint_phantom_findings(self) -> None:
         comments = [
             {

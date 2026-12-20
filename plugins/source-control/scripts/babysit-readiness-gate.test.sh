@@ -93,8 +93,8 @@ F=$(mkjson multiline '[
   {author:"me[bot]", body:"| 1 | null check | VALID | fixed |"}
 ]')
 r=$(run_gate "$F")
-assert_contains "one-line-two-findings -> BLOCKED" "$r" "READINESS_BLOCKED reason=under-decomposed"
-assert_contains "one-line-two-findings findings=2" "$r" "findings=2"
+assert_contains "one-line-two-markers counts one finding per line" "$r" "findings=1"
+assert_contains "one-line-two-markers -> READINESS_OK" "$r" "READINESS_OK"
 
 F=$(mkjson nofalsepos '[
   {author:"human", body:"P0 blocker on priority:p0-critical, prior call was INVALID"},
@@ -105,7 +105,7 @@ assert_contains "no-false-positive findings=0" "$r" "findings=0"
 assert_contains "no-false-positive -> READINESS_OK" "$r" "READINESS_OK"
 
 F=$(mkjson codexfmt '[
-  {author:"chatgpt-codex-connector[bot]", body:"![P1 Badge](https://img.shields.io/badge/P1-red?style=flat) Count findings AND ![P2 Badge](https://img.shields.io/badge/P2-yellow?style=flat) validate port"},
+  {author:"chatgpt-codex-connector[bot]", body:"![P1 Badge](https://img.shields.io/badge/P1-red?style=flat) Count findings\n![P2 Badge](https://img.shields.io/badge/P2-yellow?style=flat) validate port"},
   {author:"me[bot]", body:"| 1 | count | VALID | fixed |"}
 ]')
 r=$(run_gate "$F")
@@ -155,10 +155,10 @@ bash "$GATE" 123 --comments-json >/dev/null 2>&1
 assert_exit "--comments-json missing arg exit 3" 3 "$?"
 
 GATE_BODY=$(cat "$GATE")
-if [[ "$GATE_BODY" == *'grep -owE'* ]]; then
-  pass "portability: uses POSIX grep -ow whole-word matching"
+if [[ "$GATE_BODY" == *"NB='[^A-Za-z0-9_]'"* ]]; then
+  pass "portability: whole-word matching uses POSIX bracket boundaries"
 else
-  fail "portability: uses POSIX grep -ow" "present" "missing"
+  fail "portability: POSIX bracket word boundaries" "present" "missing"
 fi
 
 if [[ "$GATE_BODY" == *'export PYTHONUTF8=1'* ]]; then
@@ -172,10 +172,18 @@ F=$(mkjson adjacent '[
   {author:"me[bot]", body:"| 1 | a | VALID | fixed |"}
 ]')
 r=$(run_gate "$F")
-assert_contains "adjacent words -> findings=2" "$r" "findings=2"
+assert_contains "adjacent words on one line -> findings=1" "$r" "findings=1"
+
+F=$(mkjson negated-summary '[
+  {author:"claude[bot]", body:"No CRITICAL or IMPORTANT issues found; 1 SUGGESTION\n0 CRITICAL, 0 IMPORTANT\nCRITICAL: 0"},
+  {author:"me[bot]", body:"| 1 | a | VALID | fixed |"}
+]')
+r=$(run_gate "$F")
+assert_contains "negated/tallied summary -> findings=1" "$r" "findings=1"
+assert_contains "negated/tallied summary -> READINESS_OK" "$r" "READINESS_OK"
 
 F=$(mkjson prose-repeat '[
-  {author:"claude[bot]", body:"CRITICAL one. IMPORTANT two."},
+  {author:"claude[bot]", body:"CRITICAL one.\nIMPORTANT two."},
   {author:"me[bot]", body:"| 1 | a | VALID | fixed |\nThe claim is VALID because the code confirms it. VALID indeed."}
 ]')
 r=$(run_gate "$F")
@@ -420,6 +428,11 @@ F=$(mkjson conv-badge '[
   {author:"me[bot]", body:"| 1 | x | VALID | y |"}
 ]')
 converge "codex-badges" "$F"
+F=$(mkjson conv-negated '[
+  {author:"claude[bot]", body:"No CRITICAL or IMPORTANT issues found; 1 SUGGESTION\nzero CRITICAL/IMPORTANT findings\nSUGGESTION: 0\nReviewed without CRITICAL findings\n[P1] CRITICAL: real one"},
+  {author:"me[bot]", body:"| 1 | a | VALID | x |"}
+]')
+converge "negated-tallies" "$F"
 F=$(mkjson conv-plain '[
   {author:"some-reviewer[bot]", body:"[P1] null deref\n[P2] missing timeout"},
   {author:"me[bot]", body:"| 1 | null deref | VALID | fixed |"}

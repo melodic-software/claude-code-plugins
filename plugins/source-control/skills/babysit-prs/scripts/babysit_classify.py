@@ -321,6 +321,17 @@ def skip_downgrade(text: str) -> bool:
 SEVERITY_WORDS_RE = re.compile(r"\b(?:CRITICAL|IMPORTANT|SUGGESTION)\b")
 SEVERITY_BADGE_RE = re.compile(r"/badge/P[0-3]-")
 SEVERITY_PLAIN_RE = re.compile(r"\[P[0-3]\]")
+_SEVERITY_WORD = r"(?:CRITICAL|IMPORTANT|SUGGESTION)"
+NEGATED_SEVERITY_RE = re.compile(
+    r"\b(?i:no|zero|0|without)\s+"
+    + _SEVERITY_WORD
+    + r"(?:(?:\s*[,/]\s*|\s+(?i:or|and|nor)\s+)(?:(?i:no|zero|0)\s+)?"
+    + _SEVERITY_WORD
+    + r")*\b"
+    + r"|\b"
+    + _SEVERITY_WORD
+    + r"\s*[:=]\s*0\b"
+)
 _CELL_DECORATION = r"[^A-Za-z0-9_|]*"
 _CELL_ANNOTATION = r"(?:[ \t]*[^A-Za-z0-9_ \t|][^|]*)?[ \t]*"
 _CLASSIFY_CELL = (
@@ -390,10 +401,11 @@ def severity_occurrences(text: str) -> int:
     """Count source-finding severity markers in one body.
 
     Public because the finding vocabulary has exactly one home: the resolver's
-    per-thread finding count (`babysit_resolve_thread.project_thread`) asks the
-    same question of a GraphQL comment body that `count_findings` asks of the
-    REST-shaped snapshot, and a second copy of the three patterns is the
-    divergence class this module exists to close.
+    per-thread finding count (`babysit_resolve_thread.project_thread`) scans a
+    GraphQL comment body with the same three patterns `finding_lines` uses for
+    the REST-shaped snapshot, and a second copy of them is the divergence class
+    this module exists to close. The resolver keeps per-marker counting because
+    its multi-finding guard fails closed: an over-count there only refuses.
     """
     return (
         len(SEVERITY_WORDS_RE.findall(text))
@@ -402,12 +414,30 @@ def severity_occurrences(text: str) -> int:
     )
 
 
-def count_findings(comments: list[dict[str, Any]], self_logins: frozenset[str]) -> int:
-    """Count currently-open source-finding occurrences across every comment body.
+def finding_lines(text: str) -> int:
+    """Count the lines of one body that carry a live severity marker.
 
-    Ports the readiness gate's occurrence counting (one marker per finding, not
-    per line, so a multi-finding line is not under-counted) with two rules the
-    gate documents:
+    One finding per line, not per marker: a line that names several severities
+    (`[P1] CRITICAL: ...`) is one item, and a finding whose detail runs onto
+    unmarked continuation lines is still one. Negated or zero-tally mentions
+    (`No CRITICAL or IMPORTANT issues`, `0 SUGGESTION`, `CRITICAL: 0`) are
+    removed before the scan, so a review summary counts only the severities it
+    reports as present. A residual over-count (a summary line restating a
+    tally, a continuation line repeating a severity word) is resolved by a
+    classification row for that line, never by editing the reviewer's text.
+    """
+    return sum(
+        1
+        for line in text.splitlines()
+        if severity_occurrences(NEGATED_SEVERITY_RE.sub("", line))
+    )
+
+
+def count_findings(comments: list[dict[str, Any]], self_logins: frozenset[str]) -> int:
+    """Count currently-open source findings across every comment body.
+
+    Counts one finding per marked line (`finding_lines`) with two rules the
+    readiness gate documents:
 
     * Self classification-table rows are excluded from the finding corpus so a
       reply row that repeats the source severity word does not mint a phantom
@@ -424,7 +454,7 @@ def count_findings(comments: list[dict[str, Any]], self_logins: frozenset[str]) 
         body = str(comment.get("body") or "")
         if is_self_login(author, self_logins):
             body = strip_classification_rows(body)
-        total += severity_occurrences(body)
+        total += finding_lines(body)
     return total
 
 
