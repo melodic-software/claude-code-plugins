@@ -385,7 +385,7 @@ class ReportTests(unittest.TestCase):
             "main", "t", "t", "Bash", {"command": "git push origin x"}
         )
 
-        def scan(transcript: Path, since: Any, deadline: float, offsets: Any) -> Any:
+        def scan(_transcript: Path, _since: Any, deadline: float, _offsets: Any) -> Any:
             clock[0] = deadline + 0.001
             return away_report.Scan([push], [], set(), [], {})
 

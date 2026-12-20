@@ -1,5 +1,4 @@
 #!/usr/bin/env python3
-# -*- coding: utf-8 -*-
 """Observer events, labeling packets and label adjudication for a labeling run.
 
     observer_extract.py events --usage-dir DIR --out FILE [--projects DIR ...] [--ledger-dir DIR ...]
