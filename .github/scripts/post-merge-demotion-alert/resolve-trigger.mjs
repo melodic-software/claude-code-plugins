@@ -13,12 +13,7 @@ export const ALLOWED_WORKFLOW_EVENTS = new Set([
   `${SILENT_REVERT_WORKFLOW}:push`,
 ]);
 
-export const RED_CONCLUSIONS = new Set([
-  "failure",
-  "timed_out",
-  "startup_failure",
-  "cancelled",
-]);
+export const RED_CONCLUSIONS = new Set(["failure", "timed_out", "startup_failure", "cancelled"]);
 
 const PR_CHECKS_CONCLUSIONS = "success failure timed_out startup_failure cancelled";
 const SILENT_REVERT_CONCLUSIONS =
@@ -56,7 +51,11 @@ function isAllowedWorkflowRun(workflowRun, repository) {
 }
 
 function evaluateWorkflowRun(workflowRun, repository) {
-  if (!workflowRun || typeof workflowRun !== "object" || !isAllowedWorkflowRun(workflowRun, repository)) {
+  if (
+    !workflowRun ||
+    typeof workflowRun !== "object" ||
+    !isAllowedWorkflowRun(workflowRun, repository)
+  ) {
     return { ...BASE_RESULT };
   }
   const name = String(workflowRun.name ?? "");
@@ -67,13 +66,12 @@ function evaluateWorkflowRun(workflowRun, repository) {
     isSilentRevert ||
     RED_CONCLUSIONS.has(conclusion) ||
     (conclusion === "success" && runAttempt >= 2);
-  const runCloseCleared = false;
 
   return {
     ...BASE_RESULT,
-    verify: runDemotion || runCloseCleared ? "true" : "false",
+    verify: runDemotion ? "true" : "false",
     "run-demotion": runDemotion ? "true" : "false",
-    "run-close-cleared": runCloseCleared ? "true" : "false",
+    "run-close-cleared": "false",
     "trusted-path": isSilentRevert
       ? ".github/workflows/post-merge-detect-silent-revert.yml"
       : ".github/workflows/pr-require-checks.yml",
@@ -82,13 +80,7 @@ function evaluateWorkflowRun(workflowRun, repository) {
   };
 }
 
-export function evaluateDemotionTrigger({
-  eventName,
-  ref,
-  repository,
-  closeCleared,
-  workflowRun,
-}) {
+export function evaluateDemotionTrigger({ eventName, ref, repository, closeCleared, workflowRun }) {
   if (eventName === "workflow_dispatch") {
     return evaluateDispatch(ref, closeCleared);
   }

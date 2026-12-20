@@ -15,15 +15,18 @@ rc=0
 nonce="$(od -An -N8 -tx1 /dev/urandom | tr -d ' \n')"
 echo "Advisory nonce: $nonce"
 
-max_workers="${PYTHON_WORKERS:-3}"
-[[ "$max_workers" =~ ^[1-9][0-9]*$ ]] || max_workers=3
+max_workers="${PYTHON_WORKERS:-2}"
+[[ "$max_workers" =~ ^[1-9][0-9]*$ ]] || max_workers=2
 
 xdist_suites=()
+solo_suites=()
 parallel_suites=()
 while IFS= read -r suite; do
   [[ -n "$suite" ]] || continue
   if [[ $suite == plugins/planning/surface/* || $suite == plugins/planning/shared/tests/test_share.* || $suite == plugins/session-flow/scripts/tests/test_save_point.* || $suite == plugins/session-flow/skills/audit-sessions/scripts/tests/test_collect.* ]]; then
     xdist_suites+=("$suite")
+  elif [[ $suite == plugins/evals/long-tasks/tests/test_long_tasks.py ]]; then
+    solo_suites+=("$suite")
   else
     parallel_suites+=("$suite")
   fi
@@ -39,11 +42,20 @@ for suite in "${xdist_suites[@]}"; do
   [[ "$suite_rc" = 0 ]] || rc=1
 done
 
+for suite in "${solo_suites[@]}"; do
+  echo "python -m pytest -q -o tmp_path_retention_policy=none -- $suite # nonce $nonce" >&2
+  suite_rc=0
+  python -m pytest -q -o tmp_path_retention_policy=none -- "$suite" || suite_rc=$?
+  echo "pytest exit $suite_rc -- $suite # nonce $nonce" >&2
+  [[ "$suite_rc" = 0 ]] || rc=1
+done
+
 if ((${#parallel_suites[@]} > 0)); then
   log_dir="$(mktemp -d "$RUNNER_TEMP/py-leg.XXXXXX")"
   declare -a pids=()
   declare -a logs=()
   declare -a names=()
+  declare -a tmps=()
 
   reap_one() {
     local idx="$1"
@@ -51,6 +63,7 @@ if ((${#parallel_suites[@]} > 0)); then
     wait "${pids[$idx]}" || suite_rc=$?
     cat "${logs[$idx]}"
     echo "pytest exit $suite_rc -- ${names[$idx]} # nonce $nonce" >&2
+    rm -rf "${tmps[$idx]}"
     [[ "$suite_rc" = 0 ]] || rc=1
   }
 
@@ -59,11 +72,14 @@ if ((${#parallel_suites[@]} > 0)); then
   idx=0
   for suite in "${parallel_suites[@]}"; do
     log_file="$log_dir/$idx.log"
-    echo "python -m pytest -q -o tmp_path_retention_policy=none -- $suite # nonce $nonce" >&2
-    python -m pytest -q -o tmp_path_retention_policy=none -- "$suite" >"$log_file" 2>&1 &
+    worker_tmp="$log_dir/w-$idx"
+    mkdir -p "$worker_tmp/sys"
+    echo "python -m pytest -q -o tmp_path_retention_policy=none --basetemp=$worker_tmp/bt -- $suite # nonce $nonce" >&2
+    TMPDIR="$worker_tmp/sys" python -m pytest -q -o tmp_path_retention_policy=none --basetemp="$worker_tmp/bt" -- "$suite" >"$log_file" 2>&1 &
     pids[idx]=$!
     logs[idx]="$log_file"
     names[idx]="$suite"
+    tmps[idx]="$worker_tmp"
     idx=$((idx + 1))
     active=$((active + 1))
     if ((active >= max_workers)); then

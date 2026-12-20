@@ -71,7 +71,7 @@ export function main(): number {
     return 0;
   } catch (error) {
     const msg = error instanceof Error ? error.message : String(error);
-    console.log(`::error::${msg}`);
+    process.stderr.write(`::error::${msg}\n`);
     return 1;
   }
 }
