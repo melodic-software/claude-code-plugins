@@ -355,8 +355,13 @@ def yaml_records(text: str) -> dict[str, str]:
         try:
             document.write_text(text, encoding="utf-8")
             proc = _gh.run_command(
-                [bash, "-c", 'LC_ALL=C exec awk -f "$0" "$1"']
-                + [str(_types.PARSER.with_name("yaml-subset.awk")), str(document)],
+                [
+                    bash,
+                    "-c",
+                    'LC_ALL=C exec awk -f "$0" "$1"',
+                    str(_types.PARSER.with_name("yaml-subset.awk")),
+                    str(document),
+                ],
                 CommandOptions(allowed_executables=(bash,), check=False),
             )
         except (RuntimeError, ValueError, OSError) as exc:
@@ -405,23 +410,23 @@ def _merge_names(text: str, key: str) -> bool:
 
 
 __all__ = (
-    "_SHELL_NAMES",
-    "_is_wsl_relay",
-    "_accept_bash",
-    "_path_candidates",
-    "resolve_bash",
-    "_shared_bash",
     "_CONCERN_ANSWERS",
-    "_concern_values",
-    "_PARSE_AS_READER",
-    "_reader_lines",
-    "_read_concern_values",
     "_FLOOR_ROWS",
-    "floor_paths_in",
     "_ISSUE_STATUS",
+    "_PARSE_AS_READER",
+    "_SHELL_NAMES",
+    "_accept_bash",
+    "_concern_values",
+    "_is_wsl_relay",
     "_issue_status_config",
     "_issue_status_rows",
-    "yaml_records",
-    "_records_below",
     "_merge_names",
+    "_path_candidates",
+    "_read_concern_values",
+    "_reader_lines",
+    "_records_below",
+    "_shared_bash",
+    "floor_paths_in",
+    "resolve_bash",
+    "yaml_records",
 )

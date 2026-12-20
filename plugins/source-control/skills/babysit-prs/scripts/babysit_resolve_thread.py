@@ -215,11 +215,11 @@ from babysit_gh import (
     fetch_review_threads,
     gh_capture,
     gh_json,
-    gh_http_status as http_status_from_text,
     is_owner_repo_pair,
     parse_repo_number,
     resolve_authors,
 )
+from babysit_gh import gh_http_status as http_status_from_text
 from babysit_util import (
     configure_stdio,
     dig,
@@ -228,7 +228,6 @@ from babysit_util import (
     parse_csv_set,
     split_owner,
 )
-
 
 AUDIT_LOG_NAME = "resolve-thread-audit.jsonl"
 AUDIT_LOG_ROTATE_BYTES = 1024 * 1024
@@ -861,7 +860,7 @@ def repo_lane_identity(repo: str, number: int) -> tuple[str | None, str]:
         base_sha = payload.get("baseRefOid") if is_json_object(payload) else None
         if not isinstance(base_sha, str) or not base_sha:
             return None, f"no base commit read for {repo}#{number}"
-        import babysit_merge_policy  # noqa: PLC0415 -- heavy; only this path needs it
+        import babysit_merge_policy
 
         return babysit_merge_policy.lane_identity(repo, base_sha)
     except (RuntimeError, ValueError, json.JSONDecodeError) as exc:
@@ -872,8 +871,7 @@ def parse_extra_bot_logins(raw: str | None) -> frozenset[str]:
     return frozenset(parse_csv_set(raw))
 
 
-def main() -> int:
-    configure_stdio()
+def _build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(description=__doc__, allow_abbrev=False)
     parser.add_argument("pr", help="owner/repo#number or PR URL")
     parser.add_argument(
@@ -1019,17 +1017,334 @@ def main() -> int:
             "already answered instead of refusing the PR; empty keeps the refusal"
         ),
     )
-    args = parser.parse_args()
+    return parser
+
+
+def _validate_independent_args(
+    args: argparse.Namespace, number: int, evidence_args: dict[str, str | None]
+) -> str | None:
+    conflicting = [
+        flag
+        for flag, enabled in (
+            ("--autonomous", args.autonomous),
+            ("--include-human", args.include_human),
+            ("--allow-unpinned-thread", args.allow_unpinned_thread),
+        )
+        if enabled
+    ]
+    if conflicting:
+        return (
+            f"--independent-resolver is refused with {', '.join(conflicting)}. "
+            "It is a parallel mode, never a relaxation: --autonomous is the "
+            "merging worker's own guard and cannot also be the independent "
+            "one, --include-human would widen authorship in the same call "
+            "that drops the isOutdated requirement, and there is no unpinned "
+            "unattended resolve"
+        )
+    if args.disposition is None:
+        return (
+            "--independent-resolver requires --disposition "
+            f"{{{','.join(sorted(DISPOSITION_EVIDENCE))}}} -- the mode "
+            "resolves on validated evidence, and an unnamed disposition has "
+            "no evidence to validate"
+        )
+    if not args.thread_id:
+        return (
+            "--independent-resolver requires a single pinned --thread-id; "
+            "bulk is refused. Evidence is a claim about ONE finding, so a "
+            "bulk call would apply one thread's evidence to every thread"
+        )
+    required_flag = DISPOSITION_EVIDENCE[args.disposition]
+    if evidence_args[required_flag] is None:
+        return (
+            f"--disposition {args.disposition} requires {required_flag}; "
+            "missing evidence refuses rather than resolving unproven"
+        )
+    surplus = [
+        flag
+        for flag, value in evidence_args.items()
+        if value is not None and flag != required_flag
+    ]
+    if surplus:
+        return (
+            f"--disposition {args.disposition} accepts only {required_flag}; "
+            f"remove {', '.join(surplus)}. Evidence is paired to its claim so "
+            "the script validates what was actually asserted"
+        )
+    return _validate_evidence_values(args, number)
+
+
+def _validate_evidence_values(args: argparse.Namespace, number: int) -> str | None:
+    if args.fix_commit is not None and not FIX_COMMIT_RE.match(args.fix_commit.strip()):
+        return (
+            f"--fix-commit {args.fix_commit!r} is not a 7-40 character hex "
+            "commit SHA; an unparsable SHA is refused, never looked up"
+        )
+    if args.tracker_item is not None and not TRACKER_ITEM_RE.match(
+        args.tracker_item.strip()
+    ):
+        return (
+            f"--tracker-item {args.tracker_item!r} is not owner/repo#N, #N, "
+            "or N; an unparsable item id is refused, never looked up"
+        )
+    if args.linked_pr is not None:
+        if not LINKED_PR_RE.match(args.linked_pr.strip()):
+            return (
+                f"--linked-pr {args.linked_pr!r} is not a PR number; an "
+                "unparsable number is refused, never looked up"
+            )
+        if int(args.linked_pr.strip()) == number:
+            return (
+                f"--linked-pr {args.linked_pr!r} names the PR under review; "
+                "a fix in this PR is the fixed disposition (--fix-commit)"
+            )
+    return None
+
+
+def _validate_cli_flags(args: argparse.Namespace, number: int) -> str | None:
+    if args.expected_comment_count is not None and not args.thread_id:
+        return (
+            "--expected-comment-count requires --thread-id -- a count "
+            "pin with no thread id to pin it to would silently fall "
+            "through to resolving every eligible thread instead of refusing"
+        )
+    if args.expected_last_updated is not None and not args.thread_id:
+        return (
+            "--expected-last-updated requires --thread-id -- a "
+            "last-updated pin with no thread id to pin it to would "
+            "silently fall through to resolving every eligible thread"
+        )
+    evidence_args: dict[str, str | None] = {
+        "--fix-commit": args.fix_commit,
+        "--tracker-item": args.tracker_item,
+        "--counter-evidence": args.counter_evidence,
+        "--linked-pr": args.linked_pr,
+    }
+    if not args.independent_resolver:
+        stray = [flag for flag, value in evidence_args.items() if value is not None]
+        if args.disposition is not None:
+            stray.insert(0, "--disposition")
+        if stray:
+            return (
+                f"{', '.join(stray)} requires --independent-resolver -- these are "
+                "the third mode's evidence contract, and accepting them in a mode "
+                "that never validates them would silently report an unchecked "
+                "claim as a checked one"
+            )
+    elif err := _validate_independent_args(args, number, evidence_args):
+        return err
+    return _validate_pin_and_autonomous_flags(args)
+
+
+def _validate_pin_and_autonomous_flags(args: argparse.Namespace) -> str | None:
+    if args.own_pr_lane_logins is not None and not args.autonomous:
+        return (
+            "--own-pr-lane-logins requires --autonomous; it is the worker "
+            "tier's own-PR exception and widens no other mode"
+        )
+    if args.resolve and args.autonomous and not args.thread_id:
+        return (
+            "--autonomous --resolve requires a single pinned "
+            "--thread-id (with --expected-comment-count and "
+            "--expected-last-updated); an unattended worker may not "
+            "bulk-resolve. A worker's own push marks a thread "
+            "isOutdated, so the bulk autonomous path would clear "
+            "threads that changed since they were vetted with no proof "
+            "the finding was addressed. Resolve each vetted thread "
+            "individually as a per-thread pinned loop instead"
+        )
+    if args.resolve and args.autonomous and args.allow_unpinned_thread:
+        return (
+            "--allow-unpinned-thread is refused in --autonomous mode; "
+            "there is no unpinned autonomous resolve. An unattended "
+            "worker must pin every --thread-id resolve with "
+            "--expected-comment-count and --expected-last-updated. "
+            "--allow-unpinned-thread is an interactive-only override"
+        )
+    if args.resolve and args.thread_id and not args.allow_unpinned_thread:
+        missing = [
+            flag
+            for flag, value in (
+                ("--expected-comment-count", args.expected_comment_count),
+                ("--expected-last-updated", args.expected_last_updated),
+            )
+            if value is None
+        ]
+        if missing:
+            return (
+                "--resolve --thread-id requires both "
+                "--expected-comment-count and --expected-last-updated "
+                "to pin the comment count and latest comment-edit "
+                "timestamp observed when the thread was vetted; "
+                f"missing: {', '.join(missing)}; pass "
+                "--allow-unpinned-thread to override interactively"
+            )
+    return None
+
+
+def _resolve_self_logins(raw: str | None) -> frozenset[str]:
+    try:
+        return normalize_self_logins(resolve_authors(raw))
+    except RuntimeError:
+        return normalize_self_logins(
+            token
+            for token in (raw or "").split(",")
+            if token.strip().casefold() != "@me"
+        )
+
+
+def _evaluate_thread(
+    thread: dict[str, object],
+    args: argparse.Namespace,
+    repo_number: tuple[str, int],
+    mode_own: tuple[str, bool],
+) -> dict[str, object]:
+    repo, number = repo_number
+    _mode, own_pr = mode_own
+    verdict = classify(
+        thread,
+        ClassifyFlags(
+            autonomous=args.autonomous,
+            only_outdated=args.only_outdated,
+            include_human=args.include_human,
+            independent=args.independent_resolver,
+            pinned_thread=bool(args.thread_id),
+            own_pr=own_pr,
+        ),
+    )
+    entry: dict[str, object] = {
+        "id": thread["id"],
+        "author": thread["author"],
+        "authorType": thread["authorType"],
+        "path": thread["path"],
+        "isOutdated": thread["isOutdated"],
+        "botOnly": thread["botOnly"],
+        "laneAnswered": thread.get("laneAnswered"),
+        "severityFlagged": thread.get("severityFlagged"),
+        "findingCount": thread.get("findingCount"),
+        "commentCount": thread.get("commentCount"),
+        "lastCommentUpdatedAt": thread.get("lastCommentUpdatedAt"),
+    }
+    stale_pin = (
+        args.expected_comment_count is not None
+        and thread.get("commentCount") != args.expected_comment_count
+    ) or (
+        args.expected_last_updated is not None
+        and thread.get("lastCommentUpdatedAt") != args.expected_last_updated
+    )
+    evidence_refusal = ""
+    if verdict == "eligible" and not stale_pin and args.independent_resolver:
+        verified, evidence_refusal = verify_disposition(
+            thread,
+            repo=repo,
+            number=number,
+            evidence=DispositionEvidence(
+                disposition=args.disposition,
+                fix_commit=args.fix_commit,
+                tracker_item=args.tracker_item,
+                counter_evidence=args.counter_evidence,
+                linked_pr=args.linked_pr,
+            ),
+        )
+        if verified:
+            entry["disposition"] = args.disposition
+    if verdict != "eligible":
+        entry["action"] = verdict
+    elif stale_pin:
+        entry["action"] = "refused-stale-pin"
+        if args.expected_comment_count is not None:
+            entry["expectedCommentCount"] = args.expected_comment_count
+        if args.expected_last_updated is not None:
+            entry["expectedLastUpdated"] = args.expected_last_updated
+    elif evidence_refusal:
+        entry["action"] = evidence_refusal
+        entry["disposition"] = args.disposition
+    elif not args.resolve:
+        entry["action"] = "would-resolve"
+    else:
+        _apply_thread_resolution(thread, entry, args, repo_number, mode_own)
+    return entry
+
+
+def _apply_thread_resolution(
+    thread: dict[str, object],
+    entry: dict[str, object],
+    args: argparse.Namespace,
+    repo_number: tuple[str, int],
+    mode_own: tuple[str, bool],
+) -> None:
+    repo, number = repo_number
+    mode, own_pr = mode_own
+    ok, err = resolve_thread(str(thread["id"]))
+    entry["action"] = "resolved" if ok else "resolve-failed"
+    if err:
+        entry["error"] = err
+    if ok:
+        append_resolve_thread_audit(
+            {
+                "route": "source-control-babysit-resolve-thread",
+                "pr": f"{repo}#{number}",
+                "thread_id": thread["id"],
+                "path": thread.get("path"),
+                "mode": mode,
+                "disposition": args.disposition,
+                "expected_comment_count": args.expected_comment_count,
+                "expected_last_updated": args.expected_last_updated,
+                "is_outdated": thread.get("isOutdated"),
+                "severity_flagged": thread.get("severityFlagged"),
+                "own_pr": own_pr,
+            }
+        )
+
+
+def _check_own_pr_gate(
+    args: argparse.Namespace,
+    repo: str,
+    number: int,
+    self_logins: frozenset[str],
+    lane_logins: frozenset[str],
+) -> tuple[bool, frozenset[str], str | None, int | None]:
+    lane_logins_source = "--own-pr-lane-logins" if lane_logins else None
+    if not (args.autonomous or args.independent_resolver):
+        return False, lane_logins, lane_logins_source, None
+    try:
+        pr_author = fetch_pull_request_author(repo, number)
+    except (RuntimeError, ValueError, json.JSONDecodeError) as exc:
+        print(json.dumps({"pr": args.pr, "error": f"{type(exc).__name__}: {exc}"}))
+        return False, lane_logins, lane_logins_source, 2
+    own_pr = is_self_login(pr_author, self_logins)
+    if own_pr and args.autonomous and not lane_logins:
+        identity, lane_logins_source = repo_lane_identity(repo, number)
+        lane_logins = normalize_login_set([identity] if identity else [])
+    if own_pr and args.autonomous and not lane_logins:
+        print(
+            json.dumps(
+                {
+                    "pr": args.pr,
+                    "prAuthor": pr_author,
+                    "skippedOwnPr": True,
+                    "laneLoginsSource": lane_logins_source,
+                    "eligibleCount": 0,
+                    "humanThreadsActed": 0,
+                    "threads": [],
+                    "error": (
+                        "refused: PR author is a configured self login; "
+                        "--autonomous does not resolve threads on own PRs "
+                        "without a lane login"
+                    ),
+                },
+                indent=2,
+            )
+        )
+        return own_pr, lane_logins, lane_logins_source, 2 if args.resolve else 0
+    return own_pr, lane_logins, lane_logins_source, None
+
+
+def main() -> int:
+    configure_stdio()
+    args = _build_parser().parse_args()
 
     def _refuse(message: str, code: int = 2, **envelope: object) -> int:
-        """Emit one refusal envelope on stdout and return its exit code.
-
-        `envelope` carries the extra fields a caller branches on before the
-        error text (`inScope`), so the key order every consumer already reads is
-        fixed here rather than restated per refusal. The same helper
-        `babysit_merge.py::main` defines, for the same reason; the default code
-        is the usage-error exit, which most refusals here are.
-        """
         print(json.dumps({"pr": args.pr, **envelope, "error": message}))
         return code
 
@@ -1042,167 +1357,13 @@ def main() -> int:
             3,
             inScope=False,
         )
-
     try:
         repo, number = parse_repo_number(args.pr)
     except ValueError as exc:
         print(json.dumps({"error": str(exc)}))
         return 2
-
-    if args.expected_comment_count is not None and not args.thread_id:
-        return _refuse(
-            "--expected-comment-count requires --thread-id -- a count "
-            "pin with no thread id to pin it to would silently fall "
-            "through to resolving every eligible thread instead of refusing"
-        )
-
-    if args.expected_last_updated is not None and not args.thread_id:
-        return _refuse(
-            "--expected-last-updated requires --thread-id -- a "
-            "last-updated pin with no thread id to pin it to would "
-            "silently fall through to resolving every eligible thread"
-        )
-
-    evidence_args: dict[str, str | None] = {
-        "--fix-commit": args.fix_commit,
-        "--tracker-item": args.tracker_item,
-        "--counter-evidence": args.counter_evidence,
-        "--linked-pr": args.linked_pr,
-    }
-
-    if not args.independent_resolver:
-        stray = [flag for flag, value in evidence_args.items() if value is not None]
-        if args.disposition is not None:
-            stray.insert(0, "--disposition")
-        if stray:
-            return _refuse(
-                f"{', '.join(stray)} requires --independent-resolver -- these are "
-                "the third mode's evidence contract, and accepting them in a mode "
-                "that never validates them would silently report an unchecked "
-                "claim as a checked one"
-            )
-    else:
-        conflicting = [
-            flag
-            for flag, enabled in (
-                ("--autonomous", args.autonomous),
-                ("--include-human", args.include_human),
-                ("--allow-unpinned-thread", args.allow_unpinned_thread),
-            )
-            if enabled
-        ]
-        if conflicting:
-            return _refuse(
-                f"--independent-resolver is refused with {', '.join(conflicting)}. "
-                "It is a parallel mode, never a relaxation: --autonomous is the "
-                "merging worker's own guard and cannot also be the independent "
-                "one, --include-human would widen authorship in the same call "
-                "that drops the isOutdated requirement, and there is no unpinned "
-                "unattended resolve"
-            )
-        if args.disposition is None:
-            return _refuse(
-                "--independent-resolver requires --disposition "
-                f"{{{','.join(sorted(DISPOSITION_EVIDENCE))}}} -- the mode "
-                "resolves on validated evidence, and an unnamed disposition has "
-                "no evidence to validate"
-            )
-        if not args.thread_id:
-            return _refuse(
-                "--independent-resolver requires a single pinned --thread-id; "
-                "bulk is refused. Evidence is a claim about ONE finding, so a "
-                "bulk call would apply one thread's evidence to every thread"
-            )
-        required_flag = DISPOSITION_EVIDENCE[args.disposition]
-        if evidence_args[required_flag] is None:
-            return _refuse(
-                f"--disposition {args.disposition} requires {required_flag}; "
-                "missing evidence refuses rather than resolving unproven"
-            )
-        surplus = [
-            flag
-            for flag, value in evidence_args.items()
-            if value is not None and flag != required_flag
-        ]
-        if surplus:
-            return _refuse(
-                f"--disposition {args.disposition} accepts only {required_flag}; "
-                f"remove {', '.join(surplus)}. Evidence is paired to its claim so "
-                "the script validates what was actually asserted"
-            )
-        if args.fix_commit is not None and not FIX_COMMIT_RE.match(
-            args.fix_commit.strip()
-        ):
-            return _refuse(
-                f"--fix-commit {args.fix_commit!r} is not a 7-40 character hex "
-                "commit SHA; an unparsable SHA is refused, never looked up"
-            )
-        if args.tracker_item is not None and not TRACKER_ITEM_RE.match(
-            args.tracker_item.strip()
-        ):
-            return _refuse(
-                f"--tracker-item {args.tracker_item!r} is not owner/repo#N, #N, "
-                "or N; an unparsable item id is refused, never looked up"
-            )
-        if args.linked_pr is not None:
-            if not LINKED_PR_RE.match(args.linked_pr.strip()):
-                return _refuse(
-                    f"--linked-pr {args.linked_pr!r} is not a PR number; an "
-                    "unparsable number is refused, never looked up"
-                )
-            if int(args.linked_pr.strip()) == number:
-                return _refuse(
-                    f"--linked-pr {args.linked_pr!r} names the PR under review; "
-                    "a fix in this PR is the fixed disposition (--fix-commit)"
-                )
-
-    lane_logins = normalize_login_set(parse_csv_set(args.own_pr_lane_logins))
-    if args.own_pr_lane_logins is not None and not args.autonomous:
-        return _refuse(
-            "--own-pr-lane-logins requires --autonomous; it is the worker "
-            "tier's own-PR exception and widens no other mode"
-        )
-
-    if args.resolve and args.autonomous and not args.thread_id:
-        return _refuse(
-            "--autonomous --resolve requires a single pinned "
-            "--thread-id (with --expected-comment-count and "
-            "--expected-last-updated); an unattended worker may not "
-            "bulk-resolve. A worker's own push marks a thread "
-            "isOutdated, so the bulk autonomous path would clear "
-            "threads that changed since they were vetted with no proof "
-            "the finding was addressed. Resolve each vetted thread "
-            "individually as a per-thread pinned loop instead"
-        )
-
-    if args.resolve and args.autonomous and args.allow_unpinned_thread:
-        return _refuse(
-            "--allow-unpinned-thread is refused in --autonomous mode; "
-            "there is no unpinned autonomous resolve. An unattended "
-            "worker must pin every --thread-id resolve with "
-            "--expected-comment-count and --expected-last-updated. "
-            "--allow-unpinned-thread is an interactive-only override"
-        )
-
-    if args.resolve and args.thread_id and not args.allow_unpinned_thread:
-        missing = [
-            flag
-            for flag, value in (
-                ("--expected-comment-count", args.expected_comment_count),
-                ("--expected-last-updated", args.expected_last_updated),
-            )
-            if value is None
-        ]
-        if missing:
-            return _refuse(
-                "--resolve --thread-id requires both "
-                "--expected-comment-count and --expected-last-updated "
-                "to pin the comment count and latest comment-edit "
-                "timestamp observed when the thread was vetted; "
-                f"missing: {', '.join(missing)}; pass "
-                "--allow-unpinned-thread to override interactively"
-            )
-
+    if err := _validate_cli_flags(args, number):
+        return _refuse(err)
     owner = split_owner(repo)
     if owner not in allowed:
         return _refuse(
@@ -1211,47 +1372,13 @@ def main() -> int:
             inScope=False,
         )
 
-    try:
-        self_logins = normalize_self_logins(resolve_authors(args.self_logins))
-    except RuntimeError:
-        self_logins = normalize_self_logins(
-            token
-            for token in (args.self_logins or "").split(",")
-            if token.strip().casefold() != "@me"
-        )
-
-    own_pr = False
-    lane_logins_source = "--own-pr-lane-logins" if lane_logins else None
-    if args.autonomous or args.independent_resolver:
-        try:
-            pr_author = fetch_pull_request_author(repo, number)
-        except (RuntimeError, ValueError, json.JSONDecodeError) as exc:
-            return _refuse(f"{type(exc).__name__}: {exc}")
-        own_pr = is_self_login(pr_author, self_logins)
-        if own_pr and args.autonomous and not lane_logins:
-            identity, lane_logins_source = repo_lane_identity(repo, number)
-            lane_logins = normalize_login_set([identity] if identity else [])
-        if own_pr and args.autonomous and not lane_logins:
-            print(
-                json.dumps(
-                    {
-                        "pr": args.pr,
-                        "prAuthor": pr_author,
-                        "skippedOwnPr": True,
-                        "laneLoginsSource": lane_logins_source,
-                        "eligibleCount": 0,
-                        "humanThreadsActed": 0,
-                        "threads": [],
-                        "error": (
-                            "refused: PR author is a configured self login; "
-                            "--autonomous does not resolve threads on own PRs "
-                            "without a lane login"
-                        ),
-                    },
-                    indent=2,
-                )
-            )
-            return 2 if args.resolve else 0
+    self_logins = _resolve_self_logins(args.self_logins)
+    lane_logins = normalize_login_set(parse_csv_set(args.own_pr_lane_logins))
+    own_pr, lane_logins, lane_logins_source, early_exit = _check_own_pr_gate(
+        args, repo, number, self_logins, lane_logins
+    )
+    if early_exit is not None:
+        return early_exit
 
     try:
         threads = fetch_threads(
@@ -1264,107 +1391,23 @@ def main() -> int:
     except (RuntimeError, ValueError, json.JSONDecodeError) as exc:
         return _refuse(f"{type(exc).__name__}: {exc}")
 
-    if args.autonomous:
-        mode = "autonomous"
-    elif args.independent_resolver:
-        mode = "independent-resolver"
-    else:
-        mode = "explicit"
-
-    results: list[dict[str, object]] = []
-    for thread in threads:
-        if args.thread_id and thread["id"] != args.thread_id:
-            continue
-        verdict = classify(
-            thread,
-            ClassifyFlags(
-                autonomous=args.autonomous,
-                only_outdated=args.only_outdated,
-                include_human=args.include_human,
-                independent=args.independent_resolver,
-                pinned_thread=bool(args.thread_id),
-                own_pr=own_pr,
-            ),
-        )
-        entry: dict[str, object] = {
-            "id": thread["id"],
-            "author": thread["author"],
-            "authorType": thread["authorType"],
-            "path": thread["path"],
-            "isOutdated": thread["isOutdated"],
-            "botOnly": thread["botOnly"],
-            "laneAnswered": thread.get("laneAnswered"),
-            "severityFlagged": thread.get("severityFlagged"),
-            "findingCount": thread.get("findingCount"),
-            "commentCount": thread.get("commentCount"),
-            "lastCommentUpdatedAt": thread.get("lastCommentUpdatedAt"),
-        }
-        count_stale = (
-            args.expected_comment_count is not None
-            and thread.get("commentCount") != args.expected_comment_count
-        )
-        last_updated_stale = (
-            args.expected_last_updated is not None
-            and thread.get("lastCommentUpdatedAt") != args.expected_last_updated
-        )
-        stale_pin = count_stale or last_updated_stale
-        evidence_refusal = ""
-        if verdict == "eligible" and not stale_pin and args.independent_resolver:
-            verified, evidence_refusal = verify_disposition(
-                thread,
-                repo=repo,
-                number=number,
-                evidence=DispositionEvidence(
-                    disposition=args.disposition,
-                    fix_commit=args.fix_commit,
-                    tracker_item=args.tracker_item,
-                    counter_evidence=args.counter_evidence,
-                    linked_pr=args.linked_pr,
-                ),
-            )
-            if verified:
-                entry["disposition"] = args.disposition
-        if verdict != "eligible":
-            entry["action"] = verdict
-        elif stale_pin:
-            entry["action"] = "refused-stale-pin"
-            if args.expected_comment_count is not None:
-                entry["expectedCommentCount"] = args.expected_comment_count
-            if args.expected_last_updated is not None:
-                entry["expectedLastUpdated"] = args.expected_last_updated
-        elif evidence_refusal:
-            entry["action"] = evidence_refusal
-            entry["disposition"] = args.disposition
-        elif not args.resolve:
-            entry["action"] = "would-resolve"
-        else:
-            ok, err = resolve_thread(str(thread["id"]))
-            entry["action"] = "resolved" if ok else "resolve-failed"
-            if err:
-                entry["error"] = err
-            if ok:
-                append_resolve_thread_audit(
-                    {
-                        "route": "source-control-babysit-resolve-thread",
-                        "pr": f"{repo}#{number}",
-                        "thread_id": thread["id"],
-                        "path": thread.get("path"),
-                        "mode": mode,
-                        "disposition": args.disposition,
-                        "expected_comment_count": args.expected_comment_count,
-                        "expected_last_updated": args.expected_last_updated,
-                        "is_outdated": thread.get("isOutdated"),
-                        "severity_flagged": thread.get("severityFlagged"),
-                        "own_pr": own_pr,
-                    }
-                )
-        results.append(entry)
+    mode = (
+        "autonomous"
+        if args.autonomous
+        else "independent-resolver"
+        if args.independent_resolver
+        else "explicit"
+    )
+    results = [
+        _evaluate_thread(thread, args, (repo, number), (mode, own_pr))
+        for thread in threads
+        if not args.thread_id or thread["id"] == args.thread_id
+    ]
 
     def acted(*actions: str) -> int:
         return sum(1 for row in results if row["action"] in actions)
 
     resolved_count = acted("resolved")
-
     print(
         json.dumps(
             {
@@ -1403,9 +1446,7 @@ def main() -> int:
             indent=2,
         )
     )
-    if args.resolve and resolved_count == 0:
-        return 10
-    return 0
+    return 10 if args.resolve and resolved_count == 0 else 0
 
 
 if __name__ == "__main__":
