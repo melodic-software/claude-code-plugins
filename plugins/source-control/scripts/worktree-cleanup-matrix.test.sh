@@ -178,7 +178,7 @@ assert_eq "unregistered edge: aged husk archive preserves extra.txt" "extra-aged
   "$(tar -xOzf "$HUSK_EXTRA_ARCH" extra.txt 2>/dev/null || true)"
 
 IFS=$'\t' read -r REPO_MAT _ORG_MAT <<<"$(mkrepo_with_origin)"
-printf '*.env\n.work/\n' >"$REPO_MAT/.gitignore"
+printf '*.env\n.work/\ndrafts/\n' >"$REPO_MAT/.gitignore"
 printf '*.env\n' >"$REPO_MAT/.worktreeinclude"
 git -C "$REPO_MAT" add .gitignore .worktreeinclude
 GIT_AUTHOR_DATE="@$AGE_OLD +0000" GIT_COMMITTER_DATE="@$AGE_OLD +0000" git -C "$REPO_MAT" commit -qm "matrix include"
@@ -257,8 +257,14 @@ set_reflog_ts "$WT_M_NOMAN" "$AGE_RECENT"
 WT_M_HELD="$ROOT_MAT/m-held-files"
 git -C "$REPO_MAT" worktree add -q --no-track -b feat/m-held "$WT_M_HELD" origin/main >/dev/null 2>&1
 touch -d "@$AGE_RECENT" "$WT_M_HELD/.git"
-mkdir -p "$WT_M_HELD/.work"
-printf 'notes\n' >"$WT_M_HELD/.work/notes.md"
+mkdir -p "$WT_M_HELD/drafts"
+printf 'notes\n' >"$WT_M_HELD/drafts/notes.md"
+
+WT_M_DOTWORK="$ROOT_MAT/m-landed-dotwork"
+git -C "$REPO_MAT" worktree add -q --no-track -b feat/m-dotwork "$WT_M_DOTWORK" origin/main >/dev/null 2>&1
+touch -d "@$AGE_OLD" "$WT_M_DOTWORK/.git"
+mkdir -p "$WT_M_DOTWORK/.work"
+printf 'notes\n' >"$WT_M_DOTWORK/.work/notes.md"
 
 WT_M_MISSING="$ROOT_MAT/m-missing"
 git -C "$REPO_MAT" worktree add -q --no-track -b feat/m-missing "$WT_M_MISSING" origin/main >/dev/null 2>&1
@@ -344,6 +350,7 @@ declare -A MAT_EXPECT=(
   ["m-carried-edited"]="review carried-edited"
   ["m-no-manifest"]="review no-manifest"
   ["m-held-files"]="review held-files"
+  ["m-landed-dotwork"]="remove landed"
   ["m-missing"]="keep missing"
   ["m-proc-holds"]="keep process-holds"
   ["m-in-use"]="keep in-use"

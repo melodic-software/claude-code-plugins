@@ -30,10 +30,15 @@ import { resolveEnvWithLegacy } from "./env-compat.js";
  *    non-default `library_dir` and passed as `run.mjs --work-root <dir>`, which
  *    sets this var for the extraction child.
  *    The deprecated `YOUTUBE_WORK_ROOT` spelling still works with a warning.
- * 2. The git top-level of the working directory, or that directory outside git.
+ * 2. The git top-level of the working directory, or `<CLAUDE_PLUGIN_DATA>/work`
+ *    outside git when `CLAUDE_PLUGIN_DATA` is set (refusing cleanly when neither
+ *    holds).
  *
  * @returns {string}
  */
 export function resolveWorkRoot() {
-  return resolveEnvWithLegacy("VIDEO_DIGEST_WORK_ROOT", "YOUTUBE_WORK_ROOT") || sessionRoot(process.cwd());
+  return (
+    resolveEnvWithLegacy("VIDEO_DIGEST_WORK_ROOT", "YOUTUBE_WORK_ROOT") ||
+    sessionRoot(process.cwd(), process.env)
+  );
 }

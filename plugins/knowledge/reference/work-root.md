@@ -9,9 +9,10 @@ Every knowledge skill resolves where it writes from one rule, implemented once i
 - **Session root**: `git rev-parse --show-toplevel` run in the session's working directory, so a
   session that has entered a worktree resolves to that worktree. Git runs without an inherited
   `GIT_DIR`, `GIT_WORK_TREE`, `GIT_INDEX_FILE` or env-passed config entries. When neither the
-  working directory nor any ancestor holds a `.git`, the session root is the working directory
-  itself; a git error where a `.git` exists (dubious ownership, a corrupt repository, git
-  missing) is an error, never a fallback. Never `CLAUDE_PROJECT_DIR`: in a worktree session it can name a checkout other
+  working directory nor any ancestor holds a `.git`, the session root is `<CLAUDE_PLUGIN_DATA>/work`
+  when `CLAUDE_PLUGIN_DATA` is set (and not an unsubstituted placeholder), and otherwise an error
+  (never falling back to the working directory); a git error where a `.git` exists (dubious
+  ownership, a corrupt repository, git missing) is also an error, never a fallback. Never `CLAUDE_PROJECT_DIR`: in a worktree session it can name a checkout other
   than the one the session writes to.
   - **Pointer**: for where `CLAUDE_PROJECT_DIR` points after a session enters a worktree, see
     <https://code.claude.com/docs/en/worktrees#ask-claude-to-create-a-worktree>; for the write
