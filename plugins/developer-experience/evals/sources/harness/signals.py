@@ -69,8 +69,10 @@ def touches(run_dir):
                     if m:
                         seq.append((n, "Read", m.group(1)))
                 elif b.get("name") == "Bash":
-                    for m in PAT.finditer(str(inp.get("command", ""))):
-                        seq.append((n, "Bash", m.group(1)))
+                    seq.extend(
+                        (n, "Bash", m.group(1))
+                        for m in PAT.finditer(str(inp.get("command", "")))
+                    )
                 elif b.get("name") == "Skill":
                     seq.append((n, "Skill", str(inp.get("skill", ""))))
     return seq

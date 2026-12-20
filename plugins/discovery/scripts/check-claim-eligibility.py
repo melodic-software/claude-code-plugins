@@ -160,8 +160,10 @@ def grade(csa, slice_dir: Path) -> tuple[int, str]:
             high += claim.get("confidence") == "HIGH"
             flagged += claim.get("confidence") == FLAG
             label = f" [{claim['id']}]" if claim.get("id") else ""
-            for reason in check_claim(claim):
-                violations.append(f"{sidecar}: claim {c_no}{label}: {reason}")
+            violations.extend(
+                f"{sidecar}: claim {c_no}{label}: {reason}"
+                for reason in check_claim(claim)
+            )
 
     counts = f"claims={total} high={high} flagged={flagged}"
     for line in violations:

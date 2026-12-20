@@ -5,7 +5,7 @@
       "mode": "auto"
     },
     "biome": {
-      "maxFindings": 243,
+      "maxFindings": 183,
       "mode": "auto"
     },
     "vulture": {

@@ -112,6 +112,62 @@ export function calibrate(yaml, root, config) {
   return { goodBytes, failingBytes, findings };
 }
 
+function runCalibration(yaml, root, config, fail, findings) {
+  if (!config.calibration) return;
+  let calibration;
+  try {
+    calibration = calibrate(yaml, root, config);
+  } catch (error) {
+    fail(error.message);
+  }
+  for (const finding of calibration.findings) findings.push(`${CONFIG}:1: calibration: ${finding}`);
+  if (calibration.findings.length === 0) {
+    process.stdout.write(
+      `${CONFIG}: calibration good ${config.calibration.good.slice(0, 10)} ${calibration.goodBytes} bytes, failing ${config.calibration.failing.slice(0, 10)} ${calibration.failingBytes} bytes\n`,
+    );
+  }
+}
+
+function scanWorkflowCallers({ yaml, dir, config, line, fail, findings, passes }) {
+  const read = (name) => readFileSync(path.join(dir, name), "utf8");
+  for (const name of readdirSync(dir).filter((file) => /\.ya?ml$/.test(file)).sort()) {
+    let result;
+    try {
+      result = estimate(yaml, name, read);
+    } catch (error) {
+      fail(error.message);
+    }
+    if (result.calls === 0) continue;
+    const file = `${WORKFLOWS}/${name}`;
+    if (result.bytes >= line) {
+      findings.push(
+        `${file}:1: estimated template memory ${result.bytes} over ${result.calls} local reusable call(s) is within ${config.margin} of the known-failing figure ${config["failing-figure"]} (${CONFIG}); move step bodies into sourced scripts or cut what the called files repeat`,
+      );
+    } else {
+      passes.push(`${file}: ${result.bytes} bytes, ${line - result.bytes} under the fail line ${line}`);
+    }
+  }
+}
+
+function runWithYaml(yaml, root, fail) {
+  let config;
+  try {
+    config = readConfig(root);
+  } catch (error) {
+    fail(error.message);
+  }
+  const line = failLine(config);
+  const findings = [];
+  const passes = [];
+  runCalibration(yaml, root, config, fail, findings);
+  scanWorkflowCallers({ yaml, dir: path.join(root, WORKFLOWS), config, line, fail, findings, passes });
+  if (findings.length > 0) {
+    process.stderr.write(`${findings.join("\n")}\n${NAME}: ${findings.length} finding(s)\n`);
+    process.exit(1);
+  }
+  process.stdout.write(`${passes.join("\n")}${passes.length > 0 ? "\n" : ""}${NAME}: ${passes.length} caller(s) under the fail line ${line}.\n`);
+}
+
 function main() {
   const usage = `usage: ${NAME}.sh [--check]`;
   const args = process.argv.slice(2);
@@ -125,55 +181,7 @@ function main() {
     process.exit(2);
   };
   return loadYaml(root).then(
-    (yaml) => {
-      let config;
-      try {
-        config = readConfig(root);
-      } catch (error) {
-        fail(error.message);
-      }
-      const line = failLine(config);
-      const dir = path.join(root, WORKFLOWS);
-      const read = (name) => readFileSync(path.join(dir, name), "utf8");
-      const findings = [];
-      const passes = [];
-      if (config.calibration) {
-        let calibration;
-        try {
-          calibration = calibrate(yaml, root, config);
-        } catch (error) {
-          fail(error.message);
-        }
-        for (const finding of calibration.findings) findings.push(`${CONFIG}:1: calibration: ${finding}`);
-        if (calibration.findings.length === 0) {
-          process.stdout.write(
-            `${CONFIG}: calibration good ${config.calibration.good.slice(0, 10)} ${calibration.goodBytes} bytes, failing ${config.calibration.failing.slice(0, 10)} ${calibration.failingBytes} bytes\n`,
-          );
-        }
-      }
-      for (const name of readdirSync(dir).filter((file) => /\.ya?ml$/.test(file)).sort()) {
-        let result;
-        try {
-          result = estimate(yaml, name, read);
-        } catch (error) {
-          fail(error.message);
-        }
-        if (result.calls === 0) continue;
-        const file = `${WORKFLOWS}/${name}`;
-        if (result.bytes >= line) {
-          findings.push(
-            `${file}:1: estimated template memory ${result.bytes} over ${result.calls} local reusable call(s) is within ${config.margin} of the known-failing figure ${config["failing-figure"]} (${CONFIG}); move step bodies into sourced scripts or cut what the called files repeat`,
-          );
-        } else {
-          passes.push(`${file}: ${result.bytes} bytes, ${line - result.bytes} under the fail line ${line}`);
-        }
-      }
-      if (findings.length > 0) {
-        process.stderr.write(`${findings.join("\n")}\n${NAME}: ${findings.length} finding(s)\n`);
-        process.exit(1);
-      }
-      process.stdout.write(`${passes.join("\n")}${passes.length > 0 ? "\n" : ""}${NAME}: ${passes.length} caller(s) under the fail line ${line}.\n`);
-    },
+    (yaml) => runWithYaml(yaml, root, fail),
     () => fail("the yaml package is not installed; run npm ci --prefix scripts/ci-deps"),
   );
 }

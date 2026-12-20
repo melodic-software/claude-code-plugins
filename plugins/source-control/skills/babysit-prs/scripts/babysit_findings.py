@@ -124,9 +124,11 @@ def fetch_live_comments(repo: str, number: int) -> list[dict[str, Any]]:
                 f"{thread.get('comments_total_count')} comments exceeding the "
                 "per-thread fetch cap; failing closed to the bash finding count"
             )
-        for node in thread.get("comments") or []:
-            if is_json_object(node):
-                comments.append(_comment(node.get("author"), node.get("body"), thread))
+        comments.extend(
+            _comment(node.get("author"), node.get("body"), thread)
+            for node in thread.get("comments") or []
+            if is_json_object(node)
+        )
     return comments
 
 

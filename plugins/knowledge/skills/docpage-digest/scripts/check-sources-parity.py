@@ -170,14 +170,14 @@ def check(slice_dir):
         if not listed and not failures:
             failures.append("SOURCES.md Headings table parsed zero rows")
         truth = {(n, lv): t for n, lv, t in found}
-        for key in sorted(set(truth) - set(listed)):
-            failures.append(
-                f"source heading missing from SOURCES.md Headings: line {key[0]} H{key[1]} {truth[key][:60]!r}"
-            )
-        for key in sorted(set(listed) - set(truth)):
-            failures.append(
-                f"SOURCES.md Headings row is no source heading: line {key[0]} H{key[1]}"
-            )
+        failures.extend(
+            f"source heading missing from SOURCES.md Headings: line {key[0]} H{key[1]} {truth[key][:60]!r}"
+            for key in sorted(set(truth) - set(listed))
+        )
+        failures.extend(
+            f"SOURCES.md Headings row is no source heading: line {key[0]} H{key[1]}"
+            for key in sorted(set(listed) - set(truth))
+        )
         if len(listed) != len(set(listed)):
             failures.append("SOURCES.md Headings lists a heading more than once")
 
@@ -226,10 +226,10 @@ def check(slice_dir):
                     else "the introduction"
                 )
                 failures.append(f"no digest unit starts at line {line} ({what})")
-            for line in sorted(got - want):
-                failures.append(
-                    f"digest unit starts at line {line}, which is neither line 1 nor an H2"
-                )
+            failures.extend(
+                f"digest unit starts at line {line}, which is neither line 1 nor an H2"
+                for line in sorted(got - want)
+            )
 
     status = []
     body = section(sources_text, "Status")
@@ -256,10 +256,14 @@ def check(slice_dir):
         if len(names) != len(set(names)):
             failures.append(f"{label} names a digest file more than once")
     for (a_label, a), (b_label, b) in ((sets[0], sets[1]), (sets[0], sets[2])):
-        for name in sorted(set(a) - set(b)):
-            failures.append(f"{name} is in {a_label} but not in {b_label}")
-        for name in sorted(set(b) - set(a)):
-            failures.append(f"{name} is in {b_label} but not in {a_label}")
+        failures.extend(
+            f"{name} is in {a_label} but not in {b_label}"
+            for name in sorted(set(a) - set(b))
+        )
+        failures.extend(
+            f"{name} is in {b_label} but not in {a_label}"
+            for name in sorted(set(b) - set(a))
+        )
     return failures
 
 

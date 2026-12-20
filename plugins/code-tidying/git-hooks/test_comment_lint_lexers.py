@@ -549,8 +549,10 @@ SWEEP_SHELL = (
 
 def _sweep_texts():
     texts = [("composite", SWEEP_SHELL)]
-    for path in sorted((HERE / "fixtures").glob("*.sh.txt")):
-        texts.append((path.name, path.read_text(encoding="utf-8")))
+    texts.extend(
+        (path.name, path.read_text(encoding="utf-8"))
+        for path in sorted((HERE / "fixtures").glob("*.sh.txt"))
+    )
     return texts
 
 

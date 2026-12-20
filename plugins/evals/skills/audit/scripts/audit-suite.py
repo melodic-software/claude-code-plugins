@@ -417,58 +417,67 @@ def format_text(report):
     lines = []
 
     lines.append("skills with no case: %d" % report["counts"]["no_case"])
-    for item in report["no_case"]:
-        lines.append("  %s [%s]" % (item["skill"], item["route"]))
+    lines.extend(
+        "  %s [%s]" % (item["skill"], item["route"]) for item in report["no_case"]
+    )
 
     lines.append(
         "skills with no deterministic triggering case: %d"
         % report["counts"]["no_deterministic_trigger"]
     )
-    for item in report["no_deterministic_trigger"]:
-        lines.append("  %s [%s]" % (item["skill"], item["route"]))
+    lines.extend(
+        "  %s [%s]" % (item["skill"], item["route"])
+        for item in report["no_deterministic_trigger"]
+    )
 
     lines.append(
         "skills covered only by a multi-skill grader: %d"
         % report["counts"]["multi_skill_trigger_only"]
     )
-    for item in report["multi_skill_trigger_only"]:
-        lines.append("  %s [%s]" % (item["skill"], item["route"]))
+    lines.extend(
+        "  %s [%s]" % (item["skill"], item["route"])
+        for item in report["multi_skill_trigger_only"]
+    )
 
     lines.append(
         "judged graders without samples: %d"
         % report["counts"]["judged_without_samples"]
     )
-    for item in report["judged_without_samples"]:
-        lines.append(
-            "  %s/%s (%s): %s [%s]"
-            % (
-                item["case"],
-                item["grader"],
-                item["type"],
-                item["reason"],
-                item["route"],
-            )
+    lines.extend(
+        "  %s/%s (%s): %s [%s]"
+        % (
+            item["case"],
+            item["grader"],
+            item["type"],
+            item["reason"],
+            item["route"],
         )
+        for item in report["judged_without_samples"]
+    )
 
     lines.append(
         "judged graders with samples: %d" % report["counts"]["judged_with_samples"]
     )
-    for item in report["judged_with_samples"]:
-        lines.append(
-            "  %s/%s (%s): %d PASS, %d FAIL"
-            % (item["case"], item["grader"], item["type"], item["pass"], item["fail"])
-        )
+    lines.extend(
+        "  %s/%s (%s): %d PASS, %d FAIL"
+        % (item["case"], item["grader"], item["type"], item["pass"], item["fail"])
+        for item in report["judged_with_samples"]
+    )
 
     lines.append("legacy-only skills: %d" % report["counts"]["legacy_only"])
-    for item in report["legacy_only"]:
-        lines.append("  %s (%s) [%s]" % (item["skill"], item["path"], item["route"]))
+    lines.extend(
+        "  %s (%s) [%s]" % (item["skill"], item["path"], item["route"])
+        for item in report["legacy_only"]
+    )
 
     lines.append(
         "skills with no should-not-fire case (advisory): %d"
         % report["counts"]["no_should_not_fire"]
     )
-    for item in report["no_should_not_fire"]:
-        lines.append("  %s [%s]" % (item["skill"], item["route"]))
+    lines.extend(
+        "  %s [%s]" % (item["skill"], item["route"])
+        for item in report["no_should_not_fire"]
+    )
 
     return "\n".join(lines)
 

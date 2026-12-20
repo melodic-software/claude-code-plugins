@@ -32,22 +32,28 @@ class BudgetSpent extends Error {}
 class FetchFailed extends Error {}
 class RateLimited extends Error {}
 
-export function parseArgs(argv, now = Date.now()) {
-  const [command, ...rest] = argv;
-  if (!(command in FLAGS)) throw new UsageError(USAGE);
+function parseFlagPairs(command, rest) {
   const flags = {};
   for (let i = 0; i < rest.length; i += 2) {
     const name = /^--([a-z]+)$/.exec(rest[i])?.[1];
     if (!FLAGS[command].includes(name) || rest[i + 1] === undefined || name in flags) throw new UsageError(USAGE);
     flags[name] = rest[i + 1];
   }
+  return flags;
+}
+
+export function parseArgs(argv, now = Date.now()) {
+  const [command, ...rest] = argv;
+  if (!(command in FLAGS)) throw new UsageError(USAGE);
+  const flags = parseFlagPairs(command, rest);
   const day = (ms) => new Date(ms).toISOString().slice(0, 10);
   flags.until ??= day(now);
   flags.since ??= day(Date.parse(flags.until) - (DEFAULT_DAYS - 1) * DAY);
   if (!DATE.test(flags.since) || !DATE.test(flags.until) || flags.since > flags.until) throw new UsageError(USAGE);
   for (const name of ["runs", "budget"]) {
-    if (name in flags && !/^[1-9]\d*$/.test(flags[name])) throw new UsageError(USAGE);
-    if (name in flags) flags[name] = Number(flags[name]);
+    if (!(name in flags)) continue;
+    if (!/^[1-9]\d*$/.test(flags[name])) throw new UsageError(USAGE);
+    flags[name] = Number(flags[name]);
   }
   if (command === "skills" && !(flags.sink && path.isAbsolute(flags.sink))) throw new UsageError("skills needs --sink with an absolute directory path");
   return { command, flags };
@@ -80,13 +86,7 @@ export function workCell(task) {
   return `${timing}; per run, median of ${task.runs_read} read: ${parts.join(", ")}${task.models.length ? `; ${task.models.join(", ")}` : ""}`;
 }
 
-/**
- * Work per run for every workflow with runs in the window: the run count and
- * wall time from the Actions runs API, and for a workflow in LANE_WORKFLOWS the
- * lane-outcome records of its newest runs, read from check-run annotations and
- * summed per run and activity. A fork's run is skipped, as pull-outcomes skips it.
- */
-export function work({ repo, since, until, runs: runsRead = RUNS_READ, budget = CALL_BUDGET, deps }) {
+function createGhClient(deps, budget) {
   const meter = { calls: 0, budget, exhausted: false, failed: 0, failures: [] };
   const api = (url) => {
     if (meter.calls >= meter.budget) throw new BudgetSpent();
@@ -118,65 +118,115 @@ export function work({ repo, since, until, runs: runsRead = RUNS_READ, budget = 
     }
     return items;
   };
-  const recordsOf = (run) => {
-    const checkRuns = orNull(() => pages(`repos/${repo}/check-suites/${run.check_suite_id}/check-runs`, "check_runs"));
-    const ofRun = new Map();
-    for (const checkRun of (checkRuns ?? []).filter((c) => c.output?.annotations_count > 0)) {
-      const annotations = orNull(() => pages(`repos/${repo}/check-runs/${checkRun.id}/annotations`, null)) ?? [];
-      for (const { message } of annotations) {
-        const record = readRecord(message);
-        if (!record || (record.runId ?? run.id) !== run.id) continue;
-        const activity = record.activity ?? null;
-        if (!ofRun.has(activity)) ofRun.set(activity, []);
-        ofRun.get(activity).push(record);
-      }
+  return { meter, api, orNull, pages };
+}
+
+function appendRunAnnotations(ofRun, runId, annotations) {
+  for (const { message } of annotations) {
+    const record = readRecord(message);
+    if (!record || (record.runId ?? runId) !== runId) continue;
+    const activity = record.activity ?? null;
+    if (!ofRun.has(activity)) ofRun.set(activity, []);
+    ofRun.get(activity).push(record);
+  }
+}
+
+function collectRunRecords(repo, run, client) {
+  const checkRuns = client.orNull(() => client.pages(`repos/${repo}/check-suites/${run.check_suite_id}/check-runs`, "check_runs"));
+  const ofRun = new Map();
+  for (const checkRun of (checkRuns ?? []).filter((c) => c.output?.annotations_count > 0)) {
+    const annotations = client.orNull(() => client.pages(`repos/${repo}/check-runs/${checkRun.id}/annotations`, null)) ?? [];
+    appendRunAnnotations(ofRun, run.id, annotations);
+  }
+  return ofRun;
+}
+
+function mergeRunRecords(perKey, ofRun) {
+  for (const [activity, records] of ofRun) {
+    if (!perKey.has(activity)) perKey.set(activity, []);
+    perKey.get(activity).push(records);
+  }
+}
+
+function collectLaneActivityRecords({ repo, runs, listPage, runsRead, client }) {
+  const perKey = new Map();
+  const maxTries = runsRead * TRIES_PER_RUN;
+  let withRecords = 0;
+  let tried = 0;
+  for (let page = 1, batch = runs; batch.length > 0 && withRecords < runsRead && tried < maxTries; batch = listPage(++page)?.workflow_runs ?? []) {
+    for (const run of batch.filter((r) => r.head_repository?.id === r.repository?.id)) {
+      if (withRecords >= runsRead || tried >= maxTries) break;
+      tried++;
+      const ofRun = collectRunRecords(repo, run, client);
+      if (ofRun.size > 0) withRecords++;
+      mergeRunRecords(perKey, ofRun);
     }
-    return ofRun;
+    if (batch.length < PER_PAGE) break;
+  }
+  return perKey;
+}
+
+function buildActivityTask(base, workflow, activity, runRecords) {
+  const each = (pick) => median(runRecords.map((records) => sum(records.map(pick))));
+  const githubCalls = median(runRecords.map(callsOnce));
+  const durationMs = each((r) => r.durationMs);
+  return {
+    ...base,
+    key: activity ? `${workflow} ${activity}` : workflow,
+    activity,
+    runs_read: runRecords.length,
+    median: {
+      turns: round(each((r) => r.turns)),
+      duration_min: round(durationMs === null ? null : durationMs / 60000, 1),
+      cost_usd: round(each((r) => r.costUsd), 2),
+      tokens: round(each(tokensOf)),
+      github_calls: round(githubCalls),
+    },
+    models: [...new Set(runRecords.flat().flatMap((r) => r.models ?? []))].sort(),
   };
+}
+
+function summarizeWorkflow({ repo, workflow, since, until, runsRead, client }) {
+  const listPage = (page) =>
+    client.orNull(() => client.api(`repos/${repo}/actions/workflows/${workflow}/runs?status=completed&created=${since}..${until}&per_page=${PER_PAGE}&page=${page}`));
+  const listing = listPage(1);
+  if (!listing) return [];
+  const runs = listing.workflow_runs ?? [];
+  const base = {
+    key: workflow,
+    workflow,
+    activity: null,
+    lane: LANE_WORKFLOWS.includes(workflow),
+    runs_in_window: listing.total_count ?? runs.length,
+    run_minutes: round(median(runs.map(runMinutes)), 1),
+    runs_read: 0,
+  };
+  if (!base.lane) return [base];
+  const perKey = collectLaneActivityRecords({ repo, runs, listPage, runsRead, client });
+  if (perKey.size === 0) return [base];
+  return [...perKey]
+    .sort(([a], [b]) => String(a).localeCompare(String(b)))
+    .map(([activity, runRecords]) => buildActivityTask(base, workflow, activity, runRecords));
+}
+
+/**
+ * Work per run for every workflow with runs in the window: the run count and
+ * wall time from the Actions runs API, and for a workflow in LANE_WORKFLOWS the
+ * lane-outcome records of its newest runs, read from check-run annotations and
+ * summed per run and activity. A fork's run is skipped, as pull-outcomes skips it.
+ */
+export function work({ repo, since, until, runs: runsRead = RUNS_READ, budget = CALL_BUDGET, deps }) {
+  const client = createGhClient(deps, budget);
+  const { meter } = client;
   const tasks = [];
   try {
-    const workflows = pages(`repos/${repo}/actions/workflows`, "workflows")
+    const workflows = client.pages(`repos/${repo}/actions/workflows`, "workflows")
       .map((w) => String(w.path ?? ""))
       .filter((p) => /^\.github\/workflows\/[^/]+\.ya?ml$/.test(p))
       .map((p) => path.basename(p))
       .sort();
     for (const workflow of workflows) {
-      const listPage = (page) => orNull(() => api(`repos/${repo}/actions/workflows/${workflow}/runs?status=completed&created=${since}..${until}&per_page=${PER_PAGE}&page=${page}`));
-      const listing = listPage(1);
-      if (!listing) continue;
-      const runs = listing.workflow_runs ?? [];
-      const base = { key: workflow, workflow, activity: null, lane: LANE_WORKFLOWS.includes(workflow), runs_in_window: listing.total_count ?? runs.length, run_minutes: round(median(runs.map(runMinutes)), 1), runs_read: 0 };
-      const perKey = new Map();
-      const maxTries = runsRead * TRIES_PER_RUN;
-      let withRecords = 0;
-      let tried = 0;
-      for (let page = 1, batch = base.lane ? runs : []; batch.length > 0 && withRecords < runsRead && tried < maxTries; batch = listPage(++page)?.workflow_runs ?? []) {
-        for (const run of batch.filter((r) => r.head_repository?.id === r.repository?.id)) {
-          if (withRecords >= runsRead || tried >= maxTries) break;
-          tried++;
-          const ofRun = recordsOf(run);
-          if (ofRun.size > 0) withRecords++;
-          for (const [activity, records] of ofRun) {
-            if (!perKey.has(activity)) perKey.set(activity, []);
-            perKey.get(activity).push(records);
-          }
-        }
-        if (batch.length < PER_PAGE) break;
-      }
-      if (perKey.size === 0) tasks.push(base);
-      for (const [activity, runRecords] of [...perKey].sort(([a], [b]) => String(a).localeCompare(String(b)))) {
-        const each = (pick) => median(runRecords.map((records) => sum(records.map(pick))));
-        const githubCalls = median(runRecords.map(callsOnce));
-        const durationMs = each((r) => r.durationMs);
-        tasks.push({
-          ...base,
-          key: activity ? `${workflow} ${activity}` : workflow,
-          activity,
-          runs_read: runRecords.length,
-          median: { turns: round(each((r) => r.turns)), duration_min: round(durationMs === null ? null : durationMs / 60000, 1), cost_usd: round(each((r) => r.costUsd), 2), tokens: round(each(tokensOf)), github_calls: round(githubCalls) },
-          models: [...new Set(runRecords.flat().flatMap((r) => r.models ?? []))].sort(),
-        });
-      }
+      tasks.push(...summarizeWorkflow({ repo, workflow, since, until, runsRead, client }));
     }
   } catch (error) {
     if (!(error instanceof BudgetSpent)) throw error;
@@ -197,6 +247,30 @@ export function skillCell(task) {
   return `${task.transcripts} transcript${task.transcripts === 1 ? "" : "s"}: ${parts.length ? parts.join("; ") : "no skill or subagent call"}`;
 }
 
+function readTranscriptMessages(file) {
+  try {
+    const parsed = JSON.parse(gunzipSync(readFileSync(file), { maxOutputLength: MAX_PLAIN }).toString("utf8"));
+    return Array.isArray(parsed) ? parsed : null;
+  } catch {
+    return null;
+  }
+}
+
+function tallyContentToolUses(content, task) {
+  for (const part of content) {
+    if (part?.type !== "tool_use") continue;
+    if (part.name === "Skill") bump(task.skills, named(part.input?.skill));
+    else if (part.name === "Agent" || part.name === "Task") bump(task.subagents, named(part.input?.subagent_type ?? "general-purpose"));
+  }
+}
+
+function tallyTranscriptToolUses(messages, task) {
+  for (const message of messages) {
+    if (message?.type !== "assistant" || !Array.isArray(message.message?.content)) continue;
+    tallyContentToolUses(message.message.content, task);
+  }
+}
+
 /**
  * Skill and subagent calls per lane and activity, counted from the transcripts
  * the puller already opened into the sink: each Skill tool call's skill and
@@ -214,26 +288,13 @@ export function skills({ sink, since, until }) {
       task.pruned++;
       continue;
     }
-    let messages;
-    try {
-      messages = JSON.parse(gunzipSync(readFileSync(path.join(sink, row.transcript)), { maxOutputLength: MAX_PLAIN }).toString("utf8"));
-    } catch {
-      task.unreadable++;
-      continue;
-    }
-    if (!Array.isArray(messages)) {
+    const messages = readTranscriptMessages(path.join(sink, row.transcript));
+    if (!messages) {
       task.unreadable++;
       continue;
     }
     task.transcripts++;
-    for (const message of messages) {
-      if (message?.type !== "assistant" || !Array.isArray(message.message?.content)) continue;
-      for (const part of message.message.content) {
-        if (part?.type !== "tool_use") continue;
-        if (part.name === "Skill") bump(task.skills, named(part.input?.skill));
-        else if (part.name === "Agent" || part.name === "Task") bump(task.subagents, named(part.input?.subagent_type ?? "general-purpose"));
-      }
-    }
+    tallyTranscriptToolUses(messages, task);
   }
   const tasks = [...byKey.values()]
     .sort((a, b) => a.key.localeCompare(b.key))
@@ -246,6 +307,26 @@ const inCi = (env) => Boolean(env.CI || env.GITHUB_ACTIONS);
 
 export const ghDeps = (env, exec = execFileSync) => ({ gh: (args) => exec(env.LANE_TRANSCRIPTS_GH || "gh", args, { env, maxBuffer: 64 * 1024 * 1024, stdio: ["ignore", "pipe", "pipe"] }) });
 
+function runSkillsCommand(flags, env, io) {
+  if (inCi(env)) {
+    io.err("refused: skills reads opened lane transcripts and runs only in an attended local session, never in CI (CI or GITHUB_ACTIONS is set)\n");
+    return 2;
+  }
+  try {
+    io.out(`${JSON.stringify(skills({ sink: flags.sink, since: flags.since, until: flags.until }))}\n`);
+    return 0;
+  } catch (error) {
+    io.err(`skills failed: ${error?.code ?? error?.name ?? "error"}\n`);
+    return 1;
+  }
+}
+
+function workFailureMessage(error) {
+  if (error instanceof RateLimited) return "rate-limited: gh reported a rate limit";
+  if (error instanceof FetchFailed) return "the workflow listing failed";
+  return `${error?.name}: ${error?.message}`;
+}
+
 export function main(argv = process.argv.slice(2), env = process.env, deps = undefined, io = { out: (s) => process.stdout.write(s), err: (s) => process.stderr.write(s) }) {
   let parsed;
   try {
@@ -255,19 +336,7 @@ export function main(argv = process.argv.slice(2), env = process.env, deps = und
     return 2;
   }
   const { command, flags } = parsed;
-  if (command === "skills") {
-    if (inCi(env)) {
-      io.err("refused: skills reads opened lane transcripts and runs only in an attended local session, never in CI (CI or GITHUB_ACTIONS is set)\n");
-      return 2;
-    }
-    try {
-      io.out(`${JSON.stringify(skills({ sink: flags.sink, since: flags.since, until: flags.until }))}\n`);
-      return 0;
-    } catch (error) {
-      io.err(`skills failed: ${error?.code ?? error?.name ?? "error"}\n`);
-      return 1;
-    }
-  }
+  if (command === "skills") return runSkillsCommand(flags, env, io);
   const d = deps ?? ghDeps(env);
   try {
     const report = work({ repo: flags.repo ?? REPO, since: flags.since, until: flags.until, runs: flags.runs, budget: flags.budget, deps: d });
@@ -276,7 +345,7 @@ export function main(argv = process.argv.slice(2), env = process.env, deps = und
     if (report.budget_exhausted) io.err(`stopped at the gh call budget of ${flags.budget ?? CALL_BUDGET}; the report covers the workflows read before it\n`);
     return 0;
   } catch (error) {
-    io.err(`work failed: ${error instanceof RateLimited ? "rate-limited: gh reported a rate limit" : error instanceof FetchFailed ? "the workflow listing failed" : `${error?.name}: ${error?.message}`}\n`);
+    io.err(`work failed: ${workFailureMessage(error)}\n`);
     return 1;
   }
 }

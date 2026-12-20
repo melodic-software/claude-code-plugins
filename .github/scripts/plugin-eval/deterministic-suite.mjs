@@ -283,55 +283,50 @@ function parseCaseList(raw) {
   return items.length ? items : null;
 }
 
-export function deterministicSuite(pluginDir, outName, warnOrOptions = {}) {
-  const options = typeof warnOrOptions === "function" ? { warn: warnOrOptions } : warnOrOptions;
-  const warn = options.warn ?? ((line) => console.error(line));
-  const keepJudged = Boolean(options.keepJudged);
-  const readOnly = Boolean(options.readOnly);
-  const selected = parseCaseList(options.cases);
-  const name = options.from ?? evalDirOf(pluginDir);
-  const evalDir = join(pluginDir, name);
-  const out = join(pluginDir, outName);
-  const allCases = findCases(evalDir);
+function partitionSelectedCases(allCases, selected) {
+  if (selected === null) return { chosenCases: allCases, excluded: [] };
+  const wanted = new Set(selected);
+  const matched = new Set();
+  const names = caseNames(allCases);
+  const chosenCases = [];
   const excluded = [];
-  let chosenCases = allCases;
-  if (selected !== null) {
-    const wanted = new Set(selected);
-    const matched = new Set();
-    const names = caseNames(allCases);
-    chosenCases = [];
-    for (let i = 0; i < allCases.length; i++) {
-      if (wanted.has(names[i])) {
-        matched.add(names[i]);
-        chosenCases.push(allCases[i]);
-      } else {
-        excluded.push(allCases[i]);
-      }
-    }
-    const missing = selected.filter((item) => !matched.has(item));
-    if (missing.length > 0) {
-      throw new Error(`unknown case${missing.length === 1 ? "" : "s"}: ${missing.join(", ")}`);
+  for (let i = 0; i < allCases.length; i++) {
+    if (wanted.has(names[i])) {
+      matched.add(names[i]);
+      chosenCases.push(allCases[i]);
+    } else {
+      excluded.push(allCases[i]);
     }
   }
+  const missing = selected.filter((item) => !matched.has(item));
+  if (missing.length > 0) {
+    throw new Error(`unknown case${missing.length === 1 ? "" : "s"}: ${missing.join(", ")}`);
+  }
+  return { chosenCases, excluded };
+}
+
+function ungrantedReason(need) {
+  const graded = need.graded.filter((tool) => !need.skill || tool !== "Bash");
+  const explained = new Set([...(need.skill ? ["Bash"] : []), ...graded]);
+  const declared = need.declared.filter((tool) => !explained.has(tool));
+  return [
+    ...(need.skill ? [`skills/${need.skill}/SKILL.md has a pre-computed line, which loads only with Bash`] : []),
+    ...(graded.length ? [`a tool_used grader needs ${graded.join(", ")}`] : []),
+    ...(declared.length ? [`allowed_tools declares ${declared.join(", ")}`] : []),
+  ].join(", and ");
+}
+
+function planSelectedCases({ evalDir, chosenCases, needs, keepJudged, warn }) {
   const kept = [];
   const dropped = [];
   const stripped = {};
   const ungranted = {};
   const plans = new Map();
-  const needs = readOnly ? ungrantedTools(chosenCases, pluginDir) : [];
   for (const [index, caseDir] of chosenCases.entries()) {
     const path = relative(evalDir, caseDir).split(sep).join("/");
     const need = needs[index];
     if (need?.tools.length) {
-      const graded = need.graded.filter((tool) => !need.skill || tool !== "Bash");
-      const explained = new Set([...(need.skill ? ["Bash"] : []), ...graded]);
-      const declared = need.declared.filter((tool) => !explained.has(tool));
-      const why = [
-        ...(need.skill ? [`skills/${need.skill}/SKILL.md has a pre-computed line, which loads only with Bash`] : []),
-        ...(graded.length ? [`a tool_used grader needs ${graded.join(", ")}`] : []),
-        ...(declared.length ? [`allowed_tools declares ${declared.join(", ")}`] : []),
-      ].join(", and ");
-      warn(`deterministic-suite: ${path} dropped: ${why}, which a run with no --allow-tools grant never offers, so the case cannot pass`);
+      warn(`deterministic-suite: ${path} dropped: ${ungrantedReason(need)}, which a run with no --allow-tools grant never offers, so the case cannot pass`);
       ungranted[path] = need.tools;
       dropped.push(path);
       continue;
@@ -356,6 +351,30 @@ export function deterministicSuite(pluginDir, outName, warnOrOptions = {}) {
       plans.set(path, plan);
     }
   }
+  return { kept, dropped, stripped, ungranted, plans };
+}
+
+function applyStrippedPlans(out, plans) {
+  for (const [path, plan] of plans) {
+    const copy = join(out, path);
+    if (plan.yaml !== null) writeFileSync(join(copy, "case.yaml"), plan.yaml);
+    for (const file of plan.files) rmSync(join(copy, "graders", file));
+    for (const grader of plan.names) rmSync(join(copy, "samples", `${grader}.json`), { force: true });
+  }
+}
+
+export function deterministicSuite(pluginDir, outName, warnOrOptions = {}) {
+  const options = typeof warnOrOptions === "function" ? { warn: warnOrOptions } : warnOrOptions;
+  const warn = options.warn ?? ((line) => console.error(line));
+  const keepJudged = Boolean(options.keepJudged);
+  const readOnly = Boolean(options.readOnly);
+  const selected = parseCaseList(options.cases);
+  const name = options.from ?? evalDirOf(pluginDir);
+  const evalDir = join(pluginDir, name);
+  const out = join(pluginDir, outName);
+  const { chosenCases, excluded } = partitionSelectedCases(findCases(evalDir), selected);
+  const needs = readOnly ? ungrantedTools(chosenCases, pluginDir) : [];
+  const { kept, dropped, stripped, ungranted, plans } = planSelectedCases({ evalDir, chosenCases, needs, keepJudged, warn });
   const left = new Set([...excluded, ...dropped.map((path) => join(evalDir, path))]);
   const support = supportDirs(kept.map((path) => join(evalDir, path)), left);
   const skip = new Set([join(evalDir, "results"), ...[...left].filter((dir) => !support.includes(dir))]);
@@ -363,73 +382,61 @@ export function deterministicSuite(pluginDir, outName, warnOrOptions = {}) {
   rmSync(out, { recursive: true, force: true });
   cpSync(evalDir, out, { recursive: true, filter: (source) => !skip.has(source) && !caseFiles.has(source) });
   const staged = findCases(out).map((dir) => relative(out, dir).split(sep).join("/"));
-  if (staged.length !== kept.length || !staged.every((name) => kept.includes(name))) {
+  if (staged.length !== kept.length || !staged.every((stagedName) => kept.includes(stagedName))) {
     rmSync(out, { recursive: true, force: true });
     throw new Error(`the staged cases (${staged.join(", ")}) are not the kept ones; a support dir may hold a nested case`);
   }
-  for (const [path, plan] of plans) {
-    const copy = join(out, path);
-    if (plan.yaml !== null) {
-      writeFileSync(join(copy, "case.yaml"), plan.yaml);
-    }
-    for (const file of plan.files) {
-      rmSync(join(copy, "graders", file));
-    }
-    for (const grader of plan.names) {
-      rmSync(join(copy, "samples", `${grader}.json`), { force: true });
-    }
-  }
+  applyStrippedPlans(out, plans);
   const result = { evalDir: name, kept, dropped, stripped };
-  if (support.length > 0) {
-    result.support = support.map((dir) => relative(evalDir, dir).split(sep).join("/"));
-  }
-  if (readOnly) {
-    result.ungranted = ungranted;
-  }
-  if (selected !== null) {
-    result.selected = selected;
-  }
+  if (support.length > 0) result.support = support.map((dir) => relative(evalDir, dir).split(sep).join("/"));
+  if (readOnly) result.ungranted = ungranted;
+  if (selected !== null) result.selected = selected;
   return result;
 }
 
-export function main(argv = process.argv.slice(2)) {
-  const positional = [];
-  let cases = null;
-  let from = null;
-  let keepJudged = false;
-  let readOnly = false;
-  let seenCases = false;
-  for (let i = 0; i < argv.length; i++) {
-    const arg = argv[i];
-    if (arg === "--cases") {
-      if (seenCases || i + 1 >= argv.length) {
-        console.error(USAGE);
-        return 2;
-      }
-      seenCases = true;
-      cases = argv[++i];
-    } else if (arg === "--from") {
-      if (from !== null || !NAME.test(argv[i + 1] ?? "")) {
-        console.error(USAGE);
-        return 2;
-      }
-      from = argv[++i];
-    } else if (arg === "--keep-judged") {
-      keepJudged = true;
-    } else if (arg === "--read-only") {
-      readOnly = true;
-    } else if (arg.startsWith("-")) {
-      console.error(USAGE);
-      return 2;
-    } else {
-      positional.push(arg);
-    }
+function consumeSuiteCliFlag(argv, i, state) {
+  const arg = argv[i];
+  if (arg === "--cases") {
+    if (state.seenCases || i + 1 >= argv.length) return -1;
+    state.seenCases = true;
+    state.cases = argv[i + 1];
+    return i + 1;
   }
-  const [pluginDir, outName] = positional;
-  if (positional.length !== 2 || !NAME.test(outName ?? "")) {
+  if (arg === "--from") {
+    if (state.from !== null || !NAME.test(argv[i + 1] ?? "")) return -1;
+    state.from = argv[i + 1];
+    return i + 1;
+  }
+  if (arg === "--keep-judged") {
+    state.keepJudged = true;
+    return i;
+  }
+  if (arg === "--read-only") {
+    state.readOnly = true;
+    return i;
+  }
+  if (arg.startsWith("-")) return -1;
+  state.positional.push(arg);
+  return i;
+}
+
+function parseSuiteCliArgs(argv) {
+  const state = { positional: [], cases: null, from: null, keepJudged: false, readOnly: false, seenCases: false };
+  for (let i = 0; i < argv.length; i++) {
+    i = consumeSuiteCliFlag(argv, i, state);
+    if (i === -1) return null;
+  }
+  return state;
+}
+
+export function main(argv = process.argv.slice(2)) {
+  const parsed = parseSuiteCliArgs(argv);
+  if (!parsed || parsed.positional.length !== 2 || !NAME.test(parsed.positional[1] ?? "")) {
     console.error(USAGE);
     return 2;
   }
+  const [pluginDir, outName] = parsed.positional;
+  const { cases, from, keepJudged, readOnly } = parsed;
   const name = from ?? evalDirOf(pluginDir);
   const evalDir = join(pluginDir, name);
   if (!existsSync(evalDir) || !statSync(evalDir).isDirectory()) {

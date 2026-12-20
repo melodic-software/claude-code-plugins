@@ -499,8 +499,10 @@ def inspect_plugin_cache(
             )
             continue
         for plugin in _child_dirs(top):
-            for version in _child_dirs(plugin):
-                version_dirs.append((top.name, plugin.name, version.name, version))
+            version_dirs.extend(
+                (top.name, plugin.name, version.name, version)
+                for version in _child_dirs(plugin)
+            )
 
     empty_registry = Registry(frozenset(), False, "", False)
     if not version_dirs:

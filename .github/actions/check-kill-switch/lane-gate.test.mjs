@@ -147,6 +147,17 @@ const workflow = (file) => parse(readFileSync(path.join(WORKFLOWS, file), "utf8"
 const LANE_PATHS = [".github/automation-lanes.json", ".github/scripts/lib/lane-config.mjs", ".github/scripts/lib/github-client.mjs"];
 const REST_CLIENT_PATHS = [".github/scripts/lib/github-rest.mjs", ".github/actions/log-api-budget/rate-guard.mjs"];
 
+function assertSparseCheckoutForLane({ file, id, steps, at, expanded }) {
+  const before = steps.slice(0, at);
+  const sparse = before.find((step) => /actions\/checkout@/.test(step.uses ?? ""))?.with?.["sparse-checkout"];
+  if (sparse === undefined) return;
+  const entries = sparse.split("\n").map((entry) => entry.trim().replace(/^\//, "")).filter(Boolean);
+  const reads = expanded["done-job"] || CONFIG.lanes[expanded.lane]?.["max-open"] !== undefined;
+  for (const needed of [...LANE_PATHS, ...(reads ? REST_CLIENT_PATHS : [])]) {
+    assert.ok(entries.some((entry) => needed.startsWith(entry)), `${file} ${id}: its sparse checkout lists ${needed}`);
+  }
+}
+
 test("every job whose gate reads a lane block checks out what it reads", () => {
   const gates = {};
   for (const file of readdirSync(WORKFLOWS).filter((name) => name.endsWith(".yml"))) {
@@ -156,12 +167,7 @@ test("every job whose gate reads a lane block checks out what it reads", () => {
       if (at === -1) continue;
       const expanded = expandOptionsJson({ ...(steps[at].with ?? {}) });
       gates[`${file} ${id}`] = expanded.lane;
-      const before = steps.slice(0, at);
-      const sparse = before.find((step) => /actions\/checkout@/.test(step.uses ?? ""))?.with?.["sparse-checkout"];
-      if (sparse === undefined) continue;
-      const entries = sparse.split("\n").map((entry) => entry.trim().replace(/^\//, "")).filter(Boolean);
-      const reads = expanded["done-job"] || CONFIG.lanes[expanded.lane]?.["max-open"] !== undefined;
-      for (const needed of [...LANE_PATHS, ...(reads ? REST_CLIENT_PATHS : [])]) assert.ok(entries.some((entry) => needed.startsWith(entry)), `${file} ${id}: its sparse checkout lists ${needed}`);
+      assertSparseCheckoutForLane({ file, id, steps, at, expanded });
     }
   }
   assert.deepEqual(gates, LANE_GATES);

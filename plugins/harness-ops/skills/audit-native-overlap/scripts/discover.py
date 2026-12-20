@@ -110,9 +110,11 @@ def tokenize(text: str) -> list[str]:
         if len(raw) < 2 or raw.isdigit() or raw in STOPWORDS:
             continue
         words = [raw, *ABBREVIATIONS.get(raw, ())]
-        for prefix in MORPH_PREFIXES:
-            if raw.startswith(prefix) and len(raw) - len(prefix) >= 4:
-                words.append(raw[len(prefix) :])
+        words.extend(
+            raw[len(prefix) :]
+            for prefix in MORPH_PREFIXES
+            if raw.startswith(prefix) and len(raw) - len(prefix) >= 4
+        )
         tokens.extend(stem(w) for w in words if w not in STOPWORDS)
     return tokens
 

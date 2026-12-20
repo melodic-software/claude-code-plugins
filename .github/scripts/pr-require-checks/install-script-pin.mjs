@@ -39,7 +39,7 @@ export function movePin(packageText, lockText, name = PACKAGE) {
   return { text, from: from.slice(name.length + 1), to };
 }
 
-function editScript(a, b) {
+function lcsTable(a, b) {
   const width = b.length + 1;
   const common = new Uint32Array((a.length + 1) * width);
   for (let i = a.length - 1; i >= 0; i -= 1) {
@@ -47,6 +47,11 @@ function editScript(a, b) {
       common[i * width + j] = a[i] === b[j] ? common[(i + 1) * width + j + 1] + 1 : Math.max(common[(i + 1) * width + j], common[i * width + j + 1]);
     }
   }
+  return { width, common };
+}
+
+function editScript(a, b) {
+  const { width, common } = lcsTable(a, b);
   const ops = [];
   let i = 0;
   let j = 0;
@@ -66,11 +71,7 @@ function editScript(a, b) {
   return ops;
 }
 
-export function unifiedDiff(path, before, after) {
-  if (!before.endsWith("\n") || !after.endsWith("\n")) throw new Error(`${path} does not end with a newline`);
-  const ops = editScript(before.slice(0, -1).split("\n"), after.slice(0, -1).split("\n"));
-  const changed = ops.flatMap(([kind], i) => (kind === " " ? [] : [i]));
-  if (changed.length === 0) return "";
+function opPositions(ops) {
   const at = [];
   let old = 1;
   let now = 1;
@@ -79,6 +80,23 @@ export function unifiedDiff(path, before, after) {
     if (kind !== "+") old += 1;
     if (kind !== "-") now += 1;
   }
+  return at;
+}
+
+function appendHunk(lines, ops, at, start, end) {
+  const hunk = ops.slice(start, end);
+  const oldCount = hunk.filter(([kind]) => kind !== "+").length;
+  const newCount = hunk.filter(([kind]) => kind !== "-").length;
+  lines.push(`@@ -${at[start][0] - (oldCount ? 0 : 1)},${oldCount} +${at[start][1] - (newCount ? 0 : 1)},${newCount} @@`);
+  for (const [kind, line] of hunk) lines.push(`${kind}${line}`);
+}
+
+export function unifiedDiff(path, before, after) {
+  if (!before.endsWith("\n") || !after.endsWith("\n")) throw new Error(`${path} does not end with a newline`);
+  const ops = editScript(before.slice(0, -1).split("\n"), after.slice(0, -1).split("\n"));
+  const changed = ops.flatMap(([kind], i) => (kind === " " ? [] : [i]));
+  if (changed.length === 0) return "";
+  const at = opPositions(ops);
   const lines = [`diff --git a/${path} b/${path}`, `--- a/${path}`, `+++ b/${path}`];
   let i = 0;
   while (i < changed.length) {
@@ -89,11 +107,7 @@ export function unifiedDiff(path, before, after) {
       end = Math.min(ops.length, changed[j] + 4);
       j += 1;
     }
-    const hunk = ops.slice(start, end);
-    const oldCount = hunk.filter(([kind]) => kind !== "+").length;
-    const newCount = hunk.filter(([kind]) => kind !== "-").length;
-    lines.push(`@@ -${at[start][0] - (oldCount ? 0 : 1)},${oldCount} +${at[start][1] - (newCount ? 0 : 1)},${newCount} @@`);
-    for (const [kind, line] of hunk) lines.push(`${kind}${line}`);
+    appendHunk(lines, ops, at, start, end);
     i = j;
   }
   return `${lines.join("\n")}\n`;
