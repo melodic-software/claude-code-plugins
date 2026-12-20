@@ -465,7 +465,7 @@ def main(argv=None):
         help="x264 preset in place of the demo-video profile's (a faster draft encode)",
     )
     a = ap.parse_args(argv)
-    edl = json.loads(Path(a.edl).read_text())
+    edl = json.loads(Path(a.edl).read_text(encoding="utf-8"))
     off = set(filter(None, a.off.split(",")))
     W, H, fps = edl["width"], edl["height"], edl["fps"]
     nframes = int(round(edl["total"] * fps))

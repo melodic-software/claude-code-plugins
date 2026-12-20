@@ -2,10 +2,10 @@ import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { describe, it } from 'node:test';
-import { createConfigParser, parseConfigText } from '../../../src/kernel/config/model.mjs';
-import { environmentFingerprint, fileFingerprint } from '../../../src/kernel/session/config-fingerprint.mjs';
+import { createConfigParser, parseConfigText } from '#src/kernel/config/model.mjs';
+import { environmentFingerprint, fileFingerprint } from '#src/kernel/session/config-fingerprint.mjs';
 
-const schema = JSON.parse(readFileSync(new URL('../../../schemas/config.v1.schema.json', import.meta.url), 'utf8'));
+const schema = JSON.parse(readFileSync(new URL(import.meta.resolve('#schemas/config.v1.schema.json')), 'utf8'));
 const parse = createConfigParser(schema);
 const sha256 = (data) => `sha256:${createHash('sha256').update(data).digest('hex')}`;
 

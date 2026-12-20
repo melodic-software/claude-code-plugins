@@ -35,8 +35,9 @@ def run(*args: str) -> subprocess.CompletedProcess:
 
 
 def complexity_row(
-    file: str, function: str, start: int, end: int | None, language: str, comp: int
+    file: str, function: str, span: tuple[int, int | None], language: str, comp: int
 ) -> dict:
+    start, end = span
     return {
         "file": file,
         "function": function,
@@ -100,7 +101,7 @@ class ArtifactMergeTests(unittest.TestCase):
     def test_two_artifacts_covering_one_function_are_folded_not_stacked(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             case = JoinCase(tmp).complexity(
-                [complexity_row("src/a.py", "classify", 1, 4, "python", 3)]
+                [complexity_row("src/a.py", "classify", (1, 4), "python", 3)]
             )
             for hit, lines in ((0, {"1": 0, "2": 0}), (1, {"1": 1, "2": 1})):
                 case.artifact(
@@ -132,8 +133,8 @@ class ArtifactMergeTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             case = JoinCase(tmp).complexity(
                 [
-                    complexity_row("src/a.py", "A.render", 1, 4, "python", 2),
-                    complexity_row("src/a.py", "B.render", 10, 14, "python", 2),
+                    complexity_row("src/a.py", "A.render", (1, 4), "python", 2),
+                    complexity_row("src/a.py", "B.render", (10, 14), "python", 2),
                 ]
             )
             case.artifact(
@@ -176,8 +177,8 @@ class ArtifactMergeTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             case = JoinCase(tmp).complexity(
                 [
-                    complexity_row("src/a.py", "render", 1, 4, "python", 2),
-                    complexity_row("src/a.py", "render", 10, 14, "python", 2),
+                    complexity_row("src/a.py", "render", (1, 4), "python", 2),
+                    complexity_row("src/a.py", "render", (10, 14), "python", 2),
                 ]
             )
             case.artifact(
@@ -215,12 +216,14 @@ class ArtifactMergeTests(unittest.TestCase):
         self.assertEqual(by_start[1]["values"]["coverage_pct"], 100.0)
         self.assertEqual(by_start[10]["values"]["coverage_pct"], 0.0)
 
-    def test_one_functions_start_is_not_a_neighbours_start(self) -> None:  # identifier, not prose # spellchecker:disable-line
+    def test_one_functions_start_is_not_a_neighbors_start(
+        self,
+    ) -> None:  # identifier, not prose # spellchecker:disable-line
         with tempfile.TemporaryDirectory() as tmp:
             case = JoinCase(tmp).complexity(
                 [
-                    complexity_row("src/a.py", "classify", 9, 20, "python", 4),
-                    complexity_row("src/a.py", "classify.inner", 12, 14, "python", 2),
+                    complexity_row("src/a.py", "classify", (9, 20), "python", 4),
+                    complexity_row("src/a.py", "classify.inner", (12, 14), "python", 2),
                 ]
             )
             case.artifact(
@@ -328,7 +331,7 @@ class ArtifactMergeTests(unittest.TestCase):
         for order in (("lcov", "cobertura"), ("cobertura", "lcov")):
             with self.subTest(order=order), tempfile.TemporaryDirectory() as tmp:
                 case = JoinCase(tmp).complexity(
-                    [complexity_row("src/a.py", "process", 10, 13, "python", 5)]
+                    [complexity_row("src/a.py", "process", (10, 13), "python", 5)]
                 )
                 for fmt in order:
                     case.artifact(fmt, lcov if fmt == "lcov" else cobertura)
@@ -344,7 +347,7 @@ class ArtifactMergeTests(unittest.TestCase):
     ) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             case = JoinCase(tmp).complexity(
-                [complexity_row("src/a.py", "classify", 1, 4, "python", 2)]
+                [complexity_row("src/a.py", "classify", (1, 4), "python", 2)]
             )
             case.artifact(
                 "lcov",
@@ -492,7 +495,7 @@ class StatementWeightTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             document = (
                 JoinCase(tmp)
-                .complexity([complexity_row("r.go", "F", 3, 7, "go", 2)])
+                .complexity([complexity_row("r.go", "F", (3, 7), "go", 2)])
                 .artifact(
                     "go_cover",
                     {"r.go": go_section({"3.19,4.11": (1, 1), "7.2,7.54": (5, 0)})},
@@ -510,7 +513,7 @@ class StatementWeightTests(unittest.TestCase):
             document = (
                 JoinCase(tmp)
                 .complexity(
-                    [complexity_row("a.ts", "classify", 4, 12, "typescript", 3)]
+                    [complexity_row("a.ts", "classify", (4, 12), "typescript", 3)]
                 )
                 .artifact("lcov", {"a.ts": {"lines": {"1": 1}, "functions": None}})
                 .join()
@@ -524,7 +527,7 @@ class StatementWeightTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             document = (
                 JoinCase(tmp)
-                .complexity([complexity_row("r.go", "F", 3, 7, "go", 2)])
+                .complexity([complexity_row("r.go", "F", (3, 7), "go", 2)])
                 .artifact(
                     "go_cover",
                     {"r.go": go_section({"1.1,2.2": (1, 1), "3.1,3.9": (1, 0)})},
@@ -546,7 +549,7 @@ class PathNormalizationTests(unittest.TestCase):
             document = (
                 JoinCase(tmp)
                 .complexity(
-                    [complexity_row("src/a.ts", "classify", 4, 12, "typescript", 3)]
+                    [complexity_row("src/a.ts", "classify", (4, 12), "typescript", 3)]
                 )
                 .artifact(
                     "lcov",
@@ -568,7 +571,7 @@ class PathNormalizationTests(unittest.TestCase):
             document = (
                 JoinCase(tmp)
                 .complexity(
-                    [complexity_row("src/a.ts", "classify", 1, 2, "typescript", 2)]
+                    [complexity_row("src/a.ts", "classify", (1, 2), "typescript", 2)]
                 )
                 .artifact(
                     "lcov", {"dist/src/a.ts": {"lines": {"1": 1}, "functions": None}}
@@ -582,7 +585,7 @@ class PathNormalizationTests(unittest.TestCase):
             document = (
                 JoinCase(tmp)
                 .complexity(
-                    [complexity_row("pkg/sample.go", "Classify", 7, 15, "go", 3)]
+                    [complexity_row("pkg/sample.go", "Classify", (7, 15), "go", 3)]
                 )
                 .artifact(
                     "go_cover",
@@ -603,8 +606,12 @@ class PathNormalizationTests(unittest.TestCase):
                 JoinCase(tmp)
                 .complexity(
                     [
-                        complexity_row("service-one/pkg/a.py", "f", 1, 3, "python", 1),
-                        complexity_row("service-two/pkg/a.py", "f", 1, 3, "python", 1),
+                        complexity_row(
+                            "service-one/pkg/a.py", "f", (1, 3), "python", 1
+                        ),
+                        complexity_row(
+                            "service-two/pkg/a.py", "f", (1, 3), "python", 1
+                        ),
                     ]
                 )
                 .artifact(
@@ -628,7 +635,7 @@ class PathNormalizationTests(unittest.TestCase):
             document = (
                 JoinCase(tmp)
                 .complexity(
-                    [complexity_row("service-a/handler.go", "H", 1, 2, "go", 1)]
+                    [complexity_row("service-a/handler.go", "H", (1, 2), "go", 1)]
                 )
                 .artifact(
                     "go_cover",
@@ -664,7 +671,7 @@ class PathNormalizationTests(unittest.TestCase):
             document = (
                 JoinCase(tmp)
                 .complexity(
-                    [complexity_row("service-a/handler.go", "H", 1, 2, "go", 1)]
+                    [complexity_row("service-a/handler.go", "H", (1, 2), "go", 1)]
                 )
                 .artifact(
                     "go_cover",
@@ -691,7 +698,7 @@ class PathNormalizationTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             document = (
                 JoinCase(tmp)
-                .complexity([complexity_row("pkg/handler.go", "H", 1, 2, "go", 1)])
+                .complexity([complexity_row("pkg/handler.go", "H", (1, 2), "go", 1)])
                 .artifact(
                     "go_cover",
                     {
@@ -711,7 +718,7 @@ class PathNormalizationTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             document = (
                 JoinCase(tmp)
-                .complexity([complexity_row("pkg/handler.go", "H", 1, 2, "go", 1)])
+                .complexity([complexity_row("pkg/handler.go", "H", (1, 2), "go", 1)])
                 .artifact(
                     "go_cover",
                     {
@@ -736,7 +743,7 @@ class PathNormalizationTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             document = (
                 JoinCase(tmp)
-                .complexity([complexity_row("pkg/handler.go", "H", 1, 2, "go", 1)])
+                .complexity([complexity_row("pkg/handler.go", "H", (1, 2), "go", 1)])
                 .artifact(
                     "go_cover",
                     {
@@ -778,8 +785,8 @@ class RunRowTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             case = JoinCase(tmp).complexity(
                 [
-                    complexity_row("src/a.ts", "classify", 1, 3, "typescript", 2),
-                    complexity_row("src/b.ts", "other", 1, 3, "typescript", 2),
+                    complexity_row("src/a.ts", "classify", (1, 3), "typescript", 2),
+                    complexity_row("src/b.ts", "other", (1, 3), "typescript", 2),
                 ]
             )
             document = case.artifact(
@@ -796,7 +803,7 @@ class RunRowTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             case = JoinCase(tmp).complexity(
                 [
-                    complexity_row(f"src/{n}.ts", "fn", 1, 3, "typescript", 2)
+                    complexity_row(f"src/{n}.ts", "fn", (1, 3), "typescript", 2)
                     for n in names
                 ]
             )
@@ -822,14 +829,14 @@ class RunRowTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             ok = (
                 JoinCase(tmp)
-                .complexity([complexity_row("src/a.ts", "fn", 1, 3, "typescript", 2)])
+                .complexity([complexity_row("src/a.ts", "fn", (1, 3), "typescript", 2)])
                 .artifact("lcov", {"src/a.ts": {"lines": {"1": 1}, "functions": None}})
                 .join()
             )
         with tempfile.TemporaryDirectory() as tmp:
             none = (
                 JoinCase(tmp)
-                .complexity([complexity_row("src/a.ts", "fn", 1, 3, "typescript", 2)])
+                .complexity([complexity_row("src/a.ts", "fn", (1, 3), "typescript", 2)])
                 .join("--searched", "coverage/lcov.info")
             )
         for document in (ok, none):
@@ -841,7 +848,7 @@ class RunRowTests(unittest.TestCase):
             document = (
                 JoinCase(tmp)
                 .complexity(
-                    [complexity_row("src/a.ts", "classify", 1, 3, "typescript", 2)]
+                    [complexity_row("src/a.ts", "classify", (1, 3), "typescript", 2)]
                 )
                 .artifact(
                     "lcov", {"other/z.ts": {"lines": {"1": 1}, "functions": None}}
@@ -857,7 +864,7 @@ class RunRowTests(unittest.TestCase):
     def test_the_other_language_is_not_applicable_rather_than_unmatched(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             case = JoinCase(tmp).complexity(
-                [complexity_row("src/a.ts", "classify", 1, 3, "typescript", 2)]
+                [complexity_row("src/a.ts", "classify", (1, 3), "typescript", 2)]
             )
             (case.dir / "scope.txt").write_text(
                 "typescript\tsrc/a.ts\nother\tdocs/a.md\nother\tconfig.json\n",
@@ -883,7 +890,7 @@ class RunRowTests(unittest.TestCase):
             document = (
                 JoinCase(tmp)
                 .complexity(
-                    [complexity_row("src/a.ts", "classify", 1, 3, "typescript", 2)]
+                    [complexity_row("src/a.ts", "classify", (1, 3), "typescript", 2)]
                 )
                 .join("--searched", "coverage/lcov.info", "--searched", "coverage.xml")
             )
@@ -899,14 +906,16 @@ class RunRowTests(unittest.TestCase):
             document = (
                 JoinCase(tmp)
                 .complexity(
-                    [complexity_row("cm-greet.sh", "greet", 8, None, "bash", 3)]
+                    [complexity_row("cm-greet.sh", "greet", (8, None), "bash", 3)]
                 )
                 .artifact(
                     "cobertura", {"cm-greet.sh": {"lines": {"9": 1}, "functions": None}}
                 )
                 .join()
             )
-        rows = {row["measure"]: row for row in document["run"] if row["language"] == "bash"}
+        rows = {
+            row["measure"]: row for row in document["run"] if row["language"] == "bash"
+        }
         self.assertEqual(rows["coverage"]["status"], "ok")
         self.assertEqual(rows["crap"]["status"], "not-applicable")
         self.assertIn("no function end lines", rows["crap"]["reason"])
@@ -965,8 +974,8 @@ class RunRowTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             case = JoinCase(tmp).complexity(
                 [
-                    complexity_row("src/a.ts", "classify", 1, 3, "typescript", 2),
-                    complexity_row("src/b.ts", "other", 1, 3, "typescript", 2),
+                    complexity_row("src/a.ts", "classify", (1, 3), "typescript", 2),
+                    complexity_row("src/b.ts", "other", (1, 3), "typescript", 2),
                 ]
             )
             document = case.artifact(
@@ -987,7 +996,7 @@ class FunctionRowTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             document = (
                 JoinCase(tmp)
-                .complexity([complexity_row("a.py", "classify", 9, 20, "python", 3)])
+                .complexity([complexity_row("a.py", "classify", (9, 20), "python", 3)])
                 .artifact(
                     "coverage_py_json",
                     {
@@ -1034,8 +1043,8 @@ class FunctionRowTests(unittest.TestCase):
                 JoinCase(tmp)
                 .complexity(
                     [
-                        complexity_row("a.py", "classify", 9, 20, "python", 3),
-                        complexity_row("a.py", "classify.inner", 12, 14, "python", 2),
+                        complexity_row("a.py", "classify", (9, 20), "python", 3),
+                        complexity_row("a.py", "classify.inner", (12, 14), "python", 2),
                     ]
                 )
                 .artifact(
@@ -1063,7 +1072,7 @@ class FunctionRowTests(unittest.TestCase):
             document = (
                 JoinCase(tmp)
                 .complexity(
-                    [complexity_row("a.ts", "classify", 4, 12, "typescript", 3)]
+                    [complexity_row("a.ts", "classify", (4, 12), "typescript", 3)]
                 )
                 .artifact(
                     "lcov",
@@ -1094,7 +1103,7 @@ class FunctionRowTests(unittest.TestCase):
             document = (
                 JoinCase(tmp)
                 .complexity(
-                    [complexity_row("a.ts", "classify", 4, 12, "typescript", 3)]
+                    [complexity_row("a.ts", "classify", (4, 12), "typescript", 3)]
                 )
                 .artifact("lcov", {"a.ts": {"lines": {"1": 1}, "functions": None}})
                 .join()
@@ -1108,7 +1117,7 @@ class FunctionRowTests(unittest.TestCase):
             document = (
                 JoinCase(tmp)
                 .complexity(
-                    [complexity_row("a.ts", "classify", 4, 12, "typescript", 3)]
+                    [complexity_row("a.ts", "classify", (4, 12), "typescript", 3)]
                 )
                 .artifact("lcov", {"a.ts": {"lines": {"4": 1}, "functions": None}})
                 .join()
@@ -1124,7 +1133,7 @@ class ShortNameJoinTests(unittest.TestCase):
     An artifact that records a method as `run` rather than as `Alpha.run`
     matches every function in the file whose name ends in `run`, so the name
     alone cannot say which one it measured. The committed fixture
-    `../../../scripts/fixtures/coverage/lcov-short-names.info` holds the four
+    `scripts/fixtures/coverage/lcov-short-names.info` holds the four
     shapes that decide it: `src/dispatch.py`, where the record sits in the
     second function's range; `src/handler.py`, the same shape with the record
     moved into the first function's range; `src/router.py`, where an `FNDA`
@@ -1149,7 +1158,7 @@ class ShortNameJoinTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             case = JoinCase(tmp).complexity(
                 [
-                    complexity_row(path, name, start, end, "python", 3)
+                    complexity_row(path, name, (start, end), "python", 3)
                     for path in self.PATHS
                     for name, start, end in (("Alpha.run", 3, 6), ("Beta.run", 11, 14))
                 ]
@@ -1230,7 +1239,7 @@ class ShortNameJoinTests(unittest.TestCase):
             document = (
                 JoinCase(tmp)
                 .complexity(
-                    [complexity_row("src/only.py", "Alpha.run", 3, 6, "python", 3)]
+                    [complexity_row("src/only.py", "Alpha.run", (3, 6), "python", 3)]
                 )
                 .artifact(
                     "lcov",
@@ -1266,7 +1275,7 @@ class OutputTests(unittest.TestCase):
     def test_the_jsonl_outputs_match_the_printed_document(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             case = JoinCase(tmp).complexity(
-                [complexity_row("a.ts", "classify", 4, 12, "typescript", 3)]
+                [complexity_row("a.ts", "classify", (4, 12), "typescript", 3)]
             )
             case.artifact("lcov", {"a.ts": {"lines": {"4": 1}, "functions": None}})
             rows_out = Path(tmp) / "rows.jsonl"

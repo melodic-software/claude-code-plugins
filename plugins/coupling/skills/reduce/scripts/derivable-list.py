@@ -162,7 +162,7 @@ def check(rel: str, root: str, files: set[str], names: set[str]) -> list[str]:
     kind = "candidate" if share >= THRESHOLD else "below"
     rows = [f"{kind}\t{sum(hits)}\t{total}\t{esc(norm)}\t{esc(locator)}"]
     if kind == "candidate":
-        for entry, hit in zip(entries, hits):
+        for entry, hit in zip(entries, hits, strict=True):
             if not hit:
                 shown = json.dumps(entry)[:200]
                 rows.append(f"unnamed\t{esc(norm)}\t{esc(locator)}\t{shown}")

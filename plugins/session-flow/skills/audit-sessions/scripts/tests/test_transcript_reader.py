@@ -91,7 +91,7 @@ def test_current_record_types_count_no_unknown():
 
 
 def test_ignored_types_are_exactly_the_unread_ones():
-    assert transcript_reader.IGNORED_RECORD_TYPES == frozenset(IGNORED_CURRENT_TYPES)
+    assert frozenset(IGNORED_CURRENT_TYPES) == transcript_reader.IGNORED_RECORD_TYPES
     assert transcript_reader.IGNORED_RECORD_TYPES < transcript_reader.RECORD_TYPES
     assert not transcript_reader.IGNORED_RECORD_TYPES & {
         *KNOWN_TYPES,

@@ -7948,7 +7948,7 @@ class TestChatReactions(SessionCase):
 
     def test_a_message_holds_at_most_20_different_emoji(self):
         people = [self.bo, self.cy, *self.people("Dee", "Eve")]
-        spread = [e for e in session.CHAT_EMOJI][:24]
+        spread = list(session.CHAT_EMOJI)[:24]
         for i, emoji in enumerate(spread[:20]):
             self.react(people[i % 4], emoji)
         err = self.refused(
@@ -9016,8 +9016,7 @@ class TestLiveEntries(SessionCase):
         }
 
     def approve(self, lid, **body):
-        out = self.act("approve_live", HOST, {"id": lid, **body})
-        return out
+        return self.act("approve_live", HOST, {"id": lid, **body})
 
     def go_running(self, lid, url="https://quiet-fox.trycloudflare.com", **body):
         self.approve(lid, **body)

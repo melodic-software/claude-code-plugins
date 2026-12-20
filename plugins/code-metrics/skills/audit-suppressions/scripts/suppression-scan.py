@@ -90,12 +90,20 @@ MIN_PYTHON = (3, 11)
 
 EXTENSIONS = {
     ext: kind
-    for spec in (
-        "clike-js:js,jsx,mjs,cjs,ts,tsx,mts,cts,vue,svelte python:py,pyi"
-        " shell:sh,bash,ksh,bats csharp:cs go:go powershell:ps1,psm1,psd1"
-        " markdown:md,markdown ruby:rb,rake,gemspec java:java"
-        " yaml:yml,yaml hcl:tf,tfvars,hcl dockerfile:dockerfile"
-    ).split()
+    for spec in [
+        "clike-js:js,jsx,mjs,cjs,ts,tsx,mts,cts,vue,svelte",
+        "python:py,pyi",
+        "shell:sh,bash,ksh,bats",
+        "csharp:cs",
+        "go:go",
+        "powershell:ps1,psm1,psd1",
+        "markdown:md,markdown",
+        "ruby:rb,rake,gemspec",
+        "java:java",
+        "yaml:yml,yaml",
+        "hcl:tf,tfvars,hcl",
+        "dockerfile:dockerfile",
+    ]
     for kind, exts in (spec.split(":"),)
     for ext in exts.split(",")
 }
@@ -168,7 +176,19 @@ def _m(
 
 
 SEMGREP_KINDS = tuple(
-    "clike-js python shell csharp go java ruby powershell yaml hcl dockerfile".split()
+    [
+        "clike-js",
+        "python",
+        "shell",
+        "csharp",
+        "go",
+        "java",
+        "ruby",
+        "powershell",
+        "yaml",
+        "hcl",
+        "dockerfile",
+    ]
 )
 ALL_COMMENT_KINDS = (*SEMGREP_KINDS, "markdown")
 IAC_KINDS = ("yaml", "hcl", "dockerfile")
@@ -304,14 +324,30 @@ ANY_MARKER = re.compile(
 )
 MARKER_LITERALS: dict[str, tuple[str, ...]] = {
     k: tuple(v.split("|"))
-    for pair in (
-        "eslint=eslint-disable typescript=@ts- ruff=noqa noqa=noqa mypy=ignore"
-        " pyright=ignore pylint=pylint shellcheck=shellcheck golangci-lint=nolint"
-        " markdownlint=markdownlint-disable rubocop=rubocop istanbul=ignore"
-        " c8=ignore coverage.py=pragma|PRAGMA stryker=Stryker bandit=nosec"
-        " semgrep=nosemgrep gitleaks=gitleaks:allow zizmor=zizmor"
-        " checkov=checkov trivy=trivy tfsec=tfsec"
-    ).split()
+    for pair in [
+        "eslint=eslint-disable",
+        "typescript=@ts-",
+        "ruff=noqa",
+        "noqa=noqa",
+        "mypy=ignore",
+        "pyright=ignore",
+        "pylint=pylint",
+        "shellcheck=shellcheck",
+        "golangci-lint=nolint",
+        "markdownlint=markdownlint-disable",
+        "rubocop=rubocop",
+        "istanbul=ignore",
+        "c8=ignore",
+        "coverage.py=pragma|PRAGMA",
+        "stryker=Stryker",
+        "bandit=nosec",
+        "semgrep=nosemgrep",
+        "gitleaks=gitleaks:allow",
+        "zizmor=zizmor",
+        "checkov=checkov",
+        "trivy=trivy",
+        "tfsec=tfsec",
+    ]
     for k, v in (pair.split("="),)
 }
 CODE_LITERALS: dict[str, tuple[str, ...]] = {

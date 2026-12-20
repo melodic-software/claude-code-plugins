@@ -89,7 +89,7 @@ class Settings:
     unattended_merge_owners: tuple[str, ...] = ()
     review_lane_workflows: tuple[tuple[str, str], ...] = ()
     review_lane_checks: dict[str, tuple[str, tuple[str, ...], tuple[str, ...]]] = field(
-        default_factory=lambda: {lane: ("", (), ()) for lane in LANE_IDS}
+        default_factory=lambda: dict.fromkeys(LANE_IDS, ("", (), ()))
     )
     owner_decisions_record: str = ""
     free_runner_labels: tuple[str, ...] = ()

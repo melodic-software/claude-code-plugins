@@ -73,7 +73,7 @@ class TemplatesTest(unittest.TestCase):
     def test_screenshot_inlines_image_and_rejects_other_files(self):
         with tempfile.TemporaryDirectory() as d:
             Path(d, "shot.png").write_bytes(b"\x89PNG\r\n")
-            Path(d, "x.svg").write_text("<svg/>")
+            Path(d, "x.svg").write_text("<svg/>", encoding="utf-8")
             out = tpl.page(
                 {"template": "screenshot", "data": {"image": "shot.png", "alt": "a"}},
                 tpl.PageOptions("t", "c", (1, 1), SIZE, 0.24, base_dir=d),

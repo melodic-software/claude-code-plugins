@@ -75,9 +75,9 @@ def frames(film, fps):
         return
     film = Path(film)
     if workdir.src(film).is_dir():
-        for k, t, *_ in json.load(open(workdir.index(film), encoding="utf-8"))[
-            "drawings"
-        ]:
+        with open(workdir.index(film), encoding="utf-8") as fh:
+            drawings = json.load(fh)["drawings"]
+        for k, t, *_ in drawings:
             yield (
                 cv2.cvtColor(
                     cv2.imread(str(workdir.source(film, k))), cv2.COLOR_BGR2RGB

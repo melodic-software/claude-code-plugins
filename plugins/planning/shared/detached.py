@@ -116,7 +116,7 @@ def which(name):
     """`name` on PATH, never from the current folder: Windows searches it first unless told not to."""
     if not WINDOWS:
         return shutil.which(name)
-    os.environ["NoDefaultCurrentDirectoryInExePath"] = "1"
+    os.environ["NoDefaultCurrentDirectoryInExePath"] = "1"  # noqa: SIM112
     found = shutil.which(name)
     if found and Path(found).resolve().parent == Path.cwd().resolve():
         return None

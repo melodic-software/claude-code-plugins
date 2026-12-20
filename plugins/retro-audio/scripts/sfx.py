@@ -110,7 +110,7 @@ def main(argv=None):
             params = (
                 json.loads(raw)
                 if raw.startswith("{")
-                else json.loads(Path(raw).read_text())
+                else json.loads(Path(raw).read_text(encoding="utf-8"))
             )
         samples = render_sfx(params, args.rate)
     except (OSError, ValueError, KeyError, TypeError) as exc:

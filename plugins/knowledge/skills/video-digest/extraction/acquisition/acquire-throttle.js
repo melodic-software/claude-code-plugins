@@ -80,7 +80,11 @@ async function tryAcquireSlot(slotPath) {
   if (!(await tryMkdirExclusive(slotPath))) {
     return false;
   }
-  await fs.writeFile(path.join(slotPath, "pid"), `${process.pid}\n`, "utf8");
+  await fs.writeFile(path.join(slotPath, "pid"), `${process.pid}\n`, {
+    encoding: "utf8",
+    flag: "wx",
+    mode: 0o600,
+  });
   return true;
 }
 

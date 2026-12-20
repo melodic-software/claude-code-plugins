@@ -80,15 +80,13 @@ def _async(status: str, message: str = "") -> dict[str, Any]:
     return {"status": status, "details": {"message": message, "uuid": UUID}}
 
 
-def _queue(
-    *,
-    position: int | None = None,
-    state: str = "QUEUED",
-    required: bool = True,
-    merged: bool = False,
-    armed: bool = False,
-    timeline: list[Any] | None = None,
-) -> dict[str, Any]:
+def _queue(**opts: Any) -> dict[str, Any]:
+    position: int | None = opts.get("position")
+    state: str = opts.get("state", "QUEUED")
+    required: bool = opts.get("required", True)
+    merged: bool = opts.get("merged", False)
+    armed: bool = opts.get("armed", False)
+    timeline: list[Any] | None = opts.get("timeline")
     in_queue = position is not None
     pull_request = {
         "merged": merged,
@@ -145,26 +143,28 @@ class AsyncMergeHarness(unittest.TestCase):
         self,
         put: mock.Mock | list[mock.Mock],
         polls: list[dict[str, Any]] | None = None,
-        *,
-        merged: bool | None = True,
-        landed_head: str = HEAD,
-        base: str = "main",
-        default_branch: str | None = "main",
-        merge_action: str = "direct_merge",
-        stack_lands: bool = False,
-        stack_listings: list[list[dict[str, Any]] | Exception] | None = None,
-        extra: tuple[str, ...] = (),
-        clock: list[float] | None = None,
-        ready: bool = True,
-        merge_flag: bool = True,
-        pinned: bool = True,
-        head: str | None = HEAD,
-        blockers: list[str] | None = None,
-        stack_member: bool = False,
-        queue: list[dict[str, Any] | Exception] | None = None,
-        report: dict[str, Any] | None = None,
-        node: dict[str, Any] | Exception | None = None,
+        **opts: Any,
     ) -> int:
+        merged: bool | None = opts.get("merged", True)
+        landed_head: str = opts.get("landed_head", HEAD)
+        base: str = opts.get("base", "main")
+        default_branch: str | None = opts.get("default_branch", "main")
+        merge_action: str = opts.get("merge_action", "direct_merge")
+        stack_lands: bool = opts.get("stack_lands", False)
+        stack_listings: list[list[dict[str, Any]] | Exception] | None = opts.get(
+            "stack_listings"
+        )
+        extra: tuple[str, ...] = opts.get("extra", ())
+        clock: list[float] | None = opts.get("clock")
+        ready: bool = opts.get("ready", True)
+        merge_flag: bool = opts.get("merge_flag", True)
+        pinned: bool = opts.get("pinned", True)
+        head: str | None = opts.get("head", HEAD)
+        blockers: list[str] | None = opts.get("blockers")
+        stack_member: bool = opts.get("stack_member", False)
+        queue: list[dict[str, Any] | Exception] | None = opts.get("queue")
+        report: dict[str, Any] | None = opts.get("report")
+        node: dict[str, Any] | Exception | None = opts.get("node")
         if blockers is not None:
             ready = not blockers
         verdict = {
@@ -2058,11 +2058,11 @@ class PendingRequestOutlivesTheRun(AsyncMergeHarness):
     def test_a_record_with_an_unusable_request_id_is_held_and_never_read(
         self,
     ) -> None:
-        self._corrupt_record("../../../user")
+        self._corrupt_record("../" * 3 + "user")
         self._assert_corrupt_hold()
 
     def test_a_corrupt_record_is_held_however_old(self) -> None:
-        self._corrupt_record("../../../user", age_hours=48)
+        self._corrupt_record("../" * 3 + "user", age_hours=48)
         self._assert_corrupt_hold()
 
     def test_an_id_with_a_trailing_newline_is_corrupt(self) -> None:

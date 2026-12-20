@@ -45,7 +45,7 @@ describe("the recorded pin", () => {
     assert.equal(versionOf(PIN.url), /mermaid@([^/]+)\//.exec(PIN.url)[1]);
   });
 
-  const cdnPinsRecord = join(dirname(fileURLToPath(import.meta.url)), "../../../lib/cdn-pins/pins.json");
+  const cdnPinsRecord = join(dirname(dirname(dirname(dirname(fileURLToPath(import.meta.url))))), "lib", "cdn-pins", "pins.json");
   const inMarketplaceCheckout = { skip: existsSync(cdnPinsRecord) ? false : "not in the marketplace checkout" };
 
   test("equals the tarball-verified mermaid pin in lib/cdn-pins/pins.json", inMarketplaceCheckout, () => {

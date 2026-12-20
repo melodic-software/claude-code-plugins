@@ -274,7 +274,7 @@ def paired_delta(deltas):
             "verdict: n too small to call (comparable cases: %d; %d or more are needed)"
             % (n, MIN_CASES)
         )
-    elif len(set(round(d, 9) for d in deltas)) == 1:
+    elif len({round(d, 9) for d in deltas}) == 1:
         lines.append(
             "verdict: n too small to call (every per-case delta is %+.2f, so the interval has zero width)"
             % deltas[0]

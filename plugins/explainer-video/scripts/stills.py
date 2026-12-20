@@ -184,6 +184,7 @@ def paginate(board, chapters, stylesheet, base):
                 FRAMES["width"], FRAMES["height"], FRAMES["scale"], BAND
             ),
         ),
+        strict=True,
     ):
         if len(cuts) > 1:
             plans[i] = cuts
@@ -204,7 +205,12 @@ def frames_of(board, chapters, out, stylesheet, base):
     def work():
         frames = []
         for k, (m, plan) in enumerate(
-            zip(board["moments"], paginate(board, chapters, stylesheet, base)), 1
+            zip(
+                board["moments"],
+                paginate(board, chapters, stylesheet, base),
+                strict=True,
+            ),
+            1,
         ):
             for j, entries in enumerate(plan, 1):
                 part = (j, len(plan)) if entries else None
@@ -228,7 +234,7 @@ def frames_of(board, chapters, out, stylesheet, base):
                 FRAMES["width"], FRAMES["height"], FRAMES["scale"], BAND
             ),
         )
-        for f, (_, problems) in zip(frames, shots):
+        for f, (_, problems) in zip(frames, shots, strict=True):
             f["problems"] = problems
         return frames
 
@@ -281,7 +287,7 @@ def moment_minimums(board, frames):
 def silent_holds(board, tl, needs, over):
     spans = iter(e for e in tl["audio"] if e[0] == "narration")
     out = []
-    for m, h, need in zip(board["moments"], tl["holds"], needs):
+    for m, h, need in zip(board["moments"], tl["holds"], needs, strict=True):
         if not m["narration"].strip():
             continue
         _, a0, a1 = next(spans)
@@ -313,11 +319,14 @@ def frame_holds(holds, frames):
             else ([0] * len(mine), length)
         )
         edges, t = [h["start"]], h["start"]
-        for floor, w in zip(floors, weights):
+        for floor, w in zip(floors, weights, strict=True):
             t += floor + spare * w / sum(weights)
             edges.append(round(t, 3))
         edges[-1] = h["end"]
-        out += [{**f, "start": a, "end": b} for f, a, b in zip(mine, edges, edges[1:])]
+        out += [
+            {**f, "start": a, "end": b}
+            for f, a, b in zip(mine, edges, edges[1:], strict=False)
+        ]
     return out
 
 

@@ -18,22 +18,16 @@ exit codes: 0 written; 2 a prerequisite is missing (espeak-ng, the model files, 
 its remedy; 1 any other failure.
 
 With --backend-chain the backends are tried in order and one of them voices the whole script, so a video never mixes
-voices. A failed call (a non-zero exit, a network error) is retried after 1, 2 and 4 seconds (edge-tts: 5, 20 and 60),
+voices. A failed call (a non-zero exit, a network error) is retried after 1, 2 and 4 seconds,
 then the whole script goes to the next backend. A call that passes its hard timeout (--timeout), or a backend that cannot run at all (a
 missing package, model or key), goes to the next backend at once. A backend's voice may be a comma-separated list
 (cedar,marin): when a voice is unavailable (rejected, as a retired voice is), the next voice is tried; any other
 failure sends the script to the next backend. voice.json records {backend, voice, model, attempts[]};
 backend and voice are null when nothing was voiced, model is null for a backend that names none.
-A per-paragraph backend sends one request per blank-line separated paragraph, each with its own timeout and retries;
-the paragraphs' audio is joined into one narration.wav and their words moved onto its timeline. If any paragraph
-fails, everything that backend voiced is discarded and the whole script goes to the next backend. Its attempts
-carry the paragraph's number, counted from 1.
-  edge-tts    online, free; Microsoft's read-aloud endpoint; default voice en-US-AndrewNeural; needs ffmpeg;
-              per paragraph
   kokoro      local; the backend above, with --speed, --data-dir and --model-dir
   openai      online, paid; OPENAI_API_KEY (or key_wrapper); --openai-model (default gpt-realtime-2.1-mini),
               --openai-voice (default cedar,marin) and --openai-instructions (tone and pacing; unset sends none);
-              word times estimated (words.json timing="estimated"; kokoro, edge-tts and elevenlabs give measured timings).
+              word times estimated (words.json timing="estimated"; kokoro and elevenlabs give measured timings).
               A tts-1* or gpt-4o-mini-tts* model posts /v1/audio/speech; any other model opens one Realtime WebSocket
               session (aiohttp), and the call fails unless the transcript of its audio holds the script's words exactly
   elevenlabs  online, paid; ELEVENLABS_API_KEY (or key_wrapper); measured per-character word timings
@@ -48,7 +42,6 @@ exit codes: 0 written; 1 a usage error; 3 the chain reached a paid backend witho
 """
 
 import argparse
-import asyncio
 import importlib
 import json
 import os
@@ -315,11 +308,9 @@ def narrate(
     return record
 
 
-EDGE_RETRY_DELAYS_S = (5, 20, 60)
 DEFAULT_TIMEOUT_S = 120.0
 TIMEOUT_GRACE_S = 1.0
 FLOOR_VAR = "SPEECH_EGRESS_FLOOR"
-EDGE_VOICE = "en-US-AndrewNeural"
 EXIT_PAID, EXIT_FLOOR, EXIT_NO_AUDIO = 3, 4, 5
 
 
@@ -327,31 +318,6 @@ def option(value, default=""):
     """A plugin option handed over as '${user_config.<key>}': blank, or still unsubstituted, counts as unset."""
     value = (value or "").strip()
     return default if not value or value.startswith("${") else value
-
-
-def align_boundaries(text, marks):
-    lower, placed, cursor = text.lower(), [], 0
-    for said, start, end in marks:
-        said = said.strip().lower()
-        i = lower.find(said, cursor) if said else -1
-        if i >= 0:
-            placed.append((i, i + len(said), start, end))
-            cursor = i + len(said)
-    if not placed:
-        raise RuntimeError(
-            "none of the word timings the voice returned match the script"
-        )
-    words, prev = [], 0.0
-    for m in re.finditer(r"\S+", text):
-        hit = [(s, e) for i, j, s, e in placed if i < m.end() and j > m.start()]
-        start, end = (
-            (min(h[0] for h in hit), max(h[1] for h in hit)) if hit else (prev, prev)
-        )
-        words.append(
-            {"word": m.group(), "start": round(start, 3), "end": round(end, 3)}
-        )
-        prev = end
-    return words
 
 
 def bounded(fn, timeout):
@@ -439,89 +405,6 @@ def kokoro_backend(data_flag, model_dir, speed):
     return Backend("kokoro", voice, DEFAULT_VOICE, online=False, timed=True)
 
 
-def edge_backend():
-    def voice(script, out_dir, name, timeout):
-        try:
-            edge_tts = importlib.import_module("edge_tts")
-        except ImportError as e:
-            raise Unavailable(
-                f"the edge-tts package does not import ({e}); run the repair line from "
-                f'python3 "{Path(__file__).with_name("check.py")}", or set '
-                "install_python_deps_enabled to true and start a new session"
-            ) from None
-        ffmpeg = shutil.which("ffmpeg")
-        if not ffmpeg:
-            raise Unavailable(
-                "ffmpeg is not on PATH; edge-tts sends MP3, which ffmpeg turns into narration.wav"
-            )
-        try:
-            talk = edge_tts.Communicate(
-                script,
-                name,
-                boundary="WordBoundary",
-                receive_timeout=max(int(timeout), 1),
-            )
-        except ValueError as e:
-            raise Unavailable(f"edge-tts refused the voice {name!r}: {e}") from None
-
-        async def collect():
-            audio, marks = bytearray(), []
-            async for chunk in talk.stream():
-                if chunk["type"] == "audio":
-                    audio += chunk["data"]
-                elif chunk["type"] == "WordBoundary":
-                    marks.append(
-                        (
-                            chunk["text"],
-                            chunk["offset"] / 1e7,
-                            (chunk["offset"] + chunk["duration"]) / 1e7,
-                        )
-                    )
-            return bytes(audio), marks
-
-        try:
-            audio, marks = asyncio.run(asyncio.wait_for(collect(), timeout))
-        except TimeoutError:
-            raise CallTimeout(f"edge-tts passed {timeout:g} s") from None
-        if not audio:
-            raise RuntimeError("edge-tts returned no audio")
-        mp3, wav = out_dir / "edge.mp3", out_dir / "narration.wav"
-        mp3.write_bytes(audio)
-        run_command(
-            [
-                ffmpeg,
-                "-v",
-                "error",
-                "-y",
-                "-i",
-                str(mp3),
-                "-ac",
-                "1",
-                "-ar",
-                str(SAMPLE_RATE),
-                "-c:a",
-                "pcm_s16le",
-                str(wav),
-            ],
-            timeout,
-        )
-        duration = wav_info(wav)[1]
-        words = [
-            {**w, "start": min(w["start"], duration), "end": min(w["end"], duration)}
-            for w in align_boundaries(script, marks)
-        ]
-        return wav, words
-
-    return Backend(
-        "edge-tts",
-        voice,
-        EDGE_VOICE,
-        timed=True,
-        per_paragraph=True,
-        retry_delays_s=EDGE_RETRY_DELAYS_S,
-    )
-
-
 @dataclass(frozen=True)
 class RegistryOptions:
     command: str = ""
@@ -540,7 +423,6 @@ def registry(options: RegistryOptions | None = None) -> dict[str, Any]:
     if opts.wrapper and "wrapper" not in openai_cfg:
         openai_cfg["wrapper"] = opts.wrapper
     found = (
-        edge_backend(),
         kokoro_backend(opts.data_flag, opts.model_dir, opts.speed),
         openai_backend(env, **openai_cfg),
         elevenlabs_backend(env, opts.data_flag, wrapper=opts.wrapper),
@@ -560,41 +442,6 @@ def scan_script(text, extra=()):
     return (["rules-failed-to-load"] if result.fail_closed else []) + sorted(
         {f["kind"] for f in result.findings}
     )
-
-
-def paragraphs(text):
-    return [p.strip() for p in re.split(r"\n\s*\n", text) if p.split()]
-
-
-def join_wavs(parts, path):
-    fmt, frames, words, offset = None, [], [], 0.0
-    for wav, part_words in parts:
-        with wave.open(str(wav), "rb") as w:
-            params = (w.getnchannels(), w.getsampwidth(), w.getframerate())
-            if fmt and params != fmt:
-                raise RuntimeError(
-                    f"the paragraphs came back in different audio formats: {fmt} and {params}"
-                )
-            fmt, n = params, w.getnframes()
-            frames.append(w.readframes(n))
-        length = n / fmt[2]
-        words += [
-            {
-                **x,
-                "start": round(offset + min(x["start"], length), 3),
-                "end": round(offset + min(x["end"], length), 3),
-            }
-            for x in part_words
-        ]
-        offset += length
-    if fmt is None:
-        raise ValueError("join_wavs requires at least one audio part")
-    with wave.open(str(path), "wb") as w:
-        w.setnchannels(fmt[0])
-        w.setsampwidth(fmt[1])
-        w.setframerate(fmt[2])
-        w.writeframes(b"".join(frames))
-    return path, words
 
 
 @dataclass(frozen=True)
@@ -620,7 +467,7 @@ def run_chain(text: str, out: Path, chain: Any, backends: Any, **kwargs: Any) ->
     out.mkdir(parents=True, exist_ok=True)
     attempts, winner, code, scanned = [], None, EXIT_NO_AUDIO, False
 
-    def note(target, status, error="", seconds=0.0, paragraph=None):
+    def note(target, status, error="", seconds=0.0):
         name, voice = target
         attempts.append(
             {
@@ -628,13 +475,11 @@ def run_chain(text: str, out: Path, chain: Any, backends: Any, **kwargs: Any) ->
                 "voice": voice,
                 "status": status,
                 "seconds": round(seconds, 3),
-                **({"paragraph": paragraph} if paragraph else {}),
                 **({"error": str(error)[:ERROR_CHARS]} if error else {}),
             }
         )
 
-    def voice_part(b, v, part, paragraph):
-        expected = part.split()
+    def voice_once(b, v):
         for delay in (0, *b.retry_delays_s):
             if delay:
                 sleep(delay)
@@ -642,20 +487,19 @@ def run_chain(text: str, out: Path, chain: Any, backends: Any, **kwargs: Any) ->
             began = time.monotonic()
             try:
                 wav, words = bounded(
-                    lambda w=work: b.voice(part, w, v, timeout), timeout
+                    lambda w=work: b.voice(text, w, v, timeout), timeout
                 )
-                if [w["word"] for w in words] != expected:
+                if [w["word"] for w in words] != tokens:
                     raise RuntimeError(
                         "the word timings do not cover every word of the script"
                     )
-                wav_info(wav)
+                rate, duration = wav_info(wav)
             except (Unavailable, CallTimeout) as e:
                 note(
                     (b.name, v),
                     "unavailable" if isinstance(e, Unavailable) else "timeout",
                     e,
                     time.monotonic() - began,
-                    paragraph,
                 )
                 shutil.rmtree(work, ignore_errors=True)
                 return None
@@ -665,11 +509,10 @@ def run_chain(text: str, out: Path, chain: Any, backends: Any, **kwargs: Any) ->
                     "failed",
                     str(e) or type(e).__name__,
                     time.monotonic() - began,
-                    paragraph,
                 )
             else:
-                note((b.name, v), "ok", "", time.monotonic() - began, paragraph)
-                return wav, words, work
+                note((b.name, v), "ok", "", time.monotonic() - began)
+                return wav, words, rate, duration, work
             shutil.rmtree(work, ignore_errors=True)
         return None
 
@@ -701,35 +544,11 @@ def run_chain(text: str, out: Path, chain: Any, backends: Any, **kwargs: Any) ->
                 code = EXIT_FLOOR
                 break
             scanned = True
-        parts = paragraphs(text) if b.per_paragraph else [text]
-        split, voiced = len(parts) > 1, []
-        for i, part in enumerate(parts, 1):
-            got = voice_part(b, v, part, i if split else None)
-            if got is None:
-                break
-            voiced.append(got)
-        else:
-            if split:
-                works = [work for _, _, work in voiced]
-                works.append(Path(tempfile.mkdtemp(prefix=f".voice-{name}-", dir=out)))
-                try:
-                    wav, words = join_wavs(
-                        [(wav, words) for wav, words, _ in voiced],
-                        works[-1] / "narration.wav",
-                    )
-                    rate, duration = wav_info(wav)
-                except Exception as e:
-                    note((name, v), "failed", str(e) or type(e).__name__)
-                    shutil.rmtree(works[-1], ignore_errors=True)
-                else:
-                    winner = (b, v, wav, words, rate, duration, works)
-            else:
-                wav, words, work = voiced[0]
-                winner = (b, v, wav, words, *wav_info(wav), [work])
-        if winner:
+        got = voice_once(b, v)
+        if got is not None:
+            wav, words, rate, duration, work = got
+            winner = (b, v, wav, words, rate, duration, [work])
             break
-        for _, _, work in voiced:
-            shutil.rmtree(work, ignore_errors=True)
         if attempts and attempts[-1]["status"] != "unavailable":
             spent.add(name)
 

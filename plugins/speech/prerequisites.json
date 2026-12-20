@@ -38,15 +38,6 @@
       }
     },
     {
-      "id": "ffmpeg",
-      "kind": "cli",
-      "need": "optional",
-      "for": ["skill:narrate"],
-      "detect": { "any": ["ffmpeg"] },
-      "degrade": "Without ffmpeg the edge-tts backend cannot turn its MP3 into narration.wav, so a --backend-chain run moves on to the next backend. kokoro needs no ffmpeg.",
-      "install": { "docs": "https://ffmpeg.org/download.html", "brew": "ffmpeg", "winget": "Gyan.FFmpeg", "apt": "ffmpeg" }
-    },
-    {
       "id": "openai-api-key",
       "kind": "system-lib",
       "need": "optional",
@@ -65,7 +56,7 @@
           "pattern": "^present\\r?\\n?$"
         }
       },
-      "degrade": "Without OPENAI_API_KEY (or key_wrapper supplying it), the paid openai backend of a --backend-chain run is skipped as unavailable; the free backends need no key. The key stays in your environment or secret store: the plugin never stores, prints or logs it.",
+      "degrade": "Without OPENAI_API_KEY (or key_wrapper supplying it), the paid openai backend of a --backend-chain run is skipped as unavailable; the local kokoro backend needs no key. The key stays in your environment or secret store: the plugin never stores, prints or logs it.",
       "install": { "docs": "https://platform.openai.com/api-keys" }
     },
     {

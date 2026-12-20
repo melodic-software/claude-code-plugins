@@ -1081,7 +1081,7 @@ CONTEXT = {
     "pr": PR,
     "tree": HEAD_TREE,
     "branch": "main",
-    "carried_critical": {lane: 0 for lane in LANES},
+    "carried_critical": dict.fromkeys(LANES, 0),
 }
 
 

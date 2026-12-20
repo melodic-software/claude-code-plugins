@@ -31,7 +31,7 @@ import shutil
 import sys
 import tempfile
 import zipfile
-from datetime import datetime, timedelta, timezone
+from datetime import datetime, time, timedelta, timezone
 from pathlib import Path
 
 _VENDOR_ZIP = Path(__file__).resolve().parent / "vendor" / "tzdata-zoneinfo.zip"
@@ -163,15 +163,15 @@ def _first_at_or_after(received: datetime, zone, hour: int, minute: int) -> date
     """
     floor = received.astimezone(timezone.utc)
     day = received.astimezone(zone).date()
+    target = time(hour, minute)
     while True:
-        naive = datetime(day.year, day.month, day.day, hour, minute)
         folds = [
-            naive.replace(tzinfo=zone, fold=fold)
+            datetime(day.year, day.month, day.day, hour, minute, tzinfo=zone, fold=fold)
             .astimezone(timezone.utc)
             .astimezone(zone)
             for fold in (0, 1)
         ]
-        real = [c for c in folds if c.replace(tzinfo=None) == naive] or folds[:1]
+        real = [c for c in folds if (c.date(), c.time()) == (day, target)] or folds[:1]
         due = [c for c in real if c.astimezone(timezone.utc) >= floor]
         if due:
             return min(due, key=lambda c: c.astimezone(timezone.utc))

@@ -89,6 +89,23 @@ test("a failed call still spends its share of the budget", async (t) => {
   await assert.rejects(call("GET", "/a"), BudgetSpent);
 });
 
+test("budgetedClient does not retry 5xx, network failures, or GraphQL reads so each call spends at most one budget unit", async (t) => {
+  const dropped = () => Object.assign(new TypeError("fetch failed"), { cause: { code: "ECONNRESET" } });
+  const answers = [new Response("", { status: 502 }), dropped(), new Response("", { status: 503 })];
+  const requests = stubFetch(t, () => {
+    const next = answers.shift();
+    if (next instanceof Error) throw next;
+    return next;
+  });
+  const call = budgetedClient(ENV, { budget: 5 });
+  await assert.rejects(call("GET", "/repos/o/r/pulls"), /HTTP 502/);
+  await assert.rejects(call("GET", "/repos/o/r/issues"), TypeError);
+  await assert.rejects(call("POST", "/graphql", { query: "query { viewer { login } }" }), /HTTP 503/);
+  assert.equal(requests.length, 3);
+  assert.equal(call.used(), 3);
+  assert.equal(call.remaining(), 2);
+});
+
 test("each call waits for the pace before it fetches", async (t) => {
   const order = [];
   stubFetch(t, () => {

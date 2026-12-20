@@ -30,7 +30,7 @@ def frame(radius, core_key, rim_key):
 
 def build():
     order = [f"fx{index}" for index in range(len(CELLS))]
-    frames = {name: frame(*cell) for name, cell in zip(order, CELLS)}
+    frames = {name: frame(*cell) for name, cell in zip(order, CELLS, strict=True)}
     return {
         "palette": {"y": "#ffe060", "o": "#e05020", "r": "#802010"},
         "frames": frames,

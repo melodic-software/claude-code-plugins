@@ -35,9 +35,8 @@ that bundle it (`espeakng-loader`) or wrap it under the GPL (`phonemizer`): it r
 
 ## The backend chain
 
-`narrate.py --backend-chain edge-tts,kokoro` tries the named backends in order and lets one of
-them voice the whole script: `edge-tts` (Microsoft's free read-aloud endpoint, through the pinned
-`edge-tts` package and ffmpeg), `kokoro`, `openai` and `elevenlabs` (paid, only with
+`narrate.py --backend-chain openai,kokoro` tries the named backends in order and lets one of
+them voice the whole script: `kokoro` (local, free), `openai` and `elevenlabs` (paid, only with
 `--allow-paid-voice`) and `command` (your own command line, with `{script}` and `{out}`). Before
 any of the online ones the script passes a secret and machine-data scan; a hit stops the run with
 nothing sent. Retries, the timeout, exit codes and `voice.json` are in `narrate.py`'s docstring.
@@ -60,7 +59,7 @@ options set the model, voice and tone; a `tts-1*` or `gpt-4o-mini-tts*` model st
     --key-wrapper '${user_config.key_wrapper}' --allow-paid-voice
   ```
 
-- **Measured vs. estimated word timings.** `kokoro`, `edge-tts`, and `elevenlabs` write measured
+- **Measured vs. estimated word timings.** `kokoro` and `elevenlabs` write measured
   word timings (`"timing": "measured"` in `words.json`, preserving leading silence and pauses).
   `openai` and `command` estimate word timings by character length (`"timing": "estimated"`).
   Consumers that synchronize captions to exact word onsets should prefer a measured backend.

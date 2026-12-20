@@ -50,9 +50,11 @@ def make_handler(role, identity):
             elif role == "idp" and url.path == "/authorize":
                 back = query.get("redirect_uri", [""])[0]
                 u = urllib.parse.urlsplit(back)
-                if (u.scheme, u.hostname, u.username) != ("http", "127.0.0.1", None) or (
-                    "\r" in back or "\n" in back
-                ):
+                if (u.scheme, u.hostname, u.username) != (
+                    "http",
+                    "127.0.0.1",
+                    None,
+                ) or ("\r" in back or "\n" in back):
                     self.send(400, b"redirect_uri must be a loopback URL")
                     return
                 self.send(302, headers=[("Location", f"{back}?code={CODE}")])
@@ -75,13 +77,15 @@ def make_handler(role, identity):
 
 def http_url(value):
     """argparse type: an http(s) URL with a host and no whitespace, control or shell character."""
-    if any(c.isspace() or ord(c) < 32 or ord(c) == 127 or c in SHELL_CHARS for c in value):
+    if any(
+        c.isspace() or ord(c) < 32 or ord(c) == 127 or c in SHELL_CHARS for c in value
+    ):
         raise argparse.ArgumentTypeError(
             f"{value!r} holds whitespace, a control character or a shell character"
         )
     try:
         u = urllib.parse.urlsplit(value)
-        u.port
+        _ = u.port
     except ValueError as error:
         raise argparse.ArgumentTypeError(f"{value!r}: {error}") from None
     if u.scheme not in ("http", "https") or not u.hostname:
@@ -194,7 +198,10 @@ def self_test():
         status, _, _ = get(f"{app_url}/callback?code=wrong")
         check(status == 401, f"app accepted a wrong code with {status}")
 
-        for bad in ("http://127.0.0.1:@evil.example/cb", "http://127.0.0.1:1/x\r\nX: y"):
+        for bad in (
+            "http://127.0.0.1:@evil.example/cb",
+            "http://127.0.0.1:1/x\r\nX: y",
+        ):
             query = urllib.parse.urlencode({"redirect_uri": bad})
             status, _, _ = get(f"{idp_url}/authorize?{query}")
             check(status == 400, f"identity /authorize accepted {bad!r} with {status}")
@@ -205,12 +212,18 @@ def self_test():
             text=True,
             timeout=10,
         )
-        check(done.returncode == 0 and '"idp"' in done.stdout, "health did not read the idp")
+        check(
+            done.returncode == 0 and '"idp"' in done.stdout,
+            "health did not read the idp",
+        )
 
         port = free_port()
         by_url, by_url_root = start("idp", "--url", f"http://127.0.0.1:{port}")
         procs.append(by_url)
-        check(by_url_root == f"http://127.0.0.1:{port}", "--url did not set the listen port")
+        check(
+            by_url_root == f"http://127.0.0.1:{port}",
+            "--url did not set the listen port",
+        )
 
         for bad in (
             "file:///etc/passwd",
@@ -223,7 +236,16 @@ def self_test():
         ):
             try:
                 code = subprocess.run(
-                    [sys.executable, "-I", __file__, "app", "--port", "0", "--identity", bad],
+                    [
+                        sys.executable,
+                        "-I",
+                        __file__,
+                        "app",
+                        "--port",
+                        "0",
+                        "--identity",
+                        bad,
+                    ],
                     capture_output=True,
                     timeout=5,
                 ).returncode

@@ -47,9 +47,11 @@ class RepositoryArchivedMemoTests(unittest.TestCase):
         self.assertEqual(len(self.calls), 2)
 
     def test_a_failed_read_is_not_kept(self) -> None:
-        with self.fake({"acme/widgets": RuntimeError("gh: Bad Gateway (HTTP 502)")}):
-            with self.assertRaises(RuntimeError):
-                gh.repository_is_archived("acme/widgets")
+        with (
+            self.fake({"acme/widgets": RuntimeError("gh: Bad Gateway (HTTP 502)")}),
+            self.assertRaises(RuntimeError),
+        ):
+            gh.repository_is_archived("acme/widgets")
         with self.fake({"acme/widgets": {"isArchived": False}}):
             self.assertFalse(gh.repository_is_archived("acme/widgets"))
             self.assertFalse(gh.repository_is_archived("acme/widgets"))

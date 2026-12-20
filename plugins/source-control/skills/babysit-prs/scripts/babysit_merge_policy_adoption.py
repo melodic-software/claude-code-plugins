@@ -2,12 +2,12 @@
 
 from __future__ import annotations
 
+import importlib
 from collections.abc import Callable, Collection, Mapping, Sequence
 from dataclasses import dataclass, field
 from datetime import datetime, timedelta
-import importlib
 from typing import Any
-from babysit_util import is_json_array, json_array, json_object
+
 import babysit_merge_policy_dependabot_files as _dependabot_files
 import babysit_merge_policy_gh as _gh
 import babysit_merge_policy_lane as _lane
@@ -16,7 +16,7 @@ import babysit_merge_policy_queue as _queue
 import babysit_merge_policy_standards as _standards
 import babysit_merge_policy_types as _types
 import babysit_whole_review as whole_review
-
+from babysit_util import is_json_array, json_array, json_object
 
 ACTIVITY_EVENTS = frozenset(
     {
@@ -358,15 +358,15 @@ def _head_last_seen(owner: str, name: str, pr: Mapping[str, Any]) -> str:
 
 __all__ = (
     "ACTIVITY_EVENTS",
-    "_untrusted_hold",
-    "trusted_activity",
-    "adoption_refusal",
+    "FRESH_REFUSALS",
+    "REQUEUE_ADOPTION",
     "_head_committed",
+    "_head_last_seen",
+    "_untrusted_hold",
+    "adoption_refusal",
+    "ejected_enqueue",
     "lane_queued_at_head",
     "lane_toggled_at_head",
-    "REQUEUE_ADOPTION",
-    "FRESH_REFUSALS",
-    "ejected_enqueue",
     "requeued_by_person",
-    "_head_last_seen",
+    "trusted_activity",
 )

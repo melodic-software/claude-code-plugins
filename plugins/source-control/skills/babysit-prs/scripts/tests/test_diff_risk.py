@@ -157,29 +157,29 @@ class SingleMedReasonTests(unittest.TestCase):
     CASES = [
         (
             "201 changed lines",
-            dict(files=(_file("plugins/foo/a.md", additions=150, deletions=51),)),
+            {"files": (_file("plugins/foo/a.md", additions=150, deletions=51),)},
             "lines-over",
         ),
         (
             "nine files",
-            dict(
-                files=tuple(
+            {
+                "files": tuple(
                     _file(f"plugins/foo/f{i}.md", additions=1, deletions=0)
                     for i in range(9)
                 )
-            ),
+            },
             "files-over",
         ),
-        ("listing incomplete", dict(files_complete=False), "files-incomplete"),
+        ("listing incomplete", {"files_complete": False}, "files-incomplete"),
         (
             "no patch",
-            dict(files=(_file("plugins/foo/logo.png", has_patch=False),)),
+            {"files": (_file("plugins/foo/logo.png", has_patch=False),)},
             "no-patch:plugins/foo/logo.png",
         ),
         (
             "code-review lane unbound",
-            dict(
-                lanes=(
+            {
+                "lanes": (
                     _lane(
                         "claude-review",
                         bound=False,
@@ -188,13 +188,13 @@ class SingleMedReasonTests(unittest.TestCase):
                     ),
                     _lane("claude-security-review"),
                 )
-            ),
+            },
             "evidence-unbound:claude-review",
         ),
         (
             "security lane unbound",
-            dict(
-                lanes=(
+            {
+                "lanes": (
                     _lane("claude-review"),
                     _lane(
                         "claude-security-review",
@@ -203,32 +203,32 @@ class SingleMedReasonTests(unittest.TestCase):
                         open_findings=None,
                     ),
                 )
-            ),
+            },
             "evidence-unbound:claude-security-review",
         ),
         (
             "security lane absent",
-            dict(lanes=(_lane("claude-review"),)),
+            {"lanes": (_lane("claude-review"),)},
             "evidence-unbound:claude-security-review",
         ),
         (
             "bound lane without a count",
-            dict(
-                lanes=(
+            {
+                "lanes": (
                     _lane("claude-review", open_findings=None),
                     _lane("claude-security-review"),
                 )
-            ),
+            },
             "evidence-unbound:claude-review",
         ),
         (
             "code-review finding open",
-            dict(
-                lanes=(
+            {
+                "lanes": (
                     _lane("claude-review", open_findings=1),
                     _lane("claude-security-review"),
                 )
-            ),
+            },
             "findings:claude-review",
         ),
     ]
@@ -602,77 +602,77 @@ class MalformedInputTests(unittest.TestCase):
     """Missing or unrecognized data is a miss: never LOW, and never a raise."""
 
     CASES = [
-        ("empty file list", dict(files=()), Risk.MED, "files-incomplete"),
-        ("files None", dict(files=None), Risk.MED, "files-incomplete"),
+        ("empty file list", {"files": ()}, Risk.MED, "files-incomplete"),
+        ("files None", {"files": None}, Risk.MED, "files-incomplete"),
         (
             "unknown status",
-            dict(files=(_file("plugins/foo/a.md", status="deleted"),)),
+            {"files": (_file("plugins/foo/a.md", status="deleted"),)},
             Risk.MED,
             "files-incomplete",
         ),
         (
             "status None",
-            dict(files=(_file("plugins/foo/a.md", status=None),)),
+            {"files": (_file("plugins/foo/a.md", status=None),)},
             Risk.MED,
             "files-incomplete",
         ),
         (
             "negative additions",
-            dict(files=(_file("plugins/foo/a.md", additions=-500),)),
+            {"files": (_file("plugins/foo/a.md", additions=-500),)},
             Risk.MED,
             "files-incomplete",
         ),
         (
             "string additions",
-            dict(files=(_file("plugins/foo/a.md", additions="3"),)),
+            {"files": (_file("plugins/foo/a.md", additions="3"),)},
             Risk.MED,
             "files-incomplete",
         ),
         (
             "additions None",
-            dict(files=(_file("plugins/foo/a.md", additions=None),)),
+            {"files": (_file("plugins/foo/a.md", additions=None),)},
             Risk.MED,
             "files-incomplete",
         ),
         (
             "float deletions",
-            dict(files=(_file("plugins/foo/a.md", deletions=1.5),)),
+            {"files": (_file("plugins/foo/a.md", deletions=1.5),)},
             Risk.MED,
             "files-incomplete",
         ),
         (
             "files_complete string",
-            dict(files_complete="false"),
+            {"files_complete": "false"},
             Risk.MED,
             "files-incomplete",
         ),
         (
             "files_complete None",
-            dict(files_complete=None),
+            {"files_complete": None},
             Risk.MED,
             "files-incomplete",
         ),
         (
             "has_patch string",
-            dict(files=(_file("plugins/foo/a.md", has_patch="false"),)),
+            {"files": (_file("plugins/foo/a.md", has_patch="false"),)},
             Risk.MED,
             "files-incomplete",
         ),
         (
             "has_patch None",
-            dict(files=(_file("plugins/foo/a.md", has_patch=None),)),
+            {"files": (_file("plugins/foo/a.md", has_patch=None),)},
             Risk.MED,
             "files-incomplete",
         ),
         (
             "max_changed_lines None",
-            dict(max_changed_lines=None),
+            {"max_changed_lines": None},
             Risk.MED,
             "lines-over",
         ),
-        ("lanes None", dict(lanes=None), Risk.MED, "evidence-unbound:claude-review"),
-        ("high_paths None", dict(high_paths=None), Risk.HIGH, "high-path:**"),
-        ("path None", dict(files=(_file(None),)), Risk.HIGH, "high-path:**"),
+        ("lanes None", {"lanes": None}, Risk.MED, "evidence-unbound:claude-review"),
+        ("high_paths None", {"high_paths": None}, Risk.HIGH, "high-path:**"),
+        ("path None", {"files": (_file(None),)}, Risk.HIGH, "high-path:**"),
     ]
 
     def test_malformed_inputs_map_to_the_documented_code(self):
@@ -692,16 +692,16 @@ class MalformedInputTests(unittest.TestCase):
 
     def test_file_modes_other_than_regular_are_high_any_path(self):
         for name, changes in (
-            ("mode None", dict(mode=None)),
-            ("mode empty", dict(mode="")),
-            ("mode tree", dict(mode="040000")),
-            ("mode int", dict(mode=100644)),
-            ("symlink", dict(mode="120000")),
-            ("submodule", dict(mode="160000")),
-            ("regular to symlink", dict(mode="120000", previous_mode="100644")),
-            ("symlink to regular", dict(mode="100644", previous_mode="120000")),
-            ("submodule to regular", dict(mode="100755", previous_mode="160000")),
-            ("previous mode malformed", dict(previous_mode="777")),
+            ("mode None", {"mode": None}),
+            ("mode empty", {"mode": ""}),
+            ("mode tree", {"mode": "040000"}),
+            ("mode int", {"mode": 100644}),
+            ("symlink", {"mode": "120000"}),
+            ("submodule", {"mode": "160000"}),
+            ("regular to symlink", {"mode": "120000", "previous_mode": "100644"}),
+            ("symlink to regular", {"mode": "100644", "previous_mode": "120000"}),
+            ("submodule to regular", {"mode": "100755", "previous_mode": "160000"}),
+            ("previous mode malformed", {"previous_mode": "777"}),
         ):
             with self.subTest(name):
                 result = score(_input(files=(_file("plugins/foo/a.md", **changes),)))
@@ -710,9 +710,9 @@ class MalformedInputTests(unittest.TestCase):
 
     def test_regular_modes_stay_low(self):
         for changes in (
-            dict(mode="100644"),
-            dict(mode="100755"),
-            dict(mode="100755", previous_mode="100644"),
+            {"mode": "100644"},
+            {"mode": "100755"},
+            {"mode": "100755", "previous_mode": "100644"},
         ):
             with self.subTest(changes):
                 result = score(_input(files=(_file("plugins/foo/a.md", **changes),)))
@@ -997,31 +997,31 @@ class NeverRaisesTests(unittest.TestCase):
         for name, changes in (
             (
                 "additions over 10**9",
-                dict(files=(_file("plugins/foo/a.md", additions=10**9 + 1),)),
+                {"files": (_file("plugins/foo/a.md", additions=10**9 + 1),)},
             ),
             (
                 "huge deletions",
-                dict(files=(_file("plugins/foo/a.md", deletions=huge),)),
+                {"files": (_file("plugins/foo/a.md", deletions=huge),)},
             ),
-            ("huge max_changed_lines", dict(max_changed_lines=huge)),
+            ("huge max_changed_lines", {"max_changed_lines": huge}),
             (
                 "huge open_findings",
-                dict(
-                    lanes=(
+                {
+                    "lanes": (
                         _lane("claude-review", open_findings=huge),
                         _lane("claude-security-review"),
                     )
-                ),
+                },
             ),
-            ("huge path", dict(files=(_file(huge),))),
+            ("huge path", {"files": (_file(huge),)}),
             (
                 "huge unbound_reason",
-                dict(
-                    lanes=(
+                {
+                    "lanes": (
                         _lane("claude-review", bound=False, unbound_reason=huge),
                         _lane("claude-security-review"),
                     )
-                ),
+                },
             ),
         ):
             with self.subTest(name):
@@ -1385,21 +1385,22 @@ class ManifestTests(unittest.TestCase):
         self.assertEqual(_codes(score(_input(files=(errored,)))), (self.REVIEW,))
 
     def test_an_added_plugin_manifest_holds_only_with_an_executable_key(self):
-        added = dict(status="added", previous_mode=None)
+        added = {"status": "added", "previous_mode": None}
         self.assertEqual(self._codes(MANIFEST, None, PLUGIN_BASE, **added), ())
         hooked = PLUGIN_BASE.replace('"name": "foo",', '"name": "foo", "hooks": {},')
         self.assertEqual(self._codes(MANIFEST, None, hooked, **added), (self.REVIEW,))
 
     def test_a_removed_or_renamed_manifest_holds(self):
-        removed = dict(status="removed", additions=0, previous_mode=None)
+        removed = {"status": "removed", "additions": 0, "previous_mode": None}
         self.assertIn(self.REVIEW, self._codes(MANIFEST, PLUGIN_BASE, None, **removed))
-        renamed = dict(status="renamed", previous_path="plugins/foo/plugin.json")
+        renamed = {"status": "renamed", "previous_path": "plugins/foo/plugin.json"}
         self.assertIn(
             self.REVIEW, self._codes(MANIFEST, PLUGIN_BASE, PLUGIN_BASE, **renamed)
         )
-        copied = dict(
-            status="copied", previous_path="plugins/bar/.claude-plugin/plugin.json"
-        )
+        copied = {
+            "status": "copied",
+            "previous_path": "plugins/bar/.claude-plugin/plugin.json",
+        }
         self.assertIn(
             self.REVIEW, self._codes(MANIFEST, PLUGIN_BASE, PLUGIN_BASE, **copied)
         )
@@ -1417,8 +1418,8 @@ class HoldsTests(unittest.TestCase):
 
     def test_a_path_or_size_med_merges(self):
         for changes in (
-            dict(files=(_file("plugins/foo/logo.png", has_patch=False),)),
-            dict(files=(_file("plugins/foo/a.md", additions=500),)),
+            {"files": (_file("plugins/foo/logo.png", has_patch=False),)},
+            {"files": (_file("plugins/foo/a.md", additions=500),)},
         ):
             with self.subTest(changes=changes):
                 result = score(_input(**changes))
@@ -1491,10 +1492,13 @@ class PersonReasonsTests(unittest.TestCase):
 
     def test_a_floor_denied_or_aliasing_path_holds_with_no_person_reason(self):
         cases = {
-            "a floor path": dict(files=(_file(".gitmodules"),)),
-            "a denied path": dict(files=(_file("docs/a.md"),), high_paths=("docs/**",)),
-            "an aliasing path": dict(files=(_file("plugins/foo/a b.md"),)),
-            "a symlink": dict(files=(_file("plugins/foo/a.md", mode="120000"),)),
+            "a floor path": {"files": (_file(".gitmodules"),)},
+            "a denied path": {
+                "files": (_file("docs/a.md"),),
+                "high_paths": ("docs/**",),
+            },
+            "an aliasing path": {"files": (_file("plugins/foo/a b.md"),)},
+            "a symlink": {"files": (_file("plugins/foo/a.md", mode="120000"),)},
         }
         for name, changes in cases.items():
             with self.subTest(name):
@@ -1808,7 +1812,7 @@ class TrustGateTests(unittest.TestCase):
             "actors not a list": '{"version": 1, "actors": {}}',
         }  # fmt: skip
         for name, after in widen.items():
-            for changes in (dict(), dict(floor_exempt=frozenset({ACTORS}))):
+            for changes in ({}, {"floor_exempt": frozenset({ACTORS})}):
                 with self.subTest(name, changes=changes):
                     result = self._score(after, **changes)
                     self.assertEqual(result.score, Risk.HIGH)

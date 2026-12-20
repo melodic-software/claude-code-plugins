@@ -21,6 +21,7 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from transcript_sources import PLATFORMS, HostLimits
+import contextlib
 
 try:
     import fcntl
@@ -63,10 +64,8 @@ class HostLock:
 
     def release(self) -> None:
         if isinstance(self.handle, socket.socket):
-            try:
+            with contextlib.suppress(OSError):
                 self.handle.shutdown(socket.SHUT_RDWR)
-            except OSError:
-                pass
             self.handle.close()
             if self.prober is not None:
                 self.prober.join(timeout=PROBE_TIMEOUT_S * 4)

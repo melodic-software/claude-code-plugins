@@ -175,7 +175,7 @@ UNWRITABLE = re.compile(
     "[%s]"
     % "".join(
         re.escape(chr(code))
-        for code in list(range(0x00, 0x09))
+        for code in list(range(0x09))
         + [0x0B, 0x0C]
         + list(range(0x0E, 0x20))
         + list(range(0x7F, 0xA0))

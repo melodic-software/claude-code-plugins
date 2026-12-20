@@ -179,15 +179,15 @@ def field_event(
 def answer(
     value: str | None,
     who: dict[str, Any] | None,
-    *,
-    removed: bool = False,
-    padding: int = 0,
-    later: tuple[dict[str, Any], ...] = (),
-    now: Any = "same",
+    **opts: Any,
 ) -> dict[str, Any]:
     """The PolicyIssueStatus answer: `who` setting the field to `value` (or
     removing it) after `padding` events of another field, then the `later`
     Work status events; the field holds `now` (`value` unless given)."""
+    removed: bool = opts.get("removed", False)
+    padding: int = opts.get("padding", 0)
+    later: tuple[dict[str, Any], ...] = opts.get("later", ())
+    now: Any = opts.get("now", "same")
     other = {"fullDatabaseId": "1"}
     events = [
         {"__typename": "IssueFieldAddedEvent", "actor": who, "issueField": other}

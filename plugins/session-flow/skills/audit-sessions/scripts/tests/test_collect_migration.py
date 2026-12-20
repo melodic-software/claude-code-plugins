@@ -484,11 +484,11 @@ def settle_as_the_link_appears(
     "change", [None, "added", "swapped", "swapped-for-a-link", "empty-dir-added"]
 )
 def test_a_change_after_the_tally_keeps_the_old_store(
-    data_dir, multi, old_record, tmp_path, monkeypatch, change
+    data_dir, multi, old_record, monkeypatch, change
 ):
     root, _ = multi
     first = write_v1(data_dir, old_record, "proj-b", "old-0001")
-    elsewhere = tmp_path / "old-0001.json"
+    elsewhere = data_dir.parent / "old-0001.json"
     elsewhere.write_text(first.read_text(encoding="utf-8"), encoding="utf-8")
 
     def appear():

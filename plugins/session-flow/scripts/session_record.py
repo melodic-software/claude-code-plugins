@@ -278,7 +278,10 @@ class SessionScan:
         only while no earlier one exceeds it; the drift guard's invariant canary reads this count.
         """
         for group, (bucket, values) in self.usage_last.items():
-            if any(value < peak for value, peak in zip(values, self.usage_peak[group])):
+            if any(
+                value < peak
+                for value, peak in zip(values, self.usage_peak[group], strict=True)
+            ):
                 self.census[bucket]["invariant:usage_regress"] += 1
 
     def subagent_gap(self, subagent_files: int) -> None:
@@ -447,7 +450,9 @@ class SessionScan:
 
     def _time_block(self) -> dict:
         stamps = sorted(self.timestamps)
-        gaps = [later - earlier for earlier, later in zip(stamps, stamps[1:])]
+        gaps = [
+            later - earlier for earlier, later in zip(stamps, stamps[1:], strict=False)
+        ]
         human_gaps = []
         for human in self.human_timestamps:
             index = bisect.bisect_left(stamps, human - 0.5)

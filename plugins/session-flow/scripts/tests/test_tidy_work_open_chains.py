@@ -63,7 +63,7 @@ def open_three_chain(env, nexts: tuple[str, str]) -> list[Path]:
     """The shape-3 chain of `three_chain`, 400 days old, with a Resume prompt per hop."""
     archive = three_chain(env, newest_days=400)
     handoffs = archive.parent.parent
-    for name, next_lines in zip((ROOT3, HOP3_2), nexts):
+    for name, next_lines in zip((ROOT3, HOP3_2), nexts, strict=True):
         hot_file(handoffs / name, ROOT3, f"{SHIPPED}\n\n{resume_prompt(next_lines)}")
         age(handoffs / name, 400)
     age(archive, 400)

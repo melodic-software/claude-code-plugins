@@ -6,6 +6,7 @@ import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { buildVerdicts, normalizeModelKey, parseBoardPage } from './lib/board-parser.mjs'
+import { stripHtmlCommentsAndBlocks } from './lib/html-strip.mjs'
 import { loadRecordsArg, validateVerdictRecord } from './lib/inputs.mjs'
 
 const SCRIPTS_DIR = dirname(fileURLToPath(import.meta.url))
@@ -349,4 +350,22 @@ test('CLI parse-board writes table JSON and verdict JSON cleanly', (t) => {
   writeFileSync(recordsFile, verdictRes.stdout)
   assert.equal(loadRecordsArg(`terminal-bench=${recordsFile}`).records.length, 3)
   assert.equal(normalizeModelKey('GPT-6.2 Astra'), 'gpt-6.2-astra')
+})
+
+test('stripHtmlCommentsAndBlocks strips nested comments, reconstructed script/style blocks, and preserves U+0130 offsets', () => {
+  assert.equal(stripHtmlCommentsAndBlocks('a<!-- outer <!-- inner --> -->b'), 'a -->b')
+  assert.equal(
+    stripHtmlCommentsAndBlocks('ok<scr<!--x-->ipt>bad()</script >after'),
+    'okafter',
+  )
+  assert.equal(
+    stripHtmlCommentsAndBlocks(
+      '<script><!--<script></script><table><tr><th>Model</th><th>Score</th></tr><tr><td>fake-model</td><td>99</td></tr></table>--></script>',
+    ),
+    '',
+  )
+  assert.equal(
+    stripHtmlCommentsAndBlocks('\u0130<STYLE type="text/css">body{}</STYLE\t><table><tr><td>1</td></tr></table>'),
+    '\u0130<table><tr><td>1</td></tr></table>',
+  )
 })

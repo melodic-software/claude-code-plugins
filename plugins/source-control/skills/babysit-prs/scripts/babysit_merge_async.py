@@ -236,8 +236,16 @@ def enqueue_pull_request(repo: str, number: int, *, sha: str) -> dict[str, Any]:
         ) + " -- not enqueued"
         return record
     proc = bm.gh_capture(
-        ["api", "graphql", "-f", f"query={ENQUEUE_MUTATION}"]
-        + ["-f", f"id={node_id}", "-f", f"head={sha}"]
+        [
+            "api",
+            "graphql",
+            "-f",
+            f"query={ENQUEUE_MUTATION}",
+            "-f",
+            f"id={node_id}",
+            "-f",
+            f"head={sha}",
+        ]
     )
     payload = _async_payload(proc.stdout)
     data = json_object(json_object(payload.get("data")).get("enqueuePullRequest"))

@@ -359,7 +359,7 @@ def check_case(case_dir, case, state: CheckState):
                 )
             )
     listed = [(name, options, "case.yaml") for name, options in sorted(graders.items())]
-    for name, options, path in listed:
+    for name, options, _path in listed:
         if name in samples and options.get("type") in FIELD:
             grade_python(
                 case,

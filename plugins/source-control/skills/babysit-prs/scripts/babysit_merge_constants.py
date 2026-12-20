@@ -83,7 +83,9 @@ RATIFICATION_SIGNAL_RE = re.compile(
     r"\b(?:ratif(?:y|ied)|approved?|confirmed?)\b", re.I
 )
 DECISION_REVOKE_RE = re.compile(
-    r"\bdo(?:n['’]?t| not)[\s-]*merge\b"
+    r"\bdo(?:n['"
+    "\u2019"
+    r"]?t| not)[\s-]*merge\b"
     r"|\bdo-not(?!-merge\b)[\s-]*merge\b"
     r"|(?<!the )(?<!the `)\bdo-not-merge\b"
     r"|(?<=the )do-not-merge\b(?!\s*labels?\b)"
@@ -310,7 +312,6 @@ __all__ = [
     "ASYNC_TERMINAL_STATUSES",
     "ASYNC_UUID_RE",
     "ATTEND_QUEUE_MARKER",
-    "AutopilotMergeTierConfig",
     "BRANCH_UPDATE_METHOD",
     "CONSEQUENCE_RE",
     "DECISION_DEFAULT_MARKER_RE",
@@ -322,12 +323,10 @@ __all__ = [
     "GENERIC_FAILURE_RE",
     "HEAD_CHANGES",
     "HOLD_LABELS_SECTION",
-    "HOLD_ROLES_SECTION",
     "HOLD_RESET_RE",
+    "HOLD_ROLES_SECTION",
     "HUMAN_GATED_SECTION",
     "HYGIENE_HEADLINE_RE",
-    "HeadFileUnproven",
-    "HeadPusherUnproven",
     "INFRA_CAUSE_LINES",
     "INFRA_ENTRY_SECTION",
     "ISO_STAMP_RE",
@@ -362,7 +361,6 @@ __all__ = [
     "RISK_ESCALATION_LINE",
     "RISK_MARKER",
     "RULES_SECTION",
-    "ReviewSettleConfig",
     "SERVER_ERROR_HOLD",
     "SHARED_COPY_ESCALATION_MARKER",
     "SIGNATURE_REMEDIES",
@@ -380,4 +378,8 @@ __all__ = [
     "_FORCE_PUSH_PAGES",
     "_LANE_AUTHORS",
     "_LANE_WORKFLOWS",
+    "AutopilotMergeTierConfig",
+    "HeadFileUnproven",
+    "HeadPusherUnproven",
+    "ReviewSettleConfig",
 ]

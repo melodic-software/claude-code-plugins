@@ -13,6 +13,7 @@ import subprocess
 import sys
 import time
 from pathlib import Path
+from typing import Any
 
 import pytest
 
@@ -884,10 +885,11 @@ def new_args(
     repo: Path,
     tmp_path: Path,
     *extra: str,
-    sid: str = SID_A,
-    now: str = "2026-09-01T10:00:00Z",
-    shape: str | None = "2",
+    **opts: Any,
 ) -> list[str]:
+    sid: str = opts.get("sid", SID_A)
+    now: str = opts.get("now", "2026-09-01T10:00:00Z")
+    shape: str | None = opts.get("shape", "2")
     return [
         "new",
         "--topic",
@@ -1830,7 +1832,7 @@ def test_validate_refuses_a_traversing_previous_handoff_and_never_echoes_it(tmp_
     target = handoffs / HOP2
     text = target.read_text(encoding="utf-8")
     assert f"previous_handoff: {HOP1}\n" in text
-    traversal = f"{HOP1[:-3]}/../../../outside.md"
+    traversal = f"{HOP1[:-3]}/{'../' * 3}outside.md"
     target.write_text(
         text.replace(f"previous_handoff: {HOP1}\n", f"previous_handoff: {traversal}\n"),
         encoding="utf-8",
@@ -2733,11 +2735,11 @@ def s3_hop(
     repo: Path,
     tmp_path: Path,
     previous: Path | None = None,
-    *,
-    sid: str = SID_A,
-    now: str = "2026-09-01T10:00:00Z",
-    values: dict[str, str] | None = None,
+    **opts: Any,
 ) -> Path:
+    sid: str = opts.get("sid", SID_A)
+    now: str = opts.get("now", "2026-09-01T10:00:00Z")
+    values: dict[str, str] | None = opts.get("values")
     made = s3_new(repo, tmp_path, previous, sid=sid, now=now)
     assert made.returncode == 0, err(made)
     path = Path(out(made).strip())
@@ -3363,10 +3365,10 @@ def test_shape3_after_a_shape1_predecessor_points_at_its_root_and_validates(tmp_
 @pytest.mark.parametrize(
     ("old", "new"),
     [
-        (f"chain_root: {HOP1}", "chain_root: ../../../escaped.md"),
+        (f"chain_root: {HOP1}", f"chain_root: {'../' * 3}escaped.md"),
         (
             f"chain_root: {HOP1}",
-            "chain_root: 20260901T100000Z-handoff-x/../../../../escaped.md",
+            f"chain_root: 20260901T100000Z-handoff-x/{'../' * 4}escaped.md",
         ),
     ],
 )
@@ -3383,7 +3385,9 @@ def test_shape3_new_refuses_a_chain_root_that_leaves_the_archive(tmp_path, old, 
 
 def test_shape2_to_3_new_refuses_a_chain_entry_that_leaves_the_archive(tmp_path):
     handoffs = _good_chain_memory(tmp_path)
-    edit(handoffs / HOP3, f"chain:\n  - {HOP1}\n", "chain:\n  - ../../../escaped.md\n")
+    edit(
+        handoffs / HOP3, f"chain:\n  - {HOP1}\n", f"chain:\n  - {'../' * 3}escaped.md\n"
+    )
     before = sorted(p.as_posix() for p in tmp_path.rglob("*"))
     made = _new_in(handoffs, tmp_path, handoffs / HOP3, SID_D, "2026-09-10T10:00:00Z")
     assert made.returncode == 1, err(made)
@@ -4181,7 +4185,7 @@ def test_fold_a_hop8_chain_within_a_hop4_budget_validates_on_the_first_fill(tmp_
     paths, results = fill_chain(
         make_repo(tmp_path / "b"), tmp_path / "b", 8, observations
     )
-    for path, result in zip(paths, results):
+    for path, result in zip(paths, results, strict=True):
         assert result.returncode == 0, out(result)
         assert "FAIL" not in out(result), out(result)
         assert len(path.read_bytes()) <= HOT_CAP

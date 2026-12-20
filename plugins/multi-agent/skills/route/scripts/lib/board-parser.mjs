@@ -1,4 +1,5 @@
 import { DATE_RE, EFFORT_LADDER, SAFE_FIELD_RE } from './common.mjs'
+import { stripHtmlCommentsAndBlocks } from './html-strip.mjs'
 import { normalizeModels } from './inputs.mjs'
 
 const EFFORT_SET = new Set(EFFORT_LADDER)
@@ -186,15 +187,7 @@ function extractMarkdownTables(text) {
 }
 
 function extractHtmlTables(text) {
-  let cleaned = String(text)
-  let prev
-  do {
-    prev = cleaned
-    cleaned = cleaned
-      .replace(/<!--[\s\S]*?-->/g, '')
-      .replace(/<script\b[^>]*>[\s\S]*?<\/script\b[^>]*>/gi, '')
-      .replace(/<style\b[^>]*>[\s\S]*?<\/style\b[^>]*>/gi, '')
-  } while (cleaned !== prev)
+  const cleaned = stripHtmlCommentsAndBlocks(text)
   const tables = []
   const tableRe = /<table\b[^>]*>([\s\S]*?)<\/table>/gi
   let tm

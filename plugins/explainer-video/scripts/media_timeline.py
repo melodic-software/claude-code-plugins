@@ -109,7 +109,7 @@ def script(board):
 def _chapters(board, holds):
     titles = {c["id"]: c["title"] for c in board["chapters"]}
     out, last = [], None
-    for m, h in zip(board["moments"], holds):
+    for m, h in zip(board["moments"], holds, strict=True):
         if m["chapter"] != last:
             out.append({"title": titles[m["chapter"]], "start_s": h["start"]})
             last = m["chapter"]

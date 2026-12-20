@@ -8,8 +8,8 @@ SCRIPT="$SCRIPT_DIR/feedback-thread.sh"
 TEST_TMPDIR="$(mktemp -d)"
 trap 'rm -rf "$TEST_TMPDIR"' EXIT
 
-# shellcheck source=../../../scripts/test-helpers.sh
-source "$SCRIPT_DIR/../../../scripts/test-helpers.sh"
+# shellcheck source=plugins/source-control/scripts/test-helpers.sh
+source "${SCRIPT_DIR%/*/*/*}/scripts/test-helpers.sh"
 
 command -v jq >/dev/null 2>&1 || skip_suite "jq not installed"
 
@@ -113,7 +113,7 @@ done
 for path in plugins/q/README.md plugins/q/evals/c/package.json plugins/pp/README.md plugins/README.md \
   plugins/p/.claude/settings.json plugins/p/package.json \
   src/lib/a.test.js src/helper.js src/test_a.sh test_root.py \
-  plugins/p/evals/c/../../../../.github/workflows/x.yml plugins/p/evals/c/./y.json plugins/p/evals/c//y.json \
+  "plugins/p/evals/c/$(printf '%0.s../' 1 2 3 4).github/workflows/x.yml" plugins/p/evals/c/./y.json plugins/p/evals/c//y.json \
   /src/a.js ./src/a.js; do
   run check-paths "$path" >/dev/null 2>&1
   assert_exit "check-paths refuses $path" 1 "$?"
