@@ -3,7 +3,7 @@
 # `<repository-relative markdown path> <paragraph count>` per line; a `#` starts
 # a comment. A generated copy is listed by its canonical source.
 #
-# The fix, per .claude/rules/skill-bodies-state-current-rules.md: a paragraph
+# The fix, per docs/review/skills-and-agents.md: a paragraph
 # that stores a copied or measured value gets a recheck trigger; one that only
 # points at a source loses its date. Fix the paragraph, then lower the file's
 # count or delete its line.

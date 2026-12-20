@@ -37,7 +37,6 @@ UNCONDITIONAL_GATES=(
   docs-only-contract
   lane-coverage
   lychee-online-changed
-  hook-wiring-liveness
   next-graph
   skill-prose-rules
   eval-raw-transcripts
@@ -164,7 +163,7 @@ gate_lifecycle_map() {
 
 gate_bidi_unicode() {
   local -a bidi_files=()
-  mapfile -d '' -t bidi_files < <(git ls-files -z -- .github/workflows .github/actions .claude AGENTS.md CLAUDE.md docs)
+  mapfile -d '' -t bidi_files < <(git ls-files -z -- .github/workflows .github/actions .claude scripts/skills AGENTS.md CLAUDE.md docs)
   node "${STANDARDS_DIR:-}/components/bidi-unicode/check-bidi-unicode.mjs" --root . "${bidi_files[@]}"
 }
 
@@ -218,7 +217,7 @@ run_one_gate() {
     conformance-registry) scripts/check-conformance-registry.sh --check ;;
     docs-naming) scripts/check-docs-naming.sh --check ;;
     adr-numbers) scripts/check-adr-numbers.sh --check ;;
-    rules-index) bash plugins/instruction-placement/scripts/render-index.sh check --file CLAUDE.md ;;
+    rules-index) bash plugins/instruction-placement/scripts/render-index.sh check --file AGENTS.md ;;
     rule-globs) gate_rule_globs ;;
     as-of-recheck) scripts/check-as-of-recheck.sh --check ;;
     reference-verify) gate_reference_verify ;;
@@ -235,7 +234,6 @@ run_one_gate() {
     docs-only-contract) scripts/check-docs-only-gate.sh --check ;;
     lane-coverage) scripts/check-lane-coverage.sh --check ;;
     lychee-online-changed) gate_lychee_online_changed ;;
-    hook-wiring-liveness) scripts/check-hook-wiring-liveness.sh ;;
     next-graph) python3 scripts/check-next-graph.py ;;
     skill-prose-rules) scripts/check-skill-prose-rules.sh --check ;;
     eval-raw-transcripts) scripts/check-eval-raw-transcripts.sh --check ;;

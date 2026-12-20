@@ -225,7 +225,7 @@
         "**/evals/**",
         "**/fixtures/**",
         "**/vendor/**",
-        ".claude/**",
+        "scripts/skills/**",
         "docs/conventions/**"
       ],
       "maxMutants": 7,

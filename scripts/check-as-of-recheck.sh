@@ -135,6 +135,6 @@ if ((${#offenders[@]} == 0)); then
 fi
 
 printf '%s\n' "${offenders[@]}" | LC_ALL=C sort -u >&2
-printf 'check-as-of-recheck: %d finding(s); the rule is in .claude/rules/skill-bodies-state-current-rules.md.\n' \
+printf 'check-as-of-recheck: %d finding(s); the rule is in docs/review/skills-and-agents.md.\n' \
   "${#offenders[@]}" >&2
 exit 1
