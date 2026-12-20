@@ -11,6 +11,8 @@ source "$SCRIPT_DIR/test-helpers.sh"
 source "$SCRIPT_DIR/lib/worktree-facts.sh"
 # shellcheck source=lib/worktree-recovery.sh
 source "$SCRIPT_DIR/lib/worktree-recovery.sh"
+# shellcheck source=lib/worktree-recovery-unregistered.sh
+source "$SCRIPT_DIR/lib/worktree-recovery-unregistered.sh"
 with_timeout() {
   [[ "$1" == 120 && "$2" == gzip ]] || return 1
   shift 2
@@ -168,5 +170,62 @@ assert_contains "TRACKED.patch records the tracked deletion" \
   "$(tar -xzOf "$RECOVERY_ARCHIVE" TRACKED.patch 2>/dev/null)" "deleted file mode"
 assert_contains "INDEX.patch records the staged state" \
   "$(tar -xzOf "$RECOVERY_ARCHIVE" INDEX.patch 2>/dev/null)" "+staged"
+
+unreg_dir="$TEST_TMPDIR/unreg-archives"
+unreg_src="$TEST_TMPDIR/unreg-src"
+mkdir -p "$unreg_src/folder/sub"
+printf 'folder-payload\n' >"$unreg_src/folder/sub/note.txt"
+printf 'file-payload\n' >"$unreg_src/loose.txt"
+fp_file_before="$(recovery_unregistered_fingerprint "$unreg_src/loose.txt" file)"
+fp_dir_before="$(recovery_unregistered_fingerprint "$unreg_src/folder" dir)"
+recovery_write_unregistered "$unreg_src/loose.txt" file "$unreg_dir" "$old" 2 1
+assert_exit "recovery_write_unregistered archives a loose file" 0 "$?"
+unreg_file_arch="$RECOVERY_ARCHIVE"
+assert_eq "unregistered file archive validates via recovery_unregistered_valid" yes \
+  "$(recovery_unregistered_valid && printf yes || printf no)"
+assert_eq "unregistered file archive preserves loose.txt contents" "file-payload" \
+  "$(tar -xzOf "$unreg_file_arch" loose.txt 2>/dev/null)"
+assert_contains "unregistered file archive MANIFEST.txt records kind file" \
+  "$(tar -xzOf "$unreg_file_arch" MANIFEST.txt 2>/dev/null)" $'kind\tfile'
+recovery_write_unregistered "$unreg_src/folder" dir "$unreg_dir" "$old" 2 1
+assert_exit "recovery_write_unregistered archives a non-empty folder" 0 "$?"
+unreg_dir_arch="$RECOVERY_ARCHIVE"
+assert_eq "unregistered dir archive validates via recovery_unregistered_valid" yes \
+  "$(recovery_unregistered_valid && printf yes || printf no)"
+assert_eq "unregistered dir archive preserves nested sub/note.txt" "folder-payload" \
+  "$(tar -xzOf "$unreg_dir_arch" sub/note.txt 2>/dev/null)"
+printf 'edited\n' >>"$unreg_src/loose.txt"
+printf 'edited\n' >>"$unreg_src/folder/sub/note.txt"
+assert_not_contains "unregistered file fingerprint detects post-archive edit" \
+  "$(recovery_unregistered_fingerprint "$unreg_src/loose.txt" file)" "$fp_file_before"
+assert_not_contains "unregistered dir fingerprint detects post-archive edit" \
+  "$(recovery_unregistered_fingerprint "$unreg_src/folder" dir)" "$fp_dir_before"
+
+if mkfifo "$unreg_src/folder/pipe" 2>/dev/null; then
+  if recovery_write_unregistered "$unreg_src/folder" dir "$unreg_dir" "$((old + 1))" 2 1; then
+    _fail_with "unregistered fifo" "archived a directory holding a FIFO"
+  else
+    pass "recovery_write_unregistered fails closed on special files (FIFO)"
+  fi
+  rm -f "$unreg_src/folder/pipe"
+fi
+
+unreg_big="$unreg_src/big.bin"
+python3 -I -c 'import os, sys; open(sys.argv[1], "wb").write(os.urandom(1572864))' "$unreg_big"
+if recovery_write_unregistered "$unreg_big" file "$unreg_dir" "$((old + 2))" 1 1; then
+  _fail_with "unregistered size cap" "wrote an archive exceeding max_mib"
+else
+  assert_eq "unregistered archive over max_mib reports archive-too-large" "archive-too-large" "$RECOVERY_REASON"
+fi
+
+touch -d "@$old" "$unreg_file_arch" "$unreg_dir_arch"
+printf 'keep-me\n' >"$unreg_dir/unrelated.tar.gz"
+touch -d "@$old" "$unreg_dir/unrelated.tar.gz"
+recovery_expire_unregistered "$unreg_dir" "$((old + 30 * 86400))"
+assert_eq "unregistered archives survive exactly 30 days" "yes yes" \
+  "$(exists "$unreg_file_arch") $(exists "$unreg_dir_arch")"
+recovery_expire_unregistered "$unreg_dir" "$((old + 30 * 86400 + 1))"
+assert_eq "unregistered archives expire after 30 days while unrelated file survives" "no no yes" \
+  "$(exists "$unreg_file_arch") $(exists "$unreg_dir_arch") $(exists "$unreg_dir/unrelated.tar.gz")"
 
 [[ $FAILED -eq 0 ]]
