@@ -6,11 +6,31 @@ const DEFAULT_CONCURRENCY = 6;
 const MAX_REDIRECTS = 5;
 const HEAD_FALLBACK_STATUSES = new Set([403, 405, 501]);
 const HREF_ATTR_RE = /\bhref\s*=\s*(?:"([^"]*)"|'([^']*)')/gi;
+const HTML_ENTITY_RE =
+  /&(?:(amp|lt|gt|quot|apos)|#(\d+)|#x([0-9a-f]+));/gi;
+const NAMED_ENTITIES = {
+  amp: "&",
+  lt: "<",
+  gt: ">",
+  quot: '"',
+  apos: "'",
+};
+
+function decodeHtmlEntities(value) {
+  return value.replace(HTML_ENTITY_RE, (match, named, dec, hex) => {
+    if (named) return NAMED_ENTITIES[named.toLowerCase()];
+    const codePoint = dec ? Number.parseInt(dec, 10) : Number.parseInt(hex, 16);
+    if (!Number.isInteger(codePoint) || codePoint < 0 || codePoint > 0x10ffff) {
+      return match;
+    }
+    return String.fromCodePoint(codePoint);
+  });
+}
 
 export function extractHtmlLinks(html) {
   const seen = new Set();
   for (const match of html.matchAll(HREF_ATTR_RE)) {
-    const raw = (match[1] ?? match[2] ?? "").trim();
+    const raw = decodeHtmlEntities(match[1] ?? match[2] ?? "").trim();
     if (raw) seen.add(raw);
   }
   return [...seen];

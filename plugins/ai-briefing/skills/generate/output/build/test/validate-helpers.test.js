@@ -57,6 +57,20 @@ describe("extractHtmlLinks", () => {
       "#section-1",
     ]);
   });
+
+  it("decodes HTML character references before deduplicating", () => {
+    const html = `
+      <a href="https://example.com/item?id=1&amp;lang=en">Escaped</a>
+      <a href="https://example.com/item?id=1&lang=en">Raw dup</a>
+      <a href="https://example.com/q?a=1&#38;b=2&#x26;c=3">Numeric</a>
+      <a href="https://example.com/ref?q=&amp;lt;">Single pass</a>
+    `;
+    assert.deepEqual(extractHtmlLinks(html), [
+      "https://example.com/item?id=1&lang=en",
+      "https://example.com/q?a=1&b=2&c=3",
+      "https://example.com/ref?q=&lt;",
+    ]);
+  });
 });
 
 describe("checkUrlReachability", () => {
@@ -150,14 +164,20 @@ describe("checkUrlReachability", () => {
       const htmlPath = path.join(dir, "deck.html");
       await fs.writeFile(
         htmlPath,
-        '<a href="https://good.example/">Good</a><a href="https://bad.example/">Bad</a>',
+        '<a href="https://good.example/?id=1&amp;lang=en">Good</a><a href="https://bad.example/">Bad</a>',
       );
+      const fetched = [];
       const res = await checkHtmlLinks(htmlPath, {
-        fetchImpl: async (url) =>
-          new Response(null, { status: url === "https://good.example/" ? 200 : 500 }),
+        fetchImpl: async (url) => {
+          fetched.push(url);
+          return new Response(null, {
+            status: url === "https://good.example/?id=1&lang=en" ? 200 : 500,
+          });
+        },
         shouldSkip: async () => false,
       });
       assert.deepEqual(res.broken, ["https://bad.example/ [500]"]);
+      assert.ok(new Set(fetched).has("https://good.example/?id=1&lang=en"));
     } finally {
       await fs.rm(dir, { recursive: true, force: true });
     }

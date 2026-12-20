@@ -43,12 +43,6 @@ jobs:
         uses: $/.github/actions/setup-pinned-gitleaks
         with:
           cache-dir: ~/.cache/ci-tools
-      - name: Save the pinned tool downloads
-        if: github.ref == 'refs/heads/main' && steps.tools_cache.outputs.cache-hit != 'true'
-        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: ~/.cache/ci-tools
-          key: ${{ steps.tools_cache.outputs.cache-primary-key }}
       - name: Read the Go and goimports pins the Linux job uses
         id: go_pins
         run: bash .github/scripts/pr-require-checks/read-go-pins.sh
@@ -64,6 +58,12 @@ jobs:
           GOTOOLCHAIN: local
           SHELLCHECK_CACHE_DIR: ~/.cache/ci-tools
         run: bash .github/scripts/pr-require-checks/install-windows-hook-tools.sh ruff pygments
+      - name: Save the pinned tool downloads
+        if: github.ref == 'refs/heads/main' && steps.tools_cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.cache/ci-tools
+          key: ${{ steps.tools_cache.outputs.cache-primary-key }}
       - name: Install the node hook tools
         timeout-minutes: 5
         env:
