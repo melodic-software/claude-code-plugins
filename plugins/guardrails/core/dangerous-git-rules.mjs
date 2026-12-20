@@ -615,17 +615,20 @@ function scanTransferOperands(sub, words, subIdx) {
 
 function percentDecodeFilePath(raw) {
   const bytes = [];
-  for (let i = 0; i < raw.length; i++) {
+  for (let i = 0; i < raw.length; ) {
     if (raw[i] === "%" && i + 2 < raw.length) {
       const hex = raw.slice(i + 1, i + 3);
       if (/^[0-9A-Fa-f]{2}$/.test(hex) && hex !== "00") {
         bytes.push(Number.parseInt(hex, 16));
-        i += 2;
+        i += 3;
         continue;
       }
     }
-    const chBytes = Buffer.from(raw[i], "utf8");
+    const cp = raw.codePointAt(i);
+    const step = cp > 0xffff ? 2 : 1;
+    const chBytes = Buffer.from(raw.slice(i, i + step), "utf8");
     for (const b of chBytes) bytes.push(b);
+    i += step;
   }
   return Buffer.from(bytes).toString("utf8");
 }

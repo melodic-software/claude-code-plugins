@@ -917,6 +917,9 @@ describe("real git repositories and standalone CLI", () => {
     assert.equal(localSourcePath("file://localhost/tmp/my%20clone", ""), "/tmp/my clone");
     assert.equal(localSourcePath("file:///tmp/100%25clone", ""), "/tmp/100%clone");
     assert.equal(localSourcePath("file:///tmp/caf%C3%A9", ""), "/tmp/café");
+    assert.equal(localSourcePath("file:///tmp/😀", ""), "/tmp/😀");
+    assert.equal(localSourcePath("file:///tmp/😀%20clone", ""), "/tmp/😀 clone");
+    assert.equal(localSourcePath("file:///tmp/%F0%9F%98%80", ""), "/tmp/😀");
     assert.equal(localSourcePath("file:///tmp/bad%ZZ", ""), "/tmp/bad%ZZ");
     assert.equal(localSourcePath("file:///tmp/nul%00kept", ""), "/tmp/nul%00kept");
     assert.equal(localSourcePath("/tmp/my%20clone", ""), "/tmp/my%20clone");
