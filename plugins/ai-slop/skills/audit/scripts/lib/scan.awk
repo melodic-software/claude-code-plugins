@@ -433,9 +433,11 @@ function emit_finding(slug, rel, lno, fired, ex,   jrel, jfired, jex, loc, sep) 
     }
     sep = (emitted_candidates > 0) ? "," : ""
     emitted_candidates++
-    printf "%s{\"id\":\"%s\",\"dimension\":\"%s\",\"summary\":\"%s\",\"locations\":[%s],\"evidence\":\"%s\",\"rung\":3,\"confidence\":\"medium-low\",\"metrics\":{\"path\":\"%s\",\"line\":%d,\"fired\":\"%s\",\"excerpt\":\"%s\"},\"size_hint\":\"S\",\"human_gated\":false}", \
+    printf "%s{\"id\":\"%s\",\"dimension\":\"%s\",\"summary\":\"%s\",\"locations\":[%s],\"evidence\":\"%s\",\"rung\":3,", \
       sep, json_escape(slug ":" rel ":" lno), slug, json_escape(rel ":" lno " trips ai-slop/audit/" slug " (" fired ")"), \
-      loc, json_escape("fired=" fired "; excerpt: " ex), jrel, lno, jfired, jex
+      loc, json_escape("fired=" fired "; excerpt: " ex)
+    printf "\"confidence\":\"medium-low\",\"metrics\":{\"path\":\"%s\",\"line\":%d,\"fired\":\"%s\",\"excerpt\":\"%s\"},\"size_hint\":\"S\",\"human_gated\":false}", \
+      jrel, lno, jfired, jex
   } else {
     printf "Finding: rule=ai-slop/audit/%s file=%s line=%d fired=%s excerpt=%s\n", slug, rel, lno, fired, ex
   }
