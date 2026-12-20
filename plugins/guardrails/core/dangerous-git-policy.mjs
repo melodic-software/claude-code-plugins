@@ -13,14 +13,17 @@ import {
   evaluateReset,
   evaluateRestore,
   evaluateSwitch,
+  REMOTE_PROBE_CAP,
   recordFinding,
 } from "./dangerous-git-rules.mjs";
 import { hasDynamicShellExpansion } from "./git-resolve.mjs";
 import {
   collectGitLocatingOpts,
   defaultListRemotes,
+  defaultReadFetchAll,
   defaultReadLocalSourceState,
   defaultReadObjectFormat,
+  defaultReadRemoteGroup,
   defaultReadRemoteUrl,
   defaultReadTeamUnpinnedLease,
   defaultReadTempScratch,
@@ -84,6 +87,11 @@ function createEvalContext(input) {
     readRemoteUrl:
       input.readRemoteUrl ?? ((loc, name) => defaultReadRemoteUrl(loc, name, input.spawnSync)),
     listRemotes: input.listRemotes ?? ((loc) => defaultListRemotes(loc, input.spawnSync)),
+    readRemoteGroup:
+      input.readRemoteGroup ??
+      ((loc, name) => defaultReadRemoteGroup(loc, name, input.spawnSync)),
+    readFetchAll: input.readFetchAll ?? ((loc) => defaultReadFetchAll(loc, input.spawnSync)),
+    remoteProbeCap: input.remoteProbeCap ?? REMOTE_PROBE_CAP,
     parseSegments:
       input.parseSegments ??
       ((cmd) =>

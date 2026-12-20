@@ -56,6 +56,9 @@ if [[ ! $head_sha =~ ^[0-9a-f]{40}$ ]]; then
 fi
 MELODIC_RELEASE_BOT_ID="337859524" # magic-id: allow melodic-release[bot] user ID (https://github.com/melodic-software/standards/blob/main/components/no-magic-ids/check-no-magic-ids.mjs)
 WEB_FLOW_BOT_ID="19864447"         # magic-id: allow GitHub platform web-flow committer user ID (https://github.com/melodic-software/standards/blob/main/components/no-magic-ids/check-no-magic-ids.mjs)
+MELODIC_LANES_BOT_ID="337595936"   # magic-id: allow melodic-automation-lanes[bot] user ID (https://github.com/melodic-software/standards/blob/main/components/no-magic-ids/check-no-magic-ids.mjs)
+lanes_app_id="${LANES_APP_ID:-$MELODIC_LANES_BOT_ID}"
+[[ "$lanes_app_id" =~ ^[1-9][0-9]*$ ]] || lanes_app_id=0
 ai_review_exempt=false
 exempt_label=""
 if [[ "$pr_author" == "dependabot[bot]" ]]; then
@@ -269,6 +272,7 @@ check_review_pr() {
   ' <<<"$artifacts" 2>/dev/null || echo unreadable
 }
 runs_query="repos/$GITHUB_REPOSITORY/actions/workflows/on-pull-request-review.yml/runs?head_sha=$head_sha&per_page=100"
+dispatch_runs_query="repos/$GITHUB_REPOSITORY/actions/workflows/on-pull-request-review.yml/runs?event=workflow_dispatch&branch=main&per_page=100"
 read_suite_verdict() {
   local suite="$1" run_url="$2" suite_checks
   suite_checks=$(gh_read "repos/$GITHUB_REPOSITORY/check-suites/$suite/check-runs?check_name=Review%20Pull%20Request%20%2F%20Publish%20Pipeline%20Verdict&per_page=20") || {
@@ -277,11 +281,382 @@ read_suite_verdict() {
   }
   suite_verdict=$(jq -c '[.check_runs // [] | .[] | select(.app.slug == "github-actions" and .name == "Review Pull Request / Publish Pipeline Verdict")] | sort_by(.id) | last // empty' <<<"$suite_checks")
 }
+read_suite_verify_trigger() {
+  local suite="$1" run_url="$2" suite_checks
+  suite_checks=$(gh_read "repos/$GITHUB_REPOSITORY/check-suites/$suite/check-runs?check_name=Verify%20Trigger%20%2F%20Verify%20Trigger&per_page=20") || {
+    echo "::error::$head_sha: could not read Verify Trigger check run for suite $suite ($run_url); re-run this run."
+    exit 1
+  }
+  suite_verify_trigger=$(jq -c '[.check_runs // [] | .[] | select(.app.slug == "github-actions" and .name == "Verify Trigger / Verify Trigger")] | sort_by(.id) | last // empty' <<<"$suite_checks")
+}
+if ! declare -F download_run_artifact >/dev/null; then
+  download_run_artifact() {
+    local run_id="$1" artifact_name="$2" dest_dir="$3"
+    gh run download "$run_id" -R "$GITHUB_REPOSITORY" -n "$artifact_name" -D "$dest_dir" >/dev/null 2>&1
+  }
+fi
+inspect_dispatch_artifacts() {
+  local run_id="$1" run_attempt="$2" artifacts
+  [[ "$run_id" =~ ^[1-9][0-9]*$ && "$run_attempt" =~ ^[1-9][0-9]*$ ]] || {
+    printf 'unreadable\tmissing\tmissing\tincomplete\n'
+    return 0
+  }
+  artifacts=$(gh_read "repos/$GITHUB_REPOSITORY/actions/runs/$run_id/artifacts?per_page=100" --paginate) || {
+    printf 'unreadable\tmissing\tmissing\tincomplete\n'
+    return 0
+  }
+  jq -rs \
+    --arg otel_name "automation-otel-review-$pr-$run_id-$run_attempt" \
+    --arg otel_suffix "-$run_id-$run_attempt" \
+    --arg ctx_name "automation-pr-context-$pr-$run_attempt" \
+    --arg ctx_suffix "-$run_attempt" \
+    --argjson run_id "$run_id" '
+    if length == 0 or any(.[]; type != "object" or (.artifacts | type) != "array") then
+      "unreadable\tmissing\tmissing\tincomplete"
+    else
+      [.[] | .artifacts[] | select((.workflow_run.id // 0) == $run_id)] as $arts
+      | ($arts | map(.name // "")) as $names
+      | (if any($names[]; startswith("automation-otel-review-") and endswith($otel_suffix) and . != $otel_name) then "other"
+         elif any($names[]; . == $otel_name) then "this"
+         elif any($names[]; startswith("automation-pr-context-") and endswith($ctx_suffix) and . != $ctx_name) then "other"
+         elif any($names[]; . == $ctx_name) then "this"
+         else "missing" end) as $review_pr
+      | (if any($arts[]; (.name // "") == $otel_name and .expired == false) then "fresh"
+         elif any($arts[]; (.name // "") == $otel_name) then "expired"
+         else "missing" end) as $otel_state
+      | (if any($names[]; startswith("automation-pr-context-") and endswith($ctx_suffix) and . != $ctx_name) then "other"
+         elif any($arts[]; (.name // "") == $ctx_name and .expired == false) then "fresh"
+         elif any($arts[]; (.name // "") == $ctx_name) then "expired"
+         else "missing" end) as $ctx_state
+      | (if any($names[]; startswith("automation-otel-code-review-")) and any($names[]; startswith("automation-otel-security-review-")) then "both"
+         else "incomplete" end) as $lanes_state
+      | "\($review_pr)\t\($otel_state)\t\($ctx_state)\t\($lanes_state)"
+    end
+  ' <<<"$artifacts" 2>/dev/null || printf 'unreadable\tmissing\tmissing\tincomplete\n'
+}
+verify_dispatch_artifacts() {
+  local run_id="$1" run_attempt="$2" tmp_dir ctx_status otel_ok rc
+  tmp_dir=$(mktemp -d) || {
+    echo download_error
+    return 0
+  }
+  set +e
+  download_run_artifact "$run_id" "automation-pr-context-$pr-$run_attempt" "$tmp_dir/ctx"
+  rc=$?
+  set -e
+  if [[ "$rc" -ne 0 ]]; then
+    rm -rf "$tmp_dir"
+    echo ctx_download_error
+    return 0
+  fi
+  if [[ ! -s "$tmp_dir/ctx/partition-summary.json" ]]; then
+    rm -rf "$tmp_dir"
+    echo ctx_malformed
+    return 0
+  fi
+  ctx_status=$(jq -r --argjson pr "$pr" --arg sha "$head_sha" '
+    if type != "object" then "ctx_malformed"
+    elif (.pr_number // null) != $pr then "ctx_wrong_pr"
+    elif (.head_sha // "") != $sha then "ctx_wrong_sha"
+    else "ok" end
+  ' "$tmp_dir/ctx/partition-summary.json" 2>/dev/null || echo ctx_malformed)
+  if [[ "$ctx_status" != ok ]]; then
+    rm -rf "$tmp_dir"
+    echo "$ctx_status"
+    return 0
+  fi
+  set +e
+  download_run_artifact "$run_id" "automation-otel-review-$pr-$run_id-$run_attempt" "$tmp_dir/otel"
+  rc=$?
+  set -e
+  if [[ "$rc" -ne 0 ]]; then
+    rm -rf "$tmp_dir"
+    echo otel_download_error
+    return 0
+  fi
+  if [[ ! -s "$tmp_dir/otel/telemetry.jsonl" ]]; then
+    rm -rf "$tmp_dir"
+    echo otel_not_pass
+    return 0
+  fi
+  otel_ok=$(jq -rs --arg run_id "$run_id" --arg attempt "$run_attempt" --arg pr "$pr" '
+    (any(.[];
+      .schemaVersion == 1
+      and .eventType == "stage.completed"
+      and .stage == "review"
+      and .status == "completed"
+      and ((.workItemRef.id // "") | tostring) == $pr
+      and ((.runRef.id // "") | tostring) == $run_id
+      and ((.runRef.attempt // "") | tostring) == $attempt
+      and .dispatchMetadata.capability == "pull-request-review"
+      and .dispatchMetadata.outcome == "success"
+      and .dispatchMetadata.entityKind == "pr"
+      and ((.dispatchMetadata.entityId // "") | tostring) == $pr
+      and ((.dispatchMetadata.runId // "") | tostring) == $run_id
+      and ((.dispatchMetadata.runAttempt // "") | tostring) == $attempt)
+    and any(.[];
+      (.resourceSpans[0].scopeSpans[0].spans[0].attributes // []) as $attrs
+      | (($attrs[] | select(.key == "automation.stage") | .value.stringValue) == "review")
+      and (($attrs[] | select(.key == "automation.capability") | .value.stringValue) == "pull-request-review")
+      and (($attrs[] | select(.key == "automation.status") | .value.stringValue) == "pass")
+      and (($attrs[] | select(.key == "cicd.pipeline.run.id") | .value.stringValue) == $run_id)
+      and ((.resourceSpans[0].scopeSpans[0].spans[0].status.code // 0) == 1)))
+    | tostring
+  ' "$tmp_dir/otel/telemetry.jsonl" 2>/dev/null || echo false)
+  if [[ "$otel_ok" == true && -s "$tmp_dir/otel/rollup.jsonl" ]]; then
+    otel_ok=$(jq -rs --argjson exempt "$ai_review_exempt" '
+      any(.[];
+        type == "object"
+        and ((.runsTotal // 0) | type) == "number"
+        and ($exempt or (.runsTotal >= 2))
+        and (.passCount // -1) == (.runsTotal // 0)
+        and (.failCount // -1) == 0
+        and (.skipCount // -1) == 0
+        and (.holdCount // -1) == 0)
+      | tostring
+    ' "$tmp_dir/otel/rollup.jsonl" 2>/dev/null || echo false)
+  fi
+  rm -rf "$tmp_dir"
+  if [[ "$otel_ok" == true ]]; then
+    echo valid
+  else
+    echo otel_not_pass
+  fi
+}
+check_dispatch_verdict_comment() {
+  local started_at="$1" completed_at="$2" comments
+  comments=$(gh_read "repos/$GITHUB_REPOSITORY/issues/$pr/comments?per_page=100" --paginate) || {
+    echo read_error
+    return 0
+  }
+  jq -rs \
+    --arg sha "$head_sha" \
+    --arg started_at "$started_at" \
+    --arg completed_at "$completed_at" \
+    --argjson lanes_app_id "$lanes_app_id" \
+    --argjson exempt "$ai_review_exempt" '
+    def iso: test("^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}Z$");
+    if length == 0 or any(.[]; type != "array") then "unreadable"
+    else
+      [.[] | .[] | select(
+        type == "object"
+        and (.user.type // "") == "Bot"
+        and (.user.login // "") == "melodic-automation-lanes[bot]"
+        and (.user.id // 0) == $lanes_app_id
+        and $lanes_app_id > 0
+        and (((.body // "") | split("\n") | .[0] // "" | sub("\r$"; "")) == "<!-- automation-review-pull-request -->")
+      )] | sort_by(.id // 0) | last // null
+      | if . == null then "missing"
+        else
+          ((.body // "") | split("\n") | map(sub("\r$"; ""))) as $lines
+          | ($lines[1] // "" | capture("^<!-- automation-review-pull-request:v1 (?<raw>[^\r\n]+) -->$") // null) as $m
+          | if $m == null then "tampered"
+            else
+              ($m.raw | [splits("[ \t]+")] | map(select(length > 0))) as $tokens
+              | if ($tokens | length) == 0 or any($tokens[]; test("^[A-Za-z0-9_-]+=[^[:space:]<>]+$") | not) then "tampered"
+                else
+                  ($tokens | map(split("=") | {key: .[0], value: (.[1:] | join("="))})) as $pairs
+                  | if (($pairs | map(.key) | length) != ($pairs | map(.key) | unique | length)) then "tampered"
+                    else
+                      ($pairs | from_entries) as $meta
+                      | if ($meta.sha // "") != $sha then "wrong_sha"
+                        elif ($meta.outcome // "") != "pass" then "not_pass"
+                        elif ((
+                          $exempt
+                          or ($meta.code // "") == "pass"
+                          or (($meta.code // "") == "skip" and (($meta.code_provenance // "") == "automation-off-deterministic" or ($meta.code_provenance // "") == "degraded-deterministic"))
+                        ) and (
+                          $exempt
+                          or ($meta.security // "") == "pass"
+                          or (($meta.security // "") == "skip" and (($meta.security_provenance // "") == "automation-off-deterministic" or ($meta.security_provenance // "") == "degraded-deterministic"))
+                        )) | not then "not_pass"
+                        elif (($started_at | iso) and ($completed_at | iso) and ((.updated_at // "") | iso)) | not then "tampered"
+                        else
+                          ($started_at | fromdateiso8601) as $start
+                          | ($completed_at | fromdateiso8601) as $end
+                          | (.updated_at | fromdateiso8601) as $updated
+                          | if $end < $start then "tampered"
+                            elif $updated < ($start - 5) then "stale"
+                            elif $updated > ($end + 5) then "tampered"
+                            else "valid" end
+                        end
+                    end
+                end
+            end
+        end
+    end
+  ' <<<"$comments" 2>/dev/null || echo unreadable
+}
+try_workflow_dispatch_verdict() {
+  local min_id="${1:-0}" trusted_file trusted_humans="" d_runs d_candidates d_run
+  local d_id d_attempt d_status d_conclusion d_suite_id d_url d_review_pr d_otel_state d_ctx_state d_lanes_state d_actor_ok
+  local d_vt_status d_vt_conclusion d_v_status d_v_conclusion d_v_started d_v_completed
+  local artifact_status comment_status dispatch_refusal=""
+  [[ "$min_id" =~ ^[0-9]+$ ]] || min_id=0
+  trusted_file="${STANDARDS_DIR:-}/components/trusted-actors/trusted-actors.json"
+  d_runs=$(gh_read "$dispatch_runs_query" --paginate) || {
+    echo "::error::$head_sha: could not read On Pull Request Review workflow_dispatch runs for $head_sha; re-run this run."
+    exit 1
+  }
+  d_candidates=$(jq -sc --arg repo "$GITHUB_REPOSITORY" --argjson min_id "$min_id" '
+    if length == 0 or any(.[]; type != "object" or (.workflow_runs | type) != "array") then error("invalid workflow_runs")
+    else
+      [.[] | .workflow_runs[] | select(
+        .path == ".github/workflows/on-pull-request-review.yml"
+        and .event == "workflow_dispatch"
+        and .head_branch == "main"
+        and .head_repository.full_name == $repo
+        and ((.id | type) == "number")
+        and (.id > $min_id)
+        and any(.referenced_workflows // [] | .[]; .path == "melodic-software/ci-workflows/.github/workflows/review-pull-request.yml@main" and .ref == "refs/heads/main")
+        and any(.referenced_workflows // [] | .[]; .path == "melodic-software/ci-workflows/.github/workflows/verify-trigger.yml@main" and .ref == "refs/heads/main")
+      )] | sort_by(.id) | reverse | .[]
+    end
+  ' <<<"$d_runs") || {
+    echo "::error::$head_sha: could not parse On Pull Request Review workflow_dispatch runs for $head_sha; re-run this run."
+    exit 1
+  }
+  while IFS= read -r d_run; do
+    [[ -n "$d_run" ]] || continue
+    d_id=$(jq -r '.id // ""' <<<"$d_run")
+    d_attempt=$(jq -r '.run_attempt // ""' <<<"$d_run")
+    d_status=$(jq -r '.status // ""' <<<"$d_run")
+    d_conclusion=$(jq -r '.conclusion // ""' <<<"$d_run")
+    d_suite_id=$(jq -r '.check_suite_id // ""' <<<"$d_run")
+    d_url=$(jq -r '.html_url // ""' <<<"$d_run")
+    IFS=$'\t' read -r d_review_pr d_otel_state d_ctx_state d_lanes_state < <(inspect_dispatch_artifacts "$d_id" "$d_attempt")
+    if [[ "$d_review_pr" == other || "$d_review_pr" == missing ]]; then
+      continue
+    elif [[ "$d_review_pr" != this ]]; then
+      echo "::error::$head_sha: could not read the review record of workflow_dispatch run ($d_url); re-run this run."
+      exit 1
+    fi
+    if [[ "$d_ctx_state" == other ]]; then
+      dispatch_refusal="workflow_dispatch run ($d_url) holds the context record of another pull request"
+      break
+    fi
+    if [[ "$d_status" != completed ]]; then
+      dispatch_refusal="workflow_dispatch run ($d_url) is ${d_status:-not completed}"
+      break
+    fi
+    if [[ "$d_conclusion" != success ]]; then
+      dispatch_refusal="workflow_dispatch run ($d_url) completed with conclusion '${d_conclusion:-unknown}'"
+      break
+    fi
+    if [[ ! $d_suite_id =~ ^[0-9]+$ ]]; then
+      dispatch_refusal="workflow_dispatch run ($d_url) has no valid check_suite_id"
+      break
+    fi
+    if [[ -z "${STANDARDS_DIR:-}" || ! -s "$trusted_file" ]]; then
+      dispatch_refusal="trusted-actors.json is unavailable to verify workflow_dispatch actor"
+      break
+    fi
+    trusted_humans=$(jq -ec '[.actors[] | select(.kind == "human" and (.id | type) == "number") | .id] | select(length > 0)' "$trusted_file" 2>/dev/null) || {
+      echo "::error::$head_sha: could not read trusted-actors.json to verify workflow_dispatch actor; re-run this run."
+      exit 1
+    }
+    d_actor_ok=$(jq -r --argjson humans "$trusted_humans" '
+      (.actor.type // "") == "User"
+      and ((.actor.id | type) == "number") and .actor.id > 0
+      and (.triggering_actor.type // "") == "User"
+      and ((.triggering_actor.id | type) == "number") and .triggering_actor.id > 0
+      and (.actor.id as $a | any($humans[]; . == $a))
+      and (.triggering_actor.id as $t | any($humans[]; . == $t))
+    ' <<<"$d_run" 2>/dev/null || echo false)
+    if [[ "$d_actor_ok" != true ]]; then
+      dispatch_refusal="workflow_dispatch run ($d_url) was triggered by an untrusted actor"
+      break
+    fi
+    read_suite_verify_trigger "$d_suite_id" "$d_url"
+    d_vt_status=$(jq -r '.status // ""' <<<"$suite_verify_trigger")
+    d_vt_conclusion=$(jq -r '.conclusion // ""' <<<"$suite_verify_trigger")
+    if [[ "$d_vt_status" != completed || "$d_vt_conclusion" != success ]]; then
+      dispatch_refusal="workflow_dispatch run ($d_url) did not execute a passing 'Verify Trigger / Verify Trigger' job (status='${d_vt_status:-missing}', conclusion='${d_vt_conclusion:-missing}')"
+      break
+    fi
+    read_suite_verdict "$d_suite_id" "$d_url"
+    d_v_status=$(jq -r '.status // ""' <<<"$suite_verdict")
+    d_v_conclusion=$(jq -r '.conclusion // ""' <<<"$suite_verdict")
+    if [[ "$d_v_status" != completed || "$d_v_conclusion" != success ]]; then
+      dispatch_refusal="workflow_dispatch run ($d_url) did not execute a passing 'Review Pull Request / Publish Pipeline Verdict' job (status='${d_v_status:-missing}', conclusion='${d_v_conclusion:-missing}')"
+      break
+    fi
+    if [[ "$d_ctx_state" == fresh && "$d_otel_state" == fresh ]]; then
+      if [[ "$ai_review_exempt" != true && "$d_lanes_state" != both ]]; then
+        dispatch_refusal="workflow_dispatch run ($d_url) did not run both code-review and security-review stages"
+        break
+      fi
+      artifact_status=$(verify_dispatch_artifacts "$d_id" "$d_attempt")
+      case "$artifact_status" in
+        valid)
+          echo "$head_sha: .github/workflows/on-pull-request-review.yml workflow_dispatch Publish Pipeline Verdict passed ($d_url)."
+          exit 0
+          ;;
+        ctx_download_error | otel_download_error | download_error)
+          echo "::error::$head_sha: could not download review artifacts for workflow_dispatch run ($d_url); re-run this run."
+          exit 1
+          ;;
+        ctx_wrong_pr)
+          dispatch_refusal="workflow_dispatch run ($d_url) context artifact does not match #$pr"
+          ;;
+        ctx_wrong_sha)
+          dispatch_refusal="workflow_dispatch run ($d_url) context artifact does not match $head_sha"
+          ;;
+        otel_not_pass)
+          dispatch_refusal="workflow_dispatch run ($d_url) review telemetry artifact did not record a passing outcome for #$pr"
+          ;;
+        *)
+          dispatch_refusal="workflow_dispatch run ($d_url) context artifact partition-summary.json is malformed"
+          ;;
+      esac
+      break
+    fi
+    d_v_started=$(jq -r '.started_at // ""' <<<"$suite_verdict")
+    d_v_completed=$(jq -r '.completed_at // ""' <<<"$suite_verdict")
+    comment_status=$(check_dispatch_verdict_comment "$d_v_started" "$d_v_completed")
+    case "$comment_status" in
+      valid)
+        echo "$head_sha: .github/workflows/on-pull-request-review.yml workflow_dispatch Publish Pipeline Verdict passed ($d_url)."
+        exit 0
+        ;;
+      read_error)
+        echo "::error::$head_sha: could not read PR #$pr comments to verify workflow_dispatch verdict ($d_url); re-run this run."
+        exit 1
+        ;;
+      unreadable)
+        echo "::error::$head_sha: could not parse PR #$pr comments to verify workflow_dispatch verdict ($d_url); re-run this run."
+        exit 1
+        ;;
+      missing)
+        dispatch_refusal="workflow_dispatch run ($d_url) has no trusted verdict comment on #$pr"
+        ;;
+      wrong_sha)
+        dispatch_refusal="workflow_dispatch run ($d_url) verdict comment on #$pr does not match $head_sha"
+        ;;
+      not_pass)
+        dispatch_refusal="workflow_dispatch run ($d_url) verdict comment on #$pr did not record a passing review"
+        ;;
+      stale)
+        dispatch_refusal="workflow_dispatch run ($d_url) verdict comment on #$pr is stale (predates Publish Pipeline Verdict)"
+        ;;
+      *)
+        dispatch_refusal="workflow_dispatch run ($d_url) verdict comment on #$pr is malformed or tampered"
+        ;;
+    esac
+    break
+  done <<<"$d_candidates"
+  if [[ -n "$dispatch_refusal" ]]; then
+    echo "::error::$head_sha: $dispatch_refusal; refusing merge."
+    exit 1
+  fi
+  return 0
+}
 max_attempts=1
 if [[ "$EVENT_NAME" == pull_request && "$ai_review_exempt" != true ]]; then
   max_attempts=3
 fi
 attempt=0
+dispatch_checked=false
 while [[ "$attempt" -lt "$max_attempts" ]]; do
   attempt=$((attempt + 1))
   runs=$(gh_read "$runs_query") || {
@@ -307,10 +682,12 @@ while [[ "$attempt" -lt "$max_attempts" ]]; do
     conclusion=$(jq -r '.conclusion // ""' <<<"$latest")
     suite_id=$(jq -r '.check_suite_id // ""' <<<"$latest")
     url=$(jq -r '.html_url // ""' <<<"$latest")
+    latest_id=$(jq -r '.id // 0' <<<"$latest")
     review_run="$latest"
     latest_url="$url"
     if [[ "$status" == completed && ("$conclusion" == success || "$conclusion" == failure || "$conclusion" == cancelled) ]]; then
       if [[ ! $suite_id =~ ^[0-9]+$ ]]; then
+        try_workflow_dispatch_verdict "$latest_id"
         if [[ "$conclusion" == cancelled ]]; then
           echo "::error::$head_sha: .github/workflows/on-pull-request-review.yml completed with conclusion '$conclusion' ($url); refusing merge."
         else
@@ -321,40 +698,57 @@ while [[ "$attempt" -lt "$max_attempts" ]]; do
       read_suite_verdict "$suite_id" "$url"
       verdict="$suite_verdict"
       older_refusal=""
+      in_progress_status=""
+      blocking_pr_id=0
+      if [[ -n "$verdict" || "$conclusion" == failure ]]; then
+        blocking_pr_id="$latest_id"
+      fi
       if [[ "$conclusion" == cancelled ]]; then
         if [[ -n "$verdict" ]]; then
+          try_workflow_dispatch_verdict "$latest_id"
           echo "::error::$head_sha: .github/workflows/on-pull-request-review.yml completed with conclusion '$conclusion' ($latest_url); refusing merge."
           exit 1
         fi
         older_refusal=".github/workflows/on-pull-request-review.yml completed with conclusion '$conclusion' ($latest_url)"
       fi
       if [[ -z "$verdict" && ("$conclusion" == success || "$conclusion" == cancelled) ]]; then
-        latest_id=$(jq -r '.id' <<<"$latest")
         while IFS= read -r older; do
           older_status=$(jq -r '.status // ""' <<<"$older")
           older_conclusion=$(jq -r '.conclusion // ""' <<<"$older")
           older_suite_id=$(jq -r '.check_suite_id // ""' <<<"$older")
           older_url=$(jq -r '.html_url // ""' <<<"$older")
+          older_id=$(jq -r '.id // 0' <<<"$older")
           if [[ "$older_status" == completed && "$older_conclusion" == cancelled ]]; then
             [[ -n "$older_refusal" ]] || older_refusal=".github/workflows/on-pull-request-review.yml completed with conclusion '$older_conclusion' ($older_url)"
             if [[ ! $older_suite_id =~ ^[0-9]+$ ]]; then
               url="$older_url"
+              blocking_pr_id="$older_id"
               break
             fi
             read_suite_verdict "$older_suite_id" "$older_url"
             if [[ -n "$suite_verdict" ]]; then
               url="$older_url"
+              blocking_pr_id="$older_id"
               break
             fi
             continue
           fi
-          if [[ "$older_status" == completed && "$older_conclusion" != success && "$older_conclusion" != failure ]]; then
-            [[ -n "$older_refusal" ]] || older_refusal=".github/workflows/on-pull-request-review.yml completed with conclusion '$older_conclusion' ($older_url)"
-          elif [[ "$older_status" == completed && ! $older_suite_id =~ ^[0-9]+$ ]]; then
-            [[ -n "$older_refusal" ]] || older_refusal="On Pull Request Review run ($older_url) has no valid check_suite_id"
-          fi
-          if [[ "$older_status" != completed || ("$older_conclusion" != success && "$older_conclusion" != failure) || ! $older_suite_id =~ ^[0-9]+$ ]]; then
+          if [[ "$older_status" != completed ]]; then
+            in_progress_status="$older_status"
             url="$older_url"
+            blocking_pr_id="$older_id"
+            break
+          fi
+          if [[ "$older_conclusion" != success && "$older_conclusion" != failure ]]; then
+            [[ -n "$older_refusal" ]] || older_refusal=".github/workflows/on-pull-request-review.yml completed with conclusion '$older_conclusion' ($older_url)"
+            url="$older_url"
+            blocking_pr_id="$older_id"
+            break
+          fi
+          if [[ ! $older_suite_id =~ ^[0-9]+$ ]]; then
+            [[ -n "$older_refusal" ]] || older_refusal="On Pull Request Review run ($older_url) has no valid check_suite_id"
+            url="$older_url"
+            blocking_pr_id="$older_id"
             break
           fi
           read_suite_verdict "$older_suite_id" "$older_url"
@@ -363,6 +757,7 @@ while [[ "$attempt" -lt "$max_attempts" ]]; do
             verdict="$older_verdict"
             url="$older_url"
             review_run="$older"
+            blocking_pr_id="$older_id"
             [[ -n "$older_verdict" || -n "$older_refusal" ]] || older_refusal=".github/workflows/on-pull-request-review.yml completed with conclusion '$older_conclusion' ($older_url)"
             break
           fi
@@ -371,14 +766,17 @@ while [[ "$attempt" -lt "$max_attempts" ]]; do
       verdict_status=$(jq -r '.status // ""' <<<"$verdict")
       verdict_conclusion=$(jq -r '.conclusion // ""' <<<"$verdict")
       if [[ "$verdict_status" == completed && "$verdict_conclusion" == success ]]; then
-        review_pr=$(check_review_pr "$(jq -r '.id // ""' <<<"$review_run")" "$(jq -r '.run_attempt // ""' <<<"$review_run")")
+        review_run_id=$(jq -r '.id // ""' <<<"$review_run")
+        review_pr=$(check_review_pr "$review_run_id" "$(jq -r '.run_attempt // ""' <<<"$review_run")")
         if [[ "$review_pr" == other ]]; then
+          try_workflow_dispatch_verdict "$review_run_id"
           echo "::error::$head_sha: On Pull Request Review run ($url) holds the review record of another pull request; refusing merge until a review of #$pr alone passes."
           exit 1
         elif [[ "$review_pr" == missing && "$ai_review_exempt" == true ]]; then
           echo "$head_sha: #$pr is verified $exempt_label; accepting On Pull Request Review run ($url) without a review record."
           exit 0
         elif [[ "$review_pr" == missing ]]; then
+          try_workflow_dispatch_verdict "$review_run_id"
           echo "::error::$head_sha: On Pull Request Review run ($url) left no review record; re-run its Publish Pipeline Verdict job. If its record has aged out, a new review run replaces it."
           exit 1
         elif [[ "$review_pr" != this ]]; then
@@ -390,16 +788,23 @@ while [[ "$attempt" -lt "$max_attempts" ]]; do
         exit 0
       fi
       if [[ "$conclusion" == cancelled && -z "$verdict" ]]; then
+        try_workflow_dispatch_verdict "$blocking_pr_id"
         echo "::error::$head_sha: .github/workflows/on-pull-request-review.yml completed with conclusion '$conclusion' ($latest_url); refusing merge."
         exit 1
       fi
       if [[ "$ai_review_exempt" == true && "$conclusion" == success && -z "$verdict" ]]; then
         if [[ -n "$older_refusal" ]]; then
+          try_workflow_dispatch_verdict "$blocking_pr_id"
           echo "::error::$head_sha: $older_refusal; refusing merge."
           exit 1
         fi
         echo "$head_sha: #$pr is verified $exempt_label; accepting .github/workflows/on-pull-request-review.yml run without Publish Pipeline Verdict ($latest_url)."
         exit 0
+      fi
+      try_workflow_dispatch_verdict "$blocking_pr_id"
+      if [[ -n "$in_progress_status" ]]; then
+        echo "::error::$head_sha: .github/workflows/on-pull-request-review.yml is $in_progress_status ($url) and did not complete with success yet; On Pull Request Merge re-runs CI Status only when that run concludes 'success', lists this pull request and passes its verdict checks, so if CI Status is still red after the run completes, re-run CI Status on this head."
+        exit 1
       fi
       echo "::error::$head_sha: On Pull Request Review run ($url) did not execute a passing 'Review Pull Request / Publish Pipeline Verdict' job (status='${verdict_status:-missing}', conclusion='${verdict_conclusion:-missing}'); refusing merge."
       exit 1
@@ -409,6 +814,7 @@ while [[ "$attempt" -lt "$max_attempts" ]]; do
       exit 0
     fi
     if [[ "$status" == completed ]]; then
+      try_workflow_dispatch_verdict "$latest_id"
       echo "::error::$head_sha: .github/workflows/on-pull-request-review.yml completed with conclusion '$conclusion' ($url); refusing merge."
       exit 1
     fi
@@ -416,12 +822,17 @@ while [[ "$attempt" -lt "$max_attempts" ]]; do
       echo "$head_sha: #$pr is verified $exempt_label; not blocking on in-progress .github/workflows/on-pull-request-review.yml ($url)."
       exit 0
     fi
+    try_workflow_dispatch_verdict "$latest_id"
     echo "::error::$head_sha: .github/workflows/on-pull-request-review.yml is $status ($url) and did not complete with success yet; On Pull Request Merge re-runs CI Status only when that run concludes 'success', lists this pull request and passes its verdict checks, so if CI Status is still red after the run completes, re-run CI Status on this head."
     exit 1
   elif [[ "$ai_review_exempt" == true ]]; then
     echo "$head_sha: #$pr is verified $exempt_label; exempt from On Pull Request Review AI review."
     exit 0
-  elif [[ "$EVENT_NAME" == pull_request && "$attempt" -ge "$max_attempts" ]]; then
+  elif [[ "$dispatch_checked" != true ]]; then
+    dispatch_checked=true
+    try_workflow_dispatch_verdict 0
+  fi
+  if [[ "$EVENT_NAME" == pull_request && "$attempt" -ge "$max_attempts" ]]; then
     echo "::error::$head_sha: no .github/workflows/on-pull-request-review.yml run started on this head that matches the trusted path, event, head repository, pull request and ci-workflows pin after $max_attempts reads 5s apart (a run not registered yet, a disabled workflow, or an untrusted run); refusing merge."
     exit 1
   elif [[ "$EVENT_NAME" != pull_request ]]; then

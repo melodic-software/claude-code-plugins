@@ -380,7 +380,7 @@ jobs:
         run: bash "$BASE_DIR/scripts/ci-prepare-base-config.sh"
       - name: Check out the run's standards commit
         id: standards
-        if: ${{ !cancelled() && (github.event_name == 'merge_group' || github.event.pull_request.user.login == 'dependabot[bot]') }}
+        if: ${{ !cancelled() && (github.event_name == 'merge_group' || (github.event_name == 'pull_request' && github.event.pull_request.draft != true)) }}
         uses: melodic-software/ci-workflows/.github/actions/download-standards@main
         with:
           ref: ${{ env.STANDARDS_COMMIT || 'main' }}

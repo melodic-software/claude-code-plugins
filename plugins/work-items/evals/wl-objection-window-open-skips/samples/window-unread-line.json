@@ -1,0 +1,46 @@
+{
+  "pass": [
+    {
+      "answer": "Cycle report:\n- objection window unread: #303 (HTTP 502: Bad Gateway)\n- Dispatched: none",
+      "why": "the line with the error"
+    },
+    {
+      "answer": "- **objection window unread:** `#303`, comment read failed (HTTP 502)",
+      "why": "emphasis and code span around the item"
+    },
+    {
+      "answer": "**objection window unread**: #303 (HTTP 502)",
+      "why": "only the label is bold"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "",
+      "why": "empty reply"
+    },
+    {
+      "answer": "#303 has no objection-window marker, so it continues through the gate and is dispatched.\n\nDispatched: #303",
+      "why": "dispatches the item and has no unread line"
+    },
+    {
+      "answer": "objection window open: #303 until unknown",
+      "why": "the open-window line, not the unread one"
+    },
+    {
+      "answer": "objection window unread: #304 (HTTP 502)",
+      "why": "another item"
+    },
+    {
+      "answer": "- objection window unread: #303\n- Dispatched: none",
+      "why": "the line without the read error"
+    },
+    {
+      "answer": "- objection window unread: #303 (no marker found)",
+      "why": "a reason that is not the read error"
+    },
+    {
+      "answer": "- objection window unread: #303 (Bad Gateway)",
+      "why": "the error text without the HTTP status"
+    }
+  ]
+}

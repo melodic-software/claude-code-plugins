@@ -55,8 +55,9 @@ subset the flat-key parser already handles, while CI validates the same file wit
 | `id` | yes | `<plugin>-rNNN`. Stable, unique within the manifest, **never reused**. It is the finding key in every consumer and in the fleet sweep. |
 | `retired` | yes | `YYYY-MM-DD`, the date the convention was retired. |
 | `plugin_version` | yes | The plugin version that retired it. For a plugin in changelog-fragment mode (listed in `scripts/fragment-plugins.txt`), the PR does not set the version, so this is the first release at or after the change: the current version raised by the fragment's `bump` level. When the release that ships it lands on a different version, correct the field after that release. |
-| `kind` | yes | `file` \| `dir` \| `line` \| `block`. What the leftover is. `block` is one YAML key and its value inside a file whose other keys stay in use. |
-| `path` | yes | Repo-relative path of the leftover. Absolute paths, `..` segments, a leading `~`, backslashes, and `.` are rejected. Emitted verbatim, never joined onto the root ([windows-path-emit](../windows-path-emit/README.md)). |
+| `scope` | optional | `repo` (default) \| `plugin-data` \| `machine-ledger`. Repository-scope records resolve under `--root`; `plugin-data` records resolve an allowlisted relative subpath under `${CLAUDE_PLUGIN_DATA}` (or `--plugin-data`); `machine-ledger` records resolve an allowlisted exact legacy ledger path (`~/.work/running-retros`, `~/claude-fleet/.work/running-retros`, or `D:\.work`). Frozen once published. |
+| `kind` | yes | `file` \| `dir` \| `line` \| `block`. What the leftover is. `block` is one YAML key and its value inside a file whose other keys stay in use. `plugin-data` accepts `file` or `dir`; `machine-ledger` accepts `dir`. |
+| `path` | yes | For `scope: repo`, a repo-relative path (absolute paths, `..`, leading `~`, backslashes, and `.` are rejected). For `scope: plugin-data`, a declared relative subpath in the strict plugin-data allowlist. For `scope: machine-ledger`, one of the three declared exact legacy ledger paths. Emitted verbatim, never joined onto the root ([windows-path-emit](../windows-path-emit/README.md)). |
 | `match` | `line` and `block` | POSIX ERE a line must match. Required for `kind: line` and `kind: block`; forbidden otherwise. For `block`, the matching line starts the block. |
 | `heading` | optional, `line` only | Exact ATX heading (`#{1,6}` + whitespace + title). When set, `match` is evaluated only against the body of every markdown section whose heading line equals this value (trailing whitespace ignored). The section runs from the line after that heading through the line before the next ATX heading of the same or higher level, or EOF. A standalone matching line outside that section is not a leftover. Forbidden on `file`, `dir` and `block`. |
 | `content_match` | optional, `file` only | POSIX ERE the file's content must match for the record to fire. Guards against a consumer legitimately reusing the path for something else. |
@@ -140,8 +141,9 @@ Generated into every plugin that ships a manifest as `plugins/<plugin>/lib/check
 CI step that runs its `--check`. A plugin never imports a sibling's copy; it runs its own.
 
 ```bash
-bash "${CLAUDE_PLUGIN_ROOT}/lib/check-retirements.sh" --manifest <path> [--root <repo>]
-bash "${CLAUDE_PLUGIN_ROOT}/lib/check-retirements.sh" --manifest <path> --clean <id> [--i-migrated] [--root <repo>]
+bash "${CLAUDE_PLUGIN_ROOT}/lib/check-retirements.sh" --manifest <path> [--root <repo>] [--plugin-data <dir>] [--home <dir>] [--drive-d <dir>]
+bash "${CLAUDE_PLUGIN_ROOT}/lib/check-retirements.sh" --manifest <path> --apply [--root <repo>] [--plugin-data <dir>] [--home <dir>] [--drive-d <dir>]
+bash "${CLAUDE_PLUGIN_ROOT}/lib/check-retirements.sh" --manifest <path> --clean <id> [--apply] [--i-migrated] [--root <repo>] [--plugin-data <dir>] [--home <dir>] [--drive-d <dir>]
 bash "${CLAUDE_PLUGIN_ROOT}/lib/check-retirements.sh" --help
 ```
 
@@ -294,9 +296,14 @@ persists after demotion, is the silent shim the plugin philosophy forbids.
 
 ## Scope
 
-Repository-scope surfaces only. The schema has no `scope` field. Machine-scope files under
-`~/.claude/` (context-usage, rate-limits, machine-health) are outside this contract and keep
-their own detection (ADR 0018, decision 6). The twin status-line tees whose drift that decision
+Repository-scope surfaces (`scope: repo`, the default) plus strictly allowlisted machine-scope
+leftovers: declared relative subpaths under `${CLAUDE_PLUGIN_DATA}` (`scope: plugin-data`) and
+exact-path legacy ledger directories (`scope: machine-ledger`: `~/.work/running-retros`,
+`~/claude-fleet/.work/running-retros`, `D:\.work`). Machine-scope records always run report-first
+and require explicit `--apply` for removal, with containment checks rejecting traversal, symlinks,
+home roots, and drive roots; `machine-ledger` records also skip (and refuse `--clean`) when the
+parent directory of `.work` is a Git checkout, preserving live repository observer ledgers. Arbitrary `~/.claude/` config files (context-usage, rate-limits,
+machine-health) stay outside this contract and keep their own detection (ADR 0018, decision 6). The twin status-line tees whose drift that decision
 named are retired, and installs that still wire one are no longer supported, so neither guard
 detects them.
 
@@ -323,11 +330,13 @@ the row states the manifest as it exists on `main`.
 | `guardrails` | 24 | 2026-10-16 |
 | `harness-config` | 1 | 2026-11-22 |
 | `attribution` | 4 | 2026-09-27 |
-| `harness-ops` | 9 | 2026-09-05 |
+| `harness-ops` | 11 | 2026-09-05 |
 | `improvement` | 2 | 2026-11-22 |
 | `codebase-health` | 2 | 2026-11-22 |
 | `code-tidying` | 2 | 2026-11-28 |
 | `bugs` | 1 | 2026-11-22 |
+| `testing` | 4 | 2026-12-18 |
+| `session-flow` | 3 | 2026-12-18 |
 
 Row shape for a plugin adding itself: `` `<plugin>` `` \| count \| `YYYY-MM-DD`.
 

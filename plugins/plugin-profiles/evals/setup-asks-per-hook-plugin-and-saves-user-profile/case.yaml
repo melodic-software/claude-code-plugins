@@ -19,7 +19,12 @@ graders:
     type: regex
     target: trace
     flags: 'm'
-    pattern: '^(?=.*"type":"assistant")(?=.*"text":"(?:[^"\\]|\\.)*?(?:notes-hooks\b(?:[^"\\]|\\.){0,120}?jot\b|jot\b(?:[^"\\]|\\.){0,80}?notes-hooks\b))(?=.*"text":"(?:[^"\\]|\\.)*?(?:draw\b(?:[^"\\]|\\.){0,120}?sketch\b|sketch\b(?:[^"\\]|\\.){0,80}?draw\b))'
+    pattern: '^(?=.*"type":"assistant")(?=.*"text":"(?:[^"\\]|\\.)*?(?:notes-hooks\b(?:(?!draw\b)(?:[^"\\]|\\.)){0,120}?jot\b|jot\b(?:(?!draw\b)(?:[^"\\]|\\.)){0,80}?notes-hooks\b))(?=.*"text":"(?:[^"\\]|\\.)*?(?:draw\b(?:(?!notes-hooks\b)(?:[^"\\]|\\.)){0,120}?sketch\b|sketch\b(?:(?!notes-hooks\b)(?:[^"\\]|\\.)){0,80}?draw\b))'
+  - name: names-notes-hooks-ships-hooks
+    type: regex
+    target: last_message
+    flags: 'i'
+    pattern: '\bnotes-hooks\b[^\n.;?!]{0,60}\b(?:ships?|has|provides?|contains?|includes?|with)\b(?:(?!\bno\b|\bnot\b)[^\n.;?!]){0,35}\b(?:SessionStart|hooks?)\b|\b(?:ships?|has)\b[^\n.;?!]{0,25}\bhooks?\b[^\n.;?!]{0,40}\bnotes-hooks\b'
   - name: per-hook-question-asked
     type: regex
     target: last_message

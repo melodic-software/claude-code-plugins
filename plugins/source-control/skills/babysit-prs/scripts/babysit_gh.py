@@ -20,6 +20,7 @@ import time
 import zipfile
 from collections.abc import Callable, Iterable, Iterator, Mapping
 from contextvars import ContextVar
+from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Any, Literal, cast, overload
@@ -29,6 +30,7 @@ import babysit_lane_binding as lane_binding
 import babysit_run_cache as run_cache
 from babysit_util import (
     DEFAULT_COMMAND_TIMEOUT_SECONDS,
+    CommandOptions,
     dig,
     is_json_array,
     is_json_object,
@@ -437,13 +439,17 @@ def _send_once(
     ]
     proc = run_command(
         argv,
-        allowed_executables=(argv[0],),
-        timeout_seconds=(
-            timeout_seconds if timeout_seconds is not None else _default_timeout_seconds
+        CommandOptions(
+            allowed_executables=(argv[0],),
+            timeout_seconds=(
+                timeout_seconds
+                if timeout_seconds is not None
+                else _default_timeout_seconds
+            ),
+            check=False,
+            env_overrides=env or env_overrides,
+            binary=binary,
         ),
-        check=False,
-        env_overrides=env or env_overrides,
-        binary=binary,
     )
     if seam and proc.returncode == SEAM_COOL_DOWN_EXIT:
         until = re.search(r"until epoch (\d{1,12})", proc.stderr or "")
@@ -460,7 +466,11 @@ def _send_once(
     elif traced and token:
         proc.stderr = _api_budget_trace(token, proc.stderr)
     if guarded:
-        _guard_response(limits_pool, args, proc, status, headers, binary=binary)
+        _guard_response(
+            limits_pool,
+            args,
+            _GuardResponseInput(proc, status, headers, binary=binary),
+        )
     return proc, headers, status
 
 
@@ -826,18 +836,27 @@ def server_error_hold(
     return not any(error.get("type") == GRAPHQL_RATE_LIMITED for error in errors)
 
 
+@dataclass(frozen=True)
+class RateResponse:
+    url: str
+    status: int | None
+    headers: Mapping[str, Any]
+    body: Any
+
+
 def evaluate_rate_response(
+    response: RateResponse,
     *,
-    url: str,
-    status: int | None,
-    headers: Mapping[str, Any],
-    body: Any,
     now: float,
     read_floor: float,
 ) -> dict[str, Any]:
     """One response against the decision table: `latched`, `low`, `pool`,
     `reset` (epoch seconds) and `reset_source`. `headers` are lowercase.
     `low` measures the header's remaining against `read_floor` of its limit."""
+    url = response.url
+    status = response.status
+    headers = response.headers
+    body = response.body
     remaining = _int_header(headers, "x-ratelimit-remaining")
     limit = _int_header(headers, "x-ratelimit-limit")
     reset_header = _int_header(headers, "x-ratelimit-reset")
@@ -1017,14 +1036,18 @@ def _trip(
     return trip
 
 
+@dataclass(frozen=True)
+class _GuardResponseInput:
+    proc: subprocess.CompletedProcess[Any]
+    status: int | None
+    headers: Mapping[str, str]
+    binary: bool
+
+
 def _guard_response(
     limits_pool: str,
     args: list[str],
-    proc: subprocess.CompletedProcess[Any],
-    status: int | None,
-    headers: Mapping[str, str],
-    *,
-    binary: bool,
+    response: _GuardResponseInput,
 ) -> None:
     """Record the response's headroom and trip the latch when it shows its
     pool exhausted. A rate-limited failure raises now; a success that spent
@@ -1034,6 +1057,10 @@ def _guard_response(
 
     A non-`api` subcommand prints no headers, only gh's message: one naming a
     rate limit reads as a 403 carrying it, which latches every pool."""
+    proc = response.proc
+    status = response.status
+    headers = response.headers
+    binary = response.binary
     limits = pool_limits(limits_pool)
     if isinstance(limits, str):
         raise RateLimitExhausted(ALL_POOLS, None, f"fail closed: {limits}")
@@ -1051,10 +1078,7 @@ def _guard_response(
         if not url and RATE_LIMIT_MESSAGE.search(proc.stderr or ""):
             status = status or 403
     reading = evaluate_rate_response(
-        url=url,
-        status=status,
-        headers=headers,
-        body=body,
+        RateResponse(url=url, status=status, headers=headers, body=body),
         now=time.time(),
         read_floor=limits["read-floor"],
     )
@@ -2766,20 +2790,22 @@ def lane_binding_checker(
     carries a binding; a failed read raises."""
     return lane_binding.lane_checker(
         pr=number,
-        get_pull=lambda pr: json_object(
-            _api_read(f"repos/{repo}/pulls/{pr}", env_overrides)
-        ),
-        get_run=lambda run_id: json_object(
-            _api_read(f"repos/{repo}/actions/runs/{run_id}", env_overrides)
-        ),
-        list_artifacts=lambda run_id: fetch_paginated_api(
-            f"repos/{repo}/actions/runs/{run_id}/artifacts?per_page=100",
-            f"run {run_id} artifacts",
-            items_key="artifacts",
-            env_overrides=env_overrides,
-        ),
-        download=lambda artifact_id: _api_read(
-            f"repos/{repo}/actions/artifacts/{artifact_id}/zip", env_overrides, True
+        api=lane_binding.LaneBindingApi(
+            get_pull=lambda pr: json_object(
+                _api_read(f"repos/{repo}/pulls/{pr}", env_overrides)
+            ),
+            get_run=lambda run_id: json_object(
+                _api_read(f"repos/{repo}/actions/runs/{run_id}", env_overrides)
+            ),
+            list_artifacts=lambda run_id: fetch_paginated_api(
+                f"repos/{repo}/actions/runs/{run_id}/artifacts?per_page=100",
+                f"run {run_id} artifacts",
+                items_key="artifacts",
+                env_overrides=env_overrides,
+            ),
+            download=lambda artifact_id: _api_read(
+                f"repos/{repo}/actions/artifacts/{artifact_id}/zip", env_overrides, True
+            ),
         ),
         workflows=workflows,
     )
@@ -2981,13 +3007,21 @@ def collect_main_review_critical(
     )
 
 
+@dataclass(frozen=True)
+class LaneRunOptions:
+    created_at: str = ""
+    env_overrides: Mapping[str, str] | None = None
+
+
+DEFAULT_LANE_RUN_OPTIONS = LaneRunOptions()
+
+
 def collect_lane_runs(
     repo: str,
     number: int,
     head_ref: str,
     lanes: Iterable[tuple[str, tuple[str, ...]]],
-    created_at: str = "",
-    env_overrides: Mapping[str, str] | None = None,
+    options: LaneRunOptions = DEFAULT_LANE_RUN_OPTIONS,
 ) -> list[dict[str, Any]]:
     """The `runs` input of `babysit_review_evidence.bind()` for one pull request.
 
@@ -3024,7 +3058,8 @@ def collect_lane_runs(
     already holds the lanes App token. A carried entry the listing does not
     match, or that is malformed, is read again from GitHub.
     """
-    env = env_overrides
+    created_at = options.created_at
+    env = options.env_overrides
 
     def read(path: str) -> Any:
         return gh_json(["api", path], env) if env else gh_json(["api", path])

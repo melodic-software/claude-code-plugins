@@ -76,6 +76,7 @@ def lane_risk_refusal(*args: Any, **kwargs: Any) -> tuple[str, bool, bool] | Non
             pulumi_dirs=mp.pulumi_dirs_at(req.repo, req.pr),
             base_sha=base.get("sha"),
             floor_rows=req.config.floor_paths,
+            called_texts=mp.called_texts(req.repo, req.pr, files),
             high_floor=req.config.high_path_floor,
             path_holds=req.config.path_holds,
             max_changed_files=req.config.max_changed_files,

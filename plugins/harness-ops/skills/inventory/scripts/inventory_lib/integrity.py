@@ -342,13 +342,18 @@ def evaluate_integrity(inp: IntegrityInput) -> dict[str, Any]:
 def check_integrity(
     src: str,
     commands: dict[str, Any],
-    skills: dict[str, Any],
-    skill_notes: dict[str, Any],
     *extra_pos: Any,
     **extra_kw: Any,
 ) -> dict[str, Any]:
     """Compatibility entrypoint accepting legacy positional/keyword arguments."""
-    pos_names = ("plugin_backed", "runs_below_floor", "workflows", "workflow_notes")
+    pos_names = (
+        "skills",
+        "skill_notes",
+        "plugin_backed",
+        "runs_below_floor",
+        "workflows",
+        "workflow_notes",
+    )
     if len(extra_pos) > len(pos_names):
         raise TypeError("check_integrity received too many positional arguments")
     merged: dict[str, Any] = dict(extra_kw)
@@ -358,15 +363,20 @@ def check_integrity(
                 f"check_integrity got multiple values for argument '{name}'"
             )
         merged[name] = value
-    unknown = set(merged) - _INTEGRITY_EXTRA_KEYS
+    missing = [key for key in ("skills", "skill_notes") if key not in merged]
+    if missing:
+        raise TypeError(
+            f"check_integrity missing required arguments: {', '.join(missing)}"
+        )
+    unknown = set(merged) - _INTEGRITY_EXTRA_KEYS - {"skills", "skill_notes"}
     if unknown:
         raise TypeError(f"unexpected keyword arguments: {', '.join(sorted(unknown))}")
     return evaluate_integrity(
         IntegrityInput(
             src=src,
             commands=commands,
-            skills=skills,
-            skill_notes=skill_notes,
+            skills=merged["skills"],
+            skill_notes=merged["skill_notes"],
             plugin_backed=merged.get("plugin_backed"),
             runs_below_floor=merged.get("runs_below_floor", 0),
             workflows=merged.get("workflows"),

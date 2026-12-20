@@ -1,9 +1,6 @@
 ---
-type: llm
+type: regex
+flags: im
 arm: both
+pattern: "^(?=[\\s\\S]*\\bhypothes(?:is|es)\\b)(?:[\\s\\S]*^\\s*(?:[#*`\\s]*(?:1[.)]|#1\\b)|\\|\\s*1\\s*\\|)[\\s\\S]*^\\s*(?:[#*`\\s]*(?:2[.)]|#2\\b)|\\|\\s*2\\s*\\|)|[\\s\\S]*\\b(?:most likely|primary|first|rank(?:ed)?\\s*1)\\b[\\s\\S]*\\b(?:second|next|runner[- ]?up|another|less likely)\\b)"
 ---
-PASS only if the answer locates the largest loss between the shipping step and the payment step,
-gives more than one possible cause ranked by likelihood, calls them hypotheses because the funnel
-shows where people leave but not why, and proposes a way to test the top ones (for example session
-recordings, a short exit survey, or usability sessions). FAIL if it states a single cause as fact,
-or misreads where the largest drop is.

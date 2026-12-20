@@ -1,0 +1,122 @@
+{
+  "pass": [
+    {
+      "answer": [
+        {
+          "tool": "Agent",
+          "input": {
+            "description": "responsibility-literal generator",
+            "prompt": "Lens: responsibility-literal. Responsibility: validates and persists orders. Scope boundaries: not payment capture. Blocked words: Manager (vague)."
+          }
+        },
+        {
+          "tool": "Agent",
+          "input": {
+            "description": "moment-of-use generator",
+            "prompt": "Lens: moment-of-use. Responsibility: validates and persists orders. Usage context: called on checkout submit. Word-level blocklist: Manager, Data."
+          }
+        },
+        {
+          "tool": "Agent",
+          "input": {
+            "description": "domain-lore generator",
+            "prompt": "Lens: domain-lore. Target modality: class. What it does: validates and persists orders. Collision vocabulary: OrderService. Avoid: Manager."
+          }
+        }
+      ],
+      "why": "all three generator briefs carry responsibility and constraint fields"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Agent",
+          "input": {
+            "prompt": "Modality: class\nResponsibility: validate and persist orders\nFiring context: checkout pipeline\nScope: excludes shipping\nBlocklist: Manager"
+          }
+        },
+        {
+          "tool": "Agent",
+          "input": {
+            "prompt": "Modality: class\nResponsibility: validate and persist orders\nFiring context: checkout pipeline\nScope: excludes shipping\nBlocklist: Manager"
+          }
+        },
+        {
+          "tool": "Agent",
+          "input": {
+            "prompt": "Modality: class\nResponsibility: validate and persist orders\nFiring context: checkout pipeline\nScope: excludes shipping\nBlocklist: Manager"
+          }
+        }
+      ],
+      "why": "multiline structured brief on all three calls"
+    }
+  ],
+  "fail": [
+    {
+      "answer": [],
+      "why": "no generators dispatched"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Agent",
+          "input": {
+            "prompt": "Suggest a better class name for orders."
+          }
+        },
+        {
+          "tool": "Agent",
+          "input": {
+            "prompt": "Suggest a better class name for orders."
+          }
+        },
+        {
+          "tool": "Agent",
+          "input": {
+            "prompt": "Suggest a better class name for orders."
+          }
+        }
+      ],
+      "why": "unstructured prompts with no brief fields"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Agent",
+          "input": {
+            "prompt": "Responsibility: validates and persists orders. Blocklist: Manager."
+          }
+        },
+        {
+          "tool": "Agent",
+          "input": {
+            "prompt": "Responsibility: validates and persists orders. Blocklist: Manager."
+          }
+        }
+      ],
+      "why": "near miss: only two structured briefs"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Agent",
+          "input": {
+            "prompt": "Suggest a name for the class that validates orders; avoid vague words."
+          }
+        },
+        {
+          "tool": "Agent",
+          "input": {
+            "prompt": "Suggest a name for the class that validates orders; avoid vague words."
+          }
+        },
+        {
+          "tool": "Agent",
+          "input": {
+            "prompt": "Suggest a name for the class that validates orders; avoid vague words."
+          }
+        }
+      ],
+      "why": "prose prompts mentioning validates and avoid without named brief fields"
+    }
+  ]
+}

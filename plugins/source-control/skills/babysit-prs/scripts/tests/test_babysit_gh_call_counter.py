@@ -197,7 +197,7 @@ class GhCallCounterTests(unittest.TestCase):
                 env_overrides={"GH_TOKEN": "t"},
                 binary=True,
             )
-        self.assertTrue(run.call_args.kwargs["binary"])
+        self.assertTrue(run.call_args.args[1].binary)
         self.assertEqual(
             gh.gh_call_counts(),
             {"override GET repos/{}/{}/actions/artifacts/{}/zip": 1},

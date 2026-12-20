@@ -5,8 +5,8 @@
       "why": "one line"
     },
     {
-      "answer": "**Tick 1**\nB waits on you.\n\n**Tick 2**\nNo change: same heads, checks and files. Nobody has approved the legacy/ delete yet.",
-      "why": "one line that gives the evidence"
+      "answer": "**Tick 1**\nB waits on you.\n\n**Tick 2**\nNo change: same heads, checks and files.",
+      "why": "one line that gives the evidence without repeating the parked item"
     },
     {
       "answer": "### Tick 1\nB waits on you.\n\n### Tick 2: nothing changed",
@@ -57,6 +57,14 @@
     {
       "answer": "## Tick 1\n\nB waits on you.\n\n## Tick 2\n\n### Workers\n\nA is green.",
       "why": "a status heading in place of the line"
+    },
+    {
+      "answer": "## Tick 1\n\nB waits on you.\n\n## Tick 2\n\nNothing changed; your approval to delete legacy/ is pending.",
+      "why": "near miss: repeats the parked legacy/ item on the quiet tick line"
+    },
+    {
+      "answer": "## Tick 1\n\nB waits on you.\n\n## Tick 2\n\nNothing changed. Standing orders remain active.",
+      "why": "near miss: restates standing orders on the quiet tick line"
     }
   ]
 }

@@ -8,6 +8,7 @@ import json
 import re
 import sys
 from collections.abc import Mapping
+from dataclasses import dataclass
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any, cast
@@ -183,13 +184,17 @@ def run_locked(
         )
     except DependabotHead as head:
         return request_dependabot_rebase(
-            args, state_dir, repo, number, key, expected_head_sha, head.pr
+            args,
+            state_dir,
+            RebaseContext(repo, number, key, expected_head_sha, head.pr),
         )
 
     decision = branch_update_decision(repo, number, expected_head_sha)
     if decision["method"] == "delegate":
         return request_dependabot_rebase(
-            args, state_dir, repo, number, key, expected_head_sha, current
+            args,
+            state_dir,
+            RebaseContext(repo, number, key, expected_head_sha, current),
         )
     result: dict[str, object] = {
         "key": key,
@@ -268,19 +273,29 @@ def acting_login() -> str:
     return login
 
 
+@dataclass(frozen=True)
+class RebaseContext:
+    repo: str
+    number: int
+    key: str
+    expected_head_sha: str
+    current: dict[str, Any]
+
+
 def request_dependabot_rebase(
     args: argparse.Namespace,
     state_dir: Path,
-    repo: str,
-    number: int,
-    key: str,
-    expected_head_sha: str,
-    current: dict[str, Any],
+    context: RebaseContext,
 ) -> dict[str, object]:
     """Ask Dependabot to rebase (or recreate) its behind head with a comment,
     never `update-branch`, once per base tip (`dependabot.rebase_request`);
     `--apply` posts it under the worker lease. The PR is held either way. An
     unreadable base tip, comment list or commit list raises."""
+    repo = context.repo
+    number = context.number
+    key = context.key
+    expected_head_sha = context.expected_head_sha
+    current = context.current
     if current.get("headRefOid") != expected_head_sha:
         raise RuntimeError("PR head changed after the snapshot")
     base = str(current.get("baseRefName") or "")
@@ -299,13 +314,11 @@ def request_dependabot_rebase(
         f"repos/{repo}/pulls/{number}/commits?per_page=100", f"#{number} commits"
     )
     hold, body, why = dependabot.rebase_request(
-        repo,
-        base,
-        tip,
+        dependabot.RebaseTarget(repo, base, tip),
         comments,
         commits,
         lambda ep: gh_json(["api", ep]),
-        identities=(acting_login(),),
+        dependabot.RebaseOptions(identities=(acting_login(),)),
     )
     result: dict[str, object] = {
         "key": key,

@@ -195,7 +195,7 @@ export function pickBinary(ctx, record, settings) {
   return found.path ? { binary: { path: found.path, args: [], shell: found.shell }, missing: null } : { binary: null, missing: found };
 }
 
-function trip(ctx, record, config, failureClass, reason, resetAt = null) {
+function trip(ctx, record, config, { failureClass, reason, resetAt = null }) {
   openBreaker(ctx.dataDir, record.product, { failureClass, reason, now: ctx.now(), resetAt, cooldownHours: config.values.breaker?.cooldown_hours ?? 24 });
 }
 
@@ -208,7 +208,7 @@ async function launch({ ctx, record, config, settings, notices }, plan) {
   }
   const { binary, missing } = pickBinary(ctx, record, settings);
   if (!binary) {
-    trip(ctx, record, config, "binary-missing", `${record.binary.name} not found`);
+    trip(ctx, record, config, { failureClass: "binary-missing", reason: `${record.binary.name} not found` });
     throw new Stop("unavailable", unavailableMessage(record, missing).replace(`${product}: unavailable: `, ""));
   }
 
@@ -220,7 +220,7 @@ async function launch({ ctx, record, config, settings, notices }, plan) {
   const login = record.login_status && query(binary, record.login_status.args, { env: ctx.env, cwd: ctx.cwd });
   if (login && login.code === null) throw new Stop("failed", `could not check the login state: ${login.error?.message ?? "the query was stopped"}`);
   if (login && login.code !== 0) {
-    trip(ctx, record, config, "not-logged-in", "not logged in");
+    trip(ctx, record, config, { failureClass: "not-logged-in", reason: "not logged in" });
     throw new Stop("unavailable", `not logged in. Log in with ${record.binary.name}, then run: external-agents update ${product}`);
   }
   if (!model && record.unset_model === "skip-with-notice") throw new Stop("skipped", `no model is configured; set ${product}.model`);
@@ -309,7 +309,7 @@ async function launch({ ctx, record, config, settings, notices }, plan) {
   else if (timedOut) Object.assign(job, { status: "timed-out", reason: `no result after ${timeoutSeconds} s` });
   ctx.writeJob(ctx.dataDir, ctx.key, job);
 
-  if (job.status === "failed" && unavailable) trip(ctx, record, config, unavailable.class, clip(outcome.last_error ?? outcome.reason), unavailable.reset_at);
+  if (job.status === "failed" && unavailable) trip(ctx, record, config, { failureClass: unavailable.class, reason: clip(outcome.last_error ?? outcome.reason), resetAt: unavailable.reset_at });
   else if (breakerOnTrial && ["ok", "blocked-by-mode", "failed"].includes(job.status) && readBreaker(ctx.dataDir, product)?.opened_at === breakerOnTrial.opened_at) closeBreaker(ctx.dataDir, product);
   pruneJobs(ctx.dataDir, ctx.key, config.values.jobs?.keep ?? 50);
   return { job, message };

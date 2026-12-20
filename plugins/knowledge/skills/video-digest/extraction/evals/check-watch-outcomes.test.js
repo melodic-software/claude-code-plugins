@@ -337,4 +337,60 @@ describe("checkWatchOutcomes session gates", () => {
     expect(sessionCheck(slice, "session-visual-coverage")?.actual).toBe("missing: Closing");
     expect(sessionCheck(slice, "session-synthesis-depth")?.pass).toBe(false);
   });
+
+  it("passes session-synthesis-depth for a single-visual-session with one promoted frame on >=1h videos", () => {
+    const slice = makeSessionSlice(twoSessions);
+    fs.writeFileSync(
+      path.join(slice, "key-frames", "selection.json"),
+      JSON.stringify({
+        durationSec: 5400,
+        selectedFrames: [
+          { file: "f1.jpg", timestampSec: 60 },
+          { file: "f2.jpg", timestampSec: 120 },
+          { file: "f3.jpg", timestampSec: 420 },
+        ],
+      }),
+    );
+    fs.writeFileSync(path.join(slice, "key-frames", "frames", "0002.png"), "");
+    fs.writeFileSync(path.join(slice, "key-frames", "frames", "0003.png"), "");
+    fs.writeFileSync(
+      path.join(slice, "key-frames", "promotion-map.json"),
+      JSON.stringify({ "0001.png": "f1.jpg", "0002.png": "f2.jpg", "0003.png": "f3.jpg" }),
+    );
+    expect(sessionCheck(slice, "session-synthesis-depth")?.pass).toBe(false);
+    expect(sessionCheck(slice, "session-synthesis-depth")?.actual).toBe("thin: Closing");
+
+    fs.writeFileSync(
+      path.join(slice, "key-frames", "visual-gaps.md"),
+      "| Kind | Session | Note |\n| --- | --- | --- |\n| single-visual-session | Closing | one architecture diagram only |\n",
+    );
+    expect(sessionCheck(slice, "session-visual-coverage")?.pass).toBe(true);
+    expect(sessionCheck(slice, "session-synthesis-depth")?.pass).toBe(true);
+  });
+
+  it("still fails both gates for a single-visual-session row with zero promoted frames", () => {
+    const slice = makeSessionSlice(twoSessions);
+    fs.writeFileSync(
+      path.join(slice, "key-frames", "selection.json"),
+      JSON.stringify({
+        durationSec: 5400,
+        selectedFrames: [
+          { file: "f1.jpg", timestampSec: 60 },
+          { file: "f2.jpg", timestampSec: 120 },
+        ],
+      }),
+    );
+    fs.writeFileSync(path.join(slice, "key-frames", "frames", "0002.png"), "");
+    fs.writeFileSync(
+      path.join(slice, "key-frames", "promotion-map.json"),
+      JSON.stringify({ "0001.png": "f1.jpg", "0002.png": "f2.jpg" }),
+    );
+    fs.writeFileSync(
+      path.join(slice, "key-frames", "visual-gaps.md"),
+      "| Kind | Session | Note |\n| --- | --- | --- |\n| single-visual-session | Closing | claimed diagram but promoted 0 |\n",
+    );
+    expect(sessionCheck(slice, "session-visual-coverage")?.pass).toBe(false);
+    expect(sessionCheck(slice, "session-visual-coverage")?.actual).toBe("missing: Closing");
+    expect(sessionCheck(slice, "session-synthesis-depth")?.pass).toBe(false);
+  });
 });

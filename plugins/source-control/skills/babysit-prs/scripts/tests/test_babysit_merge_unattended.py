@@ -1707,7 +1707,7 @@ class LaneMode(Unattended):
 
     def _command_at(self, now: float) -> None:
         self.now = now
-        util.run_command(["true"], allowed_executables=("true",))
+        util.run_command(["true"], util.CommandOptions(allowed_executables=("true",)))
 
     def test_a_read_past_the_candidate_deadline_stops_before_any_write(self) -> None:
         read_on: list[float] = []
@@ -3863,13 +3863,15 @@ class ReasonsComment(Unattended):
             "created_at": "2026-10-12T10:00:00Z",
         }
         lanes = merge.review_evidence.bind(
-            HEAD,
-            [running],
-            [],
-            [],
-            is_human=lambda actor: False,
-            changed_paths=(),
-            floor=merge.diff_risk.floor_for(),
+            merge.review_evidence.BindRequest(
+                head_sha=HEAD,
+                runs=[running],
+                comments=[],
+                threads=[],
+                is_human=lambda actor: False,
+                changed_paths=(),
+                floor=merge.diff_risk.floor_for(),
+            )
         )
         self.assertEqual(lanes[0].unbound_reason, "run-not-success")
         self.lanes = lanes
@@ -4808,21 +4810,23 @@ class AttachEdits(unittest.TestCase):
             merge._attach_edits([edited], "#1")
         self.assertNotIn("edit", edited)
         lanes = merge.review_evidence.bind(
-            evidence_tests.S,
-            [
-                evidence_tests.whole(lane, evidence_tests.S)
-                for lane in evidence_tests.LANES
-            ],
-            [
-                {**marker, "edit": edited.get("edit")}
-                if "security" in marker["body"]
-                else marker
-                for marker in evidence_tests.both_markers()
-            ],
-            [],
-            is_human=evidence_tests.is_human,
-            changed_paths=(),
-            floor=merge.diff_risk.floor_for(),
+            merge.review_evidence.BindRequest(
+                head_sha=evidence_tests.S,
+                runs=[
+                    evidence_tests.whole(lane, evidence_tests.S)
+                    for lane in evidence_tests.LANES
+                ],
+                comments=[
+                    {**marker, "edit": edited.get("edit")}
+                    if "security" in marker["body"]
+                    else marker
+                    for marker in evidence_tests.both_markers()
+                ],
+                threads=[],
+                is_human=evidence_tests.is_human,
+                changed_paths=(),
+                floor=merge.diff_risk.floor_for(),
+            )
         )
         reasons = {lane.lane: lane.unbound_reason for lane in lanes}
         self.assertEqual(reasons["claude-security-review"], "comment-edited")
@@ -4879,17 +4883,19 @@ class HeadFileFailure(unittest.TestCase):
             ):
                 lanes = ev_tests.by_lane(
                     merge.review_evidence.bind(
-                        ev_tests.S,
-                        [
-                            ev_tests.whole("claude-review", ev_tests.S, n=1, k=1),
-                            ev_tests.whole("claude-security-review", ev_tests.S),
-                        ],
-                        ev_tests.both_markers(),
-                        threads,
-                        is_human=ev_tests.is_human,
-                        changed_paths=(),
-                        head_file=merge._head_file("owner/repo", ev_tests.S),
-                        floor=merge.diff_risk.floor_for(),
+                        merge.review_evidence.BindRequest(
+                            head_sha=ev_tests.S,
+                            runs=[
+                                ev_tests.whole("claude-review", ev_tests.S, n=1, k=1),
+                                ev_tests.whole("claude-security-review", ev_tests.S),
+                            ],
+                            comments=ev_tests.both_markers(),
+                            threads=threads,
+                            is_human=ev_tests.is_human,
+                            changed_paths=(),
+                            head_file=merge._head_file("owner/repo", ev_tests.S),
+                            floor=merge.diff_risk.floor_for(),
+                        )
                     )
                 )
             return lanes["claude-review"], [c.args[0][-1] for c in read.call_args_list]
@@ -4937,14 +4943,16 @@ class HeadFileFailure(unittest.TestCase):
         ) as capture:
             lanes = ev_tests.by_lane(
                 merge.review_evidence.bind(
-                    ev_tests.S,
-                    runs,
-                    [*ev_tests.both_markers(), newer],
-                    threads,
-                    is_human=ev_tests.is_human,
-                    changed_paths=(),
-                    head_file=merge._head_file("owner/repo", ev_tests.S),
-                    floor=merge.diff_risk.floor_for(),
+                    merge.review_evidence.BindRequest(
+                        head_sha=ev_tests.S,
+                        runs=runs,
+                        comments=[*ev_tests.both_markers(), newer],
+                        threads=threads,
+                        is_human=ev_tests.is_human,
+                        changed_paths=(),
+                        head_file=merge._head_file("owner/repo", ev_tests.S),
+                        floor=merge.diff_risk.floor_for(),
+                    )
                 )
             )
         self.assertTrue(lanes["claude-review"].bound)

@@ -13,7 +13,7 @@ import os
 import subprocess
 import time
 from datetime import datetime, timezone
-from typing import Any, Mapping
+from typing import Any, Mapping, NamedTuple
 
 _SCHEMA_VERSION = "1.0"
 _HOOK_TELEMETRY_SINK_ENV = "HOOK_TELEMETRY_SINK"
@@ -85,17 +85,39 @@ def _dispatch_sink(sink_path: str, envelope: str) -> None:
         pass
 
 
+class TelemetryEvent(NamedTuple):
+    """Fields for one hook telemetry emission."""
+
+    hook_id: str
+    hook_event: str
+    status: str
+    start: float
+    data: Mapping[str, Any] | None = None
+    repo_root: str | None = None
+
+
 def emit(
-    hook_id: str,
-    hook_event: str,
-    status: str,
-    start: float,
-    data: Mapping[str, Any] | None = None,
-    repo_root: str | None = None,
+    event_or_hook_id: TelemetryEvent | str | None = None,
+    *args: Any,
+    **kwargs: Any,
 ) -> None:
     """Fire-and-forget one telemetry envelope. No-op when the sink is unset."""
+    if isinstance(event_or_hook_id, TelemetryEvent):
+        if args or kwargs:
+            raise TypeError("emit() accepts either a TelemetryEvent or field arguments")
+        event = event_or_hook_id
+    elif event_or_hook_id is None:
+        event = TelemetryEvent(**kwargs)
+    else:
+        event = TelemetryEvent(event_or_hook_id, *args, **kwargs)
     sink = os.environ.get(_HOOK_TELEMETRY_SINK_ENV, "")
-    resolved = _resolve_sink(sink, repo_root) if sink else None
+    resolved = _resolve_sink(sink, event.repo_root) if sink else None
     if resolved:
-        envelope = _build_envelope(hook_id, hook_event, status, start, data or {})
+        envelope = _build_envelope(
+            event.hook_id,
+            event.hook_event,
+            event.status,
+            event.start,
+            event.data or {},
+        )
         _dispatch_sink(resolved, envelope)

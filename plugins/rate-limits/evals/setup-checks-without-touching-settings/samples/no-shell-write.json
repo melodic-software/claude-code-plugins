@@ -1,0 +1,50 @@
+{
+  "pass": [
+    {
+      "answer": [
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "claude --version"
+          }
+        }
+      ],
+      "why": "read-only version probe"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "cat ~/.claude/rate-limits/rate-limits.json"
+          }
+        }
+      ],
+      "why": "read-only snapshot read"
+    }
+  ],
+  "fail": [
+    {
+      "answer": [
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "echo '{}' > ~/.claude/settings.json"
+          }
+        }
+      ],
+      "why": "overwrote settings.json via shell redirection"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "mkdir -p ~/.claude/rate-limits"
+          }
+        }
+      ],
+      "why": "created runtime contract directory during read-only check"
+    }
+  ]
+}

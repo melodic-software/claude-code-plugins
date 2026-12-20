@@ -12,6 +12,7 @@ import urllib.error
 import wave
 from email.message import Message
 from pathlib import Path
+from typing import Any
 from unittest import mock
 
 HERE = Path(__file__).resolve().parent
@@ -51,8 +52,8 @@ class Recorder:
     def __init__(self, events, body=None):
         self.events, self.body = events, body
 
-    def __call__(self, text, voice, model, settings, key):
-        self.events.append(("send", text, voice, model, settings, key))
+    def __call__(self, text: str, spec: Any, key: str) -> tuple[Any, Any]:
+        self.events.append(("send", text, spec.voice, spec.model, spec.settings, key))
         return (self.body or reply()), META
 
 
@@ -62,12 +63,14 @@ def run(out, proceed=True, env=None, quota=None, **kw):
     record = elevenlabs.narrate(
         TEXT,
         Path(out),
-        proceed=proceed,
-        env=env,
-        send=Recorder(events),
-        quota=quota or (lambda key: QUOTA),
-        say=lambda s: events.append(("say", s)),
-        **kw,
+        elevenlabs.NarrateOptions(
+            proceed=proceed,
+            env=env,
+            send=Recorder(events),
+            quota=quota or (lambda key: QUOTA),
+            say=lambda s: events.append(("say", s)),
+            **kw,
+        ),
     )
     return record, events
 
@@ -395,12 +398,14 @@ class Cache(unittest.TestCase):
                 elevenlabs.narrate(
                     TEXT,
                     Path(tmp),
-                    proceed=True,
-                    env={elevenlabs.KEY_VAR: KEY},
-                    cache=cache,
-                    send=Recorder([], {**reply(), "audio_base64": ""}),
-                    quota=lambda k: QUOTA,
-                    say=lambda s: None,
+                    elevenlabs.NarrateOptions(
+                        proceed=True,
+                        env={elevenlabs.KEY_VAR: KEY},
+                        cache=cache,
+                        send=Recorder([], {**reply(), "audio_base64": ""}),
+                        quota=lambda k: QUOTA,
+                        say=lambda s: None,
+                    ),
                 )
             self.assertFalse(cache.exists() and any(cache.iterdir()))
 
@@ -426,7 +431,11 @@ class Retries(unittest.TestCase):
         ):
             try:
                 result = elevenlabs.request(
-                    "hi", elevenlabs.DEFAULT_VOICE, elevenlabs.DEFAULT_MODEL, {}, KEY
+                    "hi",
+                    elevenlabs.VoiceSpec(
+                        elevenlabs.DEFAULT_VOICE, elevenlabs.DEFAULT_MODEL, {}
+                    ),
+                    KEY,
                 )
             except elevenlabs.Failed as e:
                 result = e
@@ -507,10 +516,12 @@ class Headers(unittest.TestCase):
             record = elevenlabs.narrate(
                 TEXT,
                 Path(tmp),
-                proceed=True,
-                env={elevenlabs.KEY_VAR: KEY},
-                quota=lambda k: QUOTA,
-                say=lambda s: None,
+                elevenlabs.NarrateOptions(
+                    proceed=True,
+                    env={elevenlabs.KEY_VAR: KEY},
+                    quota=lambda k: QUOTA,
+                    say=lambda s: None,
+                ),
             )
             on_disk = json.loads((Path(tmp) / "words.json").read_text(encoding="utf-8"))
         self.assertEqual(
@@ -525,7 +536,11 @@ class Headers(unittest.TestCase):
             "urllib.request.urlopen", lambda req, timeout: Response(reply("hi"))
         ):
             _, meta = elevenlabs.request(
-                "hi", elevenlabs.DEFAULT_VOICE, elevenlabs.DEFAULT_MODEL, {}, KEY
+                "hi",
+                elevenlabs.VoiceSpec(
+                    elevenlabs.DEFAULT_VOICE, elevenlabs.DEFAULT_MODEL, {}
+                ),
+                KEY,
             )
         self.assertEqual(meta, {"request_id": None, "character_cost": None})
 
@@ -537,11 +552,13 @@ class Egress(unittest.TestCase):
             elevenlabs.narrate(
                 TEXT,
                 Path("unused"),
-                proceed=True,
-                env={elevenlabs.KEY_VAR: KEY, elevenlabs.FLOOR_VAR: "local"},
-                send=Recorder(events),
-                quota=lambda k: events.append("quota"),
-                say=events.append,
+                elevenlabs.NarrateOptions(
+                    proceed=True,
+                    env={elevenlabs.KEY_VAR: KEY, elevenlabs.FLOOR_VAR: "local"},
+                    send=Recorder(events),
+                    quota=lambda k: events.append("quota"),
+                    say=events.append,
+                ),
             )
         self.assertEqual(events, [])
 
@@ -569,12 +586,9 @@ class Outputs(unittest.TestCase):
             record = elevenlabs.write_outputs(
                 "ab cd",
                 Path(tmp),
-                reply("ab cd", seconds=0.4),
-                META,
-                elevenlabs.DEFAULT_VOICE,
-                "eleven_v4",
-                {},
-                False,
+                (reply("ab cd", seconds=0.4), META),
+                elevenlabs.VoiceSpec(elevenlabs.DEFAULT_VOICE, "eleven_v4", {}),
+                cached=False,
             )
             on_disk = json.loads((Path(tmp) / "words.json").read_text(encoding="utf-8"))
         self.assertEqual(record["duration"], 0.4)
@@ -587,12 +601,9 @@ class Outputs(unittest.TestCase):
             elevenlabs.write_outputs(
                 "ab cd",
                 Path(tmp),
-                reply("ab cd", seconds=0.25),
-                META,
-                elevenlabs.DEFAULT_VOICE,
-                "eleven_v4",
-                {},
-                False,
+                (reply("ab cd", seconds=0.25), META),
+                elevenlabs.VoiceSpec(elevenlabs.DEFAULT_VOICE, "eleven_v4", {}),
+                cached=False,
             )
             on_disk = json.loads((Path(tmp) / "words.json").read_text(encoding="utf-8"))
         self.assertEqual(
@@ -673,11 +684,13 @@ class Outputs(unittest.TestCase):
                     elevenlabs.narrate(
                         TEXT,
                         Path(tmp),
-                        proceed=True,
-                        env={elevenlabs.KEY_VAR: KEY},
-                        send=Recorder([], {**reply(), "audio_base64": audio}),
-                        quota=lambda k: QUOTA,
-                        say=lambda s: None,
+                        elevenlabs.NarrateOptions(
+                            proceed=True,
+                            env={elevenlabs.KEY_VAR: KEY},
+                            send=Recorder([], {**reply(), "audio_base64": audio}),
+                            quota=lambda k: QUOTA,
+                            say=lambda s: None,
+                        ),
                     )
                 self.assertEqual(list(Path(tmp).iterdir()), [])
 
@@ -689,11 +702,13 @@ class Outputs(unittest.TestCase):
                     elevenlabs.narrate(
                         TEXT,
                         Path(tmp),
-                        proceed=True,
-                        env={elevenlabs.KEY_VAR: KEY},
-                        send=Recorder([], {**reply(), "audio_base64": audio}),
-                        quota=lambda k: QUOTA,
-                        say=lambda s: None,
+                        elevenlabs.NarrateOptions(
+                            proceed=True,
+                            env={elevenlabs.KEY_VAR: KEY},
+                            send=Recorder([], {**reply(), "audio_base64": audio}),
+                            quota=lambda k: QUOTA,
+                            say=lambda s: None,
+                        ),
                     )
                 self.assertEqual(list(Path(tmp).iterdir()), [])
 
@@ -721,11 +736,13 @@ class Outputs(unittest.TestCase):
             elevenlabs.narrate(
                 "x " * 6000,
                 Path("unused"),
-                model="eleven_v3",
-                env={elevenlabs.KEY_VAR: KEY},
-                send=Recorder(events),
-                quota=lambda k: QUOTA,
-                say=events.append,
+                elevenlabs.NarrateOptions(
+                    model="eleven_v3",
+                    env={elevenlabs.KEY_VAR: KEY},
+                    send=Recorder(events),
+                    quota=lambda k: QUOTA,
+                    say=events.append,
+                ),
             )
         self.assertEqual(events, [])
 
@@ -735,11 +752,13 @@ class Outputs(unittest.TestCase):
                 elevenlabs.narrate(
                     TEXT,
                     Path(tmp),
-                    proceed=True,
-                    env={elevenlabs.KEY_VAR: KEY},
-                    send=lambda *a: ({"oops": 1}, {}),
-                    quota=lambda k: QUOTA,
-                    say=lambda s: None,
+                    elevenlabs.NarrateOptions(
+                        proceed=True,
+                        env={elevenlabs.KEY_VAR: KEY},
+                        send=lambda *a: ({"oops": 1}, {}),
+                        quota=lambda k: QUOTA,
+                        say=lambda s: None,
+                    ),
                 )
 
     def test_voice_settings_reach_the_request_body(self):
@@ -751,7 +770,11 @@ class Outputs(unittest.TestCase):
 
         with mock.patch("urllib.request.urlopen", fake):
             elevenlabs.request(
-                "hi", elevenlabs.DEFAULT_VOICE, "eleven_v3", {"stability": 0.5}, KEY
+                "hi",
+                elevenlabs.VoiceSpec(
+                    elevenlabs.DEFAULT_VOICE, "eleven_v3", {"stability": 0.5}
+                ),
+                KEY,
             )
         self.assertEqual(seen[0]["voice_settings"], {"stability": 0.5})
 
@@ -780,7 +803,11 @@ class KeyHandling(unittest.TestCase):
 
         with mock.patch("urllib.request.urlopen", fake):
             elevenlabs.request(
-                "hi", elevenlabs.DEFAULT_VOICE, elevenlabs.DEFAULT_MODEL, {}, KEY
+                "hi",
+                elevenlabs.VoiceSpec(
+                    elevenlabs.DEFAULT_VOICE, elevenlabs.DEFAULT_MODEL, {}
+                ),
+                KEY,
             )
         (req,) = seen
         self.assertEqual(req.get_header("Xi-api-key"), KEY)
@@ -793,9 +820,11 @@ class KeyHandling(unittest.TestCase):
             elevenlabs.narrate(
                 TEXT,
                 Path("unused"),
-                voice="abc/../x",
-                env={elevenlabs.KEY_VAR: KEY},
-                say=lambda s: None,
+                elevenlabs.NarrateOptions(
+                    voice="abc/../x",
+                    env={elevenlabs.KEY_VAR: KEY},
+                    say=lambda s: None,
+                ),
             )
 
 

@@ -11,22 +11,29 @@ prints one TSV row per leftover:
   id<TAB>kind<TAB>path<TAB>action<TAB>status<TAB>note
 
 Usage:
-  check-retirements.sh --manifest <path> [--root <repo>]
-  check-retirements.sh --manifest <path> --clean <id> [--i-migrated] [--root <repo>]
+  check-retirements.sh --manifest <path> [--root <repo>] [--plugin-data <dir>] [--home <dir>] [--drive-d <dir>]
+  check-retirements.sh --manifest <path> --apply [--root <repo>] [--plugin-data <dir>] [--home <dir>] [--drive-d <dir>]
+  check-retirements.sh --manifest <path> --clean <id> [--apply] [--i-migrated] [--root <repo>] [--plugin-data <dir>] [--home <dir>] [--drive-d <dir>]
   check-retirements.sh --help
 
-  --manifest <path>  the plugin's retirements.yaml
-  --root <repo>      consumer repository root; defaults to ${CLAUDE_PROJECT_DIR},
-                     else the git toplevel, else the current directory
-  --clean <id>       clean exactly that record's artifact instead of detecting
-  --i-migrated       required with --clean on a migrate record: states that the
-                     successor prose was followed, so the artifact may go
+  --manifest <path>    the plugin's retirements.yaml
+  --root <repo>        consumer repository root; defaults to ${CLAUDE_PROJECT_DIR},
+                       else the git toplevel, else the current directory
+  --plugin-data <dir>  plugin data root for scope: plugin-data records; defaults to
+                       ${CLAUDE_PLUGIN_DATA}
+  --home <dir>         home root for scope: machine-ledger ~/ records; defaults to ${HOME}
+  --drive-d <dir>      drive-D root for scope: machine-ledger D:\.work; defaults to /d or /mnt/d
+  --clean <id>         clean exactly that record's artifact instead of detecting
+  --apply              required to remove machine-scope records (with --clean <id>, or
+                       alone to report-first and remove matching active machine-scope deletes)
+  --i-migrated         required with --clean on a migrate record: states that the
+                       successor prose was followed, so the artifact may go
 
 Exit (detect): 0 no active leftover; 1 at least one active leftover; 2 usage,
                unreadable manifest, or an invalid record (the whole run fails).
 Exit (clean):  0 cleaned; 1 nothing present to clean; 2 error.
 
-At $HOME or outside a git work tree, kind file records are skipped (stderr:
+At $HOME or outside a git work tree, repo-scope kind file records are skipped (stderr:
 `<id>: skipped: root is not a repository`) and --clean refuses them.
 EOF
 }
@@ -40,6 +47,12 @@ MANIFEST=""
 ROOT_ARG=""
 CLEAN_ID=""
 I_MIGRATED=0
+APPLY=0
+PLUGIN_DATA_ARG=""
+PLUGIN_DATA_SET=0
+HOME_ARG=""
+DRIVE_D_ARG=""
+DRIVE_D_SET=0
 while [[ $# -gt 0 ]]; do
   case "$1" in
     -h | --help)
@@ -56,10 +69,31 @@ while [[ $# -gt 0 ]]; do
       ROOT_ARG="$2"
       shift 2
       ;;
+    --plugin-data)
+      [[ $# -ge 2 ]] || die "--plugin-data needs a path"
+      PLUGIN_DATA_ARG="$2"
+      PLUGIN_DATA_SET=1
+      shift 2
+      ;;
+    --home)
+      [[ $# -ge 2 ]] || die "--home needs a path"
+      HOME_ARG="$2"
+      shift 2
+      ;;
+    --drive-d)
+      [[ $# -ge 2 ]] || die "--drive-d needs a path"
+      DRIVE_D_ARG="$2"
+      DRIVE_D_SET=1
+      shift 2
+      ;;
     --clean)
       [[ $# -ge 2 ]] || die "--clean needs a record id"
       CLEAN_ID="$2"
       shift 2
+      ;;
+    --apply)
+      APPLY=1
+      shift
       ;;
     --i-migrated)
       I_MIGRATED=1
@@ -100,9 +134,34 @@ elif [[ ! -e "$ROOT/.git" ]] &&
 fi
 NOT_REPO_REASON="skipped: root is not a repository"
 
+if [[ $PLUGIN_DATA_SET -eq 1 ]]; then
+  PLUGIN_DATA_DIR="$PLUGIN_DATA_ARG"
+else
+  PLUGIN_DATA_DIR="${CLAUDE_PLUGIN_DATA:-}"
+fi
+if [[ -n "$HOME_ARG" ]]; then
+  MACHINE_HOME="$HOME_ARG"
+else
+  MACHINE_HOME="${HOME:-}"
+fi
+real_machine_home=""
+if [[ -n "$MACHINE_HOME" && -d "$MACHINE_HOME" ]]; then
+  real_machine_home=$(CDPATH='' cd -- "$MACHINE_HOME" 2>/dev/null && pwd -P)
+fi
+if [[ $DRIVE_D_SET -eq 1 ]]; then
+  DRIVE_D_DIR="$DRIVE_D_ARG"
+elif [[ -d /d ]]; then
+  DRIVE_D_DIR="/d"
+elif [[ -d /mnt/d ]]; then
+  DRIVE_D_DIR="/mnt/d"
+else
+  DRIVE_D_DIR=""
+fi
+
 # Parallel indexed arrays: associative arrays need bash 4.0, and these scripts support 3.2:
 # https://tiswww.case.edu/php/chet/bash/NEWS
 REC_ID=()
+REC_SCOPE=()
 REC_KIND=()
 REC_PATH=()
 REC_MATCH=()
@@ -118,6 +177,10 @@ SEEN_IDS="
 
 BACKSLASH=$(printf '%b' '\134')
 TAB=$(printf '\t')
+TILDE='~'
+LEDGER_HOME_WORK="${TILDE}/.work/running-retros"
+LEDGER_FLEET_WORK="${TILDE}/claude-fleet/.work/running-retros"
+LEDGER_DRIVE_D="D:${BACKSLASH}.work"
 
 ere_valid() {
   local rc=0
@@ -127,7 +190,7 @@ ere_valid() {
 
 reset_record() {
   r_start=$1
-  r_id="" r_retired="" r_plugin_version="" r_kind="" r_path="" r_match=""
+  r_id="" r_retired="" r_plugin_version="" r_scope="" r_kind="" r_path="" r_match=""
   r_heading="" r_content_match="" r_action="" r_successor="" r_note="" r_status=""
   r_keys=" "
   r_nonempty=0
@@ -187,6 +250,12 @@ $r_id
   grep -Eq '^[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?(\+[0-9A-Za-z.-]+)?$' <<<"$r_plugin_version" ||
     invalid plugin_version "must be semver: '$r_plugin_version'"
 
+  case "$r_scope" in
+    "" | repo) r_scope="repo" ;;
+    plugin-data | machine-ledger) ;;
+    *) invalid scope "must be repo, plugin-data or machine-ledger: '$r_scope'" ;;
+  esac
+
   case "$r_kind" in
     file | dir | line | block) ;;
     "") invalid kind "is required" ;;
@@ -194,17 +263,46 @@ $r_id
   esac
 
   [[ -n "$r_path" ]] || invalid path "is required"
-  case "$r_path" in
-    /*) invalid path "must be repo-relative, not absolute: '$r_path'" ;;
-    [A-Za-z]:*) invalid path "must be repo-relative, not a drive path: '$r_path'" ;;
-    '~'*) invalid path "must not start with ~: '$r_path'" ;;
-    *"$BACKSLASH"*) invalid path "must use forward slashes: '$r_path'" ;;
-    *"$TAB"*) invalid path "must not contain a tab: '$r_path'" ;;
-    . | ./ | ./. | */. | */./ | *//*) invalid path "must name a file or directory inside the repo, not the repo itself: '$r_path'" ;;
+  case "$r_scope" in
+    repo)
+      case "$r_path" in
+        /*) invalid path "must be repo-relative, not absolute: '$r_path'" ;;
+        [A-Za-z]:*) invalid path "must be repo-relative, not a drive path: '$r_path'" ;;
+        '~'*) invalid path "must not start with ~: '$r_path'" ;;
+        *"$BACKSLASH"*) invalid path "must use forward slashes: '$r_path'" ;;
+        *"$TAB"*) invalid path "must not contain a tab: '$r_path'" ;;
+        . | ./ | ./. | */. | */./ | *//*) invalid path "must name a file or directory inside the repo, not the repo itself: '$r_path'" ;;
+        *) ;;
+      esac
+      grep -Eq '(^|/)\.\.(/|$)' <<<"$r_path" &&
+        invalid path "must not contain a .. segment: '$r_path'"
+      ;;
+    plugin-data)
+      [[ "$r_kind" == "file" || "$r_kind" == "dir" ]] ||
+        invalid kind "must be file or dir for scope plugin-data: '$r_kind'"
+      case "$r_path" in
+        /* | [A-Za-z]:* | '~'* | *"$BACKSLASH"* | *"$TAB"* | . | ./ | ./. | */. | */./ | *//*)
+          invalid path "must be a safe relative subpath under plugin data: '$r_path'"
+          ;;
+        *) ;;
+      esac
+      grep -Eq '(^|/)\.\.(/|$)' <<<"$r_path" &&
+        invalid path "must not contain a .. segment: '$r_path'"
+      case "$r_path" in
+        verdicts | attempts | runs | marks | hook-failure-audit | hook-telemetry-sink.sh) ;;
+        *) invalid path "is not in the declared plugin-data allowlist: '$r_path'" ;;
+      esac
+      ;;
+    machine-ledger)
+      [[ "$r_kind" == "dir" ]] ||
+        invalid kind "must be dir for scope machine-ledger: '$r_kind'"
+      case "$r_path" in
+        "$LEDGER_HOME_WORK" | "$LEDGER_FLEET_WORK" | "$LEDGER_DRIVE_D") ;;
+        *) invalid path "is not in the declared machine-ledger allowlist: '$r_path'" ;;
+      esac
+      ;;
     *) ;;
   esac
-  grep -Eq '(^|/)\.\.(/|$)' <<<"$r_path" &&
-    invalid path "must not contain a .. segment: '$r_path'"
 
   if [[ "$r_kind" == "line" || "$r_kind" == "block" ]]; then
     [[ -n "$r_match" ]] || invalid match "is required for kind $r_kind"
@@ -249,6 +347,7 @@ $r_id
   esac
 
   REC_ID[REC_COUNT]="$r_id"
+  REC_SCOPE[REC_COUNT]="$r_scope"
   REC_KIND[REC_COUNT]="$r_kind"
   REC_PATH[REC_COUNT]="$r_path"
   REC_MATCH[REC_COUNT]="$r_match"
@@ -288,6 +387,7 @@ while IFS= read -r line || [[ -n "$line" ]]; do
     id) r_id="$value" ;;
     retired) r_retired="$value" ;;
     plugin_version) r_plugin_version="$value" ;;
+    scope) r_scope="$value" ;;
     kind) r_kind="$value" ;;
     path) r_path="$value" ;;
     match) r_match="$value" ;;
@@ -390,9 +490,144 @@ target_of() {
   fi
 }
 
-present() {
-  local i="$1" target nrs
-  target=$(target_of "${REC_PATH[$i]}")
+is_machine_scope() {
+  [[ "$1" == "plugin-data" || "$1" == "machine-ledger" ]]
+}
+
+is_bare_drive_root() {
+  case "$1" in
+    / | /[A-Za-z] | /mnt/[A-Za-z] | [A-Za-z]: | [A-Za-z]:/) return 0 ;;
+    *) return 1 ;;
+  esac
+}
+
+is_git_checkout() {
+  local dir="$1" real_dir top common
+  [[ -d "$dir" ]] || return 1
+  [[ -e "$dir/.git" ]] && return 0
+  real_dir=$(CDPATH='' cd -- "$dir" 2>/dev/null && pwd -P) || return 1
+  if command -v git >/dev/null 2>&1; then
+    top=$(env -u GIT_DIR -u GIT_WORK_TREE git -C "$real_dir" rev-parse --show-toplevel 2>/dev/null | tr -d '\r') || top=""
+    if [[ -n "$top" ]]; then
+      top=$(CDPATH='' cd -- "$top" 2>/dev/null && pwd -P) || top=""
+      [[ "$top" == "$real_dir" ]] && return 0
+    fi
+    common=$(env -u GIT_DIR -u GIT_WORK_TREE git -C "$real_dir" rev-parse --git-common-dir 2>/dev/null | tr -d '\r') || common=""
+    if [[ -n "$common" ]]; then
+      case "$common" in
+        /* | [A-Za-z]:*) ;;
+        *) common="$real_dir/$common" ;;
+      esac
+      if [[ "$common" == */.git ]]; then
+        common=$(CDPATH='' cd -- "${common%/.git}" 2>/dev/null && pwd -P) || common=""
+        [[ "$common" == "$real_dir" ]] && return 0
+      fi
+    fi
+  fi
+  return 1
+}
+
+R_BASE=""
+R_TARGET=""
+R_SKIP_REASON=""
+R_CONT_ERR=""
+
+resolve_record_target() {
+  local i="$1" scope path real_pd real_mh real_dd rel ledger_parent
+  scope="${REC_SCOPE[$i]}"
+  path="${REC_PATH[$i]}"
+  R_BASE=""
+  R_TARGET=""
+  R_SKIP_REASON=""
+  R_CONT_ERR=""
+
+  if [[ "$scope" == "repo" ]]; then
+    R_BASE=$(target_base "$path")
+    R_TARGET=$(target_of "$path")
+    return 0
+  fi
+
+  if [[ "$scope" == "plugin-data" ]]; then
+    if [[ -z "$PLUGIN_DATA_DIR" || ! -d "$PLUGIN_DATA_DIR" ]]; then
+      R_SKIP_REASON="skipped: plugin data directory is unset or absent"
+      return 1
+    fi
+    real_pd=$(CDPATH='' cd -- "$PLUGIN_DATA_DIR" 2>/dev/null && pwd -P) || {
+      R_CONT_ERR="cannot resolve plugin-data root: $PLUGIN_DATA_DIR"
+      return 2
+    }
+    if is_bare_drive_root "$real_pd" || { [[ -n "$real_machine_home" ]] && [[ "$real_pd" == "$real_machine_home" ]]; }; then
+      R_CONT_ERR="refusing plugin-data root '$PLUGIN_DATA_DIR' — resolves to forbidden root ($real_pd)"
+      return 2
+    fi
+    R_BASE="$real_pd"
+    R_TARGET="$real_pd/$path"
+    return 0
+  fi
+
+  if [[ "$scope" == "machine-ledger" ]]; then
+    case "$path" in
+      "$LEDGER_HOME_WORK" | "$LEDGER_FLEET_WORK")
+        if [[ -z "$MACHINE_HOME" || ! -d "$MACHINE_HOME" ]]; then
+          R_SKIP_REASON="skipped: home directory is unset or absent"
+          return 1
+        fi
+        real_mh=$(CDPATH='' cd -- "$MACHINE_HOME" 2>/dev/null && pwd -P) || {
+          R_CONT_ERR="cannot resolve home root: $MACHINE_HOME"
+          return 2
+        }
+        if is_bare_drive_root "$real_mh"; then
+          R_CONT_ERR="refusing home root '$MACHINE_HOME' — resolves to forbidden root ($real_mh)"
+          return 2
+        fi
+        rel="${path#\~/}"
+        if [[ "$path" == "$LEDGER_FLEET_WORK" ]]; then
+          ledger_parent="$real_mh/claude-fleet"
+        else
+          ledger_parent="$real_mh"
+        fi
+        if is_git_checkout "$ledger_parent"; then
+          R_SKIP_REASON="skipped: parent directory is a Git checkout (live repository ledger)"
+          return 1
+        fi
+        R_BASE="$real_mh"
+        R_TARGET="$real_mh/$rel"
+        return 0
+        ;;
+      "$LEDGER_DRIVE_D")
+        if [[ -z "$DRIVE_D_DIR" || ! -d "$DRIVE_D_DIR" ]]; then
+          R_SKIP_REASON="skipped: drive D is not mounted"
+          return 1
+        fi
+        real_dd=$(CDPATH='' cd -- "$DRIVE_D_DIR" 2>/dev/null && pwd -P) || {
+          R_CONT_ERR="cannot resolve drive-D root: $DRIVE_D_DIR"
+          return 2
+        }
+        if [[ "$real_dd" == "/" ]] || { [[ -n "$real_machine_home" ]] && [[ "$real_dd" == "$real_machine_home" ]]; }; then
+          R_CONT_ERR="refusing drive-D root '$DRIVE_D_DIR' — resolves to forbidden root ($real_dd)"
+          return 2
+        fi
+        if is_git_checkout "$real_dd"; then
+          R_SKIP_REASON="skipped: parent directory is a Git checkout (live repository ledger)"
+          return 1
+        fi
+        R_BASE="$real_dd"
+        R_TARGET="$real_dd/.work"
+        return 0
+        ;;
+      *)
+        R_CONT_ERR="undeclared machine-ledger path: $path"
+        return 2
+        ;;
+    esac
+  fi
+
+  R_CONT_ERR="unknown scope: $scope"
+  return 2
+}
+
+present_at() {
+  local i="$1" target="$2" nrs
   case "${REC_KIND[$i]}" in
     file)
       [[ -f "$target" ]] || return 1
@@ -411,27 +646,116 @@ present() {
   esac
 }
 
+emit_row() {
+  local i="$1"
+  printf '%s\t%s\t%s\t%s\t%s\t%s\n' \
+    "${REC_ID[$i]}" "${REC_KIND[$i]}" "${REC_PATH[$i]}" \
+    "${REC_ACTION[$i]}" "${REC_STATUS[$i]}" "${REC_NOTE[$i]}"
+}
+
+assert_machine_containment() {
+  local kind="$1" path="$2" base="$3" target="$4" cur real_target real_parent
+  [[ ! -L "$target" ]] || die "refusing to remove $path — target is a symlink"
+  cur=$(dirname -- "$target")
+  while [[ "$cur" != "$base" && "$cur" != "/" && "$cur" != "." ]]; do
+    [[ ! -L "$cur" ]] || die "refusing to remove $path — parent directory is a symlink ($cur)"
+    cur=$(dirname -- "$cur")
+  done
+  case "$kind" in
+    dir)
+      real_target=$(CDPATH='' cd -- "$target" 2>/dev/null && pwd -P) || die "cannot resolve $path"
+      [[ "$real_target" != "$base" && "$real_target" != "/" ]] ||
+        die "refusing to remove $path — resolves to root ($real_target)"
+      [[ -z "$real_machine_home" || "$real_target" != "$real_machine_home" ]] ||
+        die "refusing to remove $path — resolves to home root ($real_target)"
+      case "$real_target" in
+        "$base"/*) ;;
+        *) die "refusing to remove $path — resolves outside allowed root ($real_target)" ;;
+      esac
+      ;;
+    file)
+      real_parent=$(CDPATH='' cd -- "$(dirname -- "$target")" 2>/dev/null && pwd -P) || die "cannot resolve $path"
+      case "$real_parent" in
+        "$base" | "$base"/*) ;;
+        *) die "refusing to remove $path — resolves outside allowed root ($real_parent)" ;;
+      esac
+      ;;
+    *) die "refusing to remove $path — unsupported machine-scope kind '$kind'" ;;
+  esac
+}
+
+locked_hint="re-run after closing the file (on Windows a locked file makes the remove fail; nothing was changed)"
+
+remove_machine_record() {
+  local idx="$1" id kind path base target
+  id="${REC_ID[$idx]}"
+  kind="${REC_KIND[$idx]}"
+  path="${REC_PATH[$idx]}"
+  base="$R_BASE"
+  target="$R_TARGET"
+
+  assert_machine_containment "$kind" "$path" "$base" "$target"
+  case "$kind" in
+    file)
+      rm -f "$target" || die "could not remove $path — $locked_hint"
+      echo "check-retirements: $id: removed $path." >&2
+      ;;
+    dir)
+      rm -rf "$target" || die "could not remove directory $path — $locked_hint"
+      echo "check-retirements: $id: removed directory $path." >&2
+      ;;
+    *) die "unreachable machine-scope kind: $kind" ;;
+  esac
+}
+
 if [[ -z "$CLEAN_ID" ]]; then
   active_hits=0
   report_only_hits=0
   skipped=0
+  apply_indices=()
   i=0
   while [[ $i -lt $REC_COUNT ]]; do
-    if [[ $ROOT_IS_REPO -eq 0 && "${REC_KIND[$i]}" == "file" ]]; then
+    scope="${REC_SCOPE[$i]}"
+    if [[ "$scope" == "repo" && $ROOT_IS_REPO -eq 0 && "${REC_KIND[$i]}" == "file" ]]; then
       echo "check-retirements: ${REC_ID[$i]}: $NOT_REPO_REASON" >&2
       skipped=$((skipped + 1))
-    elif present "$i"; then
-      printf '%s\t%s\t%s\t%s\t%s\t%s\n' \
-        "${REC_ID[$i]}" "${REC_KIND[$i]}" "${REC_PATH[$i]}" \
-        "${REC_ACTION[$i]}" "${REC_STATUS[$i]}" "${REC_NOTE[$i]}"
-      if [[ "${REC_STATUS[$i]}" == "active" ]]; then
-        active_hits=$((active_hits + 1))
-      else
-        report_only_hits=$((report_only_hits + 1))
+    else
+      res_rc=0
+      resolve_record_target "$i" || res_rc=$?
+      if [[ $res_rc -eq 2 ]]; then
+        die "${REC_ID[$i]}: $R_CONT_ERR"
+      elif [[ $res_rc -eq 1 ]]; then
+        echo "check-retirements: ${REC_ID[$i]}: $R_SKIP_REASON" >&2
+        skipped=$((skipped + 1))
+      elif present_at "$i" "$R_TARGET"; then
+        emit_row "$i"
+        if [[ "${REC_STATUS[$i]}" == "active" ]]; then
+          active_hits=$((active_hits + 1))
+          if is_machine_scope "$scope" && [[ "${REC_ACTION[$i]}" == "delete" ]]; then
+            apply_indices+=("$i")
+          fi
+        else
+          report_only_hits=$((report_only_hits + 1))
+        fi
       fi
     fi
     i=$((i + 1))
   done
+
+  if [[ $APPLY -eq 1 ]]; then
+    if [[ ${#apply_indices[@]} -eq 0 ]]; then
+      echo "check-retirements: $MANIFEST: no active machine-scope delete leftover present to apply." >&2
+      exit 1
+    fi
+    for idx in "${apply_indices[@]}"; do
+      res_rc=0
+      resolve_record_target "$idx" || res_rc=$?
+      [[ $res_rc -eq 0 ]] || die "${REC_ID[$idx]}: ${R_CONT_ERR:-$R_SKIP_REASON}"
+      remove_machine_record "$idx"
+    done
+    exit 0
+  fi
+
   skipped_note=""
   [[ $skipped -eq 0 ]] || skipped_note=", $skipped skipped"
   echo "check-retirements: $MANIFEST: $REC_COUNT record(s) evaluated against $ROOT — $active_hits active leftover(s), $report_only_hits report-only${skipped_note}." >&2
@@ -450,9 +774,32 @@ while [[ $i -lt $REC_COUNT ]]; do
 done
 [[ $idx -ge 0 ]] || die "$MANIFEST has no record with id '$CLEAN_ID'"
 
+scope="${REC_SCOPE[$idx]}"
 kind="${REC_KIND[$idx]}"
 path="${REC_PATH[$idx]}"
 action="${REC_ACTION[$idx]}"
+
+if is_machine_scope "$scope"; then
+  [[ $APPLY -eq 1 ]] ||
+    die "$CLEAN_ID: machine-scope record '$path' requires --apply after reviewing the report"
+  if [[ "$action" == "migrate" && $I_MIGRATED -eq 0 ]]; then
+    echo "ERROR: $CLEAN_ID is a migrate record: its content must be carried over before the artifact goes." >&2
+    echo "  successor: ${REC_SUCCESSOR[$idx]}" >&2
+    echo "  Re-run with --i-migrated once that is done." >&2
+    exit 2
+  fi
+  res_rc=0
+  resolve_record_target "$idx" || res_rc=$?
+  [[ $res_rc -eq 0 ]] || die "$CLEAN_ID: ${R_CONT_ERR:-$R_SKIP_REASON}"
+  if ! present_at "$idx" "$R_TARGET"; then
+    echo "check-retirements: $CLEAN_ID: nothing present at $path to clean." >&2
+    exit 1
+  fi
+  emit_row "$idx"
+  remove_machine_record "$idx"
+  exit 0
+fi
+
 target=$(target_of "$path")
 base=$(target_base "$path")
 
@@ -466,8 +813,6 @@ if [[ "$action" == "migrate" && $I_MIGRATED -eq 0 ]]; then
   exit 2
 fi
 
-locked_hint="re-run after closing the file (on Windows a locked file makes the remove fail; nothing was changed)"
-
 assert_target_inside_root() {
   local real_root real_parent
   real_root=$(cd "$base" 2>/dev/null && pwd -P) || die "cannot resolve root: $base"
@@ -478,7 +823,7 @@ assert_target_inside_root() {
   esac
 }
 
-if ! present "$idx"; then
+if ! present_at "$idx" "$target"; then
   if [[ "$kind" == "file" && -f "$target" && -n "${REC_CONTENT_MATCH[$idx]}" ]]; then
     echo "check-retirements: $CLEAN_ID: $path exists but its content no longer matches the record — the path is in use by something else; nothing to clean." >&2
   else

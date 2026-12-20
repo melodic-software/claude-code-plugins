@@ -60,15 +60,17 @@ export function deadEnds(graph: Graph, rule: Rule) {
   for (const [id, s] of graph.states) if (!s.past && !from.has(id)) s.breaks.push(rule);
 }
 
-export function addPast(
-  graph: Graph,
-  counterexample: TraceState[],
-  names: string[],
-  rule: Rule,
-  past: Past,
-  excludes: boolean,
-  find = finder(graph, names),
-) {
+export interface AddPastOptions {
+  readonly counterexample: TraceState[];
+  readonly names: string[];
+  readonly rule: Rule;
+  readonly past: Past;
+  readonly excludes: boolean;
+  readonly find?: ReturnType<typeof finder>;
+}
+
+export function addPast(graph: Graph, options: AddPastOptions) {
+  const { counterexample, names, rule, past, excludes, find = finder(graph, names) } = options;
   const trace = findTrace(counterexample, names, rule, find);
   const end = trace.length - 1;
   const from = trace[end - 1]?.id;

@@ -46,8 +46,9 @@ vocabulary):
    script rules, applied by reading the prose. Rubric findings reach the human report only, never
    the findings file.
 
-Both layers sit behind the catalog's policy-level **quotation exemption**: no rule scans fenced
-code or inline code spans, wording rules also skip blockquotes and double-quoted spans, and
+Both layers sit behind the catalog's policy-level **quotation exemption**: no rule scans leading
+YAML frontmatter (`---` on line 1 through its closing `---` or `...`), fenced
+code, or inline code spans; wording rules also skip blockquotes and double-quoted spans, and
 typography rules (em dashes, emoji, paste residue, citation tokens, tracking params) still scan
 blockquotes and double-quoted spans. A document that quotes a wording tell to document it, and a
 changelog that backticks the phrase a fix removed, stay marker-free by construction.
@@ -72,7 +73,8 @@ generator.
 ## Audit flow
 
 1. **Scope.** A path argument narrows to that file or directory. Empty target = the repo's
-   tracked files with a `prose_extensions` extension (default `md`) minus config `excluded_paths`. Order repo-wide work by impact class first
+   tracked files with a `prose_extensions` extension (default `md`) minus config `excluded_paths`
+   (default `**/evals/**` and `**/fixtures/**`). Order repo-wide work by impact class first
    (instruction surfaces: `CLAUDE.md`, `AGENTS.md`, `.claude/rules/**`, `**/SKILL.md`,
    `README.md`), then by change frequency (`git log --since=90.days --name-only` counts for
    each listed file, whatever its extension). `rubric-fanout.sh plan` applies this order to the rubric batches; the

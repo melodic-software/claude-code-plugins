@@ -270,7 +270,8 @@ class PredicatesHoldOverRuntimeData(unittest.TestCase):
         for row in contract.PREDICATES:
             with self.subTest(row=row.id):
                 observed = babysit_resolve_thread.classify(
-                    dict(row.thread), **row.flags
+                    dict(row.thread),
+                    babysit_resolve_thread.ClassifyFlags(**row.flags),
                 )
                 self.assertEqual(
                     observed,

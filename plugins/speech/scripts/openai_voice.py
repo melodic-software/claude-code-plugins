@@ -3,6 +3,7 @@
 
 import asyncio
 import base64
+from dataclasses import dataclass
 import difflib
 import json
 import re
@@ -24,15 +25,23 @@ VERBATIM = (
 )
 
 
-def speech_pcm(key, model, script, name, instructions, timeout):
+@dataclass(frozen=True)
+class VoiceRequest:
+    model: str
+    script: str
+    voice: str
+    instructions: str = ""
+
+
+def speech_pcm(key, req_spec, timeout):
     request = {
-        "model": model,
-        "input": script,
-        "voice": name,
+        "model": req_spec.model,
+        "input": req_spec.script,
+        "voice": req_spec.voice,
         "response_format": "pcm",
     }
-    if instructions:
-        request["instructions"] = instructions
+    if req_spec.instructions:
+        request["instructions"] = req_spec.instructions
     req = urllib.request.Request(
         f"https://{OPENAI_HOST}/v1/audio/speech",
         data=json.dumps(request).encode("utf-8"),
@@ -138,7 +147,7 @@ def check_verbatim(script, said):
             )
 
 
-def realtime_pcm(key, model, script, name, instructions, timeout):
+def realtime_pcm(key, req_spec, timeout):
     try:
         import aiohttp
     except ImportError as e:
@@ -152,12 +161,14 @@ def realtime_pcm(key, model, script, name, instructions, timeout):
         async with (
             aiohttp.ClientSession() as http,
             http.ws_connect(
-                f"wss://{OPENAI_HOST}/v1/realtime?model={urllib.parse.quote(model)}",
+                f"wss://{OPENAI_HOST}/v1/realtime?model={urllib.parse.quote(req_spec.model)}",
                 headers={"Authorization": f"Bearer {key}"},
                 max_msg_size=0,
             ) as ws,
         ):
-            for event in realtime_events(script, name, instructions):
+            for event in realtime_events(
+                req_spec.script, req_spec.voice, req_spec.instructions
+            ):
                 await ws.send_json(event)
             events = []
             async for msg in ws:
@@ -179,5 +190,5 @@ def realtime_pcm(key, model, script, name, instructions, timeout):
         raise RuntimeError(
             f"the Realtime session with {OPENAI_HOST} failed: {type(e).__name__}"
         ) from None
-    check_verbatim(script, said)
+    check_verbatim(req_spec.script, said)
     return pcm

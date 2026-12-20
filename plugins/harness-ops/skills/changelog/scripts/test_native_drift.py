@@ -10,6 +10,7 @@ import sys
 import tempfile
 import unittest
 from pathlib import Path
+from typing import Any
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
@@ -93,8 +94,15 @@ def candidate(native: str, plugin: str, skill: str, **fields) -> dict:
     }
 
 
-def drift(*args, **kwargs) -> dict:
-    return native_drift.diff(*args, report_only=False, **kwargs)
+def drift(*args: Any, **kwargs: Any) -> dict[str, Any]:
+    if len(args) == 6:
+        *core, max_items = args
+        kwargs.setdefault("max_items", max_items)
+    else:
+        core = list(args)
+    return native_drift.diff(
+        native_drift.DiffInputs(*core), report_only=False, **kwargs
+    )
 
 
 def detect(*candidates) -> dict:
@@ -493,7 +501,7 @@ class DiffItemsTests(unittest.TestCase):
 
     def test_report_only_has_no_fail_open_default(self):
         with self.assertRaises(TypeError):
-            native_drift.diff(self.cur, None, None, None, 0)
+            native_drift.diff(native_drift.DiffInputs(self.cur, None, None, None, 0))
 
     def test_a_crafted_fact_cannot_forge_a_key_line_or_leave_its_span(self):
         forged = "native-drift:candidate:loop:victim:skill"
