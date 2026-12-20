@@ -34,6 +34,7 @@ import time
 from datetime import datetime, timezone
 from pathlib import Path
 from shutil import which
+from typing import Any
 
 _PLUGIN_DIR = Path(__file__).resolve().parents[3]
 _PLUGIN_SCRIPTS = str(_PLUGIN_DIR / "scripts")
@@ -172,6 +173,52 @@ def _set_narration(out: dict, key: str, text: str) -> None:
         out[f"{key}_cut"] = True
 
 
+def _summarize_assistant(msg: dict[str, Any], out: dict[str, Any]) -> None:
+    content = msg.get("content") or []
+    tool_uses = [
+        c for c in content if isinstance(c, dict) and c.get("type") == "tool_use"
+    ]
+    text = " ".join(
+        c.get("text", "")
+        for c in content
+        if isinstance(c, dict) and c.get("type") == "text"
+    ).strip()
+    if tool_uses:
+        out["tools"] = [c.get("name") for c in tool_uses]
+        out["calls"] = [
+            _call_entry(_short_id(c.get("id")), "in", c.get("input")) for c in tool_uses
+        ]
+        mid = _short_id(msg.get("id"))
+        if mid is not None:
+            out["mid"] = mid
+    if text:
+        _set_narration(out, "say", text)
+    if msg.get("stop_reason"):
+        out["stop_reason"] = msg["stop_reason"]
+
+
+def _summarize_user(msg: dict[str, Any], out: dict[str, Any]) -> None:
+    content = msg.get("content")
+    if isinstance(content, str):
+        _set_narration(out, "human", content)
+        out["turn_boundary"] = True
+    elif isinstance(content, list):
+        tool_results = [
+            c for c in content if isinstance(c, dict) and c.get("type") == "tool_result"
+        ]
+        humans = [
+            c if isinstance(c, str) else c.get("text", "")
+            for c in content
+            if isinstance(c, str) or (isinstance(c, dict) and c.get("type") == "text")
+        ]
+        if tool_results:
+            out["results"] = [_result_entry(c) for c in tool_results]
+        if any(h.strip() for h in humans):
+            _set_narration(out, "human", " ".join(humans).strip())
+        if len(tool_results) < len(content):
+            out["turn_boundary"] = True
+
+
 def summarize_record(rec: dict) -> dict:
     """Token-cheap distillation of one transcript line into a compact event.
 
@@ -218,53 +265,9 @@ def summarize_record(rec: dict) -> dict:
     t = rec.get("type")
     out: dict = {"t": t, "ts": rec.get("timestamp")}
     if t == "assistant":
-        msg = rec.get("message") or {}
-        content = msg.get("content") or []
-        tool_uses = [
-            c for c in content if isinstance(c, dict) and c.get("type") == "tool_use"
-        ]
-        text = " ".join(
-            c.get("text", "")
-            for c in content
-            if isinstance(c, dict) and c.get("type") == "text"
-        ).strip()
-        if tool_uses:
-            out["tools"] = [c.get("name") for c in tool_uses]
-            out["calls"] = [
-                _call_entry(_short_id(c.get("id")), "in", c.get("input"))
-                for c in tool_uses
-            ]
-            mid = _short_id(msg.get("id"))
-            if mid is not None:
-                out["mid"] = mid
-        if text:
-            _set_narration(out, "say", text)
-        if msg.get("stop_reason"):
-            out["stop_reason"] = msg["stop_reason"]
+        _summarize_assistant(rec.get("message") or {}, out)
     elif t == "user":
-        msg = rec.get("message") or {}
-        content = msg.get("content")
-        if isinstance(content, str):
-            _set_narration(out, "human", content)
-            out["turn_boundary"] = True
-        elif isinstance(content, list):
-            tool_results = [
-                c
-                for c in content
-                if isinstance(c, dict) and c.get("type") == "tool_result"
-            ]
-            humans = [
-                c if isinstance(c, str) else c.get("text", "")
-                for c in content
-                if isinstance(c, str)
-                or (isinstance(c, dict) and c.get("type") == "text")
-            ]
-            if tool_results:
-                out["results"] = [_result_entry(c) for c in tool_results]
-            if any(h.strip() for h in humans):
-                _set_narration(out, "human", " ".join(humans).strip())
-            if len(tool_results) < len(content):
-                out["turn_boundary"] = True
+        _summarize_user(rec.get("message") or {}, out)
     elif t == "system":
         out["subtype"] = rec.get("subtype")
         if rec.get("subtype") == "stop_hook_summary":
@@ -609,7 +612,7 @@ class Observer:
         if os.name == "nt":
             run_kwargs["creationflags"] = CREATE_NO_WINDOW
         try:
-            proc = subprocess.run(
+            proc = subprocess.run(  # noqa: S603 -- trusted resolved claude binary and internal flags
                 cmd,
                 input=prompt,
                 capture_output=True,
@@ -702,7 +705,7 @@ class Observer:
     def _stamp_plugin_usage(self, ledger: Path) -> None:
         """Best effort: the findings are on disk whatever this does."""
         try:
-            run = subprocess.run(
+            run = subprocess.run(  # noqa: S603 -- trusted sys.executable + sibling script
                 [
                     sys.executable,
                     str(Path(__file__).with_name("stamp_plugin_usage.py")),
@@ -731,8 +734,9 @@ def _pid_alive(pid: int) -> bool:
     if pid <= 0:
         return False
     if os.name == "nt":
-        out = subprocess.run(
-            ["tasklist", "/FI", f"PID eq {pid}", "/NH"], capture_output=True
+        tasklist = which("tasklist") or "tasklist"
+        out = subprocess.run(  # noqa: S603 -- resolved tasklist with integer pid
+            [tasklist, "/FI", f"PID eq {pid}", "/NH"], capture_output=True
         )
         return str(pid).encode("ascii") in out.stdout
     try:
