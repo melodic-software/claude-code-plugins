@@ -215,12 +215,12 @@ plan planning,testing
 # supplies the domain in all four.
 principles architecture,code-metrics,mutation-testing,tdd
 
-# Settled name (#5835): explainer-video is a new plugin, not a Manim backend
-# inside animation. animation:produce makes a hand-drawn film from style packs
-# behind a storyboard approval gate; explainer-video:produce scripts and
-# self-checks a silent ManimCE explainer. Both produce a finished video; the
-# namespace supplies which kind, each description's first clause names it, and
-# explainer-video's routes hand-drawn film to animation:produce.
+# Settled name (#5835): explainer-video is a separate plugin from animation.
+# animation:produce makes a hand-drawn film from style packs behind a
+# storyboard approval gate; explainer-video:produce scripts, narrates, and
+# self-checks a 4K HTML/SVG stills explainer video. Both produce a finished
+# video; the namespace supplies which kind, each description's first clause
+# names it, and explainer-video's routes hand-drawn film to animation:produce.
 produce animation,explainer-video
 
 # Fixed verb meaning: consumes a sibling audit's findings artifact and drives the

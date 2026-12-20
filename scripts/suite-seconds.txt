@@ -267,9 +267,7 @@ plugins/evals/skills/validate/scripts/validate-cases.test.sh 4
 plugins/event-storming/scripts/board-md.test.sh 1
 plugins/event-storming/skills/simulation/scripts/build-bc-view.test.sh 1
 plugins/explainer-video/scripts/explainer-video.test.sh 86
-plugins/explainer-video/scripts/test_explainer_video_narration.py 1
 plugins/explainer-video/scripts/test_explainer_video_pydeps.py 6
-plugins/explainer-video/scripts/test_explainer_video_render.py 1
 plugins/firecrawl/skills/update/scripts/update.test.sh 1
 plugins/gaming/skills/dlss5/scripts/Invoke-Dlss5Mod.test.sh 1
 plugins/github/github.test.sh 1

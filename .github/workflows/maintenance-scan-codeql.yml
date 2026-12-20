@@ -1,0 +1,31 @@
+name: Maintenance Scan CodeQL
+
+on:
+  schedule:
+    - cron: "35 7 * * *"
+  workflow_dispatch:
+    inputs:
+      force:
+        description: Run CodeQL analysis even when the latest scan is current.
+        required: false
+        type: boolean
+        default: false
+
+permissions: {}
+
+concurrency:
+  group: ${{ github.workflow }}
+  cancel-in-progress: false
+
+jobs:
+  maintenance-scan-codeql:
+    name: Maintenance Scan CodeQL
+    permissions:
+      actions: read
+      contents: read
+      security-events: write
+    uses: melodic-software/ci-workflows/.github/workflows/maintenance-scan-codeql.yml@main
+    with:
+      runner: ubuntu-24.04
+      languages: '["actions","javascript-typescript","python"]'
+      force: ${{ inputs.force || false }}

@@ -27,7 +27,7 @@ MPB_BACKGROUND="${HOOK_JQ_FIELDS[2]}"
 [[ "$MPB_TOOL" == Bash && "$MPB_BACKGROUND" == true ]] || exit 0
 [[ "$MPB_COMMAND" =~ (^|[^[:alnum:]_.-])monitor-poll\.sh([^[:alnum:]_.-]|$) ]] || exit 0
 
-MPB_ONE_SHOT_RE='(^|[[:space:]"'\''])--(once|snapshot|verdict)([[:space:]=;&|)"'\'']|$)'
+MPB_ONE_SHOT_RE='(^|[[:space:]"'\''])--(once|until-settled|snapshot|verdict)([[:space:]=;&|)"'\'']|$)'
 [[ "$MPB_COMMAND" =~ $MPB_ONE_SHOT_RE ]] && exit 0
 
 # magic-id: allow 30-minute Monitor tool example timeout in ms (https://docs.anthropic.com/en/docs/claude-code/hooks)

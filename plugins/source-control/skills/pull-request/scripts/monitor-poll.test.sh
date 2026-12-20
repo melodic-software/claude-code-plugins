@@ -146,10 +146,17 @@ checks_body() {
     fi
     b_conclusion=null
     [[ "$b_status" == completed ]] && b_conclusion=${STUB_B_CONCLUSION:-'"success"'}
+    if [[ -n "${STUB_C_FILE:-}" && -f "$STUB_C_FILE" ]]; then
+      c_status=$(cat "$STUB_C_FILE")
+    else
+      c_status=${STUB_C:-in_progress}
+    fi
+    c_conclusion=null
+    [[ "$c_status" == completed ]] && c_conclusion=${STUB_C_CONCLUSION:-'"success"'}
     echo '{"check_runs":[
     {"name":'"${STUB_A_NAME:-\"a\"}"',"check_suite":{"id":1},"started_at":"2026-01-01T00:00:00Z","status":"completed","conclusion":"success"},
     {"name":"b","check_suite":{"id":1},"started_at":"2026-01-01T00:00:00Z","status":"'"$b_status"'","conclusion":'"$b_conclusion"'},
-    {"name":"c","check_suite":{"id":1},"started_at":"2026-01-01T00:00:00Z","status":"in_progress","conclusion":null}]}'
+    {"name":"c","check_suite":{"id":1},"started_at":"2026-01-01T00:00:00Z","status":"'"$c_status"'","conclusion":'"$c_conclusion"'}]}'
     ;;
   status)
     n=$(cat "$GH_STUB_COUNT" 2>/dev/null || echo 0)
@@ -725,6 +732,82 @@ assert_eq "two PRs, one stream refused: the attached stream is stopped" "gone" "
 
 out=$(STUB_EV_MODE=silent STUB_EV_MODE_6=limit run_poll --pr 6 --safety-interval 60)
 assert_contains "two PRs, one stream rejected for the limit: the line opens with its PR" "$out" "PR #6 EVENTS-LIMIT — "
+
+SETL="$TEST_TMPDIR/until-settled"
+mkdir -p "$SETL"
+echo in_progress >"$SETL/b"
+echo in_progress >"$SETL/c"
+(cd "$OUTSIDE" && PATH="$STUB_DIR:$PATH" \
+  GH_STUB_COUNT="$SETL/count" \
+  STUB_THREADS_COUNT="$SETL/tcount" \
+  STUB_MERGE_AT=99 \
+  STUB_B_FILE="$SETL/b" \
+  STUB_C_FILE="$SETL/c" \
+  timeout 15 bash "$POLL" --pr 5 --no-events --interval 1 --until-settled --checkout "$CHECKOUT" >"$SETL/out" 2>&1) &
+mp_pid=$!
+wait_count "$SETL/tcount" 1
+echo completed >"$SETL/b"
+wait_count "$SETL/count" 2
+sleep 0.3
+if kill -0 "$mp_pid" 2>/dev/null; then
+  still_running=yes
+else
+  still_running=no
+fi
+assert_eq "--until-settled: stays alive after partial pass while c is still pending" "yes" "$still_running"
+echo completed >"$SETL/c"
+wait "$mp_pid"
+rc=$?
+out=$(cat "$SETL/out")
+assert_exit "--until-settled: exits 0 once every pending check settles" 0 "$rc"
+assert_contains "--until-settled: prints intermediate b pass" "$out" "b: pass"
+assert_contains "--until-settled: prints final c pass" "$out" "c: pass"
+assert_not_contains "--until-settled: does not wait for merge" "$out" "MERGED"
+
+SETF="$TEST_TMPDIR/until-settled-fail"
+mkdir -p "$SETF"
+echo in_progress >"$SETF/b"
+(cd "$OUTSIDE" && PATH="$STUB_DIR:$PATH" \
+  GH_STUB_COUNT="$SETF/count" \
+  STUB_THREADS_COUNT="$SETF/tcount" \
+  STUB_MERGE_AT=99 \
+  STUB_B_FILE="$SETF/b" \
+  STUB_B_CONCLUSION='"failure"' \
+  STUB_C=in_progress \
+  timeout 15 bash "$POLL" --pr 5 --no-events --interval 1 --until-settled --checkout "$CHECKOUT" >"$SETF/out" 2>&1) &
+mp_pid=$!
+wait_count "$SETF/tcount" 1
+echo completed >"$SETF/b"
+wait "$mp_pid"
+rc=$?
+out=$(cat "$SETF/out")
+assert_exit "--until-settled fail-fast: exits 0 immediately on check failure" 0 "$rc"
+assert_contains "--until-settled fail-fast: emits the failing check" "$out" "b: fail"
+assert_not_contains "--until-settled fail-fast: did not wait for c or merge" "$out" "MERGED"
+
+SETT="$TEST_TMPDIR/until-settled-threads"
+mkdir -p "$SETT"
+echo 0 >"$SETT/threads"
+(cd "$OUTSIDE" && PATH="$STUB_DIR:$PATH" \
+  GH_STUB_COUNT="$SETT/count" \
+  STUB_MERGE_AT=99 \
+  STUB_B=completed \
+  STUB_C=in_progress \
+  STUB_THREADS_FILE="$SETT/threads" \
+  STUB_THREADS_COUNT="$SETT/tcount" \
+  timeout 15 bash "$POLL" --pr 5 --no-events --interval 0 --until-settled --checkout "$CHECKOUT" >"$SETT/out" 2>&1) &
+mp_pid=$!
+wait_count "$SETT/tcount" 1
+echo 1 >"$SETT/threads"
+wait "$mp_pid"
+rc=$?
+out=$(cat "$SETT/out")
+assert_exit "--until-settled threads: exits 0 immediately on thread count change" 0 "$rc"
+assert_contains "--until-settled threads: emits REVIEW-THREADS line" "$out" "REVIEW-THREADS unresolved=1"
+
+out=$(STUB_MERGE_AT=99 STUB_B=completed STUB_C=completed run_poll --no-events --until-settled)
+assert_exit "--until-settled already-settled: exits 0 on first poll without hanging" 0 "$?"
+assert_eq "--until-settled already-settled: only one poll performed" "1" "$(cat "$TEST_TMPDIR/count")"
 
 EVMR="$TEST_TMPDIR/ev-multi-race"
 mkdir -p "$EVMR"

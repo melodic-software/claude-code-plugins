@@ -4,7 +4,7 @@ The skills of `plugins/explainer-video`. Each one is driven with `<plugin-dir>` 
 
 ## Parts
 
-- `produce`: Script, narrate, render and self-check a ManimCE explainer video.
+- `produce`: Script, narrate, render and self-check a 4K HTML/SVG stills explainer video.
 
 ## Sub-features
 

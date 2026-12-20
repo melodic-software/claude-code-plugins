@@ -192,8 +192,7 @@ def paginate(board, chapters, stylesheet, base):
 
 def frames_of(board, chapters, out, stylesheet, base):
     """[{'id', 'k', 'part', 'parts', 'entries', 'png', 'problems'}], one per captured frame, at 4K and fit-checked.
-    On the first stills render Playwright's Chromium is not downloaded yet: install it once (only stills renders
-    need it, so a manim-only user never downloads it), then try again."""
+    On the first render Playwright's Chromium is not downloaded yet: install it once, then try again."""
     import media_capture
 
     ctx = RenderContext(
