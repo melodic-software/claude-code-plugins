@@ -5,6 +5,7 @@ export const OUTCOMES = Object.freeze({
   'auth-failed': 'check that the login the config names exists, is enabled and that its secret reference yields its current password; for entra-default, sign in again with the credential source it uses',
   busy: "every connection the environment allows was in use for the whole time budget; retry, or raise connection.poolMax or limits.wallClockMs",
   committed: 'nothing to do: the write committed',
+  'database-unavailable': 'the database does not exist, is unavailable, or cannot be opened by this login; check list_databases, or wait and retry if the database is temporarily unavailable',
   'failed-before-send': 'nothing reached the database; fix the cause the message names and retry',
   'identity-drift': 'the connection runs as a login other than the one it signed in with, so it was discarded and nothing was sent; retry, and if it repeats, report the message and the server log',
   internal: 'the server hit an unexpected error; retry once, then report the message and the server log',

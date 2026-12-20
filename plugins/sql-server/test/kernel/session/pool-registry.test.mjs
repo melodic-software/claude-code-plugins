@@ -314,7 +314,7 @@ describe('the breaker', () => {
       driver: { connectError: (attempt, target) => (target.database === 'gone' ? { kind: 'login', number: 4060, message: 'Cannot open database "gone".' } : undefined) },
     });
     const alpha = bind('alpha', { retry: { maxRetries: 0 }, breaker: { failureThreshold: 2 } });
-    for (let i = 0; i < 5; i += 1) await assert.rejects(h.session(alpha).run('gone', [{ sql: 'SELECT 1 AS n' }]), { code: 'unreachable', phase: 'connect' });
+    for (let i = 0; i < 5; i += 1) await assert.rejects(h.session(alpha).run('gone', [{ sql: 'SELECT 1 AS n' }]), { code: 'database-unavailable', phase: 'connect' });
     await h.session(alpha).run('app', [{ sql: 'SELECT 1 AS n' }]);
     assert.equal(h.lines.some((line) => line.includes('event=breaker-open')), false);
   });
@@ -453,8 +453,45 @@ describe('connect retry', () => {
     const h = harness({ driver: { connectError: { kind: 'login', number: 40613, message: 'not available' } } });
     const call = track(h.session(bind('alpha', { limits: { requestTimeoutMs: 3_000, wallClockMs: 4_000, lockTimeoutMs: 100 } })).run('app', [{ sql: 'SELECT 1 AS n' }]));
     await flush();
-    assert.equal(call.error?.code, 'unreachable');
+    assert.equal(call.error?.code, 'database-unavailable');
     assert.equal(h.driver.attempts(), 1);
+  });
+
+  it('4060 and 40613 report database-unavailable with list_databases guidance while 18456 stays auth-failed and 40501/network stay unreachable', async () => {
+    for (const number of [4060, 40613]) {
+      for (const role of ['read', 'write']) {
+        const h = harness({ driver: { connectError: { kind: 'login', number, message: `Database error ${number}` } } });
+        const alpha = bind('alpha', { retry: { maxRetries: 0 } }, { write: true });
+        await assert.rejects(h.session(alpha, role).run('app', [{ sql: 'SELECT 1 AS n' }]), (error) => {
+          assert.equal(error.code, 'database-unavailable');
+          assert.equal(error.phase, 'connect');
+          assert.match(error.refusal.next, /\blist_databases\b/);
+          assert.doesNotMatch(error.refusal.next, /server and port/i);
+          return true;
+        });
+      }
+    }
+
+    // 4060 retains one retry on reads within budget and zero retries on writes.
+    for (const role of ['read', 'write']) {
+      const h = harness({ driver: { connectError: { kind: 'login', number: 4060, message: 'Cannot open database "app".' } } });
+      const alpha = bind('alpha', {}, { write: true });
+      const call = track(h.session(alpha, role).run('app', [{ sql: 'SELECT 1 AS n' }]));
+      await flush();
+      h.clock.advance(5_000);
+      await flush();
+      assert.equal(call.error?.code, 'database-unavailable');
+      assert.equal(h.driver.attempts(), role === 'read' ? 2 : 1);
+    }
+
+    const authHarness = harness({ driver: { connectError: { kind: 'login', number: 18456, message: 'Login failed.' } } });
+    await assert.rejects(authHarness.session(bind('alpha', { retry: { maxRetries: 0 } })).run('app', [{ sql: 'SELECT 1 AS n' }]), { code: 'auth-failed', phase: 'connect' });
+
+    const throttledHarness = harness({ driver: { connectError: { kind: 'login', number: 40501, message: 'Service is currently busy.' } } });
+    await assert.rejects(throttledHarness.session(bind('alpha', { retry: { maxRetries: 0 } })).run('app', [{ sql: 'SELECT 1 AS n' }]), { code: 'unreachable', phase: 'connect' });
+
+    const networkHarness = harness({ driver: { connectError: { kind: 'unreachable', message: 'connect ECONNREFUSED' } } });
+    await assert.rejects(networkHarness.session(bind('alpha', { retry: { maxRetries: 0 } })).run('app', [{ sql: 'SELECT 1 AS n' }]), { code: 'unreachable', phase: 'connect' });
   });
 
   it('S89 40501 waits at least 10000 ms before the retry', async () => {

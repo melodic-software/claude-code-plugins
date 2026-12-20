@@ -1,9 +1,10 @@
+import { EventEmitter } from 'node:events';
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import { createFakeClock } from '../../src/adapters/clock/fake.mjs';
 import { systemClock } from '../../src/adapters/clock/system.mjs';
 import { createFakeDriver } from '../../src/adapters/driver/fake.mjs';
-import { classifyConnectError, classifyRequestError, createTediousDriver, tediousConfig } from '../../src/adapters/driver/tedious.mjs';
+import { classifyConnectError, classifyRequestError, createTediousDriver, selectLoginErrorNumber, tediousConfig } from '../../src/adapters/driver/tedious.mjs';
 import { DRIVER_CONNECTION, PORTS } from '../../src/kernel/ports/ports.mjs';
 
 const TARGET = {
@@ -118,6 +119,54 @@ describe('the tedious options', () => {
     assert.deepEqual([reset.kind, reset.transient], ['unreachable', true]);
     const login = classifyConnectError(Object.assign(new Error('Login failed'), { code: 'ELOGIN' }), 18456);
     assert.deepEqual([login.kind, login.number], ['login', 18456]);
+    const missingDb = classifyConnectError(Object.assign(new Error('Cannot open database'), { code: 'ELOGIN' }), 4060);
+    assert.deepEqual([missingDb.kind, missingDb.number], ['login', 4060]);
+    const unavailableDb = classifyConnectError(Object.assign(new Error('Database unavailable'), { code: 'ELOGIN' }), 40613);
+    assert.deepEqual([unavailableDb.kind, unavailableDb.number], ['login', 40613]);
+    const fallbackNum = classifyConnectError(Object.assign(new Error('Cannot open database'), { code: 'ELOGIN', number: 4060 }), 18456);
+    assert.deepEqual([fallbackNum.kind, fallbackNum.number], ['login', 4060]);
+  });
+
+  it('tedious connect errorMessage ordering preserves 4060/40613/40501 over generic 18456 in either order', async () => {
+    assert.equal(selectLoginErrorNumber(undefined, 4060), 4060);
+    assert.equal(selectLoginErrorNumber(4060, 18456), 4060);
+    assert.equal(selectLoginErrorNumber(18456, 4060), 4060);
+    assert.equal(selectLoginErrorNumber(18456, 40613), 40613);
+    assert.equal(selectLoginErrorNumber(18456, 18456), 18456);
+    assert.equal(selectLoginErrorNumber(undefined, undefined), undefined);
+
+    const cases = [
+      { events: [4060, 18456], expected: 4060 },
+      { events: [18456, 4060], expected: 4060 },
+      { events: [40613, 18456], expected: 40613 },
+      { events: [18456, 40613], expected: 40613 },
+      { events: [40501, 18456], expected: 40501 },
+      { events: [18456, 40501], expected: 40501 },
+      { events: [18456], expected: 18456 },
+      { events: [undefined, 4060], expected: 4060 },
+    ];
+
+    for (const { events, expected } of cases) {
+      class OrderingConnection extends EventEmitter {
+        connect(callback) {
+          setImmediate(() => {
+            for (const number of events) this.emit('errorMessage', number === undefined ? {} : { number });
+            callback(Object.assign(new Error("Login failed for user 'reader'."), { code: 'ELOGIN' }));
+          });
+        }
+
+        close() {
+          setImmediate(() => this.emit('end'));
+        }
+      }
+      const driver = createTediousDriver({ load: async () => ({ Connection: OrderingConnection, Request: class {}, TYPES: {} }) });
+      await assert.rejects(driver.open(TARGET), (error) => {
+        assert.equal(error.kind, 'login');
+        assert.equal(error.code, 'ELOGIN');
+        assert.equal(error.number, expected, `events=${JSON.stringify(events)}`);
+        return true;
+      });
+    }
   });
 
   it('a request that loses its socket after it is sent is classified closed, not a server error', () => {

@@ -8,6 +8,18 @@ const ENCRYPT = Object.freeze({ strict: 'strict', mandatory: true, optional: fal
 
 const TLS_CODE = /CERT|SELF_SIGNED|UNABLE_TO_VERIFY|UNABLE_TO_GET_ISSUER|ERR_TLS|ERR_SSL|EPROTO/;
 const UNREACHABLE_CODE = new Set(['ECONNREFUSED', 'ENOTFOUND', 'EAI_AGAIN', 'EHOSTUNREACH', 'ENETUNREACH', 'EADDRNOTAVAIL', 'ECONNRESET', 'EPIPE']);
+const LOGIN_FAILED = 18456;
+
+/**
+ * Picks the server error number for a failed sign-in, preferring a specific error (such as 4060
+ * or 40613) over the generic 18456 wrapper regardless of TDS errorMessage event order.
+ */
+export function selectLoginErrorNumber(current, incoming) {
+  if (typeof incoming !== 'number') return current;
+  if (current === undefined) return incoming;
+  if (current === LOGIN_FAILED && incoming !== LOGIN_FAILED) return incoming;
+  return current;
+}
 
 const causeCodes = (error) => {
   const cause = error?.cause;
@@ -26,7 +38,7 @@ export function classifyConnectError(error, loginNumber) {
   if (error?.code === 'EENCRYPT' || codes.some((code) => TLS_CODE.test(code))) {
     return new DriverError(message, { kind: 'tls', code: error?.code });
   }
-  if (error?.code === 'ELOGIN') return new DriverError(message, { kind: 'login', number: loginNumber, code: 'ELOGIN' });
+  if (error?.code === 'ELOGIN') return new DriverError(message, { kind: 'login', number: selectLoginErrorNumber(loginNumber, error?.number), code: 'ELOGIN' });
   if (error?.code === 'ETIMEOUT') return new DriverError(message, { kind: 'timeout', code: 'ETIMEOUT' });
   if (error?.code === 'ESOCKET' || error?.code === 'EINSTLOOKUP' || codes.some((code) => UNREACHABLE_CODE.has(code))) {
     return new DriverError(message, { kind: 'unreachable', code: error?.code, transient: codes.includes('ECONNRESET') });
@@ -196,7 +208,7 @@ export function createTediousDriver({ load = loadTedious, readFile } = {}) {
       const state = track(connection);
       let loginNumber;
       connection.on('errorMessage', (message) => {
-        loginNumber ??= message?.number;
+        loginNumber = selectLoginErrorNumber(loginNumber, message?.number);
       });
       return new Promise((resolve, reject) => {
         let settled = false;
