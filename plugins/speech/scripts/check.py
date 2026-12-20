@@ -2,7 +2,7 @@
 """Read-only prerequisite report for the speech plugin: one PASS or FAIL row per prerequisite, then a summary.
 Standard library only, and it installs nothing.
 
-usage: check.py [--data-dir DIR] [--model-dir DIR] [--openai-model M]
+usage: check.py [--data-dir DIR] [--model-dir DIR] [--openai-model M] [--key-wrapper WRAPPER]
 
 Rows: each cli and runtime entry in ../prerequisites.json (found on PATH, at its version floor), each env entry (set
 or not; an unset optional one is an INFO row, and the value is never printed), the openai backend's model as OpenAI's
@@ -24,21 +24,48 @@ import urllib.error
 import urllib.parse
 import urllib.request
 from pathlib import Path
+from typing import Any
 
 import assets
+import key_wrapper
 import narrate
 import openai_voice
 import pydeps
 
 PREREQUISITES = Path(__file__).resolve().parent.parent / "prerequisites.json"
+KEY_CHECK_ROWS: dict[str, tuple[str, str, tuple[str, ...]]] = {
+    "openai-api-key": ("OPENAI_API_KEY", "narrate.py", ("--check-key", "openai")),
+    "elevenlabs-api-key": ("ELEVENLABS_API_KEY", "elevenlabs.py", ("--check-key",)),
+}
 
 
-def version_tuple(text):
+def version_tuple(text: str) -> tuple[int, ...]:
     return tuple(int(p) for p in text.split("."))
 
 
-def declared_rows(path=PREREQUISITES, which=shutil.which):
-    """(status, id, detail) for each cli and runtime entry: the first name in detect.any on PATH, at its floor."""
+def _key_probe_row(entry: dict[str, Any], wrapper: str) -> tuple[str, str, str]:
+    entry_id = str(entry["id"])
+    degrade = str(entry["degrade"])
+    env_var, script_name, check_flags = KEY_CHECK_ROWS[entry_id]
+    script = Path(__file__).resolve().with_name(script_name)
+    try:
+        present, detail = key_wrapper.check_key(
+            env_var,
+            wrapper,
+            [sys.executable, str(script), *check_flags],
+        )
+    except (key_wrapper.InvalidWrapperError, FileNotFoundError) as exc:
+        return ("WARN", entry_id, f"{exc}. {degrade}")
+    if present:
+        via = "via key_wrapper" if not os.environ.get(env_var, "").strip() else "is set"
+        return ("PASS", entry_id, f"{env_var} {via}")
+    if detail:
+        return ("WARN", entry_id, f"{detail}. {degrade}")
+    return ("INFO", entry_id, f"{env_var} is not set (optional). {degrade}")
+
+
+def declared_rows(path=PREREQUISITES, which=shutil.which, wrapper=""):
+    """(status, id, detail) for each declared entry in prerequisites.json."""
     rows = []
     for entry in json.loads(Path(path).read_text(encoding="utf-8"))["requires"]:
         detect = entry["detect"]
@@ -53,6 +80,9 @@ def declared_rows(path=PREREQUISITES, which=shutil.which):
                     f"{name} is not set (optional). {entry['degrade']}",
                 )
             )
+            continue
+        if entry["kind"] == "system-lib" and entry["id"] in KEY_CHECK_ROWS:
+            rows.append(_key_probe_row(entry, wrapper))
             continue
         if entry["kind"] not in ("cli", "runtime"):
             continue
@@ -157,8 +187,9 @@ def main(argv=None):
     ap.add_argument("--data-dir")
     ap.add_argument("--model-dir")
     ap.add_argument("--openai-model", default="")
+    ap.add_argument("--key-wrapper", default="")
     a = ap.parse_args(argv)
-    rows = declared_rows()
+    rows = declared_rows(wrapper=a.key_wrapper) if a.key_wrapper else declared_rows()
     rows.append(
         openai_model_row(
             narrate.option(a.openai_model, narrate.OPENAI_MODEL),

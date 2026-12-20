@@ -50,6 +50,21 @@ options set the model, voice and tone; a `tts-1*` or `gpt-4o-mini-tts*` model st
 `/v1/audio/speech` until those models shut down on 2027-01-06
 ([deprecations](https://developers.openai.com/api/docs/deprecations)).
 
+- **Full invocation.** `narrate.py` runs through `pydeps.py`, and a paid backend exits 3 without
+  `--allow-paid-voice`:
+
+  ```bash
+  python3 "${CLAUDE_PLUGIN_ROOT}/scripts/pydeps.py" run --data-dir "${CLAUDE_PLUGIN_DATA}" -- \
+    "${CLAUDE_PLUGIN_ROOT}/scripts/narrate.py" --data-dir "${CLAUDE_PLUGIN_DATA}" \
+    --script <script file> --out <output folder> --backend-chain openai,kokoro \
+    --key-wrapper '${user_config.key_wrapper}' --allow-paid-voice
+  ```
+
+- **Measured vs. estimated word timings.** `kokoro`, `edge-tts`, and `elevenlabs` write measured
+  word timings (`"timing": "measured"` in `words.json`, preserving leading silence and pauses).
+  `openai` and `command` estimate word timings by character length (`"timing": "estimated"`).
+  Consumers that synchronize captions to exact word onsets should prefer a measured backend.
+
 ## The elevenlabs backend (optional, third-party)
 
 `scripts/elevenlabs.py` sends the script text to the [ElevenLabs](https://elevenlabs.io) REST API at
@@ -57,11 +72,20 @@ options set the model, voice and tone; a `tts-1*` or `gpt-4o-mini-tts*` model st
 official ElevenLabs MCP server is archived, so the plugin calls the REST API directly with the Python
 standard library.
 
-- **Key.** Set `ELEVENLABS_API_KEY` in your shell environment, or leave it unset with `vault-exec`
-  on `PATH`: the script then runs itself under
-  `vault-exec --env ELEVENLABS_API_KEY=elevenlabs-api-key`, so the key exists only in that one
-  process. The plugin never stores, prints or logs it, never takes it as an argument, and sends it
-  only in the `xi-api-key` request header.
+- **Key and `key_wrapper`.** Set `ELEVENLABS_API_KEY` (or `OPENAI_API_KEY` for `openai`) in your
+  shell environment, or configure the `key_wrapper` plugin option to inject the key into the child
+  process at run time. `key_wrapper` runs directly as an argv list with no shell (resolved through
+  `PATHEXT` on Windows, skipping extensionless POSIX shims): pass either a bare executable
+  name/path with no spaces or a JSON argv array such as
+  `["my-wrapper", "--env", "{env}={secret}", "--"]`. Shell command strings and shell metacharacters
+  are rejected. The plugin never stores, prints or logs the key, never takes it as an argument, and
+  sends it only in the request header. To verify key resolution without printing any value:
+
+  ```bash
+  python3 "${CLAUDE_PLUGIN_ROOT}/scripts/elevenlabs.py" --check-key --key-wrapper '${user_config.key_wrapper}'
+  python3 "${CLAUDE_PLUGIN_ROOT}/scripts/narrate.py" --check-key openai --key-wrapper '${user_config.key_wrapper}'
+  ```
+
 - **Quota statement before every call.** The script prints the character count, the host, the model
   and voice, your plan's remaining character quota (from `GET /v1/user/subscription`) and a link to
   the pricing page, then stops. It states no prices. `--proceed` is required to send anything, and
@@ -88,7 +112,7 @@ Word times come from the API's per-character alignment: a word spans its first t
 
 | Prerequisite | Installed by | Needed for |
 |---|---|---|
-| `ELEVENLABS_API_KEY` (optional) | you | the elevenlabs backend only |
+| `ELEVENLABS_API_KEY` / `OPENAI_API_KEY` (optional) | you (environment or `key_wrapper`) | paid elevenlabs / openai backends only |
 | Python 3.12 or later | you | the install hook and every script |
 | Node.js | you | starting the SessionStart hook |
 | espeak-ng | you (`apt`/`dnf`/`pacman`/`brew install espeak-ng`, `winget install eSpeak-NG.eSpeak-NG`) | `/speech:narrate` |
@@ -165,6 +189,7 @@ these and hands them to the plugin, see [User configuration](https://code.claude
 | `openai_voice` | string | `"cedar,marin"` | Voice the openai backend uses when a run names none with --voice openai:NAME: one voice, or a comma-separated list tried in order (the next is tried only when one is unavailable, such as a retired voice), such as cedar,marin. |
 | `openai_instructions` | string | *(none)* | Tone, pacing and intonation the openai backend asks the model for, such as: Calm and unhurried, with short pauses between sentences. Unset sends none. |
 | `model_dir` | directory | *(none)* | Folder that holds the downloaded Kokoro model set (a `kokoro-<revision>` subfolder per pin), for a larger disk or one cache shared across worktrees and plugins. Unset keeps it under the plugin data directory's models folder. |
+| `key_wrapper` | string | *(none)* | Optional command that injects OPENAI_API_KEY or ELEVENLABS_API_KEY into a child process at run time, launched as an argv list with no shell. Empty reads the environment variable only. Accepts a bare executable name/path (no spaces) or a JSON argv array such as \["my-wrapper", "--env", "{env}={secret}", "--"\]; shell command strings and shell metacharacters are rejected. On Windows, resolved through PATHEXT. |
 
 ### How to set these
 

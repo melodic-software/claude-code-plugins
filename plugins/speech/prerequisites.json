@@ -48,20 +48,45 @@
     },
     {
       "id": "openai-api-key",
-      "kind": "env",
+      "kind": "system-lib",
       "need": "optional",
       "for": ["skill:narrate"],
-      "detect": { "name": "OPENAI_API_KEY" },
-      "degrade": "Without OPENAI_API_KEY the paid openai backend of a --backend-chain run is skipped as unavailable; the free backends need no key. The key stays in your environment: the plugin never stores, prints or logs it.",
+      "detect": {
+        "probe": {
+          "any": ["python3", "python"],
+          "args": [
+            "python3",
+            "${CLAUDE_PLUGIN_ROOT}/scripts/narrate.py",
+            "--check-key",
+            "openai",
+            "--key-wrapper",
+            "${user_config.key_wrapper}"
+          ],
+          "pattern": "^present\\r?\\n?$"
+        }
+      },
+      "degrade": "Without OPENAI_API_KEY (or key_wrapper supplying it), the paid openai backend of a --backend-chain run is skipped as unavailable; the free backends need no key. The key stays in your environment or secret store: the plugin never stores, prints or logs it.",
       "install": { "docs": "https://platform.openai.com/api-keys" }
     },
     {
       "id": "elevenlabs-api-key",
-      "kind": "env",
+      "kind": "system-lib",
       "need": "optional",
       "for": ["skill:narrate"],
-      "detect": { "name": "ELEVENLABS_API_KEY" },
-      "degrade": "Without ELEVENLABS_API_KEY the elevenlabs backend of /speech:narrate does not run; the default kokoro backend still works and needs no key. The key stays in your environment: the plugin never stores, prints or logs it.",
+      "detect": {
+        "probe": {
+          "any": ["python3", "python"],
+          "args": [
+            "python3",
+            "${CLAUDE_PLUGIN_ROOT}/scripts/elevenlabs.py",
+            "--check-key",
+            "--key-wrapper",
+            "${user_config.key_wrapper}"
+          ],
+          "pattern": "^present\\r?\\n?$"
+        }
+      },
+      "degrade": "Without ELEVENLABS_API_KEY (or key_wrapper supplying it), the elevenlabs backend of /speech:narrate does not run; the default kokoro backend still works and needs no key. The key stays in your environment or secret store: the plugin never stores, prints or logs it.",
       "install": { "docs": "https://elevenlabs.io/app/settings/api-keys" }
     }
   ]

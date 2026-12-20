@@ -6,6 +6,8 @@ usage: pydeps.py run --data-dir DIR -- narrate.py --data-dir DIR [--model-dir DI
        pydeps.py run --data-dir DIR -- narrate.py ... --backend-chain NAME[,NAME...] [--voice BACKEND:VOICE]...
        [--command TEMPLATE] [--timeout S] [--allow-paid-voice] [--scan-pattern REGEX]...
        [--openai-model M] [--openai-voice V] [--openai-instructions TEXT | --openai-instructions-file FILE]
+       [--key-wrapper WRAPPER]
+       python3 narrate.py --check-key openai|elevenlabs [--key-wrapper WRAPPER]
 
 Every whitespace-separated token of the script is a word in words.json, with a start and end in seconds.
 
@@ -29,11 +31,12 @@ carry the paragraph's number, counted from 1.
   edge-tts    online, free; Microsoft's read-aloud endpoint; default voice en-US-AndrewNeural; needs ffmpeg;
               per paragraph
   kokoro      local; the backend above, with --speed, --data-dir and --model-dir
-  openai      online, paid; OPENAI_API_KEY; --openai-model (default gpt-realtime-2.1-mini), --openai-voice (default
-              cedar,marin) and --openai-instructions (tone and pacing; unset sends none); word times estimated. A tts-1* or
-              gpt-4o-mini-tts* model posts /v1/audio/speech; any other model opens one Realtime WebSocket session
-              (aiohttp), and the call fails unless the transcript of its audio holds the script's words exactly
-  elevenlabs  online, paid; ELEVENLABS_API_KEY in the environment (no vault-exec relaunch in a chain)
+  openai      online, paid; OPENAI_API_KEY (or key_wrapper); --openai-model (default gpt-realtime-2.1-mini),
+              --openai-voice (default cedar,marin) and --openai-instructions (tone and pacing; unset sends none);
+              word times estimated (words.json timing="estimated"; kokoro, edge-tts and elevenlabs give measured timings).
+              A tts-1* or gpt-4o-mini-tts* model posts /v1/audio/speech; any other model opens one Realtime WebSocket
+              session (aiohttp), and the call fails unless the transcript of its audio holds the script's words exactly
+  elevenlabs  online, paid; ELEVENLABS_API_KEY (or key_wrapper); measured per-character word timings
   command     --command TEMPLATE run without a shell, {script} the script file, {out} the WAV to write; its egress
               is unknown, so it counts as online; word times estimated
 Before the first online backend the script passes the secret and machine-data floor (media_scan.py); nothing lowers it.
@@ -58,11 +61,13 @@ import tempfile
 import threading
 import time
 import wave
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Callable
+from typing import Any, Callable
 
 import assets
+import key_wrapper
 import pydeps
 from openai_voice import (
     OPENAI_HOST,
@@ -542,12 +547,117 @@ def edge_backend():
     )
 
 
+KEY_VARS: dict[str, str] = {
+    "openai": "OPENAI_API_KEY",
+    "elevenlabs": "ELEVENLABS_API_KEY",
+}
+
+
+@dataclass(frozen=True)
+class WrappedCall:
+    """Parameters for running one paid backend inside a wrapped child process."""
+
+    backend_name: str
+    extra_args: Sequence[str]
+    wrapper: str
+    env: Mapping[str, str]
+    timeout: float
+
+
+def run_wrapped_backend(
+    call: WrappedCall, script: str, out_dir: Path
+) -> tuple[Path, list[dict[str, Any]]]:
+    """Run a single paid backend inside a child narrate.py process under key_wrapper (argv-only, no shell)."""
+    env_var = KEY_VARS[call.backend_name]
+    src = out_dir / "script.txt"
+    src.write_text(script, encoding="utf-8")
+    child_argv = [
+        sys.executable,
+        "-S",
+        str(Path(__file__).resolve()),
+        "--script",
+        str(src),
+        "--out",
+        str(out_dir),
+        "--backend-chain",
+        call.backend_name,
+        "--allow-paid-voice",
+        "--timeout",
+        str(call.timeout),
+        *call.extra_args,
+    ]
+    try:
+        r = key_wrapper.run_wrapped(
+            call.wrapper,
+            env_var,
+            child_argv,
+            key_wrapper.ProbeEnv(env=call.env),
+            timeout=call.timeout,
+        )
+    except (key_wrapper.InvalidWrapperError, FileNotFoundError) as e:
+        raise Unavailable(str(e)) from None
+    except subprocess.TimeoutExpired:
+        raise CallTimeout(f"{call.backend_name} passed {call.timeout:g} s") from None
+    except OSError as e:
+        raise Unavailable(f"key_wrapper could not be started ({e})") from None
+    if r is None:
+        raise Unavailable(f"{env_var} is not set")
+    words_file = out_dir / "words.json"
+    wav_file = out_dir / "narration.wav"
+    if r.returncode == 0 and wav_file.is_file() and words_file.is_file():
+        record: dict[str, Any] = json.loads(words_file.read_text(encoding="utf-8"))
+        words: list[dict[str, Any]] = record["words"]
+        return wav_file, words
+    voice_file = out_dir / "voice.json"
+    if voice_file.is_file():
+        voice_doc: dict[str, Any] = json.loads(voice_file.read_text(encoding="utf-8"))
+        attempts: list[dict[str, Any]] = voice_doc.get("attempts") or []
+        if attempts:
+            last = attempts[-1]
+            msg = str(last.get("error") or f"{call.backend_name} failed")
+            if last.get("status") == "timeout":
+                raise CallTimeout(msg)
+            if last.get("status") == "unavailable":
+                raise Unavailable(msg)
+            raise RuntimeError(msg)
+    tail = (r.stderr or "").strip()[-ERROR_CHARS:]
+    raise Unavailable(
+        f"key_wrapper could not supply {env_var} (exit {r.returncode})"
+        + (f": {tail}" if tail else "")
+    )
+
+
 def openai_backend(
-    env, model=OPENAI_MODEL, default_voice=OPENAI_VOICE, instructions=""
-):
-    def voice(script, out_dir, name, timeout):
+    env: Mapping[str, str],
+    model: str = OPENAI_MODEL,
+    default_voice: str = OPENAI_VOICE,
+    instructions: str = "",
+    wrapper: str = "",
+) -> Backend:
+    def voice(
+        script: str, out_dir: Path, name: str, timeout: float
+    ) -> tuple[Path, list[dict[str, Any]]]:
         key = env.get("OPENAI_API_KEY", "").strip()
         if not key:
+            if (
+                key_wrapper.normalize_option(wrapper)
+                and env.get(key_wrapper.CHILD_VAR) != "1"
+            ):
+                extra = [
+                    "--voice",
+                    f"openai:{name}",
+                    "--openai-model",
+                    model,
+                ]
+                if instructions:
+                    inst_file = out_dir / "openai-instructions.txt"
+                    inst_file.write_text(instructions, encoding="utf-8")
+                    extra += ["--openai-instructions-file", str(inst_file)]
+                return run_wrapped_backend(
+                    WrappedCall("openai", extra, wrapper, env, timeout),
+                    script,
+                    out_dir,
+                )
             raise Unavailable("OPENAI_API_KEY is not set")
         send = speech_pcm if model.startswith(SPEECH_MODELS) else realtime_pcm
         pcm = send(key, model, script, name, instructions, timeout)
@@ -559,10 +669,27 @@ def openai_backend(
     return Backend("openai", voice, default_voice, paid=True, model=model)
 
 
-def elevenlabs_backend(env, data_flag):
-    def voice(script, out_dir, name, timeout):
+def elevenlabs_backend(
+    env: Mapping[str, str], data_flag: str | None, wrapper: str = ""
+) -> Backend:
+    def voice(
+        script: str, out_dir: Path, name: str, timeout: float
+    ) -> tuple[Path, list[dict[str, Any]]]:
         import elevenlabs
 
+        if (
+            not env.get(elevenlabs.KEY_VAR, "").strip()
+            and key_wrapper.normalize_option(wrapper)
+            and env.get(key_wrapper.CHILD_VAR) != "1"
+        ):
+            extra = ["--voice", f"elevenlabs:{name}"]
+            if data_flag:
+                extra += ["--data-dir", str(data_flag)]
+            return run_wrapped_backend(
+                WrappedCall("elevenlabs", extra, wrapper, env, timeout),
+                script,
+                out_dir,
+            )
         try:
             record = elevenlabs.narrate(
                 script,
@@ -591,14 +718,23 @@ def elevenlabs_backend(env, data_flag):
 
 
 def registry(
-    command="", data_flag=None, model_dir=None, speed=1.0, env=None, openai=None
+    command="",
+    data_flag=None,
+    model_dir=None,
+    speed=1.0,
+    env=None,
+    openai=None,
+    wrapper: str = "",
 ):
     env = os.environ if env is None else env
+    openai_cfg: dict[str, Any] = dict(openai or {})
+    if wrapper and "wrapper" not in openai_cfg:
+        openai_cfg["wrapper"] = wrapper
     found = (
         edge_backend(),
         kokoro_backend(data_flag, model_dir, speed),
-        openai_backend(env, **(openai or {})),
-        elevenlabs_backend(env, data_flag),
+        openai_backend(env, **openai_cfg),
+        elevenlabs_backend(env, data_flag, wrapper=wrapper),
         command_backend(command),
     )
     return {b.name: b for b in found}
@@ -845,6 +981,7 @@ def chain_main(a, out):
             "default_voice": option(a.openai_voice, OPENAI_VOICE),
             "instructions": instructions,
         },
+        wrapper=a.key_wrapper,
     )
     unknown = [n for n in chain if n not in backends]
     if not chain or unknown:
@@ -898,12 +1035,35 @@ def chain_main(a, out):
     return 0
 
 
+def check_key_mode(backend_name: str, wrapper_raw: str) -> int:
+    """Non-printing key probe for openai or elevenlabs: prints 'present' (0) or 'missing' (2)."""
+    env_var = KEY_VARS[backend_name]
+    try:
+        present, detail = key_wrapper.check_key(
+            env_var,
+            wrapper_raw,
+            [
+                sys.executable,
+                str(Path(__file__).resolve()),
+                "--check-key",
+                backend_name,
+            ],
+        )
+    except (key_wrapper.InvalidWrapperError, FileNotFoundError) as e:
+        sys.stderr.write(f"speech: {e}\n")
+        print("missing")
+        return 2
+    if detail:
+        sys.stderr.write(f"speech: {detail}\n")
+    print("present" if present else "missing")
+    return 0 if present else 2
+
+
 def main(argv=None):
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     ap.add_argument(
         "--script",
         type=Path,
-        required=True,
         help="UTF-8 text file holding the words to speak",
     )
     ap.add_argument(
@@ -966,7 +1126,21 @@ def main(argv=None):
         default=[],
         help="a regex the floor also refuses (repeatable)",
     )
+    ap.add_argument(
+        "--key-wrapper",
+        default="",
+        help="the key_wrapper option: bare executable or JSON argv array (no shell)",
+    )
+    ap.add_argument(
+        "--check-key",
+        choices=tuple(KEY_VARS),
+        help="report whether the named paid backend's API key resolves without printing its value",
+    )
     a = ap.parse_args(argv)
+    if a.check_key:
+        return check_key_mode(a.check_key, a.key_wrapper)
+    if not a.script:
+        ap.error("the following arguments are required: --script")
     out = a.out or a.script.parent
     if a.backend_chain is not None:
         return chain_main(a, out)

@@ -312,6 +312,21 @@ class Check(unittest.TestCase):
         self.assertEqual(status, "FAIL")
         self.assertIn("/speech:setup apply install-model", detail)
 
+    def test_key_probe_rows_report_pass_when_present_and_info_when_unset(self):
+        sample_key = "sk-check-never-print"
+        with mock.patch.dict(
+            os.environ, {"ELEVENLABS_API_KEY": sample_key}, clear=True
+        ):
+            rows = {
+                name: (status, detail)
+                for status, name, detail in check.declared_rows(
+                    which=lambda name: f"/bin/{name}"
+                )
+            }
+        self.assertEqual(rows["elevenlabs-api-key"][0], "PASS")
+        self.assertNotIn(sample_key, rows["elevenlabs-api-key"][1])
+        self.assertEqual(rows["openai-api-key"][0], "INFO")
+
 
 class OpenAIModelRow(unittest.TestCase):
     """The openai-model row against /v1/models/<id> answers captured from OpenAI (fixtures/openai-models.json)."""

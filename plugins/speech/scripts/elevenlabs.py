@@ -2,7 +2,8 @@
 """Text to speech with the ElevenLabs backend: a script in, narration.wav and words.json out.
 
 usage: elevenlabs.py --script FILE [--out DIR] [--voice VOICE_ID] [--model MODEL_ID] [--setting NAME=VALUE ...]
-                     [--data-dir DIR] [--no-cache] [--proceed]
+                     [--data-dir DIR] [--key-wrapper WRAPPER] [--no-cache] [--proceed]
+       elevenlabs.py --check-key [--key-wrapper WRAPPER]
 
 The text leaves this machine for api.elevenlabs.io, a third-party service that bills per character against the
 user's plan. Every run that would call it first prints the character count, the host, the plan's remaining character
@@ -15,16 +16,16 @@ dir is --data-dir, else $CLAUDE_PLUGIN_DATA, else the one speech data folder und
 resolves, in $XDG_CACHE_HOME/claude-speech/elevenlabs (default ~/.cache). --no-cache makes a fresh call and replaces
 the entry.
 
-Key: the ELEVENLABS_API_KEY environment variable. When it is unset and vault-exec is on PATH, the script runs itself
-again as `vault-exec --env ELEVENLABS_API_KEY=elevenlabs-api-key -- <python> elevenlabs.py ...`, so the key exists
-only in that one child process. It is never taken from a command line, stored, printed or logged.
+Key: the ELEVENLABS_API_KEY environment variable. When it is unset and the speech plugin's key_wrapper option is set,
+the script runs itself again under that argv-only wrapper (with no shell; resolved through PATHEXT on Windows), so the
+key exists only in that one child process. It is never taken from a command line, stored, printed or logged.
 SPEECH_EGRESS_FLOOR=local, which an organization sets in managed settings, forbids this backend.
 
 Transient failures (HTTP 429 and 5xx) are retried with jittered exponential backoff, honoring Retry-After; 401, 422
 and other client errors are not. words.json records the call's request-id and character-cost response headers.
 
-exit codes: 0 written; 1 any other failure; 2 the key is missing or vault-exec could not supply it; 3 statement shown,
-waiting for --proceed; 4 the organization's egress floor forbids the backend.
+exit codes: 0 written (or key present in --check-key); 1 any other failure; 2 the key is missing or key_wrapper could
+not supply it; 3 statement shown, waiting for --proceed; 4 the organization's egress floor forbids the backend.
 """
 
 import argparse
@@ -36,7 +37,6 @@ import json
 import os
 import random
 import re
-import shutil
 import subprocess
 import sys
 import tempfile
@@ -46,15 +46,14 @@ import urllib.request
 import wave
 from pathlib import Path
 
+import key_wrapper
 import pydeps
 
 HOST = "api.elevenlabs.io"
 PRICING = "https://elevenlabs.io/pricing"
 KEY_VAR = "ELEVENLABS_API_KEY"
 FLOOR_VAR = "SPEECH_EGRESS_FLOOR"
-VAULT = "vault-exec"
-VAULT_SECRET = "elevenlabs-api-key"
-CHILD_VAR = "SPEECH_ELEVENLABS_VAULT_CHILD"
+CHILD_VAR = key_wrapper.CHILD_VAR
 SAMPLE_RATE = 24000
 OUTPUT_FORMAT = f"pcm_{SAMPLE_RATE}"
 DEFAULT_VOICE = "21m00Tcm4TlvDq8ikWAM"
@@ -502,9 +501,8 @@ def narrate(
     key = env.get(KEY_VAR, "").strip()
     if not key:
         raise Missing(
-            f"{KEY_VAR} is not set. Set it in your shell environment, or put {VAULT} on PATH with the "
-            f'"{VAULT_SECRET}" secret mapped (the plugin never stores the key); the kokoro backend needs '
-            "no key."
+            f"{KEY_VAR} is not set. Set it in your shell environment, or configure the speech plugin's "
+            "key_wrapper option (the plugin never stores the key); the kokoro backend needs no key."
         )
     try:
         remaining = quota(key)
@@ -522,42 +520,62 @@ def narrate(
     return record
 
 
-def via_vault(argv, exe):
-    """Run this script again under vault-exec, which puts the key in the child's environment only. vault-exec exits 1
-    when it cannot resolve the secret; the child's own failures carry a 'speech: ' line, so a bare 1 is vault-exec's."""
-    cmd = [
-        exe,
-        "--env",
-        f"{KEY_VAR}={VAULT_SECRET}",
-        "--",
-        sys.executable,
-        str(Path(__file__).resolve()),
-        *argv,
-    ]
+def via_wrapper(argv: list[str], wrapper_raw: str) -> int:
+    """Run this script again under key_wrapper (argv-only, no shell), which puts the key in the child's environment
+    only. A wrapper that cannot supply the key exits non-zero without a 'speech: ' line."""
+    try:
+        cmd = key_wrapper.build_wrapped_command(
+            wrapper_raw,
+            KEY_VAR,
+            [sys.executable, str(Path(__file__).resolve()), *argv],
+        )
+    except (key_wrapper.InvalidWrapperError, FileNotFoundError) as e:
+        sys.stderr.write(f"speech: {e}\n")
+        return 2
+    if not cmd:
+        return 2
     try:
         r = subprocess.run(
             cmd, env={**os.environ, CHILD_VAR: "1"}, stderr=subprocess.PIPE, text=True
         )
     except OSError as e:
         sys.stderr.write(
-            f"speech: {VAULT} could not be started ({e}). Fix or reinstall {VAULT}, or set {KEY_VAR} in "
+            f"speech: key_wrapper could not be started ({e}). Fix key_wrapper or set {KEY_VAR} in "
             "your shell environment; the kokoro backend needs no key.\n"
         )
         return 2
     err = r.stderr or ""
-    if r.returncode == 1 and not any(
+    if r.returncode not in (0, 3, 4) and not any(
         line.startswith("speech: ") for line in err.splitlines()
     ):
         sys.stderr.write(
-            f'speech: {VAULT} could not supply {KEY_VAR} from the vault secret "{VAULT_SECRET}" '
-            f"(exit 1). Add that secret to your vault and the {VAULT} map, or set {KEY_VAR} in your "
-            "shell environment; the kokoro backend needs no key.\n"
+            f"speech: key_wrapper could not supply {KEY_VAR} (exit {r.returncode}). "
+            f"Check your key_wrapper configuration, or set {KEY_VAR} in your shell environment; "
+            "the kokoro backend needs no key.\n"
         )
         if err.strip():
-            sys.stderr.write(f"{VAULT}: {err.strip()}\n")
+            sys.stderr.write(f"key_wrapper: {err.strip()}\n")
         return 2
     sys.stderr.write(err)
     return r.returncode
+
+
+def check_key_mode(wrapper_raw: str) -> int:
+    """Non-printing key probe: prints 'present' (exit 0) or 'missing' (exit 2)."""
+    try:
+        present, detail = key_wrapper.check_key(
+            KEY_VAR,
+            wrapper_raw,
+            [sys.executable, str(Path(__file__).resolve()), "--check-key"],
+        )
+    except (key_wrapper.InvalidWrapperError, FileNotFoundError) as e:
+        sys.stderr.write(f"speech: {e}\n")
+        print("missing")
+        return 2
+    if detail:
+        sys.stderr.write(f"speech: {detail}\n")
+    print("present" if present else "missing")
+    return 0 if present else 2
 
 
 def main(argv=None):
@@ -566,7 +584,6 @@ def main(argv=None):
     ap.add_argument(
         "--script",
         type=Path,
-        required=True,
         help="UTF-8 text file holding the words to speak",
     )
     ap.add_argument(
@@ -592,6 +609,16 @@ def main(argv=None):
         "--data-dir", help="the plugin data directory, which holds the cache"
     )
     ap.add_argument(
+        "--key-wrapper",
+        default="",
+        help="the key_wrapper option: bare executable or JSON argv array (no shell)",
+    )
+    ap.add_argument(
+        "--check-key",
+        action="store_true",
+        help="report whether ELEVENLABS_API_KEY resolves without printing its value",
+    )
+    ap.add_argument(
         "--no-cache",
         action="store_true",
         help="call the API even when an identical request is stored",
@@ -602,6 +629,10 @@ def main(argv=None):
         help="the user has seen the statement and agrees to the call",
     )
     a = ap.parse_args(argv)
+    if a.check_key:
+        return check_key_mode(a.key_wrapper)
+    if not a.script:
+        ap.error("the following arguments are required: --script")
     model = (
         a.model.strip()
         if a.model.strip() and not a.model.startswith("${")
@@ -623,9 +654,10 @@ def main(argv=None):
         sys.stderr.write(f"speech: {e}\n")
         return 4
     except Missing as e:
-        exe = shutil.which(VAULT) if os.environ.get(CHILD_VAR) != "1" else None
-        if exe:
-            return via_vault(argv, exe)
+        if os.environ.get(CHILD_VAR) != "1" and key_wrapper.normalize_option(
+            a.key_wrapper
+        ):
+            return via_wrapper(argv, a.key_wrapper)
         sys.stderr.write(f"speech: {e}\n")
         return 2
     except (Failed, ValueError, OSError) as e:
